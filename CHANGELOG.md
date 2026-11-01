@@ -10,6 +10,23 @@
 
 - `TINY_CRYPTO_DES_SBOX_MODE` selects the constant-time algebraic DES S-box implementation or
   the faster combined lookup tables. Constant-time is the default for every resource profile.
+- `TC_X509_PATH_PURPOSE_TARGET_ONLY` applies the requested extended key usage purpose to the
+  target certificate while continuing to parse and validate issuer extended key usages.
+
+### Changed
+
+- Fast DES builds use pre-expanded round keys to reduce round processing. Rebuild consumers
+  with the same S-box configuration as the library because this setting affects DES context
+  layout.
+
+### Fixed
+
+- Reject CRL source entries containing unparsed trailing fields.
+- Apply the delegated OCSP signing purpose to the responder certificate without requiring
+  that purpose on its issuing CA certificates.
+- Check ECDSA curve sizes against temporary buffer capacity before processing external
+  randomness.
+- Generate null-argument probes for public API calls inside workflow test functions.
 
 ## 2.0.0
 
