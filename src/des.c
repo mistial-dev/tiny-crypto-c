@@ -369,30 +369,41 @@ static uint32_t tc_des_input_plane(const uint8_t inputs[8], uint8_t bit)
 static uint32_t tc_des_round(uint8_t b1, uint8_t b2, uint8_t b3, uint8_t b4, uint8_t b5, uint8_t b6,
                              uint8_t b7, uint8_t b8)
 {
-  const uint8_t inputs[8] = {b1, b2, b3, b4, b5, b6, b7, b8};
+  uint8_t inputs[8] = {b1, b2, b3, b4, b5, b6, b7, b8};
   uint32_t variables[6];
+  uint32_t term = 0;
   uint32_t result = TC_DES_READ_U32(des_sbox_anf, 0);
 
   for (uint8_t bit = 0; bit < 6; ++bit)
     variables[bit] = tc_des_input_plane(inputs, bit);
 
   for (uint8_t monomial = 1; monomial < 64; ++monomial) {
-    uint32_t term = UINT32_MAX;
+    term = UINT32_MAX;
     for (uint8_t bit = 0; bit < 6; ++bit) {
       if ((monomial & (1u << bit)) != 0)
         term &= variables[bit];
     }
     result ^= term & TC_DES_READ_U32(des_sbox_anf, monomial);
   }
+  TC_secure_zero(inputs, sizeof inputs);
+  TC_secure_zero(variables, sizeof variables);
+  TC_secure_zero(&term, sizeof term);
   return result;
 }
 #endif
 
-/* Single DES block cipher core */
+/* Single DES block cipher core. Every round value is wiped before return. */
 void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
 {
   uint32_t L = tc_internal_load_be32(buf);
   uint32_t R = tc_internal_load_be32(buf + 4);
+  uint32_t f_res = 0;
+#if TC_DES_SBOX_MODE == TC_DES_SBOX_MODE_FAST
+  uint32_t t = 0;
+#else
+  uint8_t sk8[8];
+  uint8_t b[8];
+#endif
 
   tc_des_initial_permutation(&L, &R);
 
@@ -400,41 +411,39 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
     int r = decrypt ? (15 - i) : i;
 
 #if TC_DES_SBOX_MODE == TC_DES_SBOX_MODE_FAST
-    uint32_t t = ((R << 1) | (R >> 31)) ^ sk[r][0];
-    uint32_t f_res = TC_DES_READ_U32(SP8, t & 0x3fu) ^ TC_DES_READ_U32(SP6, (t >> 8) & 0x3fu) ^
-                     TC_DES_READ_U32(SP4, (t >> 16) & 0x3fu) ^
-                     TC_DES_READ_U32(SP2, (t >> 24) & 0x3fu);
+    t = ((R << 1) | (R >> 31)) ^ sk[r][0];
+    f_res = TC_DES_READ_U32(SP8, t & 0x3fu) ^ TC_DES_READ_U32(SP6, (t >> 8) & 0x3fu) ^
+            TC_DES_READ_U32(SP4, (t >> 16) & 0x3fu) ^ TC_DES_READ_U32(SP2, (t >> 24) & 0x3fu);
     t = ((R >> 3) | (R << 29)) ^ sk[r][1];
     f_res ^= TC_DES_READ_U32(SP7, t & 0x3fu) ^ TC_DES_READ_U32(SP5, (t >> 8) & 0x3fu) ^
              TC_DES_READ_U32(SP3, (t >> 16) & 0x3fu) ^ TC_DES_READ_U32(SP1, (t >> 24) & 0x3fu);
 #else
     /* Split the packed 48 bits at 6-bit boundaries without 64-bit arithmetic. */
     const uint8_t* packed = sk[r];
-    uint8_t sk8_0 = (uint8_t)(packed[0] >> 2);
-    uint8_t sk8_1 = (uint8_t)(((packed[0] & 0x03u) << 4) | (packed[1] >> 4));
-    uint8_t sk8_2 = (uint8_t)(((packed[1] & 0x0fu) << 2) | (packed[2] >> 6));
-    uint8_t sk8_3 = (uint8_t)(packed[2] & 0x3fu);
-    uint8_t sk8_4 = (uint8_t)(packed[3] >> 2);
-    uint8_t sk8_5 = (uint8_t)(((packed[3] & 0x03u) << 4) | (packed[4] >> 4));
-    uint8_t sk8_6 = (uint8_t)(((packed[4] & 0x0fu) << 2) | (packed[5] >> 6));
-    uint8_t sk8_7 = (uint8_t)(packed[5] & 0x3fu);
+    sk8[0] = (uint8_t)(packed[0] >> 2);
+    sk8[1] = (uint8_t)(((packed[0] & 0x03u) << 4) | (packed[1] >> 4));
+    sk8[2] = (uint8_t)(((packed[1] & 0x0fu) << 2) | (packed[2] >> 6));
+    sk8[3] = (uint8_t)(packed[2] & 0x3fu);
+    sk8[4] = (uint8_t)(packed[3] >> 2);
+    sk8[5] = (uint8_t)(((packed[3] & 0x03u) << 4) | (packed[4] >> 4));
+    sk8[6] = (uint8_t)(((packed[4] & 0x0fu) << 2) | (packed[5] >> 6));
+    sk8[7] = (uint8_t)(packed[5] & 0x3fu);
 
-    uint8_t b1 = (uint8_t)((((R & 1U) << 5) | ((R >> 27) & 0x1FU)) ^ sk8_0);
-    uint8_t b2 = (uint8_t)(((R >> 23) & 0x3FU) ^ sk8_1);
-    uint8_t b3 = (uint8_t)(((R >> 19) & 0x3FU) ^ sk8_2);
-    uint8_t b4 = (uint8_t)(((R >> 15) & 0x3FU) ^ sk8_3);
-    uint8_t b5 = (uint8_t)(((R >> 11) & 0x3FU) ^ sk8_4);
-    uint8_t b6 = (uint8_t)(((R >> 7) & 0x3FU) ^ sk8_5);
-    uint8_t b7 = (uint8_t)(((R >> 3) & 0x3FU) ^ sk8_6);
-    uint8_t b8 = (uint8_t)((((R & 0x1FU) << 1) | ((R >> 31) & 1U)) ^ sk8_7);
+    b[0] = (uint8_t)((((R & 1U) << 5) | ((R >> 27) & 0x1FU)) ^ sk8[0]);
+    b[1] = (uint8_t)(((R >> 23) & 0x3FU) ^ sk8[1]);
+    b[2] = (uint8_t)(((R >> 19) & 0x3FU) ^ sk8[2]);
+    b[3] = (uint8_t)(((R >> 15) & 0x3FU) ^ sk8[3]);
+    b[4] = (uint8_t)(((R >> 11) & 0x3FU) ^ sk8[4]);
+    b[5] = (uint8_t)(((R >> 7) & 0x3FU) ^ sk8[5]);
+    b[6] = (uint8_t)(((R >> 3) & 0x3FU) ^ sk8[6]);
+    b[7] = (uint8_t)((((R & 0x1FU) << 1) | ((R >> 31) & 1U)) ^ sk8[7]);
 
-    uint32_t f_res = tc_des_round(b1, b2, b3, b4, b5, b6, b7, b8);
+    f_res = tc_des_round(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]);
 #endif
 
-    uint32_t L_next = R;
-    uint32_t R_next = L ^ f_res;
-    L = L_next;
-    R = R_next;
+    f_res ^= L;
+    L = R;
+    R = f_res;
   }
 
   tc_des_final_permutation(&L, &R);
@@ -447,6 +456,16 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
   buf[5] = (uint8_t)(L >> 16);
   buf[6] = (uint8_t)(L >> 8);
   buf[7] = (uint8_t)(L);
+
+  TC_secure_zero(&L, sizeof L);
+  TC_secure_zero(&R, sizeof R);
+  TC_secure_zero(&f_res, sizeof f_res);
+#if TC_DES_SBOX_MODE == TC_DES_SBOX_MODE_FAST
+  TC_secure_zero(&t, sizeof t);
+#else
+  TC_secure_zero(sk8, sizeof sk8);
+  TC_secure_zero(b, sizeof b);
+#endif
 }
 
 /* Run one DES stage or the EDE bundle selected by the key length. */
