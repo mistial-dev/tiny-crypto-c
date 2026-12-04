@@ -395,6 +395,75 @@ TC_TEST(rejected_blinding)
   return MUNIT_OK;
 }
 
+/* A factor or CRT value may carry leading zero octets up to the modulus
+ * width. The narrowed value signs and validates like the short encoding, and
+ * a nonzero octet in the dropped prefix is INVALID before any work. */
+TC_TEST(padded_components)
+{
+  enum { VALIDATE_WORDS = TC_RSA_VALIDATE_WORKSPACE_WORDS(BITS) };
+  const test_key* fixture = key_fixture();
+  static TC_RSA_word scratch[WORDS], validation[VALIDATE_WORDS];
+  const TC_RSA_workspace workspace = {scratch, WORDS};
+  const TC_RSA_workspace validate_workspace = {validation, VALIDATE_WORDS};
+  const TC_RSA_v15_options v15 = {TC_HASH_SHA256};
+  uint8_t digest[SHA256_BYTES] = {0}, expected[BYTES], signature[BYTES];
+  uint8_t padded[5][BYTES];
+  const uint8_t* const short_values[5] = {fixture->p, fixture->q, fixture->dp, fixture->dq,
+                                          fixture->q_inverse};
+  TC_RSA_private_key key = fixture->key;
+  TC_RSA_crt crt = fixture->crt;
+  TC_bytes* const spans[5] = {&key.p, &key.q, &crt.dp, &crt.dq, &crt.q_inverse};
+  key.crt = &crt;
+  for (size_t i = 0; i < 5; ++i) {
+    memset(padded[i], 0, BYTES);
+    memcpy(padded[i] + BYTES - PRIME_BYTES, short_values[i], PRIME_BYTES);
+  }
+  {
+    unsigned calls = 0;
+    TC_RSA_execution execution = {{two_random, &calls}, 1, {UINT32_MAX}};
+    munit_assert_int(TC_RSA_sign_v15_digest(&key, &v15, (TC_bytes){digest, sizeof digest},
+                                            (TC_buffer){expected, BYTES}, &workspace, &execution),
+                     ==, TC_RSA_OK);
+  }
+  for (size_t i = 0; i < 5; ++i) {
+    const TC_bytes original = *spans[i];
+    unsigned calls = 0;
+    *spans[i] = (TC_bytes){padded[i], BYTES};
+    TC_RSA_execution execution = {{two_random, &calls}, 1, {UINT32_MAX}};
+    memset(signature, 0xa5, sizeof signature);
+    munit_assert_int(TC_RSA_sign_v15_digest(&key, &v15, (TC_bytes){digest, sizeof digest},
+                                            (TC_buffer){signature, BYTES}, &workspace, &execution),
+                     ==, TC_RSA_OK);
+    munit_assert_memory_equal(BYTES, signature, expected);
+    if (i < 2) {
+      uint32_t rng = UINT32_C(0x2545f491);
+      TC_RSA_execution validate = {{xorshift_random, &rng}, 256, {UINT32_MAX}};
+      munit_assert_int(
+          TC_RSA_validate_private_key(&key, TC_RSA_EXPONENT_FIPS, &validate_workspace, &validate),
+          ==, TC_RSA_OK);
+    }
+    /* The last dropped octet is nonzero: the value no longer fits its field. */
+    padded[i][BYTES - PRIME_BYTES - 1] = 1;
+    execution = (TC_RSA_execution){{two_random, &calls}, 1, {UINT32_MAX}};
+    memset(signature, 0xa5, sizeof signature);
+    munit_assert_int(TC_RSA_sign_v15_digest(&key, &v15, (TC_bytes){digest, sizeof digest},
+                                            (TC_buffer){signature, BYTES}, &workspace, &execution),
+                     ==, TC_RSA_INVALID);
+    munit_assert_true(all_bytes(signature, sizeof signature, 0xa5));
+    munit_assert_true(all_bytes((const uint8_t*)scratch, sizeof scratch, 0));
+    munit_assert_uint32(execution.work.remaining, ==, UINT32_MAX);
+    if (i < 2) {
+      uint32_t rng = UINT32_C(0x2545f491);
+      TC_RSA_execution validate = {{xorshift_random, &rng}, 256, {UINT32_MAX}};
+      munit_assert_int(
+          TC_RSA_validate_private_key(&key, TC_RSA_EXPONENT_FIPS, &validate_workspace, &validate),
+          ==, TC_RSA_INVALID);
+    }
+    *spans[i] = original;
+  }
+  return MUNIT_OK;
+}
+
 /* Private-key costs for full-width and CRT keys: signing, raw private
  * operations and OAEP decryption. A short budget fails before any RNG
  * request. */
@@ -694,6 +763,7 @@ int main(int argc, char** argv)
       {"/oaep-work", oaep_work, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/public-work", public_work, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/private-work", private_work, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/padded-components", padded_components, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/rejected-blinding", rejected_blinding, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/output-capacity", output_capacity, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/argument-order", argument_order, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

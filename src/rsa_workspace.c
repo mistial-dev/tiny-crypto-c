@@ -102,19 +102,24 @@ uint32_t TC_RSA_private_work(const TC_RSA_private_key* key, size_t attempts)
   return base + (uint32_t)attempts * attempt;
 }
 
-/* Strip leading zero octets so a factor or CRT value fits half the modulus
- * width. Returns 0 for an empty field, one longer than the modulus, or a
- * value wider than length / 2 octets. */
+/* Narrow a factor or CRT value to the half-modulus width by dropping its
+ * leading octets, which must all be zero. Returns 0 for an empty field, one
+ * longer than the modulus, or a value wider than length / 2 octets. The
+ * number of octets read depends only on the public lengths. */
 static int tc_rsa_half_width_field(TC_bytes* field, size_t length)
 {
   const size_t prime_length = length / 2;
   if (!field->length || field->length > length)
     return 0;
-  while (field->length > prime_length && !*field->data) {
-    ++field->data;
-    --field->length;
-  }
-  return field->length <= prime_length;
+  const size_t prefix = field->length > prime_length ? field->length - prime_length : 0;
+  uint8_t nonzero = 0;
+  for (size_t i = 0; i < prefix; ++i)
+    nonzero |= field->data[i];
+  if (nonzero)
+    return 0;
+  field->data += prefix;
+  field->length -= prefix;
+  return 1;
 }
 
 TC_RSA_result tc_rsa_private_view_init(const TC_RSA_private_key* key, const TC_RSA_crt* crt,

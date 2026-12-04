@@ -107,16 +107,6 @@ static inline int tc_rsa_factors_far_apart(const tc_mp_word* p, const tc_mp_word
   return tc_mp_subtract(other, difference, bound, h) == 0;
 }
 
-/* FIPS 186-5 A.1.3: each prime has half the modulus bit length. */
-static inline int tc_rsa_factor_has_half_bits(TC_bytes factor, size_t modulus_bytes)
-{
-  size_t first = 0;
-  while (first < factor.length && factor.data[first] == 0)
-    ++first;
-  return first < factor.length && factor.length - first == modulus_bytes / 2 &&
-         (factor.data[first] & 0x80u) != 0;
-}
-
 /* FIPS 186-5 A.1.1 1(b): e odd with 2^16 < e < 2^256. Leading zero octets
  * are ignored. */
 static inline int tc_rsa_exponent_fips(const uint8_t* exponent, size_t length)
@@ -174,10 +164,6 @@ tc_rsa_private_magnitudes_consistent(const tc_rsa_private_view* key,
   tc_mp_from_be_padded(d, d_bytes.data, d_bytes.length, length);
   tc_mp_from_be(remainder, modulus, length);
   status = TC_RSA_INVALID;
-  /* Public shape checks: each factor has exactly half the modulus width. */
-  if (!tc_rsa_factor_has_half_bits(p_bytes, length) ||
-      !tc_rsa_factor_has_half_bits(q_bytes, length))
-    goto cleanup;
   if (!tc_rsa_private_exponent_check(d, remainder, n, temporary))
     goto cleanup;
   tc_mp_word p_above_one = (tc_mp_word)(p[0] & ~1u);
@@ -200,6 +186,10 @@ tc_rsa_private_magnitudes_consistent(const tc_rsa_private_view* key,
   tc_mp_word failed = 0;
   const tc_mp_word* factors[] = {p, q};
   for (size_t i = 0; i < 2; ++i) {
+    /* FIPS 186-5 A.1.3: each prime has exactly half the modulus bit length,
+     * so its upper h limbs are zero and the top bit of limb h - 1 is set. */
+    failed |= (tc_mp_word)~tc_mp_zero_mask(factors[i] + h, n - h);
+    failed |= (tc_mp_word)(((factors[i][h - 1] >> (TC_MP_WORD_BITS - 1)) & 1u) ^ 1u);
     /* p >= sqrt(2) 2^(k-1) exactly when p^2 >= 2^(2k-1), the top bit of 2k bits. */
     tc_mp_multiply(product, factors[i], factors[i], h);
     failed |= (tc_mp_word)(((product[n - 1] >> (TC_MP_WORD_BITS - 1)) & 1u) ^ 1u);

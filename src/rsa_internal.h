@@ -187,9 +187,10 @@ static inline TC_RSA_result tc_rsa_digest_length_check(TC_hash_algorithm hash, s
 
 /* A private key after its entry checks. The public key passed
  * tc_rsa_public_key_check. d, p and q are nonempty and at most the modulus
- * length, and p and q have their leading zero octets stripped to at most half
- * the modulus length. When crt is nonzero, dp, dq and q_inverse are stripped
- * the same way. The spans borrow the caller's key bytes. */
+ * length, and p and q are narrowed to half the modulus length by dropping
+ * leading octets that were checked to be zero. When crt is nonzero, dp, dq
+ * and q_inverse are narrowed the same way. The spans borrow the caller's key
+ * bytes. */
 typedef struct {
   const TC_RSA_public_key* public_key;
   TC_bytes d, p, q;
