@@ -173,6 +173,12 @@ static const uint8_t SHIFTS[16] TC_DES_TABLE_STORAGE = {1, 1, 2, 2, 2, 2, 2, 2,
 /* Private Helper Functions                                                  */
 /*****************************************************************************/
 
+/* 1 when the byte is zero, otherwise 0, without a data-dependent branch. */
+static uint8_t tc_des_is_zero(uint8_t value)
+{
+  return (uint8_t)(((uint16_t)(value - 1u) >> 8) & 1u);
+}
+
 int tc_des_keys_equal(const uint8_t* left, const uint8_t* right)
 {
   uint8_t diff = 0;
@@ -180,7 +186,7 @@ int tc_des_keys_equal(const uint8_t* left, const uint8_t* right)
 
   for (i = 0; i < TC_DES_KEYLEN; ++i)
     diff |= (uint8_t)((left[i] ^ right[i]) & 0xfeu);
-  return diff == 0;
+  return tc_des_is_zero(diff);
 }
 
 #if TC_DES_REJECT_WEAK_KEYS
@@ -214,21 +220,25 @@ static int tc_des_key_is_weak(const uint8_t* key)
     uint8_t diff = 0;
     for (i = 0; i < TC_DES_KEYLEN; ++i)
       diff |= (uint8_t)((key[i] ^ TC_DES_READ_U8(des_weak_keys[candidate], i)) & 0xfeu);
-    weak |= (uint8_t)(diff == 0);
+    weak |= tc_des_is_zero(diff);
   }
-  return weak != 0;
+  return weak;
 }
 
+/* Every applicable check runs, and only the public key length selects
+ * which ones apply. */
 int tc_des_bundle_is_rejected(const uint8_t* key, size_t keylen)
 {
-  if (tc_des_key_is_weak(key))
-    return 1;
-  if (keylen >= TC_DES_KEYLEN_2KEY &&
-      (tc_des_key_is_weak(key + TC_DES_KEYLEN) || tc_des_keys_equal(key, key + TC_DES_KEYLEN)))
-    return 1;
-  return keylen == TC_DES_KEYLEN_3KEY &&
-         (tc_des_key_is_weak(key + (2u * TC_DES_KEYLEN)) ||
-          tc_des_keys_equal(key + TC_DES_KEYLEN, key + (2u * TC_DES_KEYLEN)));
+  uint8_t rejected = (uint8_t)tc_des_key_is_weak(key);
+  if (keylen >= TC_DES_KEYLEN_2KEY) {
+    rejected |= (uint8_t)tc_des_key_is_weak(key + TC_DES_KEYLEN);
+    rejected |= (uint8_t)tc_des_keys_equal(key, key + TC_DES_KEYLEN);
+  }
+  if (keylen == TC_DES_KEYLEN_3KEY) {
+    rejected |= (uint8_t)tc_des_key_is_weak(key + (2u * TC_DES_KEYLEN));
+    rejected |= (uint8_t)tc_des_keys_equal(key + TC_DES_KEYLEN, key + (2u * TC_DES_KEYLEN));
+  }
+  return rejected;
 }
 #endif
 

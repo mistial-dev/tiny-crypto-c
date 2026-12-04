@@ -185,9 +185,11 @@ TC_status TC_DES_ISO9797_init(struct TC_DES_ISO9797_ctx* ctx, TC_DES_ISO9797_alg
        key.length != TC_DES_KEYLEN_3KEY) ||
       !tc_internal_ranges_disjoint(ctx, sizeof(*ctx), key.data, key.length))
     return TC_ERROR;
-  if (tc_des_keys_equal(key.data, key.data + TC_DES_KEYLEN) ||
-      (key.length == TC_DES_KEYLEN_3KEY &&
-       tc_des_keys_equal(key.data + TC_DES_KEYLEN, key.data + TC_DES_KEYLEN_2KEY)))
+  uint8_t degenerate = (uint8_t)tc_des_keys_equal(key.data, key.data + TC_DES_KEYLEN);
+  if (key.length == TC_DES_KEYLEN_3KEY)
+    degenerate |=
+        (uint8_t)tc_des_keys_equal(key.data + TC_DES_KEYLEN, key.data + TC_DES_KEYLEN_2KEY);
+  if (degenerate)
     return TC_ERROR;
 #if TC_DES_REJECT_WEAK_KEYS
   /* Clause 7.4 requires independent K and K'. K1 = K2 or K2 = K3 cancels a
