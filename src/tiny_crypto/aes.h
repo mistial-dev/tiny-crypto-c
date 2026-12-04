@@ -105,7 +105,7 @@ TC_status TC_AES_init(struct TC_AES_ctx* ctx, TC_bytes key);
 TC_status TC_AES_CAVP_encrypt_block(TC_bytes key, TC_buffer block);
 TC_status TC_AES_CAVP_decrypt_block(TC_bytes key, TC_buffer block);
 #endif
-#if TC_ENABLE_AES && TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
+#if TC_ENABLE_AES && TC_AES_SBOX_RUNTIME_TABLES
 /* Build the S-boxes in RAM. Call it once before any key init. Until then,
  * every key init returns TC_ERROR. Each call rebuilds the tables with the
  * same values. A call writes the shared tables, so make it before sharing

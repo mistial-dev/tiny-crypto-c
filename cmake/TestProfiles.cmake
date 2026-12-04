@@ -154,6 +154,26 @@ tc_add_test_library(tiny-crypto-c-test-aes-runtime-sbox
 target_compile_definitions(tiny-crypto-c-test-aes-runtime-sbox PUBLIC
   TC_AES_KEY_BITS=128 TC_AES_SBOX_MODE=2 TC_AES_ENABLE_CMAC=1 TC_AES_ENABLE_KW=1)
 
+# The opt-in S-box modes run the whole AES suite with the default key size.
+foreach(sbox_mode packed runtime-words)
+  string(TOUPPER ${sbox_mode} sbox_macro)
+  string(REPLACE "-" "_" sbox_macro ${sbox_macro})
+  tc_add_test_library(tiny-crypto-c-test-aes-${sbox_mode}
+    src/common.c ${tc_aes_sources} src/kdf.c)
+  target_compile_definitions(tiny-crypto-c-test-aes-${sbox_mode} PUBLIC
+    TC_ENABLE_AES=1 TC_ENABLE_DES=0 TC_ENABLE_SHA1=0 TC_ENABLE_SHA224=0
+    TC_ENABLE_SHA256=0 TC_ENABLE_SHA384=0 TC_ENABLE_SHA512=0
+    TC_ENABLE_HMAC=0 TC_ENABLE_KDF=1
+    TC_AVR_PROGMEM=1 TC_AES_KEY_BITS=128
+    TC_AES_ENABLE_CBC=1 TC_AES_ENABLE_ECB=1 TC_AES_ENABLE_CTR=1
+    TC_AES_ENABLE_OFB=1 TC_AES_ENABLE_GCM=1 TC_AES_ENABLE_CCM=1
+    TC_AES_ENABLE_EAX=1 TC_AES_ENABLE_EAX_PRIME=0 TC_AES_ENABLE_SIV=1
+    TC_AES_ENABLE_CMAC=1 TC_AES_ENABLE_KW=1
+    TC_AES_SBOX_MODE=TC_AES_SBOX_MODE_${sbox_macro} TC_AES_GCM_GHASH_MODE=0
+    TC_AES_WIDE_OPS=0 TC_AES_TINY=0 TC_AES_CAVP=$<BOOL:${TINY_CRYPTO_TEST_FULL}>
+    TC_KDF_CAVP=$<BOOL:${TINY_CRYPTO_TEST_FULL}>)
+endforeach()
+
 # Compile-only profile matrix for legal feature-gate combinations.
 function(tc_add_compile_profile name)
   tc_add_test_library(${name} src/common.c ${ARGN})

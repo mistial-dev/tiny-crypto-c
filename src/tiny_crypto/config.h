@@ -47,6 +47,14 @@
 #ifndef TC_ENABLE_KMAC256
 #define TC_ENABLE_KMAC256 TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+/* Keccak-f[1600] round schedule:
+ *   TC_KMAC_KECCAK_MODE_COMPACT - LFSR round constants, computed rho and pi offsets (default)
+ *   TC_KMAC_KECCAK_MODE_TABLE   - round constants and offsets in read-only tables */
+#define TC_KMAC_KECCAK_MODE_COMPACT 1
+#define TC_KMAC_KECCAK_MODE_TABLE 2
+#ifndef TC_KMAC_KECCAK_MODE
+#define TC_KMAC_KECCAK_MODE TC_KMAC_KECCAK_MODE_COMPACT
+#endif
 #if TC_ENABLE_AES != 0 && TC_ENABLE_AES != 1
 #error "TC_ENABLE_AES must be 0 or 1"
 #endif
@@ -73,6 +81,10 @@
 #endif
 #if TC_ENABLE_KMAC256 != 0 && TC_ENABLE_KMAC256 != 1
 #error "TC_ENABLE_KMAC256 must be 0 or 1"
+#endif
+#if TC_KMAC_KECCAK_MODE != TC_KMAC_KECCAK_MODE_COMPACT &&                                          \
+    TC_KMAC_KECCAK_MODE != TC_KMAC_KECCAK_MODE_TABLE
+#error "TC_KMAC_KECCAK_MODE must be TC_KMAC_KECCAK_MODE_COMPACT or TC_KMAC_KECCAK_MODE_TABLE"
 #endif
 #if TC_ENABLE_HMAC && !(TC_ENABLE_SHA1 || TC_ENABLE_SHA224 || TC_ENABLE_SHA256 ||                  \
                         TC_ENABLE_SHA384 || TC_ENABLE_SHA512)
@@ -628,13 +640,21 @@
 /* S-box implementations:
  *   TC_AES_SBOX_MODE_CONSTANT_TIME - algebraic inversion (default)
  *   TC_AES_SBOX_MODE_RUNTIME       - generated in RAM, then masked scan
- *   TC_AES_SBOX_MODE_FAST          - direct lookup, not constant-time */
+ *   TC_AES_SBOX_MODE_FAST          - direct lookup, not constant-time
+ *   TC_AES_SBOX_MODE_PACKED        - algebraic inversion, four bytes per 32-bit word
+ *   TC_AES_SBOX_MODE_RUNTIME_WORDS - generated in RAM, masked scan one word at a time */
 #define TC_AES_SBOX_MODE_CONSTANT_TIME 1
 #define TC_AES_SBOX_MODE_RUNTIME 2
 #define TC_AES_SBOX_MODE_FAST 3
+#define TC_AES_SBOX_MODE_PACKED 4
+#define TC_AES_SBOX_MODE_RUNTIME_WORDS 5
 #ifndef TC_AES_SBOX_MODE
 #define TC_AES_SBOX_MODE TC_AES_SBOX_MODE_CONSTANT_TIME
 #endif
+/* Both runtime modes build their tables in RAM through TC_AES_init_sbox. */
+#define TC_AES_SBOX_RUNTIME_TABLES                                                                 \
+  (TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME ||                                                 \
+   TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME_WORDS)
 /* 0 keeps byte-safe operations. 1 enables portable native-width helpers. */
 #ifndef TC_AES_WIDE_OPS
 #define TC_AES_WIDE_OPS TC_PROFILE_VALUE(0, 0, 1, 1)
@@ -690,8 +710,10 @@
 #if TC_AES_TINY && TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_FAST_TABLE
 #error "TC_AES_TINY forbids the 256-byte fast GHASH table"
 #endif
-#if TC_AES_SBOX_MODE < TC_AES_SBOX_MODE_CONSTANT_TIME || TC_AES_SBOX_MODE > TC_AES_SBOX_MODE_FAST
-#error "TC_AES_SBOX_MODE must be TC_AES_SBOX_MODE_CONSTANT_TIME, _RUNTIME, or _FAST"
+#if TC_AES_SBOX_MODE < TC_AES_SBOX_MODE_CONSTANT_TIME ||                                           \
+    TC_AES_SBOX_MODE > TC_AES_SBOX_MODE_RUNTIME_WORDS
+#error                                                                                             \
+    "TC_AES_SBOX_MODE must be TC_AES_SBOX_MODE_CONSTANT_TIME, _RUNTIME, _FAST, _PACKED, or _RUNTIME_WORDS"
 #endif
 
 #ifndef TC_ENABLE_TWIC_OBJECT_CRYPTO

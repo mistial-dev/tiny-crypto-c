@@ -23,7 +23,7 @@
 
 #if TC_AES_ENABLE_ECB || TC_AES_ENABLE_CBC || TC_AES_ENABLE_OFB || TC_AES_ENABLE_GCM ||            \
     TC_AES_ENABLE_CCM
-#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
+#if TC_AES_SBOX_RUNTIME_TABLES
 static void cavp_initialize_sbox(void)
 {
   TC_AES_init_sbox();

@@ -50,10 +50,16 @@
 /*****************************************************************************/
 /* Private variables:                                                        */
 /*****************************************************************************/
-/* Runtime S-box mode trades read-only table storage for a fixed RAM table. */
+/* The runtime S-box modes trade read-only table storage for a fixed RAM
+ * table. The word-scanned variant holds four entries per word, entry i at
+ * bits 8*(i%4) of word i/4. */
+#if TC_AES_SBOX_RUNTIME_TABLES
+static uint8_t sbox_ready;
+#endif
 #if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
 static uint8_t sbox[256];
-static uint8_t sbox_ready;
+#elif TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME_WORDS
+static uint32_t sbox[64];
 #elif TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_FAST
 static const uint8_t sbox[256] TC_AES_TABLE_STORAGE = {
     0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76,
@@ -77,6 +83,8 @@ static const uint8_t sbox[256] TC_AES_TABLE_STORAGE = {
 #if TC_AES_NEED_INVERSE
 #if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
 static uint8_t rsbox[256];
+#elif TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME_WORDS
+static uint32_t rsbox[64];
 #elif TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_FAST
 static const uint8_t rsbox[256] TC_AES_TABLE_STORAGE = {
     0x52, 0x09, 0x6a, 0xd5, 0x30, 0x36, 0xa5, 0x38, 0xbf, 0x40, 0xa3, 0x9e, 0x81, 0xf3, 0xd7, 0xfb,
@@ -102,7 +110,7 @@ static const uint8_t rsbox[256] TC_AES_TABLE_STORAGE = {
 /* Private functions:                                                        */
 /*****************************************************************************/
 static uint8_t tc_aes_xtime(uint8_t x);
-#if TC_AES_SBOX_MODE != TC_AES_SBOX_MODE_FAST
+#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_CONSTANT_TIME || TC_AES_SBOX_RUNTIME_TABLES
 static uint8_t tc_aes_sbox_multiply(uint8_t a, uint8_t b)
 {
   uint8_t result = 0;
@@ -141,33 +149,109 @@ static uint8_t tc_aes_sbox_rotate_left(uint8_t value, unsigned count)
 
 #endif
 
+#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_PACKED
+/* The same field algebra over four bytes at once, one in each lane of a
+ * 32-bit word. Lane masks keep every carry and shift inside its byte. */
+#define TC_AES_LANES(byte) ((uint32_t)(byte) * UINT32_C(0x01010101))
+
+static uint32_t tc_aes_lanes_multiply(uint32_t a, uint32_t b)
+{
+  uint32_t result = 0;
+  unsigned i;
+
+  for (i = 0; i < 8; ++i) {
+    result ^= ((b & TC_AES_LANES(0x01)) * 0xffu) & a;
+    a = ((a << 1) & TC_AES_LANES(0xfe)) ^ (((a >> 7) & TC_AES_LANES(0x01)) * 0x1bu);
+    b = (b >> 1) & TC_AES_LANES(0x7f);
+  }
+
+  return result;
+}
+
+static uint32_t tc_aes_lanes_inverse(uint32_t value)
+{
+  uint32_t result = TC_AES_LANES(0x01);
+  uint32_t factor = value;
+  unsigned exponent = 254;
+
+  /* The exponent is public and fixed. This also maps zero to zero. */
+  while (exponent != 0) {
+    if (exponent & 1u)
+      result = tc_aes_lanes_multiply(result, factor);
+    factor = tc_aes_lanes_multiply(factor, factor);
+    exponent >>= 1;
+  }
+
+  return result;
+}
+
+static uint32_t tc_aes_lanes_rotate_left(uint32_t value, unsigned count)
+{
+  return ((value << count) & TC_AES_LANES((0xffu << count) & 0xffu)) |
+         ((value >> (8u - count)) & TC_AES_LANES(0xffu >> (8u - count)));
+}
+
+static uint32_t tc_aes_lanes_sbox(uint32_t value)
+{
+  const uint32_t inverse = tc_aes_lanes_inverse(value);
+  return inverse ^ tc_aes_lanes_rotate_left(inverse, 1) ^ tc_aes_lanes_rotate_left(inverse, 2) ^
+         tc_aes_lanes_rotate_left(inverse, 3) ^ tc_aes_lanes_rotate_left(inverse, 4) ^
+         TC_AES_LANES(0x63);
+}
+
+#if TC_AES_NEED_INVERSE
+static uint32_t tc_aes_lanes_inverse_sbox(uint32_t value)
+{
+  return tc_aes_lanes_inverse(tc_aes_lanes_rotate_left(value, 1) ^
+                              tc_aes_lanes_rotate_left(value, 3) ^
+                              tc_aes_lanes_rotate_left(value, 6) ^ TC_AES_LANES(0x05));
+}
+#endif
+#endif
+
 #if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
+static void tc_aes_table_store(uint8_t* table, unsigned index, uint8_t value)
+{
+  table[index] = value;
+}
+#elif TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME_WORDS
+static void tc_aes_table_store(uint32_t* table, unsigned index, uint8_t value)
+{
+  table[index >> 2] |= (uint32_t)value << (8u * (index & 3u));
+}
+#endif
+
+#if TC_AES_SBOX_RUNTIME_TABLES
 void TC_AES_init_sbox(void)
 {
   unsigned i;
 
+  memset(sbox, 0, sizeof sbox);
+#if TC_AES_NEED_INVERSE
+  memset(rsbox, 0, sizeof rsbox);
+#endif
   for (i = 0; i < 256; ++i) {
     const uint8_t inverse = tc_aes_sbox_inverse((uint8_t)i);
-    sbox[i] = (uint8_t)(inverse ^ tc_aes_sbox_rotate_left(inverse, 1) ^
-                        tc_aes_sbox_rotate_left(inverse, 2) ^ tc_aes_sbox_rotate_left(inverse, 3) ^
-                        tc_aes_sbox_rotate_left(inverse, 4) ^ 0x63);
-  }
-
+    const uint8_t value =
+        (uint8_t)(inverse ^ tc_aes_sbox_rotate_left(inverse, 1) ^
+                  tc_aes_sbox_rotate_left(inverse, 2) ^ tc_aes_sbox_rotate_left(inverse, 3) ^
+                  tc_aes_sbox_rotate_left(inverse, 4) ^ 0x63);
+    tc_aes_table_store(sbox, i, value);
 #if TC_AES_NEED_INVERSE
-  for (i = 0; i < 256; ++i)
-    rsbox[sbox[i]] = (uint8_t)i;
+    tc_aes_table_store(rsbox, value, (uint8_t)i);
 #endif
+  }
   sbox_ready = 1;
 }
-#endif
 
-#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
 static uint8_t tc_aes_ct_eq_mask_u8(uint8_t a, uint8_t b)
 {
   const uint16_t difference = (uint16_t)(a ^ b);
   return (uint8_t)((difference - 1U) >> 8);
 }
+#endif
 
+#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
 /* Read table[index] by scanning all 256 entries under a mask, so the access
  * pattern does not depend on index. Runtime-mode tables live in SRAM on
  * every target, so the scan reads them directly. */
@@ -177,6 +261,29 @@ static uint8_t tc_aes_table_scan(const uint8_t table[256], uint8_t index)
   uint8_t value = 0;
   for (unsigned i = 0; i < 256; ++i)
     value |= entries[i] & tc_aes_ct_eq_mask_u8((uint8_t)i, index);
+  return value;
+}
+#elif TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME_WORDS
+/* All ones when a equals b. Both are below 2^31. */
+static uint32_t tc_aes_ct_eq_mask_u32(unsigned a, unsigned b)
+{
+  const uint32_t difference = (uint32_t)(a ^ b);
+  return (uint32_t)(0u - ((difference - 1u) >> 31));
+}
+
+/* Read entry index by scanning the 64 words under a mask, then pick its byte
+ * out of the selected word under four more masks, so the access pattern does
+ * not depend on index. */
+static uint8_t tc_aes_table_scan(const uint32_t table[64], uint8_t index)
+{
+  const volatile uint32_t* entries = table;
+  const unsigned word = index >> 2;
+  uint32_t selected = 0;
+  uint8_t value = 0;
+  for (unsigned i = 0; i < 64; ++i)
+    selected |= entries[i] & tc_aes_ct_eq_mask_u32(i, word);
+  for (unsigned lane = 0; lane < 4; ++lane)
+    value |= (uint8_t)(selected >> (8u * lane)) & tc_aes_ct_eq_mask_u8((uint8_t)lane, index & 3u);
   return value;
 }
 #endif
@@ -200,8 +307,10 @@ static uint8_t tc_aes_xtime(uint8_t x)
   return (uint8_t)((uint8_t)(x << 1) ^ (((x >> 7) & 1u) * 0x1bu));
 }
 
-/* Constant-time mode computes the S-box. Runtime mode scans its generated
- * RAM table. Fast mode opts into a secret-indexed lookup. */
+/* Constant-time mode computes the S-box. The runtime modes scan their
+ * generated RAM tables. Fast mode opts into a secret-indexed lookup. The
+ * packed mode substitutes four bytes at once in tc_aes_sub_word. */
+#if TC_AES_SBOX_MODE != TC_AES_SBOX_MODE_PACKED
 static uint8_t tc_aes_sbox_value(uint8_t num)
 {
 #if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_FAST
@@ -213,6 +322,22 @@ static uint8_t tc_aes_sbox_value(uint8_t num)
                    tc_aes_sbox_rotate_left(inverse, 4) ^ 0x63u);
 #else
   return tc_aes_table_scan(sbox, num);
+#endif
+}
+#endif
+
+/* Substitute four consecutive bytes in place. */
+static void tc_aes_sub_word(uint8_t* bytes)
+{
+#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_PACKED
+  uint32_t lanes;
+  memcpy(&lanes, bytes, sizeof lanes);
+  lanes = tc_aes_lanes_sbox(lanes);
+  memcpy(bytes, &lanes, sizeof lanes);
+#else
+  uint8_t i;
+  for (i = 0; i < 4; ++i)
+    bytes[i] = tc_aes_sbox_value(bytes[i]);
 #endif
 }
 
@@ -242,24 +367,14 @@ static void tc_aes_key_expansion(uint8_t* round_key, const uint8_t* key, unsigne
         tempa[3] = u8tmp;
       }
 
-      {
-        tempa[0] = tc_aes_sbox_value(tempa[0]);
-        tempa[1] = tc_aes_sbox_value(tempa[1]);
-        tempa[2] = tc_aes_sbox_value(tempa[2]);
-        tempa[3] = tc_aes_sbox_value(tempa[3]);
-      }
+      tc_aes_sub_word(tempa);
 
       tempa[0] = tempa[0] ^ rcon;
       rcon = tc_aes_xtime(rcon);
     }
 #if TC_AES_KEY_BITS == 256 || TC_AES_ENABLE_DYNAMIC
     if (words == 8 && i % words == 4) {
-      {
-        tempa[0] = tc_aes_sbox_value(tempa[0]);
-        tempa[1] = tc_aes_sbox_value(tempa[1]);
-        tempa[2] = tc_aes_sbox_value(tempa[2]);
-        tempa[3] = tc_aes_sbox_value(tempa[3]);
-      }
+      tc_aes_sub_word(tempa);
     }
 #endif
     j = i * 4;
@@ -282,7 +397,7 @@ TC_status TC_AES_key_init(struct TC_AES_key_ctx* ctx, TC_bytes key)
     return TC_ERROR;
   }
   TC_AES_key_ctx_clear(ctx);
-#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
+#if TC_AES_SBOX_RUNTIME_TABLES
   if (!sbox_ready)
     return TC_ERROR;
 #endif
@@ -340,12 +455,9 @@ static void tc_aes_add_round_key(uint8_t round, state_t* state, const uint8_t* r
 
 static void tc_aes_sub_bytes(state_t* state)
 {
-  uint8_t i, j;
-  for (i = 0; i < 4; ++i) {
-    for (j = 0; j < 4; ++j) {
-      (*state)[j][i] = tc_aes_sbox_value((*state)[j][i]);
-    }
-  }
+  uint8_t row;
+  for (row = 0; row < 4; ++row)
+    tc_aes_sub_word((*state)[row]);
 }
 
 static void tc_aes_shift_rows(state_t* state)
@@ -397,6 +509,7 @@ static void tc_aes_mix_columns(state_t* state)
 }
 
 #if TC_AES_NEED_INVERSE
+#if TC_AES_SBOX_MODE != TC_AES_SBOX_MODE_PACKED
 static uint8_t tc_aes_inverse_sbox_value(uint8_t num)
 {
 #if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_FAST
@@ -408,6 +521,21 @@ static uint8_t tc_aes_inverse_sbox_value(uint8_t num)
   return tc_aes_sbox_inverse(affine_inverse);
 #else
   return tc_aes_table_scan(rsbox, num);
+#endif
+}
+#endif
+
+static void tc_aes_inverse_sub_word(uint8_t* bytes)
+{
+#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_PACKED
+  uint32_t lanes;
+  memcpy(&lanes, bytes, sizeof lanes);
+  lanes = tc_aes_lanes_inverse_sbox(lanes);
+  memcpy(bytes, &lanes, sizeof lanes);
+#else
+  uint8_t i;
+  for (i = 0; i < 4; ++i)
+    bytes[i] = tc_aes_inverse_sbox_value(bytes[i]);
 #endif
 }
 
@@ -444,12 +572,9 @@ static void tc_aes_inverse_mix_columns(state_t* state)
 
 static void tc_aes_inverse_sub_bytes(state_t* state)
 {
-  uint8_t i, j;
-  for (i = 0; i < 4; ++i) {
-    for (j = 0; j < 4; ++j) {
-      (*state)[j][i] = tc_aes_inverse_sbox_value((*state)[j][i]);
-    }
-  }
+  uint8_t row;
+  for (row = 0; row < 4; ++row)
+    tc_aes_inverse_sub_word((*state)[row]);
 }
 
 static void tc_aes_inverse_shift_rows(state_t* state)
@@ -560,7 +685,7 @@ TC_status TC_AES_dynamic_key_init(TC_AES_dynamic_key* ctx, TC_bytes key)
   TC_AES_dynamic_key_clear(ctx);
   if (!valid)
     return TC_ERROR;
-#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
+#if TC_AES_SBOX_RUNTIME_TABLES
   if (!sbox_ready)
     return TC_ERROR;
 #endif

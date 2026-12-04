@@ -70,7 +70,7 @@ static const kw_vector rfc5649_vectors[] = {
      "afbeb0f07dfbf5419200f2ccb50bb24f"},
 };
 
-#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
+#if TC_AES_SBOX_RUNTIME_TABLES
 static void kw_initialize_sbox(void)
 {
   TC_AES_init_sbox();

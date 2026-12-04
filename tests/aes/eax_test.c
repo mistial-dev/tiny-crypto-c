@@ -103,7 +103,7 @@ TC_TEST(test_eax_rfc)
 {
   size_t i;
 
-#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
+#if TC_AES_SBOX_RUNTIME_TABLES
   TC_AES_init_sbox();
 #endif
 #if TC_AES_KEY_BITS == 128
@@ -668,7 +668,7 @@ TC_TEST(test_eax_prime_worked)
                                                {47, 1},  {1, 47},  {64, 64}, {79, 65}};
   size_t i;
 
-#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
+#if TC_AES_SBOX_RUNTIME_TABLES
   TC_AES_init_sbox();
 #endif
   for (i = 0; i < sizeof(plaintext_len) / sizeof(plaintext_len[0]); ++i) {
@@ -775,7 +775,7 @@ TC_TEST(test_eax_prime_c12_22)
   uint8_t bad_tag[TC_AES_EAX_PRIME_TAG_LEN];
   uint8_t bad_cleartext[sizeof(cleartext)];
 
-#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
+#if TC_AES_SBOX_RUNTIME_TABLES
   TC_AES_init_sbox();
 #endif
   munit_assert_int(TC_AES_EAX_PRIME_encrypt((TC_bytes){key, TC_AES_KEYLEN},

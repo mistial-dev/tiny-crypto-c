@@ -28,7 +28,7 @@
 
 #if TC_AES_ENABLE_CMAC
 
-#if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME
+#if TC_AES_SBOX_RUNTIME_TABLES
 static void cmac_initialize_sbox(void)
 {
   TC_AES_init_sbox();

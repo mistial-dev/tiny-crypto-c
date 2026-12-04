@@ -18,6 +18,8 @@
     {"macro": "TC_ENABLE_MD5", "description": "Build MD5 checksums", "sources": ["src/md5.c"]},
     {"macro": "TC_ENABLE_HMAC", "description": "Build HMAC"},
     {"macro": "TC_ENABLE_KMAC256", "description": "Build fixed-output KMAC256", "sources": ["src/kmac.c"]},
+    {"macro": "TC_KMAC_KECCAK_MODE", "parent": "TC_ENABLE_KMAC256", "description": "Keccak round schedule storage",
+     "values": [{"name": "compact", "value": 1}, {"name": "table", "value": 2}], "default": "compact"},
 
     {"macro": "TC_ENABLE_AES", "description": "Build AES",
      "sources": ["src/aes.c", "src/aes_modes.c", "src/aes_ghash.c", "src/aes_gcm.c", "src/aes_ccm.c",
@@ -38,7 +40,8 @@
     {"macro": "TC_AES_ENABLE_CMAC", "parent": "TC_ENABLE_AES", "description": "Build AES-CMAC"},
     {"macro": "TC_AES_ENABLE_KW", "parent": "TC_ENABLE_AES", "description": "Build AES key wrap (KW and KWP)"},
     {"macro": "TC_AES_SBOX_MODE", "parent": "TC_ENABLE_AES", "description": "AES S-box implementation",
-     "values": [{"name": "constant-time", "value": 1}, {"name": "runtime", "value": 2}, {"name": "fast", "value": 3}],
+     "values": [{"name": "constant-time", "value": 1}, {"name": "runtime", "value": 2}, {"name": "fast", "value": 3},
+                {"name": "packed", "value": 4}, {"name": "runtime-words", "value": 5}],
      "default": "constant-time"},
     {"macro": "TC_AES_GCM_GHASH_MODE", "parent": "TC_ENABLE_AES", "description": "GCM multiply implementation",
      "values": [{"name": "profile"}, {"name": "auto", "value": 0}, {"name": "bitwise", "value": 1},

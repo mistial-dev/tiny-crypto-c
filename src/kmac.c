@@ -3,21 +3,55 @@
 
 #if TC_ENABLE_KMAC256
 #include "internal.h"
+#include <string.h>
 
 #define TC_KMAC_RATE 136u
+
+#if TC_KMAC_KECCAK_MODE == TC_KMAC_KECCAK_MODE_TABLE
+#if defined(__AVR__) && TC_AVR_PROGMEM
+#include <avr/pgmspace.h>
+#define TC_KMAC_STORAGE PROGMEM
+#define TC_KMAC_BYTE(p) pgm_read_byte(p)
+#define TC_KMAC_LANE(out, p) memcpy_P(&(out), (p), sizeof(out))
+#else
+#define TC_KMAC_STORAGE
+#define TC_KMAC_BYTE(p) (*(p))
+#define TC_KMAC_LANE(out, p) memcpy(&(out), (p), sizeof(out))
+#endif
+
+/* Round constants, then the rotation offset and the destination lane of each
+ * step in the rho and pi walk from lane 1. */
+static const uint64_t tc_kmac_round_constants[24] TC_KMAC_STORAGE = {
+    UINT64_C(0x0000000000000001), UINT64_C(0x0000000000008082), UINT64_C(0x800000000000808a),
+    UINT64_C(0x8000000080008000), UINT64_C(0x000000000000808b), UINT64_C(0x0000000080000001),
+    UINT64_C(0x8000000080008081), UINT64_C(0x8000000000008009), UINT64_C(0x000000000000008a),
+    UINT64_C(0x0000000000000088), UINT64_C(0x0000000080008009), UINT64_C(0x000000008000000a),
+    UINT64_C(0x000000008000808b), UINT64_C(0x800000000000008b), UINT64_C(0x8000000000008089),
+    UINT64_C(0x8000000000008003), UINT64_C(0x8000000000008002), UINT64_C(0x8000000000000080),
+    UINT64_C(0x000000000000800a), UINT64_C(0x800000008000000a), UINT64_C(0x8000000080008081),
+    UINT64_C(0x8000000000008080), UINT64_C(0x0000000080000001), UINT64_C(0x8000000080008008)};
+static const uint8_t tc_kmac_rho[24] TC_KMAC_STORAGE = {
+    1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 2, 14, 27, 41, 56, 8, 25, 43, 62, 18, 39, 61, 20, 44};
+static const uint8_t tc_kmac_pi[24] TC_KMAC_STORAGE = {
+    10, 7, 11, 17, 18, 3, 5, 16, 8, 21, 24, 4, 15, 23, 19, 13, 12, 2, 20, 14, 22, 9, 6, 1};
+#endif
 
 static uint64_t tc_kmac_rotate(uint64_t value, unsigned shift)
 {
   return shift ? (value << shift) | (value >> (64u - shift)) : value;
 }
 
-/* Rearrange lanes in place to save 200 bytes of stack. Generate the round
- * constants with an LFSR so AVR builds need no table in RAM. */
+/* Rearrange lanes in place to save 200 bytes of stack. The compact mode
+ * generates the round constants with an LFSR and the rho and pi offsets from
+ * their recurrences, so AVR builds need no table in RAM; the table mode
+ * reads all three from read-only storage. */
 static void tc_kmac_permute(uint64_t* a)
 {
   uint64_t c[5], t, d;
   unsigned round, x, y, i, j;
+#if TC_KMAC_KECCAK_MODE == TC_KMAC_KECCAK_MODE_COMPACT
   uint8_t lfsr = 1;
+#endif
   for (round = 0; round < 24; ++round) {
     for (x = 0; x < 5; ++x)
       c[x] = a[x] ^ a[x + 5] ^ a[x + 10] ^ a[x + 15] ^ a[x + 20];
@@ -26,9 +60,17 @@ static void tc_kmac_permute(uint64_t* a)
       for (y = 0; y < 25; y += 5)
         a[y + x] ^= d;
     }
+    t = a[1];
+#if TC_KMAC_KECCAK_MODE == TC_KMAC_KECCAK_MODE_TABLE
+    for (i = 0; i < 24; ++i) {
+      j = TC_KMAC_BYTE(tc_kmac_pi + i);
+      d = a[j];
+      a[j] = tc_kmac_rotate(t, TC_KMAC_BYTE(tc_kmac_rho + i));
+      t = d;
+    }
+#else
     x = 1;
     y = 0;
-    t = a[1];
     for (i = 0; i < 24; ++i) {
       j = y;
       y = (2 * x + 3 * y) % 5;
@@ -37,17 +79,23 @@ static void tc_kmac_permute(uint64_t* a)
       a[x + 5 * y] = tc_kmac_rotate(t, ((i + 1) * (i + 2) / 2) % 64);
       t = d;
     }
+#endif
     for (y = 0; y < 25; y += 5) {
       for (x = 0; x < 5; ++x)
         c[x] = a[y + x];
       for (x = 0; x < 5; ++x)
         a[y + x] = c[x] ^ ((~c[(x + 1) % 5]) & c[(x + 2) % 5]);
     }
+#if TC_KMAC_KECCAK_MODE == TC_KMAC_KECCAK_MODE_TABLE
+    TC_KMAC_LANE(d, tc_kmac_round_constants + round);
+    a[0] ^= d;
+#else
     for (j = 0; j < 7; ++j) {
       if (lfsr & 1u)
         a[0] ^= UINT64_C(1) << ((1u << j) - 1u);
       lfsr = (uint8_t)((lfsr << 1) ^ ((lfsr & 0x80u) ? 0x71u : 0u));
     }
+#endif
   }
   TC_secure_zero(c, sizeof(c));
 }

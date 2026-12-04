@@ -274,7 +274,7 @@ Under `AUTO`, the three `TINY_CRYPTO_TAF_ENABLE_*` choices follow
 | `TINY_CRYPTO_RESOURCE_PROFILE`   | empty, `micro`, `mini`, `desktop`                              | empty           |
 | `TINY_CRYPTO_TARGET`             | empty, `full`, `piv`, `twic`, `desfire`                        | empty           |
 | `TINY_CRYPTO_AES_KEY_BITS`       | `128`, `192`, `256`                                            | `128`           |
-| `TINY_CRYPTO_AES_SBOX_MODE`      | `constant-time`, `runtime`, `fast`                             | `constant-time` |
+| `TINY_CRYPTO_AES_SBOX_MODE`      | `constant-time`, `runtime`, `fast`, `packed`, `runtime-words`  | `constant-time` |
 | `TINY_CRYPTO_DES_SBOX_MODE`      | `constant-time`, `fast`                                        | `constant-time` |
 | `TINY_CRYPTO_AES_GCM_GHASH_MODE` | `profile`, `auto`, `bitwise`, `wide`, `fast-table`, `hardware` | `profile`       |
 | `TINY_CRYPTO_RSA_WORD_MODE`      | `auto`, `wide`                                                 | `auto`          |
@@ -282,6 +282,7 @@ Under `AUTO`, the three `TINY_CRYPTO_TAF_ENABLE_*` choices follow
 | `TINY_CRYPTO_MP_MONTGOMERY_MODE` | `separated`, `integrated`                                      | `separated`     |
 | `TINY_CRYPTO_RSA_POWER_MODE`     | `binary`, `window`                                             | `binary`        |
 | `TINY_CRYPTO_EC_VERIFY_MODE`     | `sequential`, `shamir`                                         | `sequential`    |
+| `TINY_CRYPTO_KMAC_KECCAK_MODE`   | `compact`, `table`                                             | `compact`       |
 
 `TINY_CRYPTO_AES_KEY_BITS` fixes the key size of the `aes.h` API, including the AES-CMAC keys that
 KBKDF uses and the key wrap KEK. `TINY_CRYPTO_AES_ENABLE_DYNAMIC` adds per-context 128, 192 and
@@ -289,9 +290,15 @@ KBKDF uses and the key wrap KEK. `TINY_CRYPTO_AES_ENABLE_DYNAMIC` adds per-conte
 
 The AES S-box modes trade timing protection for speed. `constant-time` computes the S-box
 algebraically. `runtime` builds it in RAM and reads it with a masked scan. `fast` uses direct
-table lookups and has no cache-timing protection. DES follows the same convention: its
-`constant-time` mode computes all eight S-boxes algebraically and reduces flash use, while `fast`
-uses the eight combined S-box/permutation tables.
+table lookups and has no cache-timing protection. `packed` computes the S-box algebraically for
+four bytes at once in one 32-bit word, which suits cores with wide registers and costs flash.
+`runtime-words` builds the same RAM table as `runtime` and scans it one word at a time. DES
+follows the same convention: its `constant-time` mode computes all eight S-boxes algebraically
+and reduces flash use, while `fast` uses the eight combined S-box/permutation tables.
+
+`TINY_CRYPTO_KMAC_KECCAK_MODE=table` keeps the Keccak round constants and lane offsets in
+read-only tables, which costs flash and shortens every permutation. `compact` derives them in each
+round.
 
 The limb and Montgomery modes suit hosts with wide multipliers. `wide` selects 64-bit limbs with a
 128-bit intermediate product and needs a compiler that provides `unsigned __int128`; it changes

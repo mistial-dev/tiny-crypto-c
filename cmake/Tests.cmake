@@ -1560,11 +1560,20 @@ if(TINY_CRYPTO_BUILD_TESTS)
   target_compile_definitions(tiny-crypto-c-test-kmac-only PUBLIC
     TC_ENABLE_KMAC256=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
   tc_add_c_test(test_kmac_only tiny-crypto-c-test-kmac-only tests/kmac/test.c)
+  tc_add_test_library(tiny-crypto-c-test-kmac-table src/common.c src/kmac.c)
+  target_compile_definitions(tiny-crypto-c-test-kmac-table PUBLIC
+    TC_ENABLE_KMAC256=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0
+    TC_KMAC_KECCAK_MODE=TC_KMAC_KECCAK_MODE_TABLE)
+  tc_add_c_test(test_kmac_table tiny-crypto-c-test-kmac-table tests/kmac/test.c)
+  tc_add_c_test(test_kmac_acvp_table tiny-crypto-c-test-kmac-table tests/kmac/acvp.c)
+  target_compile_definitions(test_kmac_acvp_table PRIVATE
+    KMAC_ACVP_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/kmac/acvp_kmac256_aft.tsv")
   if(TINY_CRYPTO_TEST_WYCHEPROOF_DIR)
     add_test(NAME test_wycheproof_kmac
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
-        --kmac-reader $<TARGET_FILE:test_kmac> --kmac-reader $<TARGET_FILE:test_kmac_only>)
+        --kmac-reader $<TARGET_FILE:test_kmac> --kmac-reader $<TARGET_FILE:test_kmac_only>
+        --kmac-reader $<TARGET_FILE:test_kmac_table>)
     add_test(NAME test_wycheproof_dynamic_cmac
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
@@ -1599,6 +1608,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_add_c_test(test_mac_core tiny-crypto-c-test tests/aes/mac_core.c)
   tc_add_aes_test(test_aes_192 tiny-crypto-c-test-aes192)
   tc_add_aes_test(test_aes_256 tiny-crypto-c-test-aes256)
+  tc_add_aes_test(test_aes_packed tiny-crypto-c-test-aes-packed)
+  tc_add_aes_test(test_aes_runtime_words tiny-crypto-c-test-aes-runtime-words)
+  tc_add_c_test(test_aes_runtime_words_sbox tiny-crypto-c-test-aes-runtime-words
+    tests/aes/runtime_sbox_test.c)
 
   tc_add_c_test(test_des tiny-crypto-c-test
     tests/des/test.c tests/des/test_edge_vectors.c)
