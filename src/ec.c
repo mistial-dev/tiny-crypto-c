@@ -820,6 +820,24 @@ static int sign_storage_valid(TC_bytes private_key, TC_bytes public_key, TC_byte
                                                     sizeof *execution));
 }
 
+/* Size, key length and first-attempt budget checks shared by both signing
+ * entry points. They run before any workspace write, so a rejected call
+ * leaves the caller's storage unchanged. */
+static TC_EC_result sign_preflight(TC_EC_curve curve, size_t bytes, TC_bytes private_key,
+                                   TC_bytes public_key, TC_buffer signature, size_t attempts,
+                                   uint32_t work_remaining)
+{
+  /* Reject unsupported sizes before using fixed-size temporary buffers. */
+  if (!bytes || bytes > TC_EC_MAX_BYTES)
+    return TC_EC_UNSUPPORTED;
+  if (private_key.length != bytes || public_key.length != 1 + 2 * bytes)
+    return TC_EC_INVALID;
+  if (signature.capacity < 2 * bytes || !attempts ||
+      work_remaining < TC_EC_operation_work(curve, TC_EC_OPERATION_SIGN))
+    return TC_EC_LIMIT;
+  return TC_EC_OK;
+}
+
 TC_EC_result TC_ECDSA_sign_digest(TC_EC_curve curve, const TC_ECDSA_sign_options* options,
                                   TC_bytes private_key, TC_bytes public_key, TC_bytes digest,
                                   TC_buffer signature, TC_ECDSA_workspace* workspace,
@@ -838,8 +856,10 @@ TC_EC_result TC_ECDSA_sign_digest(TC_EC_curve curve, const TC_ECDSA_sign_options
     return TC_EC_UNSUPPORTED;
   if (tc_hash_core_digest_bytes(hash) != digest.length)
     return TC_EC_ARGUMENT;
-  if (!options->candidate_attempts)
-    return TC_EC_LIMIT;
+  const TC_EC_result preflight = sign_preflight(curve, bytes, private_key, public_key, signature,
+                                                options->candidate_attempts, work->remaining);
+  if (preflight != TC_EC_OK)
+    return preflight;
   tc_rfc6979 state;
   if (tc_rfc6979_init(&state, hash, private_key, digest, bytes, workspace) != TC_OK) {
     TC_secure_zero(&state, sizeof state);
@@ -874,16 +894,11 @@ TC_EC_result TC_ECDSA_sign_digest_external_random(TC_EC_curve curve, TC_bytes pr
   if (!execution || !execution->random.fill ||
       !sign_storage_valid(private_key, public_key, digest, signature, workspace, execution))
     return TC_EC_ARGUMENT;
-  /* Reject unsupported sizes before using fixed-size temporary buffers. */
-  if (!bytes || bytes > TC_EC_MAX_BYTES)
-    return TC_EC_UNSUPPORTED;
-  if (private_key.length != bytes || public_key.length != 1 + 2 * bytes)
-    return TC_EC_INVALID;
-  /* Preflight the first attempt so a short budget leaves the workspace unchanged. */
-  if (signature.capacity < 2 * bytes || !execution->random_attempts ||
-      execution->work.remaining < TC_EC_operation_work(curve, TC_EC_OPERATION_SIGN))
-    return TC_EC_LIMIT;
-  TC_EC_result status = TC_EC_LIMIT;
+  TC_EC_result status = sign_preflight(curve, bytes, private_key, public_key, signature,
+                                       execution->random_attempts, execution->work.remaining);
+  if (status != TC_EC_OK)
+    return status;
+  status = TC_EC_LIMIT;
   initialize(&s, &workspace->ec, bytes);
   tc_mp_from_be(workspace->scalars[0], private_key.data, s.bytes);
   if (!scalar_valid(&s, workspace->scalars[0])) {

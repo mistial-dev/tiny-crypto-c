@@ -246,11 +246,14 @@ TC_EC_result TC_ECDSA_sign_digest_external_random(TC_EC_curve curve, TC_bytes pr
  * TC_EC_ARGUMENT     NULL options, workspace, work or span data, an empty
  *                    digest, a digest length unlike options.hash, or overlap.
  * TC_EC_UNSUPPORTED  unknown or disabled curve or hash.
- * TC_EC_INVALID      private or public key of the wrong length, or d outside
- *                    [1, n - 1].
- * TC_EC_LIMIT        short signature, zero candidate_attempts, insufficient
- *                    work, or every allowed candidate rejected.
- * TC_EC_ERROR        internal nonce generation or self-verification failed. */
+ * TC_EC_INVALID      private or public key of the wrong length, or, after
+ *                    the LIMIT preflight, d outside [1, n - 1].
+ * TC_EC_LIMIT        short signature, zero candidate_attempts, work below one
+ *                    candidate's cost, or every allowed candidate rejected.
+ * TC_EC_ERROR        internal nonce generation or self-verification failed.
+ *
+ * The LIMIT preflight for the first candidate runs before any workspace
+ * write or nonce derivation. */
 TC_EC_result TC_ECDSA_sign_digest(TC_EC_curve curve, const TC_ECDSA_sign_options* options,
                                   TC_bytes private_key, TC_bytes public_key, TC_bytes digest,
                                   TC_buffer signature, TC_ECDSA_workspace* workspace,

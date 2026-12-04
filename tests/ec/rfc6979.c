@@ -70,8 +70,51 @@ TC_TEST(pinned_answers)
   return MUNIT_OK;
 }
 
+/* Wrong key lengths, a short signature, zero candidates and a short budget
+ * are found before the RFC 6979 nonce derivation touches the workspace. */
+TC_TEST(preflight)
+{
+  static const struct {
+    TC_EC_curve curve;
+    TC_hash_algorithm hash;
+    size_t width;
+  } curves[] = {{TC_EC_P256, TC_HASH_SHA256, 32}, {TC_EC_P384, TC_HASH_SHA384, 48}};
+  uint8_t key[48] = {1}, digest[48] = {2}, public_key[97] = {4}, signature[96];
+  TC_ECDSA_workspace workspace;
+  for (size_t i = 0; i < sizeof curves / sizeof curves[0]; ++i) {
+    const size_t width = curves[i].width;
+    const uint32_t cost = TC_EC_operation_work(curves[i].curve, TC_EC_OPERATION_SIGN);
+    const struct {
+      size_t key_length, public_length, capacity, candidates;
+      uint32_t work;
+      TC_EC_result expected;
+    } cases[] = {{width - 1, 1 + 2 * width, 2 * width, 4, UINT32_MAX, TC_EC_INVALID},
+                 {width, 2 * width, 2 * width, 4, UINT32_MAX, TC_EC_INVALID},
+                 {width, 1 + 2 * width, 2 * width - 1, 4, UINT32_MAX, TC_EC_LIMIT},
+                 {width, 1 + 2 * width, 2 * width, 0, UINT32_MAX, TC_EC_LIMIT},
+                 {width, 1 + 2 * width, 2 * width, 4, cost - 1, TC_EC_LIMIT}};
+    for (size_t c = 0; c < sizeof cases / sizeof cases[0]; ++c) {
+      const TC_ECDSA_sign_options options = {curves[i].hash, cases[c].candidates};
+      TC_work_budget work = {cases[c].work};
+      memset(&workspace, 0x5a, sizeof workspace);
+      memset(signature, 0xa5, sizeof signature);
+      munit_assert_int(
+          TC_ECDSA_sign_digest(curves[i].curve, &options, (TC_bytes){key, cases[c].key_length},
+                               (TC_bytes){public_key, cases[c].public_length},
+                               (TC_bytes){digest, width}, (TC_buffer){signature, cases[c].capacity},
+                               &workspace, &work),
+          ==, cases[c].expected);
+      munit_assert_uint32(work.remaining, ==, cases[c].work);
+      munit_assert_true(tc_test_all_value(&workspace, sizeof workspace, 0x5a));
+      munit_assert_true(tc_test_all_value(signature, sizeof signature, 0xa5));
+    }
+  }
+  return MUNIT_OK;
+}
+
 static MunitTest tests[] = {
     {"/pinned-answers", pinned_answers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/preflight", preflight, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
 static const MunitSuite suite = {"/ec/rfc6979", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
 int main(int argc, char** argv)
