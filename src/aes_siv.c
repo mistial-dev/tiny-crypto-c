@@ -20,13 +20,15 @@ static TC_status tc_aes_siv_s2v(const uint8_t* k1_round, const TC_bytes* ad, siz
 {
   const uint8_t* last = final.data;
   const size_t last_len = final.length;
+  static const uint8_t zero[TC_AES_BLOCKLEN] = {0};
   uint8_t d[TC_AES_BLOCKLEN];
   uint8_t tmp[TC_AES_BLOCKLEN];
-  uint8_t last_block[TC_AES_BLOCKLEN];
+  /* The last CMAC input block: the xorend block of a long final part, or the
+   * padded single block of a short one. */
+  uint8_t block[TC_AES_BLOCKLEN];
   uint8_t k1[TC_AES_BLOCKLEN];
   uint8_t k2[TC_AES_BLOCKLEN];
   size_t i;
-  const uint8_t zero[TC_AES_BLOCKLEN] = {0};
   TC_status status;
 
   /* Every S2V component uses the same CMAC key, so derive its subkeys once. */
@@ -48,31 +50,29 @@ static TC_status tc_aes_siv_s2v(const uint8_t* k1_round, const TC_bytes* ad, siz
 
   if (last_len >= TC_AES_BLOCKLEN) {
     /* T = last xorend D = prefix || (suffix xor D); CMAC(T). */
-    memcpy(last_block, last + (last_len - TC_AES_BLOCKLEN), TC_AES_BLOCKLEN);
+    memcpy(block, last + (last_len - TC_AES_BLOCKLEN), TC_AES_BLOCKLEN);
     for (i = 0; i < TC_AES_BLOCKLEN; ++i)
-      last_block[i] ^= d[i];
-    const TC_bytes parts[] = {{last, last_len - TC_AES_BLOCKLEN}, {last_block, TC_AES_BLOCKLEN}};
+      block[i] ^= d[i];
+    const TC_bytes parts[] = {{last, last_len - TC_AES_BLOCKLEN}, {block, TC_AES_BLOCKLEN}};
     status = tc_aes_siv_cmac(k1_round, k1, k2, parts, 2, v);
   } else {
     /* T = dbl(D) xor pad(last); single-block CMAC input. */
-    uint8_t t[TC_AES_BLOCKLEN];
     uint8_t j;
-    memcpy(t, d, TC_AES_BLOCKLEN);
-    tc_aes_gf128_double(t);
+    memcpy(block, d, TC_AES_BLOCKLEN);
+    tc_aes_gf128_double(block);
     memset(tmp, 0, TC_AES_BLOCKLEN);
     if (last_len != 0 && last != NULL)
       memcpy(tmp, last, last_len);
     tmp[last_len] = 0x80;
     for (j = 0; j < TC_AES_BLOCKLEN; ++j)
-      t[j] ^= tmp[j];
-    status = tc_aes_siv_cmac(k1_round, k1, k2, &(TC_bytes){t, TC_AES_BLOCKLEN}, 1, v);
-    TC_secure_zero(t, sizeof(t));
+      block[j] ^= tmp[j];
+    status = tc_aes_siv_cmac(k1_round, k1, k2, &(TC_bytes){block, TC_AES_BLOCKLEN}, 1, v);
   }
 
 done:
   TC_secure_zero(d, sizeof(d));
   TC_secure_zero(tmp, sizeof(tmp));
-  TC_secure_zero(last_block, sizeof(last_block));
+  TC_secure_zero(block, sizeof(block));
   TC_secure_zero(k1, sizeof(k1));
   TC_secure_zero(k2, sizeof(k2));
   return status;
@@ -92,9 +92,12 @@ static TC_status tc_aes_siv_crypt(const uint8_t* key, const TC_bytes* ad, size_t
                                   int decrypt)
 {
   const size_t input_len = input.length;
+  const TC_bytes k1 = {key, TC_AES_KEYLEN};
+  const TC_bytes k2 = {key + TC_AES_KEYLEN, TC_AES_KEYLEN};
+  /* S2V runs under K1 and CTR under K2, never at the same time, so one
+   * schedule is keyed for each phase in turn. */
   struct {
-    struct TC_AES_key_ctx k1;
-    struct TC_AES_key_ctx k2;
+    struct TC_AES_key_ctx key;
     uint8_t computed[TC_AES_BLOCKLEN];
   } st;
   TC_status status = TC_ERROR;
@@ -105,25 +108,28 @@ static TC_status tc_aes_siv_crypt(const uint8_t* key, const TC_bytes* ad, size_t
       !tc_internal_parts_valid(ad, ad_count, output.data, input_len))
     return TC_ERROR;
 
-  if (TC_AES_key_init(&st.k1, (TC_bytes){key, TC_AES_KEYLEN}) != TC_OK ||
-      TC_AES_key_init(&st.k2, (TC_bytes){key + TC_AES_KEYLEN, TC_AES_KEYLEN}) != TC_OK)
-    goto done;
-
   if (decrypt) {
-    status = tc_aes_siv_ctr(st.k2.round_key, v, input.data, output.data, input_len);
+    status = TC_AES_key_init(&st.key, k2);
     if (status == TC_OK)
-      status = tc_aes_siv_s2v(st.k1.round_key, ad, ad_count, (TC_bytes){output.data, input_len},
+      status = tc_aes_siv_ctr(st.key.round_key, v, input.data, output.data, input_len);
+    if (status == TC_OK)
+      status = TC_AES_key_init(&st.key, k1);
+    if (status == TC_OK)
+      status = tc_aes_siv_s2v(st.key.round_key, ad, ad_count, (TC_bytes){output.data, input_len},
                               st.computed);
     if (status == TC_OK)
       status =
           TC_ct_equal((TC_bytes){st.computed, TC_AES_BLOCKLEN}, (TC_bytes){v, TC_AES_BLOCKLEN});
   } else {
-    status = tc_aes_siv_s2v(st.k1.round_key, ad, ad_count, input, v);
+    status = TC_AES_key_init(&st.key, k1);
     if (status == TC_OK)
-      status = tc_aes_siv_ctr(st.k2.round_key, v, input.data, output.data, input_len);
+      status = tc_aes_siv_s2v(st.key.round_key, ad, ad_count, input, v);
+    if (status == TC_OK)
+      status = TC_AES_key_init(&st.key, k2);
+    if (status == TC_OK)
+      status = tc_aes_siv_ctr(st.key.round_key, v, input.data, output.data, input_len);
   }
 
-done:
   /* SIV decrypts before authenticating (RFC 5297 section 2.7). Any failure
    * discards the candidate plaintext or partial ciphertext. */
   if (status != TC_OK && input_len != 0)
