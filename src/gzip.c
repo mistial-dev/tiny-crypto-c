@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "inflate_internal.h"
+#include "crc_internal.h"
 #if TC_ENABLE_GZIP
 
 enum {
@@ -13,19 +14,14 @@ enum {
   GZIP_DEFLATE = 8
 };
 
+/* RFC 1952 section 2.3.1: the standard CRC-32 of the member, one unit of
+ * work per input byte. */
 static TC_GZIP_result crc32(TC_bytes input, size_t* work, uint32_t* out)
 {
-  const uint32_t polynomial = UINT32_C(0xedb88320);
-  uint32_t crc = UINT32_MAX;
   if (*work < input.length)
     return TC_GZIP_LIMIT;
   *work -= input.length;
-  for (size_t i = 0; i < input.length; ++i) {
-    crc ^= input.data[i];
-    for (unsigned bit = 0; bit < 8; ++bit)
-      crc = (crc >> 1) ^ (polynomial & (UINT32_C(0) - (crc & 1)));
-  }
-  *out = ~crc;
+  *out = ~tc_crc32_update(UINT32_MAX, input.data, input.length);
   return TC_GZIP_OK;
 }
 

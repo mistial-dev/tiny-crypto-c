@@ -7,7 +7,8 @@
 Enable `TINY_CRYPTO_ENABLE_GZIP` (direct-source builds: `TC_ENABLE_GZIP=1`) and include
 `<tiny_crypto/gzip.h>`. The desktop profile enables it, and the `full`, `piv` and `twic`
 [application targets](targets.md) enable it in every profile for compressed card certificates. The
-decoder builds independently of the cryptographic algorithms and certificate parsers.
+decoder builds independently of the cryptographic algorithms and certificate parsers, and shares
+its CRC-32 with `TINY_CRYPTO_ENABLE_CRC` ([CRC checksums](crc.md)).
 
 `TC_GZIP_decode` takes the complete input, a `TC_GZIP_workspace`, a remaining work budget, output
 storage and an output-length pointer. All storage is caller-owned and must be disjoint. The

@@ -791,12 +791,18 @@ if(TINY_CRYPTO_BUILD_TESTS)
   set_target_properties(test_piv_certificate_corpus_reader PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
   tc_warnings(test_piv_certificate_corpus_reader)
   tc_use_test_sanitizers(test_piv_certificate_corpus_reader)
+  # The GZIP sources from features.json plus the CRC-32 it shares with
+  # TC_ENABLE_CRC, built with the public CRC API off.
   tc_add_test_library(tiny-crypto-c-test-gzip src/common.c src/inflate_tree.c
-    src/inflate_bits.c src/inflate_tables.c src/inflate.c src/gzip.c src/gzip_api.c)
+    src/inflate_bits.c src/inflate_tables.c src/inflate.c src/gzip.c src/gzip_api.c src/crc.c)
   target_compile_definitions(tiny-crypto-c-test-gzip PUBLIC
-    TC_ENABLE_GZIP=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
+    TC_ENABLE_GZIP=1 TC_ENABLE_CRC=0 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
   tc_add_c_test(test_inflate tiny-crypto-c-test-gzip tests/gzip/inflate.c)
   tc_add_c_test(test_gzip_decode tiny-crypto-c-test-gzip tests/gzip/decode.c)
+  tc_add_test_library(tiny-crypto-c-test-crc src/common.c src/crc.c)
+  target_compile_definitions(tiny-crypto-c-test-crc PUBLIC
+    TC_ENABLE_CRC=1 TC_ENABLE_GZIP=0 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
+  tc_add_c_test(test_crc tiny-crypto-c-test-crc tests/crc/test.c)
   if(tc_build_cpp_tests)
     tc_add_linked_test(test_cpp_gzip tiny-crypto-c-test-gzip tests/cpp/gzip.cpp tests/cpp/main.cpp)
     target_include_directories(test_cpp_gzip PRIVATE tests/support)
@@ -910,7 +916,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     src/twic_discovery.c src/piv_catalog.c src/twic_catalog.c src/piv_inventory.c src/piv_key_policy.c src/twic_key_policy.c src/piv_key_proof.c
     src/piv_card_check.c src/twic_card_check.c src/piv_card_check_certificates.c src/piv_card_check_signed.c
     src/piv_card_check_keys.c src/piv_card_check_report.c src/piv_card_crl_targets.c src/inflate_tree.c src/inflate_bits.c src/inflate_tables.c src/inflate.c src/gzip.c
-    src/gzip_api.c src/piv_certificate_decode.c src/piv_bit_group.c src/piv_ccc.c
+    src/gzip_api.c src/crc.c src/piv_certificate_decode.c src/piv_bit_group.c src/piv_ccc.c
     src/piv_key_history.c src/piv_pairing_code.c src/piv_card_objects_internal.c)
   list(REMOVE_ITEM tc_native_card_sources ${tc_native_pki_sources})
   tc_add_test_library(tiny-crypto-c-test-pki-native ${tc_native_pki_sources}

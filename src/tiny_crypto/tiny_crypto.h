@@ -14,6 +14,9 @@
 #if TC_ENABLE_GZIP
 #include <tiny_crypto/gzip.h>
 #endif
+#if TC_ENABLE_CRC
+#include <tiny_crypto/crc.h>
+#endif
 #if TC_ENABLE_EC
 #include <tiny_crypto/ec.h>
 #endif

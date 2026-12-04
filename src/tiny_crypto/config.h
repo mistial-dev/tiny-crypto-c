@@ -129,6 +129,12 @@
 #if TC_ENABLE_GZIP != 0 && TC_ENABLE_GZIP != 1
 #error "TC_ENABLE_GZIP must be 0 or 1"
 #endif
+#ifndef TC_ENABLE_CRC
+#define TC_ENABLE_CRC TC_PROFILE_VALUE(0, 0, 0, 1)
+#endif
+#if TC_ENABLE_CRC != 0 && TC_ENABLE_CRC != 1
+#error "TC_ENABLE_CRC must be 0 or 1"
+#endif
 #ifndef TC_ENABLE_MD5
 #define TC_ENABLE_MD5 TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif

@@ -72,6 +72,7 @@
     {"macro": "TC_ENABLE_GZIP", "description": "Build bounded GZIP decompression",
      "sources": ["src/gzip_api.c", "src/gzip.c", "src/inflate.c", "src/inflate_bits.c", "src/inflate_tables.c",
                  "src/inflate_tree.c"]},
+    {"macro": "TC_ENABLE_CRC", "description": "Build CRC-32 and ISO/IEC 14443-3 CRC-16 checksums"},
 
     {"macro": "TC_ENABLE_KDF", "description": "Build SP 800-108 KBKDF over the enabled HMAC/CMAC PRFs", "sources": ["src/kdf.c"]},
     {"macro": "TC_ENABLE_HKDF", "description": "Build RFC 5869 HKDF over enabled HMAC-SHA algorithms", "sources": ["src/hkdf.c"]},
@@ -174,6 +175,7 @@
     {"sources": ["src/hash.c"], "features": ["TC_ENABLE_SHA1", "TC_ENABLE_SHA224", "TC_ENABLE_SHA256"]},
     {"sources": ["src/sha512.c"], "features": ["TC_ENABLE_SHA384", "TC_ENABLE_SHA512"]},
     {"sources": ["src/block_modes.c"], "features": ["TC_ENABLE_AES", "TC_ENABLE_DES"]},
+    {"sources": ["src/crc.c"], "features": ["TC_ENABLE_GZIP", "TC_ENABLE_CRC"]},
     {"sources": ["src/mac_core.c"], "features": ["TC_ENABLE_AES", "TC_DES_ENABLE_CMAC", "TC_DES_ENABLE_ISO9797"]},
     {"sources": ["src/pki_storage.c"],
      "features": ["TC_ENABLE_RSA", "TC_ENABLE_X509", "TC_ENABLE_PIV_CVC", "TC_ENABLE_X509_PATH",

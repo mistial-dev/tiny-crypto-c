@@ -229,6 +229,7 @@ KBKDF needs at least one PRF: HMAC with an enabled SHA digest, `TINY_CRYPTO_AES_
 | `TINY_CRYPTO_ENABLE_X509_OCSP`             | OFF     | OFF    | OFF    | ON      | OCSP requests and responses, requires SHA-1            |
 | `TINY_CRYPTO_ENABLE_KEY_CHALLENGE`         | OFF     | OFF    | OFF    | ON      | Public-key proof-of-possession challenges              |
 | `TINY_CRYPTO_ENABLE_GZIP`                  | OFF     | OFF    | OFF    | ON      | Bounded GZIP decompression                             |
+| `TINY_CRYPTO_ENABLE_CRC`                   | OFF     | OFF    | OFF    | ON      | CRC-32 and ISO/IEC 14443-3 CRC-16 checksums            |
 
 Under `AUTO`, the three `TINY_CRYPTO_TAF_ENABLE_*` choices follow
 `TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT`. At least one choice must be on while the format is on.
@@ -328,7 +329,8 @@ Cryptography:
 
 Encodings, certificates and CMS:
 
-- [TLV parsing](docs/tlv.md), [DER values](docs/der.md) and [GZIP decoding](docs/gzip.md).
+- [TLV parsing](docs/tlv.md), [DER values](docs/der.md), [GZIP decoding](docs/gzip.md) and
+  [CRC checksums](docs/crc.md).
 - [Certificates and card objects](docs/api.md#parsing-signatures-and-trust),
   [path validation](docs/x509-path.md), [certificate store](docs/x509-store.md) and
   [trust anchors](docs/x509-trust-anchors.md).

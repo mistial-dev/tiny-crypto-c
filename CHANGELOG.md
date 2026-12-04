@@ -4,6 +4,14 @@
 
 # Changelog
 
+## 2.2.0
+
+### Added
+
+- `TINY_CRYPTO_ENABLE_CRC` builds `TC_CRC32_update` and `TC_CRC16_update`, the CRC-32 and
+  ISO/IEC 14443-3 CRC-16 checksums over a caller-owned register. GZIP decoding shares the
+  CRC-32 implementation.
+
 ## 2.1.0
 
 ### Added
