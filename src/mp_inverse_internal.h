@@ -31,6 +31,18 @@ static inline void tc_mp_half_mod(tc_mp_word* a, const tc_mp_word* p, size_t n)
   tc_mp_shift_right(a, n, (tc_mp_word)carry);
 }
 
+/* Replace value by its two's complement when mask is all ones. */
+static inline void tc_mp_negate(tc_mp_word* value, tc_mp_word mask, size_t n)
+{
+  mask = (tc_mp_word)tc_internal_mask_barrier(mask);
+  tc_mp_wide carry = mask & 1u;
+  for (size_t i = 0; i < n; ++i) {
+    carry += (tc_mp_word)(value[i] ^ mask);
+    value[i] = (tc_mp_word)carry;
+    carry >>= TC_MP_WORD_BITS;
+  }
+}
+
 static inline void tc_mp_swap(tc_mp_word* a, tc_mp_word* b, tc_mp_word mask, size_t n)
 {
   mask = (tc_mp_word)tc_internal_mask_barrier(mask);

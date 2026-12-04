@@ -132,7 +132,8 @@ static inline tc_mp_word tc_mp_montgomery_factor(tc_mp_word low)
 }
 
 /* Compute R^2 mod p for p > 1. out, p and scratch are disjoint n-limb arrays.
- * n > 0 and n*2*word_bits must fit size_t. Inputs need not fill the top limb. */
+ * n > 0 and n*2*word_bits must fit size_t. Inputs need not fill the top limb;
+ * the doubling count depends only on whether the top bit of p is set. */
 TC_MP_ARITH void tc_mp_montgomery_r2(tc_mp_word* out, const tc_mp_word* p, size_t n,
                                      tc_mp_word* scratch);
 
@@ -200,6 +201,10 @@ typedef struct {
  * or b. Loop bounds depend on n only. */
 TC_MP_ARITH void tc_mp_montgomery(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b,
                                   const tc_mp_modulus* m);
+
+/* t/R mod p for the 2n-limb value t in m->product, which must be below p*R.
+ * The two limbs after t are scratch. Loop bounds depend on n only. */
+TC_MP_ARITH void tc_mp_montgomery_reduce(tc_mp_word* out, const tc_mp_modulus* m);
 
 /* base^exponent for Montgomery residues base and one below p. exponent is
  * big-endian and at most width bytes; it is read as width bytes with leading

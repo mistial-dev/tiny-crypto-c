@@ -13,9 +13,18 @@
 TC_MP_ARITH void tc_mp_montgomery_r2(tc_mp_word* out, const tc_mp_word* p, size_t n,
                                      tc_mp_word* scratch)
 {
+  const size_t bits = n * TC_MP_WORD_BITS;
+  size_t doublings = bits;
   memset(out, 0, n * sizeof *out);
-  out[0] = 1;
-  for (size_t bit = 0; bit < n * 2 * TC_MP_WORD_BITS; ++bit)
+  if (p[n - 1] >> (TC_MP_WORD_BITS - 1)) {
+    /* R - p is R mod p and lies below p, so the doublings start from R. */
+    memset(scratch, 0, n * sizeof *scratch);
+    tc_mp_subtract(out, scratch, p, n);
+  } else {
+    out[0] = 1;
+    doublings += bits;
+  }
+  for (size_t bit = 0; bit < doublings; ++bit)
     tc_mp_add_mod(out, out, out, p, n, scratch);
 }
 
@@ -86,12 +95,10 @@ TC_MP_ARITH uint32_t tc_mp_mod_u32_be(const uint8_t* value, size_t length, uint3
   return remainder;
 }
 
-TC_MP_ARITH void tc_mp_montgomery(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b,
-                                  const tc_mp_modulus* m)
+TC_MP_ARITH void tc_mp_montgomery_reduce(tc_mp_word* out, const tc_mp_modulus* m)
 {
   const size_t n = m->n;
   tc_mp_word* t = m->product;
-  tc_mp_multiply(t, a, b, n);
   t[2 * n] = 0;
   t[2 * n + 1] = 0;
   for (size_t i = 0; i < n; ++i) {
@@ -109,6 +116,13 @@ TC_MP_ARITH void tc_mp_montgomery(tc_mp_word* out, const tc_mp_word* a, const tc
     }
   }
   tc_mp_reduce(out, t + n, t[2 * n], m->p, n, m->reduced);
+}
+
+TC_MP_ARITH void tc_mp_montgomery(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b,
+                                  const tc_mp_modulus* m)
+{
+  tc_mp_multiply(m->product, a, b, m->n);
+  tc_mp_montgomery_reduce(out, m);
 }
 
 TC_MP_ARITH void tc_mp_power_padded(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent,
@@ -172,7 +186,9 @@ TC_MP_ARITH int tc_mp_inverse(tc_mp_word* out, const tc_mp_word* a, const tc_mp_
     tc_mp_swap(u, v, swap, n);
     tc_mp_swap(r, s, swap, n);
     const tc_mp_word odd = (tc_mp_word)(0u - (u[0] & 1u));
-    tc_mp_subtract(difference, u, v, n);
+    /* Two odd operands swap exactly when u - v borrowed, so negating the
+     * difference yields the larger minus the smaller. */
+    tc_mp_negate(difference, swap, n);
     tc_mp_sub_mod(coefficient, r, s, p, n);
     tc_mp_select(u, difference, u, odd, n);
     tc_mp_select(r, coefficient, r, odd, n);
