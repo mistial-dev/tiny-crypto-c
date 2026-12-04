@@ -85,6 +85,11 @@ configured curves and limb width. Keep it disjoint from inputs and outputs, and 
 calls separate workspaces. Once arithmetic starts, the call wipes scratch before return. Argument
 rejection leaves it untouched.
 
+`TINY_CRYPTO_EC_SMALL=ON` selects byte limbs, and `TINY_CRYPTO_EC_WORD_MODE=wide` selects 64-bit
+limbs where the compiler provides `unsigned __int128`; the wide mode changes `TC_EC_word` and the
+workspace layout, so build consumers with the library's setting. `TINY_CRYPTO_MP_MONTGOMERY_MODE`
+applies to the curve arithmetic as it does to RSA.
+
 On AVR the library uses byte limbs. `tests/budgets/avr.json` records an ATmega2560 ECDSA P-256
 profile with P-384 disabled and `TC_ECDSA_SIGN_VERIFY` on, covering deterministic signing and
 standalone verification. It allows at most 18000 bytes of flash, 1500 bytes of static RAM
@@ -109,7 +114,8 @@ values, use no heap and are `noexcept`.
 
 ## Tests
 
-`test_ec_0` and `test_ec_1` cover each limb width. `test_ec_p256`, `test_ec_p384` and
+`test_ec_0` and `test_ec_1` cover each limb width, and `test_ec_integrated` and `test_ec_wide`
+rerun the suite under the opt-in arithmetic modes. `test_ec_p256`, `test_ec_p384` and
 `test_ec_rfc6979` check single-curve builds and the RFC 6979 answers. The extended `test_ec_cavp`,
 `test_wycheproof_ec` and `test_wycheproof_ecdsa` run the NIST CAVP and Wycheproof suites.
 `test_ecdsa_sign_verify_*` injects a fault between signing and self-verification, with the check

@@ -12,9 +12,30 @@ typedef uint16_t tc_mp_wide;
 #elif TC_MP_WORD_BITS == 32
 typedef uint32_t tc_mp_word;
 typedef uint64_t tc_mp_wide;
+#elif TC_MP_WORD_BITS == 64
+typedef uint64_t tc_mp_word;
+__extension__ typedef unsigned __int128 tc_mp_wide;
 #else
-#error "TC_MP_WORD_BITS must be 8 or 32"
+#error "TC_MP_WORD_BITS must be 8, 32 or 64"
 #endif
+
+/* Keep a mask opaque to the optimizer so it stays a mask, never a branch. */
+static inline tc_mp_word tc_mp_barrier(tc_mp_word mask)
+{
+#if defined(__GNUC__) || defined(__clang__)
+  __asm__ __volatile__("" : "+r"(mask));
+#else
+  volatile tc_mp_word value = mask;
+  mask = value;
+#endif
+  return mask;
+}
+
+/* All ones when bit is 1, zero when it is 0, at the limb width. */
+static inline tc_mp_word tc_mp_mask(unsigned bit)
+{
+  return (tc_mp_word)((tc_mp_word)0u - (tc_mp_word)bit);
+}
 
 /* The routines below carry the bulk of the arithmetic. One translation unit
  * per limb width defines them: rsa_mp.c at TC_RSA_WORD_BITS with external
@@ -31,7 +52,7 @@ typedef uint64_t tc_mp_wide;
 static inline void tc_mp_select(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b,
                                 tc_mp_word mask, size_t n)
 {
-  mask = (tc_mp_word)tc_internal_mask_barrier(mask);
+  mask = tc_mp_barrier(mask);
   for (size_t i = 0; i < n; ++i)
     out[i] = (tc_mp_word)((a[i] & mask) | (b[i] & (tc_mp_word)~mask));
 }
@@ -105,7 +126,7 @@ static inline void tc_mp_reduce(tc_mp_word* out, const tc_mp_word* low, tc_mp_wo
                                 const tc_mp_word* p, size_t n, tc_mp_word* scratch)
 {
   tc_mp_word borrow = tc_mp_subtract(scratch, low, p, n);
-  tc_mp_word mask = (tc_mp_word)(0u - (unsigned)((high != 0) | (borrow == 0)));
+  const tc_mp_word mask = tc_mp_mask((unsigned)((high != 0) | (borrow == 0)));
   tc_mp_select(out, scratch, low, mask, n);
 }
 

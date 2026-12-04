@@ -277,6 +277,9 @@ Under `AUTO`, the three `TINY_CRYPTO_TAF_ENABLE_*` choices follow
 | `TINY_CRYPTO_AES_SBOX_MODE`      | `constant-time`, `runtime`, `fast`                             | `constant-time` |
 | `TINY_CRYPTO_DES_SBOX_MODE`      | `constant-time`, `fast`                                        | `constant-time` |
 | `TINY_CRYPTO_AES_GCM_GHASH_MODE` | `profile`, `auto`, `bitwise`, `wide`, `fast-table`, `hardware` | `profile`       |
+| `TINY_CRYPTO_RSA_WORD_MODE`      | `auto`, `wide`                                                 | `auto`          |
+| `TINY_CRYPTO_EC_WORD_MODE`       | `auto`, `wide`                                                 | `auto`          |
+| `TINY_CRYPTO_MP_MONTGOMERY_MODE` | `separated`, `integrated`                                      | `separated`     |
 
 `TINY_CRYPTO_AES_KEY_BITS` fixes the key size of the `aes.h` API, including the AES-CMAC keys that
 KBKDF uses and the key wrap KEK. `TINY_CRYPTO_AES_ENABLE_DYNAMIC` adds per-context 128, 192 and
@@ -287,6 +290,12 @@ algebraically. `runtime` builds it in RAM and reads it with a masked scan. `fast
 table lookups and has no cache-timing protection. DES follows the same convention: its
 `constant-time` mode computes all eight S-boxes algebraically and reduces flash use, while `fast`
 uses the eight combined S-box/permutation tables.
+
+The limb and Montgomery modes suit hosts with wide multipliers. `wide` selects 64-bit limbs with a
+128-bit intermediate product and needs a compiler that provides `unsigned __int128`; it changes
+`TC_RSA_word` or `TC_EC_word`, so consumers must share the setting. `integrated` merges each
+Montgomery multiplication with its reduction into one pass over the operands, at the cost of a
+larger routine. The defaults keep the portable forms that the microcontroller profiles expect.
 
 `TINY_CRYPTO_AES_GCM_GHASH_MODE=profile` selects `auto` for the default and mini builds, `bitwise`
 for micro and `wide` for desktop. `fast-table` uses key-dependent table lookups and adds 256 bytes

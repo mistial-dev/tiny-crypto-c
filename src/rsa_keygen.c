@@ -7,6 +7,14 @@
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #include "rsa_private_internal.h"
 
+/* The derivation multiplies limbs by a 17-bit value, so the product needs a
+ * 64-bit accumulator at narrow limb widths and the wide type at 64 bits. */
+#if TC_MP_WORD_BITS == 64
+typedef tc_mp_wide tc_rsa_keygen_product;
+#else
+typedef uint64_t tc_rsa_keygen_product;
+#endif
+
 enum {
   TC_RSA_KEYGEN_EMPTY = 0,
   TC_RSA_KEYGEN_P_NEW,
@@ -89,9 +97,9 @@ static int tc_rsa_keygen_derive(const uint8_t* p_bytes, const uint8_t* q_bytes, 
   /* e d = 1 + lambda k with k = -lambda^-1 mod e, so d = (lambda k + 1) / e. */
   const uint32_t residue = tc_mp_divide_u32(NULL, lambda, n, TC_RSA_KEYGEN_PUBLIC_EXPONENT);
   const uint32_t multiplier = TC_RSA_KEYGEN_PUBLIC_EXPONENT - tc_rsa_keygen_inverse_65537(residue);
-  uint64_t carry = 1;
+  tc_rsa_keygen_product carry = 1;
   for (size_t i = 0; i < n; ++i) {
-    carry += (uint64_t)lambda[i] * multiplier;
+    carry += (tc_rsa_keygen_product)lambda[i] * multiplier;
     d[i] = (tc_mp_word)carry;
     carry >>= TC_MP_WORD_BITS;
   }

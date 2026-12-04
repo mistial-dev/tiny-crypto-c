@@ -371,6 +371,20 @@
     !(TC_RSA_ENABLE_1024 || TC_RSA_ENABLE_2048 || TC_RSA_ENABLE_3072 || TC_RSA_ENABLE_4096)
 #error "RSA requires at least one enabled modulus size"
 #endif
+/* RSA limb width:
+ *   TC_RSA_WORD_MODE_AUTO - byte limbs with TC_RSA_SMALL or on AVR, else 32-bit (default)
+ *   TC_RSA_WORD_MODE_WIDE - 64-bit limbs with a 128-bit product; needs unsigned __int128 */
+#define TC_RSA_WORD_MODE_AUTO 1
+#define TC_RSA_WORD_MODE_WIDE 2
+#ifndef TC_RSA_WORD_MODE
+#define TC_RSA_WORD_MODE TC_RSA_WORD_MODE_AUTO
+#endif
+#if TC_RSA_WORD_MODE != TC_RSA_WORD_MODE_AUTO && TC_RSA_WORD_MODE != TC_RSA_WORD_MODE_WIDE
+#error "TC_RSA_WORD_MODE must be TC_RSA_WORD_MODE_AUTO or TC_RSA_WORD_MODE_WIDE"
+#endif
+#if TC_RSA_WORD_MODE == TC_RSA_WORD_MODE_WIDE && (TC_RSA_SMALL || !defined(__SIZEOF_INT128__))
+#error "TC_RSA_WORD_MODE_WIDE needs unsigned __int128 and excludes TC_RSA_SMALL"
+#endif
 
 #ifndef TC_ENABLE_EC
 #define TC_ENABLE_EC TC_PROFILE_VALUE(0, 0, 0, 1)
@@ -395,6 +409,32 @@
 #endif
 #if TC_ENABLE_EC && !TC_EC_ENABLE_P192 && !TC_EC_ENABLE_P256 && !TC_EC_ENABLE_P384
 #error "EC requires at least one curve"
+#endif
+/* EC limb width:
+ *   TC_EC_WORD_MODE_AUTO - byte limbs with TC_EC_SMALL or on AVR, else 32-bit (default)
+ *   TC_EC_WORD_MODE_WIDE - 64-bit limbs with a 128-bit product; needs unsigned __int128 */
+#define TC_EC_WORD_MODE_AUTO 1
+#define TC_EC_WORD_MODE_WIDE 2
+#ifndef TC_EC_WORD_MODE
+#define TC_EC_WORD_MODE TC_EC_WORD_MODE_AUTO
+#endif
+#if TC_EC_WORD_MODE != TC_EC_WORD_MODE_AUTO && TC_EC_WORD_MODE != TC_EC_WORD_MODE_WIDE
+#error "TC_EC_WORD_MODE must be TC_EC_WORD_MODE_AUTO or TC_EC_WORD_MODE_WIDE"
+#endif
+#if TC_EC_WORD_MODE == TC_EC_WORD_MODE_WIDE && (TC_EC_SMALL || !defined(__SIZEOF_INT128__))
+#error "TC_EC_WORD_MODE_WIDE needs unsigned __int128 and excludes TC_EC_SMALL"
+#endif
+/* Montgomery multiplication for RSA and EC:
+ *   TC_MP_MONTGOMERY_MODE_SEPARATED  - schoolbook product, then one reduction pass (default)
+ *   TC_MP_MONTGOMERY_MODE_INTEGRATED - multiply and reduce limb by limb in one pass */
+#define TC_MP_MONTGOMERY_MODE_SEPARATED 1
+#define TC_MP_MONTGOMERY_MODE_INTEGRATED 2
+#ifndef TC_MP_MONTGOMERY_MODE
+#define TC_MP_MONTGOMERY_MODE TC_MP_MONTGOMERY_MODE_SEPARATED
+#endif
+#if TC_MP_MONTGOMERY_MODE != TC_MP_MONTGOMERY_MODE_SEPARATED &&                                    \
+    TC_MP_MONTGOMERY_MODE != TC_MP_MONTGOMERY_MODE_INTEGRATED
+#error "TC_MP_MONTGOMERY_MODE must be TC_MP_MONTGOMERY_MODE_SEPARATED or _INTEGRATED"
 #endif
 /* Verify each ECDSA signature before returning it, to catch faults during
  * signing. */

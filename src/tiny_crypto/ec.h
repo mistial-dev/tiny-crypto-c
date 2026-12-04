@@ -10,7 +10,10 @@
 #define TINY_CRYPTO_EC_H_
 #include <tiny_crypto/common.h>
 
-#if TC_EC_SMALL || defined(__AVR__)
+#if TC_EC_WORD_MODE == TC_EC_WORD_MODE_WIDE
+typedef uint64_t TC_EC_word;
+#define TC_EC_WORD_BITS 64
+#elif TC_EC_SMALL || defined(__AVR__)
 typedef uint8_t TC_EC_word;
 #define TC_EC_WORD_BITS 8
 #else

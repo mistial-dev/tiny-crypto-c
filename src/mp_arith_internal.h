@@ -60,7 +60,7 @@ TC_MP_ARITH void tc_mp_divide_words(tc_mp_word* quotient, tc_mp_word* remainder,
       /* remainder < 2p here. Subtract p when the shifted value reaches it. */
       const tc_mp_word borrow = tc_mp_subtract(scratch, remainder, p, n);
       const tc_mp_word take = (tc_mp_word)((tc_mp_word)carry | (tc_mp_word)(borrow ^ 1u)) & 1u;
-      tc_mp_select(remainder, scratch, remainder, (tc_mp_word)(0u - take), n);
+      tc_mp_select(remainder, scratch, remainder, tc_mp_mask((unsigned)take), n);
       if (quotient)
         quotient[i - 1] |= (tc_mp_word)(take << (bit - 1));
     }
@@ -77,7 +77,7 @@ TC_MP_ARITH uint32_t tc_mp_divide_u32(tc_mp_word* quotient, const tc_mp_word* in
     for (unsigned bit = TC_MP_WORD_BITS; bit; --bit) {
       const uint32_t take =
           tc_mp_mod_u32_step(&remainder, (unsigned)((word >> (bit - 1)) & 1u), divisor);
-      q = (tc_mp_word)(q | (tc_mp_word)(take << (bit - 1)));
+      q = (tc_mp_word)(q | ((tc_mp_word)take << (bit - 1)));
     }
     if (quotient)
       quotient[i - 1] = q;
@@ -118,12 +118,47 @@ TC_MP_ARITH void tc_mp_montgomery_reduce(tc_mp_word* out, const tc_mp_modulus* m
   tc_mp_reduce(out, t + n, t[2 * n], m->p, n, m->reduced);
 }
 
+#if TC_MP_MONTGOMERY_MODE == TC_MP_MONTGOMERY_MODE_INTEGRATED
+/* Coarsely integrated operand scanning: each limb of b adds a*b[i] to the
+ * running total and then divides by the radix, so the total stays within
+ * n + 2 limbs and is read and written once per limb of b. */
+TC_MP_ARITH void tc_mp_montgomery(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b,
+                                  const tc_mp_modulus* m)
+{
+  const size_t n = m->n;
+  tc_mp_word* t = m->product;
+  memset(t, 0, (n + 2) * sizeof *t);
+  for (size_t i = 0; i < n; ++i) {
+    tc_mp_wide carry = 0;
+    for (size_t j = 0; j < n; ++j) {
+      const tc_mp_wide value = (tc_mp_wide)a[j] * b[i] + t[j] + carry;
+      t[j] = (tc_mp_word)value;
+      carry = value >> TC_MP_WORD_BITS;
+    }
+    carry += t[n];
+    t[n] = (tc_mp_word)carry;
+    t[n + 1] = (tc_mp_word)(carry >> TC_MP_WORD_BITS);
+    const tc_mp_word factor = (tc_mp_word)((tc_mp_wide)t[0] * m->n0);
+    carry = ((tc_mp_wide)factor * m->p[0] + t[0]) >> TC_MP_WORD_BITS;
+    for (size_t j = 1; j < n; ++j) {
+      const tc_mp_wide value = (tc_mp_wide)factor * m->p[j] + t[j] + carry;
+      t[j - 1] = (tc_mp_word)value;
+      carry = value >> TC_MP_WORD_BITS;
+    }
+    carry += t[n];
+    t[n - 1] = (tc_mp_word)carry;
+    t[n] = (tc_mp_word)(t[n + 1] + (carry >> TC_MP_WORD_BITS));
+  }
+  tc_mp_reduce(out, t, t[n], m->p, n, m->reduced);
+}
+#else
 TC_MP_ARITH void tc_mp_montgomery(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b,
                                   const tc_mp_modulus* m)
 {
   tc_mp_multiply(m->product, a, b, m->n);
   tc_mp_montgomery_reduce(out, m);
 }
+#endif
 
 TC_MP_ARITH void tc_mp_power_padded(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent,
                                     size_t width, const tc_mp_word* one, const tc_mp_modulus* m,
@@ -134,7 +169,7 @@ TC_MP_ARITH void tc_mp_power_padded(tc_mp_word* out, const tc_mp_word* base, TC_
   for (size_t i = 0; i < width; ++i) {
     const uint8_t value = i < padding ? 0 : exponent.data[i - padding];
     for (unsigned bit = 8; bit; --bit) {
-      tc_mp_word mask = (tc_mp_word)(0u - ((value >> (bit - 1)) & 1u));
+      const tc_mp_word mask = tc_mp_mask((value >> (bit - 1)) & 1u);
       tc_mp_montgomery(out, out, out, m);
       tc_mp_montgomery(temporary, out, base, m);
       tc_mp_select(out, temporary, out, mask, m->n);
@@ -181,11 +216,11 @@ TC_MP_ARITH int tc_mp_inverse(tc_mp_word* out, const tc_mp_word* a, const tc_mp_
   for (size_t step = 0; step < 2 * n * TC_MP_WORD_BITS; ++step) {
     const tc_mp_word borrow = tc_mp_subtract(difference, u, v, n);
     const unsigned u_odd = u[0] & 1u, v_odd = v[0] & 1u;
-    const tc_mp_word swap = (tc_mp_word)(0u - (u_odd & ((v_odd ^ 1u) | borrow)));
+    const tc_mp_word swap = tc_mp_mask(u_odd & ((v_odd ^ 1u) | (unsigned)borrow));
     /* Put an even operand first. For two odd operands, put the larger first. */
     tc_mp_swap(u, v, swap, n);
     tc_mp_swap(r, s, swap, n);
-    const tc_mp_word odd = (tc_mp_word)(0u - (u[0] & 1u));
+    const tc_mp_word odd = tc_mp_mask((unsigned)(u[0] & 1u));
     /* Two odd operands swap exactly when u - v borrowed, so negating the
      * difference yields the larger minus the smaller. */
     tc_mp_negate(difference, swap, n);
@@ -202,7 +237,7 @@ TC_MP_ARITH int tc_mp_inverse(tc_mp_word* out, const tc_mp_word* a, const tc_mp_
   }
   if (u_difference && v_difference)
     return 0;
-  tc_mp_select(out, r, s, (tc_mp_word)(0u - (unsigned)(u_difference == 0)), n);
+  tc_mp_select(out, r, s, tc_mp_mask((unsigned)(u_difference == 0)), n);
   return 1;
 }
 
@@ -219,7 +254,7 @@ TC_MP_ARITH void tc_mp_gcd(tc_mp_word* out, const tc_mp_word* a, const tc_mp_wor
   size_t shift = 0;
   for (size_t i = 0; i < bits; ++i) {
     const tc_mp_word both_even = (tc_mp_word)(((x[0] | y[0]) & 1u) ^ 1u);
-    const tc_mp_word mask = (tc_mp_word)(0u - both_even);
+    const tc_mp_word mask = tc_mp_mask((unsigned)both_even);
     memcpy(difference, x, n * sizeof *x);
     tc_mp_shift_right(difference, n, 0);
     tc_mp_select(x, difference, x, mask, n);
@@ -229,20 +264,20 @@ TC_MP_ARITH void tc_mp_gcd(tc_mp_word* out, const tc_mp_word* a, const tc_mp_wor
     shift += both_even;
   }
   /* Keep x odd: at least one operand is odd now. */
-  tc_mp_swap(x, y, (tc_mp_word)(0u - (tc_mp_word)((x[0] & 1u) ^ 1u)), n);
+  tc_mp_swap(x, y, tc_mp_mask((unsigned)((x[0] & 1u) ^ 1u)), n);
   /* Each step clears one bit of x + y, so 2 * bits steps reach y = 0. */
   for (size_t i = 0; i < 2 * bits; ++i) {
     const tc_mp_word odd = (tc_mp_word)(y[0] & 1u);
     const tc_mp_word below = tc_mp_subtract(difference, y, x, n);
     /* For odd y below x, swap so that y - x is nonnegative. */
-    tc_mp_swap(x, y, (tc_mp_word)(0u - (odd & below)), n);
+    tc_mp_swap(x, y, tc_mp_mask((unsigned)(odd & below)), n);
     tc_mp_subtract(difference, y, x, n);
-    tc_mp_select(y, difference, y, (tc_mp_word)(0u - odd), n);
+    tc_mp_select(y, difference, y, tc_mp_mask((unsigned)odd), n);
     tc_mp_shift_right(y, n, 0);
   }
   /* Restore 2^k. shift <= bits, and every step is performed. */
   for (size_t i = 0; i < bits; ++i) {
-    const tc_mp_word apply = (tc_mp_word)(0u - (tc_mp_word)(i < shift));
+    const tc_mp_word apply = tc_mp_mask((unsigned)(i < shift));
     tc_mp_wide carry = 0;
     for (size_t j = 0; j < n; ++j) {
       carry += (tc_mp_wide)x[j] * 2;
@@ -280,7 +315,7 @@ TC_MP_ARITH size_t tc_mp_miller_rabin_prepare(const tc_mp_word* p, size_t n, tc_
   for (size_t step = 0; step < bits; ++step) {
     memcpy(temporary, odd, length);
     tc_mp_shift_right(temporary, n, 0);
-    tc_mp_select(odd, temporary, odd, (tc_mp_word)(0u - (unsigned)(step < twos)), n);
+    tc_mp_select(odd, temporary, odd, tc_mp_mask((unsigned)(step < twos)), n);
   }
   tc_mp_to_be(exponent, odd, length);
   const tc_mp_word factor = tc_mp_montgomery_factor(p[0]);

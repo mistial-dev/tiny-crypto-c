@@ -9,7 +9,7 @@ static inline void tc_mp_sub_mod(tc_mp_word* out, const tc_mp_word* a, const tc_
                                  const tc_mp_word* p, size_t n)
 {
   const tc_mp_word borrow = tc_mp_subtract(out, a, b, n);
-  const tc_mp_word mask = (tc_mp_word)tc_internal_mask_barrier((tc_mp_word)(0u - borrow));
+  const tc_mp_word mask = tc_mp_barrier(tc_mp_mask((unsigned)borrow));
   tc_mp_wide carry = 0;
   for (size_t i = 0; i < n; ++i) {
     carry += (tc_mp_wide)out[i] + (p[i] & mask);
@@ -21,7 +21,7 @@ static inline void tc_mp_sub_mod(tc_mp_word* out, const tc_mp_word* a, const tc_
 /* For odd p and a < p, (a + (a mod 2)*p)/2 is division by two modulo p. */
 static inline void tc_mp_half_mod(tc_mp_word* a, const tc_mp_word* p, size_t n)
 {
-  const tc_mp_word mask = (tc_mp_word)tc_internal_mask_barrier((tc_mp_word)(0u - (a[0] & 1u)));
+  const tc_mp_word mask = tc_mp_barrier(tc_mp_mask((unsigned)(a[0] & 1u)));
   tc_mp_wide carry = 0;
   for (size_t i = 0; i < n; ++i) {
     carry += (tc_mp_wide)a[i] + (p[i] & mask);
@@ -34,7 +34,7 @@ static inline void tc_mp_half_mod(tc_mp_word* a, const tc_mp_word* p, size_t n)
 /* Replace value by its two's complement when mask is all ones. */
 static inline void tc_mp_negate(tc_mp_word* value, tc_mp_word mask, size_t n)
 {
-  mask = (tc_mp_word)tc_internal_mask_barrier(mask);
+  mask = tc_mp_barrier(mask);
   tc_mp_wide carry = mask & 1u;
   for (size_t i = 0; i < n; ++i) {
     carry += (tc_mp_word)(value[i] ^ mask);
@@ -45,7 +45,7 @@ static inline void tc_mp_negate(tc_mp_word* value, tc_mp_word mask, size_t n)
 
 static inline void tc_mp_swap(tc_mp_word* a, tc_mp_word* b, tc_mp_word mask, size_t n)
 {
-  mask = (tc_mp_word)tc_internal_mask_barrier(mask);
+  mask = tc_mp_barrier(mask);
   for (size_t i = 0; i < n; ++i) {
     const tc_mp_word difference = (a[i] ^ b[i]) & mask;
     a[i] ^= difference;

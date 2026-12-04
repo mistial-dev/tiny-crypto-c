@@ -12,7 +12,10 @@
 #ifndef TINY_CRYPTO_RSA_H_
 #define TINY_CRYPTO_RSA_H_
 #include <tiny_crypto/common.h>
-#if TC_RSA_SMALL || defined(__AVR__)
+#if TC_RSA_WORD_MODE == TC_RSA_WORD_MODE_WIDE
+typedef uint64_t TC_RSA_word;
+#define TC_RSA_WORD_BITS 64
+#elif TC_RSA_SMALL || defined(__AVR__)
 typedef uint8_t TC_RSA_word;
 #define TC_RSA_WORD_BITS 8
 #else

@@ -59,12 +59,12 @@ static int reference(uint32_t p, uint32_t base)
 
 static int check(uint32_t candidate, uint32_t witness)
 {
-  enum { BYTES = 4, WORDS = BYTES / sizeof(tc_mp_word) };
+  enum { BYTES = 8, WORDS = BYTES / sizeof(tc_mp_word) };
   tc_mp_word p[WORDS], base[WORDS], scratch[10 * WORDS + 2];
   uint8_t p_bytes[BYTES], base_bytes[BYTES];
   for (size_t i = 0; i < BYTES; ++i) {
-    p_bytes[BYTES - 1 - i] = (uint8_t)(candidate >> (8 * i));
-    base_bytes[BYTES - 1 - i] = (uint8_t)(witness >> (8 * i));
+    p_bytes[BYTES - 1 - i] = (uint8_t)((uint64_t)candidate >> (8 * i));
+    base_bytes[BYTES - 1 - i] = (uint8_t)((uint64_t)witness >> (8 * i));
   }
   tc_mp_from_be(p, p_bytes, sizeof p_bytes);
   tc_mp_from_be(base, base_bytes, sizeof base_bytes);
@@ -99,8 +99,9 @@ TC_TEST(pseudoprimes)
 
 TC_TEST(prepared_rounds)
 {
-  enum { BYTES = 4, WORDS = BYTES / sizeof(tc_mp_word) };
-  static const uint8_t candidate[] = {0, 0, 7, 255}; /* 2047 passes base2, fails base3. */
+  enum { BYTES = 8, WORDS = BYTES / sizeof(tc_mp_word) };
+  static const uint8_t candidate[] = {0, 0, 0, 0,
+                                      0, 0, 7, 255}; /* 2047 passes base2, fails base3. */
   static const uint8_t witnesses[] = {2, 3, 2};
   tc_mp_word p[WORDS], base[WORDS], scratch[10 * WORDS + 2], setup[4 * WORDS];
   tc_mp_from_be(p, candidate, BYTES);
@@ -132,9 +133,9 @@ static TC_status random_base(void* context, uint8_t* output, size_t length)
 
 TC_TEST(sampling)
 {
-  enum { BYTES = 4, WORDS = BYTES / sizeof(tc_mp_word), REQUIRED = 12 * WORDS + 2 };
-  static const uint8_t prime[] = {0xff, 0xff, 0xff, 0xfb};
-  static const uint8_t composite[] = {0xff, 0xff, 0xff, 0xff};
+  enum { BYTES = 8, WORDS = BYTES / sizeof(tc_mp_word), REQUIRED = 12 * WORDS + 2 };
+  static const uint8_t prime[] = {0, 0, 0, 0, 0xff, 0xff, 0xff, 0xfb};
+  static const uint8_t composite[] = {0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff};
   const size_t round_work = 48 * BYTES + 4;
   const size_t two_round_work = 24 * BYTES + 3 + 2 * (24 * BYTES + 2);
   tc_mp_word scratch[REQUIRED + 1];
@@ -203,7 +204,7 @@ static TC_status fixed_base(void* context, uint8_t* output, size_t length)
 
 TC_TEST(padded_sampling)
 {
-  enum { BYTES = 4, WORDS = BYTES / sizeof(tc_mp_word), REQUIRED = 12 * WORDS + 2 };
+  enum { BYTES = 8, WORDS = BYTES / sizeof(tc_mp_word), REQUIRED = 12 * WORDS + 2 };
   tc_mp_word scratch[REQUIRED];
   uint8_t candidate[BYTES], bytes[BYTES];
   static const uint32_t wider[] = {257, 65537, 0x7fffffffu};
@@ -212,7 +213,7 @@ TC_TEST(padded_sampling)
     uint32_t p =
         sample < SMALL_COUNT ? SMALL_FIRST + 2 * (uint32_t)sample : wider[sample - SMALL_COUNT];
     for (size_t i = 0; i < BYTES; ++i)
-      candidate[BYTES - 1 - i] = (uint8_t)(p >> (8 * i));
+      candidate[BYTES - 1 - i] = (uint8_t)((uint64_t)p >> (8 * i));
     unsigned mask = p;
     mask |= mask >> 1;
     mask |= mask >> 2;

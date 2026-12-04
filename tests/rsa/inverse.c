@@ -18,12 +18,12 @@ static uint32_t gcd(uint32_t a, uint32_t b)
 
 static void check(uint32_t value, uint32_t modulus)
 {
-  enum { BYTES = 4, WORDS = BYTES / sizeof(tc_mp_word) };
+  enum { BYTES = 8, WORDS = BYTES / sizeof(tc_mp_word) };
   uint8_t a_bytes[BYTES], p_bytes[BYTES], output[BYTES];
   tc_mp_word a[WORDS], p[WORDS], inverse[WORDS], scratch[6 * WORDS];
   for (size_t i = 0; i < BYTES; ++i) {
-    a_bytes[BYTES - 1 - i] = (uint8_t)(value >> (8 * i));
-    p_bytes[BYTES - 1 - i] = (uint8_t)(modulus >> (8 * i));
+    a_bytes[BYTES - 1 - i] = (uint8_t)((uint64_t)value >> (8 * i));
+    p_bytes[BYTES - 1 - i] = (uint8_t)((uint64_t)modulus >> (8 * i));
   }
   tc_mp_from_be(a, a_bytes, sizeof a_bytes);
   tc_mp_from_be(p, p_bytes, sizeof p_bytes);

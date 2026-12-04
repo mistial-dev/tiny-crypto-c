@@ -323,6 +323,43 @@ if(TINY_CRYPTO_BUILD_TESTS)
     tc_add_c_test(test_hash_dispatch_disabled_${small} tiny-crypto-c-test-rsa-${small} tests/hash/dispatch.c)
   endforeach()
   tc_add_c_test(test_rsa_oaep_disabled tiny-crypto-c-test-rsa-0 tests/rsa/oaep_arguments.c)
+  # The opt-in arithmetic modes rerun the EC and RSA suites and feed the
+  # Wycheproof runners. Wide limbs need unsigned __int128.
+  include(CheckCSourceCompiles)
+  check_c_source_compiles("__extension__ typedef unsigned __int128 wide;
+    int main(void) { wide w = 1; return (int)(w >> 64); }" TC_HAVE_INT128)
+  set(tc_mp_modes integrated)
+  set(tc_mp_mode_integrated TC_MP_MONTGOMERY_MODE=TC_MP_MONTGOMERY_MODE_INTEGRATED)
+  if(TC_HAVE_INT128)
+    list(APPEND tc_mp_modes wide)
+    set(tc_mp_mode_wide TC_EC_WORD_MODE=TC_EC_WORD_MODE_WIDE TC_RSA_WORD_MODE=TC_RSA_WORD_MODE_WIDE)
+  endif()
+  set(tc_ec_readers --ec-reader $<TARGET_FILE:test_ec_0> --ec-reader $<TARGET_FILE:test_ec_1>)
+  set(tc_rsa_signature_readers
+    --rsa-signature-reader $<TARGET_FILE:test_rsa_signature_reader>
+    --rsa-signature-reader $<TARGET_FILE:test_rsa_signature_reader_small>)
+  foreach(mode IN LISTS tc_mp_modes)
+    tc_add_test_library(tiny-crypto-c-test-mp-${mode} src/common.c src/ec.c ${tc_rsa_sources} src/tlv.c src/tlv_walk.c src/der.c src/x509_key.c src/pki_key.c src/pki_tree.c src/hash_info.c)
+    target_compile_definitions(tiny-crypto-c-test-mp-${mode} PUBLIC
+      TC_ENABLE_EC=1 TC_EC_ENABLE_P192=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0
+      TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1
+      TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_ENABLE_X509=1 ${tc_mp_mode_${mode}})
+    tc_add_c_test(test_ec_${mode} tiny-crypto-c-test-mp-${mode} tests/ec/test.c)
+    tc_add_c_test(test_arithmetic_${mode} tiny-crypto-c-test-mp-${mode} tests/ec/arithmetic.c)
+    tc_add_c_test(test_rsa_public_${mode} tiny-crypto-c-test-mp-${mode} tests/rsa/public.c)
+    tc_add_c_test(test_rsa_validation_${mode} tiny-crypto-c-test-mp-${mode} tests/rsa/validation.c)
+    tc_add_c_test(test_rsa_inverse_${mode} tiny-crypto-c-test-mp-${mode} tests/rsa/inverse.c)
+    tc_add_c_test(test_rsa_prime_${mode} tiny-crypto-c-test-mp-${mode} tests/rsa/prime.c)
+    tc_add_c_test(test_rsa_work_${mode} tiny-crypto-c-test tests/rsa/work.c ${tc_rsa_sources})
+    target_compile_definitions(test_rsa_work_${mode} PRIVATE
+      TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 ${tc_mp_mode_${mode}})
+    tc_add_c_test(test_rsa_signature_reader_${mode} tiny-crypto-c-test tests/rsa/signature_reader.c ${tc_rsa_sources})
+    target_compile_definitions(test_rsa_signature_reader_${mode} PRIVATE
+      TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 ${tc_mp_mode_${mode}})
+    list(APPEND tc_ec_readers --ec-reader $<TARGET_FILE:test_ec_${mode}>)
+    list(APPEND tc_rsa_signature_readers
+      --rsa-signature-reader $<TARGET_FILE:test_rsa_signature_reader_${mode}>)
+  endforeach()
   foreach(small 0 1)
     tc_add_c_test(test_rsa_oaep_reader_${small} tiny-crypto-c-test tests/rsa/oaep_reader.c ${tc_rsa_sources})
     target_compile_definitions(test_rsa_oaep_reader_${small} PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_RSA_SMALL=${small})
@@ -357,12 +394,11 @@ if(TINY_CRYPTO_BUILD_TESTS)
     add_test(NAME test_wycheproof_ec
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
-        --ec-reader $<TARGET_FILE:test_ec_0> --ec-reader $<TARGET_FILE:test_ec_1>)
+        ${tc_ec_readers})
     add_test(NAME test_wycheproof_rsa_signatures
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
-        --rsa-signature-reader $<TARGET_FILE:test_rsa_signature_reader>
-        --rsa-signature-reader $<TARGET_FILE:test_rsa_signature_reader_small>)
+        ${tc_rsa_signature_readers})
     add_test(NAME test_wycheproof_rsa_generation
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}

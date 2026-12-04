@@ -35,7 +35,7 @@ TC_RSA_result tc_rsa_sample_blinding(const tc_mp_word* modulus, size_t n, tc_mp_
       return TC_RSA_ERROR;
     tc_mp_from_be(blind, (const uint8_t*)arena, length);
     const tc_mp_word below_modulus = tc_mp_subtract(reduced, blind, modulus, n);
-    tc_mp_word above_one = (tc_mp_word)(blind[0] & ~1u);
+    tc_mp_word above_one = (tc_mp_word)(blind[0] & ~(tc_mp_word)1u);
     for (size_t i = 1; i < n; ++i)
       above_one |= blind[i];
     if (below_modulus && above_one && tc_mp_inverse(inverse, blind, modulus, n, arena))
@@ -83,7 +83,7 @@ int tc_rsa_factors_far_apart(const tc_mp_word* p, const tc_mp_word* q, size_t h,
   tc_mp_word* bound = other + h;
   const tc_mp_word below = tc_mp_subtract(difference, p, q, h);
   tc_mp_subtract(other, q, p, h);
-  tc_mp_select(difference, other, difference, (tc_mp_word)(0u - below), h);
+  tc_mp_select(difference, other, difference, tc_mp_mask((unsigned)below), h);
   /* |p - q| > 2^threshold exactly when |p - q| - (2^threshold + 1) does not borrow. */
   memset(bound, 0, h * sizeof *bound);
   bound[threshold / TC_MP_WORD_BITS] =
@@ -128,8 +128,8 @@ TC_RSA_result tc_rsa_private_magnitudes_consistent(const tc_rsa_private_view* ke
   status = TC_RSA_INVALID;
   if (!tc_rsa_private_exponent_check(d, remainder, n, temporary))
     goto cleanup;
-  tc_mp_word p_above_one = (tc_mp_word)(p[0] & ~1u);
-  tc_mp_word q_above_one = (tc_mp_word)(q[0] & ~1u);
+  tc_mp_word p_above_one = (tc_mp_word)(p[0] & ~(tc_mp_word)1u);
+  tc_mp_word q_above_one = (tc_mp_word)(q[0] & ~(tc_mp_word)1u);
   tc_mp_word distinct = p[0] ^ q[0];
   for (size_t i = 1; i < n; ++i) {
     p_above_one |= p[i];

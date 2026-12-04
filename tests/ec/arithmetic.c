@@ -9,10 +9,13 @@
 
 static void encode(tc_mp_word* out, uint32_t value, size_t n)
 {
-  uint64_t remaining = value;
   for (size_t i = 0; i < n; ++i) {
-    out[i] = (tc_mp_word)remaining;
-    remaining >>= TC_MP_WORD_BITS;
+    out[i] = (tc_mp_word)value;
+#if TC_MP_WORD_BITS < 32
+    value >>= TC_MP_WORD_BITS;
+#else
+    value = 0;
+#endif
   }
 }
 
@@ -36,14 +39,14 @@ TC_TEST(montgomery)
   tc_mp_word product[2 * MAX_WORDS + 2], reduced[MAX_WORDS];
   for (size_t k = 0; k < sizeof primes / sizeof *primes; ++k) {
     uint32_t modulus = primes[k];
-    for (size_t bytes = 4; bytes <= 384; bytes = bytes == 4 ? 128 : bytes + 128) {
+    for (size_t bytes = 8; bytes <= 384; bytes = bytes == 8 ? 128 : bytes + 128) {
       size_t n = bytes / sizeof(tc_mp_word);
       uint64_t radix = 1;
       tc_mp_word n0;
       uint32_t state = 7;
       encode(p, modulus, n);
       n0 = tc_mp_montgomery_factor(p[0]);
-      munit_assert_uint((tc_mp_word)((tc_mp_wide)p[0] * n0), ==, (tc_mp_word) ~(tc_mp_word)0);
+      munit_assert_true((tc_mp_word)((tc_mp_wide)p[0] * n0) == (tc_mp_word) ~(tc_mp_word)0);
       for (size_t bit = 0; bit < bytes * 8; ++bit)
         radix = radix * 2 % modulus;
       tc_mp_montgomery_r2(out, p, n, reduced);
@@ -51,7 +54,7 @@ TC_TEST(montgomery)
       munit_assert_memory_equal(n * sizeof *out, out, a);
       /* Fermat inversion is independent of the limb reduction implementation. */
       uint32_t reciprocal = power((uint32_t)radix, modulus - 2, modulus);
-      for (unsigned sample = 0; sample < (bytes == 4 ? 256u : 4u); ++sample) {
+      for (unsigned sample = 0; sample < (bytes == 8 ? 256u : 4u); ++sample) {
         uint32_t left, right, expected;
         state = state * 1664525u + 1013904223u;
         left = state % modulus;
@@ -110,14 +113,14 @@ TC_TEST(full_width)
 
 TC_TEST(exponentiation)
 {
-  enum { N = 32 / TC_MP_WORD_BITS };
+  enum { N = 64 / TC_MP_WORD_BITS };
   tc_mp_word p[N], base[N], one[N], out[N], temporary[N], product[2 * N + 2], reduced[N];
   const uint32_t modulus = 65521;
   tc_mp_word factor;
   uint64_t radix = 1;
   encode(p, modulus, N);
   factor = tc_mp_montgomery_factor(p[0]);
-  for (unsigned bit = 0; bit < 32; ++bit)
+  for (unsigned bit = 0; bit < N * TC_MP_WORD_BITS; ++bit)
     radix = radix * 2 % modulus;
   encode(one, (uint32_t)radix, N);
   const tc_mp_modulus field = {p, N, factor, product, reduced};

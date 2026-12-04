@@ -23,6 +23,9 @@ typedef struct {
   TC_EC_workspace* w;
   size_t words, bytes;
   word order_factor;
+#if TC_EC_WORD_BITS == 64
+  word field_factor;
+#endif
 } ec_state;
 
 /* SEC 2 v2.0 parameters. Rows are p, n, b, R^2 mod p, GxR mod p, GyR mod p,
@@ -120,11 +123,23 @@ static void sub(ec_state* s, word* out, const word* a, const word* b)
   tc_mp_sub_mod(out, a, b, F(s, EC_P), s->words);
 }
 
-/* Montgomery multiplication. The low word of either prime is -1, so
- * -p^-1 mod 2^word_bits is 1. Carry propagation has a fixed loop bound. */
+/* Montgomery multiplication. With 8-bit or 32-bit limbs the low word of
+ * every curve prime is -1, so -p^-1 mod 2^word_bits is 1; the P-384 low
+ * 64-bit limb is not, so wide limbs use the factor computed at setup. Carry
+ * propagation has a fixed loop bound. */
+static word field_factor(const ec_state* s)
+{
+#if TC_EC_WORD_BITS == 64
+  return s->field_factor;
+#else
+  (void)s;
+  return 1;
+#endif
+}
+
 static void mul(ec_state* s, word* out, const word* a, const word* b)
 {
-  const tc_mp_modulus field = {F(s, EC_P), s->words, 1, s->w->product, s->w->reduced};
+  const tc_mp_modulus field = {F(s, EC_P), s->words, field_factor(s), s->w->product, s->w->reduced};
   tc_mp_montgomery(out, a, b, &field);
 }
 
@@ -210,7 +225,7 @@ static void point_add(ec_state* s, int public_inputs)
 /* Constant-time swap of the ladder points (fields 0-2 and 3-5) when bit is 1. */
 static void swap_points(ec_state* s, unsigned bit)
 {
-  const word mask = (word)(0u - bit);
+  const word mask = tc_mp_mask(bit);
   for (unsigned coordinate = 0; coordinate < 3; ++coordinate)
     tc_mp_swap(F(s, coordinate), F(s, 3 + coordinate), mask, s->words);
 }
@@ -275,7 +290,7 @@ static void invert_prime(ec_state* s, word* out, const word* base, const word* o
 
 static void point_to_affine(ec_state* s)
 {
-  invert_prime(s, F(s, 3), F(s, 2), F(s, EC_ONE), F(s, EC_P), 1);
+  invert_prime(s, F(s, 3), F(s, 2), F(s, EC_ONE), F(s, EC_P), field_factor(s));
   mul(s, F(s, 4), F(s, 3), F(s, 3));
   mul(s, F(s, 0), F(s, 0), F(s, 4));
   mul(s, F(s, 4), F(s, 4), F(s, 3));
@@ -343,6 +358,9 @@ static void initialize(ec_state* s, TC_EC_workspace* workspace, size_t bytes)
     import_parameter(s, F(s, EC_P + i), params + i * bytes);
   import_parameter(s, F(s, EC_SCALAR), order_r2);
   s->order_factor = tc_mp_montgomery_factor(F(s, EC_N)[0]);
+#if TC_EC_WORD_BITS == 64
+  s->field_factor = tc_mp_montgomery_factor(F(s, EC_P)[0]);
+#endif
   import_parameter(s, F(s, 3), params + 4 * bytes);
   import_parameter(s, F(s, 4), params + 5 * bytes);
   F(s, EC_ONE)[0] = 1;
