@@ -17,6 +17,21 @@
   primitive swapped, as some card protocols require.
 - `TINY_CRYPTO_ENABLE_AN10922` builds `TC_AN10922_diversify`, AN10922 key diversification over
   AES-128 CMAC and TDEA CMAC.
+- `TINY_CRYPTO_RSA_WORD_MODE` and `TINY_CRYPTO_EC_WORD_MODE` select 64-bit limbs with a 128-bit
+  intermediate product on compilers that provide `unsigned __int128`. The 8-bit and 32-bit limbs
+  remain the default for every resource profile.
+- `TINY_CRYPTO_MP_MONTGOMERY_MODE` selects a Montgomery multiplication that reduces in the same
+  pass over the operands. The separated multiply and reduction remains the default.
+- `TINY_CRYPTO_RSA_POWER_MODE` selects 4-bit window exponentiation for the private RSA operations
+  over a masked table in the caller's workspace, which grows by sixteen limb arrays. The binary
+  ladder remains the default.
+- `TINY_CRYPTO_EC_VERIFY_MODE` selects one joint double-and-add for ECDSA verification, which adds
+  three field slots to `TC_EC_workspace`. Two sequential multiplications remain the default.
+- `TINY_CRYPTO_AES_SBOX_MODE` gains `packed`, the algebraic S-box over four bytes in one 32-bit
+  word, and `runtime-words`, the RAM table scanned one word at a time. Constant-time remains the
+  default.
+- `TINY_CRYPTO_KMAC_KECCAK_MODE` selects read-only tables for the Keccak round constants and lane
+  offsets. The computed schedule remains the default.
 
 ### Changed
 
@@ -31,6 +46,14 @@
 
 - The DES CBC, CTR and OFB functions clear the context after a block cipher failure, as the
   AES functions do and the block cipher mode contract states.
+- RSA private key validation reads the half-width fields and checks the factor widths in time
+  that depends only on the key size.
+- The DES round function and block cipher wipe their key-dependent intermediates before
+  returning.
+- Deterministic ECDSA signing runs the argument and work budget checks before deriving the
+  nonce, so a rejected call leaves the workspace, signature and budget unchanged.
+- DES weak-key and equal-component bundle checks run every comparison the key length selects
+  and combine the results without branching.
 
 ## 2.1.0
 

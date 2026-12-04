@@ -107,7 +107,7 @@
      "values": [{"name": "auto", "value": 1}, {"name": "wide", "value": 2}], "default": "auto"},
     {"macro": "TC_RSA_POWER_MODE", "parent": "TC_ENABLE_RSA", "description": "Secret-exponent RSA exponentiation",
      "values": [{"name": "binary", "value": 1}, {"name": "window", "value": 2}], "default": "binary"},
-    {"macro": "TC_MP_MONTGOMERY_MODE", "description": "Montgomery multiplication for RSA and EC",
+    {"macro": "TC_MP_MONTGOMERY_MODE", "parent": "TC_ENABLE_RSA", "description": "Montgomery multiplication for RSA and EC",
      "values": [{"name": "separated", "value": 1}, {"name": "integrated", "value": 2}],
      "default": "separated"},
     {"macro": "TC_AVR_PROGMEM", "description": "Keep constant tables in AVR flash"},
