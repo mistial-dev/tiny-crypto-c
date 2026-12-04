@@ -68,7 +68,7 @@
      "sources": ["src/tlv.c", "src/tlv_walk.c", "src/tlv_write.c"]},
     {"macro": "TC_TLV_ENABLE_BER", "parent": "TC_ENABLE_TLV", "description": "Accept ASN.1 BER including indefinite lengths"},
     {"macro": "TC_TLV_ENABLE_STREAM", "parent": "TC_ENABLE_TLV", "description": "Expose incremental TLV parsing"},
-    {"macro": "TC_ENABLE_DER", "description": "Build DER value helpers", "sources": ["src/der.c", "src/pki_key.c"]},
+    {"macro": "TC_ENABLE_DER", "description": "Build DER value helpers", "sources": ["src/der.c", "src/pki_key.c", "src/pki_tree.c"]},
     {"macro": "TC_ENABLE_GZIP", "description": "Build bounded GZIP decompression",
      "sources": ["src/gzip_api.c", "src/gzip.c", "src/inflate.c", "src/inflate_bits.c", "src/inflate_tables.c",
                  "src/inflate_tree.c"]},

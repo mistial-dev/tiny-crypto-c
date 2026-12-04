@@ -25,6 +25,134 @@
 #include "unicode_internal.h"
 #include "string_internal.h"
 
+typedef struct {
+  tc_asn1_string_state decoder;
+  tc_asn1_string_consume consume;
+  void* context;
+  size_t bytes;
+} tc_pki_string_state;
+
+static TC_TLV_result tc_pki_string_chunk(void* context, TC_bytes bytes)
+{
+  tc_pki_string_state* state = context;
+  if (bytes.length > SIZE_MAX - state->bytes)
+    return TC_TLV_LIMIT;
+  state->bytes += bytes.length;
+  /* Teletex needs an application-selected character mapping. */
+  if (state->decoder.tag == 0x14)
+    return TC_TLV_OK;
+  return tc_asn1_string_feed(&state->decoder, bytes, state->consume, state->context);
+}
+
+TC_TLV_result tc_pki_string_walk(TC_bytes encoded, unsigned tag, TC_TLV_profile profile,
+                                 const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
+                                 tc_asn1_string_consume consume, void* context, size_t* length)
+{
+  tc_pki_string_state state = {{tag, {0}, 0}, consume, context, 0};
+  TC_TLV_result result;
+  if (!length)
+    return TC_TLV_ARGUMENT;
+  if (tag != 0x0c && tag != 0x13 && tag != 0x14 && tag != 0x16 && tag != 0x1a && tag != 0x1c &&
+      tag != 0x1e)
+    return TC_TLV_INVALID;
+  if (tag == 0x14 && consume)
+    return TC_TLV_UNSUPPORTED;
+  result = tc_pki_octets_implicit(encoded, tag, profile, limits, tree, tc_pki_string_chunk, &state);
+  if (result != TC_TLV_OK)
+    return result;
+  if (state.decoder.used)
+    return TC_TLV_INVALID;
+  *length = state.bytes;
+  return TC_TLV_OK;
+}
+
+TC_TLV_result tc_pki_tree_attribute(TC_TLV_reader* reader, const tc_pki_tree_workspace* workspace,
+                                    TC_X509_name_attribute* out)
+{
+  TC_TLV_reader next, fields;
+  TC_TLV_element attribute, oid, value;
+  TC_X509_name_attribute parsed;
+  TC_TLV_result result;
+  if (!reader || !out)
+    return TC_TLV_ARGUMENT;
+  if (reader->profile != TC_TLV_DER && reader->profile != TC_TLV_BER)
+    return TC_TLV_ARGUMENT;
+  next = *reader;
+  result = tc_pki_tree_next(&next, workspace, &attribute);
+  if (result != TC_TLV_OK)
+    return result;
+  if (!tc_tlv_tag_is(&attribute, 0x30))
+    return TC_TLV_INVALID;
+  result = TC_TLV_reader_init(&fields, attribute.value, reader->profile, &reader->limits);
+  if (result != TC_TLV_OK)
+    return result;
+  result = tc_pki_tree_field(&fields, 6, workspace, &oid);
+  if (result != TC_TLV_OK)
+    return result;
+  result = TC_DER_oid_contents(oid.value);
+  if (result != TC_TLV_OK)
+    return result;
+  result = tc_pki_tree_next(&fields, workspace, &value);
+  if (result != TC_TLV_OK)
+    return result == TC_TLV_END ? TC_TLV_INVALID : result;
+  if (!tc_pki_end(&fields))
+    return TC_TLV_INVALID;
+  if (value.header.constructed &&
+      tc_x509_attribute_syntax(oid.value) != TC_X509_ATTRIBUTE_UNKNOWN) {
+    size_t length;
+    if (value.header.tag_length != 1)
+      return TC_TLV_INVALID;
+    const unsigned tag = value.header.tag[0] & ~0x20u;
+    result = tc_pki_string_walk(value.encoded, tag, reader->profile, &reader->limits, workspace,
+                                NULL, NULL, &length);
+    if (result != TC_TLV_OK)
+      return result;
+    if (!tc_x509_attribute_type(oid.value, tag, length))
+      return TC_TLV_INVALID;
+  } else if (!tc_x509_attribute_value(oid.value, &value))
+    return TC_TLV_INVALID;
+  parsed.encoded = attribute.encoded;
+  parsed.oid = oid.value;
+  parsed.value = value.encoded;
+  *reader = next;
+  *out = parsed;
+  return TC_TLV_OK;
+}
+
+TC_TLV_result tc_pki_tree_name(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
+                               const tc_pki_tree_workspace* workspace)
+{
+  TC_TLV_reader rdns, attributes;
+  TC_TLV_element rdn;
+  TC_X509_name_attribute attribute;
+  TC_TLV_result result;
+  if (profile != TC_TLV_DER && profile != TC_TLV_BER)
+    return TC_TLV_ARGUMENT;
+  result = tc_pki_tree_open(input, 0x30, profile, limits, workspace, &rdns);
+  if (result != TC_TLV_OK)
+    return result;
+  while (!tc_pki_end(&rdns)) {
+    TC_bytes previous = {NULL, 0};
+    result = tc_pki_tree_field(&rdns, 0x31, workspace, &rdn);
+    if (result != TC_TLV_OK)
+      return result;
+    if (!rdn.value.length)
+      return TC_TLV_INVALID;
+    result = TC_TLV_reader_init(&attributes, rdn.value, profile, limits);
+    if (result != TC_TLV_OK)
+      return result;
+    while (!tc_pki_end(&attributes)) {
+      result = tc_pki_tree_attribute(&attributes, workspace, &attribute);
+      if (result != TC_TLV_OK)
+        return result;
+      if (profile == TC_TLV_DER && previous.data && tc_pki_compare(previous, attribute.encoded) > 0)
+        return TC_TLV_INVALID;
+      previous = attribute.encoded;
+    }
+  }
+  return TC_TLV_OK;
+}
+
 TC_TLV_result tc_x509_name_validate(TC_bytes input, const TC_TLV_limits* limits, size_t* work,
                                     TC_TLV_reader* reader)
 {

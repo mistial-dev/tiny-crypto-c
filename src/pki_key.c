@@ -8,6 +8,29 @@
 #include "pki_signature_internal.h"
 #include "internal.h"
 
+TC_TLV_result tc_pki_hash_algorithm_profile(const TC_DER_algorithm* algorithm,
+                                            TC_TLV_profile profile, TC_hash_algorithm* out)
+{
+  TC_TLV_result result;
+  if (!algorithm || !out || (algorithm->oid.length && !algorithm->oid.data))
+    return TC_TLV_ARGUMENT;
+  if (profile != TC_TLV_DER && profile != TC_TLV_BER)
+    return TC_TLV_ARGUMENT;
+  if (TC_DER_oid_contents(algorithm->oid) != TC_TLV_OK)
+    return TC_TLV_INVALID;
+  for (unsigned id = TC_HASH_SHA1; id <= TC_HASH_SHA512; ++id) {
+    tc_hash_info info;
+    if (!tc_hash_info_get((TC_hash_algorithm)id, &info) || !tc_pki_equal(info.oid, algorithm->oid))
+      continue;
+    result = tc_pki_hash_parameters_profile(algorithm, profile);
+    if (result != TC_TLV_OK)
+      return result;
+    *out = (TC_hash_algorithm)id;
+    return TC_TLV_OK;
+  }
+  return TC_TLV_UNSUPPORTED;
+}
+
 static const TC_TLV_limits pss_limits = {SIZE_MAX, SIZE_MAX, 4, 1};
 
 static TC_TLV_result parameter_algorithm(TC_bytes encoded, TC_TLV_profile profile,
