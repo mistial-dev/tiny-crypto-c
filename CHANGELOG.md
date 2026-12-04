@@ -24,8 +24,8 @@
   application needs no MAC or checksum code of its own.
 - `TC_AES_dynamic_key` records whether it holds a key, so storage that was never keyed is
   rejected, the CMAC contexts keep one subkey, and `TC_EC_workspace` holds fewer field slots.
-  Rebuild consumers, because this changes the dynamic key, CMAC context and EC workspace
-  layouts.
+  Rebuild consumers, because this changes the dynamic key, CMAC context, GCM context and EC
+  workspace layouts.
 
 ### Fixed
 

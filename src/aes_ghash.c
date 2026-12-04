@@ -128,6 +128,9 @@ static void tc_aes_gcm_multiply_fast_table(uint8_t* result, const uint8_t* left,
 }
 #endif
 
+/* result = left * H. The built-in multipliers read left in full before they
+ * write result, so result may be left itself; the hardware contract requires
+ * distinct arrays. */
 static void tc_aes_gcm_multiply(uint8_t* result, const uint8_t* left,
                                 const struct TC_AES_GCM_ctx* ctx)
 {
@@ -149,14 +152,19 @@ static void tc_aes_gcm_multiply(uint8_t* result, const uint8_t* left,
 
 void tc_aes_gcm_ghash_block(struct TC_AES_GCM_ctx* ctx, const uint8_t* block)
 {
-  uint8_t value[TC_AES_BLOCKLEN];
   unsigned i;
 
   for (i = 0; i < TC_AES_BLOCKLEN; ++i)
-    value[i] = (uint8_t)(ctx->s[i] ^ block[i]);
+    ctx->s[i] ^= block[i];
+#if TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_HARDWARE
+  uint8_t value[TC_AES_BLOCKLEN];
+  memcpy(value, ctx->s, TC_AES_BLOCKLEN);
   tc_aes_gcm_multiply(ctx->s, value, ctx);
   /* S xor block depends on H. Wipe it so it does not outlive the call. */
   TC_secure_zero(value, sizeof(value));
+#else
+  tc_aes_gcm_multiply(ctx->s, ctx->s, ctx);
+#endif
 }
 
 #endif

@@ -64,7 +64,6 @@ static TC_status tc_aes_eax_crypt(const uint8_t* key, TC_bytes nonce, TC_bytes a
     uint8_t nonce_mac[TC_AES_BLOCKLEN];
     uint8_t header_mac[TC_AES_BLOCKLEN];
     uint8_t message_mac[TC_AES_BLOCKLEN];
-    uint8_t full_tag[TC_AES_BLOCKLEN];
     uint8_t d[TC_AES_BLOCKLEN];
   } st;
   TC_status status = TC_ERROR;
@@ -88,9 +87,10 @@ static TC_status tc_aes_eax_crypt(const uint8_t* key, TC_bytes nonce, TC_bytes a
   if (decrypt) {
     if (tc_aes_eax_cmac(&st.aes, NULL, 2, input, input_len, st.d, st.message_mac) != TC_OK)
       goto done;
+    /* The full tag folds into message_mac. */
     for (i = 0; i < TC_AES_BLOCKLEN; ++i)
-      st.full_tag[i] = (uint8_t)(st.nonce_mac[i] ^ st.header_mac[i] ^ st.message_mac[i]);
-    status = TC_ct_equal((TC_bytes){st.full_tag, tag_len}, (TC_bytes){expected_tag, tag_len});
+      st.message_mac[i] ^= (uint8_t)(st.nonce_mac[i] ^ st.header_mac[i]);
+    status = TC_ct_equal((TC_bytes){st.message_mac, tag_len}, (TC_bytes){expected_tag, tag_len});
     if (status == TC_OK) {
       /* EAX verifies before CTR decryption, so the caller's buffer receives
        * only authenticated plaintext. */
@@ -101,8 +101,8 @@ static TC_status tc_aes_eax_crypt(const uint8_t* key, TC_bytes nonce, TC_bytes a
         tc_aes_eax_cmac(&st.aes, NULL, 2, output, input_len, st.d, st.message_mac) != TC_OK)
       goto done;
     for (i = 0; i < TC_AES_BLOCKLEN; ++i)
-      st.full_tag[i] = (uint8_t)(st.nonce_mac[i] ^ st.header_mac[i] ^ st.message_mac[i]);
-    memcpy(output_tag, st.full_tag, tag_len);
+      st.message_mac[i] ^= (uint8_t)(st.nonce_mac[i] ^ st.header_mac[i]);
+    memcpy(output_tag, st.message_mac, tag_len);
     status = TC_OK;
   }
 
@@ -187,7 +187,6 @@ static TC_status tc_aes_eax_prime_crypt(const uint8_t* key, TC_bytes cleartext, 
     uint8_t q[TC_AES_BLOCKLEN];
     uint8_t nonce_mac[TC_AES_BLOCKLEN];
     uint8_t message_mac[TC_AES_BLOCKLEN];
-    uint8_t full_tag[TC_AES_BLOCKLEN];
   } st;
   uint8_t i;
   TC_status status = TC_ERROR;
@@ -209,12 +208,12 @@ static TC_status tc_aes_eax_prime_crypt(const uint8_t* key, TC_bytes cleartext, 
   if (decrypt) {
     if (tc_aes_eax_cmac(&st.aes, st.q, -1, input, input_len, st.d, st.message_mac) != TC_OK)
       goto done;
+    /* The full tag folds into message_mac. EAX' writes its four-byte tag in
+     * reverse order, so its leading bytes take the trailing ones. */
     for (i = 0; i < TC_AES_BLOCKLEN; ++i)
-      st.full_tag[i] = (uint8_t)(st.nonce_mac[i] ^ st.message_mac[i]);
-    /* EAX' writes its four-byte tag in reverse order. Reuse message_mac as a
-     * small comparison buffer after its full-block value has been consumed. */
+      st.message_mac[i] ^= st.nonce_mac[i];
     for (i = 0; i < TC_AES_EAX_PRIME_TAG_LEN; ++i)
-      st.message_mac[i] = st.full_tag[TC_AES_BLOCKLEN - 1u - i];
+      st.message_mac[i] = st.message_mac[TC_AES_BLOCKLEN - 1u - i];
     status = TC_ct_equal((TC_bytes){st.message_mac, TC_AES_EAX_PRIME_TAG_LEN},
                          (TC_bytes){expected_tag, TC_AES_EAX_PRIME_TAG_LEN});
     if (status == TC_OK) {
@@ -225,9 +224,9 @@ static TC_status tc_aes_eax_prime_crypt(const uint8_t* key, TC_bytes cleartext, 
         tc_aes_eax_cmac(&st.aes, st.q, -1, output, input_len, st.d, st.message_mac) != TC_OK)
       goto done;
     for (i = 0; i < TC_AES_BLOCKLEN; ++i)
-      st.full_tag[i] = (uint8_t)(st.nonce_mac[i] ^ st.message_mac[i]);
+      st.message_mac[i] ^= st.nonce_mac[i];
     for (i = 0; i < TC_AES_EAX_PRIME_TAG_LEN; ++i)
-      output_tag[i] = st.full_tag[TC_AES_BLOCKLEN - 1u - i];
+      output_tag[i] = st.message_mac[TC_AES_BLOCKLEN - 1u - i];
     status = TC_OK;
   }
 

@@ -232,6 +232,8 @@ TC_status TC_AES_OFB_crypt(struct TC_AES_ctx* ctx, TC_buffer buf);
 #define TC_AES_GCM_SHORT_TAG8_MAX_PACKET ((uint64_t)1 << 25) /* 33554432 */
 
 struct TC_AES_GCM_ctx {
+  uint64_t aad_len;
+  uint64_t text_len;
   struct TC_AES_key_ctx key;
   uint8_t h[TC_AES_BLOCKLEN];
   uint8_t j0[TC_AES_BLOCKLEN];
@@ -242,9 +244,6 @@ struct TC_AES_GCM_ctx {
 #if TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_FAST_TABLE
   uint8_t ghash_table[16][TC_AES_BLOCKLEN];
 #endif
-
-  uint64_t aad_len;
-  uint64_t text_len;
   uint8_t stream_pos;
   uint8_t ghash_len;
   uint8_t tag_len; /* fixed for this key/context (SP 800-38D §5.2.1.2) */

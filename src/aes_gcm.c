@@ -169,21 +169,15 @@ static void tc_aes_gcm_invalidate(struct TC_AES_GCM_ctx* ctx)
 static TC_status tc_aes_gcm_make_tag(const struct TC_AES_GCM_ctx* ctx, uint8_t* tag)
 {
   uint8_t mask[TC_AES_BLOCKLEN];
-  uint8_t hash[TC_AES_BLOCKLEN];
   uint8_t i;
   TC_status status;
 
   memcpy(mask, ctx->j0, TC_AES_BLOCKLEN);
   status = tc_aes_cipher((state_t*)mask, ctx->key.round_key);
-  if (status != TC_OK)
-    goto done;
-  memcpy(hash, ctx->s, TC_AES_BLOCKLEN);
   /* MSBt truncation: leading tag_len bytes of the 128-bit block. */
-  for (i = 0; i < ctx->tag_len; ++i)
-    tag[i] = (uint8_t)(mask[i] ^ hash[i]);
-done:
+  for (i = 0; status == TC_OK && i < ctx->tag_len; ++i)
+    tag[i] = (uint8_t)(mask[i] ^ ctx->s[i]);
   TC_secure_zero(mask, sizeof(mask));
-  TC_secure_zero(hash, sizeof(hash));
   return status;
 }
 
