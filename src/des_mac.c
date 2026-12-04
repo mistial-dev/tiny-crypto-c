@@ -65,6 +65,16 @@ TC_status TC_DES_CMAC_init(struct TC_DES_CMAC_ctx* ctx, TC_bytes key)
   return TC_OK;
 }
 
+TC_status TC_DES_CMAC_set_iv(struct TC_DES_CMAC_ctx* ctx, TC_bytes iv)
+{
+  if (iv.length != TC_DES_BLOCKLEN ||
+      !tc_block_mode_args(ctx, sizeof *ctx, iv.data, iv.length, 1) || ctx->active != 1 ||
+      ctx->buf_len != 0)
+    return TC_ERROR;
+  memcpy(ctx->mac, iv.data, TC_DES_BLOCKLEN);
+  return TC_OK;
+}
+
 TC_status TC_DES_CMAC_update(struct TC_DES_CMAC_ctx* ctx, TC_bytes data)
 {
   tc_des_block_key key;

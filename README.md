@@ -320,8 +320,9 @@ Library-wide:
 Cryptography:
 
 - [Authenticated encryption](docs/api.md#authenticated-encryption),
-  [block cipher modes](docs/api.md#block-cipher-modes), [DES and TDEA](docs/api.md#des-and-tdea)
-  and [DES message authentication](docs/api.md#des-message-authentication).
+  [block cipher modes](docs/api.md#block-cipher-modes), [DES and TDEA](docs/api.md#des-and-tdea),
+  [DES message authentication](docs/api.md#des-message-authentication) and
+  [chained CMAC](docs/api.md#chained-cmac).
 - [Hashes and key derivation](docs/api.md#hashes-and-key-derivation), [HKDF](docs/hkdf.md),
   [MD5](docs/md5.md), [AES key wrap](docs/aes-kw.md) and [DRBGs](docs/drbg.md).
 - [Elliptic curves](docs/ec.md), [RSA](docs/rsa.md) and

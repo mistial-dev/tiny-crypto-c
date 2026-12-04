@@ -438,6 +438,135 @@ TC_TEST(test_cmac_streaming)
   return MUNIT_OK;
 }
 
+/* set_iv loads a chaining value in place of the all-zero start of SP 800-38B.
+ * For a nonempty message M, the chained tag equals CMAC over D_K(iv) || M. */
+TC_TEST(test_cmac_chained)
+{
+  static const size_t lengths[] = {1, 15, 16, 17, 32, 40};
+  static const size_t splits[] = {1, 15, 16, 17, 40};
+  uint8_t key[TC_AES_KEYLEN];
+  uint8_t iv[TC_AES_BLOCKLEN];
+  uint8_t msg[40];
+  uint8_t expected[TC_AES_CMAC_TAG_MAX];
+  uint8_t tag[TC_AES_CMAC_TAG_MAX];
+  struct TC_AES_CMAC_ctx ctx;
+  struct TC_AES_CMAC_ctx saved;
+  size_t i, li, si;
+
+  for (i = 0; i < sizeof(key); ++i)
+    key[i] = (uint8_t)(0xC0u + i);
+  for (i = 0; i < sizeof(iv); ++i)
+    iv[i] = (uint8_t)(0x5Au ^ (i * 29u));
+  for (i = 0; i < sizeof(msg); ++i)
+    msg[i] = (uint8_t)(i * 11u + 1u);
+
+  /* An all-zero chaining value reproduces plain CMAC. */
+  munit_assert_int(TC_AES_CMAC((TC_bytes){key, TC_AES_KEYLEN}, (TC_bytes){msg, 20},
+                               (TC_buffer){expected, TC_AES_CMAC_TAG_MAX}),
+                   ==, TC_OK);
+  memset(tag, 0, sizeof tag);
+  munit_assert_int(TC_AES_CMAC_init(&ctx, (TC_bytes){key, TC_AES_KEYLEN}), ==, TC_OK);
+  munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){tag, TC_AES_BLOCKLEN}), ==, TC_OK);
+  munit_assert_int(TC_AES_CMAC_update(&ctx, (TC_bytes){msg, 20}), ==, TC_OK);
+  munit_assert_int(TC_AES_CMAC_final(&ctx, (TC_buffer){tag, TC_AES_CMAC_TAG_MAX}), ==, TC_OK);
+  munit_assert_memory_equal(TC_AES_CMAC_TAG_MAX, tag, expected);
+
+#if TC_AES_ENABLE_ECB
+  {
+    struct TC_AES_key_ctx schedule;
+    uint8_t prefixed[TC_AES_BLOCKLEN + sizeof msg];
+    uint8_t block[TC_AES_BLOCKLEN];
+
+    munit_assert_int(TC_AES_key_init(&schedule, (TC_bytes){key, TC_AES_KEYLEN}), ==, TC_OK);
+    memcpy(prefixed, iv, TC_AES_BLOCKLEN);
+    munit_assert_int(TC_AES_ECB_decrypt(&schedule, (TC_buffer){prefixed, TC_AES_BLOCKLEN}), ==,
+                     TC_OK);
+
+    for (li = 0; li < sizeof(lengths) / sizeof(lengths[0]); ++li) {
+      const size_t len = lengths[li];
+      memcpy(prefixed + TC_AES_BLOCKLEN, msg, len);
+      munit_assert_int(TC_AES_CMAC((TC_bytes){key, TC_AES_KEYLEN},
+                                   (TC_bytes){prefixed, TC_AES_BLOCKLEN + len},
+                                   (TC_buffer){expected, TC_AES_CMAC_TAG_MAX}),
+                       ==, TC_OK);
+
+      munit_assert_int(TC_AES_CMAC_init(&ctx, (TC_bytes){key, TC_AES_KEYLEN}), ==, TC_OK);
+      munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_AES_BLOCKLEN}), ==, TC_OK);
+      munit_assert_int(TC_AES_CMAC_update(&ctx, (TC_bytes){msg, len}), ==, TC_OK);
+      munit_assert_int(TC_AES_CMAC_final(&ctx, (TC_buffer){tag, TC_AES_CMAC_TAG_MAX}), ==, TC_OK);
+      munit_assert_memory_equal(TC_AES_CMAC_TAG_MAX, tag, expected);
+
+      for (si = 0; si < sizeof(splits) / sizeof(splits[0]); ++si) {
+        size_t pos = 0;
+        munit_assert_int(TC_AES_CMAC_init(&ctx, (TC_bytes){key, TC_AES_KEYLEN}), ==, TC_OK);
+        /* An empty update keeps the context open for set_iv. */
+        munit_assert_int(TC_AES_CMAC_update(&ctx, (TC_bytes){NULL, 0}), ==, TC_OK);
+        munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_AES_BLOCKLEN}), ==, TC_OK);
+        munit_assert_int(TC_AES_CMAC_update(&ctx, (TC_bytes){msg, 0}), ==, TC_OK);
+        while (pos < len) {
+          const size_t take = (len - pos) < splits[si] ? (len - pos) : splits[si];
+          munit_assert_int(TC_AES_CMAC_update(&ctx, (TC_bytes){msg + pos, take}), ==, TC_OK);
+          pos += take;
+        }
+        munit_assert_int(TC_AES_CMAC_final(&ctx, (TC_buffer){tag, TC_AES_CMAC_TAG_MAX}), ==, TC_OK);
+        munit_assert_memory_equal(TC_AES_CMAC_TAG_MAX, tag, expected);
+      }
+    }
+
+    /* With no data the tag is E_K(iv XOR K2 XOR 10*). */
+    munit_assert_int(TC_AES_CMAC_init(&ctx, (TC_bytes){key, TC_AES_KEYLEN}), ==, TC_OK);
+    munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_AES_BLOCKLEN}), ==, TC_OK);
+    for (i = 0; i < TC_AES_BLOCKLEN; ++i)
+      block[i] = (uint8_t)(iv[i] ^ ctx.k2[i]);
+    block[0] ^= 0x80;
+    munit_assert_int(TC_AES_ECB_encrypt(&schedule, (TC_buffer){block, TC_AES_BLOCKLEN}), ==, TC_OK);
+    munit_assert_int(TC_AES_CMAC_final(&ctx, (TC_buffer){tag, TC_AES_CMAC_TAG_MAX}), ==, TC_OK);
+    munit_assert_memory_equal(TC_AES_CMAC_TAG_MAX, tag, block);
+    TC_AES_key_ctx_clear(&schedule);
+  }
+#endif
+
+  /* A later set_iv replaces the earlier chaining value. */
+  munit_assert_int(TC_AES_CMAC_init(&ctx, (TC_bytes){key, TC_AES_KEYLEN}), ==, TC_OK);
+  munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_AES_BLOCKLEN}), ==, TC_OK);
+  munit_assert_int(TC_AES_CMAC_update(&ctx, (TC_bytes){msg, 20}), ==, TC_OK);
+  munit_assert_int(TC_AES_CMAC_final(&ctx, (TC_buffer){expected, TC_AES_CMAC_TAG_MAX}), ==, TC_OK);
+  munit_assert_int(TC_AES_CMAC_init(&ctx, (TC_bytes){key, TC_AES_KEYLEN}), ==, TC_OK);
+  munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){msg, TC_AES_BLOCKLEN}), ==, TC_OK);
+  munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_AES_BLOCKLEN}), ==, TC_OK);
+  munit_assert_int(TC_AES_CMAC_update(&ctx, (TC_bytes){msg, 20}), ==, TC_OK);
+  munit_assert_int(TC_AES_CMAC_final(&ctx, (TC_buffer){tag, TC_AES_CMAC_TAG_MAX}), ==, TC_OK);
+  munit_assert_memory_equal(TC_AES_CMAC_TAG_MAX, tag, expected);
+
+  /* Argument errors leave the context unchanged. */
+  munit_assert_int(TC_AES_CMAC_init(&ctx, (TC_bytes){key, TC_AES_KEYLEN}), ==, TC_OK);
+  memcpy(&saved, &ctx, sizeof saved);
+  munit_assert_int(TC_AES_CMAC_set_iv(NULL, (TC_bytes){iv, TC_AES_BLOCKLEN}), ==, TC_ERROR);
+  munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){NULL, TC_AES_BLOCKLEN}), ==, TC_ERROR);
+  munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){iv, 0}), ==, TC_ERROR);
+  munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_AES_BLOCKLEN - 1}), ==, TC_ERROR);
+  munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){msg, TC_AES_BLOCKLEN + 1}), ==, TC_ERROR);
+  munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){ctx.mac, TC_AES_BLOCKLEN}), ==, TC_ERROR);
+  munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){ctx.k1, TC_AES_BLOCKLEN}), ==, TC_ERROR);
+  munit_assert_memory_equal(sizeof ctx, &ctx, &saved);
+
+  /* Once data is absorbed, the chaining value is fixed. */
+  munit_assert_int(TC_AES_CMAC_update(&ctx, (TC_bytes){msg, 1}), ==, TC_OK);
+  memcpy(&saved, &ctx, sizeof saved);
+  munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_AES_BLOCKLEN}), ==, TC_ERROR);
+  munit_assert_memory_equal(sizeof ctx, &ctx, &saved);
+  munit_assert_int(TC_AES_CMAC_final(&ctx, (TC_buffer){tag, TC_AES_CMAC_TAG_MAX}), ==, TC_OK);
+
+  /* A finalized or zeroed context has no key. */
+  munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_AES_BLOCKLEN}), ==, TC_ERROR);
+  memset(&ctx, 0, sizeof ctx);
+  munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_AES_BLOCKLEN}), ==, TC_ERROR);
+  munit_assert_uint8(ctx.active, ==, 0);
+  TC_AES_CMAC_ctx_clear(&saved);
+
+  return MUNIT_OK;
+}
+
 /*
  * Full Wycheproof AES-CMAC corpus (311 cases).
  * Per key-size build: matching keySize groups (102) plus InvalidKeySize (5).
@@ -767,6 +896,8 @@ MunitResult test_cmac(const MunitParameter params[], void* data)
   if (test_cmac_tag_policy(params, data) != MUNIT_OK)
     return MUNIT_FAIL;
   if (test_cmac_streaming(params, data) != MUNIT_OK)
+    return MUNIT_FAIL;
+  if (test_cmac_chained(params, data) != MUNIT_OK)
     return MUNIT_FAIL;
   if (test_cmac_wycheproof(params, data) != MUNIT_OK)
     return MUNIT_FAIL;

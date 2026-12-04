@@ -442,6 +442,41 @@ if (status != TC_OK)
   return status; /* packet holds no plaintext */
 ```
 
+## Chained CMAC
+
+`TC_AES_CMAC_set_iv` and `TC_DES_CMAC_set_iv` replace the all-zero initial chaining value of
+SP 800-38B with a caller-supplied block. Call them after `_init`, or after an earlier `_set_iv`,
+and before the first `_update` that carries data. The one-shot functions and
+`TC_AES_dynamic_CMAC` always start from zero.
+
+The chained tag is defined by this library. For a nonempty message `M` it equals plain CMAC over
+`D_K(iv) || M`, so its forgery resistance follows from CMAC's as long as the verifier derives `iv`
+from its own state, such as the previous full tag of the same session. With no data at all
+`_final` returns `E_K(iv XOR K2 XOR 10*)`, and an all-zero `iv` reproduces plain CMAC. A peer-chosen
+`iv` removes the security argument. A key that also drives CBC lets a known `(P, E_K(P))` pair turn
+`set_iv(E_K(P))` into a tag over `P || M`, so keep MAC and cipher keys separate.
+
+```c
+#include <tiny_crypto/des.h>
+
+/* Tags one frame of a session whose frames chain through the previous tag.
+ * chain holds the last full tag and is updated on success. */
+TC_status tag_frame(const uint8_t key[TC_DES_KEYLEN_2KEY], uint8_t chain[TC_DES_BLOCKLEN],
+                    TC_bytes frame)
+{
+  struct TC_DES_CMAC_ctx ctx;
+  TC_status status = TC_DES_CMAC_init(&ctx, (TC_bytes){key, TC_DES_KEYLEN_2KEY});
+  if (status == TC_OK)
+    status = TC_DES_CMAC_set_iv(&ctx, (TC_bytes){chain, TC_DES_BLOCKLEN});
+  if (status == TC_OK)
+    status = TC_DES_CMAC_update(&ctx, frame);
+  if (status == TC_OK)
+    status = TC_DES_CMAC_final(&ctx, (TC_buffer){chain, TC_DES_BLOCKLEN});
+  TC_DES_CMAC_ctx_clear(&ctx);
+  return status;
+}
+```
+
 ## Hashes and key derivation
 
 SHA-1, SHA-224 and SHA-256 share `hash.c`, and SHA-384 and SHA-512 share a 64-bit core in

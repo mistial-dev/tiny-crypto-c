@@ -407,6 +407,17 @@ TC_status TC_AES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag)
  * TC_AES_CMAC_TAG_MAX bytes. Callers may truncate the tag. Argument errors
  * leave the context unchanged. Otherwise *_final wipes it, on success and on
  * failure. Call *_init again before reuse.
+ *
+ * *_set_iv replaces the all-zero initial chaining value of SP 800-38B with a
+ * caller-supplied block, which mac holds until the first data arrives. This
+ * chained CMAC is defined by this library: for a nonempty message M it equals
+ * CMAC over D_K(iv) || M, so its forgery resistance follows from CMAC's, and
+ * with no data at all final yields E_K(iv XOR K2 XOR 10*). An all-zero iv
+ * reproduces plain CMAC. The verifier must derive iv from its own state, such
+ * as the previous full tag of the same session. A value chosen by the peer
+ * removes the security argument, and a key that also drives CBC lets a known
+ * (P, E_K(P)) pair turn set_iv(E_K(P)) into a tag over P || M, so the caller
+ * keeps MAC and cipher keys separate. See docs/api.md, Chained CMAC.
  */
 struct TC_AES_CMAC_ctx {
   struct TC_AES_key_ctx key;
@@ -423,6 +434,11 @@ struct TC_AES_CMAC_ctx {
  * must be disjoint from ctx. It returns TC_OK, or TC_ERROR for a NULL
  * argument, an overlap or a key init failure. A NULL ctx is left alone, and
  * every other failure leaves ctx wiped.
+ * set_iv loads the 16-byte chaining value iv, which must be disjoint from
+ * ctx. Call it after init, or after an earlier set_iv, and before the first
+ * update that carries data. An empty update keeps the state. It returns
+ * TC_OK, or TC_ERROR with ctx unchanged for a NULL argument, another length,
+ * an overlap, a context without a key, or a context that has absorbed data.
  * update absorbs data, which may be NULL when len is 0. It returns TC_OK, or
  * TC_ERROR with ctx unchanged for a NULL ctx, a NULL data with a nonzero len,
  * data that overlaps ctx, or a context without a key. A cipher failure
@@ -432,6 +448,7 @@ struct TC_AES_CMAC_ctx {
  * context without a key. Otherwise final wipes ctx.
  * ctx_clear wipes ctx and ignores NULL. */
 TC_status TC_AES_CMAC_init(struct TC_AES_CMAC_ctx* ctx, TC_bytes key);
+TC_status TC_AES_CMAC_set_iv(struct TC_AES_CMAC_ctx* ctx, TC_bytes iv);
 TC_status TC_AES_CMAC_update(struct TC_AES_CMAC_ctx* ctx, TC_bytes data);
 TC_status TC_AES_CMAC_final(struct TC_AES_CMAC_ctx* ctx, TC_buffer tag);
 void TC_AES_CMAC_ctx_clear(struct TC_AES_CMAC_ctx* ctx);

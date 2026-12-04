@@ -11,6 +11,8 @@
 - `TINY_CRYPTO_ENABLE_CRC` builds `TC_CRC32_update` and `TC_CRC16_update`, the CRC-32 and
   ISO/IEC 14443-3 CRC-16 checksums over a caller-owned register. GZIP decoding shares the
   CRC-32 implementation.
+- `TC_AES_CMAC_set_iv` and `TC_DES_CMAC_set_iv` load a caller-supplied chaining value into a
+  streaming CMAC context for protocols that chain tags across frames.
 
 ## 2.1.0
 

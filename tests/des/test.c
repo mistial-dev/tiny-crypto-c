@@ -1216,6 +1216,12 @@ TC_TEST(test_des_cmac_overlap)
   uint8_t saved_mac[TC_DES_BLOCKLEN];
   uint8_t saved_buf[TC_DES_BLOCKLEN];
   munit_assert_int(TC_OK, ==, TC_DES_CMAC_init(ctx, (TC_bytes){des_test_key, TC_DES_KEYLEN}));
+  memcpy(saved_mac, ctx->mac, sizeof saved_mac);
+  munit_assert_int(TC_ERROR, ==, TC_DES_CMAC_set_iv(ctx, (TC_bytes){ctx->k1, TC_DES_BLOCKLEN}));
+  munit_assert_int(TC_ERROR, ==,
+                   TC_DES_CMAC_set_iv(
+                       ctx, (TC_bytes){(uint8_t*)&frame + sizeof frame.ctx - 1, TC_DES_BLOCKLEN}));
+  munit_assert_memory_equal(sizeof saved_mac, ctx->mac, saved_mac);
   munit_assert_int(TC_OK, ==, TC_DES_CMAC_update(ctx, (TC_bytes){cmac_kat_msg, 3}));
   memcpy(saved_mac, ctx->mac, sizeof saved_mac);
   memcpy(saved_buf, ctx->buf, sizeof saved_buf);
@@ -1231,6 +1237,144 @@ TC_TEST(test_des_cmac_overlap)
   munit_assert_uint8(ctx->buf_len, ==, 3);
   munit_assert_uint8(ctx->active, ==, 1);
   munit_assert_int(TC_OK, ==, TC_DES_CMAC_final(ctx, (TC_buffer){tag, TC_DES_CMAC_TAG_MAX}));
+  return MUNIT_OK;
+}
+
+/* set_iv loads a chaining value in place of the all-zero start of SP 800-38B.
+ * For a nonempty message M, the chained tag equals CMAC over D_K(iv) || M. */
+TC_TEST(test_des_cmac_chained)
+{
+  /* Two frames of one 2-key TDEA session, each chained through the previous
+   * full tag. */
+  static const uint8_t session_key[TC_DES_KEYLEN_2KEY] = {0x56, 0x75, 0xF8, 0x68, 0xC2, 0x8F,
+                                                          0x4D, 0x5D, 0xAB, 0x63, 0x6D, 0x20,
+                                                          0x76, 0xB3, 0xC7, 0x64};
+  static const uint8_t frame1[2] = {0xF5, 0x0F};
+  static const uint8_t frame1_tag[TC_DES_BLOCKLEN] = {0x3F, 0xAD, 0xEC, 0x31,
+                                                      0x6C, 0xF3, 0xBF, 0xE9};
+  static const uint8_t frame2_head[7] = {0x00, 0x01, 0x12, 0x30, 0x33, 0x00, 0x00};
+  static const uint8_t frame2_tail[1] = {0x00};
+  static const uint8_t frame2_tag[TC_DES_BLOCKLEN] = {0xCD, 0x69, 0x3F, 0x57,
+                                                      0x7B, 0x9A, 0x04, 0xF4};
+  static const size_t lengths[] = {1, 7, 8, 9, 16, 21};
+  const uint8_t* keys[3];
+  size_t keylens[3];
+  uint8_t iv[TC_DES_BLOCKLEN];
+  uint8_t msg[21];
+  uint8_t expected[TC_DES_CMAC_TAG_MAX];
+  uint8_t tag[TC_DES_CMAC_TAG_MAX];
+  struct TC_DES_CMAC_ctx ctx;
+  struct TC_DES_CMAC_ctx saved;
+  size_t ki, li, i;
+
+  memset(iv, 0, sizeof iv);
+  munit_assert_int(TC_OK, ==, TC_DES_CMAC_init(&ctx, (TC_bytes){session_key, sizeof session_key}));
+  munit_assert_int(TC_OK, ==, TC_DES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_DES_BLOCKLEN}));
+  munit_assert_int(TC_OK, ==, TC_DES_CMAC_update(&ctx, (TC_bytes){frame1, sizeof frame1}));
+  munit_assert_int(TC_OK, ==, TC_DES_CMAC_final(&ctx, (TC_buffer){tag, TC_DES_CMAC_TAG_MAX}));
+  munit_assert_memory_equal(TC_DES_BLOCKLEN, tag, frame1_tag);
+  munit_assert_int(TC_OK, ==, TC_DES_CMAC_init(&ctx, (TC_bytes){session_key, sizeof session_key}));
+  munit_assert_int(TC_OK, ==, TC_DES_CMAC_set_iv(&ctx, (TC_bytes){tag, TC_DES_BLOCKLEN}));
+  munit_assert_int(TC_OK, ==,
+                   TC_DES_CMAC_update(&ctx, (TC_bytes){frame2_head, sizeof frame2_head}));
+  munit_assert_int(TC_OK, ==,
+                   TC_DES_CMAC_update(&ctx, (TC_bytes){frame2_tail, sizeof frame2_tail}));
+  munit_assert_int(TC_OK, ==, TC_DES_CMAC_final(&ctx, (TC_buffer){tag, TC_DES_CMAC_TAG_MAX}));
+  munit_assert_memory_equal(TC_DES_BLOCKLEN, tag, frame2_tag);
+
+  keys[0] = des_test_key;
+  keylens[0] = TC_DES_KEYLEN;
+  keys[1] = tdes2_key;
+  keylens[1] = TC_DES_KEYLEN_2KEY;
+  keys[2] = tdes3_key;
+  keylens[2] = TC_DES_KEYLEN_3KEY;
+  for (i = 0; i < sizeof(iv); ++i)
+    iv[i] = (uint8_t)(0xA5u ^ (i * 37u));
+  for (i = 0; i < sizeof(msg); ++i)
+    msg[i] = (uint8_t)(i * 17u + 9u);
+
+  for (ki = 0; ki < 3; ++ki) {
+    /* An all-zero chaining value reproduces plain CMAC. */
+    munit_assert_int(TC_OK, ==,
+                     TC_DES_CMAC((TC_bytes){keys[ki], keylens[ki]}, (TC_bytes){msg, sizeof msg},
+                                 (TC_buffer){expected, TC_DES_CMAC_TAG_MAX}));
+    memset(tag, 0, sizeof tag);
+    munit_assert_int(TC_OK, ==, TC_DES_CMAC_init(&ctx, (TC_bytes){keys[ki], keylens[ki]}));
+    munit_assert_int(TC_OK, ==, TC_DES_CMAC_set_iv(&ctx, (TC_bytes){tag, TC_DES_BLOCKLEN}));
+    munit_assert_int(TC_OK, ==, TC_DES_CMAC_update(&ctx, (TC_bytes){msg, sizeof msg}));
+    munit_assert_int(TC_OK, ==, TC_DES_CMAC_final(&ctx, (TC_buffer){tag, TC_DES_CMAC_TAG_MAX}));
+    munit_assert_memory_equal(TC_DES_CMAC_TAG_MAX, tag, expected);
+
+#if TC_DES_ENABLE_ECB
+    if (keylens[ki] == TC_DES_KEYLEN || TC_DES_ENABLE_TDES) {
+      struct TC_DES_ctx schedule;
+      uint8_t prefixed[TC_DES_BLOCKLEN + sizeof msg];
+      uint8_t block[TC_DES_BLOCKLEN];
+
+      munit_assert_int(TC_OK, ==, TC_DES_init(&schedule, (TC_bytes){keys[ki], keylens[ki]}));
+      memcpy(prefixed, iv, TC_DES_BLOCKLEN);
+      munit_assert_int(TC_OK, ==,
+                       TC_DES_ECB_decrypt(&schedule, (TC_buffer){prefixed, TC_DES_BLOCKLEN}));
+      for (li = 0; li < sizeof(lengths) / sizeof(lengths[0]); ++li) {
+        const size_t len = lengths[li];
+        size_t pos = 0;
+        memcpy(prefixed + TC_DES_BLOCKLEN, msg, len);
+        munit_assert_int(TC_OK, ==,
+                         TC_DES_CMAC((TC_bytes){keys[ki], keylens[ki]},
+                                     (TC_bytes){prefixed, TC_DES_BLOCKLEN + len},
+                                     (TC_buffer){expected, TC_DES_CMAC_TAG_MAX}));
+        munit_assert_int(TC_OK, ==, TC_DES_CMAC_init(&ctx, (TC_bytes){keys[ki], keylens[ki]}));
+        munit_assert_int(TC_OK, ==, TC_DES_CMAC_update(&ctx, (TC_bytes){NULL, 0}));
+        munit_assert_int(TC_OK, ==, TC_DES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_DES_BLOCKLEN}));
+        while (pos < len) {
+          const size_t take = (len - pos) < 5 ? (len - pos) : 5;
+          munit_assert_int(TC_OK, ==, TC_DES_CMAC_update(&ctx, (TC_bytes){msg + pos, take}));
+          pos += take;
+        }
+        munit_assert_int(TC_OK, ==, TC_DES_CMAC_final(&ctx, (TC_buffer){tag, TC_DES_CMAC_TAG_MAX}));
+        munit_assert_memory_equal(TC_DES_CMAC_TAG_MAX, tag, expected);
+      }
+
+      /* With no data the tag is E_K(iv XOR K2 XOR 10*). */
+      munit_assert_int(TC_OK, ==, TC_DES_CMAC_init(&ctx, (TC_bytes){keys[ki], keylens[ki]}));
+      munit_assert_int(TC_OK, ==, TC_DES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_DES_BLOCKLEN}));
+      for (i = 0; i < TC_DES_BLOCKLEN; ++i)
+        block[i] = (uint8_t)(iv[i] ^ ctx.k2[i]);
+      block[0] ^= 0x80;
+      munit_assert_int(TC_OK, ==,
+                       TC_DES_ECB_encrypt(&schedule, (TC_buffer){block, TC_DES_BLOCKLEN}));
+      munit_assert_int(TC_OK, ==, TC_DES_CMAC_final(&ctx, (TC_buffer){tag, TC_DES_CMAC_TAG_MAX}));
+      munit_assert_memory_equal(TC_DES_CMAC_TAG_MAX, tag, block);
+      TC_DES_ctx_clear(&schedule);
+    }
+#endif
+  }
+
+  /* Argument errors leave the context unchanged. */
+  munit_assert_int(TC_OK, ==, TC_DES_CMAC_init(&ctx, (TC_bytes){des_test_key, TC_DES_KEYLEN}));
+  memcpy(&saved, &ctx, sizeof saved);
+  munit_assert_int(TC_ERROR, ==, TC_DES_CMAC_set_iv(NULL, (TC_bytes){iv, TC_DES_BLOCKLEN}));
+  munit_assert_int(TC_ERROR, ==, TC_DES_CMAC_set_iv(&ctx, (TC_bytes){NULL, TC_DES_BLOCKLEN}));
+  munit_assert_int(TC_ERROR, ==, TC_DES_CMAC_set_iv(&ctx, (TC_bytes){iv, 0}));
+  munit_assert_int(TC_ERROR, ==, TC_DES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_DES_BLOCKLEN - 1}));
+  munit_assert_int(TC_ERROR, ==, TC_DES_CMAC_set_iv(&ctx, (TC_bytes){msg, TC_DES_BLOCKLEN + 1}));
+  munit_assert_int(TC_ERROR, ==, TC_DES_CMAC_set_iv(&ctx, (TC_bytes){ctx.mac, TC_DES_BLOCKLEN}));
+  munit_assert_memory_equal(sizeof ctx, &ctx, &saved);
+
+  /* Once data is absorbed, the chaining value is fixed. */
+  munit_assert_int(TC_OK, ==, TC_DES_CMAC_update(&ctx, (TC_bytes){msg, 1}));
+  memcpy(&saved, &ctx, sizeof saved);
+  munit_assert_int(TC_ERROR, ==, TC_DES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_DES_BLOCKLEN}));
+  munit_assert_memory_equal(sizeof ctx, &ctx, &saved);
+  munit_assert_int(TC_OK, ==, TC_DES_CMAC_final(&ctx, (TC_buffer){tag, TC_DES_CMAC_TAG_MAX}));
+
+  /* A finalized or zeroed context has no key. */
+  munit_assert_int(TC_ERROR, ==, TC_DES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_DES_BLOCKLEN}));
+  memset(&ctx, 0, sizeof ctx);
+  munit_assert_int(TC_ERROR, ==, TC_DES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_DES_BLOCKLEN}));
+  munit_assert_uint8(ctx.active, ==, 0);
+  TC_DES_CMAC_ctx_clear(&saved);
+
   return MUNIT_OK;
 }
 #endif
@@ -1738,6 +1882,7 @@ static MunitTest test_suite_tests[] = {
     {"/des_cmac", test_des_cmac, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/des_cmac_tag_policy", test_des_cmac_tag_policy, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/des_cmac_streaming", test_des_cmac_streaming, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/des_cmac_chained", test_des_cmac_chained, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/des_cmac_single_des_degenerate", test_des_cmac_single_des_matches_2k3des_degenerate, NULL,
      NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif

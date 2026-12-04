@@ -4,6 +4,7 @@
  * AES-CMAC (NIST SP 800-38B): one-shot, streaming and dynamic-key forms,
  * over the shared MAC core. */
 #include "aes_mac_core_internal.h"
+#include <string.h>
 
 #if TC_AES_ENABLE_CMAC || TC_AES_ENABLE_DYNAMIC
 static TC_status tc_aes_cmac_update(const uint8_t* key, uint8_t rounds, uint8_t mac[16],
@@ -130,6 +131,16 @@ TC_status TC_AES_CMAC_init(struct TC_AES_CMAC_ctx* ctx, TC_bytes key)
     return TC_ERROR;
   }
   ctx->active = 1;
+  return TC_OK;
+}
+
+TC_status TC_AES_CMAC_set_iv(struct TC_AES_CMAC_ctx* ctx, TC_bytes iv)
+{
+  if (iv.length != TC_AES_BLOCKLEN ||
+      !tc_block_mode_args(ctx, sizeof *ctx, iv.data, iv.length, 1) || ctx->active != 1 ||
+      ctx->buf_len != 0)
+    return TC_ERROR;
+  memcpy(ctx->mac, iv.data, TC_AES_BLOCKLEN);
   return TC_OK;
 }
 
