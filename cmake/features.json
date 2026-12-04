@@ -129,7 +129,7 @@
      "sources": ["src/key_challenge.c"]},
     {"macro": "TC_ENABLE_X509_PATH", "description": "Build X.509 path validation and stores",
      "sources": ["src/x509_path.c", "src/x509_path_extensions.c", "src/x509_path_workspace.c", "src/x509_search.c",
-                 "src/x509_store.c", "src/x509_store_anchor.c", "src/x509_policy.c"]},
+                 "src/x509_store.c", "src/x509_store_anchor.c", "src/x509_policy.c", "src/pki_source.c"]},
     {"macro": "TC_ENABLE_TRUST_ANCHOR_FORMAT", "description": "Build RFC 5914 trust-anchor format reader",
      "sources": ["src/x509_trust_anchor.c"]},
     {"macro": "TC_TAF_ENABLE_CERTIFICATE", "parent": "TC_ENABLE_TRUST_ANCHOR_FORMAT", "description": "Accept RFC 5914 Certificate choices"},
