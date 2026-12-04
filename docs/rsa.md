@@ -38,8 +38,10 @@ Each operation takes caller-owned, aligned `TC_RSA_word` scratch, sized at run t
 `TC_RSA_workspace_words(TC_RSA_OPERATION_<name>, bits)` or for a static array with
 `TC_RSA_<name>_WORKSPACE_WORDS(bits)`. The names are `VERIFY` (v1.5 and PSS), `ENCRYPT` (OAEP),
 `RAW_PUBLIC`, `VALIDATE`, `CRT` (CRT validation and derivation), `SIGN` (v1.5 and PSS), `DECRYPT`
-(OAEP), `RAW_PRIVATE` and `KEYGEN`. Keep the workspace exclusive to one call and off small task
-stacks. Calls wipe the scratch they used.
+(OAEP), `RAW_PRIVATE` and `KEYGEN`. `TINY_CRYPTO_RSA_POWER_MODE=window` adds sixteen limb arrays
+to `SIGN`, `DECRYPT` and `RAW_PRIVATE` for its table of powers, so size the workspace with the
+library's setting. Keep the workspace exclusive to one call and off small task stacks. Calls wipe
+the scratch they used.
 
 ## Status rule
 

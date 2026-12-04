@@ -121,15 +121,24 @@ typedef struct {
 
 /* Workspace limbs per operation for a supported, constant key size in bits,
  * for static arrays. TC_RSA_workspace_words gives the same values at run
- * time. Verification uses nine limb arrays and two carry words. */
+ * time. Verification uses nine limb arrays and two carry words. The window
+ * exponentiation mode adds sixteen limb arrays to the private operations. */
+#if TC_RSA_POWER_MODE == TC_RSA_POWER_MODE_WINDOW
+#define TC_RSA_POWER_TABLE_WORDS(bits) (16u * ((bits) / TC_RSA_WORD_BITS))
+#else
+#define TC_RSA_POWER_TABLE_WORDS(bits) 0u
+#endif
 #define TC_RSA_VERIFY_WORKSPACE_WORDS(bits) (9u * ((bits) / TC_RSA_WORD_BITS) + 2u)
 #define TC_RSA_VALIDATE_WORKSPACE_WORDS(bits) (12u * ((bits) / TC_RSA_WORD_BITS) + 2u)
 #define TC_RSA_CRT_WORKSPACE_WORDS(bits) (8u * ((bits) / TC_RSA_WORD_BITS))
-#define TC_RSA_SIGN_WORKSPACE_WORDS(bits) (14u * ((bits) / TC_RSA_WORD_BITS))
-#define TC_RSA_DECRYPT_WORKSPACE_WORDS(bits) (14u * ((bits) / TC_RSA_WORD_BITS))
+#define TC_RSA_SIGN_WORKSPACE_WORDS(bits)                                                          \
+  (14u * ((bits) / TC_RSA_WORD_BITS) + TC_RSA_POWER_TABLE_WORDS(bits))
+#define TC_RSA_DECRYPT_WORKSPACE_WORDS(bits)                                                       \
+  (14u * ((bits) / TC_RSA_WORD_BITS) + TC_RSA_POWER_TABLE_WORDS(bits))
 #define TC_RSA_ENCRYPT_WORKSPACE_WORDS(bits) TC_RSA_VERIFY_WORKSPACE_WORDS(bits)
 #define TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(bits) (8u * ((bits) / TC_RSA_WORD_BITS) + 2u)
-#define TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(bits) (13u * ((bits) / TC_RSA_WORD_BITS))
+#define TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(bits)                                                   \
+  (13u * ((bits) / TC_RSA_WORD_BITS) + TC_RSA_POWER_TABLE_WORDS(bits))
 #define TC_RSA_VALIDATION_ROUNDS 65u
 /* Work that TC_RSA_validate_private_key can consume for a bits-bit key with
  * attempts RNG requests allowed per factor: the component checks, then one

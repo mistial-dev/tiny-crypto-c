@@ -385,6 +385,17 @@
 #if TC_RSA_WORD_MODE == TC_RSA_WORD_MODE_WIDE && (TC_RSA_SMALL || !defined(__SIZEOF_INT128__))
 #error "TC_RSA_WORD_MODE_WIDE needs unsigned __int128 and excludes TC_RSA_SMALL"
 #endif
+/* Secret-exponent RSA exponentiation:
+ *   TC_RSA_POWER_MODE_BINARY - square-and-multiply ladder, two multiplies per bit (default)
+ *   TC_RSA_POWER_MODE_WINDOW - 4-bit windows over a masked table of sixteen powers */
+#define TC_RSA_POWER_MODE_BINARY 1
+#define TC_RSA_POWER_MODE_WINDOW 2
+#ifndef TC_RSA_POWER_MODE
+#define TC_RSA_POWER_MODE TC_RSA_POWER_MODE_BINARY
+#endif
+#if TC_RSA_POWER_MODE != TC_RSA_POWER_MODE_BINARY && TC_RSA_POWER_MODE != TC_RSA_POWER_MODE_WINDOW
+#error "TC_RSA_POWER_MODE must be TC_RSA_POWER_MODE_BINARY or TC_RSA_POWER_MODE_WINDOW"
+#endif
 
 #ifndef TC_ENABLE_EC
 #define TC_ENABLE_EC TC_PROFILE_VALUE(0, 0, 0, 1)
@@ -423,6 +434,18 @@
 #endif
 #if TC_EC_WORD_MODE == TC_EC_WORD_MODE_WIDE && (TC_EC_SMALL || !defined(__SIZEOF_INT128__))
 #error "TC_EC_WORD_MODE_WIDE needs unsigned __int128 and excludes TC_EC_SMALL"
+#endif
+/* ECDSA verification scalar multiplication:
+ *   TC_EC_VERIFY_MODE_SEQUENTIAL - two scalar multiplications, then one addition (default)
+ *   TC_EC_VERIFY_MODE_SHAMIR     - one joint double-and-add with G + Q precomputed */
+#define TC_EC_VERIFY_MODE_SEQUENTIAL 1
+#define TC_EC_VERIFY_MODE_SHAMIR 2
+#ifndef TC_EC_VERIFY_MODE
+#define TC_EC_VERIFY_MODE TC_EC_VERIFY_MODE_SEQUENTIAL
+#endif
+#if TC_EC_VERIFY_MODE != TC_EC_VERIFY_MODE_SEQUENTIAL &&                                           \
+    TC_EC_VERIFY_MODE != TC_EC_VERIFY_MODE_SHAMIR
+#error "TC_EC_VERIFY_MODE must be TC_EC_VERIFY_MODE_SEQUENTIAL or TC_EC_VERIFY_MODE_SHAMIR"
 #endif
 /* Montgomery multiplication for RSA and EC:
  *   TC_MP_MONTGOMERY_MODE_SEPARATED  - schoolbook product, then one reduction pass (default)

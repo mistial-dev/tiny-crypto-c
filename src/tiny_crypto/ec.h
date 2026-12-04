@@ -27,10 +27,18 @@ typedef uint32_t TC_EC_word;
 #endif
 #define TC_EC_MAX_WORDS (TC_EC_MAX_BYTES / (TC_EC_WORD_BITS / 8))
 
+/* Field slots in a workspace. The Shamir verification mode keeps the sum of
+ * the generator and the public key in three more. */
+#if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
+#define TC_EC_FIELD_SLOTS 29
+#else
+#define TC_EC_FIELD_SLOTS 26
+#endif
+
 /* Scratch storage for one operation. Members are private to the implementation.
  * Each concurrent operation needs its own workspace. */
 typedef struct {
-  TC_EC_word fields[26][TC_EC_MAX_WORDS];
+  TC_EC_word fields[TC_EC_FIELD_SLOTS][TC_EC_MAX_WORDS];
   TC_EC_word product[2 * TC_EC_MAX_WORDS + 2];
   TC_EC_word reduced[TC_EC_MAX_WORDS];
 } TC_EC_workspace;

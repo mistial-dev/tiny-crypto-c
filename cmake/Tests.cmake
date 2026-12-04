@@ -328,8 +328,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
   include(CheckCSourceCompiles)
   check_c_source_compiles("__extension__ typedef unsigned __int128 wide;
     int main(void) { wide w = 1; return (int)(w >> 64); }" TC_HAVE_INT128)
-  set(tc_mp_modes integrated)
+  set(tc_mp_modes integrated window shamir)
   set(tc_mp_mode_integrated TC_MP_MONTGOMERY_MODE=TC_MP_MONTGOMERY_MODE_INTEGRATED)
+  set(tc_mp_mode_window TC_RSA_POWER_MODE=TC_RSA_POWER_MODE_WINDOW)
+  set(tc_mp_mode_shamir TC_EC_VERIFY_MODE=TC_EC_VERIFY_MODE_SHAMIR)
   if(TC_HAVE_INT128)
     list(APPEND tc_mp_modes wide)
     set(tc_mp_mode_wide TC_EC_WORD_MODE=TC_EC_WORD_MODE_WIDE TC_RSA_WORD_MODE=TC_RSA_WORD_MODE_WIDE)
@@ -338,6 +340,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
   set(tc_rsa_signature_readers
     --rsa-signature-reader $<TARGET_FILE:test_rsa_signature_reader>
     --rsa-signature-reader $<TARGET_FILE:test_rsa_signature_reader_small>)
+  set(tc_ecdsa_readers
+    --ecdsa-reader $<TARGET_FILE:test_ecdsa_reader_0> --ecdsa-reader $<TARGET_FILE:test_ecdsa_reader_1>)
   foreach(mode IN LISTS tc_mp_modes)
     tc_add_test_library(tiny-crypto-c-test-mp-${mode} src/common.c src/ec.c ${tc_rsa_sources} src/tlv.c src/tlv_walk.c src/der.c src/x509_key.c src/pki_key.c src/pki_tree.c src/hash_info.c)
     target_compile_definitions(tiny-crypto-c-test-mp-${mode} PUBLIC
@@ -346,6 +350,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
       TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_ENABLE_X509=1 ${tc_mp_mode_${mode}})
     tc_add_c_test(test_ec_${mode} tiny-crypto-c-test-mp-${mode} tests/ec/test.c)
     tc_add_c_test(test_arithmetic_${mode} tiny-crypto-c-test-mp-${mode} tests/ec/arithmetic.c)
+    tc_add_c_test(test_ecdsa_reader_${mode} tiny-crypto-c-test-mp-${mode} tests/ec/signature_reader.c)
     tc_add_c_test(test_rsa_public_${mode} tiny-crypto-c-test-mp-${mode} tests/rsa/public.c)
     tc_add_c_test(test_rsa_validation_${mode} tiny-crypto-c-test-mp-${mode} tests/rsa/validation.c)
     tc_add_c_test(test_rsa_inverse_${mode} tiny-crypto-c-test-mp-${mode} tests/rsa/inverse.c)
@@ -357,6 +362,9 @@ if(TINY_CRYPTO_BUILD_TESTS)
     target_compile_definitions(test_rsa_signature_reader_${mode} PRIVATE
       TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 ${tc_mp_mode_${mode}})
     list(APPEND tc_ec_readers --ec-reader $<TARGET_FILE:test_ec_${mode}>)
+    list(APPEND tc_ecdsa_readers --ecdsa-reader $<TARGET_FILE:test_ecdsa_reader_${mode}>)
+    set_tests_properties(test_ecdsa_reader_${mode} test_rsa_signature_reader_${mode}
+      PROPERTIES SKIP_REGULAR_EXPRESSION "No tests run, 1 .* skipped")
     list(APPEND tc_rsa_signature_readers
       --rsa-signature-reader $<TARGET_FILE:test_rsa_signature_reader_${mode}>)
   endforeach()
@@ -426,8 +434,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     add_test(NAME test_wycheproof_ecdsa
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
-        --ecdsa-reader $<TARGET_FILE:test_ecdsa_reader_0>
-        --ecdsa-reader $<TARGET_FILE:test_ecdsa_reader_1>)
+        ${tc_ecdsa_readers})
   endif()
   set(TINY_CRYPTO_TEST_EC_CAVP_DIR
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/nist_ecccdh"

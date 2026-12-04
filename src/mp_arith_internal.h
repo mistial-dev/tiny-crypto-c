@@ -177,6 +177,35 @@ TC_MP_ARITH void tc_mp_power_padded(tc_mp_word* out, const tc_mp_word* base, TC_
   }
 }
 
+#if TC_RSA_POWER_MODE == TC_RSA_POWER_MODE_WINDOW
+TC_MP_ARITH void tc_mp_power_window(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent,
+                                    size_t width, const tc_mp_word* one, const tc_mp_modulus* m,
+                                    tc_mp_word* table, tc_mp_word* temporary)
+{
+  const size_t n = m->n;
+  const size_t padding = width - exponent.length;
+  memcpy(table, one, n * sizeof *table);
+  for (unsigned k = 1; k < 16; ++k)
+    tc_mp_montgomery(table + k * n, table + (k - 1) * n, base, m);
+  memcpy(out, one, n * sizeof *out);
+  for (size_t i = 0; i < width; ++i) {
+    const uint8_t value = i < padding ? 0 : exponent.data[i - padding];
+    for (unsigned half = 0; half < 2; ++half) {
+      const unsigned nibble = (value >> (4u - 4u * half)) & 0xfu;
+      for (unsigned square = 0; square < 4; ++square)
+        tc_mp_montgomery(out, out, out, m);
+      memset(temporary, 0, n * sizeof *temporary);
+      for (unsigned k = 0; k < 16; ++k) {
+        /* (k ^ nibble) - 1 wraps to all ones exactly when k equals nibble. */
+        const unsigned equal = (unsigned)(((k ^ nibble) - 1u) >> (sizeof(unsigned) * 8u - 1u)) & 1u;
+        tc_mp_select(temporary, table + k * n, temporary, tc_mp_mask(equal), n);
+      }
+      tc_mp_montgomery(out, out, temporary, m);
+    }
+  }
+}
+#endif
+
 TC_MP_ARITH void tc_mp_power_public(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent,
                                     const tc_mp_word* one, const tc_mp_modulus* m)
 {

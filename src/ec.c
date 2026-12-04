@@ -26,6 +26,9 @@ typedef struct {
 #if TC_EC_WORD_BITS == 64
   word field_factor;
 #endif
+#if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
+  const uint8_t* parameters;
+#endif
 } ec_state;
 
 /* SEC 2 v2.0 parameters. Rows are p, n, b, R^2 mod p, GxR mod p, GyR mod p,
@@ -109,7 +112,7 @@ static const uint8_t order_r2_384[48] EC_STORAGE = {
 
 /* Workspace fields: four Jacobian points in slots 0..11, eight temporaries
  * T(0)..T(7) in 12..19, then the curve constants and the scalar. */
-enum { EC_P = 20, EC_N, EC_B, EC_R2, EC_ONE, EC_SCALAR };
+enum { EC_P = 20, EC_N, EC_B, EC_R2, EC_ONE, EC_SCALAR, EC_SUM };
 #define F(s, i) ((s)->w->fields[(i)])
 #define T(s, i) F(s, 12 + (i))
 
@@ -249,6 +252,7 @@ static void multiply_point(ec_state* s)
   }
 }
 
+#if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SEQUENTIAL
 /* Verification scalars are public. Skip point additions for zero bits while
  * retaining the same complete addition formulas for exceptional points. */
 static void multiply_point_public(ec_state* s)
@@ -269,6 +273,7 @@ static void multiply_point_public(ec_state* s)
     }
   }
 }
+#endif
 
 /* Fermat inversion over either curve prime. The exponent and loop shape are
  * public; base may contain a secret nonce or point coordinate. */
@@ -354,6 +359,9 @@ static void initialize(ec_state* s, TC_EC_workspace* workspace, size_t bytes)
     order_r2 = order_r2_384;
   }
 #endif
+#if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
+  s->parameters = params;
+#endif
   for (i = 0; i < 4; ++i)
     import_parameter(s, F(s, EC_P + i), params + i * bytes);
   import_parameter(s, F(s, EC_SCALAR), order_r2);
@@ -392,6 +400,48 @@ static void prepare_generator(ec_state* s)
 {
   copy(s, F(s, 5), F(s, EC_ONE));
 }
+
+#if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
+/* Load the generator into the addend slots again. */
+static void import_generator(ec_state* s)
+{
+  import_parameter(s, F(s, 3), s->parameters + 4 * s->bytes);
+  import_parameter(s, F(s, 4), s->parameters + 5 * s->bytes);
+  prepare_generator(s);
+}
+
+/* u1*G + u2*Q with one doubling per bit. Both scalars are public, as in
+ * multiply_point_public, so each bit pair selects the addend by branch: the
+ * public key from the ECDSA workspace, the generator, or their precomputed
+ * sum in the EC_SUM slots. */
+static void multiply_points_public(ec_state* s, const TC_ECDSA_workspace* workspace)
+{
+  for (unsigned coordinate = 0; coordinate < 3; ++coordinate)
+    memset(F(s, coordinate), 0, s->bytes);
+  for (size_t i = s->bytes * 8; i > 0; --i) {
+    const size_t index = (i - 1) / TC_EC_WORD_BITS, shift = (i - 1) % TC_EC_WORD_BITS;
+    const unsigned generator = (unsigned)((workspace->scalars[0][index] >> shift) & 1u);
+    const unsigned point = (unsigned)((workspace->scalars[1][index] >> shift) & 1u);
+    point_double(s, 9, 0);
+    for (unsigned coordinate = 0; coordinate < 3; ++coordinate)
+      copy(s, F(s, coordinate), F(s, 9 + coordinate));
+    if (!(generator | point))
+      continue;
+    if (generator & point) {
+      for (unsigned coordinate = 0; coordinate < 3; ++coordinate)
+        copy(s, F(s, 3 + coordinate), F(s, EC_SUM + coordinate));
+    } else if (point) {
+      for (unsigned coordinate = 0; coordinate < 3; ++coordinate)
+        copy(s, F(s, 3 + coordinate), workspace->point[coordinate]);
+    } else {
+      import_generator(s);
+    }
+    point_add(s, 1);
+    for (unsigned coordinate = 0; coordinate < 3; ++coordinate)
+      copy(s, F(s, coordinate), F(s, 6 + coordinate));
+  }
+}
+#endif
 
 /* Leave the Montgomery domain and write one affine coordinate. */
 /* Leave Montgomery form by multiplying by one, through the inversion
@@ -672,6 +722,18 @@ static TC_EC_result verify(size_t bytes, const uint8_t* public_key, const uint8_
   tc_mp_from_be(F(&s, 4), public_key + 1 + bytes, s.bytes);
   if (!validate_point(&s))
     goto done;
+#if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
+  for (i = 0; i < 3; ++i)
+    copy(&s, workspace->point[i], F(&s, 3 + i));
+  initialize(&s, &workspace->ec, bytes);
+  prepare_generator(&s);
+  for (i = 0; i < 3; ++i)
+    copy(&s, F(&s, i), workspace->point[i]);
+  point_add(&s, 1);
+  for (i = 0; i < 3; ++i)
+    copy(&s, F(&s, EC_SUM + i), F(&s, 6 + i));
+  multiply_points_public(&s, workspace);
+#else
   copy(&s, F(&s, EC_SCALAR), workspace->scalars[1]);
   multiply_point_public(&s);
   for (i = 0; i < 3; ++i)
@@ -686,6 +748,7 @@ static TC_EC_result verify(size_t bytes, const uint8_t* public_key, const uint8_
   point_add(&s, 1);
   for (i = 0; i < 3; ++i)
     copy(&s, F(&s, i), F(&s, 6 + i));
+#endif
   if (tc_mp_zero_mask(F(&s, 2), s.words))
     goto done;
   point_to_affine(&s);

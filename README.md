@@ -280,6 +280,8 @@ Under `AUTO`, the three `TINY_CRYPTO_TAF_ENABLE_*` choices follow
 | `TINY_CRYPTO_RSA_WORD_MODE`      | `auto`, `wide`                                                 | `auto`          |
 | `TINY_CRYPTO_EC_WORD_MODE`       | `auto`, `wide`                                                 | `auto`          |
 | `TINY_CRYPTO_MP_MONTGOMERY_MODE` | `separated`, `integrated`                                      | `separated`     |
+| `TINY_CRYPTO_RSA_POWER_MODE`     | `binary`, `window`                                             | `binary`        |
+| `TINY_CRYPTO_EC_VERIFY_MODE`     | `sequential`, `shamir`                                         | `sequential`    |
 
 `TINY_CRYPTO_AES_KEY_BITS` fixes the key size of the `aes.h` API, including the AES-CMAC keys that
 KBKDF uses and the key wrap KEK. `TINY_CRYPTO_AES_ENABLE_DYNAMIC` adds per-context 128, 192 and
@@ -295,7 +297,11 @@ The limb and Montgomery modes suit hosts with wide multipliers. `wide` selects 6
 128-bit intermediate product and needs a compiler that provides `unsigned __int128`; it changes
 `TC_RSA_word` or `TC_EC_word`, so consumers must share the setting. `integrated` merges each
 Montgomery multiplication with its reduction into one pass over the operands, at the cost of a
-larger routine. The defaults keep the portable forms that the microcontroller profiles expect.
+larger routine. `TINY_CRYPTO_RSA_POWER_MODE=window` raises to the private exponent with 4-bit
+windows over a masked table of sixteen powers kept in the caller's workspace, which grows by
+sixteen limb arrays. `TINY_CRYPTO_EC_VERIFY_MODE=shamir` verifies ECDSA signatures with one joint
+double-and-add over both public scalars and adds three field slots to the EC workspace. The
+defaults keep the portable forms that the microcontroller profiles expect.
 
 `TINY_CRYPTO_AES_GCM_GHASH_MODE=profile` selects `auto` for the default and mini builds, `bitwise`
 for micro and `wide` for desktop. `fast-table` uses key-dependent table lookups and adds 256 bytes

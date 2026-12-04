@@ -17,6 +17,20 @@
 #include "rsa_private_internal.h"
 #include "rsa_internal.h"
 
+/* Secret exponentiation in the mode the build selects. table is the window
+ * table region of the workspace; the binary ladder leaves it unused. */
+static void tc_rsa_power(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent, size_t width,
+                         const tc_mp_word* one, const tc_mp_modulus* m, tc_mp_word* table,
+                         tc_mp_word* temporary)
+{
+#if TC_RSA_POWER_MODE == TC_RSA_POWER_MODE_WINDOW
+  tc_mp_power_window(out, base, exponent, width, one, m, table, temporary);
+#else
+  (void)table;
+  tc_mp_power_padded(out, base, exponent, width, one, m, temporary);
+#endif
+}
+
 TC_RSA_result tc_rsa_sample_blinding(const tc_mp_word* modulus, size_t n, tc_mp_word* blind,
                                      tc_mp_word* inverse, tc_mp_word* arena,
                                      const tc_rsa_random* rng, uint32_t* work)
@@ -237,6 +251,7 @@ TC_RSA_result tc_rsa_private_operation_magnitude(const TC_RSA_public_key* key, T
   tc_mp_word* temporary = arena;
   tc_mp_word* reduced = temporary + n;
   tc_mp_word* product = reduced + n;
+  tc_mp_word* table = scratch + (required - TC_RSA_POWER_TABLE_WORDS(length * 8));
   tc_mp_from_be(p, modulus, length);
   tc_mp_from_be(c, input, length);
   tc_mp_from_be_padded(one, d.data, d.length, length);
@@ -257,7 +272,7 @@ TC_RSA_result tc_rsa_private_operation_magnitude(const TC_RSA_public_key* key, T
   tc_mp_montgomery(c, c, r2, &field);
   const TC_bytes e = {exponent, exponent_length};
   tc_rsa_blind_input(result, c, blind, e, one, &field, temporary);
-  tc_mp_power_padded(blind, result, d, length, one, &field, temporary);
+  tc_rsa_power(blind, result, d, length, one, &field, table, temporary);
   status = tc_rsa_unblind_verify(blind, inverse, c, e, one, &field, result, temporary, output);
 cleanup:
   TC_secure_zero(scratch, required * sizeof *scratch);
@@ -390,6 +405,7 @@ TC_RSA_result tc_rsa_crt_private_operation(const tc_rsa_private_view* key, const
   tc_mp_word* temporary = arena;
   tc_mp_word* reduced = temporary + n;
   tc_mp_word* product = reduced + n;
+  tc_mp_word* table = scratch + (required - TC_RSA_POWER_TABLE_WORDS(length * 8));
   tc_mp_from_be(n_words, modulus, length);
   tc_mp_from_be(c, input, length);
   status = TC_RSA_INVALID;
@@ -453,8 +469,8 @@ TC_RSA_result tc_rsa_crt_private_operation(const tc_rsa_private_view* key, const
     tc_mp_montgomery(half_one, half_one, half_r2, &half);
     tc_mp_montgomery(bases[i], bases[i], half_r2, &half);
     tc_mp_montgomery(bases[i], bases[i], half_r2, &half);
-    tc_mp_power_padded(outputs[i], bases[i], powers[i], prime_length, half_one, &half,
-                       half_temporary);
+    tc_rsa_power(outputs[i], bases[i], powers[i], prime_length, half_one, &half, table,
+                 half_temporary);
     memset(half_temporary, 0, prime_length);
     half_temporary[0] = 1;
     tc_mp_montgomery(outputs[i], outputs[i], half_temporary, &half);

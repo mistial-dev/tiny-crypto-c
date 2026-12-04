@@ -243,6 +243,16 @@ static inline void tc_mp_power(tc_mp_word* out, const tc_mp_word* base, TC_bytes
   tc_mp_power_padded(out, base, exponent, exponent.length, one, m, temporary);
 }
 
+#if TC_RSA_POWER_MODE == TC_RSA_POWER_MODE_WINDOW
+/* tc_mp_power_padded with 4-bit windows: four squarings and one multiply
+ * per nibble. table holds sixteen n-limb powers of base, read under masks so
+ * the access pattern does not depend on the exponent; the caller wipes it.
+ * temporary (n limbs), out, table and the inputs are disjoint. */
+TC_MP_ARITH void tc_mp_power_window(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent,
+                                    size_t width, const tc_mp_word* one, const tc_mp_modulus* m,
+                                    tc_mp_word* table, tc_mp_word* temporary);
+#endif
+
 /* Public exponents may select multiplies by bit. Secret exponents use
  * tc_mp_power_padded so the work is independent of their bit pattern. */
 TC_MP_ARITH void tc_mp_power_public(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent,
