@@ -121,7 +121,7 @@
     {"macro": "TC_ENABLE_X509", "description": "Build X.509 certificate parser",
      "sources": ["src/x509.c", "src/x509_crypto.c", "src/x509_time.c", "src/x509_key.c", "src/x509_ext.c",
                  "src/x509_name.c", "src/x509_name_constraints.c", "src/pki_signature_oid.c", "src/asn1_string.c",
-                 "src/unicode.c"]},
+                 "src/unicode.c", "src/pki_octets.c", "src/pki_spans.c"]},
     {"macro": "TC_ENABLE_EAC_CVC", "description": "Build EAC card verifiable certificate parser", "sources": ["src/eac_cvc.c"]},
     {"macro": "TC_ENABLE_PIV_CVC", "description": "Build PIV secure messaging CVC parser",
      "sources": ["src/piv_cvc.c", "src/piv_cvc_verify.c"]},
