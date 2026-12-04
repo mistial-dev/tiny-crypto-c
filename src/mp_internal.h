@@ -16,6 +16,18 @@ typedef uint64_t tc_mp_wide;
 #error "TC_MP_WORD_BITS must be 8 or 32"
 #endif
 
+/* The routines below carry the bulk of the arithmetic. One translation unit
+ * per limb width defines them: rsa_mp.c at TC_RSA_WORD_BITS with external
+ * linkage, and ec.c at TC_EC_WORD_BITS as static copies, since the two
+ * widths can differ in one build. A unit that needs its own copies defines
+ * TC_MP_LOCAL before including mp_arith_internal.h; every other unit sees
+ * the prototypes and links against rsa_mp.c. */
+#ifdef TC_MP_LOCAL
+#define TC_MP_ARITH static inline
+#else
+#define TC_MP_ARITH
+#endif
+
 static inline void tc_mp_select(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b,
                                 tc_mp_word mask, size_t n)
 {
@@ -121,59 +133,20 @@ static inline tc_mp_word tc_mp_montgomery_factor(tc_mp_word low)
 
 /* Compute R^2 mod p for p > 1. out, p and scratch are disjoint n-limb arrays.
  * n > 0 and n*2*word_bits must fit size_t. Inputs need not fill the top limb. */
-static inline void tc_mp_montgomery_r2(tc_mp_word* out, const tc_mp_word* p, size_t n,
-                                       tc_mp_word* scratch)
-{
-  memset(out, 0, n * sizeof *out);
-  out[0] = 1;
-  for (size_t bit = 0; bit < n * 2 * TC_MP_WORD_BITS; ++bit)
-    tc_mp_add_mod(out, out, out, p, n, scratch);
-}
+TC_MP_ARITH void tc_mp_montgomery_r2(tc_mp_word* out, const tc_mp_word* p, size_t n,
+                                     tc_mp_word* scratch);
 
 /* Multiply two n-limb values into a separate 2n-limb output. */
-static inline void tc_mp_multiply(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b,
-                                  size_t n)
-{
-  memset(out, 0, 2 * n * sizeof *out);
-  for (size_t i = 0; i < n; ++i) {
-    tc_mp_wide carry = 0;
-    for (size_t j = 0; j < n; ++j) {
-      tc_mp_wide value = (tc_mp_wide)a[i] * b[j] + out[i + j] + carry;
-      out[i + j] = (tc_mp_word)value;
-      carry = value >> TC_MP_WORD_BITS;
-    }
-    out[i + n] = (tc_mp_word)carry;
-  }
-}
+TC_MP_ARITH void tc_mp_multiply(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b,
+                                size_t n);
 
 /* Divide a little-endian limb array by p > 1, including even p, with one
  * restoring step per input bit. remainder and scratch have n limbs. A non-NULL
  * quotient has input_words limbs. All arrays are disjoint. Loop bounds and
  * memory access depend only on input_words and n. */
-static inline void tc_mp_divide_words(tc_mp_word* quotient, tc_mp_word* remainder,
-                                      const tc_mp_word* input, size_t input_words,
-                                      const tc_mp_word* p, size_t n, tc_mp_word* scratch)
-{
-  memset(remainder, 0, n * sizeof *remainder);
-  if (quotient)
-    memset(quotient, 0, input_words * sizeof *quotient);
-  for (size_t i = input_words; i; --i) {
-    for (unsigned bit = TC_MP_WORD_BITS; bit; --bit) {
-      tc_mp_wide carry = (input[i - 1] >> (bit - 1)) & 1u;
-      for (size_t j = 0; j < n; ++j) {
-        carry += (tc_mp_wide)remainder[j] * 2;
-        remainder[j] = (tc_mp_word)carry;
-        carry >>= TC_MP_WORD_BITS;
-      }
-      /* remainder < 2p here. Subtract p when the shifted value reaches it. */
-      const tc_mp_word borrow = tc_mp_subtract(scratch, remainder, p, n);
-      const tc_mp_word take = (tc_mp_word)((tc_mp_word)carry | (tc_mp_word)(borrow ^ 1u)) & 1u;
-      tc_mp_select(remainder, scratch, remainder, (tc_mp_word)(0u - take), n);
-      if (quotient)
-        quotient[i - 1] |= (tc_mp_word)(take << (bit - 1));
-    }
-  }
-}
+TC_MP_ARITH void tc_mp_divide_words(tc_mp_word* quotient, tc_mp_word* remainder,
+                                    const tc_mp_word* input, size_t input_words,
+                                    const tc_mp_word* p, size_t n, tc_mp_word* scratch);
 
 /* Reduce a little-endian limb array modulo p > 1, including even p. out and
  * scratch have n limbs. All arrays are disjoint. Loop bounds use input_words/n. */
@@ -199,35 +172,12 @@ static inline uint32_t tc_mp_mod_u32_step(uint32_t* remainder, unsigned bit, uin
 /* Divide a little-endian limb array by a public divisor 1 < d < 2^31 and
  * return the remainder. quotient may equal input. The running time depends
  * only on n. */
-static inline uint32_t tc_mp_divide_u32(tc_mp_word* quotient, const tc_mp_word* input, size_t n,
-                                        uint32_t divisor)
-{
-  uint32_t remainder = 0;
-  for (size_t i = n; i; --i) {
-    const tc_mp_word word = input[i - 1];
-    tc_mp_word q = 0;
-    for (unsigned bit = TC_MP_WORD_BITS; bit; --bit) {
-      const uint32_t take =
-          tc_mp_mod_u32_step(&remainder, (unsigned)((word >> (bit - 1)) & 1u), divisor);
-      q = (tc_mp_word)(q | (tc_mp_word)(take << (bit - 1)));
-    }
-    if (quotient)
-      quotient[i - 1] = q;
-  }
-  return remainder;
-}
+TC_MP_ARITH uint32_t tc_mp_divide_u32(tc_mp_word* quotient, const tc_mp_word* input, size_t n,
+                                      uint32_t divisor);
 
 /* Remainder of a big-endian magnitude modulo a public 1 < d < 2^31, with
  * running time that depends only on length. */
-static inline uint32_t tc_mp_mod_u32_be(const uint8_t* value, size_t length, uint32_t divisor)
-{
-  uint32_t remainder = 0;
-  for (size_t i = 0; i < length; ++i)
-    for (unsigned bit = 8; bit; --bit)
-      /* Only the remainder is needed. The quotient bit is discarded. */
-      (void)tc_mp_mod_u32_step(&remainder, (unsigned)(value[i] >> (bit - 1)), divisor);
-  return remainder;
-}
+TC_MP_ARITH uint32_t tc_mp_mod_u32_be(const uint8_t* value, size_t length, uint32_t divisor);
 
 /* Caller-owned limb scratch with its capacity in limbs. */
 typedef struct {
@@ -248,30 +198,8 @@ typedef struct {
 
 /* a*b/R mod p for a, b < p, where R is the radix raised to n. out may equal a
  * or b. Loop bounds depend on n only. */
-static inline void tc_mp_montgomery(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b,
-                                    const tc_mp_modulus* m)
-{
-  const size_t n = m->n;
-  tc_mp_word* t = m->product;
-  tc_mp_multiply(t, a, b, n);
-  t[2 * n] = 0;
-  t[2 * n + 1] = 0;
-  for (size_t i = 0; i < n; ++i) {
-    tc_mp_word factor = (tc_mp_word)((tc_mp_wide)t[i] * m->n0);
-    tc_mp_wide carry = 0;
-    for (size_t j = 0; j < n; ++j) {
-      tc_mp_wide value = (tc_mp_wide)factor * m->p[j] + t[i + j] + carry;
-      t[i + j] = (tc_mp_word)value;
-      carry = value >> TC_MP_WORD_BITS;
-    }
-    for (size_t j = i + n; j <= 2 * n; ++j) {
-      carry += t[j];
-      t[j] = (tc_mp_word)carry;
-      carry >>= TC_MP_WORD_BITS;
-    }
-  }
-  tc_mp_reduce(out, t + n, t[2 * n], m->p, n, m->reduced);
-}
+TC_MP_ARITH void tc_mp_montgomery(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b,
+                                  const tc_mp_modulus* m);
 
 /* base^exponent for Montgomery residues base and one below p. exponent is
  * big-endian and at most width bytes; it is read as width bytes with leading
@@ -279,22 +207,9 @@ static inline void tc_mp_montgomery(tc_mp_word* out, const tc_mp_word* a, const 
  * and selection never indexes memory by exponent bits. out and temporary (n
  * limbs) are disjoint from each other, the inputs and the modulus scratch.
  * RSA callers supply blinding, fault checks and secret cleanup. */
-static inline void tc_mp_power_padded(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent,
-                                      size_t width, const tc_mp_word* one, const tc_mp_modulus* m,
-                                      tc_mp_word* temporary)
-{
-  memcpy(out, one, m->n * sizeof *out);
-  const size_t padding = width - exponent.length;
-  for (size_t i = 0; i < width; ++i) {
-    const uint8_t value = i < padding ? 0 : exponent.data[i - padding];
-    for (unsigned bit = 8; bit; --bit) {
-      tc_mp_word mask = (tc_mp_word)(0u - ((value >> (bit - 1)) & 1u));
-      tc_mp_montgomery(out, out, out, m);
-      tc_mp_montgomery(temporary, out, base, m);
-      tc_mp_select(out, temporary, out, mask, m->n);
-    }
-  }
-}
+TC_MP_ARITH void tc_mp_power_padded(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent,
+                                    size_t width, const tc_mp_word* one, const tc_mp_modulus* m,
+                                    tc_mp_word* temporary);
 
 static inline void tc_mp_power(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent,
                                const tc_mp_word* one, const tc_mp_modulus* m, tc_mp_word* temporary)
@@ -304,25 +219,6 @@ static inline void tc_mp_power(tc_mp_word* out, const tc_mp_word* base, TC_bytes
 
 /* Public exponents may select multiplies by bit. Secret exponents use
  * tc_mp_power_padded so the work is independent of their bit pattern. */
-static inline void tc_mp_power_public(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent,
-                                      const tc_mp_word* one, const tc_mp_modulus* m)
-{
-  int started = 0;
-  memcpy(out, one, m->n * sizeof *out);
-  for (size_t i = 0; i < exponent.length; ++i) {
-    for (unsigned bit = 8; bit; --bit) {
-      const unsigned set = (exponent.data[i] >> (bit - 1)) & 1u;
-      if (started)
-        tc_mp_montgomery(out, out, out, m);
-      if (set) {
-        if (started)
-          tc_mp_montgomery(out, out, base, m);
-        else {
-          memcpy(out, base, m->n * sizeof *out);
-          started = 1;
-        }
-      }
-    }
-  }
-}
+TC_MP_ARITH void tc_mp_power_public(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent,
+                                    const tc_mp_word* one, const tc_mp_modulus* m);
 #endif

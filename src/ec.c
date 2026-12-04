@@ -6,8 +6,10 @@
 #include <tiny_crypto/hash.h>
 #include "hash_core_internal.h"
 #define TC_MP_WORD_BITS TC_EC_WORD_BITS
-#include "mp_internal.h"
-#include "mp_inverse_internal.h"
+/* The EC limb width can differ from the RSA one, so this unit keeps its own
+ * copies of the arithmetic. */
+#define TC_MP_LOCAL 1
+#include "mp_arith_internal.h"
 #if defined(__AVR__) && TC_AVR_PROGMEM
 #include <avr/pgmspace.h>
 #define EC_STORAGE PROGMEM

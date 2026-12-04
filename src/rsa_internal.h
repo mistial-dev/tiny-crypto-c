@@ -126,55 +126,9 @@ static inline uint32_t tc_rsa_blinding_cost(size_t length)
  * use. Work is tc_rsa_public_cost. Prepared R^2 belongs to the same unchanged
  * modulus and stays outside scratch. Output changes only on OK. An input of
  * at least the modulus returns INVALID. */
-static inline TC_RSA_result tc_rsa_public_operation(const TC_RSA_public_key* key,
-                                                    const uint8_t* input, uint8_t* out,
-                                                    tc_mp_scratch scratch_area, uint32_t* work,
-                                                    const tc_mp_word* prepared_r2)
-{
-  size_t n, required;
-  uint32_t cost;
-  tc_mp_word *p, *base, *one, *result, *temporary, *reduced, *product, factor;
-  tc_mp_word* scratch = scratch_area.words;
-  const uint8_t* modulus = key->modulus.data;
-  const TC_bytes exponent = key->exponent;
-  const size_t length = key->modulus.length;
-  /* RFC 8017 sections 5.1.1 and 5.2.2, step 1: the representative is below
-   * the modulus. */
-  if (memcmp(input, modulus, length) >= 0)
-    return TC_RSA_INVALID;
-  n = length / sizeof(tc_mp_word);
-  required = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(length * 8);
-  cost = tc_rsa_public_cost(length, exponent.length, prepared_r2 != NULL);
-  if (scratch_area.capacity < required || *work < cost)
-    return TC_RSA_LIMIT;
-  *work -= cost;
-  p = scratch;
-  base = p + n;
-  one = base + n;
-  result = one + n;
-  temporary = result + n;
-  reduced = temporary + n;
-  product = reduced + n;
-  tc_mp_from_be(p, modulus, length);
-  tc_mp_from_be(base, input, length);
-  factor = tc_mp_montgomery_factor(p[0]);
-  if (!prepared_r2) {
-    tc_mp_montgomery_r2(temporary, p, n, reduced);
-    prepared_r2 = temporary;
-  }
-  memset(one, 0, length);
-  one[0] = 1;
-  const tc_mp_modulus field = {p, n, factor, product, reduced};
-  tc_mp_montgomery(one, one, prepared_r2, &field);
-  tc_mp_montgomery(base, base, prepared_r2, &field);
-  tc_mp_power_public(result, base, exponent, one, &field);
-  memset(one, 0, length);
-  one[0] = 1;
-  tc_mp_montgomery(result, result, one, &field);
-  tc_mp_to_be(out, result, length);
-  TC_secure_zero(scratch, required * sizeof *scratch);
-  return TC_RSA_OK;
-}
+TC_RSA_result tc_rsa_public_operation(const TC_RSA_public_key* key, const uint8_t* input,
+                                      uint8_t* out, tc_mp_scratch scratch_area, uint32_t* work,
+                                      const tc_mp_word* prepared_r2);
 
 /* ARGUMENT when a known hash has a digest length other than length. An
  * unknown hash passes here and is reported as UNSUPPORTED by the scheme. */

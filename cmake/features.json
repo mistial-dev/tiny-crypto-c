@@ -90,7 +90,7 @@
     {"macro": "TC_EC_ENABLE_P384", "parent": "TC_ENABLE_EC", "description": "Enable P-384"},
     {"macro": "TC_EC_SMALL", "parent": "TC_ENABLE_EC", "description": "Use byte limbs for elliptic-curve arithmetic"},
     {"macro": "TC_ENABLE_RSA", "description": "Build RSA verification, signing, OAEP, key validation and key generation",
-     "sources": ["src/rsa_workspace.c", "src/rsa_keygen.c", "src/rsa_private.c", "src/rsa_public.c", "src/rsa_oaep.c"]},
+     "sources": ["src/rsa_mp.c", "src/rsa_workspace.c", "src/rsa_keygen.c", "src/rsa_private.c", "src/rsa_public.c", "src/rsa_oaep.c"]},
     {"macro": "TC_RSA_ENABLE_1024", "parent": "TC_ENABLE_RSA", "description": "Enable 1024-bit RSA keys"},
     {"macro": "TC_RSA_ENABLE_2048", "parent": "TC_ENABLE_RSA", "description": "Enable 2048-bit RSA"},
     {"macro": "TC_RSA_ENABLE_3072", "parent": "TC_ENABLE_RSA", "description": "Enable 3072-bit RSA"},
