@@ -238,18 +238,21 @@ TC_status tc_hash_core_digest(const tc_hash_algorithm_info* stored, void* worksp
 
 #if TC_HMAC_CORE_ENABLED
 
-/* Derive K0 into block. A key longer than one block is hashed with the inner
- * context, which saves a second hash context on the stack. HMAC setup
- * rewrites the inner context next. */
+/* Derive K0 into the inner context's block buffer. A key longer than one
+ * block is hashed with the inner context itself, whose buffer receives the
+ * digest after its last compression. HMAC setup rewrites the inner chaining
+ * state next. */
 static TC_status hmac_key_block(const tc_hash_algorithm_info* info, tc_hash_view inner,
-                                const uint8_t* key, size_t key_length, uint8_t* block)
+                                const uint8_t* key, size_t key_length)
 {
+  uint8_t* const block = inner.buffer;
   memset(block, 0, info->block_bytes);
   if (key_length > info->block_bytes) {
     view_start(info, inner);
     if (view_absorb(info, inner, key, key_length) != TC_OK)
       return TC_ERROR;
     view_finish(info, inner, block);
+    memset(block + info->digest_bytes, 0, info->block_bytes - info->digest_bytes);
   } else if (key_length != 0) {
     memcpy(block, key, key_length);
   }
@@ -261,7 +264,6 @@ TC_status tc_hmac_core_init(const tc_hash_algorithm_info* stored, void* context,
 {
   tc_hash_algorithm_info local;
   const tc_hash_algorithm_info* info = load_info(stored, &local);
-  uint8_t block[TC_HASH_CORE_MAX_BLOCK];
   tc_hmac_view hmac;
   size_t i;
   TC_status status;
@@ -277,24 +279,29 @@ TC_status tc_hmac_core_init(const tc_hash_algorithm_info* stored, void* context,
   TC_secure_zero(hmac.context, hmac.size);
   if (!key_valid)
     return TC_ERROR;
-  status = hmac_key_block(info, hmac.inner, key, key_length, block);
+  status = hmac_key_block(info, hmac.inner, key, key_length);
   if (status == TC_OK) {
-    /* Inner hash: H((K0 ^ ipad) || message). */
+    uint8_t* const block = hmac.inner.buffer;
+    /* Inner hash: H((K0 ^ ipad) || message). The block lives in the inner
+     * buffer, so the inner state restarts field by field instead of through
+     * view_start, which would wipe it. */
     for (i = 0; i < info->block_bytes; ++i)
       block[i] ^= HMAC_IPAD;
-    view_start(info, hmac.inner);
+    info->state_init(hmac.inner.state);
     info->compress(hmac.inner.state, block);
     *hmac.inner.count = info->block_bytes;
+    *hmac.inner.used = 0;
+    *hmac.inner.active = 1;
 
     /* Outer hash state after (K0 ^ opad). XOR with ipad ^ opad converts the block in place. */
     for (i = 0; i < info->block_bytes; ++i)
       block[i] ^= (uint8_t)(HMAC_IPAD ^ HMAC_OPAD);
     info->state_init(hmac.outer_state);
     info->compress(hmac.outer_state, block);
+    TC_secure_zero(block, info->block_bytes);
   } else {
     TC_secure_zero(hmac.context, hmac.size);
   }
-  TC_secure_zero(block, sizeof block);
   return status;
 }
 
@@ -317,8 +324,6 @@ TC_status tc_hmac_core_final(const tc_hash_algorithm_info* stored, void* context
 {
   tc_hash_algorithm_info local;
   const tc_hash_algorithm_info* info = load_info(stored, &local);
-  uint8_t inner_digest[TC_HASH_CORE_MAX_DIGEST];
-  uint8_t block[TC_HASH_CORE_MAX_BLOCK];
   uint8_t used;
   tc_hmac_view hmac;
 
@@ -328,19 +333,20 @@ TC_status tc_hmac_core_final(const tc_hash_algorithm_info* stored, void* context
   if (!tc_hash_final_args(hmac.context, hmac.size, tag, info->digest_bytes) ||
       !view_is_live(info, hmac.inner))
     return TC_ERROR;
-  view_finish(info, hmac.inner, inner_digest);
+  /* The inner buffer is free once its last block is compressed, so it
+   * receives the inner digest and then serves as the outer hash's final
+   * message block. */
+  uint8_t* const block = hmac.inner.buffer;
+  view_finish(info, hmac.inner, block);
 
   /* Outer hash: continue from the stored opad state with the inner digest as
    * the only remaining message block. */
-  memcpy(block, inner_digest, info->digest_bytes);
   used = info->digest_bytes;
   tc_hash_stream_finish(hmac.outer_state, (uint64_t)info->block_bytes + info->digest_bytes, &used,
                         block, info->block_bytes, info->length_bytes,
                         (tc_hash_length_encoding)info->length_encoding, info->compress);
   info->digest_out(hmac.outer_state, tag);
 
-  TC_secure_zero(inner_digest, sizeof inner_digest);
-  TC_secure_zero(block, sizeof block);
   TC_secure_zero(hmac.context, hmac.size);
   return TC_OK;
 }
