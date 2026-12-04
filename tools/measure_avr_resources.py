@@ -32,14 +32,18 @@ def toolchain(environ=os.environ, candidates=HOMEBREW_COMPILERS):
     """Paths of avr-gcc, avr-size and avr-nm.
 
     AVR_CC, AVR_SIZE and AVR_NM select each tool. Without AVR_CC the first
-    Homebrew avr-gcc@16 keg that exists is used, else avr-gcc on PATH. The
-    binutils default to the compiler's directory when it is a path."""
+    Homebrew avr-gcc@16 keg that exists is used, else avr-gcc on PATH. A
+    binutil defaults to the one beside the compiler when there is one, else
+    to its name on PATH; the Homebrew binutils are a separate formula."""
     compiler = environ.get("AVR_CC")
     if not compiler:
         compiler = next((str(path) for path in candidates if path.is_file()), "avr-gcc")
-    directory = Path(compiler).parent if os.sep in compiler else Path()
-    return (compiler, environ.get("AVR_SIZE") or str(directory / "avr-size"),
-            environ.get("AVR_NM") or str(directory / "avr-nm"))
+
+    def binutil(variable, name):
+        beside = Path(compiler).parent / name
+        return environ.get(variable) or (str(beside) if beside.is_file() else name)
+
+    return compiler, binutil("AVR_SIZE", "avr-size"), binutil("AVR_NM", "avr-nm")
 
 
 CC, SIZE, NM = toolchain()

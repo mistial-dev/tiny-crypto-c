@@ -139,10 +139,12 @@ class ToolchainVersion(unittest.TestCase):
             keg.parent.mkdir()
             keg.touch()
             self.assertEqual(resources.toolchain({}, (Path(temporary) / "missing", keg)),
-                             (str(keg), str(keg.parent / "avr-size"), str(keg.parent / "avr-nm")))
-            self.assertEqual(resources.toolchain({"AVR_CC": "/t/bin/avr-gcc", "AVR_NM": "nm"},
-                                                 (keg,)),
-                             ("/t/bin/avr-gcc", "/t/bin/avr-size", "nm"))
+                             (str(keg), "avr-size", "avr-nm"))
+            (keg.parent / "avr-size").touch()
+            self.assertEqual(resources.toolchain({"AVR_NM": "nm"}, (keg,)),
+                             (str(keg), str(keg.parent / "avr-size"), "nm"))
+            self.assertEqual(resources.toolchain({"AVR_CC": "/t/bin/avr-gcc"}, (keg,)),
+                             ("/t/bin/avr-gcc", "avr-size", "avr-nm"))
         self.assertEqual(resources.toolchain({}, ()), ("avr-gcc", "avr-size", "avr-nm"))
 
     @staticmethod
