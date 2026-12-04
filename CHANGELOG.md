@@ -18,6 +18,11 @@
 - `TINY_CRYPTO_ENABLE_AN10922` builds `TC_AN10922_diversify`, AN10922 key diversification over
   AES-128 CMAC and TDEA CMAC.
 
+### Changed
+
+- The `desfire` application target adds AES ECB, AES-CMAC, DES-CMAC, AN10922 and CRC, so an
+  application needs no MAC or checksum code of its own.
+
 ### Fixed
 
 - The DES CBC, CTR and OFB functions clear the context after a block cipher failure, as the

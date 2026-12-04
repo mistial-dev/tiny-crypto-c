@@ -48,11 +48,13 @@ set(tc_target_twic ${tc_target_piv}
   TC_ENABLE_TWIC TC_ENABLE_TWIC_UUID TC_ENABLE_SHA1 TC_RSA_ENABLE_1024
   TC_ENABLE_AAMVA TC_ENABLE_TWIC_TPK TC_ENABLE_TWIC_CCL TC_ENABLE_TWIC_OBJECT_CRYPTO)
 
-# dfc-core uses AES-128 CBC and DES ECB and CBC with single DES, two-key
-# and three-key TDEA keys. It computes its own CMAC and CRC.
+# dfc-core uses AES-128 ECB, CBC and CMAC, DES ECB, CBC and CMAC with single
+# DES, two-key and three-key TDEA keys, AN10922 key diversification and the
+# ISO/IEC 14443 checksums.
 set(tc_target_desfire
-  TC_ENABLE_AES TC_AES_ENABLE_CBC
-  TC_ENABLE_DES TC_DES_ENABLE_ECB TC_DES_ENABLE_CBC TC_DES_ENABLE_TDES)
+  TC_ENABLE_AES TC_AES_ENABLE_ECB TC_AES_ENABLE_CBC TC_AES_ENABLE_CMAC
+  TC_ENABLE_DES TC_DES_ENABLE_ECB TC_DES_ENABLE_CBC TC_DES_ENABLE_TDES
+  TC_DES_ENABLE_CMAC TC_ENABLE_AN10922 TC_ENABLE_CRC)
 
 set(tc_target_features ${tc_target_${TINY_CRYPTO_TARGET}} ${tc_platform_features})
 

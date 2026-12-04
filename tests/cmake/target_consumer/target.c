@@ -53,24 +53,25 @@
 #endif
 
 #if EXPECT_DESFIRE || EXPECT_FULL
-#if !TC_ENABLE_AES || !TC_AES_ENABLE_CBC || !TC_ENABLE_DES || !TC_DES_ENABLE_ECB ||                \
-    !TC_DES_ENABLE_CBC || !TC_DES_ENABLE_TDES
+#if !TC_ENABLE_AES || !TC_AES_ENABLE_ECB || !TC_AES_ENABLE_CBC || !TC_AES_ENABLE_CMAC ||           \
+    !TC_ENABLE_DES || !TC_DES_ENABLE_ECB || !TC_DES_ENABLE_CBC || !TC_DES_ENABLE_TDES ||           \
+    !TC_DES_ENABLE_CMAC || !TC_ENABLE_AN10922 || !TC_ENABLE_CRC
 #error "Missing DESFire primitive"
 #endif
 #endif
 #if EXPECT_DESFIRE &&                                                                              \
     (TC_ENABLE_SHA1 || TC_ENABLE_SHA256 || TC_ENABLE_SHA384 || TC_ENABLE_SHA512 ||                 \
      TC_ENABLE_HMAC || TC_ENABLE_KDF || TC_ENABLE_TLV || TC_ENABLE_RSA || TC_ENABLE_EC ||          \
-     TC_AES_ENABLE_DYNAMIC || TC_AES_ENABLE_ECB || TC_AES_ENABLE_CTR || TC_AES_ENABLE_CMAC ||      \
-     TC_DES_ENABLE_CTR || TC_DES_ENABLE_CMAC || TC_DES_ENABLE_ISO9797)
+     TC_ENABLE_GZIP || TC_ENABLE_MD5 || TC_AES_ENABLE_DYNAMIC || TC_AES_ENABLE_CTR ||              \
+     TC_DES_ENABLE_CTR || TC_DES_ENABLE_ISO9797)
 #error "Primitive outside the DESFire target enabled"
 #endif
 
-#if EXPECT_FULL &&                                                                                 \
-    (!TC_ENABLE_MD5 || !TC_ENABLE_SHA512 || !TC_ENABLE_HMAC || !TC_ENABLE_KMAC256 ||               \
-     !TC_ENABLE_KDF || !TC_ENABLE_HKDF || !TC_ENABLE_DRBG || !TC_EC_ENABLE_P192 ||                 \
-     !TC_DES_ENABLE_CMAC || !TC_ENABLE_X509_OCSP || !TC_ENABLE_EAC_CVC ||                          \
-     !TC_ENABLE_TRUST_ANCHOR_FORMAT || !TC_AES_ENABLE_GCM || !TC_AES_ENABLE_KW)
+#if EXPECT_FULL && (!TC_ENABLE_MD5 || !TC_ENABLE_SHA512 || !TC_ENABLE_HMAC ||                      \
+                    !TC_ENABLE_KMAC256 || !TC_ENABLE_KDF || !TC_ENABLE_HKDF || !TC_ENABLE_DRBG ||  \
+                    !TC_EC_ENABLE_P192 || !TC_DES_ENABLE_CMAC || !TC_ENABLE_AN10922 ||             \
+                    !TC_ENABLE_CRC || !TC_ENABLE_X509_OCSP || !TC_ENABLE_EAC_CVC ||                \
+                    !TC_ENABLE_TRUST_ANCHOR_FORMAT || !TC_AES_ENABLE_GCM || !TC_AES_ENABLE_KW)
 #error "The full target omits a capability"
 #endif
 
@@ -125,6 +126,59 @@ TC_TEST(des_key_lengths)
     munit_assert_memory_equal(sizeof block, block, plain);
     TC_DES_ctx_clear(&ctx);
   }
+  return MUNIT_OK;
+}
+#endif
+
+#if EXPECT_DESFIRE || EXPECT_FULL
+/* AN10922 AES-128 example. full does not pin the AES key size. */
+#if TC_AES_KEY_BITS == 128
+TC_TEST(an10922_aes)
+{
+  uint8_t master[16], input[17], expected[16], key[16];
+  munit_assert_size(tc_test_hex("00112233445566778899aabbccddeeff", master, sizeof master), ==, 16);
+  munit_assert_size(tc_test_hex("04782e21801d803042f54e585020416275", input, sizeof input), ==, 17);
+  munit_assert_size(tc_test_hex("a8dd63a3b89d54b37ca802473fda9175", expected, sizeof expected), ==,
+                    16);
+  munit_assert_int(TC_AN10922_diversify(TC_AN10922_AES128, (TC_bytes){master, sizeof master},
+                                        (TC_bytes){input, sizeof input},
+                                        (TC_buffer){key, sizeof key}),
+                   ==, TC_OK);
+  munit_assert_memory_equal(sizeof key, key, expected);
+  return MUNIT_OK;
+}
+#endif
+
+/* Two frames of one 2-key TDEA session chained through the previous tag. */
+TC_TEST(des_cmac_chained)
+{
+  uint8_t key[16], frame1[2], tag1[8], frame2[8], tag2[8], tag[8], zero[8] = {0};
+  struct TC_DES_CMAC_ctx ctx;
+  munit_assert_size(tc_test_hex("5675f868c28f4d5dab636d2076b3c764", key, sizeof key), ==, 16);
+  munit_assert_size(tc_test_hex("f50f", frame1, sizeof frame1), ==, 2);
+  munit_assert_size(tc_test_hex("3fadec316cf3bfe9", tag1, sizeof tag1), ==, 8);
+  munit_assert_size(tc_test_hex("0001123033000000", frame2, sizeof frame2), ==, 8);
+  munit_assert_size(tc_test_hex("cd693f577b9a04f4", tag2, sizeof tag2), ==, 8);
+  munit_assert_int(TC_DES_CMAC_init(&ctx, (TC_bytes){key, sizeof key}), ==, TC_OK);
+  munit_assert_int(TC_DES_CMAC_set_iv(&ctx, (TC_bytes){zero, sizeof zero}), ==, TC_OK);
+  munit_assert_int(TC_DES_CMAC_update(&ctx, (TC_bytes){frame1, sizeof frame1}), ==, TC_OK);
+  munit_assert_int(TC_DES_CMAC_final(&ctx, (TC_buffer){tag, sizeof tag}), ==, TC_OK);
+  munit_assert_memory_equal(sizeof tag, tag, tag1);
+  munit_assert_int(TC_DES_CMAC_init(&ctx, (TC_bytes){key, sizeof key}), ==, TC_OK);
+  munit_assert_int(TC_DES_CMAC_set_iv(&ctx, (TC_bytes){tag, sizeof tag}), ==, TC_OK);
+  munit_assert_int(TC_DES_CMAC_update(&ctx, (TC_bytes){frame2, sizeof frame2}), ==, TC_OK);
+  munit_assert_int(TC_DES_CMAC_final(&ctx, (TC_buffer){tag, sizeof tag}), ==, TC_OK);
+  munit_assert_memory_equal(sizeof tag, tag, tag2);
+  return MUNIT_OK;
+}
+
+/* ISO/IEC 14443-3 CRC_A of the catalogue check message. */
+TC_TEST(crc_a)
+{
+  static const uint8_t message[9] = {'1', '2', '3', '4', '5', '6', '7', '8', '9'};
+  uint16_t crc = TC_CRC16_ISO14443A_INIT;
+  munit_assert_int(TC_CRC16_update(&crc, (TC_bytes){message, sizeof message}), ==, TC_OK);
+  munit_assert_uint16(crc, ==, 0xbf05);
   return MUNIT_OK;
 }
 #endif
@@ -279,6 +333,13 @@ int main(int argc, char** argv)
 #endif
 #if TC_ENABLE_DES && TC_DES_ENABLE_ECB && TC_DES_ENABLE_CBC && TC_DES_ENABLE_TDES
       {"/des-key-lengths", des_key_lengths, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#endif
+#if EXPECT_DESFIRE || EXPECT_FULL
+#if TC_AES_KEY_BITS == 128
+      {"/an10922-aes", an10922_aes, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#endif
+      {"/des-cmac-chained", des_cmac_chained, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/crc-a", crc_a, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
 #if TC_ENABLE_SHA1
       {"/sha1-hash", sha1_hash, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

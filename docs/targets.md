@@ -60,9 +60,10 @@ helpers. The target also enables:
 
 ## desfire
 
-The primitives that MIFARE DESFire applications built on dfc-core call: AES-128 CBC, and DES ECB
-and CBC with 8-byte single DES, 16-byte two-key TDEA and 24-byte three-key TDEA keys. The
-application computes its own CMAC and CRC. No hash, MAC, KDF, TLV or public-key code is built.
+The primitives that MIFARE DESFire applications built on dfc-core call: AES-128 ECB, CBC and
+CMAC, DES ECB, CBC and CMAC with 8-byte single DES, 16-byte two-key TDEA and 24-byte three-key
+TDEA keys, CBC with the block primitive swapped, chained CMAC, AN10922 key diversification and the
+ISO/IEC 14443-3 checksums. No hash, KDF, TLV or public-key code is built.
 
 ## Standards status
 

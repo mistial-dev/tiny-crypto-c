@@ -114,7 +114,7 @@ resource profile:
 | `full`    | Every algorithm and format                                                                  |
 | `piv`     | SP 800-73-5 with the SP 800-78-5 algorithms                                                 |
 | `twic`    | `piv` plus SHA-1, RSA-1024, TWIC privacy keys, object encryption and the canceled card list |
-| `desfire` | AES-128 CBC and DES ECB and CBC with single DES, two-key and three-key TDEA keys            |
+| `desfire` | AES-128 and DES/TDEA ECB, CBC and CMAC, AN10922 key diversification and CRC                 |
 
 The target overrides the profile columns below. Every switch outside its set is off, and an
 explicit setting that contradicts the target stops the configuration. Leave the target empty to
