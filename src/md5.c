@@ -95,6 +95,7 @@ static const tc_hash_algorithm_info tc_md5_info TC_HASH_INFO_STORAGE = {
     TC_MD5_BLOCKLEN,
     8u,
     TC_MD5_DIGESTLEN,
+    16u,
     TC_HASH_LENGTH_LITTLE_ENDIAN,
     UINT64_MAX,
     state_init,

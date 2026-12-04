@@ -112,6 +112,26 @@ void TC_DES_CMAC_ctx_clear(struct TC_DES_CMAC_ctx* ctx)
   TC_secure_zero(ctx, sizeof(*ctx));
 }
 
+#if TC_ENABLE_KDF
+TC_status tc_des_cmac_final_keep(struct TC_DES_CMAC_ctx* ctx, uint8_t* tag)
+{
+  tc_des_block_key key;
+  if (ctx->active != 1 || ctx->buf_len > TC_DES_BLOCKLEN)
+    return TC_ERROR;
+  const tc_block_cipher cipher = tc_des_cmac_cipher(ctx, &key);
+  const TC_status status =
+      tc_mac_cmac_final(&cipher, ctx->mac, ctx->buf, ctx->buf_len, ctx->k1, ctx->k2, tag);
+  if (status != TC_OK) {
+    TC_DES_CMAC_ctx_clear(ctx);
+    return status;
+  }
+  TC_secure_zero(ctx->mac, sizeof ctx->mac);
+  TC_secure_zero(ctx->buf, sizeof ctx->buf);
+  ctx->buf_len = 0;
+  return TC_OK;
+}
+#endif
+
 /* One-shot CMAC or verification with a freshly scheduled key. verify selects
  * the comparison against expected, otherwise the tag goes to tag. */
 static TC_status tc_des_cmac_oneshot(TC_bytes key, TC_bytes msg, TC_buffer tag, TC_bytes expected,

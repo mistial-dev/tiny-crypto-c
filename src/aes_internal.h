@@ -15,6 +15,13 @@ static inline int tc_aes_dynamic_key_valid(const TC_AES_dynamic_key* ctx)
 }
 #endif
 
+#if TC_AES_ENABLE_CMAC && TC_ENABLE_KDF
+/* Write the full tag of a live streaming CMAC context and reset it to the
+ * start of a new message under the same key, for the KBKDF, which derives
+ * many blocks under one key. A cipher failure wipes the context. */
+TC_status tc_aes_cmac_final_keep(struct TC_AES_CMAC_ctx* ctx, uint8_t* tag);
+#endif
+
 /* The forward cipher serves every mode. The inverse cipher serves CBC
  * decryption, ECB, KW unwrap, dynamic keys and the CAVP hooks. */
 #define TC_AES_NEED_FORWARD                                                                        \

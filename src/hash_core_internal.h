@@ -66,6 +66,7 @@ typedef struct {
   uint8_t block_bytes;        /* 64 or 128 */
   uint8_t length_bytes;       /* 8 or 16: size of the padded bit-length field */
   uint8_t digest_bytes;       /* SHA-224 and SHA-384 truncate the state */
+  uint8_t state_bytes;        /* chaining state size, 16 to 64 */
   uint8_t length_encoding;    /* tc_hash_length_encoding: big-endian SHA, little-endian MD5 */
   uint64_t max_message_bytes; /* bit length must fit the padded length field */
   void (*state_init)(void* state);
@@ -161,10 +162,17 @@ void tc_hmac_core_clear(const tc_hash_algorithm_info* info, void* context);
  * context is wiped before return, and tag is unchanged on failure. */
 TC_status tc_hmac_core_parts(const tc_hash_algorithm_info* info, void* context, const uint8_t* key,
                              size_t key_length, const TC_bytes* parts, size_t count, uint8_t* tag);
-/* Continue from a keyed context: copy keyed into context, absorb the parts
- * and write the full tag. keyed is unchanged, so one key schedule serves
- * many messages. context is wiped before return. */
-TC_status tc_hmac_core_resume_parts(const tc_hash_algorithm_info* info, const void* keyed,
+/* Keyed snapshots. A freshly keyed HMAC context is described by its inner
+ * and outer chaining states, 2 * state_bytes in all, which is twice the size
+ * of the context's outer_state member. save copies them out of a context that
+ * init just keyed, and restore rebuilds a live context from them, so one
+ * snapshot serves many messages without a second context. The snapshot is
+ * secret; the caller wipes it. */
+void tc_hmac_core_save(const tc_hash_algorithm_info* info, void* context, uint8_t* keyed);
+void tc_hmac_core_restore(const tc_hash_algorithm_info* info, void* context, const uint8_t* keyed);
+/* Restore context from a keyed snapshot, absorb the parts and write the
+ * full tag. keyed is unchanged. context is wiped before return. */
+TC_status tc_hmac_core_resume_parts(const tc_hash_algorithm_info* info, const uint8_t* keyed,
                                     void* context, const TC_bytes* parts, size_t count,
                                     uint8_t* tag);
 #endif

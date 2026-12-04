@@ -39,10 +39,12 @@ static TC_status hkdf_extract(const tc_hash_algorithm_info* hash, void* context,
                             prk);
 }
 
-/* Caller-owned HMAC storage for one expansion. keyed and context each hold
- * one HMAC context, and previous holds one digest of hash_len bytes. */
+/* Caller-owned HMAC storage for one expansion. context holds one HMAC
+ * context, keyed its snapshot of keyed_len bytes after keying with the PRK,
+ * and previous one digest of hash_len bytes. */
 typedef struct {
-  void* keyed;
+  uint8_t* keyed;
+  size_t keyed_len;
   void* context;
   uint8_t* previous;
   size_t hash_len;
@@ -56,9 +58,11 @@ static TC_status hkdf_expand(const tc_hash_algorithm_info* hash, const hkdf_stat
 {
   const size_t hash_len = state->hash_len;
   uint8_t* previous = state->previous;
-  TC_status status = tc_hmac_core_init(hash, state->keyed, prk.data, prk.length);
+  TC_status status = tc_hmac_core_init(hash, state->context, prk.data, prk.length);
   size_t offset = 0;
   uint8_t counter = 1;
+  if (status == TC_OK)
+    tc_hmac_core_save(hash, state->context, state->keyed);
   while (status == TC_OK && offset < output.capacity) {
     const TC_bytes parts[] = {{previous, offset ? hash_len : 0}, info, {&counter, 1}};
     status = tc_hmac_core_resume_parts(hash, state->keyed, state->context, parts, 3, previous);
@@ -69,7 +73,8 @@ static TC_status hkdf_expand(const tc_hash_algorithm_info* hash, const hkdf_stat
     offset += take;
     ++counter;
   }
-  tc_hmac_core_clear(hash, state->keyed);
+  tc_hmac_core_clear(hash, state->context);
+  TC_secure_zero(state->keyed, state->keyed_len);
   TC_secure_zero(previous, hash_len);
   if (status != TC_OK)
     TC_secure_zero(output.data, output.capacity);
@@ -92,9 +97,9 @@ static TC_status hkdf_expand(const tc_hash_algorithm_info* hash, const hkdf_stat
   TC_status TC_HKDF_SHA##N##_expand(TC_bytes prk, TC_bytes info, TC_buffer output)                 \
   {                                                                                                \
     const hkdf_inputs in = {prk, NULL, 0, info};                                                   \
-    struct TC_HMAC_SHA##N##_ctx keyed, ctx;                                                        \
-    uint8_t previous[DIGESTLEN];                                                                   \
-    const hkdf_state state = {&keyed, &ctx, previous, DIGESTLEN};                                  \
+    struct TC_HMAC_SHA##N##_ctx ctx;                                                               \
+    uint8_t keyed[2 * sizeof ctx.outer_state], previous[DIGESTLEN];                                \
+    const hkdf_state state = {keyed, sizeof keyed, &ctx, previous, DIGESTLEN};                     \
     if (!prk.data || prk.length < DIGESTLEN ||                                                     \
         !hkdf_output_length_ok(DIGESTLEN, output.capacity) ||                                      \
         !hkdf_arguments(&in, output.data, output.capacity))                                        \
@@ -105,9 +110,9 @@ static TC_status hkdf_expand(const tc_hash_algorithm_info* hash, const hkdf_stat
                                     TC_bytes info, TC_buffer output)                               \
   {                                                                                                \
     const hkdf_inputs in = {salt, ikm, ikm_count, info};                                           \
-    struct TC_HMAC_SHA##N##_ctx keyed, ctx;                                                        \
-    uint8_t prk[DIGESTLEN], previous[DIGESTLEN];                                                   \
-    const hkdf_state state = {&keyed, &ctx, previous, DIGESTLEN};                                  \
+    struct TC_HMAC_SHA##N##_ctx ctx;                                                               \
+    uint8_t keyed[2 * sizeof ctx.outer_state], prk[DIGESTLEN], previous[DIGESTLEN];                \
+    const hkdf_state state = {keyed, sizeof keyed, &ctx, previous, DIGESTLEN};                     \
     if (!hkdf_output_length_ok(DIGESTLEN, output.capacity) ||                                      \
         !hkdf_arguments(&in, output.data, output.capacity))                                        \
       return TC_ERROR;                                                                             \

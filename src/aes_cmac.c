@@ -177,4 +177,22 @@ void TC_AES_CMAC_ctx_clear(struct TC_AES_CMAC_ctx* ctx)
     TC_secure_zero(ctx, sizeof(*ctx));
 }
 
+#if TC_ENABLE_KDF
+TC_status tc_aes_cmac_final_keep(struct TC_AES_CMAC_ctx* ctx, uint8_t* tag)
+{
+  if (ctx->active != 1 || ctx->buf_len > TC_AES_BLOCKLEN)
+    return TC_ERROR;
+  const TC_status status = tc_aes_cmac_final(ctx->key.round_key, TC_AES_FIXED_ROUNDS, ctx->mac,
+                                             ctx->buf, ctx->buf_len, ctx->k1, ctx->k2, tag);
+  if (status != TC_OK) {
+    TC_AES_CMAC_ctx_clear(ctx);
+    return status;
+  }
+  TC_secure_zero(ctx->mac, sizeof ctx->mac);
+  TC_secure_zero(ctx->buf, sizeof ctx->buf);
+  ctx->buf_len = 0;
+  return TC_OK;
+}
+#endif
+
 #endif /* CMAC */

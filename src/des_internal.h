@@ -26,6 +26,13 @@ void tc_des_encrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLE
 /* Inverse of tc_des_encrypt_scheduled: D(K3), E(K2), D(K1) when triple. */
 void tc_des_decrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLEN], int triple);
 
+#if TC_ENABLE_KDF
+/* Write the full tag of a live streaming CMAC context and reset it to the
+ * start of a new message under the same key, for the KBKDF, which derives
+ * many blocks under one key. A cipher failure wipes the context. */
+TC_status tc_des_cmac_final_keep(struct TC_DES_CMAC_ctx* ctx, uint8_t* tag);
+#endif
+
 /* A DES schedule, or a TDEA bundle when triple, borrowed by a descriptor. */
 typedef struct {
   const void* schedule;

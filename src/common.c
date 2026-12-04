@@ -3,19 +3,22 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 #include <tiny_crypto/common.h>
+#include <string.h>
 
 void TC_secure_zero(void* memory, size_t length)
 {
-  volatile uint8_t* bytes = (volatile uint8_t*)memory;
-  size_t i;
-
   if (memory == NULL)
     return;
+#if defined(__GNUC__) || defined(__clang__)
+  /* The barrier consumes the pointer after the fill, so the compiler must
+   * complete the stores: it cannot drop them as dead writes. */
+  memset(memory, 0, length);
+  __asm__ __volatile__("" : : "r"(memory) : "memory");
+#else
+  volatile uint8_t* bytes = (volatile uint8_t*)memory;
+  size_t i;
   for (i = 0; i < length; ++i)
     bytes[i] = 0;
-#if defined(__GNUC__) || defined(__clang__)
-  /* Keep the volatile writes ordered across the call boundary. */
-  __asm__ __volatile__("" ::: "memory");
 #endif
 }
 

@@ -367,7 +367,28 @@ TC_status tc_hmac_core_parts(const tc_hash_algorithm_info* info, void* context, 
   return status;
 }
 
-TC_status tc_hmac_core_resume_parts(const tc_hash_algorithm_info* stored, const void* keyed,
+void tc_hmac_core_save(const tc_hash_algorithm_info* stored, void* context, uint8_t* keyed)
+{
+  tc_hash_algorithm_info local;
+  const tc_hash_algorithm_info* info = load_info(stored, &local);
+  const tc_hmac_view hmac = info->hmac_view(context);
+  memcpy(keyed, hmac.inner.state, info->state_bytes);
+  memcpy(keyed + info->state_bytes, hmac.outer_state, info->state_bytes);
+}
+
+void tc_hmac_core_restore(const tc_hash_algorithm_info* stored, void* context, const uint8_t* keyed)
+{
+  tc_hash_algorithm_info local;
+  const tc_hash_algorithm_info* info = load_info(stored, &local);
+  const tc_hmac_view hmac = info->hmac_view(context);
+  TC_secure_zero(hmac.context, hmac.size);
+  memcpy(hmac.inner.state, keyed, info->state_bytes);
+  memcpy(hmac.outer_state, keyed + info->state_bytes, info->state_bytes);
+  *hmac.inner.count = info->block_bytes;
+  *hmac.inner.active = 1;
+}
+
+TC_status tc_hmac_core_resume_parts(const tc_hash_algorithm_info* stored, const uint8_t* keyed,
                                     void* context, const TC_bytes* parts, size_t count,
                                     uint8_t* tag)
 {
@@ -376,7 +397,7 @@ TC_status tc_hmac_core_resume_parts(const tc_hash_algorithm_info* stored, const 
   uint8_t full[TC_HASH_CORE_MAX_DIGEST];
   if (keyed == NULL || context == NULL)
     return TC_ERROR;
-  memcpy(context, keyed, info->hmac_view(context).size);
+  tc_hmac_core_restore(stored, context, keyed);
   TC_status status = TC_OK;
   for (size_t i = 0; status == TC_OK && i < count; ++i)
     status = tc_hmac_core_update(stored, context, parts[i].data, parts[i].length);
