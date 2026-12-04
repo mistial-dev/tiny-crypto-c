@@ -27,7 +27,7 @@ typedef uint32_t TC_EC_word;
 /* Scratch storage for one operation. Members are private to the implementation.
  * Each concurrent operation needs its own workspace. */
 typedef struct {
-  TC_EC_word fields[30][TC_EC_MAX_WORDS];
+  TC_EC_word fields[26][TC_EC_MAX_WORDS];
   TC_EC_word product[2 * TC_EC_MAX_WORDS + 2];
   TC_EC_word reduced[TC_EC_MAX_WORDS];
 } TC_EC_workspace;

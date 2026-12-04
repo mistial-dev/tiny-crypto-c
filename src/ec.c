@@ -102,7 +102,9 @@ static const uint8_t order_r2_384[48] EC_STORAGE = {
     0xff, 0x3d, 0x81, 0xe5, 0xdf, 0x1a, 0xa4, 0x19, 0x2d, 0x31, 0x9b, 0x24, 0x19, 0xb4, 0x09, 0xa9};
 #endif
 
-enum { EC_P = 24, EC_N, EC_B, EC_R2, EC_ONE, EC_SCALAR };
+/* Workspace fields: four Jacobian points in slots 0..11, eight temporaries
+ * T(0)..T(7) in 12..19, then the curve constants and the scalar. */
+enum { EC_P = 20, EC_N, EC_B, EC_R2, EC_ONE, EC_SCALAR };
 #define F(s, i) ((s)->w->fields[(i)])
 #define T(s, i) F(s, 12 + (i))
 
@@ -372,12 +374,14 @@ static void prepare_generator(ec_state* s)
 }
 
 /* Leave the Montgomery domain and write one affine coordinate. */
+/* Leave Montgomery form by multiplying by one, through the inversion
+ * temporaries point_to_affine has finished with. */
 static void export_coordinate(ec_state* s, uint8_t* output, unsigned coordinate)
 {
-  memset(T(s, 11), 0, s->bytes);
-  T(s, 11)[0] = 1;
-  mul(s, T(s, 10), F(s, coordinate), T(s, 11));
-  tc_mp_to_be(output, T(s, 10), s->bytes);
+  memset(F(s, 3), 0, s->bytes);
+  F(s, 3)[0] = 1;
+  mul(s, F(s, 4), F(s, coordinate), F(s, 3));
+  tc_mp_to_be(output, F(s, 4), s->bytes);
 }
 
 /* Work units per operation. A scalar multiplication or an inversion costs one

@@ -23,8 +23,8 @@
 - The `desfire` application target adds AES ECB, AES-CMAC, DES-CMAC, AN10922 and CRC, so an
   application needs no MAC or checksum code of its own.
 - `TC_AES_dynamic_key` records whether it holds a key, so storage that was never keyed is
-  rejected. Rebuild consumers, because this changes the dynamic key and dynamic CMAC context
-  layouts.
+  rejected, and `TC_EC_workspace` holds fewer field slots. Rebuild consumers, because this
+  changes the dynamic key, dynamic CMAC context and EC workspace layouts.
 
 ### Fixed
 
