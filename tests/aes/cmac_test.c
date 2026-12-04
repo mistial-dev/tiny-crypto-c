@@ -588,6 +588,7 @@ TC_TEST(test_cmac_wycheproof)
   unsigned ran_valid = 0;
   unsigned ran_invalid = 0;
   unsigned failed = 0;
+  unsigned ran_chained = 0;
   /* 102 matching this TC_AES_KEYLEN + 5 InvalidKeySize shared across builds. */
   const unsigned expect_total = 107u;
   const unsigned expect_valid = 21u;
@@ -694,6 +695,27 @@ TC_TEST(test_cmac_wycheproof)
                                  (TC_bytes){msg_len ? msg : NULL, msg_len},
                                  (TC_bytes){tag, tag_len}) != TC_OK)
             ++failed;
+#if TC_AES_ENABLE_ECB
+          /* CMAC(K, M) equals the chained CMAC of M[16..] from E_K(M[0..15]),
+           * so every valid tag over more than one block also checks set_iv. */
+          if (msg_len > TC_AES_BLOCKLEN) {
+            struct TC_AES_key_ctx schedule;
+            struct TC_AES_CMAC_ctx ctx;
+            uint8_t chain[TC_AES_BLOCKLEN];
+            memcpy(chain, msg, TC_AES_BLOCKLEN);
+            if (TC_AES_key_init(&schedule, (TC_bytes){key, TC_AES_KEYLEN}) != TC_OK ||
+                TC_AES_ECB_encrypt(&schedule, (TC_buffer){chain, TC_AES_BLOCKLEN}) != TC_OK ||
+                TC_AES_CMAC_init(&ctx, (TC_bytes){key, TC_AES_KEYLEN}) != TC_OK ||
+                TC_AES_CMAC_set_iv(&ctx, (TC_bytes){chain, TC_AES_BLOCKLEN}) != TC_OK ||
+                TC_AES_CMAC_update(
+                    &ctx, (TC_bytes){msg + TC_AES_BLOCKLEN, msg_len - TC_AES_BLOCKLEN}) != TC_OK ||
+                TC_AES_CMAC_final(&ctx, (TC_buffer){out, TC_AES_CMAC_TAG_MAX}) != TC_OK ||
+                memcmp(out, tag, tag_len) != 0)
+              ++failed;
+            TC_AES_key_ctx_clear(&schedule);
+            ++ran_chained;
+          }
+#endif
         } else {
           if (TC_AES_CMAC_verify((TC_bytes){key, TC_AES_KEYLEN},
                                  (TC_bytes){msg_len ? msg : NULL, msg_len},
@@ -710,6 +732,13 @@ TC_TEST(test_cmac_wycheproof)
   munit_assert_uint(ran, ==, expect_total);
   munit_assert_uint(ran_valid, ==, expect_valid);
   munit_assert_uint(ran_invalid, ==, expect_invalid);
+#if TC_AES_ENABLE_ECB
+  /* Each key size has four valid vectors longer than one block, which run
+   * the chained path above. */
+  munit_assert_uint(ran_chained, ==, 4);
+#else
+  (void)ran_chained;
+#endif
   munit_assert_uint(failed, ==, 0);
   return MUNIT_OK;
 }
