@@ -173,6 +173,7 @@ each dependency that `config.h` requires.
 | `TINY_CRYPTO_ENABLE_HMAC`        | OFF     | OFF   | OFF  | ON      | HMAC over the enabled SHA algorithms                               |
 | `TINY_CRYPTO_ENABLE_KMAC256`     | OFF     | OFF   | OFF  | ON      | Fixed-output KMAC256 with customization                            |
 | `TINY_CRYPTO_ENABLE_KDF`         | OFF     | OFF   | OFF  | ON      | SP 800-108r1 KBKDF over the enabled HMAC and CMAC PRFs             |
+| `TINY_CRYPTO_ENABLE_AN10922`     | OFF     | OFF   | OFF  | ON      | [AN10922 key diversification](docs/an10922.md) over CMAC           |
 | `TINY_CRYPTO_ENABLE_HKDF`        | OFF     | OFF   | OFF  | ON      | RFC 5869 HKDF over the enabled HMAC-SHA algorithms                 |
 | `TINY_CRYPTO_ENABLE_SSKDF`       | OFF     | OFF   | OFF  | ON      | SP 800-56C one-step hash KDF over the enabled SHA algorithms       |
 | `TINY_CRYPTO_ENABLE_DRBG`        | OFF     | OFF   | OFF  | ON      | [SP 800-90A DRBGs](docs/drbg.md)                                   |
@@ -181,7 +182,8 @@ each dependency that `config.h` requires.
 | `TINY_CRYPTO_DRBG_ENABLE_CTR`    | OFF     | OFF   | OFF  | ON      | CTR_DRBG, requires `TINY_CRYPTO_AES_ENABLE_DYNAMIC`                |
 
 KBKDF needs at least one PRF: HMAC with an enabled SHA digest, `TINY_CRYPTO_AES_ENABLE_CMAC` or
-`TINY_CRYPTO_DES_ENABLE_CMAC`. HKDF needs HMAC and at least one enabled SHA algorithm.
+`TINY_CRYPTO_DES_ENABLE_CMAC`. HKDF needs HMAC and at least one enabled SHA algorithm. AN10922
+needs AES-128 with `TINY_CRYPTO_AES_ENABLE_CMAC` or TDEA with `TINY_CRYPTO_DES_ENABLE_CMAC`.
 
 ### Block-cipher modes
 
@@ -324,7 +326,8 @@ Cryptography:
   [DES message authentication](docs/api.md#des-message-authentication) and
   [chained CMAC](docs/api.md#chained-cmac).
 - [Hashes and key derivation](docs/api.md#hashes-and-key-derivation), [HKDF](docs/hkdf.md),
-  [MD5](docs/md5.md), [AES key wrap](docs/aes-kw.md) and [DRBGs](docs/drbg.md).
+  [AN10922 key diversification](docs/an10922.md), [MD5](docs/md5.md),
+  [AES key wrap](docs/aes-kw.md) and [DRBGs](docs/drbg.md).
 - [Elliptic curves](docs/ec.md), [RSA](docs/rsa.md) and
   [native signature verification](docs/x509-crypto.md).
 

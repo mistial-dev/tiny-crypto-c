@@ -1621,6 +1621,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
   endfunction()
 
   tc_add_kdf_test(test_kdf tiny-crypto-c-test)
+  tc_add_c_test(test_an10922 tiny-crypto-c-test tests/an10922/test.c)
   tc_add_kdf_test(test_kdf_192 tiny-crypto-c-test-aes192)
   tc_add_kdf_test(test_kdf_256 tiny-crypto-c-test-aes256)
   tc_add_c_test(test_hkdf tiny-crypto-c-test tests/kdf/hkdf_test.c)

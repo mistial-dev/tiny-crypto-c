@@ -492,6 +492,8 @@ compile out. The build needs at least one PRF: HMAC with an enabled SHA digest,
 `TINY_CRYPTO_AES_ENABLE_CMAC` or `TINY_CRYPTO_DES_ENABLE_CMAC`. SP 800-131A Rev. 2 Table 7 disallows
 the TDEA-CMAC PRF after 2023, so reserve it for protocols that still derive keys with TDEA. `kdf.h`
 describes the key-control mitigations for the CMAC PRFs.
+[AN10922 key diversification](an10922.md) derives per-card keys over the same CMAC core for
+contactless card protocols.
 
 Put the purpose, parties and requested length in the fixed input so keys for different uses differ.
 `TC_KBKDF_fixed_input` builds `Label || 0x00 || Context || [L]_32`. Never use a key-derivation key

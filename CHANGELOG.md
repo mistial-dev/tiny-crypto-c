@@ -15,6 +15,8 @@
   streaming CMAC context for protocols that chain tags across frames.
 - `TC_DES_CBC_encrypt_inverse` and `TC_DES_CBC_decrypt_inverse` run CBC with the block
   primitive swapped, as some card protocols require.
+- `TINY_CRYPTO_ENABLE_AN10922` builds `TC_AN10922_diversify`, AN10922 key diversification over
+  AES-128 CMAC and TDEA CMAC.
 
 ### Fixed
 

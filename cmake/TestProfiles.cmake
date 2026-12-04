@@ -8,7 +8,7 @@ set(tc_full_definitions
   TC_ENABLE_AES=1 TC_ENABLE_DES=1 TC_ENABLE_SHA1=1 TC_ENABLE_SHA224=1
   TC_ENABLE_SHA256=1 TC_ENABLE_SHA384=1 TC_ENABLE_SHA512=1
   TC_ENABLE_HMAC=1 TC_ENABLE_KDF=1 TC_ENABLE_HKDF=1 TC_ENABLE_KMAC256=1 TC_AVR_PROGMEM=1
-  TC_ENABLE_CRC=1
+  TC_ENABLE_CRC=1 TC_ENABLE_AN10922=1
   TC_AES_ENABLE_CBC=1 TC_AES_ENABLE_ECB=1 TC_AES_ENABLE_CTR=1
   TC_AES_ENABLE_OFB=1 TC_AES_ENABLE_GCM=1
   TC_AES_ENABLE_CCM=1 TC_AES_ENABLE_EAX=1
@@ -78,7 +78,7 @@ function(tc_add_c_test target library)
 endfunction()
 
 set(tc_test_sources src/common.c ${tc_aes_sources} ${tc_des_sources} ${tc_hash_sources}
-    src/kdf.c src/hkdf.c src/kmac.c)
+    src/kdf.c src/hkdf.c src/kmac.c src/an10922.c)
 tc_add_test_library(tiny-crypto-c-test ${tc_test_sources})
 target_compile_definitions(tiny-crypto-c-test PUBLIC
   ${tc_full_definitions} TC_AES_KEY_BITS=128 TC_AES_ENABLE_EAX_PRIME=1
@@ -200,6 +200,24 @@ target_compile_definitions(tiny-crypto-c-profile-aes-cmac-minimal PRIVATE
   TC_AES_ENABLE_OFB=0 TC_AES_ENABLE_GCM=0 TC_AES_ENABLE_CCM=0
   TC_AES_ENABLE_EAX=0 TC_AES_ENABLE_EAX_PRIME=0 TC_AES_ENABLE_SIV=0
   TC_AES_ENABLE_CMAC=1)
+
+# AN10922 over one cipher family at a time. The family lists leave out a
+# top-level feature's own file, so src/an10922.c is named here.
+tc_add_compile_profile(tiny-crypto-c-profile-an10922-aes ${tc_aes_sources} src/an10922.c)
+target_compile_definitions(tiny-crypto-c-profile-an10922-aes PRIVATE
+  TC_ENABLE_AES=1 TC_ENABLE_DES=0 TC_ENABLE_SHA256=0 TC_AES_KEY_BITS=128
+  TC_AES_ENABLE_CBC=0 TC_AES_ENABLE_ECB=0 TC_AES_ENABLE_CTR=0
+  TC_AES_ENABLE_OFB=0 TC_AES_ENABLE_GCM=0 TC_AES_ENABLE_CCM=0
+  TC_AES_ENABLE_EAX=0 TC_AES_ENABLE_EAX_PRIME=0 TC_AES_ENABLE_SIV=0
+  TC_AES_ENABLE_CMAC=1 TC_ENABLE_AN10922=1)
+
+tc_add_compile_profile(tiny-crypto-c-profile-an10922-tdea ${tc_des_sources} src/an10922.c)
+target_compile_definitions(tiny-crypto-c-profile-an10922-tdea PRIVATE
+  TC_ENABLE_AES=0 TC_ENABLE_DES=1 TC_ENABLE_SHA256=0
+  TC_DES_ENABLE_ECB=0 TC_DES_ENABLE_CBC=0 TC_DES_ENABLE_CTR=0
+  TC_DES_ENABLE_OFB=0 TC_DES_ENABLE_CFB1=0 TC_DES_ENABLE_CFB8=0
+  TC_DES_ENABLE_CFB64=0 TC_DES_ENABLE_TDES=1 TC_DES_ENABLE_CMAC=1
+  TC_ENABLE_AN10922=1)
 
 # Key wrap alone pulls in the forward and inverse ciphers.
 tc_add_compile_profile(tiny-crypto-c-profile-aes-kw-minimal ${tc_aes_sources})

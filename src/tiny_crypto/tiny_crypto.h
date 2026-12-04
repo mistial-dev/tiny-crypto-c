@@ -155,6 +155,9 @@
 #if TC_ENABLE_KDF
 #include <tiny_crypto/kdf.h>
 #endif
+#if TC_ENABLE_AN10922
+#include <tiny_crypto/an10922.h>
+#endif
 #if TC_ENABLE_HKDF
 #include <tiny_crypto/hkdf.h>
 #endif

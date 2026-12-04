@@ -736,6 +736,18 @@
 #error                                                                                             \
     "TC_ENABLE_KDF needs a PRF: HMAC with an enabled SHA, TC_AES_ENABLE_CMAC or TC_DES_ENABLE_CMAC"
 #endif
+/* AN10922 key diversification runs CMAC under the cipher of the master key:
+ * AES-128 or TDEA. */
+#ifndef TC_ENABLE_AN10922
+#define TC_ENABLE_AN10922 TC_PROFILE_VALUE(0, 0, 0, 1)
+#endif
+#if TC_ENABLE_AN10922 != 0 && TC_ENABLE_AN10922 != 1
+#error "TC_ENABLE_AN10922 must be 0 or 1"
+#endif
+#if TC_ENABLE_AN10922 && !(TC_ENABLE_AES && TC_AES_ENABLE_CMAC && TC_AES_KEY_BITS == 128) &&       \
+    !(TC_ENABLE_DES && TC_DES_ENABLE_CMAC && TC_DES_ENABLE_TDES)
+#error "TC_ENABLE_AN10922 needs AES-128 with TC_AES_ENABLE_CMAC or TDEA with TC_DES_ENABLE_CMAC"
+#endif
 
 #ifndef TC_ENABLE_PIV_SM
 #define TC_ENABLE_PIV_SM TC_PROFILE_VALUE(0, 0, 0, 1)
