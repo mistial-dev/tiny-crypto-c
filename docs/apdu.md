@@ -143,7 +143,7 @@ TC_APDU_result read_discovery(TC_APDU_transport transport, uint8_t* response,
 ## Resource use
 
 The channel keeps no static state. The caller owns the channel, the scratch and the response
-buffer. On an ATmega328P with avr-gcc 7.3.0 at `-Os`, `TC_APDU_transceive` needs about 120 bytes
+buffer. On an ATmega328P with avr-gcc 16 at `-Os`, `TC_APDU_transceive` needs about 130 bytes
 of stack, excluding the transport callback. The `apdu_piv_read` profile of `tests/budgets/avr.json`
 records the codec with the PIV card commands on an ATmega2560, and `test_apdu_piv_read_qemu_avr`
 runs the 16-bit length cases on an emulated Arduino Uno

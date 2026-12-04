@@ -144,6 +144,39 @@ class ResourceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             report.render(bad)
 
+    def test_pico_environment_defaults_to_the_checked_in_locations(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            sdk = root / "build-tools/pico-sdk"
+            sdk.mkdir(parents=True)
+            (sdk / "pico_sdk_init.cmake").touch()
+            compiler = root / "core/packages/toolchain-gccarmnoneeabi/bin/arm-none-eabi-gcc"
+            compiler.parent.mkdir(parents=True)
+            compiler.touch()
+            calls = []
+
+            def fake_run(command, **kwargs):
+                calls.append([str(x) for x in command])
+                if command[-1] == "-dumpfullversion":
+                    return "12.3.1\n"
+                return report.SDK_REVISION + "\n" if "rev-parse" in command else ""
+
+            environment = {"PLATFORMIO_CORE_DIR": str(root / "core"),
+                           "PICO_SDK_PATH": "", "CFLAGS": "-O3"}
+            with patch.object(report, "ROOT", root), patch.object(report, "run", fake_run), \
+                    patch.dict(report.os.environ, environment, clear=True):
+                toolchain, env = report.pico_environment()
+            self.assertEqual(toolchain, compiler.parent)
+            self.assertEqual(env["PICO_SDK_PATH"], str(sdk.resolve()))
+            self.assertEqual(env["PICO_TOOLCHAIN_PATH"], str(compiler.parent.resolve()))
+            self.assertNotIn("CFLAGS", env)
+            self.assertIn([str(compiler), "-dumpfullversion"], calls)
+            self.assertEqual(sorted(p.name for p in root.iterdir()), ["build-tools", "core"])
+            with patch.object(report, "ROOT", root / "elsewhere"), \
+                    patch.dict(report.os.environ, environment, clear=True), \
+                    self.assertRaisesRegex(ValueError, "build-tools/pico-sdk"):
+                report.pico_environment()
+
     def test_check_is_read_only(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)

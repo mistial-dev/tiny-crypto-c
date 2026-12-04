@@ -94,8 +94,8 @@ with one joint double-and-add over both public scalars and adds three field slot
 
 On AVR the library uses byte limbs. `tests/budgets/avr.json` records an ATmega2560 ECDSA P-256
 profile with P-384 disabled and `TC_ECDSA_SIGN_VERIFY` on, covering deterministic signing and
-standalone verification. It allows at most 18000 bytes of flash, 1500 bytes of static RAM
-(including a static 1218-byte `TC_ECDSA_workspace`) and 1000 bytes of project stack. The
+standalone verification. It allows at most 17300 bytes of flash, 1440 bytes of static RAM
+(including a static 1090-byte `TC_ECDSA_workspace`) and 990 bytes of project stack. The
 ATmega328P's 2 KiB RAM is too small for the measured static data and worst-case project call
 chain. Check the budget with:
 
@@ -104,7 +104,8 @@ python3 tools/measure_avr_resources.py --check tests/budgets/avr.json
 ```
 
 The file's `avr_gcc_version` names the toolchain used for the measurements. The check prints it
-beside the version in use and accepts either.
+beside the version in use and requires the same avr-gcc major, 16, unless
+`--allow-compiler-mismatch` is passed ([AVR builds and budgets](testing.md#avr-builds-and-budgets)).
 
 ## C++
 

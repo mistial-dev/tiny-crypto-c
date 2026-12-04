@@ -23,9 +23,11 @@ Run `make benchmark-report` to rebuild this page, or
 Both validate fixtures on the host and cross-compile for each board.
 Boards can remain disconnected.
 
-Install PlatformIO 6.1.19 and Arm GCC 12.3.Rel1. Set
-`PICO_SDK_PATH` to an unmodified Pico SDK 2.3.1 checkout and
-`PICO_TOOLCHAIN_PATH` to the Arm compiler's `bin` directory.
+Install PlatformIO 6.1.19 and Arm GCC 12.3.Rel1 with
+`pio pkg install --global --tool platformio/toolchain-gccarmnoneeabi@1.120301.0`.
+`PICO_SDK_PATH` names an unmodified Pico SDK 2.3.1 checkout and defaults to
+`build-tools/pico-sdk`; `PICO_TOOLCHAIN_PATH` names the Arm compiler's `bin`
+directory and defaults to that PlatformIO package.
 The script installs the required Uno platform and packages.
 
 ## Object sizes

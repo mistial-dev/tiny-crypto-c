@@ -91,6 +91,15 @@ the configured flash, RAM, stack and work ceilings. The `*_compile_avr` tests ru
 `avr-gcc`. With `qemu-system-avr` also on the path, the `*_qemu_avr` tests run AES, AES key wrap
 and a scripted PIV read on an emulated ATmega328P through `tests/avr/run_qemu.py`.
 
+`tools/measure_avr_resources.py --check tests/budgets/avr.json` enforces the linked flash, static
+RAM and project stack ceilings in `tests/budgets/avr.json` with avr-gcc 16, the major version the
+file records; another major version is rejected unless `--allow-compiler-mismatch` is passed. On
+macOS `brew install osx-cross/avr/avr-gcc@16` provides it and the tool finds that keg; `AVR_CC`
+names another compiler. `--write-budgets tests/budgets/avr.json` re-derives every ceiling from a
+fresh measurement for review as a diff. The benchmark report finds the Pico SDK at
+`build-tools/pico-sdk` and the Arm compiler in the PlatformIO `toolchain-gccarmnoneeabi` package
+unless `PICO_SDK_PATH` and `PICO_TOOLCHAIN_PATH` name other locations.
+
 ## ESP-IDF signed image tests
 
 The ESP-IDF tests verify checked-in signed-image fixtures and policy behavior on the host.

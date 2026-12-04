@@ -130,20 +130,82 @@ class ToolchainVersion(unittest.TestCase):
         budgets = resources.json.loads(
             (SCRIPT.parents[1] / "tests/budgets/avr.json").read_text())
         self.assertRegex(budgets["avr_gcc_version"], r"^\d+\.\d+\.\d+$")
+        self.assertEqual(resources.major_version(budgets["avr_gcc_version"]),
+                         resources.BUDGET_COMPILER_MAJOR)
 
-    def test_check_prints_versions_without_enforcing_them(self):
-        report = {"avr_gcc_version": "9.5.0",
-                  "profiles": {"aes_ctr": {"mcu": "atmega328p", "flash": 10}}}
-        budgets = {"avr_gcc_version": "7.3.0",
-                   "profiles": {"aes_ctr": {"flash": 20}}}
+    def test_tools_follow_the_environment_then_the_homebrew_keg(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            keg = Path(temporary) / "bin/avr-gcc"
+            keg.parent.mkdir()
+            keg.touch()
+            self.assertEqual(resources.toolchain({}, (Path(temporary) / "missing", keg)),
+                             (str(keg), str(keg.parent / "avr-size"), str(keg.parent / "avr-nm")))
+            self.assertEqual(resources.toolchain({"AVR_CC": "/t/bin/avr-gcc", "AVR_NM": "nm"},
+                                                 (keg,)),
+                             ("/t/bin/avr-gcc", "/t/bin/avr-size", "nm"))
+        self.assertEqual(resources.toolchain({}, ()), ("avr-gcc", "avr-size", "avr-nm"))
+
+    @staticmethod
+    def case(measuring, recorded, flash=10, limit=20):
+        report = {"avr_gcc_version": measuring,
+                  "profiles": {"aes_ctr": {"mcu": "atmega328p", "flash": flash}}}
+        budgets = {"avr_gcc_version": recorded, "profiles": {"aes_ctr": {"flash": limit}}}
+        return report, budgets
+
+    def test_check_accepts_another_release_of_the_same_major(self):
         stream = io.StringIO()
-        resources.check_budgets(report, budgets, stream)
-        self.assertIn("7.3.0", stream.getvalue())
-        self.assertIn("9.5.0", stream.getvalue())
-        budgets["profiles"]["aes_ctr"]["flash"] = 5
+        resources.check_budgets(*self.case("16.1.0", "16.2.0"), stream)
+        self.assertIn("16.2.0", stream.getvalue())
+        self.assertIn("16.1.0", stream.getvalue())
         with self.assertRaisesRegex(SystemExit, "aes_ctr flash: 10 exceeds 5"):
-            resources.check_budgets(report, budgets, io.StringIO())
+            resources.check_budgets(*self.case("16.1.0", "16.2.0", limit=5), io.StringIO())
 
+    def test_check_rejects_another_major_unless_allowed(self):
+        with self.assertRaisesRegex(SystemExit, "measured with avr-gcc 16.2.0, checking with "
+                                                "avr-gcc 9.5.0; pass --allow-compiler-mismatch"):
+            resources.check_budgets(*self.case("9.5.0", "16.2.0"), io.StringIO())
+        with self.assertRaisesRegex(SystemExit, "checking with avr-gcc unknown"):
+            resources.check_budgets(*self.case(None, "16.2.0"), io.StringIO())
+        resources.check_budgets(*self.case("9.5.0", "16.2.0"), io.StringIO(), allow_mismatch=True)
+        with self.assertRaisesRegex(SystemExit, "aes_ctr flash: 10 exceeds 5"):
+            resources.check_budgets(*self.case("9.5.0", "16.2.0", limit=5), io.StringIO(),
+                                    allow_mismatch=True)
+
+
+class BudgetRefresh(unittest.TestCase):
+    def test_budget_ceiling_rounds_up(self):
+        self.assertEqual(resources.budget_ceiling("flash", 18380), 19000)
+        self.assertEqual(resources.budget_ceiling("flash", 10000), 10300)
+        self.assertEqual(resources.budget_ceiling("sm_framing_flash", 3601), 3800)
+        self.assertEqual(resources.budget_ceiling("static_ram", 861), 950)
+        self.assertEqual(resources.budget_ceiling("project_stack_estimate", 861), 1000)
+        for metric in ("kdf_workspace_frame", "ecdsa_workspace_bytes", "piv_link_bytes",
+                       "sm_workspace_bytes"):
+            self.assertEqual(resources.budget_ceiling(metric, 1218), 1218)
+
+    def test_write_budgets_keeps_mcu_and_description(self):
+        report = {"avr_gcc_version": "16.2.0", "profiles": {
+            "ecdsa_p256": {"mcu": "atmega2560", "flash": 18380, "static_ram": 1218,
+                           "project_stack_estimate": 861, "ecdsa_workspace_bytes": 1218},
+            "des_constant_time": {"mcu": "atmega328p", "flash": 3000},
+            "des_fast": {"mcu": "atmega328p", "flash": 4700}}}
+        budgets = {"avr_gcc_version": "7.3.0", "description": "kept",
+                   "profiles": {"ecdsa_p256": {"mcu": "atmega2560", "flash": 1, "static_ram": 1,
+                                               "project_stack_estimate": 1,
+                                               "ecdsa_workspace_bytes": 1},
+                                "des_constant_time": {"flash": 1}, "des_fast": {"flash": 1}},
+                   "comparisons": {"des": {"smaller": "des_constant_time", "larger": "des_fast",
+                                           "metric": "flash", "minimum_savings": 1}}}
+        written = resources.write_budgets(report, budgets)
+        self.assertEqual(written, {
+            "avr_gcc_version": "16.2.0", "description": "kept",
+            "profiles": {"ecdsa_p256": {"mcu": "atmega2560", "flash": 19000, "static_ram": 1340,
+                                        "project_stack_estimate": 1000,
+                                        "ecdsa_workspace_bytes": 1218},
+                         "des_constant_time": {"flash": 3100}, "des_fast": {"flash": 4900}},
+            "comparisons": {"des": {"smaller": "des_constant_time", "larger": "des_fast",
+                                    "metric": "flash", "minimum_savings": 1664}}})
+        resources.check_budgets(report, written, io.StringIO())
 
 if __name__ == "__main__":
     unittest.main()

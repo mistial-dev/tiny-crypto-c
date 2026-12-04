@@ -1,65 +1,65 @@
 {
-  "avr_gcc_version": "7.3.0",
-  "description": "ATmega328P unless a profile names its mcu, -Os without LTO. Rounded headroom over the recorded baseline. Stack covers project call chains, excluding application/libc/interrupt frames. Figures include the unconditional secret wiping and argument checks, which cost at most 50 bytes of flash and 4 bytes of stack in these profiles. aes_ctr runs on the CBC/CTR/OFB core shared with DES, so it includes the block cipher descriptor call and the buffer and context overlap check. aes_kw measures KW and KWP at AES-128 with fixed keys and the constant-time S-box. Its stack is the deepest entry, TC_AES_KWP_unwrap. The fast AES S-box adds a 256-byte inverse table in flash, and the runtime S-box adds 512 bytes of static RAM. des_constant_time and des_fast link the same TDEA ECB operations; their comparison requires the constant-time algebraic S-boxes to save at least 1536 bytes of flash. ecdsa_p256, apdu_piv_read and piv_sm_cs2 measure on the ATmega2560 (256 KiB flash, 8 KiB RAM). The ECDSA profile exercises deterministic signing, including its mandatory self-check, then verifies the signature separately. The PIV profiles use the smallest common AVR part that holds a PIV reader. Their static RAM counts the link, the command scratch, a response buffer for a CHUID at its SP 800-73-5 Part 1 Table 8 capacity of 2881 bytes and, for piv_sm_cs2, the SM session, workspace and SM scratch. They exclude the transport callback. sm_framing_flash is the linked code of piv_sm_apdu.c and piv_sm_key_request.c.",
+  "avr_gcc_version": "16.1.0",
+  "description": "ATmega328P unless a profile names its mcu, -Os without LTO. Each ceiling is the measurement with headroom rounded up: flash 3 % to 100 bytes, static RAM 10 % to 10 bytes, stack 15 % to 10 bytes; sizes are recorded exactly and the comparison minimum is the measured saving rounded down to 128 bytes. Stack covers project call chains, excluding application/libc/interrupt frames. Figures include the unconditional secret wiping and argument checks, which cost at most 50 bytes of flash and 4 bytes of stack in these profiles. aes_ctr runs on the CBC/CTR/OFB core shared with DES, so it includes the block cipher descriptor call and the buffer and context overlap check. aes_kw measures KW and KWP at AES-128 with fixed keys and the constant-time S-box. Its stack is the deepest entry, TC_AES_KWP_unwrap. The fast AES S-box adds a 256-byte inverse table in flash, and the runtime S-box adds 512 bytes of static RAM. des_constant_time and des_fast link the same TDEA ECB operations; their comparison requires the constant-time algebraic S-boxes to save the recorded minimum of flash. ecdsa_p256, apdu_piv_read and piv_sm_cs2 measure on the ATmega2560 (256 KiB flash, 8 KiB RAM). The ECDSA profile exercises deterministic signing, including its mandatory self-check, then verifies the signature separately. The PIV profiles use the smallest common AVR part that holds a PIV reader. Their static RAM counts the link, the command scratch, a response buffer for a CHUID at its SP 800-73-5 Part 1 Table 8 capacity of 2881 bytes and, for piv_sm_cs2, the SM session, workspace and SM scratch. They exclude the transport callback. sm_framing_flash is the linked code of piv_sm_apdu.c and piv_sm_key_request.c.",
   "profiles": {
     "aes_ctr": {
-      "flash": 2500,
-      "static_ram": 100,
+      "flash": 2300,
+      "static_ram": 110,
       "project_stack_estimate": 100
     },
     "kdf_sha256": {
-      "flash": 9300,
+      "flash": 8500,
       "static_ram": 110,
-      "project_stack_estimate": 850,
-      "kdf_workspace_frame": 450
+      "project_stack_estimate": 740,
+      "kdf_workspace_frame": 303
     },
     "kdf_mixed": {
-      "flash": 9600,
-      "static_ram": 120,
-      "project_stack_estimate": 1150,
-      "kdf_workspace_frame": 420
+      "flash": 8800,
+      "static_ram": 110,
+      "project_stack_estimate": 920,
+      "kdf_workspace_frame": 303
     },
     "drbg_hmac_sha256": {
-      "flash": 10800,
+      "flash": 9500,
       "static_ram": 400,
-      "project_stack_estimate": 620
+      "project_stack_estimate": 540
     },
     "ecdsa_p256": {
       "mcu": "atmega2560",
-      "flash": 18200,
-      "static_ram": 1500,
-      "project_stack_estimate": 1000,
-      "ecdsa_workspace_bytes": 1218
+      "flash": 17300,
+      "static_ram": 1440,
+      "project_stack_estimate": 990,
+      "ecdsa_workspace_bytes": 1090
     },
     "aes_kw": {
-      "flash": 4800,
-      "static_ram": 150,
+      "flash": 4600,
+      "static_ram": 140,
       "project_stack_estimate": 330
     },
     "des_constant_time": {
-      "flash": 3900,
-      "static_ram": 80,
-      "project_stack_estimate": 110
+      "flash": 4000,
+      "static_ram": 90,
+      "project_stack_estimate": 150
     },
     "des_fast": {
-      "flash": 5650,
-      "static_ram": 80,
-      "project_stack_estimate": 85
+      "flash": 5700,
+      "static_ram": 90,
+      "project_stack_estimate": 120
     },
     "apdu_piv_read": {
       "mcu": "atmega2560",
-      "flash": 13700,
-      "static_ram": 3400,
-      "project_stack_estimate": 560,
+      "flash": 13200,
+      "static_ram": 3630,
+      "project_stack_estimate": 610,
       "piv_link_bytes": 40
     },
     "piv_sm_cs2": {
       "mcu": "atmega2560",
-      "flash": 37100,
-      "static_ram": 4700,
-      "project_stack_estimate": 750,
-      "sm_framing_flash": 3800,
-      "sm_workspace_bytes": 1090
+      "flash": 36300,
+      "static_ram": 4970,
+      "project_stack_estimate": 800,
+      "sm_framing_flash": 3200,
+      "sm_workspace_bytes": 962
     }
   },
   "comparisons": {

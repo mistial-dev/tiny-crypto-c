@@ -8,6 +8,8 @@ counted as nested calls, so the estimate can overcount. libc/compiler helpers,
 interrupts, the application caller and application callbacks such as a DRBG
 entropy source are excluded and listed explicitly.
 This is a regression measurement, not a whole-firmware stack-safety proof.
+Budgets are enforced with the avr-gcc major in BUDGET_COMPILER_MAJOR;
+--allow-compiler-mismatch compares a report from another major anyway.
 """
 import argparse
 import json
@@ -19,9 +21,28 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CC = os.environ.get("AVR_CC", "avr-gcc")
-SIZE = os.environ.get("AVR_SIZE", "avr-size")
-NM = os.environ.get("AVR_NM", "avr-nm")
+# Budgets are measured and enforced with this avr-gcc major version.
+BUDGET_COMPILER_MAJOR = 16
+# Homebrew keeps the versioned compiler keg-only, so its bin is not on PATH.
+HOMEBREW_COMPILERS = (Path("/opt/homebrew/opt/avr-gcc@16/bin/avr-gcc"),
+                      Path("/usr/local/opt/avr-gcc@16/bin/avr-gcc"))
+
+
+def toolchain(environ=os.environ, candidates=HOMEBREW_COMPILERS):
+    """Paths of avr-gcc, avr-size and avr-nm.
+
+    AVR_CC, AVR_SIZE and AVR_NM select each tool. Without AVR_CC the first
+    Homebrew avr-gcc@16 keg that exists is used, else avr-gcc on PATH. The
+    binutils default to the compiler's directory when it is a path."""
+    compiler = environ.get("AVR_CC")
+    if not compiler:
+        compiler = next((str(path) for path in candidates if path.is_file()), "avr-gcc")
+    directory = Path(compiler).parent if os.sep in compiler else Path()
+    return (compiler, environ.get("AVR_SIZE") or str(directory / "avr-size"),
+            environ.get("AVR_NM") or str(directory / "avr-nm"))
+
+
+CC, SIZE, NM = toolchain()
 BASE = ["-std=c99", "-Os", "-ffunction-sections", "-fdata-sections", "-fstack-usage",
         "-I" + str(ROOT / "src")]
 # Target part of each profile. Small primitives measure on the ATmega328P
@@ -445,13 +466,24 @@ def compiler_version(banner):
     return match[1] if match else None
 
 
-def check_budgets(report, budgets, stream=sys.stderr):
+def major_version(version):
+    """Major number of an X.Y.Z version string, or None."""
+    return int(version.split(".")[0]) if version else None
+
+
+def check_budgets(report, budgets, stream=sys.stderr, allow_mismatch=False):
     """Fail when a measured metric exceeds its budget.
 
-    The toolchain that produced the budgets is printed for comparison. A
-    different avr-gcc version is reported and allowed."""
-    print(f"budgets measured with avr-gcc {budgets.get('avr_gcc_version', 'unknown')}, "
-          f"checking with avr-gcc {report.get('avr_gcc_version') or 'unknown'}", file=stream)
+    Both avr-gcc versions are printed. The report's major version must equal
+    the budget file's unless allow_mismatch is set, because code size and
+    stack frames differ between compiler majors."""
+    recorded = budgets.get("avr_gcc_version")
+    measuring = report.get("avr_gcc_version")
+    versions = (f"budgets measured with avr-gcc {recorded or 'unknown'}, "
+                f"checking with avr-gcc {measuring or 'unknown'}")
+    print(versions, file=stream)
+    if not allow_mismatch and major_version(measuring) != major_version(recorded):
+        raise SystemExit(versions + "; pass --allow-compiler-mismatch to compare anyway")
     for name, limits in budgets["profiles"].items():
         measured = report["profiles"][name]
         if limits.get("mcu", DEFAULT_MCU) != measured["mcu"]:
@@ -473,10 +505,56 @@ def check_budgets(report, budgets, stream=sys.stderr):
                              f"{comparison['minimum_savings']}")
 
 
+# Headroom over a measurement: (percent, rounding unit). Flash varies little
+# between compiler releases of one major; the stack model overcounts tail
+# calls, so its figures vary most. Keys not listed record the measured value.
+CEILING_RULES = {
+    "flash": (3, 100),
+    "sm_framing_flash": (3, 100),
+    "static_ram": (10, 10),
+    "project_stack_estimate": (15, 10),
+}
+SAVINGS_UNIT = 128
+
+
+def budget_ceiling(metric, value):
+    """Budget for a measured metric: headroom rounded up by CEILING_RULES."""
+    if metric not in CEILING_RULES:
+        return value
+    percent, unit = CEILING_RULES[metric]
+    return -(-(value * (100 + percent)) // (100 * unit)) * unit
+
+
+def write_budgets(report, budgets):
+    """Budgets with every ceiling taken from the report.
+
+    The description, each profile's mcu and the comparison structure are kept;
+    the compiler version is the report's, and minimum_savings is the measured
+    saving rounded down to SAVINGS_UNIT."""
+    result = dict(budgets, avr_gcc_version=report["avr_gcc_version"], profiles={})
+    for name, limits in budgets["profiles"].items():
+        measured = report["profiles"][name]
+        result["profiles"][name] = {
+            metric: limit if metric == "mcu" else budget_ceiling(metric, measured[metric])
+            for metric, limit in limits.items()}
+    result["comparisons"] = {}
+    for name, comparison in budgets.get("comparisons", {}).items():
+        metric = comparison["metric"]
+        savings = (report["profiles"][comparison["larger"]][metric]
+                   - report["profiles"][comparison["smaller"]][metric])
+        result["comparisons"][name] = dict(
+            comparison, minimum_savings=savings // SAVINGS_UNIT * SAVINGS_UNIT)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--check", type=Path)
+    parser.add_argument("--allow-compiler-mismatch", action="store_true",
+                        help="check against budgets from another avr-gcc major")
+    parser.add_argument("--write-budgets", type=Path, metavar="PATH",
+                        help="rewrite this budget file's ceilings from the measurement")
     args = parser.parse_args()
     banner = run([CC, "--version"]).splitlines()[0]
     report = {"compiler": banner, "avr_gcc_version": compiler_version(banner),
@@ -489,7 +567,11 @@ def main():
                                                PROFILE_MCU.get(name, DEFAULT_MCU),
                                                TYPE_SIZES.get(name), UNIT_FLASH.get(name))
     if args.check:
-        check_budgets(report, json.loads(args.check.read_text()))
+        check_budgets(report, json.loads(args.check.read_text()),
+                      allow_mismatch=args.allow_compiler_mismatch)
+    if args.write_budgets:
+        budgets = write_budgets(report, json.loads(args.write_budgets.read_text()))
+        args.write_budgets.write_text(json.dumps(budgets, indent=2) + "\n")
     text = json.dumps(report, indent=2) + "\n"
     if args.output:
         args.output.write_text(text)

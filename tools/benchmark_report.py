@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Build the Uno and Pico 2 examples and write their memory usage to Markdown.
 
-PICO_SDK_PATH selects Pico SDK 2.3.1; PICO_TOOLCHAIN_PATH selects the bin
-directory (or its parent) of Arm GCC 12.3.Rel1. Neither is needed for host tests.
+PICO_SDK_PATH selects Pico SDK 2.3.1, defaulting to build-tools/pico-sdk;
+PICO_TOOLCHAIN_PATH selects the bin directory (or its parent) of Arm GCC
+12.3.Rel1, defaulting to the PlatformIO toolchain-gccarmnoneeabi package.
+Neither is needed for host tests.
 """
 import argparse
 import json
@@ -137,25 +139,31 @@ def measure_uno(directory, body, flags):
         for package in ("framework-arduino-avr @ 5.2.0", "toolchain-atmelavr @ 1.70300.191015"):
             if package not in output:
                 raise ValueError("Unexpected Uno toolchain: " + package)
-        core = Path(os.environ.get("PLATFORMIO_CORE_DIR", Path.home() / ".platformio"))
-        objdump = core / "packages/toolchain-atmelavr/bin/avr-objdump"
+        objdump = platformio_core() / "packages/toolchain-atmelavr/bin/avr-objdump"
         return account(sections_from_objdump(run([objdump, "-h", build / ".pio/build/uno/firmware.elf"])), "uno")
 
 
+def platformio_core():
+    return Path(os.environ.get("PLATFORMIO_CORE_DIR", Path.home() / ".platformio"))
+
+
 def pico_environment():
-    sdk = Path(os.environ.get("PICO_SDK_PATH", ""))
+    sdk = Path(os.environ.get("PICO_SDK_PATH") or ROOT / "build-tools/pico-sdk")
     if not (sdk / "pico_sdk_init.cmake").is_file():
-        raise ValueError("Set PICO_SDK_PATH to Pico SDK 2.3.1")
+        raise ValueError("Set PICO_SDK_PATH, or check out Pico SDK 2.3.1 at "
+                         "build-tools/pico-sdk")
     if run(["git", "-C", sdk, "rev-parse", "HEAD"]).strip() != SDK_REVISION:
         raise ValueError("Pico SDK must be pinned to " + SDK_REVISION)
     if run(["git", "-C", sdk, "status", "--porcelain", "--untracked-files=no"]).strip():
         raise ValueError("Pico SDK has modified tracked files")
-    toolchain = Path(os.environ.get("PICO_TOOLCHAIN_PATH", ""))
+    toolchain = Path(os.environ.get("PICO_TOOLCHAIN_PATH")
+                     or platformio_core() / "packages/toolchain-gccarmnoneeabi")
     if (toolchain / "bin/arm-none-eabi-gcc").is_file():
         toolchain = toolchain / "bin"
     compiler = toolchain / "arm-none-eabi-gcc"
     if not compiler.is_file() or run([compiler, "-dumpfullversion"]).strip() != "12.3.1":
-        raise ValueError("Set PICO_TOOLCHAIN_PATH to Arm GCC 12.3.Rel1")
+        raise ValueError("Set PICO_TOOLCHAIN_PATH to Arm GCC 12.3.Rel1, or install "
+                         "platformio/toolchain-gccarmnoneeabi@1.120301.0")
     env = dict(os.environ, PICO_SDK_PATH=str(sdk.resolve()),
                PICO_TOOLCHAIN_PATH=str(toolchain.resolve()))
     for variable in ("CFLAGS", "CXXFLAGS", "CPPFLAGS", "LDFLAGS"):
@@ -305,9 +313,11 @@ def render(report):
              "`make benchmark-report-check` to check that it is up to date.",
              "Both validate fixtures on the host and cross-compile for each board.",
              "Boards can remain disconnected.", "",
-             "Install PlatformIO 6.1.19 and Arm GCC 12.3.Rel1. Set",
-             "`PICO_SDK_PATH` to an unmodified Pico SDK 2.3.1 checkout and",
-             "`PICO_TOOLCHAIN_PATH` to the Arm compiler's `bin` directory.",
+             "Install PlatformIO 6.1.19 and Arm GCC 12.3.Rel1 with",
+             "`pio pkg install --global --tool platformio/toolchain-gccarmnoneeabi@1.120301.0`.",
+             "`PICO_SDK_PATH` names an unmodified Pico SDK 2.3.1 checkout and defaults to",
+             "`build-tools/pico-sdk`; `PICO_TOOLCHAIN_PATH` names the Arm compiler's `bin`",
+             "directory and defaults to that PlatformIO package.",
              "The script installs the required Uno platform and packages.", "",
              "## Object sizes", "",
              "Each board section lists the TLV and PKI object sizes. Nesting frames are",

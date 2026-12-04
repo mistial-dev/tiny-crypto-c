@@ -161,6 +161,20 @@ jobs:
           pip install platformio==6.1.19
           pio pkg install --global --tool "platformio/toolchain-atmelavr@1.70300.191015"
           pio pkg install --global --tool "platformio/toolchain-gccarmnoneeabi@1.120301.0"
+      - name: Cache the budget compiler
+        id: avr-gcc-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build-tools/avr-gcc
+          key: avr-gcc-16.1.0-x64-linux
+      - name: Install the budget compiler
+        if: steps.avr-gcc-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p build-tools/avr-gcc
+          curl -fsSL -o "$RUNNER_TEMP/avr-gcc.tar.bz2" \
+            "https://github.com/ZakKemble/avr-gcc-build/releases/download/v16.1.0-1/avr-gcc-16.1.0-x64-linux.tar.bz2"
+          echo "8621ecc6514df50202b58b23b0f8f72f0e535ec35ee40426194e9a15c57692f6  $RUNNER_TEMP/avr-gcc.tar.bz2" | sha256sum -c
+          tar -xjf "$RUNNER_TEMP/avr-gcc.tar.bz2" -C build-tools/avr-gcc
       - name: Checkout pinned Pico SDK
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -177,15 +191,10 @@ jobs:
           pio pkg pack "$RUNNER_TEMP/tiny-crypto-c-embedded" --output "$RUNNER_TEMP/tiny-crypto-c.tar.gz"
           python3 tests/test_package_boundaries.py --archive "$RUNNER_TEMP/tiny-crypto-c.tar.gz"
       - name: Validate fixtures and check benchmark report
-        run: |
-          export PICO_SDK_PATH="$GITHUB_WORKSPACE/build-tools/pico-sdk"
-          export PICO_TOOLCHAIN_PATH="$HOME/.platformio/packages/toolchain-gccarmnoneeabi/bin"
-          make benchmark-report-check
+        run: make benchmark-report-check
       - name: Enforce linked flash and stack budgets
         run: |
-          export AVR_CC="$HOME/.platformio/packages/toolchain-atmelavr/bin/avr-gcc"
-          export AVR_SIZE="$HOME/.platformio/packages/toolchain-atmelavr/bin/avr-size"
-          export AVR_NM="$HOME/.platformio/packages/toolchain-atmelavr/bin/avr-nm"
+          export AVR_CC="$GITHUB_WORKSPACE/build-tools/avr-gcc/avr-gcc-16.1.0-x64-linux/bin/avr-gcc"
           python3 tools/measure_avr_resources.py --check tests/budgets/avr.json --output avr-resources.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

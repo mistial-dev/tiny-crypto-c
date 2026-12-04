@@ -372,15 +372,15 @@ session while it still exists. `<tiny_crypto/piv_vci.hpp>` adds `piv_discovery_g
 
 The framing adds no static state and allocates nothing. The `piv_sm_cs2` profile of
 `tests/budgets/avr.json` measures CS2 key establishment and a protected CHUID GET DATA on an
-ATmega2560 (avr-gcc 7.3.0, `-Os`, [AVR builds and budgets](testing.md#avr-builds-and-budgets)):
+ATmega2560 (avr-gcc 16, `-Os`, [AVR builds and budgets](testing.md#avr-builds-and-budgets)):
 
-| Resource   | Budget      | Contents                                                       |
-| ---------- | ----------- | -------------------------------------------------------------- |
-| Flash      | 36700 bytes | EC P-256, AES, CMAC, SSKDF, the CVC reader and the PIV link    |
-| Static RAM | 4700 bytes  | link, session, 1090-byte workspace, scratch and CHUID response |
-| Stack      | 750 bytes   | key establishment through ECDH                                 |
+| Resource   | Budget      | Contents                                                      |
+| ---------- | ----------- | ------------------------------------------------------------- |
+| Flash      | 36300 bytes | EC P-256, AES, CMAC, SSKDF, the CVC reader and the PIV link   |
+| Static RAM | 4970 bytes  | link, session, 962-byte workspace, scratch and CHUID response |
+| Stack      | 800 bytes   | key establishment through SSKDF                               |
 
-The link framing takes at most 3800 bytes of that flash. Secure messaging exceeds the ATmega328P
+The link framing takes at most 3200 bytes of that flash. Secure messaging exceeds the ATmega328P
 (32 KiB flash, 2 KiB RAM).
 
 ## Tests

@@ -380,14 +380,14 @@ destruction. `tiny_crypto::piv_key_prove` in `<tiny_crypto/piv_key_proof.hpp>` t
 
 The card commands keep no mutable static state. `sizeof(TC_PIV_link)` is 40 bytes on AVR. The
 `apdu_piv_read` profile of `tests/budgets/avr.json` measures a plain SELECT, a CHUID GET DATA and a
-VERIFY query on an ATmega2560 (avr-gcc 7.3.0, `-Os`). Static RAM counts the link, 261 bytes of
+VERIFY query on an ATmega2560 (avr-gcc 16, `-Os`). Static RAM counts the link, 261 bytes of
 SHORT scratch and a response buffer for a CHUID at its Part 1 Table 8 capacity of 2881 bytes:
 
 | Resource   | Budget      | Largest parts                                          |
 | ---------- | ----------- | ------------------------------------------------------ |
-| Flash      | 13500 bytes | template reader, channel, TLV reader, GET DATA         |
-| Static RAM | 3400 bytes  | 2900-byte CHUID response, scratch, link and AID tables |
-| Stack      | 560 bytes   | SELECT through the template reader and TLV walk        |
+| Flash      | 13200 bytes | template reader, channel, TLV reader, GET DATA         |
+| Static RAM | 3630 bytes  | 2900-byte CHUID response, scratch, link and AID tables |
+| Stack      | 610 bytes   | SELECT through the template reader and TLV walk        |
 
 The catalog, the inventory and the key proofs target ESP32-class and desktop devices. They build
 for AVR in the compile checks ([AVR builds and budgets](testing.md#avr-builds-and-budgets)).

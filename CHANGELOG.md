@@ -41,6 +41,11 @@
   rejected, the CMAC contexts keep one subkey, and `TC_EC_workspace` holds fewer field slots.
   Rebuild consumers, because this changes the dynamic key, CMAC context, GCM context and EC
   workspace layouts.
+- The AVR resource budgets in `tests/budgets/avr.json` are measured and enforced with avr-gcc 16,
+  and `tools/measure_avr_resources.py --check` rejects another major version unless
+  `--allow-compiler-mismatch` is passed. `--write-budgets` re-derives the ceilings from a
+  measurement. The benchmark report finds the Pico SDK at `build-tools/pico-sdk` and the Arm
+  compiler in the PlatformIO package without `PICO_SDK_PATH` or `PICO_TOOLCHAIN_PATH`.
 
 ### Fixed
 
