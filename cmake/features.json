@@ -178,6 +178,8 @@
     {"sources": ["src/block_modes.c"], "features": ["TC_ENABLE_AES", "TC_ENABLE_DES"]},
     {"sources": ["src/crc.c"], "features": ["TC_ENABLE_GZIP", "TC_ENABLE_CRC"]},
     {"sources": ["src/mac_core.c"], "features": ["TC_ENABLE_AES", "TC_DES_ENABLE_CMAC", "TC_DES_ENABLE_ISO9797"]},
+    {"sources": ["src/hash_info.c"], "features": ["TC_ENABLE_SHA1", "TC_ENABLE_SHA224", "TC_ENABLE_SHA256",
+                 "TC_ENABLE_SHA384", "TC_ENABLE_SHA512", "TC_ENABLE_DER", "TC_ENABLE_RSA"]},
     {"sources": ["src/pki_storage.c"],
      "features": ["TC_ENABLE_RSA", "TC_ENABLE_X509", "TC_ENABLE_PIV_CVC", "TC_ENABLE_X509_PATH",
                   "TC_ENABLE_TRUST_ANCHOR_FORMAT", "TC_ENABLE_X509_REVOCATION", "TC_ENABLE_CMS",
