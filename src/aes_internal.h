@@ -11,7 +11,7 @@
 #if TC_AES_ENABLE_DYNAMIC
 static inline int tc_aes_dynamic_key_valid(const TC_AES_dynamic_key* ctx)
 {
-  return ctx && (ctx->rounds == 10 || ctx->rounds == 12 || ctx->rounds == 14);
+  return ctx && ctx->active == 1 && (ctx->rounds == 10 || ctx->rounds == 12 || ctx->rounds == 14);
 }
 #endif
 

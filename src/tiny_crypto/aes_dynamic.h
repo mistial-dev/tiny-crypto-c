@@ -18,6 +18,7 @@ extern "C" {
 typedef struct {
   uint8_t round_key[240];
   uint8_t rounds;
+  uint8_t active;
 } TC_AES_dynamic_key;
 /* Streaming CMAC state. Fields are private. */
 typedef struct {

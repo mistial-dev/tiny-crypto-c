@@ -568,6 +568,7 @@ TC_status TC_AES_dynamic_key_init(TC_AES_dynamic_key* ctx, TC_bytes key)
   ctx->rounds = (uint8_t)(key.length / 4 + 6);
   memset(ctx->round_key + 16 * (ctx->rounds + 1), 0,
          sizeof ctx->round_key - 16 * (ctx->rounds + 1));
+  ctx->active = 1;
   return TC_OK;
 }
 

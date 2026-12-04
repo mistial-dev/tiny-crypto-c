@@ -100,6 +100,17 @@ TC_TEST(invalid_arguments)
   }
   munit_assert_int(TC_AES_dynamic_key_init(&key, (TC_bytes){key.round_key, 16}), ==, TC_ERROR);
   munit_assert_int(TC_AES_dynamic_key_init(&key, (TC_bytes){NULL, 16}), ==, TC_ERROR);
+  /* Storage that was never keyed is rejected even when every byte looks like
+   * a plausible round count. */
+  memset(&key, 10, sizeof key);
+  memset(&mac, 10, sizeof mac);
+  munit_assert_int(TC_AES_dynamic_encrypt(&key, (TC_buffer){block, TC_AES_BLOCKLEN}), ==, TC_ERROR);
+  munit_assert_int(
+      TC_AES_dynamic_CBC_encrypt(&key, (TC_buffer){iv, TC_AES_BLOCKLEN}, (TC_buffer){block, 16}),
+      ==, TC_ERROR);
+  munit_assert_int(TC_AES_dynamic_CMAC_update(&mac, (TC_bytes){raw, 1}), ==, TC_ERROR);
+  munit_assert_true(tc_test_all_zero(block, sizeof block));
+  munit_assert_true(tc_test_all_zero(iv, sizeof iv));
   munit_assert_int(TC_AES_dynamic_key_init(&key, (TC_bytes){raw, 16}), ==, TC_OK);
   saved = key;
   munit_assert_int(TC_AES_dynamic_encrypt(&key, (TC_buffer){key.round_key, TC_AES_BLOCKLEN}), ==,
