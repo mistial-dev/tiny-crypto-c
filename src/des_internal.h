@@ -48,12 +48,16 @@ static inline TC_status tc_des_block_decrypt(const void* key, uint8_t* block)
 }
 
 #if defined(TC_TEST_DES_FAULT)
-/* Test seam: the test supplies a forward cipher that fails on request, so the
- * failure paths shared with fallible AES backends can run with DES. */
+/* Test seam: the test supplies a forward and an inverse cipher that fail on
+ * request, so the failure paths shared with fallible AES backends can run
+ * with DES. */
 TC_status tc_test_des_block_encrypt(const void* key, uint8_t* block);
+TC_status tc_test_des_block_decrypt(const void* key, uint8_t* block);
 #define TC_DES_DESCRIPTOR_ENCRYPT tc_test_des_block_encrypt
+#define TC_DES_DESCRIPTOR_DECRYPT tc_test_des_block_decrypt
 #else
 #define TC_DES_DESCRIPTOR_ENCRYPT tc_des_block_encrypt
+#define TC_DES_DESCRIPTOR_DECRYPT tc_des_block_decrypt
 #endif
 
 /* Forward-only descriptor for the stream modes, CBC encryption and the MACs. */
@@ -67,7 +71,16 @@ static inline tc_block_cipher tc_des_block_cipher(const tc_des_block_key* key)
 static inline tc_block_cipher tc_des_block_cipher_inverse(const tc_des_block_key* key)
 {
   const tc_block_cipher cipher = {TC_DES_BLOCKLEN, key, TC_DES_DESCRIPTOR_ENCRYPT,
-                                  tc_des_block_decrypt};
+                                  TC_DES_DESCRIPTOR_DECRYPT};
+  return cipher;
+}
+
+/* Descriptor with the two directions swapped, so CBC encryption runs the
+ * inverse cipher and CBC decryption the forward one. */
+static inline tc_block_cipher tc_des_block_cipher_swapped(const tc_des_block_key* key)
+{
+  const tc_block_cipher cipher = {TC_DES_BLOCKLEN, key, TC_DES_DESCRIPTOR_DECRYPT,
+                                  TC_DES_DESCRIPTOR_ENCRYPT};
   return cipher;
 }
 

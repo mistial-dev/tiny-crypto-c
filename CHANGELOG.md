@@ -13,6 +13,13 @@
   CRC-32 implementation.
 - `TC_AES_CMAC_set_iv` and `TC_DES_CMAC_set_iv` load a caller-supplied chaining value into a
   streaming CMAC context for protocols that chain tags across frames.
+- `TC_DES_CBC_encrypt_inverse` and `TC_DES_CBC_decrypt_inverse` run CBC with the block
+  primitive swapped, as some card protocols require.
+
+### Fixed
+
+- The DES CBC, CTR and OFB functions clear the context after a block cipher failure, as the
+  AES functions do and the block cipher mode contract states.
 
 ## 2.1.0
 

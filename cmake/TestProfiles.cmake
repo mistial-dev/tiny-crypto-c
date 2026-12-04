@@ -132,18 +132,22 @@ target_compile_definitions(tiny-crypto-c-test-des-reject-weak PUBLIC
   TC_DES_ENABLE_CFB8=0 TC_DES_ENABLE_CFB64=0 TC_DES_ENABLE_TDES=1
   TC_DES_ENABLE_CMAC=1 TC_DES_ENABLE_ISO9797=1 TC_DES_REJECT_WEAK_KEYS=1)
 
-# DES MACs over a forward cipher that fails on request (TC_TEST_DES_FAULT).
+# DES MACs and modes over a block cipher that fails on request
+# (TC_TEST_DES_FAULT).
 tc_add_test_library(tiny-crypto-c-test-des-fault
   src/common.c ${tc_des_sources})
 target_compile_definitions(tiny-crypto-c-test-des-fault PUBLIC
   TC_ENABLE_AES=0 TC_ENABLE_DES=1 TC_ENABLE_SHA1=0 TC_ENABLE_SHA224=0
   TC_ENABLE_SHA256=0 TC_ENABLE_SHA384=0 TC_ENABLE_SHA512=0
   TC_ENABLE_HMAC=0 TC_ENABLE_KDF=0 TC_DES_ENABLE_TDES=1
+  TC_DES_ENABLE_CBC=1 TC_DES_ENABLE_CTR=1 TC_DES_ENABLE_OFB=1
   TC_DES_ENABLE_CMAC=1 TC_DES_ENABLE_ISO9797=1 TC_DES_REJECT_WEAK_KEYS=0
   TC_TEST_DES_FAULT=1)
 tc_add_c_test(test_des_mac_failure tiny-crypto-c-test-des-fault tests/des/mac_failure.c)
-# The forward-cipher fault counter is library state that repeated calls consume.
+tc_add_c_test(test_des_mode_failure tiny-crypto-c-test-des-fault tests/des/mode_failure.c)
+# The cipher fault counter is library state that repeated calls consume.
 tc_skip_null_guard(test_des_mac_failure)
+tc_skip_null_guard(test_des_mode_failure)
 
 tc_add_test_library(tiny-crypto-c-test-aes-runtime-sbox
   src/common.c ${tc_aes_sources})

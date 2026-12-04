@@ -533,6 +533,11 @@ failure part way through a call wipes the buffer and clears the context. ECB and
 take a const key, so their failures wipe the buffer and, for CBC, the IV. CTR returns `TC_ERROR`
 without output when a request needs a counter block beyond the space of the IV.
 
+`TC_DES_CBC_encrypt_inverse` and `TC_DES_CBC_decrypt_inverse` run CBC with the two directions of
+the block primitive swapped, so `C_i = D_K(P_i XOR C_{i-1})` and `P_i = E_K(C_i) XOR C_{i-1}`.
+Some card protocols send data this way. The IV, chaining, length and failure rules match
+`TC_DES_CBC_encrypt` and `TC_DES_CBC_decrypt`.
+
 ## DES and TDEA
 
 Enable `TINY_CRYPTO_ENABLE_DES=ON` and include `<tiny_crypto/des.h>`. One `struct TC_DES_ctx` serves

@@ -159,6 +159,17 @@ void TC_DES_ctx_clear(struct TC_DES_ctx* ctx)
   TC_secure_zero(ctx, sizeof(*ctx));
 }
 
+#if TC_DES_ENABLE_CBC || TC_DES_ENABLE_CTR || TC_DES_ENABLE_OFB
+/* A cipher failure part way through wipes buf and the chaining value in the
+ * shared core, and clears the context here. */
+static TC_status tc_des_mode_result(struct TC_DES_ctx* ctx, TC_status status)
+{
+  if (status != TC_OK)
+    TC_DES_ctx_clear(ctx);
+  return status;
+}
+#endif
+
 /* 8 bytes selects single DES. 16 and 24 bytes select TDEA when it is built. */
 static int tc_des_ctx_keylen_supported(size_t keylen)
 {
@@ -249,7 +260,7 @@ TC_status TC_DES_CBC_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf)
   DES_IV_MODE_REQUIRE_ARGS(ctx, buf.data, buf.capacity, TC_DES_BLOCKLEN);
   const tc_des_block_key key = tc_des_ctx_key(ctx);
   const tc_block_cipher cipher = tc_des_block_cipher(&key);
-  return tc_block_cbc_encrypt(&cipher, ctx->iv, buf.data, buf.capacity);
+  return tc_des_mode_result(ctx, tc_block_cbc_encrypt(&cipher, ctx->iv, buf.data, buf.capacity));
 }
 
 TC_status TC_DES_CBC_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf)
@@ -257,7 +268,23 @@ TC_status TC_DES_CBC_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf)
   DES_IV_MODE_REQUIRE_ARGS(ctx, buf.data, buf.capacity, TC_DES_BLOCKLEN);
   const tc_des_block_key key = tc_des_ctx_key(ctx);
   const tc_block_cipher cipher = tc_des_block_cipher_inverse(&key);
-  return tc_block_cbc_decrypt(&cipher, ctx->iv, buf.data, buf.capacity);
+  return tc_des_mode_result(ctx, tc_block_cbc_decrypt(&cipher, ctx->iv, buf.data, buf.capacity));
+}
+
+TC_status TC_DES_CBC_encrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf)
+{
+  DES_IV_MODE_REQUIRE_ARGS(ctx, buf.data, buf.capacity, TC_DES_BLOCKLEN);
+  const tc_des_block_key key = tc_des_ctx_key(ctx);
+  const tc_block_cipher cipher = tc_des_block_cipher_swapped(&key);
+  return tc_des_mode_result(ctx, tc_block_cbc_encrypt(&cipher, ctx->iv, buf.data, buf.capacity));
+}
+
+TC_status TC_DES_CBC_decrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf)
+{
+  DES_IV_MODE_REQUIRE_ARGS(ctx, buf.data, buf.capacity, TC_DES_BLOCKLEN);
+  const tc_des_block_key key = tc_des_ctx_key(ctx);
+  const tc_block_cipher cipher = tc_des_block_cipher_swapped(&key);
+  return tc_des_mode_result(ctx, tc_block_cbc_decrypt(&cipher, ctx->iv, buf.data, buf.capacity));
 }
 #endif
 
@@ -270,7 +297,7 @@ TC_status TC_DES_CTR_crypt(struct TC_DES_ctx* ctx, TC_buffer buf)
   const tc_block_ctr_state state = {ctx->iv, ctx->ctr_stream, &ctx->ctr_pos, &ctx->ctr_exhausted};
   if (!tc_block_ctr_request_ok(&state, TC_DES_BLOCKLEN, buf.capacity))
     return TC_ERROR;
-  return tc_block_ctr_crypt(&cipher, &state, buf.data, buf.capacity);
+  return tc_des_mode_result(ctx, tc_block_ctr_crypt(&cipher, &state, buf.data, buf.capacity));
 }
 #endif
 
@@ -335,6 +362,7 @@ TC_status TC_DES_OFB_crypt(struct TC_DES_ctx* ctx, TC_buffer buf)
     return TC_ERROR;
   const tc_des_block_key key = tc_des_ctx_key(ctx);
   const tc_block_cipher cipher = tc_des_block_cipher(&key);
-  return tc_block_ofb_crypt(&cipher, ctx->iv, &ctx->ofb_pos, buf.data, buf.capacity);
+  return tc_des_mode_result(
+      ctx, tc_block_ofb_crypt(&cipher, ctx->iv, &ctx->ofb_pos, buf.data, buf.capacity));
 }
 #endif

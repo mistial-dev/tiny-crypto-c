@@ -72,6 +72,93 @@ TC_TEST(test_des_cbc)
 
   return MUNIT_OK;
 }
+
+/* CBC with the block primitive swapped: C_i = D_K(P_i XOR C_{i-1}). */
+TC_TEST(test_des_cbc_inverse)
+{
+  static const uint8_t iv[TC_DES_BLOCKLEN] = {0x12, 0x34, 0x56, 0x78, 0x90, 0xab, 0xcd, 0xef};
+  uint8_t plain[3 * TC_DES_BLOCKLEN];
+  uint8_t buffer[3 * TC_DES_BLOCKLEN];
+  uint8_t split[3 * TC_DES_BLOCKLEN];
+  uint8_t saved[3 * TC_DES_BLOCKLEN];
+  struct TC_DES_ctx ctx;
+  struct TC_DES_ctx saved_ctx;
+  size_t i;
+
+  for (i = 0; i < sizeof plain; ++i)
+    plain[i] = (uint8_t)(i * 13u + 7u);
+
+  /* Round trip, and the chaining value ends on the last ciphertext block. */
+  munit_assert_int(TC_OK, ==, des_init_with_iv(&ctx, des_test_key, TC_DES_KEYLEN, iv));
+  memcpy(buffer, plain, sizeof buffer);
+  munit_assert_int(TC_OK, ==, TC_DES_CBC_encrypt_inverse(&ctx, (TC_buffer){buffer, sizeof buffer}));
+  munit_assert_memory_not_equal(sizeof buffer, buffer, plain);
+  munit_assert_memory_equal(TC_DES_BLOCKLEN, ctx.iv, buffer + 2 * TC_DES_BLOCKLEN);
+  munit_assert_int(TC_OK, ==, TC_DES_set_iv(&ctx, (TC_bytes){iv, TC_DES_BLOCKLEN}));
+  memcpy(split, buffer, sizeof split);
+  munit_assert_int(TC_OK, ==, TC_DES_CBC_decrypt_inverse(&ctx, (TC_buffer){split, sizeof split}));
+  munit_assert_memory_equal(sizeof plain, split, plain);
+  munit_assert_memory_equal(TC_DES_BLOCKLEN, ctx.iv, buffer + 2 * TC_DES_BLOCKLEN);
+
+#if TC_DES_ENABLE_ECB
+  /* Each block equals ECB decryption of the plaintext XOR the previous
+   * ciphertext block. */
+  {
+    uint8_t block[TC_DES_BLOCKLEN];
+    const uint8_t* previous = iv;
+    for (i = 0; i < sizeof plain; i += TC_DES_BLOCKLEN) {
+      size_t j;
+      for (j = 0; j < TC_DES_BLOCKLEN; ++j)
+        block[j] = (uint8_t)(plain[i + j] ^ previous[j]);
+      munit_assert_int(TC_OK, ==, TC_DES_ECB_decrypt(&ctx, (TC_buffer){block, TC_DES_BLOCKLEN}));
+      munit_assert_memory_equal(TC_DES_BLOCKLEN, block, buffer + i);
+      previous = buffer + i;
+    }
+  }
+#endif
+
+  /* Two calls chain like one. */
+  munit_assert_int(TC_OK, ==, TC_DES_set_iv(&ctx, (TC_bytes){iv, TC_DES_BLOCKLEN}));
+  memcpy(split, plain, sizeof split);
+  munit_assert_int(TC_OK, ==,
+                   TC_DES_CBC_encrypt_inverse(&ctx, (TC_buffer){split, TC_DES_BLOCKLEN}));
+  munit_assert_int(
+      TC_OK, ==,
+      TC_DES_CBC_encrypt_inverse(&ctx, (TC_buffer){split + TC_DES_BLOCKLEN, 2 * TC_DES_BLOCKLEN}));
+  munit_assert_memory_equal(sizeof buffer, split, buffer);
+
+  /* An unaligned length is an argument error, and an empty buffer is a
+   * no-op. */
+  memcpy(&saved_ctx, &ctx, sizeof saved_ctx);
+  memcpy(saved, split, sizeof saved);
+  munit_assert_int(TC_ERROR, ==, TC_DES_CBC_encrypt_inverse(&ctx, (TC_buffer){split, 7}));
+  munit_assert_int(TC_ERROR, ==, TC_DES_CBC_decrypt_inverse(&ctx, (TC_buffer){split, 9}));
+  munit_assert_int(TC_OK, ==, TC_DES_CBC_encrypt_inverse(&ctx, (TC_buffer){NULL, 0}));
+  munit_assert_int(TC_OK, ==, TC_DES_CBC_decrypt_inverse(&ctx, (TC_buffer){split, 0}));
+  munit_assert_memory_equal(sizeof saved, split, saved);
+  munit_assert_memory_equal(sizeof saved_ctx, &ctx, &saved_ctx);
+
+#if TC_DES_ENABLE_TDES
+  /* A K1 || K1 bundle equals single DES. */
+  {
+    uint8_t bundle[TC_DES_KEYLEN_2KEY];
+    memcpy(bundle, des_test_key, TC_DES_KEYLEN);
+    memcpy(bundle + TC_DES_KEYLEN, des_test_key, TC_DES_KEYLEN);
+    munit_assert_int(TC_OK, ==, des_init_with_iv(&ctx, bundle, sizeof bundle, iv));
+    memcpy(split, plain, sizeof split);
+    munit_assert_int(TC_OK, ==, TC_DES_CBC_encrypt_inverse(&ctx, (TC_buffer){split, sizeof split}));
+    munit_assert_memory_equal(sizeof buffer, split, buffer);
+    munit_assert_int(TC_OK, ==, des_init_with_iv(&ctx, tdes2_key, TC_DES_KEYLEN_2KEY, iv));
+    munit_assert_int(TC_OK, ==, TC_DES_CBC_encrypt_inverse(&ctx, (TC_buffer){split, sizeof split}));
+    munit_assert_int(TC_OK, ==, TC_DES_set_iv(&ctx, (TC_bytes){iv, TC_DES_BLOCKLEN}));
+    munit_assert_int(TC_OK, ==, TC_DES_CBC_decrypt_inverse(&ctx, (TC_buffer){split, sizeof split}));
+    munit_assert_memory_equal(sizeof buffer, split, buffer);
+  }
+#endif
+
+  TC_DES_ctx_clear(&ctx);
+  return MUNIT_OK;
+}
 #endif /* TC_DES_ENABLE_CBC */
 
 /* 1C. Single DES CTR Stream Mode */
@@ -1026,6 +1113,8 @@ typedef TC_status (*des_mode_fn)(struct TC_DES_ctx* ctx, TC_buffer buf, size_t l
 #if TC_DES_ENABLE_CBC
 DES_BYTE_MODE_ADAPTER(des_cbc_encrypt, TC_DES_CBC_encrypt)
 DES_BYTE_MODE_ADAPTER(des_cbc_decrypt, TC_DES_CBC_decrypt)
+DES_BYTE_MODE_ADAPTER(des_cbc_encrypt_inverse, TC_DES_CBC_encrypt_inverse)
+DES_BYTE_MODE_ADAPTER(des_cbc_decrypt_inverse, TC_DES_CBC_decrypt_inverse)
 #endif
 #if TC_DES_ENABLE_CTR
 DES_BYTE_MODE_ADAPTER(des_ctr_crypt, TC_DES_CTR_crypt)
@@ -1126,6 +1215,8 @@ TC_TEST(test_des_iv_required)
 #if TC_DES_ENABLE_CBC
   check_des_mode_requires_iv(des_cbc_encrypt, 2 * TC_DES_BLOCKLEN, 2 * TC_DES_BLOCKLEN);
   check_des_mode_requires_iv(des_cbc_decrypt, TC_DES_BLOCKLEN, TC_DES_BLOCKLEN);
+  check_des_mode_requires_iv(des_cbc_encrypt_inverse, TC_DES_BLOCKLEN, TC_DES_BLOCKLEN);
+  check_des_mode_requires_iv(des_cbc_decrypt_inverse, 2 * TC_DES_BLOCKLEN, 2 * TC_DES_BLOCKLEN);
 #endif
 #if TC_DES_ENABLE_CTR
   check_des_mode_requires_iv(des_ctr_crypt, 5, 5);
@@ -1157,6 +1248,8 @@ TC_TEST(test_des_mode_overlap)
 #if TC_DES_ENABLE_CBC
   check_des_mode_overlap(des_cbc_encrypt, TC_DES_BLOCKLEN, TC_DES_BLOCKLEN);
   check_des_mode_overlap(des_cbc_decrypt, TC_DES_BLOCKLEN, TC_DES_BLOCKLEN);
+  check_des_mode_overlap(des_cbc_encrypt_inverse, TC_DES_BLOCKLEN, TC_DES_BLOCKLEN);
+  check_des_mode_overlap(des_cbc_decrypt_inverse, TC_DES_BLOCKLEN, TC_DES_BLOCKLEN);
 #endif
 #if TC_DES_ENABLE_CTR
   check_des_mode_overlap(des_ctr_crypt, 1, 1);
@@ -1837,6 +1930,7 @@ static MunitTest test_suite_tests[] = {
 #endif
 #if TC_DES_ENABLE_CBC
     {"/des_cbc", test_des_cbc, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/des_cbc_inverse", test_des_cbc_inverse, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
 #if TC_DES_ENABLE_CTR
     {"/des_ctr", test_des_ctr, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

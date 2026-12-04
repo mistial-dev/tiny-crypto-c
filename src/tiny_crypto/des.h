@@ -204,6 +204,27 @@ TC_status TC_DES_CBC_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  *         block-aligned (context and buffer unchanged).
  */
 TC_status TC_DES_CBC_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
+
+/**
+ * @brief CBC with the block primitive swapped: C_i = D_K(P_i XOR C_{i-1}).
+ * Some card protocols send data under the inverse cipher. The IV, chaining,
+ * length and failure contract match TC_DES_CBC_encrypt.
+ * @param ctx Initialized context.
+ * @param buf Data transformed in place.
+ * @return TC_OK, or TC_ERROR for an argument error or a length that is not
+ *         block-aligned (context and buffer unchanged).
+ */
+TC_status TC_DES_CBC_encrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf);
+
+/**
+ * @brief Inverse of TC_DES_CBC_encrypt_inverse: P_i = E_K(C_i) XOR C_{i-1}.
+ * The IV, chaining, length and failure contract match TC_DES_CBC_decrypt.
+ * @param ctx Initialized context.
+ * @param buf Data transformed in place.
+ * @return TC_OK, or TC_ERROR for an argument error or a length that is not
+ *         block-aligned (context and buffer unchanged).
+ */
+TC_status TC_DES_CBC_decrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
 
 #if TC_ENABLE_DES && TC_DES_ENABLE_CTR
