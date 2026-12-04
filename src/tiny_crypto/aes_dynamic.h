@@ -23,7 +23,7 @@ typedef struct {
 /* Streaming CMAC state. Fields are private. */
 typedef struct {
   TC_AES_dynamic_key key;
-  uint8_t mac[16], buffer[16], k1[16], k2[16], used;
+  uint8_t mac[16], buffer[16], k1[16], used;
 } TC_AES_dynamic_CMAC;
 
 #if TC_ENABLE_AES && TC_AES_ENABLE_DYNAMIC

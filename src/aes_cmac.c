@@ -18,11 +18,11 @@ static TC_status tc_aes_cmac_update(const uint8_t* key, uint8_t rounds, uint8_t 
 
 static TC_status tc_aes_cmac_final(const uint8_t* key, uint8_t rounds, uint8_t mac[16],
                                    uint8_t buffer[16], uint8_t used, const uint8_t k1[16],
-                                   const uint8_t k2[16], uint8_t tag[16])
+                                   uint8_t tag[16])
 {
   const tc_aes_block_key mac_key = {key, rounds};
   const tc_block_cipher cipher = tc_aes_block_cipher(&mac_key);
-  return tc_mac_cmac_final(&cipher, mac, buffer, used, k1, k2, tag);
+  return tc_mac_cmac_final(&cipher, mac, buffer, used, TC_AES_CMAC_SUBKEY(k1), tag);
 }
 #endif
 
@@ -35,8 +35,7 @@ TC_status TC_AES_dynamic_CMAC_init(TC_AES_dynamic_CMAC* ctx, TC_bytes key)
   TC_AES_dynamic_CMAC_clear(ctx);
   if (!disjoint || TC_AES_dynamic_key_init(&ctx->key, key) != TC_OK)
     return TC_ERROR;
-  if (tc_aes_cmac_generate_subkeys(ctx->key.round_key, ctx->key.rounds, ctx->k1, ctx->k2) !=
-      TC_OK) {
+  if (tc_aes_cmac_generate_subkey(ctx->key.round_key, ctx->key.rounds, ctx->k1) != TC_OK) {
     TC_AES_dynamic_CMAC_clear(ctx);
     return TC_ERROR;
   }
@@ -64,7 +63,7 @@ TC_status TC_AES_dynamic_CMAC_final(TC_AES_dynamic_CMAC* ctx, TC_buffer tag)
       !tc_aes_dynamic_key_valid(&ctx->key) || ctx->used > TC_AES_BLOCKLEN)
     return TC_ERROR;
   status = tc_aes_cmac_final(ctx->key.round_key, ctx->key.rounds, ctx->mac, ctx->buffer, ctx->used,
-                             ctx->k1, ctx->k2, tag.data);
+                             ctx->k1, tag.data);
   TC_AES_dynamic_CMAC_clear(ctx);
   return status;
 }
@@ -119,14 +118,13 @@ TC_status TC_AES_CMAC_init(struct TC_AES_CMAC_ctx* ctx, TC_bytes key)
   if (!ctx)
     return TC_ERROR;
   /* Check the whole context before clearing it. Clearing first would wipe a
-   * key staged in k1, k2, mac or buf and then key the context with zeros. */
+   * key staged in k1, mac or buf and then key the context with zeros. */
   const int disjoint = key.length == TC_AES_KEYLEN &&
                        tc_internal_ranges_disjoint(ctx, sizeof *ctx, key.data, key.length);
   TC_AES_CMAC_ctx_clear(ctx);
   if (!disjoint || TC_AES_key_init(&ctx->key, key) != TC_OK)
     return TC_ERROR;
-  if (tc_aes_cmac_generate_subkeys(ctx->key.round_key, TC_AES_FIXED_ROUNDS, ctx->k1, ctx->k2) !=
-      TC_OK) {
+  if (tc_aes_cmac_generate_subkey(ctx->key.round_key, TC_AES_FIXED_ROUNDS, ctx->k1) != TC_OK) {
     TC_AES_CMAC_ctx_clear(ctx);
     return TC_ERROR;
   }
@@ -165,7 +163,7 @@ TC_status TC_AES_CMAC_final(struct TC_AES_CMAC_ctx* ctx, TC_buffer tag)
       ctx->buf_len > TC_AES_BLOCKLEN)
     return TC_ERROR;
   status = tc_aes_cmac_final(ctx->key.round_key, TC_AES_FIXED_ROUNDS, ctx->mac, ctx->buf,
-                             ctx->buf_len, ctx->k1, ctx->k2, tag.data);
+                             ctx->buf_len, ctx->k1, tag.data);
   /* The context is one-shot: it is cleared after success and failure. */
   TC_AES_CMAC_ctx_clear(ctx);
   return status;
@@ -183,7 +181,7 @@ TC_status tc_aes_cmac_final_keep(struct TC_AES_CMAC_ctx* ctx, uint8_t* tag)
   if (ctx->active != 1 || ctx->buf_len > TC_AES_BLOCKLEN)
     return TC_ERROR;
   const TC_status status = tc_aes_cmac_final(ctx->key.round_key, TC_AES_FIXED_ROUNDS, ctx->mac,
-                                             ctx->buf, ctx->buf_len, ctx->k1, ctx->k2, tag);
+                                             ctx->buf, ctx->buf_len, ctx->k1, tag);
   if (status != TC_OK) {
     TC_AES_CMAC_ctx_clear(ctx);
     return status;

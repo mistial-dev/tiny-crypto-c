@@ -8,9 +8,9 @@
 #if TC_AES_ENABLE_EAX || TC_AES_ENABLE_EAX_PRIME
 
 /* EAX constants D = dbl(L) and Q = dbl(D) with L = E_K(0), which are the
- * CMAC subkeys. EAX' (ANSI C12.22) defines its field values in the
- * reference implementation's little-endian byte order, so it uses the
- * byte-reversed doubling. */
+ * CMAC subkeys. EAX needs only D; EAX' (ANSI C12.22) also chains from Q, and
+ * defines its field values in the reference implementation's little-endian
+ * byte order, so it uses the byte-reversed doubling. */
 static TC_status tc_aes_eax_constants(const struct TC_AES_key_ctx* aes, int prime,
                                       uint8_t d[TC_AES_BLOCKLEN], uint8_t q[TC_AES_BLOCKLEN])
 {
@@ -21,23 +21,20 @@ static TC_status tc_aes_eax_constants(const struct TC_AES_key_ctx* aes, int prim
 
 /* EAX OMAC with domain prefix [domain]_n when domain >= 0. A negative domain
  * selects the C12.22 CMAC' form, whose CBC chain starts from initial (D or
- * Q) without a prefix. */
+ * Q) without a prefix and whose padded-block subkey doubles in reverse. */
 static TC_status tc_aes_eax_cmac(const struct TC_AES_key_ctx* aes,
                                  const uint8_t initial[TC_AES_BLOCKLEN], int domain,
                                  const uint8_t* data, size_t length,
-                                 const uint8_t complete_subkey[TC_AES_BLOCKLEN],
-                                 const uint8_t partial_subkey[TC_AES_BLOCKLEN],
-                                 uint8_t result[TC_AES_BLOCKLEN])
+                                 const uint8_t d[TC_AES_BLOCKLEN], uint8_t result[TC_AES_BLOCKLEN])
 {
   uint8_t prefix[TC_AES_BLOCKLEN] = {0};
   const TC_bytes parts[] = {{prefix, TC_AES_BLOCKLEN}, {data, length}};
   const tc_aes_block_key key = {aes->round_key, TC_AES_FIXED_ROUNDS};
   const tc_block_cipher cipher = tc_aes_block_cipher(&key);
+  const tc_mac_subkey subkey = {d, 0x87, domain < 0};
   prefix[TC_AES_BLOCKLEN - 1u] = (uint8_t)domain;
-  return domain >= 0
-             ? tc_mac_cmac_parts(&cipher, NULL, parts, 2, complete_subkey, partial_subkey, result)
-             : tc_mac_cmac_parts(&cipher, initial, parts + 1, 1, complete_subkey, partial_subkey,
-                                 result);
+  return domain >= 0 ? tc_mac_cmac_parts(&cipher, NULL, parts, 2, &subkey, result)
+                     : tc_mac_cmac_parts(&cipher, initial, parts + 1, 1, &subkey, result);
 }
 
 /* CTR over the full 128-bit counter N', wrapping modulo 2^128. The shared
@@ -69,7 +66,6 @@ static TC_status tc_aes_eax_crypt(const uint8_t* key, TC_bytes nonce, TC_bytes a
     uint8_t message_mac[TC_AES_BLOCKLEN];
     uint8_t full_tag[TC_AES_BLOCKLEN];
     uint8_t d[TC_AES_BLOCKLEN];
-    uint8_t q[TC_AES_BLOCKLEN];
   } st;
   TC_status status = TC_ERROR;
   uint8_t i;
@@ -84,14 +80,13 @@ static TC_status tc_aes_eax_crypt(const uint8_t* key, TC_bytes nonce, TC_bytes a
 
   if (TC_AES_key_init(&st.aes, (TC_bytes){key, TC_AES_KEYLEN}) != TC_OK)
     goto done;
-  if (tc_aes_eax_constants(&st.aes, 0, st.d, st.q) != TC_OK ||
-      tc_aes_eax_cmac(&st.aes, NULL, 0, nonce.data, nonce.length, st.d, st.q, st.nonce_mac) !=
-          TC_OK ||
-      tc_aes_eax_cmac(&st.aes, NULL, 1, aad.data, aad.length, st.d, st.q, st.header_mac) != TC_OK)
+  if (tc_aes_eax_constants(&st.aes, 0, st.d, NULL) != TC_OK ||
+      tc_aes_eax_cmac(&st.aes, NULL, 0, nonce.data, nonce.length, st.d, st.nonce_mac) != TC_OK ||
+      tc_aes_eax_cmac(&st.aes, NULL, 1, aad.data, aad.length, st.d, st.header_mac) != TC_OK)
     goto done;
 
   if (decrypt) {
-    if (tc_aes_eax_cmac(&st.aes, NULL, 2, input, input_len, st.d, st.q, st.message_mac) != TC_OK)
+    if (tc_aes_eax_cmac(&st.aes, NULL, 2, input, input_len, st.d, st.message_mac) != TC_OK)
       goto done;
     for (i = 0; i < TC_AES_BLOCKLEN; ++i)
       st.full_tag[i] = (uint8_t)(st.nonce_mac[i] ^ st.header_mac[i] ^ st.message_mac[i]);
@@ -103,7 +98,7 @@ static TC_status tc_aes_eax_crypt(const uint8_t* key, TC_bytes nonce, TC_bytes a
     }
   } else {
     if (tc_aes_eax_ctr_xor(&st.aes, st.nonce_mac, input, output, input_len, 0) != TC_OK ||
-        tc_aes_eax_cmac(&st.aes, NULL, 2, output, input_len, st.d, st.q, st.message_mac) != TC_OK)
+        tc_aes_eax_cmac(&st.aes, NULL, 2, output, input_len, st.d, st.message_mac) != TC_OK)
       goto done;
     for (i = 0; i < TC_AES_BLOCKLEN; ++i)
       st.full_tag[i] = (uint8_t)(st.nonce_mac[i] ^ st.header_mac[i] ^ st.message_mac[i]);
@@ -207,12 +202,12 @@ static TC_status tc_aes_eax_prime_crypt(const uint8_t* key, TC_bytes cleartext, 
   if (TC_AES_key_init(&st.aes, (TC_bytes){key, TC_AES_KEYLEN}) != TC_OK)
     goto done;
   if (tc_aes_eax_constants(&st.aes, 1, st.d, st.q) != TC_OK ||
-      tc_aes_eax_cmac(&st.aes, st.d, -1, cleartext.data, cleartext.length, st.d, st.q,
-                      st.nonce_mac) != TC_OK)
+      tc_aes_eax_cmac(&st.aes, st.d, -1, cleartext.data, cleartext.length, st.d, st.nonce_mac) !=
+          TC_OK)
     goto done;
 
   if (decrypt) {
-    if (tc_aes_eax_cmac(&st.aes, st.q, -1, input, input_len, st.d, st.q, st.message_mac) != TC_OK)
+    if (tc_aes_eax_cmac(&st.aes, st.q, -1, input, input_len, st.d, st.message_mac) != TC_OK)
       goto done;
     for (i = 0; i < TC_AES_BLOCKLEN; ++i)
       st.full_tag[i] = (uint8_t)(st.nonce_mac[i] ^ st.message_mac[i]);
@@ -227,7 +222,7 @@ static TC_status tc_aes_eax_prime_crypt(const uint8_t* key, TC_bytes cleartext, 
     }
   } else {
     if (tc_aes_eax_ctr_xor(&st.aes, st.nonce_mac, input, output, input_len, 1) != TC_OK ||
-        tc_aes_eax_cmac(&st.aes, st.q, -1, output, input_len, st.d, st.q, st.message_mac) != TC_OK)
+        tc_aes_eax_cmac(&st.aes, st.q, -1, output, input_len, st.d, st.message_mac) != TC_OK)
       goto done;
     for (i = 0; i < TC_AES_BLOCKLEN; ++i)
       st.full_tag[i] = (uint8_t)(st.nonce_mac[i] ^ st.message_mac[i]);

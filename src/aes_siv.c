@@ -7,12 +7,11 @@
 #if TC_AES_ENABLE_SIV
 /* AES-CMAC under the S2V key over one or two concatenated parts. */
 static TC_status tc_aes_siv_cmac(const uint8_t* round_key, const uint8_t k1[TC_AES_BLOCKLEN],
-                                 const uint8_t k2[TC_AES_BLOCKLEN], const TC_bytes* parts,
-                                 size_t count, uint8_t out[TC_AES_BLOCKLEN])
+                                 const TC_bytes* parts, size_t count, uint8_t out[TC_AES_BLOCKLEN])
 {
   const tc_aes_block_key key = {round_key, TC_AES_FIXED_ROUNDS};
   const tc_block_cipher cipher = tc_aes_block_cipher(&key);
-  return tc_mac_cmac_parts(&cipher, NULL, parts, count, k1, k2, out);
+  return tc_mac_cmac_parts(&cipher, NULL, parts, count, TC_AES_CMAC_SUBKEY(k1), out);
 }
 
 static TC_status tc_aes_siv_s2v(const uint8_t* k1_round, const TC_bytes* ad, size_t ad_count,
@@ -27,20 +26,19 @@ static TC_status tc_aes_siv_s2v(const uint8_t* k1_round, const TC_bytes* ad, siz
    * padded single block of a short one. */
   uint8_t block[TC_AES_BLOCKLEN];
   uint8_t k1[TC_AES_BLOCKLEN];
-  uint8_t k2[TC_AES_BLOCKLEN];
   size_t i;
   TC_status status;
 
-  /* Every S2V component uses the same CMAC key, so derive its subkeys once. */
-  status = tc_aes_cmac_generate_subkeys(k1_round, TC_AES_FIXED_ROUNDS, k1, k2);
+  /* Every S2V component uses the same CMAC key, so derive its subkey once. */
+  status = tc_aes_cmac_generate_subkey(k1_round, TC_AES_FIXED_ROUNDS, k1);
   if (status != TC_OK)
     goto done;
-  status = tc_aes_siv_cmac(k1_round, k1, k2, &(TC_bytes){zero, TC_AES_BLOCKLEN}, 1, d);
+  status = tc_aes_siv_cmac(k1_round, k1, &(TC_bytes){zero, TC_AES_BLOCKLEN}, 1, d);
   if (status != TC_OK)
     goto done;
   for (i = 0; i < ad_count; ++i) {
     uint8_t j;
-    status = tc_aes_siv_cmac(k1_round, k1, k2, &ad[i], 1, tmp);
+    status = tc_aes_siv_cmac(k1_round, k1, &ad[i], 1, tmp);
     if (status != TC_OK)
       goto done;
     tc_aes_gf128_double(d);
@@ -54,7 +52,7 @@ static TC_status tc_aes_siv_s2v(const uint8_t* k1_round, const TC_bytes* ad, siz
     for (i = 0; i < TC_AES_BLOCKLEN; ++i)
       block[i] ^= d[i];
     const TC_bytes parts[] = {{last, last_len - TC_AES_BLOCKLEN}, {block, TC_AES_BLOCKLEN}};
-    status = tc_aes_siv_cmac(k1_round, k1, k2, parts, 2, v);
+    status = tc_aes_siv_cmac(k1_round, k1, parts, 2, v);
   } else {
     /* T = dbl(D) xor pad(last); single-block CMAC input. */
     uint8_t j;
@@ -66,7 +64,7 @@ static TC_status tc_aes_siv_s2v(const uint8_t* k1_round, const TC_bytes* ad, siz
     tmp[last_len] = 0x80;
     for (j = 0; j < TC_AES_BLOCKLEN; ++j)
       block[j] ^= tmp[j];
-    status = tc_aes_siv_cmac(k1_round, k1, k2, &(TC_bytes){block, TC_AES_BLOCKLEN}, 1, v);
+    status = tc_aes_siv_cmac(k1_round, k1, &(TC_bytes){block, TC_AES_BLOCKLEN}, 1, v);
   }
 
 done:
@@ -74,7 +72,6 @@ done:
   TC_secure_zero(tmp, sizeof(tmp));
   TC_secure_zero(block, sizeof(block));
   TC_secure_zero(k1, sizeof(k1));
-  TC_secure_zero(k2, sizeof(k2));
   return status;
 }
 

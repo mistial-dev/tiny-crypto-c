@@ -18,6 +18,9 @@
 /*****************************************************************************/
 #if TC_DES_ENABLE_CMAC
 
+/* DES-CMAC finalization subkey with the GF(2^64) doubling. */
+#define TC_DES_CMAC_SUBKEY(k1) (&(const tc_mac_subkey){(k1), 0x1b, 0})
+
 /* CMAC needs only the raw block cipher, so the context schedules keys and
    chains blocks itself. CMAC must keep working with the optional ECB/CBC/TDES
    mode gates compiled out. */
@@ -57,7 +60,7 @@ TC_status TC_DES_CMAC_init(struct TC_DES_CMAC_ctx* ctx, TC_bytes key)
     return TC_ERROR;
   tc_des_block_key mac_key;
   const tc_block_cipher cipher = tc_des_cmac_cipher(ctx, &mac_key);
-  if (tc_mac_derive_subkeys(&cipher, 0x1b, 0, ctx->k1, ctx->k2) != TC_OK) {
+  if (tc_mac_derive_subkeys(&cipher, 0x1b, 0, ctx->k1, NULL) != TC_OK) {
     TC_DES_CMAC_ctx_clear(ctx);
     return TC_ERROR;
   }
@@ -98,8 +101,8 @@ TC_status TC_DES_CMAC_final(struct TC_DES_CMAC_ctx* ctx, TC_buffer tag)
       ctx->buf_len > TC_DES_BLOCKLEN)
     return TC_ERROR;
   const tc_block_cipher cipher = tc_des_cmac_cipher(ctx, &key);
-  const TC_status status =
-      tc_mac_cmac_final(&cipher, ctx->mac, ctx->buf, ctx->buf_len, ctx->k1, ctx->k2, tag.data);
+  const TC_status status = tc_mac_cmac_final(&cipher, ctx->mac, ctx->buf, ctx->buf_len,
+                                             TC_DES_CMAC_SUBKEY(ctx->k1), tag.data);
   /* The context is one-shot: it is cleared after success and failure. */
   TC_DES_CMAC_ctx_clear(ctx);
   return status;
@@ -119,8 +122,8 @@ TC_status tc_des_cmac_final_keep(struct TC_DES_CMAC_ctx* ctx, uint8_t* tag)
   if (ctx->active != 1 || ctx->buf_len > TC_DES_BLOCKLEN)
     return TC_ERROR;
   const tc_block_cipher cipher = tc_des_cmac_cipher(ctx, &key);
-  const TC_status status =
-      tc_mac_cmac_final(&cipher, ctx->mac, ctx->buf, ctx->buf_len, ctx->k1, ctx->k2, tag);
+  const TC_status status = tc_mac_cmac_final(&cipher, ctx->mac, ctx->buf, ctx->buf_len,
+                                             TC_DES_CMAC_SUBKEY(ctx->k1), tag);
   if (status != TC_OK) {
     TC_DES_CMAC_ctx_clear(ctx);
     return status;

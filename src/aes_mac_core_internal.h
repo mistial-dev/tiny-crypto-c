@@ -24,7 +24,9 @@ TC_status tc_aes_mac_ctr_xor(const uint8_t* round_key, const uint8_t initial[TC_
                              const uint8_t* input, uint8_t* output, size_t length,
                              tc_aes_mac_ctr_bits bits);
 
-/* Derive both final-block CMAC subkeys from AES_K(0). */
-TC_status tc_aes_cmac_generate_subkeys(const uint8_t* round_key, uint8_t rounds,
-                                       uint8_t k1[TC_AES_BLOCKLEN], uint8_t k2[TC_AES_BLOCKLEN]);
+/* Derive the final-block CMAC subkey K1 from AES_K(0). */
+TC_status tc_aes_cmac_generate_subkey(const uint8_t* round_key, uint8_t rounds,
+                                      uint8_t k1[TC_AES_BLOCKLEN]);
+/* AES-CMAC finalization subkey with the GF(2^128) doubling. */
+#define TC_AES_CMAC_SUBKEY(k1) (&(const tc_mac_subkey){(k1), 0x87, 0})
 #endif

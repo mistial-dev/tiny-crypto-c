@@ -10,6 +10,7 @@
 #include "munit.h"
 #include "test_util.h"
 #include <tiny_crypto/des.h>
+#include "../../src/mac_core_internal.h"
 #include "test_vectors.h"
 
 #if TC_DES_NEEDS_IV
@@ -1431,8 +1432,9 @@ TC_TEST(test_des_cmac_chained)
       /* With no data the tag is E_K(iv XOR K2 XOR 10*). */
       munit_assert_int(TC_OK, ==, TC_DES_CMAC_init(&ctx, (TC_bytes){keys[ki], keylens[ki]}));
       munit_assert_int(TC_OK, ==, TC_DES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_DES_BLOCKLEN}));
+      tc_mac_gf_double(block, ctx.k1, TC_DES_BLOCKLEN, 0x1b);
       for (i = 0; i < TC_DES_BLOCKLEN; ++i)
-        block[i] = (uint8_t)(iv[i] ^ ctx.k2[i]);
+        block[i] ^= iv[i];
       block[0] ^= 0x80;
       munit_assert_int(TC_OK, ==,
                        TC_DES_ECB_encrypt(&schedule, (TC_buffer){block, TC_DES_BLOCKLEN}));

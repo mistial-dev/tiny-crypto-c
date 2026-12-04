@@ -392,7 +392,6 @@ TC_status TC_DES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag)
 struct TC_DES_CMAC_ctx {
   TC_DES_key_bundle keys;
   uint8_t k1[TC_DES_BLOCKLEN];
-  uint8_t k2[TC_DES_BLOCKLEN];
   uint8_t mac[TC_DES_BLOCKLEN];
   uint8_t buf[TC_DES_BLOCKLEN];
   uint8_t buf_len;

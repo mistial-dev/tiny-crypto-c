@@ -46,12 +46,11 @@ TC_status tc_aes_mac_ctr_xor(const uint8_t* round_key, const uint8_t initial[TC_
 
 /* AES-CMAC (SP 800-38B) shared by public CMAC and SIV-S2V. */
 #if TC_AES_ENABLE_CMAC || TC_AES_ENABLE_SIV || TC_AES_ENABLE_DYNAMIC
-/* Derive both final-block subkeys from AES_K(0). */
-TC_status tc_aes_cmac_generate_subkeys(const uint8_t* round_key, uint8_t rounds,
-                                       uint8_t k1[TC_AES_BLOCKLEN], uint8_t k2[TC_AES_BLOCKLEN])
+TC_status tc_aes_cmac_generate_subkey(const uint8_t* round_key, uint8_t rounds,
+                                      uint8_t k1[TC_AES_BLOCKLEN])
 {
   const tc_aes_block_key key = {round_key, rounds};
   const tc_block_cipher cipher = tc_aes_block_cipher(&key);
-  return tc_mac_derive_subkeys(&cipher, 0x87, 0, k1, k2);
+  return tc_mac_derive_subkeys(&cipher, 0x87, 0, k1, NULL);
 }
 #endif

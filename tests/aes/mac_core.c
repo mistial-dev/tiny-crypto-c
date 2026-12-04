@@ -18,7 +18,8 @@ TC_TEST(block_boundaries)
   const tc_block_cipher cipher = {8, &width, increment_block, NULL};
   const uint8_t input[] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
   const uint8_t k1[8] = {1, 1, 1, 1, 1, 1, 1, 1};
-  const uint8_t k2[8] = {2, 2, 2, 2, 2, 2, 2, 2};
+  /* K2 = dbl(K1) = 02..02 under a reduction that does not apply. */
+  const tc_mac_subkey subkey = {k1, 0x1b, 0};
   const uint8_t empty_tag[8] = {0x83, 3, 3, 3, 3, 3, 3, 3};
   const uint8_t complete_tag[8] = {1, 4, 3, 6, 5, 8, 7, 10};
   const uint8_t first_mac[8] = {2, 3, 4, 5, 6, 7, 8, 9};
@@ -26,7 +27,7 @@ TC_TEST(block_boundaries)
   uint8_t mac[8] = {0}, block[8] = {0}, tag[8];
   uint8_t used = 0;
 
-  munit_assert_int(tc_mac_cmac_final(&cipher, mac, block, used, k1, k2, tag), ==, TC_OK);
+  munit_assert_int(tc_mac_cmac_final(&cipher, mac, block, used, &subkey, tag), ==, TC_OK);
   munit_assert_memory_equal(8, tag, empty_tag);
 
   memset(mac, 0, 8);
@@ -35,7 +36,7 @@ TC_TEST(block_boundaries)
   munit_assert_int(tc_mac_cbc_update(&cipher, mac, block, &used, input, 8, 1), ==, TC_OK);
   munit_assert_uint8(used, ==, 8);
   munit_assert_memory_equal(8, mac, (const uint8_t[8]){0});
-  munit_assert_int(tc_mac_cmac_final(&cipher, mac, block, used, k1, k2, tag), ==, TC_OK);
+  munit_assert_int(tc_mac_cmac_final(&cipher, mac, block, used, &subkey, tag), ==, TC_OK);
   munit_assert_memory_equal(8, tag, complete_tag);
 
   memset(mac, 0, 8);
@@ -45,7 +46,7 @@ TC_TEST(block_boundaries)
   munit_assert_int(tc_mac_cbc_update(&cipher, mac, block, &used, input + 5, 4, 1), ==, TC_OK);
   munit_assert_uint8(used, ==, 1);
   munit_assert_memory_equal(8, mac, first_mac);
-  munit_assert_int(tc_mac_cmac_final(&cipher, mac, block, used, k1, k2, tag), ==, TC_OK);
+  munit_assert_int(tc_mac_cmac_final(&cipher, mac, block, used, &subkey, tag), ==, TC_OK);
   munit_assert_memory_equal(8, tag, partial_tag);
   return MUNIT_OK;
 }
@@ -97,7 +98,7 @@ TC_TEST(cmac_parts)
   const tc_block_cipher cipher = {8, &width, increment_block, NULL};
   const uint8_t input[19] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19};
   const uint8_t k1[8] = {1, 1, 1, 1, 1, 1, 1, 1};
-  const uint8_t k2[8] = {2, 2, 2, 2, 2, 2, 2, 2};
+  const tc_mac_subkey subkey = {k1, 0x1b, 0};
   const uint8_t initial[8] = {9, 8, 7, 6, 5, 4, 3, 2};
   for (size_t length = 0; length <= sizeof input; ++length)
     for (size_t split = 0; split <= length; ++split) {
@@ -105,9 +106,9 @@ TC_TEST(cmac_parts)
       uint8_t used = 0;
       memcpy(mac, initial, sizeof mac);
       munit_assert_int(tc_mac_cbc_update(&cipher, mac, block, &used, input, length, 1), ==, TC_OK);
-      munit_assert_int(tc_mac_cmac_final(&cipher, mac, block, used, k1, k2, expected), ==, TC_OK);
+      munit_assert_int(tc_mac_cmac_final(&cipher, mac, block, used, &subkey, expected), ==, TC_OK);
       const TC_bytes parts[] = {{input, split}, {input + split, length - split}};
-      munit_assert_int(tc_mac_cmac_parts(&cipher, initial, parts, 2, k1, k2, tag), ==, TC_OK);
+      munit_assert_int(tc_mac_cmac_parts(&cipher, initial, parts, 2, &subkey, tag), ==, TC_OK);
       munit_assert_memory_equal(sizeof tag, tag, expected);
     }
   return MUNIT_OK;
@@ -127,6 +128,9 @@ TC_TEST(subkeys)
   munit_assert_memory_equal(8, out1, k1);
   munit_assert_memory_equal(8, out2, k2);
   munit_assert_int(tc_mac_derive_subkeys(&cipher, 0x1b, 1, out1, out2), ==, TC_OK);
+  munit_assert_memory_equal(8, out1, k1);
+  memset(out1, 0, sizeof out1);
+  munit_assert_int(tc_mac_derive_subkeys(&cipher, 0x1b, 0, out1, NULL), ==, TC_OK);
   munit_assert_memory_equal(8, out1, k1);
   /* Reversed doubling of a high bit in the last byte carries into byte 0. */
   tc_mac_gf_double_reversed(out1, high, sizeof high, 0x87);

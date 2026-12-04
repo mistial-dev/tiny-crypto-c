@@ -30,6 +30,15 @@ void tc_mac_gf_double_reversed(uint8_t* output, const uint8_t* input, size_t blo
   output[0] ^= (uint8_t)(reduction & (uint8_t)(0u - carry));
 }
 
+static void tc_mac_double(uint8_t* output, const uint8_t* input, size_t width, uint8_t reduction,
+                          int reversed)
+{
+  if (reversed)
+    tc_mac_gf_double_reversed(output, input, width, reduction);
+  else
+    tc_mac_gf_double(output, input, width, reduction);
+}
+
 TC_status tc_mac_derive_subkeys(const tc_block_cipher* cipher, uint8_t reduction, int reversed,
                                 uint8_t* k1, uint8_t* k2)
 {
@@ -37,16 +46,13 @@ TC_status tc_mac_derive_subkeys(const tc_block_cipher* cipher, uint8_t reduction
   uint8_t l[TC_BLOCK_MAX] = {0};
   TC_status status = cipher->encrypt(cipher->key, l);
   if (status == TC_OK) {
-    if (reversed) {
-      tc_mac_gf_double_reversed(k1, l, width, reduction);
-      tc_mac_gf_double_reversed(k2, k1, width, reduction);
-    } else {
-      tc_mac_gf_double(k1, l, width, reduction);
-      tc_mac_gf_double(k2, k1, width, reduction);
-    }
+    tc_mac_double(k1, l, width, reduction, reversed);
+    if (k2)
+      tc_mac_double(k2, k1, width, reduction, reversed);
   } else {
     TC_secure_zero(k1, width);
-    TC_secure_zero(k2, width);
+    if (k2)
+      TC_secure_zero(k2, width);
   }
   TC_secure_zero(l, sizeof l);
   return status;
@@ -105,26 +111,29 @@ TC_status tc_mac_cbc_pad(const tc_block_cipher* cipher, uint8_t* mac, uint8_t* b
 }
 
 TC_status tc_mac_cmac_final(const tc_block_cipher* cipher, uint8_t* mac, uint8_t* block,
-                            uint8_t used, const uint8_t* complete_subkey,
-                            const uint8_t* partial_subkey, uint8_t* tag)
+                            uint8_t used, const tc_mac_subkey* subkey, uint8_t* tag)
 {
   const size_t width = cipher->block_size;
+  uint8_t k2[TC_BLOCK_MAX];
+  const uint8_t* last_subkey = subkey->k1;
   if (used != width) {
     memset(block + used, 0, width - used);
     block[used] = 0x80;
+    tc_mac_double(k2, subkey->k1, width, subkey->reduction, subkey->reversed);
+    last_subkey = k2;
   }
-  const uint8_t* subkey = used == width ? complete_subkey : partial_subkey;
   for (size_t i = 0; i < width; ++i)
-    block[i] ^= subkey[i];
-  if (tc_mac_cbc_block(cipher, mac, block) != TC_OK)
-    return TC_ERROR;
-  memcpy(tag, mac, width);
-  return TC_OK;
+    block[i] ^= last_subkey[i];
+  const TC_status status = tc_mac_cbc_block(cipher, mac, block);
+  if (status == TC_OK)
+    memcpy(tag, mac, width);
+  TC_secure_zero(k2, sizeof k2);
+  return status;
 }
 
 TC_status tc_mac_cmac_parts(const tc_block_cipher* cipher, const uint8_t* initial,
-                            const TC_bytes* parts, size_t count, const uint8_t* complete_subkey,
-                            const uint8_t* partial_subkey, uint8_t* tag)
+                            const TC_bytes* parts, size_t count, const tc_mac_subkey* subkey,
+                            uint8_t* tag)
 {
   uint8_t mac[TC_BLOCK_MAX] = {0}, block[TC_BLOCK_MAX] = {0};
   uint8_t used = 0;
@@ -134,7 +143,7 @@ TC_status tc_mac_cmac_parts(const tc_block_cipher* cipher, const uint8_t* initia
   for (size_t i = 0; status == TC_OK && i < count; ++i)
     status = tc_mac_cbc_update(cipher, mac, block, &used, parts[i].data, parts[i].length, 1);
   if (status == TC_OK)
-    status = tc_mac_cmac_final(cipher, mac, block, used, complete_subkey, partial_subkey, tag);
+    status = tc_mac_cmac_final(cipher, mac, block, used, subkey, tag);
   TC_secure_zero(mac, sizeof mac);
   TC_secure_zero(block, sizeof block);
   return status;
@@ -143,19 +152,19 @@ TC_status tc_mac_cmac_parts(const tc_block_cipher* cipher, const uint8_t* initia
 TC_status tc_mac_cmac_oneshot(const tc_block_cipher* cipher, uint8_t reduction, TC_bytes msg,
                               TC_buffer tag, int short_tag)
 {
-  uint8_t k1[TC_BLOCK_MAX], k2[TC_BLOCK_MAX], full[TC_BLOCK_MAX];
+  uint8_t k1[TC_BLOCK_MAX], full[TC_BLOCK_MAX];
+  const tc_mac_subkey subkey = {k1, reduction, 0};
   TC_status status;
   if (tag.data == NULL ||
       !tc_internal_tag_length_allowed(tag.capacity, cipher->block_size, short_tag) ||
       !tc_internal_span_valid(msg.data, msg.length))
     return TC_ERROR;
-  status = tc_mac_derive_subkeys(cipher, reduction, 0, k1, k2);
+  status = tc_mac_derive_subkeys(cipher, reduction, 0, k1, NULL);
   if (status == TC_OK)
-    status = tc_mac_cmac_parts(cipher, NULL, &msg, 1, k1, k2, full);
+    status = tc_mac_cmac_parts(cipher, NULL, &msg, 1, &subkey, full);
   if (status == TC_OK)
     memcpy(tag.data, full, tag.capacity);
   TC_secure_zero(k1, sizeof k1);
-  TC_secure_zero(k2, sizeof k2);
   TC_secure_zero(full, sizeof full);
   return status;
 }

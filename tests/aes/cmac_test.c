@@ -8,6 +8,7 @@
 
 #include <stddef.h>
 #include <tiny_crypto/aes.h>
+#include "../../src/mac_core_internal.h"
 #include "munit.h"
 #include "cavp.h"
 #include "test_io.h"
@@ -516,8 +517,9 @@ TC_TEST(test_cmac_chained)
     /* With no data the tag is E_K(iv XOR K2 XOR 10*). */
     munit_assert_int(TC_AES_CMAC_init(&ctx, (TC_bytes){key, TC_AES_KEYLEN}), ==, TC_OK);
     munit_assert_int(TC_AES_CMAC_set_iv(&ctx, (TC_bytes){iv, TC_AES_BLOCKLEN}), ==, TC_OK);
+    tc_mac_gf_double(block, ctx.k1, TC_AES_BLOCKLEN, 0x87);
     for (i = 0; i < TC_AES_BLOCKLEN; ++i)
-      block[i] = (uint8_t)(iv[i] ^ ctx.k2[i]);
+      block[i] ^= iv[i];
     block[0] ^= 0x80;
     munit_assert_int(TC_AES_ECB_encrypt(&schedule, (TC_buffer){block, TC_AES_BLOCKLEN}), ==, TC_OK);
     munit_assert_int(TC_AES_CMAC_final(&ctx, (TC_buffer){tag, TC_AES_CMAC_TAG_MAX}), ==, TC_OK);

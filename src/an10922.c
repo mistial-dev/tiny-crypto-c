@@ -40,9 +40,12 @@ static TC_status an10922_part(const tc_block_cipher* cipher, uint8_t reduction, 
     message[length] = 0x80;
     memset(message + length + 1, 0, 2 * width - length - 1);
   }
+  /* The message is always two whole blocks; a padded one takes K2. */
   status = tc_mac_derive_subkeys(cipher, reduction, 0, k1, k2);
-  if (status == TC_OK)
-    status = tc_mac_cmac_parts(cipher, NULL, &part, 1, padded ? k2 : k1, k2, out);
+  if (status == TC_OK) {
+    const tc_mac_subkey subkey = {padded ? k2 : k1, reduction, 0};
+    status = tc_mac_cmac_parts(cipher, NULL, &part, 1, &subkey, out);
+  }
   TC_secure_zero(message, sizeof message);
   TC_secure_zero(k1, sizeof k1);
   TC_secure_zero(k2, sizeof k2);

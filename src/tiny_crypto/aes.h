@@ -422,7 +422,6 @@ TC_status TC_AES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag)
 struct TC_AES_CMAC_ctx {
   struct TC_AES_key_ctx key;
   uint8_t k1[TC_AES_BLOCKLEN];
-  uint8_t k2[TC_AES_BLOCKLEN];
   uint8_t mac[TC_AES_BLOCKLEN];
   uint8_t buf[TC_AES_BLOCKLEN];
   uint8_t buf_len;
