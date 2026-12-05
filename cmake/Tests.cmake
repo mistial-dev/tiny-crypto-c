@@ -1367,7 +1367,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/test.py --reader $<TARGET_FILE:test_x509_reader>)
   endif()
   tc_add_test_executable(test_piv_object_reader tests/piv/object_reader.c)
-  target_link_libraries(test_piv_object_reader PRIVATE tiny-crypto-c-test-pki)
+  target_link_libraries(test_piv_object_reader PRIVATE tiny-crypto-c-test-pki-native)
   if(TINY_CRYPTO_TEST_TLV_CORPUS AND Python3_Interpreter_FOUND)
     add_test(NAME test_gzip_corpus COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/gzip/corpus.py

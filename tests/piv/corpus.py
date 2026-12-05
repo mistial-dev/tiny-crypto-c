@@ -2,10 +2,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Check captured PIV CVCs and their field metadata."""
 import argparse
+import base64
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
+import tempfile
 
 
 # SP 800-73-4 profile: SP 800-73-4 Part 1 Table 9 order and fixed sizes of
@@ -149,6 +152,57 @@ def main():
           f"{strict} SP 800-73-5 PIV objects, "
           f"{rejected} rejected for field layout or empty signatures, "
           f"{digests} messageDigest matches ({buffer_lengths} with Buffer Length)")
+
+    # Exercise Printed Information, CCC, and Discovery objects across all ICAM and SD 33 cards.
+    printed_count = ccc_count = discovery_count = discovery_rejected = 0
+    expected_discovery_reject = {
+        "icam_cards/25_Disco_Object_Not_Present/1_Discovery_Object.bin",
+        "icam_cards/48_T=0_with_Non-Zero_PPS_LEN_Value/1_Discovery_Object_No_Tag.bin",
+    }
+    for path in sorted(args.corpus.rglob("*.bin")):
+        name = path.name.lower()
+        rel = path.relative_to(args.corpus).as_posix()
+        if "printed" in name:
+            subprocess.check_call([str(args.reader), "printed", str(path)])
+            printed_count += 1
+        elif name.endswith("ccc.bin"):
+            subprocess.check_call([str(args.reader), "ccc", str(path)])
+            ccc_count += 1
+        elif "discovery" in name:
+            result = subprocess.run([str(args.reader), "discovery", str(path)], capture_output=True)
+            expected_rc = 1 if rel in expected_discovery_reject else 0
+            if result.returncode != expected_rc:
+                raise AssertionError(f"{rel}: discovery returned {result.returncode}")
+            discovery_rejected += expected_rc
+            discovery_count += 1
+    if printed_count < 65 or ccc_count < 55 or discovery_count < 56 or discovery_rejected != 2:
+        raise AssertionError(
+            f"Incomplete PIV object corpus: printed={printed_count} ccc={ccc_count} "
+            f"discovery={discovery_count} rejected={discovery_rejected}")
+    print(f"Checked {printed_count} Printed Information, {ccc_count} CCC, and "
+          f"{discovery_count} Discovery objects ({discovery_rejected} expected rejections)")
+
+    # Exercise real-world CMS SignedData certificate bundles (DoD .p7b, FPKI .p7c, eID CSCA MasterList).
+    x509_root = args.corpus.parent / "x509"
+    cms_bundles = sorted(
+        list((x509_root / "dod").glob("*.p7b")) +
+        list((x509_root / "fpki").glob("*.p7c")) +
+        [x509_root / "eid_testbeds/csca/MASTERLIST_ECARD_CSCA_1.DER"])
+    if len(cms_bundles) < 11:
+        raise AssertionError(f"Incomplete CMS bundle corpus: {len(cms_bundles)}")
+    with tempfile.TemporaryDirectory(prefix="tiny-crypto-cms-bundles-") as td:
+        for path in cms_bundles:
+            raw = path.read_bytes()
+            match = re.search(rb"-----BEGIN PKCS7-----\s*(.*?)\s*-----END PKCS7-----", raw, re.S)
+            target = path
+            if match:
+                target = Path(td) / (path.name + ".der")
+                target.write_bytes(base64.b64decode(re.sub(rb"\s", b"", match.group(1)), validate=True))
+            output = subprocess.check_output([str(args.reader), "cms-bundle", str(target)], text=True)
+            parsed = dict(line.split("=", 1) for line in output.splitlines())
+            if int(parsed["certificates"]) == 0:
+                raise AssertionError(f"{path}: expected non-empty certificates set")
+    print(f"Checked {len(cms_bundles)} real-world CMS SignedData bundles")
 
 
 if __name__ == "__main__":

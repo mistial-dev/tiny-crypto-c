@@ -32,6 +32,8 @@ REFERENCE_GROUPS = {
     "nist/pkits/crls": (173, "754723056ab917e6e42831698648666c25105f4189103f257dfb5f87f503f398"),
     "nist/x509tests_2001": (199, "8b0e3d8b286bc1052a4f763dccb12a646a98c42e2786a1b7e167b7fcd7a1f37b"),
     "icam/ca/crls": (55, "fce2f515d55ef2bca0538e4d06480d67e42ad5651fb697ff9ab16670717d390a"),
+    "fpki": (1, "f2fa0fc60409319dde25d1913c20a34614a509de70481f20784923eec2bb552d"),
+    "crl/sd33": (3, "6436f488de346739a33b60c783a92dad3a307c4ce23d432d3149246e41bccb54"),
 }
 # RFC 8017 section 8.2.2: an RSA signature is an octet string of length k.
 REFERENCE_INVALID = {

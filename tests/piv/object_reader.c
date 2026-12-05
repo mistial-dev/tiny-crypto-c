@@ -2,6 +2,10 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/piv_cvc.h>
 #include <tiny_crypto/piv_chuid.h>
+#include <tiny_crypto/piv_printed.h>
+#include <tiny_crypto/piv_card_objects.h>
+#include <tiny_crypto/piv_discovery.h>
+#include <tiny_crypto/cms.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,9 +26,48 @@ int main(int argc, char** argv)
   FILE* file;
   TC_PIV_CVC cvc, saved;
   TC_TLV_result result;
-  /* reader CVC_FILE, or reader get-data|contents piv|sp800-73-4 CHUID_FILE. */
-  if (argc != 2 && argc != 4)
+  /* reader CVC_FILE
+   * reader printed|ccc|discovery|cms-bundle FILE
+   * reader get-data|contents piv|sp800-73-4 CHUID_FILE */
+  if (argc != 2 && argc != 3 && argc != 4)
     return 2;
+  if (argc == 3 && strcmp(argv[1], "cms-bundle") == 0) {
+    /* Read large CMS cert-bag / MasterList bundles dynamically. */
+    file = fopen(argv[2], "rb");
+    if (!file)
+      return 2;
+    if (fseek(file, 0, SEEK_END) != 0) {
+      fclose(file);
+      return 2;
+    }
+    long size = ftell(file);
+    if (size <= 0 || fseek(file, 0, SEEK_SET) != 0) {
+      fclose(file);
+      return 2;
+    }
+    uint8_t* buf = malloc((size_t)size);
+    if (!buf || fread(buf, 1, (size_t)size, file) != (size_t)size) {
+      free(buf);
+      fclose(file);
+      return 2;
+    }
+    fclose(file);
+    TC_TLV_limits limits = {(size_t)size, (size_t)size, 65536, 24};
+    TC_TLV_frame frames[24];
+    TC_CMS_verification_policy policy = {.envelope = TC_CMS_ENVELOPE_BER};
+    TC_CMS_signed_data signed_data;
+    size_t work = (size_t)size * 8u + 4096u;
+    result = TC_CMS_signed_data_read((TC_bytes){buf, (size_t)size}, &policy, &limits,
+                                     (TC_TLV_frames){frames, 24}, &work, &signed_data);
+    free(buf);
+    if (result != TC_TLV_OK) {
+      fprintf(stderr, "%s: %d\n", argv[2], result);
+      return 1;
+    }
+    printf("certificates=%zu\nsigners=%zu\n", signed_data.certificates.length,
+           signed_data.signers.length);
+    return 0;
+  }
   file = fopen(argv[argc - 1], "rb");
   if (!file)
     return 2;
@@ -34,6 +77,51 @@ int main(int argc, char** argv)
     return 2;
   }
   fclose(file);
+  if (argc == 3) {
+    if (strcmp(argv[1], "printed") == 0) {
+      TC_PIV_printed printed, saved_p;
+      TC_PIV_printed_encoding enc =
+          (length && data[0] == 0x53) ? TC_PIV_PRINTED_CONTAINER : TC_PIV_PRINTED_CONTENTS;
+      result =
+          TC_PIV_printed_read((TC_bytes){data, length}, enc, TC_PIV_PRINTED_PROFILE_PIV, &printed);
+      if (result != TC_TLV_OK)
+        return 1;
+      saved_p = printed;
+      for (i = 0; i < length; ++i)
+        if (TC_PIV_printed_read((TC_bytes){data, i}, enc, TC_PIV_PRINTED_PROFILE_PIV, &printed) ==
+                TC_TLV_OK ||
+            memcmp(&printed, &saved_p, sizeof printed))
+          return 1;
+      return 0;
+    }
+    if (strcmp(argv[1], "ccc") == 0) {
+      TC_PIV_CCC ccc, saved_c;
+      TC_PIV_container_encoding enc =
+          (length && data[0] == 0x53) ? TC_PIV_CONTAINER : TC_PIV_CONTENTS;
+      result = TC_PIV_CCC_read((TC_bytes){data, length}, enc, &ccc);
+      if (result != TC_TLV_OK)
+        return 1;
+      saved_c = ccc;
+      for (i = 0; i < length; ++i)
+        if (TC_PIV_CCC_read((TC_bytes){data, i}, enc, &ccc) == TC_TLV_OK ||
+            memcmp(&ccc, &saved_c, sizeof ccc))
+          return 1;
+      return 0;
+    }
+    if (strcmp(argv[1], "discovery") == 0) {
+      TC_PIV_discovery disc, saved_d;
+      result = TC_PIV_discovery_read((TC_bytes){data, length}, TC_PIV_DISCOVERY_PIV, &disc);
+      if (result != TC_TLV_OK)
+        return 1;
+      saved_d = disc;
+      for (i = 0; i < length; ++i)
+        if (TC_PIV_discovery_read((TC_bytes){data, i}, TC_PIV_DISCOVERY_PIV, &disc) == TC_TLV_OK ||
+            memcmp(&disc, &saved_d, sizeof disc))
+          return 1;
+      return 0;
+    }
+    return 2;
+  }
   if (argc == 4) {
     TC_PIV_CHUID chuid, previous;
     TC_PIV_CHUID_encoding encoding =
