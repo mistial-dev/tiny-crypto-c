@@ -1294,6 +1294,10 @@ TC_TEST(test_des_mode_overlap)
   /* An invalid key span is a failed init, which wipes the earlier key. */
   munit_assert_int(TC_ERROR, ==, TC_DES_init(&ctx, (TC_bytes){NULL, TC_DES_KEYLEN}));
   munit_assert_true(tc_test_all_zero(&ctx, sizeof ctx));
+  /* A NULL span that reaches past the context is invalid, not an overlap. */
+  munit_assert_int(TC_OK, ==, des_init_with_iv(&ctx, des_test_key, TC_DES_KEYLEN, iv));
+  munit_assert_int(TC_ERROR, ==, TC_DES_init(&ctx, (TC_bytes){NULL, SIZE_MAX}));
+  munit_assert_true(tc_test_all_zero(&ctx, sizeof ctx));
   TC_DES_ctx_clear(&ctx);
   return MUNIT_OK;
 }
@@ -1801,6 +1805,14 @@ TC_TEST(test_iso9797_three_key_api)
                    ==, TC_OK);
   munit_assert_int(TC_DES_ISO9797_init(&ctx, TC_DES_ISO9797_ALG3_3KEY_EXTENSION,
                                        TC_DES_ISO9797_PAD2, (TC_bytes){NULL, 24}),
+                   ==, TC_ERROR);
+  munit_assert_true(tc_test_all_zero(&ctx, sizeof ctx));
+  munit_assert_int(TC_DES_ISO9797_init(&ctx, TC_DES_ISO9797_ALG3_3KEY_EXTENSION,
+                                       TC_DES_ISO9797_PAD2,
+                                       (TC_bytes){iso9797_key3, sizeof iso9797_key3}),
+                   ==, TC_OK);
+  munit_assert_int(TC_DES_ISO9797_init(&ctx, TC_DES_ISO9797_ALG3_3KEY_EXTENSION,
+                                       TC_DES_ISO9797_PAD2, (TC_bytes){NULL, SIZE_MAX}),
                    ==, TC_ERROR);
   munit_assert_true(tc_test_all_zero(&ctx, sizeof ctx));
   munit_assert_int(TC_DES_ISO9797_init(NULL, TC_DES_ISO9797_ALG3_3KEY_EXTENSION,

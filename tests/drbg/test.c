@@ -139,7 +139,7 @@ TC_TEST(test_arguments)
 
   /* A failed re-instantiate wipes a live DRBG, whichever argument is bad. */
   {
-    const TC_bytes bad_span = {NULL, 16};
+    const TC_bytes bad_span = {NULL, 16}, huge_span = {NULL, SIZE_MAX};
     munit_assert_int(TC_DRBG_instantiate(&drbg, &config, entropy, good_nonce, empty), ==,
                      TC_DRBG_OK);
     munit_assert_int(TC_DRBG_instantiate(&drbg, NULL, entropy, empty, empty), ==, TC_DRBG_ARGUMENT);
@@ -152,6 +152,17 @@ TC_TEST(test_arguments)
     munit_assert_int(TC_DRBG_instantiate(&drbg, &config, entropy, good_nonce, empty), ==,
                      TC_DRBG_OK);
     munit_assert_int(TC_DRBG_instantiate(&drbg, &config, entropy, empty, bad_span), ==,
+                     TC_DRBG_ARGUMENT);
+    munit_assert_true(tc_test_all_zero(&drbg, sizeof drbg));
+    /* A NULL span that reaches past the context is invalid, not an overlap. */
+    munit_assert_int(TC_DRBG_instantiate(&drbg, &config, entropy, good_nonce, empty), ==,
+                     TC_DRBG_OK);
+    munit_assert_int(TC_DRBG_instantiate(&drbg, &config, entropy, huge_span, empty), ==,
+                     TC_DRBG_ARGUMENT);
+    munit_assert_true(tc_test_all_zero(&drbg, sizeof drbg));
+    munit_assert_int(TC_DRBG_instantiate(&drbg, &config, entropy, good_nonce, empty), ==,
+                     TC_DRBG_OK);
+    munit_assert_int(TC_DRBG_instantiate(&drbg, &config, entropy, empty, huge_span), ==,
                      TC_DRBG_ARGUMENT);
     munit_assert_true(tc_test_all_zero(&drbg, sizeof drbg));
   }
