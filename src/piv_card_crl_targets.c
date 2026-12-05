@@ -184,11 +184,12 @@ static int arguments_valid(const TC_PIV_inventory* inventory, const TC_TLV_limit
   return 1;
 }
 
+/* Active SP 800-73 PIV certificate slots: 9A (PIV Auth), 9C (Digital Sig),
+ * 9D (Key Mgmt), and 9E (Card Auth). */
 static int is_active_card_slot(uint8_t key_reference)
 {
-  return key_reference == TC_PIV_KEY_PIV_AUTHENTICATION ||
-         key_reference == TC_PIV_KEY_DIGITAL_SIGNATURE || key_reference == 0x9du ||
-         key_reference == TC_PIV_KEY_CARD_AUTHENTICATION;
+  return key_reference == 0x9au || key_reference == 0x9cu || key_reference == 0x9du ||
+         key_reference == 0x9eu;
 }
 
 TC_PIV_result TC_PIV_card_crl_targets(const TC_PIV_inventory* inventory,
