@@ -145,18 +145,16 @@ TC_DRBG_result TC_DRBG_instantiate(TC_DRBG* drbg, const TC_DRBG_config* config,
   size_t minimum, entropy_bytes, nonce_bytes;
   TC_DRBG_result result;
 
-  if (drbg == NULL)
-    return TC_DRBG_ARGUMENT;
-  /* A valid input inside the context would be destroyed by the wipe, so that
-   * overlap leaves the context alone. Every other failure leaves it wiped. */
-  const int spans_valid = tc_internal_span_valid(nonce.data, nonce.length) &&
-                          tc_internal_span_valid(personalization.data, personalization.length);
-  if (spans_valid && (!outside(drbg, nonce.data, nonce.length) ||
-                      !outside(drbg, personalization.data, personalization.length) ||
-                      (config != NULL && !outside(drbg, config, sizeof *config))))
+  /* Overlap leaves the context alone (tc_internal_init_input_inside). */
+  if (drbg == NULL || tc_internal_init_input_inside(drbg, sizeof *drbg, nonce.data, nonce.length) ||
+      tc_internal_init_input_inside(drbg, sizeof *drbg, personalization.data,
+                                    personalization.length) ||
+      (config != NULL && tc_internal_init_input_inside(drbg, sizeof *drbg, config, sizeof *config)))
     return TC_DRBG_ARGUMENT;
   TC_DRBG_uninstantiate(drbg);
-  if (config == NULL || !spans_valid || entropy.fill == NULL || !input_within_limit(nonce.length) ||
+  if (config == NULL || !tc_internal_span_valid(nonce.data, nonce.length) ||
+      !tc_internal_span_valid(personalization.data, personalization.length) ||
+      entropy.fill == NULL || !input_within_limit(nonce.length) ||
       !input_within_limit(personalization.length) ||
       personalization.length > TC_DRBG_MAX_INPUT_BYTES - nonce.length ||
       config->prediction_resistance > 1 || config->derivation_function > 1 ||

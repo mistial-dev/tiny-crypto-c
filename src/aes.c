@@ -387,14 +387,11 @@ static void tc_aes_key_expansion(uint8_t* round_key, const uint8_t* key, unsigne
 
 TC_status TC_AES_key_init(struct TC_AES_key_ctx* ctx, TC_bytes key)
 {
-  if (ctx == NULL)
+  if (ctx == NULL || tc_internal_init_input_inside(ctx, sizeof *ctx, key.data, key.length))
     return TC_ERROR;
-  if (key.length != TC_AES_KEYLEN || !tc_internal_span_valid(key.data, key.length) ||
-      !tc_internal_ranges_disjoint(ctx, sizeof *ctx, key.data, key.length)) {
-    TC_AES_key_ctx_clear(ctx);
-    return TC_ERROR;
-  }
   TC_AES_key_ctx_clear(ctx);
+  if (key.length != TC_AES_KEYLEN || !tc_internal_span_valid(key.data, key.length))
+    return TC_ERROR;
 #if TC_AES_SBOX_RUNTIME_TABLES
   if (!sbox_ready)
     return TC_ERROR;
@@ -406,13 +403,8 @@ TC_status TC_AES_key_init(struct TC_AES_key_ctx* ctx, TC_bytes key)
 
 TC_status TC_AES_init(struct TC_AES_ctx* ctx, TC_bytes key)
 {
-  if (ctx == NULL)
+  if (ctx == NULL || tc_internal_init_input_inside(ctx, sizeof *ctx, key.data, key.length))
     return TC_ERROR;
-  if (key.length != TC_AES_KEYLEN || !tc_internal_span_valid(key.data, key.length) ||
-      !tc_internal_ranges_disjoint(ctx, sizeof *ctx, key.data, key.length)) {
-    TC_AES_ctx_clear(ctx);
-    return TC_ERROR;
-  }
   /* The clear also leaves iv_loaded at 0, so the IV modes fail until
    * TC_AES_set_iv starts a message. */
   TC_AES_ctx_clear(ctx);
@@ -658,13 +650,11 @@ TC_status TC_AES_CAVP_decrypt_block(TC_bytes key, TC_buffer block)
 #if TC_AES_ENABLE_DYNAMIC
 TC_status TC_AES_dynamic_key_init(TC_AES_dynamic_key* ctx, TC_bytes key)
 {
-  if (!ctx)
+  if (!ctx || tc_internal_init_input_inside(ctx, sizeof *ctx, key.data, key.length))
     return TC_ERROR;
-  const int valid = (key.length == 16 || key.length == 24 || key.length == 32) &&
-                    tc_internal_span_valid(key.data, key.length) &&
-                    tc_internal_ranges_disjoint(ctx, sizeof *ctx, key.data, key.length);
   TC_AES_dynamic_key_clear(ctx);
-  if (!valid)
+  if ((key.length != 16 && key.length != 24 && key.length != 32) ||
+      !tc_internal_span_valid(key.data, key.length))
     return TC_ERROR;
 #if TC_AES_SBOX_RUNTIME_TABLES
   if (!sbox_ready)

@@ -87,6 +87,10 @@ These rules hold for every public function unless its header states an exception
    context, so no partial chaining value or key stays usable. `*_clear` functions always wipe and
    accept a NULL context.
 1. Key schedules, MAC states and stack secrets are wiped before return.
+1. An init or instantiate call replaces its context. Any failure wipes the context, so no earlier
+   key stays usable, with two exceptions. A NULL context, and a key, IV, nonce or other input that
+   is a valid span inside the context, return the error with the context unchanged. The wipe would
+   destroy that input. A NULL span with a nonzero length is invalid, so it wipes the context.
 
 Wiping is unconditional. Defining `TC_ZEROIZE` or `TC_STRICT` stops the build with an `#error`.
 `TC_secure_zero` is a best-effort wipe for application buffers, and copies held in CPU registers

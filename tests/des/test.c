@@ -1318,6 +1318,17 @@ TC_TEST(test_des_cmac_overlap)
   uint8_t saved_mac[TC_DES_BLOCKLEN];
   uint8_t saved_buf[TC_DES_BLOCKLEN];
   munit_assert_int(TC_OK, ==, TC_DES_CMAC_init(ctx, (TC_bytes){des_test_key, TC_DES_KEYLEN}));
+  /* A valid key inside the context fails init and leaves the context alone,
+   * as for TC_DES_init. An invalid span still wipes. */
+  {
+    struct TC_DES_CMAC_ctx saved;
+    memcpy(&saved, ctx, sizeof saved);
+    munit_assert_int(TC_ERROR, ==, TC_DES_CMAC_init(ctx, (TC_bytes){ctx->mac, TC_DES_KEYLEN}));
+    munit_assert_memory_equal(sizeof saved, ctx, &saved);
+    munit_assert_int(TC_ERROR, ==, TC_DES_CMAC_init(ctx, (TC_bytes){NULL, SIZE_MAX}));
+    munit_assert_true(tc_test_all_zero(ctx, sizeof *ctx));
+    munit_assert_int(TC_OK, ==, TC_DES_CMAC_init(ctx, (TC_bytes){des_test_key, TC_DES_KEYLEN}));
+  }
   memcpy(saved_mac, ctx->mac, sizeof saved_mac);
   munit_assert_int(TC_ERROR, ==, TC_DES_CMAC_set_iv(ctx, (TC_bytes){ctx->k1, TC_DES_BLOCKLEN}));
   munit_assert_int(TC_ERROR, ==,

@@ -187,14 +187,9 @@ static TC_status tc_aes_gcm_init_impl(struct TC_AES_GCM_ctx* ctx, TC_bytes key, 
   const uint8_t* iv = nonce.data;
   const size_t iv_len = nonce.length;
 
-  if (ctx == NULL)
+  if (ctx == NULL || tc_internal_init_input_inside(ctx, sizeof(*ctx), key.data, key.length) ||
+      tc_internal_init_input_inside(ctx, sizeof(*ctx), iv, iv_len))
     return TC_ERROR;
-  if ((key.data != NULL && !tc_internal_ranges_disjoint(ctx, sizeof(*ctx), key.data, key.length)) ||
-      (iv != NULL && iv_len <= TC_AES_GCM_MAX_IV_BYTES &&
-       !tc_internal_ranges_disjoint(ctx, sizeof(*ctx), iv, iv_len))) {
-    TC_AES_GCM_ctx_clear(ctx);
-    return TC_ERROR;
-  }
   TC_AES_GCM_ctx_clear(ctx);
   if (key.length != TC_AES_KEYLEN || key.data == NULL || iv == NULL || iv_len == 0 ||
       (uint64_t)iv_len > TC_AES_GCM_MAX_IV_BYTES ||

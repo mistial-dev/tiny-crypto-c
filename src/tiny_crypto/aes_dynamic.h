@@ -30,8 +30,8 @@ typedef struct {
 /* Expand a 16, 24 or 32-byte key (FIPS 197 section 5.2). key must be
  * disjoint from ctx. Returns TC_OK, or TC_ERROR for a NULL argument, another
  * key length, a key that overlaps ctx, or, in the runtime S-box profile, a
- * call before TC_AES_init_sbox. A NULL ctx is left alone. Every other
- * failure wipes ctx, so no earlier key stays usable. */
+ * call before TC_AES_init_sbox. A NULL ctx, or a key inside ctx, leaves ctx
+ * unchanged. Every other failure wipes ctx, so no earlier key stays usable. */
 TC_status TC_AES_dynamic_key_init(TC_AES_dynamic_key* ctx, TC_bytes key);
 /* Wipe the key schedule. NULL is ignored. */
 void TC_AES_dynamic_key_clear(TC_AES_dynamic_key* ctx);
@@ -56,8 +56,8 @@ TC_status TC_AES_dynamic_CBC_decrypt(const TC_AES_dynamic_key* ctx, TC_buffer iv
 /* Streaming AES-CMAC (SP 800-38B sections 6.1 and 6.2).
  * init keys ctx with a 16, 24 or 32-byte key disjoint from ctx and derives
  * the subkeys. It returns TC_OK, or TC_ERROR under the
- * TC_AES_dynamic_key_init conditions. A NULL ctx is left alone, and every
- * other failure leaves ctx wiped.
+ * TC_AES_dynamic_key_init conditions. A NULL ctx, or a key inside ctx,
+ * leaves ctx unchanged, and every other failure leaves ctx wiped.
  * update absorbs data, which may be NULL when length is 0. It returns TC_OK,
  * or TC_ERROR with ctx unchanged for a NULL ctx, a NULL data with a nonzero
  * length, data that overlaps ctx, or an unkeyed ctx. A cipher failure clears

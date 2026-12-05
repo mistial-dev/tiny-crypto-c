@@ -98,7 +98,16 @@ TC_TEST(invalid_arguments)
     munit_assert_int(TC_AES_dynamic_key_init(&key, (TC_bytes){raw, i}), ==, TC_ERROR);
     munit_assert_true(tc_test_all_zero(&key, sizeof key));
   }
-  munit_assert_int(TC_AES_dynamic_key_init(&key, (TC_bytes){key.round_key, 16}), ==, TC_ERROR);
+  /* A valid key inside the context leaves it alone. An invalid span wipes. */
+  {
+    TC_AES_dynamic_key saved;
+    munit_assert_int(TC_AES_dynamic_key_init(&key, (TC_bytes){raw, 16}), ==, TC_OK);
+    memcpy(&saved, &key, sizeof saved);
+    munit_assert_int(TC_AES_dynamic_key_init(&key, (TC_bytes){key.round_key, 16}), ==, TC_ERROR);
+    munit_assert_memory_equal(sizeof key, &key, &saved);
+    munit_assert_int(TC_AES_dynamic_key_init(&key, (TC_bytes){NULL, SIZE_MAX}), ==, TC_ERROR);
+    munit_assert_true(tc_test_all_zero(&key, sizeof key));
+  }
   munit_assert_int(TC_AES_dynamic_key_init(&key, (TC_bytes){NULL, 16}), ==, TC_ERROR);
   /* Storage that was never keyed is rejected even when every byte looks like
    * a plausible round count. */
@@ -144,7 +153,14 @@ TC_TEST(invalid_arguments)
   munit_assert_int(TC_AES_dynamic_CMAC_final(&mac, (TC_buffer){block, TC_AES_BLOCKLEN}), ==,
                    TC_ERROR);
   munit_assert_int(TC_AES_dynamic_CMAC_init(&mac, (TC_bytes){raw, 16}), ==, TC_OK);
-  munit_assert_int(TC_AES_dynamic_CMAC_init(&mac, (TC_bytes){mac.buffer, 16}), ==, TC_ERROR);
+  {
+    TC_AES_dynamic_CMAC saved;
+    memcpy(&saved, &mac, sizeof saved);
+    munit_assert_int(TC_AES_dynamic_CMAC_init(&mac, (TC_bytes){mac.buffer, 16}), ==, TC_ERROR);
+    munit_assert_memory_equal(sizeof mac, &mac, &saved);
+    munit_assert_int(TC_AES_dynamic_CMAC_init(&mac, (TC_bytes){NULL, SIZE_MAX}), ==, TC_ERROR);
+    munit_assert_true(tc_test_all_zero(&mac, sizeof mac));
+  }
   munit_assert_int(TC_AES_dynamic_CMAC_update(&mac, (TC_bytes){raw, 1}), ==, TC_ERROR);
   return MUNIT_OK;
 }

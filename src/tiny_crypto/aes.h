@@ -81,8 +81,8 @@ struct TC_AES_ctx {
  * (FIPS 197 section 5.2). key must be disjoint from ctx.
  * Returns TC_OK, or TC_ERROR for a NULL argument, a key that overlaps ctx,
  * or, in the runtime S-box profile, a call before TC_AES_init_sbox. A NULL
- * ctx is left alone. Every other failure wipes ctx, so a previous key is
- * unusable after a failed re-init. */
+ * ctx, or a key inside ctx, leaves ctx unchanged. Every other failure wipes
+ * ctx, so a previous key is unusable after a failed re-init. */
 TC_status TC_AES_key_init(struct TC_AES_key_ctx* ctx, TC_bytes key);
 /* Wipe a key schedule. NULL is ignored. */
 void TC_AES_key_ctx_clear(struct TC_AES_key_ctx* ctx);
@@ -95,7 +95,8 @@ void TC_AES_ctx_clear(struct TC_AES_ctx* ctx);
  * context holds no IV afterwards, so CBC, CTR and OFB return TC_ERROR until
  * TC_AES_set_iv loads one. key must be disjoint from ctx.
  * Returns TC_OK, or TC_ERROR under the TC_AES_key_init conditions. A NULL
- * ctx is left alone. Every other failure wipes ctx. */
+ * ctx, or a key inside ctx, leaves ctx unchanged. Every other failure wipes
+ * ctx. */
 TC_status TC_AES_init(struct TC_AES_ctx* ctx, TC_bytes key);
 #endif
 #if TC_ENABLE_AES && TC_AES_CAVP
@@ -264,8 +265,8 @@ struct TC_AES_GCM_ctx {
  * read only during init. Never reuse an IV with the same key (section 8).
  * Returns TC_OK, or TC_ERROR for a NULL argument, an empty or oversized IV,
  * a tag length outside the initializer's set, a key or IV that overlaps ctx,
- * or a key init failure. A NULL ctx is left alone. Every other failure wipes
- * ctx.
+ * or a key init failure. A NULL ctx, or a key or IV inside ctx, leaves ctx
+ * unchanged. Every other failure wipes ctx.
  */
 TC_status TC_AES_GCM_init(struct TC_AES_GCM_ctx* ctx, TC_bytes key, TC_bytes iv, size_t tag_len);
 TC_status TC_AES_GCM_init_short_tag(struct TC_AES_GCM_ctx* ctx, TC_bytes key, TC_bytes iv,
@@ -430,8 +431,8 @@ struct TC_AES_CMAC_ctx {
 #if TC_ENABLE_AES
 /* init keys ctx and derives the subkeys. key is TC_AES_KEYLEN bytes and
  * must be disjoint from ctx. It returns TC_OK, or TC_ERROR for a NULL
- * argument, an overlap or a key init failure. A NULL ctx is left alone, and
- * every other failure leaves ctx wiped.
+ * argument, an overlap or a key init failure. A NULL ctx, or a key inside
+ * ctx, leaves ctx unchanged, and every other failure leaves ctx wiped.
  * set_iv loads the 16-byte chaining value iv, which must be disjoint from
  * ctx. Call it after init, or after an earlier set_iv, and before the first
  * update that carries data. An empty update keeps the state. It returns

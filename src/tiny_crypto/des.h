@@ -129,7 +129,8 @@ void TC_DES_ctx_clear(struct TC_DES_ctx* ctx);
  *        when TC_DES_ENABLE_TDES is set.
  * @return TC_OK, or TC_ERROR for a NULL argument, another key length, a key
  *         that overlaps ctx, or a key refused under TC_DES_REJECT_WEAK_KEYS.
- *         A NULL ctx is left alone. Every other failure wipes ctx, so a
+ *         A NULL ctx, or a key inside ctx, leaves ctx unchanged. Every other
+ *         failure wipes ctx, so a
  *         previous key is unusable after a failed re-init.
  * @note Key parity is ignored. With TC_DES_REJECT_WEAK_KEYS=1 (default 0 for
  *       published vectors) weak and semi-weak component keys and TDEA bundles
@@ -404,8 +405,8 @@ struct TC_DES_CMAC_ctx {
  * TC_DES_KEYLEN_2KEY (K1, K2, K1) or TC_DES_KEYLEN_3KEY, and key must be
  * disjoint from ctx. It returns TC_OK, or TC_ERROR for a NULL argument,
  * another key length, an overlap or a key refused under
- * TC_DES_REJECT_WEAK_KEYS. A NULL ctx is left alone, and every other failure
- * leaves ctx wiped.
+ * TC_DES_REJECT_WEAK_KEYS. A NULL ctx, or a key inside ctx, leaves ctx
+ * unchanged, and every other failure leaves ctx wiped.
  * set_iv loads the 8-byte chaining value iv, which must be disjoint from
  * ctx. Call it after init, or after an earlier set_iv, and before the first
  * update that carries data. An empty update keeps the state. It returns
@@ -483,7 +484,8 @@ struct TC_DES_ISO9797_ctx {
  * 16 bytes, and ALG3_3KEY_EXTENSION takes exactly 24 bytes.
  * Returns TC_OK, or TC_ERROR for a NULL argument, an unknown algorithm or
  * padding, another key length, a key that overlaps ctx or a key refused
- * under TC_DES_REJECT_WEAK_KEYS. A NULL ctx is left alone. */
+ * under TC_DES_REJECT_WEAK_KEYS. A NULL ctx, or a key inside ctx, leaves ctx
+ * unchanged. Every other failure wipes ctx. */
 TC_status TC_DES_ISO9797_init(struct TC_DES_ISO9797_ctx* ctx, TC_DES_ISO9797_algorithm algorithm,
                               TC_DES_ISO9797_padding padding, TC_bytes key);
 /* Absorb msg, which may be NULL when msg_len is 0. Returns TC_OK, or

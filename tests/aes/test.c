@@ -264,6 +264,17 @@ TC_TEST(test_mode_overlap)
   munit_assert_int(TC_AES_set_iv(NULL, (TC_bytes){nist_iv, TC_AES_BLOCKLEN}), ==, TC_ERROR);
   munit_assert_int(TC_AES_set_iv(&ctx, (TC_bytes){nist_ctr_iv, TC_AES_BLOCKLEN}), ==, TC_OK);
   munit_assert_memory_equal(sizeof ctx.iv, ctx.iv, nist_ctr_iv);
+
+  /* A valid key inside the context fails init and leaves the context alone,
+   * because the wipe would destroy the key. An invalid span still wipes. */
+  memcpy(&saved, &ctx, sizeof saved);
+  munit_assert_int(TC_AES_init(&ctx, (TC_bytes){ctx.iv, TC_AES_KEYLEN}), ==, TC_ERROR);
+  munit_assert_memory_equal(sizeof ctx, &ctx, &saved);
+  munit_assert_int(TC_AES_key_init(&ctx.key, (TC_bytes){ctx.key.round_key, TC_AES_KEYLEN}), ==,
+                   TC_ERROR);
+  munit_assert_memory_equal(sizeof ctx, &ctx, &saved);
+  munit_assert_int(TC_AES_init(&ctx, (TC_bytes){NULL, SIZE_MAX}), ==, TC_ERROR);
+  munit_assert_true(tc_test_all_zero(&ctx, sizeof ctx));
   TC_AES_ctx_clear(&ctx);
   return MUNIT_OK;
 }
@@ -987,6 +998,25 @@ TC_TEST(test_gcm)
   munit_assert_int(TC_AES_GCM_init(&ctx, (TC_bytes){vector->key, TC_AES_KEYLEN},
                                    (TC_bytes){vector->iv, vector->iv_len}, vector->tag_len),
                    ==, TC_OK);
+  /* A valid key or nonce inside the context fails init and leaves the
+   * context alone. An invalid span still wipes, so it is checked on a copy. */
+  {
+    struct TC_AES_GCM_ctx saved, scratch;
+    memcpy(&saved, &ctx, sizeof saved);
+    munit_assert_int(TC_AES_GCM_init(&ctx, (TC_bytes){ctx.h, TC_AES_KEYLEN},
+                                     (TC_bytes){vector->iv, vector->iv_len}, vector->tag_len),
+                     ==, TC_ERROR);
+    munit_assert_memory_equal(sizeof ctx, &ctx, &saved);
+    munit_assert_int(TC_AES_GCM_init(&ctx, (TC_bytes){vector->key, TC_AES_KEYLEN},
+                                     (TC_bytes){ctx.j0, vector->iv_len}, vector->tag_len),
+                     ==, TC_ERROR);
+    munit_assert_memory_equal(sizeof ctx, &ctx, &saved);
+    memcpy(&scratch, &ctx, sizeof scratch);
+    munit_assert_int(TC_AES_GCM_init(&scratch, (TC_bytes){NULL, SIZE_MAX},
+                                     (TC_bytes){vector->iv, vector->iv_len}, vector->tag_len),
+                     ==, TC_ERROR);
+    munit_assert_true(tc_test_all_zero(&scratch, sizeof scratch));
+  }
   munit_assert_int(TC_AES_GCM_aad_update(&ctx, (TC_bytes){vector->aad, 5}), ==, TC_OK);
   munit_assert_int(TC_AES_GCM_aad_update(&ctx, (TC_bytes){vector->aad + 5, vector->aad_len - 5}),
                    ==, TC_OK);

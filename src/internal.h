@@ -74,6 +74,17 @@ static inline int tc_internal_span_valid(const void* data, size_t length)
   return (data != NULL || length == 0) && length <= UINTPTR_MAX - (uintptr_t)data;
 }
 
+/* Init overlap rule for every keyed context. An init input that is a valid
+ * span inside the context fails init without the wipe, because the wipe
+ * would destroy the caller's input. Every other init failure wipes the
+ * context. An invalid span is never judged an overlap. */
+static inline int tc_internal_init_input_inside(const void* ctx, size_t ctx_size, const void* data,
+                                                size_t length)
+{
+  return tc_internal_span_valid(data, length) &&
+         !tc_internal_ranges_disjoint(ctx, ctx_size, data, length);
+}
+
 /* Storage plan check for an operation that writes several regions. Every span
  * must be valid, the writable spans pairwise disjoint, and each writable span
  * disjoint from every input. Inputs may overlap one another. Pass the same

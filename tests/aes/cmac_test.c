@@ -391,19 +391,26 @@ TC_TEST(test_cmac_streaming)
   TC_AES_CMAC_ctx_clear(&ctx);
   TC_AES_CMAC_ctx_clear(NULL);
 
-  /* A key stored anywhere inside the context overlaps it. Init must reject
-   * it before clearing the context, so it never MACs with a wiped key. */
+  /* A valid key inside the context fails init and leaves the context alone,
+   * because the wipe would destroy the key. It never MACs with a wiped key.
+   * An invalid span still wipes. */
   {
     uint8_t* const staged_k1 = (uint8_t*)&ctx + offsetof(struct TC_AES_CMAC_ctx, k1);
     uint8_t* const staged_mac = (uint8_t*)&ctx + offsetof(struct TC_AES_CMAC_ctx, mac);
+    struct TC_AES_CMAC_ctx saved;
 
     memcpy(staged_k1, key, sizeof key);
+    memcpy(&saved, &ctx, sizeof saved);
     munit_assert_int(TC_AES_CMAC_init(&ctx, (TC_bytes){staged_k1, TC_AES_KEYLEN}), ==, TC_ERROR);
-    munit_assert_int(ctx.active, ==, 0);
+    munit_assert_memory_equal(sizeof ctx, &ctx, &saved);
     munit_assert_int(TC_AES_CMAC_update(&ctx, (TC_bytes){msg, 1}), ==, TC_ERROR);
+    munit_assert_int(TC_AES_CMAC_init(&ctx, (TC_bytes){key, TC_AES_KEYLEN}), ==, TC_OK);
     memcpy(staged_mac, key, sizeof key);
+    memcpy(&saved, &ctx, sizeof saved);
     munit_assert_int(TC_AES_CMAC_init(&ctx, (TC_bytes){staged_mac, TC_AES_KEYLEN}), ==, TC_ERROR);
-    munit_assert_int(TC_AES_CMAC_final(&ctx, (TC_buffer){tag, TC_AES_CMAC_TAG_MAX}), ==, TC_ERROR);
+    munit_assert_memory_equal(sizeof ctx, &ctx, &saved);
+    munit_assert_int(TC_AES_CMAC_init(&ctx, (TC_bytes){NULL, SIZE_MAX}), ==, TC_ERROR);
+    munit_assert_true(tc_test_all_zero(&ctx, sizeof ctx));
   }
 
   /* Message bytes inside the context change while the MAC reads them, and a

@@ -159,9 +159,10 @@ typedef struct {
  * rules, or a nonce that is present when unused or too short.
  * TC_DRBG_UNSUPPORTED reports a mechanism or hash compiled out.
  * TC_DRBG_ENTROPY and TC_DRBG_ERROR report a failed source or primitive.
- * drbg may hold a previous instantiation, which is replaced. A NULL drbg is
- * left alone. On every other failure the whole context is wiped and left
- * uninstantiated, including on argument errors. */
+ * drbg may hold a previous instantiation, which is replaced. A NULL drbg, or
+ * a config, nonce or personalization inside drbg, leaves drbg unchanged. On
+ * every other failure the whole context is wiped and left uninstantiated,
+ * including on argument errors. */
 TC_DRBG_result TC_DRBG_instantiate(TC_DRBG* drbg, const TC_DRBG_config* config,
                                    TC_random_source entropy, TC_bytes nonce,
                                    TC_bytes personalization);

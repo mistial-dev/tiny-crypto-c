@@ -51,12 +51,10 @@ static int tc_des_cmac_schedule(TC_bytes key, TC_DES_key_bundle* keys, uint8_t* 
 
 TC_status TC_DES_CMAC_init(struct TC_DES_CMAC_ctx* ctx, TC_bytes key)
 {
-  if (ctx == NULL)
+  if (ctx == NULL || tc_internal_init_input_inside(ctx, sizeof *ctx, key.data, key.length))
     return TC_ERROR;
-  /* Check overlap before clearing, which would wipe a key staged in ctx. */
-  const int disjoint = tc_internal_ranges_disjoint(ctx, sizeof *ctx, key.data, key.length);
   TC_DES_CMAC_ctx_clear(ctx);
-  if (!disjoint || !tc_des_cmac_schedule(key, &ctx->keys, &ctx->triple))
+  if (!tc_des_cmac_schedule(key, &ctx->keys, &ctx->triple))
     return TC_ERROR;
   tc_des_block_key mac_key;
   const tc_block_cipher cipher = tc_des_cmac_cipher(ctx, &mac_key);
@@ -195,14 +193,10 @@ static int tc_des_iso9797_padding_known(TC_DES_ISO9797_padding padding)
 TC_status TC_DES_ISO9797_init(struct TC_DES_ISO9797_ctx* ctx, TC_DES_ISO9797_algorithm algorithm,
                               TC_DES_ISO9797_padding padding, TC_bytes key)
 {
-  if (ctx == NULL)
-    return TC_ERROR;
-  /* A valid key that overlaps the context leaves it alone, as for TC_DES_init. */
-  const int key_valid = tc_internal_span_valid(key.data, key.length);
-  if (key_valid && !tc_internal_ranges_disjoint(ctx, sizeof(*ctx), key.data, key.length))
+  if (ctx == NULL || tc_internal_init_input_inside(ctx, sizeof(*ctx), key.data, key.length))
     return TC_ERROR;
   TC_DES_ISO9797_ctx_clear(ctx);
-  if (!key_valid ||
+  if (!tc_internal_span_valid(key.data, key.length) ||
       (algorithm != TC_DES_ISO9797_ALG1 && algorithm != TC_DES_ISO9797_ALG3 &&
        algorithm != TC_DES_ISO9797_ALG3_3KEY_EXTENSION) ||
       !tc_des_iso9797_padding_known(padding) ||

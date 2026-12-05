@@ -29,11 +29,10 @@ static TC_status tc_aes_cmac_final(const uint8_t* key, uint8_t rounds, uint8_t m
 #if TC_AES_ENABLE_DYNAMIC
 TC_status TC_AES_dynamic_CMAC_init(TC_AES_dynamic_CMAC* ctx, TC_bytes key)
 {
-  if (!ctx)
+  if (!ctx || tc_internal_init_input_inside(ctx, sizeof *ctx, key.data, key.length))
     return TC_ERROR;
-  const int disjoint = tc_internal_ranges_disjoint(ctx, sizeof *ctx, key.data, key.length);
   TC_AES_dynamic_CMAC_clear(ctx);
-  if (!disjoint || TC_AES_dynamic_key_init(&ctx->key, key) != TC_OK)
+  if (TC_AES_dynamic_key_init(&ctx->key, key) != TC_OK)
     return TC_ERROR;
   if (tc_aes_cmac_generate_subkey(ctx->key.round_key, ctx->key.rounds, ctx->k1) != TC_OK) {
     TC_AES_dynamic_CMAC_clear(ctx);
@@ -115,14 +114,12 @@ TC_status TC_AES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag)
 
 TC_status TC_AES_CMAC_init(struct TC_AES_CMAC_ctx* ctx, TC_bytes key)
 {
-  if (!ctx)
-    return TC_ERROR;
   /* Check the whole context before clearing it. Clearing first would wipe a
    * key staged in k1, mac or buf and then key the context with zeros. */
-  const int disjoint = key.length == TC_AES_KEYLEN &&
-                       tc_internal_ranges_disjoint(ctx, sizeof *ctx, key.data, key.length);
+  if (!ctx || tc_internal_init_input_inside(ctx, sizeof *ctx, key.data, key.length))
+    return TC_ERROR;
   TC_AES_CMAC_ctx_clear(ctx);
-  if (!disjoint || TC_AES_key_init(&ctx->key, key) != TC_OK)
+  if (TC_AES_key_init(&ctx->key, key) != TC_OK)
     return TC_ERROR;
   if (tc_aes_cmac_generate_subkey(ctx->key.round_key, TC_AES_FIXED_ROUNDS, ctx->k1) != TC_OK) {
     TC_AES_CMAC_ctx_clear(ctx);
