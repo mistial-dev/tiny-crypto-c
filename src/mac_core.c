@@ -18,6 +18,7 @@ void tc_mac_gf_double(uint8_t* output, const uint8_t* input, size_t block_size, 
   output[block_size - 1] ^= (uint8_t)(reduction & (uint8_t)(0u - carry));
 }
 
+#if TC_ENABLE_AES && TC_AES_ENABLE_EAX_PRIME
 void tc_mac_gf_double_reversed(uint8_t* output, const uint8_t* input, size_t block_size,
                                uint8_t reduction)
 {
@@ -29,13 +30,18 @@ void tc_mac_gf_double_reversed(uint8_t* output, const uint8_t* input, size_t blo
   }
   output[0] ^= (uint8_t)(reduction & (uint8_t)(0u - carry));
 }
+#endif
 
 static void tc_mac_double(uint8_t* output, const uint8_t* input, size_t width, uint8_t reduction,
                           int reversed)
 {
+#if TC_ENABLE_AES && TC_AES_ENABLE_EAX_PRIME
   if (reversed)
     tc_mac_gf_double_reversed(output, input, width, reduction);
   else
+#else
+  (void)reversed;
+#endif
     tc_mac_gf_double(output, input, width, reduction);
 }
 
@@ -60,8 +66,7 @@ TC_status tc_mac_derive_subkeys(const tc_block_cipher* cipher, uint8_t reduction
 
 TC_status tc_mac_cbc_block(const tc_block_cipher* cipher, uint8_t* mac, const uint8_t* block)
 {
-  for (size_t i = 0; i < cipher->block_size; ++i)
-    mac[i] ^= block[i];
+  tc_internal_xor(mac, block, cipher->block_size);
   return cipher->encrypt(cipher->key, mac);
 }
 
@@ -98,6 +103,7 @@ TC_status tc_mac_cbc_update(const tc_block_cipher* cipher, uint8_t* mac, uint8_t
   return TC_OK;
 }
 
+#if (TC_ENABLE_AES && TC_AES_ENABLE_CCM) || (TC_ENABLE_DRBG && TC_DRBG_ENABLE_CTR)
 TC_status tc_mac_cbc_pad(const tc_block_cipher* cipher, uint8_t* mac, uint8_t* block, uint8_t* used)
 {
   if (*used) {
@@ -109,6 +115,7 @@ TC_status tc_mac_cbc_pad(const tc_block_cipher* cipher, uint8_t* mac, uint8_t* b
   }
   return TC_OK;
 }
+#endif
 
 TC_status tc_mac_cmac_final(const tc_block_cipher* cipher, uint8_t* mac, uint8_t* block,
                             uint8_t used, const tc_mac_subkey* subkey, uint8_t* tag)
@@ -122,8 +129,7 @@ TC_status tc_mac_cmac_final(const tc_block_cipher* cipher, uint8_t* mac, uint8_t
     tc_mac_double(k2, subkey->k1, width, subkey->reduction, subkey->reversed);
     last_subkey = k2;
   }
-  for (size_t i = 0; i < width; ++i)
-    block[i] ^= last_subkey[i];
+  tc_internal_xor(block, last_subkey, width);
   const TC_status status = tc_mac_cbc_block(cipher, mac, block);
   if (status == TC_OK)
     memcpy(tag, mac, width);

@@ -458,14 +458,8 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
 
   tc_des_final_permutation(&L, &R);
 
-  buf[0] = (uint8_t)(R >> 24);
-  buf[1] = (uint8_t)(R >> 16);
-  buf[2] = (uint8_t)(R >> 8);
-  buf[3] = (uint8_t)(R);
-  buf[4] = (uint8_t)(L >> 24);
-  buf[5] = (uint8_t)(L >> 16);
-  buf[6] = (uint8_t)(L >> 8);
-  buf[7] = (uint8_t)(L);
+  tc_internal_store_be32(buf, R);
+  tc_internal_store_be32(buf + 4, L);
 
   TC_secure_zero(&L, sizeof L);
   TC_secure_zero(&R, sizeof R);

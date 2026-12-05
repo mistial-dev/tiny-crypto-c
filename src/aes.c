@@ -445,12 +445,7 @@ TC_status TC_AES_set_iv(struct TC_AES_ctx* ctx, TC_bytes iv)
 /* Add the selected round key to the state. */
 static void tc_aes_add_round_key(uint8_t round, state_t* state, const uint8_t* round_key)
 {
-  uint8_t i, j;
-  for (i = 0; i < 4; ++i) {
-    for (j = 0; j < 4; ++j) {
-      (*state)[i][j] ^= round_key[(round * Nb * 4) + (i * Nb) + j];
-    }
-  }
+  tc_internal_xor(&(*state)[0][0], round_key + (size_t)round * Nb * 4u, 16u);
 }
 
 static void tc_aes_sub_bytes(state_t* state)
@@ -543,31 +538,17 @@ static void tc_aes_inverse_mix_columns(state_t* state)
 {
   uint8_t i;
   for (i = 0; i < 4; ++i) {
-    uint8_t a = (*state)[i][0];
-    uint8_t b = (*state)[i][1];
-    uint8_t c = (*state)[i][2];
-    uint8_t d = (*state)[i][3];
-    const uint8_t ac4 = tc_aes_xtime(tc_aes_xtime((uint8_t)(a ^ c)));
-    const uint8_t bd4 = tc_aes_xtime(tc_aes_xtime((uint8_t)(b ^ d)));
-    uint8_t all;
-    uint8_t adjacent;
+    const uint8_t ac4 = tc_aes_xtime(tc_aes_xtime((uint8_t)((*state)[i][0] ^ (*state)[i][2])));
+    const uint8_t bd4 = tc_aes_xtime(tc_aes_xtime((uint8_t)((*state)[i][1] ^ (*state)[i][3])));
 
     /* Pre-whitening by 4*(a^c) and 4*(b^d), then applying the forward
      * transform, is algebraically equal to InvMixColumns. */
-    a ^= ac4;
-    c ^= ac4;
-    b ^= bd4;
-    d ^= bd4;
-    all = (uint8_t)(a ^ b ^ c ^ d);
-    adjacent = tc_aes_xtime((uint8_t)(a ^ b));
-    (*state)[i][0] = (uint8_t)(a ^ adjacent ^ all);
-    adjacent = tc_aes_xtime((uint8_t)(b ^ c));
-    (*state)[i][1] = (uint8_t)(b ^ adjacent ^ all);
-    adjacent = tc_aes_xtime((uint8_t)(c ^ d));
-    (*state)[i][2] = (uint8_t)(c ^ adjacent ^ all);
-    adjacent = tc_aes_xtime((uint8_t)(d ^ a));
-    (*state)[i][3] = (uint8_t)(d ^ adjacent ^ all);
+    (*state)[i][0] ^= ac4;
+    (*state)[i][2] ^= ac4;
+    (*state)[i][1] ^= bd4;
+    (*state)[i][3] ^= bd4;
   }
+  tc_aes_mix_columns(state);
 }
 
 static void tc_aes_inverse_sub_bytes(state_t* state)

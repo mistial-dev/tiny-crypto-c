@@ -87,6 +87,7 @@ void tc_hash_store_be32_words(uint8_t* digest, const void* state, size_t words)
     tc_internal_store_be32(digest + 4u * i, value[i]);
 }
 
+#if TC_ENABLE_SHA384 || TC_ENABLE_SHA512
 void tc_hash_store_be64_words(uint8_t* digest, const void* state, size_t words)
 {
   const uint64_t* value = (const uint64_t*)state;
@@ -94,7 +95,9 @@ void tc_hash_store_be64_words(uint8_t* digest, const void* state, size_t words)
   for (i = 0; i < words; ++i)
     tc_internal_store_be64(digest + 8u * i, value[i]);
 }
+#endif
 
+#if TC_ENABLE_MD5
 void tc_hash_store_le32_words(uint8_t* digest, const void* state, size_t words)
 {
   const uint32_t* value = (const uint32_t*)state;
@@ -103,6 +106,7 @@ void tc_hash_store_le32_words(uint8_t* digest, const void* state, size_t words)
     for (byte = 0; byte < 4; ++byte)
       digest[4u * i + byte] = (uint8_t)(value[i] >> (8u * byte));
 }
+#endif
 
 /*****************************************************************************/
 /* Hash operations on a view                                                 */
