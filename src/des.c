@@ -411,7 +411,8 @@ static uint32_t tc_des_round(const uint8_t inputs[8], uint32_t variables[6], uin
 }
 #endif
 
-/* Single DES block cipher core. Every stack array is wiped once before return. */
+/* Single DES block cipher core. Every key-dependent temporary is wiped once
+ * before return. L and R end as the output block and need no wipe. */
 void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
 {
   uint32_t L = tc_internal_load_be32(buf);
@@ -473,7 +474,10 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
   tc_internal_store_be32(buf, R);
   tc_internal_store_be32(buf + 4, L);
 
-#if TC_DES_SBOX_MODE != TC_DES_SBOX_MODE_FAST
+  TC_secure_zero(&f_res, sizeof f_res);
+#if TC_DES_SBOX_MODE == TC_DES_SBOX_MODE_FAST
+  TC_secure_zero(&t, sizeof t);
+#else
   TC_secure_zero(sk8, sizeof sk8);
   TC_secure_zero(b, sizeof b);
   TC_secure_zero(variables, sizeof variables);
