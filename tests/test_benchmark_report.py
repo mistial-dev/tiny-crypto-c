@@ -161,10 +161,10 @@ class ResourceTests(unittest.TestCase):
                     return "12.3.1\n"
                 return report.SDK_REVISION + "\n" if "rev-parse" in command else ""
 
-            environment = {"PLATFORMIO_CORE_DIR": str(root / "core"),
-                           "PICO_SDK_PATH": "", "CFLAGS": "-O3"}
+            environment = {"PLATFORMIO_CORE_DIR": str(root / "core"), "PICO_SDK_PATH": "",
+                           "PICO_TOOLCHAIN_PATH": "", "CFLAGS": "-O3"}
             with patch.object(report, "ROOT", root), patch.object(report, "run", fake_run), \
-                    patch.dict(report.os.environ, environment, clear=True):
+                    patch.dict(report.os.environ, environment):
                 toolchain, env = report.pico_environment()
             self.assertEqual(toolchain, compiler.parent)
             self.assertEqual(env["PICO_SDK_PATH"], str(sdk.resolve()))
@@ -173,7 +173,7 @@ class ResourceTests(unittest.TestCase):
             self.assertIn([str(compiler), "-dumpfullversion"], calls)
             self.assertEqual(sorted(p.name for p in root.iterdir()), ["build-tools", "core"])
             with patch.object(report, "ROOT", root / "elsewhere"), \
-                    patch.dict(report.os.environ, environment, clear=True), \
+                    patch.dict(report.os.environ, environment), \
                     self.assertRaisesRegex(ValueError, "build-tools/pico-sdk"):
                 report.pico_environment()
 

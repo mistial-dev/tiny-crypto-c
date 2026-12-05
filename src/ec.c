@@ -876,6 +876,8 @@ static TC_status tc_rfc6979_init(tc_rfc6979* state, const tc_hash_algorithm_info
   state->digest_length = digest.length;
   memset(state->value, 1, state->digest_length);
   uint8_t reduced[TC_EC_MAX_BYTES];
+  if (bytes > sizeof reduced)
+    return TC_ERROR;
   tc_rfc6979_digest_octets(bytes, digest, reduced, workspace);
   TC_status status = tc_rfc6979_reseed(state, 0, private_key, (TC_bytes){reduced, bytes});
   if (status == TC_OK)
