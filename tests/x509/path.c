@@ -323,10 +323,37 @@ TC_TEST(policy_controls)
   munit_assert_size(counters.mapping, ==, 5);
   munit_assert_size(counters.any, ==, 5);
   controls = saved;
+  /* A summary that fails part way is wiped, so no earlier field survives. */
+  {
+    TC_X509_extension_summary summary;
+    memset(&summary, 0x5a, sizeof summary);
+    work = 1000;
+    munit_assert_int(tc_x509_extensions_summarize(&certificate, &limits, &work, &summary), ==,
+                     TC_TLV_OK);
+    munit_assert_uint8(summary.ready, ==, 1);
+    uint8_t twice[sizeof extensions];
+    memcpy(twice, extensions, sizeof extensions);
+    twice[21] = 36; /* second extension becomes another policyConstraints */
+    certificate.extensions.data = twice;
+    memset(&summary, 0x5a, sizeof summary);
+    work = 1000;
+    munit_assert_int(tc_x509_extensions_summarize(&certificate, &limits, &work, &summary), ==,
+                     TC_TLV_INVALID);
+    munit_assert_true(tc_test_all_zero(&summary, sizeof summary));
+    certificate.extensions.data = extensions;
+  }
   extensions[30] = 0xff;
   work = 1000;
   munit_assert_int(read_controls(&certificate, &limits, &work, &controls), ==, TC_TLV_INVALID);
   munit_assert_memory_equal(sizeof controls, &controls, &saved);
+  {
+    TC_X509_extension_summary summary;
+    memset(&summary, 0x5a, sizeof summary);
+    work = 1000;
+    munit_assert_int(tc_x509_extensions_summarize(&certificate, &limits, &work, &summary), ==,
+                     TC_TLV_INVALID);
+    munit_assert_true(tc_test_all_zero(&summary, sizeof summary));
+  }
   certificate.extensions.data = NULL;
   certificate.extensions.length = 0;
   work = 1000;

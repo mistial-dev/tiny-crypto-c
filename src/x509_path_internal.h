@@ -107,8 +107,8 @@ static inline int tc_x509_summary_critical(const TC_X509_extension_summary* summ
  * extension returns TC_TLV_INVALID. basicConstraints, keyUsage,
  * policyConstraints and inhibitAnyPolicy are decoded into the summary, and
  * the remaining values stay as spans borrowed from the certificate DER.
- * Extension parsing charges work through tc_pki_extension_next. out changes
- * only on TC_TLV_OK. */
+ * Extension parsing charges work through tc_pki_extension_next. On failure
+ * out is all zero, so ready is 0 and no partial field remains. */
 TC_TLV_result tc_x509_extensions_summarize(const TC_X509_certificate* certificate,
                                            const TC_TLV_limits* limits, size_t* work,
                                            TC_X509_extension_summary* out);
