@@ -243,8 +243,13 @@ static TC_X509_signature_result native_verify(void* context, const TC_bytes* mes
     return TC_X509_SIGNATURE_UNSUPPORTED;
   if (tc_pki_work_charge(work, workspace->signature_work) != TC_TLV_OK)
     return TC_X509_SIGNATURE_LIMIT;
-  if (tc_hash_digest_parts(selected.hash, message, count, digest, &hash_workspace) != TC_OK)
+  const TC_status hashed =
+      tc_hash_digest_parts(selected.hash, message, count, digest, &hash_workspace);
+  TC_secure_zero(&hash_workspace, sizeof hash_workspace);
+  if (hashed != TC_OK) {
+    TC_secure_zero(digest, sizeof digest);
     return TC_X509_SIGNATURE_ERROR;
+  }
   const digest_check check = {&selected,
                               key,
                               {digest, hash.digest_length},

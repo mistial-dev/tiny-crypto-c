@@ -244,6 +244,8 @@ TC_PIV_result TC_PIV_card_check(const TC_PIV_card_check_request* request,
   tc_piv_check_discovery(&run);
   tc_piv_check_secure_messaging(&run);
   copy_matches(&run);
+  TC_secure_zero(&workspace->gzip, sizeof workspace->gzip);
+  TC_secure_zero(&workspace->point, sizeof workspace->point);
   if (run.result != TC_PIV_OK) {
     TC_secure_zero(out, sizeof *out);
     return run.result;

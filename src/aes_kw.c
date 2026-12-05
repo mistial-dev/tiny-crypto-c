@@ -163,7 +163,8 @@ static int tc_aes_kw_length_ok(size_t length, size_t min, uint64_t max, size_t a
 
 static int tc_aes_kw_kek_ok(TC_bytes kek)
 {
-  return kek.data != NULL && TC_AES_KW_KEK_LENGTH_SUPPORTED(kek.length);
+  return kek.data != NULL && TC_AES_KW_KEK_LENGTH_SUPPORTED(kek.length) &&
+         tc_internal_span_valid(kek.data, kek.length);
 }
 
 /* Wrap arguments. KW takes 16.. semiblock-aligned key data (Table 1) and
@@ -172,7 +173,9 @@ static int tc_aes_kw_kek_ok(TC_bytes kek)
 static int tc_aes_kw_wrap_args_ok(TC_bytes kek, TC_bytes key_data, TC_buffer wrapped, int padded)
 {
   size_t wrapped_length;
-  if (!tc_aes_kw_kek_ok(kek) || key_data.data == NULL || wrapped.data == NULL)
+  if (!tc_aes_kw_kek_ok(kek) || key_data.data == NULL || wrapped.data == NULL ||
+      !tc_internal_span_valid(key_data.data, key_data.length) ||
+      !tc_internal_span_valid(wrapped.data, wrapped.capacity))
     return 0;
   if (padded) {
     if (!tc_aes_kw_length_ok(key_data.length, 1u, TC_AES_KWP_MAX_KEY_DATA_BYTES, 1u) ||
@@ -196,6 +199,8 @@ static int tc_aes_kw_unwrap_args_ok(TC_bytes kek, TC_bytes wrapped, TC_buffer ke
   const size_t min = (padded ? 2u : 3u) * TC_AES_KW_SEMIBLOCK;
   const uint64_t max = padded ? TC_AES_KWP_MAX_WRAPPED_BYTES : TC_AES_KW_MAX_WRAPPED_BYTES;
   return tc_aes_kw_kek_ok(kek) && wrapped.data != NULL && key_data.data != NULL &&
+         tc_internal_span_valid(wrapped.data, wrapped.length) &&
+         tc_internal_span_valid(key_data.data, key_data.capacity) &&
          tc_aes_kw_length_ok(wrapped.length, min, max, TC_AES_KW_SEMIBLOCK) &&
          key_data.capacity >= wrapped.length - TC_AES_KW_SEMIBLOCK;
 }

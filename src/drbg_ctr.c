@@ -87,9 +87,12 @@ static int bcc(const tc_block_cipher* cipher, uint32_t index, const uint8_t head
 static TC_DRBG_result block_cipher_df(TC_DRBG* drbg, const TC_bytes* parts, size_t count,
                                       uint8_t* out)
 {
+  static const uint8_t df_key[32] = {0,  1,  2,  3,  4,  5,  6,  7,  8,  9,  10,
+                                     11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+                                     22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
   const size_t seed_bytes = drbg->seed_bytes, key_bytes = drbg->key_bytes;
   const size_t input_length = tc_drbg_parts_length(parts, count);
-  uint8_t key[32], header[8], temp[MAX_SEED];
+  uint8_t header[8], temp[MAX_SEED];
   tc_aes_block_key mac_key;
   tc_block_cipher cipher;
   size_t offset;
@@ -99,9 +102,7 @@ static TC_DRBG_result block_cipher_df(TC_DRBG* drbg, const TC_bytes* parts, size
   int ok = 1;
 
   /* Step 8: K = leftmost keylen bits of 0x00 0x01 ... 0x1F. */
-  for (offset = 0; offset < sizeof key; ++offset)
-    key[offset] = (uint8_t)offset;
-  ok = ok && TC_AES_dynamic_key_init(&drbg->scratch.df_key, (TC_bytes){key, key_bytes}) == TC_OK;
+  ok = ok && TC_AES_dynamic_key_init(&drbg->scratch.df_key, (TC_bytes){df_key, key_bytes}) == TC_OK;
   tc_internal_store_be32(header, (uint32_t)input_length);
   tc_internal_store_be32(header + 4, (uint32_t)seed_bytes);
   mac_key.round_key = drbg->scratch.df_key.round_key;
@@ -120,7 +121,6 @@ static TC_DRBG_result block_cipher_df(TC_DRBG* drbg, const TC_bytes* parts, size
     ok = encrypt(&drbg->scratch.df_key, temp);
     memcpy(out + offset, temp, seed_bytes - offset < BLOCK ? seed_bytes - offset : BLOCK);
   }
-  TC_secure_zero(key, sizeof key);
   TC_secure_zero(temp, sizeof temp);
   TC_secure_zero(&drbg->scratch.df_key, sizeof drbg->scratch.df_key);
   return ok ? TC_DRBG_OK : TC_DRBG_ERROR;
