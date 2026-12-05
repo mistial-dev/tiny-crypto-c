@@ -116,6 +116,19 @@ static TC_TLV_result feed(TC_TLV_stream* s, const uint8_t* data, size_t length, 
       ++s->offset;
       continue;
     }
+    /* Fast path for contiguous headers: parse directly from data instead of
+     * copying and re-parsing one byte at a time. */
+    if (!s->used && data[p] != 0) {
+      const size_t avail = length - p;
+      const size_t max_hdr = avail < sizeof s->header ? avail : sizeof s->header;
+      result = tc_tlv_header_parse(data + p, max_hdr, s->profile, s->limits.max_value, &h);
+      if (result == TC_TLV_OK && h.header_length <= ceiling - s->offset) {
+        p += h.header_length;
+        s->offset += h.header_length;
+        s->used = (uint8_t)h.header_length;
+        goto parsed_header;
+      }
+    }
     if (s->used == sizeof s->header)
       return fail(s, TC_TLV_LIMIT);
     s->header[s->used++] = data[p++];
@@ -148,6 +161,7 @@ static TC_TLV_result feed(TC_TLV_stream* s, const uint8_t* data, size_t length, 
       continue;
     if (result != TC_TLV_OK)
       return fail(s, result);
+  parsed_header:
     if (s->elements >= s->limits.max_elements)
       return fail(s, TC_TLV_LIMIT);
     if (h.length > ceiling - s->offset)

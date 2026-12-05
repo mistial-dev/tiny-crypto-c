@@ -27,17 +27,35 @@ enum {
 };
 
 /* Cheap public-candidate filtering avoids almost all expensive strong tests.
- * The residues use constant-time reduction because an accepted candidate
- * becomes a secret prime. A rejected candidate is discarded. */
+ * Small primes are grouped into 32-bit products < 2^31 so each group needs
+ * only one constant-time full-candidate reduction. */
 static int tc_rsa_keygen_candidate_filter(const uint8_t* candidate, size_t length)
 {
-  static const uint8_t primes[] = {
-      3,   5,   7,   11,  13,  17,  19,  23,  29,  31,  37,  41,  43,  47,  53,  59,  61,  67,
-      71,  73,  79,  83,  89,  97,  101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157,
-      163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223, 227, 229, 233, 239, 241, 251};
-  for (size_t i = 0; i < sizeof primes; ++i)
-    if (tc_mp_mod_u32_be(candidate, length, primes[i]) == 0)
-      return 0;
+  static const struct {
+    uint32_t product;
+    uint8_t count;
+    uint8_t primes[8];
+  } groups[] = {
+      {UINT32_C(111546435), 8, {3, 5, 7, 11, 13, 17, 19, 23}},
+      {UINT32_C(58642669), 5, {29, 31, 37, 41, 43, 0, 0, 0}},
+      {UINT32_C(600662303), 5, {47, 53, 59, 61, 67, 0, 0, 0}},
+      {UINT32_C(33984931), 4, {71, 73, 79, 83, 0, 0, 0, 0}},
+      {UINT32_C(89809099), 4, {89, 97, 101, 103, 0, 0, 0, 0}},
+      {UINT32_C(167375713), 4, {107, 109, 113, 127, 0, 0, 0, 0}},
+      {UINT32_C(371700317), 4, {131, 137, 139, 149, 0, 0, 0, 0}},
+      {UINT32_C(645328247), 4, {151, 157, 163, 167, 0, 0, 0, 0}},
+      {UINT32_C(1070560157), 4, {173, 179, 181, 191, 0, 0, 0, 0}},
+      {UINT32_C(1596463769), 4, {193, 197, 199, 211, 0, 0, 0, 0}},
+      {UINT32_C(11592209), 3, {223, 227, 229, 0, 0, 0, 0, 0}},
+      {UINT32_C(13420567), 3, {233, 239, 241, 0, 0, 0, 0, 0}},
+      {UINT32_C(251), 1, {251, 0, 0, 0, 0, 0, 0, 0}},
+  };
+  for (size_t g = 0; g < sizeof groups / sizeof *groups; ++g) {
+    const uint32_t rem = tc_mp_mod_u32_be(candidate, length, groups[g].product);
+    for (size_t i = 0; i < groups[g].count; ++i)
+      if (rem % groups[g].primes[i] == 0)
+        return 0;
+  }
   /* FIPS 186-5 A.1.1 2(a): p - 1 is coprime to the prime e, so p mod e != 1. */
   return tc_mp_mod_u32_be(candidate, length, TC_RSA_KEYGEN_PUBLIC_EXPONENT) != 1;
 }
