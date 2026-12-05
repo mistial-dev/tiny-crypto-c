@@ -32,12 +32,19 @@ TC_GZIP_result tc_inflate_bits_read(tc_inflate_bits* bits, unsigned count, unsig
 TC_GZIP_result tc_inflate_symbol(tc_inflate_bits* bits, const TC_GZIP_tree* tree, unsigned* out)
 {
   unsigned code = 0, first = 0, index = 0;
-  /* Canonical codes of each length form a consecutive interval. */
+  /* Canonical codes of each length form a consecutive interval. Inline the
+   * 1-bit read path to avoid an external call per Huffman bit. */
   for (unsigned length = 1; length <= TC_GZIP_CODE_BITS; ++length) {
-    unsigned bit;
-    TC_GZIP_result result = tc_inflate_bits_read(bits, 1, &bit);
-    if (result != TC_GZIP_OK)
-      return result;
+    if (!*bits->work)
+      return TC_GZIP_LIMIT;
+    --*bits->work;
+    if (bits->offset == bits->input.length)
+      return TC_GZIP_INVALID;
+    const unsigned bit = (bits->input.data[bits->offset] >> bits->bit) & 1u;
+    if (++bits->bit == 8) {
+      bits->bit = 0;
+      ++bits->offset;
+    }
     code = (code << 1) | bit;
     if (code >= first && code - first < tree->counts[length]) {
       *out = tree->symbols[index + code - first];

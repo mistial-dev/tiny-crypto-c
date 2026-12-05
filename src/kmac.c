@@ -71,13 +71,17 @@ static void tc_kmac_permute(uint64_t* a)
 #else
     x = 1;
     y = 0;
-    for (i = 0; i < 24; ++i) {
-      j = y;
-      y = (2 * x + 3 * y) % 5;
-      x = j;
-      d = a[x + 5 * y];
-      a[x + 5 * y] = tc_kmac_rotate(t, ((i + 1) * (i + 2) / 2) % 64);
-      t = d;
+    {
+      unsigned rot = 0;
+      for (i = 0; i < 24; ++i) {
+        j = y;
+        y = (2 * x + 3 * y) % 5;
+        x = j;
+        rot = (rot + i + 1) & 63u;
+        d = a[x + 5 * y];
+        a[x + 5 * y] = tc_kmac_rotate(t, rot);
+        t = d;
+      }
     }
 #endif
     for (y = 0; y < 25; y += 5) {
@@ -132,8 +136,10 @@ static void tc_kmac_encode(struct TC_KMAC256_ctx* ctx, uint64_t value, int right
 
 static void tc_kmac_pad(struct TC_KMAC256_ctx* ctx)
 {
-  while (ctx->position)
-    tc_kmac_byte(ctx, 0);
+  if (ctx->position) {
+    tc_kmac_permute(ctx->state);
+    ctx->position = 0;
+  }
 }
 
 static int tc_kmac_length(size_t len)

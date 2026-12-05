@@ -36,7 +36,12 @@ static void tc_aes_gcm_multiply_x(uint8_t value[TC_AES_BLOCKLEN])
   }
   value[0] ^= (uint8_t)(0xe1u & (uint8_t)(0u - carry));
 }
+#endif
 
+#if (TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_BITWISE) ||                                    \
+    (TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_AUTO &&                                        \
+     (!TC_AES_WIDE_OPS || !defined(UINT64_MAX))) ||                                                \
+    (TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_WIDE && !defined(UINT64_MAX))
 /* Constant-time bytewise multiplication in GF(2^128). */
 static void tc_aes_gcm_multiply_bitwise(uint8_t* result, const uint8_t* left, const uint8_t* right)
 {
@@ -90,16 +95,26 @@ static void tc_aes_gcm_multiply_wide(uint8_t* result, const uint8_t* left, const
 #endif
 
 #if TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_FAST_TABLE
+/* Shoup 4-bit reduction table for GF(2^128) with R = 0xe1 || 0^120. */
+static const uint16_t tc_aes_gcm_reduce4[16] = {
+    0x0000u, 0x1c20u, 0x3840u, 0x2460u, 0x7080u, 0x6ca0u, 0x48c0u, 0x54e0u,
+    0xe100u, 0xfd20u, 0xd940u, 0xc560u, 0x9180u, 0x8da0u, 0xa9c0u, 0xb5e0u};
+
 void tc_aes_gcm_init_table(struct TC_AES_GCM_ctx* ctx)
 {
-  uint8_t input[TC_AES_BLOCKLEN] = {0};
-  uint8_t entry;
-
-  for (entry = 0; entry < 16; ++entry) {
-    input[0] = (uint8_t)(entry << 4);
-    tc_aes_gcm_multiply_bitwise(ctx->ghash_table[entry], input, ctx->h);
+  memset(ctx->ghash_table[0], 0, TC_AES_BLOCKLEN);
+  /* Bit-reflected basis: 8 -> H, 4 -> x*H, 2 -> x^2*H, 1 -> x^3*H. */
+  memcpy(ctx->ghash_table[8], ctx->h, TC_AES_BLOCKLEN);
+  for (unsigned bit = 4; bit > 0; bit >>= 1) {
+    memcpy(ctx->ghash_table[bit], ctx->ghash_table[bit << 1], TC_AES_BLOCKLEN);
+    tc_aes_gcm_multiply_x(ctx->ghash_table[bit]);
   }
-  TC_secure_zero(input, sizeof(input));
+  for (unsigned step = 2; step <= 8; step <<= 1) {
+    for (unsigned j = 1; j < step; ++j) {
+      memcpy(ctx->ghash_table[step | j], ctx->ghash_table[step], TC_AES_BLOCKLEN);
+      tc_internal_xor(ctx->ghash_table[step | j], ctx->ghash_table[j], TC_AES_BLOCKLEN);
+    }
+  }
 }
 
 static void tc_aes_gcm_multiply_fast_table(uint8_t* result, const uint8_t* left,
@@ -107,21 +122,19 @@ static void tc_aes_gcm_multiply_fast_table(uint8_t* result, const uint8_t* left,
 {
   uint8_t value[TC_AES_BLOCKLEN] = {0};
   uint8_t position = 32;
-  uint8_t i;
 
-  /* Horner evaluation runs from the least-significant nibble toward the
-   * most-significant one. Each x^4 step advances the accumulated field power. */
+  /* Horner evaluation from least-significant to most-significant nibble. */
   while (position > 0) {
     const uint8_t nibble_position = (uint8_t)(--position);
     const uint8_t nibble =
         (uint8_t)((nibble_position & 1u) == 0u ? left[nibble_position / 2u] >> 4
                                                : left[nibble_position / 2u] & 0x0fu);
-    tc_aes_gcm_multiply_x(value);
-    tc_aes_gcm_multiply_x(value);
-    tc_aes_gcm_multiply_x(value);
-    tc_aes_gcm_multiply_x(value);
-    for (i = 0; i < TC_AES_BLOCKLEN; ++i)
-      value[i] ^= ctx->ghash_table[nibble][i];
+    const uint16_t reduction = tc_aes_gcm_reduce4[value[TC_AES_BLOCKLEN - 1] & 0x0fu];
+    for (unsigned i = TC_AES_BLOCKLEN - 1; i > 0; --i)
+      value[i] = (uint8_t)((value[i] >> 4) | (value[i - 1] << 4));
+    value[0] = (uint8_t)((value[0] >> 4) ^ (uint8_t)(reduction >> 8));
+    value[1] ^= (uint8_t)reduction;
+    tc_internal_xor(value, ctx->ghash_table[nibble], TC_AES_BLOCKLEN);
   }
   memcpy(result, value, TC_AES_BLOCKLEN);
   TC_secure_zero(value, sizeof(value));
