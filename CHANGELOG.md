@@ -59,6 +59,10 @@
   nonce, so a rejected call leaves the workspace, signature and budget unchanged.
 - DES weak-key and equal-component bundle checks run every comparison the key length selects
   and combine the results without branching.
+- The Montgomery constant R² is computed with a doubling count that depends only on the
+  modulus width, so a private RSA operation no longer branches on the top bit of a prime.
+- The Miller-Rabin witness check masks bit zero at the limb width, so a 64-bit-limb build no
+  longer resamples a witness whose low limb has only bits above 31 set.
 
 ## 2.1.0
 

@@ -10,20 +10,15 @@
 #include "mp_inverse_internal.h"
 #include "mp_prime_internal.h"
 
+/* R^2 mod p for R = 2^(n * TC_MP_WORD_BITS): 2 * n * TC_MP_WORD_BITS modular
+ * doublings of 1. The count depends only on n, so a secret p leaks nothing
+ * through it. */
 TC_MP_ARITH void tc_mp_montgomery_r2(tc_mp_word* out, const tc_mp_word* p, size_t n,
                                      tc_mp_word* scratch)
 {
-  const size_t bits = n * TC_MP_WORD_BITS;
-  size_t doublings = bits;
+  const size_t doublings = 2 * n * TC_MP_WORD_BITS;
   memset(out, 0, n * sizeof *out);
-  if (p[n - 1] >> (TC_MP_WORD_BITS - 1)) {
-    /* R - p is R mod p and lies below p, so the doublings start from R. */
-    memset(scratch, 0, n * sizeof *scratch);
-    tc_mp_subtract(out, scratch, p, n);
-  } else {
-    out[0] = 1;
-    doublings += bits;
-  }
+  out[0] = 1;
   for (size_t bit = 0; bit < doublings; ++bit)
     tc_mp_add_mod(out, out, out, p, n, scratch);
 }
