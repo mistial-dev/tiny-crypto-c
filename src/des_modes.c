@@ -201,11 +201,11 @@ static void tc_des_ctx_start_message(struct TC_DES_ctx* ctx, const uint8_t iv[TC
 
 TC_status TC_DES_init(struct TC_DES_ctx* ctx, TC_bytes key)
 {
-  if (ctx == NULL)
+  if (ctx == NULL || !tc_internal_span_valid(key.data, key.length) ||
+      !tc_internal_ranges_disjoint(ctx, sizeof *ctx, key.data, key.length))
     return TC_ERROR;
   TC_DES_ctx_clear(ctx);
-  if (!tc_internal_span_valid(key.data, key.length) || !tc_des_ctx_keylen_supported(key.length) ||
-      !tc_internal_ranges_disjoint(ctx, sizeof *ctx, key.data, key.length))
+  if (!tc_des_ctx_keylen_supported(key.length))
     return TC_ERROR;
 #if TC_DES_REJECT_WEAK_KEYS
   if (tc_des_bundle_is_rejected(key.data, key.length))

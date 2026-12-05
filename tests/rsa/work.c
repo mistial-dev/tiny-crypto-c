@@ -755,6 +755,31 @@ TC_TEST(argument_order)
   return MUNIT_OK;
 }
 
+/* Preflight TC_RSA_LIMIT in TC_RSA_derive_crt leaves workspace and outputs unchanged. */
+TC_TEST(crt_derive_preflight_limit)
+{
+  const test_key* fixture = key_fixture();
+  TC_RSA_word crt_words[TC_RSA_CRT_WORKSPACE_WORDS(BITS)];
+  uint8_t dp[PRIME_BYTES], dq[PRIME_BYTES], q_inverse[PRIME_BYTES];
+  const TC_RSA_crt_output crt_output = {
+      {dp, sizeof dp}, {dq, sizeof dq}, {q_inverse, sizeof q_inverse}};
+  const TC_RSA_workspace workspace = {crt_words, sizeof crt_words / sizeof *crt_words};
+  TC_work_budget work = {0};
+
+  memset(crt_words, 0xa5, sizeof crt_words);
+  memset(dp, 0x5a, sizeof dp);
+  memset(dq, 0x5a, sizeof dq);
+  memset(q_inverse, 0x5a, sizeof q_inverse);
+  munit_assert_int(TC_RSA_derive_crt(&fixture->key, &crt_output, &workspace, &work), ==,
+                   TC_RSA_LIMIT);
+  munit_assert_uint32(work.remaining, ==, 0);
+  munit_assert_true(all_bytes((const uint8_t*)crt_words, sizeof crt_words, 0xa5));
+  munit_assert_true(all_bytes(dp, sizeof dp, 0x5a));
+  munit_assert_true(all_bytes(dq, sizeof dq, 0x5a));
+  munit_assert_true(all_bytes(q_inverse, sizeof q_inverse, 0x5a));
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
@@ -767,6 +792,8 @@ int main(int argc, char** argv)
       {"/rejected-blinding", rejected_blinding, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/output-capacity", output_capacity, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/argument-order", argument_order, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/crt-derive-preflight-limit", crt_derive_preflight_limit, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/rsa/work", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

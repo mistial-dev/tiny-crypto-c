@@ -195,18 +195,17 @@ static int tc_des_iso9797_padding_known(TC_DES_ISO9797_padding padding)
 TC_status TC_DES_ISO9797_init(struct TC_DES_ISO9797_ctx* ctx, TC_DES_ISO9797_algorithm algorithm,
                               TC_DES_ISO9797_padding padding, TC_bytes key)
 {
-  if (ctx == NULL)
+  if (ctx == NULL || !tc_internal_span_valid(key.data, key.length) ||
+      !tc_internal_ranges_disjoint(ctx, sizeof(*ctx), key.data, key.length))
     return TC_ERROR;
   TC_DES_ISO9797_ctx_clear(ctx);
-  if (!tc_internal_span_valid(key.data, key.length) ||
-      (algorithm != TC_DES_ISO9797_ALG1 && algorithm != TC_DES_ISO9797_ALG3 &&
+  if ((algorithm != TC_DES_ISO9797_ALG1 && algorithm != TC_DES_ISO9797_ALG3 &&
        algorithm != TC_DES_ISO9797_ALG3_3KEY_EXTENSION) ||
       !tc_des_iso9797_padding_known(padding) ||
       (algorithm == TC_DES_ISO9797_ALG3 && key.length != TC_DES_KEYLEN_2KEY) ||
       (algorithm == TC_DES_ISO9797_ALG3_3KEY_EXTENSION && key.length != TC_DES_KEYLEN_3KEY) ||
       (algorithm == TC_DES_ISO9797_ALG1 && key.length != TC_DES_KEYLEN_2KEY &&
-       key.length != TC_DES_KEYLEN_3KEY) ||
-      !tc_internal_ranges_disjoint(ctx, sizeof(*ctx), key.data, key.length))
+       key.length != TC_DES_KEYLEN_3KEY))
     return TC_ERROR;
   uint8_t degenerate = (uint8_t)tc_des_keys_equal(key.data, key.data + TC_DES_KEYLEN);
   if (key.length == TC_DES_KEYLEN_3KEY)

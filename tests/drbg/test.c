@@ -372,6 +372,15 @@ TC_TEST(test_overlap_preserves_input)
     munit_assert_int(TC_DRBG_generate(&drbg, (TC_buffer){out, sizeof out}, 0, additional), ==,
                      TC_DRBG_OK);
   }
+  /* Overlapping instantiate rejects before wiping the caller's input. */
+  {
+    TC_DRBG saved;
+    memcpy(&saved, &drbg, sizeof saved);
+    munit_assert_int(
+        TC_DRBG_instantiate(&drbg, &config, entropy, empty, (TC_bytes){(const uint8_t*)&drbg, 8}),
+        ==, TC_DRBG_ARGUMENT);
+    munit_assert_memory_equal(sizeof drbg, &drbg, &saved);
+  }
   TC_DRBG_uninstantiate(&drbg);
   return MUNIT_OK;
 }

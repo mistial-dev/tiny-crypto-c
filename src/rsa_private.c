@@ -685,9 +685,8 @@ TC_RSA_result TC_RSA_derive_crt(const TC_RSA_private_key* key, const TC_RSA_crt_
     tc_mp_to_be(output->dp.data, dp, prime_length);
     tc_mp_to_be(output->dq.data, dq, prime_length);
     tc_mp_to_be(output->q_inverse.data, inverse, prime_length);
-  }
-  if (workspace->capacity >= required)
     TC_secure_zero(workspace->words, required * sizeof *workspace->words);
+  }
   return status;
 }
 

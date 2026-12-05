@@ -126,8 +126,11 @@ TC_status TC_AN10922_diversify(TC_AN10922_algorithm algorithm, TC_bytes master_k
   const size_t keylen = an10922_lengths(algorithm, &input_max);
   TC_status status = TC_ERROR;
 
-  if (keylen == 0 || !key.data || key.capacity < keylen || !master_key.data ||
-      master_key.length != keylen || !input.data || input.length == 0 || input.length > input_max ||
+  if (keylen == 0 || !tc_internal_span_valid(key.data, key.capacity) || !key.data ||
+      key.capacity < keylen || !tc_internal_span_valid(master_key.data, master_key.length) ||
+      !master_key.data || master_key.length != keylen ||
+      !tc_internal_span_valid(input.data, input.length) || !input.data || input.length == 0 ||
+      input.length > input_max ||
       !tc_internal_ranges_disjoint(key.data, keylen, master_key.data, master_key.length) ||
       !tc_internal_ranges_disjoint(key.data, keylen, input.data, input.length))
     return TC_ERROR;

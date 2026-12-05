@@ -1283,6 +1283,7 @@ TC_TEST(test_des_mode_overlap)
   munit_assert_int(
       TC_ERROR, ==,
       TC_DES_set_iv(&ctx, (TC_bytes){(const uint8_t*)ctx.schedule[0], TC_DES_BLOCKLEN}));
+  munit_assert_int(TC_ERROR, ==, TC_DES_init(&ctx, (TC_bytes){ctx.iv, TC_DES_KEYLEN}));
 #if TC_DES_ENABLE_ECB
   munit_assert_int(
       TC_ERROR, ==,
@@ -1501,6 +1502,10 @@ TC_TEST(test_des_iso9797_overlap)
   munit_assert_int(TC_ERROR, ==,
                    TC_DES_ISO9797_final(
                        ctx, (TC_buffer){(uint8_t*)&frame + sizeof frame.ctx - 1, TC_DES_BLOCKLEN}));
+  munit_assert_int(
+      TC_ERROR, ==,
+      TC_DES_ISO9797_init(ctx, TC_DES_ISO9797_ALG3, TC_DES_ISO9797_PAD2,
+                          (TC_bytes){(const uint8_t*)ctx->keys.schedule[0], TC_DES_KEYLEN_2KEY}));
   munit_assert_memory_equal(sizeof saved_mac, ctx->mac, saved_mac);
   munit_assert_memory_equal(sizeof saved_buf, ctx->buf, saved_buf);
   munit_assert_uint8(ctx->used, ==, 3);

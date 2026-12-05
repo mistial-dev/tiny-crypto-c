@@ -145,18 +145,18 @@ TC_DRBG_result TC_DRBG_instantiate(TC_DRBG* drbg, const TC_DRBG_config* config,
   size_t minimum, entropy_bytes, nonce_bytes;
   TC_DRBG_result result;
 
-  if (drbg == NULL)
-    return TC_DRBG_ARGUMENT;
-  TC_DRBG_uninstantiate(drbg);
-  if (config == NULL || entropy.fill == NULL || !tc_internal_span_valid(nonce.data, nonce.length) ||
+  if (drbg == NULL || config == NULL || !tc_internal_span_valid(nonce.data, nonce.length) ||
       !tc_internal_span_valid(personalization.data, personalization.length) ||
-      !input_within_limit(nonce.length) || !input_within_limit(personalization.length) ||
-      personalization.length > TC_DRBG_MAX_INPUT_BYTES - nonce.length ||
-      config->prediction_resistance > 1 || config->derivation_function > 1 ||
-      config->reseed_interval > TC_DRBG_MAX_RESEED_INTERVAL ||
       !outside(drbg, nonce.data, nonce.length) ||
       !outside(drbg, personalization.data, personalization.length) ||
       !outside(drbg, config, sizeof *config))
+    return TC_DRBG_ARGUMENT;
+  TC_DRBG_uninstantiate(drbg);
+  if (entropy.fill == NULL || !input_within_limit(nonce.length) ||
+      !input_within_limit(personalization.length) ||
+      personalization.length > TC_DRBG_MAX_INPUT_BYTES - nonce.length ||
+      config->prediction_resistance > 1 || config->derivation_function > 1 ||
+      config->reseed_interval > TC_DRBG_MAX_RESEED_INTERVAL)
     return TC_DRBG_ARGUMENT;
   result = mechanism_parameters(config, &parameters);
   if (result != TC_DRBG_OK)
