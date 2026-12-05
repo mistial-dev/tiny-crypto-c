@@ -127,19 +127,18 @@ static uint8_t tc_aes_sbox_multiply(uint8_t a, uint8_t b)
 
 static uint8_t tc_aes_sbox_inverse(uint8_t value)
 {
-  uint8_t result = 1;
-  uint8_t factor = value;
-  unsigned exponent = 254;
-
-  /* The exponent is public and fixed. This also maps zero to zero. */
-  while (exponent != 0) {
-    if (exponent & 1u)
-      result = tc_aes_sbox_multiply(result, factor);
-    factor = tc_aes_sbox_multiply(factor, factor);
-    exponent >>= 1;
-  }
-
-  return result;
+  /* Addition chain for x^254 in GF(2^8): 7 squarings + 4 multiplies (maps 0 -> 0). */
+  const uint8_t x2 = tc_aes_sbox_multiply(value, value);
+  const uint8_t x3 = tc_aes_sbox_multiply(x2, value);
+  const uint8_t x6 = tc_aes_sbox_multiply(x3, x3);
+  const uint8_t x12 = tc_aes_sbox_multiply(x6, x6);
+  const uint8_t x15 = tc_aes_sbox_multiply(x12, x3);
+  const uint8_t x30 = tc_aes_sbox_multiply(x15, x15);
+  const uint8_t x60 = tc_aes_sbox_multiply(x30, x30);
+  const uint8_t x120 = tc_aes_sbox_multiply(x60, x60);
+  const uint8_t x240 = tc_aes_sbox_multiply(x120, x120);
+  const uint8_t x252 = tc_aes_sbox_multiply(x240, x12);
+  return tc_aes_sbox_multiply(x252, x2);
 }
 
 static uint8_t tc_aes_sbox_rotate_left(uint8_t value, unsigned count)
@@ -170,19 +169,18 @@ static uint32_t tc_aes_lanes_multiply(uint32_t a, uint32_t b)
 
 static uint32_t tc_aes_lanes_inverse(uint32_t value)
 {
-  uint32_t result = TC_AES_LANES(0x01);
-  uint32_t factor = value;
-  unsigned exponent = 254;
-
-  /* The exponent is public and fixed. This also maps zero to zero. */
-  while (exponent != 0) {
-    if (exponent & 1u)
-      result = tc_aes_lanes_multiply(result, factor);
-    factor = tc_aes_lanes_multiply(factor, factor);
-    exponent >>= 1;
-  }
-
-  return result;
+  /* Addition chain for x^254 in GF(2^8): 7 squarings + 4 multiplies (maps 0 -> 0). */
+  const uint32_t x2 = tc_aes_lanes_multiply(value, value);
+  const uint32_t x3 = tc_aes_lanes_multiply(x2, value);
+  const uint32_t x6 = tc_aes_lanes_multiply(x3, x3);
+  const uint32_t x12 = tc_aes_lanes_multiply(x6, x6);
+  const uint32_t x15 = tc_aes_lanes_multiply(x12, x3);
+  const uint32_t x30 = tc_aes_lanes_multiply(x15, x15);
+  const uint32_t x60 = tc_aes_lanes_multiply(x30, x30);
+  const uint32_t x120 = tc_aes_lanes_multiply(x60, x60);
+  const uint32_t x240 = tc_aes_lanes_multiply(x120, x120);
+  const uint32_t x252 = tc_aes_lanes_multiply(x240, x12);
+  return tc_aes_lanes_multiply(x252, x2);
 }
 
 static uint32_t tc_aes_lanes_rotate_left(uint32_t value, unsigned count)

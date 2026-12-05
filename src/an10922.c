@@ -20,33 +20,35 @@
 #endif
 
 /* One part of the derived key: CMAC over prefix || input, padded with 0x80
- * and zeros to two blocks when shorter. A padded message takes K2 on its
- * complete final block (AN10922 section 2.2). */
-static TC_status an10922_part(const tc_block_cipher* cipher, uint8_t reduction, uint8_t prefix,
-                              TC_bytes input, uint8_t* out)
+ * and zeros to two blocks when shorter. Caller derives K1/K2 once per master
+ * key and supplies the active subkey (K2 when padded, K1 otherwise). */
+static TC_status an10922_part(const tc_block_cipher* cipher, const tc_mac_subkey* subkey,
+                              uint8_t prefix, TC_bytes input, uint8_t* out)
 {
   const size_t width = cipher->block_size;
   const size_t length = 1 + input.length;
-  const int padded = length < 2 * width;
   uint8_t message[2 * TC_BLOCK_MAX];
-  uint8_t k1[TC_BLOCK_MAX];
-  uint8_t k2[TC_BLOCK_MAX];
   const TC_bytes part = {message, 2 * width};
-  TC_status status;
 
   message[0] = prefix;
   memcpy(message + 1, input.data, input.length);
-  if (padded) {
+  if (length < 2 * width) {
     message[length] = 0x80;
     memset(message + length + 1, 0, 2 * width - length - 1);
   }
-  /* The message is always two whole blocks; a padded one takes K2. */
-  status = tc_mac_derive_subkeys(cipher, reduction, 0, k1, k2);
-  if (status == TC_OK) {
-    const tc_mac_subkey subkey = {padded ? k2 : k1, reduction, 0};
-    status = tc_mac_cmac_parts(cipher, NULL, &part, 1, &subkey, out);
-  }
+  const TC_status status = tc_mac_cmac_parts(cipher, NULL, &part, 1, subkey, out);
   TC_secure_zero(message, sizeof message);
+  return status;
+}
+
+static TC_status an10922_subkey(const tc_block_cipher* cipher, uint8_t reduction, size_t input_len,
+                                uint8_t subkey_bytes[TC_BLOCK_MAX])
+{
+  uint8_t k1[TC_BLOCK_MAX], k2[TC_BLOCK_MAX];
+  const int padded = 1 + input_len < 2 * cipher->block_size;
+  const TC_status status = tc_mac_derive_subkeys(cipher, reduction, 0, k1, padded ? k2 : NULL);
+  if (status == TC_OK)
+    memcpy(subkey_bytes, padded ? k2 : k1, cipher->block_size);
   TC_secure_zero(k1, sizeof k1);
   TC_secure_zero(k2, sizeof k2);
   return status;
@@ -56,12 +58,18 @@ static TC_status an10922_part(const tc_block_cipher* cipher, uint8_t reduction, 
 static TC_status an10922_aes(TC_bytes master_key, TC_bytes input, uint8_t* derived)
 {
   struct TC_AES_key_ctx schedule;
+  uint8_t subkey_bytes[TC_BLOCK_MAX];
   TC_status status = TC_AES_key_init(&schedule, master_key);
   if (status == TC_OK) {
     const tc_aes_block_key key = {schedule.round_key, TC_AES_FIXED_ROUNDS};
     const tc_block_cipher cipher = tc_aes_block_cipher(&key);
-    status = an10922_part(&cipher, 0x87, 0x01, input, derived);
+    status = an10922_subkey(&cipher, 0x87, input.length, subkey_bytes);
+    if (status == TC_OK) {
+      const tc_mac_subkey subkey = {subkey_bytes, 0x87, 0};
+      status = an10922_part(&cipher, &subkey, 0x01, input, derived);
+    }
   }
+  TC_secure_zero(subkey_bytes, sizeof subkey_bytes);
   TC_AES_key_ctx_clear(&schedule);
   return status;
 }
@@ -73,6 +81,7 @@ static TC_status an10922_tdea(TC_bytes master_key, TC_bytes input, uint8_t* deri
   const size_t parts = master_key.length / TC_DES_KEYLEN;
   const uint8_t base = parts == 2 ? 0x21 : 0x31;
   TC_DES_key_bundle keys;
+  uint8_t subkey_bytes[TC_BLOCK_MAX];
   TC_status status = TC_OK;
   size_t i;
 
@@ -84,10 +93,15 @@ static TC_status an10922_tdea(TC_bytes master_key, TC_bytes input, uint8_t* deri
   {
     const tc_des_block_key key = {keys.schedule, 1};
     const tc_block_cipher cipher = tc_des_block_cipher(&key);
-    for (i = 0; status == TC_OK && i < parts; ++i)
-      status =
-          an10922_part(&cipher, 0x1b, (uint8_t)(base + i), input, derived + i * TC_DES_BLOCKLEN);
+    status = an10922_subkey(&cipher, 0x1b, input.length, subkey_bytes);
+    if (status == TC_OK) {
+      const tc_mac_subkey subkey = {subkey_bytes, 0x1b, 0};
+      for (i = 0; status == TC_OK && i < parts; ++i)
+        status = an10922_part(&cipher, &subkey, (uint8_t)(base + i), input,
+                              derived + i * TC_DES_BLOCKLEN);
+    }
   }
+  TC_secure_zero(subkey_bytes, sizeof subkey_bytes);
   TC_secure_zero(&keys, sizeof keys);
   if (status != TC_OK)
     return status;

@@ -376,33 +376,42 @@ static uint32_t tc_des_input_plane(const uint8_t inputs[8], uint8_t bit)
   return plane;
 }
 
-static uint32_t tc_des_round(uint8_t b1, uint8_t b2, uint8_t b3, uint8_t b4, uint8_t b5, uint8_t b6,
-                             uint8_t b7, uint8_t b8)
+static uint32_t tc_des_round(const uint8_t inputs[8], uint32_t variables[6], uint32_t low[8],
+                             uint32_t high[8])
 {
-  uint8_t inputs[8] = {b1, b2, b3, b4, b5, b6, b7, b8};
-  uint32_t variables[6];
-  uint32_t term = 0;
   uint32_t result = TC_DES_READ_U32(des_sbox_anf, 0);
 
   for (uint8_t bit = 0; bit < 6; ++bit)
     variables[bit] = tc_des_input_plane(inputs, bit);
 
-  for (uint8_t monomial = 1; monomial < 64; ++monomial) {
-    term = UINT32_MAX;
-    for (uint8_t bit = 0; bit < 6; ++bit) {
-      if ((monomial & (1u << bit)) != 0)
-        term &= variables[bit];
-    }
-    result ^= term & TC_DES_READ_U32(des_sbox_anf, monomial);
-  }
-  TC_secure_zero(inputs, sizeof inputs);
-  TC_secure_zero(variables, sizeof variables);
-  TC_secure_zero(&term, sizeof term);
+  /* Split the 6-bit monomial index into low (bits 0..2) and high (bits 3..5)
+   * products so each of the 63 nonempty monomials takes one AND with zero
+   * branches. All arrays are wiped once at the end of tc_des_cipher_block. */
+  low[0] = UINT32_MAX;
+  low[1] = variables[0];
+  low[2] = variables[1];
+  low[3] = variables[0] & variables[1];
+  low[4] = variables[2];
+  low[5] = variables[0] & variables[2];
+  low[6] = variables[1] & variables[2];
+  low[7] = low[3] & variables[2];
+
+  high[0] = UINT32_MAX;
+  high[1] = variables[3];
+  high[2] = variables[4];
+  high[3] = variables[3] & variables[4];
+  high[4] = variables[5];
+  high[5] = variables[3] & variables[5];
+  high[6] = variables[4] & variables[5];
+  high[7] = high[3] & variables[5];
+
+  for (uint8_t monomial = 1; monomial < 64; ++monomial)
+    result ^= (low[monomial & 7u] & high[monomial >> 3]) & TC_DES_READ_U32(des_sbox_anf, monomial);
   return result;
 }
 #endif
 
-/* Single DES block cipher core. Every round value is wiped before return. */
+/* Single DES block cipher core. Every stack array is wiped once before return. */
 void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
 {
   uint32_t L = tc_internal_load_be32(buf);
@@ -413,6 +422,9 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
 #else
   uint8_t sk8[8];
   uint8_t b[8];
+  uint32_t variables[6];
+  uint32_t low[8];
+  uint32_t high[8];
 #endif
 
   tc_des_initial_permutation(&L, &R);
@@ -448,7 +460,7 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
     b[6] = (uint8_t)(((R >> 3) & 0x3FU) ^ sk8[6]);
     b[7] = (uint8_t)((((R & 0x1FU) << 1) | ((R >> 31) & 1U)) ^ sk8[7]);
 
-    f_res = tc_des_round(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]);
+    f_res = tc_des_round(b, variables, low, high);
 #endif
 
     f_res ^= L;
@@ -461,14 +473,12 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
   tc_internal_store_be32(buf, R);
   tc_internal_store_be32(buf + 4, L);
 
-  TC_secure_zero(&L, sizeof L);
-  TC_secure_zero(&R, sizeof R);
-  TC_secure_zero(&f_res, sizeof f_res);
-#if TC_DES_SBOX_MODE == TC_DES_SBOX_MODE_FAST
-  TC_secure_zero(&t, sizeof t);
-#else
+#if TC_DES_SBOX_MODE != TC_DES_SBOX_MODE_FAST
   TC_secure_zero(sk8, sizeof sk8);
   TC_secure_zero(b, sizeof b);
+  TC_secure_zero(variables, sizeof variables);
+  TC_secure_zero(low, sizeof low);
+  TC_secure_zero(high, sizeof high);
 #endif
 }
 
