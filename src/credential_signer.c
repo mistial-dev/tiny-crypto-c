@@ -73,8 +73,14 @@ TC_credential_status TC_PIV_CVC_validate(const TC_PIV_CVC_validation_request* re
                              request->expected_uuid,
                              request->signer_certificate,
                              {(const uint8_t*)request, sizeof *request}};
-  const tc_credential_storage storage = {
-      inputs, sizeof inputs / sizeof *inputs, out, sizeof *out, NULL, 0, NULL, 0};
+  const tc_credential_storage storage = {inputs,
+                                         sizeof inputs / sizeof *inputs,
+                                         out,
+                                         sizeof *out,
+                                         (uint8_t*)point,
+                                         sizeof *point,
+                                         NULL,
+                                         0};
   TC_TLV_result checked = tc_credential_session_bind(&session, context, &storage, work);
   if (checked != TC_TLV_OK)
     return tc_validation_status(checked);

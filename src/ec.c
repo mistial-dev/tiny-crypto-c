@@ -647,7 +647,8 @@ TC_EC_result TC_EC_validate_public_key(TC_EC_curve curve, TC_bytes public_key,
   if (!workspace || !work || !public_key.data ||
       !tc_internal_ranges_disjoint(workspace, sizeof *workspace, public_key.data,
                                    public_key.length) ||
-      !tc_internal_ranges_disjoint(workspace, sizeof *workspace, work, sizeof *work))
+      !tc_internal_ranges_disjoint(workspace, sizeof *workspace, work, sizeof *work) ||
+      !tc_internal_ranges_disjoint(work, sizeof *work, public_key.data, public_key.length))
     return TC_EC_ARGUMENT;
   if (!bytes)
     return TC_EC_UNSUPPORTED;
@@ -946,6 +947,15 @@ TC_EC_result TC_ECDSA_sign_digest(TC_EC_curve curve, const TC_ECDSA_sign_options
   if (!options || !work ||
       !sign_storage_valid(private_key, public_key, digest, signature, workspace, NULL))
     return TC_EC_ARGUMENT;
+  {
+    const TC_bytes writes[] = {{signature.data, signature.capacity},
+                               {(const uint8_t*)workspace, sizeof *workspace},
+                               {(const uint8_t*)work, sizeof *work}};
+    const TC_bytes inputs[] = {
+        private_key, public_key, digest, {(const uint8_t*)options, sizeof *options}};
+    if (!tc_internal_writes_disjoint(writes, 3, inputs, 4))
+      return TC_EC_ARGUMENT;
+  }
   const size_t bytes = TC_EC_coordinate_bytes(curve);
   if (!bytes)
     return TC_EC_UNSUPPORTED;

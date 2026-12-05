@@ -812,6 +812,20 @@ TC_TEST(work_overlaps_public_key)
                              (TC_buffer){output, n}, &workspace, &shared.work),
                      ==, TC_EC_ARGUMENT);
     munit_assert_memory_equal(sizeof shared, &shared, before);
+    munit_assert_int(TC_EC_validate_public_key(curve, (TC_bytes){shared.bytes, 1 + 2 * n},
+                                               &workspace, &shared.work),
+                     ==, TC_EC_ARGUMENT);
+    munit_assert_memory_equal(sizeof shared, &shared, before);
+    {
+      const TC_ECDSA_sign_options options = {curve == TC_EC_P256 ? TC_HASH_SHA256 : TC_HASH_SHA384,
+                                             1};
+      munit_assert_int(TC_ECDSA_sign_digest(curve, &options, (TC_bytes){scalar, n},
+                                            (TC_bytes){shared.bytes, 1 + 2 * n},
+                                            (TC_bytes){digest, n}, (TC_buffer){output, 2 * n},
+                                            &signature_workspace, &shared.work),
+                       ==, TC_EC_ARGUMENT);
+      munit_assert_memory_equal(sizeof shared, &shared, before);
+    }
     shared.execution.random = (TC_random_source){sign_nonce, &random};
     shared.execution.random_attempts = 1;
     shared.execution.work.remaining = UINT32_MAX;

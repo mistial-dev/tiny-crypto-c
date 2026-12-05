@@ -780,6 +780,19 @@ TC_TEST(work_limits)
   for (size_t budget = required - 32; budget < required; ++budget)
     assert_work_limit(&request, budget);
 
+  /* Overlapping out and request->response rejects without clobbering input. */
+  {
+    uint8_t saved[sizeof(TC_X509_ocsp_report)];
+    TC_X509_ocsp_verify_request overlap = request;
+    size_t overlap_work = 20000000;
+    munit_assert_size(overlap.response.length, >=, sizeof saved);
+    memcpy(saved, overlap.response.data, sizeof saved);
+    munit_assert_int(TC_X509_ocsp_response_verify(&overlap, &fixture.workspace, &overlap_work,
+                                                  (TC_X509_ocsp_report*)(void*)response_bytes),
+                     ==, TC_TLV_ARGUMENT);
+    munit_assert_size(overlap_work, ==, 20000000);
+    munit_assert_memory_equal(sizeof saved, overlap.response.data, saved);
+  }
   /* Frame and OID capacity, and the parsing limits. */
   const TC_X509_path_workspace full = fixture.workspace;
   fixture.workspace.frames.capacity = 4;

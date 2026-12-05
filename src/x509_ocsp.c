@@ -97,11 +97,9 @@ static TC_TLV_result cert_id_matches(TC_bytes encoded, const TC_X509_certificate
   if (status != TC_TLV_OK || tc_pki_field(&reader, 0x30, &field) != TC_TLV_OK ||
       TC_DER_algorithm_identifier(field.encoded, &algorithm) != TC_TLV_OK)
     return TC_TLV_INVALID;
-  status = tc_pki_hash_algorithm(&algorithm, &hash);
-  if (status != TC_TLV_OK)
-    return status;
-  if (!cert_id_hash(hash))
-    return TC_TLV_UNSUPPORTED;
+  const TC_TLV_result hash_status = tc_pki_hash_algorithm(&algorithm, &hash);
+  if (hash_status != TC_TLV_OK && hash_status != TC_TLV_UNSUPPORTED)
+    return hash_status;
   if (tc_pki_field(&reader, 4, &field) != TC_TLV_OK)
     return TC_TLV_INVALID;
   name_hash = field.value;
@@ -110,12 +108,18 @@ static TC_TLV_result cert_id_matches(TC_bytes encoded, const TC_X509_certificate
   key_hash = field.value;
   if (tc_pki_field(&reader, 2, &field) != TC_TLV_OK ||
       TC_DER_integer(field.encoded, &serial, &negative) != TC_TLV_OK || negative ||
-      !tc_pki_end(&reader) || !tc_hash_info_get(hash, &info) ||
-      name_hash.length != info.digest_length || key_hash.length != info.digest_length)
+      !tc_pki_end(&reader))
     return TC_TLV_INVALID;
   *matched = 0;
   if (!tc_pki_equal(serial, certificate->serial))
     return TC_TLV_OK;
+  if (hash_status != TC_TLV_OK)
+    return hash_status;
+  if (!cert_id_hash(hash))
+    return TC_TLV_UNSUPPORTED;
+  if (!tc_hash_info_get(hash, &info) || name_hash.length != info.digest_length ||
+      key_hash.length != info.digest_length)
+    return TC_TLV_INVALID;
   /* RFC 6960 section 4.1.1: issuerNameHash covers the DER of the issuer
    * field in the certificate being checked. */
   status = digest(hash, certificate->issuer, request->parsing, computed, work);
@@ -705,6 +709,26 @@ TC_TLV_result tc_x509_ocsp_response_verify_path(const TC_X509_ocsp_verify_reques
         request->expected_nonce.length > 128)) ||
       TC_X509_time_check(&request->time.at) != TC_TLV_OK)
     return TC_TLV_ARGUMENT;
+  {
+    TC_bytes writes[4];
+    tc_pki_storage_plan plan;
+    tc_pki_storage_plan_begin(&plan, writes, 4, SIZE_MAX);
+    TC_PKI_PLAN_WRITE(&plan, work, 1);
+    TC_PKI_PLAN_WRITE(&plan, out, 1);
+    TC_PKI_PLAN_WRITE(&plan, workspace->frames.data, workspace->frames.capacity);
+    TC_PKI_PLAN_WRITE(&plan, workspace->oids, workspace->oid_capacity);
+    tc_pki_storage_plan_seal(&plan);
+    TC_PKI_PLAN_INPUT(&plan, request, 1);
+    TC_PKI_PLAN_INPUT(&plan, request->issuer, 1);
+    TC_PKI_PLAN_INPUT(&plan, request->parsing, 1);
+    TC_PKI_PLAN_INPUT(&plan, request->signatures, 1);
+    TC_PKI_PLAN_INPUT(&plan, workspace, 1);
+    const TC_bytes inputs[] = {request->response, request->certificate, request->expected_nonce,
+                               request->issuer->name, request->issuer->public_key.key};
+    tc_pki_storage_plan_input_spans(&plan, inputs, sizeof inputs / sizeof *inputs);
+    if (tc_pki_storage_plan_finish(&plan, NULL) != TC_TLV_OK)
+      return TC_TLV_ARGUMENT;
+  }
   TC_TLV_result status = verify_response(request, above, workspace, work, out);
   if (status != TC_TLV_OK)
     memset(out, 0, sizeof *out);
