@@ -290,6 +290,9 @@
 #ifndef TC_ENABLE_CMS_VALIDATION
 #define TC_ENABLE_CMS_VALIDATION TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_ENABLE_LDS
+#define TC_ENABLE_LDS TC_PROFILE_VALUE(0, 0, 0, 1)
+#endif
 #ifndef TC_ENABLE_PIV_OBJECTS
 #define TC_ENABLE_PIV_OBJECTS TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
@@ -302,6 +305,7 @@
     (TC_ENABLE_X509_OCSP != 0 && TC_ENABLE_X509_OCSP != 1) ||                                      \
     (TC_ENABLE_CMS != 0 && TC_ENABLE_CMS != 1) ||                                                  \
     (TC_ENABLE_CMS_VALIDATION != 0 && TC_ENABLE_CMS_VALIDATION != 1) ||                            \
+    (TC_ENABLE_LDS != 0 && TC_ENABLE_LDS != 1) ||                                                  \
     (TC_ENABLE_PIV_OBJECTS != 0 && TC_ENABLE_PIV_OBJECTS != 1) ||                                  \
     (TC_ENABLE_CREDENTIAL != 0 && TC_ENABLE_CREDENTIAL != 1)
 #error "Certificate layer switches must be 0 or 1"
@@ -324,6 +328,9 @@
 #endif
 #if TC_ENABLE_CMS_VALIDATION && (!TC_ENABLE_CMS || !TC_ENABLE_X509_REVOCATION)
 #error "CMS validation requires CMS and X.509 revocation support"
+#endif
+#if TC_ENABLE_LDS && (!TC_ENABLE_DER || !TC_TLV_ENABLE_BER)
+#error "LDS security object support requires DER and BER parsing"
 #endif
 #if TC_ENABLE_PIV_OBJECTS && (!TC_ENABLE_CMS || !TC_ENABLE_FASCN || !TC_ENABLE_PIV_OIDS)
 #error "PIV object readers require CMS, FASC-N, and PIV identifiers"

@@ -21,7 +21,7 @@ typedef struct {
   unsigned version;
 } TC_LDS_security_object;
 
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS
 /* Read the DER LDSSecurityObject from CMS eContent (ICAO Doc 9303 Part 10,
  * SP 800-73-5 Part 1 section 3.1.7). Supports versions 0 and 1 with 2..16
  * distinct data groups numbered 1..16. Digest lengths follow the declared

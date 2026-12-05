@@ -65,6 +65,19 @@ CMAC, DES ECB, CBC and CMAC with 8-byte single DES, 16-byte two-key TDEA and 24-
 TDEA keys, CBC with the block primitive swapped, chained CMAC, AN10922 key diversification and the
 ISO/IEC 14443-3 checksums. No hash, KDF, TLV or public-key code is built.
 
+## mrtd
+
+The primitives for ICAO Doc 9303 ePassport and MRTD readers:
+
+- BAC secure messaging: 2-key/3-key TDEA ECB/CBC and ISO/IEC 9797-1 Algorithm 3 retail MAC
+- PACE secure messaging: AES-128/192/256 ECB/CBC and CMAC
+- Passive Authentication: SHA-1 and SHA-2 (224/256/384/512), CMS SignedData validation, X.509
+  path and CRL revocation validation, and `TC_LDS_*` (`LDSSecurityObject`)
+- Active Authentication and EAC: RSA 2048/3072/4096, EC P-256/P-384, EAC CVC (`TC_EAC_CVC_*`),
+  and ISO/IEC 7816-4 APDUs
+
+PIV object readers, FASC-N, CHUID, TWIC, DESFire, GZIP, and MD5 stay off.
+
 ## Standards status
 
 Every algorithm in a target works for every operation. The status below guides the choice of a

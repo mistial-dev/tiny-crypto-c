@@ -158,9 +158,10 @@
     {"macro": "TC_ENABLE_CMS", "description": "Build CMS parsing and signature verification", "sources": ["src/cms.c"]},
     {"macro": "TC_ENABLE_CMS_VALIDATION", "description": "Build CMS path and revocation validation",
      "sources": ["src/cms_collections.c", "src/cms_path.c", "src/validation.c"]},
+    {"macro": "TC_ENABLE_LDS", "description": "Build ICAO Doc 9303 LDS security object reader"},
     {"macro": "TC_ENABLE_PIV_OBJECTS", "description": "Build PIV credential-object readers",
      "sources": ["src/piv_cms.c", "src/piv_biometric.c", "src/piv_certificate.c", "src/piv_certificate_decode.c",
-                 "src/piv_card.c", "src/lds.c", "src/piv_security.c", "src/piv_printed.c", "src/piv_discovery.c",
+                 "src/piv_card.c", "src/piv_security.c", "src/piv_printed.c", "src/piv_discovery.c",
                  "src/piv_ccc.c", "src/piv_key_history.c", "src/piv_bit_group.c", "src/piv_pairing_code.c",
                  "src/piv_card_objects_internal.c"]},
     {"macro": "TC_ENABLE_CREDENTIAL", "description": "Build composed PIV credential validation",
@@ -204,6 +205,7 @@
                   "TC_ENABLE_PIV_OBJECTS"]},
     {"sources": ["src/piv_container_internal.c"],
      "features": ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_PIV_CHUID", "TC_ENABLE_PIV_OBJECTS"]},
+    {"sources": ["src/lds.c"], "features": ["TC_ENABLE_LDS", "TC_ENABLE_PIV_OBJECTS"]},
     {"sources": ["src/piv_aid.c"], "features": ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_PIV_OBJECTS"]}
   ],
   "retired_options": {

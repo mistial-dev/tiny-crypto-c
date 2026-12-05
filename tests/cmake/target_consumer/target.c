@@ -67,6 +67,21 @@
 #error "Primitive outside the DESFire target enabled"
 #endif
 
+#if EXPECT_MRTD || EXPECT_FULL
+#if !TC_ENABLE_LDS || !TC_ENABLE_EAC_CVC || !TC_ENABLE_CMS_VALIDATION || !TC_ENABLE_X509_PATH ||   \
+    !TC_ENABLE_X509_REVOCATION || !TC_ENABLE_APDU || !TC_ENABLE_AES || !TC_AES_ENABLE_DYNAMIC ||   \
+    !TC_AES_ENABLE_CBC || !TC_AES_ENABLE_CMAC || !TC_ENABLE_DES || !TC_DES_ENABLE_TDES ||          \
+    !TC_DES_ENABLE_ISO9797 || !TC_ENABLE_SHA1 || !TC_ENABLE_SHA256 || !TC_ENABLE_SHA512 ||         \
+    !TC_ENABLE_RSA || !TC_ENABLE_EC
+#error "Missing MRTD primitive"
+#endif
+#endif
+#if EXPECT_MRTD && (TC_ENABLE_PIV_OBJECTS || TC_ENABLE_PIV_CHUID || TC_ENABLE_FASCN ||             \
+                    TC_ENABLE_TWIC || TC_ENABLE_AN10922 || TC_ENABLE_CRC || TC_ENABLE_GZIP ||      \
+                    TC_ENABLE_MD5 || TC_ENABLE_PIV_CARD_CHECK)
+#error "Primitive outside the MRTD target enabled"
+#endif
+
 #if EXPECT_FULL && (!TC_ENABLE_MD5 || !TC_ENABLE_SHA512 || !TC_ENABLE_HMAC ||                      \
                     !TC_ENABLE_KMAC256 || !TC_ENABLE_KDF || !TC_ENABLE_HKDF || !TC_ENABLE_DRBG ||  \
                     !TC_EC_ENABLE_P192 || !TC_DES_ENABLE_CMAC || !TC_ENABLE_AN10922 ||             \

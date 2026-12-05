@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/lds.h>
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS
 #include "credential_text_internal.h"
 #include "pki_reader_internal.h"
 #include "pki_tree_internal.h"

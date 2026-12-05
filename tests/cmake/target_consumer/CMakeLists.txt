@@ -9,7 +9,7 @@ add_executable(target_check target.c "${SOURCE_DIR}/tests/support/munit.c"
 set_target_properties(target_check PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 target_include_directories(target_check PRIVATE "${SOURCE_DIR}/tests/support")
 target_link_libraries(target_check PRIVATE tiny-crypto-c::tiny-crypto-c)
-foreach(target full piv twic desfire)
+foreach(target full piv twic desfire mrtd)
   string(TOUPPER "${target}" name)
   if(TINY_CRYPTO_TARGET STREQUAL target)
     target_compile_definitions(target_check PRIVATE EXPECT_${name}=1)
