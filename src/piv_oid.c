@@ -9,45 +9,32 @@
 #if TC_ENABLE_PIV_OIDS
 #include <string.h>
 
-#define PIV_ROOT 0x60, 0x86, 0x48, 1, 0x65, 3 /* 2.16.840.1.101.3 */
-#define OID_SPAN(contents) {contents, sizeof contents}
-#define OID_NONE {NULL, 0}
+/* 2.16.840.1.101.3 */
+static const uint8_t piv_root[] = {0x60, 0x86, 0x48, 1, 0x65, 3};
 
-/* Certificate policies. */
-static const uint8_t fpki_common_policy[] = {PIV_ROOT, 2, 1, 3, 6};
-static const uint8_t fpki_common_devices[] = {PIV_ROOT, 2, 1, 3, 8};
-static const uint8_t fpki_common_authentication[] = {PIV_ROOT, 2, 1, 3, 13};
-static const uint8_t fpki_common_card_auth[] = {PIV_ROOT, 2, 1, 3, 17};
-static const uint8_t fpki_common_content_signing[] = {PIV_ROOT, 2, 1, 3, 39};
-/* CMS content types and attributes. */
-static const uint8_t piv_chuid_content[] = {PIV_ROOT, 6, 1};
-static const uint8_t piv_biometric_content[] = {PIV_ROOT, 6, 2};
-static const uint8_t piv_signer_name[] = {PIV_ROOT, 6, 5};
-static const uint8_t piv_fascn[] = {PIV_ROOT, 6, 6};
-/* Extended key usages. */
-static const uint8_t piv_content_signing[] = {PIV_ROOT, 6, 7};
-static const uint8_t piv_card_auth[] = {PIV_ROOT, 6, 8};
-/* Certificate extensions. */
-static const uint8_t piv_naci[] = {PIV_ROOT, 6, 9, 1};
-
-/* One row per identifier with a PIV OID. */
+/* One compact row per identifier under piv_root: zero pointers/relocations. */
 static const struct {
-  TC_PIV_oid id;
-  TC_bytes piv;
+  uint8_t id;
+  uint8_t length;
+  uint8_t suffix[4];
 } piv_oids[] = {
-    {TC_PIV_OID_POLICY_COMMON, OID_SPAN(fpki_common_policy)},
-    {TC_PIV_OID_POLICY_DEVICES, OID_SPAN(fpki_common_devices)},
-    {TC_PIV_OID_POLICY_AUTHENTICATION, OID_SPAN(fpki_common_authentication)},
-    {TC_PIV_OID_POLICY_CARD_AUTHENTICATION, OID_SPAN(fpki_common_card_auth)},
-    {TC_PIV_OID_POLICY_CONTENT_SIGNING, OID_SPAN(fpki_common_content_signing)},
-    {TC_PIV_OID_CHUID_CONTENT, OID_SPAN(piv_chuid_content)},
-    {TC_PIV_OID_BIOMETRIC_CONTENT, OID_SPAN(piv_biometric_content)},
-    {TC_PIV_OID_SIGNER_NAME, OID_SPAN(piv_signer_name)},
-    {TC_PIV_OID_FASCN, OID_SPAN(piv_fascn)},
-    {TC_PIV_OID_CONTENT_SIGNING, OID_SPAN(piv_content_signing)},
-    {TC_PIV_OID_CARD_AUTHENTICATION, OID_SPAN(piv_card_auth)},
-    {TC_PIV_OID_BACKGROUND_CHECK, OID_SPAN(piv_naci)},
+    {TC_PIV_OID_POLICY_COMMON, 4, {2, 1, 3, 6}},
+    {TC_PIV_OID_POLICY_DEVICES, 4, {2, 1, 3, 8}},
+    {TC_PIV_OID_POLICY_AUTHENTICATION, 4, {2, 1, 3, 13}},
+    {TC_PIV_OID_POLICY_CARD_AUTHENTICATION, 4, {2, 1, 3, 17}},
+    {TC_PIV_OID_POLICY_CONTENT_SIGNING, 4, {2, 1, 3, 39}},
+    {TC_PIV_OID_CHUID_CONTENT, 2, {6, 1, 0, 0}},
+    {TC_PIV_OID_BIOMETRIC_CONTENT, 2, {6, 2, 0, 0}},
+    {TC_PIV_OID_SIGNER_NAME, 2, {6, 5, 0, 0}},
+    {TC_PIV_OID_FASCN, 2, {6, 6, 0, 0}},
+    {TC_PIV_OID_CONTENT_SIGNING, 2, {6, 7, 0, 0}},
+    {TC_PIV_OID_CARD_AUTHENTICATION, 2, {6, 8, 0, 0}},
+    {TC_PIV_OID_BACKGROUND_CHECK, 3, {6, 9, 1, 0}},
 };
+
+static const uint8_t fpki_common_content_signing[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 2, 1, 3, 39};
+static const TC_bytes content_signing_policy = {fpki_common_content_signing,
+                                                sizeof fpki_common_content_signing};
 
 static int profile_known(TC_PIV_oid_profile profile)
 {
@@ -62,9 +49,13 @@ TC_PIV_oid TC_PIV_oid_identify(TC_bytes oid, TC_PIV_oid_profile profile)
 {
   if (!oid.data || !profile_known(profile))
     return TC_PIV_OID_UNKNOWN;
-  for (size_t i = 0; i < sizeof piv_oids / sizeof *piv_oids; ++i)
-    if (oid.length == piv_oids[i].piv.length && !memcmp(oid.data, piv_oids[i].piv.data, oid.length))
-      return piv_oids[i].id;
+  if (oid.length > sizeof piv_root && !memcmp(oid.data, piv_root, sizeof piv_root)) {
+    const uint8_t* const suffix = oid.data + sizeof piv_root;
+    const size_t suffix_len = oid.length - sizeof piv_root;
+    for (size_t i = 0; i < sizeof piv_oids / sizeof *piv_oids; ++i)
+      if (suffix_len == piv_oids[i].length && !memcmp(suffix, piv_oids[i].suffix, suffix_len))
+        return (TC_PIV_oid)piv_oids[i].id;
+  }
 #if TC_ENABLE_TWIC
   /* TWIC Part 2 v5 section 6: TWIC readers accept either namespace. */
   if (profile == TC_PIV_OIDS_TWIC_COMPATIBLE)
@@ -73,11 +64,8 @@ TC_PIV_oid TC_PIV_oid_identify(TC_bytes oid, TC_PIV_oid_profile profile)
   return TC_PIV_OID_UNKNOWN;
 }
 
-const TC_bytes* tc_piv_oid_contents(TC_PIV_oid id)
+const TC_bytes* tc_piv_content_signing_policy_oid(void)
 {
-  for (size_t i = 0; i < sizeof piv_oids / sizeof *piv_oids; ++i)
-    if (piv_oids[i].id == id)
-      return &piv_oids[i].piv;
-  return NULL;
+  return &content_signing_policy;
 }
 #endif

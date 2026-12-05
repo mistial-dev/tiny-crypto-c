@@ -9,19 +9,10 @@
 
 static TC_TLV_result gzip_result(TC_GZIP_result result)
 {
-  switch (result) {
-  case TC_GZIP_OK:
-    return TC_TLV_OK;
-  case TC_GZIP_LIMIT:
-    return TC_TLV_LIMIT;
-  case TC_GZIP_UNSUPPORTED:
-    return TC_TLV_UNSUPPORTED;
-  case TC_GZIP_ARGUMENT:
-    return TC_TLV_ARGUMENT;
-  case TC_GZIP_INVALID:
-  default:
-    return TC_TLV_INVALID;
-  }
+  return result == TC_GZIP_OK || result == TC_GZIP_LIMIT || result == TC_GZIP_UNSUPPORTED ||
+                 result == TC_GZIP_ARGUMENT
+             ? (TC_TLV_result)result
+             : TC_TLV_INVALID;
 }
 
 /* The certificate is exactly one DER SEQUENCE (RFC 5280 section 4.1). */

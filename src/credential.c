@@ -16,7 +16,6 @@
 #include "internal.h"
 #include "pki_budget_internal.h"
 #include "credential_session_internal.h"
-#include "credential_status_internal.h"
 #include "credential_policy_internal.h"
 #include "piv_identifiers_internal.h"
 #include "x509_time_internal.h"

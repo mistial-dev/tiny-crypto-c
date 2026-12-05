@@ -248,19 +248,24 @@ TC_TLV_result TC_DER_positive_integer(TC_bytes encoded, TC_bytes* out)
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_DER_rsa_public(TC_bytes encoded, TC_DER_rsa_public_key* out)
+static TC_TLV_result positive_integer_pair(TC_bytes encoded, TC_bytes* first, TC_bytes* second)
 {
   TC_bytes fields[2];
-  TC_DER_rsa_public_key key;
-  if (!OUTPUT_SEPARATE(encoded, out))
-    return TC_TLV_ARGUMENT;
   TC_TLV_result result = pair(encoded, fields, 0);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_DER_positive_integer(fields[0], &key.modulus);
+  result = TC_DER_positive_integer(fields[0], first);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_DER_positive_integer(fields[1], &key.exponent);
+  return TC_DER_positive_integer(fields[1], second);
+}
+
+TC_TLV_result TC_DER_rsa_public(TC_bytes encoded, TC_DER_rsa_public_key* out)
+{
+  TC_DER_rsa_public_key key;
+  if (!OUTPUT_SEPARATE(encoded, out))
+    return TC_TLV_ARGUMENT;
+  const TC_TLV_result result = positive_integer_pair(encoded, &key.modulus, &key.exponent);
   if (result != TC_TLV_OK)
     return result;
   *out = key;
@@ -393,18 +398,10 @@ TC_TLV_result TC_DER_private_key_info(TC_bytes encoded, TC_DER_private_key* out)
 
 TC_TLV_result TC_DER_ecdsa_signature(TC_bytes encoded, TC_DER_signature_pair* out)
 {
-  TC_bytes fields[2];
   TC_DER_signature_pair signature;
-  TC_TLV_result result;
   if (!OUTPUT_SEPARATE(encoded, out))
     return TC_TLV_ARGUMENT;
-  result = pair(encoded, fields, 0);
-  if (result != TC_TLV_OK)
-    return result;
-  result = TC_DER_positive_integer(fields[0], &signature.r);
-  if (result != TC_TLV_OK)
-    return result;
-  result = TC_DER_positive_integer(fields[1], &signature.s);
+  const TC_TLV_result result = positive_integer_pair(encoded, &signature.r, &signature.s);
   if (result != TC_TLV_OK)
     return result;
   *out = signature;

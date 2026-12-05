@@ -138,20 +138,10 @@ int tc_piv_response_valid(const TC_PIV_link* link, TC_buffer response, const voi
 
 TC_PIV_result tc_piv_channel_result(TC_APDU_result result)
 {
-  switch (result) {
-  case TC_APDU_OK:
-    return TC_PIV_OK;
-  case TC_APDU_INVALID:
-    return TC_PIV_INVALID;
-  case TC_APDU_LIMIT:
-    return TC_PIV_LIMIT;
-  case TC_APDU_ARGUMENT:
-    return TC_PIV_ARGUMENT;
-  case TC_APDU_UNSUPPORTED:
-    return TC_PIV_UNSUPPORTED;
-  default:
-    return TC_PIV_ERROR;
-  }
+  return result == TC_APDU_OK || result == TC_APDU_INVALID || result == TC_APDU_LIMIT ||
+                 result == TC_APDU_ARGUMENT || result == TC_APDU_UNSUPPORTED
+             ? (TC_PIV_result)result
+             : TC_PIV_ERROR;
 }
 
 static int sm_eligible(uint8_t ins)

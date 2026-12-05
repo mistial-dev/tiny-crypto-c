@@ -266,12 +266,8 @@ void tc_piv_check_printed(tc_piv_check_run* run)
  * is authenticated, and a container its map names passed its digest. */
 static int integrity_proven(const tc_piv_check_run* run, const TC_PIV_object* object)
 {
-  if (!run->report->has_security)
-    return 0;
-  const TC_PIV_check_requirement digest = {TC_PIV_CHECK_SECURITY_DIGEST, 0,
-                                           object->info->container};
-  const TC_PIV_check* digested = TC_PIV_card_report_find(run->report, &digest);
-  return digested && digested->outcome == TC_PIV_CHECK_PASSED;
+  return run->report->has_security &&
+         tc_piv_check_passed(run->report, TC_PIV_CHECK_SECURITY_DIGEST, object->info->container);
 }
 
 /* DISCOVERY_CONSISTENCY: a nonempty BIT group needs the OCC bit of the

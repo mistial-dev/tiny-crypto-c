@@ -21,7 +21,6 @@
 #include "piv_oid_internal.h"
 #include "validation_internal.h"
 #include "cms_internal.h"
-#include "credential_status_internal.h"
 #include "credential_policy_internal.h"
 #include "twic_profile_internal.h"
 #include "credential_text_internal.h"
@@ -114,8 +113,7 @@ TC_TLV_result tc_credential_signer_policy(const TC_X509_certificate* signer, int
 {
   /* id-fpki-common-piv-contentSigning, Common Policy section 1.2. The span is
    * static, so the path options may keep it as the initial policy set. */
-  const TC_bytes* required_policy =
-      piv ? tc_piv_oid_contents(TC_PIV_OID_POLICY_CONTENT_SIGNING) : NULL;
+  const TC_bytes* required_policy = piv ? tc_piv_content_signing_policy_oid() : NULL;
   /* TWIC signers may carry either content-signing OID (TWIC Part 2 section 6),
    * so their own EKU selects the purpose. */
   signer_extensions scan = {

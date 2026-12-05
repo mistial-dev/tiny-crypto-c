@@ -8,16 +8,21 @@
 
 enum { HEADER_BYTES = 21, ENTRY_BYTES = 10, TYPE_BYTES = 2, OFFSET_DIGITS = 4, OFFSET_MAX = 9999 };
 
+static int is_upper_ascii(const uint8_t* bytes, size_t length)
+{
+  for (size_t i = 0; i < length; ++i)
+    if (bytes[i] < 'A' || bytes[i] > 'Z')
+      return 0;
+  return 1;
+}
+
 static int lookup_storage(TC_bytes input, const char* identifier, size_t length, TC_bytes* out)
 {
   if (!out || !identifier || (input.length && !input.data) ||
       !tc_internal_ranges_disjoint(input.data, input.length, out, sizeof *out) ||
       !tc_internal_ranges_disjoint(identifier, length, out, sizeof *out))
     return 0;
-  for (size_t i = 0; i < length; ++i)
-    if (identifier[i] < 'A' || identifier[i] > 'Z')
-      return 0;
-  return 1;
+  return is_upper_ascii((const uint8_t*)identifier, length);
 }
 
 TC_TLV_result TC_AAMVA_subfile_find(TC_bytes encoded, const char designator[2], TC_bytes* out)
@@ -44,9 +49,8 @@ TC_TLV_result TC_AAMVA_subfile_find(TC_bytes encoded, const char designator[2], 
   for (size_t i = 0; i < count; ++i) {
     const uint8_t* entry = encoded.data + HEADER_BYTES + i * ENTRY_BYTES;
     size_t offset, length;
-    for (size_t j = 0; j < TYPE_BYTES; ++j)
-      if (entry[j] < 'A' || entry[j] > 'Z')
-        return TC_TLV_INVALID;
+    if (!is_upper_ascii(entry, TYPE_BYTES))
+      return TC_TLV_INVALID;
     if (!tc_credential_decimal(entry + TYPE_BYTES, OFFSET_DIGITS, OFFSET_MAX, &offset) ||
         !tc_credential_decimal(entry + TYPE_BYTES + OFFSET_DIGITS, OFFSET_DIGITS, OFFSET_MAX,
                                &length) ||
@@ -82,9 +86,8 @@ TC_TLV_result TC_AAMVA_field_find(TC_bytes subfile, const char identifier[3], TC
     return TC_TLV_ARGUMENT;
   if (subfile.length < TYPE_BYTES + 1 || subfile.data[subfile.length - 1] != CR)
     return TC_TLV_INVALID;
-  for (size_t i = 0; i < TYPE_BYTES; ++i)
-    if (subfile.data[i] < 'A' || subfile.data[i] > 'Z')
-      return TC_TLV_INVALID;
+  if (!is_upper_ascii(subfile.data, TYPE_BYTES))
+    return TC_TLV_INVALID;
   const size_t end = subfile.length - 1;
   size_t offset = TYPE_BYTES;
   if (offset < end && subfile.data[offset] == LF)
@@ -93,9 +96,8 @@ TC_TLV_result TC_AAMVA_field_find(TC_bytes subfile, const char identifier[3], TC
     if (end - offset < IDENTIFIER_BYTES)
       return TC_TLV_INVALID;
     const uint8_t* field = subfile.data + offset;
-    for (size_t i = 0; i < IDENTIFIER_BYTES; ++i)
-      if (field[i] < 'A' || field[i] > 'Z')
-        return TC_TLV_INVALID;
+    if (!is_upper_ascii(field, IDENTIFIER_BYTES))
+      return TC_TLV_INVALID;
     offset += IDENTIFIER_BYTES;
     const size_t start = offset;
     while (offset < end && subfile.data[offset] != LF) {
