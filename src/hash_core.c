@@ -115,11 +115,19 @@ static int view_is_live(const tc_hash_algorithm_info* info, tc_hash_view view)
   return *view.active == 1 && *view.used < info->block_bytes;
 }
 
+/* Marks a view live at the start of a message, keeping its buffer. */
+static void view_activate(const tc_hash_algorithm_info* info, tc_hash_view view)
+{
+  info->state_init(view.state);
+  *view.count = 0;
+  *view.used = 0;
+  *view.active = 1;
+}
+
 static void view_start(const tc_hash_algorithm_info* info, tc_hash_view view)
 {
   TC_secure_zero(view.context, view.size);
-  info->state_init(view.state);
-  *view.active = 1;
+  view_activate(info, view);
 }
 
 static TC_status view_absorb(const tc_hash_algorithm_info* info, tc_hash_view view,
@@ -283,15 +291,12 @@ TC_status tc_hmac_core_init(const tc_hash_algorithm_info* stored, void* context,
   if (status == TC_OK) {
     uint8_t* const block = hmac.inner.buffer;
     /* Inner hash: H((K0 ^ ipad) || message). The block lives in the inner
-     * buffer, so the inner state restarts field by field instead of through
-     * view_start, which would wipe it. */
+     * buffer, so the view is activated without the wipe of view_start. */
     for (i = 0; i < info->block_bytes; ++i)
       block[i] ^= HMAC_IPAD;
-    info->state_init(hmac.inner.state);
+    view_activate(info, hmac.inner);
     info->compress(hmac.inner.state, block);
     *hmac.inner.count = info->block_bytes;
-    *hmac.inner.used = 0;
-    *hmac.inner.active = 1;
 
     /* Outer hash state after (K0 ^ opad). XOR with ipad ^ opad converts the block in place. */
     for (i = 0; i < info->block_bytes; ++i)
