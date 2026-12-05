@@ -41,6 +41,13 @@ enum {
 /* Record one write per validation scratch array, in TC_X509_PATH_STORAGE_*
  * slot order. The plan must start empty. */
 void tc_x509_path_storage_plan(tc_pki_storage_plan* plan, const TC_X509_path_workspace* workspace);
+/* Check every borrowed span of a trust anchor: the name and each public-key
+ * field. The store form adds the name constraints, key identifier, policy
+ * set and extensions. The anchor objects themselves need their own input. */
+void tc_x509_trust_anchor_plan_inputs(tc_pki_storage_plan* plan,
+                                      const TC_X509_trust_anchor* anchor);
+void tc_x509_store_anchor_plan_inputs(tc_pki_storage_plan* plan,
+                                      const TC_X509_store_anchor* anchor);
 /* Check policy-option bytes: the initial-policy array and entries, purpose and
  * anchor-name constraints. The options object itself needs its own input. */
 void tc_x509_policy_plan_inputs(tc_pki_storage_plan* plan, const TC_bytes* initial_policies,

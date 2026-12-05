@@ -451,6 +451,24 @@ void tc_x509_path_storage_plan(tc_pki_storage_plan* plan, const TC_X509_path_wor
   TC_PKI_PLAN_WRITE(plan, workspace->summaries, workspace->summary_capacity);
 }
 
+void tc_x509_trust_anchor_plan_inputs(tc_pki_storage_plan* plan, const TC_X509_trust_anchor* anchor)
+{
+  const TC_X509_public_key* key = &anchor->public_key;
+  const TC_bytes fields[] = {anchor->name,  key->algorithm.oid, key->algorithm.parameters,
+                             key->key,      key->modulus,       key->exponent,
+                             key->curve_oid};
+  tc_pki_storage_plan_input_spans(plan, fields, sizeof fields / sizeof *fields);
+}
+
+void tc_x509_store_anchor_plan_inputs(tc_pki_storage_plan* plan, const TC_X509_store_anchor* anchor)
+{
+  const TC_bytes fields[] = {anchor->names.permitted, anchor->names.excluded,
+                             anchor->key_id,          anchor->policy_set,
+                             anchor->extensions,      anchor->certificate_extensions};
+  tc_x509_trust_anchor_plan_inputs(plan, &anchor->trust);
+  tc_pki_storage_plan_input_spans(plan, fields, sizeof fields / sizeof *fields);
+}
+
 void tc_x509_policy_plan_inputs(tc_pki_storage_plan* plan, const TC_bytes* initial_policies,
                                 size_t initial_policy_count, TC_bytes purpose,
                                 const TC_X509_name_constraints* anchor_names)
@@ -477,19 +495,6 @@ static TC_TLV_result path_storage(const TC_bytes* chain, size_t count,
                                   size_t* work)
 {
   TC_bytes writes[TC_X509_PATH_STORAGE_COUNT + 1];
-  const TC_bytes anchor_fields[] = {anchor->trust.name,
-                                    anchor->trust.public_key.algorithm.oid,
-                                    anchor->trust.public_key.algorithm.parameters,
-                                    anchor->trust.public_key.key,
-                                    anchor->trust.public_key.modulus,
-                                    anchor->trust.public_key.exponent,
-                                    anchor->trust.public_key.curve_oid,
-                                    anchor->names.permitted,
-                                    anchor->names.excluded,
-                                    anchor->key_id,
-                                    anchor->policy_set,
-                                    anchor->extensions,
-                                    anchor->certificate_extensions};
   tc_pki_storage_plan plan;
   TC_TLV_result result;
 
@@ -501,8 +506,7 @@ static TC_TLV_result path_storage(const TC_bytes* chain, size_t count,
   TC_PKI_PLAN_INPUT(&plan, anchor, 1);
   TC_PKI_PLAN_INPUT(&plan, options, 1);
   TC_PKI_PLAN_INPUT(&plan, workspace, 1);
-  tc_pki_storage_plan_input_spans(&plan, anchor_fields,
-                                  sizeof anchor_fields / sizeof *anchor_fields);
+  tc_x509_store_anchor_plan_inputs(&plan, anchor);
   tc_pki_storage_plan_input_spans(&plan, chain, count);
   tc_x509_path_options_plan_inputs(&plan, options);
   result = tc_pki_storage_plan_finish(&plan, NULL);

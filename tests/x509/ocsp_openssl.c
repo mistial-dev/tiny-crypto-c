@@ -813,6 +813,21 @@ TC_TEST(work_limits)
         TC_TLV_ARGUMENT);
     munit_assert_memory_equal(sizeof saved, overlap.response.data, saved);
     fixture.workspace = full;
+
+    /* Every borrowed span of the issuer key is an input, not only the key. */
+    TC_X509_trust_anchor issuer = *request.issuer;
+    munit_assert_size(issuer.public_key.algorithm.oid.length, <=, sizeof fixture.left);
+    memcpy(fixture.left, issuer.public_key.algorithm.oid.data,
+           issuer.public_key.algorithm.oid.length);
+    issuer.public_key.algorithm.oid.data = (const uint8_t*)fixture.left;
+    overlap.issuer = &issuer;
+    overlap_work = 20000000;
+    munit_assert_int(
+        TC_X509_ocsp_response_verify(&overlap, &fixture.workspace, &overlap_work, &result), ==,
+        TC_TLV_ARGUMENT);
+    munit_assert_memory_equal(request.issuer->public_key.algorithm.oid.length, fixture.left,
+                              request.issuer->public_key.algorithm.oid.data);
+    munit_assert_size(overlap_work, ==, 20000000);
   }
   /* Frame and OID capacity, and the parsing limits. */
   const TC_X509_path_workspace full = fixture.workspace;

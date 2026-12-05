@@ -71,9 +71,10 @@ static int cert_id_hash(TC_hash_algorithm hash)
 }
 
 /* Hash one borrowed span under the parsing limits, charging work as every
- * PKI digest does. */
+ * PKI digest does. Callers pass SHA-1 or SHA-256 only (cert_id_hash and the
+ * byKey responder hash), so out holds 32 bytes. */
 static TC_TLV_result digest(TC_hash_algorithm algorithm, TC_bytes bytes,
-                            const TC_TLV_limits* limits, uint8_t out[64], size_t* work)
+                            const TC_TLV_limits* limits, uint8_t out[32], size_t* work)
 {
   TC_hash_context context;
   const tc_pki_tree_workspace tree = {NULL, 0, work};
@@ -735,9 +736,10 @@ TC_TLV_result tc_x509_ocsp_response_verify_path(const TC_X509_ocsp_verify_reques
   TC_PKI_PLAN_INPUT(&plan, above, 1);
   TC_PKI_PLAN_INPUT(&plan, above->anchor, 1);
   TC_PKI_PLAN_INPUT(&plan, above->issuers, above->count);
-  const TC_bytes inputs[] = {request->response, request->certificate, request->expected_nonce,
-                             request->issuer->name, request->issuer->public_key.key};
+  const TC_bytes inputs[] = {request->response, request->certificate, request->expected_nonce};
   tc_pki_storage_plan_input_spans(&plan, inputs, sizeof inputs / sizeof *inputs);
+  tc_x509_trust_anchor_plan_inputs(&plan, request->issuer);
+  tc_x509_store_anchor_plan_inputs(&plan, above->anchor);
   tc_pki_storage_plan_input_spans(&plan, above->issuers, above->count);
   if (tc_pki_storage_plan_finish(&plan, NULL) != TC_TLV_OK)
     return TC_TLV_ARGUMENT;
