@@ -1347,7 +1347,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
     set_property(TARGET test_x509_ocsp_openssl PROPERTY NO_SYSTEM_FROM_IMPORTED TRUE)
   endif()
   tc_add_c_test(test_unicode tiny-crypto-c-test-pki tests/unicode/test.c)
-  set(TINY_CRYPTO_TEST_UNICODE_DIR "" CACHE PATH "Unicode 3.2 data and RFC 3454/4518 reference directory")
+  set(TINY_CRYPTO_TEST_UNICODE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/unicode" CACHE PATH
+    "Unicode 3.2 data and RFC 3454/4518 reference directory")
   if(TINY_CRYPTO_TEST_UNICODE_DIR)
     if(NOT Python3_Interpreter_FOUND)
       message(FATAL_ERROR "Unicode reference tests require Python 3")
@@ -1420,7 +1421,9 @@ if(TINY_CRYPTO_BUILD_TESTS)
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/cms/corpus.py
       --reader $<TARGET_FILE:test_cms_corpus_reader> --corpus ${TINY_CRYPTO_TEST_TLV_CORPUS}/piv)
   endif()
-  set(TINY_CRYPTO_TEST_TLV_MBEDTLS_SUITE "" CACHE FILEPATH "Optional external ASN.1 test data file")
+  set(TINY_CRYPTO_TEST_TLV_MBEDTLS_SUITE
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/tlv/test_suite_asn1parse.data" CACHE FILEPATH
+    "External ASN.1 test data file")
   if(TINY_CRYPTO_TEST_TLV_MBEDTLS_SUITE AND Python3_Interpreter_FOUND)
     add_test(NAME test_tlv_external_lengths COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/tlv/corpus.py
