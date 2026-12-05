@@ -443,7 +443,9 @@ TC_status TC_AES_set_iv(struct TC_AES_ctx* ctx, TC_bytes iv)
 /* Add the selected round key to the state. */
 static void tc_aes_add_round_key(uint8_t round, state_t* state, const uint8_t* round_key)
 {
-  tc_internal_xor(&(*state)[0][0], round_key + (size_t)round * Nb * 4u, 16u);
+  /* Address the whole 16-byte state so GCC bounds the write by it, not by
+   * its first row. */
+  tc_internal_xor((uint8_t*)state, round_key + (size_t)round * Nb * 4u, 16u);
 }
 
 static void tc_aes_sub_bytes(state_t* state)
