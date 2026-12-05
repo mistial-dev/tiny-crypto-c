@@ -83,6 +83,37 @@ class NormalizationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 TABLES.check_stringprep(path, self.data)
 
+    def test_packed_utf16_pool_and_splits(self):
+        mappings = {
+            0xe9: (0x65, 0x301),
+            0x1d400: (0x41,),
+            0xfdfa: (0x635, 0x644, 0x649, 0x20, 0x627, 0x644, 0x644, 0x647),
+            0x2f800: (0x20000,),
+        }
+        pool, spans = TABLES.packed_utf16_pool(mappings, 13, 6)
+        keys = sorted(mappings)
+        for key, span in zip(keys, spans):
+            offset = span & 0x1fff
+            units = span >> 13
+            if units == 7:
+                units = pool[offset]
+                offset += 1
+            decoded = []
+            i = 0
+            while i < units:
+                u = pool[offset + i]
+                i += 1
+                if 0xd800 <= u <= 0xdbff:
+                    lo = pool[offset + i]
+                    i += 1
+                    decoded.append(0x10000 + ((u - 0xd800) << 10) + (lo - 0xdc00))
+                else:
+                    decoded.append(u)
+            self.assertEqual(tuple(decoded), mappings[key])
+        bmp, supp = TABLES.split_bmp_supp_intervals([(0x20, 0x10005), (0x20000, 0x20010)])
+        self.assertEqual(bmp, [(0x20, 0xffff)])
+        self.assertEqual(supp, [(0x10000, 0x10005), (0x20000, 0x20010)])
+
 
 if __name__ == "__main__":
     unittest.main()

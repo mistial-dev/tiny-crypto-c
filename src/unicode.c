@@ -31,10 +31,23 @@ static TC_TLV_result storage_arguments(const void* input, size_t bytes, uint32_t
                                        size_t capacity, size_t* written, size_t* work);
 
 /* Separate searches keep flash addresses visible to AVR's far-read macros. */
-#define SEARCH(name, table)                                                                        \
-  static size_t name(uint32_t point)                                                               \
+#define SEARCH_U16(name, table)                                                                    \
+  static size_t name(uint16_t point)                                                               \
   {                                                                                                \
     size_t low = 0, high = COUNT(table);                                                           \
+    while (low < high) {                                                                           \
+      const size_t middle = low + (high - low) / 2;                                                \
+      if (U16(table, middle) < point)                                                              \
+        low = middle + 1;                                                                          \
+      else                                                                                         \
+        high = middle;                                                                             \
+    }                                                                                              \
+    return low;                                                                                    \
+  }
+#define SEARCH_U32(name, table, limit)                                                             \
+  static size_t name(uint32_t point)                                                               \
+  {                                                                                                \
+    size_t low = 0, high = (limit);                                                                \
     while (low < high) {                                                                           \
       const size_t middle = low + (high - low) / 2;                                                \
       if (U32(table, middle) < point)                                                              \
@@ -44,27 +57,50 @@ static TC_TLV_result storage_arguments(const void* input, size_t bytes, uint32_t
     }                                                                                              \
     return low;                                                                                    \
   }
-SEARCH(class_index, tc_unicode_class_keys)
-SEARCH(decomposition_index, tc_unicode_decomposition_keys)
-SEARCH(folding_index, tc_unicode_folding_keys)
-SEARCH(allowed_index, tc_unicode_allowed_ends)
-SEARCH(mark_index, tc_unicode_marks_ends)
+
+SEARCH_U16(class_index_bmp, tc_unicode_class_keys_bmp)
+SEARCH_U32(class_index_supp, tc_unicode_class_keys_supp, TC_UNICODE_CLASS_KEYS_SUPP_COUNT)
+SEARCH_U16(decomposition_index_bmp, tc_unicode_decomposition_keys_bmp)
+SEARCH_U32(decomposition_index_supp, tc_unicode_decomposition_keys_supp,
+           TC_UNICODE_DECOMPOSITION_KEYS_SUPP_COUNT)
+SEARCH_U16(folding_index_bmp, tc_unicode_folding_keys_bmp)
+SEARCH_U32(folding_index_supp, tc_unicode_folding_keys_supp, TC_UNICODE_FOLDING_KEYS_SUPP_COUNT)
+SEARCH_U16(allowed_index_bmp, tc_unicode_allowed_ends_bmp)
+SEARCH_U32(allowed_index_supp, tc_unicode_allowed_ends_supp, TC_UNICODE_ALLOWED_ENDS_SUPP_COUNT)
+SEARCH_U16(mark_index_bmp, tc_unicode_marks_ends_bmp)
+SEARCH_U32(mark_index_supp, tc_unicode_marks_ends_supp, TC_UNICODE_MARKS_ENDS_SUPP_COUNT)
 
 int tc_unicode_allowed(uint32_t point)
 {
-  const size_t index = allowed_index(point);
-  return index < COUNT(tc_unicode_allowed_starts) && U32(tc_unicode_allowed_starts, index) <= point;
+  if (point <= 0xffffu) {
+    const size_t index = allowed_index_bmp((uint16_t)point);
+    return index < COUNT(tc_unicode_allowed_starts_bmp) &&
+           U16(tc_unicode_allowed_starts_bmp, index) <= (uint16_t)point;
+  }
+  const size_t index = allowed_index_supp(point);
+  return index < TC_UNICODE_ALLOWED_STARTS_SUPP_COUNT &&
+         U32(tc_unicode_allowed_starts_supp, index) <= point;
 }
 
 int tc_unicode_mark(uint32_t point)
 {
-  const size_t index = mark_index(point);
-  return index < COUNT(tc_unicode_marks_starts) && U32(tc_unicode_marks_starts, index) <= point;
+  /* Smallest combining/spacing/enclosing mark in Unicode 3.2 is U+0300. */
+  if (point < 0x300u)
+    return 0;
+  if (point <= 0xffffu) {
+    const size_t index = mark_index_bmp((uint16_t)point);
+    return index < COUNT(tc_unicode_marks_starts_bmp) &&
+           U16(tc_unicode_marks_starts_bmp, index) <= (uint16_t)point;
+  }
+  const size_t index = mark_index_supp(point);
+  return index < TC_UNICODE_MARKS_STARTS_SUPP_COUNT &&
+         U32(tc_unicode_marks_starts_supp, index) <= point;
 }
 
 size_t tc_unicode_map(uint32_t point, uint32_t mapped[4])
 {
-  size_t index, i, count, offset;
+  size_t index, count = 0, offset, units, i = 0;
+  uint16_t span;
   if ((point >= 9 && point <= 13) || point == 0x85 || point == 0x20 || point == 0xa0 ||
       point == 0x1680 || (point >= 0x2000 && point <= 0x200a) || point == 0x2028 ||
       point == 0x2029 || point == 0x202f || point == 0x205f || point == 0x3000) {
@@ -80,15 +116,41 @@ size_t tc_unicode_map(uint32_t point, uint32_t mapped[4])
       (point >= 0xfff9 && point <= 0xfffc) || (point >= 0x1d173 && point <= 0x1d17a) ||
       point == 0xe0001 || (point >= 0xe0020 && point <= 0xe007f))
     return 0;
-  index = folding_index(point);
-  if (index == COUNT(tc_unicode_folding_keys) || U32(tc_unicode_folding_keys, index) != point) {
-    mapped[0] = point;
+  /* ASCII fast path: printable ASCII folds only A..Z -> a..z. */
+  if (point < 0x7fu) {
+    mapped[0] = (point >= 'A' && point <= 'Z') ? point + 32u : point;
     return 1;
   }
-  count = U8(tc_unicode_folding_lengths, index);
-  offset = U16(tc_unicode_folding_offsets, index);
-  for (i = 0; i < count; ++i)
-    mapped[i] = U32(tc_unicode_folding_pool, offset + i);
+  if (point <= 0xffffu) {
+    index = folding_index_bmp((uint16_t)point);
+    if (index == COUNT(tc_unicode_folding_keys_bmp) ||
+        U16(tc_unicode_folding_keys_bmp, index) != (uint16_t)point) {
+      mapped[0] = point;
+      return 1;
+    }
+  } else {
+    const size_t supp = folding_index_supp(point);
+    if (supp == TC_UNICODE_FOLDING_KEYS_SUPP_COUNT ||
+        U32(tc_unicode_folding_keys_supp, supp) != point) {
+      mapped[0] = point;
+      return 1;
+    }
+    index = COUNT(tc_unicode_folding_keys_bmp) + supp;
+  }
+  span = U16(tc_unicode_folding_spans, index);
+  offset = span & 0x0fffu;
+  units = span >> 12;
+  while (i < units) {
+    const uint16_t unit = U16(tc_unicode_folding_pool, offset + i);
+    ++i;
+    if (unit >= 0xd800u && unit <= 0xdbffu) {
+      const uint16_t low = U16(tc_unicode_folding_pool, offset + i);
+      ++i;
+      mapped[count++] = 0x10000u + (((uint32_t)(unit - 0xd800u) << 10) | (uint32_t)(low - 0xdc00u));
+    } else {
+      mapped[count++] = unit;
+    }
+  }
   return count;
 }
 
@@ -154,33 +216,48 @@ TC_TLV_result tc_unicode_finish_name(uint32_t* buffer, size_t length, size_t cap
 
 static unsigned combining_class(uint32_t point)
 {
-  const size_t index = class_index(point);
-  return index < COUNT(tc_unicode_class_keys) && U32(tc_unicode_class_keys, index) == point
-             ? U8(tc_unicode_class_values, index)
+  /* Smallest nonzero canonical combining class in Unicode 3.2 is U+0300. */
+  if (point < 0x300u)
+    return 0;
+  if (point <= 0xffffu) {
+    const size_t index = class_index_bmp((uint16_t)point);
+    return index < COUNT(tc_unicode_class_keys_bmp) &&
+                   U16(tc_unicode_class_keys_bmp, index) == (uint16_t)point
+               ? U8(tc_unicode_class_values, index)
+               : 0;
+  }
+  const size_t supp = class_index_supp(point);
+  return supp < TC_UNICODE_CLASS_KEYS_SUPP_COUNT && U32(tc_unicode_class_keys_supp, supp) == point
+             ? U8(tc_unicode_class_values, COUNT(tc_unicode_class_keys_bmp) + supp)
              : 0;
 }
 
 static uint32_t composition(uint32_t first, uint32_t second)
 {
   size_t low = 0, high = COUNT(tc_unicode_composition_first);
+  /* Smallest non-Hangul composition second scalar in Unicode 3.2 is U+0300. */
+  if (second < 0x300u)
+    return 0;
   if (first >= 0x1100 && first < 0x1113 && second >= 0x1161 && second < 0x1176)
     return 0xac00 + (first - 0x1100) * 588 + (second - 0x1161) * 28;
   if (first >= 0xac00 && first < 0xd7a4 && (first - 0xac00) % 28 == 0 && second > 0x11a7 &&
       second < 0x11c3)
     return first + second - 0x11a7;
+  if (first > 0xffffu || second > 0xffffu)
+    return 0;
   while (low < high) {
     const size_t middle = low + (high - low) / 2;
-    const uint32_t a = U32(tc_unicode_composition_first, middle);
-    const uint32_t b = U32(tc_unicode_composition_second, middle);
-    if (a < first || (a == first && b < second))
+    const uint16_t a = U16(tc_unicode_composition_first, middle);
+    const uint16_t b = U16(tc_unicode_composition_second, middle);
+    if (a < (uint16_t)first || (a == (uint16_t)first && b < (uint16_t)second))
       low = middle + 1;
     else
       high = middle;
   }
   if (low < COUNT(tc_unicode_composition_first) &&
-      U32(tc_unicode_composition_first, low) == first &&
-      U32(tc_unicode_composition_second, low) == second)
-    return U32(tc_unicode_composition_values, low);
+      U16(tc_unicode_composition_first, low) == (uint16_t)first &&
+      U16(tc_unicode_composition_second, low) == (uint16_t)second)
+    return U16(tc_unicode_composition_values, low);
   return 0;
 }
 
@@ -226,33 +303,55 @@ static TC_TLV_result storage_arguments(const void* input, size_t bytes, uint32_t
 static TC_TLV_result decompose(uint32_t point, uint32_t* storage, size_t capacity, size_t* used,
                                size_t* work)
 {
-  uint32_t hangul[3];
-  size_t index, count = 1, offset = 0, j;
-  int is_hangul, mapped;
   TC_TLV_result result;
   if (!*work)
     return TC_TLV_LIMIT;
   --*work;
   if (point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff))
     return TC_TLV_INVALID;
-  is_hangul = point >= 0xac00 && point < 0xd7a4;
-  index = decomposition_index(point);
-  mapped = index < COUNT(tc_unicode_decomposition_keys) &&
-           U32(tc_unicode_decomposition_keys, index) == point;
-  if (is_hangul) {
+  /* Smallest decomposition key in Unicode 3.2 is U+00A0. */
+  if (point < 0xa0u)
+    return append(point, storage, capacity, used, work);
+  if (point >= 0xac00 && point < 0xd7a4) {
     const uint32_t syllable = point - 0xac00;
-    hangul[0] = 0x1100 + syllable / 588;
-    hangul[1] = 0x1161 + (syllable % 588) / 28;
-    hangul[2] = 0x11a7 + syllable % 28;
-    count = syllable % 28 ? 3 : 2;
-  } else if (mapped) {
-    count = U8(tc_unicode_decomposition_lengths, index);
-    offset = U16(tc_unicode_decomposition_offsets, index);
+    const uint32_t hangul[3] = {0x1100 + syllable / 588, 0x1161 + (syllable % 588) / 28,
+                                0x11a7 + syllable % 28};
+    const size_t count = syllable % 28 ? 3 : 2;
+    for (size_t j = 0; j < count; ++j) {
+      result = append(hangul[j], storage, capacity, used, work);
+      if (result != TC_TLV_OK)
+        return result;
+    }
+    return TC_TLV_OK;
   }
-  for (j = 0; j < count; ++j) {
-    const uint32_t child = is_hangul ? hangul[j]
-                           : mapped  ? U32(tc_unicode_decomposition_pool, offset + j)
-                                     : point;
+  size_t index;
+  if (point <= 0xffffu) {
+    index = decomposition_index_bmp((uint16_t)point);
+    if (index == COUNT(tc_unicode_decomposition_keys_bmp) ||
+        U16(tc_unicode_decomposition_keys_bmp, index) != (uint16_t)point)
+      return append(point, storage, capacity, used, work);
+  } else {
+    const size_t supp = decomposition_index_supp(point);
+    if (supp == TC_UNICODE_DECOMPOSITION_KEYS_SUPP_COUNT ||
+        U32(tc_unicode_decomposition_keys_supp, supp) != point)
+      return append(point, storage, capacity, used, work);
+    index = COUNT(tc_unicode_decomposition_keys_bmp) + supp;
+  }
+  const uint16_t span = U16(tc_unicode_decomposition_spans, index);
+  size_t offset = span & 0x1fffu;
+  size_t units = span >> 13;
+  if (units == 7u) {
+    units = U16(tc_unicode_decomposition_pool, offset);
+    ++offset;
+  }
+  for (size_t i = 0; i < units;) {
+    uint32_t child = U16(tc_unicode_decomposition_pool, offset + i);
+    ++i;
+    if (child >= 0xd800u && child <= 0xdbffu) {
+      const uint16_t low = U16(tc_unicode_decomposition_pool, offset + i);
+      ++i;
+      child = 0x10000u + (((child - 0xd800u) << 10) | (uint32_t)(low - 0xdc00u));
+    }
     result = append(child, storage, capacity, used, work);
     if (result != TC_TLV_OK)
       return result;

@@ -219,43 +219,125 @@ def c_array(name, width, values):
     return "\n".join(lines + ["};"])
 
 
+def encode_utf16(points):
+    units = []
+    for point in points:
+        if point <= 0xffff:
+            units.append(point)
+        else:
+            adjusted = point - 0x10000
+            units.append(0xd800 + (adjusted >> 10))
+            units.append(0xdc00 + (adjusted & 0x3ff))
+    return tuple(units)
+
+
+def packed_utf16_pool(mappings, offset_bits, max_inline_length):
+    """Deduplicate UTF-16 expansions and pack (length, offset) into uint16_t.
+
+    When a sequence's UTF-16 unit length exceeds max_inline_length, the top
+    bits store max_inline_length + 1 and the pool stores the length word
+    immediately before the UTF-16 units.
+    """
+    pool, spans = [], []
+    known = {}
+    escape = max_inline_length + 1
+    max_offset = (1 << offset_bits) - 1
+    for point in sorted(mappings):
+        units = encode_utf16(mappings[point])
+        if not units or len(units) > 65535:
+            raise ValueError("mapping length out of range")
+        if units not in known:
+            offset = len(pool)
+            if len(units) > max_inline_length:
+                pool.append(len(units))
+            pool.extend(units)
+            known[units] = (offset, len(units))
+        offset, length = known[units]
+        if offset > max_offset:
+            raise ValueError(f"pool offset {offset} exceeds {offset_bits} bits")
+        tag = length if length <= max_inline_length else escape
+        if tag >= (1 << (16 - offset_bits)):
+            raise ValueError("packed length tag exceeds span field width")
+        spans.append((tag << offset_bits) | offset)
+    return pool, spans
+
+
+def split_bmp_supp(points):
+    bmp = [point for point in points if point <= 0xffff]
+    supp = [point for point in points if point > 0xffff]
+    return bmp, supp
+
+
+def split_bmp_supp_intervals(intervals):
+    bmp, supp = [], []
+    for start, end in intervals:
+        if end <= 0xffff:
+            bmp.append((start, end))
+        elif start > 0xffff:
+            supp.append((start, end))
+        else:
+            bmp.append((start, 0xffff))
+            supp.append((0x10000, end))
+    return bmp, supp
+
+
+def c_array_optional(name, width, values):
+    values = list(values)
+    count_macro = name.upper() + "_COUNT"
+    if not values:
+        return (f"#define {count_macro} 0u\n"
+                f"static const uint{width}_t {name}[1] TC_UNICODE_STORAGE = {{0}};")
+    return f"#define {count_macro} {len(values)}u\n" + c_array(name, width, values)
+
+
 def render_tables(data, license_text):
     if "*/" in license_text or "UNICODE LICENSE V3" not in license_text:
         raise ValueError("expected Unicode License v3 text")
-    pool, offsets, lengths = decomposition_pool(data)
+    decomp_map = {point: data.decompose(point) for point in data.decompositions}
+    decomp_pool, decomp_spans = packed_utf16_pool(decomp_map, 13, 6)
+    decomp_bmp, decomp_supp = split_bmp_supp(sorted(data.decompositions))
+
     classes = sorted(data.classes)
+    class_bmp, class_supp = split_bmp_supp(classes)
+
     pairs = sorted(data.compositions)
-    arrays = [
-        ("tc_unicode_decomposition_keys", 32, sorted(data.decompositions)),
-        ("tc_unicode_decomposition_offsets", 16, offsets),
-        ("tc_unicode_decomposition_lengths", 8, lengths),
-        ("tc_unicode_decomposition_pool", 32, pool),
-        ("tc_unicode_class_keys", 32, classes),
-        ("tc_unicode_class_values", 8, [data.classes[point] for point in classes]),
-        ("tc_unicode_composition_first", 32, [pair[0] for pair in pairs]),
-        ("tc_unicode_composition_second", 32, [pair[1] for pair in pairs]),
-        ("tc_unicode_composition_values", 32, [data.compositions[pair] for pair in pairs]),
+    if any(p[0] > 0xffff or p[1] > 0xffff or data.compositions[p] > 0xffff for p in pairs):
+        raise ValueError("composition entry exceeds uint16_t")
+
+    folding_pool, folding_spans = packed_utf16_pool(data.folding, 12, 7)
+    folding_bmp, folding_supp = split_bmp_supp(sorted(data.folding))
+    if any(len(encode_utf16(v)) > 7 for v in data.folding.values()):
+        raise ValueError("case folding exceeds packed span width")
+
+    sections = [
+        c_array("tc_unicode_decomposition_keys_bmp", 16, decomp_bmp),
+        c_array_optional("tc_unicode_decomposition_keys_supp", 32, decomp_supp),
+        c_array("tc_unicode_decomposition_spans", 16, decomp_spans),
+        c_array("tc_unicode_decomposition_pool", 16, decomp_pool),
+        c_array("tc_unicode_class_keys_bmp", 16, class_bmp),
+        c_array_optional("tc_unicode_class_keys_supp", 32, class_supp),
+        c_array("tc_unicode_class_values", 8, [data.classes[point] for point in classes]),
+        c_array("tc_unicode_composition_first", 16, [pair[0] for pair in pairs]),
+        c_array("tc_unicode_composition_second", 16, [pair[1] for pair in pairs]),
+        c_array("tc_unicode_composition_values", 16, [data.compositions[pair] for pair in pairs]),
+        c_array("tc_unicode_folding_keys_bmp", 16, folding_bmp),
+        c_array_optional("tc_unicode_folding_keys_supp", 32, folding_supp),
+        c_array("tc_unicode_folding_spans", 16, folding_spans),
+        c_array("tc_unicode_folding_pool", 16, folding_pool),
     ]
-    folding_pool, folding_offsets, folding_lengths = mapping_pool(data.folding)
-    if max(folding_lengths) > 4:
-        raise ValueError("case folding exceeds the four-scalar runtime buffer")
-    arrays.extend([
-        ("tc_unicode_folding_keys", 32, sorted(data.folding)),
-        ("tc_unicode_folding_offsets", 16, folding_offsets),
-        ("tc_unicode_folding_lengths", 8, folding_lengths),
-        ("tc_unicode_folding_pool", 32, folding_pool),
-    ])
     for name, points in (("allowed", data.allowed), ("marks", data.marks)):
-        intervals = ranges(points)
-        arrays.extend([
-            (f"tc_unicode_{name}_starts", 32, [start for start, _ in intervals]),
-            (f"tc_unicode_{name}_ends", 32, [end for _, end in intervals]),
+        bmp_iv, supp_iv = split_bmp_supp_intervals(ranges(points))
+        sections.extend([
+            c_array(f"tc_unicode_{name}_starts_bmp", 16, [s for s, _ in bmp_iv]),
+            c_array(f"tc_unicode_{name}_ends_bmp", 16, [e for _, e in bmp_iv]),
+            c_array_optional(f"tc_unicode_{name}_starts_supp", 32, [s for s, _ in supp_iv]),
+            c_array_optional(f"tc_unicode_{name}_ends_supp", 32, [e for _, e in supp_iv]),
         ])
     header = ("/* SPDX-FileCopyrightText: 1991-2026 Unicode, Inc.\n"
               " * SPDX-License-Identifier: Unicode-3.0\n"
               " * Generated by tools/unicode_tables.py from Unicode 3.2 data.\n */\n"
               "/*\n" + license_text.rstrip() + "\n*/\n#include <stdint.h>\n")
-    return header + "\n\n".join(c_array(*array) for array in arrays) + "\n"
+    return header + "\n\n".join(sections) + "\n"
 
 
 def main():
