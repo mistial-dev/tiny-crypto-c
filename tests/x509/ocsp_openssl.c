@@ -500,6 +500,16 @@ TC_TEST(delegates)
       munit_assert_int(verify(&spec, &store, &result), ==, TC_TLV_OK);
       munit_assert_ptr_equal(result.responder_certificate.data, delegate_der.data);
       munit_assert_int(result.responder_nocheck, ==, nocheck);
+      /* A store candidate inside the parser scratch is rejected before parsing. */
+      {
+        munit_assert_size(delegate_der.length, <=, sizeof fixture.frames);
+        memcpy(fixture.frames, delegate_der.data, delegate_der.length);
+        const TC_bytes aliased_der = {(const uint8_t*)fixture.frames, delegate_der.length};
+        const TC_X509_store_array aliased = {&aliased_der, 1, NULL, 0};
+        TC_X509_store_source aliased_store;
+        munit_assert_int(TC_X509_store_array_source(&aliased, &aliased_store), ==, TC_TLV_OK);
+        munit_assert_int(verify(&spec, &aliased_store, &result), ==, TC_TLV_ARGUMENT);
+      }
       /* A signature by the delegate that does not verify. */
       spec.corrupt_signature = 1;
       munit_assert_int(verify(&spec, &store, &result), ==, TC_TLV_INVALID);
@@ -792,6 +802,17 @@ TC_TEST(work_limits)
                      ==, TC_TLV_ARGUMENT);
     munit_assert_size(overlap_work, ==, 20000000);
     munit_assert_memory_equal(sizeof saved, overlap.response.data, saved);
+
+    /* Name scratch inside the response is a write range like the frames. */
+    const TC_X509_path_workspace full = fixture.workspace;
+    fixture.workspace.names.left = (uint32_t*)(void*)response_bytes;
+    memcpy(saved, overlap.response.data, sizeof saved);
+    overlap_work = 20000000;
+    munit_assert_int(
+        TC_X509_ocsp_response_verify(&overlap, &fixture.workspace, &overlap_work, &result), ==,
+        TC_TLV_ARGUMENT);
+    munit_assert_memory_equal(sizeof saved, overlap.response.data, saved);
+    fixture.workspace = full;
   }
   /* Frame and OID capacity, and the parsing limits. */
   const TC_X509_path_workspace full = fixture.workspace;

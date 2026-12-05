@@ -709,26 +709,47 @@ TC_TLV_result tc_x509_ocsp_response_verify_path(const TC_X509_ocsp_verify_reques
         request->expected_nonce.length > 128)) ||
       TC_X509_time_check(&request->time.at) != TC_TLV_OK)
     return TC_TLV_ARGUMENT;
-  {
-    TC_bytes writes[4];
-    tc_pki_storage_plan plan;
-    tc_pki_storage_plan_begin(&plan, writes, 4, SIZE_MAX);
-    TC_PKI_PLAN_WRITE(&plan, work, 1);
-    TC_PKI_PLAN_WRITE(&plan, out, 1);
-    TC_PKI_PLAN_WRITE(&plan, workspace->frames.data, workspace->frames.capacity);
-    TC_PKI_PLAN_WRITE(&plan, workspace->oids, workspace->oid_capacity);
-    tc_pki_storage_plan_seal(&plan);
-    TC_PKI_PLAN_INPUT(&plan, request, 1);
-    TC_PKI_PLAN_INPUT(&plan, request->issuer, 1);
-    TC_PKI_PLAN_INPUT(&plan, request->parsing, 1);
-    TC_PKI_PLAN_INPUT(&plan, request->signatures, 1);
-    TC_PKI_PLAN_INPUT(&plan, workspace, 1);
-    const TC_bytes inputs[] = {request->response, request->certificate, request->expected_nonce,
-                               request->issuer->name, request->issuer->public_key.key};
-    tc_pki_storage_plan_input_spans(&plan, inputs, sizeof inputs / sizeof *inputs);
-    if (tc_pki_storage_plan_finish(&plan, NULL) != TC_TLV_OK)
-      return TC_TLV_ARGUMENT;
+  /* Every scratch array the delegate path may use is a write, so no input can
+   * alias it. Store candidates arrive later and are checked as they are read. */
+  enum {
+    OCSP_WRITE_WORK = TC_X509_PATH_STORAGE_COUNT,
+    OCSP_WRITE_REPORT,
+    OCSP_WRITE_DELEGATE_PATH,
+    OCSP_WRITE_COUNT
+  };
+  TC_bytes writes[OCSP_WRITE_COUNT];
+  tc_pki_storage_plan plan;
+  tc_pki_storage_plan_begin(&plan, writes, OCSP_WRITE_COUNT, SIZE_MAX);
+  tc_x509_path_storage_plan(&plan, workspace);
+  TC_PKI_PLAN_WRITE(&plan, work, 1);
+  TC_PKI_PLAN_WRITE(&plan, out, 1);
+  TC_PKI_PLAN_WRITE(&plan, above->path, above->path_capacity);
+  tc_pki_storage_plan_seal(&plan);
+  TC_PKI_PLAN_INPUT(&plan, request, 1);
+  TC_PKI_PLAN_INPUT(&plan, request->issuer, 1);
+  TC_PKI_PLAN_INPUT(&plan, request->parsing, 1);
+  TC_PKI_PLAN_INPUT(&plan, request->signatures, 1);
+  if (request->certificates)
+    TC_PKI_PLAN_INPUT(&plan, request->certificates, 1);
+  TC_PKI_PLAN_INPUT(&plan, workspace, 1);
+  TC_PKI_PLAN_INPUT(&plan, above, 1);
+  TC_PKI_PLAN_INPUT(&plan, above->anchor, 1);
+  TC_PKI_PLAN_INPUT(&plan, above->issuers, above->count);
+  const TC_bytes inputs[] = {request->response, request->certificate, request->expected_nonce,
+                             request->issuer->name, request->issuer->public_key.key};
+  tc_pki_storage_plan_input_spans(&plan, inputs, sizeof inputs / sizeof *inputs);
+  tc_pki_storage_plan_input_spans(&plan, above->issuers, above->count);
+  if (tc_pki_storage_plan_finish(&plan, NULL) != TC_TLV_OK)
+    return TC_TLV_ARGUMENT;
+
+  TC_X509_ocsp_verify_request guarded = *request;
+  tc_pki_source_guard guard = {request->certificates, writes, OCSP_WRITE_COUNT};
+  TC_X509_store_source store;
+  if (request->certificates) {
+    store = tc_pki_source_guard_bind(&guard);
+    guarded.certificates = &store;
   }
+  request = &guarded;
   TC_TLV_result status = verify_response(request, above, workspace, work, out);
   if (status != TC_TLV_OK)
     memset(out, 0, sizeof *out);
