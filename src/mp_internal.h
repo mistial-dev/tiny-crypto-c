@@ -105,8 +105,10 @@ static inline void tc_mp_from_be(tc_mp_word* out, const uint8_t* bytes, size_t l
 
 static inline void tc_mp_to_be(uint8_t* out, const tc_mp_word* words, size_t length)
 {
-  for (size_t i = 0; i < length; ++i)
-    out[length - 1 - i] = (uint8_t)(words[i / sizeof *words] >> (8 * (i % sizeof *words)));
+  for (size_t i = 0; i < length; ++i) {
+    size_t byte = length - 1 - i;
+    out[i] = (uint8_t)(words[byte / sizeof *words] >> (8 * (byte % sizeof *words)));
+  }
 }
 
 static inline tc_mp_word tc_mp_subtract(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b,

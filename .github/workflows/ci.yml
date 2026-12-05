@@ -197,6 +197,7 @@ jobs:
           export AVR_CC="$GITHUB_WORKSPACE/build-tools/avr-gcc/avr-gcc-16.1.0-x64-linux/bin/avr-gcc"
           python3 tools/measure_avr_resources.py --check tests/budgets/avr.json --output avr-resources.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
         with:
           name: embedded-resources
           path: |

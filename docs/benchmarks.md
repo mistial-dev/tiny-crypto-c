@@ -28,7 +28,10 @@ Install PlatformIO 6.1.19 and Arm GCC 12.3.Rel1 with
 `PICO_SDK_PATH` names an unmodified Pico SDK 2.3.1 checkout and defaults to
 `build-tools/pico-sdk`; `PICO_TOOLCHAIN_PATH` names the Arm compiler's `bin`
 directory and defaults to that PlatformIO package.
-The script installs the required Uno platform and packages.
+The script installs the required Uno platform and packages. The Linux
+packages are the reference: the macOS build of the same AVR compiler
+emits a few bytes more or less in some Uno rows, so regenerate the page
+on Linux, or render a Linux `resources.json` with `--input`.
 
 ## Object sizes
 
@@ -81,9 +84,9 @@ Largest PKI stack frame, including name and path processing: 219 bytes.
 | SHA-256 | 6,102 | 18.62% | 186 | 9.08% | 0 / 0 |
 | SHA-384 | 16,036 | 48.94% | 122 | 5.96% | 0 / 0 |
 | SHA-512 | 16,120 | 49.19% | 122 | 5.96% | 0 / 0 |
-| HMAC-SHA-1 | 6,524 | 19.91% | 186 | 9.08% | 0 / 0 |
-| HMAC-SHA-256 | 7,386 | 22.54% | 186 | 9.08% | 0 / 0 |
-| HMAC-SHA-512 | 17,248 | 52.64% | 122 | 5.96% | 0 / 0 |
+| HMAC-SHA-1 | 6,528 | 19.92% | 186 | 9.08% | 0 / 0 |
+| HMAC-SHA-256 | 7,390 | 22.55% | 186 | 9.08% | 0 / 0 |
+| HMAC-SHA-512 | 17,254 | 52.66% | 122 | 5.96% | 0 / 0 |
 | KBKDF counter mode, HMAC-SHA-1 | 7,238 | 22.09% | 186 | 9.08% | 0 / 0 |
 | KBKDF counter mode, HMAC-SHA-256 | 7,906 | 24.13% | 186 | 9.08% | 0 / 0 |
 | KBKDF feedback mode, HMAC-SHA-256 | 9,438 | 28.80% | 206 | 10.06% | 0 / 0 |

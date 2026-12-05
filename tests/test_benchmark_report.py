@@ -189,8 +189,10 @@ class ResourceTests(unittest.TestCase):
             expected = destination.read_bytes()
             subprocess.run(command + ["--check"], check=True)
             destination.write_bytes(b"stale\n")
-            result = subprocess.run(command + ["--check"], capture_output=True)
+            result = subprocess.run(command + ["--check"], capture_output=True, text=True)
             self.assertNotEqual(result.returncode, 0)
+            self.assertIn("-stale", result.stderr)
+            self.assertIn("+# ", result.stderr)
             self.assertEqual(destination.read_bytes(), b"stale\n")
             self.assertEqual((directory / "build/benchmarks.md").read_bytes(), expected)
 

@@ -8,6 +8,7 @@ PICO_TOOLCHAIN_PATH selects the bin directory (or its parent) of Arm GCC
 Neither is needed for host tests.
 """
 import argparse
+import difflib
 import json
 import os
 from pathlib import Path
@@ -318,7 +319,10 @@ def render(report):
              "`PICO_SDK_PATH` names an unmodified Pico SDK 2.3.1 checkout and defaults to",
              "`build-tools/pico-sdk`; `PICO_TOOLCHAIN_PATH` names the Arm compiler's `bin`",
              "directory and defaults to that PlatformIO package.",
-             "The script installs the required Uno platform and packages.", "",
+             "The script installs the required Uno platform and packages. The Linux",
+             "packages are the reference: the macOS build of the same AVR compiler",
+             "emits a few bytes more or less in some Uno rows, so regenerate the page",
+             "on Linux, or render a Linux `resources.json` with `--input`.", "",
              "## Object sizes", "",
              "Each board section lists the TLV and PKI object sizes. Nesting frames are",
              "caller-owned, so multiply the frame size by the allowed depth. X.509",
@@ -415,7 +419,12 @@ def main():
     output = render(report).encode("utf-8")
     if args.check:
         (args.build_dir / "benchmarks.md").write_bytes(output)
-        if not args.output.exists() or args.output.read_bytes() != output:
+        current = args.output.read_bytes() if args.output.exists() else b""
+        if current != output:
+            sys.stderr.writelines(difflib.unified_diff(
+                current.decode("utf-8").splitlines(keepends=True),
+                output.decode("utf-8").splitlines(keepends=True),
+                str(args.output), "rendered"))
             raise SystemExit("Benchmark document is stale. Run make benchmark-report.")
     else:
         args.output.parent.mkdir(parents=True, exist_ok=True)

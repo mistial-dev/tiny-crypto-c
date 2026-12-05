@@ -25,8 +25,9 @@ TC_status tc_test_des_block_encrypt(const void* key, uint8_t* block)
 /* The MACs never run the inverse cipher. */
 TC_status tc_test_des_block_decrypt(const void* key, uint8_t* block)
 {
+  (void)key;
+  (void)block;
   munit_error("inverse cipher called by a MAC");
-  return tc_des_block_decrypt(key, block);
 }
 
 static const uint8_t key[TC_DES_KEYLEN_3KEY] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
