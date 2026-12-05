@@ -48,7 +48,7 @@ static inline int tc_rsa_witness_sample(tc_mp_word* base, uint8_t* bytes, TC_byt
   memcpy(last, p, length);
   --last[0];
   const tc_mp_word below_last = tc_mp_subtract(temporary, base, last, n);
-  tc_mp_word above_one = (tc_mp_word)(base[0] & ~1u);
+  tc_mp_word above_one = (tc_mp_word)(base[0] & ~(tc_mp_word)1u);
   for (size_t i = 1; i < n; ++i)
     above_one |= base[i];
   return below_last && above_one;
