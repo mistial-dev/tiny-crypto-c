@@ -352,7 +352,8 @@ typedef struct {
  * TC_PIV_content_signer_validate, then verify the chain with
  * TC_PIV_CVC_chain_verify (SP 800-73-5 Part 1 section 3.3.7, Part 2 section
  * 4.1.5). The card profile selects the accepted content-signing OIDs. point
- * is EC scratch, cleared after each point check.
+ * is EC scratch, cleared after each point check. It is used only after the
+ * signer is validated, so it may share storage with the validation workspace.
  * Inputs stay borrowed, stable and disjoint from point, the workspace, work
  * and out. out borrows request->card.
  *

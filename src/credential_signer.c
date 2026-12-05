@@ -59,6 +59,23 @@ TC_credential_status TC_PIV_content_signer_validate(TC_bytes certificate,
 }
 
 #if TC_ENABLE_PIV_CVC
+/* point is used only after the signer is validated, so it may share storage
+ * with the validation workspace. It stays disjoint from the inputs, out and
+ * work, which the chain check reads or writes while point is live. */
+static TC_TLV_result cvc_point_storage(const TC_bytes* inputs, size_t input_count, TC_PIV_CVC* out,
+                                       TC_EC_workspace* point, size_t* work)
+{
+  TC_bytes writes[3];
+  tc_pki_storage_plan plan;
+  tc_pki_storage_plan_begin(&plan, writes, sizeof writes / sizeof *writes, *work);
+  TC_PKI_PLAN_WRITE(&plan, point, 1);
+  TC_PKI_PLAN_WRITE(&plan, out, 1);
+  TC_PKI_PLAN_WRITE(&plan, work, 1);
+  tc_pki_storage_plan_seal(&plan);
+  tc_pki_storage_plan_input_spans(&plan, inputs, input_count);
+  return tc_pki_storage_plan_finish(&plan, work);
+}
+
 TC_credential_status TC_PIV_CVC_validate(const TC_PIV_CVC_validation_request* request,
                                          const TC_validation_context* context,
                                          TC_EC_workspace* point, size_t* work, TC_PIV_CVC* out)
@@ -73,15 +90,11 @@ TC_credential_status TC_PIV_CVC_validate(const TC_PIV_CVC_validation_request* re
                              request->expected_uuid,
                              request->signer_certificate,
                              {(const uint8_t*)request, sizeof *request}};
-  const tc_credential_storage storage = {inputs,
-                                         sizeof inputs / sizeof *inputs,
-                                         out,
-                                         sizeof *out,
-                                         (uint8_t*)point,
-                                         sizeof *point,
-                                         NULL,
-                                         0};
+  const tc_credential_storage storage = {
+      inputs, sizeof inputs / sizeof *inputs, out, sizeof *out, NULL, 0, NULL, 0};
   TC_TLV_result checked = tc_credential_session_bind(&session, context, &storage, work);
+  if (checked == TC_TLV_OK)
+    checked = cvc_point_storage(inputs, sizeof inputs / sizeof *inputs, out, point, work);
   if (checked != TC_TLV_OK)
     return tc_validation_status(checked);
   TC_validation_options options;
