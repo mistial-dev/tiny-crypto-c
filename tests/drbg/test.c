@@ -137,6 +137,25 @@ TC_TEST(test_arguments)
                      TC_DRBG_ARGUMENT);
   }
 
+  /* A failed re-instantiate wipes a live DRBG, whichever argument is bad. */
+  {
+    const TC_bytes bad_span = {NULL, 16};
+    munit_assert_int(TC_DRBG_instantiate(&drbg, &config, entropy, good_nonce, empty), ==,
+                     TC_DRBG_OK);
+    munit_assert_int(TC_DRBG_instantiate(&drbg, NULL, entropy, empty, empty), ==, TC_DRBG_ARGUMENT);
+    munit_assert_true(tc_test_all_zero(&drbg, sizeof drbg));
+    munit_assert_int(TC_DRBG_instantiate(&drbg, &config, entropy, good_nonce, empty), ==,
+                     TC_DRBG_OK);
+    munit_assert_int(TC_DRBG_instantiate(&drbg, &config, entropy, bad_span, empty), ==,
+                     TC_DRBG_ARGUMENT);
+    munit_assert_true(tc_test_all_zero(&drbg, sizeof drbg));
+    munit_assert_int(TC_DRBG_instantiate(&drbg, &config, entropy, good_nonce, empty), ==,
+                     TC_DRBG_OK);
+    munit_assert_int(TC_DRBG_instantiate(&drbg, &config, entropy, empty, bad_span), ==,
+                     TC_DRBG_ARGUMENT);
+    munit_assert_true(tc_test_all_zero(&drbg, sizeof drbg));
+  }
+
   munit_assert_int(TC_DRBG_instantiate(&drbg, &config, entropy, good_nonce, empty), ==, TC_DRBG_OK);
   /* 65536 bytes is the SP 800-90A maximum per request. */
   munit_assert_int(TC_DRBG_generate(&drbg, (TC_buffer){big, TC_DRBG_MAX_REQUEST_BYTES}, 0, empty),
