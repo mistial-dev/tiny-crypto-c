@@ -23,7 +23,7 @@ def cavp(directory, readers):
     # NIST ECCCDH Primitive Test Vectors. The source is recorded in
     # tests/vectors/nist_ecccdh/README.md.
     text = (directory / "KAS_ECC_CDH_PrimitiveTest.txt").read_text(encoding="ascii")
-    counts = {"P-256": 0, "P-384": 0}
+    counts = {"P-192": 0, "P-256": 0, "P-384": 0}
     for curve, record in records(text):
         if curve not in counts or "ZIUT" not in record:
             continue
@@ -32,9 +32,9 @@ def cavp(directory, readers):
               "04" + record["QCAVSx"] + record["QCAVSy"],
               record["ZIUT"], f"{curve} COUNT={record['COUNT']}")
         counts[curve] += 1
-    if counts != {"P-256": 25, "P-384": 25}:
+    if counts != {"P-192": 25, "P-256": 25, "P-384": 25}:
         raise AssertionError(f"Incomplete ECCCDH corpus: {counts}")
-    print(f"Checked 50 NIST ECCCDH answers using {len(readers)} builds")
+    print(f"Checked {sum(counts.values())} NIST ECCCDH answers using {len(readers)} builds")
 
 
 def main():

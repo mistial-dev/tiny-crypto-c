@@ -325,9 +325,18 @@ TC_TEST(captured_answer)
   TC_EC_curve curve;
   if (!capture)
     return MUNIT_SKIP;
-  munit_assert_true(strcmp(capture[0], "256") == 0 || strcmp(capture[0], "384") == 0);
-  curve = strcmp(capture[0], "256") == 0 ? TC_EC_P256 : TC_EC_P384;
-  n = curve == TC_EC_P256 ? 32 : 48;
+  if (strcmp(capture[0], "192") == 0) {
+#if TC_EC_ENABLE_P192
+    curve = TC_EC_P192;
+    n = 24;
+#else
+    munit_error("P-192 answers need TC_EC_ENABLE_P192");
+#endif
+  } else {
+    munit_assert_true(strcmp(capture[0], "256") == 0 || strcmp(capture[0], "384") == 0);
+    curve = strcmp(capture[0], "256") == 0 ? TC_EC_P256 : TC_EC_P384;
+    n = curve == TC_EC_P256 ? 32 : 48;
+  }
   munit_assert_size(tc_test_hex(capture[1], scalar, sizeof scalar), ==, n);
   munit_assert_size(tc_test_hex(capture[2], expected, sizeof expected), ==, 1 + 2 * n);
   munit_assert_size(tc_test_hex(capture[3], peer, sizeof peer), ==, 1 + 2 * n);
