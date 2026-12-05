@@ -259,10 +259,10 @@ def value_options():
             if not feature_registry.is_switch(feature)}
 
 
-def readme_option_rows():
-    """Map each option in a README table to its cells after the name."""
+def configuration_option_rows():
+    """Map each option in a docs/configuration.md table to its cells after the name."""
     rows = {}
-    for line in (ROOT / "README.md").read_text().split("\n"):
+    for line in (ROOT / "docs" / "configuration.md").read_text().split("\n"):
         match = re.match(r"\|\s*`(TINY_CRYPTO_\w+)`\s*\|(.*)\|\s*$", line)
         if match:
             rows[match.group(1)] = [cell.strip() for cell in match.group(2).split("|")]
@@ -388,29 +388,30 @@ class DocumentationTests(unittest.TestCase):
             for guide in re.findall(r"docs/[\w.-]+\.md", text):
                 self.assertTrue((ROOT / guide).exists(), header.name + " names missing " + guide)
 
-    def test_readme_lists_every_option(self):
-        rows = readme_option_rows()
+    def test_configuration_lists_every_option(self):
+        rows = configuration_option_rows()
         for name, values in sorted(profile_options().items()):
-            self.assertIn(name, rows, "README.md lacks option " + name)
+            self.assertIn(name, rows, "docs/configuration.md lacks option " + name)
             self.assertEqual(tuple(rows[name][:4]), values,
-                             "README.md %s defaults must be default, micro, mini, desktop %s"
+                             "docs/configuration.md %s defaults must be default, micro, mini, desktop %s"
                              % (name, "/".join(values)))
         for name, (names, default) in sorted(value_options().items()):
-            self.assertIn(name, rows, "README.md lacks option " + name)
+            self.assertIn(name, rows, "docs/configuration.md lacks option " + name)
             documented = re.findall(r"`([^`]+)`", rows[name][0])
-            self.assertEqual(documented, names, "README.md %s values must be %s"
+            self.assertEqual(documented, names, "docs/configuration.md %s values must be %s"
                              % (name, ", ".join(names)))
             self.assertEqual(rows[name][1], "`" + default + "`",
-                             "README.md %s default must be %s" % (name, default))
-        documented = (ROOT / "README.md").read_text() + (ROOT / "docs" / "testing.md").read_text()
+                             "docs/configuration.md %s default must be %s" % (name, default))
+        documented = (ROOT / "docs" / "configuration.md").read_text() + (ROOT / "docs" / "testing.md").read_text()
         sources = cmake_sources()
         declared = re.findall(r"option\((TINY_CRYPTO_\w+)", sources)
         declared += re.findall(r"set\((TINY_CRYPTO_\w+)\s[^)]*?\bCACHE\b", sources)
         for name in sorted(set(declared)):
-            self.assertTrue("`" + name in documented, "README.md and docs/testing.md lack " + name)
+            self.assertTrue("`" + name in documented,
+                            "docs/configuration.md and docs/testing.md lack " + name)
         for name in sorted(rows):
             self.assertTrue(name in profile_options() or name in value_options() or
-                            name in declared, "README.md documents unknown option " + name)
+                            name in declared, "docs/configuration.md documents unknown option " + name)
 
     def test_code_blocks_compile(self):
         compilers = {"c": os.environ.get("TC_DOC_SYNC_CC"), "cpp": os.environ.get("TC_DOC_SYNC_CXX")}

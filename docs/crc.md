@@ -21,7 +21,9 @@ family:
 | ISO/IEC 14443-3 CRC_B   | `TC_CRC16_ISO14443B_INIT` | complement | `0x906E`                   |
 
 Successive calls continue one checksum, so a frame can be checked as it arrives. Both ISO/IEC
-14443 checksums and the DESFire CRC-32 travel least significant byte first.
+14443 checksums and the DESFire CRC-32 travel least significant byte first. Non-`micro` profiles use
+4-bit nibble tables (96 bytes total in read-only memory) for throughput, while `micro` uses bitwise
+loops to minimize flash.
 
 ```c
 #include <tiny_crypto/crc.h>

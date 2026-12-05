@@ -146,7 +146,7 @@ subject key identifier must match the anchor key identifier.
 Each of the three choice options can be disabled to remove its decoder. At least one must stay
 enabled with the format module. The default resource profile disables the format module, and the
 desktop profile enables all choices. Invalid combinations fail at compile time and in CMake
-configuration. See the [README](../README.md) for the option table.
+configuration. See [Configuration](configuration.md) for the option table.
 
 Run the parser, path and TWIC tests with `ctest --output-on-failure` from a configured build
 directory. These mandatory tests use committed DER fixtures and run without OpenSSL.

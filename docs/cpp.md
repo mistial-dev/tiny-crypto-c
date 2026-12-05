@@ -99,8 +99,8 @@ a message at construction, and `reset` discards a partial message. Compare a rec
   APIs, and the `DRBG` must outlive it.
 - `TLVReader::init` and `init_child` leave the reader unusable on failure. `next` on an unusable
   reader returns `TC_TLV_ARGUMENT`.
-- `GZIPDecoder` owns reusable decoding scratch and wipes it after each decode. Input and output
-  stay caller-owned.
+- `GZIPDecoder` owns reusable decoding scratch, leaves it uninitialized until the first decode and
+  wipes it after each decode. Input and output stay caller-owned.
 - `APDUChannel` owns a `TC_APDU_channel`. `init`, `restrict` and `transceive` forward to the
   bounded C channel, and `exchanges_left` reports the remaining budget. The destructor clears the
   channel and wipes the borrowed scratch, so the transport context and scratch must outlive it.
@@ -171,7 +171,8 @@ forward to the [APDU codec](apdu.md), with the C structures named `apdu_command`
 The KDF wrappers `hkdf_sha*_extract`, `hkdf_sha*_expand` and `hkdf_sha*_derive`, the `sskdf_sha*`
 functions and the KBKDF families take the same span arguments as their C functions. The EC and RSA
 wrappers in `ec.hpp` and `rsa.hpp` take references in place of pointers and keep the C statuses,
-execution descriptors and work rules.
+execution descriptors and work rules. `ec.hpp` accepts both fixed-size arrays and `buffer` spans for
+output keys, secrets and signatures.
 
 A retail MAC check with the streaming `DESISO9797` class:
 

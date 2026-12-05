@@ -4,8 +4,10 @@
 
 # LDS security objects
 
-Include `<tiny_crypto/lds.h>` and enable `TINY_CRYPTO_ENABLE_PIV_OBJECTS`. `TC_LDS_read` parses the
-DER `LDSSecurityObject` carried in CMS eContent, as specified in
+Include `<tiny_crypto/lds.h>` and enable `TINY_CRYPTO_ENABLE_LDS` (or
+`TINY_CRYPTO_ENABLE_PIV_OBJECTS` for PIV/TWIC builds, or `TINY_CRYPTO_TARGET=mrtd` for
+ePassport/MRTD readers). `TC_LDS_read` parses the DER `LDSSecurityObject` carried in CMS eContent,
+as specified in
 [ICAO Doc 9303 Part 10](https://www.icao.int/sites/default/files/publications/DocSeries/9303_p10_cons_en.pdf).
 The PIV/TWIC CMS Security Object profile uses content-type OID `1.3.27.1.1.1` (NIST SP 800-85B,
 AS06.04.06). Select `TC_PIV_CMS_SECURITY` to check that envelope before relying on its LDS content.

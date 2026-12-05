@@ -11,7 +11,7 @@ status. [C++ wrappers](cpp.md) covers the C++11 layer.
 
 ## Build configuration
 
-The [configuration options](../README.md#configuration) select which features compile. A public
+The [configuration options](configuration.md) select which features compile. A public
 header declares a function only in configurations that compile it, so a call into a disabled
 feature fails at compile time as an undeclared function. A disabled feature's source compiles to
 nothing, so a build may compile every `src/*.c` file and still link only the enabled code.

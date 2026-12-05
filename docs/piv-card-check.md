@@ -57,10 +57,10 @@ A PIV card CHUID follows SP 800-73-5 Part 1 Table 10 by default. Set `piv_card_c
 Identifier or DUNS fields, or a GUID of another UUID version. `TC_PIV_card_chuid_profile` returns
 the profile in use.
 
-`TC_PIV_card_check_workspace` holds GZIP and EC scratch and two caller buffers. `certificates`
-receives the decoded GZIP certificates (16 KiB holds the five of an SD 33 card), and `lds_content`
-the decoded LDS of the Security Object (4 KiB covers 16 data groups). The workspace and the report
-are each under 3 KiB on a 64-bit desktop. Keep them off small stacks.
+`TC_PIV_card_check_workspace` holds shared GZIP and EC scratch (unioned in `scratch`) and two caller
+buffers. `certificates` receives the decoded GZIP certificates (16 KiB holds the five of an SD 33
+card), and `lds_content` the decoded LDS of the Security Object (4 KiB covers 16 data groups). Keep
+the workspace and report off small stacks.
 
 ## Large CRLs
 
@@ -69,10 +69,12 @@ An issuer CRL can be far larger than a card. TWIC CA 1 publishes about 17 MB wit
 certificates the check will query:
 
 1. Read the inventory.
-1. `TC_PIV_card_crl_targets` lists each issuer and serial once: the card certificates, the secure
-   messaging signer and every certificate embedded in the CMS of the CHUID, the Security Object
-   and the biometric objects. `TC_PIV_crl_target_workspace` holds GZIP scratch, a buffer for
-   decoded certificates and parser frames.
+1. `TC_PIV_card_crl_targets` lists each issuer and serial once: the active card certificates (`9A`,
+   `9C`, `9D`, `9E`), the secure messaging signer and every certificate embedded in the CMS of the
+   CHUID, the Security Object and the biometric objects. `TC_PIV_crl_target_workspace` holds GZIP
+   scratch, a buffer for decoded certificates and parser frames. Set `workspace.include_retired = 1`
+   to also scan retired key-management certificate slots (`82`–`95`); by default (`0`) retired slots
+   are skipped.
 1. Prepare each CRL for those targets with `TC_X509_crl_prepare_begin`,
    `TC_X509_crl_prepare_step` and `TC_X509_crl_prepare_finish`, and index the records.
 1. Build the card and content contexts with that index and run `TC_PIV_card_check`.
@@ -287,9 +289,9 @@ present object to a directory only its owner can read.
 
 ## Limits
 
-- A report holds `TC_PIV_CARD_CHECKS_MAX` entries, and more return `TC_PIV_LIMIT` with the report
-  wiped. SD 33 card 2 on contactless with secure messaging, the VCI, the PIN and two key proofs
-  fills 40.
+- A report holds `TC_PIV_CARD_CHECKS_MAX` entries (`96` on default/desktop, `56` on `micro`, `64` on
+  `mini`), and more return `TC_PIV_LIMIT` with the report wiped. SD 33 card 2 on contactless with
+  secure messaging, the VCI, the PIN and two key proofs fills 40.
 - Iris records, TWIC Privacy Key decryption and the TWIC canceled card list stay with the
   application.
 - The card context takes one OCSP response per certificate slot. The other path members use its

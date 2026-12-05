@@ -8,7 +8,7 @@
  * for a value outside its range or a missing dependency.
  * Configuration: cmake/features.json registers each feature macro here. Its
  * CMake option is TINY_CRYPTO_ followed by the macro name without TC_.
- * Contracts: docs/api.md. Options: README.md. */
+ * Contracts: docs/api.md. Options: docs/configuration.md. */
 #ifndef TINY_CRYPTO_CONFIG_H_
 #define TINY_CRYPTO_CONFIG_H_
 /* An installed library records its configuration here, so installed headers
