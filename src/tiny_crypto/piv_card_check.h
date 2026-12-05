@@ -348,7 +348,8 @@ const TC_PIV_check* TC_PIV_card_report_find(const TC_PIV_card_report* report,
 int TC_PIV_card_report_accepts(const TC_PIV_card_report* report,
                                const TC_PIV_check_requirement* required, size_t count);
 
-/* Scratch of TC_PIV_card_crl_targets.
+/* Scratch of TC_PIV_card_crl_targets. Zero-initialize before setting fields
+ * (or set include_retired explicitly to 0 or 1).
  * gzip            GZIP decoder scratch for compressed certificates.
  * certificates    receives decoded GZIP certificates, one after another. The
  *                 targets of those certificates borrow it.
@@ -356,7 +357,8 @@ int TC_PIV_card_report_accepts(const TC_PIV_card_report* report,
  *                 object.
  * include_retired 0 (default) lists only the four active card certificate
  *                 slots (9A, 9C, 9D, 9E) checked by TC_PIV_card_check; 1 opts
- *                 in to retired key management certificates (5FC10D..5FC120). */
+ *                 in to retired key management certificates (5FC10D..5FC120).
+ *                 Values above 1 return TC_PIV_ARGUMENT. */
 typedef struct {
   TC_GZIP_workspace gzip;
   TC_buffer certificates;

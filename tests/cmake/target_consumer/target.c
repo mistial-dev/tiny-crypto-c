@@ -334,6 +334,26 @@ static MunitResult rsa_signature(const MunitParameter params[], void* context)
 }
 #endif
 
+#if EXPECT_MRTD || EXPECT_FULL
+TC_TEST(lds_read_link)
+{
+  /* Exercise TC_LDS_read and TC_LDS_read_content so MRTD builds verify linking
+   * of credential_text_internal.c and pki_octets.c without PIV objects. */
+  const uint8_t invalid[] = {0x30, 0x00};
+  TC_TLV_limits limits = {8, 64, 64, 16};
+  TC_TLV_frame frame_storage[8];
+  TC_TLV_frames frames = {frame_storage, 8};
+  TC_LDS_security_object lds;
+  size_t work = 64;
+  munit_assert_int(TC_LDS_read((TC_bytes){invalid, sizeof invalid}, &limits, frames, &work, &lds),
+                   ==, TC_TLV_INVALID);
+  munit_assert_int(TC_LDS_read_content((TC_bytes){invalid, sizeof invalid}, &limits, frames, &work,
+                                       (TC_buffer){NULL, 0}, &lds),
+                   ==, TC_TLV_INVALID);
+  return MUNIT_OK;
+}
+#endif
+
 int main(int argc, char** argv)
 {
 #if EXPECT_PIV_FAMILY
@@ -363,6 +383,9 @@ int main(int argc, char** argv)
       {"/gzip", gzip_member, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/native-signature", native_signature, NULL, NULL, MUNIT_TEST_OPTION_NONE, curve_params},
       {"/rsa-signature", rsa_signature, NULL, NULL, MUNIT_TEST_OPTION_NONE, rsa_params},
+#endif
+#if EXPECT_MRTD || EXPECT_FULL
+      {"/lds-read-link", lds_read_link, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/target", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};

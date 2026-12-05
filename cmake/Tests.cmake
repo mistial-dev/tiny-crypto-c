@@ -653,8 +653,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
     tc_aes_cipher_rounds=tc_test_cipher_rounds tc_aes_inverse_rounds=tc_test_inverse_rounds
     tc_aes_cipher=tc_test_cipher)
   tc_add_c_test(test_aes_backend_failure tiny-crypto-c-test-aes-dynamic
-    tests/aes/backend_failure.c src/aes_mac.c src/aes_cmac.c src/aes_eax.c src/aes_siv.c
-    src/aes_ccm.c src/aes_ghash.c src/aes_gcm.c src/aes_kw.c)
+    tests/aes/backend_failure.c src/mac_core.c src/aes_mac.c src/aes_cmac.c src/aes_eax.c
+    src/aes_siv.c src/aes_ccm.c src/aes_ghash.c src/aes_gcm.c src/aes_kw.c)
   target_compile_definitions(test_aes_backend_failure PRIVATE
     TC_AES_ENABLE_CMAC=1 TC_AES_ENABLE_SIV=1 TC_AES_ENABLE_EAX=1 TC_AES_ENABLE_EAX_PRIME=1
     TC_AES_ENABLE_CCM=1 TC_AES_ENABLE_GCM=1 TC_AES_ENABLE_KW=1

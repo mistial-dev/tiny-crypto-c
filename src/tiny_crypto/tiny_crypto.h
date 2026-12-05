@@ -105,6 +105,9 @@
 #if TC_ENABLE_TWIC_UUID
 #include <tiny_crypto/twic_uuid.h>
 #endif
+#if TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS
+#include <tiny_crypto/lds.h>
+#endif
 #if TC_ENABLE_PIV_OBJECTS
 #include <tiny_crypto/piv_biometric.h>
 #include <tiny_crypto/piv_certificate.h>
@@ -113,7 +116,6 @@
 #include <tiny_crypto/piv_cms.h>
 #include <tiny_crypto/piv_discovery.h>
 #include <tiny_crypto/piv_printed.h>
-#include <tiny_crypto/lds.h>
 #include <tiny_crypto/piv_security.h>
 #endif
 #if TC_ENABLE_PIV_CVC

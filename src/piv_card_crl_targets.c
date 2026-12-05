@@ -156,7 +156,7 @@ static int arguments_valid(const TC_PIV_inventory* inventory, const TC_TLV_limit
                            const TC_X509_crl_target* targets, size_t capacity, const size_t* count)
 {
   if (!inventory || (inventory->count && !inventory->objects) || !limits || !workspace || !work ||
-      !count || (!targets && capacity) ||
+      !count || (!targets && capacity) || workspace->include_retired > 1 ||
       (!workspace->certificates.data && workspace->certificates.capacity) ||
       capacity > SIZE_MAX / sizeof *targets)
     return 0;

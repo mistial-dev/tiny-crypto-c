@@ -26,34 +26,86 @@ enum {
   TC_RSA_KEYGEN_DERIVE
 };
 
-/* Cheap public-candidate filtering avoids almost all expensive strong tests.
- * Small primes are grouped into 32-bit products < 2^31 so each group needs
- * only one constant-time full-candidate reduction. */
+/* Cheap candidate filtering avoids almost all expensive strong tests.
+ * Small odd primes are grouped into 32-bit products < 2^31 so each group needs
+ * one constant-time full-candidate reduction. Each prime divisibility check
+ * uses Granlund-Montgomery exact multiplication (rem * p^-1 mod 2^32 <=
+ * floor((2^32 - 1) / p)) so no variable-time division touches a secret residue. */
 static int tc_rsa_keygen_candidate_filter(const uint8_t* candidate, size_t length)
 {
   static const struct {
+    uint32_t inv;
+    uint32_t max_q;
+  } tests[] = {
+      {UINT32_C(0xaaaaaaab), UINT32_C(0x55555555)}, /* 3 */
+      {UINT32_C(0xcccccccd), UINT32_C(0x33333333)}, /* 5 */
+      {UINT32_C(0xb6db6db7), UINT32_C(0x24924924)}, /* 7 */
+      {UINT32_C(0xba2e8ba3), UINT32_C(0x1745d174)}, /* 11 */
+      {UINT32_C(0xc4ec4ec5), UINT32_C(0x13b13b13)}, /* 13 */
+      {UINT32_C(0xf0f0f0f1), UINT32_C(0x0f0f0f0f)}, /* 17 */
+      {UINT32_C(0x286bca1b), UINT32_C(0x0d79435e)}, /* 19 */
+      {UINT32_C(0xe9bd37a7), UINT32_C(0x0b21642c)}, /* 23 */
+      {UINT32_C(0x4f72c235), UINT32_C(0x08d3dcb0)}, /* 29 */
+      {UINT32_C(0xbdef7bdf), UINT32_C(0x08421084)}, /* 31 */
+      {UINT32_C(0x914c1bad), UINT32_C(0x06eb3e45)}, /* 37 */
+      {UINT32_C(0xc18f9c19), UINT32_C(0x063e7063)}, /* 41 */
+      {UINT32_C(0x2fa0be83), UINT32_C(0x05f417d0)}, /* 43 */
+      {UINT32_C(0x677d46cf), UINT32_C(0x0572620a)}, /* 47 */
+      {UINT32_C(0x8c13521d), UINT32_C(0x04d4873e)}, /* 53 */
+      {UINT32_C(0xa08ad8f3), UINT32_C(0x0456c797)}, /* 59 */
+      {UINT32_C(0xc10c9715), UINT32_C(0x04325c53)}, /* 61 */
+      {UINT32_C(0x07a44c6b), UINT32_C(0x03d22635)}, /* 67 */
+      {UINT32_C(0xe327a977), UINT32_C(0x039b0ad1)}, /* 71 */
+      {UINT32_C(0xc7e3f1f9), UINT32_C(0x0381c0e0)}, /* 73 */
+      {UINT32_C(0x613716af), UINT32_C(0x033d91d2)}, /* 79 */
+      {UINT32_C(0x2b2e43db), UINT32_C(0x03159721)}, /* 83 */
+      {UINT32_C(0xfa3f47e9), UINT32_C(0x02e05c0b)}, /* 89 */
+      {UINT32_C(0x5f02a3a1), UINT32_C(0x02a3a0fd)}, /* 97 */
+      {UINT32_C(0x7c32b16d), UINT32_C(0x0288df0c)}, /* 101 */
+      {UINT32_C(0xd3431b57), UINT32_C(0x027c4597)}, /* 103 */
+      {UINT32_C(0x8d28ac43), UINT32_C(0x02647c69)}, /* 107 */
+      {UINT32_C(0xda6c0965), UINT32_C(0x02593f69)}, /* 109 */
+      {UINT32_C(0x0fdbc091), UINT32_C(0x0243f6f0)}, /* 113 */
+      {UINT32_C(0xefdfbf7f), UINT32_C(0x02040810)}, /* 127 */
+      {UINT32_C(0xc9484e2b), UINT32_C(0x01f44659)}, /* 131 */
+      {UINT32_C(0x077975b9), UINT32_C(0x01de5d6e)}, /* 137 */
+      {UINT32_C(0x70586723), UINT32_C(0x01d77b65)}, /* 139 */
+      {UINT32_C(0x8ce2cabd), UINT32_C(0x01b7d6c3)}, /* 149 */
+      {UINT32_C(0xbf937f27), UINT32_C(0x01b20364)}, /* 151 */
+      {UINT32_C(0x2c0685b5), UINT32_C(0x01a16d3f)}, /* 157 */
+      {UINT32_C(0x451ab30b), UINT32_C(0x01920fb4)}, /* 163 */
+      {UINT32_C(0xdb35a717), UINT32_C(0x01886e5f)}, /* 167 */
+      {UINT32_C(0x0d516325), UINT32_C(0x017ad220)}, /* 173 */
+      {UINT32_C(0xd962ae7b), UINT32_C(0x016e1f76)}, /* 179 */
+      {UINT32_C(0x10f8ed9d), UINT32_C(0x016a13cd)}, /* 181 */
+      {UINT32_C(0xee936f3f), UINT32_C(0x01571ed3)}, /* 191 */
+      {UINT32_C(0x90948f41), UINT32_C(0x01539094)}, /* 193 */
+      {UINT32_C(0x3d137e0d), UINT32_C(0x014cab88)}, /* 197 */
+      {UINT32_C(0xef46c0f7), UINT32_C(0x0149539e)}, /* 199 */
+      {UINT32_C(0x6e68575b), UINT32_C(0x013698df)}, /* 211 */
+      {UINT32_C(0xdb43bb1f), UINT32_C(0x0125e227)}, /* 223 */
+      {UINT32_C(0x9ba144cb), UINT32_C(0x0120b470)}, /* 227 */
+      {UINT32_C(0x478bbced), UINT32_C(0x011e2ef3)}, /* 229 */
+      {UINT32_C(0x1fdcd759), UINT32_C(0x01194538)}, /* 233 */
+      {UINT32_C(0x437b2e0f), UINT32_C(0x0112358e)}, /* 239 */
+      {UINT32_C(0x10fef011), UINT32_C(0x010fef01)}, /* 241 */
+      {UINT32_C(0x9a020a33), UINT32_C(0x0105197f)}, /* 251 */
+  };
+  static const struct {
     uint32_t product;
+    uint8_t start;
     uint8_t count;
-    uint8_t primes[8];
   } groups[] = {
-      {UINT32_C(111546435), 8, {3, 5, 7, 11, 13, 17, 19, 23}},
-      {UINT32_C(58642669), 5, {29, 31, 37, 41, 43, 0, 0, 0}},
-      {UINT32_C(600662303), 5, {47, 53, 59, 61, 67, 0, 0, 0}},
-      {UINT32_C(33984931), 4, {71, 73, 79, 83, 0, 0, 0, 0}},
-      {UINT32_C(89809099), 4, {89, 97, 101, 103, 0, 0, 0, 0}},
-      {UINT32_C(167375713), 4, {107, 109, 113, 127, 0, 0, 0, 0}},
-      {UINT32_C(371700317), 4, {131, 137, 139, 149, 0, 0, 0, 0}},
-      {UINT32_C(645328247), 4, {151, 157, 163, 167, 0, 0, 0, 0}},
-      {UINT32_C(1070560157), 4, {173, 179, 181, 191, 0, 0, 0, 0}},
-      {UINT32_C(1596463769), 4, {193, 197, 199, 211, 0, 0, 0, 0}},
-      {UINT32_C(11592209), 3, {223, 227, 229, 0, 0, 0, 0, 0}},
-      {UINT32_C(13420567), 3, {233, 239, 241, 0, 0, 0, 0, 0}},
-      {UINT32_C(251), 1, {251, 0, 0, 0, 0, 0, 0, 0}},
+      {UINT32_C(111546435), 0, 8},   {UINT32_C(58642669), 8, 5},   {UINT32_C(600662303), 13, 5},
+      {UINT32_C(33984931), 18, 4},   {UINT32_C(89809099), 22, 4},  {UINT32_C(167375713), 26, 4},
+      {UINT32_C(371700317), 30, 4},  {UINT32_C(645328247), 34, 4}, {UINT32_C(1070560157), 38, 4},
+      {UINT32_C(1596463769), 42, 4}, {UINT32_C(11592209), 46, 3},  {UINT32_C(13420567), 49, 3},
+      {UINT32_C(251), 52, 1},
   };
   for (size_t g = 0; g < sizeof groups / sizeof *groups; ++g) {
     const uint32_t rem = tc_mp_mod_u32_be(candidate, length, groups[g].product);
-    for (size_t i = 0; i < groups[g].count; ++i)
-      if (rem % groups[g].primes[i] == 0)
+    for (size_t i = groups[g].start; i < (size_t)groups[g].start + groups[g].count; ++i)
+      if ((uint32_t)(rem * tests[i].inv) <= tests[i].max_q)
         return 0;
   }
   /* FIPS 186-5 A.1.1 2(a): p - 1 is coprime to the prime e, so p mod e != 1. */

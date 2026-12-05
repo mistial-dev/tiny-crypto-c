@@ -72,9 +72,9 @@ certificates the check will query:
 1. `TC_PIV_card_crl_targets` lists each issuer and serial once: the active card certificates (`9A`,
    `9C`, `9D`, `9E`), the secure messaging signer and every certificate embedded in the CMS of the
    CHUID, the Security Object and the biometric objects. `TC_PIV_crl_target_workspace` holds GZIP
-   scratch, a buffer for decoded certificates and parser frames. Set `workspace.include_retired = 1`
-   to also scan retired key-management certificate slots (`82`–`95`); by default (`0`) retired slots
-   are skipped.
+   scratch, a buffer for decoded certificates and parser frames; zero-initialize it (or set
+   `include_retired` to `0` or `1`). Set `workspace.include_retired = 1` to also scan retired
+   key-management certificate slots (`82`–`95`); by default (`0`) retired slots are skipped.
 1. Prepare each CRL for those targets with `TC_X509_crl_prepare_begin`,
    `TC_X509_crl_prepare_step` and `TC_X509_crl_prepare_finish`, and index the records.
 1. Build the card and content contexts with that index and run `TC_PIV_card_check`.

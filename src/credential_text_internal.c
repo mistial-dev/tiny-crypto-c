@@ -2,7 +2,7 @@
 #include <tiny_crypto/common.h>
 
 #if TC_ENABLE_PIV_OBJECTS || TC_ENABLE_PIV_CHUID || TC_ENABLE_TWIC_CCL || TC_ENABLE_TWIC_TPK ||    \
-    TC_ENABLE_AAMVA
+    TC_ENABLE_AAMVA || TC_ENABLE_LDS
 #include "credential_text_internal.h"
 #include "internal.h"
 #if defined(__AVR__) && TC_AVR_PROGMEM
