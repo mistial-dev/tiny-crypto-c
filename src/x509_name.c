@@ -478,7 +478,6 @@ static TC_TLV_result match(const name_compare* compare, TC_bytes left, TC_bytes 
   TC_TLV_reader a, b;
   TC_bytes rdn_a, rdn_b;
   TC_TLV_result result;
-  size_t i, j;
   int undetermined = 0;
   if (!limits || !workspace || !work || !matched || (!left.data && left.length) ||
       (!right.data && right.length) || workspace->scalar_capacity > SIZE_MAX / sizeof(uint32_t) ||
@@ -502,24 +501,16 @@ static TC_TLV_result match(const name_compare* compare, TC_bytes left, TC_bytes 
       {(const uint8_t*)matched, sizeof(*matched)},
       {(const uint8_t*)(tree ? tree->frames : NULL),
        tree ? tree->capacity * sizeof(TC_TLV_frame) : 0}};
-  for (i = 0; i < sizeof writes / sizeof writes[0]; ++i) {
-    if (!tc_internal_ranges_disjoint(writes[i].data, writes[i].length, left.data, left.length) ||
-        !tc_internal_ranges_disjoint(writes[i].data, writes[i].length, right.data, right.length) ||
-        !tc_internal_ranges_disjoint(writes[i].data, writes[i].length, left_rdn.data,
-                                     left_rdn.length) ||
-        !tc_internal_ranges_disjoint(writes[i].data, writes[i].length, right_rdn.data,
-                                     right_rdn.length) ||
-        !tc_internal_ranges_disjoint(writes[i].data, writes[i].length, limits, sizeof(*limits)) ||
-        !tc_internal_ranges_disjoint(writes[i].data, writes[i].length, workspace,
-                                     sizeof(*workspace)) ||
-        (tree &&
-         !tc_internal_ranges_disjoint(writes[i].data, writes[i].length, tree, sizeof(*tree))))
-      return TC_TLV_ARGUMENT;
-    for (j = 0; j < i; ++j)
-      if (!tc_internal_ranges_disjoint(writes[i].data, writes[i].length, writes[j].data,
-                                       writes[j].length))
-        return TC_TLV_ARGUMENT;
-  }
+  const TC_bytes inputs[] = {left,
+                             right,
+                             left_rdn,
+                             right_rdn,
+                             {(const uint8_t*)limits, sizeof(*limits)},
+                             {(const uint8_t*)workspace, sizeof(*workspace)},
+                             {(const uint8_t*)tree, tree ? sizeof(*tree) : 0}};
+  if (!tc_internal_writes_disjoint(writes, sizeof writes / sizeof *writes, inputs,
+                                   sizeof inputs / sizeof *inputs))
+    return TC_TLV_ARGUMENT;
   if (left_rdn.length) {
     result = tc_pki_rdn_contents_check(left_rdn, limits, tree);
     if (result != TC_TLV_OK)

@@ -349,15 +349,19 @@ int TC_PIV_card_report_accepts(const TC_PIV_card_report* report,
                                const TC_PIV_check_requirement* required, size_t count);
 
 /* Scratch of TC_PIV_card_crl_targets.
- * gzip          GZIP decoder scratch for compressed certificates.
- * certificates  receives decoded GZIP certificates, one after another. The
- *               targets of those certificates borrow it.
- * parsing       frames and extension OID slots for one certificate or CMS
- *               object. */
+ * gzip            GZIP decoder scratch for compressed certificates.
+ * certificates    receives decoded GZIP certificates, one after another. The
+ *                 targets of those certificates borrow it.
+ * parsing         frames and extension OID slots for one certificate or CMS
+ *                 object.
+ * include_retired 0 (default) lists only the four active card certificate
+ *                 slots (9A, 9C, 9D, 9E) checked by TC_PIV_card_check; 1 opts
+ *                 in to retired key management certificates (5FC10D..5FC120). */
 typedef struct {
   TC_GZIP_workspace gzip;
   TC_buffer certificates;
   TC_X509_workspace parsing;
+  uint8_t include_retired;
 } TC_PIV_crl_target_workspace;
 
 /* List the CRL lookup targets of a read inventory: the issuer and serial of

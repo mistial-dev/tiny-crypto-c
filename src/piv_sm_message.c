@@ -207,7 +207,7 @@ TC_status TC_PIV_SM_unprotect(TC_PIV_SM* session, const TC_PIV_SM_unprotect_requ
                               TC_PIV_SM_workspace* workspace)
 {
   const tc_sm_suite* suite;
-  size_t length = 0, offset, padding;
+  size_t length = 0, padding;
   TC_status status = TC_ERROR;
   int preserve_session = 0;
   if (!session || !request || !plaintext_length || !workspace ||
@@ -263,16 +263,16 @@ TC_status TC_PIV_SM_unprotect(TC_PIV_SM* session, const TC_PIV_SM_unprotect_requ
     const size_t last = request->ciphertext.length - 16;
     if (length > last)
       memcpy(plaintext.data + last, TC_SM_SYM(workspace).block, length - last);
-  }
-  for (offset = 0; offset + 16 < request->ciphertext.length && offset < length; offset += 16) {
-    memcpy(TC_SM_SYM(workspace).block, request->ciphertext.data + offset, 16);
-    if (TC_AES_dynamic_CBC_decrypt(&TC_SM_SYM(workspace).cipher.aes,
-                                   (TC_buffer){TC_SM_SYM(workspace).material, TC_AES_BLOCKLEN},
-                                   (TC_buffer){TC_SM_SYM(workspace).block, 16}) != TC_OK) {
-      TC_secure_zero(plaintext.data, length);
-      goto done;
+    if (last) {
+      if (plaintext.data != request->ciphertext.data)
+        memcpy(plaintext.data, request->ciphertext.data, last);
+      if (TC_AES_dynamic_CBC_decrypt(&TC_SM_SYM(workspace).cipher.aes,
+                                     (TC_buffer){TC_SM_SYM(workspace).material, TC_AES_BLOCKLEN},
+                                     (TC_buffer){plaintext.data, last}) != TC_OK) {
+        TC_secure_zero(plaintext.data, length);
+        goto done;
+      }
     }
-    memcpy(plaintext.data + offset, TC_SM_SYM(workspace).block, 16);
   }
   memcpy(session->data.traffic.response_mcv, TC_SM_SYM(workspace).digest, 16);
   session->state = TC_PIV_SM_READY;

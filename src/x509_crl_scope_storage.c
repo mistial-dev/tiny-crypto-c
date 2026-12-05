@@ -146,6 +146,22 @@ void tc_x509_crl_scope_plan_inputs(tc_pki_storage_plan* plan,
   tc_x509_crl_index_plan_inputs(plan, processing->index);
 }
 
+static void crl_plan_subspan(tc_pki_storage_plan* plan, TC_bytes parent, TC_bytes child)
+{
+  /* A subspan enclosed in an already-checked parent span needs no per-write
+   * overlap loop, cutting 18 redundant O(W) passes per buffer-backed CRL. */
+  if (child.length && parent.data && parent.length && child.data &&
+      tc_internal_span_valid(child.data, child.length)) {
+    const uintptr_t p_start = (uintptr_t)parent.data;
+    const uintptr_t p_end = p_start + parent.length;
+    const uintptr_t c_start = (uintptr_t)child.data;
+    const uintptr_t c_end = c_start + child.length;
+    if (c_start >= p_start && c_end <= p_end)
+      return;
+  }
+  tc_pki_storage_plan_input_span(plan, child);
+}
+
 void tc_x509_crl_index_plan_inputs(tc_pki_storage_plan* plan, const TC_X509_crl_index* index)
 {
   if (!index || (index->count && !index->records)) {
@@ -154,14 +170,15 @@ void tc_x509_crl_index_plan_inputs(tc_pki_storage_plan* plan, const TC_X509_crl_
   }
   for (size_t i = 0; plan->status == TC_TLV_OK && i < index->count; ++i) {
     const TC_X509_crl_record* record = &index->records[i];
-    tc_pki_storage_plan_input_span(plan, record->crl.encoded);
-    tc_pki_storage_plan_input_span(plan, record->crl.tbs);
-    tc_pki_storage_plan_input_span(plan, record->crl.issuer);
-    tc_pki_storage_plan_input_span(plan, record->crl.signature);
-    tc_pki_storage_plan_input_span(plan, record->crl.revoked);
-    tc_pki_storage_plan_input_span(plan, record->crl.extensions);
-    tc_pki_storage_plan_input_span(plan, record->crl.signature_algorithm.oid);
-    tc_pki_storage_plan_input_span(plan, record->crl.signature_algorithm.parameters);
+    const TC_bytes enc = record->crl.encoded;
+    tc_pki_storage_plan_input_span(plan, enc);
+    crl_plan_subspan(plan, enc, record->crl.tbs);
+    crl_plan_subspan(plan, enc, record->crl.issuer);
+    crl_plan_subspan(plan, enc, record->crl.signature);
+    crl_plan_subspan(plan, enc, record->crl.revoked);
+    crl_plan_subspan(plan, enc, record->crl.extensions);
+    crl_plan_subspan(plan, enc, record->crl.signature_algorithm.oid);
+    crl_plan_subspan(plan, enc, record->crl.signature_algorithm.parameters);
     if (record->crl.prepared) {
       const TC_X509_crl_prepared* prepared = record->crl.prepared;
       TC_PKI_PLAN_INPUT(plan, prepared, 1);
@@ -173,17 +190,17 @@ void tc_x509_crl_index_plan_inputs(tc_pki_storage_plan* plan, const TC_X509_crl_
         tc_pki_storage_plan_input_span(plan, prepared->targets[target].issuer);
       }
     }
-    tc_pki_storage_plan_input_span(plan, record->extensions.number);
-    tc_pki_storage_plan_input_span(plan, record->extensions.base_number);
-    tc_pki_storage_plan_input_span(plan, record->extensions.distribution_encoded);
-    tc_pki_storage_plan_input_span(plan, record->extensions.freshest);
-    tc_pki_storage_plan_input_span(plan, record->extensions.issuer_alt);
-    tc_pki_storage_plan_input_span(plan, record->extensions.unknown_critical_oid);
-    tc_pki_storage_plan_input_span(plan, record->extensions.authority.key_identifier);
-    tc_pki_storage_plan_input_span(plan, record->extensions.authority.issuer);
-    tc_pki_storage_plan_input_span(plan, record->extensions.authority.serial);
-    tc_pki_storage_plan_input_span(plan, record->extensions.distribution.name.encoded);
-    tc_pki_storage_plan_input_span(plan, record->extensions.distribution.name.contents);
+    crl_plan_subspan(plan, enc, record->extensions.number);
+    crl_plan_subspan(plan, enc, record->extensions.base_number);
+    crl_plan_subspan(plan, enc, record->extensions.distribution_encoded);
+    crl_plan_subspan(plan, enc, record->extensions.freshest);
+    crl_plan_subspan(plan, enc, record->extensions.issuer_alt);
+    crl_plan_subspan(plan, enc, record->extensions.unknown_critical_oid);
+    crl_plan_subspan(plan, enc, record->extensions.authority.key_identifier);
+    crl_plan_subspan(plan, enc, record->extensions.authority.issuer);
+    crl_plan_subspan(plan, enc, record->extensions.authority.serial);
+    crl_plan_subspan(plan, enc, record->extensions.distribution.name.encoded);
+    crl_plan_subspan(plan, enc, record->extensions.distribution.name.contents);
   }
 }
 

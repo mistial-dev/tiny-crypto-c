@@ -184,6 +184,13 @@ static int arguments_valid(const TC_PIV_inventory* inventory, const TC_TLV_limit
   return 1;
 }
 
+static int is_active_card_slot(uint8_t key_reference)
+{
+  return key_reference == TC_PIV_KEY_PIV_AUTHENTICATION ||
+         key_reference == TC_PIV_KEY_DIGITAL_SIGNATURE || key_reference == 0x9du ||
+         key_reference == TC_PIV_KEY_CARD_AUTHENTICATION;
+}
+
 TC_PIV_result TC_PIV_card_crl_targets(const TC_PIV_inventory* inventory,
                                       const TC_TLV_limits* limits,
                                       TC_PIV_crl_target_workspace* workspace, size_t* work,
@@ -197,11 +204,13 @@ TC_PIV_result TC_PIV_card_crl_targets(const TC_PIV_inventory* inventory,
     const TC_PIV_object* object = &inventory->objects[i];
     if (!object->info || object->state != TC_PIV_OBJECT_PRESENT)
       continue;
-    if (object->info->kind == TC_PIV_KIND_CERTIFICATE)
+    if (object->info->kind == TC_PIV_KIND_CERTIFICATE) {
+      if (!workspace->include_retired && !is_active_card_slot(object->info->key_reference))
+        continue;
       container_add(&list, object,
                     tc_twic_application(application) ? TC_PIV_CERTIFICATE_TWIC
                                                      : TC_PIV_CERTIFICATE_SLOT);
-    else if (object->info->kind == TC_PIV_KIND_SM_SIGNER)
+    } else if (object->info->kind == TC_PIV_KIND_SM_SIGNER)
       container_add(&list, object, TC_PIV_CERTIFICATE_SM_SIGNER);
     else
       cms_add(&list, object_cms(object, application, limits));
