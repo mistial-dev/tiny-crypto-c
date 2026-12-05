@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { MAX_CERTIFICATES = 16, MAX_CRLS = 16, WORK_BUDGET = 4000000 };
+enum { MAX_CERTIFICATES = 16, MAX_CRLS = 16, OID_CAPACITY = 32, WORK_BUDGET = 4000000 };
 
 typedef struct {
   TC_bytes candidates[MAX_CERTIFICATES];
@@ -80,7 +80,46 @@ static void free_bytes(TC_bytes* values, size_t count)
     free((void*)values[i].data);
 }
 
-static TC_X509_path_options path_options(const TC_X509_signature_provider* signatures)
+/* Read the trust anchor certificates into out. An application leaves an
+ * anchor it cannot read out of its store, so only readable anchors are kept.
+ * A case without a readable anchor ends with the last reader status, the
+ * same way a path failure would. */
+static TC_X509_path_status read_anchors(const TC_bytes* encoded, size_t count,
+                                        const TC_TLV_limits* limits, TC_X509_workspace* parser,
+                                        TC_X509_store_anchor* out, size_t* readable)
+{
+  TC_TLV_result result = TC_TLV_INVALID;
+  *readable = 0;
+  for (size_t i = 0; i < count; ++i) {
+    TC_X509_certificate parsed;
+    result = TC_X509_read(encoded[i], limits, parser, &parsed);
+    if (result == TC_TLV_OK)
+      result = TC_X509_store_anchor_from_certificate(&parsed, limits, parser, &out[*readable]);
+    if (result == TC_TLV_OK)
+      ++*readable;
+  }
+  return *readable ? TC_X509_PATH_VALID : result;
+}
+
+/* Decode an optional hexadecimal environment value into storage. */
+static TC_bytes hex_variable(const char* name, uint8_t* storage, size_t capacity)
+{
+  const char* text = getenv(name);
+  size_t length = 0;
+  if (!text)
+    return (TC_bytes){NULL, 0};
+  munit_assert_size(strlen(text) % 2, ==, 0);
+  munit_assert_size(strlen(text) / 2, <=, capacity);
+  for (; text[2 * length]; ++length) {
+    unsigned value;
+    munit_assert_int(sscanf(text + 2 * length, "%2x", &value), ==, 1);
+    storage[length] = (uint8_t)value;
+  }
+  return (TC_bytes){storage, length};
+}
+
+static TC_X509_path_options path_options(const TC_X509_signature_provider* signatures,
+                                         uint8_t* purpose, uint8_t* policy, TC_bytes* policies)
 {
   TC_X509_path_options options;
   memset(&options, 0, sizeof options);
@@ -100,6 +139,29 @@ static TC_X509_path_options path_options(const TC_X509_signature_provider* signa
   }
   options.parsing = (TC_TLV_limits){65536, 65536, 4096, 32};
   options.max_certificates = MAX_CERTIFICATES;
+  /* Optional path length bound, counting the target and each intermediate. */
+  const char* maximum = getenv("TC_X509_MAX_CERTIFICATES");
+  if (maximum) {
+    options.max_certificates = strtoul(maximum, NULL, 10);
+    munit_assert_size(options.max_certificates, >, 0);
+    munit_assert_size(options.max_certificates, <=, MAX_CERTIFICATES);
+  }
+  /* Optional extendedKeyUsage purpose as hexadecimal OID contents. */
+  options.purpose = hex_variable("TC_X509_PURPOSE", purpose, OID_CAPACITY);
+  /* Optional single user-initial-policy as hexadecimal OID contents. */
+  *policies = hex_variable("TC_X509_POLICY", policy, OID_CAPACITY);
+  if (policies->length) {
+    options.initial_policies = policies;
+    options.initial_policy_count = 1;
+  }
+  /* Optional required TC_KEY_USAGE_* bits in decimal. */
+  const char* key_usage = getenv("TC_X509_KEY_USAGE");
+  if (key_usage)
+    options.key_usage = (uint16_t)strtoul(key_usage, NULL, 10);
+  /* Optional TC_X509_PATH_* flags in decimal. */
+  const char* flags = getenv("TC_X509_FLAGS");
+  if (flags)
+    options.flags = (unsigned)strtoul(flags, NULL, 10);
   options.max_input = 512 * 1024;
   options.max_work = WORK_BUDGET;
   options.signatures = *signatures;
@@ -142,7 +204,9 @@ TC_TEST(corpus_case)
   TC_RSA_workspace rsa = {rsa_words, sizeof rsa_words / sizeof *rsa_words};
   TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
   TC_X509_signature_provider signatures = TC_X509_native_provider(&native);
-  TC_X509_path_options options = path_options(&signatures);
+  uint8_t purpose[OID_CAPACITY], policy[OID_CAPACITY];
+  TC_bytes initial_policy;
+  TC_X509_path_options options = path_options(&signatures, purpose, policy, &initial_policy);
   TC_X509_search_report result;
   size_t crl_count, anchor_count, work;
 
@@ -155,27 +219,24 @@ TC_TEST(corpus_case)
   anchor_count = load_numbered("TC_X509_ANCHOR", anchor_bytes, MAX_CERTIFICATES);
   crl_count = load_numbered("TC_X509_CRL", crls, MAX_CRLS);
   munit_assert_size(anchor_count, >, 0);
-  for (size_t i = 0; i < anchor_count; ++i) {
-    TC_X509_certificate parsed;
-    munit_assert_int(TC_X509_read(anchor_bytes[i], &options.parsing, &parser, &parsed), ==,
-                     TC_TLV_OK);
-    munit_assert_int(TC_X509_store_anchor_from_certificate(&parsed, &options.parsing, &parser,
-                                                           &records.anchors[i]),
-                     ==, TC_TLV_OK);
-  }
-  records.anchor_count = source.anchor_count = anchor_count;
+  TC_X509_path_status path_status = read_anchors(anchor_bytes, anchor_count, &options.parsing,
+                                                 &parser, records.anchors, &records.anchor_count);
+  source.anchor_count = records.anchor_count;
   source.candidate_count = records.candidate_count;
-  TC_X509_path_status path_status =
-      TC_X509_path_build(target, &source, &options, &validation, &search, &result);
+  if (path_status == TC_X509_PATH_VALID)
+    path_status = TC_X509_path_build(target, &source, &options, &validation, &search, &result);
   if (strcmp(expected_path, "valid") == 0) {
     munit_assert_int(path_status, ==, TC_X509_PATH_VALID);
   } else if (strcmp(expected_path, "limit") == 0) {
     munit_assert_int(path_status, ==, TC_X509_PATH_LIMIT);
+  } else if (strcmp(expected_path, "unsupported") == 0) {
+    munit_assert_int(path_status, ==, TC_X509_PATH_UNSUPPORTED);
   } else {
     munit_assert_string_equal(expected_path, "invalid");
     munit_assert_int(path_status, ==, TC_X509_PATH_INVALID);
   }
-  munit_assert_size(records.anchor_calls, >, 0);
+  if (path_status == TC_X509_PATH_VALID)
+    munit_assert_size(records.anchor_calls, >, 0);
   munit_assert_size(records.candidate_calls, <=, WORK_BUDGET);
   munit_assert_size(records.anchor_calls, <=, WORK_BUDGET);
 
@@ -200,11 +261,11 @@ TC_TEST(corpus_case)
     munit_assert_size(records.candidate_count, <=, MAX_CERTIFICATES - anchor_count);
     for (size_t i = 0; i < records.candidate_count; ++i)
       revocation_records.candidates[revocation_records.candidate_count++] = records.candidates[i];
-    for (size_t i = 0; i < anchor_count; ++i) {
+    for (size_t i = 0; i < anchor_count; ++i)
       revocation_records.candidates[revocation_records.candidate_count++] = anchor_bytes[i];
+    for (size_t i = 0; i < records.anchor_count; ++i)
       revocation_records.anchors[i] = records.anchors[i];
-    }
-    revocation_records.anchor_count = revocation_source.anchor_count = anchor_count;
+    revocation_records.anchor_count = revocation_source.anchor_count = records.anchor_count;
     revocation_source.candidate_count = revocation_records.candidate_count;
     memcpy(held, result.path, result.count * sizeof *held);
     work = WORK_BUDGET;

@@ -84,6 +84,26 @@ requires every vector file to appear in a manifest. It rejects missing files, un
 entries outside their directory and digest changes. The Wycheproof subset keeps only the documents
 the adapters exercise, and the runner reports the parameter groups it skips.
 
+### X.509 path corpora
+
+`test_x509_path_corpus` runs `tests/x509/path_corpus.py` over every case of the vendored
+x509-limbo files, NIST PKITS `ValidCertificatePathTest1` and the synthetic `path_violations`
+scenarios. `tests/x509/path_corpus_review.py` holds one reviewed classification per case:
+
+- A case without an entry runs with the upstream verdict. FAILURE expects
+  `TC_X509_PATH_INVALID` unless `LIMBO_FAILURE_STATUS` records `TC_X509_PATH_UNSUPPORTED` or
+  `TC_X509_PATH_LIMIT`.
+- `LIMBO_DEVIATIONS` records each deliberate disagreement with its RFC citation, such as RFC 5280
+  rules for conforming CAs that the section 6.1 algorithm does not check.
+- `LIMBO_SKIPS` names cases outside path validation: server name matching and CA/Browser Forum
+  profile rules.
+- `SYNTHETIC_CASES` pins each OpenSSL verdict from the synthetic manifest beside the library
+  status.
+
+The runner pins the corpus digests. A changed corpus or upstream verdict, a table entry for an
+unknown case, or an unreviewed synthetic scenario fails the test. x509-limbo `max_chain_depth`,
+`extended_key_usage` and `key_usage` map onto `max_certificates`, `purpose` and `key_usage`.
+
 ## AVR builds and budgets
 
 AVR checks compile the public headers and selected operations with the AVR toolchain, then enforce
