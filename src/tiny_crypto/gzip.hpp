@@ -18,10 +18,13 @@ namespace tiny_crypto {
 /* Owns reusable scratch. Input and output remain caller-owned. */
 class GZIPDecoder {
 public:
-  GZIPDecoder() noexcept : workspace_()
-  {}
+  /* TC_GZIP_decode requires no workspace initialization and wipes workspace_
+   * before returning, so default construction skips a 1 KiB zero-fill. */
+  GZIPDecoder() noexcept = default;
   GZIPDecoder(const GZIPDecoder&) = delete;
   GZIPDecoder& operator=(const GZIPDecoder&) = delete;
+  GZIPDecoder(GZIPDecoder&&) = delete;
+  GZIPDecoder& operator=(GZIPDecoder&&) = delete;
 
   /* TC_GZIP_decode with the owned workspace, which is wiped after each call.
    * Statuses, work and output rules match gzip.h. Calls on one decoder must

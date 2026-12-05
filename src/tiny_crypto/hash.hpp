@@ -142,6 +142,8 @@ public:
   }
   basic_hash(const basic_hash&) = delete;
   basic_hash& operator=(const basic_hash&) = delete;
+  basic_hash(basic_hash&&) = delete;
+  basic_hash& operator=(basic_hash&&) = delete;
 
   TC_CPP_NODISCARD TC_status reset() noexcept
   {
@@ -185,7 +187,7 @@ public:
   }
 
 private:
-  typename Traits::context ctx_{};
+  typename Traits::context ctx_;
 };
 
 /* Streaming HMAC over its concrete C context. The C context records whether
