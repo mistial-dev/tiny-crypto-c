@@ -46,7 +46,7 @@ static TC_DRBG_result hash_df(TC_DRBG* drbg, const TC_bytes* input, size_t count
                               size_t length)
 {
   uint8_t prefix[5];
-  uint8_t digest[64]; /* largest SHA-2 digest */
+  uint8_t digest[TC_HASH_CORE_MAX_DIGEST]; /* largest enabled SHA-2 digest */
   TC_bytes parts[5];
   size_t offset = 0, i;
   TC_DRBG_result result = TC_DRBG_OK;
@@ -117,7 +117,7 @@ TC_DRBG_result tc_drbg_hash_generate(TC_DRBG* drbg, uint8_t* output, size_t leng
   static const uint8_t two = 0x02, three = 0x03;
   const size_t seed_bytes = drbg->seed_bytes;
   uint8_t data[TC_DRBG_HASH_SEED_BYTES];
-  uint8_t digest[64];
+  uint8_t digest[TC_HASH_CORE_MAX_DIGEST];
   uint8_t counter[8];
   TC_bytes parts[3];
   size_t offset = 0;

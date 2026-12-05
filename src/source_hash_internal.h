@@ -25,19 +25,16 @@ static inline TC_result tc_source_hash_init(tc_source_hash* state, tc_source_rea
     return TC_RESULT_ARGUMENT;
   if (!tc_hash_available(algorithm))
     return TC_RESULT_UNSUPPORTED;
-  tc_source_hash parsed;
-  memset(&parsed, 0, sizeof parsed);
-  parsed.reader = reader;
-  parsed.offset = offset;
-  parsed.end = offset + length;
-  parsed.algorithm = algorithm;
-  if (tc_hash_init(algorithm, &parsed.hash) != TC_OK) {
-    TC_secure_zero(&parsed, sizeof parsed);
+  memset(state, 0, sizeof *state);
+  state->reader = reader;
+  state->offset = offset;
+  state->end = offset + length;
+  state->algorithm = algorithm;
+  if (tc_hash_init(algorithm, &state->hash) != TC_OK) {
+    TC_secure_zero(state, sizeof *state);
     return TC_RESULT_ERROR;
   }
-  parsed.active = 1;
-  *state = parsed;
-  TC_secure_zero(&parsed, sizeof parsed);
+  state->active = 1;
   return TC_RESULT_OK;
 }
 

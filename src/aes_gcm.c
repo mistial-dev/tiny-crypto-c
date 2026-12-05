@@ -184,7 +184,6 @@ static TC_status tc_aes_gcm_make_tag(const struct TC_AES_GCM_ctx* ctx, uint8_t* 
 static TC_status tc_aes_gcm_init_impl(struct TC_AES_GCM_ctx* ctx, TC_bytes key, TC_bytes nonce,
                                       size_t tag_len, int short_tag)
 {
-  uint8_t zero[TC_AES_BLOCKLEN] = {0};
   const uint8_t* iv = nonce.data;
   const size_t iv_len = nonce.length;
 
@@ -204,7 +203,7 @@ static TC_status tc_aes_gcm_init_impl(struct TC_AES_GCM_ctx* ctx, TC_bytes key, 
 
   if (TC_AES_key_init(&ctx->key, key) != TC_OK)
     return TC_ERROR;
-  memcpy(ctx->h, zero, TC_AES_BLOCKLEN);
+  /* ctx->h is already zeroed by TC_AES_GCM_ctx_clear above. */
   if (tc_aes_cipher((state_t*)ctx->h, ctx->key.round_key) != TC_OK) {
     tc_aes_gcm_invalidate(ctx);
     return TC_ERROR;

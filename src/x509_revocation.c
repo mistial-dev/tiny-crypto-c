@@ -242,7 +242,7 @@ static TC_TLV_result x509_crl_prepare(const TC_X509_certificate* target,
                                       tc_x509_crl_held_path* path, TC_X509_crl_evidence* out,
                                       x509_crl_prepared* prepared)
 {
-  const TC_X509_certificate no_target = {0};
+  static const TC_X509_certificate no_target = {0};
   if (!resolution || !workspace || !resolution->candidates || !!target == !!path ||
       (target && (!out || !target->encoded.data || !target->encoded.length)))
     return TC_TLV_ARGUMENT;

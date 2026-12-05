@@ -241,8 +241,7 @@ static const struct {
 TC_TLV_result tc_piv_check_certificate_decode(tc_piv_check_run* run, const TC_PIV_object* object,
                                               TC_PIV_certificate_profile profile,
                                               const TC_validation_context* context,
-                                              TC_PIV_certificate* container,
-                                              TC_X509_certificate* out)
+                                              TC_PIV_certificate* container)
 {
   TC_buffer* storage = &run->workspace->certificates;
   const TC_buffer der = {storage->data ? storage->data + run->certificate_used : NULL,
@@ -254,9 +253,7 @@ TC_TLV_result tc_piv_check_certificate_decode(tc_piv_check_run* run, const TC_PI
     return status;
   if (container->certificate.data == der.data)
     run->certificate_used += container->certificate.length;
-  const TC_X509_path_workspace* scratch = &context->workspace->path->validation;
-  TC_X509_workspace parser = {scratch->frames, scratch->oids, scratch->oid_capacity};
-  return TC_X509_read(container->certificate, &context->options->parsing, &parser, out);
+  return TC_TLV_OK;
 }
 
 /* Entries of one certificate slot, appended in this order. */
@@ -362,10 +359,9 @@ static void slot_check(tc_piv_check_run* run, size_t slot)
       tc_twic_application(request->inventory->link.application) ? TC_PIV_CERTIFICATE_TWIC
                                                                 : TC_PIV_CERTIFICATE_SLOT;
   TC_PIV_certificate container_fields;
-  TC_X509_certificate parsed;
   TC_validation_options options;
   TC_TLV_result decoded =
-      tc_piv_check_certificate_decode(run, object, profile, context, &container_fields, &parsed);
+      tc_piv_check_certificate_decode(run, object, profile, context, &container_fields);
   if (decoded == TC_TLV_OK)
     decoded = key_policy(key, container_fields.certificate, run->report->profile, context,
                          run->work, &options);

@@ -85,9 +85,8 @@ void tc_piv_check_secure_messaging(tc_piv_check_run* run)
     tc_piv_check_unread(run, &check, object, 0);
     tc_piv_check_not_checkable(&revocation, TC_PIV_REASON_DEPENDENCY);
   } else {
-    TC_X509_certificate parsed;
     const TC_TLV_result decoded = tc_piv_check_certificate_decode(
-        run, object, TC_PIV_CERTIFICATE_SM_SIGNER, run->request->content, &fields, &parsed);
+        run, object, TC_PIV_CERTIFICATE_SM_SIGNER, run->request->content, &fields);
     if (decoded != TC_TLV_OK) {
       if (!tc_piv_check_tlv(run, &check, decoded))
         return;

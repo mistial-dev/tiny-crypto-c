@@ -89,6 +89,5 @@ TC_TLV_result tc_piv_check_biometric_value(TC_bytes value, const TC_TLV_limits* 
 TC_TLV_result tc_piv_check_certificate_decode(tc_piv_check_run* run, const TC_PIV_object* object,
                                               TC_PIV_certificate_profile profile,
                                               const TC_validation_context* context,
-                                              TC_PIV_certificate* container,
-                                              TC_X509_certificate* out);
+                                              TC_PIV_certificate* container);
 #endif

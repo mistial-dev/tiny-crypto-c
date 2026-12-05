@@ -91,7 +91,7 @@ static TC_TLV_result cert_id_matches(TC_bytes encoded, const TC_X509_certificate
   TC_bytes name_hash, key_hash, serial;
   TC_hash_algorithm hash;
   tc_hash_info info;
-  uint8_t computed[64];
+  uint8_t computed[32];
   int negative;
   TC_TLV_result status = sequence(encoded, request->parsing, &reader);
   if (status != TC_TLV_OK || tc_pki_field(&reader, 0x30, &field) != TC_TLV_OK ||
@@ -472,7 +472,7 @@ static TC_TLV_result responder_matches(const ocsp_response* response, TC_bytes n
 {
   if (!response->responder_by_key)
     return name_matches(response->responder, name, request, workspace, work, matched);
-  uint8_t computed[64];
+  uint8_t computed[32];
   TC_TLV_result status = digest(TC_HASH_SHA1, key, request->parsing, computed, work);
   if (status == TC_TLV_OK)
     *matched = !memcmp(response->responder.data, computed, 20);

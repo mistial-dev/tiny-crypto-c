@@ -211,13 +211,21 @@ static TC_X509_signature_result native_verify_digest(void* context, TC_bytes dig
   return tc_pki_verify_digest(&check);
 }
 
+static TC_status native_hash_message(TC_hash_algorithm hash, const TC_bytes* message, size_t count,
+                                     uint8_t* digest)
+{
+  TC_hash_context hash_workspace;
+  const TC_status status = tc_hash_digest_parts(hash, message, count, digest, &hash_workspace);
+  TC_secure_zero(&hash_workspace, sizeof hash_workspace);
+  return status;
+}
+
 static TC_X509_signature_result native_verify(void* context, const TC_bytes* message, size_t count,
                                               const TC_DER_algorithm* algorithm, TC_bytes signature,
                                               const TC_X509_public_key* key, size_t* work)
 {
   const TC_X509_native_workspace* workspace = context;
   TC_signature_algorithm selected;
-  TC_hash_context hash_workspace;
   tc_hash_info hash;
   enum { MAX_DIGEST_BYTES = 64 };
   uint8_t digest[MAX_DIGEST_BYTES];
@@ -243,10 +251,7 @@ static TC_X509_signature_result native_verify(void* context, const TC_bytes* mes
     return TC_X509_SIGNATURE_UNSUPPORTED;
   if (tc_pki_work_charge(work, workspace->signature_work) != TC_TLV_OK)
     return TC_X509_SIGNATURE_LIMIT;
-  const TC_status hashed =
-      tc_hash_digest_parts(selected.hash, message, count, digest, &hash_workspace);
-  TC_secure_zero(&hash_workspace, sizeof hash_workspace);
-  if (hashed != TC_OK) {
+  if (native_hash_message(selected.hash, message, count, digest) != TC_OK) {
     TC_secure_zero(digest, sizeof digest);
     return TC_X509_SIGNATURE_ERROR;
   }
