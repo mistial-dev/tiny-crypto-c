@@ -8,16 +8,21 @@
 enum {
   CHARACTER_BITS = 5,
   CHARACTERS = 40,
-  FIELDS = 9,
+  FIELDS = 10,
   START = 0x0b,
   SEPARATOR = 0x0d,
   END = 0x0f,
   END_POSITION = 38,
   LRC_POSITION = 39
 };
+/* The 10-digit person identifier is split into two 5-digit uint32_t halves so
+ * encoding and decoding need no 64-bit division on constrained targets. */
 static const struct {
   uint8_t first, digits;
-} fields[FIELDS] = {{1, 4}, {6, 4}, {11, 6}, {18, 1}, {20, 1}, {22, 10}, {32, 1}, {33, 4}, {37, 1}};
+  uint32_t limit;
+} fields[FIELDS] = {{1, 4, 10000u},  {6, 4, 10000u},   {11, 6, 1000000u}, {18, 1, 10u},
+                    {20, 1, 10u},    {22, 5, 100000u}, {27, 5, 100000u},  {32, 1, 10u},
+                    {33, 4, 10000u}, {37, 1, 10u}};
 
 static unsigned character(const uint8_t* encoded, size_t index, unsigned* parity)
 {
@@ -55,7 +60,7 @@ static unsigned delimiter(size_t position)
 
 TC_TLV_result TC_FASCN_read(TC_bytes encoded, TC_FASCN* out)
 {
-  uint64_t values[FIELDS] = {0};
+  uint32_t values[FIELDS] = {0};
   unsigned checksum = 0;
   size_t field = 0;
   if (!out || (!encoded.data && encoded.length) ||
@@ -76,15 +81,22 @@ TC_TLV_result TC_FASCN_read(TC_bytes encoded, TC_FASCN* out)
     if (field < FIELDS && i >= fields[field].first) {
       if (value > 9)
         return TC_TLV_INVALID;
-      values[field] = values[field] * 10 + value;
+      values[field] = values[field] * 10u + value;
     } else if (value != delimiter(i))
       return TC_TLV_INVALID;
   }
   if (checksum)
     return TC_TLV_INVALID;
-  const TC_FASCN parsed = {values[5],           (uint32_t)values[2], (uint16_t)values[0],
-                           (uint16_t)values[1], (uint16_t)values[7], (uint8_t)values[3],
-                           (uint8_t)values[4],  (uint8_t)values[6],  (uint8_t)values[8]};
+  const uint64_t person = (uint64_t)values[5] * UINT64_C(100000) + values[6];
+  const TC_FASCN parsed = {person,
+                           values[2],
+                           (uint16_t)values[0],
+                           (uint16_t)values[1],
+                           (uint16_t)values[8],
+                           (uint8_t)values[3],
+                           (uint8_t)values[4],
+                           (uint8_t)values[7],
+                           (uint8_t)values[9]};
   *out = parsed;
   return TC_TLV_OK;
 }
@@ -94,16 +106,22 @@ TC_TLV_result TC_FASCN_write(const TC_FASCN* value, TC_buffer out)
   if (!value || (!out.data && out.capacity) ||
       !tc_internal_ranges_disjoint(value, sizeof *value, out.data, out.capacity))
     return TC_TLV_ARGUMENT;
-  uint64_t values[FIELDS] = {value->agency,   value->system,       value->credential,
-                             value->series,   value->issue,        value->person,
-                             value->category, value->organization, value->association};
+  if (value->person >= UINT64_C(10000000000))
+    return TC_TLV_ARGUMENT;
+  /* Split 34-bit person (< 10^10) by 100000 using 32-bit arithmetic:
+   * 2^32 = 42949 * 100000 + 67296. */
+  const uint32_t person_top = (uint32_t)(value->person >> 32);
+  const uint32_t person_bot = (uint32_t)value->person;
+  const uint32_t rem = (person_bot % 100000u) + person_top * 67296u;
+  const uint32_t person_lo = rem % 100000u;
+  const uint32_t person_hi = (person_bot / 100000u) + person_top * 42949u + (rem / 100000u);
+  uint32_t values[FIELDS] = {
+      value->agency, value->system, value->credential, value->series,       value->issue,
+      person_hi,     person_lo,     value->category,   value->organization, value->association};
   /* PACS TIG v2.3 section 6.1: each field has a fixed decimal width. A wider
    * caller value is an argument error, checked before the capacity. */
   for (size_t i = 0; i < FIELDS; ++i) {
-    uint64_t limit = 1;
-    for (unsigned j = 0; j < fields[i].digits; ++j)
-      limit *= 10;
-    if (values[i] >= limit)
+    if (values[i] >= fields[i].limit)
       return TC_TLV_ARGUMENT;
   }
   if (out.capacity < TC_FASCN_BYTES)
@@ -123,8 +141,8 @@ TC_TLV_result TC_FASCN_write(const TC_FASCN* value, TC_buffer out)
   }
   for (size_t i = 0; i < FIELDS; ++i) {
     for (size_t j = fields[i].digits; j; --j) {
-      const unsigned digit = (unsigned)(values[i] % 10);
-      values[i] /= 10;
+      const unsigned digit = (unsigned)(values[i] % 10u);
+      values[i] /= 10u;
       put_character(out.data, fields[i].first + j - 1, digit);
       checksum ^= digit;
     }
