@@ -385,9 +385,15 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_add_test_library(tiny-crypto-c-test-ec-rfc6979
     src/common.c src/hash_core.c src/hash.c src/sha512.c src/ec.c)
   target_compile_definitions(tiny-crypto-c-test-ec-rfc6979 PUBLIC
-    TC_ENABLE_EC=1 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1
-    TC_ENABLE_SHA256=1 TC_ENABLE_SHA384=1)
+    TC_ENABLE_EC=1 TC_EC_ENABLE_P192=1 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1
+    TC_ENABLE_SHA1=1 TC_ENABLE_SHA224=1 TC_ENABLE_SHA256=1 TC_ENABLE_SHA384=1 TC_ENABLE_SHA512=1)
   tc_add_c_test(test_ec_rfc6979 tiny-crypto-c-test-ec-rfc6979 tests/ec/rfc6979.c)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME test_ec_rfc6979_corpus
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/ec/rfc6979_corpus.py
+        --rfc6979 ${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/ec/rfc6979/rfc6979.txt
+        --reader $<TARGET_FILE:test_ec_rfc6979>)
+  endif()
   tc_add_test_library(tiny-crypto-c-test-sskdf src/common.c ${tc_hash_sources} src/sskdf.c)
   option(TINY_CRYPTO_TEST_EC_ORACLE "Compare EC with Python cryptography" OFF)
   set(TINY_CRYPTO_TEST_WYCHEPROOF_DIR
@@ -679,7 +685,20 @@ if(TINY_CRYPTO_BUILD_TESTS)
     endif()
     tc_add_c_test(test_wycheproof_aead_${bits} ${aead_library} tests/aes/wycheproof.c)
     tc_add_c_test(test_wycheproof_keywrap_${bits} ${aead_library} tests/aes/kw_wycheproof.c)
+    tc_add_test_executable(test_aes_acvp_ctr_${bits} tests/aes/acvp_ctr_reader.c
+      tests/support/munit.c tests/support/cavp.c tests/support/test_util.c)
+    target_include_directories(test_aes_acvp_ctr_${bits} PRIVATE tests/support)
+    target_link_libraries(test_aes_acvp_ctr_${bits} PRIVATE ${aead_library})
+    set_target_properties(test_aes_acvp_ctr_${bits} PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
   endforeach()
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME test_aes_acvp_ctr
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/aes/acvp_ctr.py
+        --vectors ${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/aes/acvp_ctr
+        --reader 128:$<TARGET_FILE:test_aes_acvp_ctr_128>
+        --reader 192:$<TARGET_FILE:test_aes_acvp_ctr_192>
+        --reader 256:$<TARGET_FILE:test_aes_acvp_ctr_256>)
+  endif()
   tc_add_c_test(test_wycheproof_keywrap_dynamic tiny-crypto-c-test-aes-dynamic
     tests/aes/kw_wycheproof.c)
   # Archive runners supply fixtures to these executables.

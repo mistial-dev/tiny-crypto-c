@@ -4,7 +4,11 @@
 #include "cavp.h"
 #include "munit.h"
 #include "test_util.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+static const char* rfc6979_vector_path;
 
 TC_TEST(pinned_answers)
 {
@@ -112,12 +116,75 @@ TC_TEST(preflight)
   return MUNIT_OK;
 }
 
+TC_TEST(rfc6979_vectors)
+{
+  char line[1024];
+  uint8_t key[48], digest[64], public_key[97], signature[96], expected[96];
+  TC_EC_workspace key_workspace;
+  TC_ECDSA_workspace sign_workspace;
+  size_t count = 0;
+  FILE* file;
+  if (!rfc6979_vector_path)
+    return MUNIT_SKIP;
+  file = fopen(rfc6979_vector_path, "r");
+  munit_assert_not_null(file);
+  while (fgets(line, sizeof line, file)) {
+    char *fields[5], *token = strtok(line, " \t\r\n");
+    size_t columns = 0;
+    while (token) {
+      munit_assert_size(columns, <, 5);
+      fields[columns++] = token;
+      token = strtok(NULL, " \t\r\n");
+    }
+    munit_assert_size(columns, ==, 5);
+    unsigned bits = (unsigned)strtoul(fields[0], NULL, 10);
+    TC_EC_curve curve = bits == 192 ? TC_EC_P192 : bits == 256 ? TC_EC_P256 : TC_EC_P384;
+    size_t width = bits / 8;
+    TC_hash_algorithm hash = strcmp(fields[1], "sha1") == 0     ? TC_HASH_SHA1
+                             : strcmp(fields[1], "sha224") == 0 ? TC_HASH_SHA224
+                             : strcmp(fields[1], "sha256") == 0 ? TC_HASH_SHA256
+                             : strcmp(fields[1], "sha384") == 0 ? TC_HASH_SHA384
+                                                                : TC_HASH_SHA512;
+    size_t key_len = tc_test_hex(fields[2], key, sizeof key);
+    size_t digest_len = tc_test_hex(fields[3], digest, sizeof digest);
+    size_t sig_len = tc_test_hex(fields[4], expected, sizeof expected);
+    munit_assert_size(key_len, ==, width);
+    munit_assert_size(sig_len, ==, 2 * width);
+    TC_work_budget key_work = {UINT32_MAX};
+    munit_assert_int(TC_EC_public_key(curve, (TC_bytes){key, width},
+                                      (TC_buffer){public_key, 1 + 2 * width}, &key_workspace,
+                                      &key_work),
+                     ==, TC_EC_OK);
+    TC_work_budget sign_work = {UINT32_MAX};
+    const TC_ECDSA_sign_options options = {hash, 4};
+    munit_assert_int(
+        TC_ECDSA_sign_digest(curve, &options, (TC_bytes){key, width},
+                             (TC_bytes){public_key, 1 + 2 * width}, (TC_bytes){digest, digest_len},
+                             (TC_buffer){signature, 2 * width}, &sign_workspace, &sign_work),
+        ==, TC_EC_OK);
+    if (memcmp(signature, expected, 2 * width) != 0)
+      munit_errorf("RFC 6979 vector %zu (P-%u %s): signature mismatch", count, bits, fields[1]);
+    ++count;
+  }
+  munit_assert_int(ferror(file), ==, 0);
+  munit_assert_int(fclose(file), ==, 0);
+  munit_assert_size(count, ==, 30);
+  return MUNIT_OK;
+}
+
 static MunitTest tests[] = {
     {"/pinned-answers", pinned_answers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/preflight", preflight, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/vectors", rfc6979_vectors, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
 static const MunitSuite suite = {"/ec/rfc6979", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
 int main(int argc, char** argv)
 {
+  if (argc >= 3 && strcmp(argv[1], "--rfc6979-vectors") == 0) {
+    rfc6979_vector_path = argv[2];
+    for (int i = 3; i < argc; ++i)
+      argv[i - 2] = argv[i];
+    argc -= 2;
+  }
   return munit_suite_main(&suite, NULL, argc, argv);
 }

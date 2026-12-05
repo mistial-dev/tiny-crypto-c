@@ -50,6 +50,15 @@ TC_TEST(fixed_output)
         ==, TC_OK);
     if (memcmp(actual, expected, tag_length))
       munit_errorf("KMAC-256 vector %s: incorrect tag", fields[4]);
+    munit_assert_int(
+        TC_KMAC256_verify((TC_bytes){key, key_length}, (TC_bytes){message, message_length},
+                          (TC_bytes){custom, custom_length}, (TC_bytes){expected, tag_length}),
+        ==, TC_OK);
+    actual[tag_length - 1] ^= 1;
+    munit_assert_int(
+        TC_KMAC256_verify((TC_bytes){key, key_length}, (TC_bytes){message, message_length},
+                          (TC_bytes){custom, custom_length}, (TC_bytes){actual, tag_length}),
+        ==, TC_MISMATCH);
     ++cases;
     odd_output_lengths += (unsigned)(tag_length % 2 != 0);
     customized += (unsigned)(custom_length != 0);
