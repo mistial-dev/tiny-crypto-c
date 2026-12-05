@@ -86,7 +86,8 @@ Getting started and build guides:
 - [Working with the API](docs/api.md): spans, results, failure and wipe rules, workspaces and work
   budgets.
 - [C++ wrappers](docs/cpp.md): the freestanding C++11 layer.
-- [Running the tests](docs/testing.md) and [resource benchmarks](docs/benchmarks.md).
+- [Running the tests](docs/testing.md), [test vectors and CI verification](docs/verification.md)
+  and [resource benchmarks](docs/benchmarks.md).
 - [Migrating to 2.0](docs/migration-2.0.md) and the [changelog](CHANGELOG.md).
 
 Cryptography:

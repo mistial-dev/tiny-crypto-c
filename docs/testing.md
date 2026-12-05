@@ -74,10 +74,12 @@ Checked-in known answers cover crypto regressions without OpenSSL. CAVP, ACVP an
 adapters broaden algorithm coverage, and OpenSSL and Python `cryptography` jobs act as independent
 oracles.
 
-The CAVP, ACVP, Wycheproof, PIV, TWIC, X.509 and EAC vectors live under `tests/vectors/`, and the
-tests download nothing. [`tests/vectors/README.md`](../tests/vectors/README.md) lists the
-collections. Point a test at another copy of a corpus with the directory options in
-[Test options](#test-options).
+The CAVP, ACVP, Wycheproof, PIV, TWIC, X.509, Unicode, TLV and EAC vectors live under
+`tests/vectors/`, and the tests download nothing.
+[`tests/vectors/README.md`](../tests/vectors/README.md) lists the collections, and
+[test vectors and CI verification](verification.md) documents each corpus, its upstream
+specification and every CI job. Point a test at another copy of a corpus with the directory options
+in [Test options](#test-options).
 
 Each corpus root has a provenance README and a recursive `SHA256SUMS`. `test_vector_manifests`
 requires every vector file to appear in a manifest. It rejects missing files, unlisted files,
