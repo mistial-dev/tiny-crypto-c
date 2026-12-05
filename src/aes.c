@@ -127,6 +127,7 @@ static uint8_t tc_aes_sbox_multiply(uint8_t a, uint8_t b)
 
 static uint8_t tc_aes_sbox_inverse(uint8_t value)
 {
+#if TC_RESOURCE_PROFILE != TC_RESOURCE_MICRO && !defined(__AVR__)
   /* Addition chain for x^254 in GF(2^8): 7 squarings + 4 multiplies (maps 0 -> 0). */
   const uint8_t x2 = tc_aes_sbox_multiply(value, value);
   const uint8_t x3 = tc_aes_sbox_multiply(x2, value);
@@ -139,6 +140,18 @@ static uint8_t tc_aes_sbox_inverse(uint8_t value)
   const uint8_t x240 = tc_aes_sbox_multiply(x120, x120);
   const uint8_t x252 = tc_aes_sbox_multiply(x240, x12);
   return tc_aes_sbox_multiply(x252, x2);
+#else
+  uint8_t result = 1;
+  uint8_t factor = value;
+  unsigned exponent = 254;
+  while (exponent != 0) {
+    if (exponent & 1u)
+      result = tc_aes_sbox_multiply(result, factor);
+    factor = tc_aes_sbox_multiply(factor, factor);
+    exponent >>= 1;
+  }
+  return result;
+#endif
 }
 
 static uint8_t tc_aes_sbox_rotate_left(uint8_t value, unsigned count)

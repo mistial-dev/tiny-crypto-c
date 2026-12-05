@@ -376,6 +376,7 @@ static uint32_t tc_des_input_plane(const uint8_t inputs[8], uint8_t bit)
   return plane;
 }
 
+#if TC_RESOURCE_PROFILE != TC_RESOURCE_MICRO && !defined(__AVR__)
 static uint32_t tc_des_round(const uint8_t inputs[8], uint32_t variables[6], uint32_t low[8],
                              uint32_t high[8])
 {
@@ -409,6 +410,25 @@ static uint32_t tc_des_round(const uint8_t inputs[8], uint32_t variables[6], uin
     result ^= (low[monomial & 7u] & high[monomial >> 3]) & TC_DES_READ_U32(des_sbox_anf, monomial);
   return result;
 }
+#else
+static uint32_t tc_des_round(const uint8_t inputs[8], uint32_t variables[6])
+{
+  uint32_t result = TC_DES_READ_U32(des_sbox_anf, 0);
+
+  for (uint8_t bit = 0; bit < 6; ++bit)
+    variables[bit] = tc_des_input_plane(inputs, bit);
+
+  for (uint8_t monomial = 1; monomial < 64; ++monomial) {
+    uint32_t term = UINT32_MAX;
+    for (uint8_t bit = 0; bit < 6; ++bit) {
+      if ((monomial & (1u << bit)) != 0)
+        term &= variables[bit];
+    }
+    result ^= term & TC_DES_READ_U32(des_sbox_anf, monomial);
+  }
+  return result;
+}
+#endif
 #endif
 
 /* Single DES block cipher core. Every key-dependent temporary is wiped once
@@ -424,8 +444,10 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
   uint8_t sk8[8];
   uint8_t b[8];
   uint32_t variables[6];
+#if TC_RESOURCE_PROFILE != TC_RESOURCE_MICRO && !defined(__AVR__)
   uint32_t low[8];
   uint32_t high[8];
+#endif
 #endif
 
   tc_des_initial_permutation(&L, &R);
@@ -461,7 +483,11 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
     b[6] = (uint8_t)(((R >> 3) & 0x3FU) ^ sk8[6]);
     b[7] = (uint8_t)((((R & 0x1FU) << 1) | ((R >> 31) & 1U)) ^ sk8[7]);
 
+#if TC_RESOURCE_PROFILE != TC_RESOURCE_MICRO && !defined(__AVR__)
     f_res = tc_des_round(b, variables, low, high);
+#else
+    f_res = tc_des_round(b, variables);
+#endif
 #endif
 
     f_res ^= L;
@@ -481,8 +507,10 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
   TC_secure_zero(sk8, sizeof sk8);
   TC_secure_zero(b, sizeof b);
   TC_secure_zero(variables, sizeof variables);
+#if TC_RESOURCE_PROFILE != TC_RESOURCE_MICRO && !defined(__AVR__)
   TC_secure_zero(low, sizeof low);
   TC_secure_zero(high, sizeof high);
+#endif
 #endif
 }
 

@@ -899,25 +899,19 @@ static TC_status tc_rfc6979_init(tc_rfc6979* state, const tc_hash_algorithm_info
 #endif
 
 /* Storage rules shared by both signing entry points: every span present,
- * and the inputs, signature, workspace and execution pairwise disjoint.
- * execution is NULL when the caller owns it internally. */
+ * and the inputs, signature, workspace and caller control/work state disjoint. */
 static int sign_storage_valid(TC_bytes private_key, TC_bytes public_key, TC_bytes digest,
                               TC_buffer signature, const TC_ECDSA_workspace* workspace,
-                              const TC_EC_execution* execution)
+                              TC_bytes extra_write, TC_bytes extra_input)
 {
   const TC_bytes spans[] = {private_key,
                             digest,
                             {signature.data, signature.capacity},
                             {(const uint8_t*)workspace, sizeof *workspace},
-                            {(const uint8_t*)execution, execution ? sizeof *execution : 0}};
+                            extra_write};
+  const TC_bytes inputs[] = {public_key, extra_input};
   return workspace && private_key.data && public_key.data && digest.data && digest.length &&
-         signature.data && tc_internal_writes_disjoint(spans, 5, NULL, 0) &&
-         tc_internal_ranges_disjoint(public_key.data, public_key.length, signature.data,
-                                     signature.capacity) &&
-         tc_internal_ranges_disjoint(public_key.data, public_key.length, workspace,
-                                     sizeof *workspace) &&
-         (!execution || tc_internal_ranges_disjoint(public_key.data, public_key.length, execution,
-                                                    sizeof *execution));
+         signature.data && tc_internal_writes_disjoint(spans, 5, inputs, 2);
 }
 
 /* Size, key length and first-attempt budget checks shared by both signing
@@ -945,17 +939,10 @@ TC_EC_result TC_ECDSA_sign_digest(TC_EC_curve curve, const TC_ECDSA_sign_options
 {
   /* Check storage before RFC 6979 reads the key and digest. */
   if (!options || !work ||
-      !sign_storage_valid(private_key, public_key, digest, signature, workspace, NULL))
+      !sign_storage_valid(private_key, public_key, digest, signature, workspace,
+                          (TC_bytes){(const uint8_t*)work, sizeof *work},
+                          (TC_bytes){(const uint8_t*)options, sizeof *options}))
     return TC_EC_ARGUMENT;
-  {
-    const TC_bytes writes[] = {{signature.data, signature.capacity},
-                               {(const uint8_t*)workspace, sizeof *workspace},
-                               {(const uint8_t*)work, sizeof *work}};
-    const TC_bytes inputs[] = {
-        private_key, public_key, digest, {(const uint8_t*)options, sizeof *options}};
-    if (!tc_internal_writes_disjoint(writes, 3, inputs, 4))
-      return TC_EC_ARGUMENT;
-  }
   const size_t bytes = TC_EC_coordinate_bytes(curve);
   if (!bytes)
     return TC_EC_UNSUPPORTED;
@@ -1001,7 +988,9 @@ TC_EC_result TC_ECDSA_sign_digest_external_random(TC_EC_curve curve, TC_bytes pr
   uint8_t nonce[TC_EC_MAX_BYTES];
   uint8_t candidate[2 * TC_EC_MAX_BYTES];
   if (!execution || !execution->random.fill ||
-      !sign_storage_valid(private_key, public_key, digest, signature, workspace, execution))
+      !sign_storage_valid(private_key, public_key, digest, signature, workspace,
+                          (TC_bytes){(const uint8_t*)execution, sizeof *execution},
+                          (TC_bytes){NULL, 0}))
     return TC_EC_ARGUMENT;
   TC_EC_result status = sign_preflight(curve, bytes, private_key, public_key, signature,
                                        execution->random_attempts, execution->work.remaining);

@@ -80,15 +80,16 @@ TC_DRBG_result tc_drbg_hmac_seed(TC_DRBG* drbg, const TC_bytes* parts, size_t co
 TC_DRBG_result tc_drbg_hmac_generate(TC_DRBG* drbg, uint8_t* output, size_t length,
                                      TC_bytes additional)
 {
-  const tc_hash_algorithm_info* info = tc_hash_core_lookup((TC_hash_algorithm)drbg->hash);
   const TC_bytes v = {drbg->state.hmac.v, drbg->output_bytes};
   size_t offset = 0;
   TC_DRBG_result result = TC_DRBG_OK;
 
   if (additional.length != 0)
     result = update(drbg, &additional, 1);
+#if TC_RESOURCE_PROFILE != TC_RESOURCE_MICRO && !defined(__AVR__)
   if (result == TC_DRBG_OK && length > 0) {
     /* Key HMAC once for all output blocks instead of rekeying every block. */
+    const tc_hash_algorithm_info* info = tc_hash_core_lookup((TC_hash_algorithm)drbg->hash);
     uint8_t keyed[2 * TC_HASH_CORE_MAX_DIGEST];
     if (tc_hmac_core_init(info, &drbg->scratch.hmac, drbg->state.hmac.key, drbg->output_bytes) !=
         TC_OK) {
@@ -108,6 +109,15 @@ TC_DRBG_result tc_drbg_hmac_generate(TC_DRBG* drbg, uint8_t* output, size_t leng
     }
     TC_secure_zero(keyed, sizeof keyed);
   }
+#else
+  while (result == TC_DRBG_OK && offset < length) {
+    const size_t take = length - offset < drbg->output_bytes ? length - offset : drbg->output_bytes;
+    result = hmac_parts(drbg, &v, 1, drbg->state.hmac.v);
+    if (result == TC_DRBG_OK)
+      memcpy(output + offset, drbg->state.hmac.v, take);
+    offset += take;
+  }
+#endif
   if (result == TC_DRBG_OK)
     result = update(drbg, &additional, 1);
   return result;
