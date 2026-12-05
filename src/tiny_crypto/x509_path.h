@@ -23,8 +23,8 @@ extern "C" {
 /* Caller-owned storage elements. Their fields are managed by the validator. */
 typedef struct {
   TC_bytes oid;
-  size_t depth;
-  int alive, mapped;
+  uint16_t depth;
+  uint8_t alive, mapped;
 } TC_X509_policy_node;
 typedef struct {
   size_t parent, child;
@@ -40,13 +40,14 @@ typedef struct {
  * through TC_X509_path_workspace.summaries, and the validator owns every
  * field. The layout is public so applications can size and place the array.
  *
- * The nine slots cover keyUsage, subjectAltName, basicConstraints,
- * nameConstraints, certificatePolicies, policyMappings, policyConstraints,
- * extendedKeyUsage and inhibitAnyPolicy. */
-enum { TC_X509_EXTENSION_SUMMARY_SLOTS = 9 };
+ * The nine slots cover subjectAltName, nameConstraints, certificatePolicies,
+ * policyMappings, extendedKeyUsage (stored as borrowed spans in values[0..4]),
+ * plus keyUsage, basicConstraints, policyConstraints and inhibitAnyPolicy
+ * (decoded directly into the fixed fields below). */
+enum { TC_X509_EXTENSION_SUMMARY_VALUES = 5, TC_X509_EXTENSION_SUMMARY_SLOTS = 9 };
 typedef struct {
-  /* extnValue contents per slot, borrowed from the certificate DER. */
-  TC_bytes values[TC_X509_EXTENSION_SUMMARY_SLOTS];
+  /* extnValue contents for the five variable-length slots, borrowed from DER. */
+  TC_bytes values[TC_X509_EXTENSION_SUMMARY_VALUES];
   /* Decoded fixed-form values, valid when the matching slot is present. */
   TC_X509_basic_constraints basic;
   TC_X509_policy_constraints policy_constraints;

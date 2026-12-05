@@ -249,7 +249,7 @@ TC_TLV_result tc_piv_check_certificate_decode(tc_piv_check_run* run, const TC_PI
                          storage->capacity - run->certificate_used};
   TC_TLV_result status =
       TC_PIV_certificate_decode(object->encoded, profile, context->options->parsing.max_input,
-                                &run->workspace->gzip, run->work, der, container);
+                                &run->workspace->scratch.gzip, run->work, der, container);
   if (status != TC_TLV_OK)
     return status;
   if (container->certificate.data == der.data)

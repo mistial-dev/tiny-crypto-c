@@ -59,11 +59,10 @@ TC_TLV_result tc_x509_extensions_summarize(const TC_X509_certificate* certificat
                                            const TC_TLV_limits* limits, size_t* work,
                                            TC_X509_extension_summary* out)
 {
-  TC_X509_extension_summary summary;
   TC_TLV_reader reader;
   TC_X509_extension extension;
   TC_TLV_result result;
-  memset(&summary, 0, sizeof summary);
+  memset(out, 0, sizeof *out);
   result = tc_pki_extensions_init(&reader, certificate, limits, work);
   if (result != TC_TLV_OK)
     return result;
@@ -71,23 +70,23 @@ TC_TLV_result tc_x509_extensions_summarize(const TC_X509_certificate* certificat
     const int slot = summary_slot(tc_pki_extension_id(&extension));
     if (slot < 0) {
       if (extension.critical)
-        summary.unknown_critical = 1;
+        out->unknown_critical = 1;
       continue;
     }
-    if (tc_x509_summary_has(&summary, (unsigned)slot))
+    if (tc_x509_summary_has(out, (unsigned)slot))
       return TC_TLV_INVALID;
-    summary.present |= (uint16_t)(1u << slot);
+    out->present |= (uint16_t)(1u << slot);
     if (extension.critical)
-      summary.critical |= (uint16_t)(1u << slot);
-    summary.values[slot] = extension.value;
-    result = summary_decode(&summary, slot, extension.value, limits);
+      out->critical |= (uint16_t)(1u << slot);
+    if (slot < TC_X509_EXTENSION_SUMMARY_VALUES)
+      out->values[slot] = extension.value;
+    result = summary_decode(out, slot, extension.value, limits);
     if (result != TC_TLV_OK)
       return result;
   }
   if (result != TC_TLV_END)
     return result;
-  summary.ready = 1;
-  *out = summary;
+  out->ready = 1;
   return TC_TLV_OK;
 }
 

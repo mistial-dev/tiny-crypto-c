@@ -26,7 +26,17 @@ typedef uint32_t TC_RSA_word;
 /* Individually enabled moduli are 1024, 2048, 3072 and 4096 bits. Size caller
  * storage that holds a modulus-length value, such as an encoded message or a
  * signature, from TC_RSA_MAX_MODULUS_BYTES. */
+#if TC_RSA_ENABLE_4096
 #define TC_RSA_MAX_MODULUS_BITS 4096u
+#elif TC_RSA_ENABLE_3072
+#define TC_RSA_MAX_MODULUS_BITS 3072u
+#elif TC_RSA_ENABLE_2048
+#define TC_RSA_MAX_MODULUS_BITS 2048u
+#elif TC_RSA_ENABLE_1024
+#define TC_RSA_MAX_MODULUS_BITS 1024u
+#else
+#define TC_RSA_MAX_MODULUS_BITS 4096u
+#endif
 #define TC_RSA_MAX_MODULUS_BYTES (TC_RSA_MAX_MODULUS_BITS / 8u)
 
 /* Results. Every RSA function checks its arguments once, in this order, and

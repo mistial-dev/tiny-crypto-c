@@ -54,9 +54,9 @@ static void card_cvc_check(tc_piv_check_run* run, const TC_PIV_certificate* fiel
       info.sm_suite == SUITE_CS2 ? TC_EC_P256 : TC_EC_P384, signer};
   TC_PIV_CVC verified;
   tc_piv_check_status(run, check,
-                      tc_credential_signature_status(
-                          TC_PIV_CVC_chain_verify(&chain, &options->parsing, &options->signatures,
-                                                  &run->workspace->point, run->work, &verified)));
+                      tc_credential_signature_status(TC_PIV_CVC_chain_verify(
+                          &chain, &options->parsing, &options->signatures,
+                          &run->workspace->scratch.point, run->work, &verified)));
 #else
   (void)fields;
   tc_piv_check_not_checkable(check, TC_PIV_REASON_UNSUPPORTED);

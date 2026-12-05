@@ -131,7 +131,12 @@ typedef struct {
 } TC_PIV_check;
 
 /* Report capacity. A full card currently needs 40 entries. */
-#define TC_PIV_CARD_CHECKS_MAX 96u
+#ifndef TC_PIV_CARD_CHECKS_MAX
+#define TC_PIV_CARD_CHECKS_MAX TC_PROFILE_VALUE(96u, 56u, 64u, 96u)
+#endif
+#if TC_PIV_CARD_CHECKS_MAX < 40u
+#error "TC_PIV_CARD_CHECKS_MAX must hold at least 40 entries for a full PIV card"
+#endif
 
 /* Certificate slots of TC_PIV_card_report and TC_PIV_card_check_ocsp. */
 enum {
@@ -239,16 +244,20 @@ TC_TLV_result TC_PIV_card_chuid_profile(TC_PIV_application_id application,
                                         TC_PIV_CHUID_profile* out);
 
 /* Scratch and output storage of one card check.
- * gzip          GZIP decoder scratch for compressed certificates.
- * point         EC scratch for CVC point checks, cleared after each check.
+ * scratch.gzip  GZIP decoder scratch for compressed certificates.
+ * scratch.point EC scratch for CVC point checks (disjoint lifetime from gzip).
  * certificates  receives decoded GZIP certificates, one after another. The
  *               report keeps views of them. 16 KiB holds five certificates
  *               of the SD 33 cards.
  * lds_content   receives the decoded LDS content of the Security Object
  *               (TC_PIV_security_authenticate). 4 KiB covers 16 groups. */
 typedef struct {
-  TC_GZIP_workspace gzip;
-  TC_EC_workspace point;
+  union {
+    TC_GZIP_workspace gzip;
+#if TC_ENABLE_PIV_CVC
+    TC_EC_workspace point;
+#endif
+  } scratch;
   TC_buffer certificates;
   TC_buffer lds_content;
 } TC_PIV_card_check_workspace;
