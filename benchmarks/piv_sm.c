@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "support.h"
 #include <string.h>
-#if TC_TEST_SM_FIXTURES
+#if defined(TC_TEST_SM_FIXTURES) && TC_TEST_SM_FIXTURES
 #include "sm_fixtures.h"
 #endif
 
@@ -55,7 +55,7 @@ static TC_status wrap(size_t length)
   return status;
 }
 
-#if TC_TEST_SM_FIXTURES && TC_ENABLE_PIV_SM_APDU
+#if defined(TC_TEST_SM_FIXTURES) && TC_TEST_SM_FIXTURES && TC_ENABLE_PIV_SM_APDU
 /* SD 33 card 2 application property template. The suite byte is at 40. */
 static uint8_t template_answer[] = {
     0x61, 0x2a, 0x4f, 0x0b, 0xa0, 0x00, 0x00, 0x03, 0x08, 0x00, 0x00, 0x10, 0x00, 0x01,
@@ -122,7 +122,7 @@ static int measure(TC_PIV_SM_suite selected)
   suite = selected;
   printf("PIV SM suite=CS%d session=%lu workspace=%lu bytes\n", suite == TC_PIV_SM_CS2 ? 2 : 7,
          (unsigned long)sizeof session, (unsigned long)sizeof workspace);
-#if TC_TEST_SM_FIXTURES && TC_ENABLE_PIV_SM_APDU
+#if defined(TC_TEST_SM_FIXTURES) && TC_TEST_SM_FIXTURES && TC_ENABLE_PIV_SM_APDU
   if (tc_benchmark_run("SM handshake and exchange (fixed benchmark RNG)", 0, handshake_exchange))
     return 1;
 #else

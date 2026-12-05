@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "support.h"
+#include <tiny_crypto/kdf.h>
 
 #if TC_ENABLE_KDF
 static const uint8_t key[32] = {1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14, 15, 16,
@@ -11,8 +12,9 @@ static const struct TC_KBKDF_params params = {32, 1, 0};
   static TC_status NAME##_counter(size_t length)                                                   \
   {                                                                                                \
     uint8_t output[1024];                                                                          \
-    TC_status status = TC_KBKDF_##NAME##_counter(key, KEYLEN, &params, NULL, 0, fixed,             \
-                                                 sizeof(fixed), output, length);                   \
+    TC_status status =                                                                             \
+        TC_KBKDF_##NAME##_counter((TC_bytes){key, KEYLEN}, &params, (TC_bytes){NULL, 0},           \
+                                  (TC_bytes){fixed, sizeof(fixed)}, (TC_buffer){output, length});  \
     if (status == TC_OK)                                                                           \
       tc_benchmark_consume(output);                                                                \
     return status;                                                                                 \
@@ -20,8 +22,9 @@ static const struct TC_KBKDF_params params = {32, 1, 0};
   static TC_status NAME##_feedback(size_t length)                                                  \
   {                                                                                                \
     uint8_t output[1024];                                                                          \
-    TC_status status = TC_KBKDF_##NAME##_feedback(key, KEYLEN, &params, NULL, 0, fixed,            \
-                                                  sizeof(fixed), output, length);                  \
+    TC_status status =                                                                             \
+        TC_KBKDF_##NAME##_feedback((TC_bytes){key, KEYLEN}, &params, (TC_bytes){NULL, 0},          \
+                                   (TC_bytes){fixed, sizeof(fixed)}, (TC_buffer){output, length}); \
     if (status == TC_OK)                                                                           \
       tc_benchmark_consume(output);                                                                \
     return status;                                                                                 \
@@ -30,7 +33,8 @@ static const struct TC_KBKDF_params params = {32, 1, 0};
   {                                                                                                \
     uint8_t output[1024];                                                                          \
     TC_status status =                                                                             \
-        TC_KBKDF_##NAME##_pipeline(key, KEYLEN, &params, fixed, sizeof(fixed), output, length);    \
+        TC_KBKDF_##NAME##_pipeline((TC_bytes){key, KEYLEN}, &params,                               \
+                                   (TC_bytes){fixed, sizeof(fixed)}, (TC_buffer){output, length}); \
     if (status == TC_OK)                                                                           \
       tc_benchmark_consume(output);                                                                \
     return status;                                                                                 \
