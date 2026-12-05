@@ -113,6 +113,13 @@ static const uint8_t order_r2_384[48] EC_STORAGE = {
 /* Workspace fields: four Jacobian points in slots 0..11, eight temporaries
  * T(0)..T(7) in 12..19, then the curve constants and the scalar. */
 enum { EC_P = 20, EC_N, EC_B, EC_R2, EC_ONE, EC_SCALAR, EC_SUM };
+#if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
+#define EC_SLOTS_USED (EC_SUM + 3)
+#else
+#define EC_SLOTS_USED (EC_SCALAR + 1)
+#endif
+/* The workspace holds exactly the slots this file indexes. */
+typedef char ec_field_slots_match[TC_EC_FIELD_SLOTS == EC_SLOTS_USED ? 1 : -1];
 #define F(s, i) ((s)->w->fields[(i)])
 #define T(s, i) F(s, 12 + (i))
 
