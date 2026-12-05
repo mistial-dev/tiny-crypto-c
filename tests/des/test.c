@@ -1966,6 +1966,71 @@ TC_TEST(test_des_iso9797)
 }
 #endif
 
+#if TC_DES_ENABLE_ISO9797
+/* ICAO Doc 9303 Part 11 Appendix D.3 worked Retail MAC (ISO/IEC 9797-1
+ * Algorithm 3, Padding Method 2): Kmac over E.IFD producing M.IFD. */
+static MunitResult test_icao_9303_retail_mac(const MunitParameter params[], void* data)
+{
+  (void)params;
+  (void)data;
+  static const uint8_t kmac[16] = {0x79, 0x62, 0xd9, 0xec, 0xe0, 0x3d, 0x1a, 0xcd,
+                                   0x4c, 0x76, 0x08, 0x9d, 0xce, 0x13, 0x15, 0x43};
+  static const uint8_t e_ifd[32] = {0x72, 0xc2, 0x9c, 0x23, 0x71, 0xcc, 0x9b, 0xdb,
+                                    0x65, 0xb7, 0x79, 0xb8, 0xe8, 0xd3, 0x7b, 0x29,
+                                    0xec, 0xc1, 0x54, 0xaa, 0x56, 0xa8, 0x79, 0x9f,
+                                    0xae, 0x2f, 0x49, 0x8f, 0x76, 0xed, 0x92, 0xf2};
+  static const uint8_t expected[8] = {0x5f, 0x14, 0x48, 0xee, 0xa8, 0xad, 0x90, 0xa7};
+  uint8_t mac[8];
+  munit_assert_int(
+      TC_DES_ISO9797_MAC(TC_DES_ISO9797_ALG3, TC_DES_ISO9797_PAD2, (TC_bytes){kmac, sizeof kmac},
+                         (TC_bytes){e_ifd, sizeof e_ifd}, (TC_buffer){mac, sizeof mac}),
+      ==, TC_OK);
+  munit_assert_memory_equal(sizeof expected, mac, expected);
+  munit_assert_int(
+      TC_DES_ISO9797_verify(TC_DES_ISO9797_ALG3, TC_DES_ISO9797_PAD2, (TC_bytes){kmac, sizeof kmac},
+                            (TC_bytes){e_ifd, sizeof e_ifd}, (TC_bytes){expected, sizeof expected}),
+      ==, TC_OK);
+  return MUNIT_OK;
+}
+#endif
+
+#if TC_DES_ENABLE_CTR && TC_DES_ENABLE_TDES
+/* Three-key TDEA-CTR across a 32-bit counter carry (0x00000000FFFFFFFE ->
+ * 0x00000000FFFFFFFF -> 0x0000000100000000 -> 0x0000000100000001) with a
+ * partial trailing block (27 bytes), plus 64-bit counter-exhaustion rejection.
+ * Cross-checked with OpenSSL des-ede3-ecb. */
+static MunitResult test_tdea_ctr_counter_wrap(const MunitParameter params[], void* data)
+{
+  (void)params;
+  (void)data;
+  static const uint8_t key[24] = {0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+                                  0xfe, 0xdc, 0xba, 0x98, 0x76, 0x54, 0x32, 0x10,
+                                  0x89, 0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67};
+  static const uint8_t iv[8] = {0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xfe};
+  static const uint8_t wrap_iv[8] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xfe};
+  static const uint8_t pt[27] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88,
+                                 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x01, 0x23,
+                                 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x11, 0x22, 0x33};
+  static const uint8_t expected[27] = {0xc1, 0x43, 0x7b, 0xe3, 0x27, 0x79, 0x3c, 0x1f, 0xf7,
+                                       0xa0, 0x83, 0xdb, 0xd6, 0x92, 0x6f, 0xa9, 0xed, 0x64,
+                                       0x89, 0x5f, 0x32, 0x74, 0x92, 0x4a, 0x00, 0x23, 0xa0};
+  uint8_t buf[27];
+  struct TC_DES_ctx ctx;
+  memcpy(buf, pt, sizeof pt);
+  munit_assert_int(TC_DES_init(&ctx, (TC_bytes){key, sizeof key}), ==, TC_OK);
+  munit_assert_int(TC_DES_set_iv(&ctx, (TC_bytes){iv, sizeof iv}), ==, TC_OK);
+  munit_assert_int(TC_DES_CTR_crypt(&ctx, (TC_buffer){buf, sizeof buf}), ==, TC_OK);
+  munit_assert_memory_equal(sizeof expected, buf, expected);
+  munit_assert_int(TC_DES_set_iv(&ctx, (TC_bytes){iv, sizeof iv}), ==, TC_OK);
+  munit_assert_int(TC_DES_CTR_crypt(&ctx, (TC_buffer){buf, sizeof buf}), ==, TC_OK);
+  munit_assert_memory_equal(sizeof pt, buf, pt);
+  munit_assert_int(TC_DES_set_iv(&ctx, (TC_bytes){wrap_iv, sizeof wrap_iv}), ==, TC_OK);
+  munit_assert_int(TC_DES_CTR_crypt(&ctx, (TC_buffer){buf, sizeof buf}), ==, TC_ERROR);
+  TC_DES_ctx_clear(&ctx);
+  return MUNIT_OK;
+}
+#endif
+
 static MunitTest test_suite_tests[] = {
 #if TC_DES_ENABLE_ECB
     {"/des_ecb", test_des_ecb, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
@@ -2047,6 +2112,11 @@ static MunitTest test_suite_tests[] = {
 #endif
 #if TC_DES_ENABLE_ISO9797
     {"/des_iso9797_overlap", test_des_iso9797_overlap, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/icao_9303_retail_mac", test_icao_9303_retail_mac, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#endif
+#if TC_DES_ENABLE_CTR && TC_DES_ENABLE_TDES
+    {"/tdea_ctr_counter_wrap", test_tdea_ctr_counter_wrap, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+     NULL},
 #endif
     {"/des_secure_zero_and_clear", test_des_secure_zero_and_clear, NULL, NULL,
      MUNIT_TEST_OPTION_NONE, NULL},
