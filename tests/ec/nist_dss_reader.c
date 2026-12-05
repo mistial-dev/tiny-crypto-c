@@ -9,10 +9,25 @@
 
 static const char* vector_path;
 
+typedef struct {
+  TC_bytes nonce;
+  int used;
+} fixed_nonce;
+
+static TC_status fixed_random_fill(void* context, uint8_t* out, size_t length)
+{
+  fixed_nonce* source = context;
+  if (source->used || length != source->nonce.length)
+    return TC_ERROR;
+  memcpy(out, source->nonce.data, length);
+  source->used = 1;
+  return TC_OK;
+}
+
 TC_TEST(vectors)
 {
   char line[1024];
-  uint8_t scalar[48], point[128], actual[97];
+  uint8_t scalar[48], nonce[48], digest[64], point[128], actual[97], expected_sig[96];
   TC_EC_workspace workspace;
   size_t count = 0;
   FILE* file;
@@ -21,18 +36,44 @@ TC_TEST(vectors)
   file = fopen(vector_path, "r");
   munit_assert_not_null(file);
   while (fgets(line, sizeof line, file)) {
-    char *fields[5], *token = strtok(line, " \t\r\n");
+    char *fields[7], *token = strtok(line, " \t\r\n");
     size_t columns = 0;
     while (token) {
-      munit_assert_size(columns, <, 5);
+      munit_assert_size(columns, <, 7);
       fields[columns++] = token;
       token = strtok(NULL, " \t\r\n");
     }
-    munit_assert_true(columns == 4 || columns == 5);
+    munit_assert_true(columns == 4 || columns == 5 || columns == 6);
     unsigned bits = (unsigned)strtoul(fields[1], NULL, 10);
     munit_assert_true(bits == 192 || bits == 256 || bits == 384);
     TC_EC_curve curve = bits == 192 ? TC_EC_P192 : bits == 256 ? TC_EC_P256 : TC_EC_P384;
     size_t width = bits / 8;
+    if (!strcmp(fields[0], "siggen")) {
+      munit_assert_size(columns, ==, 6);
+      size_t d_len = tc_test_hex(fields[2], scalar, sizeof scalar);
+      size_t k_len = tc_test_hex(fields[3], nonce, sizeof nonce);
+      size_t h_len = tc_test_hex(fields[4], digest, sizeof digest);
+      size_t s_len = tc_test_hex(fields[5], expected_sig, sizeof expected_sig);
+      munit_assert_size(d_len, ==, width);
+      munit_assert_size(k_len, ==, width);
+      munit_assert_size(s_len, ==, 2 * width);
+      fixed_nonce source = {{nonce, width}, 0};
+      TC_ECDSA_workspace ecdsa_ws;
+      TC_work_budget pub_work = {UINT32_MAX};
+      TC_EC_result pub_result =
+          TC_EC_public_key(curve, (TC_bytes){scalar, width}, (TC_buffer){point, 1 + 2 * width},
+                           &workspace, &pub_work);
+      munit_assert_int(pub_result, ==, TC_EC_OK);
+      TC_EC_execution execution = {
+          .random = {fixed_random_fill, &source}, .work = {UINT32_MAX}, .random_attempts = 1};
+      TC_EC_result result = TC_ECDSA_sign_digest_external_random(
+          curve, (TC_bytes){scalar, width}, (TC_bytes){point, 1 + 2 * width},
+          (TC_bytes){digest, h_len}, (TC_buffer){actual, 2 * width}, &ecdsa_ws, &execution);
+      if (result != TC_EC_OK || memcmp(actual, expected_sig, 2 * width))
+        munit_errorf("NIST ECDSA SigGen %zu: status %d or signature mismatch", count, result);
+      ++count;
+      continue;
+    }
     size_t length = tc_test_hex(fields[2], point, sizeof point);
     munit_assert_size(strlen(fields[2]), ==, 2 * length);
     if (!strcmp(fields[0], "pkv")) {

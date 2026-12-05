@@ -333,6 +333,7 @@ def main():
     parser.add_argument("--ec-reader", type=Path, action="append", default=[])
     parser.add_argument("--ecdsa-reader", type=Path, action="append", default=[])
     parser.add_argument("--rsa-signature-reader", type=Path, action="append", default=[])
+    parser.add_argument("--rsa-pss-spki-reader", type=Path, action="append", default=[])
     parser.add_argument("--rsa-generation-reader", type=Path, action="append", default=[])
     parser.add_argument("--primality-reader", type=Path, action="append", default=[])
     parser.add_argument("--rsa-oaep-reader", type=Path, action="append", default=[])
@@ -348,9 +349,10 @@ def main():
     parser.add_argument("--keywrap-dynamic-reader", type=Path, action="append", default=[],
                         help="AES-KW/KWP reader that receives every KEK size")
     args = parser.parse_args()
-    if not any((args.ec_reader, args.ecdsa_reader, args.rsa_signature_reader, args.rsa_generation_reader, args.primality_reader, args.rsa_oaep_reader,
-                args.kmac_reader, args.cmac_reader, args.hmac_reader, args.aead_reader,
-                args.keywrap_reader, args.keywrap_dynamic_reader)):
+    if not any((args.ec_reader, args.ecdsa_reader, args.rsa_signature_reader,
+                args.rsa_pss_spki_reader, args.rsa_generation_reader, args.primality_reader,
+                args.rsa_oaep_reader, args.kmac_reader, args.cmac_reader, args.hmac_reader,
+                args.aead_reader, args.keywrap_reader, args.keywrap_dynamic_reader)):
         parser.error("At least one reader is required")
     vectors = args.vectors / "testvectors_v1"
     available_names = {path.name for path in vectors.glob("*.json")}
@@ -360,6 +362,30 @@ def main():
         return (vectors / name).read_bytes()
 
     with tempfile.TemporaryDirectory(prefix="tiny-crypto-wycheproof-") as temporary:
+        if args.rsa_pss_spki_reader:
+            import subprocess
+            spki_count = 0
+            for name in names_all:
+                if not (name.startswith("rsa_pss_") and name.endswith("_params_test.json")):
+                    continue
+                document = json.loads(read(name))
+                for index, group in enumerate(document["testGroups"]):
+                    der = bytes.fromhex(group["publicKeyDer"])
+                    spki_file = Path(temporary) / f"spki_{index}.der"
+                    spki_file.write_bytes(der)
+                    expected_n = bytes.fromhex(group["publicKey"]["modulus"]).lstrip(b"\x00").hex()
+                    expected_e = bytes.fromhex(group["publicKey"]["publicExponent"]).lstrip(b"\x00").hex()
+                    for reader in args.rsa_pss_spki_reader:
+                        out = subprocess.check_output([str(reader), "spki", str(spki_file)], text=True)
+                        parsed = dict(line.split("=", 1) for line in out.splitlines())
+                        if parsed["modulus"].lstrip("0") != expected_n.lstrip("0"):
+                            raise AssertionError(f"{name}[{index}]: SPKI modulus mismatch")
+                        if parsed["exponent"].lstrip("0") != expected_e.lstrip("0"):
+                            raise AssertionError(f"{name}[{index}]: SPKI exponent mismatch")
+                    spki_count += 1
+            if spki_count < 7:
+                raise AssertionError(f"Incomplete RSA-PSS SPKI coverage: {spki_count}")
+            print(f"RSA-PSS SPKI tested: {spki_count} DER SubjectPublicKeyInfo structures", flush=True)
         if args.primality_reader:
             name = "primality_test.json"
             records, counts, derived, exclusions = primality_records(json.loads(read(name)))

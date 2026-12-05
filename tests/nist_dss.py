@@ -57,6 +57,28 @@ def ec_vectors(directory, kind):
     return selected, skipped
 
 
+def ec_siggen_txt_vectors(directory):
+    """Parse 186-4ecdsa/SigGen.txt (explicit d and k) for ECDSA signing KATs."""
+    selected, skipped = [], {}
+    for section, item in rsp(directory, "SigGen.txt"):
+        if not {"Msg", "d", "k", "R", "S"} <= item.keys():
+            continue
+        curve, _, sha = section.partition(",")
+        sha = sha.replace("-", "")
+        if curve not in CURVES or sha not in HASHES:
+            label = curve if curve not in CURVES else sha
+            skipped[label] = skipped.get(label, 0) + 1
+            continue
+        bits = CURVES[curve]
+        width = bits // 8
+        digest = hashlib.new(HASHES[sha].replace("-", "").lower(),
+                             bytes.fromhex(item["Msg"])).hexdigest()
+        sig = fixed_hex(item["R"], width) + fixed_hex(item["S"], width)
+        selected.append(f"siggen {bits} {fixed_hex(item['d'], width)} "
+                        f"{fixed_hex(item['k'], width)} {digest} {sig}")
+    return selected, skipped
+
+
 def rsa_siggen15_vectors(directory):
     """The .txt prompt has private d; the .rsp has matching public answers."""
     prompt = list(rsp(directory, "SigGen15_186-3.txt"))
@@ -253,6 +275,15 @@ if __name__ == "__main__":
                 run_reader(args.ecdsa_reader, lines, skip, f"ecdsa {kind}")
             else:
                 print(f"ecdsa {kind}: selected {len(lines)}, unsupported {sum(skip.values())}")
+        siggen_txt = directory / "SigGen.txt"
+        if siggen_txt.is_file():
+            lines, skip = ec_siggen_txt_vectors(directory)
+            if not lines:
+                raise ValueError("ecdsa siggen.txt: parsed 0 supported records")
+            if args.ecdsa_reader:
+                run_reader(args.ecdsa_reader, lines, skip, "ecdsa siggen.txt")
+            else:
+                print(f"ecdsa siggen.txt: selected {len(lines)}, unsupported {sum(skip.values())}")
         for kind in ("siggen", "sigver"):
             lines, skip = ecdsa_signature_vectors(directory, kind)
             check_count(f"ecdsa {kind}", lines, skip)

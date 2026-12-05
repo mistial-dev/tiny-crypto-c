@@ -414,10 +414,21 @@ if(TINY_CRYPTO_BUILD_TESTS)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
         --rsa-generation-reader $<TARGET_FILE:test_rsa_generation_reader>)
+    add_test(NAME test_wycheproof_rsa_pss_spki
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
+        --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
+        --rsa-pss-spki-reader $<TARGET_FILE:test_piv_object_reader>)
     add_test(NAME test_wycheproof_primality
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
-        --primality-reader $<TARGET_FILE:test_rsa_prime_0>)
+        --primality-reader $<TARGET_FILE:test_rsa_prime_0>
+        --primality-reader $<TARGET_FILE:test_rsa_prime_integrated>
+        --primality-reader $<TARGET_FILE:test_rsa_prime_window>
+        --primality-reader $<TARGET_FILE:test_rsa_prime_wide>)
+    add_test(NAME test_wycheproof_primality_small
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
+        --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
+        --primality-reader $<TARGET_FILE:test_rsa_prime_1>)
     # OAEP decryption dominates the Wycheproof run. Shards split it by limb
     # width and modulus size. Together they cover every supported size.
     foreach(small 0 1)
@@ -2190,6 +2201,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     test_wycheproof_rsa_signatures
     test_wycheproof_rsa_generation
     test_wycheproof_primality
+    test_wycheproof_primality_small
     ${tc_wycheproof_oaep_shards}
     test_wycheproof_ecdsa
     test_ec_cavp

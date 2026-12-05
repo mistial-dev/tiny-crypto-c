@@ -6,6 +6,7 @@
 #include <tiny_crypto/piv_card_objects.h>
 #include <tiny_crypto/piv_discovery.h>
 #include <tiny_crypto/cms.h>
+#include <tiny_crypto/x509.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -118,6 +119,18 @@ int main(int argc, char** argv)
         if (TC_PIV_discovery_read((TC_bytes){data, i}, TC_PIV_DISCOVERY_PIV, &disc) == TC_TLV_OK ||
             memcmp(&disc, &saved_d, sizeof disc))
           return 1;
+      return 0;
+    }
+    if (strcmp(argv[1], "spki") == 0) {
+      TC_X509_public_key key;
+      result = TC_X509_subject_public_key((TC_bytes){data, length}, &key);
+      if (result != TC_TLV_OK) {
+        fprintf(stderr, "%s: %d\n", argv[2], result);
+        return 1;
+      }
+      printf("type=%d\nbits=%u\n", (int)key.type, key.bits);
+      field("modulus", key.modulus);
+      field("exponent", key.exponent);
       return 0;
     }
     return 2;
