@@ -78,29 +78,8 @@ static inline int tc_internal_span_valid(const void* data, size_t length)
  * must be valid, the writable spans pairwise disjoint, and each writable span
  * disjoint from every input. Inputs may overlap one another. Pass the same
  * array as writable with no inputs to require every span to be disjoint. */
-static inline int tc_internal_writes_disjoint(const TC_bytes* writable, size_t count,
-                                              const TC_bytes* input, size_t inputs)
-{
-  size_t i, j;
-  if ((count && !writable) || (inputs && !input))
-    return 0;
-  for (j = 0; j < inputs; ++j)
-    if (!tc_internal_span_valid(input[j].data, input[j].length))
-      return 0;
-  for (i = 0; i < count; ++i) {
-    if (!tc_internal_span_valid(writable[i].data, writable[i].length))
-      return 0;
-    for (j = 0; j < i; ++j)
-      if (!tc_internal_ranges_disjoint(writable[i].data, writable[i].length, writable[j].data,
-                                       writable[j].length))
-        return 0;
-    for (j = 0; j < inputs; ++j)
-      if (!tc_internal_ranges_disjoint(writable[i].data, writable[i].length, input[j].data,
-                                       input[j].length))
-        return 0;
-  }
-  return 1;
-}
+int tc_internal_writes_disjoint(const TC_bytes* writable, size_t count, const TC_bytes* input,
+                                size_t inputs);
 
 /* An array of count input spans is usable when the array is present or
  * empty, its byte size fits size_t, every span is valid, and the array and

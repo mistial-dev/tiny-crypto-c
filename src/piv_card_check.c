@@ -123,35 +123,32 @@ static int storage_disjoint(const TC_PIV_card_check_request* request,
                             const TC_PIV_card_report* out)
 {
   const TC_PIV_inventory* inventory = request->inventory;
-  const struct {
-    const void* data;
-    size_t size;
-  } inputs[] = {{request, sizeof *request},
-                {inventory, sizeof *inventory},
-                {inventory->objects, inventory->count * sizeof *inventory->objects},
-                {inventory->pool, inventory->pool_used},
-                {request->plain_copies, request->plain_copy_count * sizeof *request->plain_copies},
-                {request->card, sizeof *request->card},
-                {request->content, sizeof *request->content},
-                {request->ocsp, request->ocsp ? sizeof *request->ocsp : 0},
-                {request->link, request->link ? sizeof *request->link : 0},
-                {request->sm_card_cvc.data, request->sm_card_cvc.length},
-                {workspace, sizeof *workspace},
-                {workspace->certificates.data, workspace->certificates.capacity},
-                {workspace->lds_content.data, workspace->lds_content.capacity}};
-  if (!disjoint(work, sizeof *work, out, sizeof *out))
-    return 0;
-  for (size_t i = 0; i < sizeof inputs / sizeof *inputs; ++i)
-    if (!writes_disjoint(inputs[i].data, inputs[i].size, work, out))
-      return 0;
-  if (!evidence_disjoint(request, work, out))
-    return 0;
-  const TC_buffer buffers[] = {workspace->certificates, workspace->lds_content};
-  for (size_t i = 0; i < 2; ++i)
-    if (!disjoint(buffers[i].data, buffers[i].capacity, inventory->pool, inventory->pool_used) ||
-        !disjoint(buffers[i].data, buffers[i].capacity, request, sizeof *request))
-      return 0;
-  return disjoint(buffers[0].data, buffers[0].capacity, buffers[1].data, buffers[1].capacity);
+  const TC_bytes writes[] = {{(const uint8_t*)work, sizeof *work},
+                             {(const uint8_t*)out, sizeof *out}};
+  const TC_bytes inputs[] = {
+      {(const uint8_t*)request, sizeof *request},
+      {(const uint8_t*)inventory, sizeof *inventory},
+      {(const uint8_t*)inventory->objects, inventory->count * sizeof *inventory->objects},
+      {inventory->pool, inventory->pool_used},
+      {(const uint8_t*)request->plain_copies,
+       request->plain_copy_count * sizeof *request->plain_copies},
+      {(const uint8_t*)request->card, sizeof *request->card},
+      {(const uint8_t*)request->content, sizeof *request->content},
+      {(const uint8_t*)request->ocsp, request->ocsp ? sizeof *request->ocsp : 0},
+      {(const uint8_t*)request->link, request->link ? sizeof *request->link : 0},
+      request->sm_card_cvc,
+      {(const uint8_t*)workspace, sizeof *workspace},
+      {workspace->certificates.data, workspace->certificates.capacity},
+      {workspace->lds_content.data, workspace->lds_content.capacity}};
+  const TC_bytes buffers[] = {{workspace->certificates.data, workspace->certificates.capacity},
+                              {workspace->lds_content.data, workspace->lds_content.capacity}};
+  const TC_bytes protected_inputs[] = {{inventory->pool, inventory->pool_used},
+                                       {(const uint8_t*)request, sizeof *request}};
+  return tc_internal_writes_disjoint(writes, sizeof writes / sizeof *writes, inputs,
+                                     sizeof inputs / sizeof *inputs) &&
+         evidence_disjoint(request, work, out) &&
+         tc_internal_writes_disjoint(buffers, sizeof buffers / sizeof *buffers, protected_inputs,
+                                     sizeof protected_inputs / sizeof *protected_inputs);
 }
 
 static int arguments_valid(const TC_PIV_card_check_request* request,
