@@ -269,9 +269,17 @@ TC_TEST(corpus_case)
     revocation_source.candidate_count = revocation_records.candidate_count;
     memcpy(held, result.path, result.count * sizeof *held);
     work = WORK_BUDGET;
-    munit_assert_int(TC_X509_crl_index_init(crls, crl_count, &options.parsing, &parser, &work,
-                                            crl_records, MAX_CRLS, &crl_index),
-                     ==, TC_TLV_OK);
+    TC_TLV_result index_status = TC_X509_crl_index_init(crls, crl_count, &options.parsing, &parser,
+                                                        &work, crl_records, MAX_CRLS, &crl_index);
+    if (strcmp(expected_revocation, "crl_invalid") == 0) {
+      munit_assert_int(index_status, ==, TC_TLV_INVALID);
+      free((void*)target.data);
+      free_bytes(records.candidates, records.candidate_count);
+      free_bytes(anchor_bytes, anchor_count);
+      free_bytes(crls, crl_count);
+      return MUNIT_OK;
+    }
+    munit_assert_int(index_status, ==, TC_TLV_OK);
     const char* delta = getenv("TC_X509_DELTA");
     TC_X509_revocation_options revocation = {&crl_index,
                                              &revocation_source,

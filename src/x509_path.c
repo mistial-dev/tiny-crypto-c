@@ -352,7 +352,12 @@ static TC_TLV_result certificate_policies(const TC_X509_extension_summary* exten
     const TC_bytes value = extensions->values[TC_X509_SUMMARY_POLICY_MAPPINGS];
     TC_TLV_reader mappings;
     TC_X509_policy_mapping mapping;
-    if (target && tc_x509_summary_critical(extensions, TC_X509_SUMMARY_POLICY_MAPPINGS))
+    /* Reject critical policyMappings on non-CA targets; a CA certificate
+     * validated as a CRL signer may legitimately mark policyMappings critical
+     * (RFC 5280 section 4.2.1.5). */
+    if (target && tc_x509_summary_critical(extensions, TC_X509_SUMMARY_POLICY_MAPPINGS) &&
+        (!tc_x509_summary_has(extensions, TC_X509_SUMMARY_BASIC_CONSTRAINTS) ||
+         !extensions->basic.ca))
       return TC_TLV_INVALID;
     result = TC_X509_policy_mappings_init(&mappings, value, limits);
     if (result != TC_TLV_OK)
