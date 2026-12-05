@@ -854,14 +854,16 @@ static TC_status tc_rfc6979_fill(void* context, uint8_t* output, size_t length)
 }
 
 /* RFC 6979 section 2.3.4 bits2octets(h1): the FIPS 186-5 digest scalar from
- * digest_scalar as bytes octets. workspace is scratch and is wiped. */
-static void tc_rfc6979_digest_octets(size_t bytes, TC_bytes digest, uint8_t* output,
+ * digest_scalar, written big-endian into all TC_EC_MAX_BYTES of output so
+ * the octets are its last bytes. workspace is scratch and is wiped. */
+static void tc_rfc6979_digest_octets(size_t bytes, TC_bytes digest, uint8_t output[TC_EC_MAX_BYTES],
                                      TC_ECDSA_workspace* workspace)
 {
   ec_state s;
   initialize(&s, &workspace->ec, bytes);
+  memset(workspace->scalars[1], 0, sizeof workspace->scalars[1]);
   digest_scalar(&s, workspace->scalars[1], digest.data, digest.length);
-  tc_mp_to_be(output, workspace->scalars[1], bytes);
+  tc_mp_to_be(output, workspace->scalars[1], TC_EC_MAX_BYTES);
   TC_secure_zero(workspace, sizeof *workspace);
 }
 
@@ -879,9 +881,10 @@ static TC_status tc_rfc6979_init(tc_rfc6979* state, const tc_hash_algorithm_info
   if (bytes > sizeof reduced)
     return TC_ERROR;
   tc_rfc6979_digest_octets(bytes, digest, reduced, workspace);
-  TC_status status = tc_rfc6979_reseed(state, 0, private_key, (TC_bytes){reduced, bytes});
+  const TC_bytes octets = {reduced + sizeof reduced - bytes, bytes};
+  TC_status status = tc_rfc6979_reseed(state, 0, private_key, octets);
   if (status == TC_OK)
-    status = tc_rfc6979_reseed(state, 1, private_key, (TC_bytes){reduced, bytes});
+    status = tc_rfc6979_reseed(state, 1, private_key, octets);
   TC_secure_zero(reduced, sizeof reduced);
   return status;
 }
