@@ -29,7 +29,7 @@ resource profile:
 | `piv`     | SP 800-73-5 with the SP 800-78-5 algorithms                                                 |
 | `twic`    | `piv` plus SHA-1, RSA-1024, TWIC privacy keys, object encryption and the canceled card list |
 | `desfire` | AES-128 and DES/TDEA ECB, CBC and CMAC, AN10922 key diversification and CRC                 |
-| `mrtd`    | ICAO Doc 9303 ePassport/MRTD passive authentication (LDS, CMS, X.509 paths, EC, RSA, SHA)   |
+| `mrtd`    | ICAO Doc 9303 ePassport/MRTD: BAC, PACE, passive authentication and EAC certificates        |
 
 A target overrides the profile defaults below. Every switch outside its set is off, and an explicit
 setting that contradicts the target stops configuration. Leave `TINY_CRYPTO_TARGET` empty to choose

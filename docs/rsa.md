@@ -15,8 +15,8 @@ separately. The [native X.509 provider](x509-crypto.md) uses RSA verification, a
 The supported moduli are 1024, 2048, 3072 and 4096 bits, each with a
 `TINY_CRYPTO_RSA_ENABLE_<bits>` option. 2048, 3072 and 4096 are on by default. A disabled size
 returns `TC_RSA_UNSUPPORTED`, the size and work helpers return zero for it, and
-`TC_RSA_modulus_supported(bits)` reports it. `TC_RSA_MAX_MODULUS_BYTES` (512) sizes one
-modulus-length value, such as a signature or encoded message.
+`TC_RSA_modulus_supported(bits)` reports it. `TC_RSA_MAX_MODULUS_BYTES`, the largest enabled
+modulus in bytes, sizes one modulus-length value, such as a signature or encoded message.
 
 Pass key components as unsigned big-endian magnitudes without ASN.1 sign padding. Signatures,
 ciphertexts and raw inputs have the modulus length `L`, and digests the selected hash's length.

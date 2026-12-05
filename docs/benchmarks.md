@@ -63,7 +63,7 @@ Largest TLV/DER stack frame: 106 bytes.
 
 PKI objects: X.509 certificate 88, public key 30, CHUID 32, CVC 43,
 EAC certificate 90, EAC public key 46, extension scratch 4 bytes.
-Path workspace descriptor: 46 bytes plus its arrays. Policy entries: node 10, edge 4,
+Path workspace descriptor: 46 bytes plus its arrays. Policy entries: node 8, edge 4,
 expected policy 6, mapping 8 bytes.
 Largest PKI stack frame, including name and path processing: 219 bytes.
 
@@ -121,7 +121,7 @@ Largest TLV/DER stack frame: 224 bytes.
 
 PKI objects: X.509 certificate 168, public key 56, CHUID 64, CVC 88,
 EAC certificate 176, EAC public key 92, extension scratch 8 bytes.
-Path workspace descriptor: 92 bytes plus its arrays. Policy entries: node 20, edge 8,
+Path workspace descriptor: 92 bytes plus its arrays. Policy entries: node 12, edge 8,
 expected policy 12, mapping 16 bytes.
 Largest PKI stack frame, including name and path processing: 440 bytes.
 
