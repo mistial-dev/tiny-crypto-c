@@ -67,8 +67,10 @@
 #if TC_ENABLE_EAC_CVC
 #include <tiny_crypto/eac_cvc.h>
 #endif
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509 || TC_ENABLE_X509_TIME
 #include <tiny_crypto/x509.h>
+#endif
+#if TC_ENABLE_X509
 #include <tiny_crypto/x509_crypto.h>
 #endif
 #if TC_ENABLE_KEY_CHALLENGE

@@ -379,6 +379,10 @@ fn main() {
         .filter_map(|id| id.strip_prefix("lds-"))
         .map(|name| name.strip_prefix("hash-check-").unwrap_or(name))
         .partition(|name| name.starts_with("sha"));
+    let x509_time_operations: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("x509-time-"))
+        .collect();
     let ccl_operations: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("twic-ccl-"))
@@ -666,6 +670,7 @@ fn main() {
     );
     for (option, selections) in [
         ("TINY_CRYPTO_PIV_COMMAND_OPERATIONS", &piv_commands),
+        ("TINY_CRYPTO_X509_TIME_OPERATIONS", &x509_time_operations),
         ("TINY_CRYPTO_TWIC_CCL_OPERATIONS", &ccl_operations),
         ("TINY_CRYPTO_LDS_OPERATIONS", &lds_operations),
         ("TINY_CRYPTO_LDS_HASH_CHECK_ALGORITHMS", &lds_hashes),
@@ -718,6 +723,9 @@ enum tc_rust_piv_sizes { TC_RUST_PIV_EXTENDED_SCRATCH = TC_PIV_EXTENDED_SCRATCH_
 #endif
 #if TC_CCL_SELECTED(SNAPSHOT)
 #include <twic_ccl_internal.h>
+#endif
+#if TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS
+#include <x509_time_internal.h>
 #endif
 #include <des_bindings_internal.h>
 #if TC_RSA_RAW_PUBLIC_MASK
@@ -807,6 +815,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_(select|link_info_get|link_status)")
         .allowlist_type("TC_PIV_(link|object_form)|tc_rust_piv_sizes")
         .allowlist_function("TC_TWIC_CCL_.*|tc_twic_ccl_index_from_memory")
+        .allowlist_function("TC_X509_(time_(to_unix|compare|check)|valid_at)|tc_x509_time_(check|window)")
         .allowlist_var("TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE")
         .opaque_type("TC_PIV_link")
         .allowlist_type("TC_APDU_channel")
@@ -859,6 +868,7 @@ enum tc_rust_rsa_oaep_words {
             "credential_formats": credential_formats,
             "piv_commands": piv_commands,
             "ccl_operations": ccl_operations,
+            "x509_time_operations": x509_time_operations,
             "native_layouts": layouts,
             "limits": limits,
         }),
@@ -1024,6 +1034,9 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_TWIC_CCL_freshness_policy"
             | "TC_TWIC_CCL_snapshot"
             | "TC_TWIC_CCL_store"
+            | "TC_X509_time"
+            | "TC_X509_certificate"
+            | "TC_X509_public_key"
             | "TC_LDS_security_object"
             | "TC_RSA_prepared_public_key"
             | "TC_RSA_v15_options"
@@ -1074,7 +1087,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             .insert(property, expected);
         // Bindgen appends an underscore to C fields named with Rust keywords.
         let c_field = match (ty, field) {
-            ("TC_KEY_rsa_private_key", "type_") => "type",
+            ("TC_KEY_rsa_private_key" | "TC_X509_public_key", "type_") => "type",
             _ => field,
         };
         let c_expression = match kind {

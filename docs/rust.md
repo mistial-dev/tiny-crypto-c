@@ -516,6 +516,14 @@ directly work in lookup-only and check-only builds. Pass `Limits`,
 `Frames<N>`, and `WorkBudget` to bound processing. Authenticate the CMS
 and associate group numbers with the correct bytes before using a match.
 
+### X.509 calendar operations
+
+`x509::UtcTime::new` validates Gregorian UTC fields. Select
+`x509-time-check` for calendar validation alone, `x509-time-compare`
+for sorting, `x509-time-unix` for signed Unix seconds, or
+`x509-time-valid-at` to check an inclusive validity interval. These
+operations work without DER or certificate parsing.
+
 ### TWIC canceled card lists
 
 Use `twic-ccl-row` to decode one record, `twic-ccl-stream` to stage records

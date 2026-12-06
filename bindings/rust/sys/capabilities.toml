@@ -425,6 +425,22 @@ switches = ["TC_ENABLE_TWIC_CCL"]
 cargo = false
 switches = ["TC_ENABLE_TWIC_CCL"]
 
+[capabilities.x509-time-check]
+cargo = false
+switches = ["TC_ENABLE_X509_TIME"]
+
+[capabilities.x509-time-compare]
+cargo = false
+switches = ["TC_ENABLE_X509_TIME"]
+
+[capabilities.x509-time-unix]
+cargo = false
+switches = ["TC_ENABLE_X509_TIME"]
+
+[capabilities.x509-time-valid-at]
+cargo = false
+switches = ["TC_ENABLE_X509_TIME"]
+
 [capabilities.lds-read]
 cargo = false
 switches = ["TC_ENABLE_LDS", "TC_ENABLE_TLV", "TC_ENABLE_DER"]

@@ -229,6 +229,26 @@
 #if TC_ENABLE_X509 && !TC_ENABLE_DER
 #error "X.509 parsing requires DER"
 #endif
+#ifndef TC_ENABLE_X509_TIME
+#define TC_ENABLE_X509_TIME TC_ENABLE_X509
+#endif
+#if TC_ENABLE_X509_TIME != 0 && TC_ENABLE_X509_TIME != 1
+#error "TC_ENABLE_X509_TIME must be 0 or 1"
+#endif
+#define TC_X509_TIME_OP_CHECK (1u << 0)
+#define TC_X509_TIME_OP_COMPARE (1u << 1)
+#define TC_X509_TIME_OP_UNIX (1u << 2)
+#define TC_X509_TIME_OP_VALID_AT (1u << 3)
+#define TC_X509_TIME_OP_ALL 15u
+#ifndef TC_X509_TIME_OPERATIONS
+#define TC_X509_TIME_OPERATIONS TC_X509_TIME_OP_ALL
+#endif
+#if TC_X509_TIME_OPERATIONS < 0 || TC_X509_TIME_OPERATIONS > TC_X509_TIME_OP_ALL
+#error "Invalid X.509 calendar operation mask"
+#endif
+#define TC_X509_TIME_SELECTED(op)                                                                  \
+  (TC_ENABLE_X509_TIME && (TC_X509_TIME_OPERATIONS & TC_X509_TIME_OP_##op))
+
 #ifndef TC_ENABLE_KEY_CHALLENGE
 #define TC_ENABLE_KEY_CHALLENGE TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif

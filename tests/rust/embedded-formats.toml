@@ -22,4 +22,5 @@ select = [
     "twic-status",
     "twic-ccl-stream",
     "twic-ccl-snapshot",
+    "x509-time-valid-at",
 ]

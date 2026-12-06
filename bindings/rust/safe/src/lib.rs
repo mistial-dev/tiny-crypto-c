@@ -245,6 +245,8 @@ pub mod piv;
 pub mod tlv;
 #[cfg(tc_twic_ccl)]
 pub mod twic_ccl;
+#[cfg(tc_x509_time)]
+pub mod x509;
 #[cfg(tc_has_entropy)]
 pub use execution::{Entropy, EntropyError};
 #[cfg(any(

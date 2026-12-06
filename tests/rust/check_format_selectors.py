@@ -14,7 +14,7 @@ from check_native_archive import archive_symbols, assert_symbols, public_symbols
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
-FAMILIES = ("tlv", "der", "credentials", "lds", "piv", "twic_ccl")
+FAMILIES = ("tlv", "der", "credentials", "lds", "piv", "twic_ccl", "x509_time")
 TLV = {
     "header": {"TC_TLV_header_read"},
     "read": {"TC_TLV_read"},
@@ -71,6 +71,13 @@ CCL = {
     },
 }
 
+X509_TIME = {
+    "check": "time_check",
+    "compare": "time_compare",
+    "unix": "time_to_unix",
+    "valid-at": "valid_at",
+}
+
 
 def expected_symbols(family, selector):
     if family == "credentials":
@@ -81,6 +88,9 @@ def expected_symbols(family, selector):
     if family == "twic_ccl":
         operation = selector.removeprefix("twic-ccl-")
         return COMMON | {f"TC_TWIC_CCL_{name}" for name in CCL[operation]}
+    if family == "x509_time":
+        operation = selector.removeprefix("x509-time-")
+        return COMMON | {f"TC_X509_{X509_TIME[operation]}"}
     operation = selector.removeprefix(f"{family}-")
     if family == "tlv":
         return COMMON | TLV[operation.split("-", 1)[0]]
@@ -106,6 +116,8 @@ def main():
                 family = "piv"
             elif selector.startswith("twic-ccl-"):
                 family = "twic_ccl"
+            elif selector.startswith("x509-time-"):
+                family = "x509_time"
             else:
                 family = selector.split("-", 1)[0]
             if family not in FAMILIES or (args.family and args.family != family):
@@ -123,6 +135,10 @@ def main():
                 )
             symbols = archive_symbols("", profile)
             assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
+            if family == "x509_time":
+                assert_symbols(
+                    selector, {name for name in symbols if name.startswith("tc_tlv_")}, set(),
+                )
             if family == "twic_ccl":
                 engine = {"tc_snapshot_prepare", "tc_credential_hex_decode"}
                 required = {

@@ -118,14 +118,20 @@ TC_TLV_result TC_X509_read(TC_bytes encoded, const TC_TLV_limits* limits,
  * pointer or an output overlapping an input, INVALID for an invalid time and
  * OK otherwise. Outputs change only on OK. */
 
-#if TC_ENABLE_X509
+#if TC_X509_TIME_SELECTED(COMPARE)
 /* *order receives -1, 0 or 1 as left is before, equal to or after right. */
 TC_TLV_result TC_X509_time_compare(const TC_X509_time* left, const TC_X509_time* right, int* order);
+#endif
+#if TC_X509_TIME_SELECTED(CHECK)
 /* Check value alone. ARGUMENT only for NULL. */
 TC_TLV_result TC_X509_time_check(const TC_X509_time* value);
+#endif
+#if TC_X509_TIME_SELECTED(UNIX)
 /* Convert to seconds since 1970-01-01T00:00:00Z. Earlier dates give negative
  * values. The result is independent of platform time_t and timezone state. */
 TC_TLV_result TC_X509_time_to_unix(const TC_X509_time* value, int64_t* seconds);
+#endif
+#if TC_X509_TIME_SELECTED(VALID_AT)
 /* *valid receives 1 when notBefore <= at <= notAfter (RFC 5280 section
  * 4.1.2.5), otherwise 0. valid must be disjoint from certificate, its
  * encoding and at. A reversed validity interval returns INVALID. This checks
