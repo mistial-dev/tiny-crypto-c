@@ -160,7 +160,8 @@ jobs:
         run: |
           export TINY_CRYPTO_VECTOR_ROOT="$GITHUB_WORKSPACE/tests/vectors"
           cargo +stable test --locked -p tiny-crypto-rust --features full \
-            --test native_vectors --test drbg_vectors --test kdf_vectors --test hkdf_vectors -- --ignored
+            --test native_vectors --test drbg_vectors --test kdf_vectors --test hkdf_vectors \
+            --test ec_vectors -- --ignored
       - name: Lint the Rust workspace
         if: runner.os == 'Linux'
         run: |
