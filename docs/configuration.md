@@ -304,6 +304,9 @@ and the CMS verification APIs.
 | `TINY_CRYPTO_ENABLE_LDS`                         | OFF     | OFF     | OFF     | ON      | ICAO Doc 9303 LDS Security Object reader                  |
 | `TINY_CRYPTO_ENABLE_PIV_OBJECTS`                 | OFF     | OFF     | OFF     | ON      | PIV object readers                                        |
 | `TINY_CRYPTO_PIV_ENABLE_BIT_GROUP`               | objects | objects | objects | objects | The public PIV BIT group reader                           |
+| `TINY_CRYPTO_PIV_ENABLE_CBEFF_FORMAT`            | objects | objects | objects | objects | Identify a PIV CBEFF record format                        |
+| `TINY_CRYPTO_PIV_ENABLE_CBEFF_METADATA`          | objects | objects | objects | objects | Read PIV CBEFF metadata                                   |
+| `TINY_CRYPTO_PIV_ENABLE_CBEFF_READ`              | objects | objects | objects | objects | Read a PIV CBEFF envelope                                 |
 | `TINY_CRYPTO_PIV_ENABLE_CCC`                     | objects | objects | objects | objects | The PIV Card Capability Container reader                  |
 | `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_DECODE`      | objects | objects | objects | objects | Expose the PIV and TWIC certificate container decoder     |
 | `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_GZIP`        | OFF     | OFF     | OFF     | OFF     | The private certificate GZIP decoder                      |
@@ -318,6 +321,7 @@ and the CMS verification APIs.
 | `TINY_CRYPTO_PIV_ENABLE_KEY_HISTORY`             | objects | objects | objects | objects | The PIV Key History reader                                |
 | `TINY_CRYPTO_PIV_ENABLE_PAIRING_CODE`            | objects | objects | objects | objects | The PIV Pairing Code reader                               |
 | `TINY_CRYPTO_PIV_ENABLE_PRINTED`                 | objects | objects | objects | objects | Read PIV Printed Information                              |
+| `TINY_CRYPTO_PIV_ENABLE_SECURITY`                | objects | objects | objects | objects | Read a PIV Security Object                                |
 | `TINY_CRYPTO_PIV_ENABLE_TWIC_DISCOVERY`          | OFF     | OFF     | OFF     | OFF     | Read the TWIC Discovery Object                            |
 | `TINY_CRYPTO_PIV_ENABLE_TWIC_FACE`               | OFF     | OFF     | OFF     | OFF     | Read TWIC facial image records                            |
 | `TINY_CRYPTO_PIV_ENABLE_TWIC_PRINTED`            | OFF     | OFF     | OFF     | OFF     | Read decrypted TWIC Printed Information                   |

@@ -8,7 +8,8 @@
     TC_X509_NEEDS_PATH
 TC_TLV_result tc_x509_time_to_unix(const TC_X509_time* value, int64_t* seconds);
 #endif
-#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE) || TC_X509_NEEDS_ANCHOR_CONTROLS
+#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE) || TC_X509_NEEDS_ANCHOR_CONTROLS ||           \
+    TC_PIV_ENABLE_CBEFF_METADATA
 TC_TLV_result tc_x509_time_compare(const TC_X509_time* left, const TC_X509_time* right, int* order);
 #endif
 #if TC_ENABLE_X509 || (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS) || TC_X509_NEEDS_PATH

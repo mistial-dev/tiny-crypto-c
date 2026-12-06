@@ -65,6 +65,10 @@ PIV = {
     "piv-object-key-history": {"TC_PIV_key_history_read"},
     "piv-object-bit-group": {"TC_PIV_bit_group_read"},
     "piv-object-pairing-code": {"TC_PIV_pairing_code_read"},
+    "piv-object-security": {"TC_PIV_security_read"},
+    "piv-object-cbeff": {"TC_PIV_CBEFF_read"},
+    "piv-object-cbeff-metadata": {"TC_PIV_CBEFF_metadata_read"},
+    "piv-object-cbeff-format": {"TC_PIV_CBEFF_format_identify"},
     "piv-object-printed": {"TC_PIV_printed_read"},
     "twic-object-printed": {"TC_PIV_printed_read"},
     "piv-object-fingerprint": {"TC_PIV_fingerprint_read"},
@@ -249,7 +253,7 @@ def main():
                 }, check=True,
             )
             if selector in {
-                "piv-get-data", "piv-object-bit-group", "twic-ccl-snapshot",
+                "piv-get-data", "piv-object-bit-group", "piv-object-security", "twic-ccl-snapshot",
                 "piv-object-certificate-sm-signer-decode", "x509-signature-certificate",
                 "x509-ocsp-read", "x509-ocsp-request",
             }:
@@ -293,7 +297,7 @@ def main():
                     "tc_crc32_update",
                 }
                 required = set()
-                biometric = selector.endswith(("-fingerprint", "-face"))
+                biometric = selector.endswith(("-fingerprint", "-face")) or selector.startswith("piv-object-cbeff")
                 if selector != "piv-object-discovery-pin-reference" and not biometric:
                     required.add("tc_tlv_read_definite")
                 if selector == "twic-object-discovery":
@@ -307,6 +311,19 @@ def main():
                 if "certificate-" in selector and selector.endswith("-decode"):
                     required.update(("tc_gzip_decode", "tc_crc32_update"))
                 assert_symbols(selector, symbols & providers, required)
+                if selector.startswith("piv-object-cbeff"):
+                    private = {
+                        "tc_piv_cbeff_read", "tc_piv_cbeff_metadata_read", "tc_piv_cbeff_format_identify",
+                        "tc_x509_time_compare", "tc_piv_security_read",
+                    }
+                    required_cbeff = {
+                        "piv-object-cbeff": {"tc_piv_cbeff_read"},
+                        "piv-object-cbeff-metadata": {
+                            "tc_piv_cbeff_read", "tc_piv_cbeff_metadata_read", "tc_x509_time_compare",
+                        },
+                        "piv-object-cbeff-format": {"tc_piv_cbeff_format_identify"},
+                    }
+                    assert_symbols(selector, symbols & private, required_cbeff[selector])
                 if selector in {"piv-object-printed", "twic-object-printed"}:
                     text = {"tc_credential_month3", "tc_credential_day_month_year", "tc_x509_time_compare"}
                     required_text = {"tc_credential_month3"}

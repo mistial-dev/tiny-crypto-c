@@ -12,6 +12,7 @@
 #include "piv_discovery_internal.h"
 #include "twic_card_check_internal.h"
 #include "piv_printed_internal.h"
+#include "piv_security_internal.h"
 #include <string.h>
 
 /* Record a signer result and the REVOCATION entry beside it: VALID passes
@@ -118,7 +119,7 @@ static void digest_checks(tc_piv_check_run* run, const TC_PIV_object* object, in
   const TC_PIV_security_object* map = &run->report->security.object;
   if (!authenticated) {
     if (object->state != TC_PIV_OBJECT_PRESENT ||
-        TC_PIV_security_read(object->encoded, TC_PIV_SECURITY_CONTAINER, &parsed) != TC_TLV_OK) {
+        tc_piv_security_read(object->encoded, TC_PIV_SECURITY_CONTAINER, &parsed) != TC_TLV_OK) {
       digest_check(run, 0, 0);
       return;
     }

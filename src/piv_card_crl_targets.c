@@ -10,12 +10,13 @@
 #include "internal.h"
 #include "piv_card_check_internal.h"
 #include "piv_certificate_internal.h"
+#include "piv_cbeff_internal.h"
+#include "piv_security_internal.h"
 #include "twic_card_check_internal.h"
 #include "tlv_internal.h"
 #include <tiny_crypto/cms.h>
 #include <tiny_crypto/piv_chuid.h>
 #include <tiny_crypto/piv_cms.h>
-#include <tiny_crypto/piv_security.h>
 #include <string.h>
 
 enum { CERTIFICATE_TAG = 0x30 };
@@ -133,7 +134,7 @@ static TC_bytes object_cms(const TC_PIV_object* object, TC_PIV_application_id ap
   }
   case TC_PIV_KIND_SECURITY: {
     TC_PIV_security_object security;
-    return TC_PIV_security_read(object->encoded, TC_PIV_SECURITY_CONTAINER, &security) == TC_TLV_OK
+    return tc_piv_security_read(object->encoded, TC_PIV_SECURITY_CONTAINER, &security) == TC_TLV_OK
                ? security.cms
                : none;
   }
@@ -144,7 +145,7 @@ static TC_bytes object_cms(const TC_PIV_object* object, TC_PIV_application_id ap
     TC_bytes record;
     TC_PIV_CBEFF cbeff;
     return tc_piv_check_biometric_value(object->value, limits, &record) == TC_TLV_OK &&
-                   TC_PIV_CBEFF_read(record, &cbeff) == TC_TLV_OK
+                   tc_piv_cbeff_read(record, &cbeff) == TC_TLV_OK
                ? cbeff.signature
                : none;
   }

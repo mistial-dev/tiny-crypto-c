@@ -417,6 +417,22 @@ switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_BIT_GROUP"]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_PAIRING_CODE"]
 
+[capabilities.piv-object-security]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_SECURITY"]
+
+[capabilities.piv-object-cbeff]
+cargo = false
+switches = ["TC_PIV_ENABLE_CBEFF_READ"]
+
+[capabilities.piv-object-cbeff-metadata]
+cargo = false
+switches = ["TC_PIV_ENABLE_CBEFF_METADATA"]
+
+[capabilities.piv-object-cbeff-format]
+cargo = false
+switches = ["TC_PIV_ENABLE_CBEFF_FORMAT"]
+
 [capabilities.piv-object-printed]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_PRINTED"]

@@ -12,6 +12,7 @@
 #include "credential_session_internal.h"
 #include "credential_policy_internal.h"
 #include "pki_budget_internal.h"
+#include "piv_security_internal.h"
 
 /* The LDS hash sequence nests two levels: SEQUENCE OF DataGroupHash. */
 enum { SECURITY_DIGEST_FRAMES = 4 };
@@ -73,7 +74,7 @@ static TC_credential_status security_authenticate(
   TC_PIV_CMS_object object = {0};
   TC_X509_certificate signer = {0};
   session->policy.verification.attribute_oids = tc_credential_attribute_oids(session->oids);
-  parsed = TC_PIV_security_read(request->encoded, request->encoding, &container);
+  parsed = tc_piv_security_read(request->encoded, request->encoding, &container);
   if (parsed == TC_TLV_OK)
     parsed = TC_PIV_CMS_read(container.cms, TC_PIV_CMS_SECURITY, &session->policy.verification,
                              limits, tc_credential_frames(context), work, &object);
@@ -130,7 +131,7 @@ static TC_credential_status security_digest(const TC_PIV_security_map* map,
 {
   unsigned number = 0;
   int matched = 0;
-  TC_TLV_result parsed = TC_PIV_security_group_find(&map->object, object->container, &number);
+  TC_TLV_result parsed = tc_piv_security_group_find(&map->object, object->container, &number);
   if (parsed == TC_TLV_END)
     return TC_CREDENTIAL_UNAVAILABLE;
   if (parsed == TC_TLV_OK)

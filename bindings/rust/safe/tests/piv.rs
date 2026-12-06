@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![cfg(tc_piv)]
 
-#[cfg(tc_piv_object_reads)]
+#[cfg(tc_piv_objects)]
 #[path = "support/piv_objects.rs"]
 mod objects;
 

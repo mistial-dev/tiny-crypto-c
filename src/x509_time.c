@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509.h>
 #if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_READ || TC_X509_NEEDS_OCSP_PARSE ||             \
-    (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS)
+    TC_PIV_ENABLE_CBEFF_METADATA || (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS)
 #include "x509_time_internal.h"
 #include "pki_internal.h"
 #include "internal.h"
@@ -13,7 +13,8 @@ static int time_valid(const TC_X509_time* value)
          value->hour <= 23 && value->minute <= 59 && value->second <= 59;
 }
 
-#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE) || TC_X509_NEEDS_ANCHOR_CONTROLS
+#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE) || TC_X509_NEEDS_ANCHOR_CONTROLS ||           \
+    TC_PIV_ENABLE_CBEFF_METADATA
 static int time_compare(const TC_X509_time* left, const TC_X509_time* right)
 {
   const unsigned a[] = {left->year, left->month, left->day, left->hour, left->minute, left->second};
@@ -65,7 +66,8 @@ TC_TLV_result TC_X509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
 #endif
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE) || TC_X509_NEEDS_ANCHOR_CONTROLS
+#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE) || TC_X509_NEEDS_ANCHOR_CONTROLS ||           \
+    TC_PIV_ENABLE_CBEFF_METADATA
 TC_TLV_result tc_x509_time_compare(const TC_X509_time* left, const TC_X509_time* right, int* order)
 {
   if (!left || !right || !order ||

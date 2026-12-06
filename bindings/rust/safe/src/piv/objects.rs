@@ -18,8 +18,12 @@ pub mod certificate;
 
 #[cfg(any(tc_piv_face, tc_capability = "piv-object-fingerprint"))]
 pub mod biometric;
+#[cfg(tc_piv_cbeff)]
+pub mod cbeff;
 #[cfg(tc_piv_printed)]
 pub mod printed;
+#[cfg(tc_piv_security)]
+pub mod security;
 
 #[cfg(any(tc_piv_discovery, tc_piv_discovery_pin))]
 mod discovery;
@@ -39,6 +43,7 @@ pub use chuid::{Chuid, ChuidProfile};
 #[cfg(any(
     tc_piv_chuid,
     tc_piv_printed,
+    tc_piv_security,
     tc_capability = "piv-object-ccc",
     tc_capability = "piv-object-key-history",
     tc_capability = "piv-object-pairing-code"

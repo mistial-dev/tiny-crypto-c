@@ -304,6 +304,10 @@ fn main() {
     let piv_printed = enabled("piv-object-printed") || enabled("twic-object-printed");
     let piv_face = enabled("piv-object-face") || enabled("twic-object-face");
     let piv_fingerprint = enabled("piv-object-fingerprint");
+    let piv_security = enabled("piv-object-security");
+    let cbeff_reads = enabled("piv-object-cbeff") || enabled("piv-object-cbeff-metadata");
+    let cbeff_format = enabled("piv-object-cbeff-format");
+    let cbeff = cbeff_reads || cbeff_format;
     let piv_object_reads = piv_simple_objects
         || piv_chuid
         || discovery
@@ -311,8 +315,10 @@ fn main() {
         || certificate_decode
         || piv_printed
         || piv_face
-        || piv_fingerprint;
-    let piv_objects = piv_object_reads || discovery_pin;
+        || piv_fingerprint
+        || piv_security
+        || cbeff_reads;
+    let piv_objects = piv_object_reads || discovery_pin || cbeff_format;
     for (condition, active) in [
         (
             "tc_piv",
@@ -329,6 +335,8 @@ fn main() {
         ("tc_piv_object_reads", piv_object_reads),
         ("tc_piv_printed", piv_printed),
         ("tc_piv_face", piv_face),
+        ("tc_piv_security", piv_security),
+        ("tc_piv_cbeff", cbeff),
         ("tc_piv_chuid", piv_chuid),
         ("tc_piv_chuid_signature", piv_chuid_signature),
         ("tc_piv_discovery", discovery),
@@ -518,7 +526,11 @@ fn main() {
         let mut operations = selected.split(',').filter(|&name| {
             !matches!(
                 name,
-                "apdu-status" | "piv-status" | "twic-status" | "piv-object-discovery-pin-reference"
+                "apdu-status"
+                    | "piv-status"
+                    | "twic-status"
+                    | "piv-object-discovery-pin-reference"
+                    | "piv-object-cbeff-format"
             )
         });
         if operations.clone().next().is_some() {

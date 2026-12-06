@@ -17,6 +17,7 @@
 #include "credential_session_internal.h"
 #include "credential_policy_internal.h"
 #include "piv_biometric_internal.h"
+#include "piv_cbeff_internal.h"
 #include "piv_identifiers_internal.h"
 #include "twic_profile_internal.h"
 #include "x509_time_internal.h"
@@ -173,12 +174,12 @@ biometric_contents_check(const TC_PIV_biometric_validation_request* request,
                          const TC_validation_context* context, TC_PIV_CBEFF* cbeff,
                          TC_PIV_CBEFF_metadata* metadata)
 {
-  TC_TLV_result parsed = TC_PIV_CBEFF_read(request->encoded, cbeff);
+  TC_TLV_result parsed = tc_piv_cbeff_read(request->encoded, cbeff);
   if (parsed == TC_TLV_OK)
-    parsed = TC_PIV_CBEFF_metadata_read(request->encoded, metadata);
+    parsed = tc_piv_cbeff_metadata_read(request->encoded, metadata);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
-  if (TC_PIV_CBEFF_format_identify(metadata) != request->format)
+  if (tc_piv_cbeff_format_identify(metadata) != request->format)
     return TC_CREDENTIAL_INVALID;
   if (request->require_current) {
     int current;

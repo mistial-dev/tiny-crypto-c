@@ -509,6 +509,18 @@ Use `twic-object-chuid-signed` or `twic-object-chuid-unsigned` for the TWIC
 application. The signed profiles retain the original segments for CMS
 verification. [PIV and TWIC object reference](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-card.md)
 
+Use `piv-object-security` to read the Security Object map and its encoded CMS
+value. Choose `piv-object-cbeff` for the biometric envelope,
+`piv-object-cbeff-metadata` for its dates and format identifiers, or
+`piv-object-cbeff-format` to classify identifiers independently. Verify the
+signed data before using it for an access decision.
+
+Select `piv-cvc-read` to read a complete secure-messaging certificate with
+`piv::cvc::Certificate::read`. The result borrows the issuer, typed subject,
+encoded public key, and signed bytes. Verify the chain and complete key
+confirmation before trusting it.
+[PIV CVC guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-cvc.md)
+
 ### TLV framing
 
 Enable `tlv-read-der` to read one definite-length element with `tlv::Der::read`.
@@ -637,6 +649,20 @@ level and one slot per extension. The result borrows the original signed
 bytes, names, extensions, and public-key data. The workspace can be reused
 while that view is live. Verify the signature, validity, trust path, and
 applicable revocation policy before relying on the certificate.
+
+### X.509 trust anchors and ordered paths
+
+Choose `x509-trust-anchor-certificate`, `x509-trust-anchor-tbs-certificate`
+or `x509-trust-anchor-info` for the matching RFC 5914 representation.
+`x509-trust-anchor-from-certificate` derives an anchor from a certificate.
+Configure trust in the resulting anchor before using it to validate certificates.
+
+Use `x509-path-validate` when you already have the ordered chain and a
+trusted anchor. Supply the anchor-issued certificate first and the target
+last. Use `PathCapacity::storage_len` to size the caller-owned arena, then
+pass a signature verifier to `x509::path::validate`. Check revocation
+separately.
+[Path validation guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-path.md)
 
 ### X.509 certificate revocation lists
 

@@ -120,7 +120,12 @@
 #if TC_ENABLE_PIV_OBJECTS
 #include <tiny_crypto/piv_card.h>
 #include <tiny_crypto/piv_cms.h>
+#endif
+#if TC_PIV_ENABLE_SECURITY || TC_ENABLE_PIV_OBJECTS
 #include <tiny_crypto/piv_security.h>
+#endif
+#if TC_PIV_ENABLE_CBEFF_READ || TC_PIV_ENABLE_CBEFF_METADATA || TC_PIV_ENABLE_CBEFF_FORMAT
+#include <tiny_crypto/piv_cbeff.h>
 #endif
 #if TC_PIV_ENABLE_FINGERPRINT || TC_PIV_EXPOSE_FACE
 #include <tiny_crypto/piv_biometric.h>

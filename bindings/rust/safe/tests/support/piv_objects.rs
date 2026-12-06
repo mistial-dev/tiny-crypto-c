@@ -10,6 +10,9 @@ use tiny_crypto_rust::Error;
     tc_piv_certificate_read,
     tc_piv_certificate_decode,
     tc_piv_face,
+    tc_piv_security,
+    tc_capability = "piv-object-cbeff",
+    tc_capability = "piv-object-cbeff-metadata",
     tc_capability = "piv-object-printed",
     tc_capability = "piv-object-fingerprint"
 ))]
@@ -23,6 +26,10 @@ fn vector(relative: &str) -> Vec<u8> {
 #[cfg(any(tc_piv_printed, tc_piv_face, tc_capability = "piv-object-fingerprint"))]
 #[path = "piv_printed_biometric.rs"]
 mod printed_biometric;
+
+#[cfg(any(tc_piv_cbeff, tc_piv_security))]
+#[path = "piv_signed.rs"]
+mod signed_objects;
 
 #[cfg(any(tc_piv_certificate_read, tc_piv_certificate_decode))]
 #[path = "piv_certificate.rs"]

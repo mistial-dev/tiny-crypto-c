@@ -205,6 +205,17 @@ application as well. Pass the record bytes from the CBEFF wrapper to the readers
 earlier blocks on each access. The application handles image decoding and
 biometric matching.
 
+For a PIV biometric object's `BC` value, enable `piv-object-cbeff` to borrow
+the record, CMS block, and exact signed bytes. Enable `piv-object-cbeff-metadata`
+to read the dates, creator, quality, encryption flag, and format identifiers.
+`piv-object-cbeff-format` identifies the declared format from those identifiers.
+An encrypted record needs decryption before its contents can be parsed.
+
+Enable `piv-object-security` to read the Security Object from either card.
+`security::SecurityObject` borrows its container-to-group map and CMS value.
+Authenticate the CMS and check that its LDS group numbers agree with the map
+before verifying card object hashes. [LDS security objects](lds.md)
+
 The readers in `piv::objects::certificate` borrow the certificate and its
 optional intermediate CVC or MSCUID. Select `piv-object-certificate-slot-read`
 for a PIV key slot, including one on a TWIC card,
