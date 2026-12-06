@@ -520,7 +520,7 @@ jobs:
             cmake -S bindings/rust/safe/examples/pico -B "$build" \
               -DPICO_BOARD="$board" -DPICO_PLATFORM="$platform" -DPICO_GCC_TRIPLE="$triple" \
               -DPICO_TOOLCHAIN_PATH="$(dirname "$prefix")" \
-              -DTINY_CRYPTO_RUST_ARCHIVE="$CARGO_TARGET_DIR/$target/release/examples/libpico_aes128.a"
+              -DTC_RUST_ARCHIVE="$CARGO_TARGET_DIR/$target/release/examples/libpico_aes128.a"
             cmake --build "$build" --parallel 4
             "${prefix}nm" "$build/tiny-crypto-rust-pico.elf" > "$build/symbols.txt"
             grep -qE ' T _entry_point$' "$build/symbols.txt"

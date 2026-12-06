@@ -1016,7 +1016,7 @@ cargo build --locked -p tiny-crypto-rust --release --target "$target" --target-d
   --no-default-features --features aes128-block-encrypt --example pico-aes128
 cmake -S bindings/rust/safe/examples/pico -B "$build" \
   -DPICO_BOARD="$board" -DPICO_PLATFORM="$platform" \
-  -DTINY_CRYPTO_RUST_ARCHIVE="$PWD/target/$target/release/examples/libpico_aes128.a"
+  -DTC_RUST_ARCHIVE="$PWD/target/$target/release/examples/libpico_aes128.a"
 cmake --build "$build"
 picotool uf2 convert "$build/tiny-crypto-rust-pico.elf" \
   "$build/tiny-crypto-rust-pico.uf2" --family "$platform"
