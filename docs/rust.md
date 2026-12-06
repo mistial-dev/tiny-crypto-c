@@ -9,27 +9,27 @@ The safe crate is `no_std` and allocates no heap memory. Its `tiny-crypto-c-sys`
 dependency builds a static C archive through CMake and generates target-specific
 declarations with libclang. Defaults select no algorithms. The following features can be combined.
 
-| Module                            | Selectors                                                                                                               |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `block`                           | `aes128-block-encrypt`, `aes128-block-decrypt`, and the corresponding AES-192 and AES-256 selectors                     |
-| `aead::eax` and `aead::eax_prime` | `aes128-eax-seal`, `aes128-eax-prime-open` and the other width and direction pairs                                      |
-| `aead::ccm`                       | `aes128-ccm-seal`, `aes256-ccm-open` and the other width and direction pairs                                            |
-| `aead::siv`                       | `aes128-siv-seal`, `aes256-siv-open` and the other width and direction pairs                                            |
-| `aead::gcm`                       | `aes128-gcm-seal`, `aes256-gcm-open` and the other width and direction pairs                                            |
-| `modes`                           | Width-prefixed selectors such as `aes128-cbc-encrypt`, `aes192-ctr`, and `aes256-ofb`                                   |
-| `mac::kmac256`                    | `kmac256-generate` and `kmac256-verify`                                                                                 |
-| `mac::hmac`                       | `hmac-sha256-generate`, `hmac-sha384-verify` and the other digest and direction pairs                                   |
-| `mac::cmac`                       | `aes128-cmac-generate`, `aes256-cmac-verify` and the other width and direction pairs                                    |
-| `mac::des_cmac`                   | `des-cmac-generate`, `tdea2-cmac-verify`, and either direction for DES, two-key TDEA, and three-key TDEA                |
-| `keywrap`                         | Width-prefixed selectors such as `aes128-kw-wrap` and `aes256-kwp-unwrap`                                               |
-| `kdf::an10922`                    | `an10922-aes128`, `an10922-tdea2`, and `an10922-tdea3`                                                                  |
-| `kdf::kbkdf`                      | HMAC digest and mode pairs such as `kbkdf-hmac-sha256-counter`, plus the `kbkdf-fixed-input` encoder                    |
-| `kdf::sskdf`                      | `sskdf-sha1`, `sskdf-sha224`, `sskdf-sha256`, `sskdf-sha384`, `sskdf-sha512`                                            |
-| `kdf::hkdf`                       | `hkdf-sha256-extract`, `hkdf-sha256-expand`, `hkdf-sha256-derive` and the corresponding selectors for the other digests |
-| `hash`                            | `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `md5`                                                                   |
-| `checksum`                        | `crc16`, `crc32`                                                                                                        |
-| `ec`                              | Curve-prefixed selectors such as `p256-ecdsa-verify-prehashed`                                                          |
-| `rsa`                             | `rsa1024-keygen`, `rsa2048-keygen`, `rsa3072-keygen`, `rsa4096-keygen`                                                  |
+| Module                            | Selectors                                                                                                                         |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `block`                           | `aes128-block-encrypt`, `aes128-block-decrypt`, and the corresponding AES-192 and AES-256 selectors                               |
+| `aead::eax` and `aead::eax_prime` | `aes128-eax-seal`, `aes128-eax-prime-open` and the other width and direction pairs                                                |
+| `aead::ccm`                       | `aes128-ccm-seal`, `aes256-ccm-open` and the other width and direction pairs                                                      |
+| `aead::siv`                       | `aes128-siv-seal`, `aes256-siv-open` and the other width and direction pairs                                                      |
+| `aead::gcm`                       | `aes128-gcm-seal`, `aes256-gcm-open` and the other width and direction pairs                                                      |
+| `modes`                           | Width-prefixed selectors such as `aes128-cbc-encrypt`, `aes192-ctr`, and `aes256-ofb`                                             |
+| `mac::kmac256`                    | `kmac256-generate` and `kmac256-verify`                                                                                           |
+| `mac::hmac`                       | `hmac-sha256-generate`, `hmac-sha384-verify` and the other digest and direction pairs                                             |
+| `mac::cmac`                       | `aes128-cmac-generate`, `aes256-cmac-verify` and the other width and direction pairs                                              |
+| `mac::des_cmac`                   | `des-cmac-generate`, `tdea2-cmac-verify`, and either direction for DES, two-key TDEA, and three-key TDEA                          |
+| `keywrap`                         | Width-prefixed selectors such as `aes128-kw-wrap` and `aes256-kwp-unwrap`                                                         |
+| `kdf::an10922`                    | `an10922-aes128`, `an10922-tdea2`, and `an10922-tdea3`                                                                            |
+| `kdf::kbkdf`                      | `kbkdf-hmac-sha256-counter`, `kbkdf-cmac-aes128-pipeline`, and other digest or key width and mode pairs, plus `kbkdf-fixed-input` |
+| `kdf::sskdf`                      | `sskdf-sha1`, `sskdf-sha224`, `sskdf-sha256`, `sskdf-sha384`, `sskdf-sha512`                                                      |
+| `kdf::hkdf`                       | `hkdf-sha256-extract`, `hkdf-sha256-expand`, `hkdf-sha256-derive` and the corresponding selectors for the other digests           |
+| `hash`                            | `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `md5`                                                                             |
+| `checksum`                        | `crc16`, `crc32`                                                                                                                  |
+| `ec`                              | Curve-prefixed selectors such as `p256-ecdsa-verify-prehashed`                                                                    |
+| `rsa`                             | `rsa1024-keygen`, `rsa2048-keygen`, `rsa3072-keygen`, `rsa4096-keygen`                                                            |
 
 From a downstream checkout, set `path` to your local copy of the safe crate.
 
@@ -53,13 +53,21 @@ owns its bytes and clears them on drop. Use the multipart methods for a
 secret assembled from borrowed slices, and size the output to the protocol's
 key length.
 
-For SP 800-108r1 with HMAC, select the digest and mode used by the protocol.
+For SP 800-108r1, select the HMAC digest or CMAC key width and the mode used
+by the protocol.
 Use `counter_into` with the fixed input split around the counter.
 `feedback_into` takes the IV and fixed input, and `pipeline_into` takes the
 fixed input. Both accept an optional counter width and placement. Enable
 `kbkdf-fixed-input` to encode a label, context, and key length with
 `fixed_input_into`. You can also pass fixed input supplied by the protocol.
 The output slice sets the derived key length.
+
+Each CMAC type takes an array reference with the required key length. The
+`kbkdf-cmac-` features use the prefixes `aes128`, `aes192`, `aes256`, `des`,
+`tdea2`, and `tdea3` followed by the mode. Use DES and TDEA for existing
+protocols. If a party that knows the derivation key also chooses part of the
+fixed input or IV, use HMAC or the CMAC key-control mitigations in
+SP 800-108r1 sections 4.1–4.3.
 
 For the SHA-based one-step KDF, select the digest required by the protocol.
 Pass the shared secret, encoded `FixedInfo`, and an output slice sized for

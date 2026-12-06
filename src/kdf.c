@@ -28,12 +28,15 @@
 
 #define TC_KDF_HAVE_CMAC (TC_KBKDF_HAVE_AES_CMAC || TC_KBKDF_HAVE_DES_CMAC)
 
+#define TC_KDF_USES_MODE(mode)                                                                     \
+  (((TC_AES_CMAC_KDF_MODE_MASK(mode) | TC_DES_CMAC_KDF_MODE_MASK(mode)) != 0) ||                   \
+   TC_KBKDF_HMAC_USES_MODE(mode))
+
 #if TC_KDF_HAVE_CMAC
 /* final_keep writes the tag and leaves the context keyed and ready for the
  * next message, so a derivation reuses one key schedule without a copy. */
 struct tc_kdf_cmac {
-  int (*key_ok)(size_t key_len);
-  TC_status (*init)(void* ctx, const uint8_t* key, size_t key_len);
+  TC_status (*init)(void* ctx, TC_bytes key, unsigned widths);
   TC_status (*update)(void* ctx, const uint8_t* data, size_t len);
   TC_status (*final_keep)(void* ctx, uint8_t* out);
   void (*clear)(void* ctx);
@@ -47,6 +50,9 @@ enum tc_kdf_prf_kind { TC_KDF_PRF_HMAC, TC_KDF_PRF_CMAC };
 struct tc_kdf_prf {
   enum tc_kdf_prf_kind kind;
   uint8_t out_len;
+#if TC_KDF_HAVE_CMAC
+  uint8_t cmac_widths;
+#endif
   union {
 #if TC_KBKDF_HAVE_HMAC
     const tc_hash_algorithm_info* hash;
@@ -60,27 +66,20 @@ struct tc_kdf_prf {
 #if TC_KBKDF_HAVE_HMAC
 static inline struct tc_kdf_prf tc_kdf_hmac_prf(const tc_hash_algorithm_info* hash, uint8_t out_len)
 {
-  struct tc_kdf_prf prf;
-  prf.kind = TC_KDF_PRF_HMAC;
-  prf.out_len = out_len;
-  prf.mac.hash = hash;
+  const struct tc_kdf_prf prf = {.kind = TC_KDF_PRF_HMAC, .out_len = out_len, .mac.hash = hash};
   return prf;
 }
 #endif
 
-/* config.h requires at least one PRF family with KDF. Each dispatch below
- * tests for CMAC first, so an HMAC-only build compiles the HMAC arm alone. In
- * a CMAC-only build every PRF is CMAC, so the trailing HMAC fallback is
- * unreachable. */
-static inline int tc_kdf_key_ok(const struct tc_kdf_prf* prf, size_t key_len)
-{
 #if TC_KDF_HAVE_CMAC
-  if (prf->kind == TC_KDF_PRF_CMAC)
-    return prf->mac.cmac->key_ok(key_len);
-#endif
-  /* HMAC accepts any nonzero key length (RFC 2104 section 2). */
-  return prf->kind == TC_KDF_PRF_HMAC && key_len != 0;
+static inline struct tc_kdf_prf tc_kdf_cmac_prf(const struct tc_kdf_cmac* cmac, uint8_t out_len,
+                                                uint8_t widths)
+{
+  const struct tc_kdf_prf prf = {
+      .kind = TC_KDF_PRF_CMAC, .out_len = out_len, .cmac_widths = widths, .mac.cmac = cmac};
+  return prf;
 }
+#endif
 
 /* Key ctx. An HMAC PRF also saves its keyed snapshot into keyed, which a
  * CMAC PRF leaves alone because its context stays keyed across messages. */
@@ -90,7 +89,7 @@ static inline TC_status tc_kdf_mac_init(const struct tc_kdf_prf* prf, void* ctx,
 #if TC_KDF_HAVE_CMAC
   if (prf->kind == TC_KDF_PRF_CMAC) {
     (void)keyed;
-    return prf->mac.cmac->init(ctx, key, key_len);
+    return prf->mac.cmac->init(ctx, (TC_bytes){key, key_len}, prf->cmac_widths);
   }
 #endif
 #if TC_KBKDF_HAVE_HMAC
@@ -187,15 +186,9 @@ static inline TC_status tc_kdf_prf_run(const struct tc_kdf_prf* prf, const uint8
 /*****************************************************************************/
 
 #if TC_KBKDF_HAVE_AES_CMAC
-/* The AES key size is fixed per build, so the KDK must match it exactly. */
-static int tc_kdf_aes_key_ok(size_t key_len)
+static TC_status tc_kdf_aes_cmac_init(void* ctx, TC_bytes key, unsigned widths)
 {
-  return key_len == TC_AES_KEYLEN;
-}
-static TC_status tc_kdf_aes_cmac_init(void* ctx, const uint8_t* key, size_t key_len)
-{
-  return tc_aes_cmac_stream_init((struct TC_AES_CMAC_ctx*)ctx, (TC_bytes){key, key_len},
-                                 TC_AES_FIXED_WIDTH_MASK);
+  return tc_aes_cmac_stream_init((struct TC_AES_CMAC_ctx*)ctx, key, widths);
 }
 static TC_status tc_kdf_aes_cmac_update(void* ctx, const uint8_t* data, size_t len)
 {
@@ -209,21 +202,14 @@ static void tc_kdf_aes_cmac_clear(void* ctx)
 {
   tc_aes_cmac_stream_clear((struct TC_AES_CMAC_ctx*)ctx);
 }
-static const struct tc_kdf_cmac tc_kdf_aes_cmac = {tc_kdf_aes_key_ok, tc_kdf_aes_cmac_init,
-                                                   tc_kdf_aes_cmac_update, tc_kdf_aes_cmac_final,
-                                                   tc_kdf_aes_cmac_clear};
-static const struct tc_kdf_prf tc_kdf_prf_aes_cmac = {
-    TC_KDF_PRF_CMAC, TC_AES_CMAC_TAG_MAX, {.cmac = &tc_kdf_aes_cmac}};
+static const struct tc_kdf_cmac tc_kdf_aes_cmac = {tc_kdf_aes_cmac_init, tc_kdf_aes_cmac_update,
+                                                   tc_kdf_aes_cmac_final, tc_kdf_aes_cmac_clear};
 #endif /* TC_KBKDF_HAVE_AES_CMAC */
 
 #if TC_KBKDF_HAVE_DES_CMAC
-static int tc_kdf_des_key_ok(size_t key_len)
+static TC_status tc_kdf_des_cmac_init(void* ctx, TC_bytes key, unsigned widths)
 {
-  return key_len == 8 || key_len == 16 || key_len == 24;
-}
-static TC_status tc_kdf_des_cmac_init(void* ctx, const uint8_t* key, size_t key_len)
-{
-  return tc_des_cmac_kdf_init((struct TC_DES_CMAC_ctx*)ctx, (TC_bytes){key, key_len});
+  return tc_des_cmac_kdf_init((struct TC_DES_CMAC_ctx*)ctx, key, widths);
 }
 static TC_status tc_kdf_des_cmac_update(void* ctx, const uint8_t* data, size_t len)
 {
@@ -237,11 +223,8 @@ static void tc_kdf_des_cmac_clear(void* ctx)
 {
   tc_des_cmac_kdf_clear((struct TC_DES_CMAC_ctx*)ctx);
 }
-static const struct tc_kdf_cmac tc_kdf_des_cmac = {tc_kdf_des_key_ok, tc_kdf_des_cmac_init,
-                                                   tc_kdf_des_cmac_update, tc_kdf_des_cmac_final,
-                                                   tc_kdf_des_cmac_clear};
-static const struct tc_kdf_prf tc_kdf_prf_des_cmac = {
-    TC_KDF_PRF_CMAC, TC_DES_CMAC_TAG_MAX, {.cmac = &tc_kdf_des_cmac}};
+static const struct tc_kdf_cmac tc_kdf_des_cmac = {tc_kdf_des_cmac_init, tc_kdf_des_cmac_update,
+                                                   tc_kdf_des_cmac_final, tc_kdf_des_cmac_clear};
 #endif /* TC_KBKDF_HAVE_DES_CMAC */
 
 /*****************************************************************************/
@@ -298,18 +281,14 @@ static TC_status tc_kdf_derive(const struct tc_kdf_prf* prf, int mode, TC_bytes 
   size_t chain_n = 0;
   size_t h, reps, pos;
   unsigned r = 0, ctr_len = 0, ctr_slot = 0;
-  const int counter_mode =
-      (TC_KDF_HAVE_CMAC || TC_KBKDF_HMAC_USES_MODE(COUNTER)) && mode == TC_KDF_MODE_COUNTER;
-  const int feedback_mode =
-      (TC_KDF_HAVE_CMAC || TC_KBKDF_HMAC_USES_MODE(FEEDBACK)) && mode == TC_KDF_MODE_FEEDBACK;
-  const int pipeline_mode =
-      (TC_KDF_HAVE_CMAC || TC_KBKDF_HMAC_USES_MODE(PIPELINE)) && mode == TC_KDF_MODE_PIPELINE;
+  const int counter_mode = TC_KDF_USES_MODE(COUNTER) && mode == TC_KDF_MODE_COUNTER;
+  const int feedback_mode = TC_KDF_USES_MODE(FEEDBACK) && mode == TC_KDF_MODE_FEEDBACK;
+  const int pipeline_mode = TC_KDF_USES_MODE(PIPELINE) && mode == TC_KDF_MODE_PIPELINE;
   int use_ctr;
   uint32_t i;
 
-  if (key == NULL || key_len == 0 || !tc_kdf_key_ok(prf, key_len) || params == NULL ||
-      out == NULL || out_len == 0 || !tc_internal_span_valid(in1, in1_len) ||
-      !tc_internal_span_valid(in2, in2_len))
+  if (key == NULL || key_len == 0 || params == NULL || out == NULL || out_len == 0 ||
+      !tc_internal_span_valid(in1, in1_len) || !tc_internal_span_valid(in2, in2_len))
     return TC_ERROR;
   /* A later PRF block rereads each input after output bytes are written. */
   if (!tc_internal_ranges_disjoint(out, out_len, key, key_len) ||
@@ -466,11 +445,6 @@ fail:
                          &state);                                                                  \
   }
 
-#define TC_KDF_DEFINE_FAMILY(NAME, PRF, CTX, KEYED, DIGESTLEN)                                     \
-  TC_KDF_DEFINE_COUNTER(NAME, PRF, CTX, KEYED, DIGESTLEN)                                          \
-  TC_KDF_DEFINE_FEEDBACK(NAME, PRF, CTX, KEYED, DIGESTLEN)                                         \
-  TC_KDF_DEFINE_PIPELINE(NAME, PRF, CTX, KEYED, DIGESTLEN)
-
 #define TC_KDF_DEFINE_HMAC(MODE, HASH, NAME)                                                       \
   TC_KDF_DEFINE_##MODE(HMAC_##HASH, tc_kdf_hmac_prf(&tc_##NAME##_info, TC_##HASH##_DIGESTLEN),     \
                        struct TC_HMAC_##HASH##_ctx,                                                \
@@ -523,11 +497,29 @@ TC_KDF_DEFINE_HMAC(FEEDBACK, SHA512, sha512)
 TC_KDF_DEFINE_HMAC(PIPELINE, SHA512, sha512)
 #endif
 
-#if TC_KBKDF_HAVE_AES_CMAC
-TC_KDF_DEFINE_FAMILY(AES_CMAC, tc_kdf_prf_aes_cmac, struct TC_AES_CMAC_ctx, 1, TC_AES_CMAC_TAG_MAX)
+#define TC_KDF_DEFINE_CMAC(MODE, CIPHER, NAME)                                                     \
+  TC_KDF_DEFINE_##MODE(CIPHER##_CMAC,                                                              \
+                       tc_kdf_cmac_prf(&tc_kdf_##NAME##_cmac, TC_##CIPHER##_CMAC_TAG_MAX,          \
+                                       TC_##CIPHER##_CMAC_KDF_MODE_MASK(MODE)),                    \
+                       struct TC_##CIPHER##_CMAC_ctx, 1, TC_##CIPHER##_CMAC_TAG_MAX)
+
+#if TC_AES_CMAC_KDF_MODE_MASK(COUNTER)
+TC_KDF_DEFINE_CMAC(COUNTER, AES, aes)
 #endif
-#if TC_KBKDF_HAVE_DES_CMAC
-TC_KDF_DEFINE_FAMILY(DES_CMAC, tc_kdf_prf_des_cmac, struct TC_DES_CMAC_ctx, 1, TC_DES_CMAC_TAG_MAX)
+#if TC_AES_CMAC_KDF_MODE_MASK(FEEDBACK)
+TC_KDF_DEFINE_CMAC(FEEDBACK, AES, aes)
+#endif
+#if TC_AES_CMAC_KDF_MODE_MASK(PIPELINE)
+TC_KDF_DEFINE_CMAC(PIPELINE, AES, aes)
+#endif
+#if TC_DES_CMAC_KDF_MODE_MASK(COUNTER)
+TC_KDF_DEFINE_CMAC(COUNTER, DES, des)
+#endif
+#if TC_DES_CMAC_KDF_MODE_MASK(FEEDBACK)
+TC_KDF_DEFINE_CMAC(FEEDBACK, DES, des)
+#endif
+#if TC_DES_CMAC_KDF_MODE_MASK(PIPELINE)
+TC_KDF_DEFINE_CMAC(PIPELINE, DES, des)
 #endif
 
 #endif /* TC_ENABLE_KDF */

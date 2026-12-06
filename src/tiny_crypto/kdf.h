@@ -24,8 +24,8 @@
  * or TC_ERROR.
  * Library-wide contracts: docs/api.md.
  *
- * Enable TC_ENABLE_KDF and select a mode for each HMAC digest. AES-CMAC
- * uses TC_AES_KEYLEN and DES-CMAC accepts DES and TDEA keys.
+ * Enable TC_ENABLE_KDF and select the derivation modes for each HMAC digest
+ * and CMAC key width.
  */
 
 #define TC_KBKDF_HAVE_HMAC_SHA1 TC_KBKDF_HMAC_HASH(SHA1)
@@ -105,10 +105,10 @@ extern "C" {
  * Common contract for every TC_KBKDF_<PRF>_<mode> function below.
  *
  * key             The KDK. key.data must be non-NULL and key.length non-zero.
- *                 AES-CMAC requires key.length == TC_AES_KEYLEN (the key size
- *                 is fixed by TC_AES_KEY_BITS). DES-CMAC accepts 8, 16 (2-key
- *                 TDEA, K1 || K2 used as K1, K2, K1) or 24. HMAC accepts any
- *                 non-zero length. Keys longer than a block are hashed.
+ *                 AES-CMAC takes an enabled 16-, 24- or 32-byte key.
+ *                 DES-CMAC takes an enabled 8-, 16- or 24-byte key.
+ *                 Two-key TDEA uses K1, K2, K1. HMAC accepts any nonzero
+ *                 length and hashes keys longer than a block.
  * params          Non-NULL. counter_bits must be 8, 16, 24 or 32 whenever a
  *                 counter is used. counter_location must be a TC_KBKDF_CTR_*
  *                 value for feedback / pipeline mode with a counter.
@@ -234,34 +234,43 @@ TC_status TC_KBKDF_HMAC_SHA512_pipeline(TC_bytes key, const struct TC_KBKDF_para
                                         TC_bytes fixed, TC_buffer out);
 #endif
 
-#if TC_KBKDF_HAVE_AES_CMAC
-/** @brief KBKDF counter mode with AES-CMAC (h = 16, key.length must be TC_AES_KEYLEN). */
+#if TC_AES_CMAC_KDF_MODE_MASK(COUNTER)
+/** @brief KBKDF counter mode with AES-CMAC (h = 16). */
 TC_status TC_KBKDF_AES_CMAC_counter(TC_bytes key, const struct TC_KBKDF_params* params,
                                     TC_bytes before, TC_bytes after, TC_buffer out);
-/** @brief KBKDF feedback mode with AES-CMAC (h = 16, key.length must be TC_AES_KEYLEN). */
+#endif
+#if TC_AES_CMAC_KDF_MODE_MASK(FEEDBACK)
+/** @brief KBKDF feedback mode with AES-CMAC (h = 16). */
 TC_status TC_KBKDF_AES_CMAC_feedback(TC_bytes key, const struct TC_KBKDF_params* params,
                                      TC_bytes iv, TC_bytes fixed, TC_buffer out);
-/** @brief KBKDF double-pipeline mode with AES-CMAC (h = 16, key.length must be TC_AES_KEYLEN). */
+#endif
+#if TC_AES_CMAC_KDF_MODE_MASK(PIPELINE)
+/** @brief KBKDF double-pipeline mode with AES-CMAC (h = 16). */
 TC_status TC_KBKDF_AES_CMAC_pipeline(TC_bytes key, const struct TC_KBKDF_params* params,
                                      TC_bytes fixed, TC_buffer out);
-#endif /* TC_KBKDF_HAVE_AES_CMAC */
+#endif
 
 #if TC_KBKDF_HAVE_DES_CMAC
 /*
  * TDEA-CMAC is a 64-bit-block PRF for protocols that derive keys with TDEA.
- * SP 800-131A Rev. 2 Table 7 disallows it after 2023. key.length is 8, 16
- * or 24.
+ * SP 800-131A Rev. 2 Table 7 disallows it after 2023. The build selects key widths for each mode.
  */
+#endif
+#if TC_DES_CMAC_KDF_MODE_MASK(COUNTER)
 /** @brief KBKDF counter mode with DES/TDEA-CMAC (h = 8). */
 TC_status TC_KBKDF_DES_CMAC_counter(TC_bytes key, const struct TC_KBKDF_params* params,
                                     TC_bytes before, TC_bytes after, TC_buffer out);
+#endif
+#if TC_DES_CMAC_KDF_MODE_MASK(FEEDBACK)
 /** @brief KBKDF feedback mode with DES/TDEA-CMAC (h = 8). */
 TC_status TC_KBKDF_DES_CMAC_feedback(TC_bytes key, const struct TC_KBKDF_params* params,
                                      TC_bytes iv, TC_bytes fixed, TC_buffer out);
+#endif
+#if TC_DES_CMAC_KDF_MODE_MASK(PIPELINE)
 /** @brief KBKDF double-pipeline mode with DES/TDEA-CMAC (h = 8). */
 TC_status TC_KBKDF_DES_CMAC_pipeline(TC_bytes key, const struct TC_KBKDF_params* params,
                                      TC_bytes fixed, TC_buffer out);
-#endif /* TC_KBKDF_HAVE_DES_CMAC */
+#endif
 
 #ifdef __cplusplus
 }

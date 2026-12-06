@@ -335,7 +335,7 @@ TC_status TC_DES_OFB_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
 
 /* --- DES / 3DES CMAC (NIST SP 800-38B) --- */
-#if TC_DES_CMAC_GENERATE_MASK || TC_DES_CMAC_VERIFY_MASK || TC_DES_CMAC_KDF
+#if TC_DES_CMAC_STREAM_MASK || TC_DES_CMAC_VERIFY_MASK
 
 /* Full CMAC tag is one DES block. Shorter tags are the leading tag_len bytes. */
 #define TC_DES_CMAC_TAG_MAX TC_DES_BLOCKLEN
@@ -374,7 +374,7 @@ TC_status TC_DES_CMAC_verify(TC_bytes key, TC_bytes msg, TC_bytes tag);
 TC_status TC_DES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag);
 #endif
 
-#if TC_DES_CMAC_GENERATE_MASK || TC_DES_CMAC_KDF
+#if TC_DES_CMAC_STREAM_MASK
 /*
  * Streaming DES/3DES-CMAC (SP 800-38B sections 6.1 and 6.2). Holds its own
  * key schedules so it works with the ECB/CBC/TDES mode gates compiled out.
@@ -396,7 +396,7 @@ TC_status TC_DES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag)
  * keeps MAC and cipher keys separate. See docs/api.md, Chained CMAC.
  */
 struct TC_DES_CMAC_ctx {
-#if (TC_DES_CMAC_GENERATE_MASK & 6) || TC_DES_CMAC_KDF
+#if (TC_DES_CMAC_STREAM_MASK & 6)
   TC_DES_key_bundle keys;
 #else
   TC_DES_round_key schedule[16];

@@ -615,3 +615,66 @@ switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_KBKDF_SHA
 
 [capabilities.kbkdf-fixed-input]
 switches = ["TC_KBKDF_FIXED_INPUT_PUBLIC"]
+
+[capabilities.kbkdf-cmac-aes128-counter]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_AES", "TC_AES_ENABLE_CMAC", "TC_AES_CMAC_KDF_PROVIDER"]
+aes_mode = { width = 128, operation = "CMAC_KDF_COUNTER" }
+
+[capabilities.kbkdf-cmac-aes128-feedback]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_AES", "TC_AES_ENABLE_CMAC", "TC_AES_CMAC_KDF_PROVIDER"]
+aes_mode = { width = 128, operation = "CMAC_KDF_FEEDBACK" }
+
+[capabilities.kbkdf-cmac-aes128-pipeline]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_AES", "TC_AES_ENABLE_CMAC", "TC_AES_CMAC_KDF_PROVIDER"]
+aes_mode = { width = 128, operation = "CMAC_KDF_PIPELINE" }
+
+[capabilities.kbkdf-cmac-aes192-counter]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_AES", "TC_AES_ENABLE_CMAC", "TC_AES_CMAC_KDF_PROVIDER"]
+aes_mode = { width = 192, operation = "CMAC_KDF_COUNTER" }
+
+[capabilities.kbkdf-cmac-aes192-feedback]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_AES", "TC_AES_ENABLE_CMAC", "TC_AES_CMAC_KDF_PROVIDER"]
+aes_mode = { width = 192, operation = "CMAC_KDF_FEEDBACK" }
+
+[capabilities.kbkdf-cmac-aes192-pipeline]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_AES", "TC_AES_ENABLE_CMAC", "TC_AES_CMAC_KDF_PROVIDER"]
+aes_mode = { width = 192, operation = "CMAC_KDF_PIPELINE" }
+
+[capabilities.kbkdf-cmac-aes256-counter]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_AES", "TC_AES_ENABLE_CMAC", "TC_AES_CMAC_KDF_PROVIDER"]
+aes_mode = { width = 256, operation = "CMAC_KDF_COUNTER" }
+
+[capabilities.kbkdf-cmac-aes256-feedback]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_AES", "TC_AES_ENABLE_CMAC", "TC_AES_CMAC_KDF_PROVIDER"]
+aes_mode = { width = 256, operation = "CMAC_KDF_FEEDBACK" }
+
+[capabilities.kbkdf-cmac-aes256-pipeline]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_AES", "TC_AES_ENABLE_CMAC", "TC_AES_CMAC_KDF_PROVIDER"]
+aes_mode = { width = 256, operation = "CMAC_KDF_PIPELINE" }
+
+[capabilities.kbkdf-cmac-des-counter]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_DES_COUNTER"]
+
+[capabilities.kbkdf-cmac-des-feedback]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_DES_FEEDBACK"]
+
+[capabilities.kbkdf-cmac-des-pipeline]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_DES_PIPELINE"]
+
+[capabilities.kbkdf-cmac-tdea2-counter]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_TDEA2_COUNTER"]
+
+[capabilities.kbkdf-cmac-tdea2-feedback]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_TDEA2_FEEDBACK"]
+
+[capabilities.kbkdf-cmac-tdea2-pipeline]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_TDEA2_PIPELINE"]
+
+[capabilities.kbkdf-cmac-tdea3-counter]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_TDEA3_COUNTER"]
+
+[capabilities.kbkdf-cmac-tdea3-feedback]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_TDEA3_FEEDBACK"]
+
+[capabilities.kbkdf-cmac-tdea3-pipeline]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_TDEA3_PIPELINE"]

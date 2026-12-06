@@ -48,9 +48,9 @@ TC_status tc_aes_cipher(state_t* state, const uint8_t* round_key);
 TC_status tc_aes_cipher_rounds(state_t* state, const uint8_t* round_key, uint8_t rounds);
 #define TC_AES_NEED_VARIABLE_EXPANSION                                                             \
   ((TC_AES_GCM_WIDTH_MASK && !TC_AES_GCM_FIXED_KEY) || TC_AES_KW_WIDTH_MASK ||                     \
-   TC_AES_CMAC_WIDTH_MASK || TC_AES_CCM_WIDTH_MASK || TC_AES_EAX_WIDTH_MASK ||                     \
-   TC_AES_EAX_PRIME_WIDTH_MASK || TC_AES_SIV_WIDTH_MASK || TC_AES_BINDING_KEY_MASK ||              \
-   TC_AN10922_HAVE_AES)
+   TC_AES_CMAC_WIDTH_MASK || (TC_AES_CMAC_KDF_MASK && !TC_AES_CMAC_FIXED_STREAM) ||                \
+   TC_AES_CCM_WIDTH_MASK || TC_AES_EAX_WIDTH_MASK || TC_AES_EAX_PRIME_WIDTH_MASK ||                \
+   TC_AES_SIV_WIDTH_MASK || TC_AES_BINDING_KEY_MASK || TC_AN10922_HAVE_AES)
 #if TC_AES_NEED_VARIABLE_EXPANSION
 /* Expand a key whose length and storage the mode has already checked. */
 TC_status tc_aes_expand_variable(uint8_t* schedule, TC_bytes key);

@@ -152,7 +152,7 @@ tc_reject(twic_object_aes256
 tc_reject(des_without_mode "TINY_CRYPTO_ENABLE_DES=ON;${no_des_modes}"
   "DES requires at least one enabled mode or MAC")
 tc_reject(kdf_without_prf "TINY_CRYPTO_ENABLE_KDF=ON"
-  "TC_ENABLE_KDF needs a PRF: HMAC with an enabled SHA, TC_AES_ENABLE_CMAC or TC_DES_CMAC_KDF_PROVIDER")
+  "TC_ENABLE_KDF needs a PRF: HMAC with an enabled SHA, TC_AES_CMAC_KDF_PROVIDER or TC_DES_CMAC_KDF_PROVIDER")
 tc_reject(piv_sm_without_sskdf "${piv_sm};TINY_CRYPTO_ENABLE_SSKDF=OFF"
   "PIV SM requires dynamic AES, SHA-256, single-step KDF, and EC")
 tc_reject(piv_sm_without_suite "${piv_sm};TINY_CRYPTO_PIV_SM_ENABLE_CS2=OFF;TINY_CRYPTO_PIV_SM_ENABLE_CS7=OFF"
@@ -191,6 +191,8 @@ tc_accept(hkdf_with_private_hmac
 
 tc_accept(private_aes_cmac_kdf
   "TINY_CRYPTO_ENABLE_AES=ON;TINY_CRYPTO_AES_ENABLE_CMAC=ON;TINY_CRYPTO_ENABLE_KDF=ON;TINY_CRYPTO_AES_CMAC_GENERATE_WIDTHS=none;TINY_CRYPTO_AES_CMAC_VERIFY_WIDTHS=none")
+tc_accept(aes256_cmac_pipeline_on_aes128
+  "TINY_CRYPTO_ENABLE_AES=ON;TINY_CRYPTO_AES_KEY_BITS=128;TINY_CRYPTO_AES_ENABLE_CMAC=ON;TINY_CRYPTO_ENABLE_KDF=ON;TINY_CRYPTO_AES_CMAC_GENERATE_WIDTHS=none;TINY_CRYPTO_AES_CMAC_VERIFY_WIDTHS=none;TINY_CRYPTO_AES_CMAC_KDF_COUNTER_WIDTHS=none;TINY_CRYPTO_AES_CMAC_KDF_FEEDBACK_WIDTHS=none;TINY_CRYPTO_AES_CMAC_KDF_PIPELINE_WIDTHS=256")
 tc_accept(kbkdf_fixed_input_only
   "TINY_CRYPTO_ENABLE_AES=OFF;${no_sha};TINY_CRYPTO_ENABLE_KDF=OFF;TINY_CRYPTO_KBKDF_FIXED_INPUT_PUBLIC=ON")
 tc_accept(private_hmac_kbkdf

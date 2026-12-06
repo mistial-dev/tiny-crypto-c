@@ -385,8 +385,8 @@ static void tc_aes_key_expansion(uint8_t* round_key, const uint8_t* key, unsigne
     }
 #if TC_AES_KEY_BITS == 256 || (TC_AES_ENABLE_DYNAMIC && (TC_AES_DYNAMIC_WIDTHS & 4)) ||            \
     ((TC_AES_GCM_WIDTH_MASK | TC_AES_KW_WIDTH_MASK | TC_AES_CMAC_WIDTH_MASK |                      \
-      TC_AES_CCM_WIDTH_MASK | TC_AES_EAX_WIDTH_MASK | TC_AES_EAX_PRIME_WIDTH_MASK |                \
-      TC_AES_SIV_WIDTH_MASK | TC_AES_BINDING_KEY_MASK) &                                           \
+      TC_AES_CMAC_KDF_MASK | TC_AES_CCM_WIDTH_MASK | TC_AES_EAX_WIDTH_MASK |                       \
+      TC_AES_EAX_PRIME_WIDTH_MASK | TC_AES_SIV_WIDTH_MASK | TC_AES_BINDING_KEY_MASK) &             \
      4)
     if (words == 8 && i % words == 4) {
       tc_aes_sub_word(tempa);

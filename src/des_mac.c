@@ -16,9 +16,9 @@
 /*****************************************************************************/
 /* Public Functions: DES / 3DES CMAC (NIST SP 800-38B)                      */
 /*****************************************************************************/
-#if TC_DES_CMAC_GENERATE_MASK || TC_DES_CMAC_VERIFY_MASK || TC_DES_CMAC_KDF
+#if TC_DES_CMAC_STREAM_MASK || TC_DES_CMAC_VERIFY_MASK
 
-#if TC_DES_CMAC_GENERATE_MASK || TC_DES_CMAC_KDF
+#if TC_DES_CMAC_STREAM_MASK
 /* DES-CMAC finalization subkey with the GF(2^64) doubling. */
 #define TC_DES_CMAC_SUBKEY(k1) (&(const tc_mac_subkey){(k1), 0x1b, 0})
 
@@ -27,7 +27,7 @@
    mode gates compiled out. */
 static tc_block_cipher tc_des_cmac_cipher(const struct TC_DES_CMAC_ctx* ctx, tc_des_block_key* key)
 {
-#if (TC_DES_CMAC_GENERATE_MASK & 6) || TC_DES_CMAC_KDF
+#if (TC_DES_CMAC_STREAM_MASK & 6)
   key->schedule = ctx->keys.schedule;
 #else
   key->schedule = ctx->schedule;
@@ -59,7 +59,7 @@ static int tc_des_cmac_schedule(TC_bytes key, TC_DES_round_key* schedule, uint8_
   return 1;
 }
 
-#if TC_DES_CMAC_GENERATE_MASK || TC_DES_CMAC_KDF
+#if TC_DES_CMAC_STREAM_MASK
 static void tc_des_cmac_clear(struct TC_DES_CMAC_ctx* ctx)
 {
   if (ctx != NULL)
@@ -71,7 +71,7 @@ static TC_status tc_des_cmac_init(struct TC_DES_CMAC_ctx* ctx, TC_bytes key, uns
   if (ctx == NULL || tc_internal_init_input_inside(ctx, sizeof *ctx, key.data, key.length))
     return TC_ERROR;
   tc_des_cmac_clear(ctx);
-#if (TC_DES_CMAC_GENERATE_MASK & 6) || TC_DES_CMAC_KDF
+#if (TC_DES_CMAC_STREAM_MASK & 6)
   TC_DES_round_key* schedule = ctx->keys.schedule;
 #else
   TC_DES_round_key* schedule = ctx->schedule;
@@ -148,9 +148,9 @@ void TC_DES_CMAC_ctx_clear(struct TC_DES_CMAC_ctx* ctx)
 #endif
 
 #if TC_DES_CMAC_KDF
-TC_status tc_des_cmac_kdf_init(struct TC_DES_CMAC_ctx* ctx, TC_bytes key)
+TC_status tc_des_cmac_kdf_init(struct TC_DES_CMAC_ctx* ctx, TC_bytes key, unsigned widths)
 {
-  return tc_des_cmac_init(ctx, key, 7);
+  return tc_des_cmac_init(ctx, key, widths);
 }
 
 TC_status tc_des_cmac_kdf_update(struct TC_DES_CMAC_ctx* ctx, TC_bytes data)

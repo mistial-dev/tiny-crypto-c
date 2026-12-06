@@ -224,6 +224,12 @@ jobs:
           done
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features des-cmac-generate,tdea2-cmac-verify
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features kbkdf-hmac-sha256-counter,kbkdf-hmac-sha384-pipeline
+          for algorithm in aes128 aes192 aes256 des tdea2 tdea3; do
+            for mode in counter feedback pipeline; do
+              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "kbkdf-cmac-$algorithm-$mode" --test known_answers
+            done
+          done
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features kbkdf-cmac-aes128-counter,kbkdf-cmac-aes256-pipeline,kbkdf-cmac-des-counter,kbkdf-cmac-tdea2-feedback
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features kbkdf-fixed-input --test known_answers
           cargo +1.85.0 run --locked -p tiny-crypto-rust --features kbkdf-hmac-sha256-counter,kbkdf-fixed-input --example kbkdf-counter-link
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py

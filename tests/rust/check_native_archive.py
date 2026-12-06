@@ -162,6 +162,20 @@ def main():
                                  "tc_hmac_core_parts", "tc_hmac_core_resume_parts"}
         if unused_hmac:
             raise SystemExit(f"{features}: archive contains unselected HMAC helpers {unused_hmac}")
+    for features, operations, base, excluded in [
+        ("kbkdf-cmac-aes256-pipeline", {"TC_KBKDF_AES_CMAC_pipeline"}, support,
+         {"tc_aes_inverse_rounds", "tc_des_cipher_block"}),
+        ("kbkdf-cmac-des-counter", {"TC_KBKDF_DES_CMAC_counter"},
+         {"TC_ct_equal", "TC_secure_zero"}, {"tc_aes_cipher_rounds"}),
+        ("kbkdf-cmac-aes128-counter,kbkdf-cmac-aes256-pipeline,kbkdf-cmac-des-counter,kbkdf-cmac-tdea2-feedback",
+         {"TC_KBKDF_AES_CMAC_counter", "TC_KBKDF_AES_CMAC_pipeline",
+          "TC_KBKDF_DES_CMAC_counter", "TC_KBKDF_DES_CMAC_feedback"}, support,
+         {"tc_aes_inverse_rounds"}),
+    ]:
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols), operations | base)
+        if found := symbols & excluded:
+            raise SystemExit(f"{features}: archive contains unselected ciphers {found}")
     features = "kbkdf-hmac-sha256-counter,aes128-cmac-verify"
     assert_symbols(
         features, public_symbols(archive_symbols(features)),

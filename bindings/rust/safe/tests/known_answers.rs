@@ -2784,9 +2784,9 @@ fn des_cmac_native_selects_key_width_by_operation() {
     assert!(Authenticator::BYTES < 160);
 }
 
-macro_rules! kbkdf_hmac_vectors {
+macro_rules! kbkdf_vectors {
     (
-        $prf:ident, $counter_test:ident, $feedback_test:ident, $pipeline_test:ident,
+        $prf:ident, $counter_test:ident, $feedback_test:ident, $pipeline_test:ident, $key:expr,
         $counter:literal => $counter_tag:expr,
         $feedback:literal => $feedback_tag:expr,
         $pipeline:literal => $pipeline_tag:expr
@@ -2797,14 +2797,8 @@ macro_rules! kbkdf_hmac_vectors {
             use tiny_crypto_rust::kdf::kbkdf::{$prf, CounterWidth};
 
             let mut key = [0; 70];
-            $prf::counter_into(
-                b"root key",
-                CounterWidth::Bits24,
-                b"prefix",
-                b"session",
-                &mut key,
-            )
-            .unwrap();
+            $prf::counter_into($key, CounterWidth::Bits24, b"prefix", b"session", &mut key)
+                .unwrap();
             assert_eq!(key, hex($counter_tag));
         }
 
@@ -2818,14 +2812,8 @@ macro_rules! kbkdf_hmac_vectors {
                 position: CounterPosition::AfterFixedInput,
             };
             let mut key = [0; 70];
-            $prf::feedback_into(
-                b"root key",
-                b"starting value",
-                b"session",
-                Some(counter),
-                &mut key,
-            )
-            .unwrap();
+            $prf::feedback_into($key, b"starting value", b"session", Some(counter), &mut key)
+                .unwrap();
             assert_eq!(key, hex($feedback_tag));
         }
 
@@ -2835,15 +2823,15 @@ macro_rules! kbkdf_hmac_vectors {
             use tiny_crypto_rust::kdf::kbkdf::$prf;
 
             let mut key = [0; 70];
-            $prf::pipeline_into(b"root key", b"session", None, &mut key).unwrap();
+            $prf::pipeline_into($key, b"session", None, &mut key).unwrap();
             assert_eq!(key, hex($pipeline_tag));
         }
     };
 }
 
 // Expected bytes from Python hmac.digest with the SP 800-108r1 mode constructions.
-kbkdf_hmac_vectors!(
-    HmacSha1, kbkdf_sha1_counter, kbkdf_sha1_feedback, kbkdf_sha1_pipeline,
+kbkdf_vectors!(
+    HmacSha1, kbkdf_sha1_counter, kbkdf_sha1_feedback, kbkdf_sha1_pipeline, b"root key",
     "kbkdf-hmac-sha1-counter" => concat!(
         "aa8531981ef32a94e31471af664e1f0f66d037f581cffb29fcecf3636537cce4ac44bf",
         "2bb0ae9eb78e8d84c8dd83896faa3ebadb6d41766e1addb780ac6fc0ae904417112119",
@@ -2857,8 +2845,8 @@ kbkdf_hmac_vectors!(
         "d1b92416df8e34c15ce82eb4cae9af1b1e2eff3ec05a20cb99815a5cac7f3a18f69f85",
     )
 );
-kbkdf_hmac_vectors!(
-    HmacSha224, kbkdf_sha224_counter, kbkdf_sha224_feedback, kbkdf_sha224_pipeline,
+kbkdf_vectors!(
+    HmacSha224, kbkdf_sha224_counter, kbkdf_sha224_feedback, kbkdf_sha224_pipeline, b"root key",
     "kbkdf-hmac-sha224-counter" => concat!(
         "9534129e6b9fbe621c80490c9770fb154f395b00fbadd9f44ddcd1f83e352a01222573",
         "dadc1aa360981e68bacb4bb89e78dbe2d6c81203eb4102c8fb4908468a4243e28a6140",
@@ -2872,8 +2860,8 @@ kbkdf_hmac_vectors!(
         "cef9e8aec756846db7c80a291b0e71f141cc7368d52f22f9491d23a0406ef1edcf56ca",
     )
 );
-kbkdf_hmac_vectors!(
-    HmacSha256, kbkdf_sha256_counter, kbkdf_sha256_feedback, kbkdf_sha256_pipeline,
+kbkdf_vectors!(
+    HmacSha256, kbkdf_sha256_counter, kbkdf_sha256_feedback, kbkdf_sha256_pipeline, b"root key",
     "kbkdf-hmac-sha256-counter" => concat!(
         "5f81c73cf10a52e4a89b7d39ad370289600248cf25ecdd37c750a94d4762fda84e7668",
         "0526d1f4473d3b7906dba79818cd0d20402e945be253e1eb39a5a0d92dac0a74d4539b",
@@ -2887,8 +2875,8 @@ kbkdf_hmac_vectors!(
         "93a8f3be69ab1f399813e13197cbe8ef0853603199abf099c0482b663a8ef087c1be63",
     )
 );
-kbkdf_hmac_vectors!(
-    HmacSha384, kbkdf_sha384_counter, kbkdf_sha384_feedback, kbkdf_sha384_pipeline,
+kbkdf_vectors!(
+    HmacSha384, kbkdf_sha384_counter, kbkdf_sha384_feedback, kbkdf_sha384_pipeline, b"root key",
     "kbkdf-hmac-sha384-counter" => concat!(
         "93d8f5042a6ead412a137eb8fbd448c0cd0d06914d4c4b835df3974242df112b12774d",
         "4416f42306b51e9b8e940e22f6e8c71f43f8e370b0bf887c46a70c91baf89b5d1b27c9",
@@ -2902,8 +2890,8 @@ kbkdf_hmac_vectors!(
         "9a9429955e3b0baf3e3a4fd4ead56802c072527c154127980fdd1a0b6f1298844d1325",
     )
 );
-kbkdf_hmac_vectors!(
-    HmacSha512, kbkdf_sha512_counter, kbkdf_sha512_feedback, kbkdf_sha512_pipeline,
+kbkdf_vectors!(
+    HmacSha512, kbkdf_sha512_counter, kbkdf_sha512_feedback, kbkdf_sha512_pipeline, b"root key",
     "kbkdf-hmac-sha512-counter" => concat!(
         "7d1fb92f49b8913635565ea8852a0b0ed06f01028338b3196a48ffb683e49162d71a70",
         "ca644acf2886409535ae8e19a9921f676f267433e666856764afb4ed2a12ab09a38a0b",
@@ -2965,4 +2953,165 @@ fn kbkdf_counter_enforces_output_limit() {
     )
     .unwrap();
     assert_eq!(output[32 * 255], 0xa5);
+}
+
+// OpenSSL CMAC with the same SP 800-108r1 input ordering as the HMAC vectors.
+kbkdf_vectors!(
+    Aes128Cmac, kbkdf_aes128_counter, kbkdf_aes128_feedback, kbkdf_aes128_pipeline, &[0x42; 16],
+    "kbkdf-cmac-aes128-counter" => concat!(
+        "ba25523336cc284cbaa60754329a3164bc0212322128521fdde91166b98c56cc7c2b60",
+        "d797aa4322df8c263c55a567b509a51d655a5938645c91524e8b042d0416e5c9591396",
+    ),
+    "kbkdf-cmac-aes128-feedback" => concat!(
+        "6a2c0e85edd7bf74517ab5c50159636039efc660f675ef76c818a2b54a757a359e1c88",
+        "a57d6d67faaed4430daff7b9c93faf39bd10b2ca3c71b5d859d6af9b10a7407d4bcd03",
+    ),
+    "kbkdf-cmac-aes128-pipeline" => concat!(
+        "b62ca8abec64ef2fd91f3fd72fd891263be8419cb67bcb587806f8f287ae9ed1d4aec2",
+        "7e93984b9ac720b6976bda82fe8a7ec2ed6d3d71ab06d18cbb54881b569ac5cfe8d572",
+    )
+);
+kbkdf_vectors!(
+    Aes192Cmac, kbkdf_aes192_counter, kbkdf_aes192_feedback, kbkdf_aes192_pipeline, &[0x42; 24],
+    "kbkdf-cmac-aes192-counter" => concat!(
+        "8262ad2a4021a434d569c451bb74eb0062a2e038fe3b4dc25901cfc5ce1a18a29a6ac9",
+        "0270c279f435135ae176944e94a1bb115ecca71e647319d82272f37cb9e99a17c88c40",
+    ),
+    "kbkdf-cmac-aes192-feedback" => concat!(
+        "7439000c8e87667ab59b15904f1c67c4c18149adf429c5672fbb23f2e62f7e15aed6d8",
+        "f597ba341f766be821f2a56833b69b9721312857152a33ac3e1af0226784dc94bc8cb0",
+    ),
+    "kbkdf-cmac-aes192-pipeline" => concat!(
+        "44a21cd2f6be22b0aed6510a01834ea69a8fb9233663aa4244fa05fd309ab1c4be841a",
+        "8e80fbd84b7d4b813202015d759262325e48a7e99dfcd0292802ec984b2a53f6afae43",
+    )
+);
+kbkdf_vectors!(
+    Aes256Cmac, kbkdf_aes256_counter, kbkdf_aes256_feedback, kbkdf_aes256_pipeline, &[0x42; 32],
+    "kbkdf-cmac-aes256-counter" => concat!(
+        "3f4f405b8aa8bf7d58b706ae532757589ae9e04d520231d2d5f728383bca2e6cc7f20a",
+        "d79b4a8776b2a8474febcf310c8a34c0215bfb79491317158d5232e1e0cdff28255ec0",
+    ),
+    "kbkdf-cmac-aes256-feedback" => concat!(
+        "9d671597df6cc0b7aff6be4b31ecea5d724f8009ff500abad7bf240cb0f5ee7635b97a",
+        "6963477a935e0e10fc11783cf9587f45d8636df3ae31478a78113abb73760ed82c07ed",
+    ),
+    "kbkdf-cmac-aes256-pipeline" => concat!(
+        "19cce0bdb07afc09f4349884dc1805a41e20f17880f51b4abac46c596f605405d845db",
+        "50c8362ad2076bcc9abd51e6e68439a05ba60c7e224e3d4a48c1be9cc340ce61f3e47a",
+    )
+);
+kbkdf_vectors!(
+    DesCmac, kbkdf_des_counter, kbkdf_des_feedback, kbkdf_des_pipeline, &hex::<8>("0123456789abcdef"),
+    "kbkdf-cmac-des-counter" => concat!(
+        "1db22f88da2a66dd276d7d22ff07036e7890e82ba008a0758bf0a6ac9cc45d4ca80e9a",
+        "790ab8142e13d55e2ed131a1997cd4fd13660a1e77fc06227711d246b79727ddedd008",
+    ),
+    "kbkdf-cmac-des-feedback" => concat!(
+        "d3270ca0643af9d1dc4b07f79abd51531e32409f1e1966413ea25becb26b93e251e176",
+        "a545474215207ed9f4277bdc1592858fe580b2bbf58d6d12794e57c1f01bdb7405f8ac",
+    ),
+    "kbkdf-cmac-des-pipeline" => concat!(
+        "c3c66bb3eb50f9f4756754c5f44f34343a48a820969a380da714ddf597e894d1eea98e",
+        "0ab8005a2d046163d8a933e0ab296a48b55a70462dc6ccb7a2bf69960ad769b24f2124",
+    )
+);
+kbkdf_vectors!(
+    Tdea2Cmac, kbkdf_tdea2_counter, kbkdf_tdea2_feedback, kbkdf_tdea2_pipeline, &hex::<16>("0123456789abcdef23456789abcdef01"),
+    "kbkdf-cmac-tdea2-counter" => concat!(
+        "6130c5daf560fe0412e776cb06629aa4df0264c99d706afc6dea7837c56e57b1a46ec0",
+        "5e1aff1cecb0bf0eb555503bcf36f3301f9eb4a5c0c31af610013140c2ddc58b48d9b4",
+    ),
+    "kbkdf-cmac-tdea2-feedback" => concat!(
+        "5d6eb130386af45b0018f011fdb40866290fbf085dac0bfc61ed7809164422731ed451",
+        "d61bd818f15fc00467f984c84838bb864d12f8f094b1f7e33f093a9224af575595daab",
+    ),
+    "kbkdf-cmac-tdea2-pipeline" => concat!(
+        "91320a41eca981424ac8cd8902ca346cb027fa53e5dba92dfe6224cda6f2a8fea1fe41",
+        "c031be9e66521385ccda7a95fcdbe79ee8e6e0ffa588b362042ad9854115a09b264db4",
+    )
+);
+kbkdf_vectors!(
+    Tdea3Cmac, kbkdf_tdea3_counter, kbkdf_tdea3_feedback, kbkdf_tdea3_pipeline, &hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"),
+    "kbkdf-cmac-tdea3-counter" => concat!(
+        "dda7b74f104e96490d591da9eee7b6909447f143a2cfcfb2da3e80a07cee365c8dfaf8",
+        "356b5b2b98cb839504defe32f3394ca7fd6a16b4d5620fdf07c4b52822b46868d0edc3",
+    ),
+    "kbkdf-cmac-tdea3-feedback" => concat!(
+        "7658032e5984383311ebfa1028153dd94db97391ca139ab98a68fd736ab62f7d0440a3",
+        "2c9ba0ad8b4c9cc86c4cffa55feb0adfd199f1911c6072e46a4144a4afd011c3e3cfaf",
+    ),
+    "kbkdf-cmac-tdea3-pipeline" => concat!(
+        "b68246e38170057126752058eee2bc56a2b639d9ab674add69edae36d448365fbd10b0",
+        "c543673a78e60f8218faaca644def9571ccdd349ec473db3e2dc2356394a7960abbd83",
+    )
+);
+
+#[cfg(all(
+    tc_capability = "kbkdf-cmac-aes128-counter",
+    tc_capability = "kbkdf-cmac-aes256-pipeline",
+    tc_capability = "kbkdf-cmac-des-counter",
+    tc_capability = "kbkdf-cmac-tdea2-feedback",
+    not(any(
+        tc_capability = "kbkdf-cmac-aes256-counter",
+        tc_capability = "kbkdf-cmac-aes128-pipeline",
+        tc_capability = "kbkdf-cmac-des-feedback",
+        tc_capability = "kbkdf-cmac-tdea2-counter"
+    ))
+))]
+#[test]
+fn cmac_kbkdf_native_rejects_unselected_widths() {
+    use tiny_crypto_c_sys as sys;
+
+    let span = |bytes: &[u8]| sys::TC_bytes {
+        data: bytes.as_ptr(),
+        length: bytes.len(),
+    };
+    let params = sys::TC_KBKDF_params {
+        counter_bits: 16,
+        counter_location: 1,
+        use_counter: 1,
+    };
+    let mut output = [0xa5; 32];
+    let buffer = |bytes: &mut [u8]| sys::TC_buffer {
+        data: bytes.as_mut_ptr(),
+        capacity: bytes.len(),
+    };
+    let key = hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123");
+    // Every buffer spans a live object and output is disjoint from the inputs.
+    let results = unsafe {
+        [
+            sys::TC_KBKDF_AES_CMAC_counter(
+                span(&[0x42; 32]),
+                &params,
+                span(&[]),
+                span(b"context"),
+                buffer(&mut output),
+            ),
+            sys::TC_KBKDF_AES_CMAC_pipeline(
+                span(&[0x42; 16]),
+                &params,
+                span(b"context"),
+                buffer(&mut output),
+            ),
+            sys::TC_KBKDF_DES_CMAC_counter(
+                span(&key[..16]),
+                &params,
+                span(&[]),
+                span(b"context"),
+                buffer(&mut output),
+            ),
+            sys::TC_KBKDF_DES_CMAC_feedback(
+                span(&key[..8]),
+                &params,
+                span(&[]),
+                span(b"context"),
+                buffer(&mut output),
+            ),
+        ]
+    };
+    assert!(results
+        .into_iter()
+        .all(|status| status != sys::TC_result_TC_RESULT_OK));
+    assert_eq!(output, [0xa5; 32]);
 }

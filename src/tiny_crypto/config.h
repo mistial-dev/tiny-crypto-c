@@ -1257,10 +1257,29 @@
 #if TC_AES_CMAC_KDF_PROVIDER != 0 && TC_AES_CMAC_KDF_PROVIDER != 1
 #error "TC_AES_CMAC_KDF_PROVIDER must be 0 or 1"
 #endif
-#define TC_AES_CMAC_KDF                                                                            \
-  (TC_ENABLE_KDF && TC_ENABLE_AES && TC_AES_ENABLE_CMAC && TC_AES_CMAC_KDF_PROVIDER)
-#define TC_AES_CMAC_STREAM_MASK                                                                    \
-  (TC_AES_CMAC_GENERATE_MASK | (TC_AES_CMAC_KDF ? TC_AES_FIXED_WIDTH_MASK : 0))
+#ifndef TC_AES_CMAC_KDF_COUNTER_WIDTHS
+#define TC_AES_CMAC_KDF_COUNTER_WIDTHS 8
+#endif
+#ifndef TC_AES_CMAC_KDF_FEEDBACK_WIDTHS
+#define TC_AES_CMAC_KDF_FEEDBACK_WIDTHS 8
+#endif
+#ifndef TC_AES_CMAC_KDF_PIPELINE_WIDTHS
+#define TC_AES_CMAC_KDF_PIPELINE_WIDTHS 8
+#endif
+#if TC_AES_CMAC_KDF_COUNTER_WIDTHS < 0 || TC_AES_CMAC_KDF_COUNTER_WIDTHS > 8 ||                    \
+    TC_AES_CMAC_KDF_FEEDBACK_WIDTHS < 0 || TC_AES_CMAC_KDF_FEEDBACK_WIDTHS > 8 ||                  \
+    TC_AES_CMAC_KDF_PIPELINE_WIDTHS < 0 || TC_AES_CMAC_KDF_PIPELINE_WIDTHS > 8
+#error "Invalid AES-CMAC KBKDF key width mask"
+#endif
+#define TC_AES_CMAC_KDF_MODE_MASK(mode)                                                            \
+  ((TC_ENABLE_KDF && TC_ENABLE_AES && TC_AES_ENABLE_CMAC && TC_AES_CMAC_KDF_PROVIDER)              \
+       ? TC_AES_SELECT_WIDTHS(TC_AES_CMAC_KDF_##mode##_WIDTHS, TC_AES_FIXED_WIDTH_MASK)            \
+       : 0)
+#define TC_AES_CMAC_KDF_MASK                                                                       \
+  (TC_AES_CMAC_KDF_MODE_MASK(COUNTER) | TC_AES_CMAC_KDF_MODE_MASK(FEEDBACK) |                      \
+   TC_AES_CMAC_KDF_MODE_MASK(PIPELINE))
+#define TC_AES_CMAC_KDF (TC_AES_CMAC_KDF_MASK != 0)
+#define TC_AES_CMAC_STREAM_MASK (TC_AES_CMAC_GENERATE_MASK | TC_AES_CMAC_KDF_MASK)
 #define TC_AES_CMAC_FIXED_STREAM (TC_AES_CMAC_STREAM_MASK == TC_AES_FIXED_WIDTH_MASK)
 /* SP 800-38F KW and KWP key wrap (aes_kw.c). */
 #ifndef TC_AES_ENABLE_KW
@@ -1473,6 +1492,33 @@
 #ifndef TC_DES_CMAC_KDF_PROVIDER
 #define TC_DES_CMAC_KDF_PROVIDER TC_DES_ENABLE_CMAC
 #endif
+#ifndef TC_DES_CMAC_KDF_DES_COUNTER
+#define TC_DES_CMAC_KDF_DES_COUNTER TC_DES_CMAC_KDF_PROVIDER
+#endif
+#ifndef TC_DES_CMAC_KDF_TDEA2_COUNTER
+#define TC_DES_CMAC_KDF_TDEA2_COUNTER TC_DES_CMAC_KDF_PROVIDER
+#endif
+#ifndef TC_DES_CMAC_KDF_TDEA3_COUNTER
+#define TC_DES_CMAC_KDF_TDEA3_COUNTER TC_DES_CMAC_KDF_PROVIDER
+#endif
+#ifndef TC_DES_CMAC_KDF_DES_FEEDBACK
+#define TC_DES_CMAC_KDF_DES_FEEDBACK TC_DES_CMAC_KDF_PROVIDER
+#endif
+#ifndef TC_DES_CMAC_KDF_TDEA2_FEEDBACK
+#define TC_DES_CMAC_KDF_TDEA2_FEEDBACK TC_DES_CMAC_KDF_PROVIDER
+#endif
+#ifndef TC_DES_CMAC_KDF_TDEA3_FEEDBACK
+#define TC_DES_CMAC_KDF_TDEA3_FEEDBACK TC_DES_CMAC_KDF_PROVIDER
+#endif
+#ifndef TC_DES_CMAC_KDF_DES_PIPELINE
+#define TC_DES_CMAC_KDF_DES_PIPELINE TC_DES_CMAC_KDF_PROVIDER
+#endif
+#ifndef TC_DES_CMAC_KDF_TDEA2_PIPELINE
+#define TC_DES_CMAC_KDF_TDEA2_PIPELINE TC_DES_CMAC_KDF_PROVIDER
+#endif
+#ifndef TC_DES_CMAC_KDF_TDEA3_PIPELINE
+#define TC_DES_CMAC_KDF_TDEA3_PIPELINE TC_DES_CMAC_KDF_PROVIDER
+#endif
 #ifndef TC_DES_ENABLE_ISO9797
 #define TC_DES_ENABLE_ISO9797 TC_PROFILE_VALUE(0, 0, 0, 0)
 #endif
@@ -1537,7 +1583,43 @@
        ? (TC_DES_CMAC_DES_VERIFY | (TC_DES_CMAC_TDEA2_VERIFY << 1) |                               \
           (TC_DES_CMAC_TDEA3_VERIFY << 2))                                                         \
        : 0)
-#define TC_DES_CMAC_KDF (TC_ENABLE_KDF && TC_ENABLE_DES && TC_DES_CMAC_KDF_PROVIDER)
+#if TC_DES_CMAC_KDF_DES_COUNTER != 0 && TC_DES_CMAC_KDF_DES_COUNTER != 1
+#error "TC_DES_CMAC_KDF_DES_COUNTER must be 0 or 1"
+#endif
+#if TC_DES_CMAC_KDF_TDEA2_COUNTER != 0 && TC_DES_CMAC_KDF_TDEA2_COUNTER != 1
+#error "TC_DES_CMAC_KDF_TDEA2_COUNTER must be 0 or 1"
+#endif
+#if TC_DES_CMAC_KDF_TDEA3_COUNTER != 0 && TC_DES_CMAC_KDF_TDEA3_COUNTER != 1
+#error "TC_DES_CMAC_KDF_TDEA3_COUNTER must be 0 or 1"
+#endif
+#if TC_DES_CMAC_KDF_DES_FEEDBACK != 0 && TC_DES_CMAC_KDF_DES_FEEDBACK != 1
+#error "TC_DES_CMAC_KDF_DES_FEEDBACK must be 0 or 1"
+#endif
+#if TC_DES_CMAC_KDF_TDEA2_FEEDBACK != 0 && TC_DES_CMAC_KDF_TDEA2_FEEDBACK != 1
+#error "TC_DES_CMAC_KDF_TDEA2_FEEDBACK must be 0 or 1"
+#endif
+#if TC_DES_CMAC_KDF_TDEA3_FEEDBACK != 0 && TC_DES_CMAC_KDF_TDEA3_FEEDBACK != 1
+#error "TC_DES_CMAC_KDF_TDEA3_FEEDBACK must be 0 or 1"
+#endif
+#if TC_DES_CMAC_KDF_DES_PIPELINE != 0 && TC_DES_CMAC_KDF_DES_PIPELINE != 1
+#error "TC_DES_CMAC_KDF_DES_PIPELINE must be 0 or 1"
+#endif
+#if TC_DES_CMAC_KDF_TDEA2_PIPELINE != 0 && TC_DES_CMAC_KDF_TDEA2_PIPELINE != 1
+#error "TC_DES_CMAC_KDF_TDEA2_PIPELINE must be 0 or 1"
+#endif
+#if TC_DES_CMAC_KDF_TDEA3_PIPELINE != 0 && TC_DES_CMAC_KDF_TDEA3_PIPELINE != 1
+#error "TC_DES_CMAC_KDF_TDEA3_PIPELINE must be 0 or 1"
+#endif
+#define TC_DES_CMAC_KDF_MODE_MASK(mode)                                                            \
+  ((TC_ENABLE_KDF && TC_ENABLE_DES && TC_DES_CMAC_KDF_PROVIDER)                                    \
+       ? (TC_DES_CMAC_KDF_DES_##mode | (TC_DES_CMAC_KDF_TDEA2_##mode << 1) |                       \
+          (TC_DES_CMAC_KDF_TDEA3_##mode << 2))                                                     \
+       : 0)
+#define TC_DES_CMAC_KDF_MASK                                                                       \
+  (TC_DES_CMAC_KDF_MODE_MASK(COUNTER) | TC_DES_CMAC_KDF_MODE_MASK(FEEDBACK) |                      \
+   TC_DES_CMAC_KDF_MODE_MASK(PIPELINE))
+#define TC_DES_CMAC_KDF (TC_DES_CMAC_KDF_MASK != 0)
+#define TC_DES_CMAC_STREAM_MASK (TC_DES_CMAC_GENERATE_MASK | TC_DES_CMAC_KDF_MASK)
 #if TC_DES_ENABLE_ISO9797 != 0 && TC_DES_ENABLE_ISO9797 != 1
 #error "TC_DES_ENABLE_ISO9797 must be 0 or 1"
 #endif
@@ -1586,7 +1668,7 @@
 /* KBKDF needs a PRF: HMAC with an enabled SHA, AES-CMAC or DES-CMAC. */
 #if TC_ENABLE_KDF && !TC_KBKDF_HAVE_HMAC && !TC_AES_CMAC_KDF && !TC_DES_CMAC_KDF
 #error                                                                                             \
-    "TC_ENABLE_KDF needs a PRF: HMAC with an enabled SHA, TC_AES_ENABLE_CMAC or TC_DES_CMAC_KDF_PROVIDER"
+    "TC_ENABLE_KDF needs a PRF: HMAC with an enabled SHA, TC_AES_CMAC_KDF_PROVIDER or TC_DES_CMAC_KDF_PROVIDER"
 #endif
 
 #ifndef TC_ENABLE_PIV_SM
