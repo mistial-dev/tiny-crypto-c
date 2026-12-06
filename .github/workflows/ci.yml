@@ -194,6 +194,10 @@ jobs:
             TINY_CRYPTO_CONFIG="$apdu_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --doc
           done
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_format_selectors.py
+          ccl_profile="$RUNNER_TEMP/tiny-crypto-ccl.toml"
+          printf 'schema = 1\nselect = ["twic-ccl-index-source", "twic-ccl-snapshot"]\n' > "$ccl_profile"
+          TINY_CRYPTO_CONFIG="$ccl_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --test twic_ccl
+          TINY_CRYPTO_CONFIG="$ccl_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --doc
           x509_profile="$RUNNER_TEMP/tiny-crypto-x509.toml"
           printf 'schema = 1\nselect = ["x509-signature-native-message", "x509-signature-native-digest", "p256-ecdsa-verify-prehashed", "sha256", "rsa2048-pkcs1v15-verify-sha256"]\n' > "$x509_profile"
           TINY_CRYPTO_CONFIG="$x509_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --test x509_native

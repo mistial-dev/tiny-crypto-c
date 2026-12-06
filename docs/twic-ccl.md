@@ -128,6 +128,13 @@ releases. `listed` is the membership result. `policy.max_age` is an acceptance l
 `age_warning` reports a separate caller-chosen warning threshold. Both outputs stay unchanged on
 failure, and every acquired snapshot is released.
 
+In Rust, select `twic-ccl-snapshot` and call `SnapshotStore::prepare` for packed bytes in memory.
+For a file or external flash, also select `twic-ccl-index-source` and pass a `KeySource` to
+`SnapshotStore::prepare_source`. Give each candidate its own source and keep the sorted keys
+unchanged until you drop the store. Check freshness and persist the image and rollback floor
+before calling `PreparedSnapshot::publish`. When `Snapshot::contains` returns `CclError::Stale`,
+drop the reader, acquire the current snapshot and repeat the check.
+
 ## Staged import example
 
 [twic_ccl_import.c](../examples/twic_ccl_import.c) parses the CSV and verifies its MD5, so it needs

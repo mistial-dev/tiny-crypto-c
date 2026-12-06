@@ -99,6 +99,14 @@ impl<'a> Index<'a> {
         })
     }
 
+    #[cfg(all(
+        tc_capability = "twic-ccl-index-source",
+        tc_capability = "twic-ccl-snapshot"
+    ))]
+    pub(super) fn native(&self) -> &sys::TC_TWIC_CCL_index {
+        &self.native
+    }
+
     /// Search for a key, making at most `max_reads` backing-store reads.
     pub fn contains(&mut self, fascn: &Fascn, max_reads: usize) -> Result<bool, CclError> {
         let mut listed = 0;

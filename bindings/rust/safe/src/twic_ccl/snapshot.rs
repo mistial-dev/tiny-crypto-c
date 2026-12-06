@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::{ccl_status, CclError, Fascn, Publication};
+#[cfg(tc_capability = "twic-ccl-index-source")]
+use super::{Index, KeySource};
 use crate::{span, Error};
+#[cfg(tc_capability = "twic-ccl-index-source")]
+use core::cell::{RefCell, RefMut};
 use core::{
     cell::UnsafeCell,
     marker::PhantomData,
@@ -14,7 +18,7 @@ use tiny_crypto_c_sys as sys;
 pub struct SnapshotSlot<'image> {
     native: UnsafeCell<sys::TC_TWIC_CCL_snapshot>,
     image: UnsafeCell<sys::TC_bytes>,
-    borrowed: PhantomData<&'image [u8]>,
+    borrowed: PhantomData<&'image mut ()>,
 }
 
 const EMPTY_SLOT: sys::TC_TWIC_CCL_snapshot = sys::TC_TWIC_CCL_snapshot {
@@ -52,7 +56,7 @@ impl Default for SnapshotSlot<'_> {
     }
 }
 
-/// A publication store backed by caller-owned slots and packed key images.
+/// A publication store backed by caller-owned slots.
 ///
 /// Use two or more slots to stage a replacement while a list is current.
 /// Held readers keep their slot until dropped. All store operations are
@@ -77,6 +81,8 @@ impl Default for SnapshotSlot<'_> {
 pub struct SnapshotStore<'slots, 'image> {
     native: UnsafeCell<sys::TC_TWIC_CCL_store>,
     slots: &'slots [SnapshotSlot<'image>],
+    #[cfg(tc_capability = "twic-ccl-index-source")]
+    operation: RefCell<()>,
 }
 
 impl<'slots, 'image> SnapshotStore<'slots, 'image> {
@@ -91,6 +97,8 @@ impl<'slots, 'image> SnapshotStore<'slots, 'image> {
                 revision: 0,
             }),
             slots,
+            #[cfg(tc_capability = "twic-ccl-index-source")]
+            operation: RefCell::new(()),
         }
     }
 
@@ -110,13 +118,9 @@ impl<'slots, 'image> SnapshotStore<'slots, 'image> {
         max_records: usize,
         publication: Publication,
     ) -> Result<PreparedSnapshot<'_, 'slots, 'image>, CclError> {
-        let slot = self
-            .slots
-            .iter()
-            .find(|slot| unsafe {
-                (*slot.native.get()).state == sys::TC_snapshot_state_TC_SNAPSHOT_FREE
-            })
-            .ok_or(Error::Limit)?;
+        #[cfg(tc_capability = "twic-ccl-index-source")]
+        let _operation = self.begin_operation()?;
+        let slot = self.free_slot()?;
         // Only a free slot can change its descriptor. The C index borrows it
         // until the slot is recycled, and its bytes are bound by 'image.
         unsafe { *slot.image.get() = span(packed_keys) };
@@ -124,8 +128,77 @@ impl<'slots, 'image> SnapshotStore<'slots, 'image> {
         ccl_status(unsafe {
             sys::tc_twic_ccl_index_from_memory(slot.image.get(), max_records, index.as_mut_ptr())
         })?;
+        let index = unsafe { index.assume_init() };
+        self.stage(slot, &index, publication)
+    }
+
+    /// Validate and stage sorted keys from caller-owned random-access storage.
+    ///
+    /// The store borrows the source for its lifetime. Give each candidate its
+    /// own source, which may reuse a read buffer. Keep the key at each position
+    /// unchanged. Callbacks must return without panicking. Calls to prepare,
+    /// acquire, publish or look up in this store from a source callback return
+    /// [`Error::Argument`]. The same freshness and persistence steps as
+    /// [`Self::prepare`] apply before publishing.
+    ///
+    /// ```
+    /// use tiny_crypto_rust::twic_ccl::{
+    ///     CclError, Fascn, KeySource, Publication, SnapshotSlot, SnapshotStore, SourceError,
+    /// };
+    ///
+    /// struct Storage([[u8; 25]; 2]);
+    ///
+    /// impl KeySource for Storage {
+    ///     fn read_key(&mut self, position: usize) -> Result<&Fascn, SourceError> {
+    ///         self.0.get(position).ok_or(SourceError)
+    ///     }
+    /// }
+    ///
+    /// # fn main() -> Result<(), CclError> {
+    /// let mut storage = Storage([[0x11; 25], [0x22; 25]]);
+    /// let mut slots = [SnapshotSlot::new(), SnapshotSlot::new()];
+    /// let store = SnapshotStore::new(&mut slots);
+    /// let publication = Publication { published_at: 100, received_at: 101 };
+    /// let candidate = store.prepare_source(&mut storage, 2, 64, publication)?;
+    /// // Persist the verified list and publication floor before publishing.
+    /// candidate.publish(store.revision())?;
+    /// assert!(store.acquire()?.contains(&[0x11; 25], 2)?);
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[cfg(tc_capability = "twic-ccl-index-source")]
+    pub fn prepare_source<S: KeySource>(
+        &self,
+        source: &'image mut S,
+        count: usize,
+        max_records: usize,
+        publication: Publication,
+    ) -> Result<PreparedSnapshot<'_, 'slots, 'image>, CclError> {
+        let _operation = self.begin_operation()?;
+        let slot = self.free_slot()?;
+        // The slot borrows the source for 'image, independently of the index
+        // descriptor, which the native snapshot copies during staging.
+        let index = Index::from_source(source, count, max_records)?;
+        self.stage(slot, index.native(), publication)
+    }
+
+    fn free_slot(&self) -> Result<&SnapshotSlot<'image>, CclError> {
+        self.slots
+            .iter()
+            .find(|slot| unsafe {
+                (*slot.native.get()).state == sys::TC_snapshot_state_TC_SNAPSHOT_FREE
+            })
+            .ok_or(Error::Limit.into())
+    }
+
+    fn stage<'store>(
+        &'store self,
+        slot: &'store SnapshotSlot<'image>,
+        index: &sys::TC_TWIC_CCL_index,
+        publication: Publication,
+    ) -> Result<PreparedSnapshot<'store, 'slots, 'image>, CclError> {
         ccl_status(unsafe {
-            sys::TC_TWIC_CCL_store_prepare(slot.native.get(), index.as_ptr(), &publication.native())
+            sys::TC_TWIC_CCL_store_prepare(slot.native.get(), index, &publication.native())
         })?;
         Ok(PreparedSnapshot {
             store: self,
@@ -134,13 +207,27 @@ impl<'slots, 'image> SnapshotStore<'slots, 'image> {
         })
     }
 
+    #[cfg(tc_capability = "twic-ccl-index-source")]
+    fn begin_operation(&self) -> Result<RefMut<'_, ()>, CclError> {
+        // A source callback has exclusive access to its source. Keep other
+        // operations from reentering it or replacing the slot being searched.
+        self.operation
+            .try_borrow_mut()
+            .map_err(|_| Error::Argument.into())
+    }
+
     /// Hold the current snapshot until the returned reader is dropped.
     pub fn acquire(&self) -> Result<Snapshot<'_, 'slots, 'image>, CclError> {
+        #[cfg(tc_capability = "twic-ccl-index-source")]
+        let _operation = self.begin_operation()?;
         let mut slot = ptr::null_mut();
         ccl_status(unsafe { sys::TC_TWIC_CCL_store_acquire(self.native.get(), &mut slot) })?;
         let slot = NonNull::new(slot).ok_or(Error::NativeFailure)?;
         Ok(Snapshot {
             slot,
+            #[cfg(tc_capability = "twic-ccl-index-source")]
+            store: self,
+            #[cfg(not(tc_capability = "twic-ccl-index-source"))]
             store: PhantomData,
         })
     }
@@ -173,6 +260,8 @@ impl PreparedSnapshot<'_, '_, '_> {
     /// Publish at the observed revision. Failure leaves the current list
     /// in place and discards this candidate.
     pub fn publish(mut self, revision: usize) -> Result<(), CclError> {
+        #[cfg(tc_capability = "twic-ccl-index-source")]
+        let _operation = self.store.begin_operation()?;
         ccl_status(unsafe {
             sys::TC_TWIC_CCL_store_publish(
                 self.store.native.get(),
@@ -196,12 +285,17 @@ impl Drop for PreparedSnapshot<'_, '_, '_> {
 /// A retained reader for one published list. A replacement marks it stale.
 pub struct Snapshot<'store, 'slots, 'image> {
     slot: NonNull<sys::TC_TWIC_CCL_snapshot>,
+    #[cfg(tc_capability = "twic-ccl-index-source")]
+    store: &'store SnapshotStore<'slots, 'image>,
+    #[cfg(not(tc_capability = "twic-ccl-index-source"))]
     store: PhantomData<&'store SnapshotStore<'slots, 'image>>,
 }
 
 impl Snapshot<'_, '_, '_> {
     /// Look up one FASC-N. A retired reader returns [CclError::Stale].
     pub fn contains(&self, fascn: &Fascn, max_reads: usize) -> Result<bool, CclError> {
+        #[cfg(tc_capability = "twic-ccl-index-source")]
+        let _operation = self.store.begin_operation()?;
         let mut listed = 0;
         ccl_status(unsafe {
             sys::TC_TWIC_CCL_snapshot_contains(
@@ -226,6 +320,8 @@ impl Snapshot<'_, '_, '_> {
 
 impl Drop for Snapshot<'_, '_, '_> {
     fn drop(&mut self) {
+        // If a callback drops another reader of this slot, the reader
+        // performing the lookup still holds it.
         unsafe { sys::TC_TWIC_CCL_store_release(self.slot.as_ptr()) };
     }
 }
