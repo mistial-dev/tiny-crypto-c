@@ -3351,8 +3351,8 @@
 #if TC_ENABLE_PIV_VCI != 0 && TC_ENABLE_PIV_VCI != 1
 #error "TC_ENABLE_PIV_VCI must be 0 or 1"
 #endif
-#if TC_ENABLE_PIV_VCI && (!TC_ENABLE_PIV_SM_APDU || !TC_ENABLE_PIV_OBJECTS)
-#error "The PIV virtual contact interface requires PIV secure messaging framing and PIV objects"
+#if TC_ENABLE_PIV_VCI && (!TC_ENABLE_PIV_SM_APDU || !TC_ENABLE_TLV)
+#error "The PIV virtual contact interface requires PIV secure messaging framing and TLV"
 #endif
 
 /* PIV and TWIC data object catalogs and the access-rule-aware inventory. */

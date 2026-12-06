@@ -21,7 +21,9 @@ static int pairing_required(const TC_PIV_discovery* discovery)
 static int arguments_valid(const TC_PIV_link* link, const TC_PIV_discovery* discovery,
                            TC_bytes code, const TC_PIV_vci_mode* out)
 {
-  if (!tc_piv_link_ready(link) || !discovery || !out)
+  if (!tc_piv_link_ready(link) || !discovery || !out ||
+      !tc_piv_link_disjoint(link, out, sizeof *out) ||
+      !tc_internal_ranges_disjoint(discovery, sizeof *discovery, out, sizeof *out))
     return 0;
   if (!code.length)
     return !pairing_required(discovery);

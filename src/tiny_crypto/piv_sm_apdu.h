@@ -82,9 +82,9 @@ TC_PIV_result TC_PIV_SM_key_request(TC_PIV_link* link, TC_PIV_SM* session, TC_PI
                                     TC_PIV_SM_workspace* workspace);
 
 /* Protect GET DATA, VERIFY and GENERAL AUTHENTICATE with the bound session
- * (Part 2 4.2). Call after TC_PIV_SM_authenticate_response returned VALID
- * for that session. workspace and sm_scratch stay borrowed until the session
- * is unbound. sm_scratch holds the SM data field of one command and needs
+ * (Part 2 4.2). Call after TC_PIV_SM_authenticate_response returned VALID or
+ * TC_PIV_SM_finish succeeded for that session. workspace and sm_scratch stay
+ * borrowed until the session is unbound. sm_scratch holds one SM data field and needs
  * TC_PIV_SM_COMMAND_DATA_BYTES(TC_PIV_COMMAND_MAX_NC) bytes. A larger command
  * needs TC_PIV_SM_COMMAND_DATA_BYTES of its data length. A command whose SM
  * data field exceeds the SM scratch, or whose fragments exceed the channel

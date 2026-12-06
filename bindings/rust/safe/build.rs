@@ -167,6 +167,10 @@ fn main() {
     let capabilities = selected.split(',');
     let enabled = |name| capabilities.clone().any(|actual| actual == name);
     let piv_cvc_verify = enabled("piv-cvc-verify-p256") || enabled("piv-cvc-verify-p384");
+    println!("cargo:rustc-check-cfg=cfg(tc_piv_vci)");
+    if enabled("piv-vci") {
+        println!("cargo:rustc-cfg=tc_piv_vci");
+    }
     println!("cargo:rustc-check-cfg=cfg(tc_piv_cvc_verify)");
     if piv_cvc_verify {
         println!("cargo:rustc-cfg=tc_piv_cvc_verify");
@@ -355,7 +359,7 @@ fn main() {
     let piv_sm = enabled("piv-sm-cs2") || enabled("piv-sm-cs7");
     let piv_verify = enabled("piv-verify-status") || enabled("piv-pin-verify");
     let piv_select = enabled("piv-select") || enabled("twic-select") || piv_data || piv_verify;
-    let piv_sm_link = enabled("piv-sm-link");
+    let piv_sm_link = enabled("piv-sm-link") || enabled("piv-vci");
     let piv_link = enabled("piv-link-state") || piv_select || piv_sm_link;
     let piv_chuid_signature = enabled("piv-object-chuid")
         || enabled("piv-object-chuid-legacy")

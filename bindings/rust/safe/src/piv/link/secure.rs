@@ -5,6 +5,10 @@ use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
 pub use crate::piv::secure_messaging::{SessionStorage, Suite, Workspace};
+#[cfg(tc_piv_vci)]
+mod vci;
+#[cfg(tc_piv_vci)]
+pub use vci::{VciDiscovery, VciMode, VciPolicy, DISCOVERY_RESPONSE_BYTES};
 
 /// Buffer size for the largest key establishment response.
 pub const KEY_RESPONSE_BYTES: usize =
@@ -37,7 +41,7 @@ struct Binding<'a, 'link, T: Transport> {
 
 impl<T: Transport> Drop for Binding<'_, '_, T> {
     fn drop(&mut self) {
-        unsafe { sys::TC_PIV_link_unsecure(self.link.workspace.0.as_mut_ptr()) };
+        unsafe { sys::tc_piv_link_unsecure_scoped(self.link.workspace.0.as_mut_ptr()) };
     }
 }
 
@@ -45,15 +49,17 @@ impl<'link, T: Transport> Link<'link, T> {
     /// Establish secure messaging on the selected PIV application and run
     /// protected commands within `run`.
     ///
-    /// Provide cryptographic entropy. The validator receives the card's exact
-    /// CVC. Check its identity and authorization, then return the authenticated
-    /// SEC 1 point in that CVC. The link confirms possession before calling
+    /// Supply the eight-byte host identifier and a cryptographic entropy source.
+    /// The validator receives the card's exact CVC. Check its identity and
+    /// authorization, then return the authenticated SEC 1 point as a slice of
+    /// that CVC. The link confirms possession before calling
     /// `run`. Authentication failure ends the handshake before any protected
     /// command is sent.
     ///
-    /// Reuse the scratch after this method returns. The binding is cleared
-    /// on return and during unwinding. The application remains selected.
-    /// Secure messaging, VCI, and PIN state are cleared.
+    /// Once bound, the session is cleared on return or unwinding, along with
+    /// the link's VCI and cached PIN status. The PIV application stays selected.
+    /// Reuse the scratch after this method returns. Subsequent ordinary link
+    /// commands use plaintext while the transport remains available.
     pub fn with_secure_messaging<R>(
         &mut self,
         suite: Suite,
@@ -119,6 +125,7 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
         tc_capability = "piv-get-data",
         tc_capability = "piv-verify-status",
         tc_capability = "piv-pin-verify",
+        tc_piv_vci
     ))]
     pub(super) fn require_ready(&self) -> Result<(), CardError> {
         let state = self.link.state();

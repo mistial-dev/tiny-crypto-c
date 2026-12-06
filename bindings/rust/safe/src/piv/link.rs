@@ -198,6 +198,7 @@ impl<'a, T: Transport> Link<'a, T> {
     #[cfg(any(
         tc_piv_data,
         tc_capability = "piv-link-state",
+        tc_piv_vci,
         all(tc_piv_sm_link, tc_piv_verify)
     ))]
     fn state(&self) -> sys::TC_PIV_link_info {

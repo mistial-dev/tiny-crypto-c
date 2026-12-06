@@ -17,7 +17,7 @@ validate the content signer, and choose when to secure the link.
 | -------------------------------- | ------------------------- | ------------------------------------------------------------- |
 | `TINY_CRYPTO_ENABLE_PIV_SM`      | the session               | AES with `TINY_CRYPTO_AES_ENABLE_DYNAMIC`, SHA-256, SSKDF, EC |
 | `TINY_CRYPTO_ENABLE_PIV_SM_APDU` | the link layer            | PIV card commands and at least one secure messaging suite     |
-| `TINY_CRYPTO_ENABLE_PIV_VCI`     | virtual contact interface | the link layer, PIV object readers                            |
+| `TINY_CRYPTO_ENABLE_PIV_VCI`     | virtual contact interface | the link layer and TLV                                        |
 
 The desktop profile enables all three. `TC_PIV_SM_authenticate_response` also needs X.509 and PIV
 CVC parsing. The suites follow Table 18:
@@ -45,11 +45,14 @@ commands you need, such as `piv-get-data` or `piv-verify-status`.
 
 Build a `piv::secure::SecureScratch` from a `SessionStorage`, a `Workspace`,
 and buffers sized with `KEY_RESPONSE_BYTES` and `COMMAND_SCRATCH_BYTES`.
-After selecting PIV, call `Link::with_secure_messaging`. Its validator
-checks the card's CVC and returns the authenticated point borrowed from it.
+After selecting PIV, call `Link::with_secure_messaging` with the eight-byte host
+identifier and a cryptographic entropy source. Its validator checks the card's
+CVC and returns the authenticated SEC 1 point as a slice of that CVC.
 After key confirmation, the second closure receives a `ProtectedLink`.
-Commands on that link require a live protected session. The scope clears the
-binding and access state before releasing its scratch, even on error.
+Commands on that link require a live protected session. Closing the scope
+clears the binding, VCI, and cached PIN status before releasing the scratch.
+PIV stays selected. Subsequent ordinary `Link` commands use plaintext while
+the transport remains available.
 
 Use the raw session API if your application supplies its own framing.
 
@@ -244,8 +247,19 @@ results:
 | `TC_PIV_CARD_STATUS` | a rejected code, such as `6300`, clears the VCI. An outer SM status also ends the session          |
 
 A SELECT of another application, `TC_PIV_link_unsecure`, a session loss and a new key request all
-clear the VCI. Every copy of the pairing code is wiped. On the contact interface the VCI serves no
-purpose (Part 1 Table 4 footnote 11).
+clear the VCI. Read the Discovery Object again after ending or replacing a session. The library
+wipes its copies of the pairing code. On the contact interface the VCI
+serves no purpose (Part 1 Table 4 footnote 11). The standard TWIC PIV data model omits VCI
+(TWIC Card Specification v5, section 4.2).
+
+In Rust, select `piv-vci` and `piv-select` with the suite you need, `piv-sm-cs2` or `piv-sm-cs7`.
+Select PIV before opening secure messaging. Within `with_secure_messaging`, allocate
+`DISCOVERY_RESPONSE_BYTES` of scratch and call `ProtectedLink::read_vci_discovery`.
+The result holds that link and response buffer. Check its `policy()` before asking for a code.
+Call `establish(None)` when pairing is waived, or `establish(Some(&digits))` with an eight-byte
+ASCII digit array when required. `VciPolicy::Unavailable` leaves no pairing route. Release the
+Discovery Object borrow before sending more protected commands. An inner `6300` permits a
+retry. An outer error or invalid response MAC ends the session.
 
 ## Key establishment
 

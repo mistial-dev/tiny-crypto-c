@@ -843,6 +843,9 @@ enum tc_rust_piv_sm_sizes {
 #include <piv_link_internal.h>
 enum tc_rust_piv_sizes { TC_RUST_PIV_EXTENDED_SCRATCH = TC_PIV_EXTENDED_SCRATCH_BYTES };
 #endif
+#if TC_ENABLE_PIV_VCI
+enum tc_rust_piv_vci_sizes { TC_RUST_PIV_VCI_DISCOVERY_RESPONSE = TC_PIV_DISCOVERY_RESPONSE_BYTES };
+#endif
 #if TC_CCL_SELECTED(SNAPSHOT)
 #include <twic_ccl_internal.h>
 #endif
@@ -972,10 +975,13 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_APDU_(command_(size|encode)|response_read|status_classify|channel_(init|clear|restrict|exchanges_left)|transceive)")
         .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_(select|link_info_get|link_status)")
         .allowlist_function("TC_PIV_(CCC|CHUID|key_history|bit_group|pairing_code)_read")
-        .allowlist_function("TC_PIV_discovery_(read|pin_reference)")
+        .allowlist_function("TC_PIV_discovery_(read|get|pin_reference)|TC_PIV_vci_establish")
+        .allowlist_var("TC_PIV_POLICY_VCI(_WITHOUT_PAIRING)?")
+        .allowlist_type("tc_rust_piv_vci_sizes")
         .allowlist_function("TC_PIV_catalog_(count|at|find)")
         .allowlist_function("TC_PIV_SM_(begin|clear|get_state|finish|peer_matches|ciphertext_size|protect|unprotect)")
         .allowlist_function("TC_PIV_(SM_key_request|link_(secure|unsecure|sm_peer_matches))")
+        .allowlist_function("tc_piv_link_unsecure_scoped")
         .allowlist_type("tc_rust_piv_sm_sizes")
         .allowlist_var("TC_PIV_SM_AUTHENTICATED_SPANS_MAX")
         .allowlist_type("TC_PIV_SM(_workspace)?")

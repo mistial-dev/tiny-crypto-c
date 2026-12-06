@@ -222,6 +222,15 @@ fn exercise(suite: Suite, suite_byte: u8, bits: u16, case: Case) {
         }
         _ => assert_eq!(result.unwrap(), Ok(())),
     }
+    #[cfg(tc_capability = "piv-link-state")]
+    {
+        let info = link.info().unwrap();
+        assert_eq!(info.selected, Some(tiny_crypto_rust::piv::CardProfile::Piv));
+        assert!(!info.pin_verified);
+        assert!(!info.secure_messaging);
+        assert!(!info.secure_messaging_lost);
+        assert!(!info.virtual_contact);
+    }
     assert_eq!(link.verify_status(VERIFY), Ok(Verification::Verified));
     drop(link);
     assert_eq!(script.sent, script.apdus.len());

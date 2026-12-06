@@ -1197,7 +1197,7 @@
      "features": ["TC_PIV_ENABLE_BIT_GROUP", "TC_ENABLE_PIV_CARD_CHECK"]},
     {"sources": ["src/lds.c"], "features": ["TC_ENABLE_LDS", "TC_ENABLE_PIV_OBJECTS"]},
     {"sources": ["src/piv_discovery.c"],
-     "features": ["TC_ENABLE_PIV_OBJECTS", "TC_PIV_ENABLE_DISCOVERY",
+     "features": ["TC_ENABLE_PIV_OBJECTS", "TC_ENABLE_PIV_VCI", "TC_PIV_ENABLE_DISCOVERY",
                   "TC_PIV_ENABLE_DISCOVERY_PIN_REFERENCE", "TC_PIV_ENABLE_TWIC_DISCOVERY"]},
     {"sources": ["src/piv_aid.c"],
      "features": ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_PIV_OBJECTS",

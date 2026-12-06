@@ -123,6 +123,10 @@ void tc_piv_link_unbind(TC_PIV_link* link);
  * clear the VCI and PIN status and set sm_lost, so protected commands are
  * refused until TC_PIV_link_unsecure (Part 2 4.3, footnote 25). */
 void tc_piv_link_session_lost(TC_PIV_link* link);
+#if TC_ENABLE_PIV_SM_APDU
+/* End a scoped binding and forget PIN verification recorded in that scope. */
+void tc_piv_link_unsecure_scoped(TC_PIV_link* link);
+#endif
 
 /* 1 when digits holds minimum to 8 ASCII digits 30 to 39 (SP 800-73-5 Part 2
  * 2.4.3). */

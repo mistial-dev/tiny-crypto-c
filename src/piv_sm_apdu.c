@@ -256,4 +256,10 @@ void TC_PIV_link_unsecure(TC_PIV_link* link)
   tc_piv_link_unbind(link);
   link->flags &= (uint8_t)~(TC_PIV_LINK_SM_LOST | TC_PIV_LINK_VCI);
 }
+
+void tc_piv_link_unsecure_scoped(TC_PIV_link* link)
+{
+  TC_PIV_link_unsecure(link);
+  link->flags &= (uint8_t)~TC_PIV_LINK_PIN_VERIFIED;
+}
 #endif

@@ -22,7 +22,7 @@ PATH_WORKSPACE = {
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
 FAMILIES = (
     "tlv", "der", "credentials", "lds", "cms", "cms_attributes", "cms_signers", "piv", "piv_cvc", "piv_cvc_verify", "piv_catalog",
-    "eac_cvc", "key_challenge", "piv_sm", "piv_sm_link", "twic_ccl",
+    "eac_cvc", "key_challenge", "piv_sm", "piv_sm_link", "piv_vci", "twic_ccl",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
     "x509_native", "x509_name", "x509_crl", "x509_crl_prepare", "x509_ocsp", "x509_ocsp_request",
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
@@ -507,7 +507,8 @@ def main():
                 expected = expected_symbols("piv_sm", suite) | PIV_SM_LINK
                 assert_symbols(suite + " protected link", public_symbols(archive_symbols("", profile)), expected)
                 profile.write_text(
-                    f'schema = 1\nselect = ["piv-sm-link", "{suite}", "piv-select", "piv-verify-status"]\n'
+                    f'schema = 1\nselect = ["piv-sm-link", "{suite}", "piv-select", '
+                    '"piv-verify-status", "piv-link-state"]\n'
                 )
                 subprocess.run(
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "piv_sm_link",
@@ -517,6 +518,29 @@ def main():
                         "TINY_CRYPTO_CONFIG": str(profile),
                         "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
                     }, check=True,
+                )
+        if args.family in {None, "piv_vci"}:
+            for suite in ("piv-sm-cs2", "piv-sm-cs7"):
+                profile.write_text(f'schema = 1\nselect = ["piv-vci", "{suite}"]\n')
+                expected = expected_symbols("piv_sm", suite) | PIV_SM_LINK | {
+                    "TC_PIV_discovery_get", "TC_PIV_vci_establish",
+                }
+                actual = public_symbols(archive_symbols("", profile))
+                assert_symbols(suite + " virtual contact interface", actual, expected)
+                profile.write_text(f'schema = 1\nselect = ["piv-vci", "{suite}", "piv-select"]\n')
+                env = {
+                    **os.environ,
+                    "TINY_CRYPTO_CONFIG": str(profile),
+                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                }
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "piv_vci",
+                     "--", "--include-ignored"],
+                    cwd=ROOT, env=env, check=True,
+                )
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
+                    cwd=ROOT, env=env, check=True,
                 )
         if args.family in {None, "piv_cvc_verify"}:
             profile.write_text('schema = 1\nselect = ["piv-cvc-verify-p256", "p384-validate-public-key"]\n')
