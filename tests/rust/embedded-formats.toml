@@ -26,6 +26,7 @@ select = [
     "twic-catalog-nexgen",
     "piv-pin-verify",
     "piv-cvc-read",
+    "key-challenge-ecdsa",
     "eac-cvc-read",
     "eac-cvc-public-key",
     "eac-cvc-extensions",

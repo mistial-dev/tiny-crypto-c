@@ -737,6 +737,13 @@ verification tuple and any digest features the operation needs.
 can be reused. Pass its verification method as the closure in a
 certificate-only build.
 
+Select `key-challenge-ecdsa` to prove possession of a private key over a
+fresh digest. Prepare a challenge in `x509::challenge::Workspace` with a
+trusted public key and secure entropy. Send `Pending::digest` to the signer,
+then consume `Pending` with the DER signature and a verifier. Dropping a
+pending challenge clears its storage. Add `x509-signature-native-digest`
+and the matching EC verification selector to verify with `NativeVerifier`.
+
 ### X.509 calendar operations
 
 `x509::UtcTime::new` validates Gregorian UTC fields. Select

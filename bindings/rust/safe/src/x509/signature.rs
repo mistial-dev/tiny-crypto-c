@@ -15,7 +15,7 @@ use crate::status;
 #[cfg(tc_capability = "x509-signature-certificate")]
 use crate::tlv::Limits;
 use crate::Error;
-#[cfg(tc_x509_callback)]
+#[cfg(any(tc_x509_callback, tc_capability = "key-challenge-ecdsa"))]
 use core::ffi::c_void;
 #[cfg(any(tc_x509_callback, tc_x509_digest_input, tc_x509_path))]
 use tiny_crypto_c_sys as sys;
@@ -52,7 +52,10 @@ impl SignatureBudget {
     }
 }
 
-#[cfg(tc_x509_callback)]
+#[cfg(any(
+    tc_capability = "x509-signature-certificate",
+    tc_capability = "x509-signature-message"
+))]
 unsafe fn call_verifier<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
     context: *mut c_void,
     remaining: *mut usize,
@@ -63,7 +66,7 @@ unsafe fn call_verifier<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
     with_signature_budget(unsafe { &mut *remaining }, context)
 }
 
-#[cfg(any(tc_x509_callback, tc_x509_path))]
+#[cfg(any(tc_x509_callback, tc_x509_path, tc_capability = "key-challenge-ecdsa"))]
 pub(super) fn with_signature_budget(
     remaining: &mut usize,
     invoke: impl FnOnce(&mut SignatureBudget) -> Result<(), Error>,
@@ -106,19 +109,27 @@ fn message_provider<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
     }
 }
 
-#[cfg(tc_capability = "x509-signature-digest")]
-fn digest_provider<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
+#[cfg(any(
+    tc_capability = "x509-signature-digest",
+    tc_capability = "key-challenge-ecdsa"
+))]
+pub(super) fn digest_provider<
+    F: FnMut(sys::TC_bytes, &mut SignatureBudget) -> Result<(), Error>,
+>(
     verifier: &mut F,
 ) -> sys::TC_X509_signature_provider {
-    unsafe extern "C" fn verify<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
+    unsafe extern "C" fn verify<
+        F: FnMut(sys::TC_bytes, &mut SignatureBudget) -> Result<(), Error>,
+    >(
         context: *mut c_void,
-        _: sys::TC_bytes,
+        digest: sys::TC_bytes,
         _: *const sys::TC_signature_algorithm,
         _: sys::TC_bytes,
         _: *const sys::TC_X509_public_key,
         work: *mut usize,
     ) -> sys::TC_X509_signature_result {
-        unsafe { call_verifier::<F>(context, work) }
+        let verifier = unsafe { &mut *context.cast::<F>() };
+        with_signature_budget(unsafe { &mut *work }, |budget| verifier(digest, budget))
     }
 
     sys::TC_X509_signature_provider {
@@ -315,7 +326,7 @@ pub fn verify_digest(
     budget: &mut SignatureBudget,
     mut verify: impl FnMut(&SignedDigest<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    let mut call = |budget: &mut SignatureBudget| verify(digest, issuer, budget);
+    let mut call = |_: sys::TC_bytes, budget: &mut SignatureBudget| verify(digest, issuer, budget);
     let provider = digest_provider(&mut call);
     status(unsafe {
         sys::TC_X509_signature_verify_digest(

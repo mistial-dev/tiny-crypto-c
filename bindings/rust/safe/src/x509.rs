@@ -24,6 +24,8 @@ pub use authority::{AuthorityCertificate, AuthorityKeyIdentifier};
 mod certificate;
 #[cfg(tc_x509_certificate)]
 pub use certificate::*;
+#[cfg(tc_capability = "key-challenge-ecdsa")]
+pub mod challenge;
 #[cfg(tc_capability = "x509-crl-read")]
 mod crl;
 #[cfg(tc_capability = "x509-crl-read")]

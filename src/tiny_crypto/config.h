@@ -456,9 +456,6 @@
 #if TC_ENABLE_KEY_CHALLENGE != 0 && TC_ENABLE_KEY_CHALLENGE != 1
 #error "TC_ENABLE_KEY_CHALLENGE must be 0 or 1"
 #endif
-#if TC_ENABLE_KEY_CHALLENGE && !TC_ENABLE_X509
-#error "Key challenges require X.509 public-key metadata"
-#endif
 #ifndef TC_ENABLE_GZIP
 #define TC_ENABLE_GZIP TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif

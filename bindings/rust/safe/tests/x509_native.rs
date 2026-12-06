@@ -34,6 +34,51 @@ fn ec_key(point: &[u8]) -> PublicKey<'_> {
 const P256_POINT: &str = "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299";
 const P256_SIGNATURE: &str = "3046022100efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716022100f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8";
 
+#[cfg(all(
+    tc_capability = "key-challenge-ecdsa",
+    tc_capability = "x509-signature-native-digest",
+    tc_capability = "p256-ecdsa-verify-prehashed"
+))]
+#[test]
+fn ecdsa_key_challenge_checks_the_original_digest() {
+    use tiny_crypto_rust::{
+        x509::challenge::{WorkBudget, Workspace},
+        DigestAlgorithm, Entropy, EntropyError,
+    };
+
+    struct VectorDigest(Vec<u8>);
+
+    impl Entropy for VectorDigest {
+        fn fill(&mut self, output: &mut [u8]) -> Result<(), EntropyError> {
+            output.copy_from_slice(&self.0);
+            Ok(())
+        }
+    }
+
+    // Use the RFC 6979 digest and DER signature already exercised by the verifier.
+    let mut entropy = VectorDigest(hex(
+        "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+    ));
+    let point = hex(P256_POINT);
+    let key = ec_key(&point);
+    let signature = hex(P256_SIGNATURE);
+    let mut workspace = Workspace::new();
+    let mut verifier = NativeVerifier::default();
+    for expected in [Ok(()), Err(Error::Invalid)] {
+        let mut budget = WorkBudget::new(100_000);
+        let pending = workspace
+            .prepare(key, DigestAlgorithm::Sha256, &mut entropy, &mut budget)
+            .unwrap();
+        assert_eq!(
+            pending.verify(&signature, &mut budget, |message, issuer, work| {
+                verifier.verify_digest(message, issuer, work)
+            }),
+            expected,
+        );
+        entropy.0[0] ^= 1;
+    }
+}
+
 #[cfg(tc_capability = "x509-signature-native-message")]
 #[test]
 fn built_in_message_verifier_uses_the_selected_hash_and_curve() {

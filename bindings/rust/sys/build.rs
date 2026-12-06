@@ -895,6 +895,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_PIV_CVC_read")
         .allowlist_type("TC_PIV_CVC_role")
         .allowlist_function("TC_EAC_CVC_(read|public_key_read|extensions_init|extension_next|check_encoding)")
+        .allowlist_function("TC_key_challenge_(prepare|verify|clear)")
         .allowlist_type("TC_EAC_(algorithm|role|terminal_type)")
         .allowlist_function("TC_PIV_certificate_(read|decode)")
         .allowlist_var("TC_PIV_CERTIFICATE_RECOMMENDED_BYTES")
@@ -1114,6 +1115,8 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_EAC_CVC_public_key"
             | "TC_EAC_CVC_extension"
             | "TC_EAC_CVC_workspace"
+            | "TC_key_challenge_workspace"
+            | "TC_key_challenge_options"
             | "TC_EAC_date"
             | "TC_PIV_certificate"
             | "TC_PIV_key_history"

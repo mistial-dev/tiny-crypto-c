@@ -172,6 +172,7 @@ fn main() {
     let certificate_verify = enabled("x509-signature-certificate");
     let message_verify = enabled("x509-signature-message");
     let digest_verify = enabled("x509-signature-digest");
+    let key_challenge = enabled("key-challenge-ecdsa");
     let native_message = enabled("x509-signature-native-message");
     let native_digest = enabled("x509-signature-native-digest");
     let path_validation = enabled("x509-path-validate");
@@ -185,7 +186,10 @@ fn main() {
             "tc_x509_message_input",
             certificate_verify || message_verify || native_message || path_validation,
         ),
-        ("tc_x509_digest_input", digest_verify || native_digest),
+        (
+            "tc_x509_digest_input",
+            digest_verify || native_digest || key_challenge,
+        ),
         ("tc_x509_path", path_validation),
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
@@ -387,6 +391,7 @@ fn main() {
         if selected.split(',').any(|name| name.starts_with(prefix))
             || (condition == "tc_fascn"
                 && selected.split(',').any(|name| name == "twic-uuid-match"))
+            || (condition == "tc_x509_signature" && key_challenge)
         {
             println!("cargo:rustc-cfg={condition}");
         }
@@ -740,7 +745,8 @@ fn main() {
     if rsa_prepare_v15 {
         println!("cargo:rustc-cfg=tc_rsa_prepare_v15");
     }
-    if rsa
+    if key_challenge
+        || rsa
         || rsa_raw_public
         || rsa_raw_private
         || rsa_key_components
@@ -752,7 +758,8 @@ fn main() {
     {
         println!("cargo:rustc-cfg=tc_has_execution");
     }
-    let transient_entropy = rsa
+    let transient_entropy = key_challenge
+        || rsa
         || rsa_raw_private
         || rsa_validate_key
         || rsa_sign_v15

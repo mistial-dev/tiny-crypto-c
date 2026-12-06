@@ -16,7 +16,7 @@ COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
 FAMILIES = (
     "tlv", "der", "credentials", "lds", "cms", "cms_signers", "piv", "piv_cvc", "piv_catalog",
-    "eac_cvc", "twic_ccl",
+    "eac_cvc", "key_challenge", "twic_ccl",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
     "x509_native", "x509_name", "x509_crl", "x509_ocsp", "x509_ocsp_request",
     "x509_trust_anchor", "x509_path",
@@ -148,6 +148,8 @@ def expected_symbols(family, selector):
         return COMMON | PIV[selector]
     if family == "piv_cvc":
         return COMMON | {"TC_PIV_CVC_read"}
+    if family == "key_challenge":
+        return COMMON | {"TC_key_challenge_prepare", "TC_key_challenge_verify", "TC_key_challenge_clear"}
     if family == "piv_catalog":
         return COMMON | {"TC_PIV_catalog_count", "TC_PIV_catalog_at", "TC_PIV_catalog_find"}
     if family == "eac_cvc":
@@ -231,6 +233,8 @@ def main():
                 family = "cms_signers"
             elif selector.startswith("twic-ccl-"):
                 family = "twic_ccl"
+            elif selector == "key-challenge-ecdsa":
+                family = "key_challenge"
             elif selector.startswith("x509-extension-"):
                 family = "x509_extension"
             elif selector.startswith("x509-name-"):
