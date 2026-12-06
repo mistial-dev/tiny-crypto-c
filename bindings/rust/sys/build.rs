@@ -392,6 +392,11 @@ fn main() {
         !selected.contains("x509-crl-verify-prepared") || !crl_prepare_hashes.is_empty(),
         "x509-crl-verify-prepared requires at least one x509-crl-prepare-sha* selector"
     );
+    assert!(
+        !selected.contains("x509-crl-resolve")
+            || (selected.contains("x509-crl-index") && selected.contains("x509-path-discover")),
+        "x509-crl-resolve requires x509-crl-index and x509-path-discover"
+    );
     let ocsp_request_hashes: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-ocsp-request-from-certificate-"))
@@ -992,6 +997,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_X509_signature_verify(_message|_digest)?|TC_X509_native_provider|tc_x509_read")
         .allowlist_function("TC_X509_(trust_anchor_(list_init|next)|store_anchor_from_certificate)")
         .allowlist_function("TC_X509_path_(build|validate(_with_anchor)?|workspace_(alignment|size|init))")
+        .allowlist_function("TC_X509_path_check_revocation")
         .allowlist_function("TC_X509_store_(array_source|prepare|discard|publish|acquire|release)|tc_x509_store_array_source")
         .allowlist_type("TC_X509_path_storage")
         .opaque_type("TC_X509_path_storage")
@@ -1319,7 +1325,14 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_X509_ocsp_encode_request"
             | "TC_X509_ocsp_verify_request"
             | "TC_X509_ocsp_report"
+            | "TC_X509_crl_evidence"
             | "TC_X509_revocation_time"
+            | "TC_X509_revocation_ocsp"
+            | "TC_X509_revocation_options"
+            | "TC_X509_revocation_workspace"
+            | "TC_X509_revocation_scope"
+            | "TC_X509_revocation_node"
+            | "TC_X509_revocation_report"
             | "TC_X509_certificate"
             | "TC_X509_trust_anchor_reader"
             | "TC_X509_store_anchor"

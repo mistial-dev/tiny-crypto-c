@@ -12,7 +12,7 @@
 #include "pki_extensions_internal.h"
 #include "pki_reader_internal.h"
 #include "x509_crl_source_internal.h"
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_RESOLVE
 #include "hash_dispatch_internal.h"
 
 TC_TLV_result tc_x509_crl_content_equal(const TC_X509_crl* left, const TC_X509_crl* right,

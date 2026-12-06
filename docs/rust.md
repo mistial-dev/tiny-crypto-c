@@ -797,8 +797,13 @@ Call `PreparedCrl::verify_signature` with the signer's `PublicKey`, a
 `SignatureBudget`, and a callback that verifies the prehashed signature.
 The callback can call `NativeVerifier::verify_digest` when you enable its
 algorithm, key size, and hash selectors. Check signer authorization,
-extension policy, freshness and scope before using a match. Use the native
-revocation resolver to apply CRL policy to a whole path.
+extension policy, freshness and scope before using a match.
+
+For a whole path, add `x509-crl-resolve` with `x509-crl-index` and
+`x509-path-discover`. Use `x509::revocation::discover` to preserve the path,
+source, anchor and evaluation time. Then call `HeldPath::check_crls` with
+your index and signer policy.
+[Path revocation guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-revocation.md#rust)
 
 ### X.509 extensions
 

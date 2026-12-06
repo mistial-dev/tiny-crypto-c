@@ -327,12 +327,28 @@ pub enum SignerPathSignature<'a> {
     Certificate(&'a SignedMessage<'a>),
 }
 
-#[cfg(tc_cms_signer_path)]
-pub(crate) fn signer_path_provider<F>(verifier: &mut F) -> sys::TC_X509_signature_provider
+#[cfg(any(tc_cms_signer_path, tc_capability = "x509-crl-resolve"))]
+pub(super) mod provider_input {
+    use super::{SignedDigest, SignedMessage};
+
+    /// The original message or precomputed digest supplied for signature verification.
+    pub enum SignatureInput<'a> {
+        /// Signed DER bytes and their encoded algorithm identifier.
+        Message(&'a SignedMessage<'a>),
+        /// Precomputed digest and resolved signature algorithm.
+        Digest(&'a SignedDigest<'a>),
+    }
+}
+
+#[cfg(any(tc_cms_signer_path, tc_capability = "x509-crl-resolve"))]
+use provider_input::SignatureInput;
+
+#[cfg(any(tc_cms_signer_path, tc_capability = "x509-crl-resolve"))]
+pub(crate) fn message_digest_provider<F>(verifier: &mut F) -> sys::TC_X509_signature_provider
 where
-    F: FnMut(SignerPathSignature<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+    F: FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 {
-    unsafe extern "C" fn certificate<F>(
+    unsafe extern "C" fn message<F>(
         context: *mut c_void,
         message: *const sys::TC_bytes,
         count: usize,
@@ -342,19 +358,13 @@ where
         work: *mut usize,
     ) -> sys::TC_X509_signature_result
     where
-        F: FnMut(
-            SignerPathSignature<'_>,
-            &PublicKey<'_>,
-            &mut SignatureBudget,
-        ) -> Result<(), Error>,
+        F: FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
     {
         // Native CMS path search calls the two providers synchronously.
         let verifier = unsafe { &mut *context.cast::<F>() };
         unsafe {
             lend_signed_der(
-                |signed, key, budget| {
-                    verifier(SignerPathSignature::Certificate(signed), key, budget)
-                },
+                |signed, key, budget| verifier(SignatureInput::Message(signed), key, budget),
                 message,
                 count,
                 algorithm,
@@ -365,7 +375,7 @@ where
         }
     }
 
-    unsafe extern "C" fn cms<F>(
+    unsafe extern "C" fn digest<F>(
         context: *mut c_void,
         digest: sys::TC_bytes,
         algorithm: *const sys::TC_signature_algorithm,
@@ -374,16 +384,12 @@ where
         work: *mut usize,
     ) -> sys::TC_X509_signature_result
     where
-        F: FnMut(
-            SignerPathSignature<'_>,
-            &PublicKey<'_>,
-            &mut SignatureBudget,
-        ) -> Result<(), Error>,
+        F: FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
     {
         let verifier = unsafe { &mut *context.cast::<F>() };
         unsafe {
             lend_resolved_digest(
-                |signed, key, budget| verifier(SignerPathSignature::Cms(signed), key, budget),
+                |signed, key, budget| verifier(SignatureInput::Digest(signed), key, budget),
                 digest,
                 algorithm,
                 signature,
@@ -394,8 +400,8 @@ where
     }
 
     sys::TC_X509_signature_provider {
-        verify: Some(certificate::<F>),
-        verify_digest: Some(cms::<F>),
+        verify: Some(message::<F>),
+        verify_digest: Some(digest::<F>),
         context: (verifier as *mut F).cast(),
     }
 }

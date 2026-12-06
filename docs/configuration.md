@@ -262,6 +262,7 @@ Disable the corresponding public switches to keep derivation internal to secure 
 | `TINY_CRYPTO_ENABLE_X509_REVOCATION`                    | OFF         | OFF         | OFF         | ON          | CRL parsing and path revocation                                 |
 | `TINY_CRYPTO_ENABLE_X509_CRL_PREPARE_MEMORY`            | OFF         | OFF         | OFF         | OFF         | Prepare CRL matches and signed digest from a memory buffer      |
 | `TINY_CRYPTO_ENABLE_X509_CRL_INDEX`                     | OFF         | OFF         | OFF         | OFF         | Index DER CRLs in caller-owned records, requires DER and TLV    |
+| `TINY_CRYPTO_ENABLE_X509_CRL_RESOLVE`                   | OFF         | OFF         | OFF         | OFF         | Resolve a path using CRL indexing and X.509 path discovery      |
 | `TINY_CRYPTO_ENABLE_X509_CRL_VERIFY_PREPARED`           | OFF         | OFF         | OFF         | OFF         | Verify a prepared CRL signature under a supplied public key     |
 | `TINY_CRYPTO_ENABLE_X509_CRL_READ`                      | revocation  | revocation  | revocation  | revocation  | The standalone DER CRL reader                                   |
 | `TINY_CRYPTO_ENABLE_X509_CRL_EXTENSIONS`                | revocation  | revocation  | revocation  | revocation  | The standalone DER CRL extension reader                         |

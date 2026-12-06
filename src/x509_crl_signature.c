@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509_crl_source.h>
-#if TC_ENABLE_X509_REVOCATION || TC_ENABLE_X509_CRL_VERIFY_PREPARED
+#if TC_X509_NEEDS_CRL_RESOLVE || TC_ENABLE_X509_CRL_VERIFY_PREPARED
 #include "pki_signature_internal.h"
 #include "pki_status_internal.h"
 #include "x509_crl_internal.h"

@@ -54,6 +54,15 @@ impl<'storage, 'evidence> Index<'storage, 'evidence> {
         self.len == 0
     }
 
+    #[cfg(tc_capability = "x509-crl-resolve")]
+    pub(super) fn native(&self) -> sys::TC_X509_crl_index {
+        sys::TC_X509_crl_index {
+            records: self.records.as_ptr().cast(),
+            count: self.len,
+            other_count: 0,
+        }
+    }
+
     pub fn get(&self, index: usize) -> Option<Record<'_>> {
         let slot = self.records[..self.len].get(index)?;
         // Only successful insertions advance len.

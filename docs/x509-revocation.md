@@ -4,7 +4,10 @@
 
 # X.509 path revocation
 
-Include `<tiny_crypto/x509_revocation.h>` and enable `TINY_CRYPTO_ENABLE_X509_REVOCATION`.
+Include `<tiny_crypto/x509_revocation.h>`. For a CRL-only build, enable
+`TINY_CRYPTO_ENABLE_X509_CRL_RESOLVE`, `TINY_CRYPTO_ENABLE_X509_CRL_INDEX`,
+`TINY_CRYPTO_ENABLE_X509_PATH_DISCOVER`, DER and TLV. The broader
+`TINY_CRYPTO_ENABLE_X509_REVOCATION` profile also provides this API.
 `TC_X509_path_check_revocation` checks CRLs and optional OCSP responses for a validated certificate
 path. The caller validates the path and retrieves certificates, CRLs and OCSP responses. One
 argument check and one storage preflight cover every path member and dependency node. CMS
@@ -56,7 +59,8 @@ most `at + clock_skew_seconds`.
 Set `ocsp.responses` to one DER OCSPResponse span per path member in chain order, and `ocsp.count`
 to the path length. An empty span means no response for that member. `max_responses` and
 `max_certificates` bound each response as in `TC_X509_ocsp_verify_request`. Leave `ocsp` zeroed for
-CRLs only. A build without `TINY_CRYPTO_ENABLE_X509_OCSP` uses CRLs for every member.
+CRLs only. To use responses, enable `TINY_CRYPTO_ENABLE_X509_OCSP_VERIFY` or
+`TINY_CRYPTO_ENABLE_X509_OCSP`.
 [X.509 OCSP](x509-ocsp.md) covers single-response verification and responder authorization.
 
 Each response is verified as by `TC_X509_ocsp_response_verify` against the member's issuer: the
@@ -143,3 +147,33 @@ int accepted = status == TC_TLV_OK && result.status == TC_X509_REVOCATION_GOOD;
 
 Keep the workspace outside a small task stack and serialize calls that share it. The result copies
 dates and status. The path, source and CRL index keep their own buffer lifetimes.
+
+## Rust
+
+Select `x509-crl-resolve`, `x509-crl-index`, and `x509-path-discover`. Supply
+verification callbacks for the algorithms you accept. For the library's
+verifier, select `x509-signature-native-message` and its key and hash
+capabilities. Add the appropriate `x509-crl-prepare-sha*` selectors and
+`x509-signature-native-digest` when using prepared CRLs with that verifier.
+
+1. Use `x509::revocation::discover` with a `CandidateSource` that includes the
+   path and CRL signer candidates. Provide one `CertificateDer` slot per path
+   member, excluding the anchor. The returned `HeldPath` borrows the slots and
+   source bytes and preserves the selected anchor and time. You can reuse the
+   validation and search workspaces immediately.
+1. Build an `x509::crl_index::Index`. Set the `revocation::Options` for CRL
+   freshness, delta behavior and signer validation. Use the held path's time
+   in the signer policy, and leave holder-specific purpose checks out of it.
+1. Call `HeldPath::check_crls` with the validation and search workspaces, a
+   signature budget, and `revocation::Workspace<CRLS, NODES, DEPTH, POLICIES>`.
+   Size those four counts for the CRL index, path and signer dependency nodes,
+   search depth, and validation policy capacity. The verifier handles
+   `x509::SignatureInput::Message` for DER certificates and CRLs, and
+   `SignatureInput::Digest` for prepared CRLs.
+
+`Decision::Good` confirms coverage for the entire path. `Decision::Revoked`
+identifies the member by its zero-based position, counting from the
+anchor-issued member. `Error::Unsupported` includes missing coverage.
+The Rust call uses CRLs for all members. See the
+[PKITS integration test](../bindings/rust/safe/tests/x509_crl_resolve.rs)
+for native verification with DER and prepared CRLs.

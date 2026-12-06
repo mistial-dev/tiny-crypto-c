@@ -255,6 +255,7 @@ fn main() {
             .clone()
             .any(|id| id.starts_with("cms-signer-path-"));
     let crl_verify = enabled("x509-crl-verify-prepared");
+    let crl_resolve = enabled("x509-crl-resolve");
     for (condition, active) in [
         ("tc_cms_verify", cms_verify),
         ("tc_cms_verify_content", cms_verify_content),
@@ -262,7 +263,7 @@ fn main() {
         ("tc_cms_signer_path", cms_signer_path),
         (
             "tc_x509_resolved_digest_callback",
-            cms_verify || crl_verify || cms_signer_path || piv_key_proof,
+            cms_verify || crl_verify || piv_key_proof || cms_signer_path || crl_resolve,
         ),
         (
             "tc_x509_callback",
@@ -286,8 +287,9 @@ fn main() {
                 || key_challenge
                 || cms_verify
                 || crl_verify
+                || piv_key_proof
                 || cms_signer_path
-                || piv_key_proof,
+                || crl_resolve,
         ),
         ("tc_x509_path", path_validation || cms_signer_path),
         ("tc_x509_store_snapshot", enabled("x509-store-snapshot")),

@@ -119,7 +119,7 @@ TC_X509_store_source tc_pki_source_guard_bind(tc_pki_source_guard* guard)
   return guarded;
 }
 
-#if TC_ENABLE_X509_PATH
+#if TC_ENABLE_X509_PATH || TC_X509_NEEDS_CRL_RESOLVE
 static TC_TLV_result tc_pki_anchor_candidate(void* context, size_t index, size_t* work,
                                              TC_bytes* out)
 {

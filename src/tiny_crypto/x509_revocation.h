@@ -3,7 +3,7 @@
 /* Revocation checking for a validated path from CRLs and OCSP responses.
  * The status and time types are shared with x509_ocsp.h.
  * Standards: RFC 5280 sections 5 and 6.3, RFC 6960.
- * Configuration: TC_ENABLE_X509_REVOCATION, with OCSP evidence from
+ * Configuration: TC_ENABLE_X509_CRL_RESOLVE or TC_ENABLE_X509_REVOCATION, with OCSP evidence from
  * TC_ENABLE_X509_OCSP_VERIFY or TC_ENABLE_X509_OCSP.
  * Limitations: CMS and credential validation use CRL evidence only.
  * Contracts: docs/api.md, including its size_t work units.
@@ -108,7 +108,7 @@ typedef struct {
   TC_X509_crl_evidence evidence;
 } TC_X509_revocation_report;
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_RESOLVE
 /* Check a previously validated path, anchor-issued first, anchor excluded.
  * Keep the selected anchor, time, CRL index and source snapshot fixed. Source
  * candidates supply CRL signers, their paths and OCSP delegates. signer_policy

@@ -96,7 +96,7 @@
 #if TC_X509_NEEDS_CRL_PREPARE
 #include <tiny_crypto/x509_crl_source.h>
 #endif
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_RESOLVE
 #include <tiny_crypto/x509_revocation.h>
 #endif
 #if TC_X509_NEEDS_OCSP_PARSE || TC_ENABLE_X509_OCSP_REQUEST || TC_X509_NEEDS_OCSP_REQUEST_ENCODE

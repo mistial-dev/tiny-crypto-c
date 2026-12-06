@@ -4,7 +4,7 @@
  * Authenticating a selected CRL: signer path, signature, cRLSign usage, and
  * applying the CRL to a certificate (RFC 5280 section 6.3.3). */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_RESOLVE
 #include "x509_signature_internal.h"
 #include "x509_key_internal.h"
 #include "x509_crl_internal.h"
@@ -14,6 +14,7 @@
 #include "pki_internal.h"
 #include "pki_budget_internal.h"
 #include "x509_time_internal.h"
+#include "pki_names_internal.h"
 #include <string.h>
 
 /* Build the signer's path through restricted, requiring cRLSign, and report
@@ -82,10 +83,10 @@ static TC_TLV_result crl_signer_is_anchor(const TC_X509_certificate* signer,
   if (result != TC_TLV_OK || !equal)
     return result;
   const TC_X509_path_options* options = trust->options;
-  result = TC_X509_name_equal(signer->subject, anchor.trust.name, &options->parsing,
+  result = tc_x509_name_equal(signer->subject, anchor.trust.name, &options->parsing,
                               &trust->validation->names, work, &equal);
   if (result == TC_TLV_OK && equal)
-    result = TC_X509_name_equal(signer->subject, signer->issuer, &options->parsing,
+    result = tc_x509_name_equal(signer->subject, signer->issuer, &options->parsing,
                                 &trust->validation->names, work, &self_issued);
   if (result == TC_TLV_OK && equal && !self_issued)
     result = tc_x509_time_window(&options->at, options->clock_skew_seconds, &signer->not_before,
@@ -168,7 +169,7 @@ TC_X509_signature_result tc_x509_crl_anchor_check(const TC_X509_crl* crl,
   if (!provider || (crl->prepared ? !provider->verify_digest : !provider->verify))
     return TC_X509_SIGNATURE_UNSUPPORTED;
   TC_TLV_result result =
-      TC_X509_name_equal(crl->issuer, anchor->name, limits, names, work, &matched);
+      tc_x509_name_equal(crl->issuer, anchor->name, limits, names, work, &matched);
   if (result != TC_TLV_OK)
     return tc_pki_signature_error(result);
   if (!matched)
@@ -192,7 +193,7 @@ TC_TLV_result tc_x509_crl_signer_key(const TC_X509_crl* crl, const TC_X509_certi
   int accepted;
   if (!crl || !signer || !limits || !names || !work || !key)
     return TC_TLV_ARGUMENT;
-  result = TC_X509_name_equal(crl->issuer, signer->subject, limits, names, work, &accepted);
+  result = tc_x509_name_equal(crl->issuer, signer->subject, limits, names, work, &accepted);
   if (result != TC_TLV_OK)
     return result;
   if (!accepted)

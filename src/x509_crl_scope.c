@@ -7,7 +7,7 @@
 #include "pki_internal.h"
 #include "x509_time_internal.h"
 #include "der_internal.h"
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_RESOLVE
 #include "x509_revocation_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_spans_internal.h"
@@ -651,7 +651,7 @@ TC_TLV_result tc_x509_crl_candidate_matches(const TC_X509_crl* crl,
     return TC_TLV_ARGUMENT;
   int accepted;
   TC_TLV_result result =
-      TC_X509_name_equal(crl->issuer, candidate->subject, limits, names, tree->work, &accepted);
+      tc_x509_name_equal(crl->issuer, candidate->subject, limits, names, tree->work, &accepted);
   if (result != TC_TLV_OK)
     return result;
   if (accepted && (extensions->present & TC_X509_CRL_EXT_AUTHORITY)) {

@@ -127,7 +127,7 @@ TC_TLV_result tc_x509_time_window(const TC_X509_time* at, uint32_t skew_seconds,
 
 #endif
 
-#if TC_ENABLE_X509 || TC_ENABLE_X509_OCSP_VERIFY
+#if TC_ENABLE_X509 || TC_ENABLE_X509_OCSP_VERIFY || TC_X509_NEEDS_CRL_RESOLVE
 TC_TLV_result tc_x509_freshness_at(const TC_X509_revocation_time* time,
                                    const TC_X509_time* this_update, const TC_X509_time* next_update,
                                    tc_x509_freshness* out)

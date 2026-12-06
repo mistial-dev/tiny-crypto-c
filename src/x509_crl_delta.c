@@ -4,7 +4,7 @@
  * CRL selection within one scope: signature cache, delta pairing, the
  * effective and latest CRL, and scope evaluation (RFC 5280 section 6.3). */
 #include <tiny_crypto/x509.h>
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_RESOLVE
 #include "x509_time_internal.h"
 #include "x509_revocation_internal.h"
 #include "pki_storage_internal.h"

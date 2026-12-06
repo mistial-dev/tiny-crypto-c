@@ -5,8 +5,9 @@ use super::VerificationPolicy;
 use crate::{
     span, status,
     x509::{
+        message_digest_provider,
         path::{discover::decode_discovered_path, PathOptions, PathWorkspace},
-        signer_path_provider, PublicKey, SignatureBudget,
+        PublicKey, SignatureBudget, SignatureInput,
     },
     Error,
 };
@@ -27,7 +28,7 @@ pub struct SignerPathRequest<'input> {
     pub content_type_oid: &'input [u8],
     /// Digest of the original content using the signer's digest algorithm.
     pub digest: &'input [u8],
-    /// The optional encoded [0] CertificateSet, including its header.
+    /// The optional encoded `[0]` CertificateSet, including its header.
     pub certificates: Option<&'input [u8]>,
     /// Restrict the signer match to this certificate. The other candidates may
     /// still supply its issuers.
@@ -108,8 +109,16 @@ pub fn validate_prehashed<'input, 'scratch, const PATH: usize, const CANDIDATES:
     status(unsafe { sys::tc_x509_store_array_source(&array, native_source.as_mut_ptr()) })?;
     // The source borrows a stack descriptor for this synchronous search.
     let native_source = unsafe { native_source.assume_init() };
+    let mut verify =
+        |input: SignatureInput<'_>, key: &PublicKey<'_>, budget: &mut SignatureBudget| {
+            let input = match input {
+                SignatureInput::Message(message) => SignerPathSignature::Certificate(message),
+                SignatureInput::Digest(digest) => SignerPathSignature::Cms(digest),
+            };
+            verify(input, key, budget)
+        };
     let native_options = sys::TC_CMS_path_options {
-        path: options.path.native(signer_path_provider(&mut verify)),
+        path: options.path.native(message_digest_provider(&mut verify)),
         max_candidates: options.max_candidates,
         max_candidate_bytes: options.max_candidate_bytes,
         verification: policy,

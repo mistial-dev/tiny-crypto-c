@@ -190,7 +190,7 @@ TC_TLV_result tc_x509_name_next_attribute(TC_TLV_reader* reader, size_t* work,
 {
   TC_TLV_element element;
   TC_TLV_result result;
-#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_PREPARE
+#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_ENTRIES
   if (tree)
     return tc_pki_tree_attribute(reader, tree, attribute);
 #else
@@ -262,7 +262,7 @@ static TC_TLV_result prepare(const TC_X509_name_attribute* attribute, TC_TLV_pro
   size_t i;
   if (!rule)
     return TC_TLV_UNSUPPORTED;
-#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_PREPARE
+#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_ENTRIES
   result = tree ? tc_pki_tree_read(attribute->value, profile, bounds, tree, &value)
                 : tc_tlv_read_definite(attribute->value, profile, &limits, &value);
 #else
@@ -455,7 +455,7 @@ static TC_TLV_result open_name(TC_bytes input, TC_TLV_profile profile, const TC_
                                size_t* work, const tc_pki_tree_workspace* tree,
                                TC_TLV_reader* reader)
 {
-#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_PREPARE
+#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_ENTRIES
   TC_TLV_result result;
   if (tree) {
     result = tc_pki_tree_name(input, profile, limits, tree);
@@ -473,7 +473,7 @@ static TC_TLV_result open_name(TC_bytes input, TC_TLV_profile profile, const TC_
 static TC_TLV_result next_rdn(TC_TLV_reader* reader, const tc_pki_tree_workspace* tree,
                               TC_bytes* out)
 {
-#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_PREPARE
+#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_ENTRIES
   TC_TLV_element element;
   TC_TLV_result result;
   if (tree) {
@@ -550,7 +550,7 @@ static TC_TLV_result match(const name_compare* compare, TC_bytes left, TC_bytes 
   if (!tc_internal_writes_disjoint(writes, sizeof writes / sizeof *writes, inputs,
                                    sizeof inputs / sizeof *inputs))
     return TC_TLV_ARGUMENT;
-#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_PREPARE
+#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_ENTRIES
   if (left_rdn.length) {
     result = tc_pki_rdn_contents_check(left_rdn, limits, tree);
     if (result != TC_TLV_OK)
@@ -655,7 +655,7 @@ TC_TLV_result tc_pki_name_equal(TC_bytes left, TC_TLV_profile left_profile, TC_b
 }
 #endif
 
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_RESOLVE
 TC_TLV_result tc_pki_name_appended_equal(TC_bytes left, TC_bytes left_rdn, TC_bytes right,
                                          TC_bytes right_rdn, const TC_TLV_limits* limits,
                                          const TC_X509_name_workspace* workspace,

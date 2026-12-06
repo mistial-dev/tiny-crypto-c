@@ -44,6 +44,9 @@ pub mod crl_index;
 #[cfg(tc_x509_crl_prepare)]
 #[path = "x509/crl/prepare.rs"]
 pub mod crl_preparation;
+#[cfg(tc_capability = "x509-crl-resolve")]
+#[path = "x509/crl/resolve.rs"]
+pub mod revocation;
 #[cfg(tc_capability = "x509-crl-extensions")]
 pub use crl_extensions::*;
 #[cfg(any(
@@ -112,6 +115,12 @@ pub use oid::OidWorkspace;
     tc_cms_verify
 ))]
 mod signature;
+#[cfg(tc_cms_signer_path)]
+pub(crate) use signature::message_digest_provider;
+#[cfg(all(tc_cms_signer_path, not(tc_capability = "x509-crl-resolve")))]
+pub(crate) use signature::provider_input::SignatureInput;
+#[cfg(tc_capability = "x509-crl-resolve")]
+pub use signature::provider_input::SignatureInput;
 #[cfg(any(
     tc_cms_verify,
     tc_capability = "x509-crl-verify-prepared",
@@ -120,8 +129,6 @@ mod signature;
 pub(crate) use signature::resolved_digest_provider;
 #[cfg(tc_piv_cvc_verify)]
 pub(crate) use signature::signed_der_provider;
-#[cfg(tc_cms_signer_path)]
-pub(crate) use signature::signer_path_provider;
 #[cfg(any(
     tc_x509_signature,
     tc_x509_path,

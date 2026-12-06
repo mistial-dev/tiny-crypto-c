@@ -5,11 +5,11 @@
  * certificate issuers and prepared lookups. */
 #include <tiny_crypto/common.h>
 #include "tlv_internal.h"
-#if TC_X509_NEEDS_CRL_PREPARE
+#if TC_X509_NEEDS_CRL_ENTRIES
 #include "x509_crl_internal.h"
 #include "pki_names_internal.h"
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_RESOLVE
 static TC_TLV_result crl_prepared_find(const TC_X509_crl_prepared* prepared,
                                        const TC_X509_certificate* certificate, size_t* work,
                                        TC_X509_crl_match* out)
@@ -164,7 +164,7 @@ TC_TLV_result tc_x509_crl_match_update(const tc_x509_crl_revoked_entry* entry,
   return TC_TLV_OK;
 }
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_RESOLVE
 TC_TLV_result tc_x509_crl_revoked_init(const TC_X509_crl* crl,
                                        const TC_X509_crl_extensions* extensions,
                                        const TC_TLV_limits* limits,
@@ -230,7 +230,7 @@ TC_TLV_result tc_x509_crl_entry_resolve(const tc_x509_crl_entry* entry,
   return TC_TLV_OK;
 }
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_RESOLVE
 TC_TLV_result tc_x509_crl_revoked_next(tc_x509_crl_revoked_reader* reader,
                                        const tc_pki_tree_workspace* tree, TC_bytes* oids,
                                        size_t capacity, tc_x509_crl_revoked_entry* out)

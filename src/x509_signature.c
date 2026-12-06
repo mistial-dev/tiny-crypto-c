@@ -68,7 +68,7 @@ static TC_X509_signature_result signature_prepare(const TC_bytes* data, size_t d
 }
 
 #if TC_ENABLE_X509 || TC_X509_SIG_SELECTED(DIGEST) || TC_ENABLE_KEY_CHALLENGE ||                   \
-    TC_CMS_NEEDS_VERIFY || TC_ENABLE_X509_CRL_VERIFY_PREPARED
+    TC_CMS_NEEDS_VERIFY || TC_ENABLE_X509_CRL_VERIFY_PREPARED || TC_X509_NEEDS_CRL_RESOLVE
 TC_X509_signature_result
 tc_x509_signature_verify_digest(TC_bytes digest, const TC_signature_algorithm* algorithm,
                                 TC_bytes signature, const TC_X509_public_key* issuer_key,
