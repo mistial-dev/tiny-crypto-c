@@ -27,27 +27,47 @@ const LIMITS: GenerationLimits = GenerationLimits {
 fn modulus_selection() {
     use tiny_crypto_c_sys as sys;
 
-    for (width, enabled) in [
-        (1024, cfg!(tc_capability = "rsa1024-keygen")),
-        (2048, cfg!(tc_capability = "rsa2048-keygen")),
-        (3072, cfg!(tc_capability = "rsa3072-keygen")),
-        (4096, cfg!(tc_capability = "rsa4096-keygen")),
-    ] {
+    let profiles = [
+        (
+            1024,
+            cfg!(tc_capability = "rsa1024-keygen"),
+            cfg!(tc_rsa_pss_public = "1024"),
+        ),
+        (
+            2048,
+            cfg!(tc_capability = "rsa2048-keygen"),
+            cfg!(tc_rsa_pss_public = "2048"),
+        ),
+        (
+            3072,
+            cfg!(tc_capability = "rsa3072-keygen"),
+            cfg!(tc_rsa_pss_public = "3072"),
+        ),
+        (
+            4096,
+            cfg!(tc_capability = "rsa4096-keygen"),
+            cfg!(tc_rsa_pss_public = "4096"),
+        ),
+    ];
+    for (width, keygen_enabled, pss_verify_enabled) in profiles {
         // Sizing queries do not read storage or retain a pointer.
         let words = unsafe {
             sys::TC_RSA_workspace_words(sys::TC_RSA_operation_TC_RSA_OPERATION_KEYGEN, width)
         };
         let work = unsafe { sys::TC_RSA_keygen_step_work(width) };
-        assert_eq!(words != 0, enabled, "RSA-{width} workspace");
-        assert_eq!(work != 0, enabled, "RSA-{width} work");
-        #[cfg(not(tc_rsa_verify_v15))]
-        assert_eq!(
-            unsafe {
+        assert_eq!(words != 0, keygen_enabled, "RSA-{width} workspace");
+        assert_eq!(work != 0, keygen_enabled, "RSA-{width} work");
+        // v1.5 verification has its own width and digest checks in rsa_v15_verify.rs.
+        if !cfg!(tc_rsa_verify_v15) {
+            let verify_words = unsafe {
                 sys::TC_RSA_workspace_words(sys::TC_RSA_operation_TC_RSA_OPERATION_VERIFY, width)
-            },
-            0,
-            "RSA-{width} verification is outside the keygen profile",
-        );
+            };
+            assert_eq!(
+                verify_words != 0,
+                pss_verify_enabled,
+                "RSA-{width} verification workspace"
+            );
+        }
     }
 }
 fn multiply(p: &[u8], q: &[u8]) -> Vec<u8> {

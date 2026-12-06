@@ -20,8 +20,31 @@ def archive_symbols(features, profile=None):
         env=environment,
         text=True,
     )
+    return archive_symbols_from_messages(map(json.loads, messages.splitlines()))
+
+
+def tested_archive_symbols(features, test, *test_args, profile=None):
+    environment = dict(os.environ)
+    if profile is not None:
+        environment["TINY_CRYPTO_CONFIG"] = str(profile)
+    result = subprocess.run(
+        ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--features", features,
+         "--test", test, "--message-format=json-render-diagnostics", *test_args],
+        env=environment, stdout=subprocess.PIPE, text=True,
+    )
+    messages = []
+    for line in result.stdout.splitlines():
+        if line.startswith('{"reason":'):
+            messages.append(json.loads(line))
+        else:
+            print(line)
+    result.check_returncode()
+    return archive_symbols_from_messages(messages)
+
+
+def archive_symbols_from_messages(messages):
     native_builds = [
-        item for item in map(json.loads, messages.splitlines())
+        item for item in messages
         if item["reason"] == "build-script-executed" and "tiny-crypto-c-sys" in item["package_id"]
     ]
     (native,) = native_builds
@@ -41,6 +64,34 @@ def public_symbols(symbols):
 def assert_symbols(features, actual, expected):
     if actual != expected:
         raise SystemExit(f"{features}: extra {actual - expected}, missing {expected - actual}")
+
+
+def check_rsa_keygen_archives():
+    keygen_exports = {
+        "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported", "TC_RSA_workspace_words",
+        "TC_RSA_keygen_init", "TC_RSA_keygen_step", "TC_RSA_keygen_step_work", "TC_RSA_keygen_clear",
+    }
+    pss_verify_exports = {"TC_RSA_encode_pss_work", "TC_RSA_public_work", "TC_RSA_verify_pss_digest"}
+    generation = {"tc_mp_miller_rabin_prepare", "tc_rsa_factors_far_apart"}
+    verification = {"tc_rsa_public_operation", "tc_rsa_pss_check"}
+    unrelated = {
+        "tc_rsa_private_operation_magnitude", "tc_rsa_crt_private_operation", "tc_rsa_pss_encode",
+        "tc_rsa_oaep_encode", "tc_rsa_oaep_decode",
+    }
+    with TemporaryDirectory(prefix="tc-rsa-keygen-archive-") as directory:
+        profile = Path(directory) / "profile.toml"
+        for keygen_width, verify_width in [(1024, 4096), (2048, 1024), (3072, 2048), (4096, 3072)]:
+            keygen = f"rsa{keygen_width}-keygen"
+            verify = f"rsa{verify_width}-pss-verify-sha256-mgf1-sha256"
+            for selected, exports, expected in [
+                ([keygen], keygen_exports, generation),
+                ([keygen, verify], keygen_exports | pss_verify_exports, generation | verification),
+            ]:
+                print(", ".join(selected), flush=True)
+                profile.write_text(f"schema = 1\nselect = {json.dumps(selected)}\n")
+                symbols = tested_archive_symbols("", "rsa_keygen", "modulus_selection", profile=profile)
+                assert_symbols(selected, public_symbols(symbols), exports)
+                assert_symbols(selected, symbols & (generation | verification | unrelated), expected)
 
 
 def main():
@@ -82,6 +133,8 @@ def main():
             forbidden.update(("tc_mac_cbc_block", "tc_mac_cbc_update", "tc_mac_cbc_pad"))
         if forbidden & symbols:
             raise SystemExit(f"{features}: archive contains {forbidden & symbols}")
+
+    check_rsa_keygen_archives()
 
     features = "rsa2048-raw-public"
     symbols = archive_symbols(features)
