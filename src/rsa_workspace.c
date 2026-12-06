@@ -22,7 +22,9 @@ size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits)
     return TC_RSA_VERIFY_MASK & tc_rsa_modulus_mask(bits / 8) ? TC_RSA_VERIFY_WORKSPACE_WORDS(bits)
                                                               : 0;
   case TC_RSA_OPERATION_ENCRYPT:
-    return TC_RSA_ENABLE_USE ? TC_RSA_ENCRYPT_WORKSPACE_WORDS(bits) : 0;
+    return (TC_RSA_ENABLE_USE || (TC_RSA_OAEP_ENCRYPT_MASK & tc_rsa_modulus_mask(bits / 8)))
+               ? TC_RSA_ENCRYPT_WORKSPACE_WORDS(bits)
+               : 0;
   case TC_RSA_OPERATION_RAW_PUBLIC:
     return TC_RSA_RAW_PUBLIC_MASK & tc_rsa_modulus_mask(bits / 8)
                ? TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(bits)
@@ -37,7 +39,9 @@ size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits)
     return (TC_RSA_SIGN_MASK & tc_rsa_modulus_mask(bits / 8)) ? TC_RSA_SIGN_WORKSPACE_WORDS(bits)
                                                               : 0;
   case TC_RSA_OPERATION_DECRYPT:
-    return TC_RSA_ENABLE_USE ? TC_RSA_DECRYPT_WORKSPACE_WORDS(bits) : 0;
+    return (TC_RSA_ENABLE_USE || (TC_RSA_OAEP_DECRYPT_MASK & tc_rsa_modulus_mask(bits / 8)))
+               ? TC_RSA_DECRYPT_WORKSPACE_WORDS(bits)
+               : 0;
   case TC_RSA_OPERATION_RAW_PRIVATE:
     return TC_RSA_RAW_PRIVATE_MASK & tc_rsa_modulus_mask(bits / 8)
                ? TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(bits)
@@ -81,7 +85,7 @@ uint32_t TC_RSA_private_work(const TC_RSA_private_key* key, size_t attempts)
 
 #endif
 
-#if TC_RSA_SIGN_MASK || TC_RSA_KEY_INSPECTION_MASK
+#if TC_RSA_SIGN_MASK || TC_RSA_OAEP_DECRYPT_MASK || TC_RSA_KEY_INSPECTION_MASK
 /* Narrow a factor or CRT value to the half-modulus width by dropping its
  * leading octets, which must all be zero. Returns 0 for an empty field, one
  * longer than the modulus, or a value wider than length / 2 octets. The
@@ -209,7 +213,7 @@ void tc_rsa_storage_public_key(tc_rsa_storage* storage, const TC_RSA_public_key*
   tc_rsa_storage_required(storage, key->exponent);
 }
 
-#if TC_RSA_SIGN_MASK || TC_RSA_KEY_INSPECTION_MASK
+#if TC_RSA_SIGN_MASK || TC_RSA_OAEP_DECRYPT_MASK || TC_RSA_KEY_INSPECTION_MASK
 void tc_rsa_storage_private_key(tc_rsa_storage* storage, const TC_RSA_private_key* key)
 {
   tc_rsa_storage_input(storage, key, sizeof *key);

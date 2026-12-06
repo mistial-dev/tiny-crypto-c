@@ -351,6 +351,12 @@ budgets four blinding attempts.
 
 ## OAEP encryption
 
+In a narrow build, set `TINY_CRYPTO_RSA_OAEP_ENCRYPT_2048_PAIRS` to a pair such
+as `sha256-mgf1-sha384`. Enable both hash implementations. The decryption
+options are `TINY_CRYPTO_RSA_OAEP_DECRYPT_FULL_2048_PAIRS` and
+`TINY_CRYPTO_RSA_OAEP_DECRYPT_CRT_2048_PAIRS`. Each width has its own pair
+list. RSA-1024 can use SHA-512 for MGF1 with a shorter message hash.
+
 `TC_RSA_encrypt_oaep` follows
 [RFC 8017, section 7.1.1](https://www.rfc-editor.org/rfc/rfc8017.html#section-7.1.1) with
 `TC_RSA_oaep_options` holding the message hash, MGF hash and borrowed label, both hashes enabled.

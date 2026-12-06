@@ -304,7 +304,7 @@ TC_CPP_NODISCARD inline rsa_result rsa_verify_pss_prepared(const rsa_prepared_pu
 }
 #endif
 
-#if TC_RSA_ENABLE_USE
+#if TC_RSA_ENABLE_USE || TC_RSA_OAEP_MASK
 TC_CPP_NODISCARD inline uint32_t rsa_oaep_work(const rsa_oaep_options& options,
                                                size_t modulus_bytes) noexcept
 {
@@ -323,7 +323,7 @@ TC_CPP_NODISCARD inline rsa_result rsa_sign_pss_digest(const rsa_private_key& ke
 }
 #endif
 
-#if TC_RSA_ENABLE_USE
+#if TC_RSA_ENABLE_USE || TC_RSA_OAEP_ENCRYPT_MASK
 TC_CPP_NODISCARD inline rsa_result rsa_encrypt_oaep(const rsa_public_key& key,
                                                     const rsa_oaep_options& options,
                                                     bytes plaintext, const rsa_workspace& workspace,
@@ -332,7 +332,9 @@ TC_CPP_NODISCARD inline rsa_result rsa_encrypt_oaep(const rsa_public_key& key,
 {
   return ::TC_RSA_encrypt_oaep(&key, &options, plaintext, ciphertext, &workspace, &execution);
 }
+#endif
 
+#if TC_RSA_ENABLE_USE || TC_RSA_OAEP_DECRYPT_MASK
 TC_CPP_NODISCARD inline rsa_result
 rsa_decrypt_oaep(const rsa_private_key& key, const rsa_oaep_options& options, bytes ciphertext,
                  const rsa_workspace& workspace, buffer plaintext, size_t& plaintext_length,

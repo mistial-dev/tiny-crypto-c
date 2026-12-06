@@ -521,7 +521,7 @@ cleanup:
 
 #endif
 
-#if TC_RSA_SIGN_MASK || TC_RSA_ENABLE_USE
+#if TC_RSA_SIGN_MASK || TC_RSA_OAEP_DECRYPT_MASK || TC_RSA_ENABLE_USE
 TC_RSA_result tc_rsa_private_apply(const tc_rsa_private_view* key, const uint8_t* input,
                                    uint8_t* output, const tc_rsa_random* rng, tc_mp_scratch scratch,
                                    uint32_t* work)

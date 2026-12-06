@@ -435,11 +435,14 @@ TC_RSA_result TC_RSA_encode_pss_digest(const TC_RSA_pss_options* options, TC_byt
                                        TC_bytes salt, TC_buffer encoded, TC_work_budget* work);
 #endif
 
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
+#if TC_RSA_ENABLE_USE || TC_RSA_OAEP_MASK
 /* EME-OAEP encoding or decoding with both MGF1 masks: modulus_bytes +
  * label length + 1, then D + ceil(D/G)*(H + 5) and H + ceil(H/G)*(D + 5)
  * for message-hash length H, MGF-hash length G and D = modulus_bytes - H - 1. */
 uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_bytes);
+#endif
+
+#if TC_RSA_ENABLE_USE || TC_RSA_OAEP_ENCRYPT_MASK
 /* RSAES-OAEP encryption (RFC 8017 section 7.1.1) with explicit message and
  * MGF hashes, both enabled. An empty label is {NULL, 0}. ciphertext.capacity
  * is at least k, and exactly k bytes are written, only on TC_RSA_OK. The RNG
@@ -460,7 +463,9 @@ uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_byt
 TC_RSA_result TC_RSA_encrypt_oaep(const TC_RSA_public_key* key, const TC_RSA_oaep_options* options,
                                   TC_bytes plaintext, TC_buffer ciphertext,
                                   const TC_RSA_workspace* workspace, TC_RSA_execution* execution);
+#endif
 
+#if TC_RSA_ENABLE_USE || TC_RSA_OAEP_DECRYPT_MASK
 /* RSAES-OAEP decryption (RFC 8017 section 7.1.2) with a validated, unchanged
  * private key and explicit hashes, both enabled. Label bytes are borrowed,
  * and {NULL, 0} selects an empty label. plaintext_length is an aligned

@@ -3,7 +3,7 @@
  *
  * MGF1 mask generation and work sizing. */
 #include <tiny_crypto/rsa.h>
-#if TC_ENABLE_RSA && (TC_RSA_ENABLE_USE || TC_RSA_PSS_MASK)
+#if TC_ENABLE_RSA && (TC_RSA_ENABLE_USE || TC_RSA_PSS_MASK || TC_RSA_OAEP_MASK)
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #include "rsa_internal.h"
 #include "rsa_padding_internal.h"

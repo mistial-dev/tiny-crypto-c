@@ -688,6 +688,112 @@
   (TC_RSA_HASH_PAIRS_FOR(operation, 1024, 1) | TC_RSA_HASH_PAIRS_FOR(operation, 2048, 2) |         \
    TC_RSA_HASH_PAIRS_FOR(operation, 3072, 4) | TC_RSA_HASH_PAIRS_FOR(operation, 4096, 8))
 
+/* RSA-1024 has no room for the two SHA-512 digests and framing bytes.
+ * Preserve the unrestricted profile's runtime parameter validation. */
+#ifndef TC_RSA_OAEP_ENCRYPT_1024_PAIRS
+#define TC_RSA_OAEP_ENCRYPT_1024_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_OAEP_ENCRYPT_2048_PAIRS
+#define TC_RSA_OAEP_ENCRYPT_2048_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_OAEP_ENCRYPT_3072_PAIRS
+#define TC_RSA_OAEP_ENCRYPT_3072_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_OAEP_ENCRYPT_4096_PAIRS
+#define TC_RSA_OAEP_ENCRYPT_4096_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#if TC_RSA_OAEP_ENCRYPT_1024_PAIRS < 0 || TC_RSA_OAEP_ENCRYPT_1024_PAIRS > TC_RSA_HASH_PAIR_ALL || \
+    TC_RSA_OAEP_ENCRYPT_2048_PAIRS < 0 || TC_RSA_OAEP_ENCRYPT_2048_PAIRS > TC_RSA_HASH_PAIR_ALL || \
+    TC_RSA_OAEP_ENCRYPT_3072_PAIRS < 0 || TC_RSA_OAEP_ENCRYPT_3072_PAIRS > TC_RSA_HASH_PAIR_ALL || \
+    TC_RSA_OAEP_ENCRYPT_4096_PAIRS < 0 || TC_RSA_OAEP_ENCRYPT_4096_PAIRS > TC_RSA_HASH_PAIR_ALL
+#error "Invalid OAEP ENCRYPT hash-pair mask"
+#endif
+#define TC_RSA_OAEP_ENCRYPT_MASK TC_RSA_HASH_PAIR_WIDTHS(OAEP_ENCRYPT)
+#if TC_RSA_OAEP_ENCRYPT_MASK & ~TC_RSA_ENABLED_WIDTHS
+#error "RSA OAEP ENCRYPT selects a disabled modulus width"
+#endif
+#if TC_RSA_HASH_PAIRS_ALL_WIDTHS(OAEP_ENCRYPT) & ~TC_RSA_HASH_PAIRS_AVAILABLE
+#error "RSA OAEP ENCRYPT selects a disabled hash"
+#endif
+
+#if TC_RSA_ENABLE_1024 && TC_RSA_OAEP_ENCRYPT_1024_PAIRS != TC_RSA_HASH_PAIR_ALL &&                \
+    (TC_RSA_OAEP_ENCRYPT_1024_PAIRS & (31UL << 20))
+#error "RSA-1024 OAEP requires a message digest shorter than SHA-512"
+#endif
+
+#ifndef TC_RSA_OAEP_DECRYPT_FULL_1024_PAIRS
+#define TC_RSA_OAEP_DECRYPT_FULL_1024_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_OAEP_DECRYPT_FULL_2048_PAIRS
+#define TC_RSA_OAEP_DECRYPT_FULL_2048_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_OAEP_DECRYPT_FULL_3072_PAIRS
+#define TC_RSA_OAEP_DECRYPT_FULL_3072_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_OAEP_DECRYPT_FULL_4096_PAIRS
+#define TC_RSA_OAEP_DECRYPT_FULL_4096_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#if TC_RSA_OAEP_DECRYPT_FULL_1024_PAIRS < 0 ||                                                     \
+    TC_RSA_OAEP_DECRYPT_FULL_1024_PAIRS > TC_RSA_HASH_PAIR_ALL ||                                  \
+    TC_RSA_OAEP_DECRYPT_FULL_2048_PAIRS < 0 ||                                                     \
+    TC_RSA_OAEP_DECRYPT_FULL_2048_PAIRS > TC_RSA_HASH_PAIR_ALL ||                                  \
+    TC_RSA_OAEP_DECRYPT_FULL_3072_PAIRS < 0 ||                                                     \
+    TC_RSA_OAEP_DECRYPT_FULL_3072_PAIRS > TC_RSA_HASH_PAIR_ALL ||                                  \
+    TC_RSA_OAEP_DECRYPT_FULL_4096_PAIRS < 0 ||                                                     \
+    TC_RSA_OAEP_DECRYPT_FULL_4096_PAIRS > TC_RSA_HASH_PAIR_ALL
+#error "Invalid OAEP DECRYPT FULL hash-pair mask"
+#endif
+#define TC_RSA_OAEP_DECRYPT_FULL_MASK TC_RSA_HASH_PAIR_WIDTHS(OAEP_DECRYPT_FULL)
+#if TC_RSA_OAEP_DECRYPT_FULL_MASK & ~TC_RSA_ENABLED_WIDTHS
+#error "RSA OAEP DECRYPT FULL selects a disabled modulus width"
+#endif
+#if TC_RSA_HASH_PAIRS_ALL_WIDTHS(OAEP_DECRYPT_FULL) & ~TC_RSA_HASH_PAIRS_AVAILABLE
+#error "RSA OAEP DECRYPT FULL selects a disabled hash"
+#endif
+
+#if TC_RSA_ENABLE_1024 && TC_RSA_OAEP_DECRYPT_FULL_1024_PAIRS != TC_RSA_HASH_PAIR_ALL &&           \
+    (TC_RSA_OAEP_DECRYPT_FULL_1024_PAIRS & (31UL << 20))
+#error "RSA-1024 OAEP requires a message digest shorter than SHA-512"
+#endif
+
+#ifndef TC_RSA_OAEP_DECRYPT_CRT_1024_PAIRS
+#define TC_RSA_OAEP_DECRYPT_CRT_1024_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_OAEP_DECRYPT_CRT_2048_PAIRS
+#define TC_RSA_OAEP_DECRYPT_CRT_2048_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_OAEP_DECRYPT_CRT_3072_PAIRS
+#define TC_RSA_OAEP_DECRYPT_CRT_3072_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_OAEP_DECRYPT_CRT_4096_PAIRS
+#define TC_RSA_OAEP_DECRYPT_CRT_4096_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#if TC_RSA_OAEP_DECRYPT_CRT_1024_PAIRS < 0 ||                                                      \
+    TC_RSA_OAEP_DECRYPT_CRT_1024_PAIRS > TC_RSA_HASH_PAIR_ALL ||                                   \
+    TC_RSA_OAEP_DECRYPT_CRT_2048_PAIRS < 0 ||                                                      \
+    TC_RSA_OAEP_DECRYPT_CRT_2048_PAIRS > TC_RSA_HASH_PAIR_ALL ||                                   \
+    TC_RSA_OAEP_DECRYPT_CRT_3072_PAIRS < 0 ||                                                      \
+    TC_RSA_OAEP_DECRYPT_CRT_3072_PAIRS > TC_RSA_HASH_PAIR_ALL ||                                   \
+    TC_RSA_OAEP_DECRYPT_CRT_4096_PAIRS < 0 ||                                                      \
+    TC_RSA_OAEP_DECRYPT_CRT_4096_PAIRS > TC_RSA_HASH_PAIR_ALL
+#error "Invalid OAEP DECRYPT CRT hash-pair mask"
+#endif
+#define TC_RSA_OAEP_DECRYPT_CRT_MASK TC_RSA_HASH_PAIR_WIDTHS(OAEP_DECRYPT_CRT)
+#if TC_RSA_OAEP_DECRYPT_CRT_MASK & ~TC_RSA_ENABLED_WIDTHS
+#error "RSA OAEP DECRYPT CRT selects a disabled modulus width"
+#endif
+#if TC_RSA_HASH_PAIRS_ALL_WIDTHS(OAEP_DECRYPT_CRT) & ~TC_RSA_HASH_PAIRS_AVAILABLE
+#error "RSA OAEP DECRYPT CRT selects a disabled hash"
+#endif
+
+#if TC_RSA_ENABLE_1024 && TC_RSA_OAEP_DECRYPT_CRT_1024_PAIRS != TC_RSA_HASH_PAIR_ALL &&            \
+    (TC_RSA_OAEP_DECRYPT_CRT_1024_PAIRS & (31UL << 20))
+#error "RSA-1024 OAEP requires a message digest shorter than SHA-512"
+#endif
+
+#define TC_RSA_OAEP_DECRYPT_MASK (TC_RSA_OAEP_DECRYPT_FULL_MASK | TC_RSA_OAEP_DECRYPT_CRT_MASK)
+#define TC_RSA_OAEP_MASK (TC_RSA_OAEP_ENCRYPT_MASK | TC_RSA_OAEP_DECRYPT_MASK)
+
 #ifndef TC_RSA_PSS_ENCODE_1024_PAIRS
 #define TC_RSA_PSS_ENCODE_1024_PAIRS TC_RSA_HASH_PAIR_ALL
 #endif
@@ -963,10 +1069,10 @@
 #define TC_RSA_SIGN_V15_MASK (TC_RSA_SIGN_V15_FULL_MASK | TC_RSA_SIGN_V15_CRT_MASK)
 #define TC_RSA_FULL_PRIVATE_MASK                                                                   \
   ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_RAW_PRIVATE_MASK |    \
-   TC_RSA_SIGN_V15_FULL_MASK | TC_RSA_PSS_SIGN_FULL_MASK)
+   TC_RSA_SIGN_V15_FULL_MASK | TC_RSA_PSS_SIGN_FULL_MASK | TC_RSA_OAEP_DECRYPT_FULL_MASK)
 #define TC_RSA_CRT_PRIVATE_MASK                                                                    \
   ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_SIGN_V15_CRT_MASK |   \
-   TC_RSA_PSS_SIGN_CRT_MASK)
+   TC_RSA_PSS_SIGN_CRT_MASK | TC_RSA_OAEP_DECRYPT_CRT_MASK)
 #define TC_RSA_PRIVATE_EXP_MASK (TC_RSA_FULL_PRIVATE_MASK | TC_RSA_CRT_PRIVATE_MASK)
 #define TC_RSA_SIGN_MASK                                                                           \
   ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_SIGN_V15_MASK |       \
@@ -1005,7 +1111,8 @@
 #define TC_RSA_KEY_INSPECTION_MASK (TC_RSA_VALIDATE_KEY_MASK | TC_RSA_CRT_MASK)
 #define TC_RSA_PUBLIC_EXP_MASK                                                                     \
   ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_RAW_PUBLIC_MASK |     \
-   TC_RSA_VERIFY_V15_MASK | TC_RSA_VERIFY_V15_PREPARED_MASK | TC_RSA_PSS_VERIFICATION_MASK)
+   TC_RSA_OAEP_ENCRYPT_MASK | TC_RSA_VERIFY_V15_MASK | TC_RSA_VERIFY_V15_PREPARED_MASK |           \
+   TC_RSA_PSS_VERIFICATION_MASK)
 #define TC_RSA_PREPARE_PUBLIC_MASK                                                                 \
   ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) |                              \
    TC_RSA_VERIFY_V15_PREPARED_MASK | TC_RSA_PSS_VERIFY_PREPARED_MASK)

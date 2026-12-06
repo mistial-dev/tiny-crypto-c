@@ -3,7 +3,7 @@
  *
  * EME-OAEP padding and work sizing. */
 #include <tiny_crypto/rsa.h>
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
+#if TC_ENABLE_RSA && (TC_RSA_ENABLE_USE || TC_RSA_OAEP_MASK)
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #include "rsa_internal.h"
 #include "rsa_padding_internal.h"
@@ -13,6 +13,13 @@ uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_byt
   size_t cost = 0;
   if (!options || !tc_rsa_supported_modulus_size(modulus_bytes))
     return 0;
+#if !TC_RSA_ENABLE_USE
+  const uint32_t pairs = TC_RSA_HASH_PAIRS_AT(OAEP_ENCRYPT, modulus_bytes) |
+                         TC_RSA_HASH_PAIRS_AT(OAEP_DECRYPT_FULL, modulus_bytes) |
+                         TC_RSA_HASH_PAIRS_AT(OAEP_DECRYPT_CRT, modulus_bytes);
+  if (!tc_rsa_hash_pair_enabled(pairs, options->hash, options->mgf_hash))
+    return 0;
+#endif
   const TC_RSA_result result = tc_rsa_oaep_cost(modulus_bytes, options->hash, options->mgf_hash,
                                                 options->label.length, &cost);
   return tc_rsa_work_value(result, cost);
@@ -65,6 +72,7 @@ TC_RSA_result tc_rsa_oaep_prepare(size_t length, TC_hash_algorithm hash, TC_hash
   return TC_RSA_OK;
 }
 
+#if TC_RSA_ENABLE_USE || TC_RSA_OAEP_ENCRYPT_MASK
 TC_RSA_result tc_rsa_oaep_encode(const TC_RSA_oaep_options* options, TC_buffer output,
                                  TC_bytes message, TC_bytes seed, tc_rsa_hash_scratch hashes,
                                  uint32_t* work)
@@ -105,6 +113,9 @@ TC_RSA_result tc_rsa_oaep_encode(const TC_RSA_oaep_options* options, TC_buffer o
                          work);
 }
 
+#endif
+
+#if TC_RSA_ENABLE_USE || TC_RSA_OAEP_DECRYPT_MASK
 TC_RSA_result tc_rsa_oaep_decode(const TC_RSA_oaep_options* options, TC_buffer input,
                                  tc_rsa_hash_scratch hashes, uint32_t* work, TC_bytes* message)
 {
@@ -151,4 +162,5 @@ TC_RSA_result tc_rsa_oaep_decode(const TC_RSA_oaep_options* options, TC_buffer i
   *message = (TC_bytes){db + start, db_length - start};
   return TC_RSA_OK;
 }
+#endif
 #endif
