@@ -10,6 +10,13 @@
     "retired_options maps each retired option name to its replacement. An empty replacement means the option was removed."
   ],
   "value_sets": {
+    "lds_operations": [{"name": "none", "value": 0}, {"name": "read", "value": 1},
+                       {"name": "read-content", "value": 2}, {"name": "hash-find", "value": 4},
+                       {"name": "all-enabled", "value": 7}],
+    "sha_algorithms": [{"name": "none", "value": 0}, {"name": "sha1", "value": 1},
+                       {"name": "sha224", "value": 2}, {"name": "sha256", "value": 4},
+                       {"name": "sha384", "value": 8}, {"name": "sha512", "value": 16},
+                       {"name": "all-enabled", "value": 32}],
     "credential_formats": [
       {"name": "none", "value": 0},
       {"name": "aamva-subfile", "value": 1},
@@ -682,6 +689,10 @@
     {"macro": "TC_ENABLE_CMS_VALIDATION", "description": "Build CMS path and revocation validation",
      "sources": ["src/cms_collections.c", "src/cms_path.c", "src/validation.c"]},
     {"macro": "TC_ENABLE_LDS", "description": "Build ICAO Doc 9303 LDS security object reader"},
+    {"macro": "TC_LDS_OPERATIONS", "description": "Public LDS parsing and hash lookup operations",
+     "value_set": "lds_operations", "combine": true, "default": "all-enabled"},
+    {"macro": "TC_LDS_HASH_CHECK_ALGORITHMS", "description": "Digest algorithms for public LDS data-group checks",
+     "value_set": "sha_algorithms", "combine": true, "default": "all-enabled"},
     {"macro": "TC_ENABLE_PIV_OBJECTS", "description": "Build PIV credential-object readers",
      "sources": ["src/piv_cms.c", "src/piv_biometric.c", "src/piv_certificate.c", "src/piv_certificate_decode.c",
                  "src/piv_card.c", "src/piv_security.c", "src/piv_printed.c", "src/piv_discovery.c",

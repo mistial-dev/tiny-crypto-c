@@ -535,8 +535,38 @@
 #if TC_ENABLE_CMS_VALIDATION && (!TC_ENABLE_CMS || !TC_ENABLE_X509_REVOCATION)
 #error "CMS validation requires CMS and X.509 revocation support"
 #endif
-#if TC_ENABLE_LDS && (!TC_ENABLE_DER || !TC_TLV_ENABLE_BER)
-#error "LDS security object support requires DER and BER parsing"
+#define TC_LDS_OP_READ 1u
+#define TC_LDS_OP_CONTENT 2u
+#define TC_LDS_OP_HASH_FIND 4u
+#define TC_LDS_OP_ALL (TC_LDS_OP_READ | TC_LDS_OP_CONTENT | TC_LDS_OP_HASH_FIND)
+#ifndef TC_LDS_OPERATIONS
+#define TC_LDS_OPERATIONS TC_LDS_OP_ALL
+#endif
+#define TC_LDS_HASH_ALL_ENABLED 32u
+#ifndef TC_LDS_HASH_CHECK_ALGORITHMS
+#define TC_LDS_HASH_CHECK_ALGORITHMS TC_LDS_HASH_ALL_ENABLED
+#endif
+#if (TC_LDS_OPERATIONS & ~TC_LDS_OP_ALL) ||                                                        \
+    (TC_LDS_OPERATIONS != 0 && TC_LDS_OPERATIONS != TC_LDS_OP_ALL &&                               \
+     !(TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS))
+#error "Invalid LDS operation selection or LDS support is disabled"
+#endif
+#define TC_LDS_HASH_PROVIDERS                                                                      \
+  (TC_ENABLE_SHA1 | (TC_ENABLE_SHA224 << 1) | (TC_ENABLE_SHA256 << 2) | (TC_ENABLE_SHA384 << 3) |  \
+   (TC_ENABLE_SHA512 << 4))
+#if TC_LDS_HASH_CHECK_ALGORITHMS != 0 &&                                                           \
+    TC_LDS_HASH_CHECK_ALGORITHMS != TC_LDS_HASH_ALL_ENABLED &&                                     \
+    ((TC_LDS_HASH_CHECK_ALGORITHMS & ~TC_LDS_HASH_PROVIDERS) ||                                    \
+     !(TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS))
+#error "LDS hash checks require LDS support and the selected digest algorithms"
+#endif
+#undef TC_LDS_HASH_PROVIDERS
+#if TC_ENABLE_LDS && !TC_ENABLE_DER
+#error "LDS security objects require DER parsing"
+#endif
+#if (TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS) && (TC_LDS_OPERATIONS & TC_LDS_OP_CONTENT) &&         \
+    !TC_TLV_ENABLE_BER
+#error "LDS OCTET STRING content parsing requires BER"
 #endif
 #if TC_ENABLE_PIV_OBJECTS && (!TC_ENABLE_CMS || !TC_ENABLE_FASCN || !TC_ENABLE_PIV_OIDS)
 #error "PIV object readers require CMS, FASC-N, and PIV identifiers"

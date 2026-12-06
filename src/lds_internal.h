@@ -5,6 +5,12 @@
 
 #include <tiny_crypto/lds.h>
 
+#define TC_LDS_NEEDS_CONTENT ((TC_LDS_OPERATIONS & TC_LDS_OP_CONTENT) || TC_ENABLE_CREDENTIAL)
+#define TC_LDS_NEEDS_CHECK (TC_LDS_HASH_CHECK_ALGORITHMS || TC_ENABLE_CREDENTIAL)
+#define TC_LDS_NEEDS_FIND ((TC_LDS_OPERATIONS & TC_LDS_OP_HASH_FIND) || TC_LDS_NEEDS_CHECK)
+#define TC_LDS_NEEDS_READ                                                                          \
+  ((TC_LDS_OPERATIONS & TC_LDS_OP_READ) || TC_LDS_NEEDS_CONTENT || TC_LDS_NEEDS_FIND)
+
 /* Shared engines for public parsing and composed credential verification. */
 TC_TLV_result tc_lds_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_frames frames,
                           size_t* work, TC_LDS_security_object* out);

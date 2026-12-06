@@ -4,6 +4,13 @@
 
 # LDS security objects
 
+`TINY_CRYPTO_LDS_OPERATIONS` selects `read`, `read-content`, and `hash-find`.
+`read-content` accepts BER OCTET STRING content and requires BER support.
+`TINY_CRYPTO_LDS_HASH_CHECK_ALGORITHMS` selects the digest algorithms for
+data-group checks. Join choices with `+`, or use `none` to omit a group of
+public operations. A parser can read the declared digest metadata even when
+its digest implementation is absent.
+
 Include `<tiny_crypto/lds.h>` and enable `TINY_CRYPTO_ENABLE_LDS` (or
 `TINY_CRYPTO_ENABLE_PIV_OBJECTS` for PIV/TWIC builds, or `TINY_CRYPTO_TARGET=mrtd` for
 ePassport/MRTD readers). `TC_LDS_read` parses the DER `LDSSecurityObject` carried in CMS eContent,
