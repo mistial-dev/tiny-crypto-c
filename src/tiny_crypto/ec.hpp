@@ -24,6 +24,7 @@ typedef ::TC_ECDSA_workspace ecdsa_workspace;
 
 /* Thin wrappers over the C API. Contracts, statuses and work rules match
  * <tiny_crypto/ec.h>. Output arrays select their capacity from N. */
+#if TC_EC_PUBLIC_OPERATIONS
 TC_CPP_NODISCARD inline size_t ec_coordinate_bytes(ec_curve curve) noexcept
 {
   return ::TC_EC_coordinate_bytes(curve);
@@ -33,6 +34,7 @@ TC_CPP_NODISCARD inline uint32_t ec_operation_work(ec_curve curve,
 {
   return ::TC_EC_operation_work(curve, operation);
 }
+#endif
 #if TC_EC_PUBLIC_MASK
 TC_CPP_NODISCARD inline ec_result ec_public_key(ec_curve curve, bytes private_key,
                                                 buffer public_key, ec_workspace& workspace,
