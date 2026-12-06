@@ -21,6 +21,12 @@ TC_TLV_result tc_tlv_header_parse(const uint8_t* data, size_t length, TC_TLV_pro
 TC_TLV_result tc_tlv_config(TC_TLV_profile profile, const TC_TLV_limits* limits);
 int tc_tlv_padding(TC_TLV_profile profile, uint8_t byte);
 
+/* Whole-tree parsing for the public TLV API and typed object readers. */
+TC_TLV_result tc_tlv_walk(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
+                          TC_TLV_frames frames, TC_TLV_visit visit, void* user);
+TC_TLV_result tc_tlv_read_tree(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
+                               TC_TLV_frames frames, TC_TLV_element* out);
+
 /* 1 when the tag bytes encode expected, written as its big-endian bytes: one
  * byte up to FF, two up to FFFF, else three (TC_TLV_TAG_BYTES). */
 static inline int tc_tlv_tag_bytes_is(const uint8_t* tag, size_t tag_length, uint32_t expected)

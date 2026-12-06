@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_TRUST_ANCHOR_FORMAT
 #include <tiny_crypto/x509_trust_anchor.h>
 #include <tiny_crypto/x509_path.h>
@@ -285,7 +286,7 @@ TC_TLV_result TC_X509_trust_anchor_list_init(TC_X509_trust_anchor_reader* reader
   result = tc_pki_value_open(&parsed.reader, encoded, 0x30, limits, 0);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_walk(encoded, TC_TLV_DER, limits, workspace->frames, NULL, NULL);
+  result = tc_tlv_walk(encoded, TC_TLV_DER, limits, workspace->frames, NULL, NULL);
   if (result != TC_TLV_OK)
     return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
   /* The walk bounded the whole list. Each anchor is decoded under limits. */

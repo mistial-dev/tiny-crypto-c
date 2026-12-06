@@ -658,7 +658,7 @@ static TC_TLV_result verify_response(const TC_X509_ocsp_verify_request* request,
     return TC_TLV_LIMIT;
   *work -= request->response.length;
   TC_TLV_result status =
-      TC_TLV_walk(request->response, TC_TLV_DER, request->parsing, workspace->frames, NULL, NULL);
+      tc_tlv_walk(request->response, TC_TLV_DER, request->parsing, workspace->frames, NULL, NULL);
   if (status != TC_TLV_OK)
     return status;
   TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};

@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/cms.h>
+#include "tlv_internal.h"
 #include <tiny_crypto/x509.h>
 #include <tiny_crypto/piv_oid.h>
 #if TC_ENABLE_CMS
@@ -72,7 +73,7 @@ static TC_TLV_result cms_fields(TC_bytes encoded, unsigned tag, TC_TLV_profile p
     return TC_TLV_INVALID;
   if (tc_pki_work_charge(tree->work, encoded.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  result = TC_TLV_walk(encoded, profile, limits, (TC_TLV_frames){tree->frames, tree->capacity},
+  result = tc_tlv_walk(encoded, profile, limits, (TC_TLV_frames){tree->frames, tree->capacity},
                        cms_fields_visit, &state);
   if (result != TC_TLV_OK)
     return result;
@@ -798,7 +799,7 @@ static TC_TLV_result cms_open(TC_bytes encoded, unsigned tag, TC_TLV_profile pro
     return TC_TLV_INVALID;
   if (tc_pki_work_charge(work, encoded.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  result = TC_TLV_walk(encoded, profile, limits, frames, cms_definite, &definite);
+  result = tc_tlv_walk(encoded, profile, limits, frames, cms_definite, &definite);
   return result != TC_TLV_OK ? result : definite ? TC_TLV_OK : TC_TLV_INVALID;
 }
 

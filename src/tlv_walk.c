@@ -238,7 +238,7 @@ TC_TLV_result TC_TLV_stream_finish(TC_TLV_stream* s)
 }
 #endif
 
-TC_TLV_result TC_TLV_walk(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
+TC_TLV_result tc_tlv_walk(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
                           TC_TLV_frames frames, TC_TLV_visit visit, void* user)
 {
   TC_TLV_stream s;
@@ -254,7 +254,7 @@ TC_TLV_result TC_TLV_walk(TC_bytes input, TC_TLV_profile profile, const TC_TLV_l
   return finish(&s);
 }
 
-TC_TLV_result TC_TLV_read_tree(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
+TC_TLV_result tc_tlv_read_tree(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
                                TC_TLV_frames frames, TC_TLV_element* out)
 {
   enum { EOC_BYTES = 2 };
@@ -297,5 +297,16 @@ TC_TLV_result TC_TLV_read_tree(TC_bytes input, TC_TLV_profile profile, const TC_
       s.offset - element.header.header_length - (element.header.indefinite ? EOC_BYTES : 0);
   *out = element;
   return TC_TLV_OK;
+}
+TC_TLV_result TC_TLV_walk(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
+                          TC_TLV_frames frames, TC_TLV_visit visit, void* user)
+{
+  return tc_tlv_walk(input, profile, limits, frames, visit, user);
+}
+
+TC_TLV_result TC_TLV_read_tree(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
+                               TC_TLV_frames frames, TC_TLV_element* out)
+{
+  return tc_tlv_read_tree(input, profile, limits, frames, out);
 }
 #endif

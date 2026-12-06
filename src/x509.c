@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_X509
 #include <tiny_crypto/x509.h>
 #include "pki_internal.h"
@@ -333,7 +334,7 @@ static TC_TLV_result next_tree(TC_TLV_reader* reader, TC_TLV_frames frames, TC_T
   budget = reader->limits;
   budget.max_elements -= reader->elements;
   remaining = budget.max_elements;
-  result = TC_TLV_walk(element->encoded, TC_TLV_DER, &budget, frames, count_node, &remaining);
+  result = tc_tlv_walk(element->encoded, TC_TLV_DER, &budget, frames, count_node, &remaining);
   if (result != TC_TLV_OK)
     return result;
   next.elements = reader->limits.max_elements - remaining;
@@ -507,7 +508,7 @@ static TC_TLV_result extensions(TC_bytes encoded, const TC_X509_workspace* works
       return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
     if (embedded.encoded.length != extension.value.length)
       return TC_TLV_INVALID;
-    result = TC_TLV_walk(extension.value, TC_TLV_DER, budget, workspace->frames, count_node,
+    result = tc_tlv_walk(extension.value, TC_TLV_DER, budget, workspace->frames, count_node,
                          &budget->max_elements);
     if (result != TC_TLV_OK)
       return result;
@@ -669,7 +670,7 @@ static TC_TLV_result read_bounded(TC_bytes encoded, unsigned tag, const TC_TLV_l
   if (!tc_tlv_tag_is(out, tag) || !out->header.constructed || out->encoded.length != encoded.length)
     return TC_TLV_INVALID;
   *budget = *limits;
-  return TC_TLV_walk(encoded, TC_TLV_DER, limits, workspace->frames, count_node,
+  return tc_tlv_walk(encoded, TC_TLV_DER, limits, workspace->frames, count_node,
                      &budget->max_elements);
 }
 

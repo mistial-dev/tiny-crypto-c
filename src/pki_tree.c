@@ -4,6 +4,7 @@
  * Work-bounded TLV tree readers shared by the certificate, CMS and card
  * object parsers. */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_DER
 #include "pki_tree_internal.h"
 
@@ -17,7 +18,7 @@ TC_TLV_result tc_pki_tree_read(TC_bytes input, TC_TLV_profile profile, const TC_
     return TC_TLV_ARGUMENT;
   allowance = input.length < *workspace->work ? input.length : *workspace->work;
   *workspace->work -= allowance;
-  result = TC_TLV_read_tree((TC_bytes){input.data, allowance}, profile, limits,
+  result = tc_tlv_read_tree((TC_bytes){input.data, allowance}, profile, limits,
                             (TC_TLV_frames){workspace->frames, workspace->capacity}, &parsed);
   if (result == TC_TLV_MORE && allowance < input.length)
     return TC_TLV_LIMIT;

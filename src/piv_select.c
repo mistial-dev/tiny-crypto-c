@@ -218,7 +218,7 @@ static TC_TLV_result application_parse(TC_bytes response, TC_PIV_application_id 
 {
   TC_TLV_frame frames[4];
   TC_TLV_result result =
-      TC_TLV_walk(response, TC_TLV_ISO7816, &template_limits,
+      tc_tlv_walk(response, TC_TLV_ISO7816, &template_limits,
                   (TC_TLV_frames){frames, sizeof frames / sizeof *frames}, NULL, NULL);
   TC_TLV_reader reader = {0};
   TC_TLV_element element;

@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_X509_PATH
 #include "x509_policy_internal.h"
 #include "pki_internal.h"
@@ -587,7 +588,7 @@ TC_TLV_result tc_x509_policy_qualifiers_check(const TC_X509_policy* policy, int 
     return TC_TLV_ARGUMENT;
   if (tc_pki_work_charge(work, policy->qualifiers.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  result = TC_TLV_walk(policy->qualifiers, TC_TLV_DER, limits, frames, NULL, NULL);
+  result = tc_tlv_walk(policy->qualifiers, TC_TLV_DER, limits, frames, NULL, NULL);
   if (result != TC_TLV_OK)
     return result;
   result = TC_X509_policy_qualifiers_init(&reader, policy->qualifiers, limits);

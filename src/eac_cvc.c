@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_EAC_CVC
 #include <tiny_crypto/eac_cvc.h>
 #include "internal.h"
@@ -127,7 +128,7 @@ TC_TLV_result TC_EAC_CVC_public_key_read(TC_bytes encoded, const TC_TLV_limits* 
   result = eac_outer(encoded, limits, 0x7f49, &element);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_walk(encoded, TC_TLV_DER, limits, (TC_TLV_frames){&frame, 1}, NULL, NULL);
+  result = tc_tlv_walk(encoded, TC_TLV_DER, limits, (TC_TLV_frames){&frame, 1}, NULL, NULL);
   if (result != TC_TLV_OK)
     return result;
   return key_contents(element.value, 1, out);
@@ -246,7 +247,7 @@ TC_TLV_result TC_EAC_CVC_read(TC_bytes encoded, const TC_TLV_limits* limits,
   result = eac_outer(encoded, limits, 0x7f21, &element);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_walk(encoded, TC_TLV_DER, limits, workspace->frames, NULL, NULL);
+  result = tc_tlv_walk(encoded, TC_TLV_DER, limits, workspace->frames, NULL, NULL);
   if (result != TC_TLV_OK)
     return result;
   memset(&certificate, 0, sizeof certificate);

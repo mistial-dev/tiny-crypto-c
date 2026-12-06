@@ -3,6 +3,7 @@
  *
  * OCTET STRING readers that visit BER chunks in place. */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_X509 || TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS
 #include "pki_octets_internal.h"
 #include <string.h>
@@ -43,7 +44,7 @@ TC_TLV_result tc_pki_octets_implicit(TC_bytes encoded, unsigned root_tag, TC_TLV
     return TC_TLV_ARGUMENT;
   if (tc_pki_work_charge(tree->work, encoded.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  result = TC_TLV_walk(encoded, profile, limits, (TC_TLV_frames){tree->frames, tree->capacity},
+  result = tc_tlv_walk(encoded, profile, limits, (TC_TLV_frames){tree->frames, tree->capacity},
                        tc_pki_octets_visit, &state);
   if (result != TC_TLV_OK)
     return result;
