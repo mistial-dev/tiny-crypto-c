@@ -56,29 +56,14 @@ use tiny_crypto_c_sys as sys;
 #[cfg(tc_capability = "apdu-channel")]
 mod channel;
 #[cfg(tc_capability = "apdu-channel")]
-pub use channel::{
-    CardLimits, Channel, ChannelOptions, GetResponseClass, Transport, TransportError,
-    SHORT_COMMAND_SCRATCH_BYTES,
+pub use channel::{Channel, ChannelOptions, GetResponseClass};
+
+#[cfg(any(tc_capability = "apdu-command", tc_capability = "apdu-channel"))]
+pub use crate::card_transport::LengthFormat;
+#[cfg(tc_capability = "apdu-channel")]
+pub use crate::card_transport::{
+    CardLimits, Transport, TransportError, SHORT_COMMAND_SCRATCH_BYTES,
 };
-
-/// Length-field format supported by the card.
-#[cfg(any(tc_capability = "apdu-command", tc_capability = "apdu-channel"))]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum LengthFormat {
-    Short,
-    /// Use extended length fields only when short fields cannot represent the lengths.
-    Extended,
-}
-
-#[cfg(any(tc_capability = "apdu-command", tc_capability = "apdu-channel"))]
-impl LengthFormat {
-    fn native(self) -> sys::TC_APDU_length_format {
-        match self {
-            Self::Short => sys::TC_APDU_length_format_TC_APDU_SHORT,
-            Self::Extended => sys::TC_APDU_length_format_TC_APDU_EXTENDED,
-        }
-    }
-}
 
 /// Command APDU with borrowed data and an optional expected response length.
 #[cfg(any(tc_capability = "apdu-command", tc_capability = "apdu-channel"))]

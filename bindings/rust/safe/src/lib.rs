@@ -207,6 +207,8 @@ pub mod block;
     tc_lds_hash_check
 ))]
 mod byte_part;
+#[cfg(any(tc_capability = "apdu-command", tc_capability = "apdu-channel"))]
+mod card_transport;
 #[cfg(any(tc_capability = "crc16", tc_capability = "crc32"))]
 pub mod checksum;
 #[cfg(any(tc_aamva, tc_fascn, tc_twic_uuid, tc_twic_tpk, tc_twic_crypto))]
