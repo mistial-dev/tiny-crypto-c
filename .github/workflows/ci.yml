@@ -158,7 +158,9 @@ jobs:
       - name: Run native known-answer corpora through Rust
         shell: bash
         run: |
-          TINY_CRYPTO_VECTOR_ROOT="$GITHUB_WORKSPACE/tests/vectors" cargo +stable test --locked -p tiny-crypto-rust --features full --test native_vectors -- --ignored
+          export TINY_CRYPTO_VECTOR_ROOT="$GITHUB_WORKSPACE/tests/vectors"
+          cargo +stable test --locked -p tiny-crypto-rust --features full \
+            --test native_vectors --test drbg_vectors --test kdf_vectors --test hkdf_vectors -- --ignored
       - name: Lint the Rust workspace
         if: runner.os == 'Linux'
         run: |

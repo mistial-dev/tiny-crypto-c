@@ -372,13 +372,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tiny-crypto-rust"
-version = "0.1.0"
-dependencies = [
- "tiny-crypto-c-sys",
-]
-
-[[package]]
 name = "tiny-crypto-c-sys"
 version = "0.1.0"
 dependencies = [
@@ -389,6 +382,14 @@ dependencies = [
  "serde_json",
  "sha2",
  "toml",
+]
+
+[[package]]
+name = "tiny-crypto-rust"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tiny-crypto-c-sys",
 ]
 
 [[package]]
