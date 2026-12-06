@@ -972,3 +972,27 @@ switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_HMAC", "TC_ENABLE_SHA384", "TC_DRB
 
 [capabilities.drbg-hmac-sha512]
 switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_DRBG_HMAC_SHA512", "TC_ENABLE_HMAC"]
+
+[capabilities.drbg-ctr-aes128-df]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_CTR", "TC_ENABLE_AES"]
+aes_mode = { width = 128, operation = "DRBG_CTR_DF" }
+
+[capabilities.drbg-ctr-aes128-no-df]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_CTR", "TC_ENABLE_AES"]
+aes_mode = { width = 128, operation = "DRBG_CTR_NO_DF" }
+
+[capabilities.drbg-ctr-aes192-df]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_CTR", "TC_ENABLE_AES"]
+aes_mode = { width = 192, operation = "DRBG_CTR_DF" }
+
+[capabilities.drbg-ctr-aes192-no-df]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_CTR", "TC_ENABLE_AES"]
+aes_mode = { width = 192, operation = "DRBG_CTR_NO_DF" }
+
+[capabilities.drbg-ctr-aes256-df]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_CTR", "TC_ENABLE_AES"]
+aes_mode = { width = 256, operation = "DRBG_CTR_DF" }
+
+[capabilities.drbg-ctr-aes256-no-df]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_CTR", "TC_ENABLE_AES"]
+aes_mode = { width = 256, operation = "DRBG_CTR_NO_DF" }

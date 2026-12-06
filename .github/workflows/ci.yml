@@ -253,6 +253,12 @@ jobs:
             done
           done
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features drbg-hash-sha256,drbg-hmac-sha384
+          for width in 128 192 256; do
+            for mode in df no-df; do
+              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "drbg-ctr-aes$width-$mode" --test drbg
+            done
+          done
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features drbg-ctr-aes128-no-df,drbg-ctr-aes256-df --test drbg
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py
           for algorithm in aes128 tdea2 tdea3; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --features "an10922-$algorithm" --test known_answers
@@ -285,15 +291,19 @@ jobs:
               -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_kbkdf_counter_probe
             python3 tests/rust/check_probe_link.py --profile kbkdf-counter "target/$target/release/examples/kbkdf-counter-link"
           done
-      - name: Link and inspect HMAC-SHA256 DRBG Arm probes
+      - name: Link and inspect DRBG Arm probes
         run: |
-          cargo +1.85.0 run --locked -p tiny-crypto-rust --features drbg-hmac-sha256 --example hmac-drbg-link
           linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
-          for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
-            cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
-              --features drbg-hmac-sha256 --example hmac-drbg-link -- \
-              -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_hmac_drbg_probe
-            python3 tests/rust/check_probe_link.py --profile hmac-drbg "target/$target/release/examples/hmac-drbg-link"
+          for probe in hmac-drbg ctr-drbg; do
+            feature=drbg-hmac-sha256
+            if [ "$probe" = ctr-drbg ]; then feature=drbg-ctr-aes128-no-df; fi
+            cargo +1.85.0 run --locked -p tiny-crypto-rust --features "$feature" --example "$probe-link"
+            for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
+              cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
+                --features "$feature" --example "$probe-link" \
+                -C "link-arg=-T$linker_script" -C link-arg=-e -C "link-arg=tc_${probe//-/_}_probe"
+              python3 tests/rust/check_probe_link.py --profile "$probe" "target/$target/release/examples/$probe-link"
+            done
           done
       - name: Link and inspect the RP2350 Hazard3 probe
         run: |
@@ -324,6 +334,10 @@ jobs:
             --features drbg-hmac-sha256 --example hmac-drbg-link -- \
             -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_hmac_drbg_probe
           python3 tests/rust/check_probe_link.py --profile hmac-drbg --tool-prefix "$prefix" "target/$target/release/examples/hmac-drbg-link"
+          cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
+            --features drbg-ctr-aes128-no-df --example ctr-drbg-link -- \
+            -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_ctr_drbg_probe
+          python3 tests/rust/check_probe_link.py --profile ctr-drbg --tool-prefix "$prefix" "target/$target/release/examples/ctr-drbg-link"
 
   extended:
     name: Extended ${{ matrix.compiler }}

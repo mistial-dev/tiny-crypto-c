@@ -185,7 +185,7 @@ fn main() {
         println!("cargo:rustc-cfg=tc_aes_binding_key");
     }
     let mut drbg = false;
-    for mechanism in ["hash", "hmac"] {
+    for mechanism in ["hash", "hmac", "ctr"] {
         println!("cargo:rustc-check-cfg=cfg(tc_drbg_{mechanism})");
         if selected.split(',').any(|name| {
             name.strip_prefix("drbg-")

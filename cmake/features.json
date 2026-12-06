@@ -353,7 +353,11 @@
     {"macro": "TC_DRBG_HMAC_SHA256", "parent": "TC_DRBG_ENABLE_HMAC", "description": "Build HMAC_DRBG with SHA-256"},
     {"macro": "TC_DRBG_HMAC_SHA384", "parent": "TC_DRBG_ENABLE_HMAC", "description": "Build HMAC_DRBG with SHA-384"},
     {"macro": "TC_DRBG_HMAC_SHA512", "parent": "TC_DRBG_ENABLE_HMAC", "description": "Build HMAC_DRBG with SHA-512"},
-    {"macro": "TC_DRBG_ENABLE_CTR", "parent": "TC_ENABLE_DRBG", "description": "Build CTR_DRBG over dynamic AES"},
+    {"macro": "TC_DRBG_ENABLE_CTR", "parent": "TC_ENABLE_DRBG", "description": "Build CTR_DRBG over AES"},
+    {"macro": "TC_AES_DRBG_CTR_DF_WIDTHS", "parent": "TC_DRBG_ENABLE_CTR", "description": "CTR_DRBG key widths with a derivation function",
+     "value_set": "aes_operation_widths", "default": "configured"},
+    {"macro": "TC_AES_DRBG_CTR_NO_DF_WIDTHS", "parent": "TC_DRBG_ENABLE_CTR", "description": "CTR_DRBG key widths without a derivation function",
+     "value_set": "aes_operation_widths", "default": "configured"},
 
     {"macro": "TC_ENABLE_EC", "description": "Build P-192/P-256/P-384 elliptic-curve arithmetic", "sources": ["src/ec.c"]},
     {"macro": "TC_EC_ENABLE_P192", "parent": "TC_ENABLE_EC", "description": "Enable the P-192 curve"},

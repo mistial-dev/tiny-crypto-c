@@ -280,6 +280,12 @@ drbg-hmac-sha224 = []
 drbg-hmac-sha256 = []
 drbg-hmac-sha384 = []
 drbg-hmac-sha512 = []
+drbg-ctr-aes128-df = []
+drbg-ctr-aes128-no-df = []
+drbg-ctr-aes192-df = []
+drbg-ctr-aes192-no-df = []
+drbg-ctr-aes256-df = []
+drbg-ctr-aes256-no-df = []
 
 [build-dependencies]
 bindgen = { version = "=0.72.1", default-features = false, features = ["runtime"] }

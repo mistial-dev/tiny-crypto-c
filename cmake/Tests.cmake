@@ -2095,7 +2095,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
         -mmcu=atmega328p -DTC_ENABLE_EC=1 -I${CMAKE_CURRENT_SOURCE_DIR}/src
         -c ${CMAKE_CURRENT_SOURCE_DIR}/src/ec.c
         -o ${CMAKE_CURRENT_BINARY_DIR}/tiny-crypto-c-ec-compile.o)
-    # CTR_DRBG needs dynamic AES; every hash is on so HMAC and Hash_DRBG
+    # Test CTR_DRBG with the default dynamic AES widths. Enable the hashes so HMAC and Hash_DRBG
     # compile with both seed lengths.
     foreach(drbg_source drbg drbg_hash drbg_hmac drbg_ctr drbg_random)
       add_test(NAME test_${drbg_source}_compile_avr

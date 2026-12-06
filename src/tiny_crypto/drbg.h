@@ -23,15 +23,10 @@
 
 #include <tiny_crypto/common.h>
 
-#define TC_DRBG_HAVE_CTR (TC_ENABLE_DRBG && TC_DRBG_ENABLE_CTR)
-
 #if TC_ENABLE_DRBG
 
 #if TC_DRBG_HAVE_HASH || TC_DRBG_HAVE_HMAC
 #include <tiny_crypto/hash.h>
-#endif
-#if TC_DRBG_HAVE_CTR
-#include <tiny_crypto/aes_dynamic.h>
 #endif
 
 #ifdef __cplusplus
@@ -141,7 +136,7 @@ typedef struct TC_DRBG {
 #endif
 #if TC_DRBG_HAVE_CTR
     struct {
-      TC_AES_dynamic_key key;
+      uint8_t key[TC_AES_MAX_SCHEDULE_BYTES(TC_DRBG_CTR_WIDTH_MASK)];
       uint8_t v[16];
     } ctr;
 #endif
@@ -186,8 +181,8 @@ typedef struct TC_DRBG {
 #endif
     } hmac;
 #endif
-#if TC_DRBG_HAVE_CTR
-    TC_AES_dynamic_key df_key; /* block_cipher_df key schedule */
+#if TC_DRBG_CTR_MODE_MASK(DF)
+    uint8_t df_key[TC_AES_MAX_SCHEDULE_BYTES(TC_DRBG_CTR_MODE_MASK(DF))];
 #endif
   } scratch;
 } TC_DRBG;

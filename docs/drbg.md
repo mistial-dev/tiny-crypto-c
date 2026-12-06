@@ -13,10 +13,15 @@ three NIST SP 800-90A Rev. 1 mechanisms:
 | HMAC_DRBG | `TINY_CRYPTO_DRBG_ENABLE_HMAC` | HMAC with the same hashes                   | 128, 192 or 256 bits |
 | CTR_DRBG  | `TINY_CRYPTO_DRBG_ENABLE_CTR`  | AES-128, AES-192 or AES-256                 | the AES key size     |
 
-The desktop profile enables all three. HMAC_DRBG needs `TINY_CRYPTO_ENABLE_HMAC`. CTR_DRBG needs
-`TINY_CRYPTO_ENABLE_AES` with `TINY_CRYPTO_AES_ENABLE_DYNAMIC`, which selects the AES key size at
-run time. The strength is always the mechanism's maximum: 128 bits for SHA-1, 192 for SHA-224 and
-256 for SHA-256, SHA-384 and SHA-512.
+The desktop profile enables all three. HMAC_DRBG needs `TINY_CRYPTO_ENABLE_HMAC`.
+CTR_DRBG requires AES. Use `TINY_CRYPTO_AES_DRBG_CTR_DF_WIDTHS` and
+`TINY_CRYPTO_AES_DRBG_CTR_NO_DF_WIDTHS` to select widths with and without the
+derivation function. The `configured` default follows the enabled dynamic AES
+key widths. Explicit widths can use the AES core with the dynamic API disabled.
+
+The strength is the mechanism's maximum: 128 bits for SHA-1, 192 for SHA-224,
+and 256 for SHA-256, SHA-384 and SHA-512.
+
 To narrow the digest set, disable the unneeded per-mechanism digest switches
 listed in [Configuration](configuration.md). For example,
 `TINY_CRYPTO_DRBG_HMAC_SHA384=OFF` removes only the HMAC_DRBG variant.
@@ -99,12 +104,13 @@ buffer of `TC_DRBG_MAX_ENTROPY_BYTES` (64 by default, at least 48, set in `confi
 for the largest enabled hash, HMAC or AES key schedule, which keeps stack use low. Place it in
 static or long-lived storage.
 
-| Configuration             | `sizeof(TC_DRBG)` on a 64-bit host | On AVR (ATmega2560) |
-| ------------------------- | ---------------------------------: | ------------------: |
-| HMAC_DRBG, SHA-256 only   |                                328 |                 302 |
-| Hash_DRBG, SHA-256 only   |                                344 |                 316 |
-| CTR_DRBG only             |                                624 |                 598 |
-| All mechanisms and hashes |                                656 |                 623 |
+| Configuration                                 | `sizeof(TC_DRBG)` on a 64-bit host | On AVR (ATmega2560) |
+| --------------------------------------------- | ---------------------------------: | ------------------: |
+| HMAC_DRBG, SHA-256 only                       |                                328 |                 302 |
+| Hash_DRBG, SHA-256 only                       |                                344 |                 316 |
+| CTR_DRBG, all AES widths and both seed modes  |                                616 |                 596 |
+| CTR_DRBG, AES-128 without derivation function |                                320 |                 293 |
+| All mechanisms and hashes                     |                                648 |                 622 |
 
 ## Random sources for other APIs
 

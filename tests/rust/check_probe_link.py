@@ -10,7 +10,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("archive", nargs="?", type=Path)
-    parser.add_argument("--profile", choices=("aes128", "aes128-encrypt", "gcm-mixed", "kbkdf-counter", "hmac-drbg"), default="aes128-encrypt")
+    parser.add_argument("--profile", choices=("aes128", "aes128-encrypt", "gcm-mixed", "kbkdf-counter", "hmac-drbg", "ctr-drbg"), default="aes128-encrypt")
     parser.add_argument("--tool-prefix", default="arm-none-eabi-")
     args = parser.parse_args()
     inspect_archive = args.profile in ("aes128", "aes128-encrypt")
@@ -59,8 +59,9 @@ def main():
     else:
         required = {"TC_DRBG_instantiate", "TC_DRBG_generate", "TC_DRBG_uninstantiate"}
         expected = required | {"TC_ct_equal", "TC_secure_zero", "TC_DRBG_reseed"}
-        if " T tc_hmac_drbg_probe" not in symbols:
-            raise SystemExit("HMAC_DRBG entry point is missing")
+        entry = f'tc_{args.profile.replace("-", "_")}_probe'
+        if f" T {entry}" not in symbols:
+            raise SystemExit(f"{entry} is missing")
         flash_limit = 8192
     public = {line.rsplit(maxsplit=1)[-1] for line in symbols.splitlines() if " T TC_" in line}
     if public - expected or required - public:

@@ -34,7 +34,7 @@ TC_status tc_aes_cmac_final_keep(struct TC_AES_CMAC_ctx* ctx, uint8_t* tag);
    TC_AES_ENABLE_GCM || TC_AES_ENABLE_CCM || TC_AES_ENABLE_EAX || TC_AES_ENABLE_EAX_PRIME ||       \
    TC_AES_ENABLE_SIV || TC_AES_ENABLE_CMAC || TC_AES_KW_WRAP_MASK || TC_AES_KWP_WRAP_MASK ||       \
    TC_AES_CAVP || TC_AES_ENABLE_DYNAMIC || TC_AES_CBC_ENCRYPT_MASK || TC_AES_CTR_MASK ||           \
-   TC_AES_OFB_MASK || TC_AES_BLOCK_ENCRYPT_MASK || TC_AN10922_HAVE_AES)
+   TC_AES_OFB_MASK || TC_AES_BLOCK_ENCRYPT_MASK || TC_AN10922_HAVE_AES || TC_DRBG_HAVE_CTR)
 #define TC_AES_NEED_INVERSE                                                                        \
   (TC_AES_ENABLE_CBC || TC_AES_ENABLE_ECB || TC_AES_KW_UNWRAP_MASK || TC_AES_KWP_UNWRAP_MASK ||    \
    TC_AES_CAVP || TC_AES_ENABLE_DYNAMIC || TC_AES_CBC_DECRYPT_MASK || TC_AES_BLOCK_DECRYPT_MASK)
@@ -50,7 +50,7 @@ TC_status tc_aes_cipher_rounds(state_t* state, const uint8_t* round_key, uint8_t
   ((TC_AES_GCM_WIDTH_MASK && !TC_AES_GCM_FIXED_KEY) || TC_AES_KW_WIDTH_MASK ||                     \
    TC_AES_CMAC_WIDTH_MASK || (TC_AES_CMAC_KDF_MASK && !TC_AES_CMAC_FIXED_STREAM) ||                \
    TC_AES_CCM_WIDTH_MASK || TC_AES_EAX_WIDTH_MASK || TC_AES_EAX_PRIME_WIDTH_MASK ||                \
-   TC_AES_SIV_WIDTH_MASK || TC_AES_BINDING_KEY_MASK || TC_AN10922_HAVE_AES)
+   TC_AES_SIV_WIDTH_MASK || TC_AES_BINDING_KEY_MASK || TC_AN10922_HAVE_AES || TC_DRBG_HAVE_CTR)
 #if TC_AES_NEED_VARIABLE_EXPANSION
 /* Expand a key whose length and storage the mode has already checked. */
 TC_status tc_aes_expand_variable(uint8_t* schedule, TC_bytes key);

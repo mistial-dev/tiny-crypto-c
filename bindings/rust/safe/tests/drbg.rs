@@ -27,7 +27,7 @@ fn hex(text: &str) -> Vec<u8> {
 // COUNT = 0 from the CAVP DRBGVS pr_false response files (nonempty
 // personalization and additional input). The answer is from the second generate.
 macro_rules! vector {
-    ($feature:literal, $test:ident, $mechanism:ident, $algorithm:ident,
+    ($feature:literal, $test:ident, $mechanism:ident, $algorithm:ident, $instantiate:ident,
      $seed:literal, $reseed:literal, $nonce:literal, $personalization:literal,
      $reseed_input:literal, $first_input:literal, $second_input:literal, $expected:literal) => {
         #[cfg(tc_capability = $feature)]
@@ -41,7 +41,7 @@ macro_rules! vector {
                 ..Options::default()
             };
             let mut generator =
-                tiny_crypto_rust::drbg::$mechanism::$algorithm::instantiate(&mut entropy, options)
+                tiny_crypto_rust::drbg::$mechanism::$algorithm::$instantiate(&mut entropy, options)
                     .unwrap();
             let expected = hex($expected);
             let mut output = vec![0; expected.len()];
@@ -60,7 +60,7 @@ macro_rules! vector {
 }
 
 vector!(
-    "drbg-hash-sha1", hash_sha1, hash, Sha1,
+    "drbg-hash-sha1", hash_sha1, hash, Sha1, instantiate,
     "48a1a97ccc49d7ccf6e378a2f16b0fcd",
     "ba5da6791237243fea6050f5b99ecdf5",
     "b091d2ec12a839fe",
@@ -72,7 +72,7 @@ vector!(
 );
 
 vector!(
-    "drbg-hash-sha224", hash_sha224, hash, Sha224,
+    "drbg-hash-sha224", hash_sha224, hash, Sha224, instantiate,
     "184cbf7f1c462f27fc640ccf2aac1b26174ee41e42dcceaa",
     "b5eb44d3515c74d2cbd28c4ac5edb5fb95846e74e8398ce5",
     "09f9d8acd06aba74b9f849f7",
@@ -84,7 +84,7 @@ vector!(
 );
 
 vector!(
-    "drbg-hash-sha256", hash_sha256, hash, Sha256,
+    "drbg-hash-sha256", hash_sha256, hash, Sha256, instantiate,
     "6c623aea73bc8a59e28c6cd9c7c7ec8ca2e75190bd5dcae5978cf0c199c23f4f",
     "9ab40164744c7d00c78b4196f6f917ec33d70030a0812cd4606c5a25387568a9",
     "e55db067a0ed537e66886b7cda02f772",
@@ -96,7 +96,7 @@ vector!(
 );
 
 vector!(
-    "drbg-hash-sha384", hash_sha384, hash, Sha384,
+    "drbg-hash-sha384", hash_sha384, hash, Sha384, instantiate,
     "f411e1feeccf01c0d4bde61ca2384a2640b41e383a055b374e0acfa8170c2f28",
     "d222df563773906b875d55dc1aef90337ff59fc3ca5ed0af5e46d306d630c7e3",
     "7cf75b960dcd0a0a9d2a4e7e8d5e47d3",
@@ -108,7 +108,7 @@ vector!(
 );
 
 vector!(
-    "drbg-hash-sha512", hash_sha512, hash, Sha512,
+    "drbg-hash-sha512", hash_sha512, hash, Sha512, instantiate,
     "4b23595b0a3640cfabb0ec34df6a613308b0448488a5d9ff99da4278e072eb34",
     "04de4babdbe143bde99aa4452f9aa43b0a164eb927555c0496aa0fc9328a521c",
     "8e696bffd9ca3a71d2e2f05e600c8364",
@@ -120,7 +120,7 @@ vector!(
 );
 
 vector!(
-    "drbg-hmac-sha1", hmac_sha1, hmac, Sha1,
+    "drbg-hmac-sha1", hmac_sha1, hmac, Sha1, instantiate,
     "03e7b41c95818eb0b667bfa8a175a824",
     "d17e98c2e50ee0db00d25c3364451e95",
     "66a1e417a9b6b92f",
@@ -132,7 +132,7 @@ vector!(
 );
 
 vector!(
-    "drbg-hmac-sha224", hmac_sha224, hmac, Sha224,
+    "drbg-hmac-sha224", hmac_sha224, hmac, Sha224, instantiate,
     "96ae702af50c50c7c38818a5133938bd7ce51197fc78e218",
     "707d5813e5bf47c1b8232b44a007bf7decfef499d758ed53",
     "15b6c5a7ff9c0395d764159f",
@@ -144,7 +144,7 @@ vector!(
 );
 
 vector!(
-    "drbg-hmac-sha256", hmac_sha256, hmac, Sha256,
+    "drbg-hmac-sha256", hmac_sha256, hmac, Sha256, instantiate,
     "cdb0d9117cc6dbc9ef9dcb06a97579841d72dc18b2d46a1cb61e314012bdf416",
     "8ec6f7d5a8e2e88f43986f70b86e050d07c84b931bcf18e601c5a3eee3064c82",
     "d0c0d01d156016d0eb6b7e9c7c3c8da8",
@@ -156,7 +156,7 @@ vector!(
 );
 
 vector!(
-    "drbg-hmac-sha384", hmac_sha384, hmac, Sha384,
+    "drbg-hmac-sha384", hmac_sha384, hmac, Sha384, instantiate,
     "c4868db5c46fde0a10008838b5be62c349209fded42fab461b01e11723c8242a",
     "d30016b5827dc2bfe4034c6654d69775fe98432b19e3da373213d939d391f54a",
     "618faba54acba1e0afd4b27cbd731ed9",
@@ -168,7 +168,7 @@ vector!(
 );
 
 vector!(
-    "drbg-hmac-sha512", hmac_sha512, hmac, Sha512,
+    "drbg-hmac-sha512", hmac_sha512, hmac, Sha512, instantiate,
     "da740cbc36057a8e282ae717fe7dfbb245e9e5d49908a0119c5dbcf0a1f2d5ab",
     "1d61d4d8a41c3254b92104fd555adae0569d1835bb52657ec7fbba0fe03579c5",
     "46561ff612217ba3ff91baa06d4b5440",
@@ -283,6 +283,123 @@ fn a_selected_digest_stays_private_to_its_mechanism() {
             hash,
             aes_key_bytes: 0,
             derivation_function: 0,
+            prediction_resistance: 0,
+            entropy_bytes: 0,
+            reseed_interval: 0,
+        };
+        let entropy = sys::TC_random_source {
+            fill: Some(reject_entropy),
+            context: core::ptr::null_mut(),
+        };
+        let result = unsafe {
+            sys::TC_DRBG_instantiate(state.as_mut_ptr(), &config, entropy, empty(), empty())
+        };
+        assert_eq!(result, sys::TC_result_TC_RESULT_UNSUPPORTED);
+    }
+}
+
+vector!(
+    "drbg-ctr-aes128-df", ctr_aes128_df, ctr, Aes128, instantiate_with_df,
+    "e14ed7064a97814dd326b9a05bc44543",
+    "7ec4ac660fa0bbfa66ac3802e511901f",
+    "876240c1f7de3dba",
+    "26ccf56848a048721d0aad87d6fc65f0",
+    "8835d28e7f85a4e95087bdd1bb7ad57e",
+    "2a9bd50bbb20fefe24649f5f80eede66",
+    "f7ce3d5c6c381e56b25410c6909c1074",
+    "d2f3130d309bed1da65545b9d793e035fd2564303d1fdcfb6c7fee019500d9f5d434fab2d3c8d15e39a25f965aaa804c7141407e90c4a86a6c8d303ce83bfb34"
+);
+
+vector!(
+    "drbg-ctr-aes128-no-df", ctr_aes128_no_df, ctr, Aes128, instantiate_without_df,
+    "289e5c8283cbd7dbe707255cb3cf2907d8a5ce5b347314966f9b2bebb1a1e200",
+    "98c522028f36fc6b85a8f3c003efd4b130dd90180ec81cf7c67d4c53d10f0022",
+    "",
+    "7f7b59f23510b976fe155d047525c94e2dacb30d77ac8b09281544dd815d5293",
+    "f7a0378328d939f0f8521e39409d7175d87319c7597a9050414f7adc392a328d",
+    "19c286f5b36194d1cc62c0188140bc9d61d2a9c5d88bb5aebc224bfb04dfca83",
+    "820650c3201d347f5b20d3d25d1c8c7bef4d9f66a5a04c7dd9d669e95182a0c4",
+    "79a79d44edada58e3fc12a4e36ae900eeace290265f01262f40f2958a70dcbd4d4185f708c088ede7ff8c8375f44f4012f2512d38328a5df171a17029d90f185"
+);
+
+vector!(
+    "drbg-ctr-aes192-df", ctr_aes192_df, ctr, Aes192, instantiate_with_df,
+    "c4b1e6a99587eacd7ec8517f40f9433ca432cea8686433f0",
+    "2229144c1b4efb79ab5fe079cda26bc33acbb2a0a87f642c",
+    "d03a29e548e58ca7cbf0ac707b1464e3",
+    "0daaead21779b2a428d2b7fb12d9ab8316899edbe26b5460de1549c99e4781c9",
+    "f116a683ca485fda846a598b8d9b079e78c2828286ad530bf01f693cc8af9f84",
+    "7c89de353298935bd26aa18517355313df0630da5f45ea0240e809179363080b",
+    "e978b8fe56afc908bed129a46d57a8698d66034d4dbcc7aba3a33d5796fb7559",
+    "8ce7e9589c2975fd6989a450aa65da9114e515777c97351da037ccb72d4987eb69c680411724ed602e6ac76cd2d085725616c92777a4664d43a59c3ae9946134"
+);
+
+vector!(
+    "drbg-ctr-aes192-no-df", ctr_aes192_no_df, ctr, Aes192, instantiate_without_df,
+    "4b58271b116237eedd4e9ff9360382a59f3e2a173d860f2bbd8b2bace142b2395c67cf5a513f06f3",
+    "1867f371a345eef98b2d70fc1960397892645b7b29a4ead252e8835e0b600618a9bd6ff99785d890",
+    "",
+    "cf76c16cd5d270707ea9acc39744db69bfac63e566256fd6917bf9819679840f3fea2aa535d8df01",
+    "6d44839aff8b7165deebd489ad088ecb7dcec11c32b1e747dba8f0e8a0b89f74a84ea8a05586fe9e",
+    "42248fce0994e0e63504209d629a6943eb3e2ad512f03f79cbd5102928392bce1cacbba056ac6ca9",
+    "bd529b600273329423a58d6f8a12be0f17989a02e73e347bc7d49d9169337a6cff7c07e8a807a80a",
+    "02486d32cd55954f406ba55705f1460d384439592dede81a84fda221fd45c0d651d67ec4a81a8b404151a643f331ad051cb004352289de37bca71e8cc0a6aeab"
+);
+
+vector!(
+    "drbg-ctr-aes256-df", ctr_aes256_df, ctr, Aes256, instantiate_with_df,
+    "174b46250051a9e3d80c56ae7163dafe7e54481a56cafd3b8625f99bbb29c442",
+    "e88be1967c5503f65d23867bbc891bd679db03b4878663f6c877592df25f0d9a",
+    "98ffd99c466e0e94a45da7e0e82dbc6b",
+    "7095268e99938b3e042734b9176c9aa051f00a5f8d2a89ada214b89beef18ebf",
+    "cdf6ad549e45b6aa5cd67d024931c33cd133d52d5ae500c3015020beb30da063",
+    "c7228e90c62f896a09e11684530102f926ec90a3255f6c21b857883c75800143",
+    "76a94f224178fe4cbf9e2b8acc53c9dc3e50bb613aac8936601453cda3293b17",
+    "1a6d8dbd642076d13916e5e23038b60b26061f13dd4e006277e0268698ffb2c87e453bae1251631ac90c701a9849d933995e8b0221fe9aca1985c546c2079027"
+);
+
+vector!(
+    "drbg-ctr-aes256-no-df", ctr_aes256_no_df, ctr, Aes256, instantiate_without_df,
+    "ae7ebe062971f5eb32e5b21444750785de816595ad2cbe80a209c8f8ab04b5468166de8c6ae522d8f10b56386a3b424f",
+    "a42407931bfeca70e6ee5dd197021a129525051c07468e8b25587c5ad50abe9204e882fe847b8fd47cf7b4360e5aa034",
+    "",
+    "55860dae57fcac297087c137efb796878a75868f6e7681114e9b73ed0c67e3c62bfc9f5d77e8caa59bcdb223f4ffd247",
+    "ee4c88d1eb05f4853663eada501d2fc4b4984b283a88db579af2113031e03d9bc570de943dd168918f3ba8065581fea7",
+    "4b4b03ef19b0f259dca2b3ee3ae4cd86c3895a784b3d8eee043a2003c08289f8fffdad141e6b1ab2174d8d5d79c1e581",
+    "3062b33f116b46e20fe3c354726ae9b2a3a4c51922c8107863cb86f1f0bdad7554075659d91c371e2b11b1e8106a1ed5",
+    "0d270518baeafac160ff1cb28c11ef68712c764c0c01674e6c9ca2cc9c7e0e8accfd3c753635ee070081eee7628af6187fbc2854b3c204461a796cf3f3fcb092"
+);
+
+#[cfg(all(
+    tc_capability = "drbg-ctr-aes128-no-df",
+    tc_capability = "drbg-ctr-aes256-df",
+    not(tc_capability = "drbg-ctr-aes128-df"),
+    not(tc_capability = "drbg-ctr-aes256-no-df")
+))]
+#[test]
+fn derivation_mode_and_width_do_not_cross() {
+    use core::{ffi::c_void, mem::MaybeUninit};
+    use tiny_crypto_c_sys as sys;
+
+    unsafe extern "C" fn reject_entropy(
+        _context: *mut c_void,
+        _output: *mut u8,
+        _length: usize,
+    ) -> sys::TC_status {
+        sys::TC_result_TC_RESULT_ENTROPY
+    }
+
+    let mut state = MaybeUninit::zeroed();
+    let empty = || sys::TC_bytes {
+        data: core::ptr::null(),
+        length: 0,
+    };
+    for (aes_key_bytes, derivation_function) in [(16, 1), (32, 0)] {
+        let config = sys::TC_DRBG_config {
+            mechanism: sys::TC_DRBG_mechanism_TC_DRBG_CTR,
+            hash: sys::TC_hash_algorithm_TC_HASH_UNKNOWN,
+            aes_key_bytes,
+            derivation_function,
             prediction_resistance: 0,
             entropy_bytes: 0,
             reseed_interval: 0,

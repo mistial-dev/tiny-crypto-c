@@ -53,7 +53,7 @@ struct ModeSelector {
     operation: String,
 }
 
-const AES_MODES: [&str; 25] = [
+const AES_MODES: [&str; 27] = [
     "BLOCK_ENCRYPT",
     "BLOCK_DECRYPT",
     "GCM_SEAL",
@@ -79,6 +79,8 @@ const AES_MODES: [&str; 25] = [
     "KW_UNWRAP",
     "KWP_WRAP",
     "KWP_UNWRAP",
+    "DRBG_CTR_DF",
+    "DRBG_CTR_NO_DF",
 ];
 
 const DES_MODES: [&str; 14] = [

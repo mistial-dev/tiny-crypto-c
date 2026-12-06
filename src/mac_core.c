@@ -103,7 +103,7 @@ TC_status tc_mac_cbc_update(const tc_block_cipher* cipher, uint8_t* mac, uint8_t
   return TC_OK;
 }
 
-#if (TC_ENABLE_AES && TC_AES_ENABLE_CCM) || (TC_ENABLE_DRBG && TC_DRBG_ENABLE_CTR)
+#if (TC_ENABLE_AES && TC_AES_ENABLE_CCM) || TC_DRBG_CTR_MODE_MASK(DF)
 TC_status tc_mac_cbc_pad(const tc_block_cipher* cipher, uint8_t* mac, uint8_t* block, uint8_t* used)
 {
   if (*used) {

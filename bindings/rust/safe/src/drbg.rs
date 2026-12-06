@@ -143,6 +143,7 @@ unsafe extern "C" fn fill<R: Entropy>(
     unsafe { crate::execution::fill_entropy(&mut *context.cast::<R>(), output, length) }
 }
 
+#[cfg(any(tc_drbg_hash, tc_drbg_hmac))]
 macro_rules! digest_mechanism {
     ($mechanism:ident, $(($name:ident, $feature:literal, $hash:ident)),+ $(,)?) => {
         $(
@@ -157,22 +158,24 @@ macro_rules! digest_mechanism {
                     entropy: &'entropy mut impl Entropy,
                     options: Options<'_>,
                 ) -> Result<Drbg<'entropy>, Error> {
-                    Drbg::instantiate(entropy, options, digest_config(sys::$mechanism, sys::$hash))
+                    Drbg::instantiate(entropy, options, config(sys::$mechanism, sys::$hash, 0, false))
                 }
             }
         )+
     };
 }
 
-fn digest_config(
+fn config(
     mechanism: sys::TC_DRBG_mechanism,
     hash: sys::TC_hash_algorithm,
+    aes_key_bytes: u8,
+    derive_seed: bool,
 ) -> sys::TC_DRBG_config {
     sys::TC_DRBG_config {
         mechanism,
         hash,
-        aes_key_bytes: 0,
-        derivation_function: 0,
+        aes_key_bytes,
+        derivation_function: derive_seed.into(),
         prediction_resistance: 0,
         entropy_bytes: 0,
         reseed_interval: 0,
@@ -240,4 +243,71 @@ pub mod hmac {
         (Sha384, "drbg-hmac-sha384", TC_hash_algorithm_TC_HASH_SHA384),
         (Sha512, "drbg-hmac-sha512", TC_hash_algorithm_TC_HASH_SHA512),
     );
+}
+
+/// CTR_DRBG over AES. Choose the AES key width and the seed derivation mode
+/// required by the protocol.
+#[cfg_attr(
+    all(
+        tc_capability = "drbg-ctr-aes128-no-df",
+        not(tc_capability = "drbg-ctr-aes128-df"),
+    ),
+    doc = r#"
+```compile_fail,E0599
+use tiny_crypto_rust::{drbg::{ctr::Aes128, Options}, Entropy};
+
+fn disabled(source: &mut impl Entropy) {
+    let _ = Aes128::instantiate_with_df(source, Options::default());
+}
+```
+"#
+)]
+#[cfg(tc_drbg_ctr)]
+pub mod ctr {
+    use super::*;
+
+    macro_rules! generator {
+        ($name:ident, $key_bytes:literal, $with_df:literal, $no_df:literal) => {
+            #[doc = concat!("CTR_DRBG using ", stringify!($name), ".")]
+            #[cfg(any(tc_capability = $with_df, tc_capability = $no_df))]
+            pub struct $name;
+
+            #[cfg(any(tc_capability = $with_df, tc_capability = $no_df))]
+            impl $name {
+                /// Instantiate with the SP 800-90A block-cipher derivation function.
+                #[cfg(tc_capability = $with_df)]
+                pub fn instantiate_with_df<'entropy>(
+                    entropy: &'entropy mut impl Entropy,
+                    options: Options<'_>,
+                ) -> Result<Drbg<'entropy>, Error> {
+                    Drbg::instantiate(entropy, options, Self::config(true))
+                }
+
+                /// Instantiate using a fixed-length seed from the entropy source.
+                /// Pass an empty nonce and leave the entropy length at its default.
+                /// The AES key length plus 16 bytes is the exact entropy length
+                /// and the maximum for each personalization or additional input.
+                #[cfg(tc_capability = $no_df)]
+                pub fn instantiate_without_df<'entropy>(
+                    entropy: &'entropy mut impl Entropy,
+                    options: Options<'_>,
+                ) -> Result<Drbg<'entropy>, Error> {
+                    Drbg::instantiate(entropy, options, Self::config(false))
+                }
+
+                fn config(derive_seed: bool) -> sys::TC_DRBG_config {
+                    config(
+                        sys::TC_DRBG_mechanism_TC_DRBG_CTR,
+                        sys::TC_hash_algorithm_TC_HASH_UNKNOWN,
+                        $key_bytes,
+                        derive_seed,
+                    )
+                }
+            }
+        };
+    }
+
+    generator!(Aes128, 16, "drbg-ctr-aes128-df", "drbg-ctr-aes128-no-df");
+    generator!(Aes192, 24, "drbg-ctr-aes192-df", "drbg-ctr-aes192-no-df");
+    generator!(Aes256, 32, "drbg-ctr-aes256-df", "drbg-ctr-aes256-no-df");
 }

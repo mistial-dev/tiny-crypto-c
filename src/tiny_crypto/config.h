@@ -907,6 +907,23 @@
 #ifndef TC_DRBG_ENABLE_CTR
 #define TC_DRBG_ENABLE_CTR TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_AES_DRBG_CTR_DF_WIDTHS
+#define TC_AES_DRBG_CTR_DF_WIDTHS 8
+#endif
+#ifndef TC_AES_DRBG_CTR_NO_DF_WIDTHS
+#define TC_AES_DRBG_CTR_NO_DF_WIDTHS 8
+#endif
+#if TC_AES_DRBG_CTR_DF_WIDTHS < 0 || TC_AES_DRBG_CTR_DF_WIDTHS > 8 ||                              \
+    TC_AES_DRBG_CTR_NO_DF_WIDTHS < 0 || TC_AES_DRBG_CTR_NO_DF_WIDTHS > 8
+#error "Invalid CTR_DRBG AES key width mask"
+#endif
+#define TC_DRBG_CTR_CONFIGURED_WIDTHS (TC_AES_ENABLE_DYNAMIC ? TC_AES_DYNAMIC_WIDTHS : 0)
+#define TC_DRBG_CTR_MODE_MASK(mode)                                                                \
+  ((TC_ENABLE_DRBG && TC_DRBG_ENABLE_CTR && TC_ENABLE_AES)                                         \
+       ? TC_AES_SELECT_WIDTHS(TC_AES_DRBG_CTR_##mode##_WIDTHS, TC_DRBG_CTR_CONFIGURED_WIDTHS)      \
+       : 0)
+#define TC_DRBG_CTR_WIDTH_MASK (TC_DRBG_CTR_MODE_MASK(DF) | TC_DRBG_CTR_MODE_MASK(NO_DF))
+#define TC_DRBG_HAVE_CTR (TC_DRBG_CTR_WIDTH_MASK != 0)
 #if (TC_ENABLE_DRBG != 0 && TC_ENABLE_DRBG != 1) ||                                                \
     (TC_DRBG_ENABLE_HASH != 0 && TC_DRBG_ENABLE_HASH != 1) ||                                      \
     (TC_DRBG_ENABLE_HMAC != 0 && TC_DRBG_ENABLE_HMAC != 1) ||                                      \
@@ -1977,8 +1994,8 @@
 #elif TC_DRBG_ENABLE_HMAC && !TC_DRBG_HAVE_HMAC
 #error "HMAC_DRBG requires a SHA algorithm"
 #endif
-#if TC_DRBG_ENABLE_CTR && (!TC_ENABLE_AES || !TC_AES_ENABLE_DYNAMIC)
-#error "CTR_DRBG requires TC_ENABLE_AES and TC_AES_ENABLE_DYNAMIC"
+#if TC_DRBG_ENABLE_CTR && !TC_DRBG_HAVE_CTR
+#error "CTR_DRBG requires AES and a selected key width"
 #endif
 #endif
 

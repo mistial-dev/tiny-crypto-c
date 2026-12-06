@@ -168,7 +168,7 @@ tc_reject(hash_drbg_without_sha
 tc_reject(hmac_drbg_without_hmac "TINY_CRYPTO_ENABLE_DRBG=ON;TINY_CRYPTO_DRBG_ENABLE_HMAC=ON"
   "HMAC_DRBG requires TC_ENABLE_HMAC")
 tc_reject(ctr_drbg_without_dynamic "TINY_CRYPTO_ENABLE_DRBG=ON;TINY_CRYPTO_DRBG_ENABLE_CTR=ON"
-  "CTR_DRBG requires TC_ENABLE_AES and TC_AES_ENABLE_DYNAMIC")
+  "CTR_DRBG requires AES and a selected key width")
 
 # Edge profiles that config.h accepts.
 tc_accept(ec_p192_only

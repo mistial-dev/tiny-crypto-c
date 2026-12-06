@@ -28,7 +28,7 @@ def main():
         for width, feature in [(128, "aes128"), (192, "aes192-block-decrypt")]:
             features = [feature]
             if width == 128:
-                features.extend(["aes128-eax-seal", "des-block-encrypt", "des-ctr"])
+                features.extend(["aes128-eax-seal", "des-block-encrypt", "des-ctr", "drbg-ctr-aes128-no-df"])
             else:
                 features.append("iso9797-alg3-tdea2-method1-generate")
             source = (
@@ -51,6 +51,11 @@ def main():
             'consumer128 = { path = "../consumer128" }\n'
             'consumer192 = { path = "../consumer192" }\n'
             f'tiny-crypto-rust = {{ path = {CRATE} }}',
+            'use tiny_crypto_rust::{Entropy, EntropyError, drbg::{ctr, Options, PredictionResistance}};\n'
+            'struct FixtureEntropy;\n'
+            'impl Entropy for FixtureEntropy {\n'
+            '    fn fill(&mut self, bytes: &mut [u8]) -> Result<(), EntropyError> { bytes.fill(0x61); Ok(()) }\n'
+            '}\n'
             'fn main() {\n'
             '    let mut block = [0; 16];\n'
             '    consumer128::cipher().encrypt_block(&mut block).unwrap();\n'
@@ -73,6 +78,12 @@ def main():
             '    let legacy_key = b"legacy test key!";\n'
             '    assert_ne!(Method1::authenticate(legacy_key, &legacy).unwrap(),\n'
             '               Method2::authenticate(legacy_key, &legacy).unwrap());\n'
+            '    let mut entropy = FixtureEntropy;\n'
+            '    let mut ctr = ctr::Aes128::instantiate_without_df(&mut entropy, Options::default()).unwrap();\n'
+            '    ctr.generate(&mut block, &[], PredictionResistance::Automatic).unwrap();\n'
+            '    drop(ctr);\n'
+            '    let mut ctr = ctr::Aes256::instantiate_with_df(&mut entropy, Options::default()).unwrap();\n'
+            '    ctr.generate(&mut block, &[], PredictionResistance::Automatic).unwrap();\n'
             '    print!("{}", tiny_crypto_rust::BUILD_REPORT);\n}\n',
             binary=True,
         )
@@ -80,13 +91,14 @@ def main():
         selection = ('schema = 1\nselect = ["sha224", "aes256-block-encrypt", '
                      '"aes256-eax-prime-seal", "aes192-siv-seal", "hmac-sha384-generate", '
                      '"hkdf-sha512-derive", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt", '
-                     '"iso9797-alg3-tdea2-method2-generate"]\n')
+                     '"iso9797-alg3-tdea2-method2-generate", "drbg-ctr-aes256-df"]\n')
         effective = {
             "aes128-block-decrypt", "aes128-block-encrypt", "aes192-block-decrypt",
             "aes256-block-encrypt", "sha224", "aes128-eax-seal", "aes256-eax-prime-seal",
             "aes192-siv-seal", "hmac-sha384-generate", "hkdf-sha512-derive",
             "des-block-encrypt", "des-ctr", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt",
             "iso9797-alg3-tdea2-method1-generate", "iso9797-alg3-tdea2-method2-generate",
+            "drbg-ctr-aes128-no-df", "drbg-ctr-aes256-df",
         }
         shorthand = effective - {"aes128-block-decrypt", "aes128-block-encrypt"} | {"aes128"}
         config.write_text(selection + f"allow = {json.dumps(sorted(shorthand))}\n")
@@ -100,6 +112,7 @@ def main():
         assert widths["EAX_SEAL"] == [128] and widths["EAX_OPEN"] == [], report
         assert widths["EAX_PRIME_SEAL"] == [256] and widths["EAX_PRIME_OPEN"] == [], report
         assert widths["SIV_SEAL"] == [192] and widths["SIV_OPEN"] == [], report
+        assert widths["DRBG_CTR_DF"] == [256] and widths["DRBG_CTR_NO_DF"] == [128], report
         des_keys = report["des_operation_key_bytes"]
         assert des_keys["BLOCK_ENCRYPT"] == [8] and des_keys["BLOCK_DECRYPT"] == [], report
         assert des_keys["CBC_ENCRYPT_INVERSE"] == [16] and des_keys["CBC_ENCRYPT"] == [], report

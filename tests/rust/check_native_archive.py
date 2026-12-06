@@ -46,6 +46,17 @@ def main():
         features = f"drbg-{mechanism}-sha256"
         assert_symbols(features, public_symbols(archive_symbols(features)), drbg)
 
+    aes = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
+    for mode in ("df", "no-df"):
+        features = f"drbg-ctr-aes128-{mode}"
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols), drbg | aes)
+        forbidden = {"tc_aes_inverse_rounds"}
+        if mode == "no-df":
+            forbidden.update(("tc_mac_cbc_block", "tc_mac_cbc_update", "tc_mac_cbc_pad"))
+        if forbidden & symbols:
+            raise SystemExit(f"{features}: archive contains {forbidden & symbols}")
+
     features = "p256-ecdsa-rfc6979-sha256,p384-ecdsa-rfc6979-sha384"
     assert_symbols(
         features,

@@ -275,6 +275,12 @@ drbg-hmac-sha224 = ["tiny-crypto-c-sys/drbg-hmac-sha224"]
 drbg-hmac-sha256 = ["tiny-crypto-c-sys/drbg-hmac-sha256"]
 drbg-hmac-sha384 = ["tiny-crypto-c-sys/drbg-hmac-sha384"]
 drbg-hmac-sha512 = ["tiny-crypto-c-sys/drbg-hmac-sha512"]
+drbg-ctr-aes128-df = ["tiny-crypto-c-sys/drbg-ctr-aes128-df"]
+drbg-ctr-aes128-no-df = ["tiny-crypto-c-sys/drbg-ctr-aes128-no-df"]
+drbg-ctr-aes192-df = ["tiny-crypto-c-sys/drbg-ctr-aes192-df"]
+drbg-ctr-aes192-no-df = ["tiny-crypto-c-sys/drbg-ctr-aes192-no-df"]
+drbg-ctr-aes256-df = ["tiny-crypto-c-sys/drbg-ctr-aes256-df"]
+drbg-ctr-aes256-no-df = ["tiny-crypto-c-sys/drbg-ctr-aes256-no-df"]
 
 [dependencies]
 tiny-crypto-c-sys = { path = "../../..", version = "=0.1.0", default-features = false }
@@ -296,3 +302,7 @@ required-features = ["kbkdf-hmac-sha256-counter", "kbkdf-fixed-input"]
 [[example]]
 name = "hmac-drbg-link"
 required-features = ["drbg-hmac-sha256"]
+
+[[example]]
+name = "ctr-drbg-link"
+required-features = ["drbg-ctr-aes128-no-df"]

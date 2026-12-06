@@ -28,7 +28,7 @@ declarations with libclang. Defaults select no algorithms. The following feature
 | `kdf::kbkdf`                      | `kbkdf-hmac-sha256-counter`, `kbkdf-cmac-aes128-pipeline`, and other digest or key width and mode pairs, plus `kbkdf-fixed-input` |
 | `kdf::sskdf`                      | `sskdf-sha1`, `sskdf-sha224`, `sskdf-sha256`, `sskdf-sha384`, `sskdf-sha512`                                                      |
 | `kdf::hkdf`                       | `hkdf-sha256-extract`, `hkdf-sha256-expand`, `hkdf-sha256-derive` and the corresponding selectors for the other digests           |
-| `drbg`                            | `drbg-hash-sha256`, `drbg-hmac-sha384`, and the other mechanism and digest pairs                                                  |
+| `drbg`                            | `drbg-hash-sha256`, `drbg-hmac-sha384`, and `drbg-ctr-aes128-no-df`                                                               |
 | `hash`                            | `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `md5`                                                                             |
 | `checksum`                        | `crc16`, `crc32`                                                                                                                  |
 | `ec`                              | Curve-prefixed selectors such as `p256-ecdsa-verify-prehashed`                                                                    |
@@ -100,12 +100,20 @@ generation reseeds after the configured interval. Use
 enabling it in `Options`. A `Drbg` also implements `Entropy` for calls such
 as EC and RSA key generation. [DRBG behavior and C configuration](drbg.md)
 
-The `hmac-drbg-link` example runs a NIST HMAC-SHA256 known answer on the
-host. CI also links it for RP2040, both RP2350 cores, and Cortex-M4F,
-checking for standalone hash or HMAC exports and static RAM use.
+For CTR_DRBG, append `df` or `no-df` to `drbg-ctr-aes128-`, `drbg-ctr-aes192-`,
+or `drbg-ctr-aes256-`. The feature enables the matching
+`instantiate_with_df` or `instantiate_without_df` constructor in `drbg::ctr`.
+With `no-df`, pass an empty nonce and use the default entropy length
+of the AES key length plus 16 bytes. This is also the maximum length for
+personalization and additional input.
+
+The DRBG link examples run NIST known answers on the host. CI also links
+them for RP2040, RP2350 Arm and Hazard3, and Cortex-M4F, and checks the
+linked symbols, flash size, and static RAM.
 
 ```sh
 cargo run -p tiny-crypto-rust --features drbg-hmac-sha256 --example hmac-drbg-link
+cargo run -p tiny-crypto-rust --features drbg-ctr-aes128-no-df --example ctr-drbg-link
 ```
 
 ### Key derivation
