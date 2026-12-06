@@ -39,14 +39,15 @@ struct Capability {
     switches: Vec<String>,
     #[serde(default)]
     includes: Vec<String>,
-    aes_mode: Option<AesModeSelector>,
+    aes_mode: Option<ModeSelector>,
+    des_mode: Option<ModeSelector>,
     ec: Option<EcSelector>,
     rsa_keygen: Option<u16>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct AesModeSelector {
+struct ModeSelector {
     width: u16,
     operation: String,
 }
@@ -77,6 +78,15 @@ const AES_MODES: [&str; 25] = [
     "KW_UNWRAP",
     "KWP_WRAP",
     "KWP_UNWRAP",
+];
+
+const DES_MODES: [&str; 6] = [
+    "BLOCK_ENCRYPT",
+    "BLOCK_DECRYPT",
+    "CBC_ENCRYPT",
+    "CBC_DECRYPT",
+    "CBC_ENCRYPT_INVERSE",
+    "CBC_DECRYPT_INVERSE",
 ];
 
 #[derive(Deserialize)]
@@ -241,6 +251,22 @@ fn main() {
                 .insert(aes.width);
         }
     }
+    let mut des_modes: BTreeMap<_, BTreeSet<_>> = DES_MODES
+        .iter()
+        .map(|operation| (*operation, BTreeSet::new()))
+        .collect();
+    for id in &selected {
+        if let Some(des) = &capabilities[id].des_mode {
+            assert!(
+                matches!(des.width, 8 | 16 | 24),
+                "invalid DES width in {id}"
+            );
+            des_modes
+                .get_mut(des.operation.as_str())
+                .expect("invalid DES operation")
+                .insert(des.width);
+        }
+    }
     let mut ec_curves: BTreeMap<_, BTreeSet<_>> = EC_CURVE_MASKS
         .iter()
         .map(|operation| (*operation, BTreeSet::new()))
@@ -305,6 +331,23 @@ fn main() {
         };
         config.define(format!("TINY_CRYPTO_AES_{operation}_WIDTHS"), mask);
     }
+    for (operation, widths) in &des_modes {
+        let mask = if widths.is_empty() {
+            "none".to_owned()
+        } else {
+            widths
+                .iter()
+                .map(|width| match width {
+                    8 => "des",
+                    16 => "tdea2",
+                    24 => "tdea3",
+                    _ => unreachable!("DES width checked while resolving capabilities"),
+                })
+                .collect::<Vec<_>>()
+                .join("-")
+        };
+        config.define(format!("TINY_CRYPTO_DES_BINDING_{operation}_WIDTHS"), mask);
+    }
     for (operation, curves) in &ec_curves {
         let mask = if curves.is_empty() {
             "none".to_owned()
@@ -341,7 +384,7 @@ fn main() {
     let install = config.build();
     let include = install.join("include");
     let bindings = bindgen::Builder::default()
-        .header_contents("tiny_crypto_rust.h", "#include <tiny_crypto/tiny_crypto.h>\n#include <tiny_crypto/aes_dynamic.h>\n#include <aes_bindings_internal.h>\n")
+        .header_contents("tiny_crypto_rust.h", "#include <tiny_crypto/tiny_crypto.h>\n#include <tiny_crypto/aes_dynamic.h>\n#include <aes_bindings_internal.h>\n#include <des_bindings_internal.h>\n")
         .clang_arg(format!("-I{}", include.display()))
         .clang_arg("-Isrc")
         .clang_args(target_flags.iter().copied())
@@ -351,6 +394,8 @@ fn main() {
         .allowlist_type("TC_(bytes|buffer|result|status|(MD5|SHA[0-9]+)_ctx|AES_key_ctx|AES_dynamic_key|AES_(GCM|CMAC)_ctx|DES_CMAC_ctx|EC_curve|EC_operation|EC(D?SA)?_workspace|work_budget|execution|EC_execution|RSA_(word|operation|workspace|keygen_state)|KBKDF_params)")
         .allowlist_function("TC_(secure_zero|CRC(16|32)_update|(MD5|SHA[0-9]+)_(init|update|final|digest)|AES_((ECB|dynamic)_(encrypt|decrypt)|key_init|key_ctx_clear|dynamic_key_(init|clear))|RSA_(workspace_words|keygen_(init|step|clear|step_work))|AN10922_diversify|KBKDF_(fixed_input|(HMAC_SHA[0-9]+|(AES|DES)_CMAC)_(counter|feedback|pipeline))|SSKDF_SHA[0-9]+|HKDF_SHA[0-9]+_(extract|expand|derive)|KMAC256_(init|update|ctx_clear|(digest|final|verify)(_short_tag)?)|HMAC_SHA[0-9]+_(init|update|final|ctx_clear|digest(_short_tag)?|verify(_short_tag)?)|(AES|DES)_CMAC(_(verify(_short_tag)?|short_tag|init|set_iv|update|final|ctx_clear))?|AES_(CCM|EAX(_PRIME)?)_(encrypt|decrypt)(_short_tag)?|AES_SIV_(encrypt|decrypt)|AES_KWP?_(wrap|unwrap)|AES_GCM_(encrypt(_short_tag|_update|_finish)?|decrypt(_short_tag)?|init(_short_tag)?|aad_update|ctx_clear)|ECDH|ECDSA_verify_digest|ECDSA_sign_digest(_external_random)?|EC_(operation_work|public_key|validate_public_key|generate_key_pair))")
         .allowlist_type("tc_aes_(cbc|ctr|ofb)_stream")
+        .allowlist_type("TC_DES_round_key|tc_des_cbc_stream")
+        .allowlist_function("tc_des_binding_(key_init|(encrypt|decrypt)_block|cbc_(encrypt|decrypt)(_inverse)?)")
         .allowlist_function("tc_aes_iv_(cbc_(encrypt|decrypt)|(ctr|ofb)_apply)")
         .allowlist_function("tc_aes_binding_(key_init|(encrypt|decrypt)_block)")
         .allowlist_var("TC_(MIN_TAG_LEN|HMAC_MIN_TAG_LEN|HASH_MAC_MIN_TAG_LEN)")
@@ -371,6 +416,7 @@ fn main() {
             "capabilities": selected,
             "native_switches": native,
             "aes_operation_widths": aes_modes,
+            "des_operation_key_bytes": des_modes,
             "ec_operation_curves": ec_curves,
             "rsa_keygen_bits": rsa_keygen,
             "native_layouts": layouts,
@@ -389,6 +435,11 @@ fn main() {
     for (operation, widths) in &aes_modes {
         if !widths.is_empty() {
             println!("cargo:aes_{}=1", operation.to_ascii_lowercase());
+        }
+    }
+    for (operation, widths) in &des_modes {
+        if !widths.is_empty() {
+            println!("cargo:des_{}=1", operation.to_ascii_lowercase());
         }
     }
     println!("cargo:rsa_keygen={}", u8::from(!rsa_keygen.is_empty()));
@@ -442,7 +493,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
     let bindings =
         fs::read_to_string(out.join("bindings.rs")).expect("cannot read generated layouts");
     let mut source = String::from(
-        "#include <tiny_crypto/tiny_crypto.h>\n#include <tiny_crypto/aes_dynamic.h>\n#include <aes_bindings_internal.h>\n",
+        "#include <tiny_crypto/tiny_crypto.h>\n#include <tiny_crypto/aes_dynamic.h>\n#include <aes_bindings_internal.h>\n#include <des_bindings_internal.h>\n",
     );
     source.push_str("typedef char tc_rust_status_size[(sizeof(TC_status) == 4) ? 1 : -1];\n");
     let mut checks = 0;
@@ -469,6 +520,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             "tc_aes_cbc_stream"
             | "tc_aes_ctr_stream"
             | "tc_aes_ofb_stream"
+            | "tc_des_cbc_stream"
             | "TC_bytes"
             | "TC_buffer"
             | "TC_AES_dynamic_key"

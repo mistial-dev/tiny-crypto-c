@@ -44,10 +44,7 @@ static tc_block_cipher tc_des_cmac_cipher(const struct TC_DES_CMAC_ctx* ctx, tc_
 static int tc_des_cmac_schedule(TC_bytes key, TC_DES_round_key* schedule, uint8_t* triple,
                                 unsigned widths)
 {
-  const unsigned width = key.length == TC_DES_KEYLEN        ? 1u
-                         : key.length == TC_DES_KEYLEN_2KEY ? 2u
-                         : key.length == TC_DES_KEYLEN_3KEY ? 4u
-                                                            : 0u;
+  const unsigned width = tc_des_key_width(key.length);
   if ((widths & width) == 0 || !tc_internal_span_valid(key.data, key.length))
     return 0;
 #if TC_DES_REJECT_WEAK_KEYS

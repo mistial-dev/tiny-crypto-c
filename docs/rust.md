@@ -17,6 +17,7 @@ declarations with libclang. Defaults select no algorithms. The following feature
 | `aead::siv`                       | `aes128-siv-seal`, `aes256-siv-open` and the other width and direction pairs                                                      |
 | `aead::gcm`                       | `aes128-gcm-seal`, `aes256-gcm-open` and the other width and direction pairs                                                      |
 | `modes`                           | Width-prefixed selectors such as `aes128-cbc-encrypt`, `aes192-ctr`, and `aes256-ofb`                                             |
+| `des`                             | `des-block-encrypt`, `tdea2-cbc-encrypt-inverse`, and the corresponding block and CBC selections                                  |
 | `mac::kmac256`                    | `kmac256-generate` and `kmac256-verify`                                                                                           |
 | `mac::hmac`                       | `hmac-sha256-generate`, `hmac-sha384-verify` and the other digest and direction pairs                                             |
 | `mac::cmac`                       | `aes128-cmac-generate`, `aes256-cmac-verify` and the other width and direction pairs                                              |
@@ -42,6 +43,14 @@ The `block` module offers typed key schedules and in-place single-block operatio
 The `aes128`, `aes192`, and `aes256` shortcuts each enable both block directions.
 Select a directional feature when the protocol calls only one. Each schedule
 is sized for its own width, even in builds that use several widths.
+
+For legacy DES and TDEA, combine `des`, `tdea2`, or `tdea3` with
+`block-encrypt`, `block-decrypt`, `cbc-encrypt`, or `cbc-decrypt`.
+The CBC selectors also have `-inverse` forms for protocols that swap the block
+cipher directions. The `Des`, `Tdea2Key`, and `Tdea3Key` types expand one
+schedule per key. Each CBC session borrows that schedule and owns its IV and
+chaining state. Pass complete eight-byte blocks, in one call or in chunks.
+The protocol handles padding and authentication.
 
 The `hash` module offers one-shot and streaming hashes, and `checksum` offers
 incremental CRCs. MD5 supports legacy checksum formats.

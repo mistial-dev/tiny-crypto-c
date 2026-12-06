@@ -518,6 +518,7 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
 #endif
 }
 
+#if TC_DES_NEED_FORWARD
 /* Run one DES stage or the EDE bundle selected by the key length. */
 void tc_des_encrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLEN], int triple)
 {
@@ -533,6 +534,9 @@ void tc_des_encrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLE
 #endif
 }
 
+#endif
+
+#if TC_DES_NEED_INVERSE
 void tc_des_decrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLEN], int triple)
 {
   const TC_DES_round_key* sk = (const TC_DES_round_key*)schedule;
@@ -546,3 +550,4 @@ void tc_des_decrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLE
 #endif
   tc_des_cipher_block(&sk[0], block, 1);
 }
+#endif

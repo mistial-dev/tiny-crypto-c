@@ -1652,12 +1652,49 @@
 #if TC_ENABLE_AN10922 && !(TC_AN10922_HAVE_AES || TC_AN10922_HAVE_TDEA)
 #error "AN10922 requires an enabled AES-128 or TDEA diversification algorithm"
 #endif
+#ifndef TC_DES_BINDING_BLOCK_ENCRYPT_WIDTHS
+#define TC_DES_BINDING_BLOCK_ENCRYPT_WIDTHS 0
+#endif
+#ifndef TC_DES_BINDING_BLOCK_DECRYPT_WIDTHS
+#define TC_DES_BINDING_BLOCK_DECRYPT_WIDTHS 0
+#endif
+#ifndef TC_DES_BINDING_CBC_ENCRYPT_WIDTHS
+#define TC_DES_BINDING_CBC_ENCRYPT_WIDTHS 0
+#endif
+#ifndef TC_DES_BINDING_CBC_DECRYPT_WIDTHS
+#define TC_DES_BINDING_CBC_DECRYPT_WIDTHS 0
+#endif
+#ifndef TC_DES_BINDING_CBC_ENCRYPT_INVERSE_WIDTHS
+#define TC_DES_BINDING_CBC_ENCRYPT_INVERSE_WIDTHS 0
+#endif
+#ifndef TC_DES_BINDING_CBC_DECRYPT_INVERSE_WIDTHS
+#define TC_DES_BINDING_CBC_DECRYPT_INVERSE_WIDTHS 0
+#endif
+#if TC_DES_BINDING_BLOCK_ENCRYPT_WIDTHS < 0 || TC_DES_BINDING_BLOCK_ENCRYPT_WIDTHS > 7 ||          \
+    TC_DES_BINDING_BLOCK_DECRYPT_WIDTHS < 0 || TC_DES_BINDING_BLOCK_DECRYPT_WIDTHS > 7 ||          \
+    TC_DES_BINDING_CBC_ENCRYPT_WIDTHS < 0 || TC_DES_BINDING_CBC_ENCRYPT_WIDTHS > 7 ||              \
+    TC_DES_BINDING_CBC_DECRYPT_WIDTHS < 0 || TC_DES_BINDING_CBC_DECRYPT_WIDTHS > 7 ||              \
+    TC_DES_BINDING_CBC_ENCRYPT_INVERSE_WIDTHS < 0 ||                                               \
+    TC_DES_BINDING_CBC_ENCRYPT_INVERSE_WIDTHS > 7 ||                                               \
+    TC_DES_BINDING_CBC_DECRYPT_INVERSE_WIDTHS < 0 || TC_DES_BINDING_CBC_DECRYPT_INVERSE_WIDTHS > 7
+#error "Invalid DES binding key width mask"
+#endif
+#define TC_DES_BINDING_MASK(mode) (TC_ENABLE_DES ? TC_DES_BINDING_##mode##_WIDTHS : 0)
+#define TC_DES_BINDING_BLOCK_MASK                                                                  \
+  (TC_DES_BINDING_MASK(BLOCK_ENCRYPT) | TC_DES_BINDING_MASK(BLOCK_DECRYPT))
+#define TC_DES_BINDING_CBC_ENCRYPT_MASK                                                            \
+  (TC_DES_BINDING_MASK(CBC_ENCRYPT) | TC_DES_BINDING_MASK(CBC_ENCRYPT_INVERSE))
+#define TC_DES_BINDING_CBC_DECRYPT_MASK                                                            \
+  (TC_DES_BINDING_MASK(CBC_DECRYPT) | TC_DES_BINDING_MASK(CBC_DECRYPT_INVERSE))
+#define TC_DES_BINDING_CBC_MASK (TC_DES_BINDING_CBC_ENCRYPT_MASK | TC_DES_BINDING_CBC_DECRYPT_MASK)
+#define TC_DES_BINDING_KEY_MASK (TC_DES_BINDING_BLOCK_MASK | TC_DES_BINDING_CBC_MASK)
 #define TC_DES_PUBLIC                                                                              \
   (TC_ENABLE_DES &&                                                                                \
    (TC_DES_ENABLE_ECB || TC_DES_ENABLE_CBC || TC_DES_ENABLE_CTR || TC_DES_ENABLE_OFB ||            \
     TC_DES_ENABLE_CFB1 || TC_DES_ENABLE_CFB8 || TC_DES_ENABLE_CFB64))
 #if TC_ENABLE_DES && !TC_DES_PUBLIC && !TC_AN10922_HAVE_TDEA && !TC_DES_CMAC_KDF &&                \
-    !TC_DES_CMAC_GENERATE_MASK && !TC_DES_CMAC_VERIFY_MASK && !TC_DES_ENABLE_ISO9797
+    !TC_DES_CMAC_GENERATE_MASK && !TC_DES_CMAC_VERIFY_MASK && !TC_DES_ENABLE_ISO9797 &&            \
+    !TC_DES_BINDING_KEY_MASK
 #error "DES requires at least one enabled mode or MAC"
 #endif
 /* A full DES-CMAC tag is one 8-byte block. A higher minimum would leave the

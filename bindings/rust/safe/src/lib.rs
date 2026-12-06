@@ -79,6 +79,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_aes_kw,
     tc_aes_cmac_generate,
     tc_des_cmac_generate,
+    tc_des_cipher,
     tc_hmac_generate,
     tc_hkdf_output,
     tc_kbkdf,
@@ -155,6 +156,8 @@ pub mod block;
 mod byte_part;
 #[cfg(any(tc_capability = "crc16", tc_capability = "crc32"))]
 pub mod checksum;
+#[cfg(tc_des_cipher)]
+pub mod des;
 #[cfg(tc_ec_enabled)]
 pub mod ec;
 #[cfg(tc_has_execution)]

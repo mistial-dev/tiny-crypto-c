@@ -678,3 +678,75 @@ switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DE
 
 [capabilities.kbkdf-cmac-tdea3-pipeline]
 switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_TDEA3_PIPELINE"]
+
+[capabilities.des-block-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 8, operation = "BLOCK_ENCRYPT" }
+
+[capabilities.des-block-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 8, operation = "BLOCK_DECRYPT" }
+
+[capabilities.des-cbc-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 8, operation = "CBC_ENCRYPT" }
+
+[capabilities.des-cbc-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 8, operation = "CBC_DECRYPT" }
+
+[capabilities.des-cbc-encrypt-inverse]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 8, operation = "CBC_ENCRYPT_INVERSE" }
+
+[capabilities.des-cbc-decrypt-inverse]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 8, operation = "CBC_DECRYPT_INVERSE" }
+
+[capabilities.tdea2-block-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 16, operation = "BLOCK_ENCRYPT" }
+
+[capabilities.tdea2-block-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 16, operation = "BLOCK_DECRYPT" }
+
+[capabilities.tdea2-cbc-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 16, operation = "CBC_ENCRYPT" }
+
+[capabilities.tdea2-cbc-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 16, operation = "CBC_DECRYPT" }
+
+[capabilities.tdea2-cbc-encrypt-inverse]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 16, operation = "CBC_ENCRYPT_INVERSE" }
+
+[capabilities.tdea2-cbc-decrypt-inverse]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 16, operation = "CBC_DECRYPT_INVERSE" }
+
+[capabilities.tdea3-block-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 24, operation = "BLOCK_ENCRYPT" }
+
+[capabilities.tdea3-block-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 24, operation = "BLOCK_DECRYPT" }
+
+[capabilities.tdea3-cbc-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 24, operation = "CBC_ENCRYPT" }
+
+[capabilities.tdea3-cbc-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 24, operation = "CBC_DECRYPT" }
+
+[capabilities.tdea3-cbc-encrypt-inverse]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 24, operation = "CBC_ENCRYPT_INVERSE" }
+
+[capabilities.tdea3-cbc-decrypt-inverse]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 24, operation = "CBC_DECRYPT_INVERSE" }

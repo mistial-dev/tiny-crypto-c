@@ -3115,3 +3115,192 @@ fn cmac_kbkdf_native_rejects_unselected_widths() {
         .all(|status| status != sys::TC_result_TC_RESULT_OK));
     assert_eq!(output, [0xa5; 32]);
 }
+
+macro_rules! des_cipher_vectors {
+    (
+        $type:ident, $key:expr, $block:literal, $cbc:literal, $inverse:literal,
+        $encrypt:literal => $encrypt_case:ident,
+        $decrypt:literal => $decrypt_case:ident,
+        $cbc_encrypt:literal => $cbc_encrypt_case:ident,
+        $cbc_decrypt:literal => $cbc_decrypt_case:ident,
+        $inverse_encrypt:literal => $inverse_encrypt_case:ident,
+        $inverse_decrypt:literal => $inverse_decrypt_case:ident
+    ) => {
+        #[cfg(tc_capability = $encrypt)]
+        #[test]
+        fn $encrypt_case() {
+            let key = tiny_crypto_rust::des::$type::new(&$key).unwrap();
+            let mut block = *b"DES test";
+            key.encrypt_block(&mut block).unwrap();
+            assert_eq!(block, hex($block));
+        }
+
+        #[cfg(tc_capability = $decrypt)]
+        #[test]
+        fn $decrypt_case() {
+            let key = tiny_crypto_rust::des::$type::new(&$key).unwrap();
+            let mut block = hex($block);
+            key.decrypt_block(&mut block).unwrap();
+            assert_eq!(&block, b"DES test");
+        }
+
+        des_cbc_vector!(
+            $type,
+            $key,
+            $cbc_encrypt,
+            $cbc_encrypt_case,
+            cbc_encryptor,
+            *b"DES testCBC test",
+            hex($cbc)
+        );
+        des_cbc_vector!(
+            $type,
+            $key,
+            $cbc_decrypt,
+            $cbc_decrypt_case,
+            cbc_decryptor,
+            hex::<16>($cbc),
+            *b"DES testCBC test"
+        );
+        des_cbc_vector!(
+            $type,
+            $key,
+            $inverse_encrypt,
+            $inverse_encrypt_case,
+            cbc_inverse_encryptor,
+            *b"DES testCBC test",
+            hex($inverse)
+        );
+        des_cbc_vector!(
+            $type,
+            $key,
+            $inverse_decrypt,
+            $inverse_decrypt_case,
+            cbc_inverse_decryptor,
+            hex::<16>($inverse),
+            *b"DES testCBC test"
+        );
+    };
+}
+
+macro_rules! des_cbc_vector {
+    ($type:ident, $key:expr, $feature:literal, $case:ident, $session:ident, $input:expr, $expected:expr) => {
+        #[cfg(tc_capability = $feature)]
+        #[test]
+        fn $case() {
+            let key = tiny_crypto_rust::des::$type::new(&$key).unwrap();
+            let mut session = key.$session(*b"test IV!");
+            let mut data = $input;
+            let original = data;
+            assert_eq!(
+                session.process_in_place(&mut data[..7]),
+                Err(tiny_crypto_rust::Error::Argument)
+            );
+            assert_eq!(data, original);
+            session.process_in_place(&mut []).unwrap();
+            session.process_in_place(&mut data[..8]).unwrap();
+            session.process_in_place(&mut data[8..]).unwrap();
+            assert_eq!(data, $expected);
+        }
+    };
+}
+
+// OpenSSL ECB/CBC known answers. Inverse CBC uses ECB decryption on each
+// plaintext block XOR the previous ciphertext, starting with the IV.
+des_cipher_vectors!(
+    Des, hex::<8>("0123456789abcdef"), "b0c0454b0a5025ce", "9a1612d0d15774323ce964aa7661618e", "6f91981f36e41e4cd22e4f691443f220",
+    "des-block-encrypt" => des_block_encrypt,
+    "des-block-decrypt" => des_block_decrypt,
+    "des-cbc-encrypt" => des_cbc_encrypt,
+    "des-cbc-decrypt" => des_cbc_decrypt,
+    "des-cbc-encrypt-inverse" => des_cbc_encrypt_inverse,
+    "des-cbc-decrypt-inverse" => des_cbc_decrypt_inverse
+);
+des_cipher_vectors!(
+    Tdea2Key, hex::<16>("0123456789abcdef23456789abcdef01"), "46f8c3cb9fbc0a68", "13445afffacf0489c7d701fc0bfb362b", "36d99128961f29d73b8c4522b423991b",
+    "tdea2-block-encrypt" => tdea2_block_encrypt,
+    "tdea2-block-decrypt" => tdea2_block_decrypt,
+    "tdea2-cbc-encrypt" => tdea2_cbc_encrypt,
+    "tdea2-cbc-decrypt" => tdea2_cbc_decrypt,
+    "tdea2-cbc-encrypt-inverse" => tdea2_cbc_encrypt_inverse,
+    "tdea2-cbc-decrypt-inverse" => tdea2_cbc_decrypt_inverse
+);
+des_cipher_vectors!(
+    Tdea3Key, hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"), "07e1e2f40e2d03fe", "b45249385fb115c10ac4d5a1764a2908", "0efc00c6e551565e059388c83d7cb3f3",
+    "tdea3-block-encrypt" => tdea3_block_encrypt,
+    "tdea3-block-decrypt" => tdea3_block_decrypt,
+    "tdea3-cbc-encrypt" => tdea3_cbc_encrypt,
+    "tdea3-cbc-decrypt" => tdea3_cbc_decrypt,
+    "tdea3-cbc-encrypt-inverse" => tdea3_cbc_encrypt_inverse,
+    "tdea3-cbc-decrypt-inverse" => tdea3_cbc_decrypt_inverse
+);
+
+#[cfg(all(
+    tc_capability = "des-block-encrypt",
+    tc_capability = "tdea3-block-decrypt",
+    tc_capability = "tdea2-cbc-encrypt-inverse",
+    tc_capability = "tdea3-cbc-decrypt",
+    not(any(
+        tc_capability = "tdea3-block-encrypt",
+        tc_capability = "tdea3-cbc-encrypt-inverse"
+    ))
+))]
+#[test]
+fn des_native_rejects_unselected_width_and_mode_pairs() {
+    use tiny_crypto_c_sys as sys;
+
+    // The array aligns the round keys on both native DES implementations.
+    #[repr(C)]
+    struct Prepared {
+        rows: [sys::TC_DES_round_key; 48],
+        tag: u8,
+    }
+    let mut key: Prepared = unsafe { core::mem::zeroed() };
+    let capacity = core::mem::size_of_val(&key.rows) + 1;
+    let mut block = [0x5a; 8];
+    let mut stream = sys::tc_des_cbc_stream {
+        iv: [0x42; 8],
+        active: 1,
+    };
+    let bytes = hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123");
+    let storage = (&mut key as *mut Prepared).cast::<u8>();
+    let result = unsafe {
+        sys::tc_des_binding_key_init(
+            sys::TC_buffer {
+                data: storage,
+                capacity,
+            },
+            sys::TC_bytes {
+                data: bytes.as_ptr(),
+                length: bytes.len(),
+            },
+        )
+    };
+    assert_eq!(result, sys::TC_result_TC_RESULT_OK);
+    let schedule = || sys::TC_bytes {
+        data: storage,
+        length: capacity,
+    };
+    let blocks = |block: &mut [u8]| sys::TC_buffer {
+        data: block.as_mut_ptr(),
+        capacity: block.len(),
+    };
+    let statuses = unsafe {
+        [
+            sys::tc_des_binding_encrypt_block(schedule(), blocks(&mut block)),
+            sys::tc_des_binding_cbc_encrypt_inverse(schedule(), &mut stream, blocks(&mut block)),
+        ]
+    };
+    assert_eq!(statuses, [sys::TC_result_TC_RESULT_UNSUPPORTED; 2]);
+    assert_eq!(block, [0x5a; 8]);
+    assert_eq!(stream.iv, [0x42; 8]);
+    assert_eq!(stream.active, 1);
+
+    // A single-DES tag cannot turn triple-sized storage into a DES schedule.
+    let malformed = unsafe {
+        *storage.add(capacity - 1) = 8;
+        sys::tc_des_binding_decrypt_block(schedule(), blocks(&mut block))
+    };
+    assert_eq!(malformed, sys::TC_result_TC_RESULT_ARGUMENT);
+    assert_eq!(block, [0x5a; 8]);
+}

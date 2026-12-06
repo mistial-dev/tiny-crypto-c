@@ -91,6 +91,24 @@ fn main() {
             println!("cargo:rustc-cfg=tc_capability=\"{capability}\"");
         }
     }
+    let enabled =
+        |operation: &str| env::var_os(format!("DEP_TINY_CRYPTO_C_DES_{operation}")).is_some();
+    let cbc_encrypt = enabled("CBC_ENCRYPT") || enabled("CBC_ENCRYPT_INVERSE");
+    let cbc_decrypt = enabled("CBC_DECRYPT") || enabled("CBC_DECRYPT_INVERSE");
+    for (condition, enabled) in [
+        ("tc_des_cbc_encrypt", cbc_encrypt),
+        ("tc_des_cbc_decrypt", cbc_decrypt),
+        ("tc_des_cbc", cbc_encrypt || cbc_decrypt),
+        (
+            "tc_des_cipher",
+            cbc_encrypt || cbc_decrypt || enabled("BLOCK_ENCRYPT") || enabled("BLOCK_DECRYPT"),
+        ),
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+        if enabled {
+            println!("cargo:rustc-cfg={condition}");
+        }
+    }
     println!("cargo:rustc-check-cfg=cfg(tc_aes_kw)");
     println!("cargo:rustc-check-cfg=cfg(tc_aes_iv_modes)");
     println!("cargo:rustc-check-cfg=cfg(tc_aes_binding_key)");

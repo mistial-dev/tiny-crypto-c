@@ -195,6 +195,22 @@ def main():
         opposite_cipher = "tc_des_cipher_block" if features.endswith("-aes128") else "tc_aes_cipher_rounds"
         if opposite_cipher in symbols:
             raise SystemExit(f"{features}: archive contains unselected cipher {opposite_cipher}")
+    for features, operations, absent in [
+        ("des-block-encrypt", {"tc_des_binding_encrypt_block"},
+         {"tc_des_decrypt_scheduled", "tc_block_cbc_encrypt", "tc_block_cbc_decrypt"}),
+        ("tdea3-block-decrypt", {"tc_des_binding_decrypt_block"},
+         {"tc_des_encrypt_scheduled", "tc_block_cbc_encrypt", "tc_block_cbc_decrypt"}),
+        ("tdea2-cbc-encrypt-inverse", {"tc_des_binding_cbc_encrypt_inverse"},
+         {"tc_des_encrypt_scheduled", "tc_block_cbc_decrypt"}),
+        ("des-cbc-decrypt-inverse", {"tc_des_binding_cbc_decrypt_inverse"},
+         {"tc_des_decrypt_scheduled", "tc_block_cbc_encrypt"}),
+    ]:
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols), {"TC_ct_equal", "TC_secure_zero"})
+        assert_symbols(features, {name for name in symbols if name.startswith("tc_des_binding_")},
+                       operations | {"tc_des_binding_key_init"})
+        if extra := symbols & absent:
+            raise SystemExit(f"{features}: archive contains unselected DES operations {extra}")
     for features, functions, cores in [
         ("aes256-cbc-decrypt", {"tc_aes_iv_cbc_decrypt"}, {"tc_block_cbc_decrypt"}),
         ("aes128-ctr", {"tc_aes_iv_ctr_apply"}, {"tc_block_ctr_crypt"}),
