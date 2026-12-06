@@ -10,30 +10,30 @@ dependency builds a static C archive through CMake and generates target-specific
 declarations with libclang. Defaults select no algorithms. Combine Cargo features and application
 selectors for the operations your build needs.
 
-| Module                            | Selectors                                                                                                                                                |
-| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `block`                           | `aes128-block-encrypt`, `aes128-block-decrypt`, and the corresponding AES-192 and AES-256 selectors                                                      |
-| `aead::eax` and `aead::eax_prime` | `aes128-eax-seal`, `aes128-eax-prime-open` and the other width and direction pairs                                                                       |
-| `aead::ccm`                       | `aes128-ccm-seal`, `aes256-ccm-open` and the other width and direction pairs                                                                             |
-| `aead::siv`                       | `aes128-siv-seal`, `aes256-siv-open` and the other width and direction pairs                                                                             |
-| `aead::gcm`                       | `aes128-gcm-seal`, `aes256-gcm-open` and the other width and direction pairs                                                                             |
-| `modes`                           | Width-prefixed selectors such as `aes128-cbc-encrypt`, `aes192-ctr`, and `aes256-ofb`                                                                    |
-| `des`                             | `des-block-encrypt`, `tdea2-cbc-encrypt-inverse`, and the corresponding width, mode, and direction selections                                            |
-| `mac::kmac256`                    | `kmac256-generate` and `kmac256-verify`                                                                                                                  |
-| `mac::hmac`                       | `hmac-sha256-generate`, `hmac-sha384-verify` and the other digest and direction pairs                                                                    |
-| `mac::cmac`                       | `aes128-cmac-generate`, `aes256-cmac-verify` and the other width and direction pairs                                                                     |
-| `mac::des_cmac`                   | `des-cmac-generate`, `tdea2-cmac-verify`, and either direction for DES, two-key TDEA, and three-key TDEA                                                 |
-| `mac::iso9797`                    | Algorithm, width, padding, and direction selectors such as `iso9797-alg3-tdea2-method2-generate`                                                         |
-| `keywrap`                         | Width-prefixed selectors such as `aes128-kw-wrap` and `aes256-kwp-unwrap`                                                                                |
-| `kdf::an10922`                    | `an10922-aes128`, `an10922-tdea2`, and `an10922-tdea3`                                                                                                   |
-| `kdf::kbkdf`                      | `kbkdf-hmac-sha256-counter`, `kbkdf-cmac-aes128-pipeline`, and other digest or key width and mode pairs, plus `kbkdf-fixed-input`                        |
-| `kdf::sskdf`                      | `sskdf-sha1`, `sskdf-sha224`, `sskdf-sha256`, `sskdf-sha384`, `sskdf-sha512`                                                                             |
-| `kdf::hkdf`                       | `hkdf-sha256-extract`, `hkdf-sha256-expand`, `hkdf-sha256-derive` and the corresponding selectors for the other digests                                  |
-| `drbg`                            | `drbg-hash-sha256`, `drbg-hmac-sha384`, and `drbg-ctr-aes128-no-df`                                                                                      |
-| `hash`                            | `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `md5`                                                                                                    |
-| `checksum`                        | `crc16`, `crc32`                                                                                                                                         |
-| `ec`                              | Curve-prefixed selectors such as `p256-ecdsa-verify-prehashed`                                                                                           |
-| `rsa`                             | `rsa2048-keygen`, `rsa2048-raw-public`, `rsa2048-pkcs1v15-encode-sha256`, `rsa2048-pkcs1v15-verify-sha256`, and corresponding width and digest selectors |
+| Module                            | Selectors                                                                                                                                                                       |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `block`                           | `aes128-block-encrypt`, `aes128-block-decrypt`, and the corresponding AES-192 and AES-256 selectors                                                                             |
+| `aead::eax` and `aead::eax_prime` | `aes128-eax-seal`, `aes128-eax-prime-open` and the other width and direction pairs                                                                                              |
+| `aead::ccm`                       | `aes128-ccm-seal`, `aes256-ccm-open` and the other width and direction pairs                                                                                                    |
+| `aead::siv`                       | `aes128-siv-seal`, `aes256-siv-open` and the other width and direction pairs                                                                                                    |
+| `aead::gcm`                       | `aes128-gcm-seal`, `aes256-gcm-open` and the other width and direction pairs                                                                                                    |
+| `modes`                           | Width-prefixed selectors such as `aes128-cbc-encrypt`, `aes192-ctr`, and `aes256-ofb`                                                                                           |
+| `des`                             | `des-block-encrypt`, `tdea2-cbc-encrypt-inverse`, and the corresponding width, mode, and direction selections                                                                   |
+| `mac::kmac256`                    | `kmac256-generate` and `kmac256-verify`                                                                                                                                         |
+| `mac::hmac`                       | `hmac-sha256-generate`, `hmac-sha384-verify` and the other digest and direction pairs                                                                                           |
+| `mac::cmac`                       | `aes128-cmac-generate`, `aes256-cmac-verify` and the other width and direction pairs                                                                                            |
+| `mac::des_cmac`                   | `des-cmac-generate`, `tdea2-cmac-verify`, and either direction for DES, two-key TDEA, and three-key TDEA                                                                        |
+| `mac::iso9797`                    | Algorithm, width, padding, and direction selectors such as `iso9797-alg3-tdea2-method2-generate`                                                                                |
+| `keywrap`                         | Width-prefixed selectors such as `aes128-kw-wrap` and `aes256-kwp-unwrap`                                                                                                       |
+| `kdf::an10922`                    | `an10922-aes128`, `an10922-tdea2`, and `an10922-tdea3`                                                                                                                          |
+| `kdf::kbkdf`                      | `kbkdf-hmac-sha256-counter`, `kbkdf-cmac-aes128-pipeline`, and other digest or key width and mode pairs, plus `kbkdf-fixed-input`                                               |
+| `kdf::sskdf`                      | `sskdf-sha1`, `sskdf-sha224`, `sskdf-sha256`, `sskdf-sha384`, `sskdf-sha512`                                                                                                    |
+| `kdf::hkdf`                       | `hkdf-sha256-extract`, `hkdf-sha256-expand`, `hkdf-sha256-derive` and the corresponding selectors for the other digests                                                         |
+| `drbg`                            | `drbg-hash-sha256`, `drbg-hmac-sha384`, and `drbg-ctr-aes128-no-df`                                                                                                             |
+| `hash`                            | `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `md5`                                                                                                                           |
+| `checksum`                        | `crc16`, `crc32`                                                                                                                                                                |
+| `ec`                              | Curve-prefixed selectors such as `p256-ecdsa-verify-prehashed`                                                                                                                  |
+| `rsa`                             | `rsa2048-keygen`, `rsa2048-raw-public`, `rsa2048-raw-private`, `rsa2048-pkcs1v15-encode-sha256`, `rsa2048-pkcs1v15-verify-sha256`, and corresponding width and digest selectors |
 
 From a downstream checkout, set `path` to your local copy of the safe crate.
 
@@ -84,6 +84,14 @@ encoding and handles validation of the result.
 ```sh
 cargo run -p tiny-crypto-rust --features rsa2048-raw-public --example rsa-public-link
 ```
+
+Select `rsa2048-raw-private` for full-width private exponentiation through
+`rsa::rsa2048::RawPrivateKey`. The key borrows the private exponent so its
+storage stays under the application's control. Supply cryptographic entropy
+and a nonzero limit for blinding attempts. `raw_workspace_words` sizes a
+fixed scratch array, and `raw_work` budgets for every allowed attempt. The
+operation verifies the result before releasing it. The caller handles the
+message encoding and clears its own private key storage.
 
 For a hardware-backed PKCS #1 v1.5 signer, select
 `rsa2048-pkcs1v15-encode-sha256` and call

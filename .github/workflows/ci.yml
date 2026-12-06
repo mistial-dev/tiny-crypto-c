@@ -264,6 +264,10 @@ jobs:
           done
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-public,rsa3072-keygen --test rsa_public
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features drbg-ctr-aes128-no-df --doc
+          for width in 1024 2048 3072 4096; do
+            cargo +1.85.0 test --locked -p tiny-crypto-rust --features "rsa$width-raw-private" --test rsa_raw_private
+          done
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-private,rsa3072-raw-public
           rsa_profile="$RUNNER_TEMP/tiny-crypto-rsa.toml"
           for width in 1024 2048 3072 4096; do
             for digest in sha1 sha224 sha256 sha384 sha512; do
@@ -314,11 +318,12 @@ jobs:
       - name: Link and inspect DRBG and RSA Arm probes
         run: |
           linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
-          for probe in hmac-drbg ctr-drbg rsa-public rsa-v15 rsa-v15-prepared; do
+          for probe in hmac-drbg ctr-drbg rsa-public rsa-v15 rsa-v15-prepared rsa-private; do
             case "$probe" in
               hmac-drbg) feature=drbg-hmac-sha256 ;;
               ctr-drbg) feature=drbg-ctr-aes128-no-df ;;
               rsa-public) feature=rsa2048-raw-public ;;
+              rsa-private) feature=rsa2048-raw-private ;;
               rsa-v15) feature=rsa2048-pkcs1v15-encode-sha256 ;;
               rsa-v15-prepared) feature=rsa2048-pkcs1v15-verify-prepared-sha256 ;;
             esac
@@ -375,6 +380,10 @@ jobs:
             --features rsa2048-pkcs1v15-verify-prepared-sha256 --example rsa-v15-prepared-link -- \
             -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_rsa_v15_prepared_probe
           python3 tests/rust/check_probe_link.py --profile rsa-v15-prepared --tool-prefix "$prefix" "target/$target/release/examples/rsa-v15-prepared-link"
+          cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
+            --features rsa2048-raw-private --example rsa-private-link -- \
+            -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_rsa_private_probe
+          python3 tests/rust/check_probe_link.py --profile rsa-private --tool-prefix "$prefix" "target/$target/release/examples/rsa-private-link"
 
   extended:
     name: Extended ${{ matrix.compiler }}

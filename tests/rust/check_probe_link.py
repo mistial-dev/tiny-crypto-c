@@ -10,7 +10,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("archive", nargs="?", type=Path)
-    parser.add_argument("--profile", choices=("aes128", "aes128-encrypt", "gcm-mixed", "kbkdf-counter", "hmac-drbg", "ctr-drbg", "rsa-public", "rsa-v15", "rsa-v15-prepared"), default="aes128-encrypt")
+    parser.add_argument("--profile", choices=("aes128", "aes128-encrypt", "gcm-mixed", "kbkdf-counter", "hmac-drbg", "ctr-drbg", "rsa-public", "rsa-v15", "rsa-v15-prepared", "rsa-private"), default="aes128-encrypt")
     parser.add_argument("--tool-prefix", default="arm-none-eabi-")
     args = parser.parse_args()
     inspect_archive = args.profile in ("aes128", "aes128-encrypt")
@@ -77,6 +77,12 @@ def main():
         if " T tc_rsa_v15_prepared_probe" not in symbols:
             raise SystemExit("Prepared RSA v1.5 entry point is missing")
         flash_limit = 8192
+    elif args.profile == "rsa-private":
+        required = {"TC_RSA_raw_private", "TC_RSA_private_work"}
+        expected = required | {"TC_ct_equal", "TC_secure_zero"}
+        if " T tc_rsa_private_probe" not in symbols:
+            raise SystemExit("RSA private entry point is missing")
+        flash_limit = 12288
     else:
         required = {"TC_DRBG_instantiate", "TC_DRBG_generate", "TC_DRBG_uninstantiate"}
         expected = required | {"TC_ct_equal", "TC_secure_zero", "TC_DRBG_reseed"}

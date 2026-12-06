@@ -90,6 +90,39 @@ let _ = PublicKey::raw_workspace_words();
 ```
 "#
 )]
+#![cfg_attr(
+    tc_capability = "rsa2048-raw-private",
+    doc = r#"
+```no_run
+use core::num::NonZeroUsize;
+use tiny_crypto_rust::{rsa::{rsa2048::RawPrivateKey, WorkBudget}, Entropy, Error};
+
+fn apply(
+    key: &RawPrivateKey<'_>,
+    input: &[u8; 256],
+    output: &mut [u8; 256],
+    attempts: NonZeroUsize,
+    entropy: &mut impl Entropy,
+) -> Result<(), Error> {
+    let mut scratch = [0; RawPrivateKey::raw_workspace_words()];
+    let mut budget = WorkBudget::new(key.raw_work(attempts)?);
+    key.apply_raw(input, output, &mut scratch, &mut budget, attempts, entropy)
+}
+```
+"#
+)]
+#![cfg_attr(
+    all(
+        tc_capability = "rsa2048-raw-private",
+        tc_capability = "rsa3072-raw-public",
+        not(tc_capability = "rsa3072-raw-private")
+    ),
+    doc = r#"
+```compile_fail,E0432
+use tiny_crypto_rust::rsa::rsa3072::RawPrivateKey;
+```
+"#
+)]
 
 use tiny_crypto_c_sys as sys;
 
@@ -99,9 +132,11 @@ mod keygen;
 mod prepared;
 #[cfg(any(tc_rsa_raw_public, tc_rsa_verify_v15))]
 mod public_key;
+#[cfg(tc_rsa_raw_private)]
+mod raw_private;
 
 pub use crate::execution::WorkBudget;
-#[cfg(tc_rsa_keygen)]
+#[cfg(any(tc_rsa_keygen, tc_rsa_raw_private))]
 pub use crate::execution::{Entropy, EntropyError};
 #[cfg(tc_rsa_keygen)]
 pub use keygen::{GenerationLimits, Generator, KeyParts, Progress};
@@ -112,7 +147,12 @@ use crate::Error;
 /// Limb type for the selected native RSA arithmetic.
 pub type WorkspaceWord = sys::TC_RSA_word;
 
-#[cfg(any(tc_rsa_keygen, tc_rsa_raw_public, tc_rsa_verify_v15))]
+#[cfg(any(
+    tc_rsa_keygen,
+    tc_rsa_raw_public,
+    tc_rsa_raw_private,
+    tc_rsa_verify_v15
+))]
 fn workspace(words: &mut [WorkspaceWord]) -> sys::TC_RSA_workspace {
     sys::TC_RSA_workspace {
         words: words.as_mut_ptr(),
@@ -259,10 +299,10 @@ macro_rules! pkcs1v15_digest {
 }
 
 macro_rules! modulus {
-    ($keygen:literal, $raw_public:literal, $module:ident, $bits:literal, $modulus:literal, $prime:literal,
+    ($keygen:literal, $raw_public:literal, $raw_private:literal, $module:ident, $bits:literal, $modulus:literal, $prime:literal,
       $raw_words:ident, $verify_words:ident,
       $(($v15:literal, $verify:literal, $prepared:literal, $digest:ident, $hash:ident, $size:literal)),+) => {
-        #[cfg(any(tc_capability = $keygen, tc_capability = $raw_public, $(tc_capability = $v15, tc_capability = $verify, tc_capability = $prepared),+))]
+        #[cfg(any(tc_capability = $keygen, tc_capability = $raw_public, tc_capability = $raw_private, $(tc_capability = $v15, tc_capability = $verify, tc_capability = $prepared),+))]
         pub mod $module {
             #[cfg(tc_capability = $keygen)]
             use super::*;
@@ -275,6 +315,10 @@ macro_rules! modulus {
             /// Borrowed public key with a selected modulus width.
             #[cfg(any(tc_capability = $raw_public, $(tc_capability = $verify, tc_capability = $prepared),+))]
             pub type PublicKey<'a> = super::public_key::PublicKey<'a, $modulus>;
+
+            /// Borrowed key components for full-width, blinded private exponentiation.
+            #[cfg(tc_capability = $raw_private)]
+            pub type RawPrivateKey<'a> = super::raw_private::RawPrivateKey<'a, $modulus>;
 
             /// Cache for repeated verification using a borrowed public key.
             #[cfg(any($(tc_capability = $prepared),+))]
@@ -329,6 +373,7 @@ macro_rules! modulus {
 modulus!(
     "rsa1024-keygen",
     "rsa1024-raw-public",
+    "rsa1024-raw-private",
     rsa1024,
     1024,
     128,
@@ -380,6 +425,7 @@ modulus!(
 modulus!(
     "rsa2048-keygen",
     "rsa2048-raw-public",
+    "rsa2048-raw-private",
     rsa2048,
     2048,
     256,
@@ -431,6 +477,7 @@ modulus!(
 modulus!(
     "rsa3072-keygen",
     "rsa3072-raw-public",
+    "rsa3072-raw-private",
     rsa3072,
     3072,
     384,
@@ -482,6 +529,7 @@ modulus!(
 modulus!(
     "rsa4096-keygen",
     "rsa4096-raw-public",
+    "rsa4096-raw-private",
     rsa4096,
     4096,
     512,

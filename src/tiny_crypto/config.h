@@ -722,6 +722,18 @@
 #if TC_RSA_VERIFY_V15_PREPARED_MASK & ~TC_RSA_ENABLED_WIDTHS
 #error "RSA VERIFY_V15_PREPARED selects a disabled modulus width"
 #endif
+#ifndef TC_RSA_RAW_PRIVATE_BITS
+#define TC_RSA_RAW_PRIVATE_BITS 16
+#endif
+#if TC_RSA_RAW_PRIVATE_BITS < 0 || TC_RSA_RAW_PRIVATE_BITS > 16
+#error "TC_RSA_RAW_PRIVATE_BITS must be a modulus mask or 16"
+#endif
+#define TC_RSA_RAW_PRIVATE_MASK TC_RSA_USE_BITS(TC_RSA_RAW_PRIVATE_BITS)
+#if TC_RSA_RAW_PRIVATE_MASK & ~TC_RSA_ENABLED_WIDTHS
+#error "TC_RSA_RAW_PRIVATE_BITS selects a disabled modulus width"
+#endif
+#define TC_RSA_PRIVATE_EXP_MASK                                                                    \
+  ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_RAW_PRIVATE_MASK)
 #define TC_RSA_PUBLIC_EXP_MASK                                                                     \
   ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_RAW_PUBLIC_MASK |     \
    TC_RSA_VERIFY_V15_MASK | TC_RSA_VERIFY_V15_PREPARED_MASK)
@@ -732,7 +744,7 @@
   ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_VERIFY_V15_MASK |     \
    TC_RSA_VERIFY_V15_PREPARED_MASK)
 #if TC_ENABLE_RSA && !TC_RSA_GENERATE_MASK && !TC_RSA_ENABLE_USE && !TC_RSA_PUBLIC_EXP_MASK &&     \
-    !TC_RSA_ENCODE_V15_MASK
+    !TC_RSA_ENCODE_V15_MASK && !TC_RSA_PRIVATE_EXP_MASK
 #error "RSA requires key generation or key use"
 #endif
 /* RSA limb width:

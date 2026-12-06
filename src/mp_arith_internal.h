@@ -37,7 +37,7 @@ TC_MP_ARITH void tc_mp_multiply(tc_mp_word* out, const tc_mp_word* a, const tc_m
   }
 }
 
-#ifndef TC_MP_PUBLIC_ONLY
+#ifndef TC_MP_NO_PRIME_ARITHMETIC
 TC_MP_ARITH void tc_mp_divide_words(tc_mp_word* quotient, tc_mp_word* remainder,
                                     const tc_mp_word* input, size_t input_words,
                                     const tc_mp_word* p, size_t n, tc_mp_word* scratch)
@@ -272,6 +272,9 @@ TC_MP_ARITH int tc_mp_inverse(tc_mp_word* out, const tc_mp_word* a, const tc_mp_
   return 1;
 }
 
+#endif
+
+#ifndef TC_MP_NO_PRIME_ARITHMETIC
 TC_MP_ARITH void tc_mp_gcd(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b, size_t n,
                            tc_mp_word* scratch)
 {

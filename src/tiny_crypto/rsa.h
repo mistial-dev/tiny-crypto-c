@@ -273,7 +273,7 @@ void TC_RSA_prepared_public_key_clear(TC_RSA_prepared_public_key* setup);
 
 #endif
 
-#if TC_RSA_RAW_PUBLIC_MASK || TC_RSA_ENABLE_USE
+#if TC_RSA_RAW_PUBLIC_MASK || TC_RSA_RAW_PRIVATE_MASK
 /* Apply RSAEP/RSAVP1 (RFC 8017 section 5.1.1, 5.2.2) or RSADP/RSASP1
  * (sections 5.1.2, 5.2.1) to one already formatted, fixed-width
  * representative. No padding, hashing or encoding is provided. Callers select
@@ -300,7 +300,7 @@ void TC_RSA_prepared_public_key_clear(TC_RSA_prepared_public_key* setup);
 TC_RSA_result TC_RSA_raw_public(const TC_RSA_public_key* key, TC_bytes input, TC_buffer output,
                                 const TC_RSA_workspace* workspace, TC_work_budget* work);
 #endif
-#if TC_RSA_ENABLE_USE
+#if TC_RSA_RAW_PRIVATE_MASK
 TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_exponent,
                                  TC_bytes input, TC_buffer output,
                                  const TC_RSA_workspace* workspace, TC_RSA_execution* execution);
@@ -368,14 +368,7 @@ TC_RSA_result TC_RSA_encode_v15_digest(const TC_RSA_v15_options* options, TC_byt
 uint32_t TC_RSA_prepared_public_work(const TC_RSA_prepared_public_key* setup);
 #endif
 
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
-/* EMSA-PSS encoding for a modulus of modulus_bytes. The
- * same cost covers PSS encoding and PSS verification. */
-uint32_t TC_RSA_encode_pss_work(const TC_RSA_pss_options* options, size_t modulus_bytes);
-/* EME-OAEP encoding or decoding with both MGF1 masks: modulus_bytes +
- * label length + 1, then D + ceil(D/G)*(H + 5) and H + ceil(H/G)*(D + 5)
- * for message-hash length H, MGF-hash length G and D = modulus_bytes - H - 1. */
-uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_bytes);
+#if TC_RSA_PRIVATE_EXP_MASK
 /* One private operation with at most attempts blinding requests, attempts
  * from 1. Full width costs 32*modulus_bytes + 32*exponent_bytes + 8, and a
  * key with key->crt set costs 48*modulus_bytes + 32*exponent_bytes + 12.
@@ -384,6 +377,16 @@ uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_byt
  * holds only its public key. */
 uint32_t TC_RSA_private_work(const TC_RSA_private_key* key, size_t attempts);
 
+#endif
+
+#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
+/* EMSA-PSS encoding for a modulus of modulus_bytes. The
+ * same cost covers PSS encoding and PSS verification. */
+uint32_t TC_RSA_encode_pss_work(const TC_RSA_pss_options* options, size_t modulus_bytes);
+/* EME-OAEP encoding or decoding with both MGF1 masks: modulus_bytes +
+ * label length + 1, then D + ceil(D/G)*(H + 5) and H + ceil(H/G)*(D + 5)
+ * for message-hash length H, MGF-hash length G and D = modulus_bytes - H - 1. */
+uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_bytes);
 /* Encode a digest and caller-supplied salt with EMSA-PSS (RFC 8017 section
  * 9.1.1). encoded.capacity is the modulus size, 128, 256, 384 or 512 bytes,
  * and emBits is one less than that size in bits. Generate salt with a

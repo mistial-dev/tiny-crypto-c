@@ -288,6 +288,10 @@ rsa4096-raw-public = ["tiny-crypto-c-sys/rsa4096-raw-public"]
 rsa2048-pkcs1v15-encode-sha256 = ["tiny-crypto-c-sys/rsa2048-pkcs1v15-encode-sha256"]
 rsa2048-pkcs1v15-verify-sha256 = ["tiny-crypto-c-sys/rsa2048-pkcs1v15-verify-sha256"]
 rsa2048-pkcs1v15-verify-prepared-sha256 = ["tiny-crypto-c-sys/rsa2048-pkcs1v15-verify-prepared-sha256"]
+rsa1024-raw-private = ["tiny-crypto-c-sys/rsa1024-raw-private"]
+rsa2048-raw-private = ["tiny-crypto-c-sys/rsa2048-raw-private"]
+rsa3072-raw-private = ["tiny-crypto-c-sys/rsa3072-raw-private"]
+rsa4096-raw-private = ["tiny-crypto-c-sys/rsa4096-raw-private"]
 full = ["tiny-crypto-c-sys/full"]
 
 [dependencies]
@@ -326,3 +330,7 @@ required-features = ["rsa2048-pkcs1v15-encode-sha256"]
 [[example]]
 name = "rsa-v15-prepared-link"
 required-features = ["rsa2048-pkcs1v15-verify-prepared-sha256"]
+
+[[example]]
+name = "rsa-private-link"
+required-features = ["rsa2048-raw-private"]

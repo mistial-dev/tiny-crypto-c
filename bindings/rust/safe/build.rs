@@ -23,6 +23,7 @@ fn main() {
         "tc_has_entropy",
         "tc_rsa_keygen",
         "tc_rsa_raw_public",
+        "tc_rsa_raw_private",
         "tc_rsa_encode_v15",
         "tc_rsa_verify_v15",
         "tc_rsa_prepare_v15",
@@ -217,6 +218,10 @@ fn main() {
     if rsa_raw_public {
         println!("cargo:rustc-cfg=tc_rsa_raw_public");
     }
+    let rsa_raw_private = env::var_os("DEP_TINY_CRYPTO_C_RSA_RAW_PRIVATE").is_some();
+    if rsa_raw_private {
+        println!("cargo:rustc-cfg=tc_rsa_raw_private");
+    }
     let rsa_encode_v15 = selected
         .split(',')
         .any(|feature| feature.contains("-pkcs1v15-encode-"));
@@ -235,10 +240,17 @@ fn main() {
     if rsa_prepare_v15 {
         println!("cargo:rustc-cfg=tc_rsa_prepare_v15");
     }
-    if rsa || rsa_raw_public || rsa_encode_v15 || rsa_verify_v15 || metadata("EC_ENABLED") == "1" {
+    if rsa
+        || rsa_raw_public
+        || rsa_raw_private
+        || rsa_encode_v15
+        || rsa_verify_v15
+        || metadata("EC_ENABLED") == "1"
+    {
         println!("cargo:rustc-cfg=tc_has_execution");
     }
     let transient_entropy = rsa
+        || rsa_raw_private
         || env::var_os("DEP_TINY_CRYPTO_C_EC_GENERATE").is_some()
         || env::var_os("DEP_TINY_CRYPTO_C_EC_SIGN_RANDOM").is_some();
     if transient_entropy {

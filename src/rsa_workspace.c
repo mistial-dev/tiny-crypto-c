@@ -39,7 +39,9 @@ size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits)
   case TC_RSA_OPERATION_DECRYPT:
     return TC_RSA_ENABLE_USE ? TC_RSA_DECRYPT_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_RAW_PRIVATE:
-    return TC_RSA_ENABLE_USE ? TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(bits) : 0;
+    return TC_RSA_RAW_PRIVATE_MASK & tc_rsa_modulus_mask(bits / 8)
+               ? TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(bits)
+               : 0;
   case TC_RSA_OPERATION_KEYGEN:
     if (TC_RSA_GENERATE_MASK & tc_rsa_modulus_mask(bits / 8))
       return TC_RSA_KEYGEN_WORKSPACE_WORDS(bits);
@@ -93,12 +95,16 @@ uint32_t TC_RSA_public_work(const TC_RSA_public_key* key)
   return tc_rsa_public_cost(key->modulus.length, key->exponent.length, 0);
 }
 
-#if TC_RSA_ENABLE_USE
+#endif
+
+#if TC_RSA_PRIVATE_EXP_MASK
 uint32_t TC_RSA_private_work(const TC_RSA_private_key* key, size_t attempts)
 {
   if (!key || !attempts || tc_rsa_public_key_check(&key->public_key) != TC_RSA_OK)
     return 0;
   const size_t length = key->public_key.modulus.length;
+  if (!(TC_RSA_PRIVATE_EXP_MASK & tc_rsa_modulus_mask(length)) || (!TC_RSA_ENABLE_USE && key->crt))
+    return 0;
   const uint32_t base =
       tc_rsa_private_base_cost(length, key->public_key.exponent.length, key->crt != NULL);
   const uint32_t attempt = tc_rsa_blinding_cost(length);
@@ -107,6 +113,9 @@ uint32_t TC_RSA_private_work(const TC_RSA_private_key* key, size_t attempts)
   return base + (uint32_t)attempts * attempt;
 }
 
+#endif
+
+#if TC_RSA_ENABLE_USE
 /* Narrow a factor or CRT value to the half-modulus width by dropping its
  * leading octets, which must all be zero. Returns 0 for an empty field, one
  * longer than the modulus, or a value wider than length / 2 octets. The
@@ -158,9 +167,7 @@ TC_RSA_result tc_rsa_private_view_init(const TC_RSA_private_key* key, const TC_R
 
 #endif
 
-#endif
-
-#if TC_RSA_PUBLIC_EXP_MASK || TC_RSA_ENCODE_V15_MASK
+#if TC_RSA_PUBLIC_EXP_MASK || TC_RSA_PRIVATE_EXP_MASK || TC_RSA_ENCODE_V15_MASK
 static void tc_rsa_storage_fail(tc_rsa_storage* storage)
 {
   tc_pki_storage_plan_fail(&storage->plan, TC_TLV_ARGUMENT);

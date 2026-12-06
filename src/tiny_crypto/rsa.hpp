@@ -175,6 +175,33 @@ TC_CPP_NODISCARD inline rsa_result rsa_verify_v15_prepared(const rsa_prepared_pu
 }
 #endif
 
+#if TC_RSA_PRIVATE_EXP_MASK
+TC_CPP_NODISCARD inline uint32_t rsa_private_work(const rsa_private_key& key,
+                                                  size_t attempts) noexcept
+{
+  return ::TC_RSA_private_work(&key, attempts);
+}
+#endif
+
+#if TC_RSA_RAW_PRIVATE_MASK
+TC_CPP_NODISCARD inline rsa_result rsa_raw_private(const rsa_public_key& key,
+                                                   bytes private_exponent, bytes input,
+                                                   const rsa_workspace& workspace, buffer output,
+                                                   rsa_execution& execution) noexcept
+{
+  return ::TC_RSA_raw_private(&key, private_exponent, input, output, &workspace, &execution);
+}
+
+template <size_t N>
+TC_CPP_NODISCARD inline rsa_result
+rsa_raw_private(const rsa_public_key& key, bytes private_exponent, bytes input,
+                const rsa_workspace& workspace, uint8_t (&output)[N],
+                rsa_execution& execution) noexcept
+{
+  return rsa_raw_private(key, private_exponent, input, workspace, buffer{output, N}, execution);
+}
+#endif
+
 #if TC_RSA_ENABLE_USE
 /* True for an odd exponent with 2^16 < e < 2^256 (FIPS 186-5 A.1.1). */
 TC_CPP_NODISCARD inline bool rsa_exponent_in_fips_range(bytes exponent) noexcept
@@ -192,29 +219,6 @@ TC_CPP_NODISCARD inline uint32_t rsa_oaep_work(const rsa_oaep_options& options,
                                                size_t modulus_bytes) noexcept
 {
   return ::TC_RSA_oaep_work(&options, modulus_bytes);
-}
-
-TC_CPP_NODISCARD inline uint32_t rsa_private_work(const rsa_private_key& key,
-                                                  size_t attempts) noexcept
-{
-  return ::TC_RSA_private_work(&key, attempts);
-}
-
-TC_CPP_NODISCARD inline rsa_result rsa_raw_private(const rsa_public_key& key,
-                                                   bytes private_exponent, bytes input,
-                                                   const rsa_workspace& workspace, buffer output,
-                                                   rsa_execution& execution) noexcept
-{
-  return ::TC_RSA_raw_private(&key, private_exponent, input, output, &workspace, &execution);
-}
-
-template <size_t N>
-TC_CPP_NODISCARD inline rsa_result
-rsa_raw_private(const rsa_public_key& key, bytes private_exponent, bytes input,
-                const rsa_workspace& workspace, uint8_t (&output)[N],
-                rsa_execution& execution) noexcept
-{
-  return rsa_raw_private(key, private_exponent, input, workspace, buffer{output, N}, execution);
 }
 
 TC_CPP_NODISCARD inline rsa_result rsa_encode_pss_digest(const rsa_pss_options& options,

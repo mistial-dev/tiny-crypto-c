@@ -21,6 +21,11 @@ Its `all-enabled` default follows the enabled modulus widths when
 `TINY_CRYPTO_RSA_ENABLE_USE` is on. An explicit width can provide raw
 public operations with the broader key-use switch off.
 
+`TINY_CRYPTO_RSA_RAW_PRIVATE_BITS` selects modulus widths for blinded
+full-width private exponentiation. An explicit width can build this
+operation with the broader key-use switch off. Scratch, work, and
+blinding requirements match the ordinary raw private interface.
+
 Select v1.5 verification widths for each digest with options such as
 `TINY_CRYPTO_RSA_VERIFY_V15_SHA256_BITS` for one-shot verification and
 `TINY_CRYPTO_RSA_VERIFY_V15_PREPARED_SHA256_BITS` for prepared keys.

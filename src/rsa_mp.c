@@ -3,10 +3,13 @@
  *
  * The multi-precision routines at the RSA limb width. */
 #include <tiny_crypto/rsa.h>
-#if TC_ENABLE_RSA && (TC_RSA_GENERATE_MASK || TC_RSA_PUBLIC_EXP_MASK)
+#if TC_ENABLE_RSA && (TC_RSA_GENERATE_MASK || TC_RSA_PUBLIC_EXP_MASK || TC_RSA_PRIVATE_EXP_MASK)
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #if !TC_RSA_GENERATE_MASK && !TC_RSA_ENABLE_USE
+#define TC_MP_NO_PRIME_ARITHMETIC
+#if !TC_RSA_RAW_PRIVATE_MASK
 #define TC_MP_PUBLIC_ONLY
+#endif
 #endif
 #include "mp_arith_internal.h"
 #include "rsa_internal.h"
