@@ -16,7 +16,7 @@
 #include <tiny_crypto/x509.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_X509_NAME_NEEDS_COMPARE
+#if TC_X509_NAME_NEEDS_COMPARE || TC_CMS_NEEDS_SIGNED_DATA
 #include "internal.h"
 #include "pki_internal.h"
 #include "pki_tree_internal.h"
@@ -27,7 +27,7 @@
 #include "unicode_internal.h"
 #include "string_internal.h"
 
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509 || TC_CMS_NEEDS_SIGNED_DATA
 typedef struct {
   tc_asn1_string_state decoder;
   tc_asn1_string_consume consume;
@@ -157,6 +157,7 @@ TC_TLV_result tc_pki_tree_name(TC_bytes input, TC_TLV_profile profile, const TC_
 }
 #endif
 
+#if TC_X509_NAME_NEEDS_COMPARE
 TC_TLV_result tc_x509_name_validate(TC_bytes input, const TC_TLV_limits* limits, size_t* work,
                                     TC_TLV_reader* reader)
 {
@@ -646,5 +647,6 @@ TC_TLV_result tc_pki_name_appended_equal(TC_bytes left, TC_bytes left_rdn, TC_by
   const name_compare compare = {limits, workspace, tree->work, TC_TLV_DER, TC_TLV_DER, tree};
   return match(&compare, left, left_rdn, right, right_rdn, 0, matched);
 }
+#endif
 #endif
 #endif

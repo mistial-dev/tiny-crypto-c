@@ -516,6 +516,20 @@ directly work in lookup-only and check-only builds. Pass `Limits`,
 `Frames<N>`, and `WorkBudget` to bound processing. Authenticate the CMS
 and associate group numbers with the correct bytes before using a match.
 
+### CMS SignedData
+
+Select `cms-signed-data-der` for `cms::read_signed_data_der` or
+`cms-signed-data-ber` for `cms::read_signed_data_ber`. The BER reader
+accepts indefinite lengths and constructed OCTET STRING content. Both
+take a complete ContentInfo, `tlv::Limits`, caller-owned `tlv::Frames`,
+and a remaining work budget.
+
+The result borrows the original content, certificate and revocation
+collections, digest algorithms, and signer set. Detached content is
+`None`. Embedded content keeps its OCTET STRING encoding. These readers
+check the envelope and SignedData version. Verify signatures and signer
+trust separately before accepting the content.
+
 ### X.509 public keys
 
 Select `x509-public-key-ec` to read EC SubjectPublicKeyInfo with

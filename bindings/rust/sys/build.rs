@@ -859,6 +859,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_RSA_(raw_public|public_work|raw_private|private_work|validation_work|validate_(private_key|crt)|derive_crt|encode_(v15|pss)_(digest|work)|verify_(v15|pss)_(digest|prepared)|sign_(v15|pss)_digest|prepare_public_key|prepared_public_(key_clear|work))")
         .allowlist_function("TC_RSA_(encrypt_oaep|decrypt_oaep|oaep_work)")
         .allowlist_function("TC_GZIP_decode")
+        .allowlist_function("TC_CMS_signed_data_read")
         .allowlist_function("TC_TLV_(header_read|read|reader_(init|child)|next|read_tree|walk|stream_(init|feed|finish)|encode|encoded_size)")
         .allowlist_function("TC_DER_.*|TC_KEY_rsa_private_(read|signature_check)|tc_pki_rsa_private_read")
         .allowlist_function("TC_LDS_(read|read_content|hash_find|hash_check)|tc_lds_read")
@@ -1093,6 +1094,8 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_DER_rsa_public_key"
             | "TC_DER_rsa_private_key"
             | "TC_DER_signature_pair"
+            | "TC_CMS_signed_data"
+            | "TC_CMS_verification_policy"
             | "TC_KEY_rsa_private_key"
             | "TC_signature_algorithm"
             | "TC_FASCN"

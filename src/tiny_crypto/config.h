@@ -747,6 +747,24 @@
 #ifndef TC_ENABLE_CMS
 #define TC_ENABLE_CMS TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_ENABLE_CMS_SIGNED_DATA_DER
+#define TC_ENABLE_CMS_SIGNED_DATA_DER TC_ENABLE_CMS
+#endif
+#ifndef TC_ENABLE_CMS_SIGNED_DATA_BER
+#define TC_ENABLE_CMS_SIGNED_DATA_BER TC_ENABLE_CMS
+#endif
+#if (TC_ENABLE_CMS_SIGNED_DATA_DER != 0 && TC_ENABLE_CMS_SIGNED_DATA_DER != 1) ||                  \
+    (TC_ENABLE_CMS_SIGNED_DATA_BER != 0 && TC_ENABLE_CMS_SIGNED_DATA_BER != 1)
+#error "CMS SignedData reader switches must be 0 or 1"
+#endif
+#define TC_CMS_NEEDS_SIGNED_DATA                                                                   \
+  (TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNED_DATA_DER || TC_ENABLE_CMS_SIGNED_DATA_BER)
+#if TC_CMS_NEEDS_SIGNED_DATA && !TC_ENABLE_DER
+#error "CMS SignedData parsing requires DER helpers"
+#endif
+#if TC_ENABLE_CMS_SIGNED_DATA_BER && !TC_TLV_ENABLE_BER
+#error "The BER CMS SignedData reader requires BER parsing"
+#endif
 #ifndef TC_ENABLE_CMS_VALIDATION
 #define TC_ENABLE_CMS_VALIDATION TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif

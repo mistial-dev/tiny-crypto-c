@@ -77,6 +77,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_tlv_cursor,
     tc_tlv_tree,
     tc_aamva,
+    tc_cms_signed_data,
     tc_piv_application,
     tc_piv_data,
     tc_piv_object_reads,
@@ -251,6 +252,8 @@ mod digest_algorithm;
     tc_x509_digest_input
 ))]
 pub use digest_algorithm::DigestAlgorithm;
+#[cfg(tc_cms_signed_data)]
+pub mod cms;
 #[cfg(tc_des_cipher)]
 pub mod des;
 #[cfg(tc_drbg)]
@@ -265,7 +268,14 @@ pub mod gzip;
 pub mod lds;
 #[cfg(tc_piv)]
 pub mod piv;
-#[cfg(any(tc_tlv, tc_lds, tc_x509_certificate, tc_x509_extension, tc_x509_name))]
+#[cfg(any(
+    tc_tlv,
+    tc_lds,
+    tc_x509_certificate,
+    tc_x509_extension,
+    tc_x509_name,
+    tc_cms_signed_data
+))]
 pub mod tlv;
 #[cfg(tc_twic_ccl)]
 pub mod twic_ccl;

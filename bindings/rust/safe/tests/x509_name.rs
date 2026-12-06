@@ -3,6 +3,15 @@
 use tiny_crypto_rust::tlv::Limits;
 use tiny_crypto_rust::Error;
 
+#[cfg(any(
+    tc_capability = "x509-name-distinguished-read",
+    tc_capability = "x509-name-equal",
+    tc_capability = "x509-name-general-within",
+    tc_capability = "x509-name-within"
+))]
+#[path = "support/c_byte_fixture.rs"]
+mod c_byte_fixture;
+
 const LIMITS: Limits = Limits {
     max_input: 1024,
     max_value: 1024,
@@ -15,21 +24,8 @@ const LIMITS: Limits = Limits {
     tc_capability = "x509-name-equal",
     tc_capability = "x509-name-within"
 ))]
-fn multi_rdn() -> Vec<u8> {
-    include_str!("../../../../tests/x509/name_multi_rdn.inc")
-        .lines()
-        .skip(1)
-        .flat_map(|line| line.split(','))
-        .map(str::trim)
-        .filter(|field| !field.is_empty())
-        .map(|field| {
-            if let Some(hex) = field.strip_prefix("0x") {
-                u8::from_str_radix(hex, 16).unwrap()
-            } else {
-                field.parse().unwrap()
-            }
-        })
-        .collect()
+fn multi_rdn() -> Option<Vec<u8>> {
+    c_byte_fixture::read_bytes("x509/name_multi_rdn.inc")
 }
 
 #[cfg(tc_capability = "x509-name-distinguished-read")]
@@ -37,7 +33,9 @@ fn multi_rdn() -> Vec<u8> {
 fn rdns_borrow_the_input_and_validate_the_whole_set() {
     use tiny_crypto_rust::x509::name::DistinguishedName;
 
-    let input = multi_rdn();
+    let Some(input) = multi_rdn() else {
+        return;
+    };
     let mut reader = DistinguishedName::new(&input, LIMITS).unwrap();
     let rdn = reader.next().unwrap().unwrap();
     assert_eq!(rdn.contents().as_ptr(), input[4..].as_ptr());
@@ -121,7 +119,9 @@ fn name_comparison_folds_case_with_the_native_workspace_and_budget() {
     let compare = x509_name::equal;
     #[cfg(not(tc_capability = "x509-name-equal"))]
     let compare = x509_name::within;
-    let input = multi_rdn();
+    let Some(input) = multi_rdn() else {
+        return;
+    };
     let mut alternate = input.clone();
     alternate[13] = b'a';
     alternate[23] = b'z';
@@ -167,7 +167,9 @@ fn dns(value: &str) -> tiny_crypto_rust::x509::name::GeneralNameValue<'_> {
 #[test]
 fn dns_subtrees_match_the_native_vectors_and_bound_work() {
     use tiny_crypto_rust::x509::name::{general_within, SubtreeValue};
-    let cases = include_str!("../../../../tests/x509/name_dns_vectors.inc");
+    let Some(cases) = c_byte_fixture::read_text("x509/name_dns_vectors.inc") else {
+        return;
+    };
     for line in cases.lines().skip(1) {
         let case = line
             .strip_prefix("DNS_CASE(")

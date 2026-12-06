@@ -272,6 +272,12 @@ or a `+`-joined selection of `distinguished-read`, `general-read`,
 to `ON` with DER and TLV enabled. The broad `TINY_CRYPTO_ENABLE_X509` switch
 includes every name operation.
 
+`TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_DER` and
+`TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_BER` build a standalone CMS envelope
+reader. Both require DER and TLV. Enable `TINY_CRYPTO_TLV_ENABLE_BER` for the
+BER reader. The broad `TINY_CRYPTO_ENABLE_CMS` switch includes both envelopes
+and the CMS verification APIs.
+
 ## PIV, TWIC and credentials
 
 | Option                                  | Default | micro  | mini   | desktop | Purpose                                           |

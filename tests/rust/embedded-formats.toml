@@ -10,6 +10,8 @@ select = [
     "tlv-encode-iso7816",
     "der-subject-public-key",
     "der-rsa-key-signature-check",
+    "cms-signed-data-der",
+    "cms-signed-data-ber",
     "fascn-read",
     "twic-uuid-match",
     "twic-tpk-barcode",

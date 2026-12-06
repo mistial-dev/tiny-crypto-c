@@ -14,7 +14,7 @@ from check_native_archive import archive_symbols, assert_symbols, public_symbols
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
-FAMILIES = ("tlv", "der", "credentials", "lds", "piv", "twic_ccl", "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension", "x509_native", "x509_name")
+FAMILIES = ("tlv", "der", "credentials", "lds", "cms", "piv", "twic_ccl", "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension", "x509_native", "x509_name")
 TLV = {
     "header": {"TC_TLV_header_read"},
     "read": {"TC_TLV_read"},
@@ -119,6 +119,8 @@ def expected_symbols(family, selector):
     if family == "credentials":
         context = AES_CONTEXT if selector.startswith("twic-object-") else set()
         return COMMON | context | {CREDENTIALS[selector]}
+    if family == "cms":
+        return COMMON | {"TC_CMS_signed_data_read"}
     if family == "piv":
         return COMMON | PIV[selector]
     if family == "twic_ccl":
@@ -212,6 +214,11 @@ def main():
                 unrelated = {"tc_x509_read", "tc_x509_signature_verify", "tc_pki_octets_implicit"}
                 if selector.endswith("-read"):
                     unrelated.add("tc_unicode_prepare")
+                if unrelated & symbols:
+                    raise SystemExit(f"{selector}: archive contains {unrelated & symbols}")
+            if family == "cms":
+                unrelated = {"tc_x509_read", "tc_x509_signature_verify", "tc_unicode_prepare",
+                             "tc_hash_update", "tc_cms_signer_verify"}
                 if unrelated & symbols:
                     raise SystemExit(f"{selector}: archive contains {unrelated & symbols}")
             if card_object:

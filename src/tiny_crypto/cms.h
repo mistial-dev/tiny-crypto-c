@@ -3,7 +3,8 @@
 /* CMS SignedData parsing and signer verification: envelopes, SignerInfo,
  * signed attributes, content binding and the SignerInfo signature.
  * Standards: RFC 5652, RFC 3370, RFC 5035, RFC 6211.
- * Configuration: TC_ENABLE_CMS, with BER envelopes from TC_TLV_ENABLE_BER.
+ * TC_ENABLE_CMS builds parsing and verification. TC_ENABLE_CMS_SIGNED_DATA_DER
+ * and TC_ENABLE_CMS_SIGNED_DATA_BER build the standalone envelope reader.
  * Limitations: unsigned attributes, including countersignatures, are
  * unauthenticated and ignored. Signer paths and revocation are in
  * cms_validation.h.
@@ -88,7 +89,7 @@ typedef struct {
   int has_content;
 } TC_CMS_signed_data;
 
-#if TC_ENABLE_CMS
+#if TC_CMS_NEEDS_SIGNED_DATA
 /* Read a ContentInfo carrying SignedData and check the SignedData version
  * against its contents (RFC 5652 sections 3 and 5.1).
  * - encoded: the complete ContentInfo. policy->envelope selects BER or DER
@@ -105,6 +106,7 @@ typedef struct {
  * including the version pass over certificates, revocations and signers.
  * Returns OK with out written. ARGUMENT for NULL policy, limits, work or out,
  * an unknown policy value or overlapping storage, with all state unchanged.
+ * UNSUPPORTED for an envelope profile omitted from this build.
  * LIMIT for exhausted limits, frames or work. INVALID for missing or extra
  * fields, wrong tags, framing outside the envelope encoding, a version that
  * differs from the RFC 5652 section 5.1 rule and trailing bytes. Failures

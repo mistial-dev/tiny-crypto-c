@@ -469,6 +469,14 @@ switches = ["TC_ENABLE_TWIC_CCL"]
 cargo = false
 switches = ["TC_ENABLE_TWIC_CCL"]
 
+[capabilities.cms-signed-data-der]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNED_DATA_DER", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.cms-signed-data-ber]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNED_DATA_BER", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_TLV_ENABLE_BER"]
+
 [capabilities.x509-certificate-read]
 cargo = false
 switches = ["TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_DER", "TC_ENABLE_TLV"]

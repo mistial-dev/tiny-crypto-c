@@ -9,10 +9,32 @@
 static const TC_CMS_verification_policy cms_policy = {.envelope = TC_CMS_ENVELOPE_BER};
 
 enum { FRAME_CAPACITY = 8, INPUT_CAPACITY = 128, WORK_BUDGET = 4096 };
-static const uint8_t detached[] = {0x30, 35,   6,    9,    0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d,
-                                   1,    7,    2,    0xa0, 22,   0x30, 20,   2,    1,    1,
-                                   0x31, 0,    0x30, 11,   6,    9,    0x2a, 0x86, 0x48, 0x86,
-                                   0xf7, 0x0d, 1,    7,    1,    0x31, 0};
+static const uint8_t detached[] = {
+#include "signed_data_detached.inc"
+};
+
+TC_TEST(signer_issuer)
+{
+  enum { SIGNERS_OFFSET = 48, ISSUER_UTF8_OFFSET = 70, DEPTH = 12 };
+  uint8_t encoded[] = {
+#include "signed_data_issuer.inc"
+  };
+  const TC_CMS_verification_policy der = {.envelope = TC_CMS_ENVELOPE_DER};
+  const TC_TLV_limits limits = {INPUT_CAPACITY, INPUT_CAPACITY, 64, DEPTH};
+  TC_TLV_frame frames[DEPTH];
+  TC_CMS_signed_data parsed;
+  size_t work = WORK_BUDGET;
+  munit_assert_int(TC_CMS_signed_data_read((TC_bytes){encoded, sizeof encoded}, &der, &limits,
+                                           (TC_TLV_frames){frames, DEPTH}, &work, &parsed),
+                   ==, TC_TLV_OK);
+  munit_assert_ptr_equal(parsed.signers.data, encoded + SIGNERS_OFFSET);
+  encoded[ISSUER_UTF8_OFFSET] = 0xc0;
+  work = WORK_BUDGET;
+  munit_assert_int(TC_CMS_signed_data_read((TC_bytes){encoded, sizeof encoded}, &der, &limits,
+                                           (TC_TLV_frames){frames, DEPTH}, &work, &parsed),
+                   ==, TC_TLV_INVALID);
+  return MUNIT_OK;
+}
 
 TC_TEST(read_envelope)
 {
@@ -480,6 +502,7 @@ int main(int argc, char** argv)
                        {"/der-envelope", der_envelope, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                        {"/storage", storage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                        {"/signers", signer_iteration, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+                       {"/signer-issuer", signer_issuer, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                        {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/cms/reader", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

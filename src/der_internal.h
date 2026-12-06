@@ -10,7 +10,7 @@
   (TC_DER_SELECTED(RSA_KEY_READ) || TC_DER_SELECTED(RSA_KEY_SIGNATURE_CHECK))
 #define TC_DER_NEEDS_PKI_KEY                                                                       \
   (TC_X509_KEY_NEEDED(RSA_PSS) || TC_DER_NEEDS_RSA_KEY || TC_X509_NATIVE_RSA_PSS)
-#define TC_DER_NEEDS_PKI_TREE (TC_DER_NEEDS_PKI_KEY || TC_ENABLE_LDS)
+#define TC_DER_NEEDS_PKI_TREE (TC_DER_NEEDS_PKI_KEY || TC_ENABLE_LDS || TC_CMS_NEEDS_SIGNED_DATA)
 
 /* Typed value readers used by schema parsers and the public DER entry points. */
 TC_TLV_result tc_der_integer(TC_bytes encoded, TC_bytes* twos_complement, int* negative);

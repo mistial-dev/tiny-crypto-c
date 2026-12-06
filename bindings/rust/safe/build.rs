@@ -308,6 +308,7 @@ fn main() {
     }
     for (condition, prefix) in [
         ("tc_aamva", "aamva-"),
+        ("tc_cms_signed_data", "cms-signed-data-"),
         ("tc_fascn", "fascn-"),
         ("tc_twic_uuid", "twic-uuid-"),
         ("tc_twic_tpk", "twic-tpk-"),

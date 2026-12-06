@@ -110,7 +110,8 @@ pub use cursor::Cursor;
     tc_tlv_stream,
     tc_lds,
     tc_x509_certificate,
-    tc_x509_name_frames
+    tc_x509_name_frames,
+    tc_cms_signed_data
 ))]
 mod frames;
 #[cfg(any(tc_tlv_tree, tc_tlv_walk, tc_tlv_stream))]
@@ -121,7 +122,8 @@ mod traversal;
     tc_tlv_stream,
     tc_lds,
     tc_x509_certificate,
-    tc_x509_name_frames
+    tc_x509_name_frames,
+    tc_cms_signed_data
 ))]
 pub use frames::Frames;
 #[cfg(any(tc_tlv_walk, tc_tlv_stream))]
@@ -135,7 +137,8 @@ pub use traversal::{Progress, Stream};
     tc_lds,
     tc_x509_certificate,
     tc_x509_extension,
-    tc_x509_name
+    tc_x509_name,
+    tc_cms_signed_data
 ))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Limits {
@@ -154,7 +157,8 @@ pub struct Limits {
     tc_lds,
     tc_x509_certificate,
     tc_x509_extension,
-    tc_x509_name
+    tc_x509_name,
+    tc_cms_signed_data
 ))]
 impl From<Limits> for ffi::TC_TLV_limits {
     fn from(limits: Limits) -> Self {
