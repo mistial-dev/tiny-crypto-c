@@ -4,7 +4,10 @@
 use super::{
     crl_index::Index,
     cursor::read_native,
-    path::{self, CandidateSource, CertificateDer, PathOptions, PathWorkspace, SearchWorkspace},
+    path::{
+        self, CandidateSource, CertificateDer, DiscoveredPath, PathOptions, PathWorkspace,
+        SearchWorkspace,
+    },
     signature::message_digest_provider,
     PublicKey, SignatureBudget, SignatureInput, SignedMessage, UtcTime,
 };
@@ -36,17 +39,26 @@ pub fn discover<'input, 'storage, const DEPTH: usize>(
     verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 ) -> Result<HeldPath<'input, 'storage>, Error> {
     let found = path::discover(target, source, options, validation, search, verify)?;
-    let count = found.certificates().count();
-    let chain = storage.get_mut(..count).ok_or(Error::Limit)?;
-    for (slot, bytes) in chain.iter_mut().zip(found.certificates()) {
-        *slot = CertificateDer::new(bytes);
-    }
-    Ok(HeldPath {
-        source,
-        chain,
-        anchor_index: found.anchor_index,
-        at: options.at,
-    })
+    HeldPath::retain(found, source, options.at, storage)
+}
+
+#[cfg(tc_capability = "x509-trust-validate")]
+pub(super) fn discover_with_budget<'input, 'storage, const DEPTH: usize>(
+    target: &'input [u8],
+    source: CandidateSource<'input>,
+    options: &PathOptions<'input>,
+    validation: &mut PathWorkspace<'_>,
+    search: &mut SearchWorkspace<DEPTH>,
+    storage: &'storage mut [CertificateDer<'input>],
+    budget: &mut SignatureBudget,
+    verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+) -> Result<(HeldPath<'input, 'storage>, PublicKey<'input>), Error> {
+    let found = path::discover::discover_with_budget(
+        target, source, options, validation, search, budget, verify,
+    )?;
+    let key = found.validation.public_key;
+    let path = HeldPath::retain(found, source, options.at, storage)?;
+    Ok((path, key))
 }
 
 /// Evidence selection when a complete CRL and delta CRLs can cover the target.
@@ -130,7 +142,34 @@ pub enum Decision {
     },
 }
 
-impl<'input> HeldPath<'input, '_> {
+pub(super) enum CoverageDecision {
+    Resolved(Decision),
+    #[cfg(tc_capability = "x509-trust-validate")]
+    Uncovered {
+        certificate_index: usize,
+    },
+}
+
+impl<'input, 'storage> HeldPath<'input, 'storage> {
+    fn retain(
+        found: DiscoveredPath<'input, '_>,
+        source: CandidateSource<'input>,
+        at: UtcTime,
+        storage: &'storage mut [CertificateDer<'input>],
+    ) -> Result<Self, Error> {
+        let count = found.certificates().count();
+        let chain = storage.get_mut(..count).ok_or(Error::Limit)?;
+        for (slot, bytes) in chain.iter_mut().zip(found.certificates()) {
+            *slot = CertificateDer::new(bytes);
+        }
+        Ok(HeldPath {
+            source,
+            chain,
+            anchor_index: found.anchor_index,
+            at,
+        })
+    }
+
     pub fn certificates(&self) -> &[CertificateDer<'input>] {
         self.chain
     }
@@ -164,12 +203,61 @@ impl<'input> HeldPath<'input, '_> {
         search: &mut SearchWorkspace<DEPTH>,
         workspace: &mut Workspace<CRLS, NODES, DEPTH, POLICIES>,
         budget: &mut SignatureBudget,
-        mut verify: impl FnMut(
+        verify: impl FnMut(
             SignatureInput<'_>,
             &PublicKey<'_>,
             &mut SignatureBudget,
         ) -> Result<(), Error>,
     ) -> Result<Decision, Error> {
+        match self.resolve(
+            crls, options, validation, search, workspace, budget, verify, false,
+        )? {
+            CoverageDecision::Resolved(decision) => Ok(decision),
+            #[cfg(tc_capability = "x509-trust-validate")]
+            CoverageDecision::Uncovered { .. } => Err(Error::NativeFailure),
+        }
+    }
+
+    #[cfg(tc_capability = "x509-trust-validate")]
+    pub(super) fn check_coverage<
+        const CRLS: usize,
+        const NODES: usize,
+        const DEPTH: usize,
+        const POLICIES: usize,
+    >(
+        &self,
+        crls: &Index<'_, '_>,
+        options: &Options<'_>,
+        validation: &mut PathWorkspace<'_>,
+        search: &mut SearchWorkspace<DEPTH>,
+        workspace: &mut Workspace<CRLS, NODES, DEPTH, POLICIES>,
+        budget: &mut SignatureBudget,
+        verify: impl FnMut(
+            SignatureInput<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<CoverageDecision, Error> {
+        self.resolve(
+            crls, options, validation, search, workspace, budget, verify, true,
+        )
+    }
+
+    fn resolve<const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize>(
+        &self,
+        crls: &Index<'_, '_>,
+        options: &Options<'_>,
+        validation: &mut PathWorkspace<'_>,
+        search: &mut SearchWorkspace<DEPTH>,
+        workspace: &mut Workspace<CRLS, NODES, DEPTH, POLICIES>,
+        budget: &mut SignatureBudget,
+        mut verify: impl FnMut(
+            SignatureInput<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+        _report_uncovered: bool,
+    ) -> Result<CoverageDecision, Error> {
         if options.signer_policy.at != self.at {
             return Err(Error::Argument);
         }
@@ -230,6 +318,17 @@ impl<'input> HeldPath<'input, '_> {
         // Only scratch and the budget are writable. All evidence and the callback
         // stay live through this synchronous call. The report owns its fields.
         let report: sys::TC_X509_revocation_report = read_native(|out| unsafe {
+            #[cfg(tc_capability = "x509-trust-validate")]
+            if _report_uncovered {
+                return sys::tc_x509_path_revocation_coverage(
+                    CertificateDer::native_parts(self.chain),
+                    self.chain.len(),
+                    &options,
+                    &scratch,
+                    &mut budget.remaining,
+                    out,
+                );
+            }
             sys::TC_X509_path_check_revocation(
                 CertificateDer::native_parts(self.chain),
                 self.chain.len(),
@@ -240,20 +339,30 @@ impl<'input> HeldPath<'input, '_> {
             )
         })?;
         match report.status {
-            sys::TC_X509_revocation_status_TC_X509_REVOCATION_GOOD => Ok(Decision::Good),
+            sys::TC_X509_revocation_status_TC_X509_REVOCATION_GOOD => {
+                Ok(CoverageDecision::Resolved(Decision::Good))
+            }
+            #[cfg(tc_capability = "x509-trust-validate")]
+            sys::TC_X509_revocation_status_TC_X509_REVOCATION_UNDETERMINED
+                if _report_uncovered && report.certificate_index < self.chain.len() =>
+            {
+                Ok(CoverageDecision::Uncovered {
+                    certificate_index: report.certificate_index,
+                })
+            }
             sys::TC_X509_revocation_status_TC_X509_REVOCATION_REVOKED
                 if report.certificate_index < self.chain.len()
                     && report.evidence.revocation.found != 0 =>
             {
                 let entry = report.evidence.revocation;
-                Ok(Decision::Revoked {
+                Ok(CoverageDecision::Resolved(Decision::Revoked {
                     certificate_index: report.certificate_index,
                     revoked_at: UtcTime::from_native_ref(&entry.revoked_at)?,
                     invalidity_date: (entry.has_invalidity_date != 0)
                         .then(|| UtcTime::from_native_ref(&entry.invalidity_date))
                         .transpose()?,
                     reason: entry.reason.try_into().map_err(|_| Error::NativeFailure)?,
-                })
+                }))
             }
             _ => Err(Error::NativeFailure),
         }

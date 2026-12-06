@@ -26,7 +26,7 @@ FAMILIES = (
     "eac_cvc", "key_challenge", "piv_sm", "piv_sm_link", "piv_vci", "twic_ccl",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
     "x509_native", "x509_name", "x509_crl", "x509_crl_index", "x509_crl_prepare", "x509_crl_resolve",
-    "x509_ocsp", "x509_ocsp_request",
+    "x509_ocsp", "x509_ocsp_request", "x509_trust",
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
     "cms_signer_path", "cms_signed_data_path", "piv_key_proof", "piv_inventory",
 )
@@ -234,6 +234,8 @@ def expected_symbols(family, selector):
         return expected_symbols("x509_path", "x509-path-discover") | {
             "TC_X509_crl_index_init", "TC_X509_path_check_revocation",
         }
+    if family == "x509_trust":
+        return expected_symbols("x509_crl_resolve", "x509-crl-resolve")
     if family == "x509_crl_prepare":
         symbols = COMMON | {f"TC_X509_crl_prepare_{name}"
                             for name in ("alignment", "clear", "memory", "size")}
@@ -332,6 +334,8 @@ def main():
                 family = "x509_crl_prepare"
             elif selector == "x509-crl-resolve":
                 family = "x509_crl_resolve"
+            elif selector == "x509-trust-validate":
+                family = "x509_trust"
             elif selector == "x509-crl-index":
                 family = "x509_crl_index"
             elif selector.startswith("x509-crl-"):
@@ -362,7 +366,9 @@ def main():
                 selected.append("piv-cvc-verify-p256")
             if selector == "x509-crl-verify-prepared":
                 selected.append("x509-crl-prepare-sha256")
-            if selector == "x509-crl-resolve":
+            if selector == "x509-trust-validate":
+                selected.append("x509-crl-resolve")
+            if "x509-crl-resolve" in selected:
                 selected.extend(("x509-crl-index", "x509-path-discover"))
             selection = ", ".join(f'"{capability}"' for capability in selected)
             profile.write_text(f"schema = 1\nselect = [{selection}]\n")
@@ -488,10 +494,13 @@ def main():
                 unrelated = {"tc_hash_core_init", "tc_x509_crl_digest_signature",
                              "tc_x509_path_build_work", "tc_x509_crl_scope_prepare"}
                 assert_symbols(selector, symbols & unrelated, set())
-            if family == "x509_crl_resolve":
+            if family in {"x509_crl_resolve", "x509_trust"}:
                 unrelated = {"tc_hash_core_init", "tc_x509_crl_tbs_hash_init",
                              "tc_x509_ocsp_response_verify_path", "tc_x509_native_verify_digest"}
                 assert_symbols(selector, symbols & unrelated, set())
+                coverage = {"tc_x509_path_revocation_coverage"}
+                assert_symbols(selector, symbols & coverage,
+                               coverage if family == "x509_trust" else set())
             if family in {"x509_ocsp", "x509_ocsp_request"}:
                 unrelated = {"tc_hash_update", "tc_x509_read", "tc_x509_signature_verify",
                              "tc_x509_ocsp_response_verify_path", "tc_x509_path_validate"}
@@ -588,6 +597,21 @@ def main():
             )
             subprocess.run(
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "x509_crl_resolve",
+                 "--", "--include-ignored"],
+                cwd=ROOT, env={
+                    **os.environ,
+                    "TINY_CRYPTO_CONFIG": str(profile),
+                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                }, check=True,
+            )
+        if args.family in {None, "x509_trust"}:
+            profile.write_text(
+                'schema = 1\nselect = ["x509-trust-validate", "x509-crl-resolve", '
+                '"x509-crl-index", "x509-path-discover", "x509-certificate-read", '
+                '"x509-signature-native-message", "rsa2048-pkcs1v15-verify-sha256", "sha256"]\n'
+            )
+            subprocess.run(
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "x509_trust",
                  "--", "--include-ignored"],
                 cwd=ROOT, env={
                     **os.environ,

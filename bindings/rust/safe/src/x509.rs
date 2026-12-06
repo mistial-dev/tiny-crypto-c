@@ -171,6 +171,8 @@ pub use time::UtcTime;
 pub(crate) mod source;
 #[cfg(tc_x509_store_snapshot)]
 pub mod store;
+#[cfg(tc_capability = "x509-trust-validate")]
+pub mod trust;
 #[cfg(any(tc_x509_anchor, tc_x509_store_snapshot))]
 pub mod trust_anchor;
 #[cfg(any(

@@ -814,6 +814,11 @@ source, anchor and evaluation time. Then call `HeldPath::check_crls` with
 your index and signer policy.
 [Path revocation guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-revocation.md#rust)
 
+Add `x509-trust-validate` to discover a path and check CRL evidence in one
+operation with `x509::trust::Context::authenticate`. The caller chooses
+whether missing current evidence prevents acceptance.
+[Certificate authentication](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-revocation.md#authenticate-a-certificate)
+
 ### X.509 extensions
 
 Use `x509-extension-iterate` to walk the encoded Extensions sequence

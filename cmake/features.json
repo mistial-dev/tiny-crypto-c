@@ -821,6 +821,7 @@
     {"macro": "TC_TAF_ENABLE_TRUST_ANCHOR_INFO", "parent": "TC_ENABLE_TRUST_ANCHOR_FORMAT", "description": "Accept RFC 5914 TrustAnchorInfo choices"},
     {"macro": "TC_ENABLE_X509_REVOCATION", "description": "Build X.509 CRL and revocation validation"},
     {"macro": "TC_ENABLE_X509_CRL_RESOLVE", "description": "Resolve revocation for a validated path using indexed CRLs"},
+    {"macro": "TC_ENABLE_X509_REVOCATION_COVERAGE", "description": "Classify missing evidence for composed Rust validation"},
     {"macro": "TC_ENABLE_X509_CRL_PREPARE_MEMORY", "description": "Prepare revocation evidence from a memory-backed CRL"},
     {"macro": "TC_ENABLE_X509_CRL_VERIFY_PREPARED", "description": "Verify a prepared CRL signature under a supplied key"},
     {"macro": "TC_X509_CRL_PREPARE_HASH_ALGORITHMS", "description": "Accepted digest algorithms for memory-backed CRL preparation",

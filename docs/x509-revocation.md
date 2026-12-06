@@ -177,3 +177,21 @@ anchor-issued member. `Error::Unsupported` includes missing coverage.
 The Rust call uses CRLs for all members. See the
 [PKITS integration test](../bindings/rust/safe/tests/x509_crl_resolve.rs)
 for native verification with DER and prepared CRLs.
+
+### Authenticate a certificate
+
+Select `x509-trust-validate` alongside the CRL resolution selectors.
+`x509::trust::Context` borrows the certificate source and CRL index and holds
+separate certificate and CRL signer policies at one evaluation time.
+`Context::authenticate` discovers the target path and checks revocation
+under a single caller budget. The returned certificate DER and public key
+borrow the input. The validation, search, path and revocation scratch can
+be reused on return.
+
+`EvidencePolicy::Required` returns `Outcome::MissingEvidence` for a valid path
+without current applicable evidence. Opt into `WhenAvailable` to accept that
+case with `Evidence::Missing`. Both policies return `Outcome::Revoked` for a
+revoked member and fail on invalid or unsupported evidence. The member
+index counts from the anchor-issued certificate. This API uses CRLs.
+The [PKITS test](../bindings/rust/safe/tests/x509_trust.rs) exercises both
+policies with real certificates and CRLs.

@@ -688,7 +688,7 @@ TC_TLV_result TC_X509_path_check_revocation(const TC_bytes* chain, size_t count,
   return x509_path_check_revocation(chain, count, options, workspace, work, 0, out);
 }
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_ENABLE_X509_REVOCATION || TC_ENABLE_X509_REVOCATION_COVERAGE
 TC_TLV_result tc_x509_path_revocation_coverage(const TC_bytes* chain, size_t count,
                                                const TC_X509_revocation_options* options,
                                                const TC_X509_revocation_workspace* workspace,

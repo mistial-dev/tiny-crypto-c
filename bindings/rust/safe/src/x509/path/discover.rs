@@ -91,17 +91,73 @@ pub fn discover<'a, 'scratch, const N: usize, F>(
     options: &PathOptions<'a>,
     validation: &'scratch mut PathWorkspace<'_>,
     search: &'scratch mut SearchWorkspace<N>,
-    mut verify: F,
+    verify: F,
 ) -> Result<DiscoveredPath<'a, 'scratch>, Error>
 where
     F: FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 {
+    discover_impl(target, source, options, validation, search, None, verify)
+}
+
+#[cfg(tc_capability = "x509-trust-validate")]
+pub(crate) fn discover_with_budget<'a, 'scratch, const N: usize>(
+    target: &'a [u8],
+    source: CandidateSource<'a>,
+    options: &PathOptions<'a>,
+    validation: &'scratch mut PathWorkspace<'_>,
+    search: &'scratch mut SearchWorkspace<N>,
+    budget: &mut SignatureBudget,
+    verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+) -> Result<DiscoveredPath<'a, 'scratch>, Error> {
+    discover_impl(
+        target,
+        source,
+        options,
+        validation,
+        search,
+        Some(budget),
+        verify,
+    )
+}
+
+#[cfg(tc_capability = "x509-path-discover")]
+fn discover_impl<'a, 'scratch, const N: usize>(
+    target: &'a [u8],
+    source: CandidateSource<'a>,
+    options: &PathOptions<'a>,
+    validation: &'scratch mut PathWorkspace<'_>,
+    search: &'scratch mut SearchWorkspace<N>,
+    _budget: Option<&mut SignatureBudget>,
+    mut verify: impl FnMut(
+        &SignedMessage<'_>,
+        &PublicKey<'_>,
+        &mut SignatureBudget,
+    ) -> Result<(), Error>,
+) -> Result<DiscoveredPath<'a, 'scratch>, Error> {
     let array = source.native();
     // The source retains the stack descriptor only until this call returns.
     let native_source = read_native(|out| unsafe { sys::TC_X509_store_array_source(&array, out) })?;
     let native_options = options.native(signed_der_provider(&mut verify));
     let native_search = search.native();
-    let report: sys::TC_X509_search_report = read_native(|out| unsafe {
+    #[cfg(tc_capability = "x509-trust-validate")]
+    let start = _budget
+        .as_ref()
+        .map_or(0, |budget| budget.remaining().min(options.max_work));
+    #[cfg(tc_capability = "x509-trust-validate")]
+    let mut remaining = start;
+    let report = read_native(|out| unsafe {
+        #[cfg(tc_capability = "x509-trust-validate")]
+        if _budget.is_some() {
+            return sys::tc_x509_path_build_work(
+                span(target),
+                &native_source,
+                &native_options,
+                &validation.native,
+                &native_search,
+                &mut remaining,
+                out,
+            );
+        }
         sys::TC_X509_path_build(
             span(target),
             &native_source,
@@ -110,7 +166,14 @@ where
             &native_search,
             out,
         )
-    })?;
+    });
+    #[cfg(tc_capability = "x509-trust-validate")]
+    if let Some(budget) = _budget {
+        // The path cap reserves only part of the caller budget. Charge work
+        // used by the search even if it did not find a path.
+        budget.remaining -= start.checked_sub(remaining).ok_or(Error::NativeFailure)?;
+    }
+    let report = report?;
     // A successful native report borrows only these workspaces, target,
     // source records and options. All input data lives for 'a.
     unsafe {

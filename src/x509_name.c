@@ -646,7 +646,7 @@ TC_TLV_result TC_X509_name_within(TC_bytes name, TC_bytes subtree, const TC_TLV_
 }
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_PREPARE || TC_CMS_NEEDS_SIGNER_PATH
+#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_ENTRIES || TC_CMS_NEEDS_SIGNER_PATH
 TC_TLV_result tc_pki_name_equal(TC_bytes left, TC_TLV_profile left_profile, TC_bytes right,
                                 TC_TLV_profile right_profile, const TC_TLV_limits* limits,
                                 const TC_X509_name_workspace* workspace,

@@ -397,6 +397,10 @@ fn main() {
             || (selected.contains("x509-crl-index") && selected.contains("x509-path-discover")),
         "x509-crl-resolve requires x509-crl-index and x509-path-discover"
     );
+    assert!(
+        !selected.contains("x509-trust-validate") || selected.contains("x509-crl-resolve"),
+        "x509-trust-validate requires x509-crl-resolve"
+    );
     let ocsp_request_hashes: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-ocsp-request-from-certificate-"))
@@ -903,6 +907,9 @@ enum tc_rust_piv_vci_sizes { TC_RUST_PIV_VCI_DISCOVERY_RESPONSE = TC_PIV_DISCOVE
 #if TC_ENABLE_X509_OCSP_VERIFY || TC_CMS_NEEDS_SIGNER_PATH
 #include <x509_store_internal.h>
 #endif
+#if TC_ENABLE_X509_REVOCATION_COVERAGE
+#include <x509_revocation_internal.h>
+#endif
 #if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
 enum tc_rust_x509_sizes {
     TC_RUST_X509_RSA_WORKSPACE_WORDS = (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 8) ? TC_RSA_VERIFY_WORKSPACE_WORDS(4096)
@@ -1006,6 +1013,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_X509_(trust_anchor_(list_init|next)|store_anchor_from_certificate)")
         .allowlist_function("TC_X509_path_(build|validate(_with_anchor)?|workspace_(alignment|size|init))")
         .allowlist_function("TC_X509_path_check_revocation")
+        .allowlist_function("tc_x509_path_(build_work|revocation_coverage)")
         .allowlist_function("TC_X509_store_(array_source|prepare|discard|publish|acquire|release)|tc_x509_store_array_source")
         .allowlist_type("TC_X509_path_storage")
         .opaque_type("TC_X509_path_storage")
