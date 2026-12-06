@@ -9,6 +9,7 @@
     "retired_options maps each retired option name to its replacement. An empty replacement means the option was removed."
   ],
   "value_sets": {
+    "iso9797_paddings": [{"name": "off", "value": 0}, {"name": "aligned", "value": 1}, {"name": "method1", "value": 2}, {"name": "aligned-method1", "value": 3}, {"name": "method2", "value": 4}, {"name": "aligned-method2", "value": 5}, {"name": "method1-method2", "value": 6}, {"name": "all", "value": 7}],
     "des_operation_widths": [{"name": "none", "value": 0}, {"name": "des", "value": 1}, {"name": "tdea2", "value": 2}, {"name": "des-tdea2", "value": 3}, {"name": "tdea3", "value": 4}, {"name": "des-tdea3", "value": 5}, {"name": "tdea2-tdea3", "value": 6}, {"name": "des-tdea2-tdea3", "value": 7}],
     "aes_operation_widths": [{"name": "none", "value": 0}, {"name": "128", "value": 1}, {"name": "192", "value": 2}, {"name": "128-192", "value": 3}, {"name": "256", "value": 4}, {"name": "128-256", "value": 5}, {"name": "192-256", "value": 6}, {"name": "128-192-256", "value": 7}, {"name": "configured", "value": 8}],
     "rsa_widths": [
@@ -265,6 +266,22 @@
     {"macro": "TC_DES_CMAC_KDF_TDEA2_PIPELINE", "parent": "TC_DES_CMAC_KDF_PROVIDER", "description": "Expose TDEA2 CMAC KBKDF pipeline mode"},
     {"macro": "TC_DES_CMAC_KDF_TDEA3_PIPELINE", "parent": "TC_DES_CMAC_KDF_PROVIDER", "description": "Expose TDEA3 CMAC KBKDF pipeline mode"},
     {"macro": "TC_DES_ENABLE_ISO9797", "parent": "TC_ENABLE_DES", "description": "Build ISO 9797-1 DES MAC"},
+    {"macro": "TC_DES_ISO9797_ALG1_TDEA2_GENERATE_PADDINGS", "parent": "TC_DES_ENABLE_ISO9797", "description": "ISO 9797 alg1 tdea2 generate padding methods",
+     "value_set": "iso9797_paddings", "default": "all"},
+    {"macro": "TC_DES_ISO9797_ALG1_TDEA2_VERIFY_PADDINGS", "parent": "TC_DES_ENABLE_ISO9797", "description": "ISO 9797 alg1 tdea2 verify padding methods",
+     "value_set": "iso9797_paddings", "default": "all"},
+    {"macro": "TC_DES_ISO9797_ALG1_TDEA3_GENERATE_PADDINGS", "parent": "TC_DES_ENABLE_ISO9797", "description": "ISO 9797 alg1 tdea3 generate padding methods",
+     "value_set": "iso9797_paddings", "default": "all"},
+    {"macro": "TC_DES_ISO9797_ALG1_TDEA3_VERIFY_PADDINGS", "parent": "TC_DES_ENABLE_ISO9797", "description": "ISO 9797 alg1 tdea3 verify padding methods",
+     "value_set": "iso9797_paddings", "default": "all"},
+    {"macro": "TC_DES_ISO9797_ALG3_TDEA2_GENERATE_PADDINGS", "parent": "TC_DES_ENABLE_ISO9797", "description": "ISO 9797 alg3 tdea2 generate padding methods",
+     "value_set": "iso9797_paddings", "default": "all"},
+    {"macro": "TC_DES_ISO9797_ALG3_TDEA2_VERIFY_PADDINGS", "parent": "TC_DES_ENABLE_ISO9797", "description": "ISO 9797 alg3 tdea2 verify padding methods",
+     "value_set": "iso9797_paddings", "default": "all"},
+    {"macro": "TC_DES_ISO9797_ALG3_TDEA3_GENERATE_PADDINGS", "parent": "TC_DES_ENABLE_ISO9797", "description": "ISO 9797 alg3 tdea3 generate padding methods",
+     "value_set": "iso9797_paddings", "default": "all"},
+    {"macro": "TC_DES_ISO9797_ALG3_TDEA3_VERIFY_PADDINGS", "parent": "TC_DES_ENABLE_ISO9797", "description": "ISO 9797 alg3 tdea3 verify padding methods",
+     "value_set": "iso9797_paddings", "default": "all"},
     {"macro": "TC_DES_REJECT_WEAK_KEYS", "parent": "TC_ENABLE_DES", "description": "Reject weak DES keys and degenerate TDEA bundles"},
 
     {"macro": "TC_ENABLE_TLV", "description": "Build bounded TLV readers",

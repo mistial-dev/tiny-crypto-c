@@ -124,6 +124,22 @@ def main():
         )
         if extra := symbols & excluded:
             raise SystemExit(f"{features}: archive contains unselected HMAC operations {extra}")
+    iso9797_generate = {
+        f"TC_DES_ISO9797_{suffix}"
+        for suffix in ("init", "update", "final", "ctx_clear", "MAC", "MAC_short_tag")
+    }
+    iso9797_verify = {"TC_DES_ISO9797_verify", "TC_DES_ISO9797_verify_short_tag"}
+    for features, operations in [
+        ("iso9797-alg3-tdea2-method2-generate", iso9797_generate),
+        ("iso9797-alg1-tdea3-aligned-verify", iso9797_verify),
+        ("iso9797-alg3-tdea2-method2-generate,iso9797-alg3-tdea2-method1-verify,"
+         "iso9797-alg1-tdea3-aligned-verify", iso9797_generate | iso9797_verify),
+    ]:
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols),
+                       operations | {"TC_ct_equal", "TC_secure_zero"})
+        if "tc_aes_cipher_rounds" in symbols or "tc_des_decrypt_scheduled" in symbols:
+            raise SystemExit(f"{features}: archive contains an unselected cipher")
     for features, operations in [
         ("kmac256-generate", {"init", "update", "ctx_clear", "digest", "digest_short_tag",
                               "final", "final_short_tag"}),

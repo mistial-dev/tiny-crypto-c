@@ -239,6 +239,14 @@ jobs:
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features kbkdf-cmac-aes128-counter,kbkdf-cmac-aes256-pipeline,kbkdf-cmac-des-counter,kbkdf-cmac-tdea2-feedback
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features kbkdf-fixed-input --test known_answers
           cargo +1.85.0 run --locked -p tiny-crypto-rust --features kbkdf-hmac-sha256-counter,kbkdf-fixed-input --example kbkdf-counter-link
+          for variant in alg1-tdea2 alg1-tdea3 alg3-tdea2 alg3-tdea3; do
+            for padding in aligned method1 method2; do
+              for direction in generate verify; do
+                cargo +1.85.0 test --locked -p tiny-crypto-rust --features "iso9797-$variant-$padding-$direction" --test known_answers
+              done
+            done
+          done
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features iso9797-alg3-tdea2-method2-generate,iso9797-alg3-tdea2-method1-verify,iso9797-alg1-tdea3-aligned-verify
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py
           for algorithm in aes128 tdea2 tdea3; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --features "an10922-$algorithm" --test known_answers

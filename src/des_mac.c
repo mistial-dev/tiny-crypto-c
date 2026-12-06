@@ -233,38 +233,51 @@ TC_status TC_DES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag)
 
 #endif /* DES-CMAC */
 
-#if TC_DES_ENABLE_ISO9797
-/* ISO/IEC 9797-1:2011 clause 6.7.4 Output Transformation 3: G = e_K(d_K'(H_q))
- * with K' = K2. The schedule holds K1 again at K3 for a two-key bundle, so a
- * 24-byte bundle applies the three-key extension e_K3(d_K2(H_q)). */
-static void tc_des_iso9797_output_transformation3(const struct TC_DES_ISO9797_ctx* ctx,
-                                                  uint8_t block[TC_DES_BLOCKLEN])
+#if TC_DES_ISO9797_MASK
+#if TC_DES_ISO9797_WIDE_SCHEDULE
+#define TC_DES_ISO9797_SCHEDULE(ctx) ((ctx)->keys.schedule)
+#else
+#define TC_DES_ISO9797_SCHEDULE(ctx) ((ctx)->schedule)
+#endif
+
+static void tc_des_iso9797_clear(struct TC_DES_ISO9797_ctx* ctx)
 {
-  tc_des_cipher_block(&ctx->keys.schedule[16], block, 1);
-  tc_des_cipher_block(&ctx->keys.schedule[32], block, 0);
+  if (ctx != NULL)
+    TC_secure_zero(ctx, sizeof *ctx);
 }
 
-static int tc_des_iso9797_padding_known(TC_DES_ISO9797_padding padding)
+/* The raw entry points accept runtime parameters, so enforce the exact
+ * algorithm, width, padding and operation selections at their boundary. */
+#define TC_ISO9797_DIRECTION(variant, verify)                                                      \
+  ((verify) ? TC_DES_ISO9797_PAD_MASK(variant, VERIFY) : TC_DES_ISO9797_PAD_MASK(variant, GENERATE))
+static unsigned tc_des_iso9797_paddings(TC_DES_ISO9797_algorithm algorithm, size_t key_bytes,
+                                        int verify)
 {
-  return padding == TC_DES_ISO9797_PAD_NONE || padding == TC_DES_ISO9797_PAD1 ||
-         padding == TC_DES_ISO9797_PAD2;
+  if (algorithm == TC_DES_ISO9797_ALG1) {
+    if (key_bytes == TC_DES_KEYLEN_2KEY)
+      return TC_ISO9797_DIRECTION(ALG1_TDEA2, verify);
+    if (key_bytes == TC_DES_KEYLEN_3KEY)
+      return TC_ISO9797_DIRECTION(ALG1_TDEA3, verify);
+  }
+  if (algorithm == TC_DES_ISO9797_ALG3 && key_bytes == TC_DES_KEYLEN_2KEY)
+    return TC_ISO9797_DIRECTION(ALG3_TDEA2, verify);
+  if (algorithm == TC_DES_ISO9797_ALG3_3KEY_EXTENSION && key_bytes == TC_DES_KEYLEN_3KEY)
+    return TC_ISO9797_DIRECTION(ALG3_TDEA3, verify);
+  return 0;
 }
 
-TC_status TC_DES_ISO9797_init(struct TC_DES_ISO9797_ctx* ctx, TC_DES_ISO9797_algorithm algorithm,
-                              TC_DES_ISO9797_padding padding, TC_bytes key)
+static TC_status tc_des_iso9797_init(struct TC_DES_ISO9797_ctx* ctx,
+                                     TC_DES_ISO9797_algorithm algorithm,
+                                     TC_DES_ISO9797_padding padding, TC_bytes key, int verify)
 {
-  if (ctx == NULL || tc_internal_init_input_inside(ctx, sizeof(*ctx), key.data, key.length))
+  if (ctx == NULL || tc_internal_init_input_inside(ctx, sizeof *ctx, key.data, key.length))
     return TC_ERROR;
-  TC_DES_ISO9797_ctx_clear(ctx);
-  if (!tc_internal_span_valid(key.data, key.length) ||
-      (algorithm != TC_DES_ISO9797_ALG1 && algorithm != TC_DES_ISO9797_ALG3 &&
-       algorithm != TC_DES_ISO9797_ALG3_3KEY_EXTENSION) ||
-      !tc_des_iso9797_padding_known(padding) ||
-      (algorithm == TC_DES_ISO9797_ALG3 && key.length != TC_DES_KEYLEN_2KEY) ||
-      (algorithm == TC_DES_ISO9797_ALG3_3KEY_EXTENSION && key.length != TC_DES_KEYLEN_3KEY) ||
-      (algorithm == TC_DES_ISO9797_ALG1 && key.length != TC_DES_KEYLEN_2KEY &&
-       key.length != TC_DES_KEYLEN_3KEY))
+  tc_des_iso9797_clear(ctx);
+  if (!tc_internal_span_valid(key.data, key.length) || (unsigned)padding > TC_DES_ISO9797_PAD2 ||
+      !(tc_des_iso9797_paddings(algorithm, key.length, verify) & (1u << (unsigned)padding)))
     return TC_ERROR;
+
+  /* Adjacent equal effective keys collapse a DES stage. */
   uint8_t degenerate = (uint8_t)tc_des_keys_equal(key.data, key.data + TC_DES_KEYLEN);
   if (key.length == TC_DES_KEYLEN_3KEY)
     degenerate |=
@@ -272,147 +285,217 @@ TC_status TC_DES_ISO9797_init(struct TC_DES_ISO9797_ctx* ctx, TC_DES_ISO9797_alg
   if (degenerate)
     return TC_ERROR;
 #if TC_DES_REJECT_WEAK_KEYS
-  /* Clause 7.4 requires independent K and K'. K1 = K2 or K2 = K3 cancels a
-   * DES stage, and weak component keys are rejected as for the modes. */
   if (tc_des_bundle_is_rejected(key.data, key.length))
     return TC_ERROR;
 #endif
-  tc_des_schedule_key(ctx->keys.schedule, key.data, key.length);
+
+  TC_DES_round_key* schedule = TC_DES_ISO9797_SCHEDULE(ctx);
+#if TC_DES_ISO9797_CBC_MASK
+  if (algorithm == TC_DES_ISO9797_ALG1)
+    tc_des_schedule_key(schedule, key.data, key.length);
+#endif
+#if TC_DES_ISO9797_RETAIL_MASK
+#if TC_DES_ISO9797_CBC_MASK
+  else
+#endif
+  {
+    tc_des_key_schedule(&schedule[0], key.data);
+    tc_des_key_schedule(&schedule[16], key.data + TC_DES_KEYLEN);
+#if TC_DES_ISO9797_VARIANT_MASK(ALG3_TDEA3)
+    if (algorithm == TC_DES_ISO9797_ALG3_3KEY_EXTENSION)
+      tc_des_key_schedule(&schedule[32], key.data + TC_DES_KEYLEN_2KEY);
+#endif
+  }
+#endif
+
   ctx->algorithm = (uint16_t)algorithm;
   ctx->padding = (uint8_t)padding;
   ctx->active = 1;
   return TC_OK;
 }
 
-TC_status TC_DES_ISO9797_update(struct TC_DES_ISO9797_ctx* ctx, TC_bytes msg)
+static tc_block_cipher tc_des_iso9797_cipher(const struct TC_DES_ISO9797_ctx* ctx,
+                                             tc_des_block_key* key)
 {
-  tc_des_block_key key;
+  key->schedule = TC_DES_ISO9797_SCHEDULE(ctx);
+#if TC_DES_ISO9797_CBC_MASK
+  key->triple = ctx->algorithm == TC_DES_ISO9797_ALG1;
+#else
+  key->triple = 0;
+#endif
+  return tc_des_block_cipher(key);
+}
+
+static TC_status tc_des_iso9797_update(struct TC_DES_ISO9797_ctx* ctx, TC_bytes msg)
+{
   if (!tc_block_mode_args(ctx, sizeof *ctx, msg.data, msg.length, 1) || ctx->active != 1 ||
       ctx->used >= TC_DES_BLOCKLEN)
     return TC_ERROR;
   if (msg.length)
     ctx->nonempty = 1;
-  key.schedule = ctx->keys.schedule;
-  key.triple = ctx->algorithm == TC_DES_ISO9797_ALG1;
-  const tc_block_cipher cipher = tc_des_block_cipher(&key);
+  tc_des_block_key key;
+  const tc_block_cipher cipher = tc_des_iso9797_cipher(ctx, &key);
   if (tc_mac_cbc_update(&cipher, ctx->mac, ctx->buf, &ctx->used, msg.data, msg.length, 0) !=
       TC_OK) {
-    TC_DES_ISO9797_ctx_clear(ctx);
+    tc_des_iso9797_clear(ctx);
     return TC_ERROR;
   }
   return TC_OK;
 }
 
-TC_status TC_DES_ISO9797_final(struct TC_DES_ISO9797_ctx* ctx, TC_buffer tag)
+#if TC_DES_ISO9797_RETAIL_MASK
+/* Output transformation 3 applies D(K2), then E(K1) for Algorithm 3 or
+ * E(K3) for the three-key extension. */
+static void tc_des_iso9797_retail_transform(struct TC_DES_ISO9797_ctx* ctx)
 {
-  tc_des_block_key key;
-  tc_block_cipher cipher;
+  const TC_DES_round_key* schedule =
+      (const TC_DES_round_key*)(const void*)TC_DES_ISO9797_SCHEDULE(ctx);
+  const TC_DES_round_key* last = schedule;
+#if TC_DES_ISO9797_VARIANT_MASK(ALG3_TDEA3)
+  if (ctx->algorithm == TC_DES_ISO9797_ALG3_3KEY_EXTENSION)
+    last = &schedule[32];
+#endif
+  tc_des_cipher_block(&schedule[16], ctx->mac, 1);
+  tc_des_cipher_block(last, ctx->mac, 0);
+}
+#endif
+
+static TC_status tc_des_iso9797_final(struct TC_DES_ISO9797_ctx* ctx, TC_buffer tag)
+{
   if (tag.capacity < TC_DES_BLOCKLEN ||
       !tc_block_mode_args(ctx, sizeof *ctx, tag.data, TC_DES_BLOCKLEN, 1) || ctx->active != 1 ||
       ctx->used >= TC_DES_BLOCKLEN)
     return TC_ERROR;
-  if ((ctx->padding == TC_DES_ISO9797_PAD_NONE && ctx->used != 0) ||
-      (ctx->padding == TC_DES_ISO9797_PAD_NONE && !ctx->nonempty)) {
-    TC_DES_ISO9797_ctx_clear(ctx);
+#if TC_DES_ISO9797_MASK & 1
+  if (ctx->padding == TC_DES_ISO9797_PAD_NONE && (ctx->used != 0 || !ctx->nonempty)) {
+    tc_des_iso9797_clear(ctx);
     return TC_ERROR;
   }
-  key.schedule = ctx->keys.schedule;
-  key.triple = ctx->algorithm == TC_DES_ISO9797_ALG1;
-  cipher = tc_des_block_cipher(&key);
+#endif
+#if TC_DES_ISO9797_MASK & 6
+  tc_des_block_key key;
+  const tc_block_cipher cipher = tc_des_iso9797_cipher(ctx, &key);
   TC_status status = TC_OK;
+#if TC_DES_ISO9797_MASK & 2
   if (ctx->padding == TC_DES_ISO9797_PAD1 && (ctx->used || !ctx->nonempty)) {
     memset(ctx->buf + ctx->used, 0, TC_DES_BLOCKLEN - ctx->used);
     status = tc_mac_cbc_block(&cipher, ctx->mac, ctx->buf);
   }
+#endif
+#if TC_DES_ISO9797_MASK & 4
   if (ctx->padding == TC_DES_ISO9797_PAD2) {
     ctx->buf[ctx->used] = 0x80;
     memset(ctx->buf + ctx->used + 1, 0, TC_DES_BLOCKLEN - ctx->used - 1);
     status = tc_mac_cbc_block(&cipher, ctx->mac, ctx->buf);
   }
+#endif
   if (status != TC_OK) {
-    TC_DES_ISO9797_ctx_clear(ctx);
+    tc_des_iso9797_clear(ctx);
     return TC_ERROR;
   }
-  if (ctx->algorithm == TC_DES_ISO9797_ALG3 || ctx->algorithm == TC_DES_ISO9797_ALG3_3KEY_EXTENSION)
-    tc_des_iso9797_output_transformation3(ctx, ctx->mac);
+#endif
+#if TC_DES_ISO9797_RETAIL_MASK
+#if TC_DES_ISO9797_CBC_MASK
+  if (ctx->algorithm != TC_DES_ISO9797_ALG1)
+#endif
+    tc_des_iso9797_retail_transform(ctx);
+#endif
   memcpy(tag.data, ctx->mac, TC_DES_BLOCKLEN);
-  TC_DES_ISO9797_ctx_clear(ctx);
+  tc_des_iso9797_clear(ctx);
   return TC_OK;
+}
+
+static int tc_des_iso9797_tag_length(size_t length, int short_tag)
+{
+  return short_tag ? length >= 4 && length < TC_DES_BLOCKLEN : length == TC_DES_BLOCKLEN;
+}
+
+static TC_status tc_des_iso9797_compute(TC_DES_ISO9797_algorithm algorithm,
+                                        TC_DES_ISO9797_padding padding, TC_bytes key, TC_bytes msg,
+                                        TC_buffer tag, int verify)
+{
+  struct TC_DES_ISO9797_ctx ctx;
+  if (tc_des_iso9797_init(&ctx, algorithm, padding, key, verify) != TC_OK)
+    return TC_ERROR;
+  uint8_t full[TC_DES_BLOCKLEN];
+  TC_status status = tc_des_iso9797_update(&ctx, msg);
+  if (status == TC_OK)
+    status = tc_des_iso9797_final(&ctx, (TC_buffer){full, sizeof full});
+  else
+    tc_des_iso9797_clear(&ctx);
+  if (status == TC_OK)
+    memcpy(tag.data, full, tag.capacity);
+  TC_secure_zero(full, sizeof full);
+  return status;
+}
+
+#if TC_DES_ISO9797_DIRECTION_MASK(GENERATE)
+TC_status TC_DES_ISO9797_init(struct TC_DES_ISO9797_ctx* ctx, TC_DES_ISO9797_algorithm algorithm,
+                              TC_DES_ISO9797_padding padding, TC_bytes key)
+{
+  return tc_des_iso9797_init(ctx, algorithm, padding, key, 0);
+}
+
+TC_status TC_DES_ISO9797_update(struct TC_DES_ISO9797_ctx* ctx, TC_bytes msg)
+{
+  return tc_des_iso9797_update(ctx, msg);
+}
+
+TC_status TC_DES_ISO9797_final(struct TC_DES_ISO9797_ctx* ctx, TC_buffer tag)
+{
+  return tc_des_iso9797_final(ctx, tag);
 }
 
 void TC_DES_ISO9797_ctx_clear(struct TC_DES_ISO9797_ctx* ctx)
 {
-  if (ctx != NULL)
-    TC_secure_zero(ctx, sizeof(*ctx));
-}
-
-/* One-shot arguments. A short tag has 4..7 bytes, a full tag one block. */
-static int tc_des_iso9797_mac_args(TC_bytes msg, const void* tag, size_t tag_len, int short_tag)
-{
-  return tag != NULL && tc_internal_span_valid(msg.data, msg.length) &&
-         (short_tag ? tag_len >= 4 && tag_len < TC_DES_BLOCKLEN : tag_len == TC_DES_BLOCKLEN);
-}
-
-/* MAC msg with a context whose initialization returned init, then write the
- * leading tag_len bytes. The context is consumed or cleared on every path. */
-static TC_status tc_des_iso9797_mac_run(struct TC_DES_ISO9797_ctx* ctx, TC_status init,
-                                        TC_bytes msg, TC_buffer tag)
-{
-  uint8_t full[TC_DES_BLOCKLEN];
-  TC_status status;
-  if (init != TC_OK)
-    return TC_ERROR;
-  status = TC_DES_ISO9797_update(ctx, msg);
-  if (status == TC_OK)
-    status = TC_DES_ISO9797_final(ctx, (TC_buffer){full, sizeof full});
-  else
-    TC_DES_ISO9797_ctx_clear(ctx);
-  if (status == TC_OK)
-    memcpy(tag.data, full, tag.capacity);
-  TC_secure_zero(full, sizeof(full));
-  return status;
+  tc_des_iso9797_clear(ctx);
 }
 
 TC_status TC_DES_ISO9797_MAC(TC_DES_ISO9797_algorithm algorithm, TC_DES_ISO9797_padding padding,
                              TC_bytes key, TC_bytes msg, TC_buffer tag)
 {
-  struct TC_DES_ISO9797_ctx ctx;
-  if (!tc_des_iso9797_mac_args(msg, tag.data, tag.capacity, 0))
+  if (!tag.data || !tc_des_iso9797_tag_length(tag.capacity, 0) ||
+      !tc_internal_span_valid(msg.data, msg.length))
     return TC_ERROR;
-  return tc_des_iso9797_mac_run(&ctx, TC_DES_ISO9797_init(&ctx, algorithm, padding, key), msg, tag);
+  return tc_des_iso9797_compute(algorithm, padding, key, msg, tag, 0);
 }
 
 TC_status TC_DES_ISO9797_MAC_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                        TC_DES_ISO9797_padding padding, TC_bytes key, TC_bytes msg,
                                        TC_buffer tag)
 {
-  struct TC_DES_ISO9797_ctx ctx;
-  if (!tc_des_iso9797_mac_args(msg, tag.data, tag.capacity, 1))
+  if (!tag.data || !tc_des_iso9797_tag_length(tag.capacity, 1) ||
+      !tc_internal_span_valid(msg.data, msg.length))
     return TC_ERROR;
-  return tc_des_iso9797_mac_run(&ctx, TC_DES_ISO9797_init(&ctx, algorithm, padding, key), msg, tag);
+  return tc_des_iso9797_compute(algorithm, padding, key, msg, tag, 0);
+}
+#endif
+
+#if TC_DES_ISO9797_DIRECTION_MASK(VERIFY)
+static TC_status tc_des_iso9797_verify(TC_DES_ISO9797_algorithm algorithm,
+                                       TC_DES_ISO9797_padding padding, TC_bytes key, TC_bytes msg,
+                                       TC_bytes tag, int short_tag)
+{
+  if (!tag.data || !tc_des_iso9797_tag_length(tag.length, short_tag) ||
+      !tc_internal_span_valid(msg.data, msg.length))
+    return TC_ERROR;
+  uint8_t full[TC_DES_BLOCKLEN];
+  const TC_status status =
+      tc_des_iso9797_compute(algorithm, padding, key, msg, (TC_buffer){full, tag.length}, 1);
+  return tc_internal_verify_tag(status, full, sizeof full, tag.data, tag.length);
 }
 
 TC_status TC_DES_ISO9797_verify(TC_DES_ISO9797_algorithm algorithm, TC_DES_ISO9797_padding padding,
                                 TC_bytes key, TC_bytes msg, TC_bytes tag)
 {
-  uint8_t full[TC_DES_BLOCKLEN];
-  if (tag.data == NULL || tag.length != TC_DES_BLOCKLEN)
-    return TC_ERROR;
-  return tc_internal_verify_tag(
-      TC_DES_ISO9797_MAC(algorithm, padding, key, msg, (TC_buffer){full, tag.length}), full,
-      sizeof full, tag.data, tag.length);
+  return tc_des_iso9797_verify(algorithm, padding, key, msg, tag, 0);
 }
 
 TC_status TC_DES_ISO9797_verify_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                           TC_DES_ISO9797_padding padding, TC_bytes key,
                                           TC_bytes msg, TC_bytes tag)
 {
-  uint8_t full[TC_DES_BLOCKLEN];
-  if (tag.data == NULL || tag.length < 4 || tag.length >= TC_DES_BLOCKLEN)
-    return TC_ERROR;
-  return tc_internal_verify_tag(
-      TC_DES_ISO9797_MAC_short_tag(algorithm, padding, key, msg, (TC_buffer){full, tag.length}),
-      full, sizeof full, tag.data, tag.length);
+  return tc_des_iso9797_verify(algorithm, padding, key, msg, tag, 1);
 }
-
-#endif /* TC_DES_ENABLE_ISO9797 */
+#endif
+#endif /* TC_DES_ISO9797_MASK */

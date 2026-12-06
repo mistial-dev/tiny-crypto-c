@@ -3594,3 +3594,184 @@ fn des_stream_native_rejects_unselected_widths() {
     assert_eq!((cfb64.iv, cfb64.finished), (iv, 0));
     assert_eq!(data, [0x5a; 8]);
 }
+
+macro_rules! iso9797_vector {
+    ($variant:ident, $padding:ident, $key:expr, $message:expr, $answer:literal,
+     $generate:literal => $generate_case:ident, $verify:literal => $verify_case:ident) => {
+        #[cfg(tc_capability = $generate)]
+        #[test]
+        fn $generate_case() {
+            use tiny_crypto_rust::{mac::iso9797::$variant::$padding as Mac, Error};
+
+            let key = $key;
+            let message = $message;
+            let expected = hex::<8>($answer);
+            assert_eq!(Mac::authenticate(&key, message), Ok(expected));
+            let mut mac = Mac::authenticator(&key).unwrap();
+            mac.update(&message[..5]).unwrap();
+            mac.update(&[]).unwrap();
+            mac.update(&message[5..]).unwrap();
+            assert_eq!(mac.finalize(), Ok(expected));
+
+            let mut short = [0xa5; 8];
+            Mac::authenticate_short_into(&key, message, &mut short[..4]).unwrap();
+            assert_eq!(&short[..4], &expected[..4]);
+            assert_eq!(&short[4..], &[0xa5; 4]);
+            assert_eq!(
+                Mac::authenticate_short_into(&key, message, &mut short),
+                Err(Error::Argument)
+            );
+            assert_eq!(&short[4..], &[0xa5; 4]);
+        }
+
+        #[cfg(tc_capability = $verify)]
+        #[test]
+        fn $verify_case() {
+            use tiny_crypto_rust::{mac::iso9797::$variant::$padding as Mac, Error};
+
+            let key = $key;
+            let message = $message;
+            let mut expected = hex::<8>($answer);
+            assert_eq!(Mac::verify(&key, message, &expected), Ok(()));
+            assert_eq!(Mac::verify_short(&key, message, &expected[..7]), Ok(()));
+            assert_eq!(
+                Mac::verify_short(&key, message, &expected[..3]),
+                Err(Error::Argument)
+            );
+            expected[0] ^= 1;
+            assert_eq!(Mac::verify(&key, message, &expected), Err(Error::Invalid));
+            assert_eq!(
+                Mac::verify_short(&key, message, &expected[..7]),
+                Err(Error::Invalid)
+            );
+        }
+    };
+}
+
+// OpenSSL CBC and ECB with the ISO 9797 padding and output transforms.
+iso9797_vector!(
+    alg1_tdea2, NoPadding, hex::<16>("0123456789abcdef23456789abcdef01"), b"ISO9797 vectors!", "f5938f6c77cd1b92",
+    "iso9797-alg1-tdea2-aligned-generate" => iso9797_alg1_tdea2_aligned_generate,
+    "iso9797-alg1-tdea2-aligned-verify" => iso9797_alg1_tdea2_aligned_verify
+);
+iso9797_vector!(
+    alg1_tdea2, Method1, hex::<16>("0123456789abcdef23456789abcdef01"), &b"ISO9797 vectors!"[..13], "7786177cb4830457",
+    "iso9797-alg1-tdea2-method1-generate" => iso9797_alg1_tdea2_method1_generate,
+    "iso9797-alg1-tdea2-method1-verify" => iso9797_alg1_tdea2_method1_verify
+);
+iso9797_vector!(
+    alg1_tdea2, Method2, hex::<16>("0123456789abcdef23456789abcdef01"), &b"ISO9797 vectors!"[..13], "f738d770a7a88a58",
+    "iso9797-alg1-tdea2-method2-generate" => iso9797_alg1_tdea2_method2_generate,
+    "iso9797-alg1-tdea2-method2-verify" => iso9797_alg1_tdea2_method2_verify
+);
+iso9797_vector!(
+    alg1_tdea3, NoPadding, hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"), b"ISO9797 vectors!", "7567bad03445bb4a",
+    "iso9797-alg1-tdea3-aligned-generate" => iso9797_alg1_tdea3_aligned_generate,
+    "iso9797-alg1-tdea3-aligned-verify" => iso9797_alg1_tdea3_aligned_verify
+);
+iso9797_vector!(
+    alg1_tdea3, Method1, hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"), &b"ISO9797 vectors!"[..13], "32d6209048cc6087",
+    "iso9797-alg1-tdea3-method1-generate" => iso9797_alg1_tdea3_method1_generate,
+    "iso9797-alg1-tdea3-method1-verify" => iso9797_alg1_tdea3_method1_verify
+);
+iso9797_vector!(
+    alg1_tdea3, Method2, hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"), &b"ISO9797 vectors!"[..13], "d609499e8b0b8579",
+    "iso9797-alg1-tdea3-method2-generate" => iso9797_alg1_tdea3_method2_generate,
+    "iso9797-alg1-tdea3-method2-verify" => iso9797_alg1_tdea3_method2_verify
+);
+iso9797_vector!(
+    alg3_tdea2, NoPadding, hex::<16>("0123456789abcdef23456789abcdef01"), b"ISO9797 vectors!", "3b28616a3ebec93e",
+    "iso9797-alg3-tdea2-aligned-generate" => iso9797_alg3_tdea2_aligned_generate,
+    "iso9797-alg3-tdea2-aligned-verify" => iso9797_alg3_tdea2_aligned_verify
+);
+iso9797_vector!(
+    alg3_tdea2, Method1, hex::<16>("0123456789abcdef23456789abcdef01"), &b"ISO9797 vectors!"[..13], "d147b1c89bacce35",
+    "iso9797-alg3-tdea2-method1-generate" => iso9797_alg3_tdea2_method1_generate,
+    "iso9797-alg3-tdea2-method1-verify" => iso9797_alg3_tdea2_method1_verify
+);
+iso9797_vector!(
+    alg3_tdea2, Method2, hex::<16>("0123456789abcdef23456789abcdef01"), &b"ISO9797 vectors!"[..13], "36b29671853e252d",
+    "iso9797-alg3-tdea2-method2-generate" => iso9797_alg3_tdea2_method2_generate,
+    "iso9797-alg3-tdea2-method2-verify" => iso9797_alg3_tdea2_method2_verify
+);
+iso9797_vector!(
+    alg3_tdea3, NoPadding, hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"), b"ISO9797 vectors!", "cac700c538ae2ff4",
+    "iso9797-alg3-tdea3-aligned-generate" => iso9797_alg3_tdea3_aligned_generate,
+    "iso9797-alg3-tdea3-aligned-verify" => iso9797_alg3_tdea3_aligned_verify
+);
+iso9797_vector!(
+    alg3_tdea3, Method1, hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"), &b"ISO9797 vectors!"[..13], "be23ad2772c8905b",
+    "iso9797-alg3-tdea3-method1-generate" => iso9797_alg3_tdea3_method1_generate,
+    "iso9797-alg3-tdea3-method1-verify" => iso9797_alg3_tdea3_method1_verify
+);
+iso9797_vector!(
+    alg3_tdea3, Method2, hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"), &b"ISO9797 vectors!"[..13], "c49de2c43881b014",
+    "iso9797-alg3-tdea3-method2-generate" => iso9797_alg3_tdea3_method2_generate,
+    "iso9797-alg3-tdea3-method2-verify" => iso9797_alg3_tdea3_method2_verify
+);
+
+#[cfg(all(
+    tc_capability = "iso9797-alg3-tdea2-method2-generate",
+    tc_capability = "iso9797-alg3-tdea2-method1-verify",
+    tc_capability = "iso9797-alg1-tdea3-aligned-verify",
+    not(any(
+        tc_capability = "iso9797-alg3-tdea2-method1-generate",
+        tc_capability = "iso9797-alg3-tdea2-method2-verify",
+        tc_capability = "iso9797-alg1-tdea2-aligned-verify",
+        tc_capability = "iso9797-alg3-tdea3-method2-generate"
+    ))
+))]
+#[test]
+fn iso9797_native_rejects_unselected_combinations() {
+    use tiny_crypto_c_sys as sys;
+
+    let span = |bytes: &[u8]| sys::TC_bytes {
+        data: bytes.as_ptr(),
+        length: bytes.len(),
+    };
+    let buffer = |tag: &mut [u8]| sys::TC_buffer {
+        data: tag.as_mut_ptr(),
+        capacity: tag.len(),
+    };
+    let key = hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123");
+    let message = span(b"ISO9797 vectors!");
+    let mut out = [0x5a; 8];
+    // The spans borrow live bytes and output is disjoint.
+    let results = unsafe {
+        [
+            sys::TC_DES_ISO9797_MAC(
+                sys::TC_DES_ISO9797_algorithm_TC_DES_ISO9797_ALG3,
+                sys::TC_DES_ISO9797_padding_TC_DES_ISO9797_PAD1,
+                span(&key[..16]),
+                span(b"message"),
+                buffer(&mut out),
+            ),
+            sys::TC_DES_ISO9797_MAC(
+                sys::TC_DES_ISO9797_algorithm_TC_DES_ISO9797_ALG3_3KEY_EXTENSION,
+                sys::TC_DES_ISO9797_padding_TC_DES_ISO9797_PAD2,
+                span(&key),
+                span(b"message"),
+                buffer(&mut out),
+            ),
+            sys::TC_DES_ISO9797_verify(
+                sys::TC_DES_ISO9797_algorithm_TC_DES_ISO9797_ALG3,
+                sys::TC_DES_ISO9797_padding_TC_DES_ISO9797_PAD2,
+                span(&key[..16]),
+                span(b"message"),
+                span(&out),
+            ),
+            sys::TC_DES_ISO9797_verify(
+                sys::TC_DES_ISO9797_algorithm_TC_DES_ISO9797_ALG1,
+                sys::TC_DES_ISO9797_padding_TC_DES_ISO9797_PAD_NONE,
+                span(&key[..16]),
+                message,
+                span(&out),
+            ),
+        ]
+    };
+    assert!(results
+        .into_iter()
+        .all(|status| status != sys::TC_result_TC_RESULT_OK
+            && status != sys::TC_result_TC_RESULT_INVALID));
+    assert_eq!(out, [0x5a; 8]);
+}

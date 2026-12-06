@@ -439,7 +439,7 @@ void TC_DES_CMAC_ctx_clear(struct TC_DES_CMAC_ctx* ctx);
 
 #endif /* DES-CMAC */
 
-#if TC_DES_ENABLE_ISO9797
+#if TC_DES_ISO9797_MASK
 /*
  * ISO/IEC 9797-1:2011 MAC algorithm 1 (CBC-MAC) or 3 (retail MAC) over DES.
  *
@@ -480,7 +480,11 @@ typedef enum TC_DES_ISO9797_padding {
 } TC_DES_ISO9797_padding;
 
 struct TC_DES_ISO9797_ctx {
+#if TC_DES_ISO9797_WIDE_SCHEDULE
   TC_DES_key_bundle keys;
+#else
+  TC_DES_round_key schedule[32];
+#endif
   uint8_t mac[TC_DES_BLOCKLEN];
   uint8_t buf[TC_DES_BLOCKLEN];
   uint8_t used;
@@ -490,7 +494,7 @@ struct TC_DES_ISO9797_ctx {
   uint8_t nonempty;
 };
 
-#if TC_ENABLE_DES
+#if TC_DES_ISO9797_DIRECTION_MASK(GENERATE)
 /* Algorithm 1 takes a 16- or 24-byte TDEA bundle, Algorithm 3 takes exactly
  * 16 bytes, and ALG3_3KEY_EXTENSION takes exactly 24 bytes.
  * Returns TC_OK, or TC_ERROR for a NULL argument, an unknown algorithm or
@@ -511,26 +515,27 @@ TC_status TC_DES_ISO9797_update(struct TC_DES_ISO9797_ctx* ctx, TC_bytes msg);
 TC_status TC_DES_ISO9797_final(struct TC_DES_ISO9797_ctx* ctx, TC_buffer tag);
 /* Wipe the context. NULL is ignored. */
 void TC_DES_ISO9797_ctx_clear(struct TC_DES_ISO9797_ctx* ctx);
-/* One-shot MAC and verify over the streaming functions. The default forms
- * require tag_len 8. The tag is written last, so it may overlap key or msg.
- * MAC returns TC_OK, or TC_ERROR with tag untouched for a NULL tag, a NULL
- * msg with a nonzero length, another tag length, or any init or final error.
- * Verify compares in constant time and returns TC_OK on a match,
- * TC_MISMATCH for a different tag and TC_ERROR for the MAC errors. */
+/* One-shot MAC. The default form writes eight bytes and the short form
+ * writes 4..7 bytes. Output is written last and may overlap key or msg.
+ * Returns TC_ERROR with output untouched on invalid input. */
 TC_status TC_DES_ISO9797_MAC(TC_DES_ISO9797_algorithm algorithm, TC_DES_ISO9797_padding padding,
                              TC_bytes key, TC_bytes msg, TC_buffer tag);
-TC_status TC_DES_ISO9797_verify(TC_DES_ISO9797_algorithm algorithm, TC_DES_ISO9797_padding padding,
-                                TC_bytes key, TC_bytes msg, TC_bytes tag);
-/* Explicit truncated-MAC API (clause 6.8). Accepts the leading 4..7 bytes
- * and otherwise follows the default forms. */
 TC_status TC_DES_ISO9797_MAC_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                        TC_DES_ISO9797_padding padding, TC_bytes key, TC_bytes msg,
                                        TC_buffer tag);
+#endif
+
+#if TC_DES_ISO9797_DIRECTION_MASK(VERIFY)
+/* Compare the full tag or its leading 4..7 bytes in constant time.
+ * Return TC_OK on a match, TC_MISMATCH for a different tag, or TC_ERROR
+ * for invalid input. */
+TC_status TC_DES_ISO9797_verify(TC_DES_ISO9797_algorithm algorithm, TC_DES_ISO9797_padding padding,
+                                TC_bytes key, TC_bytes msg, TC_bytes tag);
 TC_status TC_DES_ISO9797_verify_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                           TC_DES_ISO9797_padding padding, TC_bytes key,
                                           TC_bytes msg, TC_bytes tag);
 #endif
-#endif /* TC_DES_ENABLE_ISO9797 */
+#endif /* TC_DES_ISO9797_MASK */
 
 #ifdef __cplusplus
 }

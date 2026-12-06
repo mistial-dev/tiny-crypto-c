@@ -22,6 +22,7 @@ declarations with libclang. Defaults select no algorithms. The following feature
 | `mac::hmac`                       | `hmac-sha256-generate`, `hmac-sha384-verify` and the other digest and direction pairs                                             |
 | `mac::cmac`                       | `aes128-cmac-generate`, `aes256-cmac-verify` and the other width and direction pairs                                              |
 | `mac::des_cmac`                   | `des-cmac-generate`, `tdea2-cmac-verify`, and either direction for DES, two-key TDEA, and three-key TDEA                          |
+| `mac::iso9797`                    | Algorithm, width, padding, and direction selectors such as `iso9797-alg3-tdea2-method2-generate`                                  |
 | `keywrap`                         | Width-prefixed selectors such as `aes128-kw-wrap` and `aes256-kwp-unwrap`                                                         |
 | `kdf::an10922`                    | `an10922-aes128`, `an10922-tdea2`, and `an10922-tdea3`                                                                            |
 | `kdf::kbkdf`                      | `kbkdf-hmac-sha256-counter`, `kbkdf-cmac-aes128-pipeline`, and other digest or key width and mode pairs, plus `kbkdf-fixed-input` |
@@ -55,8 +56,9 @@ The protocol handles padding and authentication.
 For CTR and OFB, append `ctr` or `ofb` to the key prefix. Each session
 applies the same operation in both directions and keeps unused keystream
 bytes between calls. CTR uses a big-endian counter across the eight-byte
-block. Use disjoint counter ranges for CTR and a unique IV for OFB under each key. A CTR request that would wrap the counter returns
-`Error::Limit` before writing output.
+block. Use disjoint counter ranges for CTR and a unique IV for OFB under
+each key. A CTR request that would wrap the counter returns `Error::Limit`
+before writing output.
 
 CFB selectors append `cfb1-encrypt`, `cfb8-decrypt`, or the corresponding
 direction for one-, eight-, or 64-bit segments. CFB1 takes a bit count and
@@ -161,6 +163,14 @@ tag is eight bytes. The `Des`, `Tdea2Key`, and `Tdea3Key` types accept
 8-, 16-, and 24-byte keys, respectively. Generation supports one-shot and
 streaming authentication. Call `set_chaining_value` before the first
 nonempty update when the protocol specifies chained CMAC.
+
+ISO 9797-1 selectors combine `alg1-tdea2`, `alg1-tdea3`, or `alg3-tdea2`
+with `aligned`, `method1`, or `method2`, and `generate` or `verify`.
+Use `alg3-tdea3` for the three-key retail extension. For example,
+`iso9797-alg3-tdea2-method2-generate` exposes `mac::iso9797::alg3_tdea2::Method2`
+with one-shot and streaming generation methods. The `aligned` selector
+requires a nonempty message of complete blocks. With `aligned` or `method1`,
+authenticate a fixed or separately authenticated length.
 
 Key wrap has four selectors per AES width. Append `kw-wrap`, `kw-unwrap`,
 `kwp-wrap`, or `kwp-unwrap` to `aes128`, `aes192`, or `aes256`. The key wrap

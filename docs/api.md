@@ -591,7 +591,9 @@ int main(void)
 ## DES message authentication
 
 Enable `TINY_CRYPTO_ENABLE_DES=ON` and `TINY_CRYPTO_DES_ENABLE_ISO9797=ON` for ISO/IEC 9797-1 MAC
-algorithms 1 and 3. Every resource profile leaves the ISO 9797-1 MAC off.
+algorithms 1 and 3. Every resource profile leaves ISO 9797-1 off. When enabled, all
+combinations are available by default. Use the `TINY_CRYPTO_DES_ISO9797_*_PADDINGS` options
+to select the padding methods separately for generation and verification.
 
 - `TC_DES_ISO9797_ALG1` accepts 16 or 24-byte TDEA keys.
 - `TC_DES_ISO9797_ALG3`, the retail MAC, accepts exactly 16 bytes, K1 || K2, and finishes with

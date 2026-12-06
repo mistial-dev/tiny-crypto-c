@@ -9,6 +9,9 @@ pub mod des_cmac;
 #[cfg(tc_hmac)]
 pub mod hmac;
 
+#[cfg(any(tc_iso9797_generate, tc_iso9797_verify))]
+pub mod iso9797;
+
 #[cfg(any(tc_capability = "kmac256-generate", tc_capability = "kmac256-verify"))]
 pub mod kmac256;
 

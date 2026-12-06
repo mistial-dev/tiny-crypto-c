@@ -846,3 +846,99 @@ des_mode = { width = 24, operation = "CFB64_ENCRYPT" }
 [capabilities.tdea3-cfb64-decrypt]
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 24, operation = "CFB64_DECRYPT" }
+
+[capabilities.iso9797-alg1-tdea2-aligned-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE", padding = 0 }
+
+[capabilities.iso9797-alg1-tdea2-aligned-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA2", direction = "VERIFY", padding = 0 }
+
+[capabilities.iso9797-alg1-tdea2-method1-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE", padding = 1 }
+
+[capabilities.iso9797-alg1-tdea2-method1-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA2", direction = "VERIFY", padding = 1 }
+
+[capabilities.iso9797-alg1-tdea2-method2-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE", padding = 2 }
+
+[capabilities.iso9797-alg1-tdea2-method2-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA2", direction = "VERIFY", padding = 2 }
+
+[capabilities.iso9797-alg1-tdea3-aligned-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE", padding = 0 }
+
+[capabilities.iso9797-alg1-tdea3-aligned-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA3", direction = "VERIFY", padding = 0 }
+
+[capabilities.iso9797-alg1-tdea3-method1-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE", padding = 1 }
+
+[capabilities.iso9797-alg1-tdea3-method1-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA3", direction = "VERIFY", padding = 1 }
+
+[capabilities.iso9797-alg1-tdea3-method2-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE", padding = 2 }
+
+[capabilities.iso9797-alg1-tdea3-method2-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA3", direction = "VERIFY", padding = 2 }
+
+[capabilities.iso9797-alg3-tdea2-aligned-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE", padding = 0 }
+
+[capabilities.iso9797-alg3-tdea2-aligned-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA2", direction = "VERIFY", padding = 0 }
+
+[capabilities.iso9797-alg3-tdea2-method1-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE", padding = 1 }
+
+[capabilities.iso9797-alg3-tdea2-method1-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA2", direction = "VERIFY", padding = 1 }
+
+[capabilities.iso9797-alg3-tdea2-method2-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE", padding = 2 }
+
+[capabilities.iso9797-alg3-tdea2-method2-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA2", direction = "VERIFY", padding = 2 }
+
+[capabilities.iso9797-alg3-tdea3-aligned-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE", padding = 0 }
+
+[capabilities.iso9797-alg3-tdea3-aligned-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA3", direction = "VERIFY", padding = 0 }
+
+[capabilities.iso9797-alg3-tdea3-method1-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE", padding = 1 }
+
+[capabilities.iso9797-alg3-tdea3-method1-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA3", direction = "VERIFY", padding = 1 }
+
+[capabilities.iso9797-alg3-tdea3-method2-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE", padding = 2 }
+
+[capabilities.iso9797-alg3-tdea3-method2-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA3", direction = "VERIFY", padding = 2 }

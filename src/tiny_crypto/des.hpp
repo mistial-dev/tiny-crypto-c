@@ -280,7 +280,7 @@ private:
 };
 #endif
 
-#if TC_DES_ENABLE_ISO9797
+#if TC_DES_ISO9797_DIRECTION_MASK(GENERATE)
 /* One-shot ISO/IEC 9797-1 MAC algorithm 1 or 3. Standard ALG3 takes a
  * 16-byte key; ALG3_3KEY_EXTENSION explicitly selects the 24-byte form.
  * des_iso9797_mac writes the full TC_DES_BLOCKLEN-byte MAC and verify
@@ -294,25 +294,12 @@ TC_CPP_NODISCARD inline TC_status des_iso9797_mac(TC_DES_ISO9797_algorithm algor
 {
   return TC_DES_ISO9797_MAC(algorithm, padding, key, message, tag);
 }
-TC_CPP_NODISCARD inline TC_status des_iso9797_verify(TC_DES_ISO9797_algorithm algorithm,
-                                                     TC_DES_ISO9797_padding padding, bytes key,
-                                                     bytes message, bytes tag) noexcept
-{
-  return TC_DES_ISO9797_verify(algorithm, padding, key, message, tag);
-}
 TC_CPP_NODISCARD inline TC_status des_iso9797_mac_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                                             TC_DES_ISO9797_padding padding,
                                                             bytes key, bytes message,
                                                             buffer tag) noexcept
 {
   return TC_DES_ISO9797_MAC_short_tag(algorithm, padding, key, message, tag);
-}
-TC_CPP_NODISCARD inline TC_status des_iso9797_verify_short_tag(TC_DES_ISO9797_algorithm algorithm,
-                                                               TC_DES_ISO9797_padding padding,
-                                                               bytes key, bytes message,
-                                                               bytes tag) noexcept
-{
-  return TC_DES_ISO9797_verify_short_tag(algorithm, padding, key, message, tag);
 }
 
 /* Streaming ISO/IEC 9797-1 MAC. init takes the algorithm, padding and key of
@@ -365,6 +352,23 @@ public:
 private:
   TC_DES_ISO9797_ctx ctx_{};
 };
+#endif
+
+#if TC_DES_ISO9797_DIRECTION_MASK(VERIFY)
+TC_CPP_NODISCARD inline TC_status des_iso9797_verify(TC_DES_ISO9797_algorithm algorithm,
+                                                     TC_DES_ISO9797_padding padding, bytes key,
+                                                     bytes message, bytes tag) noexcept
+{
+  return TC_DES_ISO9797_verify(algorithm, padding, key, message, tag);
+}
+TC_CPP_NODISCARD inline TC_status des_iso9797_verify_short_tag(TC_DES_ISO9797_algorithm algorithm,
+                                                               TC_DES_ISO9797_padding padding,
+                                                               bytes key, bytes message,
+                                                               bytes tag) noexcept
+{
+  return TC_DES_ISO9797_verify_short_tag(algorithm, padding, key, message, tag);
+}
+
 #endif
 
 } /* namespace tiny_crypto */

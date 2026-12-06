@@ -123,6 +123,15 @@ fn main() {
             println!("cargo:rustc-cfg={condition}");
         }
     }
+    for direction in ["generate", "verify"] {
+        println!("cargo:rustc-check-cfg=cfg(tc_iso9797_{direction})");
+        if selected
+            .split(',')
+            .any(|feature| feature.starts_with("iso9797-") && feature.ends_with(direction))
+        {
+            println!("cargo:rustc-cfg=tc_iso9797_{direction}");
+        }
+    }
     println!("cargo:rustc-check-cfg=cfg(tc_aes_kw)");
     println!("cargo:rustc-check-cfg=cfg(tc_aes_iv_modes)");
     println!("cargo:rustc-check-cfg=cfg(tc_aes_binding_key)");

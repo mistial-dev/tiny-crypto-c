@@ -43,6 +43,7 @@ struct Capability {
     des_mode: Option<ModeSelector>,
     ec: Option<EcSelector>,
     rsa_keygen: Option<u16>,
+    iso9797: Option<Iso9797Selector>,
 }
 
 #[derive(Deserialize)]
@@ -96,6 +97,27 @@ const DES_MODES: [&str; 14] = [
     "CFB64_ENCRYPT",
     "CFB64_DECRYPT",
 ];
+
+const ISO9797_VARIANTS: [&str; 4] = ["ALG1_TDEA2", "ALG1_TDEA3", "ALG3_TDEA2", "ALG3_TDEA3"];
+const ISO9797_DIRECTIONS: [&str; 2] = ["GENERATE", "VERIFY"];
+const ISO9797_PADDING_PRESETS: [&str; 8] = [
+    "off",
+    "aligned",
+    "method1",
+    "aligned-method1",
+    "method2",
+    "aligned-method2",
+    "method1-method2",
+    "all",
+];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Iso9797Selector {
+    variant: String,
+    direction: String,
+    padding: u8,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -299,6 +321,30 @@ fn main() {
         }
     }
 
+    let mut iso9797_masks: BTreeMap<_, u8> = ISO9797_VARIANTS
+        .iter()
+        .flat_map(|variant| {
+            ISO9797_DIRECTIONS
+                .iter()
+                .map(move |direction| (format!("{variant}_{direction}"), 0))
+        })
+        .collect();
+    for id in &selected {
+        if let Some(mac) = &capabilities[id].iso9797 {
+            assert!(
+                ISO9797_VARIANTS.contains(&mac.variant.as_str()),
+                "invalid ISO 9797 variant in {id}"
+            );
+            assert!(
+                ISO9797_DIRECTIONS.contains(&mac.direction.as_str()),
+                "invalid ISO 9797 direction in {id}"
+            );
+            assert!(mac.padding < 3, "invalid ISO 9797 padding in {id}");
+            *iso9797_masks
+                .get_mut(&format!("{}_{}", mac.variant, mac.direction))
+                .expect("invalid ISO 9797 variant and direction") |= 1 << mac.padding;
+        }
+    }
     let rsa_keygen: BTreeSet<_> = selected
         .iter()
         .filter_map(|id| capabilities[id].rsa_keygen)
@@ -356,6 +402,12 @@ fn main() {
         };
         config.define(format!("TINY_CRYPTO_DES_BINDING_{operation}_WIDTHS"), mask);
     }
+    for (selection, mask) in &iso9797_masks {
+        config.define(
+            format!("TINY_CRYPTO_DES_ISO9797_{selection}_PADDINGS"),
+            ISO9797_PADDING_PRESETS[*mask as usize],
+        );
+    }
     for (operation, curves) in &ec_curves {
         let mask = if curves.is_empty() {
             "none".to_owned()
@@ -399,8 +451,8 @@ fn main() {
         .use_core()
         .derive_copy(false)
         .derive_debug(false)
-        .allowlist_type("TC_(bytes|buffer|result|status|(MD5|SHA[0-9]+)_ctx|AES_key_ctx|AES_dynamic_key|AES_(GCM|CMAC)_ctx|DES_CMAC_ctx|EC_curve|EC_operation|EC(D?SA)?_workspace|work_budget|execution|EC_execution|RSA_(word|operation|workspace|keygen_state)|KBKDF_params)")
-        .allowlist_function("TC_(secure_zero|CRC(16|32)_update|(MD5|SHA[0-9]+)_(init|update|final|digest)|AES_((ECB|dynamic)_(encrypt|decrypt)|key_init|key_ctx_clear|dynamic_key_(init|clear))|RSA_(workspace_words|keygen_(init|step|clear|step_work))|AN10922_diversify|KBKDF_(fixed_input|(HMAC_SHA[0-9]+|(AES|DES)_CMAC)_(counter|feedback|pipeline))|SSKDF_SHA[0-9]+|HKDF_SHA[0-9]+_(extract|expand|derive)|KMAC256_(init|update|ctx_clear|(digest|final|verify)(_short_tag)?)|HMAC_SHA[0-9]+_(init|update|final|ctx_clear|digest(_short_tag)?|verify(_short_tag)?)|(AES|DES)_CMAC(_(verify(_short_tag)?|short_tag|init|set_iv|update|final|ctx_clear))?|AES_(CCM|EAX(_PRIME)?)_(encrypt|decrypt)(_short_tag)?|AES_SIV_(encrypt|decrypt)|AES_KWP?_(wrap|unwrap)|AES_GCM_(encrypt(_short_tag|_update|_finish)?|decrypt(_short_tag)?|init(_short_tag)?|aad_update|ctx_clear)|ECDH|ECDSA_verify_digest|ECDSA_sign_digest(_external_random)?|EC_(operation_work|public_key|validate_public_key|generate_key_pair))")
+        .allowlist_type("TC_(bytes|buffer|result|status|(MD5|SHA[0-9]+)_ctx|AES_key_ctx|AES_dynamic_key|AES_(GCM|CMAC)_ctx|DES_CMAC_ctx|DES_ISO9797_(ctx|algorithm|padding)|EC_curve|EC_operation|EC(D?SA)?_workspace|work_budget|execution|EC_execution|RSA_(word|operation|workspace|keygen_state)|KBKDF_params)")
+        .allowlist_function("TC_(secure_zero|CRC(16|32)_update|(MD5|SHA[0-9]+)_(init|update|final|digest)|AES_((ECB|dynamic)_(encrypt|decrypt)|key_init|key_ctx_clear|dynamic_key_(init|clear))|RSA_(workspace_words|keygen_(init|step|clear|step_work))|DES_ISO9797_(init|update|final|ctx_clear|(MAC|verify)(_short_tag)?)|AN10922_diversify|KBKDF_(fixed_input|(HMAC_SHA[0-9]+|(AES|DES)_CMAC)_(counter|feedback|pipeline))|SSKDF_SHA[0-9]+|HKDF_SHA[0-9]+_(extract|expand|derive)|KMAC256_(init|update|ctx_clear|(digest|final|verify)(_short_tag)?)|HMAC_SHA[0-9]+_(init|update|final|ctx_clear|digest(_short_tag)?|verify(_short_tag)?)|(AES|DES)_CMAC(_(verify(_short_tag)?|short_tag|init|set_iv|update|final|ctx_clear))?|AES_(CCM|EAX(_PRIME)?)_(encrypt|decrypt)(_short_tag)?|AES_SIV_(encrypt|decrypt)|AES_KWP?_(wrap|unwrap)|AES_GCM_(encrypt(_short_tag|_update|_finish)?|decrypt(_short_tag)?|init(_short_tag)?|aad_update|ctx_clear)|ECDH|ECDSA_verify_digest|ECDSA_sign_digest(_external_random)?|EC_(operation_work|public_key|validate_public_key|generate_key_pair))")
         .allowlist_type("tc_aes_(cbc|ctr|ofb)_stream")
         .allowlist_type("TC_DES_round_key|tc_des_(cbc|ctr|ofb|cfb|cfb64)_stream")
         .allowlist_function("tc_des_binding_(key_init|(encrypt|decrypt)_block|cbc_(encrypt|decrypt)(_inverse)?|(ctr|ofb)_apply|cfb(1|8|64)_(encrypt|decrypt))")
@@ -425,6 +477,7 @@ fn main() {
             "native_switches": native,
             "aes_operation_widths": aes_modes,
             "des_operation_key_bytes": des_modes,
+            "iso9797_padding_masks": iso9797_masks,
             "ec_operation_curves": ec_curves,
             "rsa_keygen_bits": rsa_keygen,
             "native_layouts": layouts,
@@ -556,6 +609,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
                         | "TC_AES_GCM_ctx"
                         | "TC_AES_CMAC_ctx"
                         | "TC_DES_CMAC_ctx"
+                        | "TC_DES_ISO9797_ctx"
                         | "TC_DES_key_bundle"
                         | "TC_KBKDF_params"
                 ) =>

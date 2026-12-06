@@ -1522,6 +1522,30 @@
 #ifndef TC_DES_ENABLE_ISO9797
 #define TC_DES_ENABLE_ISO9797 TC_PROFILE_VALUE(0, 0, 0, 0)
 #endif
+#ifndef TC_DES_ISO9797_ALG1_TDEA2_GENERATE_PADDINGS
+#define TC_DES_ISO9797_ALG1_TDEA2_GENERATE_PADDINGS 7
+#endif
+#ifndef TC_DES_ISO9797_ALG1_TDEA2_VERIFY_PADDINGS
+#define TC_DES_ISO9797_ALG1_TDEA2_VERIFY_PADDINGS 7
+#endif
+#ifndef TC_DES_ISO9797_ALG1_TDEA3_GENERATE_PADDINGS
+#define TC_DES_ISO9797_ALG1_TDEA3_GENERATE_PADDINGS 7
+#endif
+#ifndef TC_DES_ISO9797_ALG1_TDEA3_VERIFY_PADDINGS
+#define TC_DES_ISO9797_ALG1_TDEA3_VERIFY_PADDINGS 7
+#endif
+#ifndef TC_DES_ISO9797_ALG3_TDEA2_GENERATE_PADDINGS
+#define TC_DES_ISO9797_ALG3_TDEA2_GENERATE_PADDINGS 7
+#endif
+#ifndef TC_DES_ISO9797_ALG3_TDEA2_VERIFY_PADDINGS
+#define TC_DES_ISO9797_ALG3_TDEA2_VERIFY_PADDINGS 7
+#endif
+#ifndef TC_DES_ISO9797_ALG3_TDEA3_GENERATE_PADDINGS
+#define TC_DES_ISO9797_ALG3_TDEA3_GENERATE_PADDINGS 7
+#endif
+#ifndef TC_DES_ISO9797_ALG3_TDEA3_VERIFY_PADDINGS
+#define TC_DES_ISO9797_ALG3_TDEA3_VERIFY_PADDINGS 7
+#endif
 #ifndef TC_DES_REJECT_WEAK_KEYS
 #define TC_DES_REJECT_WEAK_KEYS TC_PROFILE_VALUE(0, 0, 0, 0)
 #endif
@@ -1623,6 +1647,40 @@
 #if TC_DES_ENABLE_ISO9797 != 0 && TC_DES_ENABLE_ISO9797 != 1
 #error "TC_DES_ENABLE_ISO9797 must be 0 or 1"
 #endif
+#if TC_DES_ISO9797_ALG1_TDEA2_GENERATE_PADDINGS < 0 ||                                             \
+    TC_DES_ISO9797_ALG1_TDEA2_GENERATE_PADDINGS > 7 ||                                             \
+    TC_DES_ISO9797_ALG1_TDEA2_VERIFY_PADDINGS < 0 ||                                               \
+    TC_DES_ISO9797_ALG1_TDEA2_VERIFY_PADDINGS > 7 ||                                               \
+    TC_DES_ISO9797_ALG1_TDEA3_GENERATE_PADDINGS < 0 ||                                             \
+    TC_DES_ISO9797_ALG1_TDEA3_GENERATE_PADDINGS > 7 ||                                             \
+    TC_DES_ISO9797_ALG1_TDEA3_VERIFY_PADDINGS < 0 ||                                               \
+    TC_DES_ISO9797_ALG1_TDEA3_VERIFY_PADDINGS > 7 ||                                               \
+    TC_DES_ISO9797_ALG3_TDEA2_GENERATE_PADDINGS < 0 ||                                             \
+    TC_DES_ISO9797_ALG3_TDEA2_GENERATE_PADDINGS > 7 ||                                             \
+    TC_DES_ISO9797_ALG3_TDEA2_VERIFY_PADDINGS < 0 ||                                               \
+    TC_DES_ISO9797_ALG3_TDEA2_VERIFY_PADDINGS > 7 ||                                               \
+    TC_DES_ISO9797_ALG3_TDEA3_GENERATE_PADDINGS < 0 ||                                             \
+    TC_DES_ISO9797_ALG3_TDEA3_GENERATE_PADDINGS > 7 ||                                             \
+    TC_DES_ISO9797_ALG3_TDEA3_VERIFY_PADDINGS < 0 || TC_DES_ISO9797_ALG3_TDEA3_VERIFY_PADDINGS > 7
+#error "Invalid ISO 9797 padding mask"
+#endif
+#define TC_DES_ISO9797_PAD_MASK(variant, direction)                                                \
+  ((TC_ENABLE_DES && TC_DES_ENABLE_ISO9797) ? TC_DES_ISO9797_##variant##_##direction##_PADDINGS : 0)
+#define TC_DES_ISO9797_VARIANT_MASK(variant)                                                       \
+  (TC_DES_ISO9797_PAD_MASK(variant, GENERATE) | TC_DES_ISO9797_PAD_MASK(variant, VERIFY))
+#define TC_DES_ISO9797_DIRECTION_MASK(direction)                                                   \
+  (TC_DES_ISO9797_PAD_MASK(ALG1_TDEA2, direction) |                                                \
+   TC_DES_ISO9797_PAD_MASK(ALG1_TDEA3, direction) |                                                \
+   TC_DES_ISO9797_PAD_MASK(ALG3_TDEA2, direction) |                                                \
+   TC_DES_ISO9797_PAD_MASK(ALG3_TDEA3, direction))
+#define TC_DES_ISO9797_MASK                                                                        \
+  (TC_DES_ISO9797_DIRECTION_MASK(GENERATE) | TC_DES_ISO9797_DIRECTION_MASK(VERIFY))
+#define TC_DES_ISO9797_CBC_MASK                                                                    \
+  (TC_DES_ISO9797_VARIANT_MASK(ALG1_TDEA2) | TC_DES_ISO9797_VARIANT_MASK(ALG1_TDEA3))
+#define TC_DES_ISO9797_RETAIL_MASK                                                                 \
+  (TC_DES_ISO9797_VARIANT_MASK(ALG3_TDEA2) | TC_DES_ISO9797_VARIANT_MASK(ALG3_TDEA3))
+#define TC_DES_ISO9797_WIDE_SCHEDULE                                                               \
+  (TC_DES_ISO9797_CBC_MASK | TC_DES_ISO9797_VARIANT_MASK(ALG3_TDEA3))
 #if TC_DES_REJECT_WEAK_KEYS != 0 && TC_DES_REJECT_WEAK_KEYS != 1
 #error "TC_DES_REJECT_WEAK_KEYS must be 0 or 1"
 #endif
@@ -1732,7 +1790,7 @@
    (TC_DES_ENABLE_ECB || TC_DES_ENABLE_CBC || TC_DES_ENABLE_CTR || TC_DES_ENABLE_OFB ||            \
     TC_DES_ENABLE_CFB1 || TC_DES_ENABLE_CFB8 || TC_DES_ENABLE_CFB64))
 #if TC_ENABLE_DES && !TC_DES_PUBLIC && !TC_AN10922_HAVE_TDEA && !TC_DES_CMAC_KDF &&                \
-    !TC_DES_CMAC_GENERATE_MASK && !TC_DES_CMAC_VERIFY_MASK && !TC_DES_ENABLE_ISO9797 &&            \
+    !TC_DES_CMAC_GENERATE_MASK && !TC_DES_CMAC_VERIFY_MASK && !TC_DES_ISO9797_MASK &&              \
     !TC_DES_BINDING_KEY_MASK
 #error "DES requires at least one enabled mode or MAC"
 #endif

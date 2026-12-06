@@ -11,7 +11,7 @@
 
 /* CMAC and ISO 9797-1 select TDEA independently of the cipher mode gate. */
 #define TC_DES_TDEA_PRIMITIVE                                                                      \
-  ((TC_DES_PUBLIC && TC_DES_ENABLE_TDES) || TC_DES_ENABLE_ISO9797 || TC_AN10922_HAVE_TDEA ||       \
+  ((TC_DES_PUBLIC && TC_DES_ENABLE_TDES) || TC_DES_ISO9797_CBC_MASK || TC_AN10922_HAVE_TDEA ||     \
    ((TC_DES_CMAC_STREAM_MASK | TC_DES_CMAC_VERIFY_MASK | TC_DES_BINDING_KEY_MASK) & 6))
 
 /* A width bit identifies the key bundle independently of its schedule size. */
@@ -24,7 +24,7 @@ static inline unsigned tc_des_key_width(size_t key_bytes)
 }
 
 #define TC_DES_NEED_FORWARD                                                                        \
-  (TC_DES_PUBLIC || TC_DES_CMAC_STREAM_MASK || TC_DES_CMAC_VERIFY_MASK || TC_DES_ENABLE_ISO9797 || \
+  (TC_DES_PUBLIC || TC_DES_CMAC_STREAM_MASK || TC_DES_CMAC_VERIFY_MASK || TC_DES_ISO9797_MASK ||   \
    TC_AN10922_HAVE_TDEA || TC_DES_BINDING_MASK(BLOCK_ENCRYPT) ||                                   \
    TC_DES_BINDING_MASK(CBC_ENCRYPT) || TC_DES_BINDING_MASK(CBC_DECRYPT_INVERSE) ||                 \
    TC_DES_BINDING_STREAM_MASK)
