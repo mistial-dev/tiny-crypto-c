@@ -6,6 +6,8 @@ pub mod an10922;
 
 #[cfg(tc_hkdf)]
 pub mod hkdf;
+#[cfg(tc_kbkdf)]
+pub mod kbkdf;
 
 #[cfg(tc_sskdf)]
 pub mod sskdf;

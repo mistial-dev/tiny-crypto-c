@@ -147,6 +147,21 @@ def main():
         )
         if omitted in symbols:
             raise SystemExit(f"{features}: archive contains unselected HMAC operation {omitted}")
+    for features, operations in [
+        ("kbkdf-fixed-input", {"TC_KBKDF_fixed_input"}),
+        ("kbkdf-hmac-sha1-counter", {"TC_KBKDF_HMAC_SHA1_counter"}),
+        ("kbkdf-hmac-sha224-feedback", {"TC_KBKDF_HMAC_SHA224_feedback"}),
+        ("kbkdf-hmac-sha512-pipeline", {"TC_KBKDF_HMAC_SHA512_pipeline"}),
+        ("kbkdf-hmac-sha256-counter,kbkdf-hmac-sha384-pipeline",
+         {"TC_KBKDF_HMAC_SHA256_counter", "TC_KBKDF_HMAC_SHA384_pipeline"}),
+    ]:
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols),
+                       operations | {"TC_ct_equal", "TC_secure_zero"})
+        unused_hmac = symbols & {"tc_hmac_core_digest", "tc_hmac_core_verify",
+                                 "tc_hmac_core_parts", "tc_hmac_core_resume_parts"}
+        if unused_hmac:
+            raise SystemExit(f"{features}: archive contains unselected HMAC helpers {unused_hmac}")
     features = "sskdf-sha224,sha384"
     assert_symbols(
         features, public_symbols(archive_symbols(features)),

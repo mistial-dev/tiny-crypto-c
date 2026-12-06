@@ -567,3 +567,51 @@ switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_TDEA3_GENERATE"]
 
 [capabilities.tdea3-cmac-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_TDEA3_VERIFY"]
+
+[capabilities.kbkdf-hmac-sha1-counter]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA1", "TC_KBKDF_SHA1_COUNTER"]
+
+[capabilities.kbkdf-hmac-sha1-feedback]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA1", "TC_KBKDF_SHA1_FEEDBACK"]
+
+[capabilities.kbkdf-hmac-sha1-pipeline]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA1", "TC_KBKDF_SHA1_PIPELINE"]
+
+[capabilities.kbkdf-hmac-sha224-counter]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA224", "TC_KBKDF_SHA224_COUNTER"]
+
+[capabilities.kbkdf-hmac-sha224-feedback]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA224", "TC_KBKDF_SHA224_FEEDBACK"]
+
+[capabilities.kbkdf-hmac-sha224-pipeline]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA224", "TC_KBKDF_SHA224_PIPELINE"]
+
+[capabilities.kbkdf-hmac-sha256-counter]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA256", "TC_KBKDF_SHA256_COUNTER"]
+
+[capabilities.kbkdf-hmac-sha256-feedback]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA256", "TC_KBKDF_SHA256_FEEDBACK"]
+
+[capabilities.kbkdf-hmac-sha256-pipeline]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA256", "TC_KBKDF_SHA256_PIPELINE"]
+
+[capabilities.kbkdf-hmac-sha384-counter]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA384", "TC_KBKDF_SHA384_COUNTER"]
+
+[capabilities.kbkdf-hmac-sha384-feedback]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA384", "TC_KBKDF_SHA384_FEEDBACK"]
+
+[capabilities.kbkdf-hmac-sha384-pipeline]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA384", "TC_KBKDF_SHA384_PIPELINE"]
+
+[capabilities.kbkdf-hmac-sha512-counter]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_KBKDF_SHA512_COUNTER"]
+
+[capabilities.kbkdf-hmac-sha512-feedback]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_KBKDF_SHA512_FEEDBACK"]
+
+[capabilities.kbkdf-hmac-sha512-pipeline]
+switches = ["TC_ENABLE_KDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_KBKDF_SHA512_PIPELINE"]
+
+[capabilities.kbkdf-fixed-input]
+switches = ["TC_KBKDF_FIXED_INPUT_PUBLIC"]

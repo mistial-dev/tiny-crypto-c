@@ -423,6 +423,69 @@
 #if TC_ENABLE_KDF != 0 && TC_ENABLE_KDF != 1
 #error "TC_ENABLE_KDF must be 0 or 1"
 #endif
+#ifndef TC_KBKDF_FIXED_INPUT_PUBLIC
+#define TC_KBKDF_FIXED_INPUT_PUBLIC TC_ENABLE_KDF
+#endif
+#if TC_KBKDF_FIXED_INPUT_PUBLIC != 0 && TC_KBKDF_FIXED_INPUT_PUBLIC != 1
+#error "TC_KBKDF_FIXED_INPUT_PUBLIC must be 0 or 1"
+#endif
+#ifndef TC_KBKDF_SHA1_COUNTER
+#define TC_KBKDF_SHA1_COUNTER TC_ENABLE_SHA1
+#endif
+#ifndef TC_KBKDF_SHA1_FEEDBACK
+#define TC_KBKDF_SHA1_FEEDBACK TC_ENABLE_SHA1
+#endif
+#ifndef TC_KBKDF_SHA1_PIPELINE
+#define TC_KBKDF_SHA1_PIPELINE TC_ENABLE_SHA1
+#endif
+#ifndef TC_KBKDF_SHA224_COUNTER
+#define TC_KBKDF_SHA224_COUNTER TC_ENABLE_SHA224
+#endif
+#ifndef TC_KBKDF_SHA224_FEEDBACK
+#define TC_KBKDF_SHA224_FEEDBACK TC_ENABLE_SHA224
+#endif
+#ifndef TC_KBKDF_SHA224_PIPELINE
+#define TC_KBKDF_SHA224_PIPELINE TC_ENABLE_SHA224
+#endif
+#ifndef TC_KBKDF_SHA256_COUNTER
+#define TC_KBKDF_SHA256_COUNTER TC_ENABLE_SHA256
+#endif
+#ifndef TC_KBKDF_SHA256_FEEDBACK
+#define TC_KBKDF_SHA256_FEEDBACK TC_ENABLE_SHA256
+#endif
+#ifndef TC_KBKDF_SHA256_PIPELINE
+#define TC_KBKDF_SHA256_PIPELINE TC_ENABLE_SHA256
+#endif
+#ifndef TC_KBKDF_SHA384_COUNTER
+#define TC_KBKDF_SHA384_COUNTER TC_ENABLE_SHA384
+#endif
+#ifndef TC_KBKDF_SHA384_FEEDBACK
+#define TC_KBKDF_SHA384_FEEDBACK TC_ENABLE_SHA384
+#endif
+#ifndef TC_KBKDF_SHA384_PIPELINE
+#define TC_KBKDF_SHA384_PIPELINE TC_ENABLE_SHA384
+#endif
+#ifndef TC_KBKDF_SHA512_COUNTER
+#define TC_KBKDF_SHA512_COUNTER TC_ENABLE_SHA512
+#endif
+#ifndef TC_KBKDF_SHA512_FEEDBACK
+#define TC_KBKDF_SHA512_FEEDBACK TC_ENABLE_SHA512
+#endif
+#ifndef TC_KBKDF_SHA512_PIPELINE
+#define TC_KBKDF_SHA512_PIPELINE TC_ENABLE_SHA512
+#endif
+#define TC_KBKDF_HMAC_MODE(hash, mode)                                                             \
+  (TC_ENABLE_KDF && TC_ENABLE_HMAC && TC_ENABLE_##hash && TC_KBKDF_##hash##_##mode)
+#define TC_KBKDF_HMAC_HASH(hash)                                                                   \
+  (TC_KBKDF_HMAC_MODE(hash, COUNTER) || TC_KBKDF_HMAC_MODE(hash, FEEDBACK) ||                      \
+   TC_KBKDF_HMAC_MODE(hash, PIPELINE))
+#define TC_KBKDF_HAVE_HMAC                                                                         \
+  (TC_KBKDF_HMAC_HASH(SHA1) || TC_KBKDF_HMAC_HASH(SHA224) || TC_KBKDF_HMAC_HASH(SHA256) ||         \
+   TC_KBKDF_HMAC_HASH(SHA384) || TC_KBKDF_HMAC_HASH(SHA512))
+#define TC_KBKDF_HMAC_USES_MODE(mode)                                                              \
+  (TC_KBKDF_HMAC_MODE(SHA1, mode) || TC_KBKDF_HMAC_MODE(SHA224, mode) ||                           \
+   TC_KBKDF_HMAC_MODE(SHA256, mode) || TC_KBKDF_HMAC_MODE(SHA384, mode) ||                         \
+   TC_KBKDF_HMAC_MODE(SHA512, mode))
 /* RFC 5869 HKDF over the enabled HMAC-SHA algorithms. */
 #ifndef TC_ENABLE_HKDF
 #define TC_ENABLE_HKDF TC_PROFILE_VALUE(0, 0, 0, 1)
@@ -1514,7 +1577,7 @@
 #error "TC_MIN_TAG_LEN above 8 requires TC_DES_ENABLE_CMAC=0"
 #endif
 /* KBKDF needs a PRF: HMAC with an enabled SHA, AES-CMAC or DES-CMAC. */
-#if TC_ENABLE_KDF && !TC_ENABLE_HMAC && !(TC_ENABLE_AES && TC_AES_ENABLE_CMAC) && !TC_DES_CMAC_KDF
+#if TC_ENABLE_KDF && !TC_KBKDF_HAVE_HMAC && !TC_AES_CMAC_KDF && !TC_DES_CMAC_KDF
 #error                                                                                             \
     "TC_ENABLE_KDF needs a PRF: HMAC with an enabled SHA, TC_AES_ENABLE_CMAC or TC_DES_CMAC_KDF_PROVIDER"
 #endif

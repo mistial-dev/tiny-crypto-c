@@ -165,6 +165,22 @@ tdea2-cmac-generate = ["tiny-crypto-c-sys/tdea2-cmac-generate"]
 tdea2-cmac-verify = ["tiny-crypto-c-sys/tdea2-cmac-verify"]
 tdea3-cmac-generate = ["tiny-crypto-c-sys/tdea3-cmac-generate"]
 tdea3-cmac-verify = ["tiny-crypto-c-sys/tdea3-cmac-verify"]
+kbkdf-hmac-sha1-counter = ["tiny-crypto-c-sys/kbkdf-hmac-sha1-counter"]
+kbkdf-hmac-sha1-feedback = ["tiny-crypto-c-sys/kbkdf-hmac-sha1-feedback"]
+kbkdf-hmac-sha1-pipeline = ["tiny-crypto-c-sys/kbkdf-hmac-sha1-pipeline"]
+kbkdf-hmac-sha224-counter = ["tiny-crypto-c-sys/kbkdf-hmac-sha224-counter"]
+kbkdf-hmac-sha224-feedback = ["tiny-crypto-c-sys/kbkdf-hmac-sha224-feedback"]
+kbkdf-hmac-sha224-pipeline = ["tiny-crypto-c-sys/kbkdf-hmac-sha224-pipeline"]
+kbkdf-hmac-sha256-counter = ["tiny-crypto-c-sys/kbkdf-hmac-sha256-counter"]
+kbkdf-hmac-sha256-feedback = ["tiny-crypto-c-sys/kbkdf-hmac-sha256-feedback"]
+kbkdf-hmac-sha256-pipeline = ["tiny-crypto-c-sys/kbkdf-hmac-sha256-pipeline"]
+kbkdf-hmac-sha384-counter = ["tiny-crypto-c-sys/kbkdf-hmac-sha384-counter"]
+kbkdf-hmac-sha384-feedback = ["tiny-crypto-c-sys/kbkdf-hmac-sha384-feedback"]
+kbkdf-hmac-sha384-pipeline = ["tiny-crypto-c-sys/kbkdf-hmac-sha384-pipeline"]
+kbkdf-hmac-sha512-counter = ["tiny-crypto-c-sys/kbkdf-hmac-sha512-counter"]
+kbkdf-hmac-sha512-feedback = ["tiny-crypto-c-sys/kbkdf-hmac-sha512-feedback"]
+kbkdf-hmac-sha512-pipeline = ["tiny-crypto-c-sys/kbkdf-hmac-sha512-pipeline"]
+kbkdf-fixed-input = ["tiny-crypto-c-sys/kbkdf-fixed-input"]
 
 [dependencies]
 tiny-crypto-c-sys = { path = "../../..", version = "=0.1.0", default-features = false }
@@ -178,3 +194,7 @@ test = false
 name = "gcm-mixed-link"
 required-features = ["aes128-gcm-seal", "aes256-gcm-open"]
 test = false
+
+[[example]]
+name = "kbkdf-counter-link"
+required-features = ["kbkdf-hmac-sha256-counter", "kbkdf-fixed-input"]

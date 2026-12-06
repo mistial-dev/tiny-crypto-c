@@ -10,15 +10,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("archive", nargs="?", type=Path)
-    parser.add_argument("--profile", choices=("aes128", "aes128-encrypt", "gcm-mixed"), default="aes128-encrypt")
+    parser.add_argument("--profile", choices=("aes128", "aes128-encrypt", "gcm-mixed", "kbkdf-counter"), default="aes128-encrypt")
     parser.add_argument("--tool-prefix", default="arm-none-eabi-")
     args = parser.parse_args()
-    if args.profile in ("aes128", "aes128-encrypt"):
-        if args.archive is None:
-            parser.error("the AES-128 profile requires the native archive")
-        symbols = subprocess.check_output(
-            [args.tool_prefix + "nm", "-g", "--defined-only", args.archive], text=True,
-        )
+    inspect_archive = args.profile in ("aes128", "aes128-encrypt")
+    if inspect_archive and args.archive is None:
+        parser.error("the AES-128 profile requires the native archive")
+    inspected_file = args.archive if inspect_archive else args.image
+    symbols = subprocess.check_output(
+        [args.tool_prefix + "nm", "-g", "--defined-only", inspected_file], text=True,
+    )
+    if inspect_archive:
         expected = {
             "TC_ct_equal", "TC_secure_zero", "TC_AES_ctx_clear", "TC_AES_init",
             "TC_AES_key_ctx_clear", "TC_AES_key_init",
@@ -38,10 +40,7 @@ def main():
             raise SystemExit(f"archive bindings differ: extra {binding_symbols - bindings}, missing {bindings - binding_symbols}")
         required = expected
         flash_limit = 4096
-    else:
-        symbols = subprocess.check_output(
-            [args.tool_prefix + "nm", "-g", "--defined-only", args.image], text=True,
-        )
+    elif args.profile == "gcm-mixed":
         expected = {
             "TC_ct_equal", "TC_secure_zero", "TC_AES_GCM_aad_update", "TC_AES_GCM_ctx_clear",
             "TC_AES_GCM_decrypt", "TC_AES_GCM_decrypt_short_tag", "TC_AES_GCM_encrypt",
@@ -50,6 +49,12 @@ def main():
         required = {"TC_AES_GCM_decrypt", "TC_AES_GCM_encrypt"}
         if " T tc_gcm_mixed_probe" not in symbols:
             raise SystemExit("mixed GCM entry point is missing")
+        flash_limit = 8192
+    else:
+        required = {"TC_KBKDF_fixed_input", "TC_KBKDF_HMAC_SHA256_counter"}
+        expected = required | {"TC_ct_equal", "TC_secure_zero"}
+        if " T tc_kbkdf_counter_probe" not in symbols:
+            raise SystemExit("KBKDF counter entry point is missing")
         flash_limit = 8192
     public = {line.rsplit(maxsplit=1)[-1] for line in symbols.splitlines() if " T TC_" in line}
     if public - expected or required - public:

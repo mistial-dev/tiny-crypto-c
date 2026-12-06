@@ -75,7 +75,7 @@
 #include <tiny_crypto/hash.hpp>
 #endif
 
-#if TC_ENABLE_KDF
+#if TC_ENABLE_KDF || TC_KBKDF_FIXED_INPUT_PUBLIC
 #include <tiny_crypto/kdf.hpp>
 #endif
 #if TC_ENABLE_HKDF

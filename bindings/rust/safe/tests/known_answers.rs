@@ -2783,3 +2783,186 @@ fn des_cmac_native_selects_key_width_by_operation() {
     assert_eq!(tag, [0x5a; 8]);
     assert!(Authenticator::BYTES < 160);
 }
+
+macro_rules! kbkdf_hmac_vectors {
+    (
+        $prf:ident, $counter_test:ident, $feedback_test:ident, $pipeline_test:ident,
+        $counter:literal => $counter_tag:expr,
+        $feedback:literal => $feedback_tag:expr,
+        $pipeline:literal => $pipeline_tag:expr
+    ) => {
+        #[cfg(tc_capability = $counter)]
+        #[test]
+        fn $counter_test() {
+            use tiny_crypto_rust::kdf::kbkdf::{$prf, CounterWidth};
+
+            let mut key = [0; 70];
+            $prf::counter_into(
+                b"root key",
+                CounterWidth::Bits24,
+                b"prefix",
+                b"session",
+                &mut key,
+            )
+            .unwrap();
+            assert_eq!(key, hex($counter_tag));
+        }
+
+        #[cfg(tc_capability = $feedback)]
+        #[test]
+        fn $feedback_test() {
+            use tiny_crypto_rust::kdf::kbkdf::{$prf, Counter, CounterPosition, CounterWidth};
+
+            let counter = Counter {
+                width: CounterWidth::Bits16,
+                position: CounterPosition::AfterFixedInput,
+            };
+            let mut key = [0; 70];
+            $prf::feedback_into(
+                b"root key",
+                b"starting value",
+                b"session",
+                Some(counter),
+                &mut key,
+            )
+            .unwrap();
+            assert_eq!(key, hex($feedback_tag));
+        }
+
+        #[cfg(tc_capability = $pipeline)]
+        #[test]
+        fn $pipeline_test() {
+            use tiny_crypto_rust::kdf::kbkdf::$prf;
+
+            let mut key = [0; 70];
+            $prf::pipeline_into(b"root key", b"session", None, &mut key).unwrap();
+            assert_eq!(key, hex($pipeline_tag));
+        }
+    };
+}
+
+// Expected bytes from Python hmac.digest with the SP 800-108r1 mode constructions.
+kbkdf_hmac_vectors!(
+    HmacSha1, kbkdf_sha1_counter, kbkdf_sha1_feedback, kbkdf_sha1_pipeline,
+    "kbkdf-hmac-sha1-counter" => concat!(
+        "aa8531981ef32a94e31471af664e1f0f66d037f581cffb29fcecf3636537cce4ac44bf",
+        "2bb0ae9eb78e8d84c8dd83896faa3ebadb6d41766e1addb780ac6fc0ae904417112119",
+    ),
+    "kbkdf-hmac-sha1-feedback" => concat!(
+        "4edd0270c515dd8214957e423644f39cc42d20d95fb95f3d49ca50fb04c630fda60ce2",
+        "df9faf0d404a895ca3f883deef0767df5687145d23a8db9124db66cd83a491aafa5d2f",
+    ),
+    "kbkdf-hmac-sha1-pipeline" => concat!(
+        "72dcf0ec78019a371a3c4d0fd0c7db3fd65d2dedca98e8f8de5c0ac050c503149d6f85",
+        "d1b92416df8e34c15ce82eb4cae9af1b1e2eff3ec05a20cb99815a5cac7f3a18f69f85",
+    )
+);
+kbkdf_hmac_vectors!(
+    HmacSha224, kbkdf_sha224_counter, kbkdf_sha224_feedback, kbkdf_sha224_pipeline,
+    "kbkdf-hmac-sha224-counter" => concat!(
+        "9534129e6b9fbe621c80490c9770fb154f395b00fbadd9f44ddcd1f83e352a01222573",
+        "dadc1aa360981e68bacb4bb89e78dbe2d6c81203eb4102c8fb4908468a4243e28a6140",
+    ),
+    "kbkdf-hmac-sha224-feedback" => concat!(
+        "9c87bfeb55047e2bdc0c25ac1f2500b15212efed32df3d007a4ce27cd15e2e89f6faf0",
+        "5a6e2811f15e0b54299455bb475d74d62594ec9c173900667398db99f567c044023903",
+    ),
+    "kbkdf-hmac-sha224-pipeline" => concat!(
+        "83082925805cce981ee70668e5382b4edee276019d193e5ac29c08069cbed9ee72843a",
+        "cef9e8aec756846db7c80a291b0e71f141cc7368d52f22f9491d23a0406ef1edcf56ca",
+    )
+);
+kbkdf_hmac_vectors!(
+    HmacSha256, kbkdf_sha256_counter, kbkdf_sha256_feedback, kbkdf_sha256_pipeline,
+    "kbkdf-hmac-sha256-counter" => concat!(
+        "5f81c73cf10a52e4a89b7d39ad370289600248cf25ecdd37c750a94d4762fda84e7668",
+        "0526d1f4473d3b7906dba79818cd0d20402e945be253e1eb39a5a0d92dac0a74d4539b",
+    ),
+    "kbkdf-hmac-sha256-feedback" => concat!(
+        "a28a46d68b813b789094f7e06d9c167a2977510388ee3780e4513de0e057121014aeae",
+        "5a289387ce0b0470033eeb17ea4c5125a84a396f22eb771b23ebf6a6a0e814dbb0d496",
+    ),
+    "kbkdf-hmac-sha256-pipeline" => concat!(
+        "5d00f97773f48dfd8243e79c35b7ebc3de11ac85f1ed36921e29dcb1595db1e7a84ddb",
+        "93a8f3be69ab1f399813e13197cbe8ef0853603199abf099c0482b663a8ef087c1be63",
+    )
+);
+kbkdf_hmac_vectors!(
+    HmacSha384, kbkdf_sha384_counter, kbkdf_sha384_feedback, kbkdf_sha384_pipeline,
+    "kbkdf-hmac-sha384-counter" => concat!(
+        "93d8f5042a6ead412a137eb8fbd448c0cd0d06914d4c4b835df3974242df112b12774d",
+        "4416f42306b51e9b8e940e22f6e8c71f43f8e370b0bf887c46a70c91baf89b5d1b27c9",
+    ),
+    "kbkdf-hmac-sha384-feedback" => concat!(
+        "bfbd8d0bc08d3a35cf648ff8f69eebd1585ede4a1bb4dae2bcb4de2aa66979723e5dcc",
+        "de25dbbbb429f3696ec6c9a5ca51cd4455313fc497b7b6d94719f651ce6748a4f8cee0",
+    ),
+    "kbkdf-hmac-sha384-pipeline" => concat!(
+        "3931053cc57d5634b0534c23a30dbb9e5de116c213216fb8c2e808bf5fbd55b35763ef",
+        "9a9429955e3b0baf3e3a4fd4ead56802c072527c154127980fdd1a0b6f1298844d1325",
+    )
+);
+kbkdf_hmac_vectors!(
+    HmacSha512, kbkdf_sha512_counter, kbkdf_sha512_feedback, kbkdf_sha512_pipeline,
+    "kbkdf-hmac-sha512-counter" => concat!(
+        "7d1fb92f49b8913635565ea8852a0b0ed06f01028338b3196a48ffb683e49162d71a70",
+        "ca644acf2886409535ae8e19a9921f676f267433e666856764afb4ed2a12ab09a38a0b",
+    ),
+    "kbkdf-hmac-sha512-feedback" => concat!(
+        "6ae9e486f44cf20f87969b849c35ee31c2442a5e845e5e8817546fb386633d20d08773",
+        "875f962f36487a4717a7257ccd5ffec5c756fb8b87f0b461ee0f40abfc8c7a23ec0fac",
+    ),
+    "kbkdf-hmac-sha512-pipeline" => concat!(
+        "0dd2b3c37ec8b448263b61ad59bed53104c583a058375981451c865ae573af866a5eab",
+        "4821fe40cf319b6edfaaa08063545e72ff5b93baaa1ec74d9a5c8adcda345ef122afd1",
+    )
+);
+
+#[cfg(tc_capability = "kbkdf-fixed-input")]
+#[test]
+fn kbkdf_fixed_input_validates_lengths_and_encoding() {
+    use tiny_crypto_rust::{kdf::kbkdf::fixed_input_into, Error};
+
+    let mut fixed = [0xa5; 20];
+    let input = fixed_input_into(b"label", b"peer", 32, &mut fixed).unwrap();
+    assert_eq!(input, b"label\0peer\0\0\x01\0");
+    assert_eq!(&fixed[14..], &[0xa5; 6]);
+    let saved = fixed;
+    assert_eq!(
+        fixed_input_into(b"bad\0label", b"", 32, &mut fixed),
+        Err(Error::Argument)
+    );
+    assert_eq!(
+        fixed_input_into(b"label", b"", 0x2000_0000, &mut fixed),
+        Err(Error::Limit)
+    );
+    assert_eq!(fixed, saved);
+}
+
+#[cfg(tc_capability = "kbkdf-hmac-sha256-counter")]
+#[test]
+fn kbkdf_counter_enforces_output_limit() {
+    use tiny_crypto_rust::{
+        kdf::kbkdf::{CounterWidth, HmacSha256},
+        Error,
+    };
+    let mut output = [0xa5; 32 * 255 + 1];
+    assert_eq!(
+        HmacSha256::counter_into(b"key", CounterWidth::Bits8, &[], b"input", &mut output),
+        Err(Error::Limit)
+    );
+    assert_eq!(output, [0xa5; 32 * 255 + 1]);
+    assert_eq!(
+        HmacSha256::counter_into(b"", CounterWidth::Bits32, &[], &[], &mut output[..1]),
+        Err(Error::Argument)
+    );
+    HmacSha256::counter_into(
+        b"key",
+        CounterWidth::Bits8,
+        &[],
+        b"input",
+        &mut output[..32 * 255],
+    )
+    .unwrap();
+    assert_eq!(output[32 * 255], 0xa5);
+}

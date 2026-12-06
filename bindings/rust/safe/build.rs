@@ -50,6 +50,21 @@ fn main() {
         }
         println!("cargo:rustc-cfg=tc_hkdf");
     }
+    for condition in ["tc_kbkdf", "tc_kbkdf_derive", "tc_kbkdf_chained"] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+    }
+    let mut kbkdf = selected
+        .split(',')
+        .filter(|name| name.starts_with("kbkdf-"));
+    if kbkdf.clone().next().is_some() {
+        println!("cargo:rustc-cfg=tc_kbkdf");
+    }
+    if kbkdf.clone().any(|name| name != "kbkdf-fixed-input") {
+        println!("cargo:rustc-cfg=tc_kbkdf_derive");
+    }
+    if kbkdf.any(|name| name.ends_with("-feedback") || name.ends_with("-pipeline")) {
+        println!("cargo:rustc-cfg=tc_kbkdf_chained");
+    }
     println!("cargo:rustc-check-cfg=cfg(tc_sskdf)");
     if selected.split(',').any(|name| name.starts_with("sskdf-")) {
         println!("cargo:rustc-cfg=tc_sskdf");

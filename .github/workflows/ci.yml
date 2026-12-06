@@ -173,7 +173,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y libclang-dev gcc-arm-none-eabi libnewlib-arm-none-eabi
           rustup toolchain install 1.85.0 --profile minimal
-          rustup target add --toolchain 1.85.0 thumbv6m-none-eabi thumbv8m.main-none-eabihf
+          rustup target add --toolchain 1.85.0 thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf
           rustup target add --toolchain 1.85.0 riscv32imac-unknown-none-elf
       - name: Test the host configurations
         run: |
@@ -210,6 +210,9 @@ jobs:
             for operation in generate verify; do
               cargo +1.85.0 test --locked -p tiny-crypto-rust --features "hmac-$hash-$operation" --test known_answers
             done
+            for mode in counter feedback pipeline; do
+              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "kbkdf-hmac-$hash-$mode" --test known_answers
+            done
             for operation in extract expand derive; do
               cargo +1.85.0 test --locked -p tiny-crypto-rust --features "hkdf-$hash-$operation" --test known_answers
             done
@@ -220,6 +223,9 @@ jobs:
             done
           done
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features des-cmac-generate,tdea2-cmac-verify
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features kbkdf-hmac-sha256-counter,kbkdf-hmac-sha384-pipeline
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features kbkdf-fixed-input --test known_answers
+          cargo +1.85.0 run --locked -p tiny-crypto-rust --features kbkdf-hmac-sha256-counter,kbkdf-fixed-input --example kbkdf-counter-link
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py
           for algorithm in aes128 tdea2 tdea3; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --features "an10922-$algorithm" --test known_answers
@@ -243,6 +249,15 @@ jobs:
               -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_gcm_mixed_probe
             python3 tests/rust/check_probe_link.py --profile gcm-mixed "target/$target/release/examples/gcm-mixed-link"
           done
+      - name: Link and inspect HMAC-SHA256 KBKDF counter-only Arm probes
+        run: |
+          linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
+          for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
+            cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
+              --features kbkdf-hmac-sha256-counter,kbkdf-fixed-input --example kbkdf-counter-link -- \
+              -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_kbkdf_counter_probe
+            python3 tests/rust/check_probe_link.py --profile kbkdf-counter "target/$target/release/examples/kbkdf-counter-link"
+          done
       - name: Link and inspect the RP2350 Hazard3 probe
         run: |
           tools="$RUNNER_TEMP/pico-riscv"
@@ -264,6 +279,10 @@ jobs:
             --features aes128-gcm-seal,aes256-gcm-open --example gcm-mixed-link -- \
             -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_gcm_mixed_probe
           python3 tests/rust/check_probe_link.py --profile gcm-mixed --tool-prefix "$prefix" "target/$target/release/examples/gcm-mixed-link"
+          cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
+            --features kbkdf-hmac-sha256-counter,kbkdf-fixed-input --example kbkdf-counter-link -- \
+            -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_kbkdf_counter_probe
+          python3 tests/rust/check_probe_link.py --profile kbkdf-counter --tool-prefix "$prefix" "target/$target/release/examples/kbkdf-counter-link"
 
   extended:
     name: Extended ${{ matrix.compiler }}

@@ -15,18 +15,16 @@
   (TC_ENABLE_MD5 || TC_ENABLE_SHA1 || TC_ENABLE_SHA224 || TC_ENABLE_SHA256 || TC_ENABLE_SHA384 ||  \
    TC_ENABLE_SHA512)
 
-/* KBKDF and HMAC_DRBG currently use every enabled SHA. HKDF and RFC 6979
- * attach the HMAC provider to their selected digests. */
+/* HMAC_DRBG currently uses every enabled SHA. */
 #define TC_HMAC_DRBG_PROVIDER (TC_ENABLE_HMAC && TC_ENABLE_DRBG && TC_DRBG_ENABLE_HMAC)
-#define TC_HMAC_KBKDF_PROVIDER (TC_ENABLE_HMAC && TC_ENABLE_KDF)
 #define TC_HMAC_NEED_RESUME_PARTS (TC_HKDF_HAS_EXPAND || TC_HMAC_DRBG_PROVIDER)
-#define TC_HMAC_NEED_KEYED_SNAPSHOT (TC_HMAC_NEED_RESUME_PARTS || TC_HMAC_KBKDF_PROVIDER)
+#define TC_HMAC_NEED_KEYED_SNAPSHOT (TC_HMAC_NEED_RESUME_PARTS || TC_KBKDF_HAVE_HMAC)
 #define TC_HMAC_NEED_MULTIPART                                                                     \
   (TC_HKDF_HAS_EXTRACT || TC_HMAC_DRBG_PROVIDER || TC_EC_SIGN_RFC6979_SUPPORTED)
 #define TC_HMAC_CORE_FOR(hash)                                                                     \
   (TC_ENABLE_##hash &&                                                                             \
    (TC_HMAC_CAN_GENERATE(hash) || TC_HMAC_CAN_VERIFY(hash) || TC_HKDF_FOR_HASH(hash) ||            \
-    TC_HMAC_DRBG_PROVIDER || TC_HMAC_KBKDF_PROVIDER ||                                             \
+    TC_HMAC_DRBG_PROVIDER || TC_KBKDF_HMAC_HASH(hash) ||                                           \
     (TC_EC_SIGN_RFC6979_MASK & TC_EC_CURVE_SELECTION(TC_EC_RFC6979_##hash##_CURVES))))
 #define TC_HMAC_CORE_ENABLED                                                                       \
   (TC_HMAC_CORE_FOR(SHA1) || TC_HMAC_CORE_FOR(SHA224) || TC_HMAC_CORE_FOR(SHA256) ||               \

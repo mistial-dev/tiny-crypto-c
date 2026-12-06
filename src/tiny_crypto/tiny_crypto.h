@@ -154,7 +154,7 @@
 
 #include <tiny_crypto/hash.h>
 
-#if TC_ENABLE_KDF
+#if TC_ENABLE_KDF || TC_KBKDF_FIXED_INPUT_PUBLIC
 #include <tiny_crypto/kdf.h>
 #endif
 #if TC_ENABLE_AN10922
