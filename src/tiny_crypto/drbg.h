@@ -23,8 +23,6 @@
 
 #include <tiny_crypto/common.h>
 
-#define TC_DRBG_HAVE_HASH (TC_ENABLE_DRBG && TC_DRBG_ENABLE_HASH)
-#define TC_DRBG_HAVE_HMAC (TC_ENABLE_DRBG && TC_DRBG_ENABLE_HMAC)
 #define TC_DRBG_HAVE_CTR (TC_ENABLE_DRBG && TC_DRBG_ENABLE_CTR)
 
 #if TC_ENABLE_DRBG
@@ -57,15 +55,32 @@ extern "C" {
 
 /* Hash_DRBG seed length: 440 bits for SHA-1 and SHA-224/256, 888 bits for
  * SHA-384/512 (SP 800-90A Table 2). */
-#if TC_ENABLE_SHA384 || TC_ENABLE_SHA512
+#if TC_DRBG_HASH_FOR(SHA384) || TC_DRBG_HASH_FOR(SHA512)
 #define TC_DRBG_HASH_SEED_BYTES 111u
 #else
 #define TC_DRBG_HASH_SEED_BYTES 55u
 #endif
-#if TC_ENABLE_SHA384 || TC_ENABLE_SHA512
-#define TC_DRBG_HMAC_OUTPUT_BYTES 64u
-#else
-#define TC_DRBG_HMAC_OUTPUT_BYTES 32u
+#if TC_DRBG_HASH_FOR(SHA512)
+#define TC_DRBG_HASH_OUTPUT_BYTES TC_SHA512_DIGESTLEN
+#elif TC_DRBG_HASH_FOR(SHA384)
+#define TC_DRBG_HASH_OUTPUT_BYTES TC_SHA384_DIGESTLEN
+#elif TC_DRBG_HASH_FOR(SHA256)
+#define TC_DRBG_HASH_OUTPUT_BYTES TC_SHA256_DIGESTLEN
+#elif TC_DRBG_HASH_FOR(SHA224)
+#define TC_DRBG_HASH_OUTPUT_BYTES TC_SHA224_DIGESTLEN
+#elif TC_DRBG_HASH_FOR(SHA1)
+#define TC_DRBG_HASH_OUTPUT_BYTES TC_SHA1_DIGESTLEN
+#endif
+#if TC_DRBG_HMAC_FOR(SHA512)
+#define TC_DRBG_HMAC_OUTPUT_BYTES TC_SHA512_DIGESTLEN
+#elif TC_DRBG_HMAC_FOR(SHA384)
+#define TC_DRBG_HMAC_OUTPUT_BYTES TC_SHA384_DIGESTLEN
+#elif TC_DRBG_HMAC_FOR(SHA256)
+#define TC_DRBG_HMAC_OUTPUT_BYTES TC_SHA256_DIGESTLEN
+#elif TC_DRBG_HMAC_FOR(SHA224)
+#define TC_DRBG_HMAC_OUTPUT_BYTES TC_SHA224_DIGESTLEN
+#elif TC_DRBG_HMAC_FOR(SHA1)
+#define TC_DRBG_HMAC_OUTPUT_BYTES TC_SHA1_DIGESTLEN
 #endif
 
 typedef enum {
@@ -103,7 +118,7 @@ typedef struct {
 } TC_DRBG_config;
 
 /* Working state. Treat every field as private. */
-typedef struct {
+typedef struct TC_DRBG {
   uint32_t marker;
   uint8_t mechanism, hash, key_bytes, seed_bytes, output_bytes;
   uint8_t derivation_function, prediction_resistance, failed;
@@ -134,10 +149,42 @@ typedef struct {
   union {
     uint8_t unused;
 #if TC_DRBG_HAVE_HASH
-    TC_hash_context hash;
+    union {
+#if TC_DRBG_HASH_FOR(SHA1)
+      struct TC_SHA1_ctx sha1;
+#endif
+#if TC_DRBG_HASH_FOR(SHA224)
+      struct TC_SHA224_ctx sha224;
+#endif
+#if TC_DRBG_HASH_FOR(SHA256)
+      struct TC_SHA256_ctx sha256;
+#endif
+#if TC_DRBG_HASH_FOR(SHA384)
+      struct TC_SHA384_ctx sha384;
+#endif
+#if TC_DRBG_HASH_FOR(SHA512)
+      struct TC_SHA512_ctx sha512;
+#endif
+    } hash;
 #endif
 #if TC_DRBG_HAVE_HMAC
-    TC_HMAC_context hmac;
+    union {
+#if TC_DRBG_HMAC_FOR(SHA1)
+      struct TC_HMAC_SHA1_ctx sha1;
+#endif
+#if TC_DRBG_HMAC_FOR(SHA224)
+      struct TC_HMAC_SHA224_ctx sha224;
+#endif
+#if TC_DRBG_HMAC_FOR(SHA256)
+      struct TC_HMAC_SHA256_ctx sha256;
+#endif
+#if TC_DRBG_HMAC_FOR(SHA384)
+      struct TC_HMAC_SHA384_ctx sha384;
+#endif
+#if TC_DRBG_HMAC_FOR(SHA512)
+      struct TC_HMAC_SHA512_ctx sha512;
+#endif
+    } hmac;
 #endif
 #if TC_DRBG_HAVE_CTR
     TC_AES_dynamic_key df_key; /* block_cipher_df key schedule */

@@ -18,7 +18,7 @@ TC_DRBG_result tc_drbg_hash_parameters(TC_hash_algorithm hash, tc_drbg_parameter
   const tc_hash_algorithm_info* info = tc_hash_core_lookup(hash);
   if (strength == 0)
     return TC_DRBG_ARGUMENT;
-  if (info == NULL)
+  if (info == NULL || (TC_DRBG_DIGEST_MASK(TC_DRBG_HASH_FOR) & (1u << hash)) == 0)
     return TC_DRBG_UNSUPPORTED;
   memset(out, 0, sizeof *out);
   out->strength_bits = strength;
@@ -32,8 +32,8 @@ TC_DRBG_result tc_drbg_hash_parameters(TC_hash_algorithm hash, tc_drbg_parameter
 static TC_DRBG_result hash_parts(TC_DRBG* drbg, const TC_bytes* parts, size_t count,
                                  uint8_t* digest)
 {
-  return tc_hash_digest_parts((TC_hash_algorithm)drbg->hash, parts, count, digest,
-                              &drbg->scratch.hash) == TC_OK
+  return tc_hash_digest_parts_with_scratch((TC_hash_algorithm)drbg->hash, parts, count, digest,
+                                           &drbg->scratch.hash, sizeof drbg->scratch.hash) == TC_OK
              ? TC_DRBG_OK
              : TC_DRBG_ERROR;
 }
@@ -46,7 +46,7 @@ static TC_DRBG_result hash_df(TC_DRBG* drbg, const TC_bytes* input, size_t count
                               size_t length)
 {
   uint8_t prefix[5];
-  uint8_t digest[TC_HASH_CORE_MAX_DIGEST]; /* largest enabled SHA-2 digest */
+  uint8_t digest[TC_DRBG_HASH_OUTPUT_BYTES];
   TC_bytes parts[5];
   size_t offset = 0, i;
   TC_DRBG_result result = TC_DRBG_OK;
@@ -117,7 +117,7 @@ TC_DRBG_result tc_drbg_hash_generate(TC_DRBG* drbg, uint8_t* output, size_t leng
   static const uint8_t two = 0x02, three = 0x03;
   const size_t seed_bytes = drbg->seed_bytes;
   uint8_t data[TC_DRBG_HASH_SEED_BYTES];
-  uint8_t digest[TC_HASH_CORE_MAX_DIGEST];
+  uint8_t digest[TC_DRBG_HASH_OUTPUT_BYTES];
   uint8_t counter[8];
   TC_bytes parts[3];
   size_t offset = 0;

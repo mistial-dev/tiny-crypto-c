@@ -184,6 +184,23 @@ fn main() {
     if has_block || has_iv_modes {
         println!("cargo:rustc-cfg=tc_aes_binding_key");
     }
+    let mut drbg = false;
+    for mechanism in ["hash", "hmac"] {
+        println!("cargo:rustc-check-cfg=cfg(tc_drbg_{mechanism})");
+        if selected.split(',').any(|name| {
+            name.strip_prefix("drbg-")
+                .and_then(|name| name.split_once('-'))
+                .is_some_and(|(prefix, _)| prefix == mechanism)
+        }) {
+            drbg = true;
+            println!("cargo:rustc-cfg=tc_drbg_{mechanism}");
+        }
+    }
+    println!("cargo:rustc-check-cfg=cfg(tc_drbg)");
+    if drbg {
+        println!("cargo:rustc-cfg=tc_drbg");
+    }
+    println!("cargo:rustc-check-cfg=cfg(tc_has_transient_entropy)");
     let rsa = metadata("RSA_KEYGEN") == "1";
     if rsa {
         println!("cargo:rustc-cfg=tc_rsa_keygen");
@@ -191,10 +208,13 @@ fn main() {
     if rsa || metadata("EC_ENABLED") == "1" {
         println!("cargo:rustc-cfg=tc_has_execution");
     }
-    if rsa
+    let transient_entropy = rsa
         || env::var_os("DEP_TINY_CRYPTO_C_EC_GENERATE").is_some()
-        || env::var_os("DEP_TINY_CRYPTO_C_EC_SIGN_RANDOM").is_some()
-    {
+        || env::var_os("DEP_TINY_CRYPTO_C_EC_SIGN_RANDOM").is_some();
+    if transient_entropy {
+        println!("cargo:rustc-cfg=tc_has_transient_entropy");
+    }
+    if drbg || transient_entropy {
         println!("cargo:rustc-cfg=tc_has_entropy");
     }
     for operation in [

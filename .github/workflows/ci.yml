@@ -247,6 +247,12 @@ jobs:
             done
           done
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features iso9797-alg3-tdea2-method2-generate,iso9797-alg3-tdea2-method1-verify,iso9797-alg1-tdea3-aligned-verify
+          for mechanism in hash hmac; do
+            for digest in sha1 sha224 sha256 sha384 sha512; do
+              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "drbg-$mechanism-$digest" --test drbg
+            done
+          done
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features drbg-hash-sha256,drbg-hmac-sha384
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py
           for algorithm in aes128 tdea2 tdea3; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --features "an10922-$algorithm" --test known_answers
@@ -279,6 +285,16 @@ jobs:
               -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_kbkdf_counter_probe
             python3 tests/rust/check_probe_link.py --profile kbkdf-counter "target/$target/release/examples/kbkdf-counter-link"
           done
+      - name: Link and inspect HMAC-SHA256 DRBG Arm probes
+        run: |
+          cargo +1.85.0 run --locked -p tiny-crypto-rust --features drbg-hmac-sha256 --example hmac-drbg-link
+          linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
+          for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
+            cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
+              --features drbg-hmac-sha256 --example hmac-drbg-link -- \
+              -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_hmac_drbg_probe
+            python3 tests/rust/check_probe_link.py --profile hmac-drbg "target/$target/release/examples/hmac-drbg-link"
+          done
       - name: Link and inspect the RP2350 Hazard3 probe
         run: |
           tools="$RUNNER_TEMP/pico-riscv"
@@ -304,6 +320,10 @@ jobs:
             --features kbkdf-hmac-sha256-counter,kbkdf-fixed-input --example kbkdf-counter-link -- \
             -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_kbkdf_counter_probe
           python3 tests/rust/check_probe_link.py --profile kbkdf-counter --tool-prefix "$prefix" "target/$target/release/examples/kbkdf-counter-link"
+          cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
+            --features drbg-hmac-sha256 --example hmac-drbg-link -- \
+            -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_hmac_drbg_probe
+          python3 tests/rust/check_probe_link.py --profile hmac-drbg --tool-prefix "$prefix" "target/$target/release/examples/hmac-drbg-link"
 
   extended:
     name: Extended ${{ matrix.compiler }}

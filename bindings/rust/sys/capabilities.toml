@@ -942,3 +942,33 @@ iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE", padding = 2 }
 [capabilities.iso9797-alg3-tdea3-method2-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA3", direction = "VERIFY", padding = 2 }
+
+[capabilities.drbg-hash-sha1]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_HASH", "TC_ENABLE_SHA1", "TC_DRBG_HASH_SHA1"]
+
+[capabilities.drbg-hash-sha224]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_HASH", "TC_ENABLE_SHA224", "TC_DRBG_HASH_SHA224"]
+
+[capabilities.drbg-hash-sha256]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_HASH", "TC_ENABLE_SHA256", "TC_DRBG_HASH_SHA256"]
+
+[capabilities.drbg-hash-sha384]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_HASH", "TC_ENABLE_SHA384", "TC_DRBG_HASH_SHA384"]
+
+[capabilities.drbg-hash-sha512]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_HASH", "TC_ENABLE_SHA512", "TC_DRBG_HASH_SHA512"]
+
+[capabilities.drbg-hmac-sha1]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_HMAC", "TC_ENABLE_SHA1", "TC_DRBG_HMAC_SHA1", "TC_ENABLE_HMAC"]
+
+[capabilities.drbg-hmac-sha224]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_HMAC", "TC_ENABLE_SHA224", "TC_DRBG_HMAC_SHA224", "TC_ENABLE_HMAC"]
+
+[capabilities.drbg-hmac-sha256]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_HMAC", "TC_ENABLE_SHA256", "TC_DRBG_HMAC_SHA256", "TC_ENABLE_HMAC"]
+
+[capabilities.drbg-hmac-sha384]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_HMAC", "TC_ENABLE_SHA384", "TC_DRBG_HMAC_SHA384", "TC_ENABLE_HMAC"]
+
+[capabilities.drbg-hmac-sha512]
+switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_DRBG_HMAC_SHA512", "TC_ENABLE_HMAC"]

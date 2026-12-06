@@ -38,6 +38,14 @@ def assert_symbols(features, actual, expected):
 
 
 def main():
+    drbg = {
+        "TC_ct_equal", "TC_secure_zero", "TC_DRBG_instantiate", "TC_DRBG_reseed",
+        "TC_DRBG_generate", "TC_DRBG_uninstantiate", "TC_DRBG_random", "TC_DRBG_random_source",
+    }
+    for mechanism in ("hash", "hmac"):
+        features = f"drbg-{mechanism}-sha256"
+        assert_symbols(features, public_symbols(archive_symbols(features)), drbg)
+
     features = "p256-ecdsa-rfc6979-sha256,p384-ecdsa-rfc6979-sha384"
     assert_symbols(
         features,

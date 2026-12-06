@@ -17,6 +17,11 @@ The desktop profile enables all three. HMAC_DRBG needs `TINY_CRYPTO_ENABLE_HMAC`
 `TINY_CRYPTO_ENABLE_AES` with `TINY_CRYPTO_AES_ENABLE_DYNAMIC`, which selects the AES key size at
 run time. The strength is always the mechanism's maximum: 128 bits for SHA-1, 192 for SHA-224 and
 256 for SHA-256, SHA-384 and SHA-512.
+To narrow the digest set, disable the unneeded per-mechanism digest switches
+listed in [Configuration](configuration.md). For example,
+`TINY_CRYPTO_DRBG_HMAC_SHA384=OFF` removes only the HMAC_DRBG variant.
+The two mechanisms size their state and scratch space from their selected
+digests.
 
 The output is only as strong as the entropy source used to instantiate and reseed. Supply a
 conditioned source that meets SP 800-90B, or an equivalent requirement, at the configured

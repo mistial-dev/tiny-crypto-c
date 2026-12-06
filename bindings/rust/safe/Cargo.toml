@@ -265,6 +265,16 @@ iso9797-alg3-tdea3-method1-generate = ["tiny-crypto-c-sys/iso9797-alg3-tdea3-met
 iso9797-alg3-tdea3-method1-verify = ["tiny-crypto-c-sys/iso9797-alg3-tdea3-method1-verify"]
 iso9797-alg3-tdea3-method2-generate = ["tiny-crypto-c-sys/iso9797-alg3-tdea3-method2-generate"]
 iso9797-alg3-tdea3-method2-verify = ["tiny-crypto-c-sys/iso9797-alg3-tdea3-method2-verify"]
+drbg-hash-sha1 = ["tiny-crypto-c-sys/drbg-hash-sha1"]
+drbg-hash-sha224 = ["tiny-crypto-c-sys/drbg-hash-sha224"]
+drbg-hash-sha256 = ["tiny-crypto-c-sys/drbg-hash-sha256"]
+drbg-hash-sha384 = ["tiny-crypto-c-sys/drbg-hash-sha384"]
+drbg-hash-sha512 = ["tiny-crypto-c-sys/drbg-hash-sha512"]
+drbg-hmac-sha1 = ["tiny-crypto-c-sys/drbg-hmac-sha1"]
+drbg-hmac-sha224 = ["tiny-crypto-c-sys/drbg-hmac-sha224"]
+drbg-hmac-sha256 = ["tiny-crypto-c-sys/drbg-hmac-sha256"]
+drbg-hmac-sha384 = ["tiny-crypto-c-sys/drbg-hmac-sha384"]
+drbg-hmac-sha512 = ["tiny-crypto-c-sys/drbg-hmac-sha512"]
 
 [dependencies]
 tiny-crypto-c-sys = { path = "../../..", version = "=0.1.0", default-features = false }
@@ -282,3 +292,7 @@ test = false
 [[example]]
 name = "kbkdf-counter-link"
 required-features = ["kbkdf-hmac-sha256-counter", "kbkdf-fixed-input"]
+
+[[example]]
+name = "hmac-drbg-link"
+required-features = ["drbg-hmac-sha256"]

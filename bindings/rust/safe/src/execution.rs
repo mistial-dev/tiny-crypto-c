@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use tiny_crypto_c_sys as sys;
 
+#[cfg(tc_has_execution)]
 pub struct WorkBudget(pub(crate) sys::TC_work_budget);
 
+#[cfg(tc_has_execution)]
 impl WorkBudget {
     pub const fn new(units: u32) -> Self {
         Self(sys::TC_work_budget { remaining: units })
@@ -25,13 +27,13 @@ pub trait Entropy {
     fn fill(&mut self, bytes: &mut [u8]) -> Result<(), EntropyError>;
 }
 
-#[cfg(tc_has_entropy)]
+#[cfg(tc_has_transient_entropy)]
 struct EntropyCall<'a, R> {
     source: &'a mut R,
     failed: bool,
 }
 
-#[cfg(tc_has_entropy)]
+#[cfg(tc_has_transient_entropy)]
 unsafe extern "C" fn fill<R: Entropy>(
     context: *mut core::ffi::c_void,
     output: *mut u8,
@@ -39,22 +41,31 @@ unsafe extern "C" fn fill<R: Entropy>(
 ) -> sys::TC_status {
     // C borrows this callback context and one disjoint output window for the call.
     let call = unsafe { &mut *context.cast::<EntropyCall<'_, R>>() };
+    let result = unsafe { fill_entropy(call.source, output, length) };
+    call.failed |= result != sys::TC_result_TC_RESULT_OK;
+    result
+}
+
+#[cfg(tc_has_entropy)]
+pub(crate) unsafe fn fill_entropy(
+    source: &mut impl Entropy,
+    output: *mut u8,
+    length: usize,
+) -> sys::TC_status {
     if length == 0 {
         return sys::TC_result_TC_RESULT_OK;
     }
-    // The native candidate storage starts uninitialized. Initialize it before
-    // constructing a Rust byte slice and before handing it to user code.
+    // Initialize native scratch before exposing it as a Rust byte slice.
     unsafe { output.write_bytes(0, length) };
     let bytes = unsafe { core::slice::from_raw_parts_mut(output, length) };
-    if call.source.fill(bytes).is_err() {
-        call.failed = true;
+    if source.fill(bytes).is_err() {
         sys::TC_result_TC_RESULT_ENTROPY
     } else {
         sys::TC_result_TC_RESULT_OK
     }
 }
 
-#[cfg(tc_has_entropy)]
+#[cfg(tc_has_transient_entropy)]
 pub(crate) fn with_random<R: Entropy, T>(
     source: &mut R,
     invoke: impl FnOnce(sys::TC_random_source) -> T,

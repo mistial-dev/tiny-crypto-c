@@ -28,6 +28,7 @@ declarations with libclang. Defaults select no algorithms. The following feature
 | `kdf::kbkdf`                      | `kbkdf-hmac-sha256-counter`, `kbkdf-cmac-aes128-pipeline`, and other digest or key width and mode pairs, plus `kbkdf-fixed-input` |
 | `kdf::sskdf`                      | `sskdf-sha1`, `sskdf-sha224`, `sskdf-sha256`, `sskdf-sha384`, `sskdf-sha512`                                                      |
 | `kdf::hkdf`                       | `hkdf-sha256-extract`, `hkdf-sha256-expand`, `hkdf-sha256-derive` and the corresponding selectors for the other digests           |
+| `drbg`                            | `drbg-hash-sha256`, `drbg-hmac-sha384`, and the other mechanism and digest pairs                                                  |
 | `hash`                            | `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `md5`                                                                             |
 | `checksum`                        | `crc16`, `crc32`                                                                                                                  |
 | `ec`                              | Curve-prefixed selectors such as `p256-ecdsa-verify-prehashed`                                                                    |
@@ -68,6 +69,46 @@ final segment to `finish`, which consumes the session.
 
 The `hash` module offers one-shot and streaming hashes, and `checksum` offers
 incremental CRCs. MD5 supports legacy checksum formats.
+
+### Random generation
+
+Append one of `sha1`, `sha224`,
+`sha256`, `sha384`, or `sha512` to `drbg-hash-` or `drbg-hmac-`. Each selector
+enables only that mechanism and digest. Select the corresponding hash or
+HMAC feature separately to use its standalone API.
+
+Implement `Entropy` around your platform's entropy source. It must meet the
+security strength of the chosen generator and fill each requested buffer in
+full. The generator borrows the source through reseeds and clears its own
+state when dropped. The source becomes available for use again at that point.
+
+```rust
+use tiny_crypto_rust::{
+    drbg::{hmac::Sha256, Options, PredictionResistance},
+    Entropy, Error,
+};
+
+fn fill_session_key(entropy: &mut impl Entropy, key: &mut [u8; 32]) -> Result<(), Error> {
+    let mut generator = Sha256::instantiate(entropy, Options::default())?;
+    generator.generate(key, &[], PredictionResistance::Automatic)
+}
+```
+
+With default options, instantiate draws its nonce from the source and
+generation reseeds after the configured interval. Use
+`PredictionResistance::Required` to reseed before a particular request after
+enabling it in `Options`. A `Drbg` also implements `Entropy` for calls such
+as EC and RSA key generation. [DRBG behavior and C configuration](drbg.md)
+
+The `hmac-drbg-link` example runs a NIST HMAC-SHA256 known answer on the
+host. CI also links it for RP2040, both RP2350 cores, and Cortex-M4F,
+checking for standalone hash or HMAC exports and static RAM use.
+
+```sh
+cargo run -p tiny-crypto-rust --features drbg-hmac-sha256 --example hmac-drbg-link
+```
+
+### Key derivation
 
 HKDF lets a consumer select extraction, expansion, or combined derivation per
 digest. Use `derive_into` to derive one output from a secret. Use `extract` and

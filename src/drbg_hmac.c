@@ -18,7 +18,7 @@ TC_DRBG_result tc_drbg_hmac_parameters(TC_hash_algorithm hash, tc_drbg_parameter
   const tc_hash_algorithm_info* info = tc_hash_core_lookup(hash);
   if (strength == 0)
     return TC_DRBG_ARGUMENT;
-  if (info == NULL)
+  if (info == NULL || (TC_DRBG_DIGEST_MASK(TC_DRBG_HMAC_FOR) & (1u << hash)) == 0)
     return TC_DRBG_UNSUPPORTED;
   memset(out, 0, sizeof *out);
   out->strength_bits = strength;
@@ -90,7 +90,14 @@ TC_DRBG_result tc_drbg_hmac_generate(TC_DRBG* drbg, uint8_t* output, size_t leng
   if (result == TC_DRBG_OK && length > 0) {
     /* Key HMAC once for all output blocks instead of rekeying every block. */
     const tc_hash_algorithm_info* info = tc_hash_core_lookup((TC_hash_algorithm)drbg->hash);
-    uint8_t keyed[2 * TC_HASH_CORE_MAX_DIGEST];
+    /* SHA-224 and SHA-384 keep the full compression state. */
+#if TC_DRBG_HMAC_FOR(SHA384) || TC_DRBG_HMAC_FOR(SHA512)
+    uint8_t keyed[2 * 64];
+#elif TC_DRBG_HMAC_FOR(SHA224) || TC_DRBG_HMAC_FOR(SHA256)
+    uint8_t keyed[2 * 32];
+#else
+    uint8_t keyed[2 * 20];
+#endif
     if (tc_hmac_core_init(info, &drbg->scratch.hmac, drbg->state.hmac.key, drbg->output_bytes) !=
         TC_OK) {
       result = TC_DRBG_ERROR;

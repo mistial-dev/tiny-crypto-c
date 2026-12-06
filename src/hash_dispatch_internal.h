@@ -61,20 +61,30 @@ static inline TC_status tc_hash_final(TC_hash_algorithm algorithm, TC_hash_conte
 /* Hash borrowed parts in order. Caller bounds count/lengths and validates ranges.
  * Context, digest and input storage are disjoint. Digest has the selected
  * hash's full output size. Digest is written only after all updates succeed. */
+static inline TC_status tc_hash_digest_parts_with_scratch(TC_hash_algorithm algorithm,
+                                                          const TC_bytes* parts, size_t count,
+                                                          uint8_t* digest, void* scratch,
+                                                          size_t scratch_bytes)
+{
+  const tc_hash_algorithm_info* info = tc_hash_core_lookup(algorithm);
+  TC_status status;
+  if (!scratch || !digest || (count && !parts) || !info)
+    return TC_ERROR;
+  status = tc_hash_core_init(info, scratch);
+  if (status == TC_OK)
+    status = tc_hash_core_update_parts(info, scratch, parts, count);
+  if (status == TC_OK)
+    status = tc_hash_core_final(info, scratch, digest);
+  TC_secure_zero(scratch, scratch_bytes);
+  return status;
+}
+
 static inline TC_status tc_hash_digest_parts(TC_hash_algorithm algorithm, const TC_bytes* parts,
                                              size_t count, uint8_t* digest,
                                              TC_hash_context* context)
 {
-  TC_status status;
-  if (!context || !digest || (count && !parts) || !tc_hash_available(algorithm))
-    return TC_ERROR;
-  status = tc_hash_init(algorithm, context);
-  if (status == TC_OK)
-    status = tc_hash_update_parts(algorithm, context, parts, count);
-  if (status == TC_OK)
-    return tc_hash_final(algorithm, context, digest);
-  TC_secure_zero(context, sizeof *context);
-  return status;
+  return tc_hash_digest_parts_with_scratch(algorithm, parts, count, digest, context,
+                                           sizeof *context);
 }
 
 #else

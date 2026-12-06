@@ -913,6 +913,58 @@
     (TC_DRBG_ENABLE_CTR != 0 && TC_DRBG_ENABLE_CTR != 1)
 #error "DRBG switches must be 0 or 1"
 #endif
+#ifndef TC_DRBG_HASH_SHA1
+#define TC_DRBG_HASH_SHA1 TC_ENABLE_SHA1
+#endif
+#ifndef TC_DRBG_HASH_SHA224
+#define TC_DRBG_HASH_SHA224 TC_ENABLE_SHA224
+#endif
+#ifndef TC_DRBG_HASH_SHA256
+#define TC_DRBG_HASH_SHA256 TC_ENABLE_SHA256
+#endif
+#ifndef TC_DRBG_HASH_SHA384
+#define TC_DRBG_HASH_SHA384 TC_ENABLE_SHA384
+#endif
+#ifndef TC_DRBG_HASH_SHA512
+#define TC_DRBG_HASH_SHA512 TC_ENABLE_SHA512
+#endif
+#define TC_DRBG_HASH_FOR(hash)                                                                     \
+  (TC_ENABLE_DRBG && TC_DRBG_ENABLE_HASH && TC_ENABLE_##hash && TC_DRBG_HASH_##hash)
+#define TC_DRBG_HAVE_HASH                                                                          \
+  (TC_DRBG_HASH_FOR(SHA1) || TC_DRBG_HASH_FOR(SHA224) || TC_DRBG_HASH_FOR(SHA256) ||               \
+   TC_DRBG_HASH_FOR(SHA384) || TC_DRBG_HASH_FOR(SHA512))
+#ifndef TC_DRBG_HMAC_SHA1
+#define TC_DRBG_HMAC_SHA1 TC_ENABLE_SHA1
+#endif
+#ifndef TC_DRBG_HMAC_SHA224
+#define TC_DRBG_HMAC_SHA224 TC_ENABLE_SHA224
+#endif
+#ifndef TC_DRBG_HMAC_SHA256
+#define TC_DRBG_HMAC_SHA256 TC_ENABLE_SHA256
+#endif
+#ifndef TC_DRBG_HMAC_SHA384
+#define TC_DRBG_HMAC_SHA384 TC_ENABLE_SHA384
+#endif
+#ifndef TC_DRBG_HMAC_SHA512
+#define TC_DRBG_HMAC_SHA512 TC_ENABLE_SHA512
+#endif
+#define TC_DRBG_HMAC_FOR(hash)                                                                     \
+  (TC_ENABLE_DRBG && TC_DRBG_ENABLE_HMAC && TC_ENABLE_##hash && TC_DRBG_HMAC_##hash)
+#define TC_DRBG_HAVE_HMAC                                                                          \
+  (TC_DRBG_HMAC_FOR(SHA1) || TC_DRBG_HMAC_FOR(SHA224) || TC_DRBG_HMAC_FOR(SHA256) ||               \
+   TC_DRBG_HMAC_FOR(SHA384) || TC_DRBG_HMAC_FOR(SHA512))
+#if (TC_DRBG_HASH_SHA1 != 0 && TC_DRBG_HASH_SHA1 != 1) ||                                          \
+    (TC_DRBG_HASH_SHA224 != 0 && TC_DRBG_HASH_SHA224 != 1) ||                                      \
+    (TC_DRBG_HASH_SHA256 != 0 && TC_DRBG_HASH_SHA256 != 1) ||                                      \
+    (TC_DRBG_HASH_SHA384 != 0 && TC_DRBG_HASH_SHA384 != 1) ||                                      \
+    (TC_DRBG_HASH_SHA512 != 0 && TC_DRBG_HASH_SHA512 != 1) ||                                      \
+    (TC_DRBG_HMAC_SHA1 != 0 && TC_DRBG_HMAC_SHA1 != 1) ||                                          \
+    (TC_DRBG_HMAC_SHA224 != 0 && TC_DRBG_HMAC_SHA224 != 1) ||                                      \
+    (TC_DRBG_HMAC_SHA256 != 0 && TC_DRBG_HMAC_SHA256 != 1) ||                                      \
+    (TC_DRBG_HMAC_SHA384 != 0 && TC_DRBG_HMAC_SHA384 != 1) ||                                      \
+    (TC_DRBG_HMAC_SHA512 != 0 && TC_DRBG_HMAC_SHA512 != 1)
+#error "DRBG digest switches must be 0 or 1"
+#endif
 /* Largest DRBG entropy input per instantiate or reseed, in bytes, including a
  * nonce drawn from the entropy source. The default covers every mechanism at
  * its full strength. CTR_DRBG with AES-256 needs a 48-byte seed without a
@@ -1917,12 +1969,13 @@
 #if !TC_DRBG_ENABLE_HASH && !TC_DRBG_ENABLE_HMAC && !TC_DRBG_ENABLE_CTR
 #error "DRBG requires at least one mechanism"
 #endif
-#if TC_DRBG_ENABLE_HASH && !TC_ENABLE_SHA1 && !TC_ENABLE_SHA224 && !TC_ENABLE_SHA256 &&            \
-    !TC_ENABLE_SHA384 && !TC_ENABLE_SHA512
+#if TC_DRBG_ENABLE_HASH && !TC_DRBG_HAVE_HASH
 #error "Hash_DRBG requires a SHA algorithm"
 #endif
 #if TC_DRBG_ENABLE_HMAC && !TC_ENABLE_HMAC
 #error "HMAC_DRBG requires TC_ENABLE_HMAC"
+#elif TC_DRBG_ENABLE_HMAC && !TC_DRBG_HAVE_HMAC
+#error "HMAC_DRBG requires a SHA algorithm"
 #endif
 #if TC_DRBG_ENABLE_CTR && (!TC_ENABLE_AES || !TC_AES_ENABLE_DYNAMIC)
 #error "CTR_DRBG requires TC_ENABLE_AES and TC_AES_ENABLE_DYNAMIC"

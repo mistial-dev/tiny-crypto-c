@@ -158,7 +158,17 @@ dependency that `config.h` requires.
 | `TINY_CRYPTO_SSKDF_SHA512_PUBLIC`      | SHA-512   | SHA-512   | SHA-512   | SHA-512   | Public one-step derivation                                         |
 | `TINY_CRYPTO_ENABLE_DRBG`              | OFF       | OFF       | OFF       | ON        | [SP 800-90A DRBGs](drbg.md)                                        |
 | `TINY_CRYPTO_DRBG_ENABLE_HASH`         | OFF       | OFF       | OFF       | ON        | Hash_DRBG over the enabled SHA algorithms                          |
+| `TINY_CRYPTO_DRBG_HASH_SHA1`           | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Hash_DRBG with SHA-1                                               |
+| `TINY_CRYPTO_DRBG_HASH_SHA224`         | SHA-224   | SHA-224   | SHA-224   | SHA-224   | Hash_DRBG with SHA-224                                             |
+| `TINY_CRYPTO_DRBG_HASH_SHA256`         | SHA-256   | SHA-256   | SHA-256   | SHA-256   | Hash_DRBG with SHA-256                                             |
+| `TINY_CRYPTO_DRBG_HASH_SHA384`         | SHA-384   | SHA-384   | SHA-384   | SHA-384   | Hash_DRBG with SHA-384                                             |
+| `TINY_CRYPTO_DRBG_HASH_SHA512`         | SHA-512   | SHA-512   | SHA-512   | SHA-512   | Hash_DRBG with SHA-512                                             |
 | `TINY_CRYPTO_DRBG_ENABLE_HMAC`         | OFF       | OFF       | OFF       | ON        | HMAC_DRBG, requires HMAC                                           |
+| `TINY_CRYPTO_DRBG_HMAC_SHA1`           | SHA-1     | SHA-1     | SHA-1     | SHA-1     | HMAC_DRBG with SHA-1                                               |
+| `TINY_CRYPTO_DRBG_HMAC_SHA224`         | SHA-224   | SHA-224   | SHA-224   | SHA-224   | HMAC_DRBG with SHA-224                                             |
+| `TINY_CRYPTO_DRBG_HMAC_SHA256`         | SHA-256   | SHA-256   | SHA-256   | SHA-256   | HMAC_DRBG with SHA-256                                             |
+| `TINY_CRYPTO_DRBG_HMAC_SHA384`         | SHA-384   | SHA-384   | SHA-384   | SHA-384   | HMAC_DRBG with SHA-384                                             |
+| `TINY_CRYPTO_DRBG_HMAC_SHA512`         | SHA-512   | SHA-512   | SHA-512   | SHA-512   | HMAC_DRBG with SHA-512                                             |
 | `TINY_CRYPTO_DRBG_ENABLE_CTR`          | OFF       | OFF       | OFF       | ON        | CTR_DRBG, requires `TINY_CRYPTO_AES_ENABLE_DYNAMIC`                |
 
 Each public HMAC operation follows its digest setting by default when HMAC is enabled.

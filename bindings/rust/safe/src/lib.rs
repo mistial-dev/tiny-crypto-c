@@ -81,6 +81,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_des_cmac_generate,
     tc_iso9797_generate,
     tc_des_cipher,
+    tc_drbg,
     tc_hmac_generate,
     tc_hkdf_output,
     tc_kbkdf,
@@ -132,6 +133,7 @@ fn status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
         tiny_crypto_c_sys::TC_result_TC_RESULT_UNSUPPORTED => Err(Error::Unsupported),
         tiny_crypto_c_sys::TC_result_TC_RESULT_LIMIT => Err(Error::Limit),
         tiny_crypto_c_sys::TC_result_TC_RESULT_ARGUMENT => Err(Error::Argument),
+        tiny_crypto_c_sys::TC_result_TC_RESULT_ENTROPY => Err(Error::Entropy),
         _ => Err(Error::NativeFailure),
     }
 }
@@ -159,10 +161,14 @@ mod byte_part;
 pub mod checksum;
 #[cfg(tc_des_cipher)]
 pub mod des;
+#[cfg(tc_drbg)]
+pub mod drbg;
 #[cfg(tc_ec_enabled)]
 pub mod ec;
-#[cfg(tc_has_execution)]
+#[cfg(any(tc_has_execution, tc_drbg))]
 mod execution;
+#[cfg(tc_has_entropy)]
+pub use execution::{Entropy, EntropyError};
 #[cfg(any(
     tc_capability = "md5",
     tc_capability = "sha1",
