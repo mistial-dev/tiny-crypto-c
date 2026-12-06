@@ -234,36 +234,38 @@ Disable the corresponding public switches to keep derivation internal to secure 
 
 ## Formats, compression and trust
 
-| Option                                     | Default | micro  | mini   | desktop | Purpose                                                      |
-| ------------------------------------------ | ------- | ------ | ------ | ------- | ------------------------------------------------------------ |
-| `TINY_CRYPTO_ENABLE_TLV`                   | OFF     | OFF    | OFF    | ON      | Bounded TLV readers and tree traversal                       |
-| `TINY_CRYPTO_TLV_ENABLE_BER`               | OFF     | OFF    | OFF    | ON      | ASN.1 BER, including indefinite lengths                      |
-| `TINY_CRYPTO_TLV_ENABLE_STREAM`            | OFF     | OFF    | OFF    | ON      | Incremental TLV reader                                       |
-| `TINY_CRYPTO_ENABLE_DER`                   | OFF     | OFF    | OFF    | ON      | DER value readers, requires TLV                              |
-| `TINY_CRYPTO_ENABLE_X509`                  | OFF     | OFF    | OFF    | ON      | X.509 certificate and public-key readers, requires DER       |
-| `TINY_CRYPTO_ENABLE_X509_CERTIFICATE`      | OFF     | OFF    | OFF    | ON      | Standalone X.509 certificate parsing, requires DER           |
-| `TINY_CRYPTO_X509_EXPOSE_CERTIFICATE_READ` | OFF     | OFF    | OFF    | ON      | Public certificate parser, follows the reader switch         |
-| `TINY_CRYPTO_ENABLE_X509_PUBLIC_KEY`       | OFF     | OFF    | OFF    | ON      | Standalone X.509 public-key metadata, requires DER           |
-| `TINY_CRYPTO_ENABLE_X509_EXTENSIONS`       | OFF     | OFF    | OFF    | ON      | Standalone X.509 extension decoders, requires DER            |
-| `TINY_CRYPTO_ENABLE_X509_NAMES`            | OFF     | OFF    | OFF    | ON      | Standalone X.509 name readers and comparison, requires DER   |
-| `TINY_CRYPTO_ENABLE_X509_SIGNATURE`        | OFF     | OFF    | OFF    | ON      | Provider-based X.509 signature verification                  |
-| `TINY_CRYPTO_ENABLE_X509_NATIVE_PROVIDER`  | OFF     | OFF    | OFF    | ON      | Built-in X.509 verifier using the selected crypto operations |
-| `TINY_CRYPTO_ENABLE_X509_TIME`             | OFF     | OFF    | OFF    | ON      | Standalone X.509 UTC calendar helpers                        |
-| `TINY_CRYPTO_ENABLE_X509_PATH`             | OFF     | OFF    | OFF    | ON      | Path validation and trust stores                             |
-| `TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT`   | OFF     | OFF    | OFF    | ON      | RFC 5914 trust-anchor lists                                  |
-| `TINY_CRYPTO_TAF_ENABLE_CERTIFICATE`       | format  | format | format | format  | Certificate choice in RFC 5914 lists                         |
-| `TINY_CRYPTO_TAF_ENABLE_TBS_CERTIFICATE`   | format  | format | format | format  | TBSCertificate choice in RFC 5914 lists                      |
-| `TINY_CRYPTO_TAF_ENABLE_TRUST_ANCHOR_INFO` | format  | format | format | format  | TrustAnchorInfo choice in RFC 5914 lists                     |
-| `TINY_CRYPTO_ENABLE_X509_REVOCATION`       | OFF     | OFF    | OFF    | ON      | CRL parsing and path revocation                              |
-| `TINY_CRYPTO_ENABLE_X509_OCSP`             | OFF     | OFF    | OFF    | ON      | OCSP requests and responses, requires SHA-1                  |
-| `TINY_CRYPTO_ENABLE_KEY_CHALLENGE`         | OFF     | OFF    | OFF    | ON      | Public-key proof-of-possession challenges                    |
-| `TINY_CRYPTO_ENABLE_GZIP`                  | OFF     | OFF    | OFF    | ON      | Bounded GZIP decompression                                   |
-| `TINY_CRYPTO_ENABLE_CRC`                   | OFF     | OFF    | OFF    | ON      | CRC-32 and ISO/IEC 14443-3 CRC-16 checksums                  |
-| `TINY_CRYPTO_CRC_ENABLE_16`                | CRC     | CRC    | CRC    | CRC     | Public ISO/IEC 14443-3 CRC-16                                |
-| `TINY_CRYPTO_CRC_ENABLE_32`                | CRC     | CRC    | CRC    | CRC     | Public CRC-32                                                |
+| Option                                      | Default | micro  | mini   | desktop | Purpose                                                      |
+| ------------------------------------------- | ------- | ------ | ------ | ------- | ------------------------------------------------------------ |
+| `TINY_CRYPTO_ENABLE_TLV`                    | OFF     | OFF    | OFF    | ON      | Bounded TLV readers and tree traversal                       |
+| `TINY_CRYPTO_TLV_ENABLE_BER`                | OFF     | OFF    | OFF    | ON      | ASN.1 BER, including indefinite lengths                      |
+| `TINY_CRYPTO_TLV_ENABLE_STREAM`             | OFF     | OFF    | OFF    | ON      | Incremental TLV reader                                       |
+| `TINY_CRYPTO_ENABLE_DER`                    | OFF     | OFF    | OFF    | ON      | DER value readers, requires TLV                              |
+| `TINY_CRYPTO_ENABLE_X509`                   | OFF     | OFF    | OFF    | ON      | X.509 certificate and public-key readers, requires DER       |
+| `TINY_CRYPTO_ENABLE_X509_CERTIFICATE`       | OFF     | OFF    | OFF    | ON      | Standalone X.509 certificate parsing, requires DER           |
+| `TINY_CRYPTO_X509_EXPOSE_CERTIFICATE_READ`  | OFF     | OFF    | OFF    | ON      | Public certificate parser, follows the reader switch         |
+| `TINY_CRYPTO_ENABLE_X509_PUBLIC_KEY`        | OFF     | OFF    | OFF    | ON      | Standalone X.509 public-key metadata, requires DER           |
+| `TINY_CRYPTO_ENABLE_X509_EXTENSIONS`        | OFF     | OFF    | OFF    | ON      | Standalone X.509 extension decoders, requires DER            |
+| `TINY_CRYPTO_ENABLE_X509_NAMES`             | OFF     | OFF    | OFF    | ON      | Standalone X.509 name readers and comparison, requires DER   |
+| `TINY_CRYPTO_ENABLE_X509_SIGNATURE`         | OFF     | OFF    | OFF    | ON      | Provider-based X.509 signature verification                  |
+| `TINY_CRYPTO_ENABLE_X509_NATIVE_PROVIDER`   | OFF     | OFF    | OFF    | ON      | Built-in X.509 verifier using the selected crypto operations |
+| `TINY_CRYPTO_ENABLE_X509_TIME`              | OFF     | OFF    | OFF    | ON      | Standalone X.509 UTC calendar helpers                        |
+| `TINY_CRYPTO_ENABLE_X509_PATH`              | OFF     | OFF    | OFF    | ON      | Path validation and trust stores                             |
+| `TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT`    | OFF     | OFF    | OFF    | ON      | RFC 5914 trust-anchor lists                                  |
+| `TINY_CRYPTO_ENABLE_X509_ANCHOR_CONVERSION` | OFF     | OFF    | OFF    | OFF     | Standalone certificate-to-anchor conversion, requires DER    |
+| `TINY_CRYPTO_TAF_ENABLE_CERTIFICATE`        | format  | format | format | format  | Certificate choice in RFC 5914 lists                         |
+| `TINY_CRYPTO_TAF_ENABLE_TBS_CERTIFICATE`    | format  | format | format | format  | TBSCertificate choice in RFC 5914 lists                      |
+| `TINY_CRYPTO_TAF_ENABLE_TRUST_ANCHOR_INFO`  | format  | format | format | format  | TrustAnchorInfo choice in RFC 5914 lists                     |
+| `TINY_CRYPTO_ENABLE_X509_REVOCATION`        | OFF     | OFF    | OFF    | ON      | CRL parsing and path revocation                              |
+| `TINY_CRYPTO_ENABLE_X509_OCSP`              | OFF     | OFF    | OFF    | ON      | OCSP requests and responses, requires SHA-1                  |
+| `TINY_CRYPTO_ENABLE_KEY_CHALLENGE`          | OFF     | OFF    | OFF    | ON      | Public-key proof-of-possession challenges                    |
+| `TINY_CRYPTO_ENABLE_GZIP`                   | OFF     | OFF    | OFF    | ON      | Bounded GZIP decompression                                   |
+| `TINY_CRYPTO_ENABLE_CRC`                    | OFF     | OFF    | OFF    | ON      | CRC-32 and ISO/IEC 14443-3 CRC-16 checksums                  |
+| `TINY_CRYPTO_CRC_ENABLE_16`                 | CRC     | CRC    | CRC    | CRC     | Public ISO/IEC 14443-3 CRC-16                                |
+| `TINY_CRYPTO_CRC_ENABLE_32`                 | CRC     | CRC    | CRC    | CRC     | Public CRC-32                                                |
 
 Under `AUTO`, the three `TINY_CRYPTO_TAF_ENABLE_*` choices follow
 `TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT`. At least one choice must be on while the format is on.
+The list reader requires TLV and DER. Path validation also includes certificate-to-anchor conversion.
 
 `TINY_CRYPTO_X509_NAME_OPERATIONS` takes `none`, `all-enabled` (the default),
 or a `+`-joined selection of `distinguished-read`, `general-read`,

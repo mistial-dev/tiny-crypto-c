@@ -6,6 +6,7 @@
 #include <tiny_crypto/x509.h>
 #include "internal.h"
 #include "tlv_internal.h"
+#include "x509_reader_internal.h"
 #include <string.h>
 
 /* Final arc of the RFC 5280 id-ce extensions (2.5.29.n), as returned by
@@ -165,11 +166,6 @@ static inline int tc_pki_compare(TC_bytes a, TC_bytes b)
 }
 
 TC_TLV_result tc_x509_pss_parameters(TC_bytes encoded);
-/* Parse a DER Certificate whose outer element has the given tag: 0x30, or a
- * context tag for an IMPLICIT Certificate. Rules and output match
- * TC_X509_read. */
-TC_TLV_result tc_x509_read(TC_bytes encoded, const TC_TLV_limits* limits,
-                           const TC_X509_workspace* workspace, TC_X509_certificate* out);
 TC_TLV_result tc_x509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribute* out);
 TC_TLV_result tc_x509_rdn_next(TC_TLV_reader* reader, TC_bytes* out);
 TC_TLV_result tc_x509_general_names_contents_init(TC_X509_general_names_reader* reader,
@@ -203,9 +199,6 @@ TC_TLV_result tc_x509_basic_constraints_read(TC_bytes value, const TC_TLV_limits
                                              TC_X509_basic_constraints* out);
 TC_TLV_result tc_x509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits, uint16_t* out);
 
-TC_TLV_result tc_x509_certificate_read(TC_bytes encoded, unsigned tag, const TC_TLV_limits* limits,
-                                       const TC_X509_workspace* workspace,
-                                       TC_X509_certificate* out);
 /* TC_X509_certificate_names_check with the subjectAltName value supplied.
  * san.data is NULL when the certificate has no subjectAltName. */
 TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* certificate,
@@ -218,11 +211,6 @@ TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* cer
  * fields to the reader's budget. qualifiers keeps the complete SEQUENCE
  * encoding and is {NULL, 0} when absent. reader and out change only on OK. */
 TC_TLV_result tc_x509_policy_information_next(TC_TLV_reader* reader, TC_X509_policy* out);
-/* Parse a bare DER TBSCertificate with the TC_X509_read field rules. encoded,
- * signature and the outer signatureAlgorithm stay empty. The TBS signature
- * field is returned in signature_algorithm. */
-TC_TLV_result tc_x509_tbs_read(TC_bytes encoded, const TC_TLV_limits* limits,
-                               const TC_X509_workspace* workspace, TC_X509_certificate* out);
 typedef struct {
   TC_DER_algorithm hash, mgf_hash;
   /* Nonnegative INTEGER contents, retaining sign padding. Default is 20.

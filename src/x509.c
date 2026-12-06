@@ -112,7 +112,8 @@ int tc_x509_attribute_value(TC_bytes oid, const TC_TLV_element* element)
   return tc_x509_attribute_type(oid, tag, element->value.length) && string_value(element);
 }
 
-#if TC_X509_NAME_SELECTED(DISTINGUISHED_READ) || TC_X509_NAME_NEEDS_COMPARE
+#if TC_X509_NAME_SELECTED(DISTINGUISHED_READ) || TC_X509_NAME_NEEDS_COMPARE ||                     \
+    (TC_ENABLE_TRUST_ANCHOR_FORMAT && TC_TAF_ENABLE_TRUST_ANCHOR_INFO)
 TC_TLV_result tc_x509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
                                 const TC_TLV_limits* bounds)
 {
@@ -487,7 +488,8 @@ TC_TLV_result TC_X509_general_name_next(TC_X509_general_names_reader* reader,
 }
 #endif
 
-#if TC_X509_NAME_SELECTED(SUBTREE_READ) || TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
+#if TC_X509_NAME_SELECTED(SUBTREE_READ) || TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK) ||             \
+    TC_X509_NEEDS_ANCHOR_CONTROLS
 TC_TLV_result tc_x509_general_subtrees_init(TC_X509_general_subtrees_reader* reader,
                                             TC_bytes contents, const TC_TLV_limits* limits,
                                             TC_TLV_frames frames)
@@ -758,7 +760,7 @@ static TC_TLV_result read_bounded(TC_bytes encoded, unsigned tag, const TC_TLV_l
                      &budget->max_elements);
 }
 
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509 || (TC_ENABLE_TRUST_ANCHOR_FORMAT && TC_TAF_ENABLE_TBS_CERTIFICATE)
 TC_TLV_result tc_x509_tbs_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                const TC_X509_workspace* workspace, TC_X509_certificate* out)
 {

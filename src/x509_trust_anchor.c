@@ -8,6 +8,7 @@
 #include <tiny_crypto/x509_trust_anchor.h>
 #include <tiny_crypto/x509_path.h>
 #include "pki_internal.h"
+#include "pki_names_internal.h"
 #include "pki_storage_internal.h"
 #include "string_internal.h"
 #include "pki_bits_internal.h"
@@ -37,7 +38,7 @@ static TC_TLV_result encoded_name(TC_bytes name, const TC_TLV_limits* limits)
 {
   TC_TLV_reader reader;
   TC_bytes rdn;
-  TC_TLV_result result = TC_X509_name_init(&reader, name, limits);
+  TC_TLV_result result = tc_x509_name_init(&reader, name, limits);
   if (result != TC_TLV_OK)
     return result;
   result = tc_x509_rdn_next(&reader, &rdn);

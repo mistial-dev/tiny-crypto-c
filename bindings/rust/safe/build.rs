@@ -192,7 +192,19 @@ fn main() {
     .into_iter()
     .any(enabled);
     let name_constraints = enabled("x509-name-constraints-check");
+    let anchor_list = [
+        "x509-trust-anchor-certificate",
+        "x509-trust-anchor-tbs-certificate",
+        "x509-trust-anchor-info",
+    ]
+    .into_iter()
+    .any(enabled);
     for (condition, active) in [
+        ("tc_x509_anchor_list", anchor_list),
+        (
+            "tc_x509_anchor",
+            anchor_list || enabled("x509-trust-anchor-from-certificate"),
+        ),
         (
             "tc_x509_name",
             capabilities

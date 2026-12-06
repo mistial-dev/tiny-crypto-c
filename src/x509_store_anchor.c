@@ -3,10 +3,11 @@
 #include <tiny_crypto/x509_path.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_ANCHOR_CONTROLS
 #include "x509_store_anchor_internal.h"
 #include "pki_internal.h"
 #include "pki_extensions_internal.h"
+#include "pki_names_internal.h"
 #include "pki_storage_internal.h"
 #include "x509_time_internal.h"
 #include <string.h>
@@ -45,10 +46,10 @@ TC_TLV_result tc_x509_anchor_subtrees(const TC_X509_name_constraints* names,
     TC_TLV_result result;
     if (!lists[i].data)
       continue;
-    result = TC_X509_general_subtrees_init(&reader, lists[i], limits, workspace->frames);
+    result = tc_x509_general_subtrees_init(&reader, lists[i], limits, workspace->frames);
     if (result != TC_TLV_OK)
       return result;
-    while ((result = TC_X509_general_subtree_next(&reader, &subtree)) == TC_TLV_OK) {
+    while ((result = tc_x509_general_subtree_next(&reader, &subtree)) == TC_TLV_OK) {
     }
     if (result != TC_TLV_END)
       return result;
@@ -184,6 +185,7 @@ TC_TLV_result tc_x509_anchor_certificate(const TC_X509_certificate* certificate,
   return tc_x509_anchor_extensions(certificate->extensions, limits, workspace, 0, out);
 }
 
+#if TC_ENABLE_X509_PATH || TC_ENABLE_X509_ANCHOR_CONVERSION
 /* The record and the parser scratch are written. The certificate view and
  * the DER it borrows are read while both are written. */
 static TC_TLV_result anchor_storage(const TC_X509_certificate* certificate,
@@ -227,4 +229,5 @@ TC_TLV_result TC_X509_store_anchor_from_certificate(const TC_X509_certificate* c
   *out = anchor;
   return TC_TLV_OK;
 }
+#endif
 #endif

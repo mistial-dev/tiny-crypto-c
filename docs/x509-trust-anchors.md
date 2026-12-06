@@ -7,6 +7,7 @@
 Enable `TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT` to read RFC 5914 `TrustAnchorList` DER. The reader
 accepts the certificate, TBS certificate and `TrustAnchorInfo` choices whose
 `TINY_CRYPTO_TAF_ENABLE_*` options are enabled, and returns views that borrow the original DER.
+Enable TLV and DER for a standalone reader. Add path validation when you need to apply the anchors.
 
 [RFC 5914](https://www.rfc-editor.org/info/rfc5914/) defines the encoded anchor and its path
 controls. [RFC 5937](https://www.rfc-editor.org/info/rfc5937/) describes how those controls
@@ -66,8 +67,9 @@ persistent storage belong to the application.
 ## Build an anchor from a certificate
 
 `TC_X509_store_anchor_from_certificate` turns a parsed root certificate into a
-`TC_X509_store_anchor` under the rules of the list's certificate choice. It needs only the path
-module. The record's `names`, `policy_set`, `policy_flags` and `path_len` come from the root's
+`TC_X509_store_anchor` under the rules of the list's certificate choice.
+Enable `TINY_CRYPTO_ENABLE_X509_ANCHOR_CONVERSION` for standalone conversion.
+The record's `names`, `policy_set`, `policy_flags` and `path_len` come from the root's
 nameConstraints, certificatePolicies, policyConstraints, inhibitAnyPolicy and basicConstraints
 extensions. The record borrows the root DER, so keep that DER unchanged while the record is in use.
 
@@ -84,6 +86,18 @@ key, with `certificate_extensions` empty, validates without the root's constrain
 
 [Synthetic TWIC validation](../tests/twic/synthetic_validation.c) runs bounded parsing,
 caller-owned records, store publication and path validation against a constrained anchor.
+
+## Read anchors in Rust
+
+Select `x509-trust-anchor-certificate`, `x509-trust-anchor-tbs-certificate`,
+or `x509-trust-anchor-info` in the application manifest. Pass a complete
+list, `tlv::Limits`, and a `CertificateWorkspace` to
+`x509::trust_anchor::TrustAnchors::new`. Iterate through the end to check
+each entry. Records keep borrowing the DER after the iterator is dropped.
+
+Select `x509-trust-anchor-from-certificate` to read a complete DER
+certificate and normalize its controls with
+`x509::trust_anchor::from_certificate_der`.
 
 ## Path controls
 

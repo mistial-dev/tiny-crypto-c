@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::AlgorithmIdentifier;
-#[cfg(any(tc_x509_public_key, tc_x509_certificate))]
+#[cfg(any(tc_x509_public_key, tc_x509_certificate, tc_x509_anchor))]
 use crate::{borrowed_span, Error};
 #[cfg(tc_x509_public_key)]
 use crate::{span, status};
@@ -47,7 +47,7 @@ pub enum NamedCurve {
 }
 
 impl NamedCurve {
-    #[cfg(any(tc_x509_public_key, tc_x509_certificate))]
+    #[cfg(any(tc_x509_public_key, tc_x509_certificate, tc_x509_anchor))]
     fn from_native(curve: sys::TC_EC_curve) -> Option<Self> {
         Some(match curve {
             sys::TC_EC_curve_TC_EC_P192 => Self::P192,
@@ -102,7 +102,7 @@ pub fn read_public_key(der: &[u8]) -> Result<PublicKey<'_>, Error> {
 }
 
 impl<'a> PublicKey<'a> {
-    #[cfg(any(tc_x509_public_key, tc_x509_certificate))]
+    #[cfg(any(tc_x509_public_key, tc_x509_certificate, tc_x509_anchor))]
     pub(super) fn from_native(der: &'a [u8], key: sys::TC_X509_public_key) -> Result<Self, Error> {
         let kind = match key.type_ {
             sys::TC_key_type_TC_KEY_RSA | sys::TC_key_type_TC_KEY_RSA_PSS => PublicKeyKind::Rsa {

@@ -3,6 +3,7 @@
     tc_der_borrowed,
     tc_x509_public_key,
     tc_x509_certificate,
+    tc_x509_anchor,
     tc_capability = "x509-crl-read"
 ))]
 use crate::{borrowed_span, Error};
@@ -12,6 +13,7 @@ use tiny_crypto_c_sys as ffi;
     tc_der_borrowed,
     tc_x509_public_key,
     tc_x509_certificate,
+    tc_x509_anchor,
     tc_capability = "x509-crl-read"
 ))]
 pub(crate) fn optional_span(input: &[u8], value: ffi::TC_bytes) -> Result<Option<&[u8]>, Error> {
@@ -49,6 +51,7 @@ impl<'input> AlgorithmIdentifier<'input> {
         tc_der_borrowed,
         tc_x509_public_key,
         tc_x509_certificate,
+        tc_x509_anchor,
         tc_capability = "x509-crl-read"
     ))]
     pub(crate) fn from_native(

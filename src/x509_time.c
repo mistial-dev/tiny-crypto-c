@@ -13,7 +13,7 @@ static int time_valid(const TC_X509_time* value)
          value->hour <= 23 && value->minute <= 59 && value->second <= 59;
 }
 
-#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE)
+#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE) || TC_X509_NEEDS_ANCHOR_CONTROLS
 static int time_compare(const TC_X509_time* left, const TC_X509_time* right)
 {
   const unsigned a[] = {left->year, left->month, left->day, left->hour, left->minute, left->second};
@@ -64,7 +64,7 @@ TC_TLV_result TC_X509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
 #endif
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE)
+#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE) || TC_X509_NEEDS_ANCHOR_CONTROLS
 TC_TLV_result tc_x509_time_compare(const TC_X509_time* left, const TC_X509_time* right, int* order)
 {
   if (!left || !right || !order ||

@@ -3,7 +3,8 @@
 /* Certificate store: published certificate sources, trust anchors with path
  * controls, snapshot lifetimes and anchors built from root certificates.
  * Standards: RFC 5914 section 2.5, RFC 5937.
- * Configuration: TC_ENABLE_X509_PATH.
+ * TC_ENABLE_X509_PATH builds the store and conversion APIs.
+ * TC_ENABLE_X509_ANCHOR_CONVERSION builds certificate conversion separately.
  * Contracts: docs/api.md. Guide: docs/x509-store.md. */
 #ifndef TINY_CRYPTO_X509_STORE_H_
 #define TINY_CRYPTO_X509_STORE_H_
@@ -68,7 +69,7 @@ typedef struct {
   uint8_t x509_unusable;
 } TC_X509_store_anchor;
 
-#if TC_ENABLE_X509_PATH
+#if TC_ENABLE_X509_PATH || TC_ENABLE_X509_ANCHOR_CONVERSION
 /* Build an anchor record from a parsed anchor certificate with the rules of
  * the RFC 5914 TrustAnchorList certificate choice. certificatePolicies,
  * nameConstraints, policyConstraints, inhibitAnyPolicy and the

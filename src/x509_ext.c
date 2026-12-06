@@ -14,7 +14,7 @@
  * passed to init. Nested fields open through tc_pki_child_open and charge
  * their elements to the parent reader when accepted. */
 
-#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(SUBJECT_KEY_ID)
+#if TC_X509_NEEDS_ANCHOR_CONTROLS || TC_X509_EXT_SELECTED(SUBJECT_KEY_ID) || TC_ENABLE_X509
 TC_TLV_result tc_x509_subject_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
                                                   TC_bytes* out)
 {
@@ -98,7 +98,8 @@ TC_TLV_result TC_X509_authority_key_identifier_read(TC_bytes value, const TC_TLV
 }
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(ITERATE) || TC_X509_EXT_SELECTED(POLICY_QUALIFIERS)
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(ITERATE) || TC_X509_EXT_SELECTED(POLICY_QUALIFIERS) ||  \
+    TC_X509_NEEDS_ANCHOR_CONTROLS
 TC_TLV_result tc_x509_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
                                       const TC_TLV_limits* limits)
 {
@@ -132,7 +133,7 @@ TC_TLV_result TC_X509_policy_mappings_init(TC_TLV_reader* reader, TC_bytes value
 }
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(NAME_CONSTRAINTS)
+#if TC_X509_NEEDS_ANCHOR_CONTROLS || TC_X509_EXT_SELECTED(NAME_CONSTRAINTS) || TC_ENABLE_X509
 TC_TLV_result tc_x509_name_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                             TC_X509_name_constraints* out)
 {
@@ -325,7 +326,7 @@ TC_TLV_result TC_X509_policies_init(TC_X509_policy_reader* reader, TC_bytes valu
 }
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(POLICIES)
+#if TC_X509_NEEDS_ANCHOR_CONTROLS || TC_X509_EXT_SELECTED(POLICIES) || TC_ENABLE_X509
 TC_TLV_result tc_x509_policy_information_next(TC_TLV_reader* reader, TC_X509_policy* out)
 {
   TC_TLV_reader next, fields;
@@ -583,7 +584,7 @@ TC_TLV_result TC_X509_extended_key_usage_read(TC_bytes value, const TC_TLV_limit
 }
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(POLICY_CONSTRAINTS)
+#if TC_X509_NEEDS_ANCHOR_CONTROLS || TC_X509_EXT_SELECTED(POLICY_CONSTRAINTS) || TC_ENABLE_X509
 TC_TLV_result tc_x509_policy_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                               TC_X509_policy_constraints* out)
 {

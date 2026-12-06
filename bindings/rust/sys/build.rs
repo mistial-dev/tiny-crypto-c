@@ -770,8 +770,11 @@ enum tc_rust_piv_sizes { TC_RUST_PIV_EXTENDED_SCRATCH = TC_PIV_EXTENDED_SCRATCH_
 #if TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS
 #include <x509_time_internal.h>
 #endif
-#if TC_X509_SIG_SELECTED(CERTIFICATE) && !TC_X509_EXPOSE_CERTIFICATE_READ
-#include <pki_internal.h>
+#if (TC_X509_SIG_SELECTED(CERTIFICATE) && !TC_X509_EXPOSE_CERTIFICATE_READ) || TC_ENABLE_X509_ANCHOR_CONVERSION
+#include <x509_reader_internal.h>
+#endif
+#if TC_X509_NEEDS_ANCHOR_CONTROLS
+#include <tiny_crypto/x509_path.h>
 #endif
 #if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
 enum tc_rust_x509_sizes {
@@ -866,6 +869,8 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_LDS_(read|read_content|hash_find|hash_check)|tc_lds_read")
         .allowlist_function("TC_(AAMVA_(field|subfile)_find|FASCN_(read|write)|TWIC_(uuid_(read|write|match)|tpk_read|object_(encrypt|decrypt)))")
         .allowlist_function("TC_X509_signature_verify(_message|_digest)?|TC_X509_native_provider|tc_x509_read")
+        .allowlist_function("TC_X509_(trust_anchor_(list_init|next)|store_anchor_from_certificate)")
+        .allowlist_var("TC_X509_(ANCHOR_(REPLACED_[A-Z_]+|USAGE_CRL_SIGN)|PATH_(REQUIRE_EXPLICIT_POLICY|INHIBIT_MAPPING|INHIBIT_ANY_POLICY))")
         .allowlist_function("TC_X509_(name_(init|equal|within|constraints_check)|rdn_(next|attributes_init)|attribute_next|general_name(_next|_within)|general_names(_contents)?_init|general_subtrees_init|general_subtree_next)")
         .allowlist_type("tc_rust_x509_sizes")
         .allowlist_var("TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK")
@@ -1118,6 +1123,9 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_X509_crl_target"
             | "TC_X509_crl_match"
             | "TC_X509_certificate"
+            | "TC_X509_trust_anchor_reader"
+            | "TC_X509_store_anchor"
+            | "TC_X509_trust_anchor"
             | "TC_X509_workspace"
             | "TC_X509_signature_provider"
             | "TC_X509_native_workspace"

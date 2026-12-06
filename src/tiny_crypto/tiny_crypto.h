@@ -85,6 +85,9 @@
 #if TC_ENABLE_TRUST_ANCHOR_FORMAT
 #include <tiny_crypto/x509_trust_anchor.h>
 #endif
+#if TC_ENABLE_X509_ANCHOR_CONVERSION
+#include <tiny_crypto/x509_store.h>
+#endif
 #if TC_X509_NEEDS_CRL_READ
 #include <tiny_crypto/x509_crl.h>
 #endif

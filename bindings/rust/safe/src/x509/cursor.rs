@@ -9,14 +9,14 @@ pub(super) fn read_native<R>(call: impl FnOnce(*mut R) -> sys::TC_TLV_result) ->
     Ok(unsafe { output.assume_init() })
 }
 
-#[cfg(any(tc_x509_extension_cursor, tc_x509_name_reader))]
+#[cfg(any(tc_x509_extension_cursor, tc_x509_name_reader, tc_x509_anchor_list))]
 pub(super) struct Cursor<'a, State> {
     input: &'a [u8],
     native: State,
     ended: bool,
 }
 
-#[cfg(any(tc_x509_extension_cursor, tc_x509_name_reader))]
+#[cfg(any(tc_x509_extension_cursor, tc_x509_name_reader, tc_x509_anchor_list))]
 impl<'a, State> Cursor<'a, State> {
     pub(super) fn new(
         input: &'a [u8],

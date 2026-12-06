@@ -1,36 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use super::{AlgorithmIdentifier, PublicKey, UtcTime};
+use super::{AlgorithmIdentifier, CertificateWorkspace, PublicKey, UtcTime};
 use crate::der_algorithm::optional_span;
-use crate::tlv::{Frames, Limits};
+use crate::tlv::Limits;
 use crate::{borrowed_span, span, status, Error};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
-
-/// Scratch for a certificate's nesting depth and number of extensions.
-///
-/// Allow one frame per constructed level and one slot per extension. The
-/// workspace is reusable after parsing. The result borrows only the input.
-pub struct CertificateWorkspace<const DEPTH: usize, const EXTENSIONS: usize> {
-    frames: Frames<DEPTH>,
-    extension_oids: [MaybeUninit<sys::TC_bytes>; EXTENSIONS],
-}
-
-impl<const DEPTH: usize, const EXTENSIONS: usize> CertificateWorkspace<DEPTH, EXTENSIONS> {
-    pub const fn new() -> Self {
-        Self {
-            frames: Frames::new(),
-            extension_oids: [const { MaybeUninit::uninit() }; EXTENSIONS],
-        }
-    }
-}
-
-impl<const DEPTH: usize, const EXTENSIONS: usize> Default
-    for CertificateWorkspace<DEPTH, EXTENSIONS>
-{
-    fn default() -> Self {
-        Self::new()
-    }
-}
 
 /// Parsed X.509 certificate. Byte slices preserve the original encoding.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -158,11 +132,7 @@ pub(super) fn parse<'a, const DEPTH: usize, const EXTENSIONS: usize>(
     workspace: &mut CertificateWorkspace<DEPTH, EXTENSIONS>,
 ) -> Result<Certificate<'a>, Error> {
     let mut output = MaybeUninit::uninit();
-    let native_workspace = sys::TC_X509_workspace {
-        frames: workspace.frames.native(),
-        extension_oids: workspace.extension_oids.as_mut_ptr().cast(),
-        extension_capacity: EXTENSIONS,
-    };
+    let native_workspace = workspace.native();
     #[cfg(tc_capability = "x509-certificate-read")]
     let read = sys::TC_X509_read;
     #[cfg(not(tc_capability = "x509-certificate-read"))]
