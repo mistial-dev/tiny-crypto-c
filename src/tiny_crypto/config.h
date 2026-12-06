@@ -293,6 +293,40 @@
 #if !TC_ENABLE_TLV && (TC_ENABLE_DER || TC_TLV_ENABLE_BER || TC_TLV_ENABLE_STREAM)
 #error "DER, BER, and incremental parsing require TC_ENABLE_TLV"
 #endif
+/* The five low bits correspond to TC_TLV_profile. Bit 5 follows the legacy
+ * profile switches. Operation masks do not restrict typed internal readers. */
+#define TC_TLV_PROFILES_ALL_ENABLED 32
+#ifndef TC_TLV_HEADER_PROFILES
+#define TC_TLV_HEADER_PROFILES TC_TLV_PROFILES_ALL_ENABLED
+#endif
+#ifndef TC_TLV_READ_PROFILES
+#define TC_TLV_READ_PROFILES TC_TLV_PROFILES_ALL_ENABLED
+#endif
+#ifndef TC_TLV_CURSOR_PROFILES
+#define TC_TLV_CURSOR_PROFILES TC_TLV_PROFILES_ALL_ENABLED
+#endif
+#ifndef TC_TLV_TREE_PROFILES
+#define TC_TLV_TREE_PROFILES TC_TLV_PROFILES_ALL_ENABLED
+#endif
+#ifndef TC_TLV_WALK_PROFILES
+#define TC_TLV_WALK_PROFILES TC_TLV_PROFILES_ALL_ENABLED
+#endif
+#ifndef TC_TLV_STREAM_PROFILES
+#define TC_TLV_STREAM_PROFILES TC_TLV_PROFILES_ALL_ENABLED
+#endif
+#define TC_TLV_CHECK_PROFILES(mask, enabled)                                                       \
+  ((mask) == TC_TLV_PROFILES_ALL_ENABLED ||                                                        \
+   ((mask) >= 0 && (mask) < TC_TLV_PROFILES_ALL_ENABLED && (!(mask) || (enabled)) &&               \
+    (!((mask) & 4) || TC_TLV_ENABLE_BER)))
+#if !TC_TLV_CHECK_PROFILES(TC_TLV_HEADER_PROFILES, TC_ENABLE_TLV) ||                               \
+    !TC_TLV_CHECK_PROFILES(TC_TLV_READ_PROFILES, TC_ENABLE_TLV) ||                                 \
+    !TC_TLV_CHECK_PROFILES(TC_TLV_CURSOR_PROFILES, TC_ENABLE_TLV) ||                               \
+    !TC_TLV_CHECK_PROFILES(TC_TLV_TREE_PROFILES, TC_ENABLE_TLV) ||                                 \
+    !TC_TLV_CHECK_PROFILES(TC_TLV_WALK_PROFILES, TC_ENABLE_TLV) ||                                 \
+    !TC_TLV_CHECK_PROFILES(TC_TLV_STREAM_PROFILES, TC_TLV_ENABLE_STREAM)
+#error "Invalid TLV operation profiles or a required TLV, BER, or stream switch is disabled"
+#endif
+#undef TC_TLV_CHECK_PROFILES
 /* ISO/IEC 7816-4 command and response APDUs with a bounded exchange channel.
  * The codec depends on no other module. */
 #ifndef TC_ENABLE_APDU

@@ -7,6 +7,12 @@
 Enable `TINY_CRYPTO_ENABLE_TLV=ON` and include `<tiny_crypto/tlv.h>`. Every call names its
 encoding: DER, ISO 7816 or BER. BER also needs `TINY_CRYPTO_TLV_ENABLE_BER=ON`.
 
+Each [operation's build option](configuration.md) accepts `all-enabled`, `none`, or a `+`-joined
+selection from `der`, `iso7816`, `ber`, `iso7816-zero`, and `iso7816-zero-ff`. For example,
+`TINY_CRYPTO_TLV_WALK_PROFILES=der+ber` restricts whole-tree traversal to those encodings.
+`all-enabled` follows the base TLV, BER, and stream switches. `none` removes that public operation.
+Calling a retained operation with an excluded encoding returns `TC_TLV_UNSUPPORTED`.
+
 `TC_TLV_read` reads one definite-length object and leaves its children unchecked.
 `TC_TLV_read_tree` also checks constructed boundaries and handles indefinite BER lengths. Both stop
 before the next sibling and return spans into the input, which follow the

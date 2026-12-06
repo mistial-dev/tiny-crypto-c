@@ -4,6 +4,17 @@
 #define TC_TLV_INTERNAL_H_
 #include <tiny_crypto/tlv.h>
 #include <string.h>
+
+/* Typed readers keep their framing providers when the generic API is off. */
+#define TC_TLV_NEEDS_CURSOR                                                                        \
+  (TC_TLV_CURSOR_PROFILES || TC_ENABLE_DER || TC_ENABLE_PIV_COMMAND || TC_ENABLE_PIV_CHUID ||      \
+   TC_ENABLE_PIV_OBJECTS || TC_ENABLE_TWIC_TPK)
+#define TC_TLV_NEEDS_WALK                                                                          \
+  (TC_TLV_WALK_PROFILES || TC_ENABLE_X509 || TC_ENABLE_EAC_CVC || TC_ENABLE_PIV_COMMAND ||         \
+   TC_ENABLE_TRUST_ANCHOR_FORMAT || TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS)
+#define TC_TLV_NEEDS_TREE (TC_TLV_TREE_PROFILES || TC_ENABLE_DER)
+#define TC_TLV_HAS_STREAM (TC_TLV_ENABLE_STREAM && TC_TLV_STREAM_PROFILES)
+
 typedef struct {
   uint64_t length;
   uint32_t number;
@@ -20,6 +31,15 @@ TC_TLV_result tc_tlv_header_parse(const uint8_t* data, size_t length, TC_TLV_pro
                                   size_t max_value, TC_TLV_header* out);
 TC_TLV_result tc_tlv_config(TC_TLV_profile profile, const TC_TLV_limits* limits);
 int tc_tlv_padding(TC_TLV_profile profile, uint8_t byte);
+
+static inline TC_TLV_result tc_tlv_public_profile(TC_TLV_profile profile, unsigned mask)
+{
+  if (mask == TC_TLV_PROFILES_ALL_ENABLED)
+    return TC_TLV_OK;
+  if (profile < TC_TLV_DER || profile > TC_TLV_ISO7816_PAD_ZERO_FF)
+    return TC_TLV_ARGUMENT;
+  return (mask & (1u << profile)) ? TC_TLV_OK : TC_TLV_UNSUPPORTED;
+}
 
 /* Validated header, element and sibling access shared by typed parsers. */
 TC_TLV_result tc_tlv_read_header(TC_bytes input, TC_TLV_profile profile,

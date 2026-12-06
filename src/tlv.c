@@ -131,6 +131,7 @@ TC_TLV_result tc_tlv_header_parse(const uint8_t* data, size_t length, TC_TLV_pro
   return TC_TLV_OK;
 }
 
+#if TC_TLV_HEADER_PROFILES || TC_TLV_READ_PROFILES || TC_TLV_NEEDS_CURSOR || TC_TLV_NEEDS_TREE
 TC_TLV_result tc_tlv_read_header(TC_bytes input, TC_TLV_profile profile,
                                  const TC_TLV_limits* limits, TC_TLV_header* out)
 {
@@ -143,7 +144,9 @@ TC_TLV_result tc_tlv_read_header(TC_bytes input, TC_TLV_profile profile,
     return TC_TLV_LIMIT;
   return tc_tlv_header_parse(input.data, input.length, profile, limits->max_value, out);
 }
+#endif
 
+#if TC_TLV_READ_PROFILES || TC_TLV_NEEDS_CURSOR
 TC_TLV_result tc_tlv_read_definite(TC_bytes input, TC_TLV_profile profile,
                                    const TC_TLV_limits* limits, TC_TLV_element* out)
 {
@@ -167,7 +170,9 @@ TC_TLV_result tc_tlv_read_definite(TC_bytes input, TC_TLV_profile profile,
   *out = e;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_TLV_NEEDS_CURSOR
 TC_TLV_result tc_tlv_reader_init(TC_TLV_reader* reader, TC_bytes input, TC_TLV_profile profile,
                                  const TC_TLV_limits* limits)
 {
@@ -250,33 +255,57 @@ TC_TLV_result tc_tlv_next(TC_TLV_reader* reader, TC_TLV_element* out)
   *out = e;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_TLV_HEADER_PROFILES
 TC_TLV_result TC_TLV_header_read(TC_bytes input, TC_TLV_profile profile,
                                  const TC_TLV_limits* limits, TC_TLV_header* out)
 {
-  return tc_tlv_read_header(input, profile, limits, out);
+  TC_TLV_result result = tc_tlv_public_profile(profile, TC_TLV_HEADER_PROFILES);
+  return result == TC_TLV_OK ? tc_tlv_read_header(input, profile, limits, out) : result;
 }
+#endif
 
+#if TC_TLV_READ_PROFILES
 TC_TLV_result TC_TLV_read(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
                           TC_TLV_element* out)
 {
-  return tc_tlv_read_definite(input, profile, limits, out);
+  TC_TLV_result result = tc_tlv_public_profile(profile, TC_TLV_READ_PROFILES);
+  return result == TC_TLV_OK ? tc_tlv_read_definite(input, profile, limits, out) : result;
 }
+#endif
 
+#if TC_TLV_CURSOR_PROFILES
 TC_TLV_result TC_TLV_reader_init(TC_TLV_reader* reader, TC_bytes input, TC_TLV_profile profile,
                                  const TC_TLV_limits* limits)
 {
-  return tc_tlv_reader_init(reader, input, profile, limits);
+  TC_TLV_result result = tc_tlv_public_profile(profile, TC_TLV_CURSOR_PROFILES);
+  return result == TC_TLV_OK ? tc_tlv_reader_init(reader, input, profile, limits) : result;
 }
 
 TC_TLV_result TC_TLV_reader_child(TC_TLV_reader* child, const TC_TLV_reader* parent,
                                   const TC_TLV_element* element)
 {
+#if TC_TLV_CURSOR_PROFILES != TC_TLV_PROFILES_ALL_ENABLED
+  if (parent) {
+    TC_TLV_result result = tc_tlv_public_profile(parent->profile, TC_TLV_CURSOR_PROFILES);
+    if (result != TC_TLV_OK)
+      return result;
+  }
+#endif
   return tc_tlv_reader_child(child, parent, element);
 }
 
 TC_TLV_result TC_TLV_next(TC_TLV_reader* reader, TC_TLV_element* out)
 {
+#if TC_TLV_CURSOR_PROFILES != TC_TLV_PROFILES_ALL_ENABLED
+  if (reader) {
+    TC_TLV_result result = tc_tlv_public_profile(reader->profile, TC_TLV_CURSOR_PROFILES);
+    if (result != TC_TLV_OK)
+      return result;
+  }
+#endif
   return tc_tlv_next(reader, out);
 }
+#endif
 #endif

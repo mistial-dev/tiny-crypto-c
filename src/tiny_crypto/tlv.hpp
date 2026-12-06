@@ -12,7 +12,7 @@
 
 #include <tiny_crypto/common.hpp>
 #include <tiny_crypto/tlv.h>
-#if TC_ENABLE_TLV
+#if TC_ENABLE_TLV && TC_TLV_CURSOR_PROFILES
 
 namespace tiny_crypto {
 /* This wrapper owns the cursor. The caller owns the bytes it reads. Explicit init
