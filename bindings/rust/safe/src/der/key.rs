@@ -17,47 +17,17 @@ use super::{decode, ffi, Error};
 use crate::borrowed_span;
 
 #[cfg(any(
-    tc_capability = "der-algorithm-identifier",
-    tc_capability = "der-subject-public-key",
     tc_capability = "der-private-key-info",
     tc_capability = "der-rsa-key-read"
 ))]
-fn optional_span(input: &[u8], value: ffi::TC_bytes) -> Result<Option<&[u8]>, Error> {
-    if value.data.is_null() && value.length == 0 {
-        return Ok(None);
-    }
-    borrowed_span(input, value).map(Some)
-}
-
+use crate::der_algorithm::optional_span;
 #[cfg(any(
     tc_capability = "der-algorithm-identifier",
     tc_capability = "der-subject-public-key",
     tc_capability = "der-private-key-info",
     tc_capability = "der-rsa-key-read"
 ))]
-/// The borrowed DER contents of an AlgorithmIdentifier.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct AlgorithmIdentifier<'input> {
-    /// The OBJECT IDENTIFIER's encoded arcs.
-    pub oid: &'input [u8],
-    /// The complete parameter element, including its tag and length, if present.
-    pub parameters: Option<&'input [u8]>,
-}
-
-#[cfg(any(
-    tc_capability = "der-algorithm-identifier",
-    tc_capability = "der-subject-public-key",
-    tc_capability = "der-private-key-info",
-    tc_capability = "der-rsa-key-read"
-))]
-impl<'input> AlgorithmIdentifier<'input> {
-    fn from_native(input: &'input [u8], algorithm: ffi::TC_DER_algorithm) -> Result<Self, Error> {
-        Ok(Self {
-            oid: borrowed_span(input, algorithm.oid)?,
-            parameters: optional_span(input, algorithm.parameters)?,
-        })
-    }
-}
+pub use crate::der_algorithm::AlgorithmIdentifier;
 
 #[cfg(tc_capability = "der-algorithm-identifier")]
 /// Read one AlgorithmIdentifier. Check its parameters against the OID before use.

@@ -425,6 +425,42 @@ switches = ["TC_ENABLE_TWIC_CCL"]
 cargo = false
 switches = ["TC_ENABLE_TWIC_CCL"]
 
+[capabilities.x509-public-key-rsa]
+cargo = false
+switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-public-key-rsa-pss]
+cargo = false
+switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-public-key-ec]
+cargo = false
+switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-public-key-dsa]
+cargo = false
+switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-public-key-ed25519]
+cargo = false
+switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-public-key-ed448]
+cargo = false
+switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-public-key-x25519]
+cargo = false
+switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-public-key-x448]
+cargo = false
+switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-public-key-unknown]
+cargo = false
+switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
 [capabilities.x509-time-check]
 cargo = false
 switches = ["TC_ENABLE_X509_TIME"]

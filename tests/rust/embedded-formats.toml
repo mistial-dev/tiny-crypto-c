@@ -23,4 +23,6 @@ select = [
     "twic-ccl-stream",
     "twic-ccl-snapshot",
     "x509-time-valid-at",
+    "x509-public-key-ec",
+    "x509-public-key-ed25519",
 ]

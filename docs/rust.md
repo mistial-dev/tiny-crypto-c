@@ -516,6 +516,17 @@ directly work in lookup-only and check-only builds. Pass `Limits`,
 `Frames<N>`, and `WorkBudget` to bound processing. Authenticate the CMS
 and associate group numbers with the correct bytes before using a match.
 
+### X.509 public keys
+
+Select `x509-public-key-ec` to read EC SubjectPublicKeyInfo with
+`x509::read_public_key`. Other choices are `x509-public-key-rsa`,
+`x509-public-key-rsa-pss`, `x509-public-key-dsa`, and the Ed25519,
+Ed448, X25519 and X448 variants of the same selector. Add
+`x509-public-key-unknown` to retain unknown algorithm identifiers.
+The reader borrows the encoding and rejects excluded key types.
+For EC, it checks point encoding and size for known curves. A separate
+key validation operation checks curve membership.
+
 ### X.509 calendar operations
 
 `x509::UtcTime::new` validates Gregorian UTC fields. Select

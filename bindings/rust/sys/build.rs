@@ -379,6 +379,10 @@ fn main() {
         .filter_map(|id| id.strip_prefix("lds-"))
         .map(|name| name.strip_prefix("hash-check-").unwrap_or(name))
         .partition(|name| name.starts_with("sha"));
+    let x509_key_types: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("x509-public-key-"))
+        .collect();
     let x509_time_operations: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-time-"))
@@ -671,6 +675,7 @@ fn main() {
     for (option, selections) in [
         ("TINY_CRYPTO_PIV_COMMAND_OPERATIONS", &piv_commands),
         ("TINY_CRYPTO_X509_TIME_OPERATIONS", &x509_time_operations),
+        ("TINY_CRYPTO_X509_PUBLIC_KEY_TYPES", &x509_key_types),
         ("TINY_CRYPTO_TWIC_CCL_OPERATIONS", &ccl_operations),
         ("TINY_CRYPTO_LDS_OPERATIONS", &lds_operations),
         ("TINY_CRYPTO_LDS_HASH_CHECK_ALGORITHMS", &lds_hashes),
@@ -815,7 +820,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_(select|link_info_get|link_status)")
         .allowlist_type("TC_PIV_(link|object_form)|tc_rust_piv_sizes")
         .allowlist_function("TC_TWIC_CCL_.*|tc_twic_ccl_index_from_memory")
-        .allowlist_function("TC_X509_(time_(to_unix|compare|check)|valid_at)|tc_x509_time_(check|window)")
+        .allowlist_function("TC_X509_(time_(to_unix|compare|check)|valid_at|subject_public_key)|tc_x509_time_(check|window)")
         .allowlist_var("TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE")
         .opaque_type("TC_PIV_link")
         .allowlist_type("TC_APDU_channel")
@@ -869,6 +874,7 @@ enum tc_rust_rsa_oaep_words {
             "piv_commands": piv_commands,
             "ccl_operations": ccl_operations,
             "x509_time_operations": x509_time_operations,
+            "x509_key_types": x509_key_types,
             "native_layouts": layouts,
             "limits": limits,
         }),
