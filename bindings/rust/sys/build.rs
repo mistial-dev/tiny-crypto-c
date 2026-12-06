@@ -872,7 +872,8 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_(AAMVA_(field|subfile)_find|FASCN_(read|write)|TWIC_(uuid_(read|write|match)|tpk_read|object_(encrypt|decrypt)))")
         .allowlist_function("TC_X509_signature_verify(_message|_digest)?|TC_X509_native_provider|tc_x509_read")
         .allowlist_function("TC_X509_(trust_anchor_(list_init|next)|store_anchor_from_certificate)")
-        .allowlist_function("TC_X509_path_(validate(_with_anchor)?|workspace_(alignment|size|init))")
+        .allowlist_function("TC_X509_path_(build|validate(_with_anchor)?|workspace_(alignment|size|init))")
+        .allowlist_function("TC_X509_store_array_source")
         .allowlist_type("TC_X509_path_storage")
         .opaque_type("TC_X509_path_storage")
         .allowlist_var("TC_X509_(ANCHOR_(REPLACED_[A-Z_]+|USAGE_CRL_SIGN)|PATH_(REQUIRE_EXPLICIT_POLICY|INHIBIT_MAPPING|INHIBIT_ANY_POLICY))")
@@ -1170,6 +1171,11 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_X509_path_workspace"
             | "TC_X509_path_options"
             | "TC_X509_path_report"
+            | "TC_X509_search_frame"
+            | "TC_X509_search_workspace"
+            | "TC_X509_search_report"
+            | "TC_X509_store_array"
+            | "TC_X509_store_source"
             | "TC_X509_policy_node"
             | "TC_X509_policy_edge"
             | "TC_X509_policy_expected"

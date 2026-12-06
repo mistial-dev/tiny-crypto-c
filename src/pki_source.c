@@ -3,7 +3,7 @@
  *
  * Guarded access to certificate store sources. */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_PATH_SEARCH
 #include "pki_source_internal.h"
 
 TC_TLV_result tc_pki_record_read(const tc_pki_record_source* source, size_t index, size_t* work,
@@ -119,6 +119,7 @@ TC_X509_store_source tc_pki_source_guard_bind(tc_pki_source_guard* guard)
   return guarded;
 }
 
+#if TC_ENABLE_X509_PATH
 static TC_TLV_result tc_pki_anchor_candidate(void* context, size_t index, size_t* work,
                                              TC_bytes* out)
 {
@@ -176,4 +177,5 @@ TC_TLV_result tc_pki_source_status_anchor(void* context, size_t index, size_t* w
     *guard->failed = 1;
   return result;
 }
+#endif
 #endif

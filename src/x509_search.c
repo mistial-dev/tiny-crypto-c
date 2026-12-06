@@ -2,8 +2,9 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509_path.h>
 #include "tlv_internal.h"
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_PATH_SEARCH
 #include "pki_internal.h"
+#include "pki_names_internal.h"
 #include "x509_path_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_source_internal.h"
@@ -123,7 +124,7 @@ TC_X509_path_status tc_x509_path_search_source(TC_bytes target, const TC_X509_st
       }
       if (!trust.trust.name.data || !trust.trust.name.length)
         return TC_X509_PATH_ERROR;
-      parsed = TC_X509_name_equal(frame->issuer, trust.trust.name, &options->parsing,
+      parsed = tc_x509_name_equal(frame->issuer, trust.trust.name, &options->parsing,
                                   &validation->names, work, &equal);
       if (parsed != TC_TLV_OK) {
         if (parsed == TC_TLV_ARGUMENT)
@@ -171,7 +172,7 @@ TC_X509_path_status tc_x509_path_search_source(TC_bytes target, const TC_X509_st
       if (i != depth)
         continue;
       if (search_subject(candidate, &options->parsing, &subject) == TC_TLV_OK) {
-        parsed = TC_X509_name_equal(frame->issuer, subject, &options->parsing, &validation->names,
+        parsed = tc_x509_name_equal(frame->issuer, subject, &options->parsing, &validation->names,
                                     work, &equal);
         if (parsed != TC_TLV_OK) {
           if (parsed == TC_TLV_ARGUMENT)
@@ -191,7 +192,7 @@ TC_X509_path_status tc_x509_path_search_source(TC_bytes target, const TC_X509_st
         continue;
       }
       if (!subject_checked) {
-        parsed = TC_X509_name_equal(frame->issuer, certificate.subject, &options->parsing,
+        parsed = tc_x509_name_equal(frame->issuer, certificate.subject, &options->parsing,
                                     &validation->names, work, &equal);
         if (parsed != TC_TLV_OK) {
           if (parsed == TC_TLV_ARGUMENT)

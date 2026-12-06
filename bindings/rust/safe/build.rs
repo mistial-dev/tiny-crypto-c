@@ -117,6 +117,11 @@ fn write_rsa_padding_profiles(selected: &str, scheme: &str) -> BTreeSet<&'static
 }
 
 fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-env-changed=TINY_CRYPTO_CONFIG");
+    if let Some(profile) = env::var_os("TINY_CRYPTO_CONFIG") {
+        println!("cargo:rerun-if-changed={}", PathBuf::from(profile).display());
+    }
     let supported = metadata("SUPPORTED");
     let values = supported
         .split(',')
@@ -175,7 +180,7 @@ fn main() {
     let key_challenge = enabled("key-challenge-ecdsa");
     let native_message = enabled("x509-signature-native-message");
     let native_digest = enabled("x509-signature-native-digest");
-    let path_validation = enabled("x509-path-validate");
+    let path_validation = enabled("x509-path-validate") || enabled("x509-path-discover");
     for (condition, active) in [
         (
             "tc_x509_callback",

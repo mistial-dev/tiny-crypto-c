@@ -1,22 +1,32 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Validate an explicitly ordered certificate chain against one configured anchor.
 //!
-//! Supply the anchor-issued certificate first and the target last. Keep the
-//! anchor outside the chain. Path discovery and revocation are separate steps.
+//! Validation takes the anchor-issued certificate first and the target last.
+//! Discovery searches caller-owned candidates for that order. Check revocation
+//! separately.
 
 use super::cursor::read_native;
-use super::signature::with_signature_budget;
-use super::trust_anchor::TrustAnchor;
-use super::{AlgorithmIdentifier, MessagePart, PublicKey, SignatureBudget, SignedMessage, UtcTime};
+#[cfg(tc_capability = "x509-path-validate")]
+use super::{
+    signature::with_signature_budget, trust_anchor::TrustAnchor, AlgorithmIdentifier, MessagePart,
+    SignatureBudget, SignedMessage,
+};
+use super::{PublicKey, UtcTime};
+#[cfg(tc_capability = "x509-path-validate")]
+use crate::borrowed_span;
 use crate::byte_part::BytePart;
 use crate::tlv::Limits;
-use crate::{borrowed_span, span, Error};
+use crate::{span, Error};
 use core::{
-    ffi::c_void,
     mem::{size_of, MaybeUninit},
     slice,
 };
 use tiny_crypto_c_sys as sys;
+
+#[cfg(tc_capability = "x509-path-discover")]
+mod discover;
+#[cfg(tc_capability = "x509-path-discover")]
+pub use discover::{discover, AnchorRecord, CandidateSource, DiscoveredPath, SearchWorkspace};
 
 pub use crate::byte_part::BytePart as CertificateDer;
 pub use crate::byte_part::BytePart as PolicyOid;
@@ -143,6 +153,32 @@ impl PathOptions<'_> {
             eku_target_only: false,
         }
     }
+
+    fn native(&self, signatures: sys::TC_X509_signature_provider) -> sys::TC_X509_path_options {
+        sys::TC_X509_path_options {
+            at: self.at.native(),
+            clock_skew_seconds: self.clock_skew_seconds,
+            parsing: self.parsing.into(),
+            max_certificates: self.max_certificates,
+            max_input: self.max_input,
+            max_work: self.max_work,
+            signatures,
+            initial_policies: BytePart::native_parts(self.initial_policies),
+            initial_policy_count: self.initial_policies.len(),
+            anchor_names: sys::TC_X509_name_constraints {
+                permitted: span(&[]),
+                excluded: span(&[]),
+            },
+            purpose: span(self.required_eku.unwrap_or_default()),
+            key_usage: self.required_key_usage.unwrap_or_default(),
+            flags: (u32::from(self.required_key_usage.is_some())
+                * sys::TC_X509_PATH_REQUIRE_KEY_USAGE)
+                | (u32::from(self.required_eku.is_some())
+                    * sys::TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE)
+                | (u32::from(self.inhibit_any_eku) * sys::TC_X509_PATH_INHIBIT_ANY_PURPOSE)
+                | (u32::from(self.eku_target_only) * sys::TC_X509_PATH_PURPOSE_TARGET_ONLY),
+        }
+    }
 }
 
 /// The target key, work charged by validation, and the resulting valid policies.
@@ -163,6 +199,7 @@ impl<'a> ValidPath<'a, '_> {
     }
 }
 
+#[cfg(tc_capability = "x509-path-validate")]
 struct Provider<'a, F> {
     chain: &'a [CertificateDer<'a>],
     anchor_key: PublicKey<'a>,
@@ -170,8 +207,9 @@ struct Provider<'a, F> {
     verify: F,
 }
 
+#[cfg(tc_capability = "x509-path-validate")]
 unsafe extern "C" fn verify_certificate<F>(
-    context: *mut c_void,
+    context: *mut core::ffi::c_void,
     message: *const sys::TC_bytes,
     count: usize,
     algorithm: *const sys::TC_DER_algorithm,
@@ -220,6 +258,7 @@ where
 /// The verifier must check the signature under the provided issuer key and
 /// algorithm before returning success. An accepted path borrows the chain,
 /// policies and workspace until the result is dropped.
+#[cfg(tc_capability = "x509-path-validate")]
 pub fn validate<'a, 'scratch, F>(
     chain: &'a [CertificateDer<'a>],
     anchor: TrustAnchor<'a>,
@@ -236,33 +275,11 @@ where
         index: 0,
         verify,
     };
-    let native_options = sys::TC_X509_path_options {
-        at: options.at.native(),
-        clock_skew_seconds: options.clock_skew_seconds,
-        parsing: options.parsing.into(),
-        max_certificates: options.max_certificates,
-        max_input: options.max_input,
-        max_work: options.max_work,
-        signatures: sys::TC_X509_signature_provider {
-            verify: Some(verify_certificate::<F>),
-            verify_digest: None,
-            context: (&mut provider as *mut Provider<'_, F>).cast(),
-        },
-        initial_policies: BytePart::native_parts(options.initial_policies),
-        initial_policy_count: options.initial_policies.len(),
-        anchor_names: sys::TC_X509_name_constraints {
-            permitted: span(&[]),
-            excluded: span(&[]),
-        },
-        purpose: span(options.required_eku.unwrap_or_default()),
-        key_usage: options.required_key_usage.unwrap_or_default(),
-        flags: (u32::from(options.required_key_usage.is_some())
-            * sys::TC_X509_PATH_REQUIRE_KEY_USAGE)
-            | (u32::from(options.required_eku.is_some())
-                * sys::TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE)
-            | (u32::from(options.inhibit_any_eku) * sys::TC_X509_PATH_INHIBIT_ANY_PURPOSE)
-            | (u32::from(options.eku_target_only) * sys::TC_X509_PATH_PURPOSE_TARGET_ONLY),
-    };
+    let native_options = options.native(sys::TC_X509_signature_provider {
+        verify: Some(verify_certificate::<F>),
+        verify_digest: None,
+        context: (&mut provider as *mut Provider<'_, F>).cast(),
+    });
     let report: sys::TC_X509_path_report = read_native(|out| unsafe {
         sys::TC_X509_path_validate_with_anchor(
             BytePart::native_parts(chain),
@@ -273,6 +290,15 @@ where
             out,
         )
     })?;
+    let target = chain.last().ok_or(Error::NativeFailure)?.as_bytes();
+    valid_report(target, report, workspace)
+}
+
+fn valid_report<'a, 'scratch>(
+    target: &'a [u8],
+    report: sys::TC_X509_path_report,
+    workspace: &'scratch PathWorkspace<'_>,
+) -> Result<ValidPath<'a, 'scratch>, Error> {
     let policies = if report.policy_count == 0 {
         &[]
     } else {
@@ -284,7 +310,6 @@ where
         // Successful validation initializes exactly policy_count entries.
         unsafe { slice::from_raw_parts(report.policies, report.policy_count) }
     };
-    let target = chain.last().ok_or(Error::NativeFailure)?.as_bytes();
     Ok(ValidPath {
         public_key: PublicKey::from_native(target, report.public_key)?,
         work_used: report.work_used,

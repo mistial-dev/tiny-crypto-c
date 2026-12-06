@@ -4,7 +4,8 @@
  * path discovery from a certificate store.
  * Standards: RFC 5280 section 6, RFC 5937.
  * TC_ENABLE_X509_PATH_VALIDATE builds explicit path validation.
- * TC_ENABLE_X509_PATH also builds discovery and stores.
+ * TC_ENABLE_X509_PATH_DISCOVER builds discovery with a caller-owned source.
+ * TC_ENABLE_X509_PATH builds discovery, explicit validation and stores.
  * Limitations: every intermediate must be a v3 certificate with
  * basicConstraints cA TRUE, and with keyCertSign when keyUsage is present.
  * RFC 5280 section 6.1.4(k) lets a relying party establish CA status of v1
@@ -223,7 +224,7 @@ typedef struct {
   TC_X509_path_report validation;
 } TC_X509_search_report;
 
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_PATH_SEARCH
 /* Construct and validate a path from target to an explicit source anchor
  * (RFC 5280 section 6.1, with discovery as in RFC 4158). Candidates come only
  * from source. The depth-first search compares issuer and subject Names,
@@ -261,7 +262,7 @@ TC_X509_path_status TC_X509_path_build(TC_bytes target, const TC_X509_store_sour
                                        TC_X509_search_report* out);
 #endif
 
-#if TC_X509_NEEDS_PATH
+#if TC_ENABLE_X509_PATH || TC_ENABLE_X509_PATH_VALIDATE
 /* Validate an ordered chain against one trust anchor (RFC 5280 section
  * 6.1): anchor-issued certificate first and target last, with the anchor
  * excluded. Checks signatures, validity at options.at widened by

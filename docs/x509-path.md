@@ -6,7 +6,9 @@
 
 Include `<tiny_crypto/x509_path.h>` and enable `TINY_CRYPTO_ENABLE_X509_PATH_VALIDATE`
 to validate an ordered certificate path against an explicit trust anchor.
-Enable `TINY_CRYPTO_ENABLE_X509_PATH` for path discovery and certificate stores.
+Enable `TINY_CRYPTO_ENABLE_X509_PATH_DISCOVER` to discover and validate a path from a
+caller-owned source. The `TINY_CRYPTO_ENABLE_X509_PATH` bundle includes discovery, ordered
+validation and snapshot stores.
 Related steps have their own guides:
 
 - [Certificate store](x509-store.md): path discovery with `TC_X509_path_build`.

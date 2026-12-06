@@ -64,4 +64,20 @@ impl<'input> AlgorithmIdentifier<'input> {
             parameters: optional_span(input, algorithm.parameters)?,
         })
     }
+
+    #[cfg(tc_capability = "x509-path-discover")]
+    pub(crate) fn from_native_spans(
+        algorithm: ffi::TC_DER_algorithm,
+        lend: impl Fn(ffi::TC_bytes) -> Result<&'input [u8], Error>,
+    ) -> Result<Self, Error> {
+        let parameters = algorithm.parameters;
+        Ok(Self {
+            oid: lend(algorithm.oid)?,
+            parameters: if parameters.data.is_null() && parameters.length == 0 {
+                None
+            } else {
+                Some(lend(parameters)?)
+            },
+        })
+    }
 }

@@ -589,6 +589,10 @@ switches = ["TC_ENABLE_CMS_SIGNERS_BER", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_T
 cargo = false
 switches = ["TC_ENABLE_X509_PATH_VALIDATE", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
+[capabilities.x509-path-discover]
+cargo = false
+switches = ["TC_ENABLE_X509_PATH_DISCOVER", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
 [capabilities.key-challenge-ecdsa]
 cargo = false
 switches = ["TC_ENABLE_KEY_CHALLENGE"]

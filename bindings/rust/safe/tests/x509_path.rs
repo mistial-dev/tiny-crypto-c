@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![cfg(tc_x509_path)]
+#[cfg(tc_capability = "x509-path-validate")]
+use tiny_crypto_rust::x509::path::validate;
+#[cfg(tc_capability = "x509-path-discover")]
+use tiny_crypto_rust::x509::path::{discover, AnchorRecord, CandidateSource, SearchWorkspace};
 use tiny_crypto_rust::{
     tlv::Limits,
     x509::{
-        path::{validate, CertificateDer, PathCapacity, PathOptions, PathStorage, PathWorkspace},
+        path::{CertificateDer, PathCapacity, PathOptions, PathStorage, PathWorkspace},
         trust_anchor::TrustAnchor,
         AlgorithmIdentifier, PublicKey, PublicKeyKind, UtcTime,
     },
@@ -40,15 +44,15 @@ fn der(tag: u8, value: &[u8]) -> Vec<u8> {
     output
 }
 
-#[test]
-fn explicit_path_checks_the_requested_chain_and_verifier() {
+const SIGNATURE_OID: &[u8] = b"\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0b";
+
+fn anchor_fixture() -> (Vec<u8>, Vec<u8>, TrustAnchor<'static>) {
     // Same placeholder RSA key and certificate shape as the native anchor fixture.
     let name = b"\x30\x0c\x31\x0a\x30\x08\x06\x03\x55\x04\x03\x0c\x01A";
     let rsa = b"\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01";
-    let sha256_with_rsa = b"\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0b";
     let signature_algorithm = der(
         0x30,
-        &[der(6, sha256_with_rsa).as_slice(), b"\x05\x00"].concat(),
+        &[der(6, SIGNATURE_OID).as_slice(), b"\x05\x00"].concat(),
     );
     let key = b"\x30\x07\x02\x02\x0c\xa1\x02\x01\x11";
     let spki_algorithm = der(0x30, &[der(6, rsa).as_slice(), b"\x05\x00"].concat());
@@ -77,7 +81,6 @@ fn explicit_path_checks_the_requested_chain_and_verifier() {
         0x30,
         &[tbs.as_slice(), &signature_algorithm, b"\x03\x02\x00\x01"].concat(),
     );
-    let chain = [CertificateDer::new(&target)];
     let issuer = PublicKey {
         algorithm: AlgorithmIdentifier {
             oid: rsa,
@@ -91,7 +94,15 @@ fn explicit_path_checks_the_requested_chain_and_verifier() {
         encoded_key: key,
         bits: core::num::NonZeroU32::new(12),
     };
-    let anchor = TrustAnchor::new(name, issuer);
+    (target, tbs, TrustAnchor::new(name, issuer))
+}
+
+#[cfg(tc_capability = "x509-path-validate")]
+#[test]
+fn explicit_path_checks_the_requested_chain_and_verifier() {
+    let (target, tbs, anchor) = anchor_fixture();
+    let issuer = anchor.public_key;
+    let chain = [CertificateDer::new(&target)];
     let mut options = PathOptions::new(
         UtcTime::new(2026, 1, 1, 0, 0, 0).unwrap(),
         LIMITS,
@@ -110,7 +121,7 @@ fn explicit_path_checks_the_requested_chain_and_verifier() {
         &mut workspace,
         |signed, supplied, budget| {
             assert_eq!(signed.parts[0].as_bytes(), tbs);
-            assert_eq!(signed.algorithm.oid, sha256_with_rsa);
+            assert_eq!(signed.algorithm.oid, SIGNATURE_OID);
             assert_eq!(signed.signature, [1]);
             assert_eq!(*supplied, issuer);
             budget.charge(5)
@@ -181,6 +192,7 @@ fn twic_fixture_uses_the_native_signature_provider() {
     let mut workspace = PathWorkspace::new(CAPACITY, &mut arena).unwrap();
     let mut provider = NativeVerifier::default();
     let chain = [CertificateDer::new(&issuer), CertificateDer::new(&card)];
+    #[cfg(tc_capability = "x509-path-validate")]
     let report = validate(
         &chain,
         anchor,
@@ -189,16 +201,120 @@ fn twic_fixture_uses_the_native_signature_provider() {
         |message, key, work| provider.verify_message(message, key, work),
     )
     .unwrap();
-    assert!(matches!(report.public_key.kind, PublicKeyKind::Rsa { .. }));
-    let reversed = [CertificateDer::new(&card), CertificateDer::new(&issuer)];
-    assert!(matches!(
-        validate(
-            &reversed,
-            anchor,
+    #[cfg(tc_capability = "x509-path-validate")]
+    {
+        assert!(matches!(report.public_key.kind, PublicKeyKind::Rsa { .. }));
+        let reversed = [CertificateDer::new(&card), CertificateDer::new(&issuer)];
+        assert!(matches!(
+            validate(
+                &reversed,
+                anchor,
+                &options,
+                &mut workspace,
+                |message, key, work| provider.verify_message(message, key, work)
+            ),
+            Err(Error::Invalid)
+        ));
+    }
+    #[cfg(tc_capability = "x509-path-discover")]
+    {
+        let anchors = [AnchorRecord::new(anchor)];
+        let mut search = SearchWorkspace::<2>::new();
+        let report = discover(
+            &card,
+            CandidateSource {
+                candidates: &chain[..1],
+                anchors: &anchors,
+            },
             &options,
             &mut workspace,
-            |message, key, work| provider.verify_message(message, key, work)
+            &mut search,
+            |message, key, work| provider.verify_message(message, key, work),
+        )
+        .unwrap();
+        assert_eq!(report.anchor_index, 0);
+        assert_eq!(
+            report.certificates().collect::<Vec<_>>(),
+            [&issuer[..], &card[..]]
+        );
+        assert!(matches!(
+            report.validation.public_key.kind,
+            PublicKeyKind::Rsa { .. }
+        ));
+    }
+}
+
+#[cfg(tc_capability = "x509-path-discover")]
+#[test]
+fn discovers_an_anchor_after_a_failed_branch() {
+    let (target, tbs, anchor) = anchor_fixture();
+    let mut wrong = anchor;
+    wrong.public_key.bits = core::num::NonZeroU32::new(13);
+    let anchors = [AnchorRecord::new(wrong), AnchorRecord::new(anchor)];
+    let candidates = [CertificateDer::new(&target)];
+    let source = || CandidateSource {
+        candidates: &candidates,
+        anchors: &anchors,
+    };
+    let mut options = PathOptions::new(
+        UtcTime::new(2026, 1, 1, 0, 0, 0).unwrap(),
+        LIMITS,
+        2,
+        8192,
+        100_000,
+    );
+    let mut arena: Vec<_> = (0..CAPACITY.storage_len().unwrap())
+        .map(|_| PathStorage::new())
+        .collect();
+    let mut validation = PathWorkspace::new(CAPACITY, &mut arena).unwrap();
+    let mut search = SearchWorkspace::<4>::new();
+    let mut attempts = 0;
+    let path = discover(
+        &target,
+        source(),
+        &options,
+        &mut validation,
+        &mut search,
+        |signed, key, work| {
+            attempts += 1;
+            assert_eq!(signed.parts[0].as_bytes(), tbs);
+            assert_eq!(signed.algorithm.oid, SIGNATURE_OID);
+            assert_eq!(signed.signature, [1]);
+            work.charge(5)?;
+            if *key == anchor.public_key {
+                Ok(())
+            } else {
+                Err(Error::Invalid)
+            }
+        },
+    )
+    .unwrap();
+    assert_eq!(attempts, 2);
+    assert_eq!(path.anchor_index, 1);
+    assert_eq!(path.certificates().collect::<Vec<_>>(), [&target[..]]);
+    assert_eq!(path.validation.public_key, anchor.public_key);
+    assert!(path.validation.work_used > 10);
+    assert!(matches!(
+        discover(
+            &target,
+            source(),
+            &options,
+            &mut validation,
+            &mut search,
+            |_, _, _| Err(Error::NativeFailure)
         ),
-        Err(Error::Invalid)
+        Err(Error::NativeFailure)
+    ));
+    options.max_work = 1;
+    assert!(matches!(
+        discover(
+            &target,
+            source(),
+            &options,
+            &mut validation,
+            &mut search,
+            |_, _, _| Ok(())
+        ),
+        Err(Error::Limit)
     ));
 }

@@ -942,6 +942,7 @@ TC_X509_path_status tc_x509_path_validate_anchor(const TC_bytes* chain, size_t c
   return status;
 }
 
+#if TC_ENABLE_X509_PATH || TC_ENABLE_X509_PATH_VALIDATE
 TC_X509_path_status tc_x509_path_validate_budget(const TC_bytes* chain, size_t count,
                                                  const TC_X509_trust_anchor* anchor,
                                                  const TC_X509_path_options* options,
@@ -980,4 +981,5 @@ TC_X509_path_status TC_X509_path_validate(const TC_bytes* chain, size_t count,
   work = options->max_work;
   return tc_x509_path_validate_budget(chain, count, anchor, options, workspace, &work, out);
 }
+#endif
 #endif

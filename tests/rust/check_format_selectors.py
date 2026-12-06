@@ -192,11 +192,13 @@ def expected_symbols(family, selector):
             return COMMON | {"TC_X509_store_anchor_from_certificate"}
         return COMMON | {"TC_X509_trust_anchor_list_init", "TC_X509_trust_anchor_next"}
     if family == "x509_path":
-        return COMMON | {
-            "TC_X509_path_validate", "TC_X509_path_validate_with_anchor",
+        workspace = {
             "TC_X509_path_workspace_alignment", "TC_X509_path_workspace_size",
             "TC_X509_path_workspace_init",
         }
+        if selector == "x509-path-discover":
+            return COMMON | workspace | {"TC_X509_path_build", "TC_X509_store_array_source"}
+        return COMMON | workspace | {"TC_X509_path_validate", "TC_X509_path_validate_with_anchor"}
     if family == "x509_key":
         return COMMON | {"TC_X509_subject_public_key"}
     if family == "x509_time":
@@ -257,7 +259,7 @@ def main():
                 family = "x509_ocsp_request"
             elif selector.startswith("x509-trust-anchor-"):
                 family = "x509_trust_anchor"
-            elif selector == "x509-path-validate":
+            elif selector in {"x509-path-validate", "x509-path-discover"}:
                 family = "x509_path"
             elif selector.startswith("x509-public-key-"):
                 family = "x509_key"
@@ -285,6 +287,7 @@ def main():
                 "piv-get-data", "piv-object-bit-group", "piv-object-security", "twic-ccl-snapshot",
                 "piv-object-certificate-sm-signer-decode", "x509-signature-certificate",
                 "x509-ocsp-read", "x509-ocsp-request", "cms-signers-der", "cms-signers-ber",
+                "x509-path-discover",
             }:
                 subprocess.run(
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
@@ -292,6 +295,11 @@ def main():
                 )
             symbols = archive_symbols("", profile)
             assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
+            if selector == "x509-path-discover":
+                unrelated = {"tc_snapshot_publish_commit", "tc_x509_path_validate_budget",
+                             "tc_hash_update", "tc_x509_crl_source_layout",
+                             "tc_pki_source_select_anchor", "tc_x509_ocsp_response_verify_path"}
+                assert_symbols(selector, symbols & unrelated, set())
             if family == "piv_catalog":
                 expected = {"tc_twic_catalog"} if selector.startswith("twic-") else set()
                 catalog_providers = {

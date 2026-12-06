@@ -671,7 +671,7 @@ bytes, names, extensions, and public-key data. The workspace can be reused
 while that view is live. Verify the signature, validity, trust path, and
 applicable revocation policy before relying on the certificate.
 
-### X.509 trust anchors and ordered paths
+### X.509 trust anchors and paths
 
 Choose `x509-trust-anchor-certificate`, `x509-trust-anchor-tbs-certificate`
 or `x509-trust-anchor-info` for the matching RFC 5914 representation.
@@ -683,6 +683,13 @@ trusted anchor. Supply the anchor-issued certificate first and the target
 last. Use `PathCapacity::storage_len` to size the caller-owned arena, then
 pass a signature verifier to `x509::path::validate`. Check revocation
 separately.
+
+Use `x509-path-discover` when the caller has an unordered pool of candidate
+certificates and locally trusted anchors. Wrap each anchor in an
+`AnchorRecord`, pass the two slices as a `CandidateSource`, and provide
+a `SearchWorkspace<N>` and validation arena to `x509::path::discover`.
+The verifier may see several candidate paths. The result borrows the source
+bytes and both workspaces and identifies which anchor accepted the path.
 [Path validation guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-path.md)
 
 ### X.509 certificate revocation lists

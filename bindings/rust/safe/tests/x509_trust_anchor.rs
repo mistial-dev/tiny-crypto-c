@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#![cfg(tc_x509_anchor)]
+#![cfg(tc_x509_anchor_read)]
 use tiny_crypto_rust::{
     tlv::Limits,
     x509::{trust_anchor, CertificateWorkspace, PublicKeyKind},

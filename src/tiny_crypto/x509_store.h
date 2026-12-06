@@ -111,7 +111,7 @@ typedef struct {
   TC_TLV_result (*candidate)(void* context, size_t index, size_t* work, TC_bytes* out);
   TC_TLV_result (*anchor)(void* context, size_t index, size_t* work, TC_X509_store_anchor* out);
 } TC_X509_store_source;
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_PATH_SEARCH
 /* Describe a TC_X509_store_array as a source. out->context points at array,
  * so keep the array and its records stable while the source is used. Each
  * record read charges one work unit. Charges no work itself.

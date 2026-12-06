@@ -104,15 +104,28 @@ pub fn read_public_key(der: &[u8]) -> Result<PublicKey<'_>, Error> {
 impl<'a> PublicKey<'a> {
     #[cfg(any(tc_x509_public_key, tc_x509_certificate, tc_x509_anchor))]
     pub(super) fn from_native(der: &'a [u8], key: sys::TC_X509_public_key) -> Result<Self, Error> {
+        Self::from_native_spans(
+            key,
+            |algorithm| AlgorithmIdentifier::from_native(der, algorithm),
+            |span| borrowed_span(der, span),
+        )
+    }
+
+    #[cfg(any(tc_x509_public_key, tc_x509_certificate, tc_x509_anchor))]
+    pub(super) fn from_native_spans(
+        key: sys::TC_X509_public_key,
+        decode_algorithm: impl FnOnce(sys::TC_DER_algorithm) -> Result<AlgorithmIdentifier<'a>, Error>,
+        lend: impl Fn(sys::TC_bytes) -> Result<&'a [u8], Error>,
+    ) -> Result<Self, Error> {
         let kind = match key.type_ {
             sys::TC_key_type_TC_KEY_RSA | sys::TC_key_type_TC_KEY_RSA_PSS => PublicKeyKind::Rsa {
-                modulus: borrowed_span(der, key.modulus)?,
-                exponent: borrowed_span(der, key.exponent)?,
+                modulus: lend(key.modulus)?,
+                exponent: lend(key.exponent)?,
                 pss_only: key.type_ == sys::TC_key_type_TC_KEY_RSA_PSS,
             },
             sys::TC_key_type_TC_KEY_EC => PublicKeyKind::Ec {
                 curve: NamedCurve::from_native(key.curve),
-                curve_oid: borrowed_span(der, key.curve_oid)?,
+                curve_oid: lend(key.curve_oid)?,
             },
             sys::TC_key_type_TC_KEY_DSA => PublicKeyKind::Dsa,
             sys::TC_key_type_TC_KEY_ED25519 => PublicKeyKind::Ed25519,
@@ -123,9 +136,9 @@ impl<'a> PublicKey<'a> {
             _ => return Err(Error::NativeFailure),
         };
         Ok(Self {
-            algorithm: AlgorithmIdentifier::from_native(der, key.algorithm)?,
+            algorithm: decode_algorithm(key.algorithm)?,
             kind,
-            encoded_key: borrowed_span(der, key.key)?,
+            encoded_key: lend(key.key)?,
             bits: NonZeroU32::new(key.bits),
         })
     }
