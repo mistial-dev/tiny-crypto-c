@@ -342,6 +342,18 @@ switches = ["TC_ENABLE_TWIC_OBJECT_CRYPTO", "TC_TWIC_OBJECT_ENCRYPT", "TC_ENABLE
 cargo = false
 switches = ["TC_ENABLE_TWIC_OBJECT_CRYPTO", "TC_TWIC_OBJECT_DECRYPT", "TC_ENABLE_AES"]
 
+[capabilities.piv-catalog]
+cargo = false
+switches = ["TC_PIV_ENABLE_CATALOG_TABLE"]
+
+[capabilities.twic-catalog-legacy]
+cargo = false
+switches = ["TC_PIV_ENABLE_TWIC_LEGACY_CATALOG"]
+
+[capabilities.twic-catalog-nexgen]
+cargo = false
+switches = ["TC_PIV_ENABLE_TWIC_NEXGEN_CATALOG"]
+
 [capabilities.piv-link-state]
 cargo = false
 piv_command = "link-state"

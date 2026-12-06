@@ -282,6 +282,13 @@ fn main() {
     .any(enabled);
     let piv_data = enabled("piv-get-data") || enabled("twic-get-data");
     let piv_status = enabled("piv-status") || enabled("twic-status");
+    let is_catalog = |name| {
+        matches!(
+            name,
+            "piv-catalog" | "twic-catalog-legacy" | "twic-catalog-nexgen"
+        )
+    };
+    let piv_catalog = capabilities.clone().any(is_catalog);
     let piv_verify = enabled("piv-verify-status") || enabled("piv-pin-verify");
     let piv_select = enabled("piv-select") || enabled("twic-select") || piv_data || piv_verify;
     let piv_link = enabled("piv-link-state") || piv_select;
@@ -329,9 +336,10 @@ fn main() {
     for (condition, active) in [
         (
             "tc_piv",
-            piv_link || piv_application || piv_status || piv_objects,
+            piv_link || piv_application || piv_status || piv_objects || piv_catalog,
         ),
         ("tc_piv_application", piv_application),
+        ("tc_piv_catalog", piv_catalog),
         ("tc_piv_data", piv_data),
         ("tc_piv_status", piv_status),
         ("tc_piv_verify", piv_verify),
@@ -541,7 +549,7 @@ fn main() {
                     | "piv-object-cbeff-format"
             )
         });
-        if operations.clone().next().is_some() {
+        if operations.clone().any(|name| !is_catalog(name)) {
             println!("cargo:rustc-cfg=tc_has_status_result");
         }
         if operations.any(|name| {

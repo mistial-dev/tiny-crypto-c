@@ -346,6 +346,9 @@ readers and the CMS verification APIs.
 | `TINY_CRYPTO_ENABLE_PIV_SM_APDU`                 | OFF     | OFF     | OFF     | ON      | PIV SM framing, requires PIV command, SM and CVC          |
 | `TINY_CRYPTO_ENABLE_PIV_VCI`                     | OFF     | OFF     | OFF     | ON      | PIV VCI, requires SM framing and PIV objects              |
 | `TINY_CRYPTO_ENABLE_PIV_CATALOG`                 | OFF     | OFF     | OFF     | ON      | PIV catalogs and card inventory                           |
+| `TINY_CRYPTO_PIV_ENABLE_CATALOG_TABLE`           | OFF     | OFF     | OFF     | OFF     | Look up PIV, PIV-I and CIV object tags                    |
+| `TINY_CRYPTO_PIV_ENABLE_TWIC_LEGACY_CATALOG`     | OFF     | OFF     | OFF     | OFF     | Look up TWIC Legacy application object tags               |
+| `TINY_CRYPTO_PIV_ENABLE_TWIC_NEXGEN_CATALOG`     | OFF     | OFF     | OFF     | OFF     | Look up TWIC NEXGEN application object tags               |
 | `TINY_CRYPTO_ENABLE_PIV_KEY_PROOF`               | OFF     | OFF     | OFF     | ON      | PIV card key proofs                                       |
 | `TINY_CRYPTO_ENABLE_PIV_CARD_CHECK`              | OFF     | OFF     | OFF     | ON      | Composed PIV card check report                            |
 | `TINY_CRYPTO_PIV_SM_ENABLE_CS2`                  | ON      | ON      | ON      | ON      | Cipher suite 2 (P-256, AES-128)                           |

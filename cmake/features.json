@@ -722,7 +722,7 @@
 
     {"macro": "TC_ENABLE_AAMVA", "description": "Build ANSI AAMVA payload readers", "sources": ["src/aamva.c"]},
     {"macro": "TC_ENABLE_FASCN", "description": "Build FASC-N readers and writers", "sources": ["src/fascn.c"]},
-    {"macro": "TC_ENABLE_TWIC", "description": "Build TWIC Legacy and NEXGEN card support in the PIV modules", "sources": ["src/twic_command.c", "src/twic_oid.c", "src/twic_card_identifiers.c", "src/twic_catalog.c", "src/twic_key_policy.c", "src/twic_chuid.c", "src/twic_card_check.c"]},
+    {"macro": "TC_ENABLE_TWIC", "description": "Build TWIC Legacy and NEXGEN card support in the PIV modules", "sources": ["src/twic_command.c", "src/twic_oid.c", "src/twic_card_identifiers.c", "src/twic_key_policy.c", "src/twic_chuid.c", "src/twic_card_check.c"]},
     {"macro": "TC_ENABLE_TWIC_UUID", "description": "Build TWIC NEXGEN UUID helpers", "sources": ["src/twic_uuid.c"]},
     {"macro": "TC_ENABLE_TWIC_TPK", "description": "Build TWIC Privacy Key container readers", "sources": ["src/twic_tpk.c"]},
     {"macro": "TC_CREDENTIAL_FORMAT_OPERATIONS", "description": "Public AAMVA, FASC-N and TWIC identifier and key container operations",
@@ -860,7 +860,10 @@
     {"macro": "TC_ENABLE_PIV_VCI", "description": "Build the PIV virtual contact interface on a secured card link",
      "sources": ["src/piv_discovery_get.c", "src/piv_vci.c"]},
     {"macro": "TC_ENABLE_PIV_CATALOG", "description": "Build the PIV data object catalogs and the card inventory",
-     "sources": ["src/piv_catalog.c", "src/piv_inventory.c"]},
+     "sources": ["src/piv_inventory.c"]},
+    {"macro": "TC_PIV_ENABLE_CATALOG_TABLE", "description": "Read the standalone PIV catalog"},
+    {"macro": "TC_PIV_ENABLE_TWIC_LEGACY_CATALOG", "description": "Read the standalone TWIC Legacy catalog"},
+    {"macro": "TC_PIV_ENABLE_TWIC_NEXGEN_CATALOG", "description": "Read the standalone TWIC NEXGEN catalog"},
     {"macro": "TC_ENABLE_PIV_KEY_PROOF", "description": "Build PIV card key proofs over GENERAL AUTHENTICATE",
      "sources": ["src/piv_key_policy.c", "src/piv_key_proof.c"]},
     {"macro": "TC_ENABLE_PIV_CARD_CHECK", "description": "Build the composed PIV card check",
@@ -868,6 +871,11 @@
                  "src/piv_card_check_keys.c", "src/piv_card_check_report.c", "src/piv_card_crl_targets.c"]}
   ],
   "shared_sources": [
+    {"sources": ["src/piv_catalog.c"],
+     "features": ["TC_ENABLE_PIV_CATALOG", "TC_PIV_ENABLE_CATALOG_TABLE", "TC_PIV_ENABLE_TWIC_LEGACY_CATALOG",
+                  "TC_PIV_ENABLE_TWIC_NEXGEN_CATALOG"]},
+    {"sources": ["src/twic_catalog.c"],
+     "features": ["TC_ENABLE_TWIC", "TC_PIV_ENABLE_TWIC_LEGACY_CATALOG", "TC_PIV_ENABLE_TWIC_NEXGEN_CATALOG"]},
     {"sources": ["src/eac_cvc.c"],
      "features": ["TC_ENABLE_EAC_CVC_READ", "TC_ENABLE_EAC_CVC_PUBLIC_KEY",
                   "TC_ENABLE_EAC_CVC_EXTENSIONS", "TC_ENABLE_EAC_CVC_CHECK_ENCODING"]},

@@ -5,7 +5,7 @@
 #define TC_PIV_CATALOG_INTERNAL_H_
 #include <tiny_crypto/piv_catalog.h>
 
-#if TC_ENABLE_PIV_CATALOG
+#if TC_PIV_HAS_CATALOG
 enum {
   ALWAYS = TC_PIV_ACCESS_ALWAYS,
   PIN = TC_PIV_ACCESS_PIN,
@@ -23,7 +23,7 @@ enum {
 /* A 3-byte tag, such as 5F C1 xx for PIV or DF C0 xx and DF C1 xx for TWIC. */
 #define TAG3(a, b, c) {a, b, c}, 3
 #define PIV_TAG(last) TAG3(0x5f, 0xc1, last)
-#if TC_ENABLE_TWIC
+#if TC_PIV_HAS_TWIC_CATALOG
 /* The TWIC application catalog of profile and its entry count, or NULL
  * with count 0 for another profile. */
 const TC_PIV_object_info* tc_twic_catalog(TC_PIV_card_profile profile, size_t* count);

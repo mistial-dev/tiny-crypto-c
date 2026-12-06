@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
 FAMILIES = (
-    "tlv", "der", "credentials", "lds", "cms", "cms_signers", "piv", "piv_cvc",
+    "tlv", "der", "credentials", "lds", "cms", "cms_signers", "piv", "piv_cvc", "piv_catalog",
     "eac_cvc", "twic_ccl",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
     "x509_native", "x509_name", "x509_crl", "x509_ocsp", "x509_ocsp_request",
@@ -148,6 +148,8 @@ def expected_symbols(family, selector):
         return COMMON | PIV[selector]
     if family == "piv_cvc":
         return COMMON | {"TC_PIV_CVC_read"}
+    if family == "piv_catalog":
+        return COMMON | {"TC_PIV_catalog_count", "TC_PIV_catalog_at", "TC_PIV_catalog_find"}
     if family == "eac_cvc":
         operations = {
             "eac-cvc-read": {"read"},
@@ -221,6 +223,8 @@ def main():
                 family = "piv"
             elif selector == "piv-cvc-read":
                 family = "piv_cvc"
+            elif selector in {"piv-catalog", "twic-catalog-legacy", "twic-catalog-nexgen"}:
+                family = "piv_catalog"
             elif selector.startswith("eac-cvc-"):
                 family = "eac_cvc"
             elif selector.startswith("cms-signers-"):
@@ -269,6 +273,7 @@ def main():
                 }, check=True,
             )
             if selector in {
+                "piv-catalog",
                 "piv-get-data", "piv-object-bit-group", "piv-object-security", "twic-ccl-snapshot",
                 "piv-object-certificate-sm-signer-decode", "x509-signature-certificate",
                 "x509-ocsp-read", "x509-ocsp-request", "cms-signers-der", "cms-signers-ber",
@@ -279,6 +284,13 @@ def main():
                 )
             symbols = archive_symbols("", profile)
             assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
+            if family == "piv_catalog":
+                expected = {"tc_twic_catalog"} if selector.startswith("twic-") else set()
+                catalog_providers = {
+                    symbol for symbol in symbols
+                    if symbol.startswith(("tc_twic_", "tc_piv_", "tc_apdu_", "tc_tlv_"))
+                }
+                assert_symbols(selector, catalog_providers, expected)
             if family == "eac_cvc":
                 unrelated = {"tc_x509_read", "tc_hash_update", "tc_x509_signature_verify"}
                 if selector == "eac-cvc-check-encoding":

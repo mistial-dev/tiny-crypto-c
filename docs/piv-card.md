@@ -264,9 +264,15 @@ int inspect_objects(const TC_PIV_data_object* discovery_object,
 
 ## Catalog and inventory
 
-`TINY_CRYPTO_ENABLE_PIV_CATALOG` adds `<tiny_crypto/piv_catalog.h>`. `TC_PIV_catalog_count`,
-`TC_PIV_catalog_at` and `TC_PIV_catalog_find` return constant `TC_PIV_object_info` entries with
-each object's tag, access rule per interface, presence, capacity and `TC_PIV_OBJECT_SECRET` flag.
+Use `<tiny_crypto/piv_catalog.h>` to look up which objects an application can read and what
+access each interface requires. `TC_PIV_catalog_count` gives the table size. `TC_PIV_catalog_at`
+and `TC_PIV_catalog_find` return constant `TC_PIV_object_info` entries with the object's tag,
+access rules, presence, capacity and `TC_PIV_OBJECT_SECRET` flag.
+
+In Rust, select `piv-catalog`, `twic-catalog-legacy` or `twic-catalog-nexgen` in
+the [capability manifest](rust.md). Use `piv::catalog::Catalog::entries()` to list a profile's
+objects or `find(tag)` when you already have a GET DATA tag. Object tags borrow the static
+table. Each selector brings in its own table without a card transport.
 
 | Application | Profile                                      | Catalog                                                  |
 | ----------- | -------------------------------------------- | -------------------------------------------------------- |
@@ -277,12 +283,14 @@ each object's tag, access rule per interface, presence, capacity and `TC_PIV_OBJ
 SELECT reports `TC_PIV_CARD` for the PIV application. Choose the credential profile separately
 when validating PIV-I or CIV.
 
-The secret entries are the Pairing Code `5FC123`, which needs the PIN and on contactless the VCI
-(Part 1 Table 2), and the TWIC Privacy Key `DFC101`, contact only (TWIC Part 2 v5 section 4.5). On
-the TWIC application only `DFC001`, `DFC002` and `DFC121` are optional. Keys and the TWIC
-E-stickers are outside the catalogs.
+The catalogs mark the Pairing Code `5FC123` and TWIC Privacy Key `DFC101` as secret.
+The Pairing Code allows PIN or on-card comparison and requires a virtual contact interface over
+contactless (SP 800-73-5 Part 1 Table 2). The TWIC Privacy Key is contact only (TWIC Part 2 v5
+section 4.5). On the TWIC application only `DFC001`, `DFC002` and `DFC121` are optional. Keys and
+the TWIC E-stickers are outside the catalogs.
 
-`TC_PIV_inventory_read` reads the selected application's catalog into one caller pool. It checks
+`TINY_CRYPTO_ENABLE_PIV_CATALOG` also builds the C inventory reader. `TC_PIV_inventory_read`
+reads the selected application's catalog into one caller pool. It checks
 each access rule against the link state before sending, and OCC is never available:
 
 | State        | Meaning                                                                  |

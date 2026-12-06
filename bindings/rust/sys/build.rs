@@ -887,6 +887,9 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_(select|link_info_get|link_status)")
         .allowlist_function("TC_PIV_(CCC|CHUID|key_history|bit_group|pairing_code)_read")
         .allowlist_function("TC_PIV_discovery_(read|pin_reference)")
+        .allowlist_function("TC_PIV_catalog_(count|at|find)")
+        .allowlist_type("TC_PIV_(object_kind|requirement|access)")
+        .allowlist_var("TC_PIV_OBJECT_SECRET")
         .allowlist_function("TC_PIV_(security_read|CBEFF_(read|metadata_read|format_identify))")
         .allowlist_function("TC_PIV_(printed|fingerprint|face|face_image)_read")
         .allowlist_function("TC_PIV_CVC_read")
@@ -1092,6 +1095,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_PIV_link"
             | "TC_PIV_link_options"
             | "TC_PIV_link_info"
+            | "TC_PIV_object_info"
             | "TC_PIV_application"
             | "TC_PIV_data_object"
             | "TC_PIV_reference_status"
