@@ -527,6 +527,16 @@ The reader borrows the encoding and rejects excluded key types.
 For EC, it checks point encoding and size for known curves. A separate
 key validation operation checks curve membership.
 
+### X.509 certificates
+
+Select `x509-certificate-read` to parse a complete DER certificate with
+`x509::read_certificate`. Pass `tlv::Limits` and a
+`CertificateWorkspace<DEPTH, EXTENSIONS>` with one frame per constructed
+level and one slot per extension. The result borrows the original signed
+bytes, names, extensions, and public-key data. The workspace can be reused
+while that view is live. Verify the signature, validity, trust path, and
+applicable revocation policy before relying on the certificate.
+
 ### X.509 calendar operations
 
 `x509::UtcTime::new` validates Gregorian UTC fields. Select

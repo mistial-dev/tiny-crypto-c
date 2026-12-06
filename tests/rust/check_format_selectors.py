@@ -14,7 +14,7 @@ from check_native_archive import archive_symbols, assert_symbols, public_symbols
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
-FAMILIES = ("tlv", "der", "credentials", "lds", "piv", "twic_ccl", "x509_time", "x509_key")
+FAMILIES = ("tlv", "der", "credentials", "lds", "piv", "twic_ccl", "x509_time", "x509_key", "x509_certificate")
 TLV = {
     "header": {"TC_TLV_header_read"},
     "read": {"TC_TLV_read"},
@@ -88,6 +88,8 @@ def expected_symbols(family, selector):
     if family == "twic_ccl":
         operation = selector.removeprefix("twic-ccl-")
         return COMMON | {f"TC_TWIC_CCL_{name}" for name in CCL[operation]}
+    if family == "x509_certificate":
+        return COMMON | {"TC_X509_read"}
     if family == "x509_key":
         return COMMON | {"TC_X509_subject_public_key"}
     if family == "x509_time":
@@ -118,6 +120,8 @@ def main():
                 family = "piv"
             elif selector.startswith("twic-ccl-"):
                 family = "twic_ccl"
+            elif selector == "x509-certificate-read":
+                family = "x509_certificate"
             elif selector.startswith("x509-public-key-"):
                 family = "x509_key"
             elif selector.startswith("x509-time-"):

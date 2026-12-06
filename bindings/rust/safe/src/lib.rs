@@ -70,6 +70,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
 #[cfg(any(
     tc_der_borrowed,
     tc_x509_public_key,
+    tc_x509_certificate,
     tc_tlv_read,
     tc_tlv_cursor,
     tc_tlv_tree,
@@ -226,6 +227,7 @@ pub mod credentials;
 pub mod der;
 #[cfg(any(
     tc_x509_public_key,
+    tc_x509_certificate,
     tc_capability = "der-algorithm-identifier",
     tc_capability = "der-subject-public-key",
     tc_capability = "der-private-key-info",
@@ -250,11 +252,11 @@ pub mod gzip;
 pub mod lds;
 #[cfg(tc_piv)]
 pub mod piv;
-#[cfg(any(tc_tlv, tc_lds))]
+#[cfg(any(tc_tlv, tc_lds, tc_x509_certificate))]
 pub mod tlv;
 #[cfg(tc_twic_ccl)]
 pub mod twic_ccl;
-#[cfg(any(tc_x509_time, tc_x509_public_key))]
+#[cfg(any(tc_x509_time, tc_x509_public_key, tc_x509_certificate))]
 pub mod x509;
 #[cfg(tc_has_entropy)]
 pub use execution::{Entropy, EntropyError};

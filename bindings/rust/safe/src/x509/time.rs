@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use crate::{status, Error};
+#[cfg(tc_x509_time)]
+use crate::status;
+use crate::Error;
 use tiny_crypto_c_sys as sys;
 
 /// Validated Gregorian UTC time with one-second precision.
 ///
-/// Years run from 1 through 9999. Construct with [UtcTime::new]; leap
-/// seconds and local time zones are outside this representation.
+/// Years run from 1 through 9999. These fields can represent UTC civil time
+/// with seconds in the range 0 through 59.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct UtcTime {
     year: u16,
@@ -17,6 +19,8 @@ pub struct UtcTime {
 }
 
 impl UtcTime {
+    /// Validate the supplied Gregorian date and UTC clock fields.
+    #[cfg(tc_x509_time)]
     pub fn new(
         year: u16,
         month: u8,
@@ -47,6 +51,19 @@ impl UtcTime {
         (self.hour, self.minute, self.second)
     }
 
+    #[cfg(tc_x509_certificate)]
+    pub(super) fn from_native(time: sys::TC_X509_time) -> Result<Self, Error> {
+        Ok(Self {
+            year: u16::try_from(time.year).map_err(|_| Error::NativeFailure)?,
+            month: time.month,
+            day: time.day,
+            hour: time.hour,
+            minute: time.minute,
+            second: time.second,
+        })
+    }
+
+    #[cfg(tc_x509_time)]
     fn native(self) -> sys::TC_X509_time {
         sys::TC_X509_time {
             year: self.year.into(),

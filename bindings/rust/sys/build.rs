@@ -820,7 +820,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_(select|link_info_get|link_status)")
         .allowlist_type("TC_PIV_(link|object_form)|tc_rust_piv_sizes")
         .allowlist_function("TC_TWIC_CCL_.*|tc_twic_ccl_index_from_memory")
-        .allowlist_function("TC_X509_(time_(to_unix|compare|check)|valid_at|subject_public_key)|tc_x509_time_(check|window)")
+        .allowlist_function("TC_X509_(time_(to_unix|compare|check)|valid_at|subject_public_key|read)|tc_x509_time_(check|window)")
         .allowlist_var("TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE")
         .opaque_type("TC_PIV_link")
         .allowlist_type("TC_APDU_channel")
@@ -1042,6 +1042,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_TWIC_CCL_store"
             | "TC_X509_time"
             | "TC_X509_certificate"
+            | "TC_X509_workspace"
             | "TC_X509_public_key"
             | "TC_LDS_security_object"
             | "TC_RSA_prepared_public_key"

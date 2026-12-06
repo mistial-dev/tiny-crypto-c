@@ -199,6 +199,7 @@ fn main() {
         ("tc_twic_ccl", "twic-ccl-"),
         ("tc_x509_time", "x509-time-"),
         ("tc_x509_public_key", "x509-public-key-"),
+        ("tc_x509_certificate", "x509-certificate-"),
         ("tc_twic_ccl_index", "twic-ccl-index-"),
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");

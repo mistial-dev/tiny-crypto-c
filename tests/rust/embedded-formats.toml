@@ -25,4 +25,5 @@ select = [
     "x509-time-valid-at",
     "x509-public-key-ec",
     "x509-public-key-ed25519",
+    "x509-certificate-read",
 ]

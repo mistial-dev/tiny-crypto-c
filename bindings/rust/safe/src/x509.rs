@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! X.509 certificate utilities.
 
-#[cfg(tc_x509_public_key)]
+#[cfg(tc_x509_certificate)]
+mod certificate;
+#[cfg(tc_x509_certificate)]
+pub use certificate::*;
+#[cfg(any(tc_x509_public_key, tc_x509_certificate))]
 mod key;
-#[cfg(tc_x509_public_key)]
+#[cfg(any(tc_x509_public_key, tc_x509_certificate))]
 pub use key::*;
-#[cfg(tc_x509_time)]
+#[cfg(any(tc_x509_time, tc_x509_certificate))]
 mod time;
-#[cfg(tc_x509_time)]
+#[cfg(any(tc_x509_time, tc_x509_certificate))]
 pub use time::UtcTime;

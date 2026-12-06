@@ -425,6 +425,10 @@ switches = ["TC_ENABLE_TWIC_CCL"]
 cargo = false
 switches = ["TC_ENABLE_TWIC_CCL"]
 
+[capabilities.x509-certificate-read]
+cargo = false
+switches = ["TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
 [capabilities.x509-public-key-rsa]
 cargo = false
 switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
