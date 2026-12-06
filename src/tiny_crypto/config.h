@@ -263,6 +263,28 @@
 #error "TC_ENABLE_TWIC_CCL must be 0 or 1"
 #endif
 
+/* CCL row parsing, streaming import, lookup, and snapshot publication. */
+#define TC_CCL_OP_ROW (1u << 0)
+#define TC_CCL_OP_STREAM (1u << 1)
+#define TC_CCL_OP_CSV_LOOKUP (1u << 2)
+#define TC_CCL_OP_INDEX_SOURCE (1u << 3)
+#define TC_CCL_OP_INDEX_MEMORY (1u << 4)
+#define TC_CCL_OP_FRESHNESS (1u << 5)
+#define TC_CCL_OP_SNAPSHOT (1u << 6)
+#define TC_CCL_OP_ALL 127u
+#ifndef TC_TWIC_CCL_OPERATIONS
+#define TC_TWIC_CCL_OPERATIONS TC_CCL_OP_ALL
+#endif
+#if (TC_TWIC_CCL_OPERATIONS < 0 || TC_TWIC_CCL_OPERATIONS > TC_CCL_OP_ALL)
+#error "Invalid TWIC canceled card list operation mask"
+#endif
+#define TC_CCL_SELECTED(op) (TC_ENABLE_TWIC_CCL && (TC_TWIC_CCL_OPERATIONS & TC_CCL_OP_##op))
+#define TC_CCL_NEEDS_STREAM (TC_CCL_SELECTED(STREAM) || TC_CCL_SELECTED(CSV_LOOKUP))
+#define TC_CCL_NEEDS_ROW (TC_CCL_SELECTED(ROW) || TC_CCL_NEEDS_STREAM)
+#define TC_CCL_NEEDS_MEMORY (TC_CCL_SELECTED(INDEX_MEMORY) || TC_CCL_SELECTED(SNAPSHOT))
+#define TC_CCL_HAS_INDEX (TC_CCL_SELECTED(INDEX_SOURCE) || TC_CCL_SELECTED(INDEX_MEMORY))
+#define TC_CCL_NEEDS_INDEX (TC_CCL_HAS_INDEX || TC_CCL_SELECTED(SNAPSHOT))
+
 /* TWIC Legacy and NEXGEN card support in the PIV modules (TWIC Part 2 v5):
  * the TWIC application, its card profiles and their object, key and
  * credential rules. */

@@ -10,6 +10,17 @@
     "retired_options maps each retired option name to its replacement. An empty replacement means the option was removed."
   ],
   "value_sets": {
+    "ccl_operations": [
+      {"name": "none", "value": 0},
+      {"name": "row", "value": 1},
+      {"name": "stream", "value": 2},
+      {"name": "csv-lookup", "value": 4},
+      {"name": "index-source", "value": 8},
+      {"name": "index-memory", "value": 16},
+      {"name": "freshness", "value": 32},
+      {"name": "snapshot", "value": 64},
+      {"name": "all-enabled", "value": 127}
+    ],
     "piv_operations": [
       {"name": "none", "value": 0},
       {"name": "link-state", "value": 1},
@@ -663,6 +674,9 @@
     {"macro": "TC_CREDENTIAL_FORMAT_OPERATIONS", "description": "Public AAMVA, FASC-N and TWIC identifier and key container operations",
      "value_set": "credential_formats", "combine": true, "default": "all-enabled"},
     {"macro": "TC_ENABLE_TWIC_CCL", "description": "Build TWIC canceled card list reader", "sources": ["src/twic_ccl.c"]},
+    {"macro": "TC_TWIC_CCL_OPERATIONS", "parent": "TC_ENABLE_TWIC_CCL",
+     "description": "Public TWIC canceled card list operations", "value_set": "ccl_operations",
+     "combine": true, "default": "all-enabled"},
     {"macro": "TC_ENABLE_TWIC_OBJECT_CRYPTO", "description": "Build TWIC private-object encryption", "sources": ["src/twic_cipher.c"]},
     {"macro": "TC_TWIC_OBJECT_ENCRYPT", "parent": "TC_ENABLE_TWIC_OBJECT_CRYPTO", "description": "Encrypt TWIC private objects"},
     {"macro": "TC_TWIC_OBJECT_DECRYPT", "parent": "TC_ENABLE_TWIC_OBJECT_CRYPTO", "description": "Decrypt TWIC private objects"},

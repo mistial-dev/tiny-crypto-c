@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
 
-#if TC_ENABLE_PIV_OBJECTS || TC_ENABLE_PIV_CHUID || TC_ENABLE_TWIC_CCL || TC_ENABLE_TWIC_TPK ||    \
+#if TC_ENABLE_PIV_OBJECTS || TC_ENABLE_PIV_CHUID || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK ||      \
     TC_ENABLE_AAMVA || TC_ENABLE_LDS
 #include "credential_text_internal.h"
 #include "internal.h"

@@ -6,6 +6,9 @@
 
 Enable `TINY_CRYPTO_ENABLE_TWIC_CCL=ON` (on in the desktop profile) and include
 `<tiny_crypto/twic_ccl.h>`. The reader has no cryptographic dependencies.
+Use `TINY_CRYPTO_TWIC_CCL_OPERATIONS` to select specific operations. A reader
+checking a trusted packed index can select `index-memory+freshness`.
+CSV import uses `stream`. The default `all-enabled` exposes the complete API.
 
 The [TSA CCL feed](https://tsaenrollmentbyidemia.tsa.dhs.gov/canceled-card-lists) lists canceled
 or suspended credentials by FASC-N. Each CSV row holds 50 hexadecimal digits in either case, a
@@ -19,8 +22,7 @@ row, quoting, headers and extra fields fail validation.
 record's cancellation date. Output stays unchanged on failure.
 
 `TC_TWIC_CCL_contains` validates a complete CSV buffer, then reports whether it lists a FASC-N
-such as `chuid.fascn`. It takes a maximum record count and runs in linear time. Duplicate records
-count as one.
+such as `chuid.fascn`. It takes a maximum record count and runs in linear time. Duplicate records consume the record budget and give the same membership result.
 
 For chunked input, `TC_TWIC_CCL_stream_init` takes byte and record limits, a callback and its
 context, and `stream_update` and `stream_finish` feed it. Zero limits permit zero work. Complete
