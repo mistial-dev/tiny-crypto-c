@@ -13,7 +13,7 @@ static inline int tc_cms_rsa_parameters_valid(TC_CMS_rsa_parameters policy)
 
 static inline int tc_cms_attribute_oids_valid(TC_CMS_attribute_oids oids)
 {
-#if TC_ENABLE_TWIC
+#if TC_CMS_HAS_TWIC_ATTRIBUTE_OIDS
   if (oids == TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC)
     return 1;
 #endif

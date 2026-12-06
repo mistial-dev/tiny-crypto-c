@@ -114,13 +114,14 @@ their standard checks.
 
 - `TC_CMS_ATTRIBUTE_OIDS_CMS`: contentType, messageDigest and signingTime (RFC 5652 section 11),
   SMIMECapabilities (RFC 8551 section 2.5.2) and entryUUID (RFC 4530).
-- `TC_CMS_ATTRIBUTE_OIDS_PIV`: adds pivSigner-DN and pivFASC-N from FIPS 201-3 Table B-2. It returns
-  `TC_TLV_UNSUPPORTED` for twicFASC-N under every `other_attributes` value, so a card identifier is
-  never skipped.
-- `TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC`: also accepts twicFASC-N, the TWIC Part 2 v5 section 6 pair of
-  pivFASC-N.
+- `TC_CMS_ATTRIBUTE_OIDS_PIV`: adds pivSigner-DN and pivFASC-N from FIPS 201-3 Table B-2. With TWIC
+  OID support it returns `TC_TLV_UNSUPPORTED` for twicFASC-N under every `other_attributes` value.
+- `TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC`: also accepts twicFASC-N. TSA TWIC Card Specification Part 2
+  v5 and v11, section 6, pair pivFASC-N (2.16.840.1.101.3.6.6) with twicFASC-N
+  (1.3.6.1.4.1.29138.6.6). The result keeps the encoded OID that matched.
 
-The PIV sets require `TINY_CRYPTO_ENABLE_PIV_OIDS`.
+The standalone readers include the CMS, PIV, and TWIC OID tables. Full CMS builds use the TWIC
+alias when TWIC support or either standalone reader is enabled.
 
 `other_attributes` handles every attribute outside the selected set:
 
@@ -142,6 +143,16 @@ outside attribute, so `SKIP_ALL` skips it and path building performs no signer-n
 
 Pass the complete `SignerInfo.signedAttrs` field, including its implicit `[0]` tag, to
 `TC_CMS_signed_attributes_read`.
+
+Enable `TINY_CRYPTO_ENABLE_CMS_ATTRIBUTES_DER` for DER or
+`TINY_CRYPTO_ENABLE_CMS_ATTRIBUTES_BER` for definite-length BER. Both require DER and TLV helpers.
+The BER reader also requires BER framing. The standalone readers use no hash or signature engine.
+
+In Rust, select `cms-attributes-der` or `cms-attributes-ber-definite`, then call
+`cms::read_signed_attributes` with an `AttributePolicy`, parsing limits, frames, and a remaining
+work counter. Feed both `signature_input` slices to verification in order. The first slice holds a
+SET OF tag and the second borrows the original length and contents. The reader reports malformed
+attributes as `Invalid`, disallowed attributes as `Unsupported`, and exhausted limits as `Limit`.
 
 `policy.attributes` selects `TC_CMS_ATTRIBUTES_DER` for RFC 5652 encoding, or
 `TC_CMS_ATTRIBUTES_BER_DEFINITE_ORDER` for TWIC/MyID compatibility with

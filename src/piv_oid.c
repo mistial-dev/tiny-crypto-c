@@ -7,14 +7,11 @@
  * Arc v4.0. twic_oid.c holds the TWIC pairs. */
 #include "piv_oid_internal.h"
 #include "twic_oid_internal.h"
-#if TC_ENABLE_PIV_OIDS
+#if TC_ENABLE_PIV_OIDS || TC_CMS_NEEDS_ATTRIBUTES
 #include <string.h>
 
 /* 2.16.840.1.101.3 */
 static const uint8_t piv_root[] = {0x60, 0x86, 0x48, 1, 0x65, 3};
-
-/* 1.3.6.1.4.1.24019 (CertiPath, LLC) */
-static const uint8_t civ_root[] = {0x2b, 6, 1, 4, 1, 0x81, 0xbb, 0x53};
 
 typedef struct {
   uint8_t id;
@@ -30,6 +27,29 @@ static const oid_row shared_piv_oids[] = {
     {TC_PIV_OID_FASCN, 2, {6, 6, 0, 0}},
     {TC_PIV_OID_CARD_AUTHENTICATION, 2, {6, 8, 0, 0}},
 };
+
+static TC_PIV_oid match_rows(const uint8_t* suffix, size_t suffix_len, const oid_row* rows,
+                             size_t count)
+{
+  for (size_t i = 0; i < count; ++i)
+    if (suffix_len == rows[i].length && !memcmp(suffix, rows[i].suffix, suffix_len))
+      return (TC_PIV_oid)rows[i].id;
+  return TC_PIV_OID_UNKNOWN;
+}
+
+#if TC_CMS_NEEDS_ATTRIBUTES
+TC_PIV_oid tc_piv_shared_oid_identify(TC_bytes oid)
+{
+  if (oid.length <= sizeof piv_root || memcmp(oid.data, piv_root, sizeof piv_root))
+    return TC_PIV_OID_UNKNOWN;
+  return match_rows(oid.data + sizeof piv_root, oid.length - sizeof piv_root, shared_piv_oids,
+                    sizeof shared_piv_oids / sizeof *shared_piv_oids);
+}
+#endif
+
+#if TC_ENABLE_PIV_OIDS
+/* 1.3.6.1.4.1.24019 (CertiPath, LLC) */
+static const uint8_t civ_root[] = {0x2b, 6, 1, 4, 1, 0x81, 0xbb, 0x53};
 
 /* Federal PIV policies, EKU, and NACI extension under piv_root. */
 static const oid_row piv_only_oids[] = {
@@ -79,15 +99,6 @@ static const TC_bytes pivi_content_signing_policies[2] = {
     {fpki_pivi_fbca_content_signing, sizeof fpki_pivi_fbca_content_signing},
     {fpki_pivi_common_content_signing, sizeof fpki_pivi_common_content_signing},
 };
-
-static TC_PIV_oid match_rows(const uint8_t* suffix, size_t suffix_len, const oid_row* rows,
-                             size_t count)
-{
-  for (size_t i = 0; i < count; ++i)
-    if (suffix_len == rows[i].length && !memcmp(suffix, rows[i].suffix, suffix_len))
-      return (TC_PIV_oid)rows[i].id;
-  return TC_PIV_OID_UNKNOWN;
-}
 
 static int profile_known(TC_PIV_oid_profile profile)
 {
@@ -141,4 +152,5 @@ const TC_bytes* tc_pivi_content_signing_policy_oids(size_t* count)
     *count = sizeof pivi_content_signing_policies / sizeof *pivi_content_signing_policies;
   return pivi_content_signing_policies;
 }
+#endif
 #endif

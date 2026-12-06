@@ -837,6 +837,16 @@
 #ifndef TC_ENABLE_CMS_SIGNERS_BER
 #define TC_ENABLE_CMS_SIGNERS_BER TC_ENABLE_CMS
 #endif
+#ifndef TC_ENABLE_CMS_ATTRIBUTES_DER
+#define TC_ENABLE_CMS_ATTRIBUTES_DER TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_ENABLE_CMS_ATTRIBUTES_BER
+#define TC_ENABLE_CMS_ATTRIBUTES_BER TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if (TC_ENABLE_CMS_ATTRIBUTES_DER != 0 && TC_ENABLE_CMS_ATTRIBUTES_DER != 1) ||                    \
+    (TC_ENABLE_CMS_ATTRIBUTES_BER != 0 && TC_ENABLE_CMS_ATTRIBUTES_BER != 1)
+#error "CMS signed-attribute reader switches must be 0 or 1"
+#endif
 #if (TC_ENABLE_CMS_SIGNED_DATA_DER != 0 && TC_ENABLE_CMS_SIGNED_DATA_DER != 1) ||                  \
     (TC_ENABLE_CMS_SIGNED_DATA_BER != 0 && TC_ENABLE_CMS_SIGNED_DATA_BER != 1)
 #error "CMS SignedData reader switches must be 0 or 1"
@@ -850,12 +860,19 @@
 #define TC_CMS_EXPOSE_SIGNERS                                                                      \
   (TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNERS_DER || TC_ENABLE_CMS_SIGNERS_BER)
 #define TC_CMS_NEEDS_SIGNERS (TC_CMS_NEEDS_SIGNED_DATA || TC_CMS_EXPOSE_SIGNERS)
+#define TC_CMS_HAS_STANDALONE_ATTRIBUTES                                                           \
+  (TC_ENABLE_CMS_ATTRIBUTES_DER || TC_ENABLE_CMS_ATTRIBUTES_BER)
+#define TC_CMS_NEEDS_ATTRIBUTES (TC_ENABLE_CMS || TC_CMS_HAS_STANDALONE_ATTRIBUTES)
+#define TC_CMS_HAS_TWIC_ATTRIBUTE_OIDS (TC_ENABLE_TWIC || TC_CMS_HAS_STANDALONE_ATTRIBUTES)
+#define TC_CMS_NEEDS_READERS (TC_CMS_NEEDS_SIGNERS || TC_CMS_NEEDS_ATTRIBUTES)
 #define TC_X509_NEEDS_TREE_NAME                                                                    \
-  (TC_ENABLE_X509 || TC_CMS_NEEDS_SIGNERS || TC_X509_NEEDS_CRL_READ || TC_X509_NEEDS_CRL_EXTENSIONS)
-#if TC_CMS_NEEDS_SIGNERS && !TC_ENABLE_DER
+  (TC_ENABLE_X509 || TC_CMS_NEEDS_READERS || TC_X509_NEEDS_CRL_READ || TC_X509_NEEDS_CRL_EXTENSIONS)
+#if TC_CMS_NEEDS_READERS && !TC_ENABLE_DER
 #error "CMS parsing requires DER helpers"
 #endif
-#if (TC_ENABLE_CMS_SIGNED_DATA_BER || TC_ENABLE_CMS_SIGNERS_BER) && !TC_TLV_ENABLE_BER
+#if (TC_ENABLE_CMS_SIGNED_DATA_BER || TC_ENABLE_CMS_SIGNERS_BER ||                                 \
+     TC_ENABLE_CMS_ATTRIBUTES_BER) &&                                                              \
+    !TC_TLV_ENABLE_BER
 #error "The BER CMS readers require BER parsing"
 #endif
 #ifndef TC_ENABLE_CMS_VALIDATION

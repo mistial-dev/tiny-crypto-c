@@ -12,6 +12,13 @@ use crate::{borrowed_span, span, status, Error};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
+#[cfg(tc_cms_attributes)]
+mod attributes;
+#[cfg(tc_cms_attributes)]
+pub use attributes::{
+    read_signed_attributes, AttributeEncoding, AttributeOids, AttributePolicy, FascnAttribute,
+    OtherAttributes, SignedAttributes,
+};
 #[cfg(tc_cms_signers)]
 mod signer;
 #[cfg(tc_cms_signers)]

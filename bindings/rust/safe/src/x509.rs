@@ -83,6 +83,7 @@ mod signature;
 pub use signature::*;
 #[cfg(any(
     tc_x509_time,
+    tc_cms_attributes,
     tc_x509_path,
     tc_x509_certificate,
     tc_capability = "x509-crl-read",
@@ -91,6 +92,7 @@ pub use signature::*;
 mod time;
 #[cfg(any(
     tc_x509_time,
+    tc_cms_attributes,
     tc_x509_path,
     tc_x509_certificate,
     tc_capability = "x509-crl-read",

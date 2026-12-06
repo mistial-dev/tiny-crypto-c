@@ -84,6 +84,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_eac_cvc_parser,
     tc_cms_signed_data,
     tc_cms_signers,
+    tc_cms_attributes,
     tc_piv_application,
     tc_piv_data,
     tc_piv_object_reads,
@@ -112,6 +113,7 @@ fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u
     tc_capability = "x509-crl-extensions",
     tc_capability = "x509-ocsp-read",
     tc_cms_signers,
+    tc_cms_attributes,
 ))]
 fn optional_borrowed_span(
     input: &[u8],
@@ -288,7 +290,7 @@ mod digest_algorithm;
     tc_x509_digest_input
 ))]
 pub use digest_algorithm::DigestAlgorithm;
-#[cfg(any(tc_cms_signed_data, tc_cms_signers))]
+#[cfg(any(tc_cms_signed_data, tc_cms_signers, tc_cms_attributes))]
 pub mod cms;
 #[cfg(tc_des_cipher)]
 pub mod des;
@@ -318,13 +320,15 @@ pub mod piv;
     tc_x509_name,
     tc_x509_anchor,
     tc_cms_signed_data,
-    tc_cms_signers
+    tc_cms_signers,
+    tc_cms_attributes
 ))]
 pub mod tlv;
 #[cfg(tc_twic_ccl)]
 pub mod twic_ccl;
 #[cfg(any(
     tc_x509_time,
+    tc_cms_attributes,
     tc_x509_public_key,
     tc_x509_certificate,
     tc_capability = "x509-crl-read",

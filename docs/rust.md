@@ -633,6 +633,11 @@ Use `cms-signers-der` or `cms-signers-ber` to read a SignerInfo with
 `cms::read_signer_info` or iterate a signer set with `cms::Signers::new`.
 The signature and attribute bytes borrow the original encoding.
 
+Use `cms-attributes-der` or `cms-attributes-ber-definite` to check a signer's
+`signedAttrs` with `cms::read_signed_attributes`. Select the CMS, PIV, or
+PIV and TWIC OID policy explicitly. Hash the content independently and
+pass both slices in `SignedAttributes::signature_input` to the verifier.
+
 Select `cms-signed-data-der` for `cms::read_signed_data_der` or
 `cms-signed-data-ber` for `cms::read_signed_data_ber`. The BER reader
 accepts indefinite lengths and constructed OCTET STRING content. Both

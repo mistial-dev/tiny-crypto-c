@@ -5,8 +5,8 @@
 #include "der_internal.h"
 #include "tlv_internal.h"
 #include <tiny_crypto/x509.h>
-#include <tiny_crypto/piv_oid.h>
-#if TC_CMS_NEEDS_SIGNERS
+#include "piv_oid_internal.h"
+#if TC_CMS_NEEDS_READERS
 #include "twic_oid_internal.h"
 #include "cms_base_internal.h"
 #include "pki_internal.h"
@@ -833,7 +833,7 @@ TC_TLV_result tc_cms_signed_data_version_check(const TC_CMS_signed_data* input,
 }
 #endif
 
-#if TC_ENABLE_CMS
+#if TC_CMS_NEEDS_ATTRIBUTES
 static void cms_definite(void* user, const TC_TLV_event* event)
 {
   if (event->kind == TC_TLV_BEGIN && event->header.indefinite)
@@ -858,6 +858,7 @@ static TC_TLV_result cms_open(TC_bytes encoded, unsigned tag, TC_TLV_profile pro
 
 #endif
 
+#if TC_CMS_NEEDS_SIGNERS
 static TC_TLV_result cms_octet_count(void* context, TC_bytes bytes)
 {
   size_t* count = context;
@@ -948,7 +949,9 @@ TC_TLV_result tc_cms_signer_info_read(TC_bytes encoded, TC_TLV_profile profile,
   return TC_TLV_OK;
 }
 
-#if TC_ENABLE_CMS
+#endif
+
+#if TC_CMS_NEEDS_ATTRIBUTES
 /* RFC 8551 section 2.5.2: preserve capability order and optional parameters. */
 static TC_TLV_result cms_capabilities(TC_bytes encoded, TC_TLV_profile profile,
                                       const TC_TLV_limits* limits,
@@ -1000,14 +1003,13 @@ static cms_attribute_kind cms_attribute_classify(TC_bytes oid, TC_CMS_attribute_
     SIGNING_CERTIFICATE = 12,   /* ESS section 5.4.2, RFC 5035 section 5. */
     SIGNING_CERTIFICATE_V2 = 47 /* ESS section 5.4.1, RFC 5035 section 3. */
   };
-  /* config.h makes CMS require TC_ENABLE_PIV_OIDS. */
   if (oids != TC_CMS_ATTRIBUTE_OIDS_CMS) {
-    const TC_PIV_oid identity = TC_PIV_oid_identify(oid, TC_PIV_OIDS_ONLY);
+    const TC_PIV_oid identity = tc_piv_shared_oid_identify(oid);
     if (identity == TC_PIV_OID_SIGNER_NAME)
       return CMS_ATTRIBUTE_SIGNER_NAME;
     if (identity == TC_PIV_OID_FASCN)
       return CMS_ATTRIBUTE_FASCN;
-#if TC_ENABLE_TWIC
+#if TC_CMS_HAS_TWIC_ATTRIBUTE_OIDS
     /* TWIC Part 2 v5 section 6 pairs twicFASC-N with pivFASC-N. */
     if (tc_twic_oid_identify(oid) == TC_PIV_OID_FASCN)
       return oids == TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC ? CMS_ATTRIBUTE_FASCN : CMS_ATTRIBUTE_EXCLUDED;
@@ -1107,10 +1109,14 @@ TC_TLV_result TC_CMS_signed_attributes_read(TC_bytes encoded,
   result = cms_policy_read(policy, &selected);
   if (result != TC_TLV_OK)
     return result;
+  const TC_CMS_attribute_encoding encoding = selected.attributes;
+  if (!TC_ENABLE_CMS &&
+      ((encoding == TC_CMS_ATTRIBUTES_DER && !TC_ENABLE_CMS_ATTRIBUTES_DER) ||
+       (encoding == TC_CMS_ATTRIBUTES_BER_DEFINITE_ORDER && !TC_ENABLE_CMS_ATTRIBUTES_BER)))
+    return TC_TLV_UNSUPPORTED;
   result = tc_pki_reader_storage(encoded, limits, frames, work, out, sizeof *out);
   if (result != TC_TLV_OK)
     return result;
-  const TC_CMS_attribute_encoding encoding = selected.attributes;
   profile = encoding == TC_CMS_ATTRIBUTES_DER ? TC_TLV_DER : TC_TLV_BER;
   result = cms_open(encoded, 0xa0, profile, limits, frames, work, &outer);
   if (result != TC_TLV_OK)

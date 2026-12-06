@@ -101,7 +101,7 @@
 #if TC_ENABLE_PIV_OIDS
 #include <tiny_crypto/piv_oid.h>
 #endif
-#if TC_CMS_NEEDS_SIGNERS
+#if TC_CMS_NEEDS_READERS
 #include <tiny_crypto/cms.h>
 #endif
 #if TC_ENABLE_CMS_VALIDATION

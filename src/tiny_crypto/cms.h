@@ -6,7 +6,8 @@
  * TC_ENABLE_CMS builds parsing and verification. TC_ENABLE_CMS_SIGNED_DATA_DER
  * and TC_ENABLE_CMS_SIGNED_DATA_BER build the standalone envelope reader.
  * TC_ENABLE_CMS_SIGNERS_DER and TC_ENABLE_CMS_SIGNERS_BER build the standalone
- * SignerInfo reader and collection cursor.
+ * SignerInfo reader and collection cursor. TC_ENABLE_CMS_ATTRIBUTES_DER
+ * and TC_ENABLE_CMS_ATTRIBUTES_BER build standalone signed-attribute readers.
  * Limitations: unsigned attributes, including countersignatures, are
  * unauthenticated and ignored. Signer paths and revocation are in
  * cms_validation.h.
@@ -45,12 +46,12 @@ typedef enum {
    * SMIMECapabilities (RFC 8551 section 2.5.2) and entryUUID (RFC 4530). */
   TC_CMS_ATTRIBUTE_OIDS_CMS = 0,
   /* CMS identifiers plus pivSigner-DN and pivFASC-N (FIPS 201-3 Table B-2).
-   * With TC_ENABLE_TWIC, twicFASC-N returns UNSUPPORTED under every
-   * other-attribute policy. A build without TWIC treats it as any other
+   * With TWIC OID support, twicFASC-N returns UNSUPPORTED under every
+   * other-attribute policy. A build without the TWIC OID treats it as any other
    * attribute. */
   TC_CMS_ATTRIBUTE_OIDS_PIV = 1,
   /* PIV identifiers plus twicFASC-N (TWIC Part 2 v5 section 6). Requires
-   * TC_ENABLE_TWIC. */
+   * TC_ENABLE_TWIC or a standalone signed-attribute reader. */
   TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC = 2
 } TC_CMS_attribute_oids;
 
@@ -219,7 +220,7 @@ typedef struct {
   TC_bytes entry_uuid_octets;
 } TC_CMS_signed_attributes;
 
-#if TC_ENABLE_CMS
+#if TC_CMS_NEEDS_ATTRIBUTES
 /* Read the complete IMPLICIT [0] signedAttrs field (RFC 5652 sections 5.3
  * and 11).
  * - policy->attributes selects DER, or BER_DEFINITE_ORDER for signatures made
@@ -243,8 +244,9 @@ typedef struct {
  * bytes and the bytes compared by the repeated-type scan.
  * Returns OK with out written. ARGUMENT for NULL arguments, an unknown policy
  * value or overlap, with all state unchanged. LIMIT for exhausted limits,
- * frames or work. UNSUPPORTED for an attribute that the other-attribute
- * policy rejects, and for twicFASC-N under the PIV set. INVALID for bad
+ * frames or work. UNSUPPORTED for disabled framing, an indefinite BER root,
+ * an attribute the other-attribute policy rejects, or twicFASC-N under the
+ * PIV set. INVALID for bad
  * framing or order, a missing or repeated required attribute, a repeated
  * attribute type or a value of the wrong size. out changes only on OK.
  * Frames and work are provisional on failure.
@@ -256,6 +258,9 @@ TC_TLV_result TC_CMS_signed_attributes_read(TC_bytes encoded,
                                             const TC_TLV_limits* limits, TC_TLV_frames frames,
                                             size_t* work, TC_CMS_signed_attributes* out);
 
+#endif
+
+#if TC_ENABLE_CMS
 /* Hash SignedData.content given as its complete OCTET STRING encoding. BER
  * chunk headers and end markers are excluded, so the digest covers the value
  * bytes (RFC 5652 section 5.4). For detached content, hash the application

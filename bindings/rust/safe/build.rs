@@ -378,6 +378,7 @@ fn main() {
         ("tc_aamva", "aamva-"),
         ("tc_cms_signed_data", "cms-signed-data-"),
         ("tc_cms_signers", "cms-signers-"),
+        ("tc_cms_attributes", "cms-attributes-"),
         ("tc_fascn", "fascn-"),
         ("tc_twic_uuid", "twic-uuid-"),
         ("tc_twic_tpk", "twic-tpk-"),

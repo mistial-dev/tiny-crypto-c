@@ -569,6 +569,14 @@ switches = ["TC_ENABLE_CMS_SIGNED_DATA_DER", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNED_DATA_BER", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_TLV_ENABLE_BER"]
 
+[capabilities.cms-attributes-der]
+cargo = false
+switches = ["TC_ENABLE_CMS_ATTRIBUTES_DER", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.cms-attributes-ber-definite]
+cargo = false
+switches = ["TC_ENABLE_CMS_ATTRIBUTES_BER", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_TLV_ENABLE_BER"]
+
 [capabilities.cms-signers-der]
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNERS_DER", "TC_ENABLE_DER", "TC_ENABLE_TLV"]

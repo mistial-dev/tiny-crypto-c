@@ -12,6 +12,8 @@ select = [
     "der-rsa-key-signature-check",
     "cms-signed-data-der",
     "cms-signed-data-ber",
+    "cms-attributes-der",
+    "cms-attributes-ber-definite",
     "cms-signers-der",
     "cms-signers-ber",
     "fascn-read",

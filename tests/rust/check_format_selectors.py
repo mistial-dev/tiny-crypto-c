@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
 FAMILIES = (
-    "tlv", "der", "credentials", "lds", "cms", "cms_signers", "piv", "piv_cvc", "piv_catalog",
+    "tlv", "der", "credentials", "lds", "cms", "cms_attributes", "cms_signers", "piv", "piv_cvc", "piv_catalog",
     "eac_cvc", "key_challenge", "twic_ccl",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
     "x509_native", "x509_name", "x509_crl", "x509_ocsp", "x509_ocsp_request",
@@ -142,6 +142,8 @@ def expected_symbols(family, selector):
         return COMMON | context | {CREDENTIALS[selector]}
     if family == "cms":
         return COMMON | {"TC_CMS_signed_data_read"}
+    if family == "cms_attributes":
+        return COMMON | {"TC_CMS_signed_attributes_read"}
     if family == "cms_signers":
         return COMMON | {"TC_CMS_signer_info_read", "TC_CMS_signers_init", "TC_CMS_signer_next"}
     if family == "piv":
@@ -229,6 +231,8 @@ def main():
                 family = "piv_catalog"
             elif selector.startswith("eac-cvc-"):
                 family = "eac_cvc"
+            elif selector.startswith("cms-attributes-"):
+                family = "cms_attributes"
             elif selector.startswith("cms-signers-"):
                 family = "cms_signers"
             elif selector.startswith("twic-ccl-"):
@@ -309,11 +313,13 @@ def main():
                     unrelated.add("tc_unicode_prepare")
                 if unrelated & symbols:
                     raise SystemExit(f"{selector}: archive contains {unrelated & symbols}")
-            if family in {"cms", "cms_signers"}:
+            if family in {"cms", "cms_attributes", "cms_signers"}:
                 unrelated = {"tc_x509_read", "tc_x509_signature_verify", "tc_unicode_prepare",
                              "tc_hash_update", "tc_cms_signer_verify"}
-                if family == "cms_signers":
+                if family in {"cms_signers", "cms_attributes"}:
                     unrelated.update({"tc_cms_signed_data_read", "tc_cms_signed_data_version_check"})
+                if family == "cms_attributes":
+                    unrelated.add("tc_cms_signer_info_read")
                 if unrelated & symbols:
                     raise SystemExit(f"{selector}: archive contains {unrelated & symbols}")
             if family == "x509_crl":

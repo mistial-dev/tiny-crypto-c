@@ -285,9 +285,11 @@ includes every name operation.
 reader. Both require DER and TLV. Enable `TINY_CRYPTO_TLV_ENABLE_BER` for the
 BER reader. Use `TINY_CRYPTO_ENABLE_CMS_SIGNERS_DER` or
 `TINY_CRYPTO_ENABLE_CMS_SIGNERS_BER` to read one signer or enumerate a
-SignerInfos SET without hashing or verification. They have the same framing
-dependencies. The broad `TINY_CRYPTO_ENABLE_CMS` switch includes all four
-readers and the CMS verification APIs.
+SignerInfos SET without hashing or verification. Use
+`TINY_CRYPTO_ENABLE_CMS_ATTRIBUTES_DER` or `TINY_CRYPTO_ENABLE_CMS_ATTRIBUTES_BER`
+to check signed attributes with the same framing dependencies. The broad
+`TINY_CRYPTO_ENABLE_CMS` switch includes both framing choices for all three
+readers and adds CMS verification.
 
 ## PIV, TWIC and credentials
 
@@ -305,6 +307,8 @@ readers and the CMS verification APIs.
 | `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_BER`         | CMS     | CMS     | CMS     | CMS     | The standalone BER CMS SignedData reader                  |
 | `TINY_CRYPTO_ENABLE_CMS_SIGNERS_DER`             | CMS     | CMS     | CMS     | CMS     | Standalone DER CMS signer readers                         |
 | `TINY_CRYPTO_ENABLE_CMS_SIGNERS_BER`             | CMS     | CMS     | CMS     | CMS     | Standalone BER CMS signer readers                         |
+| `TINY_CRYPTO_ENABLE_CMS_ATTRIBUTES_DER`          | OFF     | OFF     | OFF     | OFF     | Standalone DER signed-attribute reader                    |
+| `TINY_CRYPTO_ENABLE_CMS_ATTRIBUTES_BER`          | OFF     | OFF     | OFF     | OFF     | Standalone definite-length BER signed-attribute reader    |
 | `TINY_CRYPTO_ENABLE_CMS_VALIDATION`              | OFF     | OFF     | OFF     | ON      | CMS signer paths and revocation                           |
 | `TINY_CRYPTO_ENABLE_LDS`                         | OFF     | OFF     | OFF     | ON      | ICAO Doc 9303 LDS Security Object reader                  |
 | `TINY_CRYPTO_ENABLE_PIV_OBJECTS`                 | OFF     | OFF     | OFF     | ON      | PIV object readers                                        |
