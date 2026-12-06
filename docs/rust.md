@@ -4,43 +4,157 @@
 
 # tiny-crypto-rust
 
-Add the `tiny-crypto-rust` package to Cargo and import it as `tiny_crypto_rust` in Rust.
-The safe crate is `no_std` and allocates no heap memory. Its `tiny-crypto-c-sys`
-dependency builds a static C archive through CMake and generates target-specific
-declarations with libclang. Defaults select no algorithms. Combine Cargo features and application
-selectors for the operations your build needs.
+`tiny-crypto-rust` is a `no_std`, allocation-free Rust API for tiny-crypto-c.
+It covers authenticated encryption, hashes and MACs, key derivation, random
+number generation, elliptic-curve and RSA operations, and parsers for cards
+and certificates. Select the operations your application calls.
 
-| Module                            | Selectors                                                                                                                                                                       |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `block`                           | `aes128-block-encrypt`, `aes128-block-decrypt`, and the corresponding AES-192 and AES-256 selectors                                                                             |
-| `aead::eax` and `aead::eax_prime` | `aes128-eax-seal`, `aes128-eax-prime-open` and the other width and direction pairs                                                                                              |
-| `aead::ccm`                       | `aes128-ccm-seal`, `aes256-ccm-open` and the other width and direction pairs                                                                                                    |
-| `aead::siv`                       | `aes128-siv-seal`, `aes256-siv-open` and the other width and direction pairs                                                                                                    |
-| `aead::gcm`                       | `aes128-gcm-seal`, `aes256-gcm-open` and the other width and direction pairs                                                                                                    |
-| `modes`                           | Width-prefixed selectors such as `aes128-cbc-encrypt`, `aes192-ctr`, and `aes256-ofb`                                                                                           |
-| `des`                             | `des-block-encrypt`, `tdea2-cbc-encrypt-inverse`, and the corresponding width, mode, and direction selections                                                                   |
-| `mac::kmac256`                    | `kmac256-generate` and `kmac256-verify`                                                                                                                                         |
-| `mac::hmac`                       | `hmac-sha256-generate`, `hmac-sha384-verify` and the other digest and direction pairs                                                                                           |
-| `mac::cmac`                       | `aes128-cmac-generate`, `aes256-cmac-verify` and the other width and direction pairs                                                                                            |
-| `mac::des_cmac`                   | `des-cmac-generate`, `tdea2-cmac-verify`, and either direction for DES, two-key TDEA, and three-key TDEA                                                                        |
-| `mac::iso9797`                    | Algorithm, width, padding, and direction selectors such as `iso9797-alg3-tdea2-method2-generate`                                                                                |
-| `keywrap`                         | Width-prefixed selectors such as `aes128-kw-wrap` and `aes256-kwp-unwrap`                                                                                                       |
-| `kdf::an10922`                    | `an10922-aes128`, `an10922-tdea2`, and `an10922-tdea3`                                                                                                                          |
-| `kdf::kbkdf`                      | `kbkdf-hmac-sha256-counter`, `kbkdf-cmac-aes128-pipeline`, and other digest or key width and mode pairs, plus `kbkdf-fixed-input`                                               |
-| `kdf::sskdf`                      | `sskdf-sha1`, `sskdf-sha224`, `sskdf-sha256`, `sskdf-sha384`, `sskdf-sha512`                                                                                                    |
-| `kdf::hkdf`                       | `hkdf-sha256-extract`, `hkdf-sha256-expand`, `hkdf-sha256-derive` and the corresponding selectors for the other digests                                                         |
-| `drbg`                            | `drbg-hash-sha256`, `drbg-hmac-sha384`, and `drbg-ctr-aes128-no-df`                                                                                                             |
-| `hash`                            | `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `md5`                                                                                                                           |
-| `checksum`                        | `crc16`, `crc32`                                                                                                                                                                |
-| `ec`                              | Curve-prefixed selectors such as `p256-ecdsa-verify-prehashed`                                                                                                                  |
-| `rsa`                             | `rsa2048-keygen`, `rsa2048-raw-public`, `rsa2048-raw-private`, `rsa2048-pkcs1v15-encode-sha256`, `rsa2048-pkcs1v15-verify-sha256`, and corresponding width and digest selectors |
+For a digest, start with [SHA-256](#quick-start). To protect messages, use
+[authenticated encryption](#authenticated-encryption) and select the mode and
+key size your protocol requires. For a firmware verifier or card reader,
+[select the operations your build needs](#select-an-application-profile) and
+check the final image against its flash and RAM budget.
 
-From a downstream checkout, set `path` to your local copy of the safe crate.
+## Quick start
+
+Install Rust 1.85 or later, CMake, a C compiler, and libclang on the build
+machine. Cargo builds a static C archive and generates bindings for the
+selected target through `tiny-crypto-c-sys`. If bindgen cannot find libclang,
+set `LIBCLANG_PATH` to the directory containing the library. On Windows,
+that is usually the LLVM `bin` directory.
+[libclang setup](https://rust-lang.github.io/rust-bindgen/requirements.html)
+
+The default features select no algorithms. To hash a message, add the
+`sha256` feature. This example uses a checkout beside your application.
 
 ```toml
 [dependencies]
-tiny-crypto-rust = { path = "../tiny-crypto-c/bindings/rust/safe", features = ["aes128"] }
+tiny-crypto-rust = { path = "../tiny-crypto-c/bindings/rust/safe", features = ["sha256"] }
 ```
+
+```rust
+use tiny_crypto_rust::{hash::Sha256, Error};
+
+fn main() -> Result<(), Error> {
+    let digest = Sha256::digest(b"abc")?;
+    assert_eq!(digest[..4], [0xba, 0x78, 0x16, 0xbf]);
+    Ok(())
+}
+```
+
+Call the package `tiny-crypto-rust` in Cargo and import `tiny_crypto_rust` in
+Rust. The crate's `Error` implements `core::error::Error` on embedded targets
+and hosts.
+
+## Select an application profile
+
+Cargo features from the whole dependency tree combine with any capabilities
+you list in an application manifest. Set `TINY_CRYPTO_CONFIG` to the absolute
+path of that TOML file. Entries marked `cargo = false` require the manifest.
+The remaining entries also work as Cargo features. [Selector registry](https://github.com/mistial-dev/tiny-crypto-c/blob/master/bindings/rust/sys/capabilities.toml)
+
+Use `allow` to reject a build that selects anything outside your list. Both
+`select` and `allow` expand shortcuts into individual operations. The `full`
+feature selects every Rust capability for host validation.
+
+Save this as `crypto.toml` beside the quick-start application. It allows the
+application's `sha256` feature and adds AES block encryption and prepared RSA
+signature verification.
+
+```toml
+schema = 1
+select = ["aes128-block-encrypt", "rsa3072-pkcs1v15-verify-prepared-sha384"]
+allow = ["sha256", "aes128-block-encrypt", "rsa3072-pkcs1v15-verify-prepared-sha384"]
+
+[limits]
+flash_bytes = 32768
+static_ram_bytes = 2048
+```
+
+```sh
+TINY_CRYPTO_CONFIG="$PWD/crypto.toml" cargo check
+```
+
+Use `cargo tree -e features` to see which dependencies enable each Cargo
+feature. Read `BUILD_REPORT` for the resolved selections, target, and
+configuration fingerprint. To enforce flash and static RAM limits, give
+`tools/check_rust_image.py` the final ELF and the `out/build-report.json`
+under the `tiny-crypto-c-sys` Cargo build directory. The ELF includes the
+application and its runtime.
+
+## Cryptography reference
+
+| Module                         | Example selectors                                                                                                                 |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| `hash`                         | `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `md5`                                                                             |
+| `checksum`                     | `crc16`, `crc32`                                                                                                                  |
+| `aead::gcm`                    | `aes128-gcm-seal`, `aes256-gcm-open`                                                                                              |
+| `aead::ccm`                    | `aes128-ccm-seal`, `aes256-ccm-open`                                                                                              |
+| `aead::eax`, `aead::eax_prime` | `aes128-eax-seal`, `aes128-eax-prime-open`                                                                                        |
+| `aead::siv`                    | `aes128-siv-seal`, `aes256-siv-open`                                                                                              |
+| `block`                        | `aes128-block-encrypt`, `aes128-block-decrypt`                                                                                    |
+| `modes`                        | `aes128-cbc-encrypt`, `aes192-ctr`, `aes256-ofb`                                                                                  |
+| `des`                          | `des-block-encrypt`, `tdea2-cbc-encrypt-inverse`                                                                                  |
+| `mac::hmac`                    | `hmac-sha256-generate`, `hmac-sha384-verify`                                                                                      |
+| `mac::kmac256`                 | `kmac256-generate`, `kmac256-verify`                                                                                              |
+| `mac::cmac`                    | `aes128-cmac-generate`, `aes256-cmac-verify`                                                                                      |
+| `mac::des_cmac`                | `des-cmac-generate`, `tdea2-cmac-verify`                                                                                          |
+| `mac::iso9797`                 | `iso9797-alg3-tdea2-method2-generate`                                                                                             |
+| `keywrap`                      | `aes128-kw-wrap`, `aes256-kwp-unwrap`                                                                                             |
+| `kdf::hkdf`                    | `hkdf-sha256-extract`, `hkdf-sha256-expand`, `hkdf-sha256-derive`                                                                 |
+| `kdf::sskdf`                   | `sskdf-sha1`, `sskdf-sha224`, `sskdf-sha256`, `sskdf-sha384`, `sskdf-sha512`                                                      |
+| `kdf::kbkdf`                   | `kbkdf-hmac-sha256-counter`, `kbkdf-cmac-aes128-pipeline`, `kbkdf-fixed-input`                                                    |
+| `kdf::an10922`                 | `an10922-aes128`, `an10922-tdea2`, `an10922-tdea3`                                                                                |
+| `drbg`                         | `drbg-hash-sha256`, `drbg-hmac-sha384`, `drbg-ctr-aes128-no-df`                                                                   |
+| `ec`                           | `p256-ecdsa-verify-prehashed`, `p384-keygen`                                                                                      |
+| `rsa`                          | `rsa2048-keygen`, `rsa2048-raw-public`, `rsa2048-raw-private`, `rsa2048-pkcs1v15-encode-sha256`, `rsa2048-pkcs1v15-verify-sha256` |
+
+### Hashes and checksums
+
+The `hash` module offers one-shot and streaming hashes, and `checksum` offers
+incremental CRCs. MD5 supports legacy checksum formats.
+
+### Authenticated encryption
+
+GCM seal and open are separate features for each AES width. For example,
+`aes128-gcm-seal` and `aes256-gcm-open` enable AES-128 encryption and
+AES-256 authenticated decryption. Use `seal_in_place` or `seal_into` for
+detached tags, or `sealer` to encrypt in chunks. Supply all associated data
+before the first chunk. `open_in_place` and `open_into` verify the tag before
+releasing plaintext and clear the output on a tag mismatch. Use a fresh nonce
+for each message under a key. Prefer 12-byte nonces and 16-byte tags.
+
+CCM seals and opens packets with detached tags. Select `ccm-seal` or `ccm-open`
+for the AES width your protocol uses. Pass a 7- to 13-byte nonce and the complete
+associated data with each packet. `Nonce::maximum_payload_bytes` reports the
+payload limit for that nonce length. Open verifies the tag before releasing
+plaintext and clears the output on a mismatch.
+
+EAX takes nonce and associated data as slices. Use `TagLength::FULL` for a
+16-byte tag or choose the length required by the wire format. EAX-prime
+authenticates the cleartext header as its nonce and returns a four-byte
+tag in wire order. The ANSI C12.22 worked vectors use AES-128. Both modes
+offer whole-message sealing and opening in place or into a separate slice.
+
+SIV takes a compound key containing the CMAC and CTR keys in that order.
+The selector names the width of each AES key. For example, `aes128-siv-seal`
+takes a 32-byte key and returns a 16-byte detached tag. Pass an ordered slice
+of borrowed `AssociatedData` components. Empty components count, and the
+limit is 126. For nonce-based SIV, put the nonce last. SIV is deterministic
+when plaintext, associated data, and key repeat.
+
+### Blocks and cipher modes
+
+For CBC, CTR, and OFB, append `cbc-encrypt`, `cbc-decrypt`, `ctr`, or `ofb`
+to the AES width. Construct a key with `modes::Aes128::new` (or the selected
+width), then borrow it for each message. CBC accepts complete blocks. The caller
+supplies any padding. CTR and OFB accept arbitrary chunk sizes and keep leftover
+keystream for the next call. CTR rejects counter exhaustion before changing the
+stream or payload. These modes require separate message authentication.
+
+Each key schedule occupies 176, 208, or 240 bytes for AES-128, AES-192, or
+AES-256, respectively. A message borrows its expanded key and stores only
+the state for its mode.
 
 The `block` module offers typed key schedules and in-place single-block operations.
 The `aes128`, `aes192`, and `aes256` shortcuts each enable both block directions.
@@ -68,169 +182,60 @@ processes each input byte most significant bit first. CFB8 accepts any byte
 count. For CFB64, pass full segments to `process_in_place` and any short
 final segment to `finish`, which consumes the session.
 
-The `hash` module offers one-shot and streaming hashes, and `checksum` offers
-incremental CRCs. MD5 supports legacy checksum formats.
+### Message authentication
 
-### Raw RSA public operations
+HMAC takes borrowed key and message bytes. For example, enable
+`hmac-sha256-generate` to authenticate whole messages or stream them with
+`Sha256::authenticator`. Enable `hmac-sha256-verify` for constant-time tag
+verification. The standalone SHA-256 digest and the other HMAC operations
+can be selected independently. Use the short-tag methods only when the
+protocol specifies a tag below `MIN_TAG_BYTES` for that digest.
 
-A hardware integration that needs only RSA public exponentiation can select
-`rsa2048-raw-public` and use `rsa::rsa2048::PublicKey`. The key borrows
-big-endian modulus and exponent bytes. Use `raw_workspace_words` and
-`raw_work` to size scratch and work, then pass one modulus-sized
-representative and output buffer to `apply_raw`. The scratch size is
-available at compile time for fixed arrays. The protocol supplies the
-encoding and handles validation of the result.
+KMAC256 authenticates the tag length along with the message and customization
+string. Pick the tag length by sizing the output slice, and pass the same
+customization to verification. Use the empty slice when a protocol omits
+customization. The regular methods accept tags of at least `MIN_TAG_BYTES`.
 
-```sh
-cargo run -p tiny-crypto-rust --features rsa2048-raw-public --example rsa-public-link
-```
+CMAC generation and verification are separate features for each AES width. Use
+`authenticate` for a full tag or `authenticator` for streaming. The `verify` method
+compares the supplied tag in constant time and returns `Error::Invalid` on a mismatch.
+The short-tag methods are reserved for protocols with short tags and limits on
+failed verification attempts.
 
-Select `rsa2048-raw-private` for full-width private exponentiation through
-`rsa::rsa2048::RawPrivateKey`. The key borrows the private exponent so its
-storage stays under the application's control. Supply cryptographic entropy
-and a nonzero limit for blinding attempts. `raw_workspace_words` sizes a
-fixed scratch array, and `raw_work` budgets for every allowed attempt. The
-operation verifies the result before releasing it. The caller handles the
-message encoding and clears its own private key storage.
+Legacy protocols can select DES or TDEA CMAC with a `des`, `tdea2`, or
+`tdea3` prefix and a `cmac-generate` or `cmac-verify` suffix. The full
+tag is eight bytes. The `Des`, `Tdea2Key`, and `Tdea3Key` types accept
+8-, 16-, and 24-byte keys, respectively. Generation supports one-shot and
+streaming authentication. Call `set_chaining_value` before the first
+nonempty update when the protocol specifies chained CMAC.
 
-For two-prime key import, borrow the key bytes through
-`rsa::rsa2048::PrivateKeyComponents`. Select `rsa2048-validate-key` to check
-the key equations, factor bounds, and primality with caller-provided entropy.
-The work budget covers the supplied RNG-attempt limit for each factor.
-Use `validation_work` and `validate_workspace_words` to size it.
+ISO 9797-1 selectors combine `alg1-tdea2`, `alg1-tdea3`, or `alg3-tdea2`
+with `aligned`, `method1`, or `method2`, and `generate` or `verify`.
+Use `alg3-tdea3` for the three-key retail extension. For example,
+`iso9797-alg3-tdea2-method2-generate` exposes `mac::iso9797::alg3_tdea2::Method2`
+with one-shot and streaming generation methods. The `aligned` selector
+requires a nonempty message of complete blocks. With `aligned` or `method1`,
+authenticate a fixed or separately authenticated length.
 
-Select `rsa2048-derive-crt` or `rsa2048-validate-crt` for CRT operations on an
-already validated key. Derivation fills a `CrtComponents` buffer that clears
-on drop. Validation borrows the three values through `CrtValues`.
-Use the application manifest for corresponding widths other than RSA-2048.
+### AES key wrap
 
-For a hardware-backed PKCS #1 v1.5 signer, select
-`rsa2048-pkcs1v15-encode-sha256` and call
-`rsa::rsa2048::pkcs1v15::Sha256::encode` with the precomputed digest
-and a modulus-sized buffer. The encoder writes the representative and
-charges the work reported by `encode_work`. Select other width and digest
-combinations in the application manifest.
+Key wrap has four selectors per AES width. Append `kw-wrap`, `kw-unwrap`,
+`kwp-wrap`, or `kwp-unwrap` to `aes128`, `aes192`, or `aes256`. The key wrap
+methods return the written prefix of a caller-provided buffer. KW accepts key
+data of at least 16 bytes in multiples of eight. KWP accepts nonempty
+key data and pads it to a multiple of eight. Both add an eight-byte header.
+Use the in-place methods to reuse the key data or ciphertext buffer.
 
-```sh
-cargo run -p tiny-crypto-rust --features rsa2048-pkcs1v15-encode-sha256 --example rsa-v15-link
-```
-
-Select `rsa2048-pkcs1v15-verify-sha256` to verify a precomputed digest with
-`rsa::rsa2048::pkcs1v15::Sha256::verify`. Repeated checks with the same key
-can use `rsa2048-pkcs1v15-verify-prepared-sha256` instead. Populate caller-owned
-cache storage with `rsa::rsa2048::PreparedPublicKey::prepare`, then call
-`Sha256::verify_prepared`. The cache and key bytes stay borrowed until the
-prepared key is dropped. Scratch is reusable after each call. Use the
-workspace and work sizing methods for the mode selected by your application.
-Use the application manifest to select other width and digest combinations.
-
-Run the prepared-key rejection probe on the host. CI also links the
-probe for RP2040, RP2350 Arm and Hazard3, and Cortex-M4F.
-
-```sh
-cargo run -p tiny-crypto-rust --features rsa2048-pkcs1v15-verify-prepared-sha256 --example rsa-v15-prepared-link
-```
-
-Select `rsa2048-pkcs1v15-sign-sha256` to sign a precomputed digest with
-`rsa::rsa2048::pkcs1v15::Sha256::sign` and validated private components.
-Select `rsa2048-pkcs1v15-sign-crt-sha256` to call `Sha256::sign_with_crt`
-with validated CRT values. Allocate `signing_workspace_words` scratch limbs
-and a modulus-sized signature buffer. Use `signing_work` or `signing_crt_work`
-with the attempt limit you pass to `rsa::Blinding::new`. The caller provides
-cryptographic entropy for each blinding attempt. Other widths and digests
-are available through the application manifest.
-
-For an external PSS signer, select `rsa2048-pss-encode-sha256-mgf1-sha256`
-and use `rsa::pss::Pss<256, Sha256, Sha256>`. The first hash identifies the
-message digest and the second identifies the MGF1 hash. The modulus size
-is in bytes. Pass a precomputed digest and salt from a cryptographic entropy
-source to `encode`, then give the representative to your signer.
-`MAX_SALT_BYTES` bounds the salt length and `encode_work` sizes the work
-budget. Select other width and hash pairs in the application manifest, for
-example `rsa3072-pss-encode-sha256-mgf1-sha384`.
-
-Run the PSS encoding probe on the host. CI also links it for RP2040, RP2350
-Arm and Hazard3, and Cortex-M4F.
-
-```sh
-cargo run -p tiny-crypto-rust --features rsa2048-pss-encode-sha256-mgf1-sha256 --example rsa-pss-link
-```
-
-For verification, select `rsa2048-pss-verify-sha256-mgf1-sha256` for
-`Pss::verify` or `rsa2048-pss-verify-prepared-sha256-mgf1-sha256` for
-`Pss::verify_prepared`. Both use the expected salt length from the
-signature policy. Use `verify_work` and `verify_workspace_words` for a
-borrowed `PublicKey`. The prepared form uses `verify_prepared_work` and
-`verify_prepared_workspace_words`, plus a `PreparedPublicKey` that keeps
-the key bytes and caller-owned cache borrowed across checks.
-
-Select `rsa2048-pss-sign-sha256-mgf1-sha256` for full-width PSS signing
-or `rsa2048-pss-sign-crt-sha256-mgf1-sha256` for signing with CRT
-values. Allocate `signing_workspace_words` scratch limbs and call
-`signing_work` or `signing_crt_work` with the expected salt length and
-blinding attempt limit. Pass those settings to `SigningOptions::new`
-with your entropy source borrowed through `Blinding::new`. The source
-supplies the salt before blinding. Zero salt bytes skip the salt request.
-
-### RSA-OAEP
-
-Select `rsa2048-oaep-encrypt-sha256-mgf1-sha256` for public-key encryption.
-`rsa::oaep::Oaep<256, Sha256, Sha256>` supplies the work and scratch sizes.
-Pass the plaintext, protocol label, modulus-sized output, and a cryptographic
-entropy source. The first hash controls message capacity.
-
-Select `rsa2048-oaep-decrypt-sha256-mgf1-sha256` for full-width decryption or
-`rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256` for keys with CRT values.
-Allocate at least `MAX_MESSAGE_BYTES` plaintext bytes. The returned slice
-borrows the initialized prefix of that buffer. Pass the matching label and
-blinding settings through `DecryptionOptions`. An empty label is `&[]`.
-Use the application manifest for other width and hash pairs. RSA-1024
-supports SHA-512 for MGF1 with a shorter message hash.
-
-### Random generation
-
-Append one of `sha1`, `sha224`,
-`sha256`, `sha384`, or `sha512` to `drbg-hash-` or `drbg-hmac-`. Each selector
-enables only that mechanism and digest. Select the corresponding hash or
-HMAC feature separately to use its standalone API.
-
-Implement `Entropy` around your platform's entropy source. It must meet the
-security strength of the chosen generator and fill each requested buffer in
-full. The generator borrows the source through reseeds and clears its own
-state when dropped. The source becomes available for use again at that point.
+With `aes128-kw-wrap` enabled, wrap a 16-byte key into 24 bytes of storage.
 
 ```rust
-use tiny_crypto_rust::{
-    drbg::{hmac::Sha256, Options, PredictionResistance},
-    Entropy, Error,
-};
+use tiny_crypto_rust::{keywrap::Aes128, Error};
 
-fn fill_session_key(entropy: &mut impl Entropy, key: &mut [u8; 32]) -> Result<(), Error> {
-    let mut generator = Sha256::instantiate(entropy, Options::default())?;
-    generator.generate(key, &[], PredictionResistance::Automatic)
+fn wrap_key(kek: [u8; 16], key: &[u8; 16]) -> Result<[u8; 24], Error> {
+    let mut wrapped = [0; 24];
+    Aes128::new(kek).wrap_into(key, &mut wrapped)?;
+    Ok(wrapped)
 }
-```
-
-With default options, instantiate draws its nonce from the source and
-generation reseeds after the configured interval. Use
-`PredictionResistance::Required` to reseed before a particular request after
-enabling it in `Options`. A `Drbg` also implements `Entropy` for calls such
-as EC and RSA key generation. [DRBG behavior and C configuration](drbg.md)
-
-For CTR_DRBG, append `df` or `no-df` to `drbg-ctr-aes128-`, `drbg-ctr-aes192-`,
-or `drbg-ctr-aes256-`. The feature enables the matching
-`instantiate_with_df` or `instantiate_without_df` constructor in `drbg::ctr`.
-With `no-df`, pass an empty nonce and use the default entropy length
-of the AES key length plus 16 bytes. This is also the maximum length for
-personalization and additional input.
-
-The DRBG link examples run NIST known answers on the host. CI also links
-them for RP2040, RP2350 Arm and Hazard3, and Cortex-M4F, and checks the
-linked symbols, flash size, and static RAM.
-
-```sh
-cargo run -p tiny-crypto-rust --features drbg-hmac-sha256 --example hmac-drbg-link
-cargo run -p tiny-crypto-rust --features drbg-ctr-aes128-no-df --example ctr-drbg-link
 ```
 
 ### Key derivation
@@ -267,98 +272,53 @@ Use `kdf::an10922` to derive an AES-128 or TDEA card key from the master key
 and the card application's diversification bytes. The Rust type fixes the
 size of both keys. TDEA preserves the master key version.
 
-GCM seal and open are separate features for each AES width. For example,
-`aes128-gcm-seal` and `aes256-gcm-open` enable AES-128 encryption and
-AES-256 authenticated decryption. Use `seal_in_place` or `seal_into` for
-detached tags, or `sealer` to encrypt in chunks. Supply all associated data
-before the first chunk. `open_in_place` and `open_into` verify the tag before
-releasing plaintext and clear the output on a tag mismatch. Use a fresh nonce
-for each message under a key. Prefer 12-byte nonces and 16-byte tags.
+### Random generation
 
-CCM seals and opens packets with detached tags. Select `ccm-seal` or `ccm-open`
-for the AES width your protocol uses. Pass a 7- to 13-byte nonce and the complete
-associated data with each packet. `Nonce::maximum_payload_bytes` reports the
-payload limit for that nonce length. Open verifies the tag before releasing
-plaintext and clears the output on a mismatch.
+Append one of `sha1`, `sha224`,
+`sha256`, `sha384`, or `sha512` to `drbg-hash-` or `drbg-hmac-`. Each selector
+enables only that mechanism and digest. Select the corresponding hash or
+HMAC feature separately to use its standalone API.
 
-EAX takes nonce and associated data as slices. Use `TagLength::FULL` for a
-16-byte tag or choose the length required by the wire format. EAX-prime
-authenticates the cleartext header as its nonce and returns a four-byte
-tag in wire order. The ANSI C12.22 worked vectors use AES-128. Both modes
-offer whole-message sealing and opening in place or into a separate slice.
-
-SIV takes a compound key containing the CMAC and CTR keys in that order.
-The selector names the width of each AES key. For example, `aes128-siv-seal`
-takes a 32-byte key and returns a 16-byte detached tag. Pass an ordered slice
-of borrowed `AssociatedData` components. Empty components count, and the
-limit is 126. For nonce-based SIV, put the nonce last. SIV is deterministic
-when plaintext, associated data, and key repeat.
-
-For CBC, CTR, and OFB, append `cbc-encrypt`, `cbc-decrypt`, `ctr`, or `ofb`
-to the AES width. Construct a key with `modes::Aes128::new` (or the selected
-width), then borrow it for each message. CBC accepts complete blocks. The caller
-supplies any padding. CTR and OFB accept arbitrary chunk sizes and keep leftover
-keystream for the next call. CTR rejects counter exhaustion before changing the
-stream or payload. These modes require separate message authentication.
-
-Each key schedule occupies 176, 208, or 240 bytes for AES-128, AES-192, or
-AES-256, respectively. A message borrows its expanded key and stores only
-the state for its mode.
-
-HMAC takes borrowed key and message bytes. For example, enable
-`hmac-sha256-generate` to authenticate whole messages or stream them with
-`Sha256::authenticator`. Enable `hmac-sha256-verify` for constant-time tag
-verification. The standalone SHA-256 digest and the other HMAC operations
-can be selected independently. Use the short-tag methods only when the
-protocol specifies a tag below `MIN_TAG_BYTES` for that digest.
-
-KMAC256 authenticates the tag length along with the message and customization
-string. Pick the tag length by sizing the output slice, and pass the same
-customization to verification. Use the empty slice when a protocol omits
-customization. The regular methods accept tags of at least `MIN_TAG_BYTES`.
-
-CMAC generation and verification are separate features for each AES width. Use
-`authenticate` for a full tag or `authenticator` for streaming. The `verify` method
-compares the supplied tag in constant time and returns `Error::Invalid` on a mismatch.
-The short-tag methods are reserved for protocols with short tags and limits on
-failed verification attempts.
-
-Legacy protocols can select DES or TDEA CMAC with a `des`, `tdea2`, or
-`tdea3` prefix and a `cmac-generate` or `cmac-verify` suffix. The full
-tag is eight bytes. The `Des`, `Tdea2Key`, and `Tdea3Key` types accept
-8-, 16-, and 24-byte keys, respectively. Generation supports one-shot and
-streaming authentication. Call `set_chaining_value` before the first
-nonempty update when the protocol specifies chained CMAC.
-
-ISO 9797-1 selectors combine `alg1-tdea2`, `alg1-tdea3`, or `alg3-tdea2`
-with `aligned`, `method1`, or `method2`, and `generate` or `verify`.
-Use `alg3-tdea3` for the three-key retail extension. For example,
-`iso9797-alg3-tdea2-method2-generate` exposes `mac::iso9797::alg3_tdea2::Method2`
-with one-shot and streaming generation methods. The `aligned` selector
-requires a nonempty message of complete blocks. With `aligned` or `method1`,
-authenticate a fixed or separately authenticated length.
-
-Key wrap has four selectors per AES width. Append `kw-wrap`, `kw-unwrap`,
-`kwp-wrap`, or `kwp-unwrap` to `aes128`, `aes192`, or `aes256`. The key wrap
-methods return the written prefix of a caller-provided buffer. KW accepts key
-data of at least 16 bytes in multiples of eight. KWP accepts nonempty
-key data and pads it to a multiple of eight. Both add an eight-byte header.
-Use the in-place methods to reuse the key data or ciphertext buffer.
-
-With `aes128-kw-wrap` enabled, wrap a 16-byte key into 24 bytes of storage.
+Implement `Entropy` around your platform's entropy source. It must meet the
+security strength of the chosen generator and fill each requested buffer in
+full. The generator borrows the source through reseeds and clears its own
+state when dropped. The source becomes available for use again at that point.
 
 ```rust
-use tiny_crypto_rust::{keywrap::Aes128, Error};
+use tiny_crypto_rust::{
+    drbg::{hmac::Sha256, Options, PredictionResistance},
+    Entropy, Error,
+};
 
-fn wrap_key(kek: [u8; 16], key: &[u8; 16]) -> Result<[u8; 24], Error> {
-    let mut wrapped = [0; 24];
-    Aes128::new(kek).wrap_into(key, &mut wrapped)?;
-    Ok(wrapped)
+fn fill_session_key(entropy: &mut impl Entropy, key: &mut [u8; 32]) -> Result<(), Error> {
+    let mut generator = Sha256::instantiate(entropy, Options::default())?;
+    generator.generate(key, &[], PredictionResistance::Automatic)
 }
 ```
 
-The crate's `Error` implements `core::error::Error`, so the same results work
-with error reporting in `no_std` and with standard error handling on hosts.
+With default options, instantiate draws its nonce from the source and
+generation reseeds after the configured interval. Use
+`PredictionResistance::Required` to reseed before a particular request after
+enabling it in `Options`. A `Drbg` also implements `Entropy` for calls such
+as EC and RSA key generation. [DRBG behavior and C configuration](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/drbg.md)
+
+For CTR_DRBG, append `df` or `no-df` to `drbg-ctr-aes128-`, `drbg-ctr-aes192-`,
+or `drbg-ctr-aes256-`. The feature enables the matching
+`instantiate_with_df` or `instantiate_without_df` constructor in `drbg::ctr`.
+With `no-df`, pass an empty nonce and use the default entropy length
+of the AES key length plus 16 bytes. This is also the maximum length for
+personalization and additional input.
+
+The DRBG link examples run NIST known answers on the host. Pre-release CI
+links them for RP2040, RP2350 Arm and Hazard3, and Cortex-M4F and checks the
+linked symbols, flash size, and static RAM.
+
+```sh
+cargo run -p tiny-crypto-rust --features drbg-hmac-sha256 --example hmac-drbg-link
+cargo run -p tiny-crypto-rust --features drbg-ctr-aes128-no-df --example ctr-drbg-link
+```
+
+### Elliptic curves
 
 EC operations have an independent selector for each of `p192`, `p256` and `p384`.
 Append `derive-public-key`, `validate-public-key`, `ecdh`, `ecdsa-verify-prehashed`,
@@ -372,19 +332,136 @@ verification and P-384 generation. Each curve module reports the required budget
 `work_units`. Callers supply aligned scratch through `KeyWorkspace`, `VerificationWorkspace`
 or `SigningWorkspace`, and implement `Entropy` for key generation or randomized signing.
 
+### RSA
+
+#### Raw public and private operations
+
+A hardware integration that needs only RSA public exponentiation can select
+`rsa2048-raw-public` and use `rsa::rsa2048::PublicKey`. The key borrows
+big-endian modulus and exponent bytes. Use `raw_workspace_words` and
+`raw_work` to size scratch and work, then pass one modulus-sized
+representative and output buffer to `apply_raw`. The scratch size is
+available at compile time for fixed arrays. The protocol supplies the
+encoding and handles validation of the result.
+
+```sh
+cargo run -p tiny-crypto-rust --features rsa2048-raw-public --example rsa-public-link
+```
+
+Select `rsa2048-raw-private` for full-width private exponentiation through
+`rsa::rsa2048::RawPrivateKey`. The key borrows the private exponent so its
+storage stays under the application's control. Supply cryptographic entropy
+and a nonzero limit for blinding attempts. `raw_workspace_words` sizes a
+fixed scratch array, and `raw_work` budgets for every allowed attempt. The
+operation verifies the result before releasing it. The caller handles the
+message encoding and clears its own private key storage.
+
+For two-prime key import, borrow the key bytes through
+`rsa::rsa2048::PrivateKeyComponents`. Select `rsa2048-validate-key` to check
+the key equations, factor bounds, and primality with caller-provided entropy.
+The work budget covers the supplied RNG-attempt limit for each factor.
+Use `validation_work` and `validate_workspace_words` to size it.
+
+Select `rsa2048-derive-crt` or `rsa2048-validate-crt` for CRT operations on an
+already validated key. Derivation fills a `CrtComponents` buffer that clears
+on drop. Validation borrows the three values through `CrtValues`.
+Use the application manifest for corresponding widths other than RSA-2048.
+
+#### PKCS #1 v1.5
+
+For a hardware-backed PKCS #1 v1.5 signer, select
+`rsa2048-pkcs1v15-encode-sha256` and call
+`rsa::rsa2048::pkcs1v15::Sha256::encode` with the precomputed digest
+and a modulus-sized buffer. The encoder writes the representative and
+charges the work reported by `encode_work`. Select other width and digest
+combinations in the application manifest.
+
+```sh
+cargo run -p tiny-crypto-rust --features rsa2048-pkcs1v15-encode-sha256 --example rsa-v15-link
+```
+
+Select `rsa2048-pkcs1v15-verify-sha256` to verify a precomputed digest with
+`rsa::rsa2048::pkcs1v15::Sha256::verify`. Repeated checks with the same key
+can use `rsa2048-pkcs1v15-verify-prepared-sha256` instead. Populate caller-owned
+cache storage with `rsa::rsa2048::PreparedPublicKey::prepare`, then call
+`Sha256::verify_prepared`. The cache and key bytes stay borrowed until the
+prepared key is dropped. Scratch is reusable after each call. Use the
+workspace and work sizing methods for the mode selected by your application.
+Use the application manifest to select other width and digest combinations.
+
+Run the prepared-key rejection probe on the host. Pre-release CI links it
+for RP2040, RP2350 Arm and Hazard3, and Cortex-M4F.
+
+```sh
+cargo run -p tiny-crypto-rust --features rsa2048-pkcs1v15-verify-prepared-sha256 --example rsa-v15-prepared-link
+```
+
+Select `rsa2048-pkcs1v15-sign-sha256` to sign a precomputed digest with
+`rsa::rsa2048::pkcs1v15::Sha256::sign` and validated private components.
+Select `rsa2048-pkcs1v15-sign-crt-sha256` to call `Sha256::sign_with_crt`
+with validated CRT values. Allocate `signing_workspace_words` scratch limbs
+and a modulus-sized signature buffer. Use `signing_work` or `signing_crt_work`
+with the attempt limit you pass to `rsa::Blinding::new`. The caller provides
+cryptographic entropy for each blinding attempt. Other widths and digests
+are available through the application manifest.
+
+#### RSA-PSS
+
+For an external PSS signer, select `rsa2048-pss-encode-sha256-mgf1-sha256`
+and use `rsa::pss::Pss<256, Sha256, Sha256>`. The first hash identifies the
+message digest and the second identifies the MGF1 hash. The modulus size
+is in bytes. Pass a precomputed digest and salt from a cryptographic entropy
+source to `encode`, then give the representative to your signer.
+`MAX_SALT_BYTES` bounds the salt length and `encode_work` sizes the work
+budget. Select other width and hash pairs in the application manifest, for
+example `rsa3072-pss-encode-sha256-mgf1-sha384`.
+
+Run the PSS encoding probe on the host. Pre-release CI links it for RP2040,
+RP2350 Arm and Hazard3, and Cortex-M4F.
+
+```sh
+cargo run -p tiny-crypto-rust --features rsa2048-pss-encode-sha256-mgf1-sha256 --example rsa-pss-link
+```
+
+For verification, select `rsa2048-pss-verify-sha256-mgf1-sha256` for
+`Pss::verify` or `rsa2048-pss-verify-prepared-sha256-mgf1-sha256` for
+`Pss::verify_prepared`. Both use the expected salt length from the
+signature policy. Use `verify_work` and `verify_workspace_words` for a
+borrowed `PublicKey`. The prepared form uses `verify_prepared_work` and
+`verify_prepared_workspace_words`, plus a `PreparedPublicKey` that keeps
+the key bytes and caller-owned cache borrowed across checks.
+
+Select `rsa2048-pss-sign-sha256-mgf1-sha256` for full-width PSS signing
+or `rsa2048-pss-sign-crt-sha256-mgf1-sha256` for signing with CRT
+values. Allocate `signing_workspace_words` scratch limbs and call
+`signing_work` or `signing_crt_work` with the expected salt length and
+blinding attempt limit. Pass those settings to `SigningOptions::new`
+with your entropy source borrowed through `Blinding::new`. The source
+supplies the salt before blinding. Zero salt bytes skip the salt request.
+
+#### RSA-OAEP
+
+Select `rsa2048-oaep-encrypt-sha256-mgf1-sha256` for public-key encryption.
+`rsa::oaep::Oaep<256, Sha256, Sha256>` supplies the work and scratch sizes.
+Pass the plaintext, protocol label, modulus-sized output, and a cryptographic
+entropy source. The first hash controls message capacity.
+
+Select `rsa2048-oaep-decrypt-sha256-mgf1-sha256` for full-width decryption or
+`rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256` for keys with CRT values.
+Allocate at least `MAX_MESSAGE_BYTES` plaintext bytes. The returned slice
+borrows the initialized prefix of that buffer. Pass the matching label and
+blinding settings through `DecryptionOptions`. An empty label is `&[]`.
+Use the application manifest for other width and hash pairs. RSA-1024
+supports SHA-512 for MGF1 with a shorter message hash.
+
+#### Key generation
+
 RSA generation borrows caller-owned key buffers and a limb slice sized by `workspace_words`.
 Use `minimum_step_work` to size each call to `step`. A successful `finish` returns the key
 components after generation completes. With `step_until`, the application can request
 cancellation between native work units. Dropping the generator clears retained candidates.
 
-### GZIP decompression
-
-Select `gzip-decode` and call `gzip::Workspace::decode` with complete GZIP
-members, caller-owned output, and a `gzip::WorkBudget`. The output buffer
-holds the DEFLATE history and must fit the entire result. Each member's
-CRC32 and decoded size are checked before the returned slice is available.
-Invalid input and exhausted limits clear the output. You can reuse the
-workspace after the call.
+## Cards, certificates, and wire formats
 
 ### Smart-card APDUs
 
@@ -421,6 +498,16 @@ without returning metadata. TWIC uses strict version checks unless you
 explicitly request version 01 Legacy compatibility. A `CardError::Status`
 contains the card's status word. A transport failure can leave command
 delivery uncertain. Dropping the link wipes command scratch.
+
+The readers under `piv::objects` handle card data you already fetched.
+Use `piv-object-discovery` or `twic-object-discovery` to read the AID and
+PIN policy with `Discovery::read`. Add `piv-object-discovery-pin-reference`
+to choose the preferred PIN reference from authenticated card data.
+`Chuid::read` takes an explicit profile. Select `piv-object-chuid` or
+`piv-object-chuid-legacy` for the PIV application, including on TWIC cards.
+Use `twic-object-chuid-signed` or `twic-object-chuid-unsigned` for the TWIC
+application. The signed profiles retain the original segments for CMS
+verification. [PIV and TWIC object reference](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-card.md)
 
 ### TLV framing
 
@@ -477,7 +564,7 @@ key fields borrow the original secret input.
 `der-rsa-key-signature-check` checks a proposed RSA signature scheme against
 the encoded restrictions of a PKCS #8 key. It selects no signing or digest
 operation. Validate key mathematics and apply application policy before use.
-See the [selector registry](../bindings/rust/sys/capabilities.toml) for the
+See the [selector registry](https://github.com/mistial-dev/tiny-crypto-c/blob/master/bindings/rust/sys/capabilities.toml) for the
 other DER value and signature readers.
 
 ### Credential identifiers and barcodes
@@ -617,45 +704,26 @@ Both bound the number of reads per lookup.
 
 Use `twic-ccl-freshness` to enforce the publication floor and maximum age.
 With `twic-ccl-snapshot`, give `SnapshotStore` two or more caller-owned slots
-to stage and publish packed images. A held reader becomes stale after
-replacement and retains its slot until dropped. Authenticate the download,
-check freshness, and persist the verified image and publication floor before
-publishing. The store borrows its images and operates on one thread.
+and stage a packed image with `prepare`. Add `twic-ccl-index-source` to
+stage a `KeySource` with `prepare_source`. The store borrows each source for
+its lifetime. A reader becomes stale after replacement and keeps its slot
+until you drop it. Authenticate the download, check freshness, and persist
+the verified list and publication floor before publishing. The store
+operates on one thread. [List storage and publication](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/twic-ccl.md)
 
-## Select an application profile
+### GZIP decompression
 
-Set `TINY_CRYPTO_CONFIG` to the absolute path of a TOML file to add application
-selections. The [selector registry](https://github.com/mistial-dev/tiny-crypto-c/blob/master/bindings/rust/sys/capabilities.toml)
-lists every atomic choice. Entries with `cargo = false` are available through
-the application manifest. Other entries also work as Cargo features. This
-keeps the crate within the [crates.io feature limit](https://doc.rust-lang.org/cargo/reference/features.html).
-
-An optional `allow` list caps the combined Cargo and manifest selections. Both
-`select` and `allow` expand shortcuts into their individual operations.
-The `full` feature selects every capability and is useful for host tests.
-
-```toml
-schema = 1
-select = ["aes128-block-encrypt", "rsa3072-pkcs1v15-verify-prepared-sha384"]
-allow = ["aes128-block-encrypt", "rsa3072-pkcs1v15-verify-prepared-sha384"]
-
-[limits]
-flash_bytes = 32768
-static_ram_bytes = 2048
-```
-
-`BUILD_REPORT` exposes the resolved selections, target, and configuration fingerprint.
-Cargo features used by other dependencies can be inspected with `cargo tree -e features`.
-Pass the generated `out/build-report.json` under the static crate's Cargo build directory
-and the final ELF to `tools/check_rust_image.py` to enforce the optional flash and static RAM
-limits. The measured image includes the application and its runtime.
+Select `gzip-decode` and call `gzip::Workspace::decode` with complete GZIP
+members, caller-owned output, and a `gzip::WorkBudget`. The output buffer
+holds the DEFLATE history and must fit the entire result. Each member's
+CRC32 and decoded size are checked before the returned slice is available.
+Invalid input and exhausted limits clear the output. You can reuse the
+workspace after the call.
 
 ## Test a Rust build
 
-The minimum supported compiler is Rust 1.85. Install CMake, a C toolchain,
-and libclang. If bindgen cannot find libclang, set `LIBCLANG_PATH` to its
-directory. On Windows that is usually the LLVM `bin` directory.
-[libclang setup](https://rust-lang.github.io/rust-bindgen/requirements.html) From the repository root, run:
+Run these commands from the repository root to test the minimum supported
+Rust version, a mixed-feature build, and the API examples.
 
 ```sh
 cargo +1.85.0 test --locked --workspace --all-features
@@ -664,23 +732,31 @@ cargo +1.85.0 doc --locked -p tiny-crypto-rust --all-features --no-deps
 ```
 
 The mixed CMAC test exercises AES-128 generation and AES-256 verification.
-Its compile-fail doctest checks that the AES-128 verification method is absent.
+Its compile-fail doctest checks that the AES-128 verifier stays out of the build.
 
 ### Replay the full vector corpus
 
-Routine CI checks Rust-specific behavior such as feature selection, borrowing,
-buffer bounds, streaming, and errors. Small known-answer tests also check that
-the wrapper passes inputs and results across the C boundary correctly. To run
-the workspace tests and the optional corpus replay from a full checkout:
+Routine CI checks feature selection, borrowing, buffer bounds, streaming,
+and errors. Small known-answer tests check the inputs and outputs across the
+C boundary. From a full checkout, run the workspace tests and the vector
+replay together as follows.
 
 ```sh
 TINY_CRYPTO_VECTOR_ROOT="$PWD/tests/vectors" \
   cargo +stable test --locked --workspace --all-features -- --include-ignored
 ```
 
-Use `--ignored` in place of `--include-ignored` to run only the optional tests.
-On GitHub, open **Actions → CI → Run workflow** and enable `pre_release` to
-replay the corpus on Linux, macOS, and Windows as part of the full suite.
+To run the corpus replay by itself, use the same command as the pre-release
+workflow.
+
+```sh
+TINY_CRYPTO_VECTOR_ROOT="$PWD/tests/vectors" \
+  cargo +stable test --locked -p tiny-crypto-rust --all-features --tests -- --ignored
+```
+
+On GitHub, open **Actions → CI → Run workflow** and enable `pre_release`.
+That runs the full suite, including the Rust corpus replay on Linux, macOS,
+and Windows. Pushing a `v*` tag also runs the pre-release checks.
 
 ## RP2040 and RP2350 link probes
 
@@ -711,8 +787,8 @@ cargo run -p tiny-crypto-rust --features aes128-gcm-seal,aes256-gcm-open --examp
 
 To link it for the boards above, use that feature pair and example in the
 `cargo rustc` command. Append `-C link-arg=-e -C link-arg=tc_gcm_mixed_probe`
-after the linker script argument. CI checks the linked probe against an 8 KiB
-flash ceiling and a zero static RAM ceiling.
+after the linker script argument. Pre-release CI checks the linked probe
+against an 8 KiB flash ceiling and a zero static RAM ceiling.
 
 The `kbkdf-counter-link` example checks fixed-input encoding and one
 HMAC-SHA-256 counter-mode derivation. Run it on a development host with:
@@ -723,5 +799,5 @@ cargo run -p tiny-crypto-rust --features kbkdf-hmac-sha256-counter,kbkdf-fixed-i
 
 To link it on either RP chip or Cortex-M4F (`thumbv7em-none-eabihf`), use
 those features and the example in the `cargo rustc` command and append
-`-C link-arg=-e -C link-arg=tc_kbkdf_counter_probe`. CI checks the
-8 KiB flash ceiling, zero static RAM, and linked native symbols.
+`-C link-arg=-e -C link-arg=tc_kbkdf_counter_probe`. Pre-release CI checks
+the 8 KiB flash ceiling, zero static RAM, and linked native symbols.
