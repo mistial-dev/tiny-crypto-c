@@ -458,6 +458,21 @@ operation. Validate key mathematics and apply application policy before use.
 See the [selector registry](../bindings/rust/sys/capabilities.toml) for the
 other DER value and signature readers.
 
+### Credential identifiers and barcodes
+
+`fascn-read` decodes a 25-byte FASC-N to numeric fields. `fascn-write`
+restores the decimal widths and writes parity and checksum. For TWIC NEXGEN,
+select `twic-uuid-read`, `twic-uuid-write`, or `twic-uuid-match` to work with
+the UUID or compare it with the three corresponding FASC-N fields.
+
+Enable `aamva-subfile` and `aamva-field` to find a text field in an AAMVA
+barcode payload. For a TWIC Privacy Key, look for subfile `ZT` and field
+`ZTA`, then call `credentials::twic::PrivacyKey::from_barcode` with
+`twic-tpk-barcode` enabled. The card container and unwrapped C0/C1/C2
+fields use `twic-tpk-card` and `twic-tpk-contents`, respectively. Dropping
+`PrivacyKey` clears its owned bytes. Keep the original source private and
+clear it when you no longer need it.
+
 ## Select an application profile
 
 Set `TINY_CRYPTO_CONFIG` to the absolute path of a TOML file to add application

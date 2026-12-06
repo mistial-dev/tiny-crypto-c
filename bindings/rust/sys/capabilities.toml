@@ -294,6 +294,46 @@ switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
 
+[capabilities.aamva-subfile]
+cargo = false
+switches = ["TC_ENABLE_AAMVA"]
+
+[capabilities.aamva-field]
+cargo = false
+switches = ["TC_ENABLE_AAMVA"]
+
+[capabilities.fascn-read]
+cargo = false
+switches = ["TC_ENABLE_FASCN"]
+
+[capabilities.fascn-write]
+cargo = false
+switches = ["TC_ENABLE_FASCN"]
+
+[capabilities.twic-uuid-read]
+cargo = false
+switches = ["TC_ENABLE_TWIC_UUID"]
+
+[capabilities.twic-uuid-write]
+cargo = false
+switches = ["TC_ENABLE_TWIC_UUID"]
+
+[capabilities.twic-uuid-match]
+cargo = false
+switches = ["TC_ENABLE_TWIC_UUID"]
+
+[capabilities.twic-tpk-card]
+cargo = false
+switches = ["TC_ENABLE_TWIC_TPK", "TC_ENABLE_TLV"]
+
+[capabilities.twic-tpk-barcode]
+cargo = false
+switches = ["TC_ENABLE_TWIC_TPK", "TC_ENABLE_TLV"]
+
+[capabilities.twic-tpk-contents]
+cargo = false
+switches = ["TC_ENABLE_TWIC_TPK", "TC_ENABLE_TLV"]
+
 [capabilities.p192-derive-public-key]
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
 ec = { curve = 192, operation = "PUBLIC" }

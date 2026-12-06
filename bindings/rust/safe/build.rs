@@ -155,6 +155,20 @@ fn main() {
         println!("cargo:rustc-check-cfg=cfg({condition})");
     }
     let selected = metadata("CAPABILITIES");
+    for (condition, prefix) in [
+        ("tc_aamva", "aamva-"),
+        ("tc_fascn", "fascn-"),
+        ("tc_twic_uuid", "twic-uuid-"),
+        ("tc_twic_tpk", "twic-tpk-"),
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+        if selected.split(',').any(|name| name.starts_with(prefix))
+            || (condition == "tc_fascn"
+                && selected.split(',').any(|name| name == "twic-uuid-match"))
+        {
+            println!("cargo:rustc-cfg={condition}");
+        }
+    }
     println!("cargo:rustc-check-cfg=cfg(tc_tlv)");
     if selected.split(',').any(|name| name.starts_with("tlv-")) {
         println!("cargo:rustc-cfg=tc_tlv");
@@ -303,7 +317,9 @@ fn main() {
         if operations.clone().next().is_some() {
             println!("cargo:rustc-cfg=tc_has_status_result");
         }
-        if operations.any(|name| !name.ends_with("-keygen")) {
+        if operations.any(|name| {
+            !name.ends_with("-keygen") && !matches!(name, "fascn-write" | "twic-uuid-write")
+        }) {
             println!("cargo:rustc-cfg=tc_has_span");
         }
         for capability in selected.split(',').filter(|name| !name.contains("-mgf1-")) {

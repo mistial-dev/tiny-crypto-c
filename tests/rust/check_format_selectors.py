@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Exercise each TLV and DER selector and check its native public symbols."""
+"""Exercise each format selector and check its native public symbols."""
 
 import argparse
 import os
@@ -26,9 +26,23 @@ KEY = {
     "rsa-key-read": "TC_KEY_rsa_private_read",
     "rsa-key-signature-check": "TC_KEY_rsa_private_signature_check",
 }
+CREDENTIALS = {
+    "aamva-subfile": "TC_AAMVA_subfile_find",
+    "aamva-field": "TC_AAMVA_field_find",
+    "fascn-read": "TC_FASCN_read",
+    "fascn-write": "TC_FASCN_write",
+    "twic-uuid-read": "TC_TWIC_uuid_read",
+    "twic-uuid-write": "TC_TWIC_uuid_write",
+    "twic-uuid-match": "TC_TWIC_uuid_match",
+    "twic-tpk-card": "TC_TWIC_tpk_read",
+    "twic-tpk-barcode": "TC_TWIC_tpk_read",
+    "twic-tpk-contents": "TC_TWIC_tpk_read",
+}
 
 
 def expected_symbols(family, selector):
+    if family == "credentials":
+        return COMMON | {CREDENTIALS[selector]}
     operation = selector.removeprefix(f"{family}-")
     if family == "tlv":
         return COMMON | TLV[operation.split("-", 1)[0]]
@@ -37,7 +51,7 @@ def expected_symbols(family, selector):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--family", choices=("tlv", "der"))
+    parser.add_argument("--family", choices=("tlv", "der", "credentials"))
     args = parser.parse_args()
     registry = ROOT / "bindings/rust/sys/capabilities.toml"
     selectors = tomllib.loads(registry.read_text())["capabilities"]
@@ -45,8 +59,8 @@ def main():
     with TemporaryDirectory(prefix="tc-format-selectors-") as directory:
         profile = Path(directory) / "profile.toml"
         for selector in selectors:
-            family = selector.split("-", 1)[0]
-            if family not in {"tlv", "der"} or (args.family and args.family != family):
+            family = "credentials" if selector in CREDENTIALS else selector.split("-", 1)[0]
+            if family not in {"tlv", "der", "credentials"} or (args.family and args.family != family):
                 continue
             print(selector, flush=True)
             profile.write_text(f'schema = 1\nselect = ["{selector}"]\n')

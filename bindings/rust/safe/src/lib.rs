@@ -67,7 +67,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     }
 }
 
-#[cfg(any(tc_der_borrowed, tc_tlv_read, tc_tlv_cursor, tc_tlv_tree))]
+#[cfg(any(tc_der_borrowed, tc_tlv_read, tc_tlv_cursor, tc_tlv_tree, tc_aamva))]
 fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u8], Error> {
     let start = (bytes.data as usize)
         .checked_sub(input.as_ptr() as usize)
@@ -109,6 +109,8 @@ fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u
     tc_capability = "apdu-command",
     tc_capability = "apdu-channel",
     tc_tlv_encode,
+    tc_capability = "fascn-write",
+    tc_capability = "twic-uuid-write",
     tc_rsa_encode_v15,
     tc_rsa_encode_pss,
     tc_sskdf,
@@ -192,6 +194,8 @@ pub mod block;
 mod byte_part;
 #[cfg(any(tc_capability = "crc16", tc_capability = "crc32"))]
 pub mod checksum;
+#[cfg(any(tc_aamva, tc_fascn, tc_twic_uuid, tc_twic_tpk))]
+pub mod credentials;
 #[cfg(tc_der)]
 pub mod der;
 #[cfg(tc_des_cipher)]

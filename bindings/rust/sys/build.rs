@@ -372,6 +372,15 @@ fn main() {
         .iter()
         .filter_map(|id| id.strip_prefix("der-"))
         .collect();
+    let credential_formats: Vec<_> = selected
+        .iter()
+        .filter(|id| {
+            ["aamva-", "fascn-", "twic-uuid-", "twic-tpk-"]
+                .iter()
+                .any(|prefix| id.starts_with(prefix))
+        })
+        .map(String::as_str)
+        .collect();
     let mut aes_modes: BTreeMap<_, BTreeSet<_>> = AES_MODES
         .iter()
         .map(|operation| (*operation, BTreeSet::new()))
@@ -640,6 +649,14 @@ fn main() {
             der_operations.join("+")
         },
     );
+    config.define(
+        "TINY_CRYPTO_CREDENTIAL_FORMAT_OPERATIONS",
+        if credential_formats.is_empty() {
+            "none".to_owned()
+        } else {
+            credential_formats.join("+")
+        },
+    );
     let target_flags = embedded_flags(&target);
     if !target_flags.is_empty() {
         config
@@ -740,6 +757,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_GZIP_decode")
         .allowlist_function("TC_TLV_(header_read|read|reader_(init|child)|next|read_tree|walk|stream_(init|feed|finish)|encode|encoded_size)")
         .allowlist_function("TC_DER_.*|TC_KEY_rsa_private_(read|signature_check)|tc_pki_rsa_private_read")
+        .allowlist_function("TC_(AAMVA_(field|subfile)_find|FASCN_(read|write)|TWIC_(uuid_(read|write|match)|tpk_read))")
         .allowlist_type("TC_TLV_(frame|stream)")
         .opaque_type("TC_TLV_(stream|frame)")
         .allowlist_function("TC_APDU_(command_(size|encode)|response_read|status_classify|channel_(init|clear|restrict|exchanges_left)|transceive)")
@@ -788,6 +806,7 @@ enum tc_rust_rsa_oaep_words {
             "rsa_padding_pairs": rsa_padding_pairs,
             "tlv_profiles": tlv_profiles,
             "der_operations": der_operations,
+            "credential_formats": credential_formats,
             "native_layouts": layouts,
             "limits": limits,
         }),
@@ -937,6 +956,8 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_DER_signature_pair"
             | "TC_KEY_rsa_private_key"
             | "TC_signature_algorithm"
+            | "TC_FASCN"
+            | "TC_TWIC_tpk"
             | "TC_RSA_prepared_public_key"
             | "TC_RSA_v15_options"
             | "TC_RSA_pss_options"
