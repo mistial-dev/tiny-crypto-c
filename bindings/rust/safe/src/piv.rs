@@ -11,14 +11,14 @@ mod application;
 pub use application::*;
 #[cfg(tc_piv_catalog)]
 pub mod catalog;
-#[cfg(tc_piv_sm)]
-pub mod secure_messaging;
 #[cfg(tc_capability = "piv-cvc-read")]
 pub mod cvc;
 #[cfg(tc_piv_link)]
 mod link;
 #[cfg(tc_piv_objects)]
 pub mod objects;
+#[cfg(tc_piv_sm)]
+pub mod secure_messaging;
 #[cfg(any(tc_piv_application, tc_piv_link))]
 pub use crate::card_transport::CardLimits;
 #[cfg(tc_piv_link)]

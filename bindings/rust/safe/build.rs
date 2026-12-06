@@ -120,7 +120,10 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=TINY_CRYPTO_CONFIG");
     if let Some(profile) = env::var_os("TINY_CRYPTO_CONFIG") {
-        println!("cargo:rerun-if-changed={}", PathBuf::from(profile).display());
+        println!(
+            "cargo:rerun-if-changed={}",
+            PathBuf::from(profile).display()
+        );
     }
     let supported = metadata("SUPPORTED");
     let values = supported
