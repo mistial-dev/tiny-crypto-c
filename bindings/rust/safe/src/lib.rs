@@ -87,6 +87,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_kbkdf,
     tc_rsa_raw_public,
     tc_rsa_raw_private,
+    tc_rsa_derive_crt,
     tc_rsa_encode_v15,
     tc_sskdf,
     tc_an10922,
@@ -203,6 +204,7 @@ pub mod modes;
     tc_rsa_keygen,
     tc_rsa_raw_public,
     tc_rsa_raw_private,
+    tc_rsa_key_inspection,
     tc_rsa_encode_v15,
     tc_rsa_verify_v15
 ))]

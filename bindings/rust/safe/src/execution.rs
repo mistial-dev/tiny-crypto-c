@@ -85,7 +85,12 @@ pub(crate) fn with_random<R: Entropy, T>(
     }
 }
 
-#[cfg(any(tc_ec_generate, tc_ec_sign_random, tc_rsa_raw_private))]
+#[cfg(any(
+    tc_ec_generate,
+    tc_ec_sign_random,
+    tc_rsa_raw_private,
+    tc_rsa_validate_key
+))]
 pub(crate) fn with_entropy<R: Entropy>(
     source: &mut R,
     attempts: usize,

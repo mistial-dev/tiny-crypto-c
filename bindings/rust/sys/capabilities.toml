@@ -1326,5 +1326,62 @@ rsa_use = { width = 3072, operation = "RAW_PRIVATE" }
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
 rsa_use = { width = 4096, operation = "RAW_PRIVATE" }
 
+[capabilities.rsa1024-validate-key]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "VALIDATE_KEY" }
+
+[capabilities.rsa1024-validate-crt]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "VALIDATE_CRT" }
+
+[capabilities.rsa1024-derive-crt]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "DERIVE_CRT" }
+
+[capabilities.rsa2048-validate-key]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "VALIDATE_KEY" }
+
+[capabilities.rsa2048-validate-crt]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "VALIDATE_CRT" }
+
+[capabilities.rsa2048-derive-crt]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "DERIVE_CRT" }
+
+[capabilities.rsa3072-validate-key]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "VALIDATE_KEY" }
+
+[capabilities.rsa3072-validate-crt]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "VALIDATE_CRT" }
+
+[capabilities.rsa3072-derive-crt]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "DERIVE_CRT" }
+
+[capabilities.rsa4096-validate-key]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "VALIDATE_KEY" }
+
+[capabilities.rsa4096-validate-crt]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "VALIDATE_CRT" }
+
+[capabilities.rsa4096-derive-crt]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "DERIVE_CRT" }
+
 [capabilities.full]
 all = true

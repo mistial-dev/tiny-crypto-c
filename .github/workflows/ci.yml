@@ -270,6 +270,14 @@ jobs:
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-private,rsa3072-raw-public
           rsa_profile="$RUNNER_TEMP/tiny-crypto-rsa.toml"
           for width in 1024 2048 3072 4096; do
+            for operation in validate-key validate-crt derive-crt; do
+              printf 'schema = 1\nselect = ["rsa%s-%s"]\n' "$width" "$operation" > "$rsa_profile"
+              TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --test rsa_key_inspection
+            done
+          done
+          printf 'schema = 1\nselect = ["rsa3072-validate-crt", "rsa4096-validate-key"]\n' > "$rsa_profile"
+          TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-derive-crt --test rsa_key_inspection
+          for width in 1024 2048 3072 4096; do
             for digest in sha1 sha224 sha256 sha384 sha512; do
               printf 'schema = 1\nselect = ["rsa%s-pkcs1v15-encode-%s"]\n' "$width" "$digest" > "$rsa_profile"
               TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --test rsa_v15
@@ -335,6 +343,12 @@ jobs:
               python3 tests/rust/check_probe_link.py --profile "$probe" "target/$target/release/examples/$probe-link"
             done
           done
+      - name: Cross-compile RSA key validation and CRT for Arm
+        run: |
+          for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
+            cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
+              --features rsa2048-validate-key,rsa2048-derive-crt,rsa2048-validate-crt
+          done
       - name: Link and inspect the RP2350 Hazard3 probe
         run: |
           tools="$RUNNER_TEMP/pico-riscv"
@@ -384,6 +398,8 @@ jobs:
             --features rsa2048-raw-private --example rsa-private-link -- \
             -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_rsa_private_probe
           python3 tests/rust/check_probe_link.py --profile rsa-private --tool-prefix "$prefix" "target/$target/release/examples/rsa-private-link"
+          cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
+            --features rsa2048-validate-key,rsa2048-derive-crt,rsa2048-validate-crt
 
   extended:
     name: Extended ${{ matrix.compiler }}

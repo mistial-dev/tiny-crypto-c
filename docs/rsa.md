@@ -26,6 +26,13 @@ full-width private exponentiation. An explicit width can build this
 operation with the broader key-use switch off. Scratch, work, and
 blinding requirements match the ordinary raw private interface.
 
+`TINY_CRYPTO_RSA_VALIDATE_KEY_BITS`, `TINY_CRYPTO_RSA_VALIDATE_CRT_BITS`,
+and `TINY_CRYPTO_RSA_DERIVE_CRT_BITS` select widths for each check or
+derivation. Explicit widths can build these operations with
+`TINY_CRYPTO_RSA_ENABLE_USE` off. For a build that checks imported keys,
+`TC_RSA_validation_work` sizes a budget for the chosen width and number
+of RNG requests per factor.
+
 Select v1.5 verification widths for each digest with options such as
 `TINY_CRYPTO_RSA_VERIFY_V15_SHA256_BITS` for one-shot verification and
 `TINY_CRYPTO_RSA_VERIFY_V15_PREPARED_SHA256_BITS` for prepared keys.

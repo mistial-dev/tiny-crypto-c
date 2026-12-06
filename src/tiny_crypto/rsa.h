@@ -149,6 +149,8 @@ typedef struct {
 #define TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(bits) (8u * ((bits) / TC_RSA_WORD_BITS) + 2u)
 #define TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(bits)                                                   \
   (13u * ((bits) / TC_RSA_WORD_BITS) + TC_RSA_POWER_TABLE_WORDS(bits))
+#define TC_RSA_VALIDATE_CRT_WORK(bytes) (UINT32_C(32) * (uint32_t)(bytes) + 1u)
+#define TC_RSA_DERIVE_CRT_WORK(bytes) (UINT32_C(48) * (uint32_t)(bytes) + 3u)
 #define TC_RSA_VALIDATION_ROUNDS 65u
 /* Work that TC_RSA_validate_private_key can consume for a bits-bit key with
  * attempts RNG requests allowed per factor: the component checks, then one
@@ -490,6 +492,13 @@ TC_RSA_result TC_RSA_sign_pss_digest(const TC_RSA_private_key* key,
                                      TC_buffer signature, const TC_RSA_workspace* workspace,
                                      TC_RSA_execution* execution);
 
+#endif
+
+#if TC_RSA_VALIDATE_KEY_MASK
+/* Full work for private-key validation, or 0 for a disabled width, too few
+ * RNG requests per factor, or a cost that exceeds the budget type. */
+uint32_t TC_RSA_validation_work(size_t bits, size_t attempts);
+
 /* Validate two-prime RSA components at 1024, 2048, 3072 or 4096 bits. Public
  * components use minimal unsigned encodings. d, p and q are nonempty
  * unsigned magnitudes, at most the modulus length, and p and q fit k/2
@@ -534,6 +543,9 @@ TC_RSA_result TC_RSA_validate_private_key(const TC_RSA_private_key* key,
  * nonzero length returns 0. Charges no work. */
 int TC_RSA_exponent_in_fips_range(TC_bytes exponent);
 
+#endif
+
+#if TC_RSA_VALIDATE_CRT_MASK
 /* Check CRT components against an already validated, unchanged private key
  * (RFC 8017 section 3.2): dP = d mod (p - 1), dQ = d mod (q - 1) and
  * qInv = q^-1 mod p. Magnitudes are nonempty, at most k bytes, and fit k/2
@@ -551,6 +563,9 @@ int TC_RSA_exponent_in_fips_range(TC_bytes exponent);
 TC_RSA_result TC_RSA_validate_crt(const TC_RSA_private_key* key, const TC_RSA_crt* crt,
                                   const TC_RSA_workspace* workspace, TC_work_budget* work);
 
+#endif
+
+#if TC_RSA_DERIVE_CRT_MASK
 /* Derive fixed-width dP, dQ and qInv (RFC 8017 section 3.2) from an already
  * validated private key. Each output needs k/2 capacity, and exactly k/2
  * bytes are written to each. Outputs change together only on success and

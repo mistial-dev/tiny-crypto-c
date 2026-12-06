@@ -93,6 +93,17 @@ fixed scratch array, and `raw_work` budgets for every allowed attempt. The
 operation verifies the result before releasing it. The caller handles the
 message encoding and clears its own private key storage.
 
+For two-prime key import, borrow the key bytes through
+`rsa::rsa2048::PrivateKeyComponents`. Select `rsa2048-validate-key` to check
+the key equations, factor bounds, and primality with caller-provided entropy.
+The work budget covers the supplied RNG-attempt limit for each factor.
+Use `validation_work` and `validate_workspace_words` to size it.
+
+Select `rsa2048-derive-crt` or `rsa2048-validate-crt` for CRT operations on an
+already validated key. Derivation fills a `CrtComponents` buffer that clears
+on drop. Validation borrows the three values through `CrtValues`.
+Use the application manifest for corresponding widths other than RSA-2048.
+
 For a hardware-backed PKCS #1 v1.5 signer, select
 `rsa2048-pkcs1v15-encode-sha256` and call
 `rsa::rsa2048::pkcs1v15::Sha256::encode` with the precomputed digest

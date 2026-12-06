@@ -31,9 +31,11 @@ size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits)
                ? TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(bits)
                : 0;
   case TC_RSA_OPERATION_VALIDATE:
-    return TC_RSA_ENABLE_USE ? TC_RSA_VALIDATE_WORKSPACE_WORDS(bits) : 0;
+    return (TC_RSA_VALIDATE_KEY_MASK & tc_rsa_modulus_mask(bits / 8))
+               ? TC_RSA_VALIDATE_WORKSPACE_WORDS(bits)
+               : 0;
   case TC_RSA_OPERATION_CRT:
-    return TC_RSA_ENABLE_USE ? TC_RSA_CRT_WORKSPACE_WORDS(bits) : 0;
+    return (TC_RSA_CRT_MASK & tc_rsa_modulus_mask(bits / 8)) ? TC_RSA_CRT_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_SIGN:
     return TC_RSA_ENABLE_USE ? TC_RSA_SIGN_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_DECRYPT:
@@ -115,7 +117,7 @@ uint32_t TC_RSA_private_work(const TC_RSA_private_key* key, size_t attempts)
 
 #endif
 
-#if TC_RSA_ENABLE_USE
+#if TC_RSA_ENABLE_USE || TC_RSA_KEY_INSPECTION_MASK
 /* Narrow a factor or CRT value to the half-modulus width by dropping its
  * leading octets, which must all be zero. Returns 0 for an empty field, one
  * longer than the modulus, or a value wider than length / 2 octets. The
@@ -167,7 +169,8 @@ TC_RSA_result tc_rsa_private_view_init(const TC_RSA_private_key* key, const TC_R
 
 #endif
 
-#if TC_RSA_PUBLIC_EXP_MASK || TC_RSA_PRIVATE_EXP_MASK || TC_RSA_ENCODE_V15_MASK
+#if TC_RSA_PUBLIC_EXP_MASK || TC_RSA_PRIVATE_EXP_MASK || TC_RSA_ENCODE_V15_MASK ||                 \
+    TC_RSA_KEY_INSPECTION_MASK
 static void tc_rsa_storage_fail(tc_rsa_storage* storage)
 {
   tc_pki_storage_plan_fail(&storage->plan, TC_TLV_ARGUMENT);
@@ -242,7 +245,7 @@ void tc_rsa_storage_public_key(tc_rsa_storage* storage, const TC_RSA_public_key*
   tc_rsa_storage_required(storage, key->exponent);
 }
 
-#if TC_RSA_ENABLE_USE
+#if TC_RSA_ENABLE_USE || TC_RSA_KEY_INSPECTION_MASK
 void tc_rsa_storage_private_key(tc_rsa_storage* storage, const TC_RSA_private_key* key)
 {
   tc_rsa_storage_input(storage, key, sizeof *key);
@@ -255,6 +258,9 @@ void tc_rsa_storage_private_key(tc_rsa_storage* storage, const TC_RSA_private_ke
   tc_rsa_storage_required(storage, key->q);
 }
 
+#endif
+
+#if TC_RSA_ENABLE_USE || TC_RSA_VALIDATE_CRT_MASK
 void tc_rsa_storage_crt(tc_rsa_storage* storage, const TC_RSA_crt* crt)
 {
   tc_rsa_storage_input(storage, crt, sizeof *crt);

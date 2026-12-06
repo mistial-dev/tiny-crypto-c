@@ -80,6 +80,21 @@ def main():
                     "tc_mp_divide_words", "tc_rsa_pss_encode"):
         assert omitted not in symbols, (features, omitted)
 
+    for mode, exports in [
+        ("derive-crt", {"TC_RSA_derive_crt"}),
+        ("validate-crt", {"TC_RSA_validate_crt"}),
+        ("validate-key", {"TC_RSA_validation_work", "TC_RSA_validate_private_key", "TC_RSA_exponent_in_fips_range"}),
+    ]:
+        features = f"rsa2048-{mode}"
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols), exports | {
+            "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported", "TC_RSA_workspace_words",
+        })
+        if mode != "validate-key":
+            assert "tc_mp_miller_rabin_prepare" not in symbols, features
+        if mode == "validate-crt":
+            assert "tc_mp_inverse" not in symbols, features
+
     features = "rsa2048-pkcs1v15-encode-sha256"
     symbols = archive_symbols(features)
     assert_symbols(features, public_symbols(symbols), {
