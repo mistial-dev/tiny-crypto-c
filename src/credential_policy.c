@@ -48,10 +48,10 @@ static TC_TLV_result signer_policies_scan(TC_bytes value, signer_extensions* sca
   if (tc_pki_work_charge(work, value.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
   TC_TLV_result status =
-      TC_X509_policies_init(&policies, value, limits, storage->oids, storage->oid_capacity);
+      tc_x509_policies_init(&policies, value, limits, storage->oids, storage->oid_capacity);
   if (status != TC_TLV_OK)
     return status;
-  while ((status = TC_X509_policy_next(&policies, &policy)) == TC_TLV_OK)
+  while ((status = tc_x509_policy_next(&policies, &policy)) == TC_TLV_OK)
     for (size_t i = 0; i < scan->required_policy_count; ++i)
       if (policy.oid.length == scan->required_policies[i].length &&
           !memcmp(policy.oid.data, scan->required_policies[i].data, policy.oid.length))
@@ -67,7 +67,7 @@ static TC_TLV_result signer_purpose_scan(TC_bytes value, signer_extensions* scan
   if (tc_pki_work_charge(work, value.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
   TC_TLV_result status =
-      TC_X509_extended_key_usage_read(value, limits, storage->oids, storage->oid_capacity, &count);
+      tc_x509_extended_key_usage_read(value, limits, storage->oids, storage->oid_capacity, &count);
   if (status != TC_TLV_OK)
     return status;
   /* The span borrows certificate bytes, so later scans may reuse the OID slots. */

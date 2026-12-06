@@ -51,7 +51,7 @@ static TC_TLV_result key_usage(const TC_X509_certificate* certificate, uint16_t*
   static const uint8_t oid[] = {0x55, 0x1d, KEY_USAGE_EXTENSION};
   TC_TLV_reader reader;
   TC_X509_extension extension;
-  TC_TLV_result result = TC_X509_extensions_init(&reader, certificate->extensions, &limits);
+  TC_TLV_result result = tc_x509_extensions_init(&reader, certificate->extensions, &limits);
   *usage = 0;
   while (result == TC_TLV_OK && (result = tc_x509_extension_next(&reader, &extension)) == TC_TLV_OK)
     if (extension.oid.length == sizeof oid && !memcmp(extension.oid.data, oid, sizeof oid))

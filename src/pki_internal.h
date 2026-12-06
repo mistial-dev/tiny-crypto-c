@@ -177,6 +177,27 @@ TC_TLV_result tc_x509_general_names_contents_init(TC_X509_general_names_reader* 
                                                   TC_TLV_frames frames);
 TC_TLV_result tc_x509_general_name_next(TC_X509_general_names_reader* reader,
                                         TC_X509_general_name* out);
+TC_TLV_result tc_x509_subject_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
+                                                  TC_bytes* out);
+TC_TLV_result tc_x509_authority_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
+                                                    TC_X509_authority_key_identifier* out);
+TC_TLV_result tc_x509_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
+                                      const TC_TLV_limits* limits);
+TC_TLV_result tc_x509_policy_mappings_init(TC_TLV_reader* reader, TC_bytes value,
+                                           const TC_TLV_limits* limits);
+TC_TLV_result tc_x509_name_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
+                                            TC_X509_name_constraints* out);
+TC_TLV_result tc_x509_policy_mapping_next(TC_TLV_reader* reader, TC_X509_policy_mapping* out);
+TC_TLV_result tc_x509_policies_init(TC_X509_policy_reader* reader, TC_bytes value,
+                                    const TC_TLV_limits* limits, TC_bytes* seen, size_t capacity);
+TC_TLV_result tc_x509_policy_next(TC_X509_policy_reader* reader, TC_X509_policy* out);
+TC_TLV_result tc_x509_policy_qualifiers_init(TC_TLV_reader* reader, TC_bytes qualifiers,
+                                             const TC_TLV_limits* limits);
+TC_TLV_result tc_x509_policy_qualifier_next(TC_TLV_reader* reader, TC_X509_policy_qualifier* out);
+TC_TLV_result tc_x509_extended_key_usage_read(TC_bytes value, const TC_TLV_limits* limits,
+                                              TC_bytes* oids, size_t capacity, size_t* count);
+TC_TLV_result tc_x509_policy_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
+                                              TC_X509_policy_constraints* out);
 TC_TLV_result tc_x509_extension_next(TC_TLV_reader* reader, TC_X509_extension* out);
 TC_TLV_result tc_x509_basic_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                              TC_X509_basic_constraints* out);

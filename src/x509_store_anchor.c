@@ -64,7 +64,7 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
   TC_X509_extension extension;
   TC_TLV_result result;
   size_t count = 0;
-  result = TC_X509_extensions_init(&reader, encoded, limits);
+  result = tc_x509_extensions_init(&reader, encoded, limits);
   if (result != TC_TLV_OK)
     return result;
   while ((result = tc_x509_extension_next(&reader, &extension)) == TC_TLV_OK) {
@@ -91,7 +91,7 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
       break;
     }
     case TC_PKI_EXT_NAME_CONSTRAINTS:
-      result = TC_X509_name_constraints_read(extension.value, limits, &out->names);
+      result = tc_x509_name_constraints_read(extension.value, limits, &out->names);
       if (result != TC_TLV_OK)
         return result;
       result = tc_x509_anchor_subtrees(&out->names, limits, workspace);
@@ -102,7 +102,7 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
      * path inputs. Their SkipCerts counts do not apply to the anchor. */
     case TC_PKI_EXT_POLICY_CONSTRAINTS: {
       TC_X509_policy_constraints constraints;
-      result = TC_X509_policy_constraints_read(extension.value, limits, &constraints);
+      result = tc_x509_policy_constraints_read(extension.value, limits, &constraints);
       if (result != TC_TLV_OK)
         return result;
       if (constraints.has_require_explicit_policy)
@@ -131,7 +131,7 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
       break;
     }
     case TC_PKI_EXT_SUBJECT_KEY_IDENTIFIER:
-      result = TC_X509_subject_key_identifier_read(extension.value, limits, &out->key_id);
+      result = tc_x509_subject_key_identifier_read(extension.value, limits, &out->key_id);
       if (result != TC_TLV_OK)
         return result;
       break;

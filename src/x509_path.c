@@ -266,7 +266,7 @@ TC_TLV_result tc_x509_path_names(const tc_x509_path_input* input,
     if (!tc_x509_summary_has(extensions, TC_X509_SUMMARY_NAME_CONSTRAINTS))
       continue;
     const TC_bytes value = extensions->values[TC_X509_SUMMARY_NAME_CONSTRAINTS];
-    result = TC_X509_name_constraints_read(value, input->limits, &constraints);
+    result = tc_x509_name_constraints_read(value, input->limits, &constraints);
     if (result != TC_TLV_OK)
       return result;
     result = tc_x509_path_constraint_distances(&constraints, input->limits, workspace, work);
@@ -331,7 +331,7 @@ static TC_TLV_result certificate_policies(const TC_X509_extension_summary* exten
     const int critical = tc_x509_summary_critical(extensions, TC_X509_SUMMARY_POLICIES);
     TC_X509_policy_reader policies;
     TC_X509_policy policy;
-    result = TC_X509_policies_init(&policies, value, limits, workspace->policies,
+    result = tc_x509_policies_init(&policies, value, limits, workspace->policies,
                                    workspace->policy_capacity);
     if (result != TC_TLV_OK)
       return result;
@@ -339,7 +339,7 @@ static TC_TLV_result certificate_policies(const TC_X509_extension_summary* exten
       /* Includes the decoder's comparisons against previously seen OIDs. */
       if (tc_pki_work_charge(work, value.length) != TC_TLV_OK)
         return TC_TLV_LIMIT;
-      result = TC_X509_policy_next(&policies, &policy);
+      result = tc_x509_policy_next(&policies, &policy);
       if (result != TC_TLV_OK)
         break;
       result = tc_x509_policy_qualifiers_check(&policy, critical, limits, workspace->frames, work);
@@ -361,10 +361,10 @@ static TC_TLV_result certificate_policies(const TC_X509_extension_summary* exten
         (!tc_x509_summary_has(extensions, TC_X509_SUMMARY_BASIC_CONSTRAINTS) ||
          !extensions->basic.ca))
       return TC_TLV_INVALID;
-    result = TC_X509_policy_mappings_init(&mappings, value, limits);
+    result = tc_x509_policy_mappings_init(&mappings, value, limits);
     if (result != TC_TLV_OK)
       return result;
-    while ((result = TC_X509_policy_mapping_next(&mappings, &mapping)) == TC_TLV_OK) {
+    while ((result = tc_x509_policy_mapping_next(&mappings, &mapping)) == TC_TLV_OK) {
       if (tc_pki_work_charge(work, value.length) != TC_TLV_OK)
         return TC_TLV_LIMIT;
       if (*mapping_count == workspace->mapping_capacity)
@@ -547,7 +547,7 @@ static TC_TLV_result anchor_control_applied(const TC_X509_store_anchor* anchor, 
     return TC_TLV_OK;
   case TC_PKI_EXT_POLICY_CONSTRAINTS: {
     TC_X509_policy_constraints constraints;
-    result = TC_X509_policy_constraints_read(value, limits, &constraints);
+    result = tc_x509_policy_constraints_read(value, limits, &constraints);
     if (result != TC_TLV_OK)
       return result;
     if ((constraints.has_require_explicit_policy &&

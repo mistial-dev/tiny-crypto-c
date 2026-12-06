@@ -14,7 +14,7 @@ static inline TC_TLV_result tc_pki_extensions_init(TC_TLV_reader* reader,
 {
   if (tc_pki_work_charge(work, certificate->extensions.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  return TC_X509_extensions_init(reader, certificate->extensions, limits);
+  return tc_x509_extensions_init(reader, certificate->extensions, limits);
 }
 
 static inline TC_TLV_result tc_pki_extension_next(TC_TLV_reader* reader, size_t* work,
@@ -143,7 +143,7 @@ static inline TC_TLV_result tc_pki_subject_key_identifier(const TC_X509_certific
   if (value.data) {
     if (tc_pki_work_charge(work, value.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-    result = TC_X509_subject_key_identifier_read(value, limits, &identifier);
+    result = tc_x509_subject_key_identifier_read(value, limits, &identifier);
     if (result != TC_TLV_OK)
       return result;
   }

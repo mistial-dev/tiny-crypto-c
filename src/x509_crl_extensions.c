@@ -4,6 +4,7 @@
  * CRL and CRL-entry extensions: decoding, critical-extension policy,
  * issuing distribution point scope and freshness (RFC 5280 sections 5.2, 5.3). */
 #include <tiny_crypto/common.h>
+#include "pki_internal.h"
 #include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_X509_REVOCATION
@@ -480,7 +481,7 @@ static TC_TLV_result crl_authority_read(TC_bytes encoded, const TC_TLV_limits* l
                                         TC_X509_authority_key_identifier* out)
 {
   TC_X509_authority_key_identifier identifier;
-  TC_TLV_result result = TC_X509_authority_key_identifier_read(encoded, limits, &identifier);
+  TC_TLV_result result = tc_x509_authority_key_identifier_read(encoded, limits, &identifier);
   if (result != TC_TLV_OK)
     return result;
   if (identifier.issuer.length) {

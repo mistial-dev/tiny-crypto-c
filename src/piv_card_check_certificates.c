@@ -73,14 +73,14 @@ static TC_TLV_result card_authentication_purpose(TC_bytes encoded, TC_PIV_card_p
     TC_TLV_result status = tc_x509_read(encoded, &options->parsing, &parser, &certificate);
     TC_TLV_reader extensions = {0};
     if (status == TC_TLV_OK)
-      status = TC_X509_extensions_init(&extensions, certificate.extensions, &options->parsing);
+      status = tc_x509_extensions_init(&extensions, certificate.extensions, &options->parsing);
     TC_X509_extension extension;
     while (status == TC_TLV_OK &&
            (status = tc_x509_extension_next(&extensions, &extension)) == TC_TLV_OK) {
       if (!oid_equal(extension.oid, eku_oid, sizeof eku_oid))
         continue;
       size_t count = 0;
-      status = TC_X509_extended_key_usage_read(extension.value, &options->parsing, storage->oids,
+      status = tc_x509_extended_key_usage_read(extension.value, &options->parsing, storage->oids,
                                                storage->oid_capacity, &count);
       for (size_t i = 0; status == TC_TLV_OK && i < count; ++i) {
         if (TC_PIV_oid_identify(storage->oids[i], oids) != TC_PIV_OID_CARD_AUTHENTICATION)
@@ -155,7 +155,7 @@ static TC_TLV_result san_identifiers(const TC_X509_certificate* certificate,
     return TC_TLV_LIMIT;
   *work -= certificate->extensions.length;
   TC_TLV_reader extensions;
-  TC_TLV_result status = TC_X509_extensions_init(&extensions, certificate->extensions, limits);
+  TC_TLV_result status = tc_x509_extensions_init(&extensions, certificate->extensions, limits);
   TC_X509_extension extension;
   int found = 0;
   while (status == TC_TLV_OK &&

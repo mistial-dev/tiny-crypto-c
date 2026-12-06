@@ -592,10 +592,10 @@ TC_TLV_result tc_x509_policy_qualifiers_check(const TC_X509_policy* policy, int 
   result = tc_tlv_walk(policy->qualifiers, TC_TLV_DER, limits, frames, NULL, NULL);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_X509_policy_qualifiers_init(&reader, policy->qualifiers, limits);
+  result = tc_x509_policy_qualifiers_init(&reader, policy->qualifiers, limits);
   if (result != TC_TLV_OK)
     return result;
-  while ((result = TC_X509_policy_qualifier_next(&reader, &qualifier)) == TC_TLV_OK) {
+  while ((result = tc_x509_policy_qualifier_next(&reader, &qualifier)) == TC_TLV_OK) {
     unsigned kind = 0;
     if (tc_pki_work_charge(work, qualifier.value.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
