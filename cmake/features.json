@@ -401,7 +401,7 @@
     {"macro": "TC_RSA_GENERATE_BITS", "parent": "TC_RSA_ENABLE_KEYGEN", "description": "Modulus widths for RSA key generation",
      "value_set": "rsa_widths", "default": "all-enabled"},
     {"macro": "TC_RSA_ENABLE_USE", "parent": "TC_ENABLE_RSA", "description": "Build RSA key use, validation and padding",
-     "sources": ["src/rsa_private.c", "src/rsa_oaep.c"]},
+     "sources": ["src/rsa_private.c", "src/rsa_pss.c", "src/rsa_oaep.c"]},
     {"macro": "TC_RSA_RAW_PUBLIC_BITS", "parent": "TC_ENABLE_RSA", "description": "Modulus widths for raw RSA public operations",
      "value_set": "rsa_widths", "default": "all-enabled"},
     {"macro": "TC_RSA_RAW_PRIVATE_BITS", "parent": "TC_ENABLE_RSA", "description": "Modulus widths for raw RSA private operations",

@@ -540,50 +540,6 @@ TC_RSA_result tc_rsa_private_apply(const tc_rsa_private_view* key, const uint8_t
 
 #endif
 
-#if TC_RSA_ENABLE_USE
-TC_RSA_result TC_RSA_encode_pss_digest(const TC_RSA_pss_options* options, TC_bytes digest,
-                                       TC_bytes salt, TC_buffer encoded, TC_work_budget* work)
-{
-  tc_rsa_storage storage;
-  tc_rsa_storage_begin_without_workspace(&storage);
-  tc_rsa_storage_output(&storage, encoded);
-  tc_rsa_storage_write(&storage, work, sizeof *work);
-  tc_rsa_storage_seal(&storage);
-  tc_rsa_storage_input(&storage, options, sizeof *options);
-  tc_rsa_storage_required(&storage, digest);
-  tc_rsa_storage_span(&storage, salt);
-  if (tc_rsa_storage_finish(&storage) != TC_RSA_OK)
-    return TC_RSA_ARGUMENT;
-  if (salt.length != options->salt_length)
-    return TC_RSA_ARGUMENT;
-  TC_RSA_result result = tc_rsa_digest_length_check(options->hash, digest.length);
-  if (result != TC_RSA_OK)
-    return result;
-  if (!tc_rsa_supported_modulus_size(encoded.capacity))
-    return TC_RSA_UNSUPPORTED;
-  /* The whole cost is checked first, so a short budget leaves output and work
-   * unchanged. */
-  size_t cost;
-  result = tc_rsa_pss_cost(encoded.capacity, encoded.capacity * 8 - 1, options->hash,
-                           options->mgf_hash, salt.length, &cost);
-  if (result != TC_RSA_OK)
-    return result;
-  if (work->remaining < cost)
-    return TC_RSA_LIMIT;
-  TC_hash_context workspace;
-  uint8_t block[64];
-  result = tc_rsa_pss_encode(options, (TC_buffer){encoded.data, encoded.capacity},
-                             encoded.capacity * 8 - 1, digest, salt,
-                             (tc_rsa_hash_scratch){block, &workspace}, &work->remaining);
-  if (result != TC_RSA_OK)
-    TC_secure_zero(encoded.data, encoded.capacity);
-  TC_secure_zero(block, sizeof block);
-  TC_secure_zero(&workspace, sizeof workspace);
-  return result;
-}
-
-#endif
-
 #if TC_RSA_RAW_PRIVATE_MASK
 TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_exponent,
                                  TC_bytes input, TC_buffer output,
