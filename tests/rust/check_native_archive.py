@@ -211,6 +211,21 @@ def main():
                        operations | {"tc_des_binding_key_init"})
         if extra := symbols & absent:
             raise SystemExit(f"{features}: archive contains unselected DES operations {extra}")
+    for features, operation, core in [
+        ("des-ctr", "ctr_apply", "tc_block_ctr_crypt"),
+        ("tdea2-ofb", "ofb_apply", "tc_block_ofb_crypt"),
+        ("tdea3-cfb1-decrypt", "cfb1_decrypt", "tc_des_cfb1_apply"),
+        ("des-cfb8-encrypt", "cfb8_encrypt", "tc_des_cfb8_apply"),
+        ("tdea2-cfb64-decrypt", "cfb64_decrypt", "tc_des_cfb64_apply"),
+    ]:
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols), {"TC_ct_equal", "TC_secure_zero"})
+        assert_symbols(features, {name for name in symbols if name.startswith("tc_des_binding_")},
+                       {"tc_des_binding_key_init", f"tc_des_binding_{operation}"})
+        mode_cores = {name for name in symbols if name.startswith(
+            ("tc_des_cfb", "tc_block_ctr", "tc_block_ofb", "tc_block_cbc", "tc_des_decrypt_scheduled")
+        )}
+        assert_symbols(features, mode_cores, {core})
     for features, functions, cores in [
         ("aes256-cbc-decrypt", {"tc_aes_iv_cbc_decrypt"}, {"tc_block_cbc_decrypt"}),
         ("aes128-ctr", {"tc_aes_iv_ctr_apply"}, {"tc_block_ctr_crypt"}),

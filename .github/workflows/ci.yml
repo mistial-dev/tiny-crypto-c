@@ -223,11 +223,12 @@ jobs:
             done
           done
           for algorithm in des tdea2 tdea3; do
-            for operation in block-encrypt block-decrypt cbc-encrypt cbc-decrypt cbc-encrypt-inverse cbc-decrypt-inverse; do
+            for operation in block-encrypt block-decrypt cbc-encrypt cbc-decrypt cbc-encrypt-inverse cbc-decrypt-inverse ctr ofb cfb1-encrypt cfb1-decrypt cfb8-encrypt cfb8-decrypt cfb64-encrypt cfb64-decrypt; do
               cargo +1.85.0 test --locked -p tiny-crypto-rust --features "$algorithm-$operation" --test known_answers
             done
           done
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features des-block-encrypt,tdea3-block-decrypt,tdea2-cbc-encrypt-inverse,tdea3-cbc-decrypt
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features des-ctr,tdea2-ofb,tdea3-cfb1-decrypt,des-cfb8-encrypt,tdea2-cfb64-decrypt
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features des-cmac-generate,tdea2-cmac-verify
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features kbkdf-hmac-sha256-counter,kbkdf-hmac-sha384-pipeline
           for algorithm in aes128 aes192 aes256 des tdea2 tdea3; do

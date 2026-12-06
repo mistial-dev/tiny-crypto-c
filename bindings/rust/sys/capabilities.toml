@@ -750,3 +750,99 @@ des_mode = { width = 24, operation = "CBC_ENCRYPT_INVERSE" }
 [capabilities.tdea3-cbc-decrypt-inverse]
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 24, operation = "CBC_DECRYPT_INVERSE" }
+
+[capabilities.des-ctr]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 8, operation = "CTR" }
+
+[capabilities.des-ofb]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 8, operation = "OFB" }
+
+[capabilities.des-cfb1-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 8, operation = "CFB1_ENCRYPT" }
+
+[capabilities.des-cfb1-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 8, operation = "CFB1_DECRYPT" }
+
+[capabilities.des-cfb8-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 8, operation = "CFB8_ENCRYPT" }
+
+[capabilities.des-cfb8-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 8, operation = "CFB8_DECRYPT" }
+
+[capabilities.des-cfb64-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 8, operation = "CFB64_ENCRYPT" }
+
+[capabilities.des-cfb64-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 8, operation = "CFB64_DECRYPT" }
+
+[capabilities.tdea2-ctr]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 16, operation = "CTR" }
+
+[capabilities.tdea2-ofb]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 16, operation = "OFB" }
+
+[capabilities.tdea2-cfb1-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 16, operation = "CFB1_ENCRYPT" }
+
+[capabilities.tdea2-cfb1-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 16, operation = "CFB1_DECRYPT" }
+
+[capabilities.tdea2-cfb8-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 16, operation = "CFB8_ENCRYPT" }
+
+[capabilities.tdea2-cfb8-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 16, operation = "CFB8_DECRYPT" }
+
+[capabilities.tdea2-cfb64-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 16, operation = "CFB64_ENCRYPT" }
+
+[capabilities.tdea2-cfb64-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 16, operation = "CFB64_DECRYPT" }
+
+[capabilities.tdea3-ctr]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 24, operation = "CTR" }
+
+[capabilities.tdea3-ofb]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 24, operation = "OFB" }
+
+[capabilities.tdea3-cfb1-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 24, operation = "CFB1_ENCRYPT" }
+
+[capabilities.tdea3-cfb1-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 24, operation = "CFB1_DECRYPT" }
+
+[capabilities.tdea3-cfb8-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 24, operation = "CFB8_ENCRYPT" }
+
+[capabilities.tdea3-cfb8-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 24, operation = "CFB8_DECRYPT" }
+
+[capabilities.tdea3-cfb64-encrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 24, operation = "CFB64_ENCRYPT" }
+
+[capabilities.tdea3-cfb64-decrypt]
+switches = ["TC_ENABLE_DES"]
+des_mode = { width = 24, operation = "CFB64_DECRYPT" }

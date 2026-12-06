@@ -95,13 +95,27 @@ fn main() {
         |operation: &str| env::var_os(format!("DEP_TINY_CRYPTO_C_DES_{operation}")).is_some();
     let cbc_encrypt = enabled("CBC_ENCRYPT") || enabled("CBC_ENCRYPT_INVERSE");
     let cbc_decrypt = enabled("CBC_DECRYPT") || enabled("CBC_DECRYPT_INVERSE");
+    let cbc = cbc_encrypt || cbc_decrypt;
+    let ctr = enabled("CTR");
+    let ofb = enabled("OFB");
+    let cfb1 = enabled("CFB1_ENCRYPT") || enabled("CFB1_DECRYPT");
+    let cfb8 = enabled("CFB8_ENCRYPT") || enabled("CFB8_DECRYPT");
+    let cfb64 = enabled("CFB64_ENCRYPT") || enabled("CFB64_DECRYPT");
+    let stream = ctr || ofb || cfb1 || cfb8 || cfb64;
     for (condition, enabled) in [
         ("tc_des_cbc_encrypt", cbc_encrypt),
         ("tc_des_cbc_decrypt", cbc_decrypt),
-        ("tc_des_cbc", cbc_encrypt || cbc_decrypt),
+        ("tc_des_cbc", cbc),
+        ("tc_des_ctr", ctr),
+        ("tc_des_ofb", ofb),
+        ("tc_des_cfb1", cfb1),
+        ("tc_des_cfb8", cfb8),
+        ("tc_des_cfb64", cfb64),
+        ("tc_des_stream", cbc || stream),
+        ("tc_des_byte_stream", cbc || ctr || ofb || cfb8 || cfb64),
         (
             "tc_des_cipher",
-            cbc_encrypt || cbc_decrypt || enabled("BLOCK_ENCRYPT") || enabled("BLOCK_DECRYPT"),
+            cbc || stream || enabled("BLOCK_ENCRYPT") || enabled("BLOCK_DECRYPT"),
         ),
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");

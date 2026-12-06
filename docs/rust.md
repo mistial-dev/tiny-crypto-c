@@ -17,7 +17,7 @@ declarations with libclang. Defaults select no algorithms. The following feature
 | `aead::siv`                       | `aes128-siv-seal`, `aes256-siv-open` and the other width and direction pairs                                                      |
 | `aead::gcm`                       | `aes128-gcm-seal`, `aes256-gcm-open` and the other width and direction pairs                                                      |
 | `modes`                           | Width-prefixed selectors such as `aes128-cbc-encrypt`, `aes192-ctr`, and `aes256-ofb`                                             |
-| `des`                             | `des-block-encrypt`, `tdea2-cbc-encrypt-inverse`, and the corresponding block and CBC selections                                  |
+| `des`                             | `des-block-encrypt`, `tdea2-cbc-encrypt-inverse`, and the corresponding width, mode, and direction selections                     |
 | `mac::kmac256`                    | `kmac256-generate` and `kmac256-verify`                                                                                           |
 | `mac::hmac`                       | `hmac-sha256-generate`, `hmac-sha384-verify` and the other digest and direction pairs                                             |
 | `mac::cmac`                       | `aes128-cmac-generate`, `aes256-cmac-verify` and the other width and direction pairs                                              |
@@ -51,6 +51,18 @@ cipher directions. The `Des`, `Tdea2Key`, and `Tdea3Key` types expand one
 schedule per key. Each CBC session borrows that schedule and owns its IV and
 chaining state. Pass complete eight-byte blocks, in one call or in chunks.
 The protocol handles padding and authentication.
+
+For CTR and OFB, append `ctr` or `ofb` to the key prefix. Each session
+applies the same operation in both directions and keeps unused keystream
+bytes between calls. CTR uses a big-endian counter across the eight-byte
+block. Use disjoint counter ranges for CTR and a unique IV for OFB under each key. A CTR request that would wrap the counter returns
+`Error::Limit` before writing output.
+
+CFB selectors append `cfb1-encrypt`, `cfb8-decrypt`, or the corresponding
+direction for one-, eight-, or 64-bit segments. CFB1 takes a bit count and
+processes each input byte most significant bit first. CFB8 accepts any byte
+count. For CFB64, pass full segments to `process_in_place` and any short
+final segment to `finish`, which consumes the session.
 
 The `hash` module offers one-shot and streaming hashes, and `checksum` offers
 incremental CRCs. MD5 supports legacy checksum formats.

@@ -3304,3 +3304,293 @@ fn des_native_rejects_unselected_width_and_mode_pairs() {
     assert_eq!(malformed, sys::TC_result_TC_RESULT_ARGUMENT);
     assert_eq!(block, [0x5a; 8]);
 }
+
+macro_rules! des_feedback_vector {
+    (bits, $type:ident, $key:expr, $feature:literal, $case:ident, $session:ident, $input:expr, $expected:expr) => {
+        #[cfg(tc_capability = $feature)]
+        #[test]
+        fn $case() {
+            let key = tiny_crypto_rust::des::$type::new(&$key).unwrap();
+            let mut state = key.$session(*b"test IV!");
+            let mut data = $input;
+            assert_eq!(
+                state.process_bits_in_place(&mut data[..1], usize::MAX),
+                Err(tiny_crypto_rust::Error::Argument)
+            );
+            assert_eq!(data, $input);
+            state.process_bits_in_place(&mut data[..2], 16).unwrap();
+            state.process_bits_in_place(&mut data[2..], 5).unwrap();
+            assert_eq!(data, $expected);
+        }
+    };
+    (bytes, $type:ident, $key:expr, $feature:literal, $case:ident, $session:ident, $input:expr, $expected:expr) => {
+        #[cfg(tc_capability = $feature)]
+        #[test]
+        fn $case() {
+            let key = tiny_crypto_rust::des::$type::new(&$key).unwrap();
+            let mut state = key.$session(*b"test IV!");
+            let mut data = $input;
+            state.process_in_place(&mut data[..3]).unwrap();
+            state.process_in_place(&mut []).unwrap();
+            state.process_in_place(&mut data[3..]).unwrap();
+            assert_eq!(data, $expected);
+        }
+    };
+    (blocks, $type:ident, $key:expr, $feature:literal, $case:ident, $session:ident, $input:expr, $expected:expr) => {
+        #[cfg(tc_capability = $feature)]
+        #[test]
+        fn $case() {
+            let key = tiny_crypto_rust::des::$type::new(&$key).unwrap();
+            let mut state = key.$session(*b"test IV!");
+            let mut data = $input;
+            assert_eq!(
+                state.process_in_place(&mut data[..7]),
+                Err(tiny_crypto_rust::Error::Argument)
+            );
+            assert_eq!(data, $input);
+            state.process_in_place(&mut data[..8]).unwrap();
+            state.finish(&mut data[8..]).unwrap();
+            assert_eq!(data, $expected);
+        }
+    };
+}
+
+macro_rules! des_stream_vectors {
+    (
+        $type:ident, $key:expr,
+        $ctr:literal => $ctr_case:ident, $ctr_answer:literal,
+        $ofb:literal => $ofb_case:ident, $ofb_answer:literal,
+        $cfb1_encrypt:literal => $cfb1_encrypt_case:ident,
+        $cfb1_decrypt:literal => $cfb1_decrypt_case:ident, $cfb1_answer:literal,
+        $cfb8_encrypt:literal => $cfb8_encrypt_case:ident,
+        $cfb8_decrypt:literal => $cfb8_decrypt_case:ident, $cfb8_answer:literal,
+        $cfb64_encrypt:literal => $cfb64_encrypt_case:ident,
+        $cfb64_decrypt:literal => $cfb64_decrypt_case:ident, $cfb64_answer:literal
+    ) => {
+        #[cfg(tc_capability = $ctr)]
+        #[test]
+        fn $ctr_case() {
+            let key = tiny_crypto_rust::des::$type::new(&$key).unwrap();
+            let mut message = key.ctr(*b"test IV!");
+            let mut data = *b"message in three parts!";
+            message.apply_in_place(&mut data[..3]).unwrap();
+            message.apply_in_place(&mut []).unwrap();
+            message.apply_in_place(&mut data[3..]).unwrap();
+            assert_eq!(data, hex($ctr_answer));
+
+            let mut last_counter = key.ctr([0xff; 8]);
+            let mut last = [0xa5; 9];
+            assert_eq!(
+                last_counter.apply_in_place(&mut last),
+                Err(tiny_crypto_rust::Error::Limit)
+            );
+            assert_eq!(last, [0xa5; 9]);
+            last_counter.apply_in_place(&mut last[..3]).unwrap();
+            assert_eq!(
+                last_counter.apply_in_place(&mut last[3..]),
+                Err(tiny_crypto_rust::Error::Limit)
+            );
+            assert_eq!(&last[3..], &[0xa5; 6]);
+            last_counter.apply_in_place(&mut last[3..8]).unwrap();
+            last_counter.apply_in_place(&mut []).unwrap();
+            assert_eq!(
+                last_counter.apply_in_place(&mut last[8..]),
+                Err(tiny_crypto_rust::Error::Limit)
+            );
+            assert_eq!(last[8], 0xa5);
+        }
+
+        #[cfg(tc_capability = $ofb)]
+        #[test]
+        fn $ofb_case() {
+            let key = tiny_crypto_rust::des::$type::new(&$key).unwrap();
+            let mut message = key.ofb(*b"test IV!");
+            let original = *b"message in three parts!";
+            let mut data = original;
+            message.apply_in_place(&mut data[..5]).unwrap();
+            message.apply_in_place(&mut data[5..]).unwrap();
+            assert_eq!(data, hex($ofb_answer));
+            key.ofb(*b"test IV!").apply_in_place(&mut data).unwrap();
+            assert_eq!(data, original);
+        }
+
+        des_feedback_vector!(
+            bits,
+            $type,
+            $key,
+            $cfb1_encrypt,
+            $cfb1_encrypt_case,
+            cfb1_encryptor,
+            [0xa5, 0x3c, 0xe5],
+            hex($cfb1_answer)
+        );
+        des_feedback_vector!(
+            bits,
+            $type,
+            $key,
+            $cfb1_decrypt,
+            $cfb1_decrypt_case,
+            cfb1_decryptor,
+            hex::<3>($cfb1_answer),
+            [0xa5, 0x3c, 0xe5]
+        );
+        des_feedback_vector!(
+            bytes,
+            $type,
+            $key,
+            $cfb8_encrypt,
+            $cfb8_encrypt_case,
+            cfb8_encryptor,
+            *b"message in three parts!",
+            hex($cfb8_answer)
+        );
+        des_feedback_vector!(
+            bytes,
+            $type,
+            $key,
+            $cfb8_decrypt,
+            $cfb8_decrypt_case,
+            cfb8_decryptor,
+            hex::<23>($cfb8_answer),
+            *b"message in three parts!"
+        );
+        des_feedback_vector!(
+            blocks,
+            $type,
+            $key,
+            $cfb64_encrypt,
+            $cfb64_encrypt_case,
+            cfb64_encryptor,
+            *b"message in three parts!",
+            hex($cfb64_answer)
+        );
+        des_feedback_vector!(
+            blocks,
+            $type,
+            $key,
+            $cfb64_decrypt,
+            $cfb64_decrypt_case,
+            cfb64_decryptor,
+            hex::<23>($cfb64_answer),
+            *b"message in three parts!"
+        );
+    };
+}
+
+// Stream-mode vectors use OpenSSL ECB for the forward cipher and SP 800-38A
+// feedback and counter rules. The CFB1 vector processes 21 packed bits.
+des_stream_vectors!(
+    Des, hex::<8>("0123456789abcdef"),
+    "des-ctr" => des_ctr, "c946247584c0932e7e5bc157ee85c267c3c8005777617b",
+    "des-ofb" => des_ofb, "c946247584c0932e7313de34161f791a3227f42ad70c1d",
+    "des-cfb1-encrypt" => des_cfb1_encrypt,
+    "des-cfb1-decrypt" => des_cfb1_decrypt, "406845",
+    "des-cfb8-encrypt" => des_cfb8_encrypt,
+    "des-cfb8-decrypt" => des_cfb8_decrypt, "c9e91f0b3c88e68ecd3e4407fd7181c8121b07233a643d",
+    "des-cfb64-encrypt" => des_cfb64_encrypt,
+    "des-cfb64-decrypt" => des_cfb64_decrypt, "c946247584c0932e428ad0e03ec51ec86f5a66073148b5"
+);
+des_stream_vectors!(
+    Tdea2Key, hex::<16>("0123456789abcdef23456789abcdef01"),
+    "tdea2-ctr" => tdea2_ctr, "97c794abde3d67e42590e392ea6a51deafd1026cc9e96a",
+    "tdea2-ofb" => tdea2_ofb, "97c794abde3d67e436bf4d9754896442c5fd9156f0773d",
+    "tdea2-cfb1-encrypt" => tdea2_cfb1_encrypt,
+    "tdea2-cfb1-decrypt" => tdea2_cfb1_decrypt, "01e10d",
+    "tdea2-cfb8-encrypt" => tdea2_cfb8_encrypt,
+    "tdea2-cfb8-decrypt" => tdea2_cfb8_decrypt, "97955a1b4275d82ac854f3ad9338a00375dabf973be6e0",
+    "tdea2-cfb64-encrypt" => tdea2_cfb64_encrypt,
+    "tdea2-cfb64-decrypt" => tdea2_cfb64_decrypt, "97c794abde3d67e4766921b1151ed552df2df4a2318306"
+);
+des_stream_vectors!(
+    Tdea3Key, hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"),
+    "tdea3-ctr" => tdea3_ctr, "8a119f6ada10d8eb666dc4d295c91dbcf2c5ac60694db4",
+    "tdea3-ofb" => tdea3_ofb, "8a119f6ada10d8eba7dded7f61de36669f9e72c2f92821",
+    "tdea3-cfb1-encrypt" => tdea3_cfb1_encrypt,
+    "tdea3-cfb1-decrypt" => tdea3_cfb1_decrypt, "2e599d",
+    "tdea3-cfb8-encrypt" => tdea3_cfb8_encrypt,
+    "tdea3-cfb8-decrypt" => tdea3_cfb8_decrypt, "8a948fe7b35fff16df97016d0b1d57d7ef0761144225d3",
+    "tdea3-cfb64-encrypt" => tdea3_cfb64_encrypt,
+    "tdea3-cfb64-decrypt" => tdea3_cfb64_decrypt, "8a119f6ada10d8ebc619031e797757d21276c1ef7fb401"
+);
+
+#[cfg(all(
+    tc_capability = "des-ctr",
+    tc_capability = "tdea2-ofb",
+    tc_capability = "tdea3-cfb1-decrypt",
+    tc_capability = "des-cfb8-encrypt",
+    tc_capability = "tdea2-cfb64-decrypt",
+    not(any(
+        tc_capability = "tdea3-ctr",
+        tc_capability = "tdea3-ofb",
+        tc_capability = "tdea3-cfb8-encrypt",
+        tc_capability = "tdea3-cfb64-decrypt"
+    ))
+))]
+#[test]
+fn des_stream_native_rejects_unselected_widths() {
+    use tiny_crypto_c_sys as sys;
+
+    #[repr(C)]
+    struct Prepared {
+        rows: [sys::TC_DES_round_key; 48],
+        tag: u8,
+    }
+    // Both fields contain integer arrays or an integer.
+    let mut key: Prepared = unsafe { core::mem::zeroed() };
+    let storage = (&mut key as *mut Prepared).cast::<u8>();
+    let capacity = core::mem::size_of_val(&key.rows) + 1;
+    let bytes = hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123");
+    let iv = [0x42; 8];
+    let mut ctr = sys::tc_des_ctr_stream {
+        counter: iv,
+        keystream: [0; 8],
+        used: 8,
+        exhausted: 0,
+    };
+    let mut ofb = sys::tc_des_ofb_stream {
+        feedback: iv,
+        used: 8,
+    };
+    let mut cfb = sys::tc_des_cfb_stream { iv };
+    let mut cfb64 = sys::tc_des_cfb64_stream { iv, finished: 0 };
+    let mut data = [0x5a; 8];
+    let schedule = || sys::TC_bytes {
+        data: storage,
+        length: capacity,
+    };
+    let output = |data: &mut [u8]| sys::TC_buffer {
+        data: data.as_mut_ptr(),
+        capacity: data.len(),
+    };
+    // The schedule and each state and output refer to distinct live objects.
+    let results = unsafe {
+        assert_eq!(
+            sys::tc_des_binding_key_init(
+                sys::TC_buffer {
+                    data: storage,
+                    capacity
+                },
+                sys::TC_bytes {
+                    data: bytes.as_ptr(),
+                    length: bytes.len()
+                },
+            ),
+            sys::TC_result_TC_RESULT_OK
+        );
+        [
+            sys::tc_des_binding_ctr_apply(schedule(), &mut ctr, output(&mut data)),
+            sys::tc_des_binding_ofb_apply(schedule(), &mut ofb, output(&mut data)),
+            sys::tc_des_binding_cfb8_encrypt(schedule(), &mut cfb, output(&mut data)),
+            sys::tc_des_binding_cfb64_decrypt(schedule(), &mut cfb64, output(&mut data)),
+        ]
+    };
+    assert_eq!(results, [sys::TC_result_TC_RESULT_UNSUPPORTED; 4]);
+    assert_eq!(
+        (ctr.counter, ctr.keystream, ctr.used, ctr.exhausted),
+        (iv, [0; 8], 8, 0)
+    );
+    assert_eq!((ofb.feedback, ofb.used), (iv, 8));
+    assert_eq!(cfb.iv, iv);
+    assert_eq!((cfb64.iv, cfb64.finished), (iv, 0));
+    assert_eq!(data, [0x5a; 8]);
+}

@@ -28,7 +28,7 @@ def main():
         for width, feature in [(128, "aes128"), (192, "aes192-block-decrypt")]:
             features = [feature]
             if width == 128:
-                features.extend(["aes128-eax-seal", "des-block-encrypt"])
+                features.extend(["aes128-eax-seal", "des-block-encrypt", "des-ctr"])
             source = (
                 f"pub fn cipher() -> tiny_crypto_rust::block::Aes{width} {{\n"
                 f"    tiny_crypto_rust::block::Aes{width}::new(&[0; {width // 8}]).unwrap()\n}}\n"
@@ -63,20 +63,22 @@ def main():
             '    tiny_crypto_rust::kdf::hkdf::Sha512::derive_into(b"salt", b"secret", b"key", &mut block).unwrap();\n'
             '    let mut legacy = *b"message!";\n'
             '    consumer128::des().encrypt_block(&mut legacy).unwrap();\n'
+            '    consumer128::des().ctr(*b"test IV!").apply_in_place(&mut legacy).unwrap();\n'
             '    let key = tiny_crypto_rust::des::Tdea2Key::new(b"legacy test key!").unwrap();\n'
             '    key.cbc_inverse_encryptor(*b"test IV!").process_in_place(&mut legacy).unwrap();\n'
+            '    key.cfb1_decryptor(*b"other IV").process_bits_in_place(&mut legacy, 12).unwrap();\n'
             '    print!("{}", tiny_crypto_rust::BUILD_REPORT);\n}\n',
             binary=True,
         )
         config = root / "tiny-crypto.toml"
         selection = ('schema = 1\nselect = ["sha224", "aes256-block-encrypt", '
                      '"aes256-eax-prime-seal", "aes192-siv-seal", "hmac-sha384-generate", '
-                     '"hkdf-sha512-derive", "tdea2-cbc-encrypt-inverse"]\n')
+                     '"hkdf-sha512-derive", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt"]\n')
         effective = {
             "aes128-block-decrypt", "aes128-block-encrypt", "aes192-block-decrypt",
             "aes256-block-encrypt", "sha224", "aes128-eax-seal", "aes256-eax-prime-seal",
             "aes192-siv-seal", "hmac-sha384-generate", "hkdf-sha512-derive",
-            "des-block-encrypt", "tdea2-cbc-encrypt-inverse",
+            "des-block-encrypt", "des-ctr", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt",
         }
         shorthand = effective - {"aes128-block-decrypt", "aes128-block-encrypt"} | {"aes128"}
         config.write_text(selection + f"allow = {json.dumps(sorted(shorthand))}\n")
@@ -93,6 +95,8 @@ def main():
         des_keys = report["des_operation_key_bytes"]
         assert des_keys["BLOCK_ENCRYPT"] == [8] and des_keys["BLOCK_DECRYPT"] == [], report
         assert des_keys["CBC_ENCRYPT_INVERSE"] == [16] and des_keys["CBC_ENCRYPT"] == [], report
+        assert des_keys["CTR"] == [8] and des_keys["OFB"] == [], report
+        assert des_keys["CFB1_DECRYPT"] == [16] and des_keys["CFB1_ENCRYPT"] == [], report
         assert "TC_AES_ENABLE_DYNAMIC" not in report["native_switches"], report
         assert "TC_HMAC_SHA384_GENERATE" in report["native_switches"], report
         assert {"TC_SHA384_PUBLIC", "TC_HMAC_SHA384_VERIFY"}.isdisjoint(report["native_switches"]), report

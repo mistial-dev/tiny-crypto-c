@@ -50,6 +50,22 @@ static TC_status tc_des_binding_key(tc_des_block_key* view, TC_bytes schedule, u
   return TC_OK;
 }
 
+#if TC_DES_BINDING_CBC_MASK || TC_DES_BINDING_STREAM_MASK
+static TC_status tc_des_binding_stream_key(tc_des_block_key* key, TC_bytes schedule,
+                                           const void* state, size_t state_size, TC_buffer data,
+                                           unsigned widths, size_t alignment)
+{
+  const TC_status status = tc_des_binding_key(key, schedule, widths);
+  if (status != TC_OK)
+    return status;
+  if (!tc_block_mode_args(state, state_size, schedule.data, schedule.length, 1) ||
+      !tc_block_mode_args(state, state_size, data.data, data.capacity, alignment) ||
+      !tc_internal_ranges_disjoint(schedule.data, schedule.length, data.data, data.capacity))
+    return TC_RESULT_ARGUMENT;
+  return TC_OK;
+}
+#endif
+
 typedef TC_status (*tc_des_block_fn)(const void*, uint8_t*);
 
 #if TC_DES_BINDING_BLOCK_MASK
@@ -94,13 +110,11 @@ static TC_status tc_des_binding_cbc(TC_bytes schedule, tc_des_cbc_stream* stream
                                     tc_des_block_fn decrypt)
 {
   tc_des_block_key key;
-  const TC_status status = tc_des_binding_key(&key, schedule, widths);
+  const TC_status status = tc_des_binding_stream_key(&key, schedule, stream, sizeof *stream, blocks,
+                                                     widths, TC_DES_BLOCKLEN);
   if (status != TC_OK)
     return status;
-  if (!tc_block_mode_args(stream, sizeof *stream, schedule.data, schedule.length, 1) ||
-      !tc_block_mode_args(stream, sizeof *stream, blocks.data, blocks.capacity, TC_DES_BLOCKLEN) ||
-      !tc_internal_ranges_disjoint(schedule.data, schedule.length, blocks.data, blocks.capacity) ||
-      stream->active != 1)
+  if (stream->active != 1)
     return TC_RESULT_ARGUMENT;
   const tc_block_cipher cipher = {TC_DES_BLOCKLEN, &key, encrypt, decrypt};
   const TC_status result = mode(&cipher, stream->iv, blocks.data, blocks.capacity);
@@ -141,6 +155,142 @@ TC_status tc_des_binding_cbc_decrypt_inverse(TC_bytes schedule, tc_des_cbc_strea
 {
   return tc_des_binding_cbc(schedule, stream, blocks, TC_DES_BINDING_MASK(CBC_DECRYPT_INVERSE),
                             tc_block_cbc_decrypt, NULL, TC_DES_DESCRIPTOR_ENCRYPT);
+}
+#endif
+#if TC_DES_BINDING_MASK(CTR)
+TC_status tc_des_binding_ctr_apply(TC_bytes schedule, tc_des_ctr_stream* stream, TC_buffer data)
+{
+  tc_des_block_key key;
+  const TC_status status = tc_des_binding_stream_key(&key, schedule, stream, sizeof *stream, data,
+                                                     TC_DES_BINDING_MASK(CTR), 1);
+  if (status != TC_OK)
+    return status;
+  if (stream->used > TC_DES_BLOCKLEN || stream->exhausted > 1)
+    return TC_RESULT_ARGUMENT;
+  const tc_block_ctr_state state = {stream->counter, stream->keystream, &stream->used,
+                                    &stream->exhausted};
+  if (!tc_block_ctr_request_ok(&state, TC_DES_BLOCKLEN, data.capacity))
+    return TC_RESULT_LIMIT;
+  const tc_block_cipher cipher = tc_des_block_cipher(&key);
+  const TC_status result = tc_block_ctr_crypt(&cipher, &state, data.data, data.capacity);
+  if (result != TC_OK) {
+    TC_secure_zero(stream, sizeof *stream);
+    stream->used = UINT8_MAX;
+  }
+  return result;
+}
+#endif
+
+#if TC_DES_BINDING_MASK(OFB)
+TC_status tc_des_binding_ofb_apply(TC_bytes schedule, tc_des_ofb_stream* stream, TC_buffer data)
+{
+  tc_des_block_key key;
+  const TC_status status = tc_des_binding_stream_key(&key, schedule, stream, sizeof *stream, data,
+                                                     TC_DES_BINDING_MASK(OFB), 1);
+  if (status != TC_OK)
+    return status;
+  if (stream->used > TC_DES_BLOCKLEN)
+    return TC_RESULT_ARGUMENT;
+  const tc_block_cipher cipher = tc_des_block_cipher(&key);
+  const TC_status result =
+      tc_block_ofb_crypt(&cipher, stream->feedback, &stream->used, data.data, data.capacity);
+  if (result != TC_OK) {
+    TC_secure_zero(stream, sizeof *stream);
+    stream->used = UINT8_MAX;
+  }
+  return result;
+}
+#endif
+
+#if TC_DES_BINDING_CFB_MASK(1)
+static TC_status tc_des_binding_cfb1(TC_bytes schedule, tc_des_cfb_stream* stream, TC_buffer data,
+                                     size_t bit_length, unsigned widths, int decrypt)
+{
+  const size_t bytes = tc_des_cfb1_bytes(bit_length);
+  if (data.capacity < bytes)
+    return TC_RESULT_ARGUMENT;
+  tc_des_block_key key;
+  const TC_status status = tc_des_binding_stream_key(&key, schedule, stream, sizeof *stream,
+                                                     (TC_buffer){data.data, bytes}, widths, 1);
+  if (status != TC_OK)
+    return status;
+  return tc_des_cfb1_apply(&key, stream->iv, data.data, bit_length, decrypt);
+}
+#endif
+
+#if TC_DES_BINDING_CFB_MASK(8)
+static TC_status tc_des_binding_cfb8(TC_bytes schedule, tc_des_cfb_stream* stream, TC_buffer data,
+                                     unsigned widths, int decrypt)
+{
+  tc_des_block_key key;
+  const TC_status status =
+      tc_des_binding_stream_key(&key, schedule, stream, sizeof *stream, data, widths, 1);
+  if (status != TC_OK)
+    return status;
+  return tc_des_cfb8_apply(&key, stream->iv, data.data, data.capacity, decrypt);
+}
+#endif
+
+#if TC_DES_BINDING_CFB_MASK(64)
+static TC_status tc_des_binding_cfb64(TC_bytes schedule, tc_des_cfb64_stream* stream,
+                                      TC_buffer data, unsigned widths, int decrypt)
+{
+  tc_des_block_key key;
+  const TC_status status =
+      tc_des_binding_stream_key(&key, schedule, stream, sizeof *stream, data, widths, 1);
+  if (status != TC_OK)
+    return status;
+  if (stream->finished != 0)
+    return TC_RESULT_ARGUMENT;
+  return tc_des_cfb64_apply(&key, stream->iv, &stream->finished, data.data, data.capacity, decrypt);
+}
+#endif
+
+#if TC_DES_BINDING_MASK(CFB1_ENCRYPT)
+TC_status tc_des_binding_cfb1_encrypt(TC_bytes schedule, tc_des_cfb_stream* stream, TC_buffer data,
+                                      size_t bit_length)
+{
+  return tc_des_binding_cfb1(schedule, stream, data, bit_length, TC_DES_BINDING_MASK(CFB1_ENCRYPT),
+                             0);
+}
+#endif
+
+#if TC_DES_BINDING_MASK(CFB1_DECRYPT)
+TC_status tc_des_binding_cfb1_decrypt(TC_bytes schedule, tc_des_cfb_stream* stream, TC_buffer data,
+                                      size_t bit_length)
+{
+  return tc_des_binding_cfb1(schedule, stream, data, bit_length, TC_DES_BINDING_MASK(CFB1_DECRYPT),
+                             1);
+}
+#endif
+
+#if TC_DES_BINDING_MASK(CFB8_ENCRYPT)
+TC_status tc_des_binding_cfb8_encrypt(TC_bytes schedule, tc_des_cfb_stream* stream, TC_buffer data)
+{
+  return tc_des_binding_cfb8(schedule, stream, data, TC_DES_BINDING_MASK(CFB8_ENCRYPT), 0);
+}
+#endif
+
+#if TC_DES_BINDING_MASK(CFB8_DECRYPT)
+TC_status tc_des_binding_cfb8_decrypt(TC_bytes schedule, tc_des_cfb_stream* stream, TC_buffer data)
+{
+  return tc_des_binding_cfb8(schedule, stream, data, TC_DES_BINDING_MASK(CFB8_DECRYPT), 1);
+}
+#endif
+
+#if TC_DES_BINDING_MASK(CFB64_ENCRYPT)
+TC_status tc_des_binding_cfb64_encrypt(TC_bytes schedule, tc_des_cfb64_stream* stream,
+                                       TC_buffer data)
+{
+  return tc_des_binding_cfb64(schedule, stream, data, TC_DES_BINDING_MASK(CFB64_ENCRYPT), 0);
+}
+#endif
+
+#if TC_DES_BINDING_MASK(CFB64_DECRYPT)
+TC_status tc_des_binding_cfb64_decrypt(TC_bytes schedule, tc_des_cfb64_stream* stream,
+                                       TC_buffer data)
+{
+  return tc_des_binding_cfb64(schedule, stream, data, TC_DES_BINDING_MASK(CFB64_DECRYPT), 1);
 }
 #endif
 #endif

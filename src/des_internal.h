@@ -26,7 +26,8 @@ static inline unsigned tc_des_key_width(size_t key_bytes)
 #define TC_DES_NEED_FORWARD                                                                        \
   (TC_DES_PUBLIC || TC_DES_CMAC_STREAM_MASK || TC_DES_CMAC_VERIFY_MASK || TC_DES_ENABLE_ISO9797 || \
    TC_AN10922_HAVE_TDEA || TC_DES_BINDING_MASK(BLOCK_ENCRYPT) ||                                   \
-   TC_DES_BINDING_MASK(CBC_ENCRYPT) || TC_DES_BINDING_MASK(CBC_DECRYPT_INVERSE))
+   TC_DES_BINDING_MASK(CBC_ENCRYPT) || TC_DES_BINDING_MASK(CBC_DECRYPT_INVERSE) ||                 \
+   TC_DES_BINDING_STREAM_MASK)
 #define TC_DES_NEED_INVERSE                                                                        \
   (TC_DES_ENABLE_ECB || TC_DES_ENABLE_CBC || TC_DES_BINDING_MASK(BLOCK_DECRYPT) ||                 \
    TC_DES_BINDING_MASK(CBC_DECRYPT) || TC_DES_BINDING_MASK(CBC_ENCRYPT_INVERSE))
@@ -63,6 +64,31 @@ typedef struct {
   const void* schedule;
   int triple;
 } tc_des_block_key;
+
+#define TC_DES_NEED_CFB(bits)                                                                      \
+  ((TC_DES_PUBLIC && TC_DES_ENABLE_CFB##bits) || TC_DES_BINDING_CFB_MASK(bits))
+#define TC_DES_CFB_ENCRYPTS(bits)                                                                  \
+  ((TC_DES_PUBLIC && TC_DES_ENABLE_CFB##bits) || TC_DES_BINDING_MASK(CFB##bits##_ENCRYPT))
+#define TC_DES_CFB_DECRYPTS(bits)                                                                  \
+  ((TC_DES_PUBLIC && TC_DES_ENABLE_CFB##bits) || TC_DES_BINDING_MASK(CFB##bits##_DECRYPT))
+
+/* The caller validates spans and the feedback state before borrowing them. */
+#if TC_DES_NEED_CFB(1)
+static inline size_t tc_des_cfb1_bytes(size_t bits)
+{
+  return bits / 8u + (bits % 8u != 0);
+}
+TC_status tc_des_cfb1_apply(const tc_des_block_key* key, uint8_t* iv, uint8_t* buf,
+                            size_t bit_length, int decrypt);
+#endif
+#if TC_DES_NEED_CFB(8)
+TC_status tc_des_cfb8_apply(const tc_des_block_key* key, uint8_t* iv, uint8_t* buf, size_t length,
+                            int decrypt);
+#endif
+#if TC_DES_NEED_CFB(64)
+TC_status tc_des_cfb64_apply(const tc_des_block_key* key, uint8_t* iv, uint8_t* finished,
+                             uint8_t* buf, size_t length, int decrypt);
+#endif
 
 /* The DES block cipher cannot fail. */
 static inline TC_status tc_des_block_encrypt(const void* key, uint8_t* block)
