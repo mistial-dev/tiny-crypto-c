@@ -341,7 +341,7 @@ TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_
 uint32_t TC_RSA_public_work(const TC_RSA_public_key* key);
 #endif
 
-#if TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_MASK
+#if TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_MASK || TC_RSA_SIGN_V15_MASK
 /* EMSA-PKCS1-v1_5 cost in work units, including when used for signing or verification. */
 uint32_t TC_RSA_encode_v15_work(const TC_RSA_v15_options* options, size_t modulus_bytes);
 #endif
@@ -379,6 +379,31 @@ uint32_t TC_RSA_prepared_public_work(const TC_RSA_prepared_public_key* setup);
  * holds only its public key. */
 uint32_t TC_RSA_private_work(const TC_RSA_private_key* key, size_t attempts);
 
+#endif
+
+#if TC_RSA_SIGN_V15_MASK
+/* Sign a precomputed digest with RSASSA-PKCS1-v1_5 (RFC 8017 section 8.2.1)
+ * using a private key validated with TC_RSA_validate_private_key and kept
+ * unchanged afterward. key->crt, when set, holds values checked with
+ * TC_RSA_validate_crt. signature.capacity is at least k, and exactly k bytes
+ * are written, only on TC_RSA_OK. RNG requests provide blinding factors, and
+ * execution.random_attempts bounds rejected factors. No hash implementation
+ * is required.
+ *
+ * TC_RSA_ARGUMENT     NULL or misaligned storage, NULL random.fill, overlap,
+ *                     or a digest of another length than the hash.
+ * TC_RSA_UNSUPPORTED  unsupported modulus size or unknown hash.
+ * TC_RSA_INVALID      malformed key or CRT values, such as a factor wider
+ *                     than k/2 bytes.
+ * TC_RSA_LIMIT        short signature, scratch, zero random_attempts, work,
+ *                     or every blinding attempt rejected.
+ * TC_RSA_ERROR        RNG or release-check failure.
+ *
+ * Work: TC_RSA_private_work + TC_RSA_encode_v15_work. */
+TC_RSA_result TC_RSA_sign_v15_digest(const TC_RSA_private_key* key,
+                                     const TC_RSA_v15_options* options, TC_bytes digest,
+                                     TC_buffer signature, const TC_RSA_workspace* workspace,
+                                     TC_RSA_execution* execution);
 #endif
 
 #if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
@@ -456,29 +481,6 @@ TC_RSA_result TC_RSA_decrypt_oaep(const TC_RSA_private_key* key, const TC_RSA_oa
                                   TC_bytes ciphertext, TC_buffer plaintext,
                                   size_t* plaintext_length, const TC_RSA_workspace* workspace,
                                   TC_RSA_execution* execution);
-
-/* Sign a precomputed digest with RSASSA-PKCS1-v1_5 (RFC 8017 section 8.2.1)
- * using a private key validated with TC_RSA_validate_private_key and kept
- * unchanged afterward. key->crt, when set, holds values checked with
- * TC_RSA_validate_crt. signature.capacity is at least k, and exactly k bytes
- * are written, only on TC_RSA_OK. RNG requests provide blinding factors, and
- * execution.random_attempts bounds rejected factors. No hash implementation
- * is required.
- *
- * TC_RSA_ARGUMENT     NULL or misaligned storage, NULL random.fill, overlap,
- *                     or a digest of another length than the hash.
- * TC_RSA_UNSUPPORTED  unsupported modulus size or unknown hash.
- * TC_RSA_INVALID      malformed key or CRT values, such as a factor wider
- *                     than k/2 bytes.
- * TC_RSA_LIMIT        short signature, scratch, zero random_attempts, work,
- *                     or every blinding attempt rejected.
- * TC_RSA_ERROR        RNG or release-check failure.
- *
- * Work: TC_RSA_private_work + TC_RSA_encode_v15_work. */
-TC_RSA_result TC_RSA_sign_v15_digest(const TC_RSA_private_key* key,
-                                     const TC_RSA_v15_options* options, TC_bytes digest,
-                                     TC_buffer signature, const TC_RSA_workspace* workspace,
-                                     TC_RSA_execution* execution);
 
 /* RSASSA-PSS signing (RFC 8017 section 8.1.1) with explicit message and MGF
  * hashes, both enabled, and salt length. The RNG supplies the salt, then

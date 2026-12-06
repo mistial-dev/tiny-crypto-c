@@ -103,7 +103,7 @@ rsa_raw_public(const rsa_public_key& key, bytes input, const rsa_workspace& work
 }
 #endif
 
-#if TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_MASK
+#if TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_MASK || TC_RSA_SIGN_V15_MASK
 TC_CPP_NODISCARD inline uint32_t rsa_encode_v15_work(const rsa_v15_options& options,
                                                      size_t modulus_bytes) noexcept
 {
@@ -244,6 +244,17 @@ TC_CPP_NODISCARD inline rsa_result rsa_derive_crt(const rsa_private_key& key,
 }
 #endif
 
+#if TC_RSA_SIGN_V15_MASK
+TC_CPP_NODISCARD inline rsa_result rsa_sign_v15_digest(const rsa_private_key& key,
+                                                       const rsa_v15_options& options, bytes digest,
+                                                       const rsa_workspace& workspace,
+                                                       buffer signature,
+                                                       rsa_execution& execution) noexcept
+{
+  return ::TC_RSA_sign_v15_digest(&key, &options, digest, signature, &workspace, &execution);
+}
+#endif
+
 #if TC_RSA_ENABLE_USE
 TC_CPP_NODISCARD inline uint32_t rsa_encode_pss_work(const rsa_pss_options& options,
                                                      size_t modulus_bytes) noexcept
@@ -289,15 +300,6 @@ TC_CPP_NODISCARD inline rsa_result rsa_verify_pss_prepared(const rsa_prepared_pu
                                                            TC_work_budget& work) noexcept
 {
   return ::TC_RSA_verify_pss_prepared(&setup, &options, digest, signature, &workspace, &work);
-}
-
-TC_CPP_NODISCARD inline rsa_result rsa_sign_v15_digest(const rsa_private_key& key,
-                                                       const rsa_v15_options& options, bytes digest,
-                                                       const rsa_workspace& workspace,
-                                                       buffer signature,
-                                                       rsa_execution& execution) noexcept
-{
-  return ::TC_RSA_sign_v15_digest(&key, &options, digest, signature, &workspace, &execution);
 }
 
 TC_CPP_NODISCARD inline rsa_result rsa_sign_pss_digest(const rsa_private_key& key,

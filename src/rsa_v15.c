@@ -3,7 +3,8 @@
  * Encode PKCS #1 v1.5 representatives for software or hardware signers. */
 #include <tiny_crypto/rsa.h>
 
-#if TC_ENABLE_RSA && (TC_RSA_ENABLE_USE || TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_MASK)
+#if TC_ENABLE_RSA &&                                                                               \
+    (TC_RSA_ENABLE_USE || TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_MASK || TC_RSA_SIGN_V15_MASK)
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #include "rsa_internal.h"
 
@@ -13,8 +14,9 @@ uint32_t TC_RSA_encode_v15_work(const TC_RSA_v15_options* options, size_t modulu
   if (!options || !tc_hash_info_get(options->hash, &info))
     return 0;
   const tc_rsa_v15_widths widths = tc_rsa_v15_selection(options->hash);
-  const unsigned allowed =
-      TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : widths.encode | widths.verify | widths.prepared;
+  const unsigned allowed = TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS
+                                             : widths.encode | widths.verify | widths.prepared |
+                                                   widths.sign_full | widths.sign_crt;
   if (!(allowed & tc_rsa_modulus_mask(modulus_bytes)))
     return 0;
   return (uint32_t)modulus_bytes;

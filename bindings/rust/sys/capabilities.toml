@@ -1383,5 +1383,203 @@ cargo = false
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
 rsa_use = { width = 4096, operation = "DERIVE_CRT" }
 
+[capabilities.rsa1024-pkcs1v15-sign-sha1]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "SIGN_V15_FULL_SHA1" }
+
+[capabilities.rsa1024-pkcs1v15-sign-crt-sha1]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "SIGN_V15_CRT_SHA1" }
+
+[capabilities.rsa1024-pkcs1v15-sign-sha224]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "SIGN_V15_FULL_SHA224" }
+
+[capabilities.rsa1024-pkcs1v15-sign-crt-sha224]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "SIGN_V15_CRT_SHA224" }
+
+[capabilities.rsa1024-pkcs1v15-sign-sha256]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "SIGN_V15_FULL_SHA256" }
+
+[capabilities.rsa1024-pkcs1v15-sign-crt-sha256]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "SIGN_V15_CRT_SHA256" }
+
+[capabilities.rsa1024-pkcs1v15-sign-sha384]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "SIGN_V15_FULL_SHA384" }
+
+[capabilities.rsa1024-pkcs1v15-sign-crt-sha384]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "SIGN_V15_CRT_SHA384" }
+
+[capabilities.rsa1024-pkcs1v15-sign-sha512]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "SIGN_V15_FULL_SHA512" }
+
+[capabilities.rsa1024-pkcs1v15-sign-crt-sha512]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "SIGN_V15_CRT_SHA512" }
+
+[capabilities.rsa2048-pkcs1v15-sign-sha1]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "SIGN_V15_FULL_SHA1" }
+
+[capabilities.rsa2048-pkcs1v15-sign-crt-sha1]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "SIGN_V15_CRT_SHA1" }
+
+[capabilities.rsa2048-pkcs1v15-sign-sha224]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "SIGN_V15_FULL_SHA224" }
+
+[capabilities.rsa2048-pkcs1v15-sign-crt-sha224]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "SIGN_V15_CRT_SHA224" }
+
+[capabilities.rsa2048-pkcs1v15-sign-sha256]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "SIGN_V15_FULL_SHA256" }
+
+[capabilities.rsa2048-pkcs1v15-sign-crt-sha256]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "SIGN_V15_CRT_SHA256" }
+
+[capabilities.rsa2048-pkcs1v15-sign-sha384]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "SIGN_V15_FULL_SHA384" }
+
+[capabilities.rsa2048-pkcs1v15-sign-crt-sha384]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "SIGN_V15_CRT_SHA384" }
+
+[capabilities.rsa2048-pkcs1v15-sign-sha512]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "SIGN_V15_FULL_SHA512" }
+
+[capabilities.rsa2048-pkcs1v15-sign-crt-sha512]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "SIGN_V15_CRT_SHA512" }
+
+[capabilities.rsa3072-pkcs1v15-sign-sha1]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "SIGN_V15_FULL_SHA1" }
+
+[capabilities.rsa3072-pkcs1v15-sign-crt-sha1]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "SIGN_V15_CRT_SHA1" }
+
+[capabilities.rsa3072-pkcs1v15-sign-sha224]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "SIGN_V15_FULL_SHA224" }
+
+[capabilities.rsa3072-pkcs1v15-sign-crt-sha224]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "SIGN_V15_CRT_SHA224" }
+
+[capabilities.rsa3072-pkcs1v15-sign-sha256]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "SIGN_V15_FULL_SHA256" }
+
+[capabilities.rsa3072-pkcs1v15-sign-crt-sha256]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "SIGN_V15_CRT_SHA256" }
+
+[capabilities.rsa3072-pkcs1v15-sign-sha384]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "SIGN_V15_FULL_SHA384" }
+
+[capabilities.rsa3072-pkcs1v15-sign-crt-sha384]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "SIGN_V15_CRT_SHA384" }
+
+[capabilities.rsa3072-pkcs1v15-sign-sha512]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "SIGN_V15_FULL_SHA512" }
+
+[capabilities.rsa3072-pkcs1v15-sign-crt-sha512]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "SIGN_V15_CRT_SHA512" }
+
+[capabilities.rsa4096-pkcs1v15-sign-sha1]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "SIGN_V15_FULL_SHA1" }
+
+[capabilities.rsa4096-pkcs1v15-sign-crt-sha1]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "SIGN_V15_CRT_SHA1" }
+
+[capabilities.rsa4096-pkcs1v15-sign-sha224]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "SIGN_V15_FULL_SHA224" }
+
+[capabilities.rsa4096-pkcs1v15-sign-crt-sha224]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "SIGN_V15_CRT_SHA224" }
+
+[capabilities.rsa4096-pkcs1v15-sign-sha256]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "SIGN_V15_FULL_SHA256" }
+
+[capabilities.rsa4096-pkcs1v15-sign-crt-sha256]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "SIGN_V15_CRT_SHA256" }
+
+[capabilities.rsa4096-pkcs1v15-sign-sha384]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "SIGN_V15_FULL_SHA384" }
+
+[capabilities.rsa4096-pkcs1v15-sign-crt-sha384]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "SIGN_V15_CRT_SHA384" }
+
+[capabilities.rsa4096-pkcs1v15-sign-sha512]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "SIGN_V15_FULL_SHA512" }
+
+[capabilities.rsa4096-pkcs1v15-sign-crt-sha512]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "SIGN_V15_CRT_SHA512" }
+
 [capabilities.full]
 all = true

@@ -131,6 +131,15 @@ probe for RP2040, RP2350 Arm and Hazard3, and Cortex-M4F.
 cargo run -p tiny-crypto-rust --features rsa2048-pkcs1v15-verify-prepared-sha256 --example rsa-v15-prepared-link
 ```
 
+Select `rsa2048-pkcs1v15-sign-sha256` to sign a precomputed digest with
+`rsa::rsa2048::pkcs1v15::Sha256::sign` and validated private components.
+Select `rsa2048-pkcs1v15-sign-crt-sha256` to call `Sha256::sign_with_crt`
+with validated CRT values. Allocate `signing_workspace_words` scratch limbs
+and a modulus-sized signature buffer. Use `signing_work` or `signing_crt_work`
+with the attempt limit you pass to `rsa::Blinding::new`. The caller provides
+cryptographic entropy for each blinding attempt. Other widths and digests
+are available through the application manifest.
+
 ### Random generation
 
 Append one of `sha1`, `sha224`,

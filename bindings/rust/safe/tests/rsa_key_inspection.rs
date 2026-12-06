@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#![cfg(tc_rsa_key_inspection)]
+#![cfg(any(tc_rsa_validate_key, tc_rsa_validate_crt, tc_rsa_derive_crt))]
 
 use tiny_crypto_rust::{rsa::WorkBudget, Error};
 

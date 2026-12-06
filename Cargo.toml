@@ -300,6 +300,8 @@ rsa4096-raw-private = []
 rsa2048-validate-key = []
 rsa2048-validate-crt = []
 rsa2048-derive-crt = []
+rsa2048-pkcs1v15-sign-sha256 = []
+rsa2048-pkcs1v15-sign-crt-sha256 = []
 full = []
 
 [build-dependencies]

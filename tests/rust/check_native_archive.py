@@ -120,6 +120,20 @@ def main():
         if private_arithmetic & symbols:
             raise SystemExit(f"{features}: archive contains {private_arithmetic & symbols}")
 
+    for mode, present, absent in [
+        ("sign", "tc_rsa_private_operation_magnitude", "tc_rsa_crt_private_operation"),
+        ("sign-crt", "tc_rsa_crt_private_operation", "tc_rsa_private_operation_magnitude"),
+    ]:
+        features = f"rsa2048-pkcs1v15-{mode}-sha256"
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols), {
+            "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
+            "TC_RSA_workspace_words", "TC_RSA_private_work", "TC_RSA_sign_v15_digest",
+            "TC_RSA_encode_v15_work",
+        })
+        assert present in symbols and absent not in symbols, (features, present, absent)
+        assert "tc_rsa_pss_encode" not in symbols, features
+
     features = "p256-ecdsa-rfc6979-sha256,p384-ecdsa-rfc6979-sha384"
     assert_symbols(
         features,

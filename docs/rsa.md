@@ -312,6 +312,14 @@ exponent.
 ## Signing
 
 `TC_RSA_sign_v15_digest` signs a precomputed SHA digest with PKCS #1 v1.5.
+Select the digest and modulus widths independently for full-width and CRT
+signing. For example, set `TINY_CRYPTO_RSA_SIGN_V15_FULL_SHA256_BITS=r2048`
+for full-width RSA-2048 signing, or set
+`TINY_CRYPTO_RSA_SIGN_V15_CRT_SHA256_BITS=r2048` for keys with CRT values.
+Both work with `TINY_CRYPTO_RSA_ENABLE_USE=OFF`. The `all-enabled` defaults
+follow the full-use profile. Callers supply validated private components,
+cryptographic randomness for blinding, and `TC_RSA_OPERATION_SIGN` scratch.
+
 `TC_RSA_sign_pss_digest` takes `TC_RSA_pss_options` with the message hash, MGF hash and salt
 length, and needs both hashes enabled. The salt length is at most `L - H - 2` for message-hash
 length `H`, and a nonempty salt adds one RNG request. The signature buffer needs at least the

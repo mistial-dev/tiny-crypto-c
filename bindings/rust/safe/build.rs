@@ -27,7 +27,9 @@ fn main() {
         "tc_rsa_validate_key",
         "tc_rsa_validate_crt",
         "tc_rsa_derive_crt",
-        "tc_rsa_key_inspection",
+        "tc_rsa_key_components",
+        "tc_rsa_sign_v15",
+        "tc_rsa_sign_v15_crt",
         "tc_rsa_encode_v15",
         "tc_rsa_verify_v15",
         "tc_rsa_prepare_v15",
@@ -229,12 +231,20 @@ fn main() {
     let rsa_validate_key = env::var_os("DEP_TINY_CRYPTO_C_RSA_VALIDATE_KEY").is_some();
     let rsa_validate_crt = env::var_os("DEP_TINY_CRYPTO_C_RSA_VALIDATE_CRT").is_some();
     let rsa_derive_crt = env::var_os("DEP_TINY_CRYPTO_C_RSA_DERIVE_CRT").is_some();
-    let rsa_key_inspection = rsa_validate_key || rsa_validate_crt || rsa_derive_crt;
+    let rsa_sign_v15 = selected
+        .split(',')
+        .any(|feature| feature.contains("-pkcs1v15-sign-"));
+    let rsa_sign_v15_crt = selected
+        .split(',')
+        .any(|feature| feature.contains("-pkcs1v15-sign-crt-"));
+    let rsa_key_components = rsa_validate_key || rsa_validate_crt || rsa_derive_crt || rsa_sign_v15;
     for (condition, enabled) in [
         ("tc_rsa_validate_key", rsa_validate_key),
         ("tc_rsa_validate_crt", rsa_validate_crt),
         ("tc_rsa_derive_crt", rsa_derive_crt),
-        ("tc_rsa_key_inspection", rsa_key_inspection),
+        ("tc_rsa_key_components", rsa_key_components),
+        ("tc_rsa_sign_v15", rsa_sign_v15),
+        ("tc_rsa_sign_v15_crt", rsa_sign_v15_crt),
     ] {
         if enabled {
             println!("cargo:rustc-cfg={condition}");
@@ -261,7 +271,7 @@ fn main() {
     if rsa
         || rsa_raw_public
         || rsa_raw_private
-        || rsa_key_inspection
+        || rsa_key_components
         || rsa_encode_v15
         || rsa_verify_v15
         || metadata("EC_ENABLED") == "1"
@@ -271,6 +281,7 @@ fn main() {
     let transient_entropy = rsa
         || rsa_raw_private
         || rsa_validate_key
+        || rsa_sign_v15
         || env::var_os("DEP_TINY_CRYPTO_C_EC_GENERATE").is_some()
         || env::var_os("DEP_TINY_CRYPTO_C_EC_SIGN_RANDOM").is_some();
     if transient_entropy {

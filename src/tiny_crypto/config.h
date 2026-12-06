@@ -732,8 +732,75 @@
 #if TC_RSA_RAW_PRIVATE_MASK & ~TC_RSA_ENABLED_WIDTHS
 #error "TC_RSA_RAW_PRIVATE_BITS selects a disabled modulus width"
 #endif
-#define TC_RSA_PRIVATE_EXP_MASK                                                                    \
-  ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_RAW_PRIVATE_MASK)
+#ifndef TC_RSA_SIGN_V15_FULL_SHA1_BITS
+#define TC_RSA_SIGN_V15_FULL_SHA1_BITS 16
+#endif
+#ifndef TC_RSA_SIGN_V15_FULL_SHA224_BITS
+#define TC_RSA_SIGN_V15_FULL_SHA224_BITS 16
+#endif
+#ifndef TC_RSA_SIGN_V15_FULL_SHA256_BITS
+#define TC_RSA_SIGN_V15_FULL_SHA256_BITS 16
+#endif
+#ifndef TC_RSA_SIGN_V15_FULL_SHA384_BITS
+#define TC_RSA_SIGN_V15_FULL_SHA384_BITS 16
+#endif
+#ifndef TC_RSA_SIGN_V15_FULL_SHA512_BITS
+#define TC_RSA_SIGN_V15_FULL_SHA512_BITS 16
+#endif
+#if TC_RSA_SIGN_V15_FULL_SHA1_BITS < 0 || TC_RSA_SIGN_V15_FULL_SHA1_BITS > 16 ||                   \
+    TC_RSA_SIGN_V15_FULL_SHA224_BITS < 0 || TC_RSA_SIGN_V15_FULL_SHA224_BITS > 16 ||               \
+    TC_RSA_SIGN_V15_FULL_SHA256_BITS < 0 || TC_RSA_SIGN_V15_FULL_SHA256_BITS > 16 ||               \
+    TC_RSA_SIGN_V15_FULL_SHA384_BITS < 0 || TC_RSA_SIGN_V15_FULL_SHA384_BITS > 16 ||               \
+    TC_RSA_SIGN_V15_FULL_SHA512_BITS < 0 || TC_RSA_SIGN_V15_FULL_SHA512_BITS > 16
+#error "Invalid RSA v1.5 FULL signing modulus mask"
+#endif
+#define TC_RSA_SIGN_V15_FULL_FOR(hash) TC_RSA_USE_BITS(TC_RSA_SIGN_V15_FULL_##hash##_BITS)
+#define TC_RSA_SIGN_V15_FULL_MASK                                                                  \
+  (TC_RSA_SIGN_V15_FULL_FOR(SHA1) | TC_RSA_SIGN_V15_FULL_FOR(SHA224) |                             \
+   TC_RSA_SIGN_V15_FULL_FOR(SHA256) | TC_RSA_SIGN_V15_FULL_FOR(SHA384) |                           \
+   TC_RSA_SIGN_V15_FULL_FOR(SHA512))
+#if TC_RSA_SIGN_V15_FULL_MASK & ~TC_RSA_ENABLED_WIDTHS
+#error "RSA v1.5 FULL signing selects a disabled modulus width"
+#endif
+#ifndef TC_RSA_SIGN_V15_CRT_SHA1_BITS
+#define TC_RSA_SIGN_V15_CRT_SHA1_BITS 16
+#endif
+#ifndef TC_RSA_SIGN_V15_CRT_SHA224_BITS
+#define TC_RSA_SIGN_V15_CRT_SHA224_BITS 16
+#endif
+#ifndef TC_RSA_SIGN_V15_CRT_SHA256_BITS
+#define TC_RSA_SIGN_V15_CRT_SHA256_BITS 16
+#endif
+#ifndef TC_RSA_SIGN_V15_CRT_SHA384_BITS
+#define TC_RSA_SIGN_V15_CRT_SHA384_BITS 16
+#endif
+#ifndef TC_RSA_SIGN_V15_CRT_SHA512_BITS
+#define TC_RSA_SIGN_V15_CRT_SHA512_BITS 16
+#endif
+#if TC_RSA_SIGN_V15_CRT_SHA1_BITS < 0 || TC_RSA_SIGN_V15_CRT_SHA1_BITS > 16 ||                     \
+    TC_RSA_SIGN_V15_CRT_SHA224_BITS < 0 || TC_RSA_SIGN_V15_CRT_SHA224_BITS > 16 ||                 \
+    TC_RSA_SIGN_V15_CRT_SHA256_BITS < 0 || TC_RSA_SIGN_V15_CRT_SHA256_BITS > 16 ||                 \
+    TC_RSA_SIGN_V15_CRT_SHA384_BITS < 0 || TC_RSA_SIGN_V15_CRT_SHA384_BITS > 16 ||                 \
+    TC_RSA_SIGN_V15_CRT_SHA512_BITS < 0 || TC_RSA_SIGN_V15_CRT_SHA512_BITS > 16
+#error "Invalid RSA v1.5 CRT signing modulus mask"
+#endif
+#define TC_RSA_SIGN_V15_CRT_FOR(hash) TC_RSA_USE_BITS(TC_RSA_SIGN_V15_CRT_##hash##_BITS)
+#define TC_RSA_SIGN_V15_CRT_MASK                                                                   \
+  (TC_RSA_SIGN_V15_CRT_FOR(SHA1) | TC_RSA_SIGN_V15_CRT_FOR(SHA224) |                               \
+   TC_RSA_SIGN_V15_CRT_FOR(SHA256) | TC_RSA_SIGN_V15_CRT_FOR(SHA384) |                             \
+   TC_RSA_SIGN_V15_CRT_FOR(SHA512))
+#if TC_RSA_SIGN_V15_CRT_MASK & ~TC_RSA_ENABLED_WIDTHS
+#error "RSA v1.5 CRT signing selects a disabled modulus width"
+#endif
+#define TC_RSA_SIGN_V15_MASK (TC_RSA_SIGN_V15_FULL_MASK | TC_RSA_SIGN_V15_CRT_MASK)
+#define TC_RSA_FULL_PRIVATE_MASK                                                                   \
+  ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_RAW_PRIVATE_MASK |    \
+   TC_RSA_SIGN_V15_FULL_MASK)
+#define TC_RSA_CRT_PRIVATE_MASK                                                                    \
+  ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_SIGN_V15_CRT_MASK)
+#define TC_RSA_PRIVATE_EXP_MASK (TC_RSA_FULL_PRIVATE_MASK | TC_RSA_CRT_PRIVATE_MASK)
+#define TC_RSA_SIGN_MASK                                                                           \
+  ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_SIGN_V15_MASK)
 #ifndef TC_RSA_VALIDATE_KEY_BITS
 #define TC_RSA_VALIDATE_KEY_BITS 16
 #endif

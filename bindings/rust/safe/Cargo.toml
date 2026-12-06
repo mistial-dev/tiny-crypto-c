@@ -295,6 +295,8 @@ rsa4096-raw-private = ["tiny-crypto-c-sys/rsa4096-raw-private"]
 rsa2048-validate-key = ["tiny-crypto-c-sys/rsa2048-validate-key"]
 rsa2048-validate-crt = ["tiny-crypto-c-sys/rsa2048-validate-crt"]
 rsa2048-derive-crt = ["tiny-crypto-c-sys/rsa2048-derive-crt"]
+rsa2048-pkcs1v15-sign-sha256 = ["tiny-crypto-c-sys/rsa2048-pkcs1v15-sign-sha256"]
+rsa2048-pkcs1v15-sign-crt-sha256 = ["tiny-crypto-c-sys/rsa2048-pkcs1v15-sign-crt-sha256"]
 full = ["tiny-crypto-c-sys/full"]
 
 [dependencies]
