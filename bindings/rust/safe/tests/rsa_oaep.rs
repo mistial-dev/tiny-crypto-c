@@ -9,6 +9,9 @@ use tiny_crypto_rust::{
 #[cfg(tc_rsa_decrypt_oaep)]
 use {core::num::NonZeroUsize, tiny_crypto_rust::rsa::Blinding};
 
+#[cfg(feature = "full")]
+#[path = "support/cavp.rs"]
+mod cavp;
 #[path = "support/rsa_padding.rs"]
 mod fixture;
 #[path = "support/rsa_components.rs"]
@@ -312,10 +315,191 @@ macro_rules! oaep_profiles {
         )+
         const SELECTED: &[(usize, &str, &str, &[&str])] =
             &[$(($width, stringify!($hash), stringify!($mgf), &[$(stringify!($operation)),+])),+];
+
+        #[cfg(feature = "full")]
+        fn replay_group(group: &OaepGroup<'_>) -> bool {
+            $($(replay_oaep_operation!($operation, group, $module, $width, $hash, $mgf);)+)+
+            false
+        }
     };
 }
 
+#[cfg(feature = "full")]
+macro_rules! replay_oaep_operation {
+    (decrypt, $group:ident, $module:ident, $width:literal, $hash:ident, $mgf:ident) => {{
+        use tiny_crypto_rust::rsa::$module::PrivateKeyComponents;
+        if ($group.width, $group.hash, $group.mgf) == ($width, stringify!($hash), stringify!($mgf))
+        {
+            type Cipher = Oaep<$width, $hash, $mgf>;
+            let [n, e, d, p, q] = [
+                "modulus",
+                "publicExponent",
+                "privateExponent",
+                "prime1",
+                "prime2",
+            ]
+            .map(|name| $group.key_component(name));
+            let key = PrivateKeyComponents::from_components(
+                n.as_slice().try_into().unwrap(),
+                &e,
+                &d,
+                &p,
+                &q,
+            );
+            $group.replay::<$width>(
+                Cipher::decrypt_workspace_words(),
+                |label, ciphertext, output, scratch| {
+                    let mut work =
+                        WorkBudget::new(Cipher::decrypt_work(&key, label, ATTEMPTS).unwrap());
+                    let mut entropy = FixtureEntropy {
+                        blinding: true,
+                        ..FixtureEntropy::default()
+                    };
+                    let options =
+                        DecryptionOptions::new(label, Blinding::new(&mut entropy, ATTEMPTS));
+                    Cipher::decrypt(&key, ciphertext, output, scratch, &mut work, options)
+                        .map(|message| message.len())
+                },
+            );
+            return true;
+        }
+    }};
+    ($other:ident, $group:ident, $module:ident, $width:literal, $hash:ident, $mgf:ident) => {};
+}
+
 include!(concat!(env!("OUT_DIR"), "/oaep_profiles.rs"));
+
+#[cfg(feature = "full")]
+struct OaepGroup<'a> {
+    file: &'a str,
+    width: usize,
+    hash: &'a str,
+    mgf: &'a str,
+    json: &'a serde_json::Value,
+}
+
+#[cfg(feature = "full")]
+impl OaepGroup<'_> {
+    fn key_component(&self, name: &str) -> Vec<u8> {
+        let mut bytes =
+            cavp::decode_hex(self.json["privateKey"][name].as_str().unwrap(), self.file);
+        // Wycheproof key integers can carry a leading DER sign byte.
+        if bytes.first() == Some(&0) {
+            bytes.remove(0);
+        }
+        bytes
+    }
+
+    fn replay<const N: usize>(
+        &self,
+        words: usize,
+        mut decrypt: impl FnMut(
+            &[u8],
+            &[u8; N],
+            &mut [u8],
+            &mut [WorkspaceWord],
+        ) -> Result<usize, Error>,
+    ) {
+        const SENTINEL: u8 = 0xa5;
+        let mut scratch = vec![0; words];
+        for case in self.json["tests"].as_array().unwrap() {
+            let context = format!("{} tcId {}", self.file, case["tcId"]);
+            let field = |name| cavp::decode_hex(case[name].as_str().unwrap(), &context);
+            let ciphertext = field("ct");
+            let Ok(ciphertext) = ciphertext.as_slice().try_into() else {
+                // Safe decryption takes an exact-size ciphertext array.
+                // Preserve the fixture length and reject it at that boundary.
+                assert_eq!(case["result"], "invalid", "{context}");
+                continue;
+            };
+            let mut output = [SENTINEL; N];
+            scratch.fill(WorkspaceWord::from(SENTINEL));
+            let result = decrypt(&field("label"), ciphertext, &mut output, &mut scratch);
+            let written = match case["result"].as_str().unwrap() {
+                "valid" => {
+                    let message = field("msg");
+                    assert_eq!(result, Ok(message.len()), "{context}");
+                    assert_eq!(&output[..message.len()], message, "{context}");
+                    message.len()
+                }
+                "invalid" => {
+                    assert_eq!(result, Err(Error::Invalid), "{context}");
+                    0
+                }
+                other => panic!("{context}: unexpected verdict {other}"),
+            };
+            assert!(
+                output[written..].iter().all(|&byte| byte == SENTINEL),
+                "{context}"
+            );
+            assert!(scratch.iter().all(|&word| word == 0), "{context}");
+        }
+    }
+}
+
+#[cfg(feature = "full")]
+#[test]
+#[ignore = "requires the checked-out Wycheproof corpus"]
+fn wycheproof_oaep_decryption() {
+    use std::{env, fs, path::PathBuf};
+
+    fn hash_marker(name: &str) -> &str {
+        match name {
+            "SHA-1" => "Sha1",
+            "SHA-224" => "Sha224",
+            "SHA-256" => "Sha256",
+            "SHA-384" => "Sha384",
+            "SHA-512" => "Sha512",
+            _ => name,
+        }
+    }
+
+    let root = PathBuf::from(env::var_os("TINY_CRYPTO_VECTOR_ROOT").expect("set vector root"))
+        .join("wycheproof/testvectors_v1");
+    let mut counts = [0; 4];
+    for file in fs::read_dir(root).unwrap() {
+        let file = file.unwrap();
+        let name = file.file_name();
+        let name = name.to_str().unwrap();
+        if !name.starts_with("rsa_oaep_") || !name.ends_with("_test.json") {
+            continue;
+        }
+        let document: serde_json::Value =
+            serde_json::from_reader(fs::File::open(file.path()).unwrap()).unwrap();
+        assert_eq!(document["algorithm"], "RSAES-OAEP", "{name}");
+        let mut document_count = 0;
+        for json in document["testGroups"].as_array().unwrap() {
+            assert_eq!(json["mgf"], "MGF1", "{name}");
+            let width = json["keySize"].as_u64().unwrap() as usize / 8;
+            let group = OaepGroup {
+                file: name,
+                width,
+                hash: hash_marker(json["sha"].as_str().unwrap()),
+                mgf: hash_marker(json["mgfSha"].as_str().unwrap()),
+                json,
+            };
+            let selected = replay_group(&group);
+            for case in json["tests"].as_array().unwrap() {
+                document_count += 1;
+                let index = match (selected, case["result"].as_str().unwrap()) {
+                    (true, "valid") => 0,
+                    (true, "invalid") if case["ct"].as_str().unwrap().len() == width * 2 => 1,
+                    (true, "invalid") => 2,
+                    (false, "valid" | "invalid" | "acceptable") => 3,
+                    (_, verdict) => panic!("{name}: unexpected verdict {verdict}"),
+                };
+                counts[index] += 1;
+            }
+        }
+        assert_eq!(
+            document["numberOfTests"].as_u64().unwrap(),
+            document_count,
+            "{name}"
+        );
+    }
+    // The last two counts cover invalid lengths and unsupported parameter tuples.
+    assert_eq!(counts, [524, 229, 85, 260]);
+}
 
 fn native_span(bytes: &[u8]) -> sys::TC_bytes {
     sys::TC_bytes {
