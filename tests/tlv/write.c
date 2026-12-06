@@ -88,11 +88,56 @@ TC_TEST(round_trip)
   return MUNIT_OK;
 }
 
+TC_TEST(encode)
+{
+  static const uint8_t tag[] = {0x7f, 0x21};
+  static const uint8_t value[] = {0x04, 1, 0xa5};
+  static const uint8_t expected[] = {0x7f, 0x21, 3, 0x04, 1, 0xa5};
+  static const uint8_t truncated[] = {0x7f, 0xa1};
+  static const uint8_t trailing[] = {0x7f, 0x21, 0x00};
+  uint8_t output[sizeof expected + 1];
+  const TC_bytes tag_bytes = {tag, sizeof tag};
+  const TC_bytes value_bytes = {value, sizeof value};
+  const TC_buffer buffer = {output, sizeof output};
+  size_t written = 42;
+  memset(output, 0xee, sizeof output);
+
+  munit_assert_int(TC_TLV_encoded_size(tag_bytes, sizeof value, TC_TLV_DER, &written), ==,
+                   TC_TLV_OK);
+  munit_assert_size(written, ==, sizeof expected);
+  munit_assert_int(TC_TLV_encode(tag_bytes, value_bytes, TC_TLV_ISO7816, buffer, &written), ==,
+                   TC_TLV_OK);
+  munit_assert_size(written, ==, sizeof expected);
+  munit_assert_memory_equal(sizeof expected, output, expected);
+  munit_assert_uint8(output[written], ==, 0xee);
+
+  munit_assert_int(TC_TLV_encode(tag_bytes, value_bytes, TC_TLV_DER,
+                                 (TC_buffer){output, sizeof expected - 1}, &written),
+                   ==, TC_TLV_LIMIT);
+  munit_assert_int(TC_TLV_encode(tag_bytes, (TC_bytes){output, 1}, TC_TLV_DER, buffer, &written),
+                   ==, TC_TLV_ARGUMENT);
+  munit_assert_int(TC_TLV_encode(tag_bytes, value_bytes, TC_TLV_BER, buffer, &written), ==,
+                   TC_TLV_UNSUPPORTED);
+  munit_assert_size(written, ==, sizeof expected);
+  munit_assert_memory_equal(sizeof expected, output, expected);
+  munit_assert_int(
+      TC_TLV_encoded_size((TC_bytes){truncated, sizeof truncated}, 0, TC_TLV_DER, &written), ==,
+      TC_TLV_INVALID);
+  munit_assert_int(
+      TC_TLV_encoded_size((TC_bytes){trailing, sizeof trailing}, 0, TC_TLV_DER, &written), ==,
+      TC_TLV_INVALID);
+  munit_assert_int(TC_TLV_encoded_size(tag_bytes, SIZE_MAX, TC_TLV_DER, &written), ==,
+                   TC_TLV_LIMIT);
+  munit_assert_size(written, ==, sizeof expected);
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   static MunitTest tests[] = {{"/lengths", lengths, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                               {"/tags", tags, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                               {"/round-trip", round_trip, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+                              {"/encode", encode, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                               {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   static const MunitSuite suite = {"/tlv/write", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

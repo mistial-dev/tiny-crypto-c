@@ -314,6 +314,9 @@
 #ifndef TC_TLV_STREAM_PROFILES
 #define TC_TLV_STREAM_PROFILES TC_TLV_PROFILES_ALL_ENABLED
 #endif
+#ifndef TC_TLV_ENCODE_PROFILES
+#define TC_TLV_ENCODE_PROFILES 0
+#endif
 #define TC_TLV_CHECK_PROFILES(mask, enabled)                                                       \
   ((mask) == TC_TLV_PROFILES_ALL_ENABLED ||                                                        \
    ((mask) >= 0 && (mask) < TC_TLV_PROFILES_ALL_ENABLED && (!(mask) || (enabled)) &&               \
@@ -323,7 +326,8 @@
     !TC_TLV_CHECK_PROFILES(TC_TLV_CURSOR_PROFILES, TC_ENABLE_TLV) ||                               \
     !TC_TLV_CHECK_PROFILES(TC_TLV_TREE_PROFILES, TC_ENABLE_TLV) ||                                 \
     !TC_TLV_CHECK_PROFILES(TC_TLV_WALK_PROFILES, TC_ENABLE_TLV) ||                                 \
-    !TC_TLV_CHECK_PROFILES(TC_TLV_STREAM_PROFILES, TC_TLV_ENABLE_STREAM)
+    !TC_TLV_CHECK_PROFILES(TC_TLV_STREAM_PROFILES, TC_TLV_ENABLE_STREAM) ||                        \
+    !TC_TLV_CHECK_PROFILES(TC_TLV_ENCODE_PROFILES, TC_ENABLE_TLV)
 #error "Invalid TLV operation profiles or a required TLV, BER, or stream switch is disabled"
 #endif
 #undef TC_TLV_CHECK_PROFILES

@@ -6,15 +6,20 @@
 #include "tlv_internal.h"
 #include <string.h>
 
-TC_TLV_result tc_tlv_config(TC_TLV_profile profile, const TC_TLV_limits* limits)
+TC_TLV_result tc_tlv_check_profile(TC_TLV_profile profile)
 {
-  if (!limits || profile < TC_TLV_DER || profile > TC_TLV_ISO7816_PAD_ZERO_FF)
+  if (profile < TC_TLV_DER || profile > TC_TLV_ISO7816_PAD_ZERO_FF)
     return TC_TLV_ARGUMENT;
 #if !TC_TLV_ENABLE_BER
   if (profile == TC_TLV_BER)
     return TC_TLV_UNSUPPORTED;
 #endif
   return TC_TLV_OK;
+}
+
+TC_TLV_result tc_tlv_config(TC_TLV_profile profile, const TC_TLV_limits* limits)
+{
+  return limits ? tc_tlv_check_profile(profile) : TC_TLV_ARGUMENT;
 }
 
 int tc_tlv_padding(TC_TLV_profile profile, uint8_t byte)
@@ -59,6 +64,20 @@ static TC_TLV_result read_tag(const uint8_t* data, size_t length, int iso, tc_tl
   h->tag_length = (uint8_t)p;
   return TC_TLV_OK;
 }
+
+#if TC_TLV_ENCODE_PROFILES
+TC_TLV_result tc_tlv_check_tag(TC_bytes tag, TC_TLV_profile profile)
+{
+  tc_tlv_wide_header header;
+  const int iso = profile != TC_TLV_DER && profile != TC_TLV_BER;
+  if (!tc_internal_span_valid(tag.data, tag.length))
+    return TC_TLV_ARGUMENT;
+  TC_TLV_result result = read_tag(tag.data, tag.length, iso, &header);
+  if (result == TC_TLV_MORE || (result == TC_TLV_OK && header.tag_length != tag.length))
+    return TC_TLV_INVALID;
+  return result;
+}
+#endif
 
 TC_TLV_result tc_tlv_header_read(const uint8_t* data, size_t length, TC_TLV_profile profile,
                                  size_t length_octets, uint64_t max_value, tc_tlv_wide_header* out)

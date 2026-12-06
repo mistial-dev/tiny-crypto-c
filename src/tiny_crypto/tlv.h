@@ -226,6 +226,20 @@ TC_TLV_result TC_TLV_read_tree(TC_bytes input, TC_TLV_profile profile, const TC_
                                TC_TLV_frames frames, TC_TLV_element* out);
 #endif
 
+#if TC_ENABLE_TLV && TC_TLV_ENCODE_PROFILES
+/* Determine the size of a definite-length element with a complete encoded
+ * tag. The limit on the value length is FFFFFF bytes or the available
+ * address space, whichever is smaller. An invalid tag returns INVALID.
+ * Output stays unchanged on failure. */
+TC_TLV_result TC_TLV_encoded_size(TC_bytes tag, size_t value_length, TC_TLV_profile profile,
+                                  size_t* size);
+/* Write the tag, minimal definite length, and opaque value. Return LIMIT
+ * when output is too small. Output and written must be disjoint from each
+ * other and from both inputs. Both outputs stay unchanged on failure. */
+TC_TLV_result TC_TLV_encode(TC_bytes tag, TC_bytes value, TC_TLV_profile profile, TC_buffer output,
+                            size_t* written);
+#endif
+
 #ifdef __cplusplus
 }
 #endif

@@ -334,6 +334,8 @@
      "value_set": "tlv_profiles", "combine": true, "default": "all-enabled"},
     {"macro": "TC_TLV_STREAM_PROFILES", "parent": "TC_TLV_ENABLE_STREAM", "description": "Public TLV incremental decoder profiles",
      "value_set": "tlv_profiles", "combine": true, "default": "all-enabled"},
+    {"macro": "TC_TLV_ENCODE_PROFILES", "parent": "TC_ENABLE_TLV", "description": "Public TLV definite encoder profiles",
+     "value_set": "tlv_profiles", "combine": true, "default": "none"},
     {"macro": "TC_ENABLE_DER", "description": "Build DER value helpers", "sources": ["src/der.c", "src/pki_key.c", "src/pki_tree.c"]},
     {"macro": "TC_ENABLE_GZIP", "description": "Build bounded GZIP decompression",
      "sources": ["src/gzip_api.c", "src/gzip.c", "src/inflate.c", "src/inflate_bits.c", "src/inflate_tables.c",

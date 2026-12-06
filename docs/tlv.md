@@ -120,3 +120,14 @@ comes from stream storage and stays valid only during the callback.
 These APIs check framing. A well-framed DER object can still hold an invalid INTEGER, an unordered
 SET or a missing certificate field. The typed [DER readers](der.md) and object parsers check
 those.
+
+## Construct a definite-length element
+
+Set `TINY_CRYPTO_TLV_ENCODE_PROFILES` to the encodings you write. Call
+`TC_TLV_encoded_size` to size the destination and `TC_TLV_encode` to write
+the supplied tag, a minimal definite length, and the value. The tag must be
+complete and valid in the selected encoding. Encoded values can be at most
+`0xFFFFFF` bytes, subject to the address space. To wrap a sequence, pass its
+already encoded children as the value. The encoder copies the value as supplied
+and checks neither nested framing nor schema rules. Use a destination that
+does not alias either input.

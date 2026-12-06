@@ -734,9 +734,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
 
   foreach(profile full core)
     tc_add_test_library(tiny-crypto-c-test-tlv-${profile}
-      src/tlv.c src/tlv_walk.c src/tlv_write.c src/der.c src/aamva.c src/credential_text_internal.c)
+      src/common.c src/tlv.c src/tlv_walk.c src/tlv_write.c src/der.c src/aamva.c
+      src/credential_text_internal.c)
     target_compile_definitions(tiny-crypto-c-test-tlv-${profile} PUBLIC
-      TC_ENABLE_TLV=1 TC_ENABLE_AAMVA=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
+      TC_ENABLE_TLV=1 TC_TLV_ENCODE_PROFILES=3 TC_ENABLE_AAMVA=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
     if(profile STREQUAL "core")
       target_compile_definitions(tiny-crypto-c-test-tlv-${profile} PUBLIC
         TC_ENABLE_DER=0 TC_TLV_ENABLE_BER=0 TC_TLV_ENABLE_STREAM=0)

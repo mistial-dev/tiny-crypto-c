@@ -30,7 +30,11 @@ TC_TLV_result tc_tlv_header_read(const uint8_t* data, size_t length, TC_TLV_prof
 TC_TLV_result tc_tlv_header_parse(const uint8_t* data, size_t length, TC_TLV_profile profile,
                                   size_t max_value, TC_TLV_header* out);
 TC_TLV_result tc_tlv_config(TC_TLV_profile profile, const TC_TLV_limits* limits);
+TC_TLV_result tc_tlv_check_profile(TC_TLV_profile profile);
 int tc_tlv_padding(TC_TLV_profile profile, uint8_t byte);
+#if TC_TLV_ENCODE_PROFILES
+TC_TLV_result tc_tlv_check_tag(TC_bytes tag, TC_TLV_profile profile);
+#endif
 
 static inline TC_TLV_result tc_tlv_public_profile(TC_TLV_profile profile, unsigned mask)
 {
