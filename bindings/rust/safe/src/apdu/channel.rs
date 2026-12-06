@@ -53,7 +53,7 @@ pub struct Channel<'a, T: Transport> {
 
 impl<'a, T: Transport> Channel<'a, T> {
     /// Start a channel. Scratch holds one encoded command or chain fragment.
-    /// [SHORT_COMMAND_SCRATCH_BYTES] covers every short fragment.
+    /// [super::SHORT_COMMAND_SCRATCH_BYTES] covers every short fragment.
     pub fn new(
         transport: &'a mut T,
         scratch: &'a mut [u8],
