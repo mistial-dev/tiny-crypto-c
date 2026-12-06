@@ -28,6 +28,25 @@ TINY_CRYPTO_VECTOR_ROOT="$PWD/tests/vectors" \
   cargo +stable test --locked --workspace --all-features -- --include-ignored
 ```
 
+Run the Rust selector tests for operations enabled through an application manifest. The format
+runner exercises the public Rust APIs and checks the native archive exports. It supplies the
+paths to the checked-in vectors.
+
+```sh
+RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_format_selectors.py
+```
+
+Use `--family x509_path` to run only the X.509 path profiles. Run with `--help` for the full
+list of families.
+
+The package check builds the two crate archives from a checkout and compiles them offline
+from the packaged sources. Run `cargo +stable fetch --locked` once if the dependency cache
+is empty.
+
+```sh
+RUSTUP_TOOLCHAIN=stable python3 tests/rust/check_packages.py
+```
+
 GitHub runs the pre-release checks when you select `pre_release` under **Actions → CI → Run
 workflow**, or push a tag that matches `v*`. See the [CI checks](verification.md#ci-verification)
 for the full matrix.

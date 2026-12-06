@@ -186,7 +186,7 @@ jobs:
       - name: Verify both crate packages offline
         if: runner.os == 'Linux'
         run: |
-          CARGO_TARGET_DIR="$RUNNER_TEMP/rust-package" cargo +stable package --locked --offline --workspace --all-features
+          RUSTUP_TOOLCHAIN=stable python3 tests/rust/check_packages.py
 
   rust:
     name: Rust native selection
