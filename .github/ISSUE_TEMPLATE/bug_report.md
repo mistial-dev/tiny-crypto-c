@@ -1,6 +1,8 @@
-______________________________________________________________________
-
-## name: Bug report about: Report a technical defect in tiny-crypto-c title: '' labels: bug assignees: ''
+---
+name: Bug report
+about: Report a reproducible defect in tiny-crypto-c
+labels: bug
+---
 
 <!-- SPDX-FileCopyrightText: Mistial Dev -->
 
@@ -8,36 +10,25 @@ ______________________________________________________________________
 
 ## Problem description
 
-Clear description of the incorrect behaviour.
+Describe the operation that fails and what you expected.
 
 ## Reproduction steps
 
-1.
-1.
-1.
-
-## Expected behaviour
-
-What should happen.
-
-## Actual behaviour
-
-What happens instead.
+Include a small test or program and the command that builds or runs it.
 
 ## Environment
 
-- OS / architecture:
-- Compiler and version:
-- Build system (Make / CMake) and `TINY_CRYPTO_*` options:
-- Library version / git commit:
+- Library version or commit
+- Language and compiler version
+- OS or board and architecture
+- CMake settings, Cargo features, or Rust application profile
 
 ## Technical details
 
-- Minimal example or test case (preferred)
-- Relevant hex dumps (message, key, expected and actual digest or tag)
-- Algorithm and mode, including streaming vs one-shot API
+- Algorithm, parameters, and operation
+- Synthetic inputs and expected versus actual output
+- Status or compiler error
 
 ______________________________________________________________________
 
-**Policy:** This project follows the [Bounded Contribution Policy](../../CODE_OF_CONDUCT.md).
-Please keep the report focused on technical facts and reproduction.
+[Bounded Contribution Policy](../../CODE_OF_CONDUCT.md)

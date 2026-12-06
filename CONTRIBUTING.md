@@ -27,7 +27,7 @@ later pull requests under the same agreement version.
 
 ## Development checks
 
-Install the formatting hook once in each clone:
+Install the formatting hook in each clone.
 
 ```sh
 python3 -m pip install pre-commit==4.6.2
@@ -37,29 +37,27 @@ pre-commit install
 The hook formats staged first-party C and C++ files with clang-format 22.1.8 and Markdown with
 mdformat 1.0.0 and its GitHub Flavored Markdown plugin. It also fixes trailing whitespace and final
 newlines in project text files. Stage its edits and commit again. To format C or C++ files by hand,
-use the same version:
+use the same version.
 
 ```sh
 python3 -m pip install clang-format==22.1.8
 clang-format -i path/to/file.c
 ```
 
-Run the CI format check, which changes no files:
+Run the read-only CI formatting check.
 
 ```sh
 pre-commit run --all-files --hook-stage manual
 ```
 
-Run `make test` while developing. Before submitting a change, run:
-
-```sh
-make test-full
-make test-sanitize
-```
+Run `make test` while developing. Use `cargo test --locked --workspace --all-features`
+for Rust changes. The pre-release workflow runs the longer suites, including
+native and Rust vector replay and sanitizer runs. Run the relevant extended
+suite locally when your change affects it. [Testing guide](docs/testing.md)
 
 ## Design rules
 
-Keep the library suitable for small firmware:
+Keep the library suitable for small firmware.
 
 - Allocate no dynamic memory.
 - Keep optional algorithms and modes behind compile-time switches.
