@@ -790,8 +790,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
     tests/support/scripted_transport.c)
 
   tc_add_c_test(test_aamva tiny-crypto-c-test-tlv-full tests/twic/aamva.c)
-  # The core TLV library enables AAMVA alone, the smallest credential text user.
-  tc_add_c_test(test_credential_text tiny-crypto-c-test-tlv-core tests/piv/credential_text.c)
+  tc_add_test_library(tiny-crypto-c-test-credential-text src/credential_text_internal.c)
+  target_compile_definitions(tiny-crypto-c-test-credential-text PUBLIC
+    TC_ENABLE_TLV=1 TC_ENABLE_PIV_CHUID=1 TC_PIV_ENABLE_TWIC_PRINTED=1)
+  tc_add_c_test(test_credential_text tiny-crypto-c-test-credential-text tests/piv/credential_text.c)
   tc_add_test_library(tiny-crypto-c-test-twic-cipher src/common.c ${tc_aes_sources} src/twic_cipher.c)
   target_compile_definitions(tiny-crypto-c-test-twic-cipher PUBLIC
     TC_ENABLE_AES=1 TC_AES_ENABLE_ECB=1 TC_ENABLE_TWIC_OBJECT_CRYPTO=1
