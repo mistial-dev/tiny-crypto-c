@@ -160,13 +160,6 @@ static int tc_kmac_span(const void* data, size_t length)
   return tc_internal_span_valid(data, length) && tc_kmac_length(length);
 }
 
-/* A context input must stay outside the context, which init rewrites. */
-static int tc_kmac_input(const struct TC_KMAC256_ctx* ctx, TC_bytes input)
-{
-  return tc_kmac_span(input.data, input.length) &&
-         tc_internal_ranges_disjoint(ctx, sizeof(*ctx), input.data, input.length);
-}
-
 /* SP 800-185 section 8.4.2: a KMAC tag holds at least 32 bits. short_tag
  * selects TC_HASH_MAC_MIN_TAG_LEN..TC_MIN_TAG_LEN - 1, and the default calls
  * take TC_MIN_TAG_LEN and longer. */
@@ -183,9 +176,10 @@ static int tc_kmac_output(TC_buffer out)
 
 TC_status TC_KMAC256_init(struct TC_KMAC256_ctx* ctx, TC_bytes key, TC_bytes custom)
 {
-  if (!ctx)
+  if (!ctx || tc_internal_init_input_inside(ctx, sizeof(*ctx), key.data, key.length) ||
+      tc_internal_init_input_inside(ctx, sizeof(*ctx), custom.data, custom.length))
     return TC_ERROR;
-  if (!tc_kmac_input(ctx, key) || !tc_kmac_input(ctx, custom)) {
+  if (!tc_kmac_span(key.data, key.length) || !tc_kmac_span(custom.data, custom.length)) {
     TC_KMAC256_ctx_clear(ctx);
     return TC_ERROR;
   }

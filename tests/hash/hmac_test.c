@@ -1268,8 +1268,9 @@ static void run_wycheproof_file(int alg, const char* path)
   munit_assert_long(ran, ==, expected_total);
 }
 
-/* The key is read after init wipes the context, so a key stored inside the
- * context must be rejected. Accepting it would key the MAC with zeros. */
+/* A key stored inside the context is rejected, because the wipe would key the
+ * MAC with zeros. Init then leaves the context unchanged (docs/api.md). An
+ * invalid key span still wipes. */
 TC_TEST_SHARED(test_hmac_key_overlap)
 {
 #if TC_ENABLE_SHA256
@@ -1282,9 +1283,17 @@ TC_TEST_SHARED(test_hmac_key_overlap)
   const uint8_t message = 'm';
   uint8_t tag[TC_SHA256_DIGESTLEN], expected[TC_SHA256_DIGESTLEN];
   for (size_t i = 0; i < sizeof offsets / sizeof *offsets; ++i) {
+    struct TC_HMAC_SHA256_ctx saved;
     memset(&storage, 0xab, sizeof storage);
+    munit_assert_int(
+        TC_HMAC_SHA256_init(&storage.ctx, (TC_bytes){storage.after, sizeof storage.after}), ==,
+        TC_OK);
+    memcpy(&saved, &storage.ctx, sizeof saved);
     munit_assert_int(TC_HMAC_SHA256_init(&storage.ctx, (TC_bytes){base + offsets[i], 16}), ==,
                      TC_ERROR);
+    munit_assert_memory_equal(sizeof saved, &storage.ctx, &saved);
+    munit_assert_int(TC_HMAC_SHA256_init(&storage.ctx, (TC_bytes){NULL, SIZE_MAX}), ==, TC_ERROR);
+    munit_assert_true(tc_test_all_zero(&storage.ctx, sizeof storage.ctx));
     munit_assert_int(TC_HMAC_SHA256_update(&storage.ctx, (TC_bytes){&message, 1}), ==, TC_ERROR);
     munit_assert_int(TC_HMAC_SHA256_final(&storage.ctx, tag), ==, TC_ERROR);
   }

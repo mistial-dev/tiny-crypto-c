@@ -147,8 +147,15 @@ TC_TEST(test_profile)
   munit_assert(TC_KMAC256_update(&ctx, (TC_bytes){(const uint8_t*)&ctx, 1}) == TC_ERROR);
   munit_assert(TC_KMAC256_final(&ctx, (TC_buffer){(uint8_t*)&ctx, 32}) == TC_ERROR);
   munit_assert(TC_KMAC256_final(&ctx, (TC_buffer){out, 0}) == TC_ERROR);
+  /* A key or customization string inside the context leaves it unchanged. */
   munit_assert(TC_KMAC256_init(&ctx, (TC_bytes){(const uint8_t*)&ctx, 32}, (TC_bytes){NULL, 0}) ==
                TC_ERROR);
+  munit_assert(kmac_ctx_equal(&saved, &ctx));
+  munit_assert(TC_KMAC256_init(&ctx, (TC_bytes){key, 32}, (TC_bytes){(const uint8_t*)&ctx, 8}) ==
+               TC_ERROR);
+  munit_assert(kmac_ctx_equal(&saved, &ctx));
+  /* An invalid span wipes it. */
+  munit_assert(TC_KMAC256_init(&ctx, (TC_bytes){NULL, SIZE_MAX}, (TC_bytes){NULL, 0}) == TC_ERROR);
   memset(&saved, 0, sizeof(saved));
   munit_assert(kmac_ctx_equal(&saved, &ctx));
   munit_assert(memcmp(want, out, sizeof(out)) == 0);

@@ -31,7 +31,8 @@
  *
  *   init     TC_OK, or TC_ERROR for a NULL context. HMAC init also rejects a
  *            key span with NULL data and a nonzero length, and a key that
- *            overlaps the context. A failed HMAC init with a non-NULL context
+ *            overlaps the context. A key inside the context leaves the context
+ *            unchanged. Every other failed HMAC init with a non-NULL context
  *            leaves the context wiped and inactive.
  *   update   TC_OK, or TC_ERROR for a NULL context, a data span with NULL
  *            data and a nonzero length, data that overlaps the context, an
