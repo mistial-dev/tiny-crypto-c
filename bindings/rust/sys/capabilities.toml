@@ -607,7 +607,15 @@ switches = ["TC_ENABLE_X509_PATH_DISCOVER", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
 [capabilities.key-challenge-ecdsa]
 cargo = false
-switches = ["TC_ENABLE_KEY_CHALLENGE"]
+switches = ["TC_ENABLE_KEY_CHALLENGE", "TC_KEY_CHALLENGE_ENABLE_ECDSA"]
+
+[capabilities.key-challenge-rsa-pkcs1v15]
+cargo = false
+switches = ["TC_ENABLE_KEY_CHALLENGE", "TC_KEY_CHALLENGE_ENABLE_RSA_V15"]
+
+[capabilities.key-challenge-rsa-pss]
+cargo = false
+switches = ["TC_ENABLE_KEY_CHALLENGE", "TC_KEY_CHALLENGE_ENABLE_RSA_PSS"]
 
 [capabilities.x509-trust-anchor-certificate]
 cargo = false

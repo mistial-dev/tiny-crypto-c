@@ -252,7 +252,7 @@ def main():
                 family = "cms_signers"
             elif selector.startswith("twic-ccl-"):
                 family = "twic_ccl"
-            elif selector == "key-challenge-ecdsa":
+            elif selector.startswith("key-challenge-"):
                 family = "key_challenge"
             elif selector.startswith("x509-extension-"):
                 family = "x509_extension"

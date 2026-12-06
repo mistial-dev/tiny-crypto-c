@@ -264,6 +264,9 @@ Disable the corresponding public switches to keep derivation internal to secure 
 | `TINY_CRYPTO_ENABLE_X509_OCSP_READ`         | OCSP        | OCSP        | OCSP        | OCSP        | The standalone DER OCSP response reader                      |
 | `TINY_CRYPTO_ENABLE_X509_OCSP_REQUEST`      | OCSP        | OCSP        | OCSP        | OCSP        | The standalone DER OCSP request writer                       |
 | `TINY_CRYPTO_ENABLE_KEY_CHALLENGE`          | OFF         | OFF         | OFF         | ON          | Public-key proof-of-possession challenges                    |
+| `TINY_CRYPTO_KEY_CHALLENGE_ENABLE_ECDSA`    | challenge   | challenge   | challenge   | challenge   | Prepare ECDSA possession challenges                          |
+| `TINY_CRYPTO_KEY_CHALLENGE_ENABLE_RSA_V15`  | challenge   | challenge   | challenge   | challenge   | Prepare RSA PKCS #1 v1.5 challenges with selected encoders   |
+| `TINY_CRYPTO_KEY_CHALLENGE_ENABLE_RSA_PSS`  | challenge   | challenge   | challenge   | challenge   | Prepare RSA PSS challenges with selected encoders            |
 | `TINY_CRYPTO_ENABLE_GZIP`                   | OFF         | OFF         | OFF         | ON          | Bounded GZIP decompression                                   |
 | `TINY_CRYPTO_ENABLE_CRC`                    | OFF         | OFF         | OFF         | ON          | CRC-32 and ISO/IEC 14443-3 CRC-16 checksums                  |
 | `TINY_CRYPTO_CRC_ENABLE_16`                 | CRC         | CRC         | CRC         | CRC         | Public ISO/IEC 14443-3 CRC-16                                |

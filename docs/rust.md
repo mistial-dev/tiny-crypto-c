@@ -759,10 +759,15 @@ certificate-only build.
 
 Select `key-challenge-ecdsa` to prove possession of a private key over a
 fresh digest. Prepare a challenge in `x509::challenge::Workspace` with a
-trusted public key and secure entropy. Send `Pending::digest` to the signer,
+trusted public key and secure entropy. Send `Pending::input` to the signer,
 then consume `Pending` with the DER signature and a verifier. Dropping a
 pending challenge clears its storage. Add `x509-signature-native-digest`
 and the matching EC verification selector to verify with `NativeVerifier`.
+
+For RSA, choose `key-challenge-rsa-pkcs1v15` or `key-challenge-rsa-pss` and
+the matching encoding selector, such as `rsa2048-pkcs1v15-encode-sha256`.
+`Pending::input` supplies the encoded message for a raw RSA private-key
+operation. The verifier checks the resulting signature over the retained digest.
 
 ### X.509 calendar operations
 

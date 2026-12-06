@@ -350,6 +350,8 @@ jobs:
           TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pss-sign-sha256-mgf1-sha256 --test rsa_pss_sign
           printf 'schema = 1\nselect = ["rsa2048-oaep-decrypt-sha256-mgf1-sha384", "rsa3072-oaep-decrypt-crt-sha384-mgf1-sha256"]\n' > "$rsa_profile"
           TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-oaep-encrypt-sha256-mgf1-sha256 --test rsa_oaep
+          printf 'schema = 1\nselect = ["key-challenge-ecdsa", "key-challenge-rsa-pkcs1v15", "key-challenge-rsa-pss"]\n' > "$rsa_profile"
+          TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pkcs1v15-encode-sha256,rsa2048-pss-encode-sha256-mgf1-sha256 --test key_challenge
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py
           for algorithm in aes128 tdea2 tdea3; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --features "an10922-$algorithm" --test known_answers

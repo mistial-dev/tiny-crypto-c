@@ -31,27 +31,32 @@ static TC_key_challenge_result challenge_parameters(const TC_X509_public_key* ke
       (!pss && (signature->mgf_hash != TC_HASH_UNKNOWN || signature->salt_length)))
     return TC_KEY_CHALLENGE_UNSUPPORTED;
   if (key->type == TC_KEY_RSA && (signature->scheme == TC_SIGNATURE_RSA_V15 || pss)) {
-#if !TC_ENABLE_RSA || !TC_RSA_ENABLE_USE
+#if !TC_KEY_CHALLENGE_RSA_WIDTHS
     return TC_KEY_CHALLENGE_UNSUPPORTED;
 #else
-    if (key->modulus.length != key->bits / 8u || !TC_RSA_modulus_supported(key->bits) ||
+    if (key->bits % 8u || key->modulus.length != key->bits / 8u ||
         key->modulus.length > TC_KEY_CHALLENGE_MAX_INPUT_BYTES)
       return TC_KEY_CHALLENGE_UNSUPPORTED;
     *challenge_length = key->modulus.length;
     if (pss) {
+#if TC_KEY_CHALLENGE_RSA_PSS_WIDTHS
       if (signature->salt_length > TC_KEY_CHALLENGE_MAX_SALT_BYTES)
         return TC_KEY_CHALLENGE_UNSUPPORTED;
       const TC_RSA_pss_options rsa_options = {signature->hash, signature->mgf_hash,
                                               (size_t)signature->salt_length};
       *encoding_work = TC_RSA_encode_pss_work(&rsa_options, *challenge_length);
+#endif
     } else {
+#if TC_KEY_CHALLENGE_RSA_V15_WIDTHS
       const TC_RSA_v15_options rsa_options = {signature->hash};
       *encoding_work = TC_RSA_encode_v15_work(&rsa_options, *challenge_length);
+#endif
     }
     return *encoding_work ? TC_KEY_CHALLENGE_OK : TC_KEY_CHALLENGE_UNSUPPORTED;
 #endif
   }
-  if (key->type == TC_KEY_EC && signature->scheme == TC_SIGNATURE_ECDSA) {
+  if (TC_KEY_CHALLENGE_ENABLE_ECDSA && key->type == TC_KEY_EC &&
+      signature->scheme == TC_SIGNATURE_ECDSA) {
     /* The provider decides at verify whether it implements an identified
      * curve. An unidentified curve has no provider that can verify it. */
     if (key->curve == TC_EC_UNKNOWN)
@@ -120,9 +125,10 @@ TC_key_challenge_result TC_key_challenge_prepare(const TC_X509_public_key* key,
     return TC_KEY_CHALLENGE_ERROR;
   }
   if (key->type == TC_KEY_RSA) {
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
-    TC_RSA_result encoded;
+#if TC_KEY_CHALLENGE_RSA_WIDTHS
+    TC_RSA_result encoded = TC_RSA_UNSUPPORTED;
     if (options->signature.scheme == TC_SIGNATURE_RSA_PSS) {
+#if TC_KEY_CHALLENGE_RSA_PSS_WIDTHS
       uint8_t salt[TC_KEY_CHALLENGE_MAX_SALT_BYTES];
       work->remaining -= (uint32_t)salt_length;
       if (salt_length && random.fill(random.context, salt, salt_length) != TC_OK) {
@@ -136,10 +142,13 @@ TC_key_challenge_result TC_key_challenge_prepare(const TC_X509_public_key* key,
                                          (TC_bytes){salt, salt_length},
                                          (TC_buffer){workspace->challenge, challenge_length}, work);
       TC_secure_zero(salt, sizeof salt);
+#endif
     } else {
+#if TC_KEY_CHALLENGE_RSA_V15_WIDTHS
       const TC_RSA_v15_options rsa_options = {options->signature.hash};
       encoded = TC_RSA_encode_v15_digest(&rsa_options, (TC_bytes){workspace->digest, digest_length},
                                          (TC_buffer){workspace->challenge, challenge_length}, work);
+#endif
     }
     if (encoded != TC_RSA_OK) {
       TC_key_challenge_clear(workspace);

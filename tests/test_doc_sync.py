@@ -49,7 +49,7 @@ FOLLOWED_LABELS = {"TC_ENABLE_TRUST_ANCHOR_FORMAT": "format", "TC_ENABLE_EC": "E
                    "TC_ENABLE_PIV_OBJECTS": "objects", "TC_ENABLE_X509": "X.509",
                    "TC_ENABLE_X509_CERTIFICATE": "certificate",
                    "TC_ENABLE_X509_REVOCATION": "revocation", "TC_ENABLE_X509_OCSP": "OCSP",
-                   "TC_ENABLE_CMS": "CMS",
+                   "TC_ENABLE_CMS": "CMS", "TC_ENABLE_KEY_CHALLENGE": "challenge",
                    "TC_ENABLE_RSA": "RSA", "TC_ENABLE_APDU": "APDU", "TC_AES_ENABLE_DYNAMIC": "dynamic",
                    "TC_ENABLE_CRC": "CRC", "TC_ENABLE_KMAC256": "KMAC256",
                    "TC_ENABLE_KDF": "KBKDF", "TC_AES_ENABLE_CMAC": "AES-CMAC", "TC_DES_ENABLE_CMAC": "TDEA-CMAC",

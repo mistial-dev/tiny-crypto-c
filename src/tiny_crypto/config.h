@@ -466,6 +466,26 @@
 #if TC_ENABLE_KEY_CHALLENGE != 0 && TC_ENABLE_KEY_CHALLENGE != 1
 #error "TC_ENABLE_KEY_CHALLENGE must be 0 or 1"
 #endif
+#ifndef TC_KEY_CHALLENGE_ENABLE_ECDSA
+#define TC_KEY_CHALLENGE_ENABLE_ECDSA TC_ENABLE_KEY_CHALLENGE
+#endif
+#ifndef TC_KEY_CHALLENGE_ENABLE_RSA_V15
+#define TC_KEY_CHALLENGE_ENABLE_RSA_V15 TC_ENABLE_KEY_CHALLENGE
+#endif
+#ifndef TC_KEY_CHALLENGE_ENABLE_RSA_PSS
+#define TC_KEY_CHALLENGE_ENABLE_RSA_PSS TC_ENABLE_KEY_CHALLENGE
+#endif
+#if (TC_KEY_CHALLENGE_ENABLE_ECDSA != 0 && TC_KEY_CHALLENGE_ENABLE_ECDSA != 1) ||                  \
+    (TC_KEY_CHALLENGE_ENABLE_RSA_V15 != 0 && TC_KEY_CHALLENGE_ENABLE_RSA_V15 != 1) ||              \
+    (TC_KEY_CHALLENGE_ENABLE_RSA_PSS != 0 && TC_KEY_CHALLENGE_ENABLE_RSA_PSS != 1)
+#error "Key challenge scheme switches must be 0 or 1"
+#endif
+#define TC_KEY_CHALLENGE_RSA_V15_WIDTHS                                                            \
+  (TC_KEY_CHALLENGE_ENABLE_RSA_V15 ? TC_RSA_ENCODE_V15_MASK : 0)
+#define TC_KEY_CHALLENGE_RSA_PSS_WIDTHS                                                            \
+  (TC_KEY_CHALLENGE_ENABLE_RSA_PSS ? TC_RSA_PSS_ENCODE_MASK : 0)
+#define TC_KEY_CHALLENGE_RSA_WIDTHS                                                                \
+  (TC_KEY_CHALLENGE_RSA_V15_WIDTHS | TC_KEY_CHALLENGE_RSA_PSS_WIDTHS)
 #ifndef TC_ENABLE_GZIP
 #define TC_ENABLE_GZIP TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif

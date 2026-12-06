@@ -180,7 +180,13 @@ fn main() {
     let certificate_verify = enabled("x509-signature-certificate");
     let message_verify = enabled("x509-signature-message");
     let digest_verify = enabled("x509-signature-digest");
-    let key_challenge = enabled("key-challenge-ecdsa");
+    let key_challenge = capabilities
+        .clone()
+        .any(|name| name.starts_with("key-challenge-"));
+    println!("cargo:rustc-check-cfg=cfg(tc_key_challenge)");
+    if key_challenge {
+        println!("cargo:rustc-cfg=tc_key_challenge");
+    }
     let native_message = enabled("x509-signature-native-message");
     let native_digest = enabled("x509-signature-native-digest");
     let path_validation = enabled("x509-path-validate") || enabled("x509-path-discover");

@@ -15,7 +15,7 @@ use crate::status;
 #[cfg(tc_capability = "x509-signature-certificate")]
 use crate::tlv::Limits;
 use crate::Error;
-#[cfg(any(tc_x509_callback, tc_capability = "key-challenge-ecdsa"))]
+#[cfg(any(tc_x509_callback, tc_key_challenge))]
 use core::ffi::c_void;
 #[cfg(any(tc_x509_callback, tc_x509_digest_input, tc_x509_path))]
 use tiny_crypto_c_sys as sys;
@@ -66,7 +66,7 @@ unsafe fn call_verifier<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
     with_signature_budget(unsafe { &mut *remaining }, context)
 }
 
-#[cfg(any(tc_x509_callback, tc_x509_path, tc_capability = "key-challenge-ecdsa"))]
+#[cfg(any(tc_x509_callback, tc_x509_path, tc_key_challenge))]
 pub(super) fn with_signature_budget(
     remaining: &mut usize,
     invoke: impl FnOnce(&mut SignatureBudget) -> Result<(), Error>,
@@ -109,10 +109,7 @@ fn message_provider<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
     }
 }
 
-#[cfg(any(
-    tc_capability = "x509-signature-digest",
-    tc_capability = "key-challenge-ecdsa"
-))]
+#[cfg(any(tc_capability = "x509-signature-digest", tc_key_challenge))]
 pub(super) fn digest_provider<
     F: FnMut(sys::TC_bytes, &mut SignatureBudget) -> Result<(), Error>,
 >(

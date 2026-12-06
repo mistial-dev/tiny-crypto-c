@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! One-use ECDSA proof-of-possession challenges.
+//! One-use ECDSA and RSA proof-of-possession challenges.
 //!
 //! Supply a trusted public key, secure entropy, and a signature verifier.
 //! Send the challenge digest through the protocol that binds the response
@@ -25,6 +25,7 @@ impl Workspace {
     }
 
     /// Draw a fresh digest of the selected hash length.
+    #[cfg(tc_capability = "key-challenge-ecdsa")]
     pub fn prepare<'workspace, 'key>(
         &'workspace mut self,
         key: PublicKey<'key>,
@@ -32,7 +33,53 @@ impl Workspace {
         entropy: &mut impl Entropy,
         work: &mut WorkBudget,
     ) -> Result<Pending<'workspace, 'key>, Error> {
-        let algorithm = DigestSignature::Ecdsa { hash };
+        self.prepare_with(key, DigestSignature::Ecdsa { hash }, entropy, work)
+    }
+
+    /// Prepare a fresh EMSA-PKCS1-v1_5 encoded challenge.
+    /// Enable the matching PKCS #1 v1.5 encoding width and hash.
+    #[cfg(tc_capability = "key-challenge-rsa-pkcs1v15")]
+    pub fn prepare_pkcs1v15<'workspace, 'key>(
+        &'workspace mut self,
+        key: PublicKey<'key>,
+        hash: DigestAlgorithm,
+        entropy: &mut impl Entropy,
+        work: &mut WorkBudget,
+    ) -> Result<Pending<'workspace, 'key>, Error> {
+        self.prepare_with(key, DigestSignature::RsaPkcs1v15 { hash }, entropy, work)
+    }
+
+    /// Prepare a fresh EMSA-PSS encoded challenge with a random salt.
+    /// Enable the matching PSS encoding width and hash pair.
+    #[cfg(tc_capability = "key-challenge-rsa-pss")]
+    pub fn prepare_pss<'workspace, 'key>(
+        &'workspace mut self,
+        key: PublicKey<'key>,
+        hash: DigestAlgorithm,
+        mgf_hash: DigestAlgorithm,
+        salt_bytes: u32,
+        entropy: &mut impl Entropy,
+        work: &mut WorkBudget,
+    ) -> Result<Pending<'workspace, 'key>, Error> {
+        self.prepare_with(
+            key,
+            DigestSignature::RsaPss {
+                hash,
+                mgf_hash,
+                salt_bytes,
+            },
+            entropy,
+            work,
+        )
+    }
+
+    fn prepare_with<'workspace, 'key>(
+        &'workspace mut self,
+        key: PublicKey<'key>,
+        algorithm: DigestSignature,
+        entropy: &mut impl Entropy,
+        work: &mut WorkBudget,
+    ) -> Result<Pending<'workspace, 'key>, Error> {
         let mut output = MaybeUninit::uninit();
         let result = with_random(entropy, |random| unsafe {
             sys::TC_key_challenge_prepare(
@@ -47,10 +94,17 @@ impl Workspace {
             )
         })?;
         status(result)?;
-        // Success initializes the complete workspace and returns a span of its digest.
-        let digest = unsafe { &self.0.assume_init_ref().digest };
+        // Success initializes both buffers and returns the selected challenge span.
+        let initialized = unsafe { self.0.assume_init_ref() };
         let output = unsafe { output.assume_init() };
-        if output.data != digest.as_ptr() || output.length > digest.len() {
+        let bytes = match algorithm {
+            DigestSignature::Ecdsa { .. } => initialized.digest.as_slice(),
+            _ => initialized.challenge.as_slice(),
+        };
+        if output.data != bytes.as_ptr()
+            || output.length > bytes.len()
+            || initialized.digest_length > initialized.digest.len()
+        {
             self.clear();
             return Err(Error::NativeFailure);
         }
@@ -89,10 +143,22 @@ pub struct Pending<'workspace, 'key> {
 }
 
 impl Pending<'_, '_> {
-    /// Digest to send to the signer. Its lifetime ends before verification clears it.
+    /// The fresh digest retained for signature verification.
     pub fn digest(&self) -> &[u8] {
         // Pending exists only after preparation and exclusively owns the workspace.
-        unsafe { &self.workspace.0.assume_init_ref().digest[..self.length] }
+        let initialized = unsafe { self.workspace.0.assume_init_ref() };
+        &initialized.digest[..initialized.digest_length]
+    }
+
+    /// Input for the signer's private-key operation.
+    ///
+    /// ECDSA uses the digest. RSA uses a modulus-length encoded message for
+    /// the signer's raw private-key operation.
+    pub fn input(&self) -> &[u8] {
+        match self.algorithm {
+            DigestSignature::Ecdsa { .. } => self.digest(),
+            _ => unsafe { &self.workspace.0.assume_init_ref().challenge[..self.length] },
+        }
     }
 
     /// Verify the response once and consume the challenge, including on failure.
@@ -111,10 +177,11 @@ impl Pending<'_, '_> {
     ) -> Result<(), Error> {
         let key = self.key;
         let algorithm = self.algorithm;
-        let expected = self.digest().as_ptr();
-        let length = self.length;
+        let expected = self.digest();
+        let pointer = expected.as_ptr();
+        let length = expected.len();
         let mut verify = |digest: sys::TC_bytes, budget: &mut SignatureBudget| {
-            if digest.data != expected || digest.length != length {
+            if digest.data != pointer || digest.length != length {
                 return Err(Error::NativeFailure);
             }
             // Native verification lends this initialized digest only for the callback.
