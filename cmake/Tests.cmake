@@ -186,12 +186,13 @@ if(TINY_CRYPTO_BUILD_TESTS)
   target_compile_definitions(test_support_record PRIVATE
     TC_TEST_RECORD_DIR="${CMAKE_CURRENT_BINARY_DIR}")
   tc_add_c_test(test_hash_dispatch tiny-crypto-c-test tests/hash/dispatch.c)
-  tc_add_c_test(test_rsa_mgf tiny-crypto-c-test tests/rsa/mgf.c src/rsa_workspace.c src/pki_storage.c)
+  tc_add_c_test(test_rsa_mgf tiny-crypto-c-test tests/rsa/mgf.c src/rsa_mgf1.c)
   target_compile_definitions(test_rsa_mgf PRIVATE TC_ENABLE_RSA=1)
   tc_add_c_test(test_rsa_pss tiny-crypto-c-test tests/rsa/pss.c
-    src/rsa_pss.c src/rsa_workspace.c src/pki_storage.c)
+    src/rsa_pss.c src/rsa_mgf1.c src/rsa_workspace.c src/pki_storage.c)
   target_compile_definitions(test_rsa_pss PRIVATE TC_ENABLE_RSA=1)
-  tc_add_c_test(test_rsa_oaep tiny-crypto-c-test tests/rsa/oaep.c src/rsa_workspace.c src/pki_storage.c)
+  tc_add_c_test(test_rsa_oaep tiny-crypto-c-test tests/rsa/oaep.c
+    src/rsa_oaep_padding.c src/rsa_mgf1.c)
   target_compile_definitions(test_rsa_oaep PRIVATE TC_ENABLE_RSA=1)
   tc_add_c_test(test_rsa_oaep_arguments tiny-crypto-c-test tests/rsa/oaep_arguments.c ${tc_rsa_sources})
   target_compile_definitions(test_rsa_oaep_arguments PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1)
