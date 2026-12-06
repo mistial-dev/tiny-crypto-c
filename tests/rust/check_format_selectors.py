@@ -14,6 +14,7 @@ from check_native_archive import archive_symbols, assert_symbols, public_symbols
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
+FAMILIES = ("tlv", "der", "credentials", "lds")
 TLV = {
     "header": {"TC_TLV_header_read"},
     "read": {"TC_TLV_read"},
@@ -50,12 +51,15 @@ def expected_symbols(family, selector):
     operation = selector.removeprefix(f"{family}-")
     if family == "tlv":
         return COMMON | TLV[operation.split("-", 1)[0]]
+    if family == "lds":
+        name = "hash_check" if operation.startswith("hash-check-") else operation.replace("-", "_")
+        return COMMON | {f"TC_LDS_{name}"}
     return COMMON | {KEY.get(operation, "TC_DER_" + operation.replace("-", "_"))}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--family", choices=("tlv", "der", "credentials"))
+    parser.add_argument("--family", choices=FAMILIES)
     args = parser.parse_args()
     registry = ROOT / "bindings/rust/sys/capabilities.toml"
     selectors = tomllib.loads(registry.read_text())["capabilities"]
@@ -64,7 +68,7 @@ def main():
         profile = Path(directory) / "profile.toml"
         for selector in selectors:
             family = "credentials" if selector in CREDENTIALS else selector.split("-", 1)[0]
-            if family not in {"tlv", "der", "credentials"} or (args.family and args.family != family):
+            if family not in FAMILIES or (args.family and args.family != family):
                 continue
             print(selector, flush=True)
             profile.write_text(f'schema = 1\nselect = ["{selector}"]\n')

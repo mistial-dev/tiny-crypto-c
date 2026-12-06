@@ -480,6 +480,20 @@ the capacity reported by `PrivacyKey::encrypted_len`. Decryption checks
 and clears PKCS#7 padding. Verify the recovered object's signature and
 apply credential policy before using its contents.
 
+### LDS security objects
+
+`lds-read` reads a DER security object and borrows its original encoding.
+Use `lds-read-content` for the enclosing BER OCTET STRING. A fragmented
+value uses caller-owned scratch to join its chunks. Both readers expose
+the declared digest algorithm, group numbers, and version.
+
+Select `lds-hash-find` to look up a group's digest. Enable one or more
+`lds-hash-check-sha*` selectors to hash ordered data pieces and compare
+them with a declared group digest. The functions in `lds` that accept DER
+directly work in lookup-only and check-only builds. Pass `Limits`,
+`Frames<N>`, and `WorkBudget` to bound processing. Authenticate the CMS
+and associate group numbers with the correct bytes before using a match.
+
 ## Select an application profile
 
 Set `TINY_CRYPTO_CONFIG` to the absolute path of a TOML file to add application

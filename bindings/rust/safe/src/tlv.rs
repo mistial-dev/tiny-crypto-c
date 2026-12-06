@@ -97,23 +97,26 @@ use tiny_crypto_c_sys as ffi;
 
 #[cfg(any(tc_tlv_read, tc_tlv_cursor, tc_tlv_tree))]
 use crate::borrowed_span as checked_span;
+#[cfg(tc_tlv)]
 use crate::{span, status, Error};
 
 #[cfg(tc_tlv_cursor)]
 mod cursor;
 #[cfg(tc_tlv_cursor)]
 pub use cursor::Cursor;
+#[cfg(any(tc_tlv_tree, tc_tlv_walk, tc_tlv_stream, tc_lds))]
+mod frames;
 #[cfg(any(tc_tlv_tree, tc_tlv_walk, tc_tlv_stream))]
 mod traversal;
-#[cfg(any(tc_tlv_tree, tc_tlv_walk, tc_tlv_stream))]
-pub use traversal::Frames;
+#[cfg(any(tc_tlv_tree, tc_tlv_walk, tc_tlv_stream, tc_lds))]
+pub use frames::Frames;
 #[cfg(any(tc_tlv_walk, tc_tlv_stream))]
 pub use traversal::{Event, EventKind};
 #[cfg(tc_tlv_stream)]
 pub use traversal::{Progress, Stream};
 
 /// Inclusive resource limits for one decode. Zero permits zero of that resource.
-#[cfg(tc_tlv_decode)]
+#[cfg(any(tc_tlv_decode, tc_lds))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Limits {
     /// Total input bytes, including tag and length fields.
@@ -126,7 +129,7 @@ pub struct Limits {
     pub max_depth: usize,
 }
 
-#[cfg(tc_tlv_decode)]
+#[cfg(any(tc_tlv_decode, tc_lds))]
 impl From<Limits> for ffi::TC_TLV_limits {
     fn from(limits: Limits) -> Self {
         Self {

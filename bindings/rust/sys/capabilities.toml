@@ -342,6 +342,38 @@ switches = ["TC_ENABLE_TWIC_OBJECT_CRYPTO", "TC_TWIC_OBJECT_ENCRYPT", "TC_ENABLE
 cargo = false
 switches = ["TC_ENABLE_TWIC_OBJECT_CRYPTO", "TC_TWIC_OBJECT_DECRYPT", "TC_ENABLE_AES"]
 
+[capabilities.lds-read]
+cargo = false
+switches = ["TC_ENABLE_LDS", "TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.lds-read-content]
+cargo = false
+switches = ["TC_ENABLE_LDS", "TC_ENABLE_TLV", "TC_ENABLE_DER", "TC_TLV_ENABLE_BER"]
+
+[capabilities.lds-hash-find]
+cargo = false
+switches = ["TC_ENABLE_LDS", "TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.lds-hash-check-sha1]
+cargo = false
+switches = ["TC_ENABLE_LDS", "TC_ENABLE_TLV", "TC_ENABLE_DER", "TC_ENABLE_SHA1"]
+
+[capabilities.lds-hash-check-sha224]
+cargo = false
+switches = ["TC_ENABLE_LDS", "TC_ENABLE_TLV", "TC_ENABLE_DER", "TC_ENABLE_SHA224"]
+
+[capabilities.lds-hash-check-sha256]
+cargo = false
+switches = ["TC_ENABLE_LDS", "TC_ENABLE_TLV", "TC_ENABLE_DER", "TC_ENABLE_SHA256"]
+
+[capabilities.lds-hash-check-sha384]
+cargo = false
+switches = ["TC_ENABLE_LDS", "TC_ENABLE_TLV", "TC_ENABLE_DER", "TC_ENABLE_SHA384"]
+
+[capabilities.lds-hash-check-sha512]
+cargo = false
+switches = ["TC_ENABLE_LDS", "TC_ENABLE_TLV", "TC_ENABLE_DER", "TC_ENABLE_SHA512"]
+
 [capabilities.p192-derive-public-key]
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
 ec = { curve = 192, operation = "PUBLIC" }

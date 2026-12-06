@@ -67,7 +67,14 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     }
 }
 
-#[cfg(any(tc_der_borrowed, tc_tlv_read, tc_tlv_cursor, tc_tlv_tree, tc_aamva))]
+#[cfg(any(
+    tc_der_borrowed,
+    tc_tlv_read,
+    tc_tlv_cursor,
+    tc_tlv_tree,
+    tc_aamva,
+    tc_lds
+))]
 fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u8], Error> {
     let start = (bytes.data as usize)
         .checked_sub(input.as_ptr() as usize)
@@ -112,6 +119,7 @@ fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u
     tc_capability = "fascn-write",
     tc_capability = "twic-uuid-write",
     tc_twic_crypto,
+    tc_capability = "lds-read-content",
     tc_rsa_encode_v15,
     tc_rsa_encode_pss,
     tc_sskdf,
@@ -191,7 +199,13 @@ mod aes_key;
 pub mod apdu;
 #[cfg(any(tc_aes_block_encrypt, tc_aes_block_decrypt))]
 pub mod block;
-#[cfg(any(tc_aes_siv_seal, tc_aes_siv_open, tc_hkdf_parts, tc_sskdf))]
+#[cfg(any(
+    tc_aes_siv_seal,
+    tc_aes_siv_open,
+    tc_hkdf_parts,
+    tc_sskdf,
+    tc_lds_hash_check
+))]
 mod byte_part;
 #[cfg(any(tc_capability = "crc16", tc_capability = "crc32"))]
 pub mod checksum;
@@ -199,6 +213,10 @@ pub mod checksum;
 pub mod credentials;
 #[cfg(tc_der)]
 pub mod der;
+#[cfg(any(tc_lds, tc_capability = "der-rsa-key-signature-check"))]
+mod digest_algorithm;
+#[cfg(any(tc_lds, tc_capability = "der-rsa-key-signature-check"))]
+pub use digest_algorithm::DigestAlgorithm;
 #[cfg(tc_des_cipher)]
 pub mod des;
 #[cfg(tc_drbg)]
@@ -209,7 +227,9 @@ pub mod ec;
 mod execution;
 #[cfg(tc_capability = "gzip-decode")]
 pub mod gzip;
-#[cfg(tc_tlv)]
+#[cfg(tc_lds)]
+pub mod lds;
+#[cfg(any(tc_tlv, tc_lds))]
 pub mod tlv;
 #[cfg(tc_has_entropy)]
 pub use execution::{Entropy, EntropyError};

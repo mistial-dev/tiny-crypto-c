@@ -231,28 +231,7 @@ pub fn rsa_private_key_info(input: &[u8]) -> Result<RsaPrivateKeyInfo<'_>, Error
 
 #[cfg(tc_capability = "der-rsa-key-signature-check")]
 /// Digest identifiers for RSA signature restrictions.
-/// Selecting a policy check leaves digest computation to the caller.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SignatureHash {
-    Sha1,
-    Sha224,
-    Sha256,
-    Sha384,
-    Sha512,
-}
-
-#[cfg(tc_capability = "der-rsa-key-signature-check")]
-impl From<SignatureHash> for ffi::TC_hash_algorithm {
-    fn from(value: SignatureHash) -> Self {
-        match value {
-            SignatureHash::Sha1 => ffi::TC_hash_algorithm_TC_HASH_SHA1,
-            SignatureHash::Sha224 => ffi::TC_hash_algorithm_TC_HASH_SHA224,
-            SignatureHash::Sha256 => ffi::TC_hash_algorithm_TC_HASH_SHA256,
-            SignatureHash::Sha384 => ffi::TC_hash_algorithm_TC_HASH_SHA384,
-            SignatureHash::Sha512 => ffi::TC_hash_algorithm_TC_HASH_SHA512,
-        }
-    }
-}
+pub use crate::DigestAlgorithm as SignatureHash;
 
 #[cfg(tc_capability = "der-rsa-key-signature-check")]
 /// The signature operation proposed for an RSA private key.
@@ -285,8 +264,8 @@ pub fn check_rsa_signature(input: &[u8], signature: RsaSignature) -> Result<(), 
             salt_len,
         } => ffi::TC_signature_algorithm {
             scheme: ffi::TC_signature_scheme_TC_SIGNATURE_RSA_PSS,
-            hash: hash.into(),
-            mgf_hash: mgf1_hash.into(),
+            hash: hash.native(),
+            mgf_hash: mgf1_hash.native(),
             salt_length: salt_len,
         },
     };

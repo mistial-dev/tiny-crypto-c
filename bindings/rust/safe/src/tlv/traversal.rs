@@ -1,44 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #[cfg(any(tc_tlv_walk, tc_tlv_stream))]
 use core::ffi::c_void;
+#[cfg(any(tc_tlv_tree, tc_tlv_stream))]
 use core::mem::MaybeUninit;
 #[cfg(tc_tlv_stream)]
 use core::{marker::PhantomData, slice};
 
-use super::{ffi, span, Error, Limits};
+use super::{ffi, span, Error, Frames, Limits};
 #[cfg(tc_tlv_tree)]
 use super::{read_status, Element};
 #[cfg(any(tc_tlv_walk, tc_tlv_stream))]
 use super::{status, Header};
-
-/// Caller-owned scratch with space for `N` open constructed elements.
-///
-/// One frame per allowed level of nesting suffices. Zero-capacity scratch can
-/// decode primitive elements. Use `size_of::<Frames<N>>()` to budget storage.
-pub struct Frames<const N: usize> {
-    raw: [MaybeUninit<ffi::TC_TLV_frame>; N],
-}
-
-impl<const N: usize> Frames<N> {
-    pub const fn new() -> Self {
-        Self {
-            raw: [const { MaybeUninit::uninit() }; N],
-        }
-    }
-
-    fn native(&mut self) -> ffi::TC_TLV_frames {
-        ffi::TC_TLV_frames {
-            data: self.raw.as_mut_ptr().cast(),
-            capacity: N,
-        }
-    }
-}
-
-impl<const N: usize> Default for Frames<N> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
 
 #[cfg(tc_tlv_tree)]
 pub(super) fn read_tree<'input, const N: usize>(

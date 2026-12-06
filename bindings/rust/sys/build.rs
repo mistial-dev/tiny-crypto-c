@@ -372,6 +372,11 @@ fn main() {
         .iter()
         .filter_map(|id| id.strip_prefix("der-"))
         .collect();
+    let (lds_hashes, lds_operations): (Vec<_>, Vec<_>) = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("lds-"))
+        .map(|name| name.strip_prefix("hash-check-").unwrap_or(name))
+        .partition(|name| name.starts_with("sha"));
     let credential_formats: Vec<_> = selected
         .iter()
         .filter(|id| {
@@ -649,6 +654,19 @@ fn main() {
             der_operations.join("+")
         },
     );
+    for (option, selections) in [
+        ("TINY_CRYPTO_LDS_OPERATIONS", &lds_operations),
+        ("TINY_CRYPTO_LDS_HASH_CHECK_ALGORITHMS", &lds_hashes),
+    ] {
+        config.define(
+            option,
+            if selections.is_empty() {
+                "none".to_owned()
+            } else {
+                selections.join("+")
+            },
+        );
+    }
     config.define(
         "TINY_CRYPTO_CREDENTIAL_FORMAT_OPERATIONS",
         if credential_formats.is_empty() {
@@ -678,6 +696,9 @@ fn main() {
 #include <aes_bindings_internal.h>
 #if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_RSA_KEY_SIGNATURE_CHECK)
 #include <pki_key_internal.h>
+#endif
+#if TC_ENABLE_LDS && (TC_LDS_HASH_CHECK_ALGORITHMS || (TC_LDS_OPERATIONS & TC_LDS_OP_HASH_FIND))
+#include <lds_internal.h>
 #endif
 #include <des_bindings_internal.h>
 #if TC_RSA_RAW_PUBLIC_MASK
@@ -759,6 +780,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_GZIP_decode")
         .allowlist_function("TC_TLV_(header_read|read|reader_(init|child)|next|read_tree|walk|stream_(init|feed|finish)|encode|encoded_size)")
         .allowlist_function("TC_DER_.*|TC_KEY_rsa_private_(read|signature_check)|tc_pki_rsa_private_read")
+        .allowlist_function("TC_LDS_(read|read_content|hash_find|hash_check)|tc_lds_read")
         .allowlist_function("TC_(AAMVA_(field|subfile)_find|FASCN_(read|write)|TWIC_(uuid_(read|write|match)|tpk_read|object_(encrypt|decrypt)))")
         .allowlist_type("TC_TLV_(frame|stream)")
         .opaque_type("TC_TLV_(stream|frame)")
@@ -808,6 +830,8 @@ enum tc_rust_rsa_oaep_words {
             "rsa_padding_pairs": rsa_padding_pairs,
             "tlv_profiles": tlv_profiles,
             "der_operations": der_operations,
+            "lds_operations": lds_operations,
+            "lds_hash_check_algorithms": lds_hashes,
             "credential_formats": credential_formats,
             "native_layouts": layouts,
             "limits": limits,
@@ -960,6 +984,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_signature_algorithm"
             | "TC_FASCN"
             | "TC_TWIC_tpk"
+            | "TC_LDS_security_object"
             | "TC_RSA_prepared_public_key"
             | "TC_RSA_v15_options"
             | "TC_RSA_pss_options"

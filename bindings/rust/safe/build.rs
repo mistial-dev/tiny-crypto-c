@@ -155,6 +155,12 @@ fn main() {
         println!("cargo:rustc-check-cfg=cfg({condition})");
     }
     let selected = metadata("CAPABILITIES");
+    for (condition, prefix) in [("tc_lds", "lds-"), ("tc_lds_hash_check", "lds-hash-check-")] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+        if selected.split(',').any(|name| name.starts_with(prefix)) {
+            println!("cargo:rustc-cfg={condition}");
+        }
+    }
     for (condition, prefix) in [
         ("tc_aamva", "aamva-"),
         ("tc_fascn", "fascn-"),

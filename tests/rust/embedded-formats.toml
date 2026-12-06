@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+schema = 1
+select = [
+    "apdu-channel",
+    "tlv-read-der",
+    "tlv-cursor-iso7816-zero-ff",
+    "tlv-tree-ber",
+    "tlv-walk-der",
+    "tlv-stream-ber",
+    "tlv-encode-iso7816",
+    "der-subject-public-key",
+    "der-rsa-key-signature-check",
+    "fascn-read",
+    "twic-uuid-match",
+    "twic-tpk-barcode",
+    "twic-object-decrypt",
+    "lds-read-content",
+    "lds-hash-check-sha256",
+]
