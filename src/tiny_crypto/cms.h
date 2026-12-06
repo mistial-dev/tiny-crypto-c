@@ -97,7 +97,7 @@ typedef struct {
   int has_content;
 } TC_CMS_signed_data;
 
-#if TC_CMS_NEEDS_SIGNED_DATA
+#if TC_CMS_EXPOSE_SIGNED_DATA
 /* Read a ContentInfo carrying SignedData and check the SignedData version
  * against its contents (RFC 5652 sections 3 and 5.1).
  * - encoded: the complete ContentInfo. policy->envelope selects BER or DER

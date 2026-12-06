@@ -344,6 +344,10 @@ the result.
 
 ## Validate a SignedData signer
 
+`TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_PATH` builds this operation with DER and TLV.
+Use `TINY_CRYPTO_CMS_SIGNED_DATA_PATH_HASH_ALGORITHMS` to select the content and
+signed-attribute hash engines. Enable BER separately to accept BER envelopes.
+
 `TC_CMS_signed_data_path_build` takes the complete encoded envelope and handles parsing, content
 hashing, signer selection and path construction, with the options, workspace and trust source of the
 prehashed API. Its `TC_CMS_validation_request` holds:

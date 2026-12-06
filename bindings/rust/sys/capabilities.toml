@@ -735,6 +735,26 @@ switches = ["TC_ENABLE_CMS_SIGNER_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_E
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNER_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA512"]
 
+[capabilities.cms-signed-data-path-sha1]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNED_DATA_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA1"]
+
+[capabilities.cms-signed-data-path-sha224]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNED_DATA_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA224"]
+
+[capabilities.cms-signed-data-path-sha256]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNED_DATA_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA256"]
+
+[capabilities.cms-signed-data-path-sha384]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNED_DATA_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA384"]
+
+[capabilities.cms-signed-data-path-sha512]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNED_DATA_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA512"]
+
 [capabilities.cms-verify-content-sha1]
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA1"]

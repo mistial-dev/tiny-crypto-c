@@ -250,10 +250,12 @@ fn main() {
             .clone()
             .any(|id| id.starts_with("cms-verify-digest-"));
     let cms_verify = cms_verify_content || cms_verify_digest;
-    let cms_signer_path = enabled("cms-signer-path")
-        || capabilities
-            .clone()
-            .any(|id| id.starts_with("cms-signer-path-"));
+    let cms_prehashed_signer_path = enabled("cms-signer-path")
+        || capabilities.clone().any(|id| id.starts_with("cms-signer-path-"));
+    let cms_signed_data_path = capabilities
+        .clone()
+        .any(|id| id.starts_with("cms-signed-data-path-"));
+    let cms_signer_path = cms_prehashed_signer_path || cms_signed_data_path;
     let crl_verify = enabled("x509-crl-verify-prepared");
     let crl_resolve = enabled("x509-crl-resolve");
     for (condition, active) in [
@@ -261,6 +263,12 @@ fn main() {
         ("tc_cms_verify_content", cms_verify_content),
         ("tc_cms_verify_digest", cms_verify_digest),
         ("tc_cms_signer_path", cms_signer_path),
+        ("tc_cms_prehashed_signer_path", cms_prehashed_signer_path),
+        ("tc_cms_signed_data_path", cms_signed_data_path),
+        (
+            "tc_cms_signed_data",
+            enabled("cms-signed-data-der") || enabled("cms-signed-data-ber"),
+        ),
         (
             "tc_x509_resolved_digest_callback",
             cms_verify || crl_verify || piv_key_proof || cms_signer_path || crl_resolve,
@@ -500,7 +508,6 @@ fn main() {
     }
     for (condition, prefix) in [
         ("tc_aamva", "aamva-"),
-        ("tc_cms_signed_data", "cms-signed-data-"),
         ("tc_cms_signers", "cms-signers-"),
         ("tc_cms_attributes", "cms-attributes-"),
         ("tc_fascn", "fascn-"),

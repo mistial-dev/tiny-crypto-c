@@ -50,6 +50,18 @@ enum { TC_CMS_SIGNER_SPAN_COUNT = 11 };
 TC_TLV_result tc_cms_digest_algorithms(TC_bytes encoded, const TC_DER_algorithm* required,
                                        const TC_TLV_limits* limits,
                                        const tc_pki_tree_workspace* tree, TC_hash_algorithm* out);
+TC_TLV_result tc_cms_digest_algorithms_profile(TC_bytes encoded, TC_TLV_profile profile,
+                                               const TC_DER_algorithm* required,
+                                               const TC_TLV_limits* limits,
+                                               const tc_pki_tree_workspace* tree,
+                                               TC_hash_algorithm* out);
+
+/* Scope the operation's hashes even when other operations select more hash engines. */
+static inline int tc_cms_verify_hash_selected(TC_hash_algorithm hash, unsigned hashes)
+{
+  return hashes == TC_CMS_VERIFY_ALL_HASHES || (hash >= TC_HASH_SHA1 && hash <= TC_HASH_SHA512 &&
+                                                (hashes & (1u << (hash - TC_HASH_SHA1))));
+}
 TC_TLV_result tc_cms_signed_data_read(TC_bytes encoded, TC_TLV_profile profile,
                                       const TC_TLV_limits* limits, TC_TLV_frames frames,
                                       size_t* work, TC_CMS_signed_data* out);
@@ -78,6 +90,10 @@ TC_TLV_result tc_cms_hash_content(TC_bytes input, TC_CMS_content_encoding encodi
                                   TC_hash_algorithm algorithm, const TC_TLV_limits* limits,
                                   const tc_pki_tree_workspace* tree, TC_hash_context* scratch,
                                   uint8_t* digest);
+TC_TLV_result tc_cms_hash_octets(TC_bytes encoded, TC_TLV_profile profile,
+                                 const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
+                                 TC_hash_algorithm algorithm, TC_hash_context* workspace,
+                                 uint8_t* digest);
 /* Verify request->signer over input, which is a digest or content per kind.
  * signer_name, when set, receives the signed signerName attribute or an empty
  * span. cache, when set, reuses and records the signed-attribute digest. */

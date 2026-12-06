@@ -695,6 +695,15 @@ bytes and can use one `NativeVerifier` for both. Check the envelope's
 `digestAlgorithms` and content type before computing the digest. Check revocation
 separately. [CMS guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/cms.md)
 
+Use `cms-signed-data-path-sha256` or the matching hash selector when you have
+the complete SignedData envelope. Pass the expected content type, the signer
+index, and a slice of `MessagePart` values for detached content to
+`cms::path::validate_signed_data`. For attached content, pass an empty slice.
+The function checks the digest listing, hashes the content, and uses the same
+candidate source, workspaces, and verifier as the prehashed workflow. DER is
+the default. Select `cms-verify-ber` and set `SignerEncoding::Ber` to accept BER
+framing, including constructed attached content.
+
 Build a `SignerVerification` from one encoded SignerInfo, its enclosing
 content type, and a `PublicKey`. Get the key from your application or
 enable the matching certificate or public-key reader. Call `verify_content`

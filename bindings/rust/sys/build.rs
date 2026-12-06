@@ -413,6 +413,10 @@ fn main() {
         .iter()
         .filter_map(|id| id.strip_prefix("cms-signer-path-"))
         .collect();
+    let cms_signed_data_path_hashes: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("cms-signed-data-path-"))
+        .collect();
     let x509_name_operations: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-name-"))
@@ -796,6 +800,10 @@ fn main() {
             "TINY_CRYPTO_CMS_SIGNER_PATH_HASH_ALGORITHMS",
             &cms_signer_path_hashes,
         ),
+        (
+            "TINY_CRYPTO_CMS_SIGNED_DATA_PATH_HASH_ALGORITHMS",
+            &cms_signed_data_path_hashes,
+        ),
         ("TINY_CRYPTO_LDS_HASH_CHECK_ALGORITHMS", &lds_hashes),
         (
             "TINY_CRYPTO_X509_CRL_PREPARE_HASH_ALGORITHMS",
@@ -892,7 +900,7 @@ enum tc_rust_piv_vci_sizes { TC_RUST_PIV_VCI_DISCOVERY_RESPONSE = TC_PIV_DISCOVE
 #if TC_X509_NEEDS_ANCHOR_CONTROLS || TC_X509_NEEDS_PATH_WORKSPACE
 #include <tiny_crypto/x509_path.h>
 #endif
-#if TC_ENABLE_X509_OCSP_VERIFY || TC_ENABLE_CMS_SIGNER_PATH
+#if TC_ENABLE_X509_OCSP_VERIFY || TC_CMS_NEEDS_SIGNER_PATH
 #include <x509_store_internal.h>
 #endif
 #if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
@@ -982,7 +990,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_RSA_(encrypt_oaep|decrypt_oaep|oaep_work)")
         .allowlist_function("TC_GZIP_decode")
         .allowlist_function("TC_CMS_(signed_data_read|signer_info_read|signers_init|signer_next|signed_attributes_read|signer_verify_(content|digest))|tc_cms_signer_info_read_checked")
-        .allowlist_function("TC_CMS_signer_path_build")
+        .allowlist_function("TC_CMS_(signer|signed_data)_path_build")
         .allowlist_var("TC_CMS_SIGNED_DIGEST_BYTES")
         .allowlist_function("TC_X509_crl_(read|extensions_read|verify_prepared|index_init)")
         .allowlist_function("TC_X509_crl_prepare_(memory|clear|size|alignment)")
@@ -1298,6 +1306,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_CMS_signature_workspace"
             | "TC_CMS_signer_verify_request"
             | "TC_CMS_signer_path_request"
+            | "TC_CMS_validation_request"
             | "TC_CMS_path_options"
             | "TC_CMS_path_workspace"
             | "TC_KEY_rsa_private_key"

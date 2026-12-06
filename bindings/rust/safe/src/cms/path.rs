@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Authenticate a CMS signer over a supplied content digest and build its certificate path.
+//! Authenticate a CMS signer and build its certificate path.
 
 use super::VerificationPolicy;
 use crate::{
@@ -20,6 +20,7 @@ pub use crate::x509::{
     SignerPathSignature,
 };
 
+#[cfg(tc_cms_prehashed_signer_path)]
 /// The input for one prehashed CMS signer.
 #[derive(Clone, Copy)]
 pub struct SignerPathRequest<'input> {
@@ -32,6 +33,24 @@ pub struct SignerPathRequest<'input> {
     pub certificates: Option<&'input [u8]>,
     /// Restrict the signer match to this certificate. The other candidates may
     /// still supply its issuers.
+    pub signer_certificate: Option<&'input [u8]>,
+}
+
+#[cfg(tc_cms_signed_data_path)]
+pub use crate::x509::MessagePart;
+
+/// A complete SignedData ContentInfo and the signer to validate.
+#[cfg(tc_cms_signed_data_path)]
+#[derive(Clone, Copy)]
+pub struct SignedDataPathRequest<'input> {
+    pub encoded: &'input [u8],
+    pub signer_index: usize,
+    /// Required contents of the eContentType OBJECT IDENTIFIER.
+    pub expected_content_type_oid: &'input [u8],
+    /// Detached content segments in order. An empty slice is required for
+    /// attached content and represents an empty message for detached content.
+    pub detached_content: &'input [MessagePart<'input>],
+    /// Require this DER signer certificate. Other candidates may supply issuers.
     pub signer_certificate: Option<&'input [u8]>,
 }
 
@@ -75,6 +94,7 @@ pub struct Workspace<'scratch, 'arena, const PATH: usize, const CANDIDATES: usiz
     pub signature: &'scratch mut [u8],
 }
 
+#[cfg(tc_cms_prehashed_signer_path)]
 /// Find the signer, authenticate its signature, and build a path to a configured anchor.
 ///
 /// Supply the enclosing eContentType and check SignedData's digestAlgorithms
@@ -90,7 +110,7 @@ pub fn validate_prehashed<'input, 'scratch, const PATH: usize, const CANDIDATES:
     source: CandidateSource<'input>,
     options: &SignerPathOptions<'input>,
     workspace: Workspace<'scratch, '_, PATH, CANDIDATES>,
-    mut verify: impl FnMut(
+    verify: impl FnMut(
         SignerPathSignature<'_>,
         &PublicKey<'_>,
         &mut SignatureBudget,
@@ -103,6 +123,145 @@ pub fn validate_prehashed<'input, 'scratch, const PATH: usize, const CANDIDATES:
     {
         return Err(Error::Argument);
     }
+    find_path(
+        Request::Prehashed(request),
+        source,
+        options,
+        workspace,
+        verify,
+    )
+}
+
+/// Check the SignedData envelope and content, authenticate its selected signer,
+/// and build a path to a supplied trust anchor. Check revocation separately.
+///
+/// The verifier receives temporary CMS digest and certificate message views.
+#[cfg(tc_cms_signed_data_path)]
+pub fn validate_signed_data<'input, 'scratch, const PATH: usize, const CANDIDATES: usize>(
+    request: SignedDataPathRequest<'input>,
+    source: CandidateSource<'input>,
+    options: &SignerPathOptions<'input>,
+    workspace: Workspace<'scratch, '_, PATH, CANDIDATES>,
+    verify: impl FnMut(
+        SignerPathSignature<'_>,
+        &PublicKey<'_>,
+        &mut SignatureBudget,
+    ) -> Result<(), Error>,
+) -> Result<DiscoveredPath<'input, 'scratch>, Error> {
+    if request.encoded.is_empty()
+        || request.expected_content_type_oid.is_empty()
+        || request.signer_certificate.is_some_and(<[u8]>::is_empty)
+    {
+        return Err(Error::Argument);
+    }
+    find_path(
+        Request::SignedData(request),
+        source,
+        options,
+        workspace,
+        verify,
+    )
+}
+
+enum Request<'input> {
+    #[cfg(tc_cms_prehashed_signer_path)]
+    Prehashed(SignerPathRequest<'input>),
+    #[cfg(tc_cms_signed_data_path)]
+    SignedData(SignedDataPathRequest<'input>),
+}
+
+impl Request<'_> {
+    fn build_path(
+        self,
+        source: &sys::TC_X509_store_source,
+        options: &sys::TC_CMS_path_options,
+        workspace: &sys::TC_CMS_path_workspace,
+        work: &mut usize,
+        report: &mut MaybeUninit<sys::TC_X509_search_report>,
+    ) -> Result<(), Error> {
+        match self {
+            #[cfg(tc_cms_prehashed_signer_path)]
+            Self::Prehashed(request) => {
+                let mut signer = MaybeUninit::uninit();
+                let frames = sys::TC_TLV_frames {
+                    data: workspace.validation.frames.data,
+                    capacity: workspace.validation.frames.capacity,
+                };
+                status(unsafe {
+                    sys::tc_cms_signer_info_read_checked(
+                        span(request.signer_info),
+                        &options.verification,
+                        &options.path.parsing,
+                        frames,
+                        work,
+                        signer.as_mut_ptr(),
+                    )
+                })?;
+                let signer = unsafe { signer.assume_init() };
+                let native = sys::TC_CMS_signer_path_request {
+                    signer: &signer,
+                    content_type: span(request.content_type_oid),
+                    digest: span(request.digest),
+                    certificates: optional_span(request.certificates),
+                    signer_certificate: optional_span(request.signer_certificate),
+                };
+                status(unsafe {
+                    sys::TC_CMS_signer_path_build(
+                        &native,
+                        source,
+                        options,
+                        workspace,
+                        work,
+                        report.as_mut_ptr(),
+                    )
+                })
+            }
+            #[cfg(tc_cms_signed_data_path)]
+            Self::SignedData(request) => {
+                let native = sys::TC_CMS_validation_request {
+                    encoded: span(request.encoded),
+                    signer_index: request.signer_index,
+                    expected_type: span(request.expected_content_type_oid),
+                    detached_content: MessagePart::native_parts(request.detached_content),
+                    detached_count: request.detached_content.len(),
+                    signer_certificate: optional_span(request.signer_certificate),
+                };
+                status(unsafe {
+                    sys::TC_CMS_signed_data_path_build(
+                        &native,
+                        source,
+                        options,
+                        workspace,
+                        work,
+                        report.as_mut_ptr(),
+                    )
+                })
+            }
+        }
+    }
+}
+
+fn optional_span(bytes: Option<&[u8]>) -> sys::TC_bytes {
+    bytes.filter(|bytes| !bytes.is_empty()).map_or(
+        sys::TC_bytes {
+            data: ptr::null(),
+            length: 0,
+        },
+        span,
+    )
+}
+
+fn find_path<'input, 'scratch, const PATH: usize, const CANDIDATES: usize>(
+    request: Request<'input>,
+    source: CandidateSource<'input>,
+    options: &SignerPathOptions<'input>,
+    workspace: Workspace<'scratch, '_, PATH, CANDIDATES>,
+    mut verify: impl FnMut(
+        SignerPathSignature<'_>,
+        &PublicKey<'_>,
+        &mut SignatureBudget,
+    ) -> Result<(), Error>,
+) -> Result<DiscoveredPath<'input, 'scratch>, Error> {
     let policy = options.verification.native()?;
     let array = source.native();
     let mut native_source = MaybeUninit::uninit();
@@ -123,39 +282,7 @@ pub fn validate_prehashed<'input, 'scratch, const PATH: usize, const CANDIDATES:
         max_candidate_bytes: options.max_candidate_bytes,
         verification: policy,
     };
-    let source_span = |bytes: Option<&[u8]>| {
-        bytes.filter(|bytes| !bytes.is_empty()).map_or(
-            sys::TC_bytes {
-                data: ptr::null(),
-                length: 0,
-            },
-            span,
-        )
-    };
     let mut work = options.path.max_work;
-    let mut signer = MaybeUninit::uninit();
-    let frames = sys::TC_TLV_frames {
-        data: workspace.validation.native.frames.data,
-        capacity: workspace.validation.native.frames.capacity,
-    };
-    status(unsafe {
-        sys::tc_cms_signer_info_read_checked(
-            span(request.signer_info),
-            &native_options.verification,
-            &native_options.path.parsing,
-            frames,
-            &mut work,
-            signer.as_mut_ptr(),
-        )
-    })?;
-    let signer = unsafe { signer.assume_init() };
-    let native_request = sys::TC_CMS_signer_path_request {
-        signer: &signer,
-        content_type: span(request.content_type_oid),
-        digest: span(request.digest),
-        certificates: source_span(request.certificates),
-        signer_certificate: source_span(request.signer_certificate),
-    };
     let native_workspace = sys::TC_CMS_path_workspace {
         // Copy the descriptor's borrowed pointers. The arena stays exclusively borrowed.
         validation: unsafe { ptr::read(&workspace.validation.native) },
@@ -168,16 +295,13 @@ pub fn validate_prehashed<'input, 'scratch, const PATH: usize, const CANDIDATES:
         signed_digest_capacity: workspace.signer.digest.len(),
     };
     let mut report = MaybeUninit::uninit();
-    status(unsafe {
-        sys::TC_CMS_signer_path_build(
-            &native_request,
-            &native_source,
-            &native_options,
-            &native_workspace,
-            &mut work,
-            report.as_mut_ptr(),
-        )
-    })?;
+    request.build_path(
+        &native_source,
+        &native_options,
+        &native_workspace,
+        &mut work,
+        &mut report,
+    )?;
     // The native report borrows certificate bytes from request or source and
     // path and policy descriptors from the two caller-owned workspaces.
     let mut path = unsafe {

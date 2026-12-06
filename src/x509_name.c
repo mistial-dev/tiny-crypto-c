@@ -165,6 +165,10 @@ TC_TLV_result tc_pki_tree_name(TC_bytes input, TC_TLV_profile profile, const TC_
 #endif
 
 #if TC_X509_NAME_NEEDS_COMPARE
+#define TC_X509_NAME_NEEDS_BER_COMPARE (TC_CMS_NEEDS_SIGNER_PATH && TC_TLV_ENABLE_BER)
+#define TC_X509_NAME_NEEDS_TREE_COMPARE                                                            \
+  (TC_ENABLE_X509 || TC_X509_NEEDS_CRL_ENTRIES || TC_X509_NAME_NEEDS_BER_COMPARE)
+
 TC_TLV_result tc_x509_name_validate(TC_bytes input, const TC_TLV_limits* limits, size_t* work,
                                     TC_TLV_reader* reader)
 {
@@ -190,7 +194,7 @@ TC_TLV_result tc_x509_name_next_attribute(TC_TLV_reader* reader, size_t* work,
 {
   TC_TLV_element element;
   TC_TLV_result result;
-#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_ENTRIES
+#if TC_X509_NAME_NEEDS_TREE_COMPARE
   if (tree)
     return tc_pki_tree_attribute(reader, tree, attribute);
 #else
@@ -225,7 +229,7 @@ static int matching_rule(TC_bytes oid)
   }
 }
 
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509 || TC_X509_NAME_NEEDS_BER_COMPARE
 typedef struct {
   int rule;
   uint32_t* buffer;
@@ -262,7 +266,7 @@ static TC_TLV_result prepare(const TC_X509_name_attribute* attribute, TC_TLV_pro
   size_t i;
   if (!rule)
     return TC_TLV_UNSUPPORTED;
-#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_ENTRIES
+#if TC_X509_NAME_NEEDS_TREE_COMPARE
   result = tree ? tc_pki_tree_read(attribute->value, profile, bounds, tree, &value)
                 : tc_tlv_read_definite(attribute->value, profile, &limits, &value);
 #else
@@ -275,7 +279,7 @@ static TC_TLV_result prepare(const TC_X509_name_attribute* attribute, TC_TLV_pro
   if (value.header.tag_length != 1)
     return TC_TLV_UNSUPPORTED;
   if (value.header.constructed) {
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509 || TC_X509_NAME_NEEDS_BER_COMPARE
     name_preparation state = {rule, buffer, capacity, 0, work};
     size_t bytes;
     if (!tree)
@@ -455,7 +459,7 @@ static TC_TLV_result open_name(TC_bytes input, TC_TLV_profile profile, const TC_
                                size_t* work, const tc_pki_tree_workspace* tree,
                                TC_TLV_reader* reader)
 {
-#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_ENTRIES
+#if TC_X509_NAME_NEEDS_TREE_COMPARE
   TC_TLV_result result;
   if (tree) {
     result = tc_pki_tree_name(input, profile, limits, tree);
@@ -473,7 +477,7 @@ static TC_TLV_result open_name(TC_bytes input, TC_TLV_profile profile, const TC_
 static TC_TLV_result next_rdn(TC_TLV_reader* reader, const tc_pki_tree_workspace* tree,
                               TC_bytes* out)
 {
-#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_ENTRIES
+#if TC_X509_NAME_NEEDS_TREE_COMPARE
   TC_TLV_element element;
   TC_TLV_result result;
   if (tree) {
@@ -642,7 +646,7 @@ TC_TLV_result TC_X509_name_within(TC_bytes name, TC_bytes subtree, const TC_TLV_
 }
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_PREPARE || TC_ENABLE_CMS_SIGNER_PATH
+#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_PREPARE || TC_CMS_NEEDS_SIGNER_PATH
 TC_TLV_result tc_pki_name_equal(TC_bytes left, TC_TLV_profile left_profile, TC_bytes right,
                                 TC_TLV_profile right_profile, const TC_TLV_limits* limits,
                                 const TC_X509_name_workspace* workspace,

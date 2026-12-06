@@ -3,7 +3,8 @@
 /* CMS signer discovery and path validation: candidate certificates from the
  * envelope and held sources, signer path construction and CRL revocation.
  * Standards: RFC 5652 section 5, RFC 5280 section 6.
- * Configuration: TC_ENABLE_CMS_SIGNER_PATH or TC_ENABLE_CMS_VALIDATION.
+ * Configuration: TC_ENABLE_CMS_SIGNER_PATH, TC_ENABLE_CMS_SIGNED_DATA_PATH or
+ * TC_ENABLE_CMS_VALIDATION.
  * Limitations: revocation uses CRL evidence. validation.h composes these
  * steps with a shared arena.
  * Contracts: docs/api.md. Guides: docs/cms.md, docs/validation.md. */
@@ -108,7 +109,7 @@ TC_X509_path_status TC_CMS_signer_path_build(const TC_CMS_signer_path_request* r
                                              TC_X509_search_report* out);
 #endif
 
-#if TC_ENABLE_CMS_VALIDATION
+#if TC_ENABLE_CMS_VALIDATION || TC_ENABLE_CMS_SIGNED_DATA_PATH
 /* Parse SignedData, check its content type and the signer's digest listing,
  * hash the attached or detached content, then run TC_CMS_signer_path_build
  * for the selected signer (RFC 5652 sections 5.1 to 5.6).

@@ -352,12 +352,23 @@
 #if TC_ENABLE_CMS_SIGNER_PATH && (!TC_ENABLE_DER || !TC_ENABLE_TLV)
 #error "CMS signer path requires DER and TLV"
 #endif
+#ifndef TC_ENABLE_CMS_SIGNED_DATA_PATH
+#define TC_ENABLE_CMS_SIGNED_DATA_PATH TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_ENABLE_CMS_SIGNED_DATA_PATH != 0 && TC_ENABLE_CMS_SIGNED_DATA_PATH != 1
+#error "CMS SignedData path switch must be 0 or 1"
+#endif
+#if TC_ENABLE_CMS_SIGNED_DATA_PATH && (!TC_ENABLE_DER || !TC_ENABLE_TLV)
+#error "CMS SignedData path requires DER and TLV"
+#endif
+#define TC_CMS_NEEDS_SIGNER_PATH                                                                   \
+  (TC_ENABLE_CMS_VALIDATION || TC_ENABLE_CMS_SIGNER_PATH || TC_ENABLE_CMS_SIGNED_DATA_PATH)
 #define TC_X509_EXPOSE_PATH_SEARCH                                                                 \
   (TC_ENABLE_X509_PATH || TC_ENABLE_X509_PATH_DISCOVER || TC_ENABLE_X509_PATH_DISCOVER_SOURCE)
-#define TC_X509_NEEDS_PATH_SEARCH (TC_X509_EXPOSE_PATH_SEARCH || TC_ENABLE_CMS_SIGNER_PATH)
+#define TC_X509_NEEDS_PATH_SEARCH (TC_X509_EXPOSE_PATH_SEARCH || TC_CMS_NEEDS_SIGNER_PATH)
 #define TC_X509_EXPOSE_ARRAY_SOURCE (TC_ENABLE_X509_PATH_DISCOVER || TC_X509_NEEDS_STORE_SNAPSHOT)
 #define TC_X509_NEEDS_ARRAY_SOURCE                                                                 \
-  (TC_X509_EXPOSE_ARRAY_SOURCE || TC_ENABLE_X509_OCSP_VERIFY || TC_ENABLE_CMS_SIGNER_PATH)
+  (TC_X509_EXPOSE_ARRAY_SOURCE || TC_ENABLE_X509_OCSP_VERIFY || TC_CMS_NEEDS_SIGNER_PATH)
 #define TC_X509_NEEDS_PATH                                                                         \
   (TC_X509_NEEDS_PATH_SEARCH || TC_ENABLE_X509_PATH_VALIDATE || TC_ENABLE_X509_OCSP_VERIFY)
 #define TC_X509_NEEDS_PATH_WORKSPACE                                                               \
@@ -1039,8 +1050,10 @@
 #endif
 #define TC_CMS_NEEDS_VERIFY_DIGEST (TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST)
 #define TC_CMS_NEEDS_VERIFY_CONTENT (TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT)
-#define TC_CMS_NEEDS_VERIFY                                                                        \
+#define TC_CMS_NEEDS_CHECKED_SIGNER                                                                \
   (TC_CMS_NEEDS_VERIFY_DIGEST || TC_CMS_NEEDS_VERIFY_CONTENT || TC_ENABLE_CMS_SIGNER_PATH)
+#define TC_CMS_NEEDS_VERIFY                                                                        \
+  (TC_CMS_NEEDS_VERIFY_DIGEST || TC_CMS_NEEDS_VERIFY_CONTENT || TC_CMS_NEEDS_SIGNER_PATH)
 #define TC_CMS_VERIFY_ALL_HASHES 32u
 #ifndef TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS
 #define TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS TC_CMS_VERIFY_ALL_HASHES
@@ -1051,6 +1064,9 @@
 #ifndef TC_CMS_SIGNER_PATH_HASH_ALGORITHMS
 #define TC_CMS_SIGNER_PATH_HASH_ALGORITHMS TC_CMS_VERIFY_ALL_HASHES
 #endif
+#ifndef TC_CMS_SIGNED_DATA_PATH_HASH_ALGORITHMS
+#define TC_CMS_SIGNED_DATA_PATH_HASH_ALGORITHMS TC_CMS_VERIFY_ALL_HASHES
+#endif
 #define TC_CMS_VERIFY_HASH_PROVIDERS                                                               \
   (TC_ENABLE_SHA1 | (TC_ENABLE_SHA224 << 1) | (TC_ENABLE_SHA256 << 2) | (TC_ENABLE_SHA384 << 3) |  \
    (TC_ENABLE_SHA512 << 4))
@@ -1059,13 +1075,15 @@
     (TC_CMS_VERIFY_CONTENT_HASH_ALGORITHMS != TC_CMS_VERIFY_ALL_HASHES &&                          \
      (TC_CMS_VERIFY_CONTENT_HASH_ALGORITHMS & ~TC_CMS_VERIFY_HASH_PROVIDERS)) ||                   \
     (TC_CMS_SIGNER_PATH_HASH_ALGORITHMS != TC_CMS_VERIFY_ALL_HASHES &&                             \
-     (TC_CMS_SIGNER_PATH_HASH_ALGORITHMS & ~TC_CMS_VERIFY_HASH_PROVIDERS))
+     (TC_CMS_SIGNER_PATH_HASH_ALGORITHMS & ~TC_CMS_VERIFY_HASH_PROVIDERS)) ||                      \
+    (TC_CMS_SIGNED_DATA_PATH_HASH_ALGORITHMS != TC_CMS_VERIFY_ALL_HASHES &&                        \
+     (TC_CMS_SIGNED_DATA_PATH_HASH_ALGORITHMS & ~TC_CMS_VERIFY_HASH_PROVIDERS))
 #error "CMS verification hash selection requires the selected hash providers"
 #endif
 #undef TC_CMS_VERIFY_HASH_PROVIDERS
 #define TC_CMS_HAS_STANDALONE_VERIFY                                                               \
   (TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST || TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT ||                    \
-   TC_ENABLE_CMS_SIGNER_PATH)
+   TC_ENABLE_CMS_SIGNER_PATH || TC_ENABLE_CMS_SIGNED_DATA_PATH)
 #ifndef TC_ENABLE_CMS_ATTRIBUTES_DER
 #define TC_ENABLE_CMS_ATTRIBUTES_DER TC_PROFILE_VALUE(0, 0, 0, 0)
 #endif
@@ -1084,8 +1102,9 @@
     (TC_ENABLE_CMS_SIGNERS_BER != 0 && TC_ENABLE_CMS_SIGNERS_BER != 1)
 #error "CMS SignerInfo reader switches must be 0 or 1"
 #endif
-#define TC_CMS_NEEDS_SIGNED_DATA                                                                   \
+#define TC_CMS_EXPOSE_SIGNED_DATA                                                                  \
   (TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNED_DATA_DER || TC_ENABLE_CMS_SIGNED_DATA_BER)
+#define TC_CMS_NEEDS_SIGNED_DATA (TC_CMS_EXPOSE_SIGNED_DATA || TC_ENABLE_CMS_SIGNED_DATA_PATH)
 #define TC_CMS_EXPOSE_SIGNERS                                                                      \
   (TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNERS_DER || TC_ENABLE_CMS_SIGNERS_BER)
 #define TC_CMS_NEEDS_SIGNERS                                                                       \

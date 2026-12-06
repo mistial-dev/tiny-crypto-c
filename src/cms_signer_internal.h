@@ -4,7 +4,7 @@
 #define TC_CMS_SIGNER_INTERNAL_H_
 #include <tiny_crypto/cms.h>
 
-#if TC_CMS_NEEDS_VERIFY
+#if TC_CMS_NEEDS_CHECKED_SIGNER
 /* Read a complete SignerInfo for verification. Output spans borrow encoded.
  * The frames, work and output must be disjoint from encoded and each other. */
 TC_TLV_result tc_cms_signer_info_read_checked(TC_bytes encoded,

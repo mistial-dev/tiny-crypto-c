@@ -92,6 +92,7 @@ select = [
     "x509-path-discover-source",
     "x509-store-snapshot",
     "cms-signer-path-sha256",
+    "cms-signed-data-path-sha256",
     "x509-crl-prepare-sha256",
     "x509-signature-certificate",
     "x509-signature-digest",

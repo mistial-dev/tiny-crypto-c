@@ -8,7 +8,7 @@
 #include "pki_internal.h"
 #include "tlv_internal.h"
 #include <tiny_crypto/piv_oid.h>
-#if TC_ENABLE_CMS_VALIDATION || TC_ENABLE_CMS_SIGNER_PATH
+#if TC_CMS_NEEDS_SIGNER_PATH
 #include "cms_internal.h"
 
 static TC_TLV_result cms_other_format_read(TC_bytes encoded, tc_cms_other_kind kind,

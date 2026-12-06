@@ -108,7 +108,7 @@
 #if TC_CMS_NEEDS_READERS
 #include <tiny_crypto/cms.h>
 #endif
-#if TC_ENABLE_CMS_VALIDATION || TC_ENABLE_CMS_SIGNER_PATH
+#if TC_CMS_NEEDS_SIGNER_PATH
 #include <tiny_crypto/cms_validation.h>
 #endif
 #if TC_ENABLE_CMS_VALIDATION
