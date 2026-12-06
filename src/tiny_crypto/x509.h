@@ -39,7 +39,7 @@ typedef struct {
   unsigned bits;
 } TC_X509_public_key;
 
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509_PUBLIC_KEY && TC_X509_PUBLIC_KEY_TYPES
 /* Decode SubjectPublicKeyInfo (RFC 5280 section 4.1.2.7) and classify the
  * key. RSA keys (RFC 3279 section 2.3.1, RFC 4055 section 1.2) need an odd
  * modulus and an odd exponent with 3 <= e < n. EC keys (RFC 5480 section 2)
@@ -53,10 +53,12 @@ typedef struct {
  * or curve size. The caller checks EC points for curve membership with
  * TC_EC_validate_public_key.
  *
- * TC_TLV_ARGUMENT     NULL out, or encoded with NULL data and a length.
+ * TC_TLV_ARGUMENT     NULL out, out overlapping encoded, or encoded with
+ *                     NULL data and a length.
  * TC_TLV_INVALID      malformed or truncated DER, or a key that breaks the
  *                     checks above.
- * TC_TLV_UNSUPPORTED  RSASSA-PSS parameters with a mask other than MGF1.
+ * TC_TLV_UNSUPPORTED  a key type excluded by the active profile or
+ *                     RSASSA-PSS parameters with a mask other than MGF1.
  * TC_TLV_LIMIT        a key too long for unsigned bits.
  *
  * out changes only on OK. */

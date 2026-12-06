@@ -9,11 +9,14 @@
 
 /* Keep transitive readers private when only the enclosing format is selected. */
 #define NEED_RSA_PRIVATE (TC_DER_SELECTED(RSA_PRIVATE) || TC_DER_NEEDS_RSA_KEY)
-#define NEED_RSA_PUBLIC (TC_DER_SELECTED(RSA_PUBLIC) || TC_DER_NEEDS_RSA_KEY || TC_ENABLE_X509)
+#define NEED_RSA_PUBLIC                                                                            \
+  (TC_DER_SELECTED(RSA_PUBLIC) || TC_DER_NEEDS_RSA_KEY || TC_X509_KEY_NEEDED(RSA) ||               \
+   TC_X509_KEY_NEEDED(RSA_PSS))
 #define NEED_SIGNATURE (TC_DER_SELECTED(ECDSA_SIGNATURE) || TC_ENABLE_X509 || TC_ENABLE_PIV_CVC)
 #define NEED_PRIVATE_INFO (TC_DER_SELECTED(PRIVATE_KEY_INFO) || TC_DER_NEEDS_RSA_KEY)
 #define NEED_PUBLIC_INFO                                                                           \
-  (TC_DER_SELECTED(SUBJECT_PUBLIC_KEY) || TC_ENABLE_X509 || TC_ENABLE_PIV_CVC)
+  (TC_DER_SELECTED(SUBJECT_PUBLIC_KEY) || TC_ENABLE_X509 || TC_ENABLE_PIV_CVC ||                   \
+   (TC_ENABLE_X509_PUBLIC_KEY && TC_X509_PUBLIC_KEY_TYPES))
 #define NEED_ALGORITHM                                                                             \
   (TC_DER_SELECTED(ALGORITHM_IDENTIFIER) || NEED_PRIVATE_INFO || NEED_PUBLIC_INFO ||               \
    TC_DER_NEEDS_PKI_KEY)
@@ -22,7 +25,8 @@
 #define NEED_FIELDS (NEED_PAIR || NEED_RSA_PRIVATE || NEED_PRIVATE_INFO)
 #define NEED_SEQUENCE (TC_DER_SELECTED(SEQUENCE) || NEED_FIELDS || TC_DER_NEEDS_PKI_KEY)
 #define NEED_POSITIVE                                                                              \
-  (TC_DER_SELECTED(POSITIVE_INTEGER) || NEED_POSITIVE_PAIR || NEED_RSA_PRIVATE || TC_ENABLE_X509)
+  (TC_DER_SELECTED(POSITIVE_INTEGER) || NEED_POSITIVE_PAIR || NEED_RSA_PRIVATE ||                  \
+   TC_X509_KEY_NEEDED(DSA))
 #define NEED_INTEGER (TC_DER_SELECTED(INTEGER) || NEED_POSITIVE || TC_DER_NEEDS_PKI_KEY)
 #define NEED_UINT32                                                                                \
   (TC_DER_SELECTED(UINT32) || NEED_RSA_PRIVATE || NEED_PRIVATE_INFO || TC_ENABLE_X509)
@@ -31,12 +35,13 @@
 #define NEED_INTEGER_CONTENTS                                                                      \
   (TC_DER_SELECTED(INTEGER_CONTENTS) || NEED_INTEGER || NEED_UINT32_CONTENTS || TC_ENABLE_X509)
 #define NEED_BITS (TC_DER_SELECTED(BIT_STRING) || NEED_PUBLIC_INFO || TC_ENABLE_X509)
-#define NEED_OID (TC_DER_SELECTED(OID) || NEED_ALGORITHM || TC_ENABLE_X509)
+#define NEED_OID (TC_DER_SELECTED(OID) || NEED_ALGORITHM || TC_X509_KEY_NEEDED(EC))
 #define NEED_OID_CONTENTS                                                                          \
   (TC_DER_SELECTED(OID_CONTENTS) || NEED_OID || TC_DER_NEEDS_PKI_TREE || TC_ENABLE_EAC_CVC ||      \
    TC_ENABLE_PIV_CVC)
 #define NEED_BOOLEAN (TC_DER_SELECTED(BOOLEAN) || TC_ENABLE_X509)
-#define NEED_NULL (TC_DER_SELECTED(NULL) || TC_DER_NEEDS_PKI_KEY || TC_ENABLE_PIV_CVC)
+#define NEED_NULL                                                                                  \
+  (TC_DER_SELECTED(NULL) || TC_DER_NEEDS_PKI_KEY || TC_ENABLE_PIV_CVC || TC_X509_KEY_NEEDED(RSA))
 
 /* A write must leave the borrowed encoding intact. */
 #define OUTPUT_SEPARATE(encoded, out)                                                              \

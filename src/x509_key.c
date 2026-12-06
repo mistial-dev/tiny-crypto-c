@@ -3,14 +3,16 @@
 #include <tiny_crypto/common.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509 || (TC_ENABLE_X509_PUBLIC_KEY && TC_X509_PUBLIC_KEY_TYPES)
 #include "x509_key_internal.h"
+#include "internal.h"
 #include "pki_internal.h"
 #include "pki_key_internal.h"
 #include "rsa_key_internal.h"
 #include <limits.h>
 #include <string.h>
 
+#if TC_X509_KEY_NEEDED(DSA)
 static TC_TLV_result integer(TC_TLV_reader* reader, TC_bytes* out)
 {
   TC_TLV_element element;
@@ -19,6 +21,9 @@ static TC_TLV_result integer(TC_TLV_reader* reader, TC_bytes* out)
   return tc_der_positive_integer(element.encoded, out) == TC_TLV_OK ? TC_TLV_OK : TC_TLV_INVALID;
 }
 
+#endif
+
+#if TC_X509_KEY_NEEDED(RSA) || TC_X509_KEY_NEEDED(RSA_PSS) || TC_X509_KEY_NEEDED(DSA)
 static TC_TLV_result bit_count(TC_bytes value, unsigned* bits)
 {
   uint8_t first = value.data[0];
@@ -33,6 +38,9 @@ static TC_TLV_result bit_count(TC_bytes value, unsigned* bits)
   return TC_TLV_OK;
 }
 
+#endif
+
+#if TC_X509_KEY_NEEDED(RSA) || TC_X509_KEY_NEEDED(RSA_PSS)
 static TC_TLV_result rsa(TC_X509_public_key* key)
 {
   TC_DER_rsa_public_key parsed;
@@ -45,6 +53,9 @@ static TC_TLV_result rsa(TC_X509_public_key* key)
   return bit_count(key->modulus, &key->bits);
 }
 
+#endif
+
+#if TC_X509_KEY_NEEDED(DSA)
 /* RFC 3279 section 2.3.2: DSAPublicKey ::= INTEGER, and the optional
  * Dss-Parms ::= SEQUENCE { p, q, g } sets the key size from p. */
 static TC_TLV_result dsa(TC_X509_public_key* key)
@@ -72,6 +83,9 @@ static TC_TLV_result dsa(TC_X509_public_key* key)
   return TC_TLV_OK;
 }
 
+#endif
+
+#if TC_X509_KEY_NEEDED(EC)
 static TC_TLV_result ec(TC_X509_public_key* key)
 {
   size_t coordinate;
@@ -90,13 +104,111 @@ static TC_TLV_result ec(TC_X509_public_key* key)
   return TC_TLV_OK;
 }
 
-TC_TLV_result tc_x509_subject_public_key(TC_bytes encoded, TC_X509_public_key* out)
+#endif
+
+static unsigned key_type(TC_bytes oid, TC_key_type* type)
 {
-  const TC_bytes ec_oid = tc_pki_ec_public_key_oid();
+  if (tc_pki_equal(oid, tc_pki_rsa_encryption_oid())) {
+    *type = TC_KEY_RSA;
+    return TC_X509_KEY_TYPE_RSA;
+  }
+  if (tc_pki_equal(oid, tc_pki_rsa_pss_oid())) {
+    *type = TC_KEY_RSA_PSS;
+    return TC_X509_KEY_TYPE_RSA_PSS;
+  }
+  if (tc_pki_equal(oid, tc_pki_ec_public_key_oid())) {
+    *type = TC_KEY_EC;
+    return TC_X509_KEY_TYPE_EC;
+  }
+  if (tc_pki_equal(oid, tc_pki_dsa_oid())) {
+    *type = TC_KEY_DSA;
+    return TC_X509_KEY_TYPE_DSA;
+  }
+  if (oid.length == 3 && oid.data[0] == 0x2b && oid.data[1] == 0x65) {
+    switch (oid.data[2]) {
+    case 110:
+      *type = TC_KEY_X25519;
+      return TC_X509_KEY_TYPE_X25519;
+    case 111:
+      *type = TC_KEY_X448;
+      return TC_X509_KEY_TYPE_X448;
+    case 112:
+      *type = TC_KEY_ED25519;
+      return TC_X509_KEY_TYPE_ED25519;
+    case 113:
+      *type = TC_KEY_ED448;
+      return TC_X509_KEY_TYPE_ED448;
+    }
+  }
+  *type = TC_KEY_UNKNOWN;
+  return TC_X509_KEY_TYPE_UNKNOWN;
+}
+
+static TC_TLV_result check_key(unsigned format, TC_X509_public_key* key)
+{
+  switch (format) {
+#if TC_X509_KEY_NEEDED(RSA)
+  case TC_X509_KEY_TYPE_RSA:
+    if (tc_der_null(key->algorithm.parameters) != TC_TLV_OK)
+      return TC_TLV_INVALID;
+    return rsa(key);
+#endif
+#if TC_X509_KEY_NEEDED(RSA_PSS)
+  case TC_X509_KEY_TYPE_RSA_PSS:
+    if (key->algorithm.parameters.length) {
+      TC_TLV_result result = tc_x509_pss_parameters(key->algorithm.parameters);
+      if (result != TC_TLV_OK)
+        return result;
+    }
+    return rsa(key);
+#endif
+#if TC_X509_KEY_NEEDED(EC)
+  case TC_X509_KEY_TYPE_EC:
+    return ec(key);
+#endif
+#if TC_X509_KEY_NEEDED(DSA)
+  case TC_X509_KEY_TYPE_DSA:
+    return dsa(key);
+#endif
+#if TC_X509_KEY_NEEDED(UNKNOWN)
+  case TC_X509_KEY_TYPE_UNKNOWN:
+    return TC_TLV_OK;
+#endif
+#if TC_X509_KEY_NEEDED(ED25519)
+  case TC_X509_KEY_TYPE_ED25519:
+#endif
+#if TC_X509_KEY_NEEDED(X25519)
+  case TC_X509_KEY_TYPE_X25519:
+#endif
+#if TC_X509_KEY_NEEDED(ED448)
+  case TC_X509_KEY_TYPE_ED448:
+#endif
+#if TC_X509_KEY_NEEDED(X448)
+  case TC_X509_KEY_TYPE_X448:
+#endif
+#if TC_X509_KEY_NEEDED(ED25519) || TC_X509_KEY_NEEDED(X25519) || TC_X509_KEY_NEEDED(ED448) ||      \
+    TC_X509_KEY_NEEDED(X448)
+  {
+    const int narrow = format == TC_X509_KEY_TYPE_ED25519 || format == TC_X509_KEY_TYPE_X25519;
+    const size_t bytes = narrow ? 32 : format == TC_X509_KEY_TYPE_X448 ? 56 : 57;
+    if (key->algorithm.parameters.length || key->key.length != bytes)
+      return TC_TLV_INVALID;
+    key->bits = narrow ? 255 : 448;
+    return TC_TLV_OK;
+  }
+#endif
+  default:
+    (void)key;
+    return TC_TLV_UNSUPPORTED;
+  }
+}
+
+static TC_TLV_result read_key(TC_bytes encoded, unsigned types, TC_X509_public_key* out)
+{
   TC_DER_public_key decoded;
   TC_X509_public_key key;
   TC_TLV_result result;
-  if (!out)
+  if (!out || !tc_internal_ranges_disjoint(out, sizeof *out, encoded.data, encoded.length))
     return TC_TLV_ARGUMENT;
   result = tc_der_subject_public_key(encoded, &decoded);
   if (result != TC_TLV_OK)
@@ -104,37 +216,26 @@ TC_TLV_result tc_x509_subject_public_key(TC_bytes encoded, TC_X509_public_key* o
   memset(&key, 0, sizeof key);
   key.algorithm = decoded.algorithm;
   key.key = decoded.key;
-  result = tc_pki_rsa_key_algorithm(&key.algorithm, &key.type);
-  if (result != TC_TLV_OK)
-    return result;
-  if (key.type == TC_KEY_RSA || key.type == TC_KEY_RSA_PSS) {
-    result = rsa(&key);
-  } else if (tc_pki_equal(key.algorithm.oid, ec_oid)) {
-    key.type = TC_KEY_EC;
-    result = ec(&key);
-  } else if (tc_pki_equal(key.algorithm.oid, tc_pki_dsa_oid())) {
-    key.type = TC_KEY_DSA;
-    result = dsa(&key);
-  } else if (key.algorithm.oid.length == 3 && key.algorithm.oid.data[0] == 0x2b &&
-             key.algorithm.oid.data[1] == 0x65 && key.algorithm.oid.data[2] >= 110 &&
-             key.algorithm.oid.data[2] <= 113) {
-    unsigned id = key.algorithm.oid.data[2];
-    size_t bytes = id == 110 || id == 112 ? 32 : id == 111 ? 56 : 57;
-    if (key.algorithm.parameters.length || key.key.length != bytes)
-      return TC_TLV_INVALID;
-    key.type = id == 110   ? TC_KEY_X25519
-               : id == 111 ? TC_KEY_X448
-               : id == 112 ? TC_KEY_ED25519
-                           : TC_KEY_ED448;
-    key.bits = id == 110 || id == 112 ? 255 : 448;
-  }
-  if (result != TC_TLV_OK)
-    return result;
-  *out = key;
-  return TC_TLV_OK;
+  const unsigned format = key_type(key.algorithm.oid, &key.type);
+  if (!(types & format))
+    return TC_TLV_UNSUPPORTED;
+  result = check_key(format, &key);
+  if (result == TC_TLV_OK)
+    *out = key;
+  return result;
 }
+
+#if TC_ENABLE_X509
+TC_TLV_result tc_x509_subject_public_key(TC_bytes encoded, TC_X509_public_key* out)
+{
+  return read_key(encoded, TC_X509_KEY_TYPE_ALL, out);
+}
+#endif
+
+#if TC_ENABLE_X509_PUBLIC_KEY && TC_X509_PUBLIC_KEY_TYPES
 TC_TLV_result TC_X509_subject_public_key(TC_bytes encoded, TC_X509_public_key* out)
 {
-  return tc_x509_subject_public_key(encoded, out);
+  return read_key(encoded, TC_X509_PUBLIC_KEY_TYPES, out);
 }
+#endif
 #endif

@@ -229,6 +229,34 @@
 #if TC_ENABLE_X509 && !TC_ENABLE_DER
 #error "X.509 parsing requires DER"
 #endif
+#ifndef TC_ENABLE_X509_PUBLIC_KEY
+#define TC_ENABLE_X509_PUBLIC_KEY TC_ENABLE_X509
+#endif
+#if TC_ENABLE_X509_PUBLIC_KEY != 0 && TC_ENABLE_X509_PUBLIC_KEY != 1
+#error "TC_ENABLE_X509_PUBLIC_KEY must be 0 or 1"
+#endif
+#if TC_ENABLE_X509_PUBLIC_KEY && !TC_ENABLE_DER
+#error "X.509 public-key parsing requires DER"
+#endif
+#define TC_X509_KEY_TYPE_RSA (1u << 0)
+#define TC_X509_KEY_TYPE_RSA_PSS (1u << 1)
+#define TC_X509_KEY_TYPE_EC (1u << 2)
+#define TC_X509_KEY_TYPE_DSA (1u << 3)
+#define TC_X509_KEY_TYPE_ED25519 (1u << 4)
+#define TC_X509_KEY_TYPE_ED448 (1u << 5)
+#define TC_X509_KEY_TYPE_X25519 (1u << 6)
+#define TC_X509_KEY_TYPE_X448 (1u << 7)
+#define TC_X509_KEY_TYPE_UNKNOWN (1u << 8)
+#define TC_X509_KEY_TYPE_ALL 511u
+#ifndef TC_X509_PUBLIC_KEY_TYPES
+#define TC_X509_PUBLIC_KEY_TYPES TC_X509_KEY_TYPE_ALL
+#endif
+#if TC_X509_PUBLIC_KEY_TYPES < 0 || TC_X509_PUBLIC_KEY_TYPES > TC_X509_KEY_TYPE_ALL
+#error "Invalid X.509 public-key type mask"
+#endif
+#define TC_X509_KEY_NEEDED(type)                                                                   \
+  (TC_ENABLE_X509 ||                                                                               \
+   (TC_ENABLE_X509_PUBLIC_KEY && (TC_X509_PUBLIC_KEY_TYPES & TC_X509_KEY_TYPE_##type)))
 #ifndef TC_ENABLE_X509_TIME
 #define TC_ENABLE_X509_TIME TC_ENABLE_X509
 #endif

@@ -10,6 +10,19 @@
     "retired_options maps each retired option name to its replacement. An empty replacement means the option was removed."
   ],
   "value_sets": {
+    "x509_key_types": [
+      {"name": "none", "value": 0},
+      {"name": "rsa", "value": 1},
+      {"name": "rsa-pss", "value": 2},
+      {"name": "ec", "value": 4},
+      {"name": "dsa", "value": 8},
+      {"name": "ed25519", "value": 16},
+      {"name": "ed448", "value": 32},
+      {"name": "x25519", "value": 64},
+      {"name": "x448", "value": 128},
+      {"name": "unknown", "value": 256},
+      {"name": "all-enabled", "value": 511}
+    ],
     "x509_time_operations": [
       {"name": "none", "value": 0},
       {"name": "check", "value": 1},
@@ -702,9 +715,13 @@
     {"macro": "TC_ENABLE_PIV_CHUID", "description": "Build PIV CHUID parser", "sources": ["src/piv_chuid.c"]},
 
     {"macro": "TC_ENABLE_X509", "description": "Build X.509 certificate parser",
-     "sources": ["src/x509.c", "src/x509_crypto.c", "src/x509_key.c", "src/x509_ext.c",
+     "sources": ["src/x509.c", "src/x509_crypto.c", "src/x509_ext.c",
                  "src/x509_name.c", "src/x509_name_constraints.c", "src/pki_signature_oid.c", "src/asn1_string.c",
                  "src/unicode.c", "src/pki_spans.c"]},
+    {"macro": "TC_ENABLE_X509_PUBLIC_KEY", "description": "Build standalone X.509 SPKI decoding"},
+    {"macro": "TC_X509_PUBLIC_KEY_TYPES", "parent": "TC_ENABLE_X509_PUBLIC_KEY",
+     "description": "Public X.509 SPKI key types", "value_set": "x509_key_types",
+     "combine": true, "default": "all-enabled"},
     {"macro": "TC_ENABLE_X509_TIME", "description": "Build standalone X.509 UTC calendar helpers"},
     {"macro": "TC_X509_TIME_OPERATIONS", "parent": "TC_ENABLE_X509_TIME",
      "description": "Public X.509 UTC calendar operations", "value_set": "x509_time_operations",
@@ -816,6 +833,7 @@
                   "TC_ENABLE_TRUST_ANCHOR_FORMAT", "TC_ENABLE_X509_REVOCATION", "TC_ENABLE_CMS",
                   "TC_ENABLE_CMS_VALIDATION", "TC_ENABLE_PIV_OBJECTS", "TC_ENABLE_CREDENTIAL",
                   "TC_ENABLE_LDS"]},
+    {"sources": ["src/x509_key.c"], "features": ["TC_ENABLE_X509", "TC_ENABLE_X509_PUBLIC_KEY"]},
     {"sources": ["src/x509_time.c"], "features": ["TC_ENABLE_X509", "TC_ENABLE_X509_TIME"]},
     {"sources": ["src/snapshot.c"], "features": ["TC_ENABLE_TWIC_CCL", "TC_ENABLE_X509_PATH"]},
     {"sources": ["src/credential_text_internal.c"],
