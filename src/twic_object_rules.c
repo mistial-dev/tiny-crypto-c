@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* TWIC facial image rules. */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_TWIC && TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_TWIC_FACE
 #include "twic_card_objects_internal.h"
 
 /* TWIC credentials carry Basic face records: any expression or image type

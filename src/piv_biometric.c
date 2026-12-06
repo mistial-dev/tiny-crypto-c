@@ -1,11 +1,17 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_FACE || TC_PIV_NEEDS_FINGERPRINT
 #include "internal.h"
 #include <string.h>
-#include <tiny_crypto/piv_biometric.h>
-#include "twic_card_objects_internal.h"
+#include "piv_biometric_internal.h"
+
+static uint16_t read_u16(const uint8_t* value)
+{
+  return (uint16_t)((uint16_t)value[0] << 8) | value[1];
+}
+
+#if TC_PIV_NEEDS_FINGERPRINT
 
 enum {
   FINGERPRINT_HEADER_BYTES = 26,
@@ -20,18 +26,13 @@ enum {
   FINGERPRINT_CAPTURE_ID_MASK = 0x0fff
 };
 
-static uint16_t read_u16(const uint8_t* value)
-{
-  return (uint16_t)((uint16_t)value[0] << 8) | value[1];
-}
-
 static int finger_quality(uint8_t quality)
 {
   return quality == 20 || quality == 40 || quality == 60 || quality == 80 || quality == 100 ||
          quality == 254 || quality == 255;
 }
 
-TC_TLV_result TC_PIV_fingerprint_read(TC_bytes input, TC_PIV_fingerprint_record* out)
+TC_TLV_result tc_piv_fingerprint_read(TC_bytes input, TC_PIV_fingerprint_record* out)
 {
   static const uint8_t format[] = {'F', 'M', 'R', 0};
   static const uint8_t version[] = {' ', '2', '0', 0};
@@ -96,6 +97,20 @@ TC_TLV_result TC_PIV_fingerprint_read(TC_bytes input, TC_PIV_fingerprint_record*
   return TC_TLV_OK;
 }
 
+#if TC_PIV_ENABLE_FINGERPRINT
+TC_TLV_result TC_PIV_fingerprint_read(TC_bytes input, TC_PIV_fingerprint_record* out)
+{
+  return tc_piv_fingerprint_read(input, out);
+}
+#endif
+#endif
+
+#if TC_PIV_NEEDS_FACE
+#include "piv_object_rules_internal.h"
+#if TC_PIV_NEEDS_TWIC_FACE
+#include "twic_card_objects_internal.h"
+#endif
+
 enum {
   FACE_HEADER_BYTES = 14,
   FACE_INFORMATION_BYTES = 20,
@@ -113,13 +128,17 @@ enum {
 
 /* SP 800-76-2 section 7.2: neutral expression, Full Frontal, at least 421
  * pixels wide. */
+#if TC_PIV_ENABLE_FACE || TC_ENABLE_CREDENTIAL
 static const tc_piv_face_rules piv_face_rules = {1, FACE_FULL_FRONTAL, FACE_MIN_WIDTH};
+#endif
 
 static const tc_piv_face_rules* face_rules(TC_PIV_face_profile profile)
 {
+#if TC_PIV_ENABLE_FACE || TC_ENABLE_CREDENTIAL
   if (profile == TC_PIV_FACE_PROFILE_PIV)
     return &piv_face_rules;
-#if TC_ENABLE_TWIC
+#endif
+#if TC_PIV_NEEDS_TWIC_FACE
   if (profile == TC_PIV_FACE_PROFILE_TWIC)
     return &tc_twic_face_rules;
 #endif
@@ -129,7 +148,7 @@ static const tc_piv_face_rules* face_rules(TC_PIV_face_profile profile)
 static TC_TLV_result face_image(TC_bytes input, const tc_piv_face_rules* rules, size_t offset,
                                 TC_PIV_face_image* out, size_t* next)
 {
-  if (input.length - offset < FACE_INFORMATION_BYTES)
+  if (offset > input.length || input.length - offset < FACE_INFORMATION_BYTES)
     return TC_TLV_INVALID;
   const uint8_t* bytes = input.data + offset;
   const uint32_t block_length = tc_internal_load_be32(bytes);
@@ -184,7 +203,7 @@ static TC_TLV_result face_image(TC_bytes input, const tc_piv_face_rules* rules, 
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_PIV_face_read(TC_bytes input, TC_PIV_face_profile profile, TC_PIV_face_record* out)
+TC_TLV_result tc_piv_face_read(TC_bytes input, TC_PIV_face_profile profile, TC_PIV_face_record* out)
 {
   static const uint8_t format[] = {'F', 'A', 'C', 0};
   static const uint8_t version[] = {'0', '1', '0', 0};
@@ -211,6 +230,12 @@ TC_TLV_result TC_PIV_face_read(TC_bytes input, TC_PIV_face_profile profile, TC_P
   return TC_TLV_OK;
 }
 
+#if TC_PIV_EXPOSE_FACE
+TC_TLV_result TC_PIV_face_read(TC_bytes input, TC_PIV_face_profile profile, TC_PIV_face_record* out)
+{
+  return tc_piv_face_read(input, profile, out);
+}
+
 TC_TLV_result TC_PIV_face_image_read(const TC_PIV_face_record* record, size_t index,
                                      TC_PIV_face_image* out)
 {
@@ -228,4 +253,6 @@ TC_TLV_result TC_PIV_face_image_read(const TC_PIV_face_record* record, size_t in
   *out = image;
   return TC_TLV_OK;
 }
+#endif
+#endif
 #endif

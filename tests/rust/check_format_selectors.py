@@ -60,6 +60,11 @@ PIV = {
     "piv-object-key-history": {"TC_PIV_key_history_read"},
     "piv-object-bit-group": {"TC_PIV_bit_group_read"},
     "piv-object-pairing-code": {"TC_PIV_pairing_code_read"},
+    "piv-object-printed": {"TC_PIV_printed_read"},
+    "twic-object-printed": {"TC_PIV_printed_read"},
+    "piv-object-fingerprint": {"TC_PIV_fingerprint_read"},
+    "piv-object-face": {"TC_PIV_face_read", "TC_PIV_face_image_read"},
+    "twic-object-face": {"TC_PIV_face_read", "TC_PIV_face_image_read"},
     "piv-object-certificate-slot-read": {"TC_PIV_certificate_read"},
     "piv-object-certificate-sm-signer-read": {"TC_PIV_certificate_read"},
     "twic-object-certificate-read": {"TC_PIV_certificate_read"},
@@ -264,11 +269,12 @@ def main():
                     "tc_crc32_update",
                 }
                 required = set()
-                if selector != "piv-object-discovery-pin-reference":
+                biometric = selector.endswith(("-fingerprint", "-face"))
+                if selector != "piv-object-discovery-pin-reference" and not biometric:
                     required.add("tc_tlv_read_definite")
                 if selector == "twic-object-discovery":
                     required.add("tc_twic_aid_known")
-                if "discovery" not in selector:
+                if "discovery" not in selector and not biometric:
                     required.add("tc_tlv_reader_init")
                     if selector != "piv-object-bit-group":
                         required.add("tc_piv_container_contents")
@@ -277,6 +283,12 @@ def main():
                 if "certificate-" in selector and selector.endswith("-decode"):
                     required.update(("tc_gzip_decode", "tc_crc32_update"))
                 assert_symbols(selector, symbols & providers, required)
+                if selector in {"piv-object-printed", "twic-object-printed"}:
+                    text = {"tc_credential_month3", "tc_credential_day_month_year", "tc_x509_time_compare"}
+                    required_text = {"tc_credential_month3"}
+                    if selector == "twic-object-printed":
+                        required_text.add("tc_credential_day_month_year")
+                    assert_symbols(selector, symbols & text, required_text)
             if family == "x509_native":
                 engine = {"tc_pki_signature_oid_classify"}
                 assert_symbols(selector, symbols & engine, engine if selector.endswith("-message") else set())

@@ -23,6 +23,7 @@ pub fn read_text(relative: &str) -> Option<String> {
 /// Read comma-separated hexadecimal and decimal bytes shared with a C test.
 #[cfg(any(
     tc_cms_signed_data,
+    tc_capability = "piv-object-fingerprint",
     tc_capability = "x509-name-distinguished-read",
     tc_capability = "x509-name-equal",
     tc_capability = "x509-name-within"

@@ -11,7 +11,7 @@
 #include "piv_card_objects_internal.h"
 #include "piv_discovery_internal.h"
 #include "twic_card_check_internal.h"
-#include <tiny_crypto/piv_printed.h>
+#include "piv_printed_internal.h"
 #include <string.h>
 
 /* Record a signer result and the REVOCATION entry beside it: VALID passes
@@ -250,7 +250,7 @@ void tc_piv_check_printed(tc_piv_check_run* run)
   else {
     TC_PIV_printed printed;
     int current = 0;
-    TC_TLV_result status = TC_PIV_printed_read(object->encoded, TC_PIV_PRINTED_CONTAINER,
+    TC_TLV_result status = tc_piv_printed_read(object->encoded, TC_PIV_PRINTED_CONTAINER,
                                                TC_PIV_PRINTED_PROFILE_PIV, &printed);
     if (status == TC_TLV_OK)
       status = TC_PIV_printed_expiration_check(&printed, report->chuid.object.expiration,

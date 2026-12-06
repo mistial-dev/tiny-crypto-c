@@ -908,6 +908,41 @@
 #if TC_PIV_ENABLE_CERTIFICATE_GZIP && !TC_PIV_ENABLE_CERTIFICATE_DECODE
 #error "Private certificate GZIP support requires certificate decoding"
 #endif
+#ifndef TC_PIV_ENABLE_PRINTED
+#define TC_PIV_ENABLE_PRINTED TC_ENABLE_PIV_OBJECTS
+#endif
+#ifndef TC_PIV_ENABLE_TWIC_PRINTED
+#define TC_PIV_ENABLE_TWIC_PRINTED TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_PIV_ENABLE_FINGERPRINT
+#define TC_PIV_ENABLE_FINGERPRINT TC_ENABLE_PIV_OBJECTS
+#endif
+#ifndef TC_PIV_ENABLE_FACE
+#define TC_PIV_ENABLE_FACE TC_ENABLE_PIV_OBJECTS
+#endif
+#ifndef TC_PIV_ENABLE_TWIC_FACE
+#define TC_PIV_ENABLE_TWIC_FACE TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if (TC_PIV_ENABLE_PRINTED != 0 && TC_PIV_ENABLE_PRINTED != 1) ||                                  \
+    (TC_PIV_ENABLE_TWIC_PRINTED != 0 && TC_PIV_ENABLE_TWIC_PRINTED != 1) ||                        \
+    (TC_PIV_ENABLE_FINGERPRINT != 0 && TC_PIV_ENABLE_FINGERPRINT != 1) ||                          \
+    (TC_PIV_ENABLE_FACE != 0 && TC_PIV_ENABLE_FACE != 1) ||                                        \
+    (TC_PIV_ENABLE_TWIC_FACE != 0 && TC_PIV_ENABLE_TWIC_FACE != 1)
+#error "PIV printed and biometric reader switches must be 0 or 1"
+#endif
+#define TC_PIV_EXPOSE_PRINTED (TC_PIV_ENABLE_PRINTED || TC_PIV_ENABLE_TWIC_PRINTED)
+#define TC_PIV_NEEDS_PRINTED (TC_PIV_EXPOSE_PRINTED || TC_ENABLE_PIV_CARD_CHECK)
+#define TC_PIV_NEEDS_TWIC_PRINTED                                                                  \
+  (TC_PIV_NEEDS_PRINTED &&                                                                         \
+   (TC_PIV_ENABLE_TWIC_PRINTED || (TC_ENABLE_TWIC && TC_ENABLE_PIV_OBJECTS)))
+#define TC_PIV_NEEDS_FINGERPRINT (TC_PIV_ENABLE_FINGERPRINT || TC_ENABLE_CREDENTIAL)
+#define TC_PIV_EXPOSE_FACE (TC_PIV_ENABLE_FACE || TC_PIV_ENABLE_TWIC_FACE)
+#define TC_PIV_NEEDS_FACE (TC_PIV_EXPOSE_FACE || TC_ENABLE_CREDENTIAL)
+#define TC_PIV_NEEDS_TWIC_FACE                                                                     \
+  (TC_PIV_NEEDS_FACE && (TC_PIV_ENABLE_TWIC_FACE || (TC_ENABLE_TWIC && TC_ENABLE_PIV_OBJECTS)))
+#if TC_PIV_EXPOSE_PRINTED && !TC_ENABLE_TLV
+#error "Printed Information requires TLV"
+#endif
 #ifndef TC_ENABLE_CREDENTIAL
 #define TC_ENABLE_CREDENTIAL TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif

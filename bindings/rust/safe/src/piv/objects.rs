@@ -16,6 +16,11 @@ use tiny_crypto_c_sys as ffi;
 #[cfg(any(tc_piv_certificate_read, tc_piv_certificate_decode))]
 pub mod certificate;
 
+#[cfg(any(tc_piv_face, tc_capability = "piv-object-fingerprint"))]
+pub mod biometric;
+#[cfg(tc_piv_printed)]
+pub mod printed;
+
 #[cfg(any(tc_piv_discovery, tc_piv_discovery_pin))]
 mod discovery;
 #[cfg(any(tc_piv_discovery, tc_piv_discovery_pin))]
@@ -33,6 +38,7 @@ pub use chuid::{Chuid, ChuidProfile};
 /// Framing for a card object carried in a `53` template.
 #[cfg(any(
     tc_piv_chuid,
+    tc_piv_printed,
     tc_capability = "piv-object-ccc",
     tc_capability = "piv-object-key-history",
     tc_capability = "piv-object-pairing-code"

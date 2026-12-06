@@ -9,7 +9,6 @@
  * credential_signer.c. */
 #include <string.h>
 #include <tiny_crypto/credential.h>
-#include <tiny_crypto/piv_biometric.h>
 #include <tiny_crypto/piv_cms.h>
 
 #if TC_ENABLE_CREDENTIAL
@@ -17,6 +16,7 @@
 #include "pki_budget_internal.h"
 #include "credential_session_internal.h"
 #include "credential_policy_internal.h"
+#include "piv_biometric_internal.h"
 #include "piv_identifiers_internal.h"
 #include "twic_profile_internal.h"
 #include "x509_time_internal.h"
@@ -189,7 +189,7 @@ biometric_contents_check(const TC_PIV_biometric_validation_request* request,
   }
   if (request->format == TC_PIV_CBEFF_FINGERPRINT_TEMPLATE) {
     TC_PIV_fingerprint_record fingerprint;
-    parsed = TC_PIV_fingerprint_read(cbeff->record, &fingerprint);
+    parsed = tc_piv_fingerprint_read(cbeff->record, &fingerprint);
   } else {
     TC_PIV_face_record face;
     TC_PIV_face_profile face_profile = TC_PIV_FACE_PROFILE_PIV;
@@ -197,7 +197,7 @@ biometric_contents_check(const TC_PIV_biometric_validation_request* request,
     if (tc_twic_card_profile(request->profile))
       face_profile = TC_PIV_FACE_PROFILE_TWIC;
 #endif
-    parsed = TC_PIV_face_read(cbeff->record, face_profile, &face);
+    parsed = tc_piv_face_read(cbeff->record, face_profile, &face);
   }
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);

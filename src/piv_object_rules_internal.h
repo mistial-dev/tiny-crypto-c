@@ -5,7 +5,7 @@
 #define TC_PIV_OBJECT_RULES_INTERNAL_H_
 #include <tiny_crypto/piv_biometric.h>
 
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_FACE
 /* Lower bounds for an INCITS 385-2004 image block: expression (1 neutral,
  * at most 1 in every profile), image type (1 Full Frontal, at most 1) and
  * width in pixels. */

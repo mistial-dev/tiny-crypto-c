@@ -118,11 +118,15 @@
 #include <tiny_crypto/lds.h>
 #endif
 #if TC_ENABLE_PIV_OBJECTS
-#include <tiny_crypto/piv_biometric.h>
 #include <tiny_crypto/piv_card.h>
 #include <tiny_crypto/piv_cms.h>
-#include <tiny_crypto/piv_printed.h>
 #include <tiny_crypto/piv_security.h>
+#endif
+#if TC_PIV_ENABLE_FINGERPRINT || TC_PIV_EXPOSE_FACE
+#include <tiny_crypto/piv_biometric.h>
+#endif
+#if TC_PIV_EXPOSE_PRINTED || TC_ENABLE_PIV_OBJECTS
+#include <tiny_crypto/piv_printed.h>
 #endif
 #if TC_PIV_ENABLE_CERTIFICATE_READ || TC_PIV_EXPOSE_CERTIFICATE_DECODE
 #include <tiny_crypto/piv_certificate.h>

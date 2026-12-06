@@ -14,12 +14,14 @@
 int tc_twic_discovery_accept(TC_bytes aid, uint8_t policy, uint8_t preference);
 #endif
 
-#if TC_ENABLE_TWIC && TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_TWIC_PRINTED
 /* TWIC printed information (section 4.7.2): DDMMMYYYY expiration, an
  * 8-digit serial number, an 8-digit issuer starting 7099, both organization
  * lines, no FE, and at most 200 content bytes. */
 extern const tc_piv_printed_rules tc_twic_printed_rules;
+#endif
 
+#if TC_PIV_NEEDS_TWIC_FACE
 /* TWIC facial images (section 4.7.4). */
 extern const tc_piv_face_rules tc_twic_face_rules;
 #endif

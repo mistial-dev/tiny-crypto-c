@@ -413,6 +413,26 @@ switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_BIT_GROUP"]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_PAIRING_CODE"]
 
+[capabilities.piv-object-printed]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_PRINTED"]
+
+[capabilities.twic-object-printed]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_TWIC_PRINTED"]
+
+[capabilities.piv-object-fingerprint]
+cargo = false
+switches = ["TC_PIV_ENABLE_FINGERPRINT"]
+
+[capabilities.piv-object-face]
+cargo = false
+switches = ["TC_PIV_ENABLE_FACE"]
+
+[capabilities.twic-object-face]
+cargo = false
+switches = ["TC_PIV_ENABLE_TWIC_FACE"]
+
 [capabilities.piv-object-certificate-slot-read]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_CERTIFICATE_READ", "TC_PIV_ENABLE_CERTIFICATE_SLOT"]

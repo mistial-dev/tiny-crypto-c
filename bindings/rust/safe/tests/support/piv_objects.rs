@@ -3,12 +3,26 @@
 #[cfg(any(tc_piv_simple_objects, tc_piv_chuid, tc_piv_discovery))]
 use tiny_crypto_rust::Error;
 
+#[cfg(any(
+    tc_piv_simple_objects,
+    tc_piv_chuid,
+    tc_piv_discovery,
+    tc_piv_certificate_read,
+    tc_piv_certificate_decode,
+    tc_piv_face,
+    tc_capability = "piv-object-printed",
+    tc_capability = "piv-object-fingerprint"
+))]
 fn vector(relative: &str) -> Vec<u8> {
     let root = std::env::var_os("TINY_CRYPTO_VECTOR_ROOT")
         .expect("set TINY_CRYPTO_VECTOR_ROOT to the checkout's tests/vectors directory");
     let path = std::path::PathBuf::from(root).join(relative);
     std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
+
+#[cfg(any(tc_piv_printed, tc_piv_face, tc_capability = "piv-object-fingerprint"))]
+#[path = "piv_printed_biometric.rs"]
+mod printed_biometric;
 
 #[cfg(any(tc_piv_certificate_read, tc_piv_certificate_decode))]
 #[path = "piv_certificate.rs"]

@@ -295,8 +295,17 @@ fn main() {
     let certificate_decode = certificate_operations
         .clone()
         .any(|name| name.ends_with("-decode"));
-    let piv_object_reads =
-        piv_simple_objects || piv_chuid || discovery || certificate_read || certificate_decode;
+    let piv_printed = enabled("piv-object-printed") || enabled("twic-object-printed");
+    let piv_face = enabled("piv-object-face") || enabled("twic-object-face");
+    let piv_fingerprint = enabled("piv-object-fingerprint");
+    let piv_object_reads = piv_simple_objects
+        || piv_chuid
+        || discovery
+        || certificate_read
+        || certificate_decode
+        || piv_printed
+        || piv_face
+        || piv_fingerprint;
     let piv_objects = piv_object_reads || discovery_pin;
     for (condition, active) in [
         (
@@ -312,6 +321,8 @@ fn main() {
         ("tc_piv_objects", piv_objects),
         ("tc_piv_simple_objects", piv_simple_objects),
         ("tc_piv_object_reads", piv_object_reads),
+        ("tc_piv_printed", piv_printed),
+        ("tc_piv_face", piv_face),
         ("tc_piv_chuid", piv_chuid),
         ("tc_piv_chuid_signature", piv_chuid_signature),
         ("tc_piv_discovery", discovery),

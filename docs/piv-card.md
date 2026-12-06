@@ -190,11 +190,25 @@ also preserves a legacy Authentication Key Map when the object includes one.
 In CMake, enable `TINY_CRYPTO_ENABLE_PIV_CHUID` with the
 `TINY_CRYPTO_PIV_CHUID_ENABLE_*` profile switches you need.
 
-The Rust readers in `piv::objects::certificate` borrow the encoded certificate and any
-intermediate CVC or MSCUID fields. Use `piv-object-certificate-slot-read`,
-`piv-object-certificate-sm-signer-read`, or `twic-object-certificate-read` for the
-application that returned the data. The TWIC selector is for the TWIC application.
-Use the PIV slot selector for a certificate from a TWIC card's PIV application.
+Use `piv-object-printed` for PIV Printed Information and `twic-object-printed`
+for decrypted TWIC DFC109 contents. `printed::PrintedInformation` borrows the
+text fields and returns the expiration as a calendar date. Authenticate the
+card evidence before relying on those fields.
+
+Select `piv-object-fingerprint` for an INCITS 378 minutiae record, and
+`piv-object-face` or `twic-object-face` for the applicable INCITS 385 face
+profile. Use the TWIC profile for face records from a TWIC card's PIV
+application as well. Pass the record bytes from the CBEFF wrapper to the readers in
+`piv::objects::biometric`. The face reader checks every image block, and
+`FaceRecord::image` borrows an encoded JPEG or JPEG 2000 image. It rescans
+earlier blocks on each access. The application handles image decoding and
+biometric matching.
+
+The readers in `piv::objects::certificate` borrow the certificate and its
+optional intermediate CVC or MSCUID. Select `piv-object-certificate-slot-read`
+for a PIV key slot, including one on a TWIC card,
+`piv-object-certificate-sm-signer-read` for a PIV Secure Messaging signer, or
+`twic-object-certificate-read` for the TWIC application.
 
 Replace `-read` with `-decode` for a decoder that checks DER framing and handles
 GZIP. Supply a `gzip::Workspace`, work budget, and buffer for the decoded certificate.
