@@ -3,6 +3,7 @@
 #ifndef TC_PKI_CRL_REASON_INTERNAL_H_
 #define TC_PKI_CRL_REASON_INTERNAL_H_
 #include <tiny_crypto/der.h>
+#include "tlv_internal.h"
 #include "pki_internal.h"
 
 /* CRLReason values defined by RFC 5280 section 5.3.1 (7 is unassigned).
@@ -29,7 +30,7 @@ static inline TC_TLV_result tc_pki_crl_reason_read(TC_bytes encoded, unsigned* o
   TC_TLV_element element;
   if (!out)
     return TC_TLV_ARGUMENT;
-  TC_TLV_result result = TC_TLV_read(encoded, TC_TLV_DER, &limits, &element);
+  TC_TLV_result result = tc_tlv_read_definite(encoded, TC_TLV_DER, &limits, &element);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(&element, ENUMERATED_TAG) || element.encoded.length != encoded.length ||

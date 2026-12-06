@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_PIV_CHUID
 #include <tiny_crypto/piv_chuid.h>
 #include "internal.h"
@@ -148,11 +149,11 @@ static TC_TLV_result read_fields(TC_bytes contents, TC_PIV_CHUID_profile profile
   /* Signed content starts after an SP 800-73-4 Buffer Length element, which the
    * signature excludes (SP 800-73-4 Part 1 section 3.1.2). */
   const uint8_t* signed_start = contents.data;
-  TC_TLV_result result = TC_TLV_reader_init(&reader, contents, TC_TLV_ISO7816, &limits);
+  TC_TLV_result result = tc_tlv_reader_init(&reader, contents, TC_TLV_ISO7816, &limits);
   if (result != TC_TLV_OK)
     return result;
   /* CHUID tags identify opaque fields, even when their constructed bit is set. */
-  while ((result = TC_TLV_next(&reader, &element)) == TC_TLV_OK) {
+  while ((result = tc_tlv_next(&reader, &element)) == TC_TLV_OK) {
     const unsigned tag = element.header.tag[0];
     if (element.header.tag_length != 1 || !field_find(tag, profile_bit, &position))
       return TC_TLV_INVALID;

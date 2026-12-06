@@ -5,6 +5,7 @@
  * search over embedded and external sources. Embedded revocation
  * information is ignored by CMS validation. */
 #include <tiny_crypto/cms_validation.h>
+#include "tlv_internal.h"
 #include <tiny_crypto/piv_oid.h>
 #if TC_ENABLE_CMS_VALIDATION
 #include "cms_internal.h"
@@ -46,7 +47,7 @@ TC_TLV_result tc_cms_collection_init(TC_bytes embedded, unsigned tag, size_t max
   if (embedded.length)
     result = tc_pki_tree_open(embedded, tag, TC_TLV_BER, limits, tree, &parsed.embedded);
   else
-    result = TC_TLV_reader_init(&parsed.embedded, (TC_bytes){NULL, 0}, TC_TLV_DER, limits);
+    result = tc_tlv_reader_init(&parsed.embedded, (TC_bytes){NULL, 0}, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
     return result;
   parsed.remaining = max_records;

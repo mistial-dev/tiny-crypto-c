@@ -346,7 +346,7 @@ static TC_TLV_result anchor_policy_contains(TC_bytes set, const TC_TLV_limits* l
   *found = 0;
   if (!set.length)
     return TC_TLV_INVALID;
-  result = TC_TLV_reader_init(&reader, set, TC_TLV_DER, limits);
+  result = tc_tlv_reader_init(&reader, set, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
     return result;
   while ((result = anchor_policy_next(&reader, work, &oid)) == TC_TLV_OK) {
@@ -446,7 +446,7 @@ TC_TLV_result tc_x509_policy_graph_output(const tc_x509_policy_graph* graph,
     else {
       TC_TLV_reader reader;
       TC_bytes oid;
-      result = TC_TLV_reader_init(&reader, anchor_set, TC_TLV_DER, limits);
+      result = tc_tlv_reader_init(&reader, anchor_set, TC_TLV_DER, limits);
       if (result != TC_TLV_OK)
         return result;
       while ((result = anchor_policy_next(&reader, work, &oid)) == TC_TLV_OK) {
@@ -481,7 +481,7 @@ static TC_TLV_result qualifier_next(TC_TLV_reader* reader, TC_TLV_limits* budget
     return TC_TLV_END;
   if (!budget->max_elements)
     return TC_TLV_LIMIT;
-  result = TC_TLV_next(reader, element);
+  result = tc_tlv_next(reader, element);
   if (result == TC_TLV_OK)
     --budget->max_elements;
   return result;
@@ -493,7 +493,7 @@ static TC_TLV_result qualifier_contents(const TC_TLV_element* element, size_t de
     return TC_TLV_INVALID;
   if (depth > budget->max_depth)
     return TC_TLV_LIMIT;
-  return TC_TLV_reader_init(reader, element->value, TC_TLV_DER, budget);
+  return tc_tlv_reader_init(reader, element->value, TC_TLV_DER, budget);
 }
 static TC_TLV_result display_text(const TC_TLV_element* element, size_t* work)
 {
@@ -521,7 +521,7 @@ static TC_TLV_result user_notice(TC_bytes encoded, const TC_TLV_limits* limits, 
   TC_TLV_limits budget = *limits;
   TC_TLV_reader outer, notice, reference, numbers;
   TC_TLV_element element;
-  TC_TLV_result result = TC_TLV_reader_init(&outer, encoded, TC_TLV_DER, limits);
+  TC_TLV_result result = tc_tlv_reader_init(&outer, encoded, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
     return result;
   result = qualifier_next(&outer, &budget, work, &element);
@@ -606,7 +606,7 @@ TC_TLV_result tc_x509_policy_qualifiers_check(const TC_X509_policy* policy, int 
       TC_TLV_element element;
       size_t offset = 0;
       uint32_t point;
-      result = TC_TLV_reader_init(&value, qualifier.value, TC_TLV_DER, limits);
+      result = tc_tlv_reader_init(&value, qualifier.value, TC_TLV_DER, limits);
       if (result != TC_TLV_OK)
         return result;
       result = tc_pki_next(&value, 0x16, &element);

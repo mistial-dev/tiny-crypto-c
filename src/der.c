@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_DER
 #include <tiny_crypto/der.h>
 #include "der_bits_internal.h"
@@ -24,7 +25,7 @@ static TC_TLV_result value(TC_bytes encoded, uint8_t tag, TC_bytes* out)
 {
   TC_TLV_limits limits = {SIZE_MAX, SIZE_MAX, 1, 1};
   TC_TLV_element e;
-  TC_TLV_result result = TC_TLV_read(encoded, TC_TLV_DER, &limits, &e);
+  TC_TLV_result result = tc_tlv_read_definite(encoded, TC_TLV_DER, &limits, &e);
   /* Input is the complete encoding, so a truncated object is malformed. With
    * unbounded limits, LIMIT reports a tag or length field wider than this
    * build parses, which no complete in-memory encoding needs. */
@@ -188,11 +189,11 @@ static TC_TLV_result sequence_fields(TC_bytes encoded, TC_bytes* fields, size_t 
   TC_TLV_result result = TC_DER_sequence(encoded, &contents);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_reader_init(&reader, contents, TC_TLV_DER, &limits);
+  result = tc_tlv_reader_init(&reader, contents, TC_TLV_DER, &limits);
   if (result != TC_TLV_OK)
     return result;
   for (size_t i = 0; i < maximum; ++i) {
-    result = TC_TLV_next(&reader, &element);
+    result = tc_tlv_next(&reader, &element);
     if (result == TC_TLV_END && i >= minimum) {
       for (; i < maximum; ++i)
         fields[i] = (TC_bytes){NULL, 0};
@@ -203,7 +204,7 @@ static TC_TLV_result sequence_fields(TC_bytes encoded, TC_bytes* fields, size_t 
       return TC_TLV_INVALID;
     fields[i] = element.encoded;
   }
-  return TC_TLV_next(&reader, &element) == TC_TLV_END ? TC_TLV_OK : TC_TLV_INVALID;
+  return tc_tlv_next(&reader, &element) == TC_TLV_END ? TC_TLV_OK : TC_TLV_INVALID;
 }
 
 static TC_TLV_result pair(TC_bytes encoded, TC_bytes fields[2], int optional_second)

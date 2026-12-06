@@ -131,7 +131,7 @@ TC_TLV_result tc_tlv_header_parse(const uint8_t* data, size_t length, TC_TLV_pro
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_TLV_header_read(TC_bytes input, TC_TLV_profile profile,
+TC_TLV_result tc_tlv_read_header(TC_bytes input, TC_TLV_profile profile,
                                  const TC_TLV_limits* limits, TC_TLV_header* out)
 {
   TC_TLV_result result = tc_tlv_config(profile, limits);
@@ -144,14 +144,14 @@ TC_TLV_result TC_TLV_header_read(TC_bytes input, TC_TLV_profile profile,
   return tc_tlv_header_parse(input.data, input.length, profile, limits->max_value, out);
 }
 
-TC_TLV_result TC_TLV_read(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
-                          TC_TLV_element* out)
+TC_TLV_result tc_tlv_read_definite(TC_bytes input, TC_TLV_profile profile,
+                                   const TC_TLV_limits* limits, TC_TLV_element* out)
 {
   TC_TLV_element e;
   TC_TLV_result result;
   if (!out)
     return TC_TLV_ARGUMENT;
-  result = TC_TLV_header_read(input, profile, limits, &e.header);
+  result = tc_tlv_read_header(input, profile, limits, &e.header);
   if (result != TC_TLV_OK)
     return result;
   if (e.header.indefinite)
@@ -168,7 +168,7 @@ TC_TLV_result TC_TLV_read(TC_bytes input, TC_TLV_profile profile, const TC_TLV_l
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_TLV_reader_init(TC_TLV_reader* reader, TC_bytes input, TC_TLV_profile profile,
+TC_TLV_result tc_tlv_reader_init(TC_TLV_reader* reader, TC_bytes input, TC_TLV_profile profile,
                                  const TC_TLV_limits* limits)
 {
   TC_TLV_reader r;
@@ -190,7 +190,7 @@ TC_TLV_result TC_TLV_reader_init(TC_TLV_reader* reader, TC_bytes input, TC_TLV_p
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_TLV_reader_child(TC_TLV_reader* child, const TC_TLV_reader* parent,
+TC_TLV_result tc_tlv_reader_child(TC_TLV_reader* child, const TC_TLV_reader* parent,
                                   const TC_TLV_element* element)
 {
   TC_TLV_reader r;
@@ -218,7 +218,7 @@ TC_TLV_result TC_TLV_reader_child(TC_TLV_reader* child, const TC_TLV_reader* par
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_TLV_next(TC_TLV_reader* reader, TC_TLV_element* out)
+TC_TLV_result tc_tlv_next(TC_TLV_reader* reader, TC_TLV_element* out)
 {
   TC_TLV_element e;
   TC_TLV_result result;
@@ -237,8 +237,8 @@ TC_TLV_result TC_TLV_next(TC_TLV_reader* reader, TC_TLV_element* out)
   }
   if (reader->elements >= reader->limits.max_elements)
     return TC_TLV_LIMIT;
-  result = TC_TLV_read((TC_bytes){reader->input.data + p, reader->input.length - p},
-                       reader->profile, &reader->limits, &e);
+  result = tc_tlv_read_definite((TC_bytes){reader->input.data + p, reader->input.length - p},
+                                reader->profile, &reader->limits, &e);
   /* A child template is a complete value, so a truncated element is malformed. */
   if (result == TC_TLV_MORE && !reader->root)
     return TC_TLV_INVALID;
@@ -249,5 +249,34 @@ TC_TLV_result TC_TLV_next(TC_TLV_reader* reader, TC_TLV_element* out)
   ++reader->elements;
   *out = e;
   return TC_TLV_OK;
+}
+
+TC_TLV_result TC_TLV_header_read(TC_bytes input, TC_TLV_profile profile,
+                                 const TC_TLV_limits* limits, TC_TLV_header* out)
+{
+  return tc_tlv_read_header(input, profile, limits, out);
+}
+
+TC_TLV_result TC_TLV_read(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
+                          TC_TLV_element* out)
+{
+  return tc_tlv_read_definite(input, profile, limits, out);
+}
+
+TC_TLV_result TC_TLV_reader_init(TC_TLV_reader* reader, TC_bytes input, TC_TLV_profile profile,
+                                 const TC_TLV_limits* limits)
+{
+  return tc_tlv_reader_init(reader, input, profile, limits);
+}
+
+TC_TLV_result TC_TLV_reader_child(TC_TLV_reader* child, const TC_TLV_reader* parent,
+                                  const TC_TLV_element* element)
+{
+  return tc_tlv_reader_child(child, parent, element);
+}
+
+TC_TLV_result TC_TLV_next(TC_TLV_reader* reader, TC_TLV_element* out)
+{
+  return tc_tlv_next(reader, out);
 }
 #endif

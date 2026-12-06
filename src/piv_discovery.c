@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Discovery Object reader. */
 #include <tiny_crypto/piv_discovery.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_PIV_OBJECTS
 #include "internal.h"
 #include "piv_aid_internal.h"
@@ -61,7 +62,7 @@ TC_TLV_result TC_PIV_discovery_read(TC_bytes encoded, TC_PIV_discovery_profile p
     return TC_TLV_INVALID;
   /* The outer read reports truncation as MORE. A longer object is INVALID. */
   TC_TLV_element element;
-  TC_TLV_result result = TC_TLV_read(encoded, TC_TLV_ISO7816, &limits, &element);
+  TC_TLV_result result = tc_tlv_read_definite(encoded, TC_TLV_ISO7816, &limits, &element);
   if (result == TC_TLV_LIMIT)
     return TC_TLV_INVALID;
   if (result != TC_TLV_OK)

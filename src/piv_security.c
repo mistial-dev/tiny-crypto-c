@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_PIV_OBJECTS
 #include <tiny_crypto/piv_security.h>
 #include <tiny_crypto/lds.h>
@@ -57,12 +58,12 @@ TC_TLV_result TC_PIV_security_read(TC_bytes encoded, TC_PIV_security_encoding en
     if (result != TC_TLV_OK)
       return result;
   }
-  result = TC_TLV_reader_init(&reader, encoded, TC_TLV_ISO7816, &limits);
+  result = tc_tlv_reader_init(&reader, encoded, TC_TLV_ISO7816, &limits);
   if (result != TC_TLV_OK)
     return result;
   /* These tags carry opaque values despite their ASN.1 constructed bits. */
   for (size_t i = 0; i < FIELD_COUNT; ++i) {
-    result = TC_TLV_next(&reader, &field);
+    result = tc_tlv_next(&reader, &field);
     if (result != TC_TLV_OK)
       return result == TC_TLV_END ? TC_TLV_INVALID : result;
     if (field.header.tag_length != 1 || field.header.tag[0] != tags[i])

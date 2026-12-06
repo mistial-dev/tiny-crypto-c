@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/lds.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS
 #include "credential_text_internal.h"
 #include "pki_reader_internal.h"
@@ -112,7 +113,7 @@ TC_TLV_result TC_LDS_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_
   if (result != TC_TLV_OK)
     return result;
   parsed.hashes = field.encoded;
-  result = TC_TLV_reader_init(&groups, field.value, TC_TLV_DER, limits);
+  result = tc_tlv_reader_init(&groups, field.value, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
     return result;
   result = lds_hashes(&groups, &tree, info.digest_length, 0, &parsed.groups, NULL);
@@ -123,7 +124,7 @@ TC_TLV_result TC_LDS_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_
     result = tc_pki_tree_field(&fields, 0x30, &tree, &field);
     if (result != TC_TLV_OK)
       return result;
-    result = TC_TLV_reader_init(&versions, field.value, TC_TLV_DER, limits);
+    result = tc_tlv_reader_init(&versions, field.value, TC_TLV_DER, limits);
     if (result != TC_TLV_OK)
       return result;
     result = lds_version_string(&versions, &tree, 4, &parsed.lds_version);

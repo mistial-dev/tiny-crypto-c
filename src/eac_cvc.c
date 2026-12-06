@@ -14,7 +14,7 @@ static const TC_TLV_limits unbounded = {SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX};
 static TC_TLV_result eac_outer(TC_bytes encoded, const TC_TLV_limits* limits, unsigned tag,
                                TC_TLV_element* element)
 {
-  TC_TLV_result result = TC_TLV_read(encoded, TC_TLV_DER, limits, element);
+  TC_TLV_result result = tc_tlv_read_definite(encoded, TC_TLV_DER, limits, element);
   if (result == TC_TLV_MORE)
     return TC_TLV_INVALID;
   if (result != TC_TLV_OK)
@@ -25,7 +25,7 @@ static TC_TLV_result eac_outer(TC_bytes encoded, const TC_TLV_limits* limits, un
 }
 static TC_TLV_result eac_open(TC_bytes span, TC_TLV_reader* reader)
 {
-  return TC_TLV_reader_init(reader, span, TC_TLV_DER, &unbounded);
+  return tc_tlv_reader_init(reader, span, TC_TLV_DER, &unbounded);
 }
 static int eac_field(TC_TLV_reader* reader, unsigned tag, TC_TLV_element* element)
 {
@@ -74,7 +74,7 @@ static TC_TLV_result key_contents(TC_bytes contents, int standalone, TC_EAC_CVC_
     static const unsigned hashes[] = {160, 224, 256, 384, 512};
     key.algorithm = usage == 2 ? TC_EAC_ECDSA : TC_EAC_ECDH;
     key.hash_bits = hashes[id - 1];
-    if (TC_TLV_next(&reader, &element) != TC_TLV_OK)
+    if (tc_tlv_next(&reader, &element) != TC_TLV_OK)
       return TC_TLV_INVALID;
     if (tc_tlv_tag_is(&element, 0x81)) {
       key.has_domain = 1;
@@ -95,7 +95,7 @@ static TC_TLV_result key_contents(TC_bytes contents, int standalone, TC_EAC_CVC_
       if (!eac_field(&reader, 0x85, &element) || !uint_value(element.value, 0))
         return TC_TLV_INVALID;
       key.order = element.value;
-      if (TC_TLV_next(&reader, &element) != TC_TLV_OK)
+      if (tc_tlv_next(&reader, &element) != TC_TLV_OK)
         return TC_TLV_INVALID;
     }
     if (!tc_tlv_tag_is(&element, 0x86))
@@ -175,14 +175,14 @@ TC_TLV_result TC_EAC_CVC_extensions_init(TC_TLV_reader* reader, TC_bytes encoded
   TC_TLV_element element;
   TC_TLV_result result;
   if (!encoded.data && !encoded.length)
-    return TC_TLV_reader_init(reader, encoded, TC_TLV_DER, limits);
-  result = TC_TLV_read(encoded, TC_TLV_DER, limits, &element);
+    return tc_tlv_reader_init(reader, encoded, TC_TLV_DER, limits);
+  result = tc_tlv_read_definite(encoded, TC_TLV_DER, limits, &element);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(&element, 0x65) || element.encoded.length != encoded.length ||
       !element.value.length)
     return TC_TLV_INVALID;
-  return TC_TLV_reader_init(reader, element.value, TC_TLV_DER, limits);
+  return tc_tlv_reader_init(reader, element.value, TC_TLV_DER, limits);
 }
 TC_TLV_result TC_EAC_CVC_extension_next(TC_TLV_reader* reader, TC_EAC_CVC_extension* out)
 {
@@ -193,12 +193,12 @@ TC_TLV_result TC_EAC_CVC_extension_next(TC_TLV_reader* reader, TC_EAC_CVC_extens
   if (!reader || !out)
     return TC_TLV_ARGUMENT;
   next = *reader;
-  result = TC_TLV_next(&next, &element);
+  result = tc_tlv_next(&next, &element);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(&element, 0x73))
     return TC_TLV_INVALID;
-  result = TC_TLV_reader_init(&inner, element.value, TC_TLV_DER, &next.limits);
+  result = tc_tlv_reader_init(&inner, element.value, TC_TLV_DER, &next.limits);
   if (result != TC_TLV_OK)
     return result;
   inner.elements = next.elements;
@@ -212,7 +212,7 @@ TC_TLV_result TC_EAC_CVC_extension_next(TC_TLV_reader* reader, TC_EAC_CVC_extens
   extension.fields.length = inner.input.length - inner.offset;
   if (!extension.fields.length)
     return TC_TLV_INVALID;
-  while ((result = TC_TLV_next(&inner, &element)) == TC_TLV_OK)
+  while ((result = tc_tlv_next(&inner, &element)) == TC_TLV_OK)
     if (element.header.tag_class != 2)
       return TC_TLV_INVALID;
   if (result != TC_TLV_END)

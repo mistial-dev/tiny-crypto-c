@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/piv_certificate.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_PIV_OBJECTS
 #include "internal.h"
 #include "pki_internal.h"
@@ -44,7 +45,7 @@ static TC_TLV_result read_container(TC_bytes input, const tc_piv_certificate_rul
   TC_TLV_result result = tc_piv_container_contents(input, &limits, &contents);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_reader_init(&reader, contents, TC_TLV_ISO7816, &limits);
+  result = tc_tlv_reader_init(&reader, contents, TC_TLV_ISO7816, &limits);
   if (result != TC_TLV_OK)
     return result;
   result = tc_pki_next(&reader, CERTIFICATE_TAG, &element);
@@ -65,7 +66,7 @@ static TC_TLV_result read_container(TC_bytes input, const tc_piv_certificate_rul
   out->compression = element.value.data[0] ? TC_PIV_CERTIFICATE_GZIP : TC_PIV_CERTIFICATE_PLAIN;
   if (rules->end_optional && tc_pki_end(&reader))
     return TC_TLV_OK;
-  result = TC_TLV_next(&reader, &element);
+  result = tc_tlv_next(&reader, &element);
   if (result != TC_TLV_OK)
     return result;
   if (rules->intermediate_cvc && tc_tlv_tag_is(&element, INTERMEDIATE_TAG)) {
@@ -74,7 +75,7 @@ static TC_TLV_result read_container(TC_bytes input, const tc_piv_certificate_rul
     if (element.value.length > INTERMEDIATE_MAX)
       return TC_TLV_LIMIT;
     out->intermediate_cvc = element.encoded;
-    result = TC_TLV_next(&reader, &element);
+    result = tc_tlv_next(&reader, &element);
     if (result != TC_TLV_OK)
       return result;
   }
@@ -83,7 +84,7 @@ static TC_TLV_result read_container(TC_bytes input, const tc_piv_certificate_rul
     if (!element.value.length || element.value.length > MSCUID_MAX)
       return TC_TLV_INVALID;
     out->mscuid = element.value;
-    result = TC_TLV_next(&reader, &element);
+    result = tc_tlv_next(&reader, &element);
     if (result != TC_TLV_OK)
       return result;
   }

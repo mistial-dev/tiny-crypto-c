@@ -265,7 +265,7 @@ TC_TLV_result tc_tlv_read_tree(TC_bytes input, TC_TLV_profile profile, const TC_
   TC_TLV_result result;
   if (!out)
     return TC_TLV_ARGUMENT;
-  result = TC_TLV_header_read(input, profile, limits, &element.header);
+  result = tc_tlv_read_header(input, profile, limits, &element.header);
   if (result != TC_TLV_OK)
     return result;
   result = initialize(&s, profile, limits, frames);

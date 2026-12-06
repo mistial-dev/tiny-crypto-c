@@ -5,6 +5,7 @@
  * digests, the biometric objects, the printed expiration and the Discovery
  * Object consistency. */
 #include <tiny_crypto/piv_card_check.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_PIV_CARD_CHECK
 #include "piv_card_check_internal.h"
 #include "twic_card_check_internal.h"
@@ -167,7 +168,7 @@ TC_TLV_result tc_piv_check_biometric_value(TC_bytes value, const TC_TLV_limits* 
                                            TC_bytes* out)
 {
   TC_TLV_element element;
-  TC_TLV_result status = TC_TLV_read(value, TC_TLV_ISO7816, limits, &element);
+  TC_TLV_result status = tc_tlv_read_definite(value, TC_TLV_ISO7816, limits, &element);
   if (status != TC_TLV_OK)
     return status;
   if (element.header.tag_length != 1 || element.header.tag[0] != 0xbc || !element.value.length)

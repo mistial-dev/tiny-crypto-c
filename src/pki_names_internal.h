@@ -3,6 +3,7 @@
 #ifndef TC_PKI_NAMES_INTERNAL_H_
 #define TC_PKI_NAMES_INTERNAL_H_
 #include "pki_tree_internal.h"
+#include "tlv_internal.h"
 
 /* GeneralNames contents, also used by IMPLICIT authorityCertIssuer.
  * Input and writable ranges must be disjoint. */
@@ -46,7 +47,7 @@ static inline TC_TLV_result tc_pki_rdn_contents_check(TC_bytes contents,
   TC_TLV_result result;
   if (!tree || !tree->work)
     return TC_TLV_ARGUMENT;
-  result = TC_TLV_reader_init(&attributes, contents, TC_TLV_DER, limits);
+  result = tc_tlv_reader_init(&attributes, contents, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
     return result;
   check = attributes;

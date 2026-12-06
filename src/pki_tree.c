@@ -72,7 +72,7 @@ TC_TLV_result tc_pki_tree_open(TC_bytes input, unsigned tag, TC_TLV_profile prof
   if (!tc_tlv_tag_is(&outer, tag) || !outer.header.constructed ||
       outer.encoded.length != input.length)
     return TC_TLV_INVALID;
-  return TC_TLV_reader_init(out, outer.value, profile, limits);
+  return tc_tlv_reader_init(out, outer.value, profile, limits);
 }
 
 TC_TLV_result tc_pki_tree_oid_value(TC_bytes input, unsigned tag, TC_TLV_profile profile,

@@ -21,6 +21,17 @@ TC_TLV_result tc_tlv_header_parse(const uint8_t* data, size_t length, TC_TLV_pro
 TC_TLV_result tc_tlv_config(TC_TLV_profile profile, const TC_TLV_limits* limits);
 int tc_tlv_padding(TC_TLV_profile profile, uint8_t byte);
 
+/* Validated header, element and sibling access shared by typed parsers. */
+TC_TLV_result tc_tlv_read_header(TC_bytes input, TC_TLV_profile profile,
+                                 const TC_TLV_limits* limits, TC_TLV_header* out);
+TC_TLV_result tc_tlv_read_definite(TC_bytes input, TC_TLV_profile profile,
+                                   const TC_TLV_limits* limits, TC_TLV_element* out);
+TC_TLV_result tc_tlv_reader_init(TC_TLV_reader* reader, TC_bytes input, TC_TLV_profile profile,
+                                 const TC_TLV_limits* limits);
+TC_TLV_result tc_tlv_reader_child(TC_TLV_reader* child, const TC_TLV_reader* parent,
+                                  const TC_TLV_element* element);
+TC_TLV_result tc_tlv_next(TC_TLV_reader* reader, TC_TLV_element* out);
+
 /* Whole-tree parsing for the public TLV API and typed object readers. */
 TC_TLV_result tc_tlv_walk(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
                           TC_TLV_frames frames, TC_TLV_visit visit, void* user);

@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_X509
 #include <tiny_crypto/x509.h>
 #include "internal.h"
@@ -19,7 +20,7 @@ TC_TLV_result TC_X509_subject_key_identifier_read(TC_bytes value, const TC_TLV_l
   TC_TLV_result result;
   if (!out || !limits)
     return TC_TLV_ARGUMENT;
-  result = TC_TLV_read(value, TC_TLV_DER, limits, &element);
+  result = tc_tlv_read_definite(value, TC_TLV_DER, limits, &element);
   if (result == TC_TLV_MORE)
     return TC_TLV_INVALID;
   if (result != TC_TLV_OK)
@@ -48,7 +49,7 @@ TC_TLV_result TC_X509_authority_key_identifier_read(TC_bytes value, const TC_TLV
   result = tc_pki_value_open(&reader, value, 0x30, limits, 1);
   if (result != TC_TLV_OK)
     return result;
-  while ((result = TC_TLV_next(&reader, &element)) == TC_TLV_OK) {
+  while ((result = tc_tlv_next(&reader, &element)) == TC_TLV_OK) {
     size_t field;
     if (tc_pki_context_order(&element, key_id_tags, sizeof key_id_tags, &previous, &field) !=
         TC_TLV_OK)
@@ -80,7 +81,7 @@ TC_TLV_result TC_X509_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
                                       const TC_TLV_limits* limits)
 {
   if (!encoded.data && !encoded.length)
-    return TC_TLV_reader_init(reader, (TC_bytes){NULL, 0}, TC_TLV_DER, limits);
+    return tc_tlv_reader_init(reader, (TC_bytes){NULL, 0}, TC_TLV_DER, limits);
   return tc_pki_value_open(reader, encoded, 0x30, limits, 0);
 }
 
@@ -104,7 +105,7 @@ TC_TLV_result TC_X509_name_constraints_read(TC_bytes value, const TC_TLV_limits*
   result = tc_pki_value_open(&reader, value, 0x30, limits, 0);
   if (result != TC_TLV_OK)
     return result;
-  while ((result = TC_TLV_next(&reader, &element)) == TC_TLV_OK) {
+  while ((result = tc_tlv_next(&reader, &element)) == TC_TLV_OK) {
     size_t index;
     if (tc_pki_context_order(&element, subtree_tags, sizeof subtree_tags, &previous, &index) !=
             TC_TLV_OK ||
@@ -128,7 +129,7 @@ static TC_TLV_result next_sequence(const TC_TLV_reader* reader, TC_TLV_reader* n
 {
   TC_TLV_result result;
   *next = *reader;
-  result = TC_TLV_next(next, element);
+  result = tc_tlv_next(next, element);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(element, 0x30) || !element->header.constructed)
@@ -139,7 +140,7 @@ static TC_TLV_result next_sequence(const TC_TLV_reader* reader, TC_TLV_reader* n
 /* Read a required field inside a complete SEQUENCE. */
 static TC_TLV_result required_field(TC_TLV_reader* fields, TC_TLV_element* element)
 {
-  TC_TLV_result result = TC_TLV_next(fields, element);
+  TC_TLV_result result = tc_tlv_next(fields, element);
   return result == TC_TLV_END ? TC_TLV_INVALID : result;
 }
 
@@ -251,7 +252,7 @@ TC_TLV_result tc_x509_policy_information_next(TC_TLV_reader* reader, TC_X509_pol
   result = TC_DER_oid(element.encoded, &policy.oid);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_next(&fields, &element);
+  result = tc_tlv_next(&fields, &element);
   if (result == TC_TLV_OK) {
     /* policyQualifiers SEQUENCE SIZE (1..MAX) OF PolicyQualifierInfo. */
     if (!tc_tlv_tag_is(&element, 0x30) || !element.header.constructed || !element.value.length ||
@@ -350,11 +351,11 @@ TC_TLV_result TC_X509_basic_constraints_read(TC_bytes value, const TC_TLV_limits
   result = tc_pki_value_open(&reader, value, 0x30, limits, 1);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_next(&reader, &element);
+  result = tc_tlv_next(&reader, &element);
   if (result == TC_TLV_OK && tc_tlv_tag_is(&element, 1)) {
     if (TC_DER_boolean(element.encoded, &constraints.ca) != TC_TLV_OK || !constraints.ca)
       return TC_TLV_INVALID;
-    result = TC_TLV_next(&reader, &element);
+    result = tc_tlv_next(&reader, &element);
   }
   if (result == TC_TLV_OK) {
     if (!constraints.ca)
@@ -363,7 +364,7 @@ TC_TLV_result TC_X509_basic_constraints_read(TC_bytes value, const TC_TLV_limits
     if (result != TC_TLV_OK)
       return result;
     constraints.has_path_length = 1;
-    result = TC_TLV_next(&reader, &element);
+    result = tc_tlv_next(&reader, &element);
   }
   if (result != TC_TLV_END)
     return result == TC_TLV_OK ? TC_TLV_INVALID : result;
@@ -380,7 +381,7 @@ TC_TLV_result TC_X509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits
   unsigned unused;
   if (!out || !limits)
     return TC_TLV_ARGUMENT;
-  result = TC_TLV_read(value, TC_TLV_DER, limits, &element);
+  result = tc_tlv_read_definite(value, TC_TLV_DER, limits, &element);
   if (result == TC_TLV_MORE)
     return TC_TLV_INVALID;
   if (result != TC_TLV_OK)
@@ -416,7 +417,7 @@ TC_TLV_result TC_X509_extended_key_usage_read(TC_bytes value, const TC_TLV_limit
   if (result != TC_TLV_OK)
     return result;
   start = reader;
-  while ((result = TC_TLV_next(&reader, &element)) == TC_TLV_OK) {
+  while ((result = tc_tlv_next(&reader, &element)) == TC_TLV_OK) {
     result = TC_DER_oid(element.encoded, &oid);
     if (result != TC_TLV_OK)
       return result;
@@ -428,7 +429,7 @@ TC_TLV_result TC_X509_extended_key_usage_read(TC_bytes value, const TC_TLV_limit
     return result;
   /* Validate first so a malformed final OID leaves the caller's array intact. */
   for (i = 0; i < found; ++i) {
-    (void)TC_TLV_next(&start, &element); /* The first pass accepted each element. */
+    (void)tc_tlv_next(&start, &element); /* The first pass accepted each element. */
     oids[i] = element.value;
   }
   *count = found;
@@ -451,7 +452,7 @@ TC_TLV_result TC_X509_policy_constraints_read(TC_bytes value, const TC_TLV_limit
   result = tc_pki_value_open(&reader, value, 0x30, limits, 0);
   if (result != TC_TLV_OK)
     return result;
-  while ((result = TC_TLV_next(&reader, &element)) == TC_TLV_OK) {
+  while ((result = tc_tlv_next(&reader, &element)) == TC_TLV_OK) {
     size_t index;
     uint32_t count;
     if (tc_pki_context_order(&element, skip_tags, sizeof skip_tags, &previous, &index) != TC_TLV_OK)

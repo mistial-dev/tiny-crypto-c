@@ -44,13 +44,13 @@ static TC_TLV_result sequence(TC_bytes encoded, const TC_TLV_limits* limits, TC_
   TC_bytes contents;
   if (TC_DER_sequence(encoded, &contents) != TC_TLV_OK)
     return TC_TLV_INVALID;
-  return TC_TLV_reader_init(reader, contents, TC_TLV_DER, limits);
+  return tc_tlv_reader_init(reader, contents, TC_TLV_DER, limits);
 }
 
 static TC_TLV_result contents_reader(TC_bytes contents, const TC_TLV_limits* limits,
                                      TC_TLV_reader* reader)
 {
-  return TC_TLV_reader_init(reader, contents, TC_TLV_DER, limits);
+  return tc_tlv_reader_init(reader, contents, TC_TLV_DER, limits);
 }
 
 static int oid_is(TC_bytes oid, const uint8_t* expected, size_t length)
@@ -152,7 +152,7 @@ static TC_TLV_result ocsp_extension(void* context, const TC_X509_extension* exte
   if (!oid_is(extension->oid, nonce_oid, sizeof nonce_oid))
     return extension->critical ? TC_TLV_UNSUPPORTED : TC_TLV_OK;
   if (!state->allow_nonce || extension->critical ||
-      TC_TLV_read(extension->value, TC_TLV_DER, state->limits, &value) != TC_TLV_OK ||
+      tc_tlv_read_definite(extension->value, TC_TLV_DER, state->limits, &value) != TC_TLV_OK ||
       !tc_tlv_tag_is(&value, 4) || value.encoded.length != extension->value.length ||
       !value.value.length || value.value.length > 128)
     return TC_TLV_INVALID;
@@ -214,7 +214,7 @@ static TC_TLV_result single_response(TC_bytes encoded, const TC_X509_certificate
   status = cert_id_matches(field.encoded, certificate, request, work, &matched);
   if (status != TC_TLV_OK)
     return status;
-  if (TC_TLV_next(&reader, &field) != TC_TLV_OK || field.header.tag_length != 1)
+  if (tc_tlv_next(&reader, &field) != TC_TLV_OK || field.header.tag_length != 1)
     return TC_TLV_INVALID;
   switch (field.header.tag[0]) {
   case 0x80:
@@ -242,7 +242,7 @@ static TC_TLV_result single_response(TC_bytes encoded, const TC_X509_certificate
   if (!tc_pki_end(&reader)) {
     TC_TLV_reader date;
     TC_TLV_reader probe = reader;
-    if (TC_TLV_next(&probe, &field) != TC_TLV_OK)
+    if (tc_tlv_next(&probe, &field) != TC_TLV_OK)
       return TC_TLV_INVALID;
     if (tc_tlv_tag_is(&field, 0xa0)) {
       reader = probe;
@@ -289,7 +289,7 @@ static TC_TLV_result response_data(TC_bytes encoded, const TC_X509_certificate* 
   if (status != TC_TLV_OK)
     return status;
   TC_TLV_reader probe = reader;
-  if (TC_TLV_next(&probe, &field) != TC_TLV_OK)
+  if (tc_tlv_next(&probe, &field) != TC_TLV_OK)
     return TC_TLV_INVALID;
   if (tc_tlv_tag_is(&field, 0xa0)) {
     TC_TLV_reader version;
@@ -297,7 +297,7 @@ static TC_TLV_result response_data(TC_bytes encoded, const TC_X509_certificate* 
         tc_pki_field(&version, 2, &field) != TC_TLV_OK || !tc_pki_end(&version) ||
         field.value.length != 1 || field.value.data[0] != 0)
       return TC_TLV_UNSUPPORTED;
-    if (TC_TLV_next(&probe, &field) != TC_TLV_OK)
+    if (tc_tlv_next(&probe, &field) != TC_TLV_OK)
       return TC_TLV_INVALID;
   }
   reader = probe;
@@ -327,7 +327,7 @@ static TC_TLV_result response_data(TC_bytes encoded, const TC_X509_certificate* 
       contents_reader(field.value, request->parsing, &responses) != TC_TLV_OK)
     return TC_TLV_INVALID;
   size_t count = 0;
-  while ((status = TC_TLV_next(&responses, &field)) == TC_TLV_OK) {
+  while ((status = tc_tlv_next(&responses, &field)) == TC_TLV_OK) {
     if (++count > request->max_responses)
       return TC_TLV_LIMIT;
     if (!tc_tlv_tag_is(&field, 0x30))
@@ -616,7 +616,7 @@ static TC_TLV_result authorize_response(ocsp_response* response,
     status = contents_reader(response->embedded, request->parsing, &embedded);
     if (status != TC_TLV_OK)
       return status;
-    while (!search.certificate.data && (status = TC_TLV_next(&embedded, &element)) == TC_TLV_OK) {
+    while (!search.certificate.data && (status = tc_tlv_next(&embedded, &element)) == TC_TLV_OK) {
       if (!tc_tlv_tag_is(&element, 0x30))
         return TC_TLV_INVALID;
       status = try_candidate(element.encoded, response, request, above, workspace, work, &search);

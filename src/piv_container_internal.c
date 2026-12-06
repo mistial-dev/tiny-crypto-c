@@ -9,7 +9,7 @@ TC_TLV_result tc_piv_container_contents(TC_bytes encoded, const TC_TLV_limits* l
                                         TC_bytes* contents)
 {
   TC_TLV_element element;
-  TC_TLV_result result = TC_TLV_read(encoded, TC_TLV_ISO7816, limits, &element);
+  TC_TLV_result result = tc_tlv_read_definite(encoded, TC_TLV_ISO7816, limits, &element);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(&element, 0x53) || element.encoded.length != encoded.length)

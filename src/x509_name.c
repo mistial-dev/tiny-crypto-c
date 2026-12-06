@@ -14,6 +14,7 @@
  * otherwise decided only by undetermined values returns UNSUPPORTED, so
  * name-constraint and issuer checks fail closed. */
 #include <tiny_crypto/x509.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_X509
 #include "internal.h"
 #include "pki_internal.h"
@@ -83,7 +84,7 @@ TC_TLV_result tc_pki_tree_attribute(TC_TLV_reader* reader, const tc_pki_tree_wor
     return result;
   if (!tc_tlv_tag_is(&attribute, 0x30))
     return TC_TLV_INVALID;
-  result = TC_TLV_reader_init(&fields, attribute.value, reader->profile, &reader->limits);
+  result = tc_tlv_reader_init(&fields, attribute.value, reader->profile, &reader->limits);
   if (result != TC_TLV_OK)
     return result;
   result = tc_pki_tree_field(&fields, 6, workspace, &oid);
@@ -138,7 +139,7 @@ TC_TLV_result tc_pki_tree_name(TC_bytes input, TC_TLV_profile profile, const TC_
       return result;
     if (!rdn.value.length)
       return TC_TLV_INVALID;
-    result = TC_TLV_reader_init(&attributes, rdn.value, profile, limits);
+    result = tc_tlv_reader_init(&attributes, rdn.value, profile, limits);
     if (result != TC_TLV_OK)
       return result;
     while (!tc_pki_end(&attributes)) {
@@ -184,7 +185,7 @@ TC_TLV_result tc_x509_name_next_attribute(TC_TLV_reader* reader, size_t* work,
     return TC_TLV_END;
   if (tc_pki_work_charge(work, 1) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  result = TC_TLV_read(
+  result = tc_tlv_read_definite(
       (TC_bytes){reader->input.data + reader->offset, reader->input.length - reader->offset},
       TC_TLV_DER, &reader->limits, &element);
   if (result != TC_TLV_OK)
@@ -245,7 +246,7 @@ static TC_TLV_result prepare(const TC_X509_name_attribute* attribute, TC_TLV_pro
   if (!rule)
     return TC_TLV_UNSUPPORTED;
   result = tree ? tc_pki_tree_read(attribute->value, profile, bounds, tree, &value)
-                : TC_TLV_read(attribute->value, profile, &limits, &value);
+                : tc_tlv_read_definite(attribute->value, profile, &limits, &value);
   if (result != TC_TLV_OK)
     return result;
   if (value.header.tag_length != 1)
@@ -368,7 +369,7 @@ static TC_TLV_result rdn_compare(const name_compare* compare, TC_bytes left, TC_
   TC_TLV_result result;
   size_t count = 0, seen = 0;
   int undetermined = 0;
-  result = TC_TLV_reader_init(&b, right, compare->right_profile, limits);
+  result = tc_tlv_reader_init(&b, right, compare->right_profile, limits);
   if (result != TC_TLV_OK)
     return result;
   while ((result = tc_x509_name_next_attribute(&b, work, &second, tree)) == TC_TLV_OK) {
@@ -378,7 +379,7 @@ static TC_TLV_result rdn_compare(const name_compare* compare, TC_bytes left, TC_
   }
   if (result != TC_TLV_END)
     return result;
-  result = TC_TLV_reader_init(&a, left, compare->left_profile, limits);
+  result = tc_tlv_reader_init(&a, left, compare->left_profile, limits);
   if (result != TC_TLV_OK)
     return result;
   while ((result = tc_x509_name_next_attribute(&a, work, &first, tree)) == TC_TLV_OK) {
@@ -389,7 +390,7 @@ static TC_TLV_result rdn_compare(const name_compare* compare, TC_bytes left, TC_
       *out = NAME_MISMATCH;
       return TC_TLV_OK;
     }
-    result = TC_TLV_reader_init(&b, right, compare->right_profile, limits);
+    result = tc_tlv_reader_init(&b, right, compare->right_profile, limits);
     if (result != TC_TLV_OK)
       return result;
     while ((result = tc_x509_name_next_attribute(&b, work, &second, tree)) == TC_TLV_OK) {

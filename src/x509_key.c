@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_X509
 #include <tiny_crypto/x509.h>
 #include "pki_internal.h"
@@ -12,7 +13,7 @@
 static TC_TLV_result integer(TC_TLV_reader* reader, TC_bytes* out)
 {
   TC_TLV_element element;
-  if (TC_TLV_next(reader, &element) != TC_TLV_OK)
+  if (tc_tlv_next(reader, &element) != TC_TLV_OK)
     return TC_TLV_INVALID;
   return TC_DER_positive_integer(element.encoded, out) == TC_TLV_OK ? TC_TLV_OK : TC_TLV_INVALID;
 }

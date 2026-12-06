@@ -30,7 +30,7 @@ static int tag_valid(TC_bytes tag)
   if (!tag.data || !tag.length || tag.length > MAX_TAG_BYTES)
     return 0;
   memcpy(header, tag.data, tag.length);
-  return TC_TLV_header_read((TC_bytes){header, tag.length + 1}, TC_TLV_ISO7816, &limits, &parsed) ==
+  return tc_tlv_read_header((TC_bytes){header, tag.length + 1}, TC_TLV_ISO7816, &limits, &parsed) ==
              TC_TLV_OK &&
          parsed.tag_length == tag.length;
 }
@@ -54,7 +54,7 @@ static TC_TLV_result piv_frame(TC_bytes data, TC_bytes tag, const TC_TLV_limits*
     return TC_TLV_OK;
   }
   TC_TLV_element element;
-  const TC_TLV_result result = TC_TLV_read(data, TC_TLV_ISO7816, limits, &element);
+  const TC_TLV_result result = tc_tlv_read_definite(data, TC_TLV_ISO7816, limits, &element);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_matches(&element, tag) || element.encoded.length != data.length ||

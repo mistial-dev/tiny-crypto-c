@@ -22,7 +22,7 @@ static const TC_TLV_limits unlimited = {SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX};
 
 static TC_TLV_result open(TC_bytes contents, TC_TLV_reader* reader)
 {
-  return TC_TLV_reader_init(reader, contents, TC_TLV_DER, &unlimited);
+  return tc_tlv_reader_init(reader, contents, TC_TLV_DER, &unlimited);
 }
 
 static int string_value(const TC_TLV_element* element)
@@ -116,12 +116,12 @@ TC_TLV_result TC_X509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
   /* The returned reader is rewritten while it reads encoded. */
   if (!reader || !tc_internal_ranges_disjoint(reader, sizeof *reader, encoded.data, encoded.length))
     return TC_TLV_ARGUMENT;
-  result = TC_TLV_read(encoded, TC_TLV_DER, bounds, &element);
+  result = tc_tlv_read_definite(encoded, TC_TLV_DER, bounds, &element);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(&element, 0x30) || element.encoded.length != encoded.length)
     return TC_TLV_INVALID;
-  result = TC_TLV_reader_init(&parsed, element.value, TC_TLV_DER, bounds);
+  result = tc_tlv_reader_init(&parsed, element.value, TC_TLV_DER, bounds);
   if (result != TC_TLV_OK)
     return result;
   if (!parsed.limits.max_elements || !parsed.limits.max_depth)
@@ -144,7 +144,7 @@ TC_TLV_result TC_X509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribu
   if (reader->profile != TC_TLV_DER)
     return TC_TLV_ARGUMENT;
   next = *reader;
-  result = TC_TLV_next(&next, &element);
+  result = tc_tlv_next(&next, &element);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(&element, 0x30))
@@ -155,7 +155,7 @@ TC_TLV_result TC_X509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribu
   if (!bounds.max_depth)
     return TC_TLV_LIMIT;
   --bounds.max_depth;
-  result = TC_TLV_reader_init(&fields, element.value, TC_TLV_DER, &bounds);
+  result = tc_tlv_reader_init(&fields, element.value, TC_TLV_DER, &bounds);
   if (result != TC_TLV_OK)
     return result;
   result = tc_pki_next(&fields, 6, &element);
@@ -164,7 +164,7 @@ TC_TLV_result TC_X509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribu
   result = TC_DER_oid(element.encoded, &attribute.oid);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_next(&fields, &element);
+  result = tc_tlv_next(&fields, &element);
   if (result != TC_TLV_OK)
     return result == TC_TLV_END ? TC_TLV_INVALID : result;
   if (!tc_pki_end(&fields) || !tc_x509_attribute_value(attribute.oid, &element))
@@ -205,7 +205,7 @@ TC_TLV_result TC_X509_rdn_next(TC_TLV_reader* reader, TC_bytes* out)
   if (reader->profile != TC_TLV_DER)
     return TC_TLV_ARGUMENT;
   next = *reader;
-  result = TC_TLV_next(&next, &element);
+  result = tc_tlv_next(&next, &element);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(&element, 0x31) || !element.value.length)
@@ -216,7 +216,7 @@ TC_TLV_result TC_X509_rdn_next(TC_TLV_reader* reader, TC_bytes* out)
   if (!bounds.max_depth)
     return TC_TLV_LIMIT;
   --bounds.max_depth;
-  result = TC_TLV_reader_init(&attributes, contents, TC_TLV_DER, &bounds);
+  result = tc_tlv_reader_init(&attributes, contents, TC_TLV_DER, &bounds);
   if (result != TC_TLV_OK)
     return result;
   result = tc_x509_rdn_contents(&attributes);
@@ -284,7 +284,7 @@ static TC_TLV_result general_name(const TC_TLV_element* element, int constraint)
         tc_pki_field(&fields, 0xa0, &value) != TC_TLV_OK || !tc_pki_end(&fields))
       return TC_TLV_INVALID;
     contents = value.value;
-    if (TC_TLV_read(contents, TC_TLV_DER, &unlimited, &value) != TC_TLV_OK ||
+    if (tc_tlv_read_definite(contents, TC_TLV_DER, &unlimited, &value) != TC_TLV_OK ||
         value.encoded.length != contents.length)
       return TC_TLV_INVALID;
     break;
@@ -328,7 +328,7 @@ static TC_TLV_result next_tree(TC_TLV_reader* reader, TC_TLV_frames frames, TC_T
   TC_TLV_result result;
   size_t remaining;
   next = *reader;
-  result = TC_TLV_next(&next, element);
+  result = tc_tlv_next(&next, element);
   if (result != TC_TLV_OK)
     return result;
   budget = reader->limits;
@@ -361,7 +361,7 @@ static int names_reader_storage_valid(const void* reader, size_t reader_size, TC
 static TC_TLV_result names_contents_open(TC_X509_general_names_reader* parsed, TC_bytes contents,
                                          const TC_TLV_limits* limits, TC_TLV_frames frames)
 {
-  TC_TLV_result result = TC_TLV_reader_init(&parsed->reader, contents, TC_TLV_DER, limits);
+  TC_TLV_result result = tc_tlv_reader_init(&parsed->reader, contents, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
     return result;
   parsed->reader.root = 0;
@@ -455,12 +455,12 @@ TC_TLV_result TC_X509_general_subtree_next(TC_X509_general_subtrees_reader* read
     return result;
   /* next_tree bounded the subtree, so its fields need no further budget. */
   if (!tc_tlv_tag_is(&element, 0x30) || open(element.value, &fields) != TC_TLV_OK ||
-      TC_TLV_next(&fields, &element) != TC_TLV_OK || general_name(&element, 1) != TC_TLV_OK)
+      tc_tlv_next(&fields, &element) != TC_TLV_OK || general_name(&element, 1) != TC_TLV_OK)
     return TC_TLV_INVALID;
   parsed.base.type = element.header.tag[0] & 31;
   parsed.base.encoded = element.encoded;
   parsed.base.value = element.value;
-  while ((result = TC_TLV_next(&fields, &element)) == TC_TLV_OK) {
+  while ((result = tc_tlv_next(&fields, &element)) == TC_TLV_OK) {
     uint32_t distance;
     if (tc_pki_context_order(&element, distance_tags, sizeof distance_tags, &previous, &index) !=
         TC_TLV_OK)
@@ -503,7 +503,7 @@ static TC_TLV_result extensions(TC_bytes encoded, const TC_X509_workspace* works
     result = TC_X509_extension_next(&reader, &extension);
     if (result != TC_TLV_OK)
       return result;
-    result = TC_TLV_read(extension.value, TC_TLV_DER, budget, &embedded);
+    result = tc_tlv_read_definite(extension.value, TC_TLV_DER, budget, &embedded);
     if (result != TC_TLV_OK)
       return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
     if (embedded.encoded.length != extension.value.length)
@@ -543,9 +543,9 @@ static TC_TLV_result validity(TC_bytes contents, TC_X509_certificate* certificat
 {
   TC_TLV_reader reader;
   TC_TLV_element element;
-  if (open(contents, &reader) != TC_TLV_OK || TC_TLV_next(&reader, &element) != TC_TLV_OK ||
+  if (open(contents, &reader) != TC_TLV_OK || tc_tlv_next(&reader, &element) != TC_TLV_OK ||
       tc_x509_time_value(&element, &certificate->not_before) != TC_TLV_OK ||
-      TC_TLV_next(&reader, &element) != TC_TLV_OK ||
+      tc_tlv_next(&reader, &element) != TC_TLV_OK ||
       tc_x509_time_value(&element, &certificate->not_after) != TC_TLV_OK || !tc_pki_end(&reader))
     return TC_TLV_INVALID;
   return TC_TLV_OK;
@@ -589,7 +589,7 @@ static TC_TLV_result tbs_fields(TC_bytes contents, const TC_X509_workspace* work
   uint32_t version;
   unsigned unused;
   int critical_san = 0;
-  if (open(contents, &tbs) != TC_TLV_OK || TC_TLV_next(&tbs, &element) != TC_TLV_OK)
+  if (open(contents, &tbs) != TC_TLV_OK || tc_tlv_next(&tbs, &element) != TC_TLV_OK)
     return TC_TLV_INVALID;
   certificate->version = 1;
   if (tc_tlv_tag_is(&element, 0xa0)) {
@@ -597,7 +597,7 @@ static TC_TLV_result tbs_fields(TC_bytes contents, const TC_X509_workspace* work
     if (TC_DER_uint32(element.value, &version) != TC_TLV_OK || version == 0 || version > 2)
       return TC_TLV_INVALID;
     certificate->version = version + 1;
-    if (TC_TLV_next(&tbs, &element) != TC_TLV_OK)
+    if (tc_tlv_next(&tbs, &element) != TC_TLV_OK)
       return TC_TLV_INVALID;
   }
   if (TC_DER_integer(element.encoded, &certificate->serial, &certificate->serial_negative) !=
@@ -622,7 +622,7 @@ static TC_TLV_result tbs_fields(TC_bytes contents, const TC_X509_workspace* work
   if (result != TC_TLV_OK)
     return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
   while (!tc_pki_end(&tbs)) {
-    if (TC_TLV_next(&tbs, &element) != TC_TLV_OK ||
+    if (tc_tlv_next(&tbs, &element) != TC_TLV_OK ||
         tc_pki_context_order(&element, optional_tags, sizeof optional_tags, &previous, &index) !=
             TC_TLV_OK)
       return TC_TLV_INVALID;
@@ -664,7 +664,7 @@ static TC_TLV_result read_bounded(TC_bytes encoded, unsigned tag, const TC_TLV_l
                                   const TC_X509_workspace* workspace, TC_TLV_limits* budget,
                                   TC_TLV_element* out)
 {
-  TC_TLV_result result = TC_TLV_read(encoded, TC_TLV_DER, limits, out);
+  TC_TLV_result result = tc_tlv_read_definite(encoded, TC_TLV_DER, limits, out);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(out, tag) || !out->header.constructed || out->encoded.length != encoded.length)

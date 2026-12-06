@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_PIV_CVC
 #include <tiny_crypto/piv_cvc.h>
 #include "internal.h"
@@ -19,7 +20,7 @@ static TC_TLV_result public_key(TC_bytes encoded, TC_PIV_CVC* cvc)
   TC_EC_curve curve;
   TC_TLV_reader reader;
   TC_TLV_element element;
-  TC_TLV_result result = TC_TLV_reader_init(&reader, encoded, TC_TLV_ISO7816, &limits);
+  TC_TLV_result result = tc_tlv_reader_init(&reader, encoded, TC_TLV_ISO7816, &limits);
   if (result != TC_TLV_OK)
     return result;
   if (tc_pki_next(&reader, 6, &element) != TC_TLV_OK)
@@ -79,7 +80,7 @@ TC_TLV_result TC_PIV_CVC_read(TC_bytes encoded, TC_PIV_CVC* out)
   if (!out || (!encoded.data && encoded.length) ||
       !tc_internal_ranges_disjoint(encoded.data, encoded.length, out, sizeof *out))
     return TC_TLV_ARGUMENT;
-  result = TC_TLV_read(encoded, TC_TLV_ISO7816, &limits, &element);
+  result = tc_tlv_read_definite(encoded, TC_TLV_ISO7816, &limits, &element);
   /* encoded is one complete object, so a truncated outer TLV is malformed. */
   if (result == TC_TLV_MORE)
     return TC_TLV_INVALID;
@@ -89,7 +90,7 @@ TC_TLV_result TC_PIV_CVC_read(TC_bytes encoded, TC_PIV_CVC* out)
     return TC_TLV_INVALID;
   memset(&cvc, 0, sizeof cvc);
   cvc.signed_data.data = element.value.data;
-  result = TC_TLV_reader_init(&reader, element.value, TC_TLV_ISO7816, &limits);
+  result = tc_tlv_reader_init(&reader, element.value, TC_TLV_ISO7816, &limits);
   if (result != TC_TLV_OK)
     return result;
   /* SP 800-73 Part 2, section 4.1.5 fixes both the tags and their order. */

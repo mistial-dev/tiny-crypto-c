@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_DER
 #include "pki_key_internal.h"
 #include "pki_hash_internal.h"
@@ -83,11 +84,11 @@ TC_TLV_result tc_pki_pss_read_profile(TC_bytes encoded, TC_TLV_profile profile,
   else {
     result = TC_DER_sequence(encoded, &contents);
     if (result == TC_TLV_OK)
-      result = TC_TLV_reader_init(&reader, contents, TC_TLV_DER, bounds);
+      result = tc_tlv_reader_init(&reader, contents, TC_TLV_DER, bounds);
   }
   if (result != TC_TLV_OK)
     return result;
-  while ((result = tree ? tc_pki_tree_next(&reader, tree, &field) : TC_TLV_next(&reader, &field)) ==
+  while ((result = tree ? tc_pki_tree_next(&reader, tree, &field) : tc_tlv_next(&reader, &field)) ==
          TC_TLV_OK) {
     if (tc_pki_context_order(&field, pss_tags, sizeof pss_tags, &previous, &index) != TC_TLV_OK)
       return TC_TLV_INVALID;

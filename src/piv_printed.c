@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_PIV_OBJECTS
 #include "credential_text_internal.h"
 #include "internal.h"
@@ -109,7 +110,7 @@ TC_TLV_result TC_PIV_printed_read(TC_bytes input, TC_PIV_printed_encoding encodi
   }
   if (input.length > rules->contents_max)
     return TC_TLV_LIMIT;
-  result = TC_TLV_reader_init(&reader, input, TC_TLV_ISO7816, &limits);
+  result = tc_tlv_reader_init(&reader, input, TC_TLV_ISO7816, &limits);
   if (result != TC_TLV_OK)
     return result;
 

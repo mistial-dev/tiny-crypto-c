@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Key History object reader. */
 #include <tiny_crypto/piv_card_objects.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_PIV_OBJECTS
 #include "credential_text_internal.h"
 #include "internal.h"
@@ -81,7 +82,7 @@ static TC_TLV_result key_history_read(TC_bytes encoded, TC_PIV_container_encodin
   TC_bytes contents;
   TC_TLV_result result = tc_piv_object_contents(encoded, encoding, out, sizeof *out, &contents);
   if (result == TC_TLV_OK)
-    result = TC_TLV_reader_init(&reader, contents, TC_TLV_ISO7816, &tc_piv_object_limits);
+    result = tc_tlv_reader_init(&reader, contents, TC_TLV_ISO7816, &tc_piv_object_limits);
   if (result == TC_TLV_OK)
     result = count_read(&reader, ON_CARD_TAG, &parsed.on_card);
   if (result == TC_TLV_OK)

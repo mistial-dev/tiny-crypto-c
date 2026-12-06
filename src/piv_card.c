@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/piv_card.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_PIV_OBJECTS
 #include "piv_identifiers_internal.h"
 #include "twic_card_identifiers_internal.h"
@@ -119,7 +120,7 @@ TC_TLV_result tc_piv_identifiers_read(TC_bytes encoded, const tc_piv_identifier_
     TC_X509_general_name name;
     TC_TLV_reader next = names.reader;
     TC_TLV_element element;
-    result = TC_TLV_next(&next, &element);
+    result = tc_tlv_next(&next, &element);
     if (result != TC_TLV_OK)
       return result;
     /* next_tree and GeneralName schema checks each scan the name's bytes. */

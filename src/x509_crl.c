@@ -4,6 +4,7 @@
  * X.509 CRL parsing (RFC 5280 section 5): TBSCertList fields, revoked-entry
  * iteration and the CRL index. */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_X509_REVOCATION
 #include "x509_crl_internal.h"
 #include "x509_time_internal.h"
@@ -151,7 +152,7 @@ TC_TLV_result tc_x509_crl_entries_init(TC_bytes encoded, const TC_TLV_limits* li
   if (!out || !tree || !tree->work)
     return TC_TLV_ARGUMENT;
   if (!encoded.data && !encoded.length)
-    return TC_TLV_reader_init(out, (TC_bytes){NULL, 0}, TC_TLV_DER, limits);
+    return tc_tlv_reader_init(out, (TC_bytes){NULL, 0}, TC_TLV_DER, limits);
   result = tc_pki_tree_open(encoded, 0x30, TC_TLV_DER, limits, tree, &parsed);
   if (result != TC_TLV_OK)
     return result;
@@ -249,7 +250,7 @@ TC_TLV_result tc_x509_crl_metadata_read(const tc_x509_crl_fields* fields,
     return TC_TLV_LIMIT;
   if (!tc_pki_equal(fields->inner_algorithm, fields->algorithm))
     return TC_TLV_INVALID;
-  result = TC_TLV_read(fields->issuer, TC_TLV_DER, limits, &element);
+  result = tc_tlv_read_definite(fields->issuer, TC_TLV_DER, limits, &element);
   if (result != TC_TLV_OK)
     return result;
   if (!element.value.length)
@@ -258,14 +259,14 @@ TC_TLV_result tc_x509_crl_metadata_read(const tc_x509_crl_fields* fields,
   result = tc_pki_tree_name(parsed.issuer, TC_TLV_DER, limits, tree);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_read(fields->this_update, TC_TLV_DER, limits, &element);
+  result = tc_tlv_read_definite(fields->this_update, TC_TLV_DER, limits, &element);
   if (result != TC_TLV_OK)
     return result;
   result = tc_x509_time_value(&element, &parsed.this_update);
   if (result != TC_TLV_OK)
     return result;
   if (fields->next_update.length) {
-    result = TC_TLV_read(fields->next_update, TC_TLV_DER, limits, &element);
+    result = tc_tlv_read_definite(fields->next_update, TC_TLV_DER, limits, &element);
     if (result != TC_TLV_OK)
       return result;
     result = tc_x509_time_value(&element, &parsed.next_update);

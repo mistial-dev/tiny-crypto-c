@@ -6,6 +6,7 @@
  * URI and iPAddress subtree matching, issuer-subject chaining and the
  * per-certificate subject and subjectAltName constraint check. */
 #include <tiny_crypto/x509.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_X509
 #include "internal.h"
 #include "pki_internal.h"
@@ -267,7 +268,7 @@ static TC_TLV_result smtp_utf8(TC_bytes contents, const TC_TLV_limits* limits, s
     return TC_TLV_LIMIT;
   if (tc_pki_work_charge(work, contents.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  result = TC_TLV_reader_init(&reader, contents, TC_TLV_DER, limits);
+  result = tc_tlv_reader_init(&reader, contents, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
     return result;
   result = tc_pki_next(&reader, 6, &oid);
@@ -280,7 +281,7 @@ static TC_TLV_result smtp_utf8(TC_bytes contents, const TC_TLV_limits* limits, s
     return result == TC_TLV_END ? TC_TLV_INVALID : result;
   if (!tc_pki_end(&reader))
     return TC_TLV_INVALID;
-  result = TC_TLV_read(wrapper.value, TC_TLV_DER, limits, &value);
+  result = tc_tlv_read_definite(wrapper.value, TC_TLV_DER, limits, &value);
   if (result != TC_TLV_OK)
     return result;
   if (value.encoded.length != wrapper.value.length)
@@ -753,13 +754,13 @@ TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* cer
     /* RFC 5280 applies legacy subject email constraints only without SAN. */
     while ((result = TC_X509_rdn_next(&subject, &rdn)) == TC_TLV_OK) {
       TC_X509_name_attribute attribute;
-      result = TC_TLV_reader_init(&reader, rdn, TC_TLV_DER, limits);
+      result = tc_tlv_reader_init(&reader, rdn, TC_TLV_DER, limits);
       if (result != TC_TLV_OK)
         return result;
       while ((result = tc_x509_name_next_attribute(&reader, work, &attribute, NULL)) == TC_TLV_OK) {
         if (tc_x509_attribute_syntax(attribute.oid) == TC_X509_ATTRIBUTE_EMAIL) {
           TC_TLV_element value;
-          result = TC_TLV_read(attribute.value, TC_TLV_DER, limits, &value);
+          result = tc_tlv_read_definite(attribute.value, TC_TLV_DER, limits, &value);
           if (result != TC_TLV_OK)
             return result;
           if (!tc_tlv_tag_is(&value, 0x16))

@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* BIT group template reader. */
 #include <tiny_crypto/piv_card_objects.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_PIV_OBJECTS
 #include "internal.h"
 #include "piv_card_objects_internal.h"
@@ -20,7 +21,7 @@ static TC_TLV_result group_read(TC_bytes contents, TC_PIV_bit_group* out)
   TC_TLV_element element = {0};
   TC_TLV_reader reader;
   TC_TLV_result result =
-      TC_TLV_reader_init(&reader, contents, TC_TLV_ISO7816, &tc_piv_object_limits);
+      tc_tlv_reader_init(&reader, contents, TC_TLV_ISO7816, &tc_piv_object_limits);
   if (result == TC_TLV_OK)
     result = tc_pki_field(&reader, FINGERS_TAG, &element);
   if (result != TC_TLV_OK)
@@ -49,7 +50,8 @@ static TC_TLV_result bit_group_read(TC_bytes encoded, TC_PIV_bit_group* out)
   if (!encoded.length)
     return TC_TLV_INVALID;
   /* GET DATA returns the template with its own tag (Part 2 section 3.1.2). */
-  TC_TLV_result result = TC_TLV_read(encoded, TC_TLV_ISO7816, &tc_piv_object_limits, &element);
+  TC_TLV_result result =
+      tc_tlv_read_definite(encoded, TC_TLV_ISO7816, &tc_piv_object_limits, &element);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(&element, GROUP_TAG) || element.encoded.length != encoded.length)

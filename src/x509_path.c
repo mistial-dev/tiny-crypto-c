@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_X509_PATH
 #include "x509_path_internal.h"
 #include "x509_store_anchor_internal.h"
@@ -588,7 +589,7 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
   TC_TLV_result result;
   if (!contents.data)
     return contents.length ? TC_TLV_ARGUMENT : TC_TLV_OK;
-  result = TC_TLV_reader_init(&reader, contents, TC_TLV_DER, limits);
+  result = tc_tlv_reader_init(&reader, contents, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
     return result;
   while ((result = tc_pki_extension_next(&reader, work, &extension)) == TC_TLV_OK) {

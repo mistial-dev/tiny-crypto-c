@@ -87,10 +87,10 @@ static void cms_add(target_list* list, TC_bytes cms)
     return;
   TC_TLV_element set, certificate;
   TC_TLV_reader reader;
-  if (!read_ok(list, TC_TLV_read(data.certificates, TC_TLV_BER, list->limits, &set)) ||
-      !read_ok(list, TC_TLV_reader_init(&reader, set.value, TC_TLV_BER, list->limits)))
+  if (!read_ok(list, tc_tlv_read_definite(data.certificates, TC_TLV_BER, list->limits, &set)) ||
+      !read_ok(list, tc_tlv_reader_init(&reader, set.value, TC_TLV_BER, list->limits)))
     return;
-  while (list->result == TC_PIV_OK && TC_TLV_next(&reader, &certificate) == TC_TLV_OK)
+  while (list->result == TC_PIV_OK && tc_tlv_next(&reader, &certificate) == TC_TLV_OK)
     if (tc_tlv_tag_is(&certificate, CERTIFICATE_TAG))
       certificate_add(list, certificate.encoded);
 }

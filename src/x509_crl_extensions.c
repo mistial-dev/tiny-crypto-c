@@ -4,6 +4,7 @@
  * CRL and CRL-entry extensions: decoding, critical-extension policy,
  * issuing distribution point scope and freshness (RFC 5280 sections 5.2, 5.3). */
 #include <tiny_crypto/common.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_X509_REVOCATION
 #include "x509_crl_internal.h"
 #include "x509_time_internal.h"
@@ -169,7 +170,7 @@ static TC_TLV_result distribution_cursor_init(const TC_X509_distribution_name* n
     result = tc_pki_general_names_contents_check(name->contents, limits, tree);
     if (result != TC_TLV_OK)
       return result;
-    result = TC_TLV_reader_init(&parsed.names, name->contents, TC_TLV_DER, limits);
+    result = tc_tlv_reader_init(&parsed.names, name->contents, TC_TLV_DER, limits);
   }
   if (result != TC_TLV_OK)
     return result;
@@ -379,7 +380,7 @@ TC_TLV_result tc_x509_crl_distribution_read(TC_bytes encoded, const TC_TLV_limit
 static TC_TLV_result crl_scalar(TC_bytes encoded, unsigned tag, TC_TLV_element* out)
 {
   const TC_TLV_limits limits = {encoded.length, encoded.length, 1, 0};
-  TC_TLV_result result = TC_TLV_read(encoded, TC_TLV_DER, &limits, out);
+  TC_TLV_result result = tc_tlv_read_definite(encoded, TC_TLV_DER, &limits, out);
   if (result != TC_TLV_OK)
     return result;
   return tc_tlv_tag_is(out, tag) && out->encoded.length == encoded.length ? TC_TLV_OK

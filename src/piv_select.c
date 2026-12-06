@@ -80,14 +80,14 @@ static TC_TLV_result limits_read(const TC_TLV_reader* parent, const TC_TLV_eleme
   TC_TLV_reader reader;
   TC_TLV_element integer;
   size_t values[2] = {0, 0};
-  TC_TLV_result result = TC_TLV_reader_child(&reader, parent, element);
+  TC_TLV_result result = tc_tlv_reader_child(&reader, parent, element);
   for (size_t i = 0; result == TC_TLV_OK && i < 2; ++i) {
-    result = TC_TLV_next(&reader, &integer);
+    result = tc_tlv_next(&reader, &integer);
     if (result == TC_TLV_OK)
       result =
           tc_tlv_tag_is(&integer, INTEGER) ? size_limit(integer.value, &values[i]) : TC_TLV_INVALID;
   }
-  if (result == TC_TLV_OK && TC_TLV_next(&reader, &integer) != TC_TLV_END)
+  if (result == TC_TLV_OK && tc_tlv_next(&reader, &integer) != TC_TLV_END)
     result = TC_TLV_INVALID;
   if (result != TC_TLV_OK)
     return result == TC_TLV_END ? TC_TLV_INVALID : result;
@@ -108,8 +108,8 @@ static TC_TLV_result algorithms_read(const TC_TLV_reader* parent, const TC_TLV_e
   TC_TLV_element child;
   size_t algorithms = 0, identifiers = 0;
   uint8_t found = 0;
-  TC_TLV_result result = TC_TLV_reader_child(&reader, parent, element);
-  while (result == TC_TLV_OK && (result = TC_TLV_next(&reader, &child)) == TC_TLV_OK) {
+  TC_TLV_result result = tc_tlv_reader_child(&reader, parent, element);
+  while (result == TC_TLV_OK && (result = tc_tlv_next(&reader, &child)) == TC_TLV_OK) {
     if (tc_tlv_tag_is(&child, ALGORITHM)) {
       if (child.value.length != 1)
         return TC_TLV_INVALID;
@@ -140,8 +140,8 @@ static TC_TLV_result authority_read(const TC_TLV_reader* parent, const TC_TLV_el
   TC_TLV_element child;
   TC_bytes rid = {NULL, 0};
   unsigned seen = 0;
-  TC_TLV_result result = TC_TLV_reader_child(&reader, parent, element);
-  while (result == TC_TLV_OK && (result = TC_TLV_next(&reader, &child)) == TC_TLV_OK)
+  TC_TLV_result result = tc_tlv_reader_child(&reader, parent, element);
+  while (result == TC_TLV_OK && (result = tc_tlv_next(&reader, &child)) == TC_TLV_OK)
     if (tc_tlv_tag_is(&child, AID) && (result = keep_once(&rid, &seen, 1u, &child)) != TC_TLV_OK)
       return result;
   if (result != TC_TLV_END)
@@ -169,8 +169,8 @@ static TC_TLV_result template_read(const TC_TLV_reader* parent, const TC_TLV_ele
 {
   TC_TLV_reader reader;
   TC_TLV_element child;
-  TC_TLV_result result = TC_TLV_reader_child(&reader, parent, element);
-  while (result == TC_TLV_OK && (result = TC_TLV_next(&reader, &child)) == TC_TLV_OK) {
+  TC_TLV_result result = tc_tlv_reader_child(&reader, parent, element);
+  while (result == TC_TLV_OK && (result = tc_tlv_next(&reader, &child)) == TC_TLV_OK) {
     if (tc_tlv_tag_is(&child, AID))
       result = keep_once(&fields->aid, &fields->seen, FIELD_AID, &child);
     else if (tc_tlv_tag_is(&child, AUTHORITY)) {
@@ -223,7 +223,7 @@ static TC_TLV_result application_parse(TC_bytes response, TC_PIV_application_id 
   TC_TLV_reader reader = {0};
   TC_TLV_element element;
   if (result == TC_TLV_OK)
-    result = TC_TLV_reader_init(&reader, response, TC_TLV_ISO7816, &template_limits);
+    result = tc_tlv_reader_init(&reader, response, TC_TLV_ISO7816, &template_limits);
   if (result != TC_TLV_OK)
     return result;
   template_fields fields;
@@ -231,7 +231,7 @@ static TC_TLV_result application_parse(TC_bytes response, TC_PIV_application_id 
   TC_PIV_application parsed;
   memset(&parsed, 0, sizeof parsed);
   size_t index = 0;
-  while ((result = TC_TLV_next(&reader, &element)) == TC_TLV_OK) {
+  while ((result = tc_tlv_next(&reader, &element)) == TC_TLV_OK) {
     if (tc_tlv_tag_is(&element, TEMPLATE)) {
       result = index ? TC_TLV_INVALID : template_read(&reader, &element, &fields);
     } else if (!index) {
