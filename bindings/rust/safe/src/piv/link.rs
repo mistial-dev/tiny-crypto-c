@@ -4,6 +4,8 @@ use super::Application;
 use super::CardLimits;
 #[cfg(tc_capability = "piv-link-state")]
 use super::CardProfile;
+#[cfg(tc_piv_verify)]
+use super::PinReference;
 #[cfg(any(tc_capability = "twic-select", tc_capability = "twic-get-data"))]
 use super::TwicCompatibility;
 #[cfg(tc_piv_data)]
@@ -436,24 +438,6 @@ pub struct DataObject<'a> {
     pub encoded: &'a [u8],
     pub value: &'a [u8],
     pub status_word: u16,
-}
-
-/// PIN references supported by PIV VERIFY.
-#[cfg(tc_piv_verify)]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PinReference {
-    Application,
-    Global,
-}
-
-#[cfg(tc_piv_verify)]
-impl PinReference {
-    fn native(self) -> u8 {
-        match self {
-            Self::Application => 0x80,
-            Self::Global => 0x00,
-        }
-    }
 }
 
 /// Reference to query with a data-free PIV VERIFY command.

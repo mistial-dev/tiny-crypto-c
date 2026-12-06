@@ -161,7 +161,7 @@ TC_TLV_result tc_tlv_header_parse(const uint8_t* data, size_t length, TC_TLV_pro
   return TC_TLV_OK;
 }
 
-#if TC_TLV_HEADER_PROFILES || TC_TLV_READ_PROFILES || TC_TLV_NEEDS_CURSOR || TC_TLV_NEEDS_TREE
+#if TC_TLV_HEADER_PROFILES || TC_TLV_NEEDS_DEFINITE || TC_TLV_NEEDS_TREE
 TC_TLV_result tc_tlv_read_header(TC_bytes input, TC_TLV_profile profile,
                                  const TC_TLV_limits* limits, TC_TLV_header* out)
 {
@@ -176,7 +176,7 @@ TC_TLV_result tc_tlv_read_header(TC_bytes input, TC_TLV_profile profile,
 }
 #endif
 
-#if TC_TLV_READ_PROFILES || TC_TLV_NEEDS_CURSOR
+#if TC_TLV_NEEDS_DEFINITE
 TC_TLV_result tc_tlv_read_definite(TC_bytes input, TC_TLV_profile profile,
                                    const TC_TLV_limits* limits, TC_TLV_element* out)
 {

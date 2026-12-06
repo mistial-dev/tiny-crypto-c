@@ -9,6 +9,53 @@ fn vector(relative: &str) -> Vec<u8> {
     std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
+#[cfg(tc_capability = "piv-object-discovery")]
+#[test]
+#[ignore = "requires the checked-out PIV card fixtures"]
+fn piv_discovery_reads_the_global_pin_policy_and_borrows_the_aid() {
+    use tiny_crypto_rust::piv::objects::{Discovery, DiscoveryProfile};
+
+    let input =
+        vector("piv/icam_cards/28_Disco_Object_Present_Global_PIN_Primary/1_Discovery_Object.bin");
+    let parsed = Discovery::read(&input, DiscoveryProfile::Piv).unwrap();
+    assert_eq!(parsed.aid, &input[4..15]);
+    assert_eq!(parsed.aid.as_ptr(), input[4..].as_ptr());
+    assert_eq!(
+        (parsed.pin_usage.policy, parsed.pin_usage.preference),
+        (0x60, 0x20)
+    );
+    assert!(matches!(
+        Discovery::read(&input[..input.len() - 1], DiscoveryProfile::Piv),
+        Err(Error::Truncated)
+    ));
+}
+
+#[cfg(tc_capability = "twic-object-discovery")]
+#[test]
+#[ignore = "requires the checked-out TWIC card fixtures"]
+fn twic_discovery_reads_both_applications_on_nexgen() {
+    use tiny_crypto_rust::piv::objects::{Discovery, DiscoveryProfile};
+
+    let piv = vector("twic/synthetic/nexgen/piv-twic-discovery.bin");
+    let parsed = Discovery::read(&piv, DiscoveryProfile::Twic).unwrap();
+    assert_eq!(parsed.aid, &[0xa0, 0, 0, 3, 8, 0, 0, 0x10, 0, 1, 0]);
+    assert_eq!(
+        (parsed.pin_usage.policy, parsed.pin_usage.preference),
+        (0x40, 0)
+    );
+
+    let mut twic = vector("twic/synthetic/nexgen/discovery.bin");
+    // TWIC Part 2 v5 section 4.7.5 sets 00 00 for the TWIC application.
+    twic[18] = 0;
+    let parsed = Discovery::read(&twic, DiscoveryProfile::Twic).unwrap();
+    assert_eq!(parsed.aid, &[0xa0, 0, 0, 3, 0x67, 0x20, 0, 0, 1, 1, 3]);
+    twic[14] = 2;
+    assert!(matches!(
+        Discovery::read(&twic, DiscoveryProfile::Twic),
+        Err(Error::Invalid)
+    ));
+}
+
 #[cfg(tc_capability = "piv-object-ccc")]
 #[test]
 #[ignore = "requires the checked-out PIV card fixtures"]

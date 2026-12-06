@@ -4,7 +4,8 @@
  * policy.
  * Standards: SP 800-73-5 Part 1 section 3.3.2 and Tables 1 and 19, TWIC
  * Part 2 v5 sections 4.2 and 4.7.5.
- * Configuration: TC_ENABLE_PIV_OBJECTS.
+ * Configuration: TC_PIV_ENABLE_DISCOVERY, TC_PIV_ENABLE_TWIC_DISCOVERY,
+ * TC_PIV_ENABLE_DISCOVERY_PIN_REFERENCE.
  * Limitations: structure only. The Security Object, or an object read under
  * secure messaging, supplies integrity.
  * Contracts: docs/api.md. Guide: docs/piv-card.md. */
@@ -17,7 +18,8 @@ extern "C" {
 
 /* The rule set for the policy bytes. PIV follows SP 800-73-5 Part 1. TWIC
  * reads the Discovery Object of either application on a TWIC card. */
-/* The TWIC profile requires TC_ENABLE_TWIC. */
+/* The TWIC profile is available with TC_PIV_ENABLE_TWIC_DISCOVERY, or
+ * when the build includes both TWIC and the PIV credential object layer. */
 typedef enum { TC_PIV_DISCOVERY_PIV, TC_PIV_DISCOVERY_TWIC } TC_PIV_discovery_profile;
 
 /* Bits of the first PIN usage policy byte (Part 1 section 3.3.2). */
@@ -41,7 +43,7 @@ typedef struct {
                          messaging (piv_vci.h), 0 from TC_PIV_discovery_read */
 } TC_PIV_discovery;
 
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_EXPOSE_DISCOVERY
 /* Read a complete Discovery Object, 7E 12 {4F 0B AID} {5F2F 02 policy
  * preference}, as GET DATA returns it with its own tag (Part 1 Table 19).
  * The encoding must be exactly these 20 bytes.
@@ -64,7 +66,9 @@ typedef struct {
  * TC_PIV_discovery_get. */
 TC_TLV_result TC_PIV_discovery_read(TC_bytes encoded, TC_PIV_discovery_profile profile,
                                     TC_PIV_discovery* out);
+#endif
 
+#if TC_PIV_ENABLE_DISCOVERY_PIN_REFERENCE
 /* The PIN key reference for VERIFY (Part 2 section 3.2.1, Part 1 Table 4):
  * 00 for the Global PIN when policy bit 6 is set and the preference byte is
  * 20, otherwise 80 for the PIV PIN. A NULL discovery returns 80. */

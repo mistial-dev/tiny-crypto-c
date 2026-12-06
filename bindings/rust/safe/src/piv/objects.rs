@@ -4,22 +4,21 @@
 //! Use the card's Security Object or a secure read when the application needs
 //! integrity. These readers expose decoded fields and perform structural checks.
 
-#[cfg(any(
-    tc_capability = "piv-object-ccc",
-    tc_capability = "piv-object-key-history",
-    tc_capability = "piv-object-bit-group",
-    tc_capability = "piv-object-pairing-code"
-))]
+#[cfg(tc_piv_simple_objects)]
 use crate::{borrowed_span, span};
+#[cfg(tc_piv_object_reads)]
 use crate::{status, Error};
-#[cfg(any(
-    tc_capability = "piv-object-ccc",
-    tc_capability = "piv-object-key-history",
-    tc_capability = "piv-object-bit-group",
-    tc_capability = "piv-object-pairing-code"
-))]
+#[cfg(tc_piv_simple_objects)]
 use core::mem::MaybeUninit;
+#[cfg(tc_piv_object_reads)]
 use tiny_crypto_c_sys as ffi;
+
+#[cfg(any(tc_piv_discovery, tc_piv_discovery_pin))]
+mod discovery;
+#[cfg(any(tc_piv_discovery, tc_piv_discovery_pin))]
+pub use discovery::PinUsage;
+#[cfg(tc_piv_discovery)]
+pub use discovery::{Discovery, DiscoveryProfile};
 
 #[cfg(tc_piv_chuid)]
 mod chuid;
@@ -222,6 +221,7 @@ impl<'a> PairingCode<'a> {
     }
 }
 
+#[cfg(tc_piv_object_reads)]
 fn read_status(result: ffi::TC_TLV_result) -> Result<(), Error> {
     if result == ffi::TC_result_TC_RESULT_MORE {
         return Err(Error::Truncated);

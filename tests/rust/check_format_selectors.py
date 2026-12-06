@@ -60,6 +60,9 @@ PIV = {
     "piv-object-key-history": {"TC_PIV_key_history_read"},
     "piv-object-bit-group": {"TC_PIV_bit_group_read"},
     "piv-object-pairing-code": {"TC_PIV_pairing_code_read"},
+    "piv-object-discovery": {"TC_PIV_discovery_read"},
+    "twic-object-discovery": {"TC_PIV_discovery_read"},
+    "piv-object-discovery-pin-reference": {"TC_PIV_discovery_pin_reference"},
     "piv-object-chuid": {"TC_PIV_CHUID_read"},
     "piv-object-chuid-legacy": {"TC_PIV_CHUID_read"},
     "twic-object-chuid-signed": {"TC_PIV_CHUID_read"},
@@ -212,12 +215,21 @@ def main():
                 if unrelated & symbols:
                     raise SystemExit(f"{selector}: archive contains {unrelated & symbols}")
             if card_object:
-                providers = {"tc_piv_container_contents", "tc_credential_hex_digit"}
+                providers = {
+                    "tc_piv_container_contents", "tc_credential_hex_digit", "tc_tlv_read_definite",
+                    "tc_tlv_reader_init", "tc_tlv_walk", "tc_twic_aid_known",
+                }
                 required = set()
-                if selector != "piv-object-bit-group":
-                    required.add("tc_piv_container_contents")
-                if selector == "piv-object-key-history":
-                    required.add("tc_credential_hex_digit")
+                if selector != "piv-object-discovery-pin-reference":
+                    required.add("tc_tlv_read_definite")
+                if selector == "twic-object-discovery":
+                    required.add("tc_twic_aid_known")
+                if "discovery" not in selector:
+                    required.add("tc_tlv_reader_init")
+                    if selector != "piv-object-bit-group":
+                        required.add("tc_piv_container_contents")
+                    if selector == "piv-object-key-history":
+                        required.add("tc_credential_hex_digit")
                 assert_symbols(selector, symbols & providers, required)
             if family == "x509_native":
                 engine = {"tc_pki_signature_oid_classify"}

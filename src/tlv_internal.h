@@ -14,6 +14,8 @@
    TC_ENABLE_PIV_COMMAND || TC_ENABLE_TRUST_ANCHOR_FORMAT || TC_ENABLE_LDS ||                      \
    TC_ENABLE_PIV_OBJECTS)
 #define TC_TLV_NEEDS_TREE (TC_TLV_TREE_PROFILES || TC_ENABLE_DER)
+#define TC_TLV_NEEDS_DEFINITE                                                                      \
+  (TC_TLV_READ_PROFILES || TC_TLV_NEEDS_CURSOR || TC_PIV_NEEDS_DISCOVERY_READ)
 #define TC_TLV_HAS_STREAM (TC_TLV_ENABLE_STREAM && TC_TLV_STREAM_PROFILES)
 
 typedef struct {

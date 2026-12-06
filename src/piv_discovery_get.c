@@ -31,7 +31,7 @@ TC_PIV_result TC_PIV_discovery_get(TC_PIV_link* link, TC_PIV_discovery_profile p
    * TWIC application may wrap it in 53. */
   const TC_bytes encoded = object.form == TC_PIV_FORM_CONTAINER ? object.value : object.encoded;
   TC_PIV_discovery discovery;
-  if (TC_PIV_discovery_read(encoded, profile, &discovery) != TC_TLV_OK)
+  if (tc_piv_discovery_read(encoded, profile, &discovery) != TC_TLV_OK)
     return tc_piv_link_fail(link, response, 0, TC_PIV_INVALID);
   discovery.secured = secured;
   *out = discovery;

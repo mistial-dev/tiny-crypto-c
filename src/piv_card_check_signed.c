@@ -9,8 +9,8 @@
 #if TC_ENABLE_PIV_CARD_CHECK
 #include "piv_card_check_internal.h"
 #include "piv_card_objects_internal.h"
+#include "piv_discovery_internal.h"
 #include "twic_card_check_internal.h"
-#include <tiny_crypto/piv_discovery.h>
 #include <tiny_crypto/piv_printed.h>
 #include <string.h>
 
@@ -299,7 +299,7 @@ void tc_piv_check_discovery(tc_piv_check_run* run)
     TC_PIV_discovery policy;
     const TC_PIV_discovery_profile profile =
         tc_piv_check_piv(run) ? TC_PIV_DISCOVERY_PIV : TC_PIV_DISCOVERY_TWIC;
-    TC_TLV_result status = TC_PIV_discovery_read(discovery->encoded, profile, &policy);
+    TC_TLV_result status = tc_piv_discovery_read(discovery->encoded, profile, &policy);
     if (status == TC_TLV_OK && (policy.policy & TC_PIV_POLICY_OCC) &&
         bit_group->state != TC_PIV_OBJECT_PRESENT)
       status = TC_TLV_INVALID;

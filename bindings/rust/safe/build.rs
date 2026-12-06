@@ -260,16 +260,22 @@ fn main() {
     let piv_verify = enabled("piv-verify-status") || enabled("piv-pin-verify");
     let piv_select = enabled("piv-select") || enabled("twic-select") || piv_data || piv_verify;
     let piv_link = enabled("piv-link-state") || piv_select;
-    let piv_chuid = capabilities
-        .clone()
-        .any(|name| name.starts_with("piv-object-chuid") || name.starts_with("twic-object-chuid-"));
     let piv_chuid_signature = enabled("piv-object-chuid")
         || enabled("piv-object-chuid-legacy")
         || enabled("twic-object-chuid-signed");
-    let piv_objects = piv_chuid
-        || capabilities
-            .clone()
-            .any(|name| name.starts_with("piv-object-"));
+    let piv_chuid = piv_chuid_signature || enabled("twic-object-chuid-unsigned");
+    let piv_simple_objects = [
+        "piv-object-ccc",
+        "piv-object-key-history",
+        "piv-object-bit-group",
+        "piv-object-pairing-code",
+    ]
+    .into_iter()
+    .any(enabled);
+    let discovery = enabled("piv-object-discovery") || enabled("twic-object-discovery");
+    let discovery_pin = enabled("piv-object-discovery-pin-reference");
+    let piv_object_reads = piv_simple_objects || piv_chuid || discovery;
+    let piv_objects = piv_object_reads || discovery_pin;
     for (condition, active) in [
         (
             "tc_piv",
@@ -282,8 +288,12 @@ fn main() {
         ("tc_piv_select", piv_select),
         ("tc_piv_link", piv_link),
         ("tc_piv_objects", piv_objects),
+        ("tc_piv_simple_objects", piv_simple_objects),
+        ("tc_piv_object_reads", piv_object_reads),
         ("tc_piv_chuid", piv_chuid),
         ("tc_piv_chuid_signature", piv_chuid_signature),
+        ("tc_piv_discovery", discovery),
+        ("tc_piv_discovery_pin", discovery_pin),
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
         if active {
@@ -463,9 +473,12 @@ fn main() {
         }
     }
     if !selected.is_empty() {
-        let mut operations = selected
-            .split(',')
-            .filter(|&name| !matches!(name, "apdu-status" | "piv-status" | "twic-status"));
+        let mut operations = selected.split(',').filter(|&name| {
+            !matches!(
+                name,
+                "apdu-status" | "piv-status" | "twic-status" | "piv-object-discovery-pin-reference"
+            )
+        });
         if operations.clone().next().is_some() {
             println!("cargo:rustc-cfg=tc_has_status_result");
         }

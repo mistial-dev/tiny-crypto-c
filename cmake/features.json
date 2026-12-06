@@ -828,6 +828,10 @@
     {"macro": "TC_PIV_ENABLE_BIT_GROUP", "description": "Build the public PIV BIT group reader"},
     {"macro": "TC_PIV_ENABLE_PAIRING_CODE", "description": "Build the PIV Pairing Code reader",
      "sources": ["src/piv_pairing_code.c"]},
+    {"macro": "TC_PIV_ENABLE_DISCOVERY", "description": "Read the PIV Discovery Object"},
+    {"macro": "TC_PIV_ENABLE_TWIC_DISCOVERY", "description": "Read the TWIC Discovery Object",
+     "sources": ["src/twic_aid.c", "src/twic_discovery.c"]},
+    {"macro": "TC_PIV_ENABLE_DISCOVERY_PIN_REFERENCE", "description": "Classify the PIV Discovery Object PIN reference"},
     {"macro": "TC_ENABLE_CREDENTIAL", "description": "Build composed PIV credential validation",
      "sources": ["src/credential.c", "src/credential_policy.c", "src/credential_session.c", "src/credential_security.c",
                  "src/credential_signer.c"]},
@@ -931,7 +935,11 @@
     {"sources": ["src/piv_bit_group.c"],
      "features": ["TC_PIV_ENABLE_BIT_GROUP", "TC_ENABLE_PIV_CARD_CHECK"]},
     {"sources": ["src/lds.c"], "features": ["TC_ENABLE_LDS", "TC_ENABLE_PIV_OBJECTS"]},
-    {"sources": ["src/piv_aid.c"], "features": ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_PIV_OBJECTS"]}
+    {"sources": ["src/piv_discovery.c"],
+     "features": ["TC_PIV_ENABLE_DISCOVERY", "TC_PIV_ENABLE_TWIC_DISCOVERY", "TC_PIV_ENABLE_DISCOVERY_PIN_REFERENCE"]},
+    {"sources": ["src/piv_aid.c"],
+     "features": ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_PIV_OBJECTS",
+                  "TC_PIV_ENABLE_DISCOVERY", "TC_PIV_ENABLE_TWIC_DISCOVERY"]}
   ],
   "retired_options": {
     "TINY_CRYPTO_AES_CBC": "TINY_CRYPTO_AES_ENABLE_CBC",

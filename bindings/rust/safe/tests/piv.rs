@@ -1,9 +1,23 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![cfg(tc_piv)]
 
-#[cfg(tc_piv_objects)]
+#[cfg(tc_piv_object_reads)]
 #[path = "support/piv_objects.rs"]
 mod objects;
+
+#[cfg(tc_capability = "piv-object-discovery-pin-reference")]
+#[test]
+fn pin_usage_chooses_global_only_when_enabled_and_preferred() {
+    use tiny_crypto_rust::piv::{objects::PinUsage, PinReference};
+
+    for (policy, preference, expected) in [
+        (0x60, 0x20, PinReference::Global),
+        (0x60, 0x10, PinReference::Application),
+        (0x40, 0x00, PinReference::Application),
+    ] {
+        assert_eq!(PinUsage { policy, preference }.preferred_pin(), expected);
+    }
+}
 
 #[cfg(any(tc_capability = "piv-application", tc_capability = "piv-select"))]
 const PIV_PROPERTIES: &[u8] = b"\x61\x2a\x4f\x0b\xa0\x00\x00\x03\x08\x00\x00\x10\x00\x01\x00\x79\x07\x4f\x05\xa0\x00\x00\x03\x08\x50\x0aID-One PIV\xac\x06\x80\x01\x2e\x06\x01\x00\x7f\x66\x08\x02\x02\x03\xf8\x02\x02\x7f\xff";

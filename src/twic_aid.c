@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* The TWIC card application identifier. */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_TWIC && (TC_ENABLE_PIV_COMMAND || TC_ENABLE_PIV_OBJECTS)
+#if (TC_ENABLE_TWIC && TC_ENABLE_PIV_COMMAND) || TC_PIV_NEEDS_DISCOVERY_TWIC
 #include "twic_aid_internal.h"
 #include <string.h>
 
@@ -21,7 +21,7 @@ int tc_twic_aid_known(TC_bytes aid)
          (version[1] == SUBVERSION_LEGACY || version[1] == SUBVERSION_NEXGEN);
 }
 
-#if TC_ENABLE_PIV_COMMAND
+#if TC_ENABLE_TWIC && TC_ENABLE_PIV_COMMAND
 TC_TLV_result tc_twic_aid_profile(uint8_t subversion, unsigned flags, TC_PIV_card_profile* out)
 {
   if (subversion == SUBVERSION_NEXGEN)

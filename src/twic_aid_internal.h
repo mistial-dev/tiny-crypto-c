@@ -6,7 +6,7 @@
 #define TC_TWIC_AID_INTERNAL_H_
 #include "piv_aid_internal.h"
 
-#if TC_ENABLE_TWIC
+#if TC_ENABLE_TWIC || TC_PIV_NEEDS_DISCOVERY_TWIC
 /* The 9-byte TWIC AID prefix. tests/twic/apdu_replay.py and the capture
  * tools mirror it. */
 extern const uint8_t tc_twic_aid_prefix[TC_PIV_AID_PREFIX_BYTES];
@@ -15,7 +15,7 @@ extern const uint8_t tc_twic_aid_prefix[TC_PIV_AID_PREFIX_BYTES];
  * sub-version. */
 int tc_twic_aid_known(TC_bytes aid);
 
-#if TC_ENABLE_PIV_COMMAND
+#if TC_ENABLE_TWIC && TC_ENABLE_PIV_COMMAND
 #include <tiny_crypto/piv_command.h>
 #include <tiny_crypto/tlv.h>
 /* Card profile from the second version byte: 03 is NEXGEN and 01 is Legacy.

@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* TWIC Discovery Object PIN policies. */
 #include <tiny_crypto/piv_discovery.h>
-#if TC_ENABLE_TWIC && TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_DISCOVERY_TWIC
 #include "twic_card_objects_internal.h"
 #include "twic_aid_internal.h"
 #include <string.h>

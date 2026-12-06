@@ -22,6 +22,24 @@ mod status_word;
 #[cfg(tc_piv_status)]
 pub use status_word::*;
 
+/// PIN references supported by PIV VERIFY.
+#[cfg(any(tc_piv_verify, tc_piv_discovery_pin))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PinReference {
+    Application,
+    Global,
+}
+
+#[cfg(tc_piv_verify)]
+impl PinReference {
+    fn native(self) -> u8 {
+        match self {
+            Self::Application => 0x80,
+            Self::Global => 0x00,
+        }
+    }
+}
+
 #[cfg(any(tc_piv_application, tc_capability = "piv-link-state"))]
 use tiny_crypto_c_sys as sys;
 

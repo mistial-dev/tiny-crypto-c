@@ -173,6 +173,13 @@ and `TINY_CRYPTO_PIV_ENABLE_PAIRING_CODE`. Each needs `TINY_CRYPTO_ENABLE_TLV`.
 The Legacy and NEXGEN TWIC cards both expose the CCC through their PIV application.
 That application omits Key History, on-card comparison and the Pairing Code (TWIC Part 2 v5 section 4.2).
 
+Choose `piv-object-discovery` for PIV card policy or `twic-object-discovery`
+for the PIV or TWIC application on a TWIC card. `Discovery::read` returns
+the application AID and the two policy bytes. Select
+`piv-object-discovery-pin-reference` to call `PinUsage::preferred_pin` for
+a PIV application's VERIFY command. Use authenticated Discovery Object bytes
+when selecting a PIN on a card.
+
 Use `Chuid::read` with `piv-object-chuid` for SP 800-73-5 or
 `piv-object-chuid-legacy` for SP 800-73-4, including the PIV application on
 TWIC cards. The TWIC application has separate `twic-object-chuid-signed` and

@@ -117,9 +117,11 @@
 #include <tiny_crypto/piv_certificate.h>
 #include <tiny_crypto/piv_card.h>
 #include <tiny_crypto/piv_cms.h>
-#include <tiny_crypto/piv_discovery.h>
 #include <tiny_crypto/piv_printed.h>
 #include <tiny_crypto/piv_security.h>
+#endif
+#if TC_PIV_EXPOSE_DISCOVERY || TC_PIV_ENABLE_DISCOVERY_PIN_REFERENCE
+#include <tiny_crypto/piv_discovery.h>
 #endif
 #if TC_PIV_NEEDS_OBJECT_CONTAINER || TC_PIV_ENABLE_BIT_GROUP
 #include <tiny_crypto/piv_card_objects.h>

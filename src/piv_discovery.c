@@ -3,11 +3,13 @@
 /* Discovery Object reader. */
 #include <tiny_crypto/piv_discovery.h>
 #include "tlv_internal.h"
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_DISCOVERY_READ
 #include "internal.h"
 #include "piv_aid_internal.h"
 #include "piv_discovery_internal.h"
+#if TC_PIV_NEEDS_DISCOVERY_TWIC
 #include "twic_card_objects_internal.h"
+#endif
 
 enum {
   DISCOVERY_TAG = 0x7e,
@@ -23,6 +25,7 @@ enum {
 };
 
 /* SP 800-73-5 Part 1 section 3.3.2 and Table 1. */
+#if TC_PIV_NEEDS_DISCOVERY_PIV
 static int piv_policy(uint8_t policy, uint8_t preference)
 {
   /* Bits 8, 2 and 1 are zero and the PIV PIN bit is set in every Table 1
@@ -36,21 +39,30 @@ static int piv_policy(uint8_t policy, uint8_t preference)
   return preference == 0;
 }
 
-int tc_piv_discovery_profile_known(TC_PIV_discovery_profile profile)
-{
-#if TC_ENABLE_TWIC
-  if (profile == TC_PIV_DISCOVERY_TWIC)
-    return 1;
-#endif
-  return profile == TC_PIV_DISCOVERY_PIV;
-}
-
 static int piv_aid(TC_bytes aid)
 {
   return aid.length == TC_PIV_AID_BYTES && !memcmp(aid.data, tc_piv_aid, TC_PIV_AID_BYTES);
 }
+#endif
 
-TC_TLV_result TC_PIV_discovery_read(TC_bytes encoded, TC_PIV_discovery_profile profile,
+static int policy_allowed(TC_PIV_discovery_profile profile, TC_bytes aid, uint8_t policy,
+                          uint8_t preference)
+{
+  switch (profile) {
+#if TC_PIV_NEEDS_DISCOVERY_PIV
+  case TC_PIV_DISCOVERY_PIV:
+    return piv_aid(aid) && piv_policy(policy, preference);
+#endif
+#if TC_PIV_NEEDS_DISCOVERY_TWIC
+  case TC_PIV_DISCOVERY_TWIC:
+    return tc_twic_discovery_accept(aid, policy, preference);
+#endif
+  default:
+    return 0;
+  }
+}
+
+static TC_TLV_result discovery_read(TC_bytes encoded, TC_PIV_discovery_profile profile,
                                     TC_PIV_discovery* out)
 {
   static const TC_TLV_limits limits = {DISCOVERY_BYTES, DISCOVERY_VALUE_BYTES, 1, 1};
@@ -76,14 +88,7 @@ TC_TLV_result TC_PIV_discovery_read(TC_bytes encoded, TC_PIV_discovery_profile p
     return TC_TLV_INVALID;
   const TC_bytes aid = {bytes + AID_OFFSET, TC_PIV_AID_BYTES};
   const uint8_t policy = bytes[POLICY_OFFSET], preference = bytes[POLICY_OFFSET + 1];
-#if TC_ENABLE_TWIC
-  const int accepted = profile == TC_PIV_DISCOVERY_TWIC
-                           ? tc_twic_discovery_accept(aid, policy, preference)
-                           : piv_aid(aid) && piv_policy(policy, preference);
-#else
-  const int accepted = piv_aid(aid) && piv_policy(policy, preference);
-#endif
-  if (!accepted)
+  if (!policy_allowed(profile, aid, policy, preference))
     return TC_TLV_INVALID;
   out->aid = aid;
   out->policy = policy;
@@ -92,7 +97,24 @@ TC_TLV_result TC_PIV_discovery_read(TC_bytes encoded, TC_PIV_discovery_profile p
   out->secured = 0;
   return TC_TLV_OK;
 }
+#if TC_PIV_EXPOSE_DISCOVERY
+TC_TLV_result TC_PIV_discovery_read(TC_bytes encoded, TC_PIV_discovery_profile profile,
+                                    TC_PIV_discovery* out)
+{
+  return discovery_read(encoded, profile, out);
+}
+#endif
 
+#if TC_ENABLE_PIV_VCI || TC_ENABLE_PIV_CARD_CHECK
+TC_TLV_result tc_piv_discovery_read(TC_bytes encoded, TC_PIV_discovery_profile profile,
+                                    TC_PIV_discovery* out)
+{
+  return discovery_read(encoded, profile, out);
+}
+#endif
+#endif
+
+#if TC_PIV_ENABLE_DISCOVERY_PIN_REFERENCE
 uint8_t TC_PIV_discovery_pin_reference(const TC_PIV_discovery* discovery)
 {
   /* Part 1 section 3.3.2: the second byte selects the primary PIN when both
