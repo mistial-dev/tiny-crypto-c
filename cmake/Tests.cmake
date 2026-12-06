@@ -742,8 +742,9 @@ if(TINY_CRYPTO_BUILD_TESTS)
       target_compile_definitions(tiny-crypto-c-test-tlv-${profile} PUBLIC
         TC_ENABLE_DER=0 TC_TLV_ENABLE_BER=0 TC_TLV_ENABLE_STREAM=0)
     else()
+      target_sources(tiny-crypto-c-test-tlv-${profile} PRIVATE src/twic_tpk.c)
       target_compile_definitions(tiny-crypto-c-test-tlv-${profile} PUBLIC
-        TC_ENABLE_DER=1 TC_TLV_ENABLE_BER=1 TC_TLV_ENABLE_STREAM=1)
+        TC_ENABLE_DER=1 TC_TLV_ENABLE_BER=1 TC_TLV_ENABLE_STREAM=1 TC_ENABLE_TWIC_TPK=1)
     endif()
     tc_add_c_test(test_tlv_${profile} tiny-crypto-c-test-tlv-${profile} tests/tlv/test.c)
     tc_add_c_test(test_tlv_write_${profile} tiny-crypto-c-test-tlv-${profile} tests/tlv/write.c)
@@ -788,9 +789,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_add_c_test(test_piv_command tiny-crypto-c-test-piv-command tests/piv/command.c
     tests/support/scripted_transport.c)
 
-  tc_add_c_test(test_aamva tiny-crypto-c-test-tlv-full tests/twic/aamva.c
-    src/twic_tpk.c src/common.c)
-  target_compile_definitions(test_aamva PRIVATE TC_ENABLE_TWIC_TPK=1)
+  tc_add_c_test(test_aamva tiny-crypto-c-test-tlv-full tests/twic/aamva.c)
   # The core TLV library enables AAMVA alone, the smallest credential text user.
   tc_add_c_test(test_credential_text tiny-crypto-c-test-tlv-core tests/piv/credential_text.c)
   tc_add_test_library(tiny-crypto-c-test-twic-cipher src/common.c ${tc_aes_sources} src/twic_cipher.c)
