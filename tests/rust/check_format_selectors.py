@@ -14,7 +14,7 @@ from check_native_archive import archive_symbols, assert_symbols, public_symbols
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
-FAMILIES = ("tlv", "der", "credentials", "lds", "piv")
+FAMILIES = ("tlv", "der", "credentials", "lds", "piv", "twic_ccl")
 TLV = {
     "header": {"TC_TLV_header_read"},
     "read": {"TC_TLV_read"},
@@ -58,6 +58,19 @@ PIV = {
     "twic-status": {"TC_PIV_status_classify"},
 }
 
+CCL = {
+    "row": {"read"},
+    "stream": {"stream_init", "stream_update", "stream_finish"},
+    "csv-lookup": {"contains"},
+    "index-source": {"index_prepare", "index_contains"},
+    "index-memory": {"index_from_memory", "index_contains"},
+    "freshness": {"check_freshness"},
+    "snapshot": {
+        "store_prepare", "store_discard", "store_publish", "store_acquire",
+        "store_release", "snapshot_contains",
+    },
+}
+
 
 def expected_symbols(family, selector):
     if family == "credentials":
@@ -65,6 +78,9 @@ def expected_symbols(family, selector):
         return COMMON | context | {CREDENTIALS[selector]}
     if family == "piv":
         return COMMON | PIV[selector]
+    if family == "twic_ccl":
+        operation = selector.removeprefix("twic-ccl-")
+        return COMMON | {f"TC_TWIC_CCL_{name}" for name in CCL[operation]}
     operation = selector.removeprefix(f"{family}-")
     if family == "tlv":
         return COMMON | TLV[operation.split("-", 1)[0]]
@@ -88,6 +104,8 @@ def main():
                 family = "credentials"
             elif selector in PIV:
                 family = "piv"
+            elif selector.startswith("twic-ccl-"):
+                family = "twic_ccl"
             else:
                 family = selector.split("-", 1)[0]
             if family not in FAMILIES or (args.family and args.family != family):
@@ -98,13 +116,22 @@ def main():
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", family],
                 cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
             )
-            if selector == "piv-get-data":
+            if selector in {"piv-get-data", "twic-ccl-snapshot"}:
                 subprocess.run(
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
                     cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
                 )
             symbols = archive_symbols("", profile)
             assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
+            if family == "twic_ccl":
+                engine = {"tc_snapshot_prepare", "tc_credential_hex_decode"}
+                required = {
+                    "twic-ccl-row": {"tc_credential_hex_decode"},
+                    "twic-ccl-stream": {"tc_credential_hex_decode"},
+                    "twic-ccl-csv-lookup": {"tc_credential_hex_decode"},
+                    "twic-ccl-snapshot": {"tc_snapshot_prepare"},
+                }
+                assert_symbols(selector, symbols & engine, required.get(selector, set()))
             if selector.startswith("twic-object-"):
                 block = "inverse" if selector.endswith("decrypt") else "cipher"
                 rounds = {name for name in symbols if name in {"tc_aes_cipher_rounds", "tc_aes_inverse_rounds"}}

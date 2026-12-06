@@ -243,6 +243,8 @@ pub mod lds;
 pub mod piv;
 #[cfg(any(tc_tlv, tc_lds))]
 pub mod tlv;
+#[cfg(tc_twic_ccl)]
+pub mod twic_ccl;
 #[cfg(tc_has_entropy)]
 pub use execution::{Entropy, EntropyError};
 #[cfg(any(

@@ -379,6 +379,10 @@ fn main() {
         .filter_map(|id| id.strip_prefix("lds-"))
         .map(|name| name.strip_prefix("hash-check-").unwrap_or(name))
         .partition(|name| name.starts_with("sha"));
+    let ccl_operations: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("twic-ccl-"))
+        .collect();
     let piv_commands: Vec<_> = selected
         .iter()
         .filter_map(|id| capabilities[id].piv_command.as_deref())
@@ -662,6 +666,7 @@ fn main() {
     );
     for (option, selections) in [
         ("TINY_CRYPTO_PIV_COMMAND_OPERATIONS", &piv_commands),
+        ("TINY_CRYPTO_TWIC_CCL_OPERATIONS", &ccl_operations),
         ("TINY_CRYPTO_LDS_OPERATIONS", &lds_operations),
         ("TINY_CRYPTO_LDS_HASH_CHECK_ALGORITHMS", &lds_hashes),
     ] {
@@ -710,6 +715,9 @@ fn main() {
 #if TC_PIV_COMMAND_NEEDS_LINK
 #include <piv_link_internal.h>
 enum tc_rust_piv_sizes { TC_RUST_PIV_EXTENDED_SCRATCH = TC_PIV_EXTENDED_SCRATCH_BYTES };
+#endif
+#if TC_CCL_SELECTED(SNAPSHOT)
+#include <twic_ccl_internal.h>
 #endif
 #include <des_bindings_internal.h>
 #if TC_RSA_RAW_PUBLIC_MASK
@@ -798,6 +806,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_APDU_(command_(size|encode)|response_read|status_classify|channel_(init|clear|restrict|exchanges_left)|transceive)")
         .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_(select|link_info_get|link_status)")
         .allowlist_type("TC_PIV_(link|object_form)|tc_rust_piv_sizes")
+        .allowlist_function("TC_TWIC_CCL_.*|tc_twic_ccl_index_from_memory")
         .allowlist_var("TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE")
         .opaque_type("TC_PIV_link")
         .allowlist_type("TC_APDU_channel")
@@ -849,6 +858,7 @@ enum tc_rust_rsa_oaep_words {
             "lds_hash_check_algorithms": lds_hashes,
             "credential_formats": credential_formats,
             "piv_commands": piv_commands,
+            "ccl_operations": ccl_operations,
             "native_layouts": layouts,
             "limits": limits,
         }),
@@ -1006,6 +1016,14 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_signature_algorithm"
             | "TC_FASCN"
             | "TC_TWIC_tpk"
+            | "TC_TWIC_CCL_record"
+            | "TC_TWIC_CCL_stream"
+            | "TC_TWIC_CCL_source"
+            | "TC_TWIC_CCL_index"
+            | "TC_TWIC_CCL_metadata"
+            | "TC_TWIC_CCL_freshness_policy"
+            | "TC_TWIC_CCL_snapshot"
+            | "TC_TWIC_CCL_store"
             | "TC_LDS_security_object"
             | "TC_RSA_prepared_public_key"
             | "TC_RSA_v15_options"

@@ -20,4 +20,6 @@ select = [
     "piv-pin-verify",
     "twic-get-data",
     "twic-status",
+    "twic-ccl-stream",
+    "twic-ccl-snapshot",
 ]

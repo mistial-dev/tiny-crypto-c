@@ -516,6 +516,21 @@ directly work in lookup-only and check-only builds. Pass `Limits`,
 `Frames<N>`, and `WorkBudget` to bound processing. Authenticate the CMS
 and associate group numbers with the correct bytes before using a match.
 
+### TWIC canceled card lists
+
+Use `twic-ccl-row` to decode one record, `twic-ccl-stream` to stage records
+from chunks, or `twic-ccl-csv-lookup` to validate and search a complete CSV.
+For repeated lookups, `twic-ccl-index-memory` opens a sorted packed image,
+while `twic-ccl-index-source` uses a `KeySource` that reads keys on demand.
+Both bound the number of reads per lookup.
+
+Use `twic-ccl-freshness` to enforce the publication floor and maximum age.
+With `twic-ccl-snapshot`, give `SnapshotStore` two or more caller-owned slots
+to stage and publish packed images. A held reader becomes stale after
+replacement and retains its slot until dropped. Authenticate the download,
+check freshness, and persist the verified image and publication floor before
+publishing. The store borrows its images and operates on one thread.
+
 ## Select an application profile
 
 Set `TINY_CRYPTO_CONFIG` to the absolute path of a TOML file to add application

@@ -196,6 +196,8 @@ fn main() {
         ("tc_twic_uuid", "twic-uuid-"),
         ("tc_twic_tpk", "twic-tpk-"),
         ("tc_twic_crypto", "twic-object-"),
+        ("tc_twic_ccl", "twic-ccl-"),
+        ("tc_twic_ccl_index", "twic-ccl-index-"),
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
         if selected.split(',').any(|name| name.starts_with(prefix))
@@ -366,6 +368,7 @@ fn main() {
                         | "piv-select"
                         | "twic-select"
                         | "piv-verify-status"
+                        | "twic-ccl-freshness"
                 )
         }) {
             println!("cargo:rustc-cfg=tc_has_span");
