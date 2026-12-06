@@ -820,7 +820,7 @@ enum tc_rust_piv_sizes { TC_RUST_PIV_EXTENDED_SCRATCH = TC_PIV_EXTENDED_SCRATCH_
 #if (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS) || TC_X509_NEEDS_PATH
 #include <x509_time_internal.h>
 #endif
-#if (TC_X509_SIG_SELECTED(CERTIFICATE) && !TC_X509_EXPOSE_CERTIFICATE_READ) || TC_ENABLE_X509_ANCHOR_CONVERSION
+#if (TC_X509_SIG_SELECTED(CERTIFICATE) && !TC_X509_EXPOSE_CERTIFICATE_READ) || TC_ENABLE_X509_ANCHOR_CONVERSION || TC_PIV_CVC_VERIFY_STANDALONE
 #include <x509_reader_internal.h>
 #endif
 #if TC_X509_NEEDS_ANCHOR_CONTROLS || TC_X509_NEEDS_PATH_WORKSPACE
@@ -954,7 +954,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_var("TC_PIV_OBJECT_SECRET")
         .allowlist_function("TC_PIV_(security_read|CBEFF_(read|metadata_read|format_identify))")
         .allowlist_function("TC_PIV_(printed|fingerprint|face|face_image)_read")
-        .allowlist_function("TC_PIV_CVC_read")
+        .allowlist_function("TC_PIV_CVC_(read|chain_verify)")
         .allowlist_type("TC_PIV_CVC_role")
         .allowlist_function("TC_EAC_CVC_(read|public_key_read|extensions_init|extension_next|check_encoding)")
         .allowlist_function("TC_key_challenge_(prepare|verify|clear)")
@@ -1180,6 +1180,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_PIV_face_record"
             | "TC_PIV_face_image"
             | "TC_PIV_CVC"
+            | "TC_PIV_CVC_chain_request"
             | "TC_EAC_CVC"
             | "TC_EAC_CVC_public_key"
             | "TC_EAC_CVC_extension"

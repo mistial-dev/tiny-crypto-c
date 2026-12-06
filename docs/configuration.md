@@ -348,6 +348,9 @@ readers and adds CMS verification.
 | `TINY_CRYPTO_PIV_CHUID_ENABLE_TWIC_SIGNED`       | TWIC    | TWIC    | TWIC    | TWIC    | Accept the signed TWIC CHUID profile                      |
 | `TINY_CRYPTO_PIV_CHUID_ENABLE_TWIC_UNSIGNED`     | TWIC    | TWIC    | TWIC    | TWIC    | Accept the unsigned TWIC CHUID profile                    |
 | `TINY_CRYPTO_ENABLE_PIV_CVC`                     | OFF     | OFF     | OFF     | ON      | PIV secure-messaging CVC reader                           |
+| `TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_P256`         | OFF     | OFF     | OFF     | OFF     | Verify a P-256 CVC chain under a supplied content signer  |
+| `TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_P384`         | OFF     | OFF     | OFF     | OFF     | Verify a P-384 CVC chain under a supplied content signer  |
+| `TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_INTERMEDIATE` | OFF     | OFF     | OFF     | OFF     | Include the intermediate link check, requires SHA-1       |
 | `TINY_CRYPTO_ENABLE_EAC_CVC`                     | OFF     | OFF     | OFF     | ON      | All BSI TR-03110 EAC CVC operations                       |
 | `TINY_CRYPTO_ENABLE_EAC_CVC_READ`                | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Read EAC certificates, requires DER                       |
 | `TINY_CRYPTO_ENABLE_EAC_CVC_PUBLIC_KEY`          | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Read standalone EAC public keys, requires DER             |

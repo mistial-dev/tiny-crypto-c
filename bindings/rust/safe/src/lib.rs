@@ -91,6 +91,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_piv_data,
     tc_piv_object_reads,
     tc_capability = "piv-cvc-read",
+    tc_piv_cvc_verify,
     tc_lds
 ))]
 fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u8], Error> {
@@ -308,7 +309,7 @@ pub mod des;
 pub mod drbg;
 #[cfg(any(tc_eac_cvc_parser, tc_capability = "eac-cvc-check-encoding"))]
 pub mod eac_cvc;
-#[cfg(tc_ec_enabled)]
+#[cfg(any(tc_ec_enabled, tc_piv_cvc_verify))]
 pub mod ec;
 #[cfg(any(tc_has_execution, tc_has_entropy))]
 mod execution;
@@ -316,7 +317,7 @@ mod execution;
 pub mod gzip;
 #[cfg(tc_lds)]
 pub mod lds;
-#[cfg(any(tc_piv, tc_capability = "piv-cvc-read"))]
+#[cfg(any(tc_piv, tc_capability = "piv-cvc-read", tc_piv_cvc_verify))]
 pub mod piv;
 #[cfg(any(
     tc_tlv,

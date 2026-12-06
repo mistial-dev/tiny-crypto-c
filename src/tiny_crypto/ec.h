@@ -100,7 +100,7 @@ typedef struct {
   size_t candidate_attempts;
 } TC_ECDSA_sign_options;
 
-#if TC_ENABLE_EC
+#if TC_EC_PUBLIC_OPERATIONS
 /* Work units for one operation, or one attempt of a randomized operation, on
  * curve. A scalar multiplication or a modular inversion costs one unit per
  * curve bit; point validation and each random request cost one unit. Zero for

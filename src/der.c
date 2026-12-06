@@ -13,11 +13,11 @@
   (TC_DER_SELECTED(RSA_PUBLIC) || TC_DER_NEEDS_RSA_KEY || TC_X509_KEY_NEEDED(RSA) ||               \
    TC_X509_KEY_NEEDED(RSA_PSS))
 #define NEED_SIGNATURE                                                                             \
-  (TC_DER_SELECTED(ECDSA_SIGNATURE) || TC_X509_NEEDS_CERTIFICATE || TC_ENABLE_PIV_CVC ||           \
+  (TC_DER_SELECTED(ECDSA_SIGNATURE) || TC_X509_NEEDS_CERTIFICATE || TC_PIV_CVC_NEEDS_READ ||       \
    (TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS && TC_EC_VERIFY_MASK))
 #define NEED_PRIVATE_INFO (TC_DER_SELECTED(PRIVATE_KEY_INFO) || TC_DER_NEEDS_RSA_KEY)
 #define NEED_PUBLIC_INFO                                                                           \
-  (TC_DER_SELECTED(SUBJECT_PUBLIC_KEY) || TC_X509_NEEDS_CERTIFICATE || TC_ENABLE_PIV_CVC ||        \
+  (TC_DER_SELECTED(SUBJECT_PUBLIC_KEY) || TC_X509_NEEDS_CERTIFICATE || TC_PIV_CVC_NEEDS_READ ||    \
    (TC_ENABLE_X509_PUBLIC_KEY && TC_X509_PUBLIC_KEY_TYPES))
 #define NEED_ALGORITHM                                                                             \
   (TC_DER_SELECTED(ALGORITHM_IDENTIFIER) || NEED_PRIVATE_INFO || NEED_PUBLIC_INFO ||               \
@@ -54,12 +54,12 @@
    (TC_ENABLE_X509_NAMES && TC_X509_NAME_OPERATIONS))
 #define NEED_OID_CONTENTS                                                                          \
   (TC_DER_SELECTED(OID_CONTENTS) || NEED_OID || TC_DER_NEEDS_PKI_TREE ||                           \
-   TC_EAC_CVC_NEEDS_PARSING || TC_ENABLE_PIV_CVC)
+   TC_EAC_CVC_NEEDS_PARSING || TC_PIV_CVC_NEEDS_READ)
 #define NEED_BOOLEAN                                                                               \
   (TC_DER_SELECTED(BOOLEAN) || TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(ITERATE) ||       \
    TC_X509_EXT_SELECTED(BASIC_CONSTRAINTS) || TC_X509_NEEDS_CRL_EXTENSIONS)
 #define NEED_NULL                                                                                  \
-  (TC_DER_SELECTED(NULL) || TC_DER_NEEDS_PKI_KEY || TC_ENABLE_PIV_CVC ||                           \
+  (TC_DER_SELECTED(NULL) || TC_DER_NEEDS_PKI_KEY || TC_PIV_CVC_NEEDS_READ ||                       \
    TC_X509_KEY_NEEDED(RSA) || TC_X509_NATIVE_SELECTED(MESSAGE))
 
 /* A write must leave the borrowed encoding intact. */

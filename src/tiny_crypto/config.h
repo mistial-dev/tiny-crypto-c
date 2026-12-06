@@ -240,6 +240,32 @@
 #if TC_ENABLE_PIV_CVC && !TC_ENABLE_DER
 #error "PIV CVC parsing requires DER"
 #endif
+#ifndef TC_ENABLE_PIV_CVC_VERIFY_P256
+#define TC_ENABLE_PIV_CVC_VERIFY_P256 TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_ENABLE_PIV_CVC_VERIFY_P384
+#define TC_ENABLE_PIV_CVC_VERIFY_P384 TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_ENABLE_PIV_CVC_VERIFY_INTERMEDIATE
+#define TC_ENABLE_PIV_CVC_VERIFY_INTERMEDIATE TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if (TC_ENABLE_PIV_CVC_VERIFY_P256 != 0 && TC_ENABLE_PIV_CVC_VERIFY_P256 != 1) ||                  \
+    (TC_ENABLE_PIV_CVC_VERIFY_P384 != 0 && TC_ENABLE_PIV_CVC_VERIFY_P384 != 1) ||                  \
+    (TC_ENABLE_PIV_CVC_VERIFY_INTERMEDIATE != 0 && TC_ENABLE_PIV_CVC_VERIFY_INTERMEDIATE != 1)
+#error "PIV CVC verification switches must be 0 or 1"
+#endif
+#define TC_PIV_CVC_VERIFY_BUNDLE (TC_ENABLE_PIV_CVC && TC_ENABLE_X509)
+#define TC_PIV_CVC_VERIFY_STANDALONE                                                               \
+  (TC_ENABLE_PIV_CVC_VERIFY_P256 || TC_ENABLE_PIV_CVC_VERIFY_P384)
+#define TC_PIV_CVC_NEEDS_VERIFY (TC_PIV_CVC_VERIFY_BUNDLE || TC_PIV_CVC_VERIFY_STANDALONE)
+#define TC_PIV_CVC_VERIFY_HAS_P256                                                                 \
+  (TC_PIV_CVC_VERIFY_STANDALONE ? TC_ENABLE_PIV_CVC_VERIFY_P256 : TC_PIV_CVC_VERIFY_BUNDLE)
+#define TC_PIV_CVC_VERIFY_HAS_P384                                                                 \
+  (TC_PIV_CVC_VERIFY_STANDALONE ? TC_ENABLE_PIV_CVC_VERIFY_P384 : TC_PIV_CVC_VERIFY_BUNDLE)
+#define TC_PIV_CVC_NEEDS_READ (TC_ENABLE_PIV_CVC || TC_PIV_CVC_NEEDS_VERIFY)
+#define TC_PIV_CVC_NEEDS_INTERMEDIATE                                                              \
+  (TC_ENABLE_PIV_CVC_VERIFY_INTERMEDIATE ||                                                        \
+   (!TC_PIV_CVC_VERIFY_STANDALONE && TC_PIV_CVC_VERIFY_BUNDLE && TC_ENABLE_SHA1))
 #ifndef TC_ENABLE_X509
 #define TC_ENABLE_X509 TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
@@ -257,6 +283,12 @@
 #endif
 #if TC_ENABLE_X509_CERTIFICATE && !TC_ENABLE_DER
 #error "X.509 certificate parsing requires DER"
+#endif
+#if TC_PIV_CVC_VERIFY_STANDALONE && (!TC_ENABLE_X509_CERTIFICATE || !TC_ENABLE_TLV)
+#error "PIV CVC verification requires the X.509 certificate reader and TLV"
+#endif
+#if TC_ENABLE_PIV_CVC_VERIFY_INTERMEDIATE && (!TC_PIV_CVC_NEEDS_VERIFY || !TC_ENABLE_SHA1)
+#error "PIV CVC intermediate verification requires a CVC verifier and SHA-1"
 #endif
 #ifndef TC_X509_EXPOSE_CERTIFICATE_READ
 #define TC_X509_EXPOSE_CERTIFICATE_READ TC_ENABLE_X509_CERTIFICATE
@@ -1973,9 +2005,6 @@
 #if TC_ENABLE_EC && !TC_EC_ENABLE_P192 && !TC_EC_ENABLE_P256 && !TC_EC_ENABLE_P384
 #error "EC requires at least one curve"
 #endif
-#if TC_ENABLE_EC && !TC_EC_ENABLE_KEYGEN && !TC_EC_ENABLE_USE
-#error "EC requires key generation or key use"
-#endif
 /* Bits 0, 1 and 2 select P-192, P-256 and P-384. Value 8 follows the
  * curve switches. Each operation also follows the use or keygen gate. */
 #define TC_EC_CURVE_P192_BIT 1
@@ -2009,6 +2038,20 @@
 #endif
 #define TC_EC_VALIDATE_MASK                                                                        \
   (TC_ENABLE_EC && TC_EC_ENABLE_USE ? TC_EC_CURVE_SELECTION(TC_EC_VALIDATE_CURVES) : 0)
+#define TC_EC_CVC_CURVES                                                                           \
+  ((TC_ENABLE_PIV_CVC_VERIFY_P256 * TC_EC_CURVE_P256_BIT) |                                        \
+   (TC_ENABLE_PIV_CVC_VERIFY_P384 * TC_EC_CURVE_P384_BIT))
+#if TC_EC_CVC_CURVES && (!TC_ENABLE_EC || (TC_EC_CVC_CURVES & ~TC_EC_ENABLED_CURVES))
+#error "PIV CVC verification requires EC and the selected curves"
+#endif
+#if TC_PIV_CVC_VERIFY_STANDALONE
+#define TC_EC_CVC_VALIDATE_MASK TC_EC_CVC_CURVES
+#elif TC_PIV_CVC_VERIFY_BUNDLE
+#define TC_EC_CVC_VALIDATE_MASK                                                                    \
+  (TC_EC_VALIDATE_MASK & (TC_EC_CURVE_P256_BIT | TC_EC_CURVE_P384_BIT))
+#else
+#define TC_EC_CVC_VALIDATE_MASK 0
+#endif
 #ifndef TC_EC_ECDH_CURVES
 #define TC_EC_ECDH_CURVES 8
 #endif
@@ -2107,8 +2150,10 @@
 #endif
 #define TC_EC_GENERATE_MASK                                                                        \
   (TC_ENABLE_EC && TC_EC_ENABLE_KEYGEN ? TC_EC_CURVE_SELECTION(TC_EC_GENERATE_CURVES) : 0)
-#if TC_ENABLE_EC && !(TC_EC_PUBLIC_MASK | TC_EC_VALIDATE_MASK | TC_EC_ECDH_MASK |                  \
-                      TC_EC_VERIFY_MASK | TC_EC_SIGN_MASK | TC_EC_GENERATE_MASK)
+#define TC_EC_PUBLIC_OPERATIONS                                                                    \
+  (TC_EC_PUBLIC_MASK | TC_EC_VALIDATE_MASK | TC_EC_ECDH_MASK | TC_EC_VERIFY_MASK |                 \
+   TC_EC_SIGN_MASK | TC_EC_GENERATE_MASK)
+#if TC_ENABLE_EC && !(TC_EC_PUBLIC_OPERATIONS | TC_EC_CVC_VALIDATE_MASK)
 #error "EC requires at least one enabled operation and curve"
 #endif
 /* EC limb width:

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#![cfg(tc_x509_signature)]
+#![cfg(any(
+    tc_capability = "x509-signature-message",
+    tc_capability = "x509-signature-digest",
+    tc_capability = "x509-signature-certificate"
+))]
 
 use tiny_crypto_rust::{
     x509::{AlgorithmIdentifier, PublicKey, PublicKeyKind, SignatureBudget},

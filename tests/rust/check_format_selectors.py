@@ -21,7 +21,7 @@ PATH_WORKSPACE = {
 }
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
 FAMILIES = (
-    "tlv", "der", "credentials", "lds", "cms", "cms_attributes", "cms_signers", "piv", "piv_cvc", "piv_catalog",
+    "tlv", "der", "credentials", "lds", "cms", "cms_attributes", "cms_signers", "piv", "piv_cvc", "piv_cvc_verify", "piv_catalog",
     "eac_cvc", "key_challenge", "piv_sm", "twic_ccl",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
     "x509_native", "x509_name", "x509_crl", "x509_crl_prepare", "x509_ocsp", "x509_ocsp_request",
@@ -156,6 +156,8 @@ def expected_symbols(family, selector):
         return COMMON | PIV[selector]
     if family == "piv_cvc":
         return COMMON | {"TC_PIV_CVC_read"}
+    if family == "piv_cvc_verify":
+        return COMMON | {"TC_PIV_CVC_chain_verify"}
     if family == "key_challenge":
         return COMMON | {"TC_key_challenge_prepare", "TC_key_challenge_verify", "TC_key_challenge_clear"}
     if family == "piv_catalog":
@@ -247,6 +249,8 @@ def main():
                 family = "piv"
             elif selector == "piv-cvc-read":
                 family = "piv_cvc"
+            elif selector.startswith("piv-cvc-verify-"):
+                family = "piv_cvc_verify"
             elif selector.startswith("piv-sm-"):
                 family = "piv_sm"
             elif selector in {"piv-catalog", "twic-catalog-legacy", "twic-catalog-nexgen"}:
@@ -294,9 +298,13 @@ def main():
             if family not in FAMILIES or (args.family and args.family != family):
                 continue
             print(selector, flush=True)
-            profile.write_text(f'schema = 1\nselect = ["{selector}"]\n')
+            selected = [selector]
+            if selector == "piv-cvc-verify-intermediate":
+                selected.append("piv-cvc-verify-p256")
+            selection = ", ".join(f'"{capability}"' for capability in selected)
+            profile.write_text(f"schema = 1\nselect = [{selection}]\n")
             card_object = family == "piv" and "-object-" in selector
-            corpus_cases = card_object or family in {"piv_cvc", "eac_cvc", "piv_sm"}
+            corpus_cases = card_object or family in {"piv_cvc", "piv_cvc_verify", "eac_cvc", "piv_sm"}
             test_args = ["--", "--include-ignored"] if corpus_cases else []
             if family == "piv_sm" and not checked_sm_vectors:
                 subprocess.run([sys.executable, str(ROOT / "tools/sm_fixtures.py"),
@@ -324,6 +332,13 @@ def main():
                 )
             symbols = archive_symbols("", profile)
             assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
+            if family == "piv_cvc_verify":
+                unrelated = {"tc_x509_path_build_work", "tc_x509_crl_source_layout",
+                             "tc_x509_native_verify_message"}
+                assert_symbols(selector, symbols & unrelated, set())
+                expected_digest = ({"tc_hash_core_digest"}
+                                   if selector.endswith("-intermediate") else set())
+                assert_symbols(selector, symbols & {"tc_hash_core_digest"}, expected_digest)
             if selector == "x509-path-discover":
                 unrelated = {"tc_snapshot_publish_commit", "tc_x509_path_validate_budget",
                              "tc_hash_update", "tc_x509_crl_source_layout",
@@ -458,6 +473,22 @@ def main():
                 block = "inverse" if selector.endswith("decrypt") else "cipher"
                 rounds = {name for name in symbols if name in {"tc_aes_cipher_rounds", "tc_aes_inverse_rounds"}}
                 assert_symbols(selector, rounds, {f"tc_aes_{block}_rounds"})
+        if args.family in {None, "piv_cvc_verify"}:
+            profile.write_text('schema = 1\nselect = ["piv-cvc-verify-p256", "p384-validate-public-key"]\n')
+            subprocess.run(
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "piv_cvc_verify",
+                 "--", "--include-ignored"],
+                cwd=ROOT, env={
+                    **os.environ,
+                    "TINY_CRYPTO_CONFIG": str(profile),
+                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                }, check=True,
+            )
+            symbols = public_symbols(archive_symbols("", profile))
+            assert_symbols("P-256 CVC with P-384 public validation", symbols, COMMON | {
+                "TC_PIV_CVC_chain_verify", "TC_EC_coordinate_bytes", "TC_EC_operation_work",
+                "TC_EC_validate_public_key",
+            })
 
 
 if __name__ == "__main__":

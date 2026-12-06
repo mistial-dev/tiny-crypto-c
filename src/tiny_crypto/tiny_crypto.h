@@ -146,7 +146,7 @@
 #if TC_PIV_NEEDS_OBJECT_CONTAINER || TC_PIV_ENABLE_BIT_GROUP
 #include <tiny_crypto/piv_card_objects.h>
 #endif
-#if TC_ENABLE_PIV_CVC
+#if TC_PIV_CVC_NEEDS_READ
 #include <tiny_crypto/piv_cvc.h>
 #endif
 #if TC_ENABLE_PIV_CHUID

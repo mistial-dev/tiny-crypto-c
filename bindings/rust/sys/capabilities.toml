@@ -417,6 +417,20 @@ switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_CCC"]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER", "TC_ENABLE_PIV_CVC"]
 
+[capabilities.piv-cvc-verify-p256]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_PIV_CVC_VERIFY_P256",
+            "TC_ENABLE_EC", "TC_EC_ENABLE_P256"]
+
+[capabilities.piv-cvc-verify-p384]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_PIV_CVC_VERIFY_P384",
+            "TC_ENABLE_EC", "TC_EC_ENABLE_P384"]
+
+[capabilities.piv-cvc-verify-intermediate]
+cargo = false
+switches = ["TC_ENABLE_PIV_CVC_VERIFY_INTERMEDIATE", "TC_ENABLE_SHA1"]
+
 [capabilities.piv-sm-cs2]
 cargo = false
 switches = ["TC_PIV_SM_ENABLE_RAW_CS2", "TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC",

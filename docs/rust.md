@@ -524,6 +524,15 @@ encoded public key, and signed bytes. Verify the chain and complete key
 confirmation before trusting it.
 [PIV CVC guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-cvc.md)
 
+Select `piv-cvc-verify-p256` for CS2 or `piv-cvc-verify-p384` for CS7, and
+add `piv-cvc-verify-intermediate` when an intermediate is needed. Parse the
+signer with `piv::cvc::read_signer` and a `CertificateWorkspace`. Apply your
+trust policy and pass the result to `TrustedSigner::for_validated_certificate`.
+Call `Chain::verify` with a `KeyWorkspace`, a remaining work counter, and a
+signature-verification closure. The closure borrows its inputs for one call.
+The result borrows the authenticated card certificate. Complete
+secure-messaging key confirmation before accepting the session.
+
 Choose `piv-sm-cs2` or `piv-sm-cs7` for a secure-messaging session.
 Supply scratch, the peer certificate validator, and APDU framing and transport.
 [Rust secure-messaging sessions](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-sm.md#rust-sessions)

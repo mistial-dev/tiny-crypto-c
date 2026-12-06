@@ -3,18 +3,10 @@
 //! Key bytes use big-endian scalars and SEC 1 uncompressed points.
 
 use crate::Error;
-#[cfg(any(
-    tc_ec_public,
-    tc_ec_validate,
-    tc_ec_ecdh,
-    tc_ec_verify,
-    tc_ec_sign_random,
-    tc_ec_sign_rfc6979
-))]
-use crate::{span, status};
 
 #[cfg(any(tc_ec_generate, tc_ec_sign_random))]
 use crate::execution::with_entropy;
+#[cfg(tc_ec_enabled)]
 pub use crate::execution::WorkBudget;
 #[cfg(any(tc_ec_generate, tc_ec_sign_random))]
 pub use crate::execution::{Entropy, EntropyError};
@@ -68,19 +60,42 @@ pub enum Operation {
     Generate,
 }
 
-#[cfg(any(tc_ec_public, tc_ec_validate, tc_ec_ecdh, tc_ec_generate))]
+#[cfg(any(
+    tc_ec_public,
+    tc_ec_validate,
+    tc_ec_ecdh,
+    tc_ec_generate,
+    tc_piv_cvc_verify
+))]
 pub struct KeyWorkspace(MaybeUninit<sys::TC_EC_workspace>);
 
-#[cfg(any(tc_ec_public, tc_ec_validate, tc_ec_ecdh, tc_ec_generate))]
+#[cfg(any(
+    tc_ec_public,
+    tc_ec_validate,
+    tc_ec_ecdh,
+    tc_ec_generate,
+    tc_piv_cvc_verify
+))]
 impl KeyWorkspace {
     pub const BYTES: usize = size_of::<sys::TC_EC_workspace>();
+
+    #[cfg(tc_piv_cvc_verify)]
+    pub(crate) fn native_ptr(&mut self) -> *mut sys::TC_EC_workspace {
+        self.0.as_mut_ptr()
+    }
 
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
 }
 
-#[cfg(any(tc_ec_public, tc_ec_validate, tc_ec_ecdh, tc_ec_generate))]
+#[cfg(any(
+    tc_ec_public,
+    tc_ec_validate,
+    tc_ec_ecdh,
+    tc_ec_generate,
+    tc_piv_cvc_verify
+))]
 impl Default for KeyWorkspace {
     fn default() -> Self {
         Self::new()
@@ -144,6 +159,7 @@ impl Default for SigningWorkspace {
     }
 }
 
+#[cfg(tc_ec_sign_rfc6979)]
 macro_rules! deterministic_signing {
     ($capability:literal, $function:ident, $algorithm:ident, $digest:literal, $sig:literal) => {
         #[cfg(tc_capability = $capability)]
@@ -187,6 +203,11 @@ macro_rules! curve {
                   tc_capability = $sha224, tc_capability = $sha256, tc_capability = $sha384, tc_capability = $sha512))]
         pub mod $module {
             use super::*;
+            #[cfg(any(tc_capability = $public, tc_capability = $validate, tc_capability = $dh,
+                      tc_capability = $verify, tc_capability = $sign, tc_capability = $sha1,
+                      tc_capability = $sha224, tc_capability = $sha256, tc_capability = $sha384,
+                      tc_capability = $sha512))]
+            use crate::{span, status};
             const CURVE: sys::TC_EC_curve = sys::$curve;
             pub type PublicKey = super::PublicKey<$point>;
             pub type PrivateKey = Secret<$scalar>;
@@ -301,10 +322,15 @@ macro_rules! curve {
                 Ok((secret, PublicKey::from_sec1(point)?))
             }
 
+            #[cfg(tc_ec_sign_rfc6979)]
             deterministic_signing!($sha1, sign_rfc6979_sha1, TC_hash_algorithm_TC_HASH_SHA1, 20, $sig);
+            #[cfg(tc_ec_sign_rfc6979)]
             deterministic_signing!($sha224, sign_rfc6979_sha224, TC_hash_algorithm_TC_HASH_SHA224, 28, $sig);
+            #[cfg(tc_ec_sign_rfc6979)]
             deterministic_signing!($sha256, sign_rfc6979_sha256, TC_hash_algorithm_TC_HASH_SHA256, 32, $sig);
+            #[cfg(tc_ec_sign_rfc6979)]
             deterministic_signing!($sha384, sign_rfc6979_sha384, TC_hash_algorithm_TC_HASH_SHA384, 48, $sig);
+            #[cfg(tc_ec_sign_rfc6979)]
             deterministic_signing!($sha512, sign_rfc6979_sha512, TC_hash_algorithm_TC_HASH_SHA512, 64, $sig);
 
             #[cfg(tc_capability = $sign)]

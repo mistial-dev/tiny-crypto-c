@@ -15,7 +15,8 @@
  * passed to init. Nested fields open through tc_pki_child_open and charge
  * their elements to the parent reader when accepted. */
 
-#if TC_X509_NEEDS_ANCHOR_CONTROLS || TC_X509_EXT_SELECTED(SUBJECT_KEY_ID) || TC_ENABLE_X509
+#if TC_X509_NEEDS_ANCHOR_CONTROLS || TC_X509_EXT_SELECTED(SUBJECT_KEY_ID) || TC_ENABLE_X509 ||     \
+    TC_PIV_CVC_NEEDS_VERIFY
 TC_TLV_result tc_x509_subject_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
                                                   TC_bytes* out)
 {
@@ -100,7 +101,7 @@ TC_TLV_result TC_X509_authority_key_identifier_read(TC_bytes value, const TC_TLV
 #endif
 
 #if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(ITERATE) || TC_X509_EXT_SELECTED(POLICY_QUALIFIERS) ||  \
-    TC_X509_NEEDS_ANCHOR_CONTROLS
+    TC_X509_NEEDS_ANCHOR_CONTROLS || TC_PIV_CVC_NEEDS_VERIFY
 TC_TLV_result tc_x509_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
                                       const TC_TLV_limits* limits)
 {

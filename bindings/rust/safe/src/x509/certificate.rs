@@ -30,8 +30,8 @@ pub struct Certificate<'der> {
 }
 
 impl<'der> Certificate<'der> {
-    #[cfg(tc_capability = "x509-signature-certificate")]
-    pub(super) fn native(&self) -> sys::TC_X509_certificate {
+    #[cfg(any(tc_capability = "x509-signature-certificate", tc_piv_cvc_verify))]
+    pub(crate) fn native(&self) -> sys::TC_X509_certificate {
         sys::TC_X509_certificate {
             encoded: span(self.encoded),
             tbs: span(self.signed_bytes),
@@ -126,7 +126,7 @@ pub fn read_certificate<'a, const DEPTH: usize, const EXTENSIONS: usize>(
     parse(der, limits, workspace)
 }
 
-pub(super) fn parse<'a, const DEPTH: usize, const EXTENSIONS: usize>(
+pub(crate) fn parse<'a, const DEPTH: usize, const EXTENSIONS: usize>(
     der: &'a [u8],
     limits: Limits,
     workspace: &mut CertificateWorkspace<DEPTH, EXTENSIONS>,

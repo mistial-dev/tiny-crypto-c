@@ -32,7 +32,7 @@ pub use crate::byte_part::BytePart as MessagePart;
 
 /// Work available to the X.509 signature operation and its verifier.
 pub struct SignatureBudget {
-    pub(super) remaining: usize,
+    pub(crate) remaining: usize,
 }
 
 impl SignatureBudget {
@@ -196,7 +196,7 @@ where
 }
 
 #[cfg(tc_x509_signed_callback)]
-pub(super) fn signed_der_provider<F>(verifier: &mut F) -> sys::TC_X509_signature_provider
+pub(crate) fn signed_der_provider<F>(verifier: &mut F) -> sys::TC_X509_signature_provider
 where
     F: FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 {

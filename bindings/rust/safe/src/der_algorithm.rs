@@ -46,7 +46,12 @@ pub struct AlgorithmIdentifier<'input> {
 }
 
 impl<'input> AlgorithmIdentifier<'input> {
-    #[cfg(any(tc_x509_signature, tc_x509_path, tc_x509_ocsp_issuer))]
+    #[cfg(any(
+        tc_x509_signature,
+        tc_x509_path,
+        tc_x509_ocsp_issuer,
+        tc_piv_cvc_verify
+    ))]
     pub(crate) fn native(self) -> ffi::TC_DER_algorithm {
         ffi::TC_DER_algorithm {
             oid: crate::span(self.oid),

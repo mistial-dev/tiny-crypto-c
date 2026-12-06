@@ -1,15 +1,16 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
-#include <tiny_crypto/piv_cvc.h>
-#if TC_ENABLE_PIV_CVC && TC_ENABLE_X509
+#include "piv_cvc_internal.h"
+#if TC_PIV_CVC_NEEDS_VERIFY
+#include "ec_internal.h"
 #include "x509_signature_internal.h"
 #include "pki_status_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_extensions_internal.h"
 #include "pki_key_internal.h"
-#if TC_ENABLE_SHA1
+#if TC_PIV_CVC_NEEDS_INTERMEDIATE
 #include <tiny_crypto/hash.h>
-#if TC_ENABLE_PIV_CVC && TC_EC_VALIDATE_MASK && TC_ENABLE_SHA1 && !TC_SHA1_PUBLIC
+#if TC_EC_CVC_VALIDATE_MASK && !TC_SHA1_PUBLIC
 #include "hash_core_internal.h"
 static TC_status cvc_sha1(TC_bytes input, uint8_t* digest)
 {
@@ -66,24 +67,23 @@ static TC_TLV_result storage_check(const TC_PIV_CVC_chain_request* request,
   return tc_pki_storage_plan_finish(&plan, NULL) == TC_TLV_OK ? TC_TLV_OK : TC_TLV_ARGUMENT;
 }
 
-#if TC_EC_VALIDATE_MASK
+#if TC_EC_CVC_VALIDATE_MASK
 static TC_X509_signature_result check_point(const TC_PIV_CVC* cvc, TC_EC_curve curve,
                                             TC_EC_workspace* points, size_t* work)
 {
-  const size_t bits = 8 * TC_EC_coordinate_bytes(curve);
-  if (!bits || !TC_EC_operation_work(curve, TC_EC_OPERATION_VALIDATE))
+  const size_t bits = 8 * tc_ec_cvc_coordinate_bytes(curve);
+  if (!bits)
     return TC_X509_SIGNATURE_UNSUPPORTED;
   if (cvc->key_bits != bits)
     return TC_X509_SIGNATURE_INVALID;
   if (tc_pki_work_charge(work, bits * POINT_WORK_PER_BIT) != TC_TLV_OK)
     return TC_X509_SIGNATURE_LIMIT;
-  TC_work_budget budget = {TC_EC_operation_work(curve, TC_EC_OPERATION_VALIDATE)};
-  return TC_EC_validate_public_key(curve, cvc->public_key, points, &budget) == TC_EC_OK
+  return tc_ec_cvc_validate_public_key(curve, cvc->public_key, points) == TC_EC_OK
              ? TC_X509_SIGNATURE_VALID
              : TC_X509_SIGNATURE_INVALID;
 }
 
-#if TC_ENABLE_SHA1
+#if TC_PIV_CVC_NEEDS_INTERMEDIATE
 /* SP 800-73-5 Part 2, section 4.1.5: an intermediate's subject is the first
  * eight bytes of SHA-1 over its public-key point. */
 static TC_X509_signature_result intermediate_subject(const TC_PIV_CVC* cvc, size_t* work)
@@ -115,7 +115,7 @@ static TC_X509_signature_result verify_intermediate(const TC_PIV_CVC_chain_reque
   TC_X509_signature_result result;
   if (tc_pki_work_charge(work, request->intermediate.length) != TC_TLV_OK)
     return TC_X509_SIGNATURE_LIMIT;
-  TC_TLV_result parsed = TC_PIV_CVC_read(request->intermediate, &intermediate);
+  TC_TLV_result parsed = tc_piv_cvc_read(request->intermediate, &intermediate);
   if (parsed != TC_TLV_OK)
     return tc_pki_signature_error(parsed);
   if (intermediate.role != TC_PIV_CVC_INTERMEDIATE ||
@@ -162,7 +162,7 @@ static TC_X509_signature_result verify_chain(const TC_PIV_CVC_chain_request* req
   TC_X509_signature_result result;
   if (tc_pki_work_charge(work, request->card.length) != TC_TLV_OK)
     return TC_X509_SIGNATURE_LIMIT;
-  TC_TLV_result parsed = TC_PIV_CVC_read(request->card, &card);
+  TC_TLV_result parsed = tc_piv_cvc_read(request->card, &card);
   if (parsed != TC_TLV_OK)
     return tc_pki_signature_error(parsed);
   if (card.role != TC_PIV_CVC_CARD_APPLICATION ||
@@ -175,7 +175,7 @@ static TC_X509_signature_result verify_chain(const TC_PIV_CVC_chain_request* req
   if (issuer.length < ISSUER_BYTES)
     return TC_X509_SIGNATURE_INVALID;
   const TC_X509_public_key* signing_key = &request->signer->public_key;
-#if TC_ENABLE_SHA1
+#if TC_PIV_CVC_NEEDS_INTERMEDIATE
   intermediate_link link;
   if (request->intermediate.length) {
     result = verify_intermediate(request, provider, points, work, issuer, &card, &link);
@@ -207,15 +207,17 @@ TC_X509_signature_result TC_PIV_CVC_chain_verify(const TC_PIV_CVC_chain_request*
   TC_TLV_result parsed = storage_check(request, limits, provider, point_workspace, work, out);
   if (parsed != TC_TLV_OK)
     return tc_pki_signature_error(parsed);
-  if (request->curve != TC_EC_P256 && request->curve != TC_EC_P384)
+  if ((request->curve != TC_EC_P256 || !TC_PIV_CVC_VERIFY_HAS_P256) &&
+      (request->curve != TC_EC_P384 || !TC_PIV_CVC_VERIFY_HAS_P384))
     return TC_X509_SIGNATURE_UNSUPPORTED;
   if (request->card.length > limits->max_input ||
       request->intermediate.length > limits->max_input ||
       request->signer->extensions.length > limits->max_input)
     return TC_X509_SIGNATURE_LIMIT;
-#if TC_EC_VALIDATE_MASK
+#if TC_EC_CVC_VALIDATE_MASK
   /* The intermediate subject is a SHA-1 prefix of its public-key point. */
-  if (request->intermediate.length && !TC_ENABLE_SHA1)
+  if (!tc_ec_cvc_coordinate_bytes(request->curve) ||
+      (request->intermediate.length && !TC_PIV_CVC_NEEDS_INTERMEDIATE))
     return TC_X509_SIGNATURE_UNSUPPORTED;
   return verify_chain(request, limits, provider, point_workspace, work, out);
 #else

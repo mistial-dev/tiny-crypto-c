@@ -7,7 +7,7 @@
 #include "pki_tree_internal.h"
 #include "pki_spans_internal.h"
 
-#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_EXTENSIONS || TC_X509_NEEDS_PATH
+#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_EXTENSIONS || TC_X509_NEEDS_PATH || TC_PIV_CVC_NEEDS_VERIFY
 static inline TC_TLV_result tc_pki_extensions_init(TC_TLV_reader* reader,
                                                    const TC_X509_certificate* certificate,
                                                    const TC_TLV_limits* limits, size_t* work)
@@ -90,7 +90,7 @@ static inline unsigned tc_pki_extension_id(const TC_X509_extension* extension)
   return extension->oid.data[2];
 }
 
-#if TC_ENABLE_X509 || TC_X509_NEEDS_PATH
+#if TC_ENABLE_X509 || TC_X509_NEEDS_PATH || TC_PIV_CVC_NEEDS_VERIFY
 /* Borrow the extnValue of the one extension whose OID is oid. A NULL span
  * means absent, and a second occurrence is INVALID. Work is charged as by
  * tc_pki_extension_next. out changes only on OK. */

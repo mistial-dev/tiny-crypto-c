@@ -75,7 +75,12 @@ impl NamedCurve {
         })
     }
 
-    #[cfg(any(tc_x509_signature, tc_x509_path, tc_x509_ocsp_issuer))]
+    #[cfg(any(
+        tc_x509_signature,
+        tc_x509_path,
+        tc_x509_ocsp_issuer,
+        tc_piv_cvc_verify
+    ))]
     fn native(self) -> sys::TC_EC_curve {
         match self {
             Self::P192 => sys::TC_EC_curve_TC_EC_P192,
@@ -160,8 +165,13 @@ impl<'a> PublicKey<'a> {
         })
     }
 
-    #[cfg(any(tc_x509_signature, tc_x509_path, tc_x509_ocsp_issuer))]
-    pub(super) fn native(self) -> sys::TC_X509_public_key {
+    #[cfg(any(
+        tc_x509_signature,
+        tc_x509_path,
+        tc_x509_ocsp_issuer,
+        tc_piv_cvc_verify
+    ))]
+    pub(crate) fn native(self) -> sys::TC_X509_public_key {
         use crate::span;
 
         let missing = || sys::TC_bytes {

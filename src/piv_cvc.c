@@ -3,8 +3,8 @@
 #include <tiny_crypto/common.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_ENABLE_PIV_CVC
-#include <tiny_crypto/piv_cvc.h>
+#if TC_PIV_CVC_NEEDS_READ
+#include "piv_cvc_internal.h"
 #include "internal.h"
 #include "pki_internal.h"
 #include <string.h>
@@ -72,7 +72,7 @@ static TC_TLV_result signature(TC_bytes encoded, TC_PIV_CVC* cvc)
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_PIV_CVC_read(TC_bytes encoded, TC_PIV_CVC* out)
+TC_TLV_result tc_piv_cvc_read(TC_bytes encoded, TC_PIV_CVC* out)
 {
   TC_PIV_CVC cvc;
   TC_TLV_element element;
@@ -126,4 +126,10 @@ TC_TLV_result TC_PIV_CVC_read(TC_bytes encoded, TC_PIV_CVC* out)
   *out = cvc;
   return TC_TLV_OK;
 }
+#if TC_ENABLE_PIV_CVC
+TC_TLV_result TC_PIV_CVC_read(TC_bytes encoded, TC_PIV_CVC* out)
+{
+  return tc_piv_cvc_read(encoded, out);
+}
+#endif
 #endif

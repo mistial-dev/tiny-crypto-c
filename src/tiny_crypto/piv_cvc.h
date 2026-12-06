@@ -3,8 +3,8 @@
 /* PIV secure-messaging card verifiable certificates: the 7F21 reader and
  * chain verification under a validated content-signing certificate.
  * Standards: SP 800-73-5 Part 2 section 4.1.5.
- * Configuration: TC_ENABLE_PIV_CVC, with X.509 chain checks from
- * TC_ENABLE_X509.
+ * Configuration: TC_ENABLE_PIV_CVC selects reading. The curve and
+ * intermediate selectors configure chain verification independently.
  * Contracts: docs/api.md. Guide: docs/piv-cvc.md. */
 #ifndef TINY_CRYPTO_PIV_CVC_H_
 #define TINY_CRYPTO_PIV_CVC_H_
@@ -47,7 +47,7 @@ typedef struct {
   const TC_X509_certificate* signer;
 } TC_PIV_CVC_chain_request;
 
-#if TC_ENABLE_PIV_CVC && TC_ENABLE_X509
+#if TC_PIV_CVC_NEEDS_VERIFY
 /* Verify the card CVC and optional intermediate under the supplied signer
  * (SP 800-73-5 Part 2 section 4.1.5). Check the signer's path,
  * content-signing usage, policy, time and revocation before calling, or use
@@ -68,7 +68,7 @@ typedef struct {
  * Secure messaging also requires key confirmation. ERROR for NULL arguments,
  * an empty card, a card_uuid of another nonzero length, or overlap, with all
  * state unchanged. UNSUPPORTED for a curve other than P-256 or P-384, a build
- * without EC, or a supplied intermediate without SHA-1, after the argument
+ * without that curve or optional intermediate support, after the argument
  * checks and before any work or provider call. LIMIT for an input above
  * limits->max_input or exhausted work. INVALID for a malformed CVC, a wrong
  * role, issuer link or card identifier, a failed signature or a point off the

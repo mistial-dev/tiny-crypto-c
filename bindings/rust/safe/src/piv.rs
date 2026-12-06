@@ -11,7 +11,7 @@ mod application;
 pub use application::*;
 #[cfg(tc_piv_catalog)]
 pub mod catalog;
-#[cfg(tc_capability = "piv-cvc-read")]
+#[cfg(any(tc_capability = "piv-cvc-read", tc_piv_cvc_verify))]
 pub mod cvc;
 #[cfg(tc_piv_link)]
 mod link;

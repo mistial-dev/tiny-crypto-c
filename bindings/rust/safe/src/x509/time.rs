@@ -84,6 +84,7 @@ impl UtcTime {
     #[cfg(any(
         tc_x509_time,
         tc_x509_path,
+        tc_piv_cvc_verify,
         tc_capability = "x509-ocsp-verify",
         tc_capability = "x509-signature-certificate"
     ))]

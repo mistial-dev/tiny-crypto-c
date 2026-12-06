@@ -166,6 +166,11 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(tc_x509_certificate)");
     let capabilities = selected.split(',');
     let enabled = |name| capabilities.clone().any(|actual| actual == name);
+    let piv_cvc_verify = enabled("piv-cvc-verify-p256") || enabled("piv-cvc-verify-p384");
+    println!("cargo:rustc-check-cfg=cfg(tc_piv_cvc_verify)");
+    if piv_cvc_verify {
+        println!("cargo:rustc-cfg=tc_piv_cvc_verify");
+    }
     let crl_prepare = capabilities
         .clone()
         .any(|name| name.starts_with("x509-crl-prepare-"));
@@ -181,7 +186,7 @@ fn main() {
         println!("cargo:rustc-cfg=tc_eac_cvc_parser");
     }
     let twic_crypto = |name| matches!(name, "twic-object-encrypt" | "twic-object-decrypt");
-    if enabled("x509-certificate-read") || enabled("x509-signature-certificate") {
+    if enabled("x509-certificate-read") || enabled("x509-signature-certificate") || piv_cvc_verify {
         println!("cargo:rustc-cfg=tc_x509_certificate");
     }
     let certificate_verify = enabled("x509-signature-certificate");
@@ -213,7 +218,8 @@ fn main() {
                 || message_verify
                 || native_message
                 || path_validation
-                || ocsp_verify,
+                || ocsp_verify
+                || piv_cvc_verify,
         ),
         (
             "tc_x509_digest_input",
@@ -224,7 +230,10 @@ fn main() {
             "tc_x509_path_workspace",
             path_validation || ocsp_verify || ocsp_derive,
         ),
-        ("tc_x509_signed_callback", path_discovery || ocsp_verify),
+        (
+            "tc_x509_signed_callback",
+            path_discovery || ocsp_verify || piv_cvc_verify,
+        ),
         ("tc_x509_ocsp_derive", ocsp_derive),
         ("tc_x509_ocsp_issuer", ocsp_derive || ocsp_verify),
     ] {

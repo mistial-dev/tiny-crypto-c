@@ -24,6 +24,8 @@ mod authority;
 pub use authority::{AuthorityCertificate, AuthorityKeyIdentifier};
 #[cfg(tc_x509_certificate)]
 mod certificate;
+#[cfg(tc_piv_cvc_verify)]
+pub(crate) use certificate::parse as parse_cvc_signer;
 #[cfg(tc_x509_certificate)]
 pub use certificate::*;
 #[cfg(tc_key_challenge)]
@@ -88,9 +90,21 @@ mod oid;
     tc_capability = "x509-crl-extensions"
 ))]
 pub use oid::OidWorkspace;
-#[cfg(any(tc_x509_signature, tc_x509_path, tc_x509_ocsp_issuer))]
+#[cfg(any(
+    tc_x509_signature,
+    tc_x509_path,
+    tc_x509_ocsp_issuer,
+    tc_piv_cvc_verify
+))]
 mod signature;
-#[cfg(any(tc_x509_signature, tc_x509_path, tc_x509_ocsp_issuer))]
+#[cfg(tc_piv_cvc_verify)]
+pub(crate) use signature::signed_der_provider;
+#[cfg(any(
+    tc_x509_signature,
+    tc_x509_path,
+    tc_x509_ocsp_issuer,
+    tc_piv_cvc_verify
+))]
 pub use signature::*;
 #[cfg(any(
     tc_x509_time,

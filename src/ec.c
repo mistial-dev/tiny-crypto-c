@@ -1,6 +1,6 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
-#include <tiny_crypto/ec.h>
+#include "ec_internal.h"
 #include "internal.h"
 #if TC_ENABLE_EC
 #include <tiny_crypto/hash.h>
@@ -23,7 +23,10 @@
 #define EC_SECRET_MASK (TC_EC_PUBLIC_MASK | TC_EC_GENERATE_MASK | TC_EC_ECDH_MASK | TC_EC_SIGN_MASK)
 #define EC_KEY_MASK (TC_EC_PUBLIC_MASK | TC_EC_GENERATE_MASK | TC_EC_ECDH_MASK)
 #define EC_MULTIPLY_MASK (EC_SECRET_MASK | EC_VERIFY_MASK)
-#define EC_POINT_CHECK_MASK (TC_EC_VALIDATE_MASK | TC_EC_ECDH_MASK | EC_VERIFY_MASK)
+#define EC_POINT_CHECK_MASK                                                                        \
+  (TC_EC_VALIDATE_MASK | TC_EC_CVC_VALIDATE_MASK | TC_EC_ECDH_MASK | EC_VERIFY_MASK)
+
+enum { EC_POINT_VALIDATION_WORK = 1 };
 
 typedef TC_EC_word word;
 typedef struct {
@@ -330,7 +333,7 @@ static void point_to_affine(ec_state* s)
 
 #endif
 
-size_t TC_EC_coordinate_bytes(TC_EC_curve curve)
+static size_t coordinate_bytes(TC_EC_curve curve)
 {
   switch (curve) {
 #if TC_EC_ENABLE_P192
@@ -525,15 +528,21 @@ static int operation_uses_width(size_t bytes, unsigned mask)
 
 static size_t operation_bytes(TC_EC_curve curve, unsigned mask)
 {
-  const size_t bytes = TC_EC_coordinate_bytes(curve);
+  const size_t bytes = coordinate_bytes(curve);
   return operation_uses_width(bytes, mask) ? bytes : 0;
+}
+
+#if TC_EC_PUBLIC_OPERATIONS
+size_t TC_EC_coordinate_bytes(TC_EC_curve curve)
+{
+  return coordinate_bytes(curve);
 }
 
 /* Work units per operation. A scalar multiplication or an inversion costs one
  * unit per curve bit. */
 uint32_t TC_EC_operation_work(TC_EC_curve curve, TC_EC_operation operation)
 {
-  const size_t bytes = TC_EC_coordinate_bytes(curve);
+  const size_t bytes = coordinate_bytes(curve);
   const uint32_t bits = (uint32_t)bytes * 8u;
   if (!bits)
     return 0;
@@ -543,7 +552,7 @@ uint32_t TC_EC_operation_work(TC_EC_curve curve, TC_EC_operation operation)
                ? 2 * bits
                : 0; /* multiplication and affine conversion */
   case TC_EC_OPERATION_VALIDATE:
-    return operation_uses_width(bytes, TC_EC_VALIDATE_MASK) ? 1 : 0;
+    return operation_uses_width(bytes, TC_EC_VALIDATE_MASK) ? EC_POINT_VALIDATION_WORK : 0;
   case TC_EC_OPERATION_ECDH:
     return operation_uses_width(bytes, TC_EC_ECDH_MASK) ? 2 * bits + 1 : 0;
   case TC_EC_OPERATION_VERIFY:
@@ -568,6 +577,9 @@ uint32_t TC_EC_operation_work(TC_EC_curve curve, TC_EC_operation operation)
   return 0;
 }
 
+#endif
+
+#if EC_SECRET_MASK || TC_EC_VERIFY_MASK
 static TC_EC_result charge(TC_EC_curve curve, TC_EC_operation operation, TC_work_budget* work)
 {
   const uint32_t cost = TC_EC_operation_work(curve, operation);
@@ -576,6 +588,7 @@ static TC_EC_result charge(TC_EC_curve curve, TC_EC_operation operation, TC_work
   work->remaining -= cost;
   return TC_EC_OK;
 }
+#endif
 
 /* A private scalar is in [1, n - 1]. Expects an initialized state. */
 #if EC_SECRET_MASK
@@ -740,12 +753,11 @@ TC_EC_result TC_ECDH(TC_EC_curve curve, TC_bytes private_key, TC_bytes peer_publ
 
 #endif
 
-#if TC_EC_VALIDATE_MASK
-TC_EC_result TC_EC_validate_public_key(TC_EC_curve curve, TC_bytes public_key,
-                                       TC_EC_workspace* workspace, TC_work_budget* work)
+#if TC_EC_VALIDATE_MASK || TC_EC_CVC_VALIDATE_MASK
+static TC_EC_result validate_public_key(size_t bytes, TC_bytes public_key,
+                                        TC_EC_workspace* workspace, TC_work_budget* work)
 {
   ec_state s;
-  const size_t bytes = operation_bytes(curve, TC_EC_VALIDATE_MASK);
   if (!workspace || !work || !public_key.data ||
       !tc_internal_ranges_disjoint(workspace, sizeof *workspace, public_key.data,
                                    public_key.length) ||
@@ -756,19 +768,41 @@ TC_EC_result TC_EC_validate_public_key(TC_EC_curve curve, TC_bytes public_key,
     return TC_EC_UNSUPPORTED;
   if (public_key.length != 1 + 2 * bytes)
     return TC_EC_INVALID;
-  TC_EC_result status = charge(curve, TC_EC_OPERATION_VALIDATE, work);
-  if (status != TC_EC_OK)
-    return status;
+  if (work->remaining < EC_POINT_VALIDATION_WORK)
+    return TC_EC_LIMIT;
+  work->remaining -= EC_POINT_VALIDATION_WORK;
   if (public_key.data[0] != 4)
     return TC_EC_INVALID;
   initialize(&s, workspace, bytes);
   tc_mp_from_be(F(&s, 3), public_key.data + 1, s.bytes);
   tc_mp_from_be(F(&s, 4), public_key.data + 1 + bytes, s.bytes);
-  status = validate_point(&s) ? TC_EC_OK : TC_EC_INVALID;
+  const TC_EC_result status = validate_point(&s) ? TC_EC_OK : TC_EC_INVALID;
   TC_secure_zero(workspace, sizeof *workspace);
   return status;
 }
+#endif
 
+#if TC_EC_VALIDATE_MASK
+TC_EC_result TC_EC_validate_public_key(TC_EC_curve curve, TC_bytes public_key,
+                                       TC_EC_workspace* workspace, TC_work_budget* work)
+{
+  return validate_public_key(operation_bytes(curve, TC_EC_VALIDATE_MASK), public_key, workspace,
+                             work);
+}
+#endif
+
+#if TC_EC_CVC_VALIDATE_MASK
+size_t tc_ec_cvc_coordinate_bytes(TC_EC_curve curve)
+{
+  return operation_bytes(curve, TC_EC_CVC_VALIDATE_MASK);
+}
+
+TC_EC_result tc_ec_cvc_validate_public_key(TC_EC_curve curve, TC_bytes public_key,
+                                           TC_EC_workspace* workspace)
+{
+  TC_work_budget work = {EC_POINT_VALIDATION_WORK};
+  return validate_public_key(tc_ec_cvc_coordinate_bytes(curve), public_key, workspace, &work);
+}
 #endif
 
 #if EC_ORDER_MASK

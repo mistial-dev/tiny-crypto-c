@@ -32,10 +32,13 @@ confirmation succeeds.
 
 ## Calling the verifier
 
-Enable `TINY_CRYPTO_ENABLE_PIV_CVC`, `TINY_CRYPTO_ENABLE_DER`, `TINY_CRYPTO_ENABLE_X509`,
-`TINY_CRYPTO_ENABLE_EC` and the selected curve. An intermediate also needs
-`TINY_CRYPTO_ENABLE_SHA1`. The signature provider must support the required RSA, ECDSA and SHA
-algorithms.
+Enable `TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_P256` or `TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_P384`
+with DER, TLV, the X.509 certificate reader, and the selected EC curve. Enable
+`TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_INTERMEDIATE` and SHA-1 for an intermediate link.
+The legacy PIV CVC and X.509 bundle supports curves selected for public EC point
+validation and allows intermediate links when SHA-1 is enabled. An explicit curve
+switch uses the standalone curve and intermediate settings. Supply a signature
+provider that supports the card and issuer signature algorithms.
 
 ```c
 #include <tiny_crypto/piv_cvc.h>
