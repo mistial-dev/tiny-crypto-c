@@ -31,10 +31,10 @@ resource profile:
 | `desfire` | AES-128 and DES/TDEA ECB, CBC and CMAC, AN10922 key diversification and CRC                 |
 | `mrtd`    | ICAO Doc 9303 ePassport/MRTD: BAC, PACE, passive authentication and EAC certificates        |
 
-A target overrides the profile defaults below. Every switch outside its set is off, and an explicit
-setting that contradicts the target stops configuration. Leave `TINY_CRYPTO_TARGET` empty to choose
-switches individually. [Application targets](targets.md) lists each target's exact switches and
-sources.
+A target overrides the profile defaults below. It fixes the feature switches in its definition and
+turns off the others. EC and RSA key generation follow their parent algorithms by default, and
+you can switch generation off independently. Leave `TINY_CRYPTO_TARGET` empty to choose every
+switch individually. [Application targets](targets.md)
 
 ## How feature switches work
 
@@ -51,6 +51,9 @@ stops on an unknown `TINY_CRYPTO_*` name and names the replacement of a retired 
 entry with `cmake -U <name>` or use a new build directory.
 
 The tables below give the `AUTO` value under each profile. Default is the build with no profile.
+
+Host builds can also set `TINY_CRYPTO_BUILD_FFI=ON`. The shared library uses the selected
+features and reports their availability at runtime. [FFI build and capability queries](ffi.md)
 
 ## Minimal build
 

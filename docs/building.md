@@ -63,6 +63,9 @@ find_package(tiny-crypto-c CONFIG REQUIRED)
 target_link_libraries(firmware PRIVATE tiny-crypto-c::tiny-crypto-c)
 ```
 
+Set `TINY_CRYPTO_BUILD_FFI=ON` to install the host shared library and its standalone ABI header
+alongside the static package. [Building and loading the FFI](ffi.md)
+
 ## Direct-source builds
 
 Projects that compile the C sources directly without CMake (such as Arduino or custom firmware

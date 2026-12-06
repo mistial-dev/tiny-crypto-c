@@ -25,6 +25,7 @@ else()
   option(TINY_CRYPTO_BUILD_TESTS "Build host tests" OFF)
 endif()
 option(TINY_CRYPTO_TEST_FULL "Run checked-in CAVP corpora" OFF)
+option(TINY_CRYPTO_BUILD_FFI "Build the host shared library for foreign language bindings" OFF)
 option(TINY_CRYPTO_TEST_PIV_CARD "Build the opt-in PIV card hardware tests over PC/SC" OFF)
 set(TINY_CRYPTO_SANITIZE "" CACHE STRING
     "Test sanitizers, for example address,undefined")
@@ -101,6 +102,23 @@ install(TARGETS tiny-crypto-c EXPORT tiny-crypto-cTargets
   ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(TINY_CRYPTO_BUILD_FFI)
+  add_library(tiny-crypto-c-ffi SHARED ffi/ffi.c ${tc_sources})
+  add_library(tiny-crypto-c::ffi ALIAS tiny-crypto-c-ffi)
+  set_target_properties(tiny-crypto-c-ffi PROPERTIES C_VISIBILITY_PRESET hidden EXPORT_NAME ffi)
+  target_include_directories(tiny-crypto-c-ffi PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/ffi>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  target_compile_definitions(tiny-crypto-c-ffi PRIVATE TC_FFI_BUILD ${TC_PUBLIC_DEFINITIONS})
+  tc_warnings(tiny-crypto-c-ffi)
+  tc_use_test_sanitizers(tiny-crypto-c-ffi)
+  install(TARGETS tiny-crypto-c-ffi EXPORT tiny-crypto-cTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(FILES ffi/tiny_crypto/ffi.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/tiny_crypto)
+endif()
 install(DIRECTORY src/tiny_crypto DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
   PATTERN build_config.h EXCLUDE)
 install(FILES ${tc_build_config} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/tiny_crypto)

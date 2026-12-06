@@ -80,6 +80,40 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
+  ffi:
+    name: FFI ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@2016bd2012dba4e32de620c46fe006a3ac9f0602 # v5.0.1
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build and test the installed ABI
+        shell: bash
+        run: |
+          rustc --version
+          for mode in enabled disabled; do
+            build="build-ffi-$mode"
+            features=(-DTINY_CRYPTO_EC_ENABLE_KEYGEN=OFF)
+            if [[ $mode == disabled ]]; then
+              features=(-DTINY_CRYPTO_ENABLE_AES=OFF -DTINY_CRYPTO_ENABLE_SHA256=OFF
+                        -DTINY_CRYPTO_EC_ENABLE_KEYGEN=ON -DTINY_CRYPTO_EC_ENABLE_USE=OFF)
+            fi
+            cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_COMPILE_WARNING_AS_ERROR=ON \
+              -DTINY_CRYPTO_BUILD_TESTS=OFF -DTINY_CRYPTO_BUILD_FFI=ON \
+              -DTINY_CRYPTO_ENABLE_EC=ON "${features[@]}"
+            cmake --build "$build" --config Release --parallel 4
+            cmake --install "$build" --config Release --prefix "$build/install"
+            python tests/ffi/smoke.py --prefix "$build/install" --mode "$mode"
+          done
+
   extended:
     name: Extended ${{ matrix.compiler }}
     runs-on: ubuntu-latest

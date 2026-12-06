@@ -26,7 +26,7 @@ import feature_registry  # noqa: E402
 DOCUMENTS = [ROOT / "README.md"] + sorted((ROOT / "docs").glob("*.md"))
 # Documented identifiers must appear in one of these trees. tests and tools
 # hold the environment variables and generators that docs/testing.md names.
-DEFINITION_TREES = ("src", "examples", "cmake", "tests", "tools", "CMakeLists.txt")
+DEFINITION_TREES = ("src", "ffi", "examples", "cmake", "tests", "tools", "CMakeLists.txt")
 IDENTIFIER = re.compile(r"\b(?:TC_|TINY_CRYPTO_|example_)\w+")
 CODE_BLOCK = re.compile(r"```(?:c|cpp|c\+\+)\n(.*?)```", re.S)
 STRUCT_INIT = re.compile(r"(?:const\s+)?(TC_\w+)\s+(\w+)(\[\w*\])?\s*=\s*\{")

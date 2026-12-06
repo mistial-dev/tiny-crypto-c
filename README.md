@@ -59,6 +59,9 @@ target_link_libraries(firmware PRIVATE tiny-crypto-c::tiny-crypto-c)
 The build guide covers installation, Arduino, and direct-source builds.
 [Building and integrating](docs/building.md)
 
+For .NET, Python, or Rust, the optional host shared library exposes hashing and ECDSA
+verification through a versioned C ABI. [FFI guide](docs/ffi.md)
+
 ## Choose a build for your application
 
 Set the application target before adding the subdirectory, or pass it on the CMake command line.
