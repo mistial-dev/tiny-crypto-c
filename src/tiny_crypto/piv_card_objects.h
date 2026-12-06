@@ -4,7 +4,8 @@
  * group template and Pairing Code container.
  * Standards: SP 800-73-5 Part 1 sections 3.1.1, 3.3.3, 3.3.6 and 3.3.8 and
  * Tables 9, 20, 42 and 44, SP 800-73-4 Part 1 Table 8.
- * Configuration: TC_ENABLE_PIV_OBJECTS.
+ * Configuration: TC_PIV_ENABLE_CCC, TC_PIV_ENABLE_KEY_HISTORY,
+ * TC_PIV_ENABLE_BIT_GROUP and TC_PIV_ENABLE_PAIRING_CODE.
  * Limitations: structure only. The Security Object supplies integrity.
  * Contracts: docs/api.md. Guide: docs/piv-card.md. */
 #ifndef TINY_CRYPTO_PIV_CARD_OBJECTS_H_
@@ -40,7 +41,7 @@ typedef struct {
   uint8_t data_model;            /* F5 value. PIV cards use 10 (Part 1 3.1.1). */
 } TC_PIV_CCC;
 
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_ENABLE_CCC
 /* Read a Card Capability Container (Part 1 section 3.1.1, Table 9): F0, F1,
  * F2, F3, F4, F5, F6, F7, FA, FB, FC, FD and FE in this order with the
  * listed lengths. F7 and FA to FE are empty. The optional E3 and B4 elements
@@ -62,7 +63,7 @@ typedef struct {
   TC_bytes url;     /* offCardCertURL, NULL data when absent */
 } TC_PIV_key_history;
 
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_ENABLE_KEY_HISTORY
 /* Read a Key History object (Part 1 section 3.3.3, Table 20): C1 and C2 of
  * one byte each with a sum of at most 20, an optional F3, and an empty FE.
  * F3 is required when C2 is nonzero, optional when only C1 is nonzero and
@@ -82,7 +83,7 @@ typedef struct {
   TC_bytes templates[2]; /* 7F60 values in card order, NULL data when unused */
 } TC_PIV_bit_group;
 
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_ENABLE_BIT_GROUP
 /* Read a complete BIT group template, 7F61 {02 01 n} followed by n 7F60
  * templates, as GET DATA returns it with its own tag (Part 1 section 3.3.6,
  * Table 42). n is 0, 1 or 2, and each 7F60 value holds 1 to 28 bytes.
@@ -96,7 +97,7 @@ TC_TLV_result TC_PIV_bit_group_read(TC_bytes encoded, TC_PIV_bit_group* out);
 /* Part 1 Table 44 and Part 2 section 2.4.3: eight ASCII digits. */
 #define TC_PIV_PAIRING_CODE_BYTES 8u
 
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_ENABLE_PAIRING_CODE
 /* Read a Pairing Code Reference Data Container (Part 1 section 3.3.8,
  * Table 44): 99 with eight ASCII digits, then an empty FE. code borrows the
  * 99 value. The object is secret: it is PIN-gated on the card (Part 1

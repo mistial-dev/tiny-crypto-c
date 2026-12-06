@@ -8,8 +8,8 @@
 #include "tlv_internal.h"
 #if TC_ENABLE_PIV_CARD_CHECK
 #include "piv_card_check_internal.h"
+#include "piv_card_objects_internal.h"
 #include "twic_card_check_internal.h"
-#include <tiny_crypto/piv_card_objects.h>
 #include <tiny_crypto/piv_discovery.h>
 #include <tiny_crypto/piv_printed.h>
 #include <string.h>
@@ -305,7 +305,7 @@ void tc_piv_check_discovery(tc_piv_check_run* run)
       status = TC_TLV_INVALID;
     if (status == TC_TLV_OK && bit_group->state == TC_PIV_OBJECT_PRESENT) {
       TC_PIV_bit_group group;
-      status = TC_PIV_bit_group_read(bit_group->encoded, &group);
+      status = tc_piv_bit_group_read(bit_group->encoded, &group);
       if (status == TC_TLV_OK && group.fingers && !(policy.policy & TC_PIV_POLICY_OCC))
         status = TC_TLV_INVALID;
     }

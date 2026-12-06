@@ -225,14 +225,21 @@ fn main() {
     let piv_verify = enabled("piv-verify-status") || enabled("piv-pin-verify");
     let piv_select = enabled("piv-select") || enabled("twic-select") || piv_data || piv_verify;
     let piv_link = enabled("piv-link-state") || piv_select;
+    let piv_objects = selected
+        .split(',')
+        .any(|name| name.starts_with("piv-object-"));
     for (condition, active) in [
-        ("tc_piv", piv_link || piv_application || piv_status),
+        (
+            "tc_piv",
+            piv_link || piv_application || piv_status || piv_objects,
+        ),
         ("tc_piv_application", piv_application),
         ("tc_piv_data", piv_data),
         ("tc_piv_status", piv_status),
         ("tc_piv_verify", piv_verify),
         ("tc_piv_select", piv_select),
         ("tc_piv_link", piv_link),
+        ("tc_piv_objects", piv_objects),
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
         if active {

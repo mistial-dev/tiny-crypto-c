@@ -3,7 +3,7 @@
 /* Pairing Code Reference Data Container reader. */
 #include <tiny_crypto/piv_card_objects.h>
 #include "tlv_internal.h"
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_ENABLE_PAIRING_CODE
 #include "internal.h"
 #include "piv_card_objects_internal.h"
 #include "pki_internal.h"

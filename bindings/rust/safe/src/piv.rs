@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! PIV and TWIC application properties, status words and card commands.
+//! PIV and TWIC application properties, card commands, status words and PIV card objects.
 //!
 //! Select individual operations in a TOML build profile.
 //! The caller supplies the transport, command scratch and response storage.
@@ -11,6 +11,8 @@ mod application;
 pub use application::*;
 #[cfg(tc_piv_link)]
 mod link;
+#[cfg(tc_piv_objects)]
+pub mod objects;
 #[cfg(any(tc_piv_application, tc_piv_link))]
 pub use crate::card_transport::CardLimits;
 #[cfg(tc_piv_link)]

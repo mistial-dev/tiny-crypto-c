@@ -397,6 +397,22 @@ cargo = false
 piv_command = "twic-status"
 switches = ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV", "TC_ENABLE_TWIC"]
 
+[capabilities.piv-object-ccc]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_CCC"]
+
+[capabilities.piv-object-key-history]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_KEY_HISTORY"]
+
+[capabilities.piv-object-bit-group]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_BIT_GROUP"]
+
+[capabilities.piv-object-pairing-code]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_PAIRING_CODE"]
+
 [capabilities.twic-ccl-row]
 cargo = false
 switches = ["TC_ENABLE_TWIC_CCL"]

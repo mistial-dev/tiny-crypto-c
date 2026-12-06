@@ -78,6 +78,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_aamva,
     tc_piv_application,
     tc_piv_data,
+    tc_piv_objects,
     tc_lds
 ))]
 fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u8], Error> {

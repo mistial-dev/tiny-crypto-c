@@ -3,7 +3,7 @@
 /* BIT group template reader. */
 #include <tiny_crypto/piv_card_objects.h>
 #include "tlv_internal.h"
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_BIT_GROUP
 #include "internal.h"
 #include "piv_card_objects_internal.h"
 #include "pki_internal.h"
@@ -63,8 +63,17 @@ static TC_TLV_result bit_group_read(TC_bytes encoded, TC_PIV_bit_group* out)
   return TC_TLV_OK;
 }
 
+#if TC_ENABLE_PIV_CARD_CHECK
+TC_TLV_result tc_piv_bit_group_read(TC_bytes encoded, TC_PIV_bit_group* out)
+{
+  return tc_piv_object_result(bit_group_read(encoded, out));
+}
+#endif
+
+#if TC_PIV_ENABLE_BIT_GROUP
 TC_TLV_result TC_PIV_bit_group_read(TC_bytes encoded, TC_PIV_bit_group* out)
 {
   return tc_piv_object_result(bit_group_read(encoded, out));
 }
+#endif
 #endif

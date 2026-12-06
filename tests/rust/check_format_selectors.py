@@ -56,6 +56,10 @@ PIV = {
     "piv-pin-verify": PIV_LINK | {"TC_PIV_pin_verify"},
     "piv-status": {"TC_PIV_status_classify"},
     "twic-status": {"TC_PIV_status_classify"},
+    "piv-object-ccc": {"TC_PIV_CCC_read"},
+    "piv-object-key-history": {"TC_PIV_key_history_read"},
+    "piv-object-bit-group": {"TC_PIV_bit_group_read"},
+    "piv-object-pairing-code": {"TC_PIV_pairing_code_read"},
 }
 
 CCL = {
@@ -161,17 +165,33 @@ def main():
                 continue
             print(selector, flush=True)
             profile.write_text(f'schema = 1\nselect = ["{selector}"]\n')
+            test_args = ["--", "--include-ignored"] if selector.startswith("piv-object-") else []
             subprocess.run(
-                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", family],
-                cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", family, *test_args],
+                cwd=ROOT, env={
+                    **os.environ,
+                    "TINY_CRYPTO_CONFIG": str(profile),
+                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                }, check=True,
             )
-            if selector in {"piv-get-data", "twic-ccl-snapshot", "x509-signature-certificate"}:
+            if selector in {
+                "piv-get-data", "piv-object-bit-group", "twic-ccl-snapshot",
+                "x509-signature-certificate",
+            }:
                 subprocess.run(
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
                     cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
                 )
             symbols = archive_symbols("", profile)
             assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
+            if selector.startswith("piv-object-"):
+                providers = {"tc_piv_container_contents", "tc_credential_hex_digit"}
+                required = set()
+                if selector != "piv-object-bit-group":
+                    required.add("tc_piv_container_contents")
+                if selector == "piv-object-key-history":
+                    required.add("tc_credential_hex_digit")
+                assert_symbols(selector, symbols & providers, required)
             if family == "x509_native":
                 engine = {"tc_pki_signature_oid_classify"}
                 assert_symbols(selector, symbols & engine, engine if selector.endswith("-message") else set())

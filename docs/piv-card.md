@@ -164,6 +164,15 @@ output only on `TC_TLV_OK`.
   GZIP (CertInfo `01`, needs `TINY_CRYPTO_ENABLE_GZIP`), decoded into `der`. Every failure after
   the argument checks wipes `der`.
 
+Rust applications can select `piv-object-ccc`, `piv-object-key-history`,
+`piv-object-bit-group`, or `piv-object-pairing-code` in their build manifest.
+The readers in `tiny_crypto_rust::piv::objects` borrow the input buffer.
+In CMake, the corresponding switches are `TINY_CRYPTO_PIV_ENABLE_CCC`,
+`TINY_CRYPTO_PIV_ENABLE_KEY_HISTORY`, `TINY_CRYPTO_PIV_ENABLE_BIT_GROUP`,
+and `TINY_CRYPTO_PIV_ENABLE_PAIRING_CODE`. Each needs `TINY_CRYPTO_ENABLE_TLV`.
+The Legacy and NEXGEN TWIC cards both expose the CCC through their PIV application.
+That application omits Key History, on-card comparison and the Pairing Code (TWIC Part 2 v5 section 4.2).
+
 ```c
 #include <tiny_crypto/piv_card_objects.h>
 #include <tiny_crypto/piv_certificate.h>

@@ -3,7 +3,7 @@
 /* Key History object reader. */
 #include <tiny_crypto/piv_card_objects.h>
 #include "tlv_internal.h"
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_ENABLE_KEY_HISTORY
 #include "credential_text_internal.h"
 #include "internal.h"
 #include "piv_card_objects_internal.h"

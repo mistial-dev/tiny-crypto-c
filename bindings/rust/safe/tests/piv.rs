@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![cfg(tc_piv)]
 
+#[cfg(tc_piv_objects)]
+#[path = "support/piv_objects.rs"]
+mod objects;
+
 #[cfg(any(tc_capability = "piv-application", tc_capability = "piv-select"))]
 const PIV_PROPERTIES: &[u8] = b"\x61\x2a\x4f\x0b\xa0\x00\x00\x03\x08\x00\x00\x10\x00\x01\x00\x79\x07\x4f\x05\xa0\x00\x00\x03\x08\x50\x0aID-One PIV\xac\x06\x80\x01\x2e\x06\x01\x00\x7f\x66\x08\x02\x02\x03\xf8\x02\x02\x7f\xff";
 

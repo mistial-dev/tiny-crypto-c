@@ -675,7 +675,9 @@ static object bit_group(unsigned count, unsigned templates, size_t length)
 
 TC_TEST(bit_group_forms)
 {
-  static const uint8_t empty[] = {0x7f, 0x61, 0x03, 0x02, 0x01, 0x00};
+  uint8_t empty[6];
+  munit_assert_size(vector_read("synthetic/empty_bit_group.bin", empty, sizeof empty), ==,
+                    sizeof empty);
   TC_PIV_bit_group parsed;
   memset(&parsed, 0xa5, sizeof parsed);
   munit_assert_int(TC_PIV_bit_group_read((TC_bytes){empty, sizeof empty}, &parsed), ==, TC_TLV_OK);
@@ -732,11 +734,11 @@ TC_TEST(bit_group_forms)
 
 /* Pairing Code container. The code is synthetic test material. */
 
-static const uint8_t pairing[] = {0x53, 0x0c, 0x99, 0x08, 0x31, 0x34, 0x31,
-                                  0x35, 0x39, 0x32, 0x36, 0x35, 0xfe, 0x00};
-
 TC_TEST(pairing_code)
 {
+  uint8_t pairing[14];
+  munit_assert_size(vector_read("synthetic/pairing_code.bin", pairing, sizeof pairing), ==,
+                    sizeof pairing);
   TC_bytes code = {NULL, 0};
   munit_assert_int(
       TC_PIV_pairing_code_read((TC_bytes){pairing, sizeof pairing}, TC_PIV_CONTAINER, &code), ==,

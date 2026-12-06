@@ -2,18 +2,9 @@
 #include <tiny_crypto/common.h>
 
 #if TC_ENABLE_PIV_OBJECTS || TC_ENABLE_PIV_CHUID || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK ||      \
-    TC_ENABLE_AAMVA || TC_ENABLE_LDS
+    TC_PIV_ENABLE_KEY_HISTORY || TC_ENABLE_AAMVA || TC_ENABLE_LDS
 #include "credential_text_internal.h"
-#include "internal.h"
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define TC_TEXT_STORAGE PROGMEM
-#define TC_TEXT_READ(value) pgm_read_byte(value)
-#else
-#define TC_TEXT_STORAGE
-#define TC_TEXT_READ(value) (*(value))
-#endif
-
+#if TC_ENABLE_PIV_OBJECTS || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK || TC_PIV_ENABLE_KEY_HISTORY
 int tc_credential_hex_digit(uint8_t value)
 {
   if (value >= '0' && value <= '9')
@@ -24,7 +15,9 @@ int tc_credential_hex_digit(uint8_t value)
     return value - 'a' + 10;
   return -1;
 }
+#endif
 
+#if TC_ENABLE_PIV_OBJECTS || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK
 int tc_credential_hex_decode(const uint8_t* text, size_t bytes, uint8_t* out)
 {
   for (size_t i = 0; i < bytes; ++i) {
@@ -36,6 +29,19 @@ int tc_credential_hex_decode(const uint8_t* text, size_t bytes, uint8_t* out)
   }
   return 1;
 }
+#endif
+
+#if TC_ENABLE_PIV_OBJECTS || TC_ENABLE_PIV_CHUID || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK ||      \
+    TC_ENABLE_AAMVA || TC_ENABLE_LDS
+#include "internal.h"
+#if defined(__AVR__) && TC_AVR_PROGMEM
+#include <avr/pgmspace.h>
+#define TC_TEXT_STORAGE PROGMEM
+#define TC_TEXT_READ(value) pgm_read_byte(value)
+#else
+#define TC_TEXT_STORAGE
+#define TC_TEXT_READ(value) (*(value))
+#endif
 
 int tc_credential_digits(const uint8_t* value, size_t length)
 {
@@ -111,4 +117,5 @@ int tc_credential_yyyymmdd(const uint8_t* value, size_t length, unsigned* year, 
     *day = (unsigned)d;
   return 1;
 }
+#endif
 #endif
