@@ -153,6 +153,12 @@ PKCS #1 v1.5 and the hash in `TC_RSA_v15_options`. `TC_RSA_verify_pss_digest` ta
 message hash, MGF hash and salt length, needs both hashes enabled, and adds a local hash context
 and a 64-byte digest buffer to the stack. Validate certificate chains separately.
 
+To select a PSS verifier without the full-use profile, set
+`TINY_CRYPTO_RSA_PSS_VERIFY_2048_PAIRS=sha256-mgf1-sha384` for one-shot
+verification, or set `TINY_CRYPTO_RSA_PSS_VERIFY_PREPARED_2048_PAIRS` for
+the prepared variant. Each width has its own pair list. Enable both hash
+implementations and pass the salt length required by the signature policy.
+
 For repeated verification with one key, `TC_RSA_prepare_public_key` initializes a caller-owned
 `TC_RSA_prepared_public_key` with a cache of one modulus width of limbs, a temporary workspace of
 two widths and a budget of `16 * modulus_bytes + 1`. Keep the borrowed key and the cache alive and

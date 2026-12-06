@@ -677,6 +677,17 @@
                                : 0)                                                                \
                         : (pairs))                                                                 \
                  : 0)
+#define TC_RSA_HASH_PAIRS_FOR(operation, width, flag)                                              \
+  TC_RSA_USE_HASH_PAIRS(TC_RSA_##operation##_##width##_PAIRS, flag)
+#define TC_RSA_HASH_PAIR_WIDTHS(operation)                                                         \
+  ((TC_RSA_HASH_PAIRS_FOR(operation, 1024, 1) ? 1 : 0) |                                           \
+   (TC_RSA_HASH_PAIRS_FOR(operation, 2048, 2) ? 2 : 0) |                                           \
+   (TC_RSA_HASH_PAIRS_FOR(operation, 3072, 4) ? 4 : 0) |                                           \
+   (TC_RSA_HASH_PAIRS_FOR(operation, 4096, 8) ? 8 : 0))
+#define TC_RSA_HASH_PAIRS_ALL_WIDTHS(operation)                                                    \
+  (TC_RSA_HASH_PAIRS_FOR(operation, 1024, 1) | TC_RSA_HASH_PAIRS_FOR(operation, 2048, 2) |         \
+   TC_RSA_HASH_PAIRS_FOR(operation, 3072, 4) | TC_RSA_HASH_PAIRS_FOR(operation, 4096, 8))
+
 #ifndef TC_RSA_PSS_ENCODE_1024_PAIRS
 #define TC_RSA_PSS_ENCODE_1024_PAIRS TC_RSA_HASH_PAIR_ALL
 #endif
@@ -693,21 +704,74 @@
     TC_RSA_PSS_ENCODE_2048_PAIRS < 0 || TC_RSA_PSS_ENCODE_2048_PAIRS > TC_RSA_HASH_PAIR_ALL ||     \
     TC_RSA_PSS_ENCODE_3072_PAIRS < 0 || TC_RSA_PSS_ENCODE_3072_PAIRS > TC_RSA_HASH_PAIR_ALL ||     \
     TC_RSA_PSS_ENCODE_4096_PAIRS < 0 || TC_RSA_PSS_ENCODE_4096_PAIRS > TC_RSA_HASH_PAIR_ALL
-#error "Invalid RSA PSS encoder hash-pair mask"
+#error "Invalid PSS ENCODE hash-pair mask"
 #endif
-#define TC_RSA_PSS_ENCODE_FOR(width, flag)                                                         \
-  TC_RSA_USE_HASH_PAIRS(TC_RSA_PSS_ENCODE_##width##_PAIRS, flag)
-#define TC_RSA_PSS_ENCODE_MASK                                                                     \
-  ((TC_RSA_PSS_ENCODE_FOR(1024, 1) ? 1 : 0) | (TC_RSA_PSS_ENCODE_FOR(2048, 2) ? 2 : 0) |           \
-   (TC_RSA_PSS_ENCODE_FOR(3072, 4) ? 4 : 0) | (TC_RSA_PSS_ENCODE_FOR(4096, 8) ? 8 : 0))
+#define TC_RSA_PSS_ENCODE_MASK TC_RSA_HASH_PAIR_WIDTHS(PSS_ENCODE)
 #if TC_RSA_PSS_ENCODE_MASK & ~TC_RSA_ENABLED_WIDTHS
-#error "RSA PSS encoder selects a disabled modulus width"
+#error "RSA PSS ENCODE selects a disabled modulus width"
 #endif
-#if (TC_RSA_PSS_ENCODE_FOR(1024, 1) | TC_RSA_PSS_ENCODE_FOR(2048, 2) |                             \
-     TC_RSA_PSS_ENCODE_FOR(3072, 4) | TC_RSA_PSS_ENCODE_FOR(4096, 8)) &                            \
-    ~TC_RSA_HASH_PAIRS_AVAILABLE
-#error "RSA PSS encoder selects a disabled hash"
+#if TC_RSA_HASH_PAIRS_ALL_WIDTHS(PSS_ENCODE) & ~TC_RSA_HASH_PAIRS_AVAILABLE
+#error "RSA PSS ENCODE selects a disabled hash"
 #endif
+
+#ifndef TC_RSA_PSS_VERIFY_1024_PAIRS
+#define TC_RSA_PSS_VERIFY_1024_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_PSS_VERIFY_2048_PAIRS
+#define TC_RSA_PSS_VERIFY_2048_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_PSS_VERIFY_3072_PAIRS
+#define TC_RSA_PSS_VERIFY_3072_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_PSS_VERIFY_4096_PAIRS
+#define TC_RSA_PSS_VERIFY_4096_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#if TC_RSA_PSS_VERIFY_1024_PAIRS < 0 || TC_RSA_PSS_VERIFY_1024_PAIRS > TC_RSA_HASH_PAIR_ALL ||     \
+    TC_RSA_PSS_VERIFY_2048_PAIRS < 0 || TC_RSA_PSS_VERIFY_2048_PAIRS > TC_RSA_HASH_PAIR_ALL ||     \
+    TC_RSA_PSS_VERIFY_3072_PAIRS < 0 || TC_RSA_PSS_VERIFY_3072_PAIRS > TC_RSA_HASH_PAIR_ALL ||     \
+    TC_RSA_PSS_VERIFY_4096_PAIRS < 0 || TC_RSA_PSS_VERIFY_4096_PAIRS > TC_RSA_HASH_PAIR_ALL
+#error "Invalid PSS VERIFY hash-pair mask"
+#endif
+#define TC_RSA_PSS_VERIFY_MASK TC_RSA_HASH_PAIR_WIDTHS(PSS_VERIFY)
+#if TC_RSA_PSS_VERIFY_MASK & ~TC_RSA_ENABLED_WIDTHS
+#error "RSA PSS VERIFY selects a disabled modulus width"
+#endif
+#if TC_RSA_HASH_PAIRS_ALL_WIDTHS(PSS_VERIFY) & ~TC_RSA_HASH_PAIRS_AVAILABLE
+#error "RSA PSS VERIFY selects a disabled hash"
+#endif
+
+#ifndef TC_RSA_PSS_VERIFY_PREPARED_1024_PAIRS
+#define TC_RSA_PSS_VERIFY_PREPARED_1024_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_PSS_VERIFY_PREPARED_2048_PAIRS
+#define TC_RSA_PSS_VERIFY_PREPARED_2048_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_PSS_VERIFY_PREPARED_3072_PAIRS
+#define TC_RSA_PSS_VERIFY_PREPARED_3072_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_PSS_VERIFY_PREPARED_4096_PAIRS
+#define TC_RSA_PSS_VERIFY_PREPARED_4096_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#if TC_RSA_PSS_VERIFY_PREPARED_1024_PAIRS < 0 ||                                                   \
+    TC_RSA_PSS_VERIFY_PREPARED_1024_PAIRS > TC_RSA_HASH_PAIR_ALL ||                                \
+    TC_RSA_PSS_VERIFY_PREPARED_2048_PAIRS < 0 ||                                                   \
+    TC_RSA_PSS_VERIFY_PREPARED_2048_PAIRS > TC_RSA_HASH_PAIR_ALL ||                                \
+    TC_RSA_PSS_VERIFY_PREPARED_3072_PAIRS < 0 ||                                                   \
+    TC_RSA_PSS_VERIFY_PREPARED_3072_PAIRS > TC_RSA_HASH_PAIR_ALL ||                                \
+    TC_RSA_PSS_VERIFY_PREPARED_4096_PAIRS < 0 ||                                                   \
+    TC_RSA_PSS_VERIFY_PREPARED_4096_PAIRS > TC_RSA_HASH_PAIR_ALL
+#error "Invalid PSS VERIFY PREPARED hash-pair mask"
+#endif
+#define TC_RSA_PSS_VERIFY_PREPARED_MASK TC_RSA_HASH_PAIR_WIDTHS(PSS_VERIFY_PREPARED)
+#if TC_RSA_PSS_VERIFY_PREPARED_MASK & ~TC_RSA_ENABLED_WIDTHS
+#error "RSA PSS VERIFY PREPARED selects a disabled modulus width"
+#endif
+#if TC_RSA_HASH_PAIRS_ALL_WIDTHS(PSS_VERIFY_PREPARED) & ~TC_RSA_HASH_PAIRS_AVAILABLE
+#error "RSA PSS VERIFY PREPARED selects a disabled hash"
+#endif
+
+#define TC_RSA_PSS_VERIFICATION_MASK (TC_RSA_PSS_VERIFY_MASK | TC_RSA_PSS_VERIFY_PREPARED_MASK)
+#define TC_RSA_PSS_MASK (TC_RSA_PSS_ENCODE_MASK | TC_RSA_PSS_VERIFICATION_MASK)
 
 #ifndef TC_RSA_VERIFY_V15_SHA1_BITS
 #define TC_RSA_VERIFY_V15_SHA1_BITS 16
@@ -882,13 +946,13 @@
 #define TC_RSA_KEY_INSPECTION_MASK (TC_RSA_VALIDATE_KEY_MASK | TC_RSA_CRT_MASK)
 #define TC_RSA_PUBLIC_EXP_MASK                                                                     \
   ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_RAW_PUBLIC_MASK |     \
-   TC_RSA_VERIFY_V15_MASK | TC_RSA_VERIFY_V15_PREPARED_MASK)
+   TC_RSA_VERIFY_V15_MASK | TC_RSA_VERIFY_V15_PREPARED_MASK | TC_RSA_PSS_VERIFICATION_MASK)
 #define TC_RSA_PREPARE_PUBLIC_MASK                                                                 \
   ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) |                              \
-   TC_RSA_VERIFY_V15_PREPARED_MASK)
+   TC_RSA_VERIFY_V15_PREPARED_MASK | TC_RSA_PSS_VERIFY_PREPARED_MASK)
 #define TC_RSA_VERIFY_MASK                                                                         \
   ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_VERIFY_V15_MASK |     \
-   TC_RSA_VERIFY_V15_PREPARED_MASK)
+   TC_RSA_VERIFY_V15_PREPARED_MASK | TC_RSA_PSS_VERIFICATION_MASK)
 #if TC_ENABLE_RSA && !TC_RSA_GENERATE_MASK && !TC_RSA_ENABLE_USE && !TC_RSA_PUBLIC_EXP_MASK &&     \
     !TC_RSA_ENCODE_V15_MASK && !TC_RSA_PSS_ENCODE_MASK && !TC_RSA_PRIVATE_EXP_MASK &&              \
     !TC_RSA_KEY_INSPECTION_MASK

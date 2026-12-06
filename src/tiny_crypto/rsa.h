@@ -406,10 +406,13 @@ TC_RSA_result TC_RSA_sign_v15_digest(const TC_RSA_private_key* key,
                                      TC_RSA_execution* execution);
 #endif
 
-#if TC_RSA_ENABLE_USE || TC_RSA_PSS_ENCODE_MASK
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_MASK
 /* EMSA-PSS work for a modulus of modulus_bytes. The same cost covers the
  * padding used in encoding, signing and verification. */
 uint32_t TC_RSA_encode_pss_work(const TC_RSA_pss_options* options, size_t modulus_bytes);
+#endif
+
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_ENCODE_MASK
 /* Encode a digest and caller-supplied salt with EMSA-PSS (RFC 8017 section
  * 9.1.1). encoded.capacity is the modulus size, 128, 256, 384 or 512 bytes,
  * and emBits is one less than that size in bits. Generate salt with a
@@ -627,7 +630,7 @@ TC_RSA_result TC_RSA_verify_v15_prepared(const TC_RSA_prepared_public_key* setup
 
 #endif
 
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFY_MASK
 /* RSASSA-PSS verification (RFC 8017 section 8.1.2) with explicit message and
  * MGF hashes, both enabled, and the expected salt length. Salt detection is
  * outside this API. Key, workspace and status rules match v1.5
@@ -639,6 +642,9 @@ TC_RSA_result TC_RSA_verify_pss_digest(const TC_RSA_public_key* key,
                                        const TC_RSA_pss_options* options, TC_bytes digest,
                                        TC_bytes signature, const TC_RSA_workspace* workspace,
                                        TC_work_budget* work);
+#endif
+
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFY_PREPARED_MASK
 /* PSS verification with a prepared setup, under the rules of
  * TC_RSA_verify_v15_prepared. Work: TC_RSA_prepared_public_work +
  * TC_RSA_encode_pss_work. */

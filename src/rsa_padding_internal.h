@@ -12,6 +12,29 @@ typedef struct {
   TC_hash_context* context;
 } tc_rsa_hash_scratch;
 
+static inline uint32_t tc_rsa_hash_pairs_at_width(size_t modulus_bytes, uint32_t bits1024,
+                                                  uint32_t bits2048, uint32_t bits3072,
+                                                  uint32_t bits4096)
+{
+  switch (modulus_bytes) {
+  case 128:
+    return bits1024;
+  case 256:
+    return bits2048;
+  case 384:
+    return bits3072;
+  case 512:
+    return bits4096;
+  default:
+    return 0;
+  }
+}
+
+#define TC_RSA_HASH_PAIRS_AT(operation, bytes)                                                     \
+  tc_rsa_hash_pairs_at_width(                                                                      \
+      bytes, TC_RSA_HASH_PAIRS_FOR(operation, 1024, 1), TC_RSA_HASH_PAIRS_FOR(operation, 2048, 2), \
+      TC_RSA_HASH_PAIRS_FOR(operation, 3072, 4), TC_RSA_HASH_PAIRS_FOR(operation, 4096, 8))
+
 static inline int tc_rsa_hash_pair_enabled(uint32_t pairs, TC_hash_algorithm hash,
                                            TC_hash_algorithm mgf_hash)
 {

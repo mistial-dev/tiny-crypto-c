@@ -12,7 +12,7 @@
 #include <tiny_crypto/rsa.h>
 #if TC_RSA_PUBLIC_EXP_MASK
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
-#if TC_RSA_ENABLE_USE
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFICATION_MASK
 #include "rsa_padding_internal.h"
 #endif
 #include "rsa_internal.h"
@@ -252,7 +252,7 @@ static TC_RSA_result tc_rsa_verify_v15(const tc_rsa_verify_call* call)
 
 #endif
 
-#if TC_RSA_ENABLE_USE
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFICATION_MASK
 /* RFC 8017 section 8.1.2: RSAVP1, then EMSA-PSS verification with the
  * caller's salt length. */
 static TC_RSA_result tc_rsa_verify_pss(const tc_rsa_verify_call* call,
@@ -266,6 +266,10 @@ static TC_RSA_result tc_rsa_verify_pss(const tc_rsa_verify_call* call,
     return result;
   const TC_RSA_public_key* key = call->key;
   const size_t length = key->modulus.length;
+  const uint32_t pairs = call->setup ? TC_RSA_HASH_PAIRS_AT(PSS_VERIFY_PREPARED, length)
+                                     : TC_RSA_HASH_PAIRS_AT(PSS_VERIFY, length);
+  if (!tc_rsa_hash_pair_enabled(pairs, options->hash, options->mgf_hash))
+    return TC_RSA_UNSUPPORTED;
   result = tc_rsa_pss_cost(length, length * 8 - 1, options->hash, options->mgf_hash,
                            options->salt_length, &pss_cost);
   if (result != TC_RSA_OK)
@@ -328,7 +332,7 @@ TC_RSA_result TC_RSA_verify_v15_prepared(const TC_RSA_prepared_public_key* setup
 
 #endif
 
-#if TC_RSA_ENABLE_USE
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFY_MASK
 TC_RSA_result TC_RSA_verify_pss_digest(const TC_RSA_public_key* key,
                                        const TC_RSA_pss_options* options, TC_bytes digest,
                                        TC_bytes signature, const TC_RSA_workspace* workspace,
@@ -341,7 +345,9 @@ TC_RSA_result TC_RSA_verify_pss_digest(const TC_RSA_public_key* key,
       workspace, work};
   return tc_rsa_verify_pss(&call, options);
 }
+#endif
 
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFY_PREPARED_MASK
 TC_RSA_result TC_RSA_verify_pss_prepared(const TC_RSA_prepared_public_key* setup,
                                          const TC_RSA_pss_options* options, TC_bytes digest,
                                          TC_bytes signature, const TC_RSA_workspace* workspace,

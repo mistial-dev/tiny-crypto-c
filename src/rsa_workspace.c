@@ -7,7 +7,7 @@
 #if TC_ENABLE_RSA
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #include "rsa_internal.h"
-#if TC_RSA_ENABLE_USE || TC_RSA_PSS_ENCODE_MASK
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_MASK
 #include "rsa_padding_internal.h"
 #endif
 
@@ -261,7 +261,7 @@ TC_RSA_result tc_rsa_storage_finish(const tc_rsa_storage* storage)
 
 #endif
 
-#if TC_RSA_ENABLE_USE || TC_RSA_PSS_ENCODE_MASK
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_MASK
 /* Work charged by tc_rsa_mgf1_xor for a mask of length bytes: the mask bytes,
  * plus the seed, the 4-byte counter and one hash invocation per block. An
  * empty mask costs nothing. Returns LIMIT when the counter would exceed 32
