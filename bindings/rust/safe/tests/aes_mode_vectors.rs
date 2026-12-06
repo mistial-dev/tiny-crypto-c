@@ -8,7 +8,7 @@ use cavp::{corpus, decode_hex, records};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use tiny_crypto_rust::{
-    aead::{eax, eax_prime},
+    aead::{eax, eax_prime, gcm, siv},
     keywrap, modes, Error,
 };
 
@@ -25,6 +25,154 @@ fn bytes(value: &Value, context: &str) -> Vec<u8> {
             .unwrap_or_else(|| panic!("{context}: expected hex")),
         context,
     )
+}
+
+#[test]
+#[ignore = "requires the checked-out Wycheproof corpus"]
+fn wycheproof_aes_siv_and_siv_aead() {
+    for (name, with_nonce, expected) in [
+        ("aes_siv_cmac_test.json", false, [118, 324]),
+        ("aead_aes_siv_cmac_test.json", true, [252, 648]),
+    ] {
+        let file = format!("wycheproof/testvectors_v1/{name}");
+        let document = json(&file);
+        let mut counts = [0; 2];
+        for group in document["testGroups"].as_array().unwrap() {
+            for case in group["tests"].as_array().unwrap() {
+                let context = format!("{name} tcId {}", case["tcId"]);
+                let key = bytes(&case["key"], &context);
+                assert_eq!(group["keySize"].as_u64().unwrap() as usize, key.len() * 8);
+                let aad = bytes(&case["aad"], &context);
+                let ciphertext = bytes(&case["ct"], &context);
+                let plaintext = bytes(&case["msg"], &context);
+                let nonce;
+                let detached_tag;
+                let (tag, ciphertext, associated_data) = if with_nonce {
+                    nonce = bytes(&case["iv"], &context);
+                    detached_tag = bytes(&case["tag"], &context);
+                    (
+                        detached_tag.as_slice(),
+                        ciphertext.as_slice(),
+                        [
+                            siv::AssociatedData::new(&aad),
+                            siv::AssociatedData::new(&nonce),
+                        ],
+                    )
+                } else {
+                    let (tag, text) = ciphertext.split_at(16);
+                    (
+                        tag,
+                        text,
+                        [
+                            siv::AssociatedData::new(&aad),
+                            siv::AssociatedData::new(&[]),
+                        ],
+                    )
+                };
+                let associated_data = &associated_data[..1 + usize::from(with_nonce)];
+                let tag: siv::Tag = tag.try_into().unwrap();
+                let (index, verdict) = match case["result"].as_str().unwrap() {
+                    "valid" => (0, Ok(())),
+                    "invalid" => (1, Err(Error::Invalid)),
+                    other => panic!("{context}: unknown verdict {other}"),
+                };
+                counts[index] += 1;
+                let mut output = vec![SENTINEL; ciphertext.len() + 1];
+                let mut in_place = ciphertext.to_vec();
+                macro_rules! check {
+                    ($key_type:ident) => {{
+                        let cipher = siv::$key_type::new(key.try_into().unwrap());
+                        assert_eq!(
+                            cipher.open_into(associated_data, ciphertext, &mut output, &tag),
+                            verdict,
+                            "{context}"
+                        );
+                        assert_eq!(
+                            cipher.open_in_place(associated_data, &mut in_place, &tag),
+                            verdict,
+                            "{context}"
+                        );
+                        assert_eq!(output[ciphertext.len()], SENTINEL, "{context}");
+                        assert_eq!(&output[..ciphertext.len()], in_place, "{context}");
+                        if verdict.is_ok() {
+                            assert_eq!(in_place, plaintext, "{context}");
+                            assert_eq!(
+                                cipher.seal_in_place(associated_data, &mut in_place),
+                                Ok(tag),
+                                "{context}"
+                            );
+                            assert_eq!(in_place, ciphertext, "{context}");
+                        } else {
+                            assert!(in_place.iter().all(|&byte| byte == 0), "{context}");
+                        }
+                    }};
+                }
+                match key.len() {
+                    32 => check!(Aes128),
+                    48 => check!(Aes192),
+                    64 => check!(Aes256),
+                    _ => panic!("{context}: invalid SIV key length"),
+                }
+            }
+        }
+        assert_eq!(counts, expected, "{name}");
+        assert_eq!(
+            document["numberOfTests"].as_u64().unwrap() as usize,
+            counts.iter().sum::<usize>()
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires the checked-out Wycheproof corpus"]
+fn wycheproof_aes_gmac() {
+    let document = json("wycheproof/testvectors_v1/aes_gmac_test.json");
+    let mut counts = [0; 2];
+    for group in document["testGroups"].as_array().unwrap() {
+        for case in group["tests"].as_array().unwrap() {
+            let context = format!("GMAC tcId {}", case["tcId"]);
+            let key = bytes(&case["key"], &context);
+            let iv = bytes(&case["iv"], &context);
+            let nonce = gcm::Nonce::new(&iv).unwrap();
+            let message = bytes(&case["msg"], &context);
+            let tag = gcm::Tag::from_bytes(&bytes(&case["tag"], &context)).unwrap();
+            let (index, verdict) = match case["result"].as_str().unwrap() {
+                "valid" => (0, Ok(())),
+                "invalid" => (1, Err(Error::Invalid)),
+                other => panic!("{context}: unknown verdict {other}"),
+            };
+            counts[index] += 1;
+            // GMAC authenticates only associated data. The GCM payload is empty.
+            macro_rules! check {
+                ($key_type:ident) => {{
+                    let cipher = gcm::$key_type::new(key.try_into().unwrap());
+                    assert_eq!(
+                        cipher.open_in_place(nonce, &message, &mut [], &tag),
+                        verdict,
+                        "{context}"
+                    );
+                    if verdict.is_ok() {
+                        assert_eq!(
+                            cipher.seal_in_place(nonce, &message, &mut [], gcm::TagLength::Bytes16),
+                            Ok(tag),
+                            "{context}"
+                        );
+                    }
+                }};
+            }
+            match group["keySize"].as_u64().unwrap() {
+                128 => check!(Aes128),
+                192 => check!(Aes192),
+                256 => check!(Aes256),
+                _ => panic!("{context}: invalid GMAC key length"),
+            }
+        }
+    }
+    assert_eq!(counts, [90, 324]);
+    assert_eq!(
+        document["numberOfTests"].as_u64().unwrap() as usize,
+        counts.iter().sum::<usize>()
+    );
 }
 
 #[derive(Clone, Copy)]
