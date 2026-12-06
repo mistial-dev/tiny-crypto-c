@@ -3,7 +3,7 @@
 
 use tiny_crypto_rust::{rsa::pss::*, rsa::WorkBudget, Error};
 
-#[path = "support/pss.rs"]
+#[path = "support/rsa_padding.rs"]
 mod fixture;
 
 const VECTORS: &str = include_str!("rsa_pss_encode.vectors");

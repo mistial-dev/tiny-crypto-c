@@ -6,7 +6,7 @@ use tiny_crypto_rust::{
     Error,
 };
 
-#[path = "support/pss.rs"]
+#[path = "support/rsa_padding.rs"]
 mod fixture;
 
 const VECTORS: &str = include_str!("rsa_pss_verify.vectors");

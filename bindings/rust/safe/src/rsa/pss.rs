@@ -101,26 +101,8 @@ use super::{workspace, WorkspaceWord};
 #[cfg(tc_rsa_sign_pss)]
 use {super::Blinding, crate::Entropy, core::num::NonZeroUsize};
 
-trait Hash {
-    const ID: sys::TC_hash_algorithm;
-}
-
-macro_rules! hash {
-    ($name:ident, $algorithm:ident, $doc:literal) => {
-        #[doc = $doc]
-        pub struct $name;
-
-        impl Hash for $name {
-            const ID: sys::TC_hash_algorithm = sys::$algorithm;
-        }
-    };
-}
-
-hash!(Sha1, TC_hash_algorithm_TC_HASH_SHA1, "SHA-1.");
-hash!(Sha224, TC_hash_algorithm_TC_HASH_SHA224, "SHA-224.");
-hash!(Sha256, TC_hash_algorithm_TC_HASH_SHA256, "SHA-256.");
-hash!(Sha384, TC_hash_algorithm_TC_HASH_SHA384, "SHA-384.");
-hash!(Sha512, TC_hash_algorithm_TC_HASH_SHA512, "SHA-512.");
+use super::padding_hash::Hash;
+pub use super::padding_hash::{Sha1, Sha224, Sha256, Sha384, Sha512};
 
 /// An EMSA-PSS parameter set with a modulus size in bytes.
 ///

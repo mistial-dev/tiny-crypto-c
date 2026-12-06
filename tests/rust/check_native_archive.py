@@ -142,6 +142,25 @@ def main():
         assert present in symbols and absent not in symbols, (features, present, absent)
         assert "tc_rsa_pss_check" not in symbols, features
 
+    for mode, operation in [("encrypt", set()), ("decrypt", {"tc_rsa_private_operation_magnitude"}),
+                            ("decrypt-crt", {"tc_rsa_crt_private_operation"})]:
+        features = f"rsa2048-oaep-{mode}-sha256-mgf1-sha256"
+        symbols = archive_symbols(features)
+        common = {"TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
+                  "TC_RSA_workspace_words", "TC_RSA_oaep_work"}
+        if mode == "encrypt":
+            assert_symbols(features, public_symbols(symbols),
+                           common | {"TC_RSA_public_work", "TC_RSA_encrypt_oaep"})
+            assert {"tc_rsa_oaep_encode", "tc_rsa_public_operation"} <= symbols, features
+            assert not (private_arithmetic | {"tc_rsa_oaep_decode"}) & symbols, features
+        else:
+            assert_symbols(features, public_symbols(symbols),
+                           common | {"TC_RSA_private_work", "TC_RSA_decrypt_oaep"})
+            private_modes = {"tc_rsa_private_operation_magnitude", "tc_rsa_crt_private_operation"}
+            assert private_modes & symbols == operation, features
+            assert "tc_rsa_oaep_decode" in symbols and "tc_rsa_oaep_encode" not in symbols, features
+        assert {"tc_rsa_pss_encode", "tc_rsa_pss_check"}.isdisjoint(symbols), features
+
     for mode, exports in [
         ("verify", {"TC_RSA_verify_v15_digest"}),
         ("verify-prepared", {

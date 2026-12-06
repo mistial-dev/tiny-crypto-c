@@ -22,6 +22,6 @@ pub fn vector<const N: usize>(vectors: &str, hash: &str, mgf: &str) -> [u8; N] {
                 None
             }
         })
-        .expect("PSS test vector");
+        .expect("RSA padding test vector");
     core::array::from_fn(|i| u8::from_str_radix(&encoded[2 * i..2 * i + 2], 16).unwrap())
 }

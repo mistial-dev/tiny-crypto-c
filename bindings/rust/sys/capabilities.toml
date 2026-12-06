@@ -1612,3 +1612,18 @@ cargo = ["rsa2048-pss-sign-sha256-mgf1-sha256"]
 selector = "pss-sign-crt"
 native = "PSS_SIGN_CRT"
 cargo = ["rsa2048-pss-sign-crt-sha256-mgf1-sha256"]
+
+[[rsa_padding.operations]]
+selector = "oaep-encrypt"
+native = "OAEP_ENCRYPT"
+cargo = ["rsa2048-oaep-encrypt-sha256-mgf1-sha256"]
+
+[[rsa_padding.operations]]
+selector = "oaep-decrypt"
+native = "OAEP_DECRYPT_FULL"
+cargo = ["rsa2048-oaep-decrypt-sha256-mgf1-sha256"]
+
+[[rsa_padding.operations]]
+selector = "oaep-decrypt-crt"
+native = "OAEP_DECRYPT_CRT"
+cargo = ["rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256"]

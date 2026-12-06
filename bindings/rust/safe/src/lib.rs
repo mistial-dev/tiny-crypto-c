@@ -90,6 +90,8 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_rsa_derive_crt,
     tc_rsa_sign_v15,
     tc_rsa_sign_pss,
+    tc_rsa_encrypt_oaep,
+    tc_rsa_decrypt_oaep,
     tc_rsa_encode_v15,
     tc_rsa_encode_pss,
     tc_sskdf,
@@ -212,6 +214,8 @@ pub mod modes;
     tc_rsa_encode_pss,
     tc_rsa_verify_pss,
     tc_rsa_prepare_pss,
+    tc_rsa_encrypt_oaep,
+    tc_rsa_decrypt_oaep,
     tc_rsa_verify_v15
 ))]
 pub mod rsa;

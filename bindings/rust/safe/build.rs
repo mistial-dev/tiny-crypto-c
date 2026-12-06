@@ -12,40 +12,53 @@ fn metadata(name: &str) -> String {
     env::var(&key).unwrap_or_else(|_| panic!("missing native build metadata {key}"))
 }
 
-fn write_pss_profiles(selected: &str) -> BTreeSet<&'static str> {
+fn write_rsa_padding_profiles(selected: &str, scheme: &str) -> BTreeSet<&'static str> {
     let mut operations = BTreeSet::new();
     let mut profiles: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
-    let mut verify_widths = BTreeSet::new();
+    let mut public_widths = BTreeSet::new();
     let mut prepared_widths = BTreeSet::new();
-    let mut sign_widths = BTreeSet::new();
+    let mut private_widths = BTreeSet::new();
+    let separator = format!("-{scheme}-");
     for (width, suffix) in selected
         .split(',')
-        .filter_map(|name| name.strip_prefix("rsa")?.split_once("-pss-"))
+        .filter_map(|name| name.strip_prefix("rsa")?.split_once(separator.as_str()))
     {
         let (operation, pair) = suffix
             .split_once("-sha")
-            .expect("PSS operation and hash pair");
-        let (hash, mgf) = pair.split_once("-mgf1-sha").expect("PSS hash pair");
+            .expect("RSA padding operation and hash pair");
+        let (hash, mgf) = pair.split_once("-mgf1-sha").expect("RSA hash pair");
         let operation = match operation {
             "encode" => "encode",
             "verify" => {
-                verify_widths.insert(width);
+                public_widths.insert(width);
                 "verify"
             }
             "verify-prepared" => {
-                verify_widths.insert(width);
+                public_widths.insert(width);
                 prepared_widths.insert(width);
                 "verify_prepared"
             }
             "sign" => {
-                sign_widths.insert(width);
+                private_widths.insert(width);
                 "sign"
             }
             "sign-crt" => {
-                sign_widths.insert(width);
+                private_widths.insert(width);
                 "sign_crt"
             }
-            _ => panic!("unsupported PSS operation {operation}"),
+            "encrypt" => {
+                public_widths.insert(width);
+                "encrypt"
+            }
+            "decrypt" => {
+                private_widths.insert(width);
+                "decrypt"
+            }
+            "decrypt-crt" => {
+                private_widths.insert(width);
+                "decrypt_crt"
+            }
+            _ => panic!("unsupported {scheme} operation {operation}"),
         };
         operations.insert(operation);
         profiles
@@ -54,16 +67,17 @@ fn write_pss_profiles(selected: &str) -> BTreeSet<&'static str> {
             .insert(operation);
     }
     for (condition, widths) in [
-        ("tc_rsa_pss_public", verify_widths),
-        ("tc_rsa_pss_prepared", prepared_widths),
-        ("tc_rsa_pss_private", sign_widths),
+        ("public", public_widths),
+        ("prepared", prepared_widths),
+        ("private", private_widths),
     ] {
+        let condition = format!("tc_rsa_{scheme}_{condition}");
         println!("cargo:rustc-check-cfg=cfg({condition}, values(\"1024\", \"2048\", \"3072\", \"4096\"))");
         for width in widths {
             println!("cargo:rustc-cfg={condition}=\"{width}\"");
         }
     }
-    let mut source = String::from("pss_profiles!(\n");
+    let mut source = format!("{scheme}_profiles!(\n");
     for ((width, hash, mgf), methods) in profiles {
         let modulus_bytes = width.parse::<usize>().expect("RSA modulus width") / 8;
         let digest_bytes = if hash == "1" {
@@ -71,21 +85,34 @@ fn write_pss_profiles(selected: &str) -> BTreeSet<&'static str> {
         } else {
             hash.parse::<usize>().expect("SHA width") / 8
         };
-        let signing = if methods.contains("sign") || methods.contains("sign_crt") {
-            format!("tc_rust_rsa_sign_words_TC_RSA_SIGN_{width}_WORDS")
+        let (public, private) = if scheme == "pss" {
+            let public = format!("tc_rust_rsa_verify_words_TC_RSA_VERIFY_{width}_WORDS");
+            let private = if methods.contains("sign") || methods.contains("sign_crt") {
+                format!("tc_rust_rsa_sign_words_TC_RSA_SIGN_{width}_WORDS")
+            } else {
+                String::new()
+            };
+            (public, private)
         } else {
-            String::new()
+            let public = format!("tc_rust_rsa_oaep_words_TC_RSA_ENCRYPT_{width}_WORDS");
+            let private = if methods.contains("decrypt") || methods.contains("decrypt_crt") {
+                format!("tc_rust_rsa_oaep_words_TC_RSA_DECRYPT_{width}_WORDS")
+            } else {
+                String::new()
+            };
+            (public, private)
         };
         let methods = methods.into_iter().collect::<Vec<_>>().join(", ");
         writeln!(
             source,
-            "    (rsa{width}_sha{hash}_mgf1_sha{mgf}, rsa{width}, {modulus_bytes}, Sha{hash}, {digest_bytes}, Sha{mgf}, tc_rust_rsa_verify_words_TC_RSA_VERIFY_{width}_WORDS, [{methods}], [{signing}]),"
+            "    (rsa{width}_sha{hash}_mgf1_sha{mgf}, rsa{width}, {modulus_bytes}, Sha{hash}, {digest_bytes}, Sha{mgf}, {public}, [{methods}], [{private}]),"
         )
-        .expect("write PSS selections");
+        .expect("write RSA padding selections");
     }
     source.push_str(");\n");
     let path = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR"));
-    fs::write(path.join("pss_profiles.rs"), source).expect("write PSS profiles");
+    fs::write(path.join(format!("{scheme}_profiles.rs")), source)
+        .expect("write RSA padding profiles");
     operations
 }
 
@@ -121,11 +148,25 @@ fn main() {
         "tc_rsa_prepare_pss",
         "tc_rsa_sign_pss",
         "tc_rsa_sign_pss_crt",
+        "tc_rsa_encrypt_oaep",
+        "tc_rsa_decrypt_oaep",
+        "tc_rsa_decrypt_oaep_crt",
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
     }
     let selected = metadata("CAPABILITIES");
-    let pss = write_pss_profiles(&selected);
+    let pss = write_rsa_padding_profiles(&selected, "pss");
+    let oaep = write_rsa_padding_profiles(&selected, "oaep");
+    let rsa_decrypt_oaep = oaep.contains("decrypt") || oaep.contains("decrypt_crt");
+    for (enabled, condition) in [
+        (oaep.contains("encrypt"), "tc_rsa_encrypt_oaep"),
+        (rsa_decrypt_oaep, "tc_rsa_decrypt_oaep"),
+        (oaep.contains("decrypt_crt"), "tc_rsa_decrypt_oaep_crt"),
+    ] {
+        if enabled {
+            println!("cargo:rustc-cfg={condition}");
+        }
+    }
     let rsa_sign_pss = pss.contains("sign") || pss.contains("sign_crt");
     if rsa_sign_pss {
         println!("cargo:rustc-cfg=tc_rsa_sign_pss");
@@ -340,8 +381,12 @@ fn main() {
     let rsa_sign_v15_crt = selected
         .split(',')
         .any(|feature| feature.contains("-pkcs1v15-sign-crt-"));
-    let rsa_key_components =
-        rsa_validate_key || rsa_validate_crt || rsa_derive_crt || rsa_sign_v15 || rsa_sign_pss;
+    let rsa_key_components = rsa_validate_key
+        || rsa_validate_crt
+        || rsa_derive_crt
+        || rsa_sign_v15
+        || rsa_sign_pss
+        || rsa_decrypt_oaep;
     for (condition, enabled) in [
         ("tc_rsa_validate_key", rsa_validate_key),
         ("tc_rsa_validate_crt", rsa_validate_crt),
@@ -379,6 +424,7 @@ fn main() {
         || rsa_encode_v15
         || rsa_verify_v15
         || !pss.is_empty()
+        || !oaep.is_empty()
         || metadata("EC_ENABLED") == "1"
     {
         println!("cargo:rustc-cfg=tc_has_execution");
@@ -388,6 +434,7 @@ fn main() {
         || rsa_validate_key
         || rsa_sign_v15
         || rsa_sign_pss
+        || !oaep.is_empty()
         || env::var_os("DEP_TINY_CRYPTO_C_EC_GENERATE").is_some()
         || env::var_os("DEP_TINY_CRYPTO_C_EC_SIGN_RANDOM").is_some();
     if transient_entropy {

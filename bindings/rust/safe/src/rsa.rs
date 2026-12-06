@@ -176,6 +176,17 @@ use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_rsa_key_components)]
 mod key_components;
+#[cfg(any(tc_rsa_encrypt_oaep, tc_rsa_decrypt_oaep))]
+pub mod oaep;
+#[cfg(any(
+    tc_rsa_encode_pss,
+    tc_rsa_verify_pss,
+    tc_rsa_prepare_pss,
+    tc_rsa_sign_pss,
+    tc_rsa_encrypt_oaep,
+    tc_rsa_decrypt_oaep
+))]
+mod padding_hash;
 #[cfg(any(
     tc_rsa_encode_pss,
     tc_rsa_verify_pss,
@@ -183,9 +194,10 @@ mod key_components;
     tc_rsa_sign_pss
 ))]
 pub mod pss;
-#[cfg(any(tc_rsa_sign_v15, tc_rsa_sign_pss))]
+
+#[cfg(any(tc_rsa_sign_v15, tc_rsa_sign_pss, tc_rsa_decrypt_oaep))]
 mod signing;
-#[cfg(any(tc_rsa_sign_v15, tc_rsa_sign_pss))]
+#[cfg(any(tc_rsa_sign_v15, tc_rsa_sign_pss, tc_rsa_decrypt_oaep))]
 pub use signing::Blinding;
 
 #[cfg(tc_rsa_keygen)]
@@ -196,7 +208,8 @@ mod prepared;
     tc_rsa_raw_public,
     tc_rsa_verify_v15,
     tc_rsa_verify_pss,
-    tc_rsa_prepare_pss
+    tc_rsa_prepare_pss,
+    tc_rsa_encrypt_oaep
 ))]
 mod public_key;
 #[cfg(tc_rsa_raw_private)]
@@ -208,7 +221,9 @@ pub use crate::execution::WorkBudget;
     tc_rsa_raw_private,
     tc_rsa_validate_key,
     tc_rsa_sign_v15,
-    tc_rsa_sign_pss
+    tc_rsa_sign_pss,
+    tc_rsa_encrypt_oaep,
+    tc_rsa_decrypt_oaep
 ))]
 pub use crate::execution::{Entropy, EntropyError};
 #[cfg(tc_rsa_keygen)]
@@ -221,7 +236,8 @@ use crate::Error;
     tc_rsa_validate_crt,
     tc_rsa_derive_crt,
     tc_rsa_sign_v15_crt,
-    tc_rsa_sign_pss_crt
+    tc_rsa_sign_pss_crt,
+    tc_rsa_decrypt_oaep_crt
 ))]
 pub use key_components::CrtValues;
 #[cfg(tc_rsa_validate_key)]
@@ -237,7 +253,9 @@ pub type WorkspaceWord = sys::TC_RSA_word;
     tc_rsa_key_components,
     tc_rsa_verify_v15,
     tc_rsa_verify_pss,
-    tc_rsa_prepare_pss
+    tc_rsa_prepare_pss,
+    tc_rsa_encrypt_oaep,
+    tc_rsa_decrypt_oaep
 ))]
 fn workspace(words: &mut [WorkspaceWord]) -> sys::TC_RSA_workspace {
     sys::TC_RSA_workspace {
@@ -442,7 +460,7 @@ macro_rules! modulus {
     ($keygen:literal, $raw_public:literal, $raw_private:literal, $validate_key:literal, $validate_crt:literal, $derive_crt:literal, $module:ident, $bits:literal, $bits_name:literal, $modulus:literal, $prime:literal,
        $raw_words:ident, $verify_words:ident, $sign_words:ident,
       $(($v15:literal, $verify:literal, $prepared:literal, $sign:literal, $sign_crt:literal, $digest:ident, $hash:ident, $size:literal)),+) => {
-        #[cfg(any(tc_rsa_pss_private = $bits_name, tc_rsa_pss_public = $bits_name, tc_capability = $keygen, tc_capability = $raw_public, tc_capability = $raw_private, tc_capability = $validate_key, tc_capability = $validate_crt, tc_capability = $derive_crt, $(tc_capability = $v15, tc_capability = $verify, tc_capability = $prepared, tc_capability = $sign, tc_capability = $sign_crt),+))]
+        #[cfg(any(tc_rsa_oaep_private = $bits_name, tc_rsa_pss_private = $bits_name, tc_rsa_oaep_public = $bits_name, tc_rsa_pss_public = $bits_name, tc_capability = $keygen, tc_capability = $raw_public, tc_capability = $raw_private, tc_capability = $validate_key, tc_capability = $validate_crt, tc_capability = $derive_crt, $(tc_capability = $v15, tc_capability = $verify, tc_capability = $prepared, tc_capability = $sign, tc_capability = $sign_crt),+))]
         pub mod $module {
             #[cfg(tc_capability = $keygen)]
             use super::*;
@@ -453,7 +471,7 @@ macro_rules! modulus {
             use tiny_crypto_c_sys as sys;
 
             /// Borrowed public key with a selected modulus width.
-            #[cfg(any(tc_rsa_pss_public = $bits_name, tc_capability = $raw_public, $(tc_capability = $verify, tc_capability = $prepared),+))]
+            #[cfg(any(tc_rsa_oaep_public = $bits_name, tc_rsa_pss_public = $bits_name, tc_capability = $raw_public, $(tc_capability = $verify, tc_capability = $prepared),+))]
             pub type PublicKey<'a> = super::public_key::PublicKey<'a, $modulus>;
 
             /// Borrowed key components for full-width, blinded private exponentiation.
@@ -461,7 +479,7 @@ macro_rules! modulus {
             pub type RawPrivateKey<'a> = super::raw_private::RawPrivateKey<'a, $modulus>;
 
             /// Borrowed two-prime RSA key components for import and inspection.
-            #[cfg(any(tc_rsa_pss_private = $bits_name, tc_capability = $validate_key, tc_capability = $validate_crt, tc_capability = $derive_crt, $(tc_capability = $sign, tc_capability = $sign_crt),+))]
+            #[cfg(any(tc_rsa_oaep_private = $bits_name, tc_rsa_pss_private = $bits_name, tc_capability = $validate_key, tc_capability = $validate_crt, tc_capability = $derive_crt, $(tc_capability = $sign, tc_capability = $sign_crt),+))]
             pub type PrivateKeyComponents<'a> = super::key_components::PrivateKeyComponents<'a, $modulus, $prime>;
 
             /// Caller-owned storage for derived CRT values.

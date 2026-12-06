@@ -8,7 +8,7 @@ use tiny_crypto_rust::{
     Entropy, EntropyError, Error,
 };
 
-#[path = "support/pss.rs"]
+#[path = "support/rsa_padding.rs"]
 mod fixture;
 #[path = "support/rsa_components.rs"]
 mod key_fixture;

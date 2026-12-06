@@ -172,6 +172,21 @@ blinding attempt limit. Pass those settings to `SigningOptions::new`
 with your entropy source borrowed through `Blinding::new`. The source
 supplies the salt before blinding. Zero salt bytes skip the salt request.
 
+### RSA-OAEP
+
+Select `rsa2048-oaep-encrypt-sha256-mgf1-sha256` for public-key encryption.
+`rsa::oaep::Oaep<256, Sha256, Sha256>` supplies the work and scratch sizes.
+Pass the plaintext, protocol label, modulus-sized output, and a cryptographic
+entropy source. The first hash controls message capacity.
+
+Select `rsa2048-oaep-decrypt-sha256-mgf1-sha256` for full-width decryption or
+`rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256` for keys with CRT values.
+Allocate at least `MAX_MESSAGE_BYTES` plaintext bytes. The returned slice
+borrows the initialized prefix of that buffer. Pass the matching label and
+blinding settings through `DecryptionOptions`. An empty label is `&[]`.
+Use the application manifest for other width and hash pairs. RSA-1024
+supports SHA-512 for MGF1 with a shorter message hash.
+
 ### Random generation
 
 Append one of `sha1`, `sha224`,

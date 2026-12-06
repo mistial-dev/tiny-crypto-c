@@ -308,6 +308,9 @@ rsa2048-pss-verify-sha256-mgf1-sha256 = []
 rsa2048-pss-verify-prepared-sha256-mgf1-sha256 = []
 rsa2048-pss-sign-sha256-mgf1-sha256 = []
 rsa2048-pss-sign-crt-sha256-mgf1-sha256 = []
+rsa2048-oaep-encrypt-sha256-mgf1-sha256 = []
+rsa2048-oaep-decrypt-sha256-mgf1-sha256 = []
+rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256 = []
 
 [build-dependencies]
 bindgen = { version = "=0.72.1", default-features = false, features = ["runtime"] }

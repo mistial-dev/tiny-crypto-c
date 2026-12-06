@@ -50,6 +50,8 @@ def main():
         exposed = set(operation["cargo"])
         for width in padding["widths"]:
             for digest in padding["hashes"]:
+                if operation["selector"].startswith("oaep-") and width == 1024 and digest == 512:
+                    continue
                 for mgf in padding["hashes"]:
                     name = f'rsa{width}-{operation["selector"]}-sha{digest}-mgf1-sha{mgf}'
                     if name in selectors:

@@ -81,6 +81,10 @@ impl RsaPadding {
             let mut exposed = operation.cargo.clone();
             for width in &self.widths {
                 for hash in &self.hashes {
+                    // RSA-1024 cannot hold two 64-byte message digests and the OAEP framing.
+                    if operation.selector.starts_with("oaep-") && *width == 1024 && *hash == 512 {
+                        continue;
+                    }
                     for mgf in &self.hashes {
                         let pair = format!("sha{hash}-mgf1-sha{mgf}");
                         let selector = format!("rsa{width}-{}-{pair}", operation.selector);
@@ -669,6 +673,18 @@ enum tc_rust_rsa_sign_words {
     TC_RSA_SIGN_4096_WORDS = TC_RSA_SIGN_WORKSPACE_WORDS(4096),
 };
 #endif
+#if TC_RSA_OAEP_MASK
+enum tc_rust_rsa_oaep_words {
+    TC_RSA_ENCRYPT_1024_WORDS = TC_RSA_ENCRYPT_WORKSPACE_WORDS(1024),
+    TC_RSA_ENCRYPT_2048_WORDS = TC_RSA_ENCRYPT_WORKSPACE_WORDS(2048),
+    TC_RSA_ENCRYPT_3072_WORDS = TC_RSA_ENCRYPT_WORKSPACE_WORDS(3072),
+    TC_RSA_ENCRYPT_4096_WORDS = TC_RSA_ENCRYPT_WORKSPACE_WORDS(4096),
+    TC_RSA_DECRYPT_1024_WORDS = TC_RSA_DECRYPT_WORKSPACE_WORDS(1024),
+    TC_RSA_DECRYPT_2048_WORDS = TC_RSA_DECRYPT_WORKSPACE_WORDS(2048),
+    TC_RSA_DECRYPT_3072_WORDS = TC_RSA_DECRYPT_WORKSPACE_WORDS(3072),
+    TC_RSA_DECRYPT_4096_WORDS = TC_RSA_DECRYPT_WORKSPACE_WORDS(4096),
+};
+#endif
 "#,
         )
         .clang_arg(format!("-I{}", include.display()))
@@ -680,7 +696,8 @@ enum tc_rust_rsa_sign_words {
         .allowlist_type("TC_(bytes|buffer|result|status|(MD5|SHA[0-9]+)_ctx|AES_key_ctx|AES_dynamic_key|AES_(GCM|CMAC)_ctx|DES_CMAC_ctx|DES_ISO9797_(ctx|algorithm|padding)|EC_curve|EC_operation|EC(D?SA)?_workspace|work_budget|execution|EC_execution|RSA_(word|operation|workspace|keygen_state)|KBKDF_params)")
         .allowlist_function("TC_(secure_zero|CRC(16|32)_update|(MD5|SHA[0-9]+)_(init|update|final|digest)|AES_((ECB|dynamic)_(encrypt|decrypt)|key_init|key_ctx_clear|dynamic_key_(init|clear))|RSA_(workspace_words|keygen_(init|step|clear|step_work))|DES_ISO9797_(init|update|final|ctx_clear|(MAC|verify)(_short_tag)?)|AN10922_diversify|KBKDF_(fixed_input|(HMAC_SHA[0-9]+|(AES|DES)_CMAC)_(counter|feedback|pipeline))|SSKDF_SHA[0-9]+|HKDF_SHA[0-9]+_(extract|expand|derive)|KMAC256_(init|update|ctx_clear|(digest|final|verify)(_short_tag)?)|HMAC_SHA[0-9]+_(init|update|final|ctx_clear|digest(_short_tag)?|verify(_short_tag)?)|(AES|DES)_CMAC(_(verify(_short_tag)?|short_tag|init|set_iv|update|final|ctx_clear))?|AES_(CCM|EAX(_PRIME)?)_(encrypt|decrypt)(_short_tag)?|AES_SIV_(encrypt|decrypt)|AES_KWP?_(wrap|unwrap)|AES_GCM_(encrypt(_short_tag|_update|_finish)?|decrypt(_short_tag)?|init(_short_tag)?|aad_update|ctx_clear)|ECDH|ECDSA_verify_digest|ECDSA_sign_digest(_external_random)?|EC_(operation_work|public_key|validate_public_key|generate_key_pair))")
         .allowlist_function("TC_RSA_(raw_public|public_work|raw_private|private_work|validation_work|validate_(private_key|crt)|derive_crt|encode_(v15|pss)_(digest|work)|verify_(v15|pss)_(digest|prepared)|sign_(v15|pss)_digest|prepare_public_key|prepared_public_(key_clear|work))")
-        .allowlist_type("tc_rust_rsa_(raw_public|raw_private|verify|sign)_words|tc_rust_rsa_inspection_values")
+        .allowlist_function("TC_RSA_(encrypt_oaep|decrypt_oaep|oaep_work)")
+        .allowlist_type("tc_rust_rsa_(raw_public|raw_private|verify|sign|oaep)_words|tc_rust_rsa_inspection_values")
         .allowlist_var("TC_RSA_VALIDATION_ROUNDS")
         .allowlist_type("TC_DRBG|TC_DRBG_config")
         // The native state is private. Suppress nested union declarations that
@@ -848,6 +865,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_RSA_prepared_public_key"
             | "TC_RSA_v15_options"
             | "TC_RSA_pss_options"
+            | "TC_RSA_oaep_options"
             | "TC_RSA_crt"
             | "TC_RSA_crt_output"
             | "TC_RSA_private_key"
