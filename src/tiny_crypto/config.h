@@ -1382,6 +1382,27 @@
 #ifndef TC_DES_ENABLE_CMAC
 #define TC_DES_ENABLE_CMAC TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_DES_CMAC_DES_GENERATE
+#define TC_DES_CMAC_DES_GENERATE TC_DES_ENABLE_CMAC
+#endif
+#ifndef TC_DES_CMAC_DES_VERIFY
+#define TC_DES_CMAC_DES_VERIFY TC_DES_ENABLE_CMAC
+#endif
+#ifndef TC_DES_CMAC_TDEA2_GENERATE
+#define TC_DES_CMAC_TDEA2_GENERATE TC_DES_ENABLE_CMAC
+#endif
+#ifndef TC_DES_CMAC_TDEA2_VERIFY
+#define TC_DES_CMAC_TDEA2_VERIFY TC_DES_ENABLE_CMAC
+#endif
+#ifndef TC_DES_CMAC_TDEA3_GENERATE
+#define TC_DES_CMAC_TDEA3_GENERATE TC_DES_ENABLE_CMAC
+#endif
+#ifndef TC_DES_CMAC_TDEA3_VERIFY
+#define TC_DES_CMAC_TDEA3_VERIFY TC_DES_ENABLE_CMAC
+#endif
+#ifndef TC_DES_CMAC_KDF_PROVIDER
+#define TC_DES_CMAC_KDF_PROVIDER TC_DES_ENABLE_CMAC
+#endif
 #ifndef TC_DES_ENABLE_ISO9797
 #define TC_DES_ENABLE_ISO9797 TC_PROFILE_VALUE(0, 0, 0, 0)
 #endif
@@ -1415,6 +1436,38 @@
 #if TC_DES_ENABLE_CMAC != 0 && TC_DES_ENABLE_CMAC != 1
 #error "TC_DES_ENABLE_CMAC must be 0 or 1"
 #endif
+#if TC_DES_CMAC_DES_GENERATE != 0 && TC_DES_CMAC_DES_GENERATE != 1
+#error "TC_DES_CMAC_DES_GENERATE must be 0 or 1"
+#endif
+#if TC_DES_CMAC_DES_VERIFY != 0 && TC_DES_CMAC_DES_VERIFY != 1
+#error "TC_DES_CMAC_DES_VERIFY must be 0 or 1"
+#endif
+#if TC_DES_CMAC_TDEA2_GENERATE != 0 && TC_DES_CMAC_TDEA2_GENERATE != 1
+#error "TC_DES_CMAC_TDEA2_GENERATE must be 0 or 1"
+#endif
+#if TC_DES_CMAC_TDEA2_VERIFY != 0 && TC_DES_CMAC_TDEA2_VERIFY != 1
+#error "TC_DES_CMAC_TDEA2_VERIFY must be 0 or 1"
+#endif
+#if TC_DES_CMAC_TDEA3_GENERATE != 0 && TC_DES_CMAC_TDEA3_GENERATE != 1
+#error "TC_DES_CMAC_TDEA3_GENERATE must be 0 or 1"
+#endif
+#if TC_DES_CMAC_TDEA3_VERIFY != 0 && TC_DES_CMAC_TDEA3_VERIFY != 1
+#error "TC_DES_CMAC_TDEA3_VERIFY must be 0 or 1"
+#endif
+#if TC_DES_CMAC_KDF_PROVIDER != 0 && TC_DES_CMAC_KDF_PROVIDER != 1
+#error "TC_DES_CMAC_KDF_PROVIDER must be 0 or 1"
+#endif
+#define TC_DES_CMAC_GENERATE_MASK                                                                  \
+  ((TC_ENABLE_DES && TC_DES_ENABLE_CMAC)                                                           \
+       ? (TC_DES_CMAC_DES_GENERATE | (TC_DES_CMAC_TDEA2_GENERATE << 1) |                           \
+          (TC_DES_CMAC_TDEA3_GENERATE << 2))                                                       \
+       : 0)
+#define TC_DES_CMAC_VERIFY_MASK                                                                    \
+  ((TC_ENABLE_DES && TC_DES_ENABLE_CMAC)                                                           \
+       ? (TC_DES_CMAC_DES_VERIFY | (TC_DES_CMAC_TDEA2_VERIFY << 1) |                               \
+          (TC_DES_CMAC_TDEA3_VERIFY << 2))                                                         \
+       : 0)
+#define TC_DES_CMAC_KDF (TC_ENABLE_KDF && TC_ENABLE_DES && TC_DES_CMAC_KDF_PROVIDER)
 #if TC_DES_ENABLE_ISO9797 != 0 && TC_DES_ENABLE_ISO9797 != 1
 #error "TC_DES_ENABLE_ISO9797 must be 0 or 1"
 #endif
@@ -1448,22 +1501,22 @@
 #error "AN10922 requires an enabled AES-128 or TDEA diversification algorithm"
 #endif
 #define TC_DES_PUBLIC                                                                              \
-  (TC_ENABLE_DES && (TC_DES_ENABLE_ECB || TC_DES_ENABLE_CBC || TC_DES_ENABLE_CTR ||                \
-                     TC_DES_ENABLE_OFB || TC_DES_ENABLE_CFB1 || TC_DES_ENABLE_CFB8 ||              \
-                     TC_DES_ENABLE_CFB64 || TC_DES_ENABLE_CMAC || TC_DES_ENABLE_ISO9797))
-#if TC_ENABLE_DES && !TC_DES_PUBLIC && !TC_AN10922_HAVE_TDEA
+  (TC_ENABLE_DES &&                                                                                \
+   (TC_DES_ENABLE_ECB || TC_DES_ENABLE_CBC || TC_DES_ENABLE_CTR || TC_DES_ENABLE_OFB ||            \
+    TC_DES_ENABLE_CFB1 || TC_DES_ENABLE_CFB8 || TC_DES_ENABLE_CFB64))
+#if TC_ENABLE_DES && !TC_DES_PUBLIC && !TC_AN10922_HAVE_TDEA && !TC_DES_CMAC_KDF &&                \
+    !TC_DES_CMAC_GENERATE_MASK && !TC_DES_CMAC_VERIFY_MASK && !TC_DES_ENABLE_ISO9797
 #error "DES requires at least one enabled mode or MAC"
 #endif
 /* A full DES-CMAC tag is one 8-byte block. A higher minimum would leave the
  * default DES-CMAC entry points with no accepted length. */
-#if TC_ENABLE_DES && TC_DES_ENABLE_CMAC && TC_MIN_TAG_LEN > 8
+#if (TC_DES_CMAC_GENERATE_MASK || TC_DES_CMAC_VERIFY_MASK) && TC_MIN_TAG_LEN > 8
 #error "TC_MIN_TAG_LEN above 8 requires TC_DES_ENABLE_CMAC=0"
 #endif
 /* KBKDF needs a PRF: HMAC with an enabled SHA, AES-CMAC or DES-CMAC. */
-#if TC_ENABLE_KDF && !TC_ENABLE_HMAC && !(TC_ENABLE_AES && TC_AES_ENABLE_CMAC) &&                  \
-    !(TC_ENABLE_DES && TC_DES_ENABLE_CMAC)
+#if TC_ENABLE_KDF && !TC_ENABLE_HMAC && !(TC_ENABLE_AES && TC_AES_ENABLE_CMAC) && !TC_DES_CMAC_KDF
 #error                                                                                             \
-    "TC_ENABLE_KDF needs a PRF: HMAC with an enabled SHA, TC_AES_ENABLE_CMAC or TC_DES_ENABLE_CMAC"
+    "TC_ENABLE_KDF needs a PRF: HMAC with an enabled SHA, TC_AES_ENABLE_CMAC or TC_DES_CMAC_KDF_PROVIDER"
 #endif
 
 #ifndef TC_ENABLE_PIV_SM

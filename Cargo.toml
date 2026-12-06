@@ -164,6 +164,12 @@ sskdf-sha512 = []
 an10922-aes128 = []
 an10922-tdea2 = []
 an10922-tdea3 = []
+des-cmac-generate = []
+des-cmac-verify = []
+tdea2-cmac-generate = []
+tdea2-cmac-verify = []
+tdea3-cmac-generate = []
+tdea3-cmac-verify = []
 
 [build-dependencies]
 bindgen = { version = "=0.72.1", default-features = false, features = ["runtime"] }

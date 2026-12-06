@@ -43,6 +43,7 @@ key.verify(b"message", &[0; 16]).unwrap();
 "#
 )]
 
+use super::{cmac_tag_length, cmac_width};
 #[cfg(tc_aes_cmac_generate)]
 use crate::buffer;
 use crate::{span, status, Error};
@@ -53,19 +54,6 @@ pub type Tag = [u8; 16];
 
 /// Smallest tag length accepted by the regular truncated-tag API.
 pub const MIN_TAG_BYTES: usize = sys::TC_MIN_TAG_LEN as usize;
-
-fn tag_length(length: usize, short: bool) -> Result<(), Error> {
-    let allowed = if short {
-        (1..MIN_TAG_BYTES).contains(&length)
-    } else {
-        (MIN_TAG_BYTES..=16).contains(&length)
-    };
-    if allowed {
-        Ok(())
-    } else {
-        Err(Error::Argument)
-    }
-}
 
 /// AES-CMAC key material. The owned bytes are wiped on drop.
 pub struct Key<const N: usize>([u8; N]);
@@ -79,7 +67,7 @@ impl<const N: usize> Drop for Key<N> {
 
 #[cfg(tc_aes_cmac_generate)]
 fn authenticate(key: &[u8], message: &[u8], tag: &mut [u8], short: bool) -> Result<(), Error> {
-    tag_length(tag.len(), short)?;
+    cmac_tag_length(tag.len(), MIN_TAG_BYTES, 16, short)?;
     let operation = if short {
         sys::TC_AES_CMAC_short_tag
     } else {
@@ -91,7 +79,7 @@ fn authenticate(key: &[u8], message: &[u8], tag: &mut [u8], short: bool) -> Resu
 
 #[cfg(tc_aes_cmac_verify)]
 fn verify(key: &[u8], message: &[u8], tag: &[u8], short: bool) -> Result<(), Error> {
-    tag_length(tag.len(), short)?;
+    cmac_tag_length(tag.len(), MIN_TAG_BYTES, 16, short)?;
     let operation = if short {
         sys::TC_AES_CMAC_verify_short_tag
     } else {
@@ -151,65 +139,6 @@ impl Drop for Authenticator {
     }
 }
 
-macro_rules! width {
-    ($name:ident, $bytes:literal, $generate:literal, $verify:literal) => {
-        #[cfg(any(tc_capability = $generate, tc_capability = $verify))]
-        pub type $name = Key<$bytes>;
-
-        #[cfg(any(tc_capability = $generate, tc_capability = $verify))]
-        impl Key<$bytes> {
-            /// Take ownership of the key bytes.
-            pub fn new(bytes: [u8; $bytes]) -> Self {
-                Self(bytes)
-            }
-
-            #[cfg(tc_capability = $generate)]
-            /// Compute the full authentication tag for a message.
-            pub fn authenticate(&self, message: &[u8]) -> Result<Tag, Error> {
-                let mut tag = [0; 16];
-                self.authenticate_into(message, &mut tag)?;
-                Ok(tag)
-            }
-
-            #[cfg(tc_capability = $generate)]
-            /// Write a tag of `MIN_TAG_BYTES` to 16 bytes into the entire output slice.
-            pub fn authenticate_into(&self, message: &[u8], tag: &mut [u8]) -> Result<(), Error> {
-                authenticate(&self.0, message, tag, false)
-            }
-
-            #[cfg(tc_capability = $generate)]
-            /// Write a legacy tag shorter than `MIN_TAG_BYTES`.
-            pub fn authenticate_short_into(
-                &self,
-                message: &[u8],
-                tag: &mut [u8],
-            ) -> Result<(), Error> {
-                authenticate(&self.0, message, tag, true)
-            }
-
-            #[cfg(tc_capability = $generate)]
-            /// Start a streaming authenticator under this key.
-            pub fn authenticator(&self) -> Result<Authenticator, Error> {
-                Authenticator::new(&self.0)
-            }
-
-            #[cfg(tc_capability = $verify)]
-            /// Compare a regular or truncated tag in constant time.
-            ///
-            /// Returns `Error::Invalid` for a mismatch.
-            pub fn verify(&self, message: &[u8], tag: &[u8]) -> Result<(), Error> {
-                verify(&self.0, message, tag, false)
-            }
-
-            #[cfg(tc_capability = $verify)]
-            /// Compare a legacy tag shorter than `MIN_TAG_BYTES` in constant time.
-            pub fn verify_short(&self, message: &[u8], tag: &[u8]) -> Result<(), Error> {
-                verify(&self.0, message, tag, true)
-            }
-        }
-    };
-}
-
-width!(Aes128, 16, "aes128-cmac-generate", "aes128-cmac-verify");
-width!(Aes192, 24, "aes192-cmac-generate", "aes192-cmac-verify");
-width!(Aes256, 32, "aes256-cmac-generate", "aes256-cmac-verify");
+cmac_width!(Aes128, 16, 16, "aes128-cmac-generate", "aes128-cmac-verify");
+cmac_width!(Aes192, 24, 16, "aes192-cmac-generate", "aes192-cmac-verify");
+cmac_width!(Aes256, 32, 16, "aes256-cmac-generate", "aes256-cmac-verify");

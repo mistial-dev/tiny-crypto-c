@@ -335,15 +335,16 @@ TC_status TC_DES_OFB_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
 
 /* --- DES / 3DES CMAC (NIST SP 800-38B) --- */
-#if TC_DES_ENABLE_CMAC
+#if TC_DES_CMAC_GENERATE_MASK || TC_DES_CMAC_VERIFY_MASK || TC_DES_CMAC_KDF
 
 /* Full CMAC tag is one DES block. Shorter tags are the leading tag_len bytes. */
 #define TC_DES_CMAC_TAG_MAX TC_DES_BLOCKLEN
 
-#if TC_ENABLE_DES
+#if TC_DES_CMAC_GENERATE_MASK
 /*
  * DES/3DES-CMAC (NIST SP 800-38B). One-shot.
- * keylen must be 8 (single DES), 16 (2-key TDEA), or 24 (3-key TDEA).
+ * Enabled key lengths are 8 (DES), 16 (two-key TDEA), and 24 (three-key TDEA).
+ * The build selects key lengths separately for generation and verification.
  * tag_len must be in TC_MIN_TAG_LEN..TC_DES_CMAC_TAG_MAX. Truncation keeps
  * the most significant octets of the full T (SP 800-38B section 6.2).
  * Empty message: msg may be NULL when msg_len is 0. The tag is written
@@ -356,20 +357,24 @@ TC_status TC_DES_OFB_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  */
 TC_status TC_DES_CMAC(TC_bytes key, TC_bytes msg, TC_buffer tag);
 
+/* A short tag uses 1..TC_MIN_TAG_LEN - 1 bytes. The protocol must fix its
+ * length and limit failed verifications per key (SP 800-38B Appendix A.2). */
+TC_status TC_DES_CMAC_short_tag(TC_bytes key, TC_bytes msg, TC_buffer tag);
+#endif
+
+#if TC_DES_CMAC_VERIFY_MASK
+
 /* Recompute the CMAC and compare tag_len bytes in constant time
  * (SP 800-38B section 6.3), with the same length range as TC_DES_CMAC.
  * @return TC_OK when the tag matches, TC_MISMATCH when it differs, or
  *         TC_ERROR as for TC_DES_CMAC. */
 TC_status TC_DES_CMAC_verify(TC_bytes key, TC_bytes msg, TC_bytes tag);
 
-/* Short-tag DES/3DES-CMAC and verify. tag_len must be in
- * 1..TC_MIN_TAG_LEN - 1. Use them only when the protocol fixes the short tag
- * and limits failed verifications for the key (SP 800-38B Appendix A.2).
- * Status values follow TC_DES_CMAC and TC_DES_CMAC_verify. */
-TC_status TC_DES_CMAC_short_tag(TC_bytes key, TC_bytes msg, TC_buffer tag);
+/* Compare a short tag of 1..TC_MIN_TAG_LEN - 1 bytes. */
 TC_status TC_DES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag);
 #endif
 
+#if TC_DES_CMAC_GENERATE_MASK || TC_DES_CMAC_KDF
 /*
  * Streaming DES/3DES-CMAC (SP 800-38B sections 6.1 and 6.2). Holds its own
  * key schedules so it works with the ECB/CBC/TDES mode gates compiled out.
@@ -391,7 +396,11 @@ TC_status TC_DES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag)
  * keeps MAC and cipher keys separate. See docs/api.md, Chained CMAC.
  */
 struct TC_DES_CMAC_ctx {
+#if (TC_DES_CMAC_GENERATE_MASK & 6) || TC_DES_CMAC_KDF
   TC_DES_key_bundle keys;
+#else
+  TC_DES_round_key schedule[16];
+#endif
   uint8_t k1[TC_DES_BLOCKLEN];
   uint8_t mac[TC_DES_BLOCKLEN];
   uint8_t buf[TC_DES_BLOCKLEN];
@@ -400,7 +409,9 @@ struct TC_DES_CMAC_ctx {
   uint8_t active;
 };
 
-#if TC_ENABLE_DES
+#endif
+
+#if TC_DES_CMAC_GENERATE_MASK
 /* init keys ctx and derives the subkeys. keylen must be TC_DES_KEYLEN,
  * TC_DES_KEYLEN_2KEY (K1, K2, K1) or TC_DES_KEYLEN_3KEY, and key must be
  * disjoint from ctx. It returns TC_OK, or TC_ERROR for a NULL argument,
@@ -426,7 +437,7 @@ TC_status TC_DES_CMAC_final(struct TC_DES_CMAC_ctx* ctx, TC_buffer tag);
 void TC_DES_CMAC_ctx_clear(struct TC_DES_CMAC_ctx* ctx);
 #endif
 
-#endif /* TC_DES_ENABLE_CMAC */
+#endif /* DES-CMAC */
 
 #if TC_DES_ENABLE_ISO9797
 /*

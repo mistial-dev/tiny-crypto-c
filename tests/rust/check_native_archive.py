@@ -92,6 +92,18 @@ def main():
         public_symbols(archive_symbols(features)) - support,
         {"TC_AES_CMAC_verify", "TC_AES_CMAC_verify_short_tag"},
     )
+    for algorithm in ("des", "tdea2", "tdea3"):
+        for direction in ("generate", "verify"):
+            features = f"{algorithm}-cmac-{direction}"
+            if direction == "generate":
+                exports = {"TC_DES_CMAC"} | {
+                    f"TC_DES_CMAC_{suffix}"
+                    for suffix in ("short_tag", "init", "set_iv", "update", "final", "ctx_clear")
+                }
+            else:
+                exports = {"TC_DES_CMAC_verify", "TC_DES_CMAC_verify_short_tag"}
+            assert_symbols(features, public_symbols(archive_symbols(features)),
+                           exports | {"TC_ct_equal", "TC_secure_zero"})
     for features, exports in [
         ("hmac-sha384-verify", {"TC_HMAC_SHA384_verify", "TC_HMAC_SHA384_verify_short_tag"}),
         (

@@ -2653,3 +2653,133 @@ fn an10922_rejects_disabled_algorithms() {
         }
     }
 }
+
+#[cfg(any(tc_des_cmac_generate, tc_des_cmac_verify))]
+const DES_CMAC_KEY: [u8; 24] = [
+    0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01,
+    0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23,
+];
+#[cfg(any(tc_des_cmac_generate, tc_des_cmac_verify))]
+const DES_CMAC_MESSAGE: &[u8] = b"tiny-DES-c CMAC Test!";
+
+macro_rules! des_cmac_vector {
+    ($generate_case:ident, $verify_case:ident, $key:ident, $width:literal,
+     $generate:literal, $verify:literal, $tag:expr) => {
+        #[cfg(tc_capability = $generate)]
+        #[test]
+        fn $generate_case() {
+            use tiny_crypto_rust::{mac::des_cmac::$key, Error};
+
+            let key = $key::new(DES_CMAC_KEY[..$width].try_into().unwrap());
+            let tag: [u8; 8] = $tag;
+            assert_eq!(key.authenticate(DES_CMAC_MESSAGE), Ok(tag));
+            let mut short = [0; 4];
+            key.authenticate_short_into(DES_CMAC_MESSAGE, &mut short)
+                .unwrap();
+            assert_eq!(short, tag[..4]);
+            assert_eq!(
+                key.authenticate_into(DES_CMAC_MESSAGE, &mut short),
+                Err(Error::Argument)
+            );
+            let mut stream = key.authenticator().unwrap();
+            stream.update(&[]).unwrap();
+            stream.set_chaining_value(&[0; 8]).unwrap();
+            stream.update(&DES_CMAC_MESSAGE[..8]).unwrap();
+            assert!(stream.set_chaining_value(&[0; 8]).is_err());
+            stream.update(&DES_CMAC_MESSAGE[8..]).unwrap();
+            assert_eq!(stream.finalize(), Ok(tag));
+        }
+
+        #[cfg(tc_capability = $verify)]
+        #[test]
+        fn $verify_case() {
+            use tiny_crypto_rust::{mac::des_cmac::$key, Error};
+
+            let key = $key::new(DES_CMAC_KEY[..$width].try_into().unwrap());
+            let tag: [u8; 8] = $tag;
+            assert_eq!(key.verify(DES_CMAC_MESSAGE, &tag), Ok(()));
+            assert_eq!(key.verify_short(DES_CMAC_MESSAGE, &tag[..4]), Ok(()));
+            assert_eq!(
+                key.verify(DES_CMAC_MESSAGE, &tag[..4]),
+                Err(Error::Argument)
+            );
+            let mut wrong = tag;
+            wrong[0] ^= 1;
+            assert_eq!(key.verify(DES_CMAC_MESSAGE, &wrong), Err(Error::Invalid));
+        }
+    };
+}
+
+des_cmac_vector!(
+    des_cmac_generate,
+    des_cmac_verify,
+    Des,
+    8,
+    "des-cmac-generate",
+    "des-cmac-verify",
+    [0x0a, 0xa5, 0xf5, 0xff, 0x35, 0xe8, 0x9f, 0x6a]
+);
+des_cmac_vector!(
+    tdea2_cmac_generate,
+    tdea2_cmac_verify,
+    Tdea2Key,
+    16,
+    "tdea2-cmac-generate",
+    "tdea2-cmac-verify",
+    [0x3c, 0xc1, 0x01, 0x09, 0xae, 0x58, 0xa5, 0xa6]
+);
+des_cmac_vector!(
+    tdea3_cmac_generate,
+    tdea3_cmac_verify,
+    Tdea3Key,
+    24,
+    "tdea3-cmac-generate",
+    "tdea3-cmac-verify",
+    [0xea, 0x5e, 0x07, 0x9a, 0xac, 0x25, 0x18, 0xe9]
+);
+
+#[cfg(all(
+    tc_capability = "des-cmac-generate",
+    tc_capability = "tdea2-cmac-verify",
+    not(any(
+        tc_capability = "des-cmac-verify",
+        tc_capability = "tdea2-cmac-generate",
+        tc_capability = "tdea3-cmac-generate",
+        tc_capability = "tdea3-cmac-verify"
+    ))
+))]
+#[test]
+fn des_cmac_native_selects_key_width_by_operation() {
+    use tiny_crypto_c_sys as sys;
+    use tiny_crypto_rust::mac::des_cmac::Authenticator;
+
+    let span = |bytes: &[u8]| sys::TC_bytes {
+        data: bytes.as_ptr(),
+        length: bytes.len(),
+    };
+    let mut tag = [0x5a; 8];
+    // All slices are live and the output is disjoint.
+    unsafe {
+        assert_ne!(
+            sys::TC_DES_CMAC(
+                span(&DES_CMAC_KEY[..16]),
+                span(DES_CMAC_MESSAGE),
+                sys::TC_buffer {
+                    data: tag.as_mut_ptr(),
+                    capacity: tag.len()
+                },
+            ),
+            sys::TC_result_TC_RESULT_OK,
+        );
+        assert_ne!(
+            sys::TC_DES_CMAC_verify(
+                span(&DES_CMAC_KEY[..8]),
+                span(DES_CMAC_MESSAGE),
+                span(&[0x0a, 0xa5, 0xf5, 0xff, 0x35, 0xe8, 0x9f, 0x6a]),
+            ),
+            sys::TC_result_TC_RESULT_OK,
+        );
+    }
+    assert_eq!(tag, [0x5a; 8]);
+    assert!(Authenticator::BYTES < 160);
+}

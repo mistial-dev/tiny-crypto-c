@@ -149,7 +149,9 @@ Each public HMAC operation follows its digest setting by default when HMAC is en
 Key derivation and HMAC_DRBG can use the HMAC core with both public operations disabled.
 
 KBKDF needs at least one PRF: HMAC with an enabled SHA digest, `TINY_CRYPTO_AES_ENABLE_CMAC` or
-`TINY_CRYPTO_DES_ENABLE_CMAC`. HKDF needs HMAC and at least one enabled digest and operation. Its
+`TINY_CRYPTO_DES_CMAC_KDF_PROVIDER`. The DES provider follows
+`TINY_CRYPTO_DES_ENABLE_CMAC` by default and can run without standalone CMAC.
+HKDF needs HMAC and at least one enabled digest and operation. Its
 extract, expand, and derive options follow the corresponding digest by default. AN10922
 uses the AES or TDEA cipher with shared CMAC internals. Its algorithm switches follow
 the public CMAC settings by default and can be set independently.
@@ -158,33 +160,40 @@ Disable the corresponding public switches to keep derivation internal to secure 
 
 ## Block-cipher modes
 
-| Option                             | Default | micro | mini | desktop | Purpose                                                  |
-| ---------------------------------- | ------- | ----- | ---- | ------- | -------------------------------------------------------- |
-| `TINY_CRYPTO_AES_ENABLE_CTR`       | ON      | ON    | ON   | ON      | AES-CTR                                                  |
-| `TINY_CRYPTO_AES_ENABLE_CBC`       | OFF     | OFF   | OFF  | ON      | AES-CBC                                                  |
-| `TINY_CRYPTO_AES_BINDING_BLOCK`    | OFF     | OFF   | OFF  | OFF     | Single-block AES backends for Rust                       |
-| `TINY_CRYPTO_AES_BINDING_IV_MODES` | OFF     | OFF   | OFF  | OFF     | Internal CBC, CTR and OFB APIs used by the Rust bindings |
-| `TINY_CRYPTO_AES_ENABLE_ECB`       | OFF     | OFF   | OFF  | ON      | AES-ECB                                                  |
-| `TINY_CRYPTO_AES_ENABLE_OFB`       | OFF     | OFF   | OFF  | ON      | AES-OFB                                                  |
-| `TINY_CRYPTO_AES_ENABLE_GCM`       | OFF     | OFF   | OFF  | ON      | AES-GCM                                                  |
-| `TINY_CRYPTO_AES_ENABLE_CCM`       | OFF     | OFF   | OFF  | ON      | AES-CCM                                                  |
-| `TINY_CRYPTO_AES_ENABLE_EAX`       | OFF     | OFF   | OFF  | ON      | AES-EAX                                                  |
-| `TINY_CRYPTO_AES_ENABLE_EAX_PRIME` | OFF     | OFF   | OFF  | ON      | ANSI C12.22 EAX'                                         |
-| `TINY_CRYPTO_AES_ENABLE_SIV`       | OFF     | OFF   | OFF  | ON      | AES-SIV (RFC 5297)                                       |
-| `TINY_CRYPTO_AES_ENABLE_CMAC`      | OFF     | OFF   | OFF  | ON      | AES-CMAC                                                 |
-| `TINY_CRYPTO_AES_ENABLE_KW`        | OFF     | OFF   | OFF  | ON      | AES key wrap, KW and KWP (SP 800-38F)                    |
-| `TINY_CRYPTO_AES_WIDE_OPS`         | OFF     | OFF   | ON   | ON      | Native-width AES helpers                                 |
-| `TINY_CRYPTO_AES_TINY`             | OFF     | ON    | OFF  | OFF     | Reject the 256-byte `fast-table` GHASH context           |
-| `TINY_CRYPTO_DES_ENABLE_CTR`       | ON      | ON    | ON   | ON      | DES-CTR                                                  |
-| `TINY_CRYPTO_DES_ENABLE_ECB`       | OFF     | OFF   | OFF  | ON      | DES-ECB                                                  |
-| `TINY_CRYPTO_DES_ENABLE_CBC`       | OFF     | OFF   | OFF  | ON      | DES-CBC                                                  |
-| `TINY_CRYPTO_DES_ENABLE_OFB`       | OFF     | OFF   | OFF  | ON      | DES-OFB                                                  |
-| `TINY_CRYPTO_DES_ENABLE_CFB1`      | OFF     | OFF   | OFF  | ON      | DES-CFB1                                                 |
-| `TINY_CRYPTO_DES_ENABLE_CFB8`      | OFF     | OFF   | OFF  | ON      | DES-CFB8                                                 |
-| `TINY_CRYPTO_DES_ENABLE_CFB64`     | OFF     | OFF   | OFF  | ON      | DES-CFB64                                                |
-| `TINY_CRYPTO_DES_ENABLE_CMAC`      | OFF     | OFF   | OFF  | ON      | TDEA-CMAC                                                |
-| `TINY_CRYPTO_DES_ENABLE_ISO9797`   | OFF     | OFF   | OFF  | OFF     | ISO/IEC 9797-1 MAC algorithms 1 and 3                    |
-| `TINY_CRYPTO_DES_REJECT_WEAK_KEYS` | OFF     | OFF   | OFF  | OFF     | Reject weak DES keys and degenerate TDEA bundles         |
+| Option                                | Default   | micro     | mini      | desktop   | Purpose                                                  |
+| ------------------------------------- | --------- | --------- | --------- | --------- | -------------------------------------------------------- |
+| `TINY_CRYPTO_AES_ENABLE_CTR`          | ON        | ON        | ON        | ON        | AES-CTR                                                  |
+| `TINY_CRYPTO_AES_ENABLE_CBC`          | OFF       | OFF       | OFF       | ON        | AES-CBC                                                  |
+| `TINY_CRYPTO_AES_BINDING_BLOCK`       | OFF       | OFF       | OFF       | OFF       | Single-block AES backends for Rust                       |
+| `TINY_CRYPTO_AES_BINDING_IV_MODES`    | OFF       | OFF       | OFF       | OFF       | Internal CBC, CTR and OFB APIs used by the Rust bindings |
+| `TINY_CRYPTO_AES_ENABLE_ECB`          | OFF       | OFF       | OFF       | ON        | AES-ECB                                                  |
+| `TINY_CRYPTO_AES_ENABLE_OFB`          | OFF       | OFF       | OFF       | ON        | AES-OFB                                                  |
+| `TINY_CRYPTO_AES_ENABLE_GCM`          | OFF       | OFF       | OFF       | ON        | AES-GCM                                                  |
+| `TINY_CRYPTO_AES_ENABLE_CCM`          | OFF       | OFF       | OFF       | ON        | AES-CCM                                                  |
+| `TINY_CRYPTO_AES_ENABLE_EAX`          | OFF       | OFF       | OFF       | ON        | AES-EAX                                                  |
+| `TINY_CRYPTO_AES_ENABLE_EAX_PRIME`    | OFF       | OFF       | OFF       | ON        | ANSI C12.22 EAX'                                         |
+| `TINY_CRYPTO_AES_ENABLE_SIV`          | OFF       | OFF       | OFF       | ON        | AES-SIV (RFC 5297)                                       |
+| `TINY_CRYPTO_AES_ENABLE_CMAC`         | OFF       | OFF       | OFF       | ON        | AES-CMAC                                                 |
+| `TINY_CRYPTO_AES_ENABLE_KW`           | OFF       | OFF       | OFF       | ON        | AES key wrap, KW and KWP (SP 800-38F)                    |
+| `TINY_CRYPTO_AES_WIDE_OPS`            | OFF       | OFF       | ON        | ON        | Native-width AES helpers                                 |
+| `TINY_CRYPTO_AES_TINY`                | OFF       | ON        | OFF       | OFF       | Reject the 256-byte `fast-table` GHASH context           |
+| `TINY_CRYPTO_DES_ENABLE_CTR`          | ON        | ON        | ON        | ON        | DES-CTR                                                  |
+| `TINY_CRYPTO_DES_ENABLE_ECB`          | OFF       | OFF       | OFF       | ON        | DES-ECB                                                  |
+| `TINY_CRYPTO_DES_ENABLE_CBC`          | OFF       | OFF       | OFF       | ON        | DES-CBC                                                  |
+| `TINY_CRYPTO_DES_ENABLE_OFB`          | OFF       | OFF       | OFF       | ON        | DES-OFB                                                  |
+| `TINY_CRYPTO_DES_ENABLE_CFB1`         | OFF       | OFF       | OFF       | ON        | DES-CFB1                                                 |
+| `TINY_CRYPTO_DES_ENABLE_CFB8`         | OFF       | OFF       | OFF       | ON        | DES-CFB8                                                 |
+| `TINY_CRYPTO_DES_ENABLE_CFB64`        | OFF       | OFF       | OFF       | ON        | DES-CFB64                                                |
+| `TINY_CRYPTO_DES_ENABLE_CMAC`         | OFF       | OFF       | OFF       | ON        | TDEA-CMAC                                                |
+| `TINY_CRYPTO_DES_CMAC_DES_GENERATE`   | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | Generate DES-CMAC tags                                   |
+| `TINY_CRYPTO_DES_CMAC_DES_VERIFY`     | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | Verify DES-CMAC tags                                     |
+| `TINY_CRYPTO_DES_CMAC_TDEA2_GENERATE` | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | Generate two-key TDEA-CMAC tags                          |
+| `TINY_CRYPTO_DES_CMAC_TDEA2_VERIFY`   | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | Verify two-key TDEA-CMAC tags                            |
+| `TINY_CRYPTO_DES_CMAC_TDEA3_GENERATE` | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | Generate three-key TDEA-CMAC tags                        |
+| `TINY_CRYPTO_DES_CMAC_TDEA3_VERIFY`   | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | Verify three-key TDEA-CMAC tags                          |
+| `TINY_CRYPTO_DES_CMAC_KDF_PROVIDER`   | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | DES and TDEA CMAC for KBKDF                              |
+| `TINY_CRYPTO_DES_ENABLE_ISO9797`      | OFF       | OFF       | OFF       | OFF       | ISO/IEC 9797-1 MAC algorithms 1 and 3                    |
+| `TINY_CRYPTO_DES_REJECT_WEAK_KEYS`    | OFF       | OFF       | OFF       | OFF       | Reject weak DES keys and degenerate TDEA bundles         |
 
 ## Formats, compression and trust
 

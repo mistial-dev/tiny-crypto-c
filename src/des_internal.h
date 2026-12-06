@@ -9,6 +9,11 @@
 #include <tiny_crypto/des.h>
 #include "block_cipher_internal.h"
 
+/* CMAC and ISO 9797-1 select TDEA independently of the cipher mode gate. */
+#define TC_DES_TDEA_PRIMITIVE                                                                      \
+  ((TC_DES_PUBLIC && TC_DES_ENABLE_TDES) || TC_DES_ENABLE_ISO9797 || TC_AN10922_HAVE_TDEA ||       \
+   TC_DES_CMAC_KDF || ((TC_DES_CMAC_GENERATE_MASK | TC_DES_CMAC_VERIFY_MASK) & 6))
+
 /* Reject weak and semi-weak component keys and bundles that collapse to
  * single DES. keylen is 8, 16 or 24. */
 int tc_des_bundle_is_rejected(const uint8_t* key, size_t keylen);
@@ -26,7 +31,10 @@ void tc_des_encrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLE
 /* Inverse of tc_des_encrypt_scheduled: D(K3), E(K2), D(K1) when triple. */
 void tc_des_decrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLEN], int triple);
 
-#if TC_ENABLE_KDF
+#if TC_DES_CMAC_KDF
+TC_status tc_des_cmac_kdf_init(struct TC_DES_CMAC_ctx* ctx, TC_bytes key);
+TC_status tc_des_cmac_kdf_update(struct TC_DES_CMAC_ctx* ctx, TC_bytes data);
+void tc_des_cmac_kdf_clear(struct TC_DES_CMAC_ctx* ctx);
 /* Write the full tag of a live streaming CMAC context and reset it to the
  * start of a new message under the same key, for the KBKDF, which derives
  * many blocks under one key. A cipher failure wipes the context. */

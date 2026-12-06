@@ -159,6 +159,12 @@ sskdf-sha512 = ["tiny-crypto-c-sys/sskdf-sha512"]
 an10922-aes128 = ["tiny-crypto-c-sys/an10922-aes128"]
 an10922-tdea2 = ["tiny-crypto-c-sys/an10922-tdea2"]
 an10922-tdea3 = ["tiny-crypto-c-sys/an10922-tdea3"]
+des-cmac-generate = ["tiny-crypto-c-sys/des-cmac-generate"]
+des-cmac-verify = ["tiny-crypto-c-sys/des-cmac-verify"]
+tdea2-cmac-generate = ["tiny-crypto-c-sys/tdea2-cmac-generate"]
+tdea2-cmac-verify = ["tiny-crypto-c-sys/tdea2-cmac-verify"]
+tdea3-cmac-generate = ["tiny-crypto-c-sys/tdea3-cmac-generate"]
+tdea3-cmac-verify = ["tiny-crypto-c-sys/tdea3-cmac-verify"]
 
 [dependencies]
 tiny-crypto-c-sys = { path = "../../..", version = "=0.1.0", default-features = false }

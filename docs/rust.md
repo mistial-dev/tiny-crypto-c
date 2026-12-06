@@ -20,6 +20,7 @@ declarations with libclang. Defaults select no algorithms. The following feature
 | `mac::kmac256`                    | `kmac256-generate` and `kmac256-verify`                                                                                 |
 | `mac::hmac`                       | `hmac-sha256-generate`, `hmac-sha384-verify` and the other digest and direction pairs                                   |
 | `mac::cmac`                       | `aes128-cmac-generate`, `aes256-cmac-verify` and the other width and direction pairs                                    |
+| `mac::des_cmac`                   | `des-cmac-generate`, `tdea2-cmac-verify`, and either direction for DES, two-key TDEA, and three-key TDEA                |
 | `keywrap`                         | Width-prefixed selectors such as `aes128-kw-wrap` and `aes256-kwp-unwrap`                                               |
 | `kdf::an10922`                    | `an10922-aes128`, `an10922-tdea2`, and `an10922-tdea3`                                                                  |
 | `kdf::sskdf`                      | `sskdf-sha1`, `sskdf-sha224`, `sskdf-sha256`, `sskdf-sha384`, `sskdf-sha512`                                            |
@@ -115,6 +116,13 @@ CMAC generation and verification are separate features for each AES width. Use
 compares the supplied tag in constant time and returns `Error::Invalid` on a mismatch.
 The short-tag methods are reserved for protocols with short tags and limits on
 failed verification attempts.
+
+Legacy protocols can select DES or TDEA CMAC with a `des`, `tdea2`, or
+`tdea3` prefix and a `cmac-generate` or `cmac-verify` suffix. The full
+tag is eight bytes. The `Des`, `Tdea2Key`, and `Tdea3Key` types accept
+8-, 16-, and 24-byte keys, respectively. Generation supports one-shot and
+streaming authentication. Call `set_chaining_value` before the first
+nonempty update when the protocol specifies chained CMAC.
 
 Key wrap has four selectors per AES width. Append `kw-wrap`, `kw-unwrap`,
 `kwp-wrap`, or `kwp-unwrap` to `aes128`, `aes192`, or `aes256`. The key wrap

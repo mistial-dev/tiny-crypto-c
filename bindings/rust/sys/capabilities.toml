@@ -549,3 +549,21 @@ switches = ["TC_ENABLE_AN10922", "TC_ENABLE_DES", "TC_DES_ENABLE_TDES", "TC_AN10
 
 [capabilities.an10922-tdea3]
 switches = ["TC_ENABLE_AN10922", "TC_ENABLE_DES", "TC_DES_ENABLE_TDES", "TC_AN10922_ENABLE_TDEA3"]
+
+[capabilities.des-cmac-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_DES_GENERATE"]
+
+[capabilities.des-cmac-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_DES_VERIFY"]
+
+[capabilities.tdea2-cmac-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_TDEA2_GENERATE"]
+
+[capabilities.tdea2-cmac-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_TDEA2_VERIFY"]
+
+[capabilities.tdea3-cmac-generate]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_TDEA3_GENERATE"]
+
+[capabilities.tdea3-cmac-verify]
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_TDEA3_VERIFY"]

@@ -198,7 +198,7 @@ private:
 };
 #endif
 
-#if TC_DES_ENABLE_CMAC
+#if TC_DES_CMAC_GENERATE_MASK
 /* One-shot DES/TDEA-CMAC (SP 800-38B) over a key of TC_DES_KEYLEN,
  * TC_DES_KEYLEN_2KEY or TC_DES_KEYLEN_3KEY bytes. des_cmac writes
  * tag.capacity bytes, from TC_MIN_TAG_LEN to TC_DES_CMAC_TAG_MAX, and verify
@@ -209,13 +209,16 @@ TC_CPP_NODISCARD inline TC_status des_cmac(bytes key, bytes message, buffer tag)
 {
   return TC_DES_CMAC(key, message, tag);
 }
-TC_CPP_NODISCARD inline TC_status des_cmac_verify(bytes key, bytes message, bytes tag) noexcept
-{
-  return TC_DES_CMAC_verify(key, message, tag);
-}
 TC_CPP_NODISCARD inline TC_status des_cmac_short_tag(bytes key, bytes message, buffer tag) noexcept
 {
   return TC_DES_CMAC_short_tag(key, message, tag);
+}
+#endif
+
+#if TC_DES_CMAC_VERIFY_MASK
+TC_CPP_NODISCARD inline TC_status des_cmac_verify(bytes key, bytes message, bytes tag) noexcept
+{
+  return TC_DES_CMAC_verify(key, message, tag);
 }
 TC_CPP_NODISCARD inline TC_status des_cmac_verify_short_tag(bytes key, bytes message,
                                                             bytes tag) noexcept
@@ -223,6 +226,9 @@ TC_CPP_NODISCARD inline TC_status des_cmac_verify_short_tag(bytes key, bytes mes
   return TC_DES_CMAC_verify_short_tag(key, message, tag);
 }
 
+#endif
+
+#if TC_DES_CMAC_GENERATE_MASK
 /* Streaming DES/TDEA-CMAC. init takes the key lengths of des_cmac. finish
  * writes the full TC_DES_CMAC_TAG_MAX-byte tag and consumes the key. A failed
  * init, a finish and clear leave the object unkeyed, and update and finish

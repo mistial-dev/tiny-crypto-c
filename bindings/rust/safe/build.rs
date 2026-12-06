@@ -58,6 +58,15 @@ fn main() {
     if selected.split(',').any(|name| name.starts_with("an10922-")) {
         println!("cargo:rustc-cfg=tc_an10922");
     }
+    for operation in ["generate", "verify"] {
+        println!("cargo:rustc-check-cfg=cfg(tc_des_cmac_{operation})");
+        if selected.split(',').any(|name| {
+            name.strip_suffix(operation)
+                .is_some_and(|prefix| matches!(prefix, "des-cmac-" | "tdea2-cmac-" | "tdea3-cmac-"))
+        }) {
+            println!("cargo:rustc-cfg=tc_des_cmac_{operation}");
+        }
+    }
     if !selected.is_empty() {
         println!("cargo:rustc-cfg=tc_has_capabilities");
         if selected.split(',').any(|name| !name.ends_with("-keygen")) {
