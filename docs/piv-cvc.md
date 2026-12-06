@@ -11,6 +11,11 @@ validated for trust path, content-signing usage, certificate policy, time and re
 the certificate bytes and trust inputs stable through the call. See
 [X.509 validation](x509-path.md) for path validation and [CMS](cms.md) for content signing.
 
+In Rust, select `piv-cvc-read` in the [build profile](rust.md#select-an-application-profile) and call
+`piv::cvc::Certificate::read` with the complete container. The issuer, typed subject, public key,
+and signature borrow the input. This profile needs no signature verifier or elliptic curve
+arithmetic. To trust a certificate, verify the chain and complete secure-messaging key confirmation.
+
 The chain rules follow SP 800-73-5 Part 2, section 4.1.5:
 
 - A direct card CVC names its signer by the first eight bytes of the certificate's

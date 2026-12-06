@@ -20,6 +20,7 @@ select = [
     "lds-hash-check-sha256",
     "piv-select",
     "piv-pin-verify",
+    "piv-cvc-read",
     "piv-object-ccc",
     "piv-object-key-history",
     "piv-object-bit-group",

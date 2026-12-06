@@ -14,7 +14,12 @@ from check_native_archive import archive_symbols, assert_symbols, public_symbols
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
-FAMILIES = ("tlv", "der", "credentials", "lds", "cms", "piv", "twic_ccl", "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension", "x509_native", "x509_name", "x509_crl", "x509_ocsp", "x509_trust_anchor", "x509_path")
+FAMILIES = (
+    "tlv", "der", "credentials", "lds", "cms", "piv", "piv_cvc", "twic_ccl",
+    "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
+    "x509_native", "x509_name", "x509_crl", "x509_ocsp",
+    "x509_trust_anchor", "x509_path",
+)
 TLV = {
     "header": {"TC_TLV_header_read"},
     "read": {"TC_TLV_read"},
@@ -134,6 +139,8 @@ def expected_symbols(family, selector):
         return COMMON | {"TC_CMS_signed_data_read"}
     if family == "piv":
         return COMMON | PIV[selector]
+    if family == "piv_cvc":
+        return COMMON | {"TC_PIV_CVC_read"}
     if family == "twic_ccl":
         operation = selector.removeprefix("twic-ccl-")
         return COMMON | {f"TC_TWIC_CCL_{name}" for name in CCL[operation]}
@@ -195,6 +202,8 @@ def main():
                 family = "credentials"
             elif selector in PIV:
                 family = "piv"
+            elif selector == "piv-cvc-read":
+                family = "piv_cvc"
             elif selector.startswith("twic-ccl-"):
                 family = "twic_ccl"
             elif selector.startswith("x509-extension-"):
@@ -226,7 +235,7 @@ def main():
             print(selector, flush=True)
             profile.write_text(f'schema = 1\nselect = ["{selector}"]\n')
             card_object = family == "piv" and "-object-" in selector
-            test_args = ["--", "--include-ignored"] if card_object else []
+            test_args = ["--", "--include-ignored"] if card_object or family == "piv_cvc" else []
             subprocess.run(
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", family, *test_args],
                 cwd=ROOT, env={

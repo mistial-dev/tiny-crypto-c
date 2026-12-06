@@ -9,6 +9,8 @@
 mod application;
 #[cfg(tc_piv_application)]
 pub use application::*;
+#[cfg(tc_capability = "piv-cvc-read")]
+pub mod cvc;
 #[cfg(tc_piv_link)]
 mod link;
 #[cfg(tc_piv_objects)]

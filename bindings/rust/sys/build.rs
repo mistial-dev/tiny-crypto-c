@@ -888,6 +888,8 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_PIV_(CCC|CHUID|key_history|bit_group|pairing_code)_read")
         .allowlist_function("TC_PIV_discovery_(read|pin_reference)")
         .allowlist_function("TC_PIV_(printed|fingerprint|face|face_image)_read")
+        .allowlist_function("TC_PIV_CVC_read")
+        .allowlist_type("TC_PIV_CVC_role")
         .allowlist_function("TC_PIV_certificate_(read|decode)")
         .allowlist_var("TC_PIV_CERTIFICATE_RECOMMENDED_BYTES")
         .allowlist_type("TC_PIV_(link|object_form)|tc_rust_piv_sizes")
@@ -1097,6 +1099,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_PIV_fingerprint_record"
             | "TC_PIV_face_record"
             | "TC_PIV_face_image"
+            | "TC_PIV_CVC"
             | "TC_PIV_certificate"
             | "TC_PIV_key_history"
             | "TC_PIV_bit_group"

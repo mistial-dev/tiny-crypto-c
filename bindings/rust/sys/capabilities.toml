@@ -401,6 +401,10 @@ switches = ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV", "TC_ENAB
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_CCC"]
 
+[capabilities.piv-cvc-read]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER", "TC_ENABLE_PIV_CVC"]
+
 [capabilities.piv-object-key-history]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_KEY_HISTORY"]
