@@ -64,7 +64,7 @@ TC_PIV_result TC_PIV_link_init(TC_PIV_link* link, TC_APDU_transport transport,
   return TC_PIV_OK;
 }
 
-void TC_PIV_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out)
+void tc_piv_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out)
 {
   if (!link || !out)
     return;
@@ -78,7 +78,7 @@ void TC_PIV_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out)
   out->sm_suite = link->sm_suite;
 }
 
-uint16_t TC_PIV_link_status(const TC_PIV_link* link)
+uint16_t tc_piv_link_status(const TC_PIV_link* link)
 {
   return link ? link->status : 0;
 }
@@ -188,5 +188,15 @@ TC_PIV_result tc_piv_link_fail(TC_PIV_link* link, TC_buffer response, uint16_t s
   TC_secure_zero(response.data, response.capacity);
   link->status = status;
   return result;
+}
+
+void TC_PIV_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out)
+{
+  tc_piv_link_info_get(link, out);
+}
+
+uint16_t TC_PIV_link_status(const TC_PIV_link* link)
+{
+  return tc_piv_link_status(link);
 }
 #endif

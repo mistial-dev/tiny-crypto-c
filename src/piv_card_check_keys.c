@@ -4,6 +4,7 @@
  * Card keys: the secure messaging Certificate Signer and card CVC checks,
  * and live key proofs appended to a report. */
 #include <tiny_crypto/piv_card_check.h>
+#include "piv_link_internal.h"
 #if TC_ENABLE_PIV_CARD_CHECK
 #include "internal.h"
 #include "piv_card_check_internal.h"
@@ -34,7 +35,7 @@ static void card_cvc_check(tc_piv_check_run* run, const TC_PIV_certificate* fiel
   }
   TC_PIV_link_info info = {0};
   if (request->link)
-    TC_PIV_link_info_get(request->link, &info);
+    tc_piv_link_info_get(request->link, &info);
   if (!request->link || !info.secured || info.sm_lost) {
     tc_piv_check_not_checkable(check, TC_PIV_REASON_RESTRICTED);
     return;
@@ -176,7 +177,7 @@ static int proof_result(const TC_PIV_link* link, TC_PIV_result result, TC_PIV_ch
     return 1;
   case TC_PIV_CARD_STATUS:
     tc_piv_check_not_checkable(check, TC_PIV_REASON_CARD_STATUS);
-    check->card_status = TC_PIV_link_status(link);
+    check->card_status = tc_piv_link_status(link);
     return 1;
   case TC_PIV_UNSUPPORTED:
     check->status = TC_CREDENTIAL_UNSUPPORTED;

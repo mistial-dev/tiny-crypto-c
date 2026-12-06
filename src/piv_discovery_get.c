@@ -20,7 +20,7 @@ TC_PIV_result TC_PIV_discovery_get(TC_PIV_link* link, TC_PIV_discovery_profile p
   const uint8_t secured = (link->flags & TC_PIV_LINK_SECURED) != 0;
   TC_PIV_data_object object;
   const TC_PIV_result result =
-      TC_PIV_get_data(link, (TC_bytes){tag, sizeof tag}, response, &object);
+      tc_piv_get_data(link, (TC_bytes){tag, sizeof tag}, response, &object);
   if (result != TC_PIV_OK)
     return result;
   /* An empty form means the card announces no policy (TWIC Part 2 v5

@@ -54,7 +54,7 @@ static int session_lost(const TC_PIV_link* link, const TC_PIV_link_info* info)
  * Returns 0 for a status that aborts the inventory. */
 static int refusal_state(uint16_t sw, TC_PIV_application_id application, uint8_t* state)
 {
-  switch (TC_PIV_status_classify(sw, TC_PIV_COMMAND_GET_DATA, application, NULL)) {
+  switch (tc_piv_status_classify(sw, TC_PIV_COMMAND_GET_DATA, application, NULL)) {
   case TC_PIV_SW_NOT_FOUND:
     *state = TC_PIV_OBJECT_ABSENT;
     return 1;
@@ -89,7 +89,7 @@ static TC_PIV_result object_read(TC_PIV_link* link, const TC_PIV_link_info* info
   TC_PIV_data_object data;
   *sent = 1;
   const TC_PIV_result result =
-      TC_PIV_get_data(link, (TC_bytes){entry->tag, entry->tag_length}, region, &data);
+      tc_piv_get_data(link, (TC_bytes){entry->tag, entry->tag_length}, region, &data);
   object->secured = info->secured;
   switch (result) {
   case TC_PIV_OK:
@@ -103,7 +103,7 @@ static TC_PIV_result object_read(TC_PIV_link* link, const TC_PIV_link_info* info
     object->state = data.value.length ? TC_PIV_OBJECT_PRESENT : TC_PIV_OBJECT_EMPTY;
     return TC_PIV_OK;
   case TC_PIV_CARD_STATUS:
-    object->status = TC_PIV_link_status(link);
+    object->status = tc_piv_link_status(link);
     if (session_lost(link, info) ||
         !refusal_state(object->status, info->application, &object->state))
       return TC_PIV_CARD_STATUS;
@@ -186,7 +186,7 @@ TC_PIV_result TC_PIV_inventory_read(TC_PIV_link* link, const TC_PIV_inventory_pl
   if (!arguments_valid(link, plan, pool, work, inventory))
     return TC_PIV_ARGUMENT;
   TC_PIV_link_info info;
-  TC_PIV_link_info_get(link, &info);
+  tc_piv_link_info_get(link, &info);
   if (info.application == TC_PIV_APPLICATION_NONE || info.sm_lost)
     return TC_PIV_REFUSED;
   const size_t count = TC_PIV_catalog_count(info.application, info.profile);

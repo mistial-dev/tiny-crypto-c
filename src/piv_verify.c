@@ -90,7 +90,7 @@ static TC_PIV_result query_result(TC_PIV_link* link, uint8_t reference, uint16_t
 {
   unsigned retries = RETRIES_MAXIMUM + 1u;
   const TC_PIV_status meaning =
-      TC_PIV_status_classify(sw, TC_PIV_COMMAND_VERIFY, link->application, &retries);
+      tc_piv_status_classify(sw, TC_PIV_COMMAND_VERIFY, link->application, &retries);
   status->retries = 0;
   status->verified = 0;
   status->submitted = 0;
@@ -109,7 +109,7 @@ static TC_PIV_result query_result(TC_PIV_link* link, uint8_t reference, uint16_t
   return TC_PIV_OK;
 }
 
-TC_PIV_result TC_PIV_verify_status(TC_PIV_link* link, uint8_t reference,
+TC_PIV_result tc_piv_verify_status(TC_PIV_link* link, uint8_t reference,
                                    TC_PIV_reference_status* out)
 {
   if (!tc_piv_link_ready(link) || !out)
@@ -172,7 +172,7 @@ static TC_PIV_result pin_submit(TC_PIV_link* link, uint8_t reference, TC_bytes p
   return TC_PIV_OK;
 }
 
-TC_PIV_result TC_PIV_pin_verify(TC_PIV_link* link, uint8_t reference, TC_bytes pin,
+TC_PIV_result tc_piv_pin_verify(TC_PIV_link* link, uint8_t reference, TC_bytes pin,
                                 unsigned minimum_retries, TC_PIV_reference_status* out)
 {
   if (!tc_piv_link_ready(link) || !out || !pin_reference(reference) ||
@@ -201,5 +201,17 @@ TC_PIV_result TC_PIV_pin_verify(TC_PIV_link* link, uint8_t reference, TC_bytes p
   }
   *out = status;
   return TC_PIV_OK;
+}
+
+TC_PIV_result TC_PIV_verify_status(TC_PIV_link* link, uint8_t reference,
+                                   TC_PIV_reference_status* out)
+{
+  return tc_piv_verify_status(link, reference, out);
+}
+
+TC_PIV_result TC_PIV_pin_verify(TC_PIV_link* link, uint8_t reference, TC_bytes pin,
+                                unsigned minimum_retries, TC_PIV_reference_status* out)
+{
+  return tc_piv_pin_verify(link, reference, pin, minimum_retries, out);
 }
 #endif

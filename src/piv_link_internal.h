@@ -6,6 +6,22 @@
 #include <tiny_crypto/piv_command.h>
 #include "piv_aid_internal.h"
 
+/* Private command entry points shared by composed card workflows. */
+void tc_piv_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out);
+uint16_t tc_piv_link_status(const TC_PIV_link* link);
+TC_TLV_result tc_piv_application_read(TC_bytes response, TC_PIV_application_id expected,
+                                      unsigned flags, TC_PIV_application* out);
+TC_PIV_result tc_piv_select(TC_PIV_link* link, TC_PIV_application_id application, unsigned flags,
+                            TC_buffer response, TC_PIV_application* out);
+TC_PIV_result tc_piv_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer response,
+                              TC_PIV_data_object* out);
+TC_PIV_result tc_piv_verify_status(TC_PIV_link* link, uint8_t reference,
+                                   TC_PIV_reference_status* out);
+TC_PIV_result tc_piv_pin_verify(TC_PIV_link* link, uint8_t reference, TC_bytes pin,
+                                unsigned minimum_retries, TC_PIV_reference_status* out);
+TC_PIV_status tc_piv_status_classify(uint16_t sw, TC_PIV_command command,
+                                     TC_PIV_application_id application, unsigned* retries);
+
 /* TC_PIV_link.flags bits. */
 enum {
   TC_PIV_LINK_SECURED = 1u << 0,

@@ -3,6 +3,7 @@
 /* Status word meanings per command and application (SP 800-73-5 Part 1 5.6
  * Table 7, Part 2 3.1.2 and 3.2.1, TWIC Part 2 v5 5.2). */
 #include <tiny_crypto/piv_command.h>
+#include "piv_link_internal.h"
 #if TC_ENABLE_PIV_COMMAND
 
 static TC_PIV_status verify_status(uint16_t sw, unsigned* retries)
@@ -17,7 +18,7 @@ static TC_PIV_status verify_status(uint16_t sw, unsigned* retries)
   return TC_PIV_SW_OTHER;
 }
 
-TC_PIV_status TC_PIV_status_classify(uint16_t sw, TC_PIV_command command,
+TC_PIV_status tc_piv_status_classify(uint16_t sw, TC_PIV_command command,
                                      TC_PIV_application_id application, unsigned* retries)
 {
   switch (sw) {
@@ -59,5 +60,11 @@ TC_PIV_status TC_PIV_status_classify(uint16_t sw, TC_PIV_command command,
   default:
     return command == TC_PIV_COMMAND_VERIFY ? verify_status(sw, retries) : TC_PIV_SW_OTHER;
   }
+}
+
+TC_PIV_status TC_PIV_status_classify(uint16_t sw, TC_PIV_command command,
+                                     TC_PIV_application_id application, unsigned* retries)
+{
+  return tc_piv_status_classify(sw, command, application, retries);
 }
 #endif

@@ -86,7 +86,7 @@ static TC_TLV_result object_frame(const TC_PIV_link* link, TC_bytes data, uint16
   return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
 }
 
-TC_PIV_result TC_PIV_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer response,
+TC_PIV_result tc_piv_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer response,
                               TC_PIV_data_object* out)
 {
   if (!tc_piv_link_ready(link) || !out || !tag_valid(tag) ||
@@ -121,5 +121,11 @@ TC_PIV_result TC_PIV_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer respons
   object.status = answer.sw;
   *out = object;
   return TC_PIV_OK;
+}
+
+TC_PIV_result TC_PIV_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer response,
+                              TC_PIV_data_object* out)
+{
+  return tc_piv_get_data(link, tag, response, out);
 }
 #endif

@@ -271,7 +271,7 @@ static TC_TLV_result application_parse(TC_bytes response, TC_PIV_application_id 
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_PIV_application_read(TC_bytes response, TC_PIV_application_id expected,
+TC_TLV_result tc_piv_application_read(TC_bytes response, TC_PIV_application_id expected,
                                       unsigned flags, TC_PIV_application* out)
 {
   if (!out || !tc_internal_span_valid(response.data, response.length) ||
@@ -325,7 +325,7 @@ static TC_PIV_result selection_apply(TC_PIV_link* link, TC_PIV_application_id ap
   return TC_PIV_OK;
 }
 
-TC_PIV_result TC_PIV_select(TC_PIV_link* link, TC_PIV_application_id application, unsigned flags,
+TC_PIV_result tc_piv_select(TC_PIV_link* link, TC_PIV_application_id application, unsigned flags,
                             TC_buffer response, TC_PIV_application* out)
 {
   const uint8_t* prefix = tc_piv_aid_prefix(application);
@@ -355,7 +355,7 @@ TC_PIV_result TC_PIV_select(TC_PIV_link* link, TC_PIV_application_id application
   if (answer.sw != TC_PIV_SW_SUCCESS_VALUE)
     return tc_piv_link_fail(link, response, answer.sw, TC_PIV_CARD_STATUS);
   TC_PIV_application selected;
-  const TC_TLV_result read = TC_PIV_application_read(answer.data, application, flags, &selected);
+  const TC_TLV_result read = tc_piv_application_read(answer.data, application, flags, &selected);
   if (read != TC_TLV_OK)
     return tc_piv_link_fail(link, response, 0, template_result(read));
   result = selection_apply(link, application, &selected);
@@ -363,5 +363,17 @@ TC_PIV_result TC_PIV_select(TC_PIV_link* link, TC_PIV_application_id application
     return tc_piv_link_fail(link, response, 0, result);
   *out = selected;
   return TC_PIV_OK;
+}
+
+TC_TLV_result TC_PIV_application_read(TC_bytes response, TC_PIV_application_id expected,
+                                      unsigned flags, TC_PIV_application* out)
+{
+  return tc_piv_application_read(response, expected, flags, out);
+}
+
+TC_PIV_result TC_PIV_select(TC_PIV_link* link, TC_PIV_application_id application, unsigned flags,
+                            TC_buffer response, TC_PIV_application* out)
+{
+  return tc_piv_select(link, application, flags, response, out);
 }
 #endif
