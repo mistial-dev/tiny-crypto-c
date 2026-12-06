@@ -24,28 +24,20 @@ int tc_tlv_padding(TC_TLV_profile profile, uint8_t byte)
          (profile == TC_TLV_ISO7816_PAD_ZERO_FF && byte == 0xff);
 }
 
-TC_TLV_result tc_tlv_header_read(const uint8_t* data, size_t length, TC_TLV_profile profile,
-                                 size_t length_octets, uint64_t max_value, tc_tlv_wide_header* out)
+static TC_TLV_result read_tag(const uint8_t* data, size_t length, int iso, tc_tlv_wide_header* h)
 {
-  tc_tlv_wide_header h;
-  size_t p = 0, n, i;
+  size_t p = 0;
   uint8_t b;
-  int iso = profile != TC_TLV_DER && profile != TC_TLV_BER;
-  if (!out || (!data && length))
-    return TC_TLV_ARGUMENT;
-  if (!length_octets || length_octets > sizeof(uint64_t))
-    return TC_TLV_ARGUMENT;
   if (!length)
     return TC_TLV_MORE;
-  memset(&h, 0, sizeof h);
   b = data[p++];
   if (!b || (iso && b == 0xff))
     return TC_TLV_INVALID;
-  h.tag_class = (uint8_t)(b >> 6);
-  h.constructed = (uint8_t)((b >> 5) & 1);
-  h.number = b & 31;
-  if (h.number == 31) {
-    h.number = 0;
+  h->tag_class = (uint8_t)(b >> 6);
+  h->constructed = (uint8_t)((b >> 5) & 1);
+  h->number = b & 31;
+  if (h->number == 31) {
+    h->number = 0;
     do {
       if (p == length)
         return TC_TLV_MORE;
@@ -54,17 +46,36 @@ TC_TLV_result tc_tlv_header_read(const uint8_t* data, size_t length, TC_TLV_prof
       b = data[p++];
       if (p == 2 && !(b & 127))
         return TC_TLV_INVALID;
-      if (h.number > (UINT32_MAX - (uint32_t)(b & 127)) / 128)
+      if (h->number > (UINT32_MAX - (uint32_t)(b & 127)) / 128)
         return TC_TLV_LIMIT;
-      h.number = h.number * 128 + (uint32_t)(b & 127);
+      h->number = h->number * 128 + (uint32_t)(b & 127);
     } while (b & 128);
-    if (h.number < 31)
+    if (h->number < 31)
       return TC_TLV_INVALID;
   }
   /* Universal tag zero is EOC, handled only by the BER traversal engine. */
-  if (!h.tag_class && !h.number)
+  if (!h->tag_class && !h->number)
     return TC_TLV_INVALID;
-  h.tag_length = (uint8_t)p;
+  h->tag_length = (uint8_t)p;
+  return TC_TLV_OK;
+}
+
+TC_TLV_result tc_tlv_header_read(const uint8_t* data, size_t length, TC_TLV_profile profile,
+                                 size_t length_octets, uint64_t max_value, tc_tlv_wide_header* out)
+{
+  tc_tlv_wide_header h;
+  size_t p, n, i;
+  uint8_t b;
+  int iso = profile != TC_TLV_DER && profile != TC_TLV_BER;
+  if (!out || (!data && length))
+    return TC_TLV_ARGUMENT;
+  if (!length_octets || length_octets > sizeof(uint64_t))
+    return TC_TLV_ARGUMENT;
+  memset(&h, 0, sizeof h);
+  TC_TLV_result result = read_tag(data, length, iso, &h);
+  if (result != TC_TLV_OK)
+    return result;
+  p = h.tag_length;
   memcpy(h.tag, data, p);
   if (p == length)
     return TC_TLV_MORE;
