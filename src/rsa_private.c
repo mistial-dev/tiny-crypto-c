@@ -511,34 +511,6 @@ TC_RSA_result tc_rsa_private_apply(const tc_rsa_private_view* key, const uint8_t
                                             work);
 }
 
-TC_RSA_result TC_RSA_encode_v15_digest(const TC_RSA_v15_options* options, TC_bytes digest,
-                                       TC_buffer encoded, TC_work_budget* work)
-{
-  tc_hash_info info;
-  tc_rsa_storage storage;
-  tc_rsa_storage_begin_without_workspace(&storage);
-  tc_rsa_storage_output(&storage, encoded);
-  tc_rsa_storage_write(&storage, work, sizeof *work);
-  tc_rsa_storage_seal(&storage);
-  tc_rsa_storage_input(&storage, options, sizeof *options);
-  tc_rsa_storage_required(&storage, digest);
-  if (tc_rsa_storage_finish(&storage) != TC_RSA_OK)
-    return TC_RSA_ARGUMENT;
-  if (!tc_hash_info_get(options->hash, &info))
-    return TC_RSA_UNSUPPORTED;
-  if (digest.length != info.digest_length)
-    return TC_RSA_ARGUMENT;
-  if (!tc_rsa_supported_modulus_size(encoded.capacity))
-    return TC_RSA_UNSUPPORTED;
-  if (work->remaining < encoded.capacity)
-    return TC_RSA_LIMIT;
-  work->remaining -= (uint32_t)encoded.capacity;
-  return tc_rsa_v15_encode(encoded.data, encoded.capacity, info.digest_info.data,
-                           info.digest_info.length, digest.data, digest.length) == TC_OK
-             ? TC_RSA_OK
-             : TC_RSA_ARGUMENT;
-}
-
 TC_RSA_result TC_RSA_encode_pss_digest(const TC_RSA_pss_options* options, TC_bytes digest,
                                        TC_bytes salt, TC_buffer encoded, TC_work_budget* work)
 {

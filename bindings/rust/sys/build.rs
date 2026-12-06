@@ -356,7 +356,17 @@ fn main() {
     assert!(rsa_keygen
         .iter()
         .all(|width| matches!(width, 1024 | 2048 | 3072 | 4096)));
-    let mut rsa_use = BTreeMap::from([("RAW_PUBLIC", BTreeSet::new())]);
+    let mut rsa_use: BTreeMap<_, BTreeSet<_>> = [
+        "RAW_PUBLIC",
+        "ENCODE_V15_SHA1",
+        "ENCODE_V15_SHA224",
+        "ENCODE_V15_SHA256",
+        "ENCODE_V15_SHA384",
+        "ENCODE_V15_SHA512",
+    ]
+    .into_iter()
+    .map(|operation| (operation, BTreeSet::new()))
+    .collect();
     for id in &selected {
         if let Some(selection) = &capabilities[id].rsa_use {
             assert!(
@@ -497,7 +507,7 @@ enum tc_rust_rsa_raw_public_words {
         .derive_debug(false)
         .allowlist_type("TC_(bytes|buffer|result|status|(MD5|SHA[0-9]+)_ctx|AES_key_ctx|AES_dynamic_key|AES_(GCM|CMAC)_ctx|DES_CMAC_ctx|DES_ISO9797_(ctx|algorithm|padding)|EC_curve|EC_operation|EC(D?SA)?_workspace|work_budget|execution|EC_execution|RSA_(word|operation|workspace|keygen_state)|KBKDF_params)")
         .allowlist_function("TC_(secure_zero|CRC(16|32)_update|(MD5|SHA[0-9]+)_(init|update|final|digest)|AES_((ECB|dynamic)_(encrypt|decrypt)|key_init|key_ctx_clear|dynamic_key_(init|clear))|RSA_(workspace_words|keygen_(init|step|clear|step_work))|DES_ISO9797_(init|update|final|ctx_clear|(MAC|verify)(_short_tag)?)|AN10922_diversify|KBKDF_(fixed_input|(HMAC_SHA[0-9]+|(AES|DES)_CMAC)_(counter|feedback|pipeline))|SSKDF_SHA[0-9]+|HKDF_SHA[0-9]+_(extract|expand|derive)|KMAC256_(init|update|ctx_clear|(digest|final|verify)(_short_tag)?)|HMAC_SHA[0-9]+_(init|update|final|ctx_clear|digest(_short_tag)?|verify(_short_tag)?)|(AES|DES)_CMAC(_(verify(_short_tag)?|short_tag|init|set_iv|update|final|ctx_clear))?|AES_(CCM|EAX(_PRIME)?)_(encrypt|decrypt)(_short_tag)?|AES_SIV_(encrypt|decrypt)|AES_KWP?_(wrap|unwrap)|AES_GCM_(encrypt(_short_tag|_update|_finish)?|decrypt(_short_tag)?|init(_short_tag)?|aad_update|ctx_clear)|ECDH|ECDSA_verify_digest|ECDSA_sign_digest(_external_random)?|EC_(operation_work|public_key|validate_public_key|generate_key_pair))")
-        .allowlist_function("TC_RSA_(raw_public|public_work)")
+        .allowlist_function("TC_RSA_(raw_public|public_work|encode_v15_(digest|work))")
         .allowlist_type("tc_rust_rsa_raw_public_words")
         .allowlist_type("TC_DRBG|TC_DRBG_config")
         // The native state is private. Suppress nested union declarations that
@@ -656,6 +666,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_ECDSA_sign_options"
             | "TC_DRBG"
             | "TC_DRBG_config"
+            | "TC_RSA_v15_options"
             | "TC_RSA_public_key"
             | "TC_RSA_workspace"
             | "TC_RSA_keygen_state"

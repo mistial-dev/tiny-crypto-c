@@ -32,7 +32,7 @@ declarations with libclang. Defaults select no algorithms. The following feature
 | `hash`                            | `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `md5`                                                                             |
 | `checksum`                        | `crc16`, `crc32`                                                                                                                  |
 | `ec`                              | Curve-prefixed selectors such as `p256-ecdsa-verify-prehashed`                                                                    |
-| `rsa`                             | `rsa2048-keygen`, `rsa2048-raw-public`, and the corresponding 1024-, 3072-, and 4096-bit selectors                                |
+| `rsa`                             | `rsa2048-keygen`, `rsa2048-raw-public`, `rsa2048-pkcs1v15-encode-sha256`, and corresponding width and digest selectors            |
 
 From a downstream checkout, set `path` to your local copy of the safe crate.
 
@@ -82,6 +82,17 @@ encoding and handles validation of the result.
 
 ```sh
 cargo run -p tiny-crypto-rust --features rsa2048-raw-public --example rsa-public-link
+```
+
+For a hardware-backed PKCS #1 v1.5 signer, select
+`rsa2048-pkcs1v15-encode-sha256` and call
+`rsa::rsa2048::pkcs1v15::Sha256::encode` with the precomputed digest
+and a modulus-sized buffer. The encoder writes the representative and
+charges the work reported by `encode_work`. Select other widths and
+digests separately as the protocol requires.
+
+```sh
+cargo run -p tiny-crypto-rust --features rsa2048-pkcs1v15-encode-sha256 --example rsa-v15-link
 ```
 
 ### Random generation

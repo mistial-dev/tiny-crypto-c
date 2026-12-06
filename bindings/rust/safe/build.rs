@@ -23,6 +23,7 @@ fn main() {
         "tc_has_entropy",
         "tc_rsa_keygen",
         "tc_rsa_raw_public",
+        "tc_rsa_encode_v15",
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
     }
@@ -214,7 +215,13 @@ fn main() {
     if rsa_raw_public {
         println!("cargo:rustc-cfg=tc_rsa_raw_public");
     }
-    if rsa || rsa_raw_public || metadata("EC_ENABLED") == "1" {
+    let rsa_encode_v15 = selected
+        .split(',')
+        .any(|feature| feature.contains("-pkcs1v15-encode-"));
+    if rsa_encode_v15 {
+        println!("cargo:rustc-cfg=tc_rsa_encode_v15");
+    }
+    if rsa || rsa_raw_public || rsa_encode_v15 || metadata("EC_ENABLED") == "1" {
         println!("cargo:rustc-cfg=tc_has_execution");
     }
     let transient_entropy = rsa

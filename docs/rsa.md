@@ -150,6 +150,11 @@ from a cryptographic random source, whose length matches the options. `emBits` i
 the modulus width. [Card-key authentication](credential-reader.md#card-key-authentication) shows a
 card submission.
 
+Select encoder widths independently for each digest with the
+`TINY_CRYPTO_RSA_ENCODE_V15_SHA256_BITS` option or its SHA-1, SHA-224,
+SHA-384, and SHA-512 counterparts. An encoder-only profile takes precomputed
+digests and needs only DER headers and padding.
+
 Output capacity is 128, 256, 384 or 512 bytes for an enabled RSA-1024, 2048, 3072 or 4096 size.
 Failures preserve the
 output and work, except a hash failure during PSS encoding, which wipes the output and consumes

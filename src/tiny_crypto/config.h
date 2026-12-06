@@ -626,15 +626,44 @@
 #if TC_RSA_RAW_PUBLIC_BITS < 0 || TC_RSA_RAW_PUBLIC_BITS > 16
 #error "TC_RSA_RAW_PUBLIC_BITS must be a modulus mask or 16"
 #endif
-#define TC_RSA_RAW_PUBLIC_MASK                                                                     \
-  (TC_ENABLE_RSA ? ((TC_RSA_RAW_PUBLIC_BITS == 16 && !TC_RSA_ENABLE_USE)                           \
-                        ? 0                                                                        \
-                        : TC_RSA_WIDTH_SELECTION(TC_RSA_RAW_PUBLIC_BITS))                          \
-                 : 0)
+/* An explicit operation mask can enable just that operation outside the full-use build. */
+#define TC_RSA_USE_BITS(bits)                                                                      \
+  (TC_ENABLE_RSA ? ((bits) == 16 && !TC_RSA_ENABLE_USE ? 0 : TC_RSA_WIDTH_SELECTION(bits)) : 0)
+#define TC_RSA_RAW_PUBLIC_MASK TC_RSA_USE_BITS(TC_RSA_RAW_PUBLIC_BITS)
 #if TC_RSA_RAW_PUBLIC_MASK & ~TC_RSA_ENABLED_WIDTHS
 #error "TC_RSA_RAW_PUBLIC_BITS selects a disabled modulus width"
 #endif
-#if TC_ENABLE_RSA && !TC_RSA_GENERATE_MASK && !TC_RSA_ENABLE_USE && !TC_RSA_RAW_PUBLIC_MASK
+#ifndef TC_RSA_ENCODE_V15_SHA1_BITS
+#define TC_RSA_ENCODE_V15_SHA1_BITS 16
+#endif
+#ifndef TC_RSA_ENCODE_V15_SHA224_BITS
+#define TC_RSA_ENCODE_V15_SHA224_BITS 16
+#endif
+#ifndef TC_RSA_ENCODE_V15_SHA256_BITS
+#define TC_RSA_ENCODE_V15_SHA256_BITS 16
+#endif
+#ifndef TC_RSA_ENCODE_V15_SHA384_BITS
+#define TC_RSA_ENCODE_V15_SHA384_BITS 16
+#endif
+#ifndef TC_RSA_ENCODE_V15_SHA512_BITS
+#define TC_RSA_ENCODE_V15_SHA512_BITS 16
+#endif
+#if TC_RSA_ENCODE_V15_SHA1_BITS < 0 || TC_RSA_ENCODE_V15_SHA1_BITS > 16 ||                         \
+    TC_RSA_ENCODE_V15_SHA224_BITS < 0 || TC_RSA_ENCODE_V15_SHA224_BITS > 16 ||                     \
+    TC_RSA_ENCODE_V15_SHA256_BITS < 0 || TC_RSA_ENCODE_V15_SHA256_BITS > 16 ||                     \
+    TC_RSA_ENCODE_V15_SHA384_BITS < 0 || TC_RSA_ENCODE_V15_SHA384_BITS > 16 ||                     \
+    TC_RSA_ENCODE_V15_SHA512_BITS < 0 || TC_RSA_ENCODE_V15_SHA512_BITS > 16
+#error "Invalid RSA v1.5 encoder modulus mask"
+#endif
+#define TC_RSA_ENCODE_V15_FOR(hash) TC_RSA_USE_BITS(TC_RSA_ENCODE_V15_##hash##_BITS)
+#define TC_RSA_ENCODE_V15_MASK                                                                     \
+  (TC_RSA_ENCODE_V15_FOR(SHA1) | TC_RSA_ENCODE_V15_FOR(SHA224) | TC_RSA_ENCODE_V15_FOR(SHA256) |   \
+   TC_RSA_ENCODE_V15_FOR(SHA384) | TC_RSA_ENCODE_V15_FOR(SHA512))
+#if TC_RSA_ENCODE_V15_MASK & ~TC_RSA_ENABLED_WIDTHS
+#error "RSA v1.5 encoder selects a disabled modulus width"
+#endif
+#if TC_ENABLE_RSA && !TC_RSA_GENERATE_MASK && !TC_RSA_ENABLE_USE && !TC_RSA_RAW_PUBLIC_MASK &&     \
+    !TC_RSA_ENCODE_V15_MASK
 #error "RSA requires key generation or key use"
 #endif
 /* RSA limb width:

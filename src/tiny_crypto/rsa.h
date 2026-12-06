@@ -339,10 +339,31 @@ TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_
 uint32_t TC_RSA_public_work(const TC_RSA_public_key* key);
 #endif
 
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
-/* EMSA-PKCS1-v1_5 and EMSA-PSS encoding for a modulus of modulus_bytes. The
- * same cost covers PSS encoding and PSS verification. */
+#if TC_ENABLE_RSA && (TC_RSA_ENABLE_USE || TC_RSA_ENCODE_V15_MASK)
+/* EMSA-PKCS1-v1_5 cost in work units, including when used for signing or verification. */
 uint32_t TC_RSA_encode_v15_work(const TC_RSA_v15_options* options, size_t modulus_bytes);
+#endif
+
+#if TC_RSA_ENCODE_V15_MASK
+/* Encode a precomputed digest with EMSA-PKCS1-v1_5 (RFC 8017 section 9.2)
+ * for a card or hardware provider that performs the private operation.
+ * encoded.capacity is the modulus size, 128, 256, 384 or 512 bytes, and the
+ * whole buffer is written. No hashing or key operation is performed. encoded
+ * and work are disjoint from the options, the digest and each other.
+ *
+ * TC_RSA_ARGUMENT     NULL pointer or span data, overlap, or a digest of
+ *                     another length than the hash.
+ * TC_RSA_UNSUPPORTED  unknown hash, or another encoded.capacity.
+ * TC_RSA_LIMIT        work below encoded.capacity.
+ *
+ * All failures preserve encoded and work. Work: TC_RSA_encode_v15_work. */
+TC_RSA_result TC_RSA_encode_v15_digest(const TC_RSA_v15_options* options, TC_bytes digest,
+                                       TC_buffer encoded, TC_work_budget* work);
+#endif
+
+#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
+/* EMSA-PSS encoding for a modulus of modulus_bytes. The
+ * same cost covers PSS encoding and PSS verification. */
 uint32_t TC_RSA_encode_pss_work(const TC_RSA_pss_options* options, size_t modulus_bytes);
 /* EME-OAEP encoding or decoding with both MGF1 masks: modulus_bytes +
  * label length + 1, then D + ceil(D/G)*(H + 5) and H + ceil(H/G)*(D + 5)
@@ -359,21 +380,6 @@ uint32_t TC_RSA_prepared_public_work(const TC_RSA_prepared_public_key* setup);
  * key->crt is NULL are read, so a raw private operation can pass a key that
  * holds only its public key. */
 uint32_t TC_RSA_private_work(const TC_RSA_private_key* key, size_t attempts);
-
-/* Encode a precomputed digest with EMSA-PKCS1-v1_5 (RFC 8017 section 9.2)
- * for a card or hardware provider that performs the private operation.
- * encoded.capacity is the modulus size, 128, 256, 384 or 512 bytes, and the
- * whole buffer is written. No hashing or key operation is performed. encoded
- * and work are disjoint from the options, the digest and each other.
- *
- * TC_RSA_ARGUMENT     NULL pointer or span data, overlap, or a digest of
- *                     another length than the hash.
- * TC_RSA_UNSUPPORTED  unknown hash, or another encoded.capacity.
- * TC_RSA_LIMIT        work below encoded.capacity.
- *
- * All failures preserve encoded and work. Work: TC_RSA_encode_v15_work. */
-TC_RSA_result TC_RSA_encode_v15_digest(const TC_RSA_v15_options* options, TC_bytes digest,
-                                       TC_buffer encoded, TC_work_budget* work);
 
 /* Encode a digest and caller-supplied salt with EMSA-PSS (RFC 8017 section
  * 9.1.1). encoded.capacity is the modulus size, 128, 256, 384 or 512 bytes,

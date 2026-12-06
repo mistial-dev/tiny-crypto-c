@@ -59,15 +59,6 @@ static uint32_t tc_rsa_work_value(TC_RSA_result result, size_t cost)
   return (uint32_t)cost;
 }
 
-uint32_t TC_RSA_encode_v15_work(const TC_RSA_v15_options* options, size_t modulus_bytes)
-{
-  tc_hash_info info;
-  if (!options || !tc_hash_info_get(options->hash, &info) ||
-      !tc_rsa_supported_modulus_size(modulus_bytes))
-    return 0;
-  return (uint32_t)modulus_bytes;
-}
-
 uint32_t TC_RSA_encode_pss_work(const TC_RSA_pss_options* options, size_t modulus_bytes)
 {
   size_t cost = 0;
@@ -166,6 +157,9 @@ TC_RSA_result tc_rsa_private_view_init(const TC_RSA_private_key* key, const TC_R
 
 #endif
 
+#endif
+
+#if TC_RSA_ENABLE_USE || TC_RSA_RAW_PUBLIC_MASK || TC_RSA_ENCODE_V15_MASK
 static void tc_rsa_storage_fail(tc_rsa_storage* storage)
 {
   tc_pki_storage_plan_fail(&storage->plan, TC_TLV_ARGUMENT);

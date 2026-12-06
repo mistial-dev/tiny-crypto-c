@@ -103,17 +103,37 @@ rsa_raw_public(const rsa_public_key& key, bytes input, const rsa_workspace& work
 }
 #endif
 
+#if TC_RSA_ENABLE_USE || TC_RSA_ENCODE_V15_MASK
+TC_CPP_NODISCARD inline uint32_t rsa_encode_v15_work(const rsa_v15_options& options,
+                                                     size_t modulus_bytes) noexcept
+{
+  return ::TC_RSA_encode_v15_work(&options, modulus_bytes);
+}
+#endif
+
+#if TC_RSA_ENCODE_V15_MASK
+TC_CPP_NODISCARD inline rsa_result rsa_encode_v15_digest(const rsa_v15_options& options,
+                                                         bytes digest, buffer encoded,
+                                                         TC_work_budget& work) noexcept
+{
+  return ::TC_RSA_encode_v15_digest(&options, digest, encoded, &work);
+}
+
+template <size_t N>
+TC_CPP_NODISCARD inline rsa_result rsa_encode_v15_digest(const rsa_v15_options& options,
+                                                         bytes digest, uint8_t (&encoded)[N],
+                                                         TC_work_budget& work) noexcept
+{
+  buffer output = {encoded, N};
+  return rsa_encode_v15_digest(options, digest, output, work);
+}
+#endif
+
 #if TC_RSA_ENABLE_USE
 /* True for an odd exponent with 2^16 < e < 2^256 (FIPS 186-5 A.1.1). */
 TC_CPP_NODISCARD inline bool rsa_exponent_in_fips_range(bytes exponent) noexcept
 {
   return ::TC_RSA_exponent_in_fips_range(exponent) != 0;
-}
-
-TC_CPP_NODISCARD inline uint32_t rsa_encode_v15_work(const rsa_v15_options& options,
-                                                     size_t modulus_bytes) noexcept
-{
-  return ::TC_RSA_encode_v15_work(&options, modulus_bytes);
 }
 
 TC_CPP_NODISCARD inline uint32_t rsa_encode_pss_work(const rsa_pss_options& options,
@@ -187,22 +207,6 @@ TC_CPP_NODISCARD inline rsa_result rsa_verify_v15_prepared(const rsa_prepared_pu
                                                            TC_work_budget& work) noexcept
 {
   return ::TC_RSA_verify_v15_prepared(&setup, &options, digest, signature, &workspace, &work);
-}
-
-TC_CPP_NODISCARD inline rsa_result rsa_encode_v15_digest(const rsa_v15_options& options,
-                                                         bytes digest, buffer encoded,
-                                                         TC_work_budget& work) noexcept
-{
-  return ::TC_RSA_encode_v15_digest(&options, digest, encoded, &work);
-}
-
-template <size_t N>
-TC_CPP_NODISCARD inline rsa_result rsa_encode_v15_digest(const rsa_v15_options& options,
-                                                         bytes digest, uint8_t (&encoded)[N],
-                                                         TC_work_budget& work) noexcept
-{
-  buffer output = {encoded, N};
-  return rsa_encode_v15_digest(options, digest, output, work);
 }
 
 TC_CPP_NODISCARD inline rsa_result rsa_encode_pss_digest(const rsa_pss_options& options,

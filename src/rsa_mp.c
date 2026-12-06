@@ -3,7 +3,7 @@
  *
  * The multi-precision routines at the RSA limb width. */
 #include <tiny_crypto/rsa.h>
-#if TC_ENABLE_RSA
+#if TC_ENABLE_RSA && (TC_RSA_ENABLE_USE || TC_RSA_GENERATE_MASK || TC_RSA_RAW_PUBLIC_MASK)
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #if !TC_RSA_GENERATE_MASK && !TC_RSA_ENABLE_USE
 #define TC_MP_PUBLIC_ONLY
