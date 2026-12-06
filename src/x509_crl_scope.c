@@ -4,6 +4,7 @@
  * CRL scope processing: candidate search, grouping records that share a
  * scope, signer checks and per-scope attempts. */
 #include <tiny_crypto/x509.h>
+#include "der_internal.h"
 #if TC_ENABLE_X509_REVOCATION
 #include "x509_revocation_internal.h"
 #include "pki_storage_internal.h"
@@ -329,7 +330,7 @@ TC_TLV_result tc_x509_crl_certificate_extension(void* context, const TC_X509_ext
     return TC_TLV_OK;
   case TC_PKI_EXT_ISSUER_ALT_NAME: {
     TC_bytes contents;
-    result = TC_DER_sequence(extension->value, &contents);
+    result = tc_der_sequence(extension->value, &contents);
     if (result != TC_TLV_OK)
       return result;
     result = tc_pki_general_names_contents_check(contents, fields->limits, fields->tree);

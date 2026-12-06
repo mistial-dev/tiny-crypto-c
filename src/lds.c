@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/lds.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS
 #include "credential_text_internal.h"
@@ -15,7 +16,7 @@ static TC_TLV_result lds_number(TC_TLV_reader* reader, const tc_pki_tree_workspa
 {
   TC_TLV_element field;
   TC_TLV_result result = tc_pki_tree_field(reader, 2, tree, &field);
-  return result == TC_TLV_OK ? TC_DER_uint32_contents(field.value, number) : result;
+  return result == TC_TLV_OK ? tc_der_uint32_contents(field.value, number) : result;
 }
 
 static TC_TLV_result lds_version_string(TC_TLV_reader* reader, const tc_pki_tree_workspace* tree,

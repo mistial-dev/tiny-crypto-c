@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_TRUST_ANCHOR_FORMAT
 #include <tiny_crypto/x509_trust_anchor.h>
@@ -167,7 +168,7 @@ static TC_TLV_result cert_path_controls(TC_bytes contents, const TC_TLV_limits* 
       break;
     default: {
       uint32_t length;
-      result = TC_DER_uint32_contents(element.value, &length);
+      result = tc_der_uint32_contents(element.value, &length);
       if (result != TC_TLV_OK)
         return result;
       out->path_len = length;
@@ -199,7 +200,7 @@ static TC_TLV_result trust_anchor_info(TC_bytes contents, const TC_TLV_limits* l
     return TC_TLV_INVALID;
   if (tc_tlv_tag_is(&element, 2)) {
     uint32_t version;
-    result = TC_DER_uint32(element.encoded, &version);
+    result = tc_der_uint32(element.encoded, &version);
     if (result != TC_TLV_OK)
       return result;
     if (version == 1)

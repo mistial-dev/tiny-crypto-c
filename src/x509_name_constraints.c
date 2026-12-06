@@ -6,6 +6,7 @@
  * URI and iPAddress subtree matching, issuer-subject chaining and the
  * per-certificate subject and subjectAltName constraint check. */
 #include <tiny_crypto/x509.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_X509
 #include "internal.h"
@@ -274,7 +275,7 @@ static TC_TLV_result smtp_utf8(TC_bytes contents, const TC_TLV_limits* limits, s
   result = tc_pki_next(&reader, 6, &oid);
   if (result != TC_TLV_OK)
     return result == TC_TLV_END ? TC_TLV_INVALID : result;
-  if (TC_DER_oid_contents(oid.value) != TC_TLV_OK)
+  if (tc_der_oid_contents(oid.value) != TC_TLV_OK)
     return TC_TLV_INVALID;
   result = tc_pki_next(&reader, 0xa0, &wrapper);
   if (result != TC_TLV_OK)

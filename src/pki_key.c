@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_DER
 #include "pki_key_internal.h"
@@ -17,7 +18,7 @@ TC_TLV_result tc_pki_hash_algorithm_profile(const TC_DER_algorithm* algorithm,
     return TC_TLV_ARGUMENT;
   if (profile != TC_TLV_DER && profile != TC_TLV_BER)
     return TC_TLV_ARGUMENT;
-  if (TC_DER_oid_contents(algorithm->oid) != TC_TLV_OK)
+  if (tc_der_oid_contents(algorithm->oid) != TC_TLV_OK)
     return TC_TLV_INVALID;
   for (unsigned id = TC_HASH_SHA1; id <= TC_HASH_SHA512; ++id) {
     tc_hash_info info;
@@ -39,7 +40,7 @@ static TC_TLV_result parameter_algorithm(TC_bytes encoded, TC_TLV_profile profil
                                          const tc_pki_tree_workspace* tree, TC_DER_algorithm* out)
 {
   return tree ? tc_pki_tree_algorithm(encoded, profile, bounds, tree, out)
-              : TC_DER_algorithm_identifier(encoded, out);
+              : tc_der_algorithm_identifier(encoded, out);
 }
 
 static TC_TLV_result hash_algorithm(TC_bytes encoded, TC_TLV_profile profile,
@@ -82,7 +83,7 @@ TC_TLV_result tc_pki_pss_read_profile(TC_bytes encoded, TC_TLV_profile profile,
   if (tree)
     result = tc_pki_tree_open(encoded, 0x30, profile, bounds, tree, &reader);
   else {
-    result = TC_DER_sequence(encoded, &contents);
+    result = tc_der_sequence(encoded, &contents);
     if (result == TC_TLV_OK)
       result = tc_tlv_reader_init(&reader, contents, TC_TLV_DER, bounds);
   }
@@ -116,12 +117,12 @@ TC_TLV_result tc_pki_pss_read_profile(TC_bytes encoded, TC_TLV_profile profile,
         if (!tc_tlv_tag_is(&integer, 2) || integer.encoded.length != field.value.length)
           return TC_TLV_INVALID;
         value = integer.value;
-        result = TC_DER_integer_contents(value);
+        result = tc_der_integer_contents(value);
         if (result != TC_TLV_OK)
           return result;
         negative = (value.data[0] & 0x80) != 0;
       } else {
-        result = TC_DER_integer(field.value, &value, &negative);
+        result = tc_der_integer(field.value, &value, &negative);
         if (result != TC_TLV_OK)
           return result;
       }
@@ -162,7 +163,7 @@ TC_TLV_result tc_pki_rsa_key_algorithm(const TC_DER_algorithm* algorithm, TC_key
     return TC_TLV_ARGUMENT;
   if (tc_pki_equal(algorithm->oid, tc_pki_rsa_encryption_oid())) {
     type = TC_KEY_RSA;
-    if (TC_DER_null(algorithm->parameters) != TC_TLV_OK)
+    if (tc_der_null(algorithm->parameters) != TC_TLV_OK)
       return TC_TLV_INVALID;
   } else if (tc_pki_equal(algorithm->oid, tc_pki_rsa_pss_oid())) {
     type = TC_KEY_RSA_PSS;
@@ -182,7 +183,7 @@ TC_TLV_result TC_KEY_rsa_private_read(TC_bytes encoded, TC_KEY_rsa_private_key* 
   /* Writing out over the encoding would change the borrowed key bytes. */
   if (!out || !tc_internal_ranges_disjoint(out, sizeof *out, encoded.data, encoded.length))
     return TC_TLV_ARGUMENT;
-  TC_TLV_result result = TC_DER_private_key_info(encoded, &key.container);
+  TC_TLV_result result = tc_der_private_key_info(encoded, &key.container);
   if (result != TC_TLV_OK)
     return result;
   result = tc_pki_rsa_key_algorithm(&key.container.algorithm, &key.type);
@@ -190,14 +191,14 @@ TC_TLV_result TC_KEY_rsa_private_read(TC_bytes encoded, TC_KEY_rsa_private_key* 
     return result;
   if (key.type == TC_KEY_UNKNOWN)
     return TC_TLV_UNSUPPORTED;
-  result = TC_DER_rsa_private(key.container.key, &key.components);
+  result = tc_der_rsa_private(key.container.key, &key.components);
   if (result != TC_TLV_OK)
     return result;
   if (key.container.public_key.data) {
     TC_DER_rsa_public_key public_key;
     if (key.container.public_key_unused)
       return TC_TLV_INVALID;
-    result = TC_DER_rsa_public(key.container.public_key, &public_key);
+    result = tc_der_rsa_public(key.container.public_key, &public_key);
     if (result != TC_TLV_OK)
       return result;
     if (tc_pki_compare(public_key.modulus, key.components.modulus) ||

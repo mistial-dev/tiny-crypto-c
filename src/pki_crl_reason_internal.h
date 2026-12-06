@@ -3,6 +3,7 @@
 #ifndef TC_PKI_CRL_REASON_INTERNAL_H_
 #define TC_PKI_CRL_REASON_INTERNAL_H_
 #include <tiny_crypto/der.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #include "pki_internal.h"
 
@@ -34,7 +35,7 @@ static inline TC_TLV_result tc_pki_crl_reason_read(TC_bytes encoded, unsigned* o
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(&element, ENUMERATED_TAG) || element.encoded.length != encoded.length ||
-      TC_DER_integer_contents(element.value) != TC_TLV_OK || element.value.length != 1 ||
+      tc_der_integer_contents(element.value) != TC_TLV_OK || element.value.length != 1 ||
       !tc_pki_crl_reason_known(element.value.data[0]))
     return TC_TLV_INVALID;
   *out = element.value.data[0];

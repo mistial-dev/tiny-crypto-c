@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_PIV_CVC
 #include <tiny_crypto/piv_cvc.h>
@@ -25,7 +26,7 @@ static TC_TLV_result public_key(TC_bytes encoded, TC_PIV_CVC* cvc)
     return result;
   if (tc_pki_next(&reader, 6, &element) != TC_TLV_OK)
     return TC_TLV_INVALID;
-  result = TC_DER_oid_contents(element.value);
+  result = tc_der_oid_contents(element.value);
   if (result != TC_TLV_OK)
     return result;
   cvc->curve_oid = element.value;
@@ -47,7 +48,7 @@ static TC_TLV_result signature(TC_bytes encoded, TC_PIV_CVC* cvc)
   static const uint8_t sha256_rsa[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 11};
   TC_DER_public_key decoded;
   /* DigitalSignature has the same AlgorithmIdentifier/BIT STRING layout as SPKI. */
-  TC_TLV_result result = TC_DER_subject_public_key(encoded, &decoded);
+  TC_TLV_result result = tc_der_subject_public_key(encoded, &decoded);
   if (result != TC_TLV_OK)
     return result;
   cvc->signature_algorithm = decoded.algorithm;
@@ -55,7 +56,7 @@ static TC_TLV_result signature(TC_bytes encoded, TC_PIV_CVC* cvc)
   if (cvc->role == TC_PIV_CVC_INTERMEDIATE) {
     if (!equals(cvc->signature_algorithm.oid, sha256_rsa, sizeof sha256_rsa))
       return TC_TLV_UNSUPPORTED;
-    return TC_DER_null(cvc->signature_algorithm.parameters) == TC_TLV_OK ? TC_TLV_OK
+    return tc_der_null(cvc->signature_algorithm.parameters) == TC_TLV_OK ? TC_TLV_OK
                                                                          : TC_TLV_INVALID;
   }
   if (!equals(cvc->signature_algorithm.oid, cvc->key_bits == 256 ? sha256_ecdsa : sha384_ecdsa,
@@ -63,7 +64,7 @@ static TC_TLV_result signature(TC_bytes encoded, TC_PIV_CVC* cvc)
     return TC_TLV_UNSUPPORTED;
   if (cvc->signature_algorithm.parameters.length)
     return TC_TLV_INVALID;
-  result = TC_DER_ecdsa_signature(cvc->signature, &cvc->ecdsa);
+  result = tc_der_ecdsa_signature(cvc->signature, &cvc->ecdsa);
   if (result != TC_TLV_OK)
     return result;
   if (cvc->ecdsa.r.length > cvc->key_bits / 8 || cvc->ecdsa.s.length > cvc->key_bits / 8)

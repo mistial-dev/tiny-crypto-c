@@ -14,6 +14,7 @@
  * otherwise decided only by undetermined values returns UNSUPPORTED, so
  * name-constraint and issuer checks fail closed. */
 #include <tiny_crypto/x509.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_X509
 #include "internal.h"
@@ -90,7 +91,7 @@ TC_TLV_result tc_pki_tree_attribute(TC_TLV_reader* reader, const tc_pki_tree_wor
   result = tc_pki_tree_field(&fields, 6, workspace, &oid);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_DER_oid_contents(oid.value);
+  result = tc_der_oid_contents(oid.value);
   if (result != TC_TLV_OK)
     return result;
   result = tc_pki_tree_next(&fields, workspace, &value);

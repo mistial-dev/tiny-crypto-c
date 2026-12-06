@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_EAC_CVC
 #include <tiny_crypto/eac_cvc.h>
@@ -49,7 +50,7 @@ static TC_TLV_result key_contents(TC_bytes contents, int standalone, TC_EAC_CVC_
   unsigned usage, family, id;
   memset(&key, 0, sizeof key);
   if (eac_open(contents, &reader) != TC_TLV_OK || !eac_field(&reader, 6, &element) ||
-      TC_DER_oid_contents(element.value) != TC_TLV_OK)
+      tc_der_oid_contents(element.value) != TC_TLV_OK)
     return TC_TLV_INVALID;
   key.oid = element.value;
   if (key.oid.length != 10 || memcmp(key.oid.data, prefix, sizeof prefix))
@@ -205,7 +206,7 @@ TC_TLV_result TC_EAC_CVC_extension_next(TC_TLV_reader* reader, TC_EAC_CVC_extens
   result = tc_pki_next(&inner, 6, &element);
   if (result != TC_TLV_OK)
     return result == TC_TLV_LIMIT ? result : TC_TLV_INVALID;
-  if (TC_DER_oid_contents(element.value) != TC_TLV_OK)
+  if (tc_der_oid_contents(element.value) != TC_TLV_OK)
     return TC_TLV_INVALID;
   extension.oid = element.value;
   extension.fields.data = inner.input.data + inner.offset;
@@ -272,7 +273,7 @@ TC_TLV_result TC_EAC_CVC_read(TC_bytes encoded, const TC_TLV_limits* limits,
     return TC_TLV_INVALID;
   certificate.holder = element.value;
   if (!eac_field(&body, 0x7f4c, &element) || eac_open(element.value, &chat) != TC_TLV_OK ||
-      !eac_field(&chat, 6, &element) || TC_DER_oid_contents(element.value) != TC_TLV_OK)
+      !eac_field(&chat, 6, &element) || tc_der_oid_contents(element.value) != TC_TLV_OK)
     return TC_TLV_INVALID;
   certificate.authorization_oid = element.value;
   if (element.value.length != 9 || memcmp(element.value.data, roles, sizeof roles) ||

@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_X509_PATH
 #include "x509_path_internal.h"
@@ -623,11 +624,11 @@ static int path_options_valid(const TC_X509_path_options* options, size_t* bytes
     return 0;
   for (i = 0; i < options->initial_policy_count; ++i) {
     const TC_bytes oid = options->initial_policies[i];
-    if (TC_DER_oid_contents(oid) != TC_TLV_OK || oid.length > SIZE_MAX - examined)
+    if (tc_der_oid_contents(oid) != TC_TLV_OK || oid.length > SIZE_MAX - examined)
       return 0;
     examined += oid.length;
   }
-  if (options->purpose.length && (TC_DER_oid_contents(options->purpose) != TC_TLV_OK ||
+  if (options->purpose.length && (tc_der_oid_contents(options->purpose) != TC_TLV_OK ||
                                   options->purpose.length > SIZE_MAX - examined))
     return 0;
   *bytes = examined + options->purpose.length;

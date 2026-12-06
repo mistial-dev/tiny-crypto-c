@@ -4,6 +4,7 @@
  * Path-relevant certificate extensions: one summary per certificate and the
  * usage and critical-extension pass that reads it (RFC 5280 section 6.1). */
 #include <tiny_crypto/x509.h>
+#include "der_internal.h"
 #if TC_ENABLE_X509_PATH
 #include "x509_path_internal.h"
 #include "pki_extensions_internal.h"
@@ -49,7 +50,7 @@ static TC_TLV_result summary_decode(TC_X509_extension_summary* summary, int slot
   case TC_X509_SUMMARY_POLICY_CONSTRAINTS:
     return TC_X509_policy_constraints_read(value, limits, &summary->policy_constraints);
   case TC_X509_SUMMARY_INHIBIT_ANY:
-    return TC_DER_uint32(value, &summary->inhibit_any);
+    return tc_der_uint32(value, &summary->inhibit_any);
   default:
     return TC_TLV_OK;
   }

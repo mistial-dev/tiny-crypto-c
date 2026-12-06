@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_X509
 #include <tiny_crypto/x509.h>
@@ -161,7 +162,7 @@ TC_TLV_result TC_X509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribu
   result = tc_pki_next(&fields, 6, &element);
   if (result != TC_TLV_OK)
     return result == TC_TLV_END ? TC_TLV_INVALID : result;
-  result = TC_DER_oid(element.encoded, &attribute.oid);
+  result = tc_der_oid(element.encoded, &attribute.oid);
   if (result != TC_TLV_OK)
     return result;
   result = tc_tlv_next(&fields, &element);
@@ -269,18 +270,18 @@ static TC_TLV_result general_name(const TC_TLV_element* element, int constraint)
       return TC_TLV_INVALID;
     break;
   case 0x88:
-    if (TC_DER_oid_contents(element->value) != TC_TLV_OK)
+    if (tc_der_oid_contents(element->value) != TC_TLV_OK)
       return TC_TLV_INVALID;
     break;
   case 0xa4:
-    if (TC_DER_sequence(element->value, &contents) != TC_TLV_OK ||
+    if (tc_der_sequence(element->value, &contents) != TC_TLV_OK ||
         name(contents, constraint) != TC_TLV_OK)
       return TC_TLV_INVALID;
     break;
   case 0xa0:
     if (open(element->value, &fields) != TC_TLV_OK ||
         tc_pki_field(&fields, 6, &value) != TC_TLV_OK ||
-        TC_DER_oid(value.encoded, &contents) != TC_TLV_OK ||
+        tc_der_oid(value.encoded, &contents) != TC_TLV_OK ||
         tc_pki_field(&fields, 0xa0, &value) != TC_TLV_OK || !tc_pki_end(&fields))
       return TC_TLV_INVALID;
     contents = value.value;
@@ -306,7 +307,7 @@ static TC_TLV_result general_names(TC_bytes encoded, const TC_X509_workspace* wo
   size_t work = SIZE_MAX;
   const tc_pki_tree_workspace tree = {workspace->frames.data, workspace->frames.capacity, &work};
   TC_bytes contents;
-  if (TC_DER_sequence(encoded, &contents) != TC_TLV_OK)
+  if (tc_der_sequence(encoded, &contents) != TC_TLV_OK)
     return TC_TLV_INVALID;
   return tc_pki_general_names_contents_check(contents, &unlimited, &tree);
 }
@@ -465,7 +466,7 @@ TC_TLV_result TC_X509_general_subtree_next(TC_X509_general_subtrees_reader* read
     if (tc_pki_context_order(&element, distance_tags, sizeof distance_tags, &previous, &index) !=
         TC_TLV_OK)
       return TC_TLV_INVALID;
-    result = TC_DER_uint32_contents(element.value, &distance);
+    result = tc_der_uint32_contents(element.value, &distance);
     if (result != TC_TLV_OK)
       return result;
     if (index == 0) {
@@ -491,7 +492,7 @@ static TC_TLV_result extensions(TC_bytes encoded, const TC_X509_workspace* works
   TC_TLV_reader reader;
   TC_X509_extension extension;
   size_t count = 0;
-  TC_TLV_result result = TC_DER_sequence(encoded, &contents);
+  TC_TLV_result result = tc_der_sequence(encoded, &contents);
   if (result != TC_TLV_OK || !contents.length)
     return TC_TLV_INVALID;
   if (open(contents, &reader) != TC_TLV_OK)
@@ -564,7 +565,7 @@ static TC_TLV_result signature_format(const TC_X509_certificate* certificate)
   switch (info.kind) {
   case TC_PKI_SIGNATURE_ECDSA:
   case TC_PKI_SIGNATURE_DSA:
-    return TC_DER_ecdsa_signature(certificate->signature, &value);
+    return tc_der_ecdsa_signature(certificate->signature, &value);
   case TC_PKI_SIGNATURE_ED25519:
     return certificate->signature.length == 64 ? TC_TLV_OK : TC_TLV_INVALID;
   case TC_PKI_SIGNATURE_ED448:
@@ -594,17 +595,17 @@ static TC_TLV_result tbs_fields(TC_bytes contents, const TC_X509_workspace* work
   certificate->version = 1;
   if (tc_tlv_tag_is(&element, 0xa0)) {
     /* DER omits the DEFAULT v1 value. */
-    if (TC_DER_uint32(element.value, &version) != TC_TLV_OK || version == 0 || version > 2)
+    if (tc_der_uint32(element.value, &version) != TC_TLV_OK || version == 0 || version > 2)
       return TC_TLV_INVALID;
     certificate->version = version + 1;
     if (tc_tlv_next(&tbs, &element) != TC_TLV_OK)
       return TC_TLV_INVALID;
   }
-  if (TC_DER_integer(element.encoded, &certificate->serial, &certificate->serial_negative) !=
+  if (tc_der_integer(element.encoded, &certificate->serial, &certificate->serial_negative) !=
       TC_TLV_OK)
     return TC_TLV_INVALID;
   if (tc_pki_field(&tbs, 0x30, &element) != TC_TLV_OK ||
-      TC_DER_algorithm_identifier(element.encoded, &certificate->signature_algorithm) != TC_TLV_OK)
+      tc_der_algorithm_identifier(element.encoded, &certificate->signature_algorithm) != TC_TLV_OK)
     return TC_TLV_INVALID;
   if (tc_pki_field(&tbs, 0x30, &element) != TC_TLV_OK || name(element.value, 0) != TC_TLV_OK)
     return TC_TLV_INVALID;
@@ -720,12 +721,12 @@ TC_TLV_result tc_x509_certificate_read(TC_bytes encoded, unsigned tag, const TC_
   /* RFC 5280 section 4.1.1.2: signatureAlgorithm matches the TBS signature
    * field. Equal DER fields have equal encodings. */
   if (tc_pki_field(&outer, 0x30, &element) != TC_TLV_OK ||
-      TC_DER_algorithm_identifier(element.encoded, &outer_algorithm) != TC_TLV_OK ||
+      tc_der_algorithm_identifier(element.encoded, &outer_algorithm) != TC_TLV_OK ||
       !tc_pki_equal(outer_algorithm.oid, certificate.signature_algorithm.oid) ||
       !tc_pki_equal(outer_algorithm.parameters, certificate.signature_algorithm.parameters))
     return TC_TLV_INVALID;
   if (tc_pki_field(&outer, 3, &element) != TC_TLV_OK || !tc_pki_end(&outer) ||
-      TC_DER_bit_string(element.encoded, &certificate.signature, &unused) != TC_TLV_OK || unused ||
+      tc_der_bit_string(element.encoded, &certificate.signature, &unused) != TC_TLV_OK || unused ||
       !certificate.signature.length)
     return TC_TLV_INVALID;
   result = signature_format(&certificate);

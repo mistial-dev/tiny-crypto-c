@@ -3,6 +3,7 @@
 #ifndef TC_PKI_SIGNATURE_INTERNAL_H_
 #define TC_PKI_SIGNATURE_INTERNAL_H_
 #include <tiny_crypto/x509.h>
+#include "der_internal.h"
 #include "pki_hash_internal.h"
 #include "pki_tree_internal.h"
 #include "pki_key_internal.h"
@@ -28,7 +29,7 @@ static inline TC_TLV_result tc_pki_pss_resolve_profile(TC_bytes encoded, TC_TLV_
   result = tc_pki_hash_algorithm_profile(&parameters.mgf_hash, profile, &parsed.mgf_hash);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_DER_uint32_contents(parameters.salt_length, &parsed.salt_length);
+  result = tc_der_uint32_contents(parameters.salt_length, &parsed.salt_length);
   if (result == TC_TLV_OK)
     *out = parsed;
   return result;

@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_X509_PATH
 #include "x509_policy_internal.h"
@@ -558,7 +559,7 @@ static TC_TLV_result user_notice(TC_bytes encoded, const TC_TLV_limits* limits, 
     while ((result = qualifier_next(&numbers, &budget, work, &element)) == TC_TLV_OK) {
       if (!tc_tlv_tag_is(&element, 2))
         return TC_TLV_INVALID;
-      result = TC_DER_integer_contents(element.value);
+      result = tc_der_integer_contents(element.value);
       if (result != TC_TLV_OK)
         return result;
     }

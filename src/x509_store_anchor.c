@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509_path.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_X509_PATH
 #include "x509_store_anchor_internal.h"
@@ -112,7 +113,7 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
     }
     case TC_PKI_EXT_INHIBIT_ANY_POLICY: {
       uint32_t skip;
-      result = TC_DER_uint32(extension.value, &skip);
+      result = tc_der_uint32(extension.value, &skip);
       if (result != TC_TLV_OK)
         return result;
       out->policy_flags |= TC_X509_PATH_INHIBIT_ANY_POLICY;
@@ -177,7 +178,7 @@ TC_TLV_result tc_x509_anchor_certificate(const TC_X509_certificate* certificate,
     out->usage |= TC_X509_ANCHOR_USAGE_CRL_SIGN;
   if (!certificate->extensions.data)
     return TC_TLV_OK;
-  if (TC_DER_sequence(certificate->extensions, &contents) != TC_TLV_OK)
+  if (tc_der_sequence(certificate->extensions, &contents) != TC_TLV_OK)
     return TC_TLV_INVALID;
   out->certificate_extensions = contents;
   return tc_x509_anchor_extensions(certificate->extensions, limits, workspace, 0, out);

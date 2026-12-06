@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_X509
 #include <tiny_crypto/x509.h>
@@ -62,7 +63,7 @@ TC_TLV_result TC_X509_authority_key_identifier_read(TC_bytes value, const TC_TLV
         return TC_TLV_INVALID;
       parsed.issuer = element.value;
     } else {
-      result = TC_DER_integer_contents(element.value);
+      result = tc_der_integer_contents(element.value);
       if (result != TC_TLV_OK)
         return result;
       parsed.serial = element.value;
@@ -163,7 +164,7 @@ TC_TLV_result TC_X509_policy_mapping_next(TC_TLV_reader* reader, TC_X509_policy_
     result = required_field(&fields, &element);
     if (result != TC_TLV_OK)
       return result;
-    result = TC_DER_oid(element.encoded, &oids[i]);
+    result = tc_der_oid(element.encoded, &oids[i]);
     if (result != TC_TLV_OK)
       return result;
     if (oids[i].length == sizeof any_policy &&
@@ -194,7 +195,7 @@ TC_TLV_result TC_X509_extension_next(TC_TLV_reader* reader, TC_X509_extension* o
   result = required_field(&fields, &element);
   if (result != TC_TLV_OK)
     return result;
-  if (TC_DER_oid(element.encoded, &extension.oid) != TC_TLV_OK)
+  if (tc_der_oid(element.encoded, &extension.oid) != TC_TLV_OK)
     return TC_TLV_INVALID;
   extension.critical = 0;
   result = required_field(&fields, &element);
@@ -202,7 +203,7 @@ TC_TLV_result TC_X509_extension_next(TC_TLV_reader* reader, TC_X509_extension* o
     return result;
   if (tc_tlv_tag_is(&element, 1)) {
     /* DEFAULT FALSE is omitted in DER. */
-    if (TC_DER_boolean(element.encoded, &extension.critical) != TC_TLV_OK || !extension.critical)
+    if (tc_der_boolean(element.encoded, &extension.critical) != TC_TLV_OK || !extension.critical)
       return TC_TLV_INVALID;
     result = required_field(&fields, &element);
     if (result != TC_TLV_OK)
@@ -249,7 +250,7 @@ TC_TLV_result tc_x509_policy_information_next(TC_TLV_reader* reader, TC_X509_pol
   result = required_field(&fields, &element);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_DER_oid(element.encoded, &policy.oid);
+  result = tc_der_oid(element.encoded, &policy.oid);
   if (result != TC_TLV_OK)
     return result;
   result = tc_tlv_next(&fields, &element);
@@ -322,7 +323,7 @@ TC_TLV_result TC_X509_policy_qualifier_next(TC_TLV_reader* reader, TC_X509_polic
   result = required_field(&fields, &element);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_DER_oid(element.encoded, &qualifier.oid);
+  result = tc_der_oid(element.encoded, &qualifier.oid);
   if (result != TC_TLV_OK)
     return result;
   result = required_field(&fields, &element);
@@ -353,14 +354,14 @@ TC_TLV_result TC_X509_basic_constraints_read(TC_bytes value, const TC_TLV_limits
     return result;
   result = tc_tlv_next(&reader, &element);
   if (result == TC_TLV_OK && tc_tlv_tag_is(&element, 1)) {
-    if (TC_DER_boolean(element.encoded, &constraints.ca) != TC_TLV_OK || !constraints.ca)
+    if (tc_der_boolean(element.encoded, &constraints.ca) != TC_TLV_OK || !constraints.ca)
       return TC_TLV_INVALID;
     result = tc_tlv_next(&reader, &element);
   }
   if (result == TC_TLV_OK) {
     if (!constraints.ca)
       return TC_TLV_INVALID;
-    result = TC_DER_uint32(element.encoded, &constraints.path_length);
+    result = tc_der_uint32(element.encoded, &constraints.path_length);
     if (result != TC_TLV_OK)
       return result;
     constraints.has_path_length = 1;
@@ -418,7 +419,7 @@ TC_TLV_result TC_X509_extended_key_usage_read(TC_bytes value, const TC_TLV_limit
     return result;
   start = reader;
   while ((result = tc_tlv_next(&reader, &element)) == TC_TLV_OK) {
-    result = TC_DER_oid(element.encoded, &oid);
+    result = tc_der_oid(element.encoded, &oid);
     if (result != TC_TLV_OK)
       return result;
     if (found == capacity)
@@ -457,7 +458,7 @@ TC_TLV_result TC_X509_policy_constraints_read(TC_bytes value, const TC_TLV_limit
     uint32_t count;
     if (tc_pki_context_order(&element, skip_tags, sizeof skip_tags, &previous, &index) != TC_TLV_OK)
       return TC_TLV_INVALID;
-    result = TC_DER_uint32_contents(element.value, &count);
+    result = tc_der_uint32_contents(element.value, &count);
     if (result != TC_TLV_OK)
       return result;
     if (index == 0) {

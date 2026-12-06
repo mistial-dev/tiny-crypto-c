@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/cms.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #include <tiny_crypto/x509.h>
 #include <tiny_crypto/piv_oid.h>
@@ -630,7 +631,7 @@ TC_TLV_result tc_cms_signed_data_read(TC_bytes encoded, TC_TLV_profile profile,
   if (count < 4 || !tc_tlv_tag_is(&fields[0], 2) || !tc_tlv_tag_is(&fields[1], 0x31) ||
       !tc_tlv_tag_is(&fields[2], 0x30))
     return TC_TLV_INVALID;
-  result = TC_DER_uint32_contents(fields[0].value, &parsed.version);
+  result = tc_der_uint32_contents(fields[0].value, &parsed.version);
   if (result != TC_TLV_OK)
     return result;
   parsed.digest_algorithms = fields[1].encoded;
@@ -647,7 +648,7 @@ TC_TLV_result tc_cms_signed_data_read(TC_bytes encoded, TC_TLV_profile profile,
   if (result != TC_TLV_OK)
     return result;
   if ((count != 1 && count != 2) || !tc_tlv_tag_is(&fields[0], 6) ||
-      TC_DER_oid_contents(fields[0].value) != TC_TLV_OK)
+      tc_der_oid_contents(fields[0].value) != TC_TLV_OK)
     return TC_TLV_INVALID;
   parsed.content_type = fields[0].value;
   if (count == 2) {
@@ -833,7 +834,7 @@ TC_TLV_result tc_cms_signer_info_read(TC_bytes encoded, TC_TLV_profile profile,
   } while (0)
   CMS_TRY(tc_pki_tree_open(encoded, 0x30, profile, limits, &workspace, &fields));
   CMS_TRY(tc_pki_tree_field(&fields, 2, &workspace, &element));
-  CMS_TRY(TC_DER_uint32_contents(element.value, &parsed.version));
+  CMS_TRY(tc_der_uint32_contents(element.value, &parsed.version));
   CMS_TRY(tc_pki_tree_next(&fields, &workspace, &element));
   if (tc_tlv_tag_is(&element, 0x80) || tc_tlv_tag_is(&element, 0xa0)) {
     if (parsed.version != 3)
@@ -855,7 +856,7 @@ TC_TLV_result tc_cms_signer_info_read(TC_bytes encoded, TC_TLV_profile profile,
     CMS_TRY(tc_pki_tree_field(&identifier, 2, &workspace, &element));
     if (!tc_pki_end(&identifier))
       return TC_TLV_INVALID;
-    CMS_TRY(TC_DER_integer_contents(element.value));
+    CMS_TRY(tc_der_integer_contents(element.value));
     parsed.serial = element.value;
     parsed.serial_negative = (element.value.data[0] & 0x80) != 0;
   } else
@@ -1073,7 +1074,7 @@ TC_TLV_result TC_CMS_signed_attributes_read(TC_bytes encoded,
     if (result != TC_TLV_OK)
       return result;
     if (tc_pki_next(&fields, 6, &element) != TC_TLV_OK ||
-        TC_DER_oid_contents(element.value) != TC_TLV_OK)
+        tc_der_oid_contents(element.value) != TC_TLV_OK)
       return TC_TLV_INVALID;
     oid = element.value;
     if (tc_pki_next(&fields, 0x31, &element) != TC_TLV_OK || !tc_pki_end(&fields) ||
@@ -1103,7 +1104,7 @@ TC_TLV_result TC_CMS_signed_attributes_read(TC_bytes encoded,
       return TC_TLV_INVALID;
     if (kind == CMS_ATTRIBUTE_CONTENT_TYPE) {
       if (parsed.content_type.data || !tc_tlv_tag_is(&value, 6) ||
-          TC_DER_oid_contents(value.value) != TC_TLV_OK)
+          tc_der_oid_contents(value.value) != TC_TLV_OK)
         return TC_TLV_INVALID;
       parsed.content_type = value.value;
     } else if (kind == CMS_ATTRIBUTE_MESSAGE_DIGEST) {

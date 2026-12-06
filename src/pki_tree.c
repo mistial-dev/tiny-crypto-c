@@ -4,6 +4,7 @@
  * Work-bounded TLV tree readers shared by the certificate, CMS and card
  * object parsers. */
 #include <tiny_crypto/common.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_DER
 #include "pki_tree_internal.h"
@@ -91,7 +92,7 @@ TC_TLV_result tc_pki_tree_oid_value(TC_bytes input, unsigned tag, TC_TLV_profile
   result = tc_pki_tree_field(&fields, 6, workspace, &element);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_DER_oid_contents(element.value);
+  result = tc_der_oid_contents(element.value);
   if (result != TC_TLV_OK)
     return result;
   parsed.oid = element.value;

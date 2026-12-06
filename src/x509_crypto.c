@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509_crypto.h>
+#include "der_internal.h"
 #if TC_ENABLE_X509
 #include "pki_signature_internal.h"
 #include "pki_status_internal.h"
@@ -41,7 +42,7 @@ static TC_X509_signature_result verify_ecdsa(const digest_check* check)
   /* Reserve fixed public work for two scalar multiplies and inversions. */
   if (check->max_work < width * 8 * TC_PKI_ECDSA_WORK_PER_BIT)
     return TC_X509_SIGNATURE_LIMIT;
-  if (TC_DER_ecdsa_signature(check->signature, &pair) != TC_TLV_OK || pair.r.length > width ||
+  if (tc_der_ecdsa_signature(check->signature, &pair) != TC_TLV_OK || pair.r.length > width ||
       pair.s.length > width)
     return TC_X509_SIGNATURE_INVALID;
   memset(raw, 0, sizeof raw);

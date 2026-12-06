@@ -3,6 +3,7 @@
  *
  * RFC 6960 OCSP response verification and request encoding. */
 #include <tiny_crypto/common.h>
+#include "der_internal.h"
 #if TC_ENABLE_X509_OCSP
 #include <tiny_crypto/x509_ocsp.h>
 #include "pki_internal.h"
@@ -42,7 +43,7 @@ typedef struct {
 static TC_TLV_result sequence(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_reader* reader)
 {
   TC_bytes contents;
-  if (TC_DER_sequence(encoded, &contents) != TC_TLV_OK)
+  if (tc_der_sequence(encoded, &contents) != TC_TLV_OK)
     return TC_TLV_INVALID;
   return tc_tlv_reader_init(reader, contents, TC_TLV_DER, limits);
 }
@@ -96,7 +97,7 @@ static TC_TLV_result cert_id_matches(TC_bytes encoded, const TC_X509_certificate
   int negative;
   TC_TLV_result status = sequence(encoded, request->parsing, &reader);
   if (status != TC_TLV_OK || tc_pki_field(&reader, 0x30, &field) != TC_TLV_OK ||
-      TC_DER_algorithm_identifier(field.encoded, &algorithm) != TC_TLV_OK)
+      tc_der_algorithm_identifier(field.encoded, &algorithm) != TC_TLV_OK)
     return TC_TLV_INVALID;
   const TC_TLV_result hash_status = tc_pki_hash_algorithm(&algorithm, &hash);
   if (hash_status != TC_TLV_OK && hash_status != TC_TLV_UNSUPPORTED)
@@ -108,7 +109,7 @@ static TC_TLV_result cert_id_matches(TC_bytes encoded, const TC_X509_certificate
     return TC_TLV_INVALID;
   key_hash = field.value;
   if (tc_pki_field(&reader, 2, &field) != TC_TLV_OK ||
-      TC_DER_integer(field.encoded, &serial, &negative) != TC_TLV_OK || negative ||
+      tc_der_integer(field.encoded, &serial, &negative) != TC_TLV_OK || negative ||
       !tc_pki_end(&reader))
     return TC_TLV_INVALID;
   *matched = 0;
@@ -373,9 +374,9 @@ static TC_TLV_result basic_response(TC_bytes encoded, const TC_X509_certificate*
   if (status != TC_TLV_OK)
     return status;
   if (tc_pki_field(&reader, 0x30, &field) != TC_TLV_OK ||
-      TC_DER_algorithm_identifier(field.encoded, &parsed->algorithm) != TC_TLV_OK ||
+      tc_der_algorithm_identifier(field.encoded, &parsed->algorithm) != TC_TLV_OK ||
       tc_pki_field(&reader, 3, &field) != TC_TLV_OK ||
-      TC_DER_bit_string(field.encoded, &parsed->signature, &unused) != TC_TLV_OK || unused ||
+      tc_der_bit_string(field.encoded, &parsed->signature, &unused) != TC_TLV_OK || unused ||
       !parsed->signature.length)
     return TC_TLV_INVALID;
   if (!tc_pki_end(&reader)) {
@@ -424,7 +425,7 @@ static TC_TLV_result parse_response(const TC_X509_ocsp_verify_request* request,
       contents_reader(field.value, request->parsing, &reader) != TC_TLV_OK ||
       tc_pki_field(&reader, 0x30, &field) != TC_TLV_OK || !tc_pki_end(&reader) ||
       contents_reader(field.value, request->parsing, &bytes) != TC_TLV_OK ||
-      tc_pki_field(&bytes, 6, &field) != TC_TLV_OK || TC_DER_oid(field.encoded, &oid) != TC_TLV_OK)
+      tc_pki_field(&bytes, 6, &field) != TC_TLV_OK || tc_der_oid(field.encoded, &oid) != TC_TLV_OK)
     return TC_TLV_INVALID;
   if (!oid_is(oid, basic_oid, sizeof basic_oid))
     return TC_TLV_UNSUPPORTED;
@@ -542,7 +543,7 @@ static TC_TLV_result delegate_nocheck(const TC_X509_certificate* signer,
       signer, (TC_bytes){nocheck_oid, sizeof nocheck_oid}, limits, work, &value);
   if (status != TC_TLV_OK)
     return status;
-  if (value.data && TC_DER_null(value) != TC_TLV_OK)
+  if (value.data && tc_der_null(value) != TC_TLV_OK)
     return TC_TLV_INVALID;
   *nocheck = value.data != NULL;
   return TC_TLV_OK;

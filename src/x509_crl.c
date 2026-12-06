@@ -4,6 +4,7 @@
  * X.509 CRL parsing (RFC 5280 section 5): TBSCertList fields, revoked-entry
  * iteration and the CRL index. */
 #include <tiny_crypto/common.h>
+#include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_X509_REVOCATION
 #include "x509_crl_internal.h"
@@ -182,7 +183,7 @@ TC_TLV_result tc_x509_crl_entry_next(TC_TLV_reader* reader, unsigned version,
   result = tc_pki_tree_field(&fields, 2, tree, &element);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_DER_integer(element.encoded, &parsed.serial, &parsed.serial_negative);
+  result = tc_der_integer(element.encoded, &parsed.serial, &parsed.serial_negative);
   if (result != TC_TLV_OK)
     return result;
   result = tc_pki_tree_next(&fields, tree, &element);
@@ -231,7 +232,7 @@ TC_TLV_result tc_x509_crl_metadata_read(const tc_x509_crl_fields* fields,
                                                &parsed.signature_algorithm);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_DER_bit_string(fields->signature, &parsed.signature, &unused);
+  result = tc_der_bit_string(fields->signature, &parsed.signature, &unused);
   if (result != TC_TLV_OK)
     return result;
   if (unused || !parsed.signature.length)
@@ -239,7 +240,7 @@ TC_TLV_result tc_x509_crl_metadata_read(const tc_x509_crl_fields* fields,
   parsed.version = 1;
   if (fields->version.length) {
     uint32_t version;
-    result = TC_DER_uint32(fields->version, &version);
+    result = tc_der_uint32(fields->version, &version);
     if (result != TC_TLV_OK)
       return result;
     if (version != 1)
