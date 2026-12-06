@@ -274,6 +274,17 @@ the [capability manifest](rust.md). Use `piv::catalog::Catalog::entries()` to li
 objects or `find(tag)` when you already have a GET DATA tag. Object tags borrow the static
 table. Each selector brings in its own table without a card transport.
 
+Use `piv-inventory`, `twic-inventory-legacy`, or `twic-inventory-nexgen` to
+read a selected application's catalog over the link. Enable `piv-select` or
+`twic-select` for the selection step. Pass `Link::read_inventory` a response
+pool, a work budget, and one `piv::inventory::Slot` per catalog entry.
+`ProtectedLink::read_inventory` sends the PIV reads under secure messaging.
+
+Use each object's `State` to distinguish an absent object from one you need
+to read after PIN verification or after opening VCI. The inventory borrows
+the pool and slots until you drop it. Its destructor clears retained responses
+and slots. Release it before reusing either buffer.
+
 | Application | Profile                                      | Catalog                                                  |
 | ----------- | -------------------------------------------- | -------------------------------------------------------- |
 | PIV         | `TC_PIV_CARD`, `TC_PIVI_CARD`, `TC_CIV_CARD` | 36 objects of SP 800-73-5 Part 1 Table 3, Tables 2 and 8 |
@@ -289,7 +300,9 @@ contactless (SP 800-73-5 Part 1 Table 2). The TWIC Privacy Key is contact only (
 section 4.5). On the TWIC application only `DFC001`, `DFC002` and `DFC121` are optional. Keys and
 the TWIC E-stickers are outside the catalogs.
 
-`TINY_CRYPTO_ENABLE_PIV_CATALOG` also builds the C inventory reader. `TC_PIV_inventory_read`
+`TINY_CRYPTO_ENABLE_PIV_CATALOG` also builds the C inventory reader. For a smaller build,
+enable `TINY_CRYPTO_ENABLE_PIV_INVENTORY`, the matching `TINY_CRYPTO_PIV_INVENTORY_ENABLE_*`
+profile, and its catalog table. `TC_PIV_inventory_read`
 reads the selected application's catalog into one caller pool. It checks
 each access rule against the link state before sending, and OCC is never available:
 

@@ -125,6 +125,7 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
         tc_capability = "piv-get-data",
         tc_capability = "piv-verify-status",
         tc_capability = "piv-pin-verify",
+        tc_capability = "piv-inventory",
         tc_piv_key_proof,
         tc_piv_vci
     ))]
@@ -136,6 +137,19 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
             return Err(CardError::Refused);
         }
         Ok(())
+    }
+
+    /// Read the PIV catalog through the current protected session.
+    #[cfg(tc_capability = "piv-inventory")]
+    pub fn read_inventory<'read>(
+        &mut self,
+        options: super::inventory::Options,
+        slots: &'read mut [super::inventory::Slot],
+        pool: &'read mut [u8],
+        work: &mut usize,
+    ) -> Result<super::inventory::Inventory<'read>, CardError> {
+        self.require_ready()?;
+        self.link.read_inventory(options, slots, pool, work)
     }
 
     /// Read one PIV data object over the protected link.

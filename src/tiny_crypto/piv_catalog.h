@@ -8,6 +8,7 @@
  * Configuration: use TC_PIV_ENABLE_CATALOG_TABLE for PIV, or
  * TC_PIV_ENABLE_TWIC_LEGACY_CATALOG / TC_PIV_ENABLE_TWIC_NEXGEN_CATALOG for TWIC.
  * TC_ENABLE_PIV_CATALOG adds inventory reads and requires TC_ENABLE_PIV_COMMAND.
+ * TC_ENABLE_PIV_INVENTORY builds the same reader for separately enabled tables.
  * Limitations: the catalogs hold the readable objects only. Keys, the TWIC
  * E-stickers (TWIC Part 2 v5 4.5 notes 1 and 3) and the PIV data model
  * application of a TWIC card under TWIC rules (4.2) are outside them. OCC is
@@ -197,7 +198,7 @@ typedef struct {
  * card may store more. SD 33 card 2 needs about 26 KiB. */
 #define TC_PIV_INVENTORY_POOL_BYTES 77620ul
 
-#if TC_ENABLE_PIV_CATALOG
+#if TC_PIV_NEEDS_INVENTORY
 /* Read the catalog of the application selected on link, in catalog order,
  * with TC_PIV_get_data. Each object's rule for the link interface is checked
  * against the link state first: PIN needs pin_verified, VCI needs vci, and

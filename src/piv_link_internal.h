@@ -8,7 +8,7 @@
 
 #define TC_PIV_NEEDS_GET_DATA                                                                      \
   (TC_PIV_COMMAND_SELECTED(PIV_GET_DATA) || TC_PIV_COMMAND_SELECTED(TWIC_GET_DATA) ||              \
-   TC_ENABLE_PIV_CATALOG || TC_ENABLE_PIV_VCI)
+   TC_PIV_NEEDS_INVENTORY || TC_ENABLE_PIV_VCI)
 #define TC_PIV_NEEDS_VERIFY_QUERY                                                                  \
   (TC_PIV_COMMAND_SELECTED(VERIFY_STATUS) || TC_PIV_COMMAND_SELECTED(PIN_VERIFY))
 #define TC_PIV_NEEDS_VERIFY_SUBMIT (TC_PIV_COMMAND_SELECTED(PIN_VERIFY) || TC_ENABLE_PIV_VCI)
@@ -21,7 +21,7 @@
    TC_PIV_NEEDS_SELECT)
 #define TC_PIV_NEEDS_STATUS                                                                        \
   (TC_PIV_COMMAND_SELECTED(PIV_STATUS) || TC_PIV_COMMAND_SELECTED(TWIC_STATUS) ||                  \
-   TC_PIV_NEEDS_VERIFY_QUERY || TC_ENABLE_PIV_CATALOG)
+   TC_PIV_NEEDS_VERIFY_QUERY || TC_PIV_NEEDS_INVENTORY)
 
 static inline int tc_piv_public_application(TC_PIV_application_id application, unsigned piv,
                                             unsigned twic)

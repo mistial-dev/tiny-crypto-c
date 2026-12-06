@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! Read a card catalog into caller-owned storage.
+
+use super::{CardError, Link, Transport};
+use crate::{borrowed_span, buffer, piv::catalog::Entry, Error};
+use core::{marker::PhantomData, mem::MaybeUninit, ptr, slice};
+use tiny_crypto_c_sys as sys;
+
+/// Storage for one catalog entry. Size the array with the catalog's length.
+#[repr(transparent)]
+pub struct Slot(MaybeUninit<sys::TC_PIV_object>);
+
+impl Slot {
+    pub const fn new() -> Self {
+        Self(MaybeUninit::uninit())
+    }
+}
+
+impl Default for Slot {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Access options and response space for one catalog read.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Options {
+    /// Allow the PIV Pairing Code container when its access rule is met.
+    pub include_pairing_code: bool,
+    /// Limit the space offered to one object, plus framing. Zero uses the remaining pool.
+    pub max_object_bytes: usize,
+}
+
+/// How the card answered or why the reader skipped an object.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum State {
+    Present,
+    Empty,
+    Absent,
+    Restricted,
+    Denied,
+    Oversized,
+    Skipped,
+}
+
+/// One catalog entry with its result and views of the retained response.
+pub struct Object<'a> {
+    pub entry: Entry,
+    pub state: State,
+    pub encoded: &'a [u8],
+    pub value: &'a [u8],
+    pub status: Option<u16>,
+    pub secured: bool,
+}
+
+/// Objects and access decisions from one catalog read.
+///
+/// Dropping the inventory wipes its retained responses and slot array.
+/// The pool may contain PIN-gated objects or secrets.
+pub struct Inventory<'a> {
+    native: sys::TC_PIV_inventory,
+    storage: PhantomData<(&'a mut [Slot], &'a mut [u8])>,
+}
+
+impl Inventory<'_> {
+    pub fn len(&self) -> usize {
+        self.native.count
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn retained_bytes(&self) -> usize {
+        self.native.pool_used
+    }
+
+    /// Return an object by its position in the catalog.
+    pub fn get(&self, index: usize) -> Result<Option<Object<'_>>, Error> {
+        if index >= self.len() {
+            return Ok(None);
+        }
+        // A successful read initializes exactly count slots.
+        self.object(unsafe { &*self.native.objects.add(index) })
+            .map(Some)
+    }
+
+    /// Look up an object by container ID.
+    pub fn find(&self, container_id: u16) -> Result<Option<Object<'_>>, Error> {
+        // The native lookup returns a retained descriptor or null.
+        unsafe { sys::TC_PIV_inventory_find(&self.native, container_id).as_ref() }
+            .map(|object| self.object(object))
+            .transpose()
+    }
+
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = Result<Object<'_>, Error>> + '_ {
+        (0..self.len()).map(|index| self.get(index)?.ok_or(Error::NativeFailure))
+    }
+
+    fn object(&self, raw: &sys::TC_PIV_object) -> Result<Object<'_>, Error> {
+        // The native descriptor points to a static catalog entry.
+        let entry = unsafe { raw.info.as_ref() }
+            .and_then(Entry::from_native)
+            .ok_or(Error::NativeFailure)?;
+        let state = match sys::TC_PIV_object_state::from(raw.state) {
+            sys::TC_PIV_object_state_TC_PIV_OBJECT_PRESENT => State::Present,
+            sys::TC_PIV_object_state_TC_PIV_OBJECT_EMPTY => State::Empty,
+            sys::TC_PIV_object_state_TC_PIV_OBJECT_ABSENT => State::Absent,
+            sys::TC_PIV_object_state_TC_PIV_OBJECT_RESTRICTED => State::Restricted,
+            sys::TC_PIV_object_state_TC_PIV_OBJECT_DENIED => State::Denied,
+            sys::TC_PIV_object_state_TC_PIV_OBJECT_OVERSIZED => State::Oversized,
+            sys::TC_PIV_object_state_TC_PIV_OBJECT_SKIPPED => State::Skipped,
+            _ => return Err(Error::NativeFailure),
+        };
+        let pool = if self.native.pool_used == 0 {
+            &[]
+        } else {
+            // The result borrows only the retained prefix of the response pool.
+            unsafe { slice::from_raw_parts(self.native.pool, self.native.pool_used) }
+        };
+        Ok(Object {
+            entry,
+            state,
+            encoded: object_bytes(pool, &raw.encoded)?,
+            value: object_bytes(pool, &raw.value)?,
+            status: (raw.status != 0).then_some(raw.status),
+            secured: raw.secured != 0,
+        })
+    }
+}
+
+fn object_bytes<'a>(pool: &'a [u8], bytes: &sys::TC_bytes) -> Result<&'a [u8], Error> {
+    if bytes.data.is_null() && bytes.length == 0 {
+        return Ok(&[]);
+    }
+    borrowed_span(
+        pool,
+        sys::TC_bytes {
+            data: bytes.data,
+            length: bytes.length,
+        },
+    )
+}
+
+impl Drop for Inventory<'_> {
+    fn drop(&mut self) {
+        // All object views borrow this inventory and have ended before drop.
+        unsafe { sys::TC_PIV_inventory_clear(&mut self.native) };
+    }
+}
+
+impl<T: Transport> Link<'_, T> {
+    /// Read the selected application's catalog using the link's access state.
+    ///
+    /// Provide one slot per catalog entry and space for a full response.
+    /// The read charges one work unit per entry and per retained pool byte.
+    /// An aborted read wipes the partial inventory.
+    ///
+    /// ```compile_fail,E0506
+    /// use tiny_crypto_rust::piv::{inventory::{Options, Slot}, Link, Transport};
+    /// fn overwrite<T: Transport>(link: &mut Link<'_, T>) {
+    ///     let mut slots = [const { Slot::new() }; 36];
+    ///     let mut pool = [0; 512];
+    ///     let inventory = link.read_inventory(Options::default(), &mut slots, &mut pool, &mut 200).unwrap();
+    ///     pool[0] = 1;
+    ///     let _ = inventory.get(0);
+    /// }
+    /// ```
+    pub fn read_inventory<'a>(
+        &mut self,
+        options: Options,
+        slots: &'a mut [Slot],
+        pool: &'a mut [u8],
+        work: &mut usize,
+    ) -> Result<Inventory<'a>, CardError> {
+        let plan = sys::TC_PIV_inventory_plan {
+            flags: if options.include_pairing_code {
+                sys::TC_PIV_INVENTORY_PAIRING_CODE
+            } else {
+                0
+            },
+            max_object_bytes: options.max_object_bytes,
+        };
+        let mut native = sys::TC_PIV_inventory {
+            objects: slots.as_mut_ptr().cast(),
+            capacity: slots.len(),
+            count: 0,
+            pool: ptr::null_mut(),
+            pool_used: 0,
+            link: sys::TC_PIV_link_info {
+                interface: sys::TC_PIV_interface_TC_PIV_CONTACT,
+                application: sys::TC_PIV_application_id_TC_PIV_APPLICATION_NONE,
+                profile: sys::TC_PIV_card_profile_TC_PIV_CARD,
+                secured: 0,
+                sm_lost: 0,
+                vci: 0,
+                pin_verified: 0,
+                sm_suite: 0,
+            },
+        };
+        let result = unsafe {
+            sys::TC_PIV_inventory_read(
+                self.workspace.0.as_mut_ptr(),
+                &plan,
+                buffer(pool),
+                work,
+                &mut native,
+            )
+        };
+        self.check(result)?;
+        Ok(Inventory {
+            native,
+            storage: PhantomData,
+        })
+    }
+}

@@ -847,7 +847,7 @@
    (TC_PIV_COMMAND_SELECTED(LINK_STATE) || TC_PIV_COMMAND_SELECTED(PIV_SELECT) ||                  \
     TC_PIV_COMMAND_SELECTED(TWIC_SELECT) || TC_PIV_COMMAND_SELECTED(PIV_GET_DATA) ||               \
     TC_PIV_COMMAND_SELECTED(TWIC_GET_DATA) || TC_PIV_COMMAND_SELECTED(VERIFY_STATUS) ||            \
-    TC_PIV_COMMAND_SELECTED(PIN_VERIFY) || TC_ENABLE_PIV_SM_APDU || TC_ENABLE_PIV_CATALOG ||       \
+    TC_PIV_COMMAND_SELECTED(PIN_VERIFY) || TC_ENABLE_PIV_SM_APDU || TC_PIV_NEEDS_INVENTORY ||      \
     TC_ENABLE_PIV_VCI || TC_ENABLE_PIV_KEY_PROOF || TC_ENABLE_PIV_CARD_CHECK))
 
 /* Certificate processing layers. TC_ENABLE_X509 covers borrowed certificate
@@ -3401,6 +3401,18 @@
 #ifndef TC_ENABLE_PIV_CATALOG
 #define TC_ENABLE_PIV_CATALOG TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_ENABLE_PIV_INVENTORY
+#define TC_ENABLE_PIV_INVENTORY TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_PIV_INVENTORY_ENABLE_PIV
+#define TC_PIV_INVENTORY_ENABLE_PIV TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY
+#define TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_PIV_INVENTORY_ENABLE_TWIC_NEXGEN
+#define TC_PIV_INVENTORY_ENABLE_TWIC_NEXGEN TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
 #ifndef TC_PIV_ENABLE_CATALOG_TABLE
 #define TC_PIV_ENABLE_CATALOG_TABLE TC_PROFILE_VALUE(0, 0, 0, 0)
 #endif
@@ -3428,6 +3440,27 @@
 #if TC_ENABLE_PIV_CATALOG && !TC_ENABLE_PIV_COMMAND
 #error "The PIV catalog requires PIV card commands"
 #endif
+
+#if TC_ENABLE_PIV_INVENTORY != 0 && TC_ENABLE_PIV_INVENTORY != 1
+#error "TC_ENABLE_PIV_INVENTORY must be 0 or 1"
+#endif
+#if (TC_PIV_INVENTORY_ENABLE_PIV != 0 && TC_PIV_INVENTORY_ENABLE_PIV != 1) ||                      \
+    (TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY != 0 && TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY != 1) ||      \
+    (TC_PIV_INVENTORY_ENABLE_TWIC_NEXGEN != 0 && TC_PIV_INVENTORY_ENABLE_TWIC_NEXGEN != 1)
+#error "Inventory profile switches must be 0 or 1"
+#endif
+#if TC_ENABLE_PIV_INVENTORY &&                                                                     \
+    (!TC_ENABLE_PIV_COMMAND ||                                                                     \
+     !(TC_PIV_INVENTORY_ENABLE_PIV || TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY ||                       \
+       TC_PIV_INVENTORY_ENABLE_TWIC_NEXGEN) ||                                                     \
+     (TC_PIV_INVENTORY_ENABLE_PIV && !TC_PIV_HAS_CATALOG_TABLE) ||                                 \
+     (TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY &&                                                       \
+      (!TC_PIV_HAS_TWIC_LEGACY_CATALOG || !TC_ENABLE_TWIC)) ||                                     \
+     (TC_PIV_INVENTORY_ENABLE_TWIC_NEXGEN &&                                                       \
+      (!TC_PIV_HAS_TWIC_NEXGEN_CATALOG || !TC_ENABLE_TWIC)))
+#error "Inventory requires card commands and the selected profiles' catalog and application support"
+#endif
+#define TC_PIV_NEEDS_INVENTORY (TC_ENABLE_PIV_CATALOG || TC_ENABLE_PIV_INVENTORY)
 
 /* Key proofs: a card key signs a fresh challenge over GENERAL AUTHENTICATE
  * under the SP 800-78-5 key policy. */

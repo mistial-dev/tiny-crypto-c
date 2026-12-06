@@ -8,13 +8,19 @@ use tiny_crypto_c_sys as ffi;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Catalog {
     /// PIV, PIV-I and CIV application objects.
-    #[cfg(tc_capability = "piv-catalog")]
+    #[cfg(any(tc_capability = "piv-catalog", tc_capability = "piv-inventory"))]
     Piv,
     /// TWIC application objects on a Legacy card.
-    #[cfg(tc_capability = "twic-catalog-legacy")]
+    #[cfg(any(
+        tc_capability = "twic-catalog-legacy",
+        tc_capability = "twic-inventory-legacy"
+    ))]
     TwicLegacy,
     /// TWIC application objects on a NEXGEN card.
-    #[cfg(tc_capability = "twic-catalog-nexgen")]
+    #[cfg(any(
+        tc_capability = "twic-catalog-nexgen",
+        tc_capability = "twic-inventory-nexgen"
+    ))]
     TwicNexgen,
 }
 
@@ -131,7 +137,7 @@ pub struct Entry {
 }
 
 impl Entry {
-    fn from_native(entry: &'static ffi::TC_PIV_object_info) -> Option<Self> {
+    pub(super) fn from_native(entry: &'static ffi::TC_PIV_object_info) -> Option<Self> {
         Some(Self {
             tag: entry.tag.get(..usize::from(entry.tag_length))?,
             kind: ObjectKind::from_native(entry.kind)?,
@@ -149,17 +155,23 @@ impl Entry {
 impl Catalog {
     const fn native(self) -> (ffi::TC_PIV_application_id, ffi::TC_PIV_card_profile) {
         match self {
-            #[cfg(tc_capability = "piv-catalog")]
+            #[cfg(any(tc_capability = "piv-catalog", tc_capability = "piv-inventory"))]
             Self::Piv => (
                 ffi::TC_PIV_application_id_TC_PIV_APPLICATION_PIV,
                 ffi::TC_PIV_card_profile_TC_PIV_CARD,
             ),
-            #[cfg(tc_capability = "twic-catalog-legacy")]
+            #[cfg(any(
+                tc_capability = "twic-catalog-legacy",
+                tc_capability = "twic-inventory-legacy"
+            ))]
             Self::TwicLegacy => (
                 ffi::TC_PIV_application_id_TC_PIV_APPLICATION_TWIC,
                 ffi::TC_PIV_card_profile_TC_TWIC_LEGACY_CARD,
             ),
-            #[cfg(tc_capability = "twic-catalog-nexgen")]
+            #[cfg(any(
+                tc_capability = "twic-catalog-nexgen",
+                tc_capability = "twic-inventory-nexgen"
+            ))]
             Self::TwicNexgen => (
                 ffi::TC_PIV_application_id_TC_PIV_APPLICATION_TWIC,
                 ffi::TC_PIV_card_profile_TC_TWIC_NEXGEN_CARD,

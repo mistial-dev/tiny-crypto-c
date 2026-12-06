@@ -405,12 +405,16 @@ fn main() {
             "piv-catalog" | "twic-catalog-legacy" | "twic-catalog-nexgen"
         )
     };
-    let piv_catalog = capabilities.clone().any(is_catalog);
+    let piv_inventory = enabled("piv-inventory")
+        || enabled("twic-inventory-legacy")
+        || enabled("twic-inventory-nexgen");
+    let piv_catalog = piv_inventory || capabilities.clone().any(is_catalog);
     let piv_sm = enabled("piv-sm-cs2") || enabled("piv-sm-cs7");
     let piv_verify = enabled("piv-verify-status") || enabled("piv-pin-verify");
     let piv_select = enabled("piv-select") || enabled("twic-select") || piv_data || piv_verify;
     let piv_sm_link = enabled("piv-sm-link") || enabled("piv-vci");
-    let piv_link = enabled("piv-link-state") || piv_select || piv_sm_link || piv_key_proof;
+    let piv_link =
+        enabled("piv-link-state") || piv_select || piv_sm_link || piv_key_proof || piv_inventory;
     let piv_chuid_signature = enabled("piv-object-chuid")
         || enabled("piv-object-chuid-legacy")
         || enabled("twic-object-chuid-signed");
@@ -459,6 +463,7 @@ fn main() {
         ),
         ("tc_piv_application", piv_application),
         ("tc_piv_catalog", piv_catalog),
+        ("tc_piv_inventory", piv_inventory),
         ("tc_piv_sm", piv_sm),
         ("tc_piv_sm_link", piv_sm_link),
         ("tc_piv_data", piv_data),

@@ -5,7 +5,7 @@
  * the object states. */
 #include <tiny_crypto/piv_catalog.h>
 #include "apdu_internal.h"
-#if TC_ENABLE_PIV_CATALOG
+#if TC_PIV_NEEDS_INVENTORY
 #include "internal.h"
 #include "piv_link_internal.h"
 
@@ -180,6 +180,17 @@ static TC_PIV_result inventory_abort(TC_PIV_inventory* inventory, uint8_t* pool,
   return result;
 }
 
+static int profile_enabled(const TC_PIV_link_info* info)
+{
+  if (TC_ENABLE_PIV_CATALOG)
+    return 1;
+  if (info->application == TC_PIV_APPLICATION_PIV)
+    return TC_PIV_INVENTORY_ENABLE_PIV;
+  return info->application == TC_PIV_APPLICATION_TWIC &&
+         ((info->profile == TC_TWIC_LEGACY_CARD && TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY) ||
+          (info->profile == TC_TWIC_NEXGEN_CARD && TC_PIV_INVENTORY_ENABLE_TWIC_NEXGEN));
+}
+
 TC_PIV_result TC_PIV_inventory_read(TC_PIV_link* link, const TC_PIV_inventory_plan* plan,
                                     TC_buffer pool, size_t* work, TC_PIV_inventory* inventory)
 {
@@ -189,6 +200,8 @@ TC_PIV_result TC_PIV_inventory_read(TC_PIV_link* link, const TC_PIV_inventory_pl
   tc_piv_link_info_get(link, &info);
   if (info.application == TC_PIV_APPLICATION_NONE || info.sm_lost)
     return TC_PIV_REFUSED;
+  if (!profile_enabled(&info))
+    return TC_PIV_UNSUPPORTED;
   const size_t count = TC_PIV_catalog_count(info.application, info.profile);
   if (!count)
     return TC_PIV_UNSUPPORTED;

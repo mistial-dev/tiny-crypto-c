@@ -28,7 +28,7 @@ FAMILIES = (
     "x509_native", "x509_name", "x509_crl", "x509_crl_index", "x509_crl_prepare",
     "x509_ocsp", "x509_ocsp_request",
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
-    "cms_signer_path", "piv_key_proof",
+    "cms_signer_path", "piv_key_proof", "piv_inventory",
 )
 TLV = {
     "header": {"TC_TLV_header_read"},
@@ -184,6 +184,10 @@ def expected_symbols(family, selector):
         return COMMON | {"TC_key_challenge_prepare", "TC_key_challenge_verify", "TC_key_challenge_clear"}
     if family == "piv_catalog":
         return COMMON | {"TC_PIV_catalog_count", "TC_PIV_catalog_at", "TC_PIV_catalog_find"}
+    if family == "piv_inventory":
+        return expected_symbols("piv_catalog", selector) | PIV_LINK | {
+            "TC_PIV_inventory_read", "TC_PIV_inventory_find", "TC_PIV_inventory_clear",
+        }
     if family == "piv_sm":
         return COMMON | AES_CONTEXT | {
             "TC_PIV_SM_begin", "TC_PIV_SM_ciphertext_size", "TC_PIV_SM_clear", "TC_PIV_SM_finish",
@@ -290,6 +294,8 @@ def main():
                 family = "piv_sm"
             elif selector in {"piv-catalog", "twic-catalog-legacy", "twic-catalog-nexgen"}:
                 family = "piv_catalog"
+            elif selector in {"piv-inventory", "twic-inventory-legacy", "twic-inventory-nexgen"}:
+                family = "piv_inventory"
             elif selector.startswith("eac-cvc-"):
                 family = "eac_cvc"
             elif selector.startswith("cms-attributes-"):
@@ -366,6 +372,7 @@ def main():
             )
             if selector in {
                 "piv-catalog",
+                "piv-inventory",
                 "piv-get-data", "piv-object-bit-group", "piv-object-security", "twic-ccl-snapshot",
                 "piv-object-certificate-sm-signer-decode", "x509-signature-certificate",
                 "x509-ocsp-read", "x509-ocsp-request", "cms-signers-der", "cms-signers-ber",
@@ -593,6 +600,17 @@ def main():
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
                     cwd=ROOT, env=env, check=True,
                 )
+        if args.family in {None, "piv_inventory"}:
+            for selection in (
+                ["piv-inventory", "piv-select", "twic-catalog-nexgen", "twic-select"],
+                ["twic-inventory-nexgen", "twic-select"],
+            ):
+                profile.write_text("schema = 1\nselect = " + json.dumps(selection) + "\n")
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "piv_inventory"],
+                    cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
+                )
+
         if args.family in {None, "piv_key_proof"}:
             common = ('"piv-select", "piv-object-certificate-slot-decode", '
                       '"x509-signature-native-digest", "p384-ecdsa-verify-prehashed"')

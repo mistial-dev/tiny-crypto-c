@@ -369,6 +369,10 @@ readers and adds CMS verification.
 | `TINY_CRYPTO_ENABLE_PIV_SM_APDU`                 | OFF     | OFF     | OFF     | ON      | PIV SM framing, requires PIV command, SM and CVC           |
 | `TINY_CRYPTO_ENABLE_PIV_VCI`                     | OFF     | OFF     | OFF     | ON      | PIV virtual contact interface, requires SM framing and TLV |
 | `TINY_CRYPTO_ENABLE_PIV_CATALOG`                 | OFF     | OFF     | OFF     | ON      | PIV catalogs and card inventory                            |
+| `TINY_CRYPTO_ENABLE_PIV_INVENTORY`               | OFF     | OFF     | OFF     | OFF     | Read inventories with separately selected catalog tables   |
+| `TINY_CRYPTO_PIV_INVENTORY_ENABLE_PIV`           | OFF     | OFF     | OFF     | OFF     | Read the PIV inventory                                     |
+| `TINY_CRYPTO_PIV_INVENTORY_ENABLE_TWIC_LEGACY`   | OFF     | OFF     | OFF     | OFF     | Read the TWIC Legacy inventory                             |
+| `TINY_CRYPTO_PIV_INVENTORY_ENABLE_TWIC_NEXGEN`   | OFF     | OFF     | OFF     | OFF     | Read the TWIC NEXGEN inventory                             |
 | `TINY_CRYPTO_PIV_ENABLE_CATALOG_TABLE`           | OFF     | OFF     | OFF     | OFF     | Look up PIV, PIV-I and CIV object tags                     |
 | `TINY_CRYPTO_PIV_ENABLE_TWIC_LEGACY_CATALOG`     | OFF     | OFF     | OFF     | OFF     | Look up TWIC Legacy application object tags                |
 | `TINY_CRYPTO_PIV_ENABLE_TWIC_NEXGEN_CATALOG`     | OFF     | OFF     | OFF     | OFF     | Look up TWIC NEXGEN application object tags                |

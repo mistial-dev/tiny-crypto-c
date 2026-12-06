@@ -354,6 +354,18 @@ switches = ["TC_PIV_ENABLE_TWIC_LEGACY_CATALOG"]
 cargo = false
 switches = ["TC_PIV_ENABLE_TWIC_NEXGEN_CATALOG"]
 
+[capabilities.piv-inventory]
+cargo = false
+switches = ["TC_ENABLE_PIV_INVENTORY", "TC_PIV_INVENTORY_ENABLE_PIV", "TC_PIV_ENABLE_CATALOG_TABLE", "TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV"]
+
+[capabilities.twic-inventory-legacy]
+cargo = false
+switches = ["TC_ENABLE_PIV_INVENTORY", "TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY", "TC_PIV_ENABLE_TWIC_LEGACY_CATALOG", "TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV", "TC_ENABLE_TWIC"]
+
+[capabilities.twic-inventory-nexgen]
+cargo = false
+switches = ["TC_ENABLE_PIV_INVENTORY", "TC_PIV_INVENTORY_ENABLE_TWIC_NEXGEN", "TC_PIV_ENABLE_TWIC_NEXGEN_CATALOG", "TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV", "TC_ENABLE_TWIC"]
+
 [capabilities.piv-link-state]
 cargo = false
 piv_command = "link-state"

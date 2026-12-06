@@ -899,8 +899,11 @@
      "sources": ["src/piv_sm_apdu.c", "src/piv_sm_key_request.c"]},
     {"macro": "TC_ENABLE_PIV_VCI", "description": "Build the PIV virtual contact interface on a secured card link",
      "sources": ["src/piv_discovery_get.c", "src/piv_vci.c"]},
-    {"macro": "TC_ENABLE_PIV_CATALOG", "description": "Build the PIV data object catalogs and the card inventory",
-     "sources": ["src/piv_inventory.c"]},
+    {"macro": "TC_ENABLE_PIV_CATALOG", "description": "Build the PIV data object catalogs and the card inventory"},
+    {"macro": "TC_ENABLE_PIV_INVENTORY", "description": "Read inventories using separately enabled catalog tables"},
+    {"macro": "TC_PIV_INVENTORY_ENABLE_PIV", "parent": "TC_ENABLE_PIV_INVENTORY", "description": "Read PIV inventories"},
+    {"macro": "TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY", "parent": "TC_ENABLE_PIV_INVENTORY", "description": "Read TWIC Legacy inventories"},
+    {"macro": "TC_PIV_INVENTORY_ENABLE_TWIC_NEXGEN", "parent": "TC_ENABLE_PIV_INVENTORY", "description": "Read TWIC NEXGEN inventories"},
     {"macro": "TC_PIV_ENABLE_CATALOG_TABLE", "description": "Read the standalone PIV catalog"},
     {"macro": "TC_PIV_ENABLE_TWIC_LEGACY_CATALOG", "description": "Read the standalone TWIC Legacy catalog"},
     {"macro": "TC_PIV_ENABLE_TWIC_NEXGEN_CATALOG", "description": "Read the standalone TWIC NEXGEN catalog"},
@@ -914,6 +917,8 @@
                  "src/piv_card_check_keys.c", "src/piv_card_check_report.c", "src/piv_card_crl_targets.c"]}
   ],
   "shared_sources": [
+    {"sources": ["src/piv_inventory.c"],
+     "features": ["TC_ENABLE_PIV_CATALOG", "TC_ENABLE_PIV_INVENTORY"]},
     {"sources": ["src/cms_collections.c", "src/cms_path.c"],
      "features": ["TC_ENABLE_CMS_VALIDATION", "TC_ENABLE_CMS_SIGNER_PATH"]},
     {"sources": ["src/piv_cvc.c", "src/piv_cvc_verify.c"],

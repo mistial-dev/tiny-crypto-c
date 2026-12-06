@@ -1012,6 +1012,9 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_var("TC_PIV_POLICY_VCI(_WITHOUT_PAIRING)?")
         .allowlist_type("tc_rust_piv_vci_sizes")
         .allowlist_function("TC_PIV_catalog_(count|at|find)")
+        .allowlist_function("TC_PIV_inventory_(read|find|clear)")
+        .allowlist_var("TC_PIV_INVENTORY_PAIRING_CODE")
+        .allowlist_type("TC_PIV_object_state")
         .allowlist_function("TC_PIV_SM_(begin|clear|get_state|finish|peer_matches|ciphertext_size|protect|unprotect)")
         .allowlist_function("TC_PIV_(SM_key_request|link_(secure|unsecure|sm_peer_matches))")
         .allowlist_function("tc_piv_link_unsecure_scoped")
@@ -1178,9 +1181,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
     let mut source = String::from(
         "#include <tiny_crypto/tiny_crypto.h>\n#include <tiny_crypto/aes_dynamic.h>\n#include <aes_bindings_internal.h>\n#include <des_bindings_internal.h>\n",
     );
-    source.push_str(
-        "#if TC_ENABLE_PIV_KEY_PROOF\n#include <x509_time_internal.h>\n#endif\n",
-    );
+    source.push_str("#if TC_ENABLE_PIV_KEY_PROOF\n#include <x509_time_internal.h>\n#endif\n");
     source.push_str("typedef char tc_rust_status_size[(sizeof(TC_status) == 4) ? 1 : -1];\n");
     let mut checks = 0;
     let mut layouts = Layouts::new();
@@ -1233,6 +1234,9 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_PIV_link_options"
             | "TC_PIV_link_info"
             | "TC_PIV_object_info"
+            | "TC_PIV_object"
+            | "TC_PIV_inventory"
+            | "TC_PIV_inventory_plan"
             | "TC_PIV_SM"
             | "TC_PIV_SM_workspace"
             | "TC_PIV_SM_handshake"

@@ -112,7 +112,11 @@ pub use oid::OidWorkspace;
     tc_cms_verify
 ))]
 mod signature;
-#[cfg(any(tc_cms_verify, tc_capability = "x509-crl-verify-prepared", tc_piv_key_proof))]
+#[cfg(any(
+    tc_cms_verify,
+    tc_capability = "x509-crl-verify-prepared",
+    tc_piv_key_proof
+))]
 pub(crate) use signature::resolved_digest_provider;
 #[cfg(tc_piv_cvc_verify)]
 pub(crate) use signature::signed_der_provider;
