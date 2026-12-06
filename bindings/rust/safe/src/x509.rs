@@ -1,14 +1,25 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! X.509 certificates and certificate revocation lists.
+//! X.509 certificates, certificate revocation lists, and OCSP responses.
 
 #[cfg(any(
     tc_x509_public_key,
     tc_x509_certificate,
     tc_x509_signature,
     tc_x509_anchor,
-    tc_capability = "x509-crl-read"
+    tc_capability = "x509-crl-read",
+    tc_capability = "x509-ocsp-read"
 ))]
 pub use crate::der_algorithm::AlgorithmIdentifier;
+#[cfg(any(
+    tc_capability = "x509-extension-authority-key-id",
+    tc_capability = "x509-crl-extensions"
+))]
+mod authority;
+#[cfg(any(
+    tc_capability = "x509-extension-authority-key-id",
+    tc_capability = "x509-crl-extensions"
+))]
+pub use authority::{AuthorityCertificate, AuthorityKeyIdentifier};
 #[cfg(tc_x509_certificate)]
 mod certificate;
 #[cfg(tc_x509_certificate)]
@@ -17,6 +28,10 @@ pub use certificate::*;
 mod crl;
 #[cfg(tc_capability = "x509-crl-read")]
 pub use crl::{read_revocation_list, RevocationList};
+#[cfg(tc_capability = "x509-crl-extensions")]
+mod crl_extensions;
+#[cfg(tc_capability = "x509-crl-extensions")]
+pub use crl_extensions::*;
 #[cfg(any(tc_x509_extension, tc_x509_name_reader, tc_x509_anchor))]
 mod cursor;
 #[cfg(tc_x509_extension)]
@@ -41,13 +56,37 @@ mod native;
 pub use native::NativeVerifier;
 #[cfg(tc_x509_name)]
 pub mod name;
+#[cfg(tc_capability = "x509-ocsp-read")]
+pub mod ocsp;
+#[cfg(any(
+    tc_capability = "x509-extension-policies",
+    tc_capability = "x509-extension-extended-key-usage",
+    tc_capability = "x509-crl-extensions"
+))]
+mod oid;
+#[cfg(any(
+    tc_capability = "x509-extension-policies",
+    tc_capability = "x509-extension-extended-key-usage",
+    tc_capability = "x509-crl-extensions"
+))]
+pub use oid::OidWorkspace;
 #[cfg(tc_x509_signature)]
 mod signature;
 #[cfg(tc_x509_signature)]
 pub use signature::*;
-#[cfg(any(tc_x509_time, tc_x509_certificate, tc_capability = "x509-crl-read"))]
+#[cfg(any(
+    tc_x509_time,
+    tc_x509_certificate,
+    tc_capability = "x509-crl-read",
+    tc_capability = "x509-ocsp-read"
+))]
 mod time;
-#[cfg(any(tc_x509_time, tc_x509_certificate, tc_capability = "x509-crl-read"))]
+#[cfg(any(
+    tc_x509_time,
+    tc_x509_certificate,
+    tc_capability = "x509-crl-read",
+    tc_capability = "x509-ocsp-read"
+))]
 pub use time::UtcTime;
 #[cfg(tc_x509_anchor)]
 pub mod trust_anchor;

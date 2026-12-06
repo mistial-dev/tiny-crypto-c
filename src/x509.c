@@ -113,6 +113,7 @@ int tc_x509_attribute_value(TC_bytes oid, const TC_TLV_element* element)
 }
 
 #if TC_X509_NAME_SELECTED(DISTINGUISHED_READ) || TC_X509_NAME_NEEDS_COMPARE ||                     \
+    TC_X509_NEEDS_CRL_EXTENSIONS ||                                                                \
     (TC_ENABLE_TRUST_ANCHOR_FORMAT && TC_TAF_ENABLE_TRUST_ANCHOR_INFO)
 TC_TLV_result tc_x509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
                                 const TC_TLV_limits* bounds)
@@ -397,8 +398,9 @@ static int names_reader_storage_valid(const void* reader, size_t reader_size, TC
          tc_internal_ranges_disjoint(input.data, input.length, frames.data, frames_size);
 }
 
-#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ) ||                   \
-    TC_X509_NAME_SELECTED(SUBTREE_READ) || TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_EXTENSIONS ||                                   \
+    TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ) || TC_X509_NAME_SELECTED(SUBTREE_READ) ||         \
+    TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
 static TC_TLV_result names_contents_open(TC_X509_general_names_reader* parsed, TC_bytes contents,
                                          const TC_TLV_limits* limits, TC_TLV_frames frames)
 {
@@ -429,7 +431,8 @@ TC_TLV_result TC_X509_general_names_init(TC_X509_general_names_reader* reader, T
 }
 #endif
 
-#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_EXTENSIONS ||                                   \
+    TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
 TC_TLV_result tc_x509_general_names_contents_init(TC_X509_general_names_reader* reader,
                                                   TC_bytes contents, const TC_TLV_limits* limits,
                                                   TC_TLV_frames frames)
@@ -455,8 +458,8 @@ TC_TLV_result TC_X509_general_names_contents_init(TC_X509_general_names_reader* 
 }
 #endif
 
-#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NAME_SELECTED(GENERAL_READ) ||                            \
-    TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_EXTENSIONS ||                                   \
+    TC_X509_NAME_SELECTED(GENERAL_READ) || TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
 TC_TLV_result tc_x509_general_name_next(TC_X509_general_names_reader* reader,
                                         TC_X509_general_name* out)
 {

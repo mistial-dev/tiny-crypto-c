@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#![cfg(tc_capability = "x509-crl-read")]
+#![cfg(any(tc_capability = "x509-crl-read", tc_capability = "x509-crl-extensions"))]
 
+#[cfg(tc_capability = "x509-crl-read")]
 use std::{
     env, fs,
     path::{Path, PathBuf},
 };
+#[cfg(tc_capability = "x509-crl-read")]
+use tiny_crypto_rust::x509::read_revocation_list;
 use tiny_crypto_rust::{
     tlv::{Frames, Limits},
-    x509::read_revocation_list,
     Error,
 };
 
 // Version 1, CN=X, thisUpdate 2024-01-01, no optional fields. The last
 // octet is an arbitrary signature payload for the structural reader.
+#[cfg(tc_capability = "x509-crl-read")]
 const CRL: &[u8] = b"\x30\x41\x30\x2c\x30\x0d\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0b\x05\x00\
                      \x30\x0c\x31\x0a\x30\x08\x06\x03\x55\x04\x03\x0c\x01X\x17\x0d240101000000Z\
                      \x30\x0d\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0b\x05\x00\x03\x02\x00\x05";
@@ -27,6 +30,7 @@ fn limits(input: &[u8]) -> Limits {
 }
 
 #[test]
+#[cfg(tc_capability = "x509-crl-read")]
 fn crl_borrows_the_original_fields_and_charges_work() {
     let mut frames = Frames::<32>::new();
     let mut work = 4096;
@@ -60,6 +64,7 @@ fn crl_borrows_the_original_fields_and_charges_work() {
     }
 }
 
+#[cfg(tc_capability = "x509-crl-read")]
 fn crl_files(directory: &Path, files: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(directory).unwrap() {
         let entry = entry.unwrap();
@@ -73,6 +78,7 @@ fn crl_files(directory: &Path, files: &mut Vec<PathBuf>) {
 }
 
 #[test]
+#[cfg(tc_capability = "x509-crl-read")]
 #[ignore = "requires the checked-out CRL corpora"]
 fn crl_native_der_corpora() {
     let root = PathBuf::from(env::var_os("TINY_CRYPTO_VECTOR_ROOT").unwrap()).join("x509");
@@ -84,6 +90,15 @@ fn crl_native_der_corpora() {
         if valid {
             let crl = result.unwrap_or_else(|error| panic!("{}: {error:?}", path.display()));
             assert_eq!(crl.encoded().as_ptr(), input.as_ptr());
+            #[cfg(tc_capability = "x509-crl-extensions")]
+            tiny_crypto_rust::x509::read_crl_extensions(
+                crl.extensions(),
+                limits(&input),
+                &mut frames,
+                &mut tiny_crypto_rust::x509::OidWorkspace::<256>::new(),
+                &mut work,
+            )
+            .unwrap_or_else(|error| panic!("{} extensions: {error:?}", path.display()));
         } else {
             assert_eq!(result, Err(Error::Invalid), "{}", path.display());
         }
@@ -111,4 +126,82 @@ fn crl_native_der_corpora() {
     ] {
         check(&root.join("synthetic/crls").join(file), valid);
     }
+}
+
+#[test]
+#[cfg(tc_capability = "x509-crl-extensions")]
+fn crl_extension_decode_checks_syntax_and_duplicates() {
+    use tiny_crypto_rust::x509::{
+        read_crl_extensions, CrlExtension, DistributionScope, OidWorkspace,
+    };
+
+    let number = b"\x30\x0c\x30\x0a\x06\x03\x55\x1d\x14\x04\x03\x02\x01\x04";
+    let distribution =
+        b"\x30\x11\x30\x0f\x06\x03\x55\x1d\x1c\x01\x01\xff\x04\x05\x30\x03\x81\x01\xff";
+    let unknown = b"\x30\x0d\x30\x0b\x06\x02\x2a\x03\x01\x01\xff\x04\x02\x05\x00";
+    let mut frames = Frames::<8>::new();
+    let mut oids = OidWorkspace::<4>::new();
+    let extensions = read_crl_extensions(
+        Some(number),
+        limits(number),
+        &mut frames,
+        &mut oids,
+        &mut 1024,
+    )
+    .unwrap();
+    assert_eq!(extensions.number, Some(&number[13..]));
+    assert_eq!(extensions.number.unwrap().as_ptr(), number[13..].as_ptr());
+    assert!(!extensions.is_critical(CrlExtension::Number));
+    assert_eq!(
+        read_crl_extensions(
+            Some(number),
+            limits(number),
+            &mut frames,
+            &mut OidWorkspace::<0>::new(),
+            &mut 1024
+        ),
+        Err(Error::Limit)
+    );
+
+    let extensions = read_crl_extensions(
+        Some(distribution),
+        limits(distribution),
+        &mut frames,
+        &mut oids,
+        &mut 1024,
+    )
+    .unwrap();
+    assert!(extensions.is_critical(CrlExtension::IssuingDistributionPoint));
+    let point = extensions.issuing_distribution_point.unwrap();
+    assert_eq!(point.scope, DistributionScope::EndEntity);
+    assert_eq!(point.encoded.as_ptr(), distribution[14..].as_ptr());
+    assert_eq!(point.name, None);
+
+    let extensions = read_crl_extensions(
+        Some(unknown),
+        limits(unknown),
+        &mut frames,
+        &mut oids,
+        &mut 1024,
+    )
+    .unwrap();
+    assert_eq!(extensions.unknown_critical_oid, Some(&unknown[6..8]));
+
+    let duplicate = [&[0x30, 0x18], &number[2..], &number[2..]].concat();
+    assert_eq!(
+        read_crl_extensions(
+            Some(&duplicate),
+            limits(&duplicate),
+            &mut frames,
+            &mut oids,
+            &mut 1024
+        ),
+        Err(Error::Invalid)
+    );
+    assert!(
+        read_crl_extensions(None, limits(&[]), &mut frames, &mut oids, &mut 1024)
+            .unwrap()
+            .number
+            .is_none()
+    );
 }

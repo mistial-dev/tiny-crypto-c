@@ -6,9 +6,10 @@
 
 Include `<tiny_crypto/x509_crl.h>` and enable `TINY_CRYPTO_ENABLE_X509_CRL_READ`, DER and TLV.
 `TC_X509_crl_read` checks one DER `CertificateList` and returns borrowed spans and update times.
-Enable `TINY_CRYPTO_ENABLE_X509_REVOCATION` for extensions, indexes and path revocation checks.
-Those checks verify signatures, assess signer trust and freshness, and select CRLs by scope and
-base/delta relationship. [Path revocation checking](x509-revocation.md)
+Use `TINY_CRYPTO_ENABLE_X509_CRL_EXTENSIONS` for standalone extension decoding. For indexes and path
+revocation checks, enable `TINY_CRYPTO_ENABLE_X509_REVOCATION`. Path revocation checks verify signatures,
+assess signer trust and freshness, and select CRLs by scope and base/delta relationship.
+[Path revocation checking](x509-revocation.md)
 
 Pass the encoded CRL, parsing limits, one frame per nesting level, a work budget and a result.
 
@@ -79,6 +80,11 @@ because returned spans borrow the CRL. An absent extension sequence gives an emp
 - `unknown_critical_oid`: an unrecognized critical extension.
 
 Revocation policy decides whether the decoded criticality and scope are acceptable.
+
+Select `x509-crl-extensions` in Rust and call `x509::read_crl_extensions` with the encoded
+Extensions SEQUENCE or `None` if it is absent. Use `x509::OidWorkspace` for duplicate detection
+and `tlv::Frames` for nesting. You can reuse both after the call because the result borrows the
+encoded bytes. Use `CrlExtensions::is_critical` to read a recognized extension's criticality.
 
 ## Indexing a collection
 

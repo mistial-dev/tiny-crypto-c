@@ -51,7 +51,11 @@ impl UtcTime {
         (self.hour, self.minute, self.second)
     }
 
-    #[cfg(any(tc_x509_certificate, tc_capability = "x509-crl-read"))]
+    #[cfg(any(
+        tc_x509_certificate,
+        tc_capability = "x509-crl-read",
+        tc_capability = "x509-ocsp-read"
+    ))]
     pub(super) fn from_native(time: sys::TC_X509_time) -> Result<Self, Error> {
         Ok(Self {
             year: u16::try_from(time.year).map_err(|_| Error::NativeFailure)?,

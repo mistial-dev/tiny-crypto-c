@@ -7,11 +7,12 @@
 #include "pki_internal.h"
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_EXTENSIONS
 #include "x509_crl_internal.h"
 #include "x509_time_internal.h"
 #include "pki_extensions_internal.h"
 
+#if TC_ENABLE_X509_REVOCATION
 TC_TLV_result tc_x509_crl_entry_policy(const TC_X509_crl_extensions* crl,
                                        const tc_x509_crl_entry_info* entry)
 {
@@ -306,6 +307,8 @@ TC_TLV_result tc_x509_crl_issuer_matches(const TC_X509_crl* crl,
   return TC_TLV_OK;
 }
 
+#endif
+
 TC_TLV_result tc_x509_crl_distribution_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                             const tc_pki_tree_workspace* tree,
                                             TC_X509_crl_distribution* out)
@@ -379,6 +382,7 @@ TC_TLV_result tc_x509_crl_distribution_read(TC_bytes encoded, const TC_TLV_limit
   return TC_TLV_OK;
 }
 
+#if TC_ENABLE_X509_REVOCATION
 static TC_TLV_result crl_scalar(TC_bytes encoded, unsigned tag, TC_TLV_element* out)
 {
   const TC_TLV_limits limits = {encoded.length, encoded.length, 1, 0};
@@ -388,6 +392,7 @@ static TC_TLV_result crl_scalar(TC_bytes encoded, unsigned tag, TC_TLV_element* 
   return tc_tlv_tag_is(out, tag) && out->encoded.length == encoded.length ? TC_TLV_OK
                                                                           : TC_TLV_INVALID;
 }
+#endif
 
 TC_TLV_result tc_x509_crl_number_read(TC_bytes encoded, TC_bytes* out)
 {
@@ -405,6 +410,7 @@ TC_TLV_result tc_x509_crl_number_read(TC_bytes encoded, TC_bytes* out)
   return TC_TLV_OK;
 }
 
+#if TC_ENABLE_X509_REVOCATION
 TC_TLV_result tc_x509_crl_invalidity_date_read(TC_bytes encoded, TC_X509_time* out)
 {
   TC_TLV_element element;
@@ -416,6 +422,7 @@ TC_TLV_result tc_x509_crl_invalidity_date_read(TC_bytes encoded, TC_X509_time* o
     return result;
   return tc_x509_time_value(&element, out);
 }
+#endif
 
 /* Presence and criticality bookkeeping shared by both extension scopes.
  * flag 0 marks an extension the scope does not recognize. The first such
@@ -513,6 +520,7 @@ static unsigned crl_extension_flag(unsigned id)
   }
 }
 
+#if TC_ENABLE_X509_REVOCATION
 static unsigned crl_entry_extension_flag(unsigned id)
 {
   switch (id) {
@@ -526,6 +534,7 @@ static unsigned crl_entry_extension_flag(unsigned id)
     return 0;
   }
 }
+#endif
 
 typedef struct {
   const TC_TLV_limits* limits;
@@ -580,6 +589,7 @@ static TC_TLV_result crl_extension_visit(void* context, const TC_X509_extension*
   }
 }
 
+#if TC_ENABLE_X509_REVOCATION
 typedef struct {
   const TC_TLV_limits* limits;
   const tc_pki_tree_workspace* tree;
@@ -628,6 +638,7 @@ TC_TLV_result tc_x509_crl_entry_info_read(TC_bytes encoded, const TC_TLV_limits*
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 
 TC_TLV_result tc_x509_crl_extension_info_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                               const tc_pki_tree_workspace* tree, TC_bytes* oids,

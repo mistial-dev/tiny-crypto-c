@@ -72,6 +72,8 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_x509_public_key,
     tc_x509_certificate,
     tc_capability = "x509-crl-read",
+    tc_capability = "x509-crl-extensions",
+    tc_capability = "x509-ocsp-read",
     tc_x509_extension_borrowed,
     tc_x509_name_reader,
     tc_x509_anchor,
@@ -93,6 +95,26 @@ fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u
         .checked_add(bytes.length)
         .ok_or(Error::NativeFailure)?;
     input.get(start..end).ok_or(Error::NativeFailure)
+}
+
+#[cfg(any(
+    tc_der_borrowed,
+    tc_x509_public_key,
+    tc_x509_certificate,
+    tc_x509_anchor,
+    tc_capability = "x509-extension-authority-key-id",
+    tc_capability = "x509-crl-read",
+    tc_capability = "x509-crl-extensions",
+    tc_capability = "x509-ocsp-read",
+))]
+fn optional_borrowed_span(
+    input: &[u8],
+    bytes: tiny_crypto_c_sys::TC_bytes,
+) -> Result<Option<&[u8]>, Error> {
+    if bytes.data.is_null() && bytes.length == 0 {
+        return Ok(None);
+    }
+    borrowed_span(input, bytes).map(Some)
 }
 
 #[cfg(any(
@@ -237,6 +259,7 @@ pub mod der;
     tc_x509_public_key,
     tc_x509_certificate,
     tc_capability = "x509-crl-read",
+    tc_capability = "x509-ocsp-read",
     tc_x509_signature,
     tc_x509_anchor,
     tc_capability = "der-algorithm-identifier",
@@ -278,6 +301,8 @@ pub mod piv;
     tc_lds,
     tc_x509_certificate,
     tc_capability = "x509-crl-read",
+    tc_capability = "x509-crl-extensions",
+    tc_capability = "x509-ocsp-read",
     tc_x509_extension,
     tc_x509_name,
     tc_x509_anchor,
@@ -291,6 +316,8 @@ pub mod twic_ccl;
     tc_x509_public_key,
     tc_x509_certificate,
     tc_capability = "x509-crl-read",
+    tc_capability = "x509-crl-extensions",
+    tc_capability = "x509-ocsp-read",
     tc_x509_signature,
     tc_x509_extension,
     tc_x509_name,

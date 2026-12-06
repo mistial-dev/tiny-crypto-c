@@ -641,9 +641,11 @@ applicable revocation policy before relying on the certificate.
 ### X.509 certificate revocation lists
 
 Select `x509-crl-read` to read a DER CRL with `x509::read_revocation_list`. The result
-borrows the signed bytes, issuer and optional lists. Pass caller-owned `tlv::Frames`
-and a remaining work budget. Check the signature, issuer trust, freshness and scope
-before applying a CRL to a certificate. [CRL parsing](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-crl.md)
+borrows the signed bytes, issuer and optional lists. Add `x509-crl-extensions`
+to decode the Extensions sequence with `x509::read_crl_extensions` and an
+`OidWorkspace`. Both readers use caller-owned `tlv::Frames` and a remaining
+work budget. Check the signature, issuer trust, freshness and scope before applying a CRL.
+[CRL parsing](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-crl.md)
 
 ### X.509 extensions
 
@@ -700,6 +702,14 @@ certificate-only build.
 for sorting, `x509-time-unix` for signed Unix seconds, or
 `x509-time-valid-at` to check an inclusive validity interval. These
 operations work without DER or certificate parsing.
+
+### OCSP responses
+
+Select `x509-ocsp-read` and call `x509::ocsp::read_response` with `tlv::Limits`, caller-owned
+`tlv::Frames`, a maximum response count and a work budget. The result borrows the signed bytes,
+responder ID and DER collections. Verify the signature, responder authorization, certificate match
+and freshness before using a response for revocation.
+[OCSP guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-ocsp.md)
 
 ### TWIC canceled card lists
 

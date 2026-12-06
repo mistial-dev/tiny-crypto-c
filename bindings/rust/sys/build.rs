@@ -863,7 +863,9 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_RSA_(encrypt_oaep|decrypt_oaep|oaep_work)")
         .allowlist_function("TC_GZIP_decode")
         .allowlist_function("TC_CMS_signed_data_read")
-        .allowlist_function("TC_X509_crl_read")
+        .allowlist_function("TC_X509_crl_(read|extensions_read)")
+        .allowlist_var("TC_X509_CRL_EXT_.*")
+        .allowlist_function("TC_X509_ocsp_response_read")
         .allowlist_function("TC_TLV_(header_read|read|reader_(init|child)|next|read_tree|walk|stream_(init|feed|finish)|encode|encoded_size)")
         .allowlist_function("TC_DER_.*|TC_KEY_rsa_private_(read|signature_check)|tc_pki_rsa_private_read")
         .allowlist_function("TC_LDS_(read|read_content|hash_find|hash_check)|tc_lds_read")
@@ -1122,6 +1124,10 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_X509_crl_prepared"
             | "TC_X509_crl_target"
             | "TC_X509_crl_match"
+            | "TC_X509_crl_extensions"
+            | "TC_X509_crl_distribution"
+            | "TC_X509_distribution_name"
+            | "TC_X509_ocsp_response"
             | "TC_X509_certificate"
             | "TC_X509_trust_anchor_reader"
             | "TC_X509_store_anchor"

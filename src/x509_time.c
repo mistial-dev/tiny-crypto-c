@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509.h>
-#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_READ ||                                         \
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_READ || TC_X509_NEEDS_OCSP_PARSE ||             \
     (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS)
 #include "x509_time_internal.h"
 #include "pki_internal.h"
@@ -167,7 +167,7 @@ TC_TLV_result TC_X509_valid_at(const TC_X509_certificate* certificate, const TC_
 
 #endif
 
-#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_READ
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_READ || TC_X509_NEEDS_OCSP_PARSE
 TC_TLV_result tc_x509_time_value(const TC_TLV_element* element, TC_X509_time* out)
 {
   TC_X509_time parsed;

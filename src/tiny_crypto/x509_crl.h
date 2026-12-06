@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* X.509 CRL reader, extension decoding, entry lookup and CRL indexes.
  * Standards: RFC 5280 sections 5 and 6.3.
- * Configuration: TC_ENABLE_X509_CRL_READ and TC_ENABLE_X509_REVOCATION.
+ * Configuration: TC_ENABLE_X509_CRL_READ, TC_ENABLE_X509_CRL_EXTENSIONS,
+ * and TC_ENABLE_X509_REVOCATION.
  * Limitations: parsing and lookup. x509_revocation.h authenticates CRLs and
  * applies them to a path.
  * Contracts: docs/api.md, including its size_t work units.
@@ -99,7 +100,7 @@ TC_TLV_result TC_X509_crl_read(TC_bytes encoded, const TC_TLV_limits* limits, TC
                                size_t* work, TC_X509_crl* out);
 #endif
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_EXTENSIONS
 /* Read crl.extensions, or {NULL, 0} when absent (RFC 5280 section 5.2).
  * present and critical use the TC_X509_CRL_EXT masks. Number spans hold
  * INTEGER contents. An unknown critical OID is reported in
@@ -118,7 +119,9 @@ TC_TLV_result TC_X509_crl_read(TC_bytes encoded, const TC_TLV_limits* limits, TC
 TC_TLV_result TC_X509_crl_extensions_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                           const TC_X509_workspace* workspace, size_t* work,
                                           TC_X509_crl_extensions* out);
+#endif
 
+#if TC_ENABLE_X509_REVOCATION
 /* Read count DER CRLs once into caller-owned records and publish them as an
  * index. Each record holds the parsed CRL, its extensions and its extension
  * policy (RFC 5280 section 5.2). A CRL whose policy is INVALID or UNSUPPORTED

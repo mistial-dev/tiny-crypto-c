@@ -3,7 +3,8 @@
 #include <tiny_crypto/common.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_X509_NEEDS_CERTIFICATE || (TC_ENABLE_X509_EXTENSIONS && TC_X509_EXTENSION_OPERATIONS)
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_EXTENSIONS ||                                   \
+    (TC_ENABLE_X509_EXTENSIONS && TC_X509_EXTENSION_OPERATIONS)
 #include <tiny_crypto/x509.h>
 #include "internal.h"
 #include "pki_bits_internal.h"
@@ -44,7 +45,7 @@ TC_TLV_result TC_X509_subject_key_identifier_read(TC_bytes value, const TC_TLV_l
 }
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(AUTHORITY_KEY_ID)
+#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_EXTENSIONS || TC_X509_EXT_SELECTED(AUTHORITY_KEY_ID)
 TC_TLV_result tc_x509_authority_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
                                                     TC_X509_authority_key_identifier* out)
 {
@@ -177,7 +178,7 @@ TC_TLV_result TC_X509_name_constraints_read(TC_bytes value, const TC_TLV_limits*
 /* Read the next constructed SEQUENCE from reader and open its fields as a
  * child. next receives the advanced parent. */
 
-#if TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(ITERATE) ||                                  \
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_EXTENSIONS || TC_X509_EXT_SELECTED(ITERATE) ||  \
     TC_X509_EXT_SELECTED(POLICY_MAPPINGS) || TC_X509_EXT_SELECTED(POLICIES) ||                     \
     TC_X509_EXT_SELECTED(POLICY_QUALIFIERS)
 static TC_TLV_result next_sequence(const TC_TLV_reader* reader, TC_TLV_reader* next,
@@ -195,7 +196,7 @@ static TC_TLV_result next_sequence(const TC_TLV_reader* reader, TC_TLV_reader* n
 #endif
 
 /* Read a required field inside a complete SEQUENCE. */
-#if TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(ITERATE) ||                                  \
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_EXTENSIONS || TC_X509_EXT_SELECTED(ITERATE) ||  \
     TC_X509_EXT_SELECTED(POLICY_MAPPINGS) || TC_X509_EXT_SELECTED(POLICIES) ||                     \
     TC_X509_EXT_SELECTED(POLICY_QUALIFIERS)
 static TC_TLV_result required_field(TC_TLV_reader* fields, TC_TLV_element* element)
@@ -249,7 +250,7 @@ TC_TLV_result TC_X509_policy_mapping_next(TC_TLV_reader* reader, TC_X509_policy_
 }
 #endif
 
-#if TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(ITERATE)
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_EXTENSIONS || TC_X509_EXT_SELECTED(ITERATE)
 TC_TLV_result tc_x509_extension_next(TC_TLV_reader* reader, TC_X509_extension* out)
 {
   TC_TLV_reader next, fields;

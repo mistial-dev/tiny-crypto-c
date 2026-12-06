@@ -4,11 +4,16 @@
 //! Supply the bytes in the extension's extnValue OCTET STRING. The decoders
 //! preserve unknown OIDs and leave application policy to the caller.
 
-#[cfg(tc_x509_extension_borrowed)]
+#[cfg(any(
+    tc_capability = "x509-extension-subject-key-id",
+    tc_capability = "x509-extension-name-constraints",
+    tc_capability = "x509-extension-policies",
+    tc_capability = "x509-extension-extended-key-usage"
+))]
 use crate::borrowed_span;
 use crate::tlv::Limits;
 use crate::{span, Error};
-#[cfg(tc_capability = "x509-extension-policies")]
+#[cfg(tc_capability = "x509-extension-extended-key-usage")]
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
@@ -18,7 +23,6 @@ mod cursor;
 pub use cursor::*;
 
 #[cfg(any(
-    tc_capability = "x509-extension-authority-key-id",
     tc_capability = "x509-extension-name-constraints",
     tc_capability = "x509-extension-policies"
 ))]
@@ -38,22 +42,8 @@ pub fn subject_key_identifier(input: &[u8], limits: Limits) -> Result<&[u8], Err
     borrowed_span(input, identifier)
 }
 
-/// Serial and GeneralNames contents for the authority certificate.
 #[cfg(tc_capability = "x509-extension-authority-key-id")]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct AuthorityCertificate<'a> {
-    pub issuer_names: &'a [u8],
-    pub serial: &'a [u8],
-    pub serial_negative: bool,
-}
-
-/// Key identifier or certificate reference supplied by the issuer.
-#[cfg(tc_capability = "x509-extension-authority-key-id")]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct AuthorityKeyIdentifier<'a> {
-    pub key_identifier: Option<&'a [u8]>,
-    pub certificate: Option<AuthorityCertificate<'a>>,
-}
+pub use super::{AuthorityCertificate, AuthorityKeyIdentifier};
 
 #[cfg(tc_capability = "x509-extension-authority-key-id")]
 pub fn authority_key_identifier(
@@ -63,18 +53,7 @@ pub fn authority_key_identifier(
     let decoded = super::cursor::read_native(|out| unsafe {
         sys::TC_X509_authority_key_identifier_read(span(input), &limits.into(), out)
     })?;
-    let certificate = match optional(input, decoded.issuer)? {
-        Some(issuer_names) => Some(AuthorityCertificate {
-            issuer_names,
-            serial: borrowed_span(input, decoded.serial)?,
-            serial_negative: decoded.serial_negative != 0,
-        }),
-        None => None,
-    };
-    Ok(AuthorityKeyIdentifier {
-        key_identifier: optional(input, decoded.key_identifier)?,
-        certificate,
-    })
+    AuthorityKeyIdentifier::from_native(input, decoded)
 }
 
 /// Encoded GeneralSubtrees contents of a name-constraints extension.
@@ -172,36 +151,11 @@ pub fn policy_constraints(input: &[u8], limits: Limits) -> Result<PolicyConstrai
     })
 }
 
-/// Storage for \`N\` borrowed extension OIDs.
 #[cfg(any(
     tc_capability = "x509-extension-policies",
     tc_capability = "x509-extension-extended-key-usage"
 ))]
-pub struct OidWorkspace<const N: usize> {
-    slots: [MaybeUninit<sys::TC_bytes>; N],
-}
-
-#[cfg(any(
-    tc_capability = "x509-extension-policies",
-    tc_capability = "x509-extension-extended-key-usage"
-))]
-impl<const N: usize> OidWorkspace<N> {
-    pub const fn new() -> Self {
-        Self {
-            slots: [const { MaybeUninit::uninit() }; N],
-        }
-    }
-}
-
-#[cfg(any(
-    tc_capability = "x509-extension-policies",
-    tc_capability = "x509-extension-extended-key-usage"
-))]
-impl<const N: usize> Default for OidWorkspace<N> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+pub use super::OidWorkspace;
 
 /// A validated list of key-purpose identifiers borrowed from the extension.
 #[cfg(tc_capability = "x509-extension-extended-key-usage")]

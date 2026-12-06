@@ -44,6 +44,8 @@ select = [
     "x509-public-key-ed25519",
     "x509-certificate-read",
     "x509-crl-read",
+    "x509-crl-extensions",
+    "x509-ocsp-read",
     "x509-trust-anchor-certificate",
     "x509-trust-anchor-tbs-certificate",
     "x509-trust-anchor-info",

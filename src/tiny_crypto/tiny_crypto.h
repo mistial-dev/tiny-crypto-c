@@ -88,14 +88,14 @@
 #if TC_ENABLE_X509_ANCHOR_CONVERSION
 #include <tiny_crypto/x509_store.h>
 #endif
-#if TC_X509_NEEDS_CRL_READ
+#if TC_X509_NEEDS_CRL_READ || TC_X509_NEEDS_CRL_EXTENSIONS
 #include <tiny_crypto/x509_crl.h>
 #endif
 #if TC_ENABLE_X509_REVOCATION
 #include <tiny_crypto/x509_crl_source.h>
 #include <tiny_crypto/x509_revocation.h>
 #endif
-#if TC_ENABLE_X509_OCSP
+#if TC_X509_NEEDS_OCSP_PARSE
 #include <tiny_crypto/x509_ocsp.h>
 #endif
 #if TC_ENABLE_PIV_OIDS

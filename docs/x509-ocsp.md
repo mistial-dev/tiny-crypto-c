@@ -4,9 +4,27 @@
 
 # X.509 OCSP
 
-Include `<tiny_crypto/x509_ocsp.h>` and enable `TINY_CRYPTO_ENABLE_X509_OCSP`. OCSP requires
-`TINY_CRYPTO_ENABLE_X509_PATH` and SHA-1, because a byKey ResponderID is always a SHA-1 key hash
-(RFC 6960 section 4.2.1).
+Include `<tiny_crypto/x509_ocsp.h>` to read a response or use the request and verification APIs.
+
+## Read a response
+
+Enable `TINY_CRYPTO_ENABLE_X509_OCSP_READ` with DER and TLV to parse a complete response without
+hash or path providers. This switch follows `TINY_CRYPTO_ENABLE_X509_OCSP` by default. In Rust,
+select `x509-ocsp-read` in the application manifest and call
+`x509::ocsp::read_response`. Allow one frame per constructed nesting level and pass a nonzero
+record limit and remaining work budget.
+
+The reader checks the OCSPResponse, BasicOCSPResponse, and SingleResponse syntax. The result
+borrows the signed bytes, signature, responder identifier, and encoded response, certificate, and
+extension collections. Unsuccessful responses return the responder's error code and carry no
+certificate status. Check the certificate and extension schemas, signature, responder authorization,
+certificate match, and freshness before using a response to decide revocation.
+
+## Encode a request and verify a response
+
+Enable `TINY_CRYPTO_ENABLE_X509_OCSP` for the request encoder and verifier. They require
+`TINY_CRYPTO_ENABLE_X509_PATH` and SHA-1. A byKey ResponderID holds a SHA-1 key hash (RFC 6960
+section 4.2.1).
 
 The module handles one certificate at a time:
 

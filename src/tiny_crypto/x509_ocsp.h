@@ -3,9 +3,9 @@
 /* OCSP request encoding and response verification for one certificate,
  * including stapled responses and delegated responders.
  * Standards: RFC 6960 sections 4.1 and 4.2, RFC 9654 for nonces.
- * Configuration: TC_ENABLE_X509_OCSP, which requires X.509 path support and
- * SHA-1. A byKey ResponderID is always a SHA-1 key hash (RFC 6960 section
- * 4.2.1).
+ * Configuration: TC_ENABLE_X509_OCSP_READ for parsing. Request encoding and
+ * response verification use TC_ENABLE_X509_OCSP, which requires X.509 path
+ * support and SHA-1 for byKey ResponderID (RFC 6960 section 4.2.1).
  * Limitations: status and freshness use the shared revocation model of
  * x509_revocation.h, and TC_X509_path_check_revocation consumes responses
  * for a whole path. Before trusting GOOD, the caller establishes the
@@ -19,6 +19,46 @@
 
 #ifdef __cplusplus
 extern "C" {
+#endif
+
+typedef enum {
+  TC_X509_OCSP_SUCCESSFUL = 0,
+  TC_X509_OCSP_MALFORMED_REQUEST = 1,
+  TC_X509_OCSP_INTERNAL_ERROR = 2,
+  TC_X509_OCSP_TRY_LATER = 3,
+  TC_X509_OCSP_SIG_REQUIRED = 5,
+  TC_X509_OCSP_UNAUTHORIZED = 6
+} TC_X509_ocsp_response_code;
+
+#if TC_ENABLE_X509_OCSP_READ
+typedef struct {
+  TC_X509_ocsp_response_code code;
+  /* The remaining fields are present only for SUCCESSFUL. Spans borrow the input. */
+  TC_bytes signed_bytes, signature;
+  TC_DER_algorithm signature_algorithm;
+  TC_X509_time produced_at;
+  /* A complete DER Name or the 20-byte key hash. */
+  TC_bytes responder;
+  int responder_by_key;
+  /* Complete SEQUENCE encodings. certificates and extensions are optional. */
+  TC_bytes responses, certificates, extensions;
+  size_t response_count;
+} TC_X509_ocsp_response;
+
+/* Read one complete DER OCSPResponse (RFC 6960 section 4.2.1). Check the
+ * BasicOCSPResponse and SingleResponse syntax. Retain certificate and
+ * extension collections for the caller. The reader does not check their
+ * schemas, signatures, issuer or CertID matches, or freshness.
+ * Error responses carry only code. UNSUPPORTED for another response type or
+ * version, INVALID for malformed syntax, and LIMIT for exhausted limits,
+ * frames, response count or work. A zero max_responses returns ARGUMENT. All
+ * writable storage must be disjoint from the inputs and from each other.
+ * Work charges ten units for the storage check, then the bytes of the outer
+ * and BasicOCSPResponse trees. Frames and work may change on failure. out
+ * changes only on OK. */
+TC_TLV_result TC_X509_ocsp_response_read(TC_bytes encoded, const TC_TLV_limits* limits,
+                                         TC_TLV_frames frames, size_t max_responses, size_t* work,
+                                         TC_X509_ocsp_response* out);
 #endif
 
 typedef struct {

@@ -657,6 +657,14 @@ switches = ["TC_ENABLE_X509_SIGNATURE"]
 cargo = false
 switches = ["TC_ENABLE_X509_CRL_READ", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
+[capabilities.x509-crl-extensions]
+cargo = false
+switches = ["TC_ENABLE_X509_CRL_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-ocsp-read]
+cargo = false
+switches = ["TC_ENABLE_X509_OCSP_READ", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
 [capabilities.x509-time-check]
 cargo = false
 switches = ["TC_ENABLE_X509_TIME"]

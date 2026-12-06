@@ -3,7 +3,7 @@
  *
  * Sorting and duplicate detection over borrowed spans. */
 #include <tiny_crypto/common.h>
-#if TC_X509_NEEDS_CERTIFICATE
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_EXTENSIONS
 #include "pki_spans_internal.h"
 
 static TC_TLV_result tc_pki_span_sift(TC_bytes* values, size_t count, size_t root, size_t* work)

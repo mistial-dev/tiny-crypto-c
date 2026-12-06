@@ -7,7 +7,7 @@
 #include "pki_tree_internal.h"
 #include "pki_spans_internal.h"
 
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_EXTENSIONS
 static inline TC_TLV_result tc_pki_extensions_init(TC_TLV_reader* reader,
                                                    const TC_X509_certificate* certificate,
                                                    const TC_TLV_limits* limits, size_t* work)

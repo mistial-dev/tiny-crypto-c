@@ -6,7 +6,7 @@
 #include <tiny_crypto/common.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_X509_NEEDS_CRL_READ
+#if TC_X509_NEEDS_CRL_READ || TC_X509_NEEDS_CRL_EXTENSIONS
 #include "x509_crl_internal.h"
 #include "x509_time_internal.h"
 #include "pki_extensions_internal.h"
@@ -65,6 +65,7 @@ TC_TLV_result tc_x509_crl_content_equal(const TC_X509_crl* left, const TC_X509_c
 }
 #endif
 
+#if TC_X509_NEEDS_CRL_READ
 TC_TLV_result TC_X509_crl_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_frames frames,
                                size_t* work, TC_X509_crl* out)
 {
@@ -74,8 +75,9 @@ TC_TLV_result TC_X509_crl_read(TC_bytes encoded, const TC_TLV_limits* limits, TC
   const tc_pki_tree_workspace tree = {frames.data, frames.capacity, work};
   return tc_x509_crl_read(encoded, limits, &tree, out);
 }
+#endif
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_EXTENSIONS
 TC_TLV_result TC_X509_crl_extensions_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                           const TC_X509_workspace* workspace, size_t* work,
                                           TC_X509_crl_extensions* out)
@@ -88,7 +90,9 @@ TC_TLV_result TC_X509_crl_extensions_read(TC_bytes encoded, const TC_TLV_limits*
   return tc_x509_crl_extension_info_read(encoded, limits, &tree, workspace->extension_oids,
                                          workspace->extension_capacity, out);
 }
+#endif
 
+#if TC_ENABLE_X509_REVOCATION
 TC_TLV_result tc_x509_crl_record_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                       const tc_pki_tree_workspace* tree, TC_bytes* oids,
                                       size_t oid_capacity, TC_X509_crl_record* record)
@@ -149,6 +153,7 @@ TC_TLV_result TC_X509_crl_index_init(const TC_bytes* encoded, size_t count,
 }
 #endif
 
+#if TC_X509_NEEDS_CRL_READ
 TC_TLV_result tc_x509_crl_entries_init(TC_bytes encoded, const TC_TLV_limits* limits,
                                        const tc_pki_tree_workspace* tree, TC_TLV_reader* out)
 {
@@ -337,4 +342,5 @@ TC_TLV_result tc_x509_crl_read(TC_bytes input, const TC_TLV_limits* limits,
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 #endif

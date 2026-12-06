@@ -290,9 +290,9 @@
 #define TC_X509_NAME_SELECTED(op)                                                                  \
   (TC_ENABLE_X509 || (TC_ENABLE_X509_NAMES && (TC_X509_NAME_OPERATIONS & TC_X509_NAME_OP_##op)))
 #define TC_X509_NEEDS_GENERAL_READER                                                               \
-  (TC_X509_NEEDS_CERTIFICATE || TC_X509_NAME_SELECTED(GENERAL_READ) ||                             \
-   TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ) || TC_X509_NAME_SELECTED(SUBTREE_READ) ||          \
-   TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK))
+  (TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_EXTENSIONS ||                                    \
+   TC_X509_NAME_SELECTED(GENERAL_READ) || TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ) ||          \
+   TC_X509_NAME_SELECTED(SUBTREE_READ) || TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK))
 #define TC_X509_NAME_NEEDS_MATCH                                                                   \
   (TC_X509_NAME_SELECTED(GENERAL_WITHIN) || TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK))
 #define TC_X509_NAME_NEEDS_COMPARE                                                                 \
@@ -765,9 +765,29 @@
 #error "CRL parsing requires DER and TLV"
 #endif
 #define TC_X509_NEEDS_CRL_READ (TC_ENABLE_X509_CRL_READ || TC_ENABLE_X509_REVOCATION)
+#ifndef TC_ENABLE_X509_CRL_EXTENSIONS
+#define TC_ENABLE_X509_CRL_EXTENSIONS TC_ENABLE_X509_REVOCATION
+#endif
+#if TC_ENABLE_X509_CRL_EXTENSIONS != 0 && TC_ENABLE_X509_CRL_EXTENSIONS != 1
+#error "TC_ENABLE_X509_CRL_EXTENSIONS must be 0 or 1"
+#endif
+#if TC_ENABLE_X509_CRL_EXTENSIONS && (!TC_ENABLE_DER || !TC_ENABLE_TLV)
+#error "CRL extension parsing requires DER and TLV"
+#endif
+#define TC_X509_NEEDS_CRL_EXTENSIONS (TC_ENABLE_X509_CRL_EXTENSIONS || TC_ENABLE_X509_REVOCATION)
 #ifndef TC_ENABLE_X509_OCSP
 #define TC_ENABLE_X509_OCSP TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_ENABLE_X509_OCSP_READ
+#define TC_ENABLE_X509_OCSP_READ TC_ENABLE_X509_OCSP
+#endif
+#if TC_ENABLE_X509_OCSP_READ != 0 && TC_ENABLE_X509_OCSP_READ != 1
+#error "TC_ENABLE_X509_OCSP_READ must be 0 or 1"
+#endif
+#if TC_ENABLE_X509_OCSP_READ && (!TC_ENABLE_DER || !TC_ENABLE_TLV)
+#error "OCSP response parsing requires DER and TLV"
+#endif
+#define TC_X509_NEEDS_OCSP_PARSE (TC_ENABLE_X509_OCSP || TC_ENABLE_X509_OCSP_READ)
 #ifndef TC_ENABLE_CMS
 #define TC_ENABLE_CMS TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
@@ -784,7 +804,8 @@
 #define TC_CMS_NEEDS_SIGNED_DATA                                                                   \
   (TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNED_DATA_DER || TC_ENABLE_CMS_SIGNED_DATA_BER)
 #define TC_X509_NEEDS_TREE_NAME                                                                    \
-  (TC_ENABLE_X509 || TC_CMS_NEEDS_SIGNED_DATA || TC_X509_NEEDS_CRL_READ)
+  (TC_ENABLE_X509 || TC_CMS_NEEDS_SIGNED_DATA || TC_X509_NEEDS_CRL_READ ||                         \
+   TC_X509_NEEDS_CRL_EXTENSIONS)
 #if TC_CMS_NEEDS_SIGNED_DATA && !TC_ENABLE_DER
 #error "CMS SignedData parsing requires DER helpers"
 #endif
