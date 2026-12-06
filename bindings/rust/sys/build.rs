@@ -925,7 +925,8 @@ enum tc_rust_piv_vci_sizes { TC_RUST_PIV_VCI_DISCOVERY_RESPONSE = TC_PIV_DISCOVE
 #include <x509_store_internal.h>
 #endif
 #if TC_ENABLE_X509_REVOCATION_COVERAGE
-#include <x509_revocation_internal.h>
+#include <x509_revocation_coverage_internal.h>
+#include <x509_search_budget_internal.h>
 #endif
 #if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
 enum tc_rust_x509_sizes {
