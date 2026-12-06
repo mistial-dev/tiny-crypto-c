@@ -7,13 +7,40 @@
 #include "der_bits_internal.h"
 #include "internal.h"
 
-/* Each output object is non-NULL and disjoint from the input, since writing
- * it would change the bytes that returned spans borrow. */
-static int output_separate(TC_bytes encoded, const void* out, size_t size)
-{
-  return out && tc_internal_ranges_disjoint(out, size, encoded.data, encoded.length);
-}
-#define OUTPUT_SEPARATE(encoded, out) output_separate((encoded), (out), sizeof *(out))
+/* Keep transitive readers private when only the enclosing format is selected. */
+#define NEED_RSA_PRIVATE (TC_DER_SELECTED(RSA_PRIVATE) || TC_DER_NEEDS_RSA_KEY)
+#define NEED_RSA_PUBLIC (TC_DER_SELECTED(RSA_PUBLIC) || TC_DER_NEEDS_RSA_KEY || TC_ENABLE_X509)
+#define NEED_SIGNATURE (TC_DER_SELECTED(ECDSA_SIGNATURE) || TC_ENABLE_X509 || TC_ENABLE_PIV_CVC)
+#define NEED_PRIVATE_INFO (TC_DER_SELECTED(PRIVATE_KEY_INFO) || TC_DER_NEEDS_RSA_KEY)
+#define NEED_PUBLIC_INFO                                                                           \
+  (TC_DER_SELECTED(SUBJECT_PUBLIC_KEY) || TC_ENABLE_X509 || TC_ENABLE_PIV_CVC)
+#define NEED_ALGORITHM                                                                             \
+  (TC_DER_SELECTED(ALGORITHM_IDENTIFIER) || NEED_PRIVATE_INFO || NEED_PUBLIC_INFO ||               \
+   TC_DER_NEEDS_PKI_KEY)
+#define NEED_POSITIVE_PAIR (NEED_RSA_PUBLIC || NEED_SIGNATURE)
+#define NEED_PAIR (NEED_POSITIVE_PAIR || NEED_ALGORITHM || NEED_PUBLIC_INFO)
+#define NEED_FIELDS (NEED_PAIR || NEED_RSA_PRIVATE || NEED_PRIVATE_INFO)
+#define NEED_SEQUENCE (TC_DER_SELECTED(SEQUENCE) || NEED_FIELDS || TC_DER_NEEDS_PKI_KEY)
+#define NEED_POSITIVE                                                                              \
+  (TC_DER_SELECTED(POSITIVE_INTEGER) || NEED_POSITIVE_PAIR || NEED_RSA_PRIVATE || TC_ENABLE_X509)
+#define NEED_INTEGER (TC_DER_SELECTED(INTEGER) || NEED_POSITIVE || TC_DER_NEEDS_PKI_KEY)
+#define NEED_UINT32                                                                                \
+  (TC_DER_SELECTED(UINT32) || NEED_RSA_PRIVATE || NEED_PRIVATE_INFO || TC_ENABLE_X509)
+#define NEED_UINT32_CONTENTS                                                                       \
+  (TC_DER_SELECTED(UINT32_CONTENTS) || NEED_UINT32 || TC_DER_NEEDS_PKI_TREE)
+#define NEED_INTEGER_CONTENTS                                                                      \
+  (TC_DER_SELECTED(INTEGER_CONTENTS) || NEED_INTEGER || NEED_UINT32_CONTENTS || TC_ENABLE_X509)
+#define NEED_BITS (TC_DER_SELECTED(BIT_STRING) || NEED_PUBLIC_INFO || TC_ENABLE_X509)
+#define NEED_OID (TC_DER_SELECTED(OID) || NEED_ALGORITHM || TC_ENABLE_X509)
+#define NEED_OID_CONTENTS                                                                          \
+  (TC_DER_SELECTED(OID_CONTENTS) || NEED_OID || TC_DER_NEEDS_PKI_TREE || TC_ENABLE_EAC_CVC ||      \
+   TC_ENABLE_PIV_CVC)
+#define NEED_BOOLEAN (TC_DER_SELECTED(BOOLEAN) || TC_ENABLE_X509)
+#define NEED_NULL (TC_DER_SELECTED(NULL) || TC_DER_NEEDS_PKI_KEY || TC_ENABLE_PIV_CVC)
+
+/* A write must leave the borrowed encoding intact. */
+#define OUTPUT_SEPARATE(encoded, out)                                                              \
+  ((out) && tc_internal_ranges_disjoint((out), sizeof *(out), (encoded).data, (encoded).length))
 
 /* Two outputs of one reader are each separate from the input and disjoint
  * from each other. */
@@ -21,6 +48,8 @@ static int output_separate(TC_bytes encoded, const void* out, size_t size)
   (OUTPUT_SEPARATE(encoded, first) && OUTPUT_SEPARATE(encoded, second) &&                          \
    tc_internal_ranges_disjoint((first), sizeof *(first), (second), sizeof *(second)))
 
+#if NEED_INTEGER || NEED_UINT32 || NEED_BITS || NEED_OID || NEED_BOOLEAN || NEED_NULL ||           \
+    NEED_SEQUENCE || NEED_PRIVATE_INFO || TC_DER_SELECTED(SET)
 static TC_TLV_result value(TC_bytes encoded, uint8_t tag, TC_bytes* out)
 {
   TC_TLV_limits limits = {SIZE_MAX, SIZE_MAX, 1, 1};
@@ -38,7 +67,9 @@ static TC_TLV_result value(TC_bytes encoded, uint8_t tag, TC_bytes* out)
   *out = e.value;
   return TC_TLV_OK;
 }
+#endif
 
+#if NEED_INTEGER_CONTENTS
 TC_TLV_result tc_der_integer_contents(TC_bytes contents)
 {
   const uint8_t* data = contents.data;
@@ -51,7 +82,9 @@ TC_TLV_result tc_der_integer_contents(TC_bytes contents)
     return TC_TLV_INVALID;
   return TC_TLV_OK;
 }
+#endif
 
+#if NEED_INTEGER
 TC_TLV_result tc_der_integer(TC_bytes encoded, TC_bytes* out, int* negative)
 {
   TC_bytes v;
@@ -70,7 +103,9 @@ TC_TLV_result tc_der_integer(TC_bytes encoded, TC_bytes* out, int* negative)
   *out = v;
   return TC_TLV_OK;
 }
+#endif
 
+#if NEED_UINT32
 TC_TLV_result tc_der_uint32(TC_bytes encoded, uint32_t* out)
 {
   TC_bytes v;
@@ -80,7 +115,9 @@ TC_TLV_result tc_der_uint32(TC_bytes encoded, uint32_t* out)
   result = value(encoded, 2, &v);
   return result == TC_TLV_OK ? tc_der_uint32_contents(v, out) : result;
 }
+#endif
 
+#if NEED_UINT32_CONTENTS
 TC_TLV_result tc_der_uint32_contents(TC_bytes contents, uint32_t* out)
 {
   size_t i;
@@ -101,7 +138,9 @@ TC_TLV_result tc_der_uint32_contents(TC_bytes contents, uint32_t* out)
   *out = n;
   return TC_TLV_OK;
 }
+#endif
 
+#if NEED_BITS
 TC_TLV_result tc_der_bit_string(TC_bytes encoded, TC_bytes* out, unsigned* unused)
 {
   TC_bytes v;
@@ -110,7 +149,9 @@ TC_TLV_result tc_der_bit_string(TC_bytes encoded, TC_bytes* out, unsigned* unuse
   TC_TLV_result result = value(encoded, 3, &v);
   return result == TC_TLV_OK ? tc_der_bit_string_contents(v, out, unused) : result;
 }
+#endif
 
+#if NEED_OID
 TC_TLV_result tc_der_oid(TC_bytes encoded, TC_bytes* out)
 {
   TC_bytes v;
@@ -126,7 +167,9 @@ TC_TLV_result tc_der_oid(TC_bytes encoded, TC_bytes* out)
   *out = v;
   return TC_TLV_OK;
 }
+#endif
 
+#if NEED_OID_CONTENTS
 TC_TLV_result tc_der_oid_contents(TC_bytes contents)
 {
   const uint8_t* data = contents.data;
@@ -148,7 +191,9 @@ TC_TLV_result tc_der_oid_contents(TC_bytes contents)
     return TC_TLV_INVALID;
   return TC_TLV_OK;
 }
+#endif
 
+#if NEED_BOOLEAN
 TC_TLV_result tc_der_boolean(TC_bytes encoded, int* out)
 {
   TC_bytes v;
@@ -163,22 +208,30 @@ TC_TLV_result tc_der_boolean(TC_bytes encoded, int* out)
   *out = v.data[0] != 0;
   return TC_TLV_OK;
 }
+#endif
 
+#if NEED_NULL
 TC_TLV_result tc_der_null(TC_bytes encoded)
 {
   TC_bytes v;
   TC_TLV_result result = value(encoded, 5, &v);
   return result != TC_TLV_OK ? result : v.length ? TC_TLV_INVALID : TC_TLV_OK;
 }
+#endif
+#if NEED_SEQUENCE
 TC_TLV_result tc_der_sequence(TC_bytes encoded, TC_bytes* out)
 {
   return OUTPUT_SEPARATE(encoded, out) ? value(encoded, 0x30, out) : TC_TLV_ARGUMENT;
 }
+#endif
+#if TC_DER_OPERATIONS & TC_DER_OP_SET
 TC_TLV_result TC_DER_set(TC_bytes encoded, TC_bytes* out)
 {
   return OUTPUT_SEPARATE(encoded, out) ? value(encoded, 0x31, out) : TC_TLV_ARGUMENT;
 }
+#endif
 
+#if NEED_FIELDS
 static TC_TLV_result sequence_fields(TC_bytes encoded, TC_bytes* fields, size_t minimum,
                                      size_t maximum)
 {
@@ -206,12 +259,16 @@ static TC_TLV_result sequence_fields(TC_bytes encoded, TC_bytes* fields, size_t 
   }
   return tc_tlv_next(&reader, &element) == TC_TLV_END ? TC_TLV_OK : TC_TLV_INVALID;
 }
+#endif
 
+#if NEED_PAIR
 static TC_TLV_result pair(TC_bytes encoded, TC_bytes fields[2], int optional_second)
 {
   return sequence_fields(encoded, fields, optional_second ? 1 : 2, 2);
 }
+#endif
 
+#if NEED_ALGORITHM
 TC_TLV_result tc_der_algorithm_identifier(TC_bytes encoded, TC_DER_algorithm* out)
 {
   TC_bytes fields[2];
@@ -229,7 +286,9 @@ TC_TLV_result tc_der_algorithm_identifier(TC_bytes encoded, TC_DER_algorithm* ou
   *out = algorithm;
   return TC_TLV_OK;
 }
+#endif
 
+#if NEED_POSITIVE
 TC_TLV_result tc_der_positive_integer(TC_bytes encoded, TC_bytes* out)
 {
   TC_bytes integer;
@@ -248,7 +307,9 @@ TC_TLV_result tc_der_positive_integer(TC_bytes encoded, TC_bytes* out)
   *out = integer;
   return TC_TLV_OK;
 }
+#endif
 
+#if NEED_POSITIVE_PAIR
 static TC_TLV_result positive_integer_pair(TC_bytes encoded, TC_bytes* first, TC_bytes* second)
 {
   TC_bytes fields[2];
@@ -260,7 +321,9 @@ static TC_TLV_result positive_integer_pair(TC_bytes encoded, TC_bytes* first, TC
     return result;
   return tc_der_positive_integer(fields[1], second);
 }
+#endif
 
+#if NEED_RSA_PUBLIC
 TC_TLV_result tc_der_rsa_public(TC_bytes encoded, TC_DER_rsa_public_key* out)
 {
   TC_DER_rsa_public_key key;
@@ -272,9 +335,11 @@ TC_TLV_result tc_der_rsa_public(TC_bytes encoded, TC_DER_rsa_public_key* out)
   *out = key;
   return TC_TLV_OK;
 }
+#endif
 
 /* RFC 8017 appendix A.1.2 RSAPrivateKey. Version 1 (multi-prime, with an
  * optional otherPrimeInfos tenth field) is UNSUPPORTED. */
+#if NEED_RSA_PRIVATE
 TC_TLV_result tc_der_rsa_private(TC_bytes encoded, TC_DER_rsa_private_key* out)
 {
   enum { TWO_PRIME = 0, MULTI_PRIME = 1 };
@@ -307,7 +372,9 @@ TC_TLV_result tc_der_rsa_private(TC_bytes encoded, TC_DER_rsa_private_key* out)
   *out = key;
   return TC_TLV_OK;
 }
+#endif
 
+#if NEED_PUBLIC_INFO
 TC_TLV_result tc_der_subject_public_key(TC_bytes encoded, TC_DER_public_key* out)
 {
   TC_bytes fields[2];
@@ -330,7 +397,9 @@ TC_TLV_result tc_der_subject_public_key(TC_bytes encoded, TC_DER_public_key* out
   *out = key;
   return TC_TLV_OK;
 }
+#endif
 
+#if NEED_PRIVATE_INFO
 TC_TLV_result tc_der_private_key_info(TC_bytes encoded, TC_DER_private_key* out)
 {
   enum {
@@ -396,7 +465,9 @@ TC_TLV_result tc_der_private_key_info(TC_bytes encoded, TC_DER_private_key* out)
   *out = key;
   return TC_TLV_OK;
 }
+#endif
 
+#if NEED_SIGNATURE
 TC_TLV_result tc_der_ecdsa_signature(TC_bytes encoded, TC_DER_signature_pair* out)
 {
   TC_DER_signature_pair signature;
@@ -408,89 +479,124 @@ TC_TLV_result tc_der_ecdsa_signature(TC_bytes encoded, TC_DER_signature_pair* ou
   *out = signature;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_INTEGER
 TC_TLV_result TC_DER_integer(TC_bytes encoded, TC_bytes* twos_complement, int* negative)
 {
   return tc_der_integer(encoded, twos_complement, negative);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_POSITIVE_INTEGER
 TC_TLV_result TC_DER_positive_integer(TC_bytes encoded, TC_bytes* magnitude)
 {
   return tc_der_positive_integer(encoded, magnitude);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_INTEGER_CONTENTS
 TC_TLV_result TC_DER_integer_contents(TC_bytes contents)
 {
   return tc_der_integer_contents(contents);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_UINT32
 TC_TLV_result TC_DER_uint32(TC_bytes encoded, uint32_t* out)
 {
   return tc_der_uint32(encoded, out);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_UINT32_CONTENTS
 TC_TLV_result TC_DER_uint32_contents(TC_bytes contents, uint32_t* out)
 {
   return tc_der_uint32_contents(contents, out);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_BIT_STRING
 TC_TLV_result TC_DER_bit_string(TC_bytes encoded, TC_bytes* bits, unsigned* unused)
 {
   return tc_der_bit_string(encoded, bits, unused);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_OID
 TC_TLV_result TC_DER_oid(TC_bytes encoded, TC_bytes* oid)
 {
   return tc_der_oid(encoded, oid);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_OID_CONTENTS
 TC_TLV_result TC_DER_oid_contents(TC_bytes contents)
 {
   return tc_der_oid_contents(contents);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_BOOLEAN
 TC_TLV_result TC_DER_boolean(TC_bytes encoded, int* out)
 {
   return tc_der_boolean(encoded, out);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_NULL
 TC_TLV_result TC_DER_null(TC_bytes encoded)
 {
   return tc_der_null(encoded);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_SEQUENCE
 TC_TLV_result TC_DER_sequence(TC_bytes encoded, TC_bytes* contents)
 {
   return tc_der_sequence(encoded, contents);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_ALGORITHM_IDENTIFIER
 TC_TLV_result TC_DER_algorithm_identifier(TC_bytes encoded, TC_DER_algorithm* out)
 {
   return tc_der_algorithm_identifier(encoded, out);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_SUBJECT_PUBLIC_KEY
 TC_TLV_result TC_DER_subject_public_key(TC_bytes encoded, TC_DER_public_key* out)
 {
   return tc_der_subject_public_key(encoded, out);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_PRIVATE_KEY_INFO
 TC_TLV_result TC_DER_private_key_info(TC_bytes encoded, TC_DER_private_key* out)
 {
   return tc_der_private_key_info(encoded, out);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_RSA_PUBLIC
 TC_TLV_result TC_DER_rsa_public(TC_bytes encoded, TC_DER_rsa_public_key* out)
 {
   return tc_der_rsa_public(encoded, out);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_RSA_PRIVATE
 TC_TLV_result TC_DER_rsa_private(TC_bytes encoded, TC_DER_rsa_private_key* out)
 {
   return tc_der_rsa_private(encoded, out);
 }
+#endif
 
+#if TC_DER_OPERATIONS & TC_DER_OP_ECDSA_SIGNATURE
 TC_TLV_result TC_DER_ecdsa_signature(TC_bytes encoded, TC_DER_signature_pair* out)
 {
   return tc_der_ecdsa_signature(encoded, out);
 }
+#endif
 #endif

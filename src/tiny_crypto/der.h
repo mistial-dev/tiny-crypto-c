@@ -5,7 +5,7 @@
  * PKCS #8 and ECDSA-Sig-Value structures.
  * Standards: ITU-T X.690 (02/2021) clauses 8 and 10-11, RFC 5280, RFC 8017,
  * RFC 5958, RFC 3279.
- * Configuration: TC_ENABLE_DER, which requires TC_ENABLE_TLV.
+ * Configuration: TC_ENABLE_DER, TC_DER_OPERATIONS. DER requires TC_ENABLE_TLV.
  * Limitations: readers check encodings. Schema, key and signature
  * validation are separate steps. No encoders.
  * Contracts: docs/api.md. Guide: docs/der.md. */
@@ -38,44 +38,66 @@ extern "C" {
  * Outputs are unchanged on every failure. END and MORE are never returned.
  * The guide lists the X.690 clause behind each rule. */
 
-#if TC_ENABLE_DER
 /* INTEGER as its two's-complement contents (X.690 sections 8.3.2 and 10.1).
  * A needed sign octet stays in the span, so signed data stays byte-exact.
  * *negative is 1 for a negative value, otherwise 0. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_INTEGER)
 TC_TLV_result TC_DER_integer(TC_bytes encoded, TC_bytes* twos_complement, int* negative);
+#endif
 /* Strictly positive INTEGER as a borrowed unsigned magnitude without the sign
  * octet. Zero and negative values return INVALID. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_POSITIVE_INTEGER)
 TC_TLV_result TC_DER_positive_integer(TC_bytes encoded, TC_bytes* magnitude);
+#endif
 /* Check IMPLICIT INTEGER contents (X.690 section 8.3.2) of any width or sign.
  * Empty contents and a redundant leading octet return INVALID. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_INTEGER_CONTENTS)
 TC_TLV_result TC_DER_integer_contents(TC_bytes contents);
+#endif
 /* Nonnegative INTEGER that fits a uint32_t. Negative values return INVALID and
  * values above UINT32_MAX return LIMIT. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_UINT32)
 TC_TLV_result TC_DER_uint32(TC_bytes encoded, uint32_t* out);
+#endif
 /* Contents-only form of TC_DER_uint32 for an IMPLICIT-tagged INTEGER, with
  * the same minimality, sign and LIMIT rules. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_UINT32_CONTENTS)
 TC_TLV_result TC_DER_uint32_contents(TC_bytes contents, uint32_t* out);
+#endif
 /* BIT STRING payload after the initial octet, and its unused-bit count. The
  * count is 0..7, 0 for an empty payload, and the unused bits must be zero
  * (X.690 sections 8.6.2 and 11.2). Both outputs change together. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_BIT_STRING)
 TC_TLV_result TC_DER_bit_string(TC_bytes encoded, TC_bytes* bits, unsigned* unused);
+#endif
 /* OBJECT IDENTIFIER contents with minimal base-128 subidentifiers (X.690
  * section 8.19.2). The contents remain encoded, so arcs of any size need no
  * integer conversion. Compare OIDs as byte spans. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_OID)
 TC_TLV_result TC_DER_oid(TC_bytes encoded, TC_bytes* oid);
+#endif
 /* Contents-only form of TC_DER_oid for an IMPLICIT-tagged OBJECT IDENTIFIER.
  * Empty contents return INVALID. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_OID_CONTENTS)
 TC_TLV_result TC_DER_oid_contents(TC_bytes contents);
+#endif
 /* BOOLEAN with one contents octet, 00 or FF (X.690 section 11.1). *out is 0
  * or 1. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_BOOLEAN)
 TC_TLV_result TC_DER_boolean(TC_bytes encoded, int* out);
+#endif
 /* NULL with empty contents (X.690 section 8.8.2). Has no output, so ARGUMENT
  * reports only a NULL span with a length. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_NULL)
 TC_TLV_result TC_DER_null(TC_bytes encoded);
+#endif
 /* SEQUENCE (tag 30) or SET (tag 31) contents octets, unparsed. The caller
  * reads the members and checks SET OF ordering (X.690 section 11.6) and
  * DEFAULT rules (section 11.5). */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_SEQUENCE)
 TC_TLV_result TC_DER_sequence(TC_bytes encoded, TC_bytes* contents);
+#endif
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_SET)
 TC_TLV_result TC_DER_set(TC_bytes encoded, TC_bytes* contents);
 #endif
 
@@ -84,19 +106,19 @@ typedef struct {
   /* Complete parameter encoding, or {NULL, 0} when absent. */
   TC_bytes parameters;
 } TC_DER_algorithm;
-#if TC_ENABLE_DER
 /* AlgorithmIdentifier (RFC 5280 section 4.1.1.2): an OID and at most one
  * parameters element, returned with its tag and length. Parameter rules
  * depend on the OID and are checked by the caller. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_ALGORITHM_IDENTIFIER)
 TC_TLV_result TC_DER_algorithm_identifier(TC_bytes encoded, TC_DER_algorithm* out);
 #endif
 typedef struct {
   TC_DER_algorithm algorithm;
   TC_bytes key;
 } TC_DER_public_key;
-#if TC_ENABLE_DER
 /* SubjectPublicKeyInfo (RFC 5280 section 4.1.2.7). key is the BIT STRING
  * payload, which must be nonempty with no unused bits. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_SUBJECT_PUBLIC_KEY)
 TC_TLV_result TC_DER_subject_public_key(TC_bytes encoded, TC_DER_public_key* out);
 #endif
 
@@ -109,13 +131,13 @@ typedef struct {
   TC_bytes public_key;
   unsigned public_key_unused;
 } TC_DER_private_key;
-#if TC_ENABLE_DER
 /* PKCS #8 PrivateKeyInfo or OneAsymmetricKey (RFC 5958 section 2). Version 0
  * must omit publicKey and version 1 must carry it, otherwise the result is
  * INVALID. Later versions return UNSUPPORTED. key is the privateKey OCTET
  * STRING contents. All spans borrow the input, which holds secret key
  * material. Callers validate algorithm parameters, key contents,
  * public/private consistency and attribute schemas. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_PRIVATE_KEY_INFO)
 TC_TLV_result TC_DER_private_key_info(TC_bytes encoded, TC_DER_private_key* out);
 #endif
 
@@ -125,26 +147,28 @@ typedef struct {
 typedef struct {
   TC_bytes modulus, exponent;
 } TC_DER_rsa_public_key;
-#if TC_ENABLE_DER
 /* PKCS #1 RSAPublicKey (RFC 8017 appendix A.1.1) as positive, borrowed
  * magnitudes. Zero or negative components return INVALID. Validate modulus
  * and exponent constraints before cryptographic use. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_RSA_PUBLIC)
 TC_TLV_result TC_DER_rsa_public(TC_bytes encoded, TC_DER_rsa_public_key* out);
 #endif
 typedef struct {
   TC_bytes modulus, public_exponent, private_exponent;
   TC_bytes prime1, prime2, exponent1, exponent2, coefficient;
 } TC_DER_rsa_private_key;
-#if TC_ENABLE_DER
 /* PKCS #1 two-prime RSAPrivateKey (RFC 8017 appendix A.1.2) as eight
  * positive, borrowed magnitudes. Version 1 (multi-prime) returns
  * UNSUPPORTED. Any other version, a zero or negative component or
  * otherPrimeInfos under version 0 returns INVALID. Validate key mathematics
  * with TC_RSA_validate_private_key before use. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_RSA_PRIVATE)
 TC_TLV_result TC_DER_rsa_private(TC_bytes encoded, TC_DER_rsa_private_key* out);
+#endif
 /* ECDSA-Sig-Value (RFC 3279 section 2.2.3) as positive magnitudes with any
  * sign octet removed. Zero or negative r or s returns INVALID. The caller
  * checks r and s against the signing key's group order. */
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_ECDSA_SIGNATURE)
 TC_TLV_result TC_DER_ecdsa_signature(TC_bytes encoded, TC_DER_signature_pair* out);
 #endif
 #ifdef __cplusplus

@@ -173,6 +173,35 @@
 #ifndef TC_ENABLE_DER
 #define TC_ENABLE_DER TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+/* Individual DER interfaces. Typed object readers retain their private dependencies. */
+#define TC_DER_OP_INTEGER (1UL << 0)
+#define TC_DER_OP_POSITIVE_INTEGER (1UL << 1)
+#define TC_DER_OP_INTEGER_CONTENTS (1UL << 2)
+#define TC_DER_OP_UINT32 (1UL << 3)
+#define TC_DER_OP_UINT32_CONTENTS (1UL << 4)
+#define TC_DER_OP_BIT_STRING (1UL << 5)
+#define TC_DER_OP_OID (1UL << 6)
+#define TC_DER_OP_OID_CONTENTS (1UL << 7)
+#define TC_DER_OP_BOOLEAN (1UL << 8)
+#define TC_DER_OP_NULL (1UL << 9)
+#define TC_DER_OP_SEQUENCE (1UL << 10)
+#define TC_DER_OP_SET (1UL << 11)
+#define TC_DER_OP_ALGORITHM_IDENTIFIER (1UL << 12)
+#define TC_DER_OP_SUBJECT_PUBLIC_KEY (1UL << 13)
+#define TC_DER_OP_PRIVATE_KEY_INFO (1UL << 14)
+#define TC_DER_OP_RSA_PUBLIC (1UL << 15)
+#define TC_DER_OP_RSA_PRIVATE (1UL << 16)
+#define TC_DER_OP_ECDSA_SIGNATURE (1UL << 17)
+#define TC_DER_OP_RSA_KEY_READ (1UL << 18)
+#define TC_DER_OP_RSA_KEY_SIGNATURE_CHECK (1UL << 19)
+#define TC_DER_OP_ALL ((1UL << 20) - 1)
+#ifndef TC_DER_OPERATIONS
+#define TC_DER_OPERATIONS TC_DER_OP_ALL
+#endif
+#if (TC_DER_OPERATIONS & ~TC_DER_OP_ALL) ||                                                        \
+    (!TC_ENABLE_DER && TC_DER_OPERATIONS && TC_DER_OPERATIONS != TC_DER_OP_ALL)
+#error "Invalid DER operation selection or DER support is disabled"
+#endif
 #ifndef TC_ENABLE_EAC_CVC
 #define TC_ENABLE_EAC_CVC TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif

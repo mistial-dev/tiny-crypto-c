@@ -3,6 +3,12 @@
 #ifndef TC_PKI_KEY_INTERNAL_H_
 #define TC_PKI_KEY_INTERNAL_H_
 #include <tiny_crypto/key.h>
+#include "der_internal.h"
+
+#if TC_ENABLE_DER && TC_DER_NEEDS_RSA_KEY
+/* Load borrowed components and key parameters for import or policy checks. */
+TC_TLV_result tc_pki_rsa_private_read(TC_bytes encoded, TC_KEY_rsa_private_key* out);
+#endif
 
 /* SubjectPublicKeyInfo algorithm OIDs (RFC 3279, RFC 4055, RFC 5480). */
 static inline TC_bytes tc_pki_ec_public_key_oid(void)

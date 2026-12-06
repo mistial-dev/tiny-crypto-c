@@ -5,6 +5,12 @@
 
 #include <tiny_crypto/der.h>
 
+#define TC_DER_SELECTED(op) (TC_DER_OPERATIONS & TC_DER_OP_##op)
+#define TC_DER_NEEDS_RSA_KEY                                                                       \
+  (TC_DER_SELECTED(RSA_KEY_READ) || TC_DER_SELECTED(RSA_KEY_SIGNATURE_CHECK))
+#define TC_DER_NEEDS_PKI_KEY (TC_ENABLE_X509 || TC_DER_NEEDS_RSA_KEY)
+#define TC_DER_NEEDS_PKI_TREE (TC_DER_NEEDS_PKI_KEY || TC_ENABLE_LDS)
+
 /* Typed value readers used by schema parsers and the public DER entry points. */
 TC_TLV_result tc_der_integer(TC_bytes encoded, TC_bytes* twos_complement, int* negative);
 TC_TLV_result tc_der_positive_integer(TC_bytes encoded, TC_bytes* magnitude);

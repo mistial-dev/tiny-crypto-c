@@ -6,7 +6,7 @@
 #include <tiny_crypto/common.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_ENABLE_DER
+#if TC_ENABLE_DER && TC_DER_NEEDS_PKI_TREE
 #include "pki_tree_internal.h"
 
 TC_TLV_result tc_pki_tree_read(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,

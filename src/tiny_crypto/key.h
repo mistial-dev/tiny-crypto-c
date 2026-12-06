@@ -38,7 +38,7 @@ typedef struct {
   TC_key_type type;
 } TC_KEY_rsa_private_key;
 
-#if TC_ENABLE_DER
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_RSA_KEY_READ)
 /* Read a DER PKCS #8 RSA private key (RFC 5958 section 2) holding a PKCS #1
  * RSAPrivateKey (RFC 8017 appendix A.1.2). The algorithm is rsaEncryption
  * with NULL parameters (RFC 3279 section 2.3.1) or id-RSASSA-PSS with
@@ -59,6 +59,9 @@ typedef struct {
  * TC_RSA_validate_private_key and attribute schemas separately. */
 TC_TLV_result TC_KEY_rsa_private_read(TC_bytes encoded, TC_KEY_rsa_private_key* out);
 
+#endif
+
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_RSA_KEY_SIGNATURE_CHECK)
 /* Check that signature may be produced with key, a successfully read and
  * unchanged key. An rsaEncryption key allows PKCS #1 v1.5 and PSS. An
  * id-RSASSA-PSS key allows only PSS. Its parameters, when present, fix the

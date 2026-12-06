@@ -3,7 +3,7 @@
 #include <tiny_crypto/common.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_ENABLE_DER
+#if TC_ENABLE_DER && TC_DER_NEEDS_PKI_TREE
 #include "pki_key_internal.h"
 #include "pki_hash_internal.h"
 #include "pki_tree_internal.h"
@@ -33,6 +33,7 @@ TC_TLV_result tc_pki_hash_algorithm_profile(const TC_DER_algorithm* algorithm,
   return TC_TLV_UNSUPPORTED;
 }
 
+#if TC_DER_NEEDS_PKI_KEY
 static const TC_TLV_limits pss_limits = {SIZE_MAX, SIZE_MAX, 4, 1};
 
 static TC_TLV_result parameter_algorithm(TC_bytes encoded, TC_TLV_profile profile,
@@ -177,7 +178,8 @@ TC_TLV_result tc_pki_rsa_key_algorithm(const TC_DER_algorithm* algorithm, TC_key
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_KEY_rsa_private_read(TC_bytes encoded, TC_KEY_rsa_private_key* out)
+#if TC_DER_NEEDS_RSA_KEY
+TC_TLV_result tc_pki_rsa_private_read(TC_bytes encoded, TC_KEY_rsa_private_key* out)
 {
   TC_KEY_rsa_private_key key;
   /* Writing out over the encoding would change the borrowed key bytes. */
@@ -209,6 +211,16 @@ TC_TLV_result TC_KEY_rsa_private_read(TC_bytes encoded, TC_KEY_rsa_private_key* 
   return TC_TLV_OK;
 }
 
+#endif
+
+#if TC_DER_OPERATIONS & TC_DER_OP_RSA_KEY_READ
+TC_TLV_result TC_KEY_rsa_private_read(TC_bytes encoded, TC_KEY_rsa_private_key* out)
+{
+  return tc_pki_rsa_private_read(encoded, out);
+}
+#endif
+
+#if TC_DER_OPERATIONS & TC_DER_OP_RSA_KEY_SIGNATURE_CHECK
 TC_TLV_result TC_KEY_rsa_private_signature_check(const TC_KEY_rsa_private_key* key,
                                                  const TC_signature_algorithm* signature)
 {
@@ -216,4 +228,6 @@ TC_TLV_result TC_KEY_rsa_private_signature_check(const TC_KEY_rsa_private_key* k
                                             key->container.algorithm.parameters)
              : TC_TLV_ARGUMENT;
 }
+#endif
+#endif
 #endif
