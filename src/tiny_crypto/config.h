@@ -1008,7 +1008,7 @@
    (TC_ENABLE_SHA512 << 4))
 #if TC_LDS_HASH_CHECK_ALGORITHMS != 0 &&                                                           \
     TC_LDS_HASH_CHECK_ALGORITHMS != TC_LDS_HASH_ALL_ENABLED &&                                     \
-    ((TC_LDS_HASH_CHECK_ALGORITHMS & ~TC_LDS_HASH_PROVIDERS) ||                                    \
+    ((TC_LDS_HASH_CHECK_ALGORITHMS & TC_LDS_HASH_PROVIDERS) != TC_LDS_HASH_CHECK_ALGORITHMS ||     \
      !(TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS))
 #error "LDS hash checks require LDS support and the selected digest algorithms"
 #endif

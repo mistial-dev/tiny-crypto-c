@@ -124,9 +124,6 @@ void tc_work_budget_types(TC_work_budget* budget, TC_RSA_execution* rsa, TC_EC_e
   TC_EXPECT_FUNCTION(
       tc_rsa_mgf1_xor, TC_RSA_result,
       (TC_hash_algorithm, TC_bytes, uint8_t*, size_t, uint8_t*, TC_hash_context*, uint32_t*));
-  TC_EXPECT_FUNCTION(tc_rsa_pss_prepare, TC_RSA_result,
-                     (size_t, size_t, TC_hash_algorithm, TC_hash_algorithm, size_t, size_t,
-                      uint32_t*, tc_hash_info*));
   TC_EXPECT_FUNCTION(tc_rsa_pss_encode, TC_RSA_result,
                      (const TC_RSA_pss_options*, TC_buffer, size_t, TC_bytes, TC_bytes,
                       tc_rsa_hash_scratch, uint32_t*));
