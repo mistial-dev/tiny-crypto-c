@@ -593,6 +593,26 @@ def main():
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
                     cwd=ROOT, env=env, check=True,
                 )
+        if args.family in {None, "piv_key_proof"}:
+            common = ('"piv-select", "piv-object-certificate-slot-decode", '
+                      '"x509-signature-native-digest", "p384-ecdsa-verify-prehashed"')
+            for modes in (
+                '"piv-key-proof-ecdsa-p256", "piv-key-proof-rsa2048-pkcs1v15", '
+                '"piv-key-proof-rsa2048-pss", "p256-ecdsa-verify-prehashed", '
+                '"rsa2048-pkcs1v15-verify-sha256", "rsa2048-pss-verify-sha256-mgf1-sha256", '
+                '"piv-vci", "piv-sm-cs2"',
+                '"piv-key-proof-ecdsa-p384"',
+            ):
+                profile.write_text(f"schema = 1\nselect = [{common}, {modes}]\n")
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "piv_key_proof",
+                     "--", "--include-ignored"],
+                    cwd=ROOT, env={
+                        **os.environ,
+                        "TINY_CRYPTO_CONFIG": str(profile),
+                        "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                    }, check=True,
+                )
         if args.family in {None, "piv_cvc_verify"}:
             profile.write_text('schema = 1\nselect = ["piv-cvc-verify-p256", "p384-validate-public-key"]\n')
             subprocess.run(
