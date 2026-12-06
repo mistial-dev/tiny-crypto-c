@@ -125,6 +125,8 @@
 #endif
 #if TC_ENABLE_PIV_OBJECTS
 #include <tiny_crypto/piv_card.h>
+#endif
+#if TC_PIV_NEEDS_CMS
 #include <tiny_crypto/piv_cms.h>
 #endif
 #if TC_PIV_ENABLE_SECURITY || TC_ENABLE_PIV_OBJECTS

@@ -71,6 +71,9 @@ TC_TLV_result tc_cms_signed_data_version_check(const TC_CMS_signed_data* input,
 TC_TLV_result tc_cms_signer_info_read(TC_bytes encoded, TC_TLV_profile profile,
                                       const TC_TLV_limits* limits, TC_TLV_frames frames,
                                       size_t* work, TC_CMS_signer_info* out);
+TC_TLV_result tc_cms_signed_attributes_read(TC_bytes encoded, TC_CMS_verification_policy policy,
+                                            const TC_TLV_limits* limits, TC_TLV_frames frames,
+                                            size_t* work, TC_CMS_signed_attributes* out);
 
 typedef enum { TC_CMS_VERIFY_DIGEST, TC_CMS_VERIFY_RAW, TC_CMS_VERIFY_BER } tc_cms_verify_input;
 

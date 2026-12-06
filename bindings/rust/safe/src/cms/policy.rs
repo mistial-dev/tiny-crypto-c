@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::read_policy;
-#[cfg(any(tc_cms_verify, tc_cms_signer_path))]
+#[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
 use crate::Error;
 use tiny_crypto_c_sys as sys;
 
@@ -11,7 +11,8 @@ pub enum AttributeEncoding {
     #[cfg(any(
         tc_capability = "cms-attributes-der",
         tc_cms_verify,
-        tc_cms_signer_path
+        tc_cms_signer_path,
+        tc_piv_cms
     ))]
     Der,
     /// Preserve the signer's original BER order. Every length must be definite.
@@ -71,7 +72,8 @@ impl AttributePolicy {
             #[cfg(any(
                 tc_capability = "cms-attributes-der",
                 tc_cms_verify,
-                tc_cms_signer_path
+                tc_cms_signer_path,
+                tc_piv_cms
             ))]
             AttributeEncoding::Der => sys::TC_CMS_attribute_encoding_TC_CMS_ATTRIBUTES_DER,
             #[cfg(any(
@@ -101,7 +103,7 @@ impl AttributePolicy {
 }
 
 /// Framing of the encoded SignerInfo.
-#[cfg(any(tc_cms_verify, tc_cms_signer_path))]
+#[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SignerEncoding {
     Der,
@@ -111,7 +113,7 @@ pub enum SignerEncoding {
 }
 
 /// Explicit compatibility policy for a single signer.
-#[cfg(any(tc_cms_verify, tc_cms_signer_path))]
+#[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct VerificationPolicy {
     pub signer: SignerEncoding,
@@ -120,7 +122,7 @@ pub struct VerificationPolicy {
     pub allow_absent_rsa_parameters: bool,
 }
 
-#[cfg(any(tc_cms_verify, tc_cms_signer_path))]
+#[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
 impl Default for VerificationPolicy {
     fn default() -> Self {
         Self {
@@ -131,9 +133,9 @@ impl Default for VerificationPolicy {
     }
 }
 
-#[cfg(any(tc_cms_verify, tc_cms_signer_path))]
+#[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
 impl VerificationPolicy {
-    pub(super) fn native(self) -> Result<sys::TC_CMS_verification_policy, Error> {
+    pub(crate) fn native(self) -> Result<sys::TC_CMS_verification_policy, Error> {
         let envelope = match self.signer {
             SignerEncoding::Der => sys::TC_CMS_envelope_encoding_TC_CMS_ENVELOPE_DER,
             #[cfg(tc_capability = "cms-verify-ber")]

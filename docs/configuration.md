@@ -310,6 +310,11 @@ Set `TINY_CRYPTO_CMS_SIGNED_DATA_PATH_HASH_ALGORITHMS` to the hash engines the
 operation may use for content and signed attributes. Enable the BER framing
 options separately when the application accepts BER.
 
+`TINY_CRYPTO_PIV_ENABLE_CMS_CHUID` and `TINY_CRYPTO_PIV_ENABLE_CMS_SECURITY`
+select the profile-specific envelope readers. Both require DER and TLV.
+Enable `TINY_CRYPTO_PIV_CMS_TWIC_OIDS` to allow callers to select the paired
+TWIC content and attribute identifiers. Enable BER independently when needed.
+
 ## PIV, TWIC and credentials
 
 | Option                                           | Default | micro   | mini    | desktop | Purpose                                                    |
@@ -340,6 +345,9 @@ options separately when the application accepts BER.
 | `TINY_CRYPTO_PIV_ENABLE_CBEFF_METADATA`          | objects | objects | objects | objects | Read PIV CBEFF metadata                                    |
 | `TINY_CRYPTO_PIV_ENABLE_CBEFF_READ`              | objects | objects | objects | objects | Read a PIV CBEFF envelope                                  |
 | `TINY_CRYPTO_PIV_ENABLE_CCC`                     | objects | objects | objects | objects | The PIV Card Capability Container reader                   |
+| `TINY_CRYPTO_PIV_ENABLE_CMS_CHUID`               | OFF     | OFF     | OFF     | OFF     | Check the signed CHUID CMS profile                         |
+| `TINY_CRYPTO_PIV_ENABLE_CMS_SECURITY`            | OFF     | OFF     | OFF     | OFF     | Check the Security Object CMS profile                      |
+| `TINY_CRYPTO_PIV_CMS_TWIC_OIDS`                  | OFF     | OFF     | OFF     | OFF     | Allow paired TWIC CMS identifiers                          |
 | `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_DECODE`      | objects | objects | objects | objects | Expose the PIV and TWIC certificate container decoder      |
 | `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_GZIP`        | OFF     | OFF     | OFF     | OFF     | The private certificate GZIP decoder                       |
 | `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_READ`        | objects | objects | objects | objects | Expose the PIV and TWIC certificate container reader       |

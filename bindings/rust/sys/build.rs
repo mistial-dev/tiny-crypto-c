@@ -1016,6 +1016,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_GZIP_decode")
         .allowlist_function("TC_CMS_(signed_data_read|signer_info_read|signers_init|signer_next|signed_attributes_read|signer_verify_(content|digest))|tc_cms_signer_info_read_checked")
         .allowlist_function("TC_CMS_(signer|signed_data)_path_build")
+        .allowlist_function("TC_PIV_CMS_(read|identifiers_match)")
         .allowlist_var("TC_CMS_SIGNED_DIGEST_BYTES")
         .allowlist_function("TC_X509_crl_(read|extensions_read|verify_prepared|index_init)")
         .allowlist_function("TC_X509_crl_prepare_(memory|clear|size|alignment)")
@@ -1335,6 +1336,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_CMS_signed_data"
             | "TC_CMS_signer_info"
             | "TC_CMS_signed_attributes"
+            | "TC_PIV_CMS_object"
             | "TC_CMS_verification_policy"
             | "TC_CMS_signature_workspace"
             | "TC_CMS_signer_verify_request"

@@ -462,6 +462,7 @@ fn main() {
     let piv_face = enabled("piv-object-face") || enabled("twic-object-face");
     let piv_fingerprint = enabled("piv-object-fingerprint");
     let piv_security = enabled("piv-object-security");
+    let piv_cms = enabled("piv-cms-chuid") || enabled("piv-cms-security");
     let cbeff_reads = enabled("piv-object-cbeff") || enabled("piv-object-cbeff-metadata");
     let cbeff_format = enabled("piv-object-cbeff-format");
     let cbeff = cbeff_reads || cbeff_format;
@@ -479,7 +480,13 @@ fn main() {
     for (condition, active) in [
         (
             "tc_piv",
-            piv_link || piv_application || piv_status || piv_objects || piv_catalog || piv_sm,
+            piv_link
+                || piv_application
+                || piv_status
+                || piv_objects
+                || piv_catalog
+                || piv_sm
+                || piv_cms,
         ),
         ("tc_piv_application", piv_application),
         ("tc_piv_catalog", piv_catalog),
@@ -497,6 +504,7 @@ fn main() {
         ("tc_piv_printed", piv_printed),
         ("tc_piv_face", piv_face),
         ("tc_piv_security", piv_security),
+        ("tc_piv_cms", piv_cms),
         ("tc_piv_cbeff", cbeff),
         ("tc_piv_chuid", piv_chuid),
         ("tc_piv_chuid_signature", piv_chuid_signature),
@@ -694,6 +702,7 @@ fn main() {
                     | "twic-status"
                     | "piv-object-discovery-pin-reference"
                     | "piv-object-cbeff-format"
+                    | "piv-cms-twic-oids"
             )
         });
         if operations.clone().any(|name| !is_catalog(name)) {

@@ -1,16 +1,24 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/piv_cms.h>
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_CMS
 #include "pki_reader_internal.h"
 #include "pki_tree_internal.h"
 #include "pki_octets_internal.h"
 #include "cms_base_internal.h"
+#include "piv_oid_internal.h"
+#include "twic_oid_internal.h"
 
 static int cms_kind_valid(TC_PIV_CMS_kind kind)
 {
   return kind == TC_PIV_CMS_CHUID || kind == TC_PIV_CMS_BIOMETRIC ||
          kind == TC_PIV_CMS_BIOMETRIC_FIPS201_1 || kind == TC_PIV_CMS_SECURITY;
+}
+
+static int cms_kind_enabled(TC_PIV_CMS_kind kind)
+{
+  return TC_ENABLE_PIV_OBJECTS || (TC_PIV_ENABLE_CMS_CHUID && kind == TC_PIV_CMS_CHUID) ||
+         (TC_PIV_ENABLE_CMS_SECURITY && kind == TC_PIV_CMS_SECURITY);
 }
 
 static int cms_identifiers_present(TC_PIV_CMS_kind kind, TC_bytes fascn, TC_bytes uuid)
@@ -27,21 +35,25 @@ TC_TLV_result TC_PIV_CMS_read(TC_bytes encoded, TC_PIV_CMS_kind kind,
   TC_TLV_reader reader;
   TC_TLV_element element;
   TC_TLV_result result;
-  if (!cms_kind_valid(kind) || !policy || !tc_cms_verification_policy_valid(*policy) ||
-      policy->attribute_oids == TC_CMS_ATTRIBUTE_OIDS_CMS)
+  if (!cms_kind_valid(kind) || !policy)
     return TC_TLV_ARGUMENT;
+  if (!cms_kind_enabled(kind))
+    return TC_TLV_UNSUPPORTED;
   const TC_CMS_verification_policy selected = *policy;
-  TC_PIV_oid_profile oids = TC_PIV_OIDS_ONLY;
-#if TC_ENABLE_TWIC
-  /* TWIC Part 2 v5 section 6: TWIC readers accept either identifier of a pair. */
-  if (selected.attribute_oids == TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC)
-    oids = TC_PIV_OIDS_TWIC_COMPATIBLE;
-#endif
+  const TC_TLV_profile envelope = tc_cms_envelope_profile(selected);
+  if (!TC_PIV_CMS_NEEDS_TWIC_OIDS && selected.attribute_oids == TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC)
+    return TC_TLV_UNSUPPORTED;
+  if (!tc_cms_verification_policy_valid(selected) ||
+      selected.attribute_oids == TC_CMS_ATTRIBUTE_OIDS_CMS)
+    return TC_TLV_ARGUMENT;
+  if (!TC_TLV_ENABLE_BER &&
+      (envelope == TC_TLV_BER || selected.attributes == TC_CMS_ATTRIBUTES_BER_DEFINITE_ORDER))
+    return TC_TLV_UNSUPPORTED;
   result = tc_pki_reader_storage(encoded, limits, frames, work, out, sizeof *out);
   if (result != TC_TLV_OK)
     return result;
   const tc_pki_tree_workspace tree = {frames.data, frames.capacity, work};
-  result = TC_CMS_signed_data_read(encoded, &selected, limits, frames, work, &parsed.envelope);
+  result = tc_cms_signed_data_read(encoded, envelope, limits, frames, work, &parsed.envelope);
   if (result != TC_TLV_OK)
     return result;
   const int security = kind == TC_PIV_CMS_SECURITY;
@@ -54,12 +66,19 @@ TC_TLV_result TC_PIV_CMS_read(TC_bytes encoded, TC_PIV_CMS_kind kind,
     if (!tc_pki_equal(parsed.envelope.content_type, (TC_bytes){lds_type, sizeof lds_type}) ||
         parsed.envelope.certificates.data)
       return TC_TLV_INVALID;
-  } else if (TC_PIV_oid_identify(parsed.envelope.content_type, oids) !=
-             (kind == TC_PIV_CMS_CHUID ? TC_PIV_OID_CHUID_CONTENT : TC_PIV_OID_BIOMETRIC_CONTENT))
-    return TC_TLV_INVALID;
+  } else {
+    TC_PIV_oid content = tc_piv_shared_oid_identify(parsed.envelope.content_type);
+#if TC_PIV_CMS_NEEDS_TWIC_OIDS
+    /* TWIC Part 2 v5 section 6 pairs these identifiers for both applications. */
+    if (content == TC_PIV_OID_UNKNOWN && selected.attribute_oids == TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC)
+      content = tc_twic_oid_identify(parsed.envelope.content_type);
+#endif
+    if (content !=
+        (kind == TC_PIV_CMS_CHUID ? TC_PIV_OID_CHUID_CONTENT : TC_PIV_OID_BIOMETRIC_CONTENT))
+      return TC_TLV_INVALID;
+  }
   if (parsed.envelope.certificates.data) {
-    result = tc_pki_tree_open(parsed.envelope.certificates, 0xa0, tc_cms_envelope_profile(selected),
-                              limits, &tree, &reader);
+    result = tc_pki_tree_open(parsed.envelope.certificates, 0xa0, envelope, limits, &tree, &reader);
     if (result != TC_TLV_OK)
       return result;
     result = tc_pki_tree_field(&reader, 0x30, &tree, &element);
@@ -71,23 +90,25 @@ TC_TLV_result TC_PIV_CMS_read(TC_bytes encoded, TC_PIV_CMS_kind kind,
       return result == TC_TLV_OK ? TC_TLV_INVALID : result;
   } else if (kind == TC_PIV_CMS_CHUID)
     return TC_TLV_INVALID;
-  result = TC_CMS_signers_init(parsed.envelope.signers, &selected, limits, frames, work, &reader);
+  result = tc_pki_tree_open(parsed.envelope.signers, 0x31, envelope, limits, &tree, &reader);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_CMS_signer_next(&reader, frames, work, &parsed.signer);
+  result = tc_pki_tree_field(&reader, 0x30, &tree, &element);
   if (result != TC_TLV_OK)
     return result == TC_TLV_END ? TC_TLV_INVALID : result;
+  if (!tc_pki_end(&reader))
+    return TC_TLV_INVALID;
+  result = tc_cms_signer_info_read(element.encoded, envelope, limits, frames, work, &parsed.signer);
+  if (result != TC_TLV_OK)
+    return result;
   if (!security && parsed.signer.version != 1)
     return TC_TLV_INVALID;
-  result = TC_CMS_signer_next(&reader, frames, work, &parsed.signer);
-  if (result != TC_TLV_END)
-    return result == TC_TLV_OK ? TC_TLV_INVALID : result;
-  result = TC_CMS_signed_attributes_read(parsed.signer.signed_attributes, &selected, limits, frames,
+  result = tc_cms_signed_attributes_read(parsed.signer.signed_attributes, selected, limits, frames,
                                          work, &parsed.attributes);
   if (result != TC_TLV_OK)
     return result;
-  result = tc_cms_digest_algorithms(parsed.envelope.digest_algorithms,
-                                    &parsed.signer.digest_algorithm, limits, &tree, NULL);
+  result = tc_cms_digest_algorithms_profile(parsed.envelope.digest_algorithms, envelope,
+                                            &parsed.signer.digest_algorithm, limits, &tree, NULL);
   if (result != TC_TLV_OK)
     return result;
   if ((!security && !parsed.attributes.signer_name.data) ||
@@ -100,6 +121,7 @@ TC_TLV_result TC_PIV_CMS_read(TC_bytes encoded, TC_PIV_CMS_kind kind,
   return TC_TLV_OK;
 }
 
+#if TC_ENABLE_PIV_OBJECTS || TC_PIV_ENABLE_CMS_CHUID
 TC_TLV_result TC_PIV_CMS_identifiers_match(const TC_PIV_CMS_object* object, TC_PIV_CMS_kind kind,
                                            TC_bytes fascn, TC_bytes uuid,
                                            const TC_TLV_limits* limits, TC_TLV_frames frames,
@@ -113,6 +135,8 @@ TC_TLV_result TC_PIV_CMS_identifiers_match(const TC_PIV_CMS_object* object, TC_P
   if (!object || !limits || !work || !matched || !fascn.data || !uuid.data ||
       !cms_kind_valid(kind) || fascn.length != FASCN_BYTES || uuid.length != UUID_BYTES)
     return TC_TLV_ARGUMENT;
+  if (!cms_kind_enabled(kind))
+    return TC_TLV_UNSUPPORTED;
   const TC_bytes fascn_octets = object->attributes.fascn_octets;
   const TC_bytes uuid_octets = object->attributes.entry_uuid_octets;
   const TC_bytes fields[] = {fascn, uuid, fascn_octets, uuid_octets, object->envelope.encoded};
@@ -132,15 +156,16 @@ TC_TLV_result TC_PIV_CMS_identifiers_match(const TC_PIV_CMS_object* object, TC_P
   result = tc_pki_work_charge(work, tc_pki_storage_plan_used(&plan));
   if (result != TC_TLV_OK)
     return result;
+  const TC_TLV_profile attributes = TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER;
   if (fascn_octets.data) {
-    result = tc_pki_octets_equal(fascn_octets, 4, fascn, TC_TLV_BER, limits,
+    result = tc_pki_octets_equal(fascn_octets, 4, fascn, attributes, limits,
                                  &(tc_pki_tree_workspace){frames.data, frames.capacity, work},
                                  &fascn_matches);
     if (result != TC_TLV_OK)
       return result;
   }
   if (uuid_octets.data) {
-    result = tc_pki_octets_equal(uuid_octets, 4, uuid, TC_TLV_BER, limits,
+    result = tc_pki_octets_equal(uuid_octets, 4, uuid, attributes, limits,
                                  &(tc_pki_tree_workspace){frames.data, frames.capacity, work},
                                  &uuid_matches);
     if (result != TC_TLV_OK)
@@ -149,4 +174,5 @@ TC_TLV_result TC_PIV_CMS_identifiers_match(const TC_PIV_CMS_object* object, TC_P
   *matched = fascn_matches && uuid_matches;
   return TC_TLV_OK;
 }
+#endif
 #endif

@@ -1114,7 +1114,28 @@
 #endif
 #define TC_CMS_EXPOSE_SIGNED_DATA                                                                  \
   (TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNED_DATA_DER || TC_ENABLE_CMS_SIGNED_DATA_BER)
-#define TC_CMS_NEEDS_SIGNED_DATA (TC_CMS_EXPOSE_SIGNED_DATA || TC_ENABLE_CMS_SIGNED_DATA_PATH)
+#ifndef TC_PIV_ENABLE_CMS_CHUID
+#define TC_PIV_ENABLE_CMS_CHUID TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_PIV_ENABLE_CMS_SECURITY
+#define TC_PIV_ENABLE_CMS_SECURITY TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_PIV_CMS_TWIC_OIDS
+#define TC_PIV_CMS_TWIC_OIDS TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if (TC_PIV_ENABLE_CMS_CHUID != 0 && TC_PIV_ENABLE_CMS_CHUID != 1) ||                              \
+    (TC_PIV_ENABLE_CMS_SECURITY != 0 && TC_PIV_ENABLE_CMS_SECURITY != 1) ||                        \
+    (TC_PIV_CMS_TWIC_OIDS != 0 && TC_PIV_CMS_TWIC_OIDS != 1)
+#error "PIV CMS profile switches must be 0 or 1"
+#endif
+#define TC_PIV_HAS_STANDALONE_CMS (TC_PIV_ENABLE_CMS_CHUID || TC_PIV_ENABLE_CMS_SECURITY)
+#if TC_PIV_HAS_STANDALONE_CMS && (!TC_ENABLE_DER || !TC_ENABLE_TLV)
+#error "PIV CMS envelope readers require DER and TLV"
+#endif
+#define TC_PIV_NEEDS_CMS (TC_ENABLE_PIV_OBJECTS || TC_PIV_HAS_STANDALONE_CMS)
+#define TC_PIV_CMS_NEEDS_TWIC_OIDS (TC_PIV_NEEDS_CMS && (TC_ENABLE_TWIC || TC_PIV_CMS_TWIC_OIDS))
+#define TC_CMS_NEEDS_SIGNED_DATA                                                                   \
+  (TC_CMS_EXPOSE_SIGNED_DATA || TC_ENABLE_CMS_SIGNED_DATA_PATH || TC_PIV_HAS_STANDALONE_CMS)
 #define TC_CMS_EXPOSE_SIGNERS                                                                      \
   (TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNERS_DER || TC_ENABLE_CMS_SIGNERS_BER)
 #define TC_CMS_NEEDS_SIGNERS                                                                       \
@@ -1122,12 +1143,14 @@
 #define TC_CMS_HAS_STANDALONE_ATTRIBUTES                                                           \
   (TC_ENABLE_CMS_ATTRIBUTES_DER || TC_ENABLE_CMS_ATTRIBUTES_BER)
 #define TC_CMS_EXPOSE_ATTRIBUTES (TC_ENABLE_CMS || TC_CMS_HAS_STANDALONE_ATTRIBUTES)
-#define TC_CMS_NEEDS_ATTRIBUTES (TC_CMS_EXPOSE_ATTRIBUTES || TC_CMS_NEEDS_VERIFY)
+#define TC_CMS_NEEDS_ATTRIBUTES                                                                    \
+  (TC_CMS_EXPOSE_ATTRIBUTES || TC_CMS_NEEDS_VERIFY || TC_PIV_HAS_STANDALONE_CMS)
 #define TC_CMS_HAS_TWIC_ATTRIBUTE_OIDS                                                             \
-  (TC_ENABLE_TWIC || TC_CMS_HAS_STANDALONE_ATTRIBUTES || TC_CMS_HAS_STANDALONE_VERIFY)
+  (TC_ENABLE_TWIC || TC_CMS_HAS_STANDALONE_ATTRIBUTES || TC_CMS_HAS_STANDALONE_VERIFY ||           \
+   TC_PIV_CMS_NEEDS_TWIC_OIDS)
 #define TC_CMS_NEEDS_TWIC_ATTRIBUTE_OIDS                                                           \
   ((TC_ENABLE_TWIC && TC_ENABLE_PIV_OIDS) || TC_CMS_HAS_STANDALONE_ATTRIBUTES ||                   \
-   TC_CMS_HAS_STANDALONE_VERIFY)
+   TC_CMS_HAS_STANDALONE_VERIFY || TC_PIV_CMS_NEEDS_TWIC_OIDS)
 #define TC_CMS_NEEDS_READERS (TC_CMS_NEEDS_SIGNERS || TC_CMS_NEEDS_ATTRIBUTES)
 #define TC_X509_NEEDS_TREE_NAME                                                                    \
   (TC_ENABLE_X509 || TC_CMS_NEEDS_READERS || TC_X509_NEEDS_CRL_READ || TC_X509_NEEDS_CRL_EXTENSIONS)

@@ -85,6 +85,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_aamva,
     tc_eac_cvc_parser,
     tc_cms_signed_data,
+    tc_piv_cms,
     tc_cms_signers,
     tc_cms_attributes,
     tc_piv_application,
@@ -311,7 +312,8 @@ pub use digest_algorithm::DigestAlgorithm;
     tc_cms_signers,
     tc_cms_attributes,
     tc_cms_verify,
-    tc_cms_signer_path
+    tc_cms_signer_path,
+    tc_piv_cms
 ))]
 pub mod cms;
 #[cfg(tc_des_cipher)]
@@ -345,6 +347,7 @@ pub mod piv;
     tc_x509_name,
     tc_x509_anchor,
     tc_cms_signed_data,
+    tc_piv_cms,
     tc_cms_signers,
     tc_cms_attributes,
     tc_cms_verify

@@ -16,11 +16,11 @@ use tiny_crypto_c_sys as sys;
 mod attributes;
 #[cfg(tc_cms_attributes)]
 pub use attributes::{read_signed_attributes, FascnAttribute, SignedAttributes};
-#[cfg(any(tc_cms_attributes, tc_cms_verify, tc_cms_signer_path))]
+#[cfg(any(tc_cms_attributes, tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
 mod policy;
-#[cfg(any(tc_cms_attributes, tc_cms_verify, tc_cms_signer_path))]
+#[cfg(any(tc_cms_attributes, tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
 pub use policy::{AttributeEncoding, AttributeOids, AttributePolicy, OtherAttributes};
-#[cfg(any(tc_cms_verify, tc_cms_signer_path))]
+#[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
 pub use policy::{SignerEncoding, VerificationPolicy};
 #[cfg(tc_cms_verify)]
 mod verification;

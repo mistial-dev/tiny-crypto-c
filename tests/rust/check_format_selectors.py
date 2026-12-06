@@ -29,7 +29,7 @@ FAMILIES = (
     "x509_ocsp", "x509_ocsp_request", "x509_trust",
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
     "cms_signer_path", "cms_signed_data_path", "piv_key_proof", "piv_inventory",
-    "twic_nexgen_key_proof",
+    "twic_nexgen_key_proof", "piv_cms",
 )
 TLV = {
     "header": {"TC_TLV_header_read"},
@@ -169,6 +169,12 @@ def expected_symbols(family, selector):
         return COMMON | {"TC_CMS_signer_info_read", "TC_CMS_signers_init", "TC_CMS_signer_next"}
     if family == "piv":
         return COMMON | PIV[selector]
+    if family == "piv_cms":
+        if selector == "piv-cms-chuid":
+            return COMMON | {"TC_PIV_CMS_read", "TC_PIV_CMS_identifiers_match"}
+        if selector == "piv-cms-security":
+            return COMMON | {"TC_PIV_CMS_read"}
+        return COMMON
     if family == "piv_cvc":
         return COMMON | {"TC_PIV_CVC_read"}
     if family == "piv_cvc_verify":
@@ -327,6 +333,8 @@ def main():
                 family = "cms_signer_path"
             elif selector.startswith("cms-signed-data-path-"):
                 family = "cms_signed_data_path"
+            elif selector.startswith("piv-cms-"):
+                family = "piv_cms"
             elif selector.startswith("twic-ccl-"):
                 family = "twic_ccl"
             elif selector.startswith("key-challenge-"):
@@ -391,8 +399,9 @@ def main():
                                 "--check-standalone", str(ROOT / "tests/vectors/piv/synthetic/sm")],
                                check=True)
                 checked_sm_vectors = True
+            test_target = "cms_signer_path_link" if family == "cms_signer_path" else family
             subprocess.run(
-                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", family, *test_args],
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", test_target, *test_args],
                 cwd=ROOT, env={
                     **os.environ,
                     "TINY_CRYPTO_CONFIG": str(profile),
@@ -486,6 +495,12 @@ def main():
                 else:
                     unrelated.update(symbols & {"tc_cms_signer_info_read_checked"})
                 assert_symbols(selector, unrelated | (symbols & {"tc_cms_signer_verify"}), set())
+            if family == "piv_cms":
+                unrelated = {symbol for symbol in symbols if symbol.startswith((
+                    "tc_x509_path_", "tc_x509_crl_", "tc_hash_core_", "tc_cms_signer_verify",
+                    "tc_cms_signed_data_check", "tc_cms_classify_certificate",
+                ))}
+                assert_symbols(selector, unrelated, set())
             if family == "x509_crl":
                 unrelated = {"tc_x509_read", "tc_unicode_prepare",
                              "tc_hash_update", "tc_x509_crl_tbs_hash_init"}
@@ -769,6 +784,20 @@ def main():
             )
             subprocess.run(
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "cms_signer_path",
+                 "--", "--include-ignored"],
+                cwd=ROOT, env={
+                    **os.environ,
+                    "TINY_CRYPTO_CONFIG": str(profile),
+                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                }, check=True,
+            )
+        if args.family in {None, "piv_cms"}:
+            profile.write_text(
+                'schema = 1\nselect = ["piv-cms-chuid", "piv-cms-security", "piv-cms-twic-oids", '
+                '"twic-object-chuid-signed", "twic-object-chuid-unsigned", "piv-object-security"]\n'
+            )
+            subprocess.run(
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "piv_cms",
                  "--", "--include-ignored"],
                 cwd=ROOT, env={
                     **os.environ,

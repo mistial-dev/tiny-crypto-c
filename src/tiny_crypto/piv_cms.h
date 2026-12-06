@@ -3,7 +3,7 @@
 /* PIV and TWIC signed-object envelopes: CMS profiles for CHUID, biometric and security objects.
  * Standards: SP 800-73-5 Part 1, SP 800-76-2 section 9.3, FIPS 201-3,
  * TWIC Part 2 v5.
- * Configuration: TC_ENABLE_PIV_OBJECTS.
+ * Configuration: TC_PIV_ENABLE_CMS_CHUID, TC_PIV_ENABLE_CMS_SECURITY or TC_ENABLE_PIV_OBJECTS.
  * Contracts: docs/api.md. Guide: docs/cms.md. */
 #ifndef TINY_CRYPTO_PIV_CMS_H_
 #define TINY_CRYPTO_PIV_CMS_H_
@@ -28,7 +28,7 @@ typedef struct {
   TC_bytes certificate;
 } TC_PIV_CMS_object;
 
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_CMS
 /* Read a single-signer PIV or TWIC CMS profile.
  * - CHUID: SP 800-73-5 Part 1 section 3.1.2.1. Detached content, one
  *   embedded certificate and a version 1 signer.
@@ -45,20 +45,19 @@ typedef struct {
  * attribute encodings and the attribute handling. attribute_oids must be
  * TC_CMS_ATTRIBUTE_OIDS_PIV or TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC and also
  * selects the content-type identifiers. PIV_TWIC accepts either identifier of
- * each TWIC Part 2 v5 section 6 pair.
+ * each TWIC Part 2 v5 section 6 pair when TC_ENABLE_TWIC or TC_PIV_CMS_TWIC_OIDS is set.
  * - out holds borrowed views, including the optional encoded certificate.
  *   Validate that certificate with TC_X509_read. A biometric signature
  *   without a certificate requires the CHUID signing key.
  * - policy is copied at entry. encoded, limits, frames, work and out must be
- *   disjoint. Requires X.509 and BER support.
+ *   disjoint. Select BER support to read BER envelopes or attributes.
  *
- * Work: a 10-unit storage check and the passes of TC_CMS_signed_data_read,
- * the certificate field, TC_CMS_signers_init, TC_CMS_signer_next,
- * TC_CMS_signed_attributes_read and the digest listing.
+ * Work covers storage checks, the envelope, the certificate set, the single
+ * SignerInfo, its signed attributes and the listed digest algorithms.
  * Returns OK with out written. ARGUMENT for an unknown kind, NULL or unknown
  * policy values, another attribute_oids value, NULL storage or overlap, with
  * all state unchanged. LIMIT for exhausted limits, frames or work.
- * UNSUPPORTED for an unknown selected hash or a rejected attribute. INVALID
+ * UNSUPPORTED for a disabled object profile, an unknown hash or a rejected attribute. INVALID
  * for any profile or schema failure. out changes only on OK. Frames and work
  * are provisional on failure. The application authenticates the content,
  * binds identifiers and validates signer usage, policy and trust, or uses
@@ -66,7 +65,9 @@ typedef struct {
 TC_TLV_result TC_PIV_CMS_read(TC_bytes encoded, TC_PIV_CMS_kind kind,
                               const TC_CMS_verification_policy* policy, const TC_TLV_limits* limits,
                               TC_TLV_frames frames, size_t* work, TC_PIV_CMS_object* out);
+#endif
 
+#if TC_ENABLE_PIV_OBJECTS || TC_PIV_ENABLE_CMS_CHUID
 /* Match the signed attributes of an object from TC_PIV_CMS_read against a
  * credential's 25-byte FASC-N and 16-byte CHUID GUID. Select the kind used
  * for reading. BIOMETRIC requires both attributes. BIOMETRIC_FIPS201_1 requires

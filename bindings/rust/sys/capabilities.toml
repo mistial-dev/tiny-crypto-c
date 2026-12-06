@@ -558,6 +558,18 @@ switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_BIT_GROUP"]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_PAIRING_CODE"]
 
+[capabilities.piv-cms-chuid]
+cargo = false
+switches = ["TC_PIV_ENABLE_CMS_CHUID", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.piv-cms-security]
+cargo = false
+switches = ["TC_PIV_ENABLE_CMS_SECURITY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.piv-cms-twic-oids]
+cargo = false
+switches = ["TC_PIV_CMS_TWIC_OIDS"]
+
 [capabilities.piv-object-security]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_SECURITY"]

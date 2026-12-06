@@ -667,6 +667,21 @@ and associate group numbers with the correct bytes before using a match.
 
 ### CMS SignedData
 
+Use `piv-cms-chuid` or `piv-cms-security` to check a card's CMS profile with
+`piv::signed_objects`. `ChuidCms` checks a detached envelope and borrows its
+embedded signer certificate. `SecurityCms` checks the attached envelope and
+borrows the original OCTET STRING. Add the matching card object reader to
+use `ChuidEnvelope` or `SecurityEnvelope` directly on a card response.
+
+These views carry the original encoding into signature and trust validation.
+Check the signer policy, certificate path and revocation evidence before using
+the content. For a Security Object, establish its CHUID signer binding and
+reconcile the outer map with the signed LDS groups before comparing object
+hashes. Add `piv-cms-twic-oids` and select `AttributeOids::PivTwic` for the
+paired TWIC identifiers. With `cms-verify-ber`, select `SignerEncoding::Ber`
+for BER envelopes or `AttributeEncoding::BerDefiniteOrder` for definite BER
+signed attributes.
+
 Use `cms-signers-der` or `cms-signers-ber` to read a SignerInfo with
 `cms::read_signer_info` or iterate a signer set with `cms::Signers::new`.
 The signature and attribute bytes borrow the original encoding.
