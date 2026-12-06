@@ -259,6 +259,11 @@ jobs:
             done
           done
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features drbg-ctr-aes128-no-df,drbg-ctr-aes256-df --test drbg
+          for width in 1024 2048 3072 4096; do
+            cargo +1.85.0 test --locked -p tiny-crypto-rust --features "rsa$width-raw-public" --test rsa_public
+          done
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-public,rsa3072-keygen --test rsa_public
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features drbg-ctr-aes128-no-df --doc
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py
           for algorithm in aes128 tdea2 tdea3; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --features "an10922-$algorithm" --test known_answers
@@ -291,12 +296,15 @@ jobs:
               -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_kbkdf_counter_probe
             python3 tests/rust/check_probe_link.py --profile kbkdf-counter "target/$target/release/examples/kbkdf-counter-link"
           done
-      - name: Link and inspect DRBG Arm probes
+      - name: Link and inspect DRBG and raw RSA Arm probes
         run: |
           linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
-          for probe in hmac-drbg ctr-drbg; do
-            feature=drbg-hmac-sha256
-            if [ "$probe" = ctr-drbg ]; then feature=drbg-ctr-aes128-no-df; fi
+          for probe in hmac-drbg ctr-drbg rsa-public; do
+            case "$probe" in
+              hmac-drbg) feature=drbg-hmac-sha256 ;;
+              ctr-drbg) feature=drbg-ctr-aes128-no-df ;;
+              rsa-public) feature=rsa2048-raw-public ;;
+            esac
             cargo +1.85.0 run --locked -p tiny-crypto-rust --features "$feature" --example "$probe-link"
             for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
               cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
@@ -338,6 +346,10 @@ jobs:
             --features drbg-ctr-aes128-no-df --example ctr-drbg-link -- \
             -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_ctr_drbg_probe
           python3 tests/rust/check_probe_link.py --profile ctr-drbg --tool-prefix "$prefix" "target/$target/release/examples/ctr-drbg-link"
+          cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
+            --features rsa2048-raw-public --example rsa-public-link -- \
+            -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_rsa_public_probe
+          python3 tests/rust/check_probe_link.py --profile rsa-public --tool-prefix "$prefix" "target/$target/release/examples/rsa-public-link"
 
   extended:
     name: Extended ${{ matrix.compiler }}

@@ -32,7 +32,7 @@ declarations with libclang. Defaults select no algorithms. The following feature
 | `hash`                            | `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `md5`                                                                             |
 | `checksum`                        | `crc16`, `crc32`                                                                                                                  |
 | `ec`                              | Curve-prefixed selectors such as `p256-ecdsa-verify-prehashed`                                                                    |
-| `rsa`                             | `rsa1024-keygen`, `rsa2048-keygen`, `rsa3072-keygen`, `rsa4096-keygen`                                                            |
+| `rsa`                             | `rsa2048-keygen`, `rsa2048-raw-public`, and the corresponding 1024-, 3072-, and 4096-bit selectors                                |
 
 From a downstream checkout, set `path` to your local copy of the safe crate.
 
@@ -69,6 +69,20 @@ final segment to `finish`, which consumes the session.
 
 The `hash` module offers one-shot and streaming hashes, and `checksum` offers
 incremental CRCs. MD5 supports legacy checksum formats.
+
+### Raw RSA public operations
+
+A hardware integration that needs only RSA public exponentiation can select
+`rsa2048-raw-public` and use `rsa::rsa2048::PublicKey`. The key borrows
+big-endian modulus and exponent bytes. Use `raw_workspace_words` and
+`raw_work` to size scratch and work, then pass one modulus-sized
+representative and output buffer to `apply_raw`. The scratch size is
+available at compile time for fixed arrays. The protocol supplies the
+encoding and handles validation of the result.
+
+```sh
+cargo run -p tiny-crypto-rust --features rsa2048-raw-public --example rsa-public-link
+```
 
 ### Random generation
 

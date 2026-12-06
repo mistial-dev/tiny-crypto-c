@@ -603,9 +603,6 @@
     !(TC_RSA_ENABLE_1024 || TC_RSA_ENABLE_2048 || TC_RSA_ENABLE_3072 || TC_RSA_ENABLE_4096)
 #error "RSA requires at least one enabled modulus size"
 #endif
-#if TC_ENABLE_RSA && !TC_RSA_ENABLE_KEYGEN && !TC_RSA_ENABLE_USE
-#error "RSA requires key generation or key use"
-#endif
 /* RSA modulus bits follow numeric order in operation masks. */
 #define TC_RSA_ENABLED_WIDTHS                                                                      \
   (TC_RSA_ENABLE_1024 | (TC_RSA_ENABLE_2048 << 1) | (TC_RSA_ENABLE_3072 << 2) |                    \
@@ -623,6 +620,23 @@
 #endif
 #define TC_RSA_GENERATE_MASK                                                                       \
   (TC_ENABLE_RSA && TC_RSA_ENABLE_KEYGEN ? TC_RSA_WIDTH_SELECTION(TC_RSA_GENERATE_BITS) : 0)
+#ifndef TC_RSA_RAW_PUBLIC_BITS
+#define TC_RSA_RAW_PUBLIC_BITS 16
+#endif
+#if TC_RSA_RAW_PUBLIC_BITS < 0 || TC_RSA_RAW_PUBLIC_BITS > 16
+#error "TC_RSA_RAW_PUBLIC_BITS must be a modulus mask or 16"
+#endif
+#define TC_RSA_RAW_PUBLIC_MASK                                                                     \
+  (TC_ENABLE_RSA ? ((TC_RSA_RAW_PUBLIC_BITS == 16 && !TC_RSA_ENABLE_USE)                           \
+                        ? 0                                                                        \
+                        : TC_RSA_WIDTH_SELECTION(TC_RSA_RAW_PUBLIC_BITS))                          \
+                 : 0)
+#if TC_RSA_RAW_PUBLIC_MASK & ~TC_RSA_ENABLED_WIDTHS
+#error "TC_RSA_RAW_PUBLIC_BITS selects a disabled modulus width"
+#endif
+#if TC_ENABLE_RSA && !TC_RSA_GENERATE_MASK && !TC_RSA_ENABLE_USE && !TC_RSA_RAW_PUBLIC_MASK
+#error "RSA requires key generation or key use"
+#endif
 /* RSA limb width:
  *   TC_RSA_WORD_MODE_AUTO - byte limbs with TC_RSA_SMALL or on AVR, else 32-bit (default)
  *   TC_RSA_WORD_MODE_WIDE - 64-bit limbs with a 128-bit product; needs unsigned __int128 */

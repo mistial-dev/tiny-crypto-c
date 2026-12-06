@@ -26,7 +26,9 @@ size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits)
   case TC_RSA_OPERATION_ENCRYPT:
     return TC_RSA_ENABLE_USE ? TC_RSA_ENCRYPT_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_RAW_PUBLIC:
-    return TC_RSA_ENABLE_USE ? TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(bits) : 0;
+    return TC_RSA_RAW_PUBLIC_MASK & tc_rsa_modulus_mask(bits / 8)
+               ? TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(bits)
+               : 0;
   case TC_RSA_OPERATION_VALIDATE:
     return TC_RSA_ENABLE_USE ? TC_RSA_VALIDATE_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_CRT:
@@ -38,11 +40,7 @@ size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits)
   case TC_RSA_OPERATION_RAW_PRIVATE:
     return TC_RSA_ENABLE_USE ? TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_KEYGEN:
-    if (TC_RSA_GENERATE_MASK == TC_RSA_ENABLED_WIDTHS ||
-        (TC_RSA_GENERATE_MASK & (bits == 4096   ? 8
-                                 : bits == 3072 ? 4
-                                 : bits == 2048 ? 2
-                                                : 1)))
+    if (TC_RSA_GENERATE_MASK & tc_rsa_modulus_mask(bits / 8))
       return TC_RSA_KEYGEN_WORKSPACE_WORDS(bits);
     return 0;
   }
@@ -91,13 +89,19 @@ uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_byt
   return tc_rsa_work_value(result, cost);
 }
 
+#endif
+
+#if TC_RSA_ENABLE_USE || TC_RSA_RAW_PUBLIC_MASK
 uint32_t TC_RSA_public_work(const TC_RSA_public_key* key)
 {
   if (tc_rsa_public_key_check(key) != TC_RSA_OK)
     return 0;
+  if (!TC_RSA_ENABLE_USE && !(TC_RSA_RAW_PUBLIC_MASK & tc_rsa_modulus_mask(key->modulus.length)))
+    return 0;
   return tc_rsa_public_cost(key->modulus.length, key->exponent.length, 0);
 }
 
+#if TC_RSA_ENABLE_USE
 uint32_t TC_RSA_private_work(const TC_RSA_private_key* key, size_t attempts)
 {
   if (!key || !attempts || tc_rsa_public_key_check(&key->public_key) != TC_RSA_OK)
@@ -159,6 +163,8 @@ TC_RSA_result tc_rsa_private_view_init(const TC_RSA_private_key* key, const TC_R
   *view = checked;
   return TC_RSA_OK;
 }
+
+#endif
 
 static void tc_rsa_storage_fail(tc_rsa_storage* storage)
 {
@@ -234,6 +240,7 @@ void tc_rsa_storage_public_key(tc_rsa_storage* storage, const TC_RSA_public_key*
   tc_rsa_storage_required(storage, key->exponent);
 }
 
+#if TC_RSA_ENABLE_USE
 void tc_rsa_storage_private_key(tc_rsa_storage* storage, const TC_RSA_private_key* key)
 {
   tc_rsa_storage_input(storage, key, sizeof *key);
@@ -256,12 +263,17 @@ void tc_rsa_storage_crt(tc_rsa_storage* storage, const TC_RSA_crt* crt)
   tc_rsa_storage_required(storage, crt->q_inverse);
 }
 
+#endif
+
 TC_RSA_result tc_rsa_storage_finish(const tc_rsa_storage* storage)
 {
   return tc_pki_storage_plan_finish(&storage->plan, NULL) == TC_TLV_OK ? TC_RSA_OK
                                                                        : TC_RSA_ARGUMENT;
 }
 
+#endif
+
+#if TC_RSA_ENABLE_USE
 /* Work charged by tc_rsa_mgf1_xor for a mask of length bytes: the mask bytes,
  * plus the seed, the 4-byte counter and one hash invocation per block. An
  * empty mask costs nothing. Returns LIMIT when the counter would exceed 32

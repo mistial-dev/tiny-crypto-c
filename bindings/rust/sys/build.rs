@@ -43,6 +43,7 @@ struct Capability {
     des_mode: Option<ModeSelector>,
     ec: Option<EcSelector>,
     rsa_keygen: Option<u16>,
+    rsa_use: Option<ModeSelector>,
     iso9797: Option<Iso9797Selector>,
 }
 
@@ -199,7 +200,8 @@ fn main() {
                 capability.switches.is_empty()
                     && capability.aes_mode.is_none()
                     && capability.ec.is_none()
-                    && capability.rsa_keygen.is_none(),
+                    && capability.rsa_keygen.is_none()
+                    && capability.rsa_use.is_none(),
                 "selector alias {name} must only list included capabilities"
             );
             for included in &capability.includes {
@@ -354,6 +356,19 @@ fn main() {
     assert!(rsa_keygen
         .iter()
         .all(|width| matches!(width, 1024 | 2048 | 3072 | 4096)));
+    let mut rsa_use = BTreeMap::from([("RAW_PUBLIC", BTreeSet::new())]);
+    for id in &selected {
+        if let Some(selection) = &capabilities[id].rsa_use {
+            assert!(
+                matches!(selection.width, 1024 | 2048 | 3072 | 4096),
+                "invalid RSA width in {id}"
+            );
+            rsa_use
+                .get_mut(selection.operation.as_str())
+                .expect("invalid RSA operation")
+                .insert(selection.width);
+        }
+    }
     let target = env::var("TARGET").expect("Cargo did not provide TARGET");
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo did not provide OUT_DIR"));
     let mut config = cmake::Config::new(".");
@@ -432,6 +447,18 @@ fn main() {
                 .join("-"),
         );
     }
+    for (operation, widths) in &rsa_use {
+        let mask = if widths.is_empty() {
+            "none".to_owned()
+        } else {
+            widths
+                .iter()
+                .map(|width| format!("r{width}"))
+                .collect::<Vec<_>>()
+                .join("-")
+        };
+        config.define(format!("TINY_CRYPTO_RSA_{operation}_BITS"), mask);
+    }
     let target_flags = embedded_flags(&target);
     if !target_flags.is_empty() {
         config
@@ -446,7 +473,22 @@ fn main() {
     let install = config.build();
     let include = install.join("include");
     let bindings = bindgen::Builder::default()
-        .header_contents("tiny_crypto_rust.h", "#include <tiny_crypto/tiny_crypto.h>\n#include <tiny_crypto/aes_dynamic.h>\n#include <aes_bindings_internal.h>\n#include <des_bindings_internal.h>\n")
+        .header_contents(
+            "tiny_crypto_rust.h",
+            r#"#include <tiny_crypto/tiny_crypto.h>
+#include <tiny_crypto/aes_dynamic.h>
+#include <aes_bindings_internal.h>
+#include <des_bindings_internal.h>
+#if TC_RSA_RAW_PUBLIC_MASK
+enum tc_rust_rsa_raw_public_words {
+    TC_RSA_RAW_PUBLIC_1024_WORDS = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(1024),
+    TC_RSA_RAW_PUBLIC_2048_WORDS = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(2048),
+    TC_RSA_RAW_PUBLIC_3072_WORDS = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(3072),
+    TC_RSA_RAW_PUBLIC_4096_WORDS = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(4096),
+};
+#endif
+"#,
+        )
         .clang_arg(format!("-I{}", include.display()))
         .clang_arg("-Isrc")
         .clang_args(target_flags.iter().copied())
@@ -455,6 +497,8 @@ fn main() {
         .derive_debug(false)
         .allowlist_type("TC_(bytes|buffer|result|status|(MD5|SHA[0-9]+)_ctx|AES_key_ctx|AES_dynamic_key|AES_(GCM|CMAC)_ctx|DES_CMAC_ctx|DES_ISO9797_(ctx|algorithm|padding)|EC_curve|EC_operation|EC(D?SA)?_workspace|work_budget|execution|EC_execution|RSA_(word|operation|workspace|keygen_state)|KBKDF_params)")
         .allowlist_function("TC_(secure_zero|CRC(16|32)_update|(MD5|SHA[0-9]+)_(init|update|final|digest)|AES_((ECB|dynamic)_(encrypt|decrypt)|key_init|key_ctx_clear|dynamic_key_(init|clear))|RSA_(workspace_words|keygen_(init|step|clear|step_work))|DES_ISO9797_(init|update|final|ctx_clear|(MAC|verify)(_short_tag)?)|AN10922_diversify|KBKDF_(fixed_input|(HMAC_SHA[0-9]+|(AES|DES)_CMAC)_(counter|feedback|pipeline))|SSKDF_SHA[0-9]+|HKDF_SHA[0-9]+_(extract|expand|derive)|KMAC256_(init|update|ctx_clear|(digest|final|verify)(_short_tag)?)|HMAC_SHA[0-9]+_(init|update|final|ctx_clear|digest(_short_tag)?|verify(_short_tag)?)|(AES|DES)_CMAC(_(verify(_short_tag)?|short_tag|init|set_iv|update|final|ctx_clear))?|AES_(CCM|EAX(_PRIME)?)_(encrypt|decrypt)(_short_tag)?|AES_SIV_(encrypt|decrypt)|AES_KWP?_(wrap|unwrap)|AES_GCM_(encrypt(_short_tag|_update|_finish)?|decrypt(_short_tag)?|init(_short_tag)?|aad_update|ctx_clear)|ECDH|ECDSA_verify_digest|ECDSA_sign_digest(_external_random)?|EC_(operation_work|public_key|validate_public_key|generate_key_pair))")
+        .allowlist_function("TC_RSA_(raw_public|public_work)")
+        .allowlist_type("tc_rust_rsa_raw_public_words")
         .allowlist_type("TC_DRBG|TC_DRBG_config")
         // The native state is private. Suppress nested union declarations that
         // bindgen would otherwise emit alongside the opaque storage.
@@ -489,6 +533,7 @@ fn main() {
             "iso9797_padding_masks": iso9797_masks,
             "ec_operation_curves": ec_curves,
             "rsa_keygen_bits": rsa_keygen,
+            "rsa_use_bits": rsa_use,
             "native_layouts": layouts,
             "limits": limits,
         }),
@@ -513,6 +558,11 @@ fn main() {
         }
     }
     println!("cargo:rsa_keygen={}", u8::from(!rsa_keygen.is_empty()));
+    for (operation, widths) in &rsa_use {
+        if !widths.is_empty() {
+            println!("cargo:rsa_{}=1", operation.to_ascii_lowercase());
+        }
+    }
     println!(
         "cargo:ec_enabled={}",
         u8::from(native.contains("TC_ENABLE_EC"))
@@ -606,6 +656,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_ECDSA_sign_options"
             | "TC_DRBG"
             | "TC_DRBG_config"
+            | "TC_RSA_public_key"
             | "TC_RSA_workspace"
             | "TC_RSA_keygen_state"
             | "TC_RSA_keygen_output"

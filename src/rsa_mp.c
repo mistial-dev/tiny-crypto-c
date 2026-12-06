@@ -5,9 +5,13 @@
 #include <tiny_crypto/rsa.h>
 #if TC_ENABLE_RSA
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
+#if !TC_RSA_GENERATE_MASK && !TC_RSA_ENABLE_USE
+#define TC_MP_PUBLIC_ONLY
+#endif
 #include "mp_arith_internal.h"
 #include "rsa_internal.h"
 
+#if TC_RSA_GENERATE_MASK || TC_RSA_ENABLE_USE
 int tc_rsa_factors_far_apart(const tc_mp_word* p, const tc_mp_word* q, size_t h,
                              tc_mp_word* scratch)
 {
@@ -25,4 +29,5 @@ int tc_rsa_factors_far_apart(const tc_mp_word* p, const tc_mp_word* q, size_t h,
   bound[0] |= 1u;
   return tc_mp_subtract(other, difference, bound, h) == 0;
 }
+#endif
 #endif

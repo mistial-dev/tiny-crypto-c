@@ -286,6 +286,10 @@ drbg-ctr-aes192-df = []
 drbg-ctr-aes192-no-df = []
 drbg-ctr-aes256-df = []
 drbg-ctr-aes256-no-df = []
+rsa1024-raw-public = []
+rsa2048-raw-public = []
+rsa3072-raw-public = []
+rsa4096-raw-public = []
 
 [build-dependencies]
 bindgen = { version = "=0.72.1", default-features = false, features = ["runtime"] }

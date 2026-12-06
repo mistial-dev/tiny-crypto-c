@@ -57,6 +57,19 @@ def main():
         if forbidden & symbols:
             raise SystemExit(f"{features}: archive contains {forbidden & symbols}")
 
+    features = "rsa2048-raw-public"
+    symbols = archive_symbols(features)
+    assert_symbols(features, public_symbols(symbols), {
+        "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
+        "TC_RSA_public_work", "TC_RSA_workspace_words", "TC_RSA_raw_public",
+    })
+    private_arithmetic = {
+        "tc_mp_power_padded", "tc_mp_power_window", "tc_mp_inverse",
+        "tc_mp_gcd", "tc_mp_miller_rabin_prepare", "tc_rsa_factors_far_apart",
+    }
+    if private_arithmetic & symbols:
+        raise SystemExit(f"{features}: archive contains {private_arithmetic & symbols}")
+
     features = "p256-ecdsa-rfc6979-sha256,p384-ecdsa-rfc6979-sha384"
     assert_symbols(
         features,

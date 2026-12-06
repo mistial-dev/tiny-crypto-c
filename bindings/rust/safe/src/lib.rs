@@ -85,6 +85,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_hmac_generate,
     tc_hkdf_output,
     tc_kbkdf,
+    tc_rsa_raw_public,
     tc_sskdf,
     tc_an10922,
     tc_capability = "kmac256-generate",
@@ -196,5 +197,5 @@ pub mod keywrap;
 pub mod mac;
 #[cfg(tc_aes_iv_modes)]
 pub mod modes;
-#[cfg(tc_rsa_keygen)]
+#[cfg(any(tc_rsa_keygen, tc_rsa_raw_public))]
 pub mod rsa;

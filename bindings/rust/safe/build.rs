@@ -18,7 +18,12 @@ fn main() {
     );
     println!("cargo:rustc-check-cfg=cfg(tc_has_capabilities)");
     println!("cargo:rustc-check-cfg=cfg(tc_has_span)");
-    for condition in ["tc_has_execution", "tc_has_entropy", "tc_rsa_keygen"] {
+    for condition in [
+        "tc_has_execution",
+        "tc_has_entropy",
+        "tc_rsa_keygen",
+        "tc_rsa_raw_public",
+    ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
     }
     let selected = metadata("CAPABILITIES");
@@ -205,7 +210,11 @@ fn main() {
     if rsa {
         println!("cargo:rustc-cfg=tc_rsa_keygen");
     }
-    if rsa || metadata("EC_ENABLED") == "1" {
+    let rsa_raw_public = env::var_os("DEP_TINY_CRYPTO_C_RSA_RAW_PUBLIC").is_some();
+    if rsa_raw_public {
+        println!("cargo:rustc-cfg=tc_rsa_raw_public");
+    }
+    if rsa || rsa_raw_public || metadata("EC_ENABLED") == "1" {
         println!("cargo:rustc-cfg=tc_has_execution");
     }
     let transient_entropy = rsa

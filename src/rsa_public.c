@@ -10,9 +10,11 @@
  * (UNSUPPORTED or INVALID), the received signature or input length (INVALID),
  * then workspace, output capacity and work (LIMIT). */
 #include <tiny_crypto/rsa.h>
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
+#if TC_ENABLE_RSA && (TC_RSA_ENABLE_USE || TC_RSA_RAW_PUBLIC_MASK)
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
+#if TC_RSA_ENABLE_USE
 #include "rsa_padding_internal.h"
+#endif
 #include "rsa_internal.h"
 
 TC_RSA_result tc_rsa_public_operation(const TC_RSA_public_key* key, const uint8_t* input,
@@ -64,6 +66,7 @@ TC_RSA_result tc_rsa_public_operation(const TC_RSA_public_key* key, const uint8_
   return TC_RSA_OK;
 }
 
+#if TC_RSA_RAW_PUBLIC_MASK
 TC_RSA_result TC_RSA_raw_public(const TC_RSA_public_key* key, TC_bytes input, TC_buffer output,
                                 const TC_RSA_workspace* workspace, TC_work_budget* work)
 {
@@ -75,11 +78,14 @@ TC_RSA_result TC_RSA_raw_public(const TC_RSA_public_key* key, TC_bytes input, TC
   tc_rsa_storage_public_key(&storage, key);
   tc_rsa_storage_required(&storage, input);
   TC_RSA_result result = tc_rsa_storage_finish(&storage);
-  if (result == TC_RSA_OK)
-    result = tc_rsa_public_key_check(key);
   if (result != TC_RSA_OK)
     return result;
   const size_t length = key->modulus.length;
+  if (!(TC_RSA_RAW_PUBLIC_MASK & tc_rsa_modulus_mask(length)))
+    return TC_RSA_UNSUPPORTED;
+  result = tc_rsa_public_key_check(key);
+  if (result != TC_RSA_OK)
+    return result;
   if (input.length != length)
     return TC_RSA_INVALID;
   if (output.capacity < length ||
@@ -90,6 +96,9 @@ TC_RSA_result TC_RSA_raw_public(const TC_RSA_public_key* key, TC_bytes input, TC
                                  &work->remaining, NULL);
 }
 
+#endif
+
+#if TC_RSA_ENABLE_USE
 enum { TC_RSA_PUBLIC_SETUP_MARKER = 0x52533250u };
 
 TC_RSA_result TC_RSA_prepare_public_key(TC_RSA_prepared_public_key* setup,
@@ -325,4 +334,5 @@ TC_RSA_result TC_RSA_verify_pss_prepared(const TC_RSA_prepared_public_key* setup
       workspace,     work};
   return tc_rsa_verify_pss(&call, options);
 }
+#endif
 #endif

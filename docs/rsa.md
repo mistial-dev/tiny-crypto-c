@@ -16,6 +16,11 @@ only generates keys, keep `TINY_CRYPTO_RSA_ENABLE_KEYGEN=ON` and set
 the same `n`, `e`, `d`, `p`, and `q` components. `TC_RSA_workspace_words` returns zero for a
 disabled operation. The C++ wrappers use the same options.
 
+`TINY_CRYPTO_RSA_RAW_PUBLIC_BITS` selects modulus widths for `TC_RSA_raw_public`.
+Its `all-enabled` default follows the enabled modulus widths when
+`TINY_CRYPTO_RSA_ENABLE_USE` is on. An explicit width can provide raw
+public operations with the broader key-use switch off.
+
 ## Keys and sizes
 
 The supported moduli are 1024, 2048, 3072 and 4096 bits, each with a

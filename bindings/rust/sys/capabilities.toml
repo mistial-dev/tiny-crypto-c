@@ -996,3 +996,19 @@ aes_mode = { width = 256, operation = "DRBG_CTR_DF" }
 [capabilities.drbg-ctr-aes256-no-df]
 switches = ["TC_ENABLE_DRBG", "TC_DRBG_ENABLE_CTR", "TC_ENABLE_AES"]
 aes_mode = { width = 256, operation = "DRBG_CTR_NO_DF" }
+
+[capabilities.rsa1024-raw-public]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "RAW_PUBLIC" }
+
+[capabilities.rsa2048-raw-public]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "RAW_PUBLIC" }
+
+[capabilities.rsa3072-raw-public]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "RAW_PUBLIC" }
+
+[capabilities.rsa4096-raw-public]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "RAW_PUBLIC" }

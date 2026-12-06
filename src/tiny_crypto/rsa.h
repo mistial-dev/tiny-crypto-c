@@ -271,6 +271,9 @@ TC_RSA_result TC_RSA_prepare_public_key(TC_RSA_prepared_public_key* setup,
  * left untouched. Accepts NULL and an uninitialized setup. Charges no work. */
 void TC_RSA_prepared_public_key_clear(TC_RSA_prepared_public_key* setup);
 
+#endif
+
+#if TC_RSA_RAW_PUBLIC_MASK || TC_RSA_ENABLE_USE
 /* Apply RSAEP/RSAVP1 (RFC 8017 section 5.1.1, 5.2.2) or RSADP/RSASP1
  * (sections 5.1.2, 5.2.1) to one already formatted, fixed-width
  * representative. No padding, hashing or encoding is provided. Callers select
@@ -293,11 +296,15 @@ void TC_RSA_prepared_public_key_clear(TC_RSA_prepared_public_key* setup);
  * full width. Work: TC_RSA_public_work(key) for the public operation, and
  * TC_RSA_private_work with a key whose crt is NULL for the private
  * operation. */
+#if TC_RSA_RAW_PUBLIC_MASK
 TC_RSA_result TC_RSA_raw_public(const TC_RSA_public_key* key, TC_bytes input, TC_buffer output,
                                 const TC_RSA_workspace* workspace, TC_work_budget* work);
+#endif
+#if TC_RSA_ENABLE_USE
 TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_exponent,
                                  TC_bytes input, TC_buffer output,
                                  const TC_RSA_workspace* workspace, TC_RSA_execution* execution);
+#endif
 #endif
 #endif
 
@@ -327,6 +334,11 @@ TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_
  * execution.random_attempts to cover every attempt. Verification consumes
  * work up to the point where it detects an invalid signature. */
 
+#if TC_ENABLE_RSA && (TC_RSA_ENABLE_USE || TC_RSA_RAW_PUBLIC_MASK)
+/* One public operation: 16*modulus_bytes + 16*exponent_bytes + 4. */
+uint32_t TC_RSA_public_work(const TC_RSA_public_key* key);
+#endif
+
 #if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
 /* EMSA-PKCS1-v1_5 and EMSA-PSS encoding for a modulus of modulus_bytes. The
  * same cost covers PSS encoding and PSS verification. */
@@ -336,8 +348,6 @@ uint32_t TC_RSA_encode_pss_work(const TC_RSA_pss_options* options, size_t modulu
  * label length + 1, then D + ceil(D/G)*(H + 5) and H + ceil(H/G)*(D + 5)
  * for message-hash length H, MGF-hash length G and D = modulus_bytes - H - 1. */
 uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_bytes);
-/* One public operation: 16*modulus_bytes + 16*exponent_bytes + 4. */
-uint32_t TC_RSA_public_work(const TC_RSA_public_key* key);
 /* One public operation with the setup's cached R^2: 16*exponent_bytes + 4.
  * Preparing the setup costs 16*modulus_bytes + 1. Returns 0 for a setup that
  * TC_RSA_prepare_public_key did not initialize. */
