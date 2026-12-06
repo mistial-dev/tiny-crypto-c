@@ -546,6 +546,27 @@ takes the bytes inside the extension's OCTET STRING. Policy and
 extended-key-usage readers use an `OidWorkspace` sized for the list.
 Consume a reader through its end to check every entry.
 
+### X.509 names and constraints
+
+Select `x509-name-distinguished-read` to walk a DER Name with
+`x509::name::DistinguishedName`. Each RDN gives access to its attributes,
+whose OIDs and values borrow the input.
+
+Use `x509-name-general-read` for a complete GeneralNames sequence such as
+subjectAltName, or `x509-name-general-contents-read` when an implicit tag
+already supplies the sequence contents. Use `x509-name-subtree-read` for a
+permitted or excluded GeneralSubtrees list from a NameConstraints extension.
+Pass `tlv::Frames` to these readers for constructed nesting and consume
+each reader through its end.
+
+`x509-name-equal` compares DER distinguished names. `x509-name-within`
+checks whether a distinguished name has a given subtree prefix. Both use
+caller-owned `NameWorkspace` and a remaining work budget.
+`x509-name-general-within` checks one GeneralName against one subtree.
+`x509-name-constraints-check` applies one issuer's permitted and excluded
+lists to one name. Add `x509-extension-name-constraints` to decode those
+lists from a certificate extension.
+
 ### X.509 signature providers
 
 Select `x509-signature-certificate` to verify the original TBSCertificate,

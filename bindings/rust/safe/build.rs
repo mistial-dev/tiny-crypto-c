@@ -183,6 +183,40 @@ fn main() {
             println!("cargo:rustc-cfg={condition}");
         }
     }
+    let general_name_reader = [
+        "x509-name-general-read",
+        "x509-name-general-contents-read",
+        "x509-name-subtree-read",
+    ]
+    .into_iter()
+    .any(enabled);
+    let name_constraints = enabled("x509-name-constraints-check");
+    for (condition, active) in [
+        (
+            "tc_x509_name",
+            capabilities
+                .clone()
+                .any(|name| name.starts_with("x509-name-")),
+        ),
+        (
+            "tc_x509_name_reader",
+            general_name_reader || enabled("x509-name-distinguished-read"),
+        ),
+        ("tc_x509_general_reader", general_name_reader),
+        (
+            "tc_x509_general_name",
+            general_name_reader || name_constraints || enabled("x509-name-general-within"),
+        ),
+        (
+            "tc_x509_name_frames",
+            general_name_reader || name_constraints,
+        ),
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+        if active {
+            println!("cargo:rustc-cfg={condition}");
+        }
+    }
     let extensions = capabilities
         .clone()
         .filter_map(|name| name.strip_prefix("x509-extension-"));

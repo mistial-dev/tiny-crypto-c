@@ -493,6 +493,38 @@ switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 cargo = false
 switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
+[capabilities.x509-name-distinguished-read]
+cargo = false
+switches = ["TC_ENABLE_X509_NAMES", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-name-general-read]
+cargo = false
+switches = ["TC_ENABLE_X509_NAMES", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-name-general-contents-read]
+cargo = false
+switches = ["TC_ENABLE_X509_NAMES", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-name-subtree-read]
+cargo = false
+switches = ["TC_ENABLE_X509_NAMES", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-name-equal]
+cargo = false
+switches = ["TC_ENABLE_X509_NAMES", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-name-within]
+cargo = false
+switches = ["TC_ENABLE_X509_NAMES", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-name-general-within]
+cargo = false
+switches = ["TC_ENABLE_X509_NAMES", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-name-constraints-check]
+cargo = false
+switches = ["TC_ENABLE_X509_NAMES", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
 [capabilities.x509-extension-name-constraints]
 cargo = false
 switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]

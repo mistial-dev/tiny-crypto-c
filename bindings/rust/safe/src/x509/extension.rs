@@ -7,7 +7,8 @@
 #[cfg(tc_x509_extension_borrowed)]
 use crate::borrowed_span;
 use crate::tlv::Limits;
-use crate::{span, status, Error};
+use crate::{span, Error};
+#[cfg(tc_capability = "x509-extension-policies")]
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
@@ -15,12 +16,6 @@ use tiny_crypto_c_sys as sys;
 mod cursor;
 #[cfg(tc_x509_extension_cursor)]
 pub use cursor::*;
-
-fn read_native<R>(call: impl FnOnce(*mut R) -> sys::TC_TLV_result) -> Result<R, Error> {
-    let mut output = MaybeUninit::uninit();
-    status(call(output.as_mut_ptr()))?;
-    Ok(unsafe { output.assume_init() })
-}
 
 #[cfg(any(
     tc_capability = "x509-extension-authority-key-id",
@@ -37,7 +32,7 @@ fn optional(input: &[u8], raw: sys::TC_bytes) -> Result<Option<&[u8]>, Error> {
 /// Decode the subject key identifier, preserving its arbitrary length.
 #[cfg(tc_capability = "x509-extension-subject-key-id")]
 pub fn subject_key_identifier(input: &[u8], limits: Limits) -> Result<&[u8], Error> {
-    let identifier = read_native(|out| unsafe {
+    let identifier = super::cursor::read_native(|out| unsafe {
         sys::TC_X509_subject_key_identifier_read(span(input), &limits.into(), out)
     })?;
     borrowed_span(input, identifier)
@@ -65,7 +60,7 @@ pub fn authority_key_identifier(
     input: &[u8],
     limits: Limits,
 ) -> Result<AuthorityKeyIdentifier<'_>, Error> {
-    let decoded = read_native(|out| unsafe {
+    let decoded = super::cursor::read_native(|out| unsafe {
         sys::TC_X509_authority_key_identifier_read(span(input), &limits.into(), out)
     })?;
     let certificate = match optional(input, decoded.issuer)? {
@@ -92,7 +87,7 @@ pub struct NameConstraints<'a> {
 
 #[cfg(tc_capability = "x509-extension-name-constraints")]
 pub fn name_constraints(input: &[u8], limits: Limits) -> Result<NameConstraints<'_>, Error> {
-    let constraints = read_native(|out| unsafe {
+    let constraints = super::cursor::read_native(|out| unsafe {
         sys::TC_X509_name_constraints_read(span(input), &limits.into(), out)
     })?;
     Ok(NameConstraints {
@@ -111,7 +106,7 @@ pub struct BasicConstraints {
 
 #[cfg(tc_capability = "x509-extension-basic-constraints")]
 pub fn basic_constraints(input: &[u8], limits: Limits) -> Result<BasicConstraints, Error> {
-    let constraints = read_native(|out| unsafe {
+    let constraints = super::cursor::read_native(|out| unsafe {
         sys::TC_X509_basic_constraints_read(span(input), &limits.into(), out)
     })?;
     Ok(BasicConstraints {
@@ -150,8 +145,10 @@ impl KeyUsage {
 
 #[cfg(tc_capability = "x509-extension-key-usage")]
 pub fn key_usage(input: &[u8], limits: Limits) -> Result<KeyUsage, Error> {
-    read_native(|out| unsafe { sys::TC_X509_key_usage_read(span(input), &limits.into(), out) })
-        .map(KeyUsage)
+    super::cursor::read_native(|out| unsafe {
+        sys::TC_X509_key_usage_read(span(input), &limits.into(), out)
+    })
+    .map(KeyUsage)
 }
 
 /// Counts used by certificate policy. Zero applies immediately.
@@ -164,7 +161,7 @@ pub struct PolicyConstraints {
 
 #[cfg(tc_capability = "x509-extension-policy-constraints")]
 pub fn policy_constraints(input: &[u8], limits: Limits) -> Result<PolicyConstraints, Error> {
-    let constraints = read_native(|out| unsafe {
+    let constraints = super::cursor::read_native(|out| unsafe {
         sys::TC_X509_policy_constraints_read(span(input), &limits.into(), out)
     })?;
     Ok(PolicyConstraints {
@@ -237,7 +234,7 @@ pub fn extended_key_usage<'input, 'scratch, const N: usize>(
     limits: Limits,
     workspace: &'scratch mut OidWorkspace<N>,
 ) -> Result<ExtendedKeyUsage<'input, 'scratch>, Error> {
-    let count = read_native(|count| unsafe {
+    let count = super::cursor::read_native(|count| unsafe {
         sys::TC_X509_extended_key_usage_read(
             span(input),
             &limits.into(),

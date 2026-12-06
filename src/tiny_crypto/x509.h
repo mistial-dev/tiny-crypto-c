@@ -237,11 +237,12 @@ TC_X509_signature_verify_digest(TC_bytes digest, const TC_signature_algorithm* a
 typedef struct {
   TC_bytes encoded, oid, value;
 } TC_X509_name_attribute;
-#if TC_ENABLE_X509
+#if TC_X509_NAME_SELECTED(DISTINGUISHED_READ)
 /* Iterate a DER Name (RFC 5280 section 4.1.2.4). init takes the complete
  * Name SEQUENCE and starts reader, which must lie outside encoded.
  * rdn_next returns the next RDN, a nonempty SET of DER-sorted attributes, as
- * its SET contents, suitable for a TLV reader passed to attribute_next.
+ * its SET contents. rdn_attributes_init starts a separate reader over those
+ * validated contents, with its own limits.
  * attribute_next returns one AttributeTypeAndValue whose value keeps its
  * complete encoding. Known X.520 attributes, userId, emailAddress and
  * domainComponent must use their permitted string types, and string values
@@ -256,6 +257,8 @@ typedef struct {
 TC_TLV_result TC_X509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
                                 const TC_TLV_limits* limits);
 TC_TLV_result TC_X509_rdn_next(TC_TLV_reader* reader, TC_bytes* out);
+TC_TLV_result TC_X509_rdn_attributes_init(TC_TLV_reader* reader, TC_bytes contents,
+                                          const TC_TLV_limits* limits);
 TC_TLV_result TC_X509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribute* out);
 #endif
 
@@ -265,7 +268,7 @@ typedef struct {
   uint8_t* matched;
   size_t attribute_capacity;
 } TC_X509_name_workspace;
-#if TC_ENABLE_X509
+#if TC_X509_NAME_SELECTED(EQUAL) || TC_X509_NAME_SELECTED(WITHIN)
 /* Compare DER Names using RFC 5280 section 7.1. name_equal requires the same
  * RDN sequence. name_within reports whether subtree is a leading prefix of
  * name, the directoryName constraint rule of RFC 5280 section 4.2.1.10.
@@ -291,12 +294,16 @@ typedef struct {
  *
  * Work: traversed bytes, prepared scalars and compared values. Workspace and
  * work may change on failure. matched changes only on OK. */
+#if TC_X509_NAME_SELECTED(EQUAL)
 TC_TLV_result TC_X509_name_equal(TC_bytes left, TC_bytes right, const TC_TLV_limits* limits,
                                  const TC_X509_name_workspace* workspace, size_t* work,
                                  int* matched);
+#endif
+#if TC_X509_NAME_SELECTED(WITHIN)
 TC_TLV_result TC_X509_name_within(TC_bytes name, TC_bytes subtree, const TC_TLV_limits* limits,
                                   const TC_X509_name_workspace* workspace, size_t* work,
                                   int* matched);
+#endif
 #endif
 #if TC_ENABLE_X509
 /* Check one issuer link: certificate->issuer equals issuer_name under
@@ -380,17 +387,21 @@ typedef struct {
   TC_TLV_reader reader;
   TC_TLV_frames frames;
 } TC_X509_general_names_reader;
-#if TC_ENABLE_X509
+#if TC_X509_NAME_SELECTED(GENERAL_READ)
 /* encoded is a complete, nonempty GeneralNames SEQUENCE, such as a
  * subjectAltName or issuerAltName extension value. */
 TC_TLV_result TC_X509_general_names_init(TC_X509_general_names_reader* reader, TC_bytes encoded,
                                          const TC_TLV_limits* limits, TC_TLV_frames frames);
+#endif
+#if TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
 /* contents holds GeneralNames fields without their SEQUENCE header, such as
  * authority_key_identifier.issuer or a CRL fullName. limits cover contents
  * alone. Empty contents return END from the first next. */
 TC_TLV_result TC_X509_general_names_contents_init(TC_X509_general_names_reader* reader,
                                                   TC_bytes contents, const TC_TLV_limits* limits,
                                                   TC_TLV_frames frames);
+#endif
+#if TC_X509_NAME_SELECTED(GENERAL_READ) || TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
 TC_TLV_result TC_X509_general_name_next(TC_X509_general_names_reader* reader,
                                         TC_X509_general_name* out);
 #endif
@@ -422,12 +433,14 @@ typedef struct {
   TC_TLV_reader reader;
   TC_TLV_frames frames;
 } TC_X509_general_subtrees_reader;
-#if TC_ENABLE_X509
+#if TC_X509_NAME_SELECTED(SUBTREE_READ)
 TC_TLV_result TC_X509_general_subtrees_init(TC_X509_general_subtrees_reader* reader,
                                             TC_bytes contents, const TC_TLV_limits* limits,
                                             TC_TLV_frames frames);
 TC_TLV_result TC_X509_general_subtree_next(TC_X509_general_subtrees_reader* reader,
                                            TC_X509_general_subtree* out);
+#endif
+#if TC_X509_NAME_SELECTED(GENERAL_WITHIN)
 /* Test a decoded name against one subtree. Different name forms do not match,
  * except SmtpUTF8Mailbox otherName follows rfc822Name constraints (RFC 9598).
  * Supports directoryName, dNSName, rfc822Name, URI and CIDR iPAddress ranges.
@@ -463,7 +476,7 @@ typedef struct {
   TC_TLV_frames frames;
   const TC_X509_name_workspace* names;
 } TC_X509_constraint_workspace;
-#if TC_ENABLE_X509
+#if TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
 /* Check one decoded name against one certificate's constraint lists. A name
  * must match at least one permitted subtree of its form, if any, and no
  * excluded subtree. Both lists are fully parsed. Empty spans mean no
@@ -480,6 +493,8 @@ TC_TLV_result TC_X509_name_constraints_check(const TC_X509_general_name* name,
                                              const TC_TLV_limits* limits,
                                              const TC_X509_constraint_workspace* workspace,
                                              size_t* work, int* permitted);
+#endif
+#if TC_ENABLE_X509
 /* Apply one issuer's constraints to a certificate returned by TC_X509_read
  * (RFC 5280 section 4.2.1.10). Checks the nonempty subject DN and every
  * subjectAltName. Without that extension, subject emailAddress attributes

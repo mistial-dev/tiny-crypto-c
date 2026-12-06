@@ -72,6 +72,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_x509_public_key,
     tc_x509_certificate,
     tc_x509_extension_borrowed,
+    tc_x509_name_reader,
     tc_tlv_read,
     tc_tlv_cursor,
     tc_tlv_tree,
@@ -264,7 +265,7 @@ pub mod gzip;
 pub mod lds;
 #[cfg(tc_piv)]
 pub mod piv;
-#[cfg(any(tc_tlv, tc_lds, tc_x509_certificate, tc_x509_extension))]
+#[cfg(any(tc_tlv, tc_lds, tc_x509_certificate, tc_x509_extension, tc_x509_name))]
 pub mod tlv;
 #[cfg(tc_twic_ccl)]
 pub mod twic_ccl;
@@ -273,7 +274,8 @@ pub mod twic_ccl;
     tc_x509_public_key,
     tc_x509_certificate,
     tc_x509_signature,
-    tc_x509_extension
+    tc_x509_extension,
+    tc_x509_name
 ))]
 pub mod x509;
 #[cfg(tc_has_entropy)]

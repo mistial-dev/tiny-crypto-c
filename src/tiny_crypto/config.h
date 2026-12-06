@@ -247,6 +247,41 @@
 #endif
 #define TC_X509_NEEDS_CERTIFICATE (TC_ENABLE_X509 || TC_ENABLE_X509_CERTIFICATE)
 
+#ifndef TC_ENABLE_X509_NAMES
+#define TC_ENABLE_X509_NAMES TC_ENABLE_X509
+#endif
+#if TC_ENABLE_X509_NAMES != 0 && TC_ENABLE_X509_NAMES != 1
+#error "TC_ENABLE_X509_NAMES must be 0 or 1"
+#endif
+#if TC_ENABLE_X509_NAMES && !TC_ENABLE_DER
+#error "X.509 name processing requires DER"
+#endif
+#define TC_X509_NAME_OP_DISTINGUISHED_READ (1u << 0)
+#define TC_X509_NAME_OP_GENERAL_READ (1u << 1)
+#define TC_X509_NAME_OP_GENERAL_CONTENTS_READ (1u << 2)
+#define TC_X509_NAME_OP_SUBTREE_READ (1u << 3)
+#define TC_X509_NAME_OP_EQUAL (1u << 4)
+#define TC_X509_NAME_OP_WITHIN (1u << 5)
+#define TC_X509_NAME_OP_GENERAL_WITHIN (1u << 6)
+#define TC_X509_NAME_OP_CONSTRAINTS_CHECK (1u << 7)
+#define TC_X509_NAME_OP_ALL 255u
+#ifndef TC_X509_NAME_OPERATIONS
+#define TC_X509_NAME_OPERATIONS TC_X509_NAME_OP_ALL
+#endif
+#if TC_X509_NAME_OPERATIONS < 0 || TC_X509_NAME_OPERATIONS > TC_X509_NAME_OP_ALL
+#error "Invalid X.509 name operation mask"
+#endif
+#define TC_X509_NAME_SELECTED(op)                                                                  \
+  (TC_ENABLE_X509 || (TC_ENABLE_X509_NAMES && (TC_X509_NAME_OPERATIONS & TC_X509_NAME_OP_##op)))
+#define TC_X509_NEEDS_GENERAL_READER                                                               \
+  (TC_X509_NEEDS_CERTIFICATE || TC_X509_NAME_SELECTED(GENERAL_READ) ||                             \
+   TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ) || TC_X509_NAME_SELECTED(SUBTREE_READ) ||          \
+   TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK))
+#define TC_X509_NAME_NEEDS_MATCH                                                                   \
+  (TC_X509_NAME_SELECTED(GENERAL_WITHIN) || TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK))
+#define TC_X509_NAME_NEEDS_COMPARE                                                                 \
+  (TC_X509_NAME_SELECTED(EQUAL) || TC_X509_NAME_SELECTED(WITHIN) || TC_X509_NAME_NEEDS_MATCH)
+
 #ifndef TC_ENABLE_X509_PUBLIC_KEY
 #define TC_ENABLE_X509_PUBLIC_KEY TC_ENABLE_X509
 #endif

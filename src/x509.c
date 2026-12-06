@@ -4,7 +4,7 @@
 #include "x509_key_internal.h"
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_X509_NEEDS_CERTIFICATE
+#if TC_X509_NEEDS_CERTIFICATE || (TC_ENABLE_X509_NAMES && TC_X509_NAME_OPERATIONS)
 #include <tiny_crypto/x509.h>
 #include "pki_internal.h"
 #include "pki_spans_internal.h"
@@ -20,12 +20,14 @@
 #include "der_bits_internal.h"
 #include <string.h>
 
+#if TC_X509_NEEDS_GENERAL_READER
 static const TC_TLV_limits unlimited = {SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX};
 
 static TC_TLV_result open(TC_bytes contents, TC_TLV_reader* reader)
 {
   return tc_tlv_reader_init(reader, contents, TC_TLV_DER, &unlimited);
 }
+#endif
 
 static int string_value(const TC_TLV_element* element)
 {
@@ -109,8 +111,8 @@ int tc_x509_attribute_value(TC_bytes oid, const TC_TLV_element* element)
   return tc_x509_attribute_type(oid, tag, element->value.length) && string_value(element);
 }
 
-#if TC_ENABLE_X509
-TC_TLV_result TC_X509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
+#if TC_X509_NAME_SELECTED(DISTINGUISHED_READ) || TC_X509_NAME_NEEDS_COMPARE
+TC_TLV_result tc_x509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
                                 const TC_TLV_limits* bounds)
 {
   TC_TLV_reader parsed;
@@ -133,6 +135,14 @@ TC_TLV_result TC_X509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
   parsed.elements = 1;
   *reader = parsed;
   return TC_TLV_OK;
+}
+#endif
+
+#if TC_X509_NAME_SELECTED(DISTINGUISHED_READ)
+TC_TLV_result TC_X509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
+                                const TC_TLV_limits* bounds)
+{
+  return tc_x509_name_init(reader, encoded, bounds);
 }
 #endif
 
@@ -180,7 +190,13 @@ TC_TLV_result tc_x509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribu
   return TC_TLV_OK;
 }
 
-#if TC_ENABLE_X509
+#if TC_X509_NAME_SELECTED(DISTINGUISHED_READ)
+TC_TLV_result TC_X509_rdn_attributes_init(TC_TLV_reader* reader, TC_bytes contents,
+                                          const TC_TLV_limits* limits)
+{
+  return tc_tlv_reader_init(reader, contents, TC_TLV_DER, limits);
+}
+
 TC_TLV_result TC_X509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribute* out)
 {
   return tc_x509_attribute_next(reader, out);
@@ -239,13 +255,14 @@ TC_TLV_result tc_x509_rdn_next(TC_TLV_reader* reader, TC_bytes* out)
   return TC_TLV_OK;
 }
 
-#if TC_ENABLE_X509
+#if TC_X509_NAME_SELECTED(DISTINGUISHED_READ)
 TC_TLV_result TC_X509_rdn_next(TC_TLV_reader* reader, TC_bytes* out)
 {
   return tc_x509_rdn_next(reader, out);
 }
 #endif
 
+#if TC_X509_NEEDS_GENERAL_READER
 static TC_TLV_result name(TC_bytes contents, int allow_empty)
 {
   TC_TLV_reader sequence;
@@ -317,6 +334,7 @@ static TC_TLV_result general_name(const TC_TLV_element* element, int constraint)
   return TC_TLV_OK;
 }
 
+#if TC_X509_NEEDS_CERTIFICATE
 /* Certificate parsing is bounded by its element budget, so the name scan is
  * unmetered. */
 static TC_TLV_result general_names(TC_bytes encoded, const TC_X509_workspace* workspace)
@@ -328,6 +346,7 @@ static TC_TLV_result general_names(TC_bytes encoded, const TC_X509_workspace* wo
     return TC_TLV_INVALID;
   return tc_pki_general_names_contents_check(contents, &unlimited, &tree);
 }
+#endif
 
 static void count_node(void* user, const TC_TLV_event* event)
 {
@@ -376,6 +395,8 @@ static int names_reader_storage_valid(const void* reader, size_t reader_size, TC
          tc_internal_ranges_disjoint(input.data, input.length, frames.data, frames_size);
 }
 
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ) ||                   \
+    TC_X509_NAME_SELECTED(SUBTREE_READ) || TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
 static TC_TLV_result names_contents_open(TC_X509_general_names_reader* parsed, TC_bytes contents,
                                          const TC_TLV_limits* limits, TC_TLV_frames frames)
 {
@@ -386,8 +407,9 @@ static TC_TLV_result names_contents_open(TC_X509_general_names_reader* parsed, T
   parsed->frames = frames;
   return TC_TLV_OK;
 }
+#endif
 
-#if TC_ENABLE_X509
+#if TC_X509_NAME_SELECTED(GENERAL_READ)
 TC_TLV_result TC_X509_general_names_init(TC_X509_general_names_reader* reader, TC_bytes encoded,
                                          const TC_TLV_limits* limits, TC_TLV_frames frames)
 {
@@ -405,6 +427,7 @@ TC_TLV_result TC_X509_general_names_init(TC_X509_general_names_reader* reader, T
 }
 #endif
 
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
 TC_TLV_result tc_x509_general_names_contents_init(TC_X509_general_names_reader* reader,
                                                   TC_bytes contents, const TC_TLV_limits* limits,
                                                   TC_TLV_frames frames)
@@ -419,8 +442,9 @@ TC_TLV_result tc_x509_general_names_contents_init(TC_X509_general_names_reader* 
   *reader = parsed;
   return TC_TLV_OK;
 }
+#endif
 
-#if TC_ENABLE_X509
+#if TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
 TC_TLV_result TC_X509_general_names_contents_init(TC_X509_general_names_reader* reader,
                                                   TC_bytes contents, const TC_TLV_limits* limits,
                                                   TC_TLV_frames frames)
@@ -429,6 +453,8 @@ TC_TLV_result TC_X509_general_names_contents_init(TC_X509_general_names_reader* 
 }
 #endif
 
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NAME_SELECTED(GENERAL_READ) ||                            \
+    TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
 TC_TLV_result tc_x509_general_name_next(TC_X509_general_names_reader* reader,
                                         TC_X509_general_name* out)
 {
@@ -450,8 +476,9 @@ TC_TLV_result tc_x509_general_name_next(TC_X509_general_names_reader* reader,
   reader->reader = next;
   return TC_TLV_OK;
 }
+#endif
 
-#if TC_ENABLE_X509
+#if TC_X509_NAME_SELECTED(GENERAL_READ) || TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
 TC_TLV_result TC_X509_general_name_next(TC_X509_general_names_reader* reader,
                                         TC_X509_general_name* out)
 {
@@ -459,8 +486,8 @@ TC_TLV_result TC_X509_general_name_next(TC_X509_general_names_reader* reader,
 }
 #endif
 
-#if TC_ENABLE_X509
-TC_TLV_result TC_X509_general_subtrees_init(TC_X509_general_subtrees_reader* reader,
+#if TC_X509_NAME_SELECTED(SUBTREE_READ) || TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
+TC_TLV_result tc_x509_general_subtrees_init(TC_X509_general_subtrees_reader* reader,
                                             TC_bytes contents, const TC_TLV_limits* limits,
                                             TC_TLV_frames frames)
 {
@@ -476,7 +503,7 @@ TC_TLV_result TC_X509_general_subtrees_init(TC_X509_general_subtrees_reader* rea
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_general_subtree_next(TC_X509_general_subtrees_reader* reader,
+TC_TLV_result tc_x509_general_subtree_next(TC_X509_general_subtrees_reader* reader,
                                            TC_X509_general_subtree* out)
 {
   TC_TLV_reader next, fields;
@@ -521,9 +548,25 @@ TC_TLV_result TC_X509_general_subtree_next(TC_X509_general_subtrees_reader* read
   *out = parsed;
   return TC_TLV_OK;
 }
-
 #endif
 
+#if TC_X509_NAME_SELECTED(SUBTREE_READ)
+TC_TLV_result TC_X509_general_subtrees_init(TC_X509_general_subtrees_reader* reader,
+                                            TC_bytes contents, const TC_TLV_limits* limits,
+                                            TC_TLV_frames frames)
+{
+  return tc_x509_general_subtrees_init(reader, contents, limits, frames);
+}
+
+TC_TLV_result TC_X509_general_subtree_next(TC_X509_general_subtrees_reader* reader,
+                                           TC_X509_general_subtree* out)
+{
+  return tc_x509_general_subtree_next(reader, out);
+}
+#endif
+#endif
+
+#if TC_X509_NEEDS_CERTIFICATE
 static TC_TLV_result extensions(TC_bytes encoded, const TC_X509_workspace* workspace,
                                 TC_TLV_limits* budget, int* critical_san)
 {
@@ -792,4 +835,5 @@ TC_TLV_result TC_X509_read(TC_bytes encoded, const TC_TLV_limits* limits,
 }
 #endif
 
+#endif
 #endif

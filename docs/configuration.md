@@ -245,6 +245,7 @@ Disable the corresponding public switches to keep derivation internal to secure 
 | `TINY_CRYPTO_X509_EXPOSE_CERTIFICATE_READ` | OFF     | OFF    | OFF    | ON      | Public certificate parser, follows the reader switch         |
 | `TINY_CRYPTO_ENABLE_X509_PUBLIC_KEY`       | OFF     | OFF    | OFF    | ON      | Standalone X.509 public-key metadata, requires DER           |
 | `TINY_CRYPTO_ENABLE_X509_EXTENSIONS`       | OFF     | OFF    | OFF    | ON      | Standalone X.509 extension decoders, requires DER            |
+| `TINY_CRYPTO_ENABLE_X509_NAMES`            | OFF     | OFF    | OFF    | ON      | Standalone X.509 name readers and comparison, requires DER   |
 | `TINY_CRYPTO_ENABLE_X509_SIGNATURE`        | OFF     | OFF    | OFF    | ON      | Provider-based X.509 signature verification                  |
 | `TINY_CRYPTO_ENABLE_X509_NATIVE_PROVIDER`  | OFF     | OFF    | OFF    | ON      | Built-in X.509 verifier using the selected crypto operations |
 | `TINY_CRYPTO_ENABLE_X509_TIME`             | OFF     | OFF    | OFF    | ON      | Standalone X.509 UTC calendar helpers                        |
@@ -263,6 +264,13 @@ Disable the corresponding public switches to keep derivation internal to secure 
 
 Under `AUTO`, the three `TINY_CRYPTO_TAF_ENABLE_*` choices follow
 `TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT`. At least one choice must be on while the format is on.
+
+`TINY_CRYPTO_X509_NAME_OPERATIONS` takes `none`, `all-enabled` (the default),
+or a `+`-joined selection of `distinguished-read`, `general-read`,
+`general-contents-read`, `subtree-read`, `equal`, `within`,
+`general-within`, and `constraints-check`. Set `TINY_CRYPTO_ENABLE_X509_NAMES`
+to `ON` with DER and TLV enabled. The broad `TINY_CRYPTO_ENABLE_X509` switch
+includes every name operation.
 
 ## PIV, TWIC and credentials
 

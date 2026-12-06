@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/config.h>
 #include "string_internal.h"
-#if TC_X509_NEEDS_CERTIFICATE
+#if TC_X509_NEEDS_CERTIFICATE || (TC_ENABLE_X509_NAMES && TC_X509_NAME_OPERATIONS)
 #include "internal.h"
 
 static int string_tag(unsigned tag)

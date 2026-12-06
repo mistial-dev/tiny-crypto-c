@@ -36,4 +36,13 @@ select = [
     "p256-ecdsa-verify-prehashed",
     "x509-extension-policies",
     "x509-extension-extended-key-usage",
+    "x509-extension-name-constraints",
+    "x509-name-distinguished-read",
+    "x509-name-general-read",
+    "x509-name-general-contents-read",
+    "x509-name-subtree-read",
+    "x509-name-equal",
+    "x509-name-within",
+    "x509-name-general-within",
+    "x509-name-constraints-check",
 ]

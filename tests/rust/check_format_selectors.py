@@ -14,7 +14,7 @@ from check_native_archive import archive_symbols, assert_symbols, public_symbols
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
-FAMILIES = ("tlv", "der", "credentials", "lds", "piv", "twic_ccl", "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension", "x509_native")
+FAMILIES = ("tlv", "der", "credentials", "lds", "piv", "twic_ccl", "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension", "x509_native", "x509_name")
 TLV = {
     "header": {"TC_TLV_header_read"},
     "read": {"TC_TLV_read"},
@@ -96,6 +96,17 @@ X509_EXTENSIONS = {
     "policy-constraints": {"policy_constraints_read"},
 }
 
+X509_NAMES = {
+    "distinguished-read": {"name_init", "rdn_next", "rdn_attributes_init", "attribute_next"},
+    "general-read": {"general_names_init", "general_name_next"},
+    "general-contents-read": {"general_names_contents_init", "general_name_next"},
+    "subtree-read": {"general_subtrees_init", "general_subtree_next"},
+    "equal": {"name_equal"},
+    "within": {"name_within"},
+    "general-within": {"general_name_within"},
+    "constraints-check": {"name_constraints_check"},
+}
+
 
 def expected_symbols(family, selector):
     if family == "credentials":
@@ -109,6 +120,9 @@ def expected_symbols(family, selector):
     if family == "x509_extension":
         operation = selector.removeprefix("x509-extension-")
         return COMMON | {f"TC_X509_{name}" for name in X509_EXTENSIONS[operation]}
+    if family == "x509_name":
+        operation = selector.removeprefix("x509-name-")
+        return COMMON | {f"TC_X509_{name}" for name in X509_NAMES[operation]}
     if family == "x509_native":
         return COMMON | {"TC_X509_native_provider"}
     if family == "x509_signature":
@@ -149,6 +163,8 @@ def main():
                 family = "twic_ccl"
             elif selector.startswith("x509-extension-"):
                 family = "x509_extension"
+            elif selector.startswith("x509-name-"):
+                family = "x509_name"
             elif selector.startswith("x509-signature-native-"):
                 family = "x509_native"
             elif selector.startswith("x509-signature-"):
@@ -184,6 +200,12 @@ def main():
                 )
             symbols = archive_symbols("", profile)
             assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
+            if family == "x509_name":
+                unrelated = {"tc_x509_read", "tc_x509_signature_verify", "tc_pki_octets_implicit"}
+                if selector.endswith("-read"):
+                    unrelated.add("tc_unicode_prepare")
+                if unrelated & symbols:
+                    raise SystemExit(f"{selector}: archive contains {unrelated & symbols}")
             if selector.startswith("piv-object-"):
                 providers = {"tc_piv_container_contents", "tc_credential_hex_digit"}
                 required = set()

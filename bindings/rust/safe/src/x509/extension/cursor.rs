@@ -1,51 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use super::{borrowed_span, read_native, span, Limits};
+use super::super::cursor::Cursor;
+use super::{borrowed_span, span, Limits};
 #[cfg(tc_capability = "x509-extension-policies")]
 use super::{optional, OidWorkspace};
-use crate::{status, Error};
+use crate::Error;
 use core::iter::FusedIterator;
 #[cfg(tc_capability = "x509-extension-policies")]
 use core::marker::PhantomData;
+#[cfg(tc_capability = "x509-extension-policies")]
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
-
-struct Cursor<'a, State> {
-    input: &'a [u8],
-    native: State,
-    ended: bool,
-}
-
-impl<'a, State> Cursor<'a, State> {
-    fn new(
-        input: &'a [u8],
-        init: impl FnOnce(*mut State) -> sys::TC_TLV_result,
-    ) -> Result<Self, Error> {
-        Ok(Self {
-            input,
-            native: read_native(init)?,
-            ended: false,
-        })
-    }
-
-    fn advance<Raw, View>(
-        &mut self,
-        next: unsafe extern "C" fn(*mut State, *mut Raw) -> sys::TC_TLV_result,
-        view: impl FnOnce(&'a [u8], Raw) -> Result<View, Error>,
-    ) -> Option<Result<View, Error>> {
-        if self.ended {
-            return None;
-        }
-        let mut output = MaybeUninit::uninit();
-        let result = unsafe { next(&mut self.native, output.as_mut_ptr()) };
-        if result == sys::TC_result_TC_RESULT_END {
-            self.ended = true;
-            return None;
-        }
-        let item = status(result).and_then(|()| view(self.input, unsafe { output.assume_init() }));
-        self.ended = item.is_err();
-        Some(item)
-    }
-}
 
 #[cfg(any(
     tc_capability = "x509-extension-iterate",

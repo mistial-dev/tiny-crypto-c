@@ -5,6 +5,17 @@
 #include "pki_tree_internal.h"
 #include "tlv_internal.h"
 
+TC_TLV_result tc_x509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
+                                const TC_TLV_limits* limits);
+TC_TLV_result tc_x509_name_within(TC_bytes name, TC_bytes subtree, const TC_TLV_limits* limits,
+                                  const TC_X509_name_workspace* workspace, size_t* work,
+                                  int* matched);
+TC_TLV_result tc_x509_general_subtrees_init(TC_X509_general_subtrees_reader* reader,
+                                            TC_bytes contents, const TC_TLV_limits* limits,
+                                            TC_TLV_frames frames);
+TC_TLV_result tc_x509_general_subtree_next(TC_X509_general_subtrees_reader* reader,
+                                           TC_X509_general_subtree* out);
+
 /* GeneralNames contents, also used by IMPLICIT authorityCertIssuer.
  * Input and writable ranges must be disjoint. */
 static inline TC_TLV_result tc_pki_general_names_contents_check(TC_bytes contents,

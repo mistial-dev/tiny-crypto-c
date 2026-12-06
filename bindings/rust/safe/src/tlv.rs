@@ -104,11 +104,25 @@ use crate::{span, status, Error};
 mod cursor;
 #[cfg(tc_tlv_cursor)]
 pub use cursor::Cursor;
-#[cfg(any(tc_tlv_tree, tc_tlv_walk, tc_tlv_stream, tc_lds, tc_x509_certificate))]
+#[cfg(any(
+    tc_tlv_tree,
+    tc_tlv_walk,
+    tc_tlv_stream,
+    tc_lds,
+    tc_x509_certificate,
+    tc_x509_name_frames
+))]
 mod frames;
 #[cfg(any(tc_tlv_tree, tc_tlv_walk, tc_tlv_stream))]
 mod traversal;
-#[cfg(any(tc_tlv_tree, tc_tlv_walk, tc_tlv_stream, tc_lds, tc_x509_certificate))]
+#[cfg(any(
+    tc_tlv_tree,
+    tc_tlv_walk,
+    tc_tlv_stream,
+    tc_lds,
+    tc_x509_certificate,
+    tc_x509_name_frames
+))]
 pub use frames::Frames;
 #[cfg(any(tc_tlv_walk, tc_tlv_stream))]
 pub use traversal::{Event, EventKind};
@@ -116,7 +130,13 @@ pub use traversal::{Event, EventKind};
 pub use traversal::{Progress, Stream};
 
 /// Inclusive resource limits for one decode. Zero permits zero of that resource.
-#[cfg(any(tc_tlv_decode, tc_lds, tc_x509_certificate, tc_x509_extension))]
+#[cfg(any(
+    tc_tlv_decode,
+    tc_lds,
+    tc_x509_certificate,
+    tc_x509_extension,
+    tc_x509_name
+))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Limits {
     /// Total input bytes, including tag and length fields.
@@ -129,7 +149,13 @@ pub struct Limits {
     pub max_depth: usize,
 }
 
-#[cfg(any(tc_tlv_decode, tc_lds, tc_x509_certificate, tc_x509_extension))]
+#[cfg(any(
+    tc_tlv_decode,
+    tc_lds,
+    tc_x509_certificate,
+    tc_x509_extension,
+    tc_x509_name
+))]
 impl From<Limits> for ffi::TC_TLV_limits {
     fn from(limits: Limits) -> Self {
         Self {

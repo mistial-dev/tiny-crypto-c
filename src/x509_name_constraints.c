@@ -9,7 +9,7 @@
 #include "x509_signature_internal.h"
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_ENABLE_X509
+#if TC_X509_NAME_NEEDS_MATCH
 #include "internal.h"
 #include "pki_internal.h"
 #include "pki_tree_internal.h"
@@ -457,11 +457,11 @@ static TC_TLV_result ip_within(TC_bytes name, TC_bytes base, size_t* work, int* 
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_general_name_within(const TC_X509_general_name* name,
-                                          const TC_X509_general_subtree* subtree,
-                                          const TC_TLV_limits* limits,
-                                          const TC_X509_name_workspace* workspace, size_t* work,
-                                          int* matched)
+static TC_TLV_result general_name_within(const TC_X509_general_name* name,
+                                         const TC_X509_general_subtree* subtree,
+                                         const TC_TLV_limits* limits,
+                                         const TC_X509_name_workspace* workspace, size_t* work,
+                                         int* matched)
 {
   TC_bytes inputs[4];
   size_t i;
@@ -513,7 +513,7 @@ TC_TLV_result TC_X509_general_name_within(const TC_X509_general_name* name,
   case 2:
     return domain_within(name->value, subtree->base.value, work, matched, 1, 0);
   case 4:
-    return TC_X509_name_within(name->value, subtree->base.value, limits, workspace, work, matched);
+    return tc_x509_name_within(name->value, subtree->base.value, limits, workspace, work, matched);
   case 6:
     return uri_within(name->value, subtree->base.value, work, matched);
   case 7:
@@ -522,6 +522,19 @@ TC_TLV_result TC_X509_general_name_within(const TC_X509_general_name* name,
     return TC_TLV_UNSUPPORTED;
   }
 }
+
+#if TC_X509_NAME_SELECTED(GENERAL_WITHIN)
+TC_TLV_result TC_X509_general_name_within(const TC_X509_general_name* name,
+                                          const TC_X509_general_subtree* subtree,
+                                          const TC_TLV_limits* limits,
+                                          const TC_X509_name_workspace* workspace, size_t* work,
+                                          int* matched)
+{
+  return general_name_within(name, subtree, limits, workspace, work, matched);
+}
+#endif
+
+#if TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
 static TC_TLV_result constraint_storage(const TC_bytes* inputs, size_t input_count,
                                         const TC_TLV_limits* limits,
                                         const TC_X509_constraint_workspace* workspace, size_t* work,
@@ -579,6 +592,7 @@ static TC_TLV_result constraint_storage(const TC_bytes* inputs, size_t input_cou
   return TC_TLV_OK;
 }
 
+#if TC_ENABLE_X509
 TC_X509_signature_result TC_X509_issuer_check(const TC_X509_certificate* certificate,
                                               TC_bytes issuer_name,
                                               const TC_X509_public_key* issuer_key,
@@ -623,6 +637,7 @@ TC_X509_signature_result TC_X509_issuer_check(const TC_X509_certificate* certifi
     return TC_X509_SIGNATURE_INVALID;
   return tc_x509_signature_verify(certificate, issuer_key, provider, work);
 }
+#endif
 
 TC_TLV_result TC_X509_name_constraints_check(const TC_X509_general_name* name,
                                              const TC_X509_name_constraints* constraints,
@@ -668,17 +683,16 @@ TC_TLV_result TC_X509_name_constraints_check(const TC_X509_general_name* name,
   }
   budget = *limits;
   for (list = 0; list < 2; ++list) {
-    result = TC_X509_general_subtrees_init(&reader, lists[list], &budget, workspace->frames);
+    result = tc_x509_general_subtrees_init(&reader, lists[list], &budget, workspace->frames);
     if (result != TC_TLV_OK)
       return result;
-    while ((result = TC_X509_general_subtree_next(&reader, &subtree)) == TC_TLV_OK) {
+    while ((result = tc_x509_general_subtree_next(&reader, &subtree)) == TC_TLV_OK) {
       int matched;
       if (tc_pki_work_charge(work, 1) != TC_TLV_OK)
         return TC_TLV_LIMIT;
       if (subtree.base.type != form && subtree.base.type != name->type)
         continue;
-      result =
-          TC_X509_general_name_within(name, &subtree, limits, workspace->names, work, &matched);
+      result = general_name_within(name, &subtree, limits, workspace->names, work, &matched);
       if (result != TC_TLV_OK)
         return result;
       if (!list) {
@@ -694,6 +708,9 @@ TC_TLV_result TC_X509_name_constraints_check(const TC_X509_general_name* name,
   *permitted = (!restricted || included) && !excluded;
   return TC_TLV_OK;
 }
+#endif
+
+#if TC_ENABLE_X509
 TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* certificate,
                                                   TC_bytes san,
                                                   const TC_X509_name_constraints* constraints,
@@ -802,4 +819,5 @@ TC_TLV_result TC_X509_certificate_names_check(const TC_X509_certificate* certifi
   return tc_x509_certificate_names_check_san(certificate, san, constraints, limits, workspace, work,
                                              permitted);
 }
+#endif
 #endif

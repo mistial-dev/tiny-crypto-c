@@ -5,6 +5,8 @@
 mod certificate;
 #[cfg(tc_x509_certificate)]
 pub use certificate::*;
+#[cfg(any(tc_x509_extension, tc_x509_name_reader))]
+mod cursor;
 #[cfg(tc_x509_extension)]
 pub mod extension;
 #[cfg(any(tc_x509_public_key, tc_x509_certificate, tc_x509_signature))]
@@ -15,6 +17,8 @@ pub use key::*;
 mod native;
 #[cfg(tc_x509_native_provider)]
 pub use native::NativeVerifier;
+#[cfg(tc_x509_name)]
+pub mod name;
 #[cfg(tc_x509_signature)]
 mod signature;
 #[cfg(tc_x509_signature)]

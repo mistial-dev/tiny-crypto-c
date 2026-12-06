@@ -379,6 +379,10 @@ fn main() {
         .filter_map(|id| id.strip_prefix("lds-"))
         .map(|name| name.strip_prefix("hash-check-").unwrap_or(name))
         .partition(|name| name.starts_with("sha"));
+    let x509_name_operations: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("x509-name-"))
+        .collect();
     let x509_extension_operations: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-extension-"))
@@ -697,6 +701,7 @@ fn main() {
             "TINY_CRYPTO_X509_SIGNATURE_OPERATIONS",
             &x509_signature_operations,
         ),
+        ("TINY_CRYPTO_X509_NAME_OPERATIONS", &x509_name_operations),
         (
             "TINY_CRYPTO_X509_EXTENSION_OPERATIONS",
             &x509_extension_operations,
@@ -859,6 +864,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_LDS_(read|read_content|hash_find|hash_check)|tc_lds_read")
         .allowlist_function("TC_(AAMVA_(field|subfile)_find|FASCN_(read|write)|TWIC_(uuid_(read|write|match)|tpk_read|object_(encrypt|decrypt)))")
         .allowlist_function("TC_X509_signature_verify(_message|_digest)?|TC_X509_native_provider|tc_x509_read")
+        .allowlist_function("TC_X509_(name_(init|equal|within|constraints_check)|rdn_(next|attributes_init)|attribute_next|general_name(_next|_within)|general_names(_contents)?_init|general_subtrees_init|general_subtree_next)")
         .allowlist_type("tc_rust_x509_sizes")
         .allowlist_var("TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK")
         .allowlist_function("TC_X509_((subject|authority)_key_identifier_read|extensions_init|extension_next|name_constraints_read|policy_(mappings_init|mapping_next|next|qualifiers_init|qualifier_next|constraints_read)|policies_init|((extended_)?key_usage|basic_constraints)_read)")
@@ -926,6 +932,7 @@ enum tc_rust_rsa_oaep_words {
             "x509_key_types": x509_key_types,
             "x509_signature_operations": x509_signature_operations,
             "x509_native_operations": x509_native_operations,
+            "x509_name_operations": x509_name_operations,
             "x509_extension_operations": x509_extension_operations,
             "native_layouts": layouts,
             "limits": limits,
@@ -1102,7 +1109,14 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_X509_native_workspace"
             | "TC_X509_extension"
             | "TC_X509_authority_key_identifier"
+            | "TC_X509_name_attribute"
+            | "TC_X509_name_workspace"
+            | "TC_X509_general_name"
+            | "TC_X509_general_names_reader"
+            | "TC_X509_general_subtree"
+            | "TC_X509_general_subtrees_reader"
             | "TC_X509_name_constraints"
+            | "TC_X509_constraint_workspace"
             | "TC_X509_policy_mapping"
             | "TC_X509_policy"
             | "TC_X509_policy_reader"
@@ -1160,7 +1174,9 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             .insert(property, expected);
         // Bindgen appends an underscore to C fields named with Rust keywords.
         let c_field = match (ty, field) {
-            ("TC_KEY_rsa_private_key" | "TC_X509_public_key", "type_") => "type",
+            ("TC_KEY_rsa_private_key" | "TC_X509_public_key" | "TC_X509_general_name", "type_") => {
+                "type"
+            }
             _ => field,
         };
         let c_expression = match kind {
