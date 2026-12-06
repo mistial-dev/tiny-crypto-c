@@ -13,7 +13,7 @@ pub enum DigestAlgorithm {
 }
 
 impl DigestAlgorithm {
-    #[cfg(any(tc_lds, tc_x509_crl_prepare))]
+    #[cfg(any(tc_lds, tc_x509_crl_prepare, tc_cms_verify))]
     pub(crate) fn from_native(value: ffi::TC_hash_algorithm) -> Result<Self, crate::Error> {
         match value {
             ffi::TC_hash_algorithm_TC_HASH_SHA1 => Ok(Self::Sha1),
@@ -25,7 +25,12 @@ impl DigestAlgorithm {
         }
     }
 
-    #[cfg(any(tc_capability = "der-rsa-key-signature-check", tc_x509_digest_input))]
+    #[cfg(any(
+        tc_capability = "der-rsa-key-signature-check",
+        tc_capability = "x509-signature-digest",
+        tc_capability = "x509-signature-native-digest",
+        tc_key_challenge
+    ))]
     pub(crate) const fn native(self) -> ffi::TC_hash_algorithm {
         match self {
             Self::Sha1 => ffi::TC_hash_algorithm_TC_HASH_SHA1,

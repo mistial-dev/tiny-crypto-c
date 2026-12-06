@@ -206,7 +206,18 @@ fn main() {
     let ocsp_verify = enabled("x509-ocsp-verify");
     let ocsp_derive = enabled("x509-ocsp-request-from-certificate-sha1")
         || enabled("x509-ocsp-request-from-certificate-sha256");
+    let cms_verify_content = capabilities
+        .clone()
+        .any(|id| id.starts_with("cms-verify-content-"));
+    let cms_verify_digest = enabled("cms-verify-digest")
+        || capabilities
+            .clone()
+            .any(|id| id.starts_with("cms-verify-digest-"));
+    let cms_verify = cms_verify_content || cms_verify_digest;
     for (condition, active) in [
+        ("tc_cms_verify", cms_verify),
+        ("tc_cms_verify_content", cms_verify_content),
+        ("tc_cms_verify_digest", cms_verify_digest),
         (
             "tc_x509_callback",
             certificate_verify || message_verify || digest_verify,
@@ -223,7 +234,7 @@ fn main() {
         ),
         (
             "tc_x509_digest_input",
-            digest_verify || native_digest || key_challenge,
+            digest_verify || native_digest || key_challenge || cms_verify,
         ),
         ("tc_x509_path", path_validation),
         (

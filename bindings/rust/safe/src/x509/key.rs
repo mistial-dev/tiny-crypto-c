@@ -6,7 +6,8 @@ use crate::borrowed_span;
     tc_x509_public_key,
     tc_x509_certificate,
     tc_x509_anchor,
-    tc_x509_signed_callback
+    tc_x509_signed_callback,
+    tc_cms_verify
 ))]
 use crate::Error;
 #[cfg(tc_x509_public_key)]
@@ -58,7 +59,8 @@ impl NamedCurve {
         tc_x509_public_key,
         tc_x509_certificate,
         tc_x509_anchor,
-        tc_x509_signed_callback
+        tc_x509_signed_callback,
+        tc_cms_verify
     ))]
     fn from_native(curve: sys::TC_EC_curve) -> Option<Self> {
         Some(match curve {
@@ -79,7 +81,8 @@ impl NamedCurve {
         tc_x509_signature,
         tc_x509_path,
         tc_x509_ocsp_issuer,
-        tc_piv_cvc_verify
+        tc_piv_cvc_verify,
+        tc_cms_verify
     ))]
     fn native(self) -> sys::TC_EC_curve {
         match self {
@@ -132,7 +135,8 @@ impl<'a> PublicKey<'a> {
         tc_x509_public_key,
         tc_x509_certificate,
         tc_x509_anchor,
-        tc_x509_signed_callback
+        tc_x509_signed_callback,
+        tc_cms_verify
     ))]
     pub(super) fn from_native_spans(
         key: sys::TC_X509_public_key,
@@ -169,7 +173,8 @@ impl<'a> PublicKey<'a> {
         tc_x509_signature,
         tc_x509_path,
         tc_x509_ocsp_issuer,
-        tc_piv_cvc_verify
+        tc_piv_cvc_verify,
+        tc_cms_verify
     ))]
     pub(crate) fn native(self) -> sys::TC_X509_public_key {
         use crate::span;

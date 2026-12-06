@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "x509_signature_internal.h"
 #if TC_ENABLE_X509 || (TC_ENABLE_X509_SIGNATURE && TC_X509_SIGNATURE_OPERATIONS) ||                \
-    TC_X509_NEEDS_PATH || TC_ENABLE_KEY_CHALLENGE || TC_PIV_CVC_NEEDS_VERIFY
+    TC_X509_NEEDS_PATH || TC_ENABLE_KEY_CHALLENGE || TC_PIV_CVC_NEEDS_VERIFY ||                    \
+    TC_CMS_NEEDS_VERIFY
 #include "hash_info_internal.h"
 #include "internal.h"
 #include "pki_storage_internal.h"
@@ -66,7 +67,7 @@ static TC_X509_signature_result signature_prepare(const TC_bytes* data, size_t d
   return TC_X509_SIGNATURE_VALID;
 }
 
-#if TC_ENABLE_X509 || TC_X509_SIG_SELECTED(DIGEST) || TC_ENABLE_KEY_CHALLENGE
+#if TC_ENABLE_X509 || TC_X509_SIG_SELECTED(DIGEST) || TC_ENABLE_KEY_CHALLENGE || TC_CMS_NEEDS_VERIFY
 TC_X509_signature_result
 tc_x509_signature_verify_digest(TC_bytes digest, const TC_signature_algorithm* algorithm,
                                 TC_bytes signature, const TC_X509_public_key* issuer_key,

@@ -8,6 +8,7 @@
     tc_x509_anchor,
     tc_x509_crl_prepare,
     tc_x509_ocsp_issuer,
+    tc_cms_verify,
     tc_capability = "x509-crl-read",
     tc_capability = "x509-ocsp-read"
 ))]
@@ -55,7 +56,8 @@ pub mod extension;
     tc_x509_certificate,
     tc_x509_signature,
     tc_x509_anchor,
-    tc_x509_ocsp_issuer
+    tc_x509_ocsp_issuer,
+    tc_cms_verify
 ))]
 mod key;
 #[cfg(any(
@@ -63,7 +65,8 @@ mod key;
     tc_x509_certificate,
     tc_x509_signature,
     tc_x509_anchor,
-    tc_x509_ocsp_issuer
+    tc_x509_ocsp_issuer,
+    tc_cms_verify
 ))]
 pub use key::*;
 #[cfg(tc_x509_native_provider)]
@@ -94,16 +97,20 @@ pub use oid::OidWorkspace;
     tc_x509_signature,
     tc_x509_path,
     tc_x509_ocsp_issuer,
-    tc_piv_cvc_verify
+    tc_piv_cvc_verify,
+    tc_cms_verify
 ))]
 mod signature;
+#[cfg(tc_cms_verify)]
+pub(crate) use signature::resolved_digest_provider;
 #[cfg(tc_piv_cvc_verify)]
 pub(crate) use signature::signed_der_provider;
 #[cfg(any(
     tc_x509_signature,
     tc_x509_path,
     tc_x509_ocsp_issuer,
-    tc_piv_cvc_verify
+    tc_piv_cvc_verify,
+    tc_cms_verify
 ))]
 pub use signature::*;
 #[cfg(any(

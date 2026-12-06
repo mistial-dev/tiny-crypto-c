@@ -611,6 +611,54 @@ switches = ["TC_ENABLE_CMS_SIGNERS_DER", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNERS_BER", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_TLV_ENABLE_BER"]
 
+[capabilities.cms-verify-ber]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_TLV_ENABLE_BER"]
+
+[capabilities.cms-verify-digest]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.cms-verify-digest-sha1]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA1"]
+
+[capabilities.cms-verify-digest-sha224]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA224"]
+
+[capabilities.cms-verify-digest-sha256]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA256"]
+
+[capabilities.cms-verify-digest-sha384]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA384"]
+
+[capabilities.cms-verify-digest-sha512]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA512"]
+
+[capabilities.cms-verify-content-sha1]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA1"]
+
+[capabilities.cms-verify-content-sha224]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA224"]
+
+[capabilities.cms-verify-content-sha256]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA256"]
+
+[capabilities.cms-verify-content-sha384]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA384"]
+
+[capabilities.cms-verify-content-sha512]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA512"]
+
 [capabilities.x509-path-validate]
 cargo = false
 switches = ["TC_ENABLE_X509_PATH_VALIDATE", "TC_ENABLE_DER", "TC_ENABLE_TLV"]

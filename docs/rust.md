@@ -667,6 +667,26 @@ collections, digest algorithms, and signer set. Detached content is
 check the envelope and SignedData version. Verify signatures and signer
 trust separately before accepting the content.
 
+Use `cms-verify-content-sha256` or the equivalent selector for your hash
+to authenticate a signer over content bytes. If you already have the
+content digest, use `cms-verify-digest`. Add a digest-mode hash selector
+such as `cms-verify-digest-sha256` to authenticate signed attributes.
+Enable `cms-verify-ber` and choose `SignerEncoding::Ber` for a BER
+SignerInfo. DER signed attributes remain the default.
+
+Build a `SignerVerification` from one encoded SignerInfo, its enclosing
+content type, and a `PublicKey`. Get the key from your application or
+enable the matching certificate or public-key reader. Call `verify_content`
+with `Content::Bytes` or the envelope's `Content::EncodedOctets`, or call
+`verify_digest` with the precomputed digest. Pass a `SignatureWorkspace`
+and a mutable `SignatureBudget` to either method. The signature callback
+borrows its digest, signature, and key for one call. For the built-in
+verifier, select `x509-signature-native-digest` and the matching key and
+signature operations, then call `NativeVerifier::verify_digest` from the
+callback. Check signer identity, certificate trust, and the envelope's digest
+algorithms before accepting the content.
+[CMS guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/cms.md)
+
 ### X.509 public keys
 
 Select `x509-public-key-ec` to read EC SubjectPublicKeyInfo with

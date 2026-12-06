@@ -8,6 +8,11 @@
  * TC_ENABLE_CMS_SIGNERS_DER and TC_ENABLE_CMS_SIGNERS_BER build the standalone
  * SignerInfo reader and collection cursor. TC_ENABLE_CMS_ATTRIBUTES_DER
  * and TC_ENABLE_CMS_ATTRIBUTES_BER build standalone signed-attribute readers.
+ * TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST and TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT
+ * build standalone signer verification with a caller-supplied prehashed
+ * signature verifier. TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS limits hashing
+ * of signed attributes in digest mode. TC_CMS_VERIFY_CONTENT_HASH_ALGORITHMS
+ * limits hashing of both content and signed attributes in content mode.
  * Limitations: unsigned attributes, including countersignatures, are
  * unauthenticated and ignored. Signer paths and revocation are in
  * cms_validation.h.
@@ -220,7 +225,7 @@ typedef struct {
   TC_bytes entry_uuid_octets;
 } TC_CMS_signed_attributes;
 
-#if TC_CMS_NEEDS_ATTRIBUTES
+#if TC_CMS_EXPOSE_ATTRIBUTES
 /* Read the complete IMPLICIT [0] signedAttrs field (RFC 5652 sections 5.3
  * and 11).
  * - policy->attributes selects DER, or BER_DEFINITE_ORDER for signatures made
@@ -327,7 +332,7 @@ typedef struct {
   const TC_TLV_limits* limits;
 } TC_CMS_signer_verify_request;
 
-#if TC_ENABLE_CMS
+#if TC_CMS_NEEDS_VERIFY_DIGEST
 /* Verify one parsed SignerInfo against an independently computed digest of
  * the content under SignerInfo.digest_algorithm. For PSS, the
  * signed-attribute hash may differ. Checks algorithm and key compatibility,
@@ -367,13 +372,14 @@ TC_X509_signature_result TC_CMS_signer_verify_digest(const TC_CMS_signer_verify_
 
 typedef enum { TC_CMS_CONTENT_RAW, TC_CMS_CONTENT_BER_OCTETS } TC_CMS_content_encoding;
 
-#if TC_ENABLE_CMS
+#if TC_CMS_NEEDS_VERIFY_CONTENT
 /* Hash content and verify one parsed signer. The hash comes from
  * SignerInfo.digest_algorithm. RAW takes application content, including
  * NULL/0 for an empty message, bounded by limits->max_input and max_value.
- * BER_OCTETS takes SignedData.content with its complete OCTET STRING encoding
- * under the framing limits. The content hash reuses the stack scratch of the
- * signed-attribute hash and never copies the message.
+ * BER_OCTETS takes the complete SignedData.content OCTET STRING under the
+ * framing limits. A DER-only build accepts a primitive DER OCTET STRING in
+ * this mode. The content hash reuses stack scratch from the signed-attribute
+ * hash and never copies the message.
  *
  * Storage, workspace, provider, trust and unsigned-attribute rules and
  * statuses match TC_CMS_signer_verify_digest. An unknown encoding returns

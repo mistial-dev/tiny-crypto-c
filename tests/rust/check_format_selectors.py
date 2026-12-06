@@ -25,7 +25,7 @@ FAMILIES = (
     "eac_cvc", "key_challenge", "piv_sm", "twic_ccl",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
     "x509_native", "x509_name", "x509_crl", "x509_crl_prepare", "x509_ocsp", "x509_ocsp_request",
-    "x509_trust_anchor", "x509_path", "x509_ocsp_workflows",
+    "x509_trust_anchor", "x509_path", "x509_ocsp_workflows", "cms_verify",
 )
 TLV = {
     "header": {"TC_TLV_header_read"},
@@ -150,6 +150,9 @@ def expected_symbols(family, selector):
         return COMMON | {"TC_CMS_signed_data_read"}
     if family == "cms_attributes":
         return COMMON | {"TC_CMS_signed_attributes_read"}
+    if family == "cms_verify":
+        operation = "content" if selector.startswith("cms-verify-content-") else "digest"
+        return COMMON | {f"TC_CMS_signer_verify_{operation}"}
     if family == "cms_signers":
         return COMMON | {"TC_CMS_signer_info_read", "TC_CMS_signers_init", "TC_CMS_signer_next"}
     if family == "piv":
@@ -261,6 +264,8 @@ def main():
                 family = "cms_attributes"
             elif selector.startswith("cms-signers-"):
                 family = "cms_signers"
+            elif selector.startswith(("cms-verify-digest", "cms-verify-content-")):
+                family = "cms_verify"
             elif selector.startswith("twic-ccl-"):
                 family = "twic_ccl"
             elif selector.startswith("key-challenge-"):
@@ -489,6 +494,15 @@ def main():
                 "TC_PIV_CVC_chain_verify", "TC_EC_coordinate_bytes", "TC_EC_operation_work",
                 "TC_EC_validate_public_key",
             })
+
+        if args.family in {None, "cms_verify"}:
+            profile.write_text(
+                'schema = 1\nselect = ["cms-verify-content-sha384", "cms-verify-digest-sha256", "sha256"]\n'
+            )
+            subprocess.run(
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "cms_verify"],
+                cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
+            )
 
 
 if __name__ == "__main__":

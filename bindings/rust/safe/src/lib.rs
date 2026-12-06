@@ -284,7 +284,8 @@ pub mod der;
     tc_capability = "der-subject-public-key",
     tc_capability = "der-private-key-info",
     tc_capability = "der-rsa-key-read",
-    tc_cms_signers
+    tc_cms_signers,
+    tc_cms_verify
 ))]
 mod der_algorithm;
 #[cfg(any(
@@ -301,7 +302,7 @@ mod digest_algorithm;
     tc_x509_digest_input
 ))]
 pub use digest_algorithm::DigestAlgorithm;
-#[cfg(any(tc_cms_signed_data, tc_cms_signers, tc_cms_attributes))]
+#[cfg(any(tc_cms_signed_data, tc_cms_signers, tc_cms_attributes, tc_cms_verify))]
 pub mod cms;
 #[cfg(tc_des_cipher)]
 pub mod des;
@@ -334,12 +335,14 @@ pub mod piv;
     tc_x509_anchor,
     tc_cms_signed_data,
     tc_cms_signers,
-    tc_cms_attributes
+    tc_cms_attributes,
+    tc_cms_verify
 ))]
 pub mod tlv;
 #[cfg(tc_twic_ccl)]
 pub mod twic_ccl;
 #[cfg(any(
+    tc_cms_verify,
     tc_x509_time,
     tc_cms_attributes,
     tc_x509_public_key,

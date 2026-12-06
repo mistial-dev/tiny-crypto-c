@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Bounded readers for CMS SignedData envelopes and signer records.
+//! Read CMS SignedData and authenticate signers against supplied public keys.
 //!
-//! Readers check syntax and preserve the original bytes. Signature verification
-//! and trust validation belong to the caller.
+//! Readers preserve the signed wire encodings. When verifying a signature,
+//! the application still establishes the signer's identity and trust.
 
 #[cfg(tc_cms_signed_data)]
 use crate::tlv::{Frames, Limits};
@@ -15,9 +15,18 @@ use tiny_crypto_c_sys as sys;
 #[cfg(tc_cms_attributes)]
 mod attributes;
 #[cfg(tc_cms_attributes)]
-pub use attributes::{
-    read_signed_attributes, AttributeEncoding, AttributeOids, AttributePolicy, FascnAttribute,
-    OtherAttributes, SignedAttributes,
+pub use attributes::{read_signed_attributes, FascnAttribute, SignedAttributes};
+#[cfg(any(tc_cms_attributes, tc_cms_verify))]
+mod policy;
+#[cfg(any(tc_cms_attributes, tc_cms_verify))]
+pub use policy::{AttributeEncoding, AttributeOids, AttributePolicy, OtherAttributes};
+#[cfg(tc_cms_verify)]
+mod verification;
+#[cfg(tc_cms_verify_content)]
+pub use verification::Content;
+#[cfg(tc_cms_verify)]
+pub use verification::{
+    SignatureWorkspace, SignerEncoding, SignerVerification, VerificationPolicy,
 };
 #[cfg(tc_cms_signers)]
 mod signer;

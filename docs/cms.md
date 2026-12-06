@@ -74,6 +74,40 @@ records and the cursor within the input's lifetime. `Signers::next` returns `Ok(
 The example also provides `example_read_cms_signer` and `example_parse_cms_signers`, which
 propagates member errors and treats only `TC_TLV_END` as success.
 
+## Authenticate one signer
+
+Enable `TINY_CRYPTO_ENABLE_CMS_SIGNER_VERIFY_CONTENT` for
+`TC_CMS_signer_verify_content` or `TINY_CRYPTO_ENABLE_CMS_SIGNER_VERIFY_DIGEST`
+for `TC_CMS_signer_verify_digest`. The full C CMS profile enables both.
+Supply a parsed SignerInfo, its enclosing content type, a public key,
+and a signature provider with a prehashed verification callback. For a
+standalone C parser, also select the DER or BER SignerInfo reader.
+`TINY_CRYPTO_CMS_VERIFY_DIGEST_HASH_ALGORITHMS` limits the hash used for
+signed attributes in digest mode. The caller's precomputed content digest
+still follows the SignerInfo algorithm. In content mode,
+`TINY_CRYPTO_CMS_VERIFY_CONTENT_HASH_ALGORITHMS` limits the hashes for
+both content and signed attributes.
+
+In Rust, use `cms::SignerVerification` with the complete encoded SignerInfo.
+Select `cms-verify-content-sha256` to hash original content bytes, or
+`cms-verify-digest-sha256` to pass a precomputed digest and hash signed
+attributes with SHA-256. For a signer without signed attributes,
+`cms-verify-digest` needs no built-in hash engine. Other SHA selectors
+follow the same naming. Rust defaults to DER for the SignerInfo and its
+signed attributes. Add `cms-verify-ber` and set `SignerEncoding::Ber` for
+a BER SignerInfo. Choose `AttributeEncoding::BerDefiniteOrder` separately
+for definite-length attributes in their original order. Use
+`Content::EncodedOctets` with the OCTET STRING from the envelope reader.
+The hash covers the payload. The reader checks the envelope's framing.
+
+Supply reusable frames and, for chunked signatures, a buffer large enough
+for the decoded signature. The work budget covers parsing, hashing, and
+verification. The verifier checks the signature and signed content binding.
+Before trusting the content, check the signer's identity, certificate path,
+and revocation. Confirm the digest algorithm appears in the envelope's
+`digestAlgorithms`. Full C CMS builds provide `TC_CMS_digest_algorithms_check`.
+For standalone C or Rust verification, check the envelope list in the caller.
+
 ## Verification policy
 
 `TC_CMS_verification_policy` holds every CMS encoding and attribute choice. Readers and verifiers

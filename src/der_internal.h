@@ -10,7 +10,7 @@
   (TC_DER_SELECTED(RSA_KEY_READ) || TC_DER_SELECTED(RSA_KEY_SIGNATURE_CHECK))
 #define TC_DER_NEEDS_PKI_KEY                                                                       \
   (TC_X509_KEY_NEEDED(RSA_PSS) || TC_DER_NEEDS_RSA_KEY || TC_X509_NATIVE_RSA_PSS ||                \
-   TC_X509_NEEDS_CRL_PREPARE)
+   TC_X509_NEEDS_CRL_PREPARE || TC_CMS_HAS_STANDALONE_VERIFY)
 #define TC_DER_NEEDS_PKI_TREE                                                                      \
   (TC_DER_NEEDS_PKI_KEY || TC_ENABLE_LDS || TC_CMS_NEEDS_READERS || TC_X509_NEEDS_CRL_READ ||      \
    TC_X509_NEEDS_CRL_EXTENSIONS || TC_X509_NEEDS_OCSP_PARSE)

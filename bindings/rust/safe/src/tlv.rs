@@ -119,6 +119,7 @@ pub use cursor::Cursor;
     tc_cms_signed_data,
     tc_cms_signers,
     tc_cms_attributes,
+    tc_cms_verify,
     tc_x509_anchor_read
 ))]
 mod frames;
@@ -139,6 +140,7 @@ mod traversal;
     tc_cms_signed_data,
     tc_cms_signers,
     tc_cms_attributes,
+    tc_cms_verify,
     tc_x509_anchor_read
 ))]
 pub use frames::Frames;
@@ -163,6 +165,7 @@ pub use traversal::{Progress, Stream};
     tc_cms_signed_data,
     tc_cms_signers,
     tc_cms_attributes,
+    tc_cms_verify,
     tc_x509_anchor
 ))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -192,6 +195,7 @@ pub struct Limits {
     tc_cms_signed_data,
     tc_cms_signers,
     tc_cms_attributes,
+    tc_cms_verify,
     tc_x509_anchor
 ))]
 impl From<Limits> for ffi::TC_TLV_limits {
