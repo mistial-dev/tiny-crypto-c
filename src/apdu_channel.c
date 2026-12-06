@@ -4,7 +4,7 @@
  * 5.3.3), response chaining with GET RESPONSE (5.3.4, 5.6), 6CXX correction
  * (5.6) and card size limits (12.8.1). */
 #include <tiny_crypto/apdu.h>
-#if TC_ENABLE_APDU
+#if TC_APDU_ENABLE_CHANNEL
 #include "apdu_internal.h"
 #include "internal.h"
 
@@ -115,7 +115,7 @@ static TC_APDU_result answer_read(const exchange_state* state, size_t received,
                                   TC_APDU_response* answer)
 {
   const TC_bytes bytes = {state->response.data + state->used, received};
-  return TC_APDU_response_read(bytes, answer) == TC_APDU_OK ? TC_APDU_OK : TC_APDU_INVALID;
+  return tc_apdu_read_response(bytes, answer) == TC_APDU_OK ? TC_APDU_OK : TC_APDU_INVALID;
 }
 
 /* Send every fragment before the last (5.3.3). Returns OK with *done set when
@@ -136,7 +136,7 @@ static TC_APDU_result chain_send(TC_APDU_channel* channel, const TC_APDU_command
     if (result != TC_APDU_OK)
       return result;
     /* 5.6: warnings are prohibited here, and 5.3.3 answers carry no data. */
-    if (answer.data.length || TC_APDU_status_classify(answer.sw) == TC_APDU_SW_WARNING)
+    if (answer.data.length || tc_apdu_classify_status(answer.sw) == TC_APDU_SW_WARNING)
       return TC_APDU_INVALID;
     if (answer.sw != SUCCESS) {
       /* 6883, 6884 and other errors end the chain for the caller. */

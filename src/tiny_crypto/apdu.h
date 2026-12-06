@@ -85,7 +85,7 @@ typedef enum {
   TC_APDU_SW_INVALID      /* 60XX and every value outside 6XXX and 9XXX */
 } TC_APDU_status_class;
 
-#if TC_ENABLE_APDU
+#if TC_APDU_ENABLE_COMMAND
 /* Encoded size of command in format (ISO/IEC 7816-4 5.2, cases 1 to 4E).
  *
  * TC_APDU_ARGUMENT     NULL command or size, a span with NULL data and a
@@ -108,7 +108,9 @@ TC_APDU_result TC_APDU_command_size(const TC_APDU_command* command, TC_APDU_leng
  * leaves out and *written unchanged. */
 TC_APDU_result TC_APDU_command_encode(const TC_APDU_command* command, TC_APDU_length_format format,
                                       TC_buffer out, size_t* written);
+#endif
 
+#if TC_APDU_ENABLE_RESPONSE
 /* Read one response APDU. out->data borrows encoded, which stays alive and
  * unchanged while out is used.
  *
@@ -120,7 +122,9 @@ TC_APDU_result TC_APDU_command_encode(const TC_APDU_command* command, TC_APDU_le
  *
  * out changes only on TC_APDU_OK. */
 TC_APDU_result TC_APDU_response_read(TC_bytes encoded, TC_APDU_response* out);
+#endif
 
+#if TC_APDU_ENABLE_STATUS
 /* Classify sw by ISO/IEC 7816-4 5.6 Table 6. */
 TC_APDU_status_class TC_APDU_status_classify(uint16_t sw);
 #endif
@@ -175,7 +179,7 @@ typedef struct {
   uint8_t format, stopped;
 } TC_APDU_channel;
 
-#if TC_ENABLE_APDU
+#if TC_APDU_ENABLE_CHANNEL
 /* Start a channel. scratch holds one encoded command fragment and is wiped
  * after every transmit. TC_APDU_SHORT_COMMAND_MAX_BYTES covers every SHORT
  * command, and TC_APDU_EXTENDED_COMMAND_BYTES(nc) an EXTENDED command with nc

@@ -301,6 +301,34 @@
 #if TC_ENABLE_APDU != 0 && TC_ENABLE_APDU != 1
 #error "TC_ENABLE_APDU must be 0 or 1"
 #endif
+#ifndef TC_APDU_ENABLE_COMMAND
+#define TC_APDU_ENABLE_COMMAND TC_ENABLE_APDU
+#endif
+#ifndef TC_APDU_ENABLE_RESPONSE
+#define TC_APDU_ENABLE_RESPONSE TC_ENABLE_APDU
+#endif
+#ifndef TC_APDU_ENABLE_STATUS
+#define TC_APDU_ENABLE_STATUS TC_ENABLE_APDU
+#endif
+#ifndef TC_APDU_ENABLE_CHANNEL
+#define TC_APDU_ENABLE_CHANNEL TC_ENABLE_APDU
+#endif
+#if (TC_APDU_ENABLE_COMMAND != 0 && TC_APDU_ENABLE_COMMAND != 1) ||                                \
+    (TC_APDU_ENABLE_COMMAND && !TC_ENABLE_APDU)
+#error "TC_APDU_ENABLE_COMMAND must be 0 or 1 and requires TC_ENABLE_APDU when enabled"
+#endif
+#if (TC_APDU_ENABLE_RESPONSE != 0 && TC_APDU_ENABLE_RESPONSE != 1) ||                              \
+    (TC_APDU_ENABLE_RESPONSE && !TC_ENABLE_APDU)
+#error "TC_APDU_ENABLE_RESPONSE must be 0 or 1 and requires TC_ENABLE_APDU when enabled"
+#endif
+#if (TC_APDU_ENABLE_STATUS != 0 && TC_APDU_ENABLE_STATUS != 1) ||                                  \
+    (TC_APDU_ENABLE_STATUS && !TC_ENABLE_APDU)
+#error "TC_APDU_ENABLE_STATUS must be 0 or 1 and requires TC_ENABLE_APDU when enabled"
+#endif
+#if (TC_APDU_ENABLE_CHANNEL != 0 && TC_APDU_ENABLE_CHANNEL != 1) ||                                \
+    (TC_APDU_ENABLE_CHANNEL && !TC_ENABLE_APDU)
+#error "TC_APDU_ENABLE_CHANNEL must be 0 or 1 and requires TC_ENABLE_APDU when enabled"
+#endif
 /* PIV and TWIC card commands (SELECT, GET DATA, VERIFY) over the APDU
  * channel. */
 #ifndef TC_ENABLE_PIV_COMMAND
@@ -309,8 +337,8 @@
 #if TC_ENABLE_PIV_COMMAND != 0 && TC_ENABLE_PIV_COMMAND != 1
 #error "TC_ENABLE_PIV_COMMAND must be 0 or 1"
 #endif
-#if TC_ENABLE_PIV_COMMAND && (!TC_ENABLE_APDU || !TC_ENABLE_TLV)
-#error "PIV card commands require the APDU codec and TLV readers"
+#if TC_ENABLE_PIV_COMMAND && (!TC_APDU_ENABLE_CHANNEL || !TC_ENABLE_TLV)
+#error "PIV card commands require the APDU channel and TLV readers"
 #endif
 
 /* Certificate processing layers. TC_ENABLE_X509 covers borrowed certificate

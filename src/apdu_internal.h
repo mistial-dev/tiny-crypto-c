@@ -33,6 +33,11 @@ TC_APDU_result tc_apdu_form_get(size_t nc, uint32_t ne, TC_APDU_length_format fo
  * disjoint from the command data. */
 void tc_apdu_write(const TC_APDU_command* command, const tc_apdu_form* form, uint8_t* out);
 
+#if TC_APDU_ENABLE_CHANNEL
+TC_APDU_status_class tc_apdu_classify_status(uint16_t sw);
+TC_APDU_result tc_apdu_read_response(TC_bytes encoded, TC_APDU_response* out);
+#endif
+
 /* Check before any transmit that a command of nc data bytes, with Le when ne
  * is nonzero, fits channel in format: every encoded fragment within the
  * scratch and max_command_bytes, and the exchange budget covering every

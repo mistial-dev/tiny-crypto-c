@@ -262,6 +262,10 @@ Under `AUTO`, the three `TINY_CRYPTO_TAF_ENABLE_*` choices follow
 | Option                                  | Default | micro | mini | desktop | Purpose                                           |
 | --------------------------------------- | ------- | ----- | ---- | ------- | ------------------------------------------------- |
 | `TINY_CRYPTO_ENABLE_APDU`               | OFF     | OFF   | OFF  | ON      | ISO/IEC 7816-4 APDU encoding and exchange         |
+| `TINY_CRYPTO_APDU_ENABLE_COMMAND`       | APDU    | APDU  | APDU | APDU    | Encode APDU commands                              |
+| `TINY_CRYPTO_APDU_ENABLE_RESPONSE`      | APDU    | APDU  | APDU | APDU    | Parse APDU responses                              |
+| `TINY_CRYPTO_APDU_ENABLE_STATUS`        | APDU    | APDU  | APDU | APDU    | Classify APDU status words                        |
+| `TINY_CRYPTO_APDU_ENABLE_CHANNEL`       | APDU    | APDU  | APDU | APDU    | Exchange APDUs over a transport                   |
 | `TINY_CRYPTO_ENABLE_PIV_COMMAND`        | OFF     | OFF   | OFF  | ON      | PIV card commands, requires APDU and TLV          |
 | `TINY_CRYPTO_ENABLE_PIV_OIDS`           | OFF     | OFF   | OFF  | ON      | PIV identifier classification                     |
 | `TINY_CRYPTO_ENABLE_CMS`                | OFF     | OFF   | OFF  | ON      | CMS parsing and signer verification, requires BER |

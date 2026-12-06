@@ -10,6 +10,12 @@ command-response exchange over a caller transport. It depends on no other module
 nothing. Card application commands, such as the PIV commands of SP 800-73-5 Part 2
 ([PIV card commands](piv-card.md)), build on it.
 
+With APDU support enabled, `TINY_CRYPTO_APDU_ENABLE_COMMAND`,
+`TINY_CRYPTO_APDU_ENABLE_RESPONSE`, `TINY_CRYPTO_APDU_ENABLE_STATUS`, and
+`TINY_CRYPTO_APDU_ENABLE_CHANNEL` control the public operations separately.
+Each defaults to the APDU setting. The channel keeps the encoding and
+response checks it needs when their standalone APIs are disabled.
+
 ## Commands and responses
 
 A `TC_APDU_command` holds CLA, INS, P1, P2, the command data as a borrowed span (Nc bytes) and
