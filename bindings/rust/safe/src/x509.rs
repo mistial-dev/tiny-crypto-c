@@ -61,10 +61,7 @@ mod native;
 pub use native::NativeVerifier;
 #[cfg(tc_x509_name)]
 pub mod name;
-#[cfg(any(
-    tc_capability = "x509-ocsp-read",
-    tc_capability = "x509-ocsp-request"
-))]
+#[cfg(any(tc_capability = "x509-ocsp-read", tc_capability = "x509-ocsp-request"))]
 pub mod ocsp;
 #[cfg(any(
     tc_capability = "x509-extension-policies",
