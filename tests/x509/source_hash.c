@@ -608,6 +608,22 @@ TC_TEST(public_crl)
   munit_assert_int(
       tc_x509_crl_signer_check(&prepared_record.crl, &issuer, &provider, &limits, &names, &work),
       ==, TC_X509_SIGNATURE_VALID);
+  work = 1000000;
+  munit_assert_int(
+      TC_X509_crl_verify_prepared(&prepared_record, &issuer.public_key, &provider, &work), ==,
+      TC_X509_SIGNATURE_VALID);
+  TC_X509_crl_record invalid = prepared_record;
+  invalid.crl.signature_algorithm.oid = (TC_bytes){(const uint8_t*)&work, sizeof work};
+  work = 1000000;
+  munit_assert_int(TC_X509_crl_verify_prepared(&invalid, &issuer.public_key, &provider, &work), ==,
+                   TC_X509_SIGNATURE_ERROR);
+  munit_assert_size(work, ==, 1000000);
+  TC_X509_crl_prepared wrong_evidence = *prepared_record.crl.prepared;
+  wrong_evidence.hash = algorithm.hash == TC_HASH_SHA256 ? TC_HASH_SHA384 : TC_HASH_SHA256;
+  invalid = prepared_record;
+  invalid.crl.prepared = &wrong_evidence;
+  munit_assert_int(TC_X509_crl_verify_prepared(&invalid, &issuer.public_key, &provider, &work), ==,
+                   TC_X509_SIGNATURE_INVALID);
   TC_X509_crl_prepare_clear(job);
   munit_assert_int(TC_X509_crl_prepare_finish(job, &prepared_record), ==, TC_TLV_ARGUMENT);
   munit_assert_int(fclose(file.file), ==, 0);

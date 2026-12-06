@@ -5,6 +5,8 @@
 //! the signature and apply issuer trust, freshness and scope before using it.
 
 use super::{name::NameWorkspace, AlgorithmIdentifier, CertificateWorkspace, UtcTime};
+#[cfg(tc_capability = "x509-crl-verify-prepared")]
+use super::{resolved_digest_provider, PublicKey, SignatureBudget, SignedDigest};
 use crate::{borrowed_span, buffer, span, status, tlv::Limits, DigestAlgorithm, Error};
 use core::{
     marker::PhantomData,
@@ -156,6 +158,36 @@ impl PreparedCrl<'_> {
             borrowed_span(self.metadata, copy_span(&self.record.crl.signature))?,
             AlgorithmIdentifier::from_native(self.metadata, algorithm)?,
         ))
+    }
+
+    /// Verify this CRL's retained signature under the supplied key.
+    ///
+    /// The callback receives the resolved digest algorithm, signature and key
+    /// for the duration of the call. Verify those inputs and return
+    /// [`Error::Invalid`] on mismatch. Avoid unwinding from the callback.
+    /// Check issuer authorization, extension policy, freshness and scope
+    /// before using any scan result for revocation.
+    #[cfg(tc_capability = "x509-crl-verify-prepared")]
+    pub fn verify_signature(
+        &self,
+        key: &PublicKey<'_>,
+        budget: &mut SignatureBudget,
+        mut verify: impl FnMut(
+            &SignedDigest<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let provider = resolved_digest_provider(&mut verify);
+        // The prepared record, key bytes and provider stay live for this call.
+        status(unsafe {
+            sys::TC_X509_crl_verify_prepared(
+                &self.record,
+                &key.native(),
+                &provider,
+                &mut budget.remaining,
+            )
+        })
     }
 
     /// The complete DER issuer Name.

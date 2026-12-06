@@ -214,10 +214,12 @@ fn main() {
             .clone()
             .any(|id| id.starts_with("cms-verify-digest-"));
     let cms_verify = cms_verify_content || cms_verify_digest;
+    let crl_verify = enabled("x509-crl-verify-prepared");
     for (condition, active) in [
         ("tc_cms_verify", cms_verify),
         ("tc_cms_verify_content", cms_verify_content),
         ("tc_cms_verify_digest", cms_verify_digest),
+        ("tc_x509_resolved_digest_callback", cms_verify || crl_verify),
         (
             "tc_x509_callback",
             certificate_verify || message_verify || digest_verify,
@@ -234,7 +236,7 @@ fn main() {
         ),
         (
             "tc_x509_digest_input",
-            digest_verify || native_digest || key_challenge || cms_verify,
+            digest_verify || native_digest || key_challenge || cms_verify || crl_verify,
         ),
         ("tc_x509_path", path_validation),
         ("tc_x509_store_snapshot", enabled("x509-store-snapshot")),

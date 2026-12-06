@@ -539,7 +539,7 @@ static inline TC_TLV_result x509_crl_order(const tc_x509_crl_selected* left,
   const TC_X509_crl* a = left->delta ? left->delta : left->base;
   const TC_X509_crl* b = right->delta ? right->delta : right->base;
   TC_TLV_result result = tc_pki_work_charge(work, 1);
-  return result == TC_TLV_OK ? TC_X509_time_compare(&a->this_update, &b->this_update, order)
+  return result == TC_TLV_OK ? tc_x509_time_compare(&a->this_update, &b->this_update, order)
                              : result;
 }
 

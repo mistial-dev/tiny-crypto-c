@@ -384,6 +384,10 @@ fn main() {
         .filter_map(|id| id.strip_prefix("x509-crl-prepare-"))
         .filter(|name| name.starts_with("sha"))
         .collect();
+    assert!(
+        !selected.contains("x509-crl-verify-prepared") || !crl_prepare_hashes.is_empty(),
+        "x509-crl-verify-prepared requires at least one x509-crl-prepare-sha* selector"
+    );
     let ocsp_request_hashes: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-ocsp-request-from-certificate-"))
@@ -935,7 +939,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_RSA_(encrypt_oaep|decrypt_oaep|oaep_work)")
         .allowlist_function("TC_GZIP_decode")
         .allowlist_function("TC_CMS_(signed_data_read|signer_info_read|signers_init|signer_next|signed_attributes_read|signer_verify_(content|digest))|tc_cms_signer_info_read_checked")
-        .allowlist_function("TC_X509_crl_(read|extensions_read)")
+        .allowlist_function("TC_X509_crl_(read|extensions_read|verify_prepared)")
         .allowlist_function("TC_X509_crl_prepare_(memory|clear|size|alignment)")
         .allowlist_type("TC_X509_crl_storage")
         .opaque_type("TC_X509_crl_storage")

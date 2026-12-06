@@ -11,7 +11,6 @@
 #include "x509_path_internal.h"
 #include "pki_status_internal.h"
 #include "pki_source_internal.h"
-#include "pki_signature_internal.h"
 #include "pki_internal.h"
 #include "pki_budget_internal.h"
 #include "x509_time_internal.h"
@@ -140,21 +139,6 @@ TC_X509_path_status tc_x509_crl_signer_validate(const TC_X509_crl* crl,
   found.validation.work_used = initial_work - *work;
   *out = found;
   return TC_X509_PATH_VALID;
-}
-
-TC_X509_signature_result tc_x509_crl_digest_signature(const TC_X509_crl* crl,
-                                                      TC_hash_algorithm hash, TC_bytes digest,
-                                                      const TC_X509_public_key* key,
-                                                      const TC_X509_signature_provider* provider,
-                                                      size_t* work)
-{
-  TC_signature_algorithm algorithm;
-  TC_TLV_result result = tc_pki_signature_resolve(&crl->signature_algorithm, key, &algorithm);
-  if (result != TC_TLV_OK)
-    return tc_pki_signature_error(result);
-  if (hash != algorithm.hash)
-    return TC_X509_SIGNATURE_INVALID;
-  return tc_x509_signature_verify_digest(digest, &algorithm, crl->signature, key, provider, work);
 }
 
 static TC_X509_signature_result crl_key_signature(const TC_X509_crl* crl,

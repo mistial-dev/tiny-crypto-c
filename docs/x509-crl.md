@@ -122,8 +122,22 @@ signature hash algorithms.
 
 The record retains the encoded signature, signed digest, extension policy, and matches.
 Keep state, metadata, targets and matches alive until the last record use. The input DER
-and scan scratch can be reused immediately. Check the signature, trust, freshness and scope
-before applying a match.
+and scan scratch can be reused immediately.
+
+## Verify a prepared CRL signature
+
+Enable `TINY_CRYPTO_ENABLE_X509_CRL_VERIFY_PREPARED` with memory-backed preparation
+or path revocation. Call `TC_X509_crl_verify_prepared` from `<tiny_crypto/x509_crl_source.h>`
+with the prepared record, the signer's public key, a provider with a `verify_digest`
+callback, and the work budget. The callback receives the prepared digest, the resolved
+signature algorithm, the encoded signature, and the key. Its inputs are borrowed until it
+returns. Keep provider scratch separate from the prepared record's storage.
+
+`TC_X509_SIGNATURE_VALID` confirms the signature under the supplied key. Check issuer
+authorization, extension policy, freshness and certificate scope separately. A scan with
+no match establishes only the absence of an entry in that CRL. Use the
+[revocation resolver](x509-revocation.md) to account for scope, reason coverage, and
+complete and delta CRLs across a path.
 
 ## File and flash sources
 

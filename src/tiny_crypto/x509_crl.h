@@ -26,7 +26,7 @@ typedef struct {
 
 /* Library-managed source results. Targets, matches and digest stay unchanged
  * while the prepared CRL is used. A lookup covers an exact serial/issuer pair.
- * Signature verification and trust policy are applied by the revocation resolver. */
+ * The revocation resolver applies signature, trust, scope and freshness checks. */
 typedef struct {
   const TC_X509_crl_target* targets;
   const TC_X509_crl_match* matches;

@@ -60,6 +60,7 @@ pub mod extension;
     tc_x509_anchor,
     tc_x509_store_snapshot,
     tc_x509_ocsp_issuer,
+    tc_capability = "x509-crl-verify-prepared",
     tc_cms_verify
 ))]
 mod key;
@@ -70,6 +71,7 @@ mod key;
     tc_x509_anchor,
     tc_x509_store_snapshot,
     tc_x509_ocsp_issuer,
+    tc_capability = "x509-crl-verify-prepared",
     tc_cms_verify
 ))]
 pub use key::*;
@@ -102,10 +104,11 @@ pub use oid::OidWorkspace;
     tc_x509_path,
     tc_x509_ocsp_issuer,
     tc_piv_cvc_verify,
+    tc_capability = "x509-crl-verify-prepared",
     tc_cms_verify
 ))]
 mod signature;
-#[cfg(tc_cms_verify)]
+#[cfg(tc_x509_resolved_digest_callback)]
 pub(crate) use signature::resolved_digest_provider;
 #[cfg(tc_piv_cvc_verify)]
 pub(crate) use signature::signed_der_provider;
@@ -114,6 +117,7 @@ pub(crate) use signature::signed_der_provider;
     tc_x509_path,
     tc_x509_ocsp_issuer,
     tc_piv_cvc_verify,
+    tc_capability = "x509-crl-verify-prepared",
     tc_cms_verify
 ))]
 pub use signature::*;

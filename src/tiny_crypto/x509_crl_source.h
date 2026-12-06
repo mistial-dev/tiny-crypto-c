@@ -4,6 +4,7 @@
  * prepared lookup structure.
  * Standards: RFC 5280 section 5.
  * Configuration: TC_ENABLE_X509_CRL_PREPARE_MEMORY or TC_ENABLE_X509_REVOCATION.
+ * TC_ENABLE_X509_CRL_VERIFY_PREPARED adds signature verification under a supplied key.
  * Contracts: docs/api.md. Guide: docs/x509-crl.md. */
 #ifndef TINY_CRYPTO_X509_CRL_SOURCE_H_
 #define TINY_CRYPTO_X509_CRL_SOURCE_H_
@@ -114,6 +115,26 @@ TC_TLV_result TC_X509_crl_prepare_memory(TC_bytes encoded, const TC_X509_crl_tar
                                          size_t count, const TC_X509_crl_prepare_options* options,
                                          const TC_X509_crl_prepare_workspace* workspace,
                                          size_t* work, TC_X509_crl_record* out);
+#endif
+
+#if TC_ENABLE_X509_CRL_VERIFY_PREPARED
+/* Verify the retained TBSCertList digest and signature under key. Pass an
+ * unchanged record from successful CRL preparation, with all its borrowed
+ * storage still valid. Work and provider scratch are separate from this
+ * storage, the key, and the provider descriptor. The provider's verify_digest
+ * callback borrows its inputs only while it runs.
+ *
+ * VALID authenticates the signed bytes under this key. The caller establishes
+ * signer authorization, extension policy, freshness and certificate scope
+ * separately. The record and match slots stay unchanged on every outcome.
+ * Work covers storage checks, algorithm resolution and signature verification.
+ * ERROR for missing or inconsistent arguments or overlap. UNSUPPORTED for a
+ * missing callback or unavailable algorithm. INVALID for incompatible digest,
+ * parameters or key, or a signature mismatch. LIMIT for exhausted work. */
+TC_X509_signature_result TC_X509_crl_verify_prepared(const TC_X509_crl_record* record,
+                                                     const TC_X509_public_key* key,
+                                                     const TC_X509_signature_provider* provider,
+                                                     size_t* work);
 #endif
 
 #ifdef __cplusplus

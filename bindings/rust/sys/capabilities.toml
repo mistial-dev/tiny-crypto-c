@@ -839,6 +839,10 @@ switches = ["TC_ENABLE_X509_SIGNATURE"]
 cargo = false
 switches = ["TC_ENABLE_X509_CRL_PREPARE_MEMORY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
+[capabilities.x509-crl-verify-prepared]
+cargo = false
+switches = ["TC_ENABLE_X509_CRL_VERIFY_PREPARED", "TC_ENABLE_X509_CRL_PREPARE_MEMORY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
 [capabilities.x509-crl-prepare-sha1]
 cargo = false
 switches = ["TC_ENABLE_X509_CRL_PREPARE_MEMORY", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA1"]

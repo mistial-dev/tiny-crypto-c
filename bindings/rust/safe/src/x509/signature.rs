@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#[cfg(any(tc_x509_message_input, tc_cms_verify))]
+#[cfg(any(tc_x509_message_input, tc_x509_resolved_digest_callback))]
 use super::AlgorithmIdentifier;
-#[cfg(any(tc_x509_callback, tc_x509_signed_callback, tc_cms_verify))]
+#[cfg(any(
+    tc_x509_callback,
+    tc_x509_signed_callback,
+    tc_x509_resolved_digest_callback
+))]
 use super::PublicKey;
 #[cfg(tc_capability = "x509-signature-certificate")]
 use super::{certificate::parse, Certificate, CertificateWorkspace};
@@ -19,17 +23,17 @@ use crate::Error;
     tc_x509_callback,
     tc_key_challenge,
     tc_x509_signed_callback,
-    tc_cms_verify
+    tc_x509_resolved_digest_callback
 ))]
 use core::ffi::c_void;
-#[cfg(any(tc_x509_signed_callback, tc_cms_verify))]
+#[cfg(any(tc_x509_signed_callback, tc_x509_resolved_digest_callback))]
 use core::slice;
 #[cfg(any(
     tc_x509_callback,
     tc_x509_digest_input,
     tc_x509_path,
     tc_x509_signed_callback,
-    tc_cms_verify
+    tc_x509_resolved_digest_callback
 ))]
 use tiny_crypto_c_sys as sys;
 
@@ -84,7 +88,7 @@ unsafe fn call_verifier<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
     tc_x509_path,
     tc_key_challenge,
     tc_x509_signed_callback,
-    tc_cms_verify
+    tc_x509_resolved_digest_callback
 ))]
 pub(super) fn with_signature_budget(
     remaining: &mut usize,
@@ -157,7 +161,7 @@ pub(super) fn digest_provider<
 
 /// Lend one native callback span until the callback returns. The native
 /// validator borrows immutable encodings from the target and source.
-#[cfg(any(tc_x509_signed_callback, tc_cms_verify))]
+#[cfg(any(tc_x509_signed_callback, tc_x509_resolved_digest_callback))]
 unsafe fn lend(bytes: sys::TC_bytes, _call: &()) -> Result<&[u8], Error> {
     if bytes.data.is_null() || bytes.length > isize::MAX as usize {
         return Err(Error::NativeFailure);
@@ -214,7 +218,7 @@ where
     }
 }
 
-#[cfg(tc_cms_verify)]
+#[cfg(tc_x509_resolved_digest_callback)]
 pub(crate) fn resolved_digest_provider<F>(verifier: &mut F) -> sys::TC_X509_signature_provider
 where
     F: FnMut(&SignedDigest<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
@@ -230,7 +234,7 @@ where
     where
         F: FnMut(&SignedDigest<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
     {
-        // CMS lends scratch and key bytes for the duration of this callback.
+        // The verifier borrows digest, signature and key bytes for this callback.
         let verifier = unsafe { &mut *context.cast::<F>() };
         with_signature_budget(unsafe { &mut *work }, |budget| {
             let call = ();
@@ -394,7 +398,7 @@ pub enum DigestSignature {
 
 #[cfg(tc_x509_digest_input)]
 impl DigestSignature {
-    #[cfg(tc_cms_verify)]
+    #[cfg(tc_x509_resolved_digest_callback)]
     fn from_native(algorithm: &sys::TC_signature_algorithm) -> Result<Self, Error> {
         let hash = crate::DigestAlgorithm::from_native(algorithm.hash)?;
         match algorithm.scheme {

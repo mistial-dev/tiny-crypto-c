@@ -217,3 +217,79 @@ fn limits_and_unusable_extension_policy_are_distinct() {
         assert!(!result.signed_digest().1.is_empty());
     }
 }
+
+#[cfg(all(
+    tc_capability = "x509-crl-verify-prepared",
+    tc_capability = "x509-crl-prepare-sha256"
+))]
+#[test]
+fn signature_callback_uses_retained_evidence_without_applying_policy() {
+    use tiny_crypto_rust::x509::{
+        AlgorithmIdentifier, DigestSignature, PublicKey, PublicKeyKind, SignatureBudget,
+    };
+
+    let key = PublicKey {
+        algorithm: AlgorithmIdentifier {
+            oid: b"\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01",
+            parameters: Some(b"\x05\x00"),
+        },
+        kind: PublicKeyKind::Rsa {
+            modulus: b"\x0c\xa1",
+            exponent: b"\x11",
+            pss_only: false,
+        },
+        encoded_key: b"\x30\x07\x02\x02\x0c\xa1\x02\x01\x11",
+        bits: core::num::NonZeroU32::new(12),
+    };
+    let targets = [Target::new(&[7], NAME)];
+    let mut state: Vec<_> = (0..State::units()).map(|_| State::new()).collect();
+    let mut metadata = [0; 256];
+    let mut matches = [MatchSlot::new()];
+    // Both original input and scan scratch expire before signature verification.
+    let result = prepare(
+        &crl(11, true),
+        &targets,
+        limits(),
+        Storage {
+            state: &mut state,
+            metadata: &mut metadata,
+            matches: &mut matches,
+        },
+        &mut scratch!(),
+        &mut 60_000,
+    )
+    .unwrap();
+
+    let mut budget = SignatureBudget::new(4096);
+    let mut calls = 0;
+    result
+        .verify_signature(&key, &mut budget, |signed, issuer, budget| {
+            calls += 1;
+            assert_eq!(*issuer, key);
+            assert_eq!(
+                signed.algorithm,
+                DigestSignature::RsaPkcs1v15 {
+                    hash: DigestAlgorithm::Sha256,
+                }
+            );
+            assert_eq!(signed.digest.as_ptr(), result.signed_digest().1.as_ptr());
+            assert_eq!(
+                signed.signature.as_ptr(),
+                result.signature().unwrap().0.as_ptr()
+            );
+            budget.charge(5)
+        })
+        .unwrap();
+    assert_eq!(calls, 1);
+    assert!(budget.remaining() < 4091);
+    assert_eq!(result.extension_policy(), Err(Error::Unsupported));
+    assert_eq!(result.match_target(0), Err(Error::Unsupported));
+    assert_eq!(
+        result.verify_signature(&key, &mut budget, |_, _, _| Err(Error::Invalid)),
+        Err(Error::Invalid)
+    );
+    assert_eq!(
+        result.verify_signature(&key, &mut SignatureBudget::new(0), |_, _, _| panic!()),
+        Err(Error::Limit)
+    );
+}

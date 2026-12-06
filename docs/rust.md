@@ -755,11 +755,15 @@ a metadata buffer, and one match slot per target. Supply a read window,
 entry and issuer buffers, parsing workspace, and Name scratch in
 `crl_preparation::Scratch`. Keep the target descriptors, their issuer and
 serial bytes, and the retained storage alive while using the record. Reuse
-the input buffer and scan scratch once preparation returns. Verify the
-retained signature and establish signer trust, freshness, CRL scope, and
-complete or delta policy before using the matches. The Rust record exposes
-the scan result. Use the native revocation resolver to apply CRL policy to
-a whole path.
+the input buffer and scan scratch once preparation returns.
+
+Add `x509-crl-verify-prepared` alongside the preparation hash selectors.
+Call `PreparedCrl::verify_signature` with the signer's `PublicKey`, a
+`SignatureBudget`, and a callback that verifies the prehashed signature.
+The callback can call `NativeVerifier::verify_digest` when you enable its
+algorithm, key size, and hash selectors. Check signer authorization,
+extension policy, freshness and scope before using a match. Use the native
+revocation resolver to apply CRL policy to a whole path.
 
 ### X.509 extensions
 

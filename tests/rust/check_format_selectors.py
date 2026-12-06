@@ -204,8 +204,11 @@ def expected_symbols(family, selector):
             return COMMON | {"TC_X509_crl_extensions_read"}
         return COMMON | {"TC_X509_crl_read"}
     if family == "x509_crl_prepare":
-        return COMMON | {f"TC_X509_crl_prepare_{name}"
-                         for name in ("alignment", "clear", "memory", "size")}
+        symbols = COMMON | {f"TC_X509_crl_prepare_{name}"
+                            for name in ("alignment", "clear", "memory", "size")}
+        if selector == "x509-crl-verify-prepared":
+            symbols.add("TC_X509_crl_verify_prepared")
+        return symbols
     if family == "x509_ocsp":
         return COMMON | {"TC_X509_ocsp_response_read"}
     if family == "x509_ocsp_request":
@@ -284,7 +287,7 @@ def main():
                 family = "x509_signature"
             elif selector == "x509-certificate-read":
                 family = "x509_certificate"
-            elif selector.startswith("x509-crl-prepare-"):
+            elif selector.startswith("x509-crl-prepare-") or selector == "x509-crl-verify-prepared":
                 family = "x509_crl_prepare"
             elif selector.startswith("x509-crl-"):
                 family = "x509_crl"
@@ -312,6 +315,8 @@ def main():
             selected = [selector]
             if selector == "piv-cvc-verify-intermediate":
                 selected.append("piv-cvc-verify-p256")
+            if selector == "x509-crl-verify-prepared":
+                selected.append("x509-crl-prepare-sha256")
             selection = ", ".join(f'"{capability}"' for capability in selected)
             profile.write_text(f"schema = 1\nselect = [{selection}]\n")
             card_object = family == "piv" and "-object-" in selector
@@ -410,6 +415,9 @@ def main():
                 assert_symbols(selector, symbols & unrelated, set())
                 expected_digest = set() if selector.endswith("-memory") else {"tc_hash_core_init"}
                 assert_symbols(selector, symbols & {"tc_hash_core_init"}, expected_digest)
+                crl_digest_verifier = {"tc_x509_crl_digest_signature"}
+                assert_symbols(selector, symbols & crl_digest_verifier,
+                               crl_digest_verifier if selector == "x509-crl-verify-prepared" else set())
             if family in {"x509_ocsp", "x509_ocsp_request"}:
                 unrelated = {"tc_hash_update", "tc_x509_read", "tc_x509_signature_verify",
                              "tc_x509_ocsp_response_verify_path", "tc_x509_path_validate"}

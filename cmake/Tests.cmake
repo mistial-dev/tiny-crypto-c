@@ -834,7 +834,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
   endforeach()
   set(tc_pki_sources src/common.c src/tlv.c src/tlv_walk.c src/der.c src/x509_crl.c src/x509_crl_extensions.c src/x509_crl_selected.c src/x509_crl_evidence.c src/x509_crl_entries.c src/pki_storage.c src/piv_oid.c src/twic_oid.c src/piv_container_internal.c src/credential_text_internal.c src/piv_cms.c src/piv_cbeff.c src/piv_biometric.c src/piv_certificate.c src/twic_object_rules.c src/piv_card.c src/twic_card_identifiers.c src/piv_printed.c src/twic_printed.c src/key_challenge.c src/lds.c src/piv_security.c src/fascn.c src/twic_uuid.c
     src/piv_cvc.c src/piv_cvc_verify.c src/piv_chuid.c src/credential.c src/twic_chuid.c src/credential_policy.c src/credential_session.c src/credential_security.c src/credential_signer.c src/validation.c src/x509.c src/x509_signature.c src/x509_crypto.c src/x509_time.c src/x509_key.c src/pki_key.c src/pki_tree.c src/hash_info.c src/pki_signature_oid.c src/x509_ext.c src/x509_name.c src/pki_octets.c src/pki_spans.c src/x509_name_constraints.c src/x509_path.c src/x509_path_extensions.c src/x509_path_workspace.c src/x509_search.c src/x509_store.c src/pki_source.c src/x509_store_anchor.c src/snapshot.c src/cms.c src/cms_collections.c src/cms_path.c src/x509_revocation.c src/x509_crl_scope.c src/x509_crl_scope_storage.c src/x509_crl_delta.c src/x509_policy.c src/asn1_string.c src/unicode.c src/eac_cvc.c)
-  list(APPEND tc_pki_sources src/source.c src/source_der.c src/x509_crl_source.c src/x509_crl_prepare.c)
+  list(APPEND tc_pki_sources src/source.c src/source_der.c src/x509_crl_source.c src/x509_crl_prepare.c
+    src/x509_crl_signature.c)
   tc_add_test_library(tiny-crypto-c-test-pki ${tc_pki_sources})
   target_compile_definitions(tiny-crypto-c-test-pki PUBLIC
     TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_TLV_ENABLE_BER=1
@@ -1015,7 +1016,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_ENABLE_FASCN=1 TC_ENABLE_TWIC_UUID=1 TC_ENABLE_TWIC_TPK=1 TC_ENABLE_PIV_OIDS=1
     TC_ENABLE_TWIC_OBJECT_CRYPTO=1 TC_ENABLE_X509_PATH=1
     TC_ENABLE_TRUST_ANCHOR_FORMAT=1
-    TC_ENABLE_X509_REVOCATION=1 TC_ENABLE_X509_OCSP=1 TC_ENABLE_CMS=1
+    TC_ENABLE_X509_REVOCATION=1 TC_ENABLE_X509_CRL_VERIFY_PREPARED=1 TC_ENABLE_X509_OCSP=1 TC_ENABLE_CMS=1
     TC_ENABLE_CMS_VALIDATION=1 TC_ENABLE_PIV_OBJECTS=1 TC_ENABLE_TWIC=1
     TC_ENABLE_CREDENTIAL=1 TC_ENABLE_APDU=1 TC_ENABLE_PIV_COMMAND=1 TC_ENABLE_TWIC=1 TC_ENABLE_PIV_SM_APDU=1
     TC_ENABLE_PIV_VCI=1 TC_ENABLE_PIV_CATALOG=1 TC_ENABLE_PIV_KEY_PROOF=1 TC_ENABLE_GZIP=1
