@@ -3,9 +3,10 @@
 /* OCSP request encoding and response verification for one certificate,
  * including stapled responses and delegated responders.
  * Standards: RFC 6960 sections 4.1 and 4.2, RFC 9654 for nonces.
- * Configuration: TC_ENABLE_X509_OCSP_READ for parsing. Request encoding and
- * response verification use TC_ENABLE_X509_OCSP, which requires X.509 path
- * support and SHA-1 for byKey ResponderID (RFC 6960 section 4.2.1).
+ * Configuration: TC_ENABLE_X509_OCSP_READ for parsing and
+ * TC_ENABLE_X509_OCSP_REQUEST for writing from a CertID. Certificate-based
+ * encoding and response verification use TC_ENABLE_X509_OCSP, which
+ * requires X.509 path support and SHA-1 for byKey ResponderID.
  * Limitations: status and freshness use the shared revocation model of
  * x509_revocation.h, and TC_X509_path_check_revocation consumes responses
  * for a whole path. Before trusting GOOD, the caller establishes the
@@ -161,6 +162,31 @@ typedef struct {
 TC_TLV_result TC_X509_ocsp_response_verify(const TC_X509_ocsp_verify_request* request,
                                            const TC_X509_path_workspace* workspace, size_t* work,
                                            TC_X509_ocsp_report* out);
+#endif
+
+#if TC_ENABLE_X509_OCSP_REQUEST
+/* CertID inputs for one certificate. Hash the DER issuer Name from that
+ * certificate and its issuer's public key BIT STRING payload with hash
+ * (TC_HASH_SHA1 or TC_HASH_SHA256). serial holds the positive DER INTEGER
+ * contents, including any leading sign octet. */
+typedef struct {
+  TC_hash_algorithm hash;
+  TC_bytes issuer_name_hash;
+  TC_bytes issuer_key_hash;
+  TC_bytes serial;
+} TC_X509_ocsp_cert_id;
+
+/* Write an unsigned DER OCSPRequest for id. Supply an empty nonce span or
+ * 32..128 random bytes. The inputs, encoded, and length must occupy
+ * separate storage where writable. On success, length gives the bytes
+ * written, and the rest of encoded is untouched.
+ *
+ * An empty output buffer or a short one returns LIMIT and sets *length to
+ * the required capacity. ARGUMENT preserves *length. INVALID (malformed
+ * serial) and UNSUPPORTED (hash or DER size) set *length to zero.
+ * Failures leave encoded untouched. */
+TC_TLV_result TC_X509_ocsp_request_write(const TC_X509_ocsp_cert_id* id, TC_bytes nonce,
+                                         TC_buffer encoded, size_t* length);
 #endif
 
 /* One OCSPRequest for a single certificate. issuer names and holds the key

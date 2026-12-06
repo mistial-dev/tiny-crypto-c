@@ -17,7 +17,7 @@ AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AE
 FAMILIES = (
     "tlv", "der", "credentials", "lds", "cms", "piv", "piv_cvc", "twic_ccl",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
-    "x509_native", "x509_name", "x509_crl", "x509_ocsp",
+    "x509_native", "x509_name", "x509_crl", "x509_ocsp", "x509_ocsp_request",
     "x509_trust_anchor", "x509_path",
 )
 TLV = {
@@ -164,6 +164,8 @@ def expected_symbols(family, selector):
         return COMMON | {"TC_X509_crl_read"}
     if family == "x509_ocsp":
         return COMMON | {"TC_X509_ocsp_response_read"}
+    if family == "x509_ocsp_request":
+        return COMMON | {"TC_X509_ocsp_request_write"}
     if family == "x509_trust_anchor":
         if selector == "x509-trust-anchor-from-certificate":
             return COMMON | {"TC_X509_store_anchor_from_certificate"}
@@ -220,6 +222,8 @@ def main():
                 family = "x509_crl"
             elif selector == "x509-ocsp-read":
                 family = "x509_ocsp"
+            elif selector == "x509-ocsp-request":
+                family = "x509_ocsp_request"
             elif selector.startswith("x509-trust-anchor-"):
                 family = "x509_trust_anchor"
             elif selector == "x509-path-validate":
@@ -247,7 +251,7 @@ def main():
             if selector in {
                 "piv-get-data", "piv-object-bit-group", "twic-ccl-snapshot",
                 "piv-object-certificate-sm-signer-decode", "x509-signature-certificate",
-                "x509-ocsp-read",
+                "x509-ocsp-read", "x509-ocsp-request",
             }:
                 subprocess.run(
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
@@ -275,9 +279,12 @@ def main():
                     unrelated.add("tc_x509_crl_extension_info_read")
                 if unrelated & symbols:
                     raise SystemExit(f"{selector}: archive contains {unrelated & symbols}")
-            if family == "x509_ocsp":
+            if family in {"x509_ocsp", "x509_ocsp_request"}:
                 unrelated = {"tc_hash_update", "tc_x509_read", "tc_x509_signature_verify",
                              "tc_x509_ocsp_response_verify_path", "tc_x509_path_validate"}
+                if family == "x509_ocsp_request":
+                    unrelated.update({"tc_der_read", "tc_tlv_reader_init", "tc_tlv_walk",
+                                      "tc_sha1_digest", "tc_sha256_digest"})
                 assert_symbols(selector, symbols & unrelated, set())
             if card_object:
                 providers = {

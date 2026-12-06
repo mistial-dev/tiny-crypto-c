@@ -6,6 +6,23 @@
 
 Include `<tiny_crypto/x509_ocsp.h>` to read a response or use the request and verification APIs.
 
+## Write a request from issuer hashes
+
+Enable `TINY_CRYPTO_ENABLE_X509_OCSP_REQUEST` when you already have the CertID
+fields. In Rust, select `x509-ocsp-request` in the application manifest and use
+`x509::ocsp::Request`. The writer uses caller-supplied hashes and requires no hash provider or
+path workspace.
+
+Use SHA-256, or SHA-1 for a responder that requires it. Hash the complete DER issuer Name from
+the certificate being checked and the issuer's subjectPublicKey BIT STRING payload, excluding
+the unused-bits octet. Pass the certificate serial as positive DER INTEGER contents, including
+a leading sign octet where required. Supply an empty nonce or 32 to 128 random bytes.
+
+`Request::encoded_size` measures the DER output and `Request::encode` returns the written part
+of your buffer. In C, call `TC_X509_ocsp_request_write` with an empty `TC_buffer` for sizing. An
+empty or short C output buffer returns `TC_TLV_LIMIT` with the required length and leaves that
+buffer unchanged. The request switch follows `TINY_CRYPTO_ENABLE_X509_OCSP` by default.
+
 ## Read a response
 
 Enable `TINY_CRYPTO_ENABLE_X509_OCSP_READ` with DER and TLV to parse a complete response without
@@ -20,7 +37,7 @@ extension collections. Unsuccessful responses return the responder's error code 
 certificate status. Check the certificate and extension schemas, signature, responder authorization,
 certificate match, and freshness before using a response to decide revocation.
 
-## Encode a request and verify a response
+## Encode from a certificate and verify a response
 
 Enable `TINY_CRYPTO_ENABLE_X509_OCSP` for the request encoder and verifier. They require
 `TINY_CRYPTO_ENABLE_X509_PATH` and SHA-1. A byKey ResponderID holds a SHA-1 key hash (RFC 6960

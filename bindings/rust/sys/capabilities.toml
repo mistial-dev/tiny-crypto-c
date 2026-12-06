@@ -693,6 +693,10 @@ switches = ["TC_ENABLE_X509_CRL_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 cargo = false
 switches = ["TC_ENABLE_X509_OCSP_READ", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
+[capabilities.x509-ocsp-request]
+cargo = false
+switches = ["TC_ENABLE_X509_OCSP_REQUEST"]
+
 [capabilities.x509-time-check]
 cargo = false
 switches = ["TC_ENABLE_X509_TIME"]

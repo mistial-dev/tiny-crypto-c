@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* BER-TLV header writer shared by encoders (OCSP requests, card commands). */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_TLV
+#if TC_ENABLE_TLV || TC_ENABLE_X509_OCSP_REQUEST
 #include "internal.h"
 #include "tlv_internal.h"
 #include <string.h>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! X.509 certificates, certificate revocation lists, and OCSP responses.
+//! X.509 certificates, certificate revocation lists, and OCSP.
 
 #[cfg(any(
     tc_x509_public_key,
@@ -61,7 +61,10 @@ mod native;
 pub use native::NativeVerifier;
 #[cfg(tc_x509_name)]
 pub mod name;
-#[cfg(tc_capability = "x509-ocsp-read")]
+#[cfg(any(
+    tc_capability = "x509-ocsp-read",
+    tc_capability = "x509-ocsp-request"
+))]
 pub mod ocsp;
 #[cfg(any(
     tc_capability = "x509-extension-policies",

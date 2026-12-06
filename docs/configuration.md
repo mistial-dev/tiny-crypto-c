@@ -261,6 +261,7 @@ Disable the corresponding public switches to keep derivation internal to secure 
 | `TINY_CRYPTO_ENABLE_X509_CRL_EXTENSIONS`    | revocation  | revocation  | revocation  | revocation  | The standalone DER CRL extension reader                      |
 | `TINY_CRYPTO_ENABLE_X509_OCSP`              | OFF         | OFF         | OFF         | ON          | OCSP requests and responses, requires SHA-1                  |
 | `TINY_CRYPTO_ENABLE_X509_OCSP_READ`         | OCSP        | OCSP        | OCSP        | OCSP        | The standalone DER OCSP response reader                      |
+| `TINY_CRYPTO_ENABLE_X509_OCSP_REQUEST`      | OCSP        | OCSP        | OCSP        | OCSP        | The standalone DER OCSP request writer                       |
 | `TINY_CRYPTO_ENABLE_KEY_CHALLENGE`          | OFF         | OFF         | OFF         | ON          | Public-key proof-of-possession challenges                    |
 | `TINY_CRYPTO_ENABLE_GZIP`                   | OFF         | OFF         | OFF         | ON          | Bounded GZIP decompression                                   |
 | `TINY_CRYPTO_ENABLE_CRC`                    | OFF         | OFF         | OFF         | ON          | CRC-32 and ISO/IEC 14443-3 CRC-16 checksums                  |

@@ -703,7 +703,11 @@ for sorting, `x509-time-unix` for signed Unix seconds, or
 `x509-time-valid-at` to check an inclusive validity interval. These
 operations work without DER or certificate parsing.
 
-### OCSP responses
+### OCSP requests and responses
+
+Select `x509-ocsp-request` and use `x509::ocsp::Request` to encode one
+unsigned DER request from SHA-1 or SHA-256 issuer hashes and a positive
+DER INTEGER serial. You can pass a caller-generated nonce.
 
 Select `x509-ocsp-read` and call `x509::ocsp::read_response` with `tlv::Limits`, caller-owned
 `tlv::Frames`, a maximum response count and a work budget. The result borrows the signed bytes,

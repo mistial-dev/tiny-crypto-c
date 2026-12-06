@@ -95,7 +95,7 @@
 #include <tiny_crypto/x509_crl_source.h>
 #include <tiny_crypto/x509_revocation.h>
 #endif
-#if TC_X509_NEEDS_OCSP_PARSE
+#if TC_X509_NEEDS_OCSP_PARSE || TC_ENABLE_X509_OCSP_REQUEST
 #include <tiny_crypto/x509_ocsp.h>
 #endif
 #if TC_ENABLE_PIV_OIDS

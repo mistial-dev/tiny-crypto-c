@@ -3,9 +3,142 @@
  *
  * RFC 6960 OCSP response verification and request encoding. */
 #include <tiny_crypto/common.h>
+#if TC_ENABLE_X509_OCSP || TC_ENABLE_X509_OCSP_REQUEST
+#include <tiny_crypto/x509_ocsp.h>
+#include "hash_info_internal.h"
+#include "internal.h"
+#include "tlv_internal.h"
+#include <string.h>
+
+static const uint8_t nonce_oid[] = {0x2b, 6, 1, 5, 5, 7, 0x30, 1, 2};
+
+/* CertID hashes in RFC 6960 and the RFC 5019 profile. */
+static int cert_id_hash_supported(TC_hash_algorithm hash)
+{
+  return hash == TC_HASH_SHA1 || hash == TC_HASH_SHA256;
+}
+
+/* Size of one element with a one-byte tag. */
+static size_t der_size(size_t content)
+{
+  return tc_tlv_header_size(1, content) + content;
+}
+
+static uint8_t* der_header(uint8_t* out, uint8_t tag, size_t content)
+{
+  return tc_tlv_header_write(out, &tag, 1, content);
+}
+
+static uint8_t* der_bytes(uint8_t* out, uint8_t tag, TC_bytes bytes)
+{
+  out = der_header(out, tag, bytes.length);
+  memcpy(out, bytes.data, bytes.length);
+  return out + bytes.length;
+}
+
+/* Content and total sizes of one OCSPRequest (RFC 6960 4.1.1) with a single
+ * Request and an optional RFC 9654 nonce requestExtension. */
+typedef struct {
+  size_t algorithm_content, cert_id_content, cert_id, request, extension_content, extension,
+      extensions, tbs_content, tbs, total;
+} request_layout;
+
+static request_layout request_sizes(const tc_hash_info* info, size_t serial_length,
+                                    size_t nonce_length)
+{
+  request_layout layout = {0};
+  /* The hashes, nonce, and enclosing headers use fewer than 512 bytes. */
+  if (serial_length > SIZE_MAX - 512 || !tc_tlv_header_size(1, serial_length))
+    return layout;
+  /* AlgorithmIdentifier { OID, NULL }. */
+  layout.algorithm_content = der_size(info->oid.length) + 2;
+  layout.cert_id_content = der_size(layout.algorithm_content) + 2 * der_size(info->digest_length) +
+                           der_size(serial_length);
+  layout.cert_id = der_size(layout.cert_id_content);
+  layout.request = der_size(layout.cert_id);
+  size_t extensions_wrapper = 0;
+  if (nonce_length) {
+    layout.extension_content = der_size(sizeof nonce_oid) + der_size(der_size(nonce_length));
+    layout.extension = der_size(layout.extension_content);
+    layout.extensions = der_size(layout.extension);
+    extensions_wrapper = der_size(layout.extensions);
+  }
+  layout.tbs_content = der_size(layout.request) + extensions_wrapper;
+  layout.tbs = der_size(layout.tbs_content);
+  if (tc_tlv_header_size(1, layout.tbs))
+    layout.total = der_size(layout.tbs);
+  return layout;
+}
+
+static void write_request(uint8_t* encoded, const request_layout* layout, TC_bytes oid,
+                          TC_bytes name_hash, TC_bytes key_hash, TC_bytes serial, TC_bytes nonce)
+{
+  uint8_t* cursor = der_header(encoded, 0x30, layout->tbs);
+  cursor = der_header(cursor, 0x30, layout->tbs_content);
+  cursor = der_header(cursor, 0x30, layout->request);
+  cursor = der_header(cursor, 0x30, layout->cert_id);
+  cursor = der_header(cursor, 0x30, layout->cert_id_content);
+  cursor = der_header(cursor, 0x30, layout->algorithm_content);
+  cursor = der_bytes(cursor, 6, oid);
+  *cursor++ = 5;
+  *cursor++ = 0;
+  cursor = der_bytes(cursor, 4, name_hash);
+  cursor = der_bytes(cursor, 4, key_hash);
+  cursor = der_bytes(cursor, 2, serial);
+  if (nonce.length) {
+    cursor = der_header(cursor, 0xa2, layout->extensions);
+    cursor = der_header(cursor, 0x30, layout->extension);
+    cursor = der_header(cursor, 0x30, layout->extension_content);
+    cursor = der_bytes(cursor, 6, (TC_bytes){nonce_oid, sizeof nonce_oid});
+    cursor = der_header(cursor, 4, der_size(nonce.length));
+    der_bytes(cursor, 4, nonce);
+  }
+}
+
+#if TC_ENABLE_X509_OCSP_REQUEST
+TC_TLV_result TC_X509_ocsp_request_write(const TC_X509_ocsp_cert_id* id, TC_bytes nonce,
+                                         TC_buffer encoded, size_t* length)
+{
+  if (!id || !length || (nonce.length && (nonce.length < 32 || nonce.length > 128)))
+    return TC_TLV_ARGUMENT;
+  const TC_bytes writable[] = {{encoded.data, encoded.capacity},
+                               {(const uint8_t*)length, sizeof *length}};
+  const TC_bytes inputs[] = {{(const uint8_t*)id, sizeof *id},
+                             id->issuer_name_hash,
+                             id->issuer_key_hash,
+                             id->serial,
+                             nonce};
+  if (!tc_internal_writes_disjoint(writable, 2, inputs, sizeof inputs / sizeof *inputs))
+    return TC_TLV_ARGUMENT;
+  tc_hash_info info;
+  if (!cert_id_hash_supported(id->hash) || !tc_hash_info_get(id->hash, &info)) {
+    *length = 0;
+    return TC_TLV_UNSUPPORTED;
+  }
+  if (id->issuer_name_hash.length != info.digest_length ||
+      id->issuer_key_hash.length != info.digest_length)
+    return TC_TLV_ARGUMENT;
+  *length = 0;
+  const TC_bytes serial = id->serial;
+  if (!serial.length || (serial.data[0] & 0x80) ||
+      (serial.data[0] == 0 && (serial.length == 1 || !(serial.data[1] & 0x80))))
+    return TC_TLV_INVALID;
+  const request_layout layout = request_sizes(&info, serial.length, nonce.length);
+  if (!layout.total)
+    return TC_TLV_UNSUPPORTED;
+  *length = layout.total;
+  if (layout.total > encoded.capacity)
+    return TC_TLV_LIMIT;
+  write_request(encoded.data, &layout, info.oid, id->issuer_name_hash, id->issuer_key_hash, serial,
+                nonce);
+  return TC_TLV_OK;
+}
+#endif
+#endif
+
+#if TC_X509_NEEDS_OCSP_PARSE
 #include "x509_signature_internal.h"
 #include "der_internal.h"
-#if TC_X509_NEEDS_OCSP_PARSE
 #include <tiny_crypto/x509_ocsp.h>
 #include "pki_internal.h"
 #include "pki_hash_internal.h"
@@ -396,7 +529,6 @@ TC_TLV_result TC_X509_ocsp_response_read(TC_bytes encoded, const TC_TLV_limits* 
 #endif
 
 #if TC_ENABLE_X509_OCSP
-static const uint8_t nonce_oid[] = {0x2b, 6, 1, 5, 5, 7, 0x30, 1, 2};
 static const uint8_t nocheck_oid[] = {0x2b, 6, 1, 5, 5, 7, 0x30, 1, 5};
 static const uint8_t ocsp_signing_oid[] = {0x2b, 6, 1, 5, 5, 7, 3, 9};
 
@@ -408,16 +540,8 @@ typedef struct {
   int responder_by_key, matched, nonce_present;
 } ocsp_response;
 
-/* CertID hashes this library builds and checks: SHA-1 (RFC 6960 and the
- * RFC 5019 profile) and SHA-256. */
-static int cert_id_hash(TC_hash_algorithm hash)
-{
-  return (hash == TC_HASH_SHA1 || hash == TC_HASH_SHA256) && tc_hash_available(hash);
-}
-
 /* Hash one borrowed span under the parsing limits, charging work as every
- * PKI digest does. Callers pass SHA-1 or SHA-256 only (cert_id_hash and the
- * byKey responder hash), so out holds 32 bytes. */
+ * PKI digest does. Callers pass SHA-1 or SHA-256, so out holds 32 bytes. */
 static TC_TLV_result digest(TC_hash_algorithm algorithm, TC_bytes bytes,
                             const TC_TLV_limits* limits, uint8_t out[32], size_t* work)
 {
@@ -446,7 +570,7 @@ static TC_TLV_result cert_id_matches(TC_bytes encoded, const TC_X509_certificate
     return TC_TLV_OK;
   if (hash_status != TC_TLV_OK)
     return hash_status;
-  if (!cert_id_hash(hash))
+  if (!cert_id_hash_supported(hash) || !tc_hash_available(hash))
     return TC_TLV_UNSUPPORTED;
   if (!tc_hash_info_get(hash, &info) || id.name_hash.length != info.digest_length ||
       id.key_hash.length != info.digest_length)
@@ -963,56 +1087,6 @@ TC_TLV_result TC_X509_ocsp_response_verify(const TC_X509_ocsp_verify_request* re
   return tc_x509_ocsp_response_verify_path(request, &above, workspace, work, out);
 }
 
-/* Size of one element with a one-byte tag. Request contents stay far below
- * the FFFFFF bound of the shared header writer. request_sizes checks the
- * outer size, which bounds every inner one. */
-static size_t der_size(size_t content)
-{
-  return tc_tlv_header_size(1, content) + content;
-}
-
-static uint8_t* der_header(uint8_t* out, uint8_t tag, size_t content)
-{
-  return tc_tlv_header_write(out, &tag, 1, content);
-}
-
-static uint8_t* der_bytes(uint8_t* out, uint8_t tag, TC_bytes bytes)
-{
-  out = der_header(out, tag, bytes.length);
-  memcpy(out, bytes.data, bytes.length);
-  return out + bytes.length;
-}
-
-/* Content and total sizes of one OCSPRequest (RFC 6960 4.1.1) with a single
- * Request and an optional RFC 9654 nonce requestExtension. */
-typedef struct {
-  size_t algorithm_content, cert_id_content, cert_id, request, extension_content, extension,
-      extensions, tbs_content, tbs, total;
-} request_layout;
-
-static request_layout request_sizes(const tc_hash_info* info, size_t serial_length,
-                                    size_t nonce_length)
-{
-  request_layout layout = {0};
-  /* AlgorithmIdentifier { OID, NULL }. */
-  layout.algorithm_content = der_size(info->oid.length) + 2;
-  layout.cert_id_content = der_size(layout.algorithm_content) + 2 * der_size(info->digest_length) +
-                           der_size(serial_length);
-  layout.cert_id = der_size(layout.cert_id_content);
-  layout.request = der_size(layout.cert_id);
-  size_t extensions_wrapper = 0;
-  if (nonce_length) {
-    layout.extension_content = der_size(sizeof nonce_oid) + der_size(der_size(nonce_length));
-    layout.extension = der_size(layout.extension_content);
-    layout.extensions = der_size(layout.extension);
-    extensions_wrapper = der_size(layout.extensions);
-  }
-  layout.tbs_content = der_size(layout.request) + extensions_wrapper;
-  layout.tbs = der_size(layout.tbs_content);
-  layout.total = tc_tlv_header_size(1, layout.tbs) ? der_size(layout.tbs) : 0;
-  return layout;
-}
-
 TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* request,
                                           const TC_X509_path_workspace* workspace, size_t* work,
                                           TC_buffer encoded, size_t* length)
@@ -1046,7 +1120,7 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
     return TC_TLV_ARGUMENT;
   /* Every later failure reports no encoding, except a short buffer. */
   *length = 0;
-  if (!cert_id_hash(hash) || !tc_hash_info_get(hash, &info))
+  if (!cert_id_hash_supported(hash) || !tc_hash_available(hash) || !tc_hash_info_get(hash, &info))
     return TC_TLV_UNSUPPORTED;
   TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
   TC_X509_certificate target;
@@ -1058,8 +1132,6 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
       TC_X509_name_equal(target.issuer, issuer->name, parsing, &workspace->names, work, &matched);
   if (status != TC_TLV_OK || !matched)
     return status == TC_TLV_OK ? TC_TLV_INVALID : status;
-  /* The serial is bounded by the certificate, so the sizes cannot overflow.
-   * A request above the writer's FFFFFF length bound reports no layout. */
   const request_layout layout = request_sizes(&info, target.serial.length, nonce.length);
   if (!layout.total)
     return TC_TLV_UNSUPPORTED;
@@ -1078,27 +1150,9 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
     status = digest(hash, issuer->public_key.key, parsing, key_hash, work);
   if (status != TC_TLV_OK)
     return status;
-  uint8_t* cursor = der_header(encoded.data, 0x30, layout.tbs);
-  cursor = der_header(cursor, 0x30, layout.tbs_content);
-  cursor = der_header(cursor, 0x30, layout.request);
-  cursor = der_header(cursor, 0x30, layout.cert_id);
-  cursor = der_header(cursor, 0x30, layout.cert_id_content);
-  cursor = der_header(cursor, 0x30, layout.algorithm_content);
-  cursor = der_bytes(cursor, 6, info.oid);
-  *cursor++ = 5;
-  *cursor++ = 0;
-  cursor = der_bytes(cursor, 4, (TC_bytes){name_hash, info.digest_length});
-  cursor = der_bytes(cursor, 4, (TC_bytes){key_hash, info.digest_length});
-  cursor = der_bytes(cursor, 2, target.serial);
-  if (nonce.length) {
-    cursor = der_header(cursor, 0xa2, layout.extensions);
-    cursor = der_header(cursor, 0x30, layout.extension);
-    cursor = der_header(cursor, 0x30, layout.extension_content);
-    cursor = der_bytes(cursor, 6, (TC_bytes){nonce_oid, sizeof nonce_oid});
-    cursor = der_header(cursor, 4, der_size(nonce.length));
-    cursor = der_bytes(cursor, 4, nonce);
-  }
-  *length = (size_t)(cursor - encoded.data);
+  write_request(encoded.data, &layout, info.oid, (TC_bytes){name_hash, info.digest_length},
+                (TC_bytes){key_hash, info.digest_length}, target.serial, nonce);
+  *length = layout.total;
   return TC_TLV_OK;
 }
 
