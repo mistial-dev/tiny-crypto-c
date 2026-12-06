@@ -298,6 +298,7 @@ fn main() {
         )
     };
     let piv_catalog = capabilities.clone().any(is_catalog);
+    let piv_sm = enabled("piv-sm-cs2") || enabled("piv-sm-cs7");
     let piv_verify = enabled("piv-verify-status") || enabled("piv-pin-verify");
     let piv_select = enabled("piv-select") || enabled("twic-select") || piv_data || piv_verify;
     let piv_link = enabled("piv-link-state") || piv_select;
@@ -345,10 +346,11 @@ fn main() {
     for (condition, active) in [
         (
             "tc_piv",
-            piv_link || piv_application || piv_status || piv_objects || piv_catalog,
+            piv_link || piv_application || piv_status || piv_objects || piv_catalog || piv_sm,
         ),
         ("tc_piv_application", piv_application),
         ("tc_piv_catalog", piv_catalog),
+        ("tc_piv_sm", piv_sm),
         ("tc_piv_data", piv_data),
         ("tc_piv_status", piv_status),
         ("tc_piv_verify", piv_verify),
@@ -764,7 +766,8 @@ fn main() {
     {
         println!("cargo:rustc-cfg=tc_has_execution");
     }
-    let transient_entropy = key_challenge
+    let transient_entropy = piv_sm
+        || key_challenge
         || rsa
         || rsa_raw_private
         || rsa_validate_key

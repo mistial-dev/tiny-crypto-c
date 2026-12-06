@@ -5,6 +5,7 @@ import argparse
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import tomllib
 
@@ -16,7 +17,7 @@ COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
 FAMILIES = (
     "tlv", "der", "credentials", "lds", "cms", "cms_attributes", "cms_signers", "piv", "piv_cvc", "piv_catalog",
-    "eac_cvc", "key_challenge", "twic_ccl",
+    "eac_cvc", "key_challenge", "piv_sm", "twic_ccl",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
     "x509_native", "x509_name", "x509_crl", "x509_ocsp", "x509_ocsp_request",
     "x509_trust_anchor", "x509_path",
@@ -154,6 +155,15 @@ def expected_symbols(family, selector):
         return COMMON | {"TC_key_challenge_prepare", "TC_key_challenge_verify", "TC_key_challenge_clear"}
     if family == "piv_catalog":
         return COMMON | {"TC_PIV_catalog_count", "TC_PIV_catalog_at", "TC_PIV_catalog_find"}
+    if family == "piv_sm":
+        return COMMON | AES_CONTEXT | {
+            "TC_PIV_SM_begin", "TC_PIV_SM_ciphertext_size", "TC_PIV_SM_clear", "TC_PIV_SM_finish",
+            "TC_PIV_SM_get_state", "TC_PIV_SM_peer_matches", "TC_PIV_SM_protect", "TC_PIV_SM_unprotect",
+            "TC_EC_coordinate_bytes", "TC_EC_operation_work", "TC_EC_public_key", "TC_ECDH",
+        } | {f"TC_AES_dynamic_{name}" for name in (
+            "CBC_encrypt", "CBC_decrypt", "CMAC_init", "CMAC_update", "CMAC_final", "CMAC_clear",
+            "encrypt", "decrypt", "key_init", "key_clear",
+        )}
     if family == "eac_cvc":
         operations = {
             "eac-cvc-read": {"read"},
@@ -222,6 +232,7 @@ def main():
 
     with TemporaryDirectory(prefix="tc-format-selectors-") as directory:
         profile = Path(directory) / "profile.toml"
+        checked_sm_vectors = False
         for selector in selectors:
             if selector in CREDENTIALS:
                 family = "credentials"
@@ -229,6 +240,8 @@ def main():
                 family = "piv"
             elif selector == "piv-cvc-read":
                 family = "piv_cvc"
+            elif selector.startswith("piv-sm-"):
+                family = "piv_sm"
             elif selector in {"piv-catalog", "twic-catalog-legacy", "twic-catalog-nexgen"}:
                 family = "piv_catalog"
             elif selector.startswith("eac-cvc-"):
@@ -272,8 +285,13 @@ def main():
             print(selector, flush=True)
             profile.write_text(f'schema = 1\nselect = ["{selector}"]\n')
             card_object = family == "piv" and "-object-" in selector
-            corpus_cases = card_object or family in {"piv_cvc", "eac_cvc"}
+            corpus_cases = card_object or family in {"piv_cvc", "eac_cvc", "piv_sm"}
             test_args = ["--", "--include-ignored"] if corpus_cases else []
+            if family == "piv_sm" and not checked_sm_vectors:
+                subprocess.run([sys.executable, str(ROOT / "tools/sm_fixtures.py"),
+                                "--check-standalone", str(ROOT / "tests/vectors/piv/synthetic/sm")],
+                               check=True)
+                checked_sm_vectors = True
             subprocess.run(
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", family, *test_args],
                 cwd=ROOT, env={
@@ -307,6 +325,9 @@ def main():
                     if symbol.startswith(("tc_twic_", "tc_piv_", "tc_apdu_", "tc_tlv_"))
                 }
                 assert_symbols(selector, catalog_providers, expected)
+            if family == "piv_sm":
+                kdf = "tc_sskdf_sha256" if selector == "piv-sm-cs2" else "tc_sskdf_sha384"
+                assert_symbols(selector, {s for s in symbols if s.startswith("tc_sskdf_")}, {kdf})
             if family == "eac_cvc":
                 unrelated = {"tc_x509_read", "tc_hash_update", "tc_x509_signature_verify"}
                 if selector == "eac-cvc-check-encoding":

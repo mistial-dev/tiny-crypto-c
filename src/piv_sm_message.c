@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "piv_sm_internal.h"
-#if TC_ENABLE_PIV_SM
+#if TC_PIV_SM_CORE
 
 static int counter_nonzero(const uint8_t counter[16])
 {

@@ -417,6 +417,18 @@ switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_CCC"]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER", "TC_ENABLE_PIV_CVC"]
 
+[capabilities.piv-sm-cs2]
+cargo = false
+switches = ["TC_PIV_SM_ENABLE_RAW_CS2", "TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC",
+            "TC_AES_DYNAMIC_CBC", "TC_AES_DYNAMIC_CMAC", "TC_ENABLE_SHA256",
+            "TC_ENABLE_SSKDF", "TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P256"]
+
+[capabilities.piv-sm-cs7]
+cargo = false
+switches = ["TC_PIV_SM_ENABLE_RAW_CS7", "TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC",
+            "TC_AES_DYNAMIC_CBC", "TC_AES_DYNAMIC_CMAC", "TC_ENABLE_SHA256", "TC_ENABLE_SHA384",
+            "TC_ENABLE_SSKDF", "TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384"]
+
 [capabilities.eac-cvc-read]
 cargo = false
 switches = ["TC_ENABLE_EAC_CVC_READ", "TC_ENABLE_DER", "TC_ENABLE_TLV"]

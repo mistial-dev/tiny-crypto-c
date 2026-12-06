@@ -39,7 +39,7 @@ static int suite_known(TC_PIV_SM_suite suite)
 
 static int suite_built(TC_PIV_SM_suite suite)
 {
-  return suite == TC_PIV_SM_CS2 ? TC_PIV_SM_ENABLE_CS2 : TC_PIV_SM_ENABLE_CS7;
+  return suite == TC_PIV_SM_CS2 ? TC_PIV_SM_HAS_CS2 : TC_PIV_SM_HAS_CS7;
 }
 
 /* 7C {81 {CB_H 00 || ID_sH || Q_eH}, 82 00} (4.1.8). Returns the length,

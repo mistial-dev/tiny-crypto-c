@@ -7,10 +7,8 @@
 
 /* PIV secure messaging uses the same derivation with or without the public
  * one-step KDF API. Compile one symbol per required digest. */
-#define TC_SSKDF_BUILD_SHA256                                                                      \
-  (TC_SSKDF_PUBLIC(SHA256) || (TC_ENABLE_PIV_SM && TC_PIV_SM_ENABLE_CS2))
-#define TC_SSKDF_BUILD_SHA384                                                                      \
-  (TC_SSKDF_PUBLIC(SHA384) || (TC_ENABLE_PIV_SM && TC_PIV_SM_ENABLE_CS7))
+#define TC_SSKDF_BUILD_SHA256 (TC_SSKDF_PUBLIC(SHA256) || TC_PIV_SM_HAS_CS2)
+#define TC_SSKDF_BUILD_SHA384 (TC_SSKDF_PUBLIC(SHA384) || TC_PIV_SM_HAS_CS7)
 
 #if TC_SSKDF_PUBLIC(SHA256)
 #define tc_sskdf_sha256 TC_SSKDF_SHA256

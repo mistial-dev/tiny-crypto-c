@@ -157,6 +157,7 @@ fn optional_borrowed_span(
     tc_capability = "apdu-command",
     tc_capability = "apdu-channel",
     tc_piv_link,
+    tc_piv_sm,
     tc_tlv_encode,
     tc_capability = "x509-ocsp-request",
     tc_capability = "fascn-write",
@@ -300,7 +301,7 @@ pub mod drbg;
 pub mod eac_cvc;
 #[cfg(tc_ec_enabled)]
 pub mod ec;
-#[cfg(any(tc_has_execution, tc_drbg))]
+#[cfg(any(tc_has_execution, tc_has_entropy))]
 mod execution;
 #[cfg(any(tc_capability = "gzip-decode", tc_piv_certificate_decode))]
 pub mod gzip;

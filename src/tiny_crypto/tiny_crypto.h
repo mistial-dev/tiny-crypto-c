@@ -23,9 +23,9 @@
 #if TC_ENABLE_RSA
 #include <tiny_crypto/rsa.h>
 #endif
-#if TC_ENABLE_PIV_SM
+#if TC_PIV_SM_CORE
 #include <tiny_crypto/piv_sm.h>
-#if TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
+#if TC_ENABLE_PIV_SM && TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
 #include <tiny_crypto/piv_sm_authenticate.h>
 #endif
 #endif

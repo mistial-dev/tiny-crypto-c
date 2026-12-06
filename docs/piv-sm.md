@@ -27,10 +27,31 @@ CVC parsing. The suites follow Table 18:
 | CS2   | `27` | P-256 | SHA-256  | AES-128      | 16 bytes |
 | CS7   | `2E` | P-384 | SHA-384  | AES-256      | 24 bytes |
 
-`TINY_CRYPTO_PIV_SM_ENABLE_CS2` (needs P-256) and `TINY_CRYPTO_PIV_SM_ENABLE_CS7` (needs P-384 and
-SHA-384) are ON in every profile. `TINY_CRYPTO_EC_ENABLE_P256` and `TINY_CRYPTO_EC_ENABLE_P384`
-remove an unused curve. `TC_PIV_SM_KEY_BYTES` and `TC_PIV_SM_COORDINATE_BYTES` size the session for
-the largest enabled suite.
+Use `TINY_CRYPTO_PIV_SM_ENABLE_RAW_CS2` or `TINY_CRYPTO_PIV_SM_ENABLE_RAW_CS7` to select a
+standalone C session with neither link framing nor CVC authentication. Enable dynamic AES CBC
+and CMAC for the suite's key width, SHA-256, SSKDF, and public-key derivation and ECDH on the
+suite's curve. CS7 also uses SHA-384 for its KDF.
+
+`TINY_CRYPTO_PIV_SM_ENABLE_CS2` and `TINY_CRYPTO_PIV_SM_ENABLE_CS7` select suites when
+`TINY_CRYPTO_ENABLE_PIV_SM` is ON. Both default to ON. `TINY_CRYPTO_EC_ENABLE_P256` and
+`TINY_CRYPTO_EC_ENABLE_P384` remove an unused curve. `TC_PIV_SM_KEY_BYTES` and
+`TC_PIV_SM_COORDINATE_BYTES` size the session for the largest enabled suite.
+
+## Rust sessions
+
+Select `piv-sm-cs2` or `piv-sm-cs7` in the [Rust capability manifest](rust.md) to use
+`piv::secure_messaging`. Put `SessionStorage` and `Workspace` in caller-owned memory. `begin`
+takes an `Entropy` source and returns the host fields to send. Decode the peer response, then
+pass its exact CVC to `PeerResponse::authenticate_with` using your application's policy. Return
+the card public key only after the policy accepts the certificate and the intended card identity.
+`finish` checks key confirmation and establishes the session.
+
+Use `ciphertext_size` to size the command buffer and `Frame` to pass the fields your protocol
+authenticates before and after the ciphertext. `protect` returns the ciphertext and a `Pending`
+guard with the command tag. Give `unprotect` a response buffer at least as long as its ciphertext.
+The guard closes the session if the response fails validation or the guard is dropped before a
+response succeeds. Drop the session when the card is removed. This layer leaves APDU encoding,
+transport, and the certificate trust policy to the application.
 
 ## Objects and storage
 

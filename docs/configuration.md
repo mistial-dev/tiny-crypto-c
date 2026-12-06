@@ -348,6 +348,8 @@ readers and adds CMS verification.
 | `TINY_CRYPTO_ENABLE_EAC_CVC_EXTENSIONS`          | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Iterate EAC certificate extensions, requires DER          |
 | `TINY_CRYPTO_ENABLE_EAC_CVC_CHECK_ENCODING`      | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Check widths against the issuer key and inherited domain  |
 | `TINY_CRYPTO_ENABLE_PIV_SM`                      | OFF     | OFF     | OFF     | ON      | Client-side PIV secure messaging                          |
+| `TINY_CRYPTO_PIV_SM_ENABLE_RAW_CS2`              | OFF     | OFF     | OFF     | OFF     | Standalone secure messaging with P-256 and AES-128        |
+| `TINY_CRYPTO_PIV_SM_ENABLE_RAW_CS7`              | OFF     | OFF     | OFF     | OFF     | Standalone secure messaging with P-384 and AES-256        |
 | `TINY_CRYPTO_ENABLE_PIV_SM_APDU`                 | OFF     | OFF     | OFF     | ON      | PIV SM framing, requires PIV command, SM and CVC          |
 | `TINY_CRYPTO_ENABLE_PIV_VCI`                     | OFF     | OFF     | OFF     | ON      | PIV VCI, requires SM framing and PIV objects              |
 | `TINY_CRYPTO_ENABLE_PIV_CATALOG`                 | OFF     | OFF     | OFF     | ON      | PIV catalogs and card inventory                           |

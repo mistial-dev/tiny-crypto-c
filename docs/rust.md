@@ -533,6 +533,10 @@ issuer key and, when needed, the subject's inherited EC domain. Signature
 verification, trust and date checks belong to the caller.
 [PIV CVC guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-cvc.md)
 
+Choose `piv-sm-cs2` or `piv-sm-cs7` for a secure-messaging session.
+Supply scratch, the peer certificate validator, and APDU framing and transport.
+[Rust secure-messaging sessions](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-sm.md#rust-sessions)
+
 ### TLV framing
 
 Enable `tlv-read-der` to read one definite-length element with `tlv::Der::read`.

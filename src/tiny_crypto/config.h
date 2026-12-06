@@ -3097,12 +3097,23 @@
 #ifndef TC_PIV_SM_ENABLE_CS7
 #define TC_PIV_SM_ENABLE_CS7 TC_PROFILE_VALUE(1, 1, 1, 1)
 #endif
+#ifndef TC_PIV_SM_ENABLE_RAW_CS2
+#define TC_PIV_SM_ENABLE_RAW_CS2 TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_PIV_SM_ENABLE_RAW_CS7
+#define TC_PIV_SM_ENABLE_RAW_CS7 TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
 #if (TC_ENABLE_PIV_SM != 0 && TC_ENABLE_PIV_SM != 1) ||                                            \
     (TC_PIV_SM_ENABLE_CS2 != 0 && TC_PIV_SM_ENABLE_CS2 != 1) ||                                    \
-    (TC_PIV_SM_ENABLE_CS7 != 0 && TC_PIV_SM_ENABLE_CS7 != 1)
+    (TC_PIV_SM_ENABLE_CS7 != 0 && TC_PIV_SM_ENABLE_CS7 != 1) ||                                    \
+    (TC_PIV_SM_ENABLE_RAW_CS2 != 0 && TC_PIV_SM_ENABLE_RAW_CS2 != 1) ||                            \
+    (TC_PIV_SM_ENABLE_RAW_CS7 != 0 && TC_PIV_SM_ENABLE_RAW_CS7 != 1)
 #error "PIV SM switches must be 0 or 1"
 #endif
-#if TC_ENABLE_PIV_SM
+#define TC_PIV_SM_CORE (TC_ENABLE_PIV_SM || TC_PIV_SM_ENABLE_RAW_CS2 || TC_PIV_SM_ENABLE_RAW_CS7)
+#define TC_PIV_SM_HAS_CS2 (TC_PIV_SM_ENABLE_RAW_CS2 || (TC_ENABLE_PIV_SM && TC_PIV_SM_ENABLE_CS2))
+#define TC_PIV_SM_HAS_CS7 (TC_PIV_SM_ENABLE_RAW_CS7 || (TC_ENABLE_PIV_SM && TC_PIV_SM_ENABLE_CS7))
+#if TC_PIV_SM_CORE
 #if !TC_AES_DYNAMIC_CBC || !TC_AES_DYNAMIC_CMAC
 #error "PIV SM requires dynamic AES CBC and CMAC"
 #endif
@@ -3113,21 +3124,21 @@
 #if !TC_EC_ENABLE_USE
 #error "PIV SM requires EC key use"
 #endif
-#if !TC_PIV_SM_ENABLE_CS2 && !TC_PIV_SM_ENABLE_CS7
+#if !TC_PIV_SM_HAS_CS2 && !TC_PIV_SM_HAS_CS7
 #error "PIV SM requires at least one cipher suite"
 #endif
-#if TC_PIV_SM_ENABLE_CS2 && !TC_EC_ENABLE_P256
+#if TC_PIV_SM_HAS_CS2 && !TC_EC_ENABLE_P256
 #error "CS2 requires P-256"
 #endif
-#if TC_PIV_SM_ENABLE_CS7 && (!TC_EC_ENABLE_P384 || !TC_ENABLE_SHA384)
+#if TC_PIV_SM_HAS_CS7 && (!TC_EC_ENABLE_P384 || !TC_ENABLE_SHA384)
 #error "CS7 requires P-384 and SHA-384"
 #endif
-#if (TC_PIV_SM_ENABLE_CS2 && !(TC_AES_DYNAMIC_WIDTHS & 1)) ||                                      \
-    (TC_PIV_SM_ENABLE_CS7 && !(TC_AES_DYNAMIC_WIDTHS & 4))
+#if (TC_PIV_SM_HAS_CS2 && !(TC_AES_DYNAMIC_WIDTHS & 1)) ||                                         \
+    (TC_PIV_SM_HAS_CS7 && !(TC_AES_DYNAMIC_WIDTHS & 4))
 #error "PIV SM requires dynamic AES-128 for CS2 and dynamic AES-256 for CS7"
 #endif
-#if (TC_PIV_SM_ENABLE_CS2 && !(TC_EC_PUBLIC_MASK & TC_EC_ECDH_MASK & TC_EC_CURVE_P256_BIT)) ||     \
-    (TC_PIV_SM_ENABLE_CS7 && !(TC_EC_PUBLIC_MASK & TC_EC_ECDH_MASK & TC_EC_CURVE_P384_BIT))
+#if (TC_PIV_SM_HAS_CS2 && !(TC_EC_PUBLIC_MASK & TC_EC_ECDH_MASK & TC_EC_CURVE_P256_BIT)) ||        \
+    (TC_PIV_SM_HAS_CS7 && !(TC_EC_PUBLIC_MASK & TC_EC_ECDH_MASK & TC_EC_CURVE_P384_BIT))
 #error "PIV SM requires EC public-key derivation and ECDH for each selected cipher suite"
 #endif
 #endif

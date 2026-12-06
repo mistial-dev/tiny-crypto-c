@@ -625,7 +625,40 @@ fn main() {
             ISO9797_PADDING_PRESETS[*mask as usize],
         );
     }
+    let cs2 = native.contains("TC_PIV_SM_ENABLE_RAW_CS2");
+    let cs7 = native.contains("TC_PIV_SM_ENABLE_RAW_CS7");
+    if cs2 || cs7 {
+        let mut widths: BTreeSet<_> = [cs2.then_some(128), cs7.then_some(256)]
+            .into_iter()
+            .flatten()
+            .collect();
+        // Key wrap and CTR_DRBG can use the same dynamic AES key schedules.
+        for operation in [
+            "KW_WRAP",
+            "KW_UNWRAP",
+            "KWP_WRAP",
+            "KWP_UNWRAP",
+            "DRBG_CTR_DF",
+            "DRBG_CTR_NO_DF",
+        ] {
+            widths.extend(&aes_modes[operation]);
+        }
+        let widths = widths
+            .iter()
+            .map(u16::to_string)
+            .collect::<Vec<_>>()
+            .join("-");
+        config.define("TINY_CRYPTO_AES_DYNAMIC_WIDTHS", widths);
+    }
     for (operation, curves) in &ec_curves {
+        let mut curves = curves.clone();
+        if matches!(*operation, "PUBLIC" | "ECDH") {
+            curves.extend(
+                [cs2.then_some(256), cs7.then_some(384)]
+                    .into_iter()
+                    .flatten(),
+            );
+        }
         let mask = if curves.is_empty() {
             "none".to_owned()
         } else {
@@ -889,6 +922,11 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_PIV_(CCC|CHUID|key_history|bit_group|pairing_code)_read")
         .allowlist_function("TC_PIV_discovery_(read|pin_reference)")
         .allowlist_function("TC_PIV_catalog_(count|at|find)")
+        .allowlist_function("TC_PIV_SM_(begin|clear|get_state|finish|peer_matches|ciphertext_size|protect|unprotect)")
+        .allowlist_var("TC_PIV_SM_AUTHENTICATED_SPANS_MAX")
+        .allowlist_type("TC_PIV_SM(_workspace)?")
+        .opaque_type("TC_PIV_SM(_workspace)?")
+        .blocklist_type("TC_PIV_SM(_workspace)?__bindgen_ty_.*")
         .allowlist_type("TC_PIV_(object_kind|requirement|access)")
         .allowlist_var("TC_PIV_OBJECT_SECRET")
         .allowlist_function("TC_PIV_(security_read|CBEFF_(read|metadata_read|format_identify))")
@@ -992,7 +1030,7 @@ enum tc_rust_rsa_oaep_words {
     }
     println!(
         "cargo:ec_enabled={}",
-        u8::from(native.contains("TC_ENABLE_EC"))
+        u8::from(ec_curves.values().any(|curves| !curves.is_empty()))
     );
     for (operation, curves) in &ec_curves {
         if !curves.is_empty() {
@@ -1080,6 +1118,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_bytes"
             | "TC_buffer"
             | "TC_AES_dynamic_key"
+            | "TC_AES_dynamic_CMAC"
             | "TC_EC_workspace"
             | "TC_ECDSA_workspace"
             | "TC_execution"
@@ -1098,6 +1137,12 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_PIV_link_options"
             | "TC_PIV_link_info"
             | "TC_PIV_object_info"
+            | "TC_PIV_SM"
+            | "TC_PIV_SM_workspace"
+            | "TC_PIV_SM_handshake"
+            | "TC_PIV_SM_peer"
+            | "TC_PIV_SM_protect_request"
+            | "TC_PIV_SM_unprotect_request"
             | "TC_PIV_application"
             | "TC_PIV_data_object"
             | "TC_PIV_reference_status"
