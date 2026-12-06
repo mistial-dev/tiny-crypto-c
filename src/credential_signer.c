@@ -11,6 +11,7 @@
 #include "credential_session_internal.h"
 #include "credential_status_internal.h"
 #include "credential_policy_internal.h"
+#include "validation_internal.h"
 
 /* Apply the content-signer policy of the session profile to certificate and
  * validate it under options, a copy of the context options that receives
@@ -59,11 +60,13 @@ TC_credential_status TC_PIV_content_signer_validate(TC_bytes certificate,
 }
 
 #if TC_ENABLE_PIV_CVC
-/* point is used only after the signer is validated, so it may share storage
- * with the validation workspace. It stays disjoint from the inputs, out and
- * work, which the chain check reads or writes while point is live. */
-static TC_TLV_result cvc_point_storage(const TC_bytes* inputs, size_t input_count, TC_PIV_CVC* out,
-                                       TC_EC_workspace* point, size_t* work)
+/* point is used only after the signer is validated, so it may share the
+ * validation workspace buffers. It stays disjoint from everything the chain
+ * check reads or writes while point is live: the inputs, out, work, the
+ * context and its options, trust and workspace descriptors. */
+static TC_TLV_result cvc_point_storage(const TC_validation_context* context, const TC_bytes* inputs,
+                                       size_t input_count, TC_PIV_CVC* out, TC_EC_workspace* point,
+                                       size_t* work)
 {
   TC_bytes writes[3];
   tc_pki_storage_plan plan;
@@ -72,7 +75,7 @@ static TC_TLV_result cvc_point_storage(const TC_bytes* inputs, size_t input_coun
   TC_PKI_PLAN_WRITE(&plan, out, 1);
   TC_PKI_PLAN_WRITE(&plan, work, 1);
   tc_pki_storage_plan_seal(&plan);
-  tc_pki_storage_plan_input_spans(&plan, inputs, input_count);
+  tc_validation_plan_inputs(&plan, context, inputs, input_count);
   return tc_pki_storage_plan_finish(&plan, work);
 }
 
@@ -94,7 +97,7 @@ TC_credential_status TC_PIV_CVC_validate(const TC_PIV_CVC_validation_request* re
       inputs, sizeof inputs / sizeof *inputs, out, sizeof *out, NULL, 0, NULL, 0};
   TC_TLV_result checked = tc_credential_session_bind(&session, context, &storage, work);
   if (checked == TC_TLV_OK)
-    checked = cvc_point_storage(inputs, sizeof inputs / sizeof *inputs, out, point, work);
+    checked = cvc_point_storage(context, inputs, sizeof inputs / sizeof *inputs, out, point, work);
   if (checked != TC_TLV_OK)
     return tc_validation_status(checked);
   TC_validation_options options;

@@ -404,6 +404,34 @@ TC_TEST(validate_inventory)
   return MUNIT_OK;
 }
 
+#if TC_ENABLE_PIV_CVC
+/* The CVC point scratch is written after the signer is validated, so it must
+ * stay clear of the context and the options it reads. An alias fails without
+ * writing out. */
+static MunitResult cvc_point_alias(const MunitParameter params[], void* data)
+{
+  (void)params;
+  (void)data;
+  card2_init(TC_VALIDATION_REVOCATION_WHEN_AVAILABLE);
+  const TC_bytes signer = vector("x509/piv/sd33/card01_card_auth_cert.der", certificate_bytes);
+  static const uint8_t card_bytes[] = {0x7f, 0x21, 0x00};
+  const TC_PIV_CVC_validation_request request = {
+      {card_bytes, sizeof card_bytes}, {NULL, 0}, {NULL, 0}, signer, TC_EC_P256, TC_PIV_CARD};
+  void* const aliases[] = {&fixture.context, &fixture.options};
+  for (size_t i = 0; i < sizeof aliases / sizeof *aliases; ++i) {
+    TC_PIV_CVC out;
+    memset(&out, 0xa5, sizeof out);
+    size_t work = FIXTURE_WORK;
+    munit_assert_int(
+        TC_PIV_CVC_validate(&request, &fixture.context, (TC_EC_workspace*)aliases[i], &work, &out),
+        ==, TC_CREDENTIAL_ERROR);
+    munit_assert_size(work, <=, FIXTURE_WORK);
+    munit_assert_true(tc_test_all_value(&out, sizeof out, 0xa5));
+  }
+  return MUNIT_OK;
+}
+#endif
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
@@ -413,6 +441,9 @@ int main(int argc, char** argv)
       {"/digests", digests, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/digest-arguments", digest_arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/validate-inventory", validate_inventory, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#if TC_ENABLE_PIV_CVC
+      {"/cvc-point-alias", cvc_point_alias, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#endif
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/credential/security-digest", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

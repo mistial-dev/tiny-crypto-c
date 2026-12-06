@@ -354,8 +354,9 @@ typedef struct {
  * 4.1.5). The card profile selects the accepted content-signing OIDs. point
  * is EC scratch, cleared after each point check. It is used only after the
  * signer is validated, so it may share storage with the validation workspace.
- * Inputs stay borrowed, stable and disjoint from point, the workspace, work
- * and out. out borrows request->card.
+ * point stays disjoint from the context, its options, trust and workspace
+ * descriptors, the inputs, work and out. Inputs stay borrowed, stable and
+ * disjoint from the workspace, work and out. out borrows request->card.
  *
  * Work: one unit per storage comparison, the signer certificate and its
  * policy scan, the signer path and revocation, then the chain.
