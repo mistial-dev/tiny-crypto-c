@@ -251,7 +251,9 @@ fn main() {
             .any(|id| id.starts_with("cms-verify-digest-"));
     let cms_verify = cms_verify_content || cms_verify_digest;
     let cms_prehashed_signer_path = enabled("cms-signer-path")
-        || capabilities.clone().any(|id| id.starts_with("cms-signer-path-"));
+        || capabilities
+            .clone()
+            .any(|id| id.starts_with("cms-signer-path-"));
     let cms_signed_data_path = capabilities
         .clone()
         .any(|id| id.starts_with("cms-signed-data-path-"));
