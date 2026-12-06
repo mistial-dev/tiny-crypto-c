@@ -38,6 +38,11 @@ def assert_symbols(features, actual, expected):
 
 
 def main():
+    features = "gzip-decode"
+    symbols = archive_symbols(features)
+    assert_symbols(features, public_symbols(symbols),
+                   {"TC_ct_equal", "TC_secure_zero", "TC_GZIP_decode"})
+
     drbg = {
         "TC_ct_equal", "TC_secure_zero", "TC_DRBG_instantiate", "TC_DRBG_reseed",
         "TC_DRBG_generate", "TC_DRBG_uninstantiate", "TC_DRBG_random", "TC_DRBG_random_source",

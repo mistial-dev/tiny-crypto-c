@@ -377,6 +377,15 @@ Use `minimum_step_work` to size each call to `step`. A successful `finish` retur
 components after generation completes. With `step_until`, the application can request
 cancellation between native work units. Dropping the generator clears retained candidates.
 
+### GZIP decompression
+
+Select `gzip-decode` and call `gzip::Workspace::decode` with complete GZIP
+members, caller-owned output, and a `gzip::WorkBudget`. The output buffer
+holds the DEFLATE history and must fit the entire result. Each member's
+CRC32 and decoded size are checked before the returned slice is available.
+Invalid input and exhausted limits clear the output. You can reuse the
+workspace after the call.
+
 ## Select an application profile
 
 Set `TINY_CRYPTO_CONFIG` to the absolute path of a TOML file to add application

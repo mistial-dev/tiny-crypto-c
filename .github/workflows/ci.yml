@@ -180,6 +180,7 @@ jobs:
           python3 tools/sync_rust_features.py --check
           cargo +1.85.0 test --locked --workspace --all-features
           cargo +1.85.0 test --locked -p tiny-crypto-rust --no-default-features
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features gzip-decode --test gzip
           for widths in aes128 aes192 aes256 aes128,aes192 aes128,aes256 aes192,aes256; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --no-default-features --features "$widths"
           done
@@ -344,7 +345,7 @@ jobs:
               python3 tests/rust/check_probe_link.py --profile "$probe" "target/$target/release/examples/$probe-link"
             done
           done
-      - name: Cross-compile RSA key checks, PSS, and OAEP for Arm
+      - name: Cross-compile RSA and GZIP for Arm
         run: |
           for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
             cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
@@ -353,6 +354,7 @@ jobs:
               --features rsa2048-pss-verify-sha256-mgf1-sha256,rsa2048-pss-verify-prepared-sha256-mgf1-sha256,rsa2048-pss-sign-sha256-mgf1-sha256,rsa2048-pss-sign-crt-sha256-mgf1-sha256
             cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
               --features rsa2048-oaep-encrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256
+            cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" --features gzip-decode
           done
       - name: Link and inspect the RP2350 Hazard3 probe
         run: |
@@ -413,6 +415,7 @@ jobs:
             --features rsa2048-pss-verify-sha256-mgf1-sha256,rsa2048-pss-verify-prepared-sha256-mgf1-sha256,rsa2048-pss-sign-sha256-mgf1-sha256,rsa2048-pss-sign-crt-sha256-mgf1-sha256
           cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
             --features rsa2048-oaep-encrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256
+          cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" --features gzip-decode
 
   rust-rsa-selectors:
     name: Rust RSA selectors (${{ matrix.scheme }}, RSA-${{ matrix.width }})

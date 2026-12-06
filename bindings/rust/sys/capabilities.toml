@@ -57,6 +57,9 @@ switches = ["TC_ENABLE_CRC", "TC_CRC_ENABLE_16"]
 [capabilities.crc32]
 switches = ["TC_ENABLE_CRC", "TC_CRC_ENABLE_32"]
 
+[capabilities.gzip-decode]
+switches = ["TC_ENABLE_GZIP"]
+
 [capabilities.p192-derive-public-key]
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
 ec = { curve = 192, operation = "PUBLIC" }

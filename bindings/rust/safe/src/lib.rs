@@ -92,6 +92,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_rsa_sign_pss,
     tc_rsa_encrypt_oaep,
     tc_rsa_decrypt_oaep,
+    tc_capability = "gzip-decode",
     tc_rsa_encode_v15,
     tc_rsa_encode_pss,
     tc_sskdf,
@@ -176,6 +177,8 @@ pub mod drbg;
 pub mod ec;
 #[cfg(any(tc_has_execution, tc_drbg))]
 mod execution;
+#[cfg(tc_capability = "gzip-decode")]
+pub mod gzip;
 #[cfg(tc_has_entropy)]
 pub use execution::{Entropy, EntropyError};
 #[cfg(any(
