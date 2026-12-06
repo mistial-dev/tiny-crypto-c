@@ -3,7 +3,7 @@
 #include <tiny_crypto/common.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_ENABLE_X509
+#if TC_X509_NEEDS_CERTIFICATE
 #include <tiny_crypto/x509.h>
 #include "internal.h"
 #include "pki_bits_internal.h"
@@ -14,6 +14,7 @@
  * passed to init. Nested fields open through tc_pki_child_open and charge
  * their elements to the parent reader when accepted. */
 
+#if TC_ENABLE_X509
 TC_TLV_result TC_X509_subject_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
                                                   TC_bytes* out)
 {
@@ -125,6 +126,8 @@ TC_TLV_result TC_X509_name_constraints_read(TC_bytes value, const TC_TLV_limits*
 
 /* Read the next constructed SEQUENCE from reader and open its fields as a
  * child. next receives the advanced parent. */
+#endif
+
 static TC_TLV_result next_sequence(const TC_TLV_reader* reader, TC_TLV_reader* next,
                                    TC_TLV_reader* fields, TC_TLV_element* element)
 {
@@ -145,6 +148,7 @@ static TC_TLV_result required_field(TC_TLV_reader* fields, TC_TLV_element* eleme
   return result == TC_TLV_END ? TC_TLV_INVALID : result;
 }
 
+#if TC_ENABLE_X509
 TC_TLV_result TC_X509_policy_mapping_next(TC_TLV_reader* reader, TC_X509_policy_mapping* out)
 {
   static const uint8_t any_policy[] = {0x55, 0x1d, TC_PKI_EXT_CERTIFICATE_POLICIES, 0};
@@ -179,6 +183,8 @@ TC_TLV_result TC_X509_policy_mapping_next(TC_TLV_reader* reader, TC_X509_policy_
   *reader = next;
   return TC_TLV_OK;
 }
+
+#endif
 
 TC_TLV_result tc_x509_extension_next(TC_TLV_reader* reader, TC_X509_extension* out)
 {
@@ -218,6 +224,7 @@ TC_TLV_result tc_x509_extension_next(TC_TLV_reader* reader, TC_X509_extension* o
   return TC_TLV_OK;
 }
 
+#if TC_ENABLE_X509
 TC_TLV_result TC_X509_extension_next(TC_TLV_reader* reader, TC_X509_extension* out)
 {
   return tc_x509_extension_next(reader, out);
@@ -343,6 +350,8 @@ TC_TLV_result TC_X509_policy_qualifier_next(TC_TLV_reader* reader, TC_X509_polic
   return TC_TLV_OK;
 }
 
+#endif
+
 TC_TLV_result tc_x509_basic_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                              TC_X509_basic_constraints* out)
 {
@@ -378,11 +387,14 @@ TC_TLV_result tc_x509_basic_constraints_read(TC_bytes value, const TC_TLV_limits
   return TC_TLV_OK;
 }
 
+#if TC_ENABLE_X509
 TC_TLV_result TC_X509_basic_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                              TC_X509_basic_constraints* out)
 {
   return tc_x509_basic_constraints_read(value, limits, out);
 }
+
+#endif
 
 TC_TLV_result tc_x509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits, uint16_t* out)
 {
@@ -411,6 +423,7 @@ TC_TLV_result tc_x509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits
   return tc_pki_named_bits(bits, unused, KEY_USAGE_BITS, out);
 }
 
+#if TC_ENABLE_X509
 TC_TLV_result TC_X509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits, uint16_t* out)
 {
   return tc_x509_key_usage_read(value, limits, out);
@@ -490,4 +503,5 @@ TC_TLV_result TC_X509_policy_constraints_read(TC_bytes value, const TC_TLV_limit
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 #endif

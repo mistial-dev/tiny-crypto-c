@@ -82,7 +82,7 @@ typedef struct {
   int serial_negative;
 } TC_X509_certificate;
 
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509_CERTIFICATE
 /* Parse one DER certificate (RFC 5280 section 4.1). Returned spans borrow
  * encoded. The reader checks the TBSCertificate schema, versions 1 to 3,
  * unique identifiers only in v2 and v3, extensions only in v3, matching

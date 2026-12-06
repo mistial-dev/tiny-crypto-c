@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509.h>
-#if TC_ENABLE_X509 || (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS)
+#if TC_X509_NEEDS_CERTIFICATE || (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS)
 #include "x509_time_internal.h"
 #include "pki_internal.h"
 #include "internal.h"
@@ -85,6 +85,7 @@ TC_TLV_result TC_X509_time_compare(const TC_X509_time* left, const TC_X509_time*
 #endif
 #endif
 
+#if TC_ENABLE_X509 || (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS)
 TC_TLV_result tc_x509_time_check(const TC_X509_time* value)
 {
   if (!value)
@@ -97,6 +98,8 @@ TC_TLV_result TC_X509_time_check(const TC_X509_time* value)
 {
   return tc_x509_time_check(value);
 }
+
+#endif
 
 #endif
 
@@ -163,7 +166,7 @@ TC_TLV_result TC_X509_valid_at(const TC_X509_certificate* certificate, const TC_
 
 #endif
 
-#if TC_ENABLE_X509
+#if TC_X509_NEEDS_CERTIFICATE
 TC_TLV_result tc_x509_time_value(const TC_TLV_element* element, TC_X509_time* out)
 {
   TC_X509_time parsed;

@@ -67,7 +67,7 @@
 #if TC_ENABLE_EAC_CVC
 #include <tiny_crypto/eac_cvc.h>
 #endif
-#if TC_ENABLE_X509 || TC_ENABLE_X509_TIME || TC_ENABLE_X509_PUBLIC_KEY
+#if TC_X509_NEEDS_CERTIFICATE || TC_ENABLE_X509_TIME || TC_ENABLE_X509_PUBLIC_KEY
 #include <tiny_crypto/x509.h>
 #endif
 #if TC_ENABLE_X509

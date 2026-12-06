@@ -229,6 +229,17 @@
 #if TC_ENABLE_X509 && !TC_ENABLE_DER
 #error "X.509 parsing requires DER"
 #endif
+#ifndef TC_ENABLE_X509_CERTIFICATE
+#define TC_ENABLE_X509_CERTIFICATE TC_ENABLE_X509
+#endif
+#if TC_ENABLE_X509_CERTIFICATE != 0 && TC_ENABLE_X509_CERTIFICATE != 1
+#error "TC_ENABLE_X509_CERTIFICATE must be 0 or 1"
+#endif
+#if TC_ENABLE_X509_CERTIFICATE && !TC_ENABLE_DER
+#error "X.509 certificate parsing requires DER"
+#endif
+#define TC_X509_NEEDS_CERTIFICATE (TC_ENABLE_X509 || TC_ENABLE_X509_CERTIFICATE)
+
 #ifndef TC_ENABLE_X509_PUBLIC_KEY
 #define TC_ENABLE_X509_PUBLIC_KEY TC_ENABLE_X509
 #endif
@@ -255,7 +266,7 @@
 #error "Invalid X.509 public-key type mask"
 #endif
 #define TC_X509_KEY_NEEDED(type)                                                                   \
-  (TC_ENABLE_X509 ||                                                                               \
+  (TC_X509_NEEDS_CERTIFICATE ||                                                                    \
    (TC_ENABLE_X509_PUBLIC_KEY && (TC_X509_PUBLIC_KEY_TYPES & TC_X509_KEY_TYPE_##type)))
 #ifndef TC_ENABLE_X509_TIME
 #define TC_ENABLE_X509_TIME TC_ENABLE_X509

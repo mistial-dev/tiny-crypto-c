@@ -241,6 +241,7 @@ Disable the corresponding public switches to keep derivation internal to secure 
 | `TINY_CRYPTO_TLV_ENABLE_STREAM`            | OFF     | OFF    | OFF    | ON      | Incremental TLV reader                                 |
 | `TINY_CRYPTO_ENABLE_DER`                   | OFF     | OFF    | OFF    | ON      | DER value readers, requires TLV                        |
 | `TINY_CRYPTO_ENABLE_X509`                  | OFF     | OFF    | OFF    | ON      | X.509 certificate and public-key readers, requires DER |
+| `TINY_CRYPTO_ENABLE_X509_CERTIFICATE`      | OFF     | OFF    | OFF    | ON      | Standalone X.509 certificate parsing, requires DER     |
 | `TINY_CRYPTO_ENABLE_X509_PUBLIC_KEY`       | OFF     | OFF    | OFF    | ON      | Standalone X.509 public-key metadata, requires DER     |
 | `TINY_CRYPTO_ENABLE_X509_TIME`             | OFF     | OFF    | OFF    | ON      | Standalone X.509 UTC calendar helpers                  |
 | `TINY_CRYPTO_ENABLE_X509_PATH`             | OFF     | OFF    | OFF    | ON      | Path validation and trust stores                       |

@@ -3,7 +3,7 @@
 #include <tiny_crypto/common.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_ENABLE_X509 || (TC_ENABLE_X509_PUBLIC_KEY && TC_X509_PUBLIC_KEY_TYPES)
+#if TC_X509_NEEDS_CERTIFICATE || (TC_ENABLE_X509_PUBLIC_KEY && TC_X509_PUBLIC_KEY_TYPES)
 #include "x509_key_internal.h"
 #include "internal.h"
 #include "pki_internal.h"
@@ -225,7 +225,7 @@ static TC_TLV_result read_key(TC_bytes encoded, unsigned types, TC_X509_public_k
   return result;
 }
 
-#if TC_ENABLE_X509
+#if TC_X509_NEEDS_CERTIFICATE
 TC_TLV_result tc_x509_subject_public_key(TC_bytes encoded, TC_X509_public_key* out)
 {
   return read_key(encoded, TC_X509_KEY_TYPE_ALL, out);
