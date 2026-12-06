@@ -499,6 +499,9 @@ explicitly request version 01 Legacy compatibility. A `CardError::Status`
 contains the card's status word. A transport failure can leave command
 delivery uncertain. Dropping the link wipes command scratch.
 
+Use `piv-catalog`, `twic-catalog-legacy`, or `twic-catalog-nexgen` to
+look up object tags without opening a card session.
+
 The readers under `piv::objects` handle card data you already fetched.
 Use `piv-object-discovery` or `twic-object-discovery` to read the AID and
 PIN policy with `Discovery::read`. Add `piv-object-discovery-pin-reference`
@@ -519,6 +522,11 @@ Select `piv-cvc-read` to read a complete secure-messaging certificate with
 `piv::cvc::Certificate::read`. The result borrows the issuer, typed subject,
 encoded public key, and signed bytes. Verify the chain and complete key
 confirmation before trusting it.
+[PIV CVC guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-cvc.md)
+
+Choose `piv-sm-cs2` or `piv-sm-cs7` for a secure-messaging session.
+Supply scratch, the peer certificate validator, and APDU framing and transport.
+[Rust secure-messaging sessions](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-sm.md#rust-sessions)
 
 ### EAC card verifiable certificates
 
@@ -531,11 +539,6 @@ including the complete signed body. Reuse the frames for the next read.
 `eac-cvc-check-encoding` checks the signature and point widths using the
 issuer key and, when needed, the subject's inherited EC domain. Signature
 verification, trust and date checks belong to the caller.
-[PIV CVC guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-cvc.md)
-
-Choose `piv-sm-cs2` or `piv-sm-cs7` for a secure-messaging session.
-Supply scratch, the peer certificate validator, and APDU framing and transport.
-[Rust secure-messaging sessions](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-sm.md#rust-sessions)
 
 ### TLV framing
 
