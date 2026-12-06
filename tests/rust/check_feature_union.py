@@ -84,6 +84,8 @@ def main():
             '    drop(ctr);\n'
             '    let mut ctr = ctr::Aes256::instantiate_with_df(&mut entropy, Options::default()).unwrap();\n'
             '    ctr.generate(&mut block, &[], PredictionResistance::Automatic).unwrap();\n'
+            '    use tiny_crypto_rust::rsa::rsa3072::{pkcs1v15::Sha384 as RsaSha384, PreparedPublicKey};\n'
+            '    assert!(RsaSha384::verify_workspace_words() > PreparedPublicKey::prepare_workspace_words());\n'
             '    print!("{}", tiny_crypto_rust::BUILD_REPORT);\n}\n',
             binary=True,
         )
@@ -91,7 +93,8 @@ def main():
         selection = ('schema = 1\nselect = ["sha224", "aes256-block-encrypt", '
                      '"aes256-eax-prime-seal", "aes192-siv-seal", "hmac-sha384-generate", '
                      '"hkdf-sha512-derive", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt", '
-                     '"iso9797-alg3-tdea2-method2-generate", "drbg-ctr-aes256-df"]\n')
+                     '"iso9797-alg3-tdea2-method2-generate", "drbg-ctr-aes256-df", '
+                     '"rsa3072-pkcs1v15-verify-prepared-sha384"]\n')
         effective = {
             "aes128-block-decrypt", "aes128-block-encrypt", "aes192-block-decrypt",
             "aes256-block-encrypt", "sha224", "aes128-eax-seal", "aes256-eax-prime-seal",
@@ -99,6 +102,7 @@ def main():
             "des-block-encrypt", "des-ctr", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt",
             "iso9797-alg3-tdea2-method1-generate", "iso9797-alg3-tdea2-method2-generate",
             "drbg-ctr-aes128-no-df", "drbg-ctr-aes256-df",
+            "rsa3072-pkcs1v15-verify-prepared-sha384",
         }
         shorthand = effective - {"aes128-block-decrypt", "aes128-block-encrypt"} | {"aes128"}
         config.write_text(selection + f"allow = {json.dumps(sorted(shorthand))}\n")
@@ -113,6 +117,9 @@ def main():
         assert widths["EAX_PRIME_SEAL"] == [256] and widths["EAX_PRIME_OPEN"] == [], report
         assert widths["SIV_SEAL"] == [192] and widths["SIV_OPEN"] == [], report
         assert widths["DRBG_CTR_DF"] == [256] and widths["DRBG_CTR_NO_DF"] == [128], report
+        assert {name: widths for name, widths in report["rsa_use_bits"].items() if widths} == {
+            "VERIFY_V15_PREPARED_SHA384": [3072],
+        }, report
         des_keys = report["des_operation_key_bytes"]
         assert des_keys["BLOCK_ENCRYPT"] == [8] and des_keys["BLOCK_DECRYPT"] == [], report
         assert des_keys["CBC_ENCRYPT_INVERSE"] == [16] and des_keys["CBC_ENCRYPT"] == [], report

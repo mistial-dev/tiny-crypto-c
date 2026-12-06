@@ -7,7 +7,8 @@
 Add the `tiny-crypto-rust` package to Cargo and import it as `tiny_crypto_rust` in Rust.
 The safe crate is `no_std` and allocates no heap memory. Its `tiny-crypto-c-sys`
 dependency builds a static C archive through CMake and generates target-specific
-declarations with libclang. Defaults select no algorithms. The following features can be combined.
+declarations with libclang. Defaults select no algorithms. Combine Cargo features and application
+selectors for the operations your build needs.
 
 | Module                            | Selectors                                                                                                                                                |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -88,8 +89,8 @@ For a hardware-backed PKCS #1 v1.5 signer, select
 `rsa2048-pkcs1v15-encode-sha256` and call
 `rsa::rsa2048::pkcs1v15::Sha256::encode` with the precomputed digest
 and a modulus-sized buffer. The encoder writes the representative and
-charges the work reported by `encode_work`. Select other widths and
-digests separately as the protocol requires.
+charges the work reported by `encode_work`. Select other width and digest
+combinations in the application manifest.
 
 ```sh
 cargo run -p tiny-crypto-rust --features rsa2048-pkcs1v15-encode-sha256 --example rsa-v15-link
@@ -102,6 +103,7 @@ cache storage with `rsa::rsa2048::PreparedPublicKey::prepare`, then call
 `Sha256::verify_prepared`. The cache and key bytes stay borrowed until the
 prepared key is dropped. Scratch is reusable after each call. Use the
 workspace and work sizing methods for the mode selected by your application.
+Use the application manifest to select other width and digest combinations.
 
 Run the prepared-key rejection probe on the host. CI also links the
 probe for RP2040, RP2350 Arm and Hazard3, and Cortex-M4F.
@@ -300,14 +302,22 @@ Use `minimum_step_work` to size each call to `step`. A successful `finish` retur
 components after generation completes. With `step_until`, the application can request
 cancellation between native work units. Dropping the generator clears retained candidates.
 
-Set `TINY_CRYPTO_CONFIG` to the absolute path of a TOML file to add application selections.
+## Select an application profile
+
+Set `TINY_CRYPTO_CONFIG` to the absolute path of a TOML file to add application
+selections. The [selector registry](https://github.com/mistial-dev/tiny-crypto-c/blob/master/bindings/rust/sys/capabilities.toml)
+lists every atomic choice. Entries with `cargo = false` are available through
+the application manifest. Other entries also work as Cargo features. This
+keeps the crate within the [crates.io feature limit](https://doc.rust-lang.org/cargo/reference/features.html).
+
 An optional `allow` list caps the combined Cargo and manifest selections. Both
 `select` and `allow` expand shortcuts into their individual operations.
+The `full` feature selects every capability and is useful for host tests.
 
 ```toml
 schema = 1
-select = ["aes128", "sha256"]
-allow = ["aes128", "sha256"]
+select = ["aes128-block-encrypt", "rsa3072-pkcs1v15-verify-prepared-sha384"]
+allow = ["aes128-block-encrypt", "rsa3072-pkcs1v15-verify-prepared-sha384"]
 
 [limits]
 flash_bytes = 32768

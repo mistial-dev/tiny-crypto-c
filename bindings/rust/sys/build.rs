@@ -35,6 +35,10 @@ struct Capabilities {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Capability {
+    // An omitted value also exposes this selector in Cargo.
+    cargo: Option<bool>,
+    #[serde(default)]
+    all: bool,
     #[serde(default)]
     switches: Vec<String>,
     #[serde(default)]
@@ -164,11 +168,18 @@ fn expand_selectors(
 ) -> BTreeSet<String> {
     let mut effective = BTreeSet::new();
     for selector in selectors {
-        let includes = &capabilities[selector].includes;
-        if includes.is_empty() {
+        let capability = &capabilities[selector];
+        if capability.all {
+            effective.extend(
+                capabilities
+                    .iter()
+                    .filter(|(_, entry)| !entry.all && entry.includes.is_empty())
+                    .map(|(name, _)| name.clone()),
+            );
+        } else if capability.includes.is_empty() {
             effective.insert(selector.clone());
         } else {
-            effective.extend(includes.iter().cloned());
+            effective.extend(capability.includes.iter().cloned());
         }
     }
     effective
@@ -195,10 +206,16 @@ fn main() {
         .map(|option| option.name.as_str())
         .collect();
     for (name, capability) in &capabilities {
-        if !capability.includes.is_empty() {
+        if capability.all || !capability.includes.is_empty() {
+            assert!(
+                !capability.all || capability.includes.is_empty(),
+                "selector alias {name} must choose all or list capabilities"
+            );
             assert!(
                 capability.switches.is_empty()
                     && capability.aes_mode.is_none()
+                    && capability.des_mode.is_none()
+                    && capability.iso9797.is_none()
                     && capability.ec.is_none()
                     && capability.rsa_keygen.is_none()
                     && capability.rsa_use.is_none(),
@@ -208,7 +225,7 @@ fn main() {
                 assert!(
                     capabilities
                         .get(included)
-                        .is_some_and(|entry| entry.includes.is_empty()),
+                        .is_some_and(|entry| !entry.all && entry.includes.is_empty()),
                     "selector alias {name} must include an atomic capability: {included}"
                 );
             }
@@ -222,7 +239,9 @@ fn main() {
     }
 
     let mut selected: BTreeSet<_> = capabilities
-        .keys()
+        .iter()
+        .filter(|(_, capability)| capability.cargo.unwrap_or(true))
+        .map(|(name, _)| name)
         .filter(|name| {
             env::var_os(format!(
                 "CARGO_FEATURE_{}",

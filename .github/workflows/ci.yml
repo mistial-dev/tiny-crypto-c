@@ -264,20 +264,21 @@ jobs:
           done
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-public,rsa3072-keygen --test rsa_public
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features drbg-ctr-aes128-no-df --doc
+          rsa_profile="$RUNNER_TEMP/tiny-crypto-rsa.toml"
           for width in 1024 2048 3072 4096; do
             for digest in sha1 sha224 sha256 sha384 sha512; do
-              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "rsa$width-pkcs1v15-encode-$digest" --test rsa_v15
-            done
-          done
-          cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pkcs1v15-encode-sha256,rsa3072-pkcs1v15-encode-sha384 --test rsa_v15
-          for width in 1024 2048 3072 4096; do
-            for digest in sha1 sha224 sha256 sha384 sha512; do
+              printf 'schema = 1\nselect = ["rsa%s-pkcs1v15-encode-%s"]\n' "$width" "$digest" > "$rsa_profile"
+              TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --test rsa_v15
               for mode in verify verify-prepared; do
-                cargo +1.85.0 test --locked -p tiny-crypto-rust --features "rsa$width-pkcs1v15-$mode-$digest" --test rsa_v15_verify
+                printf 'schema = 1\nselect = ["rsa%s-pkcs1v15-%s-%s"]\n' "$width" "$mode" "$digest" > "$rsa_profile"
+                TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --test rsa_v15_verify
               done
             done
           done
-          cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pkcs1v15-verify-sha256,rsa3072-pkcs1v15-verify-prepared-sha384,rsa4096-raw-public
+          printf 'schema = 1\nselect = ["rsa3072-pkcs1v15-encode-sha384"]\n' > "$rsa_profile"
+          TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pkcs1v15-encode-sha256 --test rsa_v15
+          printf 'schema = 1\nselect = ["rsa3072-pkcs1v15-verify-prepared-sha384"]\n' > "$rsa_profile"
+          TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pkcs1v15-verify-sha256,rsa4096-raw-public
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py
           for algorithm in aes128 tdea2 tdea3; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --features "an10922-$algorithm" --test known_answers

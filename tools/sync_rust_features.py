@@ -8,17 +8,29 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = ROOT / "bindings/rust/sys/capabilities.toml"
+CRATES_IO_FEATURE_LIMIT = 300
 FEATURES = re.compile(r"(?ms)^\[features\]\n.*?(?=^\[|\Z)")
 
 
 def replace_feature_table(source, selectors, forward):
     lines = ["[features]", "default = []"]
     for selector, capability in selectors.items():
+        if not capability.get("cargo", True):
+            continue
         dependencies = capability.get("includes", [])
+        if any(not selectors[name].get("cargo", True) for name in dependencies):
+            # The native build resolves the whole alias through the registry.
+            dependencies = []
         if forward and not dependencies:
             dependencies = [f"tiny-crypto-c-sys/{selector}"]
         cargo_dependencies = ", ".join(f'"{dependency}"' for dependency in dependencies)
         lines.append(f"{selector} = [{cargo_dependencies}]")
+    feature_count = len(lines) - 1
+    if feature_count > CRATES_IO_FEATURE_LIMIT:
+        raise SystemExit(
+            f"Cargo has {feature_count} features. crates.io allows "
+            f"{CRATES_IO_FEATURE_LIMIT}, including default."
+        )
     updated, count = FEATURES.subn("\n".join(lines) + "\n\n", source)
     if count != 1:
         raise ValueError("expected exactly one Cargo feature table")
