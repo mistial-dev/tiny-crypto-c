@@ -4,7 +4,7 @@
 #include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_X509
-#include <tiny_crypto/x509.h>
+#include "x509_key_internal.h"
 #include "pki_internal.h"
 #include "pki_key_internal.h"
 #include "rsa_key_internal.h"
@@ -90,7 +90,7 @@ static TC_TLV_result ec(TC_X509_public_key* key)
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_subject_public_key(TC_bytes encoded, TC_X509_public_key* out)
+TC_TLV_result tc_x509_subject_public_key(TC_bytes encoded, TC_X509_public_key* out)
 {
   const TC_bytes ec_oid = tc_pki_ec_public_key_oid();
   TC_DER_public_key decoded;
@@ -132,5 +132,9 @@ TC_TLV_result TC_X509_subject_public_key(TC_bytes encoded, TC_X509_public_key* o
     return result;
   *out = key;
   return TC_TLV_OK;
+}
+TC_TLV_result TC_X509_subject_public_key(TC_bytes encoded, TC_X509_public_key* out)
+{
+  return tc_x509_subject_public_key(encoded, out);
 }
 #endif

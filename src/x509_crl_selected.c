@@ -5,6 +5,7 @@
  * applying the CRL to a certificate (RFC 5280 section 6.3.3). */
 #include <tiny_crypto/common.h>
 #if TC_ENABLE_X509_REVOCATION
+#include "x509_key_internal.h"
 #include "x509_crl_internal.h"
 #include "x509_path_internal.h"
 #include "pki_status_internal.h"
@@ -218,7 +219,7 @@ TC_TLV_result tc_x509_crl_signer_key(const TC_X509_crl* crl, const TC_X509_certi
     return TC_TLV_INVALID;
   if (tc_pki_work_charge(work, signer->spki.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  return TC_X509_subject_public_key(signer->spki, key);
+  return tc_x509_subject_public_key(signer->spki, key);
 }
 
 TC_X509_signature_result tc_x509_crl_signer_check(const TC_X509_crl* crl,

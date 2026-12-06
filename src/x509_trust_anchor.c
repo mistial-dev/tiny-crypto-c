@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "x509_key_internal.h"
 #include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_TRUST_ANCHOR_FORMAT
@@ -210,7 +211,7 @@ static TC_TLV_result trust_anchor_info(TC_bytes contents, const TC_TLV_limits* l
   if (!tc_tlv_tag_is(&element, 0x30))
     return TC_TLV_INVALID;
   spki = element.encoded;
-  result = TC_X509_subject_public_key(spki, &out->trust.public_key);
+  result = tc_x509_subject_public_key(spki, &out->trust.public_key);
   if (result != TC_TLV_OK)
     return result;
   result = tc_pki_field(&reader, 4, &element);

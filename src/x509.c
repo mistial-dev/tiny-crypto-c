@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "x509_key_internal.h"
 #include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_X509
@@ -619,7 +620,7 @@ static TC_TLV_result tbs_fields(TC_bytes contents, const TC_X509_workspace* work
   if (tc_pki_field(&tbs, 0x30, &element) != TC_TLV_OK)
     return TC_TLV_INVALID;
   certificate->spki = element.encoded;
-  result = TC_X509_subject_public_key(element.encoded, &certificate->public_key);
+  result = tc_x509_subject_public_key(element.encoded, &certificate->public_key);
   if (result != TC_TLV_OK)
     return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
   while (!tc_pki_end(&tbs)) {
