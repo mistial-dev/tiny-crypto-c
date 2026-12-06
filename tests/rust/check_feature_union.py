@@ -28,7 +28,8 @@ def main():
         for width, feature in [(128, "aes128"), (192, "aes192-block-decrypt")]:
             features = [feature]
             if width == 128:
-                features.extend(["aes128-eax-seal", "des-block-encrypt", "des-ctr", "drbg-ctr-aes128-no-df"])
+                features.extend(["aes128-eax-seal", "des-block-encrypt", "des-ctr", "drbg-ctr-aes128-no-df",
+                                 "rsa2048-pss-encode-sha256-mgf1-sha256"])
             else:
                 features.append("iso9797-alg3-tdea2-method1-generate")
             source = (
@@ -86,6 +87,9 @@ def main():
             '    ctr.generate(&mut block, &[], PredictionResistance::Automatic).unwrap();\n'
             '    use tiny_crypto_rust::rsa::rsa3072::{pkcs1v15::Sha384 as RsaSha384, PreparedPublicKey};\n'
             '    assert!(RsaSha384::verify_workspace_words() > PreparedPublicKey::prepare_workspace_words());\n'
+            '    use tiny_crypto_rust::rsa::pss::{Pss, Sha256, Sha384};\n'
+            '    assert!(Pss::<256, Sha256, Sha256>::encode_work(32).is_ok());\n'
+            '    assert!(Pss::<384, Sha256, Sha384>::encode_work(32).is_ok());\n'
             '    print!("{}", tiny_crypto_rust::BUILD_REPORT);\n}\n',
             binary=True,
         )
@@ -94,7 +98,7 @@ def main():
                      '"aes256-eax-prime-seal", "aes192-siv-seal", "hmac-sha384-generate", '
                      '"hkdf-sha512-derive", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt", '
                      '"iso9797-alg3-tdea2-method2-generate", "drbg-ctr-aes256-df", '
-                     '"rsa3072-pkcs1v15-verify-prepared-sha384"]\n')
+                     '"rsa3072-pkcs1v15-verify-prepared-sha384", "rsa3072-pss-encode-sha256-mgf1-sha384"]\n')
         effective = {
             "aes128-block-decrypt", "aes128-block-encrypt", "aes192-block-decrypt",
             "aes256-block-encrypt", "sha224", "aes128-eax-seal", "aes256-eax-prime-seal",
@@ -103,6 +107,7 @@ def main():
             "iso9797-alg3-tdea2-method1-generate", "iso9797-alg3-tdea2-method2-generate",
             "drbg-ctr-aes128-no-df", "drbg-ctr-aes256-df",
             "rsa3072-pkcs1v15-verify-prepared-sha384",
+            "rsa2048-pss-encode-sha256-mgf1-sha256", "rsa3072-pss-encode-sha256-mgf1-sha384",
         }
         shorthand = effective - {"aes128-block-decrypt", "aes128-block-encrypt"} | {"aes128"}
         config.write_text(selection + f"allow = {json.dumps(sorted(shorthand))}\n")
@@ -119,6 +124,10 @@ def main():
         assert widths["DRBG_CTR_DF"] == [256] and widths["DRBG_CTR_NO_DF"] == [128], report
         assert {name: widths for name, widths in report["rsa_use_bits"].items() if widths} == {
             "VERIFY_V15_PREPARED_SHA384": [3072],
+        }, report
+        assert {name: pairs for name, pairs in report["rsa_padding_pairs"].items() if pairs} == {
+            "PSS_ENCODE_2048_PAIRS": ["sha256-mgf1-sha256"],
+            "PSS_ENCODE_3072_PAIRS": ["sha256-mgf1-sha384"],
         }, report
         des_keys = report["des_operation_key_bytes"]
         assert des_keys["BLOCK_ENCRYPT"] == [8] and des_keys["BLOCK_DECRYPT"] == [], report
@@ -155,6 +164,13 @@ def main():
         config.write_text(alias_selection + f"allow = {json.dumps(sorted(effective | {'aes256-block-decrypt'}))}\n")
         expanded = json.loads(subprocess.check_output(command, env=environment, text=True))
         assert expanded["aes_operation_widths"]["BLOCK_DECRYPT"] == [128, 192, 256], expanded
+
+        app_source = app / "src/main.rs"
+        app_source.write_text(app_source.read_text().replace(
+            "Pss::<384, Sha256, Sha384>", "Pss::<256, Sha256, Sha384>"
+        ))
+        omitted = subprocess.run(command, env=environment, capture_output=True, text=True)
+        assert omitted.returncode and "error[E0599]" in omitted.stderr and "encode_work" in omitted.stderr, omitted
     print("Cargo union and application allowlist passed")
 
 

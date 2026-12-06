@@ -1583,3 +1583,12 @@ rsa_use = { width = 4096, operation = "SIGN_V15_CRT_SHA512" }
 
 [capabilities.full]
 all = true
+
+[rsa_padding]
+widths = [1024, 2048, 3072, 4096]
+hashes = [1, 224, 256, 384, 512]
+
+[[rsa_padding.operations]]
+selector = "pss-encode"
+native = "PSS_ENCODE"
+cargo = ["rsa2048-pss-encode-sha256-mgf1-sha256"]

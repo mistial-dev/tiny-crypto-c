@@ -104,6 +104,15 @@ def main():
     if any(symbol.startswith("tc_mp_") for symbol in symbols):
         raise SystemExit(f"{features}: archive contains multiprecision arithmetic")
 
+    features = "rsa2048-pss-encode-sha256-mgf1-sha256"
+    symbols = archive_symbols(features)
+    assert_symbols(features, public_symbols(symbols), {
+        "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
+        "TC_RSA_workspace_words", "TC_RSA_encode_pss_work", "TC_RSA_encode_pss_digest",
+    })
+    assert not any(symbol.startswith("tc_mp_") for symbol in symbols), features
+    assert "tc_rsa_pss_check" not in symbols, features
+
     for mode, exports in [
         ("verify", {"TC_RSA_verify_v15_digest"}),
         ("verify-prepared", {

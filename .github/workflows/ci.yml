@@ -283,6 +283,8 @@ jobs:
           TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pkcs1v15-verify-sha256,rsa4096-raw-public
           printf 'schema = 1\nselect = ["rsa3072-pkcs1v15-sign-crt-sha384"]\n' > "$rsa_profile"
           TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pkcs1v15-sign-sha256 --test rsa_v15_sign
+          printf 'schema = 1\nselect = ["rsa2048-pss-encode-sha384-mgf1-sha256", "rsa3072-pss-encode-sha224-mgf1-sha1"]\n' > "$rsa_profile"
+          TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pss-encode-sha256-mgf1-sha256 --test rsa_pss_encode
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py
           for algorithm in aes128 tdea2 tdea3; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --features "an10922-$algorithm" --test known_answers
@@ -318,13 +320,14 @@ jobs:
       - name: Link and inspect DRBG and RSA Arm probes
         run: |
           linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
-          for probe in hmac-drbg ctr-drbg rsa-public rsa-v15 rsa-v15-prepared rsa-private; do
+          for probe in hmac-drbg ctr-drbg rsa-public rsa-v15 rsa-pss rsa-v15-prepared rsa-private; do
             case "$probe" in
               hmac-drbg) feature=drbg-hmac-sha256 ;;
               ctr-drbg) feature=drbg-ctr-aes128-no-df ;;
               rsa-public) feature=rsa2048-raw-public ;;
               rsa-private) feature=rsa2048-raw-private ;;
               rsa-v15) feature=rsa2048-pkcs1v15-encode-sha256 ;;
+              rsa-pss) feature=rsa2048-pss-encode-sha256-mgf1-sha256 ;;
               rsa-v15-prepared) feature=rsa2048-pkcs1v15-verify-prepared-sha256 ;;
             esac
             cargo +1.85.0 run --locked -p tiny-crypto-rust --features "$feature" --example "$probe-link"
@@ -383,6 +386,10 @@ jobs:
             -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_rsa_v15_probe
           python3 tests/rust/check_probe_link.py --profile rsa-v15 --tool-prefix "$prefix" "target/$target/release/examples/rsa-v15-link"
           cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
+            --features rsa2048-pss-encode-sha256-mgf1-sha256 --example rsa-pss-link -- \
+            -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_rsa_pss_probe
+          python3 tests/rust/check_probe_link.py --profile rsa-pss --tool-prefix "$prefix" "target/$target/release/examples/rsa-pss-link"
+          cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
             --features rsa2048-pkcs1v15-verify-prepared-sha256 --example rsa-v15-prepared-link -- \
             -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_rsa_v15_prepared_probe
           python3 tests/rust/check_probe_link.py --profile rsa-v15-prepared --tool-prefix "$prefix" "target/$target/release/examples/rsa-v15-prepared-link"
@@ -393,8 +400,8 @@ jobs:
           cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
             --features rsa2048-validate-key,rsa2048-derive-crt,rsa2048-validate-crt
 
-  rust-rsa-v15:
-    name: "Rust PKCS #1 v1.5 selectors (RSA-${{ matrix.width }})"
+  rust-rsa-selectors:
+    name: Rust RSA selectors (RSA-${{ matrix.width }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -409,7 +416,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y libclang-dev
           rustup toolchain install 1.85.0 --profile minimal
-      - name: Test each digest and operation in isolation
+      - name: Test each v1.5 digest and operation in isolation
         run: |
           export TINY_CRYPTO_CONFIG="$RUNNER_TEMP/rsa-v15.toml"
           for digest in sha1 sha224 sha256 sha384 sha512; do
@@ -421,6 +428,15 @@ jobs:
               esac
               printf 'schema = 1\nselect = ["rsa%s-pkcs1v15-%s-%s"]\n' "$RSA_WIDTH" "$mode" "$digest" > "$TINY_CRYPTO_CONFIG"
               cargo +1.85.0 test --locked -p tiny-crypto-rust --test "$test"
+            done
+          done
+      - name: Test each PSS encoding hash pair in isolation
+        run: |
+          export TINY_CRYPTO_CONFIG="$RUNNER_TEMP/rsa-pss.toml"
+          for digest in sha1 sha224 sha256 sha384 sha512; do
+            for mgf in sha1 sha224 sha256 sha384 sha512; do
+              printf 'schema = 1\nselect = ["rsa%s-pss-encode-%s-mgf1-%s"]\n' "$RSA_WIDTH" "$digest" "$mgf" > "$TINY_CRYPTO_CONFIG"
+              cargo +1.85.0 test --locked -p tiny-crypto-rust --test rsa_pss_encode
             done
           done
 

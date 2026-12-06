@@ -42,9 +42,22 @@ def main():
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     registry = tomllib.loads(REGISTRY.read_text())
-    if registry.keys() != {"capabilities"}:
-        raise SystemExit("Rust selectors must be listed under [capabilities].")
+    if registry.keys() != {"capabilities", "rsa_padding"}:
+        raise SystemExit("Expected [capabilities] and [rsa_padding] in the selector registry.")
     selectors = registry["capabilities"]
+    padding = registry["rsa_padding"]
+    for operation in padding["operations"]:
+        exposed = set(operation["cargo"])
+        for width in padding["widths"]:
+            for digest in padding["hashes"]:
+                for mgf in padding["hashes"]:
+                    name = f'rsa{width}-{operation["selector"]}-sha{digest}-mgf1-sha{mgf}'
+                    if name in selectors:
+                        raise SystemExit(f"Duplicate selector {name}")
+                    selectors[name] = {"cargo": name in exposed}
+                    exposed.discard(name)
+        if exposed:
+            raise SystemExit(f"Unknown Cargo selectors {sorted(exposed)}")
     for relative, forward in (("Cargo.toml", False), ("bindings/rust/safe/Cargo.toml", True)):
         manifest = ROOT / relative
         before = manifest.read_text()

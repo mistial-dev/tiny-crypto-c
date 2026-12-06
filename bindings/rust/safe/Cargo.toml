@@ -298,6 +298,7 @@ rsa2048-derive-crt = ["tiny-crypto-c-sys/rsa2048-derive-crt"]
 rsa2048-pkcs1v15-sign-sha256 = ["tiny-crypto-c-sys/rsa2048-pkcs1v15-sign-sha256"]
 rsa2048-pkcs1v15-sign-crt-sha256 = ["tiny-crypto-c-sys/rsa2048-pkcs1v15-sign-crt-sha256"]
 full = ["tiny-crypto-c-sys/full"]
+rsa2048-pss-encode-sha256-mgf1-sha256 = ["tiny-crypto-c-sys/rsa2048-pss-encode-sha256-mgf1-sha256"]
 
 [dependencies]
 tiny-crypto-c-sys = { path = "../../..", version = "=0.1.0", default-features = false }
@@ -331,6 +332,10 @@ required-features = ["rsa2048-raw-public"]
 [[example]]
 name = "rsa-v15-link"
 required-features = ["rsa2048-pkcs1v15-encode-sha256"]
+
+[[example]]
+name = "rsa-pss-link"
+required-features = ["rsa2048-pss-encode-sha256-mgf1-sha256"]
 
 [[example]]
 name = "rsa-v15-prepared-link"

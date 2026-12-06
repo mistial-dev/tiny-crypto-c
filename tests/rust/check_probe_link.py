@@ -10,7 +10,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path)
     parser.add_argument("archive", nargs="?", type=Path)
-    parser.add_argument("--profile", choices=("aes128", "aes128-encrypt", "gcm-mixed", "kbkdf-counter", "hmac-drbg", "ctr-drbg", "rsa-public", "rsa-v15", "rsa-v15-prepared", "rsa-private"), default="aes128-encrypt")
+    parser.add_argument("--profile", choices=("aes128", "aes128-encrypt", "gcm-mixed", "kbkdf-counter", "hmac-drbg", "ctr-drbg", "rsa-public", "rsa-v15", "rsa-pss", "rsa-v15-prepared", "rsa-private"), default="aes128-encrypt")
     parser.add_argument("--tool-prefix", default="arm-none-eabi-")
     args = parser.parse_args()
     inspect_archive = args.profile in ("aes128", "aes128-encrypt")
@@ -68,6 +68,12 @@ def main():
         if " T tc_rsa_v15_probe" not in symbols:
             raise SystemExit("RSA v1.5 encoder entry point is missing")
         flash_limit = 4096
+    elif args.profile == "rsa-pss":
+        required = {"TC_RSA_encode_pss_work", "TC_RSA_encode_pss_digest"}
+        expected = required | {"TC_ct_equal", "TC_secure_zero"}
+        if " T tc_rsa_pss_probe" not in symbols:
+            raise SystemExit("RSA PSS encoder entry point is missing")
+        flash_limit = 8192
     elif args.profile == "rsa-v15-prepared":
         required = {
             "TC_RSA_prepare_public_key", "TC_RSA_prepared_public_key_clear",

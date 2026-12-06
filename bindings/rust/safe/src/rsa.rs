@@ -176,6 +176,8 @@ use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_rsa_key_components)]
 mod key_components;
+#[cfg(tc_rsa_encode_pss)]
+pub mod pss;
 #[cfg(tc_rsa_sign_v15)]
 mod signing;
 #[cfg(tc_rsa_sign_v15)]

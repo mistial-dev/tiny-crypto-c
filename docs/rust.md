@@ -140,6 +140,22 @@ with the attempt limit you pass to `rsa::Blinding::new`. The caller provides
 cryptographic entropy for each blinding attempt. Other widths and digests
 are available through the application manifest.
 
+For an external PSS signer, select `rsa2048-pss-encode-sha256-mgf1-sha256`
+and use `rsa::pss::Pss<256, Sha256, Sha256>`. The first hash identifies the
+message digest and the second identifies the MGF1 hash. The modulus size
+is in bytes. Pass a precomputed digest and salt from a cryptographic entropy
+source to `encode`, then give the representative to your signer.
+`MAX_SALT_BYTES` bounds the salt length and `encode_work` sizes the work
+budget. Select other width and hash pairs in the application manifest, for
+example `rsa3072-pss-encode-sha256-mgf1-sha384`.
+
+Run the PSS encoding probe on the host. CI also links it for RP2040, RP2350
+Arm and Hazard3, and Cortex-M4F.
+
+```sh
+cargo run -p tiny-crypto-rust --features rsa2048-pss-encode-sha256-mgf1-sha256 --example rsa-pss-link
+```
+
 ### Random generation
 
 Append one of `sha1`, `sha224`,
