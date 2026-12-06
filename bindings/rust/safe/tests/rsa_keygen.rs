@@ -64,9 +64,10 @@ fn multiply(p: &[u8], q: &[u8]) -> Vec<u8> {
 }
 
 macro_rules! keygen_test {
-    ($feature:literal, $case:ident, $modulus:ident) => {
+    ($(#[$attribute:meta])* $feature:literal, $case:ident, $modulus:ident) => {
         #[cfg(tc_capability = $feature)]
         #[test]
+        $(#[$attribute])*
         fn $case() {
             use tiny_crypto_rust::rsa::$modulus as rsa;
             let mut entropy = TestEntropy(0x47454e4552415445);
@@ -108,4 +109,9 @@ macro_rules! keygen_test {
 keygen_test!("rsa1024-keygen", generate_1024, rsa1024);
 keygen_test!("rsa2048-keygen", generate_2048, rsa2048);
 keygen_test!("rsa3072-keygen", generate_3072, rsa3072);
-keygen_test!("rsa4096-keygen", generate_4096, rsa4096);
+keygen_test!(
+    #[ignore = "generate a complete RSA-4096 key during pre-release verification"]
+    "rsa4096-keygen",
+    generate_4096,
+    rsa4096
+);
