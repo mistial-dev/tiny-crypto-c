@@ -22,6 +22,14 @@ impl<const N: usize> SearchWorkspace<N> {
             frames: [const { MaybeUninit::uninit() }; N],
         }
     }
+
+    pub(crate) fn native(&mut self) -> sys::TC_X509_search_workspace {
+        sys::TC_X509_search_workspace {
+            path: self.path.as_mut_ptr().cast(),
+            frames: self.frames.as_mut_ptr().cast(),
+            capacity: N,
+        }
+    }
 }
 
 impl<const N: usize> Default for SearchWorkspace<N> {
@@ -89,11 +97,7 @@ where
     // The source retains the stack descriptor only until this call returns.
     let native_source = read_native(|out| unsafe { sys::TC_X509_store_array_source(&array, out) })?;
     let native_options = options.native(signed_der_provider(&mut verify));
-    let native_search = sys::TC_X509_search_workspace {
-        path: search.path.as_mut_ptr().cast(),
-        frames: search.frames.as_mut_ptr().cast(),
-        capacity: N,
-    };
+    let native_search = search.native();
     let report: sys::TC_X509_search_report = read_native(|out| unsafe {
         sys::TC_X509_path_build(
             span(target),
@@ -104,20 +108,49 @@ where
             out,
         )
     })?;
+    // A successful native report borrows only these workspaces, target,
+    // source records and options. All input data lives for 'a.
+    unsafe {
+        decode_discovered_path(
+            report,
+            options.max_certificates,
+            source.anchors.len(),
+            validation,
+            search,
+        )
+    }
+}
+
+/// # Safety
+/// `report` must come from a successful native search using these workspaces.
+/// All input spans that the report can retain must remain live for `'a`.
+pub(crate) unsafe fn decode_discovered_path<'a, 'scratch, const N: usize>(
+    report: sys::TC_X509_search_report,
+    max_certificates: usize,
+    anchor_count: usize,
+    validation: &'scratch PathWorkspace<'_>,
+    search: &'scratch mut SearchWorkspace<N>,
+) -> Result<DiscoveredPath<'a, 'scratch>, Error> {
     // The populated path starts at the end of the effective search capacity,
     // which can be smaller than the arena. Verify the returned suffix range.
     let start = N
-        .min(options.max_certificates)
+        .min(max_certificates)
         .checked_sub(report.count)
-        .filter(|_| report.count != 0 && report.anchor_index < source.anchors.len())
+        .filter(|_| report.count != 0 && report.anchor_index < anchor_count)
         .ok_or(Error::NativeFailure)?;
-    let expected = native_search.path.wrapping_add(start);
+    let expected = search
+        .path
+        .as_ptr()
+        .cast::<sys::TC_bytes>()
+        .wrapping_add(start);
     if report.path != expected {
         return Err(Error::NativeFailure);
     }
     // Each initialized TC_bytes is a transparent CertificateDer borrowing
     // the target or a source candidate. The result holds the scratch borrow.
-    let path = unsafe { slice::from_raw_parts(expected.cast(), report.count) };
+    let path: &[CertificateDer<'a>] =
+        unsafe { slice::from_raw_parts(expected.cast(), report.count) };
+    let target = path.last().ok_or(Error::NativeFailure)?.as_bytes();
     Ok(DiscoveredPath {
         anchor_index: report.anchor_index,
         validation: valid_report(target, report.validation, validation)?,

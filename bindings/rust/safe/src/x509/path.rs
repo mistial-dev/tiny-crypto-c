@@ -26,7 +26,7 @@ use core::slice;
 use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_capability = "x509-path-discover")]
-mod discover;
+pub(crate) mod discover;
 #[cfg(tc_capability = "x509-path-discover")]
 pub use super::source::{AnchorRecord, CandidateSource};
 #[cfg(tc_capability = "x509-path-discover")]
@@ -94,7 +94,7 @@ impl PathCapacity {
 
 /// Scratch borrowed from one caller-owned aligned arena.
 pub struct PathWorkspace<'arena> {
-    pub(super) native: sys::TC_X509_path_workspace,
+    pub(crate) native: sys::TC_X509_path_workspace,
     _arena: core::marker::PhantomData<&'arena mut [PathStorage]>,
 }
 
@@ -162,7 +162,10 @@ impl PathOptions<'_> {
         }
     }
 
-    fn native(&self, signatures: sys::TC_X509_signature_provider) -> sys::TC_X509_path_options {
+    pub(crate) fn native(
+        &self,
+        signatures: sys::TC_X509_signature_provider,
+    ) -> sys::TC_X509_path_options {
         sys::TC_X509_path_options {
             at: self.at.native(),
             clock_skew_seconds: self.clock_skew_seconds,
