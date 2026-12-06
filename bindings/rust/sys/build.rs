@@ -833,6 +833,12 @@ fn main() {
 #if TC_ENABLE_LDS && (TC_LDS_HASH_CHECK_ALGORITHMS || (TC_LDS_OPERATIONS & TC_LDS_OP_HASH_FIND))
 #include <lds_internal.h>
 #endif
+#if TC_ENABLE_PIV_SM_APDU
+enum tc_rust_piv_sm_sizes {
+    TC_RUST_PIV_SM_KEY_RESPONSE = TC_PIV_SM_KEY_RESPONSE_BYTES,
+    TC_RUST_PIV_SM_COMMAND_SCRATCH = TC_PIV_SM_COMMAND_DATA_BYTES(TC_PIV_COMMAND_MAX_NC)
+};
+#endif
 #if TC_PIV_COMMAND_NEEDS_LINK
 #include <piv_link_internal.h>
 enum tc_rust_piv_sizes { TC_RUST_PIV_EXTENDED_SCRATCH = TC_PIV_EXTENDED_SCRATCH_BYTES };
@@ -969,6 +975,8 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_PIV_discovery_(read|pin_reference)")
         .allowlist_function("TC_PIV_catalog_(count|at|find)")
         .allowlist_function("TC_PIV_SM_(begin|clear|get_state|finish|peer_matches|ciphertext_size|protect|unprotect)")
+        .allowlist_function("TC_PIV_(SM_key_request|link_(secure|unsecure|sm_peer_matches))")
+        .allowlist_type("tc_rust_piv_sm_sizes")
         .allowlist_var("TC_PIV_SM_AUTHENTICATED_SPANS_MAX")
         .allowlist_type("TC_PIV_SM(_workspace)?")
         .opaque_type("TC_PIV_SM(_workspace)?")

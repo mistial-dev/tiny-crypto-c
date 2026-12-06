@@ -533,8 +533,10 @@ signature-verification closure. The closure borrows its inputs for one call.
 The result borrows the authenticated card certificate. Complete
 secure-messaging key confirmation before accepting the session.
 
-Choose `piv-sm-cs2` or `piv-sm-cs7` for a secure-messaging session.
-Supply scratch, the peer certificate validator, and APDU framing and transport.
+Choose `piv-sm-cs2` or `piv-sm-cs7` for secure messaging. Add `piv-sm-link`
+to use the built-in APDU framing. Select PIV before opening a protected
+scope with `Link::with_secure_messaging`. Pass the transport, caller-owned
+scratch, and a callback that authenticates the card's CVC.
 [Rust secure-messaging sessions](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-sm.md#rust-sessions)
 
 ### EAC card verifiable certificates

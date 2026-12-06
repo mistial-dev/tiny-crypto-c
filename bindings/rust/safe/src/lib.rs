@@ -90,6 +90,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_piv_application,
     tc_piv_data,
     tc_piv_object_reads,
+    tc_piv_sm_link,
     tc_capability = "piv-cvc-read",
     tc_piv_cvc_verify,
     tc_lds

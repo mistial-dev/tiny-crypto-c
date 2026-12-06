@@ -5,8 +5,8 @@
  * responses. TC_PIV_SM performs the cryptography.
  * Standards: NIST SP 800-73-5 Part 2 sections 4.1.1, 4.1.8 and 4.2 to 4.3,
  * Table 19 and footnotes 20, 22 and 25. ISO/IEC 7816-4:2020 5.3.3.
- * Configuration: TC_ENABLE_PIV_SM_APDU (requires TC_ENABLE_PIV_COMMAND,
- * TC_ENABLE_PIV_SM and TC_ENABLE_PIV_CVC).
+ * Configuration: TC_ENABLE_PIV_SM_APDU requires PIV card commands and at
+ * least one PIV secure messaging cipher suite.
  * Limitations: SHORT length fields with 1C command chaining only. Extended
  * length secure messaging, ISO/IEC 7816-4 and GlobalPlatform secure
  * messaging are outside this module. Card authentication of the peer CVC is
@@ -47,9 +47,9 @@ extern "C" {
  * TC_PIV_SM_CARD_CVC_MAX_BYTES reaching the end. Only its framing is
  * checked here.
  *
- * Next, the application authenticates the peer with
- * TC_PIV_SM_authenticate_response under the validated content signer, which
- * moves the session to READY, and calls TC_PIV_link_secure. session stays
+ * Next, authenticate the peer and confirm its key. Use TC_PIV_SM_finish with
+ * the authenticated point, or TC_PIV_SM_authenticate_response in a full
+ * PIV secure messaging profile. Then call TC_PIV_link_secure. session stays
  * bound to the link until TC_PIV_link_unsecure, TC_PIV_link_clear, a SELECT
  * of another application or a secure messaging failure, and must outlive
  * the link while bound. response holds TC_PIV_SM_KEY_RESPONSE_BYTES for the

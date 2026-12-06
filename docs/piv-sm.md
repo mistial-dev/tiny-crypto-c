@@ -16,7 +16,7 @@ validate the content signer, and choose when to secure the link.
 | Option                           | Adds                      | Needs                                                         |
 | -------------------------------- | ------------------------- | ------------------------------------------------------------- |
 | `TINY_CRYPTO_ENABLE_PIV_SM`      | the session               | AES with `TINY_CRYPTO_AES_ENABLE_DYNAMIC`, SHA-256, SSKDF, EC |
-| `TINY_CRYPTO_ENABLE_PIV_SM_APDU` | the link layer            | PIV card commands, the session, PIV CVC parsing               |
+| `TINY_CRYPTO_ENABLE_PIV_SM_APDU` | the link layer            | PIV card commands and at least one secure messaging suite     |
 | `TINY_CRYPTO_ENABLE_PIV_VCI`     | virtual contact interface | the link layer, PIV object readers                            |
 
 The desktop profile enables all three. `TC_PIV_SM_authenticate_response` also needs X.509 and PIV
@@ -38,6 +38,20 @@ suite's curve. CS7 also uses SHA-384 for its KDF.
 `TC_PIV_SM_COORDINATE_BYTES` size the session for the largest enabled suite.
 
 ## Rust sessions
+
+Use `piv-sm-link` with `piv-sm-cs2` or `piv-sm-cs7` to use the card link's
+APDU framing. Add `piv-select` to select PIV explicitly and enable the
+commands you need, such as `piv-get-data` or `piv-verify-status`.
+
+Build a `piv::secure::SecureScratch` from a `SessionStorage`, a `Workspace`,
+and buffers sized with `KEY_RESPONSE_BYTES` and `COMMAND_SCRATCH_BYTES`.
+After selecting PIV, call `Link::with_secure_messaging`. Its validator
+checks the card's CVC and returns the authenticated point borrowed from it.
+After key confirmation, the second closure receives a `ProtectedLink`.
+Commands on that link require a live protected session. The scope clears the
+binding and access state before releasing its scratch, even on error.
+
+Use the raw session API if your application supplies its own framing.
 
 Select `piv-sm-cs2` or `piv-sm-cs7` in the [Rust capability manifest](rust.md) to use
 `piv::secure_messaging`. Put `SessionStorage` and `Workspace` in caller-owned memory. `begin`

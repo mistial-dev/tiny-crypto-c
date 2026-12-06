@@ -355,7 +355,8 @@ fn main() {
     let piv_sm = enabled("piv-sm-cs2") || enabled("piv-sm-cs7");
     let piv_verify = enabled("piv-verify-status") || enabled("piv-pin-verify");
     let piv_select = enabled("piv-select") || enabled("twic-select") || piv_data || piv_verify;
-    let piv_link = enabled("piv-link-state") || piv_select;
+    let piv_sm_link = enabled("piv-sm-link");
+    let piv_link = enabled("piv-link-state") || piv_select || piv_sm_link;
     let piv_chuid_signature = enabled("piv-object-chuid")
         || enabled("piv-object-chuid-legacy")
         || enabled("twic-object-chuid-signed");
@@ -405,6 +406,7 @@ fn main() {
         ("tc_piv_application", piv_application),
         ("tc_piv_catalog", piv_catalog),
         ("tc_piv_sm", piv_sm),
+        ("tc_piv_sm_link", piv_sm_link),
         ("tc_piv_data", piv_data),
         ("tc_piv_status", piv_status),
         ("tc_piv_verify", piv_verify),

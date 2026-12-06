@@ -431,6 +431,10 @@ switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER", "TC_ENABLE_X509_CERTIFICATE", "TC_
 cargo = false
 switches = ["TC_ENABLE_PIV_CVC_VERIFY_INTERMEDIATE", "TC_ENABLE_SHA1"]
 
+[capabilities.piv-sm-link]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND", "TC_ENABLE_PIV_SM_APDU"]
+
 [capabilities.piv-sm-cs2]
 cargo = false
 switches = ["TC_PIV_SM_ENABLE_RAW_CS2", "TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC",

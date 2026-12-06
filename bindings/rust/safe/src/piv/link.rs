@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#[cfg(tc_piv_sm_link)]
+pub mod secure;
 #[cfg(any(tc_capability = "piv-select", tc_capability = "twic-select"))]
 use super::Application;
 use super::CardLimits;
@@ -181,7 +183,7 @@ impl<'a, T: Transport> Link<'a, T> {
         })
     }
 
-    #[cfg(tc_piv_select)]
+    #[cfg(any(tc_piv_select, tc_piv_sm_link))]
     fn check(&self, result: sys::TC_PIV_result) -> Result<(), CardError> {
         match result {
             sys::TC_result_TC_RESULT_CARD_STATUS => Err(CardError::Status(unsafe {
@@ -193,7 +195,11 @@ impl<'a, T: Transport> Link<'a, T> {
         }
     }
 
-    #[cfg(any(tc_piv_data, tc_capability = "piv-link-state"))]
+    #[cfg(any(
+        tc_piv_data,
+        tc_capability = "piv-link-state",
+        all(tc_piv_sm_link, tc_piv_verify)
+    ))]
     fn state(&self) -> sys::TC_PIV_link_info {
         let mut info = MaybeUninit::uninit();
         unsafe {

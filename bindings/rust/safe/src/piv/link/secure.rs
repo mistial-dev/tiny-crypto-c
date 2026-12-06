@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+use super::{CardError, Link, Transport};
+use crate::{borrowed_span, buffer, execution::with_random, span, status, Entropy, Error};
+use core::mem::MaybeUninit;
+use tiny_crypto_c_sys as sys;
+
+pub use crate::piv::secure_messaging::{SessionStorage, Suite, Workspace};
+
+/// Buffer size for the largest key establishment response.
+pub const KEY_RESPONSE_BYTES: usize =
+    sys::tc_rust_piv_sm_sizes_TC_RUST_PIV_SM_KEY_RESPONSE as usize;
+/// Protected command scratch for the commands exposed by this link.
+pub const COMMAND_SCRATCH_BYTES: usize =
+    sys::tc_rust_piv_sm_sizes_TC_RUST_PIV_SM_COMMAND_SCRATCH as usize;
+
+/// Caller storage for the handshake and protected link.
+pub struct SecureScratch<'a> {
+    pub session: &'a mut SessionStorage,
+    pub crypto: &'a mut Workspace,
+    pub key_response: &'a mut [u8],
+    pub command: &'a mut [u8],
+}
+
+/// A PIV link for commands that must use secure messaging.
+pub struct ProtectedLink<'a, 'link, T: Transport> {
+    link: &'a mut Link<'link, T>,
+}
+
+// The guard stays outside the caller's closure. Remove the pointers retained
+// by C before the crypto workspace, session, or command buffer can be reused.
+struct Binding<'a, 'link, T: Transport> {
+    link: &'a mut Link<'link, T>,
+    session: &'a mut SessionStorage,
+    crypto: &'a mut Workspace,
+    command: &'a mut [u8],
+}
+
+impl<T: Transport> Drop for Binding<'_, '_, T> {
+    fn drop(&mut self) {
+        unsafe { sys::TC_PIV_link_unsecure(self.link.workspace.0.as_mut_ptr()) };
+    }
+}
+
+impl<'link, T: Transport> Link<'link, T> {
+    /// Establish secure messaging on the selected PIV application and run
+    /// protected commands within `run`.
+    ///
+    /// Provide cryptographic entropy. The validator receives the card's exact
+    /// CVC. Check its identity and authorization, then return the authenticated
+    /// SEC 1 point in that CVC. The link confirms possession before calling
+    /// `run`. Authentication failure ends the handshake before any protected
+    /// command is sent.
+    ///
+    /// Reuse the scratch after this method returns. The binding is cleared
+    /// on return and during unwinding. The application remains selected.
+    /// Secure messaging, VCI, and PIN state are cleared.
+    pub fn with_secure_messaging<R>(
+        &mut self,
+        suite: Suite,
+        host_id: &[u8; 8],
+        entropy: &mut impl Entropy,
+        scratch: SecureScratch<'_>,
+        validate: impl for<'cvc> FnOnce(&'cvc [u8]) -> Result<&'cvc [u8], Error>,
+        run: impl FnOnce(&mut ProtectedLink<'_, 'link, T>) -> Result<R, CardError>,
+    ) -> Result<R, CardError> {
+        if scratch.command.len() < COMMAND_SCRATCH_BYTES {
+            return Err(Error::Limit.into());
+        }
+        let mut raw_peer = MaybeUninit::uninit();
+        let opening = with_random(entropy, |random| unsafe {
+            sys::TC_PIV_SM_key_request(
+                self.workspace.0.as_mut_ptr(),
+                scratch.session.native_ptr(),
+                suite.native(),
+                host_id.as_ptr(),
+                random,
+                buffer(scratch.key_response),
+                raw_peer.as_mut_ptr(),
+                scratch.crypto.native_ptr(),
+            )
+        })?;
+        self.check(opening)?;
+        let binding = Binding {
+            link: self,
+            session: scratch.session,
+            crypto: scratch.crypto,
+            command: scratch.command,
+        };
+        // Success initializes the peer with spans into key_response.
+        let mut peer = unsafe { raw_peer.assume_init() };
+        let certificate = borrowed_span(scratch.key_response, peer.certificate)?;
+        let key = validate(certificate)?;
+        let key = borrowed_span(certificate, span(key)).map_err(|_| Error::Argument)?;
+        peer.certificate = span(certificate);
+        status(unsafe {
+            sys::TC_PIV_SM_finish(
+                binding.session.native_ptr(),
+                &peer,
+                span(key),
+                binding.crypto.native_ptr(),
+            )
+        })?;
+        let secured = unsafe {
+            sys::TC_PIV_link_secure(
+                binding.link.workspace.0.as_mut_ptr(),
+                binding.crypto.native_ptr(),
+                buffer(binding.command),
+            )
+        };
+        binding.link.check(secured)?;
+        run(&mut ProtectedLink {
+            link: &mut *binding.link,
+        })
+    }
+}
+
+impl<T: Transport> ProtectedLink<'_, '_, T> {
+    #[cfg(any(
+        tc_capability = "piv-get-data",
+        tc_capability = "piv-verify-status",
+        tc_capability = "piv-pin-verify",
+    ))]
+    pub(super) fn require_ready(&self) -> Result<(), CardError> {
+        let state = self.link.state();
+        if state.secured == 0
+            || state.application != sys::TC_PIV_application_id_TC_PIV_APPLICATION_PIV
+        {
+            return Err(CardError::Refused);
+        }
+        Ok(())
+    }
+
+    /// Read one PIV data object over the protected link.
+    #[cfg(tc_capability = "piv-get-data")]
+    pub fn get_data<'response>(
+        &mut self,
+        tag: &[u8],
+        response: &'response mut [u8],
+    ) -> Result<super::DataObject<'response>, CardError> {
+        self.require_ready()?;
+        self.link.get_piv_data(tag, response)
+    }
+
+    /// Query verification status over the protected link.
+    #[cfg(tc_capability = "piv-verify-status")]
+    pub fn verify_status(
+        &mut self,
+        reference: super::Reference,
+    ) -> Result<super::Verification, CardError> {
+        self.require_ready()?;
+        self.link.verify_status(reference)
+    }
+
+    /// Verify a PIN over the protected link with the same retry floor as Link.
+    #[cfg(tc_capability = "piv-pin-verify")]
+    pub fn verify_pin(
+        &mut self,
+        reference: crate::piv::PinReference,
+        digits: &[u8],
+        minimum_retries: u8,
+    ) -> Result<super::PinVerification, CardError> {
+        self.require_ready()?;
+        self.link.verify_pin(reference, digits, minimum_retries)
+    }
+
+    /// Check that the live session authenticated this exact CVC.
+    pub fn peer_matches(&self, certificate: &[u8]) -> bool {
+        unsafe {
+            sys::TC_PIV_link_sm_peer_matches(self.link.workspace.0.as_ptr(), span(certificate)) != 0
+        }
+    }
+}

@@ -21,7 +21,7 @@ pub enum Suite {
 }
 
 impl Suite {
-    fn native(self) -> ffi::TC_PIV_SM_suite {
+    pub(super) fn native(self) -> ffi::TC_PIV_SM_suite {
         match self {
             #[cfg(tc_capability = "piv-sm-cs2")]
             Self::Cs2 => ffi::TC_PIV_SM_suite_TC_PIV_SM_CS2,
@@ -73,6 +73,11 @@ impl SessionStorage {
         Ok(Handshake { lease, fields })
     }
 
+    #[cfg(tc_piv_sm_link)]
+    pub(super) fn native_ptr(&mut self) -> *mut ffi::TC_PIV_SM {
+        self.state.as_mut_ptr()
+    }
+
     fn clear(&mut self) {
         // SAFETY: native clear writes the complete object and accepts uninitialized storage.
         unsafe { ffi::TC_PIV_SM_clear(self.state.as_mut_ptr()) };
@@ -107,6 +112,11 @@ pub struct Workspace(MaybeUninit<ffi::TC_PIV_SM_workspace>);
 impl Workspace {
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
+    }
+
+    #[cfg(tc_piv_sm_link)]
+    pub(super) fn native_ptr(&mut self) -> *mut ffi::TC_PIV_SM_workspace {
+        self.0.as_mut_ptr()
     }
 }
 

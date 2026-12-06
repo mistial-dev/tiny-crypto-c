@@ -3339,8 +3339,8 @@
 #if TC_ENABLE_PIV_SM_APDU != 0 && TC_ENABLE_PIV_SM_APDU != 1
 #error "TC_ENABLE_PIV_SM_APDU must be 0 or 1"
 #endif
-#if TC_ENABLE_PIV_SM_APDU && (!TC_ENABLE_PIV_COMMAND || !TC_ENABLE_PIV_SM || !TC_ENABLE_PIV_CVC)
-#error "PIV secure messaging framing requires PIV card commands, PIV SM and PIV CVC"
+#if TC_ENABLE_PIV_SM_APDU && (!TC_ENABLE_PIV_COMMAND || !TC_PIV_SM_CORE)
+#error "PIV secure messaging framing requires PIV card commands and a PIV SM cipher suite"
 #endif
 
 /* PIV virtual contact interface: the Discovery Object read over the link and

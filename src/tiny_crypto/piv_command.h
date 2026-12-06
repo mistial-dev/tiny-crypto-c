@@ -69,7 +69,7 @@ typedef enum {
 /* Data field of secure messaging key establishment, 7C {81 {CB_H, ID_sH,
  * Q_eH}, 82 00}: 80 bytes with a P-256 point (CS2) and 112 with a P-384
  * point (CS7) (SP 800-73-5 Part 2 4.1.8). 0 without TC_ENABLE_PIV_SM_APDU. */
-#if TC_ENABLE_PIV_SM_APDU && TC_PIV_SM_ENABLE_CS7
+#if TC_ENABLE_PIV_SM_APDU && TC_PIV_SM_HAS_CS7
 #define TC_PIV_SM_KEY_REQUEST_BYTES 112u
 #elif TC_ENABLE_PIV_SM_APDU
 #define TC_PIV_SM_KEY_REQUEST_BYTES 80u

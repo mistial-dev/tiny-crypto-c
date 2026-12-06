@@ -22,7 +22,7 @@ PATH_WORKSPACE = {
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
 FAMILIES = (
     "tlv", "der", "credentials", "lds", "cms", "cms_attributes", "cms_signers", "piv", "piv_cvc", "piv_cvc_verify", "piv_catalog",
-    "eac_cvc", "key_challenge", "piv_sm", "twic_ccl",
+    "eac_cvc", "key_challenge", "piv_sm", "piv_sm_link", "twic_ccl",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
     "x509_native", "x509_name", "x509_crl", "x509_crl_prepare", "x509_ocsp", "x509_ocsp_request",
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
@@ -56,6 +56,10 @@ CREDENTIALS = {
 }
 
 PIV_LINK = {"TC_PIV_link_init", "TC_PIV_link_clear"}
+PIV_SM_LINK = PIV_LINK | {
+    "TC_PIV_SM_key_request", "TC_PIV_link_secure", "TC_PIV_link_sm_peer_matches",
+    "TC_PIV_link_unsecure",
+}
 PIV = {
     "piv-link-state": PIV_LINK | {"TC_PIV_link_info_get", "TC_PIV_link_status"},
     "piv-application": {"TC_PIV_application_read"},
@@ -497,6 +501,23 @@ def main():
                 block = "inverse" if selector.endswith("decrypt") else "cipher"
                 rounds = {name for name in symbols if name in {"tc_aes_cipher_rounds", "tc_aes_inverse_rounds"}}
                 assert_symbols(selector, rounds, {f"tc_aes_{block}_rounds"})
+        if args.family in {None, "piv_sm_link"}:
+            for suite in ("piv-sm-cs2", "piv-sm-cs7"):
+                profile.write_text(f'schema = 1\nselect = ["piv-sm-link", "{suite}"]\n')
+                expected = expected_symbols("piv_sm", suite) | PIV_SM_LINK
+                assert_symbols(suite + " protected link", public_symbols(archive_symbols("", profile)), expected)
+                profile.write_text(
+                    f'schema = 1\nselect = ["piv-sm-link", "{suite}", "piv-select", "piv-verify-status"]\n'
+                )
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "piv_sm_link",
+                     "--", "--include-ignored"],
+                    cwd=ROOT, env={
+                        **os.environ,
+                        "TINY_CRYPTO_CONFIG": str(profile),
+                        "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                    }, check=True,
+                )
         if args.family in {None, "piv_cvc_verify"}:
             profile.write_text('schema = 1\nselect = ["piv-cvc-verify-p256", "p384-validate-public-key"]\n')
             subprocess.run(
