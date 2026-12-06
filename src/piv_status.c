@@ -4,7 +4,7 @@
  * Table 7, Part 2 3.1.2 and 3.2.1, TWIC Part 2 v5 5.2). */
 #include <tiny_crypto/piv_command.h>
 #include "piv_link_internal.h"
-#if TC_ENABLE_PIV_COMMAND
+#if TC_ENABLE_PIV_COMMAND && (TC_PIV_NEEDS_STATUS)
 
 static TC_PIV_status verify_status(uint16_t sw, unsigned* retries)
 {
@@ -62,9 +62,13 @@ TC_PIV_status tc_piv_status_classify(uint16_t sw, TC_PIV_command command,
   }
 }
 
+#if TC_PIV_COMMAND_SELECTED(PIV_STATUS) || TC_PIV_COMMAND_SELECTED(TWIC_STATUS)
 TC_PIV_status TC_PIV_status_classify(uint16_t sw, TC_PIV_command command,
                                      TC_PIV_application_id application, unsigned* retries)
 {
+  if (!tc_piv_public_application(application, TC_PIV_CMD_OP_PIV_STATUS, TC_PIV_CMD_OP_TWIC_STATUS))
+    return TC_PIV_SW_OTHER;
   return tc_piv_status_classify(sw, command, application, retries);
 }
+#endif
 #endif

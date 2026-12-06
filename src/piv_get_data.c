@@ -3,10 +3,10 @@
 /* GET DATA and the per-application framing of its answer (SP 800-73-5
  * Part 2 3.1.2, TWIC Part 2 v5 3.3.6 and 5.2). */
 #include <tiny_crypto/piv_command.h>
-#if TC_ENABLE_PIV_COMMAND
+#include "piv_link_internal.h"
+#if TC_ENABLE_PIV_COMMAND && (TC_PIV_NEEDS_GET_DATA)
 #include "internal.h"
 #include "piv_container_internal.h"
-#include "piv_link_internal.h"
 #include "tlv_internal.h"
 #include "twic_command_internal.h"
 
@@ -123,9 +123,15 @@ TC_PIV_result tc_piv_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer respons
   return TC_PIV_OK;
 }
 
+#if TC_PIV_COMMAND_SELECTED(PIV_GET_DATA) || TC_PIV_COMMAND_SELECTED(TWIC_GET_DATA)
 TC_PIV_result TC_PIV_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer response,
                               TC_PIV_data_object* out)
 {
+  if (tc_piv_link_ready(link) &&
+      !tc_piv_public_application((TC_PIV_application_id)link->application,
+                                 TC_PIV_CMD_OP_PIV_GET_DATA, TC_PIV_CMD_OP_TWIC_GET_DATA))
+    return TC_PIV_UNSUPPORTED;
   return tc_piv_get_data(link, tag, response, out);
 }
+#endif
 #endif

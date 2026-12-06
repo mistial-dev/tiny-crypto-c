@@ -3,9 +3,9 @@
 /* SELECT and the application property template reader. */
 #include <tiny_crypto/piv_command.h>
 #include "apdu_internal.h"
-#if TC_ENABLE_PIV_COMMAND
-#include "internal.h"
 #include "piv_link_internal.h"
+#if TC_ENABLE_PIV_COMMAND && (TC_PIV_NEEDS_APPLICATION)
+#include "internal.h"
 #include "tlv_internal.h"
 #include "twic_aid_internal.h"
 
@@ -284,6 +284,7 @@ TC_TLV_result tc_piv_application_read(TC_bytes response, TC_PIV_application_id e
   return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
 }
 
+#if TC_PIV_NEEDS_SELECT
 static TC_PIV_result template_result(TC_TLV_result result)
 {
   switch (result) {
@@ -365,15 +366,26 @@ TC_PIV_result tc_piv_select(TC_PIV_link* link, TC_PIV_application_id application
   return TC_PIV_OK;
 }
 
+#endif
+
+#if TC_PIV_COMMAND_SELECTED(PIV_APPLICATION) || TC_PIV_COMMAND_SELECTED(TWIC_APPLICATION)
 TC_TLV_result TC_PIV_application_read(TC_bytes response, TC_PIV_application_id expected,
                                       unsigned flags, TC_PIV_application* out)
 {
+  if (!tc_piv_public_application(expected, TC_PIV_CMD_OP_PIV_APPLICATION,
+                                 TC_PIV_CMD_OP_TWIC_APPLICATION))
+    return TC_TLV_UNSUPPORTED;
   return tc_piv_application_read(response, expected, flags, out);
 }
+#endif
 
+#if TC_PIV_COMMAND_SELECTED(PIV_SELECT) || TC_PIV_COMMAND_SELECTED(TWIC_SELECT)
 TC_PIV_result TC_PIV_select(TC_PIV_link* link, TC_PIV_application_id application, unsigned flags,
                             TC_buffer response, TC_PIV_application* out)
 {
+  if (!tc_piv_public_application(application, TC_PIV_CMD_OP_PIV_SELECT, TC_PIV_CMD_OP_TWIC_SELECT))
+    return TC_PIV_UNSUPPORTED;
   return tc_piv_select(link, application, flags, response, out);
 }
+#endif
 #endif

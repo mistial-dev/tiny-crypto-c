@@ -10,6 +10,21 @@
     "retired_options maps each retired option name to its replacement. An empty replacement means the option was removed."
   ],
   "value_sets": {
+    "piv_operations": [
+      {"name": "none", "value": 0},
+      {"name": "link-state", "value": 1},
+      {"name": "piv-application", "value": 2},
+      {"name": "twic-application", "value": 4},
+      {"name": "piv-select", "value": 8},
+      {"name": "twic-select", "value": 16},
+      {"name": "piv-get-data", "value": 32},
+      {"name": "twic-get-data", "value": 64},
+      {"name": "verify-status", "value": 128},
+      {"name": "pin-verify", "value": 256},
+      {"name": "piv-status", "value": 512},
+      {"name": "twic-status", "value": 1024},
+      {"name": "all-enabled", "value": 2048}
+    ],
     "lds_operations": [{"name": "none", "value": 0}, {"name": "read", "value": 1},
                        {"name": "read-content", "value": 2}, {"name": "hash-find", "value": 4},
                        {"name": "all-enabled", "value": 7}],
@@ -659,6 +674,8 @@
     {"macro": "TC_ENABLE_PIV_COMMAND", "description": "Build PIV card commands over the APDU channel",
      "sources": ["src/piv_link.c", "src/piv_select.c", "src/piv_get_data.c", "src/piv_verify.c", "src/piv_status.c",
                  "src/piv_template_internal.c"]},
+    {"macro": "TC_PIV_COMMAND_OPERATIONS", "parent": "TC_ENABLE_PIV_COMMAND", "description": "Public PIV and TWIC link operations",
+     "value_set": "piv_operations", "combine": true, "default": "all-enabled"},
     {"macro": "TC_ENABLE_PIV_OIDS", "description": "Build registered PIV identifier classification", "sources": ["src/piv_oid.c"]},
     {"macro": "TC_ENABLE_PIV_CHUID", "description": "Build PIV CHUID parser", "sources": ["src/piv_chuid.c"]},
 

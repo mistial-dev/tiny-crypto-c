@@ -6,6 +6,39 @@
 #include <tiny_crypto/piv_command.h>
 #include "piv_aid_internal.h"
 
+#define TC_PIV_NEEDS_GET_DATA                                                                      \
+  (TC_PIV_COMMAND_SELECTED(PIV_GET_DATA) || TC_PIV_COMMAND_SELECTED(TWIC_GET_DATA) ||              \
+   TC_ENABLE_PIV_CATALOG || TC_ENABLE_PIV_VCI)
+#define TC_PIV_NEEDS_VERIFY_QUERY                                                                  \
+  (TC_PIV_COMMAND_SELECTED(VERIFY_STATUS) || TC_PIV_COMMAND_SELECTED(PIN_VERIFY))
+#define TC_PIV_NEEDS_VERIFY_SUBMIT (TC_PIV_COMMAND_SELECTED(PIN_VERIFY) || TC_ENABLE_PIV_VCI)
+#define TC_PIV_NEEDS_SELECT                                                                        \
+  (TC_PIV_COMMAND_SELECTED(PIV_SELECT) || TC_PIV_COMMAND_SELECTED(TWIC_SELECT) ||                  \
+   TC_PIV_NEEDS_GET_DATA || TC_PIV_NEEDS_VERIFY_QUERY || TC_ENABLE_PIV_SM_APDU ||                  \
+   TC_ENABLE_PIV_KEY_PROOF || TC_ENABLE_PIV_CARD_CHECK)
+#define TC_PIV_NEEDS_APPLICATION                                                                   \
+  (TC_PIV_COMMAND_SELECTED(PIV_APPLICATION) || TC_PIV_COMMAND_SELECTED(TWIC_APPLICATION) ||        \
+   TC_PIV_NEEDS_SELECT)
+#define TC_PIV_NEEDS_STATUS                                                                        \
+  (TC_PIV_COMMAND_SELECTED(PIV_STATUS) || TC_PIV_COMMAND_SELECTED(TWIC_STATUS) ||                  \
+   TC_PIV_NEEDS_VERIFY_QUERY || TC_ENABLE_PIV_CATALOG)
+
+static inline int tc_piv_public_application(TC_PIV_application_id application, unsigned piv,
+                                            unsigned twic)
+{
+  switch (application) {
+  case TC_PIV_APPLICATION_PIV:
+    return TC_PIV_COMMAND_OPERATIONS == TC_PIV_CMD_OP_ALL_ENABLED ||
+           (TC_PIV_COMMAND_OPERATIONS & piv);
+  case TC_PIV_APPLICATION_TWIC:
+    return TC_PIV_COMMAND_OPERATIONS == TC_PIV_CMD_OP_ALL_ENABLED ||
+           (TC_PIV_COMMAND_OPERATIONS & twic);
+  default:
+    /* Let the command handle unknown and unselected application state. */
+    return 1;
+  }
+}
+
 /* Private command entry points shared by composed card workflows. */
 void tc_piv_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out);
 uint16_t tc_piv_link_status(const TC_PIV_link* link);

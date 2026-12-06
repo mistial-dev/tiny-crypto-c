@@ -3,7 +3,7 @@
 /* Link lifecycle, state and the command dispatch of the PIV card commands. */
 #include <tiny_crypto/piv_command.h>
 #include "apdu_internal.h"
-#if TC_ENABLE_PIV_COMMAND
+#if TC_PIV_COMMAND_NEEDS_LINK
 #include "internal.h"
 #include "piv_link_internal.h"
 #if TC_ENABLE_PIV_SM_APDU
@@ -190,6 +190,7 @@ TC_PIV_result tc_piv_link_fail(TC_PIV_link* link, TC_buffer response, uint16_t s
   return result;
 }
 
+#if TC_PIV_COMMAND_SELECTED(LINK_STATE)
 void TC_PIV_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out)
 {
   tc_piv_link_info_get(link, out);
@@ -199,4 +200,5 @@ uint16_t TC_PIV_link_status(const TC_PIV_link* link)
 {
   return tc_piv_link_status(link);
 }
+#endif
 #endif

@@ -6,7 +6,7 @@
 #define TC_APDU_INTERNAL_H_
 #include <tiny_crypto/apdu.h>
 
-#define TC_APDU_NEEDS_CHANNEL (TC_APDU_ENABLE_CHANNEL || TC_ENABLE_PIV_COMMAND)
+#define TC_APDU_NEEDS_CHANNEL (TC_APDU_ENABLE_CHANNEL || TC_PIV_COMMAND_NEEDS_LINK)
 
 /* CLA bits of the first interindustry values (ISO/IEC 7816-4 5.4.1 Table 2). */
 enum {

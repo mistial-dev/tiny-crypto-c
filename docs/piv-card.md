@@ -14,6 +14,11 @@ It allocates nothing. The application owns I/O, reader selection and PIN entry. 
 PIV commands use the APDU and TLV engines internally. You can turn off
 `TINY_CRYPTO_APDU_ENABLE_CHANNEL` if the application only needs the PIV link.
 
+`TINY_CRYPTO_PIV_COMMAND_OPERATIONS` selects the public command APIs.
+For example, `piv-select+piv-get-data` exposes those PIV operations and
+the link lifecycle. `twic-select` and `twic-get-data` require TWIC support.
+The command returns `TC_PIV_UNSUPPORTED` when its application is excluded.
+
 ## Link
 
 A `TC_PIV_link` is one card session over a transport. `TC_PIV_link_init` takes

@@ -445,6 +445,42 @@
 #error "PIV card commands require the APDU and TLV engines"
 #endif
 
+#define TC_PIV_CMD_OP_LINK_STATE (1u << 0)
+#define TC_PIV_CMD_OP_PIV_APPLICATION (1u << 1)
+#define TC_PIV_CMD_OP_TWIC_APPLICATION (1u << 2)
+#define TC_PIV_CMD_OP_PIV_SELECT (1u << 3)
+#define TC_PIV_CMD_OP_TWIC_SELECT (1u << 4)
+#define TC_PIV_CMD_OP_PIV_GET_DATA (1u << 5)
+#define TC_PIV_CMD_OP_TWIC_GET_DATA (1u << 6)
+#define TC_PIV_CMD_OP_VERIFY_STATUS (1u << 7)
+#define TC_PIV_CMD_OP_PIN_VERIFY (1u << 8)
+#define TC_PIV_CMD_OP_PIV_STATUS (1u << 9)
+#define TC_PIV_CMD_OP_TWIC_STATUS (1u << 10)
+#define TC_PIV_CMD_OP_ALL_ENABLED (1u << 11)
+#ifndef TC_PIV_COMMAND_OPERATIONS
+#define TC_PIV_COMMAND_OPERATIONS TC_PIV_CMD_OP_ALL_ENABLED
+#endif
+#define TC_PIV_COMMAND_SELECTED(op)                                                                \
+  (TC_PIV_COMMAND_OPERATIONS == TC_PIV_CMD_OP_ALL_ENABLED ||                                       \
+   (TC_PIV_COMMAND_OPERATIONS & TC_PIV_CMD_OP_##op))
+#if TC_PIV_COMMAND_OPERATIONS < 0 || TC_PIV_COMMAND_OPERATIONS > TC_PIV_CMD_OP_ALL_ENABLED ||      \
+    (TC_PIV_COMMAND_OPERATIONS && TC_PIV_COMMAND_OPERATIONS != TC_PIV_CMD_OP_ALL_ENABLED &&        \
+     !TC_ENABLE_PIV_COMMAND)
+#error "Invalid PIV command selection or PIV command support is disabled"
+#endif
+#if !TC_ENABLE_TWIC &&                                                                             \
+    (TC_PIV_COMMAND_OPERATIONS & (TC_PIV_CMD_OP_TWIC_APPLICATION | TC_PIV_CMD_OP_TWIC_SELECT |     \
+                                  TC_PIV_CMD_OP_TWIC_GET_DATA | TC_PIV_CMD_OP_TWIC_STATUS))
+#error "Selected TWIC command operations require TC_ENABLE_TWIC"
+#endif
+#define TC_PIV_COMMAND_NEEDS_LINK                                                                  \
+  (TC_ENABLE_PIV_COMMAND &&                                                                        \
+   (TC_PIV_COMMAND_SELECTED(LINK_STATE) || TC_PIV_COMMAND_SELECTED(PIV_SELECT) ||                  \
+    TC_PIV_COMMAND_SELECTED(TWIC_SELECT) || TC_PIV_COMMAND_SELECTED(PIV_GET_DATA) ||               \
+    TC_PIV_COMMAND_SELECTED(TWIC_GET_DATA) || TC_PIV_COMMAND_SELECTED(VERIFY_STATUS) ||            \
+    TC_PIV_COMMAND_SELECTED(PIN_VERIFY) || TC_ENABLE_PIV_SM_APDU || TC_ENABLE_PIV_CATALOG ||       \
+    TC_ENABLE_PIV_VCI || TC_ENABLE_PIV_KEY_PROOF || TC_ENABLE_PIV_CARD_CHECK))
+
 /* Certificate processing layers. TC_ENABLE_X509 covers borrowed certificate
  * views; path, revocation, CMS, CMS validation, and credential composition are
  * opt-in. */
