@@ -1,0 +1,476 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#![cfg(feature = "full")]
+
+#[path = "support/cavp.rs"]
+mod cavp;
+
+use cavp::{corpus, decode_hex, records};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use tiny_crypto_rust::{
+    aead::{eax, eax_prime},
+    keywrap, modes, Error,
+};
+
+const SENTINEL: u8 = 0xa5;
+
+fn json(file: &str) -> Value {
+    serde_json::from_str(&corpus(file)).unwrap_or_else(|error| panic!("{file}: {error}"))
+}
+
+fn bytes(value: &Value, context: &str) -> Vec<u8> {
+    decode_hex(
+        value
+            .as_str()
+            .unwrap_or_else(|| panic!("{context}: expected hex")),
+        context,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum Wrap {
+    Kw,
+    Kwp,
+}
+
+#[derive(Clone, Copy)]
+enum KeyWrapOperation {
+    Wrap,
+    Unwrap,
+}
+
+fn key_wrap<'a>(
+    mode: Wrap,
+    operation: KeyWrapOperation,
+    key: &[u8],
+    input: &[u8],
+    output: &'a mut [u8],
+) -> Result<&'a mut [u8], Error> {
+    macro_rules! call {
+        ($key_type:ident) => {{
+            let key = keywrap::$key_type::new(key.try_into().unwrap());
+            match (mode, operation) {
+                (Wrap::Kw, KeyWrapOperation::Wrap) => key.wrap_into(input, output),
+                (Wrap::Kw, KeyWrapOperation::Unwrap) => key.unwrap_into(input, output),
+                (Wrap::Kwp, KeyWrapOperation::Wrap) => key.wrap_padded_into(input, output),
+                (Wrap::Kwp, KeyWrapOperation::Unwrap) => key.unwrap_padded_into(input, output),
+            }
+        }};
+    }
+    match key.len() {
+        16 => call!(Aes128),
+        24 => call!(Aes192),
+        32 => call!(Aes256),
+        _ => panic!("invalid AES KEK width"),
+    }
+}
+
+fn unwrap_case(mode: Wrap, key: &[u8], ciphertext: &[u8], expected: Option<&[u8]>, context: &str) {
+    let working_len = ciphertext.len().saturating_sub(8);
+    let mut output = vec![SENTINEL; working_len + 1];
+    let result = key_wrap(mode, KeyWrapOperation::Unwrap, key, ciphertext, &mut output);
+    if let Some(plaintext) = expected {
+        assert_eq!(result.as_deref(), Ok(plaintext), "{context}");
+    } else {
+        let malformed = ciphertext.len() < if matches!(mode, Wrap::Kw) { 24 } else { 16 }
+            || ciphertext.len() % 8 != 0;
+        if malformed {
+            assert_eq!(result, Err(Error::Argument), "{context}");
+            assert!(output.iter().all(|&byte| byte == SENTINEL), "{context}");
+        } else {
+            assert_eq!(result, Err(Error::Invalid), "{context}");
+            assert!(
+                output[..working_len].iter().all(|&byte| byte == 0),
+                "{context}"
+            );
+        }
+    }
+    assert_eq!(output[working_len], SENTINEL, "{context}: output overrun");
+}
+
+fn wrap_case(mode: Wrap, key: &[u8], plaintext: &[u8], expected: &[u8], context: &str) {
+    let mut output = vec![SENTINEL; expected.len() + 1];
+    let result = key_wrap(mode, KeyWrapOperation::Wrap, key, plaintext, &mut output);
+    assert_eq!(result.as_deref(), Ok(expected), "{context}");
+    assert_eq!(
+        output[expected.len()],
+        SENTINEL,
+        "{context}: output overrun"
+    );
+}
+
+#[test]
+#[ignore = "set TINY_CRYPTO_VECTOR_ROOT to the checkout's tests/vectors directory"]
+fn nist_aes_kw_kwp_vectors() {
+    for (name, mode) in [("KW", Wrap::Kw), ("KWP", Wrap::Kwp)] {
+        for bits in [128, 192, 256] {
+            for (test, wrapping, expected_failed) in [("AE", true, 0), ("AD", false, 100)] {
+                let file = format!("aes/kw/{name}_{test}_{bits}.txt");
+                let vectors = corpus(&file);
+                let trials = records(&vectors);
+                assert_eq!(trials.len(), 500, "{file}");
+                let mut failed = 0;
+                for trial in trials {
+                    let context = format!("{file}:{} COUNT={}", trial.line, trial.number("COUNT"));
+                    let key = trial.bytes("K");
+                    assert_eq!(key.len() * 8, bits, "{context}");
+                    let ciphertext = trial.bytes("C");
+                    if trial.failed {
+                        assert!(!wrapping, "{context}");
+                        unwrap_case(mode, &key, &ciphertext, None, &context);
+                        failed += 1;
+                    } else {
+                        let plaintext = trial.bytes("P");
+                        let length = trial
+                            .parameter("PLAINTEXT LENGTH")
+                            .parse::<usize>()
+                            .unwrap();
+                        assert_eq!(plaintext.len() * 8, length, "{context}");
+                        if wrapping {
+                            wrap_case(mode, &key, &plaintext, &ciphertext, &context);
+                        } else {
+                            unwrap_case(mode, &key, &ciphertext, Some(&plaintext), &context);
+                        }
+                    }
+                }
+                assert_eq!(failed, expected_failed, "{file}");
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "set TINY_CRYPTO_VECTOR_ROOT to the checkout's tests/vectors directory"]
+fn wycheproof_aes_kw_kwp_vectors() {
+    for (name, mode, counts) in [
+        ("aes_wrap", Wrap::Kw, (36, 129, 3)),
+        ("aes_kwp", Wrap::Kwp, (77, 177, 0)),
+    ] {
+        let file = format!("wycheproof/testvectors_v1/{name}_test.json");
+        let vectors = json(&file);
+        let (mut valid, mut invalid, mut acceptable) = (0, 0, 0);
+        for group in vectors["testGroups"].as_array().unwrap() {
+            for trial in group["tests"].as_array().unwrap() {
+                let context = format!("{file} tcId={}", trial["tcId"]);
+                let key = bytes(&trial["key"], &context);
+                assert_eq!(
+                    (8 * key.len()) as u64,
+                    group["keySize"].as_u64().unwrap(),
+                    "{context}"
+                );
+                let plaintext = bytes(&trial["msg"], &context);
+                let ciphertext = bytes(&trial["ct"], &context);
+                match trial["result"].as_str().unwrap() {
+                    "valid" => {
+                        wrap_case(mode, &key, &plaintext, &ciphertext, &context);
+                        unwrap_case(mode, &key, &ciphertext, Some(&plaintext), &context);
+                        valid += 1;
+                        continue;
+                    }
+                    "invalid" => (),
+                    "acceptable" => {
+                        // The library's RFC 3394 interface requires at least 16 bytes.
+                        assert!(matches!(mode, Wrap::Kw), "{context}");
+                        assert_eq!(trial["flags"], serde_json::json!(["ShortKey"]), "{context}");
+                        assert_eq!(plaintext.len(), 8, "{context}");
+                        acceptable += 1;
+                    }
+                    value => panic!("{context}: unknown verdict {value}"),
+                }
+                unwrap_case(mode, &key, &ciphertext, None, &context);
+                if plaintext.is_empty()
+                    || matches!(mode, Wrap::Kw)
+                        && (plaintext.len() < 16 || plaintext.len() % 8 != 0)
+                {
+                    let mut output = vec![SENTINEL; plaintext.len().next_multiple_of(8) + 8];
+                    assert_eq!(
+                        key_wrap(mode, KeyWrapOperation::Wrap, &key, &plaintext, &mut output),
+                        Err(Error::Argument),
+                        "{context}"
+                    );
+                    assert!(output.iter().all(|&byte| byte == SENTINEL), "{context}");
+                }
+                invalid += 1;
+            }
+        }
+        assert_eq!((valid, invalid, acceptable), counts, "{file}");
+        assert_eq!(
+            valid + invalid,
+            vectors["numberOfTests"].as_u64().unwrap(),
+            "{file}"
+        );
+    }
+}
+
+fn by_id<'a>(group: &'a Value, id: &str, list: &str) -> BTreeMap<u64, &'a Value> {
+    let items = group[list].as_array().unwrap();
+    let map: BTreeMap<_, _> = items
+        .iter()
+        .map(|item| (item[id].as_u64().unwrap(), item))
+        .collect();
+    assert_eq!(items.len(), map.len(), "duplicate {id}");
+    map
+}
+
+fn aes_ctr(key: &[u8], iv: [u8; 16], data: &mut [u8]) -> Result<(), Error> {
+    match key.len() {
+        16 => modes::Aes128::new(key.try_into().unwrap())?
+            .ctr(iv)
+            .apply_keystream(data),
+        24 => modes::Aes192::new(key.try_into().unwrap())?
+            .ctr(iv)
+            .apply_keystream(data),
+        32 => modes::Aes256::new(key.try_into().unwrap())?
+            .ctr(iv)
+            .apply_keystream(data),
+        _ => panic!("invalid AES-CTR key width"),
+    }
+}
+
+#[test]
+#[ignore = "set TINY_CRYPTO_VECTOR_ROOT to the checkout's tests/vectors directory"]
+fn nist_acvp_aes_ctr_vectors() {
+    let prompt = json("aes/acvp_ctr/prompt.json");
+    let expected = json("aes/acvp_ctr/expectedResults.json");
+    let groups = by_id(&prompt, "tgId", "testGroups");
+    let answers = by_id(&expected, "tgId", "testGroups");
+    assert_eq!(groups.len(), answers.len());
+    assert_eq!(groups.len(), 6);
+    let (mut tested, mut unaligned) = (0, 0);
+    for (group_id, group) in groups {
+        assert_eq!(group["testType"], "AFT");
+        let encrypt = match group["direction"].as_str().unwrap() {
+            "encrypt" => true,
+            "decrypt" => false,
+            direction => panic!("AES-CTR tgId={group_id}: unknown direction {direction}"),
+        };
+        let trials = by_id(group, "tcId", "tests");
+        let outputs = by_id(answers[&group_id], "tcId", "tests");
+        assert_eq!(trials.len(), outputs.len());
+        assert_eq!(trials.len(), 25);
+        for (id, trial) in trials {
+            let context = format!("AES-CTR tgId={group_id} tcId={id}");
+            let bits = trial["payloadLen"].as_u64().unwrap();
+            // The byte-oriented Rust API, like the native C runner, uses byte-aligned inputs.
+            if bits % 8 != 0 {
+                unaligned += 1;
+                continue;
+            }
+            let key = bytes(&trial["key"], &context);
+            assert_eq!(
+                (8 * key.len()) as u64,
+                group["keyLen"].as_u64().unwrap(),
+                "{context}"
+            );
+            let answer = outputs[&id];
+            let (input, output, iv) = if encrypt {
+                (&trial["pt"], &answer["ct"], &answer["iv"])
+            } else {
+                (&trial["ct"], &answer["pt"], &trial["iv"])
+            };
+            let mut actual = bytes(input, &context);
+            let expected = bytes(output, &context);
+            assert_eq!((actual.len() * 8) as u64, bits, "{context}");
+            aes_ctr(&key, bytes(iv, &context).try_into().unwrap(), &mut actual)
+                .unwrap_or_else(|error| panic!("{context}: {error}"));
+            assert_eq!(actual, expected, "{context}");
+            tested += 1;
+        }
+    }
+    assert_eq!((tested, unaligned), (98, 52));
+}
+
+struct EaxCase<'a> {
+    key: &'a [u8],
+    nonce: &'a [u8],
+    aad: &'a [u8],
+    plaintext: &'a [u8],
+    ciphertext: &'a [u8],
+    tag: &'a [u8],
+}
+
+fn eax_case(case: EaxCase<'_>, valid: bool, context: &str) {
+    let tag = eax::Tag::from_bytes(case.tag).unwrap();
+    macro_rules! run {
+        ($key_type:ident) => {{
+            let key = eax::$key_type::new(case.key.try_into().unwrap());
+            let mut output = vec![SENTINEL; case.ciphertext.len() + 1];
+            let status = key.open_into(case.nonce, case.aad, case.ciphertext, &mut output, &tag);
+            if valid {
+                assert_eq!(status, Ok(()), "{context}");
+                assert_eq!(
+                    &output[..case.ciphertext.len()],
+                    case.plaintext,
+                    "{context}"
+                );
+                let mut payload = case.plaintext.to_vec();
+                let generated = key
+                    .seal_in_place(
+                        case.nonce,
+                        case.aad,
+                        &mut payload,
+                        case.tag.len().try_into().unwrap(),
+                    )
+                    .unwrap_or_else(|error| panic!("{context} seal: {error}"));
+                assert_eq!(payload, case.ciphertext, "{context}");
+                assert_eq!(generated, tag, "{context}");
+            } else {
+                assert_eq!(status, Err(Error::Invalid), "{context}");
+                assert!(
+                    output[..case.ciphertext.len()]
+                        .iter()
+                        .all(|&byte| byte == 0),
+                    "{context}"
+                );
+            }
+            assert_eq!(
+                output[case.ciphertext.len()],
+                SENTINEL,
+                "{context}: output overrun"
+            );
+        }};
+    }
+    match case.key.len() {
+        16 => run!(Aes128),
+        24 => run!(Aes192),
+        32 => run!(Aes256),
+        _ => panic!("{context}: invalid AES-EAX key width"),
+    }
+}
+
+#[test]
+#[ignore = "set TINY_CRYPTO_VECTOR_ROOT to the checkout's tests/vectors directory"]
+fn aes_eax_appendix_g_and_wycheproof() {
+    let file = "aes/eax/rfc_eax.txt";
+    let input = corpus(file);
+    let c_style = input
+        .lines()
+        .map(|line| {
+            if line.starts_with('#') {
+                line.to_owned()
+            } else {
+                line.replacen(':', "=", 1)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let trials = records(&c_style);
+    assert_eq!(trials.len(), 10, "{file}");
+    for trial in trials {
+        let context = format!("{file}:{}", trial.line);
+        let combined = trial.bytes("CIPHER");
+        let (ciphertext, tag) = combined.split_at(combined.len() - 16);
+        eax_case(
+            EaxCase {
+                key: &trial.bytes("KEY"),
+                nonce: &trial.bytes("NONCE"),
+                aad: &trial.bytes("HEADER"),
+                plaintext: &trial.bytes("MSG"),
+                ciphertext,
+                tag,
+            },
+            true,
+            &context,
+        );
+    }
+    let file = "wycheproof/testvectors_v1/aes_eax_test.json";
+    let vectors = json(file);
+    let (mut valid, mut invalid) = (0, 0);
+    for group in vectors["testGroups"].as_array().unwrap() {
+        for trial in group["tests"].as_array().unwrap() {
+            let context = format!("{file} tcId={}", trial["tcId"]);
+            let field = |name| bytes(&trial[name], &context);
+            let passes = match trial["result"].as_str().unwrap() {
+                "valid" => {
+                    valid += 1;
+                    true
+                }
+                "invalid" => {
+                    invalid += 1;
+                    false
+                }
+                value => panic!("{context}: unknown verdict {value}"),
+            };
+            eax_case(
+                EaxCase {
+                    key: &field("key"),
+                    nonce: &field("iv"),
+                    aad: &field("aad"),
+                    plaintext: &field("msg"),
+                    ciphertext: &field("ct"),
+                    tag: &field("tag"),
+                },
+                passes,
+                &context,
+            );
+        }
+    }
+    assert_eq!((valid, invalid), (159, 81));
+    assert_eq!(valid + invalid, vectors["numberOfTests"].as_u64().unwrap());
+}
+
+fn eax_prime_case(
+    key: &[u8],
+    header: &[u8],
+    plaintext: &[u8],
+    ciphertext: &[u8],
+    tag: &[u8],
+    context: &str,
+) {
+    let key = eax_prime::Aes128::new(key.try_into().unwrap());
+    let tag: eax_prime::Tag = tag.try_into().unwrap();
+    let mut output = plaintext.to_vec();
+    assert_eq!(key.seal_in_place(header, &mut output), Ok(tag), "{context}");
+    assert_eq!(output, ciphertext, "{context}");
+    assert_eq!(
+        key.open_in_place(header, &mut output, &tag),
+        Ok(()),
+        "{context}"
+    );
+    assert_eq!(output, plaintext, "{context}");
+}
+
+#[test]
+#[ignore = "set TINY_CRYPTO_VECTOR_ROOT to the checkout's tests/vectors directory"]
+fn c12_22_eax_prime_vectors() {
+    let file = "aes/eax/eax_prime_worked.json";
+    let vectors = json(file);
+    let mut tested = 0;
+    for group in vectors["testGroups"].as_array().unwrap() {
+        assert_eq!(group["keySize"], 128);
+        for trial in group["tests"].as_array().unwrap() {
+            let context = format!("{file} tcId={}", trial["tcId"]);
+            let field = |name| bytes(&trial[name], &context);
+            assert_eq!(trial["result"], "valid", "{context}");
+            eax_prime_case(
+                &field("key"),
+                &field("cleartext"),
+                &field("msg"),
+                &field("ct"),
+                &field("tag"),
+                &context,
+            );
+            tested += 1;
+        }
+    }
+    assert_eq!(tested, 12);
+    let file = "aes/eax/c12-22-eax-prime.txt";
+    let annex = corpus(file);
+    let field = |label| {
+        let (_, value) = annex.split_once(label).unwrap();
+        let hex: String = value
+            .trim_start()
+            .lines()
+            .take_while(|line| !line.is_empty())
+            .collect();
+        decode_hex(&hex, file)
+    };
+    eax_prime_case(
+        &field("Key (AES-128):"),
+        &field("Cleartext N (68 bytes):"),
+        &field("Plaintext P:"),
+        &field("Ciphertext C:"),
+        &field("Tag T (four bytes):"),
+        file,
+    );
+}
