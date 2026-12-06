@@ -48,7 +48,7 @@ static TC_TLV_result find(const tc_x509_policy_graph* graph, size_t depth, TC_by
   *index = SIZE_MAX;
   return TC_TLV_OK;
 }
-static TC_TLV_result node(tc_x509_policy_graph* graph, size_t depth, TC_bytes oid, size_t* work,
+static TC_TLV_result node(tc_x509_policy_graph* graph, uint16_t depth, TC_bytes oid, size_t* work,
                           size_t* index)
 {
   TC_TLV_result result = tc_pki_work_charge(work, 1);
@@ -186,7 +186,8 @@ TC_TLV_result tc_x509_policy_graph_step(tc_x509_policy_graph* graph, const TC_by
   int any = 0;
   if (!graph || !work || (policy_count && !policies))
     return TC_TLV_ARGUMENT;
-  if (graph->depth == SIZE_MAX)
+  /* The depth stored in each policy node has the same bound. */
+  if (graph->depth == UINT16_MAX)
     return TC_TLV_LIMIT;
   previous = graph->node_count;
   ++graph->depth;
@@ -266,7 +267,7 @@ TC_TLV_result tc_x509_policy_graph_map(tc_x509_policy_graph* graph,
         return result;
       if (wildcard == SIZE_MAX)
         continue;
-      result = find(graph, graph->depth - 1, oid, work, &parent);
+      result = find(graph, (size_t)graph->depth - 1, oid, work, &parent);
       if (result != TC_TLV_OK)
         return result;
       if (parent == SIZE_MAX)

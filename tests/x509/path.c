@@ -403,6 +403,12 @@ TC_TEST(policy_graph)
   tc_x509_policy_graph graph = {nodes, 32, 0, edges, 64, 0, expected, 64, 0, 0};
   size_t work = 100000, required, budget, i;
   munit_assert_int(tc_x509_policy_graph_init(&graph), ==, TC_TLV_OK);
+  graph.depth = UINT16_MAX;
+  munit_assert_int(tc_x509_policy_graph_step(&graph, policies, 1, 1, &work), ==, TC_TLV_LIMIT);
+  munit_assert_uint16(graph.depth, ==, UINT16_MAX);
+  munit_assert_size(work, ==, 100000);
+
+  munit_assert_int(tc_x509_policy_graph_init(&graph), ==, TC_TLV_OK);
   munit_assert_int(policy_certificate(&graph, policies, 2, mappings, 2, 1, &work), ==, TC_TLV_OK);
   munit_assert_int(tc_x509_policy_graph_step(&graph, policies + 2, 1, 1, &work), ==, TC_TLV_OK);
   munit_assert_size(graph.node_count, ==, 4);

@@ -252,13 +252,12 @@ TC_status tc_hash_core_digest(const tc_hash_algorithm_info* stored, void* worksp
 
 /* Derive K0 into the inner context's block buffer. A key longer than one
  * block is hashed with the inner context itself, whose buffer receives the
- * digest after its last compression. HMAC setup rewrites the inner chaining
- * state next. */
+ * digest after its last compression. Init already cleared the buffer, so
+ * a short key can be copied straight in. */
 static TC_status hmac_key_block(const tc_hash_algorithm_info* info, tc_hash_view inner,
                                 const uint8_t* key, size_t key_length)
 {
   uint8_t* const block = inner.buffer;
-  memset(block, 0, info->block_bytes);
   if (key_length > info->block_bytes) {
     view_start(info, inner);
     if (view_absorb(info, inner, key, key_length) != TC_OK)

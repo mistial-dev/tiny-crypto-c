@@ -11,7 +11,7 @@ typedef struct {
   size_t edge_capacity, edge_count;
   TC_X509_policy_expected* expected;
   size_t expected_capacity, expected_count;
-  size_t depth;
+  uint16_t depth;
 } tc_x509_policy_graph;
 
 /* Internal scratch storage. Inputs are decoded OIDs and must not overlap it.
