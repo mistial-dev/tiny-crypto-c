@@ -234,4 +234,16 @@ fn width_checks_use_issuer_and_inherited_domain() {
         check_encoding(&subject, &signature[..95], &issuer, Some(&domain)),
         Err(Error::Invalid)
     );
+    let key_agreement = PublicKey {
+        key: Key::Ec {
+            usage: EcUsage::KeyAgreement,
+            point: &point,
+            domain: None,
+        },
+        ..subject
+    };
+    assert_eq!(
+        check_encoding(&key_agreement, &signature, &issuer, Some(&domain)),
+        Err(Error::Unsupported)
+    );
 }

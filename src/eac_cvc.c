@@ -364,7 +364,8 @@ TC_TLV_result TC_EAC_CVC_check_encoding(const TC_EAC_CVC* certificate,
       return TC_TLV_ARGUMENT;
     if (!point_width(subject->point, domain->p))
       return TC_TLV_INVALID;
-  }
+  } else if (subject->algorithm != TC_EAC_RSA_V15 && subject->algorithm != TC_EAC_RSA_PSS)
+    return TC_TLV_UNSUPPORTED;
   if (issuer->algorithm == TC_EAC_ECDSA) {
     if (!issuer->has_domain || !issuer->order.data || !issuer->order.length)
       return TC_TLV_ARGUMENT;

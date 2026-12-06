@@ -75,7 +75,7 @@ TC_TLV_result TC_EAC_CVC_public_key_read(TC_bytes encoded, const TC_TLV_limits* 
  * curve membership and the signature. Charges no work.
  * Returns OK. ARGUMENT for NULL certificate or issuer, a certificate without
  * a signature, or missing domain or issuer parameters. INVALID for a width
- * mismatch. UNSUPPORTED for an issuer key-agreement key. LIMIT for an
+ * mismatch. UNSUPPORTED for a key-agreement subject or issuer. LIMIT for an
  * issuer order too wide to double in size_t. */
 TC_TLV_result TC_EAC_CVC_check_encoding(const TC_EAC_CVC* certificate,
                                         const TC_EAC_CVC_public_key* issuer,

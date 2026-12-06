@@ -247,6 +247,7 @@ impl<'a> Certificate<'a> {
 /// Resolve the issuer's EC order before calling. For a subject without
 /// explicit parameters, provide its inherited domain as `inherited`.
 /// Provide the signature octets from the certificate's `5F37` value.
+/// Use certificate signature keys. Key-agreement keys return `Error::Unsupported`.
 #[cfg(tc_capability = "eac-cvc-check-encoding")]
 pub fn check_encoding(
     subject: &PublicKey<'_>,
