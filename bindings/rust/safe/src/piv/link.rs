@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #[cfg(tc_piv_sm_link)]
 pub mod secure;
+#[cfg(tc_piv_key_proof)]
+pub mod key_proof;
 #[cfg(any(tc_capability = "piv-select", tc_capability = "twic-select"))]
 use super::Application;
 use super::CardLimits;
@@ -183,7 +185,7 @@ impl<'a, T: Transport> Link<'a, T> {
         })
     }
 
-    #[cfg(any(tc_piv_select, tc_piv_sm_link))]
+    #[cfg(any(tc_piv_select, tc_piv_sm_link, tc_piv_key_proof))]
     fn check(&self, result: sys::TC_PIV_result) -> Result<(), CardError> {
         match result {
             sys::TC_result_TC_RESULT_CARD_STATUS => Err(CardError::Status(unsafe {
@@ -199,6 +201,7 @@ impl<'a, T: Transport> Link<'a, T> {
         tc_piv_data,
         tc_capability = "piv-link-state",
         tc_piv_vci,
+        all(tc_piv_sm_link, tc_piv_key_proof),
         all(tc_piv_sm_link, tc_piv_verify)
     ))]
     fn state(&self) -> sys::TC_PIV_link_info {

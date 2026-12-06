@@ -278,7 +278,11 @@ unsafe fn lend_resolved_digest(
     })
 }
 
-#[cfg(any(tc_cms_verify, tc_capability = "x509-crl-verify-prepared"))]
+#[cfg(any(
+    tc_cms_verify,
+    tc_capability = "x509-crl-verify-prepared",
+    tc_piv_key_proof
+))]
 pub(crate) fn resolved_digest_provider<F>(verifier: &mut F) -> sys::TC_X509_signature_provider
 where
     F: FnMut(&SignedDigest<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,

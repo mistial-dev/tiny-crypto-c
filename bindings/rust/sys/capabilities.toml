@@ -436,6 +436,57 @@ cargo = false
 switches = ["TC_ENABLE_APDU", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND", "TC_ENABLE_PIV_SM_APDU",
             "TC_ENABLE_PIV_VCI"]
 
+[capabilities.piv-key-proof-ecdsa-p256]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND",
+            "TC_ENABLE_PIV_KEY_PROOF", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_KEY_CHALLENGE",
+            "TC_KEY_CHALLENGE_ENABLE_ECDSA"]
+
+[capabilities.piv-key-proof-ecdsa-p384]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND",
+            "TC_ENABLE_PIV_KEY_PROOF", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_KEY_CHALLENGE",
+            "TC_KEY_CHALLENGE_ENABLE_ECDSA"]
+
+[capabilities.piv-key-proof-rsa1024-pkcs1v15]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND",
+            "TC_ENABLE_PIV_KEY_PROOF", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_KEY_CHALLENGE",
+            "TC_KEY_CHALLENGE_ENABLE_RSA_V15", "TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "ENCODE_V15_SHA256" }
+
+[capabilities.piv-key-proof-rsa2048-pkcs1v15]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND",
+            "TC_ENABLE_PIV_KEY_PROOF", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_KEY_CHALLENGE",
+            "TC_KEY_CHALLENGE_ENABLE_RSA_V15", "TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "ENCODE_V15_SHA256" }
+
+[capabilities.piv-key-proof-rsa3072-pkcs1v15]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND",
+            "TC_ENABLE_PIV_KEY_PROOF", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_KEY_CHALLENGE",
+            "TC_KEY_CHALLENGE_ENABLE_RSA_V15", "TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "ENCODE_V15_SHA256" }
+
+[capabilities.piv-key-proof-rsa1024-pss]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND",
+            "TC_ENABLE_PIV_KEY_PROOF", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_KEY_CHALLENGE",
+            "TC_KEY_CHALLENGE_ENABLE_RSA_PSS", "TC_ENABLE_RSA", "TC_RSA_ENABLE_1024", "TC_ENABLE_SHA256"]
+
+[capabilities.piv-key-proof-rsa2048-pss]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND",
+            "TC_ENABLE_PIV_KEY_PROOF", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_KEY_CHALLENGE",
+            "TC_KEY_CHALLENGE_ENABLE_RSA_PSS", "TC_ENABLE_RSA", "TC_RSA_ENABLE_2048", "TC_ENABLE_SHA256"]
+
+[capabilities.piv-key-proof-rsa3072-pss]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND",
+            "TC_ENABLE_PIV_KEY_PROOF", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_KEY_CHALLENGE",
+            "TC_KEY_CHALLENGE_ENABLE_RSA_PSS", "TC_ENABLE_RSA", "TC_RSA_ENABLE_3072", "TC_ENABLE_SHA256"]
+
 [capabilities.piv-sm-link]
 cargo = false
 switches = ["TC_ENABLE_APDU", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND", "TC_ENABLE_PIV_SM_APDU"]

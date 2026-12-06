@@ -50,7 +50,7 @@ impl PinReference {
 use tiny_crypto_c_sys as sys;
 
 /// Data model identified by the selected application's AID.
-#[cfg(any(tc_piv_application, tc_capability = "piv-link-state"))]
+#[cfg(any(tc_piv_application, tc_capability = "piv-link-state", tc_piv_key_proof))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CardProfile {
     Piv,

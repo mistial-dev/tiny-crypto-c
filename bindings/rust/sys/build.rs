@@ -357,6 +357,10 @@ fn main() {
         .iter()
         .flat_map(|id| capabilities[id].switches.iter().map(String::as_str))
         .collect();
+    let piv_proof_algorithms: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("piv-key-proof-"))
+        .collect();
     let mut tlv_profiles: BTreeMap<_, Vec<_>> = [
         "header", "read", "cursor", "tree", "walk", "stream", "encode",
     ]
@@ -594,6 +598,15 @@ fn main() {
             .expect("unknown RSA padding option")
             .insert(entry.pair.as_str());
     }
+    for width in piv_proof_algorithms
+        .iter()
+        .filter_map(|algorithm| algorithm.strip_prefix("rsa")?.strip_suffix("-pss"))
+    {
+        rsa_padding_pairs
+            .get_mut(format!("PSS_ENCODE_{width}_PAIRS").as_str())
+            .expect("unknown PIV RSA-PSS width")
+            .insert("sha256-mgf1-sha256");
+    }
     let target = env::var("TARGET").expect("Cargo did not provide TARGET");
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo did not provide OUT_DIR"));
     let mut config = cmake::Config::new(".");
@@ -806,8 +819,16 @@ fn main() {
         },
     );
     config.define(
+        "TINY_CRYPTO_PIV_KEY_PROOF_ALGORITHMS",
+        if piv_proof_algorithms.is_empty() {
+            "none".to_owned()
+        } else {
+            piv_proof_algorithms.join("+")
+        },
+    );
+    config.define(
         "TINY_CRYPTO_X509_EXPOSE_CERTIFICATE_READ",
-        if selected.contains("x509-certificate-read") {
+        if selected.contains("x509-certificate-read") || !piv_proof_algorithms.is_empty() {
             "ON"
         } else {
             "OFF"
@@ -857,7 +878,7 @@ enum tc_rust_piv_vci_sizes { TC_RUST_PIV_VCI_DISCOVERY_RESPONSE = TC_PIV_DISCOVE
 #if TC_CCL_SELECTED(SNAPSHOT)
 #include <twic_ccl_internal.h>
 #endif
-#if (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS) || TC_X509_NEEDS_PATH
+#if (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS) || TC_X509_NEEDS_PATH || TC_ENABLE_PIV_KEY_PROOF
 #include <x509_time_internal.h>
 #endif
 #if (TC_X509_SIG_SELECTED(CERTIFICATE) && !TC_X509_EXPOSE_CERTIFICATE_READ) || TC_ENABLE_X509_ANCHOR_CONVERSION || TC_PIV_CVC_VERIFY_STANDALONE
@@ -984,6 +1005,8 @@ enum tc_rust_rsa_oaep_words {
         .opaque_type("TC_TLV_(stream|frame)")
         .allowlist_function("TC_APDU_(command_(size|encode)|response_read|status_classify|channel_(init|clear|restrict|exchanges_left)|transceive)")
         .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_(select|link_info_get|link_status)")
+        .allowlist_function("TC_PIV_key_prove")
+        .allowlist_var("TC_PIV_KEY_(PIV_AUTHENTICATION|DIGITAL_SIGNATURE|CARD_AUTHENTICATION)")
         .allowlist_function("TC_PIV_(CCC|CHUID|key_history|bit_group|pairing_code)_read")
         .allowlist_function("TC_PIV_discovery_(read|get|pin_reference)|TC_PIV_vci_establish")
         .allowlist_var("TC_PIV_POLICY_VCI(_WITHOUT_PAIRING)?")
@@ -1155,6 +1178,9 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
     let mut source = String::from(
         "#include <tiny_crypto/tiny_crypto.h>\n#include <tiny_crypto/aes_dynamic.h>\n#include <aes_bindings_internal.h>\n#include <des_bindings_internal.h>\n",
     );
+    source.push_str(
+        "#if TC_ENABLE_PIV_KEY_PROOF\n#include <x509_time_internal.h>\n#endif\n",
+    );
     source.push_str("typedef char tc_rust_status_size[(sizeof(TC_status) == 4) ? 1 : -1];\n");
     let mut checks = 0;
     let mut layouts = Layouts::new();
@@ -1228,6 +1254,9 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_PIV_face_image"
             | "TC_PIV_CVC"
             | "TC_PIV_CVC_chain_request"
+            | "TC_PIV_key_policy"
+            | "TC_PIV_key_proof_request"
+            | "TC_PIV_key_proof_workspace"
             | "TC_EAC_CVC"
             | "TC_EAC_CVC_public_key"
             | "TC_EAC_CVC_extension"

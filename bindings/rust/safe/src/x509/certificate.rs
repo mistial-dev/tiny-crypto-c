@@ -30,7 +30,11 @@ pub struct Certificate<'der> {
 }
 
 impl<'der> Certificate<'der> {
-    #[cfg(any(tc_capability = "x509-signature-certificate", tc_piv_cvc_verify))]
+    #[cfg(any(
+        tc_capability = "x509-signature-certificate",
+        tc_piv_cvc_verify,
+        tc_piv_key_proof
+    ))]
     pub(crate) fn native(&self) -> sys::TC_X509_certificate {
         sys::TC_X509_certificate {
             encoded: span(self.encoded),
@@ -117,7 +121,7 @@ impl<'der> Certificate<'der> {
 ///
 /// Verify the signature, trust path, validity interval and applicable
 /// revocation policy before relying on a certificate.
-#[cfg(tc_capability = "x509-certificate-read")]
+#[cfg(any(tc_capability = "x509-certificate-read", tc_piv_key_proof))]
 pub fn read_certificate<'a, const DEPTH: usize, const EXTENSIONS: usize>(
     der: &'a [u8],
     limits: Limits,
@@ -133,9 +137,9 @@ pub(crate) fn parse<'a, const DEPTH: usize, const EXTENSIONS: usize>(
 ) -> Result<Certificate<'a>, Error> {
     let mut output = MaybeUninit::uninit();
     let native_workspace = workspace.native();
-    #[cfg(tc_capability = "x509-certificate-read")]
+    #[cfg(any(tc_capability = "x509-certificate-read", tc_piv_key_proof))]
     let read = sys::TC_X509_read;
-    #[cfg(not(tc_capability = "x509-certificate-read"))]
+    #[cfg(not(any(tc_capability = "x509-certificate-read", tc_piv_key_proof)))]
     let read = sys::tc_x509_read;
     let result = unsafe {
         read(

@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#[cfg(any(tc_x509_time, tc_x509_path, tc_capability = "x509-ocsp-verify"))]
+#[cfg(any(
+    tc_x509_time,
+    tc_x509_path,
+    tc_capability = "x509-ocsp-verify",
+    tc_piv_key_proof
+))]
 use crate::status;
 use crate::Error;
 use tiny_crypto_c_sys as sys;
@@ -20,7 +25,12 @@ pub struct UtcTime {
 
 impl UtcTime {
     /// Validate the supplied Gregorian date and UTC clock fields.
-    #[cfg(any(tc_x509_time, tc_x509_path, tc_capability = "x509-ocsp-verify"))]
+    #[cfg(any(
+        tc_x509_time,
+        tc_x509_path,
+        tc_capability = "x509-ocsp-verify",
+        tc_piv_key_proof
+    ))]
     pub fn new(
         year: u16,
         month: u8,
@@ -86,10 +96,11 @@ impl UtcTime {
         tc_x509_time,
         tc_x509_path,
         tc_piv_cvc_verify,
+        tc_piv_key_proof,
         tc_capability = "x509-ocsp-verify",
         tc_capability = "x509-signature-certificate"
     ))]
-    pub(super) fn native(self) -> sys::TC_X509_time {
+    pub(crate) fn native(self) -> sys::TC_X509_time {
         sys::TC_X509_time {
             year: self.year.into(),
             month: self.month,

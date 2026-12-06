@@ -15,7 +15,7 @@ static int time_valid(const TC_X509_time* value)
 }
 
 #if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE) || TC_X509_NEEDS_ANCHOR_CONTROLS ||           \
-    TC_PIV_ENABLE_CBEFF_METADATA
+    TC_PIV_ENABLE_CBEFF_METADATA || TC_ENABLE_PIV_KEY_PROOF
 static int time_compare(const TC_X509_time* left, const TC_X509_time* right)
 {
   const unsigned a[] = {left->year, left->month, left->day, left->hour, left->minute, left->second};
@@ -68,7 +68,7 @@ TC_TLV_result TC_X509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
 #endif
 
 #if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE) || TC_X509_NEEDS_ANCHOR_CONTROLS ||           \
-    TC_PIV_ENABLE_CBEFF_METADATA
+    TC_PIV_ENABLE_CBEFF_METADATA || TC_ENABLE_PIV_KEY_PROOF
 TC_TLV_result tc_x509_time_compare(const TC_X509_time* left, const TC_X509_time* right, int* order)
 {
   if (!left || !right || !order ||
@@ -90,7 +90,8 @@ TC_TLV_result TC_X509_time_compare(const TC_X509_time* left, const TC_X509_time*
 #endif
 #endif
 
-#if TC_ENABLE_X509 || (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS) || TC_X509_NEEDS_PATH
+#if TC_ENABLE_X509 || (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS) || TC_X509_NEEDS_PATH ||    \
+    TC_ENABLE_PIV_KEY_PROOF
 TC_TLV_result tc_x509_time_check(const TC_X509_time* value)
 {
   if (!value)

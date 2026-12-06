@@ -32,6 +32,7 @@ select = [
     "piv-pin-verify",
     "piv-cvc-read",
     "piv-cvc-verify-p256",
+    "piv-key-proof-ecdsa-p256",
     "piv-sm-link",
     "piv-vci",
     "piv-sm-cs2",

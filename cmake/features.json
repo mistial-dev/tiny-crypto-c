@@ -150,6 +150,14 @@
                      {"name": "all-enabled", "value": 32}],
     "iso9797_paddings": [{"name": "off", "value": 0}, {"name": "aligned", "value": 1}, {"name": "method1", "value": 2}, {"name": "aligned-method1", "value": 3}, {"name": "method2", "value": 4}, {"name": "aligned-method2", "value": 5}, {"name": "method1-method2", "value": 6}, {"name": "all", "value": 7}],
     "des_operation_widths": [{"name": "none", "value": 0}, {"name": "des", "value": 1}, {"name": "tdea2", "value": 2}, {"name": "des-tdea2", "value": 3}, {"name": "tdea3", "value": 4}, {"name": "des-tdea3", "value": 5}, {"name": "tdea2-tdea3", "value": 6}, {"name": "des-tdea2-tdea3", "value": 7}],
+    "piv_key_proof_algorithms": [
+      {"name": "none", "value": 0},
+      {"name": "ecdsa-p256", "value": 1}, {"name": "ecdsa-p384", "value": 2},
+      {"name": "rsa1024-pkcs1v15", "value": 4}, {"name": "rsa2048-pkcs1v15", "value": 8},
+      {"name": "rsa3072-pkcs1v15", "value": 16}, {"name": "rsa1024-pss", "value": 32},
+      {"name": "rsa2048-pss", "value": 64}, {"name": "rsa3072-pss", "value": 128},
+      {"name": "all-enabled", "value": 255}
+    ],
     "aes_operation_widths": [{"name": "none", "value": 0}, {"name": "128", "value": 1}, {"name": "192", "value": 2}, {"name": "128-192", "value": 3}, {"name": "256", "value": 4}, {"name": "128-256", "value": 5}, {"name": "192-256", "value": 6}, {"name": "128-192-256", "value": 7}, {"name": "configured", "value": 8}],
     "rsa_hash_pairs": [
       {"name": "none", "value": 0},
@@ -898,6 +906,9 @@
     {"macro": "TC_PIV_ENABLE_TWIC_NEXGEN_CATALOG", "description": "Read the standalone TWIC NEXGEN catalog"},
     {"macro": "TC_ENABLE_PIV_KEY_PROOF", "description": "Build PIV card key proofs over GENERAL AUTHENTICATE",
      "sources": ["src/piv_key_policy.c", "src/piv_key_proof.c"]},
+    {"macro": "TC_PIV_KEY_PROOF_ALGORITHMS", "parent": "TC_ENABLE_PIV_KEY_PROOF",
+     "description": "Selected PIV card key proof algorithms",
+     "value_set": "piv_key_proof_algorithms", "default": "all-enabled", "combine": true},
     {"macro": "TC_ENABLE_PIV_CARD_CHECK", "description": "Build the composed PIV card check",
      "sources": ["src/piv_card_check.c", "src/piv_card_check_certificates.c", "src/piv_card_check_signed.c",
                  "src/piv_card_check_keys.c", "src/piv_card_check_report.c", "src/piv_card_crl_targets.c"]}

@@ -167,6 +167,34 @@ fn main() {
     let capabilities = selected.split(',');
     let enabled = |name| capabilities.clone().any(|actual| actual == name);
     let piv_cvc_verify = enabled("piv-cvc-verify-p256") || enabled("piv-cvc-verify-p384");
+    let piv_proof_algorithms = capabilities
+        .clone()
+        .filter_map(|id| id.strip_prefix("piv-key-proof-"));
+    let piv_key_proof = piv_proof_algorithms.clone().next().is_some();
+    for (condition, active) in [
+        ("tc_piv_key_proof", piv_key_proof),
+        (
+            "tc_piv_key_proof_rsa_v15",
+            piv_proof_algorithms
+                .clone()
+                .any(|id| id.ends_with("-pkcs1v15")),
+        ),
+        (
+            "tc_piv_key_proof_rsa_pss",
+            piv_proof_algorithms.clone().any(|id| id.ends_with("-pss")),
+        ),
+        (
+            "tc_piv_key_proof_rsa1024",
+            piv_proof_algorithms
+                .clone()
+                .any(|id| id.starts_with("rsa1024-")),
+        ),
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+        if active {
+            println!("cargo:rustc-cfg={condition}");
+        }
+    }
     println!("cargo:rustc-check-cfg=cfg(tc_piv_vci)");
     if enabled("piv-vci") {
         println!("cargo:rustc-cfg=tc_piv_vci");
@@ -190,7 +218,11 @@ fn main() {
         println!("cargo:rustc-cfg=tc_eac_cvc_parser");
     }
     let twic_crypto = |name| matches!(name, "twic-object-encrypt" | "twic-object-decrypt");
-    if enabled("x509-certificate-read") || enabled("x509-signature-certificate") || piv_cvc_verify {
+    if enabled("x509-certificate-read")
+        || enabled("x509-signature-certificate")
+        || piv_cvc_verify
+        || piv_key_proof
+    {
         println!("cargo:rustc-cfg=tc_x509_certificate");
     }
     let certificate_verify = enabled("x509-signature-certificate");
@@ -230,7 +262,7 @@ fn main() {
         ("tc_cms_signer_path", cms_signer_path),
         (
             "tc_x509_resolved_digest_callback",
-            cms_verify || crl_verify || cms_signer_path,
+            cms_verify || crl_verify || cms_signer_path || piv_key_proof,
         ),
         (
             "tc_x509_callback",
@@ -254,7 +286,8 @@ fn main() {
                 || key_challenge
                 || cms_verify
                 || crl_verify
-                || cms_signer_path,
+                || cms_signer_path
+                || piv_key_proof,
         ),
         ("tc_x509_path", path_validation || cms_signer_path),
         ("tc_x509_store_snapshot", enabled("x509-store-snapshot")),
@@ -377,7 +410,7 @@ fn main() {
     let piv_verify = enabled("piv-verify-status") || enabled("piv-pin-verify");
     let piv_select = enabled("piv-select") || enabled("twic-select") || piv_data || piv_verify;
     let piv_sm_link = enabled("piv-sm-link") || enabled("piv-vci");
-    let piv_link = enabled("piv-link-state") || piv_select || piv_sm_link;
+    let piv_link = enabled("piv-link-state") || piv_select || piv_sm_link || piv_key_proof;
     let piv_chuid_signature = enabled("piv-object-chuid")
         || enabled("piv-object-chuid-legacy")
         || enabled("twic-object-chuid-signed");
@@ -831,6 +864,7 @@ fn main() {
         println!("cargo:rustc-cfg=tc_rsa_prepare_v15");
     }
     if key_challenge
+        || piv_key_proof
         || rsa
         || rsa_raw_public
         || rsa_raw_private
@@ -844,6 +878,7 @@ fn main() {
         println!("cargo:rustc-cfg=tc_has_execution");
     }
     let transient_entropy = piv_sm
+        || piv_key_proof
         || key_challenge
         || rsa
         || rsa_raw_private

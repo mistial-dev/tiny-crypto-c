@@ -116,6 +116,27 @@ static TC_PIV_result ec_algorithm(const TC_X509_public_key* key, uint8_t* algori
   return TC_PIV_UNSUPPORTED;
 }
 
+/* Apply the PIV selection even if another caller enables more challenge
+ * schemes or RSA encoding widths. */
+static unsigned proof_algorithm(const TC_PIV_key_parameters* parameters)
+{
+  const int pss = parameters->challenge.signature.scheme == TC_SIGNATURE_RSA_PSS;
+  switch (parameters->algorithm) {
+  case TC_PIV_ALGORITHM_ECC_P256:
+    return TC_PIV_KEY_PROOF_ECDSA_P256;
+  case TC_PIV_ALGORITHM_ECC_P384:
+    return TC_PIV_KEY_PROOF_ECDSA_P384;
+  case TC_PIV_ALGORITHM_RSA_1024:
+    return pss ? TC_PIV_KEY_PROOF_RSA_PSS_1024 : TC_PIV_KEY_PROOF_RSA_V15_1024;
+  case TC_PIV_ALGORITHM_RSA_2048:
+    return pss ? TC_PIV_KEY_PROOF_RSA_PSS_2048 : TC_PIV_KEY_PROOF_RSA_V15_2048;
+  case TC_PIV_ALGORITHM_RSA_3072:
+    return pss ? TC_PIV_KEY_PROOF_RSA_PSS_3072 : TC_PIV_KEY_PROOF_RSA_V15_3072;
+  default:
+    return 0;
+  }
+}
+
 TC_PIV_result TC_PIV_key_parameters_select(const TC_X509_certificate* certificate,
                                            const TC_PIV_key_policy* policy,
                                            TC_PIV_key_parameters* out)
@@ -148,6 +169,8 @@ TC_PIV_result TC_PIV_key_parameters_select(const TC_X509_certificate* certificat
   if (result != TC_PIV_OK)
     return result;
   if (rules->required_algorithm && selected.algorithm != rules->required_algorithm)
+    return TC_PIV_UNSUPPORTED;
+  if (!(TC_PIV_KEY_PROOF_ALGORITHMS & proof_algorithm(&selected)))
     return TC_PIV_UNSUPPORTED;
   *out = selected;
   return TC_PIV_OK;

@@ -125,6 +125,7 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
         tc_capability = "piv-get-data",
         tc_capability = "piv-verify-status",
         tc_capability = "piv-pin-verify",
+        tc_piv_key_proof,
         tc_piv_vci
     ))]
     pub(super) fn require_ready(&self) -> Result<(), CardError> {
@@ -168,6 +169,26 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
     ) -> Result<super::PinVerification, CardError> {
         self.require_ready()?;
         self.link.verify_pin(reference, digits, minimum_retries)
+    }
+
+    /// Prove key possession using the current secure messaging session.
+    /// Contactless PIV Authentication and Digital Signature require an open VCI.
+    #[cfg(tc_piv_key_proof)]
+    pub fn prove_key(
+        &mut self,
+        request: super::key_proof::Request<'_, '_>,
+        entropy: &mut impl Entropy,
+        workspace: &mut super::key_proof::Workspace,
+        work: &mut super::key_proof::WorkBudget,
+        verify: impl FnMut(
+            &crate::x509::SignedDigest<'_>,
+            &crate::x509::PublicKey<'_>,
+            &mut crate::x509::SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<(), CardError> {
+        self.require_ready()?;
+        self.link
+            .prove_key(request, entropy, workspace, work, verify)
     }
 
     /// Check that the live session authenticated this exact CVC.

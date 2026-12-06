@@ -3437,8 +3437,23 @@
 #if TC_ENABLE_PIV_KEY_PROOF != 0 && TC_ENABLE_PIV_KEY_PROOF != 1
 #error "TC_ENABLE_PIV_KEY_PROOF must be 0 or 1"
 #endif
+#define TC_PIV_KEY_PROOF_ECDSA_P256 (1u << 0)
+#define TC_PIV_KEY_PROOF_ECDSA_P384 (1u << 1)
+#define TC_PIV_KEY_PROOF_RSA_V15_1024 (1u << 2)
+#define TC_PIV_KEY_PROOF_RSA_V15_2048 (1u << 3)
+#define TC_PIV_KEY_PROOF_RSA_V15_3072 (1u << 4)
+#define TC_PIV_KEY_PROOF_RSA_PSS_1024 (1u << 5)
+#define TC_PIV_KEY_PROOF_RSA_PSS_2048 (1u << 6)
+#define TC_PIV_KEY_PROOF_RSA_PSS_3072 (1u << 7)
+#define TC_PIV_KEY_PROOF_ALL_ALGORITHMS 255u
+#ifndef TC_PIV_KEY_PROOF_ALGORITHMS
+#define TC_PIV_KEY_PROOF_ALGORITHMS TC_PIV_KEY_PROOF_ALL_ALGORITHMS
+#endif
+#if TC_PIV_KEY_PROOF_ALGORITHMS < 0 || TC_PIV_KEY_PROOF_ALGORITHMS > TC_PIV_KEY_PROOF_ALL_ALGORITHMS
+#error "Invalid PIV key proof algorithm selection"
+#endif
 #if TC_ENABLE_PIV_KEY_PROOF &&                                                                     \
-    (!TC_ENABLE_PIV_COMMAND || !TC_ENABLE_KEY_CHALLENGE || !TC_ENABLE_X509)
+    (!TC_ENABLE_PIV_COMMAND || !TC_ENABLE_KEY_CHALLENGE || !TC_X509_NEEDS_CERTIFICATE)
 #error "PIV key proofs require PIV card commands, key challenges and the X.509 reader"
 #endif
 

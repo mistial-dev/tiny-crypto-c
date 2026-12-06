@@ -367,6 +367,8 @@ The certificate must assert digitalSignature, and an RSA exponent must be 65537 
 RSA challenges use SHA-256 with PKCS #1 v1.5, or PSS with MGF1 and a 32-byte salt. The command is
 GENERAL AUTHENTICATE (Part 2 Appendix A.4.1), chained above 255 bytes, and the answer must be
 exactly `7C {82 L signature}`.
+Use `TINY_CRYPTO_PIV_KEY_PROOF_ALGORITHMS` to select the ECDSA curves and RSA width and padding
+pairs the reader accepts.
 
 | Key  | Application  | Contact    | Contactless        |
 | ---- | ------------ | ---------- | ------------------ |
@@ -381,6 +383,8 @@ reports verified, so prove `9C` directly after the session's PIN submission.
 The TWIC application proves `9E` on NEXGEN cards only, under its SELECT profile (TWIC Part 2 v5
 section 5.3), and returns `TC_PIV_UNSUPPORTED` on Legacy cards. A TWIC Legacy card proves its card
 key on its PIV application, with `TC_TWIC_LEGACY_CARD` in the request.
+The RSA proof draws a 32-byte digest before padding. TWIC Part 3 v4 section 4.4.4 asks readers
+for at least 127 bytes of unique challenge data.
 
 `TC_PIV_key_proof_workspace` holds the challenge, the request and the answer. Argument errors,
 refusals, the Legacy TWIC application and a provider without `verify_digest` leave it unchanged,

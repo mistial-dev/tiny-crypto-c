@@ -28,7 +28,7 @@ FAMILIES = (
     "x509_native", "x509_name", "x509_crl", "x509_crl_index", "x509_crl_prepare",
     "x509_ocsp", "x509_ocsp_request",
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
-    "cms_signer_path",
+    "cms_signer_path", "piv_key_proof",
 )
 TLV = {
     "header": {"TC_TLV_header_read"},
@@ -170,6 +170,16 @@ def expected_symbols(family, selector):
         return COMMON | {"TC_PIV_CVC_read"}
     if family == "piv_cvc_verify":
         return COMMON | {"TC_PIV_CVC_chain_verify"}
+    if family == "piv_key_proof":
+        proof = COMMON | PIV_LINK | {
+            "TC_PIV_key_parameters_select", "TC_PIV_key_prove", "TC_X509_read",
+            "TC_key_challenge_clear", "TC_key_challenge_prepare", "TC_key_challenge_verify",
+        }
+        if "-rsa" in selector:
+            padding = "pss" if selector.endswith("-pss") else "v15"
+            proof |= {"TC_RSA_modulus_supported", "TC_RSA_workspace_words",
+                      f"TC_RSA_encode_{padding}_digest", f"TC_RSA_encode_{padding}_work"}
+        return proof
     if family == "key_challenge":
         return COMMON | {"TC_key_challenge_prepare", "TC_key_challenge_verify", "TC_key_challenge_clear"}
     if family == "piv_catalog":
@@ -274,6 +284,8 @@ def main():
                 family = "piv_cvc"
             elif selector.startswith("piv-cvc-verify-"):
                 family = "piv_cvc_verify"
+            elif selector.startswith("piv-key-proof-"):
+                family = "piv_key_proof"
             elif selector.startswith("piv-sm-"):
                 family = "piv_sm"
             elif selector in {"piv-catalog", "twic-catalog-legacy", "twic-catalog-nexgen"}:
@@ -372,6 +384,14 @@ def main():
                 expected_digest = ({"tc_hash_core_digest"}
                                    if selector.endswith("-intermediate") else set())
                 assert_symbols(selector, symbols & {"tc_hash_core_digest"}, expected_digest)
+            if family == "piv_key_proof":
+                unrelated = {"tc_mp_power_padded", "tc_mp_power_window",
+                             "tc_x509_path_build_work", "tc_piv_sm_security"}
+                assert_symbols(selector, symbols & unrelated, set())
+                hash_core = {"tc_hash_core_init", "tc_hash_core_update"}
+                assert_symbols(
+                    selector, symbols & hash_core, hash_core if selector.endswith("-pss") else set(),
+                )
             if selector in {"x509-path-discover", "x509-path-discover-source"}:
                 unrelated = {"tc_snapshot_publish_commit", "tc_x509_path_validate_budget",
                              "tc_hash_update", "tc_x509_crl_source_layout",
