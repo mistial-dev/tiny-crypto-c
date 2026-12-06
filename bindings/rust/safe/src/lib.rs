@@ -80,6 +80,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_aes_cmac_generate,
     tc_hmac_generate,
     tc_hkdf_output,
+    tc_sskdf,
     tc_capability = "kmac256-generate",
     tc_aes_binding_key
 ))]
@@ -147,7 +148,7 @@ pub mod aead;
 mod aes_key;
 #[cfg(any(tc_aes_block_encrypt, tc_aes_block_decrypt))]
 pub mod block;
-#[cfg(any(tc_aes_siv_seal, tc_aes_siv_open, tc_hkdf_parts))]
+#[cfg(any(tc_aes_siv_seal, tc_aes_siv_open, tc_hkdf_parts, tc_sskdf))]
 mod byte_part;
 #[cfg(any(tc_capability = "crc16", tc_capability = "crc32"))]
 pub mod checksum;
@@ -164,7 +165,7 @@ mod execution;
     tc_capability = "sha512"
 ))]
 pub mod hash;
-#[cfg(tc_hkdf)]
+#[cfg(any(tc_hkdf, tc_sskdf))]
 pub mod kdf;
 #[cfg(tc_aes_kw)]
 pub mod keywrap;

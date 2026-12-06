@@ -206,6 +206,7 @@ jobs:
             done
           done
           for hash in sha1 sha224 sha256 sha384 sha512; do
+            cargo +1.85.0 test --locked -p tiny-crypto-rust --features "sskdf-$hash" --test known_answers
             for operation in generate verify; do
               cargo +1.85.0 test --locked -p tiny-crypto-rust --features "hmac-$hash-$operation" --test known_answers
             done

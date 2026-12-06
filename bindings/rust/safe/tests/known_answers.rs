@@ -2449,3 +2449,95 @@ fn hkdf_block_limit() {
     assert_eq!(&within_limit[Sha256::MAX_OUTPUT_BYTES - 32..], &last_block);
     assert_eq!(canary, &[0xa5]);
 }
+
+macro_rules! sskdf_vector {
+    ($test:ident, $hash:ident, $selector:literal, $secret:literal, $info:literal, $derived:literal $(,)?) => {
+        #[cfg(tc_capability = $selector)]
+        #[test]
+        fn $test() {
+            use tiny_crypto_rust::{
+                kdf::sskdf::{$hash, FixedInfo},
+                Error,
+            };
+
+            const LENGTH: usize = $derived.len() / 2;
+            let secret = hex::<{ $secret.len() / 2 }>($secret);
+            let info = hex::<{ $info.len() / 2 }>($info);
+            let expected = hex::<LENGTH>($derived);
+            let mut output = [0xa5; LENGTH + 1];
+            let (key, canary) = output.split_at_mut(LENGTH);
+
+            $hash::derive_into(&secret, &info, key).unwrap();
+            assert_eq!(key, &expected);
+            assert_eq!(canary, &[0xa5]);
+
+            let split = info.len() / 3;
+            let parts = [
+                FixedInfo::new(&info[..split]),
+                FixedInfo::new(&[]),
+                FixedInfo::new(&info[split..]),
+            ];
+            key.fill(0);
+            $hash::derive_parts_into(&secret, &parts, key).unwrap();
+            assert_eq!(key, &expected);
+            assert_eq!(canary, &[0xa5]);
+
+            assert_eq!(
+                $hash::derive_into(&secret, &info, &mut []),
+                Err(Error::Limit)
+            );
+            assert_eq!($hash::derive_into(&[], &info, key), Err(Error::Argument));
+            assert_eq!(key, &expected);
+        }
+    };
+}
+
+// Independent hashlib vector from tests/kdf/sskdf_test.c.
+sskdf_vector!(
+    sskdf_sha1,
+    Sha1,
+    "sskdf-sha1",
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "707572706f7365636f6e74657874",
+    "76cc671c567e898d1da4d8236146fbc80e1a0d3bcf3f84aff69efd93d1f7e8cbb94aedcecbd8604c5e502936fa67931a7c6e99e1b29ebcdbcf9b020a88b6aa55bb2971996267f795028e53ac1768caef3dda5f5438f14f5437ac383bf772310e95",
+);
+
+// NIST ACVP Sp800-56Cr1 AFT tcId 61, from acvp_onestep.inc.
+sskdf_vector!(
+    sskdf_sha224,
+    Sha224,
+    "sskdf-sha224",
+    "1bd02414bc7c100f2f659ffdbb22704841aba7fb7108768dc628323b",
+    "f281f27f426890364a90aa3f5ff2a2a2a668b16cb62b29bba2fd84cfd1933d8b658184bcf51dd24a3ce788e98a8f1caf22376c85d8e09e014cb559cf00000400",
+    "3556eb5e96aefdbc898e99e9263b1a928050a5536c8af8f4c5a52a22c5811f460d94ae3d64db92fc7f96aa762da4853d758338eff4959745f149b3913adf7304373dcc0b083ec37af4a796b3befaf8e0f8451a8f155ab55f0c185fa06e22ad86d0ec796e63b8a009580f24c8fea70477eaf774dc9d880658fbb45bd385da0d5f",
+);
+
+// Independent hashlib vector from tests/kdf/sskdf_test.c.
+sskdf_vector!(
+    sskdf_sha256,
+    Sha256,
+    "sskdf-sha256",
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "707572706f7365636f6e74657874",
+    "786849806eb22bb04e0c03c193d744aaea14dccff32647cb22b21a593e3f6aceb9332326e7ca39d53dbcacfefd8c89263fa07e9dcedace6a1544d16c49123f4837ade3f772a83679254f05223f6214477e5df17a33f47180cce7256a6b29f521eb",
+);
+
+// Independent hashlib vector from tests/kdf/sskdf_test.c.
+sskdf_vector!(
+    sskdf_sha384,
+    Sha384,
+    "sskdf-sha384",
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "707572706f7365636f6e74657874",
+    "c247af748d630562879f66d69cdd322871af9ea338241f7d463515821c4f897a342f37f5810c9a6a04e476773310509d3774172c88438d74b3f634f648724ec0dc28455ae34fe52118e41f0c6b66776db6106e276525d69b11827d244aeba3879c",
+);
+
+// NIST ACVP Sp800-56Cr1 AFT tcId 136, from acvp_onestep.inc.
+sskdf_vector!(
+    sskdf_sha512,
+    Sha512,
+    "sskdf-sha512",
+    "62ac61232f550f6f6cd48589d5540e4dccad0c7b4be82d4e4cbe2863",
+    "b9b469edaffd4807dbff8f1e585baa8080ed288fd3540fc5afe6d4878cbcbda200000400",
+    "82a075b4944df73d4a14d851aa664c0f3fd43b543748a230d2ddebfb3f86c5e1fe0bbd15d8139d7600d27134eb131fe1ede3a446c2b8a065bfd9733f043d0402fd2cb8610856844ad0496fb6fae607e57ff642db519d379ee13b2e0d640c5f540cc3d4941f97a3af6b07ff1aab8bfe2208acc51bb86aebe7511018d01d5edcc4",
+);

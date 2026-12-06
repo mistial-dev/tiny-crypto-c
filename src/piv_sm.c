@@ -3,6 +3,7 @@
 #include "piv_sm_internal.h"
 #if TC_ENABLE_PIV_SM
 #include <tiny_crypto/hash.h>
+#include "sskdf_internal.h"
 #if TC_ENABLE_PIV_SM && !TC_SHA256_PUBLIC
 #include "hash_core_internal.h"
 static TC_status sm_sha256(TC_bytes input, uint8_t* digest)
@@ -17,12 +18,12 @@ static TC_status sm_sha256(TC_bytes input, uint8_t* digest)
 const tc_sm_suite* tc_sm_suite_get(unsigned suite)
 {
 #if TC_PIV_SM_ENABLE_CS2
-  static const tc_sm_suite cs2 = {TC_EC_P256, 32, 16, 16, {4, 9, 9, 9, 9, 8}, TC_SSKDF_SHA256};
+  static const tc_sm_suite cs2 = {TC_EC_P256, 32, 16, 16, {4, 9, 9, 9, 9, 8}, tc_sskdf_sha256};
   if (suite == TC_PIV_SM_CS2)
     return &cs2;
 #endif
 #if TC_PIV_SM_ENABLE_CS7
-  static const tc_sm_suite cs7 = {TC_EC_P384, 48, 32, 24, {4, 13, 13, 13, 13, 8}, TC_SSKDF_SHA384};
+  static const tc_sm_suite cs7 = {TC_EC_P384, 48, 32, 24, {4, 13, 13, 13, 13, 8}, tc_sskdf_sha384};
   if (suite == TC_PIV_SM_CS7)
     return &cs7;
 #endif

@@ -156,6 +156,11 @@ hkdf-sha384-derive = []
 hkdf-sha512-extract = []
 hkdf-sha512-expand = []
 hkdf-sha512-derive = []
+sskdf-sha1 = []
+sskdf-sha224 = []
+sskdf-sha256 = []
+sskdf-sha384 = []
+sskdf-sha512 = []
 
 [build-dependencies]
 bindgen = { version = "=0.72.1", default-features = false, features = ["runtime"] }

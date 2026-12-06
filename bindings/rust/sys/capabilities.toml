@@ -525,3 +525,18 @@ switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_HKDF_SHA
 
 [capabilities.hkdf-sha512-derive]
 switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_HKDF_SHA512_DERIVE"]
+
+[capabilities.sskdf-sha1]
+switches = ["TC_ENABLE_SSKDF", "TC_ENABLE_SHA1", "TC_SSKDF_SHA1_PUBLIC"]
+
+[capabilities.sskdf-sha224]
+switches = ["TC_ENABLE_SSKDF", "TC_ENABLE_SHA224", "TC_SSKDF_SHA224_PUBLIC"]
+
+[capabilities.sskdf-sha256]
+switches = ["TC_ENABLE_SSKDF", "TC_ENABLE_SHA256", "TC_SSKDF_SHA256_PUBLIC"]
+
+[capabilities.sskdf-sha384]
+switches = ["TC_ENABLE_SSKDF", "TC_ENABLE_SHA384", "TC_SSKDF_SHA384_PUBLIC"]
+
+[capabilities.sskdf-sha512]
+switches = ["TC_ENABLE_SSKDF", "TC_ENABLE_SHA512", "TC_SSKDF_SHA512_PUBLIC"]

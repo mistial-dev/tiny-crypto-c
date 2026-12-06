@@ -25,19 +25,19 @@ namespace tiny_crypto {
     return ::TC_SSKDF_##C_NAME(z, info, count, output);                                            \
   }
 
-#if TC_ENABLE_SHA1
+#if TC_SSKDF_PUBLIC(SHA1)
 TINY_CRYPTO_SSKDF_FAMILY(sskdf_sha1, SHA1)
 #endif
-#if TC_ENABLE_SHA224
+#if TC_SSKDF_PUBLIC(SHA224)
 TINY_CRYPTO_SSKDF_FAMILY(sskdf_sha224, SHA224)
 #endif
-#if TC_ENABLE_SHA256
+#if TC_SSKDF_PUBLIC(SHA256)
 TINY_CRYPTO_SSKDF_FAMILY(sskdf_sha256, SHA256)
 #endif
-#if TC_ENABLE_SHA384
+#if TC_SSKDF_PUBLIC(SHA384)
 TINY_CRYPTO_SSKDF_FAMILY(sskdf_sha384, SHA384)
 #endif
-#if TC_ENABLE_SHA512
+#if TC_SSKDF_PUBLIC(SHA512)
 TINY_CRYPTO_SSKDF_FAMILY(sskdf_sha512, SHA512)
 #endif
 

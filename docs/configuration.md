@@ -132,6 +132,11 @@ dependency that `config.h` requires.
 | `TINY_CRYPTO_HKDF_SHA512_EXPAND`   | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Expand a pseudorandom key                                          |
 | `TINY_CRYPTO_HKDF_SHA512_DERIVE`   | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Extract and expand in one call                                     |
 | `TINY_CRYPTO_ENABLE_SSKDF`         | OFF     | OFF     | OFF     | ON      | SP 800-56C one-step hash KDF over the enabled SHA algorithms       |
+| `TINY_CRYPTO_SSKDF_SHA1_PUBLIC`    | SHA-1   | SHA-1   | SHA-1   | SHA-1   | Public one-step derivation                                         |
+| `TINY_CRYPTO_SSKDF_SHA224_PUBLIC`  | SHA-224 | SHA-224 | SHA-224 | SHA-224 | Public one-step derivation                                         |
+| `TINY_CRYPTO_SSKDF_SHA256_PUBLIC`  | SHA-256 | SHA-256 | SHA-256 | SHA-256 | Public one-step derivation                                         |
+| `TINY_CRYPTO_SSKDF_SHA384_PUBLIC`  | SHA-384 | SHA-384 | SHA-384 | SHA-384 | Public one-step derivation                                         |
+| `TINY_CRYPTO_SSKDF_SHA512_PUBLIC`  | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Public one-step derivation                                         |
 | `TINY_CRYPTO_ENABLE_DRBG`          | OFF     | OFF     | OFF     | ON      | [SP 800-90A DRBGs](drbg.md)                                        |
 | `TINY_CRYPTO_DRBG_ENABLE_HASH`     | OFF     | OFF     | OFF     | ON      | Hash_DRBG over the enabled SHA algorithms                          |
 | `TINY_CRYPTO_DRBG_ENABLE_HMAC`     | OFF     | OFF     | OFF     | ON      | HMAC_DRBG, requires HMAC                                           |
@@ -144,6 +149,8 @@ KBKDF needs at least one PRF: HMAC with an enabled SHA digest, `TINY_CRYPTO_AES_
 `TINY_CRYPTO_DES_ENABLE_CMAC`. HKDF needs HMAC and at least one enabled digest and operation. Its
 extract, expand, and derive options follow the corresponding digest by default. AN10922
 needs AES-128 with `TINY_CRYPTO_AES_ENABLE_CMAC` or TDEA with `TINY_CRYPTO_DES_ENABLE_CMAC`.
+PIV secure messaging uses the one-step KDF for each selected cipher suite.
+Disable the corresponding public switches to keep derivation internal to secure messaging.
 
 ## Block-cipher modes
 

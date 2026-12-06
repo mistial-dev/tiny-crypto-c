@@ -135,6 +135,12 @@ def main():
         )
         if omitted in symbols:
             raise SystemExit(f"{features}: archive contains unselected HMAC operation {omitted}")
+    features = "sskdf-sha224,sha384"
+    assert_symbols(
+        features, public_symbols(archive_symbols(features)),
+        {"TC_SSKDF_SHA224", "TC_ct_equal", "TC_secure_zero"}
+        | {f"TC_SHA384_{operation}" for operation in ("init", "update", "final", "digest", "ctx_clear")},
+    )
     for features, functions, cores in [
         ("aes256-cbc-decrypt", {"tc_aes_iv_cbc_decrypt"}, {"tc_block_cbc_decrypt"}),
         ("aes128-ctr", {"tc_aes_iv_ctr_apply"}, {"tc_block_ctr_crypt"}),
