@@ -30,7 +30,7 @@ static TC_key_challenge_result challenge_parameters(const TC_X509_public_key* ke
       (!pss && (signature->mgf_hash != TC_HASH_UNKNOWN || signature->salt_length)))
     return TC_KEY_CHALLENGE_UNSUPPORTED;
   if (key->type == TC_KEY_RSA && (signature->scheme == TC_SIGNATURE_RSA_V15 || pss)) {
-#if !TC_ENABLE_RSA
+#if !TC_ENABLE_RSA || !TC_RSA_ENABLE_USE
     return TC_KEY_CHALLENGE_UNSUPPORTED;
 #else
     if (key->modulus.length != key->bits / 8u || !TC_RSA_modulus_supported(key->bits) ||
@@ -119,7 +119,7 @@ TC_key_challenge_result TC_key_challenge_prepare(const TC_X509_public_key* key,
     return TC_KEY_CHALLENGE_ERROR;
   }
   if (key->type == TC_KEY_RSA) {
-#if TC_ENABLE_RSA
+#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
     TC_RSA_result encoded;
     if (options->signature.scheme == TC_SIGNATURE_RSA_PSS) {
       uint8_t salt[TC_KEY_CHALLENGE_MAX_SALT_BYTES];

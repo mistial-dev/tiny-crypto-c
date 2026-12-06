@@ -8,6 +8,11 @@
 validation, ECDH, and ECDSA signing and verification for the curves enabled in the build. P-192 is
 off by default. Enable `TINY_CRYPTO_EC_ENABLE_P192` for protocols that require it.
 
+Set `TINY_CRYPTO_EC_ENABLE_KEYGEN=OFF` to omit randomized key generation while keeping public-key
+derivation, validation, ECDH, and ECDSA. In a custom generation-only build, set
+`TINY_CRYPTO_EC_ENABLE_USE=OFF` and keep generation enabled. `TC_EC_operation_work` returns zero
+for disabled operations. The C++ wrappers use the same options.
+
 Public keys use SEC 1 uncompressed encoding, `04 || X || Y`. Coordinates and private scalars are
 fixed-width big-endian values: 24 bytes for P-192, 32 for P-256 and 48 for P-384.
 `TC_EC_coordinate_bytes(curve)` returns that width, or 0 for an unknown or disabled curve. A public

@@ -10,6 +10,12 @@ validation. Callers choose the key sizes and hashes their protocol accepts and a
 separately. The [native X.509 provider](x509-crypto.md) uses RSA verification, and
 [testing](testing.md) describes the OpenSSL cross-checks.
 
+Set `TINY_CRYPTO_RSA_ENABLE_KEYGEN=OFF` in builds that use existing keys. For a custom build that
+only generates keys, keep `TINY_CRYPTO_RSA_ENABLE_KEYGEN=ON` and set
+`TINY_CRYPTO_RSA_ENABLE_USE=OFF`. The generation-only build keeps workspace sizing and publishes
+the same `n`, `e`, `d`, `p`, and `q` components. `TC_RSA_workspace_words` returns zero for a
+disabled operation. The C++ wrappers use the same options.
+
 ## Keys and sizes
 
 The supported moduli are 1024, 2048, 3072 and 4096 bits, each with a

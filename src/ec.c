@@ -22,11 +22,13 @@ typedef TC_EC_word word;
 typedef struct {
   TC_EC_workspace* w;
   size_t words, bytes;
+#if TC_EC_ENABLE_USE
   word order_factor;
+#endif
 #if TC_EC_WORD_BITS == 64
   word field_factor;
 #endif
-#if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
+#if TC_EC_ENABLE_USE && TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
   const uint8_t* parameters;
 #endif
 } ec_state;
@@ -47,10 +49,12 @@ static const uint8_t params_192[6][24] EC_STORAGE = {
      0x76, 0xd1, 0x29, 0x09, 0x0d, 0x8c, 0xb3, 0x0c, 0x33, 0x2f, 0xa1, 0x08},
     {0x6a, 0x29, 0x3d, 0x83, 0x6a, 0xed, 0xa8, 0x4d, 0xde, 0x22, 0xb5, 0x24,
      0x89, 0x66, 0xf0, 0x5e, 0x7b, 0x12, 0xa3, 0x37, 0x1e, 0x42, 0x22, 0x89}};
+#if TC_EC_ENABLE_USE
 /* R² modulo the group order, with R = 2^192. */
 static const uint8_t order_r2_192[24] EC_STORAGE = {0x28, 0xbe, 0x56, 0x77, 0xea, 0x05, 0x81, 0xa2,
                                                     0x46, 0x96, 0xea, 0x5b, 0xbb, 0x3a, 0x6b, 0xee,
                                                     0xce, 0x66, 0xba, 0xcc, 0xde, 0xb3, 0x59, 0x61};
+#endif
 #endif
 #if TC_EC_ENABLE_P256
 static const uint8_t params_256[6][32] EC_STORAGE = {
@@ -73,9 +77,11 @@ static const uint8_t params_256[6][32] EC_STORAGE = {
      0x88, 0xdd, 0x21, 0xf3, 0x25, 0x8b, 0x4a, 0xb8, 0xe4, 0xba, 0x19,
      0xe4, 0x5c, 0xdd, 0xf2, 0x53, 0x57, 0xce, 0x95, 0x56, 0x0a},
 };
+#if TC_EC_ENABLE_USE
 static const uint8_t order_r2_256[32] EC_STORAGE = {
     0x66, 0xe1, 0x2d, 0x94, 0xf3, 0xd9, 0x56, 0x20, 0x28, 0x45, 0xb2, 0x39, 0x2b, 0x6b, 0xec, 0x59,
     0x46, 0x99, 0x79, 0x9c, 0x49, 0xbd, 0x6f, 0xa6, 0x83, 0x24, 0x4c, 0x95, 0xbe, 0x79, 0xee, 0xa2};
+#endif
 #endif
 #if TC_EC_ENABLE_P384
 static const uint8_t params_384[6][48] EC_STORAGE = {
@@ -104,10 +110,12 @@ static const uint8_t params_384[6][48] EC_STORAGE = {
      0x8b, 0xad, 0xe7, 0x56, 0x2e, 0x83, 0xb0, 0x50, 0xa1, 0xbf, 0xa8, 0xbf,
      0x7b, 0xb4, 0xa9, 0xac, 0x23, 0x04, 0x3d, 0xad, 0x4b, 0x03, 0xa4, 0xfe},
 };
+#if TC_EC_ENABLE_USE
 static const uint8_t order_r2_384[48] EC_STORAGE = {
     0x0c, 0x84, 0xee, 0x01, 0x2b, 0x39, 0xbf, 0x21, 0x3f, 0xb0, 0x5b, 0x7a, 0x28, 0x26, 0x68, 0x95,
     0xd4, 0x0d, 0x49, 0x17, 0x4a, 0xab, 0x1c, 0xc5, 0xbc, 0x3e, 0x48, 0x3a, 0xfc, 0xb8, 0x29, 0x47,
     0xff, 0x3d, 0x81, 0xe5, 0xdf, 0x1a, 0xa4, 0x19, 0x2d, 0x31, 0x9b, 0x24, 0x19, 0xb4, 0x09, 0xa9};
+#endif
 #endif
 
 /* Workspace fields: four Jacobian points in slots 0..11, eight temporaries
@@ -259,7 +267,7 @@ static void multiply_point(ec_state* s)
   }
 }
 
-#if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SEQUENTIAL
+#if TC_EC_ENABLE_USE && TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SEQUENTIAL
 /* Verification scalars are public. Skip point additions for zero bits while
  * retaining the same complete addition formulas for exceptional points. */
 static void multiply_point_public(ec_state* s)
@@ -342,7 +350,9 @@ static void import_parameter(ec_state* s, word* out, const uint8_t* row)
 static void initialize(ec_state* s, TC_EC_workspace* workspace, size_t bytes)
 {
   const uint8_t* params = NULL;
+#if TC_EC_ENABLE_USE
   const uint8_t* order_r2 = NULL;
+#endif
   unsigned i;
   s->w = workspace;
   s->bytes = bytes;
@@ -351,28 +361,36 @@ static void initialize(ec_state* s, TC_EC_workspace* workspace, size_t bytes)
 #if TC_EC_ENABLE_P192
   if (bytes == 24) {
     params = &params_192[0][0];
+#if TC_EC_ENABLE_USE
     order_r2 = order_r2_192;
+#endif
   }
 #endif
 #if TC_EC_ENABLE_P256
   if (bytes == 32) {
     params = &params_256[0][0];
+#if TC_EC_ENABLE_USE
     order_r2 = order_r2_256;
+#endif
   }
 #endif
 #if TC_EC_ENABLE_P384
   if (bytes == 48) {
     params = &params_384[0][0];
+#if TC_EC_ENABLE_USE
     order_r2 = order_r2_384;
+#endif
   }
 #endif
-#if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
+#if TC_EC_ENABLE_USE && TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
   s->parameters = params;
 #endif
   for (i = 0; i < 4; ++i)
     import_parameter(s, F(s, EC_P + i), params + i * bytes);
+#if TC_EC_ENABLE_USE
   import_parameter(s, F(s, EC_SCALAR), order_r2);
   s->order_factor = tc_mp_montgomery_factor(F(s, EC_N)[0]);
+#endif
 #if TC_EC_WORD_BITS == 64
   s->field_factor = tc_mp_montgomery_factor(F(s, EC_P)[0]);
 #endif
@@ -383,6 +401,7 @@ static void initialize(ec_state* s, TC_EC_workspace* workspace, size_t bytes)
   mul(s, F(s, EC_B), F(s, EC_B), F(s, EC_R2));
 }
 
+#if TC_EC_ENABLE_USE
 static int validate_point(ec_state* s)
 {
   if (!tc_mp_subtract(s->w->reduced, F(s, 3), F(s, EC_P), s->words) ||
@@ -403,12 +422,14 @@ static int validate_point(ec_state* s)
 }
 
 /* The built-in generator coordinates are already Montgomery residues. */
+#endif
+
 static void prepare_generator(ec_state* s)
 {
   copy(s, F(s, 5), F(s, EC_ONE));
 }
 
-#if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
+#if TC_EC_ENABLE_USE && TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
 /* Load the generator into the addend slots again. */
 static void import_generator(ec_state* s)
 {
@@ -470,17 +491,17 @@ uint32_t TC_EC_operation_work(TC_EC_curve curve, TC_EC_operation operation)
     return 0;
   switch (operation) {
   case TC_EC_OPERATION_PUBLIC_KEY:
-    return 2 * bits; /* multiplication and affine conversion */
+    return TC_EC_ENABLE_USE ? 2 * bits : 0; /* multiplication and affine conversion */
   case TC_EC_OPERATION_VALIDATE:
-    return 1;
+    return TC_EC_ENABLE_USE ? 1 : 0;
   case TC_EC_OPERATION_ECDH:
-    return 2 * bits + 1;
+    return TC_EC_ENABLE_USE ? 2 * bits + 1 : 0;
   case TC_EC_OPERATION_VERIFY:
-    return 4 * bits + 1; /* order inversion, two multiplications, affine */
+    return TC_EC_ENABLE_USE ? 4 * bits + 1 : 0; /* order inversion, two multiplications, affine */
   case TC_EC_OPERATION_SIGN:
-    return 3 * bits + 1 + (TC_ECDSA_SIGN_VERIFY ? 4 * bits + 1 : 0);
+    return TC_EC_ENABLE_USE ? 3 * bits + 1 + (TC_ECDSA_SIGN_VERIFY ? 4 * bits + 1 : 0) : 0;
   case TC_EC_OPERATION_GENERATE:
-    return 2 * bits + 1;
+    return TC_EC_ENABLE_KEYGEN ? 2 * bits + 1 : 0;
   }
   return 0;
 }
@@ -512,18 +533,21 @@ static TC_EC_result key_operation(size_t bytes, const uint8_t* scalar, const uin
   tc_mp_from_be(F(&s, EC_SCALAR), scalar, s.bytes);
   if (!scalar_valid(&s, F(&s, EC_SCALAR)))
     goto done;
+#if TC_EC_ENABLE_USE
   if (peer) {
     tc_mp_from_be(F(&s, 3), peer + 1, s.bytes);
     tc_mp_from_be(F(&s, 4), peer + 1 + bytes, s.bytes);
     if (!validate_point(&s))
       goto done;
-  } else
+  }
+#endif
+  if (!TC_EC_ENABLE_USE || !peer)
     prepare_generator(&s);
   multiply_point(&s);
   if (tc_mp_zero_mask(F(&s, 2), s.words))
     goto done;
   point_to_affine(&s);
-  if (peer)
+  if (TC_EC_ENABLE_USE && peer)
     export_coordinate(&s, output, 0);
   else {
     output[0] = 4;
@@ -536,6 +560,7 @@ done:
   return status;
 }
 
+#if TC_EC_ENABLE_USE
 TC_EC_result TC_EC_public_key(TC_EC_curve curve, TC_bytes private_key, TC_buffer public_key,
                               TC_EC_workspace* workspace, TC_work_budget* work)
 {
@@ -563,7 +588,9 @@ TC_EC_result TC_EC_public_key(TC_EC_curve curve, TC_bytes private_key, TC_buffer
   TC_secure_zero(point, sizeof point);
   return status;
 }
+#endif
 
+#if TC_EC_ENABLE_KEYGEN
 TC_EC_result TC_EC_generate_key_pair(TC_EC_curve curve, TC_buffer private_key, TC_buffer public_key,
                                      TC_EC_workspace* workspace, TC_EC_execution* execution)
 {
@@ -603,7 +630,9 @@ TC_EC_result TC_EC_generate_key_pair(TC_EC_curve curve, TC_buffer private_key, T
   TC_secure_zero(point, sizeof point);
   return status;
 }
+#endif
 
+#if TC_EC_ENABLE_USE
 TC_EC_result TC_ECDH(TC_EC_curve curve, TC_bytes private_key, TC_bytes peer_public_key,
                      TC_buffer shared_secret, TC_EC_workspace* workspace, TC_work_budget* work)
 {
@@ -1071,4 +1100,5 @@ done:
   TC_secure_zero(workspace, sizeof *workspace);
   return status;
 }
+#endif
 #endif

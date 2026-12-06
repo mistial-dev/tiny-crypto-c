@@ -6,4 +6,23 @@
 #if TC_ENABLE_RSA
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #include "mp_arith_internal.h"
+#include "rsa_internal.h"
+
+int tc_rsa_factors_far_apart(const tc_mp_word* p, const tc_mp_word* q, size_t h,
+                             tc_mp_word* scratch)
+{
+  const size_t threshold = h * TC_MP_WORD_BITS - 100;
+  tc_mp_word* difference = scratch;
+  tc_mp_word* other = difference + h;
+  tc_mp_word* bound = other + h;
+  const tc_mp_word below = tc_mp_subtract(difference, p, q, h);
+  tc_mp_subtract(other, q, p, h);
+  tc_mp_select(difference, other, difference, tc_mp_mask((unsigned)below), h);
+  /* |p - q| > 2^threshold exactly when |p - q| - (2^threshold + 1) does not borrow. */
+  memset(bound, 0, h * sizeof *bound);
+  bound[threshold / TC_MP_WORD_BITS] =
+      (tc_mp_word)((tc_mp_word)1u << (threshold % TC_MP_WORD_BITS));
+  bound[0] |= 1u;
+  return tc_mp_subtract(other, difference, bound, h) == 0;
+}
 #endif

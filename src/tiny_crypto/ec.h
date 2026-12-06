@@ -3,7 +3,8 @@
 /* Elliptic-curve operations on P-192, P-256 and P-384: key generation,
  * public-key derivation and validation, ECDH and ECDSA.
  * Standards: FIPS 186-5, SP 800-186, SP 800-56A Rev. 3, SEC 1.
- * Configuration: TC_ENABLE_EC, TC_EC_ENABLE_P192/P256/P384 and TC_EC_SMALL.
+ * Configuration: TC_ENABLE_EC, TC_EC_ENABLE_KEYGEN, TC_EC_ENABLE_USE, TC_EC_ENABLE_P192/P256/P384
+ * and TC_EC_SMALL.
  * Limitations: uncompressed SEC 1 points only. P-192 is off by default.
  * Contracts: docs/api.md, including its TC_work_budget units. Guide: docs/ec.md. */
 #ifndef TINY_CRYPTO_EC_H_
@@ -101,7 +102,7 @@ typedef struct {
 /* Work units for one operation, or one attempt of a randomized operation, on
  * curve. A scalar multiplication or a modular inversion costs one unit per
  * curve bit; point validation and each random request cost one unit. Zero for
- * an unsupported curve or unknown operation. An operation checks its full cost
+ * an unsupported curve or an unknown or disabled operation. An operation checks its full cost
  * before it starts and returns LIMIT, with work unchanged, when the budget is
  * short. */
 uint32_t TC_EC_operation_work(TC_EC_curve curve, TC_EC_operation operation);
@@ -124,6 +125,7 @@ size_t TC_EC_coordinate_bytes(TC_EC_curve curve);
  * that check, the charged work stays consumed whatever the result. */
 
 #if TC_ENABLE_EC
+#if TC_EC_ENABLE_USE
 /* Derive the SEC 1 public key Q = dG for private scalar d (SEC 1 section
  * 3.2.1). public_key.capacity is at least 1 + 2w, and exactly 1 + 2w bytes are
  * written, only on TC_EC_OK. Point multiplication runs in constant work.
@@ -139,6 +141,9 @@ size_t TC_EC_coordinate_bytes(TC_EC_curve curve);
 TC_EC_result TC_EC_public_key(TC_EC_curve curve, TC_bytes private_key, TC_buffer public_key,
                               TC_EC_workspace* workspace, TC_work_budget* work);
 
+#endif
+
+#if TC_EC_ENABLE_KEYGEN
 /* Generate a private scalar uniform in [1, n - 1] and its SEC 1 public key
  * (SEC 1 section 3.2.1). Each attempt draws w bytes from execution->random
  * and discards an out-of-range draw. private_key needs w bytes and
@@ -158,7 +163,9 @@ TC_EC_result TC_EC_public_key(TC_EC_curve curve, TC_bytes private_key, TC_buffer
  * request. */
 TC_EC_result TC_EC_generate_key_pair(TC_EC_curve curve, TC_buffer private_key, TC_buffer public_key,
                                      TC_EC_workspace* workspace, TC_EC_execution* execution);
+#endif
 
+#if TC_EC_ENABLE_USE
 /* Validate an uncompressed public key (SEC 1 section 3.2.2.1, SP 800-56A
  * Rev. 3 section 5.6.2.3.3). The coordinates must be below p and satisfy the
  * curve equation. The supported curves have cofactor 1, so this completes
@@ -269,6 +276,7 @@ TC_EC_result TC_ECDSA_sign_digest(TC_EC_curve curve, const TC_ECDSA_sign_options
                                   TC_bytes private_key, TC_bytes public_key, TC_bytes digest,
                                   TC_buffer signature, TC_ECDSA_workspace* workspace,
                                   TC_work_budget* work);
+#endif
 #endif
 
 #ifdef __cplusplus

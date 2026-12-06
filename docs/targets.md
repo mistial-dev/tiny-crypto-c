@@ -6,6 +6,7 @@
 
 `TINY_CRYPTO_TARGET` turns on the algorithm and format switches of a predefined set and turns the
 rest off. An explicit value that disagrees stops configuration with "conflicts with <target>".
+You can still disable EC or RSA key generation in a preset that uses those algorithms.
 Resource tuning, such as byte-limb arithmetic and the AES S-box, stays with
 `TINY_CRYPTO_RESOURCE_PROFILE`, so any target works with `micro`, `mini` or `desktop`.
 

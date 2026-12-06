@@ -10,7 +10,7 @@
  * (LIMIT). Every check before the RNG request depends only on public
  * values. */
 #include <tiny_crypto/rsa.h>
-#if TC_ENABLE_RSA
+#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #include "rsa_private_internal.h"
 #include "rsa_padding_internal.h"

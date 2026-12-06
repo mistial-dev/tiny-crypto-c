@@ -6,8 +6,10 @@
 #include <tiny_crypto/rsa.h>
 #if TC_ENABLE_RSA
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
-#include "rsa_padding_internal.h"
 #include "rsa_internal.h"
+#if TC_RSA_ENABLE_USE
+#include "rsa_padding_internal.h"
+#endif
 
 int TC_RSA_modulus_supported(size_t bits)
 {
@@ -20,27 +22,28 @@ size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits)
     return 0;
   switch (operation) {
   case TC_RSA_OPERATION_VERIFY:
-    return TC_RSA_VERIFY_WORKSPACE_WORDS(bits);
+    return TC_RSA_ENABLE_USE ? TC_RSA_VERIFY_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_ENCRYPT:
-    return TC_RSA_ENCRYPT_WORKSPACE_WORDS(bits);
+    return TC_RSA_ENABLE_USE ? TC_RSA_ENCRYPT_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_RAW_PUBLIC:
-    return TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(bits);
+    return TC_RSA_ENABLE_USE ? TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_VALIDATE:
-    return TC_RSA_VALIDATE_WORKSPACE_WORDS(bits);
+    return TC_RSA_ENABLE_USE ? TC_RSA_VALIDATE_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_CRT:
-    return TC_RSA_CRT_WORKSPACE_WORDS(bits);
+    return TC_RSA_ENABLE_USE ? TC_RSA_CRT_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_SIGN:
-    return TC_RSA_SIGN_WORKSPACE_WORDS(bits);
+    return TC_RSA_ENABLE_USE ? TC_RSA_SIGN_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_DECRYPT:
-    return TC_RSA_DECRYPT_WORKSPACE_WORDS(bits);
+    return TC_RSA_ENABLE_USE ? TC_RSA_DECRYPT_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_RAW_PRIVATE:
-    return TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(bits);
+    return TC_RSA_ENABLE_USE ? TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_KEYGEN:
-    return TC_RSA_KEYGEN_WORKSPACE_WORDS(bits);
+    return TC_RSA_ENABLE_KEYGEN ? TC_RSA_KEYGEN_WORKSPACE_WORDS(bits) : 0;
   }
   return 0;
 }
 
+#if TC_RSA_ENABLE_USE
 static uint32_t tc_rsa_work_value(TC_RSA_result result, size_t cost)
 {
   if (result != TC_RSA_OK)
@@ -609,4 +612,5 @@ TC_RSA_result tc_rsa_oaep_decode(const TC_RSA_oaep_options* options, TC_buffer i
   *message = (TC_bytes){db + start, db_length - start};
   return TC_RSA_OK;
 }
+#endif
 #endif

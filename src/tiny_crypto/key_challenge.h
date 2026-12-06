@@ -3,7 +3,7 @@
 /* Public-key proof-of-possession challenges: fresh random challenges and
  * verification of the signed response under a validated public key.
  * Standards: FIPS 186-5, RFC 8017 signature schemes.
- * Configuration: TC_ENABLE_KEY_CHALLENGE, with RSA from TC_ENABLE_RSA.
+ * Configuration: TC_ENABLE_KEY_CHALLENGE, with RSA from TC_ENABLE_RSA and TC_RSA_ENABLE_USE.
  * Limitations: card commands, slot policy and transport identifiers belong
  * to protocol code.
  * Contracts: docs/api.md, including its TC_work_budget units.
@@ -39,7 +39,7 @@ typedef struct {
 enum {
   TC_KEY_CHALLENGE_MAX_DIGEST_BYTES = 64,
   TC_KEY_CHALLENGE_MAX_SALT_BYTES = 64,
-#if TC_ENABLE_RSA
+#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
   TC_KEY_CHALLENGE_MAX_INPUT_BYTES = TC_RSA_MAX_MODULUS_BYTES
 #else
   TC_KEY_CHALLENGE_MAX_INPUT_BYTES = TC_KEY_CHALLENGE_MAX_DIGEST_BYTES

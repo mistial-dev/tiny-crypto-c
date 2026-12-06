@@ -42,12 +42,6 @@ static inline int tc_rsa_private_exponent_check(const tc_mp_word* d, const tc_mp
   return (nonzero != 0) & (d[0] & 1u) & below_modulus;
 }
 
-/* FIPS 186-5 A.1.1 2(d): |p - q| > 2^(k-100) for k-bit primes held in h
- * limbs. scratch has 3h limbs. The comparison runs in time that depends only
- * on h. */
-int tc_rsa_factors_far_apart(const tc_mp_word* p, const tc_mp_word* q, size_t h,
-                             tc_mp_word* scratch);
-
 /* FIPS 186-5 A.1.1 1(b): e odd with 2^16 < e < 2^256. Leading zero octets
  * are ignored. */
 static inline int tc_rsa_exponent_fips(const uint8_t* exponent, size_t length)

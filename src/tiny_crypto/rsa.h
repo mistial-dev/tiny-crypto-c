@@ -196,28 +196,13 @@ typedef enum {
 
 #if TC_ENABLE_RSA
 /* Workspace limbs for operation at a key size in bits. Zero for an
- * unsupported key size or an unknown operation. Charges no work. */
+ * unsupported key size or an unknown or disabled operation. Charges no work. */
 size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits);
 
-/* Prepare a borrowed public key for repeated v1.5 or PSS verification by
- * caching R^2 mod n. cache needs k / sizeof(TC_RSA_word) limbs and scratch
- * twice that. Scratch is wiped on return. Keep the cache and the borrowed key
- * bytes unchanged and alive until TC_RSA_prepared_public_key_clear. setup,
- * key, cache, scratch and work must be disjoint.
- *
- * TC_RSA_ARGUMENT     NULL or misaligned storage, or overlap.
- * TC_RSA_UNSUPPORTED  unsupported modulus size.
- * TC_RSA_INVALID      malformed key.
- * TC_RSA_LIMIT        cache, scratch or work below the required size.
- *
- * setup changes only on OK. Work: 16*k + 1. */
-TC_RSA_result TC_RSA_prepare_public_key(TC_RSA_prepared_public_key* setup,
-                                        const TC_RSA_public_key* key, const TC_RSA_workspace* cache,
-                                        const TC_RSA_workspace* workspace, TC_work_budget* work);
-/* Wipe the setup. The caller-owned R^2 cache contains only public data and is
- * left untouched. Accepts NULL and an uninitialized setup. Charges no work. */
-void TC_RSA_prepared_public_key_clear(TC_RSA_prepared_public_key* setup);
+/* Return 1 when bits names a supported modulus size, otherwise 0. */
+int TC_RSA_modulus_supported(size_t bits);
 
+#if TC_RSA_ENABLE_KEYGEN
 /* Generate a two-prime RSA key with e = 65537 and d = e^-1 mod LCM(p-1, q-1)
  * under FIPS 186-5 appendices A.1.1 and A.1.3, with probable primes from 65
  * Miller-Rabin rounds each (appendix B.3.1). Output capacities must be at
@@ -262,6 +247,27 @@ TC_RSA_result TC_RSA_keygen_step(TC_RSA_keygen_state* state, TC_random_source ra
                                  TC_RSA_cancel_fn cancel, void* cancel_context,
                                  TC_work_budget* work);
 void TC_RSA_keygen_clear(TC_RSA_keygen_state* state);
+#endif
+
+#if TC_RSA_ENABLE_USE
+/* Prepare a borrowed public key for repeated v1.5 or PSS verification by
+ * caching R^2 mod n. cache needs k / sizeof(TC_RSA_word) limbs and scratch
+ * twice that. Scratch is wiped on return. Keep the cache and the borrowed key
+ * bytes unchanged and alive until TC_RSA_prepared_public_key_clear. setup,
+ * key, cache, scratch and work must be disjoint.
+ *
+ * TC_RSA_ARGUMENT     NULL or misaligned storage, or overlap.
+ * TC_RSA_UNSUPPORTED  unsupported modulus size.
+ * TC_RSA_INVALID      malformed key.
+ * TC_RSA_LIMIT        cache, scratch or work below the required size.
+ *
+ * setup changes only on OK. Work: 16*k + 1. */
+TC_RSA_result TC_RSA_prepare_public_key(TC_RSA_prepared_public_key* setup,
+                                        const TC_RSA_public_key* key, const TC_RSA_workspace* cache,
+                                        const TC_RSA_workspace* workspace, TC_work_budget* work);
+/* Wipe the setup. The caller-owned R^2 cache contains only public data and is
+ * left untouched. Accepts NULL and an uninitialized setup. Charges no work. */
+void TC_RSA_prepared_public_key_clear(TC_RSA_prepared_public_key* setup);
 
 /* Apply RSAEP/RSAVP1 (RFC 8017 section 5.1.1, 5.2.2) or RSADP/RSASP1
  * (sections 5.1.2, 5.2.1) to one already formatted, fixed-width
@@ -290,9 +296,7 @@ TC_RSA_result TC_RSA_raw_public(const TC_RSA_public_key* key, TC_bytes input, TC
 TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_exponent,
                                  TC_bytes input, TC_buffer output,
                                  const TC_RSA_workspace* workspace, TC_RSA_execution* execution);
-
-/* Return 1 when bits names a supported modulus size, otherwise 0. */
-int TC_RSA_modulus_supported(size_t bits);
+#endif
 #endif
 
 /* Work contracts. TC_work_budget counts public work units: modular
@@ -321,7 +325,7 @@ int TC_RSA_modulus_supported(size_t bits);
  * execution.random_attempts to cover every attempt. Verification consumes
  * work up to the point where it detects an invalid signature. */
 
-#if TC_ENABLE_RSA
+#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
 /* EMSA-PKCS1-v1_5 and EMSA-PSS encoding for a modulus of modulus_bytes. The
  * same cost covers PSS encoding and PSS verification. */
 uint32_t TC_RSA_encode_v15_work(const TC_RSA_v15_options* options, size_t modulus_bytes);

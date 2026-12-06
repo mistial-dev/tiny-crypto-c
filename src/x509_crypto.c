@@ -26,7 +26,7 @@ typedef struct {
   size_t max_work;
 } digest_check;
 
-#if TC_ENABLE_EC
+#if TC_ENABLE_EC && TC_EC_ENABLE_USE
 static TC_X509_signature_result verify_ecdsa(const digest_check* check)
 {
   TC_DER_signature_pair pair;
@@ -66,7 +66,7 @@ static TC_X509_signature_result verify_ecdsa(const digest_check* check)
 }
 #endif
 
-#if TC_ENABLE_RSA
+#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
 static TC_X509_signature_result verify_rsa(const digest_check* check)
 {
   const TC_signature_algorithm* algorithm = check->algorithm;
@@ -109,11 +109,11 @@ static TC_X509_signature_result tc_pki_verify_digest(const digest_check* check)
   if (!check->digest.data || check->digest.length != hash.digest_length)
     return TC_X509_SIGNATURE_ERROR;
   switch (check->algorithm->scheme) {
-#if TC_ENABLE_EC
+#if TC_ENABLE_EC && TC_EC_ENABLE_USE
   case TC_SIGNATURE_ECDSA:
     return verify_ecdsa(check);
 #endif
-#if TC_ENABLE_RSA
+#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
   case TC_SIGNATURE_RSA_V15:
   case TC_SIGNATURE_RSA_PSS:
     return verify_rsa(check);

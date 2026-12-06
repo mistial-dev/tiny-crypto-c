@@ -9,6 +9,12 @@
 #include "pki_storage_internal.h"
 #include "rsa_key_internal.h"
 
+/* FIPS 186-5 A.1.1 2(d): |p - q| > 2^(k-100) for k-bit primes held in h
+ * limbs. scratch has 3h limbs. The comparison runs in time that depends only
+ * on h. */
+int tc_rsa_factors_far_apart(const tc_mp_word* p, const tc_mp_word* q, size_t h,
+                             tc_mp_word* scratch);
+
 /* prefix is the canonical DER DigestInfo header for the selected hash.
  * The caller supplies its matching fixed-length digest. */
 static inline uint8_t tc_rsa_v15_byte(size_t index, size_t separator, const uint8_t* prefix,

@@ -33,6 +33,7 @@ TC_CPP_NODISCARD inline uint32_t ec_operation_work(ec_curve curve,
 {
   return ::TC_EC_operation_work(curve, operation);
 }
+#if TC_EC_ENABLE_USE
 TC_CPP_NODISCARD inline ec_result ec_public_key(ec_curve curve, bytes private_key,
                                                 buffer public_key, ec_workspace& workspace,
                                                 TC_work_budget& work) noexcept
@@ -46,6 +47,8 @@ TC_CPP_NODISCARD inline ec_result ec_public_key(ec_curve curve, bytes private_ke
 {
   return ec_public_key(curve, private_key, buffer{public_key, N}, workspace, work);
 }
+#endif
+#if TC_EC_ENABLE_KEYGEN
 TC_CPP_NODISCARD inline ec_result ec_generate_key_pair(ec_curve curve, buffer private_key,
                                                        buffer public_key, ec_workspace& workspace,
                                                        ec_execution& execution) noexcept
@@ -60,6 +63,8 @@ ec_generate_key_pair(ec_curve curve, uint8_t (&private_key)[P], uint8_t (&public
   return ec_generate_key_pair(curve, buffer{private_key, P}, buffer{public_key, Q}, workspace,
                               execution);
 }
+#endif
+#if TC_EC_ENABLE_USE
 TC_CPP_NODISCARD inline ec_result ec_validate_public_key(ec_curve curve, bytes public_key,
                                                          ec_workspace& workspace,
                                                          TC_work_budget& work) noexcept
@@ -121,6 +126,7 @@ ecdsa_sign_digest_external_random(ec_curve curve, bytes private_key, bytes publi
   return ecdsa_sign_digest_external_random(curve, private_key, public_key, digest,
                                            buffer{signature, N}, workspace, execution);
 }
+#endif
 } // namespace tiny_crypto
 #endif
 #endif

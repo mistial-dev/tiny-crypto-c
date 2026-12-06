@@ -55,7 +55,7 @@ static TC_TLV_result storage_check(const TC_PIV_CVC_chain_request* request,
   return tc_pki_storage_plan_finish(&plan, NULL) == TC_TLV_OK ? TC_TLV_OK : TC_TLV_ARGUMENT;
 }
 
-#if TC_ENABLE_EC
+#if TC_ENABLE_EC && TC_EC_ENABLE_USE
 static TC_X509_signature_result check_point(const TC_PIV_CVC* cvc, TC_EC_curve curve,
                                             TC_EC_workspace* points, size_t* work)
 {
@@ -202,7 +202,7 @@ TC_X509_signature_result TC_PIV_CVC_chain_verify(const TC_PIV_CVC_chain_request*
       request->intermediate.length > limits->max_input ||
       request->signer->extensions.length > limits->max_input)
     return TC_X509_SIGNATURE_LIMIT;
-#if TC_ENABLE_EC
+#if TC_ENABLE_EC && TC_EC_ENABLE_USE
   /* The intermediate subject is a SHA-1 prefix of its public-key point. */
   if (request->intermediate.length && !TC_ENABLE_SHA1)
     return TC_X509_SIGNATURE_UNSUPPORTED;

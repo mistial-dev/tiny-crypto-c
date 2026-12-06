@@ -42,7 +42,8 @@ MAX_PROSE_COLUMNS = 100
 # it leaves off.
 SNIPPET_DEFINITIONS = ("-DTC_RESOURCE_PROFILE=3", "-DTC_DES_ENABLE_ISO9797=1")
 # README.md cell text for an AUTO value that follows another feature.
-FOLLOWED_LABELS = {"TC_ENABLE_TRUST_ANCHOR_FORMAT": "format"}
+FOLLOWED_LABELS = {"TC_ENABLE_TRUST_ANCHOR_FORMAT": "format", "TC_ENABLE_EC": "EC",
+                   "TC_ENABLE_RSA": "RSA"}
 # Code blocks meet the library's own warning flags.
 SNIPPET_WARNINGS = ("-Wall", "-Wextra", "-Wpedantic", "-Werror")
 

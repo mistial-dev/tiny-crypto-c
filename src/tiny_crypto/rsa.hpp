@@ -52,6 +52,29 @@ TC_CPP_NODISCARD inline bool rsa_modulus_supported(size_t bits) noexcept
   return ::TC_RSA_modulus_supported(bits) != 0;
 }
 
+#if TC_RSA_ENABLE_KEYGEN
+TC_CPP_NODISCARD inline rsa_result rsa_keygen_init(rsa_keygen_state& state, size_t bits,
+                                                   const rsa_keygen_output& output,
+                                                   rsa_keygen_limits limits,
+                                                   const rsa_workspace& workspace) noexcept
+{
+  return ::TC_RSA_keygen_init(&state, bits, &output, limits, &workspace);
+}
+
+TC_CPP_NODISCARD inline rsa_result rsa_keygen_step(rsa_keygen_state& state, TC_random_source random,
+                                                   TC_RSA_cancel_fn cancel, void* cancel_context,
+                                                   TC_work_budget& work) noexcept
+{
+  return ::TC_RSA_keygen_step(&state, random, cancel, cancel_context, &work);
+}
+
+inline void rsa_keygen_clear(rsa_keygen_state& state) noexcept
+{
+  ::TC_RSA_keygen_clear(&state);
+}
+#endif
+
+#if TC_RSA_ENABLE_USE
 /* True for an odd exponent with 2^16 < e < 2^256 (FIPS 186-5 A.1.1). */
 TC_CPP_NODISCARD inline bool rsa_exponent_in_fips_range(bytes exponent) noexcept
 {
@@ -128,26 +151,6 @@ rsa_raw_private(const rsa_public_key& key, bytes private_exponent, bytes input,
                 rsa_execution& execution) noexcept
 {
   return rsa_raw_private(key, private_exponent, input, workspace, buffer{output, N}, execution);
-}
-
-TC_CPP_NODISCARD inline rsa_result rsa_keygen_init(rsa_keygen_state& state, size_t bits,
-                                                   const rsa_keygen_output& output,
-                                                   rsa_keygen_limits limits,
-                                                   const rsa_workspace& workspace) noexcept
-{
-  return ::TC_RSA_keygen_init(&state, bits, &output, limits, &workspace);
-}
-
-TC_CPP_NODISCARD inline rsa_result rsa_keygen_step(rsa_keygen_state& state, TC_random_source random,
-                                                   TC_RSA_cancel_fn cancel, void* cancel_context,
-                                                   TC_work_budget& work) noexcept
-{
-  return ::TC_RSA_keygen_step(&state, random, cancel, cancel_context, &work);
-}
-
-inline void rsa_keygen_clear(rsa_keygen_state& state) noexcept
-{
-  ::TC_RSA_keygen_clear(&state);
 }
 
 TC_CPP_NODISCARD inline rsa_result rsa_verify_v15_digest(const rsa_public_key& key,
@@ -290,6 +293,7 @@ rsa_decrypt_oaep(const rsa_private_key& key, const rsa_oaep_options& options, by
   return ::TC_RSA_decrypt_oaep(&key, &options, ciphertext, plaintext, &plaintext_length, &workspace,
                                &execution);
 }
+#endif
 } // namespace tiny_crypto
 #endif
 #endif

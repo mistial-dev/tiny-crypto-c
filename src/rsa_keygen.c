@@ -3,9 +3,11 @@
  *
  * Incremental RSA key generation (FIPS 186-5 appendices A.1.1 and A.1.3). */
 #include <tiny_crypto/rsa.h>
-#if TC_ENABLE_RSA
+#if TC_ENABLE_RSA && TC_RSA_ENABLE_KEYGEN
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
-#include "rsa_private_internal.h"
+#include "rsa_internal.h"
+#include "mp_inverse_internal.h"
+#include "rsa_prime_internal.h"
 
 /* The derivation multiplies limbs by a 17-bit value, so the product needs a
  * 64-bit accumulator at narrow limb widths and the wide type at 64 bits. */

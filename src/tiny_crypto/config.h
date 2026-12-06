@@ -364,6 +364,12 @@
 #ifndef TC_ENABLE_RSA
 #define TC_ENABLE_RSA TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_RSA_ENABLE_KEYGEN
+#define TC_RSA_ENABLE_KEYGEN TC_ENABLE_RSA
+#endif
+#ifndef TC_RSA_ENABLE_USE
+#define TC_RSA_ENABLE_USE TC_ENABLE_RSA
+#endif
 #ifndef TC_RSA_SMALL
 #define TC_RSA_SMALL TC_PROFILE_VALUE(0, 1, 0, 0)
 #endif
@@ -380,6 +386,8 @@
 #define TC_RSA_ENABLE_4096 TC_PROFILE_VALUE(1, 1, 1, 1)
 #endif
 #if (TC_ENABLE_RSA != 0 && TC_ENABLE_RSA != 1) || (TC_RSA_SMALL != 0 && TC_RSA_SMALL != 1) ||      \
+    (TC_RSA_ENABLE_KEYGEN != 0 && TC_RSA_ENABLE_KEYGEN != 1) ||                                    \
+    (TC_RSA_ENABLE_USE != 0 && TC_RSA_ENABLE_USE != 1) ||                                          \
     (TC_RSA_ENABLE_1024 != 0 && TC_RSA_ENABLE_1024 != 1) ||                                        \
     (TC_RSA_ENABLE_2048 != 0 && TC_RSA_ENABLE_2048 != 1) ||                                        \
     (TC_RSA_ENABLE_3072 != 0 && TC_RSA_ENABLE_3072 != 1) ||                                        \
@@ -389,6 +397,9 @@
 #if TC_ENABLE_RSA &&                                                                               \
     !(TC_RSA_ENABLE_1024 || TC_RSA_ENABLE_2048 || TC_RSA_ENABLE_3072 || TC_RSA_ENABLE_4096)
 #error "RSA requires at least one enabled modulus size"
+#endif
+#if TC_ENABLE_RSA && !TC_RSA_ENABLE_KEYGEN && !TC_RSA_ENABLE_USE
+#error "RSA requires key generation or key use"
 #endif
 /* RSA limb width:
  *   TC_RSA_WORD_MODE_AUTO - byte limbs with TC_RSA_SMALL or on AVR, else 32-bit (default)
@@ -419,6 +430,12 @@
 #ifndef TC_ENABLE_EC
 #define TC_ENABLE_EC TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_EC_ENABLE_KEYGEN
+#define TC_EC_ENABLE_KEYGEN TC_ENABLE_EC
+#endif
+#ifndef TC_EC_ENABLE_USE
+#define TC_EC_ENABLE_USE TC_ENABLE_EC
+#endif
 #ifndef TC_EC_ENABLE_P256
 #define TC_EC_ENABLE_P256 TC_PROFILE_VALUE(1, 1, 1, 1)
 #endif
@@ -432,6 +449,8 @@
 #define TC_EC_SMALL TC_PROFILE_VALUE(0, 1, 0, 0)
 #endif
 #if (TC_ENABLE_EC != 0 && TC_ENABLE_EC != 1) ||                                                    \
+    (TC_EC_ENABLE_KEYGEN != 0 && TC_EC_ENABLE_KEYGEN != 1) ||                                      \
+    (TC_EC_ENABLE_USE != 0 && TC_EC_ENABLE_USE != 1) ||                                            \
     (TC_EC_ENABLE_P192 != 0 && TC_EC_ENABLE_P192 != 1) ||                                          \
     (TC_EC_ENABLE_P256 != 0 && TC_EC_ENABLE_P256 != 1) ||                                          \
     (TC_EC_ENABLE_P384 != 0 && TC_EC_ENABLE_P384 != 1) || (TC_EC_SMALL != 0 && TC_EC_SMALL != 1)
@@ -439,6 +458,9 @@
 #endif
 #if TC_ENABLE_EC && !TC_EC_ENABLE_P192 && !TC_EC_ENABLE_P256 && !TC_EC_ENABLE_P384
 #error "EC requires at least one curve"
+#endif
+#if TC_ENABLE_EC && !TC_EC_ENABLE_KEYGEN && !TC_EC_ENABLE_USE
+#error "EC requires key generation or key use"
 #endif
 /* EC limb width:
  *   TC_EC_WORD_MODE_AUTO - byte limbs with TC_EC_SMALL or on AVR, else 32-bit (default)
@@ -859,6 +881,9 @@
 #if !TC_ENABLE_AES || !TC_AES_ENABLE_DYNAMIC || !TC_ENABLE_SHA256 || !TC_ENABLE_SSKDF ||           \
     !TC_ENABLE_EC
 #error "PIV SM requires dynamic AES, SHA-256, single-step KDF, and EC"
+#endif
+#if !TC_EC_ENABLE_USE
+#error "PIV SM requires EC key use"
 #endif
 #if !TC_PIV_SM_ENABLE_CS2 && !TC_PIV_SM_ENABLE_CS7
 #error "PIV SM requires at least one cipher suite"

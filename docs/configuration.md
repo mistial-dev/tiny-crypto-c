@@ -69,11 +69,15 @@ dependency that `config.h` requires.
 | `TINY_CRYPTO_ENABLE_DES`         | OFF     | OFF   | OFF  | ON      | DES, with TDEA and the DES modes below                             |
 | `TINY_CRYPTO_DES_ENABLE_TDES`    | ON      | ON    | ON   | ON      | Two- and three-key TDEA                                            |
 | `TINY_CRYPTO_ENABLE_EC`          | OFF     | OFF   | OFF  | ON      | ECDH, ECDSA and key generation on the enabled curves               |
+| `TINY_CRYPTO_EC_ENABLE_KEYGEN`   | EC      | EC    | EC   | EC      | Randomized EC key pair generation                                  |
+| `TINY_CRYPTO_EC_ENABLE_USE`      | EC      | EC    | EC   | EC      | Public-key derivation, validation, ECDH and ECDSA                  |
 | `TINY_CRYPTO_EC_ENABLE_P192`     | OFF     | OFF   | OFF  | OFF     | P-192                                                              |
 | `TINY_CRYPTO_EC_ENABLE_P256`     | ON      | ON    | ON   | ON      | P-256                                                              |
 | `TINY_CRYPTO_EC_ENABLE_P384`     | ON      | ON    | ON   | ON      | P-384                                                              |
 | `TINY_CRYPTO_EC_SMALL`           | OFF     | ON    | OFF  | OFF     | Byte limbs for EC arithmetic (always used on AVR)                  |
 | `TINY_CRYPTO_ENABLE_RSA`         | OFF     | OFF   | OFF  | ON      | RSA verification, signing, OAEP, key validation and key generation |
+| `TINY_CRYPTO_RSA_ENABLE_KEYGEN`  | RSA     | RSA   | RSA  | RSA     | Incremental RSA key generation                                     |
+| `TINY_CRYPTO_RSA_ENABLE_USE`     | RSA     | RSA   | RSA  | RSA     | RSA key operations, validation and padding                         |
 | `TINY_CRYPTO_RSA_ENABLE_1024`    | OFF     | OFF   | OFF  | OFF     | RSA-1024 keys, requires an explicit override                       |
 | `TINY_CRYPTO_RSA_ENABLE_2048`    | ON      | ON    | ON   | ON      | RSA-2048                                                           |
 | `TINY_CRYPTO_RSA_ENABLE_3072`    | ON      | ON    | ON   | ON      | RSA-3072                                                           |

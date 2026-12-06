@@ -128,7 +128,7 @@ def wrappers_compile(compiler, directory):
     return compiled.stderr if compiled.returncode else None
 
 
-def build(arguments, target, values, directory):
+def build(arguments, target, values, directory, required=(), excluded=()):
     if directory.exists():
         shutil.rmtree(directory)
     options = [feature_registry.cmake_definition(macro, str(value))
@@ -148,6 +148,9 @@ def build(arguments, target, values, directory):
     if len(archives) != 1:
         return "%s: expected one archive, found %s" % (target, archives)
     defined, undefined = library_symbols(arguments.nm, archives[0])
+    unexpected = sorted((set(required) - defined) | (set(excluded) & defined))
+    if unexpected:
+        return "%s: unexpected key operation symbols: %s" % (target, ", ".join(unexpected))
     missing = sorted(undefined - defined)
     if missing:
         return "%s: archive references undefined %s" % (target, ", ".join(missing))
@@ -163,6 +166,25 @@ def build(arguments, target, values, directory):
             return "%s: C++ wrappers do not compile\n%s" % (target, failure)
     shutil.rmtree(directory)
     return None
+
+
+def key_operation_builds(macros, directory):
+    """Build the complementary modes that the minimal-feature probe cannot select together."""
+    for family, size, generation, use in (
+        ("EC", "P256", ("TC_EC_generate_key_pair",),
+         ("TC_EC_public_key", "TC_EC_validate_public_key", "TC_ECDH", "TC_ECDSA_verify_digest",
+          "TC_ECDSA_sign_digest", "TC_ECDSA_sign_digest_external_random")),
+        ("RSA", "2048", ("TC_RSA_keygen_init", "TC_RSA_keygen_step", "TC_RSA_keygen_clear"),
+         ("TC_RSA_raw_public", "TC_RSA_raw_private", "TC_RSA_verify_v15_digest",
+          "TC_RSA_verify_pss_digest", "TC_RSA_sign_v15_digest", "TC_RSA_sign_pss_digest",
+          "TC_RSA_encrypt_oaep", "TC_RSA_decrypt_oaep", "TC_RSA_validate_private_key")),
+    ):
+        for mode, required, excluded in (("KEYGEN", generation, use), ("USE", use, generation)):
+            macro = f"TC_{family}_ENABLE_{mode}"
+            values = dict.fromkeys(macros, 0)
+            for enabled in (f"TC_ENABLE_{family}", f"TC_{family}_ENABLE_{size}", macro):
+                values[enabled] = 1
+            yield macro, values, directory / macro, required, excluded
 
 
 def main():
@@ -187,6 +209,8 @@ def main():
             for target, values in zip(targets, selections)]
     if core:
         jobs.append(("core", {macro: 0 for macro in macros}, arguments.binary_dir / "core"))
+    if not arguments.feature:
+        jobs.extend(key_operation_builds(macros, arguments.binary_dir))
     with ThreadPoolExecutor(max_workers=2) as pool:
         failures = [failure for failure in
                     pool.map(lambda job: build(arguments, *job), jobs) if failure]
