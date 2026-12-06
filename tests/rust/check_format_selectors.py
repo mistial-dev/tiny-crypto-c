@@ -60,6 +60,12 @@ PIV = {
     "piv-object-key-history": {"TC_PIV_key_history_read"},
     "piv-object-bit-group": {"TC_PIV_bit_group_read"},
     "piv-object-pairing-code": {"TC_PIV_pairing_code_read"},
+    "piv-object-certificate-slot-read": {"TC_PIV_certificate_read"},
+    "piv-object-certificate-sm-signer-read": {"TC_PIV_certificate_read"},
+    "twic-object-certificate-read": {"TC_PIV_certificate_read"},
+    "piv-object-certificate-slot-decode": {"TC_PIV_certificate_decode"},
+    "piv-object-certificate-sm-signer-decode": {"TC_PIV_certificate_decode"},
+    "twic-object-certificate-decode": {"TC_PIV_certificate_decode"},
     "piv-object-discovery": {"TC_PIV_discovery_read"},
     "twic-object-discovery": {"TC_PIV_discovery_read"},
     "piv-object-discovery-pin-reference": {"TC_PIV_discovery_pin_reference"},
@@ -206,7 +212,7 @@ def main():
             )
             if selector in {
                 "piv-get-data", "piv-object-bit-group", "twic-ccl-snapshot",
-                "x509-signature-certificate",
+                "piv-object-certificate-sm-signer-decode", "x509-signature-certificate",
             }:
                 subprocess.run(
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
@@ -233,7 +239,8 @@ def main():
             if card_object:
                 providers = {
                     "tc_piv_container_contents", "tc_credential_hex_digit", "tc_tlv_read_definite",
-                    "tc_tlv_reader_init", "tc_tlv_walk", "tc_twic_aid_known",
+                    "tc_tlv_reader_init", "tc_tlv_walk", "tc_twic_aid_known", "tc_gzip_decode",
+                    "tc_crc32_update",
                 }
                 required = set()
                 if selector != "piv-object-discovery-pin-reference":
@@ -246,6 +253,8 @@ def main():
                         required.add("tc_piv_container_contents")
                     if selector == "piv-object-key-history":
                         required.add("tc_credential_hex_digit")
+                if "certificate-" in selector and selector.endswith("-decode"):
+                    required.update(("tc_gzip_decode", "tc_crc32_update"))
                 assert_symbols(selector, symbols & providers, required)
             if family == "x509_native":
                 engine = {"tc_pki_signature_oid_classify"}

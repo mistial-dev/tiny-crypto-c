@@ -8,7 +8,8 @@
 /* Typed readers keep their framing providers when the generic API is off. */
 #define TC_TLV_NEEDS_CURSOR                                                                        \
   (TC_TLV_CURSOR_PROFILES || TC_ENABLE_DER || TC_ENABLE_PIV_COMMAND || TC_ENABLE_PIV_CHUID ||      \
-   TC_ENABLE_PIV_OBJECTS || TC_PIV_NEEDS_CARD_OBJECTS || TC_ENABLE_TWIC_TPK)
+   TC_ENABLE_PIV_OBJECTS || TC_PIV_NEEDS_CARD_OBJECTS || TC_PIV_NEEDS_CERTIFICATE_READ ||          \
+   TC_ENABLE_TWIC_TPK)
 #define TC_TLV_NEEDS_WALK                                                                          \
   (TC_TLV_WALK_PROFILES || TC_X509_NEEDS_GENERAL_READER || TC_ENABLE_EAC_CVC ||                    \
    TC_ENABLE_PIV_COMMAND || TC_ENABLE_TRUST_ANCHOR_FORMAT || TC_ENABLE_LDS ||                      \

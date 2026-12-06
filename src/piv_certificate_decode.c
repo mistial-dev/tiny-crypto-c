@@ -3,10 +3,10 @@
 /* Certificate container decoding to DER. */
 #include <tiny_crypto/piv_certificate.h>
 #include "tlv_internal.h"
-#if TC_ENABLE_PIV_OBJECTS && TC_ENABLE_GZIP
-#include "piv_object_rules_internal.h"
+#if TC_PIV_NEEDS_CERTIFICATE_DECODE
+#include "inflate_internal.h"
 #include "internal.h"
-#include "pki_internal.h"
+#include "piv_certificate_internal.h"
 
 static TC_TLV_result gzip_result(TC_GZIP_result result)
 {
@@ -32,17 +32,18 @@ static TC_TLV_result decode(TC_bytes container, TC_PIV_certificate_profile profi
 {
   TC_PIV_certificate parsed;
   TC_TLV_result result =
-      TC_PIV_certificate_read(container, profile, max_certificate_bytes, &parsed);
+      tc_piv_certificate_read(container, profile, max_certificate_bytes, &parsed);
   if (result != TC_TLV_OK)
     return result;
   if (parsed.compression == TC_PIV_CERTIFICATE_GZIP) {
-    size_t length = 0;
+    tc_inflate_output decoded = {der, 0};
     /* SP 800-73-5 Part 1 Appendix A: CertInfo 01 marks GZIP compression
      * (RFC 1952). */
-    result = gzip_result(TC_GZIP_decode(parsed.certificate, gzip, work, der, &length));
+    result = gzip_result(tc_gzip_decode(parsed.certificate, gzip, &decoded, work));
+    TC_secure_zero(gzip, sizeof *gzip);
     if (result != TC_TLV_OK)
       return result;
-    parsed.certificate = (TC_bytes){der.data, length};
+    parsed.certificate = (TC_bytes){der.data, decoded.length};
   }
   if (!der_sequence(parsed.certificate))
     return TC_TLV_INVALID;
@@ -50,7 +51,7 @@ static TC_TLV_result decode(TC_bytes container, TC_PIV_certificate_profile profi
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_PIV_certificate_decode(TC_bytes container, TC_PIV_certificate_profile profile,
+static TC_TLV_result certificate_decode(TC_bytes container, TC_PIV_certificate_profile profile,
                                         size_t max_certificate_bytes, TC_GZIP_workspace* gzip,
                                         size_t* work, TC_buffer der, TC_PIV_certificate* out)
 {
@@ -79,4 +80,22 @@ TC_TLV_result TC_PIV_certificate_decode(TC_bytes container, TC_PIV_certificate_p
     TC_secure_zero(der.data, der.capacity);
   return result;
 }
+
+#if TC_PIV_EXPOSE_CERTIFICATE_DECODE
+TC_TLV_result TC_PIV_certificate_decode(TC_bytes container, TC_PIV_certificate_profile profile,
+                                        size_t max_certificate_bytes, TC_GZIP_workspace* gzip,
+                                        size_t* work, TC_buffer der, TC_PIV_certificate* out)
+{
+  return certificate_decode(container, profile, max_certificate_bytes, gzip, work, der, out);
+}
+#endif
+
+#if TC_ENABLE_PIV_CARD_CHECK
+TC_TLV_result tc_piv_certificate_decode(TC_bytes container, TC_PIV_certificate_profile profile,
+                                        size_t max_certificate_bytes, TC_GZIP_workspace* gzip,
+                                        size_t* work, TC_buffer der, TC_PIV_certificate* out)
+{
+  return certificate_decode(container, profile, max_certificate_bytes, gzip, work, der, out);
+}
+#endif
 #endif

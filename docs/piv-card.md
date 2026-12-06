@@ -161,7 +161,8 @@ output only on `TC_TLV_OK`.
 - The pairing code is PIN-gated secret material (Part 1 Table 2). Wipe the response buffer it
   borrows when done.
 - `TC_PIV_certificate_decode` returns one DER certificate, borrowed from the container or, for
-  GZIP (CertInfo `01`, needs `TINY_CRYPTO_ENABLE_GZIP`), decoded into `der`. Every failure after
+  GZIP (CertInfo `01`), decoded into `der`. Enable `TINY_CRYPTO_ENABLE_GZIP` or the private
+  `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_GZIP` engine. Every failure after
   the argument checks wipes `der`.
 
 Rust applications can select `piv-object-ccc`, `piv-object-key-history`,
@@ -188,6 +189,22 @@ The reader supplies the original encoded segments for CMS verification. It
 also preserves a legacy Authentication Key Map when the object includes one.
 In CMake, enable `TINY_CRYPTO_ENABLE_PIV_CHUID` with the
 `TINY_CRYPTO_PIV_CHUID_ENABLE_*` profile switches you need.
+
+The Rust readers in `piv::objects::certificate` borrow the encoded certificate and any
+intermediate CVC or MSCUID fields. Use `piv-object-certificate-slot-read`,
+`piv-object-certificate-sm-signer-read`, or `twic-object-certificate-read` for the
+application that returned the data. The TWIC selector is for the TWIC application.
+Use the PIV slot selector for a certificate from a TWIC card's PIV application.
+
+Replace `-read` with `-decode` for a decoder that checks DER framing and handles
+GZIP. Supply a `gzip::Workspace`, work budget, and buffer for the decoded certificate.
+A plain certificate borrows the input, while a compressed certificate borrows the
+output. Intermediate CVC and MSCUID fields always borrow the input. Parse and verify
+the DER certificate before trusting its contents. In CMake, set
+`TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_READ` or `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_DECODE`
+with `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_SLOT`,
+`TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_SM_SIGNER`, or
+`TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_TWIC`.
 
 ```c
 #include <tiny_crypto/piv_card_objects.h>

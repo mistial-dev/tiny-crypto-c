@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
 #if TC_ENABLE_TLV && (TC_ENABLE_PIV_CHUID || TC_ENABLE_PIV_OBJECTS || TC_ENABLE_PIV_COMMAND ||     \
-                      TC_PIV_NEEDS_OBJECT_CONTAINER)
+                      TC_PIV_NEEDS_OBJECT_CONTAINER || TC_PIV_NEEDS_CERTIFICATE_READ)
 #include "piv_container_internal.h"
 #include "tlv_internal.h"
 

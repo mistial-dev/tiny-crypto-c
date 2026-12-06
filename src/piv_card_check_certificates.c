@@ -9,6 +9,7 @@
 #include "pki_internal.h"
 #include "internal.h"
 #include "piv_card_check_internal.h"
+#include "piv_certificate_internal.h"
 #include "piv_identifiers_internal.h"
 #include "twic_card_check_internal.h"
 #include "twic_profile_internal.h"
@@ -256,7 +257,7 @@ TC_TLV_result tc_piv_check_certificate_decode(tc_piv_check_run* run, const TC_PI
   const TC_buffer der = {storage->data ? storage->data + run->certificate_used : NULL,
                          storage->capacity - run->certificate_used};
   TC_TLV_result status =
-      TC_PIV_certificate_decode(object->encoded, profile, context->options->parsing.max_input,
+      tc_piv_certificate_decode(object->encoded, profile, context->options->parsing.max_input,
                                 &run->workspace->scratch.gzip, run->work, der, container);
   if (status != TC_TLV_OK)
     return status;

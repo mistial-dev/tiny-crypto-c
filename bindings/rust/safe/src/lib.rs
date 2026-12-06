@@ -122,6 +122,7 @@ fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u
     tc_rsa_encrypt_oaep,
     tc_rsa_decrypt_oaep,
     tc_capability = "gzip-decode",
+    tc_piv_certificate_decode,
     tc_capability = "apdu-command",
     tc_capability = "apdu-channel",
     tc_piv_link,
@@ -264,7 +265,7 @@ pub mod drbg;
 pub mod ec;
 #[cfg(any(tc_has_execution, tc_drbg))]
 mod execution;
-#[cfg(tc_capability = "gzip-decode")]
+#[cfg(any(tc_capability = "gzip-decode", tc_piv_certificate_decode))]
 pub mod gzip;
 #[cfg(tc_lds)]
 pub mod lds;

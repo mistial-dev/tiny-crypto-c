@@ -274,7 +274,17 @@ fn main() {
     .any(enabled);
     let discovery = enabled("piv-object-discovery") || enabled("twic-object-discovery");
     let discovery_pin = enabled("piv-object-discovery-pin-reference");
-    let piv_object_reads = piv_simple_objects || piv_chuid || discovery;
+    let certificate_operations = capabilities.clone().filter(|name| {
+        name.starts_with("piv-object-certificate-") || name.starts_with("twic-object-certificate-")
+    });
+    let certificate_read = certificate_operations
+        .clone()
+        .any(|name| name.ends_with("-read"));
+    let certificate_decode = certificate_operations
+        .clone()
+        .any(|name| name.ends_with("-decode"));
+    let piv_object_reads =
+        piv_simple_objects || piv_chuid || discovery || certificate_read || certificate_decode;
     let piv_objects = piv_object_reads || discovery_pin;
     for (condition, active) in [
         (
@@ -294,6 +304,8 @@ fn main() {
         ("tc_piv_chuid_signature", piv_chuid_signature),
         ("tc_piv_discovery", discovery),
         ("tc_piv_discovery_pin", discovery_pin),
+        ("tc_piv_certificate_read", certificate_read),
+        ("tc_piv_certificate_decode", certificate_decode),
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
         if active {

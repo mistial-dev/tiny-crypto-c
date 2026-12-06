@@ -4,14 +4,15 @@
  * intermediate CVC and MSCUID, with optional GZIP compression, and a decoder
  * that returns the DER certificate.
  * Standards: SP 800-73-5 Part 1, RFC 1952.
- * Configuration: TC_ENABLE_PIV_OBJECTS. The decoder also needs
- * TC_ENABLE_GZIP.
+ * Configuration: TC_PIV_ENABLE_CERTIFICATE_READ or
+ * TC_PIV_ENABLE_CERTIFICATE_DECODE. The decoder needs TC_ENABLE_GZIP or
+ * TC_PIV_ENABLE_CERTIFICATE_GZIP.
  * Limitations: the MSCUID lies outside the signed certificate.
  * Contracts: docs/api.md. */
 #ifndef TINY_CRYPTO_PIV_CERTIFICATE_H_
 #define TINY_CRYPTO_PIV_CERTIFICATE_H_
 #include <tiny_crypto/tlv.h>
-#if TC_ENABLE_GZIP
+#if TC_GZIP_NEEDS_DECODER
 #include <tiny_crypto/gzip.h>
 #endif
 #ifdef __cplusplus
@@ -19,7 +20,7 @@ extern "C" {
 #endif
 typedef enum {
   TC_PIV_CERTIFICATE_SLOT,
-  TC_PIV_CERTIFICATE_TWIC, /* requires TC_ENABLE_TWIC */
+  TC_PIV_CERTIFICATE_TWIC,
   TC_PIV_CERTIFICATE_SM_SIGNER
 } TC_PIV_certificate_profile;
 typedef enum { TC_PIV_CERTIFICATE_PLAIN, TC_PIV_CERTIFICATE_GZIP } TC_PIV_certificate_compression;
@@ -34,8 +35,8 @@ typedef struct {
  * 16-18 and 21-40. Their footnotes allow larger certificates. */
 #define TC_PIV_CERTIFICATE_RECOMMENDED_BYTES 1856
 
-#if TC_ENABLE_PIV_OBJECTS
-/* Read a complete tag-53 certificate container. Requires X.509 support.
+#if TC_PIV_ENABLE_CERTIFICATE_READ
+/* Read a complete tag-53 certificate container.
  * Field order follows SP 800-73-5 Part 1:
  * - SLOT: 70, 71, optional MSCUID (72, 1..38 bytes), empty FE. SP 800-73-4
  *   Part 1 Tables 10, 15-17 and 20-39 deprecated MSCUID. SP 800-73-5 Tables
@@ -60,7 +61,7 @@ TC_TLV_result TC_PIV_certificate_read(TC_bytes input, TC_PIV_certificate_profile
                                       size_t max_certificate_bytes, TC_PIV_certificate* out);
 #endif
 
-#if TC_ENABLE_PIV_OBJECTS && TC_ENABLE_GZIP
+#if TC_PIV_EXPOSE_CERTIFICATE_DECODE
 /* Read a certificate container with TC_PIV_certificate_read and return the
  * DER certificate in out->certificate. A PLAIN certificate borrows container
  * and leaves der unused. A GZIP certificate (CertInfo 71 01 01) is decoded

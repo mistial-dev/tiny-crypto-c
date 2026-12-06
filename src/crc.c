@@ -4,7 +4,7 @@
 #include "internal.h"
 #include <tiny_crypto/crc.h>
 
-#if TC_ENABLE_GZIP || TC_CRC_ENABLE_32
+#if TC_GZIP_NEEDS_DECODER || TC_CRC_ENABLE_32
 #if TC_RESOURCE_PROFILE != TC_RESOURCE_MICRO
 /* 4-bit nibble table (64 B .rodata) for reflected CRC-32 (0xedb88320). */
 static const uint32_t crc32_nibble[16] = {

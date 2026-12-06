@@ -13,6 +13,9 @@ use core::mem::MaybeUninit;
 #[cfg(tc_piv_object_reads)]
 use tiny_crypto_c_sys as ffi;
 
+#[cfg(any(tc_piv_certificate_read, tc_piv_certificate_decode))]
+pub mod certificate;
+
 #[cfg(any(tc_piv_discovery, tc_piv_discovery_pin))]
 mod discovery;
 #[cfg(any(tc_piv_discovery, tc_piv_discovery_pin))]

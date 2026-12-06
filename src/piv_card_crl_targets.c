@@ -9,6 +9,7 @@
 #include "pki_internal.h"
 #include "internal.h"
 #include "piv_card_check_internal.h"
+#include "piv_certificate_internal.h"
 #include "twic_card_check_internal.h"
 #include "tlv_internal.h"
 #include <tiny_crypto/cms.h>
@@ -106,7 +107,7 @@ static void container_add(target_list* list, const TC_PIV_object* object,
                          storage->capacity - list->certificate_used};
   TC_PIV_certificate container;
   if (!read_ok(list,
-               TC_PIV_certificate_decode(object->encoded, profile, list->limits->max_input,
+               tc_piv_certificate_decode(object->encoded, profile, list->limits->max_input,
                                          &list->workspace->gzip, list->work, der, &container)))
     return;
   if (container.certificate.data == der.data)

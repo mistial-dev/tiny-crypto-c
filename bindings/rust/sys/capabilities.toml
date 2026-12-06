@@ -413,6 +413,30 @@ switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_BIT_GROUP"]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_PAIRING_CODE"]
 
+[capabilities.piv-object-certificate-slot-read]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_CERTIFICATE_READ", "TC_PIV_ENABLE_CERTIFICATE_SLOT"]
+
+[capabilities.piv-object-certificate-sm-signer-read]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_CERTIFICATE_READ", "TC_PIV_ENABLE_CERTIFICATE_SM_SIGNER"]
+
+[capabilities.twic-object-certificate-read]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_CERTIFICATE_READ", "TC_PIV_ENABLE_CERTIFICATE_TWIC"]
+
+[capabilities.piv-object-certificate-slot-decode]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_CERTIFICATE_DECODE", "TC_PIV_ENABLE_CERTIFICATE_GZIP", "TC_PIV_ENABLE_CERTIFICATE_SLOT"]
+
+[capabilities.piv-object-certificate-sm-signer-decode]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_CERTIFICATE_DECODE", "TC_PIV_ENABLE_CERTIFICATE_GZIP", "TC_PIV_ENABLE_CERTIFICATE_SM_SIGNER"]
+
+[capabilities.twic-object-certificate-decode]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_CERTIFICATE_DECODE", "TC_PIV_ENABLE_CERTIFICATE_GZIP", "TC_PIV_ENABLE_CERTIFICATE_TWIC"]
+
 [capabilities.piv-object-discovery]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_DISCOVERY"]

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#[cfg(any(tc_piv_simple_objects, tc_piv_chuid, tc_piv_discovery))]
 use tiny_crypto_rust::Error;
 
 fn vector(relative: &str) -> Vec<u8> {
@@ -8,6 +9,10 @@ fn vector(relative: &str) -> Vec<u8> {
     let path = std::path::PathBuf::from(root).join(relative);
     std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
+
+#[cfg(any(tc_piv_certificate_read, tc_piv_certificate_decode))]
+#[path = "piv_certificate.rs"]
+mod certificate;
 
 #[cfg(tc_capability = "piv-object-discovery")]
 #[test]

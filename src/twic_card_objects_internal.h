@@ -20,8 +20,7 @@ int tc_twic_discovery_accept(TC_bytes aid, uint8_t policy, uint8_t preference);
  * lines, no FE, and at most 200 content bytes. */
 extern const tc_piv_printed_rules tc_twic_printed_rules;
 
-/* TWIC facial images and certificate containers (sections 4.7.1, 4.7.4). */
+/* TWIC facial images (section 4.7.4). */
 extern const tc_piv_face_rules tc_twic_face_rules;
-extern const tc_piv_certificate_rules tc_twic_certificate_rules;
 #endif
 #endif
