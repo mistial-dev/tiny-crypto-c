@@ -21,6 +21,7 @@ declarations with libclang. Defaults select no algorithms. The following feature
 | `mac::hmac`                       | `hmac-sha256-generate`, `hmac-sha384-verify` and the other digest and direction pairs                                   |
 | `mac::cmac`                       | `aes128-cmac-generate`, `aes256-cmac-verify` and the other width and direction pairs                                    |
 | `keywrap`                         | Width-prefixed selectors such as `aes128-kw-wrap` and `aes256-kwp-unwrap`                                               |
+| `kdf::an10922`                    | `an10922-aes128`, `an10922-tdea2`, and `an10922-tdea3`                                                                  |
 | `kdf::sskdf`                      | `sskdf-sha1`, `sskdf-sha224`, `sskdf-sha256`, `sskdf-sha384`, `sskdf-sha512`                                            |
 | `kdf::hkdf`                       | `hkdf-sha256-extract`, `hkdf-sha256-expand`, `hkdf-sha256-derive` and the corresponding selectors for the other digests |
 | `hash`                            | `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `md5`                                                                   |
@@ -54,6 +55,10 @@ For the SHA-based one-step KDF, select the digest required by the protocol.
 Pass the shared secret, encoded `FixedInfo`, and an output slice sized for
 the derived key. Use `derive_parts_into` when the encoded context already
 lives in multiple buffers.
+
+Use `kdf::an10922` to derive an AES-128 or TDEA card key from the master key
+and the card application's diversification bytes. The Rust type fixes the
+size of both keys. TDEA preserves the master key version.
 
 GCM seal and open are separate features for each AES width. For example,
 `aes128-gcm-seal` and `aes256-gcm-open` enable AES-128 encryption and

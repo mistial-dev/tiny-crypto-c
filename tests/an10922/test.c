@@ -10,9 +10,6 @@
 #include "test_util.h"
 #include <string.h>
 
-#define AN10922_HAVE_AES (TC_ENABLE_AES && TC_AES_ENABLE_CMAC && TC_AES_KEY_BITS == 128)
-#define AN10922_HAVE_TDEA (TC_ENABLE_DES && TC_DES_ENABLE_CMAC && TC_DES_ENABLE_TDES)
-
 /* Master key and diversification inputs of the AN10922 examples. */
 static const uint8_t master16[16] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
                                      0x88, 0x99, 0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 0xFF};
@@ -25,15 +22,21 @@ static const uint8_t input_2k[15] = {0x04, 0x78, 0x2E, 0x21, 0x80, 0x1D, 0x80, 0
                                      0x42, 0xF5, 0x4E, 0x58, 0x50, 0x20, 0x41};
 static const uint8_t input_3k[13] = {0x04, 0x78, 0x2E, 0x21, 0x80, 0x1D, 0x80,
                                      0x30, 0x42, 0xF5, 0x4E, 0x58, 0x50};
+#if TC_AN10922_HAVE_AES
 static const uint8_t expected_aes[16] = {0xA8, 0xDD, 0x63, 0xA3, 0xB8, 0x9D, 0x54, 0xB3,
                                          0x7C, 0xA8, 0x02, 0x47, 0x3F, 0xDA, 0x91, 0x75};
+#endif
+#if TC_AN10922_HAVE_TDEA2
 static const uint8_t expected_2k[16] = {0x16, 0xF9, 0x58, 0x7D, 0x9E, 0x89, 0x10, 0xC9,
                                         0x6B, 0x96, 0x48, 0xD0, 0x06, 0x10, 0x7D, 0xD7};
+#endif
+#if TC_AN10922_HAVE_TDEA3
 static const uint8_t expected_3k[24] = {0x2E, 0x0D, 0xD0, 0x37, 0x74, 0xD3, 0xFA, 0x9B,
                                         0x57, 0x05, 0xAB, 0x0B, 0xDA, 0x91, 0xCA, 0x0B,
                                         0x55, 0xB8, 0xE0, 0x7F, 0xCD, 0xBF, 0x10, 0xEC};
+#endif
 
-#if AN10922_HAVE_AES
+#if TC_AN10922_HAVE_AES
 TC_TEST(aes128_example)
 {
   uint8_t key[TC_AN10922_AES128_KEYLEN];
@@ -45,6 +48,9 @@ TC_TEST(aes128_example)
   return MUNIT_OK;
 }
 
+#endif
+
+#if TC_AN10922_HAVE_AES && (TC_AES_CMAC_GENERATE_MASK & 1)
 /* With 16 to 31 input bytes the AN10922 padding equals SP 800-38B padding,
  * so the derived key is CMAC over 0x01 || input. */
 TC_TEST(aes128_cmac_identity)
@@ -70,23 +76,30 @@ TC_TEST(aes128_cmac_identity)
 }
 #endif
 
-#if AN10922_HAVE_TDEA
+#if TC_AN10922_HAVE_TDEA
 TC_TEST(tdea_examples)
 {
   uint8_t key[TC_AN10922_TDEA_3KEY_KEYLEN];
+#if TC_AN10922_HAVE_TDEA2
   munit_assert_int(TC_AN10922_diversify(TC_AN10922_TDEA_2KEY, (TC_bytes){master16, sizeof master16},
                                         (TC_bytes){input_2k, sizeof input_2k},
                                         (TC_buffer){key, TC_AN10922_TDEA_2KEY_KEYLEN}),
                    ==, TC_OK);
   munit_assert_memory_equal(TC_AN10922_TDEA_2KEY_KEYLEN, key, expected_2k);
+#endif
+#if TC_AN10922_HAVE_TDEA3
   munit_assert_int(TC_AN10922_diversify(TC_AN10922_TDEA_3KEY, (TC_bytes){master24, sizeof master24},
                                         (TC_bytes){input_3k, sizeof input_3k},
                                         (TC_buffer){key, TC_AN10922_TDEA_3KEY_KEYLEN}),
                    ==, TC_OK);
   munit_assert_memory_equal(TC_AN10922_TDEA_3KEY_KEYLEN, key, expected_3k);
+#endif
   return MUNIT_OK;
 }
 
+#endif
+
+#if TC_AN10922_HAVE_TDEA && TC_DES_ENABLE_CMAC
 /* With 8 to 15 input bytes each part is CMAC over its constant || input,
  * apart from the parity bits of the first part. */
 TC_TEST(tdea_cmac_identity)
@@ -101,6 +114,8 @@ TC_TEST(tdea_cmac_identity)
   memcpy(message + 1, input, sizeof input);
   for (length = 8; length <= TC_AN10922_TDEA_INPUT_MAX; ++length) {
     for (part = 0; part < 2; ++part) {
+      if ((part == 0 && !TC_AN10922_HAVE_TDEA2) || (part == 1 && !TC_AN10922_HAVE_TDEA3))
+        continue;
       const size_t parts = part + 2;
       const uint8_t* master = parts == 2 ? master16 : master24;
       munit_assert_int(
@@ -128,6 +143,9 @@ TC_TEST(tdea_cmac_identity)
   return MUNIT_OK;
 }
 
+#endif
+
+#if TC_AN10922_HAVE_TDEA2
 /* Flipping master key parity bits leaves the cipher alone and moves only the
  * parity bits of the first derived block. */
 TC_TEST(tdea_parity)
@@ -208,7 +226,7 @@ TC_TEST(arguments)
   munit_assert_memory_equal(16, inside, master16);
   munit_assert_memory_equal(15, inside + 16, input_2k);
 
-#if AN10922_HAVE_AES
+#if TC_AN10922_HAVE_AES
   munit_assert_int(
       TC_AN10922_diversify(TC_AN10922_AES128, master, (TC_bytes){input_aes, sizeof input_aes}, out),
       ==, TC_OK);
@@ -221,12 +239,23 @@ TC_TEST(arguments)
       ==, TC_ERROR);
   munit_assert_memory_equal(sizeof key, key, sentinel);
 #endif
-#if AN10922_HAVE_TDEA
+#if TC_AN10922_HAVE_TDEA3
   munit_assert_int(TC_AN10922_diversify(TC_AN10922_TDEA_3KEY, (TC_bytes){master24, sizeof master24},
                                         (TC_bytes){input_3k, sizeof input_3k}, out),
                    ==, TC_OK);
   munit_assert_memory_equal(24, key, expected_3k);
   munit_assert_memory_equal(8, key + 24, sentinel + 24);
+  memcpy(key, sentinel, sizeof key);
+#else
+  munit_assert_int(TC_AN10922_diversify(TC_AN10922_TDEA_3KEY, (TC_bytes){master24, sizeof master24},
+                                        (TC_bytes){input_3k, sizeof input_3k}, out),
+                   ==, TC_ERROR);
+  munit_assert_memory_equal(sizeof key, key, sentinel);
+#endif
+#if TC_AN10922_HAVE_TDEA2
+  munit_assert_int(TC_AN10922_diversify(TC_AN10922_TDEA_2KEY, master, input, out), ==, TC_OK);
+  munit_assert_memory_equal(16, key, expected_2k);
+  munit_assert_memory_equal(16, key + 16, sentinel + 16);
 #else
   munit_assert_int(TC_AN10922_diversify(TC_AN10922_TDEA_2KEY, master, input, out), ==, TC_ERROR);
   munit_assert_memory_equal(sizeof key, key, sentinel);
@@ -237,13 +266,19 @@ TC_TEST(arguments)
 int main(int argc, char** argv)
 {
   static MunitTest tests[] = {
-#if AN10922_HAVE_AES
+#if TC_AN10922_HAVE_AES
       {"/aes128_example", aes128_example, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#endif
+#if TC_AN10922_HAVE_AES && (TC_AES_CMAC_GENERATE_MASK & 1)
       {"/aes128_cmac_identity", aes128_cmac_identity, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
-#if AN10922_HAVE_TDEA
+#if TC_AN10922_HAVE_TDEA
       {"/tdea_examples", tdea_examples, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#endif
+#if TC_AN10922_HAVE_TDEA && TC_DES_ENABLE_CMAC
       {"/tdea_cmac_identity", tdea_cmac_identity, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#endif
+#if TC_AN10922_HAVE_TDEA2
       {"/tdea_parity", tdea_parity, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
       {"/arguments", arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

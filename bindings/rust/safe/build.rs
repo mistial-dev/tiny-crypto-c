@@ -54,6 +54,10 @@ fn main() {
     if selected.split(',').any(|name| name.starts_with("sskdf-")) {
         println!("cargo:rustc-cfg=tc_sskdf");
     }
+    println!("cargo:rustc-check-cfg=cfg(tc_an10922)");
+    if selected.split(',').any(|name| name.starts_with("an10922-")) {
+        println!("cargo:rustc-cfg=tc_an10922");
+    }
     if !selected.is_empty() {
         println!("cargo:rustc-cfg=tc_has_capabilities");
         if selected.split(',').any(|name| !name.ends_with("-keygen")) {

@@ -156,6 +156,9 @@ sskdf-sha224 = ["tiny-crypto-c-sys/sskdf-sha224"]
 sskdf-sha256 = ["tiny-crypto-c-sys/sskdf-sha256"]
 sskdf-sha384 = ["tiny-crypto-c-sys/sskdf-sha384"]
 sskdf-sha512 = ["tiny-crypto-c-sys/sskdf-sha512"]
+an10922-aes128 = ["tiny-crypto-c-sys/an10922-aes128"]
+an10922-tdea2 = ["tiny-crypto-c-sys/an10922-tdea2"]
+an10922-tdea3 = ["tiny-crypto-c-sys/an10922-tdea3"]
 
 [dependencies]
 tiny-crypto-c-sys = { path = "../../..", version = "=0.1.0", default-features = false }

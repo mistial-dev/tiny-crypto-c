@@ -2541,3 +2541,115 @@ sskdf_vector!(
     "b9b469edaffd4807dbff8f1e585baa8080ed288fd3540fc5afe6d4878cbcbda200000400",
     "82a075b4944df73d4a14d851aa664c0f3fd43b543748a230d2ddebfb3f86c5e1fe0bbd15d8139d7600d27134eb131fe1ede3a446c2b8a065bfd9733f043d0402fd2cb8610856844ad0496fb6fae607e57ff642db519d379ee13b2e0d640c5f540cc3d4941f97a3af6b07ff1aab8bfe2208acc51bb86aebe7511018d01d5edcc4",
 );
+
+macro_rules! an10922_vector {
+    ($test:ident, $name:ident, $feature:literal, $master:literal, $input:literal, $expected:literal $(,)?) => {
+        #[cfg(tc_capability = $feature)]
+        #[test]
+        fn $test() {
+            use tiny_crypto_rust::{kdf::an10922::$name, Error};
+
+            let master = hex::<{ $name::KEY_BYTES }>($master);
+            let input = hex::<{ $input.len() / 2 }>($input);
+            let expected = hex::<{ $name::KEY_BYTES }>($expected);
+            let mut output = [0x5a; $name::KEY_BYTES];
+            $name::diversify_into(&master, &input, &mut output).unwrap();
+            assert_eq!(output, expected);
+            assert_eq!(
+                $name::diversify_into(&master, &[], &mut output),
+                Err(Error::Argument)
+            );
+            let too_long = [0; $name::MAX_INPUT_BYTES + 1];
+            assert_eq!(
+                $name::diversify_into(&master, &too_long, &mut output),
+                Err(Error::Argument)
+            );
+            assert_eq!(output, expected);
+        }
+    };
+}
+
+// AN10922 worked example, also checked by the C suite.
+an10922_vector!(
+    an10922_aes128,
+    Aes128,
+    "an10922-aes128",
+    "00112233445566778899aabbccddeeff",
+    "04782e21801d803042f54e585020416275",
+    "a8dd63a3b89d54b37ca802473fda9175",
+);
+
+// AN10922 worked example, also checked by the C suite.
+an10922_vector!(
+    an10922_tdea2,
+    Tdea2Key,
+    "an10922-tdea2",
+    "00112233445566778899aabbccddeeff",
+    "04782e21801d803042f54e58502041",
+    "16f9587d9e8910c96b9648d006107dd7",
+);
+
+// AN10922 worked example, also checked by the C suite.
+an10922_vector!(
+    an10922_tdea3,
+    Tdea3Key,
+    "an10922-tdea3",
+    "00112233445566778899aabbccddeeff0102030405060708",
+    "04782e21801d803042f54e5850",
+    "2e0dd03774d3fa9b5705ab0bda91ca0b55b8e07fcdbf10ec",
+);
+
+#[cfg(all(
+    tc_an10922,
+    not(all(
+        tc_capability = "an10922-aes128",
+        tc_capability = "an10922-tdea2",
+        tc_capability = "an10922-tdea3"
+    ))
+))]
+#[test]
+fn an10922_rejects_disabled_algorithms() {
+    use tiny_crypto_c_sys as sys;
+
+    let input = |value: &[u8]| sys::TC_bytes {
+        data: value.as_ptr(),
+        length: value.len(),
+    };
+    let mut key = [0xa5; 24];
+    for (enabled, algorithm, key_length) in [
+        (
+            cfg!(tc_capability = "an10922-aes128"),
+            sys::TC_AN10922_algorithm_TC_AN10922_AES128,
+            16,
+        ),
+        (
+            cfg!(tc_capability = "an10922-tdea2"),
+            sys::TC_AN10922_algorithm_TC_AN10922_TDEA_2KEY,
+            16,
+        ),
+        (
+            cfg!(tc_capability = "an10922-tdea3"),
+            sys::TC_AN10922_algorithm_TC_AN10922_TDEA_3KEY,
+            24,
+        ),
+    ] {
+        if !enabled {
+            let master = [0x42; 24];
+            let out = sys::TC_buffer {
+                data: key.as_mut_ptr(),
+                capacity: key.len(),
+            };
+            // Master, input and destination are valid for the excluded algorithm.
+            let status = unsafe {
+                sys::TC_AN10922_diversify(
+                    algorithm,
+                    input(&master[..key_length]),
+                    input(b"bytes"),
+                    out,
+                )
+            };
+            assert_eq!(status, sys::TC_result_TC_RESULT_ERROR);
+            assert_eq!(key, [0xa5; 24]);
+        }
+    }
+}

@@ -215,6 +215,9 @@ jobs:
             done
           done
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py
+          for algorithm in aes128 tdea2 tdea3; do
+            cargo +1.85.0 test --locked -p tiny-crypto-rust --features "an10922-$algorithm" --test known_answers
+          done
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-keygen --test rsa_keygen
       - name: Link and inspect AES-128 encrypt-only RP probes
         run: |

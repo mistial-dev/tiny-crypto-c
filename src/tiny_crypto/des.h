@@ -99,7 +99,7 @@ struct TC_DES_ctx {
 extern "C" {
 #endif
 
-#if TC_ENABLE_DES
+#if TC_DES_PUBLIC
 /* Wipe a DES context (subkeys and IV when present). NULL is a no-op. */
 void TC_DES_ctx_clear(struct TC_DES_ctx* ctx);
 #endif
@@ -116,7 +116,7 @@ void TC_DES_ctx_clear(struct TC_DES_ctx* ctx);
  * names another failure.
  */
 
-#if TC_ENABLE_DES
+#if TC_DES_PUBLIC
 /**
  * @brief Initialize a DES or TDEA context with a key.
  *

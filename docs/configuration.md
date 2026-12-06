@@ -65,82 +65,85 @@ dependency that `config.h` requires.
 
 ## Algorithms
 
-| Option                             | Default | micro   | mini    | desktop | Purpose                                                            |
-| ---------------------------------- | ------- | ------- | ------- | ------- | ------------------------------------------------------------------ |
-| `TINY_CRYPTO_ENABLE_AES`           | ON      | ON      | ON      | ON      | AES block cipher with the key size from `TINY_CRYPTO_AES_KEY_BITS` |
-| `TINY_CRYPTO_AES_ENABLE_DYNAMIC`   | OFF     | OFF     | OFF     | ON      | Per-context AES-128/192/256 keys, CBC and CMAC                     |
-| `TINY_CRYPTO_AES_DYNAMIC_CBC`      | dynamic | dynamic | dynamic | dynamic | CBC with length-aware AES keys                                     |
-| `TINY_CRYPTO_AES_DYNAMIC_CMAC`     | dynamic | dynamic | dynamic | dynamic | CMAC with length-aware AES keys                                    |
-| `TINY_CRYPTO_ENABLE_DES`           | OFF     | OFF     | OFF     | ON      | DES, with TDEA and the DES modes below                             |
-| `TINY_CRYPTO_DES_ENABLE_TDES`      | ON      | ON      | ON      | ON      | Two- and three-key TDEA                                            |
-| `TINY_CRYPTO_ENABLE_EC`            | OFF     | OFF     | OFF     | ON      | ECDH, ECDSA and key generation on the enabled curves               |
-| `TINY_CRYPTO_EC_ENABLE_KEYGEN`     | EC      | EC      | EC      | EC      | Randomized EC key pair generation                                  |
-| `TINY_CRYPTO_EC_ENABLE_USE`        | EC      | EC      | EC      | EC      | Public-key derivation, validation, ECDH and ECDSA                  |
-| `TINY_CRYPTO_EC_ENABLE_P192`       | OFF     | OFF     | OFF     | OFF     | P-192                                                              |
-| `TINY_CRYPTO_EC_ENABLE_P256`       | ON      | ON      | ON      | ON      | P-256                                                              |
-| `TINY_CRYPTO_EC_ENABLE_P384`       | ON      | ON      | ON      | ON      | P-384                                                              |
-| `TINY_CRYPTO_EC_SMALL`             | OFF     | ON      | OFF     | OFF     | Byte limbs for EC arithmetic (always used on AVR)                  |
-| `TINY_CRYPTO_ENABLE_RSA`           | OFF     | OFF     | OFF     | ON      | RSA verification, signing, OAEP, key validation and key generation |
-| `TINY_CRYPTO_RSA_ENABLE_KEYGEN`    | RSA     | RSA     | RSA     | RSA     | Incremental RSA key generation                                     |
-| `TINY_CRYPTO_RSA_ENABLE_USE`       | RSA     | RSA     | RSA     | RSA     | RSA key operations, validation and padding                         |
-| `TINY_CRYPTO_RSA_ENABLE_1024`      | OFF     | OFF     | OFF     | OFF     | RSA-1024 keys, requires an explicit override                       |
-| `TINY_CRYPTO_RSA_ENABLE_2048`      | ON      | ON      | ON      | ON      | RSA-2048                                                           |
-| `TINY_CRYPTO_RSA_ENABLE_3072`      | ON      | ON      | ON      | ON      | RSA-3072                                                           |
-| `TINY_CRYPTO_RSA_ENABLE_4096`      | ON      | ON      | ON      | ON      | RSA-4096                                                           |
-| `TINY_CRYPTO_RSA_SMALL`            | OFF     | ON      | OFF     | OFF     | Byte limbs for RSA arithmetic (always used on AVR)                 |
-| `TINY_CRYPTO_ENABLE_SHA1`          | OFF     | OFF     | OFF     | ON      | SHA-1                                                              |
-| `TINY_CRYPTO_SHA1_PUBLIC`          | SHA-1   | SHA-1   | SHA-1   | SHA-1   | Public digest operations                                           |
-| `TINY_CRYPTO_ENABLE_SHA224`        | OFF     | OFF     | OFF     | ON      | SHA-224 on the SHA-256 core                                        |
-| `TINY_CRYPTO_SHA224_PUBLIC`        | SHA-224 | SHA-224 | SHA-224 | SHA-224 | Public digest operations                                           |
-| `TINY_CRYPTO_ENABLE_SHA256`        | ON      | ON      | ON      | ON      | SHA-256                                                            |
-| `TINY_CRYPTO_SHA256_PUBLIC`        | SHA-256 | SHA-256 | SHA-256 | SHA-256 | Public digest operations                                           |
-| `TINY_CRYPTO_ENABLE_SHA384`        | OFF     | OFF     | OFF     | ON      | SHA-384 on the SHA-512 core                                        |
-| `TINY_CRYPTO_SHA384_PUBLIC`        | SHA-384 | SHA-384 | SHA-384 | SHA-384 | Public digest operations                                           |
-| `TINY_CRYPTO_ENABLE_SHA512`        | OFF     | OFF     | OFF     | ON      | SHA-512                                                            |
-| `TINY_CRYPTO_SHA512_PUBLIC`        | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Public digest operations                                           |
-| `TINY_CRYPTO_ENABLE_MD5`           | OFF     | OFF     | OFF     | ON      | MD5 checksums (RFC 1321)                                           |
-| `TINY_CRYPTO_ENABLE_HMAC`          | OFF     | OFF     | OFF     | ON      | HMAC over the enabled SHA algorithms                               |
-| `TINY_CRYPTO_HMAC_SHA1_GENERATE`   | SHA-1   | SHA-1   | SHA-1   | SHA-1   | Tag generation and streaming                                       |
-| `TINY_CRYPTO_HMAC_SHA1_VERIFY`     | SHA-1   | SHA-1   | SHA-1   | SHA-1   | Tag verification                                                   |
-| `TINY_CRYPTO_HMAC_SHA224_GENERATE` | SHA-224 | SHA-224 | SHA-224 | SHA-224 | Tag generation and streaming                                       |
-| `TINY_CRYPTO_HMAC_SHA224_VERIFY`   | SHA-224 | SHA-224 | SHA-224 | SHA-224 | Tag verification                                                   |
-| `TINY_CRYPTO_HMAC_SHA256_GENERATE` | SHA-256 | SHA-256 | SHA-256 | SHA-256 | Tag generation and streaming                                       |
-| `TINY_CRYPTO_HMAC_SHA256_VERIFY`   | SHA-256 | SHA-256 | SHA-256 | SHA-256 | Tag verification                                                   |
-| `TINY_CRYPTO_HMAC_SHA384_GENERATE` | SHA-384 | SHA-384 | SHA-384 | SHA-384 | Tag generation and streaming                                       |
-| `TINY_CRYPTO_HMAC_SHA384_VERIFY`   | SHA-384 | SHA-384 | SHA-384 | SHA-384 | Tag verification                                                   |
-| `TINY_CRYPTO_HMAC_SHA512_GENERATE` | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Tag generation and streaming                                       |
-| `TINY_CRYPTO_HMAC_SHA512_VERIFY`   | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Tag verification                                                   |
-| `TINY_CRYPTO_ENABLE_KMAC256`       | OFF     | OFF     | OFF     | ON      | Fixed-output KMAC256 with customization                            |
-| `TINY_CRYPTO_KMAC256_GENERATE`     | KMAC256 | KMAC256 | KMAC256 | KMAC256 | Whole-message and streaming tag generation                         |
-| `TINY_CRYPTO_KMAC256_VERIFY`       | KMAC256 | KMAC256 | KMAC256 | KMAC256 | Tag verification                                                   |
-| `TINY_CRYPTO_ENABLE_KDF`           | OFF     | OFF     | OFF     | ON      | SP 800-108r1 KBKDF over the enabled HMAC and CMAC PRFs             |
-| `TINY_CRYPTO_ENABLE_AN10922`       | OFF     | OFF     | OFF     | ON      | [AN10922 key diversification](an10922.md) over CMAC                |
-| `TINY_CRYPTO_ENABLE_HKDF`          | OFF     | OFF     | OFF     | ON      | RFC 5869 HKDF over the enabled HMAC-SHA algorithms                 |
-| `TINY_CRYPTO_HKDF_SHA1_EXTRACT`    | SHA-1   | SHA-1   | SHA-1   | SHA-1   | Extract a pseudorandom key                                         |
-| `TINY_CRYPTO_HKDF_SHA1_EXPAND`     | SHA-1   | SHA-1   | SHA-1   | SHA-1   | Expand a pseudorandom key                                          |
-| `TINY_CRYPTO_HKDF_SHA1_DERIVE`     | SHA-1   | SHA-1   | SHA-1   | SHA-1   | Extract and expand in one call                                     |
-| `TINY_CRYPTO_HKDF_SHA224_EXTRACT`  | SHA-224 | SHA-224 | SHA-224 | SHA-224 | Extract a pseudorandom key                                         |
-| `TINY_CRYPTO_HKDF_SHA224_EXPAND`   | SHA-224 | SHA-224 | SHA-224 | SHA-224 | Expand a pseudorandom key                                          |
-| `TINY_CRYPTO_HKDF_SHA224_DERIVE`   | SHA-224 | SHA-224 | SHA-224 | SHA-224 | Extract and expand in one call                                     |
-| `TINY_CRYPTO_HKDF_SHA256_EXTRACT`  | SHA-256 | SHA-256 | SHA-256 | SHA-256 | Extract a pseudorandom key                                         |
-| `TINY_CRYPTO_HKDF_SHA256_EXPAND`   | SHA-256 | SHA-256 | SHA-256 | SHA-256 | Expand a pseudorandom key                                          |
-| `TINY_CRYPTO_HKDF_SHA256_DERIVE`   | SHA-256 | SHA-256 | SHA-256 | SHA-256 | Extract and expand in one call                                     |
-| `TINY_CRYPTO_HKDF_SHA384_EXTRACT`  | SHA-384 | SHA-384 | SHA-384 | SHA-384 | Extract a pseudorandom key                                         |
-| `TINY_CRYPTO_HKDF_SHA384_EXPAND`   | SHA-384 | SHA-384 | SHA-384 | SHA-384 | Expand a pseudorandom key                                          |
-| `TINY_CRYPTO_HKDF_SHA384_DERIVE`   | SHA-384 | SHA-384 | SHA-384 | SHA-384 | Extract and expand in one call                                     |
-| `TINY_CRYPTO_HKDF_SHA512_EXTRACT`  | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Extract a pseudorandom key                                         |
-| `TINY_CRYPTO_HKDF_SHA512_EXPAND`   | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Expand a pseudorandom key                                          |
-| `TINY_CRYPTO_HKDF_SHA512_DERIVE`   | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Extract and expand in one call                                     |
-| `TINY_CRYPTO_ENABLE_SSKDF`         | OFF     | OFF     | OFF     | ON      | SP 800-56C one-step hash KDF over the enabled SHA algorithms       |
-| `TINY_CRYPTO_SSKDF_SHA1_PUBLIC`    | SHA-1   | SHA-1   | SHA-1   | SHA-1   | Public one-step derivation                                         |
-| `TINY_CRYPTO_SSKDF_SHA224_PUBLIC`  | SHA-224 | SHA-224 | SHA-224 | SHA-224 | Public one-step derivation                                         |
-| `TINY_CRYPTO_SSKDF_SHA256_PUBLIC`  | SHA-256 | SHA-256 | SHA-256 | SHA-256 | Public one-step derivation                                         |
-| `TINY_CRYPTO_SSKDF_SHA384_PUBLIC`  | SHA-384 | SHA-384 | SHA-384 | SHA-384 | Public one-step derivation                                         |
-| `TINY_CRYPTO_SSKDF_SHA512_PUBLIC`  | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Public one-step derivation                                         |
-| `TINY_CRYPTO_ENABLE_DRBG`          | OFF     | OFF     | OFF     | ON      | [SP 800-90A DRBGs](drbg.md)                                        |
-| `TINY_CRYPTO_DRBG_ENABLE_HASH`     | OFF     | OFF     | OFF     | ON      | Hash_DRBG over the enabled SHA algorithms                          |
-| `TINY_CRYPTO_DRBG_ENABLE_HMAC`     | OFF     | OFF     | OFF     | ON      | HMAC_DRBG, requires HMAC                                           |
-| `TINY_CRYPTO_DRBG_ENABLE_CTR`      | OFF     | OFF     | OFF     | ON      | CTR_DRBG, requires `TINY_CRYPTO_AES_ENABLE_DYNAMIC`                |
+| Option                              | Default   | micro     | mini      | desktop   | Purpose                                                            |
+| ----------------------------------- | --------- | --------- | --------- | --------- | ------------------------------------------------------------------ |
+| `TINY_CRYPTO_ENABLE_AES`            | ON        | ON        | ON        | ON        | AES block cipher with the key size from `TINY_CRYPTO_AES_KEY_BITS` |
+| `TINY_CRYPTO_AES_ENABLE_DYNAMIC`    | OFF       | OFF       | OFF       | ON        | Per-context AES-128/192/256 keys, CBC and CMAC                     |
+| `TINY_CRYPTO_AES_DYNAMIC_CBC`       | dynamic   | dynamic   | dynamic   | dynamic   | CBC with length-aware AES keys                                     |
+| `TINY_CRYPTO_AES_DYNAMIC_CMAC`      | dynamic   | dynamic   | dynamic   | dynamic   | CMAC with length-aware AES keys                                    |
+| `TINY_CRYPTO_ENABLE_DES`            | OFF       | OFF       | OFF       | ON        | DES, with TDEA and the DES modes below                             |
+| `TINY_CRYPTO_DES_ENABLE_TDES`       | ON        | ON        | ON        | ON        | Two- and three-key TDEA                                            |
+| `TINY_CRYPTO_ENABLE_EC`             | OFF       | OFF       | OFF       | ON        | ECDH, ECDSA and key generation on the enabled curves               |
+| `TINY_CRYPTO_EC_ENABLE_KEYGEN`      | EC        | EC        | EC        | EC        | Randomized EC key pair generation                                  |
+| `TINY_CRYPTO_EC_ENABLE_USE`         | EC        | EC        | EC        | EC        | Public-key derivation, validation, ECDH and ECDSA                  |
+| `TINY_CRYPTO_EC_ENABLE_P192`        | OFF       | OFF       | OFF       | OFF       | P-192                                                              |
+| `TINY_CRYPTO_EC_ENABLE_P256`        | ON        | ON        | ON        | ON        | P-256                                                              |
+| `TINY_CRYPTO_EC_ENABLE_P384`        | ON        | ON        | ON        | ON        | P-384                                                              |
+| `TINY_CRYPTO_EC_SMALL`              | OFF       | ON        | OFF       | OFF       | Byte limbs for EC arithmetic (always used on AVR)                  |
+| `TINY_CRYPTO_ENABLE_RSA`            | OFF       | OFF       | OFF       | ON        | RSA verification, signing, OAEP, key validation and key generation |
+| `TINY_CRYPTO_RSA_ENABLE_KEYGEN`     | RSA       | RSA       | RSA       | RSA       | Incremental RSA key generation                                     |
+| `TINY_CRYPTO_RSA_ENABLE_USE`        | RSA       | RSA       | RSA       | RSA       | RSA key operations, validation and padding                         |
+| `TINY_CRYPTO_RSA_ENABLE_1024`       | OFF       | OFF       | OFF       | OFF       | RSA-1024 keys, requires an explicit override                       |
+| `TINY_CRYPTO_RSA_ENABLE_2048`       | ON        | ON        | ON        | ON        | RSA-2048                                                           |
+| `TINY_CRYPTO_RSA_ENABLE_3072`       | ON        | ON        | ON        | ON        | RSA-3072                                                           |
+| `TINY_CRYPTO_RSA_ENABLE_4096`       | ON        | ON        | ON        | ON        | RSA-4096                                                           |
+| `TINY_CRYPTO_RSA_SMALL`             | OFF       | ON        | OFF       | OFF       | Byte limbs for RSA arithmetic (always used on AVR)                 |
+| `TINY_CRYPTO_ENABLE_SHA1`           | OFF       | OFF       | OFF       | ON        | SHA-1                                                              |
+| `TINY_CRYPTO_SHA1_PUBLIC`           | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Public digest operations                                           |
+| `TINY_CRYPTO_ENABLE_SHA224`         | OFF       | OFF       | OFF       | ON        | SHA-224 on the SHA-256 core                                        |
+| `TINY_CRYPTO_SHA224_PUBLIC`         | SHA-224   | SHA-224   | SHA-224   | SHA-224   | Public digest operations                                           |
+| `TINY_CRYPTO_ENABLE_SHA256`         | ON        | ON        | ON        | ON        | SHA-256                                                            |
+| `TINY_CRYPTO_SHA256_PUBLIC`         | SHA-256   | SHA-256   | SHA-256   | SHA-256   | Public digest operations                                           |
+| `TINY_CRYPTO_ENABLE_SHA384`         | OFF       | OFF       | OFF       | ON        | SHA-384 on the SHA-512 core                                        |
+| `TINY_CRYPTO_SHA384_PUBLIC`         | SHA-384   | SHA-384   | SHA-384   | SHA-384   | Public digest operations                                           |
+| `TINY_CRYPTO_ENABLE_SHA512`         | OFF       | OFF       | OFF       | ON        | SHA-512                                                            |
+| `TINY_CRYPTO_SHA512_PUBLIC`         | SHA-512   | SHA-512   | SHA-512   | SHA-512   | Public digest operations                                           |
+| `TINY_CRYPTO_ENABLE_MD5`            | OFF       | OFF       | OFF       | ON        | MD5 checksums (RFC 1321)                                           |
+| `TINY_CRYPTO_ENABLE_HMAC`           | OFF       | OFF       | OFF       | ON        | HMAC over the enabled SHA algorithms                               |
+| `TINY_CRYPTO_HMAC_SHA1_GENERATE`    | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Tag generation and streaming                                       |
+| `TINY_CRYPTO_HMAC_SHA1_VERIFY`      | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Tag verification                                                   |
+| `TINY_CRYPTO_HMAC_SHA224_GENERATE`  | SHA-224   | SHA-224   | SHA-224   | SHA-224   | Tag generation and streaming                                       |
+| `TINY_CRYPTO_HMAC_SHA224_VERIFY`    | SHA-224   | SHA-224   | SHA-224   | SHA-224   | Tag verification                                                   |
+| `TINY_CRYPTO_HMAC_SHA256_GENERATE`  | SHA-256   | SHA-256   | SHA-256   | SHA-256   | Tag generation and streaming                                       |
+| `TINY_CRYPTO_HMAC_SHA256_VERIFY`    | SHA-256   | SHA-256   | SHA-256   | SHA-256   | Tag verification                                                   |
+| `TINY_CRYPTO_HMAC_SHA384_GENERATE`  | SHA-384   | SHA-384   | SHA-384   | SHA-384   | Tag generation and streaming                                       |
+| `TINY_CRYPTO_HMAC_SHA384_VERIFY`    | SHA-384   | SHA-384   | SHA-384   | SHA-384   | Tag verification                                                   |
+| `TINY_CRYPTO_HMAC_SHA512_GENERATE`  | SHA-512   | SHA-512   | SHA-512   | SHA-512   | Tag generation and streaming                                       |
+| `TINY_CRYPTO_HMAC_SHA512_VERIFY`    | SHA-512   | SHA-512   | SHA-512   | SHA-512   | Tag verification                                                   |
+| `TINY_CRYPTO_ENABLE_KMAC256`        | OFF       | OFF       | OFF       | ON        | Fixed-output KMAC256 with customization                            |
+| `TINY_CRYPTO_KMAC256_GENERATE`      | KMAC256   | KMAC256   | KMAC256   | KMAC256   | Whole-message and streaming tag generation                         |
+| `TINY_CRYPTO_KMAC256_VERIFY`        | KMAC256   | KMAC256   | KMAC256   | KMAC256   | Tag verification                                                   |
+| `TINY_CRYPTO_ENABLE_KDF`            | OFF       | OFF       | OFF       | ON        | SP 800-108r1 KBKDF over the enabled HMAC and CMAC PRFs             |
+| `TINY_CRYPTO_ENABLE_AN10922`        | OFF       | OFF       | OFF       | ON        | [AN10922 key diversification](an10922.md) over CMAC                |
+| `TINY_CRYPTO_AN10922_ENABLE_AES128` | AES-CMAC  | AES-CMAC  | AES-CMAC  | AES-CMAC  | AES-128 card key diversification                                   |
+| `TINY_CRYPTO_AN10922_ENABLE_TDEA2`  | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | Two-key TDEA card key diversification                              |
+| `TINY_CRYPTO_AN10922_ENABLE_TDEA3`  | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | TDEA-CMAC | Three-key TDEA card key diversification                            |
+| `TINY_CRYPTO_ENABLE_HKDF`           | OFF       | OFF       | OFF       | ON        | RFC 5869 HKDF over the enabled HMAC-SHA algorithms                 |
+| `TINY_CRYPTO_HKDF_SHA1_EXTRACT`     | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Extract a pseudorandom key                                         |
+| `TINY_CRYPTO_HKDF_SHA1_EXPAND`      | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Expand a pseudorandom key                                          |
+| `TINY_CRYPTO_HKDF_SHA1_DERIVE`      | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Extract and expand in one call                                     |
+| `TINY_CRYPTO_HKDF_SHA224_EXTRACT`   | SHA-224   | SHA-224   | SHA-224   | SHA-224   | Extract a pseudorandom key                                         |
+| `TINY_CRYPTO_HKDF_SHA224_EXPAND`    | SHA-224   | SHA-224   | SHA-224   | SHA-224   | Expand a pseudorandom key                                          |
+| `TINY_CRYPTO_HKDF_SHA224_DERIVE`    | SHA-224   | SHA-224   | SHA-224   | SHA-224   | Extract and expand in one call                                     |
+| `TINY_CRYPTO_HKDF_SHA256_EXTRACT`   | SHA-256   | SHA-256   | SHA-256   | SHA-256   | Extract a pseudorandom key                                         |
+| `TINY_CRYPTO_HKDF_SHA256_EXPAND`    | SHA-256   | SHA-256   | SHA-256   | SHA-256   | Expand a pseudorandom key                                          |
+| `TINY_CRYPTO_HKDF_SHA256_DERIVE`    | SHA-256   | SHA-256   | SHA-256   | SHA-256   | Extract and expand in one call                                     |
+| `TINY_CRYPTO_HKDF_SHA384_EXTRACT`   | SHA-384   | SHA-384   | SHA-384   | SHA-384   | Extract a pseudorandom key                                         |
+| `TINY_CRYPTO_HKDF_SHA384_EXPAND`    | SHA-384   | SHA-384   | SHA-384   | SHA-384   | Expand a pseudorandom key                                          |
+| `TINY_CRYPTO_HKDF_SHA384_DERIVE`    | SHA-384   | SHA-384   | SHA-384   | SHA-384   | Extract and expand in one call                                     |
+| `TINY_CRYPTO_HKDF_SHA512_EXTRACT`   | SHA-512   | SHA-512   | SHA-512   | SHA-512   | Extract a pseudorandom key                                         |
+| `TINY_CRYPTO_HKDF_SHA512_EXPAND`    | SHA-512   | SHA-512   | SHA-512   | SHA-512   | Expand a pseudorandom key                                          |
+| `TINY_CRYPTO_HKDF_SHA512_DERIVE`    | SHA-512   | SHA-512   | SHA-512   | SHA-512   | Extract and expand in one call                                     |
+| `TINY_CRYPTO_ENABLE_SSKDF`          | OFF       | OFF       | OFF       | ON        | SP 800-56C one-step hash KDF over the enabled SHA algorithms       |
+| `TINY_CRYPTO_SSKDF_SHA1_PUBLIC`     | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Public one-step derivation                                         |
+| `TINY_CRYPTO_SSKDF_SHA224_PUBLIC`   | SHA-224   | SHA-224   | SHA-224   | SHA-224   | Public one-step derivation                                         |
+| `TINY_CRYPTO_SSKDF_SHA256_PUBLIC`   | SHA-256   | SHA-256   | SHA-256   | SHA-256   | Public one-step derivation                                         |
+| `TINY_CRYPTO_SSKDF_SHA384_PUBLIC`   | SHA-384   | SHA-384   | SHA-384   | SHA-384   | Public one-step derivation                                         |
+| `TINY_CRYPTO_SSKDF_SHA512_PUBLIC`   | SHA-512   | SHA-512   | SHA-512   | SHA-512   | Public one-step derivation                                         |
+| `TINY_CRYPTO_ENABLE_DRBG`           | OFF       | OFF       | OFF       | ON        | [SP 800-90A DRBGs](drbg.md)                                        |
+| `TINY_CRYPTO_DRBG_ENABLE_HASH`      | OFF       | OFF       | OFF       | ON        | Hash_DRBG over the enabled SHA algorithms                          |
+| `TINY_CRYPTO_DRBG_ENABLE_HMAC`      | OFF       | OFF       | OFF       | ON        | HMAC_DRBG, requires HMAC                                           |
+| `TINY_CRYPTO_DRBG_ENABLE_CTR`       | OFF       | OFF       | OFF       | ON        | CTR_DRBG, requires `TINY_CRYPTO_AES_ENABLE_DYNAMIC`                |
 
 Each public HMAC operation follows its digest setting by default when HMAC is enabled.
 Key derivation and HMAC_DRBG can use the HMAC core with both public operations disabled.
@@ -148,7 +151,8 @@ Key derivation and HMAC_DRBG can use the HMAC core with both public operations d
 KBKDF needs at least one PRF: HMAC with an enabled SHA digest, `TINY_CRYPTO_AES_ENABLE_CMAC` or
 `TINY_CRYPTO_DES_ENABLE_CMAC`. HKDF needs HMAC and at least one enabled digest and operation. Its
 extract, expand, and derive options follow the corresponding digest by default. AN10922
-needs AES-128 with `TINY_CRYPTO_AES_ENABLE_CMAC` or TDEA with `TINY_CRYPTO_DES_ENABLE_CMAC`.
+uses the AES or TDEA cipher with shared CMAC internals. Its algorithm switches follow
+the public CMAC settings by default and can be set independently.
 PIV secure messaging uses the one-step KDF for each selected cipher suite.
 Disable the corresponding public switches to keep derivation internal to secure messaging.
 

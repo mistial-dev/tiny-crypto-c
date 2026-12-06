@@ -12,6 +12,8 @@
 #include "internal.h"
 #include "des_internal.h"
 
+#if TC_DES_PUBLIC
+
 /* Every mode entry validates once, before taking addresses of context
  * members: tc_block_mode_args on the byte span, then an active context. The
  * mode cores assume both. */
@@ -365,3 +367,5 @@ TC_status TC_DES_OFB_crypt(struct TC_DES_ctx* ctx, TC_buffer buf)
       ctx, tc_block_ofb_crypt(&cipher, ctx->iv, &ctx->ofb_pos, buf.data, buf.capacity));
 }
 #endif
+
+#endif /* TC_DES_PUBLIC */

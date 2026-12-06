@@ -9,9 +9,6 @@
 #if TC_ENABLE_AN10922
 #include "mac_core_internal.h"
 
-#define TC_AN10922_HAVE_AES (TC_ENABLE_AES && TC_AES_ENABLE_CMAC && TC_AES_KEY_BITS == 128)
-#define TC_AN10922_HAVE_TDEA (TC_ENABLE_DES && TC_DES_ENABLE_CMAC && TC_DES_ENABLE_TDES)
-
 #if TC_AN10922_HAVE_AES
 #include "aes_internal.h"
 #endif
@@ -57,11 +54,11 @@ static TC_status an10922_subkey(const tc_block_cipher* cipher, uint8_t reduction
 #if TC_AN10922_HAVE_AES
 static TC_status an10922_aes(TC_bytes master_key, TC_bytes input, uint8_t* derived)
 {
-  struct TC_AES_key_ctx schedule;
+  uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(1u)];
   uint8_t subkey_bytes[TC_BLOCK_MAX];
-  TC_status status = TC_AES_key_init(&schedule, master_key);
+  TC_status status = tc_aes_expand_variable(schedule, master_key);
   if (status == TC_OK) {
-    const tc_aes_block_key key = {schedule.round_key, TC_AES_FIXED_ROUNDS};
+    const tc_aes_block_key key = {schedule, 10}; /* AES-128 */
     const tc_block_cipher cipher = tc_aes_block_cipher(&key);
     status = an10922_subkey(&cipher, 0x87, input.length, subkey_bytes);
     if (status == TC_OK) {
@@ -70,7 +67,7 @@ static TC_status an10922_aes(TC_bytes master_key, TC_bytes input, uint8_t* deriv
     }
   }
   TC_secure_zero(subkey_bytes, sizeof subkey_bytes);
-  TC_AES_key_ctx_clear(&schedule);
+  TC_secure_zero(schedule, sizeof schedule);
   return status;
 }
 #endif
@@ -79,7 +76,13 @@ static TC_status an10922_aes(TC_bytes master_key, TC_bytes input, uint8_t* deriv
 static TC_status an10922_tdea(TC_bytes master_key, TC_bytes input, uint8_t* derived)
 {
   const size_t parts = master_key.length / TC_DES_KEYLEN;
+#if TC_AN10922_HAVE_TDEA2 && TC_AN10922_HAVE_TDEA3
   const uint8_t base = parts == 2 ? 0x21 : 0x31;
+#elif TC_AN10922_HAVE_TDEA2
+  const uint8_t base = 0x21;
+#else
+  const uint8_t base = 0x31;
+#endif
   TC_DES_key_bundle keys;
   uint8_t subkey_bytes[TC_BLOCK_MAX];
   TC_status status = TC_OK;
@@ -113,60 +116,51 @@ static TC_status an10922_tdea(TC_bytes master_key, TC_bytes input, uint8_t* deri
 }
 #endif
 
-/* Key length (master and derived) and longest input of an algorithm, or 0
- * for an unknown algorithm. */
-static size_t an10922_lengths(TC_AN10922_algorithm algorithm, size_t* input_max)
+typedef TC_status (*an10922_operation)(TC_bytes, TC_bytes, uint8_t*);
+
+static TC_status an10922_diversify(an10922_operation operation, size_t keylen, size_t input_max,
+                                   TC_bytes master_key, TC_bytes input, TC_buffer key)
 {
-  switch (algorithm) {
-  case TC_AN10922_AES128:
-    *input_max = TC_AN10922_AES128_INPUT_MAX;
-    return TC_AN10922_AES128_KEYLEN;
-  case TC_AN10922_TDEA_2KEY:
-    *input_max = TC_AN10922_TDEA_INPUT_MAX;
-    return TC_AN10922_TDEA_2KEY_KEYLEN;
-  case TC_AN10922_TDEA_3KEY:
-    *input_max = TC_AN10922_TDEA_INPUT_MAX;
-    return TC_AN10922_TDEA_3KEY_KEYLEN;
-  default:
-    return 0;
-  }
+#if TC_AN10922_HAVE_TDEA3
+  uint8_t derived[TC_AN10922_TDEA_3KEY_KEYLEN];
+#else
+  uint8_t derived[TC_AN10922_AES128_KEYLEN];
+#endif
+
+  if (!key.data || key.capacity < keylen || !master_key.data || master_key.length != keylen ||
+      !input.data || input.length == 0 || input.length > input_max ||
+      !tc_internal_ranges_disjoint(key.data, keylen, master_key.data, master_key.length) ||
+      !tc_internal_ranges_disjoint(key.data, keylen, input.data, input.length))
+    return TC_ERROR;
+
+  const TC_status status = operation(master_key, input, derived);
+  if (status == TC_OK)
+    memcpy(key.data, derived, keylen);
+  TC_secure_zero(derived, sizeof derived);
+  return status;
 }
 
 TC_status TC_AN10922_diversify(TC_AN10922_algorithm algorithm, TC_bytes master_key, TC_bytes input,
                                TC_buffer key)
 {
-  uint8_t derived[TC_AN10922_TDEA_3KEY_KEYLEN];
-  size_t input_max = 0;
-  const size_t keylen = an10922_lengths(algorithm, &input_max);
-  TC_status status = TC_ERROR;
-
-  if (keylen == 0 || !tc_internal_span_valid(key.data, key.capacity) || !key.data ||
-      key.capacity < keylen || !tc_internal_span_valid(master_key.data, master_key.length) ||
-      !master_key.data || master_key.length != keylen ||
-      !tc_internal_span_valid(input.data, input.length) || !input.data || input.length == 0 ||
-      input.length > input_max ||
-      !tc_internal_ranges_disjoint(key.data, keylen, master_key.data, master_key.length) ||
-      !tc_internal_ranges_disjoint(key.data, keylen, input.data, input.length))
-    return TC_ERROR;
-
   switch (algorithm) {
 #if TC_AN10922_HAVE_AES
   case TC_AN10922_AES128:
-    status = an10922_aes(master_key, input, derived);
-    break;
+    return an10922_diversify(an10922_aes, TC_AN10922_AES128_KEYLEN, TC_AN10922_AES128_INPUT_MAX,
+                             master_key, input, key);
 #endif
-#if TC_AN10922_HAVE_TDEA
+#if TC_AN10922_HAVE_TDEA2
   case TC_AN10922_TDEA_2KEY:
+    return an10922_diversify(an10922_tdea, TC_AN10922_TDEA_2KEY_KEYLEN, TC_AN10922_TDEA_INPUT_MAX,
+                             master_key, input, key);
+#endif
+#if TC_AN10922_HAVE_TDEA3
   case TC_AN10922_TDEA_3KEY:
-    status = an10922_tdea(master_key, input, derived);
-    break;
+    return an10922_diversify(an10922_tdea, TC_AN10922_TDEA_3KEY_KEYLEN, TC_AN10922_TDEA_INPUT_MAX,
+                             master_key, input, key);
 #endif
   default:
-    break;
+    return TC_ERROR;
   }
-  if (status == TC_OK)
-    memcpy(key.data, derived, keylen);
-  TC_secure_zero(derived, sizeof derived);
-  return status;
 }
 #endif /* TC_ENABLE_AN10922 */

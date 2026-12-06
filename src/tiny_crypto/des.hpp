@@ -16,6 +16,7 @@
 
 namespace tiny_crypto {
 
+#if TC_DES_PUBLIC
 /* DES or TDEA cipher. init selects single DES for an 8-byte key and TDEA for a
  * 16- or 24-byte bundle when TC_DES_ENABLE_TDES is set. A failed init leaves
  * the object unkeyed, and later cipher calls return TC_ERROR. Keys and IVs are
@@ -195,6 +196,7 @@ private:
 #endif
   TC_DES_ctx ctx_{};
 };
+#endif
 
 #if TC_DES_ENABLE_CMAC
 /* One-shot DES/TDEA-CMAC (SP 800-38B) over a key of TC_DES_KEYLEN,

@@ -1421,9 +1421,37 @@
 #if TC_DES_REJECT_WEAK_KEYS != 0 && TC_DES_REJECT_WEAK_KEYS != 1
 #error "TC_DES_REJECT_WEAK_KEYS must be 0 or 1"
 #endif
-#if TC_ENABLE_DES && !TC_DES_ENABLE_ECB && !TC_DES_ENABLE_CBC && !TC_DES_ENABLE_CTR &&             \
-    !TC_DES_ENABLE_OFB && !TC_DES_ENABLE_CFB1 && !TC_DES_ENABLE_CFB8 && !TC_DES_ENABLE_CFB64 &&    \
-    !TC_DES_ENABLE_CMAC && !TC_DES_ENABLE_ISO9797
+/* AN10922 calls the shared block and CMAC primitives. Defaults follow the
+ * public CMAC options as a convenience for existing C profiles. */
+#ifndef TC_ENABLE_AN10922
+#define TC_ENABLE_AN10922 TC_PROFILE_VALUE(0, 0, 0, 1)
+#endif
+#ifndef TC_AN10922_ENABLE_AES128
+#define TC_AN10922_ENABLE_AES128 TC_AES_ENABLE_CMAC
+#endif
+#ifndef TC_AN10922_ENABLE_TDEA2
+#define TC_AN10922_ENABLE_TDEA2 TC_DES_ENABLE_CMAC
+#endif
+#ifndef TC_AN10922_ENABLE_TDEA3
+#define TC_AN10922_ENABLE_TDEA3 TC_DES_ENABLE_CMAC
+#endif
+#define TC_AN10922_HAVE_AES (TC_ENABLE_AN10922 && TC_ENABLE_AES && TC_AN10922_ENABLE_AES128)
+#define TC_AN10922_HAVE_TDEA2                                                                      \
+  (TC_ENABLE_AN10922 && TC_ENABLE_DES && TC_DES_ENABLE_TDES && TC_AN10922_ENABLE_TDEA2)
+#define TC_AN10922_HAVE_TDEA3                                                                      \
+  (TC_ENABLE_AN10922 && TC_ENABLE_DES && TC_DES_ENABLE_TDES && TC_AN10922_ENABLE_TDEA3)
+#define TC_AN10922_HAVE_TDEA (TC_AN10922_HAVE_TDEA2 || TC_AN10922_HAVE_TDEA3)
+#if TC_ENABLE_AN10922 != 0 && TC_ENABLE_AN10922 != 1
+#error "TC_ENABLE_AN10922 must be 0 or 1"
+#endif
+#if TC_ENABLE_AN10922 && !(TC_AN10922_HAVE_AES || TC_AN10922_HAVE_TDEA)
+#error "AN10922 requires an enabled AES-128 or TDEA diversification algorithm"
+#endif
+#define TC_DES_PUBLIC                                                                              \
+  (TC_ENABLE_DES && (TC_DES_ENABLE_ECB || TC_DES_ENABLE_CBC || TC_DES_ENABLE_CTR ||                \
+                     TC_DES_ENABLE_OFB || TC_DES_ENABLE_CFB1 || TC_DES_ENABLE_CFB8 ||              \
+                     TC_DES_ENABLE_CFB64 || TC_DES_ENABLE_CMAC || TC_DES_ENABLE_ISO9797))
+#if TC_ENABLE_DES && !TC_DES_PUBLIC && !TC_AN10922_HAVE_TDEA
 #error "DES requires at least one enabled mode or MAC"
 #endif
 /* A full DES-CMAC tag is one 8-byte block. A higher minimum would leave the
@@ -1436,18 +1464,6 @@
     !(TC_ENABLE_DES && TC_DES_ENABLE_CMAC)
 #error                                                                                             \
     "TC_ENABLE_KDF needs a PRF: HMAC with an enabled SHA, TC_AES_ENABLE_CMAC or TC_DES_ENABLE_CMAC"
-#endif
-/* AN10922 key diversification runs CMAC under the cipher of the master key:
- * AES-128 or TDEA. */
-#ifndef TC_ENABLE_AN10922
-#define TC_ENABLE_AN10922 TC_PROFILE_VALUE(0, 0, 0, 1)
-#endif
-#if TC_ENABLE_AN10922 != 0 && TC_ENABLE_AN10922 != 1
-#error "TC_ENABLE_AN10922 must be 0 or 1"
-#endif
-#if TC_ENABLE_AN10922 && !(TC_ENABLE_AES && TC_AES_ENABLE_CMAC && TC_AES_KEY_BITS == 128) &&       \
-    !(TC_ENABLE_DES && TC_DES_ENABLE_CMAC && TC_DES_ENABLE_TDES)
-#error "TC_ENABLE_AN10922 needs AES-128 with TC_AES_ENABLE_CMAC or TDEA with TC_DES_ENABLE_CMAC"
 #endif
 
 #ifndef TC_ENABLE_PIV_SM

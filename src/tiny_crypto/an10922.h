@@ -3,7 +3,8 @@
 /* AN10922 key diversification: one card key per master key and card.
  * Standards: NXP AN10922 Symmetric key diversifications rev. 2.2, over
  * SP 800-38B CMAC.
- * Configuration: TC_ENABLE_AN10922 with AES-128 CMAC, TDEA CMAC or both.
+ * Configuration: TC_ENABLE_AN10922 with TC_AN10922_ENABLE_AES128,
+ * TC_AN10922_ENABLE_TDEA2 or TC_AN10922_ENABLE_TDEA3.
  * Work: every function charges no work budget.
  * Contracts: docs/api.md. Guide: docs/an10922.md. */
 #ifndef TINY_CRYPTO_AN10922_H_

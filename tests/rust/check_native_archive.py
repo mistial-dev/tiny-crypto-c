@@ -141,6 +141,13 @@ def main():
         {"TC_SSKDF_SHA224", "TC_ct_equal", "TC_secure_zero"}
         | {f"TC_SHA384_{operation}" for operation in ("init", "update", "final", "digest", "ctx_clear")},
     )
+    for features in ("an10922-aes128", "an10922-tdea2", "an10922-tdea3"):
+        symbols = archive_symbols(features)
+        common = support if features.endswith("-aes128") else {"TC_ct_equal", "TC_secure_zero"}
+        assert_symbols(features, public_symbols(symbols), common | {"TC_AN10922_diversify"})
+        opposite_cipher = "tc_des_cipher_block" if features.endswith("-aes128") else "tc_aes_cipher_rounds"
+        if opposite_cipher in symbols:
+            raise SystemExit(f"{features}: archive contains unselected cipher {opposite_cipher}")
     for features, functions, cores in [
         ("aes256-cbc-decrypt", {"tc_aes_iv_cbc_decrypt"}, {"tc_block_cbc_decrypt"}),
         ("aes128-ctr", {"tc_aes_iv_ctr_apply"}, {"tc_block_ctr_crypt"}),
