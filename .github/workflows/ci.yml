@@ -155,6 +155,10 @@ jobs:
           cargo +stable fmt --all --check
           cargo +stable test --locked --workspace --all-features
           cargo +stable doc --locked -p tiny-crypto-rust --all-features --no-deps
+      - name: Run native known-answer corpora through Rust
+        shell: bash
+        run: |
+          TINY_CRYPTO_VECTOR_ROOT="$GITHUB_WORKSPACE/tests/vectors" cargo +stable test --locked -p tiny-crypto-rust --features full --test native_vectors -- --ignored
       - name: Lint the Rust workspace
         if: runner.os == 'Linux'
         run: |
