@@ -127,8 +127,8 @@ and a scripted PIV read on an emulated ATmega328P through `tests/avr/run_qemu.py
 Run `tools/measure_avr_resources.py --check tests/budgets/avr.json` to check linked flash, static
 RAM, and project stack. The tool requires the recorded major version, avr-gcc 16, by default.
 Use `--allow-compiler-mismatch` to run another major version. On macOS, install the compiler and
-binutils with `brew install osx-cross/avr/avr-gcc@16`. The tool finds that Homebrew keg. Set `AVR_CC`
-to name another compiler.
+binutils with `brew install osx-cross/avr/avr-gcc@16`. The tool finds that Homebrew keg.
+Set `AVR_CC` to name another compiler.
 
 Use `--write-budgets tests/budgets/avr.json` to record fresh ceilings and review the diff. The
 benchmark report looks for the Pico SDK at `build-tools/pico-sdk` and the Arm compiler in the

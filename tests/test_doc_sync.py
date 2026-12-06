@@ -44,6 +44,11 @@ SNIPPET_DEFINITIONS = ("-DTC_RESOURCE_PROFILE=3", "-DTC_DES_ENABLE_ISO9797=1")
 # README.md cell text for an AUTO value that follows another feature.
 FOLLOWED_LABELS = {"TC_ENABLE_TRUST_ANCHOR_FORMAT": "format", "TC_ENABLE_EC": "EC",
                    "TC_ENABLE_TWIC_OBJECT_CRYPTO": "crypto",
+                   "TC_ENABLE_TWIC": "TWIC", "TC_ENABLE_PIV_CHUID": "CHUID",
+                   "TC_ENABLE_PIV_OBJECTS": "objects", "TC_ENABLE_X509": "X.509",
+                   "TC_ENABLE_X509_CERTIFICATE": "certificate",
+                   "TC_ENABLE_X509_REVOCATION": "revocation", "TC_ENABLE_X509_OCSP": "OCSP",
+                   "TC_ENABLE_CMS": "CMS",
                    "TC_ENABLE_RSA": "RSA", "TC_ENABLE_APDU": "APDU", "TC_AES_ENABLE_DYNAMIC": "dynamic",
                    "TC_ENABLE_CRC": "CRC", "TC_ENABLE_KMAC256": "KMAC256",
                    "TC_ENABLE_KDF": "KBKDF", "TC_AES_ENABLE_CMAC": "AES-CMAC", "TC_DES_ENABLE_CMAC": "TDEA-CMAC",
@@ -239,7 +244,7 @@ def profile_options():
     """Map each AUTO/ON/OFF option to its (default, micro, mini, desktop) AUTO values.
 
     The registry names the options. config.h holds the profile values, or names
-    the feature an option follows. README.md shows a followed feature by the
+    the feature an option follows. configuration.md shows a followed feature by the
     label in FOLLOWED_LABELS."""
     config = (ROOT / "src" / "tiny_crypto" / "config.h").read_text()
     values = {m.group(1): tuple("ON" if v == "1" else "OFF" for v in m.groups()[1:])
@@ -253,7 +258,10 @@ def profile_options():
         if macro in values:
             options[feature_registry.option_name(macro)] = values[macro]
         else:
-            options[feature_registry.option_name(macro)] = (FOLLOWED_LABELS[follows[macro]],) * 4
+            parent = follows.get(macro)
+            if parent not in FOLLOWED_LABELS:
+                raise AssertionError(f"{macro} has no documented AUTO label for {parent}")
+            options[feature_registry.option_name(macro)] = (FOLLOWED_LABELS[parent],) * 4
     return options
 
 

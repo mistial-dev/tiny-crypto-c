@@ -234,38 +234,43 @@ Disable the corresponding public switches to keep derivation internal to secure 
 
 ## Formats, compression and trust
 
-| Option                                      | Default | micro  | mini   | desktop | Purpose                                                      |
-| ------------------------------------------- | ------- | ------ | ------ | ------- | ------------------------------------------------------------ |
-| `TINY_CRYPTO_ENABLE_TLV`                    | OFF     | OFF    | OFF    | ON      | Bounded TLV readers and tree traversal                       |
-| `TINY_CRYPTO_TLV_ENABLE_BER`                | OFF     | OFF    | OFF    | ON      | ASN.1 BER, including indefinite lengths                      |
-| `TINY_CRYPTO_TLV_ENABLE_STREAM`             | OFF     | OFF    | OFF    | ON      | Incremental TLV reader                                       |
-| `TINY_CRYPTO_ENABLE_DER`                    | OFF     | OFF    | OFF    | ON      | DER value readers, requires TLV                              |
-| `TINY_CRYPTO_ENABLE_X509`                   | OFF     | OFF    | OFF    | ON      | X.509 certificate and public-key readers, requires DER       |
-| `TINY_CRYPTO_ENABLE_X509_CERTIFICATE`       | OFF     | OFF    | OFF    | ON      | Standalone X.509 certificate parsing, requires DER           |
-| `TINY_CRYPTO_X509_EXPOSE_CERTIFICATE_READ`  | OFF     | OFF    | OFF    | ON      | Public certificate parser, follows the reader switch         |
-| `TINY_CRYPTO_ENABLE_X509_PUBLIC_KEY`        | OFF     | OFF    | OFF    | ON      | Standalone X.509 public-key metadata, requires DER           |
-| `TINY_CRYPTO_ENABLE_X509_EXTENSIONS`        | OFF     | OFF    | OFF    | ON      | Standalone X.509 extension decoders, requires DER            |
-| `TINY_CRYPTO_ENABLE_X509_NAMES`             | OFF     | OFF    | OFF    | ON      | Standalone X.509 name readers and comparison, requires DER   |
-| `TINY_CRYPTO_ENABLE_X509_SIGNATURE`         | OFF     | OFF    | OFF    | ON      | Provider-based X.509 signature verification                  |
-| `TINY_CRYPTO_ENABLE_X509_NATIVE_PROVIDER`   | OFF     | OFF    | OFF    | ON      | Built-in X.509 verifier using the selected crypto operations |
-| `TINY_CRYPTO_ENABLE_X509_TIME`              | OFF     | OFF    | OFF    | ON      | Standalone X.509 UTC calendar helpers                        |
-| `TINY_CRYPTO_ENABLE_X509_PATH`              | OFF     | OFF    | OFF    | ON      | Path validation and trust stores                             |
-| `TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT`    | OFF     | OFF    | OFF    | ON      | RFC 5914 trust-anchor lists                                  |
-| `TINY_CRYPTO_ENABLE_X509_ANCHOR_CONVERSION` | OFF     | OFF    | OFF    | OFF     | Standalone certificate-to-anchor conversion, requires DER    |
-| `TINY_CRYPTO_TAF_ENABLE_CERTIFICATE`        | format  | format | format | format  | Certificate choice in RFC 5914 lists                         |
-| `TINY_CRYPTO_TAF_ENABLE_TBS_CERTIFICATE`    | format  | format | format | format  | TBSCertificate choice in RFC 5914 lists                      |
-| `TINY_CRYPTO_TAF_ENABLE_TRUST_ANCHOR_INFO`  | format  | format | format | format  | TrustAnchorInfo choice in RFC 5914 lists                     |
-| `TINY_CRYPTO_ENABLE_X509_REVOCATION`        | OFF     | OFF    | OFF    | ON      | CRL parsing and path revocation                              |
-| `TINY_CRYPTO_ENABLE_X509_OCSP`              | OFF     | OFF    | OFF    | ON      | OCSP requests and responses, requires SHA-1                  |
-| `TINY_CRYPTO_ENABLE_KEY_CHALLENGE`          | OFF     | OFF    | OFF    | ON      | Public-key proof-of-possession challenges                    |
-| `TINY_CRYPTO_ENABLE_GZIP`                   | OFF     | OFF    | OFF    | ON      | Bounded GZIP decompression                                   |
-| `TINY_CRYPTO_ENABLE_CRC`                    | OFF     | OFF    | OFF    | ON      | CRC-32 and ISO/IEC 14443-3 CRC-16 checksums                  |
-| `TINY_CRYPTO_CRC_ENABLE_16`                 | CRC     | CRC    | CRC    | CRC     | Public ISO/IEC 14443-3 CRC-16                                |
-| `TINY_CRYPTO_CRC_ENABLE_32`                 | CRC     | CRC    | CRC    | CRC     | Public CRC-32                                                |
+| Option                                      | Default     | micro       | mini        | desktop     | Purpose                                                      |
+| ------------------------------------------- | ----------- | ----------- | ----------- | ----------- | ------------------------------------------------------------ |
+| `TINY_CRYPTO_ENABLE_TLV`                    | OFF         | OFF         | OFF         | ON          | Bounded TLV readers and tree traversal                       |
+| `TINY_CRYPTO_TLV_ENABLE_BER`                | OFF         | OFF         | OFF         | ON          | ASN.1 BER, including indefinite lengths                      |
+| `TINY_CRYPTO_TLV_ENABLE_STREAM`             | OFF         | OFF         | OFF         | ON          | Incremental TLV reader                                       |
+| `TINY_CRYPTO_ENABLE_DER`                    | OFF         | OFF         | OFF         | ON          | DER value readers, requires TLV                              |
+| `TINY_CRYPTO_ENABLE_X509`                   | OFF         | OFF         | OFF         | ON          | X.509 certificate and public-key readers, requires DER       |
+| `TINY_CRYPTO_ENABLE_X509_CERTIFICATE`       | X.509       | X.509       | X.509       | X.509       | Standalone X.509 certificate parsing, requires DER           |
+| `TINY_CRYPTO_X509_EXPOSE_CERTIFICATE_READ`  | certificate | certificate | certificate | certificate | Public certificate parser, follows the reader switch         |
+| `TINY_CRYPTO_ENABLE_X509_PUBLIC_KEY`        | X.509       | X.509       | X.509       | X.509       | Standalone X.509 public-key metadata, requires DER           |
+| `TINY_CRYPTO_ENABLE_X509_EXTENSIONS`        | X.509       | X.509       | X.509       | X.509       | Standalone X.509 extension decoders, requires DER            |
+| `TINY_CRYPTO_ENABLE_X509_NAMES`             | X.509       | X.509       | X.509       | X.509       | Standalone X.509 name readers and comparison, requires DER   |
+| `TINY_CRYPTO_ENABLE_X509_SIGNATURE`         | X.509       | X.509       | X.509       | X.509       | Provider-based X.509 signature verification                  |
+| `TINY_CRYPTO_ENABLE_X509_NATIVE_PROVIDER`   | X.509       | X.509       | X.509       | X.509       | Built-in X.509 verifier using the selected crypto operations |
+| `TINY_CRYPTO_ENABLE_X509_TIME`              | X.509       | X.509       | X.509       | X.509       | Standalone X.509 UTC calendar helpers                        |
+| `TINY_CRYPTO_ENABLE_X509_PATH`              | OFF         | OFF         | OFF         | ON          | Path validation and trust stores                             |
+| `TINY_CRYPTO_ENABLE_X509_PATH_VALIDATE`     | OFF         | OFF         | OFF         | OFF         | Validate an explicitly ordered X.509 certificate path        |
+| `TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT`    | OFF         | OFF         | OFF         | ON          | RFC 5914 trust-anchor lists                                  |
+| `TINY_CRYPTO_ENABLE_X509_ANCHOR_CONVERSION` | OFF         | OFF         | OFF         | OFF         | Standalone certificate-to-anchor conversion, requires DER    |
+| `TINY_CRYPTO_TAF_ENABLE_CERTIFICATE`        | format      | format      | format      | format      | Certificate choice in RFC 5914 lists                         |
+| `TINY_CRYPTO_TAF_ENABLE_TBS_CERTIFICATE`    | format      | format      | format      | format      | TBSCertificate choice in RFC 5914 lists                      |
+| `TINY_CRYPTO_TAF_ENABLE_TRUST_ANCHOR_INFO`  | format      | format      | format      | format      | TrustAnchorInfo choice in RFC 5914 lists                     |
+| `TINY_CRYPTO_ENABLE_X509_REVOCATION`        | OFF         | OFF         | OFF         | ON          | CRL parsing and path revocation                              |
+| `TINY_CRYPTO_ENABLE_X509_CRL_READ`          | revocation  | revocation  | revocation  | revocation  | The standalone DER CRL reader                                |
+| `TINY_CRYPTO_ENABLE_X509_CRL_EXTENSIONS`    | revocation  | revocation  | revocation  | revocation  | The standalone DER CRL extension reader                      |
+| `TINY_CRYPTO_ENABLE_X509_OCSP`              | OFF         | OFF         | OFF         | ON          | OCSP requests and responses, requires SHA-1                  |
+| `TINY_CRYPTO_ENABLE_X509_OCSP_READ`         | OCSP        | OCSP        | OCSP        | OCSP        | The standalone DER OCSP response reader                      |
+| `TINY_CRYPTO_ENABLE_KEY_CHALLENGE`          | OFF         | OFF         | OFF         | ON          | Public-key proof-of-possession challenges                    |
+| `TINY_CRYPTO_ENABLE_GZIP`                   | OFF         | OFF         | OFF         | ON          | Bounded GZIP decompression                                   |
+| `TINY_CRYPTO_ENABLE_CRC`                    | OFF         | OFF         | OFF         | ON          | CRC-32 and ISO/IEC 14443-3 CRC-16 checksums                  |
+| `TINY_CRYPTO_CRC_ENABLE_16`                 | CRC         | CRC         | CRC         | CRC         | Public ISO/IEC 14443-3 CRC-16                                |
+| `TINY_CRYPTO_CRC_ENABLE_32`                 | CRC         | CRC         | CRC         | CRC         | Public CRC-32                                                |
 
 Under `AUTO`, the three `TINY_CRYPTO_TAF_ENABLE_*` choices follow
 `TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT`. At least one choice must be on while the format is on.
-The list reader requires TLV and DER. Path validation also includes certificate-to-anchor conversion.
+The list reader requires TLV and DER. Path validation also includes certificate-to-anchor
+conversion.
 
 `TINY_CRYPTO_X509_NAME_OPERATIONS` takes `none`, `all-enabled` (the default),
 or a `+`-joined selection of `distinguished-read`, `general-read`,
@@ -282,41 +287,65 @@ and the CMS verification APIs.
 
 ## PIV, TWIC and credentials
 
-| Option                                  | Default | micro  | mini   | desktop | Purpose                                           |
-| --------------------------------------- | ------- | ------ | ------ | ------- | ------------------------------------------------- |
-| `TINY_CRYPTO_ENABLE_APDU`               | OFF     | OFF    | OFF    | ON      | ISO/IEC 7816-4 APDU encoding and exchange         |
-| `TINY_CRYPTO_APDU_ENABLE_COMMAND`       | APDU    | APDU   | APDU   | APDU    | Encode APDU commands                              |
-| `TINY_CRYPTO_APDU_ENABLE_RESPONSE`      | APDU    | APDU   | APDU   | APDU    | Parse APDU responses                              |
-| `TINY_CRYPTO_APDU_ENABLE_STATUS`        | APDU    | APDU   | APDU   | APDU    | Classify APDU status words                        |
-| `TINY_CRYPTO_APDU_ENABLE_CHANNEL`       | APDU    | APDU   | APDU   | APDU    | Exchange APDUs over a transport                   |
-| `TINY_CRYPTO_ENABLE_PIV_COMMAND`        | OFF     | OFF    | OFF    | ON      | PIV card commands, requires APDU and TLV          |
-| `TINY_CRYPTO_ENABLE_PIV_OIDS`           | OFF     | OFF    | OFF    | ON      | PIV identifier classification                     |
-| `TINY_CRYPTO_ENABLE_CMS`                | OFF     | OFF    | OFF    | ON      | CMS parsing and signer verification, requires BER |
-| `TINY_CRYPTO_ENABLE_CMS_VALIDATION`     | OFF     | OFF    | OFF    | ON      | CMS signer paths and revocation                   |
-| `TINY_CRYPTO_ENABLE_LDS`                | OFF     | OFF    | OFF    | ON      | ICAO Doc 9303 LDS Security Object reader          |
-| `TINY_CRYPTO_ENABLE_PIV_OBJECTS`        | OFF     | OFF    | OFF    | ON      | PIV object readers                                |
-| `TINY_CRYPTO_ENABLE_CREDENTIAL`         | OFF     | OFF    | OFF    | ON      | Composed PIV credential validation                |
-| `TINY_CRYPTO_ENABLE_PIV_CHUID`          | OFF     | OFF    | OFF    | ON      | PIV CHUID reader                                  |
-| `TINY_CRYPTO_ENABLE_PIV_CVC`            | OFF     | OFF    | OFF    | ON      | PIV secure-messaging CVC reader                   |
-| `TINY_CRYPTO_ENABLE_EAC_CVC`            | OFF     | OFF    | OFF    | ON      | BSI TR-03110 EAC CVC reader                       |
-| `TINY_CRYPTO_ENABLE_PIV_SM`             | OFF     | OFF    | OFF    | ON      | Client-side PIV secure messaging                  |
-| `TINY_CRYPTO_ENABLE_PIV_SM_APDU`        | OFF     | OFF    | OFF    | ON      | PIV SM framing, requires PIV command, SM and CVC  |
-| `TINY_CRYPTO_ENABLE_PIV_VCI`            | OFF     | OFF    | OFF    | ON      | PIV VCI, requires SM framing and PIV objects      |
-| `TINY_CRYPTO_ENABLE_PIV_CATALOG`        | OFF     | OFF    | OFF    | ON      | PIV catalogs and card inventory                   |
-| `TINY_CRYPTO_ENABLE_PIV_KEY_PROOF`      | OFF     | OFF    | OFF    | ON      | PIV card key proofs                               |
-| `TINY_CRYPTO_ENABLE_PIV_CARD_CHECK`     | OFF     | OFF    | OFF    | ON      | Composed PIV card check report                    |
-| `TINY_CRYPTO_PIV_SM_ENABLE_CS2`         | ON      | ON     | ON     | ON      | Cipher suite 2 (P-256, AES-128)                   |
-| `TINY_CRYPTO_PIV_SM_ENABLE_CS7`         | ON      | ON     | ON     | ON      | Cipher suite 7 (P-384, AES-256)                   |
-| `TINY_CRYPTO_ENABLE_FASCN`              | OFF     | OFF    | OFF    | ON      | FASC-N readers and writers                        |
-| `TINY_CRYPTO_ENABLE_TWIC`               | OFF     | OFF    | OFF    | ON      | TWIC Legacy and NEXGEN cards in the PIV modules   |
-| `TINY_CRYPTO_ENABLE_TWIC_UUID`          | OFF     | OFF    | OFF    | ON      | TWIC NEXGEN UUID helpers                          |
-| `TINY_CRYPTO_ENABLE_TWIC_CCL`           | OFF     | OFF    | OFF    | ON      | TWIC canceled card list reader                    |
-| `TINY_CRYPTO_ENABLE_TWIC_TPK`           | OFF     | OFF    | OFF    | ON      | TWIC privacy-key container reader                 |
-| `TINY_CRYPTO_ENABLE_TWIC_OBJECT_CRYPTO` | OFF     | OFF    | OFF    | ON      | TWIC private-object encryption                    |
-| `TINY_CRYPTO_TWIC_OBJECT_ENCRYPT`       | crypto  | crypto | crypto | crypto  | Encrypt TWIC private objects                      |
-| `TINY_CRYPTO_TWIC_OBJECT_DECRYPT`       | crypto  | crypto | crypto | crypto  | Decrypt TWIC private objects                      |
-| `TINY_CRYPTO_ENABLE_AAMVA`              | OFF     | OFF    | OFF    | ON      | ANSI AAMVA payload readers                        |
-| `TINY_CRYPTO_AVR_PROGMEM`               | ON      | ON     | ON     | ON      | Keep constant tables in AVR flash                 |
+| Option                                           | Default | micro   | mini    | desktop | Purpose                                                   |
+| ------------------------------------------------ | ------- | ------- | ------- | ------- | --------------------------------------------------------- |
+| `TINY_CRYPTO_ENABLE_APDU`                        | OFF     | OFF     | OFF     | ON      | ISO/IEC 7816-4 APDU encoding and exchange                 |
+| `TINY_CRYPTO_APDU_ENABLE_COMMAND`                | APDU    | APDU    | APDU    | APDU    | Encode APDU commands                                      |
+| `TINY_CRYPTO_APDU_ENABLE_RESPONSE`               | APDU    | APDU    | APDU    | APDU    | Parse APDU responses                                      |
+| `TINY_CRYPTO_APDU_ENABLE_STATUS`                 | APDU    | APDU    | APDU    | APDU    | Classify APDU status words                                |
+| `TINY_CRYPTO_APDU_ENABLE_CHANNEL`                | APDU    | APDU    | APDU    | APDU    | Exchange APDUs over a transport                           |
+| `TINY_CRYPTO_ENABLE_PIV_COMMAND`                 | OFF     | OFF     | OFF     | ON      | PIV card commands, requires APDU and TLV                  |
+| `TINY_CRYPTO_ENABLE_PIV_OIDS`                    | OFF     | OFF     | OFF     | ON      | PIV identifier classification                             |
+| `TINY_CRYPTO_ENABLE_CMS`                         | OFF     | OFF     | OFF     | ON      | CMS parsing and signer verification, requires BER         |
+| `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_DER`         | CMS     | CMS     | CMS     | CMS     | The standalone DER CMS SignedData reader                  |
+| `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_BER`         | CMS     | CMS     | CMS     | CMS     | The standalone BER CMS SignedData reader                  |
+| `TINY_CRYPTO_ENABLE_CMS_VALIDATION`              | OFF     | OFF     | OFF     | ON      | CMS signer paths and revocation                           |
+| `TINY_CRYPTO_ENABLE_LDS`                         | OFF     | OFF     | OFF     | ON      | ICAO Doc 9303 LDS Security Object reader                  |
+| `TINY_CRYPTO_ENABLE_PIV_OBJECTS`                 | OFF     | OFF     | OFF     | ON      | PIV object readers                                        |
+| `TINY_CRYPTO_PIV_ENABLE_BIT_GROUP`               | objects | objects | objects | objects | The public PIV BIT group reader                           |
+| `TINY_CRYPTO_PIV_ENABLE_CCC`                     | objects | objects | objects | objects | The PIV Card Capability Container reader                  |
+| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_DECODE`      | objects | objects | objects | objects | Expose the PIV and TWIC certificate container decoder     |
+| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_GZIP`        | OFF     | OFF     | OFF     | OFF     | The private certificate GZIP decoder                      |
+| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_READ`        | objects | objects | objects | objects | Expose the PIV and TWIC certificate container reader      |
+| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_SLOT`        | objects | objects | objects | objects | Accept PIV key-slot certificate containers                |
+| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_SM_SIGNER`   | objects | objects | objects | objects | Accept PIV Secure Messaging signer certificate containers |
+| `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_TWIC`        | TWIC    | TWIC    | TWIC    | TWIC    | Accept TWIC application certificate containers            |
+| `TINY_CRYPTO_PIV_ENABLE_DISCOVERY`               | objects | objects | objects | objects | Read the PIV Discovery Object                             |
+| `TINY_CRYPTO_PIV_ENABLE_DISCOVERY_PIN_REFERENCE` | objects | objects | objects | objects | Classify the PIV Discovery Object PIN reference           |
+| `TINY_CRYPTO_PIV_ENABLE_FACE`                    | objects | objects | objects | objects | Read PIV facial image records                             |
+| `TINY_CRYPTO_PIV_ENABLE_FINGERPRINT`             | objects | objects | objects | objects | Read PIV fingerprint minutiae records                     |
+| `TINY_CRYPTO_PIV_ENABLE_KEY_HISTORY`             | objects | objects | objects | objects | The PIV Key History reader                                |
+| `TINY_CRYPTO_PIV_ENABLE_PAIRING_CODE`            | objects | objects | objects | objects | The PIV Pairing Code reader                               |
+| `TINY_CRYPTO_PIV_ENABLE_PRINTED`                 | objects | objects | objects | objects | Read PIV Printed Information                              |
+| `TINY_CRYPTO_PIV_ENABLE_TWIC_DISCOVERY`          | OFF     | OFF     | OFF     | OFF     | Read the TWIC Discovery Object                            |
+| `TINY_CRYPTO_PIV_ENABLE_TWIC_FACE`               | OFF     | OFF     | OFF     | OFF     | Read TWIC facial image records                            |
+| `TINY_CRYPTO_PIV_ENABLE_TWIC_PRINTED`            | OFF     | OFF     | OFF     | OFF     | Read decrypted TWIC Printed Information                   |
+| `TINY_CRYPTO_ENABLE_CREDENTIAL`                  | OFF     | OFF     | OFF     | ON      | Composed PIV credential validation                        |
+| `TINY_CRYPTO_ENABLE_PIV_CHUID`                   | OFF     | OFF     | OFF     | ON      | PIV CHUID reader                                          |
+| `TINY_CRYPTO_PIV_CHUID_ENABLE_PIV`               | CHUID   | CHUID   | CHUID   | CHUID   | Accept the SP 800-73-5 PIV CHUID profile                  |
+| `TINY_CRYPTO_PIV_CHUID_ENABLE_PIV_LEGACY`        | CHUID   | CHUID   | CHUID   | CHUID   | Accept the SP 800-73-4 PIV CHUID profile                  |
+| `TINY_CRYPTO_PIV_CHUID_ENABLE_TWIC_SIGNED`       | TWIC    | TWIC    | TWIC    | TWIC    | Accept the signed TWIC CHUID profile                      |
+| `TINY_CRYPTO_PIV_CHUID_ENABLE_TWIC_UNSIGNED`     | TWIC    | TWIC    | TWIC    | TWIC    | Accept the unsigned TWIC CHUID profile                    |
+| `TINY_CRYPTO_ENABLE_PIV_CVC`                     | OFF     | OFF     | OFF     | ON      | PIV secure-messaging CVC reader                           |
+| `TINY_CRYPTO_ENABLE_EAC_CVC`                     | OFF     | OFF     | OFF     | ON      | BSI TR-03110 EAC CVC reader                               |
+| `TINY_CRYPTO_ENABLE_PIV_SM`                      | OFF     | OFF     | OFF     | ON      | Client-side PIV secure messaging                          |
+| `TINY_CRYPTO_ENABLE_PIV_SM_APDU`                 | OFF     | OFF     | OFF     | ON      | PIV SM framing, requires PIV command, SM and CVC          |
+| `TINY_CRYPTO_ENABLE_PIV_VCI`                     | OFF     | OFF     | OFF     | ON      | PIV VCI, requires SM framing and PIV objects              |
+| `TINY_CRYPTO_ENABLE_PIV_CATALOG`                 | OFF     | OFF     | OFF     | ON      | PIV catalogs and card inventory                           |
+| `TINY_CRYPTO_ENABLE_PIV_KEY_PROOF`               | OFF     | OFF     | OFF     | ON      | PIV card key proofs                                       |
+| `TINY_CRYPTO_ENABLE_PIV_CARD_CHECK`              | OFF     | OFF     | OFF     | ON      | Composed PIV card check report                            |
+| `TINY_CRYPTO_PIV_SM_ENABLE_CS2`                  | ON      | ON      | ON      | ON      | Cipher suite 2 (P-256, AES-128)                           |
+| `TINY_CRYPTO_PIV_SM_ENABLE_CS7`                  | ON      | ON      | ON      | ON      | Cipher suite 7 (P-384, AES-256)                           |
+| `TINY_CRYPTO_ENABLE_FASCN`                       | OFF     | OFF     | OFF     | ON      | FASC-N readers and writers                                |
+| `TINY_CRYPTO_ENABLE_TWIC`                        | OFF     | OFF     | OFF     | ON      | TWIC Legacy and NEXGEN cards in the PIV modules           |
+| `TINY_CRYPTO_ENABLE_TWIC_UUID`                   | OFF     | OFF     | OFF     | ON      | TWIC NEXGEN UUID helpers                                  |
+| `TINY_CRYPTO_ENABLE_TWIC_CCL`                    | OFF     | OFF     | OFF     | ON      | TWIC canceled card list reader                            |
+| `TINY_CRYPTO_ENABLE_TWIC_TPK`                    | OFF     | OFF     | OFF     | ON      | TWIC privacy-key container reader                         |
+| `TINY_CRYPTO_ENABLE_TWIC_OBJECT_CRYPTO`          | OFF     | OFF     | OFF     | ON      | TWIC private-object encryption                            |
+| `TINY_CRYPTO_TWIC_OBJECT_ENCRYPT`                | crypto  | crypto  | crypto  | crypto  | Encrypt TWIC private objects                              |
+| `TINY_CRYPTO_TWIC_OBJECT_DECRYPT`                | crypto  | crypto  | crypto  | crypto  | Decrypt TWIC private objects                              |
+| `TINY_CRYPTO_ENABLE_AAMVA`                       | OFF     | OFF     | OFF     | ON      | ANSI AAMVA payload readers                                |
+| `TINY_CRYPTO_AVR_PROGMEM`                        | ON      | ON      | ON      | ON      | Keep constant tables in AVR flash                         |
 
 ## Value options
 
@@ -331,12 +360,13 @@ and the CMS verification APIs.
 | `TINY_CRYPTO_TLV_ENCODE_PROFILES`                      | `none`, `der`, `iso7816`, `ber`, `iso7816-zero`, `iso7816-zero-ff`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `none`          |
 | `TINY_CRYPTO_DER_OPERATIONS`                           | `none`, `integer`, `positive-integer`, `integer-contents`, `uint32`, `uint32-contents`, `bit-string`, `oid`, `oid-contents`, `boolean`, `null`, `sequence`, `set`, `algorithm-identifier`, `subject-public-key`, `private-key-info`, `rsa-public`, `rsa-private`, `ecdsa-signature`, `rsa-key-read`, `rsa-key-signature-check`, `all-enabled`                                                                                                                                                                                                                           | `all-enabled`   |
 | `TINY_CRYPTO_LDS_OPERATIONS`                           | `none`, `read`, `read-content`, `hash-find`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `all-enabled`   |
-| `TINY_CRYPTO_TWIC_CCL_OPERATIONS`                      | `all-enabled`, `none`, or a `+`-joined selection of `row`, `stream`, `csv-lookup`, `index-source`, `index-memory`, `freshness`, `snapshot`                                                                                                                                                                                                                                                                                                                                                                                                                              | `all-enabled`   |
-| `TINY_CRYPTO_X509_TIME_OPERATIONS`                     | `all-enabled`, `none`, or a `+`-joined selection of `check`, `compare`, `unix`, `valid-at`                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `all-enabled`   |
-| `TINY_CRYPTO_X509_SIGNATURE_OPERATIONS`                | `all-enabled`, `none`, or a `+`-joined selection of `certificate`, `message`, `digest`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `all-enabled`   |
-| `TINY_CRYPTO_X509_NATIVE_OPERATIONS`                   | `all-enabled`, `none`, `message`, `digest`, or `message+digest`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `all-enabled`   |
-| `TINY_CRYPTO_X509_PUBLIC_KEY_TYPES`                    | `all-enabled`, `none`, or a `+`-joined selection of `rsa`, `rsa-pss`, `ec`, `dsa`, `ed25519`, `ed448`, `x25519`, `x448`, `unknown`                                                                                                                                                                                                                                                                                                                                                                                                                                      | `all-enabled`   |
-| `TINY_CRYPTO_X509_EXTENSION_OPERATIONS`                | `all-enabled`, `none`, or a `+`-joined selection of `subject-key-id`, `authority-key-id`, `iterate`, `name-constraints`, `policy-mappings`, `policies`, `policy-qualifiers`, `basic-constraints`, `key-usage`, `extended-key-usage`, `policy-constraints`                                                                                                                                                                                                                                                                                                               | `all-enabled`   |
+| `TINY_CRYPTO_TWIC_CCL_OPERATIONS`                      | `none`, `row`, `stream`, `csv-lookup`, `index-source`, `index-memory`, `freshness`, `snapshot`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `all-enabled`   |
+| `TINY_CRYPTO_X509_TIME_OPERATIONS`                     | `none`, `check`, `compare`, `unix`, `valid-at`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `all-enabled`   |
+| `TINY_CRYPTO_X509_SIGNATURE_OPERATIONS`                | `none`, `certificate`, `message`, `digest`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `all-enabled`   |
+| `TINY_CRYPTO_X509_NATIVE_OPERATIONS`                   | `none`, `message`, `digest`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `all-enabled`   |
+| `TINY_CRYPTO_X509_PUBLIC_KEY_TYPES`                    | `none`, `rsa`, `rsa-pss`, `ec`, `dsa`, `ed25519`, `ed448`, `x25519`, `x448`, `unknown`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `all-enabled`   |
+| `TINY_CRYPTO_X509_EXTENSION_OPERATIONS`                | `none`, `subject-key-id`, `authority-key-id`, `iterate`, `name-constraints`, `policy-mappings`, `policies`, `policy-qualifiers`, `basic-constraints`, `key-usage`, `extended-key-usage`, `policy-constraints`, `all-enabled`                                                                                                                                                                                                                                                                                                                                            | `all-enabled`   |
+| `TINY_CRYPTO_X509_NAME_OPERATIONS`                     | `none`, `distinguished-read`, `general-read`, `general-contents-read`, `subtree-read`, `equal`, `within`, `general-within`, `constraints-check`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                          | `all-enabled`   |
 | `TINY_CRYPTO_PIV_COMMAND_OPERATIONS`                   | `none`, `link-state`, `piv-application`, `twic-application`, `piv-select`, `twic-select`, `piv-get-data`, `twic-get-data`, `verify-status`, `pin-verify`, `piv-status`, `twic-status`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                    | `all-enabled`   |
 | `TINY_CRYPTO_LDS_HASH_CHECK_ALGORITHMS`                | `none`, `sha1`, `sha224`, `sha256`, `sha384`, `sha512`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `all-enabled`   |
 | `TINY_CRYPTO_CREDENTIAL_FORMAT_OPERATIONS`             | `none`, `aamva-subfile`, `aamva-field`, `fascn-read`, `fascn-write`, `twic-uuid-read`, `twic-uuid-write`, `twic-uuid-match`, `twic-tpk-card`, `twic-tpk-barcode`, `twic-tpk-contents`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                    | `all-enabled`   |

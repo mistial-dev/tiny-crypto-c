@@ -5,9 +5,9 @@
 # Application targets
 
 `TINY_CRYPTO_TARGET` selects the algorithms and formats for one application. If an explicit option
-conflicts with that set, configuration stops with `conflicts with <target>`. You can still disable EC
-or RSA key generation in a preset that uses those algorithms. Pair any target with `micro`, `mini`,
-or `desktop` to tune settings such as byte-limb arithmetic and the AES S-box through
+conflicts with that set, configuration stops with `conflicts with <target>`. You can still disable
+EC or RSA key generation in a preset that uses those algorithms. Pair any target with `micro`,
+`mini`, or `desktop` to tune settings such as byte-limb arithmetic and the AES S-box through
 `TINY_CRYPTO_RESOURCE_PROFILE`.
 
 ```sh

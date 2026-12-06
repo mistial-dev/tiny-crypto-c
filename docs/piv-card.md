@@ -172,7 +172,8 @@ In CMake, the corresponding switches are `TINY_CRYPTO_PIV_ENABLE_CCC`,
 `TINY_CRYPTO_PIV_ENABLE_KEY_HISTORY`, `TINY_CRYPTO_PIV_ENABLE_BIT_GROUP`,
 and `TINY_CRYPTO_PIV_ENABLE_PAIRING_CODE`. Each needs `TINY_CRYPTO_ENABLE_TLV`.
 The Legacy and NEXGEN TWIC cards both expose the CCC through their PIV application.
-That application omits Key History, on-card comparison and the Pairing Code (TWIC Part 2 v5 section 4.2).
+That application omits Key History, on-card comparison and the Pairing Code
+(TWIC Part 2 v5 section 4.2).
 
 Choose `piv-object-discovery` for PIV card policy or `twic-object-discovery`
 for the PIV or TWIC application on a TWIC card. `Discovery::read` returns

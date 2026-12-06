@@ -95,7 +95,8 @@ validation workspace. Insufficient storage or work returns `TC_TLV_LIMIT`.
 
 For each target, the resolver reuses scope groups across distribution point scans. It keeps the
 last validated signer path and its per-CRL signature results for repeat checks against that signer.
-Path members share verified dependencies within the call. Each call starts with an empty trust cache.
+Path members share verified dependencies within the call. Each call starts with an empty trust
+cache.
 
 ## Results
 
