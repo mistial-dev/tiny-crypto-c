@@ -32,7 +32,9 @@ TC_TLV_result tc_x509_crl_entry_policy(const TC_X509_crl_extensions* crl,
     return TC_TLV_INVALID;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_X509_NEEDS_CRL_PREPARE || TC_X509_NEEDS_CRL_INDEX
 TC_TLV_result tc_x509_crl_extension_policy(const TC_X509_crl_extensions* info)
 {
   const unsigned known = TC_X509_CRL_EXT_NUMBER | TC_X509_CRL_EXT_DELTA |

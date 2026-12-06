@@ -3,7 +3,7 @@
 /* X.509 CRL reader, extension decoding, entry lookup and CRL indexes.
  * Standards: RFC 5280 sections 5 and 6.3.
  * Configuration: TC_ENABLE_X509_CRL_READ, TC_ENABLE_X509_CRL_EXTENSIONS,
- * and TC_ENABLE_X509_REVOCATION.
+ * TC_ENABLE_X509_CRL_INDEX and TC_ENABLE_X509_REVOCATION.
  * Limitations: parsing and lookup. x509_revocation.h authenticates CRLs and
  * applies them to a path.
  * Contracts: docs/api.md, including its size_t work units.
@@ -121,7 +121,7 @@ TC_TLV_result TC_X509_crl_extensions_read(TC_bytes encoded, const TC_TLV_limits*
                                           TC_X509_crl_extensions* out);
 #endif
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_INDEX
 /* Read count DER CRLs once into caller-owned records and publish them as an
  * index. Each record holds the parsed CRL, its extensions and its extension
  * policy (RFC 5280 section 5.2). A CRL whose policy is INVALID or UNSUPPORTED

@@ -24,7 +24,8 @@ FAMILIES = (
     "tlv", "der", "credentials", "lds", "cms", "cms_attributes", "cms_signers", "piv", "piv_cvc", "piv_cvc_verify", "piv_catalog",
     "eac_cvc", "key_challenge", "piv_sm", "piv_sm_link", "piv_vci", "twic_ccl",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
-    "x509_native", "x509_name", "x509_crl", "x509_crl_prepare", "x509_ocsp", "x509_ocsp_request",
+    "x509_native", "x509_name", "x509_crl", "x509_crl_index", "x509_crl_prepare",
+    "x509_ocsp", "x509_ocsp_request",
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
 )
 TLV = {
@@ -207,6 +208,8 @@ def expected_symbols(family, selector):
         if selector.endswith("-extensions"):
             return COMMON | {"TC_X509_crl_extensions_read"}
         return COMMON | {"TC_X509_crl_read"}
+    if family == "x509_crl_index":
+        return COMMON | {"TC_X509_crl_index_init"}
     if family == "x509_crl_prepare":
         symbols = COMMON | {f"TC_X509_crl_prepare_{name}"
                             for name in ("alignment", "clear", "memory", "size")}
@@ -293,6 +296,8 @@ def main():
                 family = "x509_certificate"
             elif selector.startswith("x509-crl-prepare-") or selector == "x509-crl-verify-prepared":
                 family = "x509_crl_prepare"
+            elif selector == "x509-crl-index":
+                family = "x509_crl_index"
             elif selector.startswith("x509-crl-"):
                 family = "x509_crl"
             elif selector == "x509-ocsp-read":
@@ -344,7 +349,7 @@ def main():
                 "piv-get-data", "piv-object-bit-group", "piv-object-security", "twic-ccl-snapshot",
                 "piv-object-certificate-sm-signer-decode", "x509-signature-certificate",
                 "x509-ocsp-read", "x509-ocsp-request", "cms-signers-der", "cms-signers-ber",
-                "x509-path-discover", "x509-store-snapshot",
+                "x509-path-discover", "x509-store-snapshot", "x509-crl-index",
             }:
                 subprocess.run(
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
@@ -422,6 +427,10 @@ def main():
                 crl_digest_verifier = {"tc_x509_crl_digest_signature"}
                 assert_symbols(selector, symbols & crl_digest_verifier,
                                crl_digest_verifier if selector == "x509-crl-verify-prepared" else set())
+            if family == "x509_crl_index":
+                unrelated = {"tc_hash_core_init", "tc_x509_crl_digest_signature",
+                             "tc_x509_path_build_work", "tc_x509_crl_scope_prepare"}
+                assert_symbols(selector, symbols & unrelated, set())
             if family in {"x509_ocsp", "x509_ocsp_request"}:
                 unrelated = {"tc_hash_update", "tc_x509_read", "tc_x509_signature_verify",
                              "tc_x509_ocsp_response_verify_path", "tc_x509_path_validate"}
@@ -501,6 +510,15 @@ def main():
                 block = "inverse" if selector.endswith("decrypt") else "cipher"
                 rounds = {name for name in symbols if name in {"tc_aes_cipher_rounds", "tc_aes_inverse_rounds"}}
                 assert_symbols(selector, rounds, {f"tc_aes_{block}_rounds"})
+        if args.family in {None, "x509_crl_index"}:
+            profile.write_text(
+                'schema = 1\nselect = ["x509-crl-index", "x509-crl-prepare-sha256"]\n'
+            )
+            for selection in (["--test", "x509_crl_index"], ["--doc"]):
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", *selection],
+                    cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
+                )
         if args.family in {None, "piv_sm_link"}:
             for suite in ("piv-sm-cs2", "piv-sm-cs7"):
                 profile.write_text(f'schema = 1\nselect = ["piv-sm-link", "{suite}"]\n')

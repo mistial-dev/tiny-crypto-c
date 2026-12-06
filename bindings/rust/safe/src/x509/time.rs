@@ -67,6 +67,7 @@ impl UtcTime {
         tc_cms_attributes,
         tc_x509_crl_prepare,
         tc_capability = "x509-crl-read",
+        tc_capability = "x509-crl-index",
         tc_capability = "x509-ocsp-read",
         tc_capability = "x509-ocsp-verify"
     ))]

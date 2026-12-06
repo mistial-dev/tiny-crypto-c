@@ -38,6 +38,9 @@ mod crl;
 pub use crl::{read_revocation_list, RevocationList};
 #[cfg(tc_capability = "x509-crl-extensions")]
 mod crl_extensions;
+#[cfg(tc_capability = "x509-crl-index")]
+#[path = "x509/crl/index.rs"]
+pub mod crl_index;
 #[cfg(tc_x509_crl_prepare)]
 #[path = "x509/crl/prepare.rs"]
 pub mod crl_preparation;
@@ -129,6 +132,7 @@ pub use signature::*;
     tc_x509_crl_prepare,
     tc_capability = "x509-ocsp-verify",
     tc_capability = "x509-crl-read",
+    tc_capability = "x509-crl-index",
     tc_capability = "x509-ocsp-read"
 ))]
 mod time;
@@ -140,6 +144,7 @@ mod time;
     tc_x509_crl_prepare,
     tc_capability = "x509-ocsp-verify",
     tc_capability = "x509-crl-read",
+    tc_capability = "x509-crl-index",
     tc_capability = "x509-ocsp-read"
 ))]
 pub use time::UtcTime;
@@ -149,9 +154,19 @@ mod source;
 pub mod store;
 #[cfg(any(tc_x509_anchor, tc_x509_store_snapshot))]
 pub mod trust_anchor;
-#[cfg(any(tc_x509_certificate, tc_x509_anchor_read, tc_x509_crl_prepare))]
+#[cfg(any(
+    tc_x509_certificate,
+    tc_x509_anchor_read,
+    tc_x509_crl_prepare,
+    tc_capability = "x509-crl-index"
+))]
 mod workspace;
-#[cfg(any(tc_x509_certificate, tc_x509_anchor_read, tc_x509_crl_prepare))]
+#[cfg(any(
+    tc_x509_certificate,
+    tc_x509_anchor_read,
+    tc_x509_crl_prepare,
+    tc_capability = "x509-crl-index"
+))]
 pub use workspace::CertificateWorkspace;
 #[cfg(tc_x509_path_workspace)]
 pub mod path;

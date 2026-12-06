@@ -139,6 +139,11 @@ pub struct PreparedCrl<'a> {
 }
 
 impl PreparedCrl<'_> {
+    #[cfg(tc_capability = "x509-crl-index")]
+    pub(super) fn native_record(&self) -> &sys::TC_X509_crl_record {
+        &self.record
+    }
+
     /// Digest of the complete encoded TBSCertList and its algorithm.
     pub fn signed_digest(&self) -> (DigestAlgorithm, &[u8]) {
         // prepare checked the initialized digest span against the held state.

@@ -539,6 +539,16 @@ scope with `Link::with_secure_messaging`. Pass the transport, caller-owned
 scratch, and a callback that authenticates the card's CVC.
 [Rust secure-messaging sessions](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-sm.md#rust-sessions)
 
+Choose `piv-key-proof-ecdsa-p256` or `piv-key-proof-ecdsa-p384` for ECDSA,
+or a selector such as `piv-key-proof-rsa2048-pkcs1v15` or
+`piv-key-proof-rsa2048-pss` for the card's RSA key. Select the application
+with `piv-select` or `twic-select`. Give `Link::prove_key` the trusted
+certificate for the slot, a `piv::key_proof::Workspace`, entropy, a work
+budget, and a digest-signature verifier. Use `ProtectedLink::prove_key`
+inside a secure session. Contactless PIV Authentication and Digital
+Signature require an open VCI.
+[PIV key proof rules](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-card.md#key-proofs)
+
 ### EAC card verifiable certificates
 
 Select `eac-cvc-read` and call `eac_cvc::Certificate::read` with TLV limits
@@ -676,6 +686,15 @@ such as `cms-verify-digest-sha256` to authenticate signed attributes.
 Enable `cms-verify-ber` and choose `SignerEncoding::Ber` for a BER
 SignerInfo. DER signed attributes remain the default.
 
+Use `cms-signer-path-sha256` or the matching hash selector to authenticate one
+prehashed SignerInfo and build its path to a configured anchor. Pass the optional
+embedded CertificateSet and a `CandidateSource`, which can come from a snapshot
+reader. Provide path scratch, a candidate index, and signature scratch for BER
+chunks. The callback receives a CMS digest or a certificate's original signed
+bytes and can use one `NativeVerifier` for both. Check the envelope's
+`digestAlgorithms` and content type before computing the digest. Check revocation
+separately. [CMS guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/cms.md)
+
 Build a `SignerVerification` from one encoded SignerInfo, its enclosing
 content type, and a `PublicKey`. Get the key from your application or
 enable the matching certificate or public-key reader. Call `verify_content`
@@ -731,6 +750,12 @@ The verifier may see several candidate paths. The result borrows the source
 bytes and both workspaces and identifies which anchor accepted the path.
 [Path validation guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-path.md)
 
+Use `x509-path-discover-source` when lookup belongs to your application.
+Implement `CertificateSource` for a stable view of the candidate and anchor
+records, then pass it to `x509::path::discover_from_source`. This lets the
+builder borrow memory-mapped certificate bytes without a separate array of
+candidate spans. Charge any additional lookup work through `SourceBudget`.
+
 Select `x509-store-snapshot` when you need to replace the configured anchors while
 a validation is using them. Pass at least two caller-owned slots to
 `x509::store::Store::new`. Authorize and persist the change, then publish against
@@ -749,6 +774,14 @@ to decode the Extensions sequence with `x509::read_crl_extensions` and an
 `OidWorkspace`. Both readers use caller-owned `tlv::Frames` and a remaining
 work budget. Check the signature, issuer trust, freshness and scope before applying a CRL.
 [CRL parsing](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-crl.md)
+
+Select `x509-crl-index` to append DER CRLs to `x509::crl_index::Index`. Give
+it one caller-owned `RecordSlot` per CRL. `push_der` uses a
+`CertificateWorkspace` and work budget. With CRL preparation selected,
+`push_prepared` borrows an existing `PreparedCrl`. Keep the input DER and
+prepared records alive while the index uses them. Indexing records CRL
+extension policy. Check signatures, issuer authorization, freshness and
+scope before applying a record.
 
 Use `x509-crl-prepare-sha256` to scan an in-memory CRL for a batch of certificate
 issuer and serial pairs. Choose the hash selectors that match the CRLs you

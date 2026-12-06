@@ -88,9 +88,11 @@ encoded bytes. Use `CrlExtensions::is_critical` to read a recognized extension's
 
 ## Indexing a collection
 
-`TC_X509_crl_index_init` parses an array of DER spans into a caller-owned `TC_X509_crl_record`
-array and a `TC_X509_crl_index`. Pass the parsing workspace above and one work budget for the
-collection. Record capacity must cover every input span, and the parsing limits apply to each CRL.
+Enable `TINY_CRYPTO_ENABLE_X509_CRL_INDEX` with DER and TLV for standalone indexing. The path
+revocation profile includes indexing. `TC_X509_crl_index_init` parses an array of DER spans into
+caller-owned `TC_X509_crl_record` storage and returns a `TC_X509_crl_index`. Pass the parsing
+workspace above and one work budget for the collection. Record capacity must cover every input
+span, and parsing limits apply to each CRL.
 
 ```c
 const TC_bytes inputs[] = {encoded};
@@ -111,6 +113,13 @@ accepts NULL/0 input and record arrays.
 A malformed CRL stops initialization and leaves the index result unchanged, with record storage
 possibly partly written. Extension-policy failures stay in their records, so selection can try
 alternatives later.
+
+In Rust, select `x509-crl-index` and build `x509::crl_index::Index` over a caller-owned slice of
+`RecordSlot`s. Call `push_der` with a `CertificateWorkspace` and a remaining work budget.
+With CRL preparation enabled, use `push_prepared` to add an existing prepared record. The index
+keeps insertion order and borrows the original DER and each prepared record's retained storage.
+Reuse parse scratch after each insertion. A failed append leaves earlier records available.
+Check signer authorization, signature, freshness, and scope before applying any record.
 
 ## Prepare a CRL held in memory
 

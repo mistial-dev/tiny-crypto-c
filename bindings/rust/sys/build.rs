@@ -948,7 +948,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_RSA_(encrypt_oaep|decrypt_oaep|oaep_work)")
         .allowlist_function("TC_GZIP_decode")
         .allowlist_function("TC_CMS_(signed_data_read|signer_info_read|signers_init|signer_next|signed_attributes_read|signer_verify_(content|digest))|tc_cms_signer_info_read_checked")
-        .allowlist_function("TC_X509_crl_(read|extensions_read|verify_prepared)")
+        .allowlist_function("TC_X509_crl_(read|extensions_read|verify_prepared|index_init)")
         .allowlist_function("TC_X509_crl_prepare_(memory|clear|size|alignment)")
         .allowlist_type("TC_X509_crl_storage")
         .opaque_type("TC_X509_crl_storage")
@@ -1288,6 +1288,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_X509_search_report"
             | "TC_X509_crl_storage"
             | "TC_X509_crl_record"
+            | "TC_X509_crl_index"
             | "TC_X509_crl_prepare_options"
             | "TC_X509_crl_prepare_workspace"
             | "TC_X509_store_array"

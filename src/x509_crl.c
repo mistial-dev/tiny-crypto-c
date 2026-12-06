@@ -92,7 +92,7 @@ TC_TLV_result TC_X509_crl_extensions_read(TC_bytes encoded, const TC_TLV_limits*
 }
 #endif
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_INDEX
 TC_TLV_result tc_x509_crl_record_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                       const tc_pki_tree_workspace* tree, TC_bytes* oids,
                                       size_t oid_capacity, TC_X509_crl_record* record)
@@ -100,6 +100,9 @@ TC_TLV_result tc_x509_crl_record_read(TC_bytes encoded, const TC_TLV_limits* lim
   if (!record)
     return TC_TLV_ARGUMENT;
   TC_TLV_result result = tc_x509_crl_read(encoded, limits, tree, &record->crl);
+  /* An index member must be a complete CertificateList. */
+  if (result == TC_TLV_END || result == TC_TLV_MORE)
+    return TC_TLV_INVALID;
   if (result != TC_TLV_OK)
     return result;
   result = tc_x509_crl_extension_info_read(record->crl.extensions, limits, tree, oids, oid_capacity,
@@ -154,7 +157,7 @@ TC_TLV_result TC_X509_crl_index_init(const TC_bytes* encoded, size_t count,
 #endif
 
 #if TC_X509_NEEDS_CRL_READ
-#if TC_ENABLE_X509_CRL_READ || TC_ENABLE_X509_REVOCATION
+#if TC_ENABLE_X509_CRL_READ || TC_X509_NEEDS_CRL_INDEX
 TC_TLV_result tc_x509_crl_entries_init(TC_bytes encoded, const TC_TLV_limits* limits,
                                        const tc_pki_tree_workspace* tree, TC_TLV_reader* out)
 {
@@ -293,7 +296,7 @@ TC_TLV_result tc_x509_crl_metadata_read(const tc_x509_crl_fields* fields,
   return TC_TLV_OK;
 }
 
-#if TC_ENABLE_X509_CRL_READ || TC_ENABLE_X509_REVOCATION
+#if TC_ENABLE_X509_CRL_READ || TC_X509_NEEDS_CRL_INDEX
 /* Layout ranges were checked against input by the source reader. */
 static TC_bytes crl_borrow_field(TC_bytes input, tc_source_span span)
 {
