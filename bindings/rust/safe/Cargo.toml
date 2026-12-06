@@ -313,7 +313,8 @@ rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256 = ["tiny-crypto-c-sys/rsa2048-oaep-d
 [dependencies]
 tiny-crypto-c-sys = { path = "../../..", version = "=0.1.0", default-features = false }
 
-[dev-dependencies]
+# Vector replays use host files and JSON. Embedded examples need neither.
+[target.'cfg(not(target_os = "none"))'.dev-dependencies]
 serde_json = "1"
 
 [[example]]
