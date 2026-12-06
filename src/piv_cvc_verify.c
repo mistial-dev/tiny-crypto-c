@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/piv_cvc.h>
 #if TC_ENABLE_PIV_CVC && TC_ENABLE_X509
+#include "x509_signature_internal.h"
 #include "pki_status_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_extensions_internal.h"
@@ -124,7 +125,7 @@ static TC_X509_signature_result verify_intermediate(const TC_PIV_CVC_chain_reque
   result = intermediate_subject(&intermediate, work);
   if (result != TC_X509_SIGNATURE_VALID)
     return result;
-  result = TC_X509_signature_verify_message(
+  result = tc_x509_signature_verify_message(
       &intermediate.signed_data, 1, &intermediate.signature_algorithm, intermediate.signature,
       &request->signer->public_key, provider, work);
   if (result != TC_X509_SIGNATURE_VALID)
@@ -186,7 +187,7 @@ static TC_X509_signature_result verify_chain(const TC_PIV_CVC_chain_request* req
   /* A direct card CVC names the content signer as its issuer. */
   if (!request->intermediate.length && memcmp(card.issuer.data, issuer.data, ISSUER_BYTES))
     return TC_X509_SIGNATURE_INVALID;
-  result = TC_X509_signature_verify_message(&card.signed_data, 1, &card.signature_algorithm,
+  result = tc_x509_signature_verify_message(&card.signed_data, 1, &card.signature_algorithm,
                                             card.signature, signing_key, provider, work);
   if (result != TC_X509_SIGNATURE_VALID)
     return result;

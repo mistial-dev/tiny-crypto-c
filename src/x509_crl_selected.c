@@ -5,6 +5,7 @@
  * applying the CRL to a certificate (RFC 5280 section 6.3.3). */
 #include <tiny_crypto/common.h>
 #if TC_ENABLE_X509_REVOCATION
+#include "x509_signature_internal.h"
 #include "x509_key_internal.h"
 #include "x509_crl_internal.h"
 #include "x509_path_internal.h"
@@ -153,7 +154,7 @@ TC_X509_signature_result tc_x509_crl_digest_signature(const TC_X509_crl* crl,
     return tc_pki_signature_error(result);
   if (hash != algorithm.hash)
     return TC_X509_SIGNATURE_INVALID;
-  return TC_X509_signature_verify_digest(digest, &algorithm, crl->signature, key, provider, work);
+  return tc_x509_signature_verify_digest(digest, &algorithm, crl->signature, key, provider, work);
 }
 
 static TC_X509_signature_result crl_key_signature(const TC_X509_crl* crl,
@@ -167,7 +168,7 @@ static TC_X509_signature_result crl_key_signature(const TC_X509_crl* crl,
     return tc_x509_crl_digest_signature(crl, crl->prepared->hash, crl->prepared->digest, key,
                                         provider, work);
   }
-  return TC_X509_signature_verify_message(&crl->tbs, 1, &crl->signature_algorithm, crl->signature,
+  return tc_x509_signature_verify_message(&crl->tbs, 1, &crl->signature_algorithm, crl->signature,
                                           key, provider, work);
 }
 

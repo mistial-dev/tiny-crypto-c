@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/cms.h>
+#include "x509_signature_internal.h"
 #include "der_internal.h"
 #include "tlv_internal.h"
 #include <tiny_crypto/x509.h>
@@ -298,7 +299,7 @@ static TC_X509_signature_result cms_verify_digest(const TC_CMS_signer_verify_req
       &(tc_pki_tree_workspace){workspace->frames.data, workspace->frames.capacity, work},
       (TC_buffer){workspace->signature, workspace->signature_capacity}, &signature);
   return checked == TC_TLV_OK
-             ? TC_X509_signature_verify_digest(signed_digest, &algorithm->signature, signature,
+             ? tc_x509_signature_verify_digest(signed_digest, &algorithm->signature, signature,
                                                request->key, request->provider, work)
              : tc_pki_signature_error(checked);
 }

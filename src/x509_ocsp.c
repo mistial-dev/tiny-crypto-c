@@ -3,6 +3,7 @@
  *
  * RFC 6960 OCSP response verification and request encoding. */
 #include <tiny_crypto/common.h>
+#include "x509_signature_internal.h"
 #include "der_internal.h"
 #if TC_ENABLE_X509_OCSP
 #include <tiny_crypto/x509_ocsp.h>
@@ -486,7 +487,7 @@ static TC_TLV_result verify_signature(const ocsp_response* response, const TC_X5
                                       const TC_X509_ocsp_verify_request* request, size_t* work)
 {
   const TC_bytes message = response->tbs;
-  return tc_pki_signature_status(TC_X509_signature_verify_message(
+  return tc_pki_signature_status(tc_x509_signature_verify_message(
       &message, 1, &response->algorithm, response->signature, key, request->signatures, work));
 }
 

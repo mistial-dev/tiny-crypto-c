@@ -6,6 +6,7 @@
  * URI and iPAddress subtree matching, issuer-subject chaining and the
  * per-certificate subject and subjectAltName constraint check. */
 #include <tiny_crypto/x509.h>
+#include "x509_signature_internal.h"
 #include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_X509
@@ -620,7 +621,7 @@ TC_X509_signature_result TC_X509_issuer_check(const TC_X509_certificate* certifi
     return tc_pki_signature_error(result);
   if (!equal)
     return TC_X509_SIGNATURE_INVALID;
-  return TC_X509_signature_verify(certificate, issuer_key, provider, work);
+  return tc_x509_signature_verify(certificate, issuer_key, provider, work);
 }
 
 TC_TLV_result TC_X509_name_constraints_check(const TC_X509_general_name* name,

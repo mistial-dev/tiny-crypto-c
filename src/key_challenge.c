@@ -3,6 +3,7 @@
 #include <tiny_crypto/common.h>
 #if TC_ENABLE_KEY_CHALLENGE
 #include <tiny_crypto/key_challenge.h>
+#include "x509_signature_internal.h"
 #include "internal.h"
 #include "hash_info_internal.h"
 #include "pki_budget_internal.h"
@@ -180,7 +181,7 @@ TC_key_challenge_result TC_key_challenge_verify(const TC_X509_public_key* key, T
   const size_t lent = tc_pki_work_lend(work);
   size_t left = lent;
   const TC_X509_signature_result verified =
-      TC_X509_signature_verify_digest((TC_bytes){workspace->digest, workspace->digest_length},
+      tc_x509_signature_verify_digest((TC_bytes){workspace->digest, workspace->digest_length},
                                       &workspace->signature, signature, key, provider, &left);
   tc_pki_work_settle(work, lent, left);
   result = TC_KEY_CHALLENGE_ERROR;

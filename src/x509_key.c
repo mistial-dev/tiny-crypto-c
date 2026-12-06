@@ -212,7 +212,7 @@ static TC_TLV_result read_key(TC_bytes encoded, unsigned types, TC_X509_public_k
     return TC_TLV_ARGUMENT;
   result = tc_der_subject_public_key(encoded, &decoded);
   if (result != TC_TLV_OK)
-    return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
+    return result;
   memset(&key, 0, sizeof key);
   key.algorithm = decoded.algorithm;
   key.key = decoded.key;
@@ -235,7 +235,8 @@ TC_TLV_result tc_x509_subject_public_key(TC_bytes encoded, TC_X509_public_key* o
 #if TC_ENABLE_X509_PUBLIC_KEY && TC_X509_PUBLIC_KEY_TYPES
 TC_TLV_result TC_X509_subject_public_key(TC_bytes encoded, TC_X509_public_key* out)
 {
-  return read_key(encoded, TC_X509_PUBLIC_KEY_TYPES, out);
+  const TC_TLV_result result = read_key(encoded, TC_X509_PUBLIC_KEY_TYPES, out);
+  return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
 }
 #endif
 #endif

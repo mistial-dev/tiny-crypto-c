@@ -715,7 +715,7 @@
     {"macro": "TC_ENABLE_PIV_CHUID", "description": "Build PIV CHUID parser", "sources": ["src/piv_chuid.c"]},
 
     {"macro": "TC_ENABLE_X509", "description": "Build X.509 certificate parser",
-     "sources": ["src/x509_crypto.c", "src/x509_name.c", "src/x509_name_constraints.c", "src/unicode.c"]},
+     "sources": ["src/x509_signature.c", "src/x509_crypto.c", "src/x509_name.c", "src/x509_name_constraints.c", "src/unicode.c"]},
     {"macro": "TC_ENABLE_X509_CERTIFICATE", "description": "Build a standalone X.509 certificate reader"},
     {"macro": "TC_ENABLE_X509_PUBLIC_KEY", "description": "Build standalone X.509 SPKI decoding"},
     {"macro": "TC_X509_PUBLIC_KEY_TYPES", "parent": "TC_ENABLE_X509_PUBLIC_KEY",

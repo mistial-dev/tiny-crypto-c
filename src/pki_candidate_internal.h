@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #ifndef TC_PKI_CANDIDATE_INTERNAL_H_
 #define TC_PKI_CANDIDATE_INTERNAL_H_
+#include "pki_internal.h"
 #include <tiny_crypto/x509_path.h>
 #include "pki_budget_internal.h"
 #include "x509_path_status_internal.h"
@@ -38,7 +39,7 @@ static inline TC_TLV_result tc_pki_store_candidate_next(void* context,
   if (encoded.length > reader->bytes_left ||
       tc_pki_work_charge(tree->work, encoded.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  result = TC_X509_read(encoded, &reader->limits, parser, out);
+  result = tc_x509_read(encoded, &reader->limits, parser, out);
   if (result != TC_TLV_OK)
     return result;
   ++reader->index;
