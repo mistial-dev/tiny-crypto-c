@@ -526,12 +526,13 @@ static void make_profile(const char* profile, const char* directory, const char*
     for (size_t i = 0; i < sizeof piv_empty / sizeof *piv_empty; ++i)
       write_file(directory, piv_empty[i], empty_object, sizeof empty_object);
     static const uint8_t discovery[] = {0x7e, 18, 0x4f, 11, 0xa0, 0,    0,    3, 0x67, 0x20,
-                                        0,    0,  1,    1,  3,    0x5f, 0x2f, 2, 0x40, 0};
+                                        0,    0,  1,    1,  3,    0x5f, 0x2f, 2, 0,    0};
     write_file(directory, "discovery.bin", discovery, sizeof discovery);
     uint8_t piv_twic_discovery[sizeof discovery];
     memcpy(piv_twic_discovery, discovery, sizeof discovery);
     static const uint8_t piv_aid[] = {0xa0, 0, 0, 3, 8, 0, 0, 0x10, 0, 1, 0};
     memcpy(piv_twic_discovery + 4, piv_aid, sizeof piv_aid);
+    piv_twic_discovery[sizeof discovery - 2] = 0x40;
     write_file(directory, "piv-twic-discovery.bin", piv_twic_discovery, sizeof piv_twic_discovery);
   }
   uint8_t piv_discovery[70], discovery_body[68];

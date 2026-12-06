@@ -71,10 +71,18 @@ fn twic_discovery_reads_both_applications_on_nexgen() {
     );
 
     let mut twic = vector("twic/synthetic/nexgen/discovery.bin");
-    // TWIC Part 2 v5 section 4.7.5 sets 00 00 for the TWIC application.
-    twic[18] = 0;
     let parsed = Discovery::read(&twic, DiscoveryProfile::Twic).unwrap();
     assert_eq!(parsed.aid, &[0xa0, 0, 0, 3, 0x67, 0x20, 0, 0, 1, 1, 3]);
+    assert_eq!(
+        (parsed.pin_usage.policy, parsed.pin_usage.preference),
+        (0, 0)
+    );
+    twic[18] = 0x40;
+    assert!(matches!(
+        Discovery::read(&twic, DiscoveryProfile::Twic),
+        Err(Error::Invalid)
+    ));
+    twic[18] = 0;
     twic[14] = 2;
     assert!(matches!(
         Discovery::read(&twic, DiscoveryProfile::Twic),

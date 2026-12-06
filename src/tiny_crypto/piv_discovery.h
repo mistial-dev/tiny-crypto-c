@@ -51,10 +51,8 @@ typedef struct {
  *   section 2.2). The first byte is a Table 1 value, so bits 8, 2 and 1 are
  *   zero and bit 3 needs bit 4. The second byte is 10 or 20 when bit 6 is
  *   set and 00 otherwise (section 3.3.2).
- * - TWIC: the AID is the PIV AID or a TWIC Legacy or NEXGEN AID (TWIC Part 2
- *   v5 section 4.1), and the policy is 40 00 (section 4.2), 04 00 (the PIV
- *   application, section 4.7.5) or 00 00 (the TWIC application, section
- *   4.7.5).
+ * - TWIC: the PIV AID takes 40 00 or 04 00. A TWIC Legacy or NEXGEN AID
+ *   takes 00 00 (TWIC Part 2 v5 and v11 sections 4.1, 4.2 and 4.7.5).
  * aid borrows encoded. Keep encoded unchanged while using it. encoded and out
  * must be disjoint. Charges no work.
  * Returns OK with out written. ARGUMENT for NULL out, NULL data with a
@@ -69,7 +67,8 @@ TC_TLV_result TC_PIV_discovery_read(TC_bytes encoded, TC_PIV_discovery_profile p
 #endif
 
 #if TC_PIV_ENABLE_DISCOVERY_PIN_REFERENCE
-/* The PIN key reference for VERIFY (Part 2 section 3.2.1, Part 1 Table 4):
+/* The PIN key reference for the PIV application's VERIFY (Part 2 section
+ * 3.2.1, Part 1 Table 4):
  * 00 for the Global PIN when policy bit 6 is set and the preference byte is
  * 20, otherwise 80 for the PIV PIN. A NULL discovery returns 80. */
 uint8_t TC_PIV_discovery_pin_reference(const TC_PIV_discovery* discovery);
