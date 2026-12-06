@@ -34,12 +34,14 @@ typedef struct {
 /* Read the FASC-N and card UUID from the DER GeneralNames value of a Card
  * Authentication certificate's subjectAltName (SP 800-73-5 Part 1 sections
  * 3.1.4 and 3.4.1, TWIC Part 2 v5 section 6).
- * - profile selects the accepted FASC-N OIDs and UUID rules. PIV accepts the
- *   PIV FASC-N OID and a version 1, 4 or 5 RFC 4122 UUID. TWIC profiles also
- *   accept the TWIC OID. TWIC Legacy requires the nil UUID, which may be
- *   absent. TWIC NEXGEN requires a UUID that encodes the FASC-N.
- * - Exactly one FASC-N and at most one urn:uuid URI are allowed. Other names
- *   are skipped. The FASC-N must decode with TC_FASCN_read.
+ * - PIV requires a PIV FASC-N and a version 1, 4 or 5 RFC 4122 UUID.
+ * - PIV-I requires a single urn:uuid SAN name of one of those versions.
+ * - CIV requires a UUID of one of those versions, with an optional PIV FASC-N.
+ * - TWIC profiles require a FASC-N and accept either registered OID. TWIC
+ *   Legacy accepts a nil or absent UUID. NEXGEN requires a UUID that encodes
+ *   the FASC-N.
+ * At most one FASC-N and one urn:uuid URI are allowed. A present FASC-N
+ * must decode with TC_FASCN_read. Profiles other than PIV-I skip other names.
  * Spans borrow subject_alt_name. subject_alt_name, limits, frames, work and
  * out must be disjoint.
  *
@@ -49,25 +51,25 @@ typedef struct {
  * Returns OK with out written. ARGUMENT for NULL limits, work or out, an
  * unknown profile or overlap, with all state unchanged. LIMIT for exhausted
  * limits, frames or work. INVALID for bad framing, an empty sequence, a
- * missing, repeated or foreign-OID FASC-N, a bad or extra UUID, a missing
- * UUID where the profile requires one, or a NEXGEN UUID that differs from
- * the FASC-N. out changes only on OK. Frames and work are provisional on
- * failure. */
+ * missing required identifier, a repeated or foreign-OID FASC-N, a bad or
+ * extra UUID, or a mismatch with the selected profile. out changes only on
+ * OK. Frames and work are provisional on failure. */
 TC_TLV_result TC_PIV_card_identifiers_read(TC_bytes subject_alt_name, TC_PIV_card_profile profile,
                                            const TC_TLV_limits* limits, TC_TLV_frames frames,
                                            size_t* work, TC_PIV_card_identifiers* out);
 
 /* Compare identifiers from a successful read with a CHUID's 25-byte FASC-N
- * and 16-byte GUID. An absent card UUID compares as the nil UUID. The inputs
- * may overlap each other. work and matched must be disjoint from them and
- * from each other.
+ * and 16-byte GUID. UUID-only identifiers bind by GUID. When the certificate
+ * carries a FASC-N, compare it too, and treat an absent card UUID as nil.
+ * The inputs may overlap each other. work and matched must be disjoint from
+ * them and from each other.
  *
  * Work: one unit per storage comparison, 41 units, and the UUID text length.
- * Returns OK and writes matched as 1 when both identifiers match and 0
- * otherwise. ARGUMENT for NULL arguments, a FASC-N or GUID of the wrong
- * length, or overlap, with work and matched unchanged. INVALID for an
- * identifier view without a 25-byte FASC-N or with bad UUID text. LIMIT for
- * exhausted work. Errors leave matched unchanged. */
+ * Returns OK and writes matched as 1 when the required comparisons pass and
+ * 0 otherwise. ARGUMENT for NULL arguments, incorrect CHUID field lengths,
+ * or overlap, with work and matched unchanged. INVALID for a malformed
+ * certificate FASC-N span, bad UUID text, or a view with neither identifier.
+ * LIMIT for exhausted work. Errors leave matched unchanged. */
 TC_TLV_result TC_PIV_card_identifiers_match(const TC_PIV_card_identifiers* identifiers,
                                             TC_bytes fascn, TC_bytes guid, size_t* work,
                                             int* matched);
@@ -77,7 +79,7 @@ TC_TLV_result TC_PIV_card_identifiers_match(const TC_PIV_card_identifiers* ident
  * certificate: require the signed FASC-N and allow an absent UUID. The
  * selected TWIC profile validates any UUID present. Ownership, work, status
  * and failure behavior match TC_PIV_card_identifiers_read. ARGUMENT also
- * covers the PIV profile. */
+ * covers profiles outside TWIC. */
 TC_TLV_result TC_TWIC_card_identifiers_read(TC_bytes subject_alt_name, TC_PIV_card_profile profile,
                                             const TC_TLV_limits* limits, TC_TLV_frames frames,
                                             size_t* work, TC_PIV_card_identifiers* out);

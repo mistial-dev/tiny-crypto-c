@@ -385,23 +385,20 @@ CRLs, and the RSA workspace supports keys through 3072 bits.
 
 ### Identifiers
 
-`<tiny_crypto/piv_oid.h>` provides `TC_PIV_oid_identify` for OID contents. `TC_PIV_OIDS_ONLY`
-accepts PIV identifiers and `TC_PIV_OIDS_TWIC_COMPATIBLE` also accepts the PIV/TWIC pairs listed in
-[TWIC Part 2 v5, section
-6](https://www.tsa.gov/sites/default/files/twic-nexgen-_-legacy-part-2-card-specification-v5.pdf).
-The application's choice applies to objects from either card application, and
-`TC_CMS_ATTRIBUTE_OIDS_PIV` and `TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC` map to these two profiles. CMS
-support requires the helper, `TINY_CRYPTO_ENABLE_PIV_OIDS` (`TC_ENABLE_PIV_OIDS`).
+Pass the DER OID contents to `TC_PIV_oid_identify` from `<tiny_crypto/piv_oid.h>`. Choose
+`TC_PIV_OIDS_ONLY` for PIV, `TC_PIV_OIDS_PIVI` for PIV-I, or `TC_PIV_OIDS_CIV` for CIV. These
+profiles share the PIV CMS, FASC-N, and card-authentication identifiers. Each has its own
+certificate-policy registry. CIV accepts both the PIV and PIV-I content-signing EKUs.
 
-The result identifies certificate-policy, FASC-N, content-signing, card-authentication and
-background-check OIDs. Each `TC_PIV_oid` value names one PIV/TWIC pair from the section 6 table,
-such as `TC_PIV_OID_POLICY_COMMON` for `id-fpki-common-policy` (`2.16.840.1.101.3.2.1.3.6`) and
-`id-TWIC-key-management` (`1.3.6.1.4.1.29138.2.1.3.6`). PIV CHUID content, biometric content,
-signer-DN and the `id-fpki-common-piv-contentSigning` policy have no TWIC pair in section 6 and are
-recognized under their PIV OIDs only. The TWIC digital-signature policy has no PIV pair and is
-recognized in compatibility mode only. Unknown, malformed and disabled identifiers return
-`TC_PIV_OID_UNKNOWN`. Keep the original OID bytes for signature verification and path policy
-processing. Recognition grants no trust or usage.
+`TC_PIV_OIDS_TWIC_COMPATIBLE` also recognizes the registered TWIC identifiers, including the
+PIV/TWIC pairs accepted from either card application. For example, both `id-fpki-common-policy`
+(`2.16.840.1.101.3.2.1.3.6`) and `id-TWIC-key-management` (`1.3.6.1.4.1.29138.2.1.3.6`) return
+`TC_PIV_OID_POLICY_COMMON`. [TWIC Part 2 v5, section 6](https://www.tsa.gov/sites/default/files/twic-nexgen-_-legacy-part-2-card-specification-v5.pdf)
+
+For CMS attributes and content types, the selectors are `TC_CMS_ATTRIBUTE_OIDS_PIV` and
+`TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC`. CMS needs `TINY_CRYPTO_ENABLE_PIV_OIDS` (`TC_ENABLE_PIV_OIDS`).
+Unknown, malformed, and disabled identifiers return `TC_PIV_OID_UNKNOWN`. Keep the original OID
+bytes for signature verification and path policy processing. Check trust and usage separately.
 
 ### Signed objects
 
@@ -530,12 +527,16 @@ verifies the signature, path and revocation. The CHUID expiration date must be o
 evaluation time and counts through 23:59:59 UTC on that date. Unsigned CHUIDs fail. Scratch is
 provisional and caller-owned, so clear it when its lifetime ends.
 
-For `TC_PIV_CARD`, the operation selects the registered PIV content-signing initial policy, requires
-that exact policy in the signer certificate and requires the signer to stay valid through the card
-certificate's expiration. TWIC profiles keep the caller's policy settings and accept either
-registered PIV/TWIC content-signing purpose. An empty `validation_options.certificate.purpose`
-selects the signer's one exact compatible content-signing EKU, and an explicit value requires that
-OID.
+PIV requires the registered PIV content-signing certificate policy. PIV-I requires an explicit
+valid policy path and defaults to the two registered PIV-I content-signing policies when the
+caller supplies no initial policies. CIV uses the caller's policy settings. For these three
+profiles the content signer must stay valid through the card certificate's expiration. With an
+empty `purpose`, the verifier uses the first compatible content-signing EKU in the signer
+certificate. With an explicit `purpose`, the path must support that exact OID.
+
+TWIC keeps the caller's initial policy settings and derives the exact purpose from the first
+compatible PIV or TWIC content-signing EKU in the signer certificate.
+[Profiles and identifiers](credential-validation.md#profiles-and-identifiers)
 
 On success, `accepted` borrows the authenticated CHUID fields and signer certificate, so keep the
 backing bytes unchanged while dependent requests use it. Card cancellation, active-card

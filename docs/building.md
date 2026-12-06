@@ -13,7 +13,7 @@ live under `src/tiny_crypto/`, matching the Arduino library layout.
 
 ## Make targets
 
-The top-level `Makefile` drives CMake for host builds, tests, benchmarks and size reports:
+Use Make to build or test the library on a host. The Makefile calls CMake and CTest.
 
 ```sh
 make
@@ -32,14 +32,14 @@ make TINY_CRYPTO_ENABLE_HMAC=ON TINY_CRYPTO_AES_ENABLE_GCM=ON
 
 ## CMake
 
-Configure and build directly with CMake:
+For a standalone build, configure the features you need and build the archive.
 
 ```sh
 cmake -S . -B build -DTINY_CRYPTO_ENABLE_HMAC=ON -DTINY_CRYPTO_AES_ENABLE_GCM=ON
 cmake --build build
 ```
 
-To embed tiny-crypto-c in a CMake project:
+To build tiny-crypto-c with your application, add it as a subproject.
 
 ```cmake
 add_subdirectory(path/to/tiny-crypto-c)
@@ -50,11 +50,18 @@ When included as a subproject, host tests and benchmarks default to `OFF`.
 
 ## Installing
 
-`cmake --install` installs the public headers, the static archive, a CMake package config and a
-generated `tiny_crypto/build_config.h`. That header records the archive's compile-time
-configuration so consumers using the installed headers without CMake observe the same structure
-layouts. A `-D` macro that contradicts the recorded configuration fails at compile time with
+After building, run `cmake --install build --prefix /path/to/install`. The install contains the
+public headers, static archive, CMake package config, and generated `tiny_crypto/build_config.h`.
+The generated header keeps structure layouts consistent with the archive in CMake and direct
+consumers. A conflicting `-D` macro fails at compile time with
 `"differs from the installed library configuration"`.
+
+For a separate CMake project, set `CMAKE_PREFIX_PATH` to the install prefix when configuring.
+
+```cmake
+find_package(tiny-crypto-c CONFIG REQUIRED)
+target_link_libraries(firmware PRIVATE tiny-crypto-c::tiny-crypto-c)
+```
 
 ## Direct-source builds
 

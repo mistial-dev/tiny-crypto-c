@@ -4,8 +4,8 @@
 
 # Running the tests
 
-The default suite runs offline from files in the source tree. It builds the enabled C munit tests,
-C++ doctest tests, examples, package checks and configuration checks.
+Run the host tests from a checkout. CMake builds the enabled munit and doctest tests, examples,
+and configuration checks. The test fixtures are already in the source tree.
 
 ```sh
 cmake -S . -B build -DTINY_CRYPTO_BUILD_TESTS=ON
@@ -13,9 +13,9 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-Build an executable before selecting it with `ctest -R`. CTest reports a missing executable as
-"Not Run". `ctest --test-dir build --show-only` lists the configured cases, and the test source is
-the authoritative inventory. After a fix, rerun with `--rerun-failed --output-on-failure`.
+Use `ctest --test-dir build --show-only` to list the configured tests. Build the executable before
+selecting its test with `ctest -R`. After a fix, use `--rerun-failed --output-on-failure` to rerun
+the failures.
 
 ## Make targets
 
@@ -56,8 +56,9 @@ can only expose C operations that exist.
 
 ## Test options
 
-Corpus, oracle, fuzzing and hardware tests are opt-in CMake options. After configuring, list the
-names and defaults with `cmake -LAH -N build`.
+The default host suite uses checked-in corpora. Options select alternate corpus locations and
+enable extra checks such as external oracles, fuzzing, and card hardware. Run
+`cmake -LAH -N build` after configuring to see the effective settings.
 
 External corpus locations: `TINY_CRYPTO_TEST_ECDSA_DSS_DIR`, `TINY_CRYPTO_TEST_RSA_DSS_DIR`,
 `TINY_CRYPTO_TEST_EC_CAVP_DIR`, `TINY_CRYPTO_TEST_WYCHEPROOF_DIR`,

@@ -4,9 +4,9 @@
 
 # Composing PIV and TWIC validation
 
-[`examples/credential_workflow.c`](../examples/credential_workflow.c) runs the public validation
-APIs over retained PIV or TWIC objects, trust snapshots and policy. The application owns card
-commands, response framing and reader access. `example_credential_validate` runs these steps:
+Use [`examples/credential_workflow.c`](../examples/credential_workflow.c) when your application
+already reads the card and holds the objects. Your application supplies the objects, trust
+snapshots, and acceptance policy. `example_credential_validate` checks the evidence in this order.
 
 1. Validate the card-key certificate under card-key trust and read its identifiers with
    `TC_PIV_card_certificate_validate` ([card check](piv-card-check.md#retained-certificates)).
@@ -20,8 +20,8 @@ commands, response framing and reader access. `example_credential_validate` runs
 1. If supplied, check each biometric format and authenticate it against the CHUID.
 1. For TWIC, check the CCL snapshot again.
 
-The [credential reader example](credential-reader.md) runs the same checks against a live card,
-and the [card check](piv-card-check.md) reports each check over an inventory separately.
+To work with a live card, start with the [credential reader example](credential-reader.md).
+For a report with one result per inventory check, use the [card check](piv-card-check.md).
 
 ## Profiles and identifiers
 

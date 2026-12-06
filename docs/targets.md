@@ -80,8 +80,8 @@ PIV object readers, FASC-N, CHUID, TWIC, DESFire, GZIP, and MD5 stay off.
 
 ## Standards status
 
-Every algorithm in a target works for every operation. The status below guides the choice of a
-target or custom selection.
+Targets enable algorithms and formats. Each operation enforces its own inputs and policies.
+Use the status below to decide which legacy algorithms your application needs.
 
 | Algorithm           | Status                                                                                          |
 | ------------------- | ----------------------------------------------------------------------------------------------- |

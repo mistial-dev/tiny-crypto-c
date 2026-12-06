@@ -6,8 +6,8 @@
 
 Include `<tiny_crypto/x509_crl.h>` and enable `TINY_CRYPTO_ENABLE_X509_REVOCATION`.
 `TC_X509_crl_read` reads a DER `CertificateList` into borrowed spans and decoded update times. It
-parses only. Signature verification, signer trust, freshness, scope and base/delta selection happen
-in [path revocation checking](x509-revocation.md).
+checks the DER structure. Use [path revocation checking](x509-revocation.md) to verify signatures,
+check signer trust and freshness, and select CRLs by scope and base/delta relationship.
 
 Pass the encoded CRL, parsing limits, one frame per nesting level, a work budget and a result:
 

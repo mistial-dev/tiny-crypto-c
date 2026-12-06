@@ -56,18 +56,19 @@ typedef struct {
 #if TC_ENABLE_CREDENTIAL
 /* Authenticate a signed CHUID and bind it to the validated card certificate
  * (SP 800-73-5 Part 1 sections 3.1.2 and 3.1.2.1, TWIC Part 2 v5 section 6).
- * - request->profile selects the card profile. PIV takes the PIV or
- *   PIV_SP800_73_4 CHUID profile. TWIC profiles take TWIC_SIGNED for the TWIC
+ * - request->profile selects the card profile. PIV, PIV-I and CIV take the
+ *   PIV or PIV_SP800_73_4 CHUID profile. TWIC takes TWIC_SIGNED for the TWIC
  *   application, or PIV_SP800_73_4 for the PIV application of a TWIC card,
  *   whose CHUID keeps the SP 800-73-2 Authentication Key Map (3D).
  *   twic_reader_policy is 0 or 1 and applies to the PIV profile only.
  * - card and card_expiration come from the already validated card
  *   certificate. The CHUID expiration date must be on or after the context
  *   time, and it includes the final second of its UTC date.
- * - The signer certificate needs a content-signing EKU for the profile and,
- *   for PIV, id-fpki-common-piv-contentSigning and a notAfter no earlier than
- *   card_expiration. Its path and CRL status use the context policies,
- *   including the revocation evidence policy.
+ * - The signer certificate needs a content-signing EKU for the profile. PIV
+ *   requires id-fpki-common-piv-contentSigning. PIV-I requires an explicit
+ *   valid path policy and supplies default initial policies when unspecified.
+ *   For PIV, PIV-I and CIV, the signer must be valid through card_expiration.
+ *   Path and CRL checks use the context and the selected profile's policy.
  * - Request, card, context objects and their bytes stay stable and disjoint
  *   from the workspace, work and out. out borrows the CHUID and signer bytes.
  *

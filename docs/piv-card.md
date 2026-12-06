@@ -192,11 +192,14 @@ int inspect_objects(const TC_PIV_data_object* discovery_object,
 `TC_PIV_catalog_at` and `TC_PIV_catalog_find` return constant `TC_PIV_object_info` entries with
 each object's tag, access rule per interface, presence, capacity and `TC_PIV_OBJECT_SECRET` flag.
 
-| Application | Profile               | Catalog                                                  |
-| ----------- | --------------------- | -------------------------------------------------------- |
-| PIV         | `TC_PIV_CARD`         | 36 objects of SP 800-73-5 Part 1 Table 3, Tables 2 and 8 |
-| TWIC        | `TC_TWIC_LEGACY_CARD` | `5FC102`, `5FC104`, `DFC101`, `DFC103`, `DFC10F`         |
-| TWIC        | `TC_TWIC_NEXGEN_CARD` | the 12 readable objects of TWIC Part 2 v5 section 4.5    |
+| Application | Profile                                      | Catalog                                                  |
+| ----------- | -------------------------------------------- | -------------------------------------------------------- |
+| PIV         | `TC_PIV_CARD`, `TC_PIVI_CARD`, `TC_CIV_CARD` | 36 objects of SP 800-73-5 Part 1 Table 3, Tables 2 and 8 |
+| TWIC        | `TC_TWIC_LEGACY_CARD`                        | `5FC102`, `5FC104`, `DFC101`, `DFC103`, `DFC10F`         |
+| TWIC        | `TC_TWIC_NEXGEN_CARD`                        | the 12 readable objects of TWIC Part 2 v5 section 4.5    |
+
+SELECT reports `TC_PIV_CARD` for the PIV application. Choose the credential profile separately
+when validating PIV-I or CIV.
 
 The secret entries are the Pairing Code `5FC123`, which needs the PIN and on contactless the VCI
 (Part 1 Table 2), and the TWIC Privacy Key `DFC101`, contact only (TWIC Part 2 v5 section 4.5). On

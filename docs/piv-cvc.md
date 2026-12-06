@@ -62,18 +62,18 @@ bytes. Every other outcome preserves the result and ends this attempt. Handle `I
 content-signing policy, revocation and CVC verification through a `TC_validation_context`.
 `example_validate_cvc` in `examples/credential_object.c` adapts path and CRL inputs to it.
 
-For PIV the signer needs `id-fpki-common-piv-contentSigning`, digitalSignature key usage and the
-content-signing EKU, and must be valid at the evaluation time. A TWIC profile accepts the
-registered PIV and TWIC content-signing purposes and keeps the caller's certificate-policy
-settings. TWIC profiles require `TC_ENABLE_TWIC`. Certificate and CRL policies must use the same
-evaluation time.
+The signer needs `digitalSignature` key usage, a content-signing EKU compatible with the selected
+profile, and a valid path at the evaluation time. Certificate and CRL policies must use that same
+time. [Profiles and identifiers](credential-validation.md#profiles-and-identifiers)
 
 The result is a `TC_credential_status`, shared with CMS credential validation. Only
 `TC_CREDENTIAL_VALID` writes the borrowed CVC result. Revoked, unavailable, unsupported, invalid,
-limit and API-error outcomes stay distinct. Path and point checks can share scratch across their
-sequential phases. `example_validate_cvc` uses the micro validation capacity with four certificate
-and four CRL slots and clears its workspace before returning. Hold the snapshot, issuer
-candidates, anchors, CRLs and credential bytes stable through the decision.
+limit and API-error outcomes stay distinct. The EC point workspace may share the validation arena
+buffers because the two phases run in sequence. Keep the point workspace separate from the context,
+options, trust and workspace descriptors, work counter, result, and inputs. The example uses the
+micro validation capacity with four certificate and four CRL slots and clears its workspace before
+returning. Hold the snapshot, issuer candidates, anchors, CRLs and credential bytes stable through
+the decision.
 
 During key establishment, `TC_PIV_SM_authenticate_response` in `<tiny_crypto/piv_sm_authenticate.h>`
 runs this chain check on the decoded GENERAL AUTHENTICATE answer and completes key confirmation.

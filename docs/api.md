@@ -4,10 +4,10 @@
 
 # Working with the API
 
-This page holds the contracts every module shares. The C headers support C99 and C++11. Each
-public header opens with a block that links here and lists its scope, standards, configuration
-macros and limitations. Function comments give the exceptions and the conditions behind each
-status. [C++ wrappers](cpp.md) covers the C++11 layer.
+The C headers support C99 and C++11. Start here for result codes, buffer ownership, and workspace
+sizing. The public header for each module lists its build switches and standards, and each
+function's comment gives its input, output, and failure rules. See the
+[C++ guide](cpp.md) for the wrapper types.
 
 ## Build configuration
 
@@ -18,9 +18,8 @@ nothing, so a build may compile every `src/*.c` file and still link only the ena
 
 ## Result model
 
-Every status-returning public operation returns `TC_result`. The names below are typedef aliases of
-it, so one handler can take results from any module. Compare against the named success value instead
-of treating a result as a Boolean.
+Status-returning public functions use `TC_result` or one of its typedef aliases. A shared handler
+can accept any of these types. Compare the return value with the operation's named success code.
 
 | Result name                                                                  | Returned by                                                      | Success               |
 | ---------------------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------- |

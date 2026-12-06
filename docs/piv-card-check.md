@@ -47,10 +47,11 @@ use.
 | `plain_copies`, `plain_copy_count` | objects read before secure messaging, for `COPY_MATCH`                           |
 | `piv_card_chuid`                   | CHUID profile of a PIV card's PIV application, `TC_CHUID_PROFILE_PIV` by default |
 
-On the TWIC application the profile equals the inventory's SELECT profile. On the PIV application
-it is `TC_PIV_CARD`, or a TWIC profile on a TWIC card. Both contexts use the same evaluation time
-and may share one validation arena. Each context's `TC_validation_options.revocation` selects its
-evidence policy ([validation](validation.md#configure-policy-and-trust)).
+On the TWIC application, copy the inventory's SELECT profile. On the PIV application, choose
+`TC_PIV_CARD`, `TC_PIVI_CARD`, or `TC_CIV_CARD` for the credential you expect. Use its TWIC profile
+for the PIV application of a TWIC card. Give both trust contexts the same evaluation time. They
+may share one arena, and each context selects its own revocation evidence policy.
+[Configure policy and trust](validation.md#configure-policy-and-trust)
 
 A PIV card CHUID follows SP 800-73-5 Part 1 Table 10 by default. Set `piv_card_chuid` to
 `TC_CHUID_PROFILE_PIV_SP800_73_4` for SP 800-73-4 cards with Buffer Length, Organizational
@@ -104,12 +105,13 @@ The report lists the checks in this order. Container IDs follow SP 800-73-5 Part
 | `KEY_PROOF`               | a card key signed a fresh challenge (`TC_PIV_card_prove_keys`)          |
 | `COPY_MATCH`              | a plain copy equals the inventory object byte for byte                  |
 
-The certificates run in the order `9E`, CHUID, `9A`, `9C`, `9D`. `9E` needs digitalSignature and
-the one card authentication EKU: the PIV OID under the PIV profile, or the PIV or TWIC OID under
-TWIC profiles (TWIC Part 2 v5 section 6). `9A` and `9C` need digitalSignature, and `9D` keeps the
-card context's purpose. The path check accepts missing evidence, which `REVOCATION` reports.
-`certificate_valid[slot]` is 1 when the path is valid and the card context accepts the evidence,
-and only those certificates take identifiers and key proofs.
+The card check processes `9E`, CHUID, `9A`, `9C`, and `9D` in that order. `9E` needs
+`digitalSignature` and one card authentication EKU. PIV, PIV-I, and CIV use the PIV OID. TWIC
+accepts either the PIV or TWIC OID (TWIC Part 2 v5 section 6). `9A` and `9C` need
+`digitalSignature`. For `9D`, the check clears the purpose and the required-EKU flag and keeps
+the rest of the card context's certificate policy. The path check can pass with missing
+evidence, which `REVOCATION` reports. `certificate_valid[slot]` is 1 when the path is valid and
+the card context accepts the evidence. Identifier checks and key proofs use those certificates.
 
 A mapped container that is absent, denied or empty fails its digest, because the signed map
 proves it exists. The Discovery Object digest covers the value of `7E`, and every other digest the

@@ -4,10 +4,10 @@
 
 # Credential reader example
 
-`examples/credential_check` builds two PC/SC commands. `credential_check` inspects the TWIC and
-PIV applications. `twic_authenticate` authenticates a TWIC card with locally provisioned trust
-material. [Composing PIV and TWIC validation](credential-validation.md) applies the same policy to
-retained objects without APDUs.
+Use `credential_check` to inspect the PIV and TWIC applications on a live card. Use
+`twic_authenticate` to check a TWIC card against locally provisioned trust material. Both PC/SC
+commands build from `examples/credential_check`. For saved card objects, see
+[Composing PIV and TWIC validation](credential-validation.md).
 
 The commands need an installed tiny-crypto-c package with TWIC support (`TC_ENABLE_TWIC`). The
 `desktop` resource profile and the `twic` [application target](targets.md) enable everything they
@@ -227,9 +227,10 @@ credential policy separately. [PIV secure messaging](piv-sm.md) runs on the same
 ### Certificate identifiers
 
 `TC_PIV_card_identifiers_read` reads the subject alternative name `GeneralNames` of the slot 9E
-certificate under an explicit `TC_PIV_CARD`, `TC_TWIC_LEGACY_CARD` or `TC_TWIC_NEXGEN_CARD`
-profile. The result borrows the FASC-N, its encoded OID and the UUID URN from the certificate
-buffer, so keep that buffer unchanged while using it.
+certificate under an explicit PIV, PIV-I, CIV, TWIC Legacy, or TWIC NEXGEN profile. The result
+borrows the FASC-N, its encoded OID, and the UUID URN when present. Keep the certificate buffer
+unchanged while you use those fields. See the
+[profile rules](credential-validation.md#profiles-and-identifiers) for the PIV-I and CIV rules.
 
 - TWIC profiles accept the registered PIV and TWIC FASC-N OIDs. Duplicate identifiers fail, also
   under different OIDs. FASC-N parity, delimiters and decimal fields are checked.
@@ -244,9 +245,10 @@ Pass the borrowed 25-byte `fascn` to `TC_TWIC_CCL_contains`, or compare the iden
 CHUID's FASC-N and GUID through `TC_PIV_card_identifiers_match`. Check both its status and its
 `matched` output.
 
-For a slot 9A certificate, `TC_PIV_authentication_identifiers_read` takes the Card UUID from the
-signed CHUID and uses it to pick the Card UUID when the SAN also holds a Cardholder UUID. It
-returns both borrowed URNs and requires a version 4 Cardholder UUID.
+For a slot 9A certificate, `TC_PIV_authentication_identifiers_read` applies the PIV profile. Give
+it the Card UUID from the signed CHUID to distinguish the Card UUID from a Cardholder UUID in the
+SAN. It returns borrowed URNs and requires version 4 for a Cardholder UUID. Use
+`TC_PIV_card_certificate_validate` for profile-aware slot 9A validation.
 `TC_TWIC_authentication_identifiers_read` applies TWIC reader policy: either registered FASC-N OID
 and an optional Card UUID.
 

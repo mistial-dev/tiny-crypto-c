@@ -102,11 +102,11 @@ Set `TC_X509_ocsp_verify_request`:
 - `signatures`: the signature provider.
 
 The response must hold exactly one SingleResponse for the certificate, with a SHA-1 or SHA-256
-CertID that matches the issuer name hash, issuer key hash and serial number. Other SingleResponses
-may cover other certificates. A SingleResponse with any other CertID hash makes the whole response
-`TC_TLV_UNSUPPORTED`, even when it covers another certificate. An unknown critical extension in
-responseExtensions or singleExtensions is `TC_TLV_UNSUPPORTED` (RFC 5280 section 4.2). A nonce is
-accepted only as a noncritical responseExtension of 1 to 128 bytes.
+CertID that matches the issuer name hash, issuer key hash and serial number. The verifier checks
+the structure of other CertIDs and ignores their hash algorithm when their serial number differs.
+An unsupported hash for the requested serial number returns `TC_TLV_UNSUPPORTED`. An unknown
+critical extension in responseExtensions or singleExtensions returns the same status (RFC 5280
+section 4.2). A nonce must be a noncritical responseExtension of 1 to 128 bytes.
 
 ## Responder authorization
 
