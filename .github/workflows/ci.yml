@@ -486,6 +486,51 @@ jobs:
           format_profile="$GITHUB_WORKSPACE/tests/rust/embedded-formats.toml"
           TINY_CRYPTO_CONFIG="$format_profile" cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target"
 
+      - name: Checkout Pico SDK for the Rust firmware example
+        if: env.TC_PRE_RELEASE == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: raspberrypi/pico-sdk
+          ref: 079c6f39023649b154152db30f1d781e884879bc
+          path: build-tools/pico-sdk
+      - name: Link the Rust AES-128 Pico firmware with SDK startup
+        if: env.TC_PRE_RELEASE == 'true'
+        env:
+          PICO_SDK_PATH: ${{ github.workspace }}/build-tools/pico-sdk
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+        run: |
+          rustup target add --toolchain 1.85.0 thumbv8m.main-none-eabi
+          riscv_gcc=$(find "$RUNNER_TEMP/pico-riscv" -name riscv32-pico-elf-gcc -type f -print -quit)
+          test -x "$riscv_gcc"
+          riscv_prefix="$(dirname "$riscv_gcc")/riscv32-pico-elf-"
+          export CC_riscv32imac_unknown_none_elf="${riscv_prefix}gcc"
+          export CXX_riscv32imac_unknown_none_elf="${riscv_prefix}g++"
+          arm_prefix=$(dirname "$(command -v arm-none-eabi-gcc)")/arm-none-eabi-
+          for platform in rp2040 rp2350-arm-s rp2350-riscv; do
+            case "$platform" in
+              rp2040) board=pico; target=thumbv6m-none-eabi; prefix=$arm_prefix ;;
+              rp2350-arm-s) board=pico2; target=thumbv8m.main-none-eabi; prefix=$arm_prefix ;;
+              rp2350-riscv) board=pico2; target=riscv32imac-unknown-none-elf; prefix=$riscv_prefix ;;
+            esac
+            triple=${prefix##*/}
+            triple=${triple%-}
+            cargo +1.85.0 build --locked -p tiny-crypto-rust --release --target "$target" \
+              --no-default-features --features aes128-block-encrypt --example pico-aes128
+            build="$RUNNER_TEMP/pico-rust-$platform"
+            cmake -S bindings/rust/safe/examples/pico -B "$build" \
+              -DPICO_BOARD="$board" -DPICO_PLATFORM="$platform" -DPICO_GCC_TRIPLE="$triple" \
+              -DPICO_TOOLCHAIN_PATH="$(dirname "$prefix")" \
+              -DTINY_CRYPTO_RUST_ARCHIVE="$CARGO_TARGET_DIR/$target/release/examples/libpico_aes128.a"
+            cmake --build "$build" --parallel 4
+            "${prefix}nm" "$build/tiny-crypto-rust-pico.elf" > "$build/symbols.txt"
+            grep -qE ' T _entry_point$' "$build/symbols.txt"
+            grep -qE ' T tc_rust_pico_aes128$' "$build/symbols.txt"
+            grep -qE ' T tc_aes_binding_encrypt_block$' "$build/symbols.txt"
+            if grep -qE ' T tc_aes_binding_decrypt_block$' "$build/symbols.txt"; then
+              exit 1
+            fi
+          done
+
   rust-rsa-selectors:
     name: Rust RSA selectors (${{ matrix.scheme }}, RSA-${{ matrix.width }})
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)

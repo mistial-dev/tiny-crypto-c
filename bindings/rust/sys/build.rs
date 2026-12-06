@@ -1199,6 +1199,12 @@ fn embedded_flags(target: &str) -> &'static [&'static str] {
             "-mfloat-abi=hard",
             "-fno-short-enums",
         ],
+        "thumbv8m.main-none-eabi" => &[
+            "-mcpu=cortex-m33",
+            "-mthumb",
+            "-mfloat-abi=soft",
+            "-fno-short-enums",
+        ],
         "thumbv8m.main-none-eabihf" => &[
             "-mcpu=cortex-m33",
             "-mthumb",
@@ -1221,9 +1227,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
     let mut source = String::from(
         "#include <tiny_crypto/tiny_crypto.h>\n#include <tiny_crypto/aes_dynamic.h>\n#include <aes_bindings_internal.h>\n#include <des_bindings_internal.h>\n",
     );
-    source.push_str(
-        "#if TC_PIV_NEEDS_KEY_PROOF\n#include <x509_time_internal.h>\n#endif\n",
-    );
+    source.push_str("#if TC_PIV_NEEDS_KEY_PROOF\n#include <x509_time_internal.h>\n#endif\n");
     source.push_str("typedef char tc_rust_status_size[(sizeof(TC_status) == 4) ? 1 : -1];\n");
     let mut checks = 0;
     let mut layouts = Layouts::new();

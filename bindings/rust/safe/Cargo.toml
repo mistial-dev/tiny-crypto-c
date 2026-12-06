@@ -323,6 +323,12 @@ required-features = ["aes128-block-encrypt"]
 test = false
 
 [[example]]
+name = "pico-aes128"
+crate-type = ["staticlib"]
+required-features = ["aes128-block-encrypt"]
+test = false
+
+[[example]]
 name = "gcm-mixed-link"
 required-features = ["aes128-gcm-seal", "aes256-gcm-open"]
 test = false

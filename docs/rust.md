@@ -982,6 +982,51 @@ On GitHub, open **Actions → CI → Run workflow** and enable `pre_release`.
 That runs the full suite, including the extended Rust tests on Linux, macOS,
 and Windows. Pushing a `v*` tag also runs the pre-release checks.
 
+## Run AES-128 on Pico or Pico 2
+
+The firmware example calls the Rust AES-128 known-answer check from the Pico SDK's startup
+code. The onboard LED stays lit on success and blinks on a mismatch. UART0 also reports the
+result on GPIO 0 at 115200 baud. Use a Pico or Pico 2 with a GPIO LED.
+
+Install the Pico SDK, the matching cross compiler, `picotool`, CMake, and libclang. Set
+`PICO_SDK_PATH` to the SDK checkout. Choose the board, SDK platform, and Rust target below.
+The Pico SDK uses the soft-float calling convention on RP2350 Arm. [Pico SDK](https://github.com/raspberrypi/pico-sdk)
+
+| Board   | SDK platform   | Rust target                    |
+| ------- | -------------- | ------------------------------ |
+| `pico`  | `rp2040`       | `thumbv6m-none-eabi`           |
+| `pico2` | `rp2350-arm-s` | `thumbv8m.main-none-eabi`      |
+| `pico2` | `rp2350-riscv` | `riscv32imac-unknown-none-elf` |
+
+For Hazard3, set `PICO_TOOLCHAIN_PATH` to the RP2350 RISC-V toolchain's `bin` directory.
+Export `PICO_GCC_TRIPLE=riscv32-pico-elf` so the SDK selects that compiler.
+Set `CC_riscv32imac_unknown_none_elf` and `CXX_riscv32imac_unknown_none_elf` to the full paths of
+its `riscv32-pico-elf-gcc` and `riscv32-pico-elf-g++`. [Pico toolchain releases](https://github.com/raspberrypi/pico-sdk-tools/releases)
+
+From the repository root, set the first three variables to match your board.
+
+```sh
+board=pico
+platform=rp2040
+target=thumbv6m-none-eabi
+build="build-pico-rust/$platform"
+
+rustup target add "$target"
+cargo build --locked -p tiny-crypto-rust --release --target "$target" --target-dir target \
+  --no-default-features --features aes128-block-encrypt --example pico-aes128
+cmake -S bindings/rust/safe/examples/pico -B "$build" \
+  -DPICO_BOARD="$board" -DPICO_PLATFORM="$platform" \
+  -DTINY_CRYPTO_RUST_ARCHIVE="$PWD/target/$target/release/examples/libpico_aes128.a"
+cmake --build "$build"
+picotool uf2 convert "$build/tiny-crypto-rust-pico.elf" \
+  "$build/tiny-crypto-rust-pico.uf2" --family "$platform"
+```
+
+Add `--abs-block` to the conversion command on RP2350 to include the SDK's RP2350-E10
+workaround. Copy the UF2 to a development board in BOOTSEL mode and check the LED after it
+restarts. Pre-release CI links the three firmware configurations and checks the linked
+AES-128 entry point. [Pico SDK UF2 packaging](https://github.com/raspberrypi/pico-sdk/blob/master/tools/CMakeLists.txt)
+
 ## RP2040 and RP2350 link probes
 
 Install the corresponding Rust target, Arm GNU Toolchain, CMake, and libclang. From the
