@@ -58,10 +58,11 @@ int tc_piv_check_passed(const TC_PIV_card_report* report, uint8_t kind, uint16_t
 const TC_PIV_object* tc_piv_check_object(const TC_PIV_inventory* inventory, uint8_t kind,
                                          uint8_t key_reference);
 
-/* The credential profile is PIV. */
+/* The credential profile uses the PIV application (PIV, PIV-I, or CIV). */
 static inline int tc_piv_check_piv(const tc_piv_check_run* run)
 {
-  return run->report->profile == TC_PIV_CARD;
+  const TC_PIV_card_profile profile = run->report->profile;
+  return profile == TC_PIV_CARD || profile == TC_PIVI_CARD || profile == TC_CIV_CARD;
 }
 
 /* Phases in report order. Each returns early once run->result is not OK. */

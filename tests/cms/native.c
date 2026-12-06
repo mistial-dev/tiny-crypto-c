@@ -2499,6 +2499,206 @@ TC_TEST(security_profile)
   return MUNIT_OK;
 }
 
+/* End-to-end signed CHUID validation for PIV-I (FBCA .20 and Common Policy .47
+ * with 3.8.7 EKU) and CIV (CertiPath 1.3.6.1.4.1.24019.1.1.2.4) profiles. */
+TC_TEST(pivi_and_civ_chuid)
+{
+  enum {
+    PREFIX_BYTES = 55,
+    CMS_HEADER_BYTES = 4,
+    OBJECT_BYTES = 4096,
+    FRAME_COUNT = 16,
+    OID_COUNT = 16,
+    TRUST_WORK = 1000000
+  };
+  static const uint8_t nfi_fascn[25] = {0xd4, 0xe7, 0x39, 0xda, 0x73, 0x9c, 0xed, 0x39, 0xce,
+                                        0x73, 0x9d, 0xa1, 0x68, 0x58, 0x28, 0xaf, 0x02, 0x10,
+                                        0x86, 0xa4, 0x84, 0xe7, 0x39, 0xc3, 0xe2};
+  static const uint8_t card_guid[16] = {0x77, 0x81, 0xa3, 0x88, 0xc0, 0x0a, 0x45, 0xba,
+                                        0x99, 0x04, 0x09, 0x9f, 0x30, 0xda, 0x56, 0xac};
+  static const char card_uuid_urn[] = "urn:uuid:7781a388-c00a-45ba-9904-099f30da56ac";
+  static const uint8_t civ_content_signing_oid[] = {0x2b, 6, 1, 4, 1, 0x81, 0xbb, 0x53, 1, 1, 2, 4};
+  const TC_PIV_card_identifiers uuid_only_card = {
+      {NULL, 0}, {NULL, 0}, {(const uint8_t*)card_uuid_urn, sizeof card_uuid_urn - 1}, {NULL, 0}};
+  const TC_X509_time card_expiration = {2027, 1, 1, 0, 0, 0};
+  const TC_TLV_limits limits = {OBJECT_BYTES, OBJECT_BYTES, 256, FRAME_COUNT};
+  TC_TLV_frame frames[FRAME_COUNT];
+  TC_bytes oids[OID_COUNT];
+  TC_X509_workspace parser = {{frames, FRAME_COUNT}, oids, OID_COUNT};
+  TC_ECDSA_workspace ec;
+  TC_RSA_word rsa_words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
+  const TC_RSA_workspace rsa = {rsa_words, sizeof rsa_words / sizeof *rsa_words};
+  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
+
+  EVP_PKEY* root_key = EVP_EC_gen("prime256v1");
+  EVP_PKEY* key = EVP_EC_gen("prime256v1");
+  munit_assert_not_null(root_key);
+  munit_assert_not_null(key);
+  X509* root = make_certificate(root_key, "PIV-I/CIV Test Root", NULL);
+  add_extension(root, NID_basic_constraints, "critical,CA:TRUE");
+  add_extension(root, NID_key_usage, "critical,keyCertSign,cRLSign");
+  uint8_t root_bytes[2048];
+  const TC_bytes root_der = {
+      root_bytes, encode_certificate(root, root_key, EVP_sha256(), root_bytes, sizeof root_bytes)};
+  TC_X509_certificate parsed_root;
+  munit_assert_int(TC_X509_read(root_der, &limits, &parser, &parsed_root), ==, TC_TLV_OK);
+  TC_X509_store_anchor anchor = {.trust = {parsed_root.subject, parsed_root.public_key},
+                                 .usage = TC_X509_ANCHOR_USAGE_CRL_SIGN};
+  const TC_X509_store_source anchors = {&anchor, 0, 1, NULL, crl_trust_anchor};
+  candidate_source supplied = {&root_der, 1, 0, TC_TLV_OK, 0};
+  const TC_X509_store_source issuers = {&supplied, 1, 0, read_candidate, NULL};
+  combined_store_source combined = {&issuers, &anchors};
+  const TC_X509_store_source source = {&combined, 1, 1, combined_candidate, combined_anchor};
+  TC_X509_store store = {0};
+  TC_X509_store_snapshot slot = {0};
+  munit_assert_int(TC_X509_store_prepare(&slot, &source), ==, TC_TLV_OK);
+  munit_assert_int(TC_X509_store_publish(&store, 0, &slot), ==, TC_TLV_OK);
+  TC_X509_store_snapshot* held;
+  munit_assert_int(TC_X509_store_acquire(&store, &held), ==, TC_TLV_OK);
+
+  uint8_t crl_bytes[2048];
+  const TC_bytes crl = {crl_bytes,
+                        encode_issuer_crl(root, root_key, NULL, crl_bytes, sizeof crl_bytes)};
+  TC_X509_crl_record record;
+  TC_X509_crl_index index;
+  size_t work = TRUST_WORK;
+  munit_assert_int(TC_X509_crl_index_init(&crl, 1, &limits, &parser, &work, &record, 1, &index), ==,
+                   TC_TLV_OK);
+
+  static const struct {
+    const char* eku;
+    const char* policy;
+    TC_PIV_card_profile profile;
+    int require_civ_policy;
+    TC_credential_status expected;
+  } cases[] = {
+      /* FBCA NFI PIV-I: 3.8.7 EKU + .20 policy -> VALID under TC_PIVI_CARD. */
+      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.20", TC_PIVI_CARD, 0, TC_CREDENTIAL_VALID},
+      /* Common Policy Fed PIV-I: 3.8.7 EKU + .47 policy -> VALID under TC_PIVI_CARD. */
+      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.47", TC_PIVI_CARD, 0, TC_CREDENTIAL_VALID},
+      /* PIV-I signer rejected under strict TC_PIV_CARD. */
+      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.20", TC_PIV_CARD, 0, TC_CREDENTIAL_INVALID},
+      /* Federal PIV EKU (3.6.7) rejected under TC_PIVI_CARD. */
+      {"2.16.840.1.101.3.6.7", "2.16.840.1.101.3.2.1.3.20", TC_PIVI_CARD, 0, TC_CREDENTIAL_INVALID},
+      /* Federal PIV policy (.39) rejected under TC_PIVI_CARD. */
+      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.39", TC_PIVI_CARD, 0, TC_CREDENTIAL_INVALID},
+      /* CertiPath CIV: 3.6.7 EKU + 24019.1.1.2.4 policy -> VALID under TC_CIV_CARD. */
+      {"2.16.840.1.101.3.6.7", "1.3.6.1.4.1.24019.1.1.2.4", TC_CIV_CARD, 0, TC_CREDENTIAL_VALID},
+      /* CertiPath CIV with explicit id-civContentSigning initial policy -> VALID. */
+      {"2.16.840.1.101.3.6.7", "1.3.6.1.4.1.24019.1.1.2.4", TC_CIV_CARD, 1, TC_CREDENTIAL_VALID},
+      /* CIV with wrong policy fails when caller requires id-civContentSigning. */
+      {"2.16.840.1.101.3.6.7", "1.2.3.4", TC_CIV_CARD, 1, TC_CREDENTIAL_INVALID},
+  };
+
+  ExampleCMSCredentialWorkspace storage;
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    X509* signer = make_certificate(key, "PIV-I/CIV Signer", root);
+    add_extension(signer, NID_basic_constraints, "critical,CA:FALSE");
+    add_extension(signer, NID_key_usage, "critical,digitalSignature");
+    add_extension(signer, NID_ext_key_usage, cases[i].eku);
+    add_extension(signer, NID_certificate_policies, cases[i].policy);
+    uint8_t signer_bytes[2048];
+    (void)encode_certificate(signer, root_key, EVP_sha256(), signer_bytes, sizeof signer_bytes);
+
+    uint8_t encoded[OBJECT_BYTES], content[PREFIX_BYTES + 2];
+    encoded[0] = 0x30;
+    encoded[1] = 25;
+    memcpy(encoded + 2, nfi_fascn, sizeof nfi_fascn);
+    encoded[27] = 0x34;
+    encoded[28] = 16;
+    memcpy(encoded + 29, card_guid, sizeof card_guid);
+    encoded[45] = 0x35;
+    encoded[46] = 8;
+    memcpy(encoded + 47, "20260101", 8);
+    memcpy(content, encoded, PREFIX_BYTES);
+    content[PREFIX_BYTES] = 0xfe;
+    content[PREFIX_BYTES + 1] = 0;
+
+    const unsigned flags = CMS_BINARY | CMS_NOSMIMECAP | CMS_DETACHED;
+    CMS_ContentInfo* cms = CMS_sign(signer, key, NULL, NULL, flags | CMS_PARTIAL);
+    BIO* input = BIO_new_mem_buf(content, sizeof content);
+    ASN1_OBJECT* oid = OBJ_txt2obj("2.16.840.1.101.3.6.1", 1);
+    munit_assert_not_null(cms);
+    munit_assert_not_null(input);
+    munit_assert_not_null(oid);
+    munit_assert_int(CMS_set1_eContentType(cms, oid), ==, 1);
+    set_cms_signer_name(cms, X509_get_subject_name(signer));
+    add_cms_octet_attribute(cms, "2.16.840.1.101.3.6.6", encoded + 2, encoded[1]);
+    add_cms_octet_attribute(cms, "1.3.6.1.1.16.4", encoded + 29, encoded[28]);
+    munit_assert_int(CMS_final(cms, input, NULL, flags), ==, 1);
+    int cms_length = i2d_CMS_ContentInfo(cms, NULL);
+    munit_assert_int(cms_length, >, 0);
+    encoded[PREFIX_BYTES] = 0x3e;
+    encoded[PREFIX_BYTES + 1] = 0x82;
+    encoded[PREFIX_BYTES + 2] = (uint8_t)((unsigned)cms_length >> 8);
+    encoded[PREFIX_BYTES + 3] = (uint8_t)cms_length;
+    unsigned char* cursor = encoded + PREFIX_BYTES + CMS_HEADER_BYTES;
+    munit_assert_int(i2d_CMS_ContentInfo(cms, &cursor), ==, cms_length);
+    *cursor++ = 0xfe;
+    *cursor++ = 0;
+    const size_t chuid_length = (size_t)(cursor - encoded);
+
+    TC_CMS_path_options path_options = {0};
+    path_options.path.at = (TC_X509_time){2026, 1, 1, 0, 0, 0};
+    path_options.path.parsing = limits;
+    path_options.path.max_certificates = EXAMPLE_X509_PATH_CAPACITY;
+    path_options.path.max_input = OBJECT_BYTES;
+    path_options.path.max_work = TRUST_WORK;
+    path_options.path.signatures = provider;
+    path_options.path.key_usage = TC_KEY_USAGE_DIGITAL_SIGNATURE;
+    path_options.path.flags = TC_X509_PATH_REQUIRE_KEY_USAGE |
+                              TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE |
+                              TC_X509_PATH_INHIBIT_ANY_PURPOSE;
+    path_options.max_candidates = EXAMPLE_CMS_CERTIFICATE_CAPACITY;
+    path_options.max_candidate_bytes = OBJECT_BYTES;
+    TC_X509_path_options crl_policy = path_options.path;
+    crl_policy.purpose = (TC_bytes){NULL, 0};
+    crl_policy.key_usage = TC_KEY_USAGE_CRL_SIGN;
+    crl_policy.flags = 0;
+    const TC_CMS_revocation_policy revocation = {
+        &index, &crl_policy, OBJECT_BYTES, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER};
+    TC_validation_options object_options;
+    munit_assert_int(example_validation_options(&path_options, &revocation, &object_options), ==,
+                     TC_RESULT_OK);
+    TC_bytes civ_policy_span = {civ_content_signing_oid, sizeof civ_content_signing_oid};
+    if (cases[i].require_civ_policy) {
+      object_options.certificate.initial_policies = &civ_policy_span;
+      object_options.certificate.initial_policy_count = 1;
+      object_options.certificate.flags |= TC_X509_PATH_REQUIRE_EXPLICIT_POLICY;
+    }
+    TC_CMS_path_workspace object_path = example_cms_path_workspace(&storage.cms);
+    const TC_CMS_credential_workspace object_workspace =
+        example_cms_credential_workspace(&storage, &object_path);
+    const TC_validation_trust object_trust = {&held->source, revocation.index};
+    TC_validation_context context;
+    munit_assert_int(
+        TC_validation_context_init(&object_trust, &object_options, &object_workspace, &context), ==,
+        TC_RESULT_OK);
+    const TC_PIV_CHUID_validation_request request = {.encoded = {encoded, chuid_length},
+                                                     .encoding = TC_PIV_CHUID_CONTENTS,
+                                                     .profile = cases[i].profile,
+                                                     .chuid_profile = TC_CHUID_PROFILE_PIV,
+                                                     .twic_reader_policy = 0,
+                                                     .card = &uuid_only_card,
+                                                     .card_expiration = &card_expiration};
+    TC_PIV_CHUID_report report;
+    work = TRUST_WORK;
+    munit_assert_int(TC_PIV_CHUID_validate(&request, &context, &work, &report), ==,
+                     cases[i].expected);
+
+    ASN1_OBJECT_free(oid);
+    BIO_free(input);
+    CMS_ContentInfo_free(cms);
+    X509_free(signer);
+  }
+  TC_X509_store_release(held);
+  X509_free(root);
+  EVP_PKEY_free(key);
+  EVP_PKEY_free(root_key);
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   static char* fascn_namespaces[] = {"absent", "piv", "twic", NULL};
@@ -2518,6 +2718,7 @@ int main(int argc, char** argv)
       {"/sp800-73-4-chuid-key-map-signature", sp800_73_4_chuid_key_map_signature, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},
       {"/security-profile", security_profile, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/pivi-and-civ-chuid", pivi_and_civ_chuid, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/cms/native", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

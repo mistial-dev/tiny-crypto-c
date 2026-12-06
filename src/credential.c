@@ -18,6 +18,7 @@
 #include "credential_session_internal.h"
 #include "credential_policy_internal.h"
 #include "piv_identifiers_internal.h"
+#include "twic_profile_internal.h"
 #include "x509_time_internal.h"
 
 /* SP 800-76-2 section 9.3: a biometric signed with the CHUID key omits the
@@ -58,12 +59,12 @@ static TC_TLV_result biometric_signer_distinct(const TC_X509_public_key* embedde
   return TC_TLV_INVALID;
 }
 
-/* The CHUID profile of a card profile: the PIV form, or the signed TWIC
- * form (TWIC Part 2 v5 4.6.1). */
+/* The CHUID profile of a card profile: the PIV form (PIV, PIV-I, CIV), or the
+ * signed TWIC form (TWIC Part 2 v5 4.6.1). */
 static TC_PIV_CHUID_profile card_chuid_profile(TC_PIV_card_profile profile)
 {
 #if TC_ENABLE_TWIC
-  if (profile != TC_PIV_CARD)
+  if (tc_twic_card_profile(profile))
     return TC_CHUID_PROFILE_TWIC_SIGNED;
 #endif
   (void)profile;
@@ -86,7 +87,7 @@ TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request
     return TC_CREDENTIAL_ERROR;
   /* The TWIC reader policy reads the PIV application of a TWIC card with the
    * TWIC identifiers (TWIC Part 2 v5 section 6). */
-  const int reader_policy = !session.piv || request->twic_reader_policy;
+  const int reader_policy = tc_twic_card_profile(session.profile) || request->twic_reader_policy;
   TC_PIV_oid_profile oids = session.oids;
 #if TC_ENABLE_TWIC
   if (request->twic_reader_policy)
@@ -148,7 +149,7 @@ TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request
                                      work, &signer);
   if (parsed == TC_TLV_OK)
     parsed =
-        tc_credential_signer_policy(&signer, session.piv, oids, request->card_expiration,
+        tc_credential_signer_policy(&signer, session.profile, oids, request->card_expiration,
                                     &session.policy.path, tc_credential_scratch(context), work);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
@@ -193,7 +194,7 @@ biometric_contents_check(const TC_PIV_biometric_validation_request* request,
     TC_PIV_face_record face;
     TC_PIV_face_profile face_profile = TC_PIV_FACE_PROFILE_PIV;
 #if TC_ENABLE_TWIC
-    if (request->profile != TC_PIV_CARD)
+    if (tc_twic_card_profile(request->profile))
       face_profile = TC_PIV_FACE_PROFILE_TWIC;
 #endif
     parsed = TC_PIV_face_read(cbeff->record, face_profile, &face);
@@ -274,7 +275,7 @@ TC_credential_status TC_PIV_biometric_validate(const TC_PIV_biometric_validation
   }
   if (parsed == TC_TLV_OK)
     parsed =
-        tc_credential_signer_policy(signer, session.piv, session.oids, request->card_expiration,
+        tc_credential_signer_policy(signer, session.profile, session.oids, request->card_expiration,
                                     &session.policy.path, scratch, work);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);

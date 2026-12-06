@@ -1340,6 +1340,29 @@ TC_TEST(crl_targets)
   return MUNIT_OK;
 }
 
+TC_TEST(pivi_civ_profiles)
+{
+  const TC_PIV_card_profile profiles[] = {TC_PIVI_CARD, TC_CIV_CARD};
+  for (size_t i = 0; i < sizeof profiles / sizeof *profiles; ++i) {
+    TC_PIV_CHUID_profile chuid = TC_CHUID_PROFILE_TWIC_SIGNED;
+    munit_assert_size(TC_PIV_catalog_count(TC_PIV_APPLICATION_PIV, profiles[i]), ==,
+                      TC_PIV_CATALOG_PIV_OBJECTS);
+    munit_assert_size(TC_PIV_catalog_count(TC_PIV_APPLICATION_TWIC, profiles[i]), ==, 0);
+    munit_assert_int(TC_PIV_card_chuid_profile(TC_PIV_APPLICATION_PIV, profiles[i],
+                                               TC_CHUID_PROFILE_PIV, &chuid),
+                     ==, TC_TLV_OK);
+    munit_assert_int(chuid, ==, TC_CHUID_PROFILE_PIV);
+    munit_assert_int(TC_PIV_card_chuid_profile(TC_PIV_APPLICATION_PIV, profiles[i],
+                                               TC_CHUID_PROFILE_PIV_SP800_73_4, &chuid),
+                     ==, TC_TLV_OK);
+    munit_assert_int(chuid, ==, TC_CHUID_PROFILE_PIV_SP800_73_4);
+    munit_assert_int(TC_PIV_card_chuid_profile(TC_PIV_APPLICATION_TWIC, profiles[i],
+                                               TC_CHUID_PROFILE_PIV, &chuid),
+                     ==, TC_TLV_ARGUMENT);
+  }
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
@@ -1356,6 +1379,7 @@ int main(int argc, char** argv)
       {"/arguments", arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/accepts", accepts, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/card-certificate", card_certificate, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/pivi-civ-profiles", pivi_civ_profiles, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/piv/card-check", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

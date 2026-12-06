@@ -34,7 +34,13 @@ static int oid_equal(TC_bytes oid, const uint8_t* expected, size_t length)
 
 static TC_PIV_oid_profile oid_profile(TC_PIV_card_profile profile)
 {
-  return profile == TC_PIV_CARD ? TC_PIV_OIDS_ONLY : TC_PIV_OIDS_TWIC_COMPATIBLE;
+  if (profile == TC_PIV_CARD)
+    return TC_PIV_OIDS_ONLY;
+  if (profile == TC_PIVI_CARD)
+    return TC_PIV_OIDS_PIVI;
+  if (profile == TC_CIV_CARD)
+    return TC_PIV_OIDS_CIV;
+  return TC_PIV_OIDS_TWIC_COMPATIBLE;
 }
 
 /* A context purpose is empty or names card authentication for profile. */
@@ -45,8 +51,8 @@ static int context_purpose_valid(const TC_validation_options* options, TC_PIV_ca
              TC_PIV_OID_CARD_AUTHENTICATION;
 }
 
-/* Select the Card Authentication purpose: the context purpose on a PIV
- * card, otherwise the one PIV or TWIC card authentication EKU of the
+/* Select the Card Authentication purpose: the context purpose on a PIV, PIV-I,
+ * or CIV card, otherwise the one PIV or TWIC card authentication EKU of the
  * certificate (SP 800-73-5 Part 1 section 3.1.4, TWIC Part 2 v5 section 6).
  * Charges twice the certificate length for the scan. */
 static TC_TLV_result card_authentication_purpose(TC_bytes encoded, TC_PIV_card_profile profile,
@@ -54,7 +60,7 @@ static TC_TLV_result card_authentication_purpose(TC_bytes encoded, TC_PIV_card_p
                                                  TC_validation_options* options)
 {
   const TC_PIV_oid_profile oids = oid_profile(profile);
-  if (profile != TC_PIV_CARD)
+  if (tc_twic_card_profile(profile))
     options->certificate.purpose = (TC_bytes){NULL, 0};
   if (!options->certificate.purpose.length) {
     const TC_X509_path_workspace* storage = &context->workspace->path->validation;
@@ -126,13 +132,13 @@ static TC_TLV_result identifiers_read(TC_bytes subject_alt_name,
                                       size_t* work, TC_PIV_card_identifiers* out)
 {
 #if TC_ENABLE_TWIC
-  if (request->twic_reader_policy || request->profile != TC_PIV_CARD)
+  if (request->twic_reader_policy || tc_twic_card_profile(request->profile))
     return tc_twic_certificate_identifiers_read(subject_alt_name, request, limits, frames, work,
                                                 out);
 #endif
   if (request->key_reference == KEY_PIV_AUTHENTICATION)
-    return TC_PIV_authentication_identifiers_read(subject_alt_name, request->card_guid, limits,
-                                                  frames, work, out);
+    return tc_piv_authentication_identifiers_read_profile(
+        subject_alt_name, request->profile, request->card_guid, limits, frames, work, out);
   return TC_PIV_card_identifiers_read(subject_alt_name, request->profile, limits, frames, work,
                                       out);
 }
@@ -171,7 +177,7 @@ static int profile_known(TC_PIV_card_profile profile)
   if (tc_twic_card_profile(profile))
     return 1;
 #endif
-  return profile == TC_PIV_CARD;
+  return profile == TC_PIV_CARD || profile == TC_PIVI_CARD || profile == TC_CIV_CARD;
 }
 
 /* twic_reader_policy is 0, or 1 in builds with TWIC support. */
@@ -183,7 +189,9 @@ static int request_valid(const TC_PIV_card_certificate_request* request)
     return 0;
   if (key == KEY_CARD_AUTHENTICATION)
     return !request->twic_reader_policy;
-  return key == KEY_PIV_AUTHENTICATION && request->profile == TC_PIV_CARD &&
+  if (request->twic_reader_policy && request->profile != TC_PIV_CARD)
+    return 0;
+  return key == KEY_PIV_AUTHENTICATION && !tc_twic_card_profile(request->profile) &&
          request->card_guid.data && request->card_guid.length == GUID_BYTES;
 }
 

@@ -58,7 +58,8 @@ static const TC_PIV_object_info piv_catalog[TC_PIV_CATALOG_PIV_OBJECTS] = {
 static const TC_PIV_object_info* catalog(TC_PIV_application_id application,
                                          TC_PIV_card_profile profile, size_t* count)
 {
-  if (application == TC_PIV_APPLICATION_PIV && profile == TC_PIV_CARD) {
+  if (application == TC_PIV_APPLICATION_PIV &&
+      (profile == TC_PIV_CARD || profile == TC_PIVI_CARD || profile == TC_CIV_CARD)) {
     *count = sizeof piv_catalog / sizeof *piv_catalog;
     return piv_catalog;
   }

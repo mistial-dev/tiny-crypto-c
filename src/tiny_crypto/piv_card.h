@@ -1,8 +1,10 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Card identifiers from the card-authentication certificate: FASC-N, card
- * UUID and cardholder UUID in the subjectAltName, per PIV or TWIC profile.
- * Standards: FIPS 201-3, SP 800-73-5 Part 1, TWIC Part 2 v5.
+ * UUID and cardholder UUID in the subjectAltName, per PIV, TWIC, PIV-I, or
+ * CIV profile.
+ * Standards: FIPS 201-3, SP 800-73-5 Part 1, TWIC Part 2 v5/v11, FPKI PIV-I
+ * Certificate and CRL Profiles v1.3, Smart Card Alliance CIV White Paper.
  * Configuration: TC_ENABLE_PIV_OBJECTS.
  * Contracts: docs/api.md, including its size_t work units. */
 #ifndef TINY_CRYPTO_PIV_CARD_H_
@@ -14,8 +16,15 @@ extern "C" {
 #endif
 
 /* The TWIC profiles require TC_ENABLE_TWIC. Readers built without it return
- * ARGUMENT for them. */
-typedef enum { TC_PIV_CARD, TC_TWIC_LEGACY_CARD, TC_TWIC_NEXGEN_CARD } TC_PIV_card_profile;
+ * ARGUMENT for them. TC_PIVI_CARD and TC_CIV_CARD use the SP 800-73 PIV card
+ * application with UUID-based card identification. */
+typedef enum {
+  TC_PIV_CARD,
+  TC_TWIC_LEGACY_CARD,
+  TC_TWIC_NEXGEN_CARD,
+  TC_PIVI_CARD,
+  TC_CIV_CARD
+} TC_PIV_card_profile;
 
 typedef struct {
   TC_bytes fascn, fascn_oid, uuid_urn, cardholder_uuid_urn;

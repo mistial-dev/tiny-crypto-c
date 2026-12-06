@@ -480,12 +480,84 @@ TC_TEST(authentication_policy)
   return MUNIT_OK;
 }
 
+TC_TEST(pivi_and_civ)
+{
+  uint8_t encoded[CAPACITY];
+  TC_TLV_frame frames[FRAMES];
+  TC_PIV_card_identifiers identifiers;
+  uint8_t card_guid[16];
+  memcpy(card_guid, guid, sizeof card_guid);
+  /* All-9s NFI PIV-I FASC-N (54_Golden_FIPS_201-2_NFI_PIV-I). */
+  static const uint8_t nfi_fascn[25] = {0xd4, 0xe7, 0x39, 0xda, 0x73, 0x9c, 0xed, 0x39, 0xce,
+                                        0x73, 0x9d, 0xa1, 0x68, 0x58, 0x28, 0xaf, 0x02, 0x10,
+                                        0x86, 0xa4, 0x84, 0xe7, 0x39, 0xc3, 0xe2};
+  /* UUID-only SAN (FPKI PIV-I Profiles v1.3 section 5.2 and CIV). */
+  size_t length = names(piv_oid, sizeof piv_oid, piv_uuid, 0, 1, encoded);
+  size_t work = WORK;
+  munit_assert_int(TC_PIV_card_identifiers_read((TC_bytes){encoded, length}, TC_PIVI_CARD, &limits,
+                                                (TC_TLV_frames){frames, FRAMES}, &work,
+                                                &identifiers),
+                   ==, TC_TLV_OK);
+  munit_assert_size(identifiers.fascn.length, ==, 0);
+  munit_assert_size(identifiers.uuid_urn.length, ==, strlen(piv_uuid));
+  /* UUID-only PIV-I identifiers bind to CHUID by 16-byte GUID. */
+  int matched = -1;
+  work = WORK;
+  munit_assert_int(
+      TC_PIV_card_identifiers_match(&identifiers, (TC_bytes){nfi_fascn, sizeof nfi_fascn},
+                                    (TC_bytes){card_guid, sizeof card_guid}, &work, &matched),
+      ==, TC_TLV_OK);
+  munit_assert_int(matched, ==, 1);
+  card_guid[15] ^= 1;
+  work = WORK;
+  matched = -1;
+  munit_assert_int(
+      TC_PIV_card_identifiers_match(&identifiers, (TC_bytes){nfi_fascn, sizeof nfi_fascn},
+                                    (TC_bytes){card_guid, sizeof card_guid}, &work, &matched),
+      ==, TC_TLV_OK);
+  munit_assert_int(matched, ==, 0);
+  card_guid[15] ^= 1;
+  /* PIV-I 9E rejects FASC-N or any non-UUID name form in SAN. */
+  const size_t with_fascn = names(piv_oid, sizeof piv_oid, piv_uuid, 1, 1, encoded);
+  work = WORK;
+  munit_assert_int(TC_PIV_card_identifiers_read((TC_bytes){encoded, with_fascn}, TC_PIVI_CARD,
+                                                &limits, (TC_TLV_frames){frames, FRAMES}, &work,
+                                                &identifiers),
+                   ==, TC_TLV_INVALID);
+  /* CIV 9E accepts both UUID-only SAN and UUID + PIV FASC-N. */
+  work = WORK;
+  munit_assert_int(TC_PIV_card_identifiers_read((TC_bytes){encoded, with_fascn}, TC_CIV_CARD,
+                                                &limits, (TC_TLV_frames){frames, FRAMES}, &work,
+                                                &identifiers),
+                   ==, TC_TLV_OK);
+  munit_assert_size(identifiers.fascn.length, ==, 25);
+  munit_assert_size(identifiers.uuid_urn.length, ==, strlen(piv_uuid));
+  length = names(piv_oid, sizeof piv_oid, piv_uuid, 0, 1, encoded);
+  work = WORK;
+  munit_assert_int(TC_PIV_card_identifiers_read((TC_bytes){encoded, length}, TC_CIV_CARD, &limits,
+                                                (TC_TLV_frames){frames, FRAMES}, &work,
+                                                &identifiers),
+                   ==, TC_TLV_OK);
+  munit_assert_size(identifiers.fascn.length, ==, 0);
+  munit_assert_size(identifiers.uuid_urn.length, ==, strlen(piv_uuid));
+  /* Empty identifier struct is still rejected by match. */
+  const TC_PIV_card_identifiers empty = {0};
+  work = WORK;
+  matched = -1;
+  munit_assert_int(TC_PIV_card_identifiers_match(&empty, (TC_bytes){nfi_fascn, sizeof nfi_fascn},
+                                                 (TC_bytes){card_guid, sizeof card_guid}, &work,
+                                                 &matched),
+                   ==, TC_TLV_INVALID);
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
       {"/profiles", profiles, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/reader-policy", reader_policy, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/authentication-policy", authentication_policy, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/pivi-and-civ", pivi_and_civ, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/malformed", malformed, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/binding", binding, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/boundaries", boundaries, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

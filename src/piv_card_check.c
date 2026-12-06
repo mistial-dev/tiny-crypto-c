@@ -22,11 +22,16 @@ static int buffer_valid(TC_buffer buffer)
   return buffer.data || !buffer.capacity;
 }
 
-/* The credential profile fits the inventory application: the PIV profile
- * reads the PIV application. tc_twic_check_profile_fits covers TWIC. */
+static int piv_application_profile(TC_PIV_card_profile profile)
+{
+  return profile == TC_PIV_CARD || profile == TC_PIVI_CARD || profile == TC_CIV_CARD;
+}
+
+/* The credential profile fits the inventory application: PIV, PIV-I, and CIV
+ * read the PIV application. tc_twic_check_profile_fits covers TWIC. */
 static int profile_fits(TC_PIV_card_profile profile, const TC_PIV_inventory* inventory)
 {
-  if (profile == TC_PIV_CARD)
+  if (piv_application_profile(profile))
     return inventory->link.application == TC_PIV_APPLICATION_PIV;
 #if TC_ENABLE_TWIC
   return tc_twic_check_profile_fits(profile, inventory);
@@ -47,7 +52,7 @@ TC_TLV_result TC_PIV_card_chuid_profile(TC_PIV_application_id application,
 {
   if (!out || !piv_card_chuid_valid(piv_card_chuid))
     return TC_TLV_ARGUMENT;
-  if (profile != TC_PIV_CARD) {
+  if (!piv_application_profile(profile)) {
 #if TC_ENABLE_TWIC
     return tc_twic_card_chuid_profile(application, profile, out);
 #else

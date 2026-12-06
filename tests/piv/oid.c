@@ -82,10 +82,112 @@ TC_TEST(contents)
   return MUNIT_OK;
 }
 
+/* PIV-I and CertiPath CIV OIDs and strict profile isolation. */
+TC_TEST(pivi_and_civ)
+{
+  static const uint8_t piv_root[] = {0x60, 0x86, 0x48, 1, 0x65, 3};
+  static const uint8_t civ_root[] = {0x2b, 6, 1, 4, 1, 0x81, 0xbb, 0x53};
+  static const struct {
+    uint8_t suffix[4];
+    size_t length;
+    TC_PIV_oid kind;
+    int civ_accepts;
+  } pivi_cases[] = {
+      {{2, 1, 3, 18}, 4, TC_PIV_OID_POLICY_AUTHENTICATION, 0},
+      {{2, 1, 3, 19}, 4, TC_PIV_OID_POLICY_CARD_AUTHENTICATION, 0},
+      {{2, 1, 3, 20}, 4, TC_PIV_OID_POLICY_CONTENT_SIGNING, 0},
+      {{2, 1, 3, 45}, 4, TC_PIV_OID_POLICY_AUTHENTICATION, 0},
+      {{2, 1, 3, 46}, 4, TC_PIV_OID_POLICY_CARD_AUTHENTICATION, 0},
+      {{2, 1, 3, 47}, 4, TC_PIV_OID_POLICY_CONTENT_SIGNING, 0},
+      {{8, 7}, 2, TC_PIV_OID_CONTENT_SIGNING, 1},
+  };
+  static const struct {
+    uint8_t suffix[4];
+    size_t length;
+    TC_PIV_oid kind;
+  } civ_cases[] = {
+      {{1, 1, 2, 1}, 4, TC_PIV_OID_POLICY_SOFTWARE},
+      {{1, 1, 2, 2}, 4, TC_PIV_OID_POLICY_AUTHENTICATION},
+      {{1, 1, 2, 3}, 4, TC_PIV_OID_POLICY_CARD_AUTHENTICATION},
+      {{1, 1, 2, 4}, 4, TC_PIV_OID_POLICY_CONTENT_SIGNING},
+  };
+  uint8_t encoded[16];
+  for (size_t i = 0; i < sizeof pivi_cases / sizeof *pivi_cases; ++i) {
+    const size_t length = sizeof piv_root + pivi_cases[i].length;
+    memcpy(encoded, piv_root, sizeof piv_root);
+    memcpy(encoded + sizeof piv_root, pivi_cases[i].suffix, pivi_cases[i].length);
+    const TC_bytes oid = {encoded, length};
+    munit_assert_int(TC_PIV_oid_identify(oid, TC_PIV_OIDS_PIVI), ==, pivi_cases[i].kind);
+    munit_assert_int(TC_PIV_oid_identify(oid, TC_PIV_OIDS_ONLY), ==, TC_PIV_OID_UNKNOWN);
+    munit_assert_int(TC_PIV_oid_identify(oid, TC_PIV_OIDS_TWIC_COMPATIBLE), ==, TC_PIV_OID_UNKNOWN);
+    munit_assert_int(TC_PIV_oid_identify(oid, TC_PIV_OIDS_CIV), ==,
+                     pivi_cases[i].civ_accepts ? pivi_cases[i].kind : TC_PIV_OID_UNKNOWN);
+    for (size_t prefix = 0; prefix < length; ++prefix)
+      munit_assert_int(TC_PIV_oid_identify((TC_bytes){encoded, prefix}, TC_PIV_OIDS_PIVI), ==,
+                       TC_PIV_OID_UNKNOWN);
+  }
+  for (size_t i = 0; i < sizeof civ_cases / sizeof *civ_cases; ++i) {
+    const size_t length = sizeof civ_root + civ_cases[i].length;
+    memcpy(encoded, civ_root, sizeof civ_root);
+    memcpy(encoded + sizeof civ_root, civ_cases[i].suffix, civ_cases[i].length);
+    const TC_bytes oid = {encoded, length};
+    munit_assert_int(TC_PIV_oid_identify(oid, TC_PIV_OIDS_CIV), ==, civ_cases[i].kind);
+    munit_assert_int(TC_PIV_oid_identify(oid, TC_PIV_OIDS_ONLY), ==, TC_PIV_OID_UNKNOWN);
+    munit_assert_int(TC_PIV_oid_identify(oid, TC_PIV_OIDS_TWIC_COMPATIBLE), ==, TC_PIV_OID_UNKNOWN);
+    munit_assert_int(TC_PIV_oid_identify(oid, TC_PIV_OIDS_PIVI), ==, TC_PIV_OID_UNKNOWN);
+    for (size_t prefix = 0; prefix < length; ++prefix)
+      munit_assert_int(TC_PIV_oid_identify((TC_bytes){encoded, prefix}, TC_PIV_OIDS_CIV), ==,
+                       TC_PIV_OID_UNKNOWN);
+    for (size_t byte = 0; byte < sizeof civ_root; ++byte) {
+      encoded[byte] ^= 1;
+      munit_assert_int(TC_PIV_oid_identify(oid, TC_PIV_OIDS_CIV), ==, TC_PIV_OID_UNKNOWN);
+      encoded[byte] ^= 1;
+    }
+  }
+  /* Shared SP 800-73 CMS/CardAuth OIDs work under PIV-I and CIV; Federal PIV
+   * policy OIDs do not. */
+  static const uint8_t piv_card_auth_eku[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 6, 8};
+  static const uint8_t piv_card_auth_policy[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 2, 1, 3, 17};
+  static const uint8_t piv_content_eku[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 6, 7};
+  munit_assert_int(TC_PIV_oid_identify((TC_bytes){piv_card_auth_eku, sizeof piv_card_auth_eku},
+                                       TC_PIV_OIDS_PIVI),
+                   ==, TC_PIV_OID_CARD_AUTHENTICATION);
+  munit_assert_int(
+      TC_PIV_oid_identify((TC_bytes){piv_card_auth_eku, sizeof piv_card_auth_eku}, TC_PIV_OIDS_CIV),
+      ==, TC_PIV_OID_CARD_AUTHENTICATION);
+  munit_assert_int(
+      TC_PIV_oid_identify((TC_bytes){piv_card_auth_policy, sizeof piv_card_auth_policy},
+                          TC_PIV_OIDS_PIVI),
+      ==, TC_PIV_OID_UNKNOWN);
+  munit_assert_int(
+      TC_PIV_oid_identify((TC_bytes){piv_card_auth_policy, sizeof piv_card_auth_policy},
+                          TC_PIV_OIDS_CIV),
+      ==, TC_PIV_OID_UNKNOWN);
+  munit_assert_int(
+      TC_PIV_oid_identify((TC_bytes){piv_content_eku, sizeof piv_content_eku}, TC_PIV_OIDS_PIVI),
+      ==, TC_PIV_OID_UNKNOWN);
+  munit_assert_int(
+      TC_PIV_oid_identify((TC_bytes){piv_content_eku, sizeof piv_content_eku}, TC_PIV_OIDS_CIV), ==,
+      TC_PIV_OID_CONTENT_SIGNING);
+  /* PIV-I content-signing policy table exposes both FBCA (.20) and Common (.47). */
+  size_t count = 0;
+  const TC_bytes* pivi_policies = tc_pivi_content_signing_policy_oids(&count);
+  munit_assert_not_null(pivi_policies);
+  munit_assert_size(count, ==, 2);
+  for (size_t i = 0; i < count; ++i) {
+    munit_assert_int(TC_PIV_oid_identify(pivi_policies[i], TC_PIV_OIDS_PIVI), ==,
+                     TC_PIV_OID_POLICY_CONTENT_SIGNING);
+    munit_assert_int(TC_PIV_oid_identify(pivi_policies[i], TC_PIV_OIDS_ONLY), ==,
+                     TC_PIV_OID_UNKNOWN);
+  }
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {{"/identifiers", identifiers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                        {"/contents", contents, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+                       {"/pivi-and-civ", pivi_and_civ, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                        {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/piv/oid", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

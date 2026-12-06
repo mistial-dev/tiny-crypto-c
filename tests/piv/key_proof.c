@@ -408,7 +408,7 @@ TC_TEST(algorithms)
   munit_assert_int(TC_PIV_key_parameters_select(&key.certificate, &policy, NULL), ==,
                    TC_PIV_ARGUMENT);
   const TC_PIV_key_policy invalid[] = {
-      {(TC_PIV_card_profile)3, {2026, 9, 29, 0, 0, 0}, TC_PIV_RSA_PKCS1_V15, 0},
+      {(TC_PIV_card_profile)99, {2026, 9, 29, 0, 0, 0}, TC_PIV_RSA_PKCS1_V15, 0},
       {TC_PIV_CARD, {2026, 9, 29, 0, 0, 0}, (TC_PIV_rsa_padding)2, 0},
       {TC_PIV_CARD, {2026, 9, 29, 0, 0, 0}, TC_PIV_RSA_PKCS1_V15, 2},
       {TC_PIV_CARD, {2026, 13, 29, 0, 0, 0}, TC_PIV_RSA_PKCS1_V15, 0}};

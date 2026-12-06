@@ -15,9 +15,10 @@ int tc_credential_session_open(tc_credential_session* session, const TC_validati
                                TC_PIV_card_profile profile)
 {
   session->revocation_checked = 0;
+  session->profile = profile;
   return tc_validation_policies(context, &session->policy, &session->crl_policy,
                                 &session->revocation) &&
-         tc_credential_profile(profile, context->options, &session->piv, &session->oids);
+         tc_credential_profile(profile, context->options, &session->oids);
 }
 
 TC_TLV_result tc_credential_session_bind(tc_credential_session* session,

@@ -130,6 +130,8 @@ TC_TLV_result tc_piv_identifiers_read(TC_bytes encoded, const tc_piv_identifier_
     if (result != TC_TLV_OK)
       return result;
     if (name.type == GENERAL_NAME_OTHER) {
+      if (rules->uuid_only)
+        return TC_TLV_INVALID;
       result = read_fascn(&name, rules->oids, limits, &tree, &identifiers);
       if (result != TC_TLV_OK)
         return result;
@@ -138,8 +140,11 @@ TC_TLV_result tc_piv_identifiers_read(TC_bytes encoded, const tc_piv_identifier_
           name.value.length < UUID_PREFIX_BYTES ? name.value.length : UUID_PREFIX_BYTES;
       if (tc_pki_work_charge(work, prefix_bytes) != TC_TLV_OK)
         return TC_TLV_LIMIT;
-      if (!uuid_prefix(name.value))
+      if (!uuid_prefix(name.value)) {
+        if (rules->uuid_only)
+          return TC_TLV_INVALID;
         continue;
+      }
       const size_t uuid_capacity = authentication ? 2 : 1;
       if (uuid_count == uuid_capacity)
         return TC_TLV_INVALID;
@@ -149,9 +154,12 @@ TC_TLV_result tc_piv_identifiers_read(TC_bytes encoded, const tc_piv_identifier_
       if (result != TC_TLV_OK || !rules->uuid_valid(uuids[uuid_count]))
         return TC_TLV_INVALID;
       uuid_urns[uuid_count++] = name.value;
+    } else if (rules->uuid_only) {
+      return TC_TLV_INVALID;
     }
   }
-  if (!identifiers.fascn.data || (!rules->uuid_optional && uuid_count == 0))
+  if ((!rules->fascn_optional && !identifiers.fascn.data) ||
+      (!rules->uuid_optional && uuid_count == 0))
     return TC_TLV_INVALID;
   /* Index of the card UUID. Authentication certificates may also carry a
    * cardholder UUID, in either order. */
@@ -175,21 +183,23 @@ TC_TLV_result tc_piv_identifiers_read(TC_bytes encoded, const tc_piv_identifier_
   } else if (uuid_count) {
     identifiers.uuid_urn = uuid_urns[card_index];
   }
-  if (tc_pki_work_charge(work, FASCN_BYTES) != TC_TLV_OK)
-    return TC_TLV_LIMIT;
-  TC_FASCN decoded;
-  result = TC_FASCN_read(identifiers.fascn, &decoded);
-  if (result != TC_TLV_OK)
-    return result;
-  if (rules->uuid_fascn_check && identifiers.uuid_urn.data) {
-    if (tc_pki_work_charge(work, UUID_BYTES) != TC_TLV_OK)
+  if (identifiers.fascn.data) {
+    if (tc_pki_work_charge(work, FASCN_BYTES) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-    int matched;
-    result = rules->uuid_fascn_check(uuids[card_index], &decoded, &matched);
+    TC_FASCN decoded;
+    result = TC_FASCN_read(identifiers.fascn, &decoded);
     if (result != TC_TLV_OK)
       return result;
-    if (!matched)
-      return TC_TLV_INVALID;
+    if (rules->uuid_fascn_check && identifiers.uuid_urn.data) {
+      if (tc_pki_work_charge(work, UUID_BYTES) != TC_TLV_OK)
+        return TC_TLV_LIMIT;
+      int matched;
+      result = rules->uuid_fascn_check(uuids[card_index], &decoded, &matched);
+      if (result != TC_TLV_OK)
+        return result;
+      if (!matched)
+        return TC_TLV_INVALID;
+    }
   }
   *out = identifiers;
   return TC_TLV_OK;
@@ -199,16 +209,49 @@ TC_TLV_result TC_PIV_card_identifiers_read(TC_bytes encoded, TC_PIV_card_profile
                                            const TC_TLV_limits* limits, TC_TLV_frames frames,
                                            size_t* work, TC_PIV_card_identifiers* out)
 {
-  static const tc_piv_identifier_rules piv = {TC_PIV_OIDS_ONLY, 0, 0, tc_piv_card_uuid_valid, NULL};
+  static const tc_piv_identifier_rules piv = {TC_PIV_OIDS_ONLY,       0,   0, 0, 0,
+                                              tc_piv_card_uuid_valid, NULL};
+  static const tc_piv_identifier_rules pivi = {TC_PIV_OIDS_PIVI,       0,   0, 1, 1,
+                                               tc_piv_card_uuid_valid, NULL};
+  static const tc_piv_identifier_rules civ = {TC_PIV_OIDS_CIV,        0,   0, 1, 0,
+                                              tc_piv_card_uuid_valid, NULL};
   tc_piv_identifier_rules rules = piv;
+  if (profile == TC_PIVI_CARD)
+    rules = pivi;
+  else if (profile == TC_CIV_CARD)
+    rules = civ;
 #if TC_ENABLE_TWIC
-  if (profile != TC_PIV_CARD && !tc_twic_identifier_rules(profile, 0, &rules))
+  else if (profile != TC_PIV_CARD && !tc_twic_identifier_rules(profile, 0, &rules))
     return TC_TLV_ARGUMENT;
 #else
-  if (profile != TC_PIV_CARD)
+  else if (profile != TC_PIV_CARD)
     return TC_TLV_ARGUMENT;
 #endif
   return tc_piv_identifiers_read(encoded, &rules, NULL, limits, frames, work, out);
+}
+
+TC_TLV_result tc_piv_authentication_identifiers_read_profile(
+    TC_bytes encoded, TC_PIV_card_profile profile, TC_bytes card_guid, const TC_TLV_limits* limits,
+    TC_TLV_frames frames, size_t* work, TC_PIV_card_identifiers* out)
+{
+  static const tc_piv_identifier_rules piv = {TC_PIV_OIDS_ONLY,       1,   0, 0, 0,
+                                              tc_piv_card_uuid_valid, NULL};
+  static const tc_piv_identifier_rules pivi = {TC_PIV_OIDS_PIVI,       1,   0, 1, 0,
+                                               tc_piv_card_uuid_valid, NULL};
+  static const tc_piv_identifier_rules civ = {TC_PIV_OIDS_CIV,        1,   0, 1, 0,
+                                              tc_piv_card_uuid_valid, NULL};
+  const tc_piv_identifier_rules* rules = NULL;
+  if (profile == TC_PIV_CARD)
+    rules = &piv;
+  else if (profile == TC_PIVI_CARD)
+    rules = &pivi;
+  else if (profile == TC_CIV_CARD)
+    rules = &civ;
+  if (!rules || !card_guid.data || card_guid.length != UUID_BYTES)
+    return TC_TLV_ARGUMENT;
+  uint8_t expected[UUID_BYTES];
+  memcpy(expected, card_guid.data, sizeof expected);
+  return tc_piv_identifiers_read(encoded, rules, expected, limits, frames, work, out);
 }
 
 TC_TLV_result TC_PIV_authentication_identifiers_read(TC_bytes encoded, TC_bytes card_guid,
@@ -216,13 +259,8 @@ TC_TLV_result TC_PIV_authentication_identifiers_read(TC_bytes encoded, TC_bytes 
                                                      TC_TLV_frames frames, size_t* work,
                                                      TC_PIV_card_identifiers* out)
 {
-  static const tc_piv_identifier_rules rules = {TC_PIV_OIDS_ONLY, 1, 0, tc_piv_card_uuid_valid,
-                                                NULL};
-  if (!card_guid.data || card_guid.length != UUID_BYTES)
-    return TC_TLV_ARGUMENT;
-  uint8_t expected[UUID_BYTES];
-  memcpy(expected, card_guid.data, sizeof expected);
-  return tc_piv_identifiers_read(encoded, &rules, expected, limits, frames, work, out);
+  return tc_piv_authentication_identifiers_read_profile(encoded, TC_PIV_CARD, card_guid, limits,
+                                                        frames, work, out);
 }
 
 TC_TLV_result tc_piv_identifiers_match(const TC_PIV_card_identifiers* identifiers, TC_bytes fascn,
@@ -248,13 +286,19 @@ TC_TLV_result tc_piv_identifiers_match(const TC_PIV_card_identifiers* identifier
   TC_TLV_result result = tc_pki_storage_plan_finish(&plan, NULL);
   if (result != TC_TLV_OK)
     return result;
-  if (!identifiers->fascn.data || identifiers->fascn.length != FASCN_BYTES)
+  const int has_fascn = identifiers->fascn.data != NULL || identifiers->fascn.length != 0;
+  const int has_uuid = identifiers->uuid_urn.data != NULL || identifiers->uuid_urn.length != 0;
+  if (has_fascn) {
+    if (!identifiers->fascn.data || identifiers->fascn.length != FASCN_BYTES)
+      return TC_TLV_INVALID;
+  } else if (uuid_optional || !has_uuid) {
     return TC_TLV_INVALID;
+  }
   result = tc_pki_work_charge(work, tc_pki_storage_plan_used(&plan) + FASCN_BYTES + UUID_BYTES);
   if (result != TC_TLV_OK)
     return result;
   uint8_t uuid[UUID_BYTES] = {0};
-  if (identifiers->uuid_urn.data || identifiers->uuid_urn.length) {
+  if (has_uuid) {
     result = tc_pki_work_charge(work, identifiers->uuid_urn.length);
     if (result != TC_TLV_OK)
       return result;
@@ -262,9 +306,8 @@ TC_TLV_result tc_piv_identifiers_match(const TC_PIV_card_identifiers* identifier
     if (result != TC_TLV_OK)
       return result;
   }
-  const int fascn_matches = !memcmp(identifiers->fascn.data, fascn.data, FASCN_BYTES);
-  const int uuid_matches =
-      (uuid_optional && !identifiers->uuid_urn.length) || !memcmp(uuid, guid.data, UUID_BYTES);
+  const int fascn_matches = !has_fascn || !memcmp(identifiers->fascn.data, fascn.data, FASCN_BYTES);
+  const int uuid_matches = (uuid_optional && !has_uuid) || !memcmp(uuid, guid.data, UUID_BYTES);
   *matched = fascn_matches && uuid_matches;
   return TC_TLV_OK;
 }

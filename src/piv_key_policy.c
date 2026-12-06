@@ -23,7 +23,7 @@ static const TC_X509_time rsa2048_end = {2030, 12, 31, 23, 59, 59};
 const tc_piv_key_profile_rules* tc_piv_key_profile_rules_get(TC_PIV_card_profile profile)
 {
   static const tc_piv_key_profile_rules piv = {0, 1, 0};
-  if (profile == TC_PIV_CARD)
+  if (profile == TC_PIV_CARD || profile == TC_PIVI_CARD || profile == TC_CIV_CARD)
     return &piv;
 #if TC_ENABLE_TWIC
   return tc_twic_key_profile_rules(profile);

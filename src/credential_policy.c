@@ -27,8 +27,9 @@
 
 /* What one pass over the signer's extensions looks for and found. */
 typedef struct {
-  /* Certificate policy the signer must assert, or NULL when none is required. */
-  const TC_bytes* required_policy;
+  /* Certificate policies the signer must assert at least one of, or NULL. */
+  const TC_bytes* required_policies;
+  size_t required_policy_count;
   int policy_found;
   /* Set when the path purpose comes from the signer's content-signing EKU. */
   int find_purpose;
@@ -49,9 +50,10 @@ static TC_TLV_result signer_policies_scan(TC_bytes value, signer_extensions* sca
   if (status != TC_TLV_OK)
     return status;
   while ((status = TC_X509_policy_next(&policies, &policy)) == TC_TLV_OK)
-    if (policy.oid.length == scan->required_policy->length &&
-        !memcmp(policy.oid.data, scan->required_policy->data, policy.oid.length))
-      scan->policy_found = 1;
+    for (size_t i = 0; i < scan->required_policy_count; ++i)
+      if (policy.oid.length == scan->required_policies[i].length &&
+          !memcmp(policy.oid.data, scan->required_policies[i].data, policy.oid.length))
+        scan->policy_found = 1;
   return status == TC_TLV_END ? TC_TLV_OK : status;
 }
 
@@ -85,7 +87,7 @@ static TC_TLV_result signer_extensions_scan(const TC_X509_certificate* signer,
     return status;
   while ((status = tc_pki_extension_next(&reader, work, &extension)) == TC_TLV_OK) {
     const unsigned id = tc_pki_extension_id(&extension);
-    if (id == TC_PKI_EXT_CERTIFICATE_POLICIES && scan->required_policy)
+    if (id == TC_PKI_EXT_CERTIFICATE_POLICIES && scan->required_policy_count)
       status = signer_policies_scan(extension.value, scan, limits, storage, work);
     else if (id == TC_PKI_EXT_EXTENDED_KEY_USAGE && scan->find_purpose)
       status = signer_purpose_scan(extension.value, scan, limits, storage, work);
@@ -105,25 +107,37 @@ TC_TLV_result tc_credential_signer_read(TC_bytes certificate, const TC_TLV_limit
   return TC_X509_read(certificate, limits, &parser, out);
 }
 
-TC_TLV_result tc_credential_signer_policy(const TC_X509_certificate* signer, int piv,
+TC_TLV_result tc_credential_signer_policy(const TC_X509_certificate* signer,
+                                          TC_PIV_card_profile profile,
                                           TC_PIV_oid_profile purpose_oids,
                                           const TC_X509_time* card_expiration,
                                           TC_X509_path_options* policy,
                                           const TC_X509_path_workspace* storage, size_t* work)
 {
-  /* id-fpki-common-piv-contentSigning, Common Policy section 1.2. The span is
-   * static, so the path options may keep it as the initial policy set. */
-  const TC_bytes* required_policy = piv ? tc_piv_content_signing_policy_oid() : NULL;
+  const int twic = tc_twic_card_profile(profile);
+  const TC_bytes* required_policies = NULL;
+  size_t required_policy_count = 0;
+  if (profile == TC_PIV_CARD) {
+    /* id-fpki-common-piv-contentSigning, Common Policy section 1.2. */
+    required_policies = tc_piv_content_signing_policy_oid();
+    required_policy_count = 1;
+  } else if (profile == TC_PIVI_CARD && !policy->initial_policy_count) {
+    /* FBCA id-fpki-certpcy-pivi-contentSigning (.20) or Common Policy
+     * id-fpki-common-pivi-contentSigning (.47), unless caller supplied
+     * explicit initial policies. */
+    required_policies = tc_pivi_content_signing_policy_oids(&required_policy_count);
+  }
   /* TWIC signers may carry either content-signing OID (TWIC Part 2 section 6),
    * so their own EKU selects the purpose. */
   signer_extensions scan = {
-      required_policy, 0, !piv || !policy->purpose.length, purpose_oids, {NULL, 0}};
+      required_policies, required_policy_count, 0, twic || !policy->purpose.length, purpose_oids,
+      {NULL, 0}};
   TC_TLV_result status = signer_extensions_scan(signer, &scan, &policy->parsing, storage, work);
   if (status != TC_TLV_OK)
     return status;
-  if ((scan.find_purpose && !scan.purpose.length) || (required_policy && !scan.policy_found))
+  if ((scan.find_purpose && !scan.purpose.length) || (required_policy_count && !scan.policy_found))
     return TC_TLV_INVALID;
-  if (piv && card_expiration) {
+  if (!twic && card_expiration) {
     int order;
     status = TC_X509_time_compare(&signer->not_after, card_expiration, &order);
     if (status != TC_TLV_OK)
@@ -133,9 +147,11 @@ TC_TLV_result tc_credential_signer_policy(const TC_X509_certificate* signer, int
   }
   if (scan.find_purpose)
     policy->purpose = scan.purpose;
-  if (piv) {
-    policy->initial_policies = required_policy;
-    policy->initial_policy_count = 1;
+  if (required_policy_count) {
+    policy->initial_policies = required_policies;
+    policy->initial_policy_count = required_policy_count;
+    policy->flags |= TC_X509_PATH_REQUIRE_EXPLICIT_POLICY;
+  } else if (profile == TC_PIVI_CARD) {
     policy->flags |= TC_X509_PATH_REQUIRE_EXPLICIT_POLICY;
   }
   policy->key_usage |= TC_KEY_USAGE_DIGITAL_SIGNATURE;
@@ -162,19 +178,19 @@ TC_TLV_result tc_credential_chuid_expiration_check(TC_bytes expiration, const TC
 }
 
 int tc_credential_profile(TC_PIV_card_profile profile, const TC_validation_options* options,
-                          int* piv, TC_PIV_oid_profile* oids)
+                          TC_PIV_oid_profile* oids)
 {
-  if (!options || !piv || !oids)
+  if (!options || !oids)
     return 0;
-  if (profile == TC_PIV_CARD) {
-    *piv = 1;
+  if (profile == TC_PIV_CARD)
     *oids = TC_PIV_OIDS_ONLY;
-  }
+  else if (profile == TC_PIVI_CARD)
+    *oids = TC_PIV_OIDS_PIVI;
+  else if (profile == TC_CIV_CARD)
+    *oids = TC_PIV_OIDS_CIV;
 #if TC_ENABLE_TWIC
-  else if (tc_twic_card_profile(profile)) {
-    *piv = 0;
+  else if (tc_twic_card_profile(profile))
     *oids = TC_PIV_OIDS_TWIC_COMPATIBLE;
-  }
 #endif
   else
     return 0;

@@ -25,23 +25,40 @@ and the [card check](piv-card-check.md) reports each check over an inventory sep
 
 ## Profiles and identifiers
 
-The request selects PIV, TWIC Legacy or TWIC NEXGEN and a signed CHUID schema.
-TWIC takes `TC_CHUID_PROFILE_TWIC_SIGNED`. PIV takes `TC_CHUID_PROFILE_PIV` for SP 800-73-5, or
-`TC_CHUID_PROFILE_PIV_SP800_73_4` to opt in to SP 800-73-4 fields and the historical `3D` field.
-`TC_PIV_CHUID_validate` also accepts the SP 800-73-4 schema under TWIC profiles for a TWIC card's
-PIV application, where NEXGEN sends an empty `3D`.
+The request selects `TC_PIV_CARD`, `TC_PIVI_CARD`, `TC_CIV_CARD`, `TC_TWIC_LEGACY_CARD`, or
+`TC_TWIC_NEXGEN_CARD`, along with a signed CHUID schema.
+TWIC takes `TC_CHUID_PROFILE_TWIC_SIGNED`. PIV, PIV-I, and CIV take `TC_CHUID_PROFILE_PIV` for
+SP 800-73-5, or `TC_CHUID_PROFILE_PIV_SP800_73_4` to opt in to SP 800-73-4 fields and the
+historical `3D` field. `TC_PIV_CHUID_validate` also accepts the SP 800-73-4 schema under TWIC
+profiles for a TWIC card's PIV application, where NEXGEN sends an empty `3D`.
 
-PIV applies strict identifier and OID rules (`TC_PIV_card_identifiers_read`) and the PIV
-card-authentication OID. TWIC follows Part 3 section 4.4.4 (`TC_TWIC_card_identifiers_read` and
-`TC_TWIC_card_identifiers_match`). The full certificate FASC-N identifies the credential and must
-match the CHUID. A UUID URI is optional, and a present one must satisfy the profile and match the
-CHUID GUID. TWIC accepts the registered PIV or TWIC card-authentication OID and passes the
-certificate's exact encoded OID to path validation.
+- **PIV (`TC_PIV_CARD`)** applies strict federal identifier and OID rules
+  (`TC_PIV_card_identifiers_read`, `TC_PIV_OIDS_ONLY`): slot 9E requires a PIV FASC-N and an
+  RFC 4122 v1/v4/v5 Card UUID; content signers require `id-PIV-content-signing`
+  (`2.16.840.1.101.3.6.7`) and `id-fpki-common-piv-contentSigning` (`2.16.840.1.101.3.2.1.3.39`).
+- **PIV-I (`TC_PIVI_CARD`)** follows FPKI PIV-I Certificate and CRL Profiles v1.3 and Common Policy
+  v2.13 (`TC_PIV_OIDS_PIVI`): slot 9E requires a `urn:uuid:` Card UUID with no other SAN name forms
+  and binds to the CHUID by its 16-byte GUID; content signers require `id-fpki-pivi-content-signing`
+  (`2.16.840.1.101.3.8.7`) and `id-fpki-certpcy-pivi-contentSigning` (`2.16.840.1.101.3.2.1.3.20`)
+  or `id-fpki-common-pivi-contentSigning` (`2.16.840.1.101.3.2.1.3.47`) unless the caller supplies
+  explicit `initial_policies`.
+- **CIV (`TC_CIV_CARD`)** follows the Smart Card Alliance CIV specification and CertiPath OID Arc
+  v4.0 (`TC_PIV_OIDS_CIV`): slot 9E requires an RFC 4122 v1/v4/v5 Card UUID (FASC-N and enterprise
+  SAN entries are optional) and binds to the CHUID by GUID (and FASC-N when present); content
+  signers require a PIV or PIV-I content-signing EKU, while certificate policies are left to the
+  issuing organization (including CertiPath `1.3.6.1.4.1.24019.1.1.2.{1..4}` via
+  `initial_policies`).
+- **TWIC (`TC_TWIC_LEGACY_CARD`, `TC_TWIC_NEXGEN_CARD`)** follows Part 3 section 4.4.4
+  (`TC_TWIC_card_identifiers_read`, `TC_TWIC_card_identifiers_match`,
+  `TC_PIV_OIDS_TWIC_COMPATIBLE`). The full certificate FASC-N identifies the credential and must
+  match the CHUID. A UUID URI is optional, and a present one must satisfy the profile and match the
+  CHUID GUID. TWIC accepts the registered PIV or TWIC card-authentication OID and passes the
+  certificate's exact encoded OID to path validation.
 
-`card_key` selects slot 9E Card Authentication or slot 9A PIV Authentication. Slot 9A requires
-`TC_PIV_CARD` and takes the Card UUID from the signed CHUID GUID, which strict PIV requires in the
-certificate. With `twic_reader_policy`, slot 9A on a TWIC card's PIV application accepts either
-registered FASC-N OID and an absent Card UUID, and still checks any UUIDs present.
+`card_key` selects slot 9E Card Authentication or slot 9A PIV Authentication. Slot 9A applies to
+`TC_PIV_CARD`, `TC_PIVI_CARD`, and `TC_CIV_CARD` and takes the Card UUID from the signed CHUID
+GUID. With `twic_reader_policy` on `TC_PIV_CARD`, slot 9A on a TWIC card's PIV application accepts
+either registered FASC-N OID and an absent Card UUID, and still checks any UUIDs present.
 
 The card context may name an exact card-authentication purpose OID. With an empty purpose,
 `TC_PIV_card_certificate_validate` derives one exact PIV/TWIC-compatible purpose from the

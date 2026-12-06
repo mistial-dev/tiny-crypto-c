@@ -32,10 +32,10 @@ static TC_TLV_result nexgen_fascn(const uint8_t uuid[UUID_BYTES], const TC_FASCN
 int tc_twic_identifier_rules(TC_PIV_card_profile profile, int reader_policy,
                              tc_piv_identifier_rules* out)
 {
-  static const tc_piv_identifier_rules legacy = {TC_PIV_OIDS_TWIC_COMPATIBLE, 0, 1, legacy_uuid,
-                                                 NULL};
-  static const tc_piv_identifier_rules nexgen = {TC_PIV_OIDS_TWIC_COMPATIBLE, 0, 0, nexgen_uuid,
-                                                 nexgen_fascn};
+  static const tc_piv_identifier_rules legacy = {
+      TC_PIV_OIDS_TWIC_COMPATIBLE, 0, 1, 0, 0, legacy_uuid, NULL};
+  static const tc_piv_identifier_rules nexgen = {
+      TC_PIV_OIDS_TWIC_COMPATIBLE, 0, 0, 0, 0, nexgen_uuid, nexgen_fascn};
   if (profile == TC_TWIC_LEGACY_CARD)
     *out = legacy;
   else if (profile == TC_TWIC_NEXGEN_CARD) {
@@ -61,8 +61,8 @@ TC_TLV_result TC_TWIC_authentication_identifiers_read(TC_bytes encoded, TC_bytes
                                                       TC_TLV_frames frames, size_t* work,
                                                       TC_PIV_card_identifiers* out)
 {
-  static const tc_piv_identifier_rules rules = {TC_PIV_OIDS_TWIC_COMPATIBLE, 1, 1,
-                                                tc_piv_card_uuid_valid, NULL};
+  static const tc_piv_identifier_rules rules = {TC_PIV_OIDS_TWIC_COMPATIBLE, 1,   1, 0, 0,
+                                                tc_piv_card_uuid_valid,      NULL};
   if (!card_guid.data || card_guid.length != UUID_BYTES)
     return TC_TLV_ARGUMENT;
   uint8_t expected[UUID_BYTES];

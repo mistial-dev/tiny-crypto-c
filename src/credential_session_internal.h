@@ -22,7 +22,7 @@ typedef struct {
   TC_CMS_path_options policy;
   TC_X509_path_options crl_policy;
   TC_CMS_revocation_policy revocation;
-  int piv;
+  TC_PIV_card_profile profile;
   TC_PIV_oid_profile oids;
   TC_bytes writes[TC_CREDENTIAL_SESSION_WRITES];
   tc_pki_source_guard guard;
