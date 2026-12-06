@@ -13,7 +13,7 @@
 #include <tiny_crypto/rsa.h>
 #if TC_RSA_PRIVATE_EXP_MASK || TC_RSA_KEY_INSPECTION_MASK
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
-#if TC_RSA_ENABLE_USE
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_SIGN_MASK
 #include "rsa_padding_internal.h"
 #endif
 #include "rsa_private_internal.h"
@@ -744,9 +744,8 @@ static TC_RSA_result tc_rsa_sign_check(const tc_rsa_sign_call* call, tc_rsa_priv
   return status;
 }
 
-/* Limits checked after every data check: signature capacity, workspace,
- * blinding attempts, and a budget that covers the encoding plus one
- * successful blinding attempt, before any RNG request. */
+/* Check signature capacity, scratch and work before requesting randomness.
+ * The budget covers encoding and all permitted blinding attempts. */
 static TC_RSA_result tc_rsa_sign_limits(const tc_rsa_sign_call* call,
                                         const tc_rsa_private_view* view, size_t encode_cost)
 {
@@ -824,7 +823,7 @@ TC_RSA_result TC_RSA_sign_v15_digest(const TC_RSA_private_key* key,
 
 #endif
 
-#if TC_RSA_ENABLE_USE
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_SIGN_MASK
 /* RFC 8017 section 8.1.1: EMSA-PSS encoding with a fresh salt, then RSASP1. */
 TC_RSA_result TC_RSA_sign_pss_digest(const TC_RSA_private_key* key,
                                      const TC_RSA_pss_options* options, TC_bytes digest,
@@ -844,6 +843,10 @@ TC_RSA_result TC_RSA_sign_pss_digest(const TC_RSA_private_key* key,
     return status;
   const size_t length = key->public_key.modulus.length;
   const size_t salt_length = options->salt_length;
+  const uint32_t pairs = view.crt ? TC_RSA_HASH_PAIRS_AT(PSS_SIGN_CRT, length)
+                                  : TC_RSA_HASH_PAIRS_AT(PSS_SIGN_FULL, length);
+  if (!tc_rsa_hash_pair_enabled(pairs, options->hash, options->mgf_hash))
+    return TC_RSA_UNSUPPORTED;
   status = tc_rsa_pss_cost(length, length * 8 - 1, options->hash, options->mgf_hash, salt_length,
                            &encode_cost);
   if (status != TC_RSA_OK)

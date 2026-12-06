@@ -97,7 +97,7 @@ uint32_t TC_RSA_private_work(const TC_RSA_private_key* key, size_t attempts)
 
 #endif
 
-#if TC_RSA_ENABLE_USE || TC_RSA_SIGN_V15_MASK || TC_RSA_KEY_INSPECTION_MASK
+#if TC_RSA_SIGN_MASK || TC_RSA_KEY_INSPECTION_MASK
 /* Narrow a factor or CRT value to the half-modulus width by dropping its
  * leading octets, which must all be zero. Returns 0 for an empty field, one
  * longer than the modulus, or a value wider than length / 2 octets. The
@@ -225,7 +225,7 @@ void tc_rsa_storage_public_key(tc_rsa_storage* storage, const TC_RSA_public_key*
   tc_rsa_storage_required(storage, key->exponent);
 }
 
-#if TC_RSA_ENABLE_USE || TC_RSA_SIGN_V15_MASK || TC_RSA_KEY_INSPECTION_MASK
+#if TC_RSA_SIGN_MASK || TC_RSA_KEY_INSPECTION_MASK
 void tc_rsa_storage_private_key(tc_rsa_storage* storage, const TC_RSA_private_key* key)
 {
   tc_rsa_storage_input(storage, key, sizeof *key);

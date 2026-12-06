@@ -487,7 +487,9 @@ TC_RSA_result TC_RSA_decrypt_oaep(const TC_RSA_private_key* key, const TC_RSA_oa
                                   TC_bytes ciphertext, TC_buffer plaintext,
                                   size_t* plaintext_length, const TC_RSA_workspace* workspace,
                                   TC_RSA_execution* execution);
+#endif
 
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_SIGN_MASK
 /* RSASSA-PSS signing (RFC 8017 section 8.1.1) with explicit message and MGF
  * hashes, both enabled, and salt length. The RNG supplies the salt, then
  * blinding bytes. A zero-length salt skips its RNG request. Output,

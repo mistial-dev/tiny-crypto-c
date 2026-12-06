@@ -310,7 +310,9 @@ TC_CPP_NODISCARD inline uint32_t rsa_oaep_work(const rsa_oaep_options& options,
 {
   return ::TC_RSA_oaep_work(&options, modulus_bytes);
 }
+#endif
 
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_SIGN_MASK
 TC_CPP_NODISCARD inline rsa_result rsa_sign_pss_digest(const rsa_private_key& key,
                                                        const rsa_pss_options& options, bytes digest,
                                                        const rsa_workspace& workspace,
@@ -319,7 +321,9 @@ TC_CPP_NODISCARD inline rsa_result rsa_sign_pss_digest(const rsa_private_key& ke
 {
   return ::TC_RSA_sign_pss_digest(&key, &options, digest, signature, &workspace, &execution);
 }
+#endif
 
+#if TC_RSA_ENABLE_USE
 TC_CPP_NODISCARD inline rsa_result rsa_encrypt_oaep(const rsa_public_key& key,
                                                     const rsa_oaep_options& options,
                                                     bytes plaintext, const rsa_workspace& workspace,

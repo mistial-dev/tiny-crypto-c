@@ -340,6 +340,11 @@ length, and needs both hashes enabled. The salt length is at most `L - H - 2` fo
 length `H`, and a nonempty salt adds one RNG request. The signature buffer needs at least the
 modulus length.
 
+For a narrow PSS signer, select both hashes and the private operation at the
+desired width. Set `TINY_CRYPTO_RSA_PSS_SIGN_FULL_2048_PAIRS=sha256-mgf1-sha384`
+for full-width signing or use `TINY_CRYPTO_RSA_PSS_SIGN_CRT_2048_PAIRS` for
+keys with CRT values. Explicit selections work with `TINY_CRYPTO_RSA_ENABLE_USE=OFF`.
+
 The compiled [v1.5 signing example](../examples/rsa_sign.c) ([header](../examples/rsa_sign.h))
 declares `example_sign_rsa_v15_digest`, which builds a workspace view over caller-owned storage and
 budgets four blinding attempts.
