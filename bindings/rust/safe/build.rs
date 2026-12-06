@@ -1,36 +1,77 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use std::{env, fmt::Write, fs, path::PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    env,
+    fmt::Write,
+    fs,
+    path::PathBuf,
+};
 
 fn metadata(name: &str) -> String {
     let key = format!("DEP_TINY_CRYPTO_C_{name}");
     env::var(&key).unwrap_or_else(|_| panic!("missing native build metadata {key}"))
 }
 
-fn write_pss_encoders(selected: &str) -> bool {
-    let mut encoders = String::from("pss_encoders!(\n");
-    let mut has_encoders = false;
-    for (width, pair) in selected
+fn write_pss_profiles(selected: &str) -> BTreeSet<&'static str> {
+    let mut operations = BTreeSet::new();
+    let mut profiles: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
+    let mut verify_widths = BTreeSet::new();
+    let mut prepared_widths = BTreeSet::new();
+    for (width, suffix) in selected
         .split(',')
-        .filter_map(|name| name.strip_prefix("rsa")?.split_once("-pss-encode-sha"))
+        .filter_map(|name| name.strip_prefix("rsa")?.split_once("-pss-"))
     {
+        let (operation, pair) = suffix
+            .split_once("-sha")
+            .expect("PSS operation and hash pair");
         let (hash, mgf) = pair.split_once("-mgf1-sha").expect("PSS hash pair");
+        let operation = match operation {
+            "encode" => "encode",
+            "verify" => {
+                verify_widths.insert(width);
+                "verify"
+            }
+            "verify-prepared" => {
+                verify_widths.insert(width);
+                prepared_widths.insert(width);
+                "verify_prepared"
+            }
+            _ => panic!("unsupported PSS operation {operation}"),
+        };
+        operations.insert(operation);
+        profiles
+            .entry((width, hash, mgf))
+            .or_default()
+            .insert(operation);
+    }
+    for (condition, widths) in [
+        ("tc_rsa_pss_public", verify_widths),
+        ("tc_rsa_pss_prepared", prepared_widths),
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({condition}, values(\"1024\", \"2048\", \"3072\", \"4096\"))");
+        for width in widths {
+            println!("cargo:rustc-cfg={condition}=\"{width}\"");
+        }
+    }
+    let mut source = String::from("pss_profiles!(\n");
+    for ((width, hash, mgf), methods) in profiles {
         let modulus_bytes = width.parse::<usize>().expect("RSA modulus width") / 8;
         let digest_bytes = if hash == "1" {
             20
         } else {
             hash.parse::<usize>().expect("SHA width") / 8
         };
+        let methods = methods.into_iter().collect::<Vec<_>>().join(", ");
         writeln!(
-            encoders,
-            "    (rsa{width}_sha{hash}_mgf1_sha{mgf}, {modulus_bytes}, Sha{hash}, {digest_bytes}, Sha{mgf}),"
+            source,
+            "    (rsa{width}_sha{hash}_mgf1_sha{mgf}, rsa{width}, {modulus_bytes}, Sha{hash}, {digest_bytes}, Sha{mgf}, tc_rust_rsa_verify_words_TC_RSA_VERIFY_{width}_WORDS, [{methods}]),"
         )
         .expect("write PSS selections");
-        has_encoders = true;
     }
-    encoders.push_str(");\n");
+    source.push_str(");\n");
     let path = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR"));
-    fs::write(path.join("pss_encoders.rs"), &encoders).expect("write PSS encoders");
-    has_encoders
+    fs::write(path.join("pss_profiles.rs"), source).expect("write PSS profiles");
+    operations
 }
 
 fn main() {
@@ -61,13 +102,21 @@ fn main() {
         "tc_rsa_verify_v15",
         "tc_rsa_prepare_v15",
         "tc_rsa_encode_pss",
+        "tc_rsa_verify_pss",
+        "tc_rsa_prepare_pss",
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
     }
     let selected = metadata("CAPABILITIES");
-    let rsa_encode_pss = write_pss_encoders(&selected);
-    if rsa_encode_pss {
-        println!("cargo:rustc-cfg=tc_rsa_encode_pss");
+    let pss = write_pss_profiles(&selected);
+    for (operation, condition) in [
+        ("encode", "tc_rsa_encode_pss"),
+        ("verify", "tc_rsa_verify_pss"),
+        ("verify_prepared", "tc_rsa_prepare_pss"),
+    ] {
+        if pss.contains(operation) {
+            println!("cargo:rustc-cfg={condition}");
+        }
     }
     for condition in ["tc_hmac", "tc_hmac_generate"] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
@@ -306,7 +355,7 @@ fn main() {
         || rsa_key_components
         || rsa_encode_v15
         || rsa_verify_v15
-        || rsa_encode_pss
+        || !pss.is_empty()
         || metadata("EC_ENABLED") == "1"
     {
         println!("cargo:rustc-cfg=tc_has_execution");

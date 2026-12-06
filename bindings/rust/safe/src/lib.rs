@@ -209,6 +209,8 @@ pub mod modes;
     tc_rsa_key_components,
     tc_rsa_encode_v15,
     tc_rsa_encode_pss,
+    tc_rsa_verify_pss,
+    tc_rsa_prepare_pss,
     tc_rsa_verify_v15
 ))]
 pub mod rsa;

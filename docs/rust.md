@@ -156,6 +156,14 @@ Arm and Hazard3, and Cortex-M4F.
 cargo run -p tiny-crypto-rust --features rsa2048-pss-encode-sha256-mgf1-sha256 --example rsa-pss-link
 ```
 
+For verification, select `rsa2048-pss-verify-sha256-mgf1-sha256` for
+`Pss::verify` or `rsa2048-pss-verify-prepared-sha256-mgf1-sha256` for
+`Pss::verify_prepared`. Both use the expected salt length from the
+signature policy. Use `verify_work` and `verify_workspace_words` for a
+borrowed `PublicKey`. The prepared form uses `verify_prepared_work` and
+`verify_prepared_workspace_words`, plus a `PreparedPublicKey` that keeps
+the key bytes and caller-owned cache borrowed across checks.
+
 ### Random generation
 
 Append one of `sha1`, `sha224`,

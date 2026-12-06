@@ -3,21 +3,10 @@
 
 use tiny_crypto_rust::{rsa::pss::*, rsa::WorkBudget, Error};
 
-fn expected<const N: usize>(hash: &str, mgf: &str) -> [u8; N] {
-    let width = (8 * N).to_string();
-    let encoded = include_str!("rsa_pss_encode.vectors")
-        .lines()
-        .map(str::split_whitespace)
-        .find_map(|mut words| {
-            if words.next()? == width && words.next()? == hash && words.next()? == mgf {
-                words.next()
-            } else {
-                None
-            }
-        })
-        .expect("PSS test vector");
-    core::array::from_fn(|i| u8::from_str_radix(&encoded[2 * i..2 * i + 2], 16).unwrap())
-}
+#[path = "support/pss.rs"]
+mod fixture;
+
+const VECTORS: &str = include_str!("rsa_pss_encode.vectors");
 
 macro_rules! pss_encoder {
     ($test:ident, $bytes:literal, $hash:ident, $digest_bytes:literal, $mgf:ident) => {
@@ -41,7 +30,7 @@ macro_rules! pss_encoder {
             assert_eq!(work.remaining(), 0);
             assert_eq!(
                 output,
-                expected::<$bytes>(stringify!($hash), stringify!($mgf))
+                fixture::vector::<$bytes>(VECTORS, stringify!($hash), stringify!($mgf),)
             );
 
             let excessive_salt = [1; Encoder::MAX_SALT_BYTES + 1];
@@ -69,15 +58,23 @@ macro_rules! pss_encoder {
     };
 }
 
-macro_rules! pss_encoders {
-    ($(($test:ident, $bytes:literal, $hash:ident, $digest_bytes:literal, $mgf:ident)),+ $(,)?) => {
-        $(pss_encoder!($test, $bytes, $hash, $digest_bytes, $mgf);)+
-        const SELECTED: &[(usize, &str, &str)] =
-            &[$(($bytes, stringify!($hash), stringify!($mgf))),+];
+macro_rules! encode_case {
+    (encode, $test:ident, $bytes:literal, $hash:ident, $digest_bytes:literal, $mgf:ident) => {
+        pss_encoder!($test, $bytes, $hash, $digest_bytes, $mgf);
+    };
+    ($operation:ident, $test:ident, $bytes:literal, $hash:ident, $digest_bytes:literal, $mgf:ident) => {};
+}
+
+macro_rules! pss_profiles {
+    ($(($test:ident, $module:ident, $bytes:literal, $hash:ident, $digest_bytes:literal, $mgf:ident,
+       $words:ident, [$($operation:ident),+])),+ $(,)?) => {
+        $($(encode_case!($operation, $test, $bytes, $hash, $digest_bytes, $mgf);)+)+
+        const SELECTED: &[(usize, &str, &str, &[&str])] =
+            &[$(($bytes, stringify!($hash), stringify!($mgf), &[$(stringify!($operation)),+])),+];
     };
 }
 
-include!(concat!(env!("OUT_DIR"), "/pss_encoders.rs"));
+include!(concat!(env!("OUT_DIR"), "/pss_profiles.rs"));
 
 #[test]
 fn rejects_every_omitted_width_and_hash_pair() {
@@ -90,17 +87,16 @@ fn rejects_every_omitted_width_and_hash_pair() {
         }
     }
 
-    let hashes = [
-        ("Sha1", sys::TC_hash_algorithm_TC_HASH_SHA1, 20),
-        ("Sha224", sys::TC_hash_algorithm_TC_HASH_SHA224, 28),
-        ("Sha256", sys::TC_hash_algorithm_TC_HASH_SHA256, 32),
-        ("Sha384", sys::TC_hash_algorithm_TC_HASH_SHA384, 48),
-        ("Sha512", sys::TC_hash_algorithm_TC_HASH_SHA512, 64),
-    ];
     for width in [128, 256, 384, 512] {
-        for (message_name, hash, digest_bytes) in hashes {
-            for (mgf_name, mgf_hash, _) in hashes {
-                if SELECTED.contains(&(width, message_name, mgf_name)) {
+        for (message_name, hash, digest_bytes) in fixture::HASHES {
+            for (mgf_name, mgf_hash, _) in fixture::HASHES {
+                let operations = SELECTED
+                    .iter()
+                    .find_map(|&(size, message, mgf, operations)| {
+                        (size == width && message == message_name && mgf == mgf_name)
+                            .then_some(operations)
+                    });
+                if operations.is_some_and(|operations| operations.contains(&"encode")) {
                     continue;
                 }
                 let options = sys::TC_RSA_pss_options {
@@ -112,7 +108,9 @@ fn rejects_every_omitted_width_and_hash_pair() {
                 let mut work = sys::TC_work_budget {
                     remaining: u32::MAX,
                 };
-                assert_eq!(unsafe { sys::TC_RSA_encode_pss_work(&options, width) }, 0);
+                if operations.is_none() {
+                    assert_eq!(unsafe { sys::TC_RSA_encode_pss_work(&options, width) }, 0);
+                }
                 let result = unsafe {
                     sys::TC_RSA_encode_pss_digest(
                         &options,

@@ -176,7 +176,7 @@ use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_rsa_key_components)]
 mod key_components;
-#[cfg(tc_rsa_encode_pss)]
+#[cfg(any(tc_rsa_encode_pss, tc_rsa_verify_pss, tc_rsa_prepare_pss))]
 pub mod pss;
 #[cfg(tc_rsa_sign_v15)]
 mod signing;
@@ -185,9 +185,14 @@ pub use signing::Blinding;
 
 #[cfg(tc_rsa_keygen)]
 mod keygen;
-#[cfg(tc_rsa_prepare_v15)]
+#[cfg(any(tc_rsa_prepare_v15, tc_rsa_prepare_pss))]
 mod prepared;
-#[cfg(any(tc_rsa_raw_public, tc_rsa_verify_v15))]
+#[cfg(any(
+    tc_rsa_raw_public,
+    tc_rsa_verify_v15,
+    tc_rsa_verify_pss,
+    tc_rsa_prepare_pss
+))]
 mod public_key;
 #[cfg(tc_rsa_raw_private)]
 mod raw_private;
@@ -219,7 +224,9 @@ pub type WorkspaceWord = sys::TC_RSA_word;
     tc_rsa_raw_public,
     tc_rsa_raw_private,
     tc_rsa_key_components,
-    tc_rsa_verify_v15
+    tc_rsa_verify_v15,
+    tc_rsa_verify_pss,
+    tc_rsa_prepare_pss
 ))]
 fn workspace(words: &mut [WorkspaceWord]) -> sys::TC_RSA_workspace {
     sys::TC_RSA_workspace {
@@ -421,10 +428,10 @@ macro_rules! pkcs1v15_digest {
 }
 
 macro_rules! modulus {
-    ($keygen:literal, $raw_public:literal, $raw_private:literal, $validate_key:literal, $validate_crt:literal, $derive_crt:literal, $module:ident, $bits:literal, $modulus:literal, $prime:literal,
+    ($keygen:literal, $raw_public:literal, $raw_private:literal, $validate_key:literal, $validate_crt:literal, $derive_crt:literal, $module:ident, $bits:literal, $bits_name:literal, $modulus:literal, $prime:literal,
        $raw_words:ident, $verify_words:ident, $sign_words:ident,
       $(($v15:literal, $verify:literal, $prepared:literal, $sign:literal, $sign_crt:literal, $digest:ident, $hash:ident, $size:literal)),+) => {
-        #[cfg(any(tc_capability = $keygen, tc_capability = $raw_public, tc_capability = $raw_private, tc_capability = $validate_key, tc_capability = $validate_crt, tc_capability = $derive_crt, $(tc_capability = $v15, tc_capability = $verify, tc_capability = $prepared, tc_capability = $sign, tc_capability = $sign_crt),+))]
+        #[cfg(any(tc_rsa_pss_public = $bits_name, tc_capability = $keygen, tc_capability = $raw_public, tc_capability = $raw_private, tc_capability = $validate_key, tc_capability = $validate_crt, tc_capability = $derive_crt, $(tc_capability = $v15, tc_capability = $verify, tc_capability = $prepared, tc_capability = $sign, tc_capability = $sign_crt),+))]
         pub mod $module {
             #[cfg(tc_capability = $keygen)]
             use super::*;
@@ -435,7 +442,7 @@ macro_rules! modulus {
             use tiny_crypto_c_sys as sys;
 
             /// Borrowed public key with a selected modulus width.
-            #[cfg(any(tc_capability = $raw_public, $(tc_capability = $verify, tc_capability = $prepared),+))]
+            #[cfg(any(tc_rsa_pss_public = $bits_name, tc_capability = $raw_public, $(tc_capability = $verify, tc_capability = $prepared),+))]
             pub type PublicKey<'a> = super::public_key::PublicKey<'a, $modulus>;
 
             /// Borrowed key components for full-width, blinded private exponentiation.
@@ -451,7 +458,7 @@ macro_rules! modulus {
             pub type CrtComponents = super::key_components::CrtComponents<$prime>;
 
             /// Cache for repeated verification using a borrowed public key.
-            #[cfg(any($(tc_capability = $prepared),+))]
+            #[cfg(any(tc_rsa_pss_prepared = $bits_name, $(tc_capability = $prepared),+))]
             pub type PreparedPublicKey<'a> = super::prepared::PreparedPublicKey<'a, $modulus>;
 
             #[cfg(tc_capability = $raw_public)]
@@ -509,6 +516,7 @@ modulus!(
     "rsa1024-derive-crt",
     rsa1024,
     1024,
+    "1024",
     128,
     64,
     tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_1024_WORDS,
@@ -575,6 +583,7 @@ modulus!(
     "rsa2048-derive-crt",
     rsa2048,
     2048,
+    "2048",
     256,
     128,
     tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_2048_WORDS,
@@ -641,6 +650,7 @@ modulus!(
     "rsa3072-derive-crt",
     rsa3072,
     3072,
+    "3072",
     384,
     192,
     tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_3072_WORDS,
@@ -707,6 +717,7 @@ modulus!(
     "rsa4096-derive-crt",
     rsa4096,
     4096,
+    "4096",
     512,
     256,
     tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_4096_WORDS,
