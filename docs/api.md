@@ -493,8 +493,9 @@ smallest HMAC option on AVR.
 `<tiny_crypto/kdf.h>` implements the SP 800-108r1 KBKDF in counter, feedback and double-pipeline
 mode. Select HMAC by digest and mode, for example `TC_KBKDF_SHA256_COUNTER` for
 `TC_KBKDF_HMAC_SHA256_counter`. The build needs at least one HMAC digest and mode,
-`TINY_CRYPTO_AES_ENABLE_CMAC` or `TINY_CRYPTO_DES_CMAC_KDF_PROVIDER`. SP 800-131A Rev. 2 Table 7
-disallows the TDEA-CMAC PRF after 2023. Reserve it for protocols that still derive keys with TDEA.
+`TINY_CRYPTO_AES_CMAC_KDF_PROVIDER` or `TINY_CRYPTO_DES_CMAC_KDF_PROVIDER`. SP 800-131A Rev. 2
+Table 7 disallows the TDEA-CMAC PRF after 2023.
+Reserve it for protocols that still derive keys with TDEA.
 `kdf.h` describes the key-control mitigations for the CMAC PRFs.
 [AN10922 key diversification](an10922.md) derives per-card keys over the same CMAC core for
 contactless card protocols.

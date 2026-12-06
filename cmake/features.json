@@ -173,6 +173,7 @@
     {"macro": "TC_AES_SIV_OPEN_WIDTHS", "parent": "TC_AES_ENABLE_SIV", "description": "AES-SIV open constituent key widths",
      "value_set": "aes_operation_widths", "default": "configured"},
     {"macro": "TC_AES_ENABLE_CMAC", "parent": "TC_ENABLE_AES", "description": "Build AES-CMAC"},
+    {"macro": "TC_AES_CMAC_KDF_PROVIDER", "parent": "TC_AES_ENABLE_CMAC", "description": "Build the AES-CMAC KBKDF provider"},
     {"macro": "TC_AES_CMAC_GENERATE_WIDTHS", "parent": "TC_AES_ENABLE_CMAC", "description": "AES-CMAC generate key widths",
      "value_set": "aes_operation_widths", "default": "configured"},
     {"macro": "TC_AES_CMAC_VERIFY_WIDTHS", "parent": "TC_AES_ENABLE_CMAC", "description": "AES-CMAC verify key widths",

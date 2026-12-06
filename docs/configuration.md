@@ -164,9 +164,10 @@ dependency that `config.h` requires.
 Each public HMAC operation follows its digest setting by default when HMAC is enabled.
 Key derivation and HMAC_DRBG can use the HMAC core with both public operations disabled.
 
-KBKDF needs at least one HMAC digest and mode, `TINY_CRYPTO_AES_ENABLE_CMAC`, or
+KBKDF needs at least one HMAC digest and mode, `TINY_CRYPTO_AES_CMAC_KDF_PROVIDER`, or
 `TINY_CRYPTO_DES_CMAC_KDF_PROVIDER`. Each HMAC mode follows its digest setting by default.
-The DES provider defaults to `TINY_CRYPTO_DES_ENABLE_CMAC` and has an independent switch.
+The two CMAC providers follow their cipher's CMAC switch by default. Each provider can be
+turned off separately.
 HKDF needs HMAC and at least one enabled digest and operation. Its
 extract, expand, and derive options follow the corresponding digest by default. AN10922
 uses the AES or TDEA cipher with shared CMAC internals. Its algorithm switches follow
@@ -190,6 +191,7 @@ Disable the corresponding public switches to keep derivation internal to secure 
 | `TINY_CRYPTO_AES_ENABLE_EAX_PRIME`    | OFF       | OFF       | OFF       | ON        | ANSI C12.22 EAX'                                         |
 | `TINY_CRYPTO_AES_ENABLE_SIV`          | OFF       | OFF       | OFF       | ON        | AES-SIV (RFC 5297)                                       |
 | `TINY_CRYPTO_AES_ENABLE_CMAC`         | OFF       | OFF       | OFF       | ON        | AES-CMAC                                                 |
+| `TINY_CRYPTO_AES_CMAC_KDF_PROVIDER`   | AES-CMAC  | AES-CMAC  | AES-CMAC  | AES-CMAC  | AES-CMAC for KBKDF                                       |
 | `TINY_CRYPTO_AES_ENABLE_KW`           | OFF       | OFF       | OFF       | ON        | AES key wrap, KW and KWP (SP 800-38F)                    |
 | `TINY_CRYPTO_AES_WIDE_OPS`            | OFF       | OFF       | ON        | ON        | Native-width AES helpers                                 |
 | `TINY_CRYPTO_AES_TINY`                | OFF       | ON        | OFF       | OFF       | Reject the 256-byte `fast-table` GHASH context           |

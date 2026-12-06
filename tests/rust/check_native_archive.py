@@ -162,6 +162,12 @@ def main():
                                  "tc_hmac_core_parts", "tc_hmac_core_resume_parts"}
         if unused_hmac:
             raise SystemExit(f"{features}: archive contains unselected HMAC helpers {unused_hmac}")
+    features = "kbkdf-hmac-sha256-counter,aes128-cmac-verify"
+    assert_symbols(
+        features, public_symbols(archive_symbols(features)),
+        support | {"TC_KBKDF_HMAC_SHA256_counter", "TC_AES_CMAC_verify",
+                   "TC_AES_CMAC_verify_short_tag"},
+    )
     features = "sskdf-sha224,sha384"
     assert_symbols(
         features, public_symbols(archive_symbols(features)),
