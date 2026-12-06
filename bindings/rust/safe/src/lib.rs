@@ -68,6 +68,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
 }
 
 #[cfg(any(
+    tc_piv_certificate_identity,
     tc_der_borrowed,
     tc_x509_public_key,
     tc_x509_certificate,
@@ -108,6 +109,7 @@ fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u
 }
 
 #[cfg(any(
+    tc_piv_certificate_identity,
     tc_der_borrowed,
     tc_capability = "eac-cvc-read",
     tc_capability = "eac-cvc-public-key",
@@ -330,9 +332,15 @@ mod execution;
 pub mod gzip;
 #[cfg(tc_lds)]
 pub mod lds;
-#[cfg(any(tc_piv, tc_capability = "piv-cvc-read", tc_piv_cvc_verify))]
+#[cfg(any(
+    tc_piv,
+    tc_capability = "piv-cvc-read",
+    tc_piv_cvc_verify,
+    tc_piv_certificate_identity
+))]
 pub mod piv;
 #[cfg(any(
+    tc_piv_certificate_identity,
     tc_tlv,
     tc_eac_cvc_parser,
     tc_lds,
@@ -356,6 +364,7 @@ pub mod tlv;
 #[cfg(tc_twic_ccl)]
 pub mod twic_ccl;
 #[cfg(any(
+    tc_piv_certificate_identity,
     tc_cms_verify,
     tc_x509_time,
     tc_cms_attributes,

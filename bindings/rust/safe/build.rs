@@ -166,6 +166,10 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(tc_x509_certificate)");
     let capabilities = selected.split(',');
     let enabled = |name| capabilities.clone().any(|actual| actual == name);
+    println!("cargo:rustc-check-cfg=cfg(tc_piv_certificate_identity)");
+    if enabled("piv-certificate-profile") || enabled("twic-certificate-profile") {
+        println!("cargo:rustc-cfg=tc_piv_certificate_identity");
+    }
     let piv_cvc_verify = enabled("piv-cvc-verify-p256") || enabled("piv-cvc-verify-p384");
     let piv_proof_algorithms = capabilities
         .clone()

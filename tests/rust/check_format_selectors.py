@@ -24,6 +24,7 @@ AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AE
 FAMILIES = (
     "tlv", "der", "credentials", "lds", "cms", "cms_attributes", "cms_signers", "piv", "piv_cvc", "piv_cvc_verify", "piv_catalog",
     "eac_cvc", "key_challenge", "piv_sm", "piv_sm_link", "piv_vci", "twic_ccl",
+    "piv_certificate_profile",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
     "x509_native", "x509_name", "x509_crl", "x509_crl_index", "x509_crl_prepare", "x509_crl_resolve",
     "x509_ocsp", "x509_ocsp_request", "x509_trust",
@@ -179,6 +180,18 @@ def expected_symbols(family, selector):
         return COMMON | {"TC_PIV_CVC_read"}
     if family == "piv_cvc_verify":
         return COMMON | {"TC_PIV_CVC_chain_verify"}
+    if family == "piv_certificate_profile":
+        symbols = COMMON | {
+            "TC_PIV_certificate_identity_read", "TC_PIV_oid_identify",
+            "TC_PIV_card_identifiers_read", "TC_PIV_card_identifiers_match",
+            "TC_PIV_authentication_identifiers_read",
+        }
+        if selector == "twic-certificate-profile":
+            symbols.update({
+                "TC_TWIC_card_identifiers_read", "TC_TWIC_card_identifiers_match",
+                "TC_TWIC_authentication_identifiers_read",
+            })
+        return symbols
     if family == "piv_key_proof":
         proof = COMMON | PIV_LINK | {
             "TC_PIV_key_parameters_select", "TC_PIV_key_prove", "TC_X509_read",
@@ -311,6 +324,8 @@ def main():
                 family = "piv_cvc"
             elif selector.startswith("piv-cvc-verify-"):
                 family = "piv_cvc_verify"
+            elif selector in {"piv-certificate-profile", "twic-certificate-profile"}:
+                family = "piv_certificate_profile"
             elif selector.startswith("piv-key-proof-"):
                 family = "piv_key_proof"
             elif selector.startswith("twic-nexgen-key-proof-"):
@@ -393,7 +408,7 @@ def main():
             profile.write_text(f"schema = 1\nselect = [{selection}]\n")
             card_object = family == "piv" and "-object-" in selector
             corpus_cases = card_object or family in {"piv_cvc", "piv_cvc_verify", "eac_cvc", "piv_sm"}
-            test_args = ["--", "--include-ignored"] if corpus_cases else []
+            test_args = ["--", "--include-ignored"] if corpus_cases or family == "piv_certificate_profile" else []
             if family == "piv_sm" and not checked_sm_vectors:
                 subprocess.run([sys.executable, str(ROOT / "tools/sm_fixtures.py"),
                                 "--check-standalone", str(ROOT / "tests/vectors/piv/synthetic/sm")],
@@ -422,6 +437,11 @@ def main():
                 )
             symbols = archive_symbols("", profile)
             assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
+            if family == "piv_certificate_profile":
+                unrelated = {"tc_cms_signer_info_read_checked", "tc_x509_path_build_work",
+                             "tc_x509_crl_scope_prepare", "tc_piv_get_data",
+                             "tc_x509_native_verify_message", "tc_hash_core_init"}
+                assert_symbols(selector, symbols & unrelated, set())
             if family == "piv_cvc_verify":
                 unrelated = {"tc_x509_path_build_work", "tc_x509_crl_source_layout",
                              "tc_x509_native_verify_message"}

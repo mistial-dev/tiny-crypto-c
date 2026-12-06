@@ -385,7 +385,7 @@
 #define TC_X509_NEEDS_CERTIFICATE                                                                  \
   (TC_ENABLE_X509 || TC_ENABLE_X509_CERTIFICATE || TC_ENABLE_TRUST_ANCHOR_FORMAT ||                \
    TC_ENABLE_X509_ANCHOR_CONVERSION || TC_X509_NEEDS_PATH ||                                       \
-   TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE)
+   TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE || TC_ENABLE_PIV_CERTIFICATE_IDENTITY)
 
 #ifndef TC_ENABLE_X509_NAMES
 #define TC_ENABLE_X509_NAMES TC_ENABLE_X509
@@ -1171,6 +1171,29 @@
 #ifndef TC_ENABLE_PIV_OBJECTS
 #define TC_ENABLE_PIV_OBJECTS TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_ENABLE_PIV_CERTIFICATE_IDENTITY
+#define TC_ENABLE_PIV_CERTIFICATE_IDENTITY TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_ENABLE_TWIC_CERTIFICATE_IDENTITY
+#define TC_ENABLE_TWIC_CERTIFICATE_IDENTITY TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if (TC_ENABLE_PIV_CERTIFICATE_IDENTITY != 0 && TC_ENABLE_PIV_CERTIFICATE_IDENTITY != 1) ||        \
+    (TC_ENABLE_TWIC_CERTIFICATE_IDENTITY != 0 && TC_ENABLE_TWIC_CERTIFICATE_IDENTITY != 1)
+#error "PIV and TWIC certificate identity switches must be 0 or 1"
+#endif
+#if TC_ENABLE_PIV_CERTIFICATE_IDENTITY &&                                                          \
+    (!TC_ENABLE_DER || !TC_ENABLE_TLV || !TC_ENABLE_FASCN || !TC_ENABLE_PIV_OIDS)
+#error "PIV certificate identity checks require DER, TLV, FASC-N and PIV OIDs"
+#endif
+#if TC_ENABLE_TWIC_CERTIFICATE_IDENTITY &&                                                         \
+    (!TC_ENABLE_PIV_CERTIFICATE_IDENTITY || !TC_ENABLE_TWIC_UUID)
+#error "TWIC certificate identity checks require PIV certificate identity and TWIC UUIDs"
+#endif
+#define TC_PIV_NEEDS_CARD_IDENTIFIERS (TC_ENABLE_PIV_OBJECTS || TC_ENABLE_PIV_CERTIFICATE_IDENTITY)
+#define TC_PIV_NEEDS_TWIC_IDENTIFIERS                                                              \
+  ((TC_ENABLE_TWIC && TC_ENABLE_PIV_OBJECTS) || TC_ENABLE_TWIC_CERTIFICATE_IDENTITY)
+#define TC_PIV_NEEDS_CERTIFICATE_IDENTITY                                                          \
+  (TC_ENABLE_PIV_CARD_CHECK || TC_ENABLE_PIV_CERTIFICATE_IDENTITY)
 #ifndef TC_PIV_ENABLE_CCC
 #define TC_PIV_ENABLE_CCC TC_ENABLE_PIV_OBJECTS
 #endif

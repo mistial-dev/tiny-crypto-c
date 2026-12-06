@@ -5,7 +5,7 @@
  * meaning of its PIV pair in piv_oid.c and uses the same arcs beneath the
  * TWIC root. */
 #include "twic_oid_internal.h"
-#if TC_CMS_NEEDS_TWIC_ATTRIBUTE_OIDS
+#if TC_CMS_NEEDS_TWIC_ATTRIBUTE_OIDS || TC_ENABLE_TWIC_CERTIFICATE_IDENTITY
 #include <string.h>
 
 /* 1.3.6.1.4.1.29138 */

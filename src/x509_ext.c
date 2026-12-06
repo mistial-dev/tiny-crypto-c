@@ -101,7 +101,8 @@ TC_TLV_result TC_X509_authority_key_identifier_read(TC_bytes value, const TC_TLV
 #endif
 
 #if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(ITERATE) || TC_X509_EXT_SELECTED(POLICY_QUALIFIERS) ||  \
-    TC_X509_NEEDS_ANCHOR_CONTROLS || TC_PIV_CVC_NEEDS_VERIFY || TC_PIV_NEEDS_KEY_PROOF
+    TC_X509_NEEDS_ANCHOR_CONTROLS || TC_PIV_CVC_NEEDS_VERIFY || TC_PIV_NEEDS_KEY_PROOF ||          \
+    TC_PIV_NEEDS_CERTIFICATE_IDENTITY
 TC_TLV_result tc_x509_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
                                       const TC_TLV_limits* limits)
 {
@@ -539,7 +540,8 @@ TC_TLV_result TC_X509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits
 }
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(EXTENDED_KEY_USAGE) || TC_X509_NEEDS_PATH
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(EXTENDED_KEY_USAGE) || TC_X509_NEEDS_PATH ||            \
+    TC_PIV_NEEDS_CERTIFICATE_IDENTITY
 TC_TLV_result tc_x509_extended_key_usage_read(TC_bytes value, const TC_TLV_limits* limits,
                                               TC_bytes* oids, size_t capacity, size_t* count)
 {

@@ -606,6 +606,14 @@ switches = ["TC_PIV_ENABLE_FACE"]
 cargo = false
 switches = ["TC_PIV_ENABLE_TWIC_FACE"]
 
+[capabilities.piv-certificate-profile]
+cargo = false
+switches = ["TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_FASCN", "TC_ENABLE_PIV_OIDS", "TC_ENABLE_PIV_CERTIFICATE_IDENTITY"]
+
+[capabilities.twic-certificate-profile]
+cargo = false
+switches = ["TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_FASCN", "TC_ENABLE_PIV_OIDS", "TC_ENABLE_TWIC_UUID", "TC_ENABLE_PIV_CERTIFICATE_IDENTITY", "TC_ENABLE_TWIC_CERTIFICATE_IDENTITY"]
+
 [capabilities.piv-object-certificate-slot-read]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_CERTIFICATE_READ", "TC_PIV_ENABLE_CERTIFICATE_SLOT"]

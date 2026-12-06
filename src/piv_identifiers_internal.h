@@ -7,7 +7,7 @@
 #include <tiny_crypto/piv_card.h>
 #include <tiny_crypto/fascn.h>
 
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_CARD_IDENTIFIERS
 /* Acceptance rules of one card profile and certificate.
  * oids             the FASC-N OIDs accepted.
  * authentication   a PIV Authentication certificate: card_guid selects the

@@ -176,6 +176,7 @@ pub mod trust;
 #[cfg(any(tc_x509_anchor, tc_x509_store_snapshot))]
 pub mod trust_anchor;
 #[cfg(any(
+    tc_piv_certificate_identity,
     tc_x509_certificate,
     tc_x509_anchor_read,
     tc_x509_crl_prepare,
@@ -183,6 +184,7 @@ pub mod trust_anchor;
 ))]
 mod workspace;
 #[cfg(any(
+    tc_piv_certificate_identity,
     tc_x509_certificate,
     tc_x509_anchor_read,
     tc_x509_crl_prepare,

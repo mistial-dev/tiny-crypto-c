@@ -800,6 +800,21 @@ retired snapshot drop. The Rust store borrows its record arrays and their DER
 until you finish using the store.
 [Certificate store guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-store.md)
 
+### Card certificate profiles
+
+Select `piv-certificate-profile` to check PIV, PIV-I or CIV certificate
+identifiers and key purpose with `piv::certificate_profile::read`.
+Select `twic-certificate-profile` to add TWIC Legacy and NEXGEN reader
+rules. For PIV Authentication (9A), pass the card GUID from the
+authenticated CHUID. For Card Authentication (9E), the result supplies
+the exact card-authentication EKU to require in path validation.
+The result also retains the encoded FASC-N OID when present.
+
+Use a `CertificateWorkspace` for the DER read. The returned fields borrow
+the original certificate, so you can reuse the workspace. Check trust,
+revocation and any required proof of possession separately.
+[Card certificate checks](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-card-check.md#retained-certificates)
+
 ### X.509 certificate revocation lists
 
 Select `x509-crl-read` to read a DER CRL with `x509::read_revocation_list`. The result

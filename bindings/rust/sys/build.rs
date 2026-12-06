@@ -1047,6 +1047,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_APDU_(command_(size|encode)|response_read|status_classify|channel_(init|clear|restrict|exchanges_left)|transceive)")
         .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_(select|link_info_get|link_status)")
         .allowlist_function("TC_PIV_key_prove|TC_TWIC_nexgen_key_prove")
+        .allowlist_function("TC_PIV_certificate_identity_read")
         .allowlist_var("TC_PIV_KEY_(PIV_AUTHENTICATION|DIGITAL_SIGNATURE|CARD_AUTHENTICATION)")
         .allowlist_function("TC_PIV_(CCC|CHUID|key_history|bit_group|pairing_code)_read")
         .allowlist_function("TC_PIV_discovery_(read|get|pin_reference)|TC_PIV_vci_establish")
@@ -1307,6 +1308,9 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_PIV_CVC_chain_request"
             | "TC_PIV_key_policy"
             | "TC_PIV_key_proof_request"
+            | "TC_PIV_certificate_identity_request"
+            | "TC_PIV_certificate_identity"
+            | "TC_PIV_card_identifiers"
             | "TC_TWIC_nexgen_proof_request"
             | "TC_PIV_key_proof_workspace"
             | "TC_EAC_CVC"

@@ -867,6 +867,12 @@
     {"macro": "TC_LDS_HASH_CHECK_ALGORITHMS", "description": "Digest algorithms for public LDS data-group checks",
      "value_set": "sha_algorithms", "combine": true, "default": "all-enabled"},
     {"macro": "TC_ENABLE_PIV_OBJECTS", "description": "Build PIV credential-object readers", "sources": ["src/piv_card.c"]},
+    {"macro": "TC_ENABLE_PIV_CERTIFICATE_IDENTITY", "description": "Check PIV certificate identifiers and key purpose",
+     "sources": ["src/piv_card.c", "src/piv_certificate_identity.c", "src/credential_text_internal.c",
+                 "src/asn1_string.c", "src/pki_signature_oid.c", "src/pki_spans.c", "src/pki_storage.c",
+                 "src/x509.c", "src/x509_ext.c", "src/x509_key.c", "src/x509_time.c"]},
+    {"macro": "TC_ENABLE_TWIC_CERTIFICATE_IDENTITY", "description": "Check TWIC certificate identifiers and key purpose",
+     "sources": ["src/twic_card_identifiers.c", "src/twic_oid.c"]},
     {"macro": "TC_PIV_ENABLE_CMS_CHUID", "description": "Read the signed CHUID CMS profile"},
     {"macro": "TC_PIV_ENABLE_CMS_SECURITY", "description": "Read the Security Object CMS profile"},
     {"macro": "TC_PIV_CMS_TWIC_OIDS", "description": "Accept the paired TWIC CMS content and attribute OIDs"},
@@ -927,6 +933,7 @@
      "value_set": "twic_nexgen_key_proof_padding", "default": "all-enabled", "combine": true},
     {"macro": "TC_ENABLE_PIV_CARD_CHECK", "description": "Build the composed PIV card check",
      "sources": ["src/piv_card_check.c", "src/piv_card_check_certificates.c", "src/piv_card_check_signed.c",
+                 "src/piv_certificate_identity.c",
                  "src/piv_card_check_keys.c", "src/piv_card_check_report.c", "src/piv_card_crl_targets.c"]}
   ],
   "shared_sources": [

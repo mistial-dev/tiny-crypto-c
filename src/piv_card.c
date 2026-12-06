@@ -4,7 +4,7 @@
 #include "pki_internal.h"
 #include "credential_identifier_internal.h"
 #include "tlv_internal.h"
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_CARD_IDENTIFIERS
 #include "piv_identifiers_internal.h"
 #include "twic_card_identifiers_internal.h"
 #include "credential_text_internal.h"
@@ -70,7 +70,7 @@ static TC_TLV_result read_fascn(const TC_X509_general_name* name, TC_PIV_oid_pro
     return result;
   /* Recognize every namespace the build knows before applying the selected
    * acceptance policy, so a TWIC FASC-N under the PIV profile is INVALID. */
-#if TC_ENABLE_TWIC
+#if TC_PIV_NEEDS_TWIC_IDENTIFIERS
   const TC_PIV_oid_profile recognized = TC_PIV_OIDS_TWIC_COMPATIBLE;
 #else
   const TC_PIV_oid_profile recognized = TC_PIV_OIDS_ONLY;
@@ -223,7 +223,7 @@ TC_TLV_result TC_PIV_card_identifiers_read(TC_bytes encoded, TC_PIV_card_profile
     rules = pivi;
   else if (profile == TC_CIV_CARD)
     rules = civ;
-#if TC_ENABLE_TWIC
+#if TC_PIV_NEEDS_TWIC_IDENTIFIERS
   else if (profile != TC_PIV_CARD && !tc_twic_identifier_rules(profile, 0, &rules))
     return TC_TLV_ARGUMENT;
 #else

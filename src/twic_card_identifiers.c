@@ -3,7 +3,7 @@
 /* TWIC card identifiers in certificate subjectAltNames. */
 #include <tiny_crypto/piv_card.h>
 #include "credential_identifier_internal.h"
-#if TC_ENABLE_TWIC && TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_TWIC_IDENTIFIERS
 #include <tiny_crypto/twic_uuid.h>
 #include "twic_card_identifiers_internal.h"
 #include <string.h>

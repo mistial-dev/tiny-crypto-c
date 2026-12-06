@@ -5,9 +5,9 @@
 
 #include <tiny_crypto/twic_uuid.h>
 
-#define TC_FASCN_NEEDS_READ (TC_FORMAT_SELECTED(FASCN_READ) || TC_ENABLE_PIV_OBJECTS)
+#define TC_FASCN_NEEDS_READ (TC_FORMAT_SELECTED(FASCN_READ) || TC_PIV_NEEDS_CARD_IDENTIFIERS)
 #define TC_TWIC_UUID_NEEDS_MATCH                                                                   \
-  (TC_FORMAT_SELECTED(TWIC_UUID_MATCH) || (TC_ENABLE_TWIC && TC_ENABLE_PIV_OBJECTS))
+  (TC_FORMAT_SELECTED(TWIC_UUID_MATCH) || TC_PIV_NEEDS_TWIC_IDENTIFIERS)
 #define TC_TWIC_UUID_NEEDS_READ (TC_FORMAT_SELECTED(TWIC_UUID_READ) || TC_TWIC_UUID_NEEDS_MATCH)
 
 /* Shared identifier checks for typed credential readers. */

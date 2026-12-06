@@ -25,7 +25,7 @@ impl<const DEPTH: usize, const EXTENSIONS: usize> CertificateWorkspace<DEPTH, EX
         }
     }
 
-    pub(super) fn native(&mut self) -> sys::TC_X509_workspace {
+    pub(crate) fn native(&mut self) -> sys::TC_X509_workspace {
         sys::TC_X509_workspace {
             frames: self.frames.native(),
             extension_oids: self.extension_oids.as_mut_ptr().cast(),

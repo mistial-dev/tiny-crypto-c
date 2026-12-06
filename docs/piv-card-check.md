@@ -180,6 +180,18 @@ buffers.
 
 ## Retained certificates
 
+For profile checks alone, enable `TINY_CRYPTO_ENABLE_PIV_CERTIFICATE_IDENTITY`
+and call `TC_PIV_certificate_identity_read`. Add
+`TINY_CRYPTO_ENABLE_TWIC_CERTIFICATE_IDENTITY` and TWIC UUID support for TWIC.
+The reader checks digitalSignature on 9A and 9E, and returns the original
+card-authentication EKU for 9E. The certificate's identifiers and OIDs remain
+borrowed from the DER. Pass the authenticated CHUID GUID for 9A in the
+PIV application. TWIC reader rules accept an absent UUID and validate the
+format and correspondence of any UUID present.
+
+Rust exposes this through `piv::certificate_profile::read` with
+`piv-certificate-profile` or `twic-certificate-profile`.
+
 `TC_PIV_card_certificate_validate` checks one retained `9E` or `9A` certificate with the same
 purpose rules and reads its identifiers. `9A` reads against the CHUID GUID, with the TWIC reader
 rules of TWIC Part 3 v4 section 4.4.4 when `twic_reader_policy` is 1.

@@ -17,7 +17,8 @@ extern "C" {
 
 /* OID acceptance profile:
  * - TC_PIV_OIDS_ONLY accepts Federal PIV identifiers under 2.16.840.1.101.3.
- * - TC_PIV_OIDS_TWIC_COMPATIBLE (requires TC_ENABLE_TWIC) also accepts the
+ * - TC_PIV_OIDS_TWIC_COMPATIBLE (requires TC_ENABLE_TWIC or the TWIC certificate
+ *   identity selector) also accepts the
  *   TWIC root 1.3.6.1.4.1.29138 pairs from TWIC Part 2 section 6.
  * - TC_PIV_OIDS_PIVI accepts shared PIV CMS/SAN/cardAuth identifiers plus
  *   FPKI PIV-I certificate policies (FBCA .18/.19/.20 and Common Policy

@@ -123,7 +123,7 @@
 #if TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS
 #include <tiny_crypto/lds.h>
 #endif
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_CARD_IDENTIFIERS
 #include <tiny_crypto/piv_card.h>
 #endif
 #if TC_PIV_NEEDS_CMS

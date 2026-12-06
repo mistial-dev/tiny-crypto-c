@@ -102,7 +102,7 @@ static const TC_bytes pivi_content_signing_policies[2] = {
 
 static int profile_known(TC_PIV_oid_profile profile)
 {
-#if TC_ENABLE_TWIC
+#if TC_ENABLE_TWIC || TC_ENABLE_TWIC_CERTIFICATE_IDENTITY
   if (profile == TC_PIV_OIDS_TWIC_COMPATIBLE)
     return 1;
 #endif
@@ -133,7 +133,7 @@ TC_PIV_oid TC_PIV_oid_identify(TC_bytes oid, TC_PIV_oid_profile profile)
       !memcmp(oid.data, civ_root, sizeof civ_root))
     return match_rows(oid.data + sizeof civ_root, oid.length - sizeof civ_root, civ_policy_oids,
                       sizeof civ_policy_oids / sizeof *civ_policy_oids);
-#if TC_ENABLE_TWIC
+#if TC_ENABLE_TWIC || TC_ENABLE_TWIC_CERTIFICATE_IDENTITY
   /* TWIC Part 2 v5 section 6: TWIC readers accept either namespace. */
   if (profile == TC_PIV_OIDS_TWIC_COMPATIBLE)
     return tc_twic_oid_identify(oid);

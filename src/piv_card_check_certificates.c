@@ -10,6 +10,7 @@
 #include "internal.h"
 #include "piv_card_check_internal.h"
 #include "piv_certificate_internal.h"
+#include "piv_certificate_identity_internal.h"
 #include "piv_identifiers_internal.h"
 #include "twic_card_check_internal.h"
 #include "twic_profile_internal.h"
@@ -27,29 +28,18 @@ enum {
 };
 
 static const uint8_t san_oid[] = {0x55, 0x1d, 17};
-static const uint8_t eku_oid[] = {0x55, 0x1d, 37};
 
 static int oid_equal(TC_bytes oid, const uint8_t* expected, size_t length)
 {
   return oid.length == length && !memcmp(oid.data, expected, length);
 }
 
-static TC_PIV_oid_profile oid_profile(TC_PIV_card_profile profile)
-{
-  if (profile == TC_PIV_CARD)
-    return TC_PIV_OIDS_ONLY;
-  if (profile == TC_PIVI_CARD)
-    return TC_PIV_OIDS_PIVI;
-  if (profile == TC_CIV_CARD)
-    return TC_PIV_OIDS_CIV;
-  return TC_PIV_OIDS_TWIC_COMPATIBLE;
-}
-
 /* A context purpose is empty or names card authentication for profile. */
 static int context_purpose_valid(const TC_validation_options* options, TC_PIV_card_profile profile)
 {
   return !options->certificate.purpose.length ||
-         TC_PIV_oid_identify(options->certificate.purpose, oid_profile(profile)) ==
+         TC_PIV_oid_identify(options->certificate.purpose,
+                             tc_piv_certificate_oid_profile(profile)) ==
              TC_PIV_OID_CARD_AUTHENTICATION;
 }
 
@@ -61,7 +51,6 @@ static TC_TLV_result card_authentication_purpose(TC_bytes encoded, TC_PIV_card_p
                                                  const TC_validation_context* context, size_t* work,
                                                  TC_validation_options* options)
 {
-  const TC_PIV_oid_profile oids = oid_profile(profile);
   if (tc_twic_card_profile(profile))
     options->certificate.purpose = (TC_bytes){NULL, 0};
   if (!options->certificate.purpose.length) {
@@ -72,30 +61,16 @@ static TC_TLV_result card_authentication_purpose(TC_bytes encoded, TC_PIV_card_p
     TC_X509_workspace parser = {storage->frames, storage->oids, storage->oid_capacity};
     TC_X509_certificate certificate;
     TC_TLV_result status = tc_x509_read(encoded, &options->parsing, &parser, &certificate);
-    TC_TLV_reader extensions = {0};
+    tc_piv_certificate_extensions fields;
     if (status == TC_TLV_OK)
-      status = tc_x509_extensions_init(&extensions, certificate.extensions, &options->parsing);
-    TC_X509_extension extension;
-    while (status == TC_TLV_OK &&
-           (status = tc_x509_extension_next(&extensions, &extension)) == TC_TLV_OK) {
-      if (!oid_equal(extension.oid, eku_oid, sizeof eku_oid))
-        continue;
-      size_t count = 0;
-      status = tc_x509_extended_key_usage_read(extension.value, &options->parsing, storage->oids,
-                                               storage->oid_capacity, &count);
-      for (size_t i = 0; status == TC_TLV_OK && i < count; ++i) {
-        if (TC_PIV_oid_identify(storage->oids[i], oids) != TC_PIV_OID_CARD_AUTHENTICATION)
-          continue;
-        if (options->certificate.purpose.length)
-          status = TC_TLV_INVALID;
-        else
-          options->certificate.purpose = storage->oids[i];
-      }
-    }
-    if (status != TC_TLV_END)
+      status =
+          tc_piv_certificate_extensions_read(certificate.extensions, &options->parsing, &fields);
+    if (status == TC_TLV_OK)
+      status = tc_piv_card_authentication_eku(fields.extended_key_usage, profile, &options->parsing,
+                                              storage->oids, storage->oid_capacity,
+                                              &options->certificate.purpose);
+    if (status != TC_TLV_OK)
       return status;
-    if (!options->certificate.purpose.length)
-      return TC_TLV_INVALID;
   }
   options->certificate.key_usage |= TC_KEY_USAGE_DIGITAL_SIGNATURE;
   options->certificate.flags |= TC_X509_PATH_REQUIRE_KEY_USAGE |

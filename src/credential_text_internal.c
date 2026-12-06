@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
 
-#if TC_ENABLE_PIV_OBJECTS || TC_ENABLE_PIV_CHUID || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK ||      \
-    TC_PIV_ENABLE_KEY_HISTORY || TC_ENABLE_AAMVA || TC_ENABLE_LDS || TC_PIV_NEEDS_PRINTED
+#if TC_PIV_NEEDS_CARD_IDENTIFIERS || TC_ENABLE_PIV_CHUID || TC_CCL_NEEDS_ROW ||                    \
+    TC_ENABLE_TWIC_TPK || TC_PIV_ENABLE_KEY_HISTORY || TC_ENABLE_AAMVA || TC_ENABLE_LDS ||         \
+    TC_PIV_NEEDS_PRINTED
 #include "credential_text_internal.h"
-#if TC_ENABLE_PIV_OBJECTS || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK || TC_PIV_ENABLE_KEY_HISTORY
+#if TC_PIV_NEEDS_CARD_IDENTIFIERS || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK ||                     \
+    TC_PIV_ENABLE_KEY_HISTORY
 int tc_credential_hex_digit(uint8_t value)
 {
   if (value >= '0' && value <= '9')
@@ -17,7 +19,7 @@ int tc_credential_hex_digit(uint8_t value)
 }
 #endif
 
-#if TC_ENABLE_PIV_OBJECTS || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK
+#if TC_PIV_NEEDS_CARD_IDENTIFIERS || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK
 int tc_credential_hex_decode(const uint8_t* text, size_t bytes, uint8_t* out)
 {
   for (size_t i = 0; i < bytes; ++i) {
