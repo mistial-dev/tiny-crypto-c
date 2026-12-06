@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Exercise each TLV and DER selector and check its native public symbols."""
+
+import argparse
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+import tomllib
+
+from check_native_archive import archive_symbols, assert_symbols, public_symbols
+
+
+ROOT = Path(__file__).resolve().parents[2]
+COMMON = {"TC_ct_equal", "TC_secure_zero"}
+TLV = {
+    "header": {"TC_TLV_header_read"},
+    "read": {"TC_TLV_read"},
+    "cursor": {"TC_TLV_reader_init", "TC_TLV_reader_child", "TC_TLV_next"},
+    "tree": {"TC_TLV_read_tree"},
+    "walk": {"TC_TLV_walk"},
+    "stream": {"TC_TLV_stream_init", "TC_TLV_stream_feed", "TC_TLV_stream_finish"},
+    "encode": {"TC_TLV_encode", "TC_TLV_encoded_size"},
+}
+KEY = {
+    "rsa-key-read": "TC_KEY_rsa_private_read",
+    "rsa-key-signature-check": "TC_KEY_rsa_private_signature_check",
+}
+
+
+def expected_symbols(family, selector):
+    operation = selector.removeprefix(f"{family}-")
+    if family == "tlv":
+        return COMMON | TLV[operation.split("-", 1)[0]]
+    return COMMON | {KEY.get(operation, "TC_DER_" + operation.replace("-", "_"))}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--family", choices=("tlv", "der"))
+    args = parser.parse_args()
+    registry = ROOT / "bindings/rust/sys/capabilities.toml"
+    selectors = tomllib.loads(registry.read_text())["capabilities"]
+
+    with TemporaryDirectory(prefix="tc-format-selectors-") as directory:
+        profile = Path(directory) / "profile.toml"
+        for selector in selectors:
+            family = selector.split("-", 1)[0]
+            if family not in {"tlv", "der"} or (args.family and args.family != family):
+                continue
+            print(selector, flush=True)
+            profile.write_text(f'schema = 1\nselect = ["{selector}"]\n')
+            subprocess.run(
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", family],
+                cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
+            )
+            assert_symbols(selector, public_symbols(archive_symbols("", profile)),
+                           expected_symbols(family, selector))
+
+
+if __name__ == "__main__":
+    main()

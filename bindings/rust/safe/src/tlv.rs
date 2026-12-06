@@ -95,6 +95,8 @@ assert_eq!(octets, &[0x04, 0x02, b'O', b'K']);
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as ffi;
 
+#[cfg(any(tc_tlv_read, tc_tlv_cursor, tc_tlv_tree))]
+use crate::borrowed_span as checked_span;
 use crate::{span, status, Error};
 
 #[cfg(tc_tlv_cursor)]
@@ -251,17 +253,6 @@ impl<'input> Element<'input> {
             profile: _profile,
         })
     }
-}
-
-#[cfg(any(tc_tlv_read, tc_tlv_cursor, tc_tlv_tree))]
-fn checked_span(input: &[u8], bytes: ffi::TC_bytes) -> Result<&[u8], Error> {
-    let start = (bytes.data as usize)
-        .checked_sub(input.as_ptr() as usize)
-        .ok_or(Error::NativeFailure)?;
-    let end = start
-        .checked_add(bytes.length)
-        .ok_or(Error::NativeFailure)?;
-    input.get(start..end).ok_or(Error::NativeFailure)
 }
 
 #[cfg(any(tc_tlv_header, tc_tlv_read, tc_tlv_cursor, tc_tlv_tree))]

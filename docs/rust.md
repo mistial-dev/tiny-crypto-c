@@ -439,6 +439,25 @@ tag, length, and value into a caller-owned slice. `encoded_len` gives the
 required capacity. For a constructed element, supply the encoded children
 as its value.
 
+### DER values and keys
+
+Enable DER readers through the application manifest. `der-uint32`, `der-oid`,
+and `der-bit-string` expose their respective typed readers. The `-contents`
+selectors read or validate the contents of an IMPLICIT-tagged value.
+
+Use `der-subject-public-key` for a SubjectPublicKeyInfo. Its algorithm OID,
+optional parameter element, and byte-aligned key payload borrow the input.
+`der-rsa-public` and `der-rsa-private` read the raw PKCS #1 key structures.
+`der-private-key-info` reads a PKCS #8 container. `der-rsa-key-read` also
+decodes its RSA components and checks any embedded public key. The resulting
+key fields borrow the original secret input.
+
+`der-rsa-key-signature-check` checks a proposed RSA signature scheme against
+the encoded restrictions of a PKCS #8 key. It selects no signing or digest
+operation. Validate key mathematics and apply application policy before use.
+See the [selector registry](../bindings/rust/sys/capabilities.toml) for the
+other DER value and signature readers.
+
 ## Select an application profile
 
 Set `TINY_CRYPTO_CONFIG` to the absolute path of a TOML file to add application

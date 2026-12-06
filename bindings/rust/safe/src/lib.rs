@@ -67,6 +67,17 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     }
 }
 
+#[cfg(any(tc_der_borrowed, tc_tlv_read, tc_tlv_cursor, tc_tlv_tree))]
+fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u8], Error> {
+    let start = (bytes.data as usize)
+        .checked_sub(input.as_ptr() as usize)
+        .ok_or(Error::NativeFailure)?;
+    let end = start
+        .checked_add(bytes.length)
+        .ok_or(Error::NativeFailure)?;
+    input.get(start..end).ok_or(Error::NativeFailure)
+}
+
 #[cfg(any(
     tc_aes_gcm_open,
     tc_aes_gcm_seal,
@@ -181,6 +192,8 @@ pub mod block;
 mod byte_part;
 #[cfg(any(tc_capability = "crc16", tc_capability = "crc32"))]
 pub mod checksum;
+#[cfg(tc_der)]
+pub mod der;
 #[cfg(tc_des_cipher)]
 pub mod des;
 #[cfg(tc_drbg)]

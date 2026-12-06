@@ -214,6 +214,86 @@ switches = ["TC_ENABLE_TLV"]
 cargo = false
 switches = ["TC_ENABLE_TLV"]
 
+[capabilities.der-integer]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-positive-integer]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-integer-contents]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-uint32]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-uint32-contents]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-bit-string]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-oid]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-oid-contents]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-boolean]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-null]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-sequence]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-set]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-algorithm-identifier]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-subject-public-key]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-private-key-info]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-rsa-public]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-rsa-private]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-ecdsa-signature]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-rsa-key-read]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
+[capabilities.der-rsa-key-signature-check]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER"]
+
 [capabilities.p192-derive-public-key]
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
 ec = { curve = 192, operation = "PUBLIC" }

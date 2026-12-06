@@ -177,6 +177,41 @@ fn main() {
     if tlv_decode {
         println!("cargo:rustc-cfg=tc_tlv_decode");
     }
+    let der = selected
+        .split(',')
+        .filter_map(|name| name.strip_prefix("der-"));
+    for (condition, enabled) in [
+        ("tc_der", der.clone().next().is_some()),
+        (
+            "tc_der_borrowed",
+            der.clone().any(|name| {
+                !matches!(
+                    name,
+                    "integer-contents"
+                        | "uint32"
+                        | "uint32-contents"
+                        | "oid-contents"
+                        | "boolean"
+                        | "null"
+                        | "rsa-key-signature-check"
+                )
+            }),
+        ),
+        (
+            "tc_der_output",
+            der.clone().any(|name| {
+                !matches!(
+                    name,
+                    "integer" | "integer-contents" | "bit-string" | "oid-contents" | "null"
+                )
+            }),
+        ),
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+        if enabled {
+            println!("cargo:rustc-cfg={condition}");
+        }
+    }
     let pss = write_rsa_padding_profiles(&selected, "pss");
     let oaep = write_rsa_padding_profiles(&selected, "oaep");
     let rsa_decrypt_oaep = oaep.contains("decrypt") || oaep.contains("decrypt_crt");

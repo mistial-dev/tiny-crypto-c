@@ -368,6 +368,10 @@ fn main() {
             .expect("unknown TLV operation")
             .push(profile);
     }
+    let der_operations: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("der-"))
+        .collect();
     let mut aes_modes: BTreeMap<_, BTreeSet<_>> = AES_MODES
         .iter()
         .map(|operation| (*operation, BTreeSet::new()))
@@ -628,6 +632,14 @@ fn main() {
             value,
         );
     }
+    config.define(
+        "TINY_CRYPTO_DER_OPERATIONS",
+        if der_operations.is_empty() {
+            "none".to_owned()
+        } else {
+            der_operations.join("+")
+        },
+    );
     let target_flags = embedded_flags(&target);
     if !target_flags.is_empty() {
         config
@@ -647,6 +659,7 @@ fn main() {
             r#"#include <tiny_crypto/tiny_crypto.h>
 #include <tiny_crypto/aes_dynamic.h>
 #include <aes_bindings_internal.h>
+#include <pki_key_internal.h>
 #include <des_bindings_internal.h>
 #if TC_RSA_RAW_PUBLIC_MASK
 enum tc_rust_rsa_raw_public_words {
@@ -726,6 +739,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_RSA_(encrypt_oaep|decrypt_oaep|oaep_work)")
         .allowlist_function("TC_GZIP_decode")
         .allowlist_function("TC_TLV_(header_read|read|reader_(init|child)|next|read_tree|walk|stream_(init|feed|finish)|encode|encoded_size)")
+        .allowlist_function("TC_DER_.*|TC_KEY_rsa_private_(read|signature_check)|tc_pki_rsa_private_read")
         .allowlist_type("TC_TLV_(frame|stream)")
         .opaque_type("TC_TLV_(stream|frame)")
         .allowlist_function("TC_APDU_(command_(size|encode)|response_read|status_classify|channel_(init|clear|restrict|exchanges_left)|transceive)")
@@ -773,6 +787,7 @@ enum tc_rust_rsa_oaep_words {
             "rsa_use_bits": rsa_use,
             "rsa_padding_pairs": rsa_padding_pairs,
             "tlv_profiles": tlv_profiles,
+            "der_operations": der_operations,
             "native_layouts": layouts,
             "limits": limits,
         }),
@@ -914,6 +929,14 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_TLV_reader"
             | "TC_TLV_stream"
             | "TC_TLV_event"
+            | "TC_DER_algorithm"
+            | "TC_DER_public_key"
+            | "TC_DER_private_key"
+            | "TC_DER_rsa_public_key"
+            | "TC_DER_rsa_private_key"
+            | "TC_DER_signature_pair"
+            | "TC_KEY_rsa_private_key"
+            | "TC_signature_algorithm"
             | "TC_RSA_prepared_public_key"
             | "TC_RSA_v15_options"
             | "TC_RSA_pss_options"
@@ -961,10 +984,15 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             .entry(ty.to_owned())
             .or_default()
             .insert(property, expected);
+        // Bindgen appends an underscore to C fields named with Rust keywords.
+        let c_field = match (ty, field) {
+            ("TC_KEY_rsa_private_key", "type_") => "type",
+            _ => field,
+        };
         let c_expression = match kind {
             "size" => format!("sizeof({c_ty})"),
             "align" => format!("offsetof(struct {{ char pad; {c_ty} value; }}, value)"),
-            _ => format!("offsetof({c_ty}, {field})"),
+            _ => format!("offsetof({c_ty}, {c_field})"),
         };
         writeln!(
             source,
