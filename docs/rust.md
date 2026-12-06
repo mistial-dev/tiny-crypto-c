@@ -386,6 +386,20 @@ CRC32 and decoded size are checked before the returned slice is available.
 Invalid input and exhausted limits clear the output. You can reuse the
 workspace after the call.
 
+### Smart-card APDUs
+
+Select `apdu-command` to encode a `Command` into a caller-owned buffer.
+Choose `LengthFormat::Extended` only when the card advertises support.
+Set the expected response length with `Command::expecting`.
+
+Use the application manifest to select `apdu-response` for borrowed
+response data, `apdu-status` for status classification, or `apdu-channel`
+for a bounded exchange over your `Transport` implementation. A channel
+borrows command scratch, follows GET RESPONSE, and counts every
+transmission against the budget. The returned response borrows the
+caller-owned response buffer. Dropping the channel clears its scratch.
+`SHORT_COMMAND_SCRATCH_BYTES` covers every short command fragment.
+
 ## Select an application profile
 
 Set `TINY_CRYPTO_CONFIG` to the absolute path of a TOML file to add application

@@ -126,7 +126,7 @@ fn main() {
         "cargo:rustc-check-cfg=cfg(tc_capability, values({}))",
         values.join(", ")
     );
-    println!("cargo:rustc-check-cfg=cfg(tc_has_capabilities)");
+    println!("cargo:rustc-check-cfg=cfg(tc_has_status_result)");
     println!("cargo:rustc-check-cfg=cfg(tc_has_span)");
     for condition in [
         "tc_has_execution",
@@ -242,8 +242,11 @@ fn main() {
         }
     }
     if !selected.is_empty() {
-        println!("cargo:rustc-cfg=tc_has_capabilities");
-        if selected.split(',').any(|name| !name.ends_with("-keygen")) {
+        let mut operations = selected.split(',').filter(|&name| name != "apdu-status");
+        if operations.clone().next().is_some() {
+            println!("cargo:rustc-cfg=tc_has_status_result");
+        }
+        if operations.any(|name| !name.ends_with("-keygen")) {
             println!("cargo:rustc-cfg=tc_has_span");
         }
         for capability in selected.split(',').filter(|name| !name.contains("-mgf1-")) {

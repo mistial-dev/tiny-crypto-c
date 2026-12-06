@@ -93,6 +93,8 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_rsa_encrypt_oaep,
     tc_rsa_decrypt_oaep,
     tc_capability = "gzip-decode",
+    tc_capability = "apdu-command",
+    tc_capability = "apdu-channel",
     tc_rsa_encode_v15,
     tc_rsa_encode_pss,
     tc_sskdf,
@@ -135,7 +137,7 @@ fn borrowed_in_place(
     )
 }
 
-#[cfg(tc_has_capabilities)]
+#[cfg(tc_has_status_result)]
 fn status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
     match result {
         tiny_crypto_c_sys::TC_result_TC_RESULT_OK => Ok(()),
@@ -163,6 +165,13 @@ fn status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
 pub mod aead;
 #[cfg(tc_aes_binding_key)]
 mod aes_key;
+#[cfg(any(
+    tc_capability = "apdu-command",
+    tc_capability = "apdu-response",
+    tc_capability = "apdu-status",
+    tc_capability = "apdu-channel"
+))]
+pub mod apdu;
 #[cfg(any(tc_aes_block_encrypt, tc_aes_block_decrypt))]
 pub mod block;
 #[cfg(any(tc_aes_siv_seal, tc_aes_siv_open, tc_hkdf_parts, tc_sskdf))]

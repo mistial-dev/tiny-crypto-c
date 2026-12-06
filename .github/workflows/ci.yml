@@ -181,6 +181,12 @@ jobs:
           cargo +1.85.0 test --locked --workspace --all-features
           cargo +1.85.0 test --locked -p tiny-crypto-rust --no-default-features
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features gzip-decode --test gzip
+          apdu_profile="$RUNNER_TEMP/tiny-crypto-apdu.toml"
+          for mode in command response status channel; do
+            printf 'schema = 1\nselect = ["apdu-%s"]\n' "$mode" > "$apdu_profile"
+            TINY_CRYPTO_CONFIG="$apdu_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --test apdu_codec --test apdu_channel
+            TINY_CRYPTO_CONFIG="$apdu_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --doc
+          done
           for widths in aes128 aes192 aes256 aes128,aes192 aes128,aes256 aes192,aes256; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --no-default-features --features "$widths"
           done
@@ -345,8 +351,10 @@ jobs:
               python3 tests/rust/check_probe_link.py --profile "$probe" "target/$target/release/examples/$probe-link"
             done
           done
-      - name: Cross-compile RSA and GZIP for Arm
+      - name: Cross-compile RSA, GZIP, and APDU for Arm
         run: |
+          apdu_profile="$RUNNER_TEMP/tiny-crypto-apdu-cross.toml"
+          printf 'schema = 1\nselect = ["apdu-channel"]\n' > "$apdu_profile"
           for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
             cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
               --features rsa2048-validate-key,rsa2048-derive-crt,rsa2048-validate-crt
@@ -355,6 +363,7 @@ jobs:
             cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
               --features rsa2048-oaep-encrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256
             cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" --features gzip-decode
+            TINY_CRYPTO_CONFIG="$apdu_profile" cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target"
           done
       - name: Link and inspect the RP2350 Hazard3 probe
         run: |
@@ -416,6 +425,9 @@ jobs:
           cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
             --features rsa2048-oaep-encrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256
           cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" --features gzip-decode
+          apdu_profile="$RUNNER_TEMP/tiny-crypto-apdu-cross.toml"
+          printf 'schema = 1\nselect = ["apdu-channel"]\n' > "$apdu_profile"
+          TINY_CRYPTO_CONFIG="$apdu_profile" cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target"
 
   rust-rsa-selectors:
     name: Rust RSA selectors (${{ matrix.scheme }}, RSA-${{ matrix.width }})

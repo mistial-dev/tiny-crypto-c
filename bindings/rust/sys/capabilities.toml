@@ -60,6 +60,21 @@ switches = ["TC_ENABLE_CRC", "TC_CRC_ENABLE_32"]
 [capabilities.gzip-decode]
 switches = ["TC_ENABLE_GZIP"]
 
+[capabilities.apdu-command]
+switches = ["TC_ENABLE_APDU", "TC_APDU_ENABLE_COMMAND"]
+
+[capabilities.apdu-response]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_APDU_ENABLE_RESPONSE"]
+
+[capabilities.apdu-status]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_APDU_ENABLE_STATUS"]
+
+[capabilities.apdu-channel]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_APDU_ENABLE_CHANNEL"]
+
 [capabilities.p192-derive-public-key]
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
 ec = { curve = 192, operation = "PUBLIC" }

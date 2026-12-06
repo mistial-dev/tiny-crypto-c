@@ -698,6 +698,10 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_RSA_(raw_public|public_work|raw_private|private_work|validation_work|validate_(private_key|crt)|derive_crt|encode_(v15|pss)_(digest|work)|verify_(v15|pss)_(digest|prepared)|sign_(v15|pss)_digest|prepare_public_key|prepared_public_(key_clear|work))")
         .allowlist_function("TC_RSA_(encrypt_oaep|decrypt_oaep|oaep_work)")
         .allowlist_function("TC_GZIP_decode")
+        .allowlist_function("TC_APDU_(command_(size|encode)|response_read|status_classify|channel_(init|clear|restrict|exchanges_left)|transceive)")
+        .allowlist_type("TC_APDU_channel")
+        .allowlist_var("TC_APDU_(GET_RESPONSE_PLAIN_CLA|SHORT_COMMAND_MAX_BYTES)")
+        .opaque_type("TC_APDU_channel")
         .allowlist_type("TC_GZIP_workspace")
         .opaque_type("TC_GZIP_workspace")
         .allowlist_type("tc_rust_rsa_(raw_public|raw_private|verify|sign|oaep)_words|tc_rust_rsa_inspection_values")
@@ -866,6 +870,11 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_DRBG"
             | "TC_DRBG_config"
             | "TC_GZIP_workspace"
+            | "TC_APDU_command"
+            | "TC_APDU_response"
+            | "TC_APDU_channel"
+            | "TC_APDU_channel_options"
+            | "TC_APDU_transport"
             | "TC_RSA_prepared_public_key"
             | "TC_RSA_v15_options"
             | "TC_RSA_pss_options"

@@ -2,16 +2,22 @@
 """Verify native exports for narrow Rust feature sets."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 
-def archive_symbols(features):
+def archive_symbols(features, profile=None):
+    environment = dict(os.environ)
+    if profile is not None:
+        environment["TINY_CRYPTO_CONFIG"] = str(profile)
     messages = subprocess.check_output(
         ["cargo", "build", "--offline", "--locked", "-p", "tiny-crypto-rust",
          "--features", features,
          "--message-format=json"],
+        env=environment,
         text=True,
     )
     native_builds = [
@@ -42,6 +48,21 @@ def main():
     symbols = archive_symbols(features)
     assert_symbols(features, public_symbols(symbols),
                    {"TC_ct_equal", "TC_secure_zero", "TC_GZIP_decode"})
+
+    with TemporaryDirectory(prefix="tc-apdu-archive-") as directory:
+        profile = Path(directory) / "tiny-crypto.toml"
+        for mode, entries in [
+            ("command", {"TC_APDU_command_size", "TC_APDU_command_encode"}),
+            ("response", {"TC_APDU_response_read"}),
+            ("status", {"TC_APDU_status_classify"}),
+            ("channel", {"TC_APDU_channel_init", "TC_APDU_channel_clear",
+                         "TC_APDU_channel_exchanges_left", "TC_APDU_channel_restrict",
+                         "TC_APDU_transceive"}),
+        ]:
+            selector = f"apdu-{mode}"
+            profile.write_text(f'schema = 1\nselect = ["{selector}"]\n')
+            assert_symbols(selector, public_symbols(archive_symbols("", profile)),
+                           entries | {"TC_ct_equal", "TC_secure_zero"})
 
     drbg = {
         "TC_ct_equal", "TC_secure_zero", "TC_DRBG_instantiate", "TC_DRBG_reseed",
