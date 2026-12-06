@@ -111,10 +111,12 @@ pub use oid::OidWorkspace;
     tc_cms_verify
 ))]
 mod signature;
-#[cfg(tc_x509_resolved_digest_callback)]
+#[cfg(any(tc_cms_verify, tc_capability = "x509-crl-verify-prepared"))]
 pub(crate) use signature::resolved_digest_provider;
 #[cfg(tc_piv_cvc_verify)]
 pub(crate) use signature::signed_der_provider;
+#[cfg(tc_cms_signer_path)]
+pub(crate) use signature::signer_path_provider;
 #[cfg(any(
     tc_x509_signature,
     tc_x509_path,
@@ -148,8 +150,12 @@ mod time;
     tc_capability = "x509-ocsp-read"
 ))]
 pub use time::UtcTime;
-#[cfg(any(tc_capability = "x509-path-discover", tc_x509_store_snapshot))]
-mod source;
+#[cfg(any(
+    tc_capability = "x509-path-discover",
+    tc_x509_store_snapshot,
+    tc_cms_signer_path
+))]
+pub(crate) mod source;
 #[cfg(tc_x509_store_snapshot)]
 pub mod store;
 #[cfg(any(tc_x509_anchor, tc_x509_store_snapshot))]

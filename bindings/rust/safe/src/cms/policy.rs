@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::read_policy;
+#[cfg(any(tc_cms_verify, tc_cms_signer_path))]
+use crate::Error;
 use tiny_crypto_c_sys as sys;
 
 /// Framing and ordering rules for the signedAttrs field.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AttributeEncoding {
     /// RFC 5652 framing with DER SET OF ordering.
-    #[cfg(any(tc_capability = "cms-attributes-der", tc_cms_verify))]
+    #[cfg(any(
+        tc_capability = "cms-attributes-der",
+        tc_cms_verify,
+        tc_cms_signer_path
+    ))]
     Der,
     /// Preserve the signer's original BER order. Every length must be definite.
     #[cfg(any(
@@ -62,7 +68,11 @@ impl AttributePolicy {
     ) -> sys::TC_CMS_verification_policy {
         let mut policy = read_policy(envelope);
         policy.attributes = match self.encoding {
-            #[cfg(any(tc_capability = "cms-attributes-der", tc_cms_verify))]
+            #[cfg(any(
+                tc_capability = "cms-attributes-der",
+                tc_cms_verify,
+                tc_cms_signer_path
+            ))]
             AttributeEncoding::Der => sys::TC_CMS_attribute_encoding_TC_CMS_ATTRIBUTES_DER,
             #[cfg(any(
                 tc_capability = "cms-attributes-ber-definite",
@@ -87,5 +97,57 @@ impl AttributePolicy {
             }
         };
         policy
+    }
+}
+
+/// Framing of the encoded SignerInfo.
+#[cfg(any(tc_cms_verify, tc_cms_signer_path))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SignerEncoding {
+    Der,
+    /// BER framing, including constructed OCTET STRINGs.
+    #[cfg(tc_capability = "cms-verify-ber")]
+    Ber,
+}
+
+/// Explicit compatibility policy for a single signer.
+#[cfg(any(tc_cms_verify, tc_cms_signer_path))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VerificationPolicy {
+    pub signer: SignerEncoding,
+    pub attributes: AttributePolicy,
+    /// Accept absent parameters on the rsaEncryption algorithm identifier.
+    pub allow_absent_rsa_parameters: bool,
+}
+
+#[cfg(any(tc_cms_verify, tc_cms_signer_path))]
+impl Default for VerificationPolicy {
+    fn default() -> Self {
+        Self {
+            signer: SignerEncoding::Der,
+            attributes: AttributePolicy::new(AttributeEncoding::Der),
+            allow_absent_rsa_parameters: false,
+        }
+    }
+}
+
+#[cfg(any(tc_cms_verify, tc_cms_signer_path))]
+impl VerificationPolicy {
+    pub(super) fn native(self) -> Result<sys::TC_CMS_verification_policy, Error> {
+        let envelope = match self.signer {
+            SignerEncoding::Der => sys::TC_CMS_envelope_encoding_TC_CMS_ENVELOPE_DER,
+            #[cfg(tc_capability = "cms-verify-ber")]
+            SignerEncoding::Ber => sys::TC_CMS_envelope_encoding_TC_CMS_ENVELOPE_BER,
+        };
+        if !cfg!(tc_capability = "cms-verify-ber")
+            && self.attributes.encoding != AttributeEncoding::Der
+        {
+            return Err(Error::Unsupported);
+        }
+        let mut policy = self.attributes.native(envelope);
+        if self.allow_absent_rsa_parameters {
+            policy.rsa_parameters = sys::TC_CMS_rsa_parameters_TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT;
+        }
+        Ok(policy)
     }
 }

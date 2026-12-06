@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509.h>
-#if TC_X509_NEEDS_PATH_SEARCH || TC_X509_NEEDS_STORE_SNAPSHOT || TC_ENABLE_X509_OCSP_VERIFY
+#if TC_X509_NEEDS_ARRAY_SOURCE
 #include "x509_store_internal.h"
 #include "pki_storage_internal.h"
 #include "snapshot_internal.h"
@@ -52,7 +52,7 @@ TC_TLV_result tc_x509_store_array_source(const TC_X509_store_array* array,
   return TC_TLV_OK;
 }
 
-#if TC_X509_NEEDS_PATH_SEARCH || TC_X509_NEEDS_STORE_SNAPSHOT
+#if TC_X509_EXPOSE_ARRAY_SOURCE
 TC_TLV_result TC_X509_store_array_source(const TC_X509_store_array* array,
                                          TC_X509_store_source* out)
 {

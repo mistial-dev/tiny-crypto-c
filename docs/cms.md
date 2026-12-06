@@ -292,6 +292,11 @@ own checks.
 
 ## Find a signer path
 
+Enable `TINY_CRYPTO_ENABLE_CMS_SIGNER_PATH` to verify a SignerInfo over a supplied
+content digest and find a path to a configured anchor. Select the hash engines
+for signed attributes with `TINY_CRYPTO_CMS_SIGNER_PATH_HASH_ALGORITHMS`.
+Enable BER separately for BER SignerInfo and certificate collections.
+
 The APIs from here on come from `<tiny_crypto/cms_validation.h>`.
 
 `TC_CMS_signer_path_build` selects a certificate by issuer/serial or subject key identifier,

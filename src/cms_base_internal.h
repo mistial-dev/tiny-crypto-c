@@ -86,6 +86,12 @@ TC_X509_signature_result tc_cms_signer_verify(const TC_CMS_signer_verify_request
                                               const TC_CMS_signature_workspace* workspace,
                                               size_t* work, TC_bytes* signer_name,
                                               tc_cms_signed_attrs_cache* cache);
+TC_X509_signature_result tc_cms_signer_verify_hashes(const TC_CMS_signer_verify_request* request,
+                                                     TC_bytes input, tc_cms_verify_input kind,
+                                                     unsigned hashes,
+                                                     const TC_CMS_signature_workspace* workspace,
+                                                     size_t* work, TC_bytes* signer_name,
+                                                     tc_cms_signed_attrs_cache* cache);
 TC_TLV_result tc_cms_signed_data_check(const TC_CMS_signed_data* input, TC_TLV_profile profile,
                                        const TC_TLV_limits* limits,
                                        const tc_pki_tree_workspace* tree, size_t signer_index,

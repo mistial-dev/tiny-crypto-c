@@ -364,11 +364,12 @@ static int cms_verify_hash_selected(TC_hash_algorithm hash, unsigned hashes)
                                                 (hashes & (1u << (hash - TC_HASH_SHA1))));
 }
 
-TC_X509_signature_result tc_cms_signer_verify(const TC_CMS_signer_verify_request* request,
-                                              TC_bytes input, tc_cms_verify_input kind,
-                                              const TC_CMS_signature_workspace* workspace,
-                                              size_t* work, TC_bytes* signer_name,
-                                              tc_cms_signed_attrs_cache* cache)
+TC_X509_signature_result tc_cms_signer_verify_hashes(const TC_CMS_signer_verify_request* request,
+                                                     TC_bytes input, tc_cms_verify_input kind,
+                                                     unsigned hashes,
+                                                     const TC_CMS_signature_workspace* workspace,
+                                                     size_t* work, TC_bytes* signer_name,
+                                                     tc_cms_signed_attrs_cache* cache)
 {
   enum { MAX_DIGEST_BYTES = 64 };
   tc_cms_signature_algorithm algorithm;
@@ -393,8 +394,6 @@ TC_X509_signature_result tc_cms_signer_verify(const TC_CMS_signer_verify_request
       &tree, request->policy.rsa_parameters, &algorithm);
   if (checked != TC_TLV_OK)
     return tc_pki_signature_error(checked);
-  const unsigned hashes = kind == TC_CMS_VERIFY_DIGEST ? TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS
-                                                       : TC_CMS_VERIFY_CONTENT_HASH_ALGORITHMS;
   if ((request->signer->signed_attributes.length &&
        !cms_verify_hash_selected(algorithm.signature.hash, hashes)) ||
       (kind != TC_CMS_VERIFY_DIGEST && !cms_verify_hash_selected(algorithm.content_hash, hashes)))
@@ -431,6 +430,20 @@ done:
   TC_secure_zero(&hash_workspace, sizeof hash_workspace);
   return result;
 }
+
+#if TC_CMS_NEEDS_VERIFY_DIGEST || TC_CMS_NEEDS_VERIFY_CONTENT
+TC_X509_signature_result tc_cms_signer_verify(const TC_CMS_signer_verify_request* request,
+                                              TC_bytes input, tc_cms_verify_input kind,
+                                              const TC_CMS_signature_workspace* workspace,
+                                              size_t* work, TC_bytes* signer_name,
+                                              tc_cms_signed_attrs_cache* cache)
+{
+  const unsigned hashes = kind == TC_CMS_VERIFY_DIGEST ? TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS
+                                                       : TC_CMS_VERIFY_CONTENT_HASH_ALGORITHMS;
+  return tc_cms_signer_verify_hashes(request, input, kind, hashes, workspace, work, signer_name,
+                                     cache);
+}
+#endif
 #endif
 
 #if TC_CMS_NEEDS_VERIFY_DIGEST

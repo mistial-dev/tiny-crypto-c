@@ -305,7 +305,13 @@ mod digest_algorithm;
     tc_x509_digest_input
 ))]
 pub use digest_algorithm::DigestAlgorithm;
-#[cfg(any(tc_cms_signed_data, tc_cms_signers, tc_cms_attributes, tc_cms_verify))]
+#[cfg(any(
+    tc_cms_signed_data,
+    tc_cms_signers,
+    tc_cms_attributes,
+    tc_cms_verify,
+    tc_cms_signer_path
+))]
 pub mod cms;
 #[cfg(tc_des_cipher)]
 pub mod des;

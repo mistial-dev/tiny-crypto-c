@@ -16,18 +16,20 @@ use tiny_crypto_c_sys as sys;
 mod attributes;
 #[cfg(tc_cms_attributes)]
 pub use attributes::{read_signed_attributes, FascnAttribute, SignedAttributes};
-#[cfg(any(tc_cms_attributes, tc_cms_verify))]
+#[cfg(any(tc_cms_attributes, tc_cms_verify, tc_cms_signer_path))]
 mod policy;
-#[cfg(any(tc_cms_attributes, tc_cms_verify))]
+#[cfg(any(tc_cms_attributes, tc_cms_verify, tc_cms_signer_path))]
 pub use policy::{AttributeEncoding, AttributeOids, AttributePolicy, OtherAttributes};
+#[cfg(any(tc_cms_verify, tc_cms_signer_path))]
+pub use policy::{SignerEncoding, VerificationPolicy};
 #[cfg(tc_cms_verify)]
 mod verification;
 #[cfg(tc_cms_verify_content)]
 pub use verification::Content;
 #[cfg(tc_cms_verify)]
-pub use verification::{
-    SignatureWorkspace, SignerEncoding, SignerVerification, VerificationPolicy,
-};
+pub use verification::{SignatureWorkspace, SignerVerification};
+#[cfg(tc_cms_signer_path)]
+pub mod path;
 #[cfg(tc_cms_signers)]
 mod signer;
 #[cfg(tc_cms_signers)]

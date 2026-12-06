@@ -27,6 +27,7 @@ FAMILIES = (
     "x509_native", "x509_name", "x509_crl", "x509_crl_index", "x509_crl_prepare",
     "x509_ocsp", "x509_ocsp_request",
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
+    "cms_signer_path",
 )
 TLV = {
     "header": {"TC_TLV_header_read"},
@@ -158,6 +159,8 @@ def expected_symbols(family, selector):
     if family == "cms_verify":
         operation = "content" if selector.startswith("cms-verify-content-") else "digest"
         return COMMON | {f"TC_CMS_signer_verify_{operation}"}
+    if family == "cms_signer_path":
+        return COMMON | PATH_WORKSPACE | {"TC_CMS_signer_path_build"}
     if family == "cms_signers":
         return COMMON | {"TC_CMS_signer_info_read", "TC_CMS_signers_init", "TC_CMS_signer_next"}
     if family == "piv":
@@ -280,6 +283,8 @@ def main():
                 family = "cms_signers"
             elif selector.startswith(("cms-verify-digest", "cms-verify-content-")):
                 family = "cms_verify"
+            elif selector.startswith("cms-signer-path"):
+                family = "cms_signer_path"
             elif selector.startswith("twic-ccl-"):
                 family = "twic_ccl"
             elif selector.startswith("key-challenge-"):
@@ -407,6 +412,11 @@ def main():
                     unrelated.add("tc_cms_signer_info_read")
                 if unrelated & symbols:
                     raise SystemExit(f"{selector}: archive contains {unrelated & symbols}")
+            if family == "cms_signer_path":
+                unrelated = {symbol for symbol in symbols if symbol.startswith((
+                    "tc_x509_crl_", "tc_snapshot_", "tc_cms_signed_data_", "tc_validation_",
+                ))}
+                assert_symbols(selector, unrelated | (symbols & {"tc_cms_signer_verify"}), set())
             if family == "x509_crl":
                 unrelated = {"tc_x509_read", "tc_unicode_prepare",
                              "tc_hash_update", "tc_x509_crl_tbs_hash_init"}
@@ -593,6 +603,21 @@ def main():
                 }, check=True,
             )
 
+        if args.family in {None, "cms_signer_path"}:
+            profile.write_text(
+                'schema = 1\nselect = ["cms-signer-path-sha256", "cms-signed-data-der", "cms-signers-der", '
+                '"twic-object-chuid-signed", "x509-trust-anchor-info", "x509-signature-native-message", '
+                '"x509-signature-native-digest", "rsa2048-pkcs1v15-verify-sha256", "sha256"]\n'
+            )
+            subprocess.run(
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "cms_signer_path",
+                 "--", "--include-ignored"],
+                cwd=ROOT, env={
+                    **os.environ,
+                    "TINY_CRYPTO_CONFIG": str(profile),
+                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                }, check=True,
+            )
         if args.family in {None, "cms_verify"}:
             profile.write_text(
                 'schema = 1\nselect = ["cms-verify-content-sha384", "cms-verify-digest-sha256", "sha256"]\n'

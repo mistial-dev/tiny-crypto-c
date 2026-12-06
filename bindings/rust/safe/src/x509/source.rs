@@ -28,7 +28,7 @@ pub struct CandidateSource<'a> {
 }
 
 impl CandidateSource<'_> {
-    pub(super) fn native(&self) -> sys::TC_X509_store_array {
+    pub(crate) fn native(&self) -> sys::TC_X509_store_array {
         sys::TC_X509_store_array {
             candidates: CertificateDer::native_parts(self.candidates),
             candidate_count: self.candidates.len(),

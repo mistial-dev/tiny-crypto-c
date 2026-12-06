@@ -400,6 +400,10 @@ fn main() {
         .iter()
         .filter_map(|id| id.strip_prefix("cms-verify-content-"))
         .collect();
+    let cms_signer_path_hashes: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("cms-signer-path-"))
+        .collect();
     let x509_name_operations: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-name-"))
@@ -770,6 +774,10 @@ fn main() {
             "TINY_CRYPTO_CMS_VERIFY_CONTENT_HASH_ALGORITHMS",
             &cms_content_hashes,
         ),
+        (
+            "TINY_CRYPTO_CMS_SIGNER_PATH_HASH_ALGORITHMS",
+            &cms_signer_path_hashes,
+        ),
         ("TINY_CRYPTO_LDS_HASH_CHECK_ALGORITHMS", &lds_hashes),
         (
             "TINY_CRYPTO_X509_CRL_PREPARE_HASH_ALGORITHMS",
@@ -824,7 +832,7 @@ fn main() {
             r#"#include <tiny_crypto/tiny_crypto.h>
 #include <tiny_crypto/aes_dynamic.h>
 #include <aes_bindings_internal.h>
-#if TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT || TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST
+#if TC_CMS_NEEDS_VERIFY
 #include <cms_signer_internal.h>
 #endif
 #if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_RSA_KEY_SIGNATURE_CHECK)
@@ -858,7 +866,7 @@ enum tc_rust_piv_vci_sizes { TC_RUST_PIV_VCI_DISCOVERY_RESPONSE = TC_PIV_DISCOVE
 #if TC_X509_NEEDS_ANCHOR_CONTROLS || TC_X509_NEEDS_PATH_WORKSPACE
 #include <tiny_crypto/x509_path.h>
 #endif
-#if TC_ENABLE_X509_OCSP_VERIFY
+#if TC_ENABLE_X509_OCSP_VERIFY || TC_ENABLE_CMS_SIGNER_PATH
 #include <x509_store_internal.h>
 #endif
 #if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
@@ -948,6 +956,8 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_RSA_(encrypt_oaep|decrypt_oaep|oaep_work)")
         .allowlist_function("TC_GZIP_decode")
         .allowlist_function("TC_CMS_(signed_data_read|signer_info_read|signers_init|signer_next|signed_attributes_read|signer_verify_(content|digest))|tc_cms_signer_info_read_checked")
+        .allowlist_function("TC_CMS_signer_path_build")
+        .allowlist_var("TC_CMS_SIGNED_DIGEST_BYTES")
         .allowlist_function("TC_X509_crl_(read|extensions_read|verify_prepared|index_init)")
         .allowlist_function("TC_X509_crl_prepare_(memory|clear|size|alignment)")
         .allowlist_type("TC_X509_crl_storage")
@@ -1248,6 +1258,9 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_CMS_verification_policy"
             | "TC_CMS_signature_workspace"
             | "TC_CMS_signer_verify_request"
+            | "TC_CMS_signer_path_request"
+            | "TC_CMS_path_options"
+            | "TC_CMS_path_workspace"
             | "TC_KEY_rsa_private_key"
             | "TC_signature_algorithm"
             | "TC_FASCN"

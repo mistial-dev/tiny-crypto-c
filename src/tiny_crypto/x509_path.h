@@ -225,7 +225,7 @@ typedef struct {
   TC_X509_path_report validation;
 } TC_X509_search_report;
 
-#if TC_X509_NEEDS_PATH_SEARCH
+#if TC_X509_EXPOSE_PATH_SEARCH
 /* Construct and validate a path from target to an explicit source anchor
  * (RFC 5280 section 6.1, with discovery as in RFC 4158). Candidates come only
  * from source. The depth-first search compares issuer and subject Names,

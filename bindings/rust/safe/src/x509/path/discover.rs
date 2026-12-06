@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use super::{
-    read_native, valid_report, CandidateSource, CertificateDer, PathOptions, PathWorkspace,
-    ValidPath,
-};
+#[cfg(tc_capability = "x509-path-discover")]
+use super::{read_native, CandidateSource, PathOptions};
+use super::{valid_report, CertificateDer, PathWorkspace, ValidPath};
+#[cfg(tc_capability = "x509-path-discover")]
+use crate::span;
+#[cfg(tc_capability = "x509-path-discover")]
 use crate::x509::{signature::signed_der_provider, PublicKey, SignatureBudget, SignedMessage};
-use crate::{span, Error};
+use crate::Error;
 use core::{mem::MaybeUninit, slice};
 use tiny_crypto_c_sys as sys;
 
@@ -82,6 +84,7 @@ impl<'a> DiscoveredPath<'a, '_> {
 ///     assert!(saved.is_some());
 /// }
 /// ```
+#[cfg(tc_capability = "x509-path-discover")]
 pub fn discover<'a, 'scratch, const N: usize, F>(
     target: &'a [u8],
     source: CandidateSource<'a>,

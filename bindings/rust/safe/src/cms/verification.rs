@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use super::{AttributeEncoding, AttributePolicy};
+use super::VerificationPolicy;
 use crate::{
     span, status,
     tlv::{Frames, Limits},
@@ -8,54 +8,6 @@ use crate::{
 };
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
-
-/// Framing of the encoded SignerInfo.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum SignerEncoding {
-    Der,
-    /// BER framing, including constructed OCTET STRINGs.
-    #[cfg(tc_capability = "cms-verify-ber")]
-    Ber,
-}
-
-/// Explicit compatibility policy for a single signer.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct VerificationPolicy {
-    pub signer: SignerEncoding,
-    pub attributes: AttributePolicy,
-    /// Accept absent parameters on the rsaEncryption algorithm identifier.
-    pub allow_absent_rsa_parameters: bool,
-}
-
-impl Default for VerificationPolicy {
-    fn default() -> Self {
-        Self {
-            signer: SignerEncoding::Der,
-            attributes: AttributePolicy::new(AttributeEncoding::Der),
-            allow_absent_rsa_parameters: false,
-        }
-    }
-}
-
-impl VerificationPolicy {
-    fn native(self) -> Result<sys::TC_CMS_verification_policy, Error> {
-        let envelope = match self.signer {
-            SignerEncoding::Der => sys::TC_CMS_envelope_encoding_TC_CMS_ENVELOPE_DER,
-            #[cfg(tc_capability = "cms-verify-ber")]
-            SignerEncoding::Ber => sys::TC_CMS_envelope_encoding_TC_CMS_ENVELOPE_BER,
-        };
-        if !cfg!(tc_capability = "cms-verify-ber")
-            && self.attributes.encoding != AttributeEncoding::Der
-        {
-            return Err(Error::Unsupported);
-        }
-        let mut policy = self.attributes.native(envelope);
-        if self.allow_absent_rsa_parameters {
-            policy.rsa_parameters = sys::TC_CMS_rsa_parameters_TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT;
-        }
-        Ok(policy)
-    }
-}
 
 /// Caller-owned parsing frames and storage for a signature split into BER chunks.
 pub struct SignatureWorkspace<'a, const DEPTH: usize> {

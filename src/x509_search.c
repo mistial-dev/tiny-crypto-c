@@ -270,6 +270,7 @@ TC_X509_path_status tc_x509_path_build_work(TC_bytes target, const TC_X509_store
   }
 }
 
+#if TC_X509_EXPOSE_PATH_SEARCH
 TC_X509_path_status TC_X509_path_build(TC_bytes target, const TC_X509_store_source* source,
                                        const TC_X509_path_options* options,
                                        const TC_X509_path_workspace* validation,
@@ -282,5 +283,6 @@ TC_X509_path_status TC_X509_path_build(TC_bytes target, const TC_X509_store_sour
   work = options->max_work;
   return tc_x509_path_build_work(target, source, options, validation, search, &work, out);
 }
+#endif
 
 #endif

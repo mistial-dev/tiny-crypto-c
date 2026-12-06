@@ -8,12 +8,13 @@
 #include "pki_internal.h"
 #include "tlv_internal.h"
 #include <tiny_crypto/piv_oid.h>
-#if TC_ENABLE_CMS_VALIDATION
+#if TC_ENABLE_CMS_VALIDATION || TC_ENABLE_CMS_SIGNER_PATH
 #include "cms_internal.h"
 
-TC_TLV_result tc_cms_other_format_read(TC_bytes encoded, tc_cms_other_kind kind,
-                                       const TC_TLV_limits* limits,
-                                       const tc_pki_tree_workspace* tree, tc_cms_other_format* out)
+static TC_TLV_result cms_other_format_read(TC_bytes encoded, tc_cms_other_kind kind,
+                                           TC_TLV_profile profile, const TC_TLV_limits* limits,
+                                           const tc_pki_tree_workspace* tree,
+                                           tc_cms_other_format* out)
 {
   tc_pki_oid_value parsed;
   TC_TLV_result result;
@@ -26,7 +27,7 @@ TC_TLV_result tc_cms_other_format_read(TC_bytes encoded, tc_cms_other_kind kind,
     tag = 0xa1;
   else
     return TC_TLV_ARGUMENT;
-  result = tc_pki_tree_oid_value(encoded, tag, TC_TLV_BER, limits, tree, &parsed);
+  result = tc_pki_tree_oid_value(encoded, tag, profile, limits, tree, &parsed);
   if (result != TC_TLV_OK)
     return result;
   if (!parsed.value.data)
@@ -35,9 +36,10 @@ TC_TLV_result tc_cms_other_format_read(TC_bytes encoded, tc_cms_other_kind kind,
   return TC_TLV_OK;
 }
 
-TC_TLV_result tc_cms_collection_init(TC_bytes embedded, unsigned tag, size_t max_records,
-                                     size_t max_bytes, const TC_TLV_limits* limits,
-                                     const tc_pki_tree_workspace* tree, tc_cms_collection* out)
+static TC_TLV_result cms_collection_init(TC_bytes embedded, unsigned tag, TC_TLV_profile profile,
+                                         size_t max_records, size_t max_bytes,
+                                         const TC_TLV_limits* limits,
+                                         const tc_pki_tree_workspace* tree, tc_cms_collection* out)
 {
   tc_cms_collection parsed = {0};
   TC_TLV_result result;
@@ -46,7 +48,7 @@ TC_TLV_result tc_cms_collection_init(TC_bytes embedded, unsigned tag, size_t max
   if (embedded.length > max_bytes)
     return TC_TLV_LIMIT;
   if (embedded.length)
-    result = tc_pki_tree_open(embedded, tag, TC_TLV_BER, limits, tree, &parsed.embedded);
+    result = tc_pki_tree_open(embedded, tag, profile, limits, tree, &parsed.embedded);
   else
     result = tc_tlv_reader_init(&parsed.embedded, (TC_bytes){NULL, 0}, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
@@ -56,6 +58,22 @@ TC_TLV_result tc_cms_collection_init(TC_bytes embedded, unsigned tag, size_t max
   *out = parsed;
   return TC_TLV_OK;
 }
+
+#if TC_ENABLE_CMS_VALIDATION
+TC_TLV_result tc_cms_other_format_read(TC_bytes encoded, tc_cms_other_kind kind,
+                                       const TC_TLV_limits* limits,
+                                       const tc_pki_tree_workspace* tree, tc_cms_other_format* out)
+{
+  return cms_other_format_read(encoded, kind, TC_TLV_BER, limits, tree, out);
+}
+
+TC_TLV_result tc_cms_collection_init(TC_bytes embedded, unsigned tag, size_t max_records,
+                                     size_t max_bytes, const TC_TLV_limits* limits,
+                                     const tc_pki_tree_workspace* tree, tc_cms_collection* out)
+{
+  return cms_collection_init(embedded, tag, TC_TLV_BER, max_records, max_bytes, limits, tree, out);
+}
+#endif
 
 /* One bounded traversal for certificates and revocation objects. Typed wrappers
  * classify embedded choices before committing the reader position. */
@@ -95,23 +113,36 @@ TC_TLV_result tc_cms_collection_next(tc_cms_collection* reader,
   return TC_TLV_OK;
 }
 
-TC_TLV_result tc_cms_candidates_init(TC_bytes embedded, const TC_X509_store_source* external,
-                                     size_t max_candidates, size_t max_bytes,
-                                     const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
-                                     tc_cms_candidates* out)
+TC_TLV_result tc_cms_candidates_init_profile(TC_bytes embedded,
+                                             const TC_X509_store_source* external,
+                                             TC_TLV_profile profile, size_t max_candidates,
+                                             size_t max_bytes, const TC_TLV_limits* limits,
+                                             const tc_pki_tree_workspace* tree,
+                                             tc_cms_candidates* out)
 {
   tc_cms_candidates parsed;
   TC_TLV_result result;
   if (!out || (external && external->candidate_count && !external->candidate))
     return TC_TLV_ARGUMENT;
-  result = tc_cms_collection_init(embedded, 0xa0, max_candidates, max_bytes, limits, tree,
-                                  &parsed.collection);
+  result = cms_collection_init(embedded, 0xa0, profile, max_candidates, max_bytes, limits, tree,
+                               &parsed.collection);
   if (result != TC_TLV_OK)
     return result;
   parsed.external = external;
   *out = parsed;
   return TC_TLV_OK;
 }
+
+#if TC_ENABLE_CMS_VALIDATION
+TC_TLV_result tc_cms_candidates_init(TC_bytes embedded, const TC_X509_store_source* external,
+                                     size_t max_candidates, size_t max_bytes,
+                                     const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
+                                     tc_cms_candidates* out)
+{
+  return tc_cms_candidates_init_profile(embedded, external, TC_TLV_BER, max_candidates, max_bytes,
+                                        limits, tree, out);
+}
+#endif
 
 TC_TLV_result tc_cms_candidates_next(tc_cms_candidates* reader, const tc_pki_tree_workspace* tree,
                                      tc_cms_certificate_choice* out)
@@ -137,8 +168,9 @@ TC_TLV_result tc_cms_candidates_next(tc_cms_candidates* reader, const tc_pki_tre
       return result;
     if (choice.kind == TC_CMS_CERT_OTHER) {
       tc_cms_other_format other;
-      result = tc_cms_other_format_read(element.encoded, TC_CMS_OTHER_CERTIFICATE,
-                                        &next.collection.embedded.limits, tree, &other);
+      result = cms_other_format_read(element.encoded, TC_CMS_OTHER_CERTIFICATE,
+                                     next.collection.embedded.profile,
+                                     &next.collection.embedded.limits, tree, &other);
       if (result != TC_TLV_OK)
         return result;
     }

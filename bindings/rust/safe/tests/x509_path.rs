@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#![cfg(tc_x509_path)]
+#![cfg(any(
+    tc_capability = "x509-path-validate",
+    tc_capability = "x509-path-discover"
+))]
 #[cfg(tc_capability = "x509-path-validate")]
 use tiny_crypto_rust::x509::path::validate;
 #[cfg(tc_capability = "x509-path-discover")]

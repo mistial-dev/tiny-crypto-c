@@ -13,7 +13,7 @@ pub enum DigestAlgorithm {
 }
 
 impl DigestAlgorithm {
-    #[cfg(any(tc_lds, tc_x509_crl_prepare, tc_cms_verify))]
+    #[cfg(any(tc_lds, tc_x509_crl_prepare, tc_x509_resolved_digest_callback))]
     pub(crate) fn from_native(value: ffi::TC_hash_algorithm) -> Result<Self, crate::Error> {
         match value {
             ffi::TC_hash_algorithm_TC_HASH_SHA1 => Ok(Self::Sha1),

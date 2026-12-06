@@ -165,6 +165,12 @@ TC_TLV_result tc_cms_candidates_init(TC_bytes embedded, const TC_X509_store_sour
                                      size_t max_candidates, size_t max_bytes,
                                      const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
                                      tc_cms_candidates* out);
+TC_TLV_result tc_cms_candidates_init_profile(TC_bytes embedded,
+                                             const TC_X509_store_source* external,
+                                             TC_TLV_profile profile, size_t max_candidates,
+                                             size_t max_bytes, const TC_TLV_limits* limits,
+                                             const tc_pki_tree_workspace* tree,
+                                             tc_cms_candidates* out);
 TC_TLV_result tc_cms_candidates_next(tc_cms_candidates* reader, const tc_pki_tree_workspace* tree,
                                      tc_cms_certificate_choice* out);
 

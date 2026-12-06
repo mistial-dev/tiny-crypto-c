@@ -648,6 +648,30 @@ switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST", "TC_ENABLE_DER", "TC_ENABLE_TL
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA512"]
 
+[capabilities.cms-signer-path]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.cms-signer-path-sha1]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA1"]
+
+[capabilities.cms-signer-path-sha224]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA224"]
+
+[capabilities.cms-signer-path-sha256]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA256"]
+
+[capabilities.cms-signer-path-sha384]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA384"]
+
+[capabilities.cms-signer-path-sha512]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA512"]
+
 [capabilities.cms-verify-content-sha1]
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA1"]

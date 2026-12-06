@@ -25,12 +25,14 @@ use core::mem::{size_of, MaybeUninit};
 use core::slice;
 use tiny_crypto_c_sys as sys;
 
-#[cfg(tc_capability = "x509-path-discover")]
+#[cfg(any(tc_capability = "x509-path-discover", tc_cms_signer_path))]
 pub(crate) mod discover;
 #[cfg(tc_capability = "x509-path-discover")]
 pub use super::source::{AnchorRecord, CandidateSource};
 #[cfg(tc_capability = "x509-path-discover")]
-pub use discover::{discover, DiscoveredPath, SearchWorkspace};
+pub use discover::discover;
+#[cfg(any(tc_capability = "x509-path-discover", tc_cms_signer_path))]
+pub use discover::{DiscoveredPath, SearchWorkspace};
 
 #[cfg(any(tc_x509_path, tc_capability = "x509-ocsp-verify"))]
 pub use crate::byte_part::BytePart as CertificateDer;
