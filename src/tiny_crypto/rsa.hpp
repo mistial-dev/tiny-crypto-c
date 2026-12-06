@@ -103,7 +103,8 @@ rsa_raw_public(const rsa_public_key& key, bytes input, const rsa_workspace& work
 }
 #endif
 
-#if TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_MASK || TC_RSA_SIGN_V15_MASK
+#if TC_RSA_ENABLE_USE || TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_V15_MASK ||                       \
+    TC_RSA_VERIFY_V15_PREPARED_MASK || TC_RSA_SIGN_V15_MASK
 TC_CPP_NODISCARD inline uint32_t rsa_encode_v15_work(const rsa_v15_options& options,
                                                      size_t modulus_bytes) noexcept
 {

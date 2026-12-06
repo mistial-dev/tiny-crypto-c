@@ -3,8 +3,8 @@
  * Encode PKCS #1 v1.5 representatives for software or hardware signers. */
 #include <tiny_crypto/rsa.h>
 
-#if TC_ENABLE_RSA &&                                                                               \
-    (TC_RSA_ENABLE_USE || TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_MASK || TC_RSA_SIGN_V15_MASK)
+#if TC_ENABLE_RSA && (TC_RSA_ENABLE_USE || TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_V15_MASK ||     \
+                      TC_RSA_VERIFY_V15_PREPARED_MASK || TC_RSA_SIGN_V15_MASK)
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #include "rsa_internal.h"
 

@@ -341,7 +341,8 @@ TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_
 uint32_t TC_RSA_public_work(const TC_RSA_public_key* key);
 #endif
 
-#if TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_MASK || TC_RSA_SIGN_V15_MASK
+#if TC_RSA_ENABLE_USE || TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_V15_MASK ||                       \
+    TC_RSA_VERIFY_V15_PREPARED_MASK || TC_RSA_SIGN_V15_MASK
 /* EMSA-PKCS1-v1_5 cost in work units, including when used for signing or verification. */
 uint32_t TC_RSA_encode_v15_work(const TC_RSA_v15_options* options, size_t modulus_bytes);
 #endif
