@@ -424,13 +424,17 @@ if(TINY_CRYPTO_BUILD_TESTS)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
         --rsa-pss-spki-reader $<TARGET_FILE:test_piv_object_reader>)
+    set(tc_primality_readers
+      --primality-reader $<TARGET_FILE:test_rsa_prime_0>
+      --primality-reader $<TARGET_FILE:test_rsa_prime_integrated>
+      --primality-reader $<TARGET_FILE:test_rsa_prime_window>)
+    if(TARGET test_rsa_prime_wide)
+      list(APPEND tc_primality_readers --primality-reader $<TARGET_FILE:test_rsa_prime_wide>)
+    endif()
     add_test(NAME test_wycheproof_primality
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
-        --primality-reader $<TARGET_FILE:test_rsa_prime_0>
-        --primality-reader $<TARGET_FILE:test_rsa_prime_integrated>
-        --primality-reader $<TARGET_FILE:test_rsa_prime_window>
-        --primality-reader $<TARGET_FILE:test_rsa_prime_wide>)
+        ${tc_primality_readers})
     add_test(NAME test_wycheproof_primality_small
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}

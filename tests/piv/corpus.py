@@ -19,6 +19,7 @@ FIXED_SIZES = {0xee: 2, 0x32: 4, 0x33: 9, 0x30: 25, 0x34: 16, 0x36: 16}
 # SP 800-73-5 Part 1 Table 10 eliminated these fields.
 SP800_73_4_ONLY = (0xee, 0x32, 0x33, 0x3d)
 MESSAGE_DIGEST_OID = bytes.fromhex("06092a864886f70d010904")
+SCHEMA_REJECTED = 3
 
 
 def elements_of(data):
@@ -116,14 +117,15 @@ def main():
         encoding = "get-data" if wrapped else "contents"
         # The strict PIV profile accepts exactly the SP 800-73-5 objects.
         result = subprocess.run([str(args.reader), encoding, "piv", str(path)], capture_output=True)
-        if result.returncode != (0 if piv_conforms(expected) else 1):
-            raise AssertionError(f"{path}: PIV profile returned {result.returncode}")
+        if result.returncode != (0 if piv_conforms(expected) else SCHEMA_REJECTED):
+            raise AssertionError(f"{path}: PIV profile returned {result.returncode}: {result.stderr!r}")
         strict += result.returncode == 0
         if not sp800_73_4_conforms(expected):
             result = subprocess.run([str(args.reader), encoding, "sp800-73-4", str(path)],
                                     capture_output=True)
-            if result.returncode != 1:
-                raise AssertionError(f"{path}: expected SP 800-73-4 schema rejection, got {result.returncode}")
+            if result.returncode != SCHEMA_REJECTED:
+                raise AssertionError(f"{path}: expected SP 800-73-4 schema rejection, "
+                                     f"got {result.returncode}: {result.stderr!r}")
             rejected += 1
             count += 1
             continue
@@ -170,10 +172,10 @@ def main():
             ccc_count += 1
         elif "discovery" in name:
             result = subprocess.run([str(args.reader), "discovery", str(path)], capture_output=True)
-            expected_rc = 1 if rel in expected_discovery_reject else 0
+            expected_rc = SCHEMA_REJECTED if rel in expected_discovery_reject else 0
             if result.returncode != expected_rc:
-                raise AssertionError(f"{rel}: discovery returned {result.returncode}")
-            discovery_rejected += expected_rc
+                raise AssertionError(f"{rel}: discovery returned {result.returncode}: {result.stderr!r}")
+            discovery_rejected += result.returncode == SCHEMA_REJECTED
             discovery_count += 1
     if printed_count < 65 or ccc_count < 55 or discovery_count < 56 or discovery_rejected != 2:
         raise AssertionError(

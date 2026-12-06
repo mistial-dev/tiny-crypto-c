@@ -9,6 +9,7 @@
 #include "internal.h"
 #include "piv_card_check_internal.h"
 #include "twic_card_check_internal.h"
+#include "twic_profile_internal.h"
 #include <string.h>
 
 static int context_complete(const TC_validation_context* context)
@@ -233,7 +234,7 @@ TC_PIV_result TC_PIV_card_check(const TC_PIV_card_check_request* request,
   out->application = request->inventory->link.application;
   out->at = request->content->options->at;
   tc_piv_check_run run = {request, workspace, work, out, 0, TC_PIV_OK, 0};
-  run.twic_piv = request->profile != TC_PIV_CARD &&
+  run.twic_piv = tc_twic_card_profile(request->profile) &&
                  request->inventory->link.application == TC_PIV_APPLICATION_PIV;
 
   mandatory_objects(&run);

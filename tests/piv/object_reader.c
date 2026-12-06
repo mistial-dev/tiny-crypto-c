@@ -11,6 +11,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Distinguish expected schema rejection from process and sanitizer failures. */
+enum { SCHEMA_REJECTED = 3 };
+
 static void field(const char* name, TC_bytes span)
 {
   size_t i;
@@ -79,6 +82,7 @@ int main(int argc, char** argv)
   }
   fclose(file);
   if (argc == 3) {
+    /* Give each truncated read a fully initialized output to check byte for byte. */
     if (strcmp(argv[1], "printed") == 0) {
       TC_PIV_printed printed, saved_p;
       TC_PIV_printed_encoding enc =
@@ -87,7 +91,8 @@ int main(int argc, char** argv)
           TC_PIV_printed_read((TC_bytes){data, length}, enc, TC_PIV_PRINTED_PROFILE_PIV, &printed);
       if (result != TC_TLV_OK)
         return 1;
-      saved_p = printed;
+      memset(&printed, 0xa5, sizeof printed);
+      memcpy(&saved_p, &printed, sizeof saved_p);
       for (i = 0; i < length; ++i)
         if (TC_PIV_printed_read((TC_bytes){data, i}, enc, TC_PIV_PRINTED_PROFILE_PIV, &printed) ==
                 TC_TLV_OK ||
@@ -102,7 +107,8 @@ int main(int argc, char** argv)
       result = TC_PIV_CCC_read((TC_bytes){data, length}, enc, &ccc);
       if (result != TC_TLV_OK)
         return 1;
-      saved_c = ccc;
+      memset(&ccc, 0xa5, sizeof ccc);
+      memcpy(&saved_c, &ccc, sizeof saved_c);
       for (i = 0; i < length; ++i)
         if (TC_PIV_CCC_read((TC_bytes){data, i}, enc, &ccc) == TC_TLV_OK ||
             memcmp(&ccc, &saved_c, sizeof ccc))
@@ -112,9 +118,12 @@ int main(int argc, char** argv)
     if (strcmp(argv[1], "discovery") == 0) {
       TC_PIV_discovery disc, saved_d;
       result = TC_PIV_discovery_read((TC_bytes){data, length}, TC_PIV_DISCOVERY_PIV, &disc);
-      if (result != TC_TLV_OK)
-        return 1;
-      saved_d = disc;
+      if (result != TC_TLV_OK) {
+        fprintf(stderr, "%s: %d\n", argv[2], result);
+        return SCHEMA_REJECTED;
+      }
+      memset(&disc, 0xa5, sizeof disc);
+      memcpy(&saved_d, &disc, sizeof saved_d);
       for (i = 0; i < length; ++i)
         if (TC_PIV_discovery_read((TC_bytes){data, i}, TC_PIV_DISCOVERY_PIV, &disc) == TC_TLV_OK ||
             memcmp(&disc, &saved_d, sizeof disc))
@@ -144,7 +153,7 @@ int main(int argc, char** argv)
     result = TC_PIV_CHUID_read((TC_bytes){data, length}, encoding, profile, &chuid);
     if (result != TC_TLV_OK) {
       fprintf(stderr, "%s: %d\n", argv[3], result);
-      return 1;
+      return SCHEMA_REJECTED;
     }
     field("fascn", chuid.fascn);
     field("card_uuid", chuid.card_uuid);

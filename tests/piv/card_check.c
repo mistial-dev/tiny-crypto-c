@@ -458,6 +458,10 @@ TC_TEST(card2_contact)
   earlier.piv_card_chuid = TC_CHUID_PROFILE_PIV_SP800_73_4;
   munit_assert_int(check_run(&earlier), ==, TC_PIV_OK);
   expect_passed(TC_PIV_CHECK_CHUID, 0x3000);
+
+  earlier.profile = TC_CIV_CARD;
+  munit_assert_int(check_run(&earlier), ==, TC_PIV_OK);
+  expect_passed(TC_PIV_CHECK_CERTIFICATE_IDENTIFIERS, 0x0101);
   munit_assert_size(card.violations, ==, 0);
   TC_PIV_inventory_clear(&inventory);
   TC_PIV_link_clear(&link);
@@ -1360,6 +1364,21 @@ TC_TEST(pivi_civ_profiles)
                                                TC_CHUID_PROFILE_PIV, &chuid),
                      ==, TC_TLV_ARGUMENT);
   }
+  load("sd33_card2");
+  card2_trust(EVIDENCE_ALL, TC_VALIDATION_REVOCATION_REQUIRED);
+  link_open(TC_PIV_CONTACTLESS);
+  inventory_read();
+  const TC_PIV_object* chuid = TC_PIV_inventory_find(&inventory, 0x3000);
+  munit_assert_not_null(chuid);
+  objects[chuid - objects].state = TC_PIV_OBJECT_DENIED;
+  TC_PIV_card_check_request request = check_request();
+  for (size_t i = 0; i < sizeof profiles / sizeof *profiles; ++i) {
+    request.profile = profiles[i];
+    munit_assert_int(check_run(&request), ==, TC_PIV_OK);
+    expect(TC_PIV_CHECK_MANDATORY_OBJECT, 0x3000, TC_PIV_CHECK_FAILED, TC_PIV_REASON_DENIED);
+  }
+  TC_PIV_inventory_clear(&inventory);
+  TC_PIV_link_clear(&link);
   return MUNIT_OK;
 }
 
