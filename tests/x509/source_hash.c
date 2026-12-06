@@ -426,6 +426,10 @@ TC_TEST(public_crl)
 {
   const char* crl_path = getenv("TC_CRL_FILE");
   const char* issuer_path = getenv("TC_CRL_ISSUER");
+  if (!crl_path && !issuer_path) {
+    crl_path = TC_DEFAULT_CRL_FILE;
+    issuer_path = TC_DEFAULT_CRL_ISSUER;
+  }
   if (!crl_path || !issuer_path)
     return MUNIT_SKIP;
   enum {

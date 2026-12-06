@@ -1175,6 +1175,9 @@ if(TINY_CRYPTO_BUILD_TESTS)
   endif()
   tc_add_c_test(test_source_hash tiny-crypto-c-test-pki-native tests/x509/source_hash.c
     tests/support/x509_crl_harness.c)
+  target_compile_definitions(test_source_hash PRIVATE
+    TC_DEFAULT_CRL_FILE="${PROJECT_SOURCE_DIR}/tests/vectors/x509/nist/pkits/crls/GoodCACRL.crl"
+    TC_DEFAULT_CRL_ISSUER="${PROJECT_SOURCE_DIR}/tests/vectors/x509/nist/pkits/certs/GoodCACert.crt")
   tc_add_c_test(test_twic_synthetic_fixture tiny-crypto-c-test-pki-native
     tests/twic/synthetic_fixture.c)
   target_compile_definitions(test_twic_synthetic_fixture PRIVATE
