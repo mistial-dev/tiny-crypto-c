@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#![cfg(tc_piv_key_proof)]
+#![cfg(tc_piv_ordinary_key_proof)]
 
 use tiny_crypto_rust::{
     piv::{

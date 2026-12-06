@@ -15,7 +15,7 @@
 #define TC_PIV_NEEDS_SELECT                                                                        \
   (TC_PIV_COMMAND_SELECTED(PIV_SELECT) || TC_PIV_COMMAND_SELECTED(TWIC_SELECT) ||                  \
    TC_PIV_NEEDS_GET_DATA || TC_PIV_NEEDS_VERIFY_QUERY || TC_ENABLE_PIV_SM_APDU ||                  \
-   TC_ENABLE_PIV_KEY_PROOF || TC_ENABLE_PIV_CARD_CHECK)
+   TC_PIV_NEEDS_KEY_PROOF || TC_ENABLE_PIV_CARD_CHECK)
 #define TC_PIV_NEEDS_APPLICATION                                                                   \
   (TC_PIV_COMMAND_SELECTED(PIV_APPLICATION) || TC_PIV_COMMAND_SELECTED(TWIC_APPLICATION) ||        \
    TC_PIV_NEEDS_SELECT)

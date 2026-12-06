@@ -547,6 +547,16 @@ certificate for the slot, a `piv::key_proof::Workspace`, entropy, a work
 budget, and a digest-signature verifier. Use `ProtectedLink::prove_key`
 inside a secure session. Contactless PIV Authentication and Digital
 Signature require an open VCI.
+
+For the TWIC Part 3 v4 challenge, choose `twic-nexgen-key-proof-rsa2048-pkcs1v15`
+or `twic-nexgen-key-proof-rsa2048-pss` and call `Link::prove_twic_nexgen_key`.
+It hashes 127 fresh random bytes for Card Authentication (`9E07`). PSS also
+draws a separate 32-byte salt. Select `NexgenRoute::TwicApplication` after
+`select_twic`, or `NexgenRoute::PivAlternate` after `select_piv` and validation
+of TSA issuance and the card's TWIC identifiers. On a protected PIV link,
+`ProtectedLink::prove_twic_nexgen_key` uses the alternate route. Validate
+the certificate and revocation status before proving key possession.
+
 [PIV key proof rules](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-card.md#key-proofs)
 
 ### EAC card verifiable certificates

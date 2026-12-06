@@ -3,10 +3,15 @@
 #include <tiny_crypto/common.h>
 #if TC_ENABLE_KEY_CHALLENGE
 #include <tiny_crypto/key_challenge.h>
+#include "key_challenge_internal.h"
 #include "x509_signature_internal.h"
 #include "internal.h"
 #include "hash_info_internal.h"
 #include "pki_budget_internal.h"
+#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
+#include <tiny_crypto/hash.h>
+#include "hash_core_internal.h"
+#endif
 
 enum { KEY_CHALLENGE_ACTIVE = 0x4b455943u };
 
@@ -70,11 +75,12 @@ static TC_key_challenge_result challenge_parameters(const TC_X509_public_key* ke
 static int prepare_storage_valid(const TC_X509_public_key* key,
                                  const TC_key_challenge_options* options, TC_random_source random,
                                  const TC_key_challenge_workspace* workspace,
-                                 const TC_work_budget* work, const TC_bytes* out)
+                                 const TC_work_budget* work, const TC_bytes* out, TC_buffer message)
 {
   const TC_bytes writable[] = {{(const uint8_t*)workspace, sizeof *workspace},
                                {(const uint8_t*)out, sizeof *out},
-                               {(const uint8_t*)work, sizeof *work}};
+                               {(const uint8_t*)work, sizeof *work},
+                               {message.data, message.capacity}};
   const TC_bytes input[] = {{(const uint8_t*)key, sizeof *key},
                             {(const uint8_t*)options, sizeof *options},
                             {(const uint8_t*)random.context, random.context ? 1u : 0u},
@@ -94,17 +100,41 @@ void TC_key_challenge_clear(TC_key_challenge_workspace* workspace)
     TC_secure_zero(workspace, sizeof *workspace);
 }
 
-TC_key_challenge_result TC_key_challenge_prepare(const TC_X509_public_key* key,
-                                                 const TC_key_challenge_options* options,
-                                                 TC_random_source random,
-                                                 TC_key_challenge_workspace* workspace,
-                                                 TC_work_budget* work, TC_bytes* out)
+static TC_status challenge_fill_digest(TC_random_source random, TC_buffer message, uint8_t* digest,
+                                       size_t digest_length, TC_work_budget* work)
+{
+#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
+  if (message.capacity) {
+    const uint32_t length = (uint32_t)message.capacity;
+    work->remaining -= length;
+    TC_status result = random.fill(random.context, message.data, message.capacity);
+    if (result == TC_OK) {
+      struct TC_SHA256_ctx hash;
+      work->remaining -= length;
+      result = tc_hash_core_digest(&tc_sha256_info, &hash,
+                                   (TC_bytes){message.data, message.capacity}, digest);
+    }
+    TC_secure_zero(message.data, message.capacity);
+    return result;
+  }
+#else
+  (void)message;
+#endif
+  work->remaining -= (uint32_t)digest_length;
+  return random.fill(random.context, digest, digest_length);
+}
+
+static TC_key_challenge_result key_challenge_prepare(const TC_X509_public_key* key,
+                                                     const TC_key_challenge_options* options,
+                                                     TC_random_source random, TC_buffer message,
+                                                     TC_key_challenge_workspace* workspace,
+                                                     TC_work_budget* work, TC_bytes* out)
 {
   size_t digest_length, challenge_length;
   uint32_t encoding_work;
   TC_bytes challenge;
   if (!key || !options || !random.fill || !workspace || !work || !out ||
-      !prepare_storage_valid(key, options, random, workspace, work, out))
+      !prepare_storage_valid(key, options, random, workspace, work, out, message))
     return TC_KEY_CHALLENGE_ARGUMENT;
   TC_key_challenge_result result =
       challenge_parameters(key, options, &digest_length, &challenge_length, &encoding_work);
@@ -114,13 +144,14 @@ TC_key_challenge_result TC_key_challenge_prepare(const TC_X509_public_key* key,
   const size_t salt_length = options->signature.scheme == TC_SIGNATURE_RSA_PSS
                                  ? (size_t)options->signature.salt_length
                                  : 0;
-  const uint32_t random_work = (uint32_t)(digest_length + salt_length);
-  if (work->remaining < random_work || work->remaining - random_work < encoding_work)
+  const uint32_t digest_work =
+      message.capacity ? 2u * (uint32_t)message.capacity : (uint32_t)digest_length;
+  const uint32_t preparation_work = digest_work + (uint32_t)salt_length;
+  if (work->remaining < preparation_work || work->remaining - preparation_work < encoding_work)
     return TC_KEY_CHALLENGE_LIMIT;
 
   TC_key_challenge_clear(workspace);
-  work->remaining -= (uint32_t)digest_length;
-  if (random.fill(random.context, workspace->digest, digest_length) != TC_OK) {
+  if (challenge_fill_digest(random, message, workspace->digest, digest_length, work) != TC_OK) {
     TC_key_challenge_clear(workspace);
     return TC_KEY_CHALLENGE_ERROR;
   }
@@ -170,6 +201,27 @@ TC_key_challenge_result TC_key_challenge_prepare(const TC_X509_public_key* key,
   *out = challenge;
   return TC_KEY_CHALLENGE_OK;
 }
+
+TC_key_challenge_result TC_key_challenge_prepare(const TC_X509_public_key* key,
+                                                 const TC_key_challenge_options* options,
+                                                 TC_random_source random,
+                                                 TC_key_challenge_workspace* workspace,
+                                                 TC_work_budget* work, TC_bytes* out)
+{
+  return key_challenge_prepare(key, options, random, (TC_buffer){NULL, 0}, workspace, work, out);
+}
+
+#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
+TC_key_challenge_result tc_key_challenge_prepare_random_message(
+    const TC_X509_public_key* key, const TC_key_challenge_options* options, TC_random_source random,
+    TC_buffer message, TC_key_challenge_workspace* workspace, TC_work_budget* work, TC_bytes* out)
+{
+  if (!options || options->signature.hash != TC_HASH_SHA256 || !message.data || !message.capacity ||
+      message.capacity > (UINT32_MAX - TC_KEY_CHALLENGE_MAX_SALT_BYTES) / 2u)
+    return TC_KEY_CHALLENGE_ARGUMENT;
+  return key_challenge_prepare(key, options, random, message, workspace, work, out);
+}
+#endif
 
 TC_key_challenge_result TC_key_challenge_verify(const TC_X509_public_key* key, TC_bytes signature,
                                                 const TC_X509_signature_provider* provider,

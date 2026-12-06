@@ -170,9 +170,17 @@ fn main() {
     let piv_proof_algorithms = capabilities
         .clone()
         .filter_map(|id| id.strip_prefix("piv-key-proof-"));
-    let piv_key_proof = piv_proof_algorithms.clone().next().is_some();
+    let piv_ordinary_key_proof = piv_proof_algorithms.clone().next().is_some();
+    let twic_nexgen_v15 = enabled("twic-nexgen-key-proof-rsa2048-pkcs1v15");
+    let twic_nexgen_pss = enabled("twic-nexgen-key-proof-rsa2048-pss");
+    let twic_nexgen_key_proof = twic_nexgen_v15 || twic_nexgen_pss;
+    let piv_key_proof = piv_ordinary_key_proof || twic_nexgen_key_proof;
     for (condition, active) in [
         ("tc_piv_key_proof", piv_key_proof),
+        ("tc_piv_ordinary_key_proof", piv_ordinary_key_proof),
+        ("tc_twic_nexgen_key_proof", twic_nexgen_key_proof),
+        ("tc_twic_nexgen_key_proof_v15", twic_nexgen_v15),
+        ("tc_twic_nexgen_key_proof_pss", twic_nexgen_pss),
         (
             "tc_piv_key_proof_rsa_v15",
             piv_proof_algorithms

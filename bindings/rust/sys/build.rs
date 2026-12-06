@@ -361,6 +361,10 @@ fn main() {
         .iter()
         .filter_map(|id| id.strip_prefix("piv-key-proof-"))
         .collect();
+    let twic_nexgen_padding: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("twic-nexgen-key-proof-rsa2048-"))
+        .collect();
     let mut tlv_profiles: BTreeMap<_, Vec<_>> = [
         "header", "read", "cursor", "tree", "walk", "stream", "encode",
     ]
@@ -611,9 +615,11 @@ fn main() {
             .expect("unknown RSA padding option")
             .insert(entry.pair.as_str());
     }
+    let twic_pss_width = twic_nexgen_padding.contains(&"pss").then_some("2048");
     for width in piv_proof_algorithms
         .iter()
         .filter_map(|algorithm| algorithm.strip_prefix("rsa")?.strip_suffix("-pss"))
+        .chain(twic_pss_width)
     {
         rsa_padding_pairs
             .get_mut(format!("PSS_ENCODE_{width}_PAIRS").as_str())
@@ -844,8 +850,19 @@ fn main() {
         },
     );
     config.define(
+        "TINY_CRYPTO_TWIC_NEXGEN_KEY_PROOF_PADDING",
+        if twic_nexgen_padding.is_empty() {
+            "none".to_owned()
+        } else {
+            twic_nexgen_padding.join("+")
+        },
+    );
+    config.define(
         "TINY_CRYPTO_X509_EXPOSE_CERTIFICATE_READ",
-        if selected.contains("x509-certificate-read") || !piv_proof_algorithms.is_empty() {
+        if selected.contains("x509-certificate-read")
+            || !piv_proof_algorithms.is_empty()
+            || !twic_nexgen_padding.is_empty()
+        {
             "ON"
         } else {
             "OFF"
@@ -895,7 +912,7 @@ enum tc_rust_piv_vci_sizes { TC_RUST_PIV_VCI_DISCOVERY_RESPONSE = TC_PIV_DISCOVE
 #if TC_CCL_SELECTED(SNAPSHOT)
 #include <twic_ccl_internal.h>
 #endif
-#if (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS) || TC_X509_NEEDS_PATH || TC_ENABLE_PIV_KEY_PROOF
+#if (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS) || TC_X509_NEEDS_PATH || TC_PIV_NEEDS_KEY_PROOF
 #include <x509_time_internal.h>
 #endif
 #if (TC_X509_SIG_SELECTED(CERTIFICATE) && !TC_X509_EXPOSE_CERTIFICATE_READ) || TC_ENABLE_X509_ANCHOR_CONVERSION || TC_PIV_CVC_VERIFY_STANDALONE
@@ -1027,7 +1044,7 @@ enum tc_rust_rsa_oaep_words {
         .opaque_type("TC_TLV_(stream|frame)")
         .allowlist_function("TC_APDU_(command_(size|encode)|response_read|status_classify|channel_(init|clear|restrict|exchanges_left)|transceive)")
         .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_(select|link_info_get|link_status)")
-        .allowlist_function("TC_PIV_key_prove")
+        .allowlist_function("TC_PIV_key_prove|TC_TWIC_nexgen_key_prove")
         .allowlist_var("TC_PIV_KEY_(PIV_AUTHENTICATION|DIGITAL_SIGNATURE|CARD_AUTHENTICATION)")
         .allowlist_function("TC_PIV_(CCC|CHUID|key_history|bit_group|pairing_code)_read")
         .allowlist_function("TC_PIV_discovery_(read|get|pin_reference)|TC_PIV_vci_establish")
@@ -1203,7 +1220,9 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
     let mut source = String::from(
         "#include <tiny_crypto/tiny_crypto.h>\n#include <tiny_crypto/aes_dynamic.h>\n#include <aes_bindings_internal.h>\n#include <des_bindings_internal.h>\n",
     );
-    source.push_str("#if TC_ENABLE_PIV_KEY_PROOF\n#include <x509_time_internal.h>\n#endif\n");
+    source.push_str(
+        "#if TC_PIV_NEEDS_KEY_PROOF\n#include <x509_time_internal.h>\n#endif\n",
+    );
     source.push_str("typedef char tc_rust_status_size[(sizeof(TC_status) == 4) ? 1 : -1];\n");
     let mut checks = 0;
     let mut layouts = Layouts::new();
@@ -1282,6 +1301,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_PIV_CVC_chain_request"
             | "TC_PIV_key_policy"
             | "TC_PIV_key_proof_request"
+            | "TC_TWIC_nexgen_proof_request"
             | "TC_PIV_key_proof_workspace"
             | "TC_EAC_CVC"
             | "TC_EAC_CVC_public_key"

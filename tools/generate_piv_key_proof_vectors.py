@@ -37,10 +37,7 @@ def synthetic_rsa_key(root):
     )
 
 
-def pss_transcript(root):
-    key = synthetic_rsa_key(root)
-    assert key.key_size == 2048
-    digest = salt = bytes(range(32))
+def pss_encoding(key, digest, salt):
     h = hashlib.sha256(bytes(8) + digest + salt).digest()
     database = bytes(190) + b"\x01" + salt
     mask = b"".join(hashlib.sha256(h + counter.to_bytes(4, "big")).digest()
@@ -53,7 +50,33 @@ def pss_transcript(root):
     signature = signature.to_bytes(256, "big")
     key.public_key().verify(signature, digest, padding.PSS(padding.MGF1(hashes.SHA256()), 32),
                             utils.Prehashed(hashes.SHA256()))
+    return encoded, signature
+
+
+def pss_transcript(root):
+    digest = salt = bytes(range(32))
+    encoded, signature = pss_encoding(synthetic_rsa_key(root), digest, salt)
     return "\n".join((digest.hex(), encoded.hex(), tlv(0x7c, tlv(0x82, signature)).hex())) + "\n"
+
+
+def nexgen_transcript(root, use_pss):
+    key = synthetic_rsa_key(root)
+    assert key.key_size == 2048
+    seed = bytes(range(127))
+    salt = bytes(range(32)) if use_pss else b""
+    digest = hashlib.sha256(seed).digest()
+    if use_pss:
+        encoded, signature = pss_encoding(key, digest, salt)
+    else:
+        signature = key.sign(digest, padding.PKCS1v15(), utils.Prehashed(hashes.SHA256()))
+        numbers = key.public_key().public_numbers()
+        encoded = pow(int.from_bytes(signature, "big"), numbers.e, numbers.n).to_bytes(256, "big")
+    data = tlv(0x7c, tlv(0x82, b"") + tlv(0x81, encoded))
+    reply = tlv(0x7c, tlv(0x82, signature))
+    short_first = bytes.fromhex("1087079eff") + data[:255]
+    short_last = bytes.fromhex("0087079e") + bytes([len(data) - 255]) + data[255:] + b"\x00"
+    return "\n".join((seed.hex(), salt.hex(), digest.hex(), short_first.hex(), short_last.hex(),
+                      reply[:256].hex() + "6108", reply[256:].hex() + "9000")) + "\n"
 
 
 def p384_transcript(root):
@@ -88,6 +111,8 @@ def main():
         root / "synthetic/sm/key-proof-p256.txt": protected,
         root / "synthetic/key-proof-rsa2048-pss.txt": pss_transcript(root),
         root / "synthetic/key-proof-p384.txt": p384_transcript(root),
+        root.parent / "twic/synthetic/nexgen/key-proof-pkcs1v15.txt": nexgen_transcript(root, False),
+        root.parent / "twic/synthetic/nexgen/key-proof-pss.txt": nexgen_transcript(root, True),
     }.items():
         if args.check:
             if path.read_text(encoding="ascii") != data:

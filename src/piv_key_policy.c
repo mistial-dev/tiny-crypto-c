@@ -4,7 +4,7 @@
  * algorithm identifiers of Table 9 with the per-key rules of Table 10.
  * twic_key_policy.c holds the TWIC profile rules. */
 #include <tiny_crypto/piv_key_proof.h>
-#if TC_ENABLE_PIV_KEY_PROOF
+#if TC_PIV_NEEDS_KEY_PROOF
 #include "pki_internal.h"
 #include "x509_time_internal.h"
 #include "internal.h"
@@ -137,8 +137,8 @@ static unsigned proof_algorithm(const TC_PIV_key_parameters* parameters)
   }
 }
 
-TC_PIV_result TC_PIV_key_parameters_select(const TC_X509_certificate* certificate,
-                                           const TC_PIV_key_policy* policy,
+TC_PIV_result tc_piv_key_parameters_select(const TC_X509_certificate* certificate,
+                                           const TC_PIV_key_policy* policy, unsigned algorithms,
                                            TC_PIV_key_parameters* out)
 {
   if (!certificate || !policy || !out || !tc_piv_key_policy_valid(policy))
@@ -170,9 +170,17 @@ TC_PIV_result TC_PIV_key_parameters_select(const TC_X509_certificate* certificat
     return result;
   if (rules->required_algorithm && selected.algorithm != rules->required_algorithm)
     return TC_PIV_UNSUPPORTED;
-  if (!(TC_PIV_KEY_PROOF_ALGORITHMS & proof_algorithm(&selected)))
+  if (!(algorithms & proof_algorithm(&selected)))
     return TC_PIV_UNSUPPORTED;
   *out = selected;
   return TC_PIV_OK;
 }
+#if TC_ENABLE_PIV_KEY_PROOF
+TC_PIV_result TC_PIV_key_parameters_select(const TC_X509_certificate* certificate,
+                                           const TC_PIV_key_policy* policy,
+                                           TC_PIV_key_parameters* out)
+{
+  return tc_piv_key_parameters_select(certificate, policy, TC_PIV_KEY_PROOF_ALGORITHMS, out);
+}
+#endif
 #endif

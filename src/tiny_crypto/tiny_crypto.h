@@ -48,7 +48,7 @@
 #if TC_PIV_HAS_CATALOG
 #include <tiny_crypto/piv_catalog.h>
 #endif
-#if TC_ENABLE_PIV_KEY_PROOF
+#if TC_PIV_NEEDS_KEY_PROOF
 #include <tiny_crypto/piv_key_proof.h>
 #endif
 #if TC_ENABLE_PIV_CARD_CHECK

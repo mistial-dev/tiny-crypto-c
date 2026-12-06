@@ -9,6 +9,7 @@
  * TWIC Part 3 v4 4.4.4.
  * Configuration: TC_ENABLE_PIV_KEY_PROOF (requires TC_ENABLE_PIV_COMMAND,
  * TC_ENABLE_KEY_CHALLENGE and the X.509 certificate reader).
+ * TC_ENABLE_TWIC_NEXGEN_KEY_PROOF builds the strict TWIC NEXGEN challenge route.
  * Limitations: the PIV Authentication (9A), Digital Signature (9C) and Card
  * Authentication (9E) keys only. Key management (9D), retired and symmetric
  * keys are outside this module. Certificate path, revocation and identifier
@@ -176,6 +177,35 @@ typedef struct {
 TC_PIV_result TC_PIV_key_prove(TC_PIV_link* link, const TC_PIV_key_proof_request* request,
                                TC_random_source random, const TC_X509_signature_provider* provider,
                                TC_PIV_key_proof_workspace* workspace, TC_work_budget* work);
+#endif
+
+#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
+typedef enum {
+  TC_TWIC_NEXGEN_PROOF_TWIC_APPLICATION,
+  TC_TWIC_NEXGEN_PROOF_PIV_ALTERNATE
+} TC_TWIC_nexgen_proof_route;
+
+typedef struct {
+  const TC_X509_certificate* certificate;
+  TC_TWIC_nexgen_proof_route route;
+  TC_PIV_rsa_padding rsa_padding;
+} TC_TWIC_nexgen_proof_request;
+
+/* TWIC Part 3 v4 section 4.4.4: draw a fresh 127-byte random message,
+ * hash it with SHA-256 and send its RSA-2048 encoding to key 9E07
+ * (TWIC Part 2 v5 section 5.3). PSS draws a separate 32-byte salt.
+ * The selected application must match route. Use PIV_ALTERNATE only
+ * after validating TSA issuance and the card's TWIC identifiers.
+ * certificate must be the validated card authentication certificate.
+ *
+ * Work covers the 127 random bytes, the 127 hashed bytes, optional
+ * salt, RSA encoding and signature validation. Link exchange budgeting,
+ * statuses and workspace cleanup follow TC_PIV_key_prove. */
+TC_PIV_result TC_TWIC_nexgen_key_prove(TC_PIV_link* link,
+                                       const TC_TWIC_nexgen_proof_request* request,
+                                       TC_random_source random,
+                                       const TC_X509_signature_provider* provider,
+                                       TC_PIV_key_proof_workspace* workspace, TC_work_budget* work);
 #endif
 
 #ifdef __cplusplus

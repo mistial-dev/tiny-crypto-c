@@ -158,6 +158,10 @@
       {"name": "rsa2048-pss", "value": 64}, {"name": "rsa3072-pss", "value": 128},
       {"name": "all-enabled", "value": 255}
     ],
+    "twic_nexgen_key_proof_padding": [
+      {"name": "none", "value": 0}, {"name": "pkcs1v15", "value": 1},
+      {"name": "pss", "value": 2}, {"name": "all-enabled", "value": 3}
+    ],
     "aes_operation_widths": [{"name": "none", "value": 0}, {"name": "128", "value": 1}, {"name": "192", "value": 2}, {"name": "128-192", "value": 3}, {"name": "256", "value": 4}, {"name": "128-256", "value": 5}, {"name": "192-256", "value": 6}, {"name": "128-192-256", "value": 7}, {"name": "configured", "value": 8}],
     "rsa_hash_pairs": [
       {"name": "none", "value": 0},
@@ -909,16 +913,22 @@
     {"macro": "TC_PIV_ENABLE_CATALOG_TABLE", "description": "Read the standalone PIV catalog"},
     {"macro": "TC_PIV_ENABLE_TWIC_LEGACY_CATALOG", "description": "Read the standalone TWIC Legacy catalog"},
     {"macro": "TC_PIV_ENABLE_TWIC_NEXGEN_CATALOG", "description": "Read the standalone TWIC NEXGEN catalog"},
-    {"macro": "TC_ENABLE_PIV_KEY_PROOF", "description": "Build PIV card key proofs over GENERAL AUTHENTICATE",
-     "sources": ["src/piv_key_policy.c", "src/piv_key_proof.c"]},
+    {"macro": "TC_ENABLE_PIV_KEY_PROOF", "description": "Build PIV card key proofs over GENERAL AUTHENTICATE"},
     {"macro": "TC_PIV_KEY_PROOF_ALGORITHMS", "parent": "TC_ENABLE_PIV_KEY_PROOF",
      "description": "Selected PIV card key proof algorithms",
      "value_set": "piv_key_proof_algorithms", "default": "all-enabled", "combine": true},
+    {"macro": "TC_ENABLE_TWIC_NEXGEN_KEY_PROOF",
+     "description": "Build TWIC NEXGEN card key proofs with a 127-byte random challenge"},
+    {"macro": "TC_TWIC_NEXGEN_KEY_PROOF_PADDING", "parent": "TC_ENABLE_TWIC_NEXGEN_KEY_PROOF",
+     "description": "Selected TWIC NEXGEN RSA-2048 proof padding",
+     "value_set": "twic_nexgen_key_proof_padding", "default": "all-enabled", "combine": true},
     {"macro": "TC_ENABLE_PIV_CARD_CHECK", "description": "Build the composed PIV card check",
      "sources": ["src/piv_card_check.c", "src/piv_card_check_certificates.c", "src/piv_card_check_signed.c",
                  "src/piv_card_check_keys.c", "src/piv_card_check_report.c", "src/piv_card_crl_targets.c"]}
   ],
   "shared_sources": [
+    {"sources": ["src/piv_key_policy.c", "src/piv_key_proof.c"],
+     "features": ["TC_ENABLE_PIV_KEY_PROOF", "TC_ENABLE_TWIC_NEXGEN_KEY_PROOF"]},
     {"sources": ["src/piv_inventory.c"],
      "features": ["TC_ENABLE_PIV_CATALOG", "TC_ENABLE_PIV_INVENTORY"]},
     {"sources": ["src/cms_collections.c", "src/cms_path.c"],

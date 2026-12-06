@@ -860,7 +860,7 @@
     TC_PIV_COMMAND_SELECTED(TWIC_SELECT) || TC_PIV_COMMAND_SELECTED(PIV_GET_DATA) ||               \
     TC_PIV_COMMAND_SELECTED(TWIC_GET_DATA) || TC_PIV_COMMAND_SELECTED(VERIFY_STATUS) ||            \
     TC_PIV_COMMAND_SELECTED(PIN_VERIFY) || TC_ENABLE_PIV_SM_APDU || TC_PIV_NEEDS_INVENTORY ||      \
-    TC_ENABLE_PIV_VCI || TC_ENABLE_PIV_KEY_PROOF || TC_ENABLE_PIV_CARD_CHECK))
+    TC_ENABLE_PIV_VCI || TC_PIV_NEEDS_KEY_PROOF || TC_ENABLE_PIV_CARD_CHECK))
 
 /* Certificate processing layers. TC_ENABLE_X509 covers borrowed certificate
  * views; path, revocation, CMS, CMS validation, and credential composition are
@@ -3510,6 +3510,23 @@
 #if TC_ENABLE_PIV_KEY_PROOF != 0 && TC_ENABLE_PIV_KEY_PROOF != 1
 #error "TC_ENABLE_PIV_KEY_PROOF must be 0 or 1"
 #endif
+#ifndef TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
+#define TC_ENABLE_TWIC_NEXGEN_KEY_PROOF TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF != 0 && TC_ENABLE_TWIC_NEXGEN_KEY_PROOF != 1
+#error "TC_ENABLE_TWIC_NEXGEN_KEY_PROOF must be 0 or 1"
+#endif
+#define TC_PIV_NEEDS_KEY_PROOF (TC_ENABLE_PIV_KEY_PROOF || TC_ENABLE_TWIC_NEXGEN_KEY_PROOF)
+#define TC_TWIC_NEXGEN_KEY_PROOF_V15 (1u << 0)
+#define TC_TWIC_NEXGEN_KEY_PROOF_PSS (1u << 1)
+#define TC_TWIC_NEXGEN_KEY_PROOF_ALL_PADDING 3u
+#ifndef TC_TWIC_NEXGEN_KEY_PROOF_PADDING
+#define TC_TWIC_NEXGEN_KEY_PROOF_PADDING TC_TWIC_NEXGEN_KEY_PROOF_ALL_PADDING
+#endif
+#if TC_TWIC_NEXGEN_KEY_PROOF_PADDING < 0 ||                                                        \
+    TC_TWIC_NEXGEN_KEY_PROOF_PADDING > TC_TWIC_NEXGEN_KEY_PROOF_ALL_PADDING
+#error "Invalid TWIC NEXGEN key proof padding selection"
+#endif
 #define TC_PIV_KEY_PROOF_ECDSA_P256 (1u << 0)
 #define TC_PIV_KEY_PROOF_ECDSA_P384 (1u << 1)
 #define TC_PIV_KEY_PROOF_RSA_V15_1024 (1u << 2)
@@ -3525,7 +3542,7 @@
 #if TC_PIV_KEY_PROOF_ALGORITHMS < 0 || TC_PIV_KEY_PROOF_ALGORITHMS > TC_PIV_KEY_PROOF_ALL_ALGORITHMS
 #error "Invalid PIV key proof algorithm selection"
 #endif
-#if TC_ENABLE_PIV_KEY_PROOF &&                                                                     \
+#if TC_PIV_NEEDS_KEY_PROOF &&                                                                      \
     (!TC_ENABLE_PIV_COMMAND || !TC_ENABLE_KEY_CHALLENGE || !TC_X509_NEEDS_CERTIFICATE)
 #error "PIV key proofs require PIV card commands, key challenges and the X.509 reader"
 #endif
@@ -3543,6 +3560,10 @@
      !TC_ENABLE_X509_REVOCATION || !TC_ENABLE_GZIP)
 #error                                                                                             \
     "The PIV card check requires credentials, the PIV catalog, X.509 paths and revocation, and GZIP"
+#endif
+#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF &&                                                             \
+    (!TC_ENABLE_TWIC || !TC_ENABLE_SHA256 || !(TC_KEY_CHALLENGE_RSA_WIDTHS & 2u))
+#error "Strict TWIC NEXGEN key proofs require TWIC, SHA-256 and RSA-2048 challenge encoding"
 #endif
 
 /* DRBG mechanism dependencies, checked after every option is defined. */

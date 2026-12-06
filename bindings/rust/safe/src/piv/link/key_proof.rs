@@ -4,18 +4,23 @@
 use super::{CardError, Link, Transport};
 use crate::{
     execution::with_random,
-    piv::CardProfile,
-    x509::{
-        resolved_digest_provider, Certificate, PublicKey, SignatureBudget, SignedDigest, UtcTime,
-    },
+    x509::{resolved_digest_provider, Certificate, PublicKey, SignatureBudget, SignedDigest},
     Entropy, Error,
 };
+#[cfg(tc_piv_ordinary_key_proof)]
+use crate::{piv::CardProfile, x509::UtcTime};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
 pub use crate::execution::WorkBudget;
 
+#[cfg(tc_twic_nexgen_key_proof)]
+mod nexgen;
+#[cfg(tc_twic_nexgen_key_proof)]
+pub use nexgen::{NexgenPadding, NexgenRequest, NexgenRoute};
+
 /// Card key that signs the challenge with GENERAL AUTHENTICATE.
+#[cfg(tc_piv_ordinary_key_proof)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Slot {
     /// PIV Authentication (9A). Verify the PIN if the card requires it.
@@ -26,6 +31,7 @@ pub enum Slot {
     CardAuthentication,
 }
 
+#[cfg(tc_piv_ordinary_key_proof)]
 impl Slot {
     fn native(self) -> u8 {
         match self {
@@ -48,6 +54,7 @@ pub enum RsaPadding {
 }
 
 /// Card profile, policy time, and any permitted RSA options.
+#[cfg(tc_piv_ordinary_key_proof)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Policy {
     profile: CardProfile,
@@ -58,6 +65,7 @@ pub struct Policy {
     allow_rsa1024: bool,
 }
 
+#[cfg(tc_piv_ordinary_key_proof)]
 impl Policy {
     /// Select the profile and current time. Use PKCS #1 v1.5 when enabled,
     /// otherwise use PSS when enabled. Retired RSA-1024 keys start disabled.
@@ -116,6 +124,7 @@ impl Policy {
 }
 
 /// Request for the certificate belonging to the selected key slot.
+#[cfg(tc_piv_ordinary_key_proof)]
 pub struct Request<'cert, 'der> {
     /// Validate the certificate's trust, revocation status, and binding to the
     /// card and slot before proving possession.
@@ -150,17 +159,14 @@ impl<T: Transport> Link<'_, T> {
     /// certificate key for one callback. Verify these together and keep the
     /// callback panic-free. The exchange and proof have separate budgets.
     /// The proof clears the scratch it used before returning.
+    #[cfg(tc_piv_ordinary_key_proof)]
     pub fn prove_key(
         &mut self,
         request: Request<'_, '_>,
         entropy: &mut impl Entropy,
         workspace: &mut Workspace,
         work: &mut WorkBudget,
-        mut verify: impl FnMut(
-            &SignedDigest<'_>,
-            &PublicKey<'_>,
-            &mut SignatureBudget,
-        ) -> Result<(), Error>,
+        verify: impl FnMut(&SignedDigest<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
     ) -> Result<(), CardError> {
         let certificate = request.certificate.native();
         let request = sys::TC_PIV_key_proof_request {
@@ -168,21 +174,40 @@ impl<T: Transport> Link<'_, T> {
             policy: request.policy.native(),
             key_reference: request.slot.native(),
         };
+        self.run_proof(entropy, verify, |link, random, provider| unsafe {
+            sys::TC_PIV_key_prove(
+                link,
+                &request,
+                random,
+                provider,
+                workspace.0.as_mut_ptr(),
+                &mut work.0,
+            )
+        })
+    }
+
+    fn run_proof(
+        &mut self,
+        entropy: &mut impl Entropy,
+        mut verify: impl FnMut(
+            &SignedDigest<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+        prove: impl FnOnce(
+            *mut sys::TC_PIV_link,
+            sys::TC_random_source,
+            &sys::TC_X509_signature_provider,
+        ) -> sys::TC_PIV_result,
+    ) -> Result<(), CardError> {
         let mut verifier_error = None;
         let mut verifier =
             |signed: &SignedDigest<'_>, key: &PublicKey<'_>, budget: &mut SignatureBudget| {
                 verify(signed, key, budget).inspect_err(|error| verifier_error = Some(*error))
             };
         let provider = resolved_digest_provider(&mut verifier);
-        let result = with_random(entropy, |random| unsafe {
-            sys::TC_PIV_key_prove(
-                self.workspace.0.as_mut_ptr(),
-                &request,
-                random,
-                &provider,
-                workspace.0.as_mut_ptr(),
-                &mut work.0,
-            )
+        let result = with_random(entropy, |random| {
+            prove(self.workspace.0.as_mut_ptr(), random, &provider)
         })?;
         // The native API also uses ERROR for transport failures.
         if result == sys::TC_result_TC_RESULT_ERROR {

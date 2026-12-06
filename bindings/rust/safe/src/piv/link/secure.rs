@@ -187,7 +187,7 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
 
     /// Prove key possession using the current secure messaging session.
     /// Contactless PIV Authentication and Digital Signature require an open VCI.
-    #[cfg(tc_piv_key_proof)]
+    #[cfg(tc_piv_ordinary_key_proof)]
     pub fn prove_key(
         &mut self,
         request: super::key_proof::Request<'_, '_>,
@@ -203,6 +203,35 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
         self.require_ready()?;
         self.link
             .prove_key(request, entropy, workspace, work, verify)
+    }
+
+    /// Prove TWIC NEXGEN Card Authentication on the protected PIV alternate route.
+    #[cfg(tc_twic_nexgen_key_proof)]
+    pub fn prove_twic_nexgen_key(
+        &mut self,
+        certificate: &crate::x509::Certificate<'_>,
+        padding: super::key_proof::NexgenPadding,
+        entropy: &mut impl Entropy,
+        workspace: &mut super::key_proof::Workspace,
+        work: &mut super::key_proof::WorkBudget,
+        verify: impl FnMut(
+            &crate::x509::SignedDigest<'_>,
+            &crate::x509::PublicKey<'_>,
+            &mut crate::x509::SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<(), CardError> {
+        self.require_ready()?;
+        self.link.prove_twic_nexgen_key(
+            super::key_proof::NexgenRequest {
+                certificate,
+                route: super::key_proof::NexgenRoute::PivAlternate,
+                padding,
+            },
+            entropy,
+            workspace,
+            work,
+            verify,
+        )
     }
 
     /// Check that the live session authenticated this exact CVC.

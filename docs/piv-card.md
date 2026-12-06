@@ -396,8 +396,16 @@ reports verified, so prove `9C` directly after the session's PIN submission.
 The TWIC application proves `9E` on NEXGEN cards only, under its SELECT profile (TWIC Part 2 v5
 section 5.3), and returns `TC_PIV_UNSUPPORTED` on Legacy cards. A TWIC Legacy card proves its card
 key on its PIV application, with `TC_TWIC_LEGACY_CARD` in the request.
-The RSA proof draws a 32-byte digest before padding. TWIC Part 3 v4 section 4.4.4 asks readers
-for at least 127 bytes of unique challenge data.
+`TC_PIV_key_prove` draws a 32-byte digest for RSA. For the longer TWIC NEXGEN challenge,
+enable `TINY_CRYPTO_ENABLE_TWIC_NEXGEN_KEY_PROOF` and call `TC_TWIC_nexgen_key_prove`.
+It draws 127 fresh random bytes and hashes them with SHA-256 before encoding the RSA-2048
+challenge. PSS draws a separate 32-byte salt. This follows TWIC Part 3 v4 section 4.4.4
+and the `9E07` command in Part 2 v5 sections 4.5 and 5.3. Use
+`TINY_CRYPTO_TWIC_NEXGEN_KEY_PROOF_PADDING` to select PKCS #1 v1.5, PSS, or both.
+
+Select the TWIC application, or explicitly request the PIV alternate route after checking
+TSA issuance and TWIC identifiers. Validate the Card Authentication certificate and check
+revocation before either route. The proof verifies that the card holds the certificate key.
 
 `TC_PIV_key_proof_workspace` holds the challenge, the request and the answer. Argument errors,
 refusals, the Legacy TWIC application and a provider without `verify_digest` leave it unchanged,

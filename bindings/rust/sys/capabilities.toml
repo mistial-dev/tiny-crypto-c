@@ -454,6 +454,21 @@ switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_C
             "TC_ENABLE_PIV_KEY_PROOF", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_KEY_CHALLENGE",
             "TC_KEY_CHALLENGE_ENABLE_ECDSA"]
 
+[capabilities.twic-nexgen-key-proof-rsa2048-pkcs1v15]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND",
+            "TC_ENABLE_TWIC", "TC_ENABLE_TWIC_NEXGEN_KEY_PROOF", "TC_ENABLE_X509_CERTIFICATE",
+            "TC_ENABLE_KEY_CHALLENGE", "TC_KEY_CHALLENGE_ENABLE_RSA_V15", "TC_ENABLE_RSA",
+            "TC_RSA_ENABLE_2048", "TC_ENABLE_SHA256"]
+rsa_use = { width = 2048, operation = "ENCODE_V15_SHA256" }
+
+[capabilities.twic-nexgen-key-proof-rsa2048-pss]
+cargo = false
+switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND",
+            "TC_ENABLE_TWIC", "TC_ENABLE_TWIC_NEXGEN_KEY_PROOF", "TC_ENABLE_X509_CERTIFICATE",
+            "TC_ENABLE_KEY_CHALLENGE", "TC_KEY_CHALLENGE_ENABLE_RSA_PSS", "TC_ENABLE_RSA",
+            "TC_RSA_ENABLE_2048", "TC_ENABLE_SHA256"]
+
 [capabilities.piv-key-proof-ecdsa-p384]
 cargo = false
 switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND",

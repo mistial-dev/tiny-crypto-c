@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* TWIC key rules for the key proofs. */
 #include <tiny_crypto/piv_key_proof.h>
-#if TC_ENABLE_TWIC && TC_ENABLE_PIV_KEY_PROOF
+#if TC_ENABLE_TWIC && TC_PIV_NEEDS_KEY_PROOF
 #include "twic_key_policy_internal.h"
 
 const tc_piv_key_profile_rules* tc_twic_key_profile_rules(TC_PIV_card_profile profile)

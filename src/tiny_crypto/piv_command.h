@@ -19,7 +19,7 @@
 #include <tiny_crypto/apdu.h>
 #include <tiny_crypto/piv_card.h>
 #include <tiny_crypto/tlv.h>
-#if TC_ENABLE_PIV_KEY_PROOF
+#if TC_PIV_NEEDS_KEY_PROOF
 #include <tiny_crypto/key_challenge.h>
 #endif
 #ifdef __cplusplus
@@ -80,7 +80,7 @@ typedef enum {
  * SELECT sends 11, GET DATA 5 and VERIFY 8 bytes. With TC_ENABLE_PIV_KEY_PROOF
  * a key proof sends a 7C template of up to TC_KEY_CHALLENGE_MAX_INPUT_BYTES +
  * 12 bytes (piv_key_proof.h). */
-#if TC_ENABLE_PIV_KEY_PROOF
+#if TC_PIV_NEEDS_KEY_PROOF
 #define TC_PIV_COMMAND_MAX_NC ((size_t)TC_KEY_CHALLENGE_MAX_INPUT_BYTES + 12u)
 #else
 #define TC_PIV_COMMAND_MAX_NC 32u
