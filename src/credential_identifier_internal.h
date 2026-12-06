@@ -1,0 +1,13 @@
+/* SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+#ifndef TC_CREDENTIAL_IDENTIFIER_INTERNAL_H_
+#define TC_CREDENTIAL_IDENTIFIER_INTERNAL_H_
+
+#include <tiny_crypto/twic_uuid.h>
+
+/* Shared identifier checks for typed credential readers. */
+TC_TLV_result tc_fascn_read(TC_bytes encoded, TC_FASCN* out);
+TC_TLV_result tc_twic_uuid_read(TC_bytes encoded, uint64_t* number);
+TC_TLV_result tc_twic_uuid_match(TC_bytes encoded, const TC_FASCN* fascn, int* matched);
+
+#endif

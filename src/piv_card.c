@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/piv_card.h>
+#include "credential_identifier_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_PIV_OBJECTS
 #include "piv_identifiers_internal.h"
@@ -188,7 +189,7 @@ TC_TLV_result tc_piv_identifiers_read(TC_bytes encoded, const tc_piv_identifier_
     if (tc_pki_work_charge(work, FASCN_BYTES) != TC_TLV_OK)
       return TC_TLV_LIMIT;
     TC_FASCN decoded;
-    result = TC_FASCN_read(identifiers.fascn, &decoded);
+    result = tc_fascn_read(identifiers.fascn, &decoded);
     if (result != TC_TLV_OK)
       return result;
     if (rules->uuid_fascn_check && identifiers.uuid_urn.data) {

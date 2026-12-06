@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/fascn.h>
+#include "credential_identifier_internal.h"
 #if TC_ENABLE_FASCN
 #include "internal.h"
 #include <string.h>
@@ -58,7 +59,7 @@ static unsigned delimiter(size_t position)
   return SEPARATOR;
 }
 
-TC_TLV_result TC_FASCN_read(TC_bytes encoded, TC_FASCN* out)
+TC_TLV_result tc_fascn_read(TC_bytes encoded, TC_FASCN* out)
 {
   uint32_t values[FIELDS] = {0};
   unsigned checksum = 0;
@@ -149,5 +150,10 @@ TC_TLV_result TC_FASCN_write(const TC_FASCN* value, TC_buffer out)
   }
   put_character(out.data, LRC_POSITION, checksum);
   return TC_TLV_OK;
+}
+
+TC_TLV_result TC_FASCN_read(TC_bytes encoded, TC_FASCN* out)
+{
+  return tc_fascn_read(encoded, out);
 }
 #endif

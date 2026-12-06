@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/twic_uuid.h>
+#include "credential_identifier_internal.h"
 #if TC_ENABLE_TWIC_UUID
 #include "pki_storage_internal.h"
 #include <string.h>
@@ -16,7 +17,7 @@ static const uint8_t prefix[PREFIX_BYTES] = {0x91, 0xbe, 0x20, 0x94, 0xf6,
                                              0xdc, 0x53, 0x49, 0x80, 0};
 static const uint64_t maximum_number = UINT64_C(99999999999999);
 
-TC_TLV_result TC_TWIC_uuid_read(TC_bytes encoded, uint64_t* number)
+TC_TLV_result tc_twic_uuid_read(TC_bytes encoded, uint64_t* number)
 {
   TC_bytes input, output;
   if (!number || tc_pki_storage_span(encoded.data, encoded.length, 1, &input) != TC_TLV_OK ||
@@ -53,7 +54,7 @@ TC_TLV_result TC_TWIC_uuid_write(uint64_t number, TC_buffer out)
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_TWIC_uuid_match(TC_bytes encoded, const TC_FASCN* fascn, int* matched)
+TC_TLV_result tc_twic_uuid_match(TC_bytes encoded, const TC_FASCN* fascn, int* matched)
 {
   if (!fascn || !matched ||
       !tc_internal_ranges_disjoint(encoded.data, encoded.length, matched, sizeof *matched) ||
@@ -63,7 +64,7 @@ TC_TLV_result TC_TWIC_uuid_match(TC_bytes encoded, const TC_FASCN* fascn, int* m
       fascn->credential > MAX_CREDENTIAL)
     return TC_TLV_INVALID;
   uint64_t number;
-  TC_TLV_result result = TC_TWIC_uuid_read(encoded, &number);
+  TC_TLV_result result = tc_twic_uuid_read(encoded, &number);
   if (result != TC_TLV_OK)
     return result;
   const uint64_t expected =
@@ -71,5 +72,15 @@ TC_TLV_result TC_TWIC_uuid_match(TC_bytes encoded, const TC_FASCN* fascn, int* m
       fascn->credential;
   *matched = number == expected;
   return TC_TLV_OK;
+}
+
+TC_TLV_result TC_TWIC_uuid_read(TC_bytes encoded, uint64_t* number)
+{
+  return tc_twic_uuid_read(encoded, number);
+}
+
+TC_TLV_result TC_TWIC_uuid_match(TC_bytes encoded, const TC_FASCN* fascn, int* matched)
+{
+  return tc_twic_uuid_match(encoded, fascn, matched);
 }
 #endif
