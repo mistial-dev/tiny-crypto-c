@@ -96,3 +96,17 @@ A stale revision or full slot arena leaves the current publication in place.
 Keep the reader and both workspaces alive while using the result. Drop the reader to release its
 snapshot. The store borrows the record arrays and DER for its lifetime and serializes access on
 one thread.
+
+### External records
+
+Select `x509-path-discover-source` to discover a path from a `CertificateSource`.
+Give the source separate indexed lookups for candidates and explicit trust anchors.
+For memory-mapped flash, return slices into a stable view of the selected version.
+For block storage, load the needed records into caller-owned memory before discovery.
+Keep that storage and the record ordering stable until the result is released.
+
+`discover_from_source` uses the same validation and search workspaces as the array API.
+Each lookup spends one work unit. Use `SourceBudget` to charge additional lookup work
+before performing it. A read failure or exhausted source budget stops discovery.
+Use `SourcePathError` to distinguish callback failures from path validation failures.
+Check revocation separately.

@@ -2,6 +2,7 @@
 """Exercise each format selector and check its native public symbols."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -233,6 +234,8 @@ def expected_symbols(family, selector):
     if family == "x509_path":
         if selector == "x509-path-discover":
             return COMMON | PATH_WORKSPACE | {"TC_X509_path_build", "TC_X509_store_array_source"}
+        if selector == "x509-path-discover-source":
+            return COMMON | PATH_WORKSPACE | {"TC_X509_path_build"}
         return COMMON | PATH_WORKSPACE | {"TC_X509_path_validate", "TC_X509_path_validate_with_anchor"}
     if family == "x509_store":
         return COMMON | {f"TC_X509_store_{name}" for name in (
@@ -313,7 +316,7 @@ def main():
                 family = "x509_ocsp_workflows"
             elif selector.startswith("x509-trust-anchor-"):
                 family = "x509_trust_anchor"
-            elif selector in {"x509-path-validate", "x509-path-discover"}:
+            elif selector in {"x509-path-validate", "x509-path-discover", "x509-path-discover-source"}:
                 family = "x509_path"
             elif selector == "x509-store-snapshot":
                 family = "x509_store"
@@ -354,7 +357,7 @@ def main():
                 "piv-get-data", "piv-object-bit-group", "piv-object-security", "twic-ccl-snapshot",
                 "piv-object-certificate-sm-signer-decode", "x509-signature-certificate",
                 "x509-ocsp-read", "x509-ocsp-request", "cms-signers-der", "cms-signers-ber",
-                "x509-path-discover", "x509-store-snapshot", "x509-crl-index",
+                "x509-path-discover", "x509-path-discover-source", "x509-store-snapshot", "x509-crl-index",
             }:
                 subprocess.run(
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
@@ -369,7 +372,7 @@ def main():
                 expected_digest = ({"tc_hash_core_digest"}
                                    if selector.endswith("-intermediate") else set())
                 assert_symbols(selector, symbols & {"tc_hash_core_digest"}, expected_digest)
-            if selector == "x509-path-discover":
+            if selector in {"x509-path-discover", "x509-path-discover-source"}:
                 unrelated = {"tc_snapshot_publish_commit", "tc_x509_path_validate_budget",
                              "tc_hash_update", "tc_x509_crl_source_layout",
                              "tc_pki_source_select_anchor", "tc_x509_ocsp_response_verify_path"}
@@ -587,21 +590,26 @@ def main():
                 "TC_EC_validate_public_key",
             })
 
-        if args.family in {None, "x509_store"}:
-            profile.write_text(
-                'schema = 1\nselect = ["x509-store-snapshot", "x509-path-discover", '
-                '"x509-trust-anchor-info", "x509-signature-native-message", '
-                '"rsa2048-pkcs1v15-verify-sha256", "sha256"]\n'
-            )
-            subprocess.run(
-                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "x509_path",
-                 "twic_fixture_uses_the_native_signature_provider", "--", "--include-ignored"],
-                cwd=ROOT, env={
-                    **os.environ,
-                    "TINY_CRYPTO_CONFIG": str(profile),
-                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
-                }, check=True,
-            )
+        for family, discovery in (
+            ("x509_store", ["x509-store-snapshot", "x509-path-discover"]),
+            ("x509_path", ["x509-path-discover-source"]),
+        ):
+            if args.family in {None, family}:
+                profile.write_text(
+                    "schema = 1\nselect = " + json.dumps(discovery + [
+                        "x509-trust-anchor-info", "x509-signature-native-message",
+                        "rsa2048-pkcs1v15-verify-sha256", "sha256",
+                    ]) + "\n"
+                )
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "x509_path",
+                     "twic_fixture_uses_the_native_signature_provider", "--", "--include-ignored"],
+                    cwd=ROOT, env={
+                        **os.environ,
+                        "TINY_CRYPTO_CONFIG": str(profile),
+                        "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                    }, check=True,
+                )
 
         if args.family in {None, "cms_signer_path"}:
             profile.write_text(

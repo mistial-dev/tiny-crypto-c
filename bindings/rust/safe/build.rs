@@ -205,7 +205,7 @@ fn main() {
     }
     let native_message = enabled("x509-signature-native-message");
     let native_digest = enabled("x509-signature-native-digest");
-    let path_discovery = enabled("x509-path-discover");
+    let path_discovery = enabled("x509-path-discover") || enabled("x509-path-discover-source");
     let path_validation = enabled("x509-path-validate") || path_discovery;
     let ocsp_verify = enabled("x509-ocsp-verify");
     let ocsp_derive = enabled("x509-ocsp-request-from-certificate-sha1")

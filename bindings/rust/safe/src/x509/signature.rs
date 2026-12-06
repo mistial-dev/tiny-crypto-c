@@ -207,6 +207,7 @@ unsafe fn lend_signed_der(
 
 #[cfg(any(
     tc_capability = "x509-path-discover",
+    tc_capability = "x509-path-discover-source",
     tc_capability = "x509-ocsp-verify",
     tc_piv_cvc_verify
 ))]
