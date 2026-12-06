@@ -207,7 +207,7 @@ TC_TEST(corpus_case)
   uint8_t purpose[OID_CAPACITY], policy[OID_CAPACITY];
   TC_bytes initial_policy;
   TC_X509_path_options options = path_options(&signatures, purpose, policy, &initial_policy);
-  TC_X509_search_report result;
+  TC_X509_search_report result = {0};
   size_t crl_count, anchor_count, work;
 
   munit_assert_not_null(target_path);
