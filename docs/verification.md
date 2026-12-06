@@ -70,30 +70,34 @@ checked-in `SHA256SUMS` manifests. See [Running the tests](testing.md) for local
 
 ## CI verification
 
-[CI](../.github/workflows/ci.yml) runs on pushes to `master`, tags matching `v*`, pull requests
-targeting `master`, and manual dispatch. Start a [full corpus run](../.github/workflows/full-tests.yml)
-manually when you need the extended test configurations.
+The [CI workflow](../.github/workflows/ci.yml) runs fast checks on pushes and pull requests
+targeting `master`. To test a release candidate before tagging it, open **Actions → CI →
+Run workflow**, select the candidate branch, and enable `pre_release`. Pushing a `v*` tag
+also runs the pre-release checks.
 
-### Push and pull-request CI (`ci.yml`)
+### Push and pull-request checks
 
-| Job         | Environment and toolchains                                                          | Checks executed                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format`    | `ubuntu-latest`, Python 3.12, `pre-commit` 4.6.2                                    | `clang-format`, `mdformat`, trailing whitespace, EOF newlines, YAML syntax, and merge-conflict markers on files covered by the hooks                                                                                                                                                                                                                                                                                                  |
-| `host`      | `ubuntu-latest` (GCC, Clang), `macos-latest` (Apple Clang), `windows-latest` (MSVC) | Release build with `-DCMAKE_COMPILE_WARNING_AS_ERROR=ON`, full default CTest suite, and OpenSSL 3 cross-checks on Linux                                                                                                                                                                                                                                                                                                               |
-| `ffi`       | `ubuntu-latest`, `macos-latest`, `windows-latest`                                   | Python, Rust and .NET 8 smoke tests against the same installed shared library, with and without SHA-256 and ECDSA verification                                                                                                                                                                                                                                                                                                        |
-| `extended`  | `ubuntu-latest` (GCC and Clang, `CTEST_PARALLEL_LEVEL=4`)                           | Unicode 3.2/RFC 3454/4518 reference checks; AVR C++ header and 32-bit work-budget compile gates (`gcc-avr` + `qemu-system-avr`); ASan + UBSan + null-guard suite with OpenSSL 3 (`make test-sanitize`) and sanitizer benchmark linkage; Clang MemorySanitizer (`make test-msan`); feature-gating builds (`SHA-1/DES`, `SHA-384-only` under `-Werror`, shipped `KDF`); PlatformIO CI builds for `uno`, `esp32dev`, and `nucleo_f401re` |
-| `esp32p4`   | `espressif/idf:v5.5.1` container                                                    | Full `idf.py build size-components` for `examples/esp32-p4` across `piv`, `twic`, `piv` signed-RSA, and `piv` signed-ECDSA configurations                                                                                                                                                                                                                                                                                             |
-| `resources` | `ubuntu-latest`, pinned `avr-gcc` 16.1.0, ARM GCC 12.3, pinned Pico SDK, PlatformIO | `test_benchmark_report.py`, `test_measure_avr_resources.py`, `stage_embedded_package.py` + `pio pkg pack` + `test_package_boundaries.py`, `make benchmark-report-check` (Arduino Uno and RP2350), and `measure_avr_resources.py --check tests/budgets/avr.json` enforcing AVR flash and stack ceilings                                                                                                                                |
-| `parser`    | `ubuntu-latest`, Clang with `TINY_CRYPTO_BUILD_FUZZERS=ON`                          | Mbed TLS `test_suite_asn1parse.data` length tests, X.509/PIV/EAC schema tests, regression replay (`^test_fuzz_`), and 60-second seeded libFuzzer runs for `fuzz_tlv`, `fuzz_pki`, `fuzz_piv_apdu`, `fuzz_gzip`, `fuzz_ocsp`, and `fuzz_twic`                                                                                                                                                                                          |
+- Build C and C++ on Linux with GCC and Clang, on macOS with Apple Clang, and on Windows
+  with MSVC. Run CTest with warnings treated as errors in the build and with the
+  `extended` label excluded from the test run.
+- Test the installed FFI with Python, Rust and .NET on all three host platforms. Run
+  Rust unit tests, rustdoc, lint and package checks, and representative feature-selection
+  tests on Rust 1.85.
+- Build the ESP32-P4 examples and check the linked AES-128 encrypt-only probes for the
+  RP2040 and RP2350 Arm. Replay parser regression fixtures and check repository formatting.
 
-### Full corpus workflow (`full-tests.yml`)
+### Pre-release checks
 
-The manually dispatched `full` job runs on `ubuntu-latest` across five configurations with
-`TINY_CRYPTO_TEST_FULL=ON` and all `extended` CTest targets enabled:
+- Run the [full native suites](../.github/workflows/full-tests.yml), including CAVP,
+  Wycheproof, extended CTest cases, and the sanitizer configurations. The C host jobs
+  also run extended tests on macOS and Windows.
+- Replay the Rust vector corpus on Linux, macOS and Windows. Test the complete native
+  selector matrix, including isolated RSA operation and hash pairs. Link and inspect
+  the additional Arm and Hazard3 probes.
+- Run the Unicode and AVR checks, PlatformIO examples, embedded resource budgets,
+  and seeded parser fuzz campaigns.
 
-- GCC and Clang Release (`make test-full` with OpenSSL 3 cross-checks).
-- GCC and Clang ASan + UBSan + null-guard (`make test-sanitize-full` with OpenSSL 3 cross-checks).
-- Clang MemorySanitizer (`make test-msan-full`).
+See [Running the tests](testing.md) for the local commands.
 
 ### Repository invariant tests
 

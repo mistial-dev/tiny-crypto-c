@@ -9,9 +9,17 @@ on:
   pull_request:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      pre_release:
+        description: Run the full pre-release test suite
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+env:
+  TC_PRE_RELEASE: ${{ (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)) && 'true' || 'false' }}
 
 jobs:
   format:
@@ -78,7 +86,15 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --parallel 4
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: ctest --test-dir build -C Release --output-on-failure --label-exclude '^extended$'
+      - name: Run extended host tests
+        if: env.TC_PRE_RELEASE == 'true' && runner.os != 'Linux'
+        run: ctest --test-dir build -C Release --output-on-failure --label-regex '^extended$'
+
+  full-native:
+    name: Full native tests
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
+    uses: ./.github/workflows/full-tests.yml
 
   ffi:
     name: FFI ${{ matrix.os }}
@@ -155,13 +171,13 @@ jobs:
           cargo +stable fmt --all --check
           cargo +stable test --locked --workspace --all-features
           cargo +stable doc --locked -p tiny-crypto-rust --all-features --no-deps
-      - name: Run native known-answer corpora through Rust
+      - name: Run the full Rust vector replay
+        if: env.TC_PRE_RELEASE == 'true'
         shell: bash
+        env:
+          TINY_CRYPTO_VECTOR_ROOT: ${{ github.workspace }}/tests/vectors
         run: |
-          export TINY_CRYPTO_VECTOR_ROOT="$GITHUB_WORKSPACE/tests/vectors"
-          cargo +stable test --locked -p tiny-crypto-rust --features full \
-            --test native_vectors --test drbg_vectors --test kdf_vectors --test hkdf_vectors \
-            --test ec_vectors --test rsa_cavp --test cmac_vectors --test des_vectors -- --ignored
+          cargo +stable test --locked -p tiny-crypto-rust --all-features --tests -- --ignored
       - name: Lint the Rust workspace
         if: runner.os == 'Linux'
         run: |
@@ -184,11 +200,18 @@ jobs:
           rustup toolchain install 1.85.0 --profile minimal
           rustup target add --toolchain 1.85.0 thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf
           rustup target add --toolchain 1.85.0 riscv32imac-unknown-none-elf
-      - name: Test the host configurations
+      - name: Test representative host configurations
         run: |
           python3 tools/sync_rust_features.py --check
-          cargo +1.85.0 test --locked --workspace --all-features
           cargo +1.85.0 test --locked -p tiny-crypto-rust --no-default-features
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-block-encrypt --test known_answers
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-gcm-seal,aes256-gcm-open --test known_answers
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-cmac-generate,aes256-cmac-verify --doc
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-public,rsa3072-keygen --test rsa_public
+      - name: Test the exhaustive host selection matrix
+        if: env.TC_PRE_RELEASE == 'true'
+        run: |
+          cargo +1.85.0 test --locked --workspace --all-features
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features gzip-decode --test gzip
           apdu_profile="$RUNNER_TEMP/tiny-crypto-apdu.toml"
           for mode in command response status channel; do
@@ -342,6 +365,7 @@ jobs:
               target/"$target"/release/build/tiny-crypto-c-sys-*/out/lib/libtiny-crypto-c.a
           done
       - name: Link and inspect the mixed GCM RP Arm probes
+        if: env.TC_PRE_RELEASE == 'true'
         run: |
           linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
           for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf; do
@@ -351,6 +375,7 @@ jobs:
             python3 tests/rust/check_probe_link.py --profile gcm-mixed "target/$target/release/examples/gcm-mixed-link"
           done
       - name: Link and inspect HMAC-SHA256 KBKDF counter-only Arm probes
+        if: env.TC_PRE_RELEASE == 'true'
         run: |
           linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
           for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
@@ -360,6 +385,7 @@ jobs:
             python3 tests/rust/check_probe_link.py --profile kbkdf-counter "target/$target/release/examples/kbkdf-counter-link"
           done
       - name: Link and inspect DRBG and RSA Arm probes
+        if: env.TC_PRE_RELEASE == 'true'
         run: |
           linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
           for probe in hmac-drbg ctr-drbg rsa-public rsa-v15 rsa-pss rsa-v15-prepared rsa-private; do
@@ -381,6 +407,7 @@ jobs:
             done
           done
       - name: Cross-compile RSA and format readers for Arm
+        if: env.TC_PRE_RELEASE == 'true'
         run: |
           format_profile="$GITHUB_WORKSPACE/tests/rust/embedded-formats.toml"
           for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
@@ -394,6 +421,7 @@ jobs:
             TINY_CRYPTO_CONFIG="$format_profile" cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target"
           done
       - name: Link and inspect the RP2350 Hazard3 probe
+        if: env.TC_PRE_RELEASE == 'true'
         run: |
           tools="$RUNNER_TEMP/pico-riscv"
           mkdir -p "$tools"
@@ -458,6 +486,7 @@ jobs:
 
   rust-rsa-selectors:
     name: Rust RSA selectors (${{ matrix.scheme }}, RSA-${{ matrix.width }})
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -523,6 +552,7 @@ jobs:
 
   extended:
     name: Extended ${{ matrix.compiler }}
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -591,6 +621,7 @@ jobs:
 
   resources:
     name: Embedded resource reports
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -673,6 +704,7 @@ jobs:
       - name: Replay fuzz regression corpora
         run: ctest --test-dir build-parser -R '^test_fuzz_' --output-on-failure
       - name: Seed fuzz corpora
+        if: env.TC_PRE_RELEASE == 'true'
         run: |
           # Start each harness from its regression corpus plus small fixtures.
           seed() {
@@ -692,14 +724,20 @@ jobs:
           seed ocsp '*/x509/ocsp/*.der'
           seed twic '*/twic/synthetic/*/tpk.bin'
       - name: Fuzz TLV
+        if: env.TC_PRE_RELEASE == 'true'
         run: build-parser/fuzz_tlv "$RUNNER_TEMP/corpus/tlv" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
       - name: Fuzz certificates, trust anchors and PIV objects
+        if: env.TC_PRE_RELEASE == 'true'
         run: build-parser/fuzz_pki "$RUNNER_TEMP/corpus/pki" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
       - name: Fuzz PIV card answers
+        if: env.TC_PRE_RELEASE == 'true'
         run: build-parser/fuzz_piv_apdu "$RUNNER_TEMP/corpus/piv_apdu" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
       - name: Fuzz certificate decompression
+        if: env.TC_PRE_RELEASE == 'true'
         run: build-parser/fuzz_gzip "$RUNNER_TEMP/corpus/gzip" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
       - name: Fuzz OCSP responses and requests
+        if: env.TC_PRE_RELEASE == 'true'
         run: build-parser/fuzz_ocsp "$RUNNER_TEMP/corpus/ocsp" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"
       - name: Fuzz TWIC CCL, AAMVA and privacy key inputs
+        if: env.TC_PRE_RELEASE == 'true'
         run: build-parser/fuzz_twic "$RUNNER_TEMP/corpus/twic" -max_total_time=60 -max_len=40960 -timeout=2 -verbosity=0 -artifact_prefix="$RUNNER_TEMP/"

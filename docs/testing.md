@@ -10,7 +10,7 @@ and configuration checks. The test fixtures are already in the source tree.
 ```sh
 cmake -S . -B build -DTINY_CRYPTO_BUILD_TESTS=ON
 cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+ctest --test-dir build --output-on-failure --label-exclude '^extended$'
 ```
 
 Use `ctest --test-dir build --show-only` to list the configured tests. Build the executable before
@@ -19,8 +19,18 @@ the failures.
 
 ## Make targets
 
-Slow vector, oracle and packaging tests carry the `extended` CTest label. Run them after major work
-and before a release.
+Slow vector, oracle and packaging tests carry the `extended` CTest label. Run the native and
+Rust suites from a checkout before a release:
+
+```sh
+make test-full
+TINY_CRYPTO_VECTOR_ROOT="$PWD/tests/vectors" \
+  cargo +stable test --locked --workspace --all-features -- --include-ignored
+```
+
+GitHub runs the pre-release checks when you select `pre_release` under **Actions → CI → Run
+workflow**, or push a tag that matches `v*`. See the [CI checks](verification.md#ci-verification)
+for the full matrix.
 
 | Target                                  | Runs                                                                         |
 | --------------------------------------- | ---------------------------------------------------------------------------- |

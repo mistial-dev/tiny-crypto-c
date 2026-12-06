@@ -652,6 +652,22 @@ cargo +1.85.0 doc --locked -p tiny-crypto-rust --all-features --no-deps
 The mixed CMAC test exercises AES-128 generation and AES-256 verification.
 Its compile-fail doctest checks that the AES-128 verification method is absent.
 
+### Replay the full vector corpus
+
+Routine CI checks Rust-specific behavior such as feature selection, borrowing,
+buffer bounds, streaming, and errors. Small known-answer tests also check that
+the wrapper passes inputs and results across the C boundary correctly. To run
+the workspace tests and the optional corpus replay from a full checkout:
+
+```sh
+TINY_CRYPTO_VECTOR_ROOT="$PWD/tests/vectors" \
+  cargo +stable test --locked --workspace --all-features -- --include-ignored
+```
+
+Use `--ignored` in place of `--include-ignored` to run only the optional tests.
+On GitHub, open **Actions → CI → Run workflow** and enable `pre_release` to
+replay the corpus on Linux, macOS, and Windows as part of the full suite.
+
 ## RP2040 and RP2350 link probes
 
 Install the corresponding Rust target, Arm GNU Toolchain, CMake, and libclang. From the
