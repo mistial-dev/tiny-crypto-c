@@ -14,6 +14,7 @@
 #include <tiny_crypto/piv_cms.h>
 
 #if TC_ENABLE_CREDENTIAL
+#include "pki_internal.h"
 #include "x509_time_internal.h"
 #include "internal.h"
 #include "pki_budget_internal.h"
@@ -105,7 +106,7 @@ TC_TLV_result tc_credential_signer_read(TC_bytes certificate, const TC_TLV_limit
   TC_X509_workspace parser = {storage->frames, storage->oids, storage->oid_capacity};
   if (tc_pki_work_charge(work, certificate.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  return TC_X509_read(certificate, limits, &parser, out);
+  return tc_x509_read(certificate, limits, &parser, out);
 }
 
 TC_TLV_result tc_credential_signer_policy(const TC_X509_certificate* signer,

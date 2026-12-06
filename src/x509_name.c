@@ -169,7 +169,7 @@ TC_TLV_result tc_x509_name_validate(TC_bytes input, const TC_TLV_limits* limits,
   if (result != TC_TLV_OK)
     return result;
   check = *reader;
-  while ((result = TC_X509_rdn_next(&check, &rdn)) == TC_TLV_OK) {
+  while ((result = tc_x509_rdn_next(&check, &rdn)) == TC_TLV_OK) {
   }
   return result == TC_TLV_END ? TC_TLV_OK : result;
 }
@@ -193,7 +193,7 @@ TC_TLV_result tc_x509_name_next_attribute(TC_TLV_reader* reader, size_t* work,
     return result;
   if (tc_pki_work_charge(work, element.encoded.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  return TC_X509_attribute_next(reader, attribute);
+  return tc_x509_attribute_next(reader, attribute);
 }
 
 static int matching_rule(TC_bytes oid)
@@ -444,7 +444,7 @@ static TC_TLV_result next_rdn(TC_TLV_reader* reader, const tc_pki_tree_workspace
   TC_TLV_element element;
   TC_TLV_result result;
   if (!tree)
-    return TC_X509_rdn_next(reader, out);
+    return tc_x509_rdn_next(reader, out);
   result = tc_pki_tree_next(reader, tree, &element);
   if (result != TC_TLV_OK)
     return result;

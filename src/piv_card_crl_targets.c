@@ -6,6 +6,7 @@
  * 5.3.3). */
 #include <tiny_crypto/piv_card_check.h>
 #if TC_ENABLE_PIV_CARD_CHECK
+#include "pki_internal.h"
 #include "internal.h"
 #include "piv_card_check_internal.h"
 #include "twic_card_check_internal.h"
@@ -60,7 +61,7 @@ static void certificate_add(target_list* list, TC_bytes encoded)
   if (list->result != TC_PIV_OK || !charge(list, encoded.length))
     return;
   TC_X509_certificate certificate;
-  if (!read_ok(list, TC_X509_read(encoded, list->limits, &list->workspace->parsing, &certificate)))
+  if (!read_ok(list, tc_x509_read(encoded, list->limits, &list->workspace->parsing, &certificate)))
     return;
   const TC_X509_crl_target target = {certificate.serial, certificate.issuer};
   for (size_t i = 0; i < list->count; ++i)

@@ -40,10 +40,10 @@ static TC_TLV_result encoded_name(TC_bytes name, const TC_TLV_limits* limits)
   TC_TLV_result result = TC_X509_name_init(&reader, name, limits);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_X509_rdn_next(&reader, &rdn);
+  result = tc_x509_rdn_next(&reader, &rdn);
   if (result != TC_TLV_OK)
     return result == TC_TLV_END ? TC_TLV_INVALID : result;
-  while ((result = TC_X509_rdn_next(&reader, &rdn)) == TC_TLV_OK) {
+  while ((result = tc_x509_rdn_next(&reader, &rdn)) == TC_TLV_OK) {
   }
   return result == TC_TLV_END ? TC_TLV_OK : result;
 }

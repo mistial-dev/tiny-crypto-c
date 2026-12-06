@@ -168,6 +168,20 @@ TC_TLV_result tc_x509_pss_parameters(TC_bytes encoded);
 /* Parse a DER Certificate whose outer element has the given tag: 0x30, or a
  * context tag for an IMPLICIT Certificate. Rules and output match
  * TC_X509_read. */
+TC_TLV_result tc_x509_read(TC_bytes encoded, const TC_TLV_limits* limits,
+                           const TC_X509_workspace* workspace, TC_X509_certificate* out);
+TC_TLV_result tc_x509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribute* out);
+TC_TLV_result tc_x509_rdn_next(TC_TLV_reader* reader, TC_bytes* out);
+TC_TLV_result tc_x509_general_names_contents_init(TC_X509_general_names_reader* reader,
+                                                  TC_bytes contents, const TC_TLV_limits* limits,
+                                                  TC_TLV_frames frames);
+TC_TLV_result tc_x509_general_name_next(TC_X509_general_names_reader* reader,
+                                        TC_X509_general_name* out);
+TC_TLV_result tc_x509_extension_next(TC_TLV_reader* reader, TC_X509_extension* out);
+TC_TLV_result tc_x509_basic_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
+                                             TC_X509_basic_constraints* out);
+TC_TLV_result tc_x509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits, uint16_t* out);
+
 TC_TLV_result tc_x509_certificate_read(TC_bytes encoded, unsigned tag, const TC_TLV_limits* limits,
                                        const TC_X509_workspace* workspace,
                                        TC_X509_certificate* out);

@@ -5,6 +5,7 @@
  * resolution order, and TC_X509_path_check_revocation. */
 #include <tiny_crypto/x509.h>
 #if TC_ENABLE_X509_REVOCATION
+#include "pki_internal.h"
 #include "x509_time_internal.h"
 #include "x509_revocation_internal.h"
 #include "pki_storage_internal.h"
@@ -66,7 +67,7 @@ TC_TLV_result tc_x509_crl_dependency_read(const tc_x509_crl_dependencies* depend
   TC_TLV_result result = tc_pki_work_charge(workspace->tree->work, encoded.length);
   if (result != TC_TLV_OK)
     return result;
-  return TC_X509_read(encoded, &dependencies->options->parsing, &parser, out);
+  return tc_x509_read(encoded, &dependencies->options->parsing, &parser, out);
 }
 
 TC_TLV_result tc_x509_crl_dependency_add(tc_x509_crl_dependencies* dependencies,
@@ -433,7 +434,7 @@ static TC_TLV_result x509_ocsp_issuer(const x509_crl_path_context* path, size_t 
   const TC_bytes encoded = ocsp->chain[index - 1];
   TC_TLV_result result = tc_pki_work_charge(work, encoded.length);
   if (result == TC_TLV_OK)
-    result = TC_X509_read(encoded, &ocsp->options->signer_policy->parsing, &parser, &certificate);
+    result = tc_x509_read(encoded, &ocsp->options->signer_policy->parsing, &parser, &certificate);
   if (result == TC_TLV_OK)
     *issuer = (TC_X509_trust_anchor){certificate.subject, certificate.public_key};
   return result;

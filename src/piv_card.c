@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/piv_card.h>
+#include "pki_internal.h"
 #include "credential_identifier_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_PIV_OBJECTS
@@ -128,7 +129,7 @@ TC_TLV_result tc_piv_identifiers_read(TC_bytes encoded, const tc_piv_identifier_
     for (unsigned scan = 0; scan < 2; ++scan)
       if (tc_pki_work_charge(work, element.encoded.length) != TC_TLV_OK)
         return TC_TLV_LIMIT;
-    result = TC_X509_general_name_next(&names, &name);
+    result = tc_x509_general_name_next(&names, &name);
     if (result != TC_TLV_OK)
       return result;
     if (name.type == GENERAL_NAME_OTHER) {

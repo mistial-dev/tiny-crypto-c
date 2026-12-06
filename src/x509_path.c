@@ -36,7 +36,7 @@ TC_TLV_result tc_x509_path_certificate(const tc_x509_path_input* input, size_t i
   encoded = input->encoded[index];
   if (tc_pki_work_charge(work, encoded.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  result = TC_X509_read(encoded, input->limits, input->parser, &input->cache[index]);
+  result = tc_x509_read(encoded, input->limits, input->parser, &input->cache[index]);
   if (result != TC_TLV_OK)
     return result;
   *certificate = &input->cache[index];
@@ -562,7 +562,7 @@ static TC_TLV_result anchor_control_applied(const TC_X509_store_anchor* anchor, 
     return TC_TLV_OK;
   case TC_PKI_EXT_BASIC_CONSTRAINTS: {
     TC_X509_basic_constraints basic;
-    result = TC_X509_basic_constraints_read(value, limits, &basic);
+    result = tc_x509_basic_constraints_read(value, limits, &basic);
     if (result != TC_TLV_OK)
       return result;
     if (basic.has_path_length &&

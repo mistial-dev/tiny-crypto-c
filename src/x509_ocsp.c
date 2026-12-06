@@ -573,7 +573,7 @@ static TC_TLV_result try_candidate(TC_bytes encoded, const ocsp_response* respon
   TC_X509_certificate signer;
   TC_X509_public_key key;
   int matches = 0, nocheck = 0;
-  TC_TLV_result status = TC_X509_read(encoded, request->parsing, &parser, &signer);
+  TC_TLV_result status = tc_x509_read(encoded, request->parsing, &parser, &signer);
   if (status == TC_TLV_OK)
     status = responder_matches(response, signer.subject, signer.public_key.key, request, workspace,
                                work, &matches);
@@ -664,7 +664,7 @@ static TC_TLV_result verify_response(const TC_X509_ocsp_verify_request* request,
     return status;
   TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
   TC_X509_certificate certificate;
-  status = TC_X509_read(request->certificate, request->parsing, &parser, &certificate);
+  status = tc_x509_read(request->certificate, request->parsing, &parser, &certificate);
   if (status != TC_TLV_OK)
     return status;
   int matches;
@@ -859,7 +859,7 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
     return TC_TLV_UNSUPPORTED;
   TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
   TC_X509_certificate target;
-  TC_TLV_result status = TC_X509_read(certificate, parsing, &parser, &target);
+  TC_TLV_result status = tc_x509_read(certificate, parsing, &parser, &target);
   if (status != TC_TLV_OK)
     return status;
   int matched;

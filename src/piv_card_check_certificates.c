@@ -6,6 +6,7 @@
  * retained certificates. */
 #include <tiny_crypto/piv_card_check.h>
 #if TC_ENABLE_PIV_CARD_CHECK
+#include "pki_internal.h"
 #include "internal.h"
 #include "piv_card_check_internal.h"
 #include "piv_identifiers_internal.h"
@@ -69,13 +70,13 @@ static TC_TLV_result card_authentication_purpose(TC_bytes encoded, TC_PIV_card_p
     *work -= encoded.length * 2;
     TC_X509_workspace parser = {storage->frames, storage->oids, storage->oid_capacity};
     TC_X509_certificate certificate;
-    TC_TLV_result status = TC_X509_read(encoded, &options->parsing, &parser, &certificate);
+    TC_TLV_result status = tc_x509_read(encoded, &options->parsing, &parser, &certificate);
     TC_TLV_reader extensions = {0};
     if (status == TC_TLV_OK)
       status = TC_X509_extensions_init(&extensions, certificate.extensions, &options->parsing);
     TC_X509_extension extension;
     while (status == TC_TLV_OK &&
-           (status = TC_X509_extension_next(&extensions, &extension)) == TC_TLV_OK) {
+           (status = tc_x509_extension_next(&extensions, &extension)) == TC_TLV_OK) {
       if (!oid_equal(extension.oid, eku_oid, sizeof eku_oid))
         continue;
       size_t count = 0;
@@ -158,7 +159,7 @@ static TC_TLV_result san_identifiers(const TC_X509_certificate* certificate,
   TC_X509_extension extension;
   int found = 0;
   while (status == TC_TLV_OK &&
-         (status = TC_X509_extension_next(&extensions, &extension)) == TC_TLV_OK) {
+         (status = tc_x509_extension_next(&extensions, &extension)) == TC_TLV_OK) {
     if (!oid_equal(extension.oid, san_oid, sizeof san_oid))
       continue;
     if (found)

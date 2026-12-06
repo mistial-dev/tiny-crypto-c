@@ -67,7 +67,7 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
   result = TC_X509_extensions_init(&reader, encoded, limits);
   if (result != TC_TLV_OK)
     return result;
-  while ((result = TC_X509_extension_next(&reader, &extension)) == TC_TLV_OK) {
+  while ((result = tc_x509_extension_next(&reader, &extension)) == TC_TLV_OK) {
     if (count == workspace->extension_capacity)
       return TC_TLV_LIMIT;
     workspace->extension_oids[count++] = extension.oid;
@@ -121,7 +121,7 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
     }
     case TC_PKI_EXT_BASIC_CONSTRAINTS: {
       TC_X509_basic_constraints basic;
-      result = TC_X509_basic_constraints_read(extension.value, limits, &basic);
+      result = tc_x509_basic_constraints_read(extension.value, limits, &basic);
       if (result != TC_TLV_OK)
         return result;
       if (basic.has_path_length) {
@@ -137,7 +137,7 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
       break;
     case TC_PKI_EXT_KEY_USAGE: {
       uint16_t usage;
-      result = TC_X509_key_usage_read(extension.value, limits, &usage);
+      result = tc_x509_key_usage_read(extension.value, limits, &usage);
       if (result != TC_TLV_OK)
         return result;
       if (!(usage & TC_KEY_USAGE_CERT_SIGN))

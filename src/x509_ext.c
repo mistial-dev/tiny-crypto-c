@@ -180,7 +180,7 @@ TC_TLV_result TC_X509_policy_mapping_next(TC_TLV_reader* reader, TC_X509_policy_
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_extension_next(TC_TLV_reader* reader, TC_X509_extension* out)
+TC_TLV_result tc_x509_extension_next(TC_TLV_reader* reader, TC_X509_extension* out)
 {
   TC_TLV_reader next, fields;
   TC_TLV_element element;
@@ -216,6 +216,11 @@ TC_TLV_result TC_X509_extension_next(TC_TLV_reader* reader, TC_X509_extension* o
   *reader = next;
   *out = extension;
   return TC_TLV_OK;
+}
+
+TC_TLV_result TC_X509_extension_next(TC_TLV_reader* reader, TC_X509_extension* out)
+{
+  return tc_x509_extension_next(reader, out);
 }
 
 TC_TLV_result TC_X509_policies_init(TC_X509_policy_reader* reader, TC_bytes value,
@@ -338,7 +343,7 @@ TC_TLV_result TC_X509_policy_qualifier_next(TC_TLV_reader* reader, TC_X509_polic
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_basic_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
+TC_TLV_result tc_x509_basic_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                              TC_X509_basic_constraints* out)
 {
   TC_X509_basic_constraints constraints = {0, 0, 0};
@@ -373,7 +378,13 @@ TC_TLV_result TC_X509_basic_constraints_read(TC_bytes value, const TC_TLV_limits
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits, uint16_t* out)
+TC_TLV_result TC_X509_basic_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
+                                             TC_X509_basic_constraints* out)
+{
+  return tc_x509_basic_constraints_read(value, limits, out);
+}
+
+TC_TLV_result tc_x509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits, uint16_t* out)
 {
   enum { KEY_USAGE_BITS = 9 };
   TC_TLV_element element;
@@ -398,6 +409,11 @@ TC_TLV_result TC_X509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits
   if (!bits.length)
     return TC_TLV_INVALID;
   return tc_pki_named_bits(bits, unused, KEY_USAGE_BITS, out);
+}
+
+TC_TLV_result TC_X509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits, uint16_t* out)
+{
+  return tc_x509_key_usage_read(value, limits, out);
 }
 
 TC_TLV_result TC_X509_extended_key_usage_read(TC_bytes value, const TC_TLV_limits* limits,

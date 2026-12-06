@@ -134,7 +134,7 @@ TC_TLV_result TC_X509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribute* out)
+TC_TLV_result tc_x509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribute* out)
 {
   TC_TLV_reader next, fields;
   TC_TLV_limits bounds;
@@ -178,6 +178,11 @@ TC_TLV_result TC_X509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribu
   return TC_TLV_OK;
 }
 
+TC_TLV_result TC_X509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribute* out)
+{
+  return tc_x509_attribute_next(reader, out);
+}
+
 TC_TLV_result tc_x509_rdn_contents(TC_TLV_reader* attributes)
 {
   TC_bytes previous = {NULL, 0};
@@ -187,7 +192,7 @@ TC_TLV_result tc_x509_rdn_contents(TC_TLV_reader* attributes)
     return TC_TLV_ARGUMENT;
   if (tc_pki_end(attributes))
     return TC_TLV_INVALID;
-  while ((result = TC_X509_attribute_next(attributes, &attribute)) == TC_TLV_OK) {
+  while ((result = tc_x509_attribute_next(attributes, &attribute)) == TC_TLV_OK) {
     if (previous.data && tc_pki_compare(previous, attribute.encoded) > 0)
       return TC_TLV_INVALID;
     previous = attribute.encoded;
@@ -195,7 +200,7 @@ TC_TLV_result tc_x509_rdn_contents(TC_TLV_reader* attributes)
   return result == TC_TLV_END ? TC_TLV_OK : result;
 }
 
-TC_TLV_result TC_X509_rdn_next(TC_TLV_reader* reader, TC_bytes* out)
+TC_TLV_result tc_x509_rdn_next(TC_TLV_reader* reader, TC_bytes* out)
 {
   TC_TLV_reader next, attributes;
   TC_TLV_limits bounds;
@@ -230,6 +235,11 @@ TC_TLV_result TC_X509_rdn_next(TC_TLV_reader* reader, TC_bytes* out)
   return TC_TLV_OK;
 }
 
+TC_TLV_result TC_X509_rdn_next(TC_TLV_reader* reader, TC_bytes* out)
+{
+  return tc_x509_rdn_next(reader, out);
+}
+
 static TC_TLV_result name(TC_bytes contents, int allow_empty)
 {
   TC_TLV_reader sequence;
@@ -237,7 +247,7 @@ static TC_TLV_result name(TC_bytes contents, int allow_empty)
   TC_TLV_result result;
   if ((!allow_empty && !contents.length) || open(contents, &sequence) != TC_TLV_OK)
     return TC_TLV_INVALID;
-  while ((result = TC_X509_rdn_next(&sequence, &rdn)) == TC_TLV_OK) {
+  while ((result = tc_x509_rdn_next(&sequence, &rdn)) == TC_TLV_OK) {
   }
   if (result != TC_TLV_END)
     return result;
@@ -387,7 +397,7 @@ TC_TLV_result TC_X509_general_names_init(TC_X509_general_names_reader* reader, T
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_general_names_contents_init(TC_X509_general_names_reader* reader,
+TC_TLV_result tc_x509_general_names_contents_init(TC_X509_general_names_reader* reader,
                                                   TC_bytes contents, const TC_TLV_limits* limits,
                                                   TC_TLV_frames frames)
 {
@@ -402,7 +412,14 @@ TC_TLV_result TC_X509_general_names_contents_init(TC_X509_general_names_reader* 
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_general_name_next(TC_X509_general_names_reader* reader,
+TC_TLV_result TC_X509_general_names_contents_init(TC_X509_general_names_reader* reader,
+                                                  TC_bytes contents, const TC_TLV_limits* limits,
+                                                  TC_TLV_frames frames)
+{
+  return tc_x509_general_names_contents_init(reader, contents, limits, frames);
+}
+
+TC_TLV_result tc_x509_general_name_next(TC_X509_general_names_reader* reader,
                                         TC_X509_general_name* out)
 {
   TC_TLV_reader next;
@@ -422,6 +439,12 @@ TC_TLV_result TC_X509_general_name_next(TC_X509_general_names_reader* reader,
   out->value = element.value;
   reader->reader = next;
   return TC_TLV_OK;
+}
+
+TC_TLV_result TC_X509_general_name_next(TC_X509_general_names_reader* reader,
+                                        TC_X509_general_name* out)
+{
+  return tc_x509_general_name_next(reader, out);
 }
 
 TC_TLV_result TC_X509_general_subtrees_init(TC_X509_general_subtrees_reader* reader,
@@ -502,7 +525,7 @@ static TC_TLV_result extensions(TC_bytes encoded, const TC_X509_workspace* works
     TC_TLV_element embedded;
     if (count == workspace->extension_capacity)
       return TC_TLV_LIMIT;
-    result = TC_X509_extension_next(&reader, &extension);
+    result = tc_x509_extension_next(&reader, &extension);
     if (result != TC_TLV_OK)
       return result;
     result = tc_tlv_read_definite(extension.value, TC_TLV_DER, budget, &embedded);
@@ -520,12 +543,12 @@ static TC_TLV_result extensions(TC_bytes encoded, const TC_X509_workspace* works
       const unsigned id = tc_pki_extension_id(&extension);
       if (id == TC_PKI_EXT_BASIC_CONSTRAINTS) {
         TC_X509_basic_constraints constraints;
-        result = TC_X509_basic_constraints_read(extension.value, &unlimited, &constraints);
+        result = tc_x509_basic_constraints_read(extension.value, &unlimited, &constraints);
         if (result != TC_TLV_OK)
           return result;
       } else if (id == TC_PKI_EXT_KEY_USAGE) {
         uint16_t usage;
-        result = TC_X509_key_usage_read(extension.value, &unlimited, &usage);
+        result = tc_x509_key_usage_read(extension.value, &unlimited, &usage);
         if (result != TC_TLV_OK)
           return result;
       } else if (id == TC_PKI_EXT_SUBJECT_ALT_NAME || id == TC_PKI_EXT_ISSUER_ALT_NAME) {
@@ -737,10 +760,16 @@ TC_TLV_result tc_x509_certificate_read(TC_bytes encoded, unsigned tag, const TC_
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_read(TC_bytes encoded, const TC_TLV_limits* limits,
+TC_TLV_result tc_x509_read(TC_bytes encoded, const TC_TLV_limits* limits,
                            const TC_X509_workspace* workspace, TC_X509_certificate* out)
 {
   return tc_x509_certificate_read(encoded, 0x30, limits, workspace, out);
+}
+
+TC_TLV_result TC_X509_read(TC_bytes encoded, const TC_TLV_limits* limits,
+                           const TC_X509_workspace* workspace, TC_X509_certificate* out)
+{
+  return tc_x509_read(encoded, limits, workspace, out);
 }
 
 static TC_X509_signature_result signature_callback_result(TC_X509_signature_result result,

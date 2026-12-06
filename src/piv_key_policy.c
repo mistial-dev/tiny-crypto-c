@@ -5,6 +5,7 @@
  * twic_key_policy.c holds the TWIC profile rules. */
 #include <tiny_crypto/piv_key_proof.h>
 #if TC_ENABLE_PIV_KEY_PROOF
+#include "pki_internal.h"
 #include "x509_time_internal.h"
 #include "internal.h"
 #include "piv_key_proof_internal.h"
@@ -52,9 +53,9 @@ static TC_TLV_result key_usage(const TC_X509_certificate* certificate, uint16_t*
   TC_X509_extension extension;
   TC_TLV_result result = TC_X509_extensions_init(&reader, certificate->extensions, &limits);
   *usage = 0;
-  while (result == TC_TLV_OK && (result = TC_X509_extension_next(&reader, &extension)) == TC_TLV_OK)
+  while (result == TC_TLV_OK && (result = tc_x509_extension_next(&reader, &extension)) == TC_TLV_OK)
     if (extension.oid.length == sizeof oid && !memcmp(extension.oid.data, oid, sizeof oid))
-      result = TC_X509_key_usage_read(extension.value, &limits, usage);
+      result = tc_x509_key_usage_read(extension.value, &limits, usage);
   return result == TC_TLV_END ? TC_TLV_OK : result;
 }
 
