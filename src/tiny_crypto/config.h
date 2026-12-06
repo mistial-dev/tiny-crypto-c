@@ -292,8 +292,45 @@
     (TC_ENABLE_TWIC_TPK != 0 && TC_ENABLE_TWIC_TPK != 1)
 #error "Standalone credential format switches must be 0 or 1"
 #endif
-#if TC_ENABLE_TWIC_UUID && !TC_ENABLE_FASCN
-#error "TWIC UUID matching requires FASC-N support"
+/* Formats retain any private readers needed by typed credential parsers. */
+#define TC_FORMAT_OP_AAMVA_SUBFILE (1u << 0)
+#define TC_FORMAT_OP_AAMVA_FIELD (1u << 1)
+#define TC_FORMAT_OP_FASCN_READ (1u << 2)
+#define TC_FORMAT_OP_FASCN_WRITE (1u << 3)
+#define TC_FORMAT_OP_TWIC_UUID_READ (1u << 4)
+#define TC_FORMAT_OP_TWIC_UUID_WRITE (1u << 5)
+#define TC_FORMAT_OP_TWIC_UUID_MATCH (1u << 6)
+#define TC_FORMAT_OP_TWIC_TPK_CARD (1u << 7)
+#define TC_FORMAT_OP_TWIC_TPK_BARCODE (1u << 8)
+#define TC_FORMAT_OP_TWIC_TPK_CONTENTS (1u << 9)
+#define TC_FORMAT_OP_ALL_ENABLED (1u << 10)
+#ifndef TC_CREDENTIAL_FORMAT_OPERATIONS
+#define TC_CREDENTIAL_FORMAT_OPERATIONS TC_FORMAT_OP_ALL_ENABLED
+#endif
+#define TC_FORMAT_SELECTED(op)                                                                     \
+  (TC_CREDENTIAL_FORMAT_OPERATIONS == TC_FORMAT_OP_ALL_ENABLED ||                                  \
+   (TC_CREDENTIAL_FORMAT_OPERATIONS & TC_FORMAT_OP_##op))
+#if !TC_ENABLE_AAMVA &&                                                                            \
+    (TC_CREDENTIAL_FORMAT_OPERATIONS & (TC_FORMAT_OP_AAMVA_SUBFILE | TC_FORMAT_OP_AAMVA_FIELD))
+#error "Selected AAMVA operations require TC_ENABLE_AAMVA"
+#endif
+#if !TC_ENABLE_FASCN &&                                                                            \
+    (TC_CREDENTIAL_FORMAT_OPERATIONS & (TC_FORMAT_OP_FASCN_READ | TC_FORMAT_OP_FASCN_WRITE))
+#error "Selected FASCN operations require TC_ENABLE_FASCN"
+#endif
+#if !TC_ENABLE_TWIC_UUID &&                                                                        \
+    (TC_CREDENTIAL_FORMAT_OPERATIONS &                                                             \
+     (TC_FORMAT_OP_TWIC_UUID_READ | TC_FORMAT_OP_TWIC_UUID_WRITE | TC_FORMAT_OP_TWIC_UUID_MATCH))
+#error "Selected TWIC-UUID operations require TC_ENABLE_TWIC_UUID"
+#endif
+#if !TC_ENABLE_TWIC_TPK && (TC_CREDENTIAL_FORMAT_OPERATIONS &                                      \
+                            (TC_FORMAT_OP_TWIC_TPK_CARD | TC_FORMAT_OP_TWIC_TPK_BARCODE |          \
+                             TC_FORMAT_OP_TWIC_TPK_CONTENTS))
+#error "Selected TWIC-TPK operations require TC_ENABLE_TWIC_TPK"
+#endif
+#if TC_CREDENTIAL_FORMAT_OPERATIONS < 0 ||                                                         \
+    TC_CREDENTIAL_FORMAT_OPERATIONS > TC_FORMAT_OP_ALL_ENABLED
+#error "Invalid credential format operation selection"
 #endif
 #if TC_ENABLE_TWIC_TPK && !TC_ENABLE_TLV
 #error "TWIC TPK parsing requires TLV support"

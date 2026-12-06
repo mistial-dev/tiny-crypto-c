@@ -12,6 +12,12 @@ v5, sections 4.6.2 and 4.9.
 
 ## Reading the privacy key
 
+`TINY_CRYPTO_CREDENTIAL_FORMAT_OPERATIONS` can select `aamva-subfile`,
+`aamva-field`, `twic-tpk-card`, `twic-tpk-barcode`, and `twic-tpk-contents`
+independently. Join selectors with `+`. A barcode reader that uses the ZTA
+field needs `aamva-subfile+aamva-field+twic-tpk-barcode` and the two corresponding
+base features, `TINY_CRYPTO_ENABLE_AAMVA` and `TINY_CRYPTO_ENABLE_TWIC_TPK`.
+
 Call `TC_AAMVA_subfile_find` with `"ZT"`, then `TC_AAMVA_field_find` with `"ZTA"` on that subfile.
 Both return spans that borrow the barcode buffer. `TC_TLV_END` means the subfile or field is
 absent. A repeated field is invalid.
