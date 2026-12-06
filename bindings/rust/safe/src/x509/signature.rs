@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#[cfg(any(
-    tc_capability = "x509-signature-certificate",
-    tc_capability = "x509-signature-message"
-))]
+#[cfg(tc_x509_message_input)]
 use super::AlgorithmIdentifier;
+#[cfg(tc_x509_callback)]
 use super::PublicKey;
 #[cfg(tc_capability = "x509-signature-certificate")]
 use super::{certificate::parse, Certificate, CertificateWorkspace};
@@ -12,21 +10,22 @@ use super::{certificate::parse, Certificate, CertificateWorkspace};
     tc_capability = "x509-signature-digest"
 ))]
 use crate::span;
+#[cfg(tc_x509_callback)]
+use crate::status;
 #[cfg(tc_capability = "x509-signature-certificate")]
 use crate::tlv::Limits;
-use crate::{status, Error};
+use crate::Error;
+#[cfg(tc_x509_callback)]
 use core::ffi::c_void;
+#[cfg(any(tc_x509_callback, tc_x509_digest_input))]
 use tiny_crypto_c_sys as sys;
 
-#[cfg(any(
-    tc_capability = "x509-signature-certificate",
-    tc_capability = "x509-signature-message"
-))]
+#[cfg(tc_x509_message_input)]
 pub use crate::byte_part::BytePart as MessagePart;
 
 /// Work available to the X.509 signature operation and its verifier.
 pub struct SignatureBudget {
-    remaining: usize,
+    pub(super) remaining: usize,
 }
 
 impl SignatureBudget {
@@ -53,6 +52,7 @@ impl SignatureBudget {
     }
 }
 
+#[cfg(tc_x509_callback)]
 unsafe fn call_verifier<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
     context: *mut c_void,
     remaining: *mut usize,
@@ -121,10 +121,7 @@ fn digest_provider<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
 }
 
 /// Ordered message segments and their DER signature metadata.
-#[cfg(any(
-    tc_capability = "x509-signature-certificate",
-    tc_capability = "x509-signature-message"
-))]
+#[cfg(tc_x509_message_input)]
 pub struct SignedMessage<'a> {
     pub parts: &'a [MessagePart<'a>],
     pub algorithm: AlgorithmIdentifier<'a>,
@@ -243,7 +240,7 @@ fn verify_parsed_certificate(
 }
 
 /// Algorithm parameters for a precomputed message digest.
-#[cfg(tc_capability = "x509-signature-digest")]
+#[cfg(tc_x509_digest_input)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DigestSignature {
     Ecdsa {
@@ -259,9 +256,9 @@ pub enum DigestSignature {
     },
 }
 
-#[cfg(tc_capability = "x509-signature-digest")]
+#[cfg(tc_x509_digest_input)]
 impl DigestSignature {
-    fn native(self) -> sys::TC_signature_algorithm {
+    pub(super) fn native(self) -> sys::TC_signature_algorithm {
         let (scheme, hash, mgf_hash, salt_length) = match self {
             Self::Ecdsa { hash } => (sys::TC_signature_scheme_TC_SIGNATURE_ECDSA, hash, None, 0),
             Self::RsaPkcs1v15 { hash } => {
@@ -291,7 +288,7 @@ impl DigestSignature {
 }
 
 /// Digest and signature for a resolved signature algorithm.
-#[cfg(tc_capability = "x509-signature-digest")]
+#[cfg(tc_x509_digest_input)]
 pub struct SignedDigest<'a> {
     pub digest: &'a [u8],
     pub algorithm: DigestSignature,

@@ -383,9 +383,14 @@ fn main() {
         .iter()
         .filter_map(|id| id.strip_prefix("x509-extension-"))
         .collect();
+    let x509_native_operations: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("x509-signature-native-"))
+        .collect();
     let x509_signature_operations: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-signature-"))
+        .filter(|operation| !operation.starts_with("native-"))
         .collect();
     let x509_key_types: Vec<_> = selected
         .iter()
@@ -685,6 +690,10 @@ fn main() {
         ("TINY_CRYPTO_X509_TIME_OPERATIONS", &x509_time_operations),
         ("TINY_CRYPTO_X509_PUBLIC_KEY_TYPES", &x509_key_types),
         (
+            "TINY_CRYPTO_X509_NATIVE_OPERATIONS",
+            &x509_native_operations,
+        ),
+        (
             "TINY_CRYPTO_X509_SIGNATURE_OPERATIONS",
             &x509_signature_operations,
         ),
@@ -758,6 +767,14 @@ enum tc_rust_piv_sizes { TC_RUST_PIV_EXTENDED_SCRATCH = TC_PIV_EXTENDED_SCRATCH_
 #endif
 #if TC_X509_SIG_SELECTED(CERTIFICATE) && !TC_X509_EXPOSE_CERTIFICATE_READ
 #include <pki_internal.h>
+#endif
+#if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
+enum tc_rust_x509_sizes {
+    TC_RUST_X509_RSA_WORKSPACE_WORDS = (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 8) ? TC_RSA_VERIFY_WORKSPACE_WORDS(4096)
+        : (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 4) ? TC_RSA_VERIFY_WORKSPACE_WORDS(3072)
+        : (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 2) ? TC_RSA_VERIFY_WORKSPACE_WORDS(2048)
+        : (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 1) ? TC_RSA_VERIFY_WORKSPACE_WORDS(1024) : 0,
+};
 #endif
 #include <des_bindings_internal.h>
 #if TC_RSA_RAW_PUBLIC_MASK
@@ -841,7 +858,9 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_DER_.*|TC_KEY_rsa_private_(read|signature_check)|tc_pki_rsa_private_read")
         .allowlist_function("TC_LDS_(read|read_content|hash_find|hash_check)|tc_lds_read")
         .allowlist_function("TC_(AAMVA_(field|subfile)_find|FASCN_(read|write)|TWIC_(uuid_(read|write|match)|tpk_read|object_(encrypt|decrypt)))")
-        .allowlist_function("TC_X509_signature_verify(_message|_digest)?|tc_x509_read")
+        .allowlist_function("TC_X509_signature_verify(_message|_digest)?|TC_X509_native_provider|tc_x509_read")
+        .allowlist_type("tc_rust_x509_sizes")
+        .allowlist_var("TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK")
         .allowlist_function("TC_X509_((subject|authority)_key_identifier_read|extensions_init|extension_next|name_constraints_read|policy_(mappings_init|mapping_next|next|qualifiers_init|qualifier_next|constraints_read)|policies_init|((extended_)?key_usage|basic_constraints)_read)")
         .allowlist_type("TC_TLV_(frame|stream)")
         .opaque_type("TC_TLV_(stream|frame)")
@@ -905,6 +924,7 @@ enum tc_rust_rsa_oaep_words {
             "x509_time_operations": x509_time_operations,
             "x509_key_types": x509_key_types,
             "x509_signature_operations": x509_signature_operations,
+            "x509_native_operations": x509_native_operations,
             "x509_extension_operations": x509_extension_operations,
             "native_layouts": layouts,
             "limits": limits,
@@ -1075,6 +1095,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_X509_certificate"
             | "TC_X509_workspace"
             | "TC_X509_signature_provider"
+            | "TC_X509_native_workspace"
             | "TC_X509_extension"
             | "TC_X509_authority_key_identifier"
             | "TC_X509_name_constraints"

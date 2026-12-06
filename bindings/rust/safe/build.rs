@@ -161,6 +161,28 @@ fn main() {
     if enabled("x509-certificate-read") || enabled("x509-signature-certificate") {
         println!("cargo:rustc-cfg=tc_x509_certificate");
     }
+    let certificate_verify = enabled("x509-signature-certificate");
+    let message_verify = enabled("x509-signature-message");
+    let digest_verify = enabled("x509-signature-digest");
+    let native_message = enabled("x509-signature-native-message");
+    let native_digest = enabled("x509-signature-native-digest");
+    for (condition, active) in [
+        (
+            "tc_x509_callback",
+            certificate_verify || message_verify || digest_verify,
+        ),
+        ("tc_x509_native_provider", native_message || native_digest),
+        (
+            "tc_x509_message_input",
+            certificate_verify || message_verify || native_message,
+        ),
+        ("tc_x509_digest_input", digest_verify || native_digest),
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+        if active {
+            println!("cargo:rustc-cfg={condition}");
+        }
+    }
     let extensions = capabilities
         .clone()
         .filter_map(|name| name.strip_prefix("x509-extension-"));

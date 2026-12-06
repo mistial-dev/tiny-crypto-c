@@ -55,6 +55,7 @@ static inline TC_TLV_result tc_pki_signature_usage_check(const TC_signature_algo
     if (type != TC_KEY_RSA && type != TC_KEY_RSA_PSS)
       return TC_TLV_INVALID;
     if (type == TC_KEY_RSA_PSS && parameters.length) {
+#if TC_DER_NEEDS_PKI_KEY
       TC_signature_algorithm restriction;
       TC_TLV_result result = tc_pki_pss_resolve(parameters, &restriction);
       if (result != TC_TLV_OK)
@@ -63,6 +64,9 @@ static inline TC_TLV_result tc_pki_signature_usage_check(const TC_signature_algo
       if (signature->hash != restriction.hash || signature->mgf_hash != restriction.mgf_hash ||
           signature->salt_length < restriction.salt_length)
         return TC_TLV_INVALID;
+#else
+      return TC_TLV_UNSUPPORTED;
+#endif
     }
     return TC_TLV_OK;
   default:
@@ -93,9 +97,15 @@ static inline TC_TLV_result tc_pki_signature_algorithm_read(const TC_DER_algorit
     return TC_TLV_ARGUMENT;
   tc_pki_signature_oid_info info = tc_pki_signature_oid_classify(algorithm->oid);
   if (info.kind == TC_PKI_SIGNATURE_RSA_PSS) {
+#if TC_DER_NEEDS_PKI_KEY
     result = tc_pki_pss_resolve_profile(algorithm->parameters, profile, limits, tree, &parsed);
     if (result != TC_TLV_OK)
       return result;
+#else
+    (void)limits;
+    (void)result;
+    return TC_TLV_UNSUPPORTED;
+#endif
   } else if ((info.kind == TC_PKI_SIGNATURE_RSA_V15 && info.hash != TC_HASH_UNKNOWN) ||
              info.kind == TC_PKI_SIGNATURE_ECDSA) {
     if (tc_pki_signature_parameters_check(info.kind, algorithm->parameters, profile) != TC_TLV_OK)

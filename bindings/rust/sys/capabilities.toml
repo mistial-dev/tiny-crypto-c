@@ -509,6 +509,14 @@ switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 cargo = false
 switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
+[capabilities.x509-signature-native-message]
+cargo = false
+switches = ["TC_ENABLE_X509_NATIVE_PROVIDER", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-signature-native-digest]
+cargo = false
+switches = ["TC_ENABLE_X509_NATIVE_PROVIDER", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
 [capabilities.x509-signature-certificate]
 cargo = false
 switches = ["TC_ENABLE_X509_SIGNATURE", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_DER", "TC_ENABLE_TLV"]

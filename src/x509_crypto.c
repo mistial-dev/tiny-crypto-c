@@ -2,14 +2,14 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509_crypto.h>
 #include "der_internal.h"
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
 #include "pki_signature_internal.h"
 #include "pki_status_internal.h"
 #include <tiny_crypto/ec.h>
 #include <tiny_crypto/rsa.h>
 #include "pki_storage_internal.h"
 #include "hash_dispatch_internal.h"
-#include "x509_path_internal.h"
+#include "pki_budget_internal.h"
 
 /* Abstract work units for two scalar multiplies and inversions. */
 enum { TC_PKI_ECDSA_WORK_PER_BIT = 64 };
@@ -67,7 +67,7 @@ static TC_X509_signature_result verify_ecdsa(const digest_check* check)
 }
 #endif
 
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
+#if TC_RSA_VERIFY_V15_MASK || TC_X509_NATIVE_RSA_PSS
 static TC_X509_signature_result verify_rsa(const digest_check* check)
 {
   const TC_signature_algorithm* algorithm = check->algorithm;
@@ -83,10 +83,14 @@ static TC_X509_signature_result verify_rsa(const digest_check* check)
     return TC_X509_SIGNATURE_UNSUPPORTED;
 #endif
   } else {
+#if TC_X509_NATIVE_RSA_PSS
     const TC_RSA_pss_options options = {algorithm->hash, algorithm->mgf_hash,
                                         algorithm->salt_length};
     result = TC_RSA_verify_pss_digest(&public_key, &options, check->digest, check->signature,
                                       check->rsa, &budget);
+#else
+    return TC_X509_SIGNATURE_UNSUPPORTED;
+#endif
   }
   switch (result) {
   case TC_RSA_OK:
@@ -118,7 +122,7 @@ static TC_X509_signature_result tc_pki_verify_digest(const digest_check* check)
   case TC_SIGNATURE_ECDSA:
     return verify_ecdsa(check);
 #endif
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
+#if TC_RSA_VERIFY_V15_MASK || TC_X509_NATIVE_RSA_PSS
   case TC_SIGNATURE_RSA_V15:
   case TC_SIGNATURE_RSA_PSS:
     return verify_rsa(check);
@@ -191,6 +195,7 @@ static TC_X509_signature_result native_storage(const TC_X509_native_workspace* w
   return TC_X509_SIGNATURE_VALID;
 }
 
+#if TC_X509_NATIVE_SELECTED(DIGEST)
 static TC_X509_signature_result native_verify_digest(void* context, TC_bytes digest,
                                                      const TC_signature_algorithm* algorithm,
                                                      TC_bytes signature,
@@ -216,6 +221,9 @@ static TC_X509_signature_result native_verify_digest(void* context, TC_bytes dig
   return tc_pki_verify_digest(&check);
 }
 
+#endif
+
+#if TC_X509_NATIVE_SELECTED(MESSAGE)
 static TC_status native_hash_message(TC_hash_algorithm hash, const TC_bytes* message, size_t count,
                                      uint8_t* digest)
 {
@@ -272,9 +280,17 @@ static TC_X509_signature_result native_verify(void* context, const TC_bytes* mes
   return result;
 }
 
+#endif
+
 TC_X509_signature_provider TC_X509_native_provider(const TC_X509_native_workspace* workspace)
 {
-  TC_X509_signature_provider provider = {native_verify, (void*)workspace, native_verify_digest};
+  TC_X509_signature_provider provider = {NULL, (void*)workspace, NULL};
+#if TC_X509_NATIVE_SELECTED(MESSAGE)
+  provider.verify = native_verify;
+#endif
+#if TC_X509_NATIVE_SELECTED(DIGEST)
+  provider.verify_digest = native_verify_digest;
+#endif
   return provider;
 }
 #endif

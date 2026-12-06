@@ -14,7 +14,7 @@ from check_native_archive import archive_symbols, assert_symbols, public_symbols
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
-FAMILIES = ("tlv", "der", "credentials", "lds", "piv", "twic_ccl", "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension")
+FAMILIES = ("tlv", "der", "credentials", "lds", "piv", "twic_ccl", "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension", "x509_native")
 TLV = {
     "header": {"TC_TLV_header_read"},
     "read": {"TC_TLV_read"},
@@ -105,6 +105,8 @@ def expected_symbols(family, selector):
     if family == "x509_extension":
         operation = selector.removeprefix("x509-extension-")
         return COMMON | {f"TC_X509_{name}" for name in X509_EXTENSIONS[operation]}
+    if family == "x509_native":
+        return COMMON | {"TC_X509_native_provider"}
     if family == "x509_signature":
         name = selector.removeprefix("x509-signature-")
         suffix = "" if name == "certificate" else f"_{name}"
@@ -143,6 +145,8 @@ def main():
                 family = "twic_ccl"
             elif selector.startswith("x509-extension-"):
                 family = "x509_extension"
+            elif selector.startswith("x509-signature-native-"):
+                family = "x509_native"
             elif selector.startswith("x509-signature-"):
                 family = "x509_signature"
             elif selector == "x509-certificate-read":
@@ -168,6 +172,9 @@ def main():
                 )
             symbols = archive_symbols("", profile)
             assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
+            if family == "x509_native":
+                engine = {"tc_pki_signature_oid_classify"}
+                assert_symbols(selector, symbols & engine, engine if selector.endswith("-message") else set())
             if family == "x509_signature":
                 assert_symbols(
                     selector, symbols & {"tc_hash_info_get"},

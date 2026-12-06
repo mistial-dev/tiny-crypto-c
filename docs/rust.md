@@ -557,6 +557,13 @@ input processing and provider work. A certificate-only verifier can
 parse and verify DER in one call. To parse or inspect a certificate
 separately, add `x509-certificate-read`.
 
+Select `x509-signature-native-message` or `x509-signature-native-digest`
+to use the library's built-in verifier. Add the concrete curve or RSA
+verification tuple and any digest features the operation needs.
+`NativeVerifier` owns scratch sized for those selected operations and
+can be reused. Pass its verification method as the closure in a
+certificate-only build.
+
 ### X.509 calendar operations
 
 `x509::UtcTime::new` validates Gregorian UTC fields. Select

@@ -324,6 +324,30 @@
 #define TC_X509_SIG_SELECTED(op)                                                                   \
   (TC_ENABLE_X509_SIGNATURE && (TC_X509_SIGNATURE_OPERATIONS & TC_X509_SIG_OP_##op))
 
+#ifndef TC_ENABLE_X509_NATIVE_PROVIDER
+#define TC_ENABLE_X509_NATIVE_PROVIDER TC_ENABLE_X509
+#endif
+#if TC_ENABLE_X509_NATIVE_PROVIDER != 0 && TC_ENABLE_X509_NATIVE_PROVIDER != 1
+#error "TC_ENABLE_X509_NATIVE_PROVIDER must be 0 or 1"
+#endif
+#if TC_ENABLE_X509_NATIVE_PROVIDER && !TC_ENABLE_DER
+#error "X.509 native signature verification requires DER"
+#endif
+#define TC_X509_NATIVE_OP_MESSAGE (1u << 0)
+#define TC_X509_NATIVE_OP_DIGEST (1u << 1)
+#define TC_X509_NATIVE_OP_ALL 3u
+#ifndef TC_X509_NATIVE_OPERATIONS
+#define TC_X509_NATIVE_OPERATIONS TC_X509_NATIVE_OP_ALL
+#endif
+#if TC_X509_NATIVE_OPERATIONS < 0 || TC_X509_NATIVE_OPERATIONS > TC_X509_NATIVE_OP_ALL
+#error "Invalid X.509 native provider operation mask"
+#endif
+#define TC_X509_NATIVE_SELECTED(op)                                                                \
+  (TC_ENABLE_X509_NATIVE_PROVIDER && (TC_X509_NATIVE_OPERATIONS & TC_X509_NATIVE_OP_##op))
+#define TC_X509_NATIVE_RSA_PSS                                                                     \
+  (TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS &&                                  \
+   (TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFY_MASK))
+
 #ifndef TC_ENABLE_X509_TIME
 #define TC_ENABLE_X509_TIME TC_ENABLE_X509
 #endif

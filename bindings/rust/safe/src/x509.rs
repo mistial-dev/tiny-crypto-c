@@ -11,6 +11,10 @@ pub mod extension;
 mod key;
 #[cfg(any(tc_x509_public_key, tc_x509_certificate, tc_x509_signature))]
 pub use key::*;
+#[cfg(tc_x509_native_provider)]
+mod native;
+#[cfg(tc_x509_native_provider)]
+pub use native::NativeVerifier;
 #[cfg(tc_x509_signature)]
 mod signature;
 #[cfg(tc_x509_signature)]

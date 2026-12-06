@@ -94,6 +94,11 @@ pub struct VerificationWorkspace(MaybeUninit<sys::TC_ECDSA_workspace>);
 impl VerificationWorkspace {
     pub const BYTES: usize = size_of::<sys::TC_ECDSA_workspace>();
 
+    #[cfg(tc_x509_native_provider)]
+    pub(crate) fn native_ptr(&mut self) -> *mut sys::TC_ECDSA_workspace {
+        self.0.as_mut_ptr()
+    }
+
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }

@@ -211,8 +211,7 @@ pub mod block;
     tc_hkdf_parts,
     tc_sskdf,
     tc_lds_hash_check,
-    tc_capability = "x509-signature-message",
-    tc_capability = "x509-signature-certificate"
+    tc_x509_message_input
 ))]
 mod byte_part;
 #[cfg(any(
@@ -241,13 +240,13 @@ mod der_algorithm;
 #[cfg(any(
     tc_lds,
     tc_capability = "der-rsa-key-signature-check",
-    tc_capability = "x509-signature-digest"
+    tc_x509_digest_input
 ))]
 mod digest_algorithm;
 #[cfg(any(
     tc_lds,
     tc_capability = "der-rsa-key-signature-check",
-    tc_capability = "x509-signature-digest"
+    tc_x509_digest_input
 ))]
 pub use digest_algorithm::DigestAlgorithm;
 #[cfg(tc_des_cipher)]
