@@ -642,6 +642,8 @@
      "value_set": "credential_formats", "combine": true, "default": "all-enabled"},
     {"macro": "TC_ENABLE_TWIC_CCL", "description": "Build TWIC canceled card list reader", "sources": ["src/twic_ccl.c"]},
     {"macro": "TC_ENABLE_TWIC_OBJECT_CRYPTO", "description": "Build TWIC private-object encryption", "sources": ["src/twic_cipher.c"]},
+    {"macro": "TC_TWIC_OBJECT_ENCRYPT", "parent": "TC_ENABLE_TWIC_OBJECT_CRYPTO", "description": "Encrypt TWIC private objects"},
+    {"macro": "TC_TWIC_OBJECT_DECRYPT", "parent": "TC_ENABLE_TWIC_OBJECT_CRYPTO", "description": "Decrypt TWIC private objects"},
     {"macro": "TC_ENABLE_APDU", "description": "Enable ISO/IEC 7816-4 APDU operations"},
     {"macro": "TC_APDU_ENABLE_COMMAND", "parent": "TC_ENABLE_APDU", "description": "Encode APDU commands"},
     {"macro": "TC_APDU_ENABLE_RESPONSE", "parent": "TC_ENABLE_APDU", "description": "Parse APDU responses"},

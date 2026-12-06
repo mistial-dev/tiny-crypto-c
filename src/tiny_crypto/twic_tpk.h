@@ -44,7 +44,7 @@ typedef enum {
 TC_TLV_result TC_TWIC_tpk_read(TC_bytes input, TC_TWIC_tpk_encoding encoding, TC_TWIC_tpk* out);
 #endif
 #endif
-#if TC_ENABLE_TWIC_OBJECT_CRYPTO
+#if TC_TWIC_OBJECT_ENCRYPT
 /* Encrypt a TWIC private object in place with AES-128 ECB under the TPK and
  * PKCS#7 padding (TWIC Part 2 v5 sections 4.4.1 and 4.6.4). buffer.capacity
  * must hold plaintext_length plus its padding, so a
@@ -58,6 +58,8 @@ TC_TLV_result TC_TWIC_tpk_read(TC_bytes input, TC_TWIC_tpk_encoding encoding, TC
  * leaves ciphertext_length unchanged. */
 TC_status TC_TWIC_object_encrypt(const TC_TWIC_tpk* key, TC_buffer buffer, size_t plaintext_length,
                                  size_t* ciphertext_length);
+#endif
+#if TC_TWIC_OBJECT_DECRYPT
 /* Decrypt a complete enciphered BC value in place and check its PKCS#7
  * padding in constant time (TWIC Part 2 v5 sections 4.4.1 and 4.6.4). On TC_OK,
  * plaintext_length excludes the padding and the removed padding bytes are

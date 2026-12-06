@@ -1,13 +1,13 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/twic_tpk.h>
-#if TC_ENABLE_TWIC_OBJECT_CRYPTO
+#if TC_TWIC_OBJECT_ENCRYPT || TC_TWIC_OBJECT_DECRYPT
 #include "aes_internal.h"
 
 static int storage_valid(const TC_TWIC_tpk* key, uint8_t* buffer, size_t length,
                          size_t* output_length)
 {
-  return key && buffer && output_length &&
+  return key && buffer && output_length && tc_internal_span_valid(buffer, length) &&
          tc_internal_ranges_disjoint(buffer, length, key, sizeof *key) &&
          tc_internal_ranges_disjoint(buffer, length, output_length, sizeof *output_length) &&
          tc_internal_ranges_disjoint(key, sizeof *key, output_length, sizeof *output_length);
@@ -27,6 +27,7 @@ static TC_status transform(const TC_TWIC_tpk* key, uint8_t* buffer, size_t lengt
   return result;
 }
 
+#if TC_TWIC_OBJECT_ENCRYPT
 TC_status TC_TWIC_object_encrypt(const TC_TWIC_tpk* key, TC_buffer buffer, size_t length,
                                  size_t* ciphertext_length)
 {
@@ -41,7 +42,9 @@ TC_status TC_TWIC_object_encrypt(const TC_TWIC_tpk* key, TC_buffer buffer, size_
   *ciphertext_length = length + padding;
   return TC_OK;
 }
+#endif
 
+#if TC_TWIC_OBJECT_DECRYPT
 TC_status TC_TWIC_object_decrypt(const TC_TWIC_tpk* key, TC_buffer ciphertext,
                                  size_t* plaintext_length)
 {
@@ -67,4 +70,5 @@ cleanup:
     TC_secure_zero(buffer, length);
   return result;
 }
+#endif
 #endif

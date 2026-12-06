@@ -47,8 +47,10 @@ path before using its identity or biometric data.
 
 ## Object encryption
 
-Enable `TINY_CRYPTO_ENABLE_TWIC_OBJECT_CRYPTO`, AES, ECB mode and 128-bit AES keys. Object
-encryption is independent of the TPK reader. With the runtime S-box profile, call
+Enable `TINY_CRYPTO_ENABLE_TWIC_OBJECT_CRYPTO` and `TINY_CRYPTO_ENABLE_AES`.
+`TINY_CRYPTO_TWIC_OBJECT_ENCRYPT` and `TINY_CRYPTO_TWIC_OBJECT_DECRYPT` select the
+two directions independently. The operations use their own AES-128 ECB provider
+and can accept a key from any source. With the runtime S-box profile, call
 `TC_AES_init_sbox()` once at startup, before any TWIC encryption, decryption or concurrent crypto
 operation. An uninitialized S-box produces a processing error.
 

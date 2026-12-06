@@ -2129,8 +2129,19 @@
 #if TC_ENABLE_TWIC_OBJECT_CRYPTO != 0 && TC_ENABLE_TWIC_OBJECT_CRYPTO != 1
 #error "TC_ENABLE_TWIC_OBJECT_CRYPTO must be 0 or 1"
 #endif
-#if TC_ENABLE_TWIC_OBJECT_CRYPTO && (!TC_ENABLE_AES || !TC_AES_ENABLE_ECB || TC_AES_KEY_BITS != 128)
-#error "TWIC object encryption requires AES-128 ECB"
+#ifndef TC_TWIC_OBJECT_ENCRYPT
+#define TC_TWIC_OBJECT_ENCRYPT TC_ENABLE_TWIC_OBJECT_CRYPTO
+#endif
+#ifndef TC_TWIC_OBJECT_DECRYPT
+#define TC_TWIC_OBJECT_DECRYPT TC_ENABLE_TWIC_OBJECT_CRYPTO
+#endif
+#if (TC_TWIC_OBJECT_ENCRYPT != 0 && TC_TWIC_OBJECT_ENCRYPT != 1) ||                                \
+    (TC_TWIC_OBJECT_DECRYPT != 0 && TC_TWIC_OBJECT_DECRYPT != 1)
+#error "TWIC object direction switches must be 0 or 1"
+#endif
+#if (TC_TWIC_OBJECT_ENCRYPT || TC_TWIC_OBJECT_DECRYPT) &&                                          \
+    (!TC_ENABLE_TWIC_OBJECT_CRYPTO || !TC_ENABLE_AES)
+#error "TWIC object operations require TWIC object crypto and AES"
 #endif
 
 /* DES defaults enable CTR and Triple DES only. DES has a 56-bit effective

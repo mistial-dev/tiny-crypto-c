@@ -43,6 +43,7 @@ MAX_PROSE_COLUMNS = 100
 SNIPPET_DEFINITIONS = ("-DTC_RESOURCE_PROFILE=3", "-DTC_DES_ENABLE_ISO9797=1")
 # README.md cell text for an AUTO value that follows another feature.
 FOLLOWED_LABELS = {"TC_ENABLE_TRUST_ANCHOR_FORMAT": "format", "TC_ENABLE_EC": "EC",
+                   "TC_ENABLE_TWIC_OBJECT_CRYPTO": "crypto",
                    "TC_ENABLE_RSA": "RSA", "TC_ENABLE_APDU": "APDU", "TC_AES_ENABLE_DYNAMIC": "dynamic",
                    "TC_ENABLE_CRC": "CRC", "TC_ENABLE_KMAC256": "KMAC256",
                    "TC_ENABLE_KDF": "KBKDF", "TC_AES_ENABLE_CMAC": "AES-CMAC", "TC_DES_ENABLE_CMAC": "TDEA-CMAC",
