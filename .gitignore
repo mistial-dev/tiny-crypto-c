@@ -15,6 +15,7 @@ test_des
 test_cpp_*
 build/
 build-*/
+/target/
 
 # Coverage files
 *.gcda

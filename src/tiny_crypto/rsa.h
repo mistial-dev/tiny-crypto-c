@@ -202,7 +202,7 @@ size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits);
 /* Return 1 when bits names a supported modulus size, otherwise 0. */
 int TC_RSA_modulus_supported(size_t bits);
 
-#if TC_RSA_ENABLE_KEYGEN
+#if TC_RSA_GENERATE_MASK
 /* Generate a two-prime RSA key with e = 65537 and d = e^-1 mod LCM(p-1, q-1)
  * under FIPS 186-5 appendices A.1.1 and A.1.3, with probable primes from 65
  * Miller-Rabin rounds each (appendix B.3.1). Output capacities must be at
@@ -240,6 +240,8 @@ int TC_RSA_modulus_supported(size_t bits);
  * LIMIT, CANCELLED and ERROR clear state and wipe retained candidates.
  * clear wipes state and its scratch. It accepts NULL. Call it whenever
  * abandoning an in-progress generation. */
+/* Work budget that lets any generation phase advance. Zero for a disabled size. */
+uint32_t TC_RSA_keygen_step_work(size_t bits);
 TC_RSA_result TC_RSA_keygen_init(TC_RSA_keygen_state* state, size_t bits,
                                  const TC_RSA_keygen_output* output, TC_RSA_keygen_limits limits,
                                  const TC_RSA_workspace* workspace);

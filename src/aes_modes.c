@@ -147,6 +147,7 @@ TC_status TC_AES_dynamic_decrypt(const TC_AES_dynamic_key* ctx, TC_buffer block)
       tc_aes_inverse_rounds((state_t*)block.data, ctx->round_key, ctx->rounds), block.data);
 }
 
+#if TC_AES_DYNAMIC_CBC
 /* The key, IV and buffer are pairwise disjoint. */
 static int tc_aes_dynamic_cbc_valid(const TC_AES_dynamic_key* ctx, const uint8_t* iv,
                                     const uint8_t* buffer, size_t length)
@@ -176,5 +177,6 @@ TC_status TC_AES_dynamic_CBC_decrypt(const TC_AES_dynamic_key* ctx, TC_buffer iv
   const tc_block_cipher cipher = tc_aes_block_cipher_inverse(&key);
   return tc_block_cbc_decrypt(&cipher, iv.data, buffer.data, buffer.capacity);
 }
+#endif
 #endif
 #endif

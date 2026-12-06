@@ -13,7 +13,7 @@
  * AEAD calls also read input and write a separate output, while the core
  * works in place and would need an extra copy of the text. Both use a
  * full-block big-endian increment. */
-TC_status tc_aes_mac_ctr_xor(const uint8_t* round_key, const uint8_t initial[TC_AES_BLOCKLEN],
+TC_status tc_aes_mac_ctr_xor(const tc_aes_block_key* key, const uint8_t initial[TC_AES_BLOCKLEN],
                              const uint8_t* input, uint8_t* output, size_t length,
                              tc_aes_mac_ctr_bits bits)
 {
@@ -30,7 +30,7 @@ TC_status tc_aes_mac_ctr_xor(const uint8_t* round_key, const uint8_t initial[TC_
   while (offset < length) {
     const size_t count = length - offset < TC_AES_BLOCKLEN ? length - offset : TC_AES_BLOCKLEN;
     memcpy(stream, counter, TC_AES_BLOCKLEN);
-    status = tc_aes_cipher((state_t*)stream, round_key);
+    status = tc_aes_cipher_rounds((state_t*)stream, key->round_key, key->rounds);
     if (status != TC_OK)
       break;
     for (size_t i = 0; i < count; ++i)
@@ -45,7 +45,7 @@ TC_status tc_aes_mac_ctr_xor(const uint8_t* round_key, const uint8_t initial[TC_
 #endif
 
 /* AES-CMAC (SP 800-38B) shared by public CMAC and SIV-S2V. */
-#if TC_AES_ENABLE_CMAC || TC_AES_ENABLE_SIV || TC_AES_ENABLE_DYNAMIC
+#if TC_AES_ENABLE_CMAC || TC_AES_ENABLE_SIV || TC_AES_DYNAMIC_CMAC
 TC_status tc_aes_cmac_generate_subkey(const uint8_t* round_key, uint8_t rounds,
                                       uint8_t k1[TC_AES_BLOCKLEN])
 {

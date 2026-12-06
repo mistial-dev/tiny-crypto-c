@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+use tiny_crypto_c_sys as sys;
+
+pub struct WorkBudget(pub(crate) sys::TC_work_budget);
+
+impl WorkBudget {
+    pub const fn new(units: u32) -> Self {
+        Self(sys::TC_work_budget { remaining: units })
+    }
+
+    pub const fn remaining(&self) -> u32 {
+        self.0.remaining
+    }
+}
+
+/// Error from a caller-provided entropy source.
+#[cfg(tc_has_entropy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct EntropyError;
+
+#[cfg(tc_has_entropy)]
+pub trait Entropy {
+    /// Fill the entire buffer with cryptographically secure random bytes.
+    /// Keep implementations panic-free when called from native operations.
+    fn fill(&mut self, bytes: &mut [u8]) -> Result<(), EntropyError>;
+}
+
+#[cfg(tc_has_entropy)]
+struct EntropyCall<'a, R> {
+    source: &'a mut R,
+    failed: bool,
+}
+
+#[cfg(tc_has_entropy)]
+unsafe extern "C" fn fill<R: Entropy>(
+    context: *mut core::ffi::c_void,
+    output: *mut u8,
+    length: usize,
+) -> sys::TC_status {
+    // C borrows this callback context and one disjoint output window for the call.
+    let call = unsafe { &mut *context.cast::<EntropyCall<'_, R>>() };
+    if length == 0 {
+        return sys::TC_result_TC_RESULT_OK;
+    }
+    // The native candidate storage starts uninitialized. Initialize it before
+    // constructing a Rust byte slice and before handing it to user code.
+    unsafe { output.write_bytes(0, length) };
+    let bytes = unsafe { core::slice::from_raw_parts_mut(output, length) };
+    if call.source.fill(bytes).is_err() {
+        call.failed = true;
+        sys::TC_result_TC_RESULT_ENTROPY
+    } else {
+        sys::TC_result_TC_RESULT_OK
+    }
+}
+
+#[cfg(tc_has_entropy)]
+pub(crate) fn with_random<R: Entropy, T>(
+    source: &mut R,
+    invoke: impl FnOnce(sys::TC_random_source) -> T,
+) -> Result<T, crate::Error> {
+    let mut call = EntropyCall {
+        source,
+        failed: false,
+    };
+    let result = invoke(sys::TC_random_source {
+        fill: Some(fill::<R>),
+        context: (&mut call as *mut EntropyCall<'_, R>).cast(),
+    });
+    if call.failed {
+        Err(crate::Error::Entropy)
+    } else {
+        Ok(result)
+    }
+}
+
+#[cfg(any(tc_ec_generate, tc_ec_sign_random))]
+pub(crate) fn with_entropy<R: Entropy>(
+    source: &mut R,
+    attempts: usize,
+    budget: &mut WorkBudget,
+    invoke: impl FnOnce(&mut sys::TC_execution) -> sys::TC_status,
+) -> Result<(), crate::Error> {
+    let result = with_random(source, |random| {
+        let mut execution = sys::TC_execution {
+            random,
+            random_attempts: attempts,
+            work: sys::TC_work_budget {
+                remaining: budget.remaining(),
+            },
+        };
+        let result = invoke(&mut execution);
+        budget.0 = execution.work;
+        result
+    })?;
+    crate::status(result)
+}

@@ -369,8 +369,9 @@ contract:
 - The text output capacity must be at least the text input length, and bytes past the text length
   are never written.
 
-- Text input and output are the same buffer or fully disjoint. The tag, and SIV associated data, are
-  disjoint from the text output. A violation returns `TC_ERROR` before any write.
+- Text input and output are the same buffer or fully disjoint. The tag, SIV key, and SIV
+  associated data are disjoint from the text output. A violation returns `TC_ERROR`
+  before any write.
 
 - The key, and the nonce and associated data of GCM, CCM, EAX and EAX', may share storage with the
   text output. Each is read in full before the first output write.

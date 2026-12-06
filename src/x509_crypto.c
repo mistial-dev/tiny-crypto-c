@@ -26,14 +26,15 @@ typedef struct {
   size_t max_work;
 } digest_check;
 
-#if TC_ENABLE_EC && TC_EC_ENABLE_USE
+#if TC_EC_VERIFY_MASK
 static TC_X509_signature_result verify_ecdsa(const digest_check* check)
 {
   TC_DER_signature_pair pair;
   uint8_t raw[2 * TC_EC_MAX_BYTES];
   const TC_X509_public_key* key = check->key;
   const size_t width = TC_EC_coordinate_bytes(key->curve);
-  if (!width)
+  TC_work_budget budget = {TC_EC_operation_work(key->curve, TC_EC_OPERATION_VERIFY)};
+  if (!width || !budget.remaining)
     return TC_X509_SIGNATURE_UNSUPPORTED;
   if (!check->ec)
     return TC_X509_SIGNATURE_ERROR;
@@ -47,7 +48,6 @@ static TC_X509_signature_result verify_ecdsa(const digest_check* check)
   memcpy(raw + width - pair.r.length, pair.r.data, pair.r.length);
   memcpy(raw + 2 * width - pair.s.length, pair.s.data, pair.s.length);
   /* The PKI budget above covers the EC operation's own units. */
-  TC_work_budget budget = {TC_EC_operation_work(key->curve, TC_EC_OPERATION_VERIFY)};
   const TC_EC_result verified = TC_ECDSA_verify_digest(
       key->curve, key->key, check->digest, (TC_bytes){raw, 2 * width}, check->ec, &budget);
   TC_secure_zero(raw, sizeof raw);
@@ -109,7 +109,7 @@ static TC_X509_signature_result tc_pki_verify_digest(const digest_check* check)
   if (!check->digest.data || check->digest.length != hash.digest_length)
     return TC_X509_SIGNATURE_ERROR;
   switch (check->algorithm->scheme) {
-#if TC_ENABLE_EC && TC_EC_ENABLE_USE
+#if TC_EC_VERIFY_MASK
   case TC_SIGNATURE_ECDSA:
     return verify_ecdsa(check);
 #endif

@@ -13,7 +13,11 @@ REGISTRY = ROOT / "cmake" / "features.json"
 
 
 def load():
-    return json.loads(REGISTRY.read_text())
+    registry = json.loads(REGISTRY.read_text())
+    for feature in registry["features"]:
+        if "value_set" in feature:
+            feature["values"] = registry["value_sets"][feature["value_set"]]
+    return registry
 
 
 def option_name(macro):

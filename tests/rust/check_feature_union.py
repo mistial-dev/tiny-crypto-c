@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Exercise a downstream Cargo union and the application's allowlist."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
+
+ROOT = Path(__file__).resolve().parents[2]
+CRATE = json.dumps(str(ROOT / "bindings/rust/safe"))
+
+
+def package(root, name, dependencies, source, binary=False):
+    root.mkdir()
+    (root / "Cargo.toml").write_text(
+        f'[package]\nname = "{name}"\nversion = "0.0.0"\nedition = "2021"\n'
+        f'[dependencies]\n{dependencies}\n',
+    )
+    directory = root / "src"
+    directory.mkdir()
+    (directory / ("main.rs" if binary else "lib.rs")).write_text(source)
+
+
+def main():
+    with TemporaryDirectory(prefix="tc-rust-union-") as directory:
+        root = Path(directory)
+        for width, feature in [(128, "aes128"), (192, "aes192-block-decrypt")]:
+            features = [feature]
+            if width == 128:
+                features.append("aes128-eax-seal")
+            package(
+                root / f"consumer{width}", f"consumer{width}",
+                f'tiny-crypto-rust = {{ path = {CRATE}, features = {json.dumps(features)} }}',
+                f"pub fn cipher() -> tiny_crypto_rust::block::Aes{width} {{\n"
+                f"    tiny_crypto_rust::block::Aes{width}::new(&[0; {width // 8}]).unwrap()\n}}\n",
+            )
+        app = root / "app"
+        package(
+            app, "fixture",
+            'consumer128 = { path = "../consumer128" }\n'
+            'consumer192 = { path = "../consumer192" }\n'
+            f'tiny-crypto-rust = {{ path = {CRATE} }}',
+            'fn main() {\n'
+            '    let mut block = [0; 16];\n'
+            '    consumer128::cipher().encrypt_block(&mut block).unwrap();\n'
+            '    consumer192::cipher().decrypt_block(&mut block).unwrap();\n'
+            '    tiny_crypto_rust::block::Aes256::new(&[0; 32]).unwrap().encrypt_block(&mut block).unwrap();\n'
+            '    tiny_crypto_rust::hash::Sha224::digest(&block).unwrap();\n'
+            '    use tiny_crypto_rust::aead::{eax, eax_prime, siv};\n'
+            '    eax::Aes128::new([0; 16]).seal_in_place(b"nonce", b"header", &mut block, eax::TagLength::FULL).unwrap();\n'
+            '    eax_prime::Aes256::new([0; 32]).seal_in_place(b"header", &mut block).unwrap();\n'
+            '    siv::Aes192::new([0; 48]).seal_in_place(&[siv::AssociatedData::new(b"header")], &mut block).unwrap();\n'
+            '    tiny_crypto_rust::mac::hmac::Sha384::authenticate(&[0; 48], &block).unwrap();\n'
+            '    tiny_crypto_rust::kdf::hkdf::Sha512::derive_into(b"salt", b"secret", b"key", &mut block).unwrap();\n'
+            '    print!("{}", tiny_crypto_rust::BUILD_REPORT);\n}\n',
+            binary=True,
+        )
+        config = root / "tiny-crypto.toml"
+        selection = ('schema = 1\nselect = ["sha224", "aes256-block-encrypt", '
+                     '"aes256-eax-prime-seal", "aes192-siv-seal", "hmac-sha384-generate", '
+                     '"hkdf-sha512-derive"]\n')
+        effective = {
+            "aes128-block-decrypt", "aes128-block-encrypt", "aes192-block-decrypt",
+            "aes256-block-encrypt", "sha224", "aes128-eax-seal", "aes256-eax-prime-seal",
+            "aes192-siv-seal", "hmac-sha384-generate", "hkdf-sha512-derive",
+        }
+        shorthand = effective - {"aes128-block-decrypt", "aes128-block-encrypt"} | {"aes128"}
+        config.write_text(selection + f"allow = {json.dumps(sorted(shorthand))}\n")
+        environment = dict(os.environ, TINY_CRYPTO_CONFIG=str(config))
+        command = ["cargo", "run", "--offline", "--quiet", "--manifest-path", str(app / "Cargo.toml")]
+        report = json.loads(subprocess.check_output(command, env=environment, text=True))
+        assert set(report["capabilities"]) == effective, report
+        widths = report["aes_operation_widths"]
+        assert widths["BLOCK_ENCRYPT"] == [128, 256], report
+        assert widths["BLOCK_DECRYPT"] == [128, 192], report
+        assert widths["EAX_SEAL"] == [128] and widths["EAX_OPEN"] == [], report
+        assert widths["EAX_PRIME_SEAL"] == [256] and widths["EAX_PRIME_OPEN"] == [], report
+        assert widths["SIV_SEAL"] == [192] and widths["SIV_OPEN"] == [], report
+        assert "TC_AES_ENABLE_DYNAMIC" not in report["native_switches"], report
+        assert "TC_HMAC_SHA384_GENERATE" in report["native_switches"], report
+        assert {"TC_SHA384_PUBLIC", "TC_HMAC_SHA384_VERIFY"}.isdisjoint(report["native_switches"]), report
+        assert "TC_HKDF_SHA512_DERIVE" in report["native_switches"], report
+        for omitted in ("TC_SHA512_PUBLIC", "TC_HMAC_SHA512_GENERATE", "TC_HMAC_SHA512_VERIFY",
+                        "TC_HKDF_SHA512_EXTRACT", "TC_HKDF_SHA512_EXPAND", "TC_HKDF_SHA384_DERIVE"):
+            assert omitted not in report["native_switches"], report
+
+        config.write_text(selection + f"allow = {json.dumps(sorted(effective))}\n")
+        expanded = json.loads(subprocess.check_output(command, env=environment, text=True))
+        assert report == expanded, expanded
+
+        allowed = effective - {"aes128-block-decrypt"}
+        config.write_text(selection + f"allow = {json.dumps(sorted(allowed))}\n")
+        denied = subprocess.run(command, env=environment, capture_output=True, text=True)
+        assert denied.returncode and 'outside manifest allowlist: ["aes128-block-decrypt"]' in denied.stderr, denied
+
+        # A shorthand selected through TOML still requires permission for
+        # both operations, even when the Cargo dependencies only need one.
+        alias_selection = selection.replace('"aes256-block-encrypt"', '"aes256"')
+        config.write_text(alias_selection + f"allow = {json.dumps(sorted(effective))}\n")
+        denied = subprocess.run(command, env=environment, capture_output=True, text=True)
+        assert denied.returncode and 'outside manifest allowlist: ["aes256-block-decrypt"]' in denied.stderr, denied
+        config.write_text(alias_selection + f"allow = {json.dumps(sorted(effective | {'aes256-block-decrypt'}))}\n")
+        expanded = json.loads(subprocess.check_output(command, env=environment, text=True))
+        assert expanded["aes_operation_widths"]["BLOCK_DECRYPT"] == [128, 192, 256], expanded
+    print("Cargo union and application allowlist passed")
+
+
+if __name__ == "__main__":
+    main()

@@ -26,7 +26,7 @@ NON_FEATURE_OPTION = re.compile(
     r"TINY_CRYPTO_(BUILD_\w+|TEST_\w+|SANITIZE|RESOURCE_PROFILE|TARGET)$")
 # CMake and Make variables that hold option lists.
 INTERNAL_NAMES = {"TINY_CRYPTO_PUBLIC_DEFINITIONS", "TINY_CRYPTO_PUBLIC_MACROS",
-                  "TINY_CRYPTO_VARIABLES", "TINY_CRYPTO_CACHE_ARGS"}
+                  "TINY_CRYPTO_VARIABLES", "TINY_CRYPTO_CACHE_ARGS", "TINY_CRYPTO_CONFIG"}
 # An option name, also directly after -D. A trailing underscore names a family.
 OPTION_TOKEN = re.compile(r"(?:(?<=-D)|(?<![A-Za-z0-9_]))(TINY_CRYPTO_[A-Za-z0-9_]*)")
 HEADER_GUARD = re.compile(r"_(H|HPP)_?$")

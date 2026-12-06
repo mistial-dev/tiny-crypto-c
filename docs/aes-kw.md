@@ -44,13 +44,13 @@ protocol names. The two formats use different ICVs, so each rejects the other's 
 
 ## Key-encryption keys
 
-| Build                                | Accepted KEK lengths  |
-| ------------------------------------ | --------------------- |
-| `TINY_CRYPTO_AES_ENABLE_DYNAMIC=OFF` | `TC_AES_KEYLEN` bytes |
-| `TINY_CRYPTO_AES_ENABLE_DYNAMIC=ON`  | 16, 24 or 32 bytes    |
+Each operation uses the key widths selected in [Configuration](configuration.md).
+By default, dynamic builds follow `TINY_CRYPTO_AES_DYNAMIC_WIDTHS`, and fixed builds
+use `TC_AES_KEYLEN` bytes.
 
-`TC_AES_KW_KEK_LENGTH_SUPPORTED(n)` expands to the same rule for compile-time checks. A KEK of
-another length returns `TC_ERROR` before any write. Keep the KEK secret (SP 800-38F section 5.1).
+`TC_AES_KW_KEK_LENGTH_SUPPORTED(n)` checks whether any enabled operation accepts
+the length. A call with a KEK outside that operation's widths returns `TC_ERROR`
+before any write. Keep the KEK secret (SP 800-38F section 5.1).
 
 ## Buffer sizes
 
@@ -107,11 +107,15 @@ targets `size_t` sets a lower bound, and a wrapped size above `SIZE_MAX` returns
 
 ## Resources
 
-Each call expands the KEK on the stack: 176 bytes at AES-128 in fixed-key builds and 240 bytes
-with dynamic keys. The calls use no heap or workspace. Unwrap needs the AES inverse cipher, so key
-wrap links it even in wrap-only firmware. The inverse cipher adds a 256-byte table, in RAM for the
-runtime S-box profile and in flash for the fast profile. The constant-time profile computes it.
-Section garbage collection drops the KWP code from firmware that calls only KW.
+Each call expands the KEK on the stack. The schedule is 176 bytes for AES-128,
+208 for AES-192, or 240 for AES-256, sized to the largest width of the selected
+operation. The calls use no heap. Wrap uses the AES forward cipher and unwrap
+uses the inverse cipher. The runtime S-box and fast profiles use inverse lookup
+tables in RAM and flash, respectively. The constant-time profile computes the
+inverse substitution.
+
+Set individual operation widths in [Configuration](configuration.md) to remove
+the KW or KWP directions a build does not use.
 
 ## Timing
 

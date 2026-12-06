@@ -15,9 +15,28 @@
   (TC_ENABLE_MD5 || TC_ENABLE_SHA1 || TC_ENABLE_SHA224 || TC_ENABLE_SHA256 || TC_ENABLE_SHA384 ||  \
    TC_ENABLE_SHA512)
 
-/* The HMAC core serves the public HMAC API and RFC 6979 nonce generation for
- * ECDSA, which needs HMAC without the public API. */
-#define TC_HMAC_CORE_ENABLED (TC_HASH_CORE_ENABLED && (TC_ENABLE_HMAC || TC_ENABLE_EC))
+/* KBKDF and HMAC_DRBG currently use every enabled SHA. HKDF and RFC 6979
+ * attach the HMAC provider to their selected digests. */
+#define TC_HMAC_DRBG_PROVIDER (TC_ENABLE_HMAC && TC_ENABLE_DRBG && TC_DRBG_ENABLE_HMAC)
+#define TC_HMAC_KBKDF_PROVIDER (TC_ENABLE_HMAC && TC_ENABLE_KDF)
+#define TC_HMAC_NEED_RESUME_PARTS (TC_HKDF_HAS_EXPAND || TC_HMAC_DRBG_PROVIDER)
+#define TC_HMAC_NEED_KEYED_SNAPSHOT (TC_HMAC_NEED_RESUME_PARTS || TC_HMAC_KBKDF_PROVIDER)
+#define TC_HMAC_NEED_MULTIPART                                                                     \
+  (TC_HKDF_HAS_EXTRACT || TC_HMAC_DRBG_PROVIDER || TC_EC_SIGN_RFC6979_SUPPORTED)
+#define TC_HMAC_CORE_FOR(hash)                                                                     \
+  (TC_ENABLE_##hash &&                                                                             \
+   (TC_HMAC_CAN_GENERATE(hash) || TC_HMAC_CAN_VERIFY(hash) || TC_HKDF_FOR_HASH(hash) ||            \
+    TC_HMAC_DRBG_PROVIDER || TC_HMAC_KBKDF_PROVIDER ||                                             \
+    (TC_EC_SIGN_RFC6979_MASK & TC_EC_CURVE_SELECTION(TC_EC_RFC6979_##hash##_CURVES))))
+#define TC_HMAC_CORE_ENABLED                                                                       \
+  (TC_HMAC_CORE_FOR(SHA1) || TC_HMAC_CORE_FOR(SHA224) || TC_HMAC_CORE_FOR(SHA256) ||               \
+   TC_HMAC_CORE_FOR(SHA384) || TC_HMAC_CORE_FOR(SHA512))
+#define TC_HMAC_PUBLIC_GENERATE                                                                    \
+  (TC_HMAC_CAN_GENERATE(SHA1) || TC_HMAC_CAN_GENERATE(SHA224) || TC_HMAC_CAN_GENERATE(SHA256) ||   \
+   TC_HMAC_CAN_GENERATE(SHA384) || TC_HMAC_CAN_GENERATE(SHA512))
+#define TC_HMAC_PUBLIC_VERIFY                                                                      \
+  (TC_HMAC_CAN_VERIFY(SHA1) || TC_HMAC_CAN_VERIFY(SHA224) || TC_HMAC_CAN_VERIFY(SHA256) ||         \
+   TC_HMAC_CAN_VERIFY(SHA384) || TC_HMAC_CAN_VERIFY(SHA512))
 
 /* Largest block and digest over the enabled algorithms. */
 #if TC_ENABLE_SHA384 || TC_ENABLE_SHA512
@@ -75,13 +94,6 @@ typedef struct {
   tc_hash_view (*view)(void* context);      /* build TC_HASH_VIEW for the typed context */
   tc_hmac_view (*hmac_view)(void* context); /* NULL when HMAC is disabled */
 } tc_hash_algorithm_info;
-
-/* Name an HMAC view function in a descriptor, or NULL without HMAC. */
-#if TC_HMAC_CORE_ENABLED
-#define TC_HASH_HMAC_VIEW(function) function
-#else
-#define TC_HASH_HMAC_VIEW(function) NULL
-#endif
 
 /* AVR builds keep descriptors in program memory, and the core copies one out
  * per public call. Define descriptors with this storage class. */
@@ -157,11 +169,14 @@ TC_status tc_hmac_core_update(const tc_hash_algorithm_info* info, void* context,
                               const uint8_t* data, size_t length);
 TC_status tc_hmac_core_final(const tc_hash_algorithm_info* info, void* context, uint8_t* tag);
 void tc_hmac_core_clear(const tc_hash_algorithm_info* info, void* context);
+#if TC_HMAC_NEED_MULTIPART
 /* Full-length HMAC(key, parts...) into tag using context as scratch. Every
  * part is read before tag is written, so tag may alias the key or a part.
  * context is wiped before return, and tag is unchanged on failure. */
 TC_status tc_hmac_core_parts(const tc_hash_algorithm_info* info, void* context, const uint8_t* key,
                              size_t key_length, const TC_bytes* parts, size_t count, uint8_t* tag);
+#endif
+#if TC_HMAC_NEED_KEYED_SNAPSHOT
 /* Keyed snapshots. A freshly keyed HMAC context is described by its inner
  * and outer chaining states, 2 * state_bytes in all, which is twice the size
  * of the context's outer_state member. save copies them out of a context that
@@ -170,26 +185,31 @@ TC_status tc_hmac_core_parts(const tc_hash_algorithm_info* info, void* context, 
  * secret; the caller wipes it. */
 void tc_hmac_core_save(const tc_hash_algorithm_info* info, void* context, uint8_t* keyed);
 void tc_hmac_core_restore(const tc_hash_algorithm_info* info, void* context, const uint8_t* keyed);
+#endif
+#if TC_HMAC_NEED_RESUME_PARTS
 /* Restore context from a keyed snapshot, absorb the parts and write the
  * full tag. keyed is unchanged. context is wiped before return. */
 TC_status tc_hmac_core_resume_parts(const tc_hash_algorithm_info* info, const uint8_t* keyed,
                                     void* context, const TC_bytes* parts, size_t count,
                                     uint8_t* tag);
 #endif
+#endif
 
-#if TC_ENABLE_HMAC
+#if TC_HMAC_PUBLIC_GENERATE
 /* One-shot HMAC truncated to tag.capacity bytes. Default entry points require
  * TC_HMAC_MIN_TAG_LEN_FOR(digest_bytes)..digest_bytes (RFC 2104 section 5),
  * while explicit short-tag entry points require TC_HASH_MAC_MIN_TAG_LEN..that
  * minimum - 1 (SP 800-107 Rev. 1 section 5.3.3). workspace is
  * the caller's HMAC context and is wiped after argument validation. */
 TC_status tc_hmac_core_digest(const tc_hash_algorithm_info* info, void* workspace, TC_bytes key,
-                              TC_bytes message, TC_buffer tag, int short_tag);
+                              TC_bytes message, TC_buffer tag, uint8_t* full, int short_tag);
+#endif
+#if TC_HMAC_PUBLIC_VERIFY
 /* Recompute a tag of tag.length bytes and compare it with TC_ct_equal.
  * Returns TC_OK on a match, TC_MISMATCH otherwise, and TC_ERROR for invalid
  * arguments. The computed tag is wiped before return. */
 TC_status tc_hmac_core_verify(const tc_hash_algorithm_info* info, void* workspace, TC_bytes key,
-                              TC_bytes message, TC_bytes tag, int short_tag);
+                              TC_bytes message, TC_bytes tag, uint8_t* full, int short_tag);
 #endif
 
 /* Public wrappers for one algorithm. NAME is the public name (SHA256) and
@@ -217,7 +237,7 @@ TC_status tc_hmac_core_verify(const tc_hash_algorithm_info* info, void* workspac
     return tc_hash_core_digest(&tc_##name##_info, &ctx, data, digest);                             \
   }
 
-#define TC_HMAC_DEFINE(NAME, name)                                                                 \
+#define TC_HMAC_DEFINE_GENERATE(NAME, name)                                                        \
   TC_status TC_HMAC_##NAME##_init(struct TC_HMAC_##NAME##_ctx* ctx, TC_bytes key)                  \
   {                                                                                                \
     return tc_hmac_core_init(&tc_##name##_info, ctx, key.data, key.length);                        \
@@ -238,22 +258,28 @@ TC_status tc_hmac_core_verify(const tc_hash_algorithm_info* info, void* workspac
   TC_status TC_HMAC_##NAME##_digest(TC_bytes key, TC_bytes message, TC_buffer tag)                 \
   {                                                                                                \
     struct TC_HMAC_##NAME##_ctx ctx;                                                               \
-    return tc_hmac_core_digest(&tc_##name##_info, &ctx, key, message, tag, 0);                     \
+    uint8_t full[TC_##NAME##_DIGESTLEN];                                                           \
+    return tc_hmac_core_digest(&tc_##name##_info, &ctx, key, message, tag, full, 0);               \
   }                                                                                                \
   TC_status TC_HMAC_##NAME##_digest_short_tag(TC_bytes key, TC_bytes message, TC_buffer tag)       \
   {                                                                                                \
     struct TC_HMAC_##NAME##_ctx ctx;                                                               \
-    return tc_hmac_core_digest(&tc_##name##_info, &ctx, key, message, tag, 1);                     \
-  }                                                                                                \
+    uint8_t full[TC_##NAME##_DIGESTLEN];                                                           \
+    return tc_hmac_core_digest(&tc_##name##_info, &ctx, key, message, tag, full, 1);               \
+  }
+
+#define TC_HMAC_DEFINE_VERIFY(NAME, name)                                                          \
   TC_status TC_HMAC_##NAME##_verify(TC_bytes key, TC_bytes message, TC_bytes tag)                  \
   {                                                                                                \
     struct TC_HMAC_##NAME##_ctx ctx;                                                               \
-    return tc_hmac_core_verify(&tc_##name##_info, &ctx, key, message, tag, 0);                     \
+    uint8_t full[TC_##NAME##_DIGESTLEN];                                                           \
+    return tc_hmac_core_verify(&tc_##name##_info, &ctx, key, message, tag, full, 0);               \
   }                                                                                                \
   TC_status TC_HMAC_##NAME##_verify_short_tag(TC_bytes key, TC_bytes message, TC_bytes tag)        \
   {                                                                                                \
     struct TC_HMAC_##NAME##_ctx ctx;                                                               \
-    return tc_hmac_core_verify(&tc_##name##_info, &ctx, key, message, tag, 1);                     \
+    uint8_t full[TC_##NAME##_DIGESTLEN];                                                           \
+    return tc_hmac_core_verify(&tc_##name##_info, &ctx, key, message, tag, full, 1);               \
   }
 
 /* Serialize the leading words of a chaining state into digest. These are the

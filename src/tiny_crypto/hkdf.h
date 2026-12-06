@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* HKDF extract, expand and one-shot derive over each enabled HMAC-SHA family.
  * Standards: RFC 5869, SP 800-56C Rev. 2 section 5.
- * Configuration: TC_ENABLE_HKDF with TC_ENABLE_HMAC and TC_ENABLE_SHA*.
+ * Configuration: TC_ENABLE_HKDF, TC_ENABLE_HMAC and TC_HKDF_SHA* operation switches.
  * Work: every function charges no work budget. The functions return TC_OK
  * or TC_ERROR.
  * Contracts: docs/api.md. Guide: docs/hkdf.md. */
@@ -39,30 +39,66 @@ extern "C" {
  * size_t, an overlap, a short or NULL PRK (expand) or an output.capacity
  * outside 1..255 * HashLen. A failure after processing begins wipes
  * output. */
-#define TC_HKDF_DECLARE(N)                                                                         \
+#define TC_HKDF_DECLARE_EXTRACT(N)                                                                 \
   TC_status TC_HKDF_SHA##N##_extract(TC_bytes salt, const TC_bytes* ikm, size_t ikm_count,         \
-                                     uint8_t prk[TC_SHA##N##_DIGESTLEN]);                          \
-  TC_status TC_HKDF_SHA##N##_expand(TC_bytes prk, TC_bytes info, TC_buffer output);                \
+                                     uint8_t prk[TC_SHA##N##_DIGESTLEN])
+
+#define TC_HKDF_DECLARE_EXPAND(N)                                                                  \
+  TC_status TC_HKDF_SHA##N##_expand(TC_bytes prk, TC_bytes info, TC_buffer output)
+
+#define TC_HKDF_DECLARE_DERIVE(N)                                                                  \
   TC_status TC_HKDF_SHA##N##_derive(TC_bytes salt, const TC_bytes* ikm, size_t ikm_count,          \
                                     TC_bytes info, TC_buffer output)
 
-#if TC_ENABLE_SHA1
-TC_HKDF_DECLARE(1);
+#if TC_HKDF_CAN_EXTRACT(SHA1)
+TC_HKDF_DECLARE_EXTRACT(1);
 #endif
-#if TC_ENABLE_SHA224
-TC_HKDF_DECLARE(224);
+#if TC_HKDF_CAN_EXPAND(SHA1)
+TC_HKDF_DECLARE_EXPAND(1);
 #endif
-#if TC_ENABLE_SHA256
-TC_HKDF_DECLARE(256);
+#if TC_HKDF_CAN_DERIVE(SHA1)
+TC_HKDF_DECLARE_DERIVE(1);
 #endif
-#if TC_ENABLE_SHA384
-TC_HKDF_DECLARE(384);
+#if TC_HKDF_CAN_EXTRACT(SHA224)
+TC_HKDF_DECLARE_EXTRACT(224);
 #endif
-#if TC_ENABLE_SHA512
-TC_HKDF_DECLARE(512);
+#if TC_HKDF_CAN_EXPAND(SHA224)
+TC_HKDF_DECLARE_EXPAND(224);
+#endif
+#if TC_HKDF_CAN_DERIVE(SHA224)
+TC_HKDF_DECLARE_DERIVE(224);
+#endif
+#if TC_HKDF_CAN_EXTRACT(SHA256)
+TC_HKDF_DECLARE_EXTRACT(256);
+#endif
+#if TC_HKDF_CAN_EXPAND(SHA256)
+TC_HKDF_DECLARE_EXPAND(256);
+#endif
+#if TC_HKDF_CAN_DERIVE(SHA256)
+TC_HKDF_DECLARE_DERIVE(256);
+#endif
+#if TC_HKDF_CAN_EXTRACT(SHA384)
+TC_HKDF_DECLARE_EXTRACT(384);
+#endif
+#if TC_HKDF_CAN_EXPAND(SHA384)
+TC_HKDF_DECLARE_EXPAND(384);
+#endif
+#if TC_HKDF_CAN_DERIVE(SHA384)
+TC_HKDF_DECLARE_DERIVE(384);
+#endif
+#if TC_HKDF_CAN_EXTRACT(SHA512)
+TC_HKDF_DECLARE_EXTRACT(512);
+#endif
+#if TC_HKDF_CAN_EXPAND(SHA512)
+TC_HKDF_DECLARE_EXPAND(512);
+#endif
+#if TC_HKDF_CAN_DERIVE(SHA512)
+TC_HKDF_DECLARE_DERIVE(512);
 #endif
 
-#undef TC_HKDF_DECLARE
+#undef TC_HKDF_DECLARE_EXTRACT
+#undef TC_HKDF_DECLARE_EXPAND
+#undef TC_HKDF_DECLARE_DERIVE
 
 #ifdef __cplusplus
 }

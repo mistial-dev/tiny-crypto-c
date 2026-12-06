@@ -37,7 +37,8 @@ def public_headers():
 
 def feature_definitions():
     registry = json.loads(FEATURES.read_text())
-    return [f"-D{f['macro']}=1" for f in registry["features"] if "values" not in f]
+    return [f"-D{f['macro']}=1" for f in registry["features"]
+            if "values" not in f and "value_set" not in f]
 
 
 def clang_ast(clang):

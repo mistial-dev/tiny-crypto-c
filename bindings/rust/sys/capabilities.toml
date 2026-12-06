@@ -1,0 +1,527 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Native prerequisites are listed separately from the public selectors.
+[capabilities.md5]
+switches = ["TC_ENABLE_MD5"]
+
+[capabilities.sha1]
+switches = ["TC_ENABLE_SHA1", "TC_SHA1_PUBLIC"]
+
+[capabilities.sha224]
+switches = ["TC_ENABLE_SHA224", "TC_SHA224_PUBLIC"]
+
+[capabilities.sha256]
+switches = ["TC_ENABLE_SHA256", "TC_SHA256_PUBLIC"]
+
+[capabilities.sha384]
+switches = ["TC_ENABLE_SHA384", "TC_SHA384_PUBLIC"]
+
+[capabilities.sha512]
+switches = ["TC_ENABLE_SHA512", "TC_SHA512_PUBLIC"]
+
+[capabilities.aes128]
+includes = ["aes128-block-encrypt", "aes128-block-decrypt"]
+
+[capabilities.aes128-block-encrypt]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_BLOCK"]
+aes_mode = { width = 128, operation = "BLOCK_ENCRYPT" }
+
+[capabilities.aes128-block-decrypt]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_BLOCK"]
+aes_mode = { width = 128, operation = "BLOCK_DECRYPT" }
+
+[capabilities.aes192]
+includes = ["aes192-block-encrypt", "aes192-block-decrypt"]
+
+[capabilities.aes192-block-encrypt]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_BLOCK"]
+aes_mode = { width = 192, operation = "BLOCK_ENCRYPT" }
+
+[capabilities.aes192-block-decrypt]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_BLOCK"]
+aes_mode = { width = 192, operation = "BLOCK_DECRYPT" }
+
+[capabilities.aes256]
+includes = ["aes256-block-encrypt", "aes256-block-decrypt"]
+
+[capabilities.aes256-block-encrypt]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_BLOCK"]
+aes_mode = { width = 256, operation = "BLOCK_ENCRYPT" }
+
+[capabilities.aes256-block-decrypt]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_BLOCK"]
+aes_mode = { width = 256, operation = "BLOCK_DECRYPT" }
+
+[capabilities.crc16]
+switches = ["TC_ENABLE_CRC", "TC_CRC_ENABLE_16"]
+
+[capabilities.crc32]
+switches = ["TC_ENABLE_CRC", "TC_CRC_ENABLE_32"]
+
+[capabilities.p192-derive-public-key]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
+ec = { curve = 192, operation = "PUBLIC" }
+
+[capabilities.p192-validate-public-key]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
+ec = { curve = 192, operation = "VALIDATE" }
+
+[capabilities.p192-ecdh]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
+ec = { curve = 192, operation = "ECDH" }
+
+[capabilities.p192-ecdsa-verify-prehashed]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
+ec = { curve = 192, operation = "VERIFY" }
+
+[capabilities.p192-keygen]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_KEYGEN", "TC_EC_ENABLE_P192"]
+ec = { curve = 192, operation = "GENERATE" }
+
+[capabilities.p256-derive-public-key]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P256"]
+ec = { curve = 256, operation = "PUBLIC" }
+
+[capabilities.p256-validate-public-key]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P256"]
+ec = { curve = 256, operation = "VALIDATE" }
+
+[capabilities.p256-ecdh]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P256"]
+ec = { curve = 256, operation = "ECDH" }
+
+[capabilities.p256-ecdsa-verify-prehashed]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P256"]
+ec = { curve = 256, operation = "VERIFY" }
+
+[capabilities.p256-keygen]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_KEYGEN", "TC_EC_ENABLE_P256"]
+ec = { curve = 256, operation = "GENERATE" }
+
+[capabilities.p384-derive-public-key]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384"]
+ec = { curve = 384, operation = "PUBLIC" }
+
+[capabilities.p384-validate-public-key]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384"]
+ec = { curve = 384, operation = "VALIDATE" }
+
+[capabilities.p384-ecdh]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384"]
+ec = { curve = 384, operation = "ECDH" }
+
+[capabilities.p384-ecdsa-verify-prehashed]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384"]
+ec = { curve = 384, operation = "VERIFY" }
+
+[capabilities.p384-keygen]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_KEYGEN", "TC_EC_ENABLE_P384"]
+ec = { curve = 384, operation = "GENERATE" }
+
+[capabilities.p192-ecdsa-sign-random]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
+ec = { curve = 192, operation = "SIGN_RANDOM" }
+
+[capabilities.p256-ecdsa-sign-random]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P256"]
+ec = { curve = 256, operation = "SIGN_RANDOM" }
+
+[capabilities.p384-ecdsa-sign-random]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384"]
+ec = { curve = 384, operation = "SIGN_RANDOM" }
+
+[capabilities.p192-ecdsa-rfc6979-sha1]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192", "TC_ENABLE_SHA1"]
+ec = { curve = 192, operation = "SIGN_RFC6979", hash = 1 }
+
+[capabilities.p192-ecdsa-rfc6979-sha224]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192", "TC_ENABLE_SHA224"]
+ec = { curve = 192, operation = "SIGN_RFC6979", hash = 224 }
+
+[capabilities.p192-ecdsa-rfc6979-sha256]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192", "TC_ENABLE_SHA256"]
+ec = { curve = 192, operation = "SIGN_RFC6979", hash = 256 }
+
+[capabilities.p192-ecdsa-rfc6979-sha384]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192", "TC_ENABLE_SHA384"]
+ec = { curve = 192, operation = "SIGN_RFC6979", hash = 384 }
+
+[capabilities.p192-ecdsa-rfc6979-sha512]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192", "TC_ENABLE_SHA512"]
+ec = { curve = 192, operation = "SIGN_RFC6979", hash = 512 }
+
+[capabilities.p256-ecdsa-rfc6979-sha1]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P256", "TC_ENABLE_SHA1"]
+ec = { curve = 256, operation = "SIGN_RFC6979", hash = 1 }
+
+[capabilities.p256-ecdsa-rfc6979-sha224]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P256", "TC_ENABLE_SHA224"]
+ec = { curve = 256, operation = "SIGN_RFC6979", hash = 224 }
+
+[capabilities.p256-ecdsa-rfc6979-sha256]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P256", "TC_ENABLE_SHA256"]
+ec = { curve = 256, operation = "SIGN_RFC6979", hash = 256 }
+
+[capabilities.p256-ecdsa-rfc6979-sha384]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P256", "TC_ENABLE_SHA384"]
+ec = { curve = 256, operation = "SIGN_RFC6979", hash = 384 }
+
+[capabilities.p256-ecdsa-rfc6979-sha512]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P256", "TC_ENABLE_SHA512"]
+ec = { curve = 256, operation = "SIGN_RFC6979", hash = 512 }
+
+[capabilities.p384-ecdsa-rfc6979-sha1]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384", "TC_ENABLE_SHA1"]
+ec = { curve = 384, operation = "SIGN_RFC6979", hash = 1 }
+
+[capabilities.p384-ecdsa-rfc6979-sha224]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384", "TC_ENABLE_SHA224"]
+ec = { curve = 384, operation = "SIGN_RFC6979", hash = 224 }
+
+[capabilities.p384-ecdsa-rfc6979-sha256]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384", "TC_ENABLE_SHA256"]
+ec = { curve = 384, operation = "SIGN_RFC6979", hash = 256 }
+
+[capabilities.p384-ecdsa-rfc6979-sha384]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384", "TC_ENABLE_SHA384"]
+ec = { curve = 384, operation = "SIGN_RFC6979", hash = 384 }
+
+[capabilities.p384-ecdsa-rfc6979-sha512]
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384", "TC_ENABLE_SHA512"]
+ec = { curve = 384, operation = "SIGN_RFC6979", hash = 512 }
+
+[capabilities.rsa1024-keygen]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_KEYGEN", "TC_RSA_ENABLE_1024"]
+rsa_keygen = 1024
+
+[capabilities.rsa2048-keygen]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_KEYGEN", "TC_RSA_ENABLE_2048"]
+rsa_keygen = 2048
+
+[capabilities.rsa3072-keygen]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_KEYGEN", "TC_RSA_ENABLE_3072"]
+rsa_keygen = 3072
+
+[capabilities.rsa4096-keygen]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_KEYGEN", "TC_RSA_ENABLE_4096"]
+rsa_keygen = 4096
+
+[capabilities.aes128-gcm-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
+aes_mode = { width = 128, operation = "GCM_SEAL" }
+
+[capabilities.aes128-gcm-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
+aes_mode = { width = 128, operation = "GCM_OPEN" }
+
+[capabilities.aes192-gcm-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
+aes_mode = { width = 192, operation = "GCM_SEAL" }
+
+[capabilities.aes192-gcm-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
+aes_mode = { width = 192, operation = "GCM_OPEN" }
+
+[capabilities.aes256-gcm-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
+aes_mode = { width = 256, operation = "GCM_SEAL" }
+
+[capabilities.aes256-gcm-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
+aes_mode = { width = 256, operation = "GCM_OPEN" }
+
+[capabilities.aes128-kw-wrap]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_KW"]
+aes_mode = { width = 128, operation = "KW_WRAP" }
+
+[capabilities.aes128-kw-unwrap]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_KW"]
+aes_mode = { width = 128, operation = "KW_UNWRAP" }
+
+[capabilities.aes128-kwp-wrap]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_KW"]
+aes_mode = { width = 128, operation = "KWP_WRAP" }
+
+[capabilities.aes128-kwp-unwrap]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_KW"]
+aes_mode = { width = 128, operation = "KWP_UNWRAP" }
+
+[capabilities.aes192-kw-wrap]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_KW"]
+aes_mode = { width = 192, operation = "KW_WRAP" }
+
+[capabilities.aes192-kw-unwrap]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_KW"]
+aes_mode = { width = 192, operation = "KW_UNWRAP" }
+
+[capabilities.aes192-kwp-wrap]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_KW"]
+aes_mode = { width = 192, operation = "KWP_WRAP" }
+
+[capabilities.aes192-kwp-unwrap]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_KW"]
+aes_mode = { width = 192, operation = "KWP_UNWRAP" }
+
+[capabilities.aes256-kw-wrap]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_KW"]
+aes_mode = { width = 256, operation = "KW_WRAP" }
+
+[capabilities.aes256-kw-unwrap]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_KW"]
+aes_mode = { width = 256, operation = "KW_UNWRAP" }
+
+[capabilities.aes256-kwp-wrap]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_KW"]
+aes_mode = { width = 256, operation = "KWP_WRAP" }
+
+[capabilities.aes256-kwp-unwrap]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_KW"]
+aes_mode = { width = 256, operation = "KWP_UNWRAP" }
+
+[capabilities.aes128-cmac-generate]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]
+aes_mode = { width = 128, operation = "CMAC_GENERATE" }
+
+[capabilities.aes128-cmac-verify]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]
+aes_mode = { width = 128, operation = "CMAC_VERIFY" }
+
+[capabilities.aes192-cmac-generate]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]
+aes_mode = { width = 192, operation = "CMAC_GENERATE" }
+
+[capabilities.aes192-cmac-verify]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]
+aes_mode = { width = 192, operation = "CMAC_VERIFY" }
+
+[capabilities.aes256-cmac-generate]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]
+aes_mode = { width = 256, operation = "CMAC_GENERATE" }
+
+[capabilities.aes256-cmac-verify]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]
+aes_mode = { width = 256, operation = "CMAC_VERIFY" }
+
+[capabilities.aes128-cbc-encrypt]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_IV_MODES"]
+aes_mode = { width = 128, operation = "CBC_ENCRYPT" }
+
+[capabilities.aes128-cbc-decrypt]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_IV_MODES"]
+aes_mode = { width = 128, operation = "CBC_DECRYPT" }
+
+[capabilities.aes128-ctr]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_IV_MODES"]
+aes_mode = { width = 128, operation = "CTR" }
+
+[capabilities.aes128-ofb]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_IV_MODES"]
+aes_mode = { width = 128, operation = "OFB" }
+
+[capabilities.aes192-cbc-encrypt]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_IV_MODES"]
+aes_mode = { width = 192, operation = "CBC_ENCRYPT" }
+
+[capabilities.aes192-cbc-decrypt]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_IV_MODES"]
+aes_mode = { width = 192, operation = "CBC_DECRYPT" }
+
+[capabilities.aes192-ctr]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_IV_MODES"]
+aes_mode = { width = 192, operation = "CTR" }
+
+[capabilities.aes192-ofb]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_IV_MODES"]
+aes_mode = { width = 192, operation = "OFB" }
+
+[capabilities.aes256-cbc-encrypt]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_IV_MODES"]
+aes_mode = { width = 256, operation = "CBC_ENCRYPT" }
+
+[capabilities.aes256-cbc-decrypt]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_IV_MODES"]
+aes_mode = { width = 256, operation = "CBC_DECRYPT" }
+
+[capabilities.aes256-ctr]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_IV_MODES"]
+aes_mode = { width = 256, operation = "CTR" }
+
+[capabilities.aes256-ofb]
+switches = ["TC_ENABLE_AES", "TC_AES_BINDING_IV_MODES"]
+aes_mode = { width = 256, operation = "OFB" }
+
+[capabilities.aes128-ccm-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CCM"]
+aes_mode = { width = 128, operation = "CCM_SEAL" }
+
+[capabilities.aes128-ccm-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CCM"]
+aes_mode = { width = 128, operation = "CCM_OPEN" }
+
+[capabilities.aes192-ccm-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CCM"]
+aes_mode = { width = 192, operation = "CCM_SEAL" }
+
+[capabilities.aes192-ccm-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CCM"]
+aes_mode = { width = 192, operation = "CCM_OPEN" }
+
+[capabilities.aes256-ccm-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CCM"]
+aes_mode = { width = 256, operation = "CCM_SEAL" }
+
+[capabilities.aes256-ccm-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CCM"]
+aes_mode = { width = 256, operation = "CCM_OPEN" }
+
+[capabilities.aes128-eax-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX"]
+aes_mode = { width = 128, operation = "EAX_SEAL" }
+
+[capabilities.aes128-eax-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX"]
+aes_mode = { width = 128, operation = "EAX_OPEN" }
+
+[capabilities.aes192-eax-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX"]
+aes_mode = { width = 192, operation = "EAX_SEAL" }
+
+[capabilities.aes192-eax-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX"]
+aes_mode = { width = 192, operation = "EAX_OPEN" }
+
+[capabilities.aes256-eax-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX"]
+aes_mode = { width = 256, operation = "EAX_SEAL" }
+
+[capabilities.aes256-eax-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX"]
+aes_mode = { width = 256, operation = "EAX_OPEN" }
+
+[capabilities.aes128-eax-prime-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX_PRIME"]
+aes_mode = { width = 128, operation = "EAX_PRIME_SEAL" }
+
+[capabilities.aes128-eax-prime-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX_PRIME"]
+aes_mode = { width = 128, operation = "EAX_PRIME_OPEN" }
+
+[capabilities.aes192-eax-prime-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX_PRIME"]
+aes_mode = { width = 192, operation = "EAX_PRIME_SEAL" }
+
+[capabilities.aes192-eax-prime-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX_PRIME"]
+aes_mode = { width = 192, operation = "EAX_PRIME_OPEN" }
+
+[capabilities.aes256-eax-prime-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX_PRIME"]
+aes_mode = { width = 256, operation = "EAX_PRIME_SEAL" }
+
+[capabilities.aes256-eax-prime-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_EAX_PRIME"]
+aes_mode = { width = 256, operation = "EAX_PRIME_OPEN" }
+
+[capabilities.aes128-siv-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_SIV"]
+aes_mode = { width = 128, operation = "SIV_SEAL" }
+
+[capabilities.aes128-siv-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_SIV"]
+aes_mode = { width = 128, operation = "SIV_OPEN" }
+
+[capabilities.aes192-siv-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_SIV"]
+aes_mode = { width = 192, operation = "SIV_SEAL" }
+
+[capabilities.aes192-siv-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_SIV"]
+aes_mode = { width = 192, operation = "SIV_OPEN" }
+
+[capabilities.aes256-siv-seal]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_SIV"]
+aes_mode = { width = 256, operation = "SIV_SEAL" }
+
+[capabilities.aes256-siv-open]
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_SIV"]
+aes_mode = { width = 256, operation = "SIV_OPEN" }
+
+[capabilities.hmac-sha1-generate]
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA1", "TC_HMAC_SHA1_GENERATE"]
+
+[capabilities.hmac-sha1-verify]
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA1", "TC_HMAC_SHA1_VERIFY"]
+
+[capabilities.hmac-sha224-generate]
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA224", "TC_HMAC_SHA224_GENERATE"]
+
+[capabilities.hmac-sha224-verify]
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA224", "TC_HMAC_SHA224_VERIFY"]
+
+[capabilities.hmac-sha256-generate]
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA256", "TC_HMAC_SHA256_GENERATE"]
+
+[capabilities.hmac-sha256-verify]
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA256", "TC_HMAC_SHA256_VERIFY"]
+
+[capabilities.hmac-sha384-generate]
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA384", "TC_HMAC_SHA384_GENERATE"]
+
+[capabilities.hmac-sha384-verify]
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA384", "TC_HMAC_SHA384_VERIFY"]
+
+[capabilities.hmac-sha512-generate]
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_HMAC_SHA512_GENERATE"]
+
+[capabilities.hmac-sha512-verify]
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_HMAC_SHA512_VERIFY"]
+
+[capabilities.kmac256-generate]
+switches = ["TC_ENABLE_KMAC256", "TC_KMAC256_GENERATE"]
+
+[capabilities.kmac256-verify]
+switches = ["TC_ENABLE_KMAC256", "TC_KMAC256_VERIFY"]
+
+[capabilities.hkdf-sha1-extract]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA1", "TC_HKDF_SHA1_EXTRACT"]
+
+[capabilities.hkdf-sha1-expand]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA1", "TC_HKDF_SHA1_EXPAND"]
+
+[capabilities.hkdf-sha1-derive]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA1", "TC_HKDF_SHA1_DERIVE"]
+
+[capabilities.hkdf-sha224-extract]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA224", "TC_HKDF_SHA224_EXTRACT"]
+
+[capabilities.hkdf-sha224-expand]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA224", "TC_HKDF_SHA224_EXPAND"]
+
+[capabilities.hkdf-sha224-derive]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA224", "TC_HKDF_SHA224_DERIVE"]
+
+[capabilities.hkdf-sha256-extract]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA256", "TC_HKDF_SHA256_EXTRACT"]
+
+[capabilities.hkdf-sha256-expand]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA256", "TC_HKDF_SHA256_EXPAND"]
+
+[capabilities.hkdf-sha256-derive]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA256", "TC_HKDF_SHA256_DERIVE"]
+
+[capabilities.hkdf-sha384-extract]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA384", "TC_HKDF_SHA384_EXTRACT"]
+
+[capabilities.hkdf-sha384-expand]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA384", "TC_HKDF_SHA384_EXPAND"]
+
+[capabilities.hkdf-sha384-derive]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA384", "TC_HKDF_SHA384_DERIVE"]
+
+[capabilities.hkdf-sha512-extract]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_HKDF_SHA512_EXTRACT"]
+
+[capabilities.hkdf-sha512-expand]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_HKDF_SHA512_EXPAND"]
+
+[capabilities.hkdf-sha512-derive]
+switches = ["TC_ENABLE_HKDF", "TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_HKDF_SHA512_DERIVE"]

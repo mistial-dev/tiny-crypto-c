@@ -3,7 +3,7 @@
  *
  * Incremental RSA key generation (FIPS 186-5 appendices A.1.1 and A.1.3). */
 #include <tiny_crypto/rsa.h>
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_KEYGEN
+#if TC_RSA_GENERATE_MASK
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #include "rsa_internal.h"
 #include "mp_inverse_internal.h"
@@ -226,6 +226,13 @@ static int tc_rsa_keygen_storage_check(const TC_RSA_keygen_state* state,
          tc_internal_ranges_disjoint(output, sizeof *output, workspace, sizeof *workspace) &&
          tc_internal_ranges_disjoint(output, sizeof *output, workspace->words, words_size) &&
          tc_internal_ranges_disjoint(workspace, sizeof *workspace, workspace->words, words_size);
+}
+
+uint32_t TC_RSA_keygen_step_work(size_t bits)
+{
+  return TC_RSA_workspace_words(TC_RSA_OPERATION_KEYGEN, bits)
+             ? (uint32_t)TC_RSA_KEYGEN_STEP_WORK(bits)
+             : 0;
 }
 
 TC_RSA_result TC_RSA_keygen_init(TC_RSA_keygen_state* state, size_t bits,

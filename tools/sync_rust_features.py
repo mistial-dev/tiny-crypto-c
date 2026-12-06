@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Synchronize Cargo selector declarations with the Rust capability registry."""
+
+import argparse
+from pathlib import Path
+import re
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[1]
+REGISTRY = ROOT / "bindings/rust/sys/capabilities.toml"
+FEATURES = re.compile(r"(?ms)^\[features\]\n.*?(?=^\[|\Z)")
+
+
+def replace_feature_table(source, selectors, forward):
+    lines = ["[features]", "default = []"]
+    for selector, capability in selectors.items():
+        dependencies = capability.get("includes", [])
+        if forward and not dependencies:
+            dependencies = [f"tiny-crypto-c-sys/{selector}"]
+        cargo_dependencies = ", ".join(f'"{dependency}"' for dependency in dependencies)
+        lines.append(f"{selector} = [{cargo_dependencies}]")
+    updated, count = FEATURES.subn("\n".join(lines) + "\n\n", source)
+    if count != 1:
+        raise ValueError("expected exactly one Cargo feature table")
+    return updated
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    registry = tomllib.loads(REGISTRY.read_text())
+    if registry.keys() != {"capabilities"}:
+        raise SystemExit("Rust selectors must be listed under [capabilities].")
+    selectors = registry["capabilities"]
+    for relative, forward in (("Cargo.toml", False), ("bindings/rust/safe/Cargo.toml", True)):
+        manifest = ROOT / relative
+        before = manifest.read_text()
+        after = replace_feature_table(before, selectors, forward)
+        if before != after:
+            if args.check:
+                raise SystemExit(f"{relative} is stale. Run tools/sync_rust_features.py.")
+            manifest.write_text(after)
+
+
+if __name__ == "__main__":
+    main()

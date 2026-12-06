@@ -8,6 +8,16 @@
 #include "pki_key_internal.h"
 #if TC_ENABLE_SHA1
 #include <tiny_crypto/hash.h>
+#if TC_ENABLE_PIV_CVC && TC_EC_VALIDATE_MASK && TC_ENABLE_SHA1 && !TC_SHA1_PUBLIC
+#include "hash_core_internal.h"
+static TC_status cvc_sha1(TC_bytes input, uint8_t* digest)
+{
+  struct TC_SHA1_ctx workspace;
+  return tc_hash_core_digest(&tc_sha1_info, &workspace, input, digest);
+}
+#else
+#define cvc_sha1 TC_SHA1_digest
+#endif
 #endif
 #include <string.h>
 
@@ -55,12 +65,12 @@ static TC_TLV_result storage_check(const TC_PIV_CVC_chain_request* request,
   return tc_pki_storage_plan_finish(&plan, NULL) == TC_TLV_OK ? TC_TLV_OK : TC_TLV_ARGUMENT;
 }
 
-#if TC_ENABLE_EC && TC_EC_ENABLE_USE
+#if TC_EC_VALIDATE_MASK
 static TC_X509_signature_result check_point(const TC_PIV_CVC* cvc, TC_EC_curve curve,
                                             TC_EC_workspace* points, size_t* work)
 {
   const size_t bits = 8 * TC_EC_coordinate_bytes(curve);
-  if (!bits)
+  if (!bits || !TC_EC_operation_work(curve, TC_EC_OPERATION_VALIDATE))
     return TC_X509_SIGNATURE_UNSUPPORTED;
   if (cvc->key_bits != bits)
     return TC_X509_SIGNATURE_INVALID;
@@ -80,7 +90,7 @@ static TC_X509_signature_result intermediate_subject(const TC_PIV_CVC* cvc, size
   uint8_t digest[TC_SHA1_DIGESTLEN];
   if (tc_pki_work_charge(work, cvc->public_key.length + ISSUER_BYTES) != TC_TLV_OK)
     return TC_X509_SIGNATURE_LIMIT;
-  if (TC_SHA1_digest(cvc->public_key, digest) != TC_OK)
+  if (cvc_sha1(cvc->public_key, digest) != TC_OK)
     return TC_X509_SIGNATURE_ERROR;
   const int matched = !memcmp(digest, cvc->subject.data, ISSUER_BYTES);
   TC_secure_zero(digest, sizeof digest);
@@ -202,7 +212,7 @@ TC_X509_signature_result TC_PIV_CVC_chain_verify(const TC_PIV_CVC_chain_request*
       request->intermediate.length > limits->max_input ||
       request->signer->extensions.length > limits->max_input)
     return TC_X509_SIGNATURE_LIMIT;
-#if TC_ENABLE_EC && TC_EC_ENABLE_USE
+#if TC_EC_VALIDATE_MASK
   /* The intermediate subject is a SHA-1 prefix of its public-key point. */
   if (request->intermediate.length && !TC_ENABLE_SHA1)
     return TC_X509_SIGNATURE_UNSUPPORTED;

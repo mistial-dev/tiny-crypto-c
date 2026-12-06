@@ -6,7 +6,7 @@
 #include <string.h>
 #include "block_cipher_internal.h"
 
-#if TC_BLOCK_NEED_CBC
+#if TC_BLOCK_NEED_CBC_ENCRYPT
 TC_status tc_block_cbc_encrypt(const tc_block_cipher* cipher, uint8_t* iv, uint8_t* buf,
                                size_t length)
 {
@@ -25,6 +25,9 @@ TC_status tc_block_cbc_encrypt(const tc_block_cipher* cipher, uint8_t* iv, uint8
   return TC_OK;
 }
 
+#endif
+
+#if TC_BLOCK_NEED_CBC_DECRYPT
 TC_status tc_block_cbc_decrypt(const tc_block_cipher* cipher, uint8_t* iv, uint8_t* buf,
                                size_t length)
 {

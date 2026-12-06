@@ -14,9 +14,14 @@
 extern "C" {
 #endif
 
+#define TC_AES_DYNAMIC_KEY_LENGTH_SUPPORTED(n)                                                     \
+  ((((TC_AES_DYNAMIC_WIDTHS & 1) != 0) && (n) == 16u) ||                                           \
+   (((TC_AES_DYNAMIC_WIDTHS & 2) != 0) && (n) == 24u) ||                                           \
+   (((TC_AES_DYNAMIC_WIDTHS & 4) != 0) && (n) == 32u))
+
 /* Expanded key schedule for 10, 12 or 14 rounds. Fields are private. */
 typedef struct {
-  uint8_t round_key[240];
+  uint8_t round_key[(TC_AES_DYNAMIC_WIDTHS & 4) ? 240 : (TC_AES_DYNAMIC_WIDTHS & 2) ? 208 : 176];
   uint8_t rounds;
   uint8_t active;
 } TC_AES_dynamic_key;
@@ -42,6 +47,7 @@ void TC_AES_dynamic_key_clear(TC_AES_dynamic_key* ctx);
 TC_status TC_AES_dynamic_encrypt(const TC_AES_dynamic_key* ctx, TC_buffer block);
 TC_status TC_AES_dynamic_decrypt(const TC_AES_dynamic_key* ctx, TC_buffer block);
 
+#if TC_AES_DYNAMIC_CBC
 /* CBC (SP 800-38A section 6.2) in place, without padding. length is a
  * multiple of 16. iv holds the chaining value and advances to the last
  * ciphertext block, so the next call continues the message. ctx, iv and
@@ -52,7 +58,9 @@ TC_status TC_AES_dynamic_decrypt(const TC_AES_dynamic_key* ctx, TC_buffer block)
  * iv. */
 TC_status TC_AES_dynamic_CBC_encrypt(const TC_AES_dynamic_key* ctx, TC_buffer iv, TC_buffer buffer);
 TC_status TC_AES_dynamic_CBC_decrypt(const TC_AES_dynamic_key* ctx, TC_buffer iv, TC_buffer buffer);
+#endif
 
+#if TC_AES_DYNAMIC_CMAC
 /* Streaming AES-CMAC (SP 800-38B sections 6.1 and 6.2).
  * init keys ctx with a 16, 24 or 32-byte key disjoint from ctx and derives
  * the subkeys. It returns TC_OK, or TC_ERROR under the
@@ -72,6 +80,7 @@ TC_status TC_AES_dynamic_CMAC_init(TC_AES_dynamic_CMAC* ctx, TC_bytes key);
 TC_status TC_AES_dynamic_CMAC_update(TC_AES_dynamic_CMAC* ctx, TC_bytes data);
 TC_status TC_AES_dynamic_CMAC_final(TC_AES_dynamic_CMAC* ctx, TC_buffer tag);
 void TC_AES_dynamic_CMAC_clear(TC_AES_dynamic_CMAC* ctx);
+#endif
 #endif
 #ifdef __cplusplus
 }

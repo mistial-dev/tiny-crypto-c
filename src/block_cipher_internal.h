@@ -41,9 +41,11 @@ static inline int tc_block_mode_args(const void* ctx, size_t ctx_size, const voi
 /* Shared modes, built when an AES or DES mode that uses them is enabled. The
  * mode gates apply even when the family is disabled, because direct-source
  * builds compile every translation unit. */
-#define TC_BLOCK_NEED_CBC (TC_AES_ENABLE_CBC || TC_AES_ENABLE_DYNAMIC || TC_DES_ENABLE_CBC)
-#define TC_BLOCK_NEED_CTR (TC_AES_ENABLE_CTR || TC_DES_ENABLE_CTR)
-#define TC_BLOCK_NEED_OFB (TC_AES_ENABLE_OFB || TC_DES_ENABLE_OFB)
+#define TC_BLOCK_CBC_ENGINE (TC_AES_ENABLE_CBC || TC_AES_DYNAMIC_CBC || TC_DES_ENABLE_CBC)
+#define TC_BLOCK_NEED_CBC_ENCRYPT (TC_BLOCK_CBC_ENGINE || TC_AES_CBC_ENCRYPT_MASK)
+#define TC_BLOCK_NEED_CBC_DECRYPT (TC_BLOCK_CBC_ENGINE || TC_AES_CBC_DECRYPT_MASK)
+#define TC_BLOCK_NEED_CTR (TC_AES_ENABLE_CTR || TC_DES_ENABLE_CTR || TC_AES_CTR_MASK)
+#define TC_BLOCK_NEED_OFB (TC_AES_ENABLE_OFB || TC_DES_ENABLE_OFB || TC_AES_OFB_MASK)
 
 /*
  * NIST SP 800-38A modes over a descriptor. buf is transformed in place and
@@ -53,12 +55,14 @@ static inline int tc_block_mode_args(const void* ctx, size_t ctx_size, const voi
  * partial output nor a broken chaining value survives. The caller then
  * clears its context.
  */
-#if TC_BLOCK_NEED_CBC
 /* Section 6.2. length is a multiple of block_size. iv holds the chaining
  * value and is advanced to the last ciphertext block. Decryption needs the
  * descriptor's decrypt hook. */
+#if TC_BLOCK_NEED_CBC_ENCRYPT
 TC_status tc_block_cbc_encrypt(const tc_block_cipher* cipher, uint8_t* iv, uint8_t* buf,
                                size_t length);
+#endif
+#if TC_BLOCK_NEED_CBC_DECRYPT
 TC_status tc_block_cbc_decrypt(const tc_block_cipher* cipher, uint8_t* iv, uint8_t* buf,
                                size_t length);
 #endif

@@ -17,10 +17,13 @@ typedef struct {
   TC_bytes info;
 } hkdf_inputs;
 
+#if TC_HKDF_HAS_EXPAND
 static int hkdf_output_length_ok(size_t hash_len, size_t output_len)
 {
   return output_len != 0 && output_len <= 255u * hash_len;
 }
+
+#endif
 
 /* Every input span is valid and disjoint from output. */
 static int hkdf_arguments(const hkdf_inputs* in, const uint8_t* output, size_t output_len)
@@ -30,6 +33,7 @@ static int hkdf_arguments(const hkdf_inputs* in, const uint8_t* output, size_t o
          tc_internal_parts_valid(in->ikm, in->ikm_count, output, output_len);
 }
 
+#if TC_HKDF_HAS_EXTRACT
 /* PRK = HMAC(salt, IKM parts). A salt shorter than the block pads with
  * zeros, so an empty salt gives RFC 5869's zero salt. */
 static TC_status hkdf_extract(const tc_hash_algorithm_info* hash, void* context,
@@ -39,6 +43,9 @@ static TC_status hkdf_extract(const tc_hash_algorithm_info* hash, void* context,
                             prk);
 }
 
+#endif
+
+#if TC_HKDF_HAS_EXPAND
 /* Caller-owned HMAC storage for one expansion. context holds one HMAC
  * context, keyed its snapshot of keyed_len bytes after keying with the PRK,
  * and previous one digest of hash_len bytes. */
@@ -81,31 +88,37 @@ static TC_status hkdf_expand(const tc_hash_algorithm_info* hash, const hkdf_stat
   return status;
 }
 
-#define TC_HKDF_DEFINE(N, DIGESTLEN)                                                                 \
-  TC_status TC_HKDF_SHA##N##_extract(TC_bytes salt, const TC_bytes* ikm, size_t ikm_count,           \
-                                     uint8_t prk[DIGESTLEN])                                         \
-  {                                                                                                  \
-    const hkdf_inputs in = {salt, ikm, ikm_count, {NULL, 0}};                                        \
-    struct TC_HMAC_SHA##N##_ctx ctx;                                                                 \
-    if (!hkdf_arguments(&in, prk, DIGESTLEN))                                                        \
-      return TC_ERROR;                                                                               \
-    const TC_status status = hkdf_extract(&tc_sha##N##_info, &ctx, &in, prk);                        \
-    if (status != TC_OK)                                                                             \
-      TC_secure_zero(prk, DIGESTLEN);                                                                \
-    return status;                                                                                   \
-  }                                                                                                  \
-  TC_status TC_HKDF_SHA##N##_expand(TC_bytes prk, TC_bytes info, TC_buffer output)                   \
-  {                                                                                                  \
-    const hkdf_inputs in = {prk, NULL, 0, info};                                                     \
-    struct TC_HMAC_SHA##N##_ctx ctx;                                                                 \
-    uint8_t keyed[2 * sizeof ctx.outer_state], previous[DIGESTLEN];                                  \
-    const hkdf_state state = {keyed, sizeof keyed, &ctx, previous, DIGESTLEN};                       \
-    if (!prk.data || prk.length < DIGESTLEN ||                                                       \
-        !hkdf_output_length_ok(DIGESTLEN, output.capacity) ||                                        \
-        !hkdf_arguments(&in, output.data, output.capacity))                                          \
-      return TC_ERROR;                                                                               \
-    return hkdf_expand(&tc_sha##N##_info, &state, prk, info, output);                                \
-  }                                                                                                  \
+#endif
+
+#define TC_HKDF_DEFINE_EXTRACT(N, DIGESTLEN)                                                       \
+  TC_status TC_HKDF_SHA##N##_extract(TC_bytes salt, const TC_bytes* ikm, size_t ikm_count,         \
+                                     uint8_t prk[DIGESTLEN])                                       \
+  {                                                                                                \
+    const hkdf_inputs in = {salt, ikm, ikm_count, {NULL, 0}};                                      \
+    struct TC_HMAC_SHA##N##_ctx ctx;                                                               \
+    if (!hkdf_arguments(&in, prk, DIGESTLEN))                                                      \
+      return TC_ERROR;                                                                             \
+    const TC_status status = hkdf_extract(&tc_sha##N##_info, &ctx, &in, prk);                      \
+    if (status != TC_OK)                                                                           \
+      TC_secure_zero(prk, DIGESTLEN);                                                              \
+    return status;                                                                                 \
+  }
+
+#define TC_HKDF_DEFINE_EXPAND(N, DIGESTLEN)                                                        \
+  TC_status TC_HKDF_SHA##N##_expand(TC_bytes prk, TC_bytes info, TC_buffer output)                 \
+  {                                                                                                \
+    const hkdf_inputs in = {prk, NULL, 0, info};                                                   \
+    struct TC_HMAC_SHA##N##_ctx ctx;                                                               \
+    uint8_t keyed[2 * sizeof ctx.outer_state], previous[DIGESTLEN];                                \
+    const hkdf_state state = {keyed, sizeof keyed, &ctx, previous, DIGESTLEN};                     \
+    if (!prk.data || prk.length < DIGESTLEN ||                                                     \
+        !hkdf_output_length_ok(DIGESTLEN, output.capacity) ||                                      \
+        !hkdf_arguments(&in, output.data, output.capacity))                                        \
+      return TC_ERROR;                                                                             \
+    return hkdf_expand(&tc_sha##N##_info, &state, prk, info, output);                              \
+  }
+
+#define TC_HKDF_DEFINE_DERIVE(N, DIGESTLEN)                                                          \
   TC_status TC_HKDF_SHA##N##_derive(TC_bytes salt, const TC_bytes* ikm, size_t ikm_count,            \
                                     TC_bytes info, TC_buffer output)                                 \
   {                                                                                                  \
@@ -128,21 +141,53 @@ static TC_status hkdf_expand(const tc_hash_algorithm_info* hash, const hkdf_stat
     return status;                                                                                   \
   }
 
-#if TC_ENABLE_SHA1
-TC_HKDF_DEFINE(1, TC_SHA1_DIGESTLEN)
+#if TC_HKDF_CAN_EXTRACT(SHA1)
+TC_HKDF_DEFINE_EXTRACT(1, TC_SHA1_DIGESTLEN)
 #endif
-#if TC_ENABLE_SHA224
-TC_HKDF_DEFINE(224, TC_SHA224_DIGESTLEN)
+#if TC_HKDF_CAN_EXPAND(SHA1)
+TC_HKDF_DEFINE_EXPAND(1, TC_SHA1_DIGESTLEN)
 #endif
-#if TC_ENABLE_SHA256
-TC_HKDF_DEFINE(256, TC_SHA256_DIGESTLEN)
+#if TC_HKDF_CAN_DERIVE(SHA1)
+TC_HKDF_DEFINE_DERIVE(1, TC_SHA1_DIGESTLEN)
 #endif
-#if TC_ENABLE_SHA384
-TC_HKDF_DEFINE(384, TC_SHA384_DIGESTLEN)
+#if TC_HKDF_CAN_EXTRACT(SHA224)
+TC_HKDF_DEFINE_EXTRACT(224, TC_SHA224_DIGESTLEN)
 #endif
-#if TC_ENABLE_SHA512
-TC_HKDF_DEFINE(512, TC_SHA512_DIGESTLEN)
+#if TC_HKDF_CAN_EXPAND(SHA224)
+TC_HKDF_DEFINE_EXPAND(224, TC_SHA224_DIGESTLEN)
+#endif
+#if TC_HKDF_CAN_DERIVE(SHA224)
+TC_HKDF_DEFINE_DERIVE(224, TC_SHA224_DIGESTLEN)
+#endif
+#if TC_HKDF_CAN_EXTRACT(SHA256)
+TC_HKDF_DEFINE_EXTRACT(256, TC_SHA256_DIGESTLEN)
+#endif
+#if TC_HKDF_CAN_EXPAND(SHA256)
+TC_HKDF_DEFINE_EXPAND(256, TC_SHA256_DIGESTLEN)
+#endif
+#if TC_HKDF_CAN_DERIVE(SHA256)
+TC_HKDF_DEFINE_DERIVE(256, TC_SHA256_DIGESTLEN)
+#endif
+#if TC_HKDF_CAN_EXTRACT(SHA384)
+TC_HKDF_DEFINE_EXTRACT(384, TC_SHA384_DIGESTLEN)
+#endif
+#if TC_HKDF_CAN_EXPAND(SHA384)
+TC_HKDF_DEFINE_EXPAND(384, TC_SHA384_DIGESTLEN)
+#endif
+#if TC_HKDF_CAN_DERIVE(SHA384)
+TC_HKDF_DEFINE_DERIVE(384, TC_SHA384_DIGESTLEN)
+#endif
+#if TC_HKDF_CAN_EXTRACT(SHA512)
+TC_HKDF_DEFINE_EXTRACT(512, TC_SHA512_DIGESTLEN)
+#endif
+#if TC_HKDF_CAN_EXPAND(SHA512)
+TC_HKDF_DEFINE_EXPAND(512, TC_SHA512_DIGESTLEN)
+#endif
+#if TC_HKDF_CAN_DERIVE(SHA512)
+TC_HKDF_DEFINE_DERIVE(512, TC_SHA512_DIGESTLEN)
 #endif
 
-#undef TC_HKDF_DEFINE
+#undef TC_HKDF_DEFINE_EXTRACT
+#undef TC_HKDF_DEFINE_EXPAND
+#undef TC_HKDF_DEFINE_DERIVE
 #endif /* TC_ENABLE_HKDF */

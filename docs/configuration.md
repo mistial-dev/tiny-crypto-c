@@ -65,75 +65,115 @@ dependency that `config.h` requires.
 
 ## Algorithms
 
-| Option                           | Default | micro | mini | desktop | Purpose                                                            |
-| -------------------------------- | ------- | ----- | ---- | ------- | ------------------------------------------------------------------ |
-| `TINY_CRYPTO_ENABLE_AES`         | ON      | ON    | ON   | ON      | AES block cipher with the key size from `TINY_CRYPTO_AES_KEY_BITS` |
-| `TINY_CRYPTO_AES_ENABLE_DYNAMIC` | OFF     | OFF   | OFF  | ON      | Per-context AES-128/192/256 keys, CBC and CMAC                     |
-| `TINY_CRYPTO_ENABLE_DES`         | OFF     | OFF   | OFF  | ON      | DES, with TDEA and the DES modes below                             |
-| `TINY_CRYPTO_DES_ENABLE_TDES`    | ON      | ON    | ON   | ON      | Two- and three-key TDEA                                            |
-| `TINY_CRYPTO_ENABLE_EC`          | OFF     | OFF   | OFF  | ON      | ECDH, ECDSA and key generation on the enabled curves               |
-| `TINY_CRYPTO_EC_ENABLE_KEYGEN`   | EC      | EC    | EC   | EC      | Randomized EC key pair generation                                  |
-| `TINY_CRYPTO_EC_ENABLE_USE`      | EC      | EC    | EC   | EC      | Public-key derivation, validation, ECDH and ECDSA                  |
-| `TINY_CRYPTO_EC_ENABLE_P192`     | OFF     | OFF   | OFF  | OFF     | P-192                                                              |
-| `TINY_CRYPTO_EC_ENABLE_P256`     | ON      | ON    | ON   | ON      | P-256                                                              |
-| `TINY_CRYPTO_EC_ENABLE_P384`     | ON      | ON    | ON   | ON      | P-384                                                              |
-| `TINY_CRYPTO_EC_SMALL`           | OFF     | ON    | OFF  | OFF     | Byte limbs for EC arithmetic (always used on AVR)                  |
-| `TINY_CRYPTO_ENABLE_RSA`         | OFF     | OFF   | OFF  | ON      | RSA verification, signing, OAEP, key validation and key generation |
-| `TINY_CRYPTO_RSA_ENABLE_KEYGEN`  | RSA     | RSA   | RSA  | RSA     | Incremental RSA key generation                                     |
-| `TINY_CRYPTO_RSA_ENABLE_USE`     | RSA     | RSA   | RSA  | RSA     | RSA key operations, validation and padding                         |
-| `TINY_CRYPTO_RSA_ENABLE_1024`    | OFF     | OFF   | OFF  | OFF     | RSA-1024 keys, requires an explicit override                       |
-| `TINY_CRYPTO_RSA_ENABLE_2048`    | ON      | ON    | ON   | ON      | RSA-2048                                                           |
-| `TINY_CRYPTO_RSA_ENABLE_3072`    | ON      | ON    | ON   | ON      | RSA-3072                                                           |
-| `TINY_CRYPTO_RSA_ENABLE_4096`    | ON      | ON    | ON   | ON      | RSA-4096                                                           |
-| `TINY_CRYPTO_RSA_SMALL`          | OFF     | ON    | OFF  | OFF     | Byte limbs for RSA arithmetic (always used on AVR)                 |
-| `TINY_CRYPTO_ENABLE_SHA1`        | OFF     | OFF   | OFF  | ON      | SHA-1                                                              |
-| `TINY_CRYPTO_ENABLE_SHA224`      | OFF     | OFF   | OFF  | ON      | SHA-224 on the SHA-256 core                                        |
-| `TINY_CRYPTO_ENABLE_SHA256`      | ON      | ON    | ON   | ON      | SHA-256                                                            |
-| `TINY_CRYPTO_ENABLE_SHA384`      | OFF     | OFF   | OFF  | ON      | SHA-384 on the SHA-512 core                                        |
-| `TINY_CRYPTO_ENABLE_SHA512`      | OFF     | OFF   | OFF  | ON      | SHA-512                                                            |
-| `TINY_CRYPTO_ENABLE_MD5`         | OFF     | OFF   | OFF  | ON      | MD5 checksums (RFC 1321)                                           |
-| `TINY_CRYPTO_ENABLE_HMAC`        | OFF     | OFF   | OFF  | ON      | HMAC over the enabled SHA algorithms                               |
-| `TINY_CRYPTO_ENABLE_KMAC256`     | OFF     | OFF   | OFF  | ON      | Fixed-output KMAC256 with customization                            |
-| `TINY_CRYPTO_ENABLE_KDF`         | OFF     | OFF   | OFF  | ON      | SP 800-108r1 KBKDF over the enabled HMAC and CMAC PRFs             |
-| `TINY_CRYPTO_ENABLE_AN10922`     | OFF     | OFF   | OFF  | ON      | [AN10922 key diversification](an10922.md) over CMAC                |
-| `TINY_CRYPTO_ENABLE_HKDF`        | OFF     | OFF   | OFF  | ON      | RFC 5869 HKDF over the enabled HMAC-SHA algorithms                 |
-| `TINY_CRYPTO_ENABLE_SSKDF`       | OFF     | OFF   | OFF  | ON      | SP 800-56C one-step hash KDF over the enabled SHA algorithms       |
-| `TINY_CRYPTO_ENABLE_DRBG`        | OFF     | OFF   | OFF  | ON      | [SP 800-90A DRBGs](drbg.md)                                        |
-| `TINY_CRYPTO_DRBG_ENABLE_HASH`   | OFF     | OFF   | OFF  | ON      | Hash_DRBG over the enabled SHA algorithms                          |
-| `TINY_CRYPTO_DRBG_ENABLE_HMAC`   | OFF     | OFF   | OFF  | ON      | HMAC_DRBG, requires HMAC                                           |
-| `TINY_CRYPTO_DRBG_ENABLE_CTR`    | OFF     | OFF   | OFF  | ON      | CTR_DRBG, requires `TINY_CRYPTO_AES_ENABLE_DYNAMIC`                |
+| Option                             | Default | micro   | mini    | desktop | Purpose                                                            |
+| ---------------------------------- | ------- | ------- | ------- | ------- | ------------------------------------------------------------------ |
+| `TINY_CRYPTO_ENABLE_AES`           | ON      | ON      | ON      | ON      | AES block cipher with the key size from `TINY_CRYPTO_AES_KEY_BITS` |
+| `TINY_CRYPTO_AES_ENABLE_DYNAMIC`   | OFF     | OFF     | OFF     | ON      | Per-context AES-128/192/256 keys, CBC and CMAC                     |
+| `TINY_CRYPTO_AES_DYNAMIC_CBC`      | dynamic | dynamic | dynamic | dynamic | CBC with length-aware AES keys                                     |
+| `TINY_CRYPTO_AES_DYNAMIC_CMAC`     | dynamic | dynamic | dynamic | dynamic | CMAC with length-aware AES keys                                    |
+| `TINY_CRYPTO_ENABLE_DES`           | OFF     | OFF     | OFF     | ON      | DES, with TDEA and the DES modes below                             |
+| `TINY_CRYPTO_DES_ENABLE_TDES`      | ON      | ON      | ON      | ON      | Two- and three-key TDEA                                            |
+| `TINY_CRYPTO_ENABLE_EC`            | OFF     | OFF     | OFF     | ON      | ECDH, ECDSA and key generation on the enabled curves               |
+| `TINY_CRYPTO_EC_ENABLE_KEYGEN`     | EC      | EC      | EC      | EC      | Randomized EC key pair generation                                  |
+| `TINY_CRYPTO_EC_ENABLE_USE`        | EC      | EC      | EC      | EC      | Public-key derivation, validation, ECDH and ECDSA                  |
+| `TINY_CRYPTO_EC_ENABLE_P192`       | OFF     | OFF     | OFF     | OFF     | P-192                                                              |
+| `TINY_CRYPTO_EC_ENABLE_P256`       | ON      | ON      | ON      | ON      | P-256                                                              |
+| `TINY_CRYPTO_EC_ENABLE_P384`       | ON      | ON      | ON      | ON      | P-384                                                              |
+| `TINY_CRYPTO_EC_SMALL`             | OFF     | ON      | OFF     | OFF     | Byte limbs for EC arithmetic (always used on AVR)                  |
+| `TINY_CRYPTO_ENABLE_RSA`           | OFF     | OFF     | OFF     | ON      | RSA verification, signing, OAEP, key validation and key generation |
+| `TINY_CRYPTO_RSA_ENABLE_KEYGEN`    | RSA     | RSA     | RSA     | RSA     | Incremental RSA key generation                                     |
+| `TINY_CRYPTO_RSA_ENABLE_USE`       | RSA     | RSA     | RSA     | RSA     | RSA key operations, validation and padding                         |
+| `TINY_CRYPTO_RSA_ENABLE_1024`      | OFF     | OFF     | OFF     | OFF     | RSA-1024 keys, requires an explicit override                       |
+| `TINY_CRYPTO_RSA_ENABLE_2048`      | ON      | ON      | ON      | ON      | RSA-2048                                                           |
+| `TINY_CRYPTO_RSA_ENABLE_3072`      | ON      | ON      | ON      | ON      | RSA-3072                                                           |
+| `TINY_CRYPTO_RSA_ENABLE_4096`      | ON      | ON      | ON      | ON      | RSA-4096                                                           |
+| `TINY_CRYPTO_RSA_SMALL`            | OFF     | ON      | OFF     | OFF     | Byte limbs for RSA arithmetic (always used on AVR)                 |
+| `TINY_CRYPTO_ENABLE_SHA1`          | OFF     | OFF     | OFF     | ON      | SHA-1                                                              |
+| `TINY_CRYPTO_SHA1_PUBLIC`          | SHA-1   | SHA-1   | SHA-1   | SHA-1   | Public digest operations                                           |
+| `TINY_CRYPTO_ENABLE_SHA224`        | OFF     | OFF     | OFF     | ON      | SHA-224 on the SHA-256 core                                        |
+| `TINY_CRYPTO_SHA224_PUBLIC`        | SHA-224 | SHA-224 | SHA-224 | SHA-224 | Public digest operations                                           |
+| `TINY_CRYPTO_ENABLE_SHA256`        | ON      | ON      | ON      | ON      | SHA-256                                                            |
+| `TINY_CRYPTO_SHA256_PUBLIC`        | SHA-256 | SHA-256 | SHA-256 | SHA-256 | Public digest operations                                           |
+| `TINY_CRYPTO_ENABLE_SHA384`        | OFF     | OFF     | OFF     | ON      | SHA-384 on the SHA-512 core                                        |
+| `TINY_CRYPTO_SHA384_PUBLIC`        | SHA-384 | SHA-384 | SHA-384 | SHA-384 | Public digest operations                                           |
+| `TINY_CRYPTO_ENABLE_SHA512`        | OFF     | OFF     | OFF     | ON      | SHA-512                                                            |
+| `TINY_CRYPTO_SHA512_PUBLIC`        | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Public digest operations                                           |
+| `TINY_CRYPTO_ENABLE_MD5`           | OFF     | OFF     | OFF     | ON      | MD5 checksums (RFC 1321)                                           |
+| `TINY_CRYPTO_ENABLE_HMAC`          | OFF     | OFF     | OFF     | ON      | HMAC over the enabled SHA algorithms                               |
+| `TINY_CRYPTO_HMAC_SHA1_GENERATE`   | SHA-1   | SHA-1   | SHA-1   | SHA-1   | Tag generation and streaming                                       |
+| `TINY_CRYPTO_HMAC_SHA1_VERIFY`     | SHA-1   | SHA-1   | SHA-1   | SHA-1   | Tag verification                                                   |
+| `TINY_CRYPTO_HMAC_SHA224_GENERATE` | SHA-224 | SHA-224 | SHA-224 | SHA-224 | Tag generation and streaming                                       |
+| `TINY_CRYPTO_HMAC_SHA224_VERIFY`   | SHA-224 | SHA-224 | SHA-224 | SHA-224 | Tag verification                                                   |
+| `TINY_CRYPTO_HMAC_SHA256_GENERATE` | SHA-256 | SHA-256 | SHA-256 | SHA-256 | Tag generation and streaming                                       |
+| `TINY_CRYPTO_HMAC_SHA256_VERIFY`   | SHA-256 | SHA-256 | SHA-256 | SHA-256 | Tag verification                                                   |
+| `TINY_CRYPTO_HMAC_SHA384_GENERATE` | SHA-384 | SHA-384 | SHA-384 | SHA-384 | Tag generation and streaming                                       |
+| `TINY_CRYPTO_HMAC_SHA384_VERIFY`   | SHA-384 | SHA-384 | SHA-384 | SHA-384 | Tag verification                                                   |
+| `TINY_CRYPTO_HMAC_SHA512_GENERATE` | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Tag generation and streaming                                       |
+| `TINY_CRYPTO_HMAC_SHA512_VERIFY`   | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Tag verification                                                   |
+| `TINY_CRYPTO_ENABLE_KMAC256`       | OFF     | OFF     | OFF     | ON      | Fixed-output KMAC256 with customization                            |
+| `TINY_CRYPTO_KMAC256_GENERATE`     | KMAC256 | KMAC256 | KMAC256 | KMAC256 | Whole-message and streaming tag generation                         |
+| `TINY_CRYPTO_KMAC256_VERIFY`       | KMAC256 | KMAC256 | KMAC256 | KMAC256 | Tag verification                                                   |
+| `TINY_CRYPTO_ENABLE_KDF`           | OFF     | OFF     | OFF     | ON      | SP 800-108r1 KBKDF over the enabled HMAC and CMAC PRFs             |
+| `TINY_CRYPTO_ENABLE_AN10922`       | OFF     | OFF     | OFF     | ON      | [AN10922 key diversification](an10922.md) over CMAC                |
+| `TINY_CRYPTO_ENABLE_HKDF`          | OFF     | OFF     | OFF     | ON      | RFC 5869 HKDF over the enabled HMAC-SHA algorithms                 |
+| `TINY_CRYPTO_HKDF_SHA1_EXTRACT`    | SHA-1   | SHA-1   | SHA-1   | SHA-1   | Extract a pseudorandom key                                         |
+| `TINY_CRYPTO_HKDF_SHA1_EXPAND`     | SHA-1   | SHA-1   | SHA-1   | SHA-1   | Expand a pseudorandom key                                          |
+| `TINY_CRYPTO_HKDF_SHA1_DERIVE`     | SHA-1   | SHA-1   | SHA-1   | SHA-1   | Extract and expand in one call                                     |
+| `TINY_CRYPTO_HKDF_SHA224_EXTRACT`  | SHA-224 | SHA-224 | SHA-224 | SHA-224 | Extract a pseudorandom key                                         |
+| `TINY_CRYPTO_HKDF_SHA224_EXPAND`   | SHA-224 | SHA-224 | SHA-224 | SHA-224 | Expand a pseudorandom key                                          |
+| `TINY_CRYPTO_HKDF_SHA224_DERIVE`   | SHA-224 | SHA-224 | SHA-224 | SHA-224 | Extract and expand in one call                                     |
+| `TINY_CRYPTO_HKDF_SHA256_EXTRACT`  | SHA-256 | SHA-256 | SHA-256 | SHA-256 | Extract a pseudorandom key                                         |
+| `TINY_CRYPTO_HKDF_SHA256_EXPAND`   | SHA-256 | SHA-256 | SHA-256 | SHA-256 | Expand a pseudorandom key                                          |
+| `TINY_CRYPTO_HKDF_SHA256_DERIVE`   | SHA-256 | SHA-256 | SHA-256 | SHA-256 | Extract and expand in one call                                     |
+| `TINY_CRYPTO_HKDF_SHA384_EXTRACT`  | SHA-384 | SHA-384 | SHA-384 | SHA-384 | Extract a pseudorandom key                                         |
+| `TINY_CRYPTO_HKDF_SHA384_EXPAND`   | SHA-384 | SHA-384 | SHA-384 | SHA-384 | Expand a pseudorandom key                                          |
+| `TINY_CRYPTO_HKDF_SHA384_DERIVE`   | SHA-384 | SHA-384 | SHA-384 | SHA-384 | Extract and expand in one call                                     |
+| `TINY_CRYPTO_HKDF_SHA512_EXTRACT`  | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Extract a pseudorandom key                                         |
+| `TINY_CRYPTO_HKDF_SHA512_EXPAND`   | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Expand a pseudorandom key                                          |
+| `TINY_CRYPTO_HKDF_SHA512_DERIVE`   | SHA-512 | SHA-512 | SHA-512 | SHA-512 | Extract and expand in one call                                     |
+| `TINY_CRYPTO_ENABLE_SSKDF`         | OFF     | OFF     | OFF     | ON      | SP 800-56C one-step hash KDF over the enabled SHA algorithms       |
+| `TINY_CRYPTO_ENABLE_DRBG`          | OFF     | OFF     | OFF     | ON      | [SP 800-90A DRBGs](drbg.md)                                        |
+| `TINY_CRYPTO_DRBG_ENABLE_HASH`     | OFF     | OFF     | OFF     | ON      | Hash_DRBG over the enabled SHA algorithms                          |
+| `TINY_CRYPTO_DRBG_ENABLE_HMAC`     | OFF     | OFF     | OFF     | ON      | HMAC_DRBG, requires HMAC                                           |
+| `TINY_CRYPTO_DRBG_ENABLE_CTR`      | OFF     | OFF     | OFF     | ON      | CTR_DRBG, requires `TINY_CRYPTO_AES_ENABLE_DYNAMIC`                |
+
+Each public HMAC operation follows its digest setting by default when HMAC is enabled.
+Key derivation and HMAC_DRBG can use the HMAC core with both public operations disabled.
 
 KBKDF needs at least one PRF: HMAC with an enabled SHA digest, `TINY_CRYPTO_AES_ENABLE_CMAC` or
-`TINY_CRYPTO_DES_ENABLE_CMAC`. HKDF needs HMAC and at least one enabled SHA algorithm. AN10922
+`TINY_CRYPTO_DES_ENABLE_CMAC`. HKDF needs HMAC and at least one enabled digest and operation. Its
+extract, expand, and derive options follow the corresponding digest by default. AN10922
 needs AES-128 with `TINY_CRYPTO_AES_ENABLE_CMAC` or TDEA with `TINY_CRYPTO_DES_ENABLE_CMAC`.
 
 ## Block-cipher modes
 
-| Option                             | Default | micro | mini | desktop | Purpose                                          |
-| ---------------------------------- | ------- | ----- | ---- | ------- | ------------------------------------------------ |
-| `TINY_CRYPTO_AES_ENABLE_CTR`       | ON      | ON    | ON   | ON      | AES-CTR                                          |
-| `TINY_CRYPTO_AES_ENABLE_CBC`       | OFF     | OFF   | OFF  | ON      | AES-CBC                                          |
-| `TINY_CRYPTO_AES_ENABLE_ECB`       | OFF     | OFF   | OFF  | ON      | AES-ECB                                          |
-| `TINY_CRYPTO_AES_ENABLE_OFB`       | OFF     | OFF   | OFF  | ON      | AES-OFB                                          |
-| `TINY_CRYPTO_AES_ENABLE_GCM`       | OFF     | OFF   | OFF  | ON      | AES-GCM                                          |
-| `TINY_CRYPTO_AES_ENABLE_CCM`       | OFF     | OFF   | OFF  | ON      | AES-CCM                                          |
-| `TINY_CRYPTO_AES_ENABLE_EAX`       | OFF     | OFF   | OFF  | ON      | AES-EAX                                          |
-| `TINY_CRYPTO_AES_ENABLE_EAX_PRIME` | OFF     | OFF   | OFF  | ON      | ANSI C12.22 EAX'                                 |
-| `TINY_CRYPTO_AES_ENABLE_SIV`       | OFF     | OFF   | OFF  | ON      | AES-SIV (RFC 5297)                               |
-| `TINY_CRYPTO_AES_ENABLE_CMAC`      | OFF     | OFF   | OFF  | ON      | AES-CMAC                                         |
-| `TINY_CRYPTO_AES_ENABLE_KW`        | OFF     | OFF   | OFF  | ON      | AES key wrap, KW and KWP (SP 800-38F)            |
-| `TINY_CRYPTO_AES_WIDE_OPS`         | OFF     | OFF   | ON   | ON      | Native-width AES helpers                         |
-| `TINY_CRYPTO_AES_TINY`             | OFF     | ON    | OFF  | OFF     | Reject the 256-byte `fast-table` GHASH context   |
-| `TINY_CRYPTO_DES_ENABLE_CTR`       | ON      | ON    | ON   | ON      | DES-CTR                                          |
-| `TINY_CRYPTO_DES_ENABLE_ECB`       | OFF     | OFF   | OFF  | ON      | DES-ECB                                          |
-| `TINY_CRYPTO_DES_ENABLE_CBC`       | OFF     | OFF   | OFF  | ON      | DES-CBC                                          |
-| `TINY_CRYPTO_DES_ENABLE_OFB`       | OFF     | OFF   | OFF  | ON      | DES-OFB                                          |
-| `TINY_CRYPTO_DES_ENABLE_CFB1`      | OFF     | OFF   | OFF  | ON      | DES-CFB1                                         |
-| `TINY_CRYPTO_DES_ENABLE_CFB8`      | OFF     | OFF   | OFF  | ON      | DES-CFB8                                         |
-| `TINY_CRYPTO_DES_ENABLE_CFB64`     | OFF     | OFF   | OFF  | ON      | DES-CFB64                                        |
-| `TINY_CRYPTO_DES_ENABLE_CMAC`      | OFF     | OFF   | OFF  | ON      | TDEA-CMAC                                        |
-| `TINY_CRYPTO_DES_ENABLE_ISO9797`   | OFF     | OFF   | OFF  | OFF     | ISO/IEC 9797-1 MAC algorithms 1 and 3            |
-| `TINY_CRYPTO_DES_REJECT_WEAK_KEYS` | OFF     | OFF   | OFF  | OFF     | Reject weak DES keys and degenerate TDEA bundles |
+| Option                             | Default | micro | mini | desktop | Purpose                                                  |
+| ---------------------------------- | ------- | ----- | ---- | ------- | -------------------------------------------------------- |
+| `TINY_CRYPTO_AES_ENABLE_CTR`       | ON      | ON    | ON   | ON      | AES-CTR                                                  |
+| `TINY_CRYPTO_AES_ENABLE_CBC`       | OFF     | OFF   | OFF  | ON      | AES-CBC                                                  |
+| `TINY_CRYPTO_AES_BINDING_BLOCK`    | OFF     | OFF   | OFF  | OFF     | Single-block AES backends for Rust                       |
+| `TINY_CRYPTO_AES_BINDING_IV_MODES` | OFF     | OFF   | OFF  | OFF     | Internal CBC, CTR and OFB APIs used by the Rust bindings |
+| `TINY_CRYPTO_AES_ENABLE_ECB`       | OFF     | OFF   | OFF  | ON      | AES-ECB                                                  |
+| `TINY_CRYPTO_AES_ENABLE_OFB`       | OFF     | OFF   | OFF  | ON      | AES-OFB                                                  |
+| `TINY_CRYPTO_AES_ENABLE_GCM`       | OFF     | OFF   | OFF  | ON      | AES-GCM                                                  |
+| `TINY_CRYPTO_AES_ENABLE_CCM`       | OFF     | OFF   | OFF  | ON      | AES-CCM                                                  |
+| `TINY_CRYPTO_AES_ENABLE_EAX`       | OFF     | OFF   | OFF  | ON      | AES-EAX                                                  |
+| `TINY_CRYPTO_AES_ENABLE_EAX_PRIME` | OFF     | OFF   | OFF  | ON      | ANSI C12.22 EAX'                                         |
+| `TINY_CRYPTO_AES_ENABLE_SIV`       | OFF     | OFF   | OFF  | ON      | AES-SIV (RFC 5297)                                       |
+| `TINY_CRYPTO_AES_ENABLE_CMAC`      | OFF     | OFF   | OFF  | ON      | AES-CMAC                                                 |
+| `TINY_CRYPTO_AES_ENABLE_KW`        | OFF     | OFF   | OFF  | ON      | AES key wrap, KW and KWP (SP 800-38F)                    |
+| `TINY_CRYPTO_AES_WIDE_OPS`         | OFF     | OFF   | ON   | ON      | Native-width AES helpers                                 |
+| `TINY_CRYPTO_AES_TINY`             | OFF     | ON    | OFF  | OFF     | Reject the 256-byte `fast-table` GHASH context           |
+| `TINY_CRYPTO_DES_ENABLE_CTR`       | ON      | ON    | ON   | ON      | DES-CTR                                                  |
+| `TINY_CRYPTO_DES_ENABLE_ECB`       | OFF     | OFF   | OFF  | ON      | DES-ECB                                                  |
+| `TINY_CRYPTO_DES_ENABLE_CBC`       | OFF     | OFF   | OFF  | ON      | DES-CBC                                                  |
+| `TINY_CRYPTO_DES_ENABLE_OFB`       | OFF     | OFF   | OFF  | ON      | DES-OFB                                                  |
+| `TINY_CRYPTO_DES_ENABLE_CFB1`      | OFF     | OFF   | OFF  | ON      | DES-CFB1                                                 |
+| `TINY_CRYPTO_DES_ENABLE_CFB8`      | OFF     | OFF   | OFF  | ON      | DES-CFB8                                                 |
+| `TINY_CRYPTO_DES_ENABLE_CFB64`     | OFF     | OFF   | OFF  | ON      | DES-CFB64                                                |
+| `TINY_CRYPTO_DES_ENABLE_CMAC`      | OFF     | OFF   | OFF  | ON      | TDEA-CMAC                                                |
+| `TINY_CRYPTO_DES_ENABLE_ISO9797`   | OFF     | OFF   | OFF  | OFF     | ISO/IEC 9797-1 MAC algorithms 1 and 3                    |
+| `TINY_CRYPTO_DES_REJECT_WEAK_KEYS` | OFF     | OFF   | OFF  | OFF     | Reject weak DES keys and degenerate TDEA bundles         |
 
 ## Formats, compression and trust
 
@@ -154,6 +194,8 @@ needs AES-128 with `TINY_CRYPTO_AES_ENABLE_CMAC` or TDEA with `TINY_CRYPTO_DES_E
 | `TINY_CRYPTO_ENABLE_KEY_CHALLENGE`         | OFF     | OFF    | OFF    | ON      | Public-key proof-of-possession challenges              |
 | `TINY_CRYPTO_ENABLE_GZIP`                  | OFF     | OFF    | OFF    | ON      | Bounded GZIP decompression                             |
 | `TINY_CRYPTO_ENABLE_CRC`                   | OFF     | OFF    | OFF    | ON      | CRC-32 and ISO/IEC 14443-3 CRC-16 checksums            |
+| `TINY_CRYPTO_CRC_ENABLE_16`                | CRC     | CRC    | CRC    | CRC     | Public ISO/IEC 14443-3 CRC-16                          |
+| `TINY_CRYPTO_CRC_ENABLE_32`                | CRC     | CRC    | CRC    | CRC     | Public CRC-32                                          |
 
 Under `AUTO`, the three `TINY_CRYPTO_TAF_ENABLE_*` choices follow
 `TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT`. At least one choice must be on while the format is on.
@@ -192,24 +234,63 @@ Under `AUTO`, the three `TINY_CRYPTO_TAF_ENABLE_*` choices follow
 
 ## Value options
 
-| Option                           | Values                                                         | Default         |
-| -------------------------------- | -------------------------------------------------------------- | --------------- |
-| `TINY_CRYPTO_RESOURCE_PROFILE`   | empty, `micro`, `mini`, `desktop`                              | empty           |
-| `TINY_CRYPTO_TARGET`             | empty, `full`, `piv`, `twic`, `desfire`, `mrtd`                | empty           |
-| `TINY_CRYPTO_AES_KEY_BITS`       | `128`, `192`, `256`                                            | `128`           |
-| `TINY_CRYPTO_AES_SBOX_MODE`      | `constant-time`, `runtime`, `fast`, `packed`, `runtime-words`  | `constant-time` |
-| `TINY_CRYPTO_DES_SBOX_MODE`      | `constant-time`, `fast`                                        | `constant-time` |
-| `TINY_CRYPTO_AES_GCM_GHASH_MODE` | `profile`, `auto`, `bitwise`, `wide`, `fast-table`, `hardware` | `profile`       |
-| `TINY_CRYPTO_RSA_WORD_MODE`      | `auto`, `wide`                                                 | `auto`          |
-| `TINY_CRYPTO_EC_WORD_MODE`       | `auto`, `wide`                                                 | `auto`          |
-| `TINY_CRYPTO_MP_MONTGOMERY_MODE` | `separated`, `integrated`                                      | `separated`     |
-| `TINY_CRYPTO_RSA_POWER_MODE`     | `binary`, `window`                                             | `binary`        |
-| `TINY_CRYPTO_EC_VERIFY_MODE`     | `sequential`, `shamir`                                         | `sequential`    |
-| `TINY_CRYPTO_KMAC_KECCAK_MODE`   | `compact`, `table`                                             | `compact`       |
+| Option                                  | Values                                                                                                                                                                                                                                                             | Default         |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
+| `TINY_CRYPTO_RESOURCE_PROFILE`          | empty, `micro`, `mini`, `desktop`                                                                                                                                                                                                                                  | empty           |
+| `TINY_CRYPTO_TARGET`                    | empty, `full`, `piv`, `twic`, `desfire`, `mrtd`                                                                                                                                                                                                                    | empty           |
+| `TINY_CRYPTO_AES_KEY_BITS`              | `128`, `192`, `256`                                                                                                                                                                                                                                                | `128`           |
+| `TINY_CRYPTO_AES_DYNAMIC_WIDTHS`        | `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`                                                                                                                                                                                                | `128-192-256`   |
+| `TINY_CRYPTO_AES_SBOX_MODE`             | `constant-time`, `runtime`, `fast`, `packed`, `runtime-words`                                                                                                                                                                                                      | `constant-time` |
+| `TINY_CRYPTO_DES_SBOX_MODE`             | `constant-time`, `fast`                                                                                                                                                                                                                                            | `constant-time` |
+| `TINY_CRYPTO_AES_GCM_SEAL_WIDTHS`       | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_BLOCK_ENCRYPT_WIDTHS`  | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `none`          |
+| `TINY_CRYPTO_AES_BLOCK_DECRYPT_WIDTHS`  | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `none`          |
+| `TINY_CRYPTO_AES_CBC_ENCRYPT_WIDTHS`    | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `none`          |
+| `TINY_CRYPTO_AES_CBC_DECRYPT_WIDTHS`    | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `none`          |
+| `TINY_CRYPTO_AES_CTR_WIDTHS`            | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `none`          |
+| `TINY_CRYPTO_AES_OFB_WIDTHS`            | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `none`          |
+| `TINY_CRYPTO_AES_GCM_OPEN_WIDTHS`       | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_CCM_SEAL_WIDTHS`       | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_CCM_OPEN_WIDTHS`       | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_EAX_SEAL_WIDTHS`       | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_EAX_OPEN_WIDTHS`       | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_EAX_PRIME_SEAL_WIDTHS` | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_EAX_PRIME_OPEN_WIDTHS` | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_SIV_SEAL_WIDTHS`       | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_SIV_OPEN_WIDTHS`       | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_GCM_GHASH_MODE`        | `profile`, `auto`, `bitwise`, `wide`, `fast-table`, `hardware`                                                                                                                                                                                                     | `profile`       |
+| `TINY_CRYPTO_AES_KW_WRAP_WIDTHS`        | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_KW_UNWRAP_WIDTHS`      | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_KWP_WRAP_WIDTHS`       | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_CMAC_GENERATE_WIDTHS`  | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_CMAC_VERIFY_WIDTHS`    | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_AES_KWP_UNWRAP_WIDTHS`     | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                          | `configured`    |
+| `TINY_CRYPTO_RSA_GENERATE_BITS`         | `none`, `r1024`, `r2048`, `r1024-r2048`, `r3072`, `r1024-r3072`, `r2048-r3072`, `r1024-r2048-r3072`, `r4096`, `r1024-r4096`, `r2048-r4096`, `r1024-r2048-r4096`, `r3072-r4096`, `r1024-r3072-r4096`, `r2048-r3072-r4096`, `r1024-r2048-r3072-r4096`, `all-enabled` | `all-enabled`   |
+| `TINY_CRYPTO_RSA_WORD_MODE`             | `auto`, `wide`                                                                                                                                                                                                                                                     | `auto`          |
+| `TINY_CRYPTO_EC_WORD_MODE`              | `auto`, `wide`                                                                                                                                                                                                                                                     | `auto`          |
+| `TINY_CRYPTO_MP_MONTGOMERY_MODE`        | `separated`, `integrated`                                                                                                                                                                                                                                          | `separated`     |
+| `TINY_CRYPTO_RSA_POWER_MODE`            | `binary`, `window`                                                                                                                                                                                                                                                 | `binary`        |
+| `TINY_CRYPTO_EC_PUBLIC_CURVES`          | `none`, `p192`, `p256`, `p192-p256`, `p384`, `p192-p384`, `p256-p384`, `p192-p256-p384`, `all-enabled`                                                                                                                                                             | `all-enabled`   |
+| `TINY_CRYPTO_EC_VALIDATE_CURVES`        | `none`, `p192`, `p256`, `p192-p256`, `p384`, `p192-p384`, `p256-p384`, `p192-p256-p384`, `all-enabled`                                                                                                                                                             | `all-enabled`   |
+| `TINY_CRYPTO_EC_ECDH_CURVES`            | `none`, `p192`, `p256`, `p192-p256`, `p384`, `p192-p384`, `p256-p384`, `p192-p256-p384`, `all-enabled`                                                                                                                                                             | `all-enabled`   |
+| `TINY_CRYPTO_EC_VERIFY_CURVES`          | `none`, `p192`, `p256`, `p192-p256`, `p384`, `p192-p384`, `p256-p384`, `p192-p256-p384`, `all-enabled`                                                                                                                                                             | `all-enabled`   |
+| `TINY_CRYPTO_EC_SIGN_RANDOM_CURVES`     | `none`, `p192`, `p256`, `p192-p256`, `p384`, `p192-p384`, `p256-p384`, `p192-p256-p384`, `all-enabled`                                                                                                                                                             | `all-enabled`   |
+| `TINY_CRYPTO_EC_SIGN_RFC6979_CURVES`    | `none`, `p192`, `p256`, `p192-p256`, `p384`, `p192-p384`, `p256-p384`, `p192-p256-p384`, `all-enabled`                                                                                                                                                             | `all-enabled`   |
+| `TINY_CRYPTO_EC_RFC6979_SHA1_CURVES`    | `none`, `p192`, `p256`, `p192-p256`, `p384`, `p192-p384`, `p256-p384`, `p192-p256-p384`, `all-enabled`                                                                                                                                                             | `all-enabled`   |
+| `TINY_CRYPTO_EC_RFC6979_SHA224_CURVES`  | `none`, `p192`, `p256`, `p192-p256`, `p384`, `p192-p384`, `p256-p384`, `p192-p256-p384`, `all-enabled`                                                                                                                                                             | `all-enabled`   |
+| `TINY_CRYPTO_EC_RFC6979_SHA256_CURVES`  | `none`, `p192`, `p256`, `p192-p256`, `p384`, `p192-p384`, `p256-p384`, `p192-p256-p384`, `all-enabled`                                                                                                                                                             | `all-enabled`   |
+| `TINY_CRYPTO_EC_RFC6979_SHA384_CURVES`  | `none`, `p192`, `p256`, `p192-p256`, `p384`, `p192-p384`, `p256-p384`, `p192-p256-p384`, `all-enabled`                                                                                                                                                             | `all-enabled`   |
+| `TINY_CRYPTO_EC_RFC6979_SHA512_CURVES`  | `none`, `p192`, `p256`, `p192-p256`, `p384`, `p192-p384`, `p256-p384`, `p192-p256-p384`, `all-enabled`                                                                                                                                                             | `all-enabled`   |
+| `TINY_CRYPTO_EC_GENERATE_CURVES`        | `none`, `p192`, `p256`, `p192-p256`, `p384`, `p192-p384`, `p256-p384`, `p192-p256-p384`, `all-enabled`                                                                                                                                                             | `all-enabled`   |
+| `TINY_CRYPTO_EC_VERIFY_MODE`            | `sequential`, `shamir`                                                                                                                                                                                                                                             | `sequential`    |
+| `TINY_CRYPTO_KMAC_KECCAK_MODE`          | `compact`, `table`                                                                                                                                                                                                                                                 | `compact`       |
 
 `TINY_CRYPTO_AES_KEY_BITS` fixes the key size of the `aes.h` API, including the AES-CMAC keys that
 KBKDF uses and the key wrap KEK. `TINY_CRYPTO_AES_ENABLE_DYNAMIC` adds per-context 128, 192 and
-256-bit keys and KEKs.
+256-bit keys and KEKs. `TINY_CRYPTO_AES_DYNAMIC_WIDTHS` takes a hyphen-separated list of widths in
+ascending order, such as `128-192`. The default is `128-192-256`. The largest width sets the
+expanded-key storage size. `TINY_CRYPTO_AES_DYNAMIC_CBC` and `TINY_CRYPTO_AES_DYNAMIC_CMAC` follow
+the dynamic key switch by default and can be disabled individually.
 
 The AES S-box modes trade timing protection for speed. `constant-time` computes the S-box
 algebraically. `runtime` builds it in RAM and reads it with a masked scan. `fast` uses direct table
@@ -231,6 +312,30 @@ windows over a masked table of sixteen powers kept in the caller's workspace, wh
 sixteen limb arrays. `TINY_CRYPTO_EC_VERIFY_MODE=shamir` verifies ECDSA signatures with one joint
 double-and-add over both public scalars and adds three field slots to the EC workspace. The
 defaults keep the portable forms that the microcontroller profiles expect.
+
+Set `TINY_CRYPTO_AES_GCM_SEAL_WIDTHS` and `TINY_CRYPTO_AES_GCM_OPEN_WIDTHS` to choose
+key widths for encryption and authenticated decryption independently. `configured` uses
+`TINY_CRYPTO_AES_KEY_BITS`. Set either direction to `none` to omit its API. With both
+directions selected, the GCM context holds a schedule for the largest selected width.
+
+The `SEAL_WIDTHS` and `OPEN_WIDTHS` options for CCM, EAX, EAX-prime, and SIV
+choose packet encryption and authenticated decryption widths independently. `configured`
+uses `TINY_CRYPTO_AES_KEY_BITS`. Each operation's stack reserves a key schedule
+for its largest enabled width. SIV counts the width of each AES key, so
+selecting `128` takes a 32-byte compound key.
+
+Cargo sets `TINY_CRYPTO_AES_BINDING_BLOCK` and `TINY_CRYPTO_AES_BINDING_IV_MODES`
+with the corresponding width settings when building Rust bindings. C callers use
+the regular ECB, CBC, CTR and OFB switches.
+
+Set `TINY_CRYPTO_AES_CMAC_GENERATE_WIDTHS` and `TINY_CRYPTO_AES_CMAC_VERIFY_WIDTHS`
+independently. `configured` uses `TINY_CRYPTO_AES_KEY_BITS`, and `none` omits the
+direction's public API. KBKDF can still use the internal fixed-width CMAC provider.
+
+Set `TINY_CRYPTO_AES_KW_WRAP_WIDTHS`, `TINY_CRYPTO_AES_KW_UNWRAP_WIDTHS`,
+`TINY_CRYPTO_AES_KWP_WRAP_WIDTHS`, and `TINY_CRYPTO_AES_KWP_UNWRAP_WIDTHS` independently.
+`configured` follows `TINY_CRYPTO_AES_DYNAMIC_WIDTHS` in a dynamic build and
+`TINY_CRYPTO_AES_KEY_BITS` otherwise. `none` omits the operation.
 
 `TINY_CRYPTO_AES_GCM_GHASH_MODE=profile` selects `auto` for the default and mini builds, `bitwise`
 for micro and `wide` for desktop. `fast-table` uses key-dependent table lookups and adds 256 bytes

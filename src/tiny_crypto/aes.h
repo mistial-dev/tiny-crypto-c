@@ -235,7 +235,14 @@ TC_status TC_AES_OFB_crypt(struct TC_AES_ctx* ctx, TC_buffer buf);
 struct TC_AES_GCM_ctx {
   uint64_t aad_len;
   uint64_t text_len;
+#if TC_AES_GCM_FIXED_KEY
   struct TC_AES_key_ctx key;
+#else
+  uint8_t round_key[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_GCM_WIDTH_MASK)];
+#if (TC_AES_GCM_WIDTH_MASK & (TC_AES_GCM_WIDTH_MASK - 1))
+  uint8_t rounds;
+#endif
+#endif
   uint8_t h[TC_AES_BLOCKLEN];
   uint8_t j0[TC_AES_BLOCKLEN];
   uint8_t counter[TC_AES_BLOCKLEN];
@@ -251,7 +258,7 @@ struct TC_AES_GCM_ctx {
   uint8_t phase;
 };
 
-#if TC_ENABLE_AES
+#if TC_ENABLE_AES && TC_AES_GCM_SEAL_MASK
 /*
  * Streaming GCM encryption (SP 800-38D section 7.1). Decryption is one-shot
  * (TC_AES_GCM_decrypt), so the tag is verified before any plaintext is
@@ -298,16 +305,21 @@ TC_status TC_AES_GCM_encrypt_finish(struct TC_AES_GCM_ctx* ctx, TC_buffer tag);
  * returns TC_ERROR. */
 TC_status TC_AES_GCM_encrypt(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes plaintext,
                              TC_buffer ciphertext, TC_buffer tag);
-TC_status TC_AES_GCM_decrypt(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes ciphertext,
-                             TC_bytes tag, TC_buffer plaintext);
 TC_status TC_AES_GCM_encrypt_short_tag(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes plaintext,
                                        TC_buffer ciphertext, TC_buffer tag);
-TC_status TC_AES_GCM_decrypt_short_tag(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes ciphertext,
-                                       TC_bytes tag, TC_buffer plaintext);
 
 /* Wipe the key schedule, hash subkey and authentication state. NULL is
  * ignored. */
 void TC_AES_GCM_ctx_clear(struct TC_AES_GCM_ctx* ctx);
+#endif
+
+#if TC_ENABLE_AES && TC_AES_GCM_OPEN_MASK
+/* Verify the tag before releasing plaintext. IV and tag lengths follow the
+ * one-shot GCM contract above. */
+TC_status TC_AES_GCM_decrypt(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes ciphertext,
+                             TC_bytes tag, TC_buffer plaintext);
+TC_status TC_AES_GCM_decrypt_short_tag(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes ciphertext,
+                                       TC_bytes tag, TC_buffer plaintext);
 #endif
 
 #endif /* TC_AES_ENABLE_GCM */
@@ -320,15 +332,23 @@ void TC_AES_GCM_ctx_clear(struct TC_AES_GCM_ctx* ctx);
  * 4..16 bytes. The default entry points take those of at least
  * TC_MIN_TAG_LEN (8, 10, 12, 14 or 16 by default). The _short_tag forms take
  * those below it (4 or 6 by default). Any other tag length returns TC_ERROR.
- * The payload length must fit the 15 - nonce length byte length field. */
+ * Each direction accepts its configured key widths. The payload length must fit the 15 - nonce length byte length field. */
+#if TC_AES_CCM_SEAL_MASK
 TC_status TC_AES_CCM_encrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes plaintext,
                              TC_buffer ciphertext, TC_buffer tag);
+#endif
+#if TC_AES_CCM_OPEN_MASK
 TC_status TC_AES_CCM_decrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes ciphertext,
                              TC_bytes tag, TC_buffer plaintext);
+#endif
+#if TC_AES_CCM_SEAL_MASK
 TC_status TC_AES_CCM_encrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes plaintext, TC_buffer ciphertext, TC_buffer tag);
+#endif
+#if TC_AES_CCM_OPEN_MASK
 TC_status TC_AES_CCM_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes ciphertext, TC_bytes tag, TC_buffer plaintext);
+#endif
 
 #endif
 
@@ -339,15 +359,23 @@ TC_status TC_AES_CCM_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aa
  * leading bytes of the 16-byte EAX tag. The default entry points take
  * TC_MIN_TAG_LEN..16 bytes. The _short_tag forms take 1..TC_MIN_TAG_LEN - 1
  * bytes. Other tag lengths, including 0, return TC_ERROR. The nonce may have
- * any length, including zero. */
+ * any length, including zero. Each direction accepts its configured key widths. */
+#if TC_AES_EAX_SEAL_MASK
 TC_status TC_AES_EAX_encrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes plaintext,
                              TC_buffer ciphertext, TC_buffer tag);
+#endif
+#if TC_AES_EAX_OPEN_MASK
 TC_status TC_AES_EAX_decrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes ciphertext,
                              TC_bytes tag, TC_buffer plaintext);
+#endif
+#if TC_AES_EAX_SEAL_MASK
 TC_status TC_AES_EAX_encrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes plaintext, TC_buffer ciphertext, TC_buffer tag);
+#endif
+#if TC_AES_EAX_OPEN_MASK
 TC_status TC_AES_EAX_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes ciphertext, TC_bytes tag, TC_buffer plaintext);
+#endif
 
 #endif
 
@@ -359,11 +387,15 @@ TC_status TC_AES_EAX_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aa
 /* ANSI C12.22 EAX'. Follows the one-shot AEAD contract above. The protocol
  * fixes the tag at four bytes, so EAX' is exempt from TC_MIN_TAG_LEN and has
  * no _short_tag form. The cleartext header is authenticated and serves as
- * the nonce. A NULL tag returns TC_ERROR. */
+ * the nonce. Each direction accepts its configured key widths. A NULL tag returns TC_ERROR. */
+#if TC_AES_EAX_PRIME_SEAL_MASK
 TC_status TC_AES_EAX_PRIME_encrypt(TC_bytes key, TC_bytes cleartext, TC_bytes plaintext,
                                    TC_buffer ciphertext, TC_buffer tag);
+#endif
+#if TC_AES_EAX_PRIME_OPEN_MASK
 TC_status TC_AES_EAX_PRIME_decrypt(TC_bytes key, TC_bytes cleartext, TC_bytes ciphertext,
                                    TC_bytes tag, TC_buffer plaintext);
+#endif
 #endif
 
 #endif
@@ -375,7 +407,7 @@ TC_status TC_AES_EAX_PRIME_decrypt(TC_bytes key, TC_bytes cleartext, TC_bytes ci
 
 #if TC_ENABLE_AES
 /*
- * One-shot AES-CMAC (SP 800-38B section 6.2) over a TC_AES_KEYLEN-byte key.
+ * One-shot AES-CMAC (SP 800-38B section 6.2) over a key of a configured width.
  * tag_len must be in TC_MIN_TAG_LEN..TC_AES_CMAC_TAG_MAX. Truncation keeps
  * the most significant octets of the full T (section 6.2 step 7). msg may be
  * NULL when msg_len is 0. The tag is written last, so it may overlap key or
@@ -384,22 +416,31 @@ TC_status TC_AES_EAX_PRIME_decrypt(TC_bytes key, TC_bytes cleartext, TC_bytes ci
  *         length, a tag length outside the range, or a key init or cipher
  *         failure. Every failure leaves tag unchanged.
  */
+#if TC_AES_CMAC_GENERATE_MASK
 TC_status TC_AES_CMAC(TC_bytes key, TC_bytes msg, TC_buffer tag);
+#endif
 
 /* Recompute the CMAC and compare tag_len bytes in constant time
  * (SP 800-38B section 6.3), with the same length range as TC_AES_CMAC.
  * @return TC_OK when the tag matches, TC_MISMATCH when it differs, or
  *         TC_ERROR as for TC_AES_CMAC. */
+#if TC_AES_CMAC_VERIFY_MASK
 TC_status TC_AES_CMAC_verify(TC_bytes key, TC_bytes msg, TC_bytes tag);
+#endif
 
 /* Short-tag AES-CMAC and verify. tag_len must be in 1..TC_MIN_TAG_LEN - 1.
  * Use them only when the protocol fixes the short tag and limits failed
  * verifications for the key (SP 800-38B Appendix A.2). Status values follow
  * TC_AES_CMAC and TC_AES_CMAC_verify. */
+#if TC_AES_CMAC_GENERATE_MASK
 TC_status TC_AES_CMAC_short_tag(TC_bytes key, TC_bytes msg, TC_buffer tag);
+#endif
+#if TC_AES_CMAC_VERIFY_MASK
 TC_status TC_AES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag);
 #endif
+#endif
 
+#if TC_AES_CMAC_STREAM_MASK
 /*
  * Streaming AES-CMAC (SP 800-38B sections 6.1 and 6.2). The most recent
  * block is held back in buf so that *_final can apply K1 (complete) or K2
@@ -420,7 +461,12 @@ TC_status TC_AES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag)
  * keeps MAC and cipher keys separate. See docs/api.md, Chained CMAC.
  */
 struct TC_AES_CMAC_ctx {
+#if TC_AES_CMAC_FIXED_STREAM
   struct TC_AES_key_ctx key;
+#else
+  uint8_t round_key[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_CMAC_STREAM_MASK)];
+  uint8_t rounds;
+#endif
   uint8_t k1[TC_AES_BLOCKLEN];
   uint8_t mac[TC_AES_BLOCKLEN];
   uint8_t buf[TC_AES_BLOCKLEN];
@@ -428,8 +474,10 @@ struct TC_AES_CMAC_ctx {
   uint8_t active;
 };
 
-#if TC_ENABLE_AES
-/* init keys ctx and derives the subkeys. key is TC_AES_KEYLEN bytes and
+#endif
+
+#if TC_ENABLE_AES && TC_AES_CMAC_GENERATE_MASK
+/* init keys ctx and derives the subkeys. key uses a configured width and
  * must be disjoint from ctx. It returns TC_OK, or TC_ERROR for a NULL
  * argument, an overlap or a key init failure. A NULL ctx, or a key inside
  * ctx, leaves ctx unchanged, and every other failure leaves ctx wiped.
@@ -466,21 +514,26 @@ void TC_AES_CMAC_ctx_clear(struct TC_AES_CMAC_ctx* ctx);
 #if TC_ENABLE_AES
 /*
  * One-shot SIV (RFC 5297 sections 2.6 and 2.7). Follows the one-shot AEAD
- * contract above. key is TC_AES_SIV_KEYLEN bytes: the S2V CMAC key, then the
- * CTR key. Associated data is an array of 0..TC_AES_SIV_MAX_AD spans, read in
+ * contract above. The key is the S2V CMAC key followed by the CTR key. The
+ * keys have equal length and use a width configured for this direction.
+ * Associated data is an array of 0..TC_AES_SIV_MAX_AD spans, read in
  * place (empty components are valid). ad may be NULL when ad_count is 0.
- * The ad array and every AD span must be disjoint from the text output,
- * because decrypt runs S2V over the AD after writing candidate plaintext. Ciphertext length
- * equals plaintext length. v is the 16-byte synthetic IV, written by encrypt
+ * The key, ad array and every AD span must be disjoint from the text output.
+ * Decrypt reads the CMAC key and AD after writing candidate plaintext.
+ * Ciphertext length equals plaintext length. v is the 16-byte synthetic IV, written by encrypt
  * only on success and read by decrypt. v may alias plaintext when ciphertext
  * is distinct. Any overlap between v and the text output returns TC_ERROR.
  * Decrypt writes candidate plaintext, then verifies. A mismatch returns
  * TC_MISMATCH and wipes the output.
  */
+#if TC_AES_SIV_SEAL_MASK
 TC_status TC_AES_SIV_encrypt(TC_bytes key, const TC_bytes* ad, size_t ad_count, TC_bytes plaintext,
                              TC_buffer v, TC_buffer ciphertext);
+#endif
+#if TC_AES_SIV_OPEN_MASK
 TC_status TC_AES_SIV_decrypt(TC_bytes key, const TC_bytes* ad, size_t ad_count, TC_bytes v,
                              TC_bytes ciphertext, TC_buffer plaintext);
+#endif
 #endif
 
 #endif

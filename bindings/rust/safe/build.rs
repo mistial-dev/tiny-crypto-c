@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+use std::env;
+
+fn metadata(name: &str) -> String {
+    let key = format!("DEP_TINY_CRYPTO_C_{name}");
+    env::var(&key).unwrap_or_else(|_| panic!("missing native build metadata {key}"))
+}
+
+fn main() {
+    let supported = metadata("SUPPORTED");
+    let values = supported
+        .split(',')
+        .map(|name| format!("\"{name}\""))
+        .collect::<Vec<_>>();
+    println!(
+        "cargo:rustc-check-cfg=cfg(tc_capability, values({}))",
+        values.join(", ")
+    );
+    println!("cargo:rustc-check-cfg=cfg(tc_has_capabilities)");
+    println!("cargo:rustc-check-cfg=cfg(tc_has_span)");
+    for condition in ["tc_has_execution", "tc_has_entropy", "tc_rsa_keygen"] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+    }
+    let selected = metadata("CAPABILITIES");
+    for condition in ["tc_hmac", "tc_hmac_generate"] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+    }
+    let mut hmac = selected.split(',').filter(|name| name.starts_with("hmac-"));
+    if hmac.clone().next().is_some() {
+        println!("cargo:rustc-cfg=tc_hmac");
+    }
+    if hmac.any(|name| name.ends_with("-generate")) {
+        println!("cargo:rustc-cfg=tc_hmac_generate");
+    }
+    for condition in [
+        "tc_hkdf",
+        "tc_hkdf_extract",
+        "tc_hkdf_parts",
+        "tc_hkdf_output",
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+    }
+    for capability in selected.split(',').filter(|name| name.starts_with("hkdf-")) {
+        let (_, operation) = capability.rsplit_once('-').expect("HKDF operation");
+        match operation {
+            "extract" => println!("cargo:rustc-cfg=tc_hkdf_extract\ncargo:rustc-cfg=tc_hkdf_parts"),
+            "expand" => println!("cargo:rustc-cfg=tc_hkdf_output"),
+            "derive" => println!("cargo:rustc-cfg=tc_hkdf_parts\ncargo:rustc-cfg=tc_hkdf_output"),
+            _ => unreachable!("unknown HKDF operation {operation}"),
+        }
+        println!("cargo:rustc-cfg=tc_hkdf");
+    }
+    if !selected.is_empty() {
+        println!("cargo:rustc-cfg=tc_has_capabilities");
+        if selected.split(',').any(|name| !name.ends_with("-keygen")) {
+            println!("cargo:rustc-cfg=tc_has_span");
+        }
+        for capability in selected.split(',') {
+            println!("cargo:rustc-cfg=tc_capability=\"{capability}\"");
+        }
+    }
+    println!("cargo:rustc-check-cfg=cfg(tc_aes_kw)");
+    println!("cargo:rustc-check-cfg=cfg(tc_aes_iv_modes)");
+    println!("cargo:rustc-check-cfg=cfg(tc_aes_binding_key)");
+    let mut has_kw = false;
+    let mut has_iv_modes = false;
+    let mut has_block = false;
+    for operation in [
+        "block_encrypt",
+        "block_decrypt",
+        "gcm_seal",
+        "gcm_open",
+        "ccm_seal",
+        "ccm_open",
+        "eax_seal",
+        "eax_open",
+        "eax_prime_seal",
+        "eax_prime_open",
+        "siv_seal",
+        "siv_open",
+        "cbc_encrypt",
+        "cbc_decrypt",
+        "ctr",
+        "ofb",
+        "cmac_generate",
+        "cmac_verify",
+        "kw_wrap",
+        "kw_unwrap",
+        "kwp_wrap",
+        "kwp_unwrap",
+    ] {
+        println!("cargo:rustc-check-cfg=cfg(tc_aes_{operation})");
+        if env::var_os(format!(
+            "DEP_TINY_CRYPTO_C_AES_{}",
+            operation.to_ascii_uppercase()
+        ))
+        .is_some()
+        {
+            println!("cargo:rustc-cfg=tc_aes_{operation}");
+            has_kw |= operation.starts_with("kw");
+            has_block |= operation.starts_with("block_");
+            has_iv_modes |= matches!(operation, "cbc_encrypt" | "cbc_decrypt" | "ctr" | "ofb");
+        }
+    }
+    if has_kw {
+        println!("cargo:rustc-cfg=tc_aes_kw");
+    }
+    if has_iv_modes {
+        println!("cargo:rustc-cfg=tc_aes_iv_modes");
+    }
+    if has_block || has_iv_modes {
+        println!("cargo:rustc-cfg=tc_aes_binding_key");
+    }
+    let rsa = metadata("RSA_KEYGEN") == "1";
+    if rsa {
+        println!("cargo:rustc-cfg=tc_rsa_keygen");
+    }
+    if rsa || metadata("EC_ENABLED") == "1" {
+        println!("cargo:rustc-cfg=tc_has_execution");
+    }
+    if rsa
+        || env::var_os("DEP_TINY_CRYPTO_C_EC_GENERATE").is_some()
+        || env::var_os("DEP_TINY_CRYPTO_C_EC_SIGN_RANDOM").is_some()
+    {
+        println!("cargo:rustc-cfg=tc_has_entropy");
+    }
+    for operation in [
+        "enabled",
+        "public",
+        "validate",
+        "ecdh",
+        "verify",
+        "generate",
+        "sign_random",
+        "sign_rfc6979",
+    ] {
+        println!("cargo:rustc-check-cfg=cfg(tc_ec_{operation})");
+        if env::var_os(format!(
+            "DEP_TINY_CRYPTO_C_EC_{}",
+            operation.to_ascii_uppercase()
+        ))
+        .as_deref()
+            == Some(std::ffi::OsStr::new("1"))
+        {
+            println!("cargo:rustc-cfg=tc_ec_{operation}");
+        }
+    }
+}

@@ -20,6 +20,8 @@ TC_DRBG_result tc_drbg_ctr_parameters(uint8_t key_bytes, int derivation_function
 {
   if (key_bytes != 16 && key_bytes != 24 && key_bytes != 32)
     return TC_DRBG_ARGUMENT;
+  if (!TC_AES_DYNAMIC_KEY_LENGTH_SUPPORTED(key_bytes))
+    return TC_DRBG_UNSUPPORTED;
   memset(out, 0, sizeof *out);
   out->strength_bits = (uint16_t)(key_bytes * 8u);
   out->seed_bytes = (uint8_t)(key_bytes + BLOCK);

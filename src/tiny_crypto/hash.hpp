@@ -69,55 +69,100 @@ namespace detail {
     {                                                                                              \
       return TC_HMAC_##C_NAME##_digest_short_tag(key, data, tag);                                  \
     }                                                                                              \
-    static TC_status verify(bytes key, bytes data, bytes tag) noexcept                             \
-    {                                                                                              \
-      return TC_HMAC_##C_NAME##_verify(key, data, tag);                                            \
-    }                                                                                              \
-    static TC_status verify_short_tag(bytes key, bytes data, bytes tag) noexcept                   \
-    {                                                                                              \
-      return TC_HMAC_##C_NAME##_verify_short_tag(key, data, tag);                                  \
-    }                                                                                              \
     static void clear(context* ctx) noexcept                                                       \
     {                                                                                              \
       TC_HMAC_##C_NAME##_ctx_clear(ctx);                                                           \
     }                                                                                              \
   };
 
+#define TINY_CRYPTO_HMAC_VERIFY(name, C_NAME, digest_len)                                          \
+  struct name {                                                                                    \
+    static const size_t tag_size = digest_len;                                                     \
+    TC_CPP_NODISCARD static TC_status verify(bytes key, bytes data, bytes tag) noexcept            \
+    {                                                                                              \
+      return TC_HMAC_##C_NAME##_verify(key, data, tag);                                            \
+    }                                                                                              \
+    TC_CPP_NODISCARD static TC_status verify_short_tag(bytes key, bytes data, bytes tag) noexcept  \
+    {                                                                                              \
+      return TC_HMAC_##C_NAME##_verify_short_tag(key, data, tag);                                  \
+    }                                                                                              \
+  };
+
+struct tc_no_hmac_verify {};
+
+/* Keep the generic wrapper usable with custom combined traits. */
+template <class Traits> struct tc_hmac_verify {
+  TC_CPP_NODISCARD static TC_status verify(bytes key, bytes data, bytes tag) noexcept
+  {
+    return Traits::verify(key, data, tag);
+  }
+  TC_CPP_NODISCARD static TC_status verify_short_tag(bytes key, bytes data, bytes tag) noexcept
+  {
+    return Traits::verify_short_tag(key, data, tag);
+  }
+};
+
 #if TC_ENABLE_MD5
 TINY_CRYPTO_HASH_TRAITS(tc_md5_traits, MD5, TC_MD5_ctx, TC_MD5_DIGESTLEN)
 #endif
-#if TC_ENABLE_SHA1
+#if TC_SHA1_PUBLIC
 TINY_CRYPTO_HASH_TRAITS(tc_sha1_traits, SHA1, TC_SHA1_ctx, TC_SHA1_DIGESTLEN)
 #endif
-#if TC_ENABLE_SHA224
+#if TC_SHA224_PUBLIC
 TINY_CRYPTO_HASH_TRAITS(tc_sha224_traits, SHA224, TC_SHA224_ctx, TC_SHA224_DIGESTLEN)
 #endif
-#if TC_ENABLE_SHA256
+#if TC_SHA256_PUBLIC
 TINY_CRYPTO_HASH_TRAITS(tc_sha256_traits, SHA256, TC_SHA256_ctx, TC_SHA256_DIGESTLEN)
 #endif
-#if TC_ENABLE_SHA384
+#if TC_SHA384_PUBLIC
 TINY_CRYPTO_HASH_TRAITS(tc_sha384_traits, SHA384, TC_SHA384_ctx, TC_SHA384_DIGESTLEN)
 #endif
-#if TC_ENABLE_SHA512
+#if TC_SHA512_PUBLIC
 TINY_CRYPTO_HASH_TRAITS(tc_sha512_traits, SHA512, TC_SHA512_ctx, TC_SHA512_DIGESTLEN)
 #endif
 
-#if TC_ENABLE_HMAC && TC_ENABLE_SHA1
+#if TC_HMAC_CAN_GENERATE(SHA1)
 TINY_CRYPTO_HMAC_TRAITS(tc_hmac_sha1_traits, SHA1, TC_HMAC_SHA1_ctx, TC_SHA1_DIGESTLEN)
 #endif
-#if TC_ENABLE_HMAC && TC_ENABLE_SHA224
+#if TC_HMAC_CAN_VERIFY(SHA1)
+TINY_CRYPTO_HMAC_VERIFY(tc_hmac_sha1_verifier, SHA1, TC_SHA1_DIGESTLEN)
+#else
+using tc_hmac_sha1_verifier = tc_no_hmac_verify;
+#endif
+#if TC_HMAC_CAN_GENERATE(SHA224)
 TINY_CRYPTO_HMAC_TRAITS(tc_hmac_sha224_traits, SHA224, TC_HMAC_SHA224_ctx, TC_SHA224_DIGESTLEN)
 #endif
-#if TC_ENABLE_HMAC && TC_ENABLE_SHA256
+#if TC_HMAC_CAN_VERIFY(SHA224)
+TINY_CRYPTO_HMAC_VERIFY(tc_hmac_sha224_verifier, SHA224, TC_SHA224_DIGESTLEN)
+#else
+using tc_hmac_sha224_verifier = tc_no_hmac_verify;
+#endif
+#if TC_HMAC_CAN_GENERATE(SHA256)
 TINY_CRYPTO_HMAC_TRAITS(tc_hmac_sha256_traits, SHA256, TC_HMAC_SHA256_ctx, TC_SHA256_DIGESTLEN)
 #endif
-#if TC_ENABLE_HMAC && TC_ENABLE_SHA384
+#if TC_HMAC_CAN_VERIFY(SHA256)
+TINY_CRYPTO_HMAC_VERIFY(tc_hmac_sha256_verifier, SHA256, TC_SHA256_DIGESTLEN)
+#else
+using tc_hmac_sha256_verifier = tc_no_hmac_verify;
+#endif
+#if TC_HMAC_CAN_GENERATE(SHA384)
 TINY_CRYPTO_HMAC_TRAITS(tc_hmac_sha384_traits, SHA384, TC_HMAC_SHA384_ctx, TC_SHA384_DIGESTLEN)
 #endif
-#if TC_ENABLE_HMAC && TC_ENABLE_SHA512
+#if TC_HMAC_CAN_VERIFY(SHA384)
+TINY_CRYPTO_HMAC_VERIFY(tc_hmac_sha384_verifier, SHA384, TC_SHA384_DIGESTLEN)
+#else
+using tc_hmac_sha384_verifier = tc_no_hmac_verify;
+#endif
+#if TC_HMAC_CAN_GENERATE(SHA512)
 TINY_CRYPTO_HMAC_TRAITS(tc_hmac_sha512_traits, SHA512, TC_HMAC_SHA512_ctx, TC_SHA512_DIGESTLEN)
 #endif
+#if TC_HMAC_CAN_VERIFY(SHA512)
+TINY_CRYPTO_HMAC_VERIFY(tc_hmac_sha512_verifier, SHA512, TC_SHA512_DIGESTLEN)
+#else
+using tc_hmac_sha512_verifier = tc_no_hmac_verify;
+#endif
 
+#undef TINY_CRYPTO_HMAC_VERIFY
 #undef TINY_CRYPTO_HMAC_TRAITS
 #undef TINY_CRYPTO_HASH_TRAITS
 
@@ -198,7 +243,8 @@ private:
  * verify compares tag.length bytes, each from
  * TC_HMAC_MIN_TAG_LEN_FOR(tag_size) to tag_size. The _short_tag forms take
  * TC_HASH_MAC_MIN_TAG_LEN up to that minimum - 1. */
-template <class Traits> class basic_hmac {
+template <class Traits, class Verifier = detail::tc_hmac_verify<Traits>>
+class basic_hmac : public Verifier {
 public:
   static const size_t tag_size = Traits::digest_size;
 
@@ -261,18 +307,9 @@ public:
     return mac(key, data, buffer{out, tag_size});
   }
 
-  /* Compares tag in constant time. Returns TC_OK, TC_MISMATCH or TC_ERROR. */
-  TC_CPP_NODISCARD static TC_status verify(bytes key, bytes data, bytes tag) noexcept
-  {
-    return Traits::verify(key, data, tag);
-  }
   TC_CPP_NODISCARD static TC_status mac_short_tag(bytes key, bytes data, buffer out) noexcept
   {
     return Traits::digest_short_tag(key, data, out);
-  }
-  TC_CPP_NODISCARD static TC_status verify_short_tag(bytes key, bytes data, bytes tag) noexcept
-  {
-    return Traits::verify_short_tag(key, data, tag);
   }
 
 private:
@@ -282,35 +319,45 @@ private:
 #if TC_ENABLE_MD5
 typedef basic_hash<detail::tc_md5_traits> MD5;
 #endif
-#if TC_ENABLE_SHA1
+#if TC_SHA1_PUBLIC
 typedef basic_hash<detail::tc_sha1_traits> SHA1;
 #endif
-#if TC_ENABLE_SHA224
+#if TC_SHA224_PUBLIC
 typedef basic_hash<detail::tc_sha224_traits> SHA224;
 #endif
-#if TC_ENABLE_SHA256
+#if TC_SHA256_PUBLIC
 typedef basic_hash<detail::tc_sha256_traits> SHA256;
 #endif
-#if TC_ENABLE_SHA384
+#if TC_SHA384_PUBLIC
 typedef basic_hash<detail::tc_sha384_traits> SHA384;
 #endif
-#if TC_ENABLE_SHA512
+#if TC_SHA512_PUBLIC
 typedef basic_hash<detail::tc_sha512_traits> SHA512;
 #endif
-#if TC_ENABLE_HMAC && TC_ENABLE_SHA1
-typedef basic_hmac<detail::tc_hmac_sha1_traits> HMAC_SHA1;
+#if TC_HMAC_CAN_GENERATE(SHA1)
+typedef basic_hmac<detail::tc_hmac_sha1_traits, detail::tc_hmac_sha1_verifier> HMAC_SHA1;
+#elif TC_HMAC_CAN_VERIFY(SHA1)
+typedef detail::tc_hmac_sha1_verifier HMAC_SHA1;
 #endif
-#if TC_ENABLE_HMAC && TC_ENABLE_SHA224
-typedef basic_hmac<detail::tc_hmac_sha224_traits> HMAC_SHA224;
+#if TC_HMAC_CAN_GENERATE(SHA224)
+typedef basic_hmac<detail::tc_hmac_sha224_traits, detail::tc_hmac_sha224_verifier> HMAC_SHA224;
+#elif TC_HMAC_CAN_VERIFY(SHA224)
+typedef detail::tc_hmac_sha224_verifier HMAC_SHA224;
 #endif
-#if TC_ENABLE_HMAC && TC_ENABLE_SHA256
-typedef basic_hmac<detail::tc_hmac_sha256_traits> HMAC_SHA256;
+#if TC_HMAC_CAN_GENERATE(SHA256)
+typedef basic_hmac<detail::tc_hmac_sha256_traits, detail::tc_hmac_sha256_verifier> HMAC_SHA256;
+#elif TC_HMAC_CAN_VERIFY(SHA256)
+typedef detail::tc_hmac_sha256_verifier HMAC_SHA256;
 #endif
-#if TC_ENABLE_HMAC && TC_ENABLE_SHA384
-typedef basic_hmac<detail::tc_hmac_sha384_traits> HMAC_SHA384;
+#if TC_HMAC_CAN_GENERATE(SHA384)
+typedef basic_hmac<detail::tc_hmac_sha384_traits, detail::tc_hmac_sha384_verifier> HMAC_SHA384;
+#elif TC_HMAC_CAN_VERIFY(SHA384)
+typedef detail::tc_hmac_sha384_verifier HMAC_SHA384;
 #endif
-#if TC_ENABLE_HMAC && TC_ENABLE_SHA512
-typedef basic_hmac<detail::tc_hmac_sha512_traits> HMAC_SHA512;
+#if TC_HMAC_CAN_GENERATE(SHA512)
+typedef basic_hmac<detail::tc_hmac_sha512_traits, detail::tc_hmac_sha512_verifier> HMAC_SHA512;
+#elif TC_HMAC_CAN_VERIFY(SHA512)
+typedef detail::tc_hmac_sha512_verifier HMAC_SHA512;
 #endif
 
 } // namespace tiny_crypto

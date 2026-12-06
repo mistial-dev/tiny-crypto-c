@@ -114,6 +114,147 @@ jobs:
             python tests/ffi/smoke.py --prefix "$build/install" --mode "$mode"
           done
 
+  rust-host:
+    name: Rust stable ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    env:
+      RUSTFLAGS: -D warnings
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install libclang on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libclang-dev
+      - name: Install libclang on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew install llvm
+          echo "LIBCLANG_PATH=$(brew --prefix llvm)/lib" >> "$GITHUB_ENV"
+      - name: Locate libclang on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $libclang = Join-Path $env:ProgramFiles "LLVM/bin"
+          if (-not (Test-Path "$libclang/libclang.dll")) {
+            choco install llvm -y --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (-not (Test-Path "$libclang/libclang.dll")) {
+            throw "Could not find libclang.dll in $libclang"
+          }
+          "LIBCLANG_PATH=$libclang" >> $env:GITHUB_ENV
+      - name: Test and document the crate
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt
+          cargo +stable fmt --all --check
+          cargo +stable test --locked --workspace --all-features
+          cargo +stable doc --locked -p tiny-crypto-rust --all-features --no-deps
+      - name: Lint the Rust workspace
+        if: runner.os == 'Linux'
+        run: |
+          rustup component add clippy --toolchain stable
+          cargo +stable clippy --locked --workspace --all-features --all-targets -- -D warnings
+      - name: Verify both crate packages offline
+        if: runner.os == 'Linux'
+        run: |
+          CARGO_TARGET_DIR="$RUNNER_TEMP/rust-package" cargo +stable package --locked --offline --workspace --all-features
+
+  rust:
+    name: Rust native selection
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Install native toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y libclang-dev gcc-arm-none-eabi libnewlib-arm-none-eabi
+          rustup toolchain install 1.85.0 --profile minimal
+          rustup target add --toolchain 1.85.0 thumbv6m-none-eabi thumbv8m.main-none-eabihf
+          rustup target add --toolchain 1.85.0 riscv32imac-unknown-none-elf
+      - name: Test the host configurations
+        run: |
+          python3 tools/sync_rust_features.py --check
+          cargo +1.85.0 test --locked --workspace --all-features
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --no-default-features
+          for widths in aes128 aes192 aes256 aes128,aes192 aes128,aes256 aes192,aes256; do
+            cargo +1.85.0 test --locked -p tiny-crypto-rust --no-default-features --features "$widths"
+          done
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-gcm-seal,aes256-gcm-open
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes256-gcm-open
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-ccm-seal,aes256-ccm-open
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-eax-seal,aes256-eax-open,aes192-eax-prime-seal,aes128-eax-prime-open
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-siv-seal,aes256-siv-open
+          cargo +1.85.0 run --locked -p tiny-crypto-rust --features aes128-gcm-seal,aes256-gcm-open --example gcm-mixed-link
+          RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_feature_union.py
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features p256-ecdsa-verify-prehashed,p384-keygen
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features p256-ecdsa-rfc6979-sha256,p384-ecdsa-rfc6979-sha384
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-kw-wrap,aes256-kwp-unwrap
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-cmac-generate,aes256-cmac-verify
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features hmac-sha256-generate,hmac-sha384-verify
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features kmac256-generate
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features kmac256-verify
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features hkdf-sha1-extract,hkdf-sha256-derive,hkdf-sha384-expand
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-block-encrypt,aes256-block-decrypt
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-cbc-encrypt,aes192-ctr,aes256-cbc-decrypt,aes256-ofb
+          for width in 128 192 256; do
+            for operation in block-encrypt block-decrypt gcm-seal gcm-open ccm-seal ccm-open eax-seal eax-open eax-prime-seal eax-prime-open siv-seal siv-open kw-wrap kw-unwrap kwp-wrap kwp-unwrap cmac-generate cmac-verify cbc-encrypt cbc-decrypt ctr ofb; do
+              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "aes$width-$operation" --test known_answers
+            done
+          done
+          for hash in sha1 sha224 sha256 sha384 sha512; do
+            for operation in generate verify; do
+              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "hmac-$hash-$operation" --test known_answers
+            done
+            for operation in extract expand derive; do
+              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "hkdf-$hash-$operation" --test known_answers
+            done
+          done
+          RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-keygen --test rsa_keygen
+      - name: Link and inspect AES-128 encrypt-only RP probes
+        run: |
+          for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf; do
+            cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
+              --no-default-features --features aes128-block-encrypt --example aes128-link -- \
+              -C "link-arg=-T$PWD/bindings/rust/safe/examples/aes128-link.ld"
+            python3 tests/rust/check_probe_link.py "target/$target/release/examples/aes128-link" \
+              target/"$target"/release/build/tiny-crypto-c-sys-*/out/lib/libtiny-crypto-c.a
+          done
+      - name: Link and inspect the mixed GCM RP Arm probes
+        run: |
+          linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
+          for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf; do
+            cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
+              --features aes128-gcm-seal,aes256-gcm-open --example gcm-mixed-link -- \
+              -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_gcm_mixed_probe
+            python3 tests/rust/check_probe_link.py --profile gcm-mixed "target/$target/release/examples/gcm-mixed-link"
+          done
+      - name: Link and inspect the RP2350 Hazard3 probe
+        run: |
+          tools="$RUNNER_TEMP/pico-riscv"
+          mkdir -p "$tools"
+          release=https://github.com/raspberrypi/pico-sdk-tools/releases/download/v2.3.1-0
+          curl --fail --silent --show-error --location --retry 2 "$release/riscv-toolchain-16-x86_64-lin.tar.gz" -o "$tools/toolchain.tar.gz"
+          printf '%s  %s\n' fc36f1b37f99de54a358115443638023de34e15fe199e718e50cca4d212e7e9f "$tools/toolchain.tar.gz" | sha256sum --check
+          tar -xf "$tools/toolchain.tar.gz" -C "$tools"
+          compiler=$(find "$tools" -name riscv32-pico-elf-gcc -type f -print -quit)
+          test -x "$compiler"
+          prefix="$(dirname "$compiler")/riscv32-pico-elf-"
+          export CC_riscv32imac_unknown_none_elf="${prefix}gcc"
+          export CXX_riscv32imac_unknown_none_elf="${prefix}g++"
+          target=riscv32imac-unknown-none-elf
+          linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
+          cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" --features aes128-block-encrypt --example aes128-link -- -C "link-arg=-T$linker_script"
+          python3 tests/rust/check_probe_link.py --tool-prefix "$prefix" "target/$target/release/examples/aes128-link" target/"$target"/release/build/tiny-crypto-c-sys-*/out/lib/libtiny-crypto-c.a
+          cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
+            --features aes128-gcm-seal,aes256-gcm-open --example gcm-mixed-link -- \
+            -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_gcm_mixed_probe
+          python3 tests/rust/check_probe_link.py --profile gcm-mixed --tool-prefix "$prefix" "target/$target/release/examples/gcm-mixed-link"
+
   extended:
     name: Extended ${{ matrix.compiler }}
     runs-on: ubuntu-latest

@@ -138,6 +138,11 @@ any plaintext. A `GCM` object initialized with a short tag follows the `_short_t
 
 ## One-shot functions
 
+HMAC generation enables keyed streaming objects and the static `mac` methods.
+A verification-only build exposes the static `verify` and `verify_short_tag`
+methods for that digest. KMAC256 exposes the same generation and verification
+phases through its own feature settings.
+
 Hash, HMAC, MD5 and KMAC256 inputs are `bytes` spans. Fixed-length digests and full HMAC tags go to
 digest-sized arrays. A one-shot HMAC writes `tag.capacity` bytes, from
 `TC_HMAC_MIN_TAG_LEN_FOR(digest length)` to the digest length, and verification compares
@@ -156,8 +161,9 @@ if (status != TC_OK)
 The one-shot MAC wrappers `aes_cmac`, `des_cmac` and `des_iso9797_mac` each have `*_verify`,
 `*_short_tag` and `*_verify_short_tag` forms. They take the key, message and tag as spans and
 follow the [tag length](api.md#tag-lengths) rules of their C functions. The one-shot GCM, CCM, EAX,
-EAX' and SIV wrappers take the key as `bytes`. GCM, CCM, EAX and EAX' need `TC_AES_KEYLEN` bytes,
-and SIV needs `TC_AES_SIV_KEYLEN`.
+EAX' and SIV wrappers take the key as `bytes` and accept the widths configured
+for each operation. By default, GCM, CCM, EAX and EAX' use `TC_AES_KEYLEN`.
+SIV takes two concatenated keys at the selected width.
 
 The key wrap functions `aes_kw_wrap`, `aes_kw_unwrap`, `aes_kwp_wrap` and `aes_kwp_unwrap` take the
 KEK, input and output as spans. `aes_kwp_unwrap` reports the key data length through a `size_t&`.

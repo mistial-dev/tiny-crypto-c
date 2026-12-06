@@ -7,9 +7,10 @@
 Enable `TINY_CRYPTO_ENABLE_HMAC`, `TINY_CRYPTO_ENABLE_HKDF` and at least one SHA family. Include
 `<tiny_crypto/hkdf.h>` for C or `<tiny_crypto/hkdf.hpp>` for C++.
 
-The API implements RFC 5869 extract and expand with HMAC-SHA-1, SHA-224, SHA-256, SHA-384 or
-SHA-512. Each enabled hash has `TC_HKDF_SHA*_extract`, `TC_HKDF_SHA*_expand` and
-`TC_HKDF_SHA*_derive`.
+The API implements RFC 5869 with HMAC-SHA-1, SHA-224, SHA-256, SHA-384 or SHA-512.
+By default, each enabled digest provides extract, expand, and derive.
+Use the [HKDF operation settings](configuration.md#algorithms)
+to select those operations independently. The [Rust guide](rust.md) lists the Cargo features.
 
 ## Quick start
 

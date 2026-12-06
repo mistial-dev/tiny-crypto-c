@@ -169,18 +169,19 @@ static int tc_kmac_tag_length_allowed(size_t length, int short_tag)
          tc_internal_tag_length_allowed(length, SIZE_MAX, short_tag);
 }
 
-static int tc_kmac_output(TC_buffer out)
+static void tc_kmac_clear(struct TC_KMAC256_ctx* ctx)
 {
-  return out.data != NULL && out.capacity != 0 && tc_kmac_length(out.capacity);
+  if (ctx)
+    TC_secure_zero(ctx, sizeof(*ctx));
 }
 
-TC_status TC_KMAC256_init(struct TC_KMAC256_ctx* ctx, TC_bytes key, TC_bytes custom)
+static TC_status tc_kmac_init(struct TC_KMAC256_ctx* ctx, TC_bytes key, TC_bytes custom)
 {
   if (!ctx || tc_internal_init_input_inside(ctx, sizeof(*ctx), key.data, key.length) ||
       tc_internal_init_input_inside(ctx, sizeof(*ctx), custom.data, custom.length))
     return TC_ERROR;
   if (!tc_kmac_span(key.data, key.length) || !tc_kmac_span(custom.data, custom.length)) {
-    TC_KMAC256_ctx_clear(ctx);
+    tc_kmac_clear(ctx);
     return TC_ERROR;
   }
   memset(ctx, 0, sizeof(*ctx));
@@ -204,19 +205,17 @@ TC_status TC_KMAC256_init(struct TC_KMAC256_ctx* ctx, TC_bytes key, TC_bytes cus
   return TC_OK;
 }
 
+#if TC_KMAC256_CAN_GENERATE
+TC_status TC_KMAC256_init(struct TC_KMAC256_ctx* ctx, TC_bytes key, TC_bytes custom)
+{
+  return tc_kmac_init(ctx, key, custom);
+}
+
 static int tc_kmac_live(const struct TC_KMAC256_ctx* ctx)
 {
   return ctx->active == 1 && ctx->position < TC_KMAC_RATE;
 }
-
-TC_status TC_KMAC256_update(struct TC_KMAC256_ctx* ctx, TC_bytes data)
-{
-  if (!ctx || !tc_kmac_live(ctx) || !tc_internal_span_valid(data.data, data.length) ||
-      !tc_internal_ranges_disjoint(ctx, sizeof(*ctx), data.data, data.length))
-    return TC_ERROR;
-  tc_kmac_absorb(ctx, data.data, data.length);
-  return TC_OK;
-}
+#endif
 
 /* Absorb X || right_encode(L) with the cSHAKE domain suffix and pad10*1
  * (SP 800-185 section 4.3), then permute. position becomes the squeeze
@@ -243,6 +242,21 @@ static void tc_kmac_squeeze(struct TC_KMAC256_ctx* ctx, uint8_t* out, size_t len
   }
 }
 
+#if TC_KMAC256_CAN_GENERATE
+TC_status TC_KMAC256_update(struct TC_KMAC256_ctx* ctx, TC_bytes data)
+{
+  if (!ctx || !tc_kmac_live(ctx) || !tc_internal_span_valid(data.data, data.length) ||
+      !tc_internal_ranges_disjoint(ctx, sizeof(*ctx), data.data, data.length))
+    return TC_ERROR;
+  tc_kmac_absorb(ctx, data.data, data.length);
+  return TC_OK;
+}
+
+static int tc_kmac_output(TC_buffer out)
+{
+  return out.data != NULL && out.capacity != 0 && tc_kmac_length(out.capacity);
+}
+
 static TC_status tc_kmac_final(struct TC_KMAC256_ctx* ctx, TC_buffer out, int short_tag)
 {
   if (!ctx || !tc_kmac_output(out) || !tc_kmac_tag_length_allowed(out.capacity, short_tag) ||
@@ -250,7 +264,7 @@ static TC_status tc_kmac_final(struct TC_KMAC256_ctx* ctx, TC_buffer out, int sh
     return TC_ERROR;
   tc_kmac_finish_absorb(ctx, out.capacity);
   tc_kmac_squeeze(ctx, out.data, out.capacity);
-  TC_KMAC256_ctx_clear(ctx);
+  tc_kmac_clear(ctx);
   return TC_OK;
 }
 
@@ -266,8 +280,7 @@ TC_status TC_KMAC256_final_short_tag(struct TC_KMAC256_ctx* ctx, TC_buffer out)
 
 void TC_KMAC256_ctx_clear(struct TC_KMAC256_ctx* ctx)
 {
-  if (ctx)
-    TC_secure_zero(ctx, sizeof(*ctx));
+  tc_kmac_clear(ctx);
 }
 
 static TC_status tc_kmac_digest(TC_bytes key, TC_bytes data, TC_bytes custom, TC_buffer out,
@@ -298,7 +311,9 @@ TC_status TC_KMAC256_digest_short_tag(TC_bytes key, TC_bytes data, TC_bytes cust
 {
   return tc_kmac_digest(key, data, custom, out, 1);
 }
+#endif
 
+#if TC_KMAC256_CAN_VERIFY
 static TC_status tc_kmac_verify(TC_bytes key, TC_bytes data, TC_bytes custom, TC_bytes tag,
                                 int short_tag)
 {
@@ -308,15 +323,15 @@ static TC_status tc_kmac_verify(TC_bytes key, TC_bytes data, TC_bytes custom, TC
   TC_status status;
   volatile unsigned different = 0;
 
-  if (!tc_kmac_span(tag.data, tag.length) || !tc_kmac_tag_length_allowed(tag.length, short_tag))
+  if (!tc_kmac_span(tag.data, tag.length) || !tc_kmac_tag_length_allowed(tag.length, short_tag) ||
+      !tc_internal_span_valid(data.data, data.length))
     return TC_ERROR;
-  status = TC_KMAC256_init(&ctx, key, custom);
-  if (status == TC_OK)
-    status = TC_KMAC256_update(&ctx, data);
+  status = tc_kmac_init(&ctx, key, custom);
   if (status != TC_OK) {
-    TC_KMAC256_ctx_clear(&ctx);
+    tc_kmac_clear(&ctx);
     return status;
   }
+  tc_kmac_absorb(&ctx, data.data, data.length);
   /* Tags may be longer than any stack buffer. Squeeze in fixed chunks and
    * compare every chunk with TC_ct_equal. The scan length depends only on the
    * public tag length. */
@@ -328,7 +343,7 @@ static TC_status tc_kmac_verify(TC_bytes key, TC_bytes data, TC_bytes custom, TC
                                         (TC_bytes){tag.data + offset, length}) != TC_OK);
   }
   TC_secure_zero(chunk, sizeof chunk);
-  TC_KMAC256_ctx_clear(&ctx);
+  tc_kmac_clear(&ctx);
   return different == 0 ? TC_OK : TC_MISMATCH;
 }
 
@@ -341,4 +356,5 @@ TC_status TC_KMAC256_verify_short_tag(TC_bytes key, TC_bytes data, TC_bytes cust
 {
   return tc_kmac_verify(key, data, custom, tag, 1);
 }
+#endif
 #endif

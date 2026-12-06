@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Verify native exports for narrow Rust feature sets."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+
+def archive_symbols(features):
+    messages = subprocess.check_output(
+        ["cargo", "build", "--offline", "--locked", "-p", "tiny-crypto-rust",
+         "--features", features,
+         "--message-format=json"],
+        text=True,
+    )
+    native_builds = [
+        item for item in map(json.loads, messages.splitlines())
+        if item["reason"] == "build-script-executed" and "tiny-crypto-c-sys" in item["package_id"]
+    ]
+    (native,) = native_builds
+    archive = Path(native["out_dir"]) / "lib/libtiny-crypto-c.a"
+    flags = ["-gU"] if sys.platform == "darwin" else ["-g", "--defined-only"]
+    symbols = subprocess.check_output(["nm", *flags, archive], text=True)
+    return {
+        words[-1].removeprefix("_") for words in map(str.split, symbols.splitlines())
+        if len(words) >= 3 and words[-2] == "T"
+    }
+
+
+def public_symbols(symbols):
+    return {name for name in symbols if name.startswith("TC_")}
+
+
+def assert_symbols(features, actual, expected):
+    if actual != expected:
+        raise SystemExit(f"{features}: extra {actual - expected}, missing {expected - actual}")
+
+
+def main():
+    features = "p256-ecdsa-rfc6979-sha256,p384-ecdsa-rfc6979-sha384"
+    assert_symbols(
+        features,
+        public_symbols(archive_symbols(features)),
+        {
+            "TC_ct_equal", "TC_secure_zero", "TC_EC_coordinate_bytes",
+            "TC_EC_operation_work", "TC_ECDSA_sign_digest",
+        },
+    )
+    features = "aes256-gcm-open"
+    support = {
+        "TC_ct_equal", "TC_secure_zero", "TC_AES_ctx_clear", "TC_AES_init",
+        "TC_AES_key_ctx_clear", "TC_AES_key_init",
+    }
+    assert_symbols(
+        features,
+        public_symbols(archive_symbols(features)) - support,
+        {"TC_AES_GCM_decrypt", "TC_AES_GCM_decrypt_short_tag"},
+    )
+    for features, operation in [
+        ("aes192-ccm-seal", "encrypt"),
+        ("aes256-ccm-open", "decrypt"),
+    ]:
+        entry = f"TC_AES_CCM_{operation}"
+        assert_symbols(
+            features,
+            public_symbols(archive_symbols(features)) - support,
+            {entry, f"{entry}_short_tag"},
+        )
+    for features, exports in [
+        ("aes128-eax-seal", {"TC_AES_EAX_encrypt", "TC_AES_EAX_encrypt_short_tag"}),
+        ("aes256-eax-open", {"TC_AES_EAX_decrypt", "TC_AES_EAX_decrypt_short_tag"}),
+        ("aes192-eax-prime-seal", {"TC_AES_EAX_PRIME_encrypt"}),
+        ("aes128-eax-prime-open", {"TC_AES_EAX_PRIME_decrypt"}),
+        ("aes192-siv-seal", {"TC_AES_SIV_encrypt"}),
+        ("aes256-siv-open", {"TC_AES_SIV_decrypt"}),
+        ("aes128-siv-seal,aes256-siv-open", {"TC_AES_SIV_encrypt", "TC_AES_SIV_decrypt"}),
+    ]:
+        assert_symbols(features, public_symbols(archive_symbols(features)) - support, exports)
+    for features, exports, missing in [
+        ("aes128-kw-wrap", {"TC_AES_KW_wrap"}, "tc_aes_inverse_rounds"),
+        ("aes256-kwp-unwrap", {"TC_AES_KWP_unwrap"}, "tc_aes_cipher_rounds"),
+        ("aes128-kw-wrap,aes256-kwp-unwrap", {"TC_AES_KW_wrap", "TC_AES_KWP_unwrap"}, None),
+    ]:
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols) - support, exports)
+        if missing in symbols:
+            raise SystemExit(f"{features}: archive contains unselected cipher {missing}")
+    features = "aes256-cmac-verify"
+    assert_symbols(
+        features,
+        public_symbols(archive_symbols(features)) - support,
+        {"TC_AES_CMAC_verify", "TC_AES_CMAC_verify_short_tag"},
+    )
+    for features, exports in [
+        ("hmac-sha384-verify", {"TC_HMAC_SHA384_verify", "TC_HMAC_SHA384_verify_short_tag"}),
+        (
+            "hmac-sha256-generate",
+            {"TC_HMAC_SHA256_" + suffix for suffix in ("init", "update", "final", "ctx_clear",
+                                                      "digest", "digest_short_tag")},
+        ),
+    ]:
+        symbols = archive_symbols(features)
+        assert_symbols(
+            features, public_symbols(symbols),
+            exports | {"TC_ct_equal", "TC_secure_zero"},
+        )
+        excluded = {"tc_hmac_core_parts", "tc_hmac_core_save", "tc_hmac_core_restore",
+                    "tc_hmac_core_resume_parts"}
+        excluded.add(
+            "tc_hmac_core_digest" if features.endswith("-verify") else "tc_hmac_core_verify"
+        )
+        if extra := symbols & excluded:
+            raise SystemExit(f"{features}: archive contains unselected HMAC operations {extra}")
+    for features, operations in [
+        ("kmac256-generate", {"init", "update", "ctx_clear", "digest", "digest_short_tag",
+                              "final", "final_short_tag"}),
+        ("kmac256-verify", {"verify", "verify_short_tag"}),
+    ]:
+        assert_symbols(
+            features, public_symbols(archive_symbols(features)),
+            {f"TC_KMAC256_{operation}" for operation in operations} |
+            {"TC_ct_equal", "TC_secure_zero"},
+        )
+    for features, exports, omitted in [
+        ("hkdf-sha1-extract", {"TC_HKDF_SHA1_extract"}, "tc_hmac_core_resume_parts"),
+        ("hkdf-sha384-expand", {"TC_HKDF_SHA384_expand"}, "tc_hmac_core_parts"),
+        ("hkdf-sha256-derive", {"TC_HKDF_SHA256_derive"}, None),
+        ("hkdf-sha1-extract,hkdf-sha384-expand,hkdf-sha256-derive",
+         {"TC_HKDF_SHA1_extract", "TC_HKDF_SHA384_expand", "TC_HKDF_SHA256_derive"}, None),
+    ]:
+        symbols = archive_symbols(features)
+        assert_symbols(
+            features, public_symbols(symbols), exports | {"TC_ct_equal", "TC_secure_zero"},
+        )
+        if omitted in symbols:
+            raise SystemExit(f"{features}: archive contains unselected HMAC operation {omitted}")
+    for features, functions, cores in [
+        ("aes256-cbc-decrypt", {"tc_aes_iv_cbc_decrypt"}, {"tc_block_cbc_decrypt"}),
+        ("aes128-ctr", {"tc_aes_iv_ctr_apply"}, {"tc_block_ctr_crypt"}),
+        ("aes192-ofb", {"tc_aes_iv_ofb_apply"}, {"tc_block_ofb_crypt"}),
+    ]:
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols), support)
+        assert_symbols(features, {s for s in symbols if s.startswith(("tc_aes_iv_", "tc_aes_binding_"))},
+                       functions | {"tc_aes_binding_key_init"})
+        assert_symbols(features, {s for s in symbols if s.startswith("tc_block_")}, cores)
+    for features, direction, missing in [
+        ("aes128-block-encrypt", "encrypt", "tc_aes_inverse_rounds"),
+        ("aes256-block-decrypt", "decrypt", "tc_aes_cipher_rounds"),
+    ]:
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols), support)
+        assert_symbols(
+            features,
+            {s for s in symbols if s.startswith(("tc_aes_iv_", "tc_aes_binding_"))},
+            {"tc_aes_binding_key_init", f"tc_aes_binding_{direction}_block"},
+        )
+        if missing in symbols:
+            raise SystemExit(f"{features}: archive contains unselected cipher {missing}")
+    print("Narrow native archives expose only the selected operations")
+
+
+if __name__ == "__main__":
+    main()

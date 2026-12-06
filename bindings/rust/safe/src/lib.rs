@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#![no_std]
+#![deny(unsafe_op_in_unsafe_fn)]
+
+//! Heap-free Rust APIs for tiny-crypto-c.
+//!
+//! Select operations through Cargo features or an application manifest. The
+//! default crate enables no algorithms. Native contexts and keys are owned
+//! by the Rust values that manage them. Operations that require larger
+//! scratch areas accept caller-owned workspaces.
+//!
+//! Inspect [BUILD_REPORT] for the operations and target in this build.
+#![cfg_attr(
+    tc_capability = "sha256",
+    doc = r#"
+The `sha256` feature adds a one-shot digest and a streaming hasher.
+
+```
+use tiny_crypto_rust::hash::Sha256;
+
+# fn main() -> Result<(), tiny_crypto_rust::Error> {
+let digest = Sha256::digest(b"abc")?;
+assert_eq!(digest[..4], [0xba, 0x78, 0x16, 0xbf]);
+# Ok(())
+# }
+```
+"#
+)]
+
+/// The capabilities, native configuration, and layouts selected for this build.
+pub use tiny_crypto_c_sys::BUILD_REPORT;
+
+/// Errors reported by safe operations.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Error {
+    Argument,
+    Entropy,
+    Invalid,
+    Limit,
+    Unsupported,
+    NativeFailure,
+}
+
+impl core::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str(match self {
+            Self::Argument => "invalid argument",
+            Self::Entropy => "entropy source failed",
+            Self::Invalid => "authentication or validation failed",
+            Self::Limit => "operation limit exceeded",
+            Self::Unsupported => "operation or parameter is unsupported",
+            Self::NativeFailure => "native operation failed",
+        })
+    }
+}
+
+impl core::error::Error for Error {}
+
+#[cfg(tc_has_span)]
+const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
+    tiny_crypto_c_sys::TC_bytes {
+        data: bytes.as_ptr(),
+        length: bytes.len(),
+    }
+}
+
+#[cfg(any(
+    tc_aes_gcm_open,
+    tc_aes_gcm_seal,
+    tc_aes_ccm_open,
+    tc_aes_ccm_seal,
+    tc_aes_eax_seal,
+    tc_aes_eax_open,
+    tc_aes_eax_prime_seal,
+    tc_aes_eax_prime_open,
+    tc_aes_siv_seal,
+    tc_aes_siv_open,
+    tc_aes_kw,
+    tc_aes_cmac_generate,
+    tc_hmac_generate,
+    tc_hkdf_output,
+    tc_capability = "kmac256-generate",
+    tc_aes_binding_key
+))]
+fn buffer(output: &mut [u8]) -> tiny_crypto_c_sys::TC_buffer {
+    tiny_crypto_c_sys::TC_buffer {
+        data: output.as_mut_ptr(),
+        capacity: output.len(),
+    }
+}
+
+#[cfg(any(
+    tc_aes_gcm_open,
+    tc_aes_gcm_seal,
+    tc_aes_ccm_open,
+    tc_aes_ccm_seal,
+    tc_aes_eax_seal,
+    tc_aes_eax_open,
+    tc_aes_eax_prime_seal,
+    tc_aes_eax_prime_open,
+    tc_aes_siv_seal,
+    tc_aes_siv_open,
+    tc_aes_kw
+))]
+fn borrowed_in_place(
+    output: &mut [u8],
+    input_length: usize,
+) -> (tiny_crypto_c_sys::TC_bytes, tiny_crypto_c_sys::TC_buffer) {
+    debug_assert!(input_length <= output.len());
+    let output = buffer(output);
+    (
+        tiny_crypto_c_sys::TC_bytes {
+            data: output.data,
+            length: input_length,
+        },
+        output,
+    )
+}
+
+#[cfg(tc_has_capabilities)]
+fn status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
+    match result {
+        tiny_crypto_c_sys::TC_result_TC_RESULT_OK => Ok(()),
+        tiny_crypto_c_sys::TC_result_TC_RESULT_INVALID => Err(Error::Invalid),
+        tiny_crypto_c_sys::TC_result_TC_RESULT_UNSUPPORTED => Err(Error::Unsupported),
+        tiny_crypto_c_sys::TC_result_TC_RESULT_LIMIT => Err(Error::Limit),
+        tiny_crypto_c_sys::TC_result_TC_RESULT_ARGUMENT => Err(Error::Argument),
+        _ => Err(Error::NativeFailure),
+    }
+}
+
+#[cfg(any(
+    tc_aes_gcm_seal,
+    tc_aes_gcm_open,
+    tc_aes_ccm_seal,
+    tc_aes_ccm_open,
+    tc_aes_eax_seal,
+    tc_aes_eax_open,
+    tc_aes_eax_prime_seal,
+    tc_aes_eax_prime_open,
+    tc_aes_siv_seal,
+    tc_aes_siv_open,
+))]
+pub mod aead;
+#[cfg(tc_aes_binding_key)]
+mod aes_key;
+#[cfg(any(tc_aes_block_encrypt, tc_aes_block_decrypt))]
+pub mod block;
+#[cfg(any(tc_aes_siv_seal, tc_aes_siv_open, tc_hkdf_parts))]
+mod byte_part;
+#[cfg(any(tc_capability = "crc16", tc_capability = "crc32"))]
+pub mod checksum;
+#[cfg(tc_ec_enabled)]
+pub mod ec;
+#[cfg(tc_has_execution)]
+mod execution;
+#[cfg(any(
+    tc_capability = "md5",
+    tc_capability = "sha1",
+    tc_capability = "sha224",
+    tc_capability = "sha256",
+    tc_capability = "sha384",
+    tc_capability = "sha512"
+))]
+pub mod hash;
+#[cfg(tc_hkdf)]
+pub mod kdf;
+#[cfg(tc_aes_kw)]
+pub mod keywrap;
+#[cfg(any(
+    tc_aes_cmac_generate,
+    tc_aes_cmac_verify,
+    tc_hmac,
+    tc_capability = "kmac256-generate",
+    tc_capability = "kmac256-verify"
+))]
+pub mod mac;
+#[cfg(tc_aes_iv_modes)]
+pub mod modes;
+#[cfg(tc_rsa_keygen)]
+pub mod rsa;

@@ -62,6 +62,20 @@ The build guide covers installation, Arduino, and direct-source builds.
 For .NET, Python, or Rust, the optional host shared library exposes hashing and ECDSA
 verification through a versioned C ABI. [FFI guide](docs/ffi.md)
 
+## Use Rust
+
+The Rust crate is `no_std` and heap-free. Enable the algorithms your application uses. For
+example, add SHA-256 from a sibling checkout:
+
+```toml
+[dependencies]
+tiny-crypto-rust = { path = "../tiny-crypto-c/bindings/rust/safe", features = ["sha256"] }
+```
+
+Call `tiny_crypto_rust::hash::Sha256::digest(message)?` to get a 32-byte digest.
+The build guide lists the other features, toolchain setup, and examples for RP2040 and
+RP2350. [Rust build guide](docs/rust.md)
+
 ## Choose a build for your application
 
 Set the application target before adding the subdirectory, or pass it on the CMake command line.

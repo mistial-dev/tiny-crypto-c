@@ -1,0 +1,555 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    env, fs,
+    path::{Path, PathBuf},
+};
+
+const CONFIG_ENV: &str = "TINY_CRYPTO_CONFIG";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Manifest {
+    schema: u32,
+    #[serde(default)]
+    select: BTreeSet<String>,
+    allow: Option<BTreeSet<String>>,
+    limits: Option<Limits>,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Limits {
+    flash_bytes: Option<u64>,
+    static_ram_bytes: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Capabilities {
+    capabilities: BTreeMap<String, Capability>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Capability {
+    #[serde(default)]
+    switches: Vec<String>,
+    #[serde(default)]
+    includes: Vec<String>,
+    aes_mode: Option<AesModeSelector>,
+    ec: Option<EcSelector>,
+    rsa_keygen: Option<u16>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AesModeSelector {
+    width: u16,
+    operation: String,
+}
+
+const AES_MODES: [&str; 22] = [
+    "BLOCK_ENCRYPT",
+    "BLOCK_DECRYPT",
+    "GCM_SEAL",
+    "GCM_OPEN",
+    "CCM_SEAL",
+    "CCM_OPEN",
+    "EAX_SEAL",
+    "EAX_OPEN",
+    "EAX_PRIME_SEAL",
+    "EAX_PRIME_OPEN",
+    "SIV_SEAL",
+    "SIV_OPEN",
+    "CMAC_GENERATE",
+    "CMAC_VERIFY",
+    "CBC_ENCRYPT",
+    "CBC_DECRYPT",
+    "CTR",
+    "OFB",
+    "KW_WRAP",
+    "KW_UNWRAP",
+    "KWP_WRAP",
+    "KWP_UNWRAP",
+];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EcSelector {
+    curve: u16,
+    operation: String,
+    hash: Option<u16>,
+}
+
+const EC_CURVE_MASKS: [&str; 12] = [
+    "PUBLIC",
+    "VALIDATE",
+    "ECDH",
+    "VERIFY",
+    "SIGN_RANDOM",
+    "SIGN_RFC6979",
+    "GENERATE",
+    "RFC6979_SHA1",
+    "RFC6979_SHA224",
+    "RFC6979_SHA256",
+    "RFC6979_SHA384",
+    "RFC6979_SHA512",
+];
+
+#[derive(Deserialize)]
+struct Registry {
+    features: Vec<NativeOption>,
+}
+
+#[derive(Deserialize)]
+struct NativeOption {
+    #[serde(rename = "macro")]
+    name: String,
+    values: Option<serde_json::Value>,
+    value_set: Option<String>,
+}
+
+fn expand_selectors(
+    selectors: &BTreeSet<String>,
+    capabilities: &BTreeMap<String, Capability>,
+) -> BTreeSet<String> {
+    let mut effective = BTreeSet::new();
+    for selector in selectors {
+        let includes = &capabilities[selector].includes;
+        if includes.is_empty() {
+            effective.insert(selector.clone());
+        } else {
+            effective.extend(includes.iter().cloned());
+        }
+    }
+    effective
+}
+
+fn main() {
+    for path in [
+        "CMakeLists.txt",
+        "cmake",
+        "src",
+        "bindings/rust/sys/capabilities.toml",
+    ] {
+        println!("cargo:rerun-if-changed={path}");
+    }
+    println!("cargo:rerun-if-env-changed={CONFIG_ENV}");
+    let Capabilities { capabilities } =
+        toml::from_str(include_str!("capabilities.toml")).expect("invalid capability registry");
+    let registry: Registry = serde_json::from_str(include_str!("../../../cmake/features.json"))
+        .expect("invalid native feature registry");
+    let switches: BTreeSet<_> = registry
+        .features
+        .iter()
+        .filter(|option| option.values.is_none() && option.value_set.is_none())
+        .map(|option| option.name.as_str())
+        .collect();
+    for (name, capability) in &capabilities {
+        if !capability.includes.is_empty() {
+            assert!(
+                capability.switches.is_empty()
+                    && capability.aes_mode.is_none()
+                    && capability.ec.is_none()
+                    && capability.rsa_keygen.is_none(),
+                "selector alias {name} must only list included capabilities"
+            );
+            for included in &capability.includes {
+                assert!(
+                    capabilities
+                        .get(included)
+                        .is_some_and(|entry| entry.includes.is_empty()),
+                    "selector alias {name} must include an atomic capability: {included}"
+                );
+            }
+        }
+        for switch in &capability.switches {
+            assert!(
+                switches.contains(switch.as_str()),
+                "unknown native switch {switch}"
+            );
+        }
+    }
+
+    let mut selected: BTreeSet<_> = capabilities
+        .keys()
+        .filter(|name| {
+            env::var_os(format!(
+                "CARGO_FEATURE_{}",
+                name.to_uppercase().replace('-', "_")
+            ))
+            .is_some()
+        })
+        .cloned()
+        .collect();
+    let mut limits = None;
+    let mut permitted = None;
+    if let Some(path) = env::var_os(CONFIG_ENV).map(PathBuf::from) {
+        assert!(path.is_absolute(), "{CONFIG_ENV} must be an absolute path. Set relative = true in .cargo/config.toml to resolve a relative path.");
+        println!("cargo:rerun-if-changed={}", path.display());
+        let manifest: Manifest =
+            toml::from_str(&fs::read_to_string(&path).expect("cannot read tiny-crypto manifest"))
+                .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        assert_eq!(
+            manifest.schema, 1,
+            "unsupported tiny-crypto manifest schema"
+        );
+        for name in manifest
+            .select
+            .iter()
+            .chain(manifest.allow.iter().flatten())
+        {
+            assert!(capabilities.contains_key(name), "unknown capability {name}");
+        }
+        selected.extend(manifest.select);
+        permitted = manifest.allow;
+        limits = manifest.limits;
+    }
+
+    let selected = expand_selectors(&selected, &capabilities);
+    if let Some(allow) = permitted {
+        let allow = expand_selectors(&allow, &capabilities);
+        let excluded: Vec<_> = selected.difference(&allow).collect();
+        assert!(
+            excluded.is_empty(),
+            "selected capabilities outside manifest allowlist: {excluded:?}"
+        );
+    }
+    let native: BTreeSet<_> = selected
+        .iter()
+        .flat_map(|id| capabilities[id].switches.iter().map(String::as_str))
+        .collect();
+    let mut aes_modes: BTreeMap<_, BTreeSet<_>> = AES_MODES
+        .iter()
+        .map(|operation| (*operation, BTreeSet::new()))
+        .collect();
+    for id in &selected {
+        if let Some(aes) = &capabilities[id].aes_mode {
+            assert!(
+                matches!(aes.width, 128 | 192 | 256),
+                "invalid AES width in {id}"
+            );
+            aes_modes
+                .get_mut(aes.operation.as_str())
+                .expect("invalid AES operation")
+                .insert(aes.width);
+        }
+    }
+    let mut ec_curves: BTreeMap<_, BTreeSet<_>> = EC_CURVE_MASKS
+        .iter()
+        .map(|operation| (*operation, BTreeSet::new()))
+        .collect();
+    for id in &selected {
+        if let Some(ec) = &capabilities[id].ec {
+            assert!(
+                matches!(ec.curve, 192 | 256 | 384),
+                "invalid EC curve in {id}"
+            );
+            ec_curves
+                .get_mut(ec.operation.as_str())
+                .expect("invalid EC operation")
+                .insert(ec.curve);
+            if let Some(hash) = ec.hash {
+                assert_eq!(ec.operation, "SIGN_RFC6979", "unexpected hash for {id}");
+                ec_curves
+                    .get_mut(format!("RFC6979_SHA{hash}").as_str())
+                    .expect("invalid RFC 6979 hash")
+                    .insert(ec.curve);
+            }
+        }
+    }
+
+    let rsa_keygen: BTreeSet<_> = selected
+        .iter()
+        .filter_map(|id| capabilities[id].rsa_keygen)
+        .collect();
+    assert!(rsa_keygen
+        .iter()
+        .all(|width| matches!(width, 1024 | 2048 | 3072 | 4096)));
+    let target = env::var("TARGET").expect("Cargo did not provide TARGET");
+    let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo did not provide OUT_DIR"));
+    let mut config = cmake::Config::new(".");
+    config
+        .define("TINY_CRYPTO_TARGET", "")
+        .define("TINY_CRYPTO_RESOURCE_PROFILE", "")
+        .define("TINY_CRYPTO_BUILD_TESTS", "OFF")
+        .define("TINY_CRYPTO_BUILD_BENCHMARKS", "OFF")
+        .define("TINY_CRYPTO_BUILD_FFI", "OFF")
+        .define("CMAKE_INSTALL_LIBDIR", "lib")
+        .define("CMAKE_INSTALL_INCLUDEDIR", "include")
+        .profile("MinSizeRel");
+    for switch in switches {
+        let option = switch
+            .strip_prefix("TC_")
+            .expect("invalid native feature name");
+        config.define(
+            format!("TINY_CRYPTO_{option}"),
+            if native.contains(switch) { "ON" } else { "OFF" },
+        );
+    }
+    for (operation, widths) in &aes_modes {
+        let mask = if widths.is_empty() {
+            "none".to_owned()
+        } else {
+            widths
+                .iter()
+                .map(u16::to_string)
+                .collect::<Vec<_>>()
+                .join("-")
+        };
+        config.define(format!("TINY_CRYPTO_AES_{operation}_WIDTHS"), mask);
+    }
+    for (operation, curves) in &ec_curves {
+        let mask = if curves.is_empty() {
+            "none".to_owned()
+        } else {
+            curves
+                .iter()
+                .map(|width| format!("p{width}"))
+                .collect::<Vec<_>>()
+                .join("-")
+        };
+        config.define(format!("TINY_CRYPTO_EC_{operation}_CURVES"), mask);
+    }
+    if !rsa_keygen.is_empty() {
+        config.define(
+            "TINY_CRYPTO_RSA_GENERATE_BITS",
+            rsa_keygen
+                .iter()
+                .map(|width| format!("r{width}"))
+                .collect::<Vec<_>>()
+                .join("-"),
+        );
+    }
+    let target_flags = embedded_flags(&target);
+    if !target_flags.is_empty() {
+        config
+            .define("CMAKE_TRY_COMPILE_TARGET_TYPE", "STATIC_LIBRARY")
+            .no_default_flags(true)
+            .cflag("-ffunction-sections")
+            .cflag("-fdata-sections");
+        for flag in target_flags {
+            config.cflag(flag);
+        }
+    }
+    let install = config.build();
+    let include = install.join("include");
+    let bindings = bindgen::Builder::default()
+        .header_contents("tiny_crypto_rust.h", "#include <tiny_crypto/tiny_crypto.h>\n#include <tiny_crypto/aes_dynamic.h>\n#include <aes_bindings_internal.h>\n")
+        .clang_arg(format!("-I{}", include.display()))
+        .clang_arg("-Isrc")
+        .clang_args(target_flags.iter().copied())
+        .use_core()
+        .derive_copy(false)
+        .derive_debug(false)
+        .allowlist_type("TC_(bytes|buffer|result|status|(MD5|SHA[0-9]+)_ctx|AES_key_ctx|AES_dynamic_key|AES_(GCM|CMAC)_ctx|EC_curve|EC_operation|EC(D?SA)?_workspace|work_budget|execution|EC_execution|RSA_(word|operation|workspace|keygen_state))")
+        .allowlist_function("TC_(secure_zero|CRC(16|32)_update|(MD5|SHA[0-9]+)_(init|update|final|digest)|AES_((ECB|dynamic)_(encrypt|decrypt)|key_init|key_ctx_clear|dynamic_key_(init|clear))|RSA_(workspace_words|keygen_(init|step|clear|step_work))|HKDF_SHA[0-9]+_(extract|expand|derive)|KMAC256_(init|update|ctx_clear|(digest|final|verify)(_short_tag)?)|HMAC_SHA[0-9]+_(init|update|final|ctx_clear|digest(_short_tag)?|verify(_short_tag)?)|AES_CMAC(_(verify(_short_tag)?|short_tag|init|set_iv|update|final|ctx_clear))?|AES_(CCM|EAX(_PRIME)?)_(encrypt|decrypt)(_short_tag)?|AES_SIV_(encrypt|decrypt)|AES_KWP?_(wrap|unwrap)|AES_GCM_(encrypt(_short_tag|_update|_finish)?|decrypt(_short_tag)?|init(_short_tag)?|aad_update|ctx_clear)|ECDH|ECDSA_verify_digest|ECDSA_sign_digest(_external_random)?|EC_(operation_work|public_key|validate_public_key|generate_key_pair))")
+        .allowlist_type("tc_aes_(cbc|ctr|ofb)_stream")
+        .allowlist_function("tc_aes_iv_(cbc_(encrypt|decrypt)|(ctr|ofb)_apply)")
+        .allowlist_function("tc_aes_binding_(key_init|(encrypt|decrypt)_block)")
+        .allowlist_var("TC_(MIN_TAG_LEN|HMAC_MIN_TAG_LEN|HASH_MAC_MIN_TAG_LEN)")
+        .allowlist_var("TC_AES_(EAX_PRIME_TAG_LEN|SIV_MAX_AD|SIV_V_LEN)")
+        .generate()
+        .expect("could not generate tiny-crypto bindings");
+    bindings
+        .write_to_file(out.join("bindings.rs"))
+        .expect("cannot write tiny-crypto bindings");
+    let layouts = verify_native_layout(&out, &include, target_flags);
+    write_build_report(
+        &out,
+        serde_json::json!({
+            "schema": 1,
+            "target": target,
+            "capabilities": selected,
+            "native_switches": native,
+            "aes_operation_widths": aes_modes,
+            "ec_operation_curves": ec_curves,
+            "rsa_keygen_bits": rsa_keygen,
+            "native_layouts": layouts,
+            "limits": limits,
+        }),
+    );
+    println!(
+        "cargo:rustc-link-search=native={}",
+        install.join("lib").display()
+    );
+    println!("cargo:rustc-link-lib=static=tiny-crypto-c");
+    println!(
+        "cargo:capabilities={}",
+        selected.into_iter().collect::<Vec<_>>().join(",")
+    );
+    for (operation, widths) in &aes_modes {
+        if !widths.is_empty() {
+            println!("cargo:aes_{}=1", operation.to_ascii_lowercase());
+        }
+    }
+    println!("cargo:rsa_keygen={}", u8::from(!rsa_keygen.is_empty()));
+    println!(
+        "cargo:ec_enabled={}",
+        u8::from(native.contains("TC_ENABLE_EC"))
+    );
+    for (operation, curves) in &ec_curves {
+        if !curves.is_empty() {
+            println!("cargo:ec_{}=1", operation.to_ascii_lowercase());
+        }
+    }
+    println!(
+        "cargo:supported={}",
+        capabilities.keys().cloned().collect::<Vec<_>>().join(",")
+    );
+}
+
+fn embedded_flags(target: &str) -> &'static [&'static str] {
+    match target {
+        "thumbv6m-none-eabi" => &[
+            "-mcpu=cortex-m0plus",
+            "-mthumb",
+            "-mfloat-abi=soft",
+            "-fno-short-enums",
+        ],
+        "thumbv7em-none-eabihf" => &[
+            "-mcpu=cortex-m4",
+            "-mthumb",
+            "-mfpu=fpv4-sp-d16",
+            "-mfloat-abi=hard",
+            "-fno-short-enums",
+        ],
+        "thumbv8m.main-none-eabihf" => &[
+            "-mcpu=cortex-m33",
+            "-mthumb",
+            "-mfpu=fpv5-sp-d16",
+            "-mfloat-abi=hard",
+            "-fno-short-enums",
+        ],
+        "riscv32imac-unknown-none-elf" => &["-march=rv32imac", "-mabi=ilp32", "-fno-short-enums"],
+        _ => &[],
+    }
+}
+
+type Layouts = BTreeMap<String, BTreeMap<String, usize>>;
+
+fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
+    use std::fmt::Write;
+
+    let bindings =
+        fs::read_to_string(out.join("bindings.rs")).expect("cannot read generated layouts");
+    let mut source = String::from(
+        "#include <tiny_crypto/tiny_crypto.h>\n#include <tiny_crypto/aes_dynamic.h>\n#include <aes_bindings_internal.h>\n",
+    );
+    source.push_str("typedef char tc_rust_status_size[(sizeof(TC_status) == 4) ? 1 : -1];\n");
+    let mut checks = 0;
+    let mut layouts = Layouts::new();
+    for assertion in bindings.split(';') {
+        let Some((label, rest)) = assertion.split_once("[\"") else {
+            continue;
+        };
+        let Some((name, rust_assertion)) = rest.split_once("\"]") else {
+            continue;
+        };
+        let (kind, member) = if let Some(name) = name.strip_prefix("Size of ") {
+            ("size", name)
+        } else if let Some(name) = name.strip_prefix("Alignment of ") {
+            ("align", name)
+        } else if let Some(name) = name.strip_prefix("Offset of field: ") {
+            ("offset", name)
+        } else {
+            assert!(!label.trim_end().ends_with("const _: () = {"));
+            continue;
+        };
+        let (ty, field) = member.split_once("::").unwrap_or((member, ""));
+        let c_ty = match ty {
+            "tc_aes_cbc_stream"
+            | "tc_aes_ctr_stream"
+            | "tc_aes_ofb_stream"
+            | "TC_bytes"
+            | "TC_buffer"
+            | "TC_AES_dynamic_key"
+            | "TC_EC_workspace"
+            | "TC_ECDSA_workspace"
+            | "TC_execution"
+            | "TC_random_source"
+            | "TC_work_budget"
+            | "TC_ECDSA_sign_options"
+            | "TC_RSA_workspace"
+            | "TC_RSA_keygen_state"
+            | "TC_RSA_keygen_output"
+            | "TC_RSA_keygen_limits" => ty.to_owned(),
+            _ if ty.starts_with("TC_SHA")
+                || ty.starts_with("TC_HMAC_SHA")
+                || matches!(
+                    ty,
+                    "TC_KMAC256_ctx"
+                        | "TC_MD5_ctx"
+                        | "TC_AES_key_ctx"
+                        | "TC_AES_GCM_ctx"
+                        | "TC_AES_CMAC_ctx"
+                ) =>
+            {
+                format!("struct {ty}")
+            }
+            _ => panic!("no C layout spelling for {ty}"),
+        };
+        let (_, expected) = rust_assertion
+            .rsplit_once(" - ")
+            .expect("missing bindgen layout value");
+        let (expected, _) = expected
+            .split_once("usize")
+            .expect("unrecognized bindgen layout value");
+        let expected: usize = expected.parse().expect("non-integer bindgen layout value");
+        let property = if field.is_empty() {
+            kind.to_owned()
+        } else {
+            format!("offset.{field}")
+        };
+        layouts
+            .entry(ty.to_owned())
+            .or_default()
+            .insert(property, expected);
+        let c_expression = match kind {
+            "size" => format!("sizeof({c_ty})"),
+            "align" => format!("offsetof(struct {{ char pad; {c_ty} value; }}, value)"),
+            _ => format!("offsetof({c_ty}, {field})"),
+        };
+        writeln!(
+            source,
+            "typedef char tc_rust_{kind}_{ty}_{field}[({c_expression} == {expected}) ? 1 : -1];"
+        )
+        .unwrap();
+        checks += 1;
+    }
+    assert!(checks >= 8, "bindgen emitted too few layouts to verify");
+    let probe = out.join("rust_abi_check.c");
+    fs::write(&probe, source).expect("cannot write C layout checks");
+    let cache = fs::read_to_string(out.join("build/CMakeCache.txt"))
+        .expect("cannot read CMake configuration");
+    let compiler = cache
+        .lines()
+        .find_map(|line| {
+            let (key, value) = line.split_once('=')?;
+            (key.split_once(':')?.0 == "CMAKE_C_COMPILER").then_some(value)
+        })
+        .expect("CMake did not report the configured C compiler");
+    cc::Build::new()
+        .compiler(compiler)
+        .include(include)
+        .include("src")
+        .no_default_flags(!flags.is_empty())
+        .flags(flags.iter().copied())
+        .cargo_metadata(false)
+        .file(&probe)
+        .compile_intermediates();
+    layouts
+}
+
+fn write_build_report(out: &Path, mut report: serde_json::Value) {
+    let fingerprint = Sha256::digest(serde_json::to_vec(&report).expect("serialize build report"));
+    report["configuration_sha256"] = format!("{fingerprint:x}").into();
+    fs::write(
+        out.join("build-report.json"),
+        serde_json::to_vec_pretty(&report).expect("serialize build report"),
+    )
+    .expect("cannot write build report");
+}

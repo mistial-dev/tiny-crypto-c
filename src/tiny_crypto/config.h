@@ -41,11 +41,85 @@
 #ifndef TC_ENABLE_SHA512
 #define TC_ENABLE_SHA512 TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_SHA1_PUBLIC
+#define TC_SHA1_PUBLIC TC_ENABLE_SHA1
+#endif
+#if TC_SHA1_PUBLIC && !TC_ENABLE_SHA1
+#error "Public SHA-1 requires its engine"
+#endif
+#ifndef TC_SHA224_PUBLIC
+#define TC_SHA224_PUBLIC TC_ENABLE_SHA224
+#endif
+#if TC_SHA224_PUBLIC && !TC_ENABLE_SHA224
+#error "Public SHA-224 requires its engine"
+#endif
+#ifndef TC_SHA256_PUBLIC
+#define TC_SHA256_PUBLIC TC_ENABLE_SHA256
+#endif
+#if TC_SHA256_PUBLIC && !TC_ENABLE_SHA256
+#error "Public SHA-256 requires its engine"
+#endif
+#ifndef TC_SHA384_PUBLIC
+#define TC_SHA384_PUBLIC TC_ENABLE_SHA384
+#endif
+#if TC_SHA384_PUBLIC && !TC_ENABLE_SHA384
+#error "Public SHA-384 requires its engine"
+#endif
+#ifndef TC_SHA512_PUBLIC
+#define TC_SHA512_PUBLIC TC_ENABLE_SHA512
+#endif
+#if TC_SHA512_PUBLIC && !TC_ENABLE_SHA512
+#error "Public SHA-512 requires its engine"
+#endif
 #ifndef TC_ENABLE_HMAC
 #define TC_ENABLE_HMAC TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_HMAC_SHA1_GENERATE
+#define TC_HMAC_SHA1_GENERATE TC_ENABLE_SHA1
+#endif
+#ifndef TC_HMAC_SHA1_VERIFY
+#define TC_HMAC_SHA1_VERIFY TC_ENABLE_SHA1
+#endif
+#ifndef TC_HMAC_SHA224_GENERATE
+#define TC_HMAC_SHA224_GENERATE TC_ENABLE_SHA224
+#endif
+#ifndef TC_HMAC_SHA224_VERIFY
+#define TC_HMAC_SHA224_VERIFY TC_ENABLE_SHA224
+#endif
+#ifndef TC_HMAC_SHA256_GENERATE
+#define TC_HMAC_SHA256_GENERATE TC_ENABLE_SHA256
+#endif
+#ifndef TC_HMAC_SHA256_VERIFY
+#define TC_HMAC_SHA256_VERIFY TC_ENABLE_SHA256
+#endif
+#ifndef TC_HMAC_SHA384_GENERATE
+#define TC_HMAC_SHA384_GENERATE TC_ENABLE_SHA384
+#endif
+#ifndef TC_HMAC_SHA384_VERIFY
+#define TC_HMAC_SHA384_VERIFY TC_ENABLE_SHA384
+#endif
+#ifndef TC_HMAC_SHA512_GENERATE
+#define TC_HMAC_SHA512_GENERATE TC_ENABLE_SHA512
+#endif
+#ifndef TC_HMAC_SHA512_VERIFY
+#define TC_HMAC_SHA512_VERIFY TC_ENABLE_SHA512
+#endif
+/* Public operations can be selected independently of shared HMAC consumers. */
+#define TC_HMAC_CAN_GENERATE(hash) (TC_ENABLE_HMAC && TC_ENABLE_##hash && TC_HMAC_##hash##_GENERATE)
+#define TC_HMAC_CAN_VERIFY(hash) (TC_ENABLE_HMAC && TC_ENABLE_##hash && TC_HMAC_##hash##_VERIFY)
 #ifndef TC_ENABLE_KMAC256
 #define TC_ENABLE_KMAC256 TC_PROFILE_VALUE(0, 0, 0, 1)
+#endif
+#ifndef TC_KMAC256_GENERATE
+#define TC_KMAC256_GENERATE TC_ENABLE_KMAC256
+#endif
+#ifndef TC_KMAC256_VERIFY
+#define TC_KMAC256_VERIFY TC_ENABLE_KMAC256
+#endif
+#define TC_KMAC256_CAN_GENERATE (TC_ENABLE_KMAC256 && TC_KMAC256_GENERATE)
+#define TC_KMAC256_CAN_VERIFY (TC_ENABLE_KMAC256 && TC_KMAC256_VERIFY)
+#if TC_ENABLE_KMAC256 && !(TC_KMAC256_CAN_GENERATE || TC_KMAC256_CAN_VERIFY)
+#error "KMAC256 requires generation or verification"
 #endif
 /* Keccak-f[1600] round schedule:
  *   TC_KMAC_KECCAK_MODE_COMPACT - LFSR round constants, computed rho and pi offsets (default)
@@ -353,6 +427,71 @@
 #ifndef TC_ENABLE_HKDF
 #define TC_ENABLE_HKDF TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_HKDF_SHA1_EXTRACT
+#define TC_HKDF_SHA1_EXTRACT TC_ENABLE_SHA1
+#endif
+#ifndef TC_HKDF_SHA1_EXPAND
+#define TC_HKDF_SHA1_EXPAND TC_ENABLE_SHA1
+#endif
+#ifndef TC_HKDF_SHA1_DERIVE
+#define TC_HKDF_SHA1_DERIVE TC_ENABLE_SHA1
+#endif
+#ifndef TC_HKDF_SHA224_EXTRACT
+#define TC_HKDF_SHA224_EXTRACT TC_ENABLE_SHA224
+#endif
+#ifndef TC_HKDF_SHA224_EXPAND
+#define TC_HKDF_SHA224_EXPAND TC_ENABLE_SHA224
+#endif
+#ifndef TC_HKDF_SHA224_DERIVE
+#define TC_HKDF_SHA224_DERIVE TC_ENABLE_SHA224
+#endif
+#ifndef TC_HKDF_SHA256_EXTRACT
+#define TC_HKDF_SHA256_EXTRACT TC_ENABLE_SHA256
+#endif
+#ifndef TC_HKDF_SHA256_EXPAND
+#define TC_HKDF_SHA256_EXPAND TC_ENABLE_SHA256
+#endif
+#ifndef TC_HKDF_SHA256_DERIVE
+#define TC_HKDF_SHA256_DERIVE TC_ENABLE_SHA256
+#endif
+#ifndef TC_HKDF_SHA384_EXTRACT
+#define TC_HKDF_SHA384_EXTRACT TC_ENABLE_SHA384
+#endif
+#ifndef TC_HKDF_SHA384_EXPAND
+#define TC_HKDF_SHA384_EXPAND TC_ENABLE_SHA384
+#endif
+#ifndef TC_HKDF_SHA384_DERIVE
+#define TC_HKDF_SHA384_DERIVE TC_ENABLE_SHA384
+#endif
+#ifndef TC_HKDF_SHA512_EXTRACT
+#define TC_HKDF_SHA512_EXTRACT TC_ENABLE_SHA512
+#endif
+#ifndef TC_HKDF_SHA512_EXPAND
+#define TC_HKDF_SHA512_EXPAND TC_ENABLE_SHA512
+#endif
+#ifndef TC_HKDF_SHA512_DERIVE
+#define TC_HKDF_SHA512_DERIVE TC_ENABLE_SHA512
+#endif
+#define TC_HKDF_CAN_EXTRACT(hash)                                                                  \
+  (TC_ENABLE_HKDF && TC_ENABLE_HMAC && TC_ENABLE_##hash && TC_HKDF_##hash##_EXTRACT)
+#define TC_HKDF_CAN_EXPAND(hash)                                                                   \
+  (TC_ENABLE_HKDF && TC_ENABLE_HMAC && TC_ENABLE_##hash && TC_HKDF_##hash##_EXPAND)
+#define TC_HKDF_CAN_DERIVE(hash)                                                                   \
+  (TC_ENABLE_HKDF && TC_ENABLE_HMAC && TC_ENABLE_##hash && TC_HKDF_##hash##_DERIVE)
+#define TC_HKDF_FOR_HASH(hash)                                                                     \
+  (TC_HKDF_CAN_EXTRACT(hash) || TC_HKDF_CAN_EXPAND(hash) || TC_HKDF_CAN_DERIVE(hash))
+#define TC_HKDF_HAS_EXTRACT                                                                        \
+  ((TC_HKDF_CAN_EXTRACT(SHA1) || TC_HKDF_CAN_DERIVE(SHA1)) ||                                      \
+   (TC_HKDF_CAN_EXTRACT(SHA224) || TC_HKDF_CAN_DERIVE(SHA224)) ||                                  \
+   (TC_HKDF_CAN_EXTRACT(SHA256) || TC_HKDF_CAN_DERIVE(SHA256)) ||                                  \
+   (TC_HKDF_CAN_EXTRACT(SHA384) || TC_HKDF_CAN_DERIVE(SHA384)) ||                                  \
+   (TC_HKDF_CAN_EXTRACT(SHA512) || TC_HKDF_CAN_DERIVE(SHA512)))
+#define TC_HKDF_HAS_EXPAND                                                                         \
+  ((TC_HKDF_CAN_EXPAND(SHA1) || TC_HKDF_CAN_DERIVE(SHA1)) ||                                       \
+   (TC_HKDF_CAN_EXPAND(SHA224) || TC_HKDF_CAN_DERIVE(SHA224)) ||                                   \
+   (TC_HKDF_CAN_EXPAND(SHA256) || TC_HKDF_CAN_DERIVE(SHA256)) ||                                   \
+   (TC_HKDF_CAN_EXPAND(SHA384) || TC_HKDF_CAN_DERIVE(SHA384)) ||                                   \
+   (TC_HKDF_CAN_EXPAND(SHA512) || TC_HKDF_CAN_DERIVE(SHA512)))
 #if TC_ENABLE_HKDF != 0 && TC_ENABLE_HKDF != 1
 #error "TC_ENABLE_HKDF must be 0 or 1"
 #endif
@@ -360,6 +499,9 @@
     (!TC_ENABLE_HMAC || !(TC_ENABLE_SHA1 || TC_ENABLE_SHA224 || TC_ENABLE_SHA256 ||                \
                           TC_ENABLE_SHA384 || TC_ENABLE_SHA512))
 #error "HKDF requires HMAC and an enabled SHA algorithm"
+#endif
+#if TC_ENABLE_HKDF && !(TC_HKDF_HAS_EXTRACT || TC_HKDF_HAS_EXPAND)
+#error "HKDF requires at least one enabled operation"
 #endif
 #ifndef TC_ENABLE_RSA
 #define TC_ENABLE_RSA TC_PROFILE_VALUE(0, 0, 0, 1)
@@ -401,6 +543,23 @@
 #if TC_ENABLE_RSA && !TC_RSA_ENABLE_KEYGEN && !TC_RSA_ENABLE_USE
 #error "RSA requires key generation or key use"
 #endif
+/* RSA modulus bits follow numeric order in operation masks. */
+#define TC_RSA_ENABLED_WIDTHS                                                                      \
+  (TC_RSA_ENABLE_1024 | (TC_RSA_ENABLE_2048 << 1) | (TC_RSA_ENABLE_3072 << 2) |                    \
+   (TC_RSA_ENABLE_4096 << 3))
+#ifndef TC_RSA_GENERATE_BITS
+#define TC_RSA_GENERATE_BITS 16
+#endif
+#if TC_RSA_GENERATE_BITS < 0 || TC_RSA_GENERATE_BITS > 16
+#error "TC_RSA_GENERATE_BITS must be a modulus mask or 16"
+#endif
+#define TC_RSA_WIDTH_SELECTION(mask) ((mask) == 16 ? TC_RSA_ENABLED_WIDTHS : (mask))
+#if TC_ENABLE_RSA && TC_RSA_ENABLE_KEYGEN &&                                                       \
+    (TC_RSA_WIDTH_SELECTION(TC_RSA_GENERATE_BITS) & ~TC_RSA_ENABLED_WIDTHS)
+#error "TC_RSA_GENERATE_BITS selects a disabled modulus width"
+#endif
+#define TC_RSA_GENERATE_MASK                                                                       \
+  (TC_ENABLE_RSA && TC_RSA_ENABLE_KEYGEN ? TC_RSA_WIDTH_SELECTION(TC_RSA_GENERATE_BITS) : 0)
 /* RSA limb width:
  *   TC_RSA_WORD_MODE_AUTO - byte limbs with TC_RSA_SMALL or on AVR, else 32-bit (default)
  *   TC_RSA_WORD_MODE_WIDE - 64-bit limbs with a 128-bit product; needs unsigned __int128 */
@@ -461,6 +620,141 @@
 #endif
 #if TC_ENABLE_EC && !TC_EC_ENABLE_KEYGEN && !TC_EC_ENABLE_USE
 #error "EC requires key generation or key use"
+#endif
+/* Bits 0, 1 and 2 select P-192, P-256 and P-384. Value 8 follows the
+ * curve switches. Each operation also follows the use or keygen gate. */
+#define TC_EC_CURVE_P192_BIT 1
+#define TC_EC_CURVE_P256_BIT 2
+#define TC_EC_CURVE_P384_BIT 4
+#define TC_EC_ENABLED_CURVES                                                                       \
+  ((TC_EC_ENABLE_P192 * TC_EC_CURVE_P192_BIT) | (TC_EC_ENABLE_P256 * TC_EC_CURVE_P256_BIT) |       \
+   (TC_EC_ENABLE_P384 * TC_EC_CURVE_P384_BIT))
+#define TC_EC_CURVE_SELECTION(mask) ((mask) == 8 ? TC_EC_ENABLED_CURVES : (mask))
+#ifndef TC_EC_PUBLIC_CURVES
+#define TC_EC_PUBLIC_CURVES 8
+#endif
+#if TC_EC_PUBLIC_CURVES < 0 || TC_EC_PUBLIC_CURVES > 8
+#error "TC_EC_PUBLIC_CURVES must be a curve mask or 8"
+#endif
+#if TC_ENABLE_EC && TC_EC_ENABLE_USE &&                                                            \
+    (TC_EC_CURVE_SELECTION(TC_EC_PUBLIC_CURVES) & ~TC_EC_ENABLED_CURVES)
+#error "TC_EC_PUBLIC_CURVES selects a disabled curve"
+#endif
+#define TC_EC_PUBLIC_MASK                                                                          \
+  (TC_ENABLE_EC && TC_EC_ENABLE_USE ? TC_EC_CURVE_SELECTION(TC_EC_PUBLIC_CURVES) : 0)
+#ifndef TC_EC_VALIDATE_CURVES
+#define TC_EC_VALIDATE_CURVES 8
+#endif
+#if TC_EC_VALIDATE_CURVES < 0 || TC_EC_VALIDATE_CURVES > 8
+#error "TC_EC_VALIDATE_CURVES must be a curve mask or 8"
+#endif
+#if TC_ENABLE_EC && TC_EC_ENABLE_USE &&                                                            \
+    (TC_EC_CURVE_SELECTION(TC_EC_VALIDATE_CURVES) & ~TC_EC_ENABLED_CURVES)
+#error "TC_EC_VALIDATE_CURVES selects a disabled curve"
+#endif
+#define TC_EC_VALIDATE_MASK                                                                        \
+  (TC_ENABLE_EC && TC_EC_ENABLE_USE ? TC_EC_CURVE_SELECTION(TC_EC_VALIDATE_CURVES) : 0)
+#ifndef TC_EC_ECDH_CURVES
+#define TC_EC_ECDH_CURVES 8
+#endif
+#if TC_EC_ECDH_CURVES < 0 || TC_EC_ECDH_CURVES > 8
+#error "TC_EC_ECDH_CURVES must be a curve mask or 8"
+#endif
+#if TC_ENABLE_EC && TC_EC_ENABLE_USE &&                                                            \
+    (TC_EC_CURVE_SELECTION(TC_EC_ECDH_CURVES) & ~TC_EC_ENABLED_CURVES)
+#error "TC_EC_ECDH_CURVES selects a disabled curve"
+#endif
+#define TC_EC_ECDH_MASK                                                                            \
+  (TC_ENABLE_EC && TC_EC_ENABLE_USE ? TC_EC_CURVE_SELECTION(TC_EC_ECDH_CURVES) : 0)
+#ifndef TC_EC_VERIFY_CURVES
+#define TC_EC_VERIFY_CURVES 8
+#endif
+#if TC_EC_VERIFY_CURVES < 0 || TC_EC_VERIFY_CURVES > 8
+#error "TC_EC_VERIFY_CURVES must be a curve mask or 8"
+#endif
+#if TC_ENABLE_EC && TC_EC_ENABLE_USE &&                                                            \
+    (TC_EC_CURVE_SELECTION(TC_EC_VERIFY_CURVES) & ~TC_EC_ENABLED_CURVES)
+#error "TC_EC_VERIFY_CURVES selects a disabled curve"
+#endif
+#define TC_EC_VERIFY_MASK                                                                          \
+  (TC_ENABLE_EC && TC_EC_ENABLE_USE ? TC_EC_CURVE_SELECTION(TC_EC_VERIFY_CURVES) : 0)
+#ifndef TC_EC_SIGN_RANDOM_CURVES
+#define TC_EC_SIGN_RANDOM_CURVES 8
+#endif
+#if TC_EC_SIGN_RANDOM_CURVES < 0 || TC_EC_SIGN_RANDOM_CURVES > 8
+#error "TC_EC_SIGN_RANDOM_CURVES must be a curve mask or 8"
+#endif
+#if TC_ENABLE_EC && TC_EC_ENABLE_USE &&                                                            \
+    (TC_EC_CURVE_SELECTION(TC_EC_SIGN_RANDOM_CURVES) & ~TC_EC_ENABLED_CURVES)
+#error "TC_EC_SIGN_RANDOM_CURVES selects a disabled curve"
+#endif
+#define TC_EC_SIGN_RANDOM_MASK                                                                     \
+  (TC_ENABLE_EC && TC_EC_ENABLE_USE ? TC_EC_CURVE_SELECTION(TC_EC_SIGN_RANDOM_CURVES) : 0)
+#ifndef TC_EC_SIGN_RFC6979_CURVES
+#define TC_EC_SIGN_RFC6979_CURVES 8
+#endif
+#if TC_EC_SIGN_RFC6979_CURVES < 0 || TC_EC_SIGN_RFC6979_CURVES > 8
+#error "TC_EC_SIGN_RFC6979_CURVES must be a curve mask or 8"
+#endif
+#if TC_ENABLE_EC && TC_EC_ENABLE_USE &&                                                            \
+    (TC_EC_CURVE_SELECTION(TC_EC_SIGN_RFC6979_CURVES) & ~TC_EC_ENABLED_CURVES)
+#error "TC_EC_SIGN_RFC6979_CURVES selects a disabled curve"
+#endif
+#ifndef TC_EC_RFC6979_SHA1_CURVES
+#define TC_EC_RFC6979_SHA1_CURVES 8
+#endif
+#if TC_EC_RFC6979_SHA1_CURVES < 0 || TC_EC_RFC6979_SHA1_CURVES > 8
+#error "TC_EC_RFC6979_SHA1_CURVES must be a curve mask or 8"
+#endif
+#ifndef TC_EC_RFC6979_SHA224_CURVES
+#define TC_EC_RFC6979_SHA224_CURVES 8
+#endif
+#if TC_EC_RFC6979_SHA224_CURVES < 0 || TC_EC_RFC6979_SHA224_CURVES > 8
+#error "TC_EC_RFC6979_SHA224_CURVES must be a curve mask or 8"
+#endif
+#ifndef TC_EC_RFC6979_SHA256_CURVES
+#define TC_EC_RFC6979_SHA256_CURVES 8
+#endif
+#if TC_EC_RFC6979_SHA256_CURVES < 0 || TC_EC_RFC6979_SHA256_CURVES > 8
+#error "TC_EC_RFC6979_SHA256_CURVES must be a curve mask or 8"
+#endif
+#ifndef TC_EC_RFC6979_SHA384_CURVES
+#define TC_EC_RFC6979_SHA384_CURVES 8
+#endif
+#if TC_EC_RFC6979_SHA384_CURVES < 0 || TC_EC_RFC6979_SHA384_CURVES > 8
+#error "TC_EC_RFC6979_SHA384_CURVES must be a curve mask or 8"
+#endif
+#ifndef TC_EC_RFC6979_SHA512_CURVES
+#define TC_EC_RFC6979_SHA512_CURVES 8
+#endif
+#if TC_EC_RFC6979_SHA512_CURVES < 0 || TC_EC_RFC6979_SHA512_CURVES > 8
+#error "TC_EC_RFC6979_SHA512_CURVES must be a curve mask or 8"
+#endif
+#define TC_EC_RFC6979_HASH_CURVES                                                                  \
+  ((TC_ENABLE_SHA1 ? TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA1_CURVES) : 0) |                       \
+   (TC_ENABLE_SHA224 ? TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA224_CURVES) : 0) |                   \
+   (TC_ENABLE_SHA256 ? TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA256_CURVES) : 0) |                   \
+   (TC_ENABLE_SHA384 ? TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA384_CURVES) : 0) |                   \
+   (TC_ENABLE_SHA512 ? TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA512_CURVES) : 0))
+#define TC_EC_SIGN_RFC6979_MASK                                                                    \
+  (TC_ENABLE_EC && TC_EC_ENABLE_USE ? TC_EC_CURVE_SELECTION(TC_EC_SIGN_RFC6979_CURVES) : 0)
+#define TC_EC_SIGN_RFC6979_SUPPORTED (TC_EC_SIGN_RFC6979_MASK & TC_EC_RFC6979_HASH_CURVES)
+#define TC_EC_SIGN_MASK (TC_EC_SIGN_RANDOM_MASK | TC_EC_SIGN_RFC6979_MASK)
+#ifndef TC_EC_GENERATE_CURVES
+#define TC_EC_GENERATE_CURVES 8
+#endif
+#if TC_EC_GENERATE_CURVES < 0 || TC_EC_GENERATE_CURVES > 8
+#error "TC_EC_GENERATE_CURVES must be a curve mask or 8"
+#endif
+#if TC_ENABLE_EC && TC_EC_ENABLE_KEYGEN &&                                                         \
+    (TC_EC_CURVE_SELECTION(TC_EC_GENERATE_CURVES) & ~TC_EC_ENABLED_CURVES)
+#error "TC_EC_GENERATE_CURVES selects a disabled curve"
+#endif
+#define TC_EC_GENERATE_MASK                                                                        \
+  (TC_ENABLE_EC && TC_EC_ENABLE_KEYGEN ? TC_EC_CURVE_SELECTION(TC_EC_GENERATE_CURVES) : 0)
+#if TC_ENABLE_EC && !(TC_EC_PUBLIC_MASK | TC_EC_VALIDATE_MASK | TC_EC_ECDH_MASK |                  \
+                      TC_EC_VERIFY_MASK | TC_EC_SIGN_MASK | TC_EC_GENERATE_MASK)
+#error "EC requires at least one enabled operation and curve"
 #endif
 /* EC limb width:
  *   TC_EC_WORD_MODE_AUTO - byte limbs with TC_EC_SMALL or on AVR, else 32-bit (default)
@@ -586,16 +880,33 @@
  * RFC 2104 section 5 asks for at least 80 bits and at least half the digest.
  * The floor must be at least 10 bytes, and hash.h raises it to half of each
  * digest (TC_HMAC_MIN_TAG_LEN_FOR). It may not exceed the digest length of
- * any enabled SHA. */
+ * any selected public HMAC. */
 #ifndef TC_HMAC_MIN_TAG_LEN
 #define TC_HMAC_MIN_TAG_LEN 16
 #endif
-#if TC_ENABLE_HMAC && (TC_HMAC_MIN_TAG_LEN < 10 || (TC_ENABLE_SHA1 && TC_HMAC_MIN_TAG_LEN > 20) || \
-                       (TC_ENABLE_SHA224 && TC_HMAC_MIN_TAG_LEN > 28) ||                           \
-                       (TC_ENABLE_SHA256 && TC_HMAC_MIN_TAG_LEN > 32) ||                           \
-                       (TC_ENABLE_SHA384 && TC_HMAC_MIN_TAG_LEN > 48) ||                           \
-                       (TC_ENABLE_SHA512 && TC_HMAC_MIN_TAG_LEN > 64))
-#error "TC_HMAC_MIN_TAG_LEN must be at least 10 and at most every enabled SHA digest length"
+#if TC_ENABLE_HMAC && TC_HMAC_MIN_TAG_LEN < 10
+#error "TC_HMAC_MIN_TAG_LEN must be at least 10"
+#endif
+#if ((TC_HMAC_CAN_GENERATE(SHA1) || TC_HMAC_CAN_VERIFY(SHA1)) && TC_HMAC_MIN_TAG_LEN > 20) ||      \
+    ((TC_HMAC_CAN_GENERATE(SHA224) || TC_HMAC_CAN_VERIFY(SHA224)) && TC_HMAC_MIN_TAG_LEN > 28) ||  \
+    ((TC_HMAC_CAN_GENERATE(SHA256) || TC_HMAC_CAN_VERIFY(SHA256)) && TC_HMAC_MIN_TAG_LEN > 32) ||  \
+    ((TC_HMAC_CAN_GENERATE(SHA384) || TC_HMAC_CAN_VERIFY(SHA384)) && TC_HMAC_MIN_TAG_LEN > 48) ||  \
+    ((TC_HMAC_CAN_GENERATE(SHA512) || TC_HMAC_CAN_VERIFY(SHA512)) && TC_HMAC_MIN_TAG_LEN > 64)
+#error "TC_HMAC_MIN_TAG_LEN must be at least 10 and at most every enabled public HMAC digest length"
+#endif
+
+#ifndef TC_CRC_ENABLE_16
+#define TC_CRC_ENABLE_16 TC_ENABLE_CRC
+#endif
+#ifndef TC_CRC_ENABLE_32
+#define TC_CRC_ENABLE_32 TC_ENABLE_CRC
+#endif
+#if (TC_CRC_ENABLE_16 != 0 && TC_CRC_ENABLE_16 != 1) ||                                            \
+    (TC_CRC_ENABLE_32 != 0 && TC_CRC_ENABLE_32 != 1)
+#error "CRC switches must be 0 or 1"
+#endif
+#if (TC_CRC_ENABLE_16 || TC_CRC_ENABLE_32) && !TC_ENABLE_CRC
+#error "CRC variants require TC_ENABLE_CRC"
 #endif
 
 /* AES defaults favor small constant-time firmware: one key schedule size,
@@ -605,6 +916,25 @@
 #endif
 #ifndef TC_AES_ENABLE_DYNAMIC
 #define TC_AES_ENABLE_DYNAMIC TC_PROFILE_VALUE(0, 0, 0, 1)
+#endif
+#ifndef TC_AES_DYNAMIC_WIDTHS
+#define TC_AES_DYNAMIC_WIDTHS 7
+#endif
+#ifndef TC_AES_DYNAMIC_CBC
+#define TC_AES_DYNAMIC_CBC TC_AES_ENABLE_DYNAMIC
+#endif
+#ifndef TC_AES_DYNAMIC_CMAC
+#define TC_AES_DYNAMIC_CMAC TC_AES_ENABLE_DYNAMIC
+#endif
+#if (TC_AES_DYNAMIC_CBC != 0 && TC_AES_DYNAMIC_CBC != 1) ||                                        \
+    (TC_AES_DYNAMIC_CMAC != 0 && TC_AES_DYNAMIC_CMAC != 1)
+#error "Dynamic AES mode switches must be 0 or 1"
+#endif
+#if (TC_AES_DYNAMIC_CBC || TC_AES_DYNAMIC_CMAC) && !TC_AES_ENABLE_DYNAMIC
+#error "Dynamic AES modes require dynamic AES keys"
+#endif
+#if TC_AES_DYNAMIC_WIDTHS < 1 || TC_AES_DYNAMIC_WIDTHS > 7
+#error "TC_AES_DYNAMIC_WIDTHS must select at least one AES key width"
 #endif
 #if TC_AES_ENABLE_DYNAMIC != 0 && TC_AES_ENABLE_DYNAMIC != 1
 #error "TC_AES_ENABLE_DYNAMIC must be 0 or 1"
@@ -627,24 +957,265 @@
 #ifndef TC_AES_ENABLE_GCM
 #define TC_AES_ENABLE_GCM TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+/* Mode width masks use bits 0, 1 and 2 for AES-128, AES-192 and AES-256.
+ * Value 8 uses the key widths from the enclosing AES configuration. */
+#define TC_AES_FIXED_WIDTH_MASK (TC_AES_KEY_BITS == 256 ? 4 : TC_AES_KEY_BITS == 192 ? 2 : 1)
+#define TC_AES_SELECT_WIDTHS(mask, configured) ((mask) == 8 ? (configured) : (mask))
+#define TC_AES_WIDTH_ALLOWED(widths, length)                                                       \
+  ((((widths) & 1) && (length) == 16) || (((widths) & 2) && (length) == 24) ||                     \
+   (((widths) & 4) && (length) == 32))
+#define TC_AES_MAX_SCHEDULE_BYTES(widths) (((widths) & 4) ? 240 : ((widths) & 2) ? 208 : 176)
+#ifndef TC_AES_BINDING_BLOCK
+#define TC_AES_BINDING_BLOCK TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_AES_BINDING_BLOCK != 0 && TC_AES_BINDING_BLOCK != 1
+#error "TC_AES_BINDING_BLOCK must be 0 or 1"
+#endif
+#ifndef TC_AES_BLOCK_ENCRYPT_WIDTHS
+#define TC_AES_BLOCK_ENCRYPT_WIDTHS 0
+#endif
+#ifndef TC_AES_BLOCK_DECRYPT_WIDTHS
+#define TC_AES_BLOCK_DECRYPT_WIDTHS 0
+#endif
+#if TC_AES_BLOCK_ENCRYPT_WIDTHS < 0 || TC_AES_BLOCK_ENCRYPT_WIDTHS > 8 ||                          \
+    TC_AES_BLOCK_DECRYPT_WIDTHS < 0 || TC_AES_BLOCK_DECRYPT_WIDTHS > 8
+#error "Invalid AES block direction width mask"
+#endif
+#define TC_AES_BLOCK_ENCRYPT_MASK                                                                  \
+  (TC_AES_BINDING_BLOCK                                                                            \
+       ? TC_AES_SELECT_WIDTHS(TC_AES_BLOCK_ENCRYPT_WIDTHS, TC_AES_FIXED_WIDTH_MASK)                \
+       : 0)
+#define TC_AES_BLOCK_DECRYPT_MASK                                                                  \
+  (TC_AES_BINDING_BLOCK                                                                            \
+       ? TC_AES_SELECT_WIDTHS(TC_AES_BLOCK_DECRYPT_WIDTHS, TC_AES_FIXED_WIDTH_MASK)                \
+       : 0)
+#define TC_AES_BINDING_BLOCK_MASK (TC_AES_BLOCK_ENCRYPT_MASK | TC_AES_BLOCK_DECRYPT_MASK)
+#if TC_AES_BINDING_BLOCK && !TC_AES_BINDING_BLOCK_MASK
+#error "Selected block directions require at least one AES operation and key width"
+#endif
+#ifndef TC_AES_BINDING_IV_MODES
+#define TC_AES_BINDING_IV_MODES TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_AES_BINDING_IV_MODES != 0 && TC_AES_BINDING_IV_MODES != 1
+#error "TC_AES_BINDING_IV_MODES must be 0 or 1"
+#endif
+#ifndef TC_AES_CBC_ENCRYPT_WIDTHS
+#define TC_AES_CBC_ENCRYPT_WIDTHS 0
+#endif
+#if TC_AES_CBC_ENCRYPT_WIDTHS < 0 || TC_AES_CBC_ENCRYPT_WIDTHS > 8
+#error "Invalid TC_AES_CBC_ENCRYPT key-width mask"
+#endif
+#define TC_AES_CBC_ENCRYPT_MASK                                                                    \
+  (TC_AES_BINDING_IV_MODES                                                                         \
+       ? TC_AES_SELECT_WIDTHS(TC_AES_CBC_ENCRYPT_WIDTHS, TC_AES_FIXED_WIDTH_MASK)                  \
+       : 0)
+#ifndef TC_AES_CBC_DECRYPT_WIDTHS
+#define TC_AES_CBC_DECRYPT_WIDTHS 0
+#endif
+#if TC_AES_CBC_DECRYPT_WIDTHS < 0 || TC_AES_CBC_DECRYPT_WIDTHS > 8
+#error "Invalid TC_AES_CBC_DECRYPT key-width mask"
+#endif
+#define TC_AES_CBC_DECRYPT_MASK                                                                    \
+  (TC_AES_BINDING_IV_MODES                                                                         \
+       ? TC_AES_SELECT_WIDTHS(TC_AES_CBC_DECRYPT_WIDTHS, TC_AES_FIXED_WIDTH_MASK)                  \
+       : 0)
+#ifndef TC_AES_CTR_WIDTHS
+#define TC_AES_CTR_WIDTHS 0
+#endif
+#if TC_AES_CTR_WIDTHS < 0 || TC_AES_CTR_WIDTHS > 8
+#error "Invalid TC_AES_CTR key-width mask"
+#endif
+#define TC_AES_CTR_MASK                                                                            \
+  (TC_AES_BINDING_IV_MODES ? TC_AES_SELECT_WIDTHS(TC_AES_CTR_WIDTHS, TC_AES_FIXED_WIDTH_MASK) : 0)
+#ifndef TC_AES_OFB_WIDTHS
+#define TC_AES_OFB_WIDTHS 0
+#endif
+#if TC_AES_OFB_WIDTHS < 0 || TC_AES_OFB_WIDTHS > 8
+#error "Invalid TC_AES_OFB key-width mask"
+#endif
+#define TC_AES_OFB_MASK                                                                            \
+  (TC_AES_BINDING_IV_MODES ? TC_AES_SELECT_WIDTHS(TC_AES_OFB_WIDTHS, TC_AES_FIXED_WIDTH_MASK) : 0)
+#define TC_AES_IV_MODE_MASK                                                                        \
+  (TC_AES_CBC_ENCRYPT_MASK | TC_AES_CBC_DECRYPT_MASK | TC_AES_CTR_MASK | TC_AES_OFB_MASK)
+#if TC_AES_BINDING_IV_MODES && !TC_AES_IV_MODE_MASK
+#error "Selected IV modes require at least one AES operation and key width"
+#endif
+#define TC_AES_BINDING_KEY_MASK (TC_AES_BINDING_BLOCK_MASK | TC_AES_IV_MODE_MASK)
+#ifndef TC_AES_GCM_SEAL_WIDTHS
+#define TC_AES_GCM_SEAL_WIDTHS 8
+#endif
+#ifndef TC_AES_GCM_OPEN_WIDTHS
+#define TC_AES_GCM_OPEN_WIDTHS 8
+#endif
+#if TC_AES_GCM_SEAL_WIDTHS < 0 || TC_AES_GCM_SEAL_WIDTHS > 8 || TC_AES_GCM_OPEN_WIDTHS < 0 ||      \
+    TC_AES_GCM_OPEN_WIDTHS > 8
+#error "AES-GCM widths must select a key width mask or 8"
+#endif
+#define TC_AES_GCM_SEAL_MASK                                                                       \
+  (TC_AES_ENABLE_GCM ? TC_AES_SELECT_WIDTHS(TC_AES_GCM_SEAL_WIDTHS, TC_AES_FIXED_WIDTH_MASK) : 0)
+#define TC_AES_GCM_OPEN_MASK                                                                       \
+  (TC_AES_ENABLE_GCM ? TC_AES_SELECT_WIDTHS(TC_AES_GCM_OPEN_WIDTHS, TC_AES_FIXED_WIDTH_MASK) : 0)
+#define TC_AES_GCM_WIDTH_MASK (TC_AES_GCM_SEAL_MASK | TC_AES_GCM_OPEN_MASK)
+#define TC_AES_GCM_FIXED_KEY (TC_AES_GCM_WIDTH_MASK == TC_AES_FIXED_WIDTH_MASK)
+#if TC_AES_ENABLE_GCM && !TC_AES_GCM_WIDTH_MASK
+#error "AES-GCM requires at least one seal or open key width"
+#endif
 #ifndef TC_AES_ENABLE_CCM
 #define TC_AES_ENABLE_CCM TC_PROFILE_VALUE(0, 0, 0, 1)
+#endif
+#ifndef TC_AES_CCM_SEAL_WIDTHS
+#define TC_AES_CCM_SEAL_WIDTHS 8
+#endif
+#ifndef TC_AES_CCM_OPEN_WIDTHS
+#define TC_AES_CCM_OPEN_WIDTHS 8
+#endif
+#if TC_AES_CCM_SEAL_WIDTHS < 0 || TC_AES_CCM_SEAL_WIDTHS > 8 || TC_AES_CCM_OPEN_WIDTHS < 0 ||      \
+    TC_AES_CCM_OPEN_WIDTHS > 8
+#error "Invalid AES-CCM key width mask"
+#endif
+#define TC_AES_CCM_SEAL_MASK                                                                       \
+  (TC_AES_ENABLE_CCM ? TC_AES_SELECT_WIDTHS(TC_AES_CCM_SEAL_WIDTHS, TC_AES_FIXED_WIDTH_MASK) : 0)
+#define TC_AES_CCM_OPEN_MASK                                                                       \
+  (TC_AES_ENABLE_CCM ? TC_AES_SELECT_WIDTHS(TC_AES_CCM_OPEN_WIDTHS, TC_AES_FIXED_WIDTH_MASK) : 0)
+#define TC_AES_CCM_WIDTH_MASK (TC_AES_CCM_SEAL_MASK | TC_AES_CCM_OPEN_MASK)
+#if TC_AES_ENABLE_CCM && !TC_AES_CCM_WIDTH_MASK
+#error "AES-CCM requires at least one seal or open key width"
 #endif
 #ifndef TC_AES_ENABLE_EAX
 #define TC_AES_ENABLE_EAX TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_AES_EAX_SEAL_WIDTHS
+#define TC_AES_EAX_SEAL_WIDTHS 8
+#endif
+#if TC_AES_EAX_SEAL_WIDTHS < 0 || TC_AES_EAX_SEAL_WIDTHS > 8
+#error "Invalid AES-EAX seal key width mask"
+#endif
+#define TC_AES_EAX_SEAL_MASK                                                                       \
+  (TC_AES_ENABLE_EAX ? TC_AES_SELECT_WIDTHS(TC_AES_EAX_SEAL_WIDTHS, TC_AES_FIXED_WIDTH_MASK) : 0)
+#ifndef TC_AES_EAX_OPEN_WIDTHS
+#define TC_AES_EAX_OPEN_WIDTHS 8
+#endif
+#if TC_AES_EAX_OPEN_WIDTHS < 0 || TC_AES_EAX_OPEN_WIDTHS > 8
+#error "Invalid AES-EAX open key width mask"
+#endif
+#define TC_AES_EAX_OPEN_MASK                                                                       \
+  (TC_AES_ENABLE_EAX ? TC_AES_SELECT_WIDTHS(TC_AES_EAX_OPEN_WIDTHS, TC_AES_FIXED_WIDTH_MASK) : 0)
+#define TC_AES_EAX_WIDTH_MASK (TC_AES_EAX_SEAL_MASK | TC_AES_EAX_OPEN_MASK)
+#if TC_AES_ENABLE_EAX && !TC_AES_EAX_WIDTH_MASK
+#error "AES-EAX requires at least one seal or open key width"
+#endif
 #ifndef TC_AES_ENABLE_EAX_PRIME
 #define TC_AES_ENABLE_EAX_PRIME TC_PROFILE_VALUE(0, 0, 0, 1)
+#endif
+#ifndef TC_AES_EAX_PRIME_SEAL_WIDTHS
+#define TC_AES_EAX_PRIME_SEAL_WIDTHS 8
+#endif
+#if TC_AES_EAX_PRIME_SEAL_WIDTHS < 0 || TC_AES_EAX_PRIME_SEAL_WIDTHS > 8
+#error "Invalid AES-EAX-PRIME seal key width mask"
+#endif
+#define TC_AES_EAX_PRIME_SEAL_MASK                                                                 \
+  (TC_AES_ENABLE_EAX_PRIME                                                                         \
+       ? TC_AES_SELECT_WIDTHS(TC_AES_EAX_PRIME_SEAL_WIDTHS, TC_AES_FIXED_WIDTH_MASK)               \
+       : 0)
+#ifndef TC_AES_EAX_PRIME_OPEN_WIDTHS
+#define TC_AES_EAX_PRIME_OPEN_WIDTHS 8
+#endif
+#if TC_AES_EAX_PRIME_OPEN_WIDTHS < 0 || TC_AES_EAX_PRIME_OPEN_WIDTHS > 8
+#error "Invalid AES-EAX-PRIME open key width mask"
+#endif
+#define TC_AES_EAX_PRIME_OPEN_MASK                                                                 \
+  (TC_AES_ENABLE_EAX_PRIME                                                                         \
+       ? TC_AES_SELECT_WIDTHS(TC_AES_EAX_PRIME_OPEN_WIDTHS, TC_AES_FIXED_WIDTH_MASK)               \
+       : 0)
+#define TC_AES_EAX_PRIME_WIDTH_MASK (TC_AES_EAX_PRIME_SEAL_MASK | TC_AES_EAX_PRIME_OPEN_MASK)
+#if TC_AES_ENABLE_EAX_PRIME && !TC_AES_EAX_PRIME_WIDTH_MASK
+#error "AES-EAX-PRIME requires at least one seal or open key width"
 #endif
 #ifndef TC_AES_ENABLE_SIV
 #define TC_AES_ENABLE_SIV TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_AES_SIV_SEAL_WIDTHS
+#define TC_AES_SIV_SEAL_WIDTHS 8
+#endif
+#ifndef TC_AES_SIV_OPEN_WIDTHS
+#define TC_AES_SIV_OPEN_WIDTHS 8
+#endif
+#if TC_AES_SIV_SEAL_WIDTHS < 0 || TC_AES_SIV_SEAL_WIDTHS > 8 || TC_AES_SIV_OPEN_WIDTHS < 0 ||      \
+    TC_AES_SIV_OPEN_WIDTHS > 8
+#error "Invalid AES-SIV key width mask"
+#endif
+#define TC_AES_SIV_SEAL_MASK                                                                       \
+  (TC_AES_ENABLE_SIV ? TC_AES_SELECT_WIDTHS(TC_AES_SIV_SEAL_WIDTHS, TC_AES_FIXED_WIDTH_MASK) : 0)
+#define TC_AES_SIV_OPEN_MASK                                                                       \
+  (TC_AES_ENABLE_SIV ? TC_AES_SELECT_WIDTHS(TC_AES_SIV_OPEN_WIDTHS, TC_AES_FIXED_WIDTH_MASK) : 0)
+#define TC_AES_SIV_WIDTH_MASK (TC_AES_SIV_SEAL_MASK | TC_AES_SIV_OPEN_MASK)
+#if TC_AES_ENABLE_SIV && !TC_AES_SIV_WIDTH_MASK
+#error "AES-SIV requires at least one seal or open key width"
+#endif
 #ifndef TC_AES_ENABLE_CMAC
 #define TC_AES_ENABLE_CMAC TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_AES_CMAC_GENERATE_WIDTHS
+#define TC_AES_CMAC_GENERATE_WIDTHS 8
+#endif
+#ifndef TC_AES_CMAC_VERIFY_WIDTHS
+#define TC_AES_CMAC_VERIFY_WIDTHS 8
+#endif
+#if TC_AES_CMAC_GENERATE_WIDTHS < 0 || TC_AES_CMAC_GENERATE_WIDTHS > 8 ||                          \
+    TC_AES_CMAC_VERIFY_WIDTHS < 0 || TC_AES_CMAC_VERIFY_WIDTHS > 8
+#error "Invalid AES-CMAC key width mask"
+#endif
+#define TC_AES_CMAC_GENERATE_MASK                                                                  \
+  (TC_AES_ENABLE_CMAC ? TC_AES_SELECT_WIDTHS(TC_AES_CMAC_GENERATE_WIDTHS, TC_AES_FIXED_WIDTH_MASK) \
+                      : 0)
+#define TC_AES_CMAC_VERIFY_MASK                                                                    \
+  (TC_AES_ENABLE_CMAC ? TC_AES_SELECT_WIDTHS(TC_AES_CMAC_VERIFY_WIDTHS, TC_AES_FIXED_WIDTH_MASK)   \
+                      : 0)
+#define TC_AES_CMAC_WIDTH_MASK (TC_AES_CMAC_GENERATE_MASK | TC_AES_CMAC_VERIFY_MASK)
+#define TC_AES_CMAC_KDF (TC_ENABLE_KDF && TC_ENABLE_AES && TC_AES_ENABLE_CMAC)
+#define TC_AES_CMAC_STREAM_MASK                                                                    \
+  (TC_AES_CMAC_GENERATE_MASK | (TC_AES_CMAC_KDF ? TC_AES_FIXED_WIDTH_MASK : 0))
+#define TC_AES_CMAC_FIXED_STREAM (TC_AES_CMAC_STREAM_MASK == TC_AES_FIXED_WIDTH_MASK)
 /* SP 800-38F KW and KWP key wrap (aes_kw.c). */
 #ifndef TC_AES_ENABLE_KW
 #define TC_AES_ENABLE_KW TC_PROFILE_VALUE(0, 0, 0, 1)
+#endif
+#ifndef TC_AES_KW_WRAP_WIDTHS
+#define TC_AES_KW_WRAP_WIDTHS 8
+#endif
+#ifndef TC_AES_KW_UNWRAP_WIDTHS
+#define TC_AES_KW_UNWRAP_WIDTHS 8
+#endif
+#ifndef TC_AES_KWP_WRAP_WIDTHS
+#define TC_AES_KWP_WRAP_WIDTHS 8
+#endif
+#ifndef TC_AES_KWP_UNWRAP_WIDTHS
+#define TC_AES_KWP_UNWRAP_WIDTHS 8
+#endif
+#define TC_AES_KW_CONFIGURED_WIDTHS                                                                \
+  (TC_AES_ENABLE_DYNAMIC ? TC_AES_DYNAMIC_WIDTHS : TC_AES_FIXED_WIDTH_MASK)
+#define TC_AES_KW_OPERATION_MASK(widths)                                                           \
+  (TC_AES_ENABLE_KW ? TC_AES_SELECT_WIDTHS(widths, TC_AES_KW_CONFIGURED_WIDTHS) : 0)
+#if TC_AES_KW_WRAP_WIDTHS < 0 || TC_AES_KW_WRAP_WIDTHS > 8
+#error "Invalid AES-KW_WRAP width mask"
+#endif
+#define TC_AES_KW_WRAP_MASK TC_AES_KW_OPERATION_MASK(TC_AES_KW_WRAP_WIDTHS)
+#if TC_AES_KW_UNWRAP_WIDTHS < 0 || TC_AES_KW_UNWRAP_WIDTHS > 8
+#error "Invalid AES-KW_UNWRAP width mask"
+#endif
+#define TC_AES_KW_UNWRAP_MASK TC_AES_KW_OPERATION_MASK(TC_AES_KW_UNWRAP_WIDTHS)
+#if TC_AES_KWP_WRAP_WIDTHS < 0 || TC_AES_KWP_WRAP_WIDTHS > 8
+#error "Invalid AES-KWP_WRAP width mask"
+#endif
+#define TC_AES_KWP_WRAP_MASK TC_AES_KW_OPERATION_MASK(TC_AES_KWP_WRAP_WIDTHS)
+#if TC_AES_KWP_UNWRAP_WIDTHS < 0 || TC_AES_KWP_UNWRAP_WIDTHS > 8
+#error "Invalid AES-KWP_UNWRAP width mask"
+#endif
+#define TC_AES_KWP_UNWRAP_MASK TC_AES_KW_OPERATION_MASK(TC_AES_KWP_UNWRAP_WIDTHS)
+#define TC_AES_KW_WIDTH_MASK                                                                       \
+  (TC_AES_KW_WRAP_MASK | TC_AES_KW_UNWRAP_MASK | TC_AES_KWP_WRAP_MASK | TC_AES_KWP_UNWRAP_MASK)
+#if TC_AES_ENABLE_KW && !TC_AES_KW_WIDTH_MASK
+#error "AES key wrap requires at least one operation and key width"
 #endif
 #ifndef TC_AES_TINY
 #define TC_AES_TINY TC_PROFILE_VALUE(0, 1, 0, 0)
@@ -878,6 +1449,9 @@
 #error "PIV SM switches must be 0 or 1"
 #endif
 #if TC_ENABLE_PIV_SM
+#if !TC_AES_DYNAMIC_CBC || !TC_AES_DYNAMIC_CMAC
+#error "PIV SM requires dynamic AES CBC and CMAC"
+#endif
 #if !TC_ENABLE_AES || !TC_AES_ENABLE_DYNAMIC || !TC_ENABLE_SHA256 || !TC_ENABLE_SSKDF ||           \
     !TC_ENABLE_EC
 #error "PIV SM requires dynamic AES, SHA-256, single-step KDF, and EC"
@@ -893,6 +1467,14 @@
 #endif
 #if TC_PIV_SM_ENABLE_CS7 && (!TC_EC_ENABLE_P384 || !TC_ENABLE_SHA384)
 #error "CS7 requires P-384 and SHA-384"
+#endif
+#if (TC_PIV_SM_ENABLE_CS2 && !(TC_AES_DYNAMIC_WIDTHS & 1)) ||                                      \
+    (TC_PIV_SM_ENABLE_CS7 && !(TC_AES_DYNAMIC_WIDTHS & 4))
+#error "PIV SM requires dynamic AES-128 for CS2 and dynamic AES-256 for CS7"
+#endif
+#if (TC_PIV_SM_ENABLE_CS2 && !(TC_EC_PUBLIC_MASK & TC_EC_ECDH_MASK & TC_EC_CURVE_P256_BIT)) ||     \
+    (TC_PIV_SM_ENABLE_CS7 && !(TC_EC_PUBLIC_MASK & TC_EC_ECDH_MASK & TC_EC_CURVE_P384_BIT))
+#error "PIV SM requires EC public-key derivation and ECDH for each selected cipher suite"
 #endif
 #endif
 

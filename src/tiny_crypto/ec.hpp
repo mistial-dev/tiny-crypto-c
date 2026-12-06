@@ -33,7 +33,7 @@ TC_CPP_NODISCARD inline uint32_t ec_operation_work(ec_curve curve,
 {
   return ::TC_EC_operation_work(curve, operation);
 }
-#if TC_EC_ENABLE_USE
+#if TC_EC_PUBLIC_MASK
 TC_CPP_NODISCARD inline ec_result ec_public_key(ec_curve curve, bytes private_key,
                                                 buffer public_key, ec_workspace& workspace,
                                                 TC_work_budget& work) noexcept
@@ -48,7 +48,7 @@ TC_CPP_NODISCARD inline ec_result ec_public_key(ec_curve curve, bytes private_ke
   return ec_public_key(curve, private_key, buffer{public_key, N}, workspace, work);
 }
 #endif
-#if TC_EC_ENABLE_KEYGEN
+#if TC_EC_GENERATE_MASK
 TC_CPP_NODISCARD inline ec_result ec_generate_key_pair(ec_curve curve, buffer private_key,
                                                        buffer public_key, ec_workspace& workspace,
                                                        ec_execution& execution) noexcept
@@ -64,13 +64,15 @@ ec_generate_key_pair(ec_curve curve, uint8_t (&private_key)[P], uint8_t (&public
                               execution);
 }
 #endif
-#if TC_EC_ENABLE_USE
+#if TC_EC_VALIDATE_MASK
 TC_CPP_NODISCARD inline ec_result ec_validate_public_key(ec_curve curve, bytes public_key,
                                                          ec_workspace& workspace,
                                                          TC_work_budget& work) noexcept
 {
   return ::TC_EC_validate_public_key(curve, public_key, &workspace, &work);
 }
+#endif
+#if TC_EC_ECDH_MASK
 TC_CPP_NODISCARD inline ec_result ecdh(ec_curve curve, bytes private_key, bytes peer_public_key,
                                        buffer shared_secret, ec_workspace& workspace,
                                        TC_work_budget& work) noexcept
@@ -84,6 +86,8 @@ TC_CPP_NODISCARD inline ec_result ecdh(ec_curve curve, bytes private_key, bytes 
 {
   return ecdh(curve, private_key, peer_public_key, buffer{shared_secret, N}, workspace, work);
 }
+#endif
+#if TC_EC_VERIFY_MASK
 TC_CPP_NODISCARD inline ec_result ecdsa_verify_digest(ec_curve curve, bytes public_key,
                                                       bytes digest, bytes signature,
                                                       ecdsa_workspace& workspace,
@@ -91,6 +95,8 @@ TC_CPP_NODISCARD inline ec_result ecdsa_verify_digest(ec_curve curve, bytes publ
 {
   return ::TC_ECDSA_verify_digest(curve, public_key, digest, signature, &workspace, &work);
 }
+#endif
+#if TC_EC_SIGN_RFC6979_MASK
 TC_CPP_NODISCARD inline ec_result ecdsa_sign_digest(ec_curve curve, bytes private_key,
                                                     bytes public_key, bytes digest,
                                                     buffer signature, ecdsa_workspace& workspace,
@@ -109,6 +115,8 @@ ecdsa_sign_digest(ec_curve curve, bytes private_key, bytes public_key, bytes dig
   return ecdsa_sign_digest(curve, private_key, public_key, digest, buffer{signature, N}, workspace,
                            options, work);
 }
+#endif
+#if TC_EC_SIGN_RANDOM_MASK
 TC_CPP_NODISCARD inline ec_result
 ecdsa_sign_digest_external_random(ec_curve curve, bytes private_key, bytes public_key, bytes digest,
                                   buffer signature, ecdsa_workspace& workspace,

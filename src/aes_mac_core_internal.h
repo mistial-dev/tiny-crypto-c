@@ -20,7 +20,7 @@ typedef struct {
 } tc_aes_mac_ctr_bits;
 
 /* XOR length bytes of AES-CTR keystream from initial into output. */
-TC_status tc_aes_mac_ctr_xor(const uint8_t* round_key, const uint8_t initial[TC_AES_BLOCKLEN],
+TC_status tc_aes_mac_ctr_xor(const tc_aes_block_key* key, const uint8_t initial[TC_AES_BLOCKLEN],
                              const uint8_t* input, uint8_t* output, size_t length,
                              tc_aes_mac_ctr_bits bits);
 

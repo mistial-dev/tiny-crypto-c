@@ -6,7 +6,7 @@
 /* Builds with a MAC user: AES-CMAC (fixed or dynamic key), CCM, EAX, EAX',
  * SIV, DES CMAC and ISO 9797-1 MACs, and the CTR_DRBG derivation function. */
 #define TC_MAC_CORE_ENABLED                                                                        \
-  ((TC_ENABLE_AES && (TC_AES_ENABLE_CMAC || TC_AES_ENABLE_DYNAMIC || TC_AES_ENABLE_CCM ||          \
+  ((TC_ENABLE_AES && (TC_AES_ENABLE_CMAC || TC_AES_DYNAMIC_CMAC || TC_AES_ENABLE_CCM ||            \
                       TC_AES_ENABLE_EAX || TC_AES_ENABLE_EAX_PRIME || TC_AES_ENABLE_SIV)) ||       \
    (TC_ENABLE_DES && (TC_DES_ENABLE_CMAC || TC_DES_ENABLE_ISO9797)) ||                             \
    (TC_ENABLE_DRBG && TC_DRBG_ENABLE_CTR))

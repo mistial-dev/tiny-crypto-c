@@ -358,6 +358,7 @@ TC_status tc_hmac_core_final(const tc_hash_algorithm_info* stored, void* context
   return TC_OK;
 }
 
+#if TC_HMAC_NEED_MULTIPART
 TC_status tc_hmac_core_parts(const tc_hash_algorithm_info* info, void* context, const uint8_t* key,
                              size_t key_length, const TC_bytes* parts, size_t count, uint8_t* tag)
 {
@@ -374,6 +375,9 @@ TC_status tc_hmac_core_parts(const tc_hash_algorithm_info* info, void* context, 
   return status;
 }
 
+#endif
+
+#if TC_HMAC_NEED_KEYED_SNAPSHOT
 void tc_hmac_core_save(const tc_hash_algorithm_info* stored, void* context, uint8_t* keyed)
 {
   tc_hash_algorithm_info local;
@@ -395,6 +399,9 @@ void tc_hmac_core_restore(const tc_hash_algorithm_info* stored, void* context, c
   *hmac.inner.active = 1;
 }
 
+#endif
+
+#if TC_HMAC_NEED_RESUME_PARTS
 TC_status tc_hmac_core_resume_parts(const tc_hash_algorithm_info* stored, const uint8_t* keyed,
                                     void* context, const TC_bytes* parts, size_t count,
                                     uint8_t* tag)
@@ -417,6 +424,8 @@ TC_status tc_hmac_core_resume_parts(const tc_hash_algorithm_info* stored, const 
   return status;
 }
 
+#endif
+
 void tc_hmac_core_clear(const tc_hash_algorithm_info* stored, void* context)
 {
   tc_hash_algorithm_info local;
@@ -429,24 +438,24 @@ void tc_hmac_core_clear(const tc_hash_algorithm_info* stored, void* context)
 }
 #endif /* TC_HMAC_CORE_ENABLED */
 
-#if TC_ENABLE_HMAC
+#if TC_HMAC_PUBLIC_GENERATE || TC_HMAC_PUBLIC_VERIFY
 
-/* One-shot HMAC with the library-wide default or explicit short-tag policy. */
-TC_status tc_hmac_core_digest(const tc_hash_algorithm_info* stored, void* workspace, TC_bytes key,
-                              TC_bytes message, TC_buffer tag, int short_tag)
+/* The caller supplies a full tag buffer sized for this hash. */
+static TC_status tc_hmac_compute_tag(const tc_hash_algorithm_info* stored, void* workspace,
+                                     TC_bytes key, TC_bytes message, size_t tag_length,
+                                     uint8_t* full, int short_tag)
 {
   tc_hash_algorithm_info local;
   const tc_hash_algorithm_info* info = load_info(stored, &local);
-  uint8_t full[TC_HASH_CORE_MAX_DIGEST];
   TC_status status;
 
   /* SP 800-107 Rev. 1 section 5.3.3: a truncated tag keeps the leftmost
    * bytes and holds at least 32 bits. RFC 2104 section 5 sets the default
    * minimum. */
   const size_t minimum = TC_HMAC_MIN_TAG_LEN_FOR(info->digest_bytes);
-  if (tag.data == NULL || tag.capacity > info->digest_bytes ||
-      (short_tag ? tag.capacity < TC_HASH_MAC_MIN_TAG_LEN || tag.capacity >= minimum
-                 : tag.capacity < minimum) ||
+  if (tag_length > info->digest_bytes ||
+      (short_tag ? tag_length < TC_HASH_MAC_MIN_TAG_LEN || tag_length >= minimum
+                 : tag_length < minimum) ||
       (message.length != 0 && message.data == NULL))
     return TC_ERROR;
   status = tc_hmac_core_init(stored, workspace, key.data, key.length);
@@ -454,25 +463,38 @@ TC_status tc_hmac_core_digest(const tc_hash_algorithm_info* stored, void* worksp
     status = tc_hmac_core_update(stored, workspace, message.data, message.length);
   if (status == TC_OK)
     status = tc_hmac_core_final(stored, workspace, full);
-  if (status == TC_OK)
-    memcpy(tag.data, full, tag.capacity);
   tc_hmac_core_clear(stored, workspace);
-  TC_secure_zero(full, sizeof full);
   return status;
 }
+#endif
 
-TC_status tc_hmac_core_verify(const tc_hash_algorithm_info* stored, void* workspace, TC_bytes key,
-                              TC_bytes message, TC_bytes tag, int short_tag)
+#if TC_HMAC_PUBLIC_GENERATE
+TC_status tc_hmac_core_digest(const tc_hash_algorithm_info* stored, void* workspace, TC_bytes key,
+                              TC_bytes message, TC_buffer tag, uint8_t* full, int short_tag)
 {
-  uint8_t computed[TC_HASH_CORE_MAX_DIGEST];
-  TC_status status;
   if (tag.data == NULL)
     return TC_ERROR;
-  status = tc_hmac_core_digest(stored, workspace, key, message, (TC_buffer){computed, tag.length},
-                               short_tag);
-  return tc_internal_verify_tag(status, computed, sizeof computed, tag.data, tag.length);
+  const TC_status status =
+      tc_hmac_compute_tag(stored, workspace, key, message, tag.capacity, full, short_tag);
+  if (status == TC_OK)
+    memcpy(tag.data, full, tag.capacity);
+  TC_secure_zero(full, tc_hash_core_digest_bytes(stored));
+  return status;
+}
+#endif
+
+#if TC_HMAC_PUBLIC_VERIFY
+TC_status tc_hmac_core_verify(const tc_hash_algorithm_info* stored, void* workspace, TC_bytes key,
+                              TC_bytes message, TC_bytes tag, uint8_t* full, int short_tag)
+{
+  if (tag.data == NULL)
+    return TC_ERROR;
+  const TC_status status =
+      tc_hmac_compute_tag(stored, workspace, key, message, tag.length, full, short_tag);
+  return tc_internal_verify_tag(status, full, tc_hash_core_digest_bytes(stored), tag.data,
+                                tag.length);
 }
 
-#endif /* TC_ENABLE_HMAC */
+#endif /* TC_HMAC_PUBLIC_VERIFY */
 
 #endif /* TC_HASH_CORE_ENABLED */

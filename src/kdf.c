@@ -194,13 +194,12 @@ static int tc_kdf_aes_key_ok(size_t key_len)
 }
 static TC_status tc_kdf_aes_cmac_init(void* ctx, const uint8_t* key, size_t key_len)
 {
-  /* key_ok checked the length. The PRF init type passes it for DES keys. */
-  (void)key_len;
-  return TC_AES_CMAC_init((struct TC_AES_CMAC_ctx*)ctx, (TC_bytes){key, key_len});
+  return tc_aes_cmac_stream_init((struct TC_AES_CMAC_ctx*)ctx, (TC_bytes){key, key_len},
+                                 TC_AES_FIXED_WIDTH_MASK);
 }
 static TC_status tc_kdf_aes_cmac_update(void* ctx, const uint8_t* data, size_t len)
 {
-  return TC_AES_CMAC_update((struct TC_AES_CMAC_ctx*)ctx, (TC_bytes){data, len});
+  return tc_aes_cmac_stream_update((struct TC_AES_CMAC_ctx*)ctx, (TC_bytes){data, len});
 }
 static TC_status tc_kdf_aes_cmac_final(void* ctx, uint8_t* out)
 {
@@ -208,7 +207,7 @@ static TC_status tc_kdf_aes_cmac_final(void* ctx, uint8_t* out)
 }
 static void tc_kdf_aes_cmac_clear(void* ctx)
 {
-  TC_AES_CMAC_ctx_clear((struct TC_AES_CMAC_ctx*)ctx);
+  tc_aes_cmac_stream_clear((struct TC_AES_CMAC_ctx*)ctx);
 }
 static const struct tc_kdf_cmac tc_kdf_aes_cmac = {tc_kdf_aes_key_ok, tc_kdf_aes_cmac_init,
                                                    tc_kdf_aes_cmac_update, tc_kdf_aes_cmac_final,

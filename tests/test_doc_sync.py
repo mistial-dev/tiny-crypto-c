@@ -26,7 +26,7 @@ import feature_registry  # noqa: E402
 DOCUMENTS = [ROOT / "README.md"] + sorted((ROOT / "docs").glob("*.md"))
 # Documented identifiers must appear in one of these trees. tests and tools
 # hold the environment variables and generators that docs/testing.md names.
-DEFINITION_TREES = ("src", "ffi", "examples", "cmake", "tests", "tools", "CMakeLists.txt")
+DEFINITION_TREES = ("src", "ffi", "bindings", "examples", "cmake", "tests", "tools", "CMakeLists.txt")
 IDENTIFIER = re.compile(r"\b(?:TC_|TINY_CRYPTO_|example_)\w+")
 CODE_BLOCK = re.compile(r"```(?:c|cpp|c\+\+)\n(.*?)```", re.S)
 STRUCT_INIT = re.compile(r"(?:const\s+)?(TC_\w+)\s+(\w+)(\[\w*\])?\s*=\s*\{")
@@ -43,7 +43,9 @@ MAX_PROSE_COLUMNS = 100
 SNIPPET_DEFINITIONS = ("-DTC_RESOURCE_PROFILE=3", "-DTC_DES_ENABLE_ISO9797=1")
 # README.md cell text for an AUTO value that follows another feature.
 FOLLOWED_LABELS = {"TC_ENABLE_TRUST_ANCHOR_FORMAT": "format", "TC_ENABLE_EC": "EC",
-                   "TC_ENABLE_RSA": "RSA"}
+                   "TC_ENABLE_RSA": "RSA", "TC_AES_ENABLE_DYNAMIC": "dynamic",
+                   "TC_ENABLE_CRC": "CRC", "TC_ENABLE_KMAC256": "KMAC256",
+                   **{f"TC_ENABLE_SHA{width}": f"SHA-{width}" for width in (1, 224, 256, 384, 512)}}
 # Code blocks meet the library's own warning flags.
 SNIPPET_WARNINGS = ("-Wall", "-Wextra", "-Wpedantic", "-Werror")
 
@@ -240,7 +242,7 @@ def profile_options():
     values = {m.group(1): tuple("ON" if v == "1" else "OFF" for v in m.groups()[1:])
               for m in re.finditer(r"#define (TC_\w+) TC_PROFILE_VALUE\((\d+), (\d+), (\d+), (\d+)\)",
                                    config)}
-    follows = dict(re.findall(r"^#define (TC_\w+) (TC_ENABLE_\w+)$", config, re.M))
+    follows = dict(re.findall(r"^#define (TC_\w+) (TC_\w+)$", config, re.M))
     options = {}
     for macro, feature in feature_registry.features().items():
         if not feature_registry.is_switch(feature):

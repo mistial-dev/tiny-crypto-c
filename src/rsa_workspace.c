@@ -38,7 +38,13 @@ size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits)
   case TC_RSA_OPERATION_RAW_PRIVATE:
     return TC_RSA_ENABLE_USE ? TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_KEYGEN:
-    return TC_RSA_ENABLE_KEYGEN ? TC_RSA_KEYGEN_WORKSPACE_WORDS(bits) : 0;
+    if (TC_RSA_GENERATE_MASK == TC_RSA_ENABLED_WIDTHS ||
+        (TC_RSA_GENERATE_MASK & (bits == 4096   ? 8
+                                 : bits == 3072 ? 4
+                                 : bits == 2048 ? 2
+                                                : 1)))
+      return TC_RSA_KEYGEN_WORKSPACE_WORDS(bits);
+    return 0;
   }
   return 0;
 }

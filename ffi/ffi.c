@@ -12,19 +12,19 @@ typedef struct {
 } hash_entry;
 
 static const hash_entry hashes[] = {
-#if TC_ENABLE_SHA1
+#if TC_SHA1_PUBLIC
     {TC_FFI_SHA1, TC_SHA1_DIGESTLEN, TC_SHA1_digest},
 #endif
-#if TC_ENABLE_SHA224
+#if TC_SHA224_PUBLIC
     {TC_FFI_SHA224, TC_SHA224_DIGESTLEN, TC_SHA224_digest},
 #endif
-#if TC_ENABLE_SHA256
+#if TC_SHA256_PUBLIC
     {TC_FFI_SHA256, TC_SHA256_DIGESTLEN, TC_SHA256_digest},
 #endif
-#if TC_ENABLE_SHA384
+#if TC_SHA384_PUBLIC
     {TC_FFI_SHA384, TC_SHA384_DIGESTLEN, TC_SHA384_digest},
 #endif
-#if TC_ENABLE_SHA512
+#if TC_SHA512_PUBLIC
     {TC_FFI_SHA512, TC_SHA512_DIGESTLEN, TC_SHA512_digest},
 #endif
     {0, 0, NULL},
@@ -69,7 +69,7 @@ int32_t TC_FFI_CALL TC_FFI_digest(uint32_t algorithm, const uint8_t* input, size
   return entry->digest((TC_bytes){input, length}, digest) == TC_OK ? TC_FFI_OK : TC_FFI_ERROR;
 }
 
-#if TC_ENABLE_EC && TC_EC_ENABLE_USE
+#if TC_EC_VERIFY_MASK
 typedef struct {
   char pad;
   TC_ECDSA_workspace value;
@@ -92,8 +92,9 @@ static TC_EC_curve ec_curve(uint32_t curve)
 
 size_t TC_FFI_CALL TC_FFI_ecdsa_workspace_size(uint32_t curve)
 {
-#if TC_ENABLE_EC && TC_EC_ENABLE_USE
-  return TC_EC_coordinate_bytes(ec_curve(curve)) ? sizeof(TC_ECDSA_workspace) : 0;
+#if TC_EC_VERIFY_MASK
+  return TC_EC_operation_work(ec_curve(curve), TC_EC_OPERATION_VERIFY) ? sizeof(TC_ECDSA_workspace)
+                                                                       : 0;
 #else
   (void)curve;
   return 0;
@@ -102,8 +103,10 @@ size_t TC_FFI_CALL TC_FFI_ecdsa_workspace_size(uint32_t curve)
 
 size_t TC_FFI_CALL TC_FFI_ecdsa_workspace_alignment(uint32_t curve)
 {
-#if TC_ENABLE_EC && TC_EC_ENABLE_USE
-  return TC_EC_coordinate_bytes(ec_curve(curve)) ? offsetof(aligned_ecdsa_workspace, value) : 0;
+#if TC_EC_VERIFY_MASK
+  return TC_EC_operation_work(ec_curve(curve), TC_EC_OPERATION_VERIFY)
+             ? offsetof(aligned_ecdsa_workspace, value)
+             : 0;
 #else
   (void)curve;
   return 0;
@@ -115,7 +118,7 @@ int32_t TC_FFI_CALL TC_FFI_ecdsa_verify(uint32_t curve, const uint8_t* public_ke
                                         size_t digest_length, const uint8_t* signature,
                                         size_t signature_length, const TC_FFI_workspace* workspace)
 {
-#if TC_ENABLE_EC && TC_EC_ENABLE_USE
+#if TC_EC_VERIFY_MASK
   const TC_EC_curve selected = ec_curve(curve);
   const size_t alignment = offsetof(aligned_ecdsa_workspace, value);
   TC_work_budget work = {TC_EC_operation_work(selected, TC_EC_OPERATION_VERIFY)};

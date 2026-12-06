@@ -1,0 +1,2451 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#[allow(dead_code)]
+fn hex<const N: usize>(text: &str) -> [u8; N] {
+    assert_eq!(text.len(), 2 * N);
+    core::array::from_fn(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap())
+}
+
+#[cfg(all(
+    tc_capability = "p256-ecdsa-verify-prehashed",
+    tc_capability = "p384-keygen",
+    not(tc_capability = "p384-ecdsa-verify-prehashed"),
+    not(tc_capability = "p256-keygen")
+))]
+#[test]
+fn disabled_ec_variants() {
+    use tiny_crypto_c_sys as sys;
+    use tiny_crypto_rust::ec::{p256, p384, Operation};
+
+    assert_eq!(p256::work_units(Operation::Generate), None);
+    assert_eq!(p384::work_units(Operation::VerifyPrehashed), None);
+    // Well-sized, disjoint buffers reach the native capability checks before
+    // verification, random sampling, or workspace mutation can occur.
+    let key = [4; 97];
+    let digest = [0; 48];
+    let signature = [0; 96];
+    let mut verify_step = core::mem::MaybeUninit::<sys::TC_ECDSA_workspace>::uninit();
+    let mut work = sys::TC_work_budget { remaining: 10_000 };
+    let input = |bytes: &[u8]| sys::TC_bytes {
+        data: bytes.as_ptr(),
+        length: bytes.len(),
+    };
+    let result = unsafe {
+        sys::TC_ECDSA_verify_digest(
+            sys::TC_EC_curve_TC_EC_P384,
+            input(&key),
+            input(&digest),
+            input(&signature),
+            verify_step.as_mut_ptr(),
+            &mut work,
+        )
+    };
+    assert_eq!(result, sys::TC_result_TC_RESULT_UNSUPPORTED);
+    assert_eq!(work.remaining, 10_000);
+    unsafe extern "C" fn record_call(
+        context: *mut core::ffi::c_void,
+        _: *mut u8,
+        _: usize,
+    ) -> sys::TC_status {
+        unsafe { *context.cast::<bool>() = true };
+        sys::TC_result_TC_RESULT_ENTROPY
+    }
+    let mut requested_entropy = false;
+    let mut execution = sys::TC_EC_execution {
+        random: sys::TC_random_source {
+            fill: Some(record_call),
+            context: (&mut requested_entropy as *mut bool).cast(),
+        },
+        random_attempts: 1,
+        work,
+    };
+    let mut generate_step = core::mem::MaybeUninit::<sys::TC_EC_workspace>::uninit();
+    let mut private = [0xa5; 32];
+    let mut public = [0xa5; 65];
+    let output = |bytes: &mut [u8]| sys::TC_buffer {
+        data: bytes.as_mut_ptr(),
+        capacity: bytes.len(),
+    };
+    let result = unsafe {
+        sys::TC_EC_generate_key_pair(
+            sys::TC_EC_curve_TC_EC_P256,
+            output(&mut private),
+            output(&mut public),
+            generate_step.as_mut_ptr(),
+            &mut execution,
+        )
+    };
+    assert_eq!(result, sys::TC_result_TC_RESULT_UNSUPPORTED);
+    assert_eq!(execution.work.remaining, 10_000);
+    assert!(!requested_entropy);
+    assert_eq!(private, [0xa5; 32]);
+    assert_eq!(public, [0xa5; 65]);
+}
+
+#[cfg(all(
+    tc_capability = "p256-ecdsa-rfc6979-sha256",
+    tc_capability = "p384-ecdsa-rfc6979-sha384",
+    not(tc_capability = "p256-ecdsa-rfc6979-sha384"),
+    not(tc_capability = "p384-ecdsa-rfc6979-sha256")
+))]
+#[test]
+fn disabled_rfc6979_pairs() {
+    use tiny_crypto_c_sys as sys;
+
+    for (curve, hash, scalar, digest) in [
+        (
+            sys::TC_EC_curve_TC_EC_P256,
+            sys::TC_hash_algorithm_TC_HASH_SHA384,
+            32,
+            48,
+        ),
+        (
+            sys::TC_EC_curve_TC_EC_P384,
+            sys::TC_hash_algorithm_TC_HASH_SHA256,
+            48,
+            32,
+        ),
+    ] {
+        let input = |bytes: &[u8]| sys::TC_bytes {
+            data: bytes.as_ptr(),
+            length: bytes.len(),
+        };
+        let mut signature = [0xa5; 96];
+        let mut workspace = core::mem::MaybeUninit::<sys::TC_ECDSA_workspace>::uninit();
+        let mut work = sys::TC_work_budget { remaining: 10_000 };
+        let options = sys::TC_ECDSA_sign_options {
+            hash,
+            candidate_attempts: 1,
+        };
+        // The hash must be rejected before key parsing or nonce generation.
+        let result = unsafe {
+            sys::TC_ECDSA_sign_digest(
+                curve,
+                &options,
+                input(&[1; 48][..scalar]),
+                input(&[4; 97][..1 + 2 * scalar]),
+                input(&[0; 48][..digest]),
+                sys::TC_buffer {
+                    data: signature.as_mut_ptr(),
+                    capacity: signature.len(),
+                },
+                workspace.as_mut_ptr(),
+                &mut work,
+            )
+        };
+        assert_eq!(result, sys::TC_result_TC_RESULT_UNSUPPORTED);
+        assert_eq!(work.remaining, 10_000);
+        assert_eq!(signature, [0xa5; 96]);
+    }
+}
+
+#[cfg(tc_capability = "crc16")]
+#[test]
+fn crc16() {
+    use tiny_crypto_rust::checksum::{CrcA, CrcB};
+    let mut a = CrcA::new();
+    let mut b = CrcB::new();
+    for part in [b"1234".as_slice(), b"56789".as_slice()] {
+        a.update(part).unwrap();
+        b.update(part).unwrap();
+    }
+    assert_eq!(a.finalize(), 0xbf05);
+    assert_eq!(b.finalize(), 0x906e);
+}
+
+#[cfg(tc_capability = "crc32")]
+#[test]
+fn crc32() {
+    use tiny_crypto_rust::checksum::{Crc32, DesfireCrc32};
+    let mut crc = Crc32::new();
+    let mut desfire = DesfireCrc32::new();
+    for part in [b"1234".as_slice(), b"56789".as_slice()] {
+        crc.update(part).unwrap();
+        desfire.update(part).unwrap();
+    }
+    assert_eq!(crc.finalize(), 0xcbf4_3926);
+    assert_eq!(desfire.finalize(), 0x340b_c6d9);
+}
+
+macro_rules! aes_vector {
+    ($encrypt:literal, $decrypt:literal, $case:ident, $ty:ident, $key:literal, $ciphertext:literal, $storage:literal) => {
+        #[cfg(any(tc_capability = $encrypt, tc_capability = $decrypt))]
+        #[test]
+        fn $case() {
+            let plaintext = hex::<16>("00112233445566778899aabbccddeeff");
+            let ciphertext = hex::<16>($ciphertext);
+            let key = tiny_crypto_rust::block::$ty::new(&hex($key)).unwrap();
+            assert_eq!(core::mem::size_of_val(&key), $storage);
+            #[cfg(tc_capability = $encrypt)]
+            {
+                let mut block = plaintext;
+                key.encrypt_block(&mut block).unwrap();
+                assert_eq!(block, ciphertext);
+            }
+            #[cfg(tc_capability = $decrypt)]
+            {
+                let mut block = ciphertext;
+                key.decrypt_block(&mut block).unwrap();
+                assert_eq!(block, plaintext);
+            }
+        }
+    };
+}
+
+aes_vector!(
+    "aes128-block-encrypt",
+    "aes128-block-decrypt",
+    aes128,
+    Aes128,
+    "000102030405060708090a0b0c0d0e0f",
+    "69c4e0d86a7b0430d8cdb78070b4c55a",
+    176
+);
+aes_vector!(
+    "aes192-block-encrypt",
+    "aes192-block-decrypt",
+    aes192,
+    Aes192,
+    "000102030405060708090a0b0c0d0e0f1011121314151617",
+    "dda97ca4864cdfe06eaf70a0ec0d7191",
+    208
+);
+aes_vector!(
+    "aes256-block-encrypt",
+    "aes256-block-decrypt",
+    aes256,
+    Aes256,
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "8ea2b7ca516745bfeafc49904b496089",
+    240
+);
+
+macro_rules! hash_vector {
+    ($feature:literal, $case:ident, $ty:ident, $digest:literal) => {
+        #[cfg(tc_capability = $feature)]
+        #[test]
+        fn $case() {
+            use tiny_crypto_rust::hash::$ty;
+            let expected = hex($digest);
+            assert_eq!($ty::digest(b"abc").unwrap(), expected);
+            let mut hash = $ty::new().unwrap();
+            hash.update(b"a").unwrap();
+            hash.update(b"").unwrap();
+            hash.update(b"bc").unwrap();
+            assert_eq!(hash.finalize().unwrap(), expected);
+        }
+    };
+}
+
+hash_vector!("md5", md5, Md5, "900150983cd24fb0d6963f7d28e17f72");
+hash_vector!(
+    "sha1",
+    sha1,
+    Sha1,
+    "a9993e364706816aba3e25717850c26c9cd0d89d"
+);
+hash_vector!(
+    "sha224",
+    sha224,
+    Sha224,
+    "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7"
+);
+hash_vector!(
+    "sha256",
+    sha256,
+    Sha256,
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+);
+hash_vector!("sha384", sha384, Sha384, "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7");
+hash_vector!("sha512", sha512, Sha512, "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");
+
+macro_rules! ec_cases {
+    ($curve:ident, $bytes:literal, $gx:literal, $gy:literal, $x:literal, $y:literal,
+     $r:literal, $s:literal, $derive:literal, $validate:literal, $dh:literal, $verify:literal,
+     $generate:literal) => {
+        #[cfg(any(tc_capability = $derive, tc_capability = $validate, tc_capability = $dh,
+                                          tc_capability = $verify, tc_capability = $generate))]
+        mod $curve {
+            use super::hex;
+            use tiny_crypto_rust::ec::{self, $curve, Operation, WorkBudget};
+
+            #[cfg(any(tc_capability = $derive, tc_capability = $dh, tc_capability = $generate))]
+            fn scalar() -> [u8; $bytes] {
+                let mut scalar = [0; $bytes];
+                scalar[$bytes - 1] = 1;
+                scalar
+            }
+
+            #[cfg(any(tc_capability = $derive, tc_capability = $validate, tc_capability = $dh,
+                                              tc_capability = $generate))]
+            fn generator() -> $curve::PublicKey {
+                $curve::PublicKey::from_sec1(hex(concat!("04", $gx, $gy))).unwrap()
+            }
+
+            #[cfg(tc_capability = $derive)]
+            #[test]
+            fn derive() {
+                let mut work =
+                    WorkBudget::new($curve::work_units(Operation::DerivePublicKey).unwrap());
+                let point = $curve::derive_public_key(
+                    &$curve::PrivateKey::from_bytes(scalar()),
+                    &mut ec::KeyWorkspace::new(),
+                    &mut work,
+                )
+                .unwrap();
+                assert_eq!(point.as_sec1(), generator().as_sec1());
+                assert_eq!(work.remaining(), 0);
+            }
+
+            #[cfg(tc_capability = $validate)]
+            #[test]
+            fn validate() {
+                let mut work =
+                    WorkBudget::new($curve::work_units(Operation::ValidatePublicKey).unwrap());
+                $curve::validate_public_key(&generator(), &mut ec::KeyWorkspace::new(), &mut work)
+                    .unwrap();
+                assert_eq!(work.remaining(), 0);
+            }
+
+            #[cfg(tc_capability = $dh)]
+            #[test]
+            fn agree() {
+                let mut work = WorkBudget::new($curve::work_units(Operation::Agree).unwrap());
+                let secret = $curve::agree(
+                    &$curve::PrivateKey::from_bytes(scalar()),
+                    &generator(),
+                    &mut ec::KeyWorkspace::new(),
+                    &mut work,
+                )
+                .unwrap();
+                assert_eq!(secret.as_bytes(), &hex($gx));
+                assert_eq!(work.remaining(), 0);
+            }
+
+            #[cfg(tc_capability = $verify)]
+            #[test]
+            fn verify() {
+                let mut work =
+                    WorkBudget::new($curve::work_units(Operation::VerifyPrehashed).unwrap());
+                let mut workspace = ec::VerificationWorkspace::new();
+                let point = $curve::PublicKey::from_sec1(hex(concat!("04", $x, $y))).unwrap();
+                let digest =
+                    hex::<32>("af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf");
+                let mut signature = hex(concat!($r, $s));
+                $curve::verify_prehashed(&point, &digest, &signature, &mut workspace, &mut work)
+                    .unwrap();
+                assert_eq!(work.remaining(), 0);
+                assert_eq!(
+                    $curve::verify_prehashed(
+                        &point,
+                        &digest,
+                        &signature,
+                        &mut workspace,
+                        &mut work
+                    ),
+                    Err(tiny_crypto_rust::Error::Limit)
+                );
+                signature[0] ^= 1;
+                let mut work =
+                    WorkBudget::new($curve::work_units(Operation::VerifyPrehashed).unwrap());
+                assert_eq!(
+                    $curve::verify_prehashed(
+                        &point,
+                        &digest,
+                        &signature,
+                        &mut workspace,
+                        &mut work
+                    ),
+                    Err(tiny_crypto_rust::Error::Invalid)
+                );
+            }
+
+            #[cfg(tc_capability = $generate)]
+            #[test]
+            fn generate() {
+                struct FixedEntropy(bool);
+                impl ec::Entropy for FixedEntropy {
+                    fn fill(&mut self, out: &mut [u8]) -> Result<(), ec::EntropyError> {
+                        if self.0 {
+                            return Err(ec::EntropyError);
+                        }
+                        out.copy_from_slice(&scalar());
+                        Ok(())
+                    }
+                }
+                let units = $curve::work_units(Operation::Generate).unwrap();
+                let mut work = WorkBudget::new(units);
+                let mut workspace = ec::KeyWorkspace::new();
+                let (secret, public) =
+                    $curve::generate(&mut FixedEntropy(false), 1, &mut workspace, &mut work)
+                        .unwrap();
+                assert_eq!(secret.as_bytes(), &scalar());
+                assert_eq!(public.as_sec1(), generator().as_sec1());
+                assert_eq!(work.remaining(), 0);
+                let mut work = WorkBudget::new(units);
+                assert!(matches!(
+                    $curve::generate(&mut FixedEntropy(true), 1, &mut workspace, &mut work),
+                    Err(tiny_crypto_rust::Error::Entropy)
+                ));
+                assert_eq!(work.remaining(), 0);
+            }
+        }
+    };
+}
+
+ec_cases!(
+    p192,
+    24,
+    "188da80eb03090f67cbf20eb43a18800f4ff0afd82ff1012",
+    "07192b95ffc8da78631011ed6b24cdd573f977a11e794811",
+    "ac2c77f529f91689fea0ea5efec7f210d8eea0b9e047ed56",
+    "3bc723e57670bd4887ebc732c523063d0a7c957bc97c1c43",
+    "4b0b8ce98a92866a2820e20aa6b75b56382e0f9bfd5ecb55",
+    "ccdb006926ea9565cbadc840829d8c384e06de1f1e381b85",
+    "p192-derive-public-key",
+    "p192-validate-public-key",
+    "p192-ecdh",
+    "p192-ecdsa-verify-prehashed",
+    "p192-keygen"
+);
+
+ec_cases!(
+    p256,
+    32,
+    "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+    "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5",
+    "60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+    "7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+    "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716",
+    "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+    "p256-derive-public-key",
+    "p256-validate-public-key",
+    "p256-ecdh",
+    "p256-ecdsa-verify-prehashed",
+    "p256-keygen"
+);
+
+ec_cases!(p384, 48,
+    "aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7",
+    "3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f",
+    "ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc13",
+    "8015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720",
+    "21b13d1e013c7fa1392d03c5f99af8b30c570c6f98d4ea8e354b63a21d3daa33bde1e888e63355d92fa2b3c36d8fb2cd",
+    "f3aa443fb107745bf4bd77cb3891674632068a10ca67e3d45db2266fa7d1feebefdc63eccd1ac42ec0cb8668a4fa0ab0",
+"p384-derive-public-key", "p384-validate-public-key", "p384-ecdh", "p384-ecdsa-verify-prehashed", "p384-keygen");
+
+// RFC 6979 Appendix A, the "sample" message under each SHA variant.
+macro_rules! deterministic_vector {
+    ($feature:literal, $case:ident, $curve:ident, $sign:ident, $secret:literal,
+     $key:literal, $digest:literal, $expected:literal $(,)?) => {
+        #[cfg(tc_capability = $feature)]
+        #[test]
+        fn $case() {
+            use tiny_crypto_rust::ec::{$curve, Operation, SigningWorkspace, WorkBudget};
+            let key = $curve::PrivateKey::from_bytes(hex($secret));
+            let public = $curve::PublicKey::from_sec1(hex($key)).unwrap();
+            let mut workspace = SigningWorkspace::new();
+            let mut budget =
+                WorkBudget::new($curve::work_units(Operation::SignDeterministic).unwrap());
+            let signature =
+                $curve::$sign(&key, &public, &hex($digest), 1, &mut workspace, &mut budget)
+                    .unwrap();
+            assert_eq!(signature, hex($expected));
+            assert_eq!(budget.remaining(), 0);
+        }
+    };
+}
+deterministic_vector!("p192-ecdsa-rfc6979-sha1", rfc192_sha1, p192, sign_rfc6979_sha1,
+    "6fab034934e4c0fc9ae67f5b5659a9d7d1fefd187ee09fd4",
+    "04ac2c77f529f91689fea0ea5efec7f210d8eea0b9e047ed563bc723e57670bd4887ebc732c523063d0a7c957bc97c1c43",
+    "8151325dcdbae9e0ff95f9f9658432dbedfdb209",
+    "98c6bd12b23eaf5e2a2045132086be3eb8ebd62abf6698ff57a22b07dea9530f8de9471b1dc6624472e8e2844bc25b64",
+ );
+deterministic_vector!("p192-ecdsa-rfc6979-sha224", rfc192_sha224, p192, sign_rfc6979_sha224,
+    "6fab034934e4c0fc9ae67f5b5659a9d7d1fefd187ee09fd4",
+    "04ac2c77f529f91689fea0ea5efec7f210d8eea0b9e047ed563bc723e57670bd4887ebc732c523063d0a7c957bc97c1c43",
+    "9003e374bc726550c2c289447fd0533160f875709386dfa377bfd41c",
+    "a1f00dad97aeec91c95585f36200c65f3c01812aa60378f5e07ec1304c7c6c9debbe980b9692668f81d4de7922a0f97a",
+ );
+deterministic_vector!("p192-ecdsa-rfc6979-sha256", rfc192_sha256, p192, sign_rfc6979_sha256,
+    "6fab034934e4c0fc9ae67f5b5659a9d7d1fefd187ee09fd4",
+    "04ac2c77f529f91689fea0ea5efec7f210d8eea0b9e047ed563bc723e57670bd4887ebc732c523063d0a7c957bc97c1c43",
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+    "4b0b8ce98a92866a2820e20aa6b75b56382e0f9bfd5ecb55ccdb006926ea9565cbadc840829d8c384e06de1f1e381b85",
+ );
+deterministic_vector!("p192-ecdsa-rfc6979-sha384", rfc192_sha384, p192, sign_rfc6979_sha384,
+    "6fab034934e4c0fc9ae67f5b5659a9d7d1fefd187ee09fd4",
+    "04ac2c77f529f91689fea0ea5efec7f210d8eea0b9e047ed563bc723e57670bd4887ebc732c523063d0a7c957bc97c1c43",
+    "9a9083505bc92276aec4be312696ef7bf3bf603f4bbd381196a029f340585312313bca4a9b5b890efee42c77b1ee25fe",
+    "da63bf0b9abcf948fbb1e9167f136145f7a20426dcc287d5c3aa2c960972bd7a2003a57e1c4c77f0578f8ae95e31ec5e",
+ );
+deterministic_vector!("p192-ecdsa-rfc6979-sha512", rfc192_sha512, p192, sign_rfc6979_sha512,
+    "6fab034934e4c0fc9ae67f5b5659a9d7d1fefd187ee09fd4",
+    "04ac2c77f529f91689fea0ea5efec7f210d8eea0b9e047ed563bc723e57670bd4887ebc732c523063d0a7c957bc97c1c43",
+    "39a5e04aaff7455d9850c605364f514c11324ce64016960d23d5dc57d3ffd8f49a739468ab8049bf18eef820cdb1ad6c9015f838556bc7fad4138b23fdf986c7",
+    "4d60c5ab1996bd848343b31c00850205e2ea6922dac2e4b83f6e837448f027a1bf4b34e796e32a811cbb4050908d8f67",
+ );
+deterministic_vector!("p256-ecdsa-rfc6979-sha1", rfc256_sha1, p256, sign_rfc6979_sha1,
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+    "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+    "8151325dcdbae9e0ff95f9f9658432dbedfdb209",
+    "61340c88c3aaebeb4f6d667f672ca9759a6ccaa9fa8811313039ee4a35471d326d7f147dac089441bb2e2fe8f7a3fa264b9c475098fdcf6e00d7c996e1b8b7eb",
+ );
+deterministic_vector!("p256-ecdsa-rfc6979-sha224", rfc256_sha224, p256, sign_rfc6979_sha224,
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+    "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+    "9003e374bc726550c2c289447fd0533160f875709386dfa377bfd41c",
+    "53b2fff5d1752b2c689df257c04c40a587fababb3f6fc2702f1343af7ca9aa3fb9afb64fdc03dc1a131c7d2386d11e349f070aa432a4acc918bea988bf75c74c",
+ );
+deterministic_vector!("p256-ecdsa-rfc6979-sha256", rfc256_sha256, p256, sign_rfc6979_sha256,
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+    "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+    "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+ );
+deterministic_vector!("p256-ecdsa-rfc6979-sha384", rfc256_sha384, p256, sign_rfc6979_sha384,
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+    "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+    "9a9083505bc92276aec4be312696ef7bf3bf603f4bbd381196a029f340585312313bca4a9b5b890efee42c77b1ee25fe",
+    "0eafea039b20e9b42309fb1d89e213057cbf973dc0cfc8f129edddc800ef77194861f0491e6998b9455193e34e7b0d284ddd7149a74b95b9261f13abde940954",
+ );
+deterministic_vector!("p256-ecdsa-rfc6979-sha512", rfc256_sha512, p256, sign_rfc6979_sha512,
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+    "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+    "39a5e04aaff7455d9850c605364f514c11324ce64016960d23d5dc57d3ffd8f49a739468ab8049bf18eef820cdb1ad6c9015f838556bc7fad4138b23fdf986c7",
+    "8496a60b5e9b47c825488827e0495b0e3fa109ec4568fd3f8d1097678eb97f002362ab1adbe2b8adf9cb9edab740ea6049c028114f2460f96554f61fae3302fe",
+ );
+deterministic_vector!("p384-ecdsa-rfc6979-sha1", rfc384_sha1, p384, sign_rfc6979_sha1,
+    "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
+    "04ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc138015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720",
+    "8151325dcdbae9e0ff95f9f9658432dbedfdb209",
+    "ec748d839243d6fbef4fc5c4859a7dffd7f3abddf72014540c16d73309834fa37b9ba002899f6fda3a4a9386790d4eb2a3bcfa947beef4732bf247ac17f71676cb31a847b9ff0cbc9c9ed4c1a5b3facf26f49ca031d4857570ccb5ca4424a443",
+ );
+deterministic_vector!("p384-ecdsa-rfc6979-sha224", rfc384_sha224, p384, sign_rfc6979_sha224,
+    "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
+    "04ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc138015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720",
+    "9003e374bc726550c2c289447fd0533160f875709386dfa377bfd41c",
+    "42356e76b55a6d9b4631c865445dbe54e056d3b3431766d0509244793c3f9366450f76ee3de43f5a125333a6be0601229da0c81787064021e78df658f2fbb0b042bf304665db721f077a4298b095e4834c082c03d83028efbf93a3c23940ca8d",
+ );
+deterministic_vector!("p384-ecdsa-rfc6979-sha256", rfc384_sha256, p384, sign_rfc6979_sha256,
+    "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
+    "04ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc138015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720",
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+    "21b13d1e013c7fa1392d03c5f99af8b30c570c6f98d4ea8e354b63a21d3daa33bde1e888e63355d92fa2b3c36d8fb2cdf3aa443fb107745bf4bd77cb3891674632068a10ca67e3d45db2266fa7d1feebefdc63eccd1ac42ec0cb8668a4fa0ab0",
+ );
+deterministic_vector!("p384-ecdsa-rfc6979-sha384", rfc384_sha384, p384, sign_rfc6979_sha384,
+    "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
+    "04ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc138015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720",
+    "9a9083505bc92276aec4be312696ef7bf3bf603f4bbd381196a029f340585312313bca4a9b5b890efee42c77b1ee25fe",
+    "94edbb92a5ecb8aad4736e56c691916b3f88140666ce9fa73d64c4ea95ad133c81a648152e44acf96e36dd1e80fabe4699ef4aeb15f178cea1fe40db2603138f130e740a19624526203b6351d0a3a94fa329c145786e679e7b82c71a38628ac8",
+ );
+deterministic_vector!("p384-ecdsa-rfc6979-sha512", rfc384_sha512, p384, sign_rfc6979_sha512,
+    "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
+    "04ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc138015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720",
+    "39a5e04aaff7455d9850c605364f514c11324ce64016960d23d5dc57d3ffd8f49a739468ab8049bf18eef820cdb1ad6c9015f838556bc7fad4138b23fdf986c7",
+    "ed0959d5880ab2d869ae7f6c2915c6d60f96507f9cb3e047c0046861da4a799cfe30f35cc900056d7c99cd7882433709512c8cceee3890a84058ce1e22dbc2198f42323ce8aca9135329f03c068e5112dc7cc3ef3446defceb01a45c2667fdd5",
+ );
+
+macro_rules! random_sign_vector {
+    ($feature:literal, $case:ident, $curve:ident, $secret:literal, $key:literal,
+     $digest:literal, $nonce:literal, $expected:literal $(,)?) => {
+        #[cfg(tc_capability = $feature)]
+        #[test]
+        fn $case() {
+            use tiny_crypto_rust::ec::{
+                $curve, Entropy, EntropyError, Operation, SigningWorkspace, WorkBudget,
+            };
+            struct FixedNonce(&'static str);
+            impl Entropy for FixedNonce {
+                fn fill(&mut self, out: &mut [u8]) -> Result<(), EntropyError> {
+                    for (i, byte) in out.iter_mut().enumerate() {
+                        *byte = u8::from_str_radix(&self.0[2 * i..2 * i + 2], 16).unwrap();
+                    }
+                    Ok(())
+                }
+            }
+            let key = $curve::PrivateKey::from_bytes(hex($secret));
+            let public = $curve::PublicKey::from_sec1(hex($key)).unwrap();
+            let mut workspace = SigningWorkspace::new();
+            let mut entropy = FixedNonce($nonce);
+            let mut budget =
+                WorkBudget::new($curve::work_units(Operation::SignWithEntropy).unwrap());
+            let signature = $curve::sign_prehashed(
+                &key,
+                &public,
+                &hex::<32>($digest),
+                &mut entropy,
+                1,
+                &mut workspace,
+                &mut budget,
+            )
+            .unwrap();
+            assert_eq!(signature, hex($expected));
+            assert_eq!(budget.remaining(), 0);
+        }
+    };
+}
+random_sign_vector!("p192-ecdsa-sign-random", p192_sign_random, p192,
+    "6fab034934e4c0fc9ae67f5b5659a9d7d1fefd187ee09fd4",
+    "04ac2c77f529f91689fea0ea5efec7f210d8eea0b9e047ed563bc723e57670bd4887ebc732c523063d0a7c957bc97c1c43",
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+    "32b1b6d7d42a05cb449065727a84804fb1a3e34d8f261496",
+    "4b0b8ce98a92866a2820e20aa6b75b56382e0f9bfd5ecb55ccdb006926ea9565cbadc840829d8c384e06de1f1e381b85",
+);
+random_sign_vector!("p256-ecdsa-sign-random", p256_sign_random, p256,
+    "c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721",
+    "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+    "a6e3c57dd01abe90086538398355dd4c3b17aa873382b0f24d6129493d8aad60",
+    "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+);
+random_sign_vector!("p384-ecdsa-sign-random", p384_sign_random, p384,
+    "6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
+    "04ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc138015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720",
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+    "180ae9f9aec5438a44bc159a1fcb277c7be54fa20e7cf404b490650a8acc414e375572342863c899f9f2edf9747a9b60",
+    "21b13d1e013c7fa1392d03c5f99af8b30c570c6f98d4ea8e354b63a21d3daa33bde1e888e63355d92fa2b3c36d8fb2cdf3aa443fb107745bf4bd77cb3891674632068a10ca67e3d45db2266fa7d1feebefdc63eccd1ac42ec0cb8668a4fa0ab0",
+);
+
+macro_rules! gcm_vector {
+    ($name:ident, $key:ident, $size:literal, $seal:literal, $open:literal, $cipher:literal, $tag:literal) => {
+        #[cfg(any(tc_capability = $seal, tc_capability = $open))]
+        #[test]
+        fn $name() {
+            use tiny_crypto_rust::aead::gcm::{$key, Nonce};
+
+            let key = $key::new([0; $size]);
+            let nonce = Nonce::new(&[0; 12]).unwrap();
+            let ciphertext = hex::<16>($cipher);
+            let tag = hex::<16>($tag);
+
+            #[cfg(tc_capability = $seal)]
+            {
+                use tiny_crypto_rust::aead::gcm::TagLength;
+
+                let mut payload = [0; 16];
+                let digest = key
+                    .seal_in_place(nonce, &[], &mut payload, TagLength::Bytes16)
+                    .unwrap();
+                assert_eq!(payload, ciphertext);
+                assert_eq!(digest.as_bytes(), tag);
+
+                let mut stream = key.sealer(nonce, TagLength::Bytes16).unwrap();
+                let mut payload = [0; 16];
+                let (first, last) = payload.split_at_mut(7);
+                stream.update(first).unwrap();
+                stream.update(last).unwrap();
+                assert_eq!(stream.finalize().unwrap().as_bytes(), tag);
+                assert_eq!(payload, ciphertext);
+
+                let short = key
+                    .seal_into(nonce, &[], &[0; 16], &mut payload, TagLength::Short4)
+                    .unwrap();
+                assert_eq!(short.as_bytes(), &tag[..4]);
+                assert_eq!(payload, ciphertext);
+            }
+
+            #[cfg(tc_capability = $open)]
+            {
+                use tiny_crypto_rust::{aead::gcm::Tag, Error};
+
+                let mut payload = ciphertext;
+                key.open_in_place(nonce, &[], &mut payload, &Tag::from_bytes(&tag).unwrap())
+                    .unwrap();
+                assert_eq!(payload, [0; 16]);
+
+                let short = Tag::from_bytes(&tag[..4]).unwrap();
+                key.open_into(nonce, &[], &ciphertext, &mut payload, &short)
+                    .unwrap();
+                assert_eq!(payload, [0; 16]);
+
+                let mut short_output = [0xa5; 15];
+                assert_eq!(
+                    key.open_into(nonce, &[], &ciphertext, &mut short_output, &short),
+                    Err(Error::Limit)
+                );
+                assert_eq!(short_output, [0xa5; 15]);
+
+                let mut bad = tag;
+                bad[0] ^= 1;
+                let mut payload = ciphertext;
+                assert_eq!(
+                    key.open_in_place(nonce, &[], &mut payload, &Tag::from_bytes(&bad).unwrap()),
+                    Err(Error::Invalid)
+                );
+                assert_eq!(payload, [0; 16]);
+            }
+        }
+    };
+}
+
+gcm_vector!(
+    aes128_gcm,
+    Aes128,
+    16,
+    "aes128-gcm-seal",
+    "aes128-gcm-open",
+    "0388dace60b6a392f328c2b971b2fe78",
+    "ab6e47d42cec13bdf53a67b21257bddf"
+);
+gcm_vector!(
+    aes192_gcm,
+    Aes192,
+    24,
+    "aes192-gcm-seal",
+    "aes192-gcm-open",
+    "98e7247c07f0fe411c267e4384b0f600",
+    "2ff58d80033927ab8ef4d4587514f0fb"
+);
+gcm_vector!(
+    aes256_gcm,
+    Aes256,
+    32,
+    "aes256-gcm-seal",
+    "aes256-gcm-open",
+    "cea7403d4d606b6e074ec5d3baf39d18",
+    "d0d1c8a799996bf0265b98b5d48ab919"
+);
+
+#[cfg(all(
+    tc_capability = "aes128-gcm-seal",
+    tc_capability = "aes256-gcm-open",
+    not(tc_capability = "aes256-gcm-seal"),
+    not(tc_capability = "aes128-gcm-open")
+))]
+#[test]
+fn disabled_gcm_widths() {
+    use tiny_crypto_c_sys as sys;
+
+    let input = |bytes: &[u8]| sys::TC_bytes {
+        data: bytes.as_ptr(),
+        length: bytes.len(),
+    };
+    let output = |bytes: &mut [u8]| sys::TC_buffer {
+        data: bytes.as_mut_ptr(),
+        capacity: bytes.len(),
+    };
+    let nonce = [0; 12];
+    let message = [0; 16];
+    let mut payload = [0xa5; 16];
+    let mut tag = [0xa5; 16];
+    // Buffers are disjoint and correctly sized. Only the key width is disabled.
+    let result = unsafe {
+        sys::TC_AES_GCM_encrypt(
+            input(&[0; 32]),
+            input(&nonce),
+            input(&[]),
+            input(&message),
+            output(&mut payload),
+            output(&mut tag),
+        )
+    };
+    assert_eq!(result, sys::TC_result_TC_RESULT_ERROR);
+    let result = unsafe {
+        sys::TC_AES_GCM_decrypt(
+            input(&[0; 16]),
+            input(&nonce),
+            input(&[]),
+            input(&message),
+            input(&tag),
+            output(&mut payload),
+        )
+    };
+    assert_eq!(result, sys::TC_result_TC_RESULT_ERROR);
+    assert_eq!(payload, [0xa5; 16]);
+    assert_eq!(tag, [0xa5; 16]);
+}
+
+// RFC 3394 section 4 and the first NIST KWP-AE vector for each key width.
+macro_rules! keywrap_vectors {
+    ($name:ident, $key:ident, $len:literal, $wrap:literal, $unwrap:literal, $wrap_padded:literal, $unwrap_padded:literal, $expected:literal, $padded_key:literal, $padded_plain:literal, $padded_expected:literal) => {
+        #[cfg(any(tc_capability = $wrap, tc_capability = $unwrap, tc_capability = $wrap_padded, tc_capability = $unwrap_padded))]
+        mod $name {
+            use super::hex;
+            use tiny_crypto_rust::{keywrap::$key, Error};
+
+            #[cfg(tc_capability = $wrap)]
+            #[test]
+            fn wrap() {
+                let key = $key::new(core::array::from_fn::<_, $len, _>(|i| i as u8));
+                let plain = hex::<16>("00112233445566778899aabbccddeeff");
+                let expected = hex::<24>($expected);
+                let mut output = [0xa5; 32];
+                assert_eq!(key.wrap_into(&plain, &mut output).unwrap(), expected);
+                assert_eq!(output[24..], [0xa5; 8]);
+                output[..plain.len()].copy_from_slice(&plain);
+                assert_eq!(key.wrap_in_place(&mut output, plain.len()).unwrap(), expected);
+                let before = output;
+                assert_eq!(key.wrap_into(&plain, &mut output[..23]), Err(Error::Limit));
+                assert_eq!(key.wrap_into(&plain[..15], &mut output), Err(Error::Argument));
+                assert_eq!(output, before);
+            }
+
+            #[cfg(tc_capability = $unwrap)]
+            #[test]
+            fn unwrap() {
+                let key = $key::new(core::array::from_fn::<_, $len, _>(|i| i as u8));
+                let plain = hex::<16>("00112233445566778899aabbccddeeff");
+                let mut wrapped = hex::<24>($expected);
+                let mut output = [0xa5; 24];
+                assert_eq!(key.unwrap_into(&wrapped, &mut output).unwrap(), plain);
+                assert_eq!(output[16..], [0xa5; 8]);
+                assert_eq!(key.unwrap_in_place(&mut wrapped).unwrap(), plain);
+                wrapped = hex::<24>($expected);
+                wrapped[0] ^= 1;
+                assert_eq!(key.unwrap_into(&wrapped, &mut output), Err(Error::Invalid));
+                assert_eq!(output[..16], [0; 16]);
+                assert_eq!(output[16..], [0xa5; 8]);
+            }
+
+            #[cfg(tc_capability = $wrap_padded)]
+            #[test]
+            fn wrap_padded() {
+                let key = $key::new(hex($padded_key));
+                let mut output = [0xa5; 24];
+                let expected = hex::<16>($padded_expected);
+                assert_eq!(key.wrap_padded_into(&[$padded_plain], &mut output).unwrap(), expected);
+                assert_eq!(output[16..], [0xa5; 8]);
+                output[0] = $padded_plain;
+                assert_eq!(key.wrap_padded_in_place(&mut output, 1).unwrap(), expected);
+                assert_eq!(key.wrap_padded_in_place(&mut output, 25), Err(Error::Argument));
+            }
+
+            #[cfg(tc_capability = $unwrap_padded)]
+            #[test]
+            fn unwrap_padded() {
+                let key = $key::new(hex($padded_key));
+                let mut wrapped = hex::<16>($padded_expected);
+                let mut output = [0xa5; 16];
+                assert_eq!(key.unwrap_padded_into(&wrapped, &mut output).unwrap(), [$padded_plain]);
+                assert_eq!(output[1..8], [0; 7]);
+                assert_eq!(output[8..], [0xa5; 8]);
+                assert_eq!(key.unwrap_padded_in_place(&mut wrapped).unwrap(), [$padded_plain]);
+                wrapped = hex::<16>($padded_expected);
+                wrapped[0] ^= 1;
+                assert_eq!(key.unwrap_padded_in_place(&mut wrapped), Err(Error::Invalid));
+                assert_eq!(wrapped[..8], [0; 8]);
+            }
+        }
+    };
+}
+
+keywrap_vectors!(
+    keywrap128,
+    Aes128,
+    16,
+    "aes128-kw-wrap",
+    "aes128-kw-unwrap",
+    "aes128-kwp-wrap",
+    "aes128-kwp-unwrap",
+    "1fa68b0a8112b447aef34bd8fb5a7b829d3e862371d2cfe5",
+    "6decf10a1caf8e3b80c7a4be8c9c84e8",
+    0x49,
+    "01a7d657fc4a5b216f261cca4d052c2b"
+);
+keywrap_vectors!(
+    keywrap192,
+    Aes192,
+    24,
+    "aes192-kw-wrap",
+    "aes192-kw-unwrap",
+    "aes192-kwp-wrap",
+    "aes192-kwp-unwrap",
+    "96778b25ae6ca435f92b5b97c050aed2468ab8a17ad84e5d",
+    "9ca11078baebc1597a68ce2fe3fc79a201626575252b8860",
+    0x76,
+    "866bc0ae30e290bb20a0dab31a6e7165"
+);
+keywrap_vectors!(
+    keywrap256,
+    Aes256,
+    32,
+    "aes256-kw-wrap",
+    "aes256-kw-unwrap",
+    "aes256-kwp-wrap",
+    "aes256-kwp-unwrap",
+    "64e8c3f9ce0f5ba263e9777905818a2a93c8191e7d6e8ae7",
+    "95da2700ca6fd9a52554ee2a8df1386f5b94a1a60ed8a4aef60a8d61ab5f225a",
+    0xd1,
+    "06ba7ae6f3248cfdcf267507fa001bc4"
+);
+
+#[cfg(all(
+    tc_capability = "aes128-kw-wrap",
+    tc_capability = "aes256-kwp-unwrap",
+    not(tc_capability = "aes256-kw-wrap"),
+    not(tc_capability = "aes128-kwp-unwrap")
+))]
+#[test]
+fn disabled_keywrap_widths() {
+    use tiny_crypto_c_sys as sys;
+
+    let input = |bytes: &[u8]| sys::TC_bytes {
+        data: bytes.as_ptr(),
+        length: bytes.len(),
+    };
+    let output = |bytes: &mut [u8]| sys::TC_buffer {
+        data: bytes.as_mut_ptr(),
+        capacity: bytes.len(),
+    };
+    let mut buffer = [0xa5; 24];
+    let mut recovered_length = usize::MAX;
+    // Input and output are independent, correctly sized ranges. The disabled
+    // key widths must be rejected before either output is touched.
+    let wrap =
+        unsafe { sys::TC_AES_KW_wrap(input(&[0; 32]), input(&[0; 16]), output(&mut buffer)) };
+    let unwrap = unsafe {
+        sys::TC_AES_KWP_unwrap(
+            input(&[0; 16]),
+            input(&[0; 16]),
+            output(&mut buffer),
+            &mut recovered_length,
+        )
+    };
+    assert_eq!(wrap, sys::TC_result_TC_RESULT_ERROR);
+    assert_eq!(unwrap, sys::TC_result_TC_RESULT_ERROR);
+    assert_eq!(buffer, [0xa5; 24]);
+    assert_eq!(recovered_length, usize::MAX);
+}
+
+// SP 800-38B AES-CMAC known answers for an empty and a 40-byte message.
+macro_rules! cmac_vector {
+    ($name:ident, $key:ident, $generate:literal, $verify:literal, $key_hex:literal, $empty_tag:literal, $tag:literal) => {
+        #[cfg(any(tc_capability = $generate, tc_capability = $verify))]
+        #[test]
+        fn $name() {
+            use tiny_crypto_rust::{mac::cmac::$key, Error};
+
+            let key = $key::new(hex($key_hex));
+            let message = hex::<40>(
+                "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411",
+            );
+            let tag = hex::<16>($tag);
+            let empty_tag = hex::<16>($empty_tag);
+
+            #[cfg(tc_capability = $generate)]
+            {
+                assert_eq!(key.authenticate(&[]).unwrap(), empty_tag);
+                assert_eq!(key.authenticate(&message).unwrap(), tag);
+                let mut short_tag = [0xa5; 4];
+                assert_eq!(
+                    key.authenticate_into(&message, &mut short_tag),
+                    Err(Error::Argument)
+                );
+                assert_eq!(short_tag, [0xa5; 4]);
+                key.authenticate_short_into(&message, &mut short_tag)
+                    .unwrap();
+                assert_eq!(short_tag, tag[..4]);
+
+                let mut stream = key.authenticator().unwrap();
+                stream.set_chaining_value(&[0; 16]).unwrap();
+                stream.update(&message[..7]).unwrap();
+                assert!(stream.set_chaining_value(&[0; 16]).is_err());
+                stream.update(&message[7..]).unwrap();
+                assert_eq!(stream.finalize().unwrap(), tag);
+            }
+
+            #[cfg(tc_capability = $verify)]
+            {
+                assert_eq!(key.verify(&[], &empty_tag), Ok(()));
+                assert_eq!(key.verify(&message, &tag), Ok(()));
+                assert_eq!(key.verify_short(&message, &tag[..4]), Ok(()));
+                assert_eq!(key.verify(&message, &tag[..4]), Err(Error::Argument));
+                let mut altered = tag;
+                altered[0] ^= 1;
+                assert_eq!(key.verify(&message, &altered), Err(Error::Invalid));
+                assert_eq!(
+                    key.verify_short(&message, &altered[..4]),
+                    Err(Error::Invalid)
+                );
+            }
+        }
+    };
+}
+
+cmac_vector!(
+    aes128_cmac,
+    Aes128,
+    "aes128-cmac-generate",
+    "aes128-cmac-verify",
+    "2b7e151628aed2a6abf7158809cf4f3c",
+    "bb1d6929e95937287fa37d129b756746",
+    "dfa66747de9ae63030ca32611497c827"
+);
+cmac_vector!(
+    aes192_cmac,
+    Aes192,
+    "aes192-cmac-generate",
+    "aes192-cmac-verify",
+    "8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b",
+    "d17ddf46adaacde531cac483de7a9367",
+    "8a1de5be2eb31aad089a82e6ee908b0e"
+);
+cmac_vector!(
+    aes256_cmac,
+    Aes256,
+    "aes256-cmac-generate",
+    "aes256-cmac-verify",
+    "603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4",
+    "028962f61b7bf89efc6b551f4667d983",
+    "aaf3d8f1de5640c232f5b169b9c911e6"
+);
+
+#[cfg(all(
+    tc_capability = "aes128-cmac-generate",
+    tc_capability = "aes256-cmac-verify",
+    not(tc_capability = "aes256-cmac-generate"),
+    not(tc_capability = "aes128-cmac-verify")
+))]
+#[test]
+fn disabled_cmac_widths() {
+    use tiny_crypto_c_sys as sys;
+
+    let span = |slice: &[u8]| sys::TC_bytes {
+        data: slice.as_ptr(),
+        length: slice.len(),
+    };
+    let mut tag = [0xa5; 16];
+    let result = unsafe {
+        sys::TC_AES_CMAC(
+            span(&[0; 32]),
+            span(&[]),
+            sys::TC_buffer {
+                data: tag.as_mut_ptr(),
+                capacity: tag.len(),
+            },
+        )
+    };
+    assert_eq!(result, sys::TC_result_TC_RESULT_ERROR);
+    assert_eq!(tag, [0xa5; 16]);
+    let result = unsafe { sys::TC_AES_CMAC_verify(span(&[0; 16]), span(&[]), span(&tag)) };
+    assert_eq!(result, sys::TC_result_TC_RESULT_ERROR);
+}
+
+// The first two blocks from SP 800-38A Appendix F.2, F.4 and F.5.
+macro_rules! iv_mode_vectors {
+    ($test:ident, $key_type:ident, $storage:literal,
+     $encrypt:literal, $decrypt:literal, $ctr:literal, $ofb:literal,
+     $key:literal, $cbc_result:literal, $ctr_result:literal, $ofb_result:literal) => {
+        #[cfg(any(tc_capability = $encrypt, tc_capability = $decrypt, tc_capability = $ctr, tc_capability = $ofb))]
+        #[test]
+        fn $test() {
+            use tiny_crypto_rust::modes::$key_type;
+
+            let key = $key_type::new(&hex($key)).unwrap();
+            assert_eq!(core::mem::size_of_val(&key), $storage);
+            let plaintext = hex::<32>("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51");
+            #[cfg(any(tc_capability = $encrypt, tc_capability = $decrypt, tc_capability = $ofb))]
+            let iv = hex("000102030405060708090a0b0c0d0e0f");
+
+            #[cfg(tc_capability = $encrypt)]
+            {
+                let mut blocks = plaintext;
+                let mut message = key.cbc_encryptor(iv);
+                assert_eq!(
+                    message.encrypt_in_place(&mut blocks[..7]),
+                    Err(tiny_crypto_rust::Error::Argument)
+                );
+                assert_eq!(blocks, plaintext);
+                message.encrypt_in_place(&mut blocks[..16]).unwrap();
+                message.encrypt_in_place(&mut blocks[16..]).unwrap();
+                assert_eq!(blocks, hex::<32>($cbc_result));
+            }
+
+            #[cfg(tc_capability = $decrypt)]
+            {
+                let mut blocks = hex::<32>($cbc_result);
+                let mut message = key.cbc_decryptor(iv);
+                message.decrypt_in_place(&mut blocks[..16]).unwrap();
+                message.decrypt_in_place(&mut blocks[16..]).unwrap();
+                assert_eq!(blocks, plaintext);
+            }
+
+            #[cfg(tc_capability = $ctr)]
+            {
+                use tiny_crypto_rust::Error;
+
+                let first = hex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff");
+                let mut payload = plaintext;
+                let mut stream = key.ctr(first);
+                stream.apply_keystream(&mut payload[..9]).unwrap();
+                stream.apply_keystream(&mut payload[9..]).unwrap();
+                assert_eq!(payload, hex::<32>($ctr_result));
+
+                let mut last = key.ctr([u8::MAX; 16]);
+                let mut output = [0xa5; 17];
+                assert_eq!(last.apply_keystream(&mut output), Err(Error::Limit));
+                assert_eq!(output, [0xa5; 17]);
+                last.apply_keystream(&mut output[..9]).unwrap();
+                last.apply_keystream(&mut output[9..16]).unwrap();
+                assert_eq!(last.apply_keystream(&mut output[16..]), Err(Error::Limit));
+                assert_eq!(output[16], 0xa5);
+            }
+
+            #[cfg(tc_capability = $ofb)]
+            {
+                let mut payload = plaintext;
+                let mut stream = key.ofb(iv);
+                stream.apply_keystream(&mut payload[..9]).unwrap();
+                stream.apply_keystream(&mut payload[9..19]).unwrap();
+                stream.apply_keystream(&mut payload[19..]).unwrap();
+                assert_eq!(payload, hex::<32>($ofb_result));
+            }
+        }
+    };
+}
+
+iv_mode_vectors!(
+    aes128_iv_modes,
+    Aes128,
+    176,
+    "aes128-cbc-encrypt",
+    "aes128-cbc-decrypt",
+    "aes128-ctr",
+    "aes128-ofb",
+    "2b7e151628aed2a6abf7158809cf4f3c",
+    "7649abac8119b246cee98e9b12e9197d5086cb9b507219ee95db113a917678b2",
+    "874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff",
+    "3b3fd92eb72dad20333449f8e83cfb4a7789508d16918f03f53c52dac54ed825"
+);
+iv_mode_vectors!(
+    aes192_iv_modes,
+    Aes192,
+    208,
+    "aes192-cbc-encrypt",
+    "aes192-cbc-decrypt",
+    "aes192-ctr",
+    "aes192-ofb",
+    "8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b",
+    "4f021db243bc633d7178183a9fa071e8b4d9ada9ad7dedf4e5e738763f69145a",
+    "1abc932417521ca24f2b0459fe7e6e0b090339ec0aa6faefd5ccc2c6f4ce8e94",
+    "cdc80d6fddf18cab34c25909c99a4174fcc28b8d4c63837c09e81700c1100401"
+);
+iv_mode_vectors!(
+    aes256_iv_modes,
+    Aes256,
+    240,
+    "aes256-cbc-encrypt",
+    "aes256-cbc-decrypt",
+    "aes256-ctr",
+    "aes256-ofb",
+    "603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4",
+    "f58c4c04d6e5f1ba779eabfb5f7bfbd69cfc4e967edb808d679f777bc6702c7d",
+    "601ec313775789a5b7a7f504bbf3d228f443e3ca4d62b59aca84e990cacaf5c5",
+    "dc7e84bfda79164b7ecd8486985d38604febdc6740d20b3ac88f6ad82a4fb08d"
+);
+
+#[cfg(all(
+    tc_capability = "aes128-cbc-encrypt",
+    tc_capability = "aes192-ctr",
+    tc_capability = "aes256-cbc-decrypt",
+    tc_capability = "aes256-ofb",
+    not(tc_capability = "aes256-cbc-encrypt"),
+    not(tc_capability = "aes128-cbc-decrypt"),
+    not(tc_capability = "aes128-ctr"),
+    not(tc_capability = "aes192-ofb")
+))]
+#[test]
+fn disabled_iv_mode_widths() {
+    use tiny_crypto_c_sys as sys;
+    let span = |data: &[u8]| sys::TC_bytes {
+        data: data.as_ptr(),
+        length: data.len(),
+    };
+    let buf = |data: &mut [u8]| sys::TC_buffer {
+        data: data.as_mut_ptr(),
+        capacity: data.len(),
+    };
+
+    let mut aes128 = [0; 176];
+    let mut aes192 = [0; 208];
+    let mut aes256 = [0; 240];
+    // Each schedule is expanded from a valid selected key width.
+    unsafe {
+        for (schedule, key) in [
+            (&mut aes128[..], &[0; 16][..]),
+            (&mut aes192[..], &[0; 24][..]),
+            (&mut aes256[..], &[0; 32][..]),
+        ] {
+            assert_eq!(
+                sys::tc_aes_binding_key_init(buf(schedule), span(key)),
+                sys::TC_result_TC_RESULT_OK
+            );
+        }
+    }
+
+    let mut cbc = sys::tc_aes_cbc_stream {
+        iv: [1; 16],
+        active: 1,
+    };
+    let mut ctr = sys::tc_aes_ctr_stream {
+        counter: [2; 16],
+        keystream: [0; 16],
+        used: 16,
+        exhausted: 0,
+    };
+    let mut ofb = sys::tc_aes_ofb_stream {
+        feedback: [3; 16],
+        used: 16,
+    };
+    let mut payload = [0xa5; 16];
+    // All spans and states are valid and disjoint. Only the pairings are disabled.
+    for result in unsafe {
+        [
+            sys::tc_aes_iv_cbc_encrypt(span(&aes256), &mut cbc, buf(&mut payload)),
+            sys::tc_aes_iv_cbc_decrypt(span(&aes128), &mut cbc, buf(&mut payload)),
+            sys::tc_aes_iv_ctr_apply(span(&aes128), &mut ctr, buf(&mut payload)),
+            sys::tc_aes_iv_ofb_apply(span(&aes192), &mut ofb, buf(&mut payload)),
+        ]
+    } {
+        assert_eq!(result, sys::TC_result_TC_RESULT_UNSUPPORTED);
+    }
+    assert_eq!(payload, [0xa5; 16]);
+    assert_eq!(cbc.iv, [1; 16]);
+    assert_eq!(ctr.counter, [2; 16]);
+    assert_eq!(ctr.keystream, [0; 16]);
+    assert_eq!(ctr.used, 16);
+    assert_eq!(ofb.feedback, [3; 16]);
+    assert_eq!(ofb.used, 16);
+}
+
+#[cfg(all(
+    tc_capability = "aes128-block-encrypt",
+    tc_capability = "aes256-block-decrypt",
+    not(tc_capability = "aes256-block-encrypt"),
+    not(tc_capability = "aes128-block-decrypt")
+))]
+#[test]
+fn disabled_block_widths() {
+    use tiny_crypto_c_sys as sys;
+    let span = |data: &[u8]| sys::TC_bytes {
+        data: data.as_ptr(),
+        length: data.len(),
+    };
+    let buf = |data: &mut [u8]| sys::TC_buffer {
+        data: data.as_mut_ptr(),
+        capacity: data.len(),
+    };
+    let mut aes128 = [0; 176];
+    let mut aes256 = [0; 240];
+    let mut block = [0xa5; 16];
+    // Both widths can be scheduled, but each block direction accepts only
+    // the width selected for that direction.
+    unsafe {
+        assert_eq!(
+            sys::tc_aes_binding_key_init(buf(&mut aes128), span(&[0; 16])),
+            sys::TC_result_TC_RESULT_OK
+        );
+        assert_eq!(
+            sys::tc_aes_binding_key_init(buf(&mut aes256), span(&[0; 32])),
+            sys::TC_result_TC_RESULT_OK
+        );
+        assert_eq!(
+            sys::tc_aes_binding_encrypt_block(span(&aes256), buf(&mut block)),
+            sys::TC_result_TC_RESULT_UNSUPPORTED
+        );
+        assert_eq!(
+            sys::tc_aes_binding_decrypt_block(span(&aes128), buf(&mut block)),
+            sys::TC_result_TC_RESULT_UNSUPPORTED
+        );
+    }
+    assert_eq!(block, [0xa5; 16]);
+}
+
+#[cfg(all(tc_capability = "aes128-block-encrypt", tc_capability = "aes128-ctr"))]
+#[test]
+fn aes128_shared_schedule() {
+    let key = tiny_crypto_rust::block::Aes128::new(&[0; 16]).unwrap();
+    let mode_key: &tiny_crypto_rust::modes::Aes128 = &key;
+    let mut block = [0; 16];
+    let mut stream = [0; 16];
+    key.encrypt_block(&mut block).unwrap();
+    mode_key.ctr([0; 16]).apply_keystream(&mut stream).unwrap();
+    assert_eq!(block, stream);
+    assert_eq!(core::mem::size_of_val(&key), 176);
+}
+
+macro_rules! ccm_vector {
+    ($test:ident, $key_type:ident, $seal:literal, $open:literal,
+     $key:literal, $nonce:literal, $aad:literal, $plain:literal, $cipher:literal, $tag:literal) => {
+        #[cfg(any(tc_capability = $seal, tc_capability = $open))]
+        #[test]
+        fn $test() {
+            use tiny_crypto_rust::{
+                aead::ccm::{$key_type, Nonce, TagLength},
+                Error,
+            };
+
+            let key = $key_type::new(hex($key));
+            let nonce_bytes = hex::<{ $nonce.len() / 2 }>($nonce);
+            let nonce = Nonce::new(&nonce_bytes).unwrap();
+            let aad = hex::<{ $aad.len() / 2 }>($aad);
+            let plain = hex::<17>($plain);
+            let ciphertext = hex::<17>($cipher);
+            let tag = hex::<{ $tag.len() / 2 }>($tag);
+            assert_eq!(TagLength::try_from(5), Err(Error::Argument));
+
+            #[cfg(tc_capability = $seal)]
+            {
+                let length = TagLength::try_from(tag.len()).unwrap();
+                let mut payload = plain;
+                assert_eq!(
+                    key.seal_in_place(nonce, &aad, &mut payload, length)
+                        .unwrap()
+                        .as_bytes(),
+                    tag
+                );
+                assert_eq!(payload, ciphertext);
+                let mut oversized = [0xa5; 18];
+                assert_eq!(
+                    key.seal_into(nonce, &aad, &plain, &mut oversized, length)
+                        .unwrap()
+                        .as_bytes(),
+                    tag
+                );
+                assert_eq!(oversized[..17], ciphertext);
+                assert_eq!(oversized[17], 0xa5);
+            }
+
+            #[cfg(tc_capability = $open)]
+            {
+                use tiny_crypto_rust::aead::ccm::Tag;
+
+                let mut payload = ciphertext;
+                let valid_tag = Tag::from_bytes(&tag).unwrap();
+                key.open_in_place(nonce, &aad, &mut payload, &valid_tag)
+                    .unwrap();
+                assert_eq!(payload, plain);
+
+                let mut short = [0xa5; 16];
+                assert_eq!(
+                    key.open_into(nonce, &aad, &ciphertext, &mut short, &valid_tag),
+                    Err(Error::Limit)
+                );
+                assert_eq!(short, [0xa5; 16]);
+
+                let mut altered = tag;
+                altered[0] ^= 1;
+                let bad_tag = Tag::from_bytes(&altered).unwrap();
+                let mut oversized = [0xa5; 18];
+                assert_eq!(
+                    key.open_into(nonce, &aad, &ciphertext, &mut oversized, &bad_tag),
+                    Err(Error::Invalid)
+                );
+                assert_eq!(oversized[..17], [0; 17]);
+                assert_eq!(oversized[17], 0xa5);
+            }
+        }
+    };
+}
+
+// Wycheproof AES-CCM case 270.
+ccm_vector!(
+    aes128_ccm_full_tag,
+    Aes128,
+    "aes128-ccm-seal",
+    "aes128-ccm-open",
+    "30829416d80d4b6dd91a16c4694c5acd",
+    "8bc7ecd5bde196b72319de6b77",
+    "970fe65b7789a555",
+    "4a3122f801d6638228fa0e30af3f36627a",
+    "5125ed68afbd34bc00c73171ada31ee84a",
+    "1da320c8bab525e375f37a3bba3e0eb9"
+);
+// Wycheproof AES-CCM case 348.
+ccm_vector!(
+    aes128_ccm_short_tag,
+    Aes128,
+    "aes128-ccm-seal",
+    "aes128-ccm-open",
+    "c01b915d2d2112288ed04d2cdd389bd7",
+    "98aced4674faebe3fd4881cc",
+    "2090bd5934b20e26c704af9f85c9c410",
+    "63dab2e2a22a63a7e5504667634555934d",
+    "13efaba63913e7a9d8a4fd89e349c4a0a0",
+    "6553c647"
+);
+// Wycheproof AES-CCM case 306.
+ccm_vector!(
+    aes192_ccm_full_tag,
+    Aes192,
+    "aes192-ccm-seal",
+    "aes192-ccm-open",
+    "b1bbeae5fba30441e12b1ad2f74e272bc205221fe34a3495",
+    "996cf4b0eded6af66ceffbe8b7",
+    "b3c337b658596f4c",
+    "39113900d287d90c5401d219aa5282b91e",
+    "d1928ce85877f1d1fd5696e56bb50591e7",
+    "7b8527e98192d7111dafff551782f701"
+);
+// Wycheproof AES-CCM case 396.
+ccm_vector!(
+    aes192_ccm_short_tag,
+    Aes192,
+    "aes192-ccm-seal",
+    "aes192-ccm-open",
+    "1240f2455c1ef9a7e76fe93f6179d9bd6a249b66ba26bb0a",
+    "c4f3a072f20fc22a9feb74c8",
+    "41da67ad5737cd4d601b378d312f8740",
+    "b4f3a029076a1bce99e8365b1b12705f17",
+    "aad2fac798f0f43c7030aaa3aee1fa508f",
+    "09733697"
+);
+// Wycheproof AES-CCM case 342.
+ccm_vector!(
+    aes256_ccm_full_tag,
+    Aes256,
+    "aes256-ccm-seal",
+    "aes256-ccm-open",
+    "004c6ca04078bdfd557f915025a8ec93b5368b86caf3d657432a5e1d1cef9917",
+    "999d95edb925e7744e32874009",
+    "082c1433bb64e110",
+    "0552fcb52c498d91b89897ae6f640e1f5a",
+    "5b4708b72b68466639e4b5f3d3da1d1e84",
+    "f7f0c0e0c01bf772cbd90cb98093dfb8"
+);
+// Wycheproof AES-CCM case 444.
+ccm_vector!(
+    aes256_ccm_short_tag,
+    Aes256,
+    "aes256-ccm-seal",
+    "aes256-ccm-open",
+    "e261314c540aef81145ac223ffc7bde01165679357e786cd2f8815e23f1d69df",
+    "fd69f4b939e3bb09006f2d2b",
+    "ae205a7acc945716f752f09542b78c5a",
+    "90648b56d35bf1ca990ea25950354ff1a3",
+    "666de414b3389081d07028d5a6a3f85d5b",
+    "495a498b"
+);
+
+#[cfg(tc_capability = "aes128-ccm-seal")]
+#[test]
+fn ccm_nonce_payload_limit() {
+    use tiny_crypto_rust::{
+        aead::ccm::{Aes128, Nonce, TagLength},
+        Error,
+    };
+
+    assert!(Nonce::new(&[0; 6]).is_err());
+    assert!(Nonce::new(&[0; 14]).is_err());
+    assert_eq!(
+        Nonce::new(&[0; 7]).unwrap().maximum_payload_bytes(),
+        u64::MAX
+    );
+    let nonce = Nonce::new(&[0; 13]).unwrap();
+    assert_eq!(nonce.maximum_payload_bytes(), 65535);
+    let mut payload = [0xa5; 65536];
+    assert_eq!(
+        Aes128::new([0; 16]).seal_in_place(nonce, &[], &mut payload, TagLength::Bytes16),
+        Err(Error::Limit)
+    );
+    assert!(payload.iter().all(|&byte| byte == 0xa5));
+}
+
+#[cfg(all(
+    tc_capability = "aes128-ccm-seal",
+    tc_capability = "aes256-ccm-open",
+    not(tc_capability = "aes256-ccm-seal"),
+    not(tc_capability = "aes128-ccm-open")
+))]
+#[test]
+fn disabled_ccm_widths() {
+    use tiny_crypto_c_sys as sys;
+
+    let input = |bytes: &[u8]| sys::TC_bytes {
+        data: bytes.as_ptr(),
+        length: bytes.len(),
+    };
+    let output = |bytes: &mut [u8]| sys::TC_buffer {
+        data: bytes.as_mut_ptr(),
+        capacity: bytes.len(),
+    };
+    let nonce = [0; 13];
+    let message = [0; 16];
+    let mut payload = [0xa5; 16];
+    let mut tag = [0xa5; 16];
+    // All buffers and lengths are valid. These width and direction pairs
+    // must be rejected before changing the payload or tag.
+    unsafe {
+        assert_eq!(
+            sys::TC_AES_CCM_encrypt(
+                input(&[0; 32]),
+                input(&nonce),
+                input(&[]),
+                input(&message),
+                output(&mut payload),
+                output(&mut tag),
+            ),
+            sys::TC_result_TC_RESULT_ERROR
+        );
+        assert_eq!(
+            sys::TC_AES_CCM_decrypt(
+                input(&[0; 16]),
+                input(&nonce),
+                input(&[]),
+                input(&message),
+                input(&tag),
+                output(&mut payload),
+            ),
+            sys::TC_result_TC_RESULT_ERROR
+        );
+    }
+    assert_eq!(payload, [0xa5; 16]);
+    assert_eq!(tag, [0xa5; 16]);
+}
+
+macro_rules! eax_vector {
+    ($test:ident, $key_type:ident, $seal:literal, $open:literal,
+     $key:literal, $nonce:literal, $aad:literal, $plain:literal, $cipher:literal, $tag:literal $(,)?) => {
+        #[cfg(any(tc_capability = $seal, tc_capability = $open))]
+        #[test]
+        fn $test() {
+            use tiny_crypto_rust::{
+                aead::eax::{$key_type, TagLength},
+                Error,
+            };
+
+            const LEN: usize = $plain.len() / 2;
+            let key = $key_type::new(hex($key));
+            let nonce = hex::<{ $nonce.len() / 2 }>($nonce);
+            let aad = hex::<{ $aad.len() / 2 }>($aad);
+            let plaintext = hex::<LEN>($plain);
+            let ciphertext = hex::<LEN>($cipher);
+            let tag = hex::<16>($tag);
+
+            assert_eq!(TagLength::try_from(0), Err(Error::Argument));
+            assert_eq!(TagLength::try_from(17), Err(Error::Argument));
+
+            #[cfg(tc_capability = $seal)]
+            {
+                let mut output = [0xa5; LEN + 1];
+                let full = key
+                    .seal_into(&nonce, &aad, &plaintext, &mut output, TagLength::FULL)
+                    .unwrap();
+                assert_eq!(full.as_bytes(), tag);
+                assert_eq!(&output[..LEN], ciphertext);
+                assert_eq!(output[LEN], 0xa5);
+                let mut in_place = plaintext;
+                let short = key
+                    .seal_in_place(&nonce, &aad, &mut in_place, TagLength::try_from(4).unwrap())
+                    .unwrap();
+                assert_eq!(in_place, ciphertext);
+                assert_eq!(short.as_bytes(), &tag[..4]);
+            }
+
+            #[cfg(tc_capability = $open)]
+            {
+                use tiny_crypto_rust::aead::eax::Tag;
+
+                let mut output = [0xa5; LEN + 1];
+                let full = Tag::from_bytes(&tag).unwrap();
+                key.open_into(&nonce, &aad, &ciphertext, &mut output, &full)
+                    .unwrap();
+                assert_eq!(&output[..LEN], plaintext);
+                assert_eq!(output[LEN], 0xa5);
+
+                let mut in_place = ciphertext;
+                let short = Tag::from_bytes(&tag[..4]).unwrap();
+                key.open_in_place(&nonce, &aad, &mut in_place, &short)
+                    .unwrap();
+                assert_eq!(in_place, plaintext);
+
+                let mut bad = tag;
+                bad[0] ^= 1;
+                let bad = Tag::from_bytes(&bad[..4]).unwrap();
+                assert_eq!(
+                    key.open_into(&nonce, &aad, &ciphertext, &mut output, &bad),
+                    Err(Error::Invalid)
+                );
+                assert_eq!(output[..LEN], [0; LEN]);
+                assert_eq!(output[LEN], 0xa5);
+
+                let mut small = [0xa5; LEN - 1];
+                assert_eq!(
+                    key.open_into(&nonce, &aad, &ciphertext, &mut small, &full),
+                    Err(Error::Limit)
+                );
+                assert_eq!(small, [0xa5; LEN - 1]);
+            }
+        }
+    };
+}
+
+// Wycheproof AES-EAX tcId 7.
+eax_vector!(
+    aes128_eax,
+    Aes128,
+    "aes128-eax-seal",
+    "aes128-eax-open",
+    "7c77d6e813bed5ac98baa417477a2e7d",
+    "1a8c98dcd73d38393b2bf1569deefc19",
+    "65d2017990d62528",
+    "8b0a79306c9ce7ed99dae4f87f8dd61636",
+    "02083e3979da014812f59f11d52630da30",
+    "137327d10649b0aa6e1c181db617d7f2",
+);
+
+// Wycheproof AES-EAX tcId 88.
+eax_vector!(
+    aes192_eax,
+    Aes192,
+    "aes192-eax-seal",
+    "aes192-eax-open",
+    "7f672d85e151aa490bc0eec8f66b5e5bee74af11642be3ff",
+    "b022067048505b20946216ef",
+    "",
+    "ef6412c72b03c643fa02565a0ae2378a9311c11a84065f80",
+    "e271d068193af63e3c604659ad0268525f78dcb8a67b0c22",
+    "e345fba42d860b1c1886d0cc4c5db134",
+);
+
+// Wycheproof AES-EAX tcId 97.
+eax_vector!(
+    aes256_eax,
+    Aes256,
+    "aes256-eax-seal",
+    "aes256-eax-open",
+    "0212a8de5007ed87b33f1a7090b6114f9e08cefd9607f2c276bdcfdbc5ce9cd7",
+    "e6b1adf2fd58a8762c65f31b",
+    "",
+    "10f1ecf9c60584665d9ae5efe279e7f7377eea6916d2b111",
+    "f64ffe52cd838cea89dd500662a2ee4b4b450eee68218e84",
+    "ae1e2eda96bed82182240aae08f9fe9c",
+);
+
+macro_rules! eax_prime_vector {
+    ($test:ident, $key_type:ident, $seal:literal, $open:literal,
+     $key:literal, $header:literal, $plain:literal, $cipher:literal, $tag:literal $(,)?) => {
+        #[cfg(any(tc_capability = $seal, tc_capability = $open))]
+        #[test]
+        fn $test() {
+            use tiny_crypto_rust::{aead::eax_prime::$key_type, Error};
+
+            const LEN: usize = $plain.len() / 2;
+            let key = $key_type::new(hex($key));
+            let header = hex::<{ $header.len() / 2 }>($header);
+            let plaintext = hex::<LEN>($plain);
+            let ciphertext = hex::<LEN>($cipher);
+            let tag = hex::<4>($tag);
+
+            #[cfg(tc_capability = $seal)]
+            {
+                let mut output = [0xa5; LEN + 1];
+                assert_eq!(
+                    key.seal_into(&header, &plaintext, &mut output).unwrap(),
+                    tag
+                );
+                assert_eq!(&output[..LEN], ciphertext);
+                assert_eq!(output[LEN], 0xa5);
+                let mut in_place = plaintext;
+                assert_eq!(key.seal_in_place(&header, &mut in_place).unwrap(), tag);
+                assert_eq!(in_place, ciphertext);
+
+                let mut small = [0xa5; LEN - 1];
+                assert_eq!(
+                    key.seal_into(&header, &plaintext, &mut small),
+                    Err(Error::Limit)
+                );
+                assert_eq!(small, [0xa5; LEN - 1]);
+            }
+
+            #[cfg(tc_capability = $open)]
+            {
+                let mut output = [0xa5; LEN + 1];
+                key.open_into(&header, &ciphertext, &mut output, &tag)
+                    .unwrap();
+                assert_eq!(&output[..LEN], plaintext);
+                assert_eq!(output[LEN], 0xa5);
+                let mut in_place = ciphertext;
+                key.open_in_place(&header, &mut in_place, &tag).unwrap();
+                assert_eq!(in_place, plaintext);
+
+                let mut wrong_header = header;
+                wrong_header[0] ^= 1;
+                assert_eq!(
+                    key.open_into(&wrong_header, &ciphertext, &mut output, &tag),
+                    Err(Error::Invalid)
+                );
+                assert_eq!(output[..LEN], [0; LEN]);
+                assert_eq!(output[LEN], 0xa5);
+            }
+        }
+    };
+}
+
+// Worked vector tcId 5 in eax_prime_worked.json.
+eax_prime_vector!(
+    aes128_eax_prime,
+    Aes128,
+    "aes128-eax-prime-seal",
+    "aes128-eax-prime-open",
+    "404142434445464748494a4b4c4d4e4f",
+    "40658aafd4f91e43688db2d7fc21466b90",
+    "bfac9986f3e0cd3a2714016e5b48b5a28f",
+    "2e34247e1232420997a2a2390fd9808870",
+    "b6e79570",
+);
+
+// The same worked vector with a wider key, evaluated with OpenSSL AES.
+eax_prime_vector!(
+    aes192_eax_prime,
+    Aes192,
+    "aes192-eax-prime-seal",
+    "aes192-eax-prime-open",
+    "404142434445464748494a4b4c4d4e4f0001020304050607",
+    "40658aafd4f91e43688db2d7fc21466b90",
+    "bfac9986f3e0cd3a2714016e5b48b5a28f",
+    "4969297cf94b986b78d686962c00533298",
+    "5efeac62",
+);
+
+// The same worked vector with a wider key, evaluated with OpenSSL AES.
+eax_prime_vector!(
+    aes256_eax_prime,
+    Aes256,
+    "aes256-eax-prime-seal",
+    "aes256-eax-prime-open",
+    "404142434445464748494a4b4c4d4e4f000102030405060708090a0b0c0d0e0f",
+    "40658aafd4f91e43688db2d7fc21466b90",
+    "bfac9986f3e0cd3a2714016e5b48b5a28f",
+    "10387596c14e30c238197d218b7ae6eefe",
+    "95b41599",
+);
+
+#[cfg(all(
+    tc_capability = "aes128-eax-seal",
+    tc_capability = "aes256-eax-open",
+    tc_capability = "aes192-eax-prime-seal",
+    tc_capability = "aes128-eax-prime-open",
+    not(tc_capability = "aes256-eax-seal"),
+    not(tc_capability = "aes128-eax-open"),
+    not(tc_capability = "aes128-eax-prime-seal"),
+    not(tc_capability = "aes192-eax-prime-open")
+))]
+#[test]
+fn disabled_eax_widths() {
+    use tiny_crypto_c_sys as sys;
+
+    let input = |bytes: &[u8]| sys::TC_bytes {
+        data: bytes.as_ptr(),
+        length: bytes.len(),
+    };
+    let output = |bytes: &mut [u8]| sys::TC_buffer {
+        data: bytes.as_mut_ptr(),
+        capacity: bytes.len(),
+    };
+    let header = [0; 16];
+    let message = [0; 16];
+    let mut payload = [0xa5; 16];
+    let mut tag = [0xa5; 16];
+    let error = sys::TC_result_TC_RESULT_ERROR;
+
+    // The buffers are valid and disjoint. Each key width is enabled only
+    // for the opposite operation in the same mode.
+    unsafe {
+        assert_eq!(
+            sys::TC_AES_EAX_encrypt(
+                input(&[0; 32]),
+                input(&header),
+                input(&[]),
+                input(&message),
+                output(&mut payload),
+                output(&mut tag)
+            ),
+            error
+        );
+        assert_eq!(
+            sys::TC_AES_EAX_decrypt(
+                input(&[0; 16]),
+                input(&header),
+                input(&[]),
+                input(&message),
+                input(&tag),
+                output(&mut payload)
+            ),
+            error
+        );
+        assert_eq!(
+            sys::TC_AES_EAX_PRIME_encrypt(
+                input(&[0; 16]),
+                input(&header),
+                input(&message),
+                output(&mut payload),
+                output(&mut tag[..4])
+            ),
+            error
+        );
+        assert_eq!(
+            sys::TC_AES_EAX_PRIME_decrypt(
+                input(&[0; 24]),
+                input(&header),
+                input(&message),
+                input(&tag[..4]),
+                output(&mut payload)
+            ),
+            error
+        );
+    }
+    assert_eq!(payload, [0xa5; 16]);
+    assert_eq!(tag, [0xa5; 16]);
+}
+
+macro_rules! siv_vector {
+    ($test:ident, $key_type:ident, $seal:literal, $open:literal,
+     $key:literal, $aad:literal, $nonce:literal, $plain:literal, $cipher:literal, $tag:literal $(,)?) => {
+        #[cfg(any(tc_capability = $seal, tc_capability = $open))]
+        #[test]
+        fn $test() {
+            use tiny_crypto_rust::{
+                aead::siv::{$key_type, AssociatedData, MAX_ASSOCIATED_DATA},
+                Error,
+            };
+
+            const LEN: usize = $plain.len() / 2;
+            let key = $key_type::new(hex($key));
+            let aad = hex::<{ $aad.len() / 2 }>($aad);
+            let nonce = hex::<{ $nonce.len() / 2 }>($nonce);
+            let components = [AssociatedData::new(&aad), AssociatedData::new(&nonce)];
+            let data = if nonce.is_empty() {
+                &components[..1]
+            } else {
+                &components[..]
+            };
+            let plaintext = hex::<LEN>($plain);
+            let ciphertext = hex::<LEN>($cipher);
+            let tag = hex::<16>($tag);
+
+            #[cfg(tc_capability = $seal)]
+            {
+                let mut output = [0xa5; LEN + 1];
+                assert_eq!(key.seal_into(data, &plaintext, &mut output).unwrap(), tag);
+                assert_eq!(&output[..LEN], ciphertext);
+                assert_eq!(output[LEN], 0xa5);
+                let mut in_place = plaintext;
+                assert_eq!(key.seal_in_place(data, &mut in_place).unwrap(), tag);
+                assert_eq!(in_place, ciphertext);
+
+                let mut small = [0xa5; LEN - 1];
+                assert_eq!(
+                    key.seal_into(data, &plaintext, &mut small),
+                    Err(Error::Limit)
+                );
+                assert_eq!(small, [0xa5; LEN - 1]);
+
+                let excess = [const { AssociatedData::new(b"") }; MAX_ASSOCIATED_DATA + 1];
+                assert_eq!(key.seal_in_place(&excess, &mut in_place), Err(Error::Limit));
+                assert_eq!(in_place, ciphertext);
+            }
+
+            #[cfg(tc_capability = $open)]
+            {
+                let mut output = [0xa5; LEN + 1];
+                key.open_into(data, &ciphertext, &mut output, &tag).unwrap();
+                assert_eq!(&output[..LEN], plaintext);
+                assert_eq!(output[LEN], 0xa5);
+                let mut in_place = ciphertext;
+                key.open_in_place(data, &mut in_place, &tag).unwrap();
+                assert_eq!(in_place, plaintext);
+
+                // Changing or adding a component invalidates the tag.
+                let wrong = [AssociatedData::new(b"other"), AssociatedData::new(&aad)];
+                assert_eq!(
+                    key.open_into(&wrong, &ciphertext, &mut output, &tag),
+                    Err(Error::Invalid)
+                );
+                assert_eq!(&output[..LEN], &[0; LEN]);
+                assert_eq!(output[LEN], 0xa5);
+
+                let excess = [const { AssociatedData::new(b"") }; MAX_ASSOCIATED_DATA + 1];
+                let mut in_place = ciphertext;
+                assert_eq!(
+                    key.open_in_place(&excess, &mut in_place, &tag),
+                    Err(Error::Limit)
+                );
+                assert_eq!(in_place, ciphertext);
+
+                let mut bad = tag;
+                bad[0] ^= 1;
+                assert_eq!(
+                    key.open_in_place(data, &mut in_place, &bad),
+                    Err(Error::Invalid)
+                );
+                assert_eq!(in_place, [0; LEN]);
+            }
+        }
+    };
+}
+
+// aes_siv_cmac_test.json, tcId 9.
+siv_vector!(
+    aes128_siv_deterministic,
+    Aes128,
+    "aes128-siv-seal",
+    "aes128-siv-open",
+    "96e1e4896fb2cd05f133a6a100bc5609a7ac3ca6d81721e922dadd69ad07a892",
+    "8ee21f1a5e2b3f8b8f2064e5cecac81d",
+    "",
+    "91a17e4dfcc3166a1add26ff0e7c12056e8a654f28a6de24f4ba739ceb5b5b18",
+    "1c03598bfba441312776a4e8ac959bee44c521801287a2fd95e2329b1c694441",
+    "849195031e8927a1af4f64cbdd804846",
+);
+
+// aes_siv_cmac_test.json, tcId 156.
+siv_vector!(
+    aes192_siv_deterministic,
+    Aes192,
+    "aes192-siv-seal",
+    "aes192-siv-open",
+    "c4bb58d73a61eeef0ec23490dc3c3a3e140244c9be88209658cc5654a996db2372c2212ffdc260bbdb92a520c86f96d8",
+    "2e4b50221284bc07d7e30b1a6621676d",
+    "",
+    "d0535403fed2c1dec9f858eebd688afe4d0010b2823275d1bacfd564c074415f",
+    "234bc11db1f0941be0788c1c14bbf95ef1dbfbdf5af786a5a5a3a7d4f35fd169",
+    "0131705a9a6c645f13fe4679bd03daac",
+);
+
+// aes_siv_cmac_test.json, tcId 303.
+siv_vector!(
+    aes256_siv_deterministic,
+    Aes256,
+    "aes256-siv-seal",
+    "aes256-siv-open",
+    "27faf97fb303aa4f2f364edd23997f4c77b8e51ebb8293c59dfb1d24f0fb629f6c820fc2d91bf48f0035eeec347e37ec4fb0cb36102bcdc5a248c47a2f97eab9",
+    "cc94f64e14df90265f7f12a8a0386d0a",
+    "",
+    "6b1db0f5a43376885002dc98bd556f1dac9b66b66213a9fa6069df995a123384",
+    "b7703a028a0cfc312cf61cbe22b91e3cf20b7d4c9308ee15f18b4eba00889284",
+    "d0016d675b49f11ea873707412d45709",
+);
+
+// aead_aes_siv_cmac_test.json, tcId 3.
+siv_vector!(
+    aes128_siv_nonce,
+    Aes128,
+    "aes128-siv-seal",
+    "aes128-siv-open",
+    "422add37849d6e4c3dfd8020dc6a07e8a249788f3d6a83b9cb4d802362c97542",
+    "",
+    "1e7e67be948de7352ffdb727",
+    "d7f5e611dd3a2750fb843fc1b6b93087310dc87d",
+    "5dd65bbf40e9c27b2cff4eb9bfd237177b582f74",
+    "066aa1cd1bf0d6610c77449c3a0831f6",
+);
+
+// aead_aes_siv_cmac_test.json, tcId 289.
+siv_vector!(
+    aes192_siv_nonce,
+    Aes192,
+    "aes192-siv-seal",
+    "aes192-siv-open",
+    "456fc768835599e8cdbaf902308784e20a1f753cc9a4e71e8cead56026777b01c0243e838fa8c02f4378dcaae409c685",
+    "",
+    "3db18bab4b7b85ba16a0cde0",
+    "67e3aa4e8a5eadc93fba27bb3354f0ac463ee2cd",
+    "63aa3b5b037bd23ea5d085cddf40c974963cd4fb",
+    "e9e8c27c75b4c63ab78957d0b2eeff22",
+);
+
+// aead_aes_siv_cmac_test.json, tcId 575.
+siv_vector!(
+    aes256_siv_nonce,
+    Aes256,
+    "aes256-siv-seal",
+    "aes256-siv-open",
+    "e9d7399e6c0c034163d9c8a331e320f9fcf3543ece7fe66e76c3d76672a4a61a9a3b5f3091b3c45d487032dd246d80f92699e8cf0666ad2e223ae03493c7b02e",
+    "",
+    "c45c2f6941b5b14f5d7751b7",
+    "776e3781667ff34709b3aa69275e0b50846e952b",
+    "006e92cfb5830a0205bfb700a2c54cca364aad24",
+    "08e30bb936efae5ba4905b814372da6a",
+);
+
+#[cfg(all(
+    tc_capability = "aes128-siv-seal",
+    tc_capability = "aes256-siv-open",
+    not(tc_capability = "aes256-siv-seal"),
+    not(tc_capability = "aes128-siv-open")
+))]
+#[test]
+fn disabled_siv_widths() {
+    use tiny_crypto_c_sys as sys;
+
+    let input = |bytes: &[u8]| sys::TC_bytes {
+        data: bytes.as_ptr(),
+        length: bytes.len(),
+    };
+    let output = |bytes: &mut [u8]| sys::TC_buffer {
+        data: bytes.as_mut_ptr(),
+        capacity: bytes.len(),
+    };
+    let mut text = [0xa5; 16];
+    let mut tag = [0xa5; 16];
+    let message = [0; 16];
+    let error = sys::TC_result_TC_RESULT_ERROR;
+
+    // Buffers are valid and disjoint. The requested widths belong to the
+    // other operation, or have one extra byte beyond a selected width.
+    unsafe {
+        assert_eq!(
+            sys::TC_AES_SIV_encrypt(
+                input(&[0; 64]),
+                core::ptr::null(),
+                0,
+                input(&message),
+                output(&mut tag),
+                output(&mut text)
+            ),
+            error
+        );
+        assert_eq!(
+            sys::TC_AES_SIV_encrypt(
+                input(&[0; 33]),
+                core::ptr::null(),
+                0,
+                input(&message),
+                output(&mut tag),
+                output(&mut text)
+            ),
+            error
+        );
+        assert_eq!(
+            sys::TC_AES_SIV_decrypt(
+                input(&[0; 32]),
+                core::ptr::null(),
+                0,
+                input(&tag),
+                input(&message),
+                output(&mut text)
+            ),
+            error
+        );
+    }
+    assert_eq!(text, [0xa5; 16]);
+    assert_eq!(tag, [0xa5; 16]);
+}
+
+macro_rules! hmac_vector {
+    ($test:ident, $hash:ident, $generate:literal, $verify:literal,
+     $key:literal, $message:literal, $tag:literal $(,)?) => {
+        #[cfg(any(tc_capability = $generate, tc_capability = $verify))]
+        #[test]
+        fn $test() {
+            use tiny_crypto_rust::{mac::hmac::$hash, Error};
+
+            let key = hex::<{ $key.len() / 2 }>($key);
+            let message = hex::<{ $message.len() / 2 }>($message);
+            let tag = hex::<{ $tag.len() / 2 }>($tag);
+
+            #[cfg(tc_capability = $generate)]
+            {
+                assert_eq!($hash::authenticate(&key, &message).unwrap(), tag);
+                let mut stream = $hash::authenticator(&key).unwrap();
+                let split = message.len() / 3;
+                for part in [&message[..split], &[], &message[split..]] {
+                    stream.update(part).unwrap();
+                }
+                assert_eq!(stream.finalize().unwrap(), tag);
+
+                let mut out = [0xa5; $hash::MIN_TAG_BYTES + 1];
+                $hash::authenticate_into(&key, &message, &mut out[..$hash::MIN_TAG_BYTES]).unwrap();
+                assert_eq!(&out[..$hash::MIN_TAG_BYTES], &tag[..$hash::MIN_TAG_BYTES]);
+                assert_eq!(out[$hash::MIN_TAG_BYTES], 0xa5);
+                let mut short = [0xa5; 5];
+                $hash::authenticate_short_tag(&key, &message, &mut short[..4]).unwrap();
+                assert_eq!(&short[..4], &tag[..4]);
+                assert_eq!(short[4], 0xa5);
+                short = [0xa5; 5];
+                assert_eq!(
+                    $hash::authenticate_into(&key, &message, &mut short),
+                    Err(Error::Argument)
+                );
+                assert_eq!(short, [0xa5; 5]);
+            }
+
+            #[cfg(tc_capability = $verify)]
+            {
+                $hash::verify(&key, &message, &tag).unwrap();
+                $hash::verify(&key, &message, &tag[..$hash::MIN_TAG_BYTES]).unwrap();
+                $hash::verify_short_tag(&key, &message, &tag[..4]).unwrap();
+                assert_eq!(
+                    $hash::verify(&key, &message, &tag[..4]),
+                    Err(Error::Argument)
+                );
+                assert_eq!(
+                    $hash::verify_short_tag(&key, &message, &tag[..3]),
+                    Err(Error::Argument)
+                );
+                let mut modified = tag;
+                modified[0] ^= 1;
+                assert_eq!(
+                    $hash::verify_short_tag(&key, &message, &modified[..4]),
+                    Err(Error::Invalid)
+                );
+                let mut modified = tag;
+                modified[$hash::TAG_BYTES - 1] ^= 1;
+                assert_eq!(
+                    $hash::verify(&key, &message, &modified),
+                    Err(Error::Invalid)
+                );
+            }
+        }
+    };
+}
+
+// hmac_sha1_test.json, tcId 9.
+hmac_vector!(
+    hmac_sha1,
+    Sha1,
+    "hmac-sha1-generate",
+    "hmac-sha1-verify",
+    "e3220700ce24a010cf623f60891e4f298ff26b11",
+    "c97afb5063a9dd0d",
+    "383b103ce9054cb74a0431d16da99d8233e94fc2",
+);
+
+// hmac_sha1_test.json, tcId 165.
+hmac_vector!(
+    hmac_sha1_long_key,
+    Sha1,
+    "hmac-sha1-generate",
+    "hmac-sha1-verify",
+    "ab92e2cd40e00b40c4442dd7671c067c7792af28e60f2585e87f163bf3bdfca7f553cec71b0065025500c48e2070984ad9e24e733107ebfde27164a4828981ac20",
+    "",
+    "7a29b47ff6ae90c99573d8c922a23e83a62b66bc",
+);
+
+// hmac_sha224_test.json, tcId 9.
+hmac_vector!(
+    hmac_sha224,
+    Sha224,
+    "hmac-sha224-generate",
+    "hmac-sha224-verify",
+    "31d9cae2c3df064018209b121f9e883976ea757942ecda9d92fdadfd",
+    "b844289529206f5a",
+    "1f1ddb8680b0d99893c498a772a7bea63c2e08c0257a7f31e3db2b88",
+);
+
+// hmac_sha224_test.json, tcId 167.
+hmac_vector!(
+    hmac_sha224_long_key,
+    Sha224,
+    "hmac-sha224-generate",
+    "hmac-sha224-verify",
+    "cfa639656cd49f8d70f0b1a5a056ab4fc0aeeebc91338d067f36c47b6012dc8d856b8abcc4e1abffc910aeaee21b4d366e907488ffd0ca55b36a621aee0b2e9f0c",
+    "",
+    "0ef4fedaeaab4ad52c843657047b19788a9fa91061b7a14adda8c490",
+);
+
+// hmac_sha256_test.json, tcId 9.
+hmac_vector!(
+    hmac_sha256,
+    Sha256,
+    "hmac-sha256-generate",
+    "hmac-sha256-verify",
+    "233e4fdee70bcc20235b6977ddfc05b0df66f5635d827c66e5a63cdb16a24938",
+    "fdb2ee4b6d1a0ac2",
+    "120b26ee1355c134c262513c7922deb6c4fd90303de4cd61b9f9cd08f22d6e18",
+);
+
+// hmac_sha256_test.json, tcId 169.
+hmac_vector!(
+    hmac_sha256_long_key,
+    Sha256,
+    "hmac-sha256-generate",
+    "hmac-sha256-verify",
+    "8a0c46eb8a2959e39865330079763341e7439dab149694ee57e0d61ec73d947e1d5301cd974e18a5e0d1cf0d2c37e8aadd9fd589d57ef32e47024a99bc3f70c077",
+    "",
+    "f5bfb940561fb4db73ebba49bf2e4893bb0cca618a71b7ecf6aca38231e167ea",
+);
+
+// hmac_sha384_test.json, tcId 9.
+hmac_vector!(
+    hmac_sha384,
+    Sha384,
+    "hmac-sha384-generate",
+    "hmac-sha384-verify",
+    "44b79852cabcf3fe93d2fff55d2afe6a46c35b7ad1954ce0888de7b459b982722faf8b490e6b00e7bcabbd36f18443f5",
+    "9398cd251deafe8b",
+    "56128fb438a93f6f48f47c0f4c7549f8008a8e69bbdbf0886ec40f86e7870034ef9090d2b04057391f1def5b25e8f0ad",
+);
+
+// hmac_sha512_test.json, tcId 9.
+hmac_vector!(
+    hmac_sha512,
+    Sha512,
+    "hmac-sha512-generate",
+    "hmac-sha512-verify",
+    "dd4e05933d09711ee88cb4c1ceb3600b2b33808bc08d499387b331d9c7af49bc65b55172cf8083385a940e4b864b7b4b73ddf3bd513a6cbcac73878a879b4d06",
+    "66948029351432c3",
+    "9968a16eff2b4eeecb2f9d11fcb105e8d8ca59ed4e69131c9de599cd8155fa4f33def1195a6b452263aad9265e16d4951841d7cd33c74c475da04497c02922ea",
+);
+
+// Python standard library hmac over key bytes 00 through 8f.
+hmac_vector!(
+    hmac_sha384_long_key,
+    Sha384,
+    "hmac-sha384-generate",
+    "hmac-sha384-verify",
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f",
+    "6c6f6e67206b6579206163726f737320746865205348412d35313220626c6f636b20626f756e64617279",
+    "d4618fecadb808dd9ed0f6182459cab25203dc2722e183b56acc73d33bee8cc6f776bf0a92987691f12c832c1b661615",
+);
+
+// Python standard library hmac over key bytes 00 through 8f.
+hmac_vector!(
+    hmac_sha512_long_key,
+    Sha512,
+    "hmac-sha512-generate",
+    "hmac-sha512-verify",
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f",
+    "6c6f6e67206b6579206163726f737320746865205348412d35313220626c6f636b20626f756e64617279",
+    "45ae2b809de59d651ce2a9cd5e22477041044b5934b2e506ec3677b5b74bd2dfa290052fe5419996ac97b4ff3600a327add04ed84f4b536756b0379f4f9d6fab",
+);
+
+#[cfg(any(tc_capability = "kmac256-generate", tc_capability = "kmac256-verify"))]
+#[test]
+fn kmac256_fixed_output() {
+    use tiny_crypto_rust::{mac::kmac256, Error};
+
+    // The 65-byte answer is openssl-65-custom from acvp_kmac256_aft.tsv.
+    // The 4-byte and 145-byte answers use the same inputs with OpenSSL
+    // KMAC256's size parameter set to the requested output length.
+    let key = hex::<32>("404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f");
+    let message = hex::<137>("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788");
+    let customization = hex::<15>("6f64642d627974652d6f7574707574");
+    let short = hex::<4>("d11bf645");
+    let tag = hex::<65>("dd5274e443d76b2a72e7d293ee731abc2587f1c36ef6c33a3064d4b5d92aa0e401e8689b5e8676aca056268a116ed6c13497fff254215eb13881cb3613753675c7");
+    let multi_block_tag = hex::<145>("5983740f907ac4c14f9402f0cf8515bcfbe3783fc25423cd8431fcf58c3a2dac855cb833304d75f1f7363ec3615a815b65bdcbaf22083782c07b114cee05bce0a020997e5aa02835103fb9fd08626ed125b15747a8cc714be1fa71ad5f81cc1814fcf7a34e690b6584fa2519b2b618cc2165657bb3e95c35364277abe4164d9bfa70f7309676fb4f250e3fb12330faf35c");
+
+    #[cfg(tc_capability = "kmac256-generate")]
+    {
+        let mut out = [0xa5; 66];
+        kmac256::authenticate_into(&key, &message, &customization, &mut out[..65]).unwrap();
+        assert_eq!(&out[..65], &tag);
+        assert_eq!(out[65], 0xa5);
+
+        let mut generated_short = [0; 4];
+        kmac256::authenticate_short_tag(&key, &message, &customization, &mut generated_short)
+            .unwrap();
+        assert_eq!(generated_short, short);
+        assert_eq!(
+            kmac256::authenticate_into(&key, &message, &customization, &mut generated_short),
+            Err(Error::Argument)
+        );
+        assert_eq!(generated_short, short);
+
+        let mut stream = kmac256::Authenticator::new(&key, &customization).unwrap();
+        stream.update(&message[..136]).unwrap();
+        stream.update(&[]).unwrap();
+        stream.update(&message[136..]).unwrap();
+        let mut generated_long = [0; 145];
+        stream.finalize_into(&mut generated_long).unwrap();
+        assert_eq!(generated_long, multi_block_tag);
+
+        let mut stream = kmac256::Authenticator::new(&key, &customization).unwrap();
+        stream.update(&message).unwrap();
+        let mut out = [0; 4];
+        stream.finalize_short_tag(&mut out).unwrap();
+        assert_eq!(out, short);
+    }
+
+    #[cfg(tc_capability = "kmac256-verify")]
+    {
+        kmac256::verify(&key, &message, &customization, &tag).unwrap();
+        kmac256::verify_short_tag(&key, &message, &customization, &short).unwrap();
+        kmac256::verify(&key, &message, &customization, &multi_block_tag).unwrap();
+        assert_eq!(
+            kmac256::verify(&key, &message, &[], &tag),
+            Err(Error::Invalid)
+        );
+        assert_eq!(
+            kmac256::verify(&key, &message, &customization, &multi_block_tag[..65]),
+            Err(Error::Invalid)
+        );
+
+        // Verify failures in the first and last squeeze chunks.
+        for index in [0, multi_block_tag.len() - 1] {
+            let mut changed = multi_block_tag;
+            changed[index] ^= 1;
+            assert_eq!(
+                kmac256::verify(&key, &message, &customization, &changed),
+                Err(Error::Invalid)
+            );
+        }
+        assert_eq!(
+            kmac256::verify(&key, &message, &customization, &short),
+            Err(Error::Argument)
+        );
+        assert_eq!(
+            kmac256::verify_short_tag(&key, &message, &customization, &short[..3]),
+            Err(Error::Argument)
+        );
+    }
+}
+
+macro_rules! hkdf_vector {
+    ($test:ident, $hash:ident, $extract:literal, $expand:literal, $derive:literal,
+     $secret:literal, $salt:literal, $info:literal, $prk:literal, $expected:literal $(,)?) => {
+        #[cfg(any(tc_capability = $extract, tc_capability = $expand, tc_capability = $derive))]
+        #[test]
+        fn $test() {
+            use tiny_crypto_rust::kdf::hkdf::$hash;
+            #[cfg(any(tc_capability = $extract, tc_capability = $derive))]
+            use tiny_crypto_rust::kdf::hkdf::InputPart;
+            #[cfg(any(tc_capability = $expand, tc_capability = $derive))]
+            use tiny_crypto_rust::Error;
+
+            #[cfg(any(tc_capability = $extract, tc_capability = $derive))]
+            let secret = hex::<{ $secret.len() / 2 }>($secret);
+            #[cfg(any(tc_capability = $extract, tc_capability = $derive))]
+            let salt = hex::<{ $salt.len() / 2 }>($salt);
+            #[cfg(any(tc_capability = $extract, tc_capability = $derive))]
+            let parts = [
+                InputPart::new(&secret[..7]),
+                InputPart::new(b""),
+                InputPart::new(&secret[7..]),
+            ];
+            #[cfg(any(tc_capability = $expand, tc_capability = $derive))]
+            let info = hex::<{ $info.len() / 2 }>($info);
+            #[cfg(any(tc_capability = $extract, tc_capability = $expand))]
+            let prk_bytes = hex::<{ $prk.len() / 2 }>($prk);
+            #[cfg(any(tc_capability = $expand, tc_capability = $derive))]
+            let expected = hex::<{ $expected.len() / 2 }>($expected);
+
+            #[cfg(tc_capability = $extract)]
+            {
+                let prk = $hash::extract(&salt, &secret).unwrap();
+                assert_eq!(prk.as_bytes(), &prk_bytes);
+                let multipart = $hash::extract_parts(&salt, &parts).unwrap();
+                assert_eq!(multipart.as_bytes(), prk.as_bytes());
+            }
+
+            #[cfg(tc_capability = $expand)]
+            {
+                let mut out = [0xa5; $expected.len() / 2 + 1];
+                let (derived, canary) = out.split_at_mut(expected.len());
+                $hash::expand_into(&prk_bytes, &info, derived).unwrap();
+                assert_eq!(derived, &expected);
+                assert_eq!(canary, &[0xa5]);
+                assert_eq!(
+                    $hash::expand_into(&prk_bytes[..prk_bytes.len() - 1], &info, derived),
+                    Err(Error::Argument)
+                );
+                assert_eq!(derived, &expected);
+            }
+
+            #[cfg(tc_capability = $derive)]
+            {
+                let mut out = [0xa5; $expected.len() / 2 + 1];
+                let (derived, canary) = out.split_at_mut(expected.len());
+                $hash::derive_into(&salt, &secret, &info, derived).unwrap();
+                assert_eq!(derived, &expected);
+                derived.fill(0);
+                $hash::derive_parts_into(&salt, &parts, &info, derived).unwrap();
+                assert_eq!(derived, &expected);
+                assert_eq!(canary, &[0xa5]);
+                assert_eq!(
+                    $hash::derive_into(&salt, &secret, &info, &mut []),
+                    Err(Error::Limit)
+                );
+            }
+        }
+    };
+}
+
+// tests/kdf/hkdf_vectors.h, RFC 5869 A.6.
+hkdf_vector!(
+    hkdf_sha1,
+    Sha1,
+    "hkdf-sha1-extract",
+    "hkdf-sha1-expand",
+    "hkdf-sha1-derive",
+    "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+    "",
+    "",
+    "da8c8a73c7fa77288ec6f5e7c297786aa0d32d01",
+    "0ac1af7002b3d761d1e55298da9d0506b9ae52057220a306e07b6b87e8df21d0ea00033de03984d34918",
+);
+
+// tests/kdf/hkdf_vectors.h, Independent SHA224.
+hkdf_vector!(
+    hkdf_sha224,
+    Sha224,
+    "hkdf-sha224-extract",
+    "hkdf-sha224-expand",
+    "hkdf-sha224-derive",
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "101112131415161718191a1b1c1d1e1f",
+    "74696e792d63727970746f2d6320484b444620696e646570656e64656e7420766563746f72",
+    "2daaccceba3f5ee0ddcaba0c9a7c28fbc1db4742edc28f6671c341cc",
+    "cf1db3175a15f9e46dd8616cf6ddb6c9a47d9bb9084b5c9ce020d120577a3ae8588538a13276dcc50a6a205e72a5d47e6cb6f18bbe60b75f99d488dd3d0f06f910d7c287f3bb011d1ba028b072",
+);
+
+// tests/kdf/hkdf_vectors.h, RFC 5869 A.1.
+hkdf_vector!(
+    hkdf_sha256,
+    Sha256,
+    "hkdf-sha256-extract",
+    "hkdf-sha256-expand",
+    "hkdf-sha256-derive",
+    "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+    "000102030405060708090a0b0c",
+    "f0f1f2f3f4f5f6f7f8f9",
+    "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5",
+    "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865",
+);
+
+// tests/kdf/hkdf_vectors.h, Independent SHA384.
+hkdf_vector!(
+    hkdf_sha384,
+    Sha384,
+    "hkdf-sha384-extract",
+    "hkdf-sha384-expand",
+    "hkdf-sha384-derive",
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "101112131415161718191a1b1c1d1e1f",
+    "74696e792d63727970746f2d6320484b444620696e646570656e64656e7420766563746f72",
+    "93032e97ef1bd55bced5901a70a63b4c7cb16501f20e801b008b501411c2eb44beda1a0df0a07167c3dd33441619d36c",
+    "4a96e9a33d56165a50f4fe296dda20ef6b848f6e3d8fccb7c99d5bcc37bd16040d3df3ecf6623b7c88438843bf03fd088088bbbce54f99b2a7ae6588deb133158cbfa2859ea396baff4292eae0",
+);
+
+// tests/kdf/hkdf_vectors.h, Independent SHA512.
+hkdf_vector!(
+    hkdf_sha512,
+    Sha512,
+    "hkdf-sha512-extract",
+    "hkdf-sha512-expand",
+    "hkdf-sha512-derive",
+    "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "101112131415161718191a1b1c1d1e1f",
+    "74696e792d63727970746f2d6320484b444620696e646570656e64656e7420766563746f72",
+    "d351e7b7ef244c30f9b3a886b804f9b470d49fd6ca0886d1b476213b20af7de3f8278002bf0dec5bc7144bcac823f703a3c2878f3f36ff99e9a73f77280a5c71",
+    "1f6841315d7dd63261dcb9cc9d60960d4cd21f8f32fdf089716e72d63b003c3ecbdfb012f588b807d7238012b7b4ce2ae8388ab4f77f7434c9c40ec4a396fe7ff24d37cd2a46816940c8fadcf1",
+);
+
+#[cfg(tc_capability = "hkdf-sha256-expand")]
+#[test]
+fn hkdf_block_limit() {
+    use tiny_crypto_rust::{kdf::hkdf::Sha256, Error};
+
+    let prk = hex::<32>("077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5");
+    let info = hex::<10>("f0f1f2f3f4f5f6f7f8f9");
+    // HMAC-SHA-256 recurrence from RFC 5869 section 2.3, using Python hmac.
+    let last_block = hex::<32>("76a3f78bcffe95fecf91923c22ad6ee64d48a6d1b981d7e523d5c0f22154ee88");
+    let mut out = [0xa5; Sha256::MAX_OUTPUT_BYTES + 1];
+    assert_eq!(
+        Sha256::expand_into(&prk, &info, &mut out),
+        Err(Error::Limit)
+    );
+    assert!(out.iter().all(|byte| *byte == 0xa5));
+    let (within_limit, canary) = out.split_at_mut(Sha256::MAX_OUTPUT_BYTES);
+    Sha256::expand_into(&prk, &info, within_limit).unwrap();
+    assert_eq!(
+        &within_limit[..42],
+        &hex::<42>(
+            "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865"
+        )
+    );
+    assert_eq!(&within_limit[Sha256::MAX_OUTPUT_BYTES - 32..], &last_block);
+    assert_eq!(canary, &[0xa5]);
+}

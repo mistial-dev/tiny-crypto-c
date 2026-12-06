@@ -3,6 +3,16 @@
 #include "piv_sm_internal.h"
 #if TC_ENABLE_PIV_SM
 #include <tiny_crypto/hash.h>
+#if TC_ENABLE_PIV_SM && !TC_SHA256_PUBLIC
+#include "hash_core_internal.h"
+static TC_status sm_sha256(TC_bytes input, uint8_t* digest)
+{
+  struct TC_SHA256_ctx workspace;
+  return tc_hash_core_digest(&tc_sha256_info, &workspace, input, digest);
+}
+#else
+#define sm_sha256 TC_SHA256_digest
+#endif
 
 const tc_sm_suite* tc_sm_suite_get(unsigned suite)
 {
@@ -117,7 +127,7 @@ static TC_status finish_response(TC_PIV_SM* session, const TC_PIV_SM_peer* parse
     status = TC_ERROR;
     goto done;
   }
-  status = TC_SHA256_digest(parsed->certificate, TC_SM_SYM(workspace).digest);
+  status = sm_sha256(parsed->certificate, TC_SM_SYM(workspace).digest);
   if (status != TC_OK)
     goto done;
   nonce_length = (uint8_t)settings->nonce_bytes;
@@ -173,7 +183,7 @@ int TC_PIV_SM_peer_matches(const TC_PIV_SM* session, TC_bytes certificate)
   uint8_t digest[32];
   if (!session || !certificate.data || !certificate.length ||
       (session->state != TC_PIV_SM_READY && session->state != TC_PIV_SM_PENDING) ||
-      TC_SHA256_digest(certificate, digest) != TC_OK)
+      sm_sha256(certificate, digest) != TC_OK)
     return 0;
   const int matches = TC_ct_equal((TC_bytes){digest, sizeof digest},
                                   (TC_bytes){session->data.traffic.peer_digest,

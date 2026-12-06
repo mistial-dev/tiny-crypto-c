@@ -454,6 +454,23 @@ TC_TEST(test_siv_api)
                    ==, TC_ERROR);
   munit_assert_memory_equal(sizeof(buf), buf, saved);
 
+  /* Opening reuses the CMAC half after the CTR write. An output that would
+   * overwrite either key half must fail before the first write. */
+  {
+    uint8_t key_storage[TC_AES_SIV_KEYLEN];
+    memcpy(key_storage, key, sizeof(key_storage));
+    const TC_bytes overlapping_key = {key_storage, sizeof(key_storage)};
+    const TC_buffer overlapping_output = {key_storage, sizeof(key_storage)};
+    munit_assert_int(TC_AES_SIV_encrypt(overlapping_key, NULL, 0, (TC_bytes){pt, sizeof(pt)},
+                                        (TC_buffer){v, TC_AES_BLOCKLEN}, overlapping_output),
+                     ==, TC_ERROR);
+    munit_assert_memory_equal(sizeof(key_storage), key_storage, key);
+    munit_assert_int(TC_AES_SIV_decrypt(overlapping_key, NULL, 0, (TC_bytes){v, TC_AES_BLOCKLEN},
+                                        (TC_bytes){ct, sizeof(ct)}, overlapping_output),
+                     ==, TC_ERROR);
+    munit_assert_memory_equal(sizeof(key_storage), key_storage, key);
+  }
+
   /* AD that overlaps the text output is rejected before any write. Decrypt
    * runs S2V over the AD after writing plaintext, so an overlapping AD would
    * authenticate overwritten bytes. */

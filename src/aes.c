@@ -383,7 +383,11 @@ static void tc_aes_key_expansion(uint8_t* round_key, const uint8_t* key, unsigne
       tempa[0] = tempa[0] ^ rcon;
       rcon = tc_aes_xtime(rcon);
     }
-#if TC_AES_KEY_BITS == 256 || TC_AES_ENABLE_DYNAMIC
+#if TC_AES_KEY_BITS == 256 || (TC_AES_ENABLE_DYNAMIC && (TC_AES_DYNAMIC_WIDTHS & 4)) ||            \
+    ((TC_AES_GCM_WIDTH_MASK | TC_AES_KW_WIDTH_MASK | TC_AES_CMAC_WIDTH_MASK |                      \
+      TC_AES_CCM_WIDTH_MASK | TC_AES_EAX_WIDTH_MASK | TC_AES_EAX_PRIME_WIDTH_MASK |                \
+      TC_AES_SIV_WIDTH_MASK | TC_AES_BINDING_KEY_MASK) &                                           \
+     4)
     if (words == 8 && i % words == 4) {
       tc_aes_sub_word(tempa);
     }
@@ -397,6 +401,18 @@ static void tc_aes_key_expansion(uint8_t* round_key, const uint8_t* key, unsigne
   }
   TC_secure_zero(tempa, sizeof(tempa));
 }
+
+#if TC_AES_NEED_VARIABLE_EXPANSION
+TC_status tc_aes_expand_variable(uint8_t* schedule, TC_bytes key)
+{
+#if TC_AES_SBOX_RUNTIME_TABLES
+  if (!sbox_ready)
+    return TC_ERROR;
+#endif
+  tc_aes_key_expansion(schedule, key.data, (unsigned)(key.length / 4));
+  return TC_OK;
+}
+#endif
 
 TC_status TC_AES_key_init(struct TC_AES_key_ctx* ctx, TC_bytes key)
 {
@@ -443,7 +459,7 @@ TC_status TC_AES_set_iv(struct TC_AES_ctx* ctx, TC_bytes iv)
 }
 #endif
 
-#if TC_AES_NEED_FORWARD
+#if TC_AES_NEED_FORWARD || TC_AES_NEED_INVERSE
 
 /* Add the selected round key to the state. */
 static void tc_aes_add_round_key(uint8_t round, state_t* state, const uint8_t* round_key)
@@ -453,6 +469,31 @@ static void tc_aes_add_round_key(uint8_t round, state_t* state, const uint8_t* r
   tc_internal_xor((uint8_t*)state, round_key + (size_t)round * Nb * 4u, 16u);
 }
 
+static void tc_aes_mix_columns(state_t* state)
+{
+  uint8_t i;
+  uint8_t Tmp, Tm, t;
+  for (i = 0; i < 4; ++i) {
+    t = (*state)[i][0];
+    Tmp = (*state)[i][0] ^ (*state)[i][1] ^ (*state)[i][2] ^ (*state)[i][3];
+    Tm = (*state)[i][0] ^ (*state)[i][1];
+    Tm = tc_aes_xtime(Tm);
+    (*state)[i][0] ^= Tm ^ Tmp;
+    Tm = (*state)[i][1] ^ (*state)[i][2];
+    Tm = tc_aes_xtime(Tm);
+    (*state)[i][1] ^= Tm ^ Tmp;
+    Tm = (*state)[i][2] ^ (*state)[i][3];
+    Tm = tc_aes_xtime(Tm);
+    (*state)[i][2] ^= Tm ^ Tmp;
+    Tm = (*state)[i][3] ^ t;
+    Tm = tc_aes_xtime(Tm);
+    (*state)[i][3] ^= Tm ^ Tmp;
+  }
+}
+
+#endif
+
+#if TC_AES_NEED_FORWARD
 static void tc_aes_sub_bytes(state_t* state)
 {
   uint8_t row;
@@ -486,27 +527,29 @@ static void tc_aes_shift_rows(state_t* state)
   (*state)[1][3] = temp;
 }
 
-static void tc_aes_mix_columns(state_t* state)
+TC_status tc_aes_cipher_rounds(state_t* state, const uint8_t* round_key, uint8_t rounds)
 {
-  uint8_t i;
-  uint8_t Tmp, Tm, t;
-  for (i = 0; i < 4; ++i) {
-    t = (*state)[i][0];
-    Tmp = (*state)[i][0] ^ (*state)[i][1] ^ (*state)[i][2] ^ (*state)[i][3];
-    Tm = (*state)[i][0] ^ (*state)[i][1];
-    Tm = tc_aes_xtime(Tm);
-    (*state)[i][0] ^= Tm ^ Tmp;
-    Tm = (*state)[i][1] ^ (*state)[i][2];
-    Tm = tc_aes_xtime(Tm);
-    (*state)[i][1] ^= Tm ^ Tmp;
-    Tm = (*state)[i][2] ^ (*state)[i][3];
-    Tm = tc_aes_xtime(Tm);
-    (*state)[i][2] ^= Tm ^ Tmp;
-    Tm = (*state)[i][3] ^ t;
-    Tm = tc_aes_xtime(Tm);
-    (*state)[i][3] ^= Tm ^ Tmp;
+  uint8_t round = 0;
+  tc_aes_add_round_key(0, state, round_key);
+
+  for (round = 1;; ++round) {
+    tc_aes_sub_bytes(state);
+    tc_aes_shift_rows(state);
+    if (round == rounds) {
+      break;
+    }
+    tc_aes_mix_columns(state);
+    tc_aes_add_round_key(round, state, round_key);
   }
+  tc_aes_add_round_key(rounds, state, round_key);
+  return TC_OK;
 }
+
+TC_status tc_aes_cipher(state_t* state, const uint8_t* round_key)
+{
+  return tc_aes_cipher_rounds(state, round_key, Nr);
+}
+#endif
 
 #if TC_AES_NEED_INVERSE
 #if TC_AES_SBOX_MODE != TC_AES_SBOX_MODE_PACKED
@@ -588,33 +631,7 @@ static void tc_aes_inverse_shift_rows(state_t* state)
   (*state)[2][3] = (*state)[3][3];
   (*state)[3][3] = temp;
 }
-#endif
 
-TC_status tc_aes_cipher_rounds(state_t* state, const uint8_t* round_key, uint8_t rounds)
-{
-  uint8_t round = 0;
-  tc_aes_add_round_key(0, state, round_key);
-
-  for (round = 1;; ++round) {
-    tc_aes_sub_bytes(state);
-    tc_aes_shift_rows(state);
-    if (round == rounds) {
-      break;
-    }
-    tc_aes_mix_columns(state);
-    tc_aes_add_round_key(round, state, round_key);
-  }
-  tc_aes_add_round_key(rounds, state, round_key);
-  return TC_OK;
-}
-
-TC_status tc_aes_cipher(state_t* state, const uint8_t* round_key)
-{
-  return tc_aes_cipher_rounds(state, round_key, Nr);
-}
-#endif
-
-#if TC_AES_NEED_INVERSE
 TC_status tc_aes_inverse_rounds(state_t* state, const uint8_t* round_key, uint8_t rounds)
 {
   uint8_t round = 0;
@@ -666,7 +683,7 @@ TC_status TC_AES_dynamic_key_init(TC_AES_dynamic_key* ctx, TC_bytes key)
   if (!ctx || tc_internal_init_input_inside(ctx, sizeof *ctx, key.data, key.length))
     return TC_ERROR;
   TC_AES_dynamic_key_clear(ctx);
-  if ((key.length != 16 && key.length != 24 && key.length != 32) ||
+  if (!TC_AES_DYNAMIC_KEY_LENGTH_SUPPORTED(key.length) ||
       !tc_internal_span_valid(key.data, key.length))
     return TC_ERROR;
 #if TC_AES_SBOX_RUNTIME_TABLES

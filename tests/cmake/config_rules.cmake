@@ -126,12 +126,24 @@ tc_reject(credential_without_chuid "${piv_objects};${cms_validation};TINY_CRYPTO
   "Credential composition requires PIV objects, CHUID, and CMS validation")
 tc_reject(hkdf_without_hmac "TINY_CRYPTO_ENABLE_HKDF=ON"
   "HKDF requires HMAC and an enabled SHA algorithm")
+tc_reject(hkdf_without_operation
+  "TINY_CRYPTO_ENABLE_HKDF=ON;TINY_CRYPTO_ENABLE_HMAC=ON;${no_sha};TINY_CRYPTO_ENABLE_SHA256=ON;TINY_CRYPTO_HKDF_SHA256_EXTRACT=OFF;TINY_CRYPTO_HKDF_SHA256_EXPAND=OFF;TINY_CRYPTO_HKDF_SHA256_DERIVE=OFF"
+  "HKDF requires at least one enabled operation")
+tc_reject(kmac_without_operation
+  "TINY_CRYPTO_ENABLE_KMAC256=ON;TINY_CRYPTO_KMAC256_GENERATE=OFF;TINY_CRYPTO_KMAC256_VERIFY=OFF"
+  "KMAC256 requires generation or verification")
 tc_reject(ec_without_curve "TINY_CRYPTO_ENABLE_EC=ON;TINY_CRYPTO_EC_ENABLE_P256=OFF;TINY_CRYPTO_EC_ENABLE_P384=OFF"
   "EC requires at least one curve")
 tc_reject(sskdf_without_sha "TINY_CRYPTO_ENABLE_SSKDF=ON;${no_sha}"
   "Single-step KDF requires an enabled SHA algorithm")
 tc_reject(dynamic_without_aes "TINY_CRYPTO_ENABLE_AES=OFF;TINY_CRYPTO_AES_ENABLE_DYNAMIC=ON"
   "Dynamic AES requires TC_ENABLE_AES")
+tc_reject(aes_block_binding_without_widths
+  "TINY_CRYPTO_ENABLE_AES=ON;TINY_CRYPTO_AES_BINDING_BLOCK=ON"
+  "Selected block directions require at least one AES operation and key width")
+tc_reject(aes_binding_without_widths
+  "TINY_CRYPTO_ENABLE_AES=ON;TINY_CRYPTO_AES_BINDING_IV_MODES=ON"
+  "Selected IV modes require at least one AES operation and key width")
 tc_reject(tiny_fast_table "TINY_CRYPTO_AES_TINY=ON;TINY_CRYPTO_AES_GCM_GHASH_MODE=fast-table"
   "TC_AES_TINY forbids the 256-byte fast GHASH table")
 tc_reject(twic_object_aes256
@@ -167,3 +179,11 @@ tc_accept(des_iso9797_only
   "TINY_CRYPTO_ENABLE_AES=OFF;${no_sha};TINY_CRYPTO_ENABLE_DES=ON;${no_des_modes};TINY_CRYPTO_DES_ENABLE_ISO9797=ON")
 tc_accept(sskdf_sha1_only
   "TINY_CRYPTO_ENABLE_SSKDF=ON;${no_sha};TINY_CRYPTO_ENABLE_SHA1=ON")
+tc_accept(hkdf_with_private_hmac
+  "TINY_CRYPTO_ENABLE_HKDF=ON;TINY_CRYPTO_ENABLE_HMAC=ON;TINY_CRYPTO_SHA256_PUBLIC=OFF;TINY_CRYPTO_HMAC_SHA256_GENERATE=OFF;TINY_CRYPTO_HMAC_SHA256_VERIFY=OFF")
+
+
+tc_accept(private_aes_cmac_kdf
+  "TINY_CRYPTO_ENABLE_AES=ON;TINY_CRYPTO_AES_ENABLE_CMAC=ON;TINY_CRYPTO_ENABLE_KDF=ON;TINY_CRYPTO_AES_CMAC_GENERATE_WIDTHS=none;TINY_CRYPTO_AES_CMAC_VERIFY_WIDTHS=none")
+tc_accept(aes_binding_cbc_decrypt
+  "TINY_CRYPTO_ENABLE_AES=ON;TINY_CRYPTO_AES_ENABLE_CTR=OFF;TINY_CRYPTO_AES_BINDING_IV_MODES=ON;TINY_CRYPTO_AES_CBC_DECRYPT_WIDTHS=256")
