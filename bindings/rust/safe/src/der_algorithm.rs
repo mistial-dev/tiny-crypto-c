@@ -9,7 +9,19 @@
     tc_capability = "x509-ocsp-read",
     tc_cms_signers,
 ))]
-use crate::{borrowed_span, Error};
+use crate::borrowed_span;
+#[cfg(any(
+    tc_der_borrowed,
+    tc_x509_public_key,
+    tc_x509_certificate,
+    tc_x509_anchor,
+    tc_x509_crl_prepare,
+    tc_capability = "x509-crl-read",
+    tc_capability = "x509-ocsp-read",
+    tc_cms_signers,
+    tc_x509_signed_callback,
+))]
+use crate::Error;
 use tiny_crypto_c_sys as ffi;
 
 #[cfg(any(
@@ -34,7 +46,7 @@ pub struct AlgorithmIdentifier<'input> {
 }
 
 impl<'input> AlgorithmIdentifier<'input> {
-    #[cfg(any(tc_x509_signature, tc_x509_path))]
+    #[cfg(any(tc_x509_signature, tc_x509_path, tc_x509_ocsp_issuer))]
     pub(crate) fn native(self) -> ffi::TC_DER_algorithm {
         ffi::TC_DER_algorithm {
             oid: crate::span(self.oid),
@@ -68,7 +80,7 @@ impl<'input> AlgorithmIdentifier<'input> {
         })
     }
 
-    #[cfg(tc_capability = "x509-path-discover")]
+    #[cfg(tc_x509_signed_callback)]
     pub(crate) fn from_native_spans(
         algorithm: ffi::TC_DER_algorithm,
         lend: impl Fn(ffi::TC_bytes) -> Result<&'input [u8], Error>,

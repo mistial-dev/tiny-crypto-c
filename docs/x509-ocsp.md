@@ -39,20 +39,31 @@ certificate match, and freshness before using a response to decide revocation.
 
 ## Encode from a certificate and verify a response
 
-Enable `TINY_CRYPTO_ENABLE_X509_OCSP` for the request encoder and verifier. They require
-`TINY_CRYPTO_ENABLE_X509_PATH` and SHA-1. A byKey ResponderID holds a SHA-1 key hash (RFC 6960
-section 4.2.1).
+Enable `TINY_CRYPTO_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE` for
+`TC_X509_ocsp_request_encode`. Supply DER and TLV support and the SHA-1
+or SHA-256 hash provider. Set `TINY_CRYPTO_X509_OCSP_REQUEST_HASH_ALGORITHMS`
+to restrict certificate-derived requests to the hash algorithms you accept.
+Enable `TINY_CRYPTO_ENABLE_X509_OCSP_VERIFY` for `TC_X509_ocsp_response_verify`.
+Verifier builds require SHA-1 because a byKey ResponderID contains a SHA-1
+key hash (RFC 6960 section 4.2.1). Enable SHA-256 to verify
+responses with SHA-256 CertIDs. `TINY_CRYPTO_ENABLE_X509_OCSP` enables
+both operations in the standard C profile.
 
-The module handles one certificate at a time:
+From Rust, select `x509-ocsp-request-from-certificate-sha256` or its
+SHA-1 variant and use `x509::ocsp::CertificateRequest`. To authenticate
+a response, select `x509-ocsp-verify` and call
+`x509::ocsp::ResponseToVerify::verify` with the issuer from a validated path.
+Pass a signature-verification closure. To use the built-in provider, select
+the key widths, algorithms, and hashes you accept and call
+`NativeVerifier::verify_message` from that closure. You can reuse the workspace
+when verification returns. The result borrows the selected delegate certificate from the response
+or a supplied candidate. With `GoodPendingResponderRevocation`, check that
+certificate's revocation status before relying on the response.
 
-- `TC_X509_ocsp_request_encode` writes an unsigned DER OCSPRequest (RFC 6960 section 4.1.1) with an
-  optional RFC 9654 nonce.
-- `TC_X509_ocsp_response_verify` authenticates a complete DER OCSPResponse, including a stapled
-  one, and reports GOOD or REVOKED.
-
-The caller validates the certificate path, generates the nonce, carries the request and response
-over HTTP (RFC 6960 appendix A) and makes the acceptance decision. To apply OCSP to a whole path
-with CRL fallback, use [path revocation](x509-revocation.md#ocsp-evidence).
+Generate the nonce in the caller and carry the request and response over HTTP
+(RFC 6960 appendix A), or verify a response supplied by stapling. To apply
+OCSP to a whole path with CRL fallback, use
+[path revocation](x509-revocation.md#ocsp-evidence).
 
 ## Quick start
 

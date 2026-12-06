@@ -3,7 +3,7 @@
  *
  * Guarded access to certificate store sources. */
 #include <tiny_crypto/common.h>
-#if TC_X509_NEEDS_PATH_SEARCH
+#if TC_X509_NEEDS_PATH_SEARCH || TC_ENABLE_X509_OCSP_VERIFY
 #include "pki_source_internal.h"
 
 TC_TLV_result tc_pki_record_read(const tc_pki_record_source* source, size_t index, size_t* work,

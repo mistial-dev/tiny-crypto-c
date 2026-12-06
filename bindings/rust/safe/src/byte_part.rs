@@ -30,6 +30,7 @@ impl<'a> BytePart<'a> {
         tc_sskdf,
         tc_lds_hash_check,
         tc_x509_path,
+        tc_capability = "x509-ocsp-verify",
         tc_capability = "x509-signature-message",
         tc_capability = "x509-signature-native-message"
     ))]

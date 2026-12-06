@@ -4,7 +4,7 @@
  * The status and time types are shared with x509_ocsp.h.
  * Standards: RFC 5280 sections 5 and 6.3, RFC 6960.
  * Configuration: TC_ENABLE_X509_REVOCATION, with OCSP evidence from
- * TC_ENABLE_X509_OCSP.
+ * TC_ENABLE_X509_OCSP_VERIFY or TC_ENABLE_X509_OCSP.
  * Limitations: CMS and credential validation use CRL evidence only.
  * Contracts: docs/api.md, including its size_t work units.
  * Guide: docs/x509-revocation.md. */
@@ -123,7 +123,7 @@ typedef struct {
  * the member are still checked and revocation wins. A member falls back to
  * CRLs when its response is malformed, unauthorized, stale, UNKNOWN or
  * unavailable, or when GOOD lacks the required delegate proof. A build
- * without TC_ENABLE_X509_OCSP uses CRLs for every member.
+ * without OCSP verification uses CRLs for every member.
  *
  * states needs one byte per indexed CRL. nodes covers the path, OCSP
  * delegates without nocheck and distinct signer dependencies. Each node is

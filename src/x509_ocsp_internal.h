@@ -18,7 +18,7 @@ typedef struct {
   size_t path_capacity;
 } tc_x509_ocsp_issuer_path;
 
-#if TC_ENABLE_X509_OCSP
+#if TC_X509_NEEDS_OCSP_VERIFY
 /* TC_X509_ocsp_response_verify with each delegate validated as issuers
  * followed by the delegate under anchor, so the anchor's path controls and
  * the upstream constraints apply (RFC 5937 section 3.1, RFC 5914 section

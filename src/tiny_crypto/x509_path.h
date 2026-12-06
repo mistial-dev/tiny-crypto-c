@@ -140,7 +140,7 @@ typedef union {
   uint32_t scalar;
 } TC_X509_path_storage;
 
-#if TC_X509_NEEDS_PATH
+#if TC_X509_NEEDS_PATH_WORKSPACE
 /* Return the byte alignment that TC_X509_path_workspace_init requires of the
  * arena. Every array starts at a multiple of it. */
 size_t TC_X509_path_workspace_alignment(void);
@@ -148,8 +148,12 @@ size_t TC_X509_path_workspace_alignment(void);
  * aligns each array. The size is exact for an arena that meets
  * TC_X509_path_workspace_alignment. Charges no work.
  * Returns OK with bytes written. ARGUMENT for NULL arguments or a zero frames,
- * oids, name_scalars, name_attributes or path count. LIMIT when the size
- * overflows size_t. bytes changes only on OK. */
+ * oids, name_scalars or name_attributes count. Path count must be nonzero
+ * unless TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE or
+ * TC_ENABLE_X509_OCSP_VERIFY is enabled. A zero path count suffices for
+ * request encoding and issuer-only OCSP verification. LIMIT when the size
+ * overflows size_t.
+ * bytes changes only on OK. */
 TC_result TC_X509_path_workspace_size(const TC_X509_path_capacity* capacity, size_t* bytes);
 /* Partition arena into the twelve workspace arrays and write their pointers
  * and capacities to out. Arrays follow the TC_X509_path_workspace field order

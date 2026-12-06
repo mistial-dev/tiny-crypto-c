@@ -4,9 +4,10 @@
  * including stapled responses and delegated responders.
  * Standards: RFC 6960 sections 4.1 and 4.2, RFC 9654 for nonces.
  * Configuration: TC_ENABLE_X509_OCSP_READ for parsing and
- * TC_ENABLE_X509_OCSP_REQUEST for writing from a CertID. Certificate-based
- * encoding and response verification use TC_ENABLE_X509_OCSP, which
- * requires X.509 path support and SHA-1 for byKey ResponderID.
+ * TC_ENABLE_X509_OCSP_REQUEST for writing from a CertID.
+ * TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE encodes requests from a
+ * certificate and issuer. TC_ENABLE_X509_OCSP_VERIFY verifies responses
+ * with SHA-1 for byKey ResponderID. TC_ENABLE_X509_OCSP includes both.
  * Limitations: status and freshness use the shared revocation model of
  * x509_revocation.h, and TC_X509_path_check_revocation consumes responses
  * for a whole path. Before trusting GOOD, the caller establishes the
@@ -110,7 +111,7 @@ typedef struct {
   const TC_X509_signature_provider* signatures;
 } TC_X509_ocsp_verify_request;
 
-#if TC_ENABLE_X509_OCSP
+#if TC_X509_NEEDS_OCSP_VERIFY
 /* Verify a complete DER OCSPResponse, including one received by stapling
  * (RFC 6960 section 4.2). Response, certificate, store records and issuer
  * remain borrowed and unchanged during the call and while
@@ -202,7 +203,7 @@ typedef struct {
   const TC_TLV_limits* parsing;
 } TC_X509_ocsp_encode_request;
 
-#if TC_ENABLE_X509_OCSP
+#if TC_X509_NEEDS_OCSP_REQUEST_ENCODE
 /* Encode one unsigned OCSPRequest (RFC 6960 4.1.1) into encoded and write its
  * size to length. The certificate, issuer and nonce stay borrowed and unchanged
  * during the call and must be disjoint from encoded. workspace supplies frames,
@@ -217,7 +218,8 @@ typedef struct {
  * ARGUMENT: a required pointer or issuer span is NULL, the nonce length is
  *   outside 32..128, or encoded overlaps an input, request, work or length.
  *   Outputs unchanged.
- * UNSUPPORTED: hash is other than SHA-1 or SHA-256, or is disabled, or the
+ * UNSUPPORTED: hash is other than SHA-1 or SHA-256, is disabled for request
+ *   encoding by TC_X509_OCSP_REQUEST_HASH_ALGORITHMS, or the
  *   request would exceed 16 MiB (a length field above three octets).
  * INVALID: the certificate is malformed or its issuer differs from
  *   issuer->name.

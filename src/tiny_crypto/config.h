@@ -289,8 +289,17 @@
 #if TC_ENABLE_X509_PATH_DISCOVER && !TC_ENABLE_DER
 #error "Standalone X.509 path discovery requires DER"
 #endif
+#ifndef TC_ENABLE_X509_OCSP_VERIFY
+#define TC_ENABLE_X509_OCSP_VERIFY TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE
+#define TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
 #define TC_X509_NEEDS_PATH_SEARCH (TC_ENABLE_X509_PATH || TC_ENABLE_X509_PATH_DISCOVER)
-#define TC_X509_NEEDS_PATH (TC_X509_NEEDS_PATH_SEARCH || TC_ENABLE_X509_PATH_VALIDATE)
+#define TC_X509_NEEDS_PATH                                                                         \
+  (TC_X509_NEEDS_PATH_SEARCH || TC_ENABLE_X509_PATH_VALIDATE || TC_ENABLE_X509_OCSP_VERIFY)
+#define TC_X509_NEEDS_PATH_WORKSPACE                                                               \
+  (TC_X509_NEEDS_PATH || TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE)
 #if TC_ENABLE_X509_ANCHOR_CONVERSION != 0 && TC_ENABLE_X509_ANCHOR_CONVERSION != 1
 #error "TC_ENABLE_X509_ANCHOR_CONVERSION must be 0 or 1"
 #endif
@@ -301,7 +310,8 @@
   (TC_X509_NEEDS_PATH || TC_ENABLE_TRUST_ANCHOR_FORMAT || TC_ENABLE_X509_ANCHOR_CONVERSION)
 #define TC_X509_NEEDS_CERTIFICATE                                                                  \
   (TC_ENABLE_X509 || TC_ENABLE_X509_CERTIFICATE || TC_ENABLE_TRUST_ANCHOR_FORMAT ||                \
-   TC_ENABLE_X509_ANCHOR_CONVERSION || TC_X509_NEEDS_PATH)
+   TC_ENABLE_X509_ANCHOR_CONVERSION || TC_X509_NEEDS_PATH ||                                       \
+   TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE)
 
 #ifndef TC_ENABLE_X509_NAMES
 #define TC_ENABLE_X509_NAMES TC_ENABLE_X509
@@ -338,7 +348,7 @@
    TC_X509_NEEDS_PATH)
 #define TC_X509_NAME_NEEDS_COMPARE                                                                 \
   (TC_X509_NAME_SELECTED(EQUAL) || TC_X509_NAME_SELECTED(WITHIN) || TC_X509_NAME_NEEDS_MATCH ||    \
-   TC_X509_NEEDS_CRL_PREPARE)
+   TC_X509_NEEDS_CRL_PREPARE || TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE)
 
 #ifndef TC_ENABLE_X509_PUBLIC_KEY
 #define TC_ENABLE_X509_PUBLIC_KEY TC_ENABLE_X509
@@ -874,10 +884,40 @@
 #if TC_ENABLE_X509_OCSP_REQUEST != 0 && TC_ENABLE_X509_OCSP_REQUEST != 1
 #error "TC_ENABLE_X509_OCSP_REQUEST must be 0 or 1"
 #endif
+#if (TC_ENABLE_X509_OCSP_VERIFY != 0 && TC_ENABLE_X509_OCSP_VERIFY != 1) ||                        \
+    (TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE != 0 &&                                          \
+     TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE != 1)
+#error "OCSP verify and certificate request switches must be 0 or 1"
+#endif
+#define TC_X509_NEEDS_OCSP_VERIFY (TC_ENABLE_X509_OCSP || TC_ENABLE_X509_OCSP_VERIFY)
+#define TC_X509_NEEDS_OCSP_REQUEST_ENCODE                                                          \
+  (TC_ENABLE_X509_OCSP || TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE)
+#define TC_OCSP_REQUEST_HASH_SHA1 1u
+#define TC_OCSP_REQUEST_HASH_SHA256 4u
+#define TC_OCSP_REQUEST_HASH_ALL_ENABLED 32u
+#ifndef TC_X509_OCSP_REQUEST_HASH_ALGORITHMS
+#define TC_X509_OCSP_REQUEST_HASH_ALGORITHMS TC_OCSP_REQUEST_HASH_ALL_ENABLED
+#endif
+#if TC_X509_OCSP_REQUEST_HASH_ALGORITHMS != 0 &&                                                   \
+    TC_X509_OCSP_REQUEST_HASH_ALGORITHMS != TC_OCSP_REQUEST_HASH_ALL_ENABLED
+#define TC_OCSP_REQUEST_HASH_PROVIDERS                                                             \
+  ((TC_ENABLE_SHA1 ? TC_OCSP_REQUEST_HASH_SHA1 : 0u) |                                             \
+   (TC_ENABLE_SHA256 ? TC_OCSP_REQUEST_HASH_SHA256 : 0u))
+#if !TC_X509_NEEDS_OCSP_REQUEST_ENCODE ||                                                          \
+    (TC_X509_OCSP_REQUEST_HASH_ALGORITHMS & ~TC_OCSP_REQUEST_HASH_PROVIDERS)
+#error                                                                                             \
+    "OCSP request hash selection requires the certificate request encoder and its selected hash providers"
+#endif
+#undef TC_OCSP_REQUEST_HASH_PROVIDERS
+#endif
 #if TC_ENABLE_X509_OCSP_READ && (!TC_ENABLE_DER || !TC_ENABLE_TLV)
 #error "OCSP response parsing requires DER and TLV"
 #endif
-#define TC_X509_NEEDS_OCSP_PARSE (TC_ENABLE_X509_OCSP || TC_ENABLE_X509_OCSP_READ)
+#if (TC_ENABLE_X509_OCSP_VERIFY || TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE) &&                \
+    (!TC_ENABLE_DER || !TC_ENABLE_TLV)
+#error "OCSP verification and certificate request encoding require DER and TLV"
+#endif
+#define TC_X509_NEEDS_OCSP_PARSE (TC_X509_NEEDS_OCSP_VERIFY || TC_ENABLE_X509_OCSP_READ)
 #ifndef TC_ENABLE_CMS
 #define TC_ENABLE_CMS TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
@@ -1112,8 +1152,11 @@
 #error "X.509 OCSP requires path validation"
 #endif
 /* A byKey ResponderID is a SHA-1 key hash (RFC 6960 4.2.1). */
-#if TC_ENABLE_X509_OCSP && !TC_ENABLE_SHA1
-#error "X.509 OCSP requires SHA-1"
+#if TC_X509_NEEDS_OCSP_VERIFY && !TC_ENABLE_SHA1
+#error "X.509 OCSP response verification requires SHA-1"
+#endif
+#if TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE && !TC_ENABLE_SHA1 && !TC_ENABLE_SHA256
+#error "OCSP request encoding from certificates requires SHA-1 or SHA-256"
 #endif
 #if TC_ENABLE_CMS && (!TC_ENABLE_X509 || !TC_TLV_ENABLE_BER || !TC_ENABLE_PIV_OIDS)
 #error "CMS requires X.509, BER parsing, and PIV/TWIC identifier classification"

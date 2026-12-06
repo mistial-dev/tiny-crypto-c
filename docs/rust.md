@@ -712,10 +712,15 @@ work budget. Check the signature, issuer trust, freshness and scope before apply
 Use `x509-crl-prepare-sha256` to scan an in-memory CRL for a batch of certificate
 issuer and serial pairs. Choose the hash selectors that match the CRLs you
 accept. Set up `crl_preparation::Storage` with `State::units()` aligned entries,
-a metadata buffer, and one match slot per target. The returned record keeps
-the signed digest and matches after the input and scan scratch are released.
-Verify the retained signature under a trusted CRL signer and check time and
-scope before using the matches.
+a metadata buffer, and one match slot per target. Supply a read window,
+entry and issuer buffers, parsing workspace, and Name scratch in
+`crl_preparation::Scratch`. Keep the target descriptors, their issuer and
+serial bytes, and the retained storage alive while using the record. Reuse
+the input buffer and scan scratch once preparation returns. Verify the
+retained signature and establish signer trust, freshness, CRL scope, and
+complete or delta policy before using the matches. The Rust record exposes
+the scan result. Use the native revocation resolver to apply CRL policy to
+a whole path.
 
 ### X.509 extensions
 
@@ -787,14 +792,23 @@ operations work without DER or certificate parsing.
 
 ### OCSP requests and responses
 
-Select `x509-ocsp-request` and use `x509::ocsp::Request` to encode one
-unsigned DER request from SHA-1 or SHA-256 issuer hashes and a positive
-DER INTEGER serial. You can pass a caller-generated nonce.
+Use `x509-ocsp-request` to write an unsigned request when you already have the
+issuer hashes and serial number. If you have the DER certificate and issuer
+key, select `x509-ocsp-request-from-certificate-sha256` and use
+`x509::ocsp::CertificateRequest`. Select the SHA-1 variant for a responder
+that requires it. Both accept an empty nonce or 32 to 128 random bytes.
+Pass a `PathWorkspace` and a work budget to `CertificateRequest::encode`.
+If you call `encoded_size` first, budget for parsing and Name comparison twice.
 
-Select `x509-ocsp-read` and call `x509::ocsp::read_response` with `tlv::Limits`, caller-owned
-`tlv::Frames`, a maximum response count and a work budget. The result borrows the signed bytes,
-responder ID and DER collections. Verify the signature, responder authorization, certificate match
-and freshness before using a response for revocation.
+Use `x509-ocsp-read` and `read_response` to inspect response fields with
+`tlv::Frames`. Use `x509-ocsp-verify` and `ResponseToVerify::verify` to
+authenticate the response against the issuer from a validated certificate
+path. Pass a `PathWorkspace`, a work budget, and a signature verifier.
+Verification checks the CertID, responder authorization, freshness, and
+any expected nonce. You can reuse the scratch when verification returns.
+The result borrows a delegate certificate from the response or a supplied
+candidate. For `GoodPendingResponderRevocation`, check that delegate's
+revocation status before relying on the response.
 [OCSP guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-ocsp.md)
 
 ### TWIC canceled card lists

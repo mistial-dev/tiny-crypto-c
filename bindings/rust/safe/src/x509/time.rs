@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#[cfg(any(tc_x509_time, tc_x509_path))]
+#[cfg(any(tc_x509_time, tc_x509_path, tc_capability = "x509-ocsp-verify"))]
 use crate::status;
 use crate::Error;
 use tiny_crypto_c_sys as sys;
@@ -20,7 +20,7 @@ pub struct UtcTime {
 
 impl UtcTime {
     /// Validate the supplied Gregorian date and UTC clock fields.
-    #[cfg(any(tc_x509_time, tc_x509_path))]
+    #[cfg(any(tc_x509_time, tc_x509_path, tc_capability = "x509-ocsp-verify"))]
     pub fn new(
         year: u16,
         month: u8,
@@ -55,7 +55,8 @@ impl UtcTime {
         tc_x509_certificate,
         tc_cms_attributes,
         tc_capability = "x509-crl-read",
-        tc_capability = "x509-ocsp-read"
+        tc_capability = "x509-ocsp-read",
+        tc_capability = "x509-ocsp-verify"
     ))]
     pub(crate) fn from_native(time: sys::TC_X509_time) -> Result<Self, Error> {
         Self::from_native_ref(&time)
@@ -66,7 +67,8 @@ impl UtcTime {
         tc_cms_attributes,
         tc_x509_crl_prepare,
         tc_capability = "x509-crl-read",
-        tc_capability = "x509-ocsp-read"
+        tc_capability = "x509-ocsp-read",
+        tc_capability = "x509-ocsp-verify"
     ))]
     pub(crate) fn from_native_ref(time: &sys::TC_X509_time) -> Result<Self, Error> {
         Ok(Self {
@@ -82,6 +84,7 @@ impl UtcTime {
     #[cfg(any(
         tc_x509_time,
         tc_x509_path,
+        tc_capability = "x509-ocsp-verify",
         tc_capability = "x509-signature-certificate"
     ))]
     pub(super) fn native(self) -> sys::TC_X509_time {

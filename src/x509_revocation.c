@@ -14,7 +14,7 @@
 #include "pki_identifier_internal.h"
 #include "pki_extensions_internal.h"
 #include "pki_source_internal.h"
-#if TC_ENABLE_X509_OCSP
+#if TC_X509_NEEDS_OCSP_VERIFY
 #include "x509_ocsp_internal.h"
 #endif
 
@@ -409,7 +409,7 @@ typedef struct {
   const x509_ocsp_members* ocsp;
 } x509_crl_path_context;
 
-#if TC_ENABLE_X509_OCSP
+#if TC_X509_NEEDS_OCSP_VERIFY
 /* The issuer of chain[index] and the validated path above a delegate: the
  * selected anchor as issuer for the first member, otherwise the previous
  * member. The path holds the anchor and chain[0..index-1], so delegates are
@@ -514,7 +514,7 @@ static TC_TLV_result x509_ocsp_member(const x509_crl_path_context* path, size_t 
 static TC_TLV_result x509_member_evidence(const x509_crl_path_context* path, size_t index,
                                           TC_bytes encoded, TC_X509_crl_evidence* evidence)
 {
-#if !TC_ENABLE_X509_OCSP
+#if !TC_X509_NEEDS_OCSP_VERIFY
   /* The callback type passes index for OCSP response lookup. */
   (void)index;
 #else

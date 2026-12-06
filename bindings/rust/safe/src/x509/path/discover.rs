@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::{read_native, valid_report, CertificateDer, PathOptions, PathWorkspace, ValidPath};
 use crate::x509::{
-    signature::with_signature_budget, trust_anchor::TrustAnchor, AlgorithmIdentifier, MessagePart,
-    PublicKey, SignatureBudget, SignedMessage,
+    signature::signed_der_provider, trust_anchor::TrustAnchor, PublicKey, SignatureBudget,
+    SignedMessage,
 };
 use crate::{span, Error};
-use core::{ffi::c_void, marker::PhantomData, mem::MaybeUninit, slice};
+use core::{marker::PhantomData, mem::MaybeUninit, slice};
 use tiny_crypto_c_sys as sys;
 
 /// An immutable anchor descriptor for a caller-owned path discovery source.
@@ -68,51 +68,6 @@ impl<'a> DiscoveredPath<'a, '_> {
     }
 }
 
-/// Lend one native callback span until the callback returns. The native
-/// validator borrows immutable encodings from the target and source.
-unsafe fn lend(bytes: sys::TC_bytes, _call: &()) -> Result<&[u8], Error> {
-    if bytes.data.is_null() || bytes.length > isize::MAX as usize {
-        return Err(Error::NativeFailure);
-    }
-    Ok(unsafe { slice::from_raw_parts(bytes.data, bytes.length) })
-}
-
-unsafe extern "C" fn verify_candidate<F>(
-    context: *mut c_void,
-    message: *const sys::TC_bytes,
-    count: usize,
-    algorithm: *const sys::TC_DER_algorithm,
-    signature: sys::TC_bytes,
-    issuer: *const sys::TC_X509_public_key,
-    work: *mut usize,
-) -> sys::TC_X509_signature_result
-where
-    F: FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
-{
-    // The provider, descriptors and work counter are valid for the call.
-    let verifier = unsafe { &mut *context.cast::<F>() };
-    with_signature_budget(unsafe { &mut *work }, |budget| {
-        if count != 1 {
-            return Err(Error::NativeFailure);
-        }
-        let call = ();
-        let bytes = |part| unsafe { lend(part, &call) };
-        let parts = [MessagePart::new(bytes(unsafe { message.read() })?)];
-        let signed = SignedMessage {
-            parts: &parts,
-            algorithm: AlgorithmIdentifier::from_native_spans(unsafe { algorithm.read() }, bytes)?,
-            signature: bytes(signature)?,
-        };
-        let issuer = unsafe { issuer.read() };
-        let issuer = PublicKey::from_native_spans(
-            issuer,
-            |algorithm| AlgorithmIdentifier::from_native_spans(algorithm, bytes),
-            bytes,
-        )?;
-        verifier(&signed, &issuer, budget)
-    })
-}
-
 /// Find and validate a path for `target` using only the supplied records.
 ///
 /// The verifier can be called on more than one branch. Check each signature
@@ -162,11 +117,7 @@ where
     };
     // The source retains the stack descriptor only until this call returns.
     let native_source = read_native(|out| unsafe { sys::TC_X509_store_array_source(&array, out) })?;
-    let native_options = options.native(sys::TC_X509_signature_provider {
-        verify: Some(verify_candidate::<F>),
-        verify_digest: None,
-        context: (&mut verify as *mut F).cast(),
-    });
+    let native_options = options.native(signed_der_provider(&mut verify));
     let native_search = sys::TC_X509_search_workspace {
         path: search.path.as_mut_ptr().cast(),
         frames: search.frames.as_mut_ptr().cast(),

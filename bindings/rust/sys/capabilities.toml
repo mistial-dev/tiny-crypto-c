@@ -809,6 +809,18 @@ switches = ["TC_ENABLE_X509_OCSP_READ", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 cargo = false
 switches = ["TC_ENABLE_X509_OCSP_REQUEST"]
 
+[capabilities.x509-ocsp-request-from-certificate-sha1]
+cargo = false
+switches = ["TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA1"]
+
+[capabilities.x509-ocsp-request-from-certificate-sha256]
+cargo = false
+switches = ["TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA256"]
+
+[capabilities.x509-ocsp-verify]
+cargo = false
+switches = ["TC_ENABLE_X509_OCSP_VERIFY", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA1", "TC_ENABLE_SHA256"]
+
 [capabilities.x509-time-check]
 cargo = false
 switches = ["TC_ENABLE_X509_TIME"]

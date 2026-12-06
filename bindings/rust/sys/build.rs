@@ -384,6 +384,10 @@ fn main() {
         .filter_map(|id| id.strip_prefix("x509-crl-prepare-"))
         .filter(|name| name.starts_with("sha"))
         .collect();
+    let ocsp_request_hashes: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("x509-ocsp-request-from-certificate-"))
+        .collect();
     let x509_name_operations: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-name-"))
@@ -751,6 +755,10 @@ fn main() {
             "TINY_CRYPTO_X509_CRL_PREPARE_HASH_ALGORITHMS",
             &crl_prepare_hashes,
         ),
+        (
+            "TINY_CRYPTO_X509_OCSP_REQUEST_HASH_ALGORITHMS",
+            &ocsp_request_hashes,
+        ),
     ] {
         config.define(
             option,
@@ -815,8 +823,11 @@ enum tc_rust_piv_sizes { TC_RUST_PIV_EXTENDED_SCRATCH = TC_PIV_EXTENDED_SCRATCH_
 #if (TC_X509_SIG_SELECTED(CERTIFICATE) && !TC_X509_EXPOSE_CERTIFICATE_READ) || TC_ENABLE_X509_ANCHOR_CONVERSION
 #include <x509_reader_internal.h>
 #endif
-#if TC_X509_NEEDS_ANCHOR_CONTROLS
+#if TC_X509_NEEDS_ANCHOR_CONTROLS || TC_X509_NEEDS_PATH_WORKSPACE
 #include <tiny_crypto/x509_path.h>
+#endif
+#if TC_ENABLE_X509_OCSP_VERIFY
+#include <x509_store_internal.h>
 #endif
 #if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
 enum tc_rust_x509_sizes {
@@ -910,7 +921,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_type("TC_X509_crl_storage")
         .opaque_type("TC_X509_crl_storage")
         .allowlist_var("TC_X509_CRL_EXT_.*")
-        .allowlist_function("TC_X509_ocsp_(response_read|request_write)")
+        .allowlist_function("TC_X509_ocsp_(response_read|request_write|response_verify|request_encode)")
         .allowlist_function("TC_TLV_(header_read|read|reader_(init|child)|next|read_tree|walk|stream_(init|feed|finish)|encode|encoded_size)")
         .allowlist_function("TC_DER_.*|TC_KEY_rsa_private_(read|signature_check)|tc_pki_rsa_private_read")
         .allowlist_function("TC_LDS_(read|read_content|hash_find|hash_check)|tc_lds_read")
@@ -918,7 +929,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_X509_signature_verify(_message|_digest)?|TC_X509_native_provider|tc_x509_read")
         .allowlist_function("TC_X509_(trust_anchor_(list_init|next)|store_anchor_from_certificate)")
         .allowlist_function("TC_X509_path_(build|validate(_with_anchor)?|workspace_(alignment|size|init))")
-        .allowlist_function("TC_X509_store_array_source")
+        .allowlist_function("TC_X509_store_array_source|tc_x509_store_array_source")
         .allowlist_type("TC_X509_path_storage")
         .opaque_type("TC_X509_path_storage")
         .allowlist_var("TC_X509_(ANCHOR_(REPLACED_[A-Z_]+|USAGE_CRL_SIGN)|PATH_(REQUIRE_EXPLICIT_POLICY|INHIBIT_MAPPING|INHIBIT_ANY_POLICY))")
@@ -1219,6 +1230,10 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_X509_distribution_name"
             | "TC_X509_ocsp_response"
             | "TC_X509_ocsp_cert_id"
+            | "TC_X509_ocsp_encode_request"
+            | "TC_X509_ocsp_verify_request"
+            | "TC_X509_ocsp_report"
+            | "TC_X509_revocation_time"
             | "TC_X509_certificate"
             | "TC_X509_trust_anchor_reader"
             | "TC_X509_store_anchor"

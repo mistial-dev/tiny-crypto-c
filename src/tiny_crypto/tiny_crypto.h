@@ -78,8 +78,10 @@
 #if TC_ENABLE_KEY_CHALLENGE
 #include <tiny_crypto/key_challenge.h>
 #endif
-#if TC_X509_NEEDS_PATH
+#if TC_X509_NEEDS_PATH_WORKSPACE
 #include <tiny_crypto/x509_path.h>
+#endif
+#if TC_X509_NEEDS_PATH
 #include <tiny_crypto/x509_store.h>
 #endif
 #if TC_ENABLE_TRUST_ANCHOR_FORMAT
@@ -97,7 +99,7 @@
 #if TC_ENABLE_X509_REVOCATION
 #include <tiny_crypto/x509_revocation.h>
 #endif
-#if TC_X509_NEEDS_OCSP_PARSE || TC_ENABLE_X509_OCSP_REQUEST
+#if TC_X509_NEEDS_OCSP_PARSE || TC_ENABLE_X509_OCSP_REQUEST || TC_X509_NEEDS_OCSP_REQUEST_ENCODE
 #include <tiny_crypto/x509_ocsp.h>
 #endif
 #if TC_ENABLE_PIV_OIDS

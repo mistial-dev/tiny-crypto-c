@@ -7,6 +7,7 @@
     tc_x509_signature,
     tc_x509_anchor,
     tc_x509_crl_prepare,
+    tc_x509_ocsp_issuer,
     tc_capability = "x509-crl-read",
     tc_capability = "x509-ocsp-read"
 ))]
@@ -42,7 +43,7 @@ pub use crl_extensions::*;
     tc_x509_extension,
     tc_x509_name_reader,
     tc_x509_anchor_read,
-    tc_x509_path
+    tc_x509_path_workspace
 ))]
 mod cursor;
 #[cfg(tc_x509_extension)]
@@ -51,14 +52,16 @@ pub mod extension;
     tc_x509_public_key,
     tc_x509_certificate,
     tc_x509_signature,
-    tc_x509_anchor
+    tc_x509_anchor,
+    tc_x509_ocsp_issuer
 ))]
 mod key;
 #[cfg(any(
     tc_x509_public_key,
     tc_x509_certificate,
     tc_x509_signature,
-    tc_x509_anchor
+    tc_x509_anchor,
+    tc_x509_ocsp_issuer
 ))]
 pub use key::*;
 #[cfg(tc_x509_native_provider)]
@@ -67,7 +70,11 @@ mod native;
 pub use native::NativeVerifier;
 #[cfg(any(tc_x509_name, tc_x509_crl_prepare))]
 pub mod name;
-#[cfg(any(tc_capability = "x509-ocsp-read", tc_capability = "x509-ocsp-request"))]
+#[cfg(any(
+    tc_capability = "x509-ocsp-read",
+    tc_capability = "x509-ocsp-request",
+    tc_x509_ocsp_issuer
+))]
 pub mod ocsp;
 #[cfg(any(
     tc_capability = "x509-extension-policies",
@@ -81,9 +88,9 @@ mod oid;
     tc_capability = "x509-crl-extensions"
 ))]
 pub use oid::OidWorkspace;
-#[cfg(any(tc_x509_signature, tc_x509_path))]
+#[cfg(any(tc_x509_signature, tc_x509_path, tc_x509_ocsp_issuer))]
 mod signature;
-#[cfg(any(tc_x509_signature, tc_x509_path))]
+#[cfg(any(tc_x509_signature, tc_x509_path, tc_x509_ocsp_issuer))]
 pub use signature::*;
 #[cfg(any(
     tc_x509_time,
@@ -91,6 +98,7 @@ pub use signature::*;
     tc_x509_path,
     tc_x509_certificate,
     tc_x509_crl_prepare,
+    tc_capability = "x509-ocsp-verify",
     tc_capability = "x509-crl-read",
     tc_capability = "x509-ocsp-read"
 ))]
@@ -101,6 +109,7 @@ mod time;
     tc_x509_path,
     tc_x509_certificate,
     tc_x509_crl_prepare,
+    tc_capability = "x509-ocsp-verify",
     tc_capability = "x509-crl-read",
     tc_capability = "x509-ocsp-read"
 ))]
@@ -111,5 +120,5 @@ pub mod trust_anchor;
 mod workspace;
 #[cfg(any(tc_x509_certificate, tc_x509_anchor_read, tc_x509_crl_prepare))]
 pub use workspace::CertificateWorkspace;
-#[cfg(tc_x509_path)]
+#[cfg(tc_x509_path_workspace)]
 pub mod path;

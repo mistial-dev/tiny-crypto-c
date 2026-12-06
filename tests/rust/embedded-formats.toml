@@ -71,6 +71,8 @@ select = [
     "x509-crl-extensions",
     "x509-ocsp-read",
     "x509-ocsp-request",
+    "x509-ocsp-request-from-certificate-sha256",
+    "x509-ocsp-verify",
     "x509-trust-anchor-certificate",
     "x509-trust-anchor-tbs-certificate",
     "x509-trust-anchor-info",

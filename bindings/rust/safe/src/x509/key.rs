@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::AlgorithmIdentifier;
 #[cfg(any(tc_x509_public_key, tc_x509_certificate, tc_x509_anchor))]
-use crate::{borrowed_span, Error};
+use crate::borrowed_span;
+#[cfg(any(
+    tc_x509_public_key,
+    tc_x509_certificate,
+    tc_x509_anchor,
+    tc_x509_signed_callback
+))]
+use crate::Error;
 #[cfg(tc_x509_public_key)]
 use crate::{span, status};
 #[cfg(tc_x509_public_key)]
@@ -47,7 +54,12 @@ pub enum NamedCurve {
 }
 
 impl NamedCurve {
-    #[cfg(any(tc_x509_public_key, tc_x509_certificate, tc_x509_anchor))]
+    #[cfg(any(
+        tc_x509_public_key,
+        tc_x509_certificate,
+        tc_x509_anchor,
+        tc_x509_signed_callback
+    ))]
     fn from_native(curve: sys::TC_EC_curve) -> Option<Self> {
         Some(match curve {
             sys::TC_EC_curve_TC_EC_P192 => Self::P192,
@@ -63,7 +75,7 @@ impl NamedCurve {
         })
     }
 
-    #[cfg(any(tc_x509_signature, tc_x509_path))]
+    #[cfg(any(tc_x509_signature, tc_x509_path, tc_x509_ocsp_issuer))]
     fn native(self) -> sys::TC_EC_curve {
         match self {
             Self::P192 => sys::TC_EC_curve_TC_EC_P192,
@@ -111,7 +123,12 @@ impl<'a> PublicKey<'a> {
         )
     }
 
-    #[cfg(any(tc_x509_public_key, tc_x509_certificate, tc_x509_anchor))]
+    #[cfg(any(
+        tc_x509_public_key,
+        tc_x509_certificate,
+        tc_x509_anchor,
+        tc_x509_signed_callback
+    ))]
     pub(super) fn from_native_spans(
         key: sys::TC_X509_public_key,
         decode_algorithm: impl FnOnce(sys::TC_DER_algorithm) -> Result<AlgorithmIdentifier<'a>, Error>,
@@ -143,7 +160,7 @@ impl<'a> PublicKey<'a> {
         })
     }
 
-    #[cfg(any(tc_x509_signature, tc_x509_path))]
+    #[cfg(any(tc_x509_signature, tc_x509_path, tc_x509_ocsp_issuer))]
     pub(super) fn native(self) -> sys::TC_X509_public_key {
         use crate::span;
 

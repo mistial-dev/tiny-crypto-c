@@ -603,7 +603,8 @@ static TC_TLV_result match(const name_compare* compare, TC_bytes left, TC_bytes 
   }
 }
 
-#if TC_X509_NAME_SELECTED(EQUAL) || TC_X509_NEEDS_PATH || TC_X509_NEEDS_CRL_PREPARE
+#if TC_X509_NAME_SELECTED(EQUAL) || TC_X509_NEEDS_PATH || TC_X509_NEEDS_CRL_PREPARE ||             \
+    TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE
 TC_TLV_result tc_x509_name_equal(TC_bytes left, TC_bytes right, const TC_TLV_limits* limits,
                                  const TC_X509_name_workspace* workspace, size_t* work,
                                  int* matched)

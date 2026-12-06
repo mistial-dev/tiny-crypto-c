@@ -5,7 +5,7 @@
 #include <tiny_crypto/x509_store.h>
 #include "pki_storage_internal.h"
 
-/* pki_source.c defines these readers; the path validation feature builds it. */
+/* Shared guarded readers for path discovery and OCSP delegate candidates. */
 
 typedef struct {
   void* context;

@@ -196,7 +196,11 @@ fn main() {
     }
     let native_message = enabled("x509-signature-native-message");
     let native_digest = enabled("x509-signature-native-digest");
-    let path_validation = enabled("x509-path-validate") || enabled("x509-path-discover");
+    let path_discovery = enabled("x509-path-discover");
+    let path_validation = enabled("x509-path-validate") || path_discovery;
+    let ocsp_verify = enabled("x509-ocsp-verify");
+    let ocsp_derive = enabled("x509-ocsp-request-from-certificate-sha1")
+        || enabled("x509-ocsp-request-from-certificate-sha256");
     for (condition, active) in [
         (
             "tc_x509_callback",
@@ -205,13 +209,24 @@ fn main() {
         ("tc_x509_native_provider", native_message || native_digest),
         (
             "tc_x509_message_input",
-            certificate_verify || message_verify || native_message || path_validation,
+            certificate_verify
+                || message_verify
+                || native_message
+                || path_validation
+                || ocsp_verify,
         ),
         (
             "tc_x509_digest_input",
             digest_verify || native_digest || key_challenge,
         ),
         ("tc_x509_path", path_validation),
+        (
+            "tc_x509_path_workspace",
+            path_validation || ocsp_verify || ocsp_derive,
+        ),
+        ("tc_x509_signed_callback", path_discovery || ocsp_verify),
+        ("tc_x509_ocsp_derive", ocsp_derive),
+        ("tc_x509_ocsp_issuer", ocsp_derive || ocsp_verify),
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
         if active {

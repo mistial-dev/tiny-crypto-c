@@ -3,7 +3,7 @@
  *
  * RFC 6960 OCSP response verification and request encoding. */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_X509_OCSP || TC_ENABLE_X509_OCSP_REQUEST
+#if TC_X509_NEEDS_OCSP_VERIFY || TC_X509_NEEDS_OCSP_REQUEST_ENCODE || TC_ENABLE_X509_OCSP_REQUEST
 #include <tiny_crypto/x509_ocsp.h>
 #include "hash_info_internal.h"
 #include "internal.h"
@@ -18,6 +18,29 @@ static int cert_id_hash_supported(TC_hash_algorithm hash)
   return hash == TC_HASH_SHA1 || hash == TC_HASH_SHA256;
 }
 
+#if TC_X509_NEEDS_OCSP_VERIFY || TC_X509_NEEDS_OCSP_REQUEST_ENCODE
+#include "pki_hash_parts_internal.h"
+#include "pki_names_internal.h"
+#include "pki_storage_internal.h"
+
+/* Hash one borrowed span under the parsing limits, charging work as every
+ * PKI digest does. Callers pass SHA-1 or SHA-256, so out holds 32 bytes. */
+static TC_TLV_result digest(TC_hash_algorithm algorithm, TC_bytes bytes,
+                            const TC_TLV_limits* limits, uint8_t out[32], size_t* work)
+{
+  TC_hash_context context;
+  const tc_pki_tree_workspace tree = {NULL, 0, work};
+  return tc_pki_hash_parts(&bytes, 1, algorithm, limits, &tree, &context, out);
+}
+
+static int trust_anchor_present(const TC_X509_trust_anchor* issuer)
+{
+  return issuer && issuer->name.data && issuer->public_key.key.data;
+}
+
+#endif
+
+#if TC_X509_NEEDS_OCSP_REQUEST_ENCODE || TC_ENABLE_X509_OCSP_REQUEST
 /* Size of one element with a one-byte tag. */
 static size_t der_size(size_t content)
 {
@@ -134,6 +157,8 @@ TC_TLV_result TC_X509_ocsp_request_write(const TC_X509_ocsp_cert_id* id, TC_byte
   return TC_TLV_OK;
 }
 #endif
+#endif
+
 #endif
 
 #if TC_X509_NEEDS_OCSP_PARSE
@@ -528,7 +553,7 @@ TC_TLV_result TC_X509_ocsp_response_read(TC_bytes encoded, const TC_TLV_limits* 
 }
 #endif
 
-#if TC_ENABLE_X509_OCSP
+#if TC_X509_NEEDS_OCSP_VERIFY
 static const uint8_t nocheck_oid[] = {0x2b, 6, 1, 5, 5, 7, 0x30, 1, 5};
 static const uint8_t ocsp_signing_oid[] = {0x2b, 6, 1, 5, 5, 7, 3, 9};
 
@@ -539,16 +564,6 @@ typedef struct {
   ocsp_cert_status status;
   int responder_by_key, matched, nonce_present;
 } ocsp_response;
-
-/* Hash one borrowed span under the parsing limits, charging work as every
- * PKI digest does. Callers pass SHA-1 or SHA-256, so out holds 32 bytes. */
-static TC_TLV_result digest(TC_hash_algorithm algorithm, TC_bytes bytes,
-                            const TC_TLV_limits* limits, uint8_t out[32], size_t* work)
-{
-  TC_hash_context context;
-  const tc_pki_tree_workspace tree = {NULL, 0, work};
-  return tc_pki_hash_parts(&bytes, 1, algorithm, limits, &tree, &context, out);
-}
 
 static TC_TLV_result cert_id_matches(TC_bytes encoded, const TC_X509_certificate* certificate,
                                      const TC_X509_ocsp_verify_request* request, size_t* work,
@@ -777,7 +792,7 @@ static TC_TLV_result name_matches(TC_bytes left, TC_bytes right,
                                   const TC_X509_path_workspace* workspace, size_t* work,
                                   int* matched)
 {
-  return TC_X509_name_equal(left, right, request->parsing, &workspace->names, work, matched);
+  return tc_x509_name_equal(left, right, request->parsing, &workspace->names, work, matched);
 }
 
 /* A byKey ResponderID is the SHA-1 hash of the responder's subjectPublicKey
@@ -959,11 +974,6 @@ static TC_TLV_result authorize_response(ocsp_response* response,
   return TC_TLV_OK;
 }
 
-static int trust_anchor_present(const TC_X509_trust_anchor* issuer)
-{
-  return issuer && issuer->name.data && issuer->public_key.key.data;
-}
-
 /* Verify after the entry checks. out is written only on OK. */
 static TC_TLV_result verify_response(const TC_X509_ocsp_verify_request* request,
                                      const tc_x509_ocsp_issuer_path* above,
@@ -1087,6 +1097,10 @@ TC_TLV_result TC_X509_ocsp_response_verify(const TC_X509_ocsp_verify_request* re
   return tc_x509_ocsp_response_verify_path(request, &above, workspace, work, out);
 }
 
+#endif
+#endif
+
+#if TC_X509_NEEDS_OCSP_REQUEST_ENCODE
 TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* request,
                                           const TC_X509_path_workspace* workspace, size_t* work,
                                           TC_buffer encoded, size_t* length)
@@ -1120,7 +1134,12 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
     return TC_TLV_ARGUMENT;
   /* Every later failure reports no encoding, except a short buffer. */
   *length = 0;
-  if (!cert_id_hash_supported(hash) || !tc_hash_available(hash) || !tc_hash_info_get(hash, &info))
+  const unsigned hash_bit =
+      hash == TC_HASH_SHA1 ? TC_OCSP_REQUEST_HASH_SHA1 : TC_OCSP_REQUEST_HASH_SHA256;
+  if (!cert_id_hash_supported(hash) ||
+      (TC_X509_OCSP_REQUEST_HASH_ALGORITHMS != TC_OCSP_REQUEST_HASH_ALL_ENABLED &&
+       !(TC_X509_OCSP_REQUEST_HASH_ALGORITHMS & hash_bit)) ||
+      !tc_hash_available(hash) || !tc_hash_info_get(hash, &info))
     return TC_TLV_UNSUPPORTED;
   TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
   TC_X509_certificate target;
@@ -1129,7 +1148,7 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
     return status;
   int matched;
   status =
-      TC_X509_name_equal(target.issuer, issuer->name, parsing, &workspace->names, work, &matched);
+      tc_x509_name_equal(target.issuer, issuer->name, parsing, &workspace->names, work, &matched);
   if (status != TC_TLV_OK || !matched)
     return status == TC_TLV_OK ? TC_TLV_INVALID : status;
   const request_layout layout = request_sizes(&info, target.serial.length, nonce.length);
@@ -1156,5 +1175,4 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
   return TC_TLV_OK;
 }
 
-#endif
 #endif

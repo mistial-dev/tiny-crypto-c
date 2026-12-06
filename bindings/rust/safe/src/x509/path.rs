@@ -11,16 +11,18 @@ use super::{
     signature::with_signature_budget, trust_anchor::TrustAnchor, AlgorithmIdentifier, MessagePart,
     SignatureBudget, SignedMessage,
 };
+#[cfg(tc_x509_path)]
 use super::{PublicKey, UtcTime};
 #[cfg(tc_capability = "x509-path-validate")]
 use crate::borrowed_span;
+#[cfg(tc_x509_path)]
 use crate::byte_part::BytePart;
-use crate::tlv::Limits;
-use crate::{span, Error};
-use core::{
-    mem::{size_of, MaybeUninit},
-    slice,
-};
+use crate::Error;
+#[cfg(tc_x509_path)]
+use crate::{span, tlv::Limits};
+use core::mem::{size_of, MaybeUninit};
+#[cfg(tc_x509_path)]
+use core::slice;
 use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_capability = "x509-path-discover")]
@@ -28,7 +30,9 @@ mod discover;
 #[cfg(tc_capability = "x509-path-discover")]
 pub use discover::{discover, AnchorRecord, CandidateSource, DiscoveredPath, SearchWorkspace};
 
+#[cfg(any(tc_x509_path, tc_capability = "x509-ocsp-verify"))]
 pub use crate::byte_part::BytePart as CertificateDer;
+#[cfg(tc_x509_path)]
 pub use crate::byte_part::BytePart as PolicyOid;
 
 /// Aligned storage for a path validation arena.
@@ -88,7 +92,7 @@ impl PathCapacity {
 
 /// Scratch borrowed from one caller-owned aligned arena.
 pub struct PathWorkspace<'arena> {
-    native: sys::TC_X509_path_workspace,
+    pub(super) native: sys::TC_X509_path_workspace,
     _arena: core::marker::PhantomData<&'arena mut [PathStorage]>,
 }
 
@@ -112,6 +116,7 @@ impl<'arena> PathWorkspace<'arena> {
 }
 
 /// Limits and application requirements for one path validation.
+#[cfg(tc_x509_path)]
 pub struct PathOptions<'a> {
     pub at: UtcTime,
     pub clock_skew_seconds: u32,
@@ -131,6 +136,7 @@ pub struct PathOptions<'a> {
     pub eku_target_only: bool,
 }
 
+#[cfg(tc_x509_path)]
 impl PathOptions<'_> {
     pub const fn new(
         at: UtcTime,
@@ -182,12 +188,14 @@ impl PathOptions<'_> {
 }
 
 /// The target key, work charged by validation, and the resulting valid policies.
+#[cfg(tc_x509_path)]
 pub struct ValidPath<'a, 'scratch> {
     pub public_key: PublicKey<'a>,
     pub work_used: usize,
     policies: &'scratch [sys::TC_bytes],
 }
 
+#[cfg(tc_x509_path)]
 impl<'a> ValidPath<'a, '_> {
     /// Iterate the contents of the accepted policy OIDs.
     pub fn policies(&self) -> impl Iterator<Item = &'a [u8]> + '_ {
@@ -294,6 +302,7 @@ where
     valid_report(target, report, workspace)
 }
 
+#[cfg(tc_x509_path)]
 fn valid_report<'a, 'scratch>(
     target: &'a [u8],
     report: sys::TC_X509_path_report,
