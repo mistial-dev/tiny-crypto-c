@@ -73,6 +73,23 @@ fn save(decoder: &mut Stream<'_>) {
 ```
 "#
 )]
+#![cfg_attr(
+    tc_capability = "tlv-encode-der",
+    doc = r#"
+`tlv-encode-der` writes definite-length elements to caller-owned storage.
+
+```
+use tiny_crypto_rust::{tlv::Der, Error};
+
+# fn main() -> Result<(), Error> {
+let mut buffer = [0; 8];
+let octets = Der::encode(&[0x04], b"OK", &mut buffer)?;
+assert_eq!(octets, &[0x04, 0x02, b'O', b'K']);
+# Ok(())
+# }
+```
+"#
+)]
 
 #[cfg(any(tc_tlv_header, tc_tlv_read))]
 use core::mem::MaybeUninit;
@@ -94,6 +111,7 @@ pub use traversal::{Event, EventKind};
 pub use traversal::{Progress, Stream};
 
 /// Inclusive resource limits for one decode. Zero permits zero of that resource.
+#[cfg(tc_tlv_decode)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Limits {
     /// Total input bytes, including tag and length fields.
@@ -106,6 +124,7 @@ pub struct Limits {
     pub max_depth: usize,
 }
 
+#[cfg(tc_tlv_decode)]
 impl From<Limits> for ffi::TC_TLV_limits {
     fn from(limits: Limits) -> Self {
         Self {
@@ -118,6 +137,7 @@ impl From<Limits> for ffi::TC_TLV_limits {
 }
 
 /// The class encoded in the high two bits of a tag.
+#[cfg(tc_tlv_decode)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TagClass {
     Universal,
@@ -127,6 +147,7 @@ pub enum TagClass {
 }
 
 /// An encoded tag and its length field.
+#[cfg(tc_tlv_decode)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Header {
     tag: [u8; 6],
@@ -138,6 +159,7 @@ pub struct Header {
     value_length: Option<usize>,
 }
 
+#[cfg(tc_tlv_decode)]
 impl Header {
     /// The exact tag octets, including the class and constructed bit.
     pub fn tag(&self) -> &[u8] {
@@ -168,6 +190,7 @@ impl Header {
     }
 }
 
+#[cfg(tc_tlv_decode)]
 impl Header {
     fn from_native(header: &ffi::TC_TLV_header) -> Self {
         Self {
@@ -285,14 +308,16 @@ fn read(input: &[u8], profile: ffi::TC_TLV_profile, limits: Limits) -> Result<El
 
 macro_rules! encoding {
     ($type:ident, $profile:ident, $description:literal, $header:literal, $read:literal,
-     $cursor:literal, $tree:literal, $walk:literal, $stream:literal) => {
+     $cursor:literal, $tree:literal, $walk:literal, $stream:literal, $encode:literal) => {
         #[doc = $description]
         #[cfg(any(tc_capability = $header, tc_capability = $read, tc_capability = $cursor,
-                          tc_capability = $tree, tc_capability = $walk, tc_capability = $stream))]
+                          tc_capability = $tree, tc_capability = $walk, tc_capability = $stream,
+                          tc_capability = $encode))]
         pub struct $type;
 
         #[cfg(any(tc_capability = $header, tc_capability = $read, tc_capability = $cursor,
-                          tc_capability = $tree, tc_capability = $walk, tc_capability = $stream))]
+                          tc_capability = $tree, tc_capability = $walk, tc_capability = $stream,
+                          tc_capability = $encode))]
         impl $type {
             /// Read the first header. The value can extend past the available input.
             #[cfg(tc_capability = $header)]
@@ -342,6 +367,44 @@ macro_rules! encoding {
             ) -> Result<Stream<'_>, Error> {
                 Stream::new(ffi::$profile, limits, frames)
             }
+
+            /// Size a definite-length element with the given encoded tag.
+            #[cfg(tc_capability = $encode)]
+            pub fn encoded_len(tag: &[u8], value_len: usize) -> Result<usize, Error> {
+                let mut size = 0;
+                // The native encoder checks the tag and sets the size on success.
+                unsafe {
+                    status(ffi::TC_TLV_encoded_size(
+                        span(tag),
+                        value_len,
+                        ffi::$profile,
+                        &mut size,
+                    ))?;
+                }
+                Ok(size)
+            }
+
+            /// Write a tag, minimal definite length, and opaque value. Return
+            /// the written portion of `output`. Errors leave `output` untouched.
+            #[cfg(tc_capability = $encode)]
+            pub fn encode<'output>(
+                tag: &[u8],
+                value: &[u8],
+                output: &'output mut [u8],
+            ) -> Result<&'output [u8], Error> {
+                let mut written = 0;
+                // The mutable borrow gives C disjoint writable storage for this call.
+                unsafe {
+                    status(ffi::TC_TLV_encode(
+                        span(tag),
+                        span(value),
+                        ffi::$profile,
+                        crate::buffer(output),
+                        &mut written,
+                    ))?;
+                }
+                output.get(..written).ok_or(Error::NativeFailure)
+            }
         }
     };
 }
@@ -355,7 +418,8 @@ encoding!(
     "tlv-cursor-der",
     "tlv-tree-der",
     "tlv-walk-der",
-    "tlv-stream-der"
+    "tlv-stream-der",
+    "tlv-encode-der"
 );
 encoding!(
     Iso7816,
@@ -366,7 +430,8 @@ encoding!(
     "tlv-cursor-iso7816",
     "tlv-tree-iso7816",
     "tlv-walk-iso7816",
-    "tlv-stream-iso7816"
+    "tlv-stream-iso7816",
+    "tlv-encode-iso7816"
 );
 encoding!(
     Ber,
@@ -377,7 +442,8 @@ encoding!(
     "tlv-cursor-ber",
     "tlv-tree-ber",
     "tlv-walk-ber",
-    "tlv-stream-ber"
+    "tlv-stream-ber",
+    "tlv-encode-ber"
 );
 encoding!(
     Iso7816Zero,
@@ -388,7 +454,8 @@ encoding!(
     "tlv-cursor-iso7816-zero",
     "tlv-tree-iso7816-zero",
     "tlv-walk-iso7816-zero",
-    "tlv-stream-iso7816-zero"
+    "tlv-stream-iso7816-zero",
+    "tlv-encode-iso7816-zero"
 );
 encoding!(
     Iso7816ZeroFf,
@@ -399,5 +466,6 @@ encoding!(
     "tlv-cursor-iso7816-zero-ff",
     "tlv-tree-iso7816-zero-ff",
     "tlv-walk-iso7816-zero-ff",
-    "tlv-stream-iso7816-zero-ff"
+    "tlv-stream-iso7816-zero-ff",
+    "tlv-encode-iso7816-zero-ff"
 );

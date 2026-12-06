@@ -1,24 +1,50 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![cfg(tc_tlv)]
 
-use tiny_crypto_rust::{tlv::Limits, Error};
+#[cfg(tc_tlv_decode)]
+use tiny_crypto_rust::tlv::Limits;
+use tiny_crypto_rust::Error;
 
+#[cfg(tc_tlv_decode)]
 const LIMITS: Limits = Limits {
     max_input: 24,
     max_value: 16,
     max_elements: 4,
     max_depth: 2,
 };
+#[cfg(tc_tlv_decode)]
 const FIELD: [u8; 7] = [0x30, 3, 4, 1, 0xA5, 4, 0];
 
 macro_rules! suite {
     ($module:ident, $encoding:ident, $header:literal, $read:literal, $cursor:literal,
-     $tree:literal, $walk:literal, $stream:literal) => {
+     $tree:literal, $walk:literal, $stream:literal, $encode:literal) => {
         #[cfg(any(tc_capability = $header, tc_capability = $read, tc_capability = $cursor,
-                          tc_capability = $tree, tc_capability = $walk, tc_capability = $stream))]
+                          tc_capability = $tree, tc_capability = $walk, tc_capability = $stream,
+                          tc_capability = $encode))]
         mod $module {
             use super::*;
             use tiny_crypto_rust::tlv::$encoding;
+
+            #[cfg(tc_capability = $encode)]
+            #[test]
+            fn encode_is_minimal_and_errors_leave_the_destination_untouched() {
+                let value = [0xA5; 128];
+                let mut output = [0xFF; 132];
+                assert_eq!($encoding::encoded_len(&[4], value.len()).unwrap(), 131);
+                assert_eq!(
+                    $encoding::encode(&[4], &value, &mut output[..130]),
+                    Err(Error::Limit)
+                );
+                assert_eq!(
+                    $encoding::encode(&[4, 1], &value, &mut output),
+                    Err(Error::Invalid)
+                );
+                assert_eq!(output, [0xFF; 132]);
+                let written = $encoding::encode(&[4], &value, &mut output).unwrap();
+                assert_eq!(&written[..3], &[4, 0x81, 0x80]);
+                assert_eq!(&written[3..], &value);
+                assert_eq!(output[131], 0xFF);
+            }
 
             #[cfg(tc_capability = $header)]
             #[test]
@@ -185,7 +211,8 @@ suite!(
     "tlv-cursor-der",
     "tlv-tree-der",
     "tlv-walk-der",
-    "tlv-stream-der"
+    "tlv-stream-der",
+    "tlv-encode-der"
 );
 suite!(
     iso,
@@ -195,7 +222,8 @@ suite!(
     "tlv-cursor-iso7816",
     "tlv-tree-iso7816",
     "tlv-walk-iso7816",
-    "tlv-stream-iso7816"
+    "tlv-stream-iso7816",
+    "tlv-encode-iso7816"
 );
 suite!(
     ber,
@@ -205,7 +233,8 @@ suite!(
     "tlv-cursor-ber",
     "tlv-tree-ber",
     "tlv-walk-ber",
-    "tlv-stream-ber"
+    "tlv-stream-ber",
+    "tlv-encode-ber"
 );
 suite!(
     zero,
@@ -215,7 +244,8 @@ suite!(
     "tlv-cursor-iso7816-zero",
     "tlv-tree-iso7816-zero",
     "tlv-walk-iso7816-zero",
-    "tlv-stream-iso7816-zero"
+    "tlv-stream-iso7816-zero",
+    "tlv-encode-iso7816-zero"
 );
 suite!(
     zero_ff,
@@ -225,7 +255,8 @@ suite!(
     "tlv-cursor-iso7816-zero-ff",
     "tlv-tree-iso7816-zero-ff",
     "tlv-walk-iso7816-zero-ff",
-    "tlv-stream-iso7816-zero-ff"
+    "tlv-stream-iso7816-zero-ff",
+    "tlv-encode-iso7816-zero-ff"
 );
 
 #[cfg(tc_capability = "tlv-stream-ber")]

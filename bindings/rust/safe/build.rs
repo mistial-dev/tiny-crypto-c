@@ -159,7 +159,11 @@ fn main() {
     if selected.split(',').any(|name| name.starts_with("tlv-")) {
         println!("cargo:rustc-cfg=tc_tlv");
     }
-    for operation in ["header", "read", "cursor", "tree", "walk", "stream"] {
+    println!("cargo:rustc-check-cfg=cfg(tc_tlv_decode)");
+    let mut tlv_decode = false;
+    for operation in [
+        "header", "read", "cursor", "tree", "walk", "stream", "encode",
+    ] {
         println!("cargo:rustc-check-cfg=cfg(tc_tlv_{operation})");
         if selected.split(',').any(|name| {
             name.strip_prefix("tlv-")
@@ -167,7 +171,11 @@ fn main() {
                 .is_some_and(|(actual, _)| actual == operation)
         }) {
             println!("cargo:rustc-cfg=tc_tlv_{operation}");
+            tlv_decode |= operation != "encode";
         }
+    }
+    if tlv_decode {
+        println!("cargo:rustc-cfg=tc_tlv_decode");
     }
     let pss = write_rsa_padding_profiles(&selected, "pss");
     let oaep = write_rsa_padding_profiles(&selected, "oaep");

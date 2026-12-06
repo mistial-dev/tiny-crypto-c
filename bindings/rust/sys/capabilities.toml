@@ -194,6 +194,26 @@ switches = ["TC_ENABLE_TLV", "TC_TLV_ENABLE_STREAM"]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_TLV_ENABLE_STREAM"]
 
+[capabilities.tlv-encode-der]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-encode-iso7816]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-encode-ber]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_TLV_ENABLE_BER"]
+
+[capabilities.tlv-encode-iso7816-zero]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-encode-iso7816-zero-ff]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
 [capabilities.p192-derive-public-key]
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
 ec = { curve = 192, operation = "PUBLIC" }

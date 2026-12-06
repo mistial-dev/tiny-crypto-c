@@ -355,11 +355,12 @@ fn main() {
         .iter()
         .flat_map(|id| capabilities[id].switches.iter().map(String::as_str))
         .collect();
-    let mut tlv_profiles: BTreeMap<_, Vec<_>> =
-        ["header", "read", "cursor", "tree", "walk", "stream"]
-            .into_iter()
-            .map(|operation| (operation, Vec::new()))
-            .collect();
+    let mut tlv_profiles: BTreeMap<_, Vec<_>> = [
+        "header", "read", "cursor", "tree", "walk", "stream", "encode",
+    ]
+    .into_iter()
+    .map(|operation| (operation, Vec::new()))
+    .collect();
     for selector in selected.iter().filter_map(|id| id.strip_prefix("tlv-")) {
         let (operation, profile) = selector.split_once('-').expect("TLV operation and profile");
         tlv_profiles
@@ -724,7 +725,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_RSA_(raw_public|public_work|raw_private|private_work|validation_work|validate_(private_key|crt)|derive_crt|encode_(v15|pss)_(digest|work)|verify_(v15|pss)_(digest|prepared)|sign_(v15|pss)_digest|prepare_public_key|prepared_public_(key_clear|work))")
         .allowlist_function("TC_RSA_(encrypt_oaep|decrypt_oaep|oaep_work)")
         .allowlist_function("TC_GZIP_decode")
-        .allowlist_function("TC_TLV_(header_read|read|reader_(init|child)|next|read_tree|walk|stream_(init|feed|finish))")
+        .allowlist_function("TC_TLV_(header_read|read|reader_(init|child)|next|read_tree|walk|stream_(init|feed|finish)|encode|encoded_size)")
         .allowlist_type("TC_TLV_(frame|stream)")
         .opaque_type("TC_TLV_(stream|frame)")
         .allowlist_function("TC_APDU_(command_(size|encode)|response_read|status_classify|channel_(init|clear|restrict|exchanges_left)|transceive)")

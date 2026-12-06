@@ -419,6 +419,7 @@ selected methods.
 | `tree`    | `read_tree`   | Read one element and check its nested boundaries |
 | `walk`    | `walk`        | Visit every element in a complete field          |
 | `stream`  | `stream`      | Visit elements from successive fragments         |
+| `encode`  | `encode`      | Write one definite-length element                |
 
 The encodings are `der` (`Der`), `ber` (`Ber`), `iso7816` (`Iso7816`),
 `iso7816-zero` (`Iso7816Zero`), and `iso7816-zero-ff` (`Iso7816ZeroFf`).
@@ -432,6 +433,11 @@ Tree, walk, and stream use `Frames<N>` for nesting scratch. A stream
 callback borrows its event bytes for the call. Wait for `finish` to succeed
 before using the results of a streamed decode. TLV framing leaves typed
 values and schema constraints for the caller to validate.
+
+Use `tlv-encode-der` or another `tlv-encode-<encoding>` selector to write a
+tag, length, and value into a caller-owned slice. `encoded_len` gives the
+required capacity. For a constructed element, supply the encoded children
+as its value.
 
 ## Select an application profile
 

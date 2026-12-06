@@ -97,6 +97,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_capability = "gzip-decode",
     tc_capability = "apdu-command",
     tc_capability = "apdu-channel",
+    tc_tlv_encode,
     tc_rsa_encode_v15,
     tc_rsa_encode_pss,
     tc_sskdf,
