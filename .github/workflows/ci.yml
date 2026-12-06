@@ -259,11 +259,7 @@ jobs:
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features hkdf-sha1-extract,hkdf-sha256-derive,hkdf-sha384-expand
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-block-encrypt,aes256-block-decrypt
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-cbc-encrypt,aes192-ctr,aes256-cbc-decrypt,aes256-ofb
-          for width in 128 192 256; do
-            for operation in block-encrypt block-decrypt gcm-seal gcm-open ccm-seal ccm-open eax-seal eax-open eax-prime-seal eax-prime-open siv-seal siv-open kw-wrap kw-unwrap kwp-wrap kwp-unwrap cmac-generate cmac-verify cbc-encrypt cbc-decrypt ctr ofb; do
-              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "aes$width-$operation" --test known_answers
-            done
-          done
+          RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_aes_archive.py
           for hash in sha1 sha224 sha256 sha384 sha512; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --features "sskdf-$hash" --test known_answers
             for operation in generate verify; do
