@@ -4,13 +4,12 @@
 
 # PIV secure messaging
 
-The library implements the client side of PIV secure messaging (SP 800-73-5 Part 2 section 4) for
-cipher suites CS2 and CS7. `<tiny_crypto/piv_sm.h>` is the session: key establishment, the
-encryption counter, MAC chaining and padding. `<tiny_crypto/piv_sm_apdu.h>` runs it on a
-[PIV card link](piv-card.md), where GET DATA and VERIFY are protected with no change to their
-calls. `<tiny_crypto/piv_vci.h>` establishes the
-[virtual contact interface](#virtual-contact-interface) (Part 1 section 5.5). The application owns
-I/O, trust in the content signer and the choice of when to secure the link.
+The PIV client supports cipher suites CS2 and CS7 (SP 800-73-5 Part 2 section 4).
+`<tiny_crypto/piv_sm.h>` manages key establishment, the encryption counter, MAC chaining, and
+padding. `<tiny_crypto/piv_sm_apdu.h>` protects existing GET DATA and VERIFY calls on a
+[PIV card link](piv-card.md). `<tiny_crypto/piv_vci.h>` establishes the
+[virtual contact interface](#virtual-contact-interface) (Part 1 section 5.5). Supply the transport,
+validate the content signer, and choose when to secure the link.
 
 ## Build configuration
 

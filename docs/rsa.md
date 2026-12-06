@@ -54,12 +54,11 @@ magnitudes and checks integer encoding and positivity. The RSA calls check the a
 constraints, and the caller applies key-strength policy.
 
 `TINY_CRYPTO_RSA_SMALL=ON`, the micro profile default, selects byte limbs. AVR always uses byte
-limbs, and other native builds use 32-bit limbs. `TINY_CRYPTO_RSA_WORD_MODE=wide` selects 64-bit
-limbs where the compiler provides `unsigned __int128`, and
-`TINY_CRYPTO_MP_MONTGOMERY_MODE=integrated` merges each Montgomery multiplication with its
-reduction; both are opt-in, and the wide mode changes `TC_RSA_word`, so build consumers with the
-library's setting. PKCS #1 v1.5 verification and signing take the digest directly, so they work
-with the hash disabled, and verification also needs no EC.
+limbs. Other native builds default to 32-bit limbs. `TINY_CRYPTO_RSA_WORD_MODE=wide` selects 64-bit
+limbs where the compiler provides `unsigned __int128`. It changes `TC_RSA_word`, so build consumers
+with the library's setting. `TINY_CRYPTO_MP_MONTGOMERY_MODE=integrated` combines each Montgomery
+multiplication and reduction. Both settings are opt-in. PKCS #1 v1.5 verification and signing take
+a precomputed digest and work with the hash disabled. Verification also needs no EC.
 
 ## Workspaces
 

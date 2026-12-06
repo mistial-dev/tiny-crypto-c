@@ -4,17 +4,15 @@
 
 # Working with the API
 
-The C headers support C99 and C++11. Start here for result codes, buffer ownership, and workspace
-sizing. The public header for each module lists its build switches and standards, and each
-function's comment gives its input, output, and failure rules. See the
-[C++ guide](cpp.md) for the wrapper types.
+The public headers support C99 and C++11. Each module's header lists its build switches and
+standards. Check each function's declaration for its inputs, outputs, and failure rules.
+[C++ wrapper types](cpp.md)
 
 ## Build configuration
 
-The [configuration options](configuration.md) select which features compile. A public
-header declares a function only in configurations that compile it, so a call into a disabled
-feature fails at compile time as an undeclared function. A disabled feature's source compiles to
-nothing, so a build may compile every `src/*.c` file and still link only the enabled code.
+Public headers declare only the enabled functions. Calling a disabled function fails at compile
+time. You can compile every `src/*.c` file because a disabled feature contributes no code.
+[Configuration options](configuration.md)
 
 ## Result model
 

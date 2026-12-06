@@ -21,8 +21,9 @@ row, quoting, headers and extra fields fail validation.
 `TC_TWIC_CCL_read` decodes one row, without its line ending, into a 25-byte FASC-N and the
 record's cancellation date. Output stays unchanged on failure.
 
-`TC_TWIC_CCL_contains` validates a complete CSV buffer, then reports whether it lists a FASC-N
-such as `chuid.fascn`. It takes a maximum record count and runs in linear time. Duplicate records consume the record budget and give the same membership result.
+`TC_TWIC_CCL_contains` scans and validates a complete CSV buffer, then reports whether it lists a
+FASC-N such as `chuid.fascn`. Pass a maximum record count to bound the linear scan. Duplicate
+records count toward that limit and leave the membership result unchanged.
 
 For chunked input, `TC_TWIC_CCL_stream_init` takes byte and record limits, a callback and its
 context, and `stream_update` and `stream_finish` feed it. Zero limits permit zero work. Complete

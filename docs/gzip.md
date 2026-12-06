@@ -31,10 +31,10 @@ if (result == TC_GZIP_OK) {
 TC_secure_zero(certificate, sizeof certificate);
 ```
 
-Choose the capacity and budget for the objects the application accepts. Work counts input bits,
-Huffman table entries, expanded bytes and checksum bytes, so the bound is the same on every
-processor. Each call consumes the budget, and on LIMIT the unspent remainder stays in `*work`.
-Refill it before an independent operation. See [work budgets](api.md#work-budgets).
+Choose output capacity and a work limit for the objects your application accepts. The work budget
+counts input bits, Huffman table entries, expanded bytes, and checksum bytes on every processor.
+On `TC_GZIP_LIMIT`, `*work` holds the unspent allowance. Refill it before an independent operation.
+[Work budgets](api.md#work-budgets)
 
 ## Results
 

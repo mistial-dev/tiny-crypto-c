@@ -44,10 +44,10 @@ at the requested alignment and keep the scratch buffer separate from the inputs 
 workspace descriptor. Keep all buffers valid until the call returns. The library clears
 the scratch it uses after the arithmetic, and the caller frees its own storage.
 
-Both operations return `TC_FFI_OK` on success or `TC_FFI_UNSUPPORTED` for an unavailable
-algorithm. Check `TC_FFI_LIMIT` for a short output or workspace and `TC_FFI_ARGUMENT` for an
-invalid buffer argument. ECDSA returns `TC_FFI_INVALID` for an invalid signature or malformed
-key. `TC_FFI_ERROR` reports other native failures.
+Both operations return `TC_FFI_OK` on success. `TC_FFI_UNSUPPORTED` means the requested
+algorithm is unavailable. `TC_FFI_LIMIT` means the output or workspace is too small.
+`TC_FFI_ARGUMENT` means a buffer argument is invalid. ECDSA returns `TC_FFI_INVALID` for an
+invalid signature or malformed key. `TC_FFI_ERROR` reports other native failures.
 
 ## Interop examples
 

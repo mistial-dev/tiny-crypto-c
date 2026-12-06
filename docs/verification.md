@@ -4,9 +4,9 @@
 
 # Test vectors and CI verification
 
-Use the tables to find the test for an algorithm or credential format and see what it checks.
-`test_vector_manifests` checks the SHA-256 digests of files under `tests/vectors/` against the
-checked-in `SHA256SUMS` manifests. See [Running the tests](testing.md) for local commands.
+`test_vector_manifests` compares the SHA-256 digests of files under `tests/vectors/` with the
+checked-in `SHA256SUMS` manifests. The tables list the suites that exercise those vectors and the
+checks run in CI. [Run the tests locally](testing.md)
 
 ## Known-answer test corpora
 

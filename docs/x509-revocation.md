@@ -93,9 +93,9 @@ call and lie outside every workspace array.
 The signer arrays borrow views into the fixed source snapshot. OCSP verification uses the
 validation workspace. Insufficient storage or work returns `TC_TLV_LIMIT`.
 
-Scope groups are reused across point scans for each target. The most recently validated signer path
-and its per-CRL signature results are reused when the same signer appears again, and verified
-dependencies are shared across path members. Each call starts with no cached trust.
+For each target, the resolver reuses scope groups across distribution point scans. It keeps the
+last validated signer path and its per-CRL signature results for repeat checks against that signer.
+Path members share verified dependencies within the call. Each call starts with an empty trust cache.
 
 ## Results
 

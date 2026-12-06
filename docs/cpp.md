@@ -4,10 +4,9 @@
 
 # C++ wrappers
 
-The C++11 wrappers live in namespace `tiny_crypto` and build only the parts their configuration
-enables. `<tiny_crypto/tiny_crypto.hpp>` includes every available wrapper. The C contracts in
-[Working with the API](api.md) apply unchanged: results, failure and wipe rules, input stability
-and work budgets.
+The C++11 wrappers live in namespace `tiny_crypto`. Include `<tiny_crypto/tiny_crypto.hpp>` for
+every wrapper enabled by your build. Follow the same rules as the C API for results, failures,
+wiping, input stability, and work budgets. [Working with the API](api.md)
 
 ## Quick start
 
