@@ -301,6 +301,8 @@ full = ["tiny-crypto-c-sys/full"]
 rsa2048-pss-encode-sha256-mgf1-sha256 = ["tiny-crypto-c-sys/rsa2048-pss-encode-sha256-mgf1-sha256"]
 rsa2048-pss-verify-sha256-mgf1-sha256 = ["tiny-crypto-c-sys/rsa2048-pss-verify-sha256-mgf1-sha256"]
 rsa2048-pss-verify-prepared-sha256-mgf1-sha256 = ["tiny-crypto-c-sys/rsa2048-pss-verify-prepared-sha256-mgf1-sha256"]
+rsa2048-pss-sign-sha256-mgf1-sha256 = ["tiny-crypto-c-sys/rsa2048-pss-sign-sha256-mgf1-sha256"]
+rsa2048-pss-sign-crt-sha256-mgf1-sha256 = ["tiny-crypto-c-sys/rsa2048-pss-sign-crt-sha256-mgf1-sha256"]
 
 [dependencies]
 tiny-crypto-c-sys = { path = "../../..", version = "=0.1.0", default-features = false }

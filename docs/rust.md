@@ -164,6 +164,14 @@ borrowed `PublicKey`. The prepared form uses `verify_prepared_work` and
 `verify_prepared_workspace_words`, plus a `PreparedPublicKey` that keeps
 the key bytes and caller-owned cache borrowed across checks.
 
+Select `rsa2048-pss-sign-sha256-mgf1-sha256` for full-width PSS signing
+or `rsa2048-pss-sign-crt-sha256-mgf1-sha256` for signing with CRT
+values. Allocate `signing_workspace_words` scratch limbs and call
+`signing_work` or `signing_crt_work` with the expected salt length and
+blinding attempt limit. Pass those settings to `SigningOptions::new`
+with your entropy source borrowed through `Blinding::new`. The source
+supplies the salt before blinding. Zero salt bytes skip the salt request.
+
 ### Random generation
 
 Append one of `sha1`, `sha224`,

@@ -1602,3 +1602,13 @@ cargo = ["rsa2048-pss-verify-sha256-mgf1-sha256"]
 selector = "pss-verify-prepared"
 native = "PSS_VERIFY_PREPARED"
 cargo = ["rsa2048-pss-verify-prepared-sha256-mgf1-sha256"]
+
+[[rsa_padding.operations]]
+selector = "pss-sign"
+native = "PSS_SIGN_FULL"
+cargo = ["rsa2048-pss-sign-sha256-mgf1-sha256"]
+
+[[rsa_padding.operations]]
+selector = "pss-sign-crt"
+native = "PSS_SIGN_CRT"
+cargo = ["rsa2048-pss-sign-crt-sha256-mgf1-sha256"]

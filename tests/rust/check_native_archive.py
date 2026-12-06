@@ -128,6 +128,20 @@ def main():
         })
         assert not private_arithmetic & symbols and "tc_rsa_pss_encode" not in symbols, features
 
+    for mode, present, absent in [
+        ("sign", "tc_rsa_private_operation_magnitude", "tc_rsa_crt_private_operation"),
+        ("sign-crt", "tc_rsa_crt_private_operation", "tc_rsa_private_operation_magnitude"),
+    ]:
+        features = f"rsa2048-pss-{mode}-sha256-mgf1-sha256"
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols), {
+            "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
+            "TC_RSA_workspace_words", "TC_RSA_private_work",
+            "TC_RSA_encode_pss_work", "TC_RSA_sign_pss_digest",
+        })
+        assert present in symbols and absent not in symbols, (features, present, absent)
+        assert "tc_rsa_pss_check" not in symbols, features
+
     for mode, exports in [
         ("verify", {"TC_RSA_verify_v15_digest"}),
         ("verify-prepared", {

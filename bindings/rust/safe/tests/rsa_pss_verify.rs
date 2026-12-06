@@ -11,24 +11,15 @@ mod fixture;
 
 const VECTORS: &str = include_str!("rsa_pss_verify.vectors");
 
+#[path = "support/rsa_components.rs"]
+mod key_fixture;
+
 fn public_components<const N: usize>() -> ([u8; N], Vec<u8>) {
-    fn decode(hex: &str) -> Vec<u8> {
-        hex.as_bytes()
-            .chunks_exact(2)
-            .map(|pair| u8::from_str_radix(core::str::from_utf8(pair).unwrap(), 16).unwrap())
-            .collect()
-    }
-
     let width = (8 * N).to_string();
-    let mut fields = include_str!("rsa_key_inspection.vectors")
-        .lines()
-        .find_map(|line| line.strip_prefix(&width)?.strip_prefix(' '))
-        .unwrap()
-        .split_whitespace();
-
-    let n = decode(fields.next().unwrap()).try_into().unwrap();
-    let e = decode(fields.next().unwrap());
-    (n, e)
+    let mut fields = key_fixture::components(&width);
+    let modulus = fields.next().unwrap().try_into().unwrap();
+    let exponent = fields.next().unwrap();
+    (modulus, exponent)
 }
 
 // The fixture uses digest bytes 0..H and a 32-byte salt.
@@ -134,12 +125,12 @@ macro_rules! verification_case {
             );
         }
     };
-    (encode, $module:ident, $width:literal, $hash:ident, $bytes:literal, $mgf:ident) => {};
+    ($operation:ident, $module:ident, $width:literal, $hash:ident, $bytes:literal, $mgf:ident) => {};
 }
 
 macro_rules! pss_profiles {
     ($(($test:ident, $module:ident, $width:literal, $hash:ident, $bytes:literal, $mgf:ident,
-      $words:ident, [$($operation:ident),+])),+ $(,)?) => {
+      $words:ident, [$($operation:ident),+], [$($sign_words:ident)?])),+ $(,)?) => {
         $(
             mod $test {
                 $(verification_case!($operation, $module, $width, $hash, $bytes, $mgf);)+

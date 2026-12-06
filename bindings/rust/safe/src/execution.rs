@@ -90,7 +90,8 @@ pub(crate) fn with_random<R: Entropy, T>(
     tc_ec_sign_random,
     tc_rsa_raw_private,
     tc_rsa_validate_key,
-    tc_rsa_sign_v15
+    tc_rsa_sign_v15,
+    tc_rsa_sign_pss
 ))]
 pub(crate) fn with_entropy<R: Entropy>(
     source: &mut R,

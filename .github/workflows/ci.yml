@@ -287,6 +287,8 @@ jobs:
           TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pss-encode-sha256-mgf1-sha256 --test rsa_pss_encode
           printf 'schema = 1\nselect = ["rsa3072-pss-verify-prepared-sha384-mgf1-sha256"]\n' > "$rsa_profile"
           TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pss-verify-sha256-mgf1-sha256,rsa2048-pss-encode-sha256-mgf1-sha256 --test rsa_pss_verify --test rsa_pss_encode
+          printf 'schema = 1\nselect = ["rsa3072-pss-sign-crt-sha384-mgf1-sha256"]\n' > "$rsa_profile"
+          TINY_CRYPTO_CONFIG="$rsa_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pss-sign-sha256-mgf1-sha256 --test rsa_pss_sign
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py
           for algorithm in aes128 tdea2 tdea3; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --features "an10922-$algorithm" --test known_answers
@@ -340,13 +342,13 @@ jobs:
               python3 tests/rust/check_probe_link.py --profile "$probe" "target/$target/release/examples/$probe-link"
             done
           done
-      - name: Cross-compile RSA key checks and PSS verification for Arm
+      - name: Cross-compile RSA key checks and PSS operations for Arm
         run: |
           for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
             cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
               --features rsa2048-validate-key,rsa2048-derive-crt,rsa2048-validate-crt
             cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
-              --features rsa2048-pss-verify-sha256-mgf1-sha256,rsa2048-pss-verify-prepared-sha256-mgf1-sha256
+              --features rsa2048-pss-verify-sha256-mgf1-sha256,rsa2048-pss-verify-prepared-sha256-mgf1-sha256,rsa2048-pss-sign-sha256-mgf1-sha256,rsa2048-pss-sign-crt-sha256-mgf1-sha256
           done
       - name: Link and inspect the RP2350 Hazard3 probe
         run: |
@@ -404,7 +406,7 @@ jobs:
           cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
             --features rsa2048-validate-key,rsa2048-derive-crt,rsa2048-validate-crt
           cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
-            --features rsa2048-pss-verify-sha256-mgf1-sha256,rsa2048-pss-verify-prepared-sha256-mgf1-sha256
+            --features rsa2048-pss-verify-sha256-mgf1-sha256,rsa2048-pss-verify-prepared-sha256-mgf1-sha256,rsa2048-pss-sign-sha256-mgf1-sha256,rsa2048-pss-sign-crt-sha256-mgf1-sha256
 
   rust-rsa-selectors:
     name: Rust RSA selectors (RSA-${{ matrix.width }})
@@ -441,10 +443,11 @@ jobs:
           export TINY_CRYPTO_CONFIG="$RUNNER_TEMP/rsa-pss.toml"
           for digest in sha1 sha224 sha256 sha384 sha512; do
             for mgf in sha1 sha224 sha256 sha384 sha512; do
-              for mode in encode verify verify-prepared; do
+              for mode in encode verify verify-prepared sign sign-crt; do
                 case "$mode" in
                   encode) test=rsa_pss_encode ;;
                   verify*) test=rsa_pss_verify ;;
+                  sign*) test=rsa_pss_sign ;;
                 esac
                 printf 'schema = 1\nselect = ["rsa%s-pss-%s-%s-mgf1-%s"]\n' "$RSA_WIDTH" "$mode" "$digest" "$mgf" > "$TINY_CRYPTO_CONFIG"
                 cargo +1.85.0 test --locked -p tiny-crypto-rust --test "$test"

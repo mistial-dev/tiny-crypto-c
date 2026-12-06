@@ -67,7 +67,7 @@ macro_rules! encode_case {
 
 macro_rules! pss_profiles {
     ($(($test:ident, $module:ident, $bytes:literal, $hash:ident, $digest_bytes:literal, $mgf:ident,
-       $words:ident, [$($operation:ident),+])),+ $(,)?) => {
+       $words:ident, [$($operation:ident),+], [$($sign_words:ident)?])),+ $(,)?) => {
         $($(encode_case!($operation, $test, $bytes, $hash, $digest_bytes, $mgf);)+)+
         const SELECTED: &[(usize, &str, &str, &[&str])] =
             &[$(($bytes, stringify!($hash), stringify!($mgf), &[$(stringify!($operation)),+])),+];

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! PSS encoding and signature verification.
+//! PSS encoding, signing and signature verification.
 //!
 //! Choose the message hash, MGF1 hash, and RSA modulus size through your
 //! Cargo features or application manifest. The selected operations define
@@ -56,14 +56,50 @@ fn verify(
 ```
 "#
 )]
+#![cfg_attr(
+    any(feature = "rsa2048-pss-sign-sha256-mgf1-sha256", feature = "full"),
+    doc = r#"
+```no_run
+use core::num::NonZeroUsize;
+use tiny_crypto_rust::{
+    rsa::{
+        pss::{Pss, Sha256, SigningOptions},
+        rsa2048::PrivateKeyComponents,
+        Blinding, WorkBudget,
+    },
+    Entropy, Error,
+};
 
-use crate::{span, status, Error};
+fn sign(
+    key: &PrivateKeyComponents<'_>,
+    digest: &[u8; 32],
+    entropy: &mut impl Entropy,
+) -> Result<[u8; 256], Error> {
+    type Signer = Pss<256, Sha256, Sha256>;
+    let attempts = NonZeroUsize::new(4).unwrap();
+    let salt_bytes = 32;
+    let mut work = WorkBudget::new(Signer::signing_work(key, salt_bytes, attempts)?);
+    let mut scratch = [0; Signer::signing_workspace_words()];
+    let mut signature = [0; 256];
+    let options = SigningOptions::new(salt_bytes, Blinding::new(entropy, attempts));
+    Signer::sign(key, digest, &mut signature, &mut scratch, &mut work, options)?;
+    Ok(signature)
+}
+```
+"#
+)]
+
+#[cfg(any(tc_rsa_encode_pss, tc_rsa_verify_pss, tc_rsa_prepare_pss))]
+use crate::status;
+use crate::{span, Error};
 use core::marker::PhantomData;
 use tiny_crypto_c_sys as sys;
 
 use super::WorkBudget;
-#[cfg(any(tc_rsa_verify_pss, tc_rsa_prepare_pss))]
+#[cfg(any(tc_rsa_verify_pss, tc_rsa_prepare_pss, tc_rsa_sign_pss))]
 use super::{workspace, WorkspaceWord};
+#[cfg(tc_rsa_sign_pss)]
+use {super::Blinding, crate::Entropy, core::num::NonZeroUsize};
 
 trait Hash {
     const ID: sys::TC_hash_algorithm;
@@ -90,6 +126,46 @@ hash!(Sha512, TC_hash_algorithm_TC_HASH_SHA512, "SHA-512.");
 ///
 /// `H` identifies the message hash and `M` identifies the MGF1 hash.
 pub struct Pss<const N: usize, H, M>(PhantomData<(H, M)>);
+
+/// Salt length and blinding parameters for one PSS signature.
+#[cfg(tc_rsa_sign_pss)]
+pub struct SigningOptions<'a, R> {
+    salt_bytes: usize,
+    blinding: Blinding<'a, R>,
+}
+
+#[cfg(tc_rsa_sign_pss)]
+impl<'a, R: Entropy> SigningOptions<'a, R> {
+    /// Set the salt length. A zero length skips the salt request.
+    pub const fn new(salt_bytes: usize, blinding: Blinding<'a, R>) -> Self {
+        Self {
+            salt_bytes,
+            blinding,
+        }
+    }
+}
+
+#[cfg(tc_rsa_sign_pss)]
+fn sign_with_native_key(
+    key: &sys::TC_RSA_private_key,
+    options: &sys::TC_RSA_pss_options,
+    digest: &[u8],
+    signature: &mut [u8],
+    scratch: &mut [WorkspaceWord],
+    work: &mut WorkBudget,
+    blinding: Blinding<'_, impl Entropy>,
+) -> Result<(), Error> {
+    blinding.execute(work, |execution| unsafe {
+        sys::TC_RSA_sign_pss_digest(
+            key,
+            options,
+            span(digest),
+            crate::buffer(signature),
+            &workspace(scratch),
+            execution,
+        )
+    })
+}
 
 macro_rules! pss_operation {
     (encode, $width:literal, $module:ident, $bytes:literal, $words:ident) => {
@@ -190,11 +266,77 @@ macro_rules! pss_operation {
             })
         }
     };
+    (sign, $width:literal, $module:ident, $bytes:literal, $words:ident) => {
+        /// Budget for full-width signing, salt and all permitted blinding attempts.
+        pub fn signing_work(
+            key: &super::$module::PrivateKeyComponents<'_>,
+            salt_bytes: usize,
+            attempts: NonZeroUsize,
+        ) -> Result<u32, Error> {
+            Self::private_signing_work(&key.native(), salt_bytes, attempts)
+        }
+
+        /// Sign a precomputed digest with validated private components.
+        pub fn sign(
+            key: &super::$module::PrivateKeyComponents<'_>,
+            digest: &[u8; $bytes],
+            signature: &mut [u8; $width],
+            scratch: &mut [WorkspaceWord],
+            work: &mut WorkBudget,
+            options: SigningOptions<'_, impl Entropy>,
+        ) -> Result<(), Error> {
+            sign_with_native_key(
+                &key.native(),
+                &Self::options(options.salt_bytes),
+                digest,
+                signature,
+                scratch,
+                work,
+                options.blinding,
+            )
+        }
+    };
+    (sign_crt, $width:literal, $module:ident, $bytes:literal, $words:ident) => {
+        /// Budget for CRT signing, salt and all permitted blinding attempts.
+        pub fn signing_crt_work(
+            key: &super::$module::PrivateKeyComponents<'_>,
+            crt: super::CrtValues<'_>,
+            salt_bytes: usize,
+            attempts: NonZeroUsize,
+        ) -> Result<u32, Error> {
+            key.with_crt(crt, |key| {
+                Self::private_signing_work(key, salt_bytes, attempts)
+            })
+        }
+
+        /// Sign a precomputed digest with the key's validated CRT values.
+        pub fn sign_with_crt(
+            key: &super::$module::PrivateKeyComponents<'_>,
+            crt: super::CrtValues<'_>,
+            digest: &[u8; $bytes],
+            signature: &mut [u8; $width],
+            scratch: &mut [WorkspaceWord],
+            work: &mut WorkBudget,
+            options: SigningOptions<'_, impl Entropy>,
+        ) -> Result<(), Error> {
+            key.with_crt(crt, |key| {
+                sign_with_native_key(
+                    key,
+                    &Self::options(options.salt_bytes),
+                    digest,
+                    signature,
+                    scratch,
+                    work,
+                    options.blinding,
+                )
+            })
+        }
+    };
 }
 
 macro_rules! pss_profiles {
     ($(($test:ident, $module:ident, $width:literal, $hash:ident, $bytes:literal, $mgf:ident,
-       $words:ident, [$($operation:ident),+])),+ $(,)?) => {
+       $words:ident, [$($operation:ident),+], [$($sign_words:ident)?])),+ $(,)?) => {
         $(
             impl Pss<$width, $hash, $mgf> {
                 /// Largest salt that fits this modulus and message hash.
@@ -218,6 +360,26 @@ macro_rules! pss_profiles {
                         salt_length,
                     }
                 }
+
+                $(
+                    /// Temporary limbs needed for signing.
+                    pub const fn signing_workspace_words() -> usize {
+                        sys::$sign_words as usize
+                    }
+
+                    fn private_signing_work(
+                        key: &sys::TC_RSA_private_key,
+                        salt_bytes: usize,
+                        attempts: NonZeroUsize,
+                    ) -> Result<u32, Error> {
+                        let padding = Self::padding_work(salt_bytes)?;
+                        let private = super::signing::private_work(key, attempts)?;
+                        padding
+                            .checked_add(u32::from(salt_bytes != 0))
+                            .and_then(|cost| cost.checked_add(private))
+                            .ok_or(Error::Limit)
+                    }
+                )?
 
                 $(pss_operation!($operation, $width, $module, $bytes, $words);)+
             }

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use super::{workspace, WorkBudget, WorkspaceWord};
-use crate::{buffer, execution::with_entropy, span, Entropy, Error};
+use super::WorkBudget;
+use crate::{execution::with_entropy, Entropy, Error};
 use core::num::NonZeroUsize;
 use tiny_crypto_c_sys as sys;
 
-/// Entropy source and attempt limit for one private operation.
+/// Entropy source and blinding attempt limit for one private operation.
+///
+/// PSS signing also draws its salt from this source.
 pub struct Blinding<'a, R> {
     entropy: &'a mut R,
     attempts: NonZeroUsize,
@@ -15,8 +17,27 @@ impl<'a, R: Entropy> Blinding<'a, R> {
     pub const fn new(entropy: &'a mut R, attempts: NonZeroUsize) -> Self {
         Self { entropy, attempts }
     }
+
+    pub(super) fn execute(
+        self,
+        work: &mut WorkBudget,
+        operation: impl FnOnce(&mut sys::TC_execution) -> sys::TC_status,
+    ) -> Result<(), Error> {
+        with_entropy(self.entropy, self.attempts.get(), work, operation)
+    }
 }
 
+pub(super) fn private_work(
+    key: &sys::TC_RSA_private_key,
+    attempts: NonZeroUsize,
+) -> Result<u32, Error> {
+    match unsafe { sys::TC_RSA_private_work(key, attempts.get()) } {
+        0 => Err(Error::Limit),
+        units => Ok(units),
+    }
+}
+
+#[cfg(tc_rsa_sign_v15)]
 pub(super) fn v15_work(
     key: &sys::TC_RSA_private_key,
     options: &sys::TC_RSA_v15_options,
@@ -24,35 +45,29 @@ pub(super) fn v15_work(
     attempts: NonZeroUsize,
 ) -> Result<u32, Error> {
     let encode = unsafe { sys::TC_RSA_encode_v15_work(options, modulus_bytes) };
-    let private = unsafe { sys::TC_RSA_private_work(key, attempts.get()) };
-    if private == 0 {
-        return Err(Error::Limit);
-    }
-    private.checked_add(encode).ok_or(Error::Limit)
+    private_work(key, attempts)?
+        .checked_add(encode)
+        .ok_or(Error::Limit)
 }
 
+#[cfg(tc_rsa_sign_v15)]
 pub(super) fn sign_v15(
     key: &sys::TC_RSA_private_key,
     options: &sys::TC_RSA_v15_options,
     digest: &[u8],
     signature: &mut [u8],
-    scratch: &mut [WorkspaceWord],
+    scratch: &mut [super::WorkspaceWord],
     work: &mut WorkBudget,
     blinding: Blinding<'_, impl Entropy>,
 ) -> Result<(), Error> {
-    with_entropy(
-        blinding.entropy,
-        blinding.attempts.get(),
-        work,
-        |execution| unsafe {
-            sys::TC_RSA_sign_v15_digest(
-                key,
-                options,
-                span(digest),
-                buffer(signature),
-                &workspace(scratch),
-                execution,
-            )
-        },
-    )
+    blinding.execute(work, |execution| unsafe {
+        sys::TC_RSA_sign_v15_digest(
+            key,
+            options,
+            crate::span(digest),
+            crate::buffer(signature),
+            &super::workspace(scratch),
+            execution,
+        )
+    })
 }

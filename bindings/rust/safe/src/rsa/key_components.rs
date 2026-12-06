@@ -42,7 +42,7 @@ impl<'a, const N: usize, const H: usize> PrivateKeyComponents<'a, N, H> {
         }
     }
 
-    #[cfg(tc_rsa_sign_v15_crt)]
+    #[cfg(any(tc_rsa_sign_v15_crt, tc_rsa_sign_pss_crt))]
     pub(super) fn with_crt<T>(
         &self,
         values: CrtValues<'_>,
@@ -56,7 +56,12 @@ impl<'a, const N: usize, const H: usize> PrivateKeyComponents<'a, N, H> {
 }
 
 /// Borrowed big-endian CRT exponents and inverse.
-#[cfg(any(tc_rsa_validate_crt, tc_rsa_derive_crt, tc_rsa_sign_v15_crt))]
+#[cfg(any(
+    tc_rsa_validate_crt,
+    tc_rsa_derive_crt,
+    tc_rsa_sign_v15_crt,
+    tc_rsa_sign_pss_crt
+))]
 #[derive(Clone, Copy)]
 pub struct CrtValues<'a> {
     pub dp: &'a [u8],
@@ -64,7 +69,7 @@ pub struct CrtValues<'a> {
     pub q_inverse: &'a [u8],
 }
 
-#[cfg(any(tc_rsa_validate_crt, tc_rsa_sign_v15_crt))]
+#[cfg(any(tc_rsa_validate_crt, tc_rsa_sign_v15_crt, tc_rsa_sign_pss_crt))]
 impl CrtValues<'_> {
     pub(super) fn native(self) -> sys::TC_RSA_crt {
         sys::TC_RSA_crt {
