@@ -158,6 +158,13 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(tc_x509_certificate)");
     let capabilities = selected.split(',');
     let enabled = |name| capabilities.clone().any(|actual| actual == name);
+    let eac_cvc_parser = ["eac-cvc-read", "eac-cvc-public-key", "eac-cvc-extensions"]
+        .into_iter()
+        .any(enabled);
+    println!("cargo:rustc-check-cfg=cfg(tc_eac_cvc_parser)");
+    if eac_cvc_parser {
+        println!("cargo:rustc-cfg=tc_eac_cvc_parser");
+    }
     let twic_crypto = |name| matches!(name, "twic-object-encrypt" | "twic-object-decrypt");
     if enabled("x509-certificate-read") || enabled("x509-signature-certificate") {
         println!("cargo:rustc-cfg=tc_x509_certificate");
@@ -358,6 +365,7 @@ fn main() {
     for (condition, prefix) in [
         ("tc_aamva", "aamva-"),
         ("tc_cms_signed_data", "cms-signed-data-"),
+        ("tc_cms_signers", "cms-signers-"),
         ("tc_fascn", "fascn-"),
         ("tc_twic_uuid", "twic-uuid-"),
         ("tc_twic_tpk", "twic-tpk-"),

@@ -519,6 +519,18 @@ Select `piv-cvc-read` to read a complete secure-messaging certificate with
 `piv::cvc::Certificate::read`. The result borrows the issuer, typed subject,
 encoded public key, and signed bytes. Verify the chain and complete key
 confirmation before trusting it.
+
+### EAC card verifiable certificates
+
+Select `eac-cvc-read` and call `eac_cvc::Certificate::read` with TLV limits
+and one frame per constructed level. The result borrows the certificate,
+including the complete signed body. Reuse the frames for the next read.
+
+`eac-cvc-public-key` reads standalone `7F49` keys, including RI-ECDH.
+`eac-cvc-extensions` iterates a `65` template's OIDs and encoded fields.
+`eac-cvc-check-encoding` checks the signature and point widths using the
+issuer key and, when needed, the subject's inherited EC domain. Signature
+verification, trust and date checks belong to the caller.
 [PIV CVC guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-cvc.md)
 
 ### TLV framing
@@ -616,6 +628,10 @@ directly work in lookup-only and check-only builds. Pass `Limits`,
 and associate group numbers with the correct bytes before using a match.
 
 ### CMS SignedData
+
+Use `cms-signers-der` or `cms-signers-ber` to read a SignerInfo with
+`cms::read_signer_info` or iterate a signer set with `cms::Signers::new`.
+The signature and attribute bytes borrow the original encoding.
 
 Select `cms-signed-data-der` for `cms::read_signed_data_der` or
 `cms-signed-data-ber` for `cms::read_signed_data_ber`. The BER reader

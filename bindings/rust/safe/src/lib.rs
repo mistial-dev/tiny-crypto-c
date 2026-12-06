@@ -81,7 +81,9 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_tlv_cursor,
     tc_tlv_tree,
     tc_aamva,
+    tc_eac_cvc_parser,
     tc_cms_signed_data,
+    tc_cms_signers,
     tc_piv_application,
     tc_piv_data,
     tc_piv_object_reads,
@@ -100,6 +102,8 @@ fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u
 
 #[cfg(any(
     tc_der_borrowed,
+    tc_capability = "eac-cvc-read",
+    tc_capability = "eac-cvc-public-key",
     tc_x509_public_key,
     tc_x509_certificate,
     tc_x509_anchor,
@@ -107,6 +111,7 @@ fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u
     tc_capability = "x509-crl-read",
     tc_capability = "x509-crl-extensions",
     tc_capability = "x509-ocsp-read",
+    tc_cms_signers,
 ))]
 fn optional_borrowed_span(
     input: &[u8],
@@ -267,7 +272,8 @@ pub mod der;
     tc_capability = "der-algorithm-identifier",
     tc_capability = "der-subject-public-key",
     tc_capability = "der-private-key-info",
-    tc_capability = "der-rsa-key-read"
+    tc_capability = "der-rsa-key-read",
+    tc_cms_signers
 ))]
 mod der_algorithm;
 #[cfg(any(
@@ -282,12 +288,14 @@ mod digest_algorithm;
     tc_x509_digest_input
 ))]
 pub use digest_algorithm::DigestAlgorithm;
-#[cfg(tc_cms_signed_data)]
+#[cfg(any(tc_cms_signed_data, tc_cms_signers))]
 pub mod cms;
 #[cfg(tc_des_cipher)]
 pub mod des;
 #[cfg(tc_drbg)]
 pub mod drbg;
+#[cfg(any(tc_eac_cvc_parser, tc_capability = "eac-cvc-check-encoding"))]
+pub mod eac_cvc;
 #[cfg(tc_ec_enabled)]
 pub mod ec;
 #[cfg(any(tc_has_execution, tc_drbg))]
@@ -300,6 +308,7 @@ pub mod lds;
 pub mod piv;
 #[cfg(any(
     tc_tlv,
+    tc_eac_cvc_parser,
     tc_lds,
     tc_x509_certificate,
     tc_capability = "x509-crl-read",
@@ -308,7 +317,8 @@ pub mod piv;
     tc_x509_extension,
     tc_x509_name,
     tc_x509_anchor,
-    tc_cms_signed_data
+    tc_cms_signed_data,
+    tc_cms_signers
 ))]
 pub mod tlv;
 #[cfg(tc_twic_ccl)]

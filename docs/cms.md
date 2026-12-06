@@ -46,6 +46,11 @@ read envelopes up to 16 KiB for C and C++ callers. Compile the source with the a
 
 ## SignerInfo
 
+Enable `TINY_CRYPTO_ENABLE_CMS_SIGNERS_DER` for DER records or
+`TINY_CRYPTO_ENABLE_CMS_SIGNERS_BER` for BER records. Both require DER helpers, and the BER
+reader also needs BER framing. The standalone readers use no hash engine, signature provider,
+or certificate path validation. They follow `TINY_CRYPTO_ENABLE_CMS` by default.
+
 `TC_CMS_signer_info_read` reads one complete SignerInfo with `policy.envelope` framing. Version 1
 identifies the signer by issuer Name and serial number and version 3 by subject key identifier, and
 the reader checks that the identifier matches the version. Names and algorithm identifiers get
@@ -53,14 +58,18 @@ syntax checks only, so unknown algorithms still parse.
 
 `issuer` keeps its Name encoding and `serial` the INTEGER bytes, including sign padding.
 `subject_key_id` and `signature` keep their complete OCTET STRING encodings, including BER chunks,
-so decode them before passing their contents to a cryptographic API. The signature covers only the
-signed attributes.
+so decode them before passing their contents to a cryptographic API. When present, the signed
+attributes are the signature input after the tag substitution specified in RFC 5652 section 5.4.
 
 To read the signerInfos SET, pass `signed_data.signers` and the policy to `TC_CMS_signers_init`,
 then call `TC_CMS_signer_next` until it returns `TC_TLV_END`, sharing one work counter. Init checks
 the SET framing and each next call one SignerInfo. A failure leaves the reader position and output
 unchanged. An exhausted reader returns `END` even with zero work left. An empty signer collection
 authenticates nothing.
+
+In Rust, select `cms-signers-der` or `cms-signers-ber` in the application manifest. Call
+`cms::read_signer_info` for one record or pass the encoded SET to `cms::Signers::new`. Keep both
+records and the cursor within the input's lifetime. `Signers::next` returns `Ok(None)` at the end.
 
 The example also provides `example_read_cms_signer` and `example_parse_cms_signers`, which
 propagates member errors and treats only `TC_TLV_END` as success.

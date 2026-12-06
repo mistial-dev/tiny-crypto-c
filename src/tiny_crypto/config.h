@@ -208,7 +208,27 @@
 #if TC_ENABLE_EAC_CVC != 0 && TC_ENABLE_EAC_CVC != 1
 #error "TC_ENABLE_EAC_CVC must be 0 or 1"
 #endif
-#if TC_ENABLE_EAC_CVC && !TC_ENABLE_DER
+#ifndef TC_ENABLE_EAC_CVC_READ
+#define TC_ENABLE_EAC_CVC_READ TC_ENABLE_EAC_CVC
+#endif
+#ifndef TC_ENABLE_EAC_CVC_PUBLIC_KEY
+#define TC_ENABLE_EAC_CVC_PUBLIC_KEY TC_ENABLE_EAC_CVC
+#endif
+#ifndef TC_ENABLE_EAC_CVC_EXTENSIONS
+#define TC_ENABLE_EAC_CVC_EXTENSIONS TC_ENABLE_EAC_CVC
+#endif
+#ifndef TC_ENABLE_EAC_CVC_CHECK_ENCODING
+#define TC_ENABLE_EAC_CVC_CHECK_ENCODING TC_ENABLE_EAC_CVC
+#endif
+#if (TC_ENABLE_EAC_CVC_READ != 0 && TC_ENABLE_EAC_CVC_READ != 1) ||                                \
+    (TC_ENABLE_EAC_CVC_PUBLIC_KEY != 0 && TC_ENABLE_EAC_CVC_PUBLIC_KEY != 1) ||                    \
+    (TC_ENABLE_EAC_CVC_EXTENSIONS != 0 && TC_ENABLE_EAC_CVC_EXTENSIONS != 1) ||                    \
+    (TC_ENABLE_EAC_CVC_CHECK_ENCODING != 0 && TC_ENABLE_EAC_CVC_CHECK_ENCODING != 1)
+#error "EAC CVC operation switches must be 0 or 1"
+#endif
+#define TC_EAC_CVC_NEEDS_PARSING                                                                   \
+  (TC_ENABLE_EAC_CVC_READ || TC_ENABLE_EAC_CVC_PUBLIC_KEY || TC_ENABLE_EAC_CVC_EXTENSIONS)
+#if TC_EAC_CVC_NEEDS_PARSING && !TC_ENABLE_DER
 #error "EAC CVC parsing requires TC_ENABLE_DER"
 #endif
 #ifndef TC_ENABLE_PIV_CVC
@@ -814,20 +834,32 @@
 #ifndef TC_ENABLE_CMS_SIGNED_DATA_BER
 #define TC_ENABLE_CMS_SIGNED_DATA_BER TC_ENABLE_CMS
 #endif
+#ifndef TC_ENABLE_CMS_SIGNERS_DER
+#define TC_ENABLE_CMS_SIGNERS_DER TC_ENABLE_CMS
+#endif
+#ifndef TC_ENABLE_CMS_SIGNERS_BER
+#define TC_ENABLE_CMS_SIGNERS_BER TC_ENABLE_CMS
+#endif
 #if (TC_ENABLE_CMS_SIGNED_DATA_DER != 0 && TC_ENABLE_CMS_SIGNED_DATA_DER != 1) ||                  \
     (TC_ENABLE_CMS_SIGNED_DATA_BER != 0 && TC_ENABLE_CMS_SIGNED_DATA_BER != 1)
 #error "CMS SignedData reader switches must be 0 or 1"
 #endif
+#if (TC_ENABLE_CMS_SIGNERS_DER != 0 && TC_ENABLE_CMS_SIGNERS_DER != 1) ||                          \
+    (TC_ENABLE_CMS_SIGNERS_BER != 0 && TC_ENABLE_CMS_SIGNERS_BER != 1)
+#error "CMS SignerInfo reader switches must be 0 or 1"
+#endif
 #define TC_CMS_NEEDS_SIGNED_DATA                                                                   \
   (TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNED_DATA_DER || TC_ENABLE_CMS_SIGNED_DATA_BER)
+#define TC_CMS_EXPOSE_SIGNERS                                                                      \
+  (TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNERS_DER || TC_ENABLE_CMS_SIGNERS_BER)
+#define TC_CMS_NEEDS_SIGNERS (TC_CMS_NEEDS_SIGNED_DATA || TC_CMS_EXPOSE_SIGNERS)
 #define TC_X509_NEEDS_TREE_NAME                                                                    \
-  (TC_ENABLE_X509 || TC_CMS_NEEDS_SIGNED_DATA || TC_X509_NEEDS_CRL_READ ||                         \
-   TC_X509_NEEDS_CRL_EXTENSIONS)
-#if TC_CMS_NEEDS_SIGNED_DATA && !TC_ENABLE_DER
-#error "CMS SignedData parsing requires DER helpers"
+  (TC_ENABLE_X509 || TC_CMS_NEEDS_SIGNERS || TC_X509_NEEDS_CRL_READ || TC_X509_NEEDS_CRL_EXTENSIONS)
+#if TC_CMS_NEEDS_SIGNERS && !TC_ENABLE_DER
+#error "CMS parsing requires DER helpers"
 #endif
-#if TC_ENABLE_CMS_SIGNED_DATA_BER && !TC_TLV_ENABLE_BER
-#error "The BER CMS SignedData reader requires BER parsing"
+#if (TC_ENABLE_CMS_SIGNED_DATA_BER || TC_ENABLE_CMS_SIGNERS_BER) && !TC_TLV_ENABLE_BER
+#error "The BER CMS readers require BER parsing"
 #endif
 #ifndef TC_ENABLE_CMS_VALIDATION
 #define TC_ENABLE_CMS_VALIDATION TC_PROFILE_VALUE(0, 0, 0, 1)

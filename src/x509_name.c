@@ -28,7 +28,7 @@
 #include "string_internal.h"
 
 #if TC_X509_NEEDS_TREE_NAME
-#if TC_ENABLE_X509 || TC_CMS_NEEDS_SIGNED_DATA
+#if TC_ENABLE_X509 || TC_CMS_NEEDS_SIGNERS
 typedef struct {
   tc_asn1_string_state decoder;
   tc_asn1_string_consume consume;
@@ -104,7 +104,7 @@ TC_TLV_result tc_pki_tree_attribute(TC_TLV_reader* reader, const tc_pki_tree_wor
     return TC_TLV_INVALID;
   if (value.header.constructed &&
       tc_x509_attribute_syntax(oid.value) != TC_X509_ATTRIBUTE_UNKNOWN) {
-#if TC_ENABLE_X509 || TC_CMS_NEEDS_SIGNED_DATA
+#if TC_ENABLE_X509 || TC_CMS_NEEDS_SIGNERS
     size_t length;
     if (value.header.tag_length != 1)
       return TC_TLV_INVALID;

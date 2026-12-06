@@ -64,7 +64,7 @@
 #include <tiny_crypto/der.h>
 #include <tiny_crypto/key.h>
 #endif
-#if TC_ENABLE_EAC_CVC
+#if TC_EAC_CVC_NEEDS_PARSING || TC_ENABLE_EAC_CVC_CHECK_ENCODING
 #include <tiny_crypto/eac_cvc.h>
 #endif
 #if TC_X509_NEEDS_CERTIFICATE || TC_ENABLE_X509_TIME || TC_ENABLE_X509_PUBLIC_KEY ||               \
@@ -101,7 +101,7 @@
 #if TC_ENABLE_PIV_OIDS
 #include <tiny_crypto/piv_oid.h>
 #endif
-#if TC_CMS_NEEDS_SIGNED_DATA
+#if TC_CMS_NEEDS_SIGNERS
 #include <tiny_crypto/cms.h>
 #endif
 #if TC_ENABLE_CMS_VALIDATION

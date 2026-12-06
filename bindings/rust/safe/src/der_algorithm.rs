@@ -6,6 +6,7 @@
     tc_x509_anchor,
     tc_capability = "x509-crl-read",
     tc_capability = "x509-ocsp-read",
+    tc_cms_signers,
 ))]
 use crate::{borrowed_span, Error};
 use tiny_crypto_c_sys as ffi;
@@ -17,10 +18,11 @@ use tiny_crypto_c_sys as ffi;
     tc_x509_anchor,
     tc_capability = "x509-crl-read",
     tc_capability = "x509-ocsp-read",
+    tc_cms_signers,
 ))]
 pub(crate) use crate::optional_borrowed_span as optional_span;
 
-/// The borrowed DER contents of an AlgorithmIdentifier.
+/// Borrowed fields of an encoded AlgorithmIdentifier.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AlgorithmIdentifier<'input> {
     /// The OBJECT IDENTIFIER's encoded arcs.
@@ -51,6 +53,7 @@ impl<'input> AlgorithmIdentifier<'input> {
         tc_x509_anchor,
         tc_capability = "x509-crl-read",
         tc_capability = "x509-ocsp-read",
+        tc_cms_signers,
     ))]
     pub(crate) fn from_native(
         input: &'input [u8],

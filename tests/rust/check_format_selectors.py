@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
 FAMILIES = (
-    "tlv", "der", "credentials", "lds", "cms", "piv", "piv_cvc", "twic_ccl",
+    "tlv", "der", "credentials", "lds", "cms", "cms_signers", "piv", "piv_cvc",
+    "eac_cvc", "twic_ccl",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
     "x509_native", "x509_name", "x509_crl", "x509_ocsp", "x509_ocsp_request",
     "x509_trust_anchor", "x509_path",
@@ -141,10 +142,20 @@ def expected_symbols(family, selector):
         return COMMON | context | {CREDENTIALS[selector]}
     if family == "cms":
         return COMMON | {"TC_CMS_signed_data_read"}
+    if family == "cms_signers":
+        return COMMON | {"TC_CMS_signer_info_read", "TC_CMS_signers_init", "TC_CMS_signer_next"}
     if family == "piv":
         return COMMON | PIV[selector]
     if family == "piv_cvc":
         return COMMON | {"TC_PIV_CVC_read"}
+    if family == "eac_cvc":
+        operations = {
+            "eac-cvc-read": {"read"},
+            "eac-cvc-public-key": {"public_key_read"},
+            "eac-cvc-extensions": {"extensions_init", "extension_next"},
+            "eac-cvc-check-encoding": {"check_encoding"},
+        }
+        return COMMON | {f"TC_EAC_CVC_{name}" for name in operations[selector]}
     if family == "twic_ccl":
         operation = selector.removeprefix("twic-ccl-")
         return COMMON | {f"TC_TWIC_CCL_{name}" for name in CCL[operation]}
@@ -210,6 +221,10 @@ def main():
                 family = "piv"
             elif selector == "piv-cvc-read":
                 family = "piv_cvc"
+            elif selector.startswith("eac-cvc-"):
+                family = "eac_cvc"
+            elif selector.startswith("cms-signers-"):
+                family = "cms_signers"
             elif selector.startswith("twic-ccl-"):
                 family = "twic_ccl"
             elif selector.startswith("x509-extension-"):
@@ -243,7 +258,8 @@ def main():
             print(selector, flush=True)
             profile.write_text(f'schema = 1\nselect = ["{selector}"]\n')
             card_object = family == "piv" and "-object-" in selector
-            test_args = ["--", "--include-ignored"] if card_object or family == "piv_cvc" else []
+            corpus_cases = card_object or family in {"piv_cvc", "eac_cvc"}
+            test_args = ["--", "--include-ignored"] if corpus_cases else []
             subprocess.run(
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", family, *test_args],
                 cwd=ROOT, env={
@@ -255,7 +271,7 @@ def main():
             if selector in {
                 "piv-get-data", "piv-object-bit-group", "piv-object-security", "twic-ccl-snapshot",
                 "piv-object-certificate-sm-signer-decode", "x509-signature-certificate",
-                "x509-ocsp-read", "x509-ocsp-request",
+                "x509-ocsp-read", "x509-ocsp-request", "cms-signers-der", "cms-signers-ber",
             }:
                 subprocess.run(
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
@@ -263,15 +279,25 @@ def main():
                 )
             symbols = archive_symbols("", profile)
             assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
+            if family == "eac_cvc":
+                unrelated = {"tc_x509_read", "tc_hash_update", "tc_x509_signature_verify"}
+                if selector == "eac-cvc-check-encoding":
+                    unrelated.update({"tc_tlv_read_definite", "tc_tlv_reader_init", "tc_tlv_walk",
+                                      "tc_der_oid_contents"})
+                if selector == "eac-cvc-extensions":
+                    unrelated.add("tc_tlv_walk")
+                assert_symbols(selector, symbols & unrelated, set())
             if family == "x509_name":
                 unrelated = {"tc_x509_read", "tc_x509_signature_verify", "tc_pki_octets_implicit"}
                 if selector.endswith("-read"):
                     unrelated.add("tc_unicode_prepare")
                 if unrelated & symbols:
                     raise SystemExit(f"{selector}: archive contains {unrelated & symbols}")
-            if family == "cms":
+            if family in {"cms", "cms_signers"}:
                 unrelated = {"tc_x509_read", "tc_x509_signature_verify", "tc_unicode_prepare",
                              "tc_hash_update", "tc_cms_signer_verify"}
+                if family == "cms_signers":
+                    unrelated.update({"tc_cms_signed_data_read", "tc_cms_signed_data_version_check"})
                 if unrelated & symbols:
                     raise SystemExit(f"{selector}: archive contains {unrelated & symbols}")
             if family == "x509_crl":

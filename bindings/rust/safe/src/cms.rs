@@ -1,15 +1,26 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Bounded readers for CMS SignedData envelopes.
+//! Bounded readers for CMS SignedData envelopes and signer records.
 //!
-//! Reading validates the envelope and its version. Signature verification and
-//! trust validation belong to the caller.
+//! Readers check syntax and preserve the original bytes. Signature verification
+//! and trust validation belong to the caller.
 
+#[cfg(tc_cms_signed_data)]
 use crate::tlv::{Frames, Limits};
+#[cfg(tc_cms_signed_data)]
 use crate::{borrowed_span, span, status, Error};
+#[cfg(tc_cms_signed_data)]
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
+#[cfg(tc_cms_signers)]
+mod signer;
+#[cfg(tc_cms_signers)]
+pub use crate::der_algorithm::AlgorithmIdentifier;
+#[cfg(tc_cms_signers)]
+pub use signer::{read_signer_info, EnvelopeEncoding, SignerIdentifier, SignerInfo, Signers};
+
 /// Borrowed fields of a complete CMS SignedData ContentInfo.
+#[cfg(tc_cms_signed_data)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SignedData<'a> {
     pub encoded: &'a [u8],
@@ -62,6 +73,17 @@ pub fn read_signed_data_ber<'a, const N: usize>(
     )
 }
 
+fn read_policy(envelope: sys::TC_CMS_envelope_encoding) -> sys::TC_CMS_verification_policy {
+    sys::TC_CMS_verification_policy {
+        envelope,
+        attributes: sys::TC_CMS_attribute_encoding_TC_CMS_ATTRIBUTES_DER,
+        rsa_parameters: sys::TC_CMS_rsa_parameters_TC_CMS_RSA_PARAMETERS_NULL,
+        attribute_oids: sys::TC_CMS_attribute_oids_TC_CMS_ATTRIBUTE_OIDS_CMS,
+        other_attributes: sys::TC_CMS_other_attributes_TC_CMS_OTHER_ATTRIBUTES_SKIP_LISTED,
+    }
+}
+
+#[cfg(tc_cms_signed_data)]
 fn read_signed_data<'a, const N: usize>(
     encoded: &'a [u8],
     limits: Limits,
@@ -69,18 +91,11 @@ fn read_signed_data<'a, const N: usize>(
     work: &mut usize,
     envelope: sys::TC_CMS_envelope_encoding,
 ) -> Result<SignedData<'a>, Error> {
-    let policy = sys::TC_CMS_verification_policy {
-        envelope,
-        attributes: sys::TC_CMS_attribute_encoding_TC_CMS_ATTRIBUTES_DER,
-        rsa_parameters: sys::TC_CMS_rsa_parameters_TC_CMS_RSA_PARAMETERS_NULL,
-        attribute_oids: sys::TC_CMS_attribute_oids_TC_CMS_ATTRIBUTE_OIDS_CMS,
-        other_attributes: sys::TC_CMS_other_attributes_TC_CMS_OTHER_ATTRIBUTES_SKIP_LISTED,
-    };
     let mut output = MaybeUninit::uninit();
     status(unsafe {
         sys::TC_CMS_signed_data_read(
             span(encoded),
-            &policy,
+            &read_policy(envelope),
             &limits.into(),
             frames.native(),
             work,

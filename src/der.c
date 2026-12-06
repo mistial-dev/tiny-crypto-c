@@ -53,8 +53,8 @@
    TC_X509_EXT_SELECTED(POLICY_QUALIFIERS) || TC_X509_EXT_SELECTED(EXTENDED_KEY_USAGE) ||          \
    (TC_ENABLE_X509_NAMES && TC_X509_NAME_OPERATIONS))
 #define NEED_OID_CONTENTS                                                                          \
-  (TC_DER_SELECTED(OID_CONTENTS) || NEED_OID || TC_DER_NEEDS_PKI_TREE || TC_ENABLE_EAC_CVC ||      \
-   TC_ENABLE_PIV_CVC)
+  (TC_DER_SELECTED(OID_CONTENTS) || NEED_OID || TC_DER_NEEDS_PKI_TREE ||                           \
+   TC_EAC_CVC_NEEDS_PARSING || TC_ENABLE_PIV_CVC)
 #define NEED_BOOLEAN                                                                               \
   (TC_DER_SELECTED(BOOLEAN) || TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(ITERATE) ||       \
    TC_X509_EXT_SELECTED(BASIC_CONSTRAINTS) || TC_X509_NEEDS_CRL_EXTENSIONS)

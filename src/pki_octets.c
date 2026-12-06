@@ -4,7 +4,7 @@
  * OCTET STRING readers that visit BER chunks in place. */
 #include <tiny_crypto/common.h>
 #include "tlv_internal.h"
-#if TC_ENABLE_X509 || TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS || TC_CMS_NEEDS_SIGNED_DATA
+#if TC_ENABLE_X509 || TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS || TC_CMS_NEEDS_SIGNERS
 #include "pki_octets_internal.h"
 #include <string.h>
 

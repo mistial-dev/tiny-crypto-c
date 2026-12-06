@@ -5,6 +5,8 @@
  * Standards: RFC 5652, RFC 3370, RFC 5035, RFC 6211.
  * TC_ENABLE_CMS builds parsing and verification. TC_ENABLE_CMS_SIGNED_DATA_DER
  * and TC_ENABLE_CMS_SIGNED_DATA_BER build the standalone envelope reader.
+ * TC_ENABLE_CMS_SIGNERS_DER and TC_ENABLE_CMS_SIGNERS_BER build the standalone
+ * SignerInfo reader and collection cursor.
  * Limitations: unsigned attributes, including countersignatures, are
  * unauthenticated and ignored. Signer paths and revocation are in
  * cms_validation.h.
@@ -127,7 +129,7 @@ typedef struct {
   int serial_negative;
 } TC_CMS_signer_info;
 
-#if TC_ENABLE_CMS
+#if TC_CMS_EXPOSE_SIGNERS
 /* Read one complete SignerInfo under policy->envelope (RFC 5652 section 5.3).
  * Version 1 identifies the signer by issuer and serial, version 3 by
  * subject_key_id. issuer is an encoded Name. serial keeps INTEGER contents,
@@ -139,7 +141,9 @@ typedef struct {
  * Checks identifier and version consistency, Name and algorithm syntax and
  * field framing. Algorithm selection, signature verification and signer
  * trust are separate steps. Spans borrow encoded. Storage, work, status and
- * failure rules match TC_CMS_signed_data_read. */
+ * failure rules match TC_CMS_signed_data_read. Select the framing with
+ * TC_ENABLE_CMS_SIGNERS_DER or TC_ENABLE_CMS_SIGNERS_BER. A disabled
+ * framing returns UNSUPPORTED. */
 TC_TLV_result TC_CMS_signer_info_read(TC_bytes encoded, const TC_CMS_verification_policy* policy,
                                       const TC_TLV_limits* limits, TC_TLV_frames frames,
                                       size_t* work, TC_CMS_signer_info* out);
@@ -152,7 +156,8 @@ TC_TLV_result TC_CMS_signer_info_read(TC_bytes encoded, const TC_CMS_verificatio
  *
  * Work: a 10-unit storage check plus the encoded bytes. Returns OK with out
  * initialized. ARGUMENT for NULL arguments, an unknown policy value or
- * overlap, with all state unchanged. LIMIT for exhausted limits, frames or
+ * overlap, with all state unchanged. UNSUPPORTED for a disabled encoding.
+ * LIMIT for exhausted limits, frames or
  * work. INVALID for a wrong tag or bad framing. out changes only on OK. */
 TC_TLV_result TC_CMS_signers_init(TC_bytes encoded, const TC_CMS_verification_policy* policy,
                                   const TC_TLV_limits* limits, TC_TLV_frames frames, size_t* work,
@@ -171,7 +176,9 @@ TC_TLV_result TC_CMS_signers_init(TC_bytes encoded, const TC_CMS_verification_po
  * work are provisional on failure. */
 TC_TLV_result TC_CMS_signer_next(TC_TLV_reader* reader, TC_TLV_frames frames, size_t* work,
                                  TC_CMS_signer_info* out);
+#endif
 
+#if TC_ENABLE_CMS
 /* Check that digest_algorithm, usually a SignerInfo.digest_algorithm, is
  * listed in signed_data->digest_algorithms with valid parameters. RFC 5652
  * section 5.1 lists every signer's digest there. Equal parameters may use

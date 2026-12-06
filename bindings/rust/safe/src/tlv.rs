@@ -109,12 +109,14 @@ pub use cursor::Cursor;
     tc_tlv_walk,
     tc_tlv_stream,
     tc_lds,
+    tc_capability = "eac-cvc-read",
     tc_x509_certificate,
     tc_capability = "x509-crl-read",
     tc_capability = "x509-crl-extensions",
     tc_capability = "x509-ocsp-read",
     tc_x509_name_frames,
     tc_cms_signed_data,
+    tc_cms_signers,
     tc_x509_anchor_read
 ))]
 mod frames;
@@ -125,12 +127,14 @@ mod traversal;
     tc_tlv_walk,
     tc_tlv_stream,
     tc_lds,
+    tc_capability = "eac-cvc-read",
     tc_x509_certificate,
     tc_capability = "x509-crl-read",
     tc_capability = "x509-crl-extensions",
     tc_capability = "x509-ocsp-read",
     tc_x509_name_frames,
     tc_cms_signed_data,
+    tc_cms_signers,
     tc_x509_anchor_read
 ))]
 pub use frames::Frames;
@@ -142,6 +146,7 @@ pub use traversal::{Progress, Stream};
 /// Inclusive resource limits for one decode. Zero permits zero of that resource.
 #[cfg(any(
     tc_tlv_decode,
+    tc_eac_cvc_parser,
     tc_lds,
     tc_x509_certificate,
     tc_capability = "x509-crl-read",
@@ -150,6 +155,7 @@ pub use traversal::{Progress, Stream};
     tc_x509_extension,
     tc_x509_name,
     tc_cms_signed_data,
+    tc_cms_signers,
     tc_x509_anchor
 ))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -166,6 +172,7 @@ pub struct Limits {
 
 #[cfg(any(
     tc_tlv_decode,
+    tc_eac_cvc_parser,
     tc_lds,
     tc_x509_certificate,
     tc_capability = "x509-crl-read",
@@ -174,6 +181,7 @@ pub struct Limits {
     tc_x509_extension,
     tc_x509_name,
     tc_cms_signed_data,
+    tc_cms_signers,
     tc_x509_anchor
 ))]
 impl From<Limits> for ffi::TC_TLV_limits {

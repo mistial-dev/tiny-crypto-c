@@ -296,6 +296,10 @@ unusable as certificate-signing keys.
 and, for an EC subject without explicit parameters, its inherited domain parameters. Missing context
 returns `TC_TLV_ARGUMENT`.
 
+Enable all four operations with `TC_ENABLE_EAC_CVC`, or select the certificate reader, public-key
+reader, extension iterator or width check individually. The width check accepts parsed fields and
+can be built without DER parsing or cryptographic primitives.
+
 Both CVC readers take one complete object and report a truncated encoding as `TC_TLV_INVALID`.
 
 ### CHUID

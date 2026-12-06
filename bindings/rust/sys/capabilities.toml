@@ -405,6 +405,22 @@ switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_CCC"]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_ENABLE_DER", "TC_ENABLE_PIV_CVC"]
 
+[capabilities.eac-cvc-read]
+cargo = false
+switches = ["TC_ENABLE_EAC_CVC_READ", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.eac-cvc-public-key]
+cargo = false
+switches = ["TC_ENABLE_EAC_CVC_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.eac-cvc-extensions]
+cargo = false
+switches = ["TC_ENABLE_EAC_CVC_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.eac-cvc-check-encoding]
+cargo = false
+switches = ["TC_ENABLE_EAC_CVC_CHECK_ENCODING"]
+
 [capabilities.piv-object-key-history]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_KEY_HISTORY"]
@@ -540,6 +556,14 @@ switches = ["TC_ENABLE_CMS_SIGNED_DATA_DER", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 [capabilities.cms-signed-data-ber]
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNED_DATA_BER", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_TLV_ENABLE_BER"]
+
+[capabilities.cms-signers-der]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNERS_DER", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.cms-signers-ber]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNERS_BER", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_TLV_ENABLE_BER"]
 
 [capabilities.x509-path-validate]
 cargo = false

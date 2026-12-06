@@ -283,8 +283,11 @@ includes every name operation.
 `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_DER` and
 `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_BER` build a standalone CMS envelope
 reader. Both require DER and TLV. Enable `TINY_CRYPTO_TLV_ENABLE_BER` for the
-BER reader. The broad `TINY_CRYPTO_ENABLE_CMS` switch includes both envelopes
-and the CMS verification APIs.
+BER reader. Use `TINY_CRYPTO_ENABLE_CMS_SIGNERS_DER` or
+`TINY_CRYPTO_ENABLE_CMS_SIGNERS_BER` to read one signer or enumerate a
+SignerInfos SET without hashing or verification. They have the same framing
+dependencies. The broad `TINY_CRYPTO_ENABLE_CMS` switch includes all four
+readers and the CMS verification APIs.
 
 ## PIV, TWIC and credentials
 
@@ -300,6 +303,8 @@ and the CMS verification APIs.
 | `TINY_CRYPTO_ENABLE_CMS`                         | OFF     | OFF     | OFF     | ON      | CMS parsing and signer verification, requires BER         |
 | `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_DER`         | CMS     | CMS     | CMS     | CMS     | The standalone DER CMS SignedData reader                  |
 | `TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_BER`         | CMS     | CMS     | CMS     | CMS     | The standalone BER CMS SignedData reader                  |
+| `TINY_CRYPTO_ENABLE_CMS_SIGNERS_DER`             | CMS     | CMS     | CMS     | CMS     | Standalone DER CMS signer readers                         |
+| `TINY_CRYPTO_ENABLE_CMS_SIGNERS_BER`             | CMS     | CMS     | CMS     | CMS     | Standalone BER CMS signer readers                         |
 | `TINY_CRYPTO_ENABLE_CMS_VALIDATION`              | OFF     | OFF     | OFF     | ON      | CMS signer paths and revocation                           |
 | `TINY_CRYPTO_ENABLE_LDS`                         | OFF     | OFF     | OFF     | ON      | ICAO Doc 9303 LDS Security Object reader                  |
 | `TINY_CRYPTO_ENABLE_PIV_OBJECTS`                 | OFF     | OFF     | OFF     | ON      | PIV object readers                                        |
@@ -332,7 +337,11 @@ and the CMS verification APIs.
 | `TINY_CRYPTO_PIV_CHUID_ENABLE_TWIC_SIGNED`       | TWIC    | TWIC    | TWIC    | TWIC    | Accept the signed TWIC CHUID profile                      |
 | `TINY_CRYPTO_PIV_CHUID_ENABLE_TWIC_UNSIGNED`     | TWIC    | TWIC    | TWIC    | TWIC    | Accept the unsigned TWIC CHUID profile                    |
 | `TINY_CRYPTO_ENABLE_PIV_CVC`                     | OFF     | OFF     | OFF     | ON      | PIV secure-messaging CVC reader                           |
-| `TINY_CRYPTO_ENABLE_EAC_CVC`                     | OFF     | OFF     | OFF     | ON      | BSI TR-03110 EAC CVC reader                               |
+| `TINY_CRYPTO_ENABLE_EAC_CVC`                     | OFF     | OFF     | OFF     | ON      | All BSI TR-03110 EAC CVC operations                       |
+| `TINY_CRYPTO_ENABLE_EAC_CVC_READ`                | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Read EAC certificates, requires DER                       |
+| `TINY_CRYPTO_ENABLE_EAC_CVC_PUBLIC_KEY`          | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Read standalone EAC public keys, requires DER             |
+| `TINY_CRYPTO_ENABLE_EAC_CVC_EXTENSIONS`          | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Iterate EAC certificate extensions, requires DER          |
+| `TINY_CRYPTO_ENABLE_EAC_CVC_CHECK_ENCODING`      | EAC CVC | EAC CVC | EAC CVC | EAC CVC | Check widths against the issuer key and inherited domain  |
 | `TINY_CRYPTO_ENABLE_PIV_SM`                      | OFF     | OFF     | OFF     | ON      | Client-side PIV secure messaging                          |
 | `TINY_CRYPTO_ENABLE_PIV_SM_APDU`                 | OFF     | OFF     | OFF     | ON      | PIV SM framing, requires PIV command, SM and CVC          |
 | `TINY_CRYPTO_ENABLE_PIV_VCI`                     | OFF     | OFF     | OFF     | ON      | PIV VCI, requires SM framing and PIV objects              |

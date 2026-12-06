@@ -3,7 +3,7 @@
 /* EAC card verifiable certificates: certificate, public-key and extension
  * readers for the BSI TR-03110 profile, and issuer-dependent width checks.
  * Standards: BSI TR-03110 Part 3.
- * Configuration: TC_ENABLE_EAC_CVC, which requires TC_ENABLE_DER.
+ * Configuration: TC_ENABLE_EAC_CVC or its four operation switches.
  * Limitations: readers parse encodings. Signature, key validity, trust and
  * expiration checks belong to the caller.
  * Contracts: docs/api.md. */
@@ -40,7 +40,7 @@ typedef struct {
   TC_TLV_frames frames;
 } TC_EAC_CVC_workspace;
 
-#if TC_ENABLE_EAC_CVC
+#if TC_ENABLE_EAC_CVC_READ
 /* Parse and bounds-check one complete TR-03110 certificate (tag 7F21) as
  * encoded (BSI TR-03110 Part 3 appendix C.1). Checks the profile identifier,
  * certification authority and holder references, the public key, the
@@ -57,13 +57,17 @@ typedef struct {
  * caller verifies the signature, chain and dates. */
 TC_TLV_result TC_EAC_CVC_read(TC_bytes encoded, const TC_TLV_limits* limits,
                               const TC_EAC_CVC_workspace* workspace, TC_EAC_CVC* out);
+#endif
+#if TC_ENABLE_EAC_CVC_PUBLIC_KEY
 /* Read one standalone public key (tag 7F49). A standalone key may also be
  * an EC key-agreement key, and EC domain parameters stay optional. Statuses,
  * lifetime and work follow TC_EAC_CVC_read without the frame workspace.
  * encoded and out must be disjoint. */
 TC_TLV_result TC_EAC_CVC_public_key_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                          TC_EAC_CVC_public_key* out);
+#endif
 
+#if TC_ENABLE_EAC_CVC_CHECK_ENCODING
 /* Check the field widths that depend on another certificate: the subject EC
  * point against its domain prime and the signature against the issuer's
  * order or modulus. issuer must hold resolved parameters. inherited supplies
@@ -81,7 +85,7 @@ TC_TLV_result TC_EAC_CVC_check_encoding(const TC_EAC_CVC* certificate,
 typedef struct {
   TC_bytes oid, fields;
 } TC_EAC_CVC_extension;
-#if TC_ENABLE_EAC_CVC
+#if TC_ENABLE_EAC_CVC_EXTENSIONS
 /* Start reading the extension templates (BSI TR-03110 Part 3 appendix C.3)
  * of certificate.extensions, or pass
  * {NULL, 0} when absent to get an empty reader. The iterator counts
