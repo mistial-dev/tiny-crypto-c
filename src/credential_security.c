@@ -5,6 +5,7 @@
  * 3.1.7): signature authentication into a container map, per-container
  * digest checks and the complete-inventory validator built on both. */
 #include <tiny_crypto/credential.h>
+#include "lds_internal.h"
 
 #if TC_ENABLE_CREDENTIAL
 #include "internal.h"
@@ -90,7 +91,7 @@ static TC_credential_status security_authenticate(
   if (status != TC_CREDENTIAL_VALID)
     return status;
   TC_LDS_security_object lds;
-  parsed = TC_LDS_read_content(object.envelope.content, limits, tc_credential_frames(context), work,
+  parsed = tc_lds_read_content(object.envelope.content, limits, tc_credential_frames(context), work,
                                (TC_buffer){workspace->content, workspace->content_capacity}, &lds);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
@@ -133,7 +134,7 @@ static TC_credential_status security_digest(const TC_PIV_security_map* map,
   if (parsed == TC_TLV_END)
     return TC_CREDENTIAL_UNAVAILABLE;
   if (parsed == TC_TLV_OK)
-    parsed = TC_LDS_hash_check(&map->lds, number, object->parts, object->count, &map->limits,
+    parsed = tc_lds_hash_check(&map->lds, number, object->parts, object->count, &map->limits,
                                frames, work, &matched);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);

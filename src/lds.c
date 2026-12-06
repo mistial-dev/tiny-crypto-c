@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/lds.h>
+#include "lds_internal.h"
 #include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS
@@ -76,7 +77,7 @@ static TC_TLV_result lds_hashes(TC_TLV_reader* groups, const tc_pki_tree_workspa
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_LDS_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_frames frames,
+TC_TLV_result tc_lds_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_frames frames,
                           size_t* work, TC_LDS_security_object* out)
 {
   TC_LDS_security_object parsed = {0};
@@ -146,7 +147,7 @@ TC_TLV_result TC_LDS_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_LDS_read_content(TC_bytes octets, const TC_TLV_limits* limits,
+TC_TLV_result tc_lds_read_content(TC_bytes octets, const TC_TLV_limits* limits,
                                   TC_TLV_frames frames, size_t* work, TC_buffer buffer,
                                   TC_LDS_security_object* out)
 {
@@ -173,10 +174,10 @@ TC_TLV_result TC_LDS_read_content(TC_bytes octets, const TC_TLV_limits* limits,
                                     buffer, &content);
   if (result != TC_TLV_OK)
     return result;
-  return TC_LDS_read(content, limits, frames, work, out);
+  return tc_lds_read(content, limits, frames, work, out);
 }
 
-TC_TLV_result TC_LDS_hash_find(const TC_LDS_security_object* object, unsigned number,
+TC_TLV_result tc_lds_hash_find(const TC_LDS_security_object* object, unsigned number,
                                const TC_TLV_limits* limits, TC_TLV_frames frames, size_t* work,
                                TC_bytes* out)
 {
@@ -215,7 +216,7 @@ TC_TLV_result TC_LDS_hash_find(const TC_LDS_security_object* object, unsigned nu
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_LDS_hash_check(const TC_LDS_security_object* object, unsigned number,
+TC_TLV_result tc_lds_hash_check(const TC_LDS_security_object* object, unsigned number,
                                 const TC_bytes* parts, size_t count, const TC_TLV_limits* limits,
                                 TC_TLV_frames frames, size_t* work, int* matched)
 {
@@ -243,7 +244,7 @@ TC_TLV_result TC_LDS_hash_check(const TC_LDS_security_object* object, unsigned n
   TC_TLV_result stored = tc_pki_storage_plan_finish(&plan, work);
   if (stored != TC_TLV_OK)
     return stored;
-  TC_TLV_result result = TC_LDS_hash_find(object, number, limits, frames, work, &expected);
+  TC_TLV_result result = tc_lds_hash_find(object, number, limits, frames, work, &expected);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_hash_available(object->hash))
@@ -265,5 +266,32 @@ TC_TLV_result TC_LDS_hash_check(const TC_LDS_security_object* object, unsigned n
   TC_secure_zero(digest, sizeof digest);
   TC_secure_zero(&scratch, sizeof scratch);
   return result;
+}
+
+TC_TLV_result TC_LDS_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_frames frames,
+                          size_t* work, TC_LDS_security_object* out)
+{
+  return tc_lds_read(encoded, limits, frames, work, out);
+}
+
+TC_TLV_result TC_LDS_read_content(TC_bytes octets, const TC_TLV_limits* limits,
+                                  TC_TLV_frames frames, size_t* work, TC_buffer buffer,
+                                  TC_LDS_security_object* out)
+{
+  return tc_lds_read_content(octets, limits, frames, work, buffer, out);
+}
+
+TC_TLV_result TC_LDS_hash_find(const TC_LDS_security_object* object, unsigned number,
+                               const TC_TLV_limits* limits, TC_TLV_frames frames, size_t* work,
+                               TC_bytes* out)
+{
+  return tc_lds_hash_find(object, number, limits, frames, work, out);
+}
+
+TC_TLV_result TC_LDS_hash_check(const TC_LDS_security_object* object, unsigned number,
+                                const TC_bytes* parts, size_t count, const TC_TLV_limits* limits,
+                                TC_TLV_frames frames, size_t* work, int* matched)
+{
+  return tc_lds_hash_check(object, number, parts, count, limits, frames, work, matched);
 }
 #endif
