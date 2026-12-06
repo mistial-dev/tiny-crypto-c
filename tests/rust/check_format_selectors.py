@@ -13,6 +13,7 @@ from check_native_archive import archive_symbols, assert_symbols, public_symbols
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
+AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
 TLV = {
     "header": {"TC_TLV_header_read"},
     "read": {"TC_TLV_read"},
@@ -37,12 +38,15 @@ CREDENTIALS = {
     "twic-tpk-card": "TC_TWIC_tpk_read",
     "twic-tpk-barcode": "TC_TWIC_tpk_read",
     "twic-tpk-contents": "TC_TWIC_tpk_read",
+    "twic-object-encrypt": "TC_TWIC_object_encrypt",
+    "twic-object-decrypt": "TC_TWIC_object_decrypt",
 }
 
 
 def expected_symbols(family, selector):
     if family == "credentials":
-        return COMMON | {CREDENTIALS[selector]}
+        context = AES_CONTEXT if selector.startswith("twic-object-") else set()
+        return COMMON | context | {CREDENTIALS[selector]}
     operation = selector.removeprefix(f"{family}-")
     if family == "tlv":
         return COMMON | TLV[operation.split("-", 1)[0]]
@@ -68,8 +72,12 @@ def main():
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", family],
                 cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
             )
-            assert_symbols(selector, public_symbols(archive_symbols("", profile)),
-                           expected_symbols(family, selector))
+            symbols = archive_symbols("", profile)
+            assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
+            if selector.startswith("twic-object-"):
+                block = "inverse" if selector.endswith("decrypt") else "cipher"
+                rounds = {name for name in symbols if name in {"tc_aes_cipher_rounds", "tc_aes_inverse_rounds"}}
+                assert_symbols(selector, rounds, {f"tc_aes_{block}_rounds"})
 
 
 if __name__ == "__main__":

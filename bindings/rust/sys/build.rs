@@ -676,7 +676,9 @@ fn main() {
             r#"#include <tiny_crypto/tiny_crypto.h>
 #include <tiny_crypto/aes_dynamic.h>
 #include <aes_bindings_internal.h>
+#if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_RSA_KEY_SIGNATURE_CHECK)
 #include <pki_key_internal.h>
+#endif
 #include <des_bindings_internal.h>
 #if TC_RSA_RAW_PUBLIC_MASK
 enum tc_rust_rsa_raw_public_words {
@@ -757,7 +759,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_GZIP_decode")
         .allowlist_function("TC_TLV_(header_read|read|reader_(init|child)|next|read_tree|walk|stream_(init|feed|finish)|encode|encoded_size)")
         .allowlist_function("TC_DER_.*|TC_KEY_rsa_private_(read|signature_check)|tc_pki_rsa_private_read")
-        .allowlist_function("TC_(AAMVA_(field|subfile)_find|FASCN_(read|write)|TWIC_(uuid_(read|write|match)|tpk_read))")
+        .allowlist_function("TC_(AAMVA_(field|subfile)_find|FASCN_(read|write)|TWIC_(uuid_(read|write|match)|tpk_read|object_(encrypt|decrypt)))")
         .allowlist_type("TC_TLV_(frame|stream)")
         .opaque_type("TC_TLV_(stream|frame)")
         .allowlist_function("TC_APDU_(command_(size|encode)|response_read|status_classify|channel_(init|clear|restrict|exchanges_left)|transceive)")

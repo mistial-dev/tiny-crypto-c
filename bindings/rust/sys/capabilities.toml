@@ -334,6 +334,14 @@ switches = ["TC_ENABLE_TWIC_TPK", "TC_ENABLE_TLV"]
 cargo = false
 switches = ["TC_ENABLE_TWIC_TPK", "TC_ENABLE_TLV"]
 
+[capabilities.twic-object-encrypt]
+cargo = false
+switches = ["TC_ENABLE_TWIC_OBJECT_CRYPTO", "TC_TWIC_OBJECT_ENCRYPT", "TC_ENABLE_AES"]
+
+[capabilities.twic-object-decrypt]
+cargo = false
+switches = ["TC_ENABLE_TWIC_OBJECT_CRYPTO", "TC_TWIC_OBJECT_DECRYPT", "TC_ENABLE_AES"]
+
 [capabilities.p192-derive-public-key]
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
 ec = { curve = 192, operation = "PUBLIC" }

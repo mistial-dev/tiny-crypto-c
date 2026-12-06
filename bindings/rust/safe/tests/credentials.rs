@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#![cfg(any(tc_aamva, tc_fascn, tc_twic_uuid, tc_twic_tpk))]
+#![cfg(any(tc_aamva, tc_fascn, tc_twic_uuid, tc_twic_tpk, tc_twic_crypto))]
 
 use tiny_crypto_rust::{credentials, Error};
 
@@ -183,4 +183,60 @@ fn tpk_contents_require_the_expected_cipher_and_three_fields() {
         PrivacyKey::from_contents(&DFC101[4..25]).err(),
         Some(Error::Invalid)
     );
+}
+
+#[cfg(tc_twic_crypto)]
+const KEY: [u8; 16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+
+#[cfg(tc_twic_crypto)]
+const CIPHERTEXT: [u8; 16] = [
+    0x78, 0xd7, 0x4a, 0x51, 0x63, 0x67, 0x6a, 0x2a, 0xf4, 0x70, 0x49, 0xe0, 0xcd, 0xa2, 0x1d, 0xb5,
+];
+
+#[cfg(tc_capability = "twic-object-encrypt")]
+#[test]
+fn twic_object_encrypt_matches_openssl_and_preserves_unused_capacity() {
+    use credentials::twic::PrivacyKey;
+    let key = PrivacyKey::new(KEY);
+    let mut output = [0xee; 24];
+    let cleartext = b"TWIC synthetic";
+    output[..cleartext.len()].copy_from_slice(cleartext);
+    let before = output;
+    assert_eq!(PrivacyKey::encrypted_len(16), Ok(32));
+    assert_eq!(PrivacyKey::encrypted_len(usize::MAX), Err(Error::Limit));
+    assert_eq!(
+        key.encrypt_in_place(&mut output[..15], cleartext.len()),
+        Err(Error::Limit)
+    );
+    assert_eq!(output, before);
+    assert_eq!(
+        key.encrypt_in_place(&mut output, cleartext.len()),
+        Ok(&CIPHERTEXT[..])
+    );
+    assert_eq!(&output[16..], &[0xee; 8]);
+}
+
+#[cfg(tc_capability = "twic-object-decrypt")]
+#[test]
+fn twic_object_decrypt_rejects_bad_padding_and_clears_output() {
+    use credentials::twic::PrivacyKey;
+    let key = PrivacyKey::new(KEY);
+    let mut ciphertext = CIPHERTEXT;
+    assert_eq!(
+        key.decrypt_in_place(&mut ciphertext[..15]),
+        Err(Error::Argument)
+    );
+    assert_eq!(ciphertext, CIPHERTEXT);
+    assert_eq!(
+        key.decrypt_in_place(&mut ciphertext),
+        Ok(&b"TWIC synthetic"[..])
+    );
+    assert_eq!(&ciphertext[14..], &[0, 0]);
+    // An independently encrypted zero block has a zero padding length.
+    let mut invalid = [
+        0xc6, 0xa1, 0x3b, 0x37, 0x87, 0x8f, 0x5b, 0x82, 0x6f, 0x4f, 0x81, 0x62, 0xa1, 0xc8, 0xd8,
+        0x79,
+    ];
+    assert_eq!(key.decrypt_in_place(&mut invalid), Err(Error::Invalid));
+    assert_eq!(invalid, [0; 16]);
 }

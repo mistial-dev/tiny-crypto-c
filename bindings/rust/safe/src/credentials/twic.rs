@@ -95,11 +95,17 @@ impl NexgenUuid {
 }
 
 /// A TWIC Privacy Key. Dropping it clears its owned key bytes.
-#[cfg(tc_twic_tpk)]
+#[cfg(any(tc_twic_tpk, tc_twic_crypto))]
 pub struct PrivacyKey(ffi::TC_TWIC_tpk);
 
-#[cfg(tc_twic_tpk)]
+#[cfg(any(tc_twic_tpk, tc_twic_crypto))]
 impl PrivacyKey {
+    /// Create a key from an existing 16-byte secret.
+    #[cfg(tc_twic_crypto)]
+    pub const fn new(key: [u8; 16]) -> Self {
+        Self(ffi::TC_TWIC_tpk { key })
+    }
+
     /// Read one complete DFC101 container returned by the card.
     #[cfg(tc_capability = "twic-tpk-card")]
     pub fn from_card(input: &[u8]) -> Result<Self, Error> {
@@ -126,6 +132,7 @@ impl PrivacyKey {
         &self.0.key
     }
 
+    #[cfg(tc_twic_tpk)]
     fn read(input: &[u8], encoding: ffi::TC_TWIC_tpk_encoding) -> Result<Self, Error> {
         let mut output = MaybeUninit::uninit();
         // The native reader writes all key bytes on success and borrows input only for the call.
@@ -138,9 +145,66 @@ impl PrivacyKey {
             Ok(Self(output.assume_init()))
         }
     }
+
+    /// Size an encrypted TWIC object, including a full padding block for aligned input.
+    #[cfg(tc_capability = "twic-object-encrypt")]
+    pub fn encrypted_len(plaintext_len: usize) -> Result<usize, Error> {
+        plaintext_len
+            .checked_add(16 - plaintext_len % 16)
+            .ok_or(Error::Limit)
+    }
+
+    /// Encrypt the first `plaintext_len` bytes in place. The buffer must hold the padding.
+    #[cfg(tc_capability = "twic-object-encrypt")]
+    pub fn encrypt_in_place<'buffer>(
+        &self,
+        buffer: &'buffer mut [u8],
+        plaintext_len: usize,
+    ) -> Result<&'buffer [u8], Error> {
+        if plaintext_len > buffer.len() {
+            return Err(Error::Argument);
+        }
+        if Self::encrypted_len(plaintext_len)? > buffer.len() {
+            return Err(Error::Limit);
+        }
+        let mut written = 0;
+        // The key and writable storage have independent borrows.
+        unsafe {
+            status(ffi::TC_TWIC_object_encrypt(
+                &self.0,
+                crate::buffer(buffer),
+                plaintext_len,
+                &mut written,
+            ))?;
+        }
+        buffer.get(..written).ok_or(Error::NativeFailure)
+    }
+
+    /// Decrypt a complete enciphered BC value in place and wipe the padding.
+    /// Invalid padding clears the entire buffer. Verify the recovered object's
+    /// signature and credential policy before relying on its contents.
+    #[cfg(tc_capability = "twic-object-decrypt")]
+    pub fn decrypt_in_place<'buffer>(
+        &self,
+        ciphertext: &'buffer mut [u8],
+    ) -> Result<&'buffer [u8], Error> {
+        if ciphertext.is_empty() || ciphertext.len() % 16 != 0 {
+            return Err(Error::Argument);
+        }
+        let mut plaintext_len = 0;
+        // The complete nonempty block sequence is independent of the key and length output.
+        let result = unsafe {
+            ffi::TC_TWIC_object_decrypt(&self.0, crate::buffer(ciphertext), &mut plaintext_len)
+        };
+        if result == ffi::TC_result_TC_RESULT_ERROR {
+            return Err(Error::Invalid);
+        }
+        status(result)?;
+        ciphertext.get(..plaintext_len).ok_or(Error::NativeFailure)
+    }
 }
 
-#[cfg(tc_twic_tpk)]
+#[cfg(any(tc_twic_tpk, tc_twic_crypto))]
 impl Drop for PrivacyKey {
     fn drop(&mut self) {
         // The key bytes are still exclusively owned by this value.

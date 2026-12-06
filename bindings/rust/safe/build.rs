@@ -160,6 +160,7 @@ fn main() {
         ("tc_fascn", "fascn-"),
         ("tc_twic_uuid", "twic-uuid-"),
         ("tc_twic_tpk", "twic-tpk-"),
+        ("tc_twic_crypto", "twic-object-"),
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
         if selected.split(',').any(|name| name.starts_with(prefix))
@@ -318,7 +319,9 @@ fn main() {
             println!("cargo:rustc-cfg=tc_has_status_result");
         }
         if operations.any(|name| {
-            !name.ends_with("-keygen") && !matches!(name, "fascn-write" | "twic-uuid-write")
+            !name.ends_with("-keygen")
+                && !name.starts_with("twic-object-")
+                && !matches!(name, "fascn-write" | "twic-uuid-write")
         }) {
             println!("cargo:rustc-cfg=tc_has_span");
         }

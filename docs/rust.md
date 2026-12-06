@@ -473,6 +473,13 @@ fields use `twic-tpk-card` and `twic-tpk-contents`, respectively. Dropping
 `PrivacyKey` clears its owned bytes. Keep the original source private and
 clear it when you no longer need it.
 
+Select `twic-object-encrypt` or `twic-object-decrypt` for in-place TWIC
+private-object encryption. Both work with a `PrivacyKey` created from raw
+key bytes or read using a selected container parser. For encryption, reserve
+the capacity reported by `PrivacyKey::encrypted_len`. Decryption checks
+and clears PKCS#7 padding. Verify the recovered object's signature and
+apply credential policy before using its contents.
+
 ## Select an application profile
 
 Set `TINY_CRYPTO_CONFIG` to the absolute path of a TOML file to add application

@@ -364,7 +364,7 @@ jobs:
       - name: Cross-compile RSA and format readers for Arm
         run: |
           format_profile="$RUNNER_TEMP/tiny-crypto-formats-cross.toml"
-          printf 'schema = 1\nselect = ["apdu-channel", "tlv-read-der", "tlv-cursor-iso7816-zero-ff", "tlv-tree-ber", "tlv-walk-der", "tlv-stream-ber", "tlv-encode-iso7816", "der-subject-public-key", "der-rsa-key-signature-check", "fascn-read", "twic-uuid-match", "twic-tpk-barcode"]\n' > "$format_profile"
+          printf 'schema = 1\nselect = ["apdu-channel", "tlv-read-der", "tlv-cursor-iso7816-zero-ff", "tlv-tree-ber", "tlv-walk-der", "tlv-stream-ber", "tlv-encode-iso7816", "der-subject-public-key", "der-rsa-key-signature-check", "fascn-read", "twic-uuid-match", "twic-tpk-barcode", "twic-object-decrypt"]\n' > "$format_profile"
           for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
             cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
               --features rsa2048-validate-key,rsa2048-derive-crt,rsa2048-validate-crt
@@ -436,7 +436,7 @@ jobs:
             --features rsa2048-oaep-encrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256
           cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" --features gzip-decode
           format_profile="$RUNNER_TEMP/tiny-crypto-formats-cross.toml"
-          printf 'schema = 1\nselect = ["apdu-channel", "tlv-read-der", "tlv-cursor-iso7816-zero-ff", "tlv-tree-ber", "tlv-walk-der", "tlv-stream-ber", "tlv-encode-iso7816", "der-subject-public-key", "der-rsa-key-signature-check", "fascn-read", "twic-uuid-match", "twic-tpk-barcode"]\n' > "$format_profile"
+          printf 'schema = 1\nselect = ["apdu-channel", "tlv-read-der", "tlv-cursor-iso7816-zero-ff", "tlv-tree-ber", "tlv-walk-der", "tlv-stream-ber", "tlv-encode-iso7816", "der-subject-public-key", "der-rsa-key-signature-check", "fascn-read", "twic-uuid-match", "twic-tpk-barcode", "twic-object-decrypt"]\n' > "$format_profile"
           TINY_CRYPTO_CONFIG="$format_profile" cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target"
 
   rust-rsa-selectors:

@@ -111,6 +111,7 @@ fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u
     tc_tlv_encode,
     tc_capability = "fascn-write",
     tc_capability = "twic-uuid-write",
+    tc_twic_crypto,
     tc_rsa_encode_v15,
     tc_rsa_encode_pss,
     tc_sskdf,
@@ -194,7 +195,7 @@ pub mod block;
 mod byte_part;
 #[cfg(any(tc_capability = "crc16", tc_capability = "crc32"))]
 pub mod checksum;
-#[cfg(any(tc_aamva, tc_fascn, tc_twic_uuid, tc_twic_tpk))]
+#[cfg(any(tc_aamva, tc_fascn, tc_twic_uuid, tc_twic_tpk, tc_twic_crypto))]
 pub mod credentials;
 #[cfg(tc_der)]
 pub mod der;
