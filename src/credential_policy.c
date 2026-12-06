@@ -14,6 +14,7 @@
 #include <tiny_crypto/piv_cms.h>
 
 #if TC_ENABLE_CREDENTIAL
+#include "x509_time_internal.h"
 #include "internal.h"
 #include "pki_budget_internal.h"
 #include "pki_extensions_internal.h"
@@ -139,7 +140,7 @@ TC_TLV_result tc_credential_signer_policy(const TC_X509_certificate* signer,
     return TC_TLV_INVALID;
   if (!twic && card_expiration) {
     int order;
-    status = TC_X509_time_compare(&signer->not_after, card_expiration, &order);
+    status = tc_x509_time_compare(&signer->not_after, card_expiration, &order);
     if (status != TC_TLV_OK)
       return status;
     if (order < 0)
@@ -171,7 +172,7 @@ TC_TLV_result tc_credential_chuid_expiration_check(TC_bytes expiration, const TC
   /* The card remains valid through the last second of its expiration day. */
   const TC_X509_time expires = {year, (uint8_t)month, (uint8_t)day, 23, 59, 59};
   int order;
-  TC_TLV_result result = TC_X509_time_compare(at, &expires, &order);
+  TC_TLV_result result = tc_x509_time_compare(at, &expires, &order);
   if (result == TC_TLV_OK)
     *valid = order <= 0;
   return result;

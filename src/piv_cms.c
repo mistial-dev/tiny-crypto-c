@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/piv_cms.h>
 #if TC_ENABLE_PIV_OBJECTS
+#include "x509_time_internal.h"
 #include "pki_reader_internal.h"
 #include "pki_tree_internal.h"
 #include "pki_octets_internal.h"
@@ -90,8 +91,8 @@ TC_TLV_result TC_PIV_CBEFF_metadata_read(TC_bytes encoded, TC_PIV_CBEFF_metadata
   if (!cbeff_time(bytes + CREATED_OFFSET, &parsed.created) ||
       !cbeff_time(bytes + VALID_FROM_OFFSET, &parsed.valid_from) ||
       !cbeff_time(bytes + VALID_UNTIL_OFFSET, &parsed.valid_until) ||
-      TC_X509_time_compare(&parsed.created, &parsed.valid_from, &order) != TC_TLV_OK || order > 0 ||
-      TC_X509_time_compare(&parsed.valid_from, &parsed.valid_until, &order) != TC_TLV_OK ||
+      tc_x509_time_compare(&parsed.created, &parsed.valid_from, &order) != TC_TLV_OK || order > 0 ||
+      tc_x509_time_compare(&parsed.valid_from, &parsed.valid_until, &order) != TC_TLV_OK ||
       order > 0)
     return TC_TLV_INVALID;
   parsed.quality =

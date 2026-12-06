@@ -24,7 +24,7 @@ static int time_compare(const TC_X509_time* left, const TC_X509_time* right)
   return 0;
 }
 
-TC_TLV_result TC_X509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
+TC_TLV_result tc_x509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
 {
   static const unsigned before_month[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
   enum {
@@ -50,7 +50,12 @@ TC_TLV_result TC_X509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_time_compare(const TC_X509_time* left, const TC_X509_time* right, int* order)
+TC_TLV_result TC_X509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
+{
+  return tc_x509_time_to_unix(value, seconds);
+}
+
+TC_TLV_result tc_x509_time_compare(const TC_X509_time* left, const TC_X509_time* right, int* order)
 {
   if (!left || !right || !order ||
       !tc_internal_ranges_disjoint(order, sizeof(*order), left, sizeof(*left)) ||
@@ -62,11 +67,21 @@ TC_TLV_result TC_X509_time_compare(const TC_X509_time* left, const TC_X509_time*
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_time_check(const TC_X509_time* value)
+TC_TLV_result TC_X509_time_compare(const TC_X509_time* left, const TC_X509_time* right, int* order)
+{
+  return tc_x509_time_compare(left, right, order);
+}
+
+TC_TLV_result tc_x509_time_check(const TC_X509_time* value)
 {
   if (!value)
     return TC_TLV_ARGUMENT;
   return time_valid(value) ? TC_TLV_OK : TC_TLV_INVALID;
+}
+
+TC_TLV_result TC_X509_time_check(const TC_X509_time* value)
+{
+  return tc_x509_time_check(value);
 }
 
 TC_TLV_result tc_x509_time_window(const TC_X509_time* at, uint32_t skew_seconds,
@@ -76,9 +91,9 @@ TC_TLV_result tc_x509_time_window(const TC_X509_time* at, uint32_t skew_seconds,
   int64_t now, start, end;
   /* Years 1..9999 span about 3.2e11 seconds, so adding a 32-bit skew cannot
    * overflow. */
-  if (TC_X509_time_to_unix(at, &now) != TC_TLV_OK ||
-      TC_X509_time_to_unix(not_before, &start) != TC_TLV_OK ||
-      TC_X509_time_to_unix(not_after, &end) != TC_TLV_OK || start > end)
+  if (tc_x509_time_to_unix(at, &now) != TC_TLV_OK ||
+      tc_x509_time_to_unix(not_before, &start) != TC_TLV_OK ||
+      tc_x509_time_to_unix(not_after, &end) != TC_TLV_OK || start > end)
     return TC_TLV_INVALID;
   *within = start - (int64_t)skew_seconds <= now && now <= end + (int64_t)skew_seconds;
   return TC_TLV_OK;
@@ -91,9 +106,9 @@ TC_TLV_result tc_x509_freshness_at(const TC_X509_revocation_time* time,
   int64_t at, updated, next = 0;
   if (!time || !this_update || !out)
     return TC_TLV_ARGUMENT;
-  if (TC_X509_time_to_unix(&time->at, &at) != TC_TLV_OK ||
-      TC_X509_time_to_unix(this_update, &updated) != TC_TLV_OK ||
-      (next_update && TC_X509_time_to_unix(next_update, &next) != TC_TLV_OK))
+  if (tc_x509_time_to_unix(&time->at, &at) != TC_TLV_OK ||
+      tc_x509_time_to_unix(this_update, &updated) != TC_TLV_OK ||
+      (next_update && tc_x509_time_to_unix(next_update, &next) != TC_TLV_OK))
     return TC_TLV_INVALID;
   if (next_update && next < updated)
     return TC_TLV_INVALID;

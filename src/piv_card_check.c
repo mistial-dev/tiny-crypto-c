@@ -6,6 +6,7 @@
  * secure messaging phases live in their own files. */
 #include <tiny_crypto/piv_card_check.h>
 #if TC_ENABLE_PIV_CARD_CHECK
+#include "x509_time_internal.h"
 #include "internal.h"
 #include "piv_card_check_internal.h"
 #include "twic_card_check_internal.h"
@@ -171,7 +172,7 @@ static int arguments_valid(const TC_PIV_card_check_request* request,
          piv_card_chuid_valid(request->piv_card_chuid) &&
          (request->sm_card_cvc.data || !request->sm_card_cvc.length) &&
          context_complete(request->card) && context_complete(request->content) &&
-         TC_X509_time_compare(&request->card->options->at, &request->content->options->at,
+         tc_x509_time_compare(&request->card->options->at, &request->content->options->at,
                               &order) == TC_TLV_OK &&
          !order && profile_fits(request->profile, inventory) &&
          tc_piv_check_card_purpose_valid(request->card->options, request->profile) &&

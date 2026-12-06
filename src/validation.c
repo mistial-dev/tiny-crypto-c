@@ -4,6 +4,7 @@
 #include <string.h>
 
 #if TC_ENABLE_CMS_VALIDATION
+#include "x509_time_internal.h"
 #include "cms_internal.h"
 #include "credential_status_internal.h"
 #include "internal.h"
@@ -176,7 +177,7 @@ TC_result TC_validation_context_init(const TC_validation_trust* trust,
   if (!trust || !trust->certificates || !trust->crls || !options || !workspace ||
       !workspace->path || !out || !options->max_certificates || !options->max_input ||
       !options->max_candidates || !options->max_candidate_bytes ||
-      TC_X509_time_check(&options->at) != TC_TLV_OK ||
+      tc_x509_time_check(&options->at) != TC_TLV_OK ||
       !tc_cms_credential_options_valid(options->verification, options->delta_policy,
                                        options->order_policy) ||
       !tc_validation_revocation_valid(options->revocation) ||

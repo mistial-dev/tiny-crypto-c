@@ -168,7 +168,7 @@ TC_TLV_result tc_x509_anchor_certificate(const TC_X509_certificate* certificate,
   TC_bytes contents;
   int order;
   if (certificate->subject.length == 2 ||
-      TC_X509_time_compare(&certificate->not_before, &certificate->not_after, &order) !=
+      tc_x509_time_compare(&certificate->not_before, &certificate->not_after, &order) !=
           TC_TLV_OK ||
       order > 0)
     return TC_TLV_INVALID;

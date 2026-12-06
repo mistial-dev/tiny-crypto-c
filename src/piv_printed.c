@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "x509_time_internal.h"
 #include "tlv_internal.h"
 #if TC_ENABLE_PIV_OBJECTS
 #include "credential_text_internal.h"
@@ -182,7 +183,7 @@ TC_TLV_result TC_PIV_printed_expiration_check(const TC_PIV_printed* printed,
   expires.minute = 59;
   expires.second = 59;
   int order;
-  TC_TLV_result result = TC_X509_time_compare(at, &expires, &order);
+  TC_TLV_result result = tc_x509_time_compare(at, &expires, &order);
   if (result != TC_TLV_OK)
     return result;
   *valid = printed->expiration.year == year && printed->expiration.month == parsed_month &&

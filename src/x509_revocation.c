@@ -5,6 +5,7 @@
  * resolution order, and TC_X509_path_check_revocation. */
 #include <tiny_crypto/x509.h>
 #if TC_ENABLE_X509_REVOCATION
+#include "x509_time_internal.h"
 #include "x509_revocation_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_spans_internal.h"
@@ -617,7 +618,7 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
   /* CRL signer paths validate at signer_policy->at. Freshness and OCSP use
    * options->time.at. A single evaluation time keeps them consistent. */
   int time_order = 1;
-  if (TC_X509_time_compare(&options->time.at, &options->signer_policy->at, &time_order) !=
+  if (tc_x509_time_compare(&options->time.at, &options->signer_policy->at, &time_order) !=
           TC_TLV_OK ||
       time_order ||
       (options->ocsp.count &&

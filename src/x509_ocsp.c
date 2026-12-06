@@ -443,8 +443,8 @@ static TC_TLV_result time_check(const TC_X509_ocsp_verify_request* request,
 {
   int64_t now, produced;
   tc_x509_freshness freshness;
-  if (TC_X509_time_to_unix(&request->time.at, &now) != TC_TLV_OK ||
-      TC_X509_time_to_unix(&result->produced_at, &produced) != TC_TLV_OK ||
+  if (tc_x509_time_to_unix(&request->time.at, &now) != TC_TLV_OK ||
+      tc_x509_time_to_unix(&result->produced_at, &produced) != TC_TLV_OK ||
       produced > now + (int64_t)request->time.clock_skew_seconds)
     return TC_TLV_INVALID;
   if (tc_x509_freshness_at(&request->time, &result->this_update,
@@ -709,7 +709,7 @@ TC_TLV_result tc_x509_ocsp_response_verify_path(const TC_X509_ocsp_verify_reques
       (request->expected_nonce.length &&
        (!request->expected_nonce.data || request->expected_nonce.length < 32 ||
         request->expected_nonce.length > 128)) ||
-      TC_X509_time_check(&request->time.at) != TC_TLV_OK)
+      tc_x509_time_check(&request->time.at) != TC_TLV_OK)
     return TC_TLV_ARGUMENT;
   /* Every scratch array the delegate path may use is a write, so no input can
    * alias it. Store candidates arrive later and are checked as they are read. */

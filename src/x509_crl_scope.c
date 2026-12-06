@@ -4,6 +4,7 @@
  * CRL scope processing: candidate search, grouping records that share a
  * scope, signer checks and per-scope attempts. */
 #include <tiny_crypto/x509.h>
+#include "x509_time_internal.h"
 #include "der_internal.h"
 #if TC_ENABLE_X509_REVOCATION
 #include "x509_revocation_internal.h"
@@ -627,7 +628,7 @@ TC_TLV_result tc_x509_crl_proposal_merge(tc_x509_crl_proposal* chosen,
   result = tc_pki_work_charge(tree->work, 1);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_X509_time_compare(&a->this_update, &b->this_update, &order);
+  result = tc_x509_time_compare(&a->this_update, &b->this_update, &order);
   if (result != TC_TLV_OK)
     return result;
   result = tc_x509_crl_evidence_equal(&candidate->evidence, &chosen->evidence, &equal);

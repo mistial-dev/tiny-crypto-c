@@ -619,7 +619,7 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
 static int path_options_valid(const TC_X509_path_options* options, size_t* bytes)
 {
   size_t i, examined = 0;
-  if (TC_X509_time_check(&options->at) != TC_TLV_OK ||
+  if (tc_x509_time_check(&options->at) != TC_TLV_OK ||
       (options->initial_policy_count && !options->initial_policies))
     return 0;
   for (i = 0; i < options->initial_policy_count; ++i) {

@@ -4,6 +4,7 @@
  * CMS signer path building and credential validation: signer selection,
  * path storage checks, path build and revocation checking. */
 #include <tiny_crypto/cms_validation.h>
+#include "x509_time_internal.h"
 #include "der_internal.h"
 #include <tiny_crypto/piv_oid.h>
 #if TC_ENABLE_CMS_VALIDATION
@@ -512,7 +513,7 @@ TC_credential_status tc_cms_credential_validate_internal(
       (revocation->index->count && !revocation->index->records) ||
       !tc_cms_credential_options_valid(options->verification, revocation->delta_policy,
                                        revocation->order_policy) ||
-      TC_X509_time_compare(&options->path.at, &revocation->signer_policy->at, &time_order) !=
+      tc_x509_time_compare(&options->path.at, &revocation->signer_policy->at, &time_order) !=
           TC_TLV_OK ||
       time_order)
     return TC_CREDENTIAL_ERROR;

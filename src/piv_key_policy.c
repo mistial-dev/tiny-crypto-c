@@ -5,6 +5,7 @@
  * twic_key_policy.c holds the TWIC profile rules. */
 #include <tiny_crypto/piv_key_proof.h>
 #if TC_ENABLE_PIV_KEY_PROOF
+#include "x509_time_internal.h"
 #include "internal.h"
 #include "piv_key_proof_internal.h"
 #include "twic_key_policy_internal.h"
@@ -36,7 +37,7 @@ int tc_piv_key_policy_valid(const TC_PIV_key_policy* policy)
 {
   return tc_piv_key_profile_rules_get(policy->profile) &&
          (policy->rsa_padding == TC_PIV_RSA_PKCS1_V15 || policy->rsa_padding == TC_PIV_RSA_PSS) &&
-         policy->allow_rsa1024 <= 1 && TC_X509_time_check(&policy->at) == TC_TLV_OK;
+         policy->allow_rsa1024 <= 1 && tc_x509_time_check(&policy->at) == TC_TLV_OK;
 }
 
 /* The keyUsage bits of certificate, or 0 when the extension is absent. The
@@ -90,7 +91,7 @@ static TC_PIV_result rsa_algorithm(const TC_X509_public_key* key, const TC_PIV_k
     return TC_PIV_UNSUPPORTED;
   if (rules->rsa2048_sunset) {
     int order = 0;
-    if (TC_X509_time_compare(&policy->at, &rsa2048_end, &order) != TC_TLV_OK || order > 0)
+    if (tc_x509_time_compare(&policy->at, &rsa2048_end, &order) != TC_TLV_OK || order > 0)
       return TC_PIV_UNSUPPORTED;
   }
   *algorithm = TC_PIV_ALGORITHM_RSA_2048;
