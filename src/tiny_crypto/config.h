@@ -441,8 +441,8 @@
 #if TC_ENABLE_PIV_COMMAND != 0 && TC_ENABLE_PIV_COMMAND != 1
 #error "TC_ENABLE_PIV_COMMAND must be 0 or 1"
 #endif
-#if TC_ENABLE_PIV_COMMAND && (!TC_APDU_ENABLE_CHANNEL || !TC_ENABLE_TLV)
-#error "PIV card commands require the APDU channel and TLV readers"
+#if TC_ENABLE_PIV_COMMAND && (!TC_ENABLE_APDU || !TC_ENABLE_TLV)
+#error "PIV card commands require the APDU and TLV engines"
 #endif
 
 /* Certificate processing layers. TC_ENABLE_X509 covers borrowed certificate

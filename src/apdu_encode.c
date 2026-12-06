@@ -2,8 +2,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Command APDU encoding (ISO/IEC 7816-4:2020 5.2). */
 #include <tiny_crypto/apdu.h>
-#if TC_APDU_ENABLE_COMMAND || TC_APDU_ENABLE_CHANNEL
 #include "apdu_internal.h"
+#if TC_APDU_ENABLE_COMMAND || TC_APDU_NEEDS_CHANNEL
 #include "internal.h"
 #include <string.h>
 

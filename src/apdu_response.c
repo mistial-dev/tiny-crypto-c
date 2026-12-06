@@ -2,11 +2,11 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Response APDU reading and status classes (ISO/IEC 7816-4:2020 5.6). */
 #include <tiny_crypto/apdu.h>
-#if TC_APDU_ENABLE_RESPONSE || TC_APDU_ENABLE_STATUS || TC_APDU_ENABLE_CHANNEL
 #include "apdu_internal.h"
+#if TC_APDU_ENABLE_RESPONSE || TC_APDU_ENABLE_STATUS || TC_APDU_NEEDS_CHANNEL
 #include "internal.h"
 
-#if TC_APDU_ENABLE_CHANNEL
+#if TC_APDU_NEEDS_CHANNEL
 #define TC_APDU_RESPONSE_LINKAGE
 #else
 #define TC_APDU_RESPONSE_LINKAGE static
@@ -40,7 +40,7 @@ TC_APDU_status_class TC_APDU_status_classify(uint16_t sw)
 }
 #endif
 
-#if TC_APDU_ENABLE_RESPONSE || TC_APDU_ENABLE_CHANNEL
+#if TC_APDU_ENABLE_RESPONSE || TC_APDU_NEEDS_CHANNEL
 TC_APDU_RESPONSE_LINKAGE TC_APDU_result tc_apdu_read_response(TC_bytes encoded,
                                                               TC_APDU_response* out)
 {

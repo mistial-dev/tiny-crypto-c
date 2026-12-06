@@ -6,6 +6,8 @@
 #define TC_APDU_INTERNAL_H_
 #include <tiny_crypto/apdu.h>
 
+#define TC_APDU_NEEDS_CHANNEL (TC_APDU_ENABLE_CHANNEL || TC_ENABLE_PIV_COMMAND)
+
 /* CLA bits of the first interindustry values (ISO/IEC 7816-4 5.4.1 Table 2). */
 enum {
   TC_APDU_CLA_CLASS_MASK = 0xe0, /* 000x xxxx: first interindustry values */
@@ -33,7 +35,7 @@ TC_APDU_result tc_apdu_form_get(size_t nc, uint32_t ne, TC_APDU_length_format fo
  * disjoint from the command data. */
 void tc_apdu_write(const TC_APDU_command* command, const tc_apdu_form* form, uint8_t* out);
 
-#if TC_APDU_ENABLE_CHANNEL
+#if TC_APDU_NEEDS_CHANNEL
 TC_APDU_result tc_apdu_channel_init(TC_APDU_channel* channel, TC_APDU_transport transport,
                                     const TC_APDU_channel_options* options, TC_buffer scratch);
 TC_APDU_result tc_apdu_channel_restrict(TC_APDU_channel* channel, size_t max_command_bytes,

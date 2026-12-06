@@ -4,8 +4,8 @@
  * 5.3.3), response chaining with GET RESPONSE (5.3.4, 5.6), 6CXX correction
  * (5.6) and card size limits (12.8.1). */
 #include <tiny_crypto/apdu.h>
-#if TC_APDU_ENABLE_CHANNEL
 #include "apdu_internal.h"
+#if TC_APDU_NEEDS_CHANNEL
 #include "internal.h"
 
 enum {
@@ -353,6 +353,7 @@ void tc_apdu_channel_clear(TC_APDU_channel* channel)
   TC_secure_zero(channel, sizeof *channel);
 }
 
+#if TC_APDU_ENABLE_CHANNEL
 TC_APDU_result TC_APDU_channel_init(TC_APDU_channel* channel, TC_APDU_transport transport,
                                     const TC_APDU_channel_options* options, TC_buffer scratch)
 {
@@ -380,4 +381,5 @@ void TC_APDU_channel_clear(TC_APDU_channel* channel)
 {
   tc_apdu_channel_clear(channel);
 }
+#endif
 #endif

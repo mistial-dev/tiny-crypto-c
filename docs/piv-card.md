@@ -11,6 +11,9 @@ It allocates nothing. The application owns I/O, reader selection and PIN entry. 
 `TC_ENABLE_TWIC` (CMake `TINY_CRYPTO_ENABLE_TWIC`), which the `twic` and `full`
 [application targets](targets.md) enable.
 
+PIV commands use the APDU and TLV engines internally. You can turn off
+`TINY_CRYPTO_APDU_ENABLE_CHANNEL` if the application only needs the PIV link.
+
 ## Link
 
 A `TC_PIV_link` is one card session over a transport. `TC_PIV_link_init` takes
