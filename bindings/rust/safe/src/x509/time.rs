@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#[cfg(tc_x509_time)]
+#[cfg(any(tc_x509_time, tc_x509_path))]
 use crate::status;
 use crate::Error;
 use tiny_crypto_c_sys as sys;
@@ -20,7 +20,7 @@ pub struct UtcTime {
 
 impl UtcTime {
     /// Validate the supplied Gregorian date and UTC clock fields.
-    #[cfg(tc_x509_time)]
+    #[cfg(any(tc_x509_time, tc_x509_path))]
     pub fn new(
         year: u16,
         month: u8,
@@ -67,7 +67,11 @@ impl UtcTime {
         })
     }
 
-    #[cfg(any(tc_x509_time, tc_capability = "x509-signature-certificate"))]
+    #[cfg(any(
+        tc_x509_time,
+        tc_x509_path,
+        tc_capability = "x509-signature-certificate"
+    ))]
     pub(super) fn native(self) -> sys::TC_X509_time {
         sys::TC_X509_time {
             year: self.year.into(),

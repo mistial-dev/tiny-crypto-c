@@ -28,7 +28,8 @@ static int time_compare(const TC_X509_time* left, const TC_X509_time* right)
 
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(UNIX) || TC_X509_TIME_SELECTED(VALID_AT)
+#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(UNIX) || TC_X509_TIME_SELECTED(VALID_AT) ||            \
+    TC_X509_NEEDS_PATH
 TC_TLV_result tc_x509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
 {
   static const unsigned before_month[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
@@ -86,7 +87,7 @@ TC_TLV_result TC_X509_time_compare(const TC_X509_time* left, const TC_X509_time*
 #endif
 #endif
 
-#if TC_ENABLE_X509 || (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS)
+#if TC_ENABLE_X509 || (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS) || TC_X509_NEEDS_PATH
 TC_TLV_result tc_x509_time_check(const TC_X509_time* value)
 {
   if (!value)
@@ -104,7 +105,7 @@ TC_TLV_result TC_X509_time_check(const TC_X509_time* value)
 
 #endif
 
-#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(VALID_AT)
+#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(VALID_AT) || TC_X509_NEEDS_PATH
 TC_TLV_result tc_x509_time_window(const TC_X509_time* at, uint32_t skew_seconds,
                                   const TC_X509_time* not_before, const TC_X509_time* not_after,
                                   int* within)

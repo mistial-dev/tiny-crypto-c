@@ -767,7 +767,7 @@ enum tc_rust_piv_sizes { TC_RUST_PIV_EXTENDED_SCRATCH = TC_PIV_EXTENDED_SCRATCH_
 #if TC_CCL_SELECTED(SNAPSHOT)
 #include <twic_ccl_internal.h>
 #endif
-#if TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS
+#if (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS) || TC_X509_NEEDS_PATH
 #include <x509_time_internal.h>
 #endif
 #if (TC_X509_SIG_SELECTED(CERTIFICATE) && !TC_X509_EXPOSE_CERTIFICATE_READ) || TC_ENABLE_X509_ANCHOR_CONVERSION
@@ -872,7 +872,11 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_(AAMVA_(field|subfile)_find|FASCN_(read|write)|TWIC_(uuid_(read|write|match)|tpk_read|object_(encrypt|decrypt)))")
         .allowlist_function("TC_X509_signature_verify(_message|_digest)?|TC_X509_native_provider|tc_x509_read")
         .allowlist_function("TC_X509_(trust_anchor_(list_init|next)|store_anchor_from_certificate)")
+        .allowlist_function("TC_X509_path_(validate(_with_anchor)?|workspace_(alignment|size|init))")
+        .allowlist_type("TC_X509_path_storage")
+        .opaque_type("TC_X509_path_storage")
         .allowlist_var("TC_X509_(ANCHOR_(REPLACED_[A-Z_]+|USAGE_CRL_SIGN)|PATH_(REQUIRE_EXPLICIT_POLICY|INHIBIT_MAPPING|INHIBIT_ANY_POLICY))")
+        .allowlist_var("TC_X509_PATH_(REQUIRE_KEY_USAGE|REQUIRE_EXTENDED_KEY_USAGE|INHIBIT_ANY_PURPOSE|PURPOSE_TARGET_ONLY)")
         .allowlist_function("TC_X509_(name_(init|equal|within|constraints_check)|rdn_(next|attributes_init)|attribute_next|general_name(_next|_within)|general_names(_contents)?_init|general_subtrees_init|general_subtree_next)")
         .allowlist_type("tc_rust_x509_sizes")
         .allowlist_var("TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK")
@@ -1137,6 +1141,15 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_X509_trust_anchor_reader"
             | "TC_X509_store_anchor"
             | "TC_X509_trust_anchor"
+            | "TC_X509_path_storage"
+            | "TC_X509_path_capacity"
+            | "TC_X509_path_workspace"
+            | "TC_X509_path_options"
+            | "TC_X509_path_report"
+            | "TC_X509_policy_node"
+            | "TC_X509_policy_edge"
+            | "TC_X509_policy_expected"
+            | "TC_X509_extension_summary"
             | "TC_X509_workspace"
             | "TC_X509_signature_provider"
             | "TC_X509_native_workspace"

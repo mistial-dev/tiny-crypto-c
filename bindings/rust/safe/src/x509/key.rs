@@ -63,7 +63,7 @@ impl NamedCurve {
         })
     }
 
-    #[cfg(tc_x509_signature)]
+    #[cfg(any(tc_x509_signature, tc_x509_path))]
     fn native(self) -> sys::TC_EC_curve {
         match self {
             Self::P192 => sys::TC_EC_curve_TC_EC_P192,
@@ -130,7 +130,7 @@ impl<'a> PublicKey<'a> {
         })
     }
 
-    #[cfg(tc_x509_signature)]
+    #[cfg(any(tc_x509_signature, tc_x509_path))]
     pub(super) fn native(self) -> sys::TC_X509_public_key {
         use crate::span;
 

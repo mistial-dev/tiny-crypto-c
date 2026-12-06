@@ -30,7 +30,7 @@ pub struct AlgorithmIdentifier<'input> {
 }
 
 impl<'input> AlgorithmIdentifier<'input> {
-    #[cfg(tc_x509_signature)]
+    #[cfg(any(tc_x509_signature, tc_x509_path))]
     pub(crate) fn native(self) -> ffi::TC_DER_algorithm {
         ffi::TC_DER_algorithm {
             oid: crate::span(self.oid),

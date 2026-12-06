@@ -7,12 +7,22 @@
 
 TC_TLV_result tc_x509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
                                 const TC_TLV_limits* limits);
+TC_TLV_result tc_x509_name_equal(TC_bytes left, TC_bytes right, const TC_TLV_limits* limits,
+                                 const TC_X509_name_workspace* workspace, size_t* work,
+                                 int* matched);
+TC_X509_signature_result
+tc_x509_issuer_check(const TC_X509_certificate* certificate, TC_bytes issuer_name,
+                     const TC_X509_public_key* issuer_key,
+                     const TC_X509_signature_provider* provider, const TC_TLV_limits* limits,
+                     const TC_X509_name_workspace* workspace, size_t* work);
 TC_TLV_result tc_x509_name_within(TC_bytes name, TC_bytes subtree, const TC_TLV_limits* limits,
                                   const TC_X509_name_workspace* workspace, size_t* work,
                                   int* matched);
 TC_TLV_result tc_x509_general_subtrees_init(TC_X509_general_subtrees_reader* reader,
                                             TC_bytes contents, const TC_TLV_limits* limits,
                                             TC_TLV_frames frames);
+TC_TLV_result tc_x509_general_names_init(TC_X509_general_names_reader* reader, TC_bytes encoded,
+                                         const TC_TLV_limits* limits, TC_TLV_frames frames);
 TC_TLV_result tc_x509_general_subtree_next(TC_X509_general_subtrees_reader* reader,
                                            TC_X509_general_subtree* out);
 

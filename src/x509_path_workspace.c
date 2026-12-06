@@ -3,7 +3,7 @@
  *
  * Arena layout for the path validation workspace. */
 #include <tiny_crypto/x509.h>
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_PATH
 #include "x509_path_workspace_internal.h"
 #include "internal.h"
 #include <stddef.h>

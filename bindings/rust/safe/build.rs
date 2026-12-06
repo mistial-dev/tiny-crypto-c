@@ -167,6 +167,7 @@ fn main() {
     let digest_verify = enabled("x509-signature-digest");
     let native_message = enabled("x509-signature-native-message");
     let native_digest = enabled("x509-signature-native-digest");
+    let path_validation = enabled("x509-path-validate");
     for (condition, active) in [
         (
             "tc_x509_callback",
@@ -175,9 +176,10 @@ fn main() {
         ("tc_x509_native_provider", native_message || native_digest),
         (
             "tc_x509_message_input",
-            certificate_verify || message_verify || native_message,
+            certificate_verify || message_verify || native_message || path_validation,
         ),
         ("tc_x509_digest_input", digest_verify || native_digest),
+        ("tc_x509_path", path_validation),
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
         if active {
@@ -202,8 +204,12 @@ fn main() {
     for (condition, active) in [
         ("tc_x509_anchor_list", anchor_list),
         (
-            "tc_x509_anchor",
+            "tc_x509_anchor_read",
             anchor_list || enabled("x509-trust-anchor-from-certificate"),
+        ),
+        (
+            "tc_x509_anchor",
+            anchor_list || enabled("x509-trust-anchor-from-certificate") || path_validation,
         ),
         (
             "tc_x509_name",

@@ -413,8 +413,8 @@ static TC_TLV_result names_contents_open(TC_X509_general_names_reader* parsed, T
 }
 #endif
 
-#if TC_X509_NAME_SELECTED(GENERAL_READ)
-TC_TLV_result TC_X509_general_names_init(TC_X509_general_names_reader* reader, TC_bytes encoded,
+#if TC_X509_NAME_SELECTED(GENERAL_READ) || TC_X509_NEEDS_PATH
+TC_TLV_result tc_x509_general_names_init(TC_X509_general_names_reader* reader, TC_bytes encoded,
                                          const TC_TLV_limits* limits, TC_TLV_frames frames)
 {
   TC_X509_general_names_reader parsed;
@@ -428,6 +428,14 @@ TC_TLV_result TC_X509_general_names_init(TC_X509_general_names_reader* reader, T
   parsed.frames = frames;
   *reader = parsed;
   return TC_TLV_OK;
+}
+#endif
+
+#if TC_X509_NAME_SELECTED(GENERAL_READ)
+TC_TLV_result TC_X509_general_names_init(TC_X509_general_names_reader* reader, TC_bytes encoded,
+                                         const TC_TLV_limits* limits, TC_TLV_frames frames)
+{
+  return tc_x509_general_names_init(reader, encoded, limits, frames);
 }
 #endif
 

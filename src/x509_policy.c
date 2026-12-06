@@ -3,7 +3,7 @@
 #include <tiny_crypto/x509.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_PATH
 #include "x509_policy_internal.h"
 #include "pki_internal.h"
 #include "pki_budget_internal.h"

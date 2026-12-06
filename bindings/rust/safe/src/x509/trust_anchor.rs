@@ -8,16 +8,22 @@
 use super::cursor::read_native;
 #[cfg(tc_x509_anchor_list)]
 use super::cursor::Cursor;
-use super::{CertificateWorkspace, PublicKey};
+#[cfg(tc_x509_anchor_read)]
+use super::CertificateWorkspace;
+use super::PublicKey;
+#[cfg(tc_x509_anchor_read)]
 use crate::der_algorithm::optional_span;
+use crate::span;
+#[cfg(tc_x509_anchor_read)]
 use crate::tlv::Limits;
-use crate::{span, Error};
+#[cfg(tc_x509_anchor_read)]
+use crate::Error;
 #[cfg(tc_x509_anchor_list)]
 use core::{iter::FusedIterator, marker::PhantomData};
 use tiny_crypto_c_sys as sys;
 
 /// The path policy flags attached to an anchor.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct PolicyFlags {
     pub require_explicit_policy: bool,
     pub inhibit_mapping: bool,
@@ -25,7 +31,7 @@ pub struct PolicyFlags {
 }
 
 /// Fields of CertPathControls that replace the corresponding certificate values.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ReplacedControls {
     pub policy_set: bool,
     pub policy_flags: bool,
@@ -57,12 +63,14 @@ pub struct TrustAnchor<'a> {
     pub certificate_extensions: Option<&'a [u8]>,
 }
 
+#[cfg(tc_x509_anchor_read)]
 fn text(input: &[u8], raw: sys::TC_bytes) -> Result<Option<&str>, Error> {
     optional_span(input, raw)?
         .map(|bytes| core::str::from_utf8(bytes).map_err(|_| Error::NativeFailure))
         .transpose()
 }
 
+#[cfg(tc_x509_anchor_read)]
 fn anchor(input: &[u8], raw: sys::TC_X509_store_anchor) -> Result<TrustAnchor<'_>, Error> {
     let flags = raw.policy_flags;
     let replaced = raw.replaced_controls;
@@ -91,6 +99,75 @@ fn anchor(input: &[u8], raw: sys::TC_X509_store_anchor) -> Result<TrustAnchor<'_
         extensions: optional_span(input, raw.extensions)?,
         certificate_extensions: optional_span(input, raw.certificate_extensions)?,
     })
+}
+
+#[cfg(tc_x509_path)]
+impl<'a> TrustAnchor<'a> {
+    /// Configure a trusted subject Name and its public key.
+    pub fn new(subject: &'a [u8], public_key: PublicKey<'a>) -> Self {
+        Self {
+            subject: Some(subject),
+            public_key,
+            key_identifier: None,
+            title: None,
+            title_language: None,
+            permitted_subtrees: None,
+            excluded_subtrees: None,
+            policy_set: None,
+            policy_flags: PolicyFlags::default(),
+            path_length: None,
+            allows_crl_signing: false,
+            replaced_controls: ReplacedControls::default(),
+            extensions: None,
+            certificate_extensions: None,
+        }
+    }
+
+    pub(super) fn native(self) -> sys::TC_X509_store_anchor {
+        let optional = |value: Option<&[u8]>| {
+            value.map_or(
+                sys::TC_bytes {
+                    data: core::ptr::null(),
+                    length: 0,
+                },
+                span,
+            )
+        };
+        sys::TC_X509_store_anchor {
+            trust: sys::TC_X509_trust_anchor {
+                name: optional(self.subject),
+                public_key: self.public_key.native(),
+            },
+            names: sys::TC_X509_name_constraints {
+                permitted: optional(self.permitted_subtrees),
+                excluded: optional(self.excluded_subtrees),
+            },
+            key_id: optional(self.key_identifier),
+            title: optional(self.title.map(str::as_bytes)),
+            title_language: optional(self.title_language.map(str::as_bytes)),
+            policy_set: optional(self.policy_set),
+            extensions: optional(self.extensions),
+            certificate_extensions: optional(self.certificate_extensions),
+            policy_flags: (u32::from(self.policy_flags.require_explicit_policy)
+                * sys::TC_X509_PATH_REQUIRE_EXPLICIT_POLICY)
+                | (u32::from(self.policy_flags.inhibit_mapping)
+                    * sys::TC_X509_PATH_INHIBIT_MAPPING)
+                | (u32::from(self.policy_flags.inhibit_any_policy)
+                    * sys::TC_X509_PATH_INHIBIT_ANY_POLICY),
+            usage: u32::from(self.allows_crl_signing) * sys::TC_X509_ANCHOR_USAGE_CRL_SIGN,
+            replaced_controls: (u32::from(self.replaced_controls.policy_set)
+                * sys::TC_X509_ANCHOR_REPLACED_POLICY_SET)
+                | (u32::from(self.replaced_controls.policy_flags)
+                    * sys::TC_X509_ANCHOR_REPLACED_POLICY_FLAGS)
+                | (u32::from(self.replaced_controls.name_constraints)
+                    * sys::TC_X509_ANCHOR_REPLACED_NAMES)
+                | (u32::from(self.replaced_controls.path_length)
+                    * sys::TC_X509_ANCHOR_REPLACED_PATH_LEN),
+            path_len: self.path_length.unwrap_or_default(),
+            has_path_len: self.path_length.is_some().into(),
+            x509_unusable: self.subject.is_none().into(),
+        }
+    }
 }
 
 /// Iterate an RFC 5914 TrustAnchorList.

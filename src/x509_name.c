@@ -603,13 +603,22 @@ static TC_TLV_result match(const name_compare* compare, TC_bytes left, TC_bytes 
   }
 }
 
-#if TC_X509_NAME_SELECTED(EQUAL)
-TC_TLV_result TC_X509_name_equal(TC_bytes left, TC_bytes right, const TC_TLV_limits* limits,
+#if TC_X509_NAME_SELECTED(EQUAL) || TC_X509_NEEDS_PATH
+TC_TLV_result tc_x509_name_equal(TC_bytes left, TC_bytes right, const TC_TLV_limits* limits,
                                  const TC_X509_name_workspace* workspace, size_t* work,
                                  int* matched)
 {
   const name_compare compare = {limits, workspace, work, TC_TLV_DER, TC_TLV_DER, NULL};
   return match(&compare, left, (TC_bytes){NULL, 0}, right, (TC_bytes){NULL, 0}, 0, matched);
+}
+#endif
+
+#if TC_X509_NAME_SELECTED(EQUAL)
+TC_TLV_result TC_X509_name_equal(TC_bytes left, TC_bytes right, const TC_TLV_limits* limits,
+                                 const TC_X509_name_workspace* workspace, size_t* work,
+                                 int* matched)
+{
+  return tc_x509_name_equal(left, right, limits, workspace, work, matched);
 }
 #endif
 

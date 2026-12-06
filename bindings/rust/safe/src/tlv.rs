@@ -115,7 +115,7 @@ pub use cursor::Cursor;
     tc_capability = "x509-ocsp-read",
     tc_x509_name_frames,
     tc_cms_signed_data,
-    tc_x509_anchor
+    tc_x509_anchor_read
 ))]
 mod frames;
 #[cfg(any(tc_tlv_tree, tc_tlv_walk, tc_tlv_stream))]
@@ -131,7 +131,7 @@ mod traversal;
     tc_capability = "x509-ocsp-read",
     tc_x509_name_frames,
     tc_cms_signed_data,
-    tc_x509_anchor
+    tc_x509_anchor_read
 ))]
 pub use frames::Frames;
 #[cfg(any(tc_tlv_walk, tc_tlv_stream))]

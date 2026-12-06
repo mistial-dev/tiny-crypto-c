@@ -3,7 +3,8 @@
 /* X.509 certification path validation against an explicit trust anchor, and
  * path discovery from a certificate store.
  * Standards: RFC 5280 section 6, RFC 5937.
- * Configuration: TC_ENABLE_X509_PATH.
+ * TC_ENABLE_X509_PATH_VALIDATE builds explicit path validation.
+ * TC_ENABLE_X509_PATH also builds discovery and stores.
  * Limitations: every intermediate must be a v3 certificate with
  * basicConstraints cA TRUE, and with keyCertSign when keyUsage is present.
  * RFC 5280 section 6.1.4(k) lets a relying party establish CA status of v1
@@ -138,7 +139,7 @@ typedef union {
   uint32_t scalar;
 } TC_X509_path_storage;
 
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_PATH
 /* Return the byte alignment that TC_X509_path_workspace_init requires of the
  * arena. Every array starts at a multiple of it. */
 size_t TC_X509_path_workspace_alignment(void);
@@ -258,7 +259,9 @@ TC_X509_path_status TC_X509_path_build(TC_bytes target, const TC_X509_store_sour
                                        const TC_X509_path_workspace* validation,
                                        const TC_X509_search_workspace* search,
                                        TC_X509_search_report* out);
+#endif
 
+#if TC_X509_NEEDS_PATH
 /* Validate an ordered chain against one trust anchor (RFC 5280 section
  * 6.1): anchor-issued certificate first and target last, with the anchor
  * excluded. Checks signatures, validity at options.at widened by

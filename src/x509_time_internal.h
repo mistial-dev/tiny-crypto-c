@@ -4,13 +4,14 @@
 #define TC_X509_TIME_INTERNAL_H_
 #include <tiny_crypto/x509.h>
 #include <tiny_crypto/x509_revocation.h>
-#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(UNIX) || TC_X509_TIME_SELECTED(VALID_AT)
+#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(UNIX) || TC_X509_TIME_SELECTED(VALID_AT) ||            \
+    TC_X509_NEEDS_PATH
 TC_TLV_result tc_x509_time_to_unix(const TC_X509_time* value, int64_t* seconds);
 #endif
 #if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE) || TC_X509_NEEDS_ANCHOR_CONTROLS
 TC_TLV_result tc_x509_time_compare(const TC_X509_time* left, const TC_X509_time* right, int* order);
 #endif
-#if TC_ENABLE_X509 || (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS)
+#if TC_ENABLE_X509 || (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS) || TC_X509_NEEDS_PATH
 TC_TLV_result tc_x509_time_check(const TC_X509_time* value);
 
 #endif
@@ -20,7 +21,7 @@ TC_TLV_result tc_x509_time_value(const TC_TLV_element* element, TC_X509_time* ou
 /* within receives 1 when not_before - skew <= at <= not_after + skew. Every
  * time must be valid and not_before must not follow not_after, otherwise the
  * result is INVALID. within changes only on OK. */
-#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(VALID_AT)
+#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(VALID_AT) || TC_X509_NEEDS_PATH
 TC_TLV_result tc_x509_time_window(const TC_X509_time* at, uint32_t skew_seconds,
                                   const TC_X509_time* not_before, const TC_X509_time* not_after,
                                   int* within);

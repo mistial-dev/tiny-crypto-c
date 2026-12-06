@@ -521,6 +521,10 @@ switches = ["TC_ENABLE_CMS_SIGNED_DATA_DER", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNED_DATA_BER", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_TLV_ENABLE_BER"]
 
+[capabilities.x509-path-validate]
+cargo = false
+switches = ["TC_ENABLE_X509_PATH_VALIDATE", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
 [capabilities.x509-trust-anchor-certificate]
 cargo = false
 switches = ["TC_ENABLE_TRUST_ANCHOR_FORMAT", "TC_TAF_ENABLE_CERTIFICATE", "TC_ENABLE_DER", "TC_ENABLE_TLV"]

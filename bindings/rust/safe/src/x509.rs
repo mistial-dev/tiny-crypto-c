@@ -32,7 +32,12 @@ pub use crl::{read_revocation_list, RevocationList};
 mod crl_extensions;
 #[cfg(tc_capability = "x509-crl-extensions")]
 pub use crl_extensions::*;
-#[cfg(any(tc_x509_extension, tc_x509_name_reader, tc_x509_anchor))]
+#[cfg(any(
+    tc_x509_extension,
+    tc_x509_name_reader,
+    tc_x509_anchor_read,
+    tc_x509_path
+))]
 mod cursor;
 #[cfg(tc_x509_extension)]
 pub mod extension;
@@ -70,12 +75,13 @@ mod oid;
     tc_capability = "x509-crl-extensions"
 ))]
 pub use oid::OidWorkspace;
-#[cfg(tc_x509_signature)]
+#[cfg(any(tc_x509_signature, tc_x509_path))]
 mod signature;
-#[cfg(tc_x509_signature)]
+#[cfg(any(tc_x509_signature, tc_x509_path))]
 pub use signature::*;
 #[cfg(any(
     tc_x509_time,
+    tc_x509_path,
     tc_x509_certificate,
     tc_capability = "x509-crl-read",
     tc_capability = "x509-ocsp-read"
@@ -83,6 +89,7 @@ pub use signature::*;
 mod time;
 #[cfg(any(
     tc_x509_time,
+    tc_x509_path,
     tc_x509_certificate,
     tc_capability = "x509-crl-read",
     tc_capability = "x509-ocsp-read"
@@ -90,7 +97,9 @@ mod time;
 pub use time::UtcTime;
 #[cfg(tc_x509_anchor)]
 pub mod trust_anchor;
-#[cfg(any(tc_x509_certificate, tc_x509_anchor))]
+#[cfg(any(tc_x509_certificate, tc_x509_anchor_read))]
 mod workspace;
-#[cfg(any(tc_x509_certificate, tc_x509_anchor))]
+#[cfg(any(tc_x509_certificate, tc_x509_anchor_read))]
 pub use workspace::CertificateWorkspace;
+#[cfg(tc_x509_path)]
+pub mod path;

@@ -3,11 +3,12 @@
 #include <tiny_crypto/x509.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_PATH
 #include "x509_path_internal.h"
 #include "x509_store_anchor_internal.h"
 #include "pki_status_internal.h"
 #include "pki_internal.h"
+#include "pki_names_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_extensions_internal.h"
 #include "x509_time_internal.h"
@@ -59,7 +60,7 @@ static TC_TLV_result path_summary_of(const tc_x509_path_input* input, size_t ind
     /* Path length, name constraints and policy counters treat self-issued
      * intermediates specially (RFC 5280 section 6.1). */
     if (result == TC_TLV_OK && index + 1 < input->count)
-      result = TC_X509_name_equal(certificate->subject, certificate->issuer, input->limits, names,
+      result = tc_x509_name_equal(certificate->subject, certificate->issuer, input->limits, names,
                                   work, &self_issued);
     if (result != TC_TLV_OK)
       return result;
@@ -140,7 +141,7 @@ TC_TLV_result tc_x509_path_basic(const tc_x509_path_input* input,
       *accepted = 0;
       return TC_TLV_OK;
     }
-    signature = TC_X509_issuer_check(certificate, issuer_name, &issuer_key, input->signatures,
+    signature = tc_x509_issuer_check(certificate, issuer_name, &issuer_key, input->signatures,
                                      input->limits, workspace, work);
     if (signature == TC_X509_SIGNATURE_INVALID) {
       *accepted = 0;
@@ -200,10 +201,10 @@ TC_TLV_result tc_x509_path_constraint_distances(const TC_X509_name_constraints* 
     TC_TLV_result result;
     if (tc_pki_work_charge(work, lists[i].length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-    result = TC_X509_general_subtrees_init(&reader, lists[i], &budget, workspace->frames);
+    result = tc_x509_general_subtrees_init(&reader, lists[i], &budget, workspace->frames);
     if (result != TC_TLV_OK)
       return result;
-    while ((result = TC_X509_general_subtree_next(&reader, &subtree)) == TC_TLV_OK) {
+    while ((result = tc_x509_general_subtree_next(&reader, &subtree)) == TC_TLV_OK) {
       if (tc_pki_work_charge(work, 1) != TC_TLV_OK)
         return TC_TLV_LIMIT;
       if (subtree.minimum || subtree.has_maximum)

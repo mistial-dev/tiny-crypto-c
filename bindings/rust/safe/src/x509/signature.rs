@@ -17,7 +17,7 @@ use crate::tlv::Limits;
 use crate::Error;
 #[cfg(tc_x509_callback)]
 use core::ffi::c_void;
-#[cfg(any(tc_x509_callback, tc_x509_digest_input))]
+#[cfg(any(tc_x509_callback, tc_x509_digest_input, tc_x509_path))]
 use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_x509_message_input)]
@@ -60,9 +60,17 @@ unsafe fn call_verifier<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
     // The native call lends its remaining work and invokes one exclusive
     // closure on the stack. It retains neither pointer after verification.
     let context = unsafe { &mut *context.cast::<F>() };
-    let mut budget = SignatureBudget::new(unsafe { *remaining });
-    let result = context(&mut budget);
-    unsafe { *remaining = budget.remaining };
+    with_signature_budget(unsafe { &mut *remaining }, context)
+}
+
+#[cfg(any(tc_x509_callback, tc_x509_path))]
+pub(super) fn with_signature_budget(
+    remaining: &mut usize,
+    invoke: impl FnOnce(&mut SignatureBudget) -> Result<(), Error>,
+) -> sys::TC_X509_signature_result {
+    let mut budget = SignatureBudget::new(*remaining);
+    let result = invoke(&mut budget);
+    *remaining = budget.remaining;
     match result {
         Ok(()) => sys::TC_result_TC_RESULT_OK,
         Err(Error::Invalid) => sys::TC_result_TC_RESULT_INVALID,

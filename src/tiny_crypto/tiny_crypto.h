@@ -78,7 +78,7 @@
 #if TC_ENABLE_KEY_CHALLENGE
 #include <tiny_crypto/key_challenge.h>
 #endif
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_PATH
 #include <tiny_crypto/x509_path.h>
 #include <tiny_crypto/x509_store.h>
 #endif

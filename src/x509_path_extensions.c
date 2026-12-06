@@ -6,7 +6,7 @@
 #include <tiny_crypto/x509.h>
 #include "pki_internal.h"
 #include "der_internal.h"
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_PATH
 #include "x509_path_internal.h"
 #include "pki_extensions_internal.h"
 #include "internal.h"

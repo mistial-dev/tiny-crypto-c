@@ -14,7 +14,7 @@ from check_native_archive import archive_symbols, assert_symbols, public_symbols
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
-FAMILIES = ("tlv", "der", "credentials", "lds", "cms", "piv", "twic_ccl", "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension", "x509_native", "x509_name", "x509_crl", "x509_ocsp", "x509_trust_anchor")
+FAMILIES = ("tlv", "der", "credentials", "lds", "cms", "piv", "twic_ccl", "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension", "x509_native", "x509_name", "x509_crl", "x509_ocsp", "x509_trust_anchor", "x509_path")
 TLV = {
     "header": {"TC_TLV_header_read"},
     "read": {"TC_TLV_read"},
@@ -161,6 +161,12 @@ def expected_symbols(family, selector):
         if selector == "x509-trust-anchor-from-certificate":
             return COMMON | {"TC_X509_store_anchor_from_certificate"}
         return COMMON | {"TC_X509_trust_anchor_list_init", "TC_X509_trust_anchor_next"}
+    if family == "x509_path":
+        return COMMON | {
+            "TC_X509_path_validate", "TC_X509_path_validate_with_anchor",
+            "TC_X509_path_workspace_alignment", "TC_X509_path_workspace_size",
+            "TC_X509_path_workspace_init",
+        }
     if family == "x509_key":
         return COMMON | {"TC_X509_subject_public_key"}
     if family == "x509_time":
@@ -207,6 +213,8 @@ def main():
                 family = "x509_ocsp"
             elif selector.startswith("x509-trust-anchor-"):
                 family = "x509_trust_anchor"
+            elif selector == "x509-path-validate":
+                family = "x509_path"
             elif selector.startswith("x509-public-key-"):
                 family = "x509_key"
             elif selector.startswith("x509-time-"):

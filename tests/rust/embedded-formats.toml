@@ -55,6 +55,7 @@ select = [
     "x509-trust-anchor-tbs-certificate",
     "x509-trust-anchor-info",
     "x509-trust-anchor-from-certificate",
+    "x509-path-validate",
     "x509-signature-certificate",
     "x509-signature-digest",
     "x509-signature-native-digest",
