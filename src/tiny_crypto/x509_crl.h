@@ -80,7 +80,7 @@ typedef struct {
   size_t other_count;
 } TC_X509_crl_index;
 
-#if TC_X509_NEEDS_CRL_READ
+#if TC_ENABLE_X509_CRL_READ || TC_ENABLE_X509_REVOCATION
 /* Read a DER CertificateList and check every revoked entry (RFC 5280
  * sections 5.1 and 5.3). Spans borrow the unchanged input. revoked and
  * extensions keep their SEQUENCE wrappers. Read CRL extensions with
@@ -100,7 +100,7 @@ TC_TLV_result TC_X509_crl_read(TC_bytes encoded, const TC_TLV_limits* limits, TC
                                size_t* work, TC_X509_crl* out);
 #endif
 
-#if TC_X509_NEEDS_CRL_EXTENSIONS
+#if TC_ENABLE_X509_CRL_EXTENSIONS || TC_ENABLE_X509_REVOCATION
 /* Read crl.extensions, or {NULL, 0} when absent (RFC 5280 section 5.2).
  * present and critical use the TC_X509_CRL_EXT masks. Number spans hold
  * INTEGER contents. An unknown critical OID is reported in

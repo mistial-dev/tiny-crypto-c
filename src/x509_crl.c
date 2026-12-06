@@ -65,7 +65,7 @@ TC_TLV_result tc_x509_crl_content_equal(const TC_X509_crl* left, const TC_X509_c
 }
 #endif
 
-#if TC_X509_NEEDS_CRL_READ
+#if TC_ENABLE_X509_CRL_READ || TC_ENABLE_X509_REVOCATION
 TC_TLV_result TC_X509_crl_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_frames frames,
                                size_t* work, TC_X509_crl* out)
 {
@@ -77,7 +77,7 @@ TC_TLV_result TC_X509_crl_read(TC_bytes encoded, const TC_TLV_limits* limits, TC
 }
 #endif
 
-#if TC_X509_NEEDS_CRL_EXTENSIONS
+#if TC_ENABLE_X509_CRL_EXTENSIONS || TC_ENABLE_X509_REVOCATION
 TC_TLV_result TC_X509_crl_extensions_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                           const TC_X509_workspace* workspace, size_t* work,
                                           TC_X509_crl_extensions* out)
@@ -154,6 +154,7 @@ TC_TLV_result TC_X509_crl_index_init(const TC_bytes* encoded, size_t count,
 #endif
 
 #if TC_X509_NEEDS_CRL_READ
+#if TC_ENABLE_X509_CRL_READ || TC_ENABLE_X509_REVOCATION
 TC_TLV_result tc_x509_crl_entries_init(TC_bytes encoded, const TC_TLV_limits* limits,
                                        const tc_pki_tree_workspace* tree, TC_TLV_reader* out)
 {
@@ -172,6 +173,7 @@ TC_TLV_result tc_x509_crl_entries_init(TC_bytes encoded, const TC_TLV_limits* li
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 
 TC_TLV_result tc_x509_crl_entry_next(TC_TLV_reader* reader, unsigned version,
                                      const tc_pki_tree_workspace* tree, tc_x509_crl_entry* out)
@@ -291,6 +293,7 @@ TC_TLV_result tc_x509_crl_metadata_read(const tc_x509_crl_fields* fields,
   return TC_TLV_OK;
 }
 
+#if TC_ENABLE_X509_CRL_READ || TC_ENABLE_X509_REVOCATION
 /* Layout ranges were checked against input by the source reader. */
 static TC_bytes crl_borrow_field(TC_bytes input, tc_source_span span)
 {
@@ -342,5 +345,6 @@ TC_TLV_result tc_x509_crl_read(TC_bytes input, const TC_TLV_limits* limits,
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 #endif
 #endif

@@ -379,6 +379,11 @@ fn main() {
         .filter_map(|id| id.strip_prefix("lds-"))
         .map(|name| name.strip_prefix("hash-check-").unwrap_or(name))
         .partition(|name| name.starts_with("sha"));
+    let crl_prepare_hashes: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("x509-crl-prepare-"))
+        .filter(|name| name.starts_with("sha"))
+        .collect();
     let x509_name_operations: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-name-"))
@@ -742,6 +747,10 @@ fn main() {
         ("TINY_CRYPTO_TWIC_CCL_OPERATIONS", &ccl_operations),
         ("TINY_CRYPTO_LDS_OPERATIONS", &lds_operations),
         ("TINY_CRYPTO_LDS_HASH_CHECK_ALGORITHMS", &lds_hashes),
+        (
+            "TINY_CRYPTO_X509_CRL_PREPARE_HASH_ALGORITHMS",
+            &crl_prepare_hashes,
+        ),
     ] {
         config.define(
             option,
@@ -897,6 +906,9 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_GZIP_decode")
         .allowlist_function("TC_CMS_(signed_data_read|signer_info_read|signers_init|signer_next|signed_attributes_read)")
         .allowlist_function("TC_X509_crl_(read|extensions_read)")
+        .allowlist_function("TC_X509_crl_prepare_(memory|clear|size|alignment)")
+        .allowlist_type("TC_X509_crl_storage")
+        .opaque_type("TC_X509_crl_storage")
         .allowlist_var("TC_X509_CRL_EXT_.*")
         .allowlist_function("TC_X509_ocsp_(response_read|request_write)")
         .allowlist_function("TC_TLV_(header_read|read|reader_(init|child)|next|read_tree|walk|stream_(init|feed|finish)|encode|encoded_size)")
@@ -1219,6 +1231,10 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_X509_search_frame"
             | "TC_X509_search_workspace"
             | "TC_X509_search_report"
+            | "TC_X509_crl_storage"
+            | "TC_X509_crl_record"
+            | "TC_X509_crl_prepare_options"
+            | "TC_X509_crl_prepare_workspace"
             | "TC_X509_store_array"
             | "TC_X509_store_source"
             | "TC_X509_policy_node"

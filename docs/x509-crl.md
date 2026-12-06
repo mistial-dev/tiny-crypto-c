@@ -112,6 +112,19 @@ A malformed CRL stops initialization and leaves the index result unchanged, with
 possibly partly written. Extension-policy failures stay in their records, so selection can try
 alternatives later.
 
+## Prepare a CRL held in memory
+
+Enable `TINY_CRYPTO_ENABLE_X509_CRL_PREPARE_MEMORY` and call
+`TC_X509_crl_prepare_memory` to scan one complete CertificateList for a batch of issuer and
+serial pairs. It uses the same storage layout as file and flash preparation, with one total
+work budget. Use `TINY_CRYPTO_X509_CRL_PREPARE_HASH_ALGORITHMS` to restrict the accepted
+signature hash algorithms.
+
+The record retains the encoded signature, signed digest, extension policy, and matches.
+Keep state, metadata, targets and matches alive until the last record use. The input DER
+and scan scratch can be reused immediately. Check the signature, trust, freshness and scope
+before applying a match.
+
 ## File and flash sources
 
 Include `<tiny_crypto/x509_crl_source.h>` for CRLs held outside RAM. A `TC_source` supplies a 64-bit

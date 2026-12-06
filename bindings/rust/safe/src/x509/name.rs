@@ -11,6 +11,7 @@ mod reader;
 pub use reader::*;
 
 #[cfg(any(
+    tc_x509_crl_prepare,
     tc_capability = "x509-name-equal",
     tc_capability = "x509-name-within",
     tc_capability = "x509-name-general-within",
@@ -18,6 +19,7 @@ pub use reader::*;
 ))]
 mod compare;
 #[cfg(any(
+    tc_x509_crl_prepare,
     tc_capability = "x509-name-equal",
     tc_capability = "x509-name-within",
     tc_capability = "x509-name-general-within",

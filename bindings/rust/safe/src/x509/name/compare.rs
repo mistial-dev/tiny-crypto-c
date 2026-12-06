@@ -8,8 +8,14 @@ use super::GeneralNameValue;
 use super::SubtreeValue;
 #[cfg(tc_capability = "x509-name-constraints-check")]
 use crate::tlv::Frames;
-use crate::tlv::Limits;
-use crate::{span, status, Error};
+use crate::Error;
+#[cfg(any(
+    tc_capability = "x509-name-equal",
+    tc_capability = "x509-name-within",
+    tc_capability = "x509-name-general-within",
+    tc_capability = "x509-name-constraints-check"
+))]
+use crate::{span, status, tlv::Limits};
 use tiny_crypto_c_sys as sys;
 
 /// Scratch for comparing two distinguished names.
@@ -39,7 +45,7 @@ impl<'a> NameWorkspace<'a> {
         })
     }
 
-    fn native(&mut self) -> sys::TC_X509_name_workspace {
+    pub(in crate::x509) fn native(&mut self) -> sys::TC_X509_name_workspace {
         sys::TC_X509_name_workspace {
             left: self.left.as_mut_ptr(),
             right: self.right.as_mut_ptr(),

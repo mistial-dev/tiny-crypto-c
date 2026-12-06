@@ -71,6 +71,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_der_borrowed,
     tc_x509_public_key,
     tc_x509_certificate,
+    tc_x509_crl_prepare,
     tc_capability = "x509-crl-read",
     tc_capability = "x509-crl-extensions",
     tc_capability = "x509-ocsp-read",
@@ -109,6 +110,7 @@ fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u
     tc_x509_certificate,
     tc_x509_anchor,
     tc_capability = "x509-extension-authority-key-id",
+    tc_x509_crl_prepare,
     tc_capability = "x509-crl-read",
     tc_capability = "x509-crl-extensions",
     tc_capability = "x509-ocsp-read",
@@ -160,6 +162,7 @@ fn optional_borrowed_span(
     tc_piv_sm,
     tc_tlv_encode,
     tc_capability = "x509-ocsp-request",
+    tc_x509_crl_prepare,
     tc_capability = "fascn-write",
     tc_capability = "twic-uuid-write",
     tc_twic_crypto,
@@ -268,6 +271,7 @@ pub mod der;
 #[cfg(any(
     tc_x509_public_key,
     tc_x509_certificate,
+    tc_x509_crl_prepare,
     tc_capability = "x509-crl-read",
     tc_capability = "x509-ocsp-read",
     tc_x509_signature,
@@ -281,12 +285,14 @@ pub mod der;
 mod der_algorithm;
 #[cfg(any(
     tc_lds,
+    tc_x509_crl_prepare,
     tc_capability = "der-rsa-key-signature-check",
     tc_x509_digest_input
 ))]
 mod digest_algorithm;
 #[cfg(any(
     tc_lds,
+    tc_x509_crl_prepare,
     tc_capability = "der-rsa-key-signature-check",
     tc_x509_digest_input
 ))]
@@ -314,6 +320,7 @@ pub mod piv;
     tc_eac_cvc_parser,
     tc_lds,
     tc_x509_certificate,
+    tc_x509_crl_prepare,
     tc_capability = "x509-crl-read",
     tc_capability = "x509-crl-extensions",
     tc_capability = "x509-ocsp-read",
@@ -332,6 +339,7 @@ pub mod twic_ccl;
     tc_cms_attributes,
     tc_x509_public_key,
     tc_x509_certificate,
+    tc_x509_crl_prepare,
     tc_capability = "x509-crl-read",
     tc_capability = "x509-crl-extensions",
     tc_capability = "x509-ocsp-read",

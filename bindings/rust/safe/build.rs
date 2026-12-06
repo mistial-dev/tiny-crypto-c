@@ -166,6 +166,13 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(tc_x509_certificate)");
     let capabilities = selected.split(',');
     let enabled = |name| capabilities.clone().any(|actual| actual == name);
+    let crl_prepare = capabilities
+        .clone()
+        .any(|name| name.starts_with("x509-crl-prepare-"));
+    println!("cargo:rustc-check-cfg=cfg(tc_x509_crl_prepare)");
+    if crl_prepare {
+        println!("cargo:rustc-cfg=tc_x509_crl_prepare");
+    }
     let eac_cvc_parser = ["eac-cvc-read", "eac-cvc-public-key", "eac-cvc-extensions"]
         .into_iter()
         .any(enabled);

@@ -19,7 +19,7 @@ FAMILIES = (
     "tlv", "der", "credentials", "lds", "cms", "cms_attributes", "cms_signers", "piv", "piv_cvc", "piv_catalog",
     "eac_cvc", "key_challenge", "piv_sm", "twic_ccl",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
-    "x509_native", "x509_name", "x509_crl", "x509_ocsp", "x509_ocsp_request",
+    "x509_native", "x509_name", "x509_crl", "x509_crl_prepare", "x509_ocsp", "x509_ocsp_request",
     "x509_trust_anchor", "x509_path",
 )
 TLV = {
@@ -193,6 +193,9 @@ def expected_symbols(family, selector):
         if selector.endswith("-extensions"):
             return COMMON | {"TC_X509_crl_extensions_read"}
         return COMMON | {"TC_X509_crl_read"}
+    if family == "x509_crl_prepare":
+        return COMMON | {f"TC_X509_crl_prepare_{name}"
+                         for name in ("alignment", "clear", "memory", "size")}
     if family == "x509_ocsp":
         return COMMON | {"TC_X509_ocsp_response_read"}
     if family == "x509_ocsp_request":
@@ -264,6 +267,8 @@ def main():
                 family = "x509_signature"
             elif selector == "x509-certificate-read":
                 family = "x509_certificate"
+            elif selector.startswith("x509-crl-prepare-"):
+                family = "x509_crl_prepare"
             elif selector.startswith("x509-crl-"):
                 family = "x509_crl"
             elif selector == "x509-ocsp-read":
@@ -360,6 +365,14 @@ def main():
                     unrelated.add("tc_x509_crl_extension_info_read")
                 if unrelated & symbols:
                     raise SystemExit(f"{selector}: archive contains {unrelated & symbols}")
+            if family == "x509_crl_prepare":
+                unrelated = {"tc_x509_read", "tc_x509_crl_find", "tc_x509_crl_read",
+                             "tc_x509_path_build_work",
+                             "tc_x509_crl_scope_prepare", "tc_x509_signature_verify",
+                             "tc_x509_native_verify_digest"}
+                assert_symbols(selector, symbols & unrelated, set())
+                expected_digest = set() if selector.endswith("-memory") else {"tc_hash_core_init"}
+                assert_symbols(selector, symbols & {"tc_hash_core_init"}, expected_digest)
             if family in {"x509_ocsp", "x509_ocsp_request"}:
                 unrelated = {"tc_hash_update", "tc_x509_read", "tc_x509_signature_verify",
                              "tc_x509_ocsp_response_verify_path", "tc_x509_path_validate"}

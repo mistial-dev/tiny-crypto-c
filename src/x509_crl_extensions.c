@@ -12,7 +12,7 @@
 #include "x509_time_internal.h"
 #include "pki_extensions_internal.h"
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_PREPARE
 TC_TLV_result tc_x509_crl_entry_policy(const TC_X509_crl_extensions* crl,
                                        const tc_x509_crl_entry_info* entry)
 {
@@ -52,7 +52,9 @@ TC_TLV_result tc_x509_crl_extension_policy(const TC_X509_crl_extensions* info)
     return TC_TLV_INVALID;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_ENABLE_X509_REVOCATION
 TC_TLV_result tc_x509_crl_fresh_at(const TC_X509_crl* crl, const TC_X509_revocation_time* time,
                                    tc_x509_freshness* out)
 {
@@ -382,7 +384,7 @@ TC_TLV_result tc_x509_crl_distribution_read(TC_bytes encoded, const TC_TLV_limit
   return TC_TLV_OK;
 }
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_PREPARE
 static TC_TLV_result crl_scalar(TC_bytes encoded, unsigned tag, TC_TLV_element* out)
 {
   const TC_TLV_limits limits = {encoded.length, encoded.length, 1, 0};
@@ -410,7 +412,7 @@ TC_TLV_result tc_x509_crl_number_read(TC_bytes encoded, TC_bytes* out)
   return TC_TLV_OK;
 }
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_PREPARE
 TC_TLV_result tc_x509_crl_invalidity_date_read(TC_bytes encoded, TC_X509_time* out)
 {
   TC_TLV_element element;
@@ -520,7 +522,7 @@ static unsigned crl_extension_flag(unsigned id)
   }
 }
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_PREPARE
 static unsigned crl_entry_extension_flag(unsigned id)
 {
   switch (id) {
@@ -589,7 +591,7 @@ static TC_TLV_result crl_extension_visit(void* context, const TC_X509_extension*
   }
 }
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_PREPARE
 typedef struct {
   const TC_TLV_limits* limits;
   const tc_pki_tree_workspace* tree;

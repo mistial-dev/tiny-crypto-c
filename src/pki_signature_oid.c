@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
-#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NATIVE_SELECTED(MESSAGE)
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NATIVE_SELECTED(MESSAGE) || TC_X509_NEEDS_CRL_PREPARE
 #include "pki_signature_oid_internal.h"
 #include <stddef.h>
 

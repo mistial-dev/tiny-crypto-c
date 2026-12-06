@@ -709,6 +709,14 @@ to decode the Extensions sequence with `x509::read_crl_extensions` and an
 work budget. Check the signature, issuer trust, freshness and scope before applying a CRL.
 [CRL parsing](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-crl.md)
 
+Use `x509-crl-prepare-sha256` to scan an in-memory CRL for a batch of certificate
+issuer and serial pairs. Choose the hash selectors that match the CRLs you
+accept. Set up `crl_preparation::Storage` with `State::units()` aligned entries,
+a metadata buffer, and one match slot per target. The returned record keeps
+the signed digest and matches after the input and scan scratch are released.
+Verify the retained signature under a trusted CRL signer and check time and
+scope before using the matches.
+
 ### X.509 extensions
 
 Use `x509-extension-iterate` to walk the encoded Extensions sequence

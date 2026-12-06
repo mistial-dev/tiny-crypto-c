@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509_crl_source.h>
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_PREPARE
 #include "x509_crl_source_internal.h"
 #include "pki_signature_internal.h"
 #include "pki_storage_internal.h"
@@ -37,11 +37,11 @@ size_t TC_X509_crl_prepare_alignment(void)
 static TC_TLV_result prepare_storage(const TC_source* source, const TC_X509_crl_target* targets,
                                      size_t count, const TC_X509_crl_prepare_options* options,
                                      const TC_X509_crl_prepare_workspace* w, size_t* work,
-                                     TC_X509_crl_job** out)
+                                     TC_buffer output, TC_bytes memory)
 {
   TC_bytes writes[13];
   tc_pki_storage_plan plan;
-  if (!source || !source->read || !options || !w || !work || !out || !w->state.data ||
+  if (!source || !source->read || !options || !w || !work || !output.data || !w->state.data ||
       !w->window.data || !w->window.capacity || !w->metadata.data || !w->metadata.capacity ||
       (uintptr_t)w->state.data % TC_X509_crl_prepare_alignment())
     return TC_TLV_ARGUMENT;
@@ -61,11 +61,13 @@ static TC_TLV_result prepare_storage(const TC_source* source, const TC_X509_crl_
   TC_PKI_PLAN_WRITE(&plan, w->names.matched, w->names.attribute_capacity);
   TC_PKI_PLAN_WRITE(&plan, w->matches, w->match_capacity);
   TC_PKI_PLAN_WRITE(&plan, work, 1);
-  TC_PKI_PLAN_WRITE(&plan, out, 1);
+  tc_pki_storage_plan_write(&plan, output.data, output.capacity, 1);
   tc_pki_storage_plan_seal(&plan);
   TC_PKI_PLAN_INPUT(&plan, source, 1);
   TC_PKI_PLAN_INPUT(&plan, options, 1);
   TC_PKI_PLAN_INPUT(&plan, w, 1);
+  if (memory.length)
+    tc_pki_storage_plan_input_span(&plan, memory);
   TC_PKI_PLAN_INPUT(&plan, targets, count);
   for (size_t i = 0; plan.status == TC_TLV_OK && i < count; ++i) {
     if (!targets[i].serial.data || !targets[i].serial.length || !targets[i].issuer.data ||
@@ -77,14 +79,12 @@ static TC_TLV_result prepare_storage(const TC_source* source, const TC_X509_crl_
   return tc_pki_storage_plan_finish(&plan, work);
 }
 
-TC_TLV_result TC_X509_crl_prepare_begin(const TC_source* source, const TC_X509_crl_target* targets,
-                                        size_t count, const TC_X509_crl_prepare_options* options,
-                                        const TC_X509_crl_prepare_workspace* workspace,
-                                        size_t* work, TC_X509_crl_job** out)
+static TC_TLV_result prepare_begin(const TC_source* source, const TC_X509_crl_target* targets,
+                                   size_t count, const TC_X509_crl_prepare_options* options,
+                                   const TC_X509_crl_prepare_workspace* workspace, size_t* work,
+                                   unsigned hashes)
 {
-  TC_TLV_result result = prepare_storage(source, targets, count, options, workspace, work, out);
-  if (result != TC_TLV_OK)
-    return result;
+  TC_TLV_result result;
   TC_X509_crl_job* job = (TC_X509_crl_job*)workspace->state.data;
   memset(job, 0, sizeof *job);
   job->options = *options;
@@ -120,6 +120,10 @@ TC_TLV_result TC_X509_crl_prepare_begin(const TC_source* source, const TC_X509_c
                                            &options->parsing, &tree, &algorithm);
   if (result != TC_TLV_OK)
     return result;
+  if (hashes != TC_CRL_PREPARE_ALL_ENABLED &&
+      (algorithm.hash < TC_HASH_SHA1 || algorithm.hash > TC_HASH_SHA512 ||
+       !(hashes & (1u << (algorithm.hash - TC_HASH_SHA1)))))
+    return TC_TLV_UNSUPPORTED;
   /* Entries of a CRL with unusable extensions cannot be interpreted. The zero
    * iterator yields no entries, so every target completes unmatched, and the
    * hash covers the entry bytes without a scan. */
@@ -144,7 +148,6 @@ TC_TLV_result TC_X509_crl_prepare_begin(const TC_source* source, const TC_X509_c
   job->prepared.count = count;
   job->prepared.hash = algorithm.hash;
   job->phase = CRL_JOB_SCANNING;
-  *out = job;
   return TC_TLV_OK;
 }
 
@@ -170,8 +173,8 @@ static void prepare_plan_inputs(tc_pki_storage_plan* plan, const TC_X509_crl_job
   }
 }
 
-TC_TLV_result TC_X509_crl_prepare_step(TC_X509_crl_job* job, size_t max_entries, size_t max_bytes,
-                                       size_t* work, int* complete)
+static TC_TLV_result prepare_step(TC_X509_crl_job* job, size_t max_entries, size_t max_bytes,
+                                  size_t* work, int* complete)
 {
   if (!job || !work || !complete || !max_entries || !max_bytes || job->phase != CRL_JOB_SCANNING)
     return TC_TLV_ARGUMENT;
@@ -216,7 +219,7 @@ TC_TLV_result TC_X509_crl_prepare_step(TC_X509_crl_job* job, size_t max_entries,
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_crl_prepare_finish(const TC_X509_crl_job* job, TC_X509_crl_record* out)
+static TC_TLV_result prepare_finish(const TC_X509_crl_job* job, TC_X509_crl_record* out)
 {
   if (!job || !out || job->phase != CRL_JOB_COMPLETE ||
       !tc_internal_ranges_disjoint(job, sizeof *job, out, sizeof *out))
@@ -239,4 +242,72 @@ void TC_X509_crl_prepare_clear(TC_X509_crl_job* job)
   if (job)
     TC_secure_zero(job, sizeof *job);
 }
+
+#if TC_ENABLE_X509_REVOCATION
+TC_TLV_result TC_X509_crl_prepare_begin(const TC_source* source, const TC_X509_crl_target* targets,
+                                        size_t count, const TC_X509_crl_prepare_options* options,
+                                        const TC_X509_crl_prepare_workspace* workspace,
+                                        size_t* work, TC_X509_crl_job** out)
+{
+  TC_TLV_result result =
+      prepare_storage(source, targets, count, options, workspace, work,
+                      (TC_buffer){(uint8_t*)out, sizeof *out}, (TC_bytes){NULL, 0});
+  if (result != TC_TLV_OK)
+    return result;
+  result =
+      prepare_begin(source, targets, count, options, workspace, work, TC_CRL_PREPARE_ALL_ENABLED);
+  if (result == TC_TLV_OK)
+    *out = (TC_X509_crl_job*)workspace->state.data;
+  return result;
+}
+
+TC_TLV_result TC_X509_crl_prepare_step(TC_X509_crl_job* job, size_t max_entries, size_t max_bytes,
+                                       size_t* work, int* complete)
+{
+  return prepare_step(job, max_entries, max_bytes, work, complete);
+}
+
+TC_TLV_result TC_X509_crl_prepare_finish(const TC_X509_crl_job* job, TC_X509_crl_record* out)
+{
+  return prepare_finish(job, out);
+}
+#endif
+
+#if TC_ENABLE_X509_CRL_PREPARE_MEMORY
+TC_TLV_result TC_X509_crl_prepare_memory(TC_bytes encoded, const TC_X509_crl_target* targets,
+                                         size_t count, const TC_X509_crl_prepare_options* options,
+                                         const TC_X509_crl_prepare_workspace* workspace,
+                                         size_t* work, TC_X509_crl_record* out)
+{
+  const TC_source source = {tc_source_memory_read, &encoded, encoded.length};
+  TC_TLV_result result = prepare_storage(&source, targets, count, options, workspace, work,
+                                         (TC_buffer){(uint8_t*)out, sizeof *out}, encoded);
+  if (result != TC_TLV_OK)
+    return result;
+  TC_X509_crl_job* job = (TC_X509_crl_job*)workspace->state.data;
+  result = prepare_begin(&source, targets, count, options, workspace, work,
+                         TC_X509_CRL_PREPARE_HASH_ALGORITHMS);
+  if (result == TC_TLV_OK) {
+    int complete;
+    result = prepare_step(job, SIZE_MAX, SIZE_MAX, work, &complete);
+    if (result == TC_TLV_OK)
+      result = complete ? prepare_finish(job, out) : TC_TLV_LIMIT;
+  }
+  if (result != TC_TLV_OK) {
+    TC_X509_crl_prepare_clear(job);
+  } else {
+    /* The record retains only evidence. The stack descriptor and scan scratch
+     * can be released after this call. */
+    memset(&job->reader, 0, sizeof job->reader);
+    memset(&job->scan, 0, sizeof job->scan);
+    TC_secure_zero(&job->tbs, sizeof job->tbs);
+    job->workspace.window = (TC_buffer){0};
+    job->workspace.entry = (TC_buffer){0};
+    job->workspace.issuer = (TC_buffer){0};
+    job->workspace.parsing = (TC_X509_workspace){0};
+    job->workspace.names = (TC_X509_name_workspace){0};
+  }
+  return result;
+}
+#endif
 #endif
