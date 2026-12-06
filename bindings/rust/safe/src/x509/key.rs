@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 pub use crate::der_algorithm::AlgorithmIdentifier;
+#[cfg(any(tc_x509_public_key, tc_x509_certificate))]
 use crate::{borrowed_span, Error};
 #[cfg(tc_x509_public_key)]
 use crate::{span, status};
@@ -19,6 +20,7 @@ pub enum PublicKeyKind<'a> {
         pss_only: bool,
     },
     Ec {
+        curve: Option<NamedCurve>,
         curve_oid: &'a [u8],
     },
     Dsa,
@@ -27,6 +29,54 @@ pub enum PublicKeyKind<'a> {
     X25519,
     X448,
     Unknown,
+}
+
+/// Named elliptic curves recognized by the key decoder.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum NamedCurve {
+    P192,
+    P224,
+    P256,
+    P384,
+    P521,
+    Secp256k1,
+    BrainpoolP256,
+    BrainpoolP384,
+    BrainpoolP512,
+}
+
+impl NamedCurve {
+    #[cfg(any(tc_x509_public_key, tc_x509_certificate))]
+    fn from_native(curve: sys::TC_EC_curve) -> Option<Self> {
+        Some(match curve {
+            sys::TC_EC_curve_TC_EC_P192 => Self::P192,
+            sys::TC_EC_curve_TC_EC_P224 => Self::P224,
+            sys::TC_EC_curve_TC_EC_P256 => Self::P256,
+            sys::TC_EC_curve_TC_EC_P384 => Self::P384,
+            sys::TC_EC_curve_TC_EC_P521 => Self::P521,
+            sys::TC_EC_curve_TC_EC_SECP256K1 => Self::Secp256k1,
+            sys::TC_EC_curve_TC_EC_BRAINPOOL_P256 => Self::BrainpoolP256,
+            sys::TC_EC_curve_TC_EC_BRAINPOOL_P384 => Self::BrainpoolP384,
+            sys::TC_EC_curve_TC_EC_BRAINPOOL_P512 => Self::BrainpoolP512,
+            _ => return None,
+        })
+    }
+
+    #[cfg(tc_x509_signature)]
+    fn native(self) -> sys::TC_EC_curve {
+        match self {
+            Self::P192 => sys::TC_EC_curve_TC_EC_P192,
+            Self::P224 => sys::TC_EC_curve_TC_EC_P224,
+            Self::P256 => sys::TC_EC_curve_TC_EC_P256,
+            Self::P384 => sys::TC_EC_curve_TC_EC_P384,
+            Self::P521 => sys::TC_EC_curve_TC_EC_P521,
+            Self::Secp256k1 => sys::TC_EC_curve_TC_EC_SECP256K1,
+            Self::BrainpoolP256 => sys::TC_EC_curve_TC_EC_BRAINPOOL_P256,
+            Self::BrainpoolP384 => sys::TC_EC_curve_TC_EC_BRAINPOOL_P384,
+            Self::BrainpoolP512 => sys::TC_EC_curve_TC_EC_BRAINPOOL_P512,
+        }
+    }
 }
 
 /// Borrowed contents of a DER SubjectPublicKeyInfo.
@@ -52,6 +102,7 @@ pub fn read_public_key(der: &[u8]) -> Result<PublicKey<'_>, Error> {
 }
 
 impl<'a> PublicKey<'a> {
+    #[cfg(any(tc_x509_public_key, tc_x509_certificate))]
     pub(super) fn from_native(der: &'a [u8], key: sys::TC_X509_public_key) -> Result<Self, Error> {
         let kind = match key.type_ {
             sys::TC_key_type_TC_KEY_RSA | sys::TC_key_type_TC_KEY_RSA_PSS => PublicKeyKind::Rsa {
@@ -60,6 +111,7 @@ impl<'a> PublicKey<'a> {
                 pss_only: key.type_ == sys::TC_key_type_TC_KEY_RSA_PSS,
             },
             sys::TC_key_type_TC_KEY_EC => PublicKeyKind::Ec {
+                curve: NamedCurve::from_native(key.curve),
                 curve_oid: borrowed_span(der, key.curve_oid)?,
             },
             sys::TC_key_type_TC_KEY_DSA => PublicKeyKind::Dsa,
@@ -76,5 +128,52 @@ impl<'a> PublicKey<'a> {
             encoded_key: borrowed_span(der, key.key)?,
             bits: NonZeroU32::new(key.bits),
         })
+    }
+
+    #[cfg(tc_x509_signature)]
+    pub(super) fn native(self) -> sys::TC_X509_public_key {
+        use crate::span;
+
+        let missing = || sys::TC_bytes {
+            data: core::ptr::null(),
+            length: 0,
+        };
+        let mut key = sys::TC_X509_public_key {
+            algorithm: self.algorithm.native(),
+            key: span(self.encoded_key),
+            modulus: missing(),
+            exponent: missing(),
+            curve_oid: missing(),
+            curve: sys::TC_EC_curve_TC_EC_UNKNOWN,
+            type_: sys::TC_key_type_TC_KEY_UNKNOWN,
+            bits: self.bits.map_or(0, NonZeroU32::get),
+        };
+        key.type_ = match self.kind {
+            PublicKeyKind::Rsa {
+                modulus,
+                exponent,
+                pss_only,
+            } => {
+                key.modulus = span(modulus);
+                key.exponent = span(exponent);
+                if pss_only {
+                    sys::TC_key_type_TC_KEY_RSA_PSS
+                } else {
+                    sys::TC_key_type_TC_KEY_RSA
+                }
+            }
+            PublicKeyKind::Ec { curve, curve_oid } => {
+                key.curve_oid = span(curve_oid);
+                key.curve = curve.map_or(sys::TC_EC_curve_TC_EC_UNKNOWN, NamedCurve::native);
+                sys::TC_key_type_TC_KEY_EC
+            }
+            PublicKeyKind::Dsa => sys::TC_key_type_TC_KEY_DSA,
+            PublicKeyKind::Ed25519 => sys::TC_key_type_TC_KEY_ED25519,
+            PublicKeyKind::Ed448 => sys::TC_key_type_TC_KEY_ED448,
+            PublicKeyKind::X25519 => sys::TC_key_type_TC_KEY_X25519,
+            PublicKeyKind::X448 => sys::TC_key_type_TC_KEY_X448,
+            PublicKeyKind::Unknown => sys::TC_key_type_TC_KEY_UNKNOWN,
+        };
+        key
     }
 }

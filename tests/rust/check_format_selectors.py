@@ -14,7 +14,7 @@ from check_native_archive import archive_symbols, assert_symbols, public_symbols
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
-FAMILIES = ("tlv", "der", "credentials", "lds", "piv", "twic_ccl", "x509_time", "x509_key", "x509_certificate")
+FAMILIES = ("tlv", "der", "credentials", "lds", "piv", "twic_ccl", "x509_time", "x509_key", "x509_certificate", "x509_signature")
 TLV = {
     "header": {"TC_TLV_header_read"},
     "read": {"TC_TLV_read"},
@@ -88,6 +88,10 @@ def expected_symbols(family, selector):
     if family == "twic_ccl":
         operation = selector.removeprefix("twic-ccl-")
         return COMMON | {f"TC_TWIC_CCL_{name}" for name in CCL[operation]}
+    if family == "x509_signature":
+        name = selector.removeprefix("x509-signature-")
+        suffix = "" if name == "certificate" else f"_{name}"
+        return COMMON | {f"TC_X509_signature_verify{suffix}"}
     if family == "x509_certificate":
         return COMMON | {"TC_X509_read"}
     if family == "x509_key":
@@ -120,6 +124,8 @@ def main():
                 family = "piv"
             elif selector.startswith("twic-ccl-"):
                 family = "twic_ccl"
+            elif selector.startswith("x509-signature-"):
+                family = "x509_signature"
             elif selector == "x509-certificate-read":
                 family = "x509_certificate"
             elif selector.startswith("x509-public-key-"):
@@ -136,13 +142,18 @@ def main():
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", family],
                 cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
             )
-            if selector in {"piv-get-data", "twic-ccl-snapshot"}:
+            if selector in {"piv-get-data", "twic-ccl-snapshot", "x509-signature-certificate"}:
                 subprocess.run(
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
                     cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
                 )
             symbols = archive_symbols("", profile)
             assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
+            if family == "x509_signature":
+                assert_symbols(
+                    selector, symbols & {"tc_hash_info_get"},
+                    {"tc_hash_info_get"} if not selector.endswith("-message") else set(),
+                )
             if family == "x509_key":
                 engine = {"tc_der_rsa_public", "tc_pki_pss_read"}
                 required = {

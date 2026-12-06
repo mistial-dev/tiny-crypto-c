@@ -16,6 +16,24 @@ impl<'a> BytePart<'a> {
         Self(crate::span(bytes), PhantomData)
     }
 
+    /// Return the bytes carried by this part.
+    #[cfg(any(
+        tc_capability = "x509-signature-message",
+        tc_capability = "x509-signature-certificate"
+    ))]
+    pub fn as_bytes(&self) -> &'a [u8] {
+        // The constructor borrows even an empty slice with a valid Rust pointer.
+        unsafe { core::slice::from_raw_parts(self.0.data, self.0.length) }
+    }
+
+    #[cfg(any(
+        tc_aes_siv_seal,
+        tc_aes_siv_open,
+        tc_hkdf_parts,
+        tc_sskdf,
+        tc_lds_hash_check,
+        tc_capability = "x509-signature-message"
+    ))]
     pub(crate) fn native_parts(parts: &[Self]) -> *const TC_bytes {
         parts.as_ptr().cast()
     }

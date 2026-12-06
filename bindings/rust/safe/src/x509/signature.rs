@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#[cfg(any(
+    tc_capability = "x509-signature-certificate",
+    tc_capability = "x509-signature-message"
+))]
+use super::AlgorithmIdentifier;
+use super::PublicKey;
+#[cfg(tc_capability = "x509-signature-certificate")]
+use super::{certificate::parse, Certificate, CertificateWorkspace};
+#[cfg(any(
+    tc_capability = "x509-signature-message",
+    tc_capability = "x509-signature-digest"
+))]
+use crate::span;
+#[cfg(tc_capability = "x509-signature-certificate")]
+use crate::tlv::Limits;
+use crate::{status, Error};
+use core::ffi::c_void;
+use tiny_crypto_c_sys as sys;
+
+#[cfg(any(
+    tc_capability = "x509-signature-certificate",
+    tc_capability = "x509-signature-message"
+))]
+pub use crate::byte_part::BytePart as MessagePart;
+
+/// Work available to the X.509 signature operation and its verifier.
+pub struct SignatureBudget {
+    remaining: usize,
+}
+
+impl SignatureBudget {
+    pub const fn new(units: usize) -> Self {
+        Self { remaining: units }
+    }
+
+    pub const fn remaining(&self) -> usize {
+        self.remaining
+    }
+
+    /// Charge verifier work. Exhaustion clears the remaining budget.
+    pub fn charge(&mut self, units: usize) -> Result<(), Error> {
+        match self.remaining.checked_sub(units) {
+            Some(remaining) => {
+                self.remaining = remaining;
+                Ok(())
+            }
+            None => {
+                self.remaining = 0;
+                Err(Error::Limit)
+            }
+        }
+    }
+}
+
+unsafe fn call_verifier<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
+    context: *mut c_void,
+    remaining: *mut usize,
+) -> sys::TC_X509_signature_result {
+    // The native call lends its remaining work and invokes one exclusive
+    // closure on the stack. It retains neither pointer after verification.
+    let context = unsafe { &mut *context.cast::<F>() };
+    let mut budget = SignatureBudget::new(unsafe { *remaining });
+    let result = context(&mut budget);
+    unsafe { *remaining = budget.remaining };
+    match result {
+        Ok(()) => sys::TC_result_TC_RESULT_OK,
+        Err(Error::Invalid) => sys::TC_result_TC_RESULT_INVALID,
+        Err(Error::Limit) => sys::TC_result_TC_RESULT_LIMIT,
+        Err(Error::Unsupported) => sys::TC_result_TC_RESULT_UNSUPPORTED,
+        Err(_) => sys::TC_result_TC_RESULT_ERROR,
+    }
+}
+
+#[cfg(any(
+    tc_capability = "x509-signature-certificate",
+    tc_capability = "x509-signature-message"
+))]
+fn message_provider<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
+    verifier: &mut F,
+) -> sys::TC_X509_signature_provider {
+    unsafe extern "C" fn verify<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
+        context: *mut c_void,
+        _: *const sys::TC_bytes,
+        _: usize,
+        _: *const sys::TC_DER_algorithm,
+        _: sys::TC_bytes,
+        _: *const sys::TC_X509_public_key,
+        work: *mut usize,
+    ) -> sys::TC_X509_signature_result {
+        unsafe { call_verifier::<F>(context, work) }
+    }
+
+    sys::TC_X509_signature_provider {
+        verify: Some(verify::<F>),
+        verify_digest: None,
+        context: (verifier as *mut F).cast(),
+    }
+}
+
+#[cfg(tc_capability = "x509-signature-digest")]
+fn digest_provider<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
+    verifier: &mut F,
+) -> sys::TC_X509_signature_provider {
+    unsafe extern "C" fn verify<F: FnMut(&mut SignatureBudget) -> Result<(), Error>>(
+        context: *mut c_void,
+        _: sys::TC_bytes,
+        _: *const sys::TC_signature_algorithm,
+        _: sys::TC_bytes,
+        _: *const sys::TC_X509_public_key,
+        work: *mut usize,
+    ) -> sys::TC_X509_signature_result {
+        unsafe { call_verifier::<F>(context, work) }
+    }
+
+    sys::TC_X509_signature_provider {
+        verify: None,
+        verify_digest: Some(verify::<F>),
+        context: (verifier as *mut F).cast(),
+    }
+}
+
+/// Ordered message segments and their DER signature metadata.
+#[cfg(any(
+    tc_capability = "x509-signature-certificate",
+    tc_capability = "x509-signature-message"
+))]
+pub struct SignedMessage<'a> {
+    pub parts: &'a [MessagePart<'a>],
+    pub algorithm: AlgorithmIdentifier<'a>,
+    pub signature: &'a [u8],
+}
+
+/// Verify a signature over the ordered concatenation of the message parts.
+///
+/// The closure checks algorithm and key compatibility and performs the
+/// cryptographic verification using its remaining work budget. Return an
+/// error for an invalid signature. The closure must avoid unwinding across
+/// the native call.
+#[cfg(tc_capability = "x509-signature-message")]
+pub fn verify_message(
+    message: &SignedMessage<'_>,
+    issuer: &PublicKey<'_>,
+    budget: &mut SignatureBudget,
+    mut verify: impl FnMut(
+        &SignedMessage<'_>,
+        &PublicKey<'_>,
+        &mut SignatureBudget,
+    ) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let mut call = |budget: &mut SignatureBudget| verify(message, issuer, budget);
+    let provider = message_provider(&mut call);
+    status(unsafe {
+        sys::TC_X509_signature_verify_message(
+            MessagePart::native_parts(message.parts),
+            message.parts.len(),
+            &message.algorithm.native(),
+            span(message.signature),
+            &issuer.native(),
+            &provider,
+            &mut budget.remaining,
+        )
+    })
+}
+
+#[cfg(all(
+    tc_capability = "x509-signature-certificate",
+    not(tc_capability = "x509-certificate-read")
+))]
+#[doc = r#"
+The certificate-only verifier parses its input internally. Standalone
+certificate parsing needs its own selector.
+
+```compile_fail
+use tiny_crypto_rust::x509::read_certificate;
+```
+"#]
+mod verification_only {}
+
+/// Parse a complete certificate and verify its original TBSCertificate.
+///
+/// The closure performs cryptographic verification. Apply issuer identity
+/// and trust, validity, and revocation checks before relying on the result.
+#[cfg(tc_capability = "x509-signature-certificate")]
+pub fn verify_certificate_der<'a, const DEPTH: usize, const EXTENSIONS: usize>(
+    der: &'a [u8],
+    limits: Limits,
+    workspace: &mut CertificateWorkspace<DEPTH, EXTENSIONS>,
+    issuer: &PublicKey<'_>,
+    budget: &mut SignatureBudget,
+    verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+) -> Result<Certificate<'a>, Error> {
+    let certificate = parse(der, limits, workspace)?;
+    verify_parsed_certificate(&certificate, issuer, budget, verify)?;
+    Ok(certificate)
+}
+
+/// Verify the original TBSCertificate under a supplied issuer key.
+///
+/// The closure performs cryptographic verification as for any other signed
+/// message. Validate issuer identity and trust, validity and revocation
+/// separately. The closure must avoid unwinding across the native call.
+#[cfg(all(
+    tc_capability = "x509-signature-certificate",
+    tc_capability = "x509-certificate-read"
+))]
+pub fn verify_certificate(
+    certificate: &Certificate<'_>,
+    issuer: &PublicKey<'_>,
+    budget: &mut SignatureBudget,
+    verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+) -> Result<(), Error> {
+    verify_parsed_certificate(certificate, issuer, budget, verify)
+}
+
+#[cfg(tc_capability = "x509-signature-certificate")]
+fn verify_parsed_certificate(
+    certificate: &Certificate<'_>,
+    issuer: &PublicKey<'_>,
+    budget: &mut SignatureBudget,
+    mut verify: impl FnMut(
+        &SignedMessage<'_>,
+        &PublicKey<'_>,
+        &mut SignatureBudget,
+    ) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let parts = [MessagePart::new(certificate.signed_bytes())];
+    let signed = SignedMessage {
+        parts: &parts,
+        algorithm: certificate.signature_algorithm(),
+        signature: certificate.signature(),
+    };
+    let mut call = |budget: &mut SignatureBudget| verify(&signed, issuer, budget);
+    let provider = message_provider(&mut call);
+    status(unsafe {
+        sys::TC_X509_signature_verify(
+            &certificate.native(),
+            &issuer.native(),
+            &provider,
+            &mut budget.remaining,
+        )
+    })
+}
+
+/// Algorithm parameters for a precomputed message digest.
+#[cfg(tc_capability = "x509-signature-digest")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DigestSignature {
+    Ecdsa {
+        hash: crate::DigestAlgorithm,
+    },
+    RsaPkcs1v15 {
+        hash: crate::DigestAlgorithm,
+    },
+    RsaPss {
+        hash: crate::DigestAlgorithm,
+        mgf_hash: crate::DigestAlgorithm,
+        salt_bytes: u32,
+    },
+}
+
+#[cfg(tc_capability = "x509-signature-digest")]
+impl DigestSignature {
+    fn native(self) -> sys::TC_signature_algorithm {
+        let (scheme, hash, mgf_hash, salt_length) = match self {
+            Self::Ecdsa { hash } => (sys::TC_signature_scheme_TC_SIGNATURE_ECDSA, hash, None, 0),
+            Self::RsaPkcs1v15 { hash } => {
+                (sys::TC_signature_scheme_TC_SIGNATURE_RSA_V15, hash, None, 0)
+            }
+            Self::RsaPss {
+                hash,
+                mgf_hash,
+                salt_bytes,
+            } => (
+                sys::TC_signature_scheme_TC_SIGNATURE_RSA_PSS,
+                hash,
+                Some(mgf_hash),
+                salt_bytes,
+            ),
+        };
+        sys::TC_signature_algorithm {
+            scheme,
+            hash: hash.native(),
+            mgf_hash: mgf_hash.map_or(
+                sys::TC_hash_algorithm_TC_HASH_UNKNOWN,
+                crate::DigestAlgorithm::native,
+            ),
+            salt_length,
+        }
+    }
+}
+
+/// Digest and signature for a resolved signature algorithm.
+#[cfg(tc_capability = "x509-signature-digest")]
+pub struct SignedDigest<'a> {
+    pub digest: &'a [u8],
+    pub algorithm: DigestSignature,
+    pub signature: &'a [u8],
+}
+
+/// Verify a signature over a precomputed digest of the declared length.
+///
+/// The closure checks key restrictions and performs cryptographic
+/// verification. The caller associates the digest with the signed bytes.
+/// The closure must avoid unwinding across the native call.
+#[cfg(tc_capability = "x509-signature-digest")]
+pub fn verify_digest(
+    digest: &SignedDigest<'_>,
+    issuer: &PublicKey<'_>,
+    budget: &mut SignatureBudget,
+    mut verify: impl FnMut(&SignedDigest<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let mut call = |budget: &mut SignatureBudget| verify(digest, issuer, budget);
+    let provider = digest_provider(&mut call);
+    status(unsafe {
+        sys::TC_X509_signature_verify_digest(
+            span(digest.digest),
+            &digest.algorithm.native(),
+            span(digest.signature),
+            &issuer.native(),
+            &provider,
+            &mut budget.remaining,
+        )
+    })
+}

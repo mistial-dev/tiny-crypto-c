@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#[cfg(any(tc_der_borrowed, tc_x509_public_key, tc_x509_certificate))]
 use crate::{borrowed_span, Error};
 use tiny_crypto_c_sys as ffi;
 
+#[cfg(any(tc_der_borrowed, tc_x509_public_key, tc_x509_certificate))]
 pub(crate) fn optional_span(input: &[u8], value: ffi::TC_bytes) -> Result<Option<&[u8]>, Error> {
     if value.data.is_null() && value.length == 0 {
         return Ok(None);
@@ -19,6 +21,21 @@ pub struct AlgorithmIdentifier<'input> {
 }
 
 impl<'input> AlgorithmIdentifier<'input> {
+    #[cfg(tc_x509_signature)]
+    pub(crate) fn native(self) -> ffi::TC_DER_algorithm {
+        ffi::TC_DER_algorithm {
+            oid: crate::span(self.oid),
+            parameters: self.parameters.map_or(
+                ffi::TC_bytes {
+                    data: core::ptr::null(),
+                    length: 0,
+                },
+                crate::span,
+            ),
+        }
+    }
+
+    #[cfg(any(tc_der_borrowed, tc_x509_public_key, tc_x509_certificate))]
     pub(crate) fn from_native(
         input: &'input [u8],
         algorithm: ffi::TC_DER_algorithm,

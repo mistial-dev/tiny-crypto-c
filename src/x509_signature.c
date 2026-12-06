@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "x509_signature_internal.h"
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509 || (TC_ENABLE_X509_SIGNATURE && TC_X509_SIGNATURE_OPERATIONS)
 #include "hash_info_internal.h"
 #include "internal.h"
 #include "pki_storage_internal.h"
@@ -65,6 +65,7 @@ static TC_X509_signature_result signature_prepare(const TC_bytes* data, size_t d
   return TC_X509_SIGNATURE_VALID;
 }
 
+#if TC_ENABLE_X509 || TC_X509_SIG_SELECTED(DIGEST)
 TC_X509_signature_result
 tc_x509_signature_verify_digest(TC_bytes digest, const TC_signature_algorithm* algorithm,
                                 TC_bytes signature, const TC_X509_public_key* issuer_key,
@@ -97,7 +98,9 @@ tc_x509_signature_verify_digest(TC_bytes digest, const TC_signature_algorithm* a
       provider->verify_digest(provider->context, digest, algorithm, signature, issuer_key, work);
   return signature_callback_result(result, available, work);
 }
+#endif
 
+#if TC_X509_SIG_SELECTED(DIGEST)
 TC_X509_signature_result
 TC_X509_signature_verify_digest(TC_bytes digest, const TC_signature_algorithm* algorithm,
                                 TC_bytes signature, const TC_X509_public_key* issuer_key,
@@ -105,7 +108,9 @@ TC_X509_signature_verify_digest(TC_bytes digest, const TC_signature_algorithm* a
 {
   return tc_x509_signature_verify_digest(digest, algorithm, signature, issuer_key, provider, work);
 }
+#endif
 
+#if TC_ENABLE_X509 || TC_X509_SIG_SELECTED(MESSAGE) || TC_X509_SIG_SELECTED(CERTIFICATE)
 TC_X509_signature_result tc_x509_signature_verify_message(
     const TC_bytes* message, size_t count, const TC_DER_algorithm* algorithm, TC_bytes signature,
     const TC_X509_public_key* issuer_key, const TC_X509_signature_provider* provider, size_t* work)
@@ -137,7 +142,9 @@ TC_X509_signature_result tc_x509_signature_verify_message(
       provider->verify(provider->context, message, count, algorithm, signature, issuer_key, work);
   return signature_callback_result(result, available, work);
 }
+#endif
 
+#if TC_X509_SIG_SELECTED(MESSAGE)
 TC_X509_signature_result TC_X509_signature_verify_message(
     const TC_bytes* message, size_t count, const TC_DER_algorithm* algorithm, TC_bytes signature,
     const TC_X509_public_key* issuer_key, const TC_X509_signature_provider* provider, size_t* work)
@@ -145,7 +152,9 @@ TC_X509_signature_result TC_X509_signature_verify_message(
   return tc_x509_signature_verify_message(message, count, algorithm, signature, issuer_key,
                                           provider, work);
 }
+#endif
 
+#if TC_ENABLE_X509 || TC_X509_SIG_SELECTED(CERTIFICATE)
 TC_X509_signature_result tc_x509_signature_verify(const TC_X509_certificate* certificate,
                                                   const TC_X509_public_key* issuer_key,
                                                   const TC_X509_signature_provider* provider,
@@ -163,7 +172,9 @@ TC_X509_signature_result tc_x509_signature_verify(const TC_X509_certificate* cer
   return tc_x509_signature_verify_message(&certificate->tbs, 1, &certificate->signature_algorithm,
                                           certificate->signature, issuer_key, provider, work);
 }
+#endif
 
+#if TC_X509_SIG_SELECTED(CERTIFICATE)
 TC_X509_signature_result TC_X509_signature_verify(const TC_X509_certificate* certificate,
                                                   const TC_X509_public_key* issuer_key,
                                                   const TC_X509_signature_provider* provider,
@@ -171,4 +182,5 @@ TC_X509_signature_result TC_X509_signature_verify(const TC_X509_certificate* cer
 {
   return tc_x509_signature_verify(certificate, issuer_key, provider, work);
 }
+#endif
 #endif

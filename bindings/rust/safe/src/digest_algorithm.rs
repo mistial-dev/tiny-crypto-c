@@ -25,7 +25,10 @@ impl DigestAlgorithm {
         }
     }
 
-    #[cfg(tc_capability = "der-rsa-key-signature-check")]
+    #[cfg(any(
+        tc_capability = "der-rsa-key-signature-check",
+        tc_capability = "x509-signature-digest"
+    ))]
     pub(crate) const fn native(self) -> ffi::TC_hash_algorithm {
         match self {
             Self::Sha1 => ffi::TC_hash_algorithm_TC_HASH_SHA1,

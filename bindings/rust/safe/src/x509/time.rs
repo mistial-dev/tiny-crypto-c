@@ -63,8 +63,8 @@ impl UtcTime {
         })
     }
 
-    #[cfg(tc_x509_time)]
-    fn native(self) -> sys::TC_X509_time {
+    #[cfg(any(tc_x509_time, tc_capability = "x509-signature-certificate"))]
+    pub(super) fn native(self) -> sys::TC_X509_time {
         sys::TC_X509_time {
             year: self.year.into(),
             month: self.month,

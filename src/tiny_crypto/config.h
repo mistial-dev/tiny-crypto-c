@@ -238,6 +238,13 @@
 #if TC_ENABLE_X509_CERTIFICATE && !TC_ENABLE_DER
 #error "X.509 certificate parsing requires DER"
 #endif
+#ifndef TC_X509_EXPOSE_CERTIFICATE_READ
+#define TC_X509_EXPOSE_CERTIFICATE_READ TC_ENABLE_X509_CERTIFICATE
+#endif
+#if (TC_X509_EXPOSE_CERTIFICATE_READ != 0 && TC_X509_EXPOSE_CERTIFICATE_READ != 1) ||              \
+    (TC_X509_EXPOSE_CERTIFICATE_READ && !TC_ENABLE_X509_CERTIFICATE)
+#error "Public X.509 certificate parsing requires the certificate reader"
+#endif
 #define TC_X509_NEEDS_CERTIFICATE (TC_ENABLE_X509 || TC_ENABLE_X509_CERTIFICATE)
 
 #ifndef TC_ENABLE_X509_PUBLIC_KEY
@@ -268,6 +275,25 @@
 #define TC_X509_KEY_NEEDED(type)                                                                   \
   (TC_X509_NEEDS_CERTIFICATE ||                                                                    \
    (TC_ENABLE_X509_PUBLIC_KEY && (TC_X509_PUBLIC_KEY_TYPES & TC_X509_KEY_TYPE_##type)))
+#ifndef TC_ENABLE_X509_SIGNATURE
+#define TC_ENABLE_X509_SIGNATURE TC_ENABLE_X509
+#endif
+#if TC_ENABLE_X509_SIGNATURE != 0 && TC_ENABLE_X509_SIGNATURE != 1
+#error "TC_ENABLE_X509_SIGNATURE must be 0 or 1"
+#endif
+#define TC_X509_SIG_OP_CERTIFICATE (1u << 0)
+#define TC_X509_SIG_OP_MESSAGE (1u << 1)
+#define TC_X509_SIG_OP_DIGEST (1u << 2)
+#define TC_X509_SIG_OP_ALL 7u
+#ifndef TC_X509_SIGNATURE_OPERATIONS
+#define TC_X509_SIGNATURE_OPERATIONS TC_X509_SIG_OP_ALL
+#endif
+#if TC_X509_SIGNATURE_OPERATIONS < 0 || TC_X509_SIGNATURE_OPERATIONS > TC_X509_SIG_OP_ALL
+#error "Invalid X.509 signature operation mask"
+#endif
+#define TC_X509_SIG_SELECTED(op)                                                                   \
+  (TC_ENABLE_X509_SIGNATURE && (TC_X509_SIGNATURE_OPERATIONS & TC_X509_SIG_OP_##op))
+
 #ifndef TC_ENABLE_X509_TIME
 #define TC_ENABLE_X509_TIME TC_ENABLE_X509
 #endif

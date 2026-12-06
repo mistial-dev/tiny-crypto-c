@@ -465,6 +465,18 @@ switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 cargo = false
 switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
+[capabilities.x509-signature-certificate]
+cargo = false
+switches = ["TC_ENABLE_X509_SIGNATURE", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-signature-message]
+cargo = false
+switches = ["TC_ENABLE_X509_SIGNATURE"]
+
+[capabilities.x509-signature-digest]
+cargo = false
+switches = ["TC_ENABLE_X509_SIGNATURE"]
+
 [capabilities.x509-time-check]
 cargo = false
 switches = ["TC_ENABLE_X509_TIME"]

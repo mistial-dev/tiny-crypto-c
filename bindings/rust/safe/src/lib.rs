@@ -209,7 +209,9 @@ pub mod block;
     tc_aes_siv_open,
     tc_hkdf_parts,
     tc_sskdf,
-    tc_lds_hash_check
+    tc_lds_hash_check,
+    tc_capability = "x509-signature-message",
+    tc_capability = "x509-signature-certificate"
 ))]
 mod byte_part;
 #[cfg(any(
@@ -228,15 +230,24 @@ pub mod der;
 #[cfg(any(
     tc_x509_public_key,
     tc_x509_certificate,
+    tc_x509_signature,
     tc_capability = "der-algorithm-identifier",
     tc_capability = "der-subject-public-key",
     tc_capability = "der-private-key-info",
     tc_capability = "der-rsa-key-read"
 ))]
 mod der_algorithm;
-#[cfg(any(tc_lds, tc_capability = "der-rsa-key-signature-check"))]
+#[cfg(any(
+    tc_lds,
+    tc_capability = "der-rsa-key-signature-check",
+    tc_capability = "x509-signature-digest"
+))]
 mod digest_algorithm;
-#[cfg(any(tc_lds, tc_capability = "der-rsa-key-signature-check"))]
+#[cfg(any(
+    tc_lds,
+    tc_capability = "der-rsa-key-signature-check",
+    tc_capability = "x509-signature-digest"
+))]
 pub use digest_algorithm::DigestAlgorithm;
 #[cfg(tc_des_cipher)]
 pub mod des;
@@ -256,7 +267,12 @@ pub mod piv;
 pub mod tlv;
 #[cfg(tc_twic_ccl)]
 pub mod twic_ccl;
-#[cfg(any(tc_x509_time, tc_x509_public_key, tc_x509_certificate))]
+#[cfg(any(
+    tc_x509_time,
+    tc_x509_public_key,
+    tc_x509_certificate,
+    tc_x509_signature
+))]
 pub mod x509;
 #[cfg(tc_has_entropy)]
 pub use execution::{Entropy, EntropyError};

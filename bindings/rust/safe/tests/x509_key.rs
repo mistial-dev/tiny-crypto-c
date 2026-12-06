@@ -2,7 +2,7 @@
 #![cfg(tc_x509_public_key)]
 
 use tiny_crypto_rust::{
-    x509::{read_public_key, PublicKeyKind},
+    x509::{read_public_key, NamedCurve, PublicKeyKind},
     Error,
 };
 
@@ -82,6 +82,7 @@ fn ec_dsa_and_opaque_key_choices_are_checked() {
         assert_eq!(
             key.kind,
             PublicKeyKind::Ec {
+                curve: Some(NamedCurve::P256),
                 curve_oid: &curve_oid
             }
         );

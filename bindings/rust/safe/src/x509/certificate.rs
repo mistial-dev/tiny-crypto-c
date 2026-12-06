@@ -35,31 +35,124 @@ impl<const DEPTH: usize, const EXTENSIONS: usize> Default
 /// Parsed X.509 certificate. Byte slices preserve the original encoding.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Certificate<'der> {
-    pub encoded: &'der [u8],
+    encoded: &'der [u8],
     /// The complete TBSCertificate DER, including the tag and length.
-    pub signed_bytes: &'der [u8],
+    signed_bytes: &'der [u8],
     /// DER two's-complement INTEGER contents, including a sign octet if present.
-    pub serial: &'der [u8],
-    pub serial_negative: bool,
-    pub issuer: &'der [u8],
-    pub subject: &'der [u8],
-    pub subject_public_key_info: &'der [u8],
+    serial: &'der [u8],
+    serial_negative: bool,
+    issuer: &'der [u8],
+    subject: &'der [u8],
+    subject_public_key_info: &'der [u8],
     /// The complete Extensions SEQUENCE when present.
-    pub extensions: Option<&'der [u8]>,
+    extensions: Option<&'der [u8]>,
     /// The signature BIT STRING's byte-aligned payload.
-    pub signature: &'der [u8],
-    pub signature_algorithm: AlgorithmIdentifier<'der>,
-    pub public_key: PublicKey<'der>,
-    pub not_before: UtcTime,
-    pub not_after: UtcTime,
-    pub version: u8,
+    signature: &'der [u8],
+    signature_algorithm: AlgorithmIdentifier<'der>,
+    public_key: PublicKey<'der>,
+    not_before: UtcTime,
+    not_after: UtcTime,
+    version: u8,
+}
+
+impl<'der> Certificate<'der> {
+    #[cfg(tc_capability = "x509-signature-certificate")]
+    pub(super) fn native(&self) -> sys::TC_X509_certificate {
+        sys::TC_X509_certificate {
+            encoded: span(self.encoded),
+            tbs: span(self.signed_bytes),
+            serial: span(self.serial),
+            issuer: span(self.issuer),
+            subject: span(self.subject),
+            spki: span(self.subject_public_key_info),
+            extensions: self.extensions.map_or(
+                sys::TC_bytes {
+                    data: core::ptr::null(),
+                    length: 0,
+                },
+                span,
+            ),
+            signature: span(self.signature),
+            signature_algorithm: self.signature_algorithm.native(),
+            public_key: self.public_key.native(),
+            not_before: self.not_before.native(),
+            not_after: self.not_after.native(),
+            version: self.version.into(),
+            serial_negative: self.serial_negative.into(),
+        }
+    }
+
+    pub const fn encoded(&self) -> &'der [u8] {
+        self.encoded
+    }
+
+    pub const fn signed_bytes(&self) -> &'der [u8] {
+        self.signed_bytes
+    }
+
+    pub const fn serial(&self) -> &'der [u8] {
+        self.serial
+    }
+
+    pub const fn serial_negative(&self) -> bool {
+        self.serial_negative
+    }
+
+    pub const fn issuer(&self) -> &'der [u8] {
+        self.issuer
+    }
+
+    pub const fn subject(&self) -> &'der [u8] {
+        self.subject
+    }
+
+    pub const fn subject_public_key_info(&self) -> &'der [u8] {
+        self.subject_public_key_info
+    }
+
+    pub const fn extensions(&self) -> Option<&'der [u8]> {
+        self.extensions
+    }
+
+    pub const fn signature(&self) -> &'der [u8] {
+        self.signature
+    }
+
+    pub const fn signature_algorithm(&self) -> AlgorithmIdentifier<'der> {
+        self.signature_algorithm
+    }
+
+    pub const fn public_key(&self) -> PublicKey<'der> {
+        self.public_key
+    }
+
+    pub const fn not_before(&self) -> UtcTime {
+        self.not_before
+    }
+
+    pub const fn not_after(&self) -> UtcTime {
+        self.not_after
+    }
+
+    pub const fn version(&self) -> u8 {
+        self.version
+    }
 }
 
 /// Parse one complete DER certificate under the supplied limits.
 ///
 /// Verify the signature, trust path, validity interval and applicable
 /// revocation policy before relying on a certificate.
+#[cfg(tc_capability = "x509-certificate-read")]
 pub fn read_certificate<'a, const DEPTH: usize, const EXTENSIONS: usize>(
+    der: &'a [u8],
+    limits: Limits,
+    workspace: &mut CertificateWorkspace<DEPTH, EXTENSIONS>,
+) -> Result<Certificate<'a>, Error> {
+    parse(der, limits, workspace)
+}
+
+pub(super) fn parse<'a, const DEPTH: usize, const EXTENSIONS: usize>(
     der: &'a [u8],
     limits: Limits,
     workspace: &mut CertificateWorkspace<DEPTH, EXTENSIONS>,
@@ -70,14 +163,22 @@ pub fn read_certificate<'a, const DEPTH: usize, const EXTENSIONS: usize>(
         extension_oids: workspace.extension_oids.as_mut_ptr().cast(),
         extension_capacity: EXTENSIONS,
     };
-    status(unsafe {
-        sys::TC_X509_read(
+    #[cfg(tc_capability = "x509-certificate-read")]
+    let read = sys::TC_X509_read;
+    #[cfg(not(tc_capability = "x509-certificate-read"))]
+    let read = sys::tc_x509_read;
+    let result = unsafe {
+        read(
             span(der),
             &limits.into(),
             &native_workspace,
             output.as_mut_ptr(),
         )
-    })?;
+    };
+    if result == sys::TC_result_TC_RESULT_MORE {
+        return Err(Error::Invalid);
+    }
+    status(result)?;
     let certificate = unsafe { output.assume_init() };
     Ok(Certificate {
         encoded: borrowed_span(der, certificate.encoded)?,

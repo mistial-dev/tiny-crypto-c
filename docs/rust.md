@@ -537,6 +537,17 @@ bytes, names, extensions, and public-key data. The workspace can be reused
 while that view is live. Verify the signature, validity, trust path, and
 applicable revocation policy before relying on the certificate.
 
+### X.509 signature providers
+
+Select `x509-signature-certificate` to verify the original TBSCertificate,
+`x509-signature-message` to verify ordered message parts, or
+`x509-signature-digest` to verify a precomputed digest. These operations
+accept a verifier closure that checks the key and algorithm and performs
+the cryptographic verification. Give the call a `SignatureBudget` for
+input processing and provider work. A certificate-only verifier can
+parse and verify DER in one call. To parse or inspect a certificate
+separately, add `x509-certificate-read`.
+
 ### X.509 calendar operations
 
 `x509::UtcTime::new` validates Gregorian UTC fields. Select

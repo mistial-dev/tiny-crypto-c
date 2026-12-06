@@ -783,7 +783,7 @@ TC_TLV_result tc_x509_read(TC_bytes encoded, const TC_TLV_limits* limits,
   return tc_x509_certificate_read(encoded, 0x30, limits, workspace, out);
 }
 
-#if TC_ENABLE_X509_CERTIFICATE
+#if TC_X509_EXPOSE_CERTIFICATE_READ
 TC_TLV_result TC_X509_read(TC_bytes encoded, const TC_TLV_limits* limits,
                            const TC_X509_workspace* workspace, TC_X509_certificate* out)
 {

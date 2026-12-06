@@ -26,4 +26,6 @@ select = [
     "x509-public-key-ec",
     "x509-public-key-ed25519",
     "x509-certificate-read",
+    "x509-signature-certificate",
+    "x509-signature-digest",
 ]

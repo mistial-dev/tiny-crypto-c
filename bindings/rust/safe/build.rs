@@ -155,8 +155,12 @@ fn main() {
         println!("cargo:rustc-check-cfg=cfg({condition})");
     }
     let selected = metadata("CAPABILITIES");
+    println!("cargo:rustc-check-cfg=cfg(tc_x509_certificate)");
     let capabilities = selected.split(',');
     let enabled = |name| capabilities.clone().any(|actual| actual == name);
+    if enabled("x509-certificate-read") || enabled("x509-signature-certificate") {
+        println!("cargo:rustc-cfg=tc_x509_certificate");
+    }
     let piv_application = [
         "piv-application",
         "twic-application",
@@ -199,7 +203,7 @@ fn main() {
         ("tc_twic_ccl", "twic-ccl-"),
         ("tc_x509_time", "x509-time-"),
         ("tc_x509_public_key", "x509-public-key-"),
-        ("tc_x509_certificate", "x509-certificate-"),
+        ("tc_x509_signature", "x509-signature-"),
         ("tc_twic_ccl_index", "twic-ccl-index-"),
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");

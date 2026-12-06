@@ -379,6 +379,10 @@ fn main() {
         .filter_map(|id| id.strip_prefix("lds-"))
         .map(|name| name.strip_prefix("hash-check-").unwrap_or(name))
         .partition(|name| name.starts_with("sha"));
+    let x509_signature_operations: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("x509-signature-"))
+        .collect();
     let x509_key_types: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-public-key-"))
@@ -676,6 +680,10 @@ fn main() {
         ("TINY_CRYPTO_PIV_COMMAND_OPERATIONS", &piv_commands),
         ("TINY_CRYPTO_X509_TIME_OPERATIONS", &x509_time_operations),
         ("TINY_CRYPTO_X509_PUBLIC_KEY_TYPES", &x509_key_types),
+        (
+            "TINY_CRYPTO_X509_SIGNATURE_OPERATIONS",
+            &x509_signature_operations,
+        ),
         ("TINY_CRYPTO_TWIC_CCL_OPERATIONS", &ccl_operations),
         ("TINY_CRYPTO_LDS_OPERATIONS", &lds_operations),
         ("TINY_CRYPTO_LDS_HASH_CHECK_ALGORITHMS", &lds_hashes),
@@ -695,6 +703,14 @@ fn main() {
             "none".to_owned()
         } else {
             credential_formats.join("+")
+        },
+    );
+    config.define(
+        "TINY_CRYPTO_X509_EXPOSE_CERTIFICATE_READ",
+        if selected.contains("x509-certificate-read") {
+            "ON"
+        } else {
+            "OFF"
         },
     );
     let target_flags = embedded_flags(&target);
@@ -731,6 +747,9 @@ enum tc_rust_piv_sizes { TC_RUST_PIV_EXTENDED_SCRATCH = TC_PIV_EXTENDED_SCRATCH_
 #endif
 #if TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS
 #include <x509_time_internal.h>
+#endif
+#if TC_X509_SIG_SELECTED(CERTIFICATE) && !TC_X509_EXPOSE_CERTIFICATE_READ
+#include <pki_internal.h>
 #endif
 #include <des_bindings_internal.h>
 #if TC_RSA_RAW_PUBLIC_MASK
@@ -814,6 +833,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_DER_.*|TC_KEY_rsa_private_(read|signature_check)|tc_pki_rsa_private_read")
         .allowlist_function("TC_LDS_(read|read_content|hash_find|hash_check)|tc_lds_read")
         .allowlist_function("TC_(AAMVA_(field|subfile)_find|FASCN_(read|write)|TWIC_(uuid_(read|write|match)|tpk_read|object_(encrypt|decrypt)))")
+        .allowlist_function("TC_X509_signature_verify(_message|_digest)?|tc_x509_read")
         .allowlist_type("TC_TLV_(frame|stream)")
         .opaque_type("TC_TLV_(stream|frame)")
         .allowlist_function("TC_APDU_(command_(size|encode)|response_read|status_classify|channel_(init|clear|restrict|exchanges_left)|transceive)")
@@ -875,6 +895,7 @@ enum tc_rust_rsa_oaep_words {
             "ccl_operations": ccl_operations,
             "x509_time_operations": x509_time_operations,
             "x509_key_types": x509_key_types,
+            "x509_signature_operations": x509_signature_operations,
             "native_layouts": layouts,
             "limits": limits,
         }),
@@ -1043,6 +1064,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_X509_time"
             | "TC_X509_certificate"
             | "TC_X509_workspace"
+            | "TC_X509_signature_provider"
             | "TC_X509_public_key"
             | "TC_LDS_security_object"
             | "TC_RSA_prepared_public_key"

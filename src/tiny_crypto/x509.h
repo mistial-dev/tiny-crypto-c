@@ -82,7 +82,7 @@ typedef struct {
   int serial_negative;
 } TC_X509_certificate;
 
-#if TC_ENABLE_X509_CERTIFICATE
+#if TC_X509_EXPOSE_CERTIFICATE_READ
 /* Parse one DER certificate (RFC 5280 section 4.1). Returned spans borrow
  * encoded. The reader checks the TBSCertificate schema, versions 1 to 3,
  * unique identifiers only in v2 and v3, extensions only in v3, matching
@@ -168,7 +168,7 @@ typedef struct {
   TC_bytes name;
   TC_X509_public_key public_key;
 } TC_X509_trust_anchor;
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509_SIGNATURE && TC_X509_SIGNATURE_OPERATIONS
 /* Signature verification through a provider. Results:
  *
  *   VALID        the provider verified the signature under the key.
@@ -200,10 +200,16 @@ typedef struct {
  * check algorithm and key compatibility and return VALID only after
  * cryptographic verification. Issuer identity, validity and trust are
  * separate checks. */
+#endif
+
+#if TC_X509_SIG_SELECTED(CERTIFICATE)
 TC_X509_signature_result TC_X509_signature_verify(const TC_X509_certificate* certificate,
                                                   const TC_X509_public_key* issuer_key,
                                                   const TC_X509_signature_provider* provider,
                                                   size_t* work);
+#endif
+
+#if TC_X509_SIG_SELECTED(MESSAGE)
 /* Verify the ordered concatenation of count borrowed message segments. Empty
  * segments are allowed, and count zero is an empty message. The provider
  * hashes each segment in order and checks algorithm and key compatibility.
@@ -214,7 +220,7 @@ TC_X509_signature_result TC_X509_signature_verify_message(
     const TC_X509_public_key* issuer_key, const TC_X509_signature_provider* provider, size_t* work);
 #endif
 
-#if TC_ENABLE_X509
+#if TC_X509_SIG_SELECTED(DIGEST)
 /* Verify a digest as supplied through provider->verify_digest. algorithm
  * describes the signature, including its digest hash and PSS MGF hash and
  * salt length. digest.length must equal the hash's digest length, otherwise
