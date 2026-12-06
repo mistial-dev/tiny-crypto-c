@@ -38,6 +38,10 @@ fn rsa_and_pss_are_separate_key_formats() {
         ),
     ] {
         let input = spki(&algorithm, &parameters, payload);
+        assert_eq!(
+            read_public_key(&input[..input.len() - 1]),
+            Err(Error::Invalid)
+        );
         let parsed = read_public_key(&input);
         if allowed {
             let parsed = parsed.unwrap();

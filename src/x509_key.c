@@ -212,7 +212,7 @@ static TC_TLV_result read_key(TC_bytes encoded, unsigned types, TC_X509_public_k
     return TC_TLV_ARGUMENT;
   result = tc_der_subject_public_key(encoded, &decoded);
   if (result != TC_TLV_OK)
-    return result;
+    return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
   memset(&key, 0, sizeof key);
   key.algorithm = decoded.algorithm;
   key.key = decoded.key;
