@@ -4,12 +4,33 @@
 //! Use the card's Security Object or a secure read when the application needs
 //! integrity. These readers expose decoded fields and perform structural checks.
 
-use crate::{borrowed_span, span, status, Error};
+#[cfg(any(
+    tc_capability = "piv-object-ccc",
+    tc_capability = "piv-object-key-history",
+    tc_capability = "piv-object-bit-group",
+    tc_capability = "piv-object-pairing-code"
+))]
+use crate::{borrowed_span, span};
+use crate::{status, Error};
+#[cfg(any(
+    tc_capability = "piv-object-ccc",
+    tc_capability = "piv-object-key-history",
+    tc_capability = "piv-object-bit-group",
+    tc_capability = "piv-object-pairing-code"
+))]
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as ffi;
 
+#[cfg(tc_piv_chuid)]
+mod chuid;
+#[cfg(tc_piv_chuid_signature)]
+pub use chuid::ChuidSignature;
+#[cfg(tc_piv_chuid)]
+pub use chuid::{Chuid, ChuidProfile};
+
 /// Framing for a card object carried in a `53` template.
 #[cfg(any(
+    tc_piv_chuid,
     tc_capability = "piv-object-ccc",
     tc_capability = "piv-object-key-history",
     tc_capability = "piv-object-pairing-code"

@@ -158,6 +158,7 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(tc_x509_certificate)");
     let capabilities = selected.split(',');
     let enabled = |name| capabilities.clone().any(|actual| actual == name);
+    let twic_crypto = |name| matches!(name, "twic-object-encrypt" | "twic-object-decrypt");
     if enabled("x509-certificate-read") || enabled("x509-signature-certificate") {
         println!("cargo:rustc-cfg=tc_x509_certificate");
     }
@@ -259,9 +260,16 @@ fn main() {
     let piv_verify = enabled("piv-verify-status") || enabled("piv-pin-verify");
     let piv_select = enabled("piv-select") || enabled("twic-select") || piv_data || piv_verify;
     let piv_link = enabled("piv-link-state") || piv_select;
-    let piv_objects = selected
-        .split(',')
-        .any(|name| name.starts_with("piv-object-"));
+    let piv_chuid = capabilities
+        .clone()
+        .any(|name| name.starts_with("piv-object-chuid") || name.starts_with("twic-object-chuid-"));
+    let piv_chuid_signature = enabled("piv-object-chuid")
+        || enabled("piv-object-chuid-legacy")
+        || enabled("twic-object-chuid-signed");
+    let piv_objects = piv_chuid
+        || capabilities
+            .clone()
+            .any(|name| name.starts_with("piv-object-"));
     for (condition, active) in [
         (
             "tc_piv",
@@ -274,6 +282,8 @@ fn main() {
         ("tc_piv_select", piv_select),
         ("tc_piv_link", piv_link),
         ("tc_piv_objects", piv_objects),
+        ("tc_piv_chuid", piv_chuid),
+        ("tc_piv_chuid_signature", piv_chuid_signature),
     ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
         if active {
@@ -291,7 +301,6 @@ fn main() {
         ("tc_fascn", "fascn-"),
         ("tc_twic_uuid", "twic-uuid-"),
         ("tc_twic_tpk", "twic-tpk-"),
-        ("tc_twic_crypto", "twic-object-"),
         ("tc_twic_ccl", "twic-ccl-"),
         ("tc_x509_time", "x509-time-"),
         ("tc_x509_public_key", "x509-public-key-"),
@@ -305,6 +314,10 @@ fn main() {
         {
             println!("cargo:rustc-cfg={condition}");
         }
+    }
+    println!("cargo:rustc-check-cfg=cfg(tc_twic_crypto)");
+    if capabilities.clone().any(twic_crypto) {
+        println!("cargo:rustc-cfg=tc_twic_crypto");
     }
     println!("cargo:rustc-check-cfg=cfg(tc_tlv)");
     if selected.split(',').any(|name| name.starts_with("tlv-")) {
@@ -458,7 +471,7 @@ fn main() {
         }
         if operations.any(|name| {
             !name.ends_with("-keygen")
-                && !name.starts_with("twic-object-")
+                && !twic_crypto(name)
                 && !name.starts_with("x509-time-")
                 && !matches!(
                     name,

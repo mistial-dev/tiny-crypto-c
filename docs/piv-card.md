@@ -173,6 +173,15 @@ and `TINY_CRYPTO_PIV_ENABLE_PAIRING_CODE`. Each needs `TINY_CRYPTO_ENABLE_TLV`.
 The Legacy and NEXGEN TWIC cards both expose the CCC through their PIV application.
 That application omits Key History, on-card comparison and the Pairing Code (TWIC Part 2 v5 section 4.2).
 
+Use `Chuid::read` with `piv-object-chuid` for SP 800-73-5 or
+`piv-object-chuid-legacy` for SP 800-73-4, including the PIV application on
+TWIC cards. The TWIC application has separate `twic-object-chuid-signed` and
+`twic-object-chuid-unsigned` selectors.
+The reader supplies the original encoded segments for CMS verification. It
+also preserves a legacy Authentication Key Map when the object includes one.
+In CMake, enable `TINY_CRYPTO_ENABLE_PIV_CHUID` with the
+`TINY_CRYPTO_PIV_CHUID_ENABLE_*` profile switches you need.
+
 ```c
 #include <tiny_crypto/piv_card_objects.h>
 #include <tiny_crypto/piv_certificate.h>

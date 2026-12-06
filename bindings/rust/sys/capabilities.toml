@@ -413,6 +413,22 @@ switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_BIT_GROUP"]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_PAIRING_CODE"]
 
+[capabilities.piv-object-chuid]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_PIV_CHUID", "TC_PIV_CHUID_ENABLE_PIV"]
+
+[capabilities.piv-object-chuid-legacy]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_PIV_CHUID", "TC_PIV_CHUID_ENABLE_PIV_LEGACY"]
+
+[capabilities.twic-object-chuid-signed]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_PIV_CHUID", "TC_PIV_CHUID_ENABLE_TWIC_SIGNED"]
+
+[capabilities.twic-object-chuid-unsigned]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_ENABLE_PIV_CHUID", "TC_PIV_CHUID_ENABLE_TWIC_UNSIGNED"]
+
 [capabilities.twic-ccl-row]
 cargo = false
 switches = ["TC_ENABLE_TWIC_CCL"]

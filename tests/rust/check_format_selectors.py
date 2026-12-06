@@ -60,6 +60,10 @@ PIV = {
     "piv-object-key-history": {"TC_PIV_key_history_read"},
     "piv-object-bit-group": {"TC_PIV_bit_group_read"},
     "piv-object-pairing-code": {"TC_PIV_pairing_code_read"},
+    "piv-object-chuid": {"TC_PIV_CHUID_read"},
+    "piv-object-chuid-legacy": {"TC_PIV_CHUID_read"},
+    "twic-object-chuid-signed": {"TC_PIV_CHUID_read"},
+    "twic-object-chuid-unsigned": {"TC_PIV_CHUID_read"},
 }
 
 CCL = {
@@ -181,7 +185,8 @@ def main():
                 continue
             print(selector, flush=True)
             profile.write_text(f'schema = 1\nselect = ["{selector}"]\n')
-            test_args = ["--", "--include-ignored"] if selector.startswith("piv-object-") else []
+            card_object = family == "piv" and "-object-" in selector
+            test_args = ["--", "--include-ignored"] if card_object else []
             subprocess.run(
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", family, *test_args],
                 cwd=ROOT, env={
@@ -206,7 +211,7 @@ def main():
                     unrelated.add("tc_unicode_prepare")
                 if unrelated & symbols:
                     raise SystemExit(f"{selector}: archive contains {unrelated & symbols}")
-            if selector.startswith("piv-object-"):
+            if card_object:
                 providers = {"tc_piv_container_contents", "tc_credential_hex_digit"}
                 required = set()
                 if selector != "piv-object-bit-group":
@@ -242,7 +247,7 @@ def main():
                     "twic-ccl-snapshot": {"tc_snapshot_prepare"},
                 }
                 assert_symbols(selector, symbols & engine, required.get(selector, set()))
-            if selector.startswith("twic-object-"):
+            if selector in {"twic-object-encrypt", "twic-object-decrypt"}:
                 block = "inverse" if selector.endswith("decrypt") else "cipher"
                 rounds = {name for name in symbols if name in {"tc_aes_cipher_rounds", "tc_aes_inverse_rounds"}}
                 assert_symbols(selector, rounds, {f"tc_aes_{block}_rounds"})
