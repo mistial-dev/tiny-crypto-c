@@ -74,9 +74,13 @@ static TC_X509_signature_result verify_rsa(const digest_check* check)
   TC_RSA_result result;
   TC_work_budget budget = {check->max_work > UINT32_MAX ? UINT32_MAX : (uint32_t)check->max_work};
   if (algorithm->scheme == TC_SIGNATURE_RSA_V15) {
+#if TC_RSA_VERIFY_V15_MASK
     const TC_RSA_v15_options options = {algorithm->hash};
     result = TC_RSA_verify_v15_digest(&public_key, &options, check->digest, check->signature,
                                       check->rsa, &budget);
+#else
+    return TC_X509_SIGNATURE_UNSUPPORTED;
+#endif
   } else {
     const TC_RSA_pss_options options = {algorithm->hash, algorithm->mgf_hash,
                                         algorithm->salt_length};

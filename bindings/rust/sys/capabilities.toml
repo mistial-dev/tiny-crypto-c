@@ -1092,3 +1092,163 @@ rsa_use = { width = 4096, operation = "ENCODE_V15_SHA384" }
 [capabilities.rsa4096-pkcs1v15-encode-sha512]
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
 rsa_use = { width = 4096, operation = "ENCODE_V15_SHA512" }
+
+[capabilities.rsa1024-pkcs1v15-verify-sha1]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "VERIFY_V15_SHA1" }
+
+[capabilities.rsa1024-pkcs1v15-verify-prepared-sha1]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "VERIFY_V15_PREPARED_SHA1" }
+
+[capabilities.rsa1024-pkcs1v15-verify-sha224]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "VERIFY_V15_SHA224" }
+
+[capabilities.rsa1024-pkcs1v15-verify-prepared-sha224]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "VERIFY_V15_PREPARED_SHA224" }
+
+[capabilities.rsa1024-pkcs1v15-verify-sha256]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "VERIFY_V15_SHA256" }
+
+[capabilities.rsa1024-pkcs1v15-verify-prepared-sha256]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "VERIFY_V15_PREPARED_SHA256" }
+
+[capabilities.rsa1024-pkcs1v15-verify-sha384]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "VERIFY_V15_SHA384" }
+
+[capabilities.rsa1024-pkcs1v15-verify-prepared-sha384]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "VERIFY_V15_PREPARED_SHA384" }
+
+[capabilities.rsa1024-pkcs1v15-verify-sha512]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "VERIFY_V15_SHA512" }
+
+[capabilities.rsa1024-pkcs1v15-verify-prepared-sha512]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
+rsa_use = { width = 1024, operation = "VERIFY_V15_PREPARED_SHA512" }
+
+[capabilities.rsa2048-pkcs1v15-verify-sha1]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "VERIFY_V15_SHA1" }
+
+[capabilities.rsa2048-pkcs1v15-verify-prepared-sha1]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "VERIFY_V15_PREPARED_SHA1" }
+
+[capabilities.rsa2048-pkcs1v15-verify-sha224]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "VERIFY_V15_SHA224" }
+
+[capabilities.rsa2048-pkcs1v15-verify-prepared-sha224]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "VERIFY_V15_PREPARED_SHA224" }
+
+[capabilities.rsa2048-pkcs1v15-verify-sha256]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "VERIFY_V15_SHA256" }
+
+[capabilities.rsa2048-pkcs1v15-verify-prepared-sha256]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "VERIFY_V15_PREPARED_SHA256" }
+
+[capabilities.rsa2048-pkcs1v15-verify-sha384]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "VERIFY_V15_SHA384" }
+
+[capabilities.rsa2048-pkcs1v15-verify-prepared-sha384]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "VERIFY_V15_PREPARED_SHA384" }
+
+[capabilities.rsa2048-pkcs1v15-verify-sha512]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "VERIFY_V15_SHA512" }
+
+[capabilities.rsa2048-pkcs1v15-verify-prepared-sha512]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 2048, operation = "VERIFY_V15_PREPARED_SHA512" }
+
+[capabilities.rsa3072-pkcs1v15-verify-sha1]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "VERIFY_V15_SHA1" }
+
+[capabilities.rsa3072-pkcs1v15-verify-prepared-sha1]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "VERIFY_V15_PREPARED_SHA1" }
+
+[capabilities.rsa3072-pkcs1v15-verify-sha224]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "VERIFY_V15_SHA224" }
+
+[capabilities.rsa3072-pkcs1v15-verify-prepared-sha224]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "VERIFY_V15_PREPARED_SHA224" }
+
+[capabilities.rsa3072-pkcs1v15-verify-sha256]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "VERIFY_V15_SHA256" }
+
+[capabilities.rsa3072-pkcs1v15-verify-prepared-sha256]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "VERIFY_V15_PREPARED_SHA256" }
+
+[capabilities.rsa3072-pkcs1v15-verify-sha384]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "VERIFY_V15_SHA384" }
+
+[capabilities.rsa3072-pkcs1v15-verify-prepared-sha384]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "VERIFY_V15_PREPARED_SHA384" }
+
+[capabilities.rsa3072-pkcs1v15-verify-sha512]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "VERIFY_V15_SHA512" }
+
+[capabilities.rsa3072-pkcs1v15-verify-prepared-sha512]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_3072"]
+rsa_use = { width = 3072, operation = "VERIFY_V15_PREPARED_SHA512" }
+
+[capabilities.rsa4096-pkcs1v15-verify-sha1]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "VERIFY_V15_SHA1" }
+
+[capabilities.rsa4096-pkcs1v15-verify-prepared-sha1]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "VERIFY_V15_PREPARED_SHA1" }
+
+[capabilities.rsa4096-pkcs1v15-verify-sha224]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "VERIFY_V15_SHA224" }
+
+[capabilities.rsa4096-pkcs1v15-verify-prepared-sha224]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "VERIFY_V15_PREPARED_SHA224" }
+
+[capabilities.rsa4096-pkcs1v15-verify-sha256]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "VERIFY_V15_SHA256" }
+
+[capabilities.rsa4096-pkcs1v15-verify-prepared-sha256]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "VERIFY_V15_PREPARED_SHA256" }
+
+[capabilities.rsa4096-pkcs1v15-verify-sha384]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "VERIFY_V15_SHA384" }
+
+[capabilities.rsa4096-pkcs1v15-verify-prepared-sha384]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "VERIFY_V15_PREPARED_SHA384" }
+
+[capabilities.rsa4096-pkcs1v15-verify-sha512]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "VERIFY_V15_SHA512" }
+
+[capabilities.rsa4096-pkcs1v15-verify-prepared-sha512]
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
+rsa_use = { width = 4096, operation = "VERIFY_V15_PREPARED_SHA512" }

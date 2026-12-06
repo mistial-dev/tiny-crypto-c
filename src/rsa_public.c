@@ -10,7 +10,7 @@
  * (UNSUPPORTED or INVALID), the received signature or input length (INVALID),
  * then workspace, output capacity and work (LIMIT). */
 #include <tiny_crypto/rsa.h>
-#if TC_ENABLE_RSA && (TC_RSA_ENABLE_USE || TC_RSA_RAW_PUBLIC_MASK)
+#if TC_RSA_PUBLIC_EXP_MASK
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #if TC_RSA_ENABLE_USE
 #include "rsa_padding_internal.h"
@@ -98,7 +98,7 @@ TC_RSA_result TC_RSA_raw_public(const TC_RSA_public_key* key, TC_bytes input, TC
 
 #endif
 
-#if TC_RSA_ENABLE_USE
+#if TC_RSA_PREPARE_PUBLIC_MASK
 enum { TC_RSA_PUBLIC_SETUP_MARKER = 0x52533250u };
 
 TC_RSA_result TC_RSA_prepare_public_key(TC_RSA_prepared_public_key* setup,
@@ -119,6 +119,8 @@ TC_RSA_result TC_RSA_prepare_public_key(TC_RSA_prepared_public_key* setup,
   if (status != TC_RSA_OK)
     return status;
   const size_t length = key->modulus.length;
+  if (!(TC_RSA_PREPARE_PUBLIC_MASK & tc_rsa_modulus_mask(length)))
+    return TC_RSA_UNSUPPORTED;
   const size_t n = length / sizeof(TC_RSA_word);
   const uint32_t cost = UINT32_C(16) * (uint32_t)length + 1u;
   if (cache->capacity < n || workspace->capacity < 2 * n || work->remaining < cost)
@@ -157,6 +159,9 @@ uint32_t TC_RSA_prepared_public_work(const TC_RSA_prepared_public_key* setup)
   return tc_rsa_public_cost(setup->key.modulus.length, setup->key.exponent.length, 1);
 }
 
+#endif
+
+#if TC_RSA_VERIFY_MASK
 /* Arguments shared by the four verifiers. setup is NULL for one-shot calls. */
 typedef struct {
   const TC_RSA_prepared_public_key* setup;
@@ -204,6 +209,7 @@ static const tc_mp_word* tc_rsa_verify_r2(const tc_rsa_verify_call* call)
   return call->setup ? call->setup->r2.words : NULL;
 }
 
+#if TC_RSA_VERIFY_V15_MASK || TC_RSA_VERIFY_V15_PREPARED_MASK
 /* RFC 8017 section 8.2.2: RSAVP1, then EMSA-PKCS1-v1_5 encoding and an exact
  * comparison of the whole representative. */
 static TC_RSA_result tc_rsa_verify_v15(const tc_rsa_verify_call* call)
@@ -214,6 +220,9 @@ static TC_RSA_result tc_rsa_verify_v15(const tc_rsa_verify_call* call)
     return result;
   const TC_RSA_public_key* key = call->key;
   const size_t length = key->modulus.length;
+  const tc_rsa_v15_widths widths = tc_rsa_v15_selection(call->hash);
+  if (!((call->setup ? widths.prepared : widths.verify) & tc_rsa_modulus_mask(length)))
+    return TC_RSA_UNSUPPORTED;
   if (!tc_hash_info_get(call->hash, &info))
     return TC_RSA_UNSUPPORTED;
   if (!tc_rsa_v15_size(length, info.digest_info.length, info.digest_length))
@@ -241,6 +250,9 @@ static TC_RSA_result tc_rsa_verify_v15(const tc_rsa_verify_call* call)
   return checked == TC_OK ? TC_RSA_OK : TC_RSA_INVALID;
 }
 
+#endif
+
+#if TC_RSA_ENABLE_USE
 /* RFC 8017 section 8.1.2: RSAVP1, then EMSA-PSS verification with the
  * caller's salt length. */
 static TC_RSA_result tc_rsa_verify_pss(const tc_rsa_verify_call* call,
@@ -281,6 +293,9 @@ static TC_RSA_result tc_rsa_verify_pss(const tc_rsa_verify_call* call,
   return result;
 }
 
+#endif
+
+#if TC_RSA_VERIFY_V15_MASK
 TC_RSA_result TC_RSA_verify_v15_digest(const TC_RSA_public_key* key,
                                        const TC_RSA_v15_options* options, TC_bytes digest,
                                        TC_bytes signature, const TC_RSA_workspace* workspace,
@@ -294,6 +309,9 @@ TC_RSA_result TC_RSA_verify_v15_digest(const TC_RSA_public_key* key,
   return tc_rsa_verify_v15(&call);
 }
 
+#endif
+
+#if TC_RSA_VERIFY_V15_PREPARED_MASK
 TC_RSA_result TC_RSA_verify_v15_prepared(const TC_RSA_prepared_public_key* setup,
                                          const TC_RSA_v15_options* options, TC_bytes digest,
                                          TC_bytes signature, const TC_RSA_workspace* workspace,
@@ -308,6 +326,9 @@ TC_RSA_result TC_RSA_verify_v15_prepared(const TC_RSA_prepared_public_key* setup
   return tc_rsa_verify_v15(&call);
 }
 
+#endif
+
+#if TC_RSA_ENABLE_USE
 TC_RSA_result TC_RSA_verify_pss_digest(const TC_RSA_public_key* key,
                                        const TC_RSA_pss_options* options, TC_bytes digest,
                                        TC_bytes signature, const TC_RSA_workspace* workspace,
@@ -334,5 +355,6 @@ TC_RSA_result TC_RSA_verify_pss_prepared(const TC_RSA_prepared_public_key* setup
       workspace,     work};
   return tc_rsa_verify_pss(&call, options);
 }
+#endif
 #endif
 #endif

@@ -40,12 +40,64 @@ fn encode_digest(digest: &[u8; 32]) -> Result<[u8; 256], tiny_crypto_rust::Error
 ```
 "#
 )]
+#![cfg_attr(
+    tc_capability = "rsa2048-pkcs1v15-verify-prepared-sha256",
+    doc = r#"
+```no_run
+use tiny_crypto_rust::{rsa::{rsa2048::{pkcs1v15::Sha256, PreparedPublicKey, PublicKey}, WorkBudget}, Error};
+
+fn verify(
+    modulus: &[u8; 256],
+    exponent: &[u8],
+    digest: &[u8; 32],
+    signature: &[u8; 256],
+) -> Result<(), Error> {
+    let key = PublicKey::from_components(modulus, exponent)?;
+    let mut cache = [0; PreparedPublicKey::cache_words()];
+    let mut scratch = [0; Sha256::verify_workspace_words()];
+    let mut budget = WorkBudget::new(PreparedPublicKey::prepare_work());
+    let prepared = PreparedPublicKey::prepare(&key, &mut cache, &mut scratch, &mut budget)?;
+    let mut budget = WorkBudget::new(Sha256::verify_prepared_work(&prepared));
+    Sha256::verify_prepared(&prepared, digest, signature, &mut scratch, &mut budget)
+}
+```
+
+```compile_fail,E0506
+use tiny_crypto_rust::rsa::{rsa2048::{PreparedPublicKey, PublicKey}, WorkBudget};
+
+fn overwrite(key: &PublicKey<'_>) {
+    let mut cache = [0; PreparedPublicKey::cache_words()];
+    let mut scratch = [0; PreparedPublicKey::prepare_workspace_words()];
+    let mut budget = WorkBudget::new(PreparedPublicKey::prepare_work());
+    let prepared = PreparedPublicKey::prepare(key, &mut cache, &mut scratch, &mut budget).unwrap();
+    cache[0] = 0;
+    drop(prepared);
+}
+```
+"#
+)]
+#![cfg_attr(
+    all(
+        tc_capability = "rsa2048-pkcs1v15-verify-sha256",
+        tc_capability = "rsa4096-raw-public",
+        not(tc_capability = "rsa2048-raw-public")
+    ),
+    doc = r#"
+```compile_fail,E0599
+use tiny_crypto_rust::rsa::rsa2048::PublicKey;
+
+let _ = PublicKey::raw_workspace_words();
+```
+"#
+)]
 
 use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_rsa_keygen)]
 mod keygen;
-#[cfg(tc_rsa_raw_public)]
+#[cfg(tc_rsa_prepare_v15)]
+mod prepared;
+#[cfg(any(tc_rsa_raw_public, tc_rsa_verify_v15))]
 mod public_key;
 
 pub use crate::execution::WorkBudget;
@@ -60,7 +112,7 @@ use crate::Error;
 /// Limb type for the selected native RSA arithmetic.
 pub type WorkspaceWord = sys::TC_RSA_word;
 
-#[cfg(any(tc_rsa_keygen, tc_rsa_raw_public))]
+#[cfg(any(tc_rsa_keygen, tc_rsa_raw_public, tc_rsa_verify_v15))]
 fn workspace(words: &mut [WorkspaceWord]) -> sys::TC_RSA_workspace {
     sys::TC_RSA_workspace {
         words: words.as_mut_ptr(),
@@ -68,33 +120,136 @@ fn workspace(words: &mut [WorkspaceWord]) -> sys::TC_RSA_workspace {
     }
 }
 
-#[cfg(tc_rsa_encode_v15)]
-macro_rules! pkcs1v15_encoder {
-    ($feature:literal, $name:ident, $hash:ident, $digest_bytes:literal, $modulus:literal) => {
-        #[doc = concat!("PKCS #1 v1.5 encoding for ", stringify!($name), ".")]
-        #[cfg(tc_capability = $feature)]
+#[cfg(tc_rsa_raw_public)]
+macro_rules! raw_public {
+    ($modulus:literal, $words:path) => {
+        impl super::public_key::PublicKey<'_, $modulus> {
+            /// Scratch limbs needed for [Self::apply_raw].
+            pub const fn raw_workspace_words() -> usize {
+                $words as usize
+            }
+
+            /// Work units charged by one raw public operation.
+            pub fn raw_work(&self) -> u32 {
+                self.public_work()
+            }
+
+            /// Apply the RSA public exponent to one modulus-width big-endian integer.
+            /// The integer must be less than the modulus. The caller is responsible
+            /// for encoding or checking the result according to the protocol.
+            pub fn apply_raw(
+                &self,
+                representative: &[u8; $modulus],
+                output: &mut [u8; $modulus],
+                scratch: &mut [WorkspaceWord],
+                work: &mut WorkBudget,
+            ) -> Result<(), crate::Error> {
+                crate::status(unsafe {
+                    sys::TC_RSA_raw_public(
+                        &self.native(),
+                        crate::span(representative),
+                        crate::buffer(output),
+                        &workspace(scratch),
+                        &mut work.0,
+                    )
+                })
+            }
+        }
+    };
+}
+
+#[cfg(any(tc_rsa_encode_v15, tc_rsa_verify_v15))]
+macro_rules! pkcs1v15_digest {
+    ($encode:literal, $verify:literal, $prepared:literal, $name:ident, $hash:ident,
+     $digest_bytes:literal, $modulus:literal, $verify_words:path) => {
+        #[doc = concat!("PKCS #1 v1.5 with ", stringify!($name), ".")]
+        #[cfg(any(tc_capability = $encode, tc_capability = $verify, tc_capability = $prepared))]
         pub struct $name;
 
-        #[cfg(tc_capability = $feature)]
+        #[cfg(any(tc_capability = $encode, tc_capability = $verify, tc_capability = $prepared))]
         impl $name {
+            fn options() -> sys::TC_RSA_v15_options {
+                sys::TC_RSA_v15_options { hash: sys::$hash }
+            }
+
             /// Work units for encoding one representative.
+            #[cfg(tc_capability = $encode)]
             pub fn encode_work() -> u32 {
-                let options = sys::TC_RSA_v15_options { hash: sys::$hash };
-                unsafe { sys::TC_RSA_encode_v15_work(&options, $modulus) }
+                unsafe { sys::TC_RSA_encode_v15_work(&Self::options(), $modulus) }
             }
 
             /// Encode a precomputed digest into a modulus-width representative.
+            #[cfg(tc_capability = $encode)]
             pub fn encode(
                 digest: &[u8; $digest_bytes],
                 output: &mut [u8; $modulus],
                 work: &mut WorkBudget,
             ) -> Result<(), Error> {
-                let options = sys::TC_RSA_v15_options { hash: sys::$hash };
                 crate::status(unsafe {
                     sys::TC_RSA_encode_v15_digest(
-                        &options,
+                        &Self::options(),
                         crate::span(digest),
                         crate::buffer(output),
+                        &mut work.0,
+                    )
+                })
+            }
+
+            /// Scratch limbs required for verification.
+            #[cfg(any(tc_capability = $verify, tc_capability = $prepared))]
+            pub const fn verify_workspace_words() -> usize {
+                $verify_words as usize
+            }
+
+            /// Work budget for verification using an unprepared key.
+            #[cfg(tc_capability = $verify)]
+            pub fn verify_work(key: &super::PublicKey<'_>) -> u32 {
+                key.public_work() + $modulus
+            }
+
+            /// Verify a signature over a precomputed digest.
+            #[cfg(tc_capability = $verify)]
+            pub fn verify(
+                key: &super::PublicKey<'_>,
+                digest: &[u8; $digest_bytes],
+                signature: &[u8; $modulus],
+                scratch: &mut [crate::rsa::WorkspaceWord],
+                work: &mut WorkBudget,
+            ) -> Result<(), Error> {
+                crate::status(unsafe {
+                    sys::TC_RSA_verify_v15_digest(
+                        &key.native(),
+                        &Self::options(),
+                        crate::span(digest),
+                        crate::span(signature),
+                        &crate::rsa::workspace(scratch),
+                        &mut work.0,
+                    )
+                })
+            }
+
+            /// Work budget for verification using a prepared key.
+            #[cfg(tc_capability = $prepared)]
+            pub fn verify_prepared_work(key: &super::PreparedPublicKey<'_>) -> u32 {
+                key.public_work() + $modulus
+            }
+
+            /// Verify a signature over a precomputed digest using the cached public key.
+            #[cfg(tc_capability = $prepared)]
+            pub fn verify_prepared(
+                key: &super::PreparedPublicKey<'_>,
+                digest: &[u8; $digest_bytes],
+                signature: &[u8; $modulus],
+                scratch: &mut [crate::rsa::WorkspaceWord],
+                work: &mut WorkBudget,
+            ) -> Result<(), Error> {
+                crate::status(unsafe {
+                    sys::TC_RSA_verify_v15_prepared(
+                        key.native(),
+                        &Self::options(),
+                        crate::span(digest),
+                        crate::span(signature),
+                        &crate::rsa::workspace(scratch),
                         &mut work.0,
                     )
                 })
@@ -105,23 +260,36 @@ macro_rules! pkcs1v15_encoder {
 
 macro_rules! modulus {
     ($keygen:literal, $raw_public:literal, $module:ident, $bits:literal, $modulus:literal, $prime:literal,
-      $(($v15:literal, $digest:ident, $hash:ident, $size:literal)),+) => {
-        #[cfg(any(tc_capability = $keygen, tc_capability = $raw_public, $(tc_capability = $v15),+))]
+      $raw_words:ident, $verify_words:ident,
+      $(($v15:literal, $verify:literal, $prepared:literal, $digest:ident, $hash:ident, $size:literal)),+) => {
+        #[cfg(any(tc_capability = $keygen, tc_capability = $raw_public, $(tc_capability = $v15, tc_capability = $verify, tc_capability = $prepared),+))]
         pub mod $module {
             #[cfg(tc_capability = $keygen)]
             use super::*;
 
+            #[cfg(all(tc_capability = $raw_public, not(tc_capability = $keygen)))]
+            use super::{workspace, WorkBudget, WorkspaceWord};
+            #[cfg(all(tc_capability = $raw_public, not(tc_capability = $keygen)))]
+            use tiny_crypto_c_sys as sys;
+
             /// Borrowed public key with a selected modulus width.
-            #[cfg(tc_capability = $raw_public)]
+            #[cfg(any(tc_capability = $raw_public, $(tc_capability = $verify, tc_capability = $prepared),+))]
             pub type PublicKey<'a> = super::public_key::PublicKey<'a, $modulus>;
 
-            /// PKCS #1 v1.5 encoding for prehashed hardware-signing workflows.
-            #[cfg(any($(tc_capability = $v15),+))]
+            /// Cache for repeated verification using a borrowed public key.
+            #[cfg(any($(tc_capability = $prepared),+))]
+            pub type PreparedPublicKey<'a> = super::prepared::PreparedPublicKey<'a, $modulus>;
+
+            #[cfg(tc_capability = $raw_public)]
+            raw_public!($modulus, tiny_crypto_c_sys::$raw_words);
+
+            /// PKCS #1 v1.5 operations over precomputed digests.
+            #[cfg(any($(tc_capability = $v15, tc_capability = $verify, tc_capability = $prepared),+))]
             pub mod pkcs1v15 {
                 use crate::{rsa::WorkBudget, Error};
                 use tiny_crypto_c_sys as sys;
 
-                $(pkcs1v15_encoder!($v15, $digest, $hash, $size, $modulus);)+
+                $(pkcs1v15_digest!($v15, $verify, $prepared, $digest, $hash, $size, $modulus, sys::$verify_words);)+
             }
 
             #[cfg(tc_capability = $keygen)]
@@ -165,32 +333,44 @@ modulus!(
     1024,
     128,
     64,
+    tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_1024_WORDS,
+    tc_rust_rsa_verify_words_TC_RSA_VERIFY_1024_WORDS,
     (
         "rsa1024-pkcs1v15-encode-sha1",
+        "rsa1024-pkcs1v15-verify-sha1",
+        "rsa1024-pkcs1v15-verify-prepared-sha1",
         Sha1,
         TC_hash_algorithm_TC_HASH_SHA1,
         20
     ),
     (
         "rsa1024-pkcs1v15-encode-sha224",
+        "rsa1024-pkcs1v15-verify-sha224",
+        "rsa1024-pkcs1v15-verify-prepared-sha224",
         Sha224,
         TC_hash_algorithm_TC_HASH_SHA224,
         28
     ),
     (
         "rsa1024-pkcs1v15-encode-sha256",
+        "rsa1024-pkcs1v15-verify-sha256",
+        "rsa1024-pkcs1v15-verify-prepared-sha256",
         Sha256,
         TC_hash_algorithm_TC_HASH_SHA256,
         32
     ),
     (
         "rsa1024-pkcs1v15-encode-sha384",
+        "rsa1024-pkcs1v15-verify-sha384",
+        "rsa1024-pkcs1v15-verify-prepared-sha384",
         Sha384,
         TC_hash_algorithm_TC_HASH_SHA384,
         48
     ),
     (
         "rsa1024-pkcs1v15-encode-sha512",
+        "rsa1024-pkcs1v15-verify-sha512",
+        "rsa1024-pkcs1v15-verify-prepared-sha512",
         Sha512,
         TC_hash_algorithm_TC_HASH_SHA512,
         64
@@ -204,32 +384,44 @@ modulus!(
     2048,
     256,
     128,
+    tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_2048_WORDS,
+    tc_rust_rsa_verify_words_TC_RSA_VERIFY_2048_WORDS,
     (
         "rsa2048-pkcs1v15-encode-sha1",
+        "rsa2048-pkcs1v15-verify-sha1",
+        "rsa2048-pkcs1v15-verify-prepared-sha1",
         Sha1,
         TC_hash_algorithm_TC_HASH_SHA1,
         20
     ),
     (
         "rsa2048-pkcs1v15-encode-sha224",
+        "rsa2048-pkcs1v15-verify-sha224",
+        "rsa2048-pkcs1v15-verify-prepared-sha224",
         Sha224,
         TC_hash_algorithm_TC_HASH_SHA224,
         28
     ),
     (
         "rsa2048-pkcs1v15-encode-sha256",
+        "rsa2048-pkcs1v15-verify-sha256",
+        "rsa2048-pkcs1v15-verify-prepared-sha256",
         Sha256,
         TC_hash_algorithm_TC_HASH_SHA256,
         32
     ),
     (
         "rsa2048-pkcs1v15-encode-sha384",
+        "rsa2048-pkcs1v15-verify-sha384",
+        "rsa2048-pkcs1v15-verify-prepared-sha384",
         Sha384,
         TC_hash_algorithm_TC_HASH_SHA384,
         48
     ),
     (
         "rsa2048-pkcs1v15-encode-sha512",
+        "rsa2048-pkcs1v15-verify-sha512",
+        "rsa2048-pkcs1v15-verify-prepared-sha512",
         Sha512,
         TC_hash_algorithm_TC_HASH_SHA512,
         64
@@ -243,32 +435,44 @@ modulus!(
     3072,
     384,
     192,
+    tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_3072_WORDS,
+    tc_rust_rsa_verify_words_TC_RSA_VERIFY_3072_WORDS,
     (
         "rsa3072-pkcs1v15-encode-sha1",
+        "rsa3072-pkcs1v15-verify-sha1",
+        "rsa3072-pkcs1v15-verify-prepared-sha1",
         Sha1,
         TC_hash_algorithm_TC_HASH_SHA1,
         20
     ),
     (
         "rsa3072-pkcs1v15-encode-sha224",
+        "rsa3072-pkcs1v15-verify-sha224",
+        "rsa3072-pkcs1v15-verify-prepared-sha224",
         Sha224,
         TC_hash_algorithm_TC_HASH_SHA224,
         28
     ),
     (
         "rsa3072-pkcs1v15-encode-sha256",
+        "rsa3072-pkcs1v15-verify-sha256",
+        "rsa3072-pkcs1v15-verify-prepared-sha256",
         Sha256,
         TC_hash_algorithm_TC_HASH_SHA256,
         32
     ),
     (
         "rsa3072-pkcs1v15-encode-sha384",
+        "rsa3072-pkcs1v15-verify-sha384",
+        "rsa3072-pkcs1v15-verify-prepared-sha384",
         Sha384,
         TC_hash_algorithm_TC_HASH_SHA384,
         48
     ),
     (
         "rsa3072-pkcs1v15-encode-sha512",
+        "rsa3072-pkcs1v15-verify-sha512",
+        "rsa3072-pkcs1v15-verify-prepared-sha512",
         Sha512,
         TC_hash_algorithm_TC_HASH_SHA512,
         64
@@ -282,32 +486,44 @@ modulus!(
     4096,
     512,
     256,
+    tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_4096_WORDS,
+    tc_rust_rsa_verify_words_TC_RSA_VERIFY_4096_WORDS,
     (
         "rsa4096-pkcs1v15-encode-sha1",
+        "rsa4096-pkcs1v15-verify-sha1",
+        "rsa4096-pkcs1v15-verify-prepared-sha1",
         Sha1,
         TC_hash_algorithm_TC_HASH_SHA1,
         20
     ),
     (
         "rsa4096-pkcs1v15-encode-sha224",
+        "rsa4096-pkcs1v15-verify-sha224",
+        "rsa4096-pkcs1v15-verify-prepared-sha224",
         Sha224,
         TC_hash_algorithm_TC_HASH_SHA224,
         28
     ),
     (
         "rsa4096-pkcs1v15-encode-sha256",
+        "rsa4096-pkcs1v15-verify-sha256",
+        "rsa4096-pkcs1v15-verify-prepared-sha256",
         Sha256,
         TC_hash_algorithm_TC_HASH_SHA256,
         32
     ),
     (
         "rsa4096-pkcs1v15-encode-sha384",
+        "rsa4096-pkcs1v15-verify-sha384",
+        "rsa4096-pkcs1v15-verify-prepared-sha384",
         Sha384,
         TC_hash_algorithm_TC_HASH_SHA384,
         48
     ),
     (
         "rsa4096-pkcs1v15-encode-sha512",
+        "rsa4096-pkcs1v15-verify-sha512",
+        "rsa4096-pkcs1v15-verify-prepared-sha512",
         Sha512,
         TC_hash_algorithm_TC_HASH_SHA512,
         64

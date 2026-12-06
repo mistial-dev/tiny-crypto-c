@@ -251,7 +251,7 @@ TC_RSA_result TC_RSA_keygen_step(TC_RSA_keygen_state* state, TC_random_source ra
 void TC_RSA_keygen_clear(TC_RSA_keygen_state* state);
 #endif
 
-#if TC_RSA_ENABLE_USE
+#if TC_RSA_PREPARE_PUBLIC_MASK
 /* Prepare a borrowed public key for repeated v1.5 or PSS verification by
  * caching R^2 mod n. cache needs k / sizeof(TC_RSA_word) limbs and scratch
  * twice that. Scratch is wiped on return. Keep the cache and the borrowed key
@@ -334,12 +334,12 @@ TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_
  * execution.random_attempts to cover every attempt. Verification consumes
  * work up to the point where it detects an invalid signature. */
 
-#if TC_ENABLE_RSA && (TC_RSA_ENABLE_USE || TC_RSA_RAW_PUBLIC_MASK)
+#if TC_RSA_PUBLIC_EXP_MASK
 /* One public operation: 16*modulus_bytes + 16*exponent_bytes + 4. */
 uint32_t TC_RSA_public_work(const TC_RSA_public_key* key);
 #endif
 
-#if TC_ENABLE_RSA && (TC_RSA_ENABLE_USE || TC_RSA_ENCODE_V15_MASK)
+#if TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_MASK
 /* EMSA-PKCS1-v1_5 cost in work units, including when used for signing or verification. */
 uint32_t TC_RSA_encode_v15_work(const TC_RSA_v15_options* options, size_t modulus_bytes);
 #endif
@@ -361,6 +361,13 @@ TC_RSA_result TC_RSA_encode_v15_digest(const TC_RSA_v15_options* options, TC_byt
                                        TC_buffer encoded, TC_work_budget* work);
 #endif
 
+#if TC_RSA_PREPARE_PUBLIC_MASK
+/* One public operation with the setup's cached R^2: 16*exponent_bytes + 4.
+ * Preparing the setup costs 16*modulus_bytes + 1. Returns 0 for a setup that
+ * TC_RSA_prepare_public_key did not initialize. */
+uint32_t TC_RSA_prepared_public_work(const TC_RSA_prepared_public_key* setup);
+#endif
+
 #if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
 /* EMSA-PSS encoding for a modulus of modulus_bytes. The
  * same cost covers PSS encoding and PSS verification. */
@@ -369,10 +376,6 @@ uint32_t TC_RSA_encode_pss_work(const TC_RSA_pss_options* options, size_t modulu
  * label length + 1, then D + ceil(D/G)*(H + 5) and H + ceil(H/G)*(D + 5)
  * for message-hash length H, MGF-hash length G and D = modulus_bytes - H - 1. */
 uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_bytes);
-/* One public operation with the setup's cached R^2: 16*exponent_bytes + 4.
- * Preparing the setup costs 16*modulus_bytes + 1. Returns 0 for a setup that
- * TC_RSA_prepare_public_key did not initialize. */
-uint32_t TC_RSA_prepared_public_work(const TC_RSA_prepared_public_key* setup);
 /* One private operation with at most attempts blinding requests, attempts
  * from 1. Full width costs 32*modulus_bytes + 32*exponent_bytes + 8, and a
  * key with key->crt set costs 48*modulus_bytes + 32*exponent_bytes + 12.
@@ -561,6 +564,9 @@ TC_RSA_result TC_RSA_validate_crt(const TC_RSA_private_key* key, const TC_RSA_cr
 TC_RSA_result TC_RSA_derive_crt(const TC_RSA_private_key* key, const TC_RSA_crt_output* output,
                                 const TC_RSA_workspace* workspace, TC_work_budget* work);
 
+#endif
+
+#if TC_RSA_VERIFY_V15_MASK
 /* Verify a precomputed SHA-1, SHA-224, SHA-256, SHA-384 or SHA-512 digest
  * with RSASSA-PKCS1-v1_5 (RFC 8017 section 8.2.2): RSAVP1 and an exact
  * comparison of the whole encoded message. All bytes are borrowed for this
@@ -584,6 +590,9 @@ TC_RSA_result TC_RSA_verify_v15_digest(const TC_RSA_public_key* key,
                                        const TC_RSA_v15_options* options, TC_bytes digest,
                                        TC_bytes signature, const TC_RSA_workspace* workspace,
                                        TC_work_budget* work);
+#endif
+
+#if TC_RSA_VERIFY_V15_PREPARED_MASK
 /* Verify with an initialized setup whose borrowed key and cache storage stay
  * unchanged. Verification workspace and all inputs must be separate from the
  * setup and its cache. A setup that TC_RSA_prepare_public_key did not
@@ -594,6 +603,9 @@ TC_RSA_result TC_RSA_verify_v15_prepared(const TC_RSA_prepared_public_key* setup
                                          TC_bytes signature, const TC_RSA_workspace* workspace,
                                          TC_work_budget* work);
 
+#endif
+
+#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
 /* RSASSA-PSS verification (RFC 8017 section 8.1.2) with explicit message and
  * MGF hashes, both enabled, and the expected salt length. Salt detection is
  * outside this API. Key, workspace and status rules match v1.5

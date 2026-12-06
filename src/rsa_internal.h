@@ -15,6 +15,34 @@
 int tc_rsa_factors_far_apart(const tc_mp_word* p, const tc_mp_word* q, size_t h,
                              tc_mp_word* scratch);
 
+/* Supported modulus widths for each PKCS #1 v1.5 operation and digest. */
+typedef struct {
+  unsigned encode, verify, prepared;
+} tc_rsa_v15_widths;
+
+static inline tc_rsa_v15_widths tc_rsa_v15_selection(TC_hash_algorithm hash)
+{
+  switch (hash) {
+  case TC_HASH_SHA1:
+    return (tc_rsa_v15_widths){TC_RSA_ENCODE_V15_FOR(SHA1), TC_RSA_VERIFY_V15_FOR(SHA1),
+                               TC_RSA_VERIFY_V15_PREPARED_FOR(SHA1)};
+  case TC_HASH_SHA224:
+    return (tc_rsa_v15_widths){TC_RSA_ENCODE_V15_FOR(SHA224), TC_RSA_VERIFY_V15_FOR(SHA224),
+                               TC_RSA_VERIFY_V15_PREPARED_FOR(SHA224)};
+  case TC_HASH_SHA256:
+    return (tc_rsa_v15_widths){TC_RSA_ENCODE_V15_FOR(SHA256), TC_RSA_VERIFY_V15_FOR(SHA256),
+                               TC_RSA_VERIFY_V15_PREPARED_FOR(SHA256)};
+  case TC_HASH_SHA384:
+    return (tc_rsa_v15_widths){TC_RSA_ENCODE_V15_FOR(SHA384), TC_RSA_VERIFY_V15_FOR(SHA384),
+                               TC_RSA_VERIFY_V15_PREPARED_FOR(SHA384)};
+  case TC_HASH_SHA512:
+    return (tc_rsa_v15_widths){TC_RSA_ENCODE_V15_FOR(SHA512), TC_RSA_VERIFY_V15_FOR(SHA512),
+                               TC_RSA_VERIFY_V15_PREPARED_FOR(SHA512)};
+  default:
+    return (tc_rsa_v15_widths){0, 0, 0};
+  }
+}
+
 /* prefix is the canonical DER DigestInfo header for the selected hash.
  * The caller supplies its matching fixed-length digest. */
 static inline uint8_t tc_rsa_v15_byte(size_t index, size_t separator, const uint8_t* prefix,

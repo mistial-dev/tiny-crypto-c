@@ -21,6 +21,12 @@ Its `all-enabled` default follows the enabled modulus widths when
 `TINY_CRYPTO_RSA_ENABLE_USE` is on. An explicit width can provide raw
 public operations with the broader key-use switch off.
 
+Select v1.5 verification widths for each digest with options such as
+`TINY_CRYPTO_RSA_VERIFY_V15_SHA256_BITS` for one-shot verification and
+`TINY_CRYPTO_RSA_VERIFY_V15_PREPARED_SHA256_BITS` for prepared keys.
+Explicit widths can build either form with `TINY_CRYPTO_RSA_ENABLE_USE` off.
+The `all-enabled` default follows the full-use profile.
+
 ## Keys and sizes
 
 The supported moduli are 1024, 2048, 3072 and 4096 bits, each with a

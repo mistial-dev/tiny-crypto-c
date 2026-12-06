@@ -40,6 +40,7 @@ fn modulus_selection() {
         let work = unsafe { sys::TC_RSA_keygen_step_work(width) };
         assert_eq!(words != 0, enabled, "RSA-{width} workspace");
         assert_eq!(work != 0, enabled, "RSA-{width} work");
+        #[cfg(not(tc_rsa_verify_v15))]
         assert_eq!(
             unsafe {
                 sys::TC_RSA_workspace_words(sys::TC_RSA_operation_TC_RSA_OPERATION_VERIFY, width)

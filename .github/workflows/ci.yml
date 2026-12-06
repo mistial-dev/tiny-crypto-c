@@ -270,6 +270,14 @@ jobs:
             done
           done
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pkcs1v15-encode-sha256,rsa3072-pkcs1v15-encode-sha384 --test rsa_v15
+          for width in 1024 2048 3072 4096; do
+            for digest in sha1 sha224 sha256 sha384 sha512; do
+              for mode in verify verify-prepared; do
+                cargo +1.85.0 test --locked -p tiny-crypto-rust --features "rsa$width-pkcs1v15-$mode-$digest" --test rsa_v15_verify
+              done
+            done
+          done
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-pkcs1v15-verify-sha256,rsa3072-pkcs1v15-verify-prepared-sha384,rsa4096-raw-public
           RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_native_archive.py
           for algorithm in aes128 tdea2 tdea3; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --features "an10922-$algorithm" --test known_answers
@@ -305,12 +313,13 @@ jobs:
       - name: Link and inspect DRBG and RSA Arm probes
         run: |
           linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
-          for probe in hmac-drbg ctr-drbg rsa-public rsa-v15; do
+          for probe in hmac-drbg ctr-drbg rsa-public rsa-v15 rsa-v15-prepared; do
             case "$probe" in
               hmac-drbg) feature=drbg-hmac-sha256 ;;
               ctr-drbg) feature=drbg-ctr-aes128-no-df ;;
               rsa-public) feature=rsa2048-raw-public ;;
               rsa-v15) feature=rsa2048-pkcs1v15-encode-sha256 ;;
+              rsa-v15-prepared) feature=rsa2048-pkcs1v15-verify-prepared-sha256 ;;
             esac
             cargo +1.85.0 run --locked -p tiny-crypto-rust --features "$feature" --example "$probe-link"
             for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
@@ -361,6 +370,10 @@ jobs:
             --features rsa2048-pkcs1v15-encode-sha256 --example rsa-v15-link -- \
             -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_rsa_v15_probe
           python3 tests/rust/check_probe_link.py --profile rsa-v15 --tool-prefix "$prefix" "target/$target/release/examples/rsa-v15-link"
+          cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
+            --features rsa2048-pkcs1v15-verify-prepared-sha256 --example rsa-v15-prepared-link -- \
+            -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_rsa_v15_prepared_probe
+          python3 tests/rust/check_probe_link.py --profile rsa-v15-prepared --tool-prefix "$prefix" "target/$target/release/examples/rsa-v15-prepared-link"
 
   extended:
     name: Extended ${{ matrix.compiler }}

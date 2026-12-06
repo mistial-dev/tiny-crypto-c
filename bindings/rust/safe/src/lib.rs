@@ -198,5 +198,5 @@ pub mod keywrap;
 pub mod mac;
 #[cfg(tc_aes_iv_modes)]
 pub mod modes;
-#[cfg(any(tc_rsa_keygen, tc_rsa_raw_public, tc_rsa_encode_v15))]
+#[cfg(any(tc_rsa_keygen, tc_rsa_raw_public, tc_rsa_encode_v15, tc_rsa_verify_v15))]
 pub mod rsa;

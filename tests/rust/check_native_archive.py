@@ -79,6 +79,22 @@ def main():
     if any(symbol.startswith("tc_mp_") for symbol in symbols):
         raise SystemExit(f"{features}: archive contains multiprecision arithmetic")
 
+    for mode, exports in [
+        ("verify", {"TC_RSA_verify_v15_digest"}),
+        ("verify-prepared", {
+            "TC_RSA_verify_v15_prepared", "TC_RSA_prepare_public_key",
+            "TC_RSA_prepared_public_key_clear", "TC_RSA_prepared_public_work",
+        }),
+    ]:
+        features = f"rsa2048-pkcs1v15-{mode}-sha256"
+        symbols = archive_symbols(features)
+        assert_symbols(features, public_symbols(symbols), exports | {
+            "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported",
+            "TC_RSA_public_work", "TC_RSA_workspace_words", "TC_RSA_encode_v15_work",
+        })
+        if private_arithmetic & symbols:
+            raise SystemExit(f"{features}: archive contains {private_arithmetic & symbols}")
+
     features = "p256-ecdsa-rfc6979-sha256,p384-ecdsa-rfc6979-sha384"
     assert_symbols(
         features,

@@ -22,7 +22,8 @@ size_t TC_RSA_workspace_words(TC_RSA_operation operation, size_t bits)
     return 0;
   switch (operation) {
   case TC_RSA_OPERATION_VERIFY:
-    return TC_RSA_ENABLE_USE ? TC_RSA_VERIFY_WORKSPACE_WORDS(bits) : 0;
+    return TC_RSA_VERIFY_MASK & tc_rsa_modulus_mask(bits / 8) ? TC_RSA_VERIFY_WORKSPACE_WORDS(bits)
+                                                              : 0;
   case TC_RSA_OPERATION_ENCRYPT:
     return TC_RSA_ENABLE_USE ? TC_RSA_ENCRYPT_WORKSPACE_WORDS(bits) : 0;
   case TC_RSA_OPERATION_RAW_PUBLIC:
@@ -82,12 +83,12 @@ uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_byt
 
 #endif
 
-#if TC_RSA_ENABLE_USE || TC_RSA_RAW_PUBLIC_MASK
+#if TC_RSA_PUBLIC_EXP_MASK
 uint32_t TC_RSA_public_work(const TC_RSA_public_key* key)
 {
   if (tc_rsa_public_key_check(key) != TC_RSA_OK)
     return 0;
-  if (!TC_RSA_ENABLE_USE && !(TC_RSA_RAW_PUBLIC_MASK & tc_rsa_modulus_mask(key->modulus.length)))
+  if (!(TC_RSA_PUBLIC_EXP_MASK & tc_rsa_modulus_mask(key->modulus.length)))
     return 0;
   return tc_rsa_public_cost(key->modulus.length, key->exponent.length, 0);
 }
@@ -159,7 +160,7 @@ TC_RSA_result tc_rsa_private_view_init(const TC_RSA_private_key* key, const TC_R
 
 #endif
 
-#if TC_RSA_ENABLE_USE || TC_RSA_RAW_PUBLIC_MASK || TC_RSA_ENCODE_V15_MASK
+#if TC_RSA_PUBLIC_EXP_MASK || TC_RSA_ENCODE_V15_MASK
 static void tc_rsa_storage_fail(tc_rsa_storage* storage)
 {
   tc_pki_storage_plan_fail(&storage->plan, TC_TLV_ARGUMENT);
