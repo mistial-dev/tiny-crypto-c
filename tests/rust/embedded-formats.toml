@@ -16,4 +16,8 @@ select = [
     "twic-object-decrypt",
     "lds-read-content",
     "lds-hash-check-sha256",
+    "piv-select",
+    "piv-pin-verify",
+    "twic-get-data",
+    "twic-status",
 ]

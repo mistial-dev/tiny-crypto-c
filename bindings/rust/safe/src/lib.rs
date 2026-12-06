@@ -73,6 +73,8 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_tlv_cursor,
     tc_tlv_tree,
     tc_aamva,
+    tc_piv_application,
+    tc_piv_data,
     tc_lds
 ))]
 fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u8], Error> {
@@ -115,6 +117,7 @@ fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u
     tc_capability = "gzip-decode",
     tc_capability = "apdu-command",
     tc_capability = "apdu-channel",
+    tc_piv_link,
     tc_tlv_encode,
     tc_capability = "fascn-write",
     tc_capability = "twic-uuid-write",
@@ -207,7 +210,12 @@ pub mod block;
     tc_lds_hash_check
 ))]
 mod byte_part;
-#[cfg(any(tc_capability = "apdu-command", tc_capability = "apdu-channel"))]
+#[cfg(any(
+    tc_piv_application,
+    tc_piv_link,
+    tc_capability = "apdu-command",
+    tc_capability = "apdu-channel"
+))]
 mod card_transport;
 #[cfg(any(tc_capability = "crc16", tc_capability = "crc32"))]
 pub mod checksum;
@@ -231,6 +239,8 @@ mod execution;
 pub mod gzip;
 #[cfg(tc_lds)]
 pub mod lds;
+#[cfg(tc_piv)]
+pub mod piv;
 #[cfg(any(tc_tlv, tc_lds))]
 pub mod tlv;
 #[cfg(tc_has_entropy)]

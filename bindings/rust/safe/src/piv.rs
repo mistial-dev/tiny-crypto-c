@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! PIV and TWIC application properties, status words and card commands.
+//!
+//! Select individual operations in a TOML build profile.
+//! The caller supplies the transport, command scratch and response storage.
+//! An application or object returned by a command borrows its response buffer.
+
+#[cfg(tc_piv_application)]
+mod application;
+#[cfg(tc_piv_application)]
+pub use application::*;
+#[cfg(tc_piv_link)]
+mod link;
+#[cfg(any(tc_piv_application, tc_piv_link))]
+pub use crate::card_transport::CardLimits;
+#[cfg(tc_piv_link)]
+pub use link::*;
+#[cfg(tc_piv_status)]
+mod status_word;
+#[cfg(tc_piv_status)]
+pub use status_word::*;
+
+#[cfg(any(tc_piv_application, tc_capability = "piv-link-state"))]
+use tiny_crypto_c_sys as sys;
+
+/// Data model identified by the selected application's AID.
+#[cfg(any(tc_piv_application, tc_capability = "piv-link-state"))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CardProfile {
+    Piv,
+    TwicLegacy,
+    TwicNexgen,
+}
+
+#[cfg(any(tc_piv_application, tc_capability = "piv-link-state"))]
+impl CardProfile {
+    fn from_native(value: sys::TC_PIV_card_profile) -> Result<Self, crate::Error> {
+        match value {
+            sys::TC_PIV_card_profile_TC_PIV_CARD => Ok(Self::Piv),
+            sys::TC_PIV_card_profile_TC_TWIC_LEGACY_CARD => Ok(Self::TwicLegacy),
+            sys::TC_PIV_card_profile_TC_TWIC_NEXGEN_CARD => Ok(Self::TwicNexgen),
+            _ => Err(crate::Error::NativeFailure),
+        }
+    }
+}
+
+/// Policy for TWIC AIDs with an unrecognized version 01 sub-version.
+#[cfg(any(
+    tc_capability = "twic-application",
+    tc_capability = "twic-select",
+    tc_capability = "twic-get-data"
+))]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum TwicCompatibility {
+    /// Accept only the defined Legacy and NEXGEN AIDs.
+    #[default]
+    Strict,
+    /// Read another version 01 sub-version using the Legacy data model.
+    LegacyVersionOne,
+}
+
+#[cfg(any(
+    tc_capability = "twic-application",
+    tc_capability = "twic-select",
+    tc_capability = "twic-get-data"
+))]
+impl TwicCompatibility {
+    fn native(self) -> core::ffi::c_uint {
+        match self {
+            Self::Strict => 0,
+            Self::LegacyVersionOne => tiny_crypto_c_sys::TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE,
+        }
+    }
+}
+
+#[cfg(all(tc_capability = "piv-get-data", not(tc_capability = "piv-select")))]
+#[doc = r#"
+Standalone GET DATA includes application preparation. Reading SELECT
+metadata requires the separate `piv-select` capability.
+
+```compile_fail
+use tiny_crypto_rust::piv::{Link, Transport};
+
+fn read_properties<T: Transport>(link: &mut Link<'_, T>, response: &mut [u8]) {
+    let _ = link.select_piv(response);
+}
+```
+"#]
+mod get_data_only {}

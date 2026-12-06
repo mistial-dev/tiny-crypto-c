@@ -14,7 +14,7 @@ from check_native_archive import archive_symbols, assert_symbols, public_symbols
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
-FAMILIES = ("tlv", "der", "credentials", "lds")
+FAMILIES = ("tlv", "der", "credentials", "lds", "piv")
 TLV = {
     "header": {"TC_TLV_header_read"},
     "read": {"TC_TLV_read"},
@@ -43,11 +43,28 @@ CREDENTIALS = {
     "twic-object-decrypt": "TC_TWIC_object_decrypt",
 }
 
+PIV_LINK = {"TC_PIV_link_init", "TC_PIV_link_clear"}
+PIV = {
+    "piv-link-state": PIV_LINK | {"TC_PIV_link_info_get", "TC_PIV_link_status"},
+    "piv-application": {"TC_PIV_application_read"},
+    "twic-application": {"TC_PIV_application_read"},
+    "piv-select": PIV_LINK | {"TC_PIV_select"},
+    "twic-select": PIV_LINK | {"TC_PIV_select"},
+    "piv-get-data": PIV_LINK | {"TC_PIV_get_data"},
+    "twic-get-data": PIV_LINK | {"TC_PIV_get_data"},
+    "piv-verify-status": PIV_LINK | {"TC_PIV_verify_status"},
+    "piv-pin-verify": PIV_LINK | {"TC_PIV_pin_verify"},
+    "piv-status": {"TC_PIV_status_classify"},
+    "twic-status": {"TC_PIV_status_classify"},
+}
+
 
 def expected_symbols(family, selector):
     if family == "credentials":
         context = AES_CONTEXT if selector.startswith("twic-object-") else set()
         return COMMON | context | {CREDENTIALS[selector]}
+    if family == "piv":
+        return COMMON | PIV[selector]
     operation = selector.removeprefix(f"{family}-")
     if family == "tlv":
         return COMMON | TLV[operation.split("-", 1)[0]]
@@ -67,7 +84,12 @@ def main():
     with TemporaryDirectory(prefix="tc-format-selectors-") as directory:
         profile = Path(directory) / "profile.toml"
         for selector in selectors:
-            family = "credentials" if selector in CREDENTIALS else selector.split("-", 1)[0]
+            if selector in CREDENTIALS:
+                family = "credentials"
+            elif selector in PIV:
+                family = "piv"
+            else:
+                family = selector.split("-", 1)[0]
             if family not in FAMILIES or (args.family and args.family != family):
                 continue
             print(selector, flush=True)
@@ -76,6 +98,11 @@ def main():
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", family],
                 cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
             )
+            if selector == "piv-get-data":
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
+                    cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
+                )
             symbols = archive_symbols("", profile)
             assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
             if selector.startswith("twic-object-"):

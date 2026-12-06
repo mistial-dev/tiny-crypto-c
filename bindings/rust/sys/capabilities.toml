@@ -342,6 +342,61 @@ switches = ["TC_ENABLE_TWIC_OBJECT_CRYPTO", "TC_TWIC_OBJECT_ENCRYPT", "TC_ENABLE
 cargo = false
 switches = ["TC_ENABLE_TWIC_OBJECT_CRYPTO", "TC_TWIC_OBJECT_DECRYPT", "TC_ENABLE_AES"]
 
+[capabilities.piv-link-state]
+cargo = false
+piv_command = "link-state"
+switches = ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV"]
+
+[capabilities.piv-application]
+cargo = false
+piv_command = "piv-application"
+switches = ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV"]
+
+[capabilities.twic-application]
+cargo = false
+piv_command = "twic-application"
+switches = ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV", "TC_ENABLE_TWIC"]
+
+[capabilities.piv-select]
+cargo = false
+piv_command = "piv-select"
+switches = ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV"]
+
+[capabilities.twic-select]
+cargo = false
+piv_command = "twic-select"
+switches = ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV", "TC_ENABLE_TWIC"]
+
+[capabilities.piv-get-data]
+cargo = false
+piv_command = "piv-get-data"
+switches = ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV"]
+
+[capabilities.twic-get-data]
+cargo = false
+piv_command = "twic-get-data"
+switches = ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV", "TC_ENABLE_TWIC"]
+
+[capabilities.piv-verify-status]
+cargo = false
+piv_command = "verify-status"
+switches = ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV"]
+
+[capabilities.piv-pin-verify]
+cargo = false
+piv_command = "pin-verify"
+switches = ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV"]
+
+[capabilities.piv-status]
+cargo = false
+piv_command = "piv-status"
+switches = ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV"]
+
+[capabilities.twic-status]
+cargo = false
+piv_command = "twic-status"
+switches = ["TC_ENABLE_PIV_COMMAND", "TC_ENABLE_APDU", "TC_ENABLE_TLV", "TC_ENABLE_TWIC"]
+
 [capabilities.lds-read]
 cargo = false
 switches = ["TC_ENABLE_LDS", "TC_ENABLE_TLV", "TC_ENABLE_DER"]

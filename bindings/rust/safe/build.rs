@@ -155,6 +155,35 @@ fn main() {
         println!("cargo:rustc-check-cfg=cfg({condition})");
     }
     let selected = metadata("CAPABILITIES");
+    let capabilities = selected.split(',');
+    let enabled = |name| capabilities.clone().any(|actual| actual == name);
+    let piv_application = [
+        "piv-application",
+        "twic-application",
+        "piv-select",
+        "twic-select",
+    ]
+    .into_iter()
+    .any(enabled);
+    let piv_data = enabled("piv-get-data") || enabled("twic-get-data");
+    let piv_status = enabled("piv-status") || enabled("twic-status");
+    let piv_verify = enabled("piv-verify-status") || enabled("piv-pin-verify");
+    let piv_select = enabled("piv-select") || enabled("twic-select") || piv_data || piv_verify;
+    let piv_link = enabled("piv-link-state") || piv_select;
+    for (condition, active) in [
+        ("tc_piv", piv_link || piv_application || piv_status),
+        ("tc_piv_application", piv_application),
+        ("tc_piv_data", piv_data),
+        ("tc_piv_status", piv_status),
+        ("tc_piv_verify", piv_verify),
+        ("tc_piv_select", piv_select),
+        ("tc_piv_link", piv_link),
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+        if active {
+            println!("cargo:rustc-cfg={condition}");
+        }
+    }
     for (condition, prefix) in [("tc_lds", "lds-"), ("tc_lds_hash_check", "lds-hash-check-")] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
         if selected.split(',').any(|name| name.starts_with(prefix)) {
@@ -320,14 +349,24 @@ fn main() {
         }
     }
     if !selected.is_empty() {
-        let mut operations = selected.split(',').filter(|&name| name != "apdu-status");
+        let mut operations = selected
+            .split(',')
+            .filter(|&name| !matches!(name, "apdu-status" | "piv-status" | "twic-status"));
         if operations.clone().next().is_some() {
             println!("cargo:rustc-cfg=tc_has_status_result");
         }
         if operations.any(|name| {
             !name.ends_with("-keygen")
                 && !name.starts_with("twic-object-")
-                && !matches!(name, "fascn-write" | "twic-uuid-write")
+                && !matches!(
+                    name,
+                    "fascn-write"
+                        | "twic-uuid-write"
+                        | "piv-link-state"
+                        | "piv-select"
+                        | "twic-select"
+                        | "piv-verify-status"
+                )
         }) {
             println!("cargo:rustc-cfg=tc_has_span");
         }

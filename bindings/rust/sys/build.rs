@@ -52,6 +52,7 @@ struct Capability {
     #[serde(skip)]
     rsa_padding: Option<RsaPaddingPair>,
     iso9797: Option<Iso9797Selector>,
+    piv_command: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -282,6 +283,7 @@ fn main() {
                     && capability.aes_mode.is_none()
                     && capability.des_mode.is_none()
                     && capability.iso9797.is_none()
+                    && capability.piv_command.is_none()
                     && capability.ec.is_none()
                     && capability.rsa_keygen.is_none()
                     && capability.rsa_use.is_none()
@@ -377,6 +379,10 @@ fn main() {
         .filter_map(|id| id.strip_prefix("lds-"))
         .map(|name| name.strip_prefix("hash-check-").unwrap_or(name))
         .partition(|name| name.starts_with("sha"));
+    let piv_commands: Vec<_> = selected
+        .iter()
+        .filter_map(|id| capabilities[id].piv_command.as_deref())
+        .collect();
     let credential_formats: Vec<_> = selected
         .iter()
         .filter(|id| {
@@ -655,6 +661,7 @@ fn main() {
         },
     );
     for (option, selections) in [
+        ("TINY_CRYPTO_PIV_COMMAND_OPERATIONS", &piv_commands),
         ("TINY_CRYPTO_LDS_OPERATIONS", &lds_operations),
         ("TINY_CRYPTO_LDS_HASH_CHECK_ALGORITHMS", &lds_hashes),
     ] {
@@ -699,6 +706,10 @@ fn main() {
 #endif
 #if TC_ENABLE_LDS && (TC_LDS_HASH_CHECK_ALGORITHMS || (TC_LDS_OPERATIONS & TC_LDS_OP_HASH_FIND))
 #include <lds_internal.h>
+#endif
+#if TC_PIV_COMMAND_NEEDS_LINK
+#include <piv_link_internal.h>
+enum tc_rust_piv_sizes { TC_RUST_PIV_EXTENDED_SCRATCH = TC_PIV_EXTENDED_SCRATCH_BYTES };
 #endif
 #include <des_bindings_internal.h>
 #if TC_RSA_RAW_PUBLIC_MASK
@@ -785,6 +796,10 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_type("TC_TLV_(frame|stream)")
         .opaque_type("TC_TLV_(stream|frame)")
         .allowlist_function("TC_APDU_(command_(size|encode)|response_read|status_classify|channel_(init|clear|restrict|exchanges_left)|transceive)")
+        .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_(select|link_info_get|link_status)")
+        .allowlist_type("TC_PIV_(link|object_form)|tc_rust_piv_sizes")
+        .allowlist_var("TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE")
+        .opaque_type("TC_PIV_link")
         .allowlist_type("TC_APDU_channel")
         .allowlist_var("TC_APDU_(GET_RESPONSE_PLAIN_CLA|SHORT_COMMAND_MAX_BYTES)")
         .opaque_type("TC_APDU_channel")
@@ -833,6 +848,7 @@ enum tc_rust_rsa_oaep_words {
             "lds_operations": lds_operations,
             "lds_hash_check_algorithms": lds_hashes,
             "credential_formats": credential_formats,
+            "piv_commands": piv_commands,
             "native_layouts": layouts,
             "limits": limits,
         }),
@@ -966,6 +982,12 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_APDU_channel"
             | "TC_APDU_channel_options"
             | "TC_APDU_transport"
+            | "TC_PIV_link"
+            | "TC_PIV_link_options"
+            | "TC_PIV_link_info"
+            | "TC_PIV_application"
+            | "TC_PIV_data_object"
+            | "TC_PIV_reference_status"
             | "TC_TLV_header"
             | "TC_TLV_limits"
             | "TC_TLV_element"

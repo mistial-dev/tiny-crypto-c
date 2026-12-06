@@ -400,6 +400,28 @@ transmission against the budget. The returned response borrows the
 caller-owned response buffer. Dropping the channel clears its scratch.
 `SHORT_COMMAND_SCRATCH_BYTES` covers every short command fragment.
 
+### PIV and TWIC cards
+
+Use the application manifest to select the card operations you need.
+
+| Selectors                             | What they enable in `piv`                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------- |
+| `piv-application`, `twic-application` | Read the properties in an existing SELECT response                        |
+| `piv-status`, `twic-status`           | Interpret status words in the context of a command                        |
+| `piv-select`, `twic-select`           | Select the application and borrow its properties from the response buffer |
+| `piv-get-data`, `twic-get-data`       | Read a card object into caller-owned storage                              |
+| `piv-link-state`                      | Inspect selection, access state, and the last completed status word       |
+| `piv-verify-status`, `piv-pin-verify` | Query a PIV reference or submit a PIN under a retry floor                 |
+
+For live commands, supply a `Transport`, `LinkWorkspace`, command scratch,
+and a transmission budget. Pass a separate response buffer to SELECT and
+GET DATA. When GET DATA or VERIFY is selected without its corresponding
+SELECT capability, `prepare_piv` or `prepare_twic` selects the application
+without returning metadata. TWIC uses strict version checks unless you
+explicitly request version 01 Legacy compatibility. A `CardError::Status`
+contains the card's status word. A transport failure can leave command
+delivery uncertain. Dropping the link wipes command scratch.
+
 ### TLV framing
 
 Enable `tlv-read-der` to read one definite-length element with `tlv::Der::read`.

@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#[cfg(tc_capability = "apdu-channel")]
+#[cfg(any(tc_piv_application, tc_piv_link, tc_capability = "apdu-channel"))]
+use core::num::NonZeroUsize;
+#[cfg(any(tc_piv_link, tc_capability = "apdu-channel"))]
 use core::{
     ffi::c_void,
-    num::NonZeroUsize,
     slice::{from_raw_parts, from_raw_parts_mut},
 };
+#[cfg(any(
+    tc_piv_link,
+    tc_capability = "apdu-command",
+    tc_capability = "apdu-channel"
+))]
 use tiny_crypto_c_sys as sys;
 
 /// Length-field format supported by the card.
-#[cfg(any(tc_capability = "apdu-command", tc_capability = "apdu-channel"))]
+#[cfg(any(
+    tc_piv_link,
+    tc_capability = "apdu-command",
+    tc_capability = "apdu-channel"
+))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LengthFormat {
     Short,
@@ -16,7 +26,11 @@ pub enum LengthFormat {
     Extended,
 }
 
-#[cfg(any(tc_capability = "apdu-command", tc_capability = "apdu-channel"))]
+#[cfg(any(
+    tc_piv_link,
+    tc_capability = "apdu-command",
+    tc_capability = "apdu-channel"
+))]
 impl LengthFormat {
     pub(crate) fn native(self) -> sys::TC_APDU_length_format {
         match self {
@@ -27,16 +41,16 @@ impl LengthFormat {
 }
 
 /// Scratch bytes sufficient for any short command fragment.
-#[cfg(tc_capability = "apdu-channel")]
+#[cfg(any(tc_piv_link, tc_capability = "apdu-channel"))]
 pub const SHORT_COMMAND_SCRATCH_BYTES: usize = sys::TC_APDU_SHORT_COMMAND_MAX_BYTES as usize;
 
 /// Delivery failed or may have failed.
-#[cfg(tc_capability = "apdu-channel")]
+#[cfg(any(tc_piv_link, tc_capability = "apdu-channel"))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TransportError;
 
 /// A synchronous transport for complete command and response APDUs.
-#[cfg(tc_capability = "apdu-channel")]
+#[cfg(any(tc_piv_link, tc_capability = "apdu-channel"))]
 pub trait Transport {
     /// Send a complete command and return the number of response bytes written.
     ///
@@ -46,14 +60,14 @@ pub trait Transport {
 }
 
 /// Card-advertised bounds on entire encoded APDUs.
-#[cfg(tc_capability = "apdu-channel")]
+#[cfg(any(tc_piv_application, tc_piv_link, tc_capability = "apdu-channel"))]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct CardLimits {
     pub command_bytes: Option<NonZeroUsize>,
     pub response_bytes: Option<NonZeroUsize>,
 }
 
-#[cfg(tc_capability = "apdu-channel")]
+#[cfg(any(tc_piv_link, tc_capability = "apdu-channel"))]
 unsafe extern "C" fn transmit<T: Transport>(
     context: *mut c_void,
     command: sys::TC_bytes,
@@ -73,7 +87,7 @@ unsafe extern "C" fn transmit<T: Transport>(
     }
 }
 
-#[cfg(tc_capability = "apdu-channel")]
+#[cfg(any(tc_piv_link, tc_capability = "apdu-channel"))]
 pub(crate) fn native_transport<T: Transport>(transport: &mut T) -> sys::TC_APDU_transport {
     sys::TC_APDU_transport {
         transmit: Some(transmit::<T>),
