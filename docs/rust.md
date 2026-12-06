@@ -400,6 +400,39 @@ transmission against the budget. The returned response borrows the
 caller-owned response buffer. Dropping the channel clears its scratch.
 `SHORT_COMMAND_SCRATCH_BYTES` covers every short command fragment.
 
+### TLV framing
+
+Enable `tlv-read-der` to read one definite-length element with `tlv::Der::read`.
+`Element::encoded` and `Element::value` borrow the original bytes. The parser
+stops at the next sibling. Compare the encoded length with the input length
+when the protocol requires a single object.
+
+Choose other TLV operations through the application manifest. A selector
+takes the form `tlv-<operation>-<encoding>`. Each encoding exposes only its
+selected methods.
+
+| Operation | Method        | Use                                              |
+| --------- | ------------- | ------------------------------------------------ |
+| `header`  | `read_header` | Inspect the tag and length from a prefix         |
+| `read`    | `read`        | Borrow the first definite-length element         |
+| `cursor`  | `cursor`      | Iterate through definite-length siblings         |
+| `tree`    | `read_tree`   | Read one element and check its nested boundaries |
+| `walk`    | `walk`        | Visit every element in a complete field          |
+| `stream`  | `stream`      | Visit elements from successive fragments         |
+
+The encodings are `der` (`Der`), `ber` (`Ber`), `iso7816` (`Iso7816`),
+`iso7816-zero` (`Iso7816Zero`), and `iso7816-zero-ff` (`Iso7816ZeroFf`).
+For example, `tlv-tree-ber` and `tlv-cursor-iso7816-zero-ff` give you
+`Ber::read_tree` and `Iso7816ZeroFf::cursor`. Use tree, walk, or stream for
+indefinite BER. The padded ISO encodings skip padding between root elements
+during cursor, walk, and stream operations.
+
+Pass `Limits` for input bytes, value bytes, element count, and nesting.
+Tree, walk, and stream use `Frames<N>` for nesting scratch. A stream
+callback borrows its event bytes for the call. Wait for `finish` to succeed
+before using the results of a streamed decode. TLV framing leaves typed
+values and schema constraints for the caller to validate.
+
 ## Select an application profile
 
 Set `TINY_CRYPTO_CONFIG` to the absolute path of a TOML file to add application

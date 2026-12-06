@@ -355,6 +355,18 @@ fn main() {
         .iter()
         .flat_map(|id| capabilities[id].switches.iter().map(String::as_str))
         .collect();
+    let mut tlv_profiles: BTreeMap<_, Vec<_>> =
+        ["header", "read", "cursor", "tree", "walk", "stream"]
+            .into_iter()
+            .map(|operation| (operation, Vec::new()))
+            .collect();
+    for selector in selected.iter().filter_map(|id| id.strip_prefix("tlv-")) {
+        let (operation, profile) = selector.split_once('-').expect("TLV operation and profile");
+        tlv_profiles
+            .get_mut(operation)
+            .expect("unknown TLV operation")
+            .push(profile);
+    }
     let mut aes_modes: BTreeMap<_, BTreeSet<_>> = AES_MODES
         .iter()
         .map(|operation| (*operation, BTreeSet::new()))
@@ -601,6 +613,20 @@ fn main() {
         };
         config.define(format!("TINY_CRYPTO_RSA_{option}"), value);
     }
+    for (operation, profiles) in &tlv_profiles {
+        let value = if profiles.is_empty() {
+            "none".to_owned()
+        } else {
+            profiles.join("+")
+        };
+        config.define(
+            format!(
+                "TINY_CRYPTO_TLV_{}_PROFILES",
+                operation.to_ascii_uppercase()
+            ),
+            value,
+        );
+    }
     let target_flags = embedded_flags(&target);
     if !target_flags.is_empty() {
         config
@@ -698,6 +724,9 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_RSA_(raw_public|public_work|raw_private|private_work|validation_work|validate_(private_key|crt)|derive_crt|encode_(v15|pss)_(digest|work)|verify_(v15|pss)_(digest|prepared)|sign_(v15|pss)_digest|prepare_public_key|prepared_public_(key_clear|work))")
         .allowlist_function("TC_RSA_(encrypt_oaep|decrypt_oaep|oaep_work)")
         .allowlist_function("TC_GZIP_decode")
+        .allowlist_function("TC_TLV_(header_read|read|reader_(init|child)|next|read_tree|walk|stream_(init|feed|finish))")
+        .allowlist_type("TC_TLV_(frame|stream)")
+        .opaque_type("TC_TLV_(stream|frame)")
         .allowlist_function("TC_APDU_(command_(size|encode)|response_read|status_classify|channel_(init|clear|restrict|exchanges_left)|transceive)")
         .allowlist_type("TC_APDU_channel")
         .allowlist_var("TC_APDU_(GET_RESPONSE_PLAIN_CLA|SHORT_COMMAND_MAX_BYTES)")
@@ -742,6 +771,7 @@ enum tc_rust_rsa_oaep_words {
             "rsa_keygen_bits": rsa_keygen,
             "rsa_use_bits": rsa_use,
             "rsa_padding_pairs": rsa_padding_pairs,
+            "tlv_profiles": tlv_profiles,
             "native_layouts": layouts,
             "limits": limits,
         }),
@@ -875,6 +905,14 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_APDU_channel"
             | "TC_APDU_channel_options"
             | "TC_APDU_transport"
+            | "TC_TLV_header"
+            | "TC_TLV_limits"
+            | "TC_TLV_element"
+            | "TC_TLV_frames"
+            | "TC_TLV_frame"
+            | "TC_TLV_reader"
+            | "TC_TLV_stream"
+            | "TC_TLV_event"
             | "TC_RSA_prepared_public_key"
             | "TC_RSA_v15_options"
             | "TC_RSA_pss_options"

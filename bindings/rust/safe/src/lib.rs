@@ -40,6 +40,7 @@ pub enum Error {
     Limit,
     Unsupported,
     NativeFailure,
+    Truncated,
 }
 
 impl core::fmt::Display for Error {
@@ -51,6 +52,7 @@ impl core::fmt::Display for Error {
             Self::Limit => "operation limit exceeded",
             Self::Unsupported => "operation or parameter is unsupported",
             Self::NativeFailure => "native operation failed",
+            Self::Truncated => "input ends inside an object",
         })
     }
 }
@@ -188,6 +190,8 @@ pub mod ec;
 mod execution;
 #[cfg(tc_capability = "gzip-decode")]
 pub mod gzip;
+#[cfg(tc_tlv)]
+pub mod tlv;
 #[cfg(tc_has_entropy)]
 pub use execution::{Entropy, EntropyError};
 #[cfg(any(

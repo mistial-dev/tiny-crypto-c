@@ -155,6 +155,20 @@ fn main() {
         println!("cargo:rustc-check-cfg=cfg({condition})");
     }
     let selected = metadata("CAPABILITIES");
+    println!("cargo:rustc-check-cfg=cfg(tc_tlv)");
+    if selected.split(',').any(|name| name.starts_with("tlv-")) {
+        println!("cargo:rustc-cfg=tc_tlv");
+    }
+    for operation in ["header", "read", "cursor", "tree", "walk", "stream"] {
+        println!("cargo:rustc-check-cfg=cfg(tc_tlv_{operation})");
+        if selected.split(',').any(|name| {
+            name.strip_prefix("tlv-")
+                .and_then(|suffix| suffix.split_once('-'))
+                .is_some_and(|(actual, _)| actual == operation)
+        }) {
+            println!("cargo:rustc-cfg=tc_tlv_{operation}");
+        }
+    }
     let pss = write_rsa_padding_profiles(&selected, "pss");
     let oaep = write_rsa_padding_profiles(&selected, "oaep");
     let rsa_decrypt_oaep = oaep.contains("decrypt") || oaep.contains("decrypt_crt");

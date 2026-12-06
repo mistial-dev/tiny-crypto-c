@@ -75,6 +75,125 @@ switches = ["TC_ENABLE_APDU", "TC_APDU_ENABLE_STATUS"]
 cargo = false
 switches = ["TC_ENABLE_APDU", "TC_APDU_ENABLE_CHANNEL"]
 
+[capabilities.tlv-header-der]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-header-iso7816]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-header-ber]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_TLV_ENABLE_BER"]
+
+[capabilities.tlv-header-iso7816-zero]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-header-iso7816-zero-ff]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-read-der]
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-read-iso7816]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-read-ber]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_TLV_ENABLE_BER"]
+
+[capabilities.tlv-read-iso7816-zero]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-read-iso7816-zero-ff]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-cursor-der]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-cursor-iso7816]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-cursor-ber]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_TLV_ENABLE_BER"]
+
+[capabilities.tlv-cursor-iso7816-zero]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-cursor-iso7816-zero-ff]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-tree-der]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-tree-iso7816]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-tree-ber]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_TLV_ENABLE_BER"]
+
+[capabilities.tlv-tree-iso7816-zero]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-tree-iso7816-zero-ff]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-walk-der]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-walk-iso7816]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-walk-ber]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_TLV_ENABLE_BER"]
+
+[capabilities.tlv-walk-iso7816-zero]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-walk-iso7816-zero-ff]
+cargo = false
+switches = ["TC_ENABLE_TLV"]
+
+[capabilities.tlv-stream-der]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_TLV_ENABLE_STREAM"]
+
+[capabilities.tlv-stream-iso7816]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_TLV_ENABLE_STREAM"]
+
+[capabilities.tlv-stream-ber]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_TLV_ENABLE_BER", "TC_TLV_ENABLE_STREAM"]
+
+[capabilities.tlv-stream-iso7816-zero]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_TLV_ENABLE_STREAM"]
+
+[capabilities.tlv-stream-iso7816-zero-ff]
+cargo = false
+switches = ["TC_ENABLE_TLV", "TC_TLV_ENABLE_STREAM"]
+
 [capabilities.p192-derive-public-key]
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
 ec = { curve = 192, operation = "PUBLIC" }

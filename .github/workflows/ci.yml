@@ -187,6 +187,15 @@ jobs:
             TINY_CRYPTO_CONFIG="$apdu_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --test apdu_codec --test apdu_channel
             TINY_CRYPTO_CONFIG="$apdu_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --doc
           done
+          tlv_profile="$RUNNER_TEMP/tiny-crypto-tlv.toml"
+          for operation in header read cursor tree walk stream; do
+            for encoding in der iso7816 ber iso7816-zero iso7816-zero-ff; do
+              printf 'schema = 1\nselect = ["tlv-%s-%s"]\n' "$operation" "$encoding" > "$tlv_profile"
+              TINY_CRYPTO_CONFIG="$tlv_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --test tlv
+            done
+          done
+          printf 'schema = 1\nselect = ["tlv-stream-ber"]\n' > "$tlv_profile"
+          TINY_CRYPTO_CONFIG="$tlv_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features tlv-read-der --doc
           for widths in aes128 aes192 aes256 aes128,aes192 aes128,aes256 aes192,aes256; do
             cargo +1.85.0 test --locked -p tiny-crypto-rust --no-default-features --features "$widths"
           done
@@ -351,10 +360,10 @@ jobs:
               python3 tests/rust/check_probe_link.py --profile "$probe" "target/$target/release/examples/$probe-link"
             done
           done
-      - name: Cross-compile RSA, GZIP, and APDU for Arm
+      - name: Cross-compile RSA and format readers for Arm
         run: |
-          apdu_profile="$RUNNER_TEMP/tiny-crypto-apdu-cross.toml"
-          printf 'schema = 1\nselect = ["apdu-channel"]\n' > "$apdu_profile"
+          format_profile="$RUNNER_TEMP/tiny-crypto-formats-cross.toml"
+          printf 'schema = 1\nselect = ["apdu-channel", "tlv-read-der", "tlv-cursor-iso7816-zero-ff", "tlv-tree-ber", "tlv-walk-der", "tlv-stream-ber"]\n' > "$format_profile"
           for target in thumbv6m-none-eabi thumbv8m.main-none-eabihf thumbv7em-none-eabihf; do
             cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
               --features rsa2048-validate-key,rsa2048-derive-crt,rsa2048-validate-crt
@@ -363,7 +372,7 @@ jobs:
             cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
               --features rsa2048-oaep-encrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256
             cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" --features gzip-decode
-            TINY_CRYPTO_CONFIG="$apdu_profile" cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target"
+            TINY_CRYPTO_CONFIG="$format_profile" cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target"
           done
       - name: Link and inspect the RP2350 Hazard3 probe
         run: |
@@ -425,9 +434,9 @@ jobs:
           cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" \
             --features rsa2048-oaep-encrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-sha256-mgf1-sha256,rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256
           cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target" --features gzip-decode
-          apdu_profile="$RUNNER_TEMP/tiny-crypto-apdu-cross.toml"
-          printf 'schema = 1\nselect = ["apdu-channel"]\n' > "$apdu_profile"
-          TINY_CRYPTO_CONFIG="$apdu_profile" cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target"
+          format_profile="$RUNNER_TEMP/tiny-crypto-formats-cross.toml"
+          printf 'schema = 1\nselect = ["apdu-channel", "tlv-read-der", "tlv-cursor-iso7816-zero-ff", "tlv-tree-ber", "tlv-walk-der", "tlv-stream-ber"]\n' > "$format_profile"
+          TINY_CRYPTO_CONFIG="$format_profile" cargo +1.85.0 check --locked -p tiny-crypto-rust --target "$target"
 
   rust-rsa-selectors:
     name: Rust RSA selectors (${{ matrix.scheme }}, RSA-${{ matrix.width }})
