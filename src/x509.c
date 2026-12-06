@@ -5,7 +5,7 @@
 #include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_X509_NEEDS_CERTIFICATE || (TC_ENABLE_X509_NAMES && TC_X509_NAME_OPERATIONS) ||              \
-    TC_CMS_NEEDS_SIGNED_DATA
+    TC_X509_NEEDS_TREE_NAME
 #include <tiny_crypto/x509.h>
 #include "pki_internal.h"
 #include "pki_spans_internal.h"

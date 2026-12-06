@@ -6,12 +6,13 @@
 #include <tiny_crypto/common.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_READ
 #include "x509_crl_internal.h"
 #include "x509_time_internal.h"
 #include "pki_extensions_internal.h"
 #include "pki_reader_internal.h"
 #include "x509_crl_source_internal.h"
+#if TC_ENABLE_X509_REVOCATION
 #include "hash_dispatch_internal.h"
 
 TC_TLV_result tc_x509_crl_content_equal(const TC_X509_crl* left, const TC_X509_crl* right,
@@ -62,6 +63,7 @@ TC_TLV_result tc_x509_crl_content_equal(const TC_X509_crl* left, const TC_X509_c
     *equal = order == 0;
   return result;
 }
+#endif
 
 TC_TLV_result TC_X509_crl_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_frames frames,
                                size_t* work, TC_X509_crl* out)
@@ -73,6 +75,7 @@ TC_TLV_result TC_X509_crl_read(TC_bytes encoded, const TC_TLV_limits* limits, TC
   return tc_x509_crl_read(encoded, limits, &tree, out);
 }
 
+#if TC_ENABLE_X509_REVOCATION
 TC_TLV_result TC_X509_crl_extensions_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                           const TC_X509_workspace* workspace, size_t* work,
                                           TC_X509_crl_extensions* out)
@@ -144,6 +147,7 @@ TC_TLV_result TC_X509_crl_index_init(const TC_bytes* encoded, size_t count,
   *out = (TC_X509_crl_index){records, count, 0};
   return TC_TLV_OK;
 }
+#endif
 
 TC_TLV_result tc_x509_crl_entries_init(TC_bytes encoded, const TC_TLV_limits* limits,
                                        const tc_pki_tree_workspace* tree, TC_TLV_reader* out)

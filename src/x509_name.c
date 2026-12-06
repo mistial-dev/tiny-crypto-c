@@ -16,7 +16,7 @@
 #include <tiny_crypto/x509.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_X509_NAME_NEEDS_COMPARE || TC_CMS_NEEDS_SIGNED_DATA
+#if TC_X509_NAME_NEEDS_COMPARE || TC_X509_NEEDS_TREE_NAME
 #include "internal.h"
 #include "pki_internal.h"
 #include "pki_tree_internal.h"
@@ -27,6 +27,7 @@
 #include "unicode_internal.h"
 #include "string_internal.h"
 
+#if TC_X509_NEEDS_TREE_NAME
 #if TC_ENABLE_X509 || TC_CMS_NEEDS_SIGNED_DATA
 typedef struct {
   tc_asn1_string_state decoder;
@@ -68,6 +69,7 @@ TC_TLV_result tc_pki_string_walk(TC_bytes encoded, unsigned tag, TC_TLV_profile 
   *length = state.bytes;
   return TC_TLV_OK;
 }
+#endif
 
 TC_TLV_result tc_pki_tree_attribute(TC_TLV_reader* reader, const tc_pki_tree_workspace* workspace,
                                     TC_X509_name_attribute* out)
@@ -102,6 +104,7 @@ TC_TLV_result tc_pki_tree_attribute(TC_TLV_reader* reader, const tc_pki_tree_wor
     return TC_TLV_INVALID;
   if (value.header.constructed &&
       tc_x509_attribute_syntax(oid.value) != TC_X509_ATTRIBUTE_UNKNOWN) {
+#if TC_ENABLE_X509 || TC_CMS_NEEDS_SIGNED_DATA
     size_t length;
     if (value.header.tag_length != 1)
       return TC_TLV_INVALID;
@@ -112,6 +115,10 @@ TC_TLV_result tc_pki_tree_attribute(TC_TLV_reader* reader, const tc_pki_tree_wor
       return result;
     if (!tc_x509_attribute_type(oid.value, tag, length))
       return TC_TLV_INVALID;
+#else
+    /* DER uses primitive encodings for the string types we recognize. */
+    return TC_TLV_INVALID;
+#endif
   } else if (!tc_x509_attribute_value(oid.value, &value))
     return TC_TLV_INVALID;
   parsed.encoded = attribute.encoded;

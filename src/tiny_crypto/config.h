@@ -741,6 +741,16 @@
 #ifndef TC_ENABLE_X509_REVOCATION
 #define TC_ENABLE_X509_REVOCATION TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_ENABLE_X509_CRL_READ
+#define TC_ENABLE_X509_CRL_READ TC_ENABLE_X509_REVOCATION
+#endif
+#if TC_ENABLE_X509_CRL_READ != 0 && TC_ENABLE_X509_CRL_READ != 1
+#error "TC_ENABLE_X509_CRL_READ must be 0 or 1"
+#endif
+#if TC_ENABLE_X509_CRL_READ && (!TC_ENABLE_DER || !TC_ENABLE_TLV)
+#error "CRL parsing requires DER and TLV"
+#endif
+#define TC_X509_NEEDS_CRL_READ (TC_ENABLE_X509_CRL_READ || TC_ENABLE_X509_REVOCATION)
 #ifndef TC_ENABLE_X509_OCSP
 #define TC_ENABLE_X509_OCSP TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
@@ -759,6 +769,8 @@
 #endif
 #define TC_CMS_NEEDS_SIGNED_DATA                                                                   \
   (TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNED_DATA_DER || TC_ENABLE_CMS_SIGNED_DATA_BER)
+#define TC_X509_NEEDS_TREE_NAME                                                                    \
+  (TC_ENABLE_X509 || TC_CMS_NEEDS_SIGNED_DATA || TC_X509_NEEDS_CRL_READ)
 #if TC_CMS_NEEDS_SIGNED_DATA && !TC_ENABLE_DER
 #error "CMS SignedData parsing requires DER helpers"
 #endif

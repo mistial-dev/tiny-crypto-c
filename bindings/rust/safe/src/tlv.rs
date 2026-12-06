@@ -110,6 +110,7 @@ pub use cursor::Cursor;
     tc_tlv_stream,
     tc_lds,
     tc_x509_certificate,
+    tc_capability = "x509-crl-read",
     tc_x509_name_frames,
     tc_cms_signed_data
 ))]
@@ -122,6 +123,7 @@ mod traversal;
     tc_tlv_stream,
     tc_lds,
     tc_x509_certificate,
+    tc_capability = "x509-crl-read",
     tc_x509_name_frames,
     tc_cms_signed_data
 ))]
@@ -136,6 +138,7 @@ pub use traversal::{Progress, Stream};
     tc_tlv_decode,
     tc_lds,
     tc_x509_certificate,
+    tc_capability = "x509-crl-read",
     tc_x509_extension,
     tc_x509_name,
     tc_cms_signed_data
@@ -156,6 +159,7 @@ pub struct Limits {
     tc_tlv_decode,
     tc_lds,
     tc_x509_certificate,
+    tc_capability = "x509-crl-read",
     tc_x509_extension,
     tc_x509_name,
     tc_cms_signed_data

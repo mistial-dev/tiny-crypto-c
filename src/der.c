@@ -30,10 +30,11 @@
 #define NEED_POSITIVE                                                                              \
   (TC_DER_SELECTED(POSITIVE_INTEGER) || NEED_POSITIVE_PAIR || NEED_RSA_PRIVATE ||                  \
    TC_X509_KEY_NEEDED(DSA))
-#define NEED_INTEGER (TC_DER_SELECTED(INTEGER) || NEED_POSITIVE || TC_DER_NEEDS_PKI_KEY)
+#define NEED_INTEGER                                                                               \
+  (TC_DER_SELECTED(INTEGER) || NEED_POSITIVE || TC_DER_NEEDS_PKI_KEY || TC_X509_NEEDS_CRL_READ)
 #define NEED_UINT32                                                                                \
   (TC_DER_SELECTED(UINT32) || NEED_RSA_PRIVATE || NEED_PRIVATE_INFO ||                             \
-   TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(BASIC_CONSTRAINTS))
+   TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_READ || TC_X509_EXT_SELECTED(BASIC_CONSTRAINTS))
 #define NEED_UINT32_CONTENTS                                                                       \
   (TC_DER_SELECTED(UINT32_CONTENTS) || NEED_UINT32 || TC_DER_NEEDS_PKI_TREE ||                     \
    TC_X509_EXT_SELECTED(POLICY_CONSTRAINTS) || TC_X509_NAME_SELECTED(SUBTREE_READ) ||              \
@@ -41,7 +42,9 @@
 #define NEED_INTEGER_CONTENTS                                                                      \
   (TC_DER_SELECTED(INTEGER_CONTENTS) || NEED_INTEGER || NEED_UINT32_CONTENTS ||                    \
    TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(AUTHORITY_KEY_ID))
-#define NEED_BITS (TC_DER_SELECTED(BIT_STRING) || NEED_PUBLIC_INFO || TC_X509_NEEDS_CERTIFICATE)
+#define NEED_BITS                                                                                  \
+  (TC_DER_SELECTED(BIT_STRING) || NEED_PUBLIC_INFO || TC_X509_NEEDS_CERTIFICATE ||                 \
+   TC_X509_NEEDS_CRL_READ)
 #define NEED_OID                                                                                   \
   (TC_DER_SELECTED(OID) || NEED_ALGORITHM || TC_X509_KEY_NEEDED(EC) ||                             \
    TC_X509_EXT_SELECTED(ITERATE) || TC_X509_EXT_SELECTED(POLICY_MAPPINGS) ||                       \

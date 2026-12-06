@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* X.509 CRL reader, extension decoding, entry lookup and CRL indexes.
  * Standards: RFC 5280 sections 5 and 6.3.
- * Configuration: TC_ENABLE_X509_REVOCATION.
+ * Configuration: TC_ENABLE_X509_CRL_READ and TC_ENABLE_X509_REVOCATION.
  * Limitations: parsing and lookup. x509_revocation.h authenticates CRLs and
  * applies them to a path.
  * Contracts: docs/api.md, including its size_t work units.
@@ -79,7 +79,7 @@ typedef struct {
   size_t other_count;
 } TC_X509_crl_index;
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_READ
 /* Read a DER CertificateList and check every revoked entry (RFC 5280
  * sections 5.1 and 5.3). Spans borrow the unchanged input. revoked and
  * extensions keep their SEQUENCE wrappers. Read CRL extensions with
@@ -97,7 +97,9 @@ typedef struct {
  * work are provisional on failure. */
 TC_TLV_result TC_X509_crl_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_frames frames,
                                size_t* work, TC_X509_crl* out);
+#endif
 
+#if TC_ENABLE_X509_REVOCATION
 /* Read crl.extensions, or {NULL, 0} when absent (RFC 5280 section 5.2).
  * present and critical use the TC_X509_CRL_EXT masks. Number spans hold
  * INTEGER contents. An unknown critical OID is reported in

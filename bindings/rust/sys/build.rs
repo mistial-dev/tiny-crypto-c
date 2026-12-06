@@ -860,6 +860,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_RSA_(encrypt_oaep|decrypt_oaep|oaep_work)")
         .allowlist_function("TC_GZIP_decode")
         .allowlist_function("TC_CMS_signed_data_read")
+        .allowlist_function("TC_X509_crl_read")
         .allowlist_function("TC_TLV_(header_read|read|reader_(init|child)|next|read_tree|walk|stream_(init|feed|finish)|encode|encoded_size)")
         .allowlist_function("TC_DER_.*|TC_KEY_rsa_private_(read|signature_check)|tc_pki_rsa_private_read")
         .allowlist_function("TC_LDS_(read|read_content|hash_find|hash_check)|tc_lds_read")
@@ -1109,6 +1110,10 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_TWIC_CCL_snapshot"
             | "TC_TWIC_CCL_store"
             | "TC_X509_time"
+            | "TC_X509_crl"
+            | "TC_X509_crl_prepared"
+            | "TC_X509_crl_target"
+            | "TC_X509_crl_match"
             | "TC_X509_certificate"
             | "TC_X509_workspace"
             | "TC_X509_signature_provider"

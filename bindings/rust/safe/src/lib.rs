@@ -71,6 +71,7 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_der_borrowed,
     tc_x509_public_key,
     tc_x509_certificate,
+    tc_capability = "x509-crl-read",
     tc_x509_extension_borrowed,
     tc_x509_name_reader,
     tc_tlv_read,
@@ -233,6 +234,7 @@ pub mod der;
 #[cfg(any(
     tc_x509_public_key,
     tc_x509_certificate,
+    tc_capability = "x509-crl-read",
     tc_x509_signature,
     tc_capability = "der-algorithm-identifier",
     tc_capability = "der-subject-public-key",
@@ -272,6 +274,7 @@ pub mod piv;
     tc_tlv,
     tc_lds,
     tc_x509_certificate,
+    tc_capability = "x509-crl-read",
     tc_x509_extension,
     tc_x509_name,
     tc_cms_signed_data
@@ -283,6 +286,7 @@ pub mod twic_ccl;
     tc_x509_time,
     tc_x509_public_key,
     tc_x509_certificate,
+    tc_capability = "x509-crl-read",
     tc_x509_signature,
     tc_x509_extension,
     tc_x509_name

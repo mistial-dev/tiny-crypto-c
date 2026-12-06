@@ -3,7 +3,7 @@
 #include <tiny_crypto/config.h>
 #include "string_internal.h"
 #if TC_X509_NEEDS_CERTIFICATE || (TC_ENABLE_X509_NAMES && TC_X509_NAME_OPERATIONS) ||              \
-    TC_CMS_NEEDS_SIGNED_DATA
+    TC_X509_NEEDS_TREE_NAME
 #include "internal.h"
 
 static int string_tag(unsigned tag)

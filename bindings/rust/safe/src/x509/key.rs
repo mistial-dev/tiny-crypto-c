@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-pub use crate::der_algorithm::AlgorithmIdentifier;
+use super::AlgorithmIdentifier;
 #[cfg(any(tc_x509_public_key, tc_x509_certificate))]
 use crate::{borrowed_span, Error};
 #[cfg(tc_x509_public_key)]

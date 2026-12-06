@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_READ
 #include "x509_crl_source_internal.h"
 #include "internal.h"
 #include "tlv_internal.h"
@@ -115,6 +115,7 @@ TC_TLV_result tc_x509_crl_source_layout(tc_source_reader* reader, tc_x509_crl_la
   return TC_TLV_OK;
 }
 
+#if TC_ENABLE_X509_REVOCATION
 /* Hash bytes read at offset, which must be the next TBSCertList byte. */
 static TC_TLV_result tbs_hash_update(tc_x509_crl_tbs_hash* tbs, uint64_t offset, TC_bytes bytes,
                                      size_t* work)
@@ -553,4 +554,5 @@ TC_TLV_result tc_x509_crl_source_metadata(tc_source_reader* reader,
     *copies = fields;
   return result;
 }
+#endif
 #endif

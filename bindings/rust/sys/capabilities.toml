@@ -613,6 +613,10 @@ switches = ["TC_ENABLE_X509_SIGNATURE"]
 cargo = false
 switches = ["TC_ENABLE_X509_SIGNATURE"]
 
+[capabilities.x509-crl-read]
+cargo = false
+switches = ["TC_ENABLE_X509_CRL_READ", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
 [capabilities.x509-time-check]
 cargo = false
 switches = ["TC_ENABLE_X509_TIME"]

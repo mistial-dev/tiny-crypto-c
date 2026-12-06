@@ -4,12 +4,13 @@
 
 # X.509 CRL parsing
 
-Include `<tiny_crypto/x509_crl.h>` and enable `TINY_CRYPTO_ENABLE_X509_REVOCATION`.
-`TC_X509_crl_read` reads a DER `CertificateList` into borrowed spans and decoded update times. It
-checks the DER structure. Use [path revocation checking](x509-revocation.md) to verify signatures,
-check signer trust and freshness, and select CRLs by scope and base/delta relationship.
+Include `<tiny_crypto/x509_crl.h>` and enable `TINY_CRYPTO_ENABLE_X509_CRL_READ`, DER and TLV.
+`TC_X509_crl_read` checks one DER `CertificateList` and returns borrowed spans and update times.
+Enable `TINY_CRYPTO_ENABLE_X509_REVOCATION` for extensions, indexes and path revocation checks.
+Those checks verify signatures, assess signer trust and freshness, and select CRLs by scope and
+base/delta relationship. [Path revocation checking](x509-revocation.md)
 
-Pass the encoded CRL, parsing limits, one frame per nesting level, a work budget and a result:
+Pass the encoded CRL, parsing limits, one frame per nesting level, a work budget and a result.
 
 ```c
 enum { CRL_MAX_BYTES = 65536, CRL_MAX_ELEMENTS = 8192,
@@ -31,7 +32,7 @@ if (result != TC_TLV_OK) {
 `encoded` is a `TC_bytes` holding one complete CRL. Choose limits for your issuer's CRLs, and keep
 the frame array outside a small task stack if needed.
 
-Result fields:
+The result keeps the original DER encodings.
 
 - `encoded` and `tbs`: the complete CRL and the signed TBSCertList.
 - `issuer`: the DER Name.
@@ -40,9 +41,13 @@ Result fields:
 - `version`: 1 or 2.
 - `next_update`: valid only when `has_next_update` is set.
 
-Keep the input unchanged while using the result. Frames are reusable after the call. A failed call
-leaves the result untouched and still consumes work. Overlap and failure rules follow
-[Working with the API](api.md#input-stability-and-overlap).
+Keep the input unchanged while using the result. Reuse the frames after the call. A failed call
+leaves the result untouched and may consume work. [Input stability and overlap](api.md#input-stability-and-overlap)
+
+For Rust, select `x509-crl-read` in the application manifest. Pass `tlv::Limits`, caller-owned
+`tlv::Frames` and a remaining work budget to `x509::read_revocation_list`. Its `RevocationList`
+borrows the original signed bytes and other encoded fields and keeps the decoded update times.
+[Rust application profiles](rust.md#select-an-application-profile)
 
 ## CRL extensions
 

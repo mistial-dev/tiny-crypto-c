@@ -638,6 +638,13 @@ bytes, names, extensions, and public-key data. The workspace can be reused
 while that view is live. Verify the signature, validity, trust path, and
 applicable revocation policy before relying on the certificate.
 
+### X.509 certificate revocation lists
+
+Select `x509-crl-read` to read a DER CRL with `x509::read_revocation_list`. The result
+borrows the signed bytes, issuer and optional lists. Pass caller-owned `tlv::Frames`
+and a remaining work budget. Check the signature, issuer trust, freshness and scope
+before applying a CRL to a certificate. [CRL parsing](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-crl.md)
+
 ### X.509 extensions
 
 Use `x509-extension-iterate` to walk the encoded Extensions sequence
