@@ -5,6 +5,8 @@
 mod certificate;
 #[cfg(tc_x509_certificate)]
 pub use certificate::*;
+#[cfg(tc_x509_extension)]
+pub mod extension;
 #[cfg(any(tc_x509_public_key, tc_x509_certificate, tc_x509_signature))]
 mod key;
 #[cfg(any(tc_x509_public_key, tc_x509_certificate, tc_x509_signature))]

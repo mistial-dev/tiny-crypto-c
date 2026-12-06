@@ -116,7 +116,7 @@ pub use traversal::{Event, EventKind};
 pub use traversal::{Progress, Stream};
 
 /// Inclusive resource limits for one decode. Zero permits zero of that resource.
-#[cfg(any(tc_tlv_decode, tc_lds, tc_x509_certificate))]
+#[cfg(any(tc_tlv_decode, tc_lds, tc_x509_certificate, tc_x509_extension))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Limits {
     /// Total input bytes, including tag and length fields.
@@ -129,7 +129,7 @@ pub struct Limits {
     pub max_depth: usize,
 }
 
-#[cfg(any(tc_tlv_decode, tc_lds, tc_x509_certificate))]
+#[cfg(any(tc_tlv_decode, tc_lds, tc_x509_certificate, tc_x509_extension))]
 impl From<Limits> for ffi::TC_TLV_limits {
     fn from(limits: Limits) -> Self {
         Self {

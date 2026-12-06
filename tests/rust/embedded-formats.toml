@@ -28,4 +28,6 @@ select = [
     "x509-certificate-read",
     "x509-signature-certificate",
     "x509-signature-digest",
+    "x509-extension-policies",
+    "x509-extension-extended-key-usage",
 ]

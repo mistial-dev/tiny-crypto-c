@@ -30,18 +30,26 @@
    TC_X509_KEY_NEEDED(DSA))
 #define NEED_INTEGER (TC_DER_SELECTED(INTEGER) || NEED_POSITIVE || TC_DER_NEEDS_PKI_KEY)
 #define NEED_UINT32                                                                                \
-  (TC_DER_SELECTED(UINT32) || NEED_RSA_PRIVATE || NEED_PRIVATE_INFO || TC_X509_NEEDS_CERTIFICATE)
+  (TC_DER_SELECTED(UINT32) || NEED_RSA_PRIVATE || NEED_PRIVATE_INFO ||                             \
+   TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(BASIC_CONSTRAINTS))
 #define NEED_UINT32_CONTENTS                                                                       \
-  (TC_DER_SELECTED(UINT32_CONTENTS) || NEED_UINT32 || TC_DER_NEEDS_PKI_TREE)
+  (TC_DER_SELECTED(UINT32_CONTENTS) || NEED_UINT32 || TC_DER_NEEDS_PKI_TREE ||                     \
+   TC_X509_EXT_SELECTED(POLICY_CONSTRAINTS))
 #define NEED_INTEGER_CONTENTS                                                                      \
   (TC_DER_SELECTED(INTEGER_CONTENTS) || NEED_INTEGER || NEED_UINT32_CONTENTS ||                    \
-   TC_X509_NEEDS_CERTIFICATE)
+   TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(AUTHORITY_KEY_ID))
 #define NEED_BITS (TC_DER_SELECTED(BIT_STRING) || NEED_PUBLIC_INFO || TC_X509_NEEDS_CERTIFICATE)
-#define NEED_OID (TC_DER_SELECTED(OID) || NEED_ALGORITHM || TC_X509_KEY_NEEDED(EC))
+#define NEED_OID                                                                                   \
+  (TC_DER_SELECTED(OID) || NEED_ALGORITHM || TC_X509_KEY_NEEDED(EC) ||                             \
+   TC_X509_EXT_SELECTED(ITERATE) || TC_X509_EXT_SELECTED(POLICY_MAPPINGS) ||                       \
+   TC_X509_EXT_SELECTED(POLICIES) || TC_X509_EXT_SELECTED(POLICY_QUALIFIERS) ||                    \
+   TC_X509_EXT_SELECTED(EXTENDED_KEY_USAGE))
 #define NEED_OID_CONTENTS                                                                          \
   (TC_DER_SELECTED(OID_CONTENTS) || NEED_OID || TC_DER_NEEDS_PKI_TREE || TC_ENABLE_EAC_CVC ||      \
    TC_ENABLE_PIV_CVC)
-#define NEED_BOOLEAN (TC_DER_SELECTED(BOOLEAN) || TC_X509_NEEDS_CERTIFICATE)
+#define NEED_BOOLEAN                                                                               \
+  (TC_DER_SELECTED(BOOLEAN) || TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(ITERATE) ||       \
+   TC_X509_EXT_SELECTED(BASIC_CONSTRAINTS))
 #define NEED_NULL                                                                                  \
   (TC_DER_SELECTED(NULL) || TC_DER_NEEDS_PKI_KEY || TC_ENABLE_PIV_CVC || TC_X509_KEY_NEEDED(RSA))
 

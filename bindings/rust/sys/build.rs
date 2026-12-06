@@ -379,6 +379,10 @@ fn main() {
         .filter_map(|id| id.strip_prefix("lds-"))
         .map(|name| name.strip_prefix("hash-check-").unwrap_or(name))
         .partition(|name| name.starts_with("sha"));
+    let x509_extension_operations: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("x509-extension-"))
+        .collect();
     let x509_signature_operations: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-signature-"))
@@ -684,6 +688,10 @@ fn main() {
             "TINY_CRYPTO_X509_SIGNATURE_OPERATIONS",
             &x509_signature_operations,
         ),
+        (
+            "TINY_CRYPTO_X509_EXTENSION_OPERATIONS",
+            &x509_extension_operations,
+        ),
         ("TINY_CRYPTO_TWIC_CCL_OPERATIONS", &ccl_operations),
         ("TINY_CRYPTO_LDS_OPERATIONS", &lds_operations),
         ("TINY_CRYPTO_LDS_HASH_CHECK_ALGORITHMS", &lds_hashes),
@@ -834,6 +842,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_LDS_(read|read_content|hash_find|hash_check)|tc_lds_read")
         .allowlist_function("TC_(AAMVA_(field|subfile)_find|FASCN_(read|write)|TWIC_(uuid_(read|write|match)|tpk_read|object_(encrypt|decrypt)))")
         .allowlist_function("TC_X509_signature_verify(_message|_digest)?|tc_x509_read")
+        .allowlist_function("TC_X509_((subject|authority)_key_identifier_read|extensions_init|extension_next|name_constraints_read|policy_(mappings_init|mapping_next|next|qualifiers_init|qualifier_next|constraints_read)|policies_init|((extended_)?key_usage|basic_constraints)_read)")
         .allowlist_type("TC_TLV_(frame|stream)")
         .opaque_type("TC_TLV_(stream|frame)")
         .allowlist_function("TC_APDU_(command_(size|encode)|response_read|status_classify|channel_(init|clear|restrict|exchanges_left)|transceive)")
@@ -896,6 +905,7 @@ enum tc_rust_rsa_oaep_words {
             "x509_time_operations": x509_time_operations,
             "x509_key_types": x509_key_types,
             "x509_signature_operations": x509_signature_operations,
+            "x509_extension_operations": x509_extension_operations,
             "native_layouts": layouts,
             "limits": limits,
         }),
@@ -1065,6 +1075,15 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_X509_certificate"
             | "TC_X509_workspace"
             | "TC_X509_signature_provider"
+            | "TC_X509_extension"
+            | "TC_X509_authority_key_identifier"
+            | "TC_X509_name_constraints"
+            | "TC_X509_policy_mapping"
+            | "TC_X509_policy"
+            | "TC_X509_policy_reader"
+            | "TC_X509_policy_qualifier"
+            | "TC_X509_basic_constraints"
+            | "TC_X509_policy_constraints"
             | "TC_X509_public_key"
             | "TC_LDS_security_object"
             | "TC_RSA_prepared_public_key"

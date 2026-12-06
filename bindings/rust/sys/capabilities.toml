@@ -465,6 +465,50 @@ switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 cargo = false
 switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
+[capabilities.x509-extension-subject-key-id]
+cargo = false
+switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-extension-authority-key-id]
+cargo = false
+switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-extension-iterate]
+cargo = false
+switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-extension-name-constraints]
+cargo = false
+switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-extension-policy-mappings]
+cargo = false
+switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-extension-policies]
+cargo = false
+switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-extension-policy-qualifiers]
+cargo = false
+switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-extension-basic-constraints]
+cargo = false
+switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-extension-key-usage]
+cargo = false
+switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-extension-extended-key-usage]
+cargo = false
+switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-extension-policy-constraints]
+cargo = false
+switches = ["TC_ENABLE_X509_EXTENSIONS", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
 [capabilities.x509-signature-certificate]
 cargo = false
 switches = ["TC_ENABLE_X509_SIGNATURE", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_DER", "TC_ENABLE_TLV"]

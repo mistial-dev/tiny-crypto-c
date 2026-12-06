@@ -68,7 +68,7 @@
 #include <tiny_crypto/eac_cvc.h>
 #endif
 #if TC_X509_NEEDS_CERTIFICATE || TC_ENABLE_X509_TIME || TC_ENABLE_X509_PUBLIC_KEY ||               \
-    TC_ENABLE_X509_SIGNATURE
+    TC_ENABLE_X509_EXTENSIONS || TC_ENABLE_X509_SIGNATURE
 #include <tiny_crypto/x509.h>
 #endif
 #if TC_ENABLE_X509

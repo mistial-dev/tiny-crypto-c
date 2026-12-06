@@ -161,6 +161,35 @@ fn main() {
     if enabled("x509-certificate-read") || enabled("x509-signature-certificate") {
         println!("cargo:rustc-cfg=tc_x509_certificate");
     }
+    let extensions = capabilities
+        .clone()
+        .filter_map(|name| name.strip_prefix("x509-extension-"));
+    for (condition, active) in [
+        ("tc_x509_extension", extensions.clone().next().is_some()),
+        (
+            "tc_x509_extension_borrowed",
+            extensions.clone().any(|name| {
+                !matches!(
+                    name,
+                    "basic-constraints" | "key-usage" | "policy-constraints"
+                )
+            }),
+        ),
+        (
+            "tc_x509_extension_cursor",
+            extensions.clone().any(|name| {
+                matches!(
+                    name,
+                    "iterate" | "policy-mappings" | "policies" | "policy-qualifiers"
+                )
+            }),
+        ),
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+        if active {
+            println!("cargo:rustc-cfg={condition}");
+        }
+    }
     let piv_application = [
         "piv-application",
         "twic-application",

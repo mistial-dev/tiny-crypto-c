@@ -275,6 +275,36 @@
 #define TC_X509_KEY_NEEDED(type)                                                                   \
   (TC_X509_NEEDS_CERTIFICATE ||                                                                    \
    (TC_ENABLE_X509_PUBLIC_KEY && (TC_X509_PUBLIC_KEY_TYPES & TC_X509_KEY_TYPE_##type)))
+#ifndef TC_ENABLE_X509_EXTENSIONS
+#define TC_ENABLE_X509_EXTENSIONS TC_ENABLE_X509
+#endif
+#if TC_ENABLE_X509_EXTENSIONS != 0 && TC_ENABLE_X509_EXTENSIONS != 1
+#error "TC_ENABLE_X509_EXTENSIONS must be 0 or 1"
+#endif
+#if TC_ENABLE_X509_EXTENSIONS && !TC_ENABLE_DER
+#error "X.509 extension parsing requires DER"
+#endif
+#define TC_X509_EXT_OP_SUBJECT_KEY_ID (1u << 0)
+#define TC_X509_EXT_OP_AUTHORITY_KEY_ID (1u << 1)
+#define TC_X509_EXT_OP_ITERATE (1u << 2)
+#define TC_X509_EXT_OP_NAME_CONSTRAINTS (1u << 3)
+#define TC_X509_EXT_OP_POLICY_MAPPINGS (1u << 4)
+#define TC_X509_EXT_OP_POLICIES (1u << 5)
+#define TC_X509_EXT_OP_POLICY_QUALIFIERS (1u << 6)
+#define TC_X509_EXT_OP_BASIC_CONSTRAINTS (1u << 7)
+#define TC_X509_EXT_OP_KEY_USAGE (1u << 8)
+#define TC_X509_EXT_OP_EXTENDED_KEY_USAGE (1u << 9)
+#define TC_X509_EXT_OP_POLICY_CONSTRAINTS (1u << 10)
+#define TC_X509_EXT_OP_ALL 2047u
+#ifndef TC_X509_EXTENSION_OPERATIONS
+#define TC_X509_EXTENSION_OPERATIONS TC_X509_EXT_OP_ALL
+#endif
+#if TC_X509_EXTENSION_OPERATIONS < 0 || TC_X509_EXTENSION_OPERATIONS > TC_X509_EXT_OP_ALL
+#error "Invalid X.509 extension operation mask"
+#endif
+#define TC_X509_EXT_SELECTED(op)                                                                   \
+  (TC_ENABLE_X509_EXTENSIONS && (TC_X509_EXTENSION_OPERATIONS & TC_X509_EXT_OP_##op))
+
 #ifndef TC_ENABLE_X509_SIGNATURE
 #define TC_ENABLE_X509_SIGNATURE TC_ENABLE_X509
 #endif

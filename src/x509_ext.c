@@ -3,7 +3,7 @@
 #include <tiny_crypto/common.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_X509_NEEDS_CERTIFICATE
+#if TC_X509_NEEDS_CERTIFICATE || (TC_ENABLE_X509_EXTENSIONS && TC_X509_EXTENSION_OPERATIONS)
 #include <tiny_crypto/x509.h>
 #include "internal.h"
 #include "pki_bits_internal.h"
@@ -14,7 +14,7 @@
  * passed to init. Nested fields open through tc_pki_child_open and charge
  * their elements to the parent reader when accepted. */
 
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(SUBJECT_KEY_ID)
 TC_TLV_result tc_x509_subject_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
                                                   TC_bytes* out)
 {
@@ -34,13 +34,17 @@ TC_TLV_result tc_x509_subject_key_identifier_read(TC_bytes value, const TC_TLV_l
   *out = element.value;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_X509_EXT_SELECTED(SUBJECT_KEY_ID)
 TC_TLV_result TC_X509_subject_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
                                                   TC_bytes* out)
 {
   return tc_x509_subject_key_identifier_read(value, limits, out);
 }
+#endif
 
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(AUTHORITY_KEY_ID)
 TC_TLV_result tc_x509_authority_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
                                                     TC_X509_authority_key_identifier* out)
 {
@@ -84,13 +88,17 @@ TC_TLV_result tc_x509_authority_key_identifier_read(TC_bytes value, const TC_TLV
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_X509_EXT_SELECTED(AUTHORITY_KEY_ID)
 TC_TLV_result TC_X509_authority_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
                                                     TC_X509_authority_key_identifier* out)
 {
   return tc_x509_authority_key_identifier_read(value, limits, out);
 }
+#endif
 
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(ITERATE) || TC_X509_EXT_SELECTED(POLICY_QUALIFIERS)
 TC_TLV_result tc_x509_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
                                       const TC_TLV_limits* limits)
 {
@@ -98,25 +106,33 @@ TC_TLV_result tc_x509_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
     return tc_tlv_reader_init(reader, (TC_bytes){NULL, 0}, TC_TLV_DER, limits);
   return tc_pki_value_open(reader, encoded, 0x30, limits, 0);
 }
+#endif
 
+#if TC_X509_EXT_SELECTED(ITERATE)
 TC_TLV_result TC_X509_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
                                       const TC_TLV_limits* limits)
 {
   return tc_x509_extensions_init(reader, encoded, limits);
 }
+#endif
 
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(POLICY_MAPPINGS)
 TC_TLV_result tc_x509_policy_mappings_init(TC_TLV_reader* reader, TC_bytes value,
                                            const TC_TLV_limits* limits)
 {
   return tc_pki_value_open(reader, value, 0x30, limits, 0);
 }
+#endif
 
+#if TC_X509_EXT_SELECTED(POLICY_MAPPINGS)
 TC_TLV_result TC_X509_policy_mappings_init(TC_TLV_reader* reader, TC_bytes value,
                                            const TC_TLV_limits* limits)
 {
   return tc_x509_policy_mappings_init(reader, value, limits);
 }
+#endif
 
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(NAME_CONSTRAINTS)
 TC_TLV_result tc_x509_name_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                             TC_X509_name_constraints* out)
 {
@@ -147,17 +163,22 @@ TC_TLV_result tc_x509_name_constraints_read(TC_bytes value, const TC_TLV_limits*
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_X509_EXT_SELECTED(NAME_CONSTRAINTS)
 TC_TLV_result TC_X509_name_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                             TC_X509_name_constraints* out)
 {
   return tc_x509_name_constraints_read(value, limits, out);
 }
+#endif
 
 /* Read the next constructed SEQUENCE from reader and open its fields as a
  * child. next receives the advanced parent. */
-#endif
 
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(ITERATE) ||                                  \
+    TC_X509_EXT_SELECTED(POLICY_MAPPINGS) || TC_X509_EXT_SELECTED(POLICIES) ||                     \
+    TC_X509_EXT_SELECTED(POLICY_QUALIFIERS)
 static TC_TLV_result next_sequence(const TC_TLV_reader* reader, TC_TLV_reader* next,
                                    TC_TLV_reader* fields, TC_TLV_element* element)
 {
@@ -170,15 +191,20 @@ static TC_TLV_result next_sequence(const TC_TLV_reader* reader, TC_TLV_reader* n
     return TC_TLV_INVALID;
   return tc_pki_child_open(fields, next, element->value);
 }
+#endif
 
 /* Read a required field inside a complete SEQUENCE. */
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(ITERATE) ||                                  \
+    TC_X509_EXT_SELECTED(POLICY_MAPPINGS) || TC_X509_EXT_SELECTED(POLICIES) ||                     \
+    TC_X509_EXT_SELECTED(POLICY_QUALIFIERS)
 static TC_TLV_result required_field(TC_TLV_reader* fields, TC_TLV_element* element)
 {
   TC_TLV_result result = tc_tlv_next(fields, element);
   return result == TC_TLV_END ? TC_TLV_INVALID : result;
 }
+#endif
 
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(POLICY_MAPPINGS)
 TC_TLV_result tc_x509_policy_mapping_next(TC_TLV_reader* reader, TC_X509_policy_mapping* out)
 {
   static const uint8_t any_policy[] = {0x55, 0x1d, TC_PKI_EXT_CERTIFICATE_POLICIES, 0};
@@ -213,14 +239,16 @@ TC_TLV_result tc_x509_policy_mapping_next(TC_TLV_reader* reader, TC_X509_policy_
   *reader = next;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_X509_EXT_SELECTED(POLICY_MAPPINGS)
 TC_TLV_result TC_X509_policy_mapping_next(TC_TLV_reader* reader, TC_X509_policy_mapping* out)
 {
   return tc_x509_policy_mapping_next(reader, out);
 }
-
 #endif
 
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(ITERATE)
 TC_TLV_result tc_x509_extension_next(TC_TLV_reader* reader, TC_X509_extension* out)
 {
   TC_TLV_reader next, fields;
@@ -258,13 +286,16 @@ TC_TLV_result tc_x509_extension_next(TC_TLV_reader* reader, TC_X509_extension* o
   *out = extension;
   return TC_TLV_OK;
 }
+#endif
 
-#if TC_ENABLE_X509
+#if TC_X509_EXT_SELECTED(ITERATE)
 TC_TLV_result TC_X509_extension_next(TC_TLV_reader* reader, TC_X509_extension* out)
 {
   return tc_x509_extension_next(reader, out);
 }
+#endif
 
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(POLICIES)
 TC_TLV_result tc_x509_policies_init(TC_X509_policy_reader* reader, TC_bytes value,
                                     const TC_TLV_limits* limits, TC_bytes* seen, size_t capacity)
 {
@@ -284,13 +315,17 @@ TC_TLV_result tc_x509_policies_init(TC_X509_policy_reader* reader, TC_bytes valu
   *reader = parsed;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_X509_EXT_SELECTED(POLICIES)
 TC_TLV_result TC_X509_policies_init(TC_X509_policy_reader* reader, TC_bytes value,
                                     const TC_TLV_limits* limits, TC_bytes* seen, size_t capacity)
 {
   return tc_x509_policies_init(reader, value, limits, seen, capacity);
 }
+#endif
 
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(POLICIES)
 TC_TLV_result tc_x509_policy_information_next(TC_TLV_reader* reader, TC_X509_policy* out)
 {
   TC_TLV_reader next, fields;
@@ -320,7 +355,9 @@ TC_TLV_result tc_x509_policy_information_next(TC_TLV_reader* reader, TC_X509_pol
   *out = policy;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(POLICIES)
 TC_TLV_result tc_x509_policy_next(TC_X509_policy_reader* reader, TC_X509_policy* out)
 {
   TC_TLV_reader next;
@@ -353,24 +390,32 @@ TC_TLV_result tc_x509_policy_next(TC_X509_policy_reader* reader, TC_X509_policy*
   *out = policy;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_X509_EXT_SELECTED(POLICIES)
 TC_TLV_result TC_X509_policy_next(TC_X509_policy_reader* reader, TC_X509_policy* out)
 {
   return tc_x509_policy_next(reader, out);
 }
+#endif
 
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(POLICY_QUALIFIERS)
 TC_TLV_result tc_x509_policy_qualifiers_init(TC_TLV_reader* reader, TC_bytes qualifiers,
                                              const TC_TLV_limits* limits)
 {
   return tc_x509_extensions_init(reader, qualifiers, limits);
 }
+#endif
 
+#if TC_X509_EXT_SELECTED(POLICY_QUALIFIERS)
 TC_TLV_result TC_X509_policy_qualifiers_init(TC_TLV_reader* reader, TC_bytes qualifiers,
                                              const TC_TLV_limits* limits)
 {
   return tc_x509_policy_qualifiers_init(reader, qualifiers, limits);
 }
+#endif
 
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(POLICY_QUALIFIERS)
 TC_TLV_result tc_x509_policy_qualifier_next(TC_TLV_reader* reader, TC_X509_policy_qualifier* out)
 {
   TC_TLV_reader next, fields;
@@ -401,14 +446,16 @@ TC_TLV_result tc_x509_policy_qualifier_next(TC_TLV_reader* reader, TC_X509_polic
   *out = qualifier;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_X509_EXT_SELECTED(POLICY_QUALIFIERS)
 TC_TLV_result TC_X509_policy_qualifier_next(TC_TLV_reader* reader, TC_X509_policy_qualifier* out)
 {
   return tc_x509_policy_qualifier_next(reader, out);
 }
-
 #endif
 
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(BASIC_CONSTRAINTS)
 TC_TLV_result tc_x509_basic_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                              TC_X509_basic_constraints* out)
 {
@@ -443,16 +490,17 @@ TC_TLV_result tc_x509_basic_constraints_read(TC_bytes value, const TC_TLV_limits
   *out = constraints;
   return TC_TLV_OK;
 }
+#endif
 
-#if TC_ENABLE_X509
+#if TC_X509_EXT_SELECTED(BASIC_CONSTRAINTS)
 TC_TLV_result TC_X509_basic_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                              TC_X509_basic_constraints* out)
 {
   return tc_x509_basic_constraints_read(value, limits, out);
 }
-
 #endif
 
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_EXT_SELECTED(KEY_USAGE)
 TC_TLV_result tc_x509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits, uint16_t* out)
 {
   enum { KEY_USAGE_BITS = 9 };
@@ -479,13 +527,16 @@ TC_TLV_result tc_x509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits
     return TC_TLV_INVALID;
   return tc_pki_named_bits(bits, unused, KEY_USAGE_BITS, out);
 }
+#endif
 
-#if TC_ENABLE_X509
+#if TC_X509_EXT_SELECTED(KEY_USAGE)
 TC_TLV_result TC_X509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits, uint16_t* out)
 {
   return tc_x509_key_usage_read(value, limits, out);
 }
+#endif
 
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(EXTENDED_KEY_USAGE)
 TC_TLV_result tc_x509_extended_key_usage_read(TC_bytes value, const TC_TLV_limits* limits,
                                               TC_bytes* oids, size_t capacity, size_t* count)
 {
@@ -522,13 +573,17 @@ TC_TLV_result tc_x509_extended_key_usage_read(TC_bytes value, const TC_TLV_limit
   *count = found;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_X509_EXT_SELECTED(EXTENDED_KEY_USAGE)
 TC_TLV_result TC_X509_extended_key_usage_read(TC_bytes value, const TC_TLV_limits* limits,
                                               TC_bytes* oids, size_t capacity, size_t* count)
 {
   return tc_x509_extended_key_usage_read(value, limits, oids, capacity, count);
 }
+#endif
 
+#if TC_ENABLE_X509 || TC_X509_EXT_SELECTED(POLICY_CONSTRAINTS)
 TC_TLV_result tc_x509_policy_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                               TC_X509_policy_constraints* out)
 {
@@ -566,7 +621,9 @@ TC_TLV_result tc_x509_policy_constraints_read(TC_bytes value, const TC_TLV_limit
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_X509_EXT_SELECTED(POLICY_CONSTRAINTS)
 TC_TLV_result TC_X509_policy_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
                                               TC_X509_policy_constraints* out)
 {

@@ -14,7 +14,7 @@ from check_native_archive import archive_symbols, assert_symbols, public_symbols
 ROOT = Path(__file__).resolve().parents[2]
 COMMON = {"TC_ct_equal", "TC_secure_zero"}
 AES_CONTEXT = {"TC_AES_ctx_clear", "TC_AES_init", "TC_AES_key_ctx_clear", "TC_AES_key_init"}
-FAMILIES = ("tlv", "der", "credentials", "lds", "piv", "twic_ccl", "x509_time", "x509_key", "x509_certificate", "x509_signature")
+FAMILIES = ("tlv", "der", "credentials", "lds", "piv", "twic_ccl", "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension")
 TLV = {
     "header": {"TC_TLV_header_read"},
     "read": {"TC_TLV_read"},
@@ -78,6 +78,20 @@ X509_TIME = {
     "valid-at": "valid_at",
 }
 
+X509_EXTENSIONS = {
+    "subject-key-id": {"subject_key_identifier_read"},
+    "authority-key-id": {"authority_key_identifier_read"},
+    "iterate": {"extensions_init", "extension_next"},
+    "name-constraints": {"name_constraints_read"},
+    "policy-mappings": {"policy_mappings_init", "policy_mapping_next"},
+    "policies": {"policies_init", "policy_next"},
+    "policy-qualifiers": {"policy_qualifiers_init", "policy_qualifier_next"},
+    "basic-constraints": {"basic_constraints_read"},
+    "key-usage": {"key_usage_read"},
+    "extended-key-usage": {"extended_key_usage_read"},
+    "policy-constraints": {"policy_constraints_read"},
+}
+
 
 def expected_symbols(family, selector):
     if family == "credentials":
@@ -88,6 +102,9 @@ def expected_symbols(family, selector):
     if family == "twic_ccl":
         operation = selector.removeprefix("twic-ccl-")
         return COMMON | {f"TC_TWIC_CCL_{name}" for name in CCL[operation]}
+    if family == "x509_extension":
+        operation = selector.removeprefix("x509-extension-")
+        return COMMON | {f"TC_X509_{name}" for name in X509_EXTENSIONS[operation]}
     if family == "x509_signature":
         name = selector.removeprefix("x509-signature-")
         suffix = "" if name == "certificate" else f"_{name}"
@@ -124,6 +141,8 @@ def main():
                 family = "piv"
             elif selector.startswith("twic-ccl-"):
                 family = "twic_ccl"
+            elif selector.startswith("x509-extension-"):
+                family = "x509_extension"
             elif selector.startswith("x509-signature-"):
                 family = "x509_signature"
             elif selector == "x509-certificate-read":

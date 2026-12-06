@@ -537,6 +537,15 @@ bytes, names, extensions, and public-key data. The workspace can be reused
 while that view is live. Verify the signature, validity, trust path, and
 applicable revocation policy before relying on the certificate.
 
+### X.509 extensions
+
+Use `x509-extension-iterate` to walk the encoded Extensions sequence
+while preserving unknown OIDs. Select the decoders you need for key
+identifiers, name constraints, key usage or certificate policy. Each
+takes the bytes inside the extension's OCTET STRING. Policy and
+extended-key-usage readers use an `OidWorkspace` sized for the list.
+Consume a reader through its end to check every entry.
+
 ### X.509 signature providers
 
 Select `x509-signature-certificate` to verify the original TBSCertificate,
