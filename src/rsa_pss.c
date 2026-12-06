@@ -3,16 +3,42 @@
  *
  * EMSA-PSS encoding, verification and work sizing. */
 #include <tiny_crypto/rsa.h>
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
+#if TC_ENABLE_RSA && (TC_RSA_ENABLE_USE || TC_RSA_PSS_ENCODE_MASK)
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #include "rsa_internal.h"
 #include "rsa_padding_internal.h"
+
+static int tc_rsa_pss_encode_pair_enabled(const TC_RSA_pss_options* options, size_t modulus_bytes)
+{
+  uint32_t pairs;
+  switch (modulus_bytes) {
+  case 128:
+    pairs = TC_RSA_PSS_ENCODE_FOR(1024, 1);
+    break;
+  case 256:
+    pairs = TC_RSA_PSS_ENCODE_FOR(2048, 2);
+    break;
+  case 384:
+    pairs = TC_RSA_PSS_ENCODE_FOR(3072, 4);
+    break;
+  case 512:
+    pairs = TC_RSA_PSS_ENCODE_FOR(4096, 8);
+    break;
+  default:
+    return 0;
+  }
+  return tc_rsa_hash_pair_enabled(pairs, options->hash, options->mgf_hash);
+}
 
 uint32_t TC_RSA_encode_pss_work(const TC_RSA_pss_options* options, size_t modulus_bytes)
 {
   size_t cost = 0;
   if (!options || !tc_rsa_supported_modulus_size(modulus_bytes))
     return 0;
+#if !TC_RSA_ENABLE_USE
+  if (!tc_rsa_pss_encode_pair_enabled(options, modulus_bytes))
+    return 0;
+#endif
   /* Sequence the cost call before reading cost: argument order is unspecified. */
   const TC_RSA_result result = tc_rsa_pss_cost(modulus_bytes, modulus_bytes * 8 - 1, options->hash,
                                                options->mgf_hash, options->salt_length, &cost);
@@ -130,6 +156,7 @@ TC_RSA_result tc_rsa_pss_encode(const TC_RSA_pss_options* options, TC_buffer out
   return TC_RSA_OK;
 }
 
+#if TC_RSA_ENABLE_USE
 TC_RSA_result tc_rsa_pss_check(const TC_RSA_pss_options* options, TC_buffer message, size_t bits,
                                TC_bytes digest, tc_rsa_hash_scratch hashes, uint32_t* work)
 {
@@ -174,6 +201,7 @@ TC_RSA_result tc_rsa_pss_check(const TC_RSA_pss_options* options, TC_buffer mess
   TC_secure_zero(block, info.digest_length);
   return difference ? TC_RSA_INVALID : TC_RSA_OK;
 }
+#endif
 
 TC_RSA_result TC_RSA_encode_pss_digest(const TC_RSA_pss_options* options, TC_bytes digest,
                                        TC_bytes salt, TC_buffer encoded, TC_work_budget* work)
@@ -193,7 +221,7 @@ TC_RSA_result TC_RSA_encode_pss_digest(const TC_RSA_pss_options* options, TC_byt
   TC_RSA_result result = tc_rsa_digest_length_check(options->hash, digest.length);
   if (result != TC_RSA_OK)
     return result;
-  if (!tc_rsa_supported_modulus_size(encoded.capacity))
+  if (!tc_rsa_pss_encode_pair_enabled(options, encoded.capacity))
     return TC_RSA_UNSUPPORTED;
   /* The whole cost is checked first, so a short budget leaves output and work
    * unchanged. */

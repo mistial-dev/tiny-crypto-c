@@ -406,14 +406,10 @@ TC_RSA_result TC_RSA_sign_v15_digest(const TC_RSA_private_key* key,
                                      TC_RSA_execution* execution);
 #endif
 
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
-/* EMSA-PSS encoding for a modulus of modulus_bytes. The
- * same cost covers PSS encoding and PSS verification. */
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_ENCODE_MASK
+/* EMSA-PSS work for a modulus of modulus_bytes. The same cost covers the
+ * padding used in encoding, signing and verification. */
 uint32_t TC_RSA_encode_pss_work(const TC_RSA_pss_options* options, size_t modulus_bytes);
-/* EME-OAEP encoding or decoding with both MGF1 masks: modulus_bytes +
- * label length + 1, then D + ceil(D/G)*(H + 5) and H + ceil(H/G)*(D + 5)
- * for message-hash length H, MGF-hash length G and D = modulus_bytes - H - 1. */
-uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_bytes);
 /* Encode a digest and caller-supplied salt with EMSA-PSS (RFC 8017 section
  * 9.1.1). encoded.capacity is the modulus size, 128, 256, 384 or 512 bytes,
  * and emBits is one less than that size in bits. Generate salt with a
@@ -433,7 +429,13 @@ uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_byt
  * Other failures preserve encoded and work. Work: TC_RSA_encode_pss_work. */
 TC_RSA_result TC_RSA_encode_pss_digest(const TC_RSA_pss_options* options, TC_bytes digest,
                                        TC_bytes salt, TC_buffer encoded, TC_work_budget* work);
+#endif
 
+#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
+/* EME-OAEP encoding or decoding with both MGF1 masks: modulus_bytes +
+ * label length + 1, then D + ceil(D/G)*(H + 5) and H + ceil(H/G)*(D + 5)
+ * for message-hash length H, MGF-hash length G and D = modulus_bytes - H - 1. */
+uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_bytes);
 /* RSAES-OAEP encryption (RFC 8017 section 7.1.1) with explicit message and
  * MGF hashes, both enabled. An empty label is {NULL, 0}. ciphertext.capacity
  * is at least k, and exactly k bytes are written, only on TC_RSA_OK. The RNG

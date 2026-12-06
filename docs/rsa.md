@@ -173,6 +173,15 @@ Select encoder widths independently for each digest with the
 SHA-384, and SHA-512 counterparts. An encoder-only profile takes precomputed
 digests and needs only DER headers and padding.
 
+For PSS, select the message and MGF1 hashes together for each width. Set
+`TINY_CRYPTO_RSA_PSS_ENCODE_2048_PAIRS=sha256-mgf1-sha384` to enable one
+pair, or join pair names with `+` to enable several. Enable both hashes
+with the corresponding `TINY_CRYPTO_ENABLE_SHA256` and
+`TINY_CRYPTO_ENABLE_SHA384` options. Explicit pairs work with
+`TINY_CRYPTO_RSA_ENABLE_USE=OFF`, and the encoder has no RSA arithmetic
+workspace. It uses a hash context and a digest block on the stack.
+The `all-enabled` default follows the full-use profile.
+
 Output capacity is 128, 256, 384 or 512 bytes for an enabled RSA-1024, 2048, 3072 or 4096 size.
 Failures preserve the
 output and work, except a hash failure during PSS encoding, which wipes the output and consumes

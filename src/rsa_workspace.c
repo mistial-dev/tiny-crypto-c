@@ -7,7 +7,7 @@
 #if TC_ENABLE_RSA
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #include "rsa_internal.h"
-#if TC_RSA_ENABLE_USE
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_ENCODE_MASK
 #include "rsa_padding_internal.h"
 #endif
 
@@ -150,7 +150,7 @@ TC_RSA_result tc_rsa_private_view_init(const TC_RSA_private_key* key, const TC_R
 #endif
 
 #if TC_RSA_PUBLIC_EXP_MASK || TC_RSA_PRIVATE_EXP_MASK || TC_RSA_ENCODE_V15_MASK ||                 \
-    TC_RSA_KEY_INSPECTION_MASK
+    TC_RSA_PSS_ENCODE_MASK || TC_RSA_KEY_INSPECTION_MASK
 static void tc_rsa_storage_fail(tc_rsa_storage* storage)
 {
   tc_pki_storage_plan_fail(&storage->plan, TC_TLV_ARGUMENT);
@@ -261,7 +261,7 @@ TC_RSA_result tc_rsa_storage_finish(const tc_rsa_storage* storage)
 
 #endif
 
-#if TC_RSA_ENABLE_USE
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_ENCODE_MASK
 /* Work charged by tc_rsa_mgf1_xor for a mask of length bytes: the mask bytes,
  * plus the seed, the 4-byte counter and one hash invocation per block. An
  * empty mask costs nothing. Returns LIMIT when the counter would exceed 32
@@ -329,6 +329,9 @@ TC_RSA_result tc_rsa_mgf1_xor(TC_hash_algorithm hash, TC_bytes seed, uint8_t* ou
   return TC_RSA_OK;
 }
 
+#endif
+
+#if TC_RSA_ENABLE_USE
 TC_RSA_result tc_rsa_oaep_parameters(size_t length, TC_hash_algorithm hash,
                                      TC_hash_algorithm mgf_hash, size_t label_length,
                                      tc_hash_info* info, size_t* cost)

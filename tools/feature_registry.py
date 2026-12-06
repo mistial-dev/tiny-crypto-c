@@ -46,7 +46,20 @@ def cmake_definition(macro, value):
     else:
         names = [entry["name"] for entry in feature["values"]
                  if entry.get("value") is not None and str(entry["value"]) == value]
-        if not names:
+        if names:
+            choice = names[0]
+        elif feature.get("combine"):
+            mask = int(value)
+            matched = 0
+            components = []
+            for entry in feature["values"]:
+                flag = entry.get("value", 0)
+                if entry["name"] not in ("none", "all-enabled") and flag and mask & flag == flag:
+                    components.append(entry["name"])
+                    matched |= flag
+            if not components or matched != mask:
+                raise ValueError("%s has no named flags for %s" % (macro, value))
+            choice = "+".join(components)
+        else:
             raise ValueError("%s has no named value %s" % (macro, value))
-        choice = names[0]
     return "-D%s=%s" % (option_name(macro), choice)

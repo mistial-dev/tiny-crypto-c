@@ -662,6 +662,53 @@
 #if TC_RSA_ENCODE_V15_MASK & ~TC_RSA_ENABLED_WIDTHS
 #error "RSA v1.5 encoder selects a disabled modulus width"
 #endif
+/* Hash-pair bits are ordered by message hash, then MGF1 hash, from SHA-1
+ * through SHA-512. The next bit selects every available pair in the full
+ * RSA profile. Explicit masks can enable a narrow operation. */
+#define TC_RSA_HASH_PAIR_ALL 33554432UL
+#define TC_RSA_HASH_PAIRS_AVAILABLE                                                                \
+  (0x1ffffffUL & ~((TC_ENABLE_SHA1 ? 0 : 0x010843fUL) | (TC_ENABLE_SHA224 ? 0 : 0x0210be2UL) |     \
+                   (TC_ENABLE_SHA256 ? 0 : 0x0427c84UL) | (TC_ENABLE_SHA384 ? 0 : 0x08fa108UL) |   \
+                   (TC_ENABLE_SHA512 ? 0 : 0x1f84210UL)))
+#define TC_RSA_USE_HASH_PAIRS(pairs, width)                                                        \
+  (TC_ENABLE_RSA ? ((pairs) == TC_RSA_HASH_PAIR_ALL                                                \
+                        ? (TC_RSA_ENABLE_USE && (TC_RSA_ENABLED_WIDTHS & (width))                  \
+                               ? TC_RSA_HASH_PAIRS_AVAILABLE                                       \
+                               : 0)                                                                \
+                        : (pairs))                                                                 \
+                 : 0)
+#ifndef TC_RSA_PSS_ENCODE_1024_PAIRS
+#define TC_RSA_PSS_ENCODE_1024_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_PSS_ENCODE_2048_PAIRS
+#define TC_RSA_PSS_ENCODE_2048_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_PSS_ENCODE_3072_PAIRS
+#define TC_RSA_PSS_ENCODE_3072_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#ifndef TC_RSA_PSS_ENCODE_4096_PAIRS
+#define TC_RSA_PSS_ENCODE_4096_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
+#if TC_RSA_PSS_ENCODE_1024_PAIRS < 0 || TC_RSA_PSS_ENCODE_1024_PAIRS > TC_RSA_HASH_PAIR_ALL ||     \
+    TC_RSA_PSS_ENCODE_2048_PAIRS < 0 || TC_RSA_PSS_ENCODE_2048_PAIRS > TC_RSA_HASH_PAIR_ALL ||     \
+    TC_RSA_PSS_ENCODE_3072_PAIRS < 0 || TC_RSA_PSS_ENCODE_3072_PAIRS > TC_RSA_HASH_PAIR_ALL ||     \
+    TC_RSA_PSS_ENCODE_4096_PAIRS < 0 || TC_RSA_PSS_ENCODE_4096_PAIRS > TC_RSA_HASH_PAIR_ALL
+#error "Invalid RSA PSS encoder hash-pair mask"
+#endif
+#define TC_RSA_PSS_ENCODE_FOR(width, flag)                                                         \
+  TC_RSA_USE_HASH_PAIRS(TC_RSA_PSS_ENCODE_##width##_PAIRS, flag)
+#define TC_RSA_PSS_ENCODE_MASK                                                                     \
+  ((TC_RSA_PSS_ENCODE_FOR(1024, 1) ? 1 : 0) | (TC_RSA_PSS_ENCODE_FOR(2048, 2) ? 2 : 0) |           \
+   (TC_RSA_PSS_ENCODE_FOR(3072, 4) ? 4 : 0) | (TC_RSA_PSS_ENCODE_FOR(4096, 8) ? 8 : 0))
+#if TC_RSA_PSS_ENCODE_MASK & ~TC_RSA_ENABLED_WIDTHS
+#error "RSA PSS encoder selects a disabled modulus width"
+#endif
+#if (TC_RSA_PSS_ENCODE_FOR(1024, 1) | TC_RSA_PSS_ENCODE_FOR(2048, 2) |                             \
+     TC_RSA_PSS_ENCODE_FOR(3072, 4) | TC_RSA_PSS_ENCODE_FOR(4096, 8)) &                            \
+    ~TC_RSA_HASH_PAIRS_AVAILABLE
+#error "RSA PSS encoder selects a disabled hash"
+#endif
+
 #ifndef TC_RSA_VERIFY_V15_SHA1_BITS
 #define TC_RSA_VERIFY_V15_SHA1_BITS 16
 #endif
@@ -843,7 +890,8 @@
   ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_VERIFY_V15_MASK |     \
    TC_RSA_VERIFY_V15_PREPARED_MASK)
 #if TC_ENABLE_RSA && !TC_RSA_GENERATE_MASK && !TC_RSA_ENABLE_USE && !TC_RSA_PUBLIC_EXP_MASK &&     \
-    !TC_RSA_ENCODE_V15_MASK && !TC_RSA_PRIVATE_EXP_MASK && !TC_RSA_KEY_INSPECTION_MASK
+    !TC_RSA_ENCODE_V15_MASK && !TC_RSA_PSS_ENCODE_MASK && !TC_RSA_PRIVATE_EXP_MASK &&              \
+    !TC_RSA_KEY_INSPECTION_MASK
 #error "RSA requires key generation or key use"
 #endif
 /* RSA limb width:

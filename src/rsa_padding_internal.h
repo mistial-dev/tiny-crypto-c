@@ -12,6 +12,16 @@ typedef struct {
   TC_hash_context* context;
 } tc_rsa_hash_scratch;
 
+static inline int tc_rsa_hash_pair_enabled(uint32_t pairs, TC_hash_algorithm hash,
+                                           TC_hash_algorithm mgf_hash)
+{
+  if (hash < TC_HASH_SHA1 || hash > TC_HASH_SHA512 || mgf_hash < TC_HASH_SHA1 ||
+      mgf_hash > TC_HASH_SHA512)
+    return 0;
+  unsigned position = (unsigned)(hash - TC_HASH_SHA1) * 5u + (unsigned)(mgf_hash - TC_HASH_SHA1);
+  return (pairs & (UINT32_C(1) << position)) != 0;
+}
+
 static inline uint32_t tc_rsa_work_value(TC_RSA_result result, size_t cost)
 {
   if (result != TC_RSA_OK)
