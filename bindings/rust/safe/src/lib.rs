@@ -255,6 +255,7 @@ pub mod block;
     tc_hkdf_parts,
     tc_sskdf,
     tc_lds_hash_check,
+    tc_x509_store_snapshot,
     tc_x509_message_input
 ))]
 mod byte_part;
@@ -275,6 +276,7 @@ pub mod der;
     tc_x509_public_key,
     tc_x509_certificate,
     tc_x509_crl_prepare,
+    tc_x509_store_snapshot,
     tc_x509_ocsp_issuer,
     tc_capability = "x509-crl-read",
     tc_capability = "x509-ocsp-read",
@@ -356,7 +358,8 @@ pub mod twic_ccl;
     tc_x509_signature,
     tc_x509_extension,
     tc_x509_name,
-    tc_x509_anchor
+    tc_x509_anchor,
+    tc_x509_store_snapshot
 ))]
 pub mod x509;
 #[cfg(tc_has_entropy)]

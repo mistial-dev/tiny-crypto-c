@@ -1,36 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-use super::{read_native, valid_report, CertificateDer, PathOptions, PathWorkspace, ValidPath};
-use crate::x509::{
-    signature::signed_der_provider, trust_anchor::TrustAnchor, PublicKey, SignatureBudget,
-    SignedMessage,
+use super::{
+    read_native, valid_report, CandidateSource, CertificateDer, PathOptions, PathWorkspace,
+    ValidPath,
 };
+use crate::x509::{signature::signed_der_provider, PublicKey, SignatureBudget, SignedMessage};
 use crate::{span, Error};
-use core::{marker::PhantomData, mem::MaybeUninit, slice};
+use core::{mem::MaybeUninit, slice};
 use tiny_crypto_c_sys as sys;
-
-/// An immutable anchor descriptor for a caller-owned path discovery source.
-///
-/// Build it once from a configured anchor. Its fields still borrow the
-/// original DER and policy bytes.
-#[repr(transparent)]
-pub struct AnchorRecord<'a>(sys::TC_X509_store_anchor, PhantomData<&'a [u8]>);
-
-// The descriptor carries only immutable borrows for 'a.
-unsafe impl Send for AnchorRecord<'_> {}
-unsafe impl Sync for AnchorRecord<'_> {}
-
-impl<'a> AnchorRecord<'a> {
-    pub fn new(anchor: TrustAnchor<'a>) -> Self {
-        Self(anchor.native(), PhantomData)
-    }
-}
-
-/// Ordered records available to path discovery. Candidate certificates are
-/// untrusted. Each anchor represents an explicit local trust decision.
-pub struct CandidateSource<'a> {
-    pub candidates: &'a [CertificateDer<'a>],
-    pub anchors: &'a [AnchorRecord<'a>],
-}
 
 /// Scratch for one discovery operation, with room for `N` path certificates.
 /// The selected path borrows this scratch until the result is released.
@@ -109,12 +85,7 @@ pub fn discover<'a, 'scratch, const N: usize, F>(
 where
     F: FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 {
-    let array = sys::TC_X509_store_array {
-        candidates: CertificateDer::native_parts(source.candidates),
-        candidate_count: source.candidates.len(),
-        anchors: source.anchors.as_ptr().cast(),
-        anchor_count: source.anchors.len(),
-    };
+    let array = source.native();
     // The source retains the stack descriptor only until this call returns.
     let native_source = read_native(|out| unsafe { sys::TC_X509_store_array_source(&array, out) })?;
     let native_options = options.native(signed_der_provider(&mut verify));

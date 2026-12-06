@@ -83,6 +83,7 @@ select = [
     "x509-trust-anchor-from-certificate",
     "x509-path-validate",
     "x509-path-discover",
+    "x509-store-snapshot",
     "x509-crl-prepare-sha256",
     "x509-signature-certificate",
     "x509-signature-digest",

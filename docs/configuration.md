@@ -252,6 +252,7 @@ Disable the corresponding public switches to keep derivation internal to secure 
 | `TINY_CRYPTO_ENABLE_X509_PATH`                          | OFF         | OFF         | OFF         | ON          | Path validation and trust stores                                |
 | `TINY_CRYPTO_ENABLE_X509_PATH_VALIDATE`                 | OFF         | OFF         | OFF         | OFF         | Validate an explicitly ordered X.509 certificate path           |
 | `TINY_CRYPTO_ENABLE_X509_PATH_DISCOVER`                 | OFF         | OFF         | OFF         | OFF         | Discover and validate a path from a caller-owned source         |
+| `TINY_CRYPTO_ENABLE_X509_STORE_SNAPSHOT`                | OFF         | OFF         | OFF         | OFF         | Publish and acquire caller-owned X.509 snapshots                |
 | `TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT`                | OFF         | OFF         | OFF         | ON          | RFC 5914 trust-anchor lists                                     |
 | `TINY_CRYPTO_ENABLE_X509_ANCHOR_CONVERSION`             | OFF         | OFF         | OFF         | OFF         | Standalone certificate-to-anchor conversion, requires DER       |
 | `TINY_CRYPTO_TAF_ENABLE_CERTIFICATE`                    | format      | format      | format      | format      | Certificate choice in RFC 5914 lists                            |

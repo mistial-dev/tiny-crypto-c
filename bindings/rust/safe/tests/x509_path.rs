@@ -220,12 +220,34 @@ fn twic_fixture_uses_the_native_signature_provider() {
     {
         let anchors = [AnchorRecord::new(anchor)];
         let mut search = SearchWorkspace::<2>::new();
+        let source = CandidateSource {
+            candidates: &chain[..1],
+            anchors: &anchors,
+        };
+        #[cfg(tc_capability = "x509-store-snapshot")]
+        let mut slots = [const { tiny_crypto_rust::x509::store::Slot::new() }; 2];
+        #[cfg(tc_capability = "x509-store-snapshot")]
+        let store = tiny_crypto_rust::x509::store::Store::new(&mut slots);
+        #[cfg(tc_capability = "x509-store-snapshot")]
+        let reader = {
+            store.publish(0, source).unwrap();
+            let previous = store.acquire().unwrap().unwrap();
+            store
+                .publish(
+                    1,
+                    CandidateSource {
+                        candidates: &[],
+                        anchors: &[],
+                    },
+                )
+                .unwrap();
+            previous
+        };
+        #[cfg(tc_capability = "x509-store-snapshot")]
+        let source = reader.records();
         let report = discover(
             &card,
-            CandidateSource {
-                candidates: &chain[..1],
-                anchors: &anchors,
-            },
+            source,
             &options,
             &mut workspace,
             &mut search,

@@ -81,7 +81,7 @@
 #if TC_X509_NEEDS_PATH_WORKSPACE
 #include <tiny_crypto/x509_path.h>
 #endif
-#if TC_X509_NEEDS_PATH
+#if TC_X509_NEEDS_PATH || TC_X509_NEEDS_STORE_SNAPSHOT
 #include <tiny_crypto/x509_store.h>
 #endif
 #if TC_ENABLE_TRUST_ANCHOR_FORMAT

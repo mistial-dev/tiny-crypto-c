@@ -25,7 +25,7 @@ FAMILIES = (
     "eac_cvc", "key_challenge", "piv_sm", "twic_ccl",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
     "x509_native", "x509_name", "x509_crl", "x509_crl_prepare", "x509_ocsp", "x509_ocsp_request",
-    "x509_trust_anchor", "x509_path", "x509_ocsp_workflows", "cms_verify",
+    "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
 )
 TLV = {
     "header": {"TC_TLV_header_read"},
@@ -221,6 +221,10 @@ def expected_symbols(family, selector):
         if selector == "x509-path-discover":
             return COMMON | PATH_WORKSPACE | {"TC_X509_path_build", "TC_X509_store_array_source"}
         return COMMON | PATH_WORKSPACE | {"TC_X509_path_validate", "TC_X509_path_validate_with_anchor"}
+    if family == "x509_store":
+        return COMMON | {f"TC_X509_store_{name}" for name in (
+            "array_source", "prepare", "discard", "publish", "acquire", "release",
+        )}
     if family == "x509_key":
         return COMMON | {"TC_X509_subject_public_key"}
     if family == "x509_time":
@@ -294,6 +298,8 @@ def main():
                 family = "x509_trust_anchor"
             elif selector in {"x509-path-validate", "x509-path-discover"}:
                 family = "x509_path"
+            elif selector == "x509-store-snapshot":
+                family = "x509_store"
             elif selector.startswith("x509-public-key-"):
                 family = "x509_key"
             elif selector.startswith("x509-time-"):
@@ -329,7 +335,7 @@ def main():
                 "piv-get-data", "piv-object-bit-group", "piv-object-security", "twic-ccl-snapshot",
                 "piv-object-certificate-sm-signer-decode", "x509-signature-certificate",
                 "x509-ocsp-read", "x509-ocsp-request", "cms-signers-der", "cms-signers-ber",
-                "x509-path-discover",
+                "x509-path-discover", "x509-store-snapshot",
             }:
                 subprocess.run(
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
@@ -349,6 +355,11 @@ def main():
                              "tc_hash_update", "tc_x509_crl_source_layout",
                              "tc_pki_source_select_anchor", "tc_x509_ocsp_response_verify_path"}
                 assert_symbols(selector, symbols & unrelated, set())
+            if family == "x509_store":
+                unrelated = {symbol for symbol in symbols if symbol.startswith((
+                    "tc_x509_path_", "tc_x509_read", "tc_tlv_", "tc_hash_",
+                ))}
+                assert_symbols(selector, unrelated, set())
             if family == "piv_catalog":
                 expected = {"tc_twic_catalog"} if selector.startswith("twic-") else set()
                 catalog_providers = {
@@ -494,6 +505,22 @@ def main():
                 "TC_PIV_CVC_chain_verify", "TC_EC_coordinate_bytes", "TC_EC_operation_work",
                 "TC_EC_validate_public_key",
             })
+
+        if args.family in {None, "x509_store"}:
+            profile.write_text(
+                'schema = 1\nselect = ["x509-store-snapshot", "x509-path-discover", '
+                '"x509-trust-anchor-info", "x509-signature-native-message", '
+                '"rsa2048-pkcs1v15-verify-sha256", "sha256"]\n'
+            )
+            subprocess.run(
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "x509_path",
+                 "twic_fixture_uses_the_native_signature_provider", "--", "--include-ignored"],
+                cwd=ROOT, env={
+                    **os.environ,
+                    "TINY_CRYPTO_CONFIG": str(profile),
+                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                }, check=True,
+            )
 
         if args.family in {None, "cms_verify"}:
             profile.write_text(

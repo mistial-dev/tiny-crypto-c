@@ -6,6 +6,7 @@
     tc_x509_certificate,
     tc_x509_signature,
     tc_x509_anchor,
+    tc_x509_store_snapshot,
     tc_x509_crl_prepare,
     tc_x509_ocsp_issuer,
     tc_cms_verify,
@@ -46,6 +47,7 @@ pub use crl_extensions::*;
     tc_x509_extension,
     tc_x509_name_reader,
     tc_x509_anchor_read,
+    tc_x509_store_snapshot,
     tc_x509_path_workspace
 ))]
 mod cursor;
@@ -56,6 +58,7 @@ pub mod extension;
     tc_x509_certificate,
     tc_x509_signature,
     tc_x509_anchor,
+    tc_x509_store_snapshot,
     tc_x509_ocsp_issuer,
     tc_cms_verify
 ))]
@@ -65,6 +68,7 @@ mod key;
     tc_x509_certificate,
     tc_x509_signature,
     tc_x509_anchor,
+    tc_x509_store_snapshot,
     tc_x509_ocsp_issuer,
     tc_cms_verify
 ))]
@@ -135,7 +139,11 @@ mod time;
     tc_capability = "x509-ocsp-read"
 ))]
 pub use time::UtcTime;
-#[cfg(tc_x509_anchor)]
+#[cfg(any(tc_capability = "x509-path-discover", tc_x509_store_snapshot))]
+mod source;
+#[cfg(tc_x509_store_snapshot)]
+pub mod store;
+#[cfg(any(tc_x509_anchor, tc_x509_store_snapshot))]
 pub mod trust_anchor;
 #[cfg(any(tc_x509_certificate, tc_x509_anchor_read, tc_x509_crl_prepare))]
 mod workspace;

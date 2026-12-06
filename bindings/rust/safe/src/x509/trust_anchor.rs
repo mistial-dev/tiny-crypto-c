@@ -101,7 +101,7 @@ fn anchor(input: &[u8], raw: sys::TC_X509_store_anchor) -> Result<TrustAnchor<'_
     })
 }
 
-#[cfg(tc_x509_path)]
+#[cfg(any(tc_x509_path, tc_x509_store_snapshot))]
 impl<'a> TrustAnchor<'a> {
     /// Configure a trusted subject Name and its public key.
     pub fn new(subject: &'a [u8], public_key: PublicKey<'a>) -> Self {

@@ -171,9 +171,6 @@ TC_result TC_X509_path_workspace_init(const TC_X509_path_capacity* capacity, TC_
 #endif
 
 enum {
-  TC_X509_PATH_REQUIRE_EXPLICIT_POLICY = 1u,
-  TC_X509_PATH_INHIBIT_MAPPING = 2u,
-  TC_X509_PATH_INHIBIT_ANY_POLICY = 4u,
   TC_X509_PATH_REQUIRE_KEY_USAGE = 8u,
   TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE = 16u,
   /* Require an explicit purpose match when a certificate contains EKU. */

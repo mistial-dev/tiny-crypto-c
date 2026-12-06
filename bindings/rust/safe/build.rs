@@ -237,6 +237,7 @@ fn main() {
             digest_verify || native_digest || key_challenge || cms_verify,
         ),
         ("tc_x509_path", path_validation),
+        ("tc_x509_store_snapshot", enabled("x509-store-snapshot")),
         (
             "tc_x509_path_workspace",
             path_validation || ocsp_verify || ocsp_derive,

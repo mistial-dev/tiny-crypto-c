@@ -729,6 +729,16 @@ The verifier may see several candidate paths. The result borrows the source
 bytes and both workspaces and identifies which anchor accepted the path.
 [Path validation guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-path.md)
 
+Select `x509-store-snapshot` when you need to replace the configured anchors while
+a validation is using them. Pass at least two caller-owned slots to
+`x509::store::Store::new`. Authorize and persist the change, then publish against
+the revision you authorized. Pass `reader.records()` from `Store::acquire` to
+`x509::path::discover` when both capabilities are enabled. Keep the reader until
+you finish using the result. Its slot becomes reusable once all readers of the
+retired snapshot drop. The Rust store borrows its record arrays and their DER
+until you finish using the store.
+[Certificate store guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-store.md)
+
 ### X.509 certificate revocation lists
 
 Select `x509-crl-read` to read a DER CRL with `x509::read_revocation_list`. The result

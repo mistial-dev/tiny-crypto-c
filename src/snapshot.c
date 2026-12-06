@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "snapshot_internal.h"
-#if TC_ENABLE_X509_PATH || TC_CCL_SELECTED(SNAPSHOT)
+#if TC_X509_NEEDS_STORE_SNAPSHOT || TC_CCL_SELECTED(SNAPSHOT)
 #include "pki_storage_internal.h"
 #include <stdint.h>
 #include <string.h>

@@ -50,6 +50,7 @@ impl<'input> AlgorithmIdentifier<'input> {
     #[cfg(any(
         tc_x509_signature,
         tc_x509_path,
+        tc_x509_store_snapshot,
         tc_x509_ocsp_issuer,
         tc_piv_cvc_verify,
         tc_cms_verify

@@ -3,7 +3,8 @@
 /* Certificate store: published certificate sources, trust anchors with path
  * controls, snapshot lifetimes and anchors built from root certificates.
  * Standards: RFC 5914 section 2.5, RFC 5937.
- * TC_ENABLE_X509_PATH builds the store and conversion APIs.
+ * TC_ENABLE_X509_STORE_SNAPSHOT builds the store API.
+ * TC_ENABLE_X509_PATH includes the store and conversion APIs.
  * TC_ENABLE_X509_ANCHOR_CONVERSION builds certificate conversion separately.
  * Contracts: docs/api.md. Guide: docs/x509-store.md. */
 #ifndef TINY_CRYPTO_X509_STORE_H_
@@ -33,6 +34,12 @@ enum {
  * records set CRL_SIGN for v1/v2 certificates or for v3 keyUsage with
  * cRLSign. TrustAnchorInfo and caller-built records opt in explicitly. */
 enum { TC_X509_ANCHOR_USAGE_CRL_SIGN = 1u << 0 };
+
+enum {
+  TC_X509_PATH_REQUIRE_EXPLICIT_POLICY = 1u,
+  TC_X509_PATH_INHIBIT_MAPPING = 2u,
+  TC_X509_PATH_INHIBIT_ANY_POLICY = 4u
+};
 
 /* One trust anchor with its RFC 5937 path controls. Validation applies the
  * normalized fields names, policy_set, policy_flags and path_len. The
@@ -111,7 +118,7 @@ typedef struct {
   TC_TLV_result (*candidate)(void* context, size_t index, size_t* work, TC_bytes* out);
   TC_TLV_result (*anchor)(void* context, size_t index, size_t* work, TC_X509_store_anchor* out);
 } TC_X509_store_source;
-#if TC_X509_NEEDS_PATH_SEARCH
+#if TC_X509_NEEDS_PATH_SEARCH || TC_X509_NEEDS_STORE_SNAPSHOT
 /* Describe a TC_X509_store_array as a source. out->context points at array,
  * so keep the array and its records stable while the source is used. Each
  * record read charges one work unit. Charges no work itself.
@@ -134,7 +141,7 @@ typedef struct {
   size_t revision;
 } TC_X509_store;
 
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_STORE_SNAPSHOT
 /* Snapshot store. Serialize every call with the application's lock. Store,
  * slots, source and result pointers occupy disjoint storage. publish and
  * acquire check the store, the published slot and their arguments for overlap.

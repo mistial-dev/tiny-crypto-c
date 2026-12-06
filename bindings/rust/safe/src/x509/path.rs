@@ -28,7 +28,9 @@ use tiny_crypto_c_sys as sys;
 #[cfg(tc_capability = "x509-path-discover")]
 mod discover;
 #[cfg(tc_capability = "x509-path-discover")]
-pub use discover::{discover, AnchorRecord, CandidateSource, DiscoveredPath, SearchWorkspace};
+pub use super::source::{AnchorRecord, CandidateSource};
+#[cfg(tc_capability = "x509-path-discover")]
+pub use discover::{discover, DiscoveredPath, SearchWorkspace};
 
 #[cfg(any(tc_x509_path, tc_capability = "x509-ocsp-verify"))]
 pub use crate::byte_part::BytePart as CertificateDer;
