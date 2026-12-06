@@ -540,6 +540,8 @@ static TC_EC_result key_operation(size_t bytes, const uint8_t* scalar, const uin
     if (!validate_point(&s))
       goto done;
   }
+#else
+  (void)peer;
 #endif
   if (!TC_EC_ENABLE_USE || !peer)
     prepare_generator(&s);
