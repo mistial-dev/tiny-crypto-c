@@ -51,6 +51,8 @@ int main(void)
 }
 ```
 
+With a Unix-style toolchain and a single-config CMake build, compile and run the example.
+
 ```sh
 cc -std=c99 -I src sha256-demo.c build-quick/libtiny-crypto-c.a -o build-quick/sha256-demo
 ./build-quick/sha256-demo
@@ -58,7 +60,7 @@ cc -std=c99 -I src sha256-demo.c build-quick/libtiny-crypto-c.a -o build-quick/s
 
 Expected output is `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`.
 
-To link the library from an existing CMake project, add the checkout as a subdirectory.
+For CMake projects on any supported host, add the checkout as a subdirectory and link its target.
 
 ```cmake
 add_subdirectory(path/to/tiny-crypto-c)

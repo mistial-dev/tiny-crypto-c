@@ -635,8 +635,9 @@ The signature and attribute bytes borrow the original encoding.
 
 Use `cms-attributes-der` or `cms-attributes-ber-definite` to check a signer's
 `signedAttrs` with `cms::read_signed_attributes`. Select the CMS, PIV, or
-PIV and TWIC OID policy explicitly. Hash the content independently and
-pass both slices in `SignedAttributes::signature_input` to the verifier.
+PIV and TWIC OID policy explicitly. Match `content_type_oid` to the envelope
+and compare `message_digest` with the hash of the content. Verify both
+slices in `signature_input` in order, and establish signer trust separately.
 
 Select `cms-signed-data-der` for `cms::read_signed_data_der` or
 `cms-signed-data-ber` for `cms::read_signed_data_ber`. The BER reader

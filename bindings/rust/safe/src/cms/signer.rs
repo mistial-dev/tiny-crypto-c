@@ -52,9 +52,9 @@ pub struct SignerInfo<'input> {
     pub signature_algorithm: AlgorithmIdentifier<'input>,
     /// Complete OCTET STRING, including any BER chunks.
     pub signature: &'input [u8],
-    /// Complete implicit [0] signedAttrs field, when present.
+    /// Complete implicit `[0]` signedAttrs field, when present.
     pub signed_attributes: Option<&'input [u8]>,
-    /// Complete implicit [1] unsignedAttrs field, when present.
+    /// Complete implicit `[1]` unsignedAttrs field, when present.
     pub unsigned_attributes: Option<&'input [u8]>,
 }
 

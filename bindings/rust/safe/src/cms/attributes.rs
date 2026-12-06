@@ -116,7 +116,7 @@ pub struct SignedAttributes<'input> {
     pub signature_input: [&'input [u8]; 2],
 }
 
-/// Check and interpret one complete implicit [0] signedAttrs field.
+/// Check and interpret one complete implicit `[0]` signedAttrs field.
 ///
 /// Select `cms-attributes-der` or `cms-attributes-ber-definite`. Both require
 /// exactly one content type and message digest. Malformed, repeated, or
