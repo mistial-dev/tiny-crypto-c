@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* SELECT and the application property template reader. */
 #include <tiny_crypto/piv_command.h>
+#include "apdu_internal.h"
 #if TC_ENABLE_PIV_COMMAND
 #include "internal.h"
 #include "piv_link_internal.h"
@@ -314,7 +315,7 @@ static TC_PIV_result selection_apply(TC_PIV_link* link, TC_PIV_application_id ap
                                      const TC_PIV_application* selected)
 {
   const TC_APDU_result result =
-      TC_APDU_channel_restrict(&link->channel, selected->max_command_bytes,
+      tc_apdu_channel_restrict(&link->channel, selected->max_command_bytes,
                                selected->max_response_bytes, TC_APDU_GET_RESPONSE_PLAIN_CLA);
   if (result != TC_APDU_OK)
     return result == TC_APDU_ERROR ? TC_PIV_ERROR : TC_PIV_INVALID;

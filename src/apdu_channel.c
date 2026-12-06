@@ -34,7 +34,7 @@ static int limits_valid(size_t max_command_bytes, size_t max_response_bytes)
          (!max_response_bytes || max_response_bytes >= MIN_RESPONSE_BYTES);
 }
 
-TC_APDU_result TC_APDU_channel_init(TC_APDU_channel* channel, TC_APDU_transport transport,
+TC_APDU_result tc_apdu_channel_init(TC_APDU_channel* channel, TC_APDU_transport transport,
                                     const TC_APDU_channel_options* options, TC_buffer scratch)
 {
   if (!channel || !options || !transport.transmit || !scratch.data ||
@@ -63,7 +63,7 @@ static size_t tighter(size_t current, size_t requested)
   return requested && (!current || requested < current) ? requested : current;
 }
 
-TC_APDU_result TC_APDU_channel_restrict(TC_APDU_channel* channel, size_t max_command_bytes,
+TC_APDU_result tc_apdu_channel_restrict(TC_APDU_channel* channel, size_t max_command_bytes,
                                         size_t max_response_bytes, unsigned flags)
 {
   if (!channel || !channel->transport.transmit || (flags & ~(unsigned)KNOWN_FLAGS) ||
@@ -330,7 +330,7 @@ TC_APDU_result tc_apdu_transceive_format(TC_APDU_channel* channel, TC_APDU_lengt
   return TC_APDU_OK;
 }
 
-TC_APDU_result TC_APDU_transceive(TC_APDU_channel* channel, const TC_APDU_command* command,
+TC_APDU_result tc_apdu_transceive(TC_APDU_channel* channel, const TC_APDU_command* command,
                                   TC_buffer response, TC_APDU_response* out)
 {
   if (!channel)
@@ -339,17 +339,45 @@ TC_APDU_result TC_APDU_transceive(TC_APDU_channel* channel, const TC_APDU_comman
                                    response, out);
 }
 
-size_t TC_APDU_channel_exchanges_left(const TC_APDU_channel* channel)
+size_t tc_apdu_channel_exchanges_left(const TC_APDU_channel* channel)
 {
   return channel ? channel->exchanges_left : 0;
 }
 
-void TC_APDU_channel_clear(TC_APDU_channel* channel)
+void tc_apdu_channel_clear(TC_APDU_channel* channel)
 {
   if (!channel)
     return;
   if (channel->scratch)
     TC_secure_zero(channel->scratch, channel->scratch_capacity);
   TC_secure_zero(channel, sizeof *channel);
+}
+
+TC_APDU_result TC_APDU_channel_init(TC_APDU_channel* channel, TC_APDU_transport transport,
+                                    const TC_APDU_channel_options* options, TC_buffer scratch)
+{
+  return tc_apdu_channel_init(channel, transport, options, scratch);
+}
+
+TC_APDU_result TC_APDU_channel_restrict(TC_APDU_channel* channel, size_t max_command_bytes,
+                                        size_t max_response_bytes, unsigned flags)
+{
+  return tc_apdu_channel_restrict(channel, max_command_bytes, max_response_bytes, flags);
+}
+
+TC_APDU_result TC_APDU_transceive(TC_APDU_channel* channel, const TC_APDU_command* command,
+                                  TC_buffer response, TC_APDU_response* out)
+{
+  return tc_apdu_transceive(channel, command, response, out);
+}
+
+size_t TC_APDU_channel_exchanges_left(const TC_APDU_channel* channel)
+{
+  return tc_apdu_channel_exchanges_left(channel);
+}
+
+void TC_APDU_channel_clear(TC_APDU_channel* channel)
+{
+  tc_apdu_channel_clear(channel);
 }
 #endif

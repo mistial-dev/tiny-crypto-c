@@ -4,6 +4,7 @@
  * and footnote 9, TWIC Part 2 v5 4.5), one GET DATA per readable object and
  * the object states. */
 #include <tiny_crypto/piv_catalog.h>
+#include "apdu_internal.h"
 #if TC_ENABLE_PIV_CATALOG
 #include "internal.h"
 #include "piv_link_internal.h"
@@ -111,7 +112,7 @@ static TC_PIV_result object_read(TC_PIV_link* link, const TC_PIV_link_info* info
     /* The channel stays usable after a LIMIT (ISO/IEC 7816-4 5.3.4), unless
      * the budget ran out or the secure messaging session ended (Part 2
      * 4.3). */
-    if (session_lost(link, info) || !TC_APDU_channel_exchanges_left(&link->channel))
+    if (session_lost(link, info) || !tc_apdu_channel_exchanges_left(&link->channel))
       return TC_PIV_LIMIT;
     object->state = TC_PIV_OBJECT_OVERSIZED;
     return TC_PIV_OK;
