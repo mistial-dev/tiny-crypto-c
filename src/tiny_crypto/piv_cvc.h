@@ -67,10 +67,11 @@ typedef struct {
  * Returns VALID with out written. VALID covers this CVC chain under signer.
  * Secure messaging also requires key confirmation. ERROR for NULL arguments,
  * an empty card, a card_uuid of another nonzero length, or overlap, with all
- * state unchanged. UNSUPPORTED for a curve other than P-256 or P-384, a build
- * without that curve or optional intermediate support, after the argument
- * checks and before any work or provider call. LIMIT for an input above
- * limits->max_input or exhausted work. INVALID for a malformed CVC, a wrong
+ * state unchanged. After the argument checks, reject an unselected curve
+ * with UNSUPPORTED and an oversized input with LIMIT. Then check for point
+ * validation and any required intermediate support, returning UNSUPPORTED
+ * before any work or provider call if either is absent. Exhausted work
+ * returns LIMIT. INVALID for a malformed CVC, a wrong
  * role, issuer link or card identifier, a failed signature or a point off the
  * curve. Only VALID writes out. */
 TC_X509_signature_result TC_PIV_CVC_chain_verify(const TC_PIV_CVC_chain_request* request,
