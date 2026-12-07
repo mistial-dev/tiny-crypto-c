@@ -413,6 +413,11 @@ jobs:
               python3 tests/rust/check_probe_link.py --profile "$probe" "target/$target/release/examples/$probe-link"
             done
           done
+      - name: Run Cortex-M4 probes under QEMU and check their stack watermarks
+        if: env.TC_PRE_RELEASE == 'true'
+        run: |
+          sudo apt-get install --no-install-recommends -y qemu-system-arm
+          RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_probe_stack.py
       - name: Cross-compile RSA and format readers for Arm
         if: env.TC_PRE_RELEASE == 'true'
         run: |

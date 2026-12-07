@@ -1187,3 +1187,18 @@ To link it on either RP chip or Cortex-M4F (`thumbv7em-none-eabihf`), use
 those features and the example in the `cargo rustc` command and append
 `-C link-arg=-e -C link-arg=tc_kbkdf_counter_probe`. Pre-release CI checks
 the 8 KiB flash ceiling, zero static RAM, and linked native symbols.
+
+## Check stack use on Cortex-M4
+
+Pre-release CI runs eight AES, GCM, KBKDF, DRBG, and RSA probe paths in
+QEMU. The runner fills unused stack with a pattern and checks the deepest
+write by each probe and its callees. It measures the exercised paths with
+interrupts disabled. Include unwritten reservations and your application's
+call and interrupt paths when sizing a device stack.
+
+With the Arm GNU Toolchain, QEMU, and the `thumbv7em-none-eabihf` target for
+Rust 1.85.0 installed, run the same checks locally:
+
+```sh
+RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_probe_stack.py
+```
