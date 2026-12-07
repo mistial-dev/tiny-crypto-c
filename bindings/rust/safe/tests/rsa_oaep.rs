@@ -306,7 +306,7 @@ macro_rules! oaep_case {
 }
 
 macro_rules! oaep_profiles {
-    ($(($test:ident, $module:ident, $width:literal, $hash:ident, $bytes:literal, $mgf:ident,
+    ($(($test:ident, $module:ident, $width:literal, $hash:ident, $overhead:ident, $mgf:ident,
       $words:ident, [$($operation:ident),+], [$($private:ident)?])),+ $(,)?) => {
         $(
             mod $test {

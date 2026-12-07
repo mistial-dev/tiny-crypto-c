@@ -17,7 +17,7 @@ unsupported curve families and malformed hex separately.
 
 Supported ECDSA records are P-192, P-256 and P-384. P-224, P-521 and binary
 curves are skipped because the library does not implement them. RSA records
-use supported 1024, 2048 and 3072-bit moduli. CAVP encodes public exponents
+use supported 1024, 2048, 3072 and 4096-bit moduli. CAVP encodes public exponents
 with leading zero padding. The test adapter passes their minimal magnitude
 to the public API. CAVP's `SaltVal = 00` denotes an empty PSS salt in its
 3072-bit zero-salt groups.
@@ -33,3 +33,15 @@ validates all 2,200 keys.
 Run `tests/nist_dss.py --rsa-dir tests/vectors/nist_dss/186-3rsa
 --rsa-keygen-reader BUILD/test_rsa_keygen_reader --rsa-keygen-all`. It can take
 hours because each key receives full primality and private-key validation.
+
+The archives also contain files outside the implemented algorithms and hashes.
+They remain vendored and covered by `SHA256SUMS`, but the runner does not execute:
+
+- `*_TruncatedSHAs.*`, because SHA-512/224 and SHA-512/256 are not implemented;
+- RSA `SigGen931*` and `SigVer931*`, because ANSI X9.31 RSA signatures are not
+  implemented;
+- `KeyGen_RandomProbablyPrime3_3.rsp` and its KAT prompt, which test the
+  intermediate random-probable-prime procedure rather than the public key
+  validation interface;
+- `Readme.txt` and `ReadmeRSA.txt`, which describe the archives rather than test
+  cases.

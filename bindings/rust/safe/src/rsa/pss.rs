@@ -153,7 +153,13 @@ macro_rules! pss_operation {
     (encode, $width:literal, $module:ident, $bytes:literal, $words:ident) => {
         /// Work for encoding a digest with a salt of `salt_bytes` bytes.
         pub fn encode_work(salt_bytes: usize) -> Result<u32, Error> {
-            Self::padding_work(salt_bytes)
+            if salt_bytes > Self::MAX_SALT_BYTES {
+                return Err(Error::Invalid);
+            }
+            match unsafe { sys::TC_RSA_encode_pss_work(&Self::options(salt_bytes), $width) } {
+                0 => Err(Error::Limit),
+                work => Ok(work),
+            }
         }
 
         /// Encode a precomputed digest using caller-supplied cryptographic salt.
@@ -185,9 +191,14 @@ macro_rules! pss_operation {
             key: &super::$module::PublicKey<'_>,
             salt_bytes: usize,
         ) -> Result<u32, Error> {
-            Self::padding_work(salt_bytes)?
-                .checked_add(key.public_work())
-                .ok_or(Error::Limit)
+            if salt_bytes > Self::MAX_SALT_BYTES {
+                return Err(Error::Invalid);
+            }
+            match unsafe { sys::TC_RSA_verify_pss_work(&key.native(), &Self::options(salt_bytes)) }
+            {
+                0 => Err(Error::Limit),
+                work => Ok(work),
+            }
         }
 
         /// Verify a precomputed digest using the salt length required by the protocol.
@@ -222,9 +233,15 @@ macro_rules! pss_operation {
             key: &super::$module::PreparedPublicKey<'_>,
             salt_bytes: usize,
         ) -> Result<u32, Error> {
-            Self::padding_work(salt_bytes)?
-                .checked_add(key.public_work())
-                .ok_or(Error::Limit)
+            if salt_bytes > Self::MAX_SALT_BYTES {
+                return Err(Error::Invalid);
+            }
+            match unsafe {
+                sys::TC_RSA_verify_pss_prepared_work(key.native(), &Self::options(salt_bytes))
+            } {
+                0 => Err(Error::Limit),
+                work => Ok(work),
+            }
         }
 
         /// Verify a precomputed digest with a previously prepared public key.
@@ -324,17 +341,6 @@ macro_rules! pss_profiles {
                 /// Largest salt that fits this modulus and message hash.
                 pub const MAX_SALT_BYTES: usize = $width - $bytes - 2;
 
-                fn padding_work(salt_bytes: usize) -> Result<u32, Error> {
-                    if salt_bytes > Self::MAX_SALT_BYTES {
-                        return Err(Error::Invalid);
-                    }
-                    let options = Self::options(salt_bytes);
-                    match unsafe { sys::TC_RSA_encode_pss_work(&options, $width) } {
-                        0 => Err(Error::Limit),
-                        work => Ok(work),
-                    }
-                }
-
                 fn options(salt_length: usize) -> sys::TC_RSA_pss_options {
                     sys::TC_RSA_pss_options {
                         hash: <$hash as Hash>::ID,
@@ -354,12 +360,15 @@ macro_rules! pss_profiles {
                         salt_bytes: usize,
                         attempts: NonZeroUsize,
                     ) -> Result<u32, Error> {
-                        let padding = Self::padding_work(salt_bytes)?;
-                        let private = super::signing::private_work(key, attempts)?;
-                        padding
-                            .checked_add(u32::from(salt_bytes != 0))
-                            .and_then(|cost| cost.checked_add(private))
-                            .ok_or(Error::Limit)
+                        if salt_bytes > Self::MAX_SALT_BYTES {
+                            return Err(Error::Invalid);
+                        }
+                        match unsafe {
+                            sys::TC_RSA_sign_pss_work(key, &Self::options(salt_bytes), attempts.get())
+                        } {
+                            0 => Err(Error::Limit),
+                            work => Ok(work),
+                        }
                     }
                 )?
 

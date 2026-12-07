@@ -1,9 +1,9 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
-/* Elliptic-curve operations on P-192, P-256 and P-384: key generation,
+/* Elliptic-curve operations on the configured NIST and Brainpool curves: key generation,
  * public-key derivation and validation, ECDH and ECDSA.
  * Standards: FIPS 186-5, SP 800-186, SP 800-56A Rev. 3, SEC 1.
- * Configuration: TC_ENABLE_EC, TC_EC_ENABLE_KEYGEN, TC_EC_ENABLE_USE, TC_EC_ENABLE_P192/P256/P384
+ * Configuration: TC_ENABLE_EC, TC_EC_ENABLE_KEYGEN, TC_EC_ENABLE_USE and TC_EC_ENABLE_* curves
  * and TC_EC_SMALL.
  * Limitations: uncompressed SEC 1 points only. P-192 is off by default.
  * Contracts: docs/api.md, including its TC_work_budget units. Guide: docs/ec.md. */
@@ -21,19 +21,29 @@ typedef uint8_t TC_EC_word;
 typedef uint32_t TC_EC_word;
 #define TC_EC_WORD_BITS 32
 #endif
-#if TC_EC_ENABLE_P384
-#define TC_EC_MAX_BYTES 48
+#if TC_EC_ENABLE_P521
+#define TC_EC_MAX_BITS 521
+#elif TC_EC_ENABLE_BRAINPOOL_P512
+#define TC_EC_MAX_BITS 512
+#elif TC_EC_ENABLE_P384 || TC_EC_ENABLE_BRAINPOOL_P384
+#define TC_EC_MAX_BITS 384
 #else
-#define TC_EC_MAX_BYTES 32
+#define TC_EC_MAX_BITS 256
 #endif
-#define TC_EC_MAX_WORDS (TC_EC_MAX_BYTES / (TC_EC_WORD_BITS / 8))
+#define TC_EC_MAX_BYTES ((TC_EC_MAX_BITS + 7) / 8)
+#define TC_EC_MAX_WORDS ((TC_EC_MAX_BITS + TC_EC_WORD_BITS - 1) / TC_EC_WORD_BITS)
 
 /* Field slots in a workspace. The Shamir verification mode keeps the sum of
  * the generator and the public key in three more. */
-#if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
-#define TC_EC_FIELD_SLOTS 29
+#if TC_EC_ENABLE_BRAINPOOL_P256 || TC_EC_ENABLE_BRAINPOOL_P384 || TC_EC_ENABLE_BRAINPOOL_P512
+#define TC_EC_GENERAL_A_SLOTS 1
 #else
-#define TC_EC_FIELD_SLOTS 26
+#define TC_EC_GENERAL_A_SLOTS 0
+#endif
+#if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
+#define TC_EC_FIELD_SLOTS (29 + TC_EC_GENERAL_A_SLOTS)
+#else
+#define TC_EC_FIELD_SLOTS (26 + TC_EC_GENERAL_A_SLOTS)
 #endif
 
 /* Scratch storage for one operation. Members are private to the implementation.
@@ -109,8 +119,7 @@ typedef struct {
  * short. */
 uint32_t TC_EC_operation_work(TC_EC_curve curve, TC_EC_operation operation);
 
-/* Bytes in one coordinate or private scalar of curve: 24 for P-192, 32 for
- * P-256 and 48 for P-384. Zero for a curve that is unknown or disabled in this
+/* Bytes in one coordinate or private scalar of curve. Zero for a curve that is disabled in this
  * build. A SEC 1 uncompressed public key is 1 + 2 * width bytes and a fixed
  * r || s signature is 2 * width bytes. */
 size_t TC_EC_coordinate_bytes(TC_EC_curve curve);
@@ -148,7 +157,7 @@ TC_EC_result TC_EC_public_key(TC_EC_curve curve, TC_bytes private_key, TC_buffer
 #if TC_EC_GENERATE_MASK
 /* Generate a private scalar uniform in [1, n - 1] and its SEC 1 public key
  * (SEC 1 section 3.2.1). Each attempt draws w bytes from execution->random
- * and discards an out-of-range draw. private_key needs w bytes and
+ * and discards unused high bits before checking the range. private_key needs w bytes and
  * public_key 1 + 2w. Both are written together, only on TC_EC_OK. The RNG
  * must be cryptographically secure, fill each request completely and keep
  * its context disjoint from the outputs and workspace. Stack copies of the
@@ -211,8 +220,8 @@ TC_EC_result TC_ECDH(TC_EC_curve curve, TC_bytes private_key, TC_bytes peer_publ
 #if TC_EC_VERIFY_MASK
 
 /* Verify an ECDSA signature over a precomputed digest (FIPS 186-5 section
- * 6.4.2). Convert DER signatures to r || s first. A digest longer than w
- * bytes is truncated to its leftmost w bytes. Both high and low s are
+ * 6.4.2). Convert DER signatures to r || s first. A digest longer than the
+ * order's bit length is truncated to its leftmost bits. Both high and low s are
  * accepted. Verification branches on public scalar bits. The public key is
  * validated as part of verification. Key, digest and signature may share
  * storage.
@@ -237,11 +246,11 @@ TC_EC_result TC_ECDSA_verify_digest(TC_EC_curve curve, TC_bytes public_key, TC_b
 /* Sign a precomputed digest with private scalar d and an externally generated
  * nonce (FIPS 186-5 section 6.4.1).
  * public_key is the matching SEC 1 key. Each attempt draws a w-byte secret
- * nonce from execution->random and retries an out-of-range nonce, r = 0 or
- * s = 0 within execution->random_attempts. The RNG must be
+ * nonce from execution->random, discards unused high bits, and retries an
+ * out-of-range nonce, r = 0 or s = 0 within execution->random_attempts. The RNG must be
  * cryptographically secure, fill each request completely and keep its
- * context disjoint from the other arguments. A digest longer than w bytes is
- * truncated to its leftmost w bytes. signature.capacity is at least 2w, and
+ * context disjoint from the other arguments. A digest longer than the order's
+ * bit length is truncated to its leftmost bits. signature.capacity is at least 2w, and
  * exactly 2w bytes are written, only on TC_EC_OK. With TC_ECDSA_SIGN_VERIFY
  * (default 1) the signature is verified against public_key before release.
  *

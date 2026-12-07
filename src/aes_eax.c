@@ -4,6 +4,7 @@
  * AES-EAX (Bellare, Rogaway, Wagner) and EAX' (ANSI C12.22) authenticated
  * encryption. */
 #include "aes_mac_core_internal.h"
+#include "aes_tag_internal.h"
 
 #if TC_AES_ENABLE_EAX || TC_AES_ENABLE_EAX_PRIME
 
@@ -118,13 +119,21 @@ done:
 
 /* EAX tags are the leading 1..16 bytes of the OMAC sum. short_tag selects
  * the lengths below TC_MIN_TAG_LEN. */
+#if TC_AES_ENABLE_EAX
+int tc_aes_eax_tag_class(size_t length)
+{
+  const int short_tag = length < TC_MIN_TAG_LEN;
+  return tc_internal_tag_length_allowed(length, TC_AES_BLOCKLEN, short_tag) ? short_tag : -1;
+}
+#endif
+
 #if TC_AES_EAX_SEAL_MASK
 static TC_status tc_aes_eax_encrypt_with_policy(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                                 TC_bytes plaintext, TC_buffer ciphertext,
                                                 TC_buffer tag, int short_tag)
 {
   if (!TC_AES_WIDTH_ALLOWED(TC_AES_EAX_SEAL_MASK, key.length) ||
-      !tc_internal_tag_length_allowed(tag.capacity, TC_AES_BLOCKLEN, short_tag))
+      tc_aes_eax_tag_class(tag.capacity) != short_tag)
     return TC_ERROR;
   uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_EAX_SEAL_MASK)];
   return tc_aes_eax_crypt(key, schedule, nonce, aad, plaintext, ciphertext, NULL, tag.data,
@@ -138,7 +147,7 @@ static TC_status tc_aes_eax_decrypt_with_policy(TC_bytes key, TC_bytes nonce, TC
                                                 TC_buffer plaintext, int short_tag)
 {
   if (!TC_AES_WIDTH_ALLOWED(TC_AES_EAX_OPEN_MASK, key.length) || tag.data == NULL ||
-      !tc_internal_tag_length_allowed(tag.length, TC_AES_BLOCKLEN, short_tag))
+      tc_aes_eax_tag_class(tag.length) != short_tag)
     return TC_ERROR;
   uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_EAX_OPEN_MASK)];
   return tc_aes_eax_crypt(key, schedule, nonce, aad, ciphertext, plaintext, tag.data, NULL,

@@ -21,21 +21,32 @@ static TC_EC_result ecdsa_verify(TC_EC_curve curve, const uint8_t* public_key, s
 
 TC_TEST(verify)
 {
-  static const char* groups[] = {"prime256v1", "secp384r1", "prime192v1"};
-  static const TC_EC_curve curves[] = {TC_EC_P256, TC_EC_P384, TC_EC_P192};
+  static const struct {
+    const char* group;
+    TC_EC_curve curve;
+    size_t width;
+  } curves[] = {
+      {"prime192v1", TC_EC_P192, 24},
+      {"prime256v1", TC_EC_P256, 32},
+      {"secp384r1", TC_EC_P384, 48},
+      {"secp521r1", TC_EC_P521, 66},
+      {"brainpoolP256r1", TC_EC_BRAINPOOL_P256, 32},
+      {"brainpoolP384r1", TC_EC_BRAINPOOL_P384, 48},
+      {"brainpoolP512r1", TC_EC_BRAINPOOL_P512, 64},
+  };
+  static const size_t digest_lengths[] = {20, 32, 48, 64, 66, 80};
   TC_ECDSA_workspace workspace;
-  uint8_t digest[64], encoded[128], signature[96], public_key[97];
-  size_t c, j;
-  for (c = 0; c < 3; ++c) {
-    size_t bytes = c == 0 ? 32 : c == 1 ? 48 : 24;
-    EVP_PKEY* key = EVP_EC_gen(groups[c]);
+  uint8_t digest[80], encoded[144], signature[132], public_key[133];
+  for (size_t c = 0; c < sizeof curves / sizeof curves[0]; ++c) {
+    const size_t bytes = curves[c].width;
+    EVP_PKEY* key = EVP_EC_gen(curves[c].group);
     size_t public_len = sizeof public_key;
     munit_assert_not_null(key);
     munit_assert_int(EVP_PKEY_get_octet_string_param(key, OSSL_PKEY_PARAM_PUB_KEY, public_key,
                                                      sizeof public_key, &public_len),
                      ==, 1);
-    for (j = 0; j < 4; ++j) {
-      size_t digest_len = j == 0 ? 20 : j == 1 ? 32 : j == 2 ? 48 : 64;
+    for (size_t j = 0; j < sizeof digest_lengths / sizeof digest_lengths[0]; ++j) {
+      size_t digest_len = digest_lengths[j];
       size_t encoded_len = sizeof encoded;
       const unsigned char* cursor = encoded;
       const BIGNUM *r, *s;
@@ -47,44 +58,46 @@ TC_TEST(verify)
       munit_assert_int(EVP_PKEY_sign(context, encoded, &encoded_len, digest, digest_len), ==, 1);
       parsed = d2i_ECDSA_SIG(NULL, &cursor, (long)encoded_len);
       munit_assert_not_null(parsed);
+      munit_assert_ptr_equal(cursor, encoded + encoded_len);
       ECDSA_SIG_get0(parsed, &r, &s);
       munit_assert_int(BN_bn2binpad(r, signature, (int)bytes), ==, (int)bytes);
       munit_assert_int(BN_bn2binpad(s, signature + bytes, (int)bytes), ==, (int)bytes);
-      munit_assert_int(ecdsa_verify(curves[c], public_key, public_len, digest, digest_len,
+      munit_assert_int(ecdsa_verify(curves[c].curve, public_key, public_len, digest, digest_len,
                                     signature, 2 * bytes, &workspace),
                        ==, TC_EC_OK);
       for (size_t k = 0; k < sizeof workspace; ++k)
         munit_assert_uint8(((uint8_t*)&workspace)[k], ==, 0);
       digest[0] ^= 1;
-      munit_assert_int(ecdsa_verify(curves[c], public_key, public_len, digest, digest_len,
+      munit_assert_int(ecdsa_verify(curves[c].curve, public_key, public_len, digest, digest_len,
                                     signature, 2 * bytes, &workspace),
                        ==, TC_EC_INVALID);
       digest[0] ^= 1;
       signature[bytes - 1] ^= 1;
-      munit_assert_int(ecdsa_verify(curves[c], public_key, public_len, digest, digest_len,
+      munit_assert_int(ecdsa_verify(curves[c].curve, public_key, public_len, digest, digest_len,
                                     signature, 2 * bytes, &workspace),
                        ==, TC_EC_INVALID);
       signature[bytes - 1] ^= 1;
       public_key[0] = 0;
-      munit_assert_int(ecdsa_verify(curves[c], public_key, public_len, digest, digest_len,
+      munit_assert_int(ecdsa_verify(curves[c].curve, public_key, public_len, digest, digest_len,
                                     signature, 2 * bytes, &workspace),
                        ==, TC_EC_INVALID);
       public_key[0] = 4;
-      munit_assert_int(ecdsa_verify(curves[c], public_key, public_len, digest, 0, signature,
+      munit_assert_int(ecdsa_verify(curves[c].curve, public_key, public_len, digest, 0, signature,
                                     2 * bytes, &workspace),
                        ==, TC_EC_ARGUMENT);
-      munit_assert_int(ecdsa_verify(curves[c], public_key, public_len, digest, digest_len,
+      munit_assert_int(ecdsa_verify(curves[c].curve, public_key, public_len, digest, digest_len,
                                     signature, 2 * bytes - 1, &workspace),
                        ==, TC_EC_INVALID);
-      munit_assert_int(ecdsa_verify(curves[c], public_key, public_len, (const uint8_t*)&workspace,
-                                    digest_len, signature, 2 * bytes, &workspace),
+      munit_assert_int(ecdsa_verify(curves[c].curve, public_key, public_len,
+                                    (const uint8_t*)&workspace, digest_len, signature, 2 * bytes,
+                                    &workspace),
                        ==, TC_EC_ARGUMENT);
       memset(signature + bytes, 0, bytes);
-      munit_assert_int(ecdsa_verify(curves[c], public_key, public_len, digest, digest_len,
+      munit_assert_int(ecdsa_verify(curves[c].curve, public_key, public_len, digest, digest_len,
                                     signature, 2 * bytes, &workspace),
                        ==, TC_EC_INVALID);
       memset(signature, 0, bytes);
-      munit_assert_int(ecdsa_verify(curves[c], public_key, public_len, digest, digest_len,
+      munit_assert_int(ecdsa_verify(curves[c].curve, public_key, public_len, digest, digest_len,
                                     signature, 2 * bytes, &workspace),
                        ==, TC_EC_INVALID);
       ECDSA_SIG_free(parsed);

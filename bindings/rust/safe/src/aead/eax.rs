@@ -26,39 +26,27 @@ use super::KeyMaterial;
 use crate::{borrowed_in_place, buffer, span, status, Error};
 use tiny_crypto_c_sys as sys;
 
-/// The number of bytes in a detached EAX tag.
-///
-/// Truncation requires limits on failed verification attempts and on data
-/// processed per key. Prefer the longest tag the protocol supports.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct TagLength(u8);
-
-impl TryFrom<usize> for TagLength {
-    type Error = Error;
-
-    fn try_from(length: usize) -> Result<Self, Error> {
-        if (1..=16).contains(&length) {
-            Ok(Self(length as u8))
-        } else {
-            Err(Error::Argument)
-        }
-    }
-}
-
-impl TagLength {
-    /// Use all 16 bytes of the authentication tag.
-    pub const FULL: Self = Self(16);
-
-    fn is_short(self) -> bool {
-        u32::from(self.0) < sys::TC_MIN_TAG_LEN
-    }
-}
+define_tag_length!(
+    /// The number of bytes in a detached EAX tag.
+    ///
+    /// Truncation requires limits on failed verification attempts and on data
+    /// processed per key. Prefer the longest tag the protocol supports.
+    tc_aes_eax_tag_class
+);
 
 /// A detached EAX authentication tag.
-#[derive(Clone, Debug, Eq, PartialEq)]
+///
+/// Equality compares the tag contents in constant time for public lengths.
+#[derive(Clone, Debug, Eq)]
 pub struct Tag {
     bytes: [u8; 16],
     length: TagLength,
+}
+
+impl PartialEq for Tag {
+    fn eq(&self, other: &Self) -> bool {
+        crate::constant_time_eq(self.as_bytes(), other.as_bytes())
+    }
 }
 
 impl Tag {
@@ -75,7 +63,7 @@ impl Tag {
 
     /// Borrow the authenticated tag bytes.
     pub fn as_bytes(&self) -> &[u8] {
-        &self.bytes[..usize::from(self.length.0)]
+        &self.bytes[..self.length.bytes()]
     }
 }
 
@@ -98,7 +86,7 @@ fn seal(
         bytes: [0; 16],
         length,
     };
-    let tag_out = buffer(&mut tag.bytes[..usize::from(length.0)]);
+    let tag_out = buffer(&mut tag.bytes[..length.bytes()]);
     let operation = if length.is_short() {
         sys::TC_AES_EAX_encrypt_short_tag
     } else {

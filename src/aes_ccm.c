@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "aes_mac_core_internal.h"
+#include "aes_tag_internal.h"
 
 #if TC_AES_ENABLE_CCM
 
@@ -8,10 +9,13 @@
 
 /* SP 800-38C A.1 permits tags of 4..16 even bytes. short_tag selects the
  * lengths below TC_MIN_TAG_LEN, so each length has one entry point. */
-static int tc_aes_ccm_tag_length_allowed(size_t tag_len, int short_tag)
+int tc_aes_ccm_tag_class(size_t length)
 {
-  return tc_internal_tag_length_allowed(tag_len, TC_AES_BLOCKLEN, short_tag) && tag_len >= 4 &&
-         (tag_len & 1u) == 0;
+  const int short_tag = length < TC_MIN_TAG_LEN;
+  if (length < 4 || (length & 1u) ||
+      !tc_internal_tag_length_allowed(length, TC_AES_BLOCKLEN, short_tag))
+    return -1;
+  return short_tag;
 }
 
 static unsigned tc_aes_ccm_length_field_size(size_t nonce_len)
@@ -54,7 +58,7 @@ static const tc_aes_mac_ctr_bits tc_aes_ccm_counter_bits = {0, 0, 0};
 
 /* Decrypt when expected_tag is set, otherwise encrypt and write output_tag.
  * Exactly one tag pointer is set. The policy wrappers have already checked
- * tag_len with tc_aes_ccm_tag_length_allowed. */
+ * tag_len with tc_aes_ccm_tag_class. */
 static TC_status tc_aes_ccm_crypt(TC_bytes key, uint8_t* schedule, TC_bytes nonce_span,
                                   TC_bytes aad_span, TC_bytes input_span, TC_buffer output_span,
                                   const uint8_t* expected_tag, uint8_t* output_tag, size_t tag_len)
@@ -203,7 +207,7 @@ static TC_status tc_aes_ccm_encrypt_with_policy(TC_bytes key, TC_bytes nonce, TC
                                                 TC_buffer tag, int short_tag)
 {
   if (!TC_AES_WIDTH_ALLOWED(TC_AES_CCM_SEAL_MASK, key.length) ||
-      !tc_aes_ccm_tag_length_allowed(tag.capacity, short_tag))
+      tc_aes_ccm_tag_class(tag.capacity) != short_tag)
     return TC_ERROR;
   uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_CCM_SEAL_MASK)];
   return tc_aes_ccm_crypt(key, schedule, nonce, aad, plaintext, ciphertext, NULL, tag.data,
@@ -229,7 +233,7 @@ static TC_status tc_aes_ccm_decrypt_with_policy(TC_bytes key, TC_bytes nonce, TC
                                                 TC_buffer plaintext, int short_tag)
 {
   if (!TC_AES_WIDTH_ALLOWED(TC_AES_CCM_OPEN_MASK, key.length) || tag.data == NULL ||
-      !tc_aes_ccm_tag_length_allowed(tag.length, short_tag))
+      tc_aes_ccm_tag_class(tag.length) != short_tag)
     return TC_ERROR;
   uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_CCM_OPEN_MASK)];
   return tc_aes_ccm_crypt(key, schedule, nonce, aad, ciphertext, plaintext, tag.data, NULL,

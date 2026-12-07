@@ -23,7 +23,16 @@ __extension__ typedef unsigned __int128 tc_mp_wide;
 static inline tc_mp_word tc_mp_barrier(tc_mp_word mask)
 {
 #if defined(__GNUC__) || defined(__clang__)
+#if defined(TC_TEST_MSAN_SECRET)
+  /* MSan treats a poisoned asm operand as an observable use. Let the compiler
+   * see an initialized operand, then restore the mask's original shadow. */
+  const tc_mp_word shadow_source = mask;
+  __msan_unpoison(&mask, sizeof mask);
   __asm__ __volatile__("" : "+r"(mask));
+  __msan_copy_shadow(&mask, &shadow_source, sizeof mask);
+#else
+  __asm__ __volatile__("" : "+r"(mask));
+#endif
 #else
   volatile tc_mp_word value = mask;
   mask = value;
@@ -87,8 +96,8 @@ static inline void tc_mp_shift_right(tc_mp_word* value, size_t n, tc_mp_word hig
   }
 }
 
-/* Fixed-width unsigned big-endian bytes. length is a multiple of limb width. */
-/* Input fits width bytes. width is a whole number of limbs. Buffers are disjoint. */
+/* Import length big-endian bytes into width bytes of limb storage.
+ * The input fits, width contains whole limbs, and the buffers are disjoint. */
 static inline void tc_mp_from_be_padded(tc_mp_word* out, const uint8_t* bytes, size_t length,
                                         size_t width)
 {
@@ -156,7 +165,7 @@ static inline tc_mp_word tc_mp_montgomery_factor(tc_mp_word low)
 
 /* Compute R^2 mod p for p > 1. out, p and scratch are disjoint n-limb arrays.
  * n > 0 and n*2*word_bits must fit size_t. Inputs need not fill the top limb;
- * the doubling count depends only on whether the top bit of p is set. */
+ * the doubling count depends only on n. */
 TC_MP_ARITH void tc_mp_montgomery_r2(tc_mp_word* out, const tc_mp_word* p, size_t n,
                                      tc_mp_word* scratch);
 

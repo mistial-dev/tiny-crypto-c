@@ -4,6 +4,7 @@
 #define TC_RSA_PADDING_INTERNAL_H_
 #include <tiny_crypto/rsa.h>
 #include "hash_dispatch_internal.h"
+#include "rsa_key_internal.h"
 
 /* Hash scratch for one padding operation: a digest-sized block (64 bytes)
  * and a hash context. Both are wiped by the caller. */
@@ -16,14 +17,14 @@ static inline uint32_t tc_rsa_hash_pairs_at_width(size_t modulus_bytes, uint32_t
                                                   uint32_t bits2048, uint32_t bits3072,
                                                   uint32_t bits4096)
 {
-  switch (modulus_bytes) {
-  case 128:
+  switch (tc_rsa_modulus_mask(modulus_bytes)) {
+  case 1u:
     return bits1024;
-  case 256:
+  case 2u:
     return bits2048;
-  case 384:
+  case 4u:
     return bits3072;
-  case 512:
+  case 8u:
     return bits4096;
   default:
     return 0;
@@ -38,10 +39,10 @@ static inline uint32_t tc_rsa_hash_pairs_at_width(size_t modulus_bytes, uint32_t
 static inline int tc_rsa_hash_pair_enabled(uint32_t pairs, TC_hash_algorithm hash,
                                            TC_hash_algorithm mgf_hash)
 {
-  if (hash < TC_HASH_SHA1 || hash > TC_HASH_SHA512 || mgf_hash < TC_HASH_SHA1 ||
-      mgf_hash > TC_HASH_SHA512)
+  const unsigned digest = tc_hash_sha_index(hash), mask = tc_hash_sha_index(mgf_hash);
+  if (digest == TC_HASH_SHA_FAMILY_COUNT || mask == TC_HASH_SHA_FAMILY_COUNT)
     return 0;
-  unsigned position = (unsigned)(hash - TC_HASH_SHA1) * 5u + (unsigned)(mgf_hash - TC_HASH_SHA1);
+  const unsigned position = digest * TC_HASH_SHA_FAMILY_COUNT + mask;
   return (pairs & (UINT32_C(1) << position)) != 0;
 }
 

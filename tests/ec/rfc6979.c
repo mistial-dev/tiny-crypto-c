@@ -119,7 +119,8 @@ TC_TEST(preflight)
 TC_TEST(rfc6979_vectors)
 {
   char line[1024];
-  uint8_t key[48], digest[64], public_key[97], signature[96], expected[96];
+  uint8_t key[TC_EC_MAX_BYTES], digest[64], public_key[1 + 2 * TC_EC_MAX_BYTES];
+  uint8_t signature[2 * TC_EC_MAX_BYTES], expected[2 * TC_EC_MAX_BYTES];
   TC_EC_workspace key_workspace;
   TC_ECDSA_workspace sign_workspace;
   size_t count = 0;
@@ -138,8 +139,12 @@ TC_TEST(rfc6979_vectors)
     }
     munit_assert_size(columns, ==, 5);
     unsigned bits = (unsigned)strtoul(fields[0], NULL, 10);
-    TC_EC_curve curve = bits == 192 ? TC_EC_P192 : bits == 256 ? TC_EC_P256 : TC_EC_P384;
-    size_t width = bits / 8;
+    munit_assert_true(bits == 192 || bits == 256 || bits == 384 || bits == 521);
+    TC_EC_curve curve = bits == 192   ? TC_EC_P192
+                        : bits == 256 ? TC_EC_P256
+                        : bits == 384 ? TC_EC_P384
+                                      : TC_EC_P521;
+    size_t width = (bits + 7) / 8;
     TC_hash_algorithm hash = strcmp(fields[1], "sha1") == 0     ? TC_HASH_SHA1
                              : strcmp(fields[1], "sha224") == 0 ? TC_HASH_SHA224
                              : strcmp(fields[1], "sha256") == 0 ? TC_HASH_SHA256
@@ -168,7 +173,93 @@ TC_TEST(rfc6979_vectors)
   }
   munit_assert_int(ferror(file), ==, 0);
   munit_assert_int(fclose(file), ==, 0);
-  munit_assert_size(count, ==, 30);
+  munit_assert_size(count, ==, 40);
+  return MUNIT_OK;
+}
+
+enum { P521_BYTES = 66 };
+
+static TC_status p521_draw_one(void* context, uint8_t* output, size_t length)
+{
+  munit_assert_size(length, ==, P521_BYTES);
+  memset(output, 0, length);
+  output[0] = *(const uint8_t*)context;
+  output[length - 1] = 1;
+  return TC_OK;
+}
+
+TC_TEST(p521_keygen_width)
+{
+  uint8_t high_bits = 0xfe, private_key[P521_BYTES], public_key[1 + 2 * P521_BYTES];
+  const uint8_t expected[P521_BYTES] = {[P521_BYTES - 1] = 1};
+  TC_EC_workspace workspace;
+  TC_EC_execution execution = {{p521_draw_one, &high_bits}, 1, {UINT32_MAX}};
+  munit_assert_int(TC_EC_generate_key_pair(TC_EC_P521, (TC_buffer){private_key, sizeof private_key},
+                                           (TC_buffer){public_key, sizeof public_key}, &workspace,
+                                           &execution),
+                   ==, TC_EC_OK);
+  munit_assert_memory_equal(sizeof expected, private_key, expected);
+  return MUNIT_OK;
+}
+
+static void p521_sign_one(uint8_t high_bits, TC_bytes digest,
+                          uint8_t public_key[1 + 2 * P521_BYTES], uint8_t signature[2 * P521_BYTES])
+{
+  const uint8_t private_key[P521_BYTES] = {[P521_BYTES - 1] = 1};
+  TC_EC_workspace key_workspace;
+  TC_ECDSA_workspace sign_workspace;
+  TC_work_budget key_work = {UINT32_MAX};
+  TC_EC_execution execution = {{p521_draw_one, &high_bits}, 1, {UINT32_MAX}};
+  munit_assert_int(TC_EC_public_key(TC_EC_P521, (TC_bytes){private_key, P521_BYTES},
+                                    (TC_buffer){public_key, 1 + 2 * P521_BYTES}, &key_workspace,
+                                    &key_work),
+                   ==, TC_EC_OK);
+  munit_assert_int(TC_ECDSA_sign_digest_external_random(
+                       TC_EC_P521, (TC_bytes){private_key, P521_BYTES},
+                       (TC_bytes){public_key, 1 + 2 * P521_BYTES}, digest,
+                       (TC_buffer){signature, 2 * P521_BYTES}, &sign_workspace, &execution),
+                   ==, TC_EC_OK);
+}
+
+TC_TEST(p521_external_nonce_width)
+{
+  const uint8_t digest[] = {1};
+  uint8_t point[1 + 2 * P521_BYTES], signature[2 * P521_BYTES], expected[2 * P521_BYTES];
+  p521_sign_one(0, (TC_bytes){digest, sizeof digest}, point, expected);
+  p521_sign_one(0xfe, (TC_bytes){digest, sizeof digest}, point, signature);
+  munit_assert_memory_equal(sizeof expected, signature, expected);
+  return MUNIT_OK;
+}
+
+TC_TEST(p521_long_digest)
+{
+  /* With d = k = 1, r is the standard generator's x coordinate and
+   * s = (r + z) mod n. The leftmost 521 digest bits represent z = 2^520 + 1. */
+  static const char expected_hex[] =
+      "00c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc"
+      "127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd66"
+      "01c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc"
+      "127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd67";
+  uint8_t digest[P521_BYTES + 1] = {[0] = 0x80, [P521_BYTES - 1] = 0x80, [P521_BYTES] = 0x3a};
+  uint8_t point[1 + 2 * P521_BYTES], expected[2 * P521_BYTES], signature[2 * P521_BYTES];
+  TC_ECDSA_workspace workspace;
+  munit_assert_size(tc_test_hex(expected_hex, expected, sizeof expected), ==, sizeof expected);
+  p521_sign_one(0, (TC_bytes){digest, sizeof digest}, point, signature);
+  munit_assert_memory_equal(sizeof expected, signature, expected);
+
+  /* Changing bits beyond the order width cannot change verification. */
+  digest[P521_BYTES - 1] ^= 0x7f;
+  digest[P521_BYTES] ^= 0xff;
+  TC_work_budget work = {UINT32_MAX};
+  munit_assert_int(TC_ECDSA_verify_digest(TC_EC_P521, (TC_bytes){point, sizeof point},
+                                          (TC_bytes){digest, sizeof digest},
+                                          (TC_bytes){expected, sizeof expected}, &workspace, &work),
+                   ==, TC_EC_OK);
+  digest[0] ^= 1;
+  munit_assert_int(TC_ECDSA_verify_digest(TC_EC_P521, (TC_bytes){point, sizeof point},
+                                          (TC_bytes){digest, sizeof digest},
+                                          (TC_bytes){expected, sizeof expected}, &workspace, &work),
+                   ==, TC_EC_INVALID);
   return MUNIT_OK;
 }
 
@@ -176,6 +267,10 @@ static MunitTest tests[] = {
     {"/pinned-answers", pinned_answers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/preflight", preflight, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/vectors", rfc6979_vectors, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/p521-keygen-width", p521_keygen_width, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/p521-external-nonce-width", p521_external_nonce_width, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+     NULL},
+    {"/p521-long-digest", p521_long_digest, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
 static const MunitSuite suite = {"/ec/rfc6979", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
 int main(int argc, char** argv)

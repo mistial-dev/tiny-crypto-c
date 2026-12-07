@@ -9,6 +9,15 @@
 #include <stdint.h>
 #include <string.h>
 
+#if defined(TC_TEST_MSAN_SECRET)
+#include <sanitizer/msan_interface.h>
+/* Tests may reveal a validity verdict after secret-independent arithmetic.
+ * Production builds leave the value and its compiler data flow unchanged. */
+#define TC_TEST_DECLASSIFY(value) __msan_unpoison(&(value), sizeof(value))
+#else
+#define TC_TEST_DECLASSIFY(value) ((void)sizeof(value))
+#endif
+
 #if defined(_MSC_VER)
 #include <stdlib.h>
 #endif
@@ -18,12 +27,55 @@
 static inline uint32_t tc_internal_mask_barrier(uint32_t mask)
 {
 #if defined(__GNUC__) || defined(__clang__)
+#if defined(TC_TEST_MSAN_SECRET)
+  /* MemorySanitizer checks inline assembly operands. Preserve the shadow
+   * across the identity barrier so downstream uses still see it. */
+  const uint32_t shadow_source = mask;
+  __msan_unpoison(&mask, sizeof mask);
   __asm__ __volatile__("" : "+r"(mask));
+  __msan_copy_shadow(&mask, &shadow_source, sizeof mask);
+#else
+  __asm__ __volatile__("" : "+r"(mask));
+#endif
 #else
   volatile uint32_t value = mask;
   mask = value;
 #endif
   return mask;
+}
+
+/* Write method 2 padding into a checked, nonempty output suffix. */
+static inline void tc_internal_iso9797_pad80_write(uint8_t* suffix, size_t length)
+{
+  suffix[0] = 0x80;
+  memset(suffix + 1, 0, length - 1);
+}
+
+/* Scan every byte of the final block. Keep the last nonzero byte as the
+ * candidate even when it is invalid, so callers can finish authentication.
+ * An all-zero block yields the full block size as its candidate padding. */
+static inline unsigned tc_internal_iso9797_pad80_scan(const uint8_t* block, size_t block_size,
+                                                      size_t* padding)
+{
+  unsigned seen = 0, valid = 0;
+  size_t count = 0;
+  while (block_size != 0) {
+    const unsigned value = block[--block_size];
+    const unsigned before = seen ^ 1u;
+    count += before;
+    valid |= before & (value == 0x80);
+    seen |= value != 0;
+  }
+  *padding = count;
+  return valid;
+}
+
+/* Return the padding length, or zero for a malformed block. */
+static inline size_t tc_internal_iso9797_pad80_length(const uint8_t* block, size_t block_size)
+{
+  size_t padding;
+  const unsigned valid = tc_internal_iso9797_pad80_scan(block, block_size, &padding);
+  return padding & ((size_t)0 - valid);
 }
 
 /* Test whether two byte ranges are disjoint without forming end pointers.

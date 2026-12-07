@@ -121,9 +121,11 @@ TC_RSA_result TC_RSA_prepare_public_key(TC_RSA_prepared_public_key* setup,
   const size_t length = key->modulus.length;
   if (!(TC_RSA_PREPARE_PUBLIC_MASK & tc_rsa_modulus_mask(length)))
     return TC_RSA_UNSUPPORTED;
-  const size_t n = length / sizeof(TC_RSA_word);
-  const uint32_t cost = UINT32_C(16) * (uint32_t)length + 1u;
-  if (cache->capacity < n || workspace->capacity < 2 * n || work->remaining < cost)
+  const size_t bits = length * 8u;
+  const size_t n = TC_RSA_PREPARE_CACHE_WORDS(bits);
+  const uint32_t cost = TC_RSA_PREPARE_WORK(bits);
+  if (cache->capacity < n || workspace->capacity < TC_RSA_PREPARE_WORKSPACE_WORDS(bits) ||
+      work->remaining < cost)
     return TC_RSA_LIMIT;
   work->remaining -= cost;
   tc_mp_word* modulus_words = workspace->words;
@@ -132,7 +134,7 @@ TC_RSA_result TC_RSA_prepare_public_key(TC_RSA_prepared_public_key* setup,
   setup->key = *key;
   setup->r2 = *cache;
   setup->marker = TC_RSA_PUBLIC_SETUP_MARKER;
-  TC_secure_zero(workspace->words, 2 * length);
+  TC_secure_zero(workspace->words, TC_RSA_PREPARE_WORKSPACE_WORDS(bits) * sizeof(TC_RSA_word));
   return TC_RSA_OK;
 }
 
@@ -210,6 +212,32 @@ static const tc_mp_word* tc_rsa_verify_r2(const tc_rsa_verify_call* call)
 }
 
 #if TC_RSA_VERIFY_V15_MASK || TC_RSA_VERIFY_V15_PREPARED_MASK
+static TC_RSA_result tc_rsa_verify_v15_cost(const TC_RSA_public_key* key, TC_hash_algorithm hash,
+                                            int prepared, tc_hash_info* info, uint32_t* cost)
+{
+  const size_t length = key->modulus.length;
+  const tc_rsa_v15_widths widths = tc_rsa_v15_selection(hash);
+  if (!((prepared ? widths.prepared : widths.verify) & tc_rsa_modulus_mask(length)))
+    return TC_RSA_UNSUPPORTED;
+  if (!tc_hash_info_get(hash, info))
+    return TC_RSA_UNSUPPORTED;
+  if (!tc_rsa_v15_size(length, info->digest_info.length, info->digest_length))
+    return TC_RSA_INVALID;
+  *cost = (uint32_t)length + tc_rsa_public_cost(length, key->exponent.length, prepared);
+  return TC_RSA_OK;
+}
+
+static uint32_t tc_rsa_verify_v15_work(const TC_RSA_public_key* key,
+                                       const TC_RSA_v15_options* options, int prepared)
+{
+  tc_hash_info info;
+  uint32_t cost = 0;
+  if (!options || tc_rsa_public_key_check(key) != TC_RSA_OK ||
+      tc_rsa_verify_v15_cost(key, options->hash, prepared, &info, &cost) != TC_RSA_OK)
+    return 0;
+  return cost;
+}
+
 /* RFC 8017 section 8.2.2: RSAVP1, then EMSA-PKCS1-v1_5 encoding and an exact
  * comparison of the whole representative. */
 static TC_RSA_result tc_rsa_verify_v15(const tc_rsa_verify_call* call)
@@ -220,19 +248,14 @@ static TC_RSA_result tc_rsa_verify_v15(const tc_rsa_verify_call* call)
     return result;
   const TC_RSA_public_key* key = call->key;
   const size_t length = key->modulus.length;
-  const tc_rsa_v15_widths widths = tc_rsa_v15_selection(call->hash);
-  if (!((call->setup ? widths.prepared : widths.verify) & tc_rsa_modulus_mask(length)))
-    return TC_RSA_UNSUPPORTED;
-  if (!tc_hash_info_get(call->hash, &info))
-    return TC_RSA_UNSUPPORTED;
-  if (!tc_rsa_v15_size(length, info.digest_info.length, info.digest_length))
-    return TC_RSA_INVALID;
+  uint32_t cost = 0;
+  result = tc_rsa_verify_v15_cost(key, call->hash, call->setup != NULL, &info, &cost);
+  if (result != TC_RSA_OK)
+    return result;
   /* Step 1: the signature has the modulus length. */
   if (call->signature.length != length)
     return TC_RSA_INVALID;
   const size_t arithmetic_words = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(length * 8);
-  const uint32_t cost =
-      (uint32_t)length + tc_rsa_public_cost(length, key->exponent.length, call->setup != NULL);
   uint32_t* work = &call->work->remaining;
   if (call->workspace->capacity < TC_RSA_VERIFY_WORKSPACE_WORDS(length * 8) || *work < cost)
     return TC_RSA_LIMIT;
@@ -253,6 +276,38 @@ static TC_RSA_result tc_rsa_verify_v15(const tc_rsa_verify_call* call)
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFICATION_MASK
+static TC_RSA_result tc_rsa_verify_pss_cost(const TC_RSA_public_key* key,
+                                            const TC_RSA_pss_options* options, int prepared,
+                                            uint32_t* cost)
+{
+  const size_t length = key->modulus.length;
+  const uint32_t pairs = prepared ? TC_RSA_HASH_PAIRS_AT(PSS_VERIFY_PREPARED, length)
+                                  : TC_RSA_HASH_PAIRS_AT(PSS_VERIFY, length);
+  if (!tc_rsa_hash_pair_enabled(pairs, options->hash, options->mgf_hash))
+    return TC_RSA_UNSUPPORTED;
+  size_t padding_cost;
+  const TC_RSA_result result =
+      tc_rsa_pss_cost(length, length * 8 - 1, options->hash, options->mgf_hash,
+                      options->salt_length, &padding_cost);
+  if (result != TC_RSA_OK)
+    return result;
+  const uint32_t public_cost = tc_rsa_public_cost(length, key->exponent.length, prepared);
+  if (padding_cost > UINT32_MAX - public_cost)
+    return TC_RSA_LIMIT;
+  *cost = public_cost + (uint32_t)padding_cost;
+  return TC_RSA_OK;
+}
+
+static uint32_t tc_rsa_verify_pss_work(const TC_RSA_public_key* key,
+                                       const TC_RSA_pss_options* options, int prepared)
+{
+  uint32_t cost = 0;
+  if (!options || tc_rsa_public_key_check(key) != TC_RSA_OK ||
+      tc_rsa_verify_pss_cost(key, options, prepared, &cost) != TC_RSA_OK)
+    return 0;
+  return cost;
+}
+
 /* RFC 8017 section 8.1.2: RSAVP1, then EMSA-PSS verification with the
  * caller's salt length. */
 static TC_RSA_result tc_rsa_verify_pss(const tc_rsa_verify_call* call,
@@ -260,18 +315,13 @@ static TC_RSA_result tc_rsa_verify_pss(const tc_rsa_verify_call* call,
 {
   TC_hash_context hash_workspace;
   uint8_t block[64];
-  size_t pss_cost;
+  uint32_t cost = 0;
   TC_RSA_result result = tc_rsa_verify_check(call);
   if (result != TC_RSA_OK)
     return result;
   const TC_RSA_public_key* key = call->key;
   const size_t length = key->modulus.length;
-  const uint32_t pairs = call->setup ? TC_RSA_HASH_PAIRS_AT(PSS_VERIFY_PREPARED, length)
-                                     : TC_RSA_HASH_PAIRS_AT(PSS_VERIFY, length);
-  if (!tc_rsa_hash_pair_enabled(pairs, options->hash, options->mgf_hash))
-    return TC_RSA_UNSUPPORTED;
-  result = tc_rsa_pss_cost(length, length * 8 - 1, options->hash, options->mgf_hash,
-                           options->salt_length, &pss_cost);
+  result = tc_rsa_verify_pss_cost(key, options, call->setup != NULL, &cost);
   if (result != TC_RSA_OK)
     return result;
   /* Step 1: the signature has the modulus length. */
@@ -279,10 +329,8 @@ static TC_RSA_result tc_rsa_verify_pss(const tc_rsa_verify_call* call,
     return TC_RSA_INVALID;
   const size_t words = TC_RSA_VERIFY_WORKSPACE_WORDS(length * 8);
   const size_t arithmetic_words = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(length * 8);
-  const uint32_t public_cost =
-      tc_rsa_public_cost(length, key->exponent.length, call->setup != NULL);
   uint32_t* work = &call->work->remaining;
-  if (call->workspace->capacity < words || *work < public_cost || *work - public_cost < pss_cost)
+  if (call->workspace->capacity < words || *work < cost)
     return TC_RSA_LIMIT;
   uint8_t* encoded = (uint8_t*)(call->workspace->words + arithmetic_words);
   result = tc_rsa_public_operation(key, call->signature.data, encoded,
@@ -300,6 +348,11 @@ static TC_RSA_result tc_rsa_verify_pss(const tc_rsa_verify_call* call,
 #endif
 
 #if TC_RSA_VERIFY_V15_MASK
+uint32_t TC_RSA_verify_v15_work(const TC_RSA_public_key* key, const TC_RSA_v15_options* options)
+{
+  return tc_rsa_verify_v15_work(key, options, 0);
+}
+
 TC_RSA_result TC_RSA_verify_v15_digest(const TC_RSA_public_key* key,
                                        const TC_RSA_v15_options* options, TC_bytes digest,
                                        TC_bytes signature, const TC_RSA_workspace* workspace,
@@ -316,6 +369,12 @@ TC_RSA_result TC_RSA_verify_v15_digest(const TC_RSA_public_key* key,
 #endif
 
 #if TC_RSA_VERIFY_V15_PREPARED_MASK
+uint32_t TC_RSA_verify_v15_prepared_work(const TC_RSA_prepared_public_key* setup,
+                                         const TC_RSA_v15_options* options)
+{
+  return tc_rsa_prepared_ready(setup) ? tc_rsa_verify_v15_work(&setup->key, options, 1) : 0;
+}
+
 TC_RSA_result TC_RSA_verify_v15_prepared(const TC_RSA_prepared_public_key* setup,
                                          const TC_RSA_v15_options* options, TC_bytes digest,
                                          TC_bytes signature, const TC_RSA_workspace* workspace,
@@ -333,6 +392,11 @@ TC_RSA_result TC_RSA_verify_v15_prepared(const TC_RSA_prepared_public_key* setup
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFY_MASK
+uint32_t TC_RSA_verify_pss_work(const TC_RSA_public_key* key, const TC_RSA_pss_options* options)
+{
+  return tc_rsa_verify_pss_work(key, options, 0);
+}
+
 TC_RSA_result TC_RSA_verify_pss_digest(const TC_RSA_public_key* key,
                                        const TC_RSA_pss_options* options, TC_bytes digest,
                                        TC_bytes signature, const TC_RSA_workspace* workspace,
@@ -348,6 +412,12 @@ TC_RSA_result TC_RSA_verify_pss_digest(const TC_RSA_public_key* key,
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFY_PREPARED_MASK
+uint32_t TC_RSA_verify_pss_prepared_work(const TC_RSA_prepared_public_key* setup,
+                                         const TC_RSA_pss_options* options)
+{
+  return tc_rsa_prepared_ready(setup) ? tc_rsa_verify_pss_work(&setup->key, options, 1) : 0;
+}
+
 TC_RSA_result TC_RSA_verify_pss_prepared(const TC_RSA_prepared_public_key* setup,
                                          const TC_RSA_pss_options* options, TC_bytes digest,
                                          TC_bytes signature, const TC_RSA_workspace* workspace,

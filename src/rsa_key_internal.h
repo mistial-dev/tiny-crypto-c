@@ -5,6 +5,23 @@
 #include <tiny_crypto/common.h>
 #include <string.h>
 
+/* Modulus width bit for the native RSA operation selectors. */
+static inline unsigned tc_rsa_modulus_mask(size_t length)
+{
+  switch (length) {
+  case 128:
+    return 1u;
+  case 256:
+    return 2u;
+  case 384:
+    return 4u;
+  case 512:
+    return 8u;
+  default:
+    return 0;
+  }
+}
+
 /* RSA public-key shape over minimal big-endian magnitudes (RFC 8017 section
  * 3.1): n and e odd and 3 <= e < n. Readers of X.509 SubjectPublicKeyInfo,
  * card-verifiable certificates and RSA keys share this rule. The RSA layer

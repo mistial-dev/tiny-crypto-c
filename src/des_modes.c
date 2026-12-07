@@ -306,7 +306,7 @@ TC_status TC_DES_CTR_crypt(struct TC_DES_ctx* ctx, TC_buffer buf)
   const tc_des_block_key key = tc_des_ctx_key(ctx);
   const tc_block_cipher cipher = tc_des_block_cipher(&key);
   const tc_block_ctr_state state = {ctx->iv, ctx->ctr_stream, &ctx->ctr_pos, &ctx->ctr_exhausted};
-  if (!tc_block_ctr_request_ok(&state, TC_DES_BLOCKLEN, buf.capacity))
+  if (tc_block_ctr_check(&state, TC_DES_BLOCKLEN, buf.capacity) != TC_OK)
     return TC_ERROR;
   return tc_des_mode_result(ctx, tc_block_ctr_crypt(&cipher, &state, buf.data, buf.capacity));
 }
