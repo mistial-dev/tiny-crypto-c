@@ -16,7 +16,7 @@ use crate::{
     twic_ccl::{CclError, Fascn, Freshness, Publication, Snapshot},
     x509::{
         read_certificate,
-        trust::{Context, OutcomeFor},
+        trust::{Context, OutcomeFor, Rejection},
         Certificate, CertificateWorkspace, PublicKey, SignatureBudget, SignatureInput, UtcTime,
     },
     Error,
@@ -141,16 +141,10 @@ pub enum AuthenticationError {
     Cancellation(CclError),
     Cancelled,
     Proof(CardError),
-    MissingEvidence {
+    /// The named check rejected the certificate path under its evidence policy.
+    Trust {
         check: Check,
-        certificate_index: usize,
-    },
-    Revoked {
-        check: Check,
-        certificate_index: usize,
-        revoked_at: UtcTime,
-        invalidity_date: Option<UtcTime>,
-        reason: u8,
+        rejection: Rejection,
     },
 }
 
@@ -184,22 +178,7 @@ impl core::fmt::Display for AuthenticationError {
             Self::Cancellation(error) => write!(f, "{error}"),
             Self::Cancelled => f.write_str("credential is on the canceled card list"),
             Self::Proof(error) => write!(f, "card authentication proof: {error}"),
-            Self::MissingEvidence {
-                check,
-                certificate_index,
-            } => {
-                write!(
-                    f,
-                    "{check:?} lacks revocation evidence for certificate {certificate_index}"
-                )
-            }
-            Self::Revoked {
-                check,
-                certificate_index,
-                ..
-            } => {
-                write!(f, "{check:?} certificate {certificate_index} is revoked")
-            }
+            Self::Trust { check, rejection } => write!(f, "{check:?}: {rejection}"),
         }
     }
 }
@@ -347,16 +326,6 @@ pub(super) fn validate_retained<
         .map_err(AuthenticationError::Chuid)?,
         Check::SignedChuid,
     )?;
-    let allowed_digest = match policy.profile {
-        #[cfg(tc_capability = "twic-nexgen-authenticate")]
-        Profile::TwicNexgen => chuid.uses_sha256(),
-        #[cfg(tc_capability = "twic-legacy-authenticate-live")]
-        Profile::TwicLegacy => chuid.uses_twic_legacy_digest(),
-        _ => false,
-    };
-    if !allowed_digest {
-        return Err(AuthenticationError::Chuid(Error::Invalid));
-    }
     budget
         .charge(credential.certificate_der.len())
         .map_err(AuthenticationError::Certificate)?;
@@ -409,25 +378,7 @@ pub(super) fn accepted<Report>(
     outcome: OutcomeFor<Report>,
     check: Check,
 ) -> Result<Report, AuthenticationError> {
-    match outcome {
-        OutcomeFor::Accepted(report) => Ok(report),
-        OutcomeFor::MissingEvidence { certificate_index } => {
-            Err(AuthenticationError::MissingEvidence {
-                check,
-                certificate_index,
-            })
-        }
-        OutcomeFor::Revoked {
-            certificate_index,
-            revoked_at,
-            invalidity_date,
-            reason,
-        } => Err(AuthenticationError::Revoked {
-            check,
-            certificate_index,
-            revoked_at,
-            invalidity_date,
-            reason,
-        }),
-    }
+    outcome
+        .into_result()
+        .map_err(|rejection| AuthenticationError::Trust { check, rejection })
 }

@@ -260,9 +260,6 @@ impl<T: Transport> Link<'_, T> {
             .map_err(AuthenticationError::Security)?,
             Check::SecurityObject,
         )?;
-        if !security.uses_sha256() {
-            return Err(AuthenticationError::Security(Error::Invalid));
-        }
         match_digest(&security, CHUID_ID, chuid.value, execution.signature_work)?;
 
         #[cfg(tc_nexgen_live_biometric)]
@@ -382,7 +379,7 @@ impl<T: Transport> Link<'_, T> {
         let error = |error| AuthenticationError::Biometric { container, error };
         let record = decrypt_biometric(object.value, key, storage.plaintext, limits, budget)
             .map_err(error)?;
-        let request = biometric_authentication::Request::new(record, route.format).require_sha256();
+        let request = biometric_authentication::Request::new(record, route.format);
         #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
         if let Some(trust) = storage.embedded_signer_trust {
             return Ok(request.with_embedded_signer_trust(trust));

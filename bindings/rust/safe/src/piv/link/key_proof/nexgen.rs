@@ -37,6 +37,7 @@ impl<T: Transport> Link<'_, T> {
     /// RSA-2048 challenge, as required by TWIC Part 3 v4 section 4.4.4.
     /// Supply a cryptographic entropy source and verify the digest, signature,
     /// algorithm, and certificate key together in the panic-free callback.
+    /// A transport failure stops the link and clears the proof scratch.
     pub fn prove_twic_nexgen_key(
         &mut self,
         request: NexgenRequest<'_, '_>,
@@ -63,15 +64,17 @@ impl<T: Transport> Link<'_, T> {
                 NexgenPadding::Pss => sys::TC_PIV_rsa_padding_TC_PIV_RSA_PSS,
             },
         };
-        self.run_proof(entropy, verify, |link, random, provider| unsafe {
-            sys::TC_TWIC_nexgen_key_prove(
-                link,
-                &request,
-                random,
-                provider,
-                workspace.0.as_mut_ptr(),
-                &mut work.0,
-            )
-        })
+        self.run_proof(
+            &certificate,
+            entropy,
+            workspace,
+            work,
+            verify,
+            |link, random, call, wire, exchange, send| unsafe {
+                sys::tc_twic_nexgen_key_proof_begin(
+                    link, &request, random, call, wire, exchange, send,
+                )
+            },
+        )
     }
 }

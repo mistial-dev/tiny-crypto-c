@@ -326,8 +326,9 @@ static TC_PIV_result selection_apply(TC_PIV_link* link, TC_PIV_application_id ap
   return TC_PIV_OK;
 }
 
-TC_PIV_result tc_piv_select(TC_PIV_link* link, TC_PIV_application_id application, unsigned flags,
-                            TC_buffer response, TC_PIV_application* out)
+static TC_PIV_result selection_prepare(TC_PIV_link* link, TC_PIV_application_id application,
+                                       unsigned flags, TC_buffer response, TC_PIV_application* out,
+                                       TC_APDU_command* command)
 {
   const uint8_t* prefix = tc_piv_aid_prefix(application);
   if (!tc_piv_link_ready(link) || !out || !prefix ||
@@ -339,24 +340,28 @@ TC_PIV_result tc_piv_select(TC_PIV_link* link, TC_PIV_application_id application
   const TC_bytes aid = application == TC_PIV_APPLICATION_PIV
                            ? (TC_bytes){tc_piv_aid, TC_PIV_AID_BYTES}
                            : (TC_bytes){prefix, TC_PIV_AID_PREFIX_BYTES};
-  const TC_APDU_command command = {aid,    TC_APDU_SHORT_MAX_NE, TC_PIV_PLAIN_CLA,
-                                   SELECT, SELECT_BY_NAME,       0x00};
+  *command =
+      (TC_APDU_command){aid, TC_APDU_SHORT_MAX_NE, TC_PIV_PLAIN_CLA, SELECT, SELECT_BY_NAME, 0x00};
+  return TC_PIV_OK;
+}
+
+static TC_PIV_result selection_finish(TC_PIV_link* link, TC_PIV_application_id application,
+                                      unsigned flags, TC_buffer response, TC_PIV_application* out,
+                                      TC_PIV_result result, const TC_APDU_response* answer)
+{
   /* Reselecting the current application keeps its state whatever the
    * outcome. A failed SELECT keeps the current application and its security
    * statuses (Part 2 3.1.1). A 9000, or a transport failure with an unknown
    * outcome, moves the card away from the current application. */
   const int switching = link->application != (uint8_t)application;
-  TC_APDU_response answer;
-  TC_PIV_result result =
-      tc_piv_link_transceive(link, TC_PIV_COMMAND_SELECT, &command, response, &answer);
-  if (switching && (result != TC_PIV_OK || answer.sw == TC_PIV_SW_SUCCESS_VALUE))
+  if (switching && (result != TC_PIV_OK || answer->sw == TC_PIV_SW_SUCCESS_VALUE))
     selection_reset(link);
   if (result != TC_PIV_OK)
     return result;
-  if (answer.sw != TC_PIV_SW_SUCCESS_VALUE)
-    return tc_piv_link_fail(link, response, answer.sw, TC_PIV_CARD_STATUS);
+  if (answer->sw != TC_PIV_SW_SUCCESS_VALUE)
+    return tc_piv_link_fail(link, response, answer->sw, TC_PIV_CARD_STATUS);
   TC_PIV_application selected;
-  const TC_TLV_result read = tc_piv_application_read(answer.data, application, flags, &selected);
+  const TC_TLV_result read = tc_piv_application_read(answer->data, application, flags, &selected);
   if (read != TC_TLV_OK)
     return tc_piv_link_fail(link, response, 0, template_result(read));
   result = selection_apply(link, application, &selected);
@@ -365,6 +370,46 @@ TC_PIV_result tc_piv_select(TC_PIV_link* link, TC_PIV_application_id application
   *out = selected;
   return TC_PIV_OK;
 }
+
+TC_PIV_result tc_piv_select(TC_PIV_link* link, TC_PIV_application_id application, unsigned flags,
+                            TC_buffer response, TC_PIV_application* out)
+{
+  TC_APDU_command command;
+  TC_PIV_result result = selection_prepare(link, application, flags, response, out, &command);
+  if (result != TC_PIV_OK)
+    return result;
+  TC_APDU_response answer;
+  result = tc_piv_link_transceive(link, TC_PIV_COMMAND_SELECT, &command, response, &answer);
+  return selection_finish(link, application, flags, response, out, result, &answer);
+}
+
+#if TC_APDU_ENABLE_CHANNEL
+TC_PIV_result tc_piv_select_begin(TC_PIV_link* link, TC_PIV_application_id application,
+                                  unsigned flags, TC_buffer response, TC_PIV_application* out,
+                                  TC_APDU_exchange* exchange, TC_APDU_transmission* send)
+{
+  TC_APDU_command command;
+  const TC_PIV_result result = selection_prepare(link, application, flags, response, out, &command);
+  if (result != TC_PIV_OK)
+    return result;
+  link->command = TC_PIV_COMMAND_SELECT;
+  link->status = 0;
+  const TC_APDU_result started =
+      TC_APDU_exchange_begin(&link->channel, exchange, &command, response, 0, send);
+  if (started == TC_APDU_OK)
+    return TC_PIV_OK;
+  return tc_piv_select_finish(link, application, flags, response, out, started, NULL);
+}
+
+TC_PIV_result tc_piv_select_finish(TC_PIV_link* link, TC_PIV_application_id application,
+                                   unsigned flags, TC_buffer response, TC_PIV_application* out,
+                                   TC_APDU_result result, const TC_APDU_response* answer)
+{
+  const TC_PIV_result exchanged =
+      tc_piv_link_exchange_finish(link, response, answer, tc_piv_channel_result(result));
+  return selection_finish(link, application, flags, response, out, exchanged, answer);
+}
+#endif
 
 #endif
 

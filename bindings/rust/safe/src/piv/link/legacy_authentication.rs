@@ -300,8 +300,7 @@ impl<T: Transport> Link<'_, T> {
             Check::PivChuid,
         )?;
         // Some Legacy certificates omit the GUID. Compare both authenticated CHUIDs too.
-        if !piv_chuid.uses_twic_legacy_digest()
-            || piv_chuid.chuid().fascn != checked.chuid.chuid().fascn
+        if piv_chuid.chuid().fascn != checked.chuid.chuid().fascn
             || piv_chuid.chuid().card_uuid != checked.chuid.chuid().card_uuid
         {
             return Err(AuthenticationError::Chuid(Error::Invalid));
@@ -323,9 +322,6 @@ impl<T: Transport> Link<'_, T> {
             .map_err(AuthenticationError::Security)?,
             Check::SecurityObject,
         )?;
-        if !security.uses_twic_legacy_digests() {
-            return Err(AuthenticationError::Security(Error::Invalid));
-        }
         for (container, value) in [
             (0x3000, twic.value),
             (0x3002, unsigned.value),
@@ -354,8 +350,7 @@ impl<T: Transport> Link<'_, T> {
             )
             .map_err(failure)?;
             let proof =
-                biometric_authentication::Request::new(record, RecordFormat::FingerprintTemplate)
-                    .require_legacy_twic_digest();
+                biometric_authentication::Request::new(record, RecordFormat::FingerprintTemplate);
             #[cfg(tc_capability = "piv-biometric-embedded-signer")]
             let proof = if let Some(trust) = request.embedded_signer_trust {
                 proof.with_embedded_signer_trust(trust)

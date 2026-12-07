@@ -19,14 +19,8 @@ enum {
   MIN_RESPONSE_BYTES = TC_APDU_STATUS_BYTES + 1
 };
 
-/* Progress of one transceive over the caller's response buffer. */
-typedef struct {
-  TC_buffer response;
-  size_t used;       /* response data bytes kept */
-  size_t high_water; /* end of the bytes the transport reported */
-  uint16_t sw;
-  uint8_t format; /* length-field format of this exchange */
-} exchange_state;
+typedef TC_APDU_exchange_state exchange_state;
+typedef TC_APDU_exchange_sequence exchange_sequence;
 
 static int limits_valid(size_t max_command_bytes, size_t max_response_bytes)
 {
@@ -34,11 +28,10 @@ static int limits_valid(size_t max_command_bytes, size_t max_response_bytes)
          (!max_response_bytes || max_response_bytes >= MIN_RESPONSE_BYTES);
 }
 
-TC_APDU_result tc_apdu_channel_init(TC_APDU_channel* channel, TC_APDU_transport transport,
-                                    const TC_APDU_channel_options* options, TC_buffer scratch)
+static TC_APDU_result channel_init(TC_APDU_channel* channel, TC_APDU_transport transport,
+                                   const TC_APDU_channel_options* options, TC_buffer scratch)
 {
-  if (!channel || !options || !transport.transmit || !scratch.data ||
-      scratch.capacity < TC_APDU_HEADER_BYTES ||
+  if (!channel || !options || !scratch.data || scratch.capacity < TC_APDU_HEADER_BYTES ||
       !tc_internal_ranges_disjoint(scratch.data, scratch.capacity, channel, sizeof *channel) ||
       !tc_internal_ranges_disjoint(scratch.data, scratch.capacity, options, sizeof *options) ||
       (options->format != TC_APDU_SHORT && options->format != TC_APDU_EXTENDED) ||
@@ -54,7 +47,16 @@ TC_APDU_result tc_apdu_channel_init(TC_APDU_channel* channel, TC_APDU_transport 
   channel->flags = options->flags;
   channel->format = (uint8_t)options->format;
   channel->stopped = 0;
+  channel->busy = 0;
   return TC_APDU_OK;
+}
+
+TC_APDU_result tc_apdu_channel_init(TC_APDU_channel* channel, TC_APDU_transport transport,
+                                    const TC_APDU_channel_options* options, TC_buffer scratch)
+{
+  if (!transport.transmit)
+    return TC_APDU_ARGUMENT;
+  return channel_init(channel, transport, options, scratch);
 }
 
 /* A nonzero limit replaces the current one only when it is tighter. */
@@ -66,10 +68,10 @@ static size_t tighter(size_t current, size_t requested)
 TC_APDU_result tc_apdu_channel_restrict(TC_APDU_channel* channel, size_t max_command_bytes,
                                         size_t max_response_bytes, unsigned flags)
 {
-  if (!channel || !channel->transport.transmit || (flags & ~(unsigned)KNOWN_FLAGS) ||
+  if (!channel || !channel->scratch || (flags & ~(unsigned)KNOWN_FLAGS) ||
       !limits_valid(max_command_bytes, max_response_bytes))
     return TC_APDU_ARGUMENT;
-  if (channel->stopped)
+  if (channel->stopped || channel->busy)
     return TC_APDU_ERROR;
   channel->max_command_bytes = tighter(channel->max_command_bytes, max_command_bytes);
   channel->max_response_bytes = tighter(channel->max_response_bytes, max_response_bytes);
@@ -77,10 +79,10 @@ TC_APDU_result tc_apdu_channel_restrict(TC_APDU_channel* channel, size_t max_com
   return TC_APDU_OK;
 }
 
-/* Encode step into scratch, transmit it and check the transport contract.
- * The answer lands at response + state->used with the remaining capacity. */
-static TC_APDU_result transmit_step(TC_APDU_channel* channel, const TC_APDU_command* step,
-                                    exchange_state* state, size_t* received)
+/* Encode one transmission into scratch and reserve its exchange budget. */
+static TC_APDU_result prepare_step(TC_APDU_channel* channel, const TC_APDU_command* step,
+                                   const exchange_state* state, TC_bytes* command,
+                                   TC_buffer* response)
 {
   tc_apdu_form form = {0, 0};
   TC_APDU_result result =
@@ -94,20 +96,41 @@ static TC_APDU_result transmit_step(TC_APDU_channel* channel, const TC_APDU_comm
     return TC_APDU_LIMIT;
   tc_apdu_write(step, &form, channel->scratch);
   --channel->exchanges_left;
-  size_t length = 0;
-  const TC_status status = channel->transport.transmit(
-      channel->transport.context, (TC_bytes){channel->scratch, form.size},
-      (TC_buffer){state->response.data + state->used, offered}, &length);
+  *command = (TC_bytes){channel->scratch, form.size};
+  *response = (TC_buffer){state->response.data + state->used, offered};
+  return TC_APDU_OK;
+}
+
+/* Finish the transmission before inspecting its response. */
+static TC_APDU_result finish_step(TC_APDU_channel* channel, exchange_state* state, TC_bytes command,
+                                  TC_buffer response, TC_status status, size_t length)
+{
   /* Command fragments may carry PIN digits. */
-  TC_secure_zero(channel->scratch, form.size);
-  if (status != TC_OK || length < TC_APDU_STATUS_BYTES || length > offered) {
+  TC_secure_zero(channel->scratch, command.length);
+  if (status != TC_OK || length < TC_APDU_STATUS_BYTES || length > response.capacity) {
     channel->stopped = 1;
     return TC_APDU_ERROR;
   }
   if (state->used + length > state->high_water)
     state->high_water = state->used + length;
-  *received = length;
   return TC_APDU_OK;
+}
+
+static TC_APDU_result transmit_step(TC_APDU_channel* channel, const TC_APDU_command* step,
+                                    exchange_state* state, size_t* received)
+{
+  TC_bytes command;
+  TC_buffer response;
+  TC_APDU_result result = prepare_step(channel, step, state, &command, &response);
+  if (result != TC_APDU_OK)
+    return result;
+  size_t length = 0;
+  const TC_status status =
+      channel->transport.transmit(channel->transport.context, command, response, &length);
+  result = finish_step(channel, state, command, response, status, length);
+  if (result == TC_APDU_OK)
+    *received = length;
+  return result;
 }
 
 /* Read the answer at response + used, received bytes long. */
@@ -116,37 +139,6 @@ static TC_APDU_result answer_read(const exchange_state* state, size_t received,
 {
   const TC_bytes bytes = {state->response.data + state->used, received};
   return tc_apdu_read_response(bytes, answer) == TC_APDU_OK ? TC_APDU_OK : TC_APDU_INVALID;
-}
-
-/* Send every fragment before the last (5.3.3). Returns OK with *done set when
- * an intermediate answer ended the chain, and advances *offset otherwise. */
-static TC_APDU_result chain_send(TC_APDU_channel* channel, const TC_APDU_command* command,
-                                 exchange_state* state, size_t* offset, int* done)
-{
-  TC_APDU_command fragment = *command;
-  fragment.cla = (uint8_t)(command->cla | TC_APDU_CLA_CHAINING);
-  fragment.ne = 0;
-  while (command->data.length - *offset > TC_APDU_SHORT_MAX_NC) {
-    fragment.data = (TC_bytes){command->data.data + *offset, TC_APDU_SHORT_MAX_NC};
-    size_t received = 0;
-    TC_APDU_response answer = {0};
-    TC_APDU_result result = transmit_step(channel, &fragment, state, &received);
-    if (result == TC_APDU_OK)
-      result = answer_read(state, received, &answer);
-    if (result != TC_APDU_OK)
-      return result;
-    /* 5.6: warnings are prohibited here, and 5.3.3 answers carry no data. */
-    if (answer.data.length || tc_apdu_classify_status(answer.sw) == TC_APDU_SW_WARNING)
-      return TC_APDU_INVALID;
-    if (answer.sw != SUCCESS) {
-      /* 6883, 6884 and other errors end the chain for the caller. */
-      state->sw = answer.sw;
-      *done = 1;
-      return TC_APDU_OK;
-    }
-    *offset += TC_APDU_SHORT_MAX_NC;
-  }
-  return TC_APDU_OK;
 }
 
 /* Lower ne to the card's response buffer less SW1 SW2 (12.8.1). */
@@ -166,55 +158,6 @@ static TC_APDU_command get_response(const TC_APDU_channel* channel, uint8_t cla,
     step.cla = (uint8_t)(cla & TC_APDU_CLA_CHANNEL_MASK);
   step.ne = response_ne(channel, sw2 ? sw2 : TC_APDU_SHORT_MAX_NE);
   return step;
-}
-
-/* Send the last or only command, then follow 61XX and 6CXX answers. */
-static TC_APDU_result response_collect(TC_APDU_channel* channel, TC_APDU_command step, int chained,
-                                       exchange_state* state)
-{
-  /* 6CXX correction is skipped under SM, where the logical command is
-   * protected even when GET RESPONSE is plain (SP 800-73-5 Part 2 footnote
-   * 25). Chained commands and commands without Le are never re-sent, so a
-   * VERIFY with PIN digits reaches the card once. */
-  const int sm = (step.cla & TC_APDU_CLA_SM_MASK) != 0;
-  const uint8_t cla = step.cla;
-  int correctable = !chained && !sm && step.ne, corrected = 0, card_stated = 0;
-  for (;;) {
-    /* A step whose Le the card stated needs room for Le and SW1 SW2. */
-    if (card_stated && state->response.capacity - state->used < TC_APDU_RESPONSE_BYTES(step.ne))
-      return TC_APDU_LIMIT;
-    size_t received = 0;
-    TC_APDU_response answer = {0};
-    TC_APDU_result result = transmit_step(channel, &step, state, &received);
-    if (result == TC_APDU_OK)
-      result = answer_read(state, received, &answer);
-    if (result != TC_APDU_OK)
-      return result;
-    /* The response data field holds at most the Ne encoded in this step:
-     * short Le 00 is 256, extended 0000 is 65536 and an absent Le is 0
-     * (5.1 Table 1). */
-    if (answer.data.length > step.ne)
-      return TC_APDU_INVALID;
-    state->sw = answer.sw;
-    const uint8_t sw1 = (uint8_t)(answer.sw >> 8), sw2 = (uint8_t)answer.sw;
-    if (sw1 == WRONG_LENGTH) {
-      /* answer_read guarantees no data with 6CXX. */
-      if (!correctable || corrected)
-        return TC_APDU_OK;
-      step.ne = sw2 ? sw2 : TC_APDU_SHORT_MAX_NE;
-      corrected = 1;
-      card_stated = 1;
-      continue;
-    }
-    /* The next chunk overwrites these status bytes. */
-    state->used += answer.data.length;
-    if (sw1 != MORE_DATA)
-      return TC_APDU_OK;
-    step = get_response(channel, cla, sw2);
-    correctable = !sm;
-    corrected = 0;
-    card_stated = 1;
-  }
 }
 
 /* Check a SHORT chain of nc data bytes before its first transmit, so the
@@ -251,31 +194,111 @@ TC_APDU_result tc_apdu_channel_fits(const TC_APDU_channel* channel, TC_APDU_leng
   return TC_APDU_OK;
 }
 
+static void sequence_next_fragment(const TC_APDU_channel* channel, exchange_sequence* sequence)
+{
+  sequence->step = sequence->command;
+  size_t remaining = sequence->command.data.length - sequence->offset;
+  sequence->step.data.length = remaining;
+  if (sequence->offset)
+    sequence->step.data.data += sequence->offset;
+  if (remaining > TC_APDU_SHORT_MAX_NC) {
+    sequence->step.cla |= TC_APDU_CLA_CHAINING;
+    sequence->step.ne = 0;
+    sequence->step.data.length = TC_APDU_SHORT_MAX_NC;
+  } else {
+    sequence->fragment = 0;
+    sequence->step.ne = response_ne(channel, sequence->step.ne);
+  }
+}
+
+static TC_APDU_result sequence_init(const TC_APDU_channel* channel, const TC_APDU_command* command,
+                                    const exchange_state* state, exchange_sequence* sequence)
+{
+  *sequence = (exchange_sequence){0};
+  sequence->command = *command;
+  sequence->step = *command;
+  sequence->secure = (command->cla & TC_APDU_CLA_SM_MASK) != 0;
+  if (state->format == TC_APDU_SHORT && command->data.length > TC_APDU_SHORT_MAX_NC) {
+    const TC_APDU_result result = chain_check(channel, command->data.length, command->ne);
+    if (result != TC_APDU_OK)
+      return result;
+    sequence->fragment = 1;
+    sequence_next_fragment(channel, sequence);
+  } else {
+    sequence->step.ne = response_ne(channel, command->ne);
+    sequence->correctable = !sequence->secure && sequence->step.ne != 0;
+  }
+  return TC_APDU_OK;
+}
+
+static TC_APDU_result sequence_accept(const TC_APDU_channel* channel, exchange_state* state,
+                                      exchange_sequence* sequence, size_t received, int* done)
+{
+  TC_APDU_response answer = {0};
+  if (answer_read(state, received, &answer) != TC_APDU_OK || answer.data.length > sequence->step.ne)
+    return TC_APDU_INVALID;
+
+  state->sw = answer.sw;
+  *done = 1;
+  if (sequence->fragment) {
+    /* Intermediate chain fragments accept only a status and no warnings. */
+    if (tc_apdu_classify_status(answer.sw) == TC_APDU_SW_WARNING)
+      return TC_APDU_INVALID;
+    if (answer.sw == SUCCESS) {
+      sequence->offset += TC_APDU_SHORT_MAX_NC;
+      sequence_next_fragment(channel, sequence);
+      *done = 0;
+    }
+    return TC_APDU_OK;
+  }
+
+  const uint8_t sw1 = (uint8_t)(answer.sw >> 8), sw2 = (uint8_t)answer.sw;
+  if (sw1 == WRONG_LENGTH) {
+    /* Never replay a protected, chained or no-Le command. */
+    if (sequence->correctable && !sequence->corrected) {
+      sequence->step.ne = sw2 ? sw2 : TC_APDU_SHORT_MAX_NE;
+      sequence->corrected = 1;
+      sequence->card_stated = 1;
+      *done = 0;
+    }
+    return TC_APDU_OK;
+  }
+  /* The next chunk overwrites these status bytes. */
+  state->used += answer.data.length;
+  if (sw1 == MORE_DATA) {
+    sequence->step = get_response(channel, sequence->command.cla, sw2);
+    sequence->correctable = !sequence->secure;
+    sequence->corrected = 0;
+    sequence->card_stated = 1;
+    *done = 0;
+  }
+  return TC_APDU_OK;
+}
+
 static TC_APDU_result transceive_run(TC_APDU_channel* channel, const TC_APDU_command* command,
                                      exchange_state* state)
 {
-  TC_APDU_command step = *command;
-  size_t offset = 0;
-  int chained = 0, done = 0;
-  if (state->format == TC_APDU_SHORT && command->data.length > TC_APDU_SHORT_MAX_NC) {
-    chained = 1;
-    TC_APDU_result result = chain_check(channel, command->data.length, command->ne);
+  exchange_sequence sequence;
+  TC_APDU_result result = sequence_init(channel, command, state, &sequence);
+  int done = 0;
+  while (result == TC_APDU_OK && !done) {
+    if (sequence.card_stated &&
+        state->response.capacity - state->used < TC_APDU_RESPONSE_BYTES(sequence.step.ne))
+      return TC_APDU_LIMIT;
+    size_t received = 0;
+    result = transmit_step(channel, &sequence.step, state, &received);
     if (result == TC_APDU_OK)
-      result = chain_send(channel, command, state, &offset, &done);
-    if (result != TC_APDU_OK || done)
-      return result;
-    step.data = (TC_bytes){command->data.data + offset, command->data.length - offset};
+      result = sequence_accept(channel, state, &sequence, received, &done);
   }
-  step.ne = response_ne(channel, step.ne);
-  return response_collect(channel, step, chained, state);
+  return result;
 }
 
 /* Argument checks at the public entry. */
 static TC_APDU_result transceive_check(const TC_APDU_channel* channel, TC_APDU_length_format format,
                                        const TC_APDU_command* command, TC_buffer response,
-                                       const TC_APDU_response* out)
+                                       const TC_APDU_response* out, int proprietary)
 {
-  if (!channel || !command || !out || !channel->transport.transmit || !response.data ||
+  if (!channel || !channel->scratch || !command || !out || !response.data ||
       response.capacity < TC_APDU_STATUS_BYTES ||
       !tc_internal_span_valid(command->data.data, command->data.length))
     return TC_APDU_ARGUMENT;
@@ -283,11 +306,12 @@ static TC_APDU_result transceive_check(const TC_APDU_channel* channel, TC_APDU_l
   /* SHORT sends data above 255 bytes as a chain, so only its Le bound
    * applies to the whole command. */
   size_t nc = command->data.length;
-  if (format == TC_APDU_SHORT && nc > TC_APDU_SHORT_MAX_NC && nc <= TC_APDU_MAX_NC)
+  if (!proprietary && format == TC_APDU_SHORT && nc > TC_APDU_SHORT_MAX_NC && nc <= TC_APDU_MAX_NC)
     nc = TC_APDU_SHORT_MAX_NC;
   TC_APDU_result result = tc_apdu_form_get(nc, command->ne, format, &form);
   if (result == TC_APDU_OK)
-    result = tc_apdu_class_check(command->cla);
+    result = proprietary ? (command->cla & 0x80u ? TC_APDU_OK : TC_APDU_UNSUPPORTED)
+                         : tc_apdu_class_check(command->cla);
   if (result != TC_APDU_OK)
     return result;
   const TC_bytes data = command->data;
@@ -305,29 +329,65 @@ static TC_APDU_result transceive_check(const TC_APDU_channel* channel, TC_APDU_l
   return TC_APDU_OK;
 }
 
-TC_APDU_result tc_apdu_transceive_format(TC_APDU_channel* channel, TC_APDU_length_format format,
-                                         const TC_APDU_command* command, TC_buffer response,
-                                         TC_APDU_response* out)
+static TC_APDU_result accept_proprietary(TC_APDU_channel* channel, exchange_state* state,
+                                         uint32_t ne, size_t received)
 {
-  const TC_APDU_result checked = transceive_check(channel, format, command, response, out);
+  TC_APDU_response answer = {0};
+  if (answer_read(state, received, &answer) != TC_APDU_OK || answer.data.length > ne) {
+    channel->stopped = 1;
+    return TC_APDU_INVALID;
+  }
+  state->used = answer.data.length;
+  state->sw = answer.sw;
+  return TC_APDU_OK;
+}
+
+static void publish_answer(const exchange_state* state, TC_APDU_response* out)
+{
+  /* Wipe the last status bytes and any 6CXX answers after the data. */
+  if (state->high_water > state->used)
+    TC_secure_zero(state->response.data + state->used, state->high_water - state->used);
+  *out = (TC_APDU_response){{state->response.data, state->used}, state->sw};
+}
+
+static TC_APDU_result transceive(TC_APDU_channel* channel, TC_APDU_length_format format,
+                                 const TC_APDU_command* command, TC_buffer response,
+                                 TC_APDU_response* out, int proprietary)
+{
+  if (!channel || !channel->transport.transmit)
+    return TC_APDU_ARGUMENT;
+  const TC_APDU_result checked =
+      transceive_check(channel, format, command, response, out, proprietary);
   if (checked != TC_APDU_OK)
     return checked;
-  if (channel->stopped)
+  if (channel->stopped || channel->busy)
     return TC_APDU_ERROR;
   exchange_state state = {response, 0, 0, 0, (uint8_t)format};
-  const TC_APDU_result result = transceive_run(channel, command, &state);
+  TC_APDU_result result;
+  if (proprietary) {
+    if (channel->max_response_bytes && state.response.capacity > channel->max_response_bytes)
+      state.response.capacity = channel->max_response_bytes;
+    size_t received;
+    result = transmit_step(channel, command, &state, &received);
+    if (result == TC_APDU_OK)
+      result = accept_proprietary(channel, &state, command->ne, received);
+  } else {
+    result = transceive_run(channel, command, &state);
+  }
   if (result != TC_APDU_OK) {
     /* The buffer may hold a partial, unauthenticated or secret answer. */
     TC_secure_zero(response.data, response.capacity);
     return result;
   }
-  /* Wipe the last status bytes and any 6CXX answers after the data. */
-  if (state.high_water > state.used)
-    TC_secure_zero(response.data + state.used, state.high_water - state.used);
-  out->data.data = response.data;
-  out->data.length = state.used;
-  out->sw = state.sw;
+  publish_answer(&state, out);
   return TC_APDU_OK;
+}
+
+TC_APDU_result tc_apdu_transceive_format(TC_APDU_channel* channel, TC_APDU_length_format format,
+                                         const TC_APDU_command* command, TC_buffer response,
+                                         TC_APDU_response* out)
+{
+  return transceive(channel, format, command, response, out, 0);
 }
 
 TC_APDU_result tc_apdu_transceive(TC_APDU_channel* channel, const TC_APDU_command* command,
@@ -354,6 +414,152 @@ void tc_apdu_channel_clear(TC_APDU_channel* channel)
 }
 
 #if TC_APDU_ENABLE_CHANNEL
+TC_APDU_result TC_APDU_channel_init_manual(TC_APDU_channel* channel,
+                                           const TC_APDU_channel_options* options,
+                                           TC_buffer scratch)
+{
+  return channel_init(channel, (TC_APDU_transport){0}, options, scratch);
+}
+
+static TC_APDU_result prepare_exchange(TC_APDU_exchange* exchange, TC_APDU_transmission* send)
+{
+  const exchange_state* state = &exchange->state;
+  const exchange_sequence* sequence = &exchange->sequence;
+  if (sequence->card_stated &&
+      state->response.capacity - state->used < TC_APDU_RESPONSE_BYTES(sequence->step.ne))
+    return TC_APDU_LIMIT;
+  TC_APDU_result result = prepare_step(exchange->channel, &sequence->step, state,
+                                       &exchange->pending.command, &exchange->pending.response);
+  if (result == TC_APDU_OK)
+    *send = exchange->pending;
+  return result;
+}
+
+static int exchange_storage_disjoint(const TC_APDU_exchange* exchange, TC_bytes output)
+{
+  const TC_APDU_channel* channel = exchange->channel;
+  return tc_internal_ranges_disjoint(output.data, output.length, exchange, sizeof *exchange) &&
+         tc_internal_ranges_disjoint(output.data, output.length, channel, sizeof *channel) &&
+         tc_internal_ranges_disjoint(output.data, output.length, channel->scratch,
+                                     channel->scratch_capacity) &&
+         tc_internal_ranges_disjoint(output.data, output.length, exchange->state.response.data,
+                                     exchange->response_capacity) &&
+         tc_internal_ranges_disjoint(output.data, output.length,
+                                     exchange->sequence.command.data.data,
+                                     exchange->sequence.command.data.length);
+}
+
+TC_APDU_result tc_apdu_exchange_begin_format(TC_APDU_channel* channel, TC_APDU_length_format format,
+                                             TC_APDU_exchange* exchange,
+                                             const TC_APDU_command* command, TC_buffer response,
+                                             int proprietary, TC_APDU_transmission* send)
+{
+  if (!channel || !exchange || exchange->channel || !command || !send ||
+      (proprietary != 0 && proprietary != 1) ||
+      !tc_internal_span_valid(response.data, response.capacity))
+    return TC_APDU_ARGUMENT;
+  /* The common validator only tests the descriptor range, never its contents. */
+  TC_APDU_response descriptor = {0};
+  const TC_APDU_result checked =
+      transceive_check(channel, format, command, response, &descriptor, proprietary);
+  if (checked != TC_APDU_OK)
+    return checked;
+  if (channel->stopped || channel->busy)
+    return TC_APDU_ERROR;
+  TC_APDU_exchange next = {0};
+  next.channel = channel;
+  next.state = (exchange_state){response, 0, 0, 0, (uint8_t)format};
+  next.response_capacity = response.capacity;
+  next.sequence.command = *command;
+  next.proprietary = (uint8_t)proprietary;
+  const TC_bytes writable[] = {{(const uint8_t*)exchange, sizeof *exchange},
+                               {(const uint8_t*)send, sizeof *send}};
+  const TC_bytes source = {(const uint8_t*)command, sizeof *command};
+  if (!tc_internal_writes_disjoint(writable, 2, &source, 1) ||
+      !exchange_storage_disjoint(&next, writable[0]) ||
+      !exchange_storage_disjoint(&next, writable[1]))
+    return TC_APDU_ARGUMENT;
+  TC_APDU_result result = TC_APDU_OK;
+  if (proprietary) {
+    if (channel->max_response_bytes && response.capacity > channel->max_response_bytes)
+      next.state.response.capacity = channel->max_response_bytes;
+    next.sequence.step = *command;
+  } else {
+    result = sequence_init(channel, command, &next.state, &next.sequence);
+  }
+  if (result == TC_APDU_OK)
+    result = prepare_exchange(&next, send);
+  if (result != TC_APDU_OK) {
+    TC_secure_zero(response.data, response.capacity);
+    return result;
+  }
+  *exchange = next;
+  channel->busy = 1;
+  return TC_APDU_OK;
+}
+
+TC_APDU_result TC_APDU_exchange_begin(TC_APDU_channel* channel, TC_APDU_exchange* exchange,
+                                      const TC_APDU_command* command, TC_buffer response,
+                                      int proprietary, TC_APDU_transmission* send)
+{
+  if (!channel)
+    return TC_APDU_ARGUMENT;
+  return tc_apdu_exchange_begin_format(channel, (TC_APDU_length_format)channel->format, exchange,
+                                       command, response, proprietary, send);
+}
+
+static void exchange_fail(TC_APDU_exchange* exchange)
+{
+  exchange->channel->busy = 0;
+  TC_secure_zero(exchange->state.response.data, exchange->response_capacity);
+  TC_secure_zero(exchange, sizeof *exchange);
+}
+
+void TC_APDU_exchange_abort(TC_APDU_exchange* exchange)
+{
+  if (exchange && exchange->channel) {
+    exchange->channel->stopped = 1;
+    TC_secure_zero(exchange->channel->scratch, exchange->pending.command.length);
+    exchange_fail(exchange);
+  }
+}
+
+TC_APDU_result TC_APDU_exchange_resume(TC_APDU_exchange* exchange, size_t received,
+                                       TC_APDU_transmission* send, TC_APDU_response* out)
+{
+  if (!exchange || !exchange->channel || !send || !out)
+    return TC_APDU_ARGUMENT;
+  const TC_bytes writable[] = {{(const uint8_t*)send, sizeof *send},
+                               {(const uint8_t*)out, sizeof *out}};
+  if (!tc_internal_writes_disjoint(writable, 2, NULL, 0) ||
+      !exchange_storage_disjoint(exchange, writable[0]) ||
+      !exchange_storage_disjoint(exchange, writable[1]))
+    return TC_APDU_ARGUMENT;
+  exchange_state* state = &exchange->state;
+  TC_APDU_channel* channel = exchange->channel;
+  TC_APDU_result result = finish_step(channel, state, exchange->pending.command,
+                                      exchange->pending.response, TC_OK, received);
+  int done = 1;
+  if (result == TC_APDU_OK && exchange->proprietary) {
+    result = accept_proprietary(channel, state, exchange->sequence.step.ne, received);
+  } else if (result == TC_APDU_OK) {
+    result = sequence_accept(channel, state, &exchange->sequence, received, &done);
+  }
+  if (result == TC_APDU_OK && !done)
+    result = prepare_exchange(exchange, send);
+  if (result != TC_APDU_OK) {
+    exchange_fail(exchange);
+    return result;
+  }
+  if (done) {
+    channel->busy = 0;
+    publish_answer(state, out);
+    *send = (TC_APDU_transmission){0};
+    TC_secure_zero(exchange, sizeof *exchange);
+  }
+  return TC_APDU_OK;
+}
+
 TC_APDU_result TC_APDU_channel_init(TC_APDU_channel* channel, TC_APDU_transport transport,
                                     const TC_APDU_channel_options* options, TC_buffer scratch)
 {
@@ -370,6 +576,15 @@ TC_APDU_result TC_APDU_transceive(TC_APDU_channel* channel, const TC_APDU_comman
                                   TC_buffer response, TC_APDU_response* out)
 {
   return tc_apdu_transceive(channel, command, response, out);
+}
+
+TC_APDU_result TC_APDU_transceive_proprietary(TC_APDU_channel* channel,
+                                              const TC_APDU_command* command, TC_buffer response,
+                                              TC_APDU_response* out)
+{
+  if (!channel)
+    return TC_APDU_ARGUMENT;
+  return transceive(channel, (TC_APDU_length_format)channel->format, command, response, out, 1);
 }
 
 size_t TC_APDU_channel_exchanges_left(const TC_APDU_channel* channel)

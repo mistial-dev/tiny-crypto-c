@@ -167,6 +167,60 @@ mod replay {
         assert_eq!(transcript.sent, 1 + transcript.steps.len());
     }
 
+    #[cfg(all(tc_capability = "piv-select", tc_capability = "piv-inventory"))]
+    #[test]
+    fn interrupted_inventory_discards_partial_objects_and_stops_the_link() {
+        struct Interrupted(Transcript<'static>);
+        impl Transport for Interrupted {
+            fn exchange(
+                &mut self,
+                apdu: &[u8],
+                response: &mut [u8],
+            ) -> Result<usize, TransportError> {
+                if self.0.sent == 2 {
+                    assert_eq!(apdu[1], 0xcb);
+                    response.fill(0xa5);
+                    panic!("inventory transport interrupted");
+                }
+                self.0.exchange(apdu, response)
+            }
+        }
+
+        let first = Catalog::Piv
+            .entries()
+            .find(|entry| entry.contact == Access::Always)
+            .unwrap();
+        let mut transport = Interrupted(Transcript {
+            select: b"\x00\xa4\x04\x00\x0b\xa0\x00\x00\x03\x08\x00\x00\x10\x00\x01\x00\x00",
+            selected: b"\x61\x16\x4f\x0b\xa0\x00\x00\x03\x08\x00\x00\x10\x00\x01\x00\x79\x07\x4f\x05\xa0\x00\x00\x03\x08\x90\x00",
+            steps: vec![(get_data(first.tag), b"\x53\x02\xf0\x00\x90\x00")],
+            sent: 0,
+        });
+        let mut scratch = [0; SHORT_COMMAND_SCRATCH_BYTES];
+        let mut workspace = LinkWorkspace::new();
+        let mut link = Link::new(
+            &mut workspace,
+            &mut transport,
+            &mut scratch,
+            options(Interface::Contact),
+        )
+        .unwrap();
+        link.select_piv(&mut [0; 256]).unwrap();
+        let mut slots = [const { Slot::new() }; 36];
+        let mut pool = [0xee; 512];
+        let mut work = 200;
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = link.read_inventory(Options::default(), &mut slots, &mut pool, &mut work);
+        }))
+        .unwrap_err();
+        assert_eq!(
+            panic.downcast_ref::<&str>(),
+            Some(&"inventory transport interrupted")
+        );
+        assert_eq!(pool, [0; 512]);
+        assert!(link.select_piv(&mut [0; 256]).is_err());
+    }
+
     #[cfg(tc_capability = "twic-select")]
     #[test]
     fn nexgen_read_requires_its_own_selector() {

@@ -181,6 +181,17 @@ TC_TEST(class_bytes)
     TC_APDU_command command = command_of(accepted[i], 0xb0, 0, 0);
     munit_assert_int(TC_APDU_command_size(&command, TC_APDU_SHORT, &size), ==, TC_APDU_OK);
   }
+  uint8_t wire[5];
+  TC_APDU_command proprietary = command_of(0xe7, 0x82, 0, 0);
+  munit_assert_int(TC_APDU_proprietary_command_encode(&proprietary, TC_APDU_SHORT,
+                                                      (TC_buffer){wire, sizeof wire}, &size),
+                   ==, TC_APDU_OK);
+  munit_assert_size(size, ==, 4);
+  munit_assert_uint8(wire[0], ==, 0xe7);
+  proprietary.cla = 0x04;
+  munit_assert_int(TC_APDU_proprietary_command_encode(&proprietary, TC_APDU_SHORT,
+                                                      (TC_buffer){wire, sizeof wire}, &size),
+                   ==, TC_APDU_UNSUPPORTED);
   return MUNIT_OK;
 }
 

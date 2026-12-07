@@ -160,9 +160,8 @@ TC_status TC_PIV_SM_protect(TC_PIV_SM* session, const TC_PIV_SM_protect_request*
   }
   if (needed) {
     memcpy(request->ciphertext.data, request->plaintext.data, request->plaintext.length);
-    request->ciphertext.data[request->plaintext.length] = 0x80;
-    memset(request->ciphertext.data + request->plaintext.length + 1, 0,
-           needed - request->plaintext.length - 1);
+    tc_internal_iso9797_pad80_write(request->ciphertext.data + request->plaintext.length,
+                                    needed - request->plaintext.length);
     if (prepare_cipher(session, suite, workspace, 0) != TC_OK ||
         tc_aes_dynamic_cbc_encrypt(&TC_SM_SYM(workspace).cipher.aes,
                                    (TC_buffer){TC_SM_SYM(workspace).material, TC_AES_BLOCKLEN},
@@ -190,20 +189,6 @@ done:
   }
   TC_secure_zero(workspace, sizeof *workspace);
   return status;
-}
-
-/* Scan the full final block for ISO 7816 padding. Return zero if malformed. */
-static size_t padding_length(const uint8_t block[16])
-{
-  unsigned seen = 0, bad = 0, count = 0, i;
-  for (i = 0; i < 16; ++i) {
-    unsigned value = block[15 - i], zero = value == 0, marker = value == 0x80;
-    unsigned before = seen ^ 1u;
-    bad |= before & (zero ^ 1u) & (marker ^ 1u);
-    count += before;
-    seen |= marker;
-  }
-  return seen && !bad ? count : 0;
 }
 
 TC_status TC_PIV_SM_unprotect(TC_PIV_SM* session, const TC_PIV_SM_unprotect_request* request,
@@ -252,7 +237,7 @@ TC_status TC_PIV_SM_unprotect(TC_PIV_SM* session, const TC_PIV_SM_unprotect_requ
                    ? TC_SM_SYM(workspace).material
                    : request->ciphertext.data + request->ciphertext.length - 32;
     tc_internal_xor(TC_SM_SYM(workspace).block, previous, 16);
-    padding = padding_length(TC_SM_SYM(workspace).block);
+    padding = tc_internal_iso9797_pad80_length(TC_SM_SYM(workspace).block, 16u);
     if (!padding)
       goto done;
     length = request->ciphertext.length - padding;
