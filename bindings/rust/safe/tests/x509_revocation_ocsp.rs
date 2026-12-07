@@ -160,6 +160,69 @@ fn sd33_covers_each_card_role_from_its_held_path() {
         (&card_auth, fresh, &response, 1, Err(Error::Limit)),
     ] {
         let options = options(at);
+        #[cfg(tc_capability = "x509-trust-validate")]
+        {
+            use tiny_crypto_rust::x509::{
+                revocation::LeafOcspEvidence,
+                trust::{Context, Evidence, EvidencePolicy, Outcome, Policy, Scratch},
+            };
+
+            let policy = Policy {
+                certificate: options.signer_policy,
+                revocation: options,
+                evidence: EvidencePolicy::Required,
+                max_candidates: 3,
+            };
+            #[cfg(tc_capability = "x509-path-discover")]
+            let context = Context::new(source, &index, policy).unwrap();
+            #[cfg(not(tc_capability = "x509-path-discover"))]
+            let context = Context::from_source(source, &index, policy).unwrap();
+            let mut slots = [OcspResponse::new(&[]), OcspResponse::new(&[])];
+            for count in [0, slots.len()] {
+                let result = context.authenticate_with_leaf_ocsp(
+                    target,
+                    Scratch {
+                        validation: &mut validation,
+                        search: &mut search,
+                        held_path: &mut storage,
+                        revocation: &mut resource,
+                    },
+                    &mut SignatureBudget::new(WORK),
+                    LeafOcspEvidence {
+                        response: der,
+                        slots: &mut slots[..count],
+                        max_responses: NonZeroUsize::new(maximum).unwrap(),
+                        max_certificates: 4,
+                    },
+                    |input, key, budget| match input {
+                        SignatureInput::Message(message) => {
+                            verifier.verify_message(message, key, budget)
+                        }
+                        SignatureInput::Digest(_) => {
+                            panic!("DER evidence uses the message callback")
+                        }
+                    },
+                );
+                if count == 0 {
+                    assert!(matches!(result, Err(Error::Limit)), "{result:?}");
+                } else {
+                    match (expected, result) {
+                        (Ok(Decision::Good), Ok(Outcome::Accepted(accepted))) => {
+                            assert_eq!(accepted.evidence(), Evidence::Covered);
+                            assert_eq!(accepted.der(), target);
+                        }
+                        (
+                            Err(Error::Unsupported),
+                            Ok(Outcome::MissingEvidence {
+                                certificate_index: 0,
+                            }),
+                        )
+                        | (Err(Error::Limit), Err(Error::Limit)) => {}
+                        (expected, result) => panic!("expected {expected:?}, got {result:?}"),
+                    }
+                }
+            }
+        }
         let held = discover(
             target,
             source,
@@ -356,5 +419,78 @@ fn resolves_per_member_coverage_and_delegate_revocation() {
             },
         );
         assert_eq!(result, expected, "{target}, {evidence}, reversed {reverse}");
+
+        #[cfg(tc_capability = "x509-trust-validate")]
+        if target == "card43_piv_auth_cert" && !reverse {
+            use tiny_crypto_rust::x509::{
+                revocation::LeafOcspEvidence,
+                trust::{Context, Evidence, EvidencePolicy, Outcome, Policy, Scratch},
+            };
+
+            let empty_index = Index::new(&mut []);
+            for (crls, evidence, expected) in [
+                (&index, EvidencePolicy::Required, Some(Evidence::Covered)),
+                (&empty_index, EvidencePolicy::Required, None),
+                (
+                    &empty_index,
+                    EvidencePolicy::WhenAvailable,
+                    Some(Evidence::Missing {
+                        certificate_index: 0,
+                    }),
+                ),
+            ] {
+                let policy = Policy {
+                    certificate: options.signer_policy,
+                    revocation: options,
+                    evidence,
+                    max_candidates: 3,
+                };
+                #[cfg(tc_capability = "x509-path-discover")]
+                let context = Context::new(source, crls, policy).unwrap();
+                #[cfg(not(tc_capability = "x509-path-discover"))]
+                let context = Context::from_source(source, crls, policy).unwrap();
+                let mut slots = [OcspResponse::new(&response), OcspResponse::new(&[])];
+                let result = context
+                    .authenticate_with_leaf_ocsp(
+                        &der,
+                        Scratch {
+                            validation: &mut validation,
+                            search: &mut search,
+                            held_path: &mut held_storage,
+                            revocation: &mut resource,
+                        },
+                        &mut SignatureBudget::new(WORK),
+                        LeafOcspEvidence {
+                            response: &response,
+                            slots: &mut slots,
+                            max_responses: NonZeroUsize::new(16).unwrap(),
+                            max_certificates: 4,
+                        },
+                        |input, key, budget| match input {
+                            SignatureInput::Message(message) => {
+                                verifier.verify_message(message, key, budget)
+                            }
+                            SignatureInput::Digest(_) => {
+                                panic!("DER evidence uses the message callback")
+                            }
+                        },
+                    )
+                    .unwrap();
+                match (expected, result) {
+                    (Some(expected), Outcome::Accepted(accepted)) => {
+                        assert_eq!(accepted.evidence(), expected);
+                    }
+                    (
+                        None,
+                        Outcome::MissingEvidence {
+                            certificate_index: 0,
+                        },
+                    ) => {}
+                    (expected, result) => panic!("expected {expected:?}, got {result:?}"),
+                }
+                assert!(slots[0].as_bytes().is_empty());
+                assert_eq!(slots[1].as_bytes(), response);
+            }
+        }
     }
 }

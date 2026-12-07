@@ -29,7 +29,7 @@ pub struct Policy<'input> {
     pub certificate: PathOptions<'input>,
     /// Freshness, scope, ordering, and signer-path rules for CRL evidence.
     pub revocation: revocation::Options<'input>,
-    /// How to handle path members without covering CRL evidence.
+    /// How to handle path members without applicable revocation evidence.
     pub evidence: EvidencePolicy,
     /// Maximum certificate candidates available to path discovery.
     pub max_candidates: usize,
@@ -68,9 +68,9 @@ pub struct Scratch<
 /// Revocation evidence at the accepted certificate's evaluation time.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Evidence {
-    /// Applicable current CRL evidence covered every checked path member.
+    /// Applicable current evidence covered every checked path member.
     Covered,
-    /// No applicable current CRL evidence covered this path member.
+    /// No applicable current evidence covered this path member.
     Missing { certificate_index: usize },
 }
 
@@ -123,7 +123,7 @@ pub enum OutcomeFor<Accepted> {
     ///
     /// The index counts from the anchor-issued member of the path.
     MissingEvidence { certificate_index: usize },
-    /// Authenticated CRL evidence marks this path member as revoked.
+    /// Authenticated evidence marks this path member as revoked.
     Revoked {
         certificate_index: usize,
         revoked_at: UtcTime,
@@ -259,8 +259,61 @@ impl<'input> Context<'input> {
     where
         'input: 'der,
     {
-        // The default path uses the caller's original policy.
-        unsafe { self.authenticate_with_policy(der, scratch, budget, |_, _, _| Ok(()), verify) }
+        // An empty overlay leaves the target constraints intact.
+        unsafe {
+            self.authenticate_with_policy(
+                der,
+                scratch,
+                budget,
+                #[cfg(tc_capability = "x509-revocation-ocsp")]
+                None,
+                |_, _, _| Ok(()),
+                verify,
+            )
+        }
+    }
+
+    /// Validate the path using indexed CRLs and a DER OCSP response for the target.
+    ///
+    /// An applicable, authenticated response can cover the target. An unusable
+    /// response leaves the target to the CRL check. Other path members use CRLs.
+    /// The context's evidence policy handles any gaps. Authenticated
+    /// revocation takes precedence, and exhausted storage or work returns
+    /// [Error::Limit].
+    /// The callback has the same contract as [Self::authenticate].
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    pub fn authenticate_with_leaf_ocsp<
+        'der,
+        const CRLS: usize,
+        const NODES: usize,
+        const DEPTH: usize,
+        const POLICIES: usize,
+    >(
+        &self,
+        der: &'der [u8],
+        scratch: Scratch<'_, '_, 'der, CRLS, NODES, DEPTH, POLICIES>,
+        budget: &mut SignatureBudget,
+        evidence: revocation::LeafOcspEvidence<'_, '_>,
+        verify: impl FnMut(
+            SignatureInput<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<Outcome<'der>, Error>
+    where
+        'input: 'der,
+    {
+        // An empty overlay leaves the target constraints intact.
+        unsafe {
+            self.authenticate_with_policy(
+                der,
+                scratch,
+                budget,
+                Some(evidence),
+                |_, _, _| Ok(()),
+                verify,
+            )
+        }
     }
 
     /// Tighten target constraints before discovery, charging the same work cap.
@@ -279,6 +332,9 @@ impl<'input> Context<'input> {
         der: &'der [u8],
         scratch: Scratch<'_, '_, 'der, CRLS, NODES, DEPTH, POLICIES>,
         budget: &mut SignatureBudget,
+        #[cfg(tc_capability = "x509-revocation-ocsp")] evidence: Option<
+            revocation::LeafOcspEvidence<'_, '_>,
+        >,
         prepare: impl FnOnce(
             &mut tiny_crypto_c_sys::TC_X509_path_options,
             &tiny_crypto_c_sys::TC_X509_path_workspace,
@@ -330,6 +386,8 @@ impl<'input> Context<'input> {
                 revocation: scratch.revocation,
             },
             budget,
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            evidence,
             verify,
         )
     }
@@ -374,6 +432,9 @@ impl<'input> Context<'input> {
         key: PublicKey<'der>,
         scratch: revocation::Scratch<'_, '_, CRLS, NODES, DEPTH, POLICIES>,
         budget: &mut SignatureBudget,
+        #[cfg(tc_capability = "x509-revocation-ocsp")] evidence: Option<
+            revocation::LeafOcspEvidence<'_, '_>,
+        >,
         verify: impl FnMut(
             SignatureInput<'_>,
             &PublicKey<'_>,
@@ -391,6 +452,8 @@ impl<'input> Context<'input> {
             &self.policy.revocation,
             scratch,
             budget,
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            evidence,
             verify,
         )? {
             CoverageDecision::Resolved(Decision::Good) => Evidence::Covered,

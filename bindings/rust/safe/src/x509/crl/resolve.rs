@@ -28,6 +28,53 @@ pub struct OcspEvidence<'a> {
     pub max_certificates: usize,
 }
 
+#[cfg(tc_capability = "x509-revocation-ocsp")]
+impl OcspEvidence<'_> {
+    fn native(&self) -> sys::TC_X509_revocation_ocsp {
+        sys::TC_X509_revocation_ocsp {
+            responses: OcspResponse::native_parts(self.responses),
+            count: self.responses.len(),
+            max_responses: self.max_responses.get(),
+            max_certificates: self.max_certificates,
+        }
+    }
+}
+
+/// A nonce-free DER OCSP response for the target certificate.
+#[cfg(all(
+    tc_capability = "x509-revocation-ocsp",
+    tc_capability = "x509-trust-validate"
+))]
+pub struct LeafOcspEvidence<'der, 'scratch> {
+    pub response: &'der [u8],
+    /// Scratch descriptors, one per discovered path member excluding the anchor.
+    /// The check overwrites the descriptors and borrows them only for the call.
+    pub slots: &'scratch mut [OcspResponse<'der>],
+    /// Maximum number of SingleResponses in the response.
+    pub max_responses: core::num::NonZeroUsize,
+    /// Combined limit for embedded responder certificates and source candidates.
+    /// Use zero to accept only direct issuer responses.
+    pub max_certificates: usize,
+}
+
+#[cfg(all(
+    tc_capability = "x509-revocation-ocsp",
+    tc_capability = "x509-trust-validate"
+))]
+impl<'der> LeafOcspEvidence<'der, '_> {
+    fn for_path(&mut self, count: usize) -> Result<OcspEvidence<'_>, Error> {
+        let responses = self.slots.get_mut(..count).ok_or(Error::Limit)?;
+        let (leaf, issuers) = responses.split_last_mut().ok_or(Error::NativeFailure)?;
+        issuers.fill_with(|| OcspResponse::new(&[]));
+        *leaf = OcspResponse::new(self.response);
+        Ok(OcspEvidence {
+            responses,
+            max_responses: self.max_responses,
+            max_certificates: self.max_certificates,
+        })
+    }
+}
+
 const fn no_ocsp() -> sys::TC_X509_revocation_ocsp {
     sys::TC_X509_revocation_ocsp {
         responses: core::ptr::null(),
@@ -295,13 +342,14 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
         if evidence.responses.len() != self.chain.len() {
             return Err(Error::Argument);
         }
-        let ocsp = sys::TC_X509_revocation_ocsp {
-            responses: OcspResponse::native_parts(evidence.responses),
-            count: evidence.responses.len(),
-            max_responses: evidence.max_responses.get(),
-            max_certificates: evidence.max_certificates,
-        };
-        match self.resolve(crls, (options, ocsp), scratch, budget, verify, false)? {
+        match self.resolve(
+            crls,
+            (options, evidence.native()),
+            scratch,
+            budget,
+            verify,
+            false,
+        )? {
             CoverageDecision::Resolved(decision) => Ok(decision),
             #[cfg(tc_capability = "x509-trust-validate")]
             CoverageDecision::Uncovered { .. } => Err(Error::NativeFailure),
@@ -320,13 +368,22 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
         options: &Options<'_>,
         scratch: Scratch<'_, '_, CRLS, NODES, DEPTH, POLICIES>,
         budget: &mut SignatureBudget,
+        #[cfg(tc_capability = "x509-revocation-ocsp")] mut evidence: Option<
+            LeafOcspEvidence<'_, '_>,
+        >,
         verify: impl FnMut(
             SignatureInput<'_>,
             &PublicKey<'_>,
             &mut SignatureBudget,
         ) -> Result<(), Error>,
     ) -> Result<CoverageDecision, Error> {
-        self.resolve(crls, (options, no_ocsp()), scratch, budget, verify, true)
+        let ocsp = no_ocsp();
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        let ocsp = match evidence.as_mut() {
+            Some(evidence) => evidence.for_path(self.chain.len())?.native(),
+            None => ocsp,
+        };
+        self.resolve(crls, (options, ocsp), scratch, budget, verify, true)
     }
 
     fn resolve<const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize>(

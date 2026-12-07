@@ -83,6 +83,8 @@ pub fn authenticate_signer<
             der,
             scratch,
             budget,
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            None,
             |path, workspace, work| {
                 status(sys::tc_piv_cvc_signer_policy(
                     span(der),

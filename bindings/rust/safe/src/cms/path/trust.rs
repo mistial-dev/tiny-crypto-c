@@ -198,6 +198,8 @@ fn authenticate<
             revocation: scratch.trust.revocation,
         },
         budget,
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        None,
         verify,
     )?;
     Ok(outcome.map_accepted(|signer| AuthenticatedSignedData { request, signer }))

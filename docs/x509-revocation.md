@@ -227,7 +227,15 @@ be reused on return.
 `EvidencePolicy::Required` returns `Outcome::MissingEvidence` for a valid path
 without current applicable evidence. Opt into `WhenAvailable` to accept that
 case with `Evidence::Missing`. Both policies return `Outcome::Revoked` for a
-revoked member and fail on invalid or unsupported evidence. The member
-index counts from the anchor-issued certificate. This API uses CRLs.
+revoked member. The member index counts from the anchor-issued certificate.
 The [PKITS test](../bindings/rust/safe/tests/x509_trust.rs) exercises both
 policies with real certificates and CRLs.
+
+With `x509-revocation-ocsp` and `x509-ocsp-verify` selected, use
+`Context::authenticate_with_leaf_ocsp` to supply a nonce-free DER response
+for the target. Size `LeafOcspEvidence::slots` like `Scratch::held_path` for
+one descriptor per path member excluding the anchor. The call overwrites
+that prefix of the descriptor slice. Other path members use CRLs. An
+unusable leaf response leaves the target to the CRL check, and the context's
+evidence policy handles any gaps. The [OCSP notes above](#use-ocsp-responses-on-a-held-path)
+describe responder limits and revocation precedence.

@@ -744,11 +744,15 @@ def main():
                 *base, "x509-path-discover",
             ]) + "\n")
             symbols = archive_symbols("", profile)
-            for discovery in ("x509-path-discover", "x509-path-discover-source"):
+            for discovery, trust in (
+                ("x509-path-discover", []),
+                ("x509-path-discover", ["x509-trust-validate"]),
+                ("x509-path-discover-source", ["x509-trust-validate"]),
+            ):
                 profile.write_text("schema = 1\nselect = " + json.dumps([
-                    *base, discovery, "x509-revocation-ocsp",
+                    *base, *trust, discovery, "x509-revocation-ocsp",
                 ]) + "\n")
-                if discovery == "x509-path-discover":
+                if not trust:
                     assert_symbols("held-path OCSP", archive_symbols("", profile), symbols)
                 subprocess.run(
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
