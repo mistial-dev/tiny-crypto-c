@@ -166,6 +166,9 @@ def expected_symbols(family, selector):
         context = AES_CONTEXT if selector.startswith("twic-object-") else set()
         return COMMON | context | {CREDENTIALS[selector]}
     if family == "cms":
+        # BER verification changes framing for selected verifiers.
+        if selector == "cms-verify-ber":
+            return COMMON
         return COMMON | {"TC_CMS_signed_data_read"}
     if family == "cms_attributes":
         return COMMON | {"TC_CMS_signed_attributes_read"}
