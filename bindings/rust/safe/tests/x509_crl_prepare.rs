@@ -7,12 +7,15 @@ mod fixtures;
 use fixtures::{crl, LIMITS, NAME};
 use tiny_crypto_rust::{
     x509::{
-        crl_preparation::{prepare, MatchSlot, PrepareLimits, Scratch, State, Storage, Target},
+        crl_preparation::{MatchSlot, PrepareLimits, Scratch, State, Storage, Target},
         name::NameWorkspace,
         CertificateWorkspace,
     },
-    DigestAlgorithm, Error,
+    Error,
 };
+
+#[cfg(tc_x509_crl_prepare_memory)]
+use tiny_crypto_rust::{x509::crl_preparation::prepare, DigestAlgorithm};
 
 fn limits() -> PrepareLimits {
     PrepareLimits {
@@ -24,6 +27,7 @@ fn limits() -> PrepareLimits {
     }
 }
 
+#[cfg(tc_x509_crl_prepare_memory)]
 const CASES: &[(bool, u8, DigestAlgorithm, usize)] = &[
     (
         cfg!(tc_capability = "x509-crl-prepare-sha1"),
@@ -59,16 +63,20 @@ const CASES: &[(bool, u8, DigestAlgorithm, usize)] = &[
 
 macro_rules! scratch {
     () => {
+        scratch!(&mut [0; 32], &mut [0; 32], &mut [0; 8])
+    };
+    ($left:expr, $right:expr, $attributes:expr) => {
         Scratch {
             window: &mut [0; 16],
             entry: &mut [0; 128],
             issuer: &mut [0; 64],
             parsing: &mut CertificateWorkspace::<16, 8>::new(),
-            names: NameWorkspace::new(&mut [0; 32], &mut [0; 32], &mut [0; 8]).unwrap(),
+            names: NameWorkspace::new($left, $right, $attributes).unwrap(),
         }
     };
 }
 
+#[cfg(tc_x509_crl_prepare_memory)]
 #[test]
 fn retained_evidence_outlives_input_and_scratch() {
     let targets = [Target::new(&[7], NAME), Target::new(&[9], NAME)];
@@ -121,6 +129,7 @@ fn retained_evidence_outlives_input_and_scratch() {
     }
 }
 
+#[cfg(tc_x509_crl_prepare_memory)]
 #[test]
 fn limits_and_unusable_extension_policy_are_distinct() {
     let targets = [Target::new(&[7], NAME)];
@@ -256,4 +265,193 @@ fn signature_callback_uses_retained_evidence_without_applying_policy() {
         result.verify_signature(&key, &mut SignatureBudget::new(0), |_, _, _| panic!()),
         Err(Error::Limit)
     );
+}
+
+#[cfg(tc_x509_crl_prepare_source)]
+mod source {
+    use super::*;
+    use core::cell::Cell;
+    use tiny_crypto_rust::x509::crl_preparation::source::{
+        Preparation, Progress, ReadError, Source,
+    };
+
+    #[derive(Clone, Copy)]
+    enum Mode {
+        Normal,
+        Short,
+        Fail,
+    }
+
+    struct File<'a> {
+        encoded: &'a [u8],
+        mode: &'a Cell<Mode>,
+        reads: usize,
+    }
+
+    impl Source for File<'_> {
+        fn length(&self) -> u64 {
+            self.encoded.len() as u64
+        }
+
+        fn read_at(&mut self, offset: u64, dest: &mut [u8]) -> Result<usize, ReadError> {
+            self.reads += 1;
+            let offset = usize::try_from(offset).unwrap();
+            let count = match self.mode.get() {
+                Mode::Normal => dest.len(),
+                Mode::Short => dest.len() - 1,
+                Mode::Fail => return Err(ReadError),
+            };
+            dest[..count].copy_from_slice(&self.encoded[offset..offset + count]);
+            Ok(count)
+        }
+    }
+
+    const HASHES: &[(bool, u8)] = &[
+        (cfg!(tc_capability = "x509-crl-prepare-source-sha1"), 5),
+        (cfg!(tc_capability = "x509-crl-prepare-source-sha224"), 14),
+        (cfg!(tc_capability = "x509-crl-prepare-source-sha256"), 11),
+        (cfg!(tc_capability = "x509-crl-prepare-source-sha384"), 12),
+        (cfg!(tc_capability = "x509-crl-prepare-source-sha512"), 13),
+    ];
+
+    #[test]
+    fn resumes_with_small_steps_and_releases_source_and_scratch() {
+        let targets = [Target::new(&[7], NAME), Target::new(&[9], NAME)];
+        let mut state: Vec<_> = (0..State::units()).map(|_| State::new()).collect();
+        let mut metadata = [0; 256];
+        let mut matches = [MatchSlot::new(), MatchSlot::new()];
+        let mode = Cell::new(Mode::Normal);
+        for &(enabled, hash) in HASHES {
+            let mut input = crl(hash, false);
+            let expected_len = input.len();
+            let mut file = File {
+                encoded: &input,
+                mode: &mode,
+                reads: 0,
+            };
+            let (mut left, mut right, mut attrs) = ([0; 32], [0; 32], [0; 8]);
+            let mut scratch = scratch!(&mut left, &mut right, &mut attrs);
+            let mut work = 60_000;
+            let begun = Preparation::begin(
+                &mut file,
+                &targets,
+                limits(),
+                Storage {
+                    state: &mut state,
+                    metadata: &mut metadata,
+                    matches: &mut matches,
+                },
+                &mut scratch,
+                &mut work,
+            );
+            if !enabled {
+                assert!(matches!(begun, Err(Error::Unsupported)));
+                continue;
+            }
+            let mut job = begun.unwrap();
+            let mut tiny = 1;
+            assert_eq!(job.step(1, 4, &mut tiny), Ok(Progress::NeedsWork));
+            assert_eq!(tiny, 1);
+            assert_eq!(job.step(0, 4, &mut work), Err(Error::Argument));
+            let mut steps = 0;
+            loop {
+                steps += 1;
+                assert!(steps <= expected_len);
+                if job.step(1, 4, &mut work).unwrap() == Progress::Complete {
+                    break;
+                }
+            }
+            assert!(steps > 1);
+            let scanned = job.finish().unwrap();
+            scratch.window.fill(0);
+            assert!(file.reads > 1);
+            input.fill(0);
+
+            assert_eq!(scanned.issuer(), Ok(NAME));
+            assert_eq!(scanned.signature().unwrap().1.oid.last(), Some(&hash));
+            assert_eq!(scanned.this_update().unwrap().date(), (2026, 1, 1));
+            assert_eq!(
+                scanned.match_target(0).unwrap().unwrap().revoked_at.date(),
+                (2026, 1, 1)
+            );
+            assert_eq!(scanned.match_target(1), Ok(None));
+            #[cfg(tc_capability = "x509-crl-prepare-sha256")]
+            if hash == 11 {
+                let mut state: Vec<_> = (0..State::units()).map(|_| State::new()).collect();
+                let mut metadata = [0; 256];
+                let mut matches = [MatchSlot::new(), MatchSlot::new()];
+                let expected = prepare(
+                    &crl(hash, false),
+                    &targets,
+                    limits(),
+                    Storage {
+                        state: &mut state,
+                        metadata: &mut metadata,
+                        matches: &mut matches,
+                    },
+                    &mut scratch,
+                    &mut work,
+                )
+                .unwrap();
+                assert_eq!(scanned.signed_digest(), expected.signed_digest());
+                assert_eq!(scanned.signature(), expected.signature());
+                assert_eq!(scanned.match_target(0), expected.match_target(0));
+                assert_eq!(scanned.match_target(1), expected.match_target(1));
+                assert_eq!(scanned.extension_policy(), expected.extension_policy());
+            }
+        }
+    }
+
+    #[test]
+    fn short_reads_and_source_failures_are_terminal() {
+        let hash = HASHES.iter().find(|(enabled, _)| *enabled).unwrap().1;
+        let encoded = crl(hash, false);
+        let mut state: Vec<_> = (0..State::units()).map(|_| State::new()).collect();
+        let mut metadata = [0; 256];
+        let mut matches = [MatchSlot::new()];
+        let targets = [Target::new(&[7], NAME)];
+        let mode = Cell::new(Mode::Short);
+        let mut file = File {
+            encoded: &encoded,
+            mode: &mode,
+            reads: 0,
+        };
+        let (mut left, mut right, mut attrs) = ([0; 32], [0; 32], [0; 8]);
+        let mut scratch = scratch!(&mut left, &mut right, &mut attrs);
+        let mut work = 60_000;
+        assert!(matches!(
+            Preparation::begin(
+                &mut file,
+                &targets,
+                limits(),
+                Storage {
+                    state: &mut state,
+                    metadata: &mut metadata,
+                    matches: &mut matches
+                },
+                &mut scratch,
+                &mut work,
+            ),
+            Err(Error::Io)
+        ));
+        mode.set(Mode::Normal);
+        let mut job = Preparation::begin(
+            &mut file,
+            &targets,
+            limits(),
+            Storage {
+                state: &mut state,
+                metadata: &mut metadata,
+                matches: &mut matches,
+            },
+            &mut scratch,
+            &mut work,
+        )
+        .unwrap();
+        mode.set(Mode::Fail);
+        assert_eq!(job.step(1, 4, &mut work), Err(Error::Io));
+        mode.set(Mode::Normal);
+        assert_eq!(job.step(1, 4, &mut work), Err(Error::Argument));
+        assert!(matches!(job.finish(), Err(Error::Argument)));
+    }
 }

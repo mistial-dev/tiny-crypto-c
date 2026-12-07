@@ -1024,7 +1024,7 @@ switches = ["TC_ENABLE_X509_CRL_PREPARE_MEMORY", "TC_ENABLE_DER", "TC_ENABLE_TLV
 
 [capabilities.x509-crl-verify-prepared]
 cargo = false
-switches = ["TC_ENABLE_X509_CRL_VERIFY_PREPARED", "TC_ENABLE_X509_CRL_PREPARE_MEMORY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+switches = ["TC_ENABLE_X509_CRL_VERIFY_PREPARED", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
 [capabilities.x509-crl-prepare-sha1]
 cargo = false
@@ -1045,6 +1045,26 @@ switches = ["TC_ENABLE_X509_CRL_PREPARE_MEMORY", "TC_ENABLE_DER", "TC_ENABLE_TLV
 [capabilities.x509-crl-prepare-sha512]
 cargo = false
 switches = ["TC_ENABLE_X509_CRL_PREPARE_MEMORY", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA512"]
+
+[capabilities.x509-crl-prepare-source-sha1]
+cargo = false
+switches = ["TC_ENABLE_X509_CRL_PREPARE_SOURCE", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA1"]
+
+[capabilities.x509-crl-prepare-source-sha224]
+cargo = false
+switches = ["TC_ENABLE_X509_CRL_PREPARE_SOURCE", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA224"]
+
+[capabilities.x509-crl-prepare-source-sha256]
+cargo = false
+switches = ["TC_ENABLE_X509_CRL_PREPARE_SOURCE", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA256"]
+
+[capabilities.x509-crl-prepare-source-sha384]
+cargo = false
+switches = ["TC_ENABLE_X509_CRL_PREPARE_SOURCE", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA384"]
+
+[capabilities.x509-crl-prepare-source-sha512]
+cargo = false
+switches = ["TC_ENABLE_X509_CRL_PREPARE_SOURCE", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA512"]
 
 [capabilities.x509-crl-read]
 cargo = false

@@ -277,8 +277,9 @@ def expected_symbols(family, selector):
     if family == "x509_trust":
         return expected_symbols("x509_crl_resolve", "x509-crl-resolve")
     if family == "x509_crl_prepare":
+        operations = ("begin", "step", "finish") if "-source-" in selector else ("memory",)
         symbols = COMMON | {f"TC_X509_crl_prepare_{name}"
-                            for name in ("alignment", "clear", "memory", "size")}
+                            for name in ("alignment", "clear", "size", *operations)}
         if selector == "x509-crl-verify-prepared":
             symbols.add("TC_X509_crl_verify_prepared")
         return symbols
@@ -657,6 +658,15 @@ def main():
                 block = "inverse" if selector.endswith("decrypt") else "cipher"
                 rounds = {name for name in symbols if name in {"tc_aes_cipher_rounds", "tc_aes_inverse_rounds"}}
                 assert_symbols(selector, rounds, {f"tc_aes_{block}_rounds"})
+        if args.family in {None, "x509_crl_prepare"}:
+            profile.write_text(
+                'schema = 1\nselect = ["x509-crl-prepare-source-sha256", "x509-crl-prepare-source-sha384", '
+                '"x509-crl-prepare-sha256", "x509-crl-prepare-sha512", "x509-crl-verify-prepared"]\n'
+            )
+            subprocess.run(
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "x509_crl_prepare"],
+                cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
+            )
         if args.family in {None, "x509_crl_index"}:
             profile.write_text(
                 'schema = 1\nselect = ["x509-crl-index", "x509-crl-prepare-sha256"]\n'

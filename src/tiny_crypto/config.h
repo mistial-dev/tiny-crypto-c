@@ -926,7 +926,17 @@
 #if TC_ENABLE_X509_CRL_PREPARE_MEMORY && (!TC_ENABLE_DER || !TC_ENABLE_TLV)
 #error "Memory-backed CRL preparation requires DER and TLV"
 #endif
-#define TC_X509_NEEDS_CRL_PREPARE (TC_ENABLE_X509_CRL_PREPARE_MEMORY || TC_ENABLE_X509_REVOCATION)
+#ifndef TC_ENABLE_X509_CRL_PREPARE_SOURCE
+#define TC_ENABLE_X509_CRL_PREPARE_SOURCE TC_ENABLE_X509_REVOCATION
+#endif
+#if TC_ENABLE_X509_CRL_PREPARE_SOURCE != 0 && TC_ENABLE_X509_CRL_PREPARE_SOURCE != 1
+#error "TC_ENABLE_X509_CRL_PREPARE_SOURCE must be 0 or 1"
+#endif
+#if TC_ENABLE_X509_CRL_PREPARE_SOURCE && (!TC_ENABLE_DER || !TC_ENABLE_TLV)
+#error "Source CRL preparation requires DER and TLV"
+#endif
+#define TC_X509_NEEDS_CRL_PREPARE                                                                  \
+  (TC_ENABLE_X509_CRL_PREPARE_MEMORY || TC_ENABLE_X509_CRL_PREPARE_SOURCE)
 #define TC_X509_NEEDS_CRL_ENTRIES (TC_X509_NEEDS_CRL_PREPARE || TC_X509_NEEDS_CRL_RESOLVE)
 #ifndef TC_ENABLE_X509_CRL_VERIFY_PREPARED
 #define TC_ENABLE_X509_CRL_VERIFY_PREPARED TC_PROFILE_VALUE(0, 0, 0, 0)
@@ -941,17 +951,27 @@
 #ifndef TC_X509_CRL_PREPARE_HASH_ALGORITHMS
 #define TC_X509_CRL_PREPARE_HASH_ALGORITHMS TC_CRL_PREPARE_ALL_ENABLED
 #endif
-#if TC_X509_CRL_PREPARE_HASH_ALGORITHMS != 0 &&                                                    \
-    TC_X509_CRL_PREPARE_HASH_ALGORITHMS != TC_CRL_PREPARE_ALL_ENABLED
+#ifndef TC_X509_CRL_PREPARE_SOURCE_HASH_ALGORITHMS
+#define TC_X509_CRL_PREPARE_SOURCE_HASH_ALGORITHMS TC_CRL_PREPARE_ALL_ENABLED
+#endif
 #define TC_CRL_PREPARE_HASH_PROVIDERS                                                              \
   (TC_ENABLE_SHA1 | (TC_ENABLE_SHA224 << 1) | (TC_ENABLE_SHA256 << 2) | (TC_ENABLE_SHA384 << 3) |  \
    (TC_ENABLE_SHA512 << 4))
-#if !TC_ENABLE_X509_CRL_PREPARE_MEMORY ||                                                          \
-    (TC_X509_CRL_PREPARE_HASH_ALGORITHMS & ~TC_CRL_PREPARE_HASH_PROVIDERS)
-#error "CRL preparation requires the memory-preparation operation and its selected hash providers"
+#if TC_X509_CRL_PREPARE_HASH_ALGORITHMS != 0 &&                                                    \
+    TC_X509_CRL_PREPARE_HASH_ALGORITHMS != TC_CRL_PREPARE_ALL_ENABLED &&                           \
+    (!TC_ENABLE_X509_CRL_PREPARE_MEMORY ||                                                         \
+     (TC_X509_CRL_PREPARE_HASH_ALGORITHMS & TC_CRL_PREPARE_HASH_PROVIDERS) !=                      \
+         TC_X509_CRL_PREPARE_HASH_ALGORITHMS)
+#error "Memory CRL preparation requires its selected hash providers"
+#endif
+#if TC_X509_CRL_PREPARE_SOURCE_HASH_ALGORITHMS != 0 &&                                             \
+    TC_X509_CRL_PREPARE_SOURCE_HASH_ALGORITHMS != TC_CRL_PREPARE_ALL_ENABLED &&                    \
+    (!TC_ENABLE_X509_CRL_PREPARE_SOURCE ||                                                         \
+     (TC_X509_CRL_PREPARE_SOURCE_HASH_ALGORITHMS & TC_CRL_PREPARE_HASH_PROVIDERS) !=               \
+         TC_X509_CRL_PREPARE_SOURCE_HASH_ALGORITHMS)
+#error "Source CRL preparation requires its selected hash providers"
 #endif
 #undef TC_CRL_PREPARE_HASH_PROVIDERS
-#endif
 #ifndef TC_ENABLE_X509_CRL_READ
 #define TC_ENABLE_X509_CRL_READ TC_ENABLE_X509_REVOCATION
 #endif

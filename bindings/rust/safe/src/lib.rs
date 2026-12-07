@@ -36,6 +36,7 @@ pub use tiny_crypto_c_sys::BUILD_REPORT;
 pub enum Error {
     Argument,
     Entropy,
+    Io,
     Invalid,
     Limit,
     Unsupported,
@@ -48,6 +49,7 @@ impl core::fmt::Display for Error {
         formatter.write_str(match self {
             Self::Argument => "invalid argument",
             Self::Entropy => "entropy source failed",
+            Self::Io => "source read failed",
             Self::Invalid => "authentication or validation failed",
             Self::Limit => "operation limit exceeded",
             Self::Unsupported => "operation or parameter is unsupported",
@@ -227,6 +229,7 @@ fn status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
         tiny_crypto_c_sys::TC_result_TC_RESULT_LIMIT => Err(Error::Limit),
         tiny_crypto_c_sys::TC_result_TC_RESULT_ARGUMENT => Err(Error::Argument),
         tiny_crypto_c_sys::TC_result_TC_RESULT_ENTROPY => Err(Error::Entropy),
+        tiny_crypto_c_sys::TC_result_TC_RESULT_IO => Err(Error::Io),
         _ => Err(Error::NativeFailure),
     }
 }

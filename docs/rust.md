@@ -895,6 +895,17 @@ entry and issuer buffers, parsing workspace, and Name scratch in
 serial bytes, and the retained storage alive while using the record. Reuse
 the input buffer and scan scratch once preparation returns.
 
+Select `x509-crl-prepare-source-sha256` to scan from flash or a file with a
+small read window. Implement `x509::crl_preparation::source::Source` for a
+fixed view of the data. `Preparation::begin` reads the CRL metadata.
+Call `step` with entry and byte bounds until it reports `Progress::Complete`,
+then call `finish`. Refill the work budget after `Progress::NeedsWork`.
+A short read, storage failure or exhausted limit during the scan ends the job.
+
+The source and scan scratch are reusable after `finish`. The same prepared
+record type works with signature verification, indexing, and revocation.
+Memory and source operations select their accepted hash algorithms separately.
+
 Add `x509-crl-verify-prepared` alongside the preparation hash selectors.
 Call `PreparedCrl::verify_signature` with the signer's `PublicKey`, a
 `SignatureBudget`, and a callback that verifies the prehashed signature.

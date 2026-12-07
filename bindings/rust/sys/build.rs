@@ -436,9 +436,15 @@ fn main() {
         .filter_map(|id| id.strip_prefix("x509-crl-prepare-"))
         .filter(|name| name.starts_with("sha"))
         .collect();
+    let crl_source_hashes: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("x509-crl-prepare-source-"))
+        .collect();
     assert!(
-        !selected.contains("x509-crl-verify-prepared") || !crl_prepare_hashes.is_empty(),
-        "x509-crl-verify-prepared requires at least one x509-crl-prepare-sha* selector"
+        !selected.contains("x509-crl-verify-prepared")
+            || !crl_prepare_hashes.is_empty()
+            || !crl_source_hashes.is_empty(),
+        "x509-crl-verify-prepared requires a memory or source CRL preparation hash selector"
     );
     assert!(
         !selected.contains("x509-crl-resolve")
@@ -904,6 +910,10 @@ fn main() {
             &crl_prepare_hashes,
         ),
         (
+            "TINY_CRYPTO_X509_CRL_PREPARE_SOURCE_HASH_ALGORITHMS",
+            &crl_source_hashes,
+        ),
+        (
             "TINY_CRYPTO_X509_OCSP_REQUEST_HASH_ALGORITHMS",
             &ocsp_request_hashes,
         ),
@@ -1107,7 +1117,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_PIV_CMS_(read|identifiers_match)")
         .allowlist_var("TC_CMS_SIGNED_DIGEST_BYTES")
         .allowlist_function("TC_X509_crl_(read|extensions_read|verify_prepared|index_init)")
-        .allowlist_function("TC_X509_crl_prepare_(memory|clear|size|alignment)")
+        .allowlist_function("TC_X509_crl_prepare_(memory|begin|step|finish|clear|size|alignment)")
         .allowlist_type("TC_X509_crl_storage")
         .opaque_type("TC_X509_crl_storage")
         .allowlist_var("TC_X509_CRL_EXT_.*")
@@ -1487,6 +1497,7 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
             | "TC_X509_crl_storage"
             | "TC_X509_crl_record"
             | "TC_X509_crl_index"
+            | "TC_source"
             | "TC_X509_crl_prepare_options"
             | "TC_X509_crl_prepare_workspace"
             | "TC_X509_store_array"

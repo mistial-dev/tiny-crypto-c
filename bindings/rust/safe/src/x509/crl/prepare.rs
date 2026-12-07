@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! Prepare one in-memory CRL for a fixed batch of certificate issuer and serial pairs.
+//! Prepare a CRL for a fixed batch of certificate issuer and serial pairs.
 //!
 //! A prepared record contains a digest, signature and scan results. Authenticate
 //! the signature and apply issuer trust, freshness and scope before using it.
@@ -14,6 +14,10 @@ use core::{
     slice,
 };
 use tiny_crypto_c_sys as sys;
+
+#[cfg(tc_x509_crl_prepare_source)]
+#[path = "prepare/source.rs"]
+pub mod source;
 
 /// One certificate serial number and complete issuer Name.
 #[repr(transparent)]
@@ -237,71 +241,56 @@ impl PreparedCrl<'_> {
     }
 }
 
-/// Read and scan a complete DER CRL with one work budget.
-///
-/// The input and temporary scratch can be reused when the call returns.
-/// Keep the target descriptors, their bytes and retained storage alive
-/// until dropping the prepared result.
-pub fn prepare<'a, const DEPTH: usize, const OIDS: usize>(
-    encoded: &[u8],
-    targets: &'a [Target<'a>],
-    limits: PrepareLimits,
+impl Storage<'_> {
+    fn workspace<const DEPTH: usize, const OIDS: usize>(
+        &mut self,
+        scratch: &mut Scratch<'_, DEPTH, OIDS>,
+    ) -> sys::TC_X509_crl_prepare_workspace {
+        sys::TC_X509_crl_prepare_workspace {
+            state: sys::TC_buffer {
+                data: self.state.as_mut_ptr().cast(),
+                capacity: core::mem::size_of_val(self.state),
+            },
+            window: buffer(scratch.window),
+            metadata: buffer(self.metadata),
+            entry: buffer(scratch.entry),
+            issuer: buffer(scratch.issuer),
+            parsing: scratch.parsing.native(),
+            names: scratch.names.native(),
+            matches: self.matches.as_mut_ptr().cast(),
+            match_capacity: self.matches.len(),
+        }
+    }
+}
+
+impl PrepareLimits {
+    fn native(self) -> sys::TC_X509_crl_prepare_options {
+        sys::TC_X509_crl_prepare_options {
+            parsing: self.parsing.into(),
+            max_input: self.max_input,
+            max_read_bytes: self.max_read_bytes,
+            max_reads: self.max_reads,
+            max_entries: self.max_entries,
+        }
+    }
+}
+
+fn prepared<'a>(
+    held: HeldState<'a>,
     storage: Storage<'a>,
-    scratch: &mut Scratch<'_, DEPTH, OIDS>,
-    work: &mut usize,
+    targets: &'a [Target<'a>],
+    record: sys::TC_X509_crl_record,
 ) -> Result<PreparedCrl<'a>, Error> {
-    let state = storage.state.as_mut_ptr();
-    let matches = storage.matches.as_mut_ptr().cast();
-    let capacity = core::mem::size_of_val(storage.state);
-    let workspace = sys::TC_X509_crl_prepare_workspace {
-        state: sys::TC_buffer {
-            data: state.cast(),
-            capacity,
-        },
-        window: buffer(scratch.window),
-        metadata: buffer(storage.metadata),
-        entry: buffer(scratch.entry),
-        issuer: buffer(scratch.issuer),
-        parsing: scratch.parsing.native(),
-        names: scratch.names.native(),
-        matches,
-        match_capacity: storage.matches.len(),
-    };
-    let options = sys::TC_X509_crl_prepare_options {
-        parsing: limits.parsing.into(),
-        max_input: limits.max_input,
-        max_read_bytes: limits.max_read_bytes,
-        max_reads: limits.max_reads,
-        max_entries: limits.max_entries,
-    };
-    let mut record = MaybeUninit::uninit();
-    // All writable buffers are disjoint. No input or scratch pointer is used
-    // after the synchronous C preparation returns.
-    status(unsafe {
-        sys::TC_X509_crl_prepare_memory(
-            span(encoded),
-            targets.as_ptr().cast(),
-            targets.len(),
-            &options,
-            &workspace,
-            work,
-            record.as_mut_ptr(),
-        )
-    })?;
-    let held = HeldState {
-        job: state.cast(),
-        _storage: PhantomData,
-    };
-    let record = unsafe { record.assume_init() };
+    // A successful native prepare or finish initialized the record in held state.
     let evidence = unsafe { record.crl.prepared.as_ref() }.ok_or(Error::NativeFailure)?;
     let digest = copy_span(&evidence.digest);
     let digest_end = (digest.data as usize)
-        .checked_sub(state as usize)
+        .checked_sub(storage.state.as_ptr() as usize)
         .and_then(|offset| offset.checked_add(digest.length))
         .ok_or(Error::NativeFailure)?;
     if digest.length == 0
-        || digest_end > capacity
-        || evidence.matches != matches
+        || digest_end > core::mem::size_of_val(storage.state)
+        || evidence.matches.cast() != storage.matches.as_ptr()
         || evidence.count != targets.len()
         || evidence.count > storage.matches.len()
     {
@@ -317,4 +306,41 @@ pub fn prepare<'a, const DEPTH: usize, const OIDS: usize>(
         digest_algorithm,
         digest,
     })
+}
+
+/// Read and scan a complete DER CRL with one work budget.
+///
+/// The input and temporary scratch can be reused when the call returns.
+/// Keep the target descriptors, their bytes and retained storage alive
+/// until dropping the prepared result.
+#[cfg(tc_x509_crl_prepare_memory)]
+pub fn prepare<'a, const DEPTH: usize, const OIDS: usize>(
+    encoded: &[u8],
+    targets: &'a [Target<'a>],
+    limits: PrepareLimits,
+    mut storage: Storage<'a>,
+    scratch: &mut Scratch<'_, DEPTH, OIDS>,
+    work: &mut usize,
+) -> Result<PreparedCrl<'a>, Error> {
+    let workspace = storage.workspace(scratch);
+    let mut record = MaybeUninit::uninit();
+    // All writable buffers are disjoint. No input or scratch pointer is used
+    // after the synchronous C preparation returns.
+    status(unsafe {
+        sys::TC_X509_crl_prepare_memory(
+            span(encoded),
+            targets.as_ptr().cast(),
+            targets.len(),
+            &limits.native(),
+            &workspace,
+            work,
+            record.as_mut_ptr(),
+        )
+    })?;
+    let held = HeldState {
+        job: workspace.state.data.cast(),
+        _storage: PhantomData,
+    };
+    // Native memory preparation initializes the record on success.
+    prepared(held, storage, targets, unsafe { record.assume_init() })
 }

@@ -42,7 +42,7 @@ size_t TC_X509_crl_prepare_alignment(void);
 void TC_X509_crl_prepare_clear(TC_X509_crl_job* job);
 #endif
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_ENABLE_X509_CRL_PREPARE_SOURCE
 /* Start a CRL job over a byte source for the supplied issuer and serial
  * targets (RFC 5280 section 5). begin reads the CRL layout, its metadata and
  * extensions, then prepares the entry scan and the TBSCertList hash.

@@ -243,7 +243,7 @@ void TC_X509_crl_prepare_clear(TC_X509_crl_job* job)
     TC_secure_zero(job, sizeof *job);
 }
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_ENABLE_X509_CRL_PREPARE_SOURCE
 TC_TLV_result TC_X509_crl_prepare_begin(const TC_source* source, const TC_X509_crl_target* targets,
                                         size_t count, const TC_X509_crl_prepare_options* options,
                                         const TC_X509_crl_prepare_workspace* workspace,
@@ -254,8 +254,8 @@ TC_TLV_result TC_X509_crl_prepare_begin(const TC_source* source, const TC_X509_c
                       (TC_buffer){(uint8_t*)out, sizeof *out}, (TC_bytes){NULL, 0});
   if (result != TC_TLV_OK)
     return result;
-  result =
-      prepare_begin(source, targets, count, options, workspace, work, TC_CRL_PREPARE_ALL_ENABLED);
+  result = prepare_begin(source, targets, count, options, workspace, work,
+                         TC_X509_CRL_PREPARE_SOURCE_HASH_ALGORITHMS);
   if (result == TC_TLV_OK)
     *out = (TC_X509_crl_job*)workspace->state.data;
   return result;

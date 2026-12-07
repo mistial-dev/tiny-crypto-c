@@ -215,12 +215,24 @@ fn main() {
     if piv_cvc_verify {
         println!("cargo:rustc-cfg=tc_piv_cvc_verify");
     }
-    let crl_prepare = capabilities
+    let crl_prepare_memory = capabilities
         .clone()
-        .any(|name| name.starts_with("x509-crl-prepare-"));
-    println!("cargo:rustc-check-cfg=cfg(tc_x509_crl_prepare)");
-    if crl_prepare {
-        println!("cargo:rustc-cfg=tc_x509_crl_prepare");
+        .any(|name| name == "x509-crl-prepare-memory" || name.starts_with("x509-crl-prepare-sha"));
+    let crl_prepare_source = capabilities
+        .clone()
+        .any(|name| name.starts_with("x509-crl-prepare-source-"));
+    for (condition, active) in [
+        (
+            "tc_x509_crl_prepare",
+            crl_prepare_memory || crl_prepare_source,
+        ),
+        ("tc_x509_crl_prepare_memory", crl_prepare_memory),
+        ("tc_x509_crl_prepare_source", crl_prepare_source),
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+        if active {
+            println!("cargo:rustc-cfg={condition}");
+        }
     }
     let eac_cvc_parser = ["eac-cvc-read", "eac-cvc-public-key", "eac-cvc-extensions"]
         .into_iter()
