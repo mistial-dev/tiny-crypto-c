@@ -63,14 +63,6 @@ struct tc_kdf_prf {
   } mac;
 };
 
-#if TC_KBKDF_HAVE_HMAC
-static inline struct tc_kdf_prf tc_kdf_hmac_prf(const tc_hash_algorithm_info* hash, uint8_t out_len)
-{
-  const struct tc_kdf_prf prf = {.kind = TC_KDF_PRF_HMAC, .out_len = out_len, .mac.hash = hash};
-  return prf;
-}
-#endif
-
 #if TC_KDF_HAVE_CMAC
 static inline struct tc_kdf_prf tc_kdf_cmac_prf(const struct tc_kdf_cmac* cmac, uint8_t out_len,
                                                 uint8_t widths)
@@ -447,8 +439,12 @@ fail:
                          &state);                                                                  \
   }
 
+/* Initialize the known HMAC descriptor in the wrapper's own storage. */
 #define TC_KDF_DEFINE_HMAC(MODE, HASH, NAME)                                                       \
-  TC_KDF_DEFINE_##MODE(HMAC_##HASH, tc_kdf_hmac_prf(&tc_##NAME##_info, TC_##HASH##_DIGESTLEN),     \
+  TC_KDF_DEFINE_##MODE(HMAC_##HASH,                                                                \
+                       ((struct tc_kdf_prf){.kind = TC_KDF_PRF_HMAC,                               \
+                                            .out_len = TC_##HASH##_DIGESTLEN,                      \
+                                            .mac.hash = &tc_##NAME##_info}),                       \
                        struct TC_HMAC_##HASH##_ctx,                                                \
                        2 * sizeof(((struct TC_HMAC_##HASH##_ctx*)0)->outer_state),                 \
                        TC_##HASH##_DIGESTLEN)
