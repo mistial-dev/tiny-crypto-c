@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* KMAC256 with a caller-chosen output length and customization string.
  * Standards: SP 800-185 section 4.
- * Configuration: TC_ENABLE_KMAC256, TC_KMAC256_GENERATE, TC_KMAC256_VERIFY.
+ * Configuration: TC_ENABLE_KMAC256, TC_KMAC256_GENERATE_ONESHOT,
+ * TC_KMAC256_GENERATE_STREAM, TC_KMAC256_VERIFY.
  * Limitations: fixed-output KMAC256 only.
  * Work: every function charges no work budget. Default output and verify
  * calls require at least TC_MIN_TAG_LEN bytes. Explicit _short_tag calls
@@ -29,7 +30,7 @@ struct TC_KMAC256_ctx {
 extern "C" {
 #endif
 
-#if TC_KMAC256_CAN_GENERATE
+#if TC_KMAC256_CAN_GENERATE_STREAM
 /* Inputs are borrowed TC_bytes spans. A span may have NULL data only when it
  * is empty. Key and customization lengths are in bytes, at most UINT64_MAX / 8
  * so their bit lengths fit the encodings of SP 800-185 section 2.3.1. Either
@@ -58,6 +59,8 @@ TC_status TC_KMAC256_final(struct TC_KMAC256_ctx* ctx, TC_buffer out);
 TC_status TC_KMAC256_final_short_tag(struct TC_KMAC256_ctx* ctx, TC_buffer out);
 /* Wipe the context, including its key-dependent state. NULL is accepted. */
 void TC_KMAC256_ctx_clear(struct TC_KMAC256_ctx* ctx);
+#endif
+#if TC_KMAC256_CAN_GENERATE_ONESHOT
 /* One-shot KMAC256(key, data, out.capacity * 8, custom). Returns TC_OK, or
  * TC_ERROR for an invalid span, a NULL out.data, an empty output or an
  * oversized length, and leaves out unchanged. Output may overlap inputs

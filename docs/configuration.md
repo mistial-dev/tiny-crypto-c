@@ -176,7 +176,8 @@ To select streaming generation for HMAC-SHA-256, enable `TINY_CRYPTO_ENABLE_HMAC
 and `TINY_CRYPTO_ENABLE_SHA256`. Set `TINY_CRYPTO_HMAC_SHA256_GENERATE=OFF`
 and `TINY_CRYPTO_HMAC_SHA256_GENERATE_STREAM=ON`. Select verification with
 `TINY_CRYPTO_HMAC_SHA256_VERIFY`. Key derivation and HMAC_DRBG can use the
-HMAC core with the public operations disabled.
+HMAC core with the public operations disabled. KMAC256's generation forms follow
+`TINY_CRYPTO_KMAC256_GENERATE` in AUTO.
 
 | Option                                     | Default                 | micro                   | mini                    | desktop                 | Purpose                  |
 | ------------------------------------------ | ----------------------- | ----------------------- | ----------------------- | ----------------------- | ------------------------ |
@@ -190,6 +191,8 @@ HMAC core with the public operations disabled.
 | `TINY_CRYPTO_HMAC_SHA384_GENERATE_STREAM`  | HMAC-SHA-384 generation | HMAC-SHA-384 generation | HMAC-SHA-384 generation | HMAC-SHA-384 generation | Streaming tag generation |
 | `TINY_CRYPTO_HMAC_SHA512_GENERATE_ONESHOT` | HMAC-SHA-512 generation | HMAC-SHA-512 generation | HMAC-SHA-512 generation | HMAC-SHA-512 generation | One-shot tag generation  |
 | `TINY_CRYPTO_HMAC_SHA512_GENERATE_STREAM`  | HMAC-SHA-512 generation | HMAC-SHA-512 generation | HMAC-SHA-512 generation | HMAC-SHA-512 generation | Streaming tag generation |
+| `TINY_CRYPTO_KMAC256_GENERATE_ONESHOT`     | KMAC256 generation      | KMAC256 generation      | KMAC256 generation      | KMAC256 generation      | One-shot tag generation  |
+| `TINY_CRYPTO_KMAC256_GENERATE_STREAM`      | KMAC256 generation      | KMAC256 generation      | KMAC256 generation      | KMAC256 generation      | Streaming tag generation |
 
 KBKDF needs at least one HMAC digest and mode, `TINY_CRYPTO_AES_CMAC_KDF_PROVIDER`, or
 `TINY_CRYPTO_DES_CMAC_KDF_PROVIDER`. Each HMAC mode follows its digest setting by default.

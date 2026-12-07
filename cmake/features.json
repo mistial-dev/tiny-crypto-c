@@ -303,6 +303,8 @@
     {"macro": "TC_HMAC_SHA512_VERIFY", "parent": "TC_ENABLE_HMAC", "description": "Expose HMAC-SHA512 verify operations"},
     {"macro": "TC_ENABLE_KMAC256", "description": "Build fixed-output KMAC256", "sources": ["src/kmac.c"]},
     {"macro": "TC_KMAC256_GENERATE", "parent": "TC_ENABLE_KMAC256", "description": "Expose KMAC256 generation"},
+    {"macro": "TC_KMAC256_GENERATE_ONESHOT", "parent": "TC_ENABLE_KMAC256", "description": "Expose KMAC256 one-shot tag generation"},
+    {"macro": "TC_KMAC256_GENERATE_STREAM", "parent": "TC_ENABLE_KMAC256", "description": "Expose KMAC256 streaming tag generation"},
     {"macro": "TC_KMAC256_VERIFY", "parent": "TC_ENABLE_KMAC256", "description": "Expose KMAC256 verification"},
     {"macro": "TC_KMAC_KECCAK_MODE", "parent": "TC_ENABLE_KMAC256", "description": "Keccak round schedule storage",
      "values": [{"name": "compact", "value": 1}, {"name": "table", "value": 2}], "default": "compact"},

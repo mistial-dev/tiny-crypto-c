@@ -2311,10 +2311,20 @@ hmac_vector!(
     "45ae2b809de59d651ce2a9cd5e22477041044b5934b2e506ec3677b5b74bd2dfa290052fe5419996ac97b4ff3600a327add04ed84f4b536756b0379f4f9d6fab",
 );
 
-#[cfg(any(tc_capability = "kmac256-generate", tc_capability = "kmac256-verify"))]
+#[cfg(any(
+    tc_capability = "kmac256-generate-oneshot",
+    tc_capability = "kmac256-generate-stream",
+    tc_capability = "kmac256-verify"
+))]
 #[test]
 fn kmac256_fixed_output() {
-    use tiny_crypto_rust::{mac::kmac256, Error};
+    use tiny_crypto_rust::mac::kmac256;
+
+    #[cfg(any(
+        tc_capability = "kmac256-generate-oneshot",
+        tc_capability = "kmac256-verify"
+    ))]
+    use tiny_crypto_rust::Error;
 
     // The 65-byte answer is openssl-65-custom from acvp_kmac256_aft.tsv.
     // The 4-byte and 145-byte answers use the same inputs with OpenSSL
@@ -2326,7 +2336,7 @@ fn kmac256_fixed_output() {
     let tag = hex::<65>("dd5274e443d76b2a72e7d293ee731abc2587f1c36ef6c33a3064d4b5d92aa0e401e8689b5e8676aca056268a116ed6c13497fff254215eb13881cb3613753675c7");
     let multi_block_tag = hex::<145>("5983740f907ac4c14f9402f0cf8515bcfbe3783fc25423cd8431fcf58c3a2dac855cb833304d75f1f7363ec3615a815b65bdcbaf22083782c07b114cee05bce0a020997e5aa02835103fb9fd08626ed125b15747a8cc714be1fa71ad5f81cc1814fcf7a34e690b6584fa2519b2b618cc2165657bb3e95c35364277abe4164d9bfa70f7309676fb4f250e3fb12330faf35c");
 
-    #[cfg(tc_capability = "kmac256-generate")]
+    #[cfg(tc_capability = "kmac256-generate-oneshot")]
     {
         let mut out = [0xa5; 66];
         kmac256::authenticate_into(&key, &message, &customization, &mut out[..65]).unwrap();
@@ -2343,13 +2353,27 @@ fn kmac256_fixed_output() {
         );
         assert_eq!(generated_short, short);
 
+        let mut generated_long = [0; 145];
+        kmac256::authenticate_into(&key, &message, &customization, &mut generated_long).unwrap();
+        assert_eq!(generated_long, multi_block_tag);
+    }
+
+    #[cfg(tc_capability = "kmac256-generate-stream")]
+    {
         let mut stream = kmac256::Authenticator::new(&key, &customization).unwrap();
         stream.update(&message[..136]).unwrap();
         stream.update(&[]).unwrap();
         stream.update(&message[136..]).unwrap();
-        let mut generated_long = [0; 145];
-        stream.finalize_into(&mut generated_long).unwrap();
-        assert_eq!(generated_long, multi_block_tag);
+        let mut out = [0xa5; 66];
+        stream.finalize_into(&mut out[..65]).unwrap();
+        assert_eq!(&out[..65], &tag);
+        assert_eq!(out[65], 0xa5);
+
+        let mut stream = kmac256::Authenticator::new(&key, &customization).unwrap();
+        stream.update(&message).unwrap();
+        let mut out = [0; 145];
+        stream.finalize_into(&mut out).unwrap();
+        assert_eq!(out, multi_block_tag);
 
         let mut stream = kmac256::Authenticator::new(&key, &customization).unwrap();
         stream.update(&message).unwrap();

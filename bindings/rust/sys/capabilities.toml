@@ -1725,7 +1725,15 @@ switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_HMAC_SHA512_GENERATE_STREA
 switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_HMAC_SHA512_VERIFY"]
 
 [capabilities.kmac256-generate]
-switches = ["TC_ENABLE_KMAC256", "TC_KMAC256_GENERATE"]
+includes = ["kmac256-generate-oneshot", "kmac256-generate-stream"]
+
+[capabilities.kmac256-generate-oneshot]
+cargo = false
+switches = ["TC_ENABLE_KMAC256", "TC_KMAC256_GENERATE_ONESHOT"]
+
+[capabilities.kmac256-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_KMAC256", "TC_KMAC256_GENERATE_STREAM"]
 
 [capabilities.kmac256-verify]
 switches = ["TC_ENABLE_KMAC256", "TC_KMAC256_VERIFY"]

@@ -197,7 +197,8 @@ fn optional_borrowed_span(
     tc_rsa_encode_pss,
     tc_sskdf,
     tc_an10922,
-    tc_capability = "kmac256-generate",
+    tc_capability = "kmac256-generate-oneshot",
+    tc_capability = "kmac256-generate-stream",
     tc_aes_binding_key
 ))]
 fn buffer(output: &mut [u8]) -> tiny_crypto_c_sys::TC_buffer {
@@ -428,7 +429,8 @@ pub mod keywrap;
     tc_iso9797_generate,
     tc_iso9797_verify,
     tc_hmac,
-    tc_capability = "kmac256-generate",
+    tc_capability = "kmac256-generate-oneshot",
+    tc_capability = "kmac256-generate-stream",
     tc_capability = "kmac256-verify"
 ))]
 pub mod mac;

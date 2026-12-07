@@ -206,7 +206,15 @@ static TC_status tc_kmac_init(struct TC_KMAC256_ctx* ctx, TC_bytes key, TC_bytes
 }
 
 #if TC_KMAC256_CAN_GENERATE
-TC_status TC_KMAC256_init(struct TC_KMAC256_ctx* ctx, TC_bytes key, TC_bytes custom)
+/* One-shot generation reuses these routines. Give them file scope when
+ * streaming is disabled. */
+#if TC_KMAC256_CAN_GENERATE_STREAM
+#define TC_KMAC_STREAM_SCOPE
+#else
+#define TC_KMAC_STREAM_SCOPE static
+#endif
+TC_KMAC_STREAM_SCOPE TC_status TC_KMAC256_init(struct TC_KMAC256_ctx* ctx, TC_bytes key,
+                                               TC_bytes custom)
 {
   return tc_kmac_init(ctx, key, custom);
 }
@@ -243,7 +251,7 @@ static void tc_kmac_squeeze(struct TC_KMAC256_ctx* ctx, uint8_t* out, size_t len
 }
 
 #if TC_KMAC256_CAN_GENERATE
-TC_status TC_KMAC256_update(struct TC_KMAC256_ctx* ctx, TC_bytes data)
+TC_KMAC_STREAM_SCOPE TC_status TC_KMAC256_update(struct TC_KMAC256_ctx* ctx, TC_bytes data)
 {
   if (!ctx || !tc_kmac_live(ctx) || !tc_internal_span_valid(data.data, data.length) ||
       !tc_internal_ranges_disjoint(ctx, sizeof(*ctx), data.data, data.length))
@@ -268,6 +276,7 @@ static TC_status tc_kmac_final(struct TC_KMAC256_ctx* ctx, TC_buffer out, int sh
   return TC_OK;
 }
 
+#if TC_KMAC256_CAN_GENERATE_STREAM
 TC_status TC_KMAC256_final(struct TC_KMAC256_ctx* ctx, TC_buffer out)
 {
   return tc_kmac_final(ctx, out, 0);
@@ -278,11 +287,15 @@ TC_status TC_KMAC256_final_short_tag(struct TC_KMAC256_ctx* ctx, TC_buffer out)
   return tc_kmac_final(ctx, out, 1);
 }
 
-void TC_KMAC256_ctx_clear(struct TC_KMAC256_ctx* ctx)
+#endif
+
+TC_KMAC_STREAM_SCOPE void TC_KMAC256_ctx_clear(struct TC_KMAC256_ctx* ctx)
 {
   tc_kmac_clear(ctx);
 }
+#undef TC_KMAC_STREAM_SCOPE
 
+#if TC_KMAC256_CAN_GENERATE_ONESHOT
 static TC_status tc_kmac_digest(TC_bytes key, TC_bytes data, TC_bytes custom, TC_buffer out,
                                 int short_tag)
 {
@@ -312,6 +325,7 @@ TC_status TC_KMAC256_digest_short_tag(TC_bytes key, TC_bytes data, TC_bytes cust
   return tc_kmac_digest(key, data, custom, out, 1);
 }
 #endif
+#endif /* TC_KMAC256_CAN_GENERATE */
 
 #if TC_KMAC256_CAN_VERIFY
 static TC_status tc_kmac_verify(TC_bytes key, TC_bytes data, TC_bytes custom, TC_bytes tag,

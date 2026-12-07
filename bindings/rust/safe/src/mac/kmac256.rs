@@ -5,7 +5,10 @@
 //! a new tag at that length. Use the length specified by the protocol.
 
 #![cfg_attr(
-    tc_capability = "kmac256-generate",
+    all(
+        tc_capability = "kmac256-generate-oneshot",
+        tc_capability = "kmac256-generate-stream"
+    ),
     doc = r#"
 Authenticate a message in chunks when `kmac256-generate` is enabled.
 
@@ -30,7 +33,8 @@ assert_eq!(tag, one_shot);
 #![cfg_attr(
     all(
         tc_capability = "kmac256-verify",
-        not(tc_capability = "kmac256-generate")
+        not(tc_capability = "kmac256-generate-oneshot"),
+        not(tc_capability = "kmac256-generate-stream")
     ),
     doc = r#"
 A verification-only consumer uses `verify` or `verify_short_tag`.
@@ -42,19 +46,47 @@ use tiny_crypto_rust::mac::kmac256::Authenticator;
 )]
 #![cfg_attr(
     all(
-        tc_capability = "kmac256-generate",
+        any(
+            tc_capability = "kmac256-generate-oneshot",
+            tc_capability = "kmac256-generate-stream"
+        ),
         not(tc_capability = "kmac256-verify")
     ),
     doc = r#"
-A generation-only consumer uses `authenticate_into` or `Authenticator`.
+Select verification separately to check received tags.
 
 ```compile_fail,E0432
 use tiny_crypto_rust::mac::kmac256::verify;
 ```
 "#
 )]
+#![cfg_attr(
+    all(
+        tc_capability = "kmac256-generate-oneshot",
+        not(tc_capability = "kmac256-generate-stream")
+    ),
+    doc = r#"
+```compile_fail,E0432
+use tiny_crypto_rust::mac::kmac256::Authenticator;
+```
+"#
+)]
+#![cfg_attr(
+    all(
+        tc_capability = "kmac256-generate-stream",
+        not(tc_capability = "kmac256-generate-oneshot")
+    ),
+    doc = r#"
+```compile_fail,E0432
+use tiny_crypto_rust::mac::kmac256::authenticate_into;
+```
+"#
+)]
 
-#[cfg(tc_capability = "kmac256-generate")]
+#[cfg(any(
+    tc_capability = "kmac256-generate-oneshot",
+    tc_capability = "kmac256-generate-stream"
+))]
 use crate::buffer;
 use crate::{span, status, Error};
 use tiny_crypto_c_sys as sys;
@@ -84,7 +116,7 @@ fn check_tag_length(length: usize, short: bool) -> Result<(), Error> {
     }
 }
 
-#[cfg(tc_capability = "kmac256-generate")]
+#[cfg(tc_capability = "kmac256-generate-oneshot")]
 /// Authenticate the whole message and fill the output slice with its tag.
 /// Pass an empty customization slice when the protocol omits customization.
 pub fn authenticate_into(
@@ -100,7 +132,7 @@ pub fn authenticate_into(
     })
 }
 
-#[cfg(tc_capability = "kmac256-generate")]
+#[cfg(tc_capability = "kmac256-generate-oneshot")]
 /// Compute a tag shorter than the regular minimum for a protocol that
 /// specifies short tags.
 pub fn authenticate_short_tag(
@@ -141,11 +173,11 @@ pub fn verify_short_tag(
     })
 }
 
-#[cfg(tc_capability = "kmac256-generate")]
+#[cfg(tc_capability = "kmac256-generate-stream")]
 /// Keyed state for incremental KMAC256. Dropping it clears the state.
 pub struct Authenticator(sys::TC_KMAC256_ctx);
 
-#[cfg(tc_capability = "kmac256-generate")]
+#[cfg(tc_capability = "kmac256-generate-stream")]
 impl Authenticator {
     /// Storage occupied by the streaming state.
     pub const BYTES: usize = core::mem::size_of::<Self>();
@@ -182,7 +214,7 @@ impl Authenticator {
     }
 }
 
-#[cfg(tc_capability = "kmac256-generate")]
+#[cfg(tc_capability = "kmac256-generate-stream")]
 impl Drop for Authenticator {
     fn drop(&mut self) {
         // The authenticator owns this writable context.

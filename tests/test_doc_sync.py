@@ -53,6 +53,7 @@ FOLLOWED_LABELS = {"TC_ENABLE_TRUST_ANCHOR_FORMAT": "format", "TC_ENABLE_EC": "E
                    "TC_ENABLE_CMS": "CMS", "TC_ENABLE_KEY_CHALLENGE": "challenge",
                    "TC_ENABLE_RSA": "RSA", "TC_ENABLE_APDU": "APDU", "TC_AES_ENABLE_DYNAMIC": "dynamic",
                    "TC_ENABLE_CRC": "CRC", "TC_ENABLE_KMAC256": "KMAC256",
+                   "TC_KMAC256_GENERATE": "KMAC256 generation",
                    "TC_ENABLE_KDF": "KBKDF", "TC_AES_ENABLE_CMAC": "AES-CMAC", "TC_DES_ENABLE_CMAC": "TDEA-CMAC",
                    "TC_DES_CMAC_KDF_PROVIDER": "TDEA-KBKDF",
                    **{f"TC_ENABLE_SHA{width}": f"SHA-{width}" for width in (1, 224, 256, 384, 512)},

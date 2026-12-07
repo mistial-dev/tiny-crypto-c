@@ -16,7 +16,11 @@ pub mod hmac;
 #[cfg(any(tc_iso9797_generate, tc_iso9797_verify))]
 pub mod iso9797;
 
-#[cfg(any(tc_capability = "kmac256-generate", tc_capability = "kmac256-verify"))]
+#[cfg(any(
+    tc_capability = "kmac256-generate-oneshot",
+    tc_capability = "kmac256-generate-stream",
+    tc_capability = "kmac256-verify"
+))]
 pub mod kmac256;
 
 #[cfg(any(

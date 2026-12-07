@@ -165,9 +165,12 @@ SHA-256 digest has its own selector. Use the short-tag methods only when
 the protocol specifies a tag below `MIN_TAG_BYTES` for that digest.
 
 KMAC256 authenticates the tag length along with the message and customization
-string. Pick the tag length by sizing the output slice, and pass the same
-customization to verification. Use the empty slice when a protocol omits
-customization. The regular methods accept tags of at least `MIN_TAG_BYTES`.
+string. The `kmac256-generate` Cargo feature enables both generation forms.
+Select `kmac256-generate-oneshot` or `kmac256-generate-stream` in the manifest
+to choose one. Enable `kmac256-verify` to check received tags. Pick the tag
+length by sizing the output slice, and pass the same customization to
+verification. Use an empty slice when the protocol omits customization.
+The regular methods accept tags of at least `MIN_TAG_BYTES`.
 
 Choose AES-CMAC operations by key width. In a selector manifest,
 `aes128-cmac-generate-oneshot` enables `authenticate` and its output-buffer

@@ -104,6 +104,36 @@ def check_hmac_generation_archives():
         assert not {"tc_hmac_core_digest", "tc_hmac_core_verify"} & symbols, selected
 
 
+def check_kmac_generation_archives():
+    registry = Path(__file__).resolve().parents[2] / "bindings/rust/sys/capabilities.toml"
+    capabilities = tomllib.loads(registry.read_text())["capabilities"]
+    operations = {
+        "oneshot": {"digest", "digest_short_tag"},
+        "stream": {"init", "update", "ctx_clear", "final", "final_short_tag"},
+    }
+    generate = "kmac256-generate"
+    leaves = {f"{generate}-{mode}" for mode in operations}
+    assert set(capabilities[generate].get("includes", [])) == leaves, generate
+
+    common = {"TC_ct_equal", "TC_secure_zero"}
+    with TemporaryDirectory(prefix="tc-kmac-archive-") as directory:
+        profile = Path(directory) / "profile.toml"
+        for mode, entries in operations.items():
+            selector = f"{generate}-{mode}"
+            profile.write_text(f'schema = 1\nselect = ["{selector}"]\nallow = ["{selector}"]\n')
+            symbols = tested_archive_symbols("", "known_answers", "kmac256_fixed_output", profile=profile)
+            assert_symbols(selector, public_symbols(symbols),
+                           {f"TC_KMAC256_{entry}" for entry in entries} | common)
+
+    for feature, entries in [
+        (generate, operations["oneshot"] | operations["stream"]),
+        ("kmac256-verify", {"verify", "verify_short_tag"}),
+    ]:
+        symbols = archive_symbols(feature)
+        assert_symbols(feature, public_symbols(symbols),
+                       {f"TC_KMAC256_{entry}" for entry in entries} | common)
+
+
 def check_rsa_keygen_archives():
     keygen_exports = {
         "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported", "TC_RSA_workspace_words",
@@ -411,16 +441,7 @@ def main():
                        operations | {"TC_ct_equal", "TC_secure_zero"})
         if "tc_aes_cipher_rounds" in symbols or "tc_des_decrypt_scheduled" in symbols:
             raise SystemExit(f"{features}: archive contains an unselected cipher")
-    for features, operations in [
-        ("kmac256-generate", {"init", "update", "ctx_clear", "digest", "digest_short_tag",
-                              "final", "final_short_tag"}),
-        ("kmac256-verify", {"verify", "verify_short_tag"}),
-    ]:
-        assert_symbols(
-            features, public_symbols(archive_symbols(features)),
-            {f"TC_KMAC256_{operation}" for operation in operations} |
-            {"TC_ct_equal", "TC_secure_zero"},
-        )
+    check_kmac_generation_archives()
     for features, exports, omitted in [
         ("hkdf-sha1-extract", {"TC_HKDF_SHA1_extract"}, "tc_hmac_core_resume_parts"),
         ("hkdf-sha384-expand", {"TC_HKDF_SHA384_expand"}, "tc_hmac_core_parts"),
