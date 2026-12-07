@@ -32,6 +32,7 @@ CODE_BLOCK = re.compile(r"```(?:c|cpp|c\+\+)\n(.*?)```", re.S)
 STRUCT_INIT = re.compile(r"(?:const\s+)?(TC_\w+)\s+(\w+)(\[\w*\])?\s*=\s*\{")
 LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 ANCHOR_LINK = re.compile(r"\]\(([^)#\s]*)#([^)\s]+)\)")
+REPOSITORY_URL = "https://github.com/mistial-dev/tiny-crypto-c/"
 HEADERS = sorted((ROOT / "src" / "tiny_crypto").glob("*.h")) + sorted(
     (ROOT / "src" / "tiny_crypto").glob("*.hpp"))
 # Prose wraps at this column. Link targets do not count, since they cannot be
@@ -174,6 +175,17 @@ def anchors(document):
     return names
 
 
+def repository_path(document, target):
+    """Resolve paths in the checkout, including absolute links in crate READMEs."""
+    for view in ("blob", "tree"):
+        prefix = f"{REPOSITORY_URL}{view}/master/"
+        if target.startswith(prefix):
+            return ROOT / target.removeprefix(prefix)
+    if re.match(r"[a-z]+:", target):
+        return None
+    return (document.parent / target).resolve() if target else document
+
+
 def prose_lines(document):
     """Yield (line number, text) for lines outside code blocks and tables."""
     in_code = False
@@ -301,13 +313,12 @@ class DocumentationTests(unittest.TestCase):
                     found = name in defined
                 self.assertTrue(found, document.name + " names missing " + name)
 
-    def test_relative_links_resolve(self):
+    def test_repository_links_resolve(self):
         for document in DOCUMENTS:
             for target in LINK.findall(document.read_text()):
-                if re.match(r"[a-z]+:", target):
-                    continue
-                path = (document.parent / target).resolve()
-                self.assertTrue(path.exists(), document.name + " links missing " + target)
+                path = repository_path(document, target)
+                if path is not None:
+                    self.assertTrue(path.exists(), document.name + " links missing " + target)
 
     def test_struct_initializers_match_headers(self):
         """Positional initializers set every member. Designated ones name real members."""
@@ -340,10 +351,8 @@ class DocumentationTests(unittest.TestCase):
     def test_heading_anchors_resolve(self):
         for document in DOCUMENTS:
             for target, anchor in ANCHOR_LINK.findall(document.read_text()):
-                if re.match(r"[a-z]+:", target) or not (target or document.suffix == ".md"):
-                    continue
-                path = (document.parent / target).resolve() if target else document
-                if path.suffix != ".md":
+                path = repository_path(document, target)
+                if path is None or path.suffix != ".md":
                     continue
                 self.assertIn(anchor, anchors(path),
                               "%s links missing heading %s#%s" % (document.name, target, anchor))

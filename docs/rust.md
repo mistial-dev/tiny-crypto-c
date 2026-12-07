@@ -40,8 +40,8 @@ fn main() -> Result<(), Error> {
 Use Cargo features for operations a dependency always needs. Use an application
 manifest when the final application owns the choice or needs an operation marked
 `cargo = false`. Cargo combines selections from the manifest and dependency tree.
-`allow` rejects any operation outside your list, including requests from a
-dependency. Both lists expand shortcuts. [Selector registry](https://github.com/mistial-dev/tiny-crypto-c/blob/master/bindings/rust/sys/capabilities.toml)
+`allow` rejects public capabilities outside your list. Both lists expand
+shortcuts. [Selector registry](https://github.com/mistial-dev/tiny-crypto-c/blob/master/bindings/rust/sys/capabilities.toml)
 
 Save this manifest as `crypto.toml` beside the SHA-256 example. It keeps
 SHA-256 and adds AES-128 block encryption and RSA-3072 signature verification.
