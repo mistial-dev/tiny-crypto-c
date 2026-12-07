@@ -93,17 +93,11 @@ tc_reject(eac_without_der "${tlv};TINY_CRYPTO_ENABLE_EAC_CVC=ON"
 tc_reject(piv_cvc_without_der "${tlv};TINY_CRYPTO_ENABLE_PIV_CVC=ON"
   "PIV CVC parsing requires DER")
 tc_reject(x509_without_der "${tlv};TINY_CRYPTO_ENABLE_X509=ON" "X.509 parsing requires DER")
-tc_reject(key_challenge_without_x509 "${der};TINY_CRYPTO_ENABLE_KEY_CHALLENGE=ON"
-  "Key challenges require X.509 public-key metadata")
-tc_reject(twic_uuid_without_fascn "TINY_CRYPTO_ENABLE_TWIC_UUID=ON"
-  "TWIC UUID matching requires FASC-N support")
 tc_reject(twic_tpk_without_tlv "TINY_CRYPTO_ENABLE_TWIC_TPK=ON"
   "TWIC TPK parsing requires TLV support")
 tc_reject(chuid_without_tlv "TINY_CRYPTO_ENABLE_PIV_CHUID=ON" "CHUID parsing requires TLV")
 tc_reject(der_without_tlv "TINY_CRYPTO_ENABLE_DER=ON"
   "DER, BER, and incremental parsing require TC_ENABLE_TLV")
-tc_reject(taf_without_path "${x509};TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT=ON"
-  "Trust-anchor format requires X.509 path support")
 tc_reject(taf_without_choice "${path};TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT=ON;TINY_CRYPTO_TAF_ENABLE_CERTIFICATE=OFF;TINY_CRYPTO_TAF_ENABLE_TBS_CERTIFICATE=OFF;TINY_CRYPTO_TAF_ENABLE_TRUST_ANCHOR_INFO=OFF"
   "Trust-anchor format requires at least one choice")
 tc_reject(taf_choice_without_format "${path};TINY_CRYPTO_TAF_ENABLE_CERTIFICATE=ON"
@@ -114,7 +108,9 @@ tc_reject(revocation_without_path "${x509};TINY_CRYPTO_ENABLE_X509_REVOCATION=ON
   "X.509 revocation requires path validation")
 tc_reject(ocsp_without_path "${x509};TINY_CRYPTO_ENABLE_SHA1=ON;TINY_CRYPTO_ENABLE_X509_OCSP=ON"
   "X.509 OCSP requires path validation")
-tc_reject(ocsp_without_sha1 "${path};TINY_CRYPTO_ENABLE_X509_OCSP=ON" "X.509 OCSP requires SHA-1")
+tc_reject(ocsp_verify_without_sha1
+  "${der};TINY_CRYPTO_ENABLE_X509_OCSP_VERIFY=ON;TINY_CRYPTO_ENABLE_SHA1=OFF"
+  "X.509 OCSP response verification requires SHA-1")
 tc_reject(cms_without_ber "${cms};TINY_CRYPTO_TLV_ENABLE_BER=OFF"
   "CMS requires X.509, BER parsing, and PIV/TWIC identifier classification")
 tc_reject(cms_validation_without_revocation "${cms};TINY_CRYPTO_ENABLE_CMS_VALIDATION=ON"
@@ -149,9 +145,9 @@ tc_reject(aes_binding_without_widths
   "Selected IV modes require at least one AES operation and key width")
 tc_reject(tiny_fast_table "TINY_CRYPTO_AES_TINY=ON;TINY_CRYPTO_AES_GCM_GHASH_MODE=fast-table"
   "TC_AES_TINY forbids the 256-byte fast GHASH table")
-tc_reject(twic_object_aes256
-  "TINY_CRYPTO_ENABLE_TWIC_OBJECT_CRYPTO=ON;TINY_CRYPTO_AES_ENABLE_ECB=ON;TINY_CRYPTO_AES_KEY_BITS=256"
-  "TWIC object encryption requires AES-128 ECB")
+tc_reject(twic_object_without_aes
+  "TINY_CRYPTO_ENABLE_TWIC_OBJECT_CRYPTO=ON;TINY_CRYPTO_TWIC_OBJECT_ENCRYPT=ON;TINY_CRYPTO_ENABLE_AES=OFF"
+  "TWIC object operations require TWIC object crypto and AES")
 tc_reject(des_without_mode "TINY_CRYPTO_ENABLE_DES=ON;${no_des_modes}"
   "DES requires at least one enabled mode or MAC")
 tc_reject(kdf_without_prf "TINY_CRYPTO_ENABLE_KDF=ON"
@@ -174,6 +170,14 @@ tc_reject(ctr_drbg_without_dynamic "TINY_CRYPTO_ENABLE_DRBG=ON;TINY_CRYPTO_DRBG_
   "CTR_DRBG requires AES and a selected key width")
 
 # Edge profiles that config.h accepts.
+tc_accept(ecdsa_challenge_without_x509
+  "TINY_CRYPTO_ENABLE_TLV=OFF;TINY_CRYPTO_ENABLE_DER=OFF;TINY_CRYPTO_ENABLE_X509=OFF;TINY_CRYPTO_ENABLE_KEY_CHALLENGE=ON;TINY_CRYPTO_KEY_CHALLENGE_ENABLE_ECDSA=ON;TINY_CRYPTO_KEY_CHALLENGE_ENABLE_RSA_V15=OFF;TINY_CRYPTO_KEY_CHALLENGE_ENABLE_RSA_PSS=OFF")
+tc_accept(twic_uuid_without_fascn
+  "TINY_CRYPTO_ENABLE_TWIC_UUID=ON;TINY_CRYPTO_ENABLE_FASCN=OFF")
+tc_accept(taf_without_path
+  "${der};TINY_CRYPTO_ENABLE_X509=OFF;TINY_CRYPTO_ENABLE_X509_PATH=OFF;TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT=ON")
+tc_accept(twic_object_with_aes256_default
+  "TINY_CRYPTO_ENABLE_TWIC_OBJECT_CRYPTO=ON;TINY_CRYPTO_ENABLE_AES=ON;TINY_CRYPTO_AES_ENABLE_ECB=OFF;TINY_CRYPTO_AES_KEY_BITS=256")
 tc_accept(ec_p192_only
   "TINY_CRYPTO_ENABLE_EC=ON;TINY_CRYPTO_EC_ENABLE_P192=ON;TINY_CRYPTO_EC_ENABLE_P256=OFF;TINY_CRYPTO_EC_ENABLE_P384=OFF")
 tc_accept(sha384_only
