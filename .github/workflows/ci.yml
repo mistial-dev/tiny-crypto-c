@@ -164,6 +164,7 @@ jobs:
           }
           "LIBCLANG_PATH=$libclang" >> $env:GITHUB_ENV
       - name: Test and document the crate
+        shell: bash
         env:
           RUSTDOCFLAGS: -D warnings
         run: |
