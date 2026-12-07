@@ -582,6 +582,8 @@ mod protected {
             );
             let cmake = std::env::var_os("CMAKE").unwrap_or_else(|| "cmake".into());
             let configure = Command::new(&cmake)
+                // This separate simulator build always requests Release below.
+                .env("CMAKE_CONFIGURATION_TYPES", "Release")
                 .arg("-S")
                 .arg(checkout)
                 .arg("-B")
