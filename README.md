@@ -137,7 +137,8 @@ versioned C ABI. The interop examples show calls from .NET, Python, and Rust.
 
 ## Test and review a build
 
-With Make, Python 3, and a C/C++ toolchain, run the quick host suite from a checkout.
+With Make, CMake 3.24 or newer, CTest, Python 3, and a C/C++ toolchain, run the
+quick host suite from a checkout.
 
 ```sh
 make test
