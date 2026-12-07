@@ -336,7 +336,7 @@ def main():
         profile = Path(directory) / "profile.toml"
         checked_sm_vectors = False
         for selector in selectors:
-            if selector == "piv-federal-authenticate":
+            if selector in {"piv-federal-authenticate", "piv-federal-authenticate-pin"}:
                 # The Federal route is tested with its on-link prerequisites below.
                 continue
             if selector.startswith("piv-biometric-"):
@@ -888,6 +888,10 @@ def main():
             unrelated = {"TC_PIV_card_check", "TC_PIV_card_prove_keys", "TC_PIV_inventory_read",
                          "TC_PIV_SM_key_request", "TC_CMS_validate", "TC_X509_validate"}
             assert_symbols("Federal PIV", symbols & unrelated, set())
+            profile.write_text("schema = 1\nselect = " + json.dumps([
+                *base, "piv-federal-authenticate-pin",
+            ]) + "\n")
+            assert_symbols("Federal PIV PIN proof", archive_symbols("", profile), symbols)
 
             native = Path(directory) / "card-simulator"
             subprocess.run(
@@ -903,7 +907,7 @@ def main():
             executable = next(path for path in [native / transport, native / "Release" / transport]
                               if path.is_file())
             protected = [
-                *base, "piv-sm-link", "piv-sm-cs7", "piv-vci", "piv-cvc-read",
+                *base, "piv-federal-authenticate-pin", "piv-sm-link", "piv-sm-cs7", "piv-vci", "piv-cvc-read",
                 "piv-cvc-signer-authenticate", "piv-cvc-verify-p384",
                 "piv-object-certificate-sm-signer-decode", "p384-ecdsa-verify-prehashed", "sha384",
             ]

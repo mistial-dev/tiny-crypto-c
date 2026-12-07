@@ -17,6 +17,8 @@
 ))]
 
 use core::num::NonZeroUsize;
+#[cfg(tc_capability = "piv-federal-authenticate-pin")]
+use tiny_crypto_rust::piv::federal_authentication::PivAuthentication;
 use tiny_crypto_rust::{
     cms::path::{
         trust::{Options, Scratch as CmsScratch},
@@ -79,10 +81,9 @@ struct RecordedEntropy<'a>(&'a [u8], usize);
 
 impl Entropy for RecordedEntropy<'_> {
     fn fill(&mut self, output: &mut [u8]) -> Result<(), EntropyError> {
-        if output.len() != self.0.len() || self.1 != 0 {
-            return Err(EntropyError);
-        }
-        output.copy_from_slice(self.0);
+        let (bytes, remaining) = self.0.split_at_checked(output.len()).ok_or(EntropyError)?;
+        output.copy_from_slice(bytes);
+        self.0 = remaining;
         self.1 += 1;
         Ok(())
     }
@@ -92,6 +93,8 @@ impl Entropy for RecordedEntropy<'_> {
 enum Mode {
     Good,
     NoPin,
+    #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+    PinRequestedWithoutPin,
     WrongDigest,
     WrongProof,
     GzipOutputLimit,
@@ -301,6 +304,8 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
     for mode in [
         Mode::Good,
         Mode::NoPin,
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        Mode::PinRequestedWithoutPin,
         Mode::WrongDigest,
         Mode::WrongProof,
         Mode::GzipOutputLimit,
@@ -338,7 +343,10 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
         )
         .unwrap();
         link.select_piv(&mut [0; 256]).unwrap();
-        if !matches!(mode, Mode::NoPin | Mode::PlainContactless) {
+        let skip_pin = matches!(mode, Mode::NoPin | Mode::PlainContactless);
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        let skip_pin = skip_pin || mode == Mode::PinRequestedWithoutPin;
+        if !skip_pin {
             link.verify_pin(PinReference::Application, digits, 3)
                 .unwrap();
         }
@@ -358,10 +366,23 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
         let mut card_der = [0xa5; 4096];
         let mut chuid = [0; 4096];
         let mut security = [0; 4096];
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        let mut piv_response = [0; 2048];
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        let mut piv_der = [0; 4096];
         let result = link.authenticate_federal_piv(
             Reads {
                 certificate: &mut card_bytes,
                 decoded_certificate: &mut card_der,
+                #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+                piv_authentication: (mode == Mode::PinRequestedWithoutPin).then_some(
+                    PivAuthentication {
+                        trust: &card_trust,
+                        rsa_padding: RsaPadding::Pkcs1v15,
+                        response: &mut piv_response,
+                        decoded_certificate: &mut piv_der,
+                    },
+                ),
                 chuid: &mut chuid,
                 security: &mut security,
                 joined_lds: &mut [],
@@ -417,6 +438,11 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
                 assert_eq!(receipt.security().signer().evidence(), Evidence::Covered);
                 assert_eq!(receipt.security().mapping().entries().len(), 7);
             }
+            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+            Mode::PinRequestedWithoutPin => assert!(matches!(
+                result,
+                Err(AuthenticationError::PinProof(CardError::Refused))
+            )),
             Mode::NoPin => assert!(matches!(
                 result,
                 Err(AuthenticationError::Read {
@@ -477,6 +503,11 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
             Mode::GzipOutputLimit => {
                 assert_eq!(transport.proof_commands, 0);
                 assert_eq!(transport.sent, [0x5fc101]);
+            }
+            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+            Mode::PinRequestedWithoutPin => {
+                assert_eq!(transport.proof_commands, 0);
+                assert!(transport.sent.is_empty());
             }
             Mode::PlainContactless => {
                 assert_eq!(transport.proof_commands, 0);
@@ -614,6 +645,8 @@ mod protected {
             match command {
                 [0, 0xcb, ..] => self.plain_reads += 1,
                 [0x0c, 0x87, 0x07, 0x9e, ..] => self.protected_proofs += 1,
+                #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+                [0x0c, 0x87, 0x07, 0x9a, ..] => self.protected_proofs += 1,
                 _ => {}
             }
             for byte in command {
@@ -807,13 +840,23 @@ mod protected {
 
         let mut signer = SignerWorkspace::<8>::new();
         let mut session_entropy = RecordedEntropy(&scalar, 0);
-        let mut proof_entropy = RecordedEntropy(&challenge[challenge.len() - 32..], 0);
+        let proof_bytes = &challenge[challenge.len() - 32..];
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        let proof_bytes = {
+            let challenge_9a = reference("authenticate 07 9a 81 ");
+            [proof_bytes, &challenge_9a[challenge_9a.len() - 32..]].concat()
+        };
+        let mut proof_entropy = RecordedEntropy(proof_bytes.as_ref(), 0);
         let mut cvc_engine = NativeVerifier::default();
         let mut receipt_reads = [0; 16_384];
         let mut card_bytes = [0; 2048];
         let mut card_der = [0; 4096];
         let mut chuid = [0; 4096];
         let mut security = [0; 4096];
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        let mut piv_response = [0; 2048];
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        let mut piv_der = [0; 4096];
         let receipt = link
             .with_secure_messaging(
                 Suite::Cs7,
@@ -850,6 +893,13 @@ mod protected {
                         Reads {
                             certificate: &mut card_bytes,
                             decoded_certificate: &mut card_der,
+                            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+                            piv_authentication: Some(PivAuthentication {
+                                trust: &card_trust,
+                                rsa_padding: RsaPadding::Pkcs1v15,
+                                response: &mut piv_response,
+                                decoded_certificate: &mut piv_der,
+                            }),
                             chuid: &mut chuid,
                             security: &mut security,
                             joined_lds: &mut [],
@@ -896,11 +946,18 @@ mod protected {
         assert_eq!(receipt.chuid().chuid().card_uuid, &uuid);
         assert_eq!(receipt.security().signer().evidence(), Evidence::Covered);
         assert_eq!(receipt.security().mapping().entries().len(), 7);
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        {
+            let piv = receipt.piv_authentication().unwrap();
+            assert_eq!(piv.der(), read("x509/piv/sd33/card01_piv_auth_cert.der"));
+            assert_eq!(piv.evidence(), Evidence::Covered);
+        }
+        let proof_count = 1 + usize::from(cfg!(tc_capability = "piv-federal-authenticate-pin"));
         drop(link);
         assert_eq!(transport.plain_reads, 1);
-        assert_eq!(transport.protected_proofs, 1);
+        assert_eq!(transport.protected_proofs, proof_count);
         assert_eq!(session_entropy.1, 1);
-        assert_eq!(proof_entropy.1, 1);
+        assert_eq!(proof_entropy.1, proof_count);
         drop(transport);
         assert!(child.0.wait().unwrap().success());
     }

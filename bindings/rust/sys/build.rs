@@ -589,6 +589,12 @@ fn main() {
             "twic-legacy-authenticate-live requires Legacy TWIC/PIV CHUID and 9E acquisition, signed Security Object digests, CRL/CCL trust, UTC conversion and an RSA-2048 PKCS #1 v1.5 PIV proof"
         );
     }
+    if selected.contains("piv-federal-authenticate-pin") {
+        assert!(
+            selected.contains("piv-federal-authenticate") && selected.contains("piv-pin-verify"),
+            "piv-federal-authenticate-pin requires piv-federal-authenticate and piv-pin-verify"
+        );
+    }
     if selected.contains("piv-federal-authenticate") {
         assert!(
             ["piv-catalog", "piv-get-data", "piv-certificate-profile",

@@ -505,9 +505,19 @@ buffer. Size it for the largest object and its framing. For a GZIP certificate,
 supply DER storage and a decode budget. The certificate parsing limit also
 caps decompression. Inspect the trust results for CRL coverage.
 
-Apply your reader policy to 9A proof, unmapped objects, signed biometrics,
-and OCSP. On a protected link, check the CVC UUID against the authenticated
-CHUID when your policy requires an identity match.
+Select `piv-federal-authenticate-pin` to require 9A in the same transaction.
+Verify the PIN on this link before calling. Set `Reads::piv_authentication`
+to request 5FC105 acquisition, certificate and revocation checks, and 9A
+proof. Supply a trust context with the transaction's evaluation time and
+separate response and DER buffers for 5FC105. Select the 9A RSA padding when
+the build enables RSA proofs. This phase binds the certificate
+identifiers to the authenticated CHUID. A failed check prevents the combined
+receipt. Read `AuthenticatedCredential::piv_authentication` for the accepted
+9A certificate and its evidence report.
+
+Apply your reader policy to unmapped objects, signed biometrics, and OCSP.
+On a protected link, check the CVC UUID against the authenticated CHUID when
+your policy requires an identity match.
 
 ### EAC card verifiable certificates
 

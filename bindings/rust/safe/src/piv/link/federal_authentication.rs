@@ -28,6 +28,7 @@ use crate::{
         security_authentication::{self as security, AuthenticatedSecurity},
         CardProfile,
     },
+    tlv::Limits,
     x509::{
         read_certificate,
         trust::{Context, OutcomeFor, Scratch as TrustScratch},
@@ -39,6 +40,8 @@ use core::num::NonZeroUsize;
 use tiny_crypto_c_sys as sys;
 
 const CARD: u16 = 0x0500;
+#[cfg(tc_capability = "piv-federal-authenticate-pin")]
+const PIV_AUTHENTICATION: u16 = 0x0101;
 const CHUID: u16 = 0x3000;
 const SECURITY: u16 = 0x9000;
 
@@ -48,6 +51,9 @@ pub struct Reads<'input, 'temporary> {
     /// Space for the complete 9E certificate after GZIP decoding. The card
     /// certificate policy limits the writable prefix to its parsing limit.
     pub decoded_certificate: &'input mut [u8],
+    /// Require 9A possession with a PIN already verified on this link.
+    #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+    pub piv_authentication: Option<PivAuthentication<'input>>,
     pub chuid: &'input mut [u8],
     pub security: &'input mut [u8],
     /// Space for a constructed BER payload, when the CMS policy permits one.
@@ -55,6 +61,21 @@ pub struct Reads<'input, 'temporary> {
     /// Reused for each additional mapped object. Size for the largest requested
     /// response, including framing.
     pub mapped: &'temporary mut [u8],
+}
+
+/// Request 9A trust and proof during the same transaction as 9E.
+#[cfg(tc_capability = "piv-federal-authenticate-pin")]
+pub struct PivAuthentication<'input> {
+    /// Use the same evaluation time as the Federal transaction. Any required
+    /// purpose and revocation policy apply to this certificate's own path.
+    pub trust: &'input Context<'input>,
+    /// RSA padding for the 9A challenge. This has no effect on ECDSA keys.
+    #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
+    pub rsa_padding: RsaPadding,
+    /// Space for the complete 5FC105 response.
+    pub response: &'input mut [u8],
+    /// Space for the 9A DER when 5FC105 uses GZIP compression.
+    pub decoded_certificate: &'input mut [u8],
 }
 
 /// Separate trust contexts for card certificates and content signers.
@@ -99,6 +120,8 @@ pub struct Execution<'a, Random, Clock> {
 pub enum Check {
     Time,
     CardCertificate,
+    #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+    PivAuthentication,
     Chuid,
     Security,
 }
@@ -130,6 +153,8 @@ pub enum AuthenticationError {
         reason: u8,
     },
     Proof(CardError),
+    #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+    PinProof(CardError),
 }
 
 impl From<ReadError> for AuthenticationError {
@@ -176,6 +201,8 @@ impl core::fmt::Display for AuthenticationError {
                 write!(f, "{check:?} certificate {certificate_index} is revoked")
             }
             Self::Proof(error) => write!(f, "card authentication proof: {error}"),
+            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+            Self::PinProof(error) => write!(f, "PIV authentication proof: {error}"),
         }
     }
 }
@@ -187,6 +214,8 @@ impl core::error::Error for AuthenticationError {}
 /// when the trust policy permits missing CRLs.
 pub struct AuthenticatedCredential<'input> {
     card: CardCertificate<'input>,
+    #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+    piv_authentication: Option<crate::x509::trust::Authenticated<'input>>,
     chuid: AuthenticatedChuid<'input>,
     security: AuthenticatedSecurity<'input, 'input>,
 }
@@ -195,6 +224,12 @@ impl<'input> AuthenticatedCredential<'input> {
     pub const fn card(&self) -> &CardCertificate<'input> {
         &self.card
     }
+    /// Accepted 9A certificate and revocation evidence after the PIN-bound proof.
+    #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+    pub const fn piv_authentication(&self) -> Option<&crate::x509::trust::Authenticated<'input>> {
+        self.piv_authentication.as_ref()
+    }
+
     pub const fn chuid(&self) -> &AuthenticatedChuid<'input> {
         &self.chuid
     }
@@ -208,7 +243,8 @@ impl<T: Transport> Link<'_, T> {
     ///
     /// Use the protected counterpart on contactless. Verify the PIN on this
     /// link before requesting PIN-gated containers. This transaction verifies
-    /// 9E possession and the signed object values. 9A proof, biometric
+    /// 9E possession and the signed object values. Request 9A separately in
+    /// the read buffers when the PIN-bound capability is selected. Biometric
     /// signatures and record semantics remain separate steps.
     pub fn authenticate_federal_piv<
         'input,
@@ -273,24 +309,26 @@ impl<T: Transport> Link<'_, T> {
             return Err(time(Error::Argument));
         }
 
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        if let Some(request) = &reads.piv_authentication {
+            if state.pin_verified == 0 {
+                return Err(AuthenticationError::PinProof(CardError::Refused));
+            }
+            if request.trust.cms_path_inputs().1.at != at {
+                return Err(time(Error::Argument));
+            }
+        }
+
         let original_card =
             self.federal_object(CARD, reads.certificate, execution.signature_work)?;
-        let encoded_limit = NonZeroUsize::new(options.parsing.max_input)
-            .ok_or_else(|| certificate_error(Error::Argument))?;
-        let decoded_capacity = reads.decoded_certificate.len().min(encoded_limit.get());
-        let der = match decode(
+        let der = decode_slot(
             original_card.encoded,
-            DecodeProfile::PivSlot,
-            encoded_limit,
+            options.parsing,
             scratch.gzip,
             execution.gzip_work,
-            &mut reads.decoded_certificate[..decoded_capacity],
+            reads.decoded_certificate,
         )
-        .map_err(certificate_error)?
-        .certificate
-        {
-            Der::Borrowed(der) | Der::Decompressed(der) => der,
-        };
+        .map_err(certificate_error)?;
         let identity = read(
             der,
             Profile::Piv,
@@ -354,6 +392,26 @@ impl<T: Transport> Link<'_, T> {
             original_chuid.value,
             execution.signature_work,
         )?;
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        let piv_object = reads
+            .piv_authentication
+            .map(|request| {
+                let object = self.federal_object(
+                    PIV_AUTHENTICATION,
+                    request.response,
+                    execution.signature_work,
+                )?;
+                let proof = ProofPolicy::new(CardProfile::Piv, at);
+                #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
+                let proof = proof.with_rsa_padding(request.rsa_padding);
+                Ok::<_, AuthenticationError>((
+                    object,
+                    request.trust,
+                    request.decoded_certificate,
+                    proof,
+                ))
+            })
+            .transpose()?;
         for entry in security
             .mapping()
             .entries()
@@ -365,6 +423,13 @@ impl<T: Transport> Link<'_, T> {
                     container,
                     error: Error::Invalid,
                 });
+            }
+            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+            if let Some((object, _, _, _)) = &piv_object {
+                if container == PIV_AUTHENTICATION {
+                    match_digest(&security, container, object.value, execution.signature_work)?;
+                    continue;
+                }
             }
             let value = if container == CARD {
                 original_card.value
@@ -400,9 +465,78 @@ impl<T: Transport> Link<'_, T> {
             |signature, key, budget| verify(SignatureInput::Digest(signature), key, budget),
         )
         .map_err(AuthenticationError::Proof)?;
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        let piv_authentication = if let Some((object, trust, output, pin_proof_policy)) = piv_object
+        {
+            let failed = |error| AuthenticationError::Validation {
+                check: Check::PivAuthentication,
+                error,
+            };
+            if self.state().pin_verified == 0 {
+                return Err(AuthenticationError::PinProof(CardError::Refused));
+            }
+            let parsing = trust.cms_path_inputs().1.parsing;
+            let der = decode_slot(
+                object.encoded,
+                parsing,
+                scratch.gzip,
+                execution.gzip_work,
+                output,
+            )
+            .map_err(failed)?;
+            let identity = read(
+                der,
+                Profile::Piv,
+                Usage::PivAuthentication {
+                    card_guid: chuid.chuid().card_uuid,
+                },
+                parsing,
+                scratch.certificate,
+                &mut execution.signature_work.remaining,
+            )
+            .map_err(failed)?;
+            check_binding(&identity, chuid.chuid(), at, execution.signature_work)
+                .map_err(failed)?;
+            let validated = accepted(
+                trust
+                    .authenticate(
+                        der,
+                        scratch.cms().trust,
+                        execution.signature_work,
+                        &mut verify,
+                    )
+                    .map_err(failed)?,
+                Check::PivAuthentication,
+            )?;
+            execution.signature_work.charge(der.len()).map_err(failed)?;
+            let certificate =
+                read_certificate(der, parsing, scratch.certificate).map_err(failed)?;
+            self.prove_key(
+                ProofRequest {
+                    certificate: &certificate,
+                    slot: Slot::PivAuthentication,
+                    policy: pin_proof_policy,
+                },
+                execution.entropy,
+                scratch.proof,
+                execution.proof_work,
+                |signature, key, budget| verify(SignatureInput::Digest(signature), key, budget),
+            )
+            .map_err(AuthenticationError::PinProof)?;
+            Some((validated, identity.not_after()))
+        } else {
+            None
+        };
         let end = (execution.now)().map_err(time)?;
         let ended = end.to_unix_seconds();
         if ended < at.to_unix_seconds() || ended > card.identity().not_after().to_unix_seconds() {
+            return Err(time(Error::Invalid));
+        }
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        if piv_authentication
+            .as_ref()
+            .is_some_and(|(_, expires)| ended > expires.to_unix_seconds())
+        {
             return Err(time(Error::Invalid));
         }
         check_binding(
@@ -414,6 +548,8 @@ impl<T: Transport> Link<'_, T> {
         .map_err(chuid_error)?;
         Ok(AuthenticatedCredential {
             card,
+            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+            piv_authentication: piv_authentication.map(|(certificate, _)| certificate),
             chuid,
             security,
         })
@@ -467,6 +603,31 @@ impl<
             signature: self.cms.signature,
         }
     }
+}
+
+fn decode_slot<'input>(
+    encoded: &'input [u8],
+    parsing: Limits,
+    workspace: &mut gzip::Workspace,
+    work: &mut gzip::WorkBudget,
+    output: &'input mut [u8],
+) -> Result<&'input [u8], Error> {
+    let limit = NonZeroUsize::new(parsing.max_input).ok_or(Error::Argument)?;
+    let capacity = output.len().min(limit.get());
+    Ok(
+        match decode(
+            encoded,
+            DecodeProfile::PivSlot,
+            limit,
+            workspace,
+            work,
+            &mut output[..capacity],
+        )?
+        .certificate
+        {
+            Der::Borrowed(der) | Der::Decompressed(der) => der,
+        },
+    )
 }
 
 fn accepted<T>(outcome: OutcomeFor<T>, check: Check) -> Result<T, AuthenticationError> {

@@ -590,6 +590,9 @@ switches = ["TC_ENABLE_TWIC_CVC_SIGNER_AUTHENTICATION"]
 cargo = false
 switches = ["TC_PIV_ENABLE_CATALOG_ACCESS"]
 
+[capabilities.piv-federal-authenticate-pin]
+cargo = false
+
 [capabilities.piv-chuid-authenticate]
 cargo = false
 switches = ["TC_ENABLE_PIV_CHUID_AUTHENTICATION"]
