@@ -1238,3 +1238,8 @@ Rust 1.85.0 installed, run the same checks locally:
 ```sh
 RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_probe_stack.py
 ```
+
+The Hazard3-target AES-128 probe also runs on QEMU's generic RV32 machine.
+Use the Pico compiler settings from the link probes, install
+`qemu-system-riscv32`, and pass `--rv32` to the stack checker. This check uses
+the RV32 binary's exercised stack and the generic machine's startup.

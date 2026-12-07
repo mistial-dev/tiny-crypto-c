@@ -446,6 +446,8 @@ jobs:
           prefix="$(dirname "$compiler")/riscv32-pico-elf-"
           export CC_riscv32imac_unknown_none_elf="${prefix}gcc"
           export CXX_riscv32imac_unknown_none_elf="${prefix}g++"
+          sudo apt-get install --no-install-recommends -y qemu-system-misc
+          RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_probe_stack.py --rv32
           target=riscv32imac-unknown-none-elf
           linker_script="$PWD/bindings/rust/safe/examples/aes128-link.ld"
           cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" --features aes128-block-encrypt --example aes128-link -- -C "link-arg=-T$linker_script"
