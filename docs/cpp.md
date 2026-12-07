@@ -213,12 +213,12 @@ TC_status retail_mac_check(const uint8_t (&key)[16], tiny_crypto::bytes message,
 }
 ```
 
-## C-only APIs
+## Using the C APIs from C++
 
-X.509, CRL, OCSP, CMS, credential validation, EAC CVC, PIV object codecs, PIV biometrics, FASC-N,
-TWIC codecs, AAMVA, LDS, resource profiles, snapshots and streaming sources have C APIs only.
-Include their `.h` headers and call them from C++. `der.h` serves the higher-level C APIs, and
-`hash.hpp` wraps `md5.h`.
+Include the `.h` headers to use X.509, CRL, OCSP, CMS, credential validation, EAC CVC, PIV
+object codecs, PIV biometrics, FASC-N, TWIC codecs, AAMVA, LDS, resource profiles, snapshots,
+and streaming sources from C++. Higher-level C APIs use `der.h`. The hash wrappers in
+`hash.hpp` include MD5.
 
 ## Testing
 

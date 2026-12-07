@@ -116,7 +116,7 @@ also runs the pre-release checks.
   Wycheproof, extended CTest cases, and the sanitizer configurations. The C host jobs
   also run extended tests on macOS and Windows.
 - Replay the Rust vector corpus on Linux, macOS and Windows. Run the native selector
-  matrices, check archive exports for all 66 isolated AES profiles and representative
+  matrices, check archive exports for isolated and mixed AES profiles and representative
   RSA operation and hash pairs, and inspect the linked Arm and Hazard3 probes.
 - Run the Unicode and AVR checks, PlatformIO examples, embedded resource budgets,
   and seeded parser fuzz campaigns.
