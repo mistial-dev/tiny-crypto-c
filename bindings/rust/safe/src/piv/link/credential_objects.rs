@@ -63,3 +63,21 @@ pub(super) fn match_digest(
         Err(error) => Err(DigestError { container, error }),
     }
 }
+
+/// Find the one nonempty BC element and check the application's allowed trailer.
+#[cfg(any(tc_federal_biometric, tc_twic_live_biometric))]
+pub(super) fn biometric_value<'input>(
+    value: &'input [u8],
+    limits: crate::tlv::Limits,
+    optional_trailer: &[u8],
+) -> Result<&'input [u8], Error> {
+    let element = crate::tlv::Iso7816::read(value, limits)?;
+    let trailer = &value[element.encoded().len()..];
+    if element.header().tag() != [0xbc]
+        || (!trailer.is_empty() && trailer != optional_trailer)
+        || element.value().is_empty()
+    {
+        return Err(Error::Invalid);
+    }
+    Ok(element.value())
+}

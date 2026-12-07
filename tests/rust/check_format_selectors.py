@@ -966,6 +966,9 @@ def main():
                 *base, "piv-federal-authenticate-pin", "piv-sm-link", "piv-sm-cs7", "piv-vci", "piv-cvc-read",
                 "piv-cvc-signer-authenticate", "piv-cvc-verify-p384",
                 "piv-object-certificate-sm-signer-decode", "p384-ecdsa-verify-prehashed", "sha384",
+                "piv-cms-biometric", "piv-object-cbeff", "piv-object-cbeff-metadata",
+                "piv-object-cbeff-format", "piv-object-fingerprint", "piv-object-face",
+                "piv-biometric-authenticate-fingerprint", "piv-biometric-authenticate-face-piv",
             ]
             for evidence in ((), LEAF_OCSP):
                 profile.write_text("schema = 1\nselect = " + json.dumps([*protected, *evidence]) + "\n")

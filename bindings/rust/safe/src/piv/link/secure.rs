@@ -210,6 +210,7 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
     #[cfg(tc_capability = "piv-federal-authenticate")]
     pub fn authenticate_federal_piv<
         'input,
+        'temporary,
         const FRAMES: usize,
         const OIDS: usize,
         const CRLS: usize,
@@ -219,7 +220,7 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
         const CANDIDATES: usize,
     >(
         &mut self,
-        reads: super::federal_authentication::Reads<'input, '_>,
+        reads: impl Into<super::federal_authentication::RequestedReads<'input, 'temporary>>,
         policy: super::federal_authentication::Policy<'input>,
         scratch: super::federal_authentication::Scratch<
             '_,
@@ -261,6 +262,7 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
     ))]
     pub fn authenticate_federal_piv_with_ocsp<
         'input,
+        'temporary,
         const FRAMES: usize,
         const OIDS: usize,
         const CRLS: usize,
@@ -270,7 +272,7 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
         const CANDIDATES: usize,
     >(
         &mut self,
-        reads: super::federal_authentication::Reads<'input, '_>,
+        reads: impl Into<super::federal_authentication::RequestedReads<'input, 'temporary>>,
         policy: super::federal_authentication::Policy<'input>,
         scratch: super::federal_authentication::Scratch<
             '_,

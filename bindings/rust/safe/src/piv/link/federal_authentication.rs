@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Authenticate Federal PIV signed evidence and Card Authentication on one link.
 
+#[cfg(tc_federal_biometric)]
+use super::credential_objects::biometric_value;
 #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
 use super::key_proof::RsaPadding;
 use super::{
@@ -11,6 +13,8 @@ use super::{
     },
     CardError, DataObject, Link, ObjectForm, Transport, PIV_APPLICATION,
 };
+#[cfg(tc_federal_biometric)]
+use crate::piv::biometric_authentication::{self, AuthenticatedBiometric, RecordFormat};
 use crate::{
     cms::path::trust::{Options as CmsOptions, Scratch as CmsScratch},
     gzip,
@@ -47,6 +51,16 @@ const CARD: u16 = 0x0500;
 const PIV_AUTHENTICATION: u16 = 0x0101;
 const CHUID: u16 = 0x3000;
 const SECURITY: u16 = 0x9000;
+#[cfg(all(
+    tc_federal_biometric,
+    tc_capability = "piv-biometric-authenticate-fingerprint"
+))]
+const FINGERPRINT: u16 = 0x6010;
+#[cfg(all(
+    tc_federal_biometric,
+    tc_capability = "piv-biometric-authenticate-face-piv"
+))]
+const FACE: u16 = 0x6030;
 
 /// Separate caller-owned buffers for card responses and larger decoded data.
 pub struct Reads<'input, 'temporary> {
@@ -64,6 +78,93 @@ pub struct Reads<'input, 'temporary> {
     /// Reused for each additional mapped object. Size for the largest requested
     /// response, including framing.
     pub mapped: &'temporary mut [u8],
+}
+
+/// Read inputs for one Federal PIV transaction. Plain [Reads] select the
+/// existing certificate, CHUID, and Security Object checks.
+pub struct RequestedReads<'input, 'temporary> {
+    reads: Reads<'input, 'temporary>,
+    #[cfg(tc_federal_biometric)]
+    biometrics: BiometricReads<'input>,
+}
+
+impl<'input, 'temporary> From<Reads<'input, 'temporary>> for RequestedReads<'input, 'temporary> {
+    fn from(reads: Reads<'input, 'temporary>) -> Self {
+        Self {
+            reads,
+            #[cfg(tc_federal_biometric)]
+            biometrics: BiometricReads::default(),
+        }
+    }
+}
+
+#[cfg(tc_federal_biometric)]
+impl<'input, 'temporary> Reads<'input, 'temporary> {
+    /// Require the supplied stored biometric objects in this transaction.
+    /// Verify the PIN on the selected link first. The receipt borrows the
+    /// checked records from their response buffers.
+    pub fn with_biometrics(
+        self,
+        biometrics: BiometricReads<'input>,
+    ) -> RequestedReads<'input, 'temporary> {
+        RequestedReads {
+            reads: self,
+            biometrics,
+        }
+    }
+}
+
+/// Each supplied buffer requires the corresponding signed CBEFF object.
+#[cfg(tc_federal_biometric)]
+#[derive(Default)]
+pub struct BiometricReads<'input> {
+    #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
+    pub fingerprint: Option<BiometricBuffer<'input>>,
+    #[cfg(tc_capability = "piv-biometric-authenticate-face-piv")]
+    pub face: Option<BiometricBuffer<'input>>,
+}
+
+#[cfg(tc_federal_biometric)]
+impl BiometricReads<'_> {
+    fn pending_container(&self) -> Option<u16> {
+        #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
+        if self.fingerprint.is_some() {
+            return Some(FINGERPRINT);
+        }
+        #[cfg(tc_capability = "piv-biometric-authenticate-face-piv")]
+        if self.face.is_some() {
+            return Some(FACE);
+        }
+        None
+    }
+}
+
+/// Caller-owned storage for the complete GET DATA response, including framing.
+#[cfg(tc_federal_biometric)]
+pub struct BiometricBuffer<'input> {
+    response: &'input mut [u8],
+    #[cfg(tc_capability = "piv-biometric-embedded-signer")]
+    embedded_signer_trust: Option<&'input Context<'input>>,
+}
+
+#[cfg(tc_federal_biometric)]
+impl<'input> BiometricBuffer<'input> {
+    /// Use the authenticated CHUID's signer for a record that omits its certificate.
+    pub fn new(response: &'input mut [u8]) -> Self {
+        Self {
+            response,
+            #[cfg(tc_capability = "piv-biometric-embedded-signer")]
+            embedded_signer_trust: None,
+        }
+    }
+
+    /// Allow a distinct embedded signer under this trust context at the
+    /// transaction's evaluation time.
+    #[cfg(tc_capability = "piv-biometric-embedded-signer")]
+    pub fn with_embedded_signer_trust(mut self, trust: &'input Context<'input>) -> Self {
+        self.embedded_signer_trust = Some(trust);
+        self
+    }
 }
 
 /// Request 9A trust and proof during the same transaction as 9E.
@@ -138,6 +239,8 @@ pub enum Check {
     PivAuthentication,
     Chuid,
     Security,
+    #[cfg(tc_federal_biometric)]
+    Biometric(u16),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -232,6 +335,16 @@ pub struct AuthenticatedCredential<'input> {
     piv_authentication: Option<crate::x509::trust::Authenticated<'input>>,
     chuid: AuthenticatedChuid<'input>,
     security: AuthenticatedSecurity<'input, 'input>,
+    #[cfg(all(
+        tc_federal_biometric,
+        tc_capability = "piv-biometric-authenticate-fingerprint"
+    ))]
+    fingerprint: Option<AuthenticatedBiometric<'input>>,
+    #[cfg(all(
+        tc_federal_biometric,
+        tc_capability = "piv-biometric-authenticate-face-piv"
+    ))]
+    face: Option<AuthenticatedBiometric<'input>>,
 }
 
 impl<'input> AuthenticatedCredential<'input> {
@@ -250,6 +363,24 @@ impl<'input> AuthenticatedCredential<'input> {
     pub const fn security(&self) -> &AuthenticatedSecurity<'input, 'input> {
         &self.security
     }
+
+    /// Stored signed fingerprint data from this transaction. Match a live sample separately.
+    #[cfg(all(
+        tc_federal_biometric,
+        tc_capability = "piv-biometric-authenticate-fingerprint"
+    ))]
+    pub const fn fingerprint(&self) -> Option<&AuthenticatedBiometric<'input>> {
+        self.fingerprint.as_ref()
+    }
+
+    /// Stored signed facial image from this transaction. Match a live sample separately.
+    #[cfg(all(
+        tc_federal_biometric,
+        tc_capability = "piv-biometric-authenticate-face-piv"
+    ))]
+    pub const fn face(&self) -> Option<&AuthenticatedBiometric<'input>> {
+        self.face.as_ref()
+    }
 }
 
 impl<T: Transport> Link<'_, T> {
@@ -258,10 +389,11 @@ impl<T: Transport> Link<'_, T> {
     /// Use the protected counterpart on contactless. Verify the PIN on this
     /// link before requesting PIN-gated containers. This transaction verifies
     /// 9E possession and the signed object values. Request 9A separately in
-    /// the read buffers when the PIN-bound capability is selected. Biometric
-    /// signatures and record semantics remain separate steps.
+    /// the read buffers when the PIN-bound capability is selected. Use
+    /// `Reads::with_biometrics` to require signed fingerprint or facial image data.
     pub fn authenticate_federal_piv<
         'input,
+        'temporary,
         const FRAMES: usize,
         const OIDS: usize,
         const CRLS: usize,
@@ -271,7 +403,7 @@ impl<T: Transport> Link<'_, T> {
         const CANDIDATES: usize,
     >(
         &mut self,
-        reads: Reads<'input, '_>,
+        reads: impl Into<RequestedReads<'input, 'temporary>>,
         policy: Policy<'input>,
         scratch: Scratch<'_, '_, 'input, FRAMES, OIDS, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
         execution: Execution<'_, impl Entropy, impl FnMut() -> Result<UtcTime, Error>>,
@@ -282,7 +414,7 @@ impl<T: Transport> Link<'_, T> {
         ) -> Result<(), Error>,
     ) -> Result<AuthenticatedCredential<'input>, AuthenticationError> {
         self.authenticate_federal(
-            reads,
+            reads.into(),
             policy,
             scratch,
             execution,
@@ -297,6 +429,7 @@ impl<T: Transport> Link<'_, T> {
     #[cfg(tc_capability = "x509-revocation-ocsp")]
     pub fn authenticate_federal_piv_with_ocsp<
         'input,
+        'temporary,
         const FRAMES: usize,
         const OIDS: usize,
         const CRLS: usize,
@@ -306,7 +439,7 @@ impl<T: Transport> Link<'_, T> {
         const CANDIDATES: usize,
     >(
         &mut self,
-        reads: Reads<'input, '_>,
+        reads: impl Into<RequestedReads<'input, 'temporary>>,
         policy: Policy<'input>,
         scratch: Scratch<'_, '_, 'input, FRAMES, OIDS, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
         execution: Execution<'_, impl Entropy, impl FnMut() -> Result<UtcTime, Error>>,
@@ -317,7 +450,7 @@ impl<T: Transport> Link<'_, T> {
             &mut SignatureBudget,
         ) -> Result<(), Error>,
     ) -> Result<AuthenticatedCredential<'input>, AuthenticationError> {
-        self.authenticate_federal(reads, policy, scratch, execution, ocsp, verify)
+        self.authenticate_federal(reads.into(), policy, scratch, execution, ocsp, verify)
     }
 
     fn authenticate_federal<
@@ -331,7 +464,7 @@ impl<T: Transport> Link<'_, T> {
         const CANDIDATES: usize,
     >(
         &mut self,
-        reads: Reads<'input, '_>,
+        reads: RequestedReads<'input, '_>,
         policy: Policy<'input>,
         mut scratch: Scratch<
             '_,
@@ -362,6 +495,11 @@ impl<T: Transport> Link<'_, T> {
         {
             return Err(AuthenticationError::Link(CardError::Refused));
         }
+        let RequestedReads {
+            reads,
+            #[cfg(tc_federal_biometric)]
+            mut biometrics,
+        } = reads;
         #[cfg(all(
             tc_capability = "x509-revocation-ocsp",
             tc_capability = "piv-federal-authenticate-pin"
@@ -371,6 +509,15 @@ impl<T: Transport> Link<'_, T> {
                 check: Check::PivAuthentication,
                 error: Error::Argument,
             });
+        }
+        #[cfg(tc_federal_biometric)]
+        if let Some(container) = biometrics.pending_container() {
+            if state.pin_verified == 0 {
+                return Err(AuthenticationError::Read {
+                    container,
+                    error: CardError::Refused,
+                });
+            }
         }
         let time = |error| AuthenticationError::Validation {
             check: Check::Time,
@@ -499,6 +646,16 @@ impl<T: Transport> Link<'_, T> {
                 ))
             })
             .transpose()?;
+        #[cfg(all(
+            tc_federal_biometric,
+            tc_capability = "piv-biometric-authenticate-fingerprint"
+        ))]
+        let mut fingerprint = None;
+        #[cfg(all(
+            tc_federal_biometric,
+            tc_capability = "piv-biometric-authenticate-face-piv"
+        ))]
+        let mut face = None;
         for entry in security
             .mapping()
             .entries()
@@ -518,6 +675,52 @@ impl<T: Transport> Link<'_, T> {
                     continue;
                 }
             }
+            #[cfg(tc_federal_biometric)]
+            {
+                let request = match container {
+                    #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
+                    FINGERPRINT => biometrics.fingerprint.take().map(|storage| {
+                        (storage, RecordFormat::FingerprintTemplate, &mut fingerprint)
+                    }),
+                    #[cfg(tc_capability = "piv-biometric-authenticate-face-piv")]
+                    FACE => biometrics
+                        .face
+                        .take()
+                        .map(|storage| (storage, RecordFormat::PivFaceImage, &mut face)),
+                    _ => None,
+                };
+                if let Some((storage, format, result)) = request {
+                    let check = Check::Biometric(container);
+                    let invalid = |error| AuthenticationError::Validation { check, error };
+                    let object =
+                        self.federal_object(container, storage.response, execution.signature_work)?;
+                    match_digest(&security, container, object.value, execution.signature_work)?;
+                    // SP 800-73-5 Part 1 Tables 12 and 14 define an empty error detection code.
+                    let value = biometric_value(
+                        object.value,
+                        policy.content.cms_path_inputs().1.parsing,
+                        &[0xfe, 0],
+                    )
+                    .map_err(invalid)?;
+                    let request = biometric_authentication::Request::new(value, format);
+                    #[cfg(tc_capability = "piv-biometric-embedded-signer")]
+                    let request = match storage.embedded_signer_trust {
+                        Some(trust) => request.with_embedded_signer_trust(trust),
+                        None => request,
+                    };
+                    let outcome = biometric_authentication::authenticate(
+                        &chuid,
+                        request,
+                        &policy.cms,
+                        scratch.cms(),
+                        execution.signature_work,
+                        &mut verify,
+                    )
+                    .map_err(invalid)?;
+                    *result = Some(accepted(outcome, check)?);
+                    continue;
+                }
+            }
             let value = if container == CARD {
                 original_card.value
             } else {
@@ -527,6 +730,13 @@ impl<T: Transport> Link<'_, T> {
             match_digest(&security, container, value, execution.signature_work)?;
         }
 
+        #[cfg(tc_federal_biometric)]
+        if let Some(container) = biometrics.pending_container() {
+            return Err(AuthenticationError::Digest {
+                container,
+                error: Error::Invalid,
+            });
+        }
         execution
             .signature_work
             .charge(der.len())
@@ -644,6 +854,16 @@ impl<T: Transport> Link<'_, T> {
             piv_authentication: piv_authentication.map(|(certificate, _)| certificate),
             chuid,
             security,
+            #[cfg(all(
+                tc_federal_biometric,
+                tc_capability = "piv-biometric-authenticate-fingerprint"
+            ))]
+            fingerprint,
+            #[cfg(all(
+                tc_federal_biometric,
+                tc_capability = "piv-biometric-authenticate-face-piv"
+            ))]
+            face,
         })
     }
 

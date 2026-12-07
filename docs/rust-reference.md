@@ -94,8 +94,9 @@ For `gcm_ghash = "hardware"`, supply a safe multiplication function with the sig
 `tiny_crypto_rust::define_ghash_provider!(ghash_multiply)` in the application or its
 platform crate. The function receives the accumulator and hash subkey in SP 800-38D
 bit order. Bring up the accelerator before using AES-GCM and serialize access if
-callers can overlap. Return the complete product before the call ends. The C hook
-has no error return. See the [host reference probe](../tests/rust/aes_tuning_probe.rs)
+callers can overlap. Keep timing and memory access independent of the inputs and
+discard any copies before returning. Return the complete product synchronously
+and keep the provider panic-free. See the [host reference probe](../tests/rust/aes_tuning_probe.rs)
 for the provider wiring and the same vector through one-shot and streaming GCM.
 
 ## Cryptography reference
@@ -635,9 +636,24 @@ Call `authenticate_federal_piv_with_ocsp` on either link type and supply
 key you need to cover. The content signers still use the content trust
 context and its CRLs. [OCSP coverage and limits](x509-revocation.md#authenticate-a-certificate)
 
-Apply your reader policy to unmapped objects and signed biometrics.
-On a protected link, check the CVC UUID against the authenticated CHUID when
-your policy requires an identity match.
+To require a signed fingerprint or facial image during the same transaction,
+select its `piv-biometric-authenticate-fingerprint` or
+`piv-biometric-authenticate-face-piv` selector and its record reader
+(`piv-object-fingerprint` or `piv-object-face`). Add `piv-cms-biometric`, the
+CBEFF readers, and `tlv-read-iso7816`. Verify the PIN first. Use
+`BiometricBuffer::new` with room for each complete GET DATA response,
+including framing. Build the request with `reads.with_biometrics(biometrics)`
+and pass it to the Federal authentication method.
+
+Each requested object needs a Security Object mapping. The transaction checks
+that digest and verifies the CBEFF signature against the authenticated CHUID.
+Read `AuthenticatedCredential::fingerprint` or `face` for the borrowed record
+to use in your application's holder match. With `piv-biometric-embedded-signer`,
+use `BiometricBuffer::with_embedded_signer_trust` to allow a distinct signer at
+the same evaluation time.
+
+Apply your reader policy to unmapped objects. On a protected link, check the
+CVC UUID against the authenticated CHUID when your policy requires an identity match.
 
 ### EAC card verifiable certificates
 
@@ -955,8 +971,8 @@ receipt attests the stored encrypted fingerprint bytes.
 To verify the stored fingerprint signature, add `twic-object-decrypt`,
 `tlv-read-iso7816`, and `piv-biometric-authenticate-fingerprint` with the
 [biometric CMS and record readers](#biometric-cms-authentication).
-Call `Link::authenticate_twic_legacy_with_fingerprint` with the normal reads
-and a `Fingerprint` containing the Privacy Key and a plaintext buffer large
+Pass `(reads, fingerprint)` to `Link::authenticate_twic_legacy_with_fingerprint`.
+The `Fingerprint` contains the Privacy Key and a plaintext buffer large
 enough for the encrypted BC value, including padding. The reader checks the
 original LDS digest first, then decrypts and authenticates the CBEFF record
 against the TWIC CHUID. It accepts SHA-1 and SHA-256 under the selected CMS

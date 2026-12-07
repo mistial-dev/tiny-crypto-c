@@ -19,6 +19,10 @@
 use core::num::NonZeroUsize;
 #[cfg(tc_capability = "piv-federal-authenticate-pin")]
 use tiny_crypto_rust::piv::federal_authentication::PivAuthentication;
+#[cfg(tc_federal_biometric)]
+use tiny_crypto_rust::piv::federal_authentication::{
+    AuthenticatedCredential, BiometricBuffer, BiometricReads,
+};
 use tiny_crypto_rust::{
     cms::path::{
         trust::{Options, Scratch as CmsScratch},
@@ -110,6 +114,12 @@ impl Entropy for RecordedEntropy<'_> {
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Mode {
     Good,
+    #[cfg(tc_federal_biometric)]
+    Biometrics,
+    #[cfg(tc_federal_biometric)]
+    BiometricsWithoutPin,
+    #[cfg(tc_federal_biometric)]
+    TamperedBiometric,
     #[cfg(tc_capability = "x509-revocation-ocsp")]
     GoodOcsp,
     #[cfg(tc_capability = "x509-revocation-ocsp")]
@@ -126,6 +136,51 @@ enum Mode {
     WrongProof,
     GzipOutputLimit,
     PlainContactless,
+}
+
+#[cfg(all(
+    tc_federal_biometric,
+    tc_capability = "piv-biometric-authenticate-fingerprint"
+))]
+const FIRST_BIOMETRIC: (u16, u32) = (0x6010, 0x5fc103);
+#[cfg(all(
+    tc_federal_biometric,
+    not(tc_capability = "piv-biometric-authenticate-fingerprint")
+))]
+const FIRST_BIOMETRIC: (u16, u32) = (0x6030, 0x5fc108);
+
+#[cfg(tc_federal_biometric)]
+fn check_biometrics(receipt: &AuthenticatedCredential<'_>, trace: &str) {
+    use tiny_crypto_rust::piv::{biometric_authentication::RecordFormat, objects::cbeff::Envelope};
+
+    for (tag, biometric, format) in [
+        #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
+        (
+            "5fc103",
+            receipt.fingerprint().unwrap(),
+            RecordFormat::FingerprintTemplate,
+        ),
+        #[cfg(tc_capability = "piv-biometric-authenticate-face-piv")]
+        (
+            "5fc108",
+            receipt.face().unwrap(),
+            RecordFormat::PivFaceImage,
+        ),
+    ] {
+        let prefix = format!("object {tag} ");
+        let response = hex(trace
+            .lines()
+            .find_map(|line| line.strip_prefix(&prefix))
+            .unwrap());
+        let outer = Iso7816::read(&response, LIMITS).unwrap();
+        let obj = Iso7816::read(outer.value(), LIMITS).unwrap();
+        let original = Envelope::read(obj.value()).unwrap();
+        assert_eq!(biometric.format(), format);
+        assert_eq!(biometric.record(), original.record);
+        assert_eq!(biometric.signed_content(), original.signed_content);
+        assert_eq!(biometric.signer().der(), receipt.chuid().signer().der());
+        assert_eq!(biometric.signer().evidence(), Evidence::Covered);
+    }
 }
 
 struct Replay<'a> {
@@ -220,6 +275,10 @@ impl Transport for Replay<'_> {
                     .ok_or(TransportError)?;
                 let mut value = hex(encoded);
                 if self.mode == Mode::WrongDigest && id == 0x5fc107 {
+                    *value.last_mut().ok_or(TransportError)? ^= 1;
+                }
+                #[cfg(tc_federal_biometric)]
+                if self.mode == Mode::TamperedBiometric && id == FIRST_BIOMETRIC.1 {
                     *value.last_mut().ok_or(TransportError)? ^= 1;
                 }
                 self.begin(response, value, *le)
@@ -339,6 +398,12 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
 
     for mode in [
         Mode::Good,
+        #[cfg(tc_federal_biometric)]
+        Mode::Biometrics,
+        #[cfg(tc_federal_biometric)]
+        Mode::BiometricsWithoutPin,
+        #[cfg(tc_federal_biometric)]
+        Mode::TamperedBiometric,
         #[cfg(tc_capability = "x509-revocation-ocsp")]
         Mode::GoodOcsp,
         #[cfg(tc_capability = "x509-revocation-ocsp")]
@@ -389,6 +454,8 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
         .unwrap();
         link.select_piv(&mut [0; 256]).unwrap();
         let skip_pin = matches!(mode, Mode::NoPin | Mode::PlainContactless);
+        #[cfg(tc_federal_biometric)]
+        let skip_pin = skip_pin || mode == Mode::BiometricsWithoutPin;
         #[cfg(tc_capability = "piv-federal-authenticate-pin")]
         let skip_pin = skip_pin || mode == Mode::PinRequestedWithoutPin;
         if !skip_pin {
@@ -468,23 +535,48 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
         let authenticate = Link::authenticate_federal_piv_with_ocsp;
         #[cfg(not(tc_capability = "x509-revocation-ocsp"))]
         let authenticate = Link::authenticate_federal_piv;
+        let reads = Reads {
+            certificate: &mut card_bytes,
+            decoded_certificate: &mut card_der,
+            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+            piv_authentication: pin_requested.then_some(PivAuthentication {
+                trust: pin_trust,
+                rsa_padding: RsaPadding::Pkcs1v15,
+                response: &mut piv_response,
+                decoded_certificate: &mut piv_der,
+            }),
+            chuid: &mut chuid,
+            security: &mut security,
+            joined_lds: &mut [],
+            mapped: &mut mapped,
+        };
+        #[cfg(all(
+            tc_federal_biometric,
+            tc_capability = "piv-biometric-authenticate-fingerprint"
+        ))]
+        let mut fingerprint = vec![0; LIMITS.max_input];
+        #[cfg(all(
+            tc_federal_biometric,
+            tc_capability = "piv-biometric-authenticate-face-piv"
+        ))]
+        let mut face = vec![0; LIMITS.max_input];
+        #[cfg(tc_federal_biometric)]
+        let request_biometrics = matches!(
+            mode,
+            Mode::Biometrics | Mode::BiometricsWithoutPin | Mode::TamperedBiometric
+        );
+        #[cfg(all(tc_federal_biometric, tc_capability = "x509-revocation-ocsp"))]
+        let request_biometrics = request_biometrics || mode == Mode::GoodOcsp;
+        #[cfg(tc_federal_biometric)]
+        let reads = reads.with_biometrics(BiometricReads {
+            #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
+            fingerprint: request_biometrics.then_some(BiometricBuffer::new(&mut fingerprint)),
+            #[cfg(tc_capability = "piv-biometric-authenticate-face-piv")]
+            face: request_biometrics.then_some(BiometricBuffer::new(&mut face)),
+        });
         let result = authenticate(
             &mut link,
-            Reads {
-                certificate: &mut card_bytes,
-                decoded_certificate: &mut card_der,
-                #[cfg(tc_capability = "piv-federal-authenticate-pin")]
-                piv_authentication: pin_requested.then_some(PivAuthentication {
-                    trust: pin_trust,
-                    rsa_padding: RsaPadding::Pkcs1v15,
-                    response: &mut piv_response,
-                    decoded_certificate: &mut piv_der,
-                }),
-                chuid: &mut chuid,
-                security: &mut security,
-                joined_lds: &mut [],
-                mapped: &mut mapped,
-            },
+            reads,
             Policy {
                 card: mode_card_trust,
                 content: &content_trust,
@@ -529,6 +621,18 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
             },
         );
         match mode {
+            #[cfg(tc_federal_biometric)]
+            Mode::Biometrics => check_biometrics(&result.unwrap(), &trace),
+            #[cfg(tc_federal_biometric)]
+            Mode::BiometricsWithoutPin => assert!(matches!(
+                result, Err(AuthenticationError::Read { container, error: CardError::Refused })
+                if container == FIRST_BIOMETRIC.0
+            )),
+            #[cfg(tc_federal_biometric)]
+            Mode::TamperedBiometric => assert!(matches!(
+                result, Err(AuthenticationError::Digest { container, error: Error::Invalid })
+                if container == FIRST_BIOMETRIC.0
+            )),
             Mode::Good => {
                 let receipt = result.unwrap();
                 assert_eq!(receipt.card().certificate().der(), expected_card);
@@ -536,10 +640,22 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
                 assert_eq!(receipt.chuid().signer().evidence(), Evidence::Covered);
                 assert_eq!(receipt.security().signer().evidence(), Evidence::Covered);
                 assert_eq!(receipt.security().mapping().entries().len(), 7);
+                #[cfg(all(
+                    tc_federal_biometric,
+                    tc_capability = "piv-biometric-authenticate-fingerprint"
+                ))]
+                assert!(receipt.fingerprint().is_none());
+                #[cfg(all(
+                    tc_federal_biometric,
+                    tc_capability = "piv-biometric-authenticate-face-piv"
+                ))]
+                assert!(receipt.face().is_none());
             }
             #[cfg(tc_capability = "x509-revocation-ocsp")]
             Mode::GoodOcsp => {
                 let receipt = result.unwrap();
+                #[cfg(tc_federal_biometric)]
+                check_biometrics(&receipt, &trace);
                 assert_eq!(receipt.card().certificate().der(), expected_card);
                 assert_eq!(receipt.card().certificate().evidence(), Evidence::Covered);
             }
@@ -607,6 +723,8 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
         drop(link);
         let proved_9e = match mode {
             Mode::Good | Mode::WrongProof => true,
+            #[cfg(tc_federal_biometric)]
+            Mode::Biometrics => true,
             #[cfg(tc_capability = "x509-revocation-ocsp")]
             Mode::GoodOcsp => true,
             #[cfg(all(
@@ -618,6 +736,23 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
         };
         assert_eq!(entropy.1, usize::from(proved_9e));
         match mode {
+            #[cfg(tc_federal_biometric)]
+            Mode::Biometrics => {
+                assert!(transport.proof_commands >= 1);
+                for tag in [0x5fc103, 0x5fc108] {
+                    assert_eq!(transport.sent.iter().filter(|&&id| id == tag).count(), 1);
+                }
+            }
+            #[cfg(tc_federal_biometric)]
+            Mode::BiometricsWithoutPin => {
+                assert_eq!(transport.proof_commands, 0);
+                assert!(transport.sent.is_empty());
+            }
+            #[cfg(tc_federal_biometric)]
+            Mode::TamperedBiometric => {
+                assert_eq!(transport.proof_commands, 0);
+                assert_eq!(transport.sent.last(), Some(&FIRST_BIOMETRIC.1));
+            }
             Mode::Good | Mode::WrongProof => {
                 assert!(transport.proof_commands >= 1);
                 assert_eq!(
@@ -1002,6 +1137,16 @@ mod protected {
         };
         let mut proof_entropy = RecordedEntropy(proof_bytes.as_ref(), 0);
         let mut cvc_engine = NativeVerifier::default();
+        #[cfg(all(
+            tc_federal_biometric,
+            tc_capability = "piv-biometric-authenticate-fingerprint"
+        ))]
+        let mut fingerprint = vec![0; LIMITS.max_input];
+        #[cfg(all(
+            tc_federal_biometric,
+            tc_capability = "piv-biometric-authenticate-face-piv"
+        ))]
+        let mut face = vec![0; LIMITS.max_input];
         let mut receipt_reads = [0; 16_384];
         let mut card_bytes = [0; 2048];
         let mut card_der = [0; 4096];
@@ -1057,23 +1202,31 @@ mod protected {
                     let authenticate = ProtectedLink::authenticate_federal_piv_with_ocsp;
                     #[cfg(not(tc_capability = "x509-revocation-ocsp"))]
                     let authenticate = ProtectedLink::authenticate_federal_piv;
+                    let reads = Reads {
+                        certificate: &mut card_bytes,
+                        decoded_certificate: &mut card_der,
+                        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+                        piv_authentication: Some(PivAuthentication {
+                            trust: &card_trust,
+                            rsa_padding: RsaPadding::Pkcs1v15,
+                            response: &mut piv_response,
+                            decoded_certificate: &mut piv_der,
+                        }),
+                        chuid: &mut chuid,
+                        security: &mut security,
+                        joined_lds: &mut [],
+                        mapped: &mut receipt_reads,
+                    };
+                    #[cfg(tc_federal_biometric)]
+                    let reads = reads.with_biometrics(BiometricReads {
+                        #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
+                        fingerprint: Some(BiometricBuffer::new(&mut fingerprint)),
+                        #[cfg(tc_capability = "piv-biometric-authenticate-face-piv")]
+                        face: Some(BiometricBuffer::new(&mut face)),
+                    });
                     Ok(authenticate(
                         protected,
-                        Reads {
-                            certificate: &mut card_bytes,
-                            decoded_certificate: &mut card_der,
-                            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
-                            piv_authentication: Some(PivAuthentication {
-                                trust: &card_trust,
-                                rsa_padding: RsaPadding::Pkcs1v15,
-                                response: &mut piv_response,
-                                decoded_certificate: &mut piv_der,
-                            }),
-                            chuid: &mut chuid,
-                            security: &mut security,
-                            joined_lds: &mut [],
-                            mapped: &mut receipt_reads,
-                        },
+                        reads,
                         Policy {
                             card: &card_trust,
                             content: &content_trust,
@@ -1123,6 +1276,8 @@ mod protected {
             .unwrap();
         assert_eq!(receipt.card().certificate().evidence(), Evidence::Covered);
         assert_eq!(receipt.chuid().chuid().card_uuid, &uuid);
+        #[cfg(tc_federal_biometric)]
+        check_biometrics(&receipt, &trace);
         assert_eq!(receipt.security().signer().evidence(), Evidence::Covered);
         assert_eq!(receipt.security().mapping().entries().len(), 7);
         #[cfg(tc_capability = "piv-federal-authenticate-pin")]

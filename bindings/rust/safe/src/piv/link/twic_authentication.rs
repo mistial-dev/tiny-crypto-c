@@ -265,15 +265,10 @@ pub(super) fn decrypt_biometric<'output>(
     limits: crate::tlv::Limits,
     budget: &mut SignatureBudget,
 ) -> Result<&'output [u8], Error> {
-    let payload = crate::tlv::Iso7816::read(stored, limits)?;
-    if payload.header().tag() != [0xbc] || payload.encoded().len() != stored.len() {
-        return Err(Error::Invalid);
-    }
-    budget.charge(payload.value().len())?;
-    let plaintext = plaintext
-        .get_mut(..payload.value().len())
-        .ok_or(Error::Limit)?;
-    plaintext.copy_from_slice(payload.value());
+    let payload = super::credential_objects::biometric_value(stored, limits, &[])?;
+    budget.charge(payload.len())?;
+    let plaintext = plaintext.get_mut(..payload.len()).ok_or(Error::Limit)?;
+    plaintext.copy_from_slice(payload);
     key.decrypt_in_place(plaintext)
 }
 
