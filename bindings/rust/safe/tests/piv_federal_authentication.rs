@@ -47,6 +47,11 @@ use tiny_crypto_rust::{
     },
     Entropy, EntropyError, Error,
 };
+#[cfg(tc_capability = "x509-revocation-ocsp")]
+use tiny_crypto_rust::{
+    piv::federal_authentication::CertificateOcsp,
+    x509::revocation::{LeafOcspEvidence, OcspResponse},
+};
 
 const LIMITS: Limits = Limits {
     max_input: 16_384,
@@ -67,6 +72,19 @@ const CAPACITY: PathCapacity = PathCapacity {
     certificates: 3,
 };
 const WORK: usize = 20_000_000;
+
+#[cfg(tc_capability = "x509-revocation-ocsp")]
+fn leaf_ocsp<'der, 'scratch>(
+    response: &'der [u8],
+    slots: &'scratch mut [OcspResponse<'der>],
+) -> LeafOcspEvidence<'der, 'scratch> {
+    LeafOcspEvidence {
+        response,
+        slots,
+        max_responses: NonZeroUsize::new(16).unwrap(),
+        max_certificates: 4,
+    }
+}
 
 fn hex(value: &str) -> Vec<u8> {
     assert_eq!(value.len() % 2, 0);
@@ -92,6 +110,15 @@ impl Entropy for RecordedEntropy<'_> {
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Mode {
     Good,
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    GoodOcsp,
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    WrongOcsp,
+    #[cfg(all(
+        tc_capability = "x509-revocation-ocsp",
+        tc_capability = "piv-federal-authenticate-pin"
+    ))]
+    WrongPinOcsp,
     NoPin,
     #[cfg(tc_capability = "piv-federal-authenticate-pin")]
     PinRequestedWithoutPin,
@@ -300,9 +327,27 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
     limited_policy.certificate.parsing.max_input = GZIP_OUTPUT_LIMIT;
     let limited_card_trust = Context::new(source, &index, limited_policy).unwrap();
     let content_trust = Context::new(source, &index, trust).unwrap();
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    let empty = Index::new(&mut []);
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    let ocsp_trust = Context::new(source, &empty, trust).unwrap();
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    let (response, wrong) = (
+        read("x509/ocsp/sd33/card01_response.der"),
+        read("x509/ocsp/sd33/card02_response.der"),
+    );
 
     for mode in [
         Mode::Good,
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        Mode::GoodOcsp,
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        Mode::WrongOcsp,
+        #[cfg(all(
+            tc_capability = "x509-revocation-ocsp",
+            tc_capability = "piv-federal-authenticate-pin"
+        ))]
+        Mode::WrongPinOcsp,
         Mode::NoPin,
         #[cfg(tc_capability = "piv-federal-authenticate-pin")]
         Mode::PinRequestedWithoutPin,
@@ -370,30 +415,78 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
         let mut piv_response = [0; 2048];
         #[cfg(tc_capability = "piv-federal-authenticate-pin")]
         let mut piv_der = [0; 4096];
-        let result = link.authenticate_federal_piv(
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        let pin_requested = mode == Mode::PinRequestedWithoutPin;
+        #[cfg(all(
+            tc_capability = "x509-revocation-ocsp",
+            tc_capability = "piv-federal-authenticate-pin"
+        ))]
+        let pin_requested = pin_requested || mode == Mode::WrongPinOcsp;
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        let mut card_slots = [const { OcspResponse::new(&[]) }; 3];
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        let card_ocsp = match mode {
+            Mode::GoodOcsp => Some(leaf_ocsp(&response, &mut card_slots)),
+            Mode::WrongOcsp => Some(leaf_ocsp(&wrong, &mut card_slots)),
+            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+            Mode::WrongPinOcsp => Some(leaf_ocsp(&response, &mut card_slots)),
+            _ => None,
+        };
+        #[cfg(all(
+            tc_capability = "x509-revocation-ocsp",
+            tc_capability = "piv-federal-authenticate-pin"
+        ))]
+        let mut pin_slots = [const { OcspResponse::new(&[]) }; 3];
+        #[cfg(all(
+            tc_capability = "x509-revocation-ocsp",
+            tc_capability = "piv-federal-authenticate-pin"
+        ))]
+        let pin_ocsp = (mode == Mode::WrongPinOcsp).then(|| leaf_ocsp(&wrong, &mut pin_slots));
+        #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+        let pin_trust = &card_trust;
+        #[cfg(all(
+            tc_capability = "x509-revocation-ocsp",
+            tc_capability = "piv-federal-authenticate-pin"
+        ))]
+        let pin_trust = if pin_ocsp.is_some() {
+            &ocsp_trust
+        } else {
+            pin_trust
+        };
+        let mode_card_trust = if mode == Mode::GzipOutputLimit {
+            &limited_card_trust
+        } else {
+            &card_trust
+        };
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        let mode_card_trust = if card_ocsp.is_some() {
+            &ocsp_trust
+        } else {
+            mode_card_trust
+        };
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        let authenticate = Link::authenticate_federal_piv_with_ocsp;
+        #[cfg(not(tc_capability = "x509-revocation-ocsp"))]
+        let authenticate = Link::authenticate_federal_piv;
+        let result = authenticate(
+            &mut link,
             Reads {
                 certificate: &mut card_bytes,
                 decoded_certificate: &mut card_der,
                 #[cfg(tc_capability = "piv-federal-authenticate-pin")]
-                piv_authentication: (mode == Mode::PinRequestedWithoutPin).then_some(
-                    PivAuthentication {
-                        trust: &card_trust,
-                        rsa_padding: RsaPadding::Pkcs1v15,
-                        response: &mut piv_response,
-                        decoded_certificate: &mut piv_der,
-                    },
-                ),
+                piv_authentication: pin_requested.then_some(PivAuthentication {
+                    trust: pin_trust,
+                    rsa_padding: RsaPadding::Pkcs1v15,
+                    response: &mut piv_response,
+                    decoded_certificate: &mut piv_der,
+                }),
                 chuid: &mut chuid,
                 security: &mut security,
                 joined_lds: &mut [],
                 mapped: &mut mapped,
             },
             Policy {
-                card: if mode == Mode::GzipOutputLimit {
-                    &limited_card_trust
-                } else {
-                    &card_trust
-                },
+                card: mode_card_trust,
                 content: &content_trust,
                 rsa_padding: RsaPadding::Pkcs1v15,
                 cms: Options {
@@ -423,6 +516,12 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
                 entropy: &mut entropy,
                 now: || Ok(at),
             },
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            CertificateOcsp {
+                card_authentication: card_ocsp,
+                #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+                piv_authentication: pin_ocsp,
+            },
             |input: SignatureInput<'_>, key: &PublicKey<'_>, work: &mut SignatureBudget| match input
             {
                 SignatureInput::Message(message) => native.verify_message(message, key, work),
@@ -438,6 +537,31 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
                 assert_eq!(receipt.security().signer().evidence(), Evidence::Covered);
                 assert_eq!(receipt.security().mapping().entries().len(), 7);
             }
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            Mode::GoodOcsp => {
+                let receipt = result.unwrap();
+                assert_eq!(receipt.card().certificate().der(), expected_card);
+                assert_eq!(receipt.card().certificate().evidence(), Evidence::Covered);
+            }
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            Mode::WrongOcsp => assert!(matches!(
+                result,
+                Err(AuthenticationError::MissingEvidence {
+                    check: Check::CardCertificate,
+                    certificate_index: 0,
+                })
+            )),
+            #[cfg(all(
+                tc_capability = "x509-revocation-ocsp",
+                tc_capability = "piv-federal-authenticate-pin"
+            ))]
+            Mode::WrongPinOcsp => assert!(matches!(
+                result,
+                Err(AuthenticationError::MissingEvidence {
+                    check: Check::PivAuthentication,
+                    certificate_index: 0,
+                })
+            )),
             #[cfg(tc_capability = "piv-federal-authenticate-pin")]
             Mode::PinRequestedWithoutPin => assert!(matches!(
                 result,
@@ -481,10 +605,18 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
             )),
         }
         drop(link);
-        assert_eq!(
-            entropy.1,
-            usize::from(matches!(mode, Mode::Good | Mode::WrongProof))
-        );
+        let proved_9e = match mode {
+            Mode::Good | Mode::WrongProof => true,
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            Mode::GoodOcsp => true,
+            #[cfg(all(
+                tc_capability = "x509-revocation-ocsp",
+                tc_capability = "piv-federal-authenticate-pin"
+            ))]
+            Mode::WrongPinOcsp => true,
+            _ => false,
+        };
+        assert_eq!(entropy.1, usize::from(proved_9e));
         match mode {
             Mode::Good | Mode::WrongProof => {
                 assert!(transport.proof_commands >= 1);
@@ -499,6 +631,21 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
             Mode::NoPin | Mode::WrongDigest => {
                 assert_eq!(transport.proof_commands, 0);
                 assert_eq!(transport.sent, [0x5fc101, 0x5fc102, 0x5fc106, 0x5fc107]);
+            }
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            Mode::GoodOcsp => assert!(transport.proof_commands >= 1),
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            Mode::WrongOcsp => {
+                assert_eq!(transport.proof_commands, 0);
+                assert_eq!(transport.sent, [0x5fc101]);
+            }
+            #[cfg(all(
+                tc_capability = "x509-revocation-ocsp",
+                tc_capability = "piv-federal-authenticate-pin"
+            ))]
+            Mode::WrongPinOcsp => {
+                assert!(transport.proof_commands >= 1);
+                assert!(transport.sent.contains(&0x5fc105));
             }
             Mode::GzipOutputLimit => {
                 assert_eq!(transport.proof_commands, 0);
@@ -810,6 +957,11 @@ mod protected {
             evidence: EvidencePolicy::Required,
             max_candidates: 8,
         };
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        let key_index = Index::new(&mut []);
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        let card_trust = Context::new(rsa_source, &key_index, policy).unwrap();
+        #[cfg(not(tc_capability = "x509-revocation-ocsp"))]
         let card_trust = Context::new(rsa_source, &rsa_index, policy).unwrap();
         let content_trust = Context::new(rsa_source, &rsa_index, policy).unwrap();
         let sm_trust = Context::new(sm_source, &sm_index, policy).unwrap();
@@ -859,6 +1011,15 @@ mod protected {
         let mut piv_response = [0; 2048];
         #[cfg(tc_capability = "piv-federal-authenticate-pin")]
         let mut piv_der = [0; 4096];
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        let ocsp_response = read("x509/ocsp/sd33/card01_response.der");
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        let mut card_slots = [const { OcspResponse::new(&[]) }; 3];
+        #[cfg(all(
+            tc_capability = "x509-revocation-ocsp",
+            tc_capability = "piv-federal-authenticate-pin"
+        ))]
+        let mut pin_slots = [const { OcspResponse::new(&[]) }; 3];
         let receipt = link
             .with_secure_messaging(
                 Suite::Cs7,
@@ -891,7 +1052,13 @@ mod protected {
                         .establish(Some(&pairing))?;
                     assert_eq!(mode, VciMode::Paired);
                     protected.verify_pin(PinReference::Application, digits, 3)?;
-                    Ok(protected.authenticate_federal_piv(
+                    use tiny_crypto_rust::piv::secure::ProtectedLink;
+                    #[cfg(tc_capability = "x509-revocation-ocsp")]
+                    let authenticate = ProtectedLink::authenticate_federal_piv_with_ocsp;
+                    #[cfg(not(tc_capability = "x509-revocation-ocsp"))]
+                    let authenticate = ProtectedLink::authenticate_federal_piv;
+                    Ok(authenticate(
+                        protected,
                         Reads {
                             certificate: &mut card_bytes,
                             decoded_certificate: &mut card_der,
@@ -938,7 +1105,17 @@ mod protected {
                             entropy: &mut proof_entropy,
                             now: || Ok(at),
                         },
-                        |input, key, work| verify_native(&mut native, input, key, work),
+                        #[cfg(tc_capability = "x509-revocation-ocsp")]
+                        CertificateOcsp {
+                            card_authentication: Some(leaf_ocsp(&ocsp_response, &mut card_slots)),
+                            #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+                            piv_authentication: Some(leaf_ocsp(&ocsp_response, &mut pin_slots)),
+                        },
+                        |input: SignatureInput<'_>,
+                         key: &PublicKey<'_>,
+                         work: &mut SignatureBudget| {
+                            verify_native(&mut native, input, key, work)
+                        },
                     ))
                 },
             )

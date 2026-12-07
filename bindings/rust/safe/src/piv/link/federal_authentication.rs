@@ -18,8 +18,8 @@ use crate::{
         catalog::{Catalog, ObjectKind},
         certificate_profile::{read, Profile, Usage},
         chuid_authentication::{
-            authenticate as authenticate_chuid, authenticate_card_certificate, check_binding,
-            AuthenticatedChuid, CardCertificate, Request as ChuidRequest,
+            authenticate as authenticate_chuid, authenticate_card_certificate_with_evidence,
+            check_binding, AuthenticatedChuid, CardCertificate, Request as ChuidRequest,
         },
         objects::{
             certificate::{decode, DecodeProfile, Der},
@@ -38,6 +38,9 @@ use crate::{
 };
 use core::num::NonZeroUsize;
 use tiny_crypto_c_sys as sys;
+
+#[cfg(tc_capability = "x509-revocation-ocsp")]
+use crate::x509::revocation::LeafOcspEvidence;
 
 const CARD: u16 = 0x0500;
 #[cfg(tc_capability = "piv-federal-authenticate-pin")]
@@ -76,6 +79,17 @@ pub struct PivAuthentication<'input> {
     pub response: &'input mut [u8],
     /// Space for the 9A DER when 5FC105 uses GZIP compression.
     pub decoded_certificate: &'input mut [u8],
+}
+
+/// Optional OCSP inputs for the separately validated key certificates.
+#[cfg(tc_capability = "x509-revocation-ocsp")]
+#[derive(Default)]
+pub struct CertificateOcsp<'der, 'scratch> {
+    /// Response and descriptor storage for the 9E path.
+    pub card_authentication: Option<LeafOcspEvidence<'der, 'scratch>>,
+    /// Response and descriptor storage for a requested 9A path.
+    #[cfg(tc_capability = "piv-federal-authenticate-pin")]
+    pub piv_authentication: Option<LeafOcspEvidence<'der, 'scratch>>,
 }
 
 /// Separate trust contexts for card certificates and content signers.
@@ -259,6 +273,66 @@ impl<T: Transport> Link<'_, T> {
         &mut self,
         reads: Reads<'input, '_>,
         policy: Policy<'input>,
+        scratch: Scratch<'_, '_, 'input, FRAMES, OIDS, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
+        execution: Execution<'_, impl Entropy, impl FnMut() -> Result<UtcTime, Error>>,
+        verify: impl FnMut(
+            SignatureInput<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<AuthenticatedCredential<'input>, AuthenticationError> {
+        self.authenticate_federal(
+            reads,
+            policy,
+            scratch,
+            execution,
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            CertificateOcsp::default(),
+            verify,
+        )
+    }
+
+    /// Authenticate Federal PIV with optional OCSP evidence for each requested key.
+    /// The key certificates use their own trust policies. Content signers still use CRLs.
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    pub fn authenticate_federal_piv_with_ocsp<
+        'input,
+        const FRAMES: usize,
+        const OIDS: usize,
+        const CRLS: usize,
+        const NODES: usize,
+        const DEPTH: usize,
+        const POLICIES: usize,
+        const CANDIDATES: usize,
+    >(
+        &mut self,
+        reads: Reads<'input, '_>,
+        policy: Policy<'input>,
+        scratch: Scratch<'_, '_, 'input, FRAMES, OIDS, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
+        execution: Execution<'_, impl Entropy, impl FnMut() -> Result<UtcTime, Error>>,
+        ocsp: CertificateOcsp<'_, '_>,
+        verify: impl FnMut(
+            SignatureInput<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<AuthenticatedCredential<'input>, AuthenticationError> {
+        self.authenticate_federal(reads, policy, scratch, execution, ocsp, verify)
+    }
+
+    fn authenticate_federal<
+        'input,
+        const FRAMES: usize,
+        const OIDS: usize,
+        const CRLS: usize,
+        const NODES: usize,
+        const DEPTH: usize,
+        const POLICIES: usize,
+        const CANDIDATES: usize,
+    >(
+        &mut self,
+        reads: Reads<'input, '_>,
+        policy: Policy<'input>,
         mut scratch: Scratch<
             '_,
             '_,
@@ -272,6 +346,7 @@ impl<T: Transport> Link<'_, T> {
             CANDIDATES,
         >,
         mut execution: Execution<'_, impl Entropy, impl FnMut() -> Result<UtcTime, Error>>,
+        #[cfg(tc_capability = "x509-revocation-ocsp")] ocsp: CertificateOcsp<'_, '_>,
         mut verify: impl FnMut(
             SignatureInput<'_>,
             &PublicKey<'_>,
@@ -286,6 +361,16 @@ impl<T: Transport> Link<'_, T> {
                 && (state.secured == 0 || state.vci == 0))
         {
             return Err(AuthenticationError::Link(CardError::Refused));
+        }
+        #[cfg(all(
+            tc_capability = "x509-revocation-ocsp",
+            tc_capability = "piv-federal-authenticate-pin"
+        ))]
+        if ocsp.piv_authentication.is_some() && reads.piv_authentication.is_none() {
+            return Err(AuthenticationError::Validation {
+                check: Check::PivAuthentication,
+                error: Error::Argument,
+            });
         }
         let time = |error| AuthenticationError::Validation {
             check: Check::Time,
@@ -339,11 +424,13 @@ impl<T: Transport> Link<'_, T> {
         )
         .map_err(certificate_error)?;
         let card = accepted(
-            authenticate_card_certificate(
+            authenticate_card_certificate_with_evidence(
                 identity,
                 policy.card,
                 scratch.cms().trust,
                 execution.signature_work,
+                #[cfg(tc_capability = "x509-revocation-ocsp")]
+                ocsp.card_authentication,
                 &mut verify,
             )
             .map_err(certificate_error)?,
@@ -497,17 +584,22 @@ impl<T: Transport> Link<'_, T> {
             .map_err(failed)?;
             check_binding(&identity, chuid.chuid(), at, execution.signature_work)
                 .map_err(failed)?;
-            let validated = accepted(
-                trust
-                    .authenticate(
-                        der,
-                        scratch.cms().trust,
-                        execution.signature_work,
-                        &mut verify,
-                    )
-                    .map_err(failed)?,
-                Check::PivAuthentication,
-            )?;
+            let path_scratch = scratch.cms().trust;
+            let budget = &mut *execution.signature_work;
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            let outcome = match ocsp.piv_authentication {
+                Some(evidence) => trust.authenticate_with_leaf_ocsp(
+                    der,
+                    path_scratch,
+                    budget,
+                    evidence,
+                    &mut verify,
+                ),
+                None => trust.authenticate(der, path_scratch, budget, &mut verify),
+            };
+            #[cfg(not(tc_capability = "x509-revocation-ocsp"))]
+            let outcome = trust.authenticate(der, path_scratch, budget, &mut verify);
+            let validated = accepted(outcome.map_err(failed)?, Check::PivAuthentication)?;
             execution.signature_work.charge(der.len()).map_err(failed)?;
             let certificate =
                 read_certificate(der, parsing, scratch.certificate).map_err(failed)?;

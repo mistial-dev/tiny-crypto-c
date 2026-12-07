@@ -58,9 +58,43 @@ pub fn authenticate_card_certificate<
     budget: &mut SignatureBudget,
     verify: impl FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 ) -> Result<OutcomeFor<CardCertificate<'input>>, Error> {
+    authenticate_card_certificate_with_evidence(
+        identity,
+        trust,
+        scratch,
+        budget,
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        None,
+        verify,
+    )
+}
+
+pub(crate) fn authenticate_card_certificate_with_evidence<
+    'input,
+    const CRLS: usize,
+    const NODES: usize,
+    const DEPTH: usize,
+    const POLICIES: usize,
+>(
+    identity: Identity<'input>,
+    trust: &Context<'input>,
+    scratch: Scratch<'_, '_, 'input, CRLS, NODES, DEPTH, POLICIES>,
+    budget: &mut SignatureBudget,
+    #[cfg(tc_capability = "x509-revocation-ocsp")] evidence: Option<
+        crate::x509::revocation::LeafOcspEvidence<'_, '_>,
+    >,
+    verify: impl FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+) -> Result<OutcomeFor<CardCertificate<'input>>, Error> {
     let eku = identity.extended_key_usage().ok_or(Error::Argument)?;
     let trust = trust.for_key_purpose(eku, identity.required_key_usage())?;
-    let result = trust.authenticate(identity.certificate_der(), scratch, budget, verify)?;
+    let der = identity.certificate_der();
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    let result = match evidence {
+        Some(evidence) => trust.authenticate_with_leaf_ocsp(der, scratch, budget, evidence, verify),
+        None => trust.authenticate(der, scratch, budget, verify),
+    }?;
+    #[cfg(not(tc_capability = "x509-revocation-ocsp"))]
+    let result = trust.authenticate(der, scratch, budget, verify)?;
     Ok(result.map_accepted(|certificate| CardCertificate {
         identity,
         certificate,
