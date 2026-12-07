@@ -122,10 +122,12 @@ struct ModeSelector {
     operation: String,
 }
 
-const AES_MODES: [&str; 27] = [
+const AES_MODES: [&str; 29] = [
     "BLOCK_ENCRYPT",
     "BLOCK_DECRYPT",
     "GCM_SEAL",
+    "GCM_SEAL_ONESHOT",
+    "GCM_SEAL_STREAM",
     "GCM_OPEN",
     "CCM_SEAL",
     "CCM_OPEN",

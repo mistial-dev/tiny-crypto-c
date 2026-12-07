@@ -1358,6 +1358,16 @@ rsa_keygen = 4096
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
 aes_mode = { width = 128, operation = "GCM_SEAL" }
 
+[capabilities.aes128-gcm-seal-oneshot]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
+aes_mode = { width = 128, operation = "GCM_SEAL_ONESHOT" }
+
+[capabilities.aes128-gcm-seal-stream]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
+aes_mode = { width = 128, operation = "GCM_SEAL_STREAM" }
+
 [capabilities.aes128-gcm-open]
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
 aes_mode = { width = 128, operation = "GCM_OPEN" }
@@ -1366,6 +1376,16 @@ aes_mode = { width = 128, operation = "GCM_OPEN" }
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
 aes_mode = { width = 192, operation = "GCM_SEAL" }
 
+[capabilities.aes192-gcm-seal-oneshot]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
+aes_mode = { width = 192, operation = "GCM_SEAL_ONESHOT" }
+
+[capabilities.aes192-gcm-seal-stream]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
+aes_mode = { width = 192, operation = "GCM_SEAL_STREAM" }
+
 [capabilities.aes192-gcm-open]
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
 aes_mode = { width = 192, operation = "GCM_OPEN" }
@@ -1373,6 +1393,16 @@ aes_mode = { width = 192, operation = "GCM_OPEN" }
 [capabilities.aes256-gcm-seal]
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
 aes_mode = { width = 256, operation = "GCM_SEAL" }
+
+[capabilities.aes256-gcm-seal-oneshot]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
+aes_mode = { width = 256, operation = "GCM_SEAL_ONESHOT" }
+
+[capabilities.aes256-gcm-seal-stream]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
+aes_mode = { width = 256, operation = "GCM_SEAL_STREAM" }
 
 [capabilities.aes256-gcm-open]
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]

@@ -28,12 +28,11 @@ static TC_status tc_aes_gcm_cipher(const struct TC_AES_GCM_ctx* ctx, uint8_t blo
 #endif
 }
 
-#if TC_AES_GCM_SEAL_MASK
-#define gcm_clear TC_AES_GCM_ctx_clear
-#define gcm_aad_update TC_AES_GCM_aad_update
-#else
-static void gcm_clear(struct TC_AES_GCM_ctx* ctx);
-#endif
+static void gcm_clear(struct TC_AES_GCM_ctx* ctx)
+{
+  if (ctx != NULL)
+    TC_secure_zero(ctx, sizeof(*ctx));
+}
 
 static int tc_aes_gcm_length_is_valid(uint64_t current, size_t additional, uint64_t limit)
 {
@@ -227,7 +226,7 @@ static TC_status tc_aes_gcm_init_impl(struct TC_AES_GCM_ctx* ctx, TC_bytes key, 
   ctx->rounds = (uint8_t)(key.length / 4 + 6);
 #endif
 #endif
-  /* ctx->h is already zeroed by TC_AES_GCM_ctx_clear above. */
+  /* ctx->h is already zeroed by gcm_clear. */
   if (tc_aes_gcm_cipher(ctx, ctx->h) != TC_OK) {
     tc_aes_gcm_invalidate(ctx);
     return TC_ERROR;
@@ -245,22 +244,7 @@ static TC_status tc_aes_gcm_init_impl(struct TC_AES_GCM_ctx* ctx, TC_bytes key, 
   return TC_OK;
 }
 
-#if TC_AES_GCM_SEAL_MASK
-TC_status TC_AES_GCM_init(struct TC_AES_GCM_ctx* ctx, TC_bytes key, TC_bytes iv, size_t tag_len)
-{
-  return tc_aes_gcm_init_impl(ctx, key, iv, tag_len, 0, TC_AES_GCM_SEAL_MASK);
-}
-
-TC_status TC_AES_GCM_init_short_tag(struct TC_AES_GCM_ctx* ctx, TC_bytes key, TC_bytes iv,
-                                    size_t tag_len)
-{
-  return tc_aes_gcm_init_impl(ctx, key, iv, tag_len, 1, TC_AES_GCM_SEAL_MASK);
-}
-
-#else
-static
-#endif
-TC_status gcm_aad_update(struct TC_AES_GCM_ctx* ctx, TC_bytes aad_span)
+static TC_status gcm_aad_update(struct TC_AES_GCM_ctx* ctx, TC_bytes aad_span)
 {
   const uint8_t* aad = aad_span.data;
   const size_t length = aad_span.length;
@@ -278,7 +262,7 @@ TC_status gcm_aad_update(struct TC_AES_GCM_ctx* ctx, TC_bytes aad_span)
 }
 
 #if TC_AES_GCM_SEAL_MASK
-TC_status TC_AES_GCM_encrypt_update(struct TC_AES_GCM_ctx* ctx, TC_buffer buffer)
+static TC_status gcm_encrypt_update(struct TC_AES_GCM_ctx* ctx, TC_buffer buffer)
 {
   uint8_t* buf = buffer.data;
   const size_t length = buffer.capacity;
@@ -300,7 +284,7 @@ TC_status TC_AES_GCM_encrypt_update(struct TC_AES_GCM_ctx* ctx, TC_buffer buffer
   return TC_OK;
 }
 
-TC_status TC_AES_GCM_encrypt_finish(struct TC_AES_GCM_ctx* ctx, TC_buffer output)
+static TC_status gcm_encrypt_finish(struct TC_AES_GCM_ctx* ctx, TC_buffer output)
 {
   uint8_t* tag = output.data;
   TC_status status;
@@ -318,16 +302,42 @@ TC_status TC_AES_GCM_encrypt_finish(struct TC_AES_GCM_ctx* ctx, TC_buffer output
   return status;
 }
 
-#else
-static
 #endif
-void gcm_clear(struct TC_AES_GCM_ctx* ctx)
+
+#if TC_AES_GCM_SEAL_STREAM_MASK
+TC_status TC_AES_GCM_init(struct TC_AES_GCM_ctx* ctx, TC_bytes key, TC_bytes iv, size_t tag_len)
 {
-  if (ctx == NULL)
-    return;
-  TC_secure_zero(ctx, sizeof(*ctx));
+  return tc_aes_gcm_init_impl(ctx, key, iv, tag_len, 0, TC_AES_GCM_SEAL_STREAM_MASK);
 }
 
+TC_status TC_AES_GCM_init_short_tag(struct TC_AES_GCM_ctx* ctx, TC_bytes key, TC_bytes iv,
+                                    size_t tag_len)
+{
+  return tc_aes_gcm_init_impl(ctx, key, iv, tag_len, 1, TC_AES_GCM_SEAL_STREAM_MASK);
+}
+
+TC_status TC_AES_GCM_aad_update(struct TC_AES_GCM_ctx* ctx, TC_bytes aad)
+{
+  return gcm_aad_update(ctx, aad);
+}
+
+TC_status TC_AES_GCM_encrypt_update(struct TC_AES_GCM_ctx* ctx, TC_buffer buffer)
+{
+  return gcm_encrypt_update(ctx, buffer);
+}
+
+TC_status TC_AES_GCM_encrypt_finish(struct TC_AES_GCM_ctx* ctx, TC_buffer tag)
+{
+  return gcm_encrypt_finish(ctx, tag);
+}
+
+void TC_AES_GCM_ctx_clear(struct TC_AES_GCM_ctx* ctx)
+{
+  gcm_clear(ctx);
+}
+#endif
+
+#if TC_AES_GCM_SEAL_ONESHOT_MASK || TC_AES_GCM_OPEN_MASK
 /* Checks shared by one-shot encrypt and decrypt. tag is the tag storage in
  * either direction. */
 static int tc_aes_gcm_oneshot_args_ok(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes input,
@@ -345,7 +355,9 @@ static int tc_aes_gcm_oneshot_args_ok(TC_bytes key, TC_bytes iv, TC_bytes aad, T
          tc_aes_gcm_packet_lengths_ok(tag.length, (uint64_t)aad.length, (uint64_t)input.length, 0);
 }
 
-#if TC_AES_GCM_SEAL_MASK
+#endif
+
+#if TC_AES_GCM_SEAL_ONESHOT_MASK
 static TC_status tc_aes_gcm_encrypt_impl(TC_bytes key, TC_bytes iv, TC_bytes aad,
                                          TC_bytes plaintext, TC_buffer ciphertext, TC_buffer tag,
                                          int short_tag)
@@ -355,20 +367,21 @@ static TC_status tc_aes_gcm_encrypt_impl(TC_bytes key, TC_bytes iv, TC_bytes aad
 
   if (!tc_aes_gcm_oneshot_args_ok(key, iv, aad, plaintext, ciphertext,
                                   (TC_bytes){tag.data, tag.capacity}, short_tag,
-                                  TC_AES_GCM_SEAL_MASK))
+                                  TC_AES_GCM_SEAL_ONESHOT_MASK))
     return TC_ERROR;
 
-  status = tc_aes_gcm_init_impl(&ctx, key, iv, tag.capacity, short_tag, TC_AES_GCM_SEAL_MASK);
+  status =
+      tc_aes_gcm_init_impl(&ctx, key, iv, tag.capacity, short_tag, TC_AES_GCM_SEAL_ONESHOT_MASK);
   if (status == TC_OK)
     status = gcm_aad_update(&ctx, aad);
   if (status == TC_OK) {
     /* AAD is consumed before the text output is written, so it may overlap. */
     if (plaintext.data != ciphertext.data && plaintext.length != 0)
       memcpy(ciphertext.data, plaintext.data, plaintext.length);
-    status = TC_AES_GCM_encrypt_update(&ctx, (TC_buffer){ciphertext.data, plaintext.length});
+    status = gcm_encrypt_update(&ctx, (TC_buffer){ciphertext.data, plaintext.length});
   }
   if (status == TC_OK)
-    status = TC_AES_GCM_encrypt_finish(&ctx, tag);
+    status = gcm_encrypt_finish(&ctx, tag);
   if (status != TC_OK && plaintext.length != 0)
     TC_secure_zero(ciphertext.data, plaintext.length);
 
@@ -423,7 +436,7 @@ static TC_status tc_aes_gcm_decrypt_impl(TC_bytes key, TC_bytes iv, TC_bytes aad
 
 #endif
 
-#if TC_AES_GCM_SEAL_MASK
+#if TC_AES_GCM_SEAL_ONESHOT_MASK
 TC_status TC_AES_GCM_encrypt(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes plaintext,
                              TC_buffer ciphertext, TC_buffer tag)
 {

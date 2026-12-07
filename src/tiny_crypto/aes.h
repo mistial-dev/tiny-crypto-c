@@ -258,7 +258,7 @@ struct TC_AES_GCM_ctx {
   uint8_t phase;
 };
 
-#if TC_ENABLE_AES && TC_AES_GCM_SEAL_MASK
+#if TC_ENABLE_AES && TC_AES_GCM_SEAL_STREAM_MASK
 /*
  * Streaming GCM encryption (SP 800-38D section 7.1). Decryption is one-shot
  * (TC_AES_GCM_decrypt), so the tag is verified before any plaintext is
@@ -298,6 +298,12 @@ TC_status TC_AES_GCM_encrypt_update(struct TC_AES_GCM_ctx* ctx, TC_buffer buf);
  * and a cipher backend failure returns TC_ERROR with tag unchanged. */
 TC_status TC_AES_GCM_encrypt_finish(struct TC_AES_GCM_ctx* ctx, TC_buffer tag);
 
+/* Wipe the key schedule, hash subkey and authentication state. NULL is
+ * ignored. */
+void TC_AES_GCM_ctx_clear(struct TC_AES_GCM_ctx* ctx);
+#endif
+
+#if TC_ENABLE_AES && TC_AES_GCM_SEAL_ONESHOT_MASK
 /* One-shot GCM (SP 800-38D sections 7.1 and 7.2). Follows the one-shot
  * AEAD contract above. iv.length is 1..TC_AES_GCM_MAX_IV_BYTES. The default
  * forms take 12..16-byte tags and the _short_tag forms 4 or 8 bytes, under
@@ -308,9 +314,6 @@ TC_status TC_AES_GCM_encrypt(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes p
 TC_status TC_AES_GCM_encrypt_short_tag(TC_bytes key, TC_bytes iv, TC_bytes aad, TC_bytes plaintext,
                                        TC_buffer ciphertext, TC_buffer tag);
 
-/* Wipe the key schedule, hash subkey and authentication state. NULL is
- * ignored. */
-void TC_AES_GCM_ctx_clear(struct TC_AES_GCM_ctx* ctx);
 #endif
 
 #if TC_ENABLE_AES && TC_AES_GCM_OPEN_MASK

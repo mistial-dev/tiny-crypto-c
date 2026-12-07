@@ -43,10 +43,12 @@ Use `checksum` for incremental CRCs and MD5 for existing formats.
 
 ### Authenticated encryption
 
-**GCM.** Select seal and open independently by key width. Call `seal_in_place`
-or `seal_into` for a detached tag. To stream with `sealer`, supply all
-associated data before the first chunk. Open releases plaintext after tag
-verification and clears the output if the tag fails. Use a fresh nonce for
+**GCM.** Choose each operation by AES key width. In a selector manifest,
+`aes128-gcm-seal-oneshot` gives `seal_in_place` and `seal_into`, and
+`aes128-gcm-seal-stream` gives `sealer`. The `aes128-gcm-seal` shortcut
+enables both. Supply all associated data before the first streaming chunk.
+Select `aes128-gcm-open` separately. It verifies the tag before releasing
+plaintext and clears the output on a tag mismatch. Use a fresh nonce for
 each message under a key. Prefer 12-byte nonces and 16-byte tags.
 
 **CCM.** Give each packet a 7- to 13-byte nonce, all associated data, and a

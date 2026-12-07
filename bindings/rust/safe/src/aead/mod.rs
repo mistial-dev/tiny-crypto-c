@@ -7,7 +7,12 @@ pub mod ccm;
 pub mod eax;
 #[cfg(any(tc_aes_eax_prime_seal, tc_aes_eax_prime_open))]
 pub mod eax_prime;
-#[cfg(any(tc_aes_gcm_seal, tc_aes_gcm_open))]
+#[cfg(any(
+    tc_aes_gcm_seal,
+    tc_aes_gcm_seal_oneshot,
+    tc_aes_gcm_seal_stream,
+    tc_aes_gcm_open,
+))]
 pub mod gcm;
 #[cfg(any(tc_aes_siv_seal, tc_aes_siv_open))]
 pub mod siv;

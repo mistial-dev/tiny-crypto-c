@@ -814,6 +814,8 @@ fn main() {
         "block_encrypt",
         "block_decrypt",
         "gcm_seal",
+        "gcm_seal_oneshot",
+        "gcm_seal_stream",
         "gcm_open",
         "ccm_seal",
         "ccm_open",

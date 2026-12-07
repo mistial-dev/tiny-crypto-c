@@ -2816,14 +2816,26 @@
 #ifndef TC_AES_GCM_OPEN_WIDTHS
 #define TC_AES_GCM_OPEN_WIDTHS 8
 #endif
+#ifndef TC_AES_GCM_SEAL_ONESHOT_WIDTHS
+#define TC_AES_GCM_SEAL_ONESHOT_WIDTHS 0
+#endif
+#ifndef TC_AES_GCM_SEAL_STREAM_WIDTHS
+#define TC_AES_GCM_SEAL_STREAM_WIDTHS 0
+#endif
 #if TC_AES_GCM_SEAL_WIDTHS < 0 || TC_AES_GCM_SEAL_WIDTHS > 8 || TC_AES_GCM_OPEN_WIDTHS < 0 ||      \
-    TC_AES_GCM_OPEN_WIDTHS > 8
+    TC_AES_GCM_OPEN_WIDTHS > 8 || TC_AES_GCM_SEAL_ONESHOT_WIDTHS < 0 ||                            \
+    TC_AES_GCM_SEAL_ONESHOT_WIDTHS > 8 || TC_AES_GCM_SEAL_STREAM_WIDTHS < 0 ||                     \
+    TC_AES_GCM_SEAL_STREAM_WIDTHS > 8
 #error "AES-GCM widths must select a key width mask or 8"
 #endif
-#define TC_AES_GCM_SEAL_MASK                                                                       \
-  (TC_AES_ENABLE_GCM ? TC_AES_SELECT_WIDTHS(TC_AES_GCM_SEAL_WIDTHS, TC_AES_FIXED_WIDTH_MASK) : 0)
-#define TC_AES_GCM_OPEN_MASK                                                                       \
-  (TC_AES_ENABLE_GCM ? TC_AES_SELECT_WIDTHS(TC_AES_GCM_OPEN_WIDTHS, TC_AES_FIXED_WIDTH_MASK) : 0)
+#define TC_AES_GCM_MASK(widths)                                                                    \
+  (TC_AES_ENABLE_GCM * TC_AES_SELECT_WIDTHS(widths, TC_AES_FIXED_WIDTH_MASK))
+#define TC_AES_GCM_SEAL_ONESHOT_MASK                                                               \
+  (TC_AES_GCM_MASK(TC_AES_GCM_SEAL_WIDTHS) | TC_AES_GCM_MASK(TC_AES_GCM_SEAL_ONESHOT_WIDTHS))
+#define TC_AES_GCM_SEAL_STREAM_MASK                                                                \
+  (TC_AES_GCM_MASK(TC_AES_GCM_SEAL_WIDTHS) | TC_AES_GCM_MASK(TC_AES_GCM_SEAL_STREAM_WIDTHS))
+#define TC_AES_GCM_SEAL_MASK (TC_AES_GCM_SEAL_ONESHOT_MASK | TC_AES_GCM_SEAL_STREAM_MASK)
+#define TC_AES_GCM_OPEN_MASK TC_AES_GCM_MASK(TC_AES_GCM_OPEN_WIDTHS)
 #define TC_AES_GCM_WIDTH_MASK (TC_AES_GCM_SEAL_MASK | TC_AES_GCM_OPEN_MASK)
 #define TC_AES_GCM_FIXED_KEY (TC_AES_GCM_WIDTH_MASK == TC_AES_FIXED_WIDTH_MASK)
 #if TC_AES_ENABLE_GCM && !TC_AES_GCM_WIDTH_MASK

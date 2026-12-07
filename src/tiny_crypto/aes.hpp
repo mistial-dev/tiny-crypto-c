@@ -140,7 +140,7 @@ private:
   TC_AES_ctx ctx_{};
 };
 
-#if TC_AES_ENABLE_GCM && TC_AES_GCM_SEAL_MASK
+#if TC_AES_ENABLE_GCM && TC_AES_GCM_SEAL_STREAM_MASK
 /* Streaming GCM encryption (SP 800-38D). init takes a key of a configured seal width
  * as a span or an array and fixes the tag length. A wrong key length or any
  * other init failure clears the object. Supply all AAD before the first
@@ -313,7 +313,7 @@ private:
  * GCM, CCM, EAX and EAX' take TC_AES_KEYLEN bytes. SIV takes
  * TC_AES_SIV_KEYLEN. Otherwise they follow the one-shot AEAD contract in
  * aes.h. */
-#if TC_AES_ENABLE_GCM && TC_AES_GCM_SEAL_MASK
+#if TC_AES_ENABLE_GCM && TC_AES_GCM_SEAL_ONESHOT_MASK
 TC_CPP_NODISCARD inline TC_status gcm_encrypt(bytes key, bytes iv, bytes aad, bytes plaintext,
                                               buffer ciphertext, buffer tag) noexcept
 {
@@ -327,7 +327,7 @@ TC_CPP_NODISCARD inline TC_status gcm_decrypt(bytes key, bytes iv, bytes aad, by
   return TC_AES_GCM_decrypt(key, iv, aad, ciphertext, tag, plaintext);
 }
 #endif
-#if TC_AES_ENABLE_GCM && TC_AES_GCM_SEAL_MASK
+#if TC_AES_ENABLE_GCM && TC_AES_GCM_SEAL_ONESHOT_MASK
 TC_CPP_NODISCARD inline TC_status gcm_encrypt_short_tag(bytes key, bytes iv, bytes aad,
                                                         bytes plaintext, buffer ciphertext,
                                                         buffer tag) noexcept

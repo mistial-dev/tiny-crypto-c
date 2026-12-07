@@ -608,8 +608,8 @@ random_sign_vector!("p384-ecdsa-sign-random", p384_sign_random, p384,
 );
 
 macro_rules! gcm_vector {
-    ($name:ident, $key:ident, $size:literal, $seal:literal, $open:literal, $cipher:literal, $tag:literal) => {
-        #[cfg(any(tc_capability = $seal, tc_capability = $open))]
+    ($name:ident, $key:ident, $size:literal, $seal:meta, $oneshot:meta, $stream:meta, $open:meta, $cipher:literal, $tag:literal) => {
+        #[cfg(any($seal, $oneshot, $stream, $open))]
         #[test]
         fn $name() {
             use tiny_crypto_rust::aead::gcm::{$key, Nonce};
@@ -619,7 +619,7 @@ macro_rules! gcm_vector {
             let ciphertext = hex::<16>($cipher);
             let tag = hex::<16>($tag);
 
-            #[cfg(tc_capability = $seal)]
+            #[cfg(any($seal, $oneshot))]
             {
                 use tiny_crypto_rust::aead::gcm::TagLength;
 
@@ -630,6 +630,17 @@ macro_rules! gcm_vector {
                 assert_eq!(payload, ciphertext);
                 assert_eq!(digest.as_bytes(), tag);
 
+                let short = key
+                    .seal_into(nonce, &[], &[0; 16], &mut payload, TagLength::Short4)
+                    .unwrap();
+                assert_eq!(short.as_bytes(), &tag[..4]);
+                assert_eq!(payload, ciphertext);
+            }
+
+            #[cfg(any($seal, $stream))]
+            {
+                use tiny_crypto_rust::aead::gcm::TagLength;
+
                 let mut stream = key.sealer(nonce, TagLength::Bytes16).unwrap();
                 let mut payload = [0; 16];
                 let (first, last) = payload.split_at_mut(7);
@@ -638,14 +649,14 @@ macro_rules! gcm_vector {
                 assert_eq!(stream.finalize().unwrap().as_bytes(), tag);
                 assert_eq!(payload, ciphertext);
 
-                let short = key
-                    .seal_into(nonce, &[], &[0; 16], &mut payload, TagLength::Short4)
-                    .unwrap();
-                assert_eq!(short.as_bytes(), &tag[..4]);
+                let mut stream = key.sealer(nonce, TagLength::Short4).unwrap();
+                let mut payload = [0; 16];
+                stream.update(&mut payload).unwrap();
+                assert_eq!(stream.finalize().unwrap().as_bytes(), &tag[..4]);
                 assert_eq!(payload, ciphertext);
             }
 
-            #[cfg(tc_capability = $open)]
+            #[cfg($open)]
             {
                 use tiny_crypto_rust::{aead::gcm::Tag, Error};
 
@@ -683,8 +694,10 @@ gcm_vector!(
     aes128_gcm,
     Aes128,
     16,
-    "aes128-gcm-seal",
-    "aes128-gcm-open",
+    tc_capability = "aes128-gcm-seal",
+    tc_capability = "aes128-gcm-seal-oneshot",
+    tc_capability = "aes128-gcm-seal-stream",
+    tc_capability = "aes128-gcm-open",
     "0388dace60b6a392f328c2b971b2fe78",
     "ab6e47d42cec13bdf53a67b21257bddf"
 );
@@ -692,8 +705,10 @@ gcm_vector!(
     aes192_gcm,
     Aes192,
     24,
-    "aes192-gcm-seal",
-    "aes192-gcm-open",
+    tc_capability = "aes192-gcm-seal",
+    tc_capability = "aes192-gcm-seal-oneshot",
+    tc_capability = "aes192-gcm-seal-stream",
+    tc_capability = "aes192-gcm-open",
     "98e7247c07f0fe411c267e4384b0f600",
     "2ff58d80033927ab8ef4d4587514f0fb"
 );
@@ -701,16 +716,73 @@ gcm_vector!(
     aes256_gcm,
     Aes256,
     32,
-    "aes256-gcm-seal",
-    "aes256-gcm-open",
+    tc_capability = "aes256-gcm-seal",
+    tc_capability = "aes256-gcm-seal-oneshot",
+    tc_capability = "aes256-gcm-seal-stream",
+    tc_capability = "aes256-gcm-open",
     "cea7403d4d606b6e074ec5d3baf39d18",
     "d0d1c8a799996bf0265b98b5d48ab919"
 );
 
 #[cfg(all(
-    tc_capability = "aes128-gcm-seal",
+    tc_capability = "aes128-gcm-seal-oneshot",
+    tc_capability = "aes192-gcm-seal-stream",
+    not(any(
+        tc_capability = "aes128-gcm-seal",
+        tc_capability = "aes128-gcm-seal-stream",
+        tc_capability = "aes192-gcm-seal",
+        tc_capability = "aes192-gcm-seal-oneshot"
+    ))
+))]
+#[test]
+fn gcm_seal_key_widths_do_not_cross() {
+    use tiny_crypto_c_sys as sys;
+
+    let input = |bytes: &[u8]| sys::TC_bytes {
+        data: bytes.as_ptr(),
+        length: bytes.len(),
+    };
+    let output = |bytes: &mut [u8]| sys::TC_buffer {
+        data: bytes.as_mut_ptr(),
+        capacity: bytes.len(),
+    };
+    let nonce = [0; 12];
+    let mut payload = [0xa5; 16];
+    let mut tag = [0xa5; 16];
+    let mut stream = core::mem::MaybeUninit::<sys::TC_AES_GCM_ctx>::uninit();
+
+    // These valid keys were built for the other seal operation.
+    assert_eq!(
+        unsafe { sys::TC_AES_GCM_init(stream.as_mut_ptr(), input(&[0; 16]), input(&nonce), 16) },
+        sys::TC_result_TC_RESULT_ERROR
+    );
+    assert_eq!(
+        unsafe {
+            sys::TC_AES_GCM_encrypt(
+                input(&[0; 24]),
+                input(&nonce),
+                input(&[]),
+                input(&[0; 16]),
+                output(&mut payload),
+                output(&mut tag),
+            )
+        },
+        sys::TC_result_TC_RESULT_ERROR
+    );
+    assert_eq!(payload, [0xa5; 16]);
+    assert_eq!(tag, [0xa5; 16]);
+}
+
+#[cfg(all(
+    any(
+        tc_capability = "aes128-gcm-seal",
+        tc_capability = "aes128-gcm-seal-oneshot"
+    ),
     tc_capability = "aes256-gcm-open",
-    not(tc_capability = "aes256-gcm-seal"),
+    not(any(
+        tc_capability = "aes256-gcm-seal",
+        tc_capability = "aes256-gcm-seal-oneshot"
+    )),
     not(tc_capability = "aes128-gcm-open")
 ))]
 #[test]

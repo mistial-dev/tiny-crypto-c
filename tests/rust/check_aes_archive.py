@@ -2,8 +2,10 @@
 """Run the AES known-answer tests and inspect the native archive from each build."""
 
 import argparse
+import json
 from pathlib import Path
 import tomllib
+from tempfile import TemporaryDirectory
 
 from check_native_archive import assert_symbols, public_symbols, tested_archive_symbols
 
@@ -12,12 +14,15 @@ COMMON = {
     "TC_ct_equal", "TC_secure_zero", "TC_AES_ctx_clear", "TC_AES_init",
     "TC_AES_key_ctx_clear", "TC_AES_key_init",
 }
+GCM_ONESHOT = {"TC_AES_GCM_encrypt", "TC_AES_GCM_encrypt_short_tag"}
+GCM_STREAM = {
+    "TC_AES_GCM_init", "TC_AES_GCM_init_short_tag", "TC_AES_GCM_ctx_clear",
+    "TC_AES_GCM_aad_update", "TC_AES_GCM_encrypt_update", "TC_AES_GCM_encrypt_finish",
+}
 PUBLIC_OPERATIONS = {
-    "gcm-seal": {
-        "TC_AES_GCM_encrypt", "TC_AES_GCM_encrypt_short_tag", "TC_AES_GCM_init",
-        "TC_AES_GCM_init_short_tag", "TC_AES_GCM_ctx_clear", "TC_AES_GCM_aad_update",
-        "TC_AES_GCM_encrypt_update", "TC_AES_GCM_encrypt_finish",
-    },
+    "gcm-seal": GCM_ONESHOT | GCM_STREAM,
+    "gcm-seal-oneshot": GCM_ONESHOT,
+    "gcm-seal-stream": GCM_STREAM,
     "gcm-open": {"TC_AES_GCM_decrypt", "TC_AES_GCM_decrypt_short_tag"},
     "ccm-seal": {"TC_AES_CCM_encrypt", "TC_AES_CCM_encrypt_short_tag"},
     "ccm-open": {"TC_AES_CCM_decrypt", "TC_AES_CCM_decrypt_short_tag"},
@@ -79,7 +84,24 @@ def main():
         for operation in args.operation or operations:
             feature = f"aes{width}-{operation}"
             print(feature, flush=True)
-            verify_archive(feature, operation, tested_archive_symbols(feature, "known_answers"))
+            if capabilities[feature].get("cargo", True):
+                symbols = tested_archive_symbols(feature, "known_answers")
+            else:
+                with TemporaryDirectory() as temporary:
+                    profile = Path(temporary) / "selection.toml"
+                    profile.write_text("schema = 1\nselect = " + json.dumps([feature]) + "\n")
+                    symbols = tested_archive_symbols("", "known_answers", profile=profile)
+            verify_archive(feature, operation, symbols)
+
+
+    if args.operation is None:
+        selected = ["aes128-gcm-seal-oneshot", "aes192-gcm-seal-stream", "aes256-gcm-open"]
+        with TemporaryDirectory() as temporary:
+            profile = Path(temporary) / "selection.toml"
+            profile.write_text("schema = 1\nselect = " + json.dumps(selected) + "\n")
+            symbols = tested_archive_symbols("", "known_answers", profile=profile)
+        assert_symbols("mixed GCM selectors", public_symbols(symbols),
+                       COMMON | GCM_ONESHOT | GCM_STREAM | PUBLIC_OPERATIONS["gcm-open"])
 
 
 if __name__ == "__main__":
