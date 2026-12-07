@@ -195,6 +195,11 @@ Rust exposes this through `piv::certificate_profile::read` with
 `TC_PIV_card_certificate_validate` checks one retained `9E` or `9A` certificate with the same
 purpose rules and reads its identifiers. `9A` reads against the CHUID GUID, with the TWIC reader
 rules of TWIC Part 3 v4 section 4.4.4 when `twic_reader_policy` is 1.
+With OCSP verification enabled, `TC_PIV_card_certificate_validate_with_ocsp` accepts a
+nonce-free DER response for that certificate. It uses the same held trust context and
+evaluation time. Unusable OCSP falls back to the held CRLs, and other path members still use
+CRLs. TWIC's canceled card list check remains separate.
+
 `examples/credential_workflow.c` calls it before the CHUID, Security Object and biometric
 validators and the TWIC canceled card list
 ([credential validation](credential-validation.md)).
@@ -230,8 +235,8 @@ int check_card(const TC_PIV_link* link, const TC_PIV_inventory* inventory,
 ```
 
 `<tiny_crypto/piv_card_check.hpp>` wraps the functions as `tiny_crypto::piv_card_check`,
-`piv_card_report_find`, `piv_card_report_accepts`, `piv_card_certificate_validate` and
-`piv_card_prove_keys`, which takes a `PIVLink`.
+`piv_card_report_find`, `piv_card_report_accepts`, `piv_card_certificate_validate`,
+`piv_card_certificate_validate_with_ocsp`, and `piv_card_prove_keys`, which takes a `PIVLink`.
 
 ## Inspect a card
 

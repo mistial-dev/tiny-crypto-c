@@ -172,10 +172,9 @@ static int request_valid(const TC_PIV_card_certificate_request* request)
          request->card_guid.data && request->card_guid.length == GUID_BYTES;
 }
 
-TC_credential_status
-TC_PIV_card_certificate_validate(const TC_PIV_card_certificate_request* request,
-                                 const TC_validation_context* context, size_t* work,
-                                 TC_PIV_card_certificate_report* out)
+static TC_credential_status validate_card_certificate(
+    const TC_PIV_card_certificate_request* request, const TC_validation_context* context,
+    const TC_PIV_card_certificate_ocsp* ocsp, size_t* work, TC_PIV_card_certificate_report* out)
 {
   if (!request || !work || !out || !context || !context->options || !context->workspace ||
       !context->workspace->path || !request_valid(request) ||
@@ -186,6 +185,17 @@ TC_PIV_card_certificate_validate(const TC_PIV_card_certificate_request* request,
       !tc_internal_ranges_disjoint(out, sizeof *out, work, sizeof *work) ||
       !tc_internal_ranges_disjoint(work, sizeof *work, request, sizeof *request))
     return TC_CREDENTIAL_ERROR;
+  if (ocsp) {
+    if (!tc_internal_span_valid(ocsp->response.data, ocsp->response.length) ||
+        (ocsp->response.length && !ocsp->max_responses) ||
+        !tc_internal_ranges_disjoint(out, sizeof *out, ocsp, sizeof *ocsp) ||
+        !tc_internal_ranges_disjoint(work, sizeof *work, ocsp, sizeof *ocsp) ||
+        !tc_internal_ranges_disjoint(out, sizeof *out, ocsp->response.data,
+                                     ocsp->response.length) ||
+        !tc_internal_ranges_disjoint(work, sizeof *work, ocsp->response.data,
+                                     ocsp->response.length))
+      return TC_CREDENTIAL_ERROR;
+  }
   TC_validation_options options;
   TC_TLV_result status = key_policy(request->key_reference, request->encoded, request->profile,
                                     context, work, &options);
@@ -196,8 +206,17 @@ TC_PIV_card_certificate_validate(const TC_PIV_card_certificate_request* request,
   TC_validation_context constrained = *context;
   constrained.options = &options;
   TC_PIV_card_certificate_report result;
-  const TC_credential_status validated =
-      TC_X509_validate(request->encoded, &constrained, work, &result.certificate);
+  TC_credential_status validated;
+  if (ocsp && ocsp->response.length) {
+    tc_cms_revocation_evidence evidence = tc_validation_evidence(&constrained, NULL);
+    evidence.ocsp = ocsp->response;
+    evidence.ocsp_max_responses = ocsp->max_responses;
+    evidence.ocsp_max_certificates = ocsp->max_certificates;
+    validated = tc_x509_validate_evidence(request->encoded, &constrained, &evidence, work,
+                                          &result.certificate, NULL);
+  } else {
+    validated = TC_X509_validate(request->encoded, &constrained, work, &result.certificate);
+  }
   if (validated != TC_CREDENTIAL_VALID)
     return validated;
   status =
@@ -210,6 +229,23 @@ TC_PIV_card_certificate_validate(const TC_PIV_card_certificate_request* request,
   *out = result;
   return TC_CREDENTIAL_VALID;
 }
+
+TC_credential_status
+TC_PIV_card_certificate_validate(const TC_PIV_card_certificate_request* request,
+                                 const TC_validation_context* context, size_t* work,
+                                 TC_PIV_card_certificate_report* out)
+{
+  return validate_card_certificate(request, context, NULL, work, out);
+}
+
+#if TC_X509_NEEDS_OCSP_VERIFY
+TC_credential_status TC_PIV_card_certificate_validate_with_ocsp(
+    const TC_PIV_card_certificate_request* request, const TC_validation_context* context,
+    const TC_PIV_card_certificate_ocsp* ocsp, size_t* work, TC_PIV_card_certificate_report* out)
+{
+  return validate_card_certificate(request, context, ocsp, work, out);
+}
+#endif
 
 /* ---- Card check phases ---- */
 

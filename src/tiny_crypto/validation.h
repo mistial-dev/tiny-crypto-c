@@ -96,7 +96,8 @@ typedef struct {
  * evidence unless it lists them. A covering CRL with a failed signature and a
  * dependency cycle still fail under both values. An unsupported CRL is skipped
  * when another current CRL covers the member; otherwise it fails as
- * UNSUPPORTED.
+ * UNSUPPORTED. Validators that accept OCSP use an accepted response as
+ * evidence for the certificate it covers.
  * - REQUIRED (zero): a member without evidence returns
  *   TC_CREDENTIAL_UNAVAILABLE.
  * - WHEN_AVAILABLE: a member without evidence is accepted and the result
@@ -176,7 +177,7 @@ typedef struct {
   TC_X509_certificate certificate;
   TC_X509_time at;
   size_t anchor_index;
-  /* 1 when CRL evidence covered every path member. 0 when
+  /* 1 when revocation evidence covered every path member. 0 when
    * TC_VALIDATION_REVOCATION_WHEN_AVAILABLE accepted a member without it. */
   uint8_t revocation_checked;
 } TC_X509_validation_report;

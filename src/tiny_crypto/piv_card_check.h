@@ -418,6 +418,14 @@ typedef struct {
   TC_PIV_card_identifiers identifiers;
 } TC_PIV_card_certificate_report;
 
+/* Bounded, nonce-free OCSP evidence for one retained card certificate.
+ * The limits follow TC_X509_revocation_ocsp. max_responses must be nonzero
+ * when the complete DER OCSPResponse is present. An empty span omits OCSP. */
+typedef struct {
+  TC_bytes response;
+  size_t max_responses, max_certificates;
+} TC_PIV_card_certificate_ocsp;
+
 /* Validate a card certificate under context with the purpose of its key and
  * read its identifiers (SP 800-73-5 Part 1 sections 3.1.3, 3.1.4 and 3.4,
  * TWIC Part 2 v5 section 6).
@@ -450,6 +458,25 @@ TC_credential_status
 TC_PIV_card_certificate_validate(const TC_PIV_card_certificate_request* request,
                                  const TC_validation_context* context, size_t* work,
                                  TC_PIV_card_certificate_report* out);
+
+#if TC_X509_NEEDS_OCSP_VERIFY
+/* Apply the same certificate policy and identifier checks as
+ * TC_PIV_card_certificate_validate with optional OCSP for the target.
+ * NULL or an empty response uses the context's CRLs alone. The response is
+ * verified at the context's evaluation time against the discovered issuer.
+ * Other path members use CRLs. Unusable OCSP falls back to CRLs, and verified
+ * revocation takes precedence. revocation_checked reports path coverage.
+ *
+ * The response and its descriptor stay stable and disjoint from work and out.
+ * The response must also be disjoint from the workspace. A missing response
+ * pointer for nonempty evidence or a zero max_responses in that case returns
+ * ERROR before charging work. OCSP on a path of more than eight non-anchor
+ * members returns LIMIT. Other statuses follow TC_PIV_card_certificate_validate
+ * and TC_X509_path_check_revocation. out changes only on VALID. */
+TC_credential_status TC_PIV_card_certificate_validate_with_ocsp(
+    const TC_PIV_card_certificate_request* request, const TC_validation_context* context,
+    const TC_PIV_card_certificate_ocsp* ocsp, size_t* work, TC_PIV_card_certificate_report* out);
+#endif
 
 #if TC_ENABLE_PIV_KEY_PROOF
 /* TC_PIV_card_proof_request.keys bits. */
