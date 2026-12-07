@@ -17,8 +17,8 @@ check the final image against its flash and RAM budget.
 
 ## Quick start
 
-Install Rust 1.85 or later, CMake, a C compiler, and libclang on the build
-machine. Cargo builds a static C archive and generates bindings for the
+Install Rust 1.85 or later, CMake 3.24 or later, a C compiler, and libclang on
+the build machine. Cargo builds a static C archive and generates bindings for the
 selected target through `tiny-crypto-c-sys`. If bindgen cannot find libclang,
 set `LIBCLANG_PATH` to the directory containing the library. On Windows,
 that is usually the LLVM `bin` directory.

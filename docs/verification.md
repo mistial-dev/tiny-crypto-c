@@ -68,6 +68,22 @@ checks run in CI. [Run the tests locally](testing.md)
 | TSA TWIC Legacy and NEXGEN synthetic fixtures (TWIC Part 2 v5, ANSI AAMVA)                                                                                                         | `tests/vectors/twic/synthetic/`  | `test_twic_synthetic_fixture`, `test_twic_synthetic_validation`, `test_twic_ccl`, `test_aamva`                                | Legacy and NEXGEN CHUIDs, TPK, CCL, private-object encryption, and AAMVA barcode payloads                           |
 | BSI TR-03110 EAC CVCs (eID testbeds and generated malformed suite)                                                                                                                 | `tests/vectors/eac/cvc/`         | `test_eac_schema`, `test_eac_cvc`, `test_eac_corpus`                                                                          | 99+ CVCs, 54 malformed variants, contextual field/signature widths, and public-key encodings                        |
 
+## Rust vector replay
+
+The Rust integration tests read the same checked-in files and call the safe APIs.
+The test names below are Cargo integration test targets. [Run the Rust suites](testing.md#make-targets)
+
+| Coverage                | Rust test targets                                                                        | Examples from the shared corpora                                                                                                |
+| ----------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Ciphers and MACs        | `native_vectors`, `aes_mode_vectors`, `cmac_vectors`, `des_vectors`                      | NIST AES block and mode tests, AES-CTR, CMAC, KW/KWP, CAVP TDEA known answers and multi-block tests, and Wycheproof AES vectors |
+| Hashes, KDFs, and DRBGs | `native_vectors`, `hkdf_vectors`, `kdf_vectors`, `kmac_vectors`, `drbg_vectors`          | NIST SHA, HMAC, HKDF, KBKDF, KMAC256, and DRBG vectors, plus Wycheproof HKDF and KMAC256                                        |
+| Public-key operations   | `ec_vectors`, `rsa_cavp`, `rsa_oaep`                                                     | NIST ECDH and ECDSA, NIST RSA signature generation and verification, and Wycheproof RSA-OAEP decryption                         |
+| Certificates and cards  | `x509_trust`, `cms_trust`, `piv_certificate_profile`, `piv_cms`, `twic_nexgen_key_proof` | NIST PKITS revocation cases, SD 33 certificates, and signed TWIC envelopes and proofs                                           |
+
+The native suite also covers TDEA Monte Carlo, internal primality tests, Unicode table
+generation, and alternative arithmetic backends. The Rust selector checks independently
+exercise individual operations and verify which symbols their native archives contain.
+
 ## CI verification
 
 The [CI workflow](../.github/workflows/ci.yml) runs fast checks on pushes and pull requests
