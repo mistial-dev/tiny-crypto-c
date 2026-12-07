@@ -80,10 +80,21 @@ set(tc_target_features ${tc_target_${TINY_CRYPTO_TARGET}} ${tc_platform_features
 set(tc_target_switch_pattern
   "^TC_(ENABLE_|AES_ENABLE_|DES_ENABLE_|TLV_ENABLE_|EC_ENABLE_|RSA_ENABLE_|PIV_SM_ENABLE_|DRBG_ENABLE_|TAF_ENABLE_)")
 
+# The full preset enables these card workflows. Their subordinate selectors
+# default to off in resource profiles so individual builds can opt in.
+set(tc_full_required_selectors
+  TC_PIV_ENABLE_CMS_CHUID
+  TC_PIV_INVENTORY_ENABLE_PIV
+  TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY
+  TC_PIV_INVENTORY_ENABLE_TWIC_NEXGEN)
+
 function(tc_target_default macro output)
   # Key generation is optional even when a target selects the algorithm.
-  if(TINY_CRYPTO_TARGET STREQUAL "" OR NOT macro MATCHES "${tc_target_switch_pattern}" OR
-     macro MATCHES "^TC_(EC|RSA)_ENABLE_KEYGEN$")
+  if(TINY_CRYPTO_TARGET STREQUAL "" OR macro MATCHES "^TC_(EC|RSA)_ENABLE_KEYGEN$")
+    set(${output} "" PARENT_SCOPE)
+  elseif(TINY_CRYPTO_TARGET STREQUAL "full" AND macro IN_LIST tc_full_required_selectors)
+    set(${output} 1 PARENT_SCOPE)
+  elseif(NOT macro MATCHES "${tc_target_switch_pattern}")
     set(${output} "" PARENT_SCOPE)
   elseif(TINY_CRYPTO_TARGET STREQUAL "full" OR macro IN_LIST tc_target_features)
     set(${output} 1 PARENT_SCOPE)

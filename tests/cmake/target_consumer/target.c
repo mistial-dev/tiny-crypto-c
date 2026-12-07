@@ -89,6 +89,11 @@
                     !TC_ENABLE_TRUST_ANCHOR_FORMAT || !TC_AES_ENABLE_GCM || !TC_AES_ENABLE_KW)
 #error "The full target omits a capability"
 #endif
+#if EXPECT_FULL && (!TC_ENABLE_PIV_CHUID_AUTHENTICATION || !TC_PIV_ENABLE_CMS_CHUID ||             \
+                    !TC_ENABLE_PIV_INVENTORY || !TC_PIV_INVENTORY_ENABLE_PIV ||                    \
+                    !TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY || !TC_PIV_INVENTORY_ENABLE_TWIC_NEXGEN)
+#error "The full target must build signed CHUID verification and every card inventory"
+#endif
 
 #if TC_ENABLE_AES && TC_AES_ENABLE_CBC
 /* SP 800-38A F.2.1 CBC-AES128.Encrypt, first block, called as dfc-core does. */
