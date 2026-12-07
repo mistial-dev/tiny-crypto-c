@@ -67,6 +67,7 @@ cargo = false
 switches = ["TC_ENABLE_SHA512", "TC_SHA512_PUBLIC", "TC_SHA512_PUBLIC_STREAM"]
 
 [capabilities.aes128]
+cargo = false
 includes = ["aes128-block-encrypt", "aes128-block-decrypt"]
 
 [capabilities.aes128-block-encrypt]
@@ -78,6 +79,7 @@ switches = ["TC_ENABLE_AES", "TC_AES_BINDING_BLOCK"]
 aes_mode = { width = 128, operation = "BLOCK_DECRYPT" }
 
 [capabilities.aes192]
+cargo = false
 includes = ["aes192-block-encrypt", "aes192-block-decrypt"]
 
 [capabilities.aes192-block-encrypt]
@@ -89,6 +91,7 @@ switches = ["TC_ENABLE_AES", "TC_AES_BINDING_BLOCK"]
 aes_mode = { width = 192, operation = "BLOCK_DECRYPT" }
 
 [capabilities.aes256]
+cargo = false
 includes = ["aes256-block-encrypt", "aes256-block-decrypt"]
 
 [capabilities.aes256-block-encrypt]
@@ -688,6 +691,282 @@ cargo = false
 switches = ["TC_PIV_SM_ENABLE_RAW_CS7", "TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC",
             "TC_ENABLE_SHA256", "TC_ENABLE_SHA384",
             "TC_ENABLE_SSKDF", "TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384"]
+
+[capabilities.osdp-sc]
+switches = ["TC_ENABLE_OSDP_SC", "TC_ENABLE_AES"]
+
+[capabilities.scp01]
+includes = ["scp01-host", "scp01-card"]
+
+[capabilities.scp01-host]
+cargo = false
+switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_01", "TC_SCP01_ENABLE_HOST"]
+
+[capabilities.scp01-card]
+cargo = false
+switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_01", "TC_SCP01_ENABLE_CARD"]
+
+[capabilities.scp02]
+includes = ["scp02-host", "scp02-card"]
+
+[capabilities.scp02-host]
+cargo = false
+switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_02", "TC_SCP02_ENABLE_HOST"]
+
+[capabilities.scp02-card]
+cargo = false
+switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_02", "TC_SCP02_ENABLE_CARD"]
+
+# SCP03 selectors stay orthogonal so firmware can choose one role, one wire
+# mode, and only the AES widths its cards use.
+[capabilities.scp03]
+includes = [
+  "scp03-host-core",
+  "apdu-command",
+  "apdu-response",
+  "apdu-channel",
+  "scp03-card-core",
+  "scp03-s8",
+  "scp03-s16",
+  "scp03-aes128-core",
+  "aes128-dynamic-block-encrypt",
+  "aes128-dynamic-cbc-encrypt",
+  "aes128-dynamic-cbc-decrypt",
+  "aes128-dynamic-cmac-generate",
+  "scp03-aes192-core",
+  "aes192-dynamic-block-encrypt",
+  "aes192-dynamic-cbc-encrypt",
+  "aes192-dynamic-cbc-decrypt",
+  "aes192-dynamic-cmac-generate",
+  "scp03-aes256-core",
+  "aes256-dynamic-block-encrypt",
+  "aes256-dynamic-cbc-encrypt",
+  "aes256-dynamic-cbc-decrypt",
+  "aes256-dynamic-cmac-generate",
+]
+
+[capabilities.scp03-host]
+cargo = false
+includes = ["scp03-host-core", "apdu-command", "apdu-response", "apdu-channel"]
+
+[capabilities.scp03-host-core]
+cargo = false
+switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_03", "TC_SCP03_ENABLE_HOST"]
+
+[capabilities.scp03-card]
+cargo = false
+includes = ["scp03-card-core", "apdu-command"]
+
+[capabilities.scp03-card-core]
+cargo = false
+switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_03", "TC_SCP03_ENABLE_CARD"]
+
+[capabilities.scp03-s8]
+cargo = false
+switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_03", "TC_SCP03_ENABLE_S8"]
+
+[capabilities.scp03-s16]
+cargo = false
+switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_03", "TC_SCP03_ENABLE_S16"]
+
+[capabilities.scp03-aes128-core]
+cargo = false
+switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_03"]
+
+[capabilities.scp03-aes192-core]
+cargo = false
+switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_03"]
+
+[capabilities.scp03-aes256-core]
+cargo = false
+switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_03"]
+
+[capabilities.scp03-aes128]
+cargo = false
+includes = ["scp03-aes128-core", "aes128-dynamic-block-encrypt",
+            "aes128-dynamic-cbc-encrypt", "aes128-dynamic-cbc-decrypt",
+            "aes128-dynamic-cmac-generate"]
+
+[capabilities.scp03-aes192]
+cargo = false
+includes = ["scp03-aes192-core", "aes192-dynamic-block-encrypt",
+            "aes192-dynamic-cbc-encrypt", "aes192-dynamic-cbc-decrypt",
+            "aes192-dynamic-cmac-generate"]
+
+[capabilities.scp03-aes256]
+cargo = false
+includes = ["scp03-aes256-core", "aes256-dynamic-block-encrypt",
+            "aes256-dynamic-cbc-encrypt", "aes256-dynamic-cbc-decrypt",
+            "aes256-dynamic-cmac-generate"]
+
+# SCP11 composes one or more roles, variants, AES widths, and ECDH curves.
+[capabilities.scp11]
+includes = [
+  "scp11-gp-certificates-core",
+  "sha256-oneshot",
+  "sha384-oneshot",
+  "sha512-oneshot",
+  "scp11-x509-certificates-core",
+  "x509-path-validate",
+  "x509-signature-native-message",
+  "sha256-stream",
+  "sha384-stream",
+  "sha512-stream",
+  "scp11-core",
+  "scp11-host-core",
+  "apdu-command",
+  "apdu-response",
+  "apdu-channel",
+  "scp11-card-core",
+  "scp11a",
+  "scp11b",
+  "scp11c",
+  "scp11-aes128-core",
+  "aes128-dynamic-block-encrypt",
+  "aes128-dynamic-cbc-encrypt",
+  "aes128-dynamic-cbc-decrypt",
+  "aes128-dynamic-cmac-generate",
+  "scp11-aes192-core",
+  "aes192-dynamic-block-encrypt",
+  "aes192-dynamic-cbc-encrypt",
+  "aes192-dynamic-cbc-decrypt",
+  "aes192-dynamic-cmac-generate",
+  "scp11-aes256-core",
+  "aes256-dynamic-block-encrypt",
+  "aes256-dynamic-cbc-encrypt",
+  "aes256-dynamic-cbc-decrypt",
+  "aes256-dynamic-cmac-generate",
+  "scp11-p256-core",
+  "p256-ecdh",
+  "scp11-p384-core",
+  "p384-ecdh",
+  "scp11-p521-core",
+  "p521-ecdh",
+  "scp11-brainpool-p256-core",
+  "brainpool-p256-ecdh",
+  "scp11-brainpool-p384-core",
+  "brainpool-p384-ecdh",
+  "scp11-brainpool-p512-core",
+  "brainpool-p512-ecdh",
+]
+
+[capabilities.scp11-gp-certificates]
+cargo = false
+includes = ["scp11-gp-certificates-core", "sha256-oneshot",
+            "sha384-oneshot", "sha512-oneshot"]
+
+[capabilities.scp11-gp-certificates-core]
+cargo = false
+
+[capabilities.scp11-x509-certificates]
+cargo = false
+includes = ["scp11-x509-certificates-core", "x509-path-validate", "x509-signature-native-message",
+            "sha256-stream", "sha384-stream", "sha512-stream"]
+
+[capabilities.scp11-x509-certificates-core]
+cargo = false
+
+[capabilities.scp11-core]
+cargo = false
+switches = ["TC_ENABLE_SCP", "TC_SCP_ENABLE_11", "TC_ENABLE_TLV"]
+
+[capabilities.scp11-host]
+cargo = false
+includes = ["scp11-core", "scp11-host-core", "sha256-stream",
+            "apdu-command", "apdu-response", "apdu-channel"]
+
+[capabilities.scp11-host-core]
+cargo = false
+switches = ["TC_SCP11_ENABLE_HOST"]
+
+[capabilities.scp11-card]
+cargo = false
+includes = ["scp11-core", "scp11-card-core", "sha256-stream", "apdu-command"]
+
+[capabilities.scp11-card-core]
+cargo = false
+switches = ["TC_SCP11_ENABLE_CARD"]
+
+[capabilities.scp11a]
+cargo = false
+switches = ["TC_SCP11_ENABLE_A"]
+
+[capabilities.scp11b]
+cargo = false
+switches = ["TC_SCP11_ENABLE_B"]
+
+[capabilities.scp11c]
+cargo = false
+switches = ["TC_SCP11_ENABLE_C"]
+
+[capabilities.scp11-aes128]
+cargo = false
+includes = ["scp11-aes128-core", "aes128-dynamic-block-encrypt",
+            "aes128-dynamic-cbc-encrypt", "aes128-dynamic-cbc-decrypt",
+            "aes128-dynamic-cmac-generate"]
+
+[capabilities.scp11-aes128-core]
+cargo = false
+
+[capabilities.scp11-aes192]
+cargo = false
+includes = ["scp11-aes192-core", "aes192-dynamic-block-encrypt",
+            "aes192-dynamic-cbc-encrypt", "aes192-dynamic-cbc-decrypt",
+            "aes192-dynamic-cmac-generate"]
+
+[capabilities.scp11-aes192-core]
+cargo = false
+
+[capabilities.scp11-aes256]
+cargo = false
+includes = ["scp11-aes256-core", "aes256-dynamic-block-encrypt",
+            "aes256-dynamic-cbc-encrypt", "aes256-dynamic-cbc-decrypt",
+            "aes256-dynamic-cmac-generate"]
+
+[capabilities.scp11-aes256-core]
+cargo = false
+
+[capabilities.scp11-p256]
+cargo = false
+includes = ["scp11-p256-core", "p256-ecdh"]
+
+[capabilities.scp11-p256-core]
+cargo = false
+
+[capabilities.scp11-p384]
+cargo = false
+includes = ["scp11-p384-core", "p384-ecdh"]
+
+[capabilities.scp11-p384-core]
+cargo = false
+
+[capabilities.scp11-p521]
+cargo = false
+includes = ["scp11-p521-core", "p521-ecdh"]
+
+[capabilities.scp11-p521-core]
+cargo = false
+
+[capabilities.scp11-brainpool-p256]
+cargo = false
+includes = ["scp11-brainpool-p256-core", "brainpool-p256-ecdh"]
+
+[capabilities.scp11-brainpool-p256-core]
+cargo = false
+
+[capabilities.scp11-brainpool-p384]
+cargo = false
+includes = ["scp11-brainpool-p384-core", "brainpool-p384-ecdh"]
+
+[capabilities.scp11-brainpool-p384-core]
+cargo = false
+
+[capabilities.scp11-brainpool-p512]
+cargo = false
+includes = ["scp11-brainpool-p512-core", "brainpool-p512-ecdh"]
+
+[capabilities.scp11-brainpool-p512-core]
+cargo = false
 
 [capabilities.eac-cvc-read]
 cargo = false
@@ -1411,6 +1690,106 @@ ec = { curve = 384, operation = "VERIFY" }
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_KEYGEN", "TC_EC_ENABLE_P384"]
 ec = { curve = 384, operation = "GENERATE" }
 
+[capabilities.p521-derive-public-key]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P521"]
+ec = { curve = 521, operation = "PUBLIC" }
+
+[capabilities.p521-validate-public-key]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P521"]
+ec = { curve = 521, operation = "VALIDATE" }
+
+[capabilities.p521-ecdh]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P521"]
+ec = { curve = 521, operation = "ECDH" }
+
+[capabilities.p521-ecdsa-verify-prehashed]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P521"]
+ec = { curve = 521, operation = "VERIFY" }
+
+[capabilities.p521-keygen]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_KEYGEN", "TC_EC_ENABLE_P521"]
+ec = { curve = 521, operation = "GENERATE" }
+
+[capabilities.brainpool-p256-derive-public-key]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P256"]
+ec = { curve = 1256, operation = "PUBLIC" }
+
+[capabilities.brainpool-p256-validate-public-key]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P256"]
+ec = { curve = 1256, operation = "VALIDATE" }
+
+[capabilities.brainpool-p256-ecdh]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P256"]
+ec = { curve = 1256, operation = "ECDH" }
+
+[capabilities.brainpool-p256-ecdsa-verify-prehashed]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P256"]
+ec = { curve = 1256, operation = "VERIFY" }
+
+[capabilities.brainpool-p256-keygen]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_KEYGEN", "TC_EC_ENABLE_BRAINPOOL_P256"]
+ec = { curve = 1256, operation = "GENERATE" }
+
+[capabilities.brainpool-p384-derive-public-key]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P384"]
+ec = { curve = 1384, operation = "PUBLIC" }
+
+[capabilities.brainpool-p384-validate-public-key]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P384"]
+ec = { curve = 1384, operation = "VALIDATE" }
+
+[capabilities.brainpool-p384-ecdh]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P384"]
+ec = { curve = 1384, operation = "ECDH" }
+
+[capabilities.brainpool-p384-ecdsa-verify-prehashed]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P384"]
+ec = { curve = 1384, operation = "VERIFY" }
+
+[capabilities.brainpool-p384-keygen]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_KEYGEN", "TC_EC_ENABLE_BRAINPOOL_P384"]
+ec = { curve = 1384, operation = "GENERATE" }
+
+[capabilities.brainpool-p512-derive-public-key]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P512"]
+ec = { curve = 1512, operation = "PUBLIC" }
+
+[capabilities.brainpool-p512-validate-public-key]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P512"]
+ec = { curve = 1512, operation = "VALIDATE" }
+
+[capabilities.brainpool-p512-ecdh]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P512"]
+ec = { curve = 1512, operation = "ECDH" }
+
+[capabilities.brainpool-p512-ecdsa-verify-prehashed]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P512"]
+ec = { curve = 1512, operation = "VERIFY" }
+
+[capabilities.brainpool-p512-keygen]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_KEYGEN", "TC_EC_ENABLE_BRAINPOOL_P512"]
+ec = { curve = 1512, operation = "GENERATE" }
+
 [capabilities.p192-ecdsa-sign-random]
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P192"]
 ec = { curve = 192, operation = "SIGN_RANDOM" }
@@ -1482,6 +1861,126 @@ ec = { curve = 384, operation = "SIGN_RFC6979", hash = 384 }
 [capabilities.p384-ecdsa-rfc6979-sha512]
 switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384", "TC_ENABLE_SHA512"]
 ec = { curve = 384, operation = "SIGN_RFC6979", hash = 512 }
+
+[capabilities.p521-ecdsa-sign-random]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P521"]
+ec = { curve = 521, operation = "SIGN_RANDOM" }
+
+[capabilities.p521-ecdsa-rfc6979-sha1]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P521", "TC_ENABLE_SHA1"]
+ec = { curve = 521, operation = "SIGN_RFC6979", hash = 1 }
+
+[capabilities.p521-ecdsa-rfc6979-sha224]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P521", "TC_ENABLE_SHA224"]
+ec = { curve = 521, operation = "SIGN_RFC6979", hash = 224 }
+
+[capabilities.p521-ecdsa-rfc6979-sha256]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P521", "TC_ENABLE_SHA256"]
+ec = { curve = 521, operation = "SIGN_RFC6979", hash = 256 }
+
+[capabilities.p521-ecdsa-rfc6979-sha384]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P521", "TC_ENABLE_SHA384"]
+ec = { curve = 521, operation = "SIGN_RFC6979", hash = 384 }
+
+[capabilities.p521-ecdsa-rfc6979-sha512]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P521", "TC_ENABLE_SHA512"]
+ec = { curve = 521, operation = "SIGN_RFC6979", hash = 512 }
+
+[capabilities.brainpool-p256-ecdsa-sign-random]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P256"]
+ec = { curve = 1256, operation = "SIGN_RANDOM" }
+
+[capabilities.brainpool-p256-ecdsa-rfc6979-sha1]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P256", "TC_ENABLE_SHA1"]
+ec = { curve = 1256, operation = "SIGN_RFC6979", hash = 1 }
+
+[capabilities.brainpool-p256-ecdsa-rfc6979-sha224]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P256", "TC_ENABLE_SHA224"]
+ec = { curve = 1256, operation = "SIGN_RFC6979", hash = 224 }
+
+[capabilities.brainpool-p256-ecdsa-rfc6979-sha256]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P256", "TC_ENABLE_SHA256"]
+ec = { curve = 1256, operation = "SIGN_RFC6979", hash = 256 }
+
+[capabilities.brainpool-p256-ecdsa-rfc6979-sha384]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P256", "TC_ENABLE_SHA384"]
+ec = { curve = 1256, operation = "SIGN_RFC6979", hash = 384 }
+
+[capabilities.brainpool-p256-ecdsa-rfc6979-sha512]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P256", "TC_ENABLE_SHA512"]
+ec = { curve = 1256, operation = "SIGN_RFC6979", hash = 512 }
+
+[capabilities.brainpool-p384-ecdsa-sign-random]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P384"]
+ec = { curve = 1384, operation = "SIGN_RANDOM" }
+
+[capabilities.brainpool-p384-ecdsa-rfc6979-sha1]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P384", "TC_ENABLE_SHA1"]
+ec = { curve = 1384, operation = "SIGN_RFC6979", hash = 1 }
+
+[capabilities.brainpool-p384-ecdsa-rfc6979-sha224]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P384", "TC_ENABLE_SHA224"]
+ec = { curve = 1384, operation = "SIGN_RFC6979", hash = 224 }
+
+[capabilities.brainpool-p384-ecdsa-rfc6979-sha256]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P384", "TC_ENABLE_SHA256"]
+ec = { curve = 1384, operation = "SIGN_RFC6979", hash = 256 }
+
+[capabilities.brainpool-p384-ecdsa-rfc6979-sha384]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P384", "TC_ENABLE_SHA384"]
+ec = { curve = 1384, operation = "SIGN_RFC6979", hash = 384 }
+
+[capabilities.brainpool-p384-ecdsa-rfc6979-sha512]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P384", "TC_ENABLE_SHA512"]
+ec = { curve = 1384, operation = "SIGN_RFC6979", hash = 512 }
+
+[capabilities.brainpool-p512-ecdsa-sign-random]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P512"]
+ec = { curve = 1512, operation = "SIGN_RANDOM" }
+
+[capabilities.brainpool-p512-ecdsa-rfc6979-sha1]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P512", "TC_ENABLE_SHA1"]
+ec = { curve = 1512, operation = "SIGN_RFC6979", hash = 1 }
+
+[capabilities.brainpool-p512-ecdsa-rfc6979-sha224]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P512", "TC_ENABLE_SHA224"]
+ec = { curve = 1512, operation = "SIGN_RFC6979", hash = 224 }
+
+[capabilities.brainpool-p512-ecdsa-rfc6979-sha256]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P512", "TC_ENABLE_SHA256"]
+ec = { curve = 1512, operation = "SIGN_RFC6979", hash = 256 }
+
+[capabilities.brainpool-p512-ecdsa-rfc6979-sha384]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P512", "TC_ENABLE_SHA384"]
+ec = { curve = 1512, operation = "SIGN_RFC6979", hash = 384 }
+
+[capabilities.brainpool-p512-ecdsa-rfc6979-sha512]
+cargo = false
+switches = ["TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_BRAINPOOL_P512", "TC_ENABLE_SHA512"]
+ec = { curve = 1512, operation = "SIGN_RFC6979", hash = 512 }
 
 [capabilities.rsa1024-keygen]
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_KEYGEN", "TC_RSA_ENABLE_1024"]
@@ -2073,30 +2572,39 @@ switches = ["TC_ENABLE_KDF", "TC_ENABLE_AES", "TC_AES_ENABLE_CMAC", "TC_AES_CMAC
 aes_mode = { width = 256, operation = "CMAC_KDF_PIPELINE" }
 
 [capabilities.kbkdf-cmac-des-counter]
+cargo = false
 switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_DES_COUNTER"]
 
 [capabilities.kbkdf-cmac-des-feedback]
+cargo = false
 switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_DES_FEEDBACK"]
 
 [capabilities.kbkdf-cmac-des-pipeline]
+cargo = false
 switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_DES_PIPELINE"]
 
 [capabilities.kbkdf-cmac-tdea2-counter]
+cargo = false
 switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_TDEA2_COUNTER"]
 
 [capabilities.kbkdf-cmac-tdea2-feedback]
+cargo = false
 switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_TDEA2_FEEDBACK"]
 
 [capabilities.kbkdf-cmac-tdea2-pipeline]
+cargo = false
 switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_TDEA2_PIPELINE"]
 
 [capabilities.kbkdf-cmac-tdea3-counter]
+cargo = false
 switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_TDEA3_COUNTER"]
 
 [capabilities.kbkdf-cmac-tdea3-feedback]
+cargo = false
 switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_TDEA3_FEEDBACK"]
 
 [capabilities.kbkdf-cmac-tdea3-pipeline]
+cargo = false
 switches = ["TC_ENABLE_KDF", "TC_ENABLE_DES", "TC_DES_CMAC_KDF_PROVIDER", "TC_DES_CMAC_KDF_TDEA3_PIPELINE"]
 
 [capabilities.des-block-encrypt]
@@ -2116,10 +2624,12 @@ switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CBC_DECRYPT" }
 
 [capabilities.des-cbc-encrypt-inverse]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CBC_ENCRYPT_INVERSE" }
 
 [capabilities.des-cbc-decrypt-inverse]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CBC_DECRYPT_INVERSE" }
 
@@ -2140,10 +2650,12 @@ switches = ["TC_ENABLE_DES"]
 des_mode = { width = 16, operation = "CBC_DECRYPT" }
 
 [capabilities.tdea2-cbc-encrypt-inverse]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 16, operation = "CBC_ENCRYPT_INVERSE" }
 
 [capabilities.tdea2-cbc-decrypt-inverse]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 16, operation = "CBC_DECRYPT_INVERSE" }
 
@@ -2164,10 +2676,12 @@ switches = ["TC_ENABLE_DES"]
 des_mode = { width = 24, operation = "CBC_DECRYPT" }
 
 [capabilities.tdea3-cbc-encrypt-inverse]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 24, operation = "CBC_ENCRYPT_INVERSE" }
 
 [capabilities.tdea3-cbc-decrypt-inverse]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 24, operation = "CBC_DECRYPT_INVERSE" }
 
@@ -2180,26 +2694,32 @@ switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "OFB" }
 
 [capabilities.des-cfb1-encrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CFB1_ENCRYPT" }
 
 [capabilities.des-cfb1-decrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CFB1_DECRYPT" }
 
 [capabilities.des-cfb8-encrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CFB8_ENCRYPT" }
 
 [capabilities.des-cfb8-decrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CFB8_DECRYPT" }
 
 [capabilities.des-cfb64-encrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CFB64_ENCRYPT" }
 
 [capabilities.des-cfb64-decrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 8, operation = "CFB64_DECRYPT" }
 
@@ -2212,26 +2732,32 @@ switches = ["TC_ENABLE_DES"]
 des_mode = { width = 16, operation = "OFB" }
 
 [capabilities.tdea2-cfb1-encrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 16, operation = "CFB1_ENCRYPT" }
 
 [capabilities.tdea2-cfb1-decrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 16, operation = "CFB1_DECRYPT" }
 
 [capabilities.tdea2-cfb8-encrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 16, operation = "CFB8_ENCRYPT" }
 
 [capabilities.tdea2-cfb8-decrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 16, operation = "CFB8_DECRYPT" }
 
 [capabilities.tdea2-cfb64-encrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 16, operation = "CFB64_ENCRYPT" }
 
 [capabilities.tdea2-cfb64-decrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 16, operation = "CFB64_DECRYPT" }
 
@@ -2244,30 +2770,37 @@ switches = ["TC_ENABLE_DES"]
 des_mode = { width = 24, operation = "OFB" }
 
 [capabilities.tdea3-cfb1-encrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 24, operation = "CFB1_ENCRYPT" }
 
 [capabilities.tdea3-cfb1-decrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 24, operation = "CFB1_DECRYPT" }
 
 [capabilities.tdea3-cfb8-encrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 24, operation = "CFB8_ENCRYPT" }
 
 [capabilities.tdea3-cfb8-decrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 24, operation = "CFB8_DECRYPT" }
 
 [capabilities.tdea3-cfb64-encrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 24, operation = "CFB64_ENCRYPT" }
 
 [capabilities.tdea3-cfb64-decrypt]
+cargo = false
 switches = ["TC_ENABLE_DES"]
 des_mode = { width = 24, operation = "CFB64_DECRYPT" }
 
 [capabilities.iso9797-alg1-tdea2-aligned-generate]
+cargo = false
 includes = ["iso9797-alg1-tdea2-aligned-generate-oneshot", "iso9797-alg1-tdea2-aligned-generate-stream"]
 
 [capabilities.iso9797-alg1-tdea2-aligned-generate-oneshot]
@@ -2281,10 +2814,12 @@ switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE_STREAM", padding = 0 }
 
 [capabilities.iso9797-alg1-tdea2-aligned-verify]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA2", direction = "VERIFY", padding = 0 }
 
 [capabilities.iso9797-alg1-tdea2-method1-generate]
+cargo = false
 includes = ["iso9797-alg1-tdea2-method1-generate-oneshot", "iso9797-alg1-tdea2-method1-generate-stream"]
 
 [capabilities.iso9797-alg1-tdea2-method1-generate-oneshot]
@@ -2298,10 +2833,12 @@ switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE_STREAM", padding = 1 }
 
 [capabilities.iso9797-alg1-tdea2-method1-verify]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA2", direction = "VERIFY", padding = 1 }
 
 [capabilities.iso9797-alg1-tdea2-method2-generate]
+cargo = false
 includes = ["iso9797-alg1-tdea2-method2-generate-oneshot", "iso9797-alg1-tdea2-method2-generate-stream"]
 
 [capabilities.iso9797-alg1-tdea2-method2-generate-oneshot]
@@ -2315,10 +2852,12 @@ switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE_STREAM", padding = 2 }
 
 [capabilities.iso9797-alg1-tdea2-method2-verify]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA2", direction = "VERIFY", padding = 2 }
 
 [capabilities.iso9797-alg1-tdea3-aligned-generate]
+cargo = false
 includes = ["iso9797-alg1-tdea3-aligned-generate-oneshot", "iso9797-alg1-tdea3-aligned-generate-stream"]
 
 [capabilities.iso9797-alg1-tdea3-aligned-generate-oneshot]
@@ -2332,10 +2871,12 @@ switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE_STREAM", padding = 0 }
 
 [capabilities.iso9797-alg1-tdea3-aligned-verify]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA3", direction = "VERIFY", padding = 0 }
 
 [capabilities.iso9797-alg1-tdea3-method1-generate]
+cargo = false
 includes = ["iso9797-alg1-tdea3-method1-generate-oneshot", "iso9797-alg1-tdea3-method1-generate-stream"]
 
 [capabilities.iso9797-alg1-tdea3-method1-generate-oneshot]
@@ -2349,10 +2890,12 @@ switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE_STREAM", padding = 1 }
 
 [capabilities.iso9797-alg1-tdea3-method1-verify]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA3", direction = "VERIFY", padding = 1 }
 
 [capabilities.iso9797-alg1-tdea3-method2-generate]
+cargo = false
 includes = ["iso9797-alg1-tdea3-method2-generate-oneshot", "iso9797-alg1-tdea3-method2-generate-stream"]
 
 [capabilities.iso9797-alg1-tdea3-method2-generate-oneshot]
@@ -2366,10 +2909,12 @@ switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE_STREAM", padding = 2 }
 
 [capabilities.iso9797-alg1-tdea3-method2-verify]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA3", direction = "VERIFY", padding = 2 }
 
 [capabilities.iso9797-alg3-tdea2-aligned-generate]
+cargo = false
 includes = ["iso9797-alg3-tdea2-aligned-generate-oneshot", "iso9797-alg3-tdea2-aligned-generate-stream"]
 
 [capabilities.iso9797-alg3-tdea2-aligned-generate-oneshot]
@@ -2383,10 +2928,12 @@ switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE_STREAM", padding = 0 }
 
 [capabilities.iso9797-alg3-tdea2-aligned-verify]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA2", direction = "VERIFY", padding = 0 }
 
 [capabilities.iso9797-alg3-tdea2-method1-generate]
+cargo = false
 includes = ["iso9797-alg3-tdea2-method1-generate-oneshot", "iso9797-alg3-tdea2-method1-generate-stream"]
 
 [capabilities.iso9797-alg3-tdea2-method1-generate-oneshot]
@@ -2400,10 +2947,12 @@ switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE_STREAM", padding = 1 }
 
 [capabilities.iso9797-alg3-tdea2-method1-verify]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA2", direction = "VERIFY", padding = 1 }
 
 [capabilities.iso9797-alg3-tdea2-method2-generate]
+cargo = false
 includes = ["iso9797-alg3-tdea2-method2-generate-oneshot", "iso9797-alg3-tdea2-method2-generate-stream"]
 
 [capabilities.iso9797-alg3-tdea2-method2-generate-oneshot]
@@ -2417,10 +2966,12 @@ switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE_STREAM", padding = 2 }
 
 [capabilities.iso9797-alg3-tdea2-method2-verify]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA2", direction = "VERIFY", padding = 2 }
 
 [capabilities.iso9797-alg3-tdea3-aligned-generate]
+cargo = false
 includes = ["iso9797-alg3-tdea3-aligned-generate-oneshot", "iso9797-alg3-tdea3-aligned-generate-stream"]
 
 [capabilities.iso9797-alg3-tdea3-aligned-generate-oneshot]
@@ -2434,10 +2985,12 @@ switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE_STREAM", padding = 0 }
 
 [capabilities.iso9797-alg3-tdea3-aligned-verify]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA3", direction = "VERIFY", padding = 0 }
 
 [capabilities.iso9797-alg3-tdea3-method1-generate]
+cargo = false
 includes = ["iso9797-alg3-tdea3-method1-generate-oneshot", "iso9797-alg3-tdea3-method1-generate-stream"]
 
 [capabilities.iso9797-alg3-tdea3-method1-generate-oneshot]
@@ -2451,10 +3004,12 @@ switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE_STREAM", padding = 1 }
 
 [capabilities.iso9797-alg3-tdea3-method1-verify]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA3", direction = "VERIFY", padding = 1 }
 
 [capabilities.iso9797-alg3-tdea3-method2-generate]
+cargo = false
 includes = ["iso9797-alg3-tdea3-method2-generate-oneshot", "iso9797-alg3-tdea3-method2-generate-stream"]
 
 [capabilities.iso9797-alg3-tdea3-method2-generate-oneshot]
@@ -2468,6 +3023,7 @@ switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE_STREAM", padding = 2 }
 
 [capabilities.iso9797-alg3-tdea3-method2-verify]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA3", direction = "VERIFY", padding = 2 }
 

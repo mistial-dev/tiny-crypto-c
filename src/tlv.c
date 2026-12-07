@@ -65,6 +65,20 @@ static TC_TLV_result read_tag(const uint8_t* data, size_t length, int iso, tc_tl
   return TC_TLV_OK;
 }
 
+#if TC_SCP_ENABLE_11
+TC_TLV_result tc_tlv_take_iso_tag(TC_bytes* input, TC_bytes* tag)
+{
+  tc_tlv_wide_header header;
+  TC_TLV_result result = read_tag(input->data, input->length, 1, &header);
+  if (result == TC_TLV_OK) {
+    *tag = (TC_bytes){input->data, header.tag_length};
+    input->data += header.tag_length;
+    input->length -= header.tag_length;
+  }
+  return result;
+}
+#endif
+
 #if TC_TLV_ENCODE_PROFILES
 TC_TLV_result tc_tlv_check_tag(TC_bytes tag, TC_TLV_profile profile)
 {
