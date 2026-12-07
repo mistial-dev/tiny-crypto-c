@@ -59,7 +59,7 @@ Application flash limit: 32,256 bytes.
 The bootloader takes another 512 bytes outside the table figures.
 
 TLV objects: reader 19, stream 36, element 25, nesting frame 8 bytes.
-Largest TLV/DER stack frame: 106 bytes.
+Largest TLV/DER stack frame: 104 bytes.
 
 PKI objects: X.509 certificate 88, public key 30, CHUID 32, CVC 43,
 EAC certificate 90, EAC public key 46, extension scratch 4 bytes.
@@ -72,40 +72,40 @@ Largest PKI stack frame, including name and path processing: 230 bytes.
 | Empty firmware | 510 | 1.56% | 122 | 5.96% | 0 / 0 |
 | AES-128 CTR | 2,122 | 6.48% | 126 | 6.15% | 0 / 0 |
 | AES-128 CBC | 2,586 | 7.89% | 122 | 5.96% | 0 / 0 |
-| AES-128 GCM, bitwise GHASH | 5,610 | 17.12% | 210 | 10.25% | 0 / 0 |
-| AES-128 CCM | 4,330 | 13.21% | 202 | 9.86% | 0 / 0 |
-| AES-128 EAX | 3,026 | 9.23% | 186 | 9.08% | 0 / 0 |
-| AES-128 CMAC | 2,464 | 7.52% | 194 | 9.47% | 0 / 0 |
-| DES CTR | 3,960 | 12.08% | 122 | 5.96% | 0 / 0 |
+| AES-128 GCM, bitwise GHASH | 5,618 | 17.14% | 210 | 10.25% | 0 / 0 |
+| AES-128 CCM | 3,134 | 9.56% | 190 | 9.28% | 0 / 0 |
+| AES-128 EAX | 3,022 | 9.22% | 186 | 9.08% | 0 / 0 |
+| AES-128 CMAC | 2,422 | 7.39% | 194 | 9.47% | 0 / 0 |
+| DES CTR | 3,870 | 11.81% | 122 | 5.96% | 0 / 0 |
 | TDEA CTR | 4,174 | 12.74% | 122 | 5.96% | 0 / 0 |
-| TDEA CMAC | 4,640 | 14.16% | 198 | 9.67% | 0 / 0 |
+| TDEA CMAC | 4,622 | 14.11% | 198 | 9.67% | 0 / 0 |
 | SHA-1 | 5,374 | 16.40% | 186 | 9.08% | 0 / 0 |
 | SHA-224 | 6,170 | 18.83% | 186 | 9.08% | 0 / 0 |
 | SHA-256 | 6,170 | 18.83% | 186 | 9.08% | 0 / 0 |
 | SHA-384 | 16,104 | 49.15% | 122 | 5.96% | 0 / 0 |
 | SHA-512 | 16,188 | 49.40% | 122 | 5.96% | 0 / 0 |
-| HMAC-SHA-1 | 6,606 | 20.16% | 186 | 9.08% | 0 / 0 |
-| HMAC-SHA-256 | 7,464 | 22.78% | 186 | 9.08% | 0 / 0 |
-| HMAC-SHA-512 | 17,270 | 52.70% | 122 | 5.96% | 0 / 0 |
-| KBKDF counter mode, HMAC-SHA-1 | 7,330 | 22.37% | 186 | 9.08% | 0 / 0 |
+| HMAC-SHA-1 | 6,592 | 20.12% | 186 | 9.08% | 0 / 0 |
+| HMAC-SHA-256 | 7,500 | 22.89% | 186 | 9.08% | 0 / 0 |
+| HMAC-SHA-512 | 17,306 | 52.81% | 122 | 5.96% | 0 / 0 |
+| KBKDF counter mode, HMAC-SHA-1 | 7,332 | 22.38% | 186 | 9.08% | 0 / 0 |
 | KBKDF counter mode, HMAC-SHA-256 | 7,954 | 24.27% | 186 | 9.08% | 0 / 0 |
 | KBKDF feedback mode, HMAC-SHA-256 | 9,542 | 29.12% | 206 | 10.06% | 0 / 0 |
-| KBKDF counter mode, AES-128 CMAC | 4,000 | 12.21% | 214 | 10.45% | 0 / 0 |
+| KBKDF counter mode, AES-128 CMAC | 4,068 | 12.41% | 206 | 10.06% | 0 / 0 |
 | KMAC256, 32-byte output | 4,256 | 12.99% | 194 | 9.47% | 0 / 0 |
 | KMAC256, 48-byte output | 4,256 | 12.99% | 194 | 9.47% | 0 / 0 |
 | PIV Auto KMAC256 derivation | 5,088 | 15.53% | 392 | 19.14% | 0 / 0 |
 | TLV definite-length reader | 1,774 | 5.41% | 136 | 6.64% | 0 / 0 |
-| TLV bounded tree walk | 2,448 | 7.47% | 136 | 6.64% | 0 / 0 |
-| TLV BER incremental reader | 3,046 | 9.30% | 138 | 6.74% | 0 / 0 |
-| DER integer and OID readers | 2,120 | 6.47% | 130 | 6.35% | 0 / 0 |
-| PIV CHUID reader | 3,742 | 11.42% | 250 | 12.21% | 0 / 0 |
-| PIV secure messaging CVC reader | 6,254 | 19.09% | 332 | 16.21% | 0 / 0 |
-| TWIC unsigned CHUID reader | 3,610 | 11.02% | 228 | 11.13% | 0 / 0 |
-| EAC CVC RSA-2048 | 8,706 | 26.57% | 786 | 38.38% | 0 / 0 |
-| EAC CVC explicit EC-256 | 8,454 | 25.80% | 534 | 26.07% | 0 / 0 |
-| EAC CVC inherited EC with encoding checks | 8,798 | 26.85% | 614 | 29.98% | 0 / 0 |
-| X.509 RSA-2048 certificate reader | 20,224 | 61.72% | 726 | 35.45% | 0 / 0 |
-| X.509 EC-256 certificate reader | 20,014 | 61.08% | 522 | 25.49% | 0 / 0 |
+| TLV bounded tree walk | 2,442 | 7.45% | 136 | 6.64% | 0 / 0 |
+| TLV BER incremental reader | 3,042 | 9.28% | 138 | 6.74% | 0 / 0 |
+| DER integer and OID readers | 2,132 | 6.51% | 130 | 6.35% | 0 / 0 |
+| PIV CHUID reader | 3,754 | 11.46% | 250 | 12.21% | 0 / 0 |
+| PIV secure messaging CVC reader | 6,296 | 19.21% | 332 | 16.21% | 0 / 0 |
+| TWIC unsigned CHUID reader | 3,620 | 11.05% | 228 | 11.13% | 0 / 0 |
+| EAC CVC RSA-2048 | 8,700 | 26.55% | 786 | 38.38% | 0 / 0 |
+| EAC CVC explicit EC-256 | 8,448 | 25.78% | 534 | 26.07% | 0 / 0 |
+| EAC CVC inherited EC with encoding checks | 8,802 | 26.86% | 614 | 29.98% | 0 / 0 |
+| X.509 RSA-2048 certificate reader | 20,228 | 61.73% | 726 | 35.45% | 0 / 0 |
+| X.509 EC-256 certificate reader | 20,018 | 61.09% | 522 | 25.49% | 0 / 0 |
 
 ## Raspberry Pi Pico 2
 
@@ -130,46 +130,46 @@ Largest PKI stack frame, including name and path processing: 456 bytes.
 | Empty firmware | 5,320 | 0.13% | 1,284 | 0.24% | 2,048 / 2,048 |
 | AES-128 CTR | 6,800 | 0.16% | 1,284 | 0.24% | 2,048 / 2,048 |
 | AES-128 CBC | 7,088 | 0.17% | 1,284 | 0.24% | 2,048 / 2,048 |
-| AES-128 GCM, bitwise GHASH | 8,448 | 0.20% | 1,348 | 0.25% | 2,048 / 2,048 |
-| AES-128 CCM | 8,132 | 0.19% | 1,348 | 0.25% | 2,048 / 2,048 |
-| AES-128 EAX | 8,040 | 0.19% | 1,348 | 0.25% | 2,048 / 2,048 |
-| AES-128 CMAC | 7,392 | 0.18% | 1,348 | 0.25% | 2,048 / 2,048 |
-| DES CTR | 7,672 | 0.18% | 1,284 | 0.24% | 2,048 / 2,048 |
+| AES-128 GCM, bitwise GHASH | 8,440 | 0.20% | 1,348 | 0.25% | 2,048 / 2,048 |
+| AES-128 CCM | 8,020 | 0.19% | 1,348 | 0.25% | 2,048 / 2,048 |
+| AES-128 EAX | 7,952 | 0.19% | 1,348 | 0.25% | 2,048 / 2,048 |
+| AES-128 CMAC | 7,384 | 0.18% | 1,348 | 0.25% | 2,048 / 2,048 |
+| DES CTR | 7,568 | 0.18% | 1,284 | 0.24% | 2,048 / 2,048 |
 | TDEA CTR | 7,696 | 0.18% | 1,284 | 0.24% | 2,048 / 2,048 |
-| TDEA CMAC | 8,288 | 0.20% | 1,348 | 0.25% | 2,048 / 2,048 |
+| TDEA CMAC | 8,024 | 0.19% | 1,348 | 0.25% | 2,048 / 2,048 |
 | SHA-1 | 6,792 | 0.16% | 1,348 | 0.25% | 2,048 / 2,048 |
 | SHA-224 | 6,896 | 0.16% | 1,348 | 0.25% | 2,048 / 2,048 |
 | SHA-256 | 6,888 | 0.16% | 1,348 | 0.25% | 2,048 / 2,048 |
 | SHA-384 | 8,048 | 0.19% | 1,284 | 0.24% | 2,048 / 2,048 |
 | SHA-512 | 8,048 | 0.19% | 1,284 | 0.24% | 2,048 / 2,048 |
-| HMAC-SHA-1 | 7,696 | 0.18% | 1,348 | 0.25% | 2,048 / 2,048 |
-| HMAC-SHA-256 | 7,800 | 0.19% | 1,348 | 0.25% | 2,048 / 2,048 |
-| HMAC-SHA-512 | 8,952 | 0.21% | 1,284 | 0.24% | 2,048 / 2,048 |
-| KBKDF counter mode, HMAC-SHA-1 | 8,648 | 0.21% | 1,348 | 0.25% | 2,048 / 2,048 |
-| KBKDF counter mode, HMAC-SHA-256 | 8,736 | 0.21% | 1,348 | 0.25% | 2,048 / 2,048 |
-| KBKDF feedback mode, HMAC-SHA-256 | 8,800 | 0.21% | 1,348 | 0.25% | 2,048 / 2,048 |
-| KBKDF counter mode, AES-128 CMAC | 8,284 | 0.20% | 1,348 | 0.25% | 2,048 / 2,048 |
-| KMAC256, 32-byte output | 7,208 | 0.17% | 1,348 | 0.25% | 2,048 / 2,048 |
-| KMAC256, 48-byte output | 7,208 | 0.17% | 1,348 | 0.25% | 2,048 / 2,048 |
-| PIV Auto KMAC256 derivation | 7,536 | 0.18% | 1,348 | 0.25% | 2,048 / 2,048 |
-| TLV definite-length reader | 6,424 | 0.15% | 1,284 | 0.24% | 2,048 / 2,048 |
-| TLV bounded tree walk | 6,912 | 0.16% | 1,284 | 0.24% | 2,048 / 2,048 |
+| HMAC-SHA-1 | 7,768 | 0.19% | 1,348 | 0.25% | 2,048 / 2,048 |
+| HMAC-SHA-256 | 7,864 | 0.19% | 1,348 | 0.25% | 2,048 / 2,048 |
+| HMAC-SHA-512 | 9,024 | 0.22% | 1,284 | 0.24% | 2,048 / 2,048 |
+| KBKDF counter mode, HMAC-SHA-1 | 8,664 | 0.21% | 1,348 | 0.25% | 2,048 / 2,048 |
+| KBKDF counter mode, HMAC-SHA-256 | 8,760 | 0.21% | 1,348 | 0.25% | 2,048 / 2,048 |
+| KBKDF feedback mode, HMAC-SHA-256 | 8,768 | 0.21% | 1,348 | 0.25% | 2,048 / 2,048 |
+| KBKDF counter mode, AES-128 CMAC | 8,384 | 0.20% | 1,348 | 0.25% | 2,048 / 2,048 |
+| KMAC256, 32-byte output | 7,216 | 0.17% | 1,348 | 0.25% | 2,048 / 2,048 |
+| KMAC256, 48-byte output | 7,224 | 0.17% | 1,348 | 0.25% | 2,048 / 2,048 |
+| PIV Auto KMAC256 derivation | 7,552 | 0.18% | 1,348 | 0.25% | 2,048 / 2,048 |
+| TLV definite-length reader | 6,456 | 0.15% | 1,284 | 0.24% | 2,048 / 2,048 |
+| TLV bounded tree walk | 6,936 | 0.17% | 1,284 | 0.24% | 2,048 / 2,048 |
 | TLV BER incremental reader | 7,200 | 0.17% | 1,284 | 0.24% | 2,048 / 2,048 |
-| DER integer and OID readers | 6,624 | 0.16% | 1,284 | 0.24% | 2,048 / 2,048 |
-| PIV CHUID reader | 7,536 | 0.18% | 1,284 | 0.24% | 2,048 / 2,048 |
-| PIV secure messaging CVC reader | 8,880 | 0.21% | 1,284 | 0.24% | 2,048 / 2,048 |
-| TWIC unsigned CHUID reader | 7,528 | 0.18% | 1,284 | 0.24% | 2,048 / 2,048 |
+| DER integer and OID readers | 6,656 | 0.16% | 1,284 | 0.24% | 2,048 / 2,048 |
+| PIV CHUID reader | 7,512 | 0.18% | 1,284 | 0.24% | 2,048 / 2,048 |
+| PIV secure messaging CVC reader | 8,928 | 0.21% | 1,284 | 0.24% | 2,048 / 2,048 |
+| TWIC unsigned CHUID reader | 7,504 | 0.18% | 1,284 | 0.24% | 2,048 / 2,048 |
 | EAC CVC RSA-2048 | 10,788 | 0.26% | 1,284 | 0.24% | 2,048 / 2,048 |
 | EAC CVC explicit EC-256 | 10,536 | 0.25% | 1,284 | 0.24% | 2,048 / 2,048 |
-| EAC CVC inherited EC with encoding checks | 10,960 | 0.26% | 1,284 | 0.24% | 2,048 / 2,048 |
-| X.509 RSA-2048 certificate reader | 19,716 | 0.47% | 1,284 | 0.24% | 2,048 / 2,048 |
-| X.509 EC-256 certificate reader | 19,512 | 0.47% | 1,284 | 0.24% | 2,048 / 2,048 |
-| ECDH P-256, byte limbs | 9,496 | 0.23% | 2,216 | 0.42% | 2,048 / 2,048 |
-| ECDH P-256, native limbs | 9,504 | 0.23% | 2,220 | 0.42% | 2,048 / 2,048 |
-| ECDH P-384, byte limbs | 9,624 | 0.23% | 2,680 | 0.50% | 2,048 / 2,048 |
-| ECDH P-384, native limbs | 9,632 | 0.23% | 2,684 | 0.50% | 2,048 / 2,048 |
-| PIV SM CS2 handshake and message | 27,812 | 0.66% | 3,172 | 0.60% | 2,048 / 2,048 |
-| PIV SM CS7 handshake and message | 30,288 | 0.72% | 3,700 | 0.69% | 2,048 / 2,048 |
+| EAC CVC inherited EC with encoding checks | 10,968 | 0.26% | 1,284 | 0.24% | 2,048 / 2,048 |
+| X.509 RSA-2048 certificate reader | 19,932 | 0.48% | 1,284 | 0.24% | 2,048 / 2,048 |
+| X.509 EC-256 certificate reader | 19,728 | 0.47% | 1,284 | 0.24% | 2,048 / 2,048 |
+| ECDH P-256, byte limbs | 9,512 | 0.23% | 2,216 | 0.42% | 2,048 / 2,048 |
+| ECDH P-256, native limbs | 9,528 | 0.23% | 2,220 | 0.42% | 2,048 / 2,048 |
+| ECDH P-384, byte limbs | 9,640 | 0.23% | 2,680 | 0.50% | 2,048 / 2,048 |
+| ECDH P-384, native limbs | 9,648 | 0.23% | 2,684 | 0.50% | 2,048 / 2,048 |
+| PIV SM CS2 handshake and message | 27,868 | 0.66% | 3,172 | 0.60% | 2,048 / 2,048 |
+| PIV SM CS7 handshake and message | 30,336 | 0.72% | 3,700 | 0.69% | 2,048 / 2,048 |
 
 ## Feature definitions
 
