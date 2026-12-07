@@ -287,6 +287,7 @@ fn find_path<'input, 'scratch, const PATH: usize, const CANDIDATES: usize>(
         options,
         workspace,
         &mut budget,
+        |_, _, _| Ok(()),
         |input, key, work| {
             let input = match input {
                 SignatureInput::Message(message) => SignerPathSignature::Certificate(message),
@@ -303,6 +304,11 @@ fn find_path_with_budget<'input, 'scratch, const PATH: usize, const CANDIDATES: 
     options: &SignerPathOptions<'input>,
     workspace: Workspace<'scratch, '_, PATH, CANDIDATES>,
     budget: &mut SignatureBudget,
+    prepare: impl FnOnce(
+        &mut sys::TC_X509_path_options,
+        &sys::TC_X509_path_workspace,
+        &mut usize,
+    ) -> Result<(), Error>,
     mut verify: impl FnMut(
         SignatureInput<'_>,
         &PublicKey<'_>,
@@ -315,7 +321,7 @@ fn find_path_with_budget<'input, 'scratch, const PATH: usize, const CANDIDATES: 
     status(unsafe { sys::tc_x509_store_array_source(&array, native_source.as_mut_ptr()) })?;
     // The source borrows a stack descriptor for this synchronous search.
     let native_source = unsafe { native_source.assume_init() };
-    let native_options = sys::TC_CMS_path_options {
+    let mut native_options = sys::TC_CMS_path_options {
         path: options.path.native(message_digest_provider(&mut verify)),
         max_candidates: options.max_candidates,
         max_candidate_bytes: options.max_candidate_bytes,
@@ -335,13 +341,20 @@ fn find_path_with_budget<'input, 'scratch, const PATH: usize, const CANDIDATES: 
         signed_digest_capacity: workspace.signer.digest.len(),
     };
     let mut report = MaybeUninit::uninit();
-    let result = request.build_path(
-        &native_source,
-        &native_options,
-        &native_workspace,
+    let result = prepare(
+        &mut native_options.path,
+        &native_workspace.validation,
         &mut work,
-        &mut report,
-    );
+    )
+    .and_then(|()| {
+        request.build_path(
+            &native_source,
+            &native_options,
+            &native_workspace,
+            &mut work,
+            &mut report,
+        )
+    });
     let work_used = initial_work.checked_sub(work).ok_or(Error::NativeFailure)?;
     budget.charge(work_used)?;
     result?;

@@ -1345,6 +1345,23 @@
 #ifndef TC_ENABLE_CREDENTIAL
 #define TC_ENABLE_CREDENTIAL TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_ENABLE_PIV_CHUID_AUTHENTICATION
+#define TC_ENABLE_PIV_CHUID_AUTHENTICATION TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_ENABLE_PIV_CHUID_AUTHENTICATION != 0 && TC_ENABLE_PIV_CHUID_AUTHENTICATION != 1
+#error "TC_ENABLE_PIV_CHUID_AUTHENTICATION must be 0 or 1"
+#endif
+#if TC_ENABLE_PIV_CHUID_AUTHENTICATION &&                                                          \
+    (!TC_ENABLE_PIV_CHUID || !TC_PIV_ENABLE_CMS_CHUID || !TC_ENABLE_PIV_CERTIFICATE_IDENTITY ||    \
+     !TC_ENABLE_CMS_SIGNED_DATA_PATH || !TC_ENABLE_X509_REVOCATION_COVERAGE)
+#error "CHUID authentication requires a CHUID reader, card profile and CMS trust support"
+#endif
+#if TC_ENABLE_PIV_CHUID_AUTHENTICATION &&                                                          \
+    !(TC_PIV_CHUID_ENABLE_PIV || TC_PIV_CHUID_ENABLE_PIV_LEGACY ||                                 \
+      (TC_PIV_CHUID_ENABLE_TWIC_SIGNED && TC_PIV_NEEDS_TWIC_IDENTIFIERS &&                         \
+       TC_PIV_CMS_NEEDS_TWIC_OIDS))
+#error "CHUID authentication requires a viable signed PIV or TWIC route"
+#endif
 #if (TC_ENABLE_PIV_OIDS != 0 && TC_ENABLE_PIV_OIDS != 1) ||                                        \
     (TC_ENABLE_X509_PATH != 0 && TC_ENABLE_X509_PATH != 1) ||                                      \
     (TC_ENABLE_X509_REVOCATION != 0 && TC_ENABLE_X509_REVOCATION != 1) ||                          \

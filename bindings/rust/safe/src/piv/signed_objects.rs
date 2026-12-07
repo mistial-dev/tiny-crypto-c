@@ -114,9 +114,36 @@ impl<'input> ChuidEnvelope<'input> {
         frames: &mut Frames<N>,
         work: &mut usize,
     ) -> Result<Self, Error> {
+        // The typed workspace exclusively borrows its initialized capacity.
+        unsafe {
+            Self::read_with_frames(
+                encoded,
+                encoding,
+                profile,
+                policy,
+                limits,
+                &frames.native(),
+                work,
+            )
+        }
+    }
+
+    /// # Safety
+    /// The native frames must refer to exclusively borrowed scratch valid for this call.
+    pub(crate) unsafe fn read_with_frames(
+        encoded: &'input [u8],
+        encoding: ContainerEncoding,
+        profile: ChuidProfile,
+        policy: VerificationPolicy,
+        limits: Limits,
+        frames: &sys::TC_TLV_frames,
+        work: &mut usize,
+    ) -> Result<Self, Error> {
         let chuid = Chuid::read(encoded, encoding, profile)?;
         let signature = chuid.signature.ok_or(Error::Invalid)?;
-        let parsed = ParsedCms::read(signature.cms, CHUID_KIND, policy, limits, frames, work)?;
+        let parsed = unsafe {
+            ParsedCms::read_with_frames(signature.cms, CHUID_KIND, policy, limits, frames, work)
+        }?;
         let mut matched = 0;
         status(unsafe {
             sys::TC_PIV_CMS_identifiers_match(
@@ -125,7 +152,10 @@ impl<'input> ChuidEnvelope<'input> {
                 span(chuid.fascn),
                 span(chuid.card_uuid),
                 &limits.into(),
-                frames.native(),
+                sys::TC_TLV_frames {
+                    data: frames.data,
+                    capacity: frames.capacity,
+                },
                 work,
                 &mut matched,
             )
@@ -216,9 +246,20 @@ impl<'input> ParsedCms<'input> {
     fn read<const N: usize>(
         input: &'input [u8],
         kind: sys::TC_PIV_CMS_kind,
-        mut policy: VerificationPolicy,
+        policy: VerificationPolicy,
         limits: Limits,
         frames: &mut Frames<N>,
+        work: &mut usize,
+    ) -> Result<Self, Error> {
+        unsafe { Self::read_with_frames(input, kind, policy, limits, &frames.native(), work) }
+    }
+
+    unsafe fn read_with_frames(
+        input: &'input [u8],
+        kind: sys::TC_PIV_CMS_kind,
+        mut policy: VerificationPolicy,
+        limits: Limits,
+        frames: &sys::TC_TLV_frames,
         work: &mut usize,
     ) -> Result<Self, Error> {
         if policy.attributes.oids == AttributeOids::Cms {
@@ -238,7 +279,10 @@ impl<'input> ParsedCms<'input> {
                 kind,
                 &native_policy,
                 &limits.into(),
-                frames.native(),
+                sys::TC_TLV_frames {
+                    data: frames.data,
+                    capacity: frames.capacity,
+                },
                 work,
                 raw.as_mut_ptr(),
             )

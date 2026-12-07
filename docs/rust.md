@@ -829,6 +829,26 @@ the original certificate, so you can reuse the workspace. Check trust,
 revocation and any required proof of possession separately.
 [Card certificate checks](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-card-check.md#retained-certificates)
 
+### CHUID authentication
+
+Select `piv-chuid-authenticate`, a signed CHUID reader such as
+`piv-object-chuid`, a card certificate profile, `piv-cms-chuid`, and the
+[CMS trust selectors](#cms-signeddata) for your
+digest and signature provider. For TWIC, add `piv-cms-twic-oids`. Use
+`ChuidProfile::PivSp80073_4` for its PIV application and
+`ChuidProfile::TwicSigned` for its TWIC application.
+
+First check the 9E certificate profile, then use
+`piv::chuid_authentication::authenticate_card_certificate` under card
+certificate trust. Call `piv::chuid_authentication::authenticate` with the
+accepted card and a content-signer context at the same time. This checks
+the date, binds the CHUID identifiers to the card, and verifies the
+original detached bytes and the embedded signer's policy, path and CRL
+evidence. Caller policy must allow the required PIV content-signing
+policy, and any explicit signer EKU must match the certificate's OID. The result
+borrows the CHUID and content trust. A live-card decision can then require a
+fresh key proof.
+
 ### X.509 certificate revocation lists
 
 Select `x509-crl-read` to read a DER CRL with `x509::read_revocation_list`. The result

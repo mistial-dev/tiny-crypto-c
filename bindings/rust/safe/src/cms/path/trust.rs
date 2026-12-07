@@ -13,6 +13,7 @@ use crate::{
     },
     Error,
 };
+use tiny_crypto_c_sys as sys;
 
 /// Limits and encoding policy specific to the CMS envelope.
 pub struct Options {
@@ -53,6 +54,11 @@ impl<'input, 'parts> AuthenticatedSignedData<'input, 'parts> {
     pub const fn signer(&self) -> &Authenticated<'input> {
         &self.signer
     }
+
+    #[cfg(tc_capability = "piv-chuid-authenticate")]
+    pub(crate) fn into_signer(self) -> Authenticated<'input> {
+        self.signer
+    }
 }
 
 /// A SignedData decision under the context's revocation policy.
@@ -84,6 +90,72 @@ pub fn authenticate_signed_data<
     options: &Options,
     scratch: Scratch<'_, '_, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
     budget: &mut SignatureBudget,
+    verify: impl FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+) -> Result<Outcome<'input, 'parts>, Error> {
+    authenticate(
+        context,
+        request,
+        options,
+        scratch,
+        budget,
+        |_, _, _| Ok(()),
+        verify,
+    )
+}
+
+#[cfg(tc_capability = "piv-chuid-authenticate")]
+/// # Safety
+///
+/// The preparation callback may change the target signing purpose, policy
+/// requirements and key usage. Any replacement spans must borrow the pinned signer
+/// DER or static bytes. The callback must preserve the other native options
+/// and the workspace's allocation and borrowing invariants.
+pub(crate) unsafe fn authenticate_signed_data_with_policy<
+    'input,
+    'parts,
+    const CRLS: usize,
+    const NODES: usize,
+    const DEPTH: usize,
+    const POLICIES: usize,
+    const CANDIDATES: usize,
+>(
+    context: &Context<'input>,
+    request: SignedDataRequest<'input, 'parts>,
+    options: &Options,
+    scratch: Scratch<'_, '_, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
+    budget: &mut SignatureBudget,
+    prepare: impl FnOnce(
+        &mut sys::TC_X509_path_options,
+        &sys::TC_X509_path_workspace,
+        &mut usize,
+    ) -> Result<(), Error>,
+    verify: impl FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+) -> Result<Outcome<'input, 'parts>, Error> {
+    if request.signer_certificate.is_none() {
+        return Err(Error::Argument);
+    }
+    authenticate(context, request, options, scratch, budget, prepare, verify)
+}
+
+fn authenticate<
+    'input,
+    'parts,
+    const CRLS: usize,
+    const NODES: usize,
+    const DEPTH: usize,
+    const POLICIES: usize,
+    const CANDIDATES: usize,
+>(
+    context: &Context<'input>,
+    request: SignedDataRequest<'input, 'parts>,
+    options: &Options,
+    scratch: Scratch<'_, '_, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
+    budget: &mut SignatureBudget,
+    prepare: impl FnOnce(
+        &mut sys::TC_X509_path_options,
+        &sys::TC_X509_path_workspace,
+        &mut usize,
+    ) -> Result<(), Error>,
     mut verify: impl FnMut(
         SignatureInput<'_>,
         &PublicKey<'_>,
@@ -112,6 +184,7 @@ pub fn authenticate_signed_data<
             signature: scratch.signature,
         },
         budget,
+        prepare,
         &mut verify,
     )?;
     let key = found.validation.public_key;

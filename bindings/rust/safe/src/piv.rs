@@ -13,6 +13,8 @@ pub use application::*;
 pub mod catalog;
 #[cfg(tc_piv_certificate_identity)]
 pub mod certificate_profile;
+#[cfg(tc_capability = "piv-chuid-authenticate")]
+pub mod chuid_authentication;
 #[cfg(any(tc_capability = "piv-cvc-read", tc_piv_cvc_verify))]
 pub mod cvc;
 #[cfg(tc_piv_link)]

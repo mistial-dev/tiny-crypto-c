@@ -136,6 +136,7 @@ typedef struct {
   TC_PIV_card_identifiers identifiers;
   /* Original cardAuth EKU OID contents for 9E, empty for 9A. */
   TC_bytes extended_key_usage;
+  TC_X509_time not_after;
   uint16_t required_key_usage;
 } TC_PIV_certificate_identity;
 

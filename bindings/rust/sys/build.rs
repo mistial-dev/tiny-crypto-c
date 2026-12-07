@@ -449,6 +449,26 @@ fn main() {
         !selected.contains("x509-trust-validate") || selected.contains("x509-crl-resolve"),
         "x509-trust-validate requires x509-crl-resolve"
     );
+    if selected.contains("piv-chuid-authenticate") {
+        assert!(
+            selected.contains("piv-cms-chuid")
+                && selected.contains("x509-trust-validate")
+                && selected.iter().any(|id| id.starts_with("cms-signed-data-path-")),
+            "piv-chuid-authenticate requires piv-cms-chuid, x509-trust-validate and a CMS signed-data hash"
+        );
+        let piv_reader =
+            selected.contains("piv-object-chuid") || selected.contains("piv-object-chuid-legacy");
+        let piv_profile = selected.contains("piv-certificate-profile")
+            || selected.contains("twic-certificate-profile");
+        let twic_reader = selected.contains("twic-object-chuid-signed")
+            || selected.contains("piv-object-chuid-legacy");
+        let twic_profile =
+            selected.contains("twic-certificate-profile") && selected.contains("piv-cms-twic-oids");
+        assert!(
+            (piv_reader && piv_profile) || (twic_reader && twic_profile),
+            "piv-chuid-authenticate requires a viable signed PIV or TWIC route"
+        );
+    }
     let ocsp_request_hashes: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-ocsp-request-from-certificate-"))
@@ -972,6 +992,9 @@ enum tc_rust_piv_vci_sizes { TC_RUST_PIV_VCI_DISCOVERY_RESPONSE = TC_PIV_DISCOVE
 #include <x509_revocation_coverage_internal.h>
 #include <x509_search_budget_internal.h>
 #endif
+#if TC_ENABLE_PIV_CHUID_AUTHENTICATION
+#include <piv_chuid_authentication_internal.h>
+#endif
 #if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
 enum tc_rust_x509_sizes {
     TC_RUST_X509_RSA_WORKSPACE_WORDS = (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 8) ? TC_RSA_VERIFY_WORKSPACE_WORDS(4096)
@@ -1092,6 +1115,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_(select|link_info_get|link_status)")
         .allowlist_function("TC_PIV_key_prove|TC_TWIC_nexgen_key_prove")
         .allowlist_function("TC_PIV_certificate_identity_read")
+        .allowlist_function("tc_piv_chuid_binding|tc_piv_apply_content_signer_policy")
         .allowlist_var("TC_PIV_KEY_(PIV_AUTHENTICATION|DIGITAL_SIGNATURE|CARD_AUTHENTICATION)")
         .allowlist_function("TC_PIV_(CCC|CHUID|key_history|bit_group|pairing_code)_read")
         .allowlist_function("TC_PIV_discovery_(read|get|pin_reference)|TC_PIV_vci_establish")

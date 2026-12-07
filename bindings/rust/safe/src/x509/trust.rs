@@ -18,6 +18,7 @@ pub enum EvidencePolicy {
 }
 
 /// Rules for the target path and the distinct paths of CRL signers.
+#[derive(Clone, Copy)]
 pub struct Policy<'input> {
     pub certificate: PathOptions<'input>,
     pub revocation: revocation::Options<'input>,
@@ -153,6 +154,34 @@ impl<'input> Context<'input> {
         Ok(Self {
             source,
             crls,
+            policy,
+        })
+    }
+
+    #[cfg(tc_capability = "piv-chuid-authenticate")]
+    pub(crate) fn for_key_purpose<'purpose>(
+        &self,
+        purpose: &'purpose [u8],
+        key_usage: u16,
+    ) -> Result<Context<'purpose>, Error>
+    where
+        'input: 'purpose,
+    {
+        let mut policy = self.policy;
+        let certificate = &mut policy.certificate;
+        if certificate
+            .required_eku
+            .is_some_and(|required| required != purpose)
+        {
+            return Err(Error::Argument);
+        }
+        certificate.required_key_usage =
+            Some(certificate.required_key_usage.unwrap_or(0) | key_usage);
+        certificate.required_eku = Some(purpose);
+        certificate.inhibit_any_eku = true;
+        Ok(Context {
+            source: self.source,
+            crls: self.crls,
             policy,
         })
     }

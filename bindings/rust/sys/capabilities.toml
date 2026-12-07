@@ -558,6 +558,10 @@ switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_BIT_GROUP"]
 cargo = false
 switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_PAIRING_CODE"]
 
+[capabilities.piv-chuid-authenticate]
+cargo = false
+switches = ["TC_ENABLE_PIV_CHUID_AUTHENTICATION"]
+
 [capabilities.piv-cms-chuid]
 cargo = false
 switches = ["TC_PIV_ENABLE_CMS_CHUID", "TC_ENABLE_DER", "TC_ENABLE_TLV"]

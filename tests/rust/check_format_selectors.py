@@ -30,7 +30,11 @@ FAMILIES = (
     "x509_ocsp", "x509_ocsp_request", "x509_trust",
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
     "cms_signer_path", "cms_signed_data_path", "piv_key_proof", "piv_inventory",
-    "twic_nexgen_key_proof", "piv_cms",
+    "twic_nexgen_key_proof", "piv_cms", "piv_chuid_authentication",
+)
+CHUID_TRUST = (
+    "piv-cms-chuid", "cms-signed-data-path-sha256", "x509-trust-validate",
+    "x509-crl-resolve", "x509-crl-index", "x509-path-discover",
 )
 TLV = {
     "header": {"TC_TLV_header_read"},
@@ -170,6 +174,14 @@ def expected_symbols(family, selector):
         return COMMON | {"TC_CMS_signer_info_read", "TC_CMS_signers_init", "TC_CMS_signer_next"}
     if family == "piv":
         return COMMON | PIV[selector]
+    if family == "piv_chuid_authentication":
+        return (
+            expected_symbols("piv_cms", "piv-cms-chuid")
+            | expected_symbols("piv", "piv-object-chuid")
+            | expected_symbols("piv_certificate_profile", "piv-certificate-profile")
+            | expected_symbols("cms_signed_data_path", "cms-signed-data-path-sha256")
+            | expected_symbols("x509_trust", "x509-trust-validate")
+        )
     if family == "piv_cms":
         if selector == "piv-cms-chuid":
             return COMMON | {"TC_PIV_CMS_read", "TC_PIV_CMS_identifiers_match"}
@@ -348,6 +360,8 @@ def main():
                 family = "cms_signer_path"
             elif selector.startswith("cms-signed-data-path-"):
                 family = "cms_signed_data_path"
+            elif selector == "piv-chuid-authenticate":
+                family = "piv_chuid_authentication"
             elif selector.startswith("piv-cms-"):
                 family = "piv_cms"
             elif selector.startswith("twic-ccl-"):
@@ -404,6 +418,8 @@ def main():
                 selected.append("x509-crl-resolve")
             if "x509-crl-resolve" in selected:
                 selected.extend(("x509-crl-index", "x509-path-discover"))
+            if family == "piv_chuid_authentication":
+                selected.extend((*CHUID_TRUST, "piv-certificate-profile", "piv-object-chuid"))
             selection = ", ".join(f'"{capability}"' for capability in selected)
             profile.write_text(f"schema = 1\nselect = [{selection}]\n")
             card_object = family == "piv" and "-object-" in selector
@@ -437,6 +453,13 @@ def main():
                 )
             symbols = archive_symbols("", profile)
             assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
+            if family == "piv_chuid_authentication":
+                required = {"tc_piv_chuid_binding", "tc_piv_apply_content_signer_policy"}
+                assert_symbols(selector, symbols & required, required)
+                unrelated = {"TC_PIV_CHUID_validate", "TC_CMS_validate", "TC_X509_validate",
+                             "TC_LDS_read_content", "TC_PIV_security_read", "tc_piv_cbeff_read",
+                             "tc_x509_native_verify_message", "tc_piv_link_status"}
+                assert_symbols(selector, symbols & unrelated, set())
             if family == "piv_certificate_profile":
                 unrelated = {"tc_cms_signer_info_read_checked", "tc_x509_path_build_work",
                              "tc_x509_crl_scope_prepare", "tc_piv_get_data",
@@ -805,6 +828,33 @@ def main():
             subprocess.run(
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "cms_signer_path",
                  "--", "--include-ignored"],
+                cwd=ROOT, env={
+                    **os.environ,
+                    "TINY_CRYPTO_CONFIG": str(profile),
+                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                }, check=True,
+            )
+        if args.family in {None, "piv_chuid_authentication"}:
+            profile.write_text("schema = 1\nselect = " + json.dumps([
+                "piv-chuid-authenticate", *CHUID_TRUST,
+                "twic-object-chuid-signed", "piv-certificate-profile",
+            ]) + "\n")
+            rejected = subprocess.run(
+                ["cargo", "check", "--locked", "-p", "tiny-crypto-rust"],
+                cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)},
+                capture_output=True, text=True,
+            )
+            if rejected.returncode == 0 or "requires a viable signed PIV or TWIC route" not in rejected.stderr:
+                raise SystemExit(f"CHUID manifest without an enabled signed route: {rejected.stderr}")
+            profile.write_text("schema = 1\nselect = " + json.dumps([
+                "piv-chuid-authenticate", *CHUID_TRUST, "piv-cms-twic-oids",
+                "twic-object-chuid-signed", "twic-certificate-profile", "x509-trust-anchor-info",
+                "x509-signature-native-message", "x509-signature-native-digest",
+                "rsa2048-pkcs1v15-verify-sha256", "sha256",
+            ]) + "\n")
+            subprocess.run(
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
+                 "piv_chuid_authentication", "--", "--include-ignored"],
                 cwd=ROOT, env={
                     **os.environ,
                     "TINY_CRYPTO_CONFIG": str(profile),

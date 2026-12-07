@@ -58,6 +58,7 @@ pub enum OrderPolicy {
 }
 
 /// Policy for CRL freshness, applicability and signer path validation.
+#[derive(Clone, Copy)]
 pub struct Options<'a> {
     /// Requirements for CRL signers. Use the held path's evaluation time.
     pub signer_policy: PathOptions<'a>,

@@ -74,6 +74,7 @@ impl UtcTime {
 
     #[cfg(any(
         tc_x509_certificate,
+        tc_piv_certificate_identity,
         tc_cms_attributes,
         tc_x509_crl_prepare,
         tc_capability = "x509-crl-read",

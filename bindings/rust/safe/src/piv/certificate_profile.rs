@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Card certificate identifiers and key-purpose requirements.
 
-use crate::{optional_borrowed_span, span, status, tlv::Limits, x509::CertificateWorkspace, Error};
+use crate::{
+    optional_borrowed_span, span, status,
+    tlv::Limits,
+    x509::{CertificateWorkspace, UtcTime},
+    Error,
+};
 use core::{mem::MaybeUninit, ptr};
 use tiny_crypto_c_sys as sys;
 
@@ -18,7 +23,7 @@ pub enum Profile {
 }
 
 impl Profile {
-    fn native(self) -> sys::TC_PIV_card_profile {
+    pub(super) fn native(self) -> sys::TC_PIV_card_profile {
         match self {
             Self::Piv => sys::TC_PIV_card_profile_TC_PIV_CARD,
             Self::PivI => sys::TC_PIV_card_profile_TC_PIVI_CARD,
@@ -27,6 +32,14 @@ impl Profile {
             Self::TwicLegacy => sys::TC_PIV_card_profile_TC_TWIC_LEGACY_CARD,
             #[cfg(tc_capability = "twic-certificate-profile")]
             Self::TwicNexgen => sys::TC_PIV_card_profile_TC_TWIC_NEXGEN_CARD,
+        }
+    }
+    #[cfg(tc_capability = "piv-chuid-authenticate")]
+    pub(super) fn is_twic(self) -> bool {
+        match self {
+            Self::Piv | Self::PivI | Self::Civ => false,
+            #[cfg(tc_capability = "twic-certificate-profile")]
+            Self::TwicLegacy | Self::TwicNexgen => true,
         }
     }
 }
@@ -57,6 +70,8 @@ pub struct Identifiers<'a> {
 #[derive(Debug)]
 pub struct Identity<'a> {
     certificate: &'a [u8],
+    profile: Profile,
+    not_after: UtcTime,
     identifiers: Identifiers<'a>,
     extended_key_usage: Option<&'a [u8]>,
     required_key_usage: u16,
@@ -66,6 +81,15 @@ impl<'a> Identity<'a> {
     /// Original certificate DER. Use these bytes for path validation.
     pub const fn certificate_der(&self) -> &'a [u8] {
         self.certificate
+    }
+
+    pub const fn profile(&self) -> Profile {
+        self.profile
+    }
+
+    /// The expiration encoded in the certificate.
+    pub const fn not_after(&self) -> UtcTime {
+        self.not_after
     }
 
     pub const fn identifiers(&self) -> Identifiers<'a> {
@@ -134,6 +158,8 @@ pub fn read<'der, const DEPTH: usize, const OIDS: usize>(
     let native = unsafe { native.assume_init() };
     Ok(Identity {
         certificate,
+        profile,
+        not_after: UtcTime::from_native_ref(&native.not_after)?,
         identifiers: Identifiers {
             fascn: optional_borrowed_span(certificate, native.identifiers.fascn)?,
             fascn_oid: optional_borrowed_span(certificate, native.identifiers.fascn_oid)?,

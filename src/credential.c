@@ -16,6 +16,7 @@
 #include "pki_budget_internal.h"
 #include "credential_session_internal.h"
 #include "credential_policy_internal.h"
+#include "piv_chuid_authentication_internal.h"
 #include "piv_biometric_internal.h"
 #include "piv_cbeff_internal.h"
 #include "piv_identifiers_internal.h"
@@ -117,22 +118,13 @@ TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
 
-  int current, matched;
-  parsed =
-      tc_credential_chuid_expiration_check(chuid.expiration, &session.policy.path.at, &current);
+  /* A TWIC reader may bind a card certificate with no UUID (Part 3 v4 4.4.4). */
+  parsed = tc_piv_chuid_binding(chuid.expiration, chuid.fascn, chuid.card_uuid, request->card,
+                                &session.policy.path.at, reader_policy, work);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
-  if (!current)
-    return TC_CREDENTIAL_INVALID;
-  /* A TWIC reader binds the CHUID to the certificate identifiers under its
-   * own policy (TWIC Part 3 v4 4.4.4), where the card UUID may be absent. */
-  parsed = tc_piv_identifiers_match(request->card, chuid.fascn, chuid.card_uuid, reader_policy,
-                                    work, &matched);
-  if (parsed != TC_TLV_OK)
-    return tc_validation_status(parsed);
-  if (!matched)
-    return TC_CREDENTIAL_INVALID;
 
+  int matched;
   TC_PIV_CMS_object object;
   session.policy.verification.attribute_oids = tc_credential_attribute_oids(oids);
   parsed = TC_PIV_CMS_read(chuid.signature, TC_PIV_CMS_CHUID, &session.policy.verification, limits,

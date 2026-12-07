@@ -13,7 +13,7 @@
 #include <tiny_crypto/piv_biometric.h>
 #include <tiny_crypto/piv_cms.h>
 
-#if TC_ENABLE_CREDENTIAL
+#if TC_ENABLE_CREDENTIAL || TC_ENABLE_PIV_CHUID_AUTHENTICATION
 #include "pki_internal.h"
 #include "x509_time_internal.h"
 #include "internal.h"
@@ -24,7 +24,8 @@
 #include "validation_internal.h"
 #include "cms_internal.h"
 #include "credential_policy_internal.h"
-#include "twic_profile_internal.h"
+#include "piv_chuid_authentication_internal.h"
+#include "piv_identifiers_internal.h"
 #include "credential_text_internal.h"
 
 /* What one pass over the signer's extensions looks for and found. */
@@ -109,6 +110,16 @@ TC_TLV_result tc_credential_signer_read(TC_bytes certificate, const TC_TLV_limit
   return tc_x509_read(certificate, limits, &parser, out);
 }
 
+static int credential_twic_profile(TC_PIV_card_profile profile)
+{
+#if TC_ENABLE_TWIC || TC_ENABLE_TWIC_CERTIFICATE_IDENTITY
+  return profile == TC_TWIC_LEGACY_CARD || profile == TC_TWIC_NEXGEN_CARD;
+#else
+  (void)profile;
+  return 0;
+#endif
+}
+
 TC_TLV_result tc_credential_signer_policy(const TC_X509_certificate* signer,
                                           TC_PIV_card_profile profile,
                                           TC_PIV_oid_profile purpose_oids,
@@ -116,7 +127,7 @@ TC_TLV_result tc_credential_signer_policy(const TC_X509_certificate* signer,
                                           TC_X509_path_options* policy,
                                           const TC_X509_path_workspace* storage, size_t* work)
 {
-  const int twic = tc_twic_card_profile(profile);
+  const int twic = credential_twic_profile(profile);
   const TC_bytes* required_policies = NULL;
   size_t required_policy_count = 0;
   if (profile == TC_PIV_CARD) {
@@ -179,25 +190,98 @@ TC_TLV_result tc_credential_chuid_expiration_check(TC_bytes expiration, const TC
   return result;
 }
 
-int tc_credential_profile(TC_PIV_card_profile profile, const TC_validation_options* options,
-                          TC_PIV_oid_profile* oids)
+static int credential_profile(TC_PIV_card_profile profile, TC_bytes purpose,
+                              TC_PIV_oid_profile* oids)
 {
-  if (!options || !oids)
-    return 0;
   if (profile == TC_PIV_CARD)
     *oids = TC_PIV_OIDS_ONLY;
   else if (profile == TC_PIVI_CARD)
     *oids = TC_PIV_OIDS_PIVI;
   else if (profile == TC_CIV_CARD)
     *oids = TC_PIV_OIDS_CIV;
-#if TC_ENABLE_TWIC
-  else if (tc_twic_card_profile(profile))
+  else if (credential_twic_profile(profile))
     *oids = TC_PIV_OIDS_TWIC_COMPATIBLE;
-#endif
   else
     return 0;
-  return (!options->certificate.purpose.data && !options->certificate.purpose.length) ||
-         TC_PIV_oid_identify(options->certificate.purpose, *oids) == TC_PIV_OID_CONTENT_SIGNING;
+  return (!purpose.data && !purpose.length) ||
+         TC_PIV_oid_identify(purpose, *oids) == TC_PIV_OID_CONTENT_SIGNING;
 }
 
+#if TC_ENABLE_CREDENTIAL
+int tc_credential_profile(TC_PIV_card_profile profile, const TC_validation_options* options,
+                          TC_PIV_oid_profile* oids)
+{
+  return options && oids && credential_profile(profile, options->certificate.purpose, oids);
+}
+#endif
+
+TC_TLV_result tc_piv_chuid_binding(TC_bytes expiration, TC_bytes fascn, TC_bytes guid,
+                                   const TC_PIV_card_identifiers* card, const TC_X509_time* at,
+                                   int allow_missing_uuid, size_t* work)
+{
+  int current = 0, matched = 0;
+  TC_TLV_result status = tc_credential_chuid_expiration_check(expiration, at, &current);
+  if (status == TC_TLV_OK && !current)
+    return TC_TLV_INVALID;
+  if (status == TC_TLV_OK)
+    status = tc_piv_identifiers_match(card, fascn, guid, allow_missing_uuid, work, &matched);
+  return status == TC_TLV_OK && !matched ? TC_TLV_INVALID : status;
+}
+
+#if TC_ENABLE_PIV_CHUID_AUTHENTICATION
+static TC_TLV_result restrict_piv_policy(TC_PIV_card_profile profile,
+                                         const TC_X509_path_options* path, size_t* work)
+{
+  if (profile != TC_PIV_CARD || !path->initial_policy_count)
+    return TC_TLV_OK;
+  if (!path->initial_policies)
+    return TC_TLV_ARGUMENT;
+  /* RFC 5280 section 6.1.1 treats anyPolicy as an unrestricted initial set. */
+  static const uint8_t any[] = {0x55, 0x1d, TC_PKI_EXT_CERTIFICATE_POLICIES, 0};
+  const TC_bytes required = *tc_piv_content_signing_policy_oid();
+  int permits_required = 0;
+  for (size_t i = 0; i < path->initial_policy_count; ++i) {
+    const TC_bytes policy = path->initial_policies[i];
+    if (!policy.data || !policy.length)
+      return TC_TLV_ARGUMENT;
+    if (tc_pki_work_charge(work, 1) != TC_TLV_OK ||
+        tc_pki_work_charge(work, policy.length) != TC_TLV_OK)
+      return TC_TLV_LIMIT;
+    if (tc_pki_equal(policy, required) || tc_pki_equal(policy, (TC_bytes){any, sizeof any}))
+      permits_required = 1;
+  }
+  return permits_required ? TC_TLV_OK : TC_TLV_INVALID;
+}
+
+TC_TLV_result tc_piv_apply_content_signer_policy(TC_bytes signer, TC_PIV_card_profile profile,
+                                                 const TC_X509_time* card_expiration,
+                                                 TC_X509_path_options* path,
+                                                 const TC_X509_path_workspace* workspace,
+                                                 size_t* work)
+{
+  TC_PIV_oid_profile oids;
+  if (!path || !workspace || !work || !card_expiration)
+    return TC_TLV_ARGUMENT;
+  const TC_bytes purpose = path->purpose.length ? path->purpose : (TC_bytes){NULL, 0};
+  if (!credential_profile(profile, purpose, &oids))
+    return TC_TLV_ARGUMENT;
+  TC_TLV_result status = restrict_piv_policy(profile, path, work);
+  if (status != TC_TLV_OK)
+    return status;
+  TC_X509_path_options checked = *path;
+  TC_X509_certificate certificate;
+  status = tc_credential_signer_read(signer, &checked.parsing, workspace, work, &certificate);
+  if (status == TC_TLV_OK)
+    status = tc_credential_signer_policy(&certificate, profile, oids, card_expiration, &checked,
+                                         workspace, work);
+  if (status != TC_TLV_OK)
+    return status;
+  /* The native TWIC default selects the first alias in the certificate.
+   * An explicit caller purpose remains the exact OID required by the path. */
+  if (purpose.length)
+    checked.purpose = purpose;
+  *path = checked;
+  return TC_TLV_OK;
+}
+#endif
 #endif

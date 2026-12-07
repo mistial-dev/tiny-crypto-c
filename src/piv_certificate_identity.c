@@ -184,6 +184,7 @@ TC_TLV_result TC_PIV_certificate_identity_read(const TC_PIV_certificate_identity
                                    &identity.identifiers);
   if (status != TC_TLV_OK)
     return status;
+  identity.not_after = certificate.not_after;
   identity.required_key_usage = TC_KEY_USAGE_DIGITAL_SIGNATURE;
   *out = identity;
   return TC_TLV_OK;
