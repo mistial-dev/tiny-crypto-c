@@ -33,6 +33,8 @@ if(TINY_CRYPTO_TEST_NULL_GUARD)
       --inventory ${tc_null_guard_inventory} --probe ${tc_null_guard_probe}
     DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tests/null_guard/generate.py
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/null_guard/nullable.txt
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/all_enabled_values.json
+      ${CMAKE_CURRENT_SOURCE_DIR}/tools/feature_registry.py
       ${CMAKE_CURRENT_SOURCE_DIR}/cmake/features.json ${tc_null_guard_headers}
     COMMENT "Generating null-guard wrappers"
     VERBATIM)

@@ -24,8 +24,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+import feature_registry  # noqa: E402
+
 HEADERS = ROOT / "src" / "tiny_crypto"
-FEATURES = ROOT / "cmake" / "features.json"
+ALL_ENABLED_VALUES = ROOT / "tests" / "cmake" / "all_enabled_values.json"
 RESULT_TYPE = "TC_result"
 SIZE_TYPES = {"size_t", "uint64_t", "uint32_t", "uint16_t", "unsigned int", "unsigned long",
               "unsigned long long"}
@@ -36,9 +39,17 @@ def public_headers():
 
 
 def feature_definitions():
-    registry = json.loads(FEATURES.read_text())
-    return [f"-D{f['macro']}=1" for f in registry["features"]
-            if "values" not in f and "value_set" not in f]
+    features = feature_registry.features()
+    definitions = [f"-D{macro}=1" for macro, feature in features.items()
+                   if feature_registry.is_switch(feature)]
+    # Some enabled switches require explicit operation masks. The heap-free
+    # build uses the same selections when it enables every feature.
+    selections = json.loads(ALL_ENABLED_VALUES.read_text())
+    for macro, choice in selections.items():
+        value = next(entry["value"] for entry in features[macro]["values"]
+                     if entry["name"] == choice)
+        definitions.append(f"-D{macro}={value}")
+    return definitions
 
 
 def clang_ast(clang):
