@@ -497,6 +497,11 @@ fn main() {
         "x509-crl-resolve requires x509-crl-index and either x509-path-discover or x509-path-discover-source"
     );
     assert!(
+        !selected.contains("x509-revocation-ocsp")
+            || (selected.contains("x509-crl-resolve") && selected.contains("x509-ocsp-verify")),
+        "x509-revocation-ocsp requires x509-crl-resolve and x509-ocsp-verify"
+    );
+    assert!(
         !selected.contains("x509-trust-validate") || selected.contains("x509-crl-resolve"),
         "x509-trust-validate requires x509-crl-resolve"
     );

@@ -27,7 +27,7 @@ FAMILIES = (
     "piv_certificate_profile",
     "x509_time", "x509_key", "x509_certificate", "x509_signature", "x509_extension",
     "x509_native", "x509_name", "x509_crl", "x509_crl_index", "x509_crl_prepare", "x509_crl_resolve",
-    "x509_ocsp", "x509_ocsp_request", "x509_trust",
+    "x509_ocsp", "x509_ocsp_request", "x509_revocation_ocsp", "x509_trust",
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
     "cms_signer_path", "cms_signed_data_path", "piv_key_proof", "piv_inventory",
     "twic_nexgen_key_proof", "piv_cms", "piv_chuid_authentication", "piv_security_authentication",
@@ -336,6 +336,8 @@ def main():
         profile = Path(directory) / "profile.toml"
         checked_sm_vectors = False
         for selector in selectors:
+            if selector == "x509-revocation-ocsp":
+                continue
             if selector in {"piv-federal-authenticate", "piv-federal-authenticate-pin"}:
                 # The Federal route is tested with its on-link prerequisites below.
                 continue
@@ -719,6 +721,43 @@ def main():
                     "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
                 }, check=True,
             )
+        if args.family in {None, "x509_revocation_ocsp"}:
+            profile.write_text('schema = 1\nselect = ["x509-revocation-ocsp"]\n')
+            rejected = subprocess.run(
+                ["cargo", "check", "--locked", "-p", "tiny-crypto-rust"],
+                cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)},
+                capture_output=True, text=True,
+            )
+            if (rejected.returncode == 0 or
+                    "x509-revocation-ocsp requires x509-crl-resolve and x509-ocsp-verify" not in rejected.stderr):
+                raise SystemExit(f"held-path OCSP without its inputs was not rejected: {rejected.stderr}")
+
+            base = [
+                "x509-ocsp-verify", "x509-crl-resolve", "x509-crl-index",
+                "x509-trust-anchor-from-certificate",
+                "x509-signature-native-message", "rsa2048-pkcs1v15-verify-sha256",
+                "rsa3072-pkcs1v15-verify-sha256",
+                "rsa3072-pss-verify-sha256-mgf1-sha256", "sha256",
+            ]
+            profile.write_text("schema = 1\nselect = " + json.dumps([
+                *base, "x509-path-discover",
+            ]) + "\n")
+            symbols = archive_symbols("", profile)
+            for discovery in ("x509-path-discover", "x509-path-discover-source"):
+                profile.write_text("schema = 1\nselect = " + json.dumps([
+                    *base, discovery, "x509-revocation-ocsp",
+                ]) + "\n")
+                if discovery == "x509-path-discover":
+                    assert_symbols("held-path OCSP", archive_symbols("", profile), symbols)
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
+                     "x509_revocation_ocsp", "--", "--include-ignored"],
+                    cwd=ROOT, env={
+                        **os.environ,
+                        "TINY_CRYPTO_CONFIG": str(profile),
+                        "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                    }, check=True,
+                )
         if args.family in {None, "x509_trust"}:
             profile.write_text(
                 'schema = 1\nselect = ["x509-trust-validate", "x509-crl-resolve", '

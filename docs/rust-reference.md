@@ -1116,6 +1116,12 @@ any expected nonce. You can reuse the scratch when verification returns.
 The result borrows a delegate certificate from the response or a supplied
 candidate. For `GoodPendingResponderRevocation`, check that delegate's
 revocation status before relying on the response.
+To combine nonce-free OCSP responses with CRLs, add `x509-revocation-ocsp`
+to an `x509-crl-resolve` and `x509-ocsp-verify` profile. Call
+`HeldPath::check_revocation_with_ocsp` with one response slot per held
+certificate, in path order.
+[Held-path revocation guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-revocation.md#use-ocsp-responses-on-a-held-path)
+
 [OCSP guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-ocsp.md)
 
 ### TWIC canceled card lists

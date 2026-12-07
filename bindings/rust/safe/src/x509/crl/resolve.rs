@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! CRL resolution for an X.509 path discovered against a held trust source.
+//! Revocation evidence for an X.509 path discovered against a held trust source.
 
 use super::{
     crl_index::Index,
@@ -12,6 +12,30 @@ use super::{
 use crate::Error;
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
+
+#[cfg(tc_capability = "x509-revocation-ocsp")]
+pub use crate::byte_part::BytePart as OcspResponse;
+
+/// Optional DER OCSP responses in held path order, from the anchor-issued
+/// member to the leaf. Use an empty response for a member covered only by CRLs.
+#[cfg(tc_capability = "x509-revocation-ocsp")]
+pub struct OcspEvidence<'a> {
+    pub responses: &'a [OcspResponse<'a>],
+    /// Maximum number of SingleResponses in each response.
+    pub max_responses: core::num::NonZeroUsize,
+    /// Combined limit for embedded responder certificates and source candidates.
+    /// Use zero to accept only direct issuer responses.
+    pub max_certificates: usize,
+}
+
+const fn no_ocsp() -> sys::TC_X509_revocation_ocsp {
+    sys::TC_X509_revocation_ocsp {
+        responses: core::ptr::null(),
+        count: 0,
+        max_responses: 0,
+        max_certificates: 0,
+    }
+}
 
 /// A validated certificate path borrowing its original trust source and caller storage.
 pub struct HeldPath<'input, 'storage> {
@@ -89,14 +113,16 @@ pub struct Options<'a> {
     pub delta_policy: DeltaPolicy,
     pub order_policy: OrderPolicy,
     pub clock_skew_seconds: u32,
-    /// Maximum CRL age in seconds. Zero disables the age bound.
+    /// Maximum evidence age in seconds. Zero disables the age bound and
+    /// requires OCSP responses to supply nextUpdate when OCSP is selected.
     pub max_age_seconds: u32,
 }
 
-/// Bounded storage used during CRL resolution.
+/// Bounded storage used during revocation resolution.
 ///
 /// Reserve one `CRLS` entry per indexed CRL, one `NODES` entry per distinct
-/// path certificate and signer dependency, the same `DEPTH` as the search
+/// path certificate and signer dependency, including OCSP delegates without
+/// nocheck, the same `DEPTH` as the search
 /// workspace, and at least the validation workspace's policy capacity.
 pub struct Workspace<
     const CRLS: usize,
@@ -133,7 +159,7 @@ impl<const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: 
     }
 }
 
-/// Caller-owned buffers for CRL signer validation and evidence resolution.
+/// Caller-owned buffers for signer validation and evidence resolution.
 /// The buffers are reusable when the check returns.
 pub struct Scratch<
     'work,
@@ -148,7 +174,7 @@ pub struct Scratch<
     pub revocation: &'work mut Workspace<CRLS, NODES, DEPTH, POLICIES>,
 }
 
-/// An authenticated CRL decision for a validated path.
+/// An authenticated revocation decision for a validated path.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Decision {
     /// Every path member has complete reason coverage.
@@ -230,7 +256,52 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
             &mut SignatureBudget,
         ) -> Result<(), Error>,
     ) -> Result<Decision, Error> {
-        match self.resolve(crls, options, scratch, budget, verify, false)? {
+        match self.resolve(crls, (options, no_ocsp()), scratch, budget, verify, false)? {
+            CoverageDecision::Resolved(decision) => Ok(decision),
+            #[cfg(tc_capability = "x509-trust-validate")]
+            CoverageDecision::Uncovered { .. } => Err(Error::NativeFailure),
+        }
+    }
+
+    /// Resolve revocation using CRLs and responses for the exact held path.
+    ///
+    /// Supply one response slot for each member returned by [Self::certificates].
+    /// The member's issuer and any authorized responder are checked under the
+    /// held source and anchor. This operation consumes nonce-free evidence.
+    /// A usable OCSP GOOD fills coverage. A current CRL can still establish
+    /// revocation. Unusable OCSP evidence falls back to CRLs. Missing coverage
+    /// returns [Error::Unsupported] and exhausted storage or work [Error::Limit].
+    ///
+    /// The callback and scratch have the same contract as [Self::check_crls].
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    pub fn check_revocation_with_ocsp<
+        const CRLS: usize,
+        const NODES: usize,
+        const DEPTH: usize,
+        const POLICIES: usize,
+    >(
+        &self,
+        crls: &Index<'_, '_>,
+        options: &Options<'_>,
+        evidence: OcspEvidence<'_>,
+        scratch: Scratch<'_, '_, CRLS, NODES, DEPTH, POLICIES>,
+        budget: &mut SignatureBudget,
+        verify: impl FnMut(
+            SignatureInput<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<Decision, Error> {
+        if evidence.responses.len() != self.chain.len() {
+            return Err(Error::Argument);
+        }
+        let ocsp = sys::TC_X509_revocation_ocsp {
+            responses: OcspResponse::native_parts(evidence.responses),
+            count: evidence.responses.len(),
+            max_responses: evidence.max_responses.get(),
+            max_certificates: evidence.max_certificates,
+        };
+        match self.resolve(crls, (options, ocsp), scratch, budget, verify, false)? {
             CoverageDecision::Resolved(decision) => Ok(decision),
             #[cfg(tc_capability = "x509-trust-validate")]
             CoverageDecision::Uncovered { .. } => Err(Error::NativeFailure),
@@ -255,13 +326,13 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
             &mut SignatureBudget,
         ) -> Result<(), Error>,
     ) -> Result<CoverageDecision, Error> {
-        self.resolve(crls, options, scratch, budget, verify, true)
+        self.resolve(crls, (options, no_ocsp()), scratch, budget, verify, true)
     }
 
     fn resolve<const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize>(
         &self,
         crls: &Index<'_, '_>,
-        options: &Options<'_>,
+        (options, ocsp): (&Options<'_>, sys::TC_X509_revocation_ocsp),
         scratch: Scratch<'_, '_, CRLS, NODES, DEPTH, POLICIES>,
         budget: &mut SignatureBudget,
         mut verify: impl FnMut(
@@ -309,12 +380,7 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
                     clock_skew_seconds: options.clock_skew_seconds,
                     max_age_seconds: options.max_age_seconds,
                 },
-                ocsp: sys::TC_X509_revocation_ocsp {
-                    responses: core::ptr::null(),
-                    count: 0,
-                    max_responses: 0,
-                    max_certificates: 0,
-                },
+                ocsp,
             };
             let scratch = sys::TC_X509_revocation_workspace {
                 validation: &scratch.validation.native,

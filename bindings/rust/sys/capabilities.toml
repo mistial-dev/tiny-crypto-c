@@ -1133,6 +1133,9 @@ switches = ["TC_ENABLE_X509_CRL_INDEX", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 cargo = false
 switches = ["TC_ENABLE_X509_CRL_RESOLVE", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
+[capabilities.x509-revocation-ocsp]
+cargo = false
+
 [capabilities.x509-trust-validate]
 cargo = false
 switches = ["TC_ENABLE_X509_REVOCATION_COVERAGE"]

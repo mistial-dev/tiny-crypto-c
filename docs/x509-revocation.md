@@ -191,9 +191,28 @@ key and hash selectors it needs. For prepared CRLs, also select
 `Decision::Good` confirms coverage for the entire path. `Decision::Revoked`
 identifies the member by its zero-based position, counting from the
 anchor-issued member. `Error::Unsupported` includes missing coverage.
-The Rust call uses CRLs for all members. See the
+See the
 [PKITS integration test](../bindings/rust/safe/tests/x509_crl_resolve.rs)
 for native verification with DER and prepared CRLs.
+
+### Use OCSP responses on a held path
+
+Add `x509-revocation-ocsp` and `x509-ocsp-verify`. Build one
+`revocation::OcspResponse` slot for each certificate in
+`HeldPath::certificates` in the same order. Use an empty response for a member
+with CRL evidence alone. Set the response and responder-certificate limits in
+`revocation::OcspEvidence`, and call `HeldPath::check_revocation_with_ocsp`
+with the existing scratch and work budget. Include OCSP delegates without
+`nocheck` and their signer dependencies in the workspace's node capacity.
+
+Use complete nonce-free response DER from your application. The resolver
+checks CertID, freshness and responder authorization against the retained
+issuer path. A GOOD response from a delegate without `nocheck` requires
+current CRL evidence for the delegate. Revocation from either source
+takes precedence. Unusable OCSP evidence falls back to CRLs. The returned
+decision covers every path member.
+
+See the [SD 33 and ICAM replays](../bindings/rust/safe/tests/x509_revocation_ocsp.rs).
 
 ### Authenticate a certificate
 
