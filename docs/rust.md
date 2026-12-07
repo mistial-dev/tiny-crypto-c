@@ -1141,6 +1141,9 @@ TINY_CRYPTO_VECTOR_ROOT="$PWD/tests/vectors" \
   --test native_vectors eax_wycheproof -- --ignored
 ```
 
+Use `key_wrap_cavp` in place of `eax_wycheproof` to run the CAVP wrap and
+unwrap vectors for KW and KWP at all three AES key sizes.
+
 ## Run AES-128 on Pico or Pico 2
 
 The firmware example calls the Rust AES-128 known-answer check from the Pico SDK's startup

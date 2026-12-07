@@ -8,7 +8,7 @@ use cavp::{corpus, decode_hex, records};
 use serde_json::Value;
 use tiny_crypto_rust::{
     aead::{ccm, eax, gcm},
-    block, hash,
+    block, hash, keywrap,
     mac::hmac,
     modes, Error,
 };
@@ -86,6 +86,104 @@ fn eax_wycheproof_seals_and_opens() {
     }
     assert_eq!(counts, [[65, 27], [47, 27], [47, 27]]);
     assert_eq!(document["numberOfTests"].as_u64(), Some(240));
+}
+
+fn check_key_wrap(
+    algorithm: &str,
+    width: usize,
+    wrap: impl Fn(&[u8], &[u8], &mut [u8]) -> Result<usize, Error>,
+    unwrap: impl Fn(&[u8], &[u8], &mut [u8]) -> Result<usize, Error>,
+) {
+    let file = format!("aes/kw/{algorithm}_AE_{width}.txt");
+    let data = corpus(&file);
+    let cases = records(&data);
+    assert_eq!(cases.len(), 500, "{file}");
+    for case in cases {
+        let key = case.bytes("K");
+        let plain = case.bytes("P");
+        let cipher = case.bytes("C");
+        let mut output = vec![0xa5; cipher.len() + 1];
+        let produced = wrap(&key, &plain, &mut output);
+        assert_eq!(produced, Ok(cipher.len()), "{file}:{}", case.line);
+        assert_eq!(output[..cipher.len()], cipher, "{file}:{}", case.line);
+        assert_eq!(output[cipher.len()], 0xa5, "{file}:{}", case.line);
+    }
+
+    let file = format!("aes/kw/{algorithm}_AD_{width}.txt");
+    let data = corpus(&file);
+    let cases = records(&data);
+    assert_eq!(cases.len(), 500, "{file}");
+    let mut rejected = 0;
+    for case in cases {
+        let key = case.bytes("K");
+        let cipher = case.bytes("C");
+        let capacity = cipher.len() - 8;
+        let mut output = vec![0xa5; capacity + 1];
+        let produced = unwrap(&key, &cipher, &mut output);
+        if case.failed {
+            assert_eq!(produced, Err(Error::Invalid), "{file}:{}", case.line);
+            assert_eq!(
+                output[..capacity],
+                vec![0; capacity],
+                "{file}:{}",
+                case.line
+            );
+            rejected += 1;
+        } else {
+            let plain = case.bytes("P");
+            assert_eq!(produced, Ok(plain.len()), "{file}:{}", case.line);
+            assert_eq!(output[..plain.len()], plain, "{file}:{}", case.line);
+        }
+        assert_eq!(output[capacity], 0xa5, "{file}:{}", case.line);
+    }
+    assert_eq!(rejected, 100, "{file}");
+}
+
+#[test]
+#[ignore = "requires the checked-out CAVP corpora"]
+fn key_wrap_cavp_wraps_and_unwraps() {
+    macro_rules! check {
+        ($key:ty, $width:literal, $algorithm:literal, $wrap:ident, $unwrap:ident) => {
+            check_key_wrap(
+                $algorithm,
+                $width,
+                |key, plain, output| {
+                    <$key>::new(key.try_into().unwrap())
+                        .$wrap(plain, output)
+                        .map(|bytes| bytes.len())
+                },
+                |key, cipher, output| {
+                    <$key>::new(key.try_into().unwrap())
+                        .$unwrap(cipher, output)
+                        .map(|bytes| bytes.len())
+                },
+            );
+        };
+    }
+    check!(keywrap::Aes128, 128, "KW", wrap_into, unwrap_into);
+    check!(keywrap::Aes192, 192, "KW", wrap_into, unwrap_into);
+    check!(keywrap::Aes256, 256, "KW", wrap_into, unwrap_into);
+    check!(
+        keywrap::Aes128,
+        128,
+        "KWP",
+        wrap_padded_into,
+        unwrap_padded_into
+    );
+    check!(
+        keywrap::Aes192,
+        192,
+        "KWP",
+        wrap_padded_into,
+        unwrap_padded_into
+    );
+    check!(
+        keywrap::Aes256,
+        256,
+        "KWP",
+        wrap_padded_into,
+        unwrap_padded_into
+    );
 }
 
 fn run_sha<const N: usize>(name: &str, digest: impl Fn(&[u8]) -> [u8; N]) {
