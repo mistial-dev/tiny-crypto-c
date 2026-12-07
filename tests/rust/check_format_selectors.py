@@ -30,7 +30,7 @@ FAMILIES = (
     "x509_ocsp", "x509_ocsp_request", "x509_trust",
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
     "cms_signer_path", "cms_signed_data_path", "piv_key_proof", "piv_inventory",
-    "twic_nexgen_key_proof", "piv_cms", "piv_chuid_authentication",
+    "twic_nexgen_key_proof", "piv_cms", "piv_chuid_authentication", "piv_security_authentication",
 )
 CHUID_TRUST = (
     "piv-cms-chuid", "cms-signed-data-path-sha256", "x509-trust-validate",
@@ -328,6 +328,9 @@ def main():
         profile = Path(directory) / "profile.toml"
         checked_sm_vectors = False
         for selector in selectors:
+            if selector == "piv-security-authenticate" or selector.startswith("piv-security-digest-"):
+                # These selectors are checked together with their required CHUID workflow below.
+                continue
             if selector in CREDENTIALS:
                 family = "credentials"
             elif selector in PIV:
@@ -861,6 +864,52 @@ def main():
                     "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
                 }, check=True,
             )
+        if args.family in {None, "piv_security_authentication"}:
+            base = [
+                "piv-chuid-authenticate", *CHUID_TRUST, "piv-cms-twic-oids",
+                "piv-cms-security", "piv-object-security", "twic-object-chuid-signed",
+                "twic-certificate-profile", "x509-trust-anchor-info",
+                "x509-signature-native-message", "x509-signature-native-digest",
+                "rsa2048-pkcs1v15-verify-sha256", "sha256", "sha1",
+            ]
+
+            def security_archive(selection):
+                profile.write_text("schema = 1\nselect = " + json.dumps(selection) + "\n")
+                return archive_symbols("", profile)
+
+            parsed = security_archive(base)
+            auth = [*base, "piv-security-authenticate"]
+            authenticated = security_archive(auth)
+            assert_symbols("Security Object authentication", public_symbols(authenticated), public_symbols(parsed))
+            private = {"tc_lds_read_content_profile", "tc_piv_security_hash_check"}
+            assert_symbols("Security Object authentication", authenticated & private, {"tc_lds_read_content_profile"})
+            assert_symbols("Security Object parsing", parsed & private, set())
+            raw = security_archive([*base, "lds-hash-check-sha1"])
+            assert_symbols("raw LDS checking", public_symbols(raw), public_symbols(parsed) | {"TC_LDS_hash_check"})
+            assert_symbols("raw LDS checking", raw & private, set())
+            for digest in ("sha1", "sha224", "sha256", "sha384", "sha512"):
+                selection = [*auth, f"piv-security-digest-{digest}"]
+                if digest in {"sha1", "sha256"}:
+                    selection.append("cms-verify-ber")
+                if digest not in {"sha1", "sha256"}:
+                    # Use the same hash engine in the baseline public-symbol comparison.
+                    baseline = public_symbols(security_archive([*auth, digest]))
+                    selection.append(digest)
+                else:
+                    baseline = public_symbols(authenticated)
+                symbols = security_archive(selection)
+                assert_symbols(digest, public_symbols(symbols), baseline)
+                assert_symbols(digest, symbols & private, private)
+                if digest in {"sha1", "sha256"}:
+                    subprocess.run(
+                        ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
+                         "piv_security_authentication", "--", "--include-ignored"],
+                        cwd=ROOT, env={
+                            **os.environ,
+                            "TINY_CRYPTO_CONFIG": str(profile),
+                            "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                        }, check=True,
+                    )
         if args.family in {None, "piv_cms"}:
             profile.write_text(
                 'schema = 1\nselect = ["piv-cms-chuid", "piv-cms-security", "piv-cms-twic-oids", '

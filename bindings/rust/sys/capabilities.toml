@@ -562,6 +562,30 @@ switches = ["TC_ENABLE_TLV", "TC_PIV_ENABLE_PAIRING_CODE"]
 cargo = false
 switches = ["TC_ENABLE_PIV_CHUID_AUTHENTICATION"]
 
+[capabilities.piv-security-authenticate]
+cargo = false
+switches = ["TC_ENABLE_PIV_SECURITY_AUTHENTICATION"]
+
+[capabilities.piv-security-digest-sha1]
+cargo = false
+switches = ["TC_ENABLE_SHA1"]
+
+[capabilities.piv-security-digest-sha224]
+cargo = false
+switches = ["TC_ENABLE_SHA224"]
+
+[capabilities.piv-security-digest-sha256]
+cargo = false
+switches = ["TC_ENABLE_SHA256"]
+
+[capabilities.piv-security-digest-sha384]
+cargo = false
+switches = ["TC_ENABLE_SHA384"]
+
+[capabilities.piv-security-digest-sha512]
+cargo = false
+switches = ["TC_ENABLE_SHA512"]
+
 [capabilities.piv-cms-chuid]
 cargo = false
 switches = ["TC_PIV_ENABLE_CMS_CHUID", "TC_ENABLE_DER", "TC_ENABLE_TLV"]

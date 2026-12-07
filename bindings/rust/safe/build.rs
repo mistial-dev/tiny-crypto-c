@@ -467,6 +467,9 @@ fn main() {
     let piv_fingerprint = enabled("piv-object-fingerprint");
     let piv_security = enabled("piv-object-security");
     let piv_cms = enabled("piv-cms-chuid") || enabled("piv-cms-security");
+    let piv_security_digest = capabilities
+        .clone()
+        .any(|id| id.starts_with("piv-security-digest-"));
     let cbeff_reads = enabled("piv-object-cbeff") || enabled("piv-object-cbeff-metadata");
     let cbeff_format = enabled("piv-object-cbeff-format");
     let cbeff = cbeff_reads || cbeff_format;
@@ -508,6 +511,7 @@ fn main() {
         ("tc_piv_printed", piv_printed),
         ("tc_piv_face", piv_face),
         ("tc_piv_security", piv_security),
+        ("tc_piv_security_digest", piv_security_digest),
         ("tc_piv_cms", piv_cms),
         ("tc_piv_cbeff", cbeff),
         ("tc_piv_chuid", piv_chuid),

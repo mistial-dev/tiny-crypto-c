@@ -93,6 +93,11 @@ impl<'input> AuthenticatedChuid<'input> {
         self.trust.cms_path_inputs().1.at
     }
 
+    #[cfg(tc_capability = "piv-security-authenticate")]
+    pub(crate) const fn trust_context(&self) -> &'input Context<'input> {
+        self.trust
+    }
+
     pub const fn card_not_after(&self) -> UtcTime {
         self.card_not_after
     }

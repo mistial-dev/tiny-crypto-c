@@ -120,7 +120,7 @@
 #if TC_ENABLE_TWIC_UUID
 #include <tiny_crypto/twic_uuid.h>
 #endif
-#if TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS
+#if TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS || TC_ENABLE_PIV_SECURITY_AUTHENTICATION
 #include <tiny_crypto/lds.h>
 #endif
 #if TC_PIV_NEEDS_CARD_IDENTIFIERS

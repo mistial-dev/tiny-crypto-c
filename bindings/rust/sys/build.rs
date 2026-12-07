@@ -469,6 +469,22 @@ fn main() {
             "piv-chuid-authenticate requires a viable signed PIV or TWIC route"
         );
     }
+    let piv_security_hashes: Vec<_> = selected
+        .iter()
+        .filter_map(|id| id.strip_prefix("piv-security-digest-"))
+        .collect();
+    assert!(
+        piv_security_hashes.is_empty() || selected.contains("piv-security-authenticate"),
+        "mapped Security Object digests require piv-security-authenticate"
+    );
+    if selected.contains("piv-security-authenticate") {
+        assert!(
+            selected.contains("piv-chuid-authenticate")
+                && selected.contains("piv-object-security")
+                && selected.contains("piv-cms-security"),
+            "piv-security-authenticate requires piv-chuid-authenticate, piv-object-security, and piv-cms-security"
+        );
+    }
     let ocsp_request_hashes: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-ocsp-request-from-certificate-"))
@@ -880,6 +896,10 @@ fn main() {
         ),
         ("TINY_CRYPTO_LDS_HASH_CHECK_ALGORITHMS", &lds_hashes),
         (
+            "TINY_CRYPTO_PIV_SECURITY_DIGEST_HASH_ALGORITHMS",
+            &piv_security_hashes,
+        ),
+        (
             "TINY_CRYPTO_X509_CRL_PREPARE_HASH_ALGORITHMS",
             &crl_prepare_hashes,
         ),
@@ -957,7 +977,8 @@ fn main() {
 #if TC_ENABLE_DER && (TC_DER_OPERATIONS & TC_DER_OP_RSA_KEY_SIGNATURE_CHECK)
 #include <pki_key_internal.h>
 #endif
-#if TC_ENABLE_LDS && (TC_LDS_HASH_CHECK_ALGORITHMS || (TC_LDS_OPERATIONS & TC_LDS_OP_HASH_FIND))
+#if TC_ENABLE_PIV_SECURITY_AUTHENTICATION || \
+    (TC_ENABLE_LDS && (TC_LDS_HASH_CHECK_ALGORITHMS || (TC_LDS_OPERATIONS & TC_LDS_OP_HASH_FIND)))
 #include <lds_internal.h>
 #endif
 #if TC_ENABLE_PIV_SM_APDU
@@ -1094,6 +1115,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_TLV_(header_read|read|reader_(init|child)|next|read_tree|walk|stream_(init|feed|finish)|encode|encoded_size)")
         .allowlist_function("TC_DER_.*|TC_KEY_rsa_private_(read|signature_check)|tc_pki_rsa_private_read")
         .allowlist_function("TC_LDS_(read|read_content|hash_find|hash_check)|tc_lds_read")
+        .allowlist_function("tc_(lds_read_content_profile|piv_security_hash_check)")
         .allowlist_function("TC_(AAMVA_(field|subfile)_find|FASCN_(read|write)|TWIC_(uuid_(read|write|match)|tpk_read|object_(encrypt|decrypt)))")
         .allowlist_function("TC_X509_signature_verify(_message|_digest)?|TC_X509_native_provider|tc_x509_read")
         .allowlist_function("TC_X509_(trust_anchor_(list_init|next)|store_anchor_from_certificate)")
@@ -1196,6 +1218,7 @@ enum tc_rust_rsa_oaep_words {
             "der_operations": der_operations,
             "lds_operations": lds_operations,
             "lds_hash_check_algorithms": lds_hashes,
+            "piv_security_digest_algorithms": piv_security_hashes,
             "credential_formats": credential_formats,
             "piv_commands": piv_commands,
             "ccl_operations": ccl_operations,

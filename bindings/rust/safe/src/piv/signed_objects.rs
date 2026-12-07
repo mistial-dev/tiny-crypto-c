@@ -64,6 +64,7 @@ impl<'input> ChuidCms<'input> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SecurityCms<'input> {
     encoded: &'input [u8],
+    content_type_oid: &'input [u8],
     content_octets: &'input [u8],
 }
 
@@ -83,6 +84,11 @@ impl<'input> SecurityCms<'input> {
     /// The complete ContentInfo.
     pub const fn encoded(&self) -> &'input [u8] {
         self.encoded
+    }
+
+    /// The signed content type OID contents.
+    pub const fn content_type_oid(&self) -> &'input [u8] {
+        self.content_type_oid
     }
 
     /// The original OCTET STRING encoding, including any BER chunks.
@@ -211,8 +217,25 @@ impl<'input> SecurityEnvelope<'input> {
         frames: &mut Frames<N>,
         work: &mut usize,
     ) -> Result<Self, Error> {
+        // The decoder borrows the caller's exclusive frame storage.
+        unsafe { Self::read_with_frames(encoded, encoding, policy, limits, &frames.native(), work) }
+    }
+
+    /// # Safety
+    /// frames must describe exclusive writable storage for this call.
+    pub(crate) unsafe fn read_with_frames(
+        encoded: &'input [u8],
+        encoding: ContainerEncoding,
+        policy: VerificationPolicy,
+        limits: Limits,
+        frames: &sys::TC_TLV_frames,
+        work: &mut usize,
+    ) -> Result<Self, Error> {
         let object = SecurityObject::read(encoded, encoding)?;
-        let cms = SecurityCms::read(object.cms, policy, limits, frames, work)?;
+        let cms = unsafe {
+            ParsedCms::read_with_frames(object.cms, SECURITY_KIND, policy, limits, frames, work)
+        }?
+        .security()?;
         Ok(Self {
             encoded,
             object,
@@ -311,6 +334,7 @@ impl<'input> ParsedCms<'input> {
     fn security(self) -> Result<SecurityCms<'input>, Error> {
         Ok(SecurityCms {
             encoded: self.input,
+            content_type_oid: borrowed_span(self.input, self.raw.envelope.content_type)?,
             content_octets: borrowed_span(self.input, self.raw.envelope.content)?,
         })
     }

@@ -3,7 +3,7 @@
 
 #if TC_PIV_NEEDS_CARD_IDENTIFIERS || TC_ENABLE_PIV_CHUID || TC_CCL_NEEDS_ROW ||                    \
     TC_ENABLE_TWIC_TPK || TC_PIV_ENABLE_KEY_HISTORY || TC_ENABLE_AAMVA || TC_ENABLE_LDS ||         \
-    TC_PIV_NEEDS_PRINTED
+    TC_PIV_NEEDS_PRINTED || TC_ENABLE_PIV_SECURITY_AUTHENTICATION
 #include "credential_text_internal.h"
 #if TC_PIV_NEEDS_CARD_IDENTIFIERS || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK ||                     \
     TC_PIV_ENABLE_KEY_HISTORY
@@ -34,6 +34,20 @@ int tc_credential_hex_decode(const uint8_t* text, size_t bytes, uint8_t* out)
 #endif
 
 #if TC_ENABLE_PIV_OBJECTS || TC_ENABLE_PIV_CHUID || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK ||      \
+    TC_ENABLE_AAMVA || TC_ENABLE_LDS || TC_PIV_NEEDS_PRINTED ||                                    \
+    TC_ENABLE_PIV_SECURITY_AUTHENTICATION
+int tc_credential_digits(const uint8_t* value, size_t length)
+{
+  if (!value || !length)
+    return 0;
+  for (size_t i = 0; i < length; ++i)
+    if (value[i] < '0' || value[i] > '9')
+      return 0;
+  return 1;
+}
+#endif
+
+#if TC_ENABLE_PIV_OBJECTS || TC_ENABLE_PIV_CHUID || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK ||      \
     TC_ENABLE_AAMVA || TC_ENABLE_LDS || TC_PIV_NEEDS_PRINTED
 #include "internal.h"
 #if defined(__AVR__) && TC_AVR_PROGMEM
@@ -44,16 +58,6 @@ int tc_credential_hex_decode(const uint8_t* text, size_t bytes, uint8_t* out)
 #define TC_TEXT_STORAGE
 #define TC_TEXT_READ(value) (*(value))
 #endif
-
-int tc_credential_digits(const uint8_t* value, size_t length)
-{
-  if (!value || !length)
-    return 0;
-  for (size_t i = 0; i < length; ++i)
-    if (value[i] < '0' || value[i] > '9')
-      return 0;
-  return 1;
-}
 
 int tc_credential_decimal(const uint8_t* value, size_t length, size_t maximum, size_t* out)
 {

@@ -4,7 +4,7 @@
 #include "lds_internal.h"
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if (TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS) && TC_LDS_NEEDS_READ
+#if TC_LDS_NEEDS_READ
 #include "credential_text_internal.h"
 #include "pki_reader_internal.h"
 #include "pki_tree_internal.h"
@@ -148,13 +148,17 @@ TC_TLV_result tc_lds_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_
 }
 
 #if TC_LDS_NEEDS_CONTENT
-TC_TLV_result tc_lds_read_content(TC_bytes octets, const TC_TLV_limits* limits,
-                                  TC_TLV_frames frames, size_t* work, TC_buffer buffer,
-                                  TC_LDS_security_object* out)
+#if !TC_ENABLE_PIV_SECURITY_AUTHENTICATION
+static
+#endif
+    TC_TLV_result tc_lds_read_content_profile(TC_bytes octets, TC_TLV_profile profile,
+                                              const TC_TLV_limits* limits, TC_TLV_frames frames,
+                                              size_t* work, TC_buffer buffer,
+                                              TC_LDS_security_object* out)
 {
   TC_bytes writes[4], content;
   tc_pki_storage_plan plan;
-  if (!limits || !work || !out)
+  if (!limits || !work || !out || (profile != TC_TLV_DER && profile != TC_TLV_BER))
     return TC_TLV_ARGUMENT;
   tc_pki_storage_plan_begin(&plan, writes, 4, SIZE_MAX);
   TC_PKI_PLAN_WRITE(&plan, frames.data, frames.capacity);
@@ -170,13 +174,21 @@ TC_TLV_result tc_lds_read_content(TC_bytes octets, const TC_TLV_limits* limits,
   if (result != TC_TLV_OK)
     return result;
   /* CMS permits nested BER chunks. The reconstructed LDS remains DER. */
-  result = tc_pki_octets_contiguous(octets, 4, TC_TLV_BER, limits,
+  result = tc_pki_octets_contiguous(octets, 4, profile, limits,
                                     &(tc_pki_tree_workspace){frames.data, frames.capacity, work},
                                     buffer, &content);
   if (result != TC_TLV_OK)
     return result;
   return tc_lds_read(content, limits, frames, work, out);
 }
+#if TC_LDS_LEGACY_CONTENT
+TC_TLV_result tc_lds_read_content(TC_bytes octets, const TC_TLV_limits* limits,
+                                  TC_TLV_frames frames, size_t* work, TC_buffer buffer,
+                                  TC_LDS_security_object* out)
+{
+  return tc_lds_read_content_profile(octets, TC_TLV_BER, limits, frames, work, buffer, out);
+}
+#endif
 #endif
 
 #if TC_LDS_NEEDS_FIND
@@ -274,6 +286,30 @@ TC_TLV_result tc_lds_hash_check(const TC_LDS_security_object* object, unsigned n
 }
 #endif
 
+#if (TC_LDS_PUBLIC_ENABLED && TC_LDS_HASH_CHECK_ALGORITHMS) ||                                     \
+    TC_PIV_SECURITY_DIGEST_HASH_ALGORITHMS
+static int lds_hash_selected(TC_hash_algorithm hash, unsigned algorithms)
+{
+  const unsigned digest = (unsigned)hash;
+  return algorithms == TC_LDS_HASH_ALL_ENABLED ||
+         (digest >= TC_HASH_SHA1 && digest <= TC_HASH_SHA512 &&
+          (algorithms & (1u << (digest - TC_HASH_SHA1))));
+}
+#endif
+
+#if TC_PIV_SECURITY_DIGEST_HASH_ALGORITHMS
+TC_TLV_result tc_piv_security_hash_check(const TC_LDS_security_object* object, unsigned number,
+                                         const TC_bytes* parts, size_t count,
+                                         const TC_TLV_limits* limits, TC_TLV_frames frames,
+                                         size_t* work, int* matched)
+{
+  if (object && !lds_hash_selected(object->hash, TC_PIV_SECURITY_DIGEST_HASH_ALGORITHMS))
+    return TC_TLV_UNSUPPORTED;
+  return tc_lds_hash_check(object, number, parts, count, limits, frames, work, matched);
+}
+#endif
+
+#if TC_LDS_PUBLIC_ENABLED
 #if TC_LDS_OPERATIONS & TC_LDS_OP_READ
 TC_TLV_result TC_LDS_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_frames frames,
                           size_t* work, TC_LDS_security_object* out)
@@ -305,15 +341,10 @@ TC_TLV_result TC_LDS_hash_check(const TC_LDS_security_object* object, unsigned n
                                 const TC_bytes* parts, size_t count, const TC_TLV_limits* limits,
                                 TC_TLV_frames frames, size_t* work, int* matched)
 {
-#if TC_LDS_HASH_CHECK_ALGORITHMS != TC_LDS_HASH_ALL_ENABLED
-  if (object) {
-    const unsigned digest = (unsigned)object->hash;
-    if (digest < TC_HASH_SHA1 || digest > TC_HASH_SHA512 ||
-        !(TC_LDS_HASH_CHECK_ALGORITHMS & (1u << (digest - TC_HASH_SHA1))))
-      return TC_TLV_UNSUPPORTED;
-  }
-#endif
+  if (object && !lds_hash_selected(object->hash, TC_LDS_HASH_CHECK_ALGORITHMS))
+    return TC_TLV_UNSUPPORTED;
   return tc_lds_hash_check(object, number, parts, count, limits, frames, work, matched);
 }
+#endif
 #endif
 #endif

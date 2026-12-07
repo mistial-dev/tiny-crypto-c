@@ -23,6 +23,8 @@ mod link;
 pub mod objects;
 #[cfg(tc_piv_sm)]
 pub mod secure_messaging;
+#[cfg(tc_capability = "piv-security-authenticate")]
+pub mod security_authentication;
 #[cfg(tc_piv_cms)]
 pub mod signed_objects;
 #[cfg(any(tc_piv_application, tc_piv_link))]

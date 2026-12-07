@@ -174,6 +174,7 @@ fn optional_borrowed_span(
     tc_capability = "fascn-write",
     tc_capability = "twic-uuid-write",
     tc_twic_crypto,
+    tc_capability = "piv-security-authenticate",
     tc_capability = "lds-read-content",
     tc_rsa_encode_v15,
     tc_rsa_encode_pss,

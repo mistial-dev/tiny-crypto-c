@@ -849,6 +849,25 @@ policy, and any explicit signer EKU must match the certificate's OID. The result
 borrows the CHUID and content trust. A live-card decision can then require a
 fresh key proof.
 
+### Security Object authentication
+
+Add `piv-security-authenticate`, `piv-object-security` and `piv-cms-security`
+to the CHUID profile. Pass the authenticated CHUID to
+`piv::security_authentication::authenticate` with the original Security
+Object. The operation verifies the attached LDS content under the CHUID's
+exact signer and trust context, then checks that the outer map and LDS
+declare the same group numbers. Contiguous content borrows the original
+bytes. For constructed BER with multiple chunks, provide a join buffer
+as large as the encoded OCTET STRING.
+
+Select a `piv-security-digest-sha*` feature for each LDS hash you accept.
+The CMS signature and LDS hashes select their algorithms independently.
+Call `check_digest` with the application container ID and its exact value
+bytes, without the outer tag and length. For TWIC printed information
+supply the decrypted value. A match compares one container against the
+signed digest at the group named by the outer map. Apply the credential
+profile's required container and identity checks before accepting a card.
+
 ### X.509 certificate revocation lists
 
 Select `x509-crl-read` to read a DER CRL with `x509::read_revocation_list`. The result

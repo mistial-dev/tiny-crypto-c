@@ -1402,6 +1402,18 @@
 #ifndef TC_LDS_OPERATIONS
 #define TC_LDS_OPERATIONS TC_LDS_OP_ALL
 #endif
+#ifndef TC_ENABLE_PIV_SECURITY_AUTHENTICATION
+#define TC_ENABLE_PIV_SECURITY_AUTHENTICATION TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_ENABLE_PIV_SECURITY_AUTHENTICATION != 0 && TC_ENABLE_PIV_SECURITY_AUTHENTICATION != 1
+#error "Security Object authentication switch must be 0 or 1"
+#endif
+#if TC_ENABLE_PIV_SECURITY_AUTHENTICATION && (!TC_ENABLE_DER || !TC_ENABLE_TLV)
+#error "Security Object authentication requires DER and TLV"
+#endif
+#ifndef TC_PIV_SECURITY_DIGEST_HASH_ALGORITHMS
+#define TC_PIV_SECURITY_DIGEST_HASH_ALGORITHMS 0u
+#endif
 #define TC_LDS_HASH_ALL_ENABLED 32u
 #ifndef TC_LDS_HASH_CHECK_ALGORITHMS
 #define TC_LDS_HASH_CHECK_ALGORITHMS TC_LDS_HASH_ALL_ENABLED
@@ -1419,6 +1431,13 @@
     ((TC_LDS_HASH_CHECK_ALGORITHMS & TC_LDS_HASH_PROVIDERS) != TC_LDS_HASH_CHECK_ALGORITHMS ||     \
      !(TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS))
 #error "LDS hash checks require LDS support and the selected digest algorithms"
+#endif
+#if TC_PIV_SECURITY_DIGEST_HASH_ALGORITHMS && !TC_ENABLE_PIV_SECURITY_AUTHENTICATION
+#error "Mapped Security Object digests require Security Object authentication"
+#endif
+#if TC_PIV_SECURITY_DIGEST_HASH_ALGORITHMS != TC_LDS_HASH_ALL_ENABLED &&                           \
+    (TC_PIV_SECURITY_DIGEST_HASH_ALGORITHMS & ~TC_LDS_HASH_PROVIDERS)
+#error "Mapped Security Object digests require the selected hash providers"
 #endif
 #undef TC_LDS_HASH_PROVIDERS
 #if TC_ENABLE_LDS && !TC_ENABLE_DER
