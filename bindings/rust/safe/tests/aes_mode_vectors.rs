@@ -8,7 +8,7 @@ use cavp::{corpus, decode_hex, records};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use tiny_crypto_rust::{
-    aead::{eax, eax_prime, gcm, siv},
+    aead::{ccm, eax, eax_prime, gcm, siv},
     keywrap, modes, Error,
 };
 
@@ -239,6 +239,116 @@ fn wycheproof_aes_gcm() {
     }
     assert_eq!((valid, invalid_tag, empty_nonce), (229, 81, 6));
     assert_eq!(document["numberOfTests"], valid + invalid_tag + empty_nonce);
+}
+
+#[test]
+#[ignore = "requires the checked-out Wycheproof corpus"]
+fn wycheproof_aes_ccm() {
+    let file = "wycheproof/testvectors_v1/aes_ccm_test.json";
+    let document = json(file);
+    // Valid, authentication failure, bad nonce length, and bad tag length.
+    let mut counts = [[0u64; 4]; 3];
+    for group in document["testGroups"].as_array().unwrap() {
+        let width = group["keySize"].as_u64().unwrap();
+        let index = match width {
+            128 => 0,
+            192 => 1,
+            256 => 2,
+            _ => panic!("{file}: unsupported AES-{width}"),
+        };
+        for case in group["tests"].as_array().unwrap() {
+            let context = format!("{file} tcId {}", case["tcId"]);
+            let valid = match case["result"].as_str().unwrap() {
+                "valid" => true,
+                "invalid" => false,
+                verdict => panic!("{context}: unexpected verdict {verdict}"),
+            };
+            let key = bytes(&case["key"], &context);
+            assert_eq!(key.len() as u64 * 8, width, "{context}");
+            let iv = bytes(&case["iv"], &context);
+            let tag_bytes = bytes(&case["tag"], &context);
+            let nonce = match ccm::Nonce::new(&iv) {
+                Ok(nonce) => nonce,
+                Err(error) => {
+                    assert!(!valid, "{context}");
+                    assert_eq!(error, Error::Argument, "{context}");
+                    counts[index][2] += 1;
+                    continue;
+                }
+            };
+            let tag = match ccm::Tag::from_bytes(&tag_bytes) {
+                Ok(tag) => tag,
+                Err(error) => {
+                    assert!(!valid, "{context}");
+                    assert_eq!(error, Error::Argument, "{context}");
+                    counts[index][3] += 1;
+                    continue;
+                }
+            };
+
+            let aad = bytes(&case["aad"], &context);
+            let ciphertext = bytes(&case["ct"], &context);
+            let plaintext = bytes(&case["msg"], &context);
+            macro_rules! run {
+                ($aes:ty) => {{
+                    let key = <$aes>::new(key.as_slice().try_into().unwrap());
+                    let mut opened = ciphertext.clone();
+                    let mut output = vec![SENTINEL; ciphertext.len() + 1];
+                    let expected = if valid { Ok(()) } else { Err(Error::Invalid) };
+                    assert_eq!(
+                        key.open_in_place(nonce, &aad, &mut opened, &tag),
+                        expected,
+                        "{context}: in-place open"
+                    );
+                    assert_eq!(
+                        key.open_into(nonce, &aad, &ciphertext, &mut output, &tag),
+                        expected,
+                        "{context}: disjoint open"
+                    );
+                    assert_eq!(output.pop(), Some(SENTINEL), "{context}: output overrun");
+                    assert_eq!(output, opened, "{context}: open output");
+                    if valid {
+                        assert_eq!(opened, plaintext, "{context}");
+                        let mut sealed = plaintext.clone();
+                        let length = ccm::TagLength::try_from(tag_bytes.len()).unwrap();
+                        assert_eq!(
+                            key.seal_in_place(nonce, &aad, &mut sealed, length).as_ref(),
+                            Ok(&tag),
+                            "{context}: seal tag"
+                        );
+                        assert_eq!(sealed, ciphertext, "{context}: seal ciphertext");
+                        output.fill(SENTINEL);
+                        output.push(SENTINEL);
+                        assert_eq!(
+                            key.seal_into(nonce, &aad, &plaintext, &mut output, length)
+                                .as_ref(),
+                            Ok(&tag),
+                            "{context}: disjoint seal tag"
+                        );
+                        assert_eq!(output.pop(), Some(SENTINEL), "{context}: seal overrun");
+                        assert_eq!(output, ciphertext, "{context}: disjoint seal ciphertext");
+                    } else {
+                        assert!(
+                            opened.iter().all(|&byte| byte == 0),
+                            "{context}: open cleanup"
+                        );
+                    }
+                }};
+            }
+            match width {
+                128 => run!(ccm::Aes128),
+                192 => run!(ccm::Aes192),
+                256 => run!(ccm::Aes256),
+                _ => unreachable!(),
+            }
+            counts[index][usize::from(!valid)] += 1;
+        }
+    }
+    assert_eq!(counts, [[135, 27, 13, 9]; 3]);
+    assert_eq!(
+        document["numberOfTests"],
+        counts.into_iter().flatten().sum::<u64>()
+    );
 }
 
 #[test]

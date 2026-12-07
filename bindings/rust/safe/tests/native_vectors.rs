@@ -202,10 +202,22 @@ fn gcm_cavp_checks_every_seal_and_open() {
                             }
                         } else {
                             assert!(!case.failed, "{file}:{}", case.line);
-                            let mut payload = case.bytes("PT");
+                            let plaintext = case.bytes("PT");
+                            let mut payload = plaintext.clone();
                             let length = gcm_tag_length(tag.as_bytes().len());
                             let actual = cipher.seal_in_place(nonce, &aad, &mut payload, length);
-                            assert_eq!(actual, Ok(tag), "{file}:{}", case.line);
+                            assert_eq!(actual, Ok(tag.clone()), "{file}:{}", case.line);
+                            assert_eq!(payload, ciphertext, "{file}:{}", case.line);
+
+                            payload.copy_from_slice(&plaintext);
+                            let mut stream = cipher.sealer(nonce, length).unwrap();
+                            for chunk in aad.chunks(13) {
+                                stream.update_aad(chunk).unwrap();
+                            }
+                            for chunk in payload.chunks_mut(7) {
+                                stream.update(chunk).unwrap();
+                            }
+                            assert_eq!(stream.finalize(), Ok(tag), "{file}:{}", case.line);
                             assert_eq!(payload, ciphertext, "{file}:{}", case.line);
                         }
                     }};

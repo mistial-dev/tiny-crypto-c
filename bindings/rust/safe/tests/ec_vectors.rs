@@ -5,7 +5,8 @@
 mod cavp;
 
 use cavp::{corpus, decode_hex, records, Record};
-use tiny_crypto_rust::{ec, hash, Error};
+use serde_json::Value;
+use tiny_crypto_rust::{ec, hash, x509, Error};
 
 fn scalar<const N: usize>(case: &Record<'_>, field: &str) -> Result<[u8; N], Error> {
     let value = case.field(field);
@@ -115,6 +116,109 @@ fn nist_cavp_ecdh_agrees_and_derives_the_public_point() {
         tested += 1;
     }
     assert_eq!((tested, skipped), (75, 300));
+}
+
+fn wycheproof_ecdh_peer<const P: usize>(
+    encoded: &[u8],
+    sec1: bool,
+    curve: x509::NamedCurve,
+) -> Result<ec::PublicKey<P>, Error> {
+    let point = if sec1 {
+        encoded
+    } else {
+        let key = x509::read_public_key(encoded)?;
+        match key.kind {
+            x509::PublicKeyKind::Ec {
+                curve: Some(actual),
+                ..
+            } if actual == curve => key.encoded_key,
+            _ => return Err(Error::Argument),
+        }
+    };
+    ec::PublicKey::from_sec1(point.try_into().map_err(|_| Error::Argument)?)
+}
+
+#[test]
+#[ignore = "requires the checked-out Wycheproof corpus"]
+fn wycheproof_ecdh_sec1_and_der_peers() {
+    let mut workspace = ec::KeyWorkspace::new();
+    for (width, sec1, expected_counts) in [
+        (256, true, [330, 24, 1]),
+        (256, false, [330, 52, 230]),
+        (384, true, [771, 18, 1]),
+        (384, false, [771, 46, 230]),
+    ] {
+        let suffix = if sec1 { "_ecpoint" } else { "" };
+        let file = format!("wycheproof/testvectors_v1/ecdh_secp{width}r1{suffix}_test.json");
+        let document: Value =
+            serde_json::from_str(&corpus(&file)).unwrap_or_else(|error| panic!("{file}: {error}"));
+        let mut counts = [0u64; 3];
+        for group in document["testGroups"].as_array().unwrap() {
+            assert_eq!(group["curve"], format!("secp{width}r1"), "{file}");
+            assert_eq!(
+                group["encoding"],
+                if sec1 { "ecpoint" } else { "asn" },
+                "{file}",
+            );
+            for case in group["tests"].as_array().unwrap() {
+                let context = format!("{file} tcId {}", case["tcId"]);
+                let verdict = match case["result"].as_str().unwrap() {
+                    "valid" => 0,
+                    "invalid" => 1,
+                    "acceptable" => 2,
+                    verdict => panic!("{context}: unexpected verdict {verdict}"),
+                };
+                let encoded = decode_hex(case["public"].as_str().unwrap(), &context);
+                // Wycheproof stores private scalars as integer magnitudes. Restore
+                // the curve width after dropping any leading sign padding.
+                let scalar = case["private"].as_str().unwrap().trim_start_matches('0');
+                macro_rules! agree {
+                    ($module:ident, $named_curve:ident, $bytes:literal) => {{
+                        if scalar.len() > 2 * $bytes {
+                            Err(Error::Argument)
+                        } else {
+                            let padded = format!("{scalar:0>len$}", len = 2 * $bytes);
+                            let private = ec::$module::PrivateKey::from_bytes(
+                                decode_hex(&padded, &context).try_into().unwrap(),
+                            );
+                            let peer = wycheproof_ecdh_peer(
+                                &encoded,
+                                sec1,
+                                x509::NamedCurve::$named_curve,
+                            );
+                            peer.and_then(|peer| {
+                                let mut budget = ec::WorkBudget::new(u32::MAX);
+                                ec::$module::agree(&private, &peer, &mut workspace, &mut budget)
+                                    .map(|secret| secret.as_bytes().to_vec())
+                            })
+                        }
+                    }};
+                }
+                let result = match width {
+                    256 => agree!(p256, P256, 32),
+                    384 => agree!(p384, P384, 48),
+                    _ => unreachable!(),
+                };
+                if verdict == 0 {
+                    let expected = decode_hex(case["shared"].as_str().unwrap(), &context);
+                    assert_eq!(result, Ok(expected), "{context}");
+                } else {
+                    // The native policy also rejects optional encodings marked acceptable.
+                    assert!(
+                        matches!(result, Err(Error::Invalid | Error::Argument)),
+                        "{context}: {result:?}"
+                    );
+                }
+                counts[verdict] += 1;
+            }
+        }
+        assert_eq!(counts, expected_counts, "{file}");
+        assert_eq!(
+            document["numberOfTests"],
+            counts.into_iter().sum::<u64>(),
+            "{file}"
+        );
+    }
 }
 
 #[test]
