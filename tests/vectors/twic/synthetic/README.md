@@ -27,6 +27,9 @@ distinct content-signing key and the other repeats the CHUID key.
 The paired `twic-fingerprint-embedded*.bin` and
 `security-fingerprint-embedded*.bin` files provide the stored encrypted
 fingerprints and matching Security Objects for on-link replay.
+The NEXGEN issuer signs `card-ocsp-good.der` and `card-ocsp-revoked.der`
+for the same 9E certificate. The nonce-free responses use SHA-256 and a
+fixed evaluation time of 2026-01-01 UTC.
 
 Raw real-card APDUs and contents are kept in the restricted private capture
 workspace for review. The committed APDU command/response replays contain only

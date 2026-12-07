@@ -3,6 +3,7 @@
 /* Test-only fixture builder. Inputs are the checked-in synthetic private keys. */
 #include "../cms/openssl_fixture.h"
 #include "fascn_fixture.h"
+#include "openssl_ocsp.h"
 #include <openssl/pem.h>
 #include <openssl/evp.h>
 #include <stdio.h>
@@ -79,6 +80,40 @@ static void write_cert(const char* directory, const char* name, X509* cert, EVP_
   uint8_t der[CAPACITY];
   size_t length = encode_certificate(cert, issuer_key, EVP_sha256(), der, sizeof der);
   write_file(directory, name, der, length);
+}
+
+static void write_card_ocsp(const char* directory, const char* name, X509* card, X509* issuer,
+                            EVP_PKEY* key, int status)
+{
+  /* The NEXGEN replay evaluates on 2026-01-01, inside this one-day window. */
+  const time_t at = 1767225600;
+  ASN1_TIME* current = ASN1_TIME_set(NULL, at - 3600);
+  ASN1_TIME* next = ASN1_TIME_set(NULL, at + 86400);
+  ASN1_TIME* revoked = ASN1_TIME_set(NULL, at - 86400);
+  munit_assert_not_null(current);
+  munit_assert_not_null(next);
+  munit_assert_not_null(revoked);
+  OCSP_CERTID* id = OCSP_cert_to_id(EVP_sha256(), card, issuer);
+  OCSP_BASICRESP* basic = OCSP_BASICRESP_new();
+  munit_assert_not_null(id);
+  munit_assert_not_null(basic);
+  munit_assert_not_null(OCSP_basic_add1_status(basic, id, status, OCSP_REVOKED_STATUS_UNSPECIFIED,
+                                               revoked, current, next));
+  munit_assert_int(OCSP_basic_sign(basic, issuer, key, EVP_sha256(), NULL, OCSP_NOCERTS), ==, 1);
+  tc_test_ocsp_set_produced_at(basic, at, key);
+  OCSP_RESPONSE* response = OCSP_response_create(OCSP_RESPONSE_STATUS_SUCCESSFUL, basic);
+  munit_assert_not_null(response);
+  unsigned char* der = NULL;
+  const int length = i2d_OCSP_RESPONSE(response, &der);
+  munit_assert_int(length, >, 0);
+  write_file(directory, name, der, (size_t)length);
+  OPENSSL_free(der);
+  OCSP_RESPONSE_free(response);
+  OCSP_BASICRESP_free(basic);
+  OCSP_CERTID_free(id);
+  ASN1_TIME_free(revoked);
+  ASN1_TIME_free(next);
+  ASN1_TIME_free(current);
 }
 
 static size_t field(uint8_t* output, uint8_t tag, const uint8_t* value, size_t length)
@@ -440,6 +475,12 @@ static void make_profile(const char* profile, const char* directory, const char*
   add_authority_key_id(card, issuer);
   add_extension(card, NID_subject_key_identifier, "hash");
   write_cert(directory, "card.der", card, issuer_key);
+  if (!legacy) {
+    write_card_ocsp(directory, "card-ocsp-good.der", card, issuer, issuer_key,
+                    V_OCSP_CERTSTATUS_GOOD);
+    write_card_ocsp(directory, "card-ocsp-revoked.der", card, issuer, issuer_key,
+                    V_OCSP_CERTSTATUS_REVOKED);
+  }
   write_certificate_object(directory, "piv-card-auth-cert.bin", card, issuer_key);
   if (!legacy)
     write_certificate_object(directory, "card-auth-cert.bin", card, issuer_key);

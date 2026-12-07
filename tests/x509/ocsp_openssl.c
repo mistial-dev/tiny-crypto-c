@@ -7,6 +7,7 @@
  * Every certificate, CRL and OCSP time is an offset from the fixed epoch
  * 2026-06-15T12:00:00Z, which is also the evaluation time. */
 #include "ocsp_fixture.h"
+#include "openssl_ocsp.h"
 #include "test_util.h"
 #include "openssl_fixture.h"
 #include "../../src/x509_revocation_coverage_internal.h"
@@ -260,23 +261,6 @@ static OCSP_SINGLERESP* add_status(OCSP_BASICRESP* basic, OCSP_CERTID* id,
   return single;
 }
 
-/* OCSP_basic_sign stamps producedAt with the wall clock and offers no way to
- * choose it. Set producedAt to the epoch and sign tbsResponseData again with
- * the same key, digest and signatureAlgorithm (RFC 6960 4.2.1). OpenSSL
- * returns these fields as const views of the mutable response. */
-static void produced_at_epoch(OCSP_BASICRESP* basic, EVP_PKEY* key)
-{
-  ASN1_GENERALIZEDTIME* produced =
-      (ASN1_GENERALIZEDTIME*)(uintptr_t)OCSP_resp_get0_produced_at(basic);
-  X509_ALGOR* algorithm = (X509_ALGOR*)(uintptr_t)OCSP_resp_get0_tbs_sigalg(basic);
-  ASN1_BIT_STRING* signature = (ASN1_BIT_STRING*)(uintptr_t)OCSP_resp_get0_signature(basic);
-  void* data = (void*)(uintptr_t)OCSP_resp_get0_respdata(basic);
-  munit_assert_not_null(ASN1_GENERALIZEDTIME_set(produced, epoch));
-  munit_assert_int(ASN1_item_sign(ASN1_ITEM_rptr(OCSP_RESPDATA), algorithm, NULL, signature, data,
-                                  key, EVP_sha256()),
-                   >, 0);
-}
-
 static TC_bytes build_response(const response_spec* spec, uint8_t out[OCSP_FILE_CAPACITY])
 {
   const EVP_MD* hash = spec->cert_id_hash ? spec->cert_id_hash : EVP_sha1();
@@ -311,7 +295,7 @@ static TC_bytes build_response(const response_spec* spec, uint8_t out[OCSP_FILE_
   add_extensions(spec->response_extension, basic, NULL);
   munit_assert_int(OCSP_basic_sign(basic, spec->signer, spec->key, EVP_sha256(), NULL, spec->flags),
                    ==, 1);
-  produced_at_epoch(basic, spec->key);
+  tc_test_ocsp_set_produced_at(basic, epoch, spec->key);
   OCSP_RESPONSE* response = OCSP_response_create(OCSP_RESPONSE_STATUS_SUCCESSFUL, basic);
   munit_assert_not_null(response);
   OCSP_BASICRESP_free(basic);
