@@ -1131,6 +1131,16 @@ On GitHub, open **Actions → CI → Run workflow** and enable `pre_release`.
 That runs the full suite, including the extended Rust tests on Linux, macOS,
 and Windows. Pushing a `v*` tag also runs the pre-release checks.
 
+Use a test filter when you only need one corpus. The AES-EAX replay uses the
+same Wycheproof vectors as the C tests. It checks sealing, opening, and
+output cleanup after tag failure at all three key sizes.
+
+```sh
+TINY_CRYPTO_VECTOR_ROOT="$PWD/tests/vectors" \
+  cargo +stable test --locked -p tiny-crypto-rust --all-features \
+  --test native_vectors eax_wycheproof -- --ignored
+```
+
 ## Run AES-128 on Pico or Pico 2
 
 The firmware example calls the Rust AES-128 known-answer check from the Pico SDK's startup

@@ -4,13 +4,89 @@
 #[path = "support/cavp.rs"]
 mod cavp;
 
-use cavp::{corpus, records};
+use cavp::{corpus, decode_hex, records};
+use serde_json::Value;
 use tiny_crypto_rust::{
-    aead::{ccm, gcm},
+    aead::{ccm, eax, gcm},
     block, hash,
     mac::hmac,
     modes, Error,
 };
+
+#[test]
+#[ignore = "requires the checked-out Wycheproof corpus"]
+fn eax_wycheproof_seals_and_opens() {
+    let document: Value =
+        serde_json::from_str(&corpus("wycheproof/testvectors_v1/aes_eax_test.json")).unwrap();
+    let mut counts = [[0; 2]; 3];
+    for group in document["testGroups"].as_array().unwrap() {
+        let (width, index) = match group["keySize"].as_u64().unwrap() {
+            128 => (128, 0),
+            192 => (192, 1),
+            256 => (256, 2),
+            other => panic!("unexpected AES-EAX key width {other}"),
+        };
+        assert_eq!(group["tagSize"].as_u64(), Some(128));
+        for case in group["tests"].as_array().unwrap() {
+            let id = case["tcId"].as_u64().unwrap();
+            let bytes = |field: &str| {
+                decode_hex(
+                    case[field].as_str().unwrap(),
+                    format_args!("AES-EAX tcId {id} {field}"),
+                )
+            };
+            let valid = match case["result"].as_str().unwrap() {
+                "valid" => true,
+                "invalid" => false,
+                other => panic!("AES-EAX tcId {id} has result {other}"),
+            };
+            let (key, nonce, aad) = (bytes("key"), bytes("iv"), bytes("aad"));
+            let (message, ciphertext) = (bytes("msg"), bytes("ct"));
+            let tag = eax::Tag::from_bytes(&bytes("tag")).unwrap();
+            assert_eq!(key.len() * 8, width, "AES-EAX tcId {id}");
+            assert_eq!(group["ivSize"].as_u64(), Some(nonce.len() as u64 * 8));
+            assert_eq!(message.len(), ciphertext.len(), "AES-EAX tcId {id}");
+
+            macro_rules! check {
+                ($key_type:ty) => {{
+                    let key = <$key_type>::new(key.try_into().unwrap());
+                    if valid {
+                        let mut sealed = vec![0xa5; message.len()];
+                        let actual = key
+                            .seal_into(&nonce, &aad, &message, &mut sealed, eax::TagLength::FULL)
+                            .unwrap_or_else(|error| panic!("AES-EAX tcId {id} seal: {error:?}"));
+                        assert_eq!(sealed, ciphertext, "AES-EAX tcId {id} ciphertext");
+                        assert_eq!(actual, tag, "AES-EAX tcId {id} tag");
+                    }
+
+                    let mut output = vec![0xa5; ciphertext.len() + 1];
+                    let mut payload = ciphertext.clone();
+                    let opened = key.open_into(&nonce, &aad, &ciphertext, &mut output, &tag);
+                    let in_place = key.open_in_place(&nonce, &aad, &mut payload, &tag);
+                    let (status, expected) = if valid {
+                        (Ok(()), message)
+                    } else {
+                        (Err(Error::Invalid), vec![0; ciphertext.len()])
+                    };
+                    assert_eq!(opened, status, "AES-EAX tcId {id} open");
+                    assert_eq!(in_place, status, "AES-EAX tcId {id} open in place");
+                    assert_eq!(output[..ciphertext.len()], expected, "AES-EAX tcId {id}");
+                    assert_eq!(payload, expected, "AES-EAX tcId {id} in-place payload");
+                    assert_eq!(output[ciphertext.len()], 0xa5, "AES-EAX tcId {id} tail");
+                }};
+            }
+            match width {
+                128 => check!(eax::Aes128),
+                192 => check!(eax::Aes192),
+                256 => check!(eax::Aes256),
+                _ => unreachable!(),
+            }
+            counts[index][usize::from(!valid)] += 1;
+        }
+    }
+    assert_eq!(counts, [[65, 27], [47, 27], [47, 27]]);
+    assert_eq!(document["numberOfTests"].as_u64(), Some(240));
+}
 
 fn run_sha<const N: usize>(name: &str, digest: impl Fn(&[u8]) -> [u8; N]) {
     for category in ["ShortMsg", "LongMsg"] {
