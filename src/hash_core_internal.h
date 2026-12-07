@@ -28,9 +28,10 @@
 #define TC_HMAC_CORE_ENABLED                                                                       \
   (TC_HMAC_CORE_FOR(SHA1) || TC_HMAC_CORE_FOR(SHA224) || TC_HMAC_CORE_FOR(SHA256) ||               \
    TC_HMAC_CORE_FOR(SHA384) || TC_HMAC_CORE_FOR(SHA512))
-#define TC_HMAC_PUBLIC_GENERATE                                                                    \
-  (TC_HMAC_CAN_GENERATE(SHA1) || TC_HMAC_CAN_GENERATE(SHA224) || TC_HMAC_CAN_GENERATE(SHA256) ||   \
-   TC_HMAC_CAN_GENERATE(SHA384) || TC_HMAC_CAN_GENERATE(SHA512))
+#define TC_HMAC_PUBLIC_GENERATE_ONESHOT                                                            \
+  (TC_HMAC_CAN_GENERATE_ONESHOT(SHA1) || TC_HMAC_CAN_GENERATE_ONESHOT(SHA224) ||                   \
+   TC_HMAC_CAN_GENERATE_ONESHOT(SHA256) || TC_HMAC_CAN_GENERATE_ONESHOT(SHA384) ||                 \
+   TC_HMAC_CAN_GENERATE_ONESHOT(SHA512))
 #define TC_HMAC_PUBLIC_VERIFY                                                                      \
   (TC_HMAC_CAN_VERIFY(SHA1) || TC_HMAC_CAN_VERIFY(SHA224) || TC_HMAC_CAN_VERIFY(SHA256) ||         \
    TC_HMAC_CAN_VERIFY(SHA384) || TC_HMAC_CAN_VERIFY(SHA512))
@@ -192,7 +193,7 @@ TC_status tc_hmac_core_resume_parts(const tc_hash_algorithm_info* info, const ui
 #endif
 #endif
 
-#if TC_HMAC_PUBLIC_GENERATE
+#if TC_HMAC_PUBLIC_GENERATE_ONESHOT
 /* One-shot HMAC truncated to tag.capacity bytes. Default entry points require
  * TC_HMAC_MIN_TAG_LEN_FOR(digest_bytes)..digest_bytes (RFC 2104 section 5),
  * while explicit short-tag entry points require TC_HASH_MAC_MIN_TAG_LEN..that
@@ -234,7 +235,7 @@ TC_status tc_hmac_core_verify(const tc_hash_algorithm_info* info, void* workspac
     return tc_hash_core_digest(&tc_##name##_info, &ctx, data, digest);                             \
   }
 
-#define TC_HMAC_DEFINE_GENERATE(NAME, name)                                                        \
+#define TC_HMAC_DEFINE_GENERATE_STREAM(NAME, name)                                                 \
   TC_status TC_HMAC_##NAME##_init(struct TC_HMAC_##NAME##_ctx* ctx, TC_bytes key)                  \
   {                                                                                                \
     return tc_hmac_core_init(&tc_##name##_info, ctx, key.data, key.length);                        \
@@ -251,7 +252,9 @@ TC_status tc_hmac_core_verify(const tc_hash_algorithm_info* info, void* workspac
   void TC_HMAC_##NAME##_ctx_clear(struct TC_HMAC_##NAME##_ctx* ctx)                                \
   {                                                                                                \
     tc_hmac_core_clear(&tc_##name##_info, ctx);                                                    \
-  }                                                                                                \
+  }
+
+#define TC_HMAC_DEFINE_GENERATE_ONESHOT(NAME, name)                                                \
   TC_status TC_HMAC_##NAME##_digest(TC_bytes key, TC_bytes message, TC_buffer tag)                 \
   {                                                                                                \
     struct TC_HMAC_##NAME##_ctx ctx;                                                               \

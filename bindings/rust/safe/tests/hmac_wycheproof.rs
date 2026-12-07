@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![cfg(any(
-    tc_capability = "hmac-sha1-generate",
+    tc_capability = "hmac-sha1-generate-oneshot",
+    tc_capability = "hmac-sha1-generate-stream",
     tc_capability = "hmac-sha1-verify",
-    tc_capability = "hmac-sha224-generate",
+    tc_capability = "hmac-sha224-generate-oneshot",
+    tc_capability = "hmac-sha224-generate-stream",
     tc_capability = "hmac-sha224-verify",
-    tc_capability = "hmac-sha256-generate",
+    tc_capability = "hmac-sha256-generate-oneshot",
+    tc_capability = "hmac-sha256-generate-stream",
     tc_capability = "hmac-sha256-verify",
-    tc_capability = "hmac-sha384-generate",
+    tc_capability = "hmac-sha384-generate-oneshot",
+    tc_capability = "hmac-sha384-generate-stream",
     tc_capability = "hmac-sha384-verify",
-    tc_capability = "hmac-sha512-generate",
+    tc_capability = "hmac-sha512-generate-oneshot",
+    tc_capability = "hmac-sha512-generate-stream",
     tc_capability = "hmac-sha512-verify"
 ))]
 
@@ -17,7 +22,7 @@ mod cavp;
 
 use cavp::{corpus, decode_hex};
 use serde_json::Value;
-use tiny_crypto_rust::{mac::hmac, Error};
+use tiny_crypto_rust::mac::hmac;
 
 struct Trial {
     context: String,
@@ -81,12 +86,16 @@ fn check_vectors(bits: u16, counts: [u64; 2], mut check: impl FnMut(Trial)) {
 }
 
 macro_rules! hmac_vectors {
-    ($test:ident, $algorithm:ident, $bits:literal, $counts:expr, $generate:literal, $verify:literal) => {
-        #[cfg(any(tc_capability = $generate, tc_capability = $verify))]
+    ($test:ident, $algorithm:ident, $bits:literal, $counts:expr, $oneshot:literal, $stream:literal, $verify:literal) => {
+        #[cfg(any(tc_capability = $oneshot, tc_capability = $stream, tc_capability = $verify))]
         #[test]
         #[ignore = "requires the checked-out Wycheproof corpus"]
         fn $test() {
             use hmac::$algorithm as Hmac;
+
+            #[cfg(any(tc_capability = $oneshot, tc_capability = $verify))]
+            use tiny_crypto_rust::Error;
+
             check_vectors($bits, $counts, |trial| {
                 let Trial {
                     context,
@@ -95,23 +104,32 @@ macro_rules! hmac_vectors {
                     tag,
                     valid,
                 } = trial;
+                #[cfg(any(tc_capability = $oneshot, tc_capability = $verify))]
                 let short = tag.len() < Hmac::MIN_TAG_BYTES;
                 assert!(
                     (hmac::SHORT_TAG_MIN_BYTES..=Hmac::TAG_BYTES).contains(&tag.len()),
                     "{context}"
                 );
 
-                #[cfg(tc_capability = $generate)]
-                {
-                    let full = Hmac::authenticate(&key, &message).unwrap();
-                    assert_eq!(full[..tag.len()] == tag, valid, "{context}");
+                #[cfg(tc_capability = $oneshot)]
+                let full = Hmac::authenticate(&key, &message).unwrap();
 
+                #[cfg(tc_capability = $stream)]
+                {
                     let mut authenticator = Hmac::authenticator(&key).unwrap();
                     let (first, last) = message.split_at(message.len() / 2);
                     authenticator.update(first).unwrap();
                     authenticator.update(last).unwrap();
-                    assert_eq!(authenticator.finalize().unwrap(), full, "{context}");
+                    let streamed = authenticator.finalize().unwrap();
+                    #[cfg(tc_capability = $oneshot)]
+                    assert_eq!(streamed, full, "{context}");
+                    #[cfg(not(tc_capability = $oneshot))]
+                    assert_eq!(streamed[..tag.len()] == tag, valid, "{context}");
+                }
 
+                #[cfg(tc_capability = $oneshot)]
+                {
+                    assert_eq!(full[..tag.len()] == tag, valid, "{context}");
                     let mut truncated = vec![0xa5; tag.len()];
                     if short {
                         assert_eq!(
@@ -155,7 +173,8 @@ hmac_vectors!(
     Sha1,
     1,
     [66, 104],
-    "hmac-sha1-generate",
+    "hmac-sha1-generate-oneshot",
+    "hmac-sha1-generate-stream",
     "hmac-sha1-verify"
 );
 hmac_vectors!(
@@ -163,7 +182,8 @@ hmac_vectors!(
     Sha224,
     224,
     [66, 106],
-    "hmac-sha224-generate",
+    "hmac-sha224-generate-oneshot",
+    "hmac-sha224-generate-stream",
     "hmac-sha224-verify"
 );
 hmac_vectors!(
@@ -171,7 +191,8 @@ hmac_vectors!(
     Sha256,
     256,
     [66, 108],
-    "hmac-sha256-generate",
+    "hmac-sha256-generate-oneshot",
+    "hmac-sha256-generate-stream",
     "hmac-sha256-verify"
 );
 hmac_vectors!(
@@ -179,7 +200,8 @@ hmac_vectors!(
     Sha384,
     384,
     [66, 108],
-    "hmac-sha384-generate",
+    "hmac-sha384-generate-oneshot",
+    "hmac-sha384-generate-stream",
     "hmac-sha384-verify"
 );
 hmac_vectors!(
@@ -187,6 +209,7 @@ hmac_vectors!(
     Sha512,
     512,
     [66, 108],
-    "hmac-sha512-generate",
+    "hmac-sha512-generate-oneshot",
+    "hmac-sha512-generate-stream",
     "hmac-sha512-verify"
 );

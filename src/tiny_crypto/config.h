@@ -74,8 +74,15 @@
 #ifndef TC_ENABLE_HMAC
 #define TC_ENABLE_HMAC TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+/* The aggregate setting supplies the default for each generation form. */
 #ifndef TC_HMAC_SHA1_GENERATE
 #define TC_HMAC_SHA1_GENERATE TC_ENABLE_SHA1
+#endif
+#ifndef TC_HMAC_SHA1_GENERATE_ONESHOT
+#define TC_HMAC_SHA1_GENERATE_ONESHOT TC_HMAC_SHA1_GENERATE
+#endif
+#ifndef TC_HMAC_SHA1_GENERATE_STREAM
+#define TC_HMAC_SHA1_GENERATE_STREAM TC_HMAC_SHA1_GENERATE
 #endif
 #ifndef TC_HMAC_SHA1_VERIFY
 #define TC_HMAC_SHA1_VERIFY TC_ENABLE_SHA1
@@ -83,11 +90,23 @@
 #ifndef TC_HMAC_SHA224_GENERATE
 #define TC_HMAC_SHA224_GENERATE TC_ENABLE_SHA224
 #endif
+#ifndef TC_HMAC_SHA224_GENERATE_ONESHOT
+#define TC_HMAC_SHA224_GENERATE_ONESHOT TC_HMAC_SHA224_GENERATE
+#endif
+#ifndef TC_HMAC_SHA224_GENERATE_STREAM
+#define TC_HMAC_SHA224_GENERATE_STREAM TC_HMAC_SHA224_GENERATE
+#endif
 #ifndef TC_HMAC_SHA224_VERIFY
 #define TC_HMAC_SHA224_VERIFY TC_ENABLE_SHA224
 #endif
 #ifndef TC_HMAC_SHA256_GENERATE
 #define TC_HMAC_SHA256_GENERATE TC_ENABLE_SHA256
+#endif
+#ifndef TC_HMAC_SHA256_GENERATE_ONESHOT
+#define TC_HMAC_SHA256_GENERATE_ONESHOT TC_HMAC_SHA256_GENERATE
+#endif
+#ifndef TC_HMAC_SHA256_GENERATE_STREAM
+#define TC_HMAC_SHA256_GENERATE_STREAM TC_HMAC_SHA256_GENERATE
 #endif
 #ifndef TC_HMAC_SHA256_VERIFY
 #define TC_HMAC_SHA256_VERIFY TC_ENABLE_SHA256
@@ -95,17 +114,34 @@
 #ifndef TC_HMAC_SHA384_GENERATE
 #define TC_HMAC_SHA384_GENERATE TC_ENABLE_SHA384
 #endif
+#ifndef TC_HMAC_SHA384_GENERATE_ONESHOT
+#define TC_HMAC_SHA384_GENERATE_ONESHOT TC_HMAC_SHA384_GENERATE
+#endif
+#ifndef TC_HMAC_SHA384_GENERATE_STREAM
+#define TC_HMAC_SHA384_GENERATE_STREAM TC_HMAC_SHA384_GENERATE
+#endif
 #ifndef TC_HMAC_SHA384_VERIFY
 #define TC_HMAC_SHA384_VERIFY TC_ENABLE_SHA384
 #endif
 #ifndef TC_HMAC_SHA512_GENERATE
 #define TC_HMAC_SHA512_GENERATE TC_ENABLE_SHA512
 #endif
+#ifndef TC_HMAC_SHA512_GENERATE_ONESHOT
+#define TC_HMAC_SHA512_GENERATE_ONESHOT TC_HMAC_SHA512_GENERATE
+#endif
+#ifndef TC_HMAC_SHA512_GENERATE_STREAM
+#define TC_HMAC_SHA512_GENERATE_STREAM TC_HMAC_SHA512_GENERATE
+#endif
 #ifndef TC_HMAC_SHA512_VERIFY
 #define TC_HMAC_SHA512_VERIFY TC_ENABLE_SHA512
 #endif
 /* Public operations can be selected independently of shared HMAC consumers. */
-#define TC_HMAC_CAN_GENERATE(hash) (TC_ENABLE_HMAC && TC_ENABLE_##hash && TC_HMAC_##hash##_GENERATE)
+#define TC_HMAC_CAN_GENERATE_ONESHOT(hash)                                                         \
+  (TC_ENABLE_HMAC && TC_ENABLE_##hash && TC_HMAC_##hash##_GENERATE_ONESHOT)
+#define TC_HMAC_CAN_GENERATE_STREAM(hash)                                                          \
+  (TC_ENABLE_HMAC && TC_ENABLE_##hash && TC_HMAC_##hash##_GENERATE_STREAM)
+#define TC_HMAC_CAN_GENERATE(hash)                                                                 \
+  (TC_HMAC_CAN_GENERATE_ONESHOT(hash) || TC_HMAC_CAN_GENERATE_STREAM(hash))
 #define TC_HMAC_CAN_VERIFY(hash) (TC_ENABLE_HMAC && TC_ENABLE_##hash && TC_HMAC_##hash##_VERIFY)
 #ifndef TC_ENABLE_KMAC256
 #define TC_ENABLE_KMAC256 TC_PROFILE_VALUE(0, 0, 0, 1)
@@ -2648,11 +2684,16 @@
 #if TC_ENABLE_HMAC && TC_HMAC_MIN_TAG_LEN < 10
 #error "TC_HMAC_MIN_TAG_LEN must be at least 10"
 #endif
-#if ((TC_HMAC_CAN_GENERATE(SHA1) || TC_HMAC_CAN_VERIFY(SHA1)) && TC_HMAC_MIN_TAG_LEN > 20) ||      \
-    ((TC_HMAC_CAN_GENERATE(SHA224) || TC_HMAC_CAN_VERIFY(SHA224)) && TC_HMAC_MIN_TAG_LEN > 28) ||  \
-    ((TC_HMAC_CAN_GENERATE(SHA256) || TC_HMAC_CAN_VERIFY(SHA256)) && TC_HMAC_MIN_TAG_LEN > 32) ||  \
-    ((TC_HMAC_CAN_GENERATE(SHA384) || TC_HMAC_CAN_VERIFY(SHA384)) && TC_HMAC_MIN_TAG_LEN > 48) ||  \
-    ((TC_HMAC_CAN_GENERATE(SHA512) || TC_HMAC_CAN_VERIFY(SHA512)) && TC_HMAC_MIN_TAG_LEN > 64)
+#if ((TC_HMAC_CAN_GENERATE_ONESHOT(SHA1) || TC_HMAC_CAN_VERIFY(SHA1)) &&                           \
+     TC_HMAC_MIN_TAG_LEN > 20) ||                                                                  \
+    ((TC_HMAC_CAN_GENERATE_ONESHOT(SHA224) || TC_HMAC_CAN_VERIFY(SHA224)) &&                       \
+     TC_HMAC_MIN_TAG_LEN > 28) ||                                                                  \
+    ((TC_HMAC_CAN_GENERATE_ONESHOT(SHA256) || TC_HMAC_CAN_VERIFY(SHA256)) &&                       \
+     TC_HMAC_MIN_TAG_LEN > 32) ||                                                                  \
+    ((TC_HMAC_CAN_GENERATE_ONESHOT(SHA384) || TC_HMAC_CAN_VERIFY(SHA384)) &&                       \
+     TC_HMAC_MIN_TAG_LEN > 48) ||                                                                  \
+    ((TC_HMAC_CAN_GENERATE_ONESHOT(SHA512) || TC_HMAC_CAN_VERIFY(SHA512)) &&                       \
+     TC_HMAC_MIN_TAG_LEN > 64)
 #error "TC_HMAC_MIN_TAG_LEN must be at least 10 and at most every enabled public HMAC digest length"
 #endif
 

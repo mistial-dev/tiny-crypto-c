@@ -438,7 +438,7 @@ void tc_hmac_core_clear(const tc_hash_algorithm_info* stored, void* context)
 }
 #endif /* TC_HMAC_CORE_ENABLED */
 
-#if TC_HMAC_PUBLIC_GENERATE || TC_HMAC_PUBLIC_VERIFY
+#if TC_HMAC_PUBLIC_GENERATE_ONESHOT || TC_HMAC_PUBLIC_VERIFY
 
 /* The caller supplies a full tag buffer sized for this hash. */
 static TC_status tc_hmac_compute_tag(const tc_hash_algorithm_info* stored, void* workspace,
@@ -468,7 +468,7 @@ static TC_status tc_hmac_compute_tag(const tc_hash_algorithm_info* stored, void*
 }
 #endif
 
-#if TC_HMAC_PUBLIC_GENERATE
+#if TC_HMAC_PUBLIC_GENERATE_ONESHOT
 TC_status tc_hmac_core_digest(const tc_hash_algorithm_info* stored, void* workspace, TC_bytes key,
                               TC_bytes message, TC_buffer tag, uint8_t* full, int short_tag)
 {

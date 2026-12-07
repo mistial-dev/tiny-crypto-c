@@ -168,7 +168,7 @@ fn optional_borrowed_span(
     tc_iso9797_generate,
     tc_des_cipher,
     tc_drbg,
-    tc_hmac_generate,
+    tc_hmac_generate_oneshot,
     tc_hkdf_output,
     tc_kbkdf,
     tc_rsa_raw_public,

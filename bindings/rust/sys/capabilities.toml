@@ -1655,31 +1655,71 @@ switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_SIV"]
 aes_mode = { width = 256, operation = "SIV_OPEN" }
 
 [capabilities.hmac-sha1-generate]
-switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA1", "TC_HMAC_SHA1_GENERATE"]
+includes = ["hmac-sha1-generate-oneshot", "hmac-sha1-generate-stream"]
+
+[capabilities.hmac-sha1-generate-oneshot]
+cargo = false
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA1", "TC_HMAC_SHA1_GENERATE_ONESHOT"]
+
+[capabilities.hmac-sha1-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA1", "TC_HMAC_SHA1_GENERATE_STREAM"]
 
 [capabilities.hmac-sha1-verify]
 switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA1", "TC_HMAC_SHA1_VERIFY"]
 
 [capabilities.hmac-sha224-generate]
-switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA224", "TC_HMAC_SHA224_GENERATE"]
+includes = ["hmac-sha224-generate-oneshot", "hmac-sha224-generate-stream"]
+
+[capabilities.hmac-sha224-generate-oneshot]
+cargo = false
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA224", "TC_HMAC_SHA224_GENERATE_ONESHOT"]
+
+[capabilities.hmac-sha224-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA224", "TC_HMAC_SHA224_GENERATE_STREAM"]
 
 [capabilities.hmac-sha224-verify]
 switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA224", "TC_HMAC_SHA224_VERIFY"]
 
 [capabilities.hmac-sha256-generate]
-switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA256", "TC_HMAC_SHA256_GENERATE"]
+includes = ["hmac-sha256-generate-oneshot", "hmac-sha256-generate-stream"]
+
+[capabilities.hmac-sha256-generate-oneshot]
+cargo = false
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA256", "TC_HMAC_SHA256_GENERATE_ONESHOT"]
+
+[capabilities.hmac-sha256-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA256", "TC_HMAC_SHA256_GENERATE_STREAM"]
 
 [capabilities.hmac-sha256-verify]
 switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA256", "TC_HMAC_SHA256_VERIFY"]
 
 [capabilities.hmac-sha384-generate]
-switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA384", "TC_HMAC_SHA384_GENERATE"]
+includes = ["hmac-sha384-generate-oneshot", "hmac-sha384-generate-stream"]
+
+[capabilities.hmac-sha384-generate-oneshot]
+cargo = false
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA384", "TC_HMAC_SHA384_GENERATE_ONESHOT"]
+
+[capabilities.hmac-sha384-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA384", "TC_HMAC_SHA384_GENERATE_STREAM"]
 
 [capabilities.hmac-sha384-verify]
 switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA384", "TC_HMAC_SHA384_VERIFY"]
 
 [capabilities.hmac-sha512-generate]
-switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_HMAC_SHA512_GENERATE"]
+includes = ["hmac-sha512-generate-oneshot", "hmac-sha512-generate-stream"]
+
+[capabilities.hmac-sha512-generate-oneshot]
+cargo = false
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_HMAC_SHA512_GENERATE_ONESHOT"]
+
+[capabilities.hmac-sha512-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_HMAC_SHA512_GENERATE_STREAM"]
 
 [capabilities.hmac-sha512-verify]
 switches = ["TC_ENABLE_HMAC", "TC_ENABLE_SHA512", "TC_HMAC_SHA512_VERIFY"]

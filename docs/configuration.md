@@ -171,8 +171,24 @@ dependency that `config.h` requires.
 | `TINY_CRYPTO_DRBG_HMAC_SHA512`         | SHA-512   | SHA-512   | SHA-512   | SHA-512   | HMAC_DRBG with SHA-512                                             |
 | `TINY_CRYPTO_DRBG_ENABLE_CTR`          | OFF       | OFF       | OFF       | ON        | CTR_DRBG over the selected AES widths                              |
 
-Each public HMAC operation follows its digest setting by default when HMAC is enabled.
-Key derivation and HMAC_DRBG can use the HMAC core with both public operations disabled.
+Each HMAC generation form follows the digest's `_GENERATE` switch in AUTO. Set
+`TINY_CRYPTO_HMAC_SHA256_GENERATE=OFF` and
+`TINY_CRYPTO_HMAC_SHA256_GENERATE_STREAM=ON` to keep only streaming generation.
+Verification has its own switch. Key derivation and HMAC_DRBG can use the HMAC
+core with the public HMAC operations disabled.
+
+| Option                                     | Default                 | micro                   | mini                    | desktop                 | Purpose                  |
+| ------------------------------------------ | ----------------------- | ----------------------- | ----------------------- | ----------------------- | ------------------------ |
+| `TINY_CRYPTO_HMAC_SHA1_GENERATE_ONESHOT`   | HMAC-SHA-1 generation   | HMAC-SHA-1 generation   | HMAC-SHA-1 generation   | HMAC-SHA-1 generation   | One-shot tag generation  |
+| `TINY_CRYPTO_HMAC_SHA1_GENERATE_STREAM`    | HMAC-SHA-1 generation   | HMAC-SHA-1 generation   | HMAC-SHA-1 generation   | HMAC-SHA-1 generation   | Streaming tag generation |
+| `TINY_CRYPTO_HMAC_SHA224_GENERATE_ONESHOT` | HMAC-SHA-224 generation | HMAC-SHA-224 generation | HMAC-SHA-224 generation | HMAC-SHA-224 generation | One-shot tag generation  |
+| `TINY_CRYPTO_HMAC_SHA224_GENERATE_STREAM`  | HMAC-SHA-224 generation | HMAC-SHA-224 generation | HMAC-SHA-224 generation | HMAC-SHA-224 generation | Streaming tag generation |
+| `TINY_CRYPTO_HMAC_SHA256_GENERATE_ONESHOT` | HMAC-SHA-256 generation | HMAC-SHA-256 generation | HMAC-SHA-256 generation | HMAC-SHA-256 generation | One-shot tag generation  |
+| `TINY_CRYPTO_HMAC_SHA256_GENERATE_STREAM`  | HMAC-SHA-256 generation | HMAC-SHA-256 generation | HMAC-SHA-256 generation | HMAC-SHA-256 generation | Streaming tag generation |
+| `TINY_CRYPTO_HMAC_SHA384_GENERATE_ONESHOT` | HMAC-SHA-384 generation | HMAC-SHA-384 generation | HMAC-SHA-384 generation | HMAC-SHA-384 generation | One-shot tag generation  |
+| `TINY_CRYPTO_HMAC_SHA384_GENERATE_STREAM`  | HMAC-SHA-384 generation | HMAC-SHA-384 generation | HMAC-SHA-384 generation | HMAC-SHA-384 generation | Streaming tag generation |
+| `TINY_CRYPTO_HMAC_SHA512_GENERATE_ONESHOT` | HMAC-SHA-512 generation | HMAC-SHA-512 generation | HMAC-SHA-512 generation | HMAC-SHA-512 generation | One-shot tag generation  |
+| `TINY_CRYPTO_HMAC_SHA512_GENERATE_STREAM`  | HMAC-SHA-512 generation | HMAC-SHA-512 generation | HMAC-SHA-512 generation | HMAC-SHA-512 generation | Streaming tag generation |
 
 KBKDF needs at least one HMAC digest and mode, `TINY_CRYPTO_AES_CMAC_KDF_PROVIDER`, or
 `TINY_CRYPTO_DES_CMAC_KDF_PROVIDER`. Each HMAC mode follows its digest setting by default.

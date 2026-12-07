@@ -156,12 +156,13 @@ final segment to `finish`, which consumes the session.
 
 ### Message authentication
 
-HMAC takes borrowed key and message bytes. For example, enable
-`hmac-sha256-generate` to authenticate whole messages or stream them with
-`Sha256::authenticator`. Enable `hmac-sha256-verify` for constant-time tag
-verification. The standalone SHA-256 digest and the other HMAC operations
-can be selected independently. Use the short-tag methods only when the
-protocol specifies a tag below `MIN_TAG_BYTES` for that digest.
+HMAC takes borrowed key and message bytes. The Cargo feature
+`hmac-sha256-generate` enables both `Sha256::authenticate` and
+`Sha256::authenticator`. To select one, use `hmac-sha256-generate-oneshot`
+or `hmac-sha256-generate-stream` in the application manifest. Select
+`hmac-sha256-verify` for constant-time tag verification. The standalone
+SHA-256 digest has its own selector. Use the short-tag methods only when
+the protocol specifies a tag below `MIN_TAG_BYTES` for that digest.
 
 KMAC256 authenticates the tag length along with the message and customization
 string. Pick the tag length by sizing the output slice, and pass the same

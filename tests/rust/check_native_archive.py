@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tomllib
 from tempfile import TemporaryDirectory
 
 
@@ -64,6 +65,43 @@ def public_symbols(symbols):
 def assert_symbols(features, actual, expected):
     if actual != expected:
         raise SystemExit(f"{features}: extra {actual - expected}, missing {expected - actual}")
+
+
+def check_hmac_generation_archives():
+    hashes = ("sha1", "sha224", "sha256", "sha384", "sha512")
+    registry = Path(__file__).resolve().parents[2] / "bindings/rust/sys/capabilities.toml"
+    capabilities = tomllib.loads(registry.read_text())["capabilities"]
+    suffixes = {
+        "oneshot": ("digest", "digest_short_tag"),
+        "stream": ("init", "update", "final", "ctx_clear"),
+    }
+    for digest in hashes:
+        alias = f"hmac-{digest}-generate"
+        expected = {f"{alias}-{mode}" for mode in suffixes}
+        assert set(capabilities[alias].get("includes", [])) == expected, alias
+
+    with TemporaryDirectory(prefix="tc-hmac-archive-") as directory:
+        profile = Path(directory) / "profile.toml"
+        modes = tuple(suffixes)
+        for offset in range(len(modes)):
+            operations = {
+                digest: modes[(index + offset) % len(modes)]
+                for index, digest in enumerate(hashes)
+            }
+            selected = [f"hmac-{digest}-generate-{mode}" for digest, mode in operations.items()]
+            profile.write_text(f"schema = 1\nselect = {json.dumps(selected)}\n")
+            symbols = tested_archive_symbols("", "known_answers", "hmac_", profile=profile)
+            expected = {
+                f"TC_HMAC_{digest.upper()}_{name}"
+                for digest, mode in operations.items() for name in suffixes[mode]
+            }
+            assert_symbols(selected, public_symbols(symbols),
+                           expected | {"TC_ct_equal", "TC_secure_zero"})
+
+        selected = ["hmac-sha256-generate-stream"]
+        profile.write_text(f"schema = 1\nselect = {json.dumps(selected)}\n")
+        symbols = archive_symbols("", profile)
+        assert not {"tc_hmac_core_digest", "tc_hmac_core_verify"} & symbols, selected
 
 
 def check_rsa_keygen_archives():
@@ -356,6 +394,7 @@ def main():
         )
         if extra := symbols & excluded:
             raise SystemExit(f"{features}: archive contains unselected HMAC operations {extra}")
+    check_hmac_generation_archives()
     iso9797_generate = {
         f"TC_DES_ISO9797_{suffix}"
         for suffix in ("init", "update", "final", "ctx_clear", "MAC", "MAC_short_tag")

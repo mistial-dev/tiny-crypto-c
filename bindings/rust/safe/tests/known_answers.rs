@@ -2118,27 +2118,33 @@ fn disabled_siv_widths() {
 }
 
 macro_rules! hmac_vector {
-    ($test:ident, $hash:ident, $generate:literal, $verify:literal,
+    ($test:ident, $hash:ident, $oneshot:literal, $stream:literal, $verify:literal,
      $key:literal, $message:literal, $tag:literal $(,)?) => {
-        #[cfg(any(tc_capability = $generate, tc_capability = $verify))]
+        #[cfg(any(tc_capability = $oneshot, tc_capability = $stream, tc_capability = $verify))]
         #[test]
         fn $test() {
-            use tiny_crypto_rust::{mac::hmac::$hash, Error};
+            use tiny_crypto_rust::mac::hmac::$hash;
+
+            #[cfg(any(tc_capability = $oneshot, tc_capability = $verify))]
+            use tiny_crypto_rust::Error;
 
             let key = hex::<{ $key.len() / 2 }>($key);
             let message = hex::<{ $message.len() / 2 }>($message);
             let tag = hex::<{ $tag.len() / 2 }>($tag);
 
-            #[cfg(tc_capability = $generate)]
+            #[cfg(tc_capability = $stream)]
             {
-                assert_eq!($hash::authenticate(&key, &message).unwrap(), tag);
                 let mut stream = $hash::authenticator(&key).unwrap();
                 let split = message.len() / 3;
                 for part in [&message[..split], &[], &message[split..]] {
                     stream.update(part).unwrap();
                 }
                 assert_eq!(stream.finalize().unwrap(), tag);
+            }
 
+            #[cfg(tc_capability = $oneshot)]
+            {
+                assert_eq!($hash::authenticate(&key, &message).unwrap(), tag);
                 let mut out = [0xa5; $hash::MIN_TAG_BYTES + 1];
                 $hash::authenticate_into(&key, &message, &mut out[..$hash::MIN_TAG_BYTES]).unwrap();
                 assert_eq!(&out[..$hash::MIN_TAG_BYTES], &tag[..$hash::MIN_TAG_BYTES]);
@@ -2189,7 +2195,8 @@ macro_rules! hmac_vector {
 hmac_vector!(
     hmac_sha1,
     Sha1,
-    "hmac-sha1-generate",
+    "hmac-sha1-generate-oneshot",
+    "hmac-sha1-generate-stream",
     "hmac-sha1-verify",
     "e3220700ce24a010cf623f60891e4f298ff26b11",
     "c97afb5063a9dd0d",
@@ -2200,7 +2207,8 @@ hmac_vector!(
 hmac_vector!(
     hmac_sha1_long_key,
     Sha1,
-    "hmac-sha1-generate",
+    "hmac-sha1-generate-oneshot",
+    "hmac-sha1-generate-stream",
     "hmac-sha1-verify",
     "ab92e2cd40e00b40c4442dd7671c067c7792af28e60f2585e87f163bf3bdfca7f553cec71b0065025500c48e2070984ad9e24e733107ebfde27164a4828981ac20",
     "",
@@ -2211,7 +2219,8 @@ hmac_vector!(
 hmac_vector!(
     hmac_sha224,
     Sha224,
-    "hmac-sha224-generate",
+    "hmac-sha224-generate-oneshot",
+    "hmac-sha224-generate-stream",
     "hmac-sha224-verify",
     "31d9cae2c3df064018209b121f9e883976ea757942ecda9d92fdadfd",
     "b844289529206f5a",
@@ -2222,7 +2231,8 @@ hmac_vector!(
 hmac_vector!(
     hmac_sha224_long_key,
     Sha224,
-    "hmac-sha224-generate",
+    "hmac-sha224-generate-oneshot",
+    "hmac-sha224-generate-stream",
     "hmac-sha224-verify",
     "cfa639656cd49f8d70f0b1a5a056ab4fc0aeeebc91338d067f36c47b6012dc8d856b8abcc4e1abffc910aeaee21b4d366e907488ffd0ca55b36a621aee0b2e9f0c",
     "",
@@ -2233,7 +2243,8 @@ hmac_vector!(
 hmac_vector!(
     hmac_sha256,
     Sha256,
-    "hmac-sha256-generate",
+    "hmac-sha256-generate-oneshot",
+    "hmac-sha256-generate-stream",
     "hmac-sha256-verify",
     "233e4fdee70bcc20235b6977ddfc05b0df66f5635d827c66e5a63cdb16a24938",
     "fdb2ee4b6d1a0ac2",
@@ -2244,7 +2255,8 @@ hmac_vector!(
 hmac_vector!(
     hmac_sha256_long_key,
     Sha256,
-    "hmac-sha256-generate",
+    "hmac-sha256-generate-oneshot",
+    "hmac-sha256-generate-stream",
     "hmac-sha256-verify",
     "8a0c46eb8a2959e39865330079763341e7439dab149694ee57e0d61ec73d947e1d5301cd974e18a5e0d1cf0d2c37e8aadd9fd589d57ef32e47024a99bc3f70c077",
     "",
@@ -2255,7 +2267,8 @@ hmac_vector!(
 hmac_vector!(
     hmac_sha384,
     Sha384,
-    "hmac-sha384-generate",
+    "hmac-sha384-generate-oneshot",
+    "hmac-sha384-generate-stream",
     "hmac-sha384-verify",
     "44b79852cabcf3fe93d2fff55d2afe6a46c35b7ad1954ce0888de7b459b982722faf8b490e6b00e7bcabbd36f18443f5",
     "9398cd251deafe8b",
@@ -2266,7 +2279,8 @@ hmac_vector!(
 hmac_vector!(
     hmac_sha512,
     Sha512,
-    "hmac-sha512-generate",
+    "hmac-sha512-generate-oneshot",
+    "hmac-sha512-generate-stream",
     "hmac-sha512-verify",
     "dd4e05933d09711ee88cb4c1ceb3600b2b33808bc08d499387b331d9c7af49bc65b55172cf8083385a940e4b864b7b4b73ddf3bd513a6cbcac73878a879b4d06",
     "66948029351432c3",
@@ -2277,7 +2291,8 @@ hmac_vector!(
 hmac_vector!(
     hmac_sha384_long_key,
     Sha384,
-    "hmac-sha384-generate",
+    "hmac-sha384-generate-oneshot",
+    "hmac-sha384-generate-stream",
     "hmac-sha384-verify",
     "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f",
     "6c6f6e67206b6579206163726f737320746865205348412d35313220626c6f636b20626f756e64617279",
@@ -2288,7 +2303,8 @@ hmac_vector!(
 hmac_vector!(
     hmac_sha512_long_key,
     Sha512,
-    "hmac-sha512-generate",
+    "hmac-sha512-generate-oneshot",
+    "hmac-sha512-generate-stream",
     "hmac-sha512-verify",
     "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f",
     "6c6f6e67206b6579206163726f737320746865205348412d35313220626c6f636b20626f756e64617279",

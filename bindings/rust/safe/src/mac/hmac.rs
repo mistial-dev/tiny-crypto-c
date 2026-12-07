@@ -5,7 +5,10 @@
 //! A protocol that truncates tags needs limits on failed verification attempts.
 
 #![cfg_attr(
-    tc_capability = "hmac-sha256-generate",
+    all(
+        tc_capability = "hmac-sha256-generate-oneshot",
+        tc_capability = "hmac-sha256-generate-stream"
+    ),
     doc = r#"
 Authenticate a message in pieces when `hmac-sha256-generate` is enabled.
 
@@ -26,10 +29,10 @@ assert_eq!(authenticator.finalize()?, Sha256::authenticate(key, b"headerpayload"
 #![cfg_attr(
     all(
         tc_capability = "hmac-sha384-verify",
-        not(tc_capability = "hmac-sha384-generate")
+        not(tc_capability = "hmac-sha384-generate-oneshot")
     ),
     doc = r#"
-A verification-only digest exposes no tag generation method.
+This profile can verify tags.
 
 ```compile_fail,E0599
 use tiny_crypto_rust::mac::hmac::Sha384;
@@ -40,11 +43,11 @@ Sha384::authenticate(b"key", b"message").unwrap();
 )]
 #![cfg_attr(
     all(
-        tc_capability = "hmac-sha256-generate",
+        tc_capability = "hmac-sha256-generate-oneshot",
         not(tc_capability = "hmac-sha256-verify")
     ),
     doc = r#"
-A generation-only digest exposes no verification method.
+This profile can generate tags.
 
 ```compile_fail,E0599
 use tiny_crypto_rust::mac::hmac::Sha256;
@@ -53,8 +56,34 @@ Sha256::verify(b"key", b"message", &[0; 32]).unwrap();
 ```
 "#
 )]
+#![cfg_attr(
+    all(
+        tc_capability = "hmac-sha256-generate-oneshot",
+        not(tc_capability = "hmac-sha256-generate-stream")
+    ),
+    doc = r#"
+```compile_fail,E0599
+use tiny_crypto_rust::mac::hmac::Sha256;
 
-#[cfg(tc_hmac_generate)]
+Sha256::authenticator(b"key").unwrap();
+```
+"#
+)]
+#![cfg_attr(
+    all(
+        tc_capability = "hmac-sha256-generate-stream",
+        not(tc_capability = "hmac-sha256-generate-oneshot")
+    ),
+    doc = r#"
+```compile_fail,E0599
+use tiny_crypto_rust::mac::hmac::Sha256;
+
+Sha256::authenticate(b"key", b"message").unwrap();
+```
+"#
+)]
+
+#[cfg(tc_hmac_generate_oneshot)]
 use crate::buffer;
 use crate::{span, status, Error};
 use tiny_crypto_c_sys as sys;
@@ -77,6 +106,7 @@ const fn default_minimum(digest_bytes: usize) -> usize {
     }
 }
 
+#[cfg(tc_hmac_check_length)]
 fn validate_length(length: usize, ceiling: usize, short: bool) -> Result<(), Error> {
     let minimum = default_minimum(ceiling);
     let allowed = if short {
@@ -92,14 +122,14 @@ fn validate_length(length: usize, ceiling: usize, short: bool) -> Result<(), Err
 }
 
 macro_rules! algorithm {
-    ($name:ident, $stream:ident, $bytes:literal, $generate:literal, $verify:literal,
+    ($name:ident, $stream:ident, $bytes:literal, $oneshot:literal, $streaming:literal, $verify:literal,
      $ctx:ident, $init:ident, $update:ident, $final:ident, $clear:ident,
      $digest:ident, $digest_short:ident, $compare:ident, $compare_short:ident) => {
-        #[cfg(any(tc_capability = $generate, tc_capability = $verify))]
+        #[cfg(any(tc_capability = $oneshot, tc_capability = $streaming, tc_capability = $verify))]
         #[doc = concat!("HMAC using ", stringify!($name), ".")]
         pub struct $name(());
 
-        #[cfg(any(tc_capability = $generate, tc_capability = $verify))]
+        #[cfg(any(tc_capability = $oneshot, tc_capability = $streaming, tc_capability = $verify))]
         impl $name {
             /// Length of a full tag, in bytes.
             pub const TAG_BYTES: usize = $bytes;
@@ -107,7 +137,7 @@ macro_rules! algorithm {
             /// Minimum length accepted by the regular truncated-tag operations.
             pub const MIN_TAG_BYTES: usize = default_minimum($bytes);
 
-            #[cfg(tc_capability = $generate)]
+            #[cfg(tc_capability = $oneshot)]
             /// Authenticate the complete message and return a full-length tag.
             pub fn authenticate(key: &[u8], message: &[u8]) -> Result<[u8; $bytes], Error> {
                 let mut tag = [0; $bytes];
@@ -115,7 +145,7 @@ macro_rules! algorithm {
                 Ok(tag)
             }
 
-            #[cfg(tc_capability = $generate)]
+            #[cfg(tc_capability = $oneshot)]
             /// Write a tag of the requested length into the output slice.
             pub fn authenticate_into(key: &[u8], message: &[u8], tag: &mut [u8]) -> Result<(), Error> {
                 validate_length(tag.len(), $bytes, false)?;
@@ -123,7 +153,7 @@ macro_rules! algorithm {
                 status(unsafe { sys::$digest(span(key), span(message), buffer(tag)) })
             }
 
-            #[cfg(tc_capability = $generate)]
+            #[cfg(tc_capability = $oneshot)]
             /// Write a tag shorter than the regular minimum, for a protocol with short tags.
             pub fn authenticate_short_tag(key: &[u8], message: &[u8], tag: &mut [u8]) -> Result<(), Error> {
                 validate_length(tag.len(), $bytes, true)?;
@@ -131,7 +161,7 @@ macro_rules! algorithm {
                 status(unsafe { sys::$digest_short(span(key), span(message), buffer(tag)) })
             }
 
-            #[cfg(tc_capability = $generate)]
+            #[cfg(tc_capability = $streaming)]
             /// Start an incremental full-tag authentication.
             pub fn authenticator(key: &[u8]) -> Result<$stream, Error> {
                 let mut state = core::mem::MaybeUninit::zeroed();
@@ -157,11 +187,11 @@ macro_rules! algorithm {
             }
         }
 
-        #[cfg(tc_capability = $generate)]
+        #[cfg(tc_capability = $streaming)]
         #[doc = concat!("Incremental HMAC-", stringify!($name), " state. Dropping it clears the keyed state.")]
         pub struct $stream(sys::$ctx);
 
-        #[cfg(tc_capability = $generate)]
+        #[cfg(tc_capability = $streaming)]
         impl $stream {
             /// Storage occupied by the streaming state.
             pub const BYTES: usize = core::mem::size_of::<Self>();
@@ -181,7 +211,7 @@ macro_rules! algorithm {
             }
         }
 
-        #[cfg(tc_capability = $generate)]
+        #[cfg(tc_capability = $streaming)]
         impl Drop for $stream {
             fn drop(&mut self) {
                 // The stream owns the writable native state.
@@ -195,7 +225,8 @@ algorithm!(
     Sha1,
     Sha1Authenticator,
     20,
-    "hmac-sha1-generate",
+    "hmac-sha1-generate-oneshot",
+    "hmac-sha1-generate-stream",
     "hmac-sha1-verify",
     TC_HMAC_SHA1_ctx,
     TC_HMAC_SHA1_init,
@@ -212,7 +243,8 @@ algorithm!(
     Sha224,
     Sha224Authenticator,
     28,
-    "hmac-sha224-generate",
+    "hmac-sha224-generate-oneshot",
+    "hmac-sha224-generate-stream",
     "hmac-sha224-verify",
     TC_HMAC_SHA224_ctx,
     TC_HMAC_SHA224_init,
@@ -229,7 +261,8 @@ algorithm!(
     Sha256,
     Sha256Authenticator,
     32,
-    "hmac-sha256-generate",
+    "hmac-sha256-generate-oneshot",
+    "hmac-sha256-generate-stream",
     "hmac-sha256-verify",
     TC_HMAC_SHA256_ctx,
     TC_HMAC_SHA256_init,
@@ -246,7 +279,8 @@ algorithm!(
     Sha384,
     Sha384Authenticator,
     48,
-    "hmac-sha384-generate",
+    "hmac-sha384-generate-oneshot",
+    "hmac-sha384-generate-stream",
     "hmac-sha384-verify",
     TC_HMAC_SHA384_ctx,
     TC_HMAC_SHA384_init,
@@ -263,7 +297,8 @@ algorithm!(
     Sha512,
     Sha512Authenticator,
     64,
-    "hmac-sha512-generate",
+    "hmac-sha512-generate-oneshot",
+    "hmac-sha512-generate-stream",
     "hmac-sha512-verify",
     TC_HMAC_SHA512_ctx,
     TC_HMAC_SHA512_init,

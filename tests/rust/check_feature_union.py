@@ -112,7 +112,8 @@ def main():
             "aes256-block-encrypt", "sha224", "aes128-eax-seal", "aes256-eax-prime-seal",
             "aes128-gcm-seal-oneshot", "aes128-gcm-seal-stream", "aes192-gcm-seal-oneshot",
             "aes128-cmac-generate-oneshot", "aes128-cmac-generate-stream", "aes192-cmac-generate-oneshot",
-            "aes192-siv-seal", "hmac-sha384-generate", "hkdf-sha512-derive",
+            "aes192-siv-seal", "hmac-sha384-generate-oneshot", "hmac-sha384-generate-stream",
+            "hkdf-sha512-derive",
             "des-block-encrypt", "des-ctr", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt",
             "iso9797-alg3-tdea2-method1-generate", "iso9797-alg3-tdea2-method2-generate",
             "drbg-ctr-aes128-no-df", "drbg-ctr-aes256-df",
@@ -122,8 +123,10 @@ def main():
         shorthand = effective - {"aes128-block-decrypt", "aes128-block-encrypt",
                                  "aes128-gcm-seal-oneshot", "aes128-gcm-seal-stream",
                                  "aes192-gcm-seal-oneshot", "aes128-cmac-generate-oneshot",
-                                 "aes128-cmac-generate-stream", "aes192-cmac-generate-oneshot"} | {
+                                 "aes128-cmac-generate-stream", "aes192-cmac-generate-oneshot",
+                                 "hmac-sha384-generate-oneshot", "hmac-sha384-generate-stream"} | {
             "aes128", "aes128-gcm-seal", "aes192-gcm-seal", "aes128-cmac-generate", "aes192-cmac-generate",
+            "hmac-sha384-generate",
         }
         config.write_text(selection + f"allow = {json.dumps(sorted(shorthand))}\n")
         environment = dict(os.environ, TINY_CRYPTO_CONFIG=str(config))
@@ -156,10 +159,13 @@ def main():
             "ALG3_TDEA2_GENERATE": 6,
         }, report
         assert "TC_AES_ENABLE_DYNAMIC" not in report["native_switches"], report
-        assert "TC_HMAC_SHA384_GENERATE" in report["native_switches"], report
+        assert {"TC_HMAC_SHA384_GENERATE_ONESHOT", "TC_HMAC_SHA384_GENERATE_STREAM"} <= set(
+            report["native_switches"]
+        ), report
         assert {"TC_SHA384_PUBLIC", "TC_HMAC_SHA384_VERIFY"}.isdisjoint(report["native_switches"]), report
         assert "TC_HKDF_SHA512_DERIVE" in report["native_switches"], report
-        for omitted in ("TC_SHA512_PUBLIC", "TC_HMAC_SHA512_GENERATE", "TC_HMAC_SHA512_VERIFY",
+        for omitted in ("TC_SHA512_PUBLIC", "TC_HMAC_SHA512_GENERATE_ONESHOT", "TC_HMAC_SHA512_GENERATE_STREAM",
+                        "TC_HMAC_SHA512_VERIFY",
                         "TC_HKDF_SHA512_EXTRACT", "TC_HKDF_SHA512_EXPAND", "TC_HKDF_SHA384_DERIVE"):
             assert omitted not in report["native_switches"], report
 
@@ -172,7 +178,7 @@ def main():
         denied = subprocess.run(command, env=environment, capture_output=True, text=True)
         assert denied.returncode and 'outside manifest allowlist: ["aes128-block-decrypt"]' in denied.stderr, denied
 
-        for leaf in ("aes128-gcm-seal-stream", "aes128-cmac-generate-stream"):
+        for leaf in ("aes128-gcm-seal-stream", "aes128-cmac-generate-stream", "hmac-sha384-generate-stream"):
             allowed = effective - {leaf}
             config.write_text(selection + f"allow = {json.dumps(sorted(allowed))}\n")
             denied = subprocess.run(command, env=environment, capture_output=True, text=True)

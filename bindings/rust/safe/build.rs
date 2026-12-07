@@ -667,15 +667,23 @@ fn main() {
             println!("cargo:rustc-cfg={condition}");
         }
     }
-    for condition in ["tc_hmac", "tc_hmac_generate"] {
+    for condition in [
+        "tc_hmac",
+        "tc_hmac_generate_oneshot",
+        "tc_hmac_check_length",
+    ] {
         println!("cargo:rustc-check-cfg=cfg({condition})");
     }
-    let mut hmac = selected.split(',').filter(|name| name.starts_with("hmac-"));
+    let hmac = selected.split(',').filter(|name| name.starts_with("hmac-"));
     if hmac.clone().next().is_some() {
         println!("cargo:rustc-cfg=tc_hmac");
     }
-    if hmac.any(|name| name.ends_with("-generate")) {
-        println!("cargo:rustc-cfg=tc_hmac_generate");
+    let oneshot = hmac.clone().any(|name| name.ends_with("-generate-oneshot"));
+    if oneshot {
+        println!("cargo:rustc-cfg=tc_hmac_generate_oneshot");
+    }
+    if oneshot || hmac.clone().any(|name| name.ends_with("-verify")) {
+        println!("cargo:rustc-cfg=tc_hmac_check_length");
     }
     for condition in [
         "tc_hkdf",
