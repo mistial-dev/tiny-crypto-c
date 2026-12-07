@@ -1030,8 +1030,28 @@ def main():
             )
             if rejected.returncode == 0 or "a TWIC selection route" not in rejected.stderr:
                 raise SystemExit(f"NEXGEN authentication without TWIC selection: {rejected.stderr}")
-            for padding, evidence in (("pkcs1v15", []), ("pkcs1v15", live), ("pss", [*live, *biometrics])):
+            unavailable_gzip = [
+                *base, *live, "twic-nexgen-key-proof-rsa2048-pkcs1v15",
+                "twic-nexgen-authenticate", "twic-nexgen-authenticate-live",
+                "twic-nexgen-authenticate-live-gzip",
+            ]
+            profile.write_text("schema = 1\nselect = " + json.dumps(unavailable_gzip) + "\n")
+            rejected = subprocess.run(
+                ["cargo", "check", "--locked", "-p", "tiny-crypto-rust"],
+                cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)},
+                capture_output=True, text=True,
+            )
+            if rejected.returncode == 0 or "requires live NEXGEN authentication and TWIC certificate decoding" not in rejected.stderr:
+                raise SystemExit(f"NEXGEN GZIP authentication without its decoder: {rejected.stderr}")
+            for padding, evidence, gzip in (
+                ("pkcs1v15", [], False),
+                ("pkcs1v15", live, False),
+                ("pss", [*live, *biometrics], False),
+                ("pkcs1v15", live, True),
+            ):
                 selected = [*base, f"twic-nexgen-key-proof-rsa2048-{padding}", *evidence]
+                if gzip:
+                    selected.append("twic-object-certificate-decode")
                 if padding == "pss":
                     selected.append("rsa2048-pss-verify-sha256-mgf1-sha256")
                 profile.write_text("schema = 1\nselect = " + json.dumps(selected) + "\n")
@@ -1039,6 +1059,8 @@ def main():
                 selected.append("twic-nexgen-authenticate")
                 if evidence:
                     selected.append("twic-nexgen-authenticate-live")
+                if gzip:
+                    selected.append("twic-nexgen-authenticate-live-gzip")
                 profile.write_text("schema = 1\nselect = " + json.dumps(selected) + "\n")
                 composed = archive_symbols("", profile)
                 assert_symbols("NEXGEN authentication", public_symbols(composed), public_symbols(parsed))

@@ -566,6 +566,13 @@ fn main() {
             "twic-nexgen-authenticate-live requires NEXGEN authentication, TWIC GET DATA and certificate read, and SHA-256 Security Object digests"
         );
     }
+    if selected.contains("twic-nexgen-authenticate-live-gzip") {
+        assert!(
+            selected.contains("twic-nexgen-authenticate-live")
+                && selected.contains("twic-object-certificate-decode"),
+            "twic-nexgen-authenticate-live-gzip requires live NEXGEN authentication and TWIC certificate decoding"
+        );
+    }
     let ocsp_request_hashes: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-ocsp-request-from-certificate-"))

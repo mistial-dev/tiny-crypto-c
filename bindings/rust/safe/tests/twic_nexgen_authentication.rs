@@ -386,6 +386,10 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
             piv::nexgen_authentication::{BiometricBuffers, BiometricReads},
         };
 
+        #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+        use tiny_crypto_rust::{gzip, piv::nexgen_authentication::CertificateGzip};
+        use LiveCase::*;
+
         let captured = std::fs::read_to_string(root.join("apdu-contactless.txt")).unwrap();
         let captures: Vec<_> = captured
             .lines()
@@ -422,24 +426,45 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
         ))]
         let face_capture = read_object("dfc108");
 
-        for corrupt_digest in [false, true] {
+        for case in [
+            Plain,
+            CorruptDigest,
+            GzipDisabled,
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            PlainWithGzip,
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            Gzip,
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            GzipShort,
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            GzipBudget,
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            GzipBadCrc,
+        ] {
+            let corrupt_digest = case == CorruptDigest;
+            let mut expected_failure = case.certificate_error();
             let mut read_security = security_capture.clone();
             let last_frame = read_security.last_mut().unwrap();
-            let mut expected_failure = None;
             if corrupt_digest && !cfg!(tc_nexgen_live_biometric) {
                 last_frame.1[0] ^= 1;
                 expected_failure = Some(AuthenticationError::Security(Error::Invalid));
             }
             let mut frames = vec![captures[0].clone()];
-            frames.extend(card_capture.clone());
-            frames.extend(chuid_capture.clone());
-            frames.extend(read_security);
+            if case.is_gzip() {
+                frames.extend(gzip_certificate_frames(&card_der, case.damaged_crc()));
+            } else {
+                frames.extend(card_capture.clone());
+            }
+            if expected_failure.is_none() || corrupt_digest {
+                frames.extend(chuid_capture.clone());
+                frames.extend(read_security);
+            }
 
             #[cfg(all(
                 tc_nexgen_live_biometric,
                 tc_capability = "piv-biometric-authenticate-fingerprint"
             ))]
-            {
+            if expected_failure.is_none() {
                 let mut fingerprint = fingerprint_capture.clone();
                 if corrupt_digest {
                     // Alter stored bytes while preserving 53/BC framing.
@@ -466,7 +491,7 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                 }
                 frames.extend(face);
             }
-            if !corrupt_digest {
+            if expected_failure.is_none() {
                 frames.extend([
                     (first.clone(), hex("9000")),
                     (last.clone(), head.clone()),
@@ -492,6 +517,17 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                 .unwrap();
 
             let mut cert = vec![0; LIMITS.max_input];
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            let mut decoded = vec![0xa5; card_der.len()];
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            let decoded_ptr = decoded.as_ptr();
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            let decoded_capacity = decoded.len() - usize::from(case == GzipShort);
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            let mut gzip_workspace = gzip::Workspace::new();
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            let mut gzip_work =
+                gzip::WorkBudget::new(if case == GzipBudget { 0 } else { MAX_WORK });
             let mut chuid = vec![0; LIMITS.max_input];
             let mut security = vec![0; LIMITS.max_input];
             #[cfg(tc_nexgen_live_biometric)]
@@ -525,6 +561,14 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
             let result = link.authenticate_twic_nexgen(
                 LiveReads {
                     certificate: &mut cert,
+                    #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+                    certificate_gzip: ((case.is_gzip() && case != GzipDisabled)
+                        || case == PlainWithGzip)
+                        .then_some(CertificateGzip {
+                            der: &mut decoded[..decoded_capacity],
+                            workspace: &mut gzip_workspace,
+                            work: &mut gzip_work,
+                        }),
                     signed_chuid: &mut chuid,
                     security: &mut security,
                     joined_lds: &mut [],
@@ -588,6 +632,14 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
             } else {
                 let accepted = result.unwrap();
                 assert_eq!(accepted.credential().card().certificate().der(), card_der);
+                #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+                if case == Gzip {
+                    assert_eq!(
+                        accepted.credential().card().certificate().der().as_ptr(),
+                        decoded_ptr
+                    );
+                }
+
                 assert_eq!(
                     accepted.credential().chuid().signer().der(),
                     expected_signer
@@ -606,14 +658,111 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
             }
             assert_eq!(
                 entropy.0.len(),
-                if corrupt_digest {
+                if expected_failure.is_some() {
                     entropy_data.len()
                 } else {
                     0
                 }
             );
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            {
+                if matches!(case, GzipShort | GzipBudget | GzipBadCrc) {
+                    assert!(decoded[..decoded_capacity].iter().all(|&byte| byte == 0));
+                }
+                if case == PlainWithGzip {
+                    assert!(decoded.iter().all(|&byte| byte == 0xa5));
+                    assert_eq!(gzip_work.remaining(), MAX_WORK);
+                }
+            }
             drop(link);
             assert_eq!(transport.0.len(), 0);
         }
     }
+}
+
+#[cfg(tc_capability = "twic-nexgen-authenticate-live")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LiveCase {
+    Plain,
+    CorruptDigest,
+    GzipDisabled,
+    #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+    PlainWithGzip,
+    #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+    Gzip,
+    #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+    GzipShort,
+    #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+    GzipBudget,
+    #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+    GzipBadCrc,
+}
+
+#[cfg(tc_capability = "twic-nexgen-authenticate-live")]
+impl LiveCase {
+    fn is_gzip(self) -> bool {
+        match self {
+            Self::Plain | Self::CorruptDigest => false,
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            Self::PlainWithGzip => false,
+            _ => true,
+        }
+    }
+
+    fn damaged_crc(self) -> bool {
+        #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+        {
+            self == Self::GzipBadCrc
+        }
+        #[cfg(not(tc_capability = "twic-nexgen-authenticate-live-gzip"))]
+        {
+            false
+        }
+    }
+
+    fn certificate_error(self) -> Option<AuthenticationError> {
+        match self {
+            Self::GzipDisabled => Some(AuthenticationError::Certificate(Error::Unsupported)),
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            Self::GzipShort | Self::GzipBudget => {
+                Some(AuthenticationError::Certificate(Error::Limit))
+            }
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+            Self::GzipBadCrc => Some(AuthenticationError::Certificate(Error::Invalid)),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(tc_capability = "twic-nexgen-authenticate-live")]
+fn gzip_certificate_frames(der: &[u8], damaged_crc: bool) -> Vec<(Vec<u8>, Vec<u8>)> {
+    // Single final stored DEFLATE block, with CRC32 from the NEXGEN card.der fixture.
+    let length = u16::try_from(der.len()).unwrap();
+    let mut gzip = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff, 1];
+    gzip.extend_from_slice(&length.to_le_bytes());
+    gzip.extend_from_slice(&(!length).to_le_bytes());
+    gzip.extend_from_slice(der);
+    gzip.extend_from_slice(&[0xef ^ u8::from(damaged_crc), 0xf1, 0x6d, 0x4c]);
+    gzip.extend_from_slice(&u32::from(length).to_le_bytes());
+
+    let gzip_len = u16::try_from(gzip.len()).unwrap();
+    let mut response = vec![0x53, 0x82];
+    response.extend_from_slice(&(gzip_len + 9).to_be_bytes());
+    response.extend_from_slice(&[0x70, 0x82]);
+    response.extend_from_slice(&gzip_len.to_be_bytes());
+    response.extend_from_slice(&gzip);
+    response.extend_from_slice(&[0x71, 1, 1, 0xfe, 0]);
+    let mut exchanges = vec![(hex("00cb3fff055c035fc10100"), hex("6100"))];
+    let chunks = response.chunks(256);
+    let count = chunks.len();
+    for (index, chunk) in chunks.enumerate() {
+        let mut answer = chunk.to_vec();
+        answer.extend_from_slice(if index + 1 == count {
+            &[0x90, 0]
+        } else {
+            &[0x61, 0]
+        });
+        exchanges.push((hex("00c0000000"), answer));
+    }
+    exchanges
 }

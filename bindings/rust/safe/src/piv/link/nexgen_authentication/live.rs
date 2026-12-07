@@ -29,6 +29,12 @@ use crate::{
     tlv::{Iso7816, Limits},
 };
 
+#[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+use crate::{
+    gzip,
+    piv::objects::certificate::{decode, DecodeProfile, Der},
+};
+
 // TWIC Part 2 v5 §§4.6–4.7, on the TWIC application.
 const CARD: [u8; 3] = [0x5f, 0xc1, 0x01];
 const CHUID: [u8; 3] = [0x5f, 0xc1, 0x02];
@@ -39,12 +45,43 @@ const CHUID_ID: u16 = 0x3000;
 /// separate so the original card bytes survive parsing and digest checks.
 pub struct LiveReads<'input> {
     pub certificate: &'input mut [u8],
+    /// Explicit compatibility for a TWIC-application certificate whose
+    /// CertInfo marks it as GZIP.
+    #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+    pub certificate_gzip: Option<CertificateGzip<'input>>,
     pub signed_chuid: &'input mut [u8],
     pub security: &'input mut [u8],
     /// Needed only when CMS encodes the LDS data in multiple BER chunks.
     pub joined_lds: &'input mut [u8],
     #[cfg(tc_nexgen_live_biometric)]
     pub biometrics: Option<BiometricReads<'input>>,
+}
+
+/// Caller-owned GZIP storage for TWIC-application 9E compatibility.
+#[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+pub struct CertificateGzip<'input> {
+    /// Receives the exact DER retained by the credential receipt.
+    pub der: &'input mut [u8],
+    pub workspace: &'input mut gzip::Workspace,
+    pub work: &'input mut gzip::WorkBudget,
+}
+
+#[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+impl<'input> CertificateGzip<'input> {
+    fn decode(self, input: &'input [u8], limit: NonZeroUsize) -> Result<&'input [u8], Error> {
+        let capacity = self.der.len().min(limit.get());
+        let decoded = decode(
+            input,
+            DecodeProfile::Twic,
+            limit,
+            self.workspace,
+            self.work,
+            &mut self.der[..capacity],
+        )?;
+        Ok(match decoded.certificate {
+            Der::Borrowed(der) | Der::Decompressed(der) => der,
+        })
+    }
 }
 
 /// Optional requirements for signed NEXGEN biometric objects. Each supplied
@@ -159,14 +196,14 @@ impl<T: Transport> Link<'_, T> {
         let limits = policy.card.cms_path_inputs().1.parsing;
         let max_encoded = NonZeroUsize::new(limits.max_input)
             .ok_or(AuthenticationError::Certificate(Error::Argument))?;
-        let certificate = read(card.encoded, ReadProfile::Twic, max_encoded)
-            .map_err(AuthenticationError::Certificate)?;
-        let der = match certificate.certificate {
-            EncodedCertificate::Plain(der) => der,
-            EncodedCertificate::Gzip(_) => {
-                return Err(AuthenticationError::Certificate(Error::Unsupported));
-            }
+        #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+        let der = match reads.certificate_gzip {
+            Some(gzip) => gzip.decode(card.encoded, max_encoded),
+            None => plain_certificate(card.encoded, max_encoded),
         };
+        #[cfg(not(tc_capability = "twic-nexgen-authenticate-live-gzip"))]
+        let der = plain_certificate(card.encoded, max_encoded);
+        let der = der.map_err(AuthenticationError::Certificate)?;
         let chuid = self.read_credential_object(
             TWIC_APPLICATION,
             &CHUID,
@@ -345,6 +382,13 @@ impl<T: Transport> Link<'_, T> {
             .ok_or_else(|| error(Error::Limit))?;
         plaintext.copy_from_slice(payload.value());
         key.decrypt_in_place(plaintext).map_err(error)
+    }
+}
+
+fn plain_certificate(input: &[u8], limit: NonZeroUsize) -> Result<&[u8], Error> {
+    match read(input, ReadProfile::Twic, limit)?.certificate {
+        EncodedCertificate::Plain(der) => Ok(der),
+        EncodedCertificate::Gzip(_) => Err(Error::Unsupported),
     }
 }
 

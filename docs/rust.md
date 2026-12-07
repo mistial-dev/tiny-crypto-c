@@ -898,6 +898,14 @@ decryption and CBEFF signature verification. The receipt covers the specified
 evidence subset and the live 9E proof. The plaintext buffers hold the
 decrypted biometric data and remain under the caller's control.
 
+For a TWIC application that marks 9E as GZIP, add
+`twic-nexgen-authenticate-live-gzip` and `twic-object-certificate-decode`.
+Supply `LiveReads::certificate_gzip` with a separate DER buffer, GZIP
+workspace and work budget. The receipt borrows the exact decoded DER used
+for trust and proof. Leave `certificate_gzip` unset for plain certificates.
+This compatibility applies to the TWIC application. TWIC Part 2 v5
+section 4.2 excludes GZIP in a TWIC card's PIV application.
+
 Authenticate the CCL download and bind its publication metadata to its
 packed bytes before placing it in a `SnapshotStore`. Give both trust
 contexts the same sampled evaluation time. The clock supplies that sample
