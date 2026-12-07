@@ -28,7 +28,8 @@ def main():
         for width, feature in [(128, "aes128"), (192, "aes192-block-decrypt")]:
             features = [feature]
             if width == 128:
-                features.extend(["aes128-eax-seal", "aes128-gcm-seal", "des-block-encrypt", "des-ctr", "drbg-ctr-aes128-no-df",
+                features.extend(["aes128-eax-seal", "aes128-gcm-seal", "aes128-cmac-generate",
+                                 "des-block-encrypt", "des-ctr", "drbg-ctr-aes128-no-df",
                                  "rsa2048-pss-encode-sha256-mgf1-sha256"])
             else:
                 features.append("iso9797-alg3-tdea2-method1-generate")
@@ -69,6 +70,12 @@ def main():
             '    siv::Aes192::new([0; 48]).seal_in_place(&[siv::AssociatedData::new(b"header")], &mut block).unwrap();\n'
             '    tiny_crypto_rust::mac::hmac::Sha384::authenticate(&[0; 48], &block).unwrap();\n'
             '    tiny_crypto_rust::kdf::hkdf::Sha512::derive_into(b"salt", b"secret", b"key", &mut block).unwrap();\n'
+            '    use tiny_crypto_rust::mac::cmac::{Aes128 as Cmac128, Aes192 as Cmac192};\n'
+            '    let key = Cmac128::new([0; 16]);\n'
+            '    let mut auth = key.authenticator().unwrap();\n'
+            '    auth.update(&block).unwrap();\n'
+            '    assert_eq!(auth.finalize().unwrap(), key.authenticate(&block).unwrap());\n'
+            '    Cmac192::new([0; 24]).authenticate(&block).unwrap();\n'
             '    let mut legacy = *b"message!";\n'
             '    consumer128::des().encrypt_block(&mut legacy).unwrap();\n'
             '    consumer128::des().ctr(*b"test IV!").apply_in_place(&mut legacy).unwrap();\n'
@@ -95,7 +102,8 @@ def main():
         )
         config = root / "tiny-crypto.toml"
         selection = ('schema = 1\nselect = ["sha224", "aes256-block-encrypt", '
-                     '"aes256-eax-prime-seal", "aes192-gcm-seal-oneshot", "aes192-siv-seal", "hmac-sha384-generate", '
+                     '"aes256-eax-prime-seal", "aes192-gcm-seal-oneshot", "aes192-cmac-generate-oneshot", '
+                     '"aes192-siv-seal", "hmac-sha384-generate", '
                      '"hkdf-sha512-derive", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt", '
                      '"iso9797-alg3-tdea2-method2-generate", "drbg-ctr-aes256-df", '
                      '"rsa3072-pkcs1v15-verify-prepared-sha384", "rsa3072-pss-encode-sha256-mgf1-sha384"]\n')
@@ -103,6 +111,7 @@ def main():
             "aes128-block-decrypt", "aes128-block-encrypt", "aes192-block-decrypt",
             "aes256-block-encrypt", "sha224", "aes128-eax-seal", "aes256-eax-prime-seal",
             "aes128-gcm-seal-oneshot", "aes128-gcm-seal-stream", "aes192-gcm-seal-oneshot",
+            "aes128-cmac-generate-oneshot", "aes128-cmac-generate-stream", "aes192-cmac-generate-oneshot",
             "aes192-siv-seal", "hmac-sha384-generate", "hkdf-sha512-derive",
             "des-block-encrypt", "des-ctr", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt",
             "iso9797-alg3-tdea2-method1-generate", "iso9797-alg3-tdea2-method2-generate",
@@ -112,7 +121,10 @@ def main():
         }
         shorthand = effective - {"aes128-block-decrypt", "aes128-block-encrypt",
                                  "aes128-gcm-seal-oneshot", "aes128-gcm-seal-stream",
-                                 "aes192-gcm-seal-oneshot"} | {"aes128", "aes128-gcm-seal", "aes192-gcm-seal"}
+                                 "aes192-gcm-seal-oneshot", "aes128-cmac-generate-oneshot",
+                                 "aes128-cmac-generate-stream", "aes192-cmac-generate-oneshot"} | {
+            "aes128", "aes128-gcm-seal", "aes192-gcm-seal", "aes128-cmac-generate", "aes192-cmac-generate",
+        }
         config.write_text(selection + f"allow = {json.dumps(sorted(shorthand))}\n")
         environment = dict(os.environ, TINY_CRYPTO_CONFIG=str(config))
         command = ["cargo", "run", "--offline", "--quiet", "--manifest-path", str(app / "Cargo.toml")]
@@ -125,6 +137,7 @@ def main():
         assert widths["EAX_PRIME_SEAL"] == [256] and widths["EAX_PRIME_OPEN"] == [], report
         assert widths["SIV_SEAL"] == [192] and widths["SIV_OPEN"] == [], report
         assert widths["GCM_SEAL_ONESHOT"] == [128, 192] and widths["GCM_SEAL_STREAM"] == [128], report
+        assert widths["CMAC_GENERATE_ONESHOT"] == [128, 192] and widths["CMAC_GENERATE_STREAM"] == [128], report
         assert widths["DRBG_CTR_DF"] == [256] and widths["DRBG_CTR_NO_DF"] == [128], report
         assert {name: widths for name, widths in report["rsa_use_bits"].items() if widths} == {
             "VERIFY_V15_PREPARED_SHA384": [3072],
@@ -159,10 +172,11 @@ def main():
         denied = subprocess.run(command, env=environment, capture_output=True, text=True)
         assert denied.returncode and 'outside manifest allowlist: ["aes128-block-decrypt"]' in denied.stderr, denied
 
-        allowed = effective - {"aes128-gcm-seal-stream"}
-        config.write_text(selection + f"allow = {json.dumps(sorted(allowed))}\n")
-        denied = subprocess.run(command, env=environment, capture_output=True, text=True)
-        assert denied.returncode and 'outside manifest allowlist: ["aes128-gcm-seal-stream"]' in denied.stderr, denied
+        for leaf in ("aes128-gcm-seal-stream", "aes128-cmac-generate-stream"):
+            allowed = effective - {leaf}
+            config.write_text(selection + f"allow = {json.dumps(sorted(allowed))}\n")
+            denied = subprocess.run(command, env=environment, capture_output=True, text=True)
+            assert denied.returncode and f"outside manifest allowlist: {json.dumps([leaf])}" in denied.stderr, denied
 
         # A shorthand selected through TOML still requires permission for
         # both operations, even when the Cargo dependencies only need one.

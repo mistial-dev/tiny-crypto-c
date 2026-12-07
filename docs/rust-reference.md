@@ -163,11 +163,13 @@ string. Pick the tag length by sizing the output slice, and pass the same
 customization to verification. Use the empty slice when a protocol omits
 customization. The regular methods accept tags of at least `MIN_TAG_BYTES`.
 
-CMAC generation and verification are separate features for each AES width. Use
-`authenticate` for a full tag or `authenticator` for streaming. The `verify` method
-compares the supplied tag in constant time and returns `Error::Invalid` on a mismatch.
-The short-tag methods are reserved for protocols with short tags and limits on
-failed verification attempts.
+Choose AES-CMAC operations by key width. In a selector manifest,
+`aes128-cmac-generate-oneshot` enables `authenticate` and its output-buffer
+variants. `aes128-cmac-generate-stream` enables `authenticator` for messages
+that arrive in chunks. `aes128-cmac-generate` enables both forms. Select
+`aes128-cmac-verify` to compare the supplied tag in constant time. A mismatch
+returns `Error::Invalid`. Use short tags only when the protocol specifies
+them and limits failed verification attempts.
 
 Legacy protocols can select DES or TDEA CMAC with a `des`, `tdea2`, or
 `tdea3` prefix and a `cmac-generate` or `cmac-verify` suffix. The full

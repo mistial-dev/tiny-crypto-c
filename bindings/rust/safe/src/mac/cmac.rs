@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! AES-CMAC authentication as specified by SP 800-38B.
 //!
-//! Enable generation and verification separately for each AES key width.
+//! Choose one-shot generation, streaming generation, and verification by AES key width.
 //! Use a full tag unless the protocol specifies a truncated one.
 //! Short tags require limits on failed verification attempts per key.
 
 #![cfg_attr(
-    tc_capability = "aes128-cmac-generate",
+    all(
+        tc_capability = "aes128-cmac-generate-oneshot",
+        tc_capability = "aes128-cmac-generate-stream"
+    ),
     doc = r#"
 Generate a tag with the `aes128-cmac-generate` feature.
 
@@ -27,7 +30,7 @@ assert_eq!(tag, key.authenticate(b"first chunksecond chunk")?);
 )]
 #![cfg_attr(
     all(
-        tc_capability = "aes128-cmac-generate",
+        tc_capability = "aes128-cmac-generate-oneshot",
         tc_capability = "aes256-cmac-verify",
         not(tc_capability = "aes128-cmac-verify")
     ),
@@ -42,9 +45,39 @@ key.verify(b"message", &[0; 16]).unwrap();
 ```
 "#
 )]
+#![cfg_attr(
+    all(
+        tc_capability = "aes128-cmac-generate-oneshot",
+        not(tc_capability = "aes128-cmac-generate-stream")
+    ),
+    doc = r#"
+```compile_fail,E0599
+use tiny_crypto_rust::mac::cmac::Aes128;
 
-use super::{cmac_tag_length, cmac_width};
-#[cfg(tc_aes_cmac_generate)]
+let key = Aes128::new([0; 16]);
+key.authenticator().unwrap();
+```
+"#
+)]
+#![cfg_attr(
+    all(
+        tc_capability = "aes128-cmac-generate-stream",
+        not(tc_capability = "aes128-cmac-generate-oneshot")
+    ),
+    doc = r#"
+```compile_fail,E0599
+use tiny_crypto_rust::mac::cmac::Aes128;
+
+let key = Aes128::new([0; 16]);
+key.authenticate(b"message").unwrap();
+```
+"#
+)]
+
+#[cfg(any(tc_aes_cmac_generate_oneshot, tc_aes_cmac_verify))]
+use super::cmac_tag_length;
+use super::cmac_width;
+#[cfg(any(tc_aes_cmac_generate_oneshot, tc_aes_cmac_generate_stream))]
 use crate::buffer;
 use crate::{span, status, Error};
 use tiny_crypto_c_sys as sys;
@@ -65,7 +98,7 @@ impl<const N: usize> Drop for Key<N> {
     }
 }
 
-#[cfg(tc_aes_cmac_generate)]
+#[cfg(tc_aes_cmac_generate_oneshot)]
 fn authenticate(key: &[u8], message: &[u8], tag: &mut [u8], short: bool) -> Result<(), Error> {
     cmac_tag_length(tag.len(), MIN_TAG_BYTES, 16, short)?;
     let operation = if short {
@@ -91,10 +124,10 @@ fn verify(key: &[u8], message: &[u8], tag: &[u8], short: bool) -> Result<(), Err
 
 /// An incremental authenticator. Finishing consumes the stream and returns a
 /// full tag. Dropping the stream clears the expanded key and buffered state.
-#[cfg(tc_aes_cmac_generate)]
+#[cfg(tc_aes_cmac_generate_stream)]
 pub struct Authenticator(sys::TC_AES_CMAC_ctx);
 
-#[cfg(tc_aes_cmac_generate)]
+#[cfg(tc_aes_cmac_generate_stream)]
 impl Authenticator {
     /// Storage occupied by the Rust streaming state.
     pub const BYTES: usize = core::mem::size_of::<Self>();
@@ -131,7 +164,7 @@ impl Authenticator {
     }
 }
 
-#[cfg(tc_aes_cmac_generate)]
+#[cfg(tc_aes_cmac_generate_stream)]
 impl Drop for Authenticator {
     fn drop(&mut self) {
         // The stream owns the native state.
@@ -139,6 +172,27 @@ impl Drop for Authenticator {
     }
 }
 
-cmac_width!(Aes128, 16, 16, "aes128-cmac-generate", "aes128-cmac-verify");
-cmac_width!(Aes192, 24, 16, "aes192-cmac-generate", "aes192-cmac-verify");
-cmac_width!(Aes256, 32, 16, "aes256-cmac-generate", "aes256-cmac-verify");
+cmac_width!(
+    Aes128,
+    16,
+    16,
+    "aes128-cmac-generate-oneshot",
+    "aes128-cmac-generate-stream",
+    "aes128-cmac-verify"
+);
+cmac_width!(
+    Aes192,
+    24,
+    16,
+    "aes192-cmac-generate-oneshot",
+    "aes192-cmac-generate-stream",
+    "aes192-cmac-verify"
+);
+cmac_width!(
+    Aes256,
+    32,
+    16,
+    "aes256-cmac-generate-oneshot",
+    "aes256-cmac-generate-stream",
+    "aes256-cmac-verify"
+);

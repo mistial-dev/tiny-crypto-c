@@ -229,7 +229,7 @@ private:
  * 1..TC_MIN_TAG_LEN - 1 bytes. Status values follow TC_AES_CMAC and
  * TC_AES_CMAC_verify. A wrong key length returns TC_ERROR, and every argument
  * error leaves the tag unchanged. */
-#if TC_AES_CMAC_GENERATE_MASK
+#if TC_AES_CMAC_GENERATE_ONESHOT_MASK
 TC_CPP_NODISCARD inline TC_status aes_cmac(bytes key, bytes message, buffer tag) noexcept
 {
   return TC_AES_CMAC(key, message, tag);
@@ -241,7 +241,7 @@ TC_CPP_NODISCARD inline TC_status aes_cmac_verify(bytes key, bytes message, byte
   return TC_AES_CMAC_verify(key, message, tag);
 }
 #endif
-#if TC_AES_CMAC_GENERATE_MASK
+#if TC_AES_CMAC_GENERATE_ONESHOT_MASK
 TC_CPP_NODISCARD inline TC_status aes_cmac_short_tag(bytes key, bytes message, buffer tag) noexcept
 {
   return TC_AES_CMAC_short_tag(key, message, tag);
@@ -255,7 +255,7 @@ TC_CPP_NODISCARD inline TC_status aes_cmac_verify_short_tag(bytes key, bytes mes
 }
 #endif
 
-#if TC_AES_CMAC_GENERATE_MASK
+#if TC_AES_CMAC_GENERATE_STREAM_MASK
 /* Streaming AES-CMAC. init takes a key of a configured width. finish writes the
  * full TC_AES_CMAC_TAG_MAX-byte tag and consumes the key. A failed init, a
  * finish and clear leave the object unkeyed, and update and finish then

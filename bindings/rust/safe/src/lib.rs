@@ -149,7 +149,8 @@ fn optional_borrowed_span(
     tc_aes_siv_seal,
     tc_aes_siv_open,
     tc_aes_kw,
-    tc_aes_cmac_generate,
+    tc_aes_cmac_generate_oneshot,
+    tc_aes_cmac_generate_stream,
     tc_des_cmac_generate,
     tc_iso9797_generate,
     tc_des_cipher,
@@ -406,7 +407,8 @@ pub mod kdf;
 #[cfg(tc_aes_kw)]
 pub mod keywrap;
 #[cfg(any(
-    tc_aes_cmac_generate,
+    tc_aes_cmac_generate_oneshot,
+    tc_aes_cmac_generate_stream,
     tc_des_cmac_generate,
     tc_aes_cmac_verify,
     tc_des_cmac_verify,

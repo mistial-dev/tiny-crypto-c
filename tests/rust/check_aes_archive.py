@@ -19,6 +19,11 @@ GCM_STREAM = {
     "TC_AES_GCM_init", "TC_AES_GCM_init_short_tag", "TC_AES_GCM_ctx_clear",
     "TC_AES_GCM_aad_update", "TC_AES_GCM_encrypt_update", "TC_AES_GCM_encrypt_finish",
 }
+CMAC_ONESHOT = {"TC_AES_CMAC", "TC_AES_CMAC_short_tag"}
+CMAC_STREAM = {
+    "TC_AES_CMAC_init", "TC_AES_CMAC_set_iv", "TC_AES_CMAC_update", "TC_AES_CMAC_final",
+    "TC_AES_CMAC_ctx_clear",
+}
 PUBLIC_OPERATIONS = {
     "gcm-seal": GCM_ONESHOT | GCM_STREAM,
     "gcm-seal-oneshot": GCM_ONESHOT,
@@ -36,10 +41,9 @@ PUBLIC_OPERATIONS = {
     "kw-unwrap": {"TC_AES_KW_unwrap"},
     "kwp-wrap": {"TC_AES_KWP_wrap"},
     "kwp-unwrap": {"TC_AES_KWP_unwrap"},
-    "cmac-generate": {
-        "TC_AES_CMAC", "TC_AES_CMAC_short_tag", "TC_AES_CMAC_init", "TC_AES_CMAC_set_iv",
-        "TC_AES_CMAC_update", "TC_AES_CMAC_final", "TC_AES_CMAC_ctx_clear",
-    },
+    "cmac-generate": CMAC_ONESHOT | CMAC_STREAM,
+    "cmac-generate-oneshot": CMAC_ONESHOT,
+    "cmac-generate-stream": CMAC_STREAM,
     "cmac-verify": {"TC_AES_CMAC_verify", "TC_AES_CMAC_verify_short_tag"},
 }
 BINDING_OPERATIONS = {
@@ -76,15 +80,17 @@ def main():
     args = parser.parse_args()
     registry = Path(__file__).resolve().parents[2] / "bindings/rust/sys/capabilities.toml"
     capabilities = tomllib.loads(registry.read_text())["capabilities"]
+    aliases = {"gcm-seal", "cmac-generate"}
     registered = {name for name, capability in capabilities.items()
                   if name.startswith("aes") and "aes_mode" in capability}
     assert_symbols("AES selector registry", registered,
                    {f"aes{width}-{operation}" for width in WIDTHS for operation in operations
-                    if operation != "gcm-seal"})
+                    if operation not in aliases})
     for width in WIDTHS:
-        alias = f"aes{width}-gcm-seal"
-        assert_symbols(alias, set(capabilities[alias]["includes"]),
-                       {f"{alias}-oneshot", f"{alias}-stream"})
+        for operation in sorted(aliases):
+            alias = f"aes{width}-{operation}"
+            assert_symbols(alias, set(capabilities[alias]["includes"]),
+                           {f"{alias}-oneshot", f"{alias}-stream"})
     for width in args.width or WIDTHS:
         for operation in args.operation or operations:
             feature = f"aes{width}-{operation}"
@@ -100,13 +106,26 @@ def main():
 
 
     if args.operation is None:
-        selected = ["aes128-gcm-seal-oneshot", "aes192-gcm-seal-stream", "aes256-gcm-open"]
-        with TemporaryDirectory() as temporary:
-            profile = Path(temporary) / "selection.toml"
-            profile.write_text("schema = 1\nselect = " + json.dumps(selected) + "\n")
-            symbols = tested_archive_symbols("", "known_answers", profile=profile)
-        assert_symbols("mixed GCM selectors", public_symbols(symbols),
-                       COMMON | GCM_ONESHOT | GCM_STREAM | PUBLIC_OPERATIONS["gcm-open"])
+        mixed = {
+            "GCM": (
+                ["aes128-gcm-seal-oneshot", "aes192-gcm-seal-stream", "aes256-gcm-open"],
+                GCM_ONESHOT | GCM_STREAM | PUBLIC_OPERATIONS["gcm-open"],
+            ),
+            "CMAC": (
+                ["aes128-cmac-generate-oneshot", "aes192-cmac-generate-stream", "aes256-cmac-verify"],
+                CMAC_ONESHOT | CMAC_STREAM | PUBLIC_OPERATIONS["cmac-verify"],
+            ),
+            "CMAC and KBKDF": (
+                ["aes128-cmac-generate-oneshot", "kbkdf-cmac-aes192-counter"],
+                CMAC_ONESHOT | {"TC_KBKDF_AES_CMAC_counter"},
+            ),
+        }
+        for name, (selected, expected) in mixed.items():
+            with TemporaryDirectory() as temporary:
+                profile = Path(temporary) / "selection.toml"
+                profile.write_text("schema = 1\nselect = " + json.dumps(selected) + "\n")
+                symbols = tested_archive_symbols("", "known_answers", profile=profile)
+            assert_symbols(f"mixed {name} selectors", public_symbols(symbols), COMMON | expected)
 
 
 if __name__ == "__main__":

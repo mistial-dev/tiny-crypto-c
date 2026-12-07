@@ -971,11 +971,13 @@ fn disabled_keywrap_widths() {
 
 // SP 800-38B AES-CMAC known answers for an empty and a 40-byte message.
 macro_rules! cmac_vector {
-    ($name:ident, $key:ident, $generate:literal, $verify:literal, $key_hex:literal, $empty_tag:literal, $tag:literal) => {
-        #[cfg(any(tc_capability = $generate, tc_capability = $verify))]
+    ($name:ident, $key:ident, $oneshot:literal, $stream:literal, $verify:literal, $key_hex:literal, $empty_tag:literal, $tag:literal) => {
+        #[cfg(any(tc_capability = $oneshot, tc_capability = $stream, tc_capability = $verify))]
         #[test]
         fn $name() {
-            use tiny_crypto_rust::{mac::cmac::$key, Error};
+            use tiny_crypto_rust::mac::cmac::$key;
+            #[cfg(any(tc_capability = $oneshot, tc_capability = $verify))]
+            use tiny_crypto_rust::Error;
 
             let key = $key::new(hex($key_hex));
             let message = hex::<40>(
@@ -984,7 +986,7 @@ macro_rules! cmac_vector {
             let tag = hex::<16>($tag);
             let empty_tag = hex::<16>($empty_tag);
 
-            #[cfg(tc_capability = $generate)]
+            #[cfg(tc_capability = $oneshot)]
             {
                 assert_eq!(key.authenticate(&[]).unwrap(), empty_tag);
                 assert_eq!(key.authenticate(&message).unwrap(), tag);
@@ -997,7 +999,10 @@ macro_rules! cmac_vector {
                 key.authenticate_short_into(&message, &mut short_tag)
                     .unwrap();
                 assert_eq!(short_tag, tag[..4]);
-
+            }
+            #[cfg(tc_capability = $stream)]
+            {
+                assert_eq!(key.authenticator().unwrap().finalize().unwrap(), empty_tag);
                 let mut stream = key.authenticator().unwrap();
                 stream.set_chaining_value(&[0; 16]).unwrap();
                 stream.update(&message[..7]).unwrap();
@@ -1027,7 +1032,8 @@ macro_rules! cmac_vector {
 cmac_vector!(
     aes128_cmac,
     Aes128,
-    "aes128-cmac-generate",
+    "aes128-cmac-generate-oneshot",
+    "aes128-cmac-generate-stream",
     "aes128-cmac-verify",
     "2b7e151628aed2a6abf7158809cf4f3c",
     "bb1d6929e95937287fa37d129b756746",
@@ -1036,7 +1042,8 @@ cmac_vector!(
 cmac_vector!(
     aes192_cmac,
     Aes192,
-    "aes192-cmac-generate",
+    "aes192-cmac-generate-oneshot",
+    "aes192-cmac-generate-stream",
     "aes192-cmac-verify",
     "8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b",
     "d17ddf46adaacde531cac483de7a9367",
@@ -1045,7 +1052,8 @@ cmac_vector!(
 cmac_vector!(
     aes256_cmac,
     Aes256,
-    "aes256-cmac-generate",
+    "aes256-cmac-generate-oneshot",
+    "aes256-cmac-generate-stream",
     "aes256-cmac-verify",
     "603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4",
     "028962f61b7bf89efc6b551f4667d983",
@@ -1053,9 +1061,9 @@ cmac_vector!(
 );
 
 #[cfg(all(
-    tc_capability = "aes128-cmac-generate",
+    tc_capability = "aes128-cmac-generate-oneshot",
     tc_capability = "aes256-cmac-verify",
-    not(tc_capability = "aes256-cmac-generate"),
+    not(tc_capability = "aes256-cmac-generate-oneshot"),
     not(tc_capability = "aes128-cmac-verify")
 ))]
 #[test]
@@ -1081,6 +1089,30 @@ fn disabled_cmac_widths() {
     assert_eq!(tag, [0xa5; 16]);
     let result = unsafe { sys::TC_AES_CMAC_verify(span(&[0; 16]), span(&[]), span(&tag)) };
     assert_eq!(result, sys::TC_result_TC_RESULT_ERROR);
+
+    #[cfg(all(
+        tc_capability = "aes128-cmac-generate-oneshot",
+        tc_capability = "aes192-cmac-generate-stream",
+        not(tc_capability = "aes128-cmac-generate-stream"),
+        not(tc_capability = "aes192-cmac-generate-oneshot")
+    ))]
+    {
+        let mut stream = core::mem::MaybeUninit::zeroed();
+        let result = unsafe { sys::TC_AES_CMAC_init(stream.as_mut_ptr(), span(&[0; 16])) };
+        assert_eq!(result, sys::TC_result_TC_RESULT_ERROR);
+        let result = unsafe {
+            sys::TC_AES_CMAC(
+                span(&[0; 24]),
+                span(&[]),
+                sys::TC_buffer {
+                    data: tag.as_mut_ptr(),
+                    capacity: tag.len(),
+                },
+            )
+        };
+        assert_eq!(result, sys::TC_result_TC_RESULT_ERROR);
+        assert_eq!(tag, [0xa5; 16]);
+    }
 }
 
 // The first two blocks from SP 800-38A Appendix F.2, F.4 and F.5.

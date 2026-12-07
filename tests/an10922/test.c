@@ -50,7 +50,7 @@ TC_TEST(aes128_example)
 
 #endif
 
-#if TC_AN10922_HAVE_AES && (TC_AES_CMAC_GENERATE_MASK & 1)
+#if TC_AN10922_HAVE_AES && (TC_AES_CMAC_GENERATE_ONESHOT_MASK & 1)
 /* With 16 to 31 input bytes the AN10922 padding equals SP 800-38B padding,
  * so the derived key is CMAC over 0x01 || input. */
 TC_TEST(aes128_cmac_identity)
@@ -269,7 +269,7 @@ int main(int argc, char** argv)
 #if TC_AN10922_HAVE_AES
       {"/aes128_example", aes128_example, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
-#if TC_AN10922_HAVE_AES && (TC_AES_CMAC_GENERATE_MASK & 1)
+#if TC_AN10922_HAVE_AES && (TC_AES_CMAC_GENERATE_ONESHOT_MASK & 1)
       {"/aes128_cmac_identity", aes128_cmac_identity, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
 #if TC_AN10922_HAVE_TDEA

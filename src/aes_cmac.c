@@ -74,7 +74,7 @@ void TC_AES_dynamic_CMAC_clear(TC_AES_dynamic_CMAC* ctx)
 }
 #endif
 
-#if TC_AES_CMAC_WIDTH_MASK
+#if TC_AES_CMAC_ONESHOT_MASK
 static TC_status tc_aes_cmac_oneshot(TC_bytes key, TC_bytes msg, TC_buffer tag, TC_bytes expected,
                                      int verify, int short_tag, uint8_t* schedule, unsigned widths)
 {
@@ -92,12 +92,12 @@ static TC_status tc_aes_cmac_oneshot(TC_bytes key, TC_bytes msg, TC_buffer tag, 
   return status;
 }
 
-#if TC_AES_CMAC_GENERATE_MASK
+#if TC_AES_CMAC_GENERATE_ONESHOT_MASK
 static TC_status tc_aes_cmac_generate(TC_bytes key, TC_bytes msg, TC_buffer tag, int short_tag)
 {
-  uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_CMAC_GENERATE_MASK)];
+  uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_CMAC_GENERATE_ONESHOT_MASK)];
   return tc_aes_cmac_oneshot(key, msg, tag, (TC_bytes){NULL, 0}, 0, short_tag, schedule,
-                             TC_AES_CMAC_GENERATE_MASK);
+                             TC_AES_CMAC_GENERATE_ONESHOT_MASK);
 }
 
 TC_status TC_AES_CMAC(TC_bytes key, TC_bytes msg, TC_buffer tag)
@@ -194,10 +194,10 @@ static
   return TC_OK;
 }
 
-#if TC_AES_CMAC_GENERATE_MASK
+#if TC_AES_CMAC_GENERATE_STREAM_MASK
 TC_status TC_AES_CMAC_init(struct TC_AES_CMAC_ctx* ctx, TC_bytes key)
 {
-  return tc_aes_cmac_stream_init(ctx, key, TC_AES_CMAC_GENERATE_MASK);
+  return tc_aes_cmac_stream_init(ctx, key, TC_AES_CMAC_GENERATE_STREAM_MASK);
 }
 
 TC_status TC_AES_CMAC_set_iv(struct TC_AES_CMAC_ctx* ctx, TC_bytes iv)

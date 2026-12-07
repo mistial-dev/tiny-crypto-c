@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Message authentication codes.
 
-#[cfg(any(tc_aes_cmac_generate, tc_aes_cmac_verify))]
+#[cfg(any(
+    tc_aes_cmac_generate_oneshot,
+    tc_aes_cmac_generate_stream,
+    tc_aes_cmac_verify
+))]
 pub mod cmac;
 #[cfg(any(tc_des_cmac_generate, tc_des_cmac_verify))]
 pub mod des_cmac;
@@ -16,7 +20,7 @@ pub mod iso9797;
 pub mod kmac256;
 
 #[cfg(any(
-    tc_aes_cmac_generate,
+    tc_aes_cmac_generate_oneshot,
     tc_aes_cmac_verify,
     tc_des_cmac_generate,
     tc_des_cmac_verify
@@ -35,24 +39,28 @@ fn cmac_tag_length(length: usize, min: usize, max: usize, short: bool) -> Result
 }
 
 #[cfg(any(
-    tc_aes_cmac_generate,
+    tc_aes_cmac_generate_oneshot,
+    tc_aes_cmac_generate_stream,
     tc_aes_cmac_verify,
     tc_des_cmac_generate,
     tc_des_cmac_verify
 ))]
 macro_rules! cmac_width {
     ($name:ident, $bytes:literal, $tag_bytes:literal, $generate:literal, $verify:literal) => {
-        #[cfg(any(tc_capability = $generate, tc_capability = $verify))]
+        cmac_width!($name, $bytes, $tag_bytes, $generate, $generate, $verify);
+    };
+    ($name:ident, $bytes:literal, $tag_bytes:literal, $oneshot:literal, $stream:literal, $verify:literal) => {
+        #[cfg(any(tc_capability = $oneshot, tc_capability = $stream, tc_capability = $verify))]
         pub type $name = Key<$bytes>;
 
-        #[cfg(any(tc_capability = $generate, tc_capability = $verify))]
+        #[cfg(any(tc_capability = $oneshot, tc_capability = $stream, tc_capability = $verify))]
         impl Key<$bytes> {
             /// Take ownership of the key bytes.
             pub fn new(bytes: [u8; $bytes]) -> Self {
                 Self(bytes)
             }
 
-            #[cfg(tc_capability = $generate)]
+            #[cfg(tc_capability = $oneshot)]
             /// Compute the full authentication tag for a message.
             pub fn authenticate(&self, message: &[u8]) -> Result<Tag, Error> {
                 let mut tag = [0; $tag_bytes];
@@ -60,13 +68,13 @@ macro_rules! cmac_width {
                 Ok(tag)
             }
 
-            #[cfg(tc_capability = $generate)]
+            #[cfg(tc_capability = $oneshot)]
             /// Fill the output slice with a regular or truncated tag.
             pub fn authenticate_into(&self, message: &[u8], tag: &mut [u8]) -> Result<(), Error> {
                 authenticate(&self.0, message, tag, false)
             }
 
-            #[cfg(tc_capability = $generate)]
+            #[cfg(tc_capability = $oneshot)]
             /// Write a legacy tag shorter than `MIN_TAG_BYTES`.
             pub fn authenticate_short_into(
                 &self,
@@ -76,7 +84,7 @@ macro_rules! cmac_width {
                 authenticate(&self.0, message, tag, true)
             }
 
-            #[cfg(tc_capability = $generate)]
+            #[cfg(tc_capability = $stream)]
             /// Start a streaming authenticator under this key.
             pub fn authenticator(&self) -> Result<Authenticator, Error> {
                 Authenticator::new(&self.0)
@@ -100,7 +108,8 @@ macro_rules! cmac_width {
 }
 
 #[cfg(any(
-    tc_aes_cmac_generate,
+    tc_aes_cmac_generate_oneshot,
+    tc_aes_cmac_generate_stream,
     tc_aes_cmac_verify,
     tc_des_cmac_generate,
     tc_des_cmac_verify

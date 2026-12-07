@@ -419,7 +419,7 @@ TC_status TC_AES_EAX_PRIME_decrypt(TC_bytes key, TC_bytes cleartext, TC_bytes ci
  *         length, a tag length outside the range, or a key init or cipher
  *         failure. Every failure leaves tag unchanged.
  */
-#if TC_AES_CMAC_GENERATE_MASK
+#if TC_AES_CMAC_GENERATE_ONESHOT_MASK
 TC_status TC_AES_CMAC(TC_bytes key, TC_bytes msg, TC_buffer tag);
 #endif
 
@@ -435,7 +435,7 @@ TC_status TC_AES_CMAC_verify(TC_bytes key, TC_bytes msg, TC_bytes tag);
  * Use them only when the protocol fixes the short tag and limits failed
  * verifications for the key (SP 800-38B Appendix A.2). Status values follow
  * TC_AES_CMAC and TC_AES_CMAC_verify. */
-#if TC_AES_CMAC_GENERATE_MASK
+#if TC_AES_CMAC_GENERATE_ONESHOT_MASK
 TC_status TC_AES_CMAC_short_tag(TC_bytes key, TC_bytes msg, TC_buffer tag);
 #endif
 #if TC_AES_CMAC_VERIFY_MASK
@@ -479,7 +479,7 @@ struct TC_AES_CMAC_ctx {
 
 #endif
 
-#if TC_ENABLE_AES && TC_AES_CMAC_GENERATE_MASK
+#if TC_ENABLE_AES && TC_AES_CMAC_GENERATE_STREAM_MASK
 /* init keys ctx and derives the subkeys. key uses a configured width and
  * must be disjoint from ctx. It returns TC_OK, or TC_ERROR for a NULL
  * argument, an overlap or a key init failure. A NULL ctx, or a key inside

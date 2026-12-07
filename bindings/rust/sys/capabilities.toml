@@ -1457,24 +1457,51 @@ switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_KW"]
 aes_mode = { width = 256, operation = "KWP_UNWRAP" }
 
 [capabilities.aes128-cmac-generate]
+includes = ["aes128-cmac-generate-oneshot", "aes128-cmac-generate-stream"]
+
+[capabilities.aes128-cmac-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]
-aes_mode = { width = 128, operation = "CMAC_GENERATE" }
+aes_mode = { width = 128, operation = "CMAC_GENERATE_ONESHOT" }
+
+[capabilities.aes128-cmac-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]
+aes_mode = { width = 128, operation = "CMAC_GENERATE_STREAM" }
 
 [capabilities.aes128-cmac-verify]
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]
 aes_mode = { width = 128, operation = "CMAC_VERIFY" }
 
 [capabilities.aes192-cmac-generate]
+includes = ["aes192-cmac-generate-oneshot", "aes192-cmac-generate-stream"]
+
+[capabilities.aes192-cmac-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]
-aes_mode = { width = 192, operation = "CMAC_GENERATE" }
+aes_mode = { width = 192, operation = "CMAC_GENERATE_ONESHOT" }
+
+[capabilities.aes192-cmac-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]
+aes_mode = { width = 192, operation = "CMAC_GENERATE_STREAM" }
 
 [capabilities.aes192-cmac-verify]
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]
 aes_mode = { width = 192, operation = "CMAC_VERIFY" }
 
 [capabilities.aes256-cmac-generate]
+includes = ["aes256-cmac-generate-oneshot", "aes256-cmac-generate-stream"]
+
+[capabilities.aes256-cmac-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]
-aes_mode = { width = 256, operation = "CMAC_GENERATE" }
+aes_mode = { width = 256, operation = "CMAC_GENERATE_ONESHOT" }
+
+[capabilities.aes256-cmac-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]
+aes_mode = { width = 256, operation = "CMAC_GENERATE_STREAM" }
 
 [capabilities.aes256-cmac-verify]
 switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_CMAC"]

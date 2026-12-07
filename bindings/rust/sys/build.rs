@@ -122,7 +122,7 @@ struct ModeSelector {
     operation: String,
 }
 
-const AES_MODES: [&str; 29] = [
+const AES_MODES: &[&str] = &[
     "BLOCK_ENCRYPT",
     "BLOCK_DECRYPT",
     "GCM_SEAL",
@@ -138,6 +138,8 @@ const AES_MODES: [&str; 29] = [
     "SIV_SEAL",
     "SIV_OPEN",
     "CMAC_GENERATE",
+    "CMAC_GENERATE_ONESHOT",
+    "CMAC_GENERATE_STREAM",
     "CMAC_VERIFY",
     "CMAC_KDF_COUNTER",
     "CMAC_KDF_FEEDBACK",
