@@ -22,6 +22,53 @@ def package(root, name, dependencies, source, binary=False):
     (directory / ("main.rs" if binary else "lib.rs")).write_text(source)
 
 
+def check_tuning(root):
+    app = root / "tuning"
+    package(
+        app, "tuning", f'tiny-crypto-rust = {{ path = {CRATE} }}',
+        'fn main() { print!("{}", tiny_crypto_rust::BUILD_REPORT); }', binary=True,
+    )
+    profile = root / "tuning.toml"
+    environment = dict(os.environ, TINY_CRYPTO_CONFIG=str(profile))
+    command = ["cargo", "run", "--offline", "--quiet", "--manifest-path", str(app / "Cargo.toml")]
+    operations = ["aes128-gcm-seal-stream", "p256-ecdsa-verify-prehashed"]
+    default = f"schema = 1\nselect = {json.dumps(operations)}\nallow = {json.dumps(operations)}\n"
+
+    def run(configuration):
+        profile.write_text(configuration)
+        return json.loads(subprocess.check_output(command, env=environment, text=True))
+
+    baseline = run(default)
+    assert baseline["native_tuning"] == {
+        "aes_sbox": "constant-time", "gcm_ghash": "bitwise", "ec_limb_bits": 32,
+    }, baseline
+
+    tuned = run(default + '[tuning]\naes_sbox = "packed"\ngcm_ghash = "fast-table"\nec_limbs = "byte"\n')
+    assert tuned["native_tuning"] == {
+        "aes_sbox": "packed", "gcm_ghash": "fast-table", "ec_limb_bits": 8,
+    }, tuned
+    assert tuned["capabilities"] == baseline["capabilities"] == sorted(operations), tuned
+    assert tuned["native_switches"] == baseline["native_switches"], tuned
+    assert tuned["configuration_sha256"] != baseline["configuration_sha256"], tuned
+    baseline_size = baseline["native_layouts"]["TC_AES_GCM_ctx"]["size"]
+    assert tuned["native_layouts"]["TC_AES_GCM_ctx"]["size"] == baseline_size + 256, tuned
+
+    # The same Cargo target directory must drop its previous CMake options.
+    assert run(default) == baseline
+
+    invalid = [
+        ('[tuning]\naes_sbox = "packed"\n', "tuning.aes_sbox requires AES"),
+        ('[tuning]\ngcm_ghash = "wide"\n', "tuning.gcm_ghash requires AES-GCM"),
+        ('[tuning]\nec_limbs = "byte"\n', "tuning.ec_limbs requires elliptic curves"),
+        ('[tuning]\ngcm_ghash = "hardware"\n', "unknown variant `hardware`"),
+        ('[tuning]\naes_sbox = "runtime"\n', "unknown variant `runtime`"),
+    ]
+    for tuning, diagnostic in invalid:
+        profile.write_text(f"schema = 1\n{tuning}")
+        failure = subprocess.run(command, env=environment, capture_output=True, text=True)
+        assert failure.returncode and diagnostic in failure.stderr, failure
+
+
 def main():
     with TemporaryDirectory(prefix="tc-rust-union-") as directory:
         root = Path(directory)
@@ -200,7 +247,8 @@ def main():
         ))
         omitted = subprocess.run(command, env=environment, capture_output=True, text=True)
         assert omitted.returncode and "error[E0599]" in omitted.stderr and "encode_work" in omitted.stderr, omitted
-    print("Cargo union and application allowlist passed")
+        check_tuning(root)
+    print("Cargo union, application allowlist and manifest tuning passed")
 
 
 if __name__ == "__main__":

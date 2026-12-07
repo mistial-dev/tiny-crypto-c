@@ -2,9 +2,11 @@
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
+    cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     env, fs,
     path::{Path, PathBuf},
+    rc::Rc,
 };
 
 const CONFIG_ENV: &str = "TINY_CRYPTO_CONFIG";
@@ -17,6 +19,84 @@ struct Manifest {
     select: BTreeSet<String>,
     allow: Option<BTreeSet<String>>,
     limits: Option<Limits>,
+    #[serde(default)]
+    tuning: Tuning,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Tuning {
+    aes_sbox: Option<AesSbox>,
+    gcm_ghash: Option<GcmGhash>,
+    ec_limbs: Option<EcLimbs>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum AesSbox {
+    ConstantTime,
+    Packed,
+    Fast,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum GcmGhash {
+    Auto,
+    Bitwise,
+    Wide,
+    FastTable,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum EcLimbs {
+    Auto,
+    Byte,
+    Wide,
+}
+
+impl Tuning {
+    fn configure(self, native: &BTreeSet<&str>, options: &mut BTreeMap<String, String>) {
+        if let Some(sbox) = self.aes_sbox {
+            assert!(
+                native.contains("TC_ENABLE_AES"),
+                "tuning.aes_sbox requires AES"
+            );
+            let mode = match sbox {
+                AesSbox::ConstantTime => "constant-time",
+                AesSbox::Packed => "packed",
+                AesSbox::Fast => "fast",
+            };
+            options.insert("TINY_CRYPTO_AES_SBOX_MODE".to_owned(), mode.to_owned());
+        }
+        if let Some(ghash) = self.gcm_ghash {
+            assert!(
+                native.contains("TC_AES_ENABLE_GCM"),
+                "tuning.gcm_ghash requires AES-GCM"
+            );
+            let mode = match ghash {
+                GcmGhash::Auto => "auto",
+                GcmGhash::Bitwise => "bitwise",
+                GcmGhash::Wide => "wide",
+                GcmGhash::FastTable => "fast-table",
+            };
+            options.insert("TINY_CRYPTO_AES_GCM_GHASH_MODE".to_owned(), mode.to_owned());
+        }
+        if let Some(limbs) = self.ec_limbs {
+            assert!(
+                native.contains("TC_ENABLE_EC"),
+                "tuning.ec_limbs requires elliptic curves"
+            );
+            let (mode, small) = match limbs {
+                EcLimbs::Auto => ("auto", "OFF"),
+                EcLimbs::Byte => ("auto", "ON"),
+                EcLimbs::Wide => ("wide", "OFF"),
+            };
+            options.insert("TINY_CRYPTO_EC_WORD_MODE".to_owned(), mode.to_owned());
+            options.insert("TINY_CRYPTO_EC_SMALL".to_owned(), small.to_owned());
+        }
+    }
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -232,6 +312,73 @@ struct NativeOption {
     value_set: Option<String>,
 }
 
+// The binding preprocessor reads the installed header. Check these values
+// with the native compiler alongside the other ABI assertions.
+#[derive(Clone, Debug, Default)]
+struct NativeTuning(Rc<RefCell<BTreeMap<&'static str, i64>>>);
+
+impl bindgen::callbacks::ParseCallbacks for NativeTuning {
+    fn int_macro(&self, name: &str, value: i64) -> Option<bindgen::callbacks::IntKind> {
+        let field = match name {
+            "TC_RUST_TUNING_SBOX" => "aes_sbox",
+            "TC_RUST_TUNING_GHASH" => "gcm_ghash",
+            "TC_RUST_TUNING_EC_BITS" => "ec_limb_bits",
+            _ => return None,
+        };
+        self.0.borrow_mut().insert(field, value);
+        None
+    }
+}
+
+impl NativeTuning {
+    fn verify(&self, source: &mut String) {
+        use std::fmt::Write;
+
+        for (field, expression) in [
+            ("aes_sbox", "TC_AES_SBOX_MODE"),
+            ("gcm_ghash", "TC_AES_GCM_GHASH_EFFECTIVE_MODE"),
+            ("ec_limb_bits", "TC_EC_WORD_BITS"),
+        ] {
+            if let Some(value) = self.0.borrow().get(field) {
+                writeln!(
+                    source,
+                    "typedef char tc_rust_tuning_{field}[({expression} == {value}) ? 1 : -1];"
+                )
+                .unwrap();
+            }
+        }
+    }
+
+    fn report(&self, registry: &Registry) -> BTreeMap<&'static str, serde_json::Value> {
+        self.0
+            .borrow()
+            .iter()
+            .map(|(&field, &value)| {
+                let option = match field {
+                    "aes_sbox" => "TC_AES_SBOX_MODE",
+                    "gcm_ghash" => "TC_AES_GCM_GHASH_MODE",
+                    "ec_limb_bits" => return (field, value.into()),
+                    _ => unreachable!("unknown tuning field"),
+                };
+                let name = registry
+                    .features
+                    .iter()
+                    .find(|entry| entry.name == option)
+                    .and_then(|entry| entry.values.as_ref())
+                    .and_then(serde_json::Value::as_array)
+                    .and_then(|values| {
+                        values
+                            .iter()
+                            .find(|entry| entry["value"].as_i64() == Some(value))
+                    })
+                    .and_then(|entry| entry["name"].as_str())
+                    .unwrap_or_else(|| panic!("unrecognized {option}: {value}"));
+                (field, name.into())
+            })
+            .collect()
+    }
+}
+
 fn build_native(
     config: &mut cmake::Config,
     out: &Path,
@@ -408,6 +555,7 @@ fn main() {
         .cloned()
         .collect();
     let mut limits = None;
+    let mut tuning = Tuning::default();
     let mut permitted = None;
     if let Some(path) = env::var_os(CONFIG_ENV).map(PathBuf::from) {
         assert!(path.is_absolute(), "{CONFIG_ENV} must be an absolute path. Set relative = true in .cargo/config.toml to resolve a relative path.");
@@ -429,6 +577,7 @@ fn main() {
         selected.extend(manifest.select);
         permitted = manifest.allow;
         limits = manifest.limits;
+        tuning = manifest.tuning;
     }
 
     let selected = expand_selectors(&selected, &capabilities);
@@ -905,6 +1054,7 @@ fn main() {
             if native.contains(switch) { "ON" } else { "OFF" }.to_owned(),
         );
     }
+    tuning.configure(&native, &mut options);
     for (operation, widths) in &aes_modes {
         let mask = if widths.is_empty() {
             "none".to_owned()
@@ -1148,7 +1298,9 @@ fn main() {
     }
     let install = build_native(&mut config, &out, &registry, &options);
     let include = install.join("include");
+    let native_tuning = NativeTuning::default();
     let bindings = bindgen::Builder::default()
+        .parse_callbacks(Box::new(native_tuning.clone()))
         .header_contents(
             "tiny_crypto_rust.h",
             r#"#include <tiny_crypto/tiny_crypto.h>
@@ -1214,6 +1366,17 @@ enum tc_rust_x509_sizes {
 };
 #endif
 #include <des_bindings_internal.h>
+#if TC_ENABLE_AES
+#define TC_RUST_TUNING_SBOX TC_AES_SBOX_MODE
+#endif
+#if TC_AES_ENABLE_GCM
+#include <aes_ghash_internal.h>
+#define TC_RUST_TUNING_GHASH TC_AES_GCM_GHASH_EFFECTIVE_MODE
+#endif
+#if TC_ENABLE_EC
+#include <tiny_crypto/ec.h>
+#define TC_RUST_TUNING_EC_BITS TC_EC_WORD_BITS
+#endif
 #if TC_RSA_RAW_PUBLIC_MASK
 enum tc_rust_rsa_raw_public_words {
     TC_RSA_RAW_PUBLIC_1024_WORDS = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(1024),
@@ -1395,7 +1558,7 @@ enum tc_rust_rsa_oaep_words {
     bindings
         .write_to_file(out.join("bindings.rs"))
         .expect("cannot write tiny-crypto bindings");
-    let layouts = verify_native_layout(&out, &mut config);
+    let layouts = verify_native_layout(&out, &mut config, &native_tuning);
     write_build_report(
         &out,
         serde_json::json!({
@@ -1425,6 +1588,7 @@ enum tc_rust_rsa_oaep_words {
             "x509_name_operations": x509_name_operations,
             "x509_extension_operations": x509_extension_operations,
             "native_layouts": layouts,
+            "native_tuning": native_tuning.report(&registry),
             "limits": limits,
         }),
     );
@@ -1508,7 +1672,7 @@ fn embedded_flags(target: &str) -> &'static [&'static str] {
 
 type Layouts = BTreeMap<String, BTreeMap<String, usize>>;
 
-fn verify_native_layout(out: &Path, config: &mut cmake::Config) -> Layouts {
+fn verify_native_layout(out: &Path, config: &mut cmake::Config, tuning: &NativeTuning) -> Layouts {
     use std::fmt::Write;
 
     let bindings =
@@ -1517,7 +1681,10 @@ fn verify_native_layout(out: &Path, config: &mut cmake::Config) -> Layouts {
         "#include <tiny_crypto/tiny_crypto.h>\n#include <tiny_crypto/aes_dynamic.h>\n#include <aes_bindings_internal.h>\n#include <des_bindings_internal.h>\n",
     );
     source.push_str("#if TC_PIV_NEEDS_KEY_PROOF\n#include <x509_time_internal.h>\n#endif\n");
+    source.push_str("#if TC_AES_ENABLE_GCM\n#include <aes_ghash_internal.h>\n#endif\n");
+    source.push_str("#if TC_ENABLE_EC\n#include <tiny_crypto/ec.h>\n#endif\n");
     source.push_str("typedef char tc_rust_status_size[(sizeof(TC_status) == 4) ? 1 : -1];\n");
+    tuning.verify(&mut source);
     let mut checks = 0;
     let mut layouts = Layouts::new();
     for assertion in bindings.split(';') {

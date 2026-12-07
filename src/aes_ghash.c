@@ -19,11 +19,8 @@
 
 #if TC_AES_ENABLE_GCM
 
-#if (TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_BITWISE) ||                                    \
-    (TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_AUTO &&                                        \
-     (!TC_AES_WIDE_OPS || !defined(UINT64_MAX))) ||                                                \
-    (TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_FAST_TABLE) ||                                 \
-    (TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_WIDE && !defined(UINT64_MAX))
+#if TC_AES_GCM_GHASH_EFFECTIVE_MODE == TC_AES_GCM_GHASH_MODE_BITWISE ||                            \
+    TC_AES_GCM_GHASH_EFFECTIVE_MODE == TC_AES_GCM_GHASH_MODE_FAST_TABLE
 static void tc_aes_gcm_multiply_x(uint8_t value[TC_AES_BLOCKLEN])
 {
   uint8_t carry = 0;
@@ -38,10 +35,7 @@ static void tc_aes_gcm_multiply_x(uint8_t value[TC_AES_BLOCKLEN])
 }
 #endif
 
-#if (TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_BITWISE) ||                                    \
-    (TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_AUTO &&                                        \
-     (!TC_AES_WIDE_OPS || !defined(UINT64_MAX))) ||                                                \
-    (TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_WIDE && !defined(UINT64_MAX))
+#if TC_AES_GCM_GHASH_EFFECTIVE_MODE == TC_AES_GCM_GHASH_MODE_BITWISE
 /* Constant-time bytewise multiplication in GF(2^128). */
 static void tc_aes_gcm_multiply_bitwise(uint8_t* result, const uint8_t* left, const uint8_t* right)
 {
@@ -65,9 +59,7 @@ static void tc_aes_gcm_multiply_bitwise(uint8_t* result, const uint8_t* left, co
 }
 #endif
 
-#if TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_WIDE ||                                         \
-    ((TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_AUTO) && TC_AES_WIDE_OPS)
-#if defined(UINT64_MAX)
+#if TC_AES_GCM_GHASH_EFFECTIVE_MODE == TC_AES_GCM_GHASH_MODE_WIDE
 static void tc_aes_gcm_multiply_wide(uint8_t* result, const uint8_t* left, const uint8_t* right)
 {
   uint64_t xh = tc_internal_load_be64(left);
@@ -92,9 +84,8 @@ static void tc_aes_gcm_multiply_wide(uint8_t* result, const uint8_t* left, const
   tc_internal_store_be64(result + 8, zl);
 }
 #endif
-#endif
 
-#if TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_FAST_TABLE
+#if TC_AES_GCM_GHASH_EFFECTIVE_MODE == TC_AES_GCM_GHASH_MODE_FAST_TABLE
 /* Shoup 4-bit reduction table for GF(2^128) with R = 0xe1 || 0^120. */
 static const uint16_t tc_aes_gcm_reduce4[16] = {
     0x0000u, 0x1c20u, 0x3840u, 0x2460u, 0x7080u, 0x6ca0u, 0x48c0u, 0x54e0u,
@@ -147,17 +138,12 @@ static void tc_aes_gcm_multiply_fast_table(uint8_t* result, const uint8_t* left,
 static void tc_aes_gcm_multiply(uint8_t* result, const uint8_t* left,
                                 const struct TC_AES_GCM_ctx* ctx)
 {
-#if TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_HARDWARE
+#if TC_AES_GCM_GHASH_EFFECTIVE_MODE == TC_AES_GCM_GHASH_MODE_HARDWARE
   TC_AES_GCM_hardware_multiply(result, left, ctx->h);
-#elif TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_FAST_TABLE
+#elif TC_AES_GCM_GHASH_EFFECTIVE_MODE == TC_AES_GCM_GHASH_MODE_FAST_TABLE
   tc_aes_gcm_multiply_fast_table(result, left, ctx);
-#elif TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_WIDE ||                                       \
-    ((TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_AUTO) && TC_AES_WIDE_OPS)
-#if defined(UINT64_MAX)
+#elif TC_AES_GCM_GHASH_EFFECTIVE_MODE == TC_AES_GCM_GHASH_MODE_WIDE
   tc_aes_gcm_multiply_wide(result, left, ctx->h);
-#else
-  tc_aes_gcm_multiply_bitwise(result, left, ctx->h);
-#endif
 #else
   tc_aes_gcm_multiply_bitwise(result, left, ctx->h);
 #endif
@@ -169,7 +155,7 @@ void tc_aes_gcm_ghash_block(struct TC_AES_GCM_ctx* ctx, const uint8_t* block)
 
   for (i = 0; i < TC_AES_BLOCKLEN; ++i)
     ctx->s[i] ^= block[i];
-#if TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_HARDWARE
+#if TC_AES_GCM_GHASH_EFFECTIVE_MODE == TC_AES_GCM_GHASH_MODE_HARDWARE
   uint8_t value[TC_AES_BLOCKLEN];
   memcpy(value, ctx->s, TC_AES_BLOCKLEN);
   tc_aes_gcm_multiply(ctx->s, value, ctx);

@@ -57,6 +57,32 @@ python3 tools/check_rust_image.py path/to/build-report.json path/to/firmware.elf
 
 Use `full` for host testing. [Test commands](rust-testing.md#run-the-host-checks)
 
+### Tune native implementations
+
+Add `[tuning]` to choose implementations for the operations in the manifest
+or dependency features. An entry requires the corresponding native family.
+For example, a build that already enables AES-GCM and elliptic curves can use:
+
+```toml
+[tuning]
+aes_sbox = "packed"
+gcm_ghash = "bitwise"
+ec_limbs = "byte"
+```
+
+| Setting     | Values                                  |
+| ----------- | --------------------------------------- |
+| `aes_sbox`  | `constant-time`, `packed`, `fast`       |
+| `gcm_ghash` | `auto`, `bitwise`, `wide`, `fast-table` |
+| `ec_limbs`  | `auto`, `byte`, `wide`                  |
+
+An omitted entry uses the native default. AES `fast` and GHASH `fast-table`
+use key-dependent lookups. The GHASH table adds 256 bytes to the GCM context,
+including the temporary context used by one-shot calls. EC `wide` needs a
+C compiler with `unsigned __int128`. Check
+`native_tuning` in the build report for the effective S-box, GHASH backend,
+and EC limb width.
+
 ## Cryptography reference
 
 | Module                         | Example selectors                                                                                                                 |

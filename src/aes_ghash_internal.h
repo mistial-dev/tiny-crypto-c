@@ -10,7 +10,19 @@
 #include "aes_internal.h"
 
 #if TC_AES_ENABLE_GCM
-#if TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_FAST_TABLE
+/* Resolve the backend once for both the implementation and build reports. */
+#if (TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_WIDE ||                                        \
+     (TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_AUTO && TC_AES_WIDE_OPS)) &&                  \
+    defined(UINT64_MAX)
+#define TC_AES_GCM_GHASH_EFFECTIVE_MODE TC_AES_GCM_GHASH_MODE_WIDE
+#elif TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_AUTO ||                                       \
+    TC_AES_GCM_GHASH_MODE == TC_AES_GCM_GHASH_MODE_WIDE
+#define TC_AES_GCM_GHASH_EFFECTIVE_MODE TC_AES_GCM_GHASH_MODE_BITWISE
+#else
+#define TC_AES_GCM_GHASH_EFFECTIVE_MODE TC_AES_GCM_GHASH_MODE
+#endif
+
+#if TC_AES_GCM_GHASH_EFFECTIVE_MODE == TC_AES_GCM_GHASH_MODE_FAST_TABLE
 /* Build ghash_table[n] = n * H for each 4-bit n. The table depends on the key
  * and is wiped with the context. */
 void tc_aes_gcm_init_table(struct TC_AES_GCM_ctx* ctx);
