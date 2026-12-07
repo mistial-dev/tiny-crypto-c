@@ -61,7 +61,7 @@ static TC_TLV_result card_authentication_purpose(TC_bytes encoded, TC_PIV_card_p
     TC_X509_workspace parser = {storage->frames, storage->oids, storage->oid_capacity};
     TC_X509_certificate certificate;
     TC_TLV_result status = tc_x509_read(encoded, &options->parsing, &parser, &certificate);
-    tc_piv_certificate_extensions fields;
+    tc_piv_certificate_extensions fields = {0};
     if (status == TC_TLV_OK)
       status =
           tc_piv_certificate_extensions_read(certificate.extensions, &options->parsing, &fields);
