@@ -200,8 +200,8 @@ nonce-free DER response for that certificate. It uses the same held trust contex
 evaluation time. Unusable OCSP falls back to the held CRLs, and other path members still use
 CRLs. TWIC's canceled card list check remains separate.
 
-`examples/credential_workflow.c` calls it before the CHUID, Security Object and biometric
-validators and the TWIC canceled card list
+`examples/credential_workflow.c` calls `TC_PIV_card_certificate_validate` before the
+CHUID, Security Object and biometric validators and the TWIC canceled card list
 ([credential validation](credential-validation.md)).
 
 ## Example

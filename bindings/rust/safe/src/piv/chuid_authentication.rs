@@ -69,6 +69,35 @@ pub fn authenticate_card_certificate<
     )
 }
 
+/// Validate a profile-checked 9E certificate with optional leaf OCSP coverage.
+///
+/// The card trust context still checks its indexed CRLs and applies its
+/// evidence policy. The response covers only the 9E certificate.
+#[cfg(tc_capability = "x509-revocation-ocsp")]
+pub fn authenticate_card_certificate_with_ocsp<
+    'input,
+    const CRLS: usize,
+    const NODES: usize,
+    const DEPTH: usize,
+    const POLICIES: usize,
+>(
+    identity: Identity<'input>,
+    trust: &Context<'input>,
+    scratch: Scratch<'_, '_, 'input, CRLS, NODES, DEPTH, POLICIES>,
+    budget: &mut SignatureBudget,
+    evidence: crate::x509::revocation::LeafOcspEvidence<'_, '_>,
+    verify: impl FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+) -> Result<OutcomeFor<CardCertificate<'input>>, Error> {
+    authenticate_card_certificate_with_evidence(
+        identity,
+        trust,
+        scratch,
+        budget,
+        Some(evidence),
+        verify,
+    )
+}
+
 pub(crate) fn authenticate_card_certificate_with_evidence<
     'input,
     const CRLS: usize,

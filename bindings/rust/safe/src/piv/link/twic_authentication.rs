@@ -8,8 +8,8 @@ use crate::{
     piv::{
         certificate_profile::{read, Profile, Usage},
         chuid_authentication::{
-            authenticate as authenticate_chuid, authenticate_card_certificate, check_binding,
-            AuthenticatedChuid, CardCertificate, Request as ChuidRequest,
+            authenticate as authenticate_chuid, authenticate_card_certificate_with_evidence,
+            check_binding, AuthenticatedChuid, CardCertificate, Request as ChuidRequest,
         },
         objects::{ChuidProfile, ContainerEncoding},
     },
@@ -75,6 +75,10 @@ pub struct Scratch<
     pub certificate: &'work mut CertificateWorkspace<FRAMES, OIDS>,
     pub cms: CmsScratch<'work, 'arena, 'input, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
     pub proof: &'work mut ProofWorkspace,
+    /// Optional OCSP response and descriptor scratch for 9E. The CCL check
+    /// still runs independently for the credential's FASC-N.
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    pub card_ocsp: Option<crate::x509::revocation::LeafOcspEvidence<'work, 'work>>,
 }
 
 pub struct Execution<'a, Random, Clock> {
@@ -293,7 +297,7 @@ pub(super) fn validate_retained<
     )
     .map_err(AuthenticationError::Certificate)?;
     let card = accepted(
-        authenticate_card_certificate(
+        authenticate_card_certificate_with_evidence(
             identity,
             policy.card,
             crate::x509::trust::Scratch {
@@ -303,6 +307,8 @@ pub(super) fn validate_retained<
                 revocation: &mut *scratch.cms.trust.revocation,
             },
             budget,
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            scratch.card_ocsp.take(),
             &mut verify,
         )
         .map_err(AuthenticationError::Certificate)?,

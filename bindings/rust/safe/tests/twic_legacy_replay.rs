@@ -366,6 +366,8 @@ fn replay(interface: Interface, name: &str, fault: Fault) -> Result<(), Authenti
                     signature: &mut [],
                 },
                 proof: &mut proof,
+                #[cfg(tc_capability = "x509-revocation-ocsp")]
+                card_ocsp: None,
             },
             Execution {
                 signature_work: &mut SignatureBudget::new(WORK),

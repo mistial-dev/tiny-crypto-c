@@ -41,6 +41,7 @@ CHUID_TRUST = (
 CVC_TRUST = (
     "x509-trust-validate", "x509-crl-resolve", "x509-crl-index", "x509-path-discover",
 )
+LEAF_OCSP = ("x509-revocation-ocsp", "x509-ocsp-verify")
 TLV = {
     "header": {"TC_TLV_header_read"},
     "read": {"TC_TLV_read"},
@@ -963,16 +964,17 @@ def main():
                 "piv-cvc-signer-authenticate", "piv-cvc-verify-p384",
                 "piv-object-certificate-sm-signer-decode", "p384-ecdsa-verify-prehashed", "sha384",
             ]
-            profile.write_text("schema = 1\nselect = " + json.dumps(protected) + "\n")
-            subprocess.run(
-                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
-                 "piv_federal_authentication", "--", "--include-ignored"],
-                cwd=ROOT, env={
-                    **os.environ, "TINY_CRYPTO_CONFIG": str(profile),
-                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
-                    "PIV_TEST_CARD_TRANSPORT": str(executable),
-                }, check=True,
-            )
+            for evidence in ((), LEAF_OCSP):
+                profile.write_text("schema = 1\nselect = " + json.dumps([*protected, *evidence]) + "\n")
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
+                     "piv_federal_authentication", "--", "--include-ignored"],
+                    cwd=ROOT, env={
+                        **os.environ, "TINY_CRYPTO_CONFIG": str(profile),
+                        "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                        "PIV_TEST_CARD_TRANSPORT": str(executable),
+                    }, check=True,
+                )
 
         if args.family in {None, "piv_cvc_signer_authentication"}:
             profile.write_text("schema = 1\nselect = " + json.dumps([
@@ -1168,7 +1170,7 @@ def main():
             biometric_signer = [*biometrics, "piv-biometric-embedded-signer"]
             for padding, evidence, compatibility in (
                 ("pkcs1v15", [], None),
-                ("pkcs1v15", live, None),
+                ("pkcs1v15", [*live, *LEAF_OCSP], None),
                 ("pss", [*live, *biometric_signer], None),
                 ("pkcs1v15", [*live, "twic-object-certificate-decode"], "twic-nexgen-authenticate-live-gzip"),
                 ("pkcs1v15", [*live, *biometric_signer], "twic-nexgen-authenticate-live-embedded-biometric-signer"),

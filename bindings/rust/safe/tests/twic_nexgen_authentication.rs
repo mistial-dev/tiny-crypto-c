@@ -79,6 +79,10 @@ impl<Update: FnMut()> Transport for TransportWithUpdate<Update> {
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Case {
     Accept,
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    OcspGood,
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    OcspRevoked,
     WrongChuid,
     BadProof,
     MissingEvidence,
@@ -86,6 +90,19 @@ enum Case {
     Stale,
     Replaced,
     ExpiredChuid,
+}
+
+#[cfg(tc_capability = "x509-revocation-ocsp")]
+fn card_ocsp<'der, 'scratch>(
+    response: &'der [u8],
+    slots: &'scratch mut [revocation::OcspResponse<'der>],
+) -> revocation::LeafOcspEvidence<'der, 'scratch> {
+    revocation::LeafOcspEvidence {
+        response,
+        slots,
+        max_responses: std::num::NonZeroUsize::MIN,
+        max_certificates: 0,
+    }
 }
 
 #[test]
@@ -144,6 +161,20 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
         max_candidates: 8,
     };
     let context = Context::new(source, &crls, trust_policy).unwrap();
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    let mut root_only_slots = [RecordSlot::new()];
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    let mut root_only = Index::new(&mut root_only_slots);
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    root_only
+        .push_der(&root_crl, LIMITS, &mut parser, &mut parse_work)
+        .unwrap();
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    let ocsp_context = Context::new(source, &root_only, trust_policy).unwrap();
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    let good_response = read_file("card-ocsp-good.der");
+    #[cfg(tc_capability = "x509-revocation-ocsp")]
+    let revoked_response = read_file("card-ocsp-revoked.der");
     let empty = Index::new(&mut []);
     let missing = Context::new(source, &empty, trust_policy).unwrap();
     let identity = read(
@@ -188,6 +219,10 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
 
     for case in [
         Case::Accept,
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        Case::OcspGood,
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        Case::OcspRevoked,
         Case::WrongChuid,
         Case::BadProof,
         Case::MissingEvidence,
@@ -223,10 +258,11 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
             tail[0] ^= 1;
         }
         let mut transcript = vec![select.clone()];
-        let proof_runs = matches!(
-            case,
-            Case::Accept | Case::BadProof | Case::Replaced | Case::ExpiredChuid
-        );
+        let accepts = case == Case::Accept;
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        let accepts = accepts || case == Case::OcspGood;
+        let proof_runs =
+            accepts || matches!(case, Case::BadProof | Case::Replaced | Case::ExpiredChuid);
         if proof_runs {
             transcript.extend([
                 (first.clone(), hex("9000")),
@@ -276,6 +312,14 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
         } else {
             &context
         };
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        let (card_trust, response) = match case {
+            Case::OcspGood | Case::Cancelled => (&ocsp_context, Some(good_response.as_slice())),
+            Case::OcspRevoked => (&context, Some(revoked_response.as_slice())),
+            _ => (card_trust, None),
+        };
+        #[cfg(tc_capability = "x509-revocation-ocsp")]
+        let mut responses = [const { revocation::OcspResponse::new(&[]) }; 3];
         let result = link.authenticate_retained_twic_nexgen(
             Credential {
                 certificate_der: &card_der,
@@ -314,6 +358,8 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                     signature: &mut [],
                 },
                 proof: &mut proof_workspace,
+                #[cfg(tc_capability = "x509-revocation-ocsp")]
+                card_ocsp: response.map(|response| card_ocsp(response, &mut responses)),
             },
             Execution {
                 signature_work: &mut SignatureBudget::new(MAX_WORK),
@@ -330,9 +376,21 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
             },
         );
         match case {
-            Case::Accept => {
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            Case::OcspRevoked => {
+                assert!(matches!(
+                    result,
+                    Err(AuthenticationError::Revoked {
+                        check: Check::CardCertificate,
+                        certificate_index: 1,
+                        ..
+                    })
+                ));
+            }
+            _ if accepts => {
                 let accepted = result.unwrap();
                 assert_eq!(accepted.card().certificate().der(), card_der);
+                assert_eq!(accepted.card().certificate().evidence(), Evidence::Covered);
                 assert_eq!(accepted.chuid().signer().der(), expected_signer);
                 assert_eq!(accepted.chuid().signer().evidence(), Evidence::Covered);
                 assert_eq!(accepted.publication(), publication);
@@ -367,6 +425,7 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                     Err(AuthenticationError::Cancellation(CclError::Stale))
                 ));
             }
+            _ => panic!("expected an accepted credential"),
         }
         assert_eq!(proof_digest_seen, proof_runs);
         assert_eq!(
@@ -634,6 +693,15 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                 .unwrap();
             let held = store.acquire().unwrap();
             let mut entropy = FixtureEntropy(entropy_data.iter());
+            let card_trust = &context;
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            let card_trust = if case == Plain {
+                &ocsp_context
+            } else {
+                card_trust
+            };
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            let mut responses = [const { revocation::OcspResponse::new(&[]) }; 3];
 
             let result = link.authenticate_twic_nexgen(
                 LiveReads {
@@ -674,7 +742,7 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                     }),
                 },
                 Policy {
-                    card: &context,
+                    card: card_trust,
                     content: &context,
                     cms: tiny_crypto_rust::cms::path::trust::Options {
                         verification: Default::default(),
@@ -701,6 +769,8 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                         signature: &mut [],
                     },
                     proof: &mut proof_workspace,
+                    #[cfg(tc_capability = "x509-revocation-ocsp")]
+                    card_ocsp: (case == Plain).then(|| card_ocsp(&good_response, &mut responses)),
                 },
                 Execution {
                     signature_work: &mut SignatureBudget::new(MAX_WORK),

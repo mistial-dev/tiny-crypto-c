@@ -251,8 +251,7 @@ signs its own CRLs, and the revocation engine accepts it as CRL signer with an e
 certificate is current and permits cRLSign (RFC 5280 section 6.3.3 (f),
 [revocation](x509-revocation.md)). The vendored CRLs in
 `tests/vectors/x509/crl/sd33` expire on 2026-10-01 and the OCSP responses on 2026-09-30, so the
-tests evaluate at 2026-09-29T18:00:00Z. Later live runs find no current evidence and need
-`TC_VALIDATION_REVOCATION_WHEN_AVAILABLE`.
+tests evaluate at 2026-09-29T18:00:00Z. Supply current evidence for live validation.
 
 ## Hardware tests
 

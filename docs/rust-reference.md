@@ -602,7 +602,7 @@ then proves possession of the validated 9E key. Supply separate buffers for
 9E, CHUID, and the Security Object. The other mapped objects share a response
 buffer. Size it for the largest object and its framing. For a GZIP certificate,
 supply DER storage and a decode budget. The certificate parsing limit also
-caps decompression. Inspect the trust results for CRL coverage.
+caps decompression. Inspect the trust results for revocation coverage.
 
 Select `piv-federal-authenticate-pin` to require 9A in the same transaction.
 Verify the PIN on this link before calling. Set `Reads::piv_authentication`
@@ -614,7 +614,13 @@ identifiers to the authenticated CHUID. A failed check prevents the combined
 receipt. Read `AuthenticatedCredential::piv_authentication` for the accepted
 9A certificate and its evidence report.
 
-Apply your reader policy to unmapped objects, signed biometrics, and OCSP.
+For per-key OCSP, select `x509-revocation-ocsp` and `x509-ocsp-verify`.
+Call `authenticate_federal_piv_with_ocsp` on either link type and supply
+`CertificateOcsp` with a separate response and descriptor slice for each
+key you need to cover. The content signers still use the content trust
+context and its CRLs. [OCSP coverage and limits](x509-revocation.md#authenticate-a-certificate)
+
+Apply your reader policy to unmapped objects and signed biometrics.
 On a protected link, check the CVC UUID against the authenticated CHUID when
 your policy requires an identity match.
 
@@ -899,7 +905,9 @@ digest and signature provider. For TWIC, add `piv-cms-twic-oids`. Use
 
 First check the 9E certificate profile, then use
 `piv::chuid_authentication::authenticate_card_certificate` under card
-certificate trust. Call `piv::chuid_authentication::authenticate` with the
+certificate trust. Use `authenticate_card_certificate_with_ocsp` when
+you have target OCSP evidence and selected both OCSP capabilities.
+Call `piv::chuid_authentication::authenticate` with the
 accepted card and a content-signer context at the same time. This checks
 the date, binds the CHUID identifiers to the card, and verifies the
 original detached bytes and the embedded signer's policy, path and CRL
@@ -929,6 +937,9 @@ on the PIV application.
 Use the held CCL and two clock samples as described below. The receipt attests
 the stored encrypted fingerprint bytes. Live biometric matching and any
 application-specific biometric verification remain separate.
+
+The Legacy route can use the same `Scratch::card_ocsp` option described
+below for its PIV application 9E certificate.
 
 ### TWIC NEXGEN authentication
 
@@ -974,6 +985,11 @@ contexts the same sampled evaluation time. The clock supplies that sample
 at entry and current time after proof. The workflow checks CCL freshness
 and cancellation twice and rejects a superseded snapshot. The receipt
 records certificate and CHUID decisions at the original evaluation time.
+
+Select `x509-revocation-ocsp` and `x509-ocsp-verify` to provide an OCSP
+response for 9E in `Scratch::card_ocsp`. This fits both retained and
+on-link NEXGEN authentication. The card trust context still checks CRLs,
+and the workflow still checks the held CCL. [OCSP coverage and limits](x509-revocation.md#authenticate-a-certificate)
 
 ### Biometric CMS authentication
 
