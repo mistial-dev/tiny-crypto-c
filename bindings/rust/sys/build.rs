@@ -216,6 +216,8 @@ const EC_CURVE_MASKS: [&str; 12] = [
 #[derive(Deserialize)]
 struct Registry {
     features: Vec<NativeOption>,
+    #[serde(default)]
+    retired_options: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -224,6 +226,48 @@ struct NativeOption {
     name: String,
     values: Option<serde_json::Value>,
     value_set: Option<String>,
+}
+
+fn build_native(config: &mut cmake::Config, out: &Path, registry: &Registry) -> PathBuf {
+    let current: BTreeSet<_> = registry
+        .features
+        .iter()
+        .map(|option| {
+            let suffix = option
+                .name
+                .strip_prefix("TC_")
+                .expect("invalid native feature name");
+            format!("TINY_CRYPTO_{suffix}")
+        })
+        .collect();
+    let recorded = out.join("cmake-feature-options.txt");
+    let previous = fs::read_to_string(&recorded).unwrap_or_default();
+    let previously_registered: BTreeSet<_> = previous.lines().collect();
+    if let Ok(cache) = fs::read_to_string(out.join("build/CMakeCache.txt")) {
+        for entry in cache.lines() {
+            let Some((name, _)) = entry.split_once(':') else {
+                continue;
+            };
+            let was_registered =
+                previously_registered.contains(name) || registry.retired_options.contains_key(name);
+            // CMake applies -U after -D. Keep the pattern exact and leave current options in place.
+            if was_registered
+                && !current.contains(name)
+                && name.starts_with("TINY_CRYPTO_")
+                && name
+                    .bytes()
+                    .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
+            {
+                config.configure_arg(format!("-U{name}"));
+            }
+        }
+    }
+    let install = config.build();
+    let current = current.into_iter().collect::<Vec<_>>().join("\n");
+    if current != previous {
+        fs::write(recorded, current).expect("could not record CMake feature options");
+    }
+    install
 }
 
 fn expand_selectors(
@@ -879,7 +923,7 @@ fn main() {
             config.cflag(flag);
         }
     }
-    let install = config.build();
+    let install = build_native(&mut config, &out, &registry);
     let include = install.join("include");
     let bindings = bindgen::Builder::default()
         .header_contents(
