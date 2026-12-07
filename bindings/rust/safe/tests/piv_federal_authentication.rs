@@ -499,8 +499,10 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
 mod protected {
     use super::*;
     use std::{
+        fs,
         io::{BufRead, BufReader, Write},
-        process::{ChildStdin, ChildStdout, Command, Stdio},
+        path::{Path, PathBuf},
+        process::{Child, ChildStdin, ChildStdout, Command, Stdio},
     };
     use tiny_crypto_rust::{
         ec::KeyWorkspace,
@@ -517,6 +519,88 @@ mod protected {
         },
         x509::trust::OutcomeFor,
     };
+
+    struct SimulatorBuild(PathBuf);
+
+    impl SimulatorBuild {
+        fn new() -> Self {
+            let parent = Path::new(env!("CARGO_TARGET_TMPDIR"));
+            fs::create_dir_all(parent).expect("create Cargo's integration test scratch directory");
+            for suffix in 0.. {
+                let path = parent.join(format!(
+                    "piv-card-transport-{}-{suffix}",
+                    std::process::id()
+                ));
+                match fs::create_dir(&path) {
+                    Ok(()) => return Self(path),
+                    Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(error) => panic!(
+                        "create simulator build directory {}: {error}",
+                        path.display()
+                    ),
+                }
+            }
+            unreachable!()
+        }
+
+        fn executable(&self) -> PathBuf {
+            let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+            assert!(
+                checkout.join("tests/support/piv_card_transport.c").is_file(),
+                "use a complete tiny-crypto-c checkout or set PIV_TEST_CARD_TRANSPORT to a built simulator"
+            );
+            let cmake = std::env::var_os("CMAKE").unwrap_or_else(|| "cmake".into());
+            let configure = Command::new(&cmake)
+                .arg("-S")
+                .arg(checkout)
+                .arg("-B")
+                .arg(&self.0)
+                .args(["-DCMAKE_BUILD_TYPE=Release", "-DTINY_CRYPTO_BUILD_TESTS=ON"])
+                .status()
+                .expect("run CMake to configure the PIV simulator");
+            assert!(
+                configure.success(),
+                "configure the PIV simulator: {configure}"
+            );
+            let build = Command::new(&cmake)
+                .arg("--build")
+                .arg(&self.0)
+                .args([
+                    "--config",
+                    "Release",
+                    "--target",
+                    "piv_card_transport",
+                    "--parallel",
+                    "4",
+                ])
+                .status()
+                .expect("run CMake to build the PIV simulator");
+            assert!(build.success(), "build the PIV simulator: {build}");
+            let filename = format!("piv_card_transport{}", std::env::consts::EXE_SUFFIX);
+            [
+                self.0.join(&filename),
+                self.0.join("Release").join(&filename),
+            ]
+            .into_iter()
+            .find(|path| path.is_file())
+            .unwrap_or_else(|| panic!("find {filename} in {}", self.0.display()))
+        }
+    }
+
+    impl Drop for SimulatorBuild {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    struct SimulatorChild(Child);
+
+    impl Drop for SimulatorChild {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
 
     struct Simulator {
         input: ChildStdin,
@@ -555,7 +639,7 @@ mod protected {
     }
 
     #[test]
-    #[ignore = "requires the SD 33 fixtures and piv_card_transport"]
+    #[ignore = "requires the SD 33 fixtures and a native PIV simulator build"]
     fn checks_federal_piv_over_the_captured_cs7_and_vci_session() {
         let root = std::path::PathBuf::from(std::env::var_os("TINY_CRYPTO_VECTOR_ROOT").unwrap());
         let fixture = root.join("piv/sm_captures/fixtures/sd33_card2.txt");
@@ -590,15 +674,25 @@ mod protected {
             .map(hex)
             .unwrap();
 
-        let mut child = Command::new(std::env::var_os("PIV_TEST_CARD_TRANSPORT").unwrap())
-            .arg(&fixture)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
+        let build;
+        let executable = match std::env::var_os("PIV_TEST_CARD_TRANSPORT") {
+            Some(path) => PathBuf::from(path),
+            None => {
+                build = SimulatorBuild::new();
+                build.executable()
+            }
+        };
+        let mut child = SimulatorChild(
+            Command::new(&executable)
+                .arg(&fixture)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap_or_else(|error| panic!("start {}: {error}", executable.display())),
+        );
         let mut transport = Simulator {
-            input: child.stdin.take().unwrap(),
-            output: BufReader::new(child.stdout.take().unwrap()),
+            input: child.0.stdin.take().unwrap(),
+            output: BufReader::new(child.0.stdout.take().unwrap()),
             plain_reads: 0,
             protected_proofs: 0,
         };
@@ -808,7 +902,7 @@ mod protected {
         assert_eq!(session_entropy.1, 1);
         assert_eq!(proof_entropy.1, 1);
         drop(transport);
-        assert!(child.wait().unwrap().success());
+        assert!(child.0.wait().unwrap().success());
     }
 
     fn verify_native(
