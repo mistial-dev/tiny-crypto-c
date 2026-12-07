@@ -457,6 +457,18 @@ fn main() {
         !selected.contains("x509-trust-validate") || selected.contains("x509-crl-resolve"),
         "x509-trust-validate requires x509-crl-resolve"
     );
+    assert!(
+        !selected.contains("piv-cvc-signer-authenticate")
+            || (selected.contains("x509-trust-validate")
+                && (selected.contains("piv-cvc-verify-p256")
+                    || selected.contains("piv-cvc-verify-p384"))),
+        "piv-cvc-signer-authenticate requires x509-trust-validate and a CVC verification curve"
+    );
+    assert!(
+        !selected.contains("twic-cvc-signer-authenticate")
+            || selected.contains("piv-cvc-signer-authenticate"),
+        "twic-cvc-signer-authenticate requires piv-cvc-signer-authenticate"
+    );
     if selected.contains("piv-chuid-authenticate") {
         assert!(
             selected.contains("piv-cms-chuid")
@@ -1053,6 +1065,9 @@ enum tc_rust_piv_vci_sizes { TC_RUST_PIV_VCI_DISCOVERY_RESPONSE = TC_PIV_DISCOVE
 #if TC_ENABLE_PIV_CHUID_AUTHENTICATION
 #include <piv_chuid_authentication_internal.h>
 #endif
+#if TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION
+#include <piv_cvc_signer_internal.h>
+#endif
 #if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
 enum tc_rust_x509_sizes {
     TC_RUST_X509_RSA_WORKSPACE_WORDS = (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 8) ? TC_RSA_VERIFY_WORKSPACE_WORDS(4096)
@@ -1174,6 +1189,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_(select|link_info_get|link_status)")
         .allowlist_function("TC_PIV_key_prove|TC_TWIC_nexgen_key_prove")
         .allowlist_function("TC_PIV_certificate_identity_read")
+        .allowlist_function("tc_piv_cvc_signer_policy")
         .allowlist_function("tc_piv_chuid_binding|tc_piv_apply_content_signer_policy")
         .allowlist_function("tc_piv_apply_distinct_biometric_signer_policy")
         .allowlist_var("TC_PIV_KEY_(PIV_AUTHENTICATION|DIGITAL_SIGNATURE|CARD_AUTHENTICATION)")

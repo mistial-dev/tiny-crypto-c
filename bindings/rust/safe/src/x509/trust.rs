@@ -232,6 +232,40 @@ impl<'input> Context<'input> {
         der: &'der [u8],
         scratch: Scratch<'_, '_, 'der, CRLS, NODES, DEPTH, POLICIES>,
         budget: &mut SignatureBudget,
+        verify: impl FnMut(
+            SignatureInput<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<Outcome<'der>, Error>
+    where
+        'input: 'der,
+    {
+        // The default path uses the caller's original policy.
+        unsafe { self.authenticate_with_policy(der, scratch, budget, |_, _, _| Ok(()), verify) }
+    }
+
+    /// Tighten target constraints before discovery, charging the same work cap.
+    ///
+    /// # Safety
+    /// Change only target purpose, key usage and initial policy constraints.
+    /// Replacement spans must borrow static storage or the exact target DER.
+    pub(crate) unsafe fn authenticate_with_policy<
+        'der,
+        const CRLS: usize,
+        const NODES: usize,
+        const DEPTH: usize,
+        const POLICIES: usize,
+    >(
+        &self,
+        der: &'der [u8],
+        scratch: Scratch<'_, '_, 'der, CRLS, NODES, DEPTH, POLICIES>,
+        budget: &mut SignatureBudget,
+        prepare: impl FnOnce(
+            &mut tiny_crypto_c_sys::TC_X509_path_options,
+            &tiny_crypto_c_sys::TC_X509_path_workspace,
+            &mut usize,
+        ) -> Result<(), Error>,
         mut verify: impl FnMut(
             SignatureInput<'_>,
             &PublicKey<'_>,
@@ -244,18 +278,23 @@ impl<'input> Context<'input> {
         if der.is_empty() {
             return Err(Error::Argument);
         }
-        if self.source.candidate_count() > self.policy.max_candidates {
+        if der.len() > self.policy.certificate.max_input
+            || self.source.candidate_count() > self.policy.max_candidates
+        {
             return Err(Error::Limit);
         }
-        let (found, anchor) = super::path::discover::discover_with_budget(
-            der,
-            self.source,
-            &self.policy.certificate,
-            scratch.validation,
-            scratch.search,
-            budget,
-            |message, key, work| verify(SignatureInput::Message(message), key, work),
-        )?;
+        // The caller holds the target DER and supplies a target-only policy overlay.
+        let (found, anchor) = unsafe {
+            super::path::discover::discover_with_budget(
+                der,
+                self.source,
+                &self.policy.certificate,
+                scratch.validation,
+                scratch.search,
+                (budget, prepare),
+                |message, key, work| verify(SignatureInput::Message(message), key, work),
+            )
+        }?;
         let key = found.validation.public_key;
         let path = revocation::HeldPath::retain(
             found,

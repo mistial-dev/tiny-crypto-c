@@ -9,6 +9,8 @@
 TC_PIV_oid tc_piv_shared_oid_identify(TC_bytes oid);
 #endif
 
+TC_PIV_oid tc_piv_oid_identify(TC_bytes oid, TC_PIV_oid_profile profile);
+
 /* Borrow the encoded id-fpki-common-piv-contentSigning OID contents,
  * excluding the ASN.1 tag and length. The span has static storage. */
 const TC_bytes* tc_piv_content_signing_policy_oid(void);

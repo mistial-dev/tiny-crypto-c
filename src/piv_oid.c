@@ -7,7 +7,7 @@
  * Arc v4.0. twic_oid.c holds the TWIC pairs. */
 #include "piv_oid_internal.h"
 #include "twic_oid_internal.h"
-#if TC_ENABLE_PIV_OIDS || TC_CMS_NEEDS_ATTRIBUTES
+#if TC_ENABLE_PIV_OIDS || TC_CMS_NEEDS_ATTRIBUTES || TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION
 #include <string.h>
 
 /* 2.16.840.1.101.3 */
@@ -47,7 +47,7 @@ TC_PIV_oid tc_piv_shared_oid_identify(TC_bytes oid)
 }
 #endif
 
-#if TC_ENABLE_PIV_OIDS
+#if TC_ENABLE_PIV_OIDS || TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION
 /* 1.3.6.1.4.1.24019 (CertiPath, LLC) */
 static const uint8_t civ_root[] = {0x2b, 6, 1, 4, 1, 0x81, 0xbb, 0x53};
 
@@ -102,14 +102,14 @@ static const TC_bytes pivi_content_signing_policies[2] = {
 
 static int profile_known(TC_PIV_oid_profile profile)
 {
-#if TC_ENABLE_TWIC || TC_ENABLE_TWIC_CERTIFICATE_IDENTITY
+#if TC_PIV_HAS_TWIC_SIGNER_OIDS
   if (profile == TC_PIV_OIDS_TWIC_COMPATIBLE)
     return 1;
 #endif
   return profile == TC_PIV_OIDS_ONLY || profile == TC_PIV_OIDS_PIVI || profile == TC_PIV_OIDS_CIV;
 }
 
-TC_PIV_oid TC_PIV_oid_identify(TC_bytes oid, TC_PIV_oid_profile profile)
+TC_PIV_oid tc_piv_oid_identify(TC_bytes oid, TC_PIV_oid_profile profile)
 {
   if (!oid.data || !profile_known(profile))
     return TC_PIV_OID_UNKNOWN;
@@ -133,13 +133,20 @@ TC_PIV_oid TC_PIV_oid_identify(TC_bytes oid, TC_PIV_oid_profile profile)
       !memcmp(oid.data, civ_root, sizeof civ_root))
     return match_rows(oid.data + sizeof civ_root, oid.length - sizeof civ_root, civ_policy_oids,
                       sizeof civ_policy_oids / sizeof *civ_policy_oids);
-#if TC_ENABLE_TWIC || TC_ENABLE_TWIC_CERTIFICATE_IDENTITY
+#if TC_PIV_HAS_TWIC_SIGNER_OIDS
   /* TWIC Part 2 v5 section 6: TWIC readers accept either namespace. */
   if (profile == TC_PIV_OIDS_TWIC_COMPATIBLE)
     return tc_twic_oid_identify(oid);
 #endif
   return TC_PIV_OID_UNKNOWN;
 }
+
+#if TC_ENABLE_PIV_OIDS
+TC_PIV_oid TC_PIV_oid_identify(TC_bytes oid, TC_PIV_oid_profile profile)
+{
+  return tc_piv_oid_identify(oid, profile);
+}
+#endif
 
 const TC_bytes* tc_piv_content_signing_policy_oid(void)
 {

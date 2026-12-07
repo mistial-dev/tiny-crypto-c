@@ -525,13 +525,18 @@ confirmation before trusting it.
 [PIV CVC guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-cvc.md)
 
 Select `piv-cvc-verify-p256` for CS2 or `piv-cvc-verify-p384` for CS7, and
-add `piv-cvc-verify-intermediate` when an intermediate is needed. Parse the
-signer with `piv::cvc::read_signer` and a `CertificateWorkspace`. Apply your
-trust policy and pass the result to `TrustedSigner::for_validated_certificate`.
-Call `Chain::verify` with a `KeyWorkspace`, a remaining work counter, and a
-signature-verification closure. The closure borrows its inputs for one call.
-The result borrows the authenticated card certificate. Complete
-secure-messaging key confirmation before accepting the session.
+add `piv-cvc-verify-intermediate` when an intermediate is needed. To validate
+the signer read from 5FC122, also select `piv-cvc-signer-authenticate` and
+[its X.509 trust selectors](#x509-trust-anchors-and-paths). Decode the object using
+`piv-object-certificate-sm-signer-decode` and pass its DER certificate to
+`piv::cvc::authenticate_signer` with the expected profile and trust context.
+Add `twic-cvc-signer-authenticate` to accept the TWIC content-signing OID pairs.
+Use an accepted signer with `Chain::verify_authenticated`, then use that
+verified card key for secure-messaging key confirmation.
+
+An application with an external signer policy can use `piv::cvc::read_signer`
+and `TrustedSigner::for_validated_certificate` with `Chain::verify`. Both
+chain methods receive a `KeyWorkspace` and a signature-verification callback.
 
 Choose `piv-sm-cs2` or `piv-sm-cs7` for secure messaging. Add `piv-sm-link`
 to use the built-in APDU framing. Select PIV before opening a protected

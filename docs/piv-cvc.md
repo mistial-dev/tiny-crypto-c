@@ -16,6 +16,12 @@ In Rust, select `piv-cvc-read` in the [build profile](rust.md#select-an-applicat
 and signature borrow the input. This profile needs no signature verifier or elliptic curve
 arithmetic. To trust a certificate, verify the chain and complete secure-messaging key confirmation.
 
+For a signer from 5FC122, Rust can apply the card profile's content-signing
+rules, validate the X.509 path and resolve its CRL evidence before the CVC
+check. Use `piv::cvc::authenticate_signer` and pass the accepted signer to
+`Chain::verify_authenticated`. The verified public key is ready for secure
+messaging key confirmation. [Build selectors](rust.md#piv-and-twic-cards)
+
 The chain rules follow SP 800-73-5 Part 2, section 4.1.5:
 
 - A direct card CVC names its signer by the first eight bytes of the certificate's

@@ -1370,6 +1370,28 @@
 #ifndef TC_ENABLE_CREDENTIAL
 #define TC_ENABLE_CREDENTIAL TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION
+#define TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_ENABLE_TWIC_CVC_SIGNER_AUTHENTICATION
+#define TC_ENABLE_TWIC_CVC_SIGNER_AUTHENTICATION TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if (TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION != 0 &&                                               \
+     TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION != 1) ||                                              \
+    (TC_ENABLE_TWIC_CVC_SIGNER_AUTHENTICATION != 0 &&                                              \
+     TC_ENABLE_TWIC_CVC_SIGNER_AUTHENTICATION != 1)
+#error "CVC signer authentication switches must be 0 or 1"
+#endif
+#if TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION &&                                                     \
+    (!TC_PIV_CVC_NEEDS_VERIFY || !TC_ENABLE_X509_REVOCATION_COVERAGE)
+#error "CVC signer authentication requires CVC verification and X.509 trust support"
+#endif
+#if TC_ENABLE_TWIC_CVC_SIGNER_AUTHENTICATION && !TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION
+#error "TWIC signer authentication requires CVC signer authentication"
+#endif
+#define TC_PIV_HAS_TWIC_SIGNER_OIDS                                                                \
+  (TC_ENABLE_TWIC || TC_ENABLE_TWIC_CERTIFICATE_IDENTITY ||                                        \
+   TC_ENABLE_TWIC_CVC_SIGNER_AUTHENTICATION)
 #ifndef TC_ENABLE_PIV_CHUID_AUTHENTICATION
 #define TC_ENABLE_PIV_CHUID_AUTHENTICATION TC_PROFILE_VALUE(0, 0, 0, 0)
 #endif

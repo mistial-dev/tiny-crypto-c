@@ -124,25 +124,38 @@ where
     .map(|(path, _)| path)
 }
 
+/// # Safety
+/// The policy overlay can only tighten target constraints and may replace
+/// spans with static bytes or spans into the target DER.
 #[cfg(tc_capability = "x509-trust-validate")]
-pub(crate) fn discover_with_budget<'a, 'scratch, const N: usize>(
+pub(crate) unsafe fn discover_with_budget<'a, 'scratch, const N: usize>(
     target: &'a [u8],
     source: SourceRef<'a>,
     options: &PathOptions<'a>,
     validation: &'scratch mut PathWorkspace<'_>,
     search: &'scratch mut SearchWorkspace<N>,
-    budget: &mut SignatureBudget,
+    work: (
+        &mut SignatureBudget,
+        impl FnOnce(
+            &mut sys::TC_X509_path_options,
+            &sys::TC_X509_path_workspace,
+            &mut usize,
+        ) -> Result<(), Error>,
+    ),
     verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 ) -> Result<(DiscoveredPath<'a, 'scratch>, Option<CapturedAnchor<'a>>), Error> {
-    discover_impl(
-        target,
-        source,
-        options,
-        validation,
-        search,
-        Some(budget),
-        verify,
-    )
+    // The caller supplies the overlay's target-only restrictions and spans.
+    unsafe {
+        discover_prepared(
+            target,
+            source,
+            options,
+            validation,
+            search,
+            (Some(work.0), work.1),
+            verify,
+        )
+    }
 }
 
 #[cfg(any(
@@ -155,7 +168,42 @@ pub(crate) fn discover_impl<'a, 'scratch, const N: usize>(
     options: &PathOptions<'a>,
     validation: &'scratch mut PathWorkspace<'_>,
     search: &'scratch mut SearchWorkspace<N>,
-    _budget: Option<&mut SignatureBudget>,
+    budget: Option<&mut SignatureBudget>,
+    verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+) -> Result<(DiscoveredPath<'a, 'scratch>, Option<CapturedAnchor<'a>>), Error> {
+    // A no-op overlay preserves the caller's validated Rust options.
+    unsafe {
+        discover_prepared(
+            target,
+            source,
+            options,
+            validation,
+            search,
+            (budget, |_, _, _| Ok(())),
+            verify,
+        )
+    }
+}
+
+/// The overlay obeys the same target-only and lifetime rules as discover_with_budget.
+#[cfg(any(
+    tc_capability = "x509-path-discover",
+    tc_capability = "x509-crl-resolve"
+))]
+unsafe fn discover_prepared<'a, 'scratch, const N: usize>(
+    target: &'a [u8],
+    source: SourceRef<'a>,
+    options: &PathOptions<'a>,
+    validation: &'scratch mut PathWorkspace<'_>,
+    search: &'scratch mut SearchWorkspace<N>,
+    _work: (
+        Option<&mut SignatureBudget>,
+        impl FnOnce(
+            &mut sys::TC_X509_path_options,
+            &sys::TC_X509_path_workspace,
+            &mut usize,
+        ) -> Result<(), Error>,
+    ),
     mut verify: impl FnMut(
         &SignedMessage<'_>,
         &PublicKey<'_>,
@@ -165,12 +213,20 @@ pub(crate) fn discover_impl<'a, 'scratch, const N: usize>(
     let native_options = options.native(signed_der_provider(&mut verify));
     let native_search = search.native();
     #[cfg(tc_capability = "x509-trust-validate")]
+    let mut native_options = native_options;
+    #[cfg(tc_capability = "x509-trust-validate")]
+    let (_budget, prepare) = _work;
+    #[cfg(tc_capability = "x509-trust-validate")]
     let start = _budget
         .as_ref()
         .map_or(0, |budget| budget.remaining().min(options.max_work));
     #[cfg(tc_capability = "x509-trust-validate")]
     let mut remaining = start;
     let result = source.with_native(None, |native_source| {
+        #[cfg(tc_capability = "x509-trust-validate")]
+        if _budget.is_some() {
+            prepare(&mut native_options, &validation.native, &mut remaining)?;
+        }
         let report = read_native(|out| unsafe {
             #[cfg(tc_capability = "x509-trust-validate")]
             if _budget.is_some() {

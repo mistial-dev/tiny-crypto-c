@@ -153,24 +153,32 @@ pub(crate) fn parse<'a, const DEPTH: usize, const EXTENSIONS: usize>(
         return Err(Error::Invalid);
     }
     status(result)?;
-    let certificate = unsafe { output.assume_init() };
-    Ok(Certificate {
-        encoded: borrowed_span(der, certificate.encoded)?,
-        signed_bytes: borrowed_span(der, certificate.tbs)?,
-        serial: borrowed_span(der, certificate.serial)?,
-        serial_negative: certificate.serial_negative != 0,
-        issuer: borrowed_span(der, certificate.issuer)?,
-        subject: borrowed_span(der, certificate.subject)?,
-        subject_public_key_info: borrowed_span(der, certificate.spki)?,
-        extensions: optional_span(der, certificate.extensions)?,
-        signature: borrowed_span(der, certificate.signature)?,
-        signature_algorithm: AlgorithmIdentifier::from_native(
-            der,
-            certificate.signature_algorithm,
-        )?,
-        public_key: PublicKey::from_native(der, certificate.public_key)?,
-        not_before: UtcTime::from_native(certificate.not_before)?,
-        not_after: UtcTime::from_native(certificate.not_after)?,
-        version: u8::try_from(certificate.version).map_err(|_| Error::NativeFailure)?,
-    })
+    Certificate::from_native(der, unsafe { output.assume_init() })
+}
+
+impl<'a> Certificate<'a> {
+    pub(crate) fn from_native(
+        der: &'a [u8],
+        certificate: sys::TC_X509_certificate,
+    ) -> Result<Self, Error> {
+        Ok(Self {
+            encoded: borrowed_span(der, certificate.encoded)?,
+            signed_bytes: borrowed_span(der, certificate.tbs)?,
+            serial: borrowed_span(der, certificate.serial)?,
+            serial_negative: certificate.serial_negative != 0,
+            issuer: borrowed_span(der, certificate.issuer)?,
+            subject: borrowed_span(der, certificate.subject)?,
+            subject_public_key_info: borrowed_span(der, certificate.spki)?,
+            extensions: optional_span(der, certificate.extensions)?,
+            signature: borrowed_span(der, certificate.signature)?,
+            signature_algorithm: AlgorithmIdentifier::from_native(
+                der,
+                certificate.signature_algorithm,
+            )?,
+            public_key: PublicKey::from_native(der, certificate.public_key)?,
+            not_before: UtcTime::from_native(certificate.not_before)?,
+            not_after: UtcTime::from_native(certificate.not_after)?,
+            version: u8::try_from(certificate.version).map_err(|_| Error::NativeFailure)?,
+        })
+    }
 }

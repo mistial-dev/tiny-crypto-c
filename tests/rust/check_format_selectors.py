@@ -31,11 +31,14 @@ FAMILIES = (
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
     "cms_signer_path", "cms_signed_data_path", "piv_key_proof", "piv_inventory",
     "twic_nexgen_key_proof", "piv_cms", "piv_chuid_authentication", "piv_security_authentication",
-    "piv_biometric_authentication",
+    "piv_biometric_authentication", "piv_cvc_signer_authentication",
 )
 CHUID_TRUST = (
     "piv-cms-chuid", "cms-signed-data-path-sha256", "x509-trust-validate",
     "x509-crl-resolve", "x509-crl-index", "x509-path-discover",
+)
+CVC_TRUST = (
+    "x509-trust-validate", "x509-crl-resolve", "x509-crl-index", "x509-path-discover",
 )
 TLV = {
     "header": {"TC_TLV_header_read"},
@@ -193,6 +196,8 @@ def expected_symbols(family, selector):
         return COMMON | {"TC_PIV_CVC_read"}
     if family == "piv_cvc_verify":
         return COMMON | {"TC_PIV_CVC_chain_verify"}
+    if family == "piv_cvc_signer_authentication":
+        return expected_symbols("piv_cvc_verify", selector) | expected_symbols("x509_trust", selector)
     if family == "piv_certificate_profile":
         symbols = COMMON | {
             "TC_PIV_certificate_identity_read", "TC_PIV_oid_identify",
@@ -344,6 +349,8 @@ def main():
                 family = "piv_cvc"
             elif selector.startswith("piv-cvc-verify-"):
                 family = "piv_cvc_verify"
+            elif selector in {"piv-cvc-signer-authenticate", "twic-cvc-signer-authenticate"}:
+                family = "piv_cvc_signer_authentication"
             elif selector in {"piv-certificate-profile", "twic-certificate-profile"}:
                 family = "piv_certificate_profile"
             elif selector.startswith("piv-key-proof-"):
@@ -428,6 +435,10 @@ def main():
                 selected.extend(("x509-crl-index", "x509-path-discover"))
             if family == "piv_chuid_authentication":
                 selected.extend((*CHUID_TRUST, "piv-certificate-profile", "piv-object-chuid"))
+            if family == "piv_cvc_signer_authentication":
+                selected.extend((*CVC_TRUST, "piv-cvc-verify-p256"))
+                if selector.startswith("twic-"):
+                    selected.append("piv-cvc-signer-authenticate")
             selection = ", ".join(f'"{capability}"' for capability in selected)
             profile.write_text(f"schema = 1\nselect = [{selection}]\n")
             card_object = family == "piv" and "-object-" in selector
@@ -472,6 +483,15 @@ def main():
                 unrelated = {"tc_cms_signer_info_read_checked", "tc_x509_path_build_work",
                              "tc_x509_crl_scope_prepare", "tc_piv_get_data",
                              "tc_x509_native_verify_message", "tc_hash_core_init"}
+                assert_symbols(selector, symbols & unrelated, set())
+            if family == "piv_cvc_signer_authentication":
+                helpers = {"tc_piv_cvc_signer_policy", "tc_piv_oid_identify"}
+                twic = {"tc_twic_oid_identify"}
+                assert_symbols(selector, symbols & helpers, helpers)
+                assert_symbols(selector, symbols & twic, twic if selector.startswith("twic-") else set())
+                unrelated = {"TC_PIV_content_signer_validate", "TC_PIV_CVC_validate", "TC_PIV_oid_identify",
+                             "TC_CMS_validate", "TC_X509_validate", "tc_piv_chuid_binding",
+                             "tc_piv_card_identifiers_match", "tc_x509_native_verify_message"}
                 assert_symbols(selector, symbols & unrelated, set())
             if family == "piv_cvc_verify":
                 unrelated = {"tc_x509_path_build_work", "tc_x509_crl_source_layout",
@@ -844,6 +864,33 @@ def main():
                 "TC_PIV_CVC_chain_verify", "TC_EC_coordinate_bytes", "TC_EC_operation_work",
                 "TC_EC_validate_public_key",
             })
+
+        if args.family in {None, "piv_cvc_signer_authentication"}:
+            profile.write_text("schema = 1\nselect = " + json.dumps([
+                "piv-cvc-signer-authenticate", "piv-cvc-verify-p256",
+            ]) + "\n")
+            rejected = subprocess.run(
+                ["cargo", "check", "--locked", "-p", "tiny-crypto-rust"],
+                cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)},
+                capture_output=True, text=True,
+            )
+            if rejected.returncode == 0 or "requires x509-trust-validate and a CVC verification curve" not in rejected.stderr:
+                raise SystemExit(f"CVC signer authentication without trust was not rejected: {rejected.stderr}")
+            profile.write_text("schema = 1\nselect = " + json.dumps([
+                "piv-cvc-signer-authenticate", "twic-cvc-signer-authenticate", "piv-cvc-verify-p256",
+                *CVC_TRUST, "piv-object-certificate-sm-signer-read", "x509-trust-anchor-from-certificate",
+                "x509-signature-native-message", "x509-signature-native-digest",
+                "p256-ecdsa-verify-prehashed", "sha256",
+            ]) + "\n")
+            subprocess.run(
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
+                 "piv_cvc_signer_authentication", "--", "--include-ignored"],
+                cwd=ROOT, env={
+                    **os.environ,
+                    "TINY_CRYPTO_CONFIG": str(profile),
+                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                }, check=True,
+            )
 
         for family, discovery in (
             ("x509_store", ["x509-store-snapshot", "x509-path-discover"]),

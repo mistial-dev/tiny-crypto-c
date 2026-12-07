@@ -17,6 +17,12 @@ use crate::{
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
+#[cfg(tc_capability = "piv-cvc-signer-authenticate")]
+mod signer;
+
+#[cfg(tc_capability = "piv-cvc-signer-authenticate")]
+pub use signer::{authenticate_signer, AuthenticatedSigner, SignerProfile};
+
 /// Curve of the certificate's encoded public key.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Curve {
@@ -195,6 +201,35 @@ impl<'a> Chain<'a> {
     pub const fn with_expected_uuid(mut self, uuid: &'a [u8; 16]) -> Self {
         self.expected_uuid = Some(uuid);
         self
+    }
+
+    /// Verify this chain using a signer accepted under 5FC122 policy.
+    ///
+    /// The returned public key borrows the exact card CVC. Use it for secure
+    /// messaging key confirmation. Review the signer's revocation evidence
+    /// before accepting a session under an optional-evidence policy.
+    #[cfg(tc_capability = "piv-cvc-signer-authenticate")]
+    pub fn verify_authenticated(
+        &self,
+        signer: &AuthenticatedSigner<'_>,
+        curve: VerificationCurve,
+        limits: Limits,
+        points: &mut KeyWorkspace,
+        budget: &mut SignatureBudget,
+        verify: impl FnMut(
+            &SignedMessage<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<VerifiedCard<'a>, Error> {
+        self.verify(
+            TrustedSigner::for_validated_certificate(signer.certificate()),
+            curve,
+            limits,
+            points,
+            &mut budget.remaining,
+            verify,
+        )
     }
 
     /// Check issuer links, curve membership and signatures under `signer`.
