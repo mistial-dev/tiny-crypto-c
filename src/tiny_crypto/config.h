@@ -2720,8 +2720,15 @@
 #endif
 /* Mode width masks use bits 0, 1 and 2 for AES-128, AES-192 and AES-256.
  * Value 8 uses the key widths from the enclosing AES configuration. */
-#define TC_AES_FIXED_WIDTH_MASK (TC_AES_KEY_BITS == 256 ? 4 : TC_AES_KEY_BITS == 192 ? 2 : 1)
-#define TC_AES_SELECT_WIDTHS(mask, configured) ((mask) == 8 ? (configured) : (mask))
+#if TC_AES_KEY_BITS == 256
+#define TC_AES_FIXED_WIDTH_MASK 4
+#elif TC_AES_KEY_BITS == 192
+#define TC_AES_FIXED_WIDTH_MASK 2
+#else
+#define TC_AES_FIXED_WIDTH_MASK 1
+#endif
+#define TC_AES_SELECT_WIDTHS(mask, configured)                                                     \
+  (((mask) == 8) * (configured) + ((mask) != 8) * (mask))
 #define TC_AES_WIDTH_ALLOWED(widths, length)                                                       \
   ((((widths) & 1) && (length) == 16) || (((widths) & 2) && (length) == 24) ||                     \
    (((widths) & 4) && (length) == 32))
@@ -2742,18 +2749,19 @@
     TC_AES_BLOCK_DECRYPT_WIDTHS < 0 || TC_AES_BLOCK_DECRYPT_WIDTHS > 8
 #error "Invalid AES block direction width mask"
 #endif
+#if TC_AES_BINDING_BLOCK
 #define TC_AES_BLOCK_ENCRYPT_MASK                                                                  \
-  (TC_AES_BINDING_BLOCK                                                                            \
-       ? TC_AES_SELECT_WIDTHS(TC_AES_BLOCK_ENCRYPT_WIDTHS, TC_AES_FIXED_WIDTH_MASK)                \
-       : 0)
+  TC_AES_SELECT_WIDTHS(TC_AES_BLOCK_ENCRYPT_WIDTHS, TC_AES_FIXED_WIDTH_MASK)
 #define TC_AES_BLOCK_DECRYPT_MASK                                                                  \
-  (TC_AES_BINDING_BLOCK                                                                            \
-       ? TC_AES_SELECT_WIDTHS(TC_AES_BLOCK_DECRYPT_WIDTHS, TC_AES_FIXED_WIDTH_MASK)                \
-       : 0)
-#define TC_AES_BINDING_BLOCK_MASK (TC_AES_BLOCK_ENCRYPT_MASK | TC_AES_BLOCK_DECRYPT_MASK)
-#if TC_AES_BINDING_BLOCK && !TC_AES_BINDING_BLOCK_MASK
+  TC_AES_SELECT_WIDTHS(TC_AES_BLOCK_DECRYPT_WIDTHS, TC_AES_FIXED_WIDTH_MASK)
+#if (TC_AES_BLOCK_ENCRYPT_WIDTHS | TC_AES_BLOCK_DECRYPT_WIDTHS) == 0
 #error "Selected block directions require at least one AES operation and key width"
 #endif
+#else
+#define TC_AES_BLOCK_ENCRYPT_MASK 0
+#define TC_AES_BLOCK_DECRYPT_MASK 0
+#endif
+#define TC_AES_BINDING_BLOCK_MASK (TC_AES_BLOCK_ENCRYPT_MASK | TC_AES_BLOCK_DECRYPT_MASK)
 #ifndef TC_AES_BINDING_IV_MODES
 #define TC_AES_BINDING_IV_MODES TC_PROFILE_VALUE(0, 0, 0, 0)
 #endif
