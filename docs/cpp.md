@@ -137,10 +137,10 @@ any plaintext. A `GCM` object initialized with a short tag follows the `_short_t
 
 ## One-shot functions
 
-HMAC generation enables keyed streaming objects and the static `mac` methods.
-A verification-only build exposes the static `verify` and `verify_short_tag`
-methods for that digest. KMAC256 exposes the same generation and verification
-phases through its own feature settings.
+For HMAC, choose one-shot generation for the static `mac` and `mac_short_tag`
+methods, streaming generation for keyed objects, or verification for the static
+`verify` and `verify_short_tag` methods. KMAC256 has separate generation and
+verification switches.
 
 Hash, HMAC, MD5 and KMAC256 inputs are `bytes` spans. Fixed-length digests and full HMAC tags go to
 digest-sized arrays. A one-shot HMAC writes `tag.capacity` bytes, from

@@ -171,11 +171,12 @@ dependency that `config.h` requires.
 | `TINY_CRYPTO_DRBG_HMAC_SHA512`         | SHA-512   | SHA-512   | SHA-512   | SHA-512   | HMAC_DRBG with SHA-512                                             |
 | `TINY_CRYPTO_DRBG_ENABLE_CTR`          | OFF       | OFF       | OFF       | ON        | CTR_DRBG over the selected AES widths                              |
 
-Each HMAC generation form follows the digest's `_GENERATE` switch in AUTO. Set
-`TINY_CRYPTO_HMAC_SHA256_GENERATE=OFF` and
-`TINY_CRYPTO_HMAC_SHA256_GENERATE_STREAM=ON` to keep only streaming generation.
-Verification has its own switch. Key derivation and HMAC_DRBG can use the HMAC
-core with the public HMAC operations disabled.
+Each HMAC generation form follows the digest's `_GENERATE` switch in AUTO.
+To select streaming generation for HMAC-SHA-256, enable `TINY_CRYPTO_ENABLE_HMAC`
+and `TINY_CRYPTO_ENABLE_SHA256`. Set `TINY_CRYPTO_HMAC_SHA256_GENERATE=OFF`
+and `TINY_CRYPTO_HMAC_SHA256_GENERATE_STREAM=ON`. Select verification with
+`TINY_CRYPTO_HMAC_SHA256_VERIFY`. Key derivation and HMAC_DRBG can use the
+HMAC core with the public operations disabled.
 
 | Option                                     | Default                 | micro                   | mini                    | desktop                 | Purpose                  |
 | ------------------------------------------ | ----------------------- | ----------------------- | ----------------------- | ----------------------- | ------------------------ |
