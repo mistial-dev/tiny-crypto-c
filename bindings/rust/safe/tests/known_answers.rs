@@ -2800,20 +2800,28 @@ fn an10922_rejects_disabled_algorithms() {
     }
 }
 
-#[cfg(any(tc_des_cmac_generate, tc_des_cmac_verify))]
+#[cfg(any(
+    tc_des_cmac_generate_oneshot,
+    tc_des_cmac_generate_stream,
+    tc_des_cmac_verify
+))]
 const DES_CMAC_KEY: [u8; 24] = [
     0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01,
     0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23,
 ];
-#[cfg(any(tc_des_cmac_generate, tc_des_cmac_verify))]
+#[cfg(any(
+    tc_des_cmac_generate_oneshot,
+    tc_des_cmac_generate_stream,
+    tc_des_cmac_verify
+))]
 const DES_CMAC_MESSAGE: &[u8] = b"tiny-DES-c CMAC Test!";
 
 macro_rules! des_cmac_vector {
-    ($generate_case:ident, $verify_case:ident, $key:ident, $width:literal,
-     $generate:literal, $verify:literal, $tag:expr) => {
-        #[cfg(tc_capability = $generate)]
+    ($oneshot_case:ident, $stream_case:ident, $verify_case:ident, $key:ident, $width:literal,
+     $oneshot:literal, $stream:literal, $verify:literal, $tag:expr) => {
+        #[cfg(tc_capability = $oneshot)]
         #[test]
-        fn $generate_case() {
+        fn $oneshot_case() {
             use tiny_crypto_rust::{mac::des_cmac::$key, Error};
 
             let key = $key::new(DES_CMAC_KEY[..$width].try_into().unwrap());
@@ -2827,6 +2835,15 @@ macro_rules! des_cmac_vector {
                 key.authenticate_into(DES_CMAC_MESSAGE, &mut short),
                 Err(Error::Argument)
             );
+        }
+
+        #[cfg(tc_capability = $stream)]
+        #[test]
+        fn $stream_case() {
+            use tiny_crypto_rust::mac::des_cmac::$key;
+
+            let key = $key::new(DES_CMAC_KEY[..$width].try_into().unwrap());
+            let tag: [u8; 8] = $tag;
             let mut stream = key.authenticator().unwrap();
             stream.update(&[]).unwrap();
             stream.set_chaining_value(&[0; 8]).unwrap();
@@ -2857,40 +2874,49 @@ macro_rules! des_cmac_vector {
 }
 
 des_cmac_vector!(
-    des_cmac_generate,
+    des_cmac_generate_oneshot,
+    des_cmac_generate_stream,
     des_cmac_verify,
     Des,
     8,
-    "des-cmac-generate",
+    "des-cmac-generate-oneshot",
+    "des-cmac-generate-stream",
     "des-cmac-verify",
     [0x0a, 0xa5, 0xf5, 0xff, 0x35, 0xe8, 0x9f, 0x6a]
 );
 des_cmac_vector!(
-    tdea2_cmac_generate,
+    tdea2_cmac_generate_oneshot,
+    tdea2_cmac_generate_stream,
     tdea2_cmac_verify,
     Tdea2Key,
     16,
-    "tdea2-cmac-generate",
+    "tdea2-cmac-generate-oneshot",
+    "tdea2-cmac-generate-stream",
     "tdea2-cmac-verify",
     [0x3c, 0xc1, 0x01, 0x09, 0xae, 0x58, 0xa5, 0xa6]
 );
 des_cmac_vector!(
-    tdea3_cmac_generate,
+    tdea3_cmac_generate_oneshot,
+    tdea3_cmac_generate_stream,
     tdea3_cmac_verify,
     Tdea3Key,
     24,
-    "tdea3-cmac-generate",
+    "tdea3-cmac-generate-oneshot",
+    "tdea3-cmac-generate-stream",
     "tdea3-cmac-verify",
     [0xea, 0x5e, 0x07, 0x9a, 0xac, 0x25, 0x18, 0xe9]
 );
 
 #[cfg(all(
-    tc_capability = "des-cmac-generate",
+    tc_capability = "des-cmac-generate-oneshot",
+    tc_capability = "des-cmac-generate-stream",
     tc_capability = "tdea2-cmac-verify",
     not(any(
         tc_capability = "des-cmac-verify",
-        tc_capability = "tdea2-cmac-generate",
-        tc_capability = "tdea3-cmac-generate",
+        tc_capability = "tdea2-cmac-generate-oneshot",
+        tc_capability = "tdea2-cmac-generate-stream",
+        tc_capability = "tdea3-cmac-generate-oneshot",
+        tc_capability = "tdea3-cmac-generate-stream",
         tc_capability = "tdea3-cmac-verify"
     ))
 ))]
@@ -3743,22 +3769,16 @@ fn des_stream_native_rejects_unselected_widths() {
 
 macro_rules! iso9797_vector {
     ($variant:ident, $padding:ident, $key:expr, $message:expr, $answer:literal,
-     $generate:literal => $generate_case:ident, $verify:literal => $verify_case:ident) => {
-        #[cfg(tc_capability = $generate)]
+     $oneshot:literal => $oneshot_case:ident, $stream:literal => $stream_case:ident, $verify:literal => $verify_case:ident) => {
+        #[cfg(tc_capability = $oneshot)]
         #[test]
-        fn $generate_case() {
+        fn $oneshot_case() {
             use tiny_crypto_rust::{mac::iso9797::$variant::$padding as Mac, Error};
 
             let key = $key;
             let message = $message;
             let expected = hex::<8>($answer);
             assert_eq!(Mac::authenticate(&key, message), Ok(expected));
-            let mut mac = Mac::authenticator(&key).unwrap();
-            mac.update(&message[..5]).unwrap();
-            mac.update(&[]).unwrap();
-            mac.update(&message[5..]).unwrap();
-            assert_eq!(mac.finalize(), Ok(expected));
-
             let mut short = [0xa5; 8];
             Mac::authenticate_short_into(&key, message, &mut short[..4]).unwrap();
             assert_eq!(&short[..4], &expected[..4]);
@@ -3768,6 +3788,21 @@ macro_rules! iso9797_vector {
                 Err(Error::Argument)
             );
             assert_eq!(&short[4..], &[0xa5; 4]);
+        }
+
+        #[cfg(tc_capability = $stream)]
+        #[test]
+        fn $stream_case() {
+            use tiny_crypto_rust::mac::iso9797::$variant::$padding as Mac;
+
+            let key = $key;
+            let message = $message;
+            let expected = hex::<8>($answer);
+            let mut mac = Mac::authenticator(&key).unwrap();
+            mac.update(&message[..5]).unwrap();
+            mac.update(&[]).unwrap();
+            mac.update(&message[5..]).unwrap();
+            assert_eq!(mac.finalize(), Ok(expected));
         }
 
         #[cfg(tc_capability = $verify)]
@@ -3797,74 +3832,86 @@ macro_rules! iso9797_vector {
 // OpenSSL CBC and ECB with the ISO 9797 padding and output transforms.
 iso9797_vector!(
     alg1_tdea2, NoPadding, hex::<16>("0123456789abcdef23456789abcdef01"), b"ISO9797 vectors!", "f5938f6c77cd1b92",
-    "iso9797-alg1-tdea2-aligned-generate" => iso9797_alg1_tdea2_aligned_generate,
+    "iso9797-alg1-tdea2-aligned-generate-oneshot" => iso9797_alg1_tdea2_aligned_generate_oneshot,
+    "iso9797-alg1-tdea2-aligned-generate-stream" => iso9797_alg1_tdea2_aligned_generate_stream,
     "iso9797-alg1-tdea2-aligned-verify" => iso9797_alg1_tdea2_aligned_verify
 );
 iso9797_vector!(
     alg1_tdea2, Method1, hex::<16>("0123456789abcdef23456789abcdef01"), &b"ISO9797 vectors!"[..13], "7786177cb4830457",
-    "iso9797-alg1-tdea2-method1-generate" => iso9797_alg1_tdea2_method1_generate,
+    "iso9797-alg1-tdea2-method1-generate-oneshot" => iso9797_alg1_tdea2_method1_generate_oneshot,
+    "iso9797-alg1-tdea2-method1-generate-stream" => iso9797_alg1_tdea2_method1_generate_stream,
     "iso9797-alg1-tdea2-method1-verify" => iso9797_alg1_tdea2_method1_verify
 );
 iso9797_vector!(
     alg1_tdea2, Method2, hex::<16>("0123456789abcdef23456789abcdef01"), &b"ISO9797 vectors!"[..13], "f738d770a7a88a58",
-    "iso9797-alg1-tdea2-method2-generate" => iso9797_alg1_tdea2_method2_generate,
+    "iso9797-alg1-tdea2-method2-generate-oneshot" => iso9797_alg1_tdea2_method2_generate_oneshot,
+    "iso9797-alg1-tdea2-method2-generate-stream" => iso9797_alg1_tdea2_method2_generate_stream,
     "iso9797-alg1-tdea2-method2-verify" => iso9797_alg1_tdea2_method2_verify
 );
 iso9797_vector!(
     alg1_tdea3, NoPadding, hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"), b"ISO9797 vectors!", "7567bad03445bb4a",
-    "iso9797-alg1-tdea3-aligned-generate" => iso9797_alg1_tdea3_aligned_generate,
+    "iso9797-alg1-tdea3-aligned-generate-oneshot" => iso9797_alg1_tdea3_aligned_generate_oneshot,
+    "iso9797-alg1-tdea3-aligned-generate-stream" => iso9797_alg1_tdea3_aligned_generate_stream,
     "iso9797-alg1-tdea3-aligned-verify" => iso9797_alg1_tdea3_aligned_verify
 );
 iso9797_vector!(
     alg1_tdea3, Method1, hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"), &b"ISO9797 vectors!"[..13], "32d6209048cc6087",
-    "iso9797-alg1-tdea3-method1-generate" => iso9797_alg1_tdea3_method1_generate,
+    "iso9797-alg1-tdea3-method1-generate-oneshot" => iso9797_alg1_tdea3_method1_generate_oneshot,
+    "iso9797-alg1-tdea3-method1-generate-stream" => iso9797_alg1_tdea3_method1_generate_stream,
     "iso9797-alg1-tdea3-method1-verify" => iso9797_alg1_tdea3_method1_verify
 );
 iso9797_vector!(
     alg1_tdea3, Method2, hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"), &b"ISO9797 vectors!"[..13], "d609499e8b0b8579",
-    "iso9797-alg1-tdea3-method2-generate" => iso9797_alg1_tdea3_method2_generate,
+    "iso9797-alg1-tdea3-method2-generate-oneshot" => iso9797_alg1_tdea3_method2_generate_oneshot,
+    "iso9797-alg1-tdea3-method2-generate-stream" => iso9797_alg1_tdea3_method2_generate_stream,
     "iso9797-alg1-tdea3-method2-verify" => iso9797_alg1_tdea3_method2_verify
 );
 iso9797_vector!(
     alg3_tdea2, NoPadding, hex::<16>("0123456789abcdef23456789abcdef01"), b"ISO9797 vectors!", "3b28616a3ebec93e",
-    "iso9797-alg3-tdea2-aligned-generate" => iso9797_alg3_tdea2_aligned_generate,
+    "iso9797-alg3-tdea2-aligned-generate-oneshot" => iso9797_alg3_tdea2_aligned_generate_oneshot,
+    "iso9797-alg3-tdea2-aligned-generate-stream" => iso9797_alg3_tdea2_aligned_generate_stream,
     "iso9797-alg3-tdea2-aligned-verify" => iso9797_alg3_tdea2_aligned_verify
 );
 iso9797_vector!(
     alg3_tdea2, Method1, hex::<16>("0123456789abcdef23456789abcdef01"), &b"ISO9797 vectors!"[..13], "d147b1c89bacce35",
-    "iso9797-alg3-tdea2-method1-generate" => iso9797_alg3_tdea2_method1_generate,
+    "iso9797-alg3-tdea2-method1-generate-oneshot" => iso9797_alg3_tdea2_method1_generate_oneshot,
+    "iso9797-alg3-tdea2-method1-generate-stream" => iso9797_alg3_tdea2_method1_generate_stream,
     "iso9797-alg3-tdea2-method1-verify" => iso9797_alg3_tdea2_method1_verify
 );
 iso9797_vector!(
     alg3_tdea2, Method2, hex::<16>("0123456789abcdef23456789abcdef01"), &b"ISO9797 vectors!"[..13], "36b29671853e252d",
-    "iso9797-alg3-tdea2-method2-generate" => iso9797_alg3_tdea2_method2_generate,
+    "iso9797-alg3-tdea2-method2-generate-oneshot" => iso9797_alg3_tdea2_method2_generate_oneshot,
+    "iso9797-alg3-tdea2-method2-generate-stream" => iso9797_alg3_tdea2_method2_generate_stream,
     "iso9797-alg3-tdea2-method2-verify" => iso9797_alg3_tdea2_method2_verify
 );
 iso9797_vector!(
     alg3_tdea3, NoPadding, hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"), b"ISO9797 vectors!", "cac700c538ae2ff4",
-    "iso9797-alg3-tdea3-aligned-generate" => iso9797_alg3_tdea3_aligned_generate,
+    "iso9797-alg3-tdea3-aligned-generate-oneshot" => iso9797_alg3_tdea3_aligned_generate_oneshot,
+    "iso9797-alg3-tdea3-aligned-generate-stream" => iso9797_alg3_tdea3_aligned_generate_stream,
     "iso9797-alg3-tdea3-aligned-verify" => iso9797_alg3_tdea3_aligned_verify
 );
 iso9797_vector!(
     alg3_tdea3, Method1, hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"), &b"ISO9797 vectors!"[..13], "be23ad2772c8905b",
-    "iso9797-alg3-tdea3-method1-generate" => iso9797_alg3_tdea3_method1_generate,
+    "iso9797-alg3-tdea3-method1-generate-oneshot" => iso9797_alg3_tdea3_method1_generate_oneshot,
+    "iso9797-alg3-tdea3-method1-generate-stream" => iso9797_alg3_tdea3_method1_generate_stream,
     "iso9797-alg3-tdea3-method1-verify" => iso9797_alg3_tdea3_method1_verify
 );
 iso9797_vector!(
     alg3_tdea3, Method2, hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123"), &b"ISO9797 vectors!"[..13], "c49de2c43881b014",
-    "iso9797-alg3-tdea3-method2-generate" => iso9797_alg3_tdea3_method2_generate,
+    "iso9797-alg3-tdea3-method2-generate-oneshot" => iso9797_alg3_tdea3_method2_generate_oneshot,
+    "iso9797-alg3-tdea3-method2-generate-stream" => iso9797_alg3_tdea3_method2_generate_stream,
     "iso9797-alg3-tdea3-method2-verify" => iso9797_alg3_tdea3_method2_verify
 );
 
 #[cfg(all(
-    tc_capability = "iso9797-alg3-tdea2-method2-generate",
+    tc_capability = "iso9797-alg3-tdea2-method2-generate-oneshot",
     tc_capability = "iso9797-alg3-tdea2-method1-verify",
     tc_capability = "iso9797-alg1-tdea3-aligned-verify",
     not(any(
-        tc_capability = "iso9797-alg3-tdea2-method1-generate",
+        tc_capability = "iso9797-alg3-tdea2-method1-generate-oneshot",
         tc_capability = "iso9797-alg3-tdea2-method2-verify",
         tc_capability = "iso9797-alg1-tdea2-aligned-verify",
-        tc_capability = "iso9797-alg3-tdea3-method2-generate"
+        tc_capability = "iso9797-alg3-tdea3-method2-generate-oneshot"
     ))
 ))]
 #[test]

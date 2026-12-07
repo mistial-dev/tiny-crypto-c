@@ -162,7 +162,8 @@ def main():
             "aes192-siv-seal", "hmac-sha384-generate-oneshot", "hmac-sha384-generate-stream",
             "hkdf-sha512-derive",
             "des-block-encrypt", "des-ctr", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt",
-            "iso9797-alg3-tdea2-method1-generate", "iso9797-alg3-tdea2-method2-generate",
+            "iso9797-alg3-tdea2-method1-generate-oneshot", "iso9797-alg3-tdea2-method1-generate-stream",
+            "iso9797-alg3-tdea2-method2-generate-oneshot", "iso9797-alg3-tdea2-method2-generate-stream",
             "drbg-ctr-aes128-no-df", "drbg-ctr-aes256-df",
             "rsa3072-pkcs1v15-verify-prepared-sha384",
             "rsa2048-pss-encode-sha256-mgf1-sha256", "rsa3072-pss-encode-sha256-mgf1-sha384",
@@ -203,7 +204,8 @@ def main():
         assert des_keys["CFB1_DECRYPT"] == [16] and des_keys["CFB1_ENCRYPT"] == [], report
         iso_masks = report["iso9797_padding_masks"]
         assert {name: mask for name, mask in iso_masks.items() if mask} == {
-            "ALG3_TDEA2_GENERATE": 6,
+            "ALG3_TDEA2_GENERATE_ONESHOT": 6,
+            "ALG3_TDEA2_GENERATE_STREAM": 6,
         }, report
         assert "TC_AES_ENABLE_DYNAMIC" not in report["native_switches"], report
         assert {"TC_HMAC_SHA384_GENERATE_ONESHOT", "TC_HMAC_SHA384_GENERATE_STREAM"} <= set(

@@ -1856,19 +1856,43 @@ switches = ["TC_ENABLE_AN10922", "TC_ENABLE_DES", "TC_DES_ENABLE_TDES", "TC_AN10
 switches = ["TC_ENABLE_AN10922", "TC_ENABLE_DES", "TC_DES_ENABLE_TDES", "TC_AN10922_ENABLE_TDEA3"]
 
 [capabilities.des-cmac-generate]
-switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_DES_GENERATE"]
+includes = ["des-cmac-generate-oneshot", "des-cmac-generate-stream"]
+
+[capabilities.des-cmac-generate-oneshot]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_DES_GENERATE_ONESHOT"]
+
+[capabilities.des-cmac-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_DES_GENERATE_STREAM"]
 
 [capabilities.des-cmac-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_DES_VERIFY"]
 
 [capabilities.tdea2-cmac-generate]
-switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_TDEA2_GENERATE"]
+includes = ["tdea2-cmac-generate-oneshot", "tdea2-cmac-generate-stream"]
+
+[capabilities.tdea2-cmac-generate-oneshot]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_TDEA2_GENERATE_ONESHOT"]
+
+[capabilities.tdea2-cmac-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_TDEA2_GENERATE_STREAM"]
 
 [capabilities.tdea2-cmac-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_TDEA2_VERIFY"]
 
 [capabilities.tdea3-cmac-generate]
-switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_TDEA3_GENERATE"]
+includes = ["tdea3-cmac-generate-oneshot", "tdea3-cmac-generate-stream"]
+
+[capabilities.tdea3-cmac-generate-oneshot]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_TDEA3_GENERATE_ONESHOT"]
+
+[capabilities.tdea3-cmac-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_TDEA3_GENERATE_STREAM"]
 
 [capabilities.tdea3-cmac-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_CMAC", "TC_DES_CMAC_TDEA3_VERIFY"]
@@ -2153,96 +2177,204 @@ switches = ["TC_ENABLE_DES"]
 des_mode = { width = 24, operation = "CFB64_DECRYPT" }
 
 [capabilities.iso9797-alg1-tdea2-aligned-generate]
+includes = ["iso9797-alg1-tdea2-aligned-generate-oneshot", "iso9797-alg1-tdea2-aligned-generate-stream"]
+
+[capabilities.iso9797-alg1-tdea2-aligned-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
-iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE", padding = 0 }
+iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE_ONESHOT", padding = 0 }
+
+[capabilities.iso9797-alg1-tdea2-aligned-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE_STREAM", padding = 0 }
 
 [capabilities.iso9797-alg1-tdea2-aligned-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA2", direction = "VERIFY", padding = 0 }
 
 [capabilities.iso9797-alg1-tdea2-method1-generate]
+includes = ["iso9797-alg1-tdea2-method1-generate-oneshot", "iso9797-alg1-tdea2-method1-generate-stream"]
+
+[capabilities.iso9797-alg1-tdea2-method1-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
-iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE", padding = 1 }
+iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE_ONESHOT", padding = 1 }
+
+[capabilities.iso9797-alg1-tdea2-method1-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE_STREAM", padding = 1 }
 
 [capabilities.iso9797-alg1-tdea2-method1-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA2", direction = "VERIFY", padding = 1 }
 
 [capabilities.iso9797-alg1-tdea2-method2-generate]
+includes = ["iso9797-alg1-tdea2-method2-generate-oneshot", "iso9797-alg1-tdea2-method2-generate-stream"]
+
+[capabilities.iso9797-alg1-tdea2-method2-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
-iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE", padding = 2 }
+iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE_ONESHOT", padding = 2 }
+
+[capabilities.iso9797-alg1-tdea2-method2-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA2", direction = "GENERATE_STREAM", padding = 2 }
 
 [capabilities.iso9797-alg1-tdea2-method2-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA2", direction = "VERIFY", padding = 2 }
 
 [capabilities.iso9797-alg1-tdea3-aligned-generate]
+includes = ["iso9797-alg1-tdea3-aligned-generate-oneshot", "iso9797-alg1-tdea3-aligned-generate-stream"]
+
+[capabilities.iso9797-alg1-tdea3-aligned-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
-iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE", padding = 0 }
+iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE_ONESHOT", padding = 0 }
+
+[capabilities.iso9797-alg1-tdea3-aligned-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE_STREAM", padding = 0 }
 
 [capabilities.iso9797-alg1-tdea3-aligned-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA3", direction = "VERIFY", padding = 0 }
 
 [capabilities.iso9797-alg1-tdea3-method1-generate]
+includes = ["iso9797-alg1-tdea3-method1-generate-oneshot", "iso9797-alg1-tdea3-method1-generate-stream"]
+
+[capabilities.iso9797-alg1-tdea3-method1-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
-iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE", padding = 1 }
+iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE_ONESHOT", padding = 1 }
+
+[capabilities.iso9797-alg1-tdea3-method1-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE_STREAM", padding = 1 }
 
 [capabilities.iso9797-alg1-tdea3-method1-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA3", direction = "VERIFY", padding = 1 }
 
 [capabilities.iso9797-alg1-tdea3-method2-generate]
+includes = ["iso9797-alg1-tdea3-method2-generate-oneshot", "iso9797-alg1-tdea3-method2-generate-stream"]
+
+[capabilities.iso9797-alg1-tdea3-method2-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
-iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE", padding = 2 }
+iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE_ONESHOT", padding = 2 }
+
+[capabilities.iso9797-alg1-tdea3-method2-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG1_TDEA3", direction = "GENERATE_STREAM", padding = 2 }
 
 [capabilities.iso9797-alg1-tdea3-method2-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG1_TDEA3", direction = "VERIFY", padding = 2 }
 
 [capabilities.iso9797-alg3-tdea2-aligned-generate]
+includes = ["iso9797-alg3-tdea2-aligned-generate-oneshot", "iso9797-alg3-tdea2-aligned-generate-stream"]
+
+[capabilities.iso9797-alg3-tdea2-aligned-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
-iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE", padding = 0 }
+iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE_ONESHOT", padding = 0 }
+
+[capabilities.iso9797-alg3-tdea2-aligned-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE_STREAM", padding = 0 }
 
 [capabilities.iso9797-alg3-tdea2-aligned-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA2", direction = "VERIFY", padding = 0 }
 
 [capabilities.iso9797-alg3-tdea2-method1-generate]
+includes = ["iso9797-alg3-tdea2-method1-generate-oneshot", "iso9797-alg3-tdea2-method1-generate-stream"]
+
+[capabilities.iso9797-alg3-tdea2-method1-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
-iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE", padding = 1 }
+iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE_ONESHOT", padding = 1 }
+
+[capabilities.iso9797-alg3-tdea2-method1-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE_STREAM", padding = 1 }
 
 [capabilities.iso9797-alg3-tdea2-method1-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA2", direction = "VERIFY", padding = 1 }
 
 [capabilities.iso9797-alg3-tdea2-method2-generate]
+includes = ["iso9797-alg3-tdea2-method2-generate-oneshot", "iso9797-alg3-tdea2-method2-generate-stream"]
+
+[capabilities.iso9797-alg3-tdea2-method2-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
-iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE", padding = 2 }
+iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE_ONESHOT", padding = 2 }
+
+[capabilities.iso9797-alg3-tdea2-method2-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA2", direction = "GENERATE_STREAM", padding = 2 }
 
 [capabilities.iso9797-alg3-tdea2-method2-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA2", direction = "VERIFY", padding = 2 }
 
 [capabilities.iso9797-alg3-tdea3-aligned-generate]
+includes = ["iso9797-alg3-tdea3-aligned-generate-oneshot", "iso9797-alg3-tdea3-aligned-generate-stream"]
+
+[capabilities.iso9797-alg3-tdea3-aligned-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
-iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE", padding = 0 }
+iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE_ONESHOT", padding = 0 }
+
+[capabilities.iso9797-alg3-tdea3-aligned-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE_STREAM", padding = 0 }
 
 [capabilities.iso9797-alg3-tdea3-aligned-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA3", direction = "VERIFY", padding = 0 }
 
 [capabilities.iso9797-alg3-tdea3-method1-generate]
+includes = ["iso9797-alg3-tdea3-method1-generate-oneshot", "iso9797-alg3-tdea3-method1-generate-stream"]
+
+[capabilities.iso9797-alg3-tdea3-method1-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
-iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE", padding = 1 }
+iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE_ONESHOT", padding = 1 }
+
+[capabilities.iso9797-alg3-tdea3-method1-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE_STREAM", padding = 1 }
 
 [capabilities.iso9797-alg3-tdea3-method1-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
 iso9797 = { variant = "ALG3_TDEA3", direction = "VERIFY", padding = 1 }
 
 [capabilities.iso9797-alg3-tdea3-method2-generate]
+includes = ["iso9797-alg3-tdea3-method2-generate-oneshot", "iso9797-alg3-tdea3-method2-generate-stream"]
+
+[capabilities.iso9797-alg3-tdea3-method2-generate-oneshot]
+cargo = false
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
-iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE", padding = 2 }
+iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE_ONESHOT", padding = 2 }
+
+[capabilities.iso9797-alg3-tdea3-method2-generate-stream]
+cargo = false
+switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]
+iso9797 = { variant = "ALG3_TDEA3", direction = "GENERATE_STREAM", padding = 2 }
 
 [capabilities.iso9797-alg3-tdea3-method2-verify]
 switches = ["TC_ENABLE_DES", "TC_DES_ENABLE_ISO9797"]

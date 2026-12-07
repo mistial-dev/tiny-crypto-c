@@ -272,6 +272,18 @@ MD5 uses its engine switch for both defaults.
 | `TINY_CRYPTO_DES_ENABLE_ISO9797`          | OFF        | OFF        | OFF        | OFF        | ISO/IEC 9797-1 MAC algorithms 1 and 3                    |
 | `TINY_CRYPTO_DES_REJECT_WEAK_KEYS`        | OFF        | OFF        | OFF        | OFF        | Reject weak DES keys and degenerate TDEA bundles         |
 
+DES-CMAC generation switches set the defaults for both forms at each key width.
+Override `_GENERATE_ONESHOT` or `_GENERATE_STREAM` to select one form.
+
+| Option                                        | Default          | Micro            | Mini             | Desktop          | Effect                                 |
+| --------------------------------------------- | ---------------- | ---------------- | ---------------- | ---------------- | -------------------------------------- |
+| `TINY_CRYPTO_DES_CMAC_DES_GENERATE_ONESHOT`   | DES generation   | DES generation   | DES generation   | DES generation   | Enable one-shot DES-CMAC generation    |
+| `TINY_CRYPTO_DES_CMAC_DES_GENERATE_STREAM`    | DES generation   | DES generation   | DES generation   | DES generation   | Enable streaming DES-CMAC generation   |
+| `TINY_CRYPTO_DES_CMAC_TDEA2_GENERATE_ONESHOT` | TDEA2 generation | TDEA2 generation | TDEA2 generation | TDEA2 generation | Enable one-shot TDEA2-CMAC generation  |
+| `TINY_CRYPTO_DES_CMAC_TDEA2_GENERATE_STREAM`  | TDEA2 generation | TDEA2 generation | TDEA2 generation | TDEA2 generation | Enable streaming TDEA2-CMAC generation |
+| `TINY_CRYPTO_DES_CMAC_TDEA3_GENERATE_ONESHOT` | TDEA3 generation | TDEA3 generation | TDEA3 generation | TDEA3 generation | Enable one-shot TDEA3-CMAC generation  |
+| `TINY_CRYPTO_DES_CMAC_TDEA3_GENERATE_STREAM`  | TDEA3 generation | TDEA3 generation | TDEA3 generation | TDEA3 generation | Enable streaming TDEA3-CMAC generation |
+
 ## Formats, compression and trust
 
 | Option                                                  | Default     | micro       | mini        | desktop     | Purpose                                                         |
@@ -633,6 +645,21 @@ TWIC content and attribute identifiers. Enable BER independently when needed.
 | `TINY_CRYPTO_EC_GENERATE_CURVES`                       | `none`, `p192`, `p256`, `p192-p256`, `p384`, `p192-p384`, `p256-p384`, `p192-p256-p384`, `all-enabled`                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `all-enabled`   |
 | `TINY_CRYPTO_EC_VERIFY_MODE`                           | `sequential`, `shamir`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `sequential`    |
 | `TINY_CRYPTO_KMAC_KECCAK_MODE`                         | `compact`, `table`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `compact`       |
+
+Each ISO 9797 algorithm and key width has a common `_GENERATE_PADDINGS` setting.
+Set it to `off` for that combination before choosing separate paddings through
+`_GENERATE_ONESHOT_PADDINGS` and `_GENERATE_STREAM_PADDINGS`.
+
+| Option                                                         | Values                                                                                                 | Default |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------- |
+| `TINY_CRYPTO_DES_ISO9797_ALG1_TDEA2_GENERATE_ONESHOT_PADDINGS` | `off`, `aligned`, `method1`, `aligned-method1`, `method2`, `aligned-method2`, `method1-method2`, `all` | `off`   |
+| `TINY_CRYPTO_DES_ISO9797_ALG1_TDEA2_GENERATE_STREAM_PADDINGS`  | `off`, `aligned`, `method1`, `aligned-method1`, `method2`, `aligned-method2`, `method1-method2`, `all` | `off`   |
+| `TINY_CRYPTO_DES_ISO9797_ALG1_TDEA3_GENERATE_ONESHOT_PADDINGS` | `off`, `aligned`, `method1`, `aligned-method1`, `method2`, `aligned-method2`, `method1-method2`, `all` | `off`   |
+| `TINY_CRYPTO_DES_ISO9797_ALG1_TDEA3_GENERATE_STREAM_PADDINGS`  | `off`, `aligned`, `method1`, `aligned-method1`, `method2`, `aligned-method2`, `method1-method2`, `all` | `off`   |
+| `TINY_CRYPTO_DES_ISO9797_ALG3_TDEA2_GENERATE_ONESHOT_PADDINGS` | `off`, `aligned`, `method1`, `aligned-method1`, `method2`, `aligned-method2`, `method1-method2`, `all` | `off`   |
+| `TINY_CRYPTO_DES_ISO9797_ALG3_TDEA2_GENERATE_STREAM_PADDINGS`  | `off`, `aligned`, `method1`, `aligned-method1`, `method2`, `aligned-method2`, `method1-method2`, `all` | `off`   |
+| `TINY_CRYPTO_DES_ISO9797_ALG3_TDEA3_GENERATE_ONESHOT_PADDINGS` | `off`, `aligned`, `method1`, `aligned-method1`, `method2`, `aligned-method2`, `method1-method2`, `all` | `off`   |
+| `TINY_CRYPTO_DES_ISO9797_ALG3_TDEA3_GENERATE_STREAM_PADDINGS`  | `off`, `aligned`, `method1`, `aligned-method1`, `method2`, `aligned-method2`, `method1-method2`, `all` | `off`   |
 
 `TINY_CRYPTO_AES_KEY_BITS` fixes the key size of the `aes.h` API, including the AES-CMAC keys that
 KBKDF uses and the key wrap KEK. `TINY_CRYPTO_AES_ENABLE_DYNAMIC` adds per-context 128, 192 and

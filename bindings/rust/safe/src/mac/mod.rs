@@ -7,13 +7,21 @@
     tc_aes_cmac_verify
 ))]
 pub mod cmac;
-#[cfg(any(tc_des_cmac_generate, tc_des_cmac_verify))]
+#[cfg(any(
+    tc_des_cmac_generate_oneshot,
+    tc_des_cmac_generate_stream,
+    tc_des_cmac_verify
+))]
 pub mod des_cmac;
 
 #[cfg(tc_hmac)]
 pub mod hmac;
 
-#[cfg(any(tc_iso9797_generate, tc_iso9797_verify))]
+#[cfg(any(
+    tc_iso9797_generate_oneshot,
+    tc_iso9797_generate_stream,
+    tc_iso9797_verify
+))]
 pub mod iso9797;
 
 #[cfg(any(
@@ -26,7 +34,7 @@ pub mod kmac256;
 #[cfg(any(
     tc_aes_cmac_generate_oneshot,
     tc_aes_cmac_verify,
-    tc_des_cmac_generate,
+    tc_des_cmac_generate_oneshot,
     tc_des_cmac_verify
 ))]
 fn cmac_tag_length(length: usize, min: usize, max: usize, short: bool) -> Result<(), crate::Error> {
@@ -46,13 +54,11 @@ fn cmac_tag_length(length: usize, min: usize, max: usize, short: bool) -> Result
     tc_aes_cmac_generate_oneshot,
     tc_aes_cmac_generate_stream,
     tc_aes_cmac_verify,
-    tc_des_cmac_generate,
+    tc_des_cmac_generate_oneshot,
+    tc_des_cmac_generate_stream,
     tc_des_cmac_verify
 ))]
 macro_rules! cmac_width {
-    ($name:ident, $bytes:literal, $tag_bytes:literal, $generate:literal, $verify:literal) => {
-        cmac_width!($name, $bytes, $tag_bytes, $generate, $generate, $verify);
-    };
     ($name:ident, $bytes:literal, $tag_bytes:literal, $oneshot:literal, $stream:literal, $verify:literal) => {
         #[cfg(any(tc_capability = $oneshot, tc_capability = $stream, tc_capability = $verify))]
         pub type $name = Key<$bytes>;
@@ -115,7 +121,8 @@ macro_rules! cmac_width {
     tc_aes_cmac_generate_oneshot,
     tc_aes_cmac_generate_stream,
     tc_aes_cmac_verify,
-    tc_des_cmac_generate,
+    tc_des_cmac_generate_oneshot,
+    tc_des_cmac_generate_stream,
     tc_des_cmac_verify
 ))]
 use cmac_width;

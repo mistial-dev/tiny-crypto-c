@@ -212,15 +212,17 @@ them and limits failed verification attempts.
 Legacy protocols can select DES or TDEA CMAC with a `des`, `tdea2`, or
 `tdea3` prefix and a `cmac-generate` or `cmac-verify` suffix. The full
 tag is eight bytes. The `Des`, `Tdea2Key`, and `Tdea3Key` types accept
-8-, 16-, and 24-byte keys, respectively. Generation supports one-shot and
-streaming authentication. Call `set_chaining_value` before the first
+8-, 16-, and 24-byte keys, respectively. Append `-oneshot` or `-stream` to the
+generation selector in an application manifest to enable just that form.
+Call `set_chaining_value` before the first
 nonempty update when the protocol specifies chained CMAC.
 
 ISO 9797-1 selectors combine `alg1-tdea2`, `alg1-tdea3`, or `alg3-tdea2`
 with `aligned`, `method1`, or `method2`, and `generate` or `verify`.
 Use `alg3-tdea3` for the three-key retail extension. For example,
 `iso9797-alg3-tdea2-method2-generate` exposes `mac::iso9797::alg3_tdea2::Method2`
-with one-shot and streaming generation methods. The `aligned` selector
+with both generation methods. Append `-oneshot` or `-stream` in a manifest
+to enable just that form for a particular padding. The `aligned` selector
 requires a nonempty message of complete blocks. With `aligned` or `method1`,
 authenticate a fixed or separately authenticated length.
 

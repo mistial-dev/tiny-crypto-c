@@ -56,6 +56,9 @@ FOLLOWED_LABELS = {"TC_ENABLE_TRUST_ANCHOR_FORMAT": "format", "TC_ENABLE_EC": "E
                    "TC_KMAC256_GENERATE": "KMAC256 generation",
                    "TC_ENABLE_KDF": "KBKDF", "TC_AES_ENABLE_CMAC": "AES-CMAC", "TC_DES_ENABLE_CMAC": "TDEA-CMAC",
                    "TC_DES_CMAC_KDF_PROVIDER": "TDEA-KBKDF",
+                   "TC_DES_CMAC_DES_GENERATE": "DES generation",
+                   "TC_DES_CMAC_TDEA2_GENERATE": "TDEA2 generation",
+                   "TC_DES_CMAC_TDEA3_GENERATE": "TDEA3 generation",
                    **{f"TC_ENABLE_SHA{width}": f"SHA-{width}" for width in (1, 224, 256, 384, 512)},
                    "TC_ENABLE_MD5": "MD5",
                    **{f"TC_SHA{width}_PUBLIC": f"SHA-{width} public"

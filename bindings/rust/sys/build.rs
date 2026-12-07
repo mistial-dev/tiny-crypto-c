@@ -254,7 +254,7 @@ const DES_MODES: [&str; 14] = [
 ];
 
 const ISO9797_VARIANTS: [&str; 4] = ["ALG1_TDEA2", "ALG1_TDEA3", "ALG3_TDEA2", "ALG3_TDEA3"];
-const ISO9797_DIRECTIONS: [&str; 2] = ["GENERATE", "VERIFY"];
+const ISO9797_DIRECTIONS: [&str; 3] = ["GENERATE_ONESHOT", "GENERATE_STREAM", "VERIFY"];
 const ISO9797_PADDING_PRESETS: [&str; 8] = [
     "off",
     "aligned",
@@ -927,8 +927,9 @@ fn main() {
     let mut iso9797_masks: BTreeMap<_, u8> = ISO9797_VARIANTS
         .iter()
         .flat_map(|variant| {
-            ISO9797_DIRECTIONS
+            ["GENERATE"]
                 .iter()
+                .chain(&ISO9797_DIRECTIONS)
                 .map(move |direction| (format!("{variant}_{direction}"), 0))
         })
         .collect();

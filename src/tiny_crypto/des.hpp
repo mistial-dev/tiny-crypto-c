@@ -198,7 +198,7 @@ private:
 };
 #endif
 
-#if TC_DES_CMAC_GENERATE_MASK
+#if TC_DES_CMAC_GENERATE_ONESHOT_MASK
 /* One-shot DES/TDEA-CMAC (SP 800-38B) over a key of TC_DES_KEYLEN,
  * TC_DES_KEYLEN_2KEY or TC_DES_KEYLEN_3KEY bytes. des_cmac writes
  * tag.capacity bytes, from TC_MIN_TAG_LEN to TC_DES_CMAC_TAG_MAX, and verify
@@ -228,7 +228,7 @@ TC_CPP_NODISCARD inline TC_status des_cmac_verify_short_tag(bytes key, bytes mes
 
 #endif
 
-#if TC_DES_CMAC_GENERATE_MASK
+#if TC_DES_CMAC_GENERATE_STREAM_MASK
 /* Streaming DES/TDEA-CMAC. init takes the key lengths of des_cmac. finish
  * writes the full TC_DES_CMAC_TAG_MAX-byte tag and consumes the key. A failed
  * init, a finish and clear leave the object unkeyed, and update and finish
@@ -280,7 +280,7 @@ private:
 };
 #endif
 
-#if TC_DES_ISO9797_DIRECTION_MASK(GENERATE)
+#if TC_DES_ISO9797_DIRECTION_MASK(GENERATE_ONESHOT)
 /* One-shot ISO/IEC 9797-1 MAC algorithm 1 or 3. Standard ALG3 takes a
  * 16-byte key; ALG3_3KEY_EXTENSION explicitly selects the 24-byte form.
  * des_iso9797_mac writes the full TC_DES_BLOCKLEN-byte MAC and verify
@@ -302,6 +302,9 @@ TC_CPP_NODISCARD inline TC_status des_iso9797_mac_short_tag(TC_DES_ISO9797_algor
   return TC_DES_ISO9797_MAC_short_tag(algorithm, padding, key, message, tag);
 }
 
+#endif
+
+#if TC_DES_ISO9797_DIRECTION_MASK(GENERATE_STREAM)
 /* Streaming ISO/IEC 9797-1 MAC. init takes the algorithm, padding and key of
  * des_iso9797_mac. finish writes the full MAC and consumes the key. A failed
  * init, a finish and clear leave the object unkeyed, and update and finish

@@ -6,7 +6,10 @@
 //! length and limits failed verifications per key.
 
 #![cfg_attr(
-    tc_capability = "tdea2-cmac-generate",
+    all(
+        tc_capability = "tdea2-cmac-generate-oneshot",
+        tc_capability = "tdea2-cmac-generate-stream"
+    ),
     doc = r#"
 Authenticate a card message with the `tdea2-cmac-generate` feature.
 
@@ -30,7 +33,7 @@ assert_eq!(stream.finalize()?, key.authenticate(b"card message")?);
 )]
 #![cfg_attr(
     all(
-        tc_capability = "des-cmac-generate",
+        tc_capability = "des-cmac-generate-oneshot",
         tc_capability = "tdea2-cmac-verify",
         not(tc_capability = "des-cmac-verify")
     ),
@@ -44,9 +47,26 @@ Des::new([0; 8]).verify(b"message", &[0; 8]).unwrap();
 ```
 "#
 )]
+#![cfg_attr(
+    all(
+        tc_capability = "des-cmac-generate-oneshot",
+        not(tc_capability = "des-cmac-generate-stream")
+    ),
+    doc = r#"
+The one-shot selector exposes `authenticate` on the DES key.
 
-use super::{cmac_tag_length, cmac_width};
-#[cfg(tc_des_cmac_generate)]
+```compile_fail,E0599
+use tiny_crypto_rust::mac::des_cmac::Des;
+
+Des::new([0; 8]).authenticator().unwrap();
+```
+"#
+)]
+
+#[cfg(any(tc_des_cmac_generate_oneshot, tc_des_cmac_verify))]
+use super::cmac_tag_length;
+use super::cmac_width;
+#[cfg(any(tc_des_cmac_generate_oneshot, tc_des_cmac_generate_stream))]
 use crate::buffer;
 use crate::{span, status, Error};
 use tiny_crypto_c_sys as sys;
@@ -67,7 +87,7 @@ impl<const N: usize> Drop for Key<N> {
     }
 }
 
-#[cfg(tc_des_cmac_generate)]
+#[cfg(tc_des_cmac_generate_oneshot)]
 fn authenticate(key: &[u8], message: &[u8], tag: &mut [u8], short: bool) -> Result<(), Error> {
     cmac_tag_length(tag.len(), MIN_TAG_BYTES, 8, short)?;
     let operation = if short {
@@ -93,10 +113,10 @@ fn verify(key: &[u8], message: &[u8], tag: &[u8], short: bool) -> Result<(), Err
 
 /// An incremental authenticator. Finishing consumes the stream and returns a
 /// full tag. Dropping the stream clears the expanded key and buffered state.
-#[cfg(tc_des_cmac_generate)]
+#[cfg(tc_des_cmac_generate_stream)]
 pub struct Authenticator(sys::TC_DES_CMAC_ctx);
 
-#[cfg(tc_des_cmac_generate)]
+#[cfg(tc_des_cmac_generate_stream)]
 impl Authenticator {
     /// Storage occupied by the Rust streaming state.
     pub const BYTES: usize = core::mem::size_of::<Self>();
@@ -133,7 +153,7 @@ impl Authenticator {
     }
 }
 
-#[cfg(tc_des_cmac_generate)]
+#[cfg(tc_des_cmac_generate_stream)]
 impl Drop for Authenticator {
     fn drop(&mut self) {
         // The stream owns the native state.
@@ -141,6 +161,27 @@ impl Drop for Authenticator {
     }
 }
 
-cmac_width!(Des, 8, 8, "des-cmac-generate", "des-cmac-verify");
-cmac_width!(Tdea2Key, 16, 8, "tdea2-cmac-generate", "tdea2-cmac-verify");
-cmac_width!(Tdea3Key, 24, 8, "tdea3-cmac-generate", "tdea3-cmac-verify");
+cmac_width!(
+    Des,
+    8,
+    8,
+    "des-cmac-generate-oneshot",
+    "des-cmac-generate-stream",
+    "des-cmac-verify"
+);
+cmac_width!(
+    Tdea2Key,
+    16,
+    8,
+    "tdea2-cmac-generate-oneshot",
+    "tdea2-cmac-generate-stream",
+    "tdea2-cmac-verify"
+);
+cmac_width!(
+    Tdea3Key,
+    24,
+    8,
+    "tdea3-cmac-generate-oneshot",
+    "tdea3-cmac-generate-stream",
+    "tdea3-cmac-verify"
+);

@@ -752,10 +752,11 @@ fn main() {
     if selected.split(',').any(|name| name.starts_with("an10922-")) {
         println!("cargo:rustc-cfg=tc_an10922");
     }
-    for operation in ["generate", "verify"] {
+    for operation in ["generate_oneshot", "generate_stream", "verify"] {
+        let suffix = operation.replace('_', "-");
         println!("cargo:rustc-check-cfg=cfg(tc_des_cmac_{operation})");
         if selected.split(',').any(|name| {
-            name.strip_suffix(operation)
+            name.strip_suffix(&suffix)
                 .is_some_and(|prefix| matches!(prefix, "des-cmac-" | "tdea2-cmac-" | "tdea3-cmac-"))
         }) {
             println!("cargo:rustc-cfg=tc_des_cmac_{operation}");
@@ -829,11 +830,12 @@ fn main() {
             println!("cargo:rustc-cfg={condition}");
         }
     }
-    for direction in ["generate", "verify"] {
+    for direction in ["generate_oneshot", "generate_stream", "verify"] {
+        let suffix = direction.replace('_', "-");
         println!("cargo:rustc-check-cfg=cfg(tc_iso9797_{direction})");
         if selected
             .split(',')
-            .any(|feature| feature.starts_with("iso9797-") && feature.ends_with(direction))
+            .any(|feature| feature.starts_with("iso9797-") && feature.ends_with(&suffix))
         {
             println!("cargo:rustc-cfg=tc_iso9797_{direction}");
         }

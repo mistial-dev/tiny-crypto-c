@@ -7,10 +7,10 @@
 //! their length and limits failed verifications under each key.
 
 #![cfg_attr(
-    tc_capability = "iso9797-alg3-tdea2-method2-generate",
+    tc_capability = "iso9797-alg3-tdea2-method2-generate-stream",
     doc = r#"
 Stream a two-key retail MAC with Method 2 padding using
-`iso9797-alg3-tdea2-method2-generate`.
+`iso9797-alg3-tdea2-method2-generate-stream` in the application manifest.
 
 ```
 use tiny_crypto_rust::mac::iso9797::alg3_tdea2::Method2;
@@ -27,7 +27,7 @@ fn tag(key: &[u8; 16], header: &[u8], body: &[u8]) -> Result<[u8; 8], Error> {
 )]
 #![cfg_attr(
     all(
-        tc_capability = "iso9797-alg3-tdea2-method2-generate",
+        tc_capability = "iso9797-alg3-tdea2-method2-generate-stream",
         tc_capability = "iso9797-alg3-tdea2-method1-verify",
         not(tc_capability = "iso9797-alg3-tdea2-method2-verify")
     ),
@@ -41,8 +41,23 @@ Method2::verify(&[0; 16], b"message", &[0; 8]).unwrap();
 ```
 "#
 )]
+#![cfg_attr(
+    all(
+        tc_capability = "iso9797-alg3-tdea2-method2-generate-stream",
+        not(tc_capability = "iso9797-alg3-tdea2-method2-generate-oneshot")
+    ),
+    doc = r#"
+The streaming selector exposes `authenticator` for this padding and key bundle.
 
-#[cfg(tc_iso9797_generate)]
+```compile_fail,E0599
+use tiny_crypto_rust::mac::iso9797::alg3_tdea2::Method2;
+
+Method2::authenticate(&[0; 16], b"message").unwrap();
+```
+"#
+)]
+
+#[cfg(any(tc_iso9797_generate_oneshot, tc_iso9797_generate_stream))]
 use crate::buffer;
 use crate::{span, status, Error};
 use tiny_crypto_c_sys as sys;
@@ -54,6 +69,7 @@ pub type Tag = [u8; 8];
 /// algorithm modules.
 pub struct Mac<const KEY_BYTES: usize, const ALGORITHM: u16, const PADDING: u8>;
 
+#[cfg(any(tc_iso9797_generate_oneshot, tc_iso9797_verify))]
 fn check_short_tag(length: usize) -> Result<(), Error> {
     if (4..8).contains(&length) {
         Ok(())
@@ -63,10 +79,10 @@ fn check_short_tag(length: usize) -> Result<(), Error> {
 }
 
 /// A streaming ISO 9797 generation context that owns and clears its schedule.
-#[cfg(tc_iso9797_generate)]
+#[cfg(tc_iso9797_generate_stream)]
 pub struct Authenticator(sys::TC_DES_ISO9797_ctx);
 
-#[cfg(tc_iso9797_generate)]
+#[cfg(tc_iso9797_generate_stream)]
 impl Authenticator {
     /// Storage occupied by the native stream state.
     pub const BYTES: usize = core::mem::size_of::<Self>();
@@ -99,7 +115,7 @@ impl Authenticator {
     }
 }
 
-#[cfg(tc_iso9797_generate)]
+#[cfg(tc_iso9797_generate_stream)]
 impl Drop for Authenticator {
     fn drop(&mut self) {
         // The authenticator owns the writable state.
@@ -108,10 +124,10 @@ impl Drop for Authenticator {
 }
 
 macro_rules! operations {
-    ($key_bytes:literal, $algorithm:ident, $padding:ident, $generate:literal, $verify:literal) => {
-        #[cfg(any(tc_capability = $generate, tc_capability = $verify))]
+    ($key_bytes:literal, $algorithm:ident, $padding:ident, $oneshot:literal, $stream:literal, $verify:literal) => {
+        #[cfg(any(tc_capability = $oneshot, tc_capability = $stream, tc_capability = $verify))]
         impl Mac<$key_bytes, { sys::$algorithm as u16 }, { sys::$padding as u8 }> {
-            #[cfg(tc_capability = $generate)]
+            #[cfg(tc_capability = $oneshot)]
             /// Authenticate one message and return its full tag.
             pub fn authenticate(key: &[u8; $key_bytes], message: &[u8]) -> Result<Tag, Error> {
                 let mut tag = [0; 8];
@@ -128,7 +144,7 @@ macro_rules! operations {
                 Ok(tag)
             }
 
-            #[cfg(tc_capability = $generate)]
+            #[cfg(tc_capability = $oneshot)]
             /// Write the leading four to seven bytes of the tag, as specified by the protocol.
             pub fn authenticate_short_into(
                 key: &[u8; $key_bytes],
@@ -148,7 +164,7 @@ macro_rules! operations {
                 })
             }
 
-            #[cfg(tc_capability = $generate)]
+            #[cfg(tc_capability = $stream)]
             /// Start an authenticator and expand the key into its streaming state.
             pub fn authenticator(key: &[u8; $key_bytes]) -> Result<Authenticator, Error> {
                 Authenticator::new(sys::$algorithm, sys::$padding, key)
@@ -195,20 +211,20 @@ macro_rules! operations {
 macro_rules! profile {
     (
         $module:ident, $description:literal, $key_bytes:literal, $algorithm:ident,
-        $aligned_generate:literal, $aligned_verify:literal,
-        $method1_generate:literal, $method1_verify:literal,
-        $method2_generate:literal, $method2_verify:literal
+        $aligned_oneshot:literal, $aligned_stream:literal, $aligned_verify:literal,
+        $method1_oneshot:literal, $method1_stream:literal, $method1_verify:literal,
+        $method2_oneshot:literal, $method2_stream:literal, $method2_verify:literal
     ) => {
         #[cfg(any(
-                            tc_capability = $aligned_generate, tc_capability = $aligned_verify,
-                            tc_capability = $method1_generate, tc_capability = $method1_verify,
-                            tc_capability = $method2_generate, tc_capability = $method2_verify,
+                            tc_capability = $aligned_oneshot, tc_capability = $aligned_stream, tc_capability = $aligned_verify,
+                            tc_capability = $method1_oneshot, tc_capability = $method1_stream, tc_capability = $method1_verify,
+                            tc_capability = $method2_oneshot, tc_capability = $method2_stream, tc_capability = $method2_verify,
                         ))]
         #[doc = $description]
         pub mod $module {
             use super::{sys, Mac};
 
-            #[cfg(any(tc_capability = $aligned_generate, tc_capability = $aligned_verify))]
+            #[cfg(any(tc_capability = $aligned_oneshot, tc_capability = $aligned_stream, tc_capability = $aligned_verify))]
             /// No padding. Requires a nonempty message made of complete eight-byte blocks.
             pub type NoPadding = Mac<
                 $key_bytes,
@@ -216,7 +232,7 @@ macro_rules! profile {
                 { sys::TC_DES_ISO9797_padding_TC_DES_ISO9797_PAD_NONE as u8 },
             >;
 
-            #[cfg(any(tc_capability = $method1_generate, tc_capability = $method1_verify))]
+            #[cfg(any(tc_capability = $method1_oneshot, tc_capability = $method1_stream, tc_capability = $method1_verify))]
             /// Pad a short final block with zeros. An empty message uses one zero block.
             pub type Method1 = Mac<
                 $key_bytes,
@@ -224,7 +240,7 @@ macro_rules! profile {
                 { sys::TC_DES_ISO9797_padding_TC_DES_ISO9797_PAD1 as u8 },
             >;
 
-            #[cfg(any(tc_capability = $method2_generate, tc_capability = $method2_verify))]
+            #[cfg(any(tc_capability = $method2_oneshot, tc_capability = $method2_stream, tc_capability = $method2_verify))]
             /// Append `0x80` and zero-fill to the end of the block, even for an aligned message.
             pub type Method2 = Mac<
                 $key_bytes,
@@ -237,21 +253,24 @@ macro_rules! profile {
             $key_bytes,
             $algorithm,
             TC_DES_ISO9797_padding_TC_DES_ISO9797_PAD_NONE,
-            $aligned_generate,
+            $aligned_oneshot,
+            $aligned_stream,
             $aligned_verify
         );
         operations!(
             $key_bytes,
             $algorithm,
             TC_DES_ISO9797_padding_TC_DES_ISO9797_PAD1,
-            $method1_generate,
+            $method1_oneshot,
+            $method1_stream,
             $method1_verify
         );
         operations!(
             $key_bytes,
             $algorithm,
             TC_DES_ISO9797_padding_TC_DES_ISO9797_PAD2,
-            $method2_generate,
+            $method2_oneshot,
+            $method2_stream,
             $method2_verify
         );
     };
@@ -262,11 +281,14 @@ profile!(
     "Algorithm 1 (CBC-MAC) with two-key TDEA.",
     16,
     TC_DES_ISO9797_algorithm_TC_DES_ISO9797_ALG1,
-    "iso9797-alg1-tdea2-aligned-generate",
+    "iso9797-alg1-tdea2-aligned-generate-oneshot",
+    "iso9797-alg1-tdea2-aligned-generate-stream",
     "iso9797-alg1-tdea2-aligned-verify",
-    "iso9797-alg1-tdea2-method1-generate",
+    "iso9797-alg1-tdea2-method1-generate-oneshot",
+    "iso9797-alg1-tdea2-method1-generate-stream",
     "iso9797-alg1-tdea2-method1-verify",
-    "iso9797-alg1-tdea2-method2-generate",
+    "iso9797-alg1-tdea2-method2-generate-oneshot",
+    "iso9797-alg1-tdea2-method2-generate-stream",
     "iso9797-alg1-tdea2-method2-verify"
 );
 
@@ -275,11 +297,14 @@ profile!(
     "Algorithm 1 (CBC-MAC) with three-key TDEA.",
     24,
     TC_DES_ISO9797_algorithm_TC_DES_ISO9797_ALG1,
-    "iso9797-alg1-tdea3-aligned-generate",
+    "iso9797-alg1-tdea3-aligned-generate-oneshot",
+    "iso9797-alg1-tdea3-aligned-generate-stream",
     "iso9797-alg1-tdea3-aligned-verify",
-    "iso9797-alg1-tdea3-method1-generate",
+    "iso9797-alg1-tdea3-method1-generate-oneshot",
+    "iso9797-alg1-tdea3-method1-generate-stream",
     "iso9797-alg1-tdea3-method1-verify",
-    "iso9797-alg1-tdea3-method2-generate",
+    "iso9797-alg1-tdea3-method2-generate-oneshot",
+    "iso9797-alg1-tdea3-method2-generate-stream",
     "iso9797-alg1-tdea3-method2-verify"
 );
 
@@ -288,11 +313,14 @@ profile!(
     "Algorithm 3 (retail MAC) with a two-key bundle.",
     16,
     TC_DES_ISO9797_algorithm_TC_DES_ISO9797_ALG3,
-    "iso9797-alg3-tdea2-aligned-generate",
+    "iso9797-alg3-tdea2-aligned-generate-oneshot",
+    "iso9797-alg3-tdea2-aligned-generate-stream",
     "iso9797-alg3-tdea2-aligned-verify",
-    "iso9797-alg3-tdea2-method1-generate",
+    "iso9797-alg3-tdea2-method1-generate-oneshot",
+    "iso9797-alg3-tdea2-method1-generate-stream",
     "iso9797-alg3-tdea2-method1-verify",
-    "iso9797-alg3-tdea2-method2-generate",
+    "iso9797-alg3-tdea2-method2-generate-oneshot",
+    "iso9797-alg3-tdea2-method2-generate-stream",
     "iso9797-alg3-tdea2-method2-verify"
 );
 
@@ -301,10 +329,13 @@ profile!(
     "Three-key retail MAC extension.",
     24,
     TC_DES_ISO9797_algorithm_TC_DES_ISO9797_ALG3_3KEY_EXTENSION,
-    "iso9797-alg3-tdea3-aligned-generate",
+    "iso9797-alg3-tdea3-aligned-generate-oneshot",
+    "iso9797-alg3-tdea3-aligned-generate-stream",
     "iso9797-alg3-tdea3-aligned-verify",
-    "iso9797-alg3-tdea3-method1-generate",
+    "iso9797-alg3-tdea3-method1-generate-oneshot",
+    "iso9797-alg3-tdea3-method1-generate-stream",
     "iso9797-alg3-tdea3-method1-verify",
-    "iso9797-alg3-tdea3-method2-generate",
+    "iso9797-alg3-tdea3-method2-generate-oneshot",
+    "iso9797-alg3-tdea3-method2-generate-stream",
     "iso9797-alg3-tdea3-method2-verify"
 );

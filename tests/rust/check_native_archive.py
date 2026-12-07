@@ -182,6 +182,45 @@ def check_kmac_generation_archives():
                        {f"TC_KMAC256_{entry}" for entry in entries} | common)
 
 
+def check_des_mac_generation_archives():
+    registry = Path(__file__).resolve().parents[2] / "bindings/rust/sys/capabilities.toml"
+    capabilities = tomllib.loads(registry.read_text())["capabilities"]
+    for name in ("des-cmac", "tdea2-cmac", "tdea3-cmac", *(
+        f"iso9797-{algorithm}-{width}-{padding}"
+        for algorithm in ("alg1", "alg3")
+        for width in ("tdea2", "tdea3")
+        for padding in ("aligned", "method1", "method2")
+    )):
+        generate = f"{name}-generate"
+        assert set(capabilities[generate].get("includes", [])) == {
+            f"{generate}-oneshot", f"{generate}-stream",
+        }, generate
+
+
+    common = {"TC_ct_equal", "TC_secure_zero"}
+    with TemporaryDirectory(prefix="tc-des-mac-archive-") as directory:
+        profile = Path(directory) / "profile.toml"
+        for family, selector, prefix, operations in [
+            ("des_cmac", "des-cmac", "TC_DES_CMAC", {
+                "oneshot": {"", "_short_tag"},
+                "stream": {"_init", "_set_iv", "_update", "_ctx_clear", "_final"},
+            }),
+            ("iso9797_alg3_tdea2_method2", "iso9797-alg3-tdea2-method2", "TC_DES_ISO9797", {
+                "oneshot": {"_MAC", "_MAC_short_tag"},
+                "stream": {"_init", "_update", "_ctx_clear", "_final"},
+            }),
+        ]:
+            for mode, entries in operations.items():
+                selected = f"{selector}-generate-{mode}"
+                profile.write_text(f'schema = 1\nselect = ["{selected}"]\nallow = ["{selected}"]\n')
+                symbols = tested_archive_symbols(
+                    "", "known_answers", f"{family}_generate_{mode}", "--", "--exact",
+                    profile=profile,
+                )
+                assert_symbols(selected, public_symbols(symbols),
+                               {f"{prefix}{entry}" for entry in entries} | common)
+
+
 def check_rsa_keygen_archives():
     keygen_exports = {
         "TC_ct_equal", "TC_secure_zero", "TC_RSA_modulus_supported", "TC_RSA_workspace_words",
@@ -491,6 +530,7 @@ def main():
         if "tc_aes_cipher_rounds" in symbols or "tc_des_decrypt_scheduled" in symbols:
             raise SystemExit(f"{features}: archive contains an unselected cipher")
     check_kmac_generation_archives()
+    check_des_mac_generation_archives()
     for features, exports, omitted in [
         ("hkdf-sha1-extract", {"TC_HKDF_SHA1_extract"}, "tc_hmac_core_resume_parts"),
         ("hkdf-sha384-expand", {"TC_HKDF_SHA384_expand"}, "tc_hmac_core_parts"),

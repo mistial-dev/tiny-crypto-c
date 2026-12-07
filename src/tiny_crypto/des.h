@@ -335,12 +335,12 @@ TC_status TC_DES_OFB_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
 
 /* --- DES / 3DES CMAC (NIST SP 800-38B) --- */
-#if TC_DES_CMAC_STREAM_MASK || TC_DES_CMAC_VERIFY_MASK
+#if TC_DES_CMAC_STREAM_MASK || TC_DES_CMAC_GENERATE_ONESHOT_MASK || TC_DES_CMAC_VERIFY_MASK
 
 /* Full CMAC tag is one DES block. Shorter tags are the leading tag_len bytes. */
 #define TC_DES_CMAC_TAG_MAX TC_DES_BLOCKLEN
 
-#if TC_DES_CMAC_GENERATE_MASK
+#if TC_DES_CMAC_GENERATE_ONESHOT_MASK
 /*
  * DES/3DES-CMAC (NIST SP 800-38B). One-shot.
  * Enabled key lengths are 8 (DES), 16 (two-key TDEA), and 24 (three-key TDEA).
@@ -411,7 +411,7 @@ struct TC_DES_CMAC_ctx {
 
 #endif
 
-#if TC_DES_CMAC_GENERATE_MASK
+#if TC_DES_CMAC_GENERATE_STREAM_MASK
 /* init keys ctx and derives the subkeys. keylen must be TC_DES_KEYLEN,
  * TC_DES_KEYLEN_2KEY (K1, K2, K1) or TC_DES_KEYLEN_3KEY, and key must be
  * disjoint from ctx. It returns TC_OK, or TC_ERROR for a NULL argument,
@@ -494,7 +494,7 @@ struct TC_DES_ISO9797_ctx {
   uint8_t nonempty;
 };
 
-#if TC_DES_ISO9797_DIRECTION_MASK(GENERATE)
+#if TC_DES_ISO9797_DIRECTION_MASK(GENERATE_STREAM)
 /* Algorithm 1 takes a 16- or 24-byte TDEA bundle, Algorithm 3 takes exactly
  * 16 bytes, and ALG3_3KEY_EXTENSION takes exactly 24 bytes.
  * Returns TC_OK, or TC_ERROR for a NULL argument, an unknown algorithm or
@@ -515,6 +515,9 @@ TC_status TC_DES_ISO9797_update(struct TC_DES_ISO9797_ctx* ctx, TC_bytes msg);
 TC_status TC_DES_ISO9797_final(struct TC_DES_ISO9797_ctx* ctx, TC_buffer tag);
 /* Wipe the context. NULL is ignored. */
 void TC_DES_ISO9797_ctx_clear(struct TC_DES_ISO9797_ctx* ctx);
+#endif
+
+#if TC_DES_ISO9797_DIRECTION_MASK(GENERATE_ONESHOT)
 /* One-shot MAC. The default form writes eight bytes and the short form
  * writes 4..7 bytes. Output is written last and may overlap key or msg.
  * Returns TC_ERROR with output untouched on invalid input. */
