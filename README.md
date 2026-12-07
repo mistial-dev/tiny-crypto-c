@@ -71,8 +71,9 @@ The build guide covers installation, Arduino, and direct-source builds. [Buildin
 
 ## Use Rust
 
-Install Rust 1.85 or newer, CMake 3.24 or newer, a C compiler, and libclang.
-Add `tiny-crypto-rust` from a sibling checkout. This selection builds SHA-256.
+Add `tiny-crypto-rust` from a sibling checkout and enable `sha256` to run the
+example below. Cargo needs Rust 1.85 or newer, CMake 3.24 or newer, a C compiler,
+and libclang.
 
 ```toml
 [dependencies]
@@ -89,8 +90,11 @@ fn main() -> Result<(), tiny_crypto_rust::Error> {
 }
 ```
 
-The Rust guide covers the toolchain, Cargo features, application manifests, and
-single-operation link probes for RP2040 and RP2350. [Rust build guide](docs/rust.md)
+Use Cargo features for a library dependency or a manifest to set the limits for
+the whole application. [Configure a Rust build](docs/rust.md#select-an-application-profile)
+
+Build and flash the AES-128 example for Pico or Pico 2.
+[Pico instructions](docs/rust-testing.md#run-aes-128-on-pico-or-pico-2)
 
 ## Fit the build to your application
 

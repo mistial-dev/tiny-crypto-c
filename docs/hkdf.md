@@ -9,7 +9,7 @@ Derive keys with RFC 5869 HKDF using HMAC-SHA-1, SHA-224, SHA-256, SHA-384, or S
 `<tiny_crypto/hkdf.h>` for C or `<tiny_crypto/hkdf.hpp>` for C++.
 
 Each enabled digest provides extract, expand, and derive by default. Select individual operations
-when your build needs only part of HKDF. [C build settings](configuration.md#algorithms) [Rust features](rust.md#key-derivation)
+when your build needs only part of HKDF. [C build settings](configuration.md#algorithms) [Rust features](rust-reference.md#key-derivation)
 
 ## Quick start
 
