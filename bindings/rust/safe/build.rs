@@ -813,7 +813,6 @@ fn main() {
     for operation in [
         "block_encrypt",
         "block_decrypt",
-        "gcm_seal",
         "gcm_seal_oneshot",
         "gcm_seal_stream",
         "gcm_open",

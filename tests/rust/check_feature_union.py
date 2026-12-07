@@ -28,7 +28,7 @@ def main():
         for width, feature in [(128, "aes128"), (192, "aes192-block-decrypt")]:
             features = [feature]
             if width == 128:
-                features.extend(["aes128-eax-seal", "des-block-encrypt", "des-ctr", "drbg-ctr-aes128-no-df",
+                features.extend(["aes128-eax-seal", "aes128-gcm-seal", "des-block-encrypt", "des-ctr", "drbg-ctr-aes128-no-df",
                                  "rsa2048-pss-encode-sha256-mgf1-sha256"])
             else:
                 features.append("iso9797-alg3-tdea2-method1-generate")
@@ -95,13 +95,14 @@ def main():
         )
         config = root / "tiny-crypto.toml"
         selection = ('schema = 1\nselect = ["sha224", "aes256-block-encrypt", '
-                     '"aes256-eax-prime-seal", "aes192-siv-seal", "hmac-sha384-generate", '
+                     '"aes256-eax-prime-seal", "aes192-gcm-seal-oneshot", "aes192-siv-seal", "hmac-sha384-generate", '
                      '"hkdf-sha512-derive", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt", '
                      '"iso9797-alg3-tdea2-method2-generate", "drbg-ctr-aes256-df", '
                      '"rsa3072-pkcs1v15-verify-prepared-sha384", "rsa3072-pss-encode-sha256-mgf1-sha384"]\n')
         effective = {
             "aes128-block-decrypt", "aes128-block-encrypt", "aes192-block-decrypt",
             "aes256-block-encrypt", "sha224", "aes128-eax-seal", "aes256-eax-prime-seal",
+            "aes128-gcm-seal-oneshot", "aes128-gcm-seal-stream", "aes192-gcm-seal-oneshot",
             "aes192-siv-seal", "hmac-sha384-generate", "hkdf-sha512-derive",
             "des-block-encrypt", "des-ctr", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt",
             "iso9797-alg3-tdea2-method1-generate", "iso9797-alg3-tdea2-method2-generate",
@@ -109,7 +110,9 @@ def main():
             "rsa3072-pkcs1v15-verify-prepared-sha384",
             "rsa2048-pss-encode-sha256-mgf1-sha256", "rsa3072-pss-encode-sha256-mgf1-sha384",
         }
-        shorthand = effective - {"aes128-block-decrypt", "aes128-block-encrypt"} | {"aes128"}
+        shorthand = effective - {"aes128-block-decrypt", "aes128-block-encrypt",
+                                 "aes128-gcm-seal-oneshot", "aes128-gcm-seal-stream",
+                                 "aes192-gcm-seal-oneshot"} | {"aes128", "aes128-gcm-seal", "aes192-gcm-seal"}
         config.write_text(selection + f"allow = {json.dumps(sorted(shorthand))}\n")
         environment = dict(os.environ, TINY_CRYPTO_CONFIG=str(config))
         command = ["cargo", "run", "--offline", "--quiet", "--manifest-path", str(app / "Cargo.toml")]
@@ -121,6 +124,7 @@ def main():
         assert widths["EAX_SEAL"] == [128] and widths["EAX_OPEN"] == [], report
         assert widths["EAX_PRIME_SEAL"] == [256] and widths["EAX_PRIME_OPEN"] == [], report
         assert widths["SIV_SEAL"] == [192] and widths["SIV_OPEN"] == [], report
+        assert widths["GCM_SEAL_ONESHOT"] == [128, 192] and widths["GCM_SEAL_STREAM"] == [128], report
         assert widths["DRBG_CTR_DF"] == [256] and widths["DRBG_CTR_NO_DF"] == [128], report
         assert {name: widths for name, widths in report["rsa_use_bits"].items() if widths} == {
             "VERIFY_V15_PREPARED_SHA384": [3072],
@@ -154,6 +158,11 @@ def main():
         config.write_text(selection + f"allow = {json.dumps(sorted(allowed))}\n")
         denied = subprocess.run(command, env=environment, capture_output=True, text=True)
         assert denied.returncode and 'outside manifest allowlist: ["aes128-block-decrypt"]' in denied.stderr, denied
+
+        allowed = effective - {"aes128-gcm-seal-stream"}
+        config.write_text(selection + f"allow = {json.dumps(sorted(allowed))}\n")
+        denied = subprocess.run(command, env=environment, capture_output=True, text=True)
+        assert denied.returncode and 'outside manifest allowlist: ["aes128-gcm-seal-stream"]' in denied.stderr, denied
 
         # A shorthand selected through TOML still requires permission for
         # both operations, even when the Cargo dependencies only need one.

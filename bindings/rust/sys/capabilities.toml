@@ -1358,8 +1358,7 @@ switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_KEYGEN", "TC_RSA_ENABLE_4096"]
 rsa_keygen = 4096
 
 [capabilities.aes128-gcm-seal]
-switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
-aes_mode = { width = 128, operation = "GCM_SEAL" }
+includes = ["aes128-gcm-seal-oneshot", "aes128-gcm-seal-stream"]
 
 [capabilities.aes128-gcm-seal-oneshot]
 cargo = false
@@ -1376,8 +1375,7 @@ switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
 aes_mode = { width = 128, operation = "GCM_OPEN" }
 
 [capabilities.aes192-gcm-seal]
-switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
-aes_mode = { width = 192, operation = "GCM_SEAL" }
+includes = ["aes192-gcm-seal-oneshot", "aes192-gcm-seal-stream"]
 
 [capabilities.aes192-gcm-seal-oneshot]
 cargo = false
@@ -1394,8 +1392,7 @@ switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
 aes_mode = { width = 192, operation = "GCM_OPEN" }
 
 [capabilities.aes256-gcm-seal]
-switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_GCM"]
-aes_mode = { width = 256, operation = "GCM_SEAL" }
+includes = ["aes256-gcm-seal-oneshot", "aes256-gcm-seal-stream"]
 
 [capabilities.aes256-gcm-seal-oneshot]
 cargo = false

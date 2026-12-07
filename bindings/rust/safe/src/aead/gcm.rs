@@ -3,7 +3,7 @@
 //! the same key. Prefer 96-bit nonces and 128-bit tags for new protocols.
 
 use super::KeyMaterial;
-#[cfg(any(tc_aes_gcm_seal, tc_aes_gcm_seal_oneshot, tc_aes_gcm_open))]
+#[cfg(any(tc_aes_gcm_seal_oneshot, tc_aes_gcm_open))]
 use crate::borrowed_in_place;
 use crate::{buffer, span, status, Error};
 use tiny_crypto_c_sys as sys;
@@ -76,7 +76,7 @@ impl Tag {
 /// Fixed-length AES key material. The backing bytes are wiped on drop.
 pub struct Key<const N: usize>(KeyMaterial<N>);
 
-#[cfg(any(tc_aes_gcm_seal, tc_aes_gcm_seal_oneshot))]
+#[cfg(tc_aes_gcm_seal_oneshot)]
 fn seal(
     key: &[u8],
     nonce: Nonce<'_>,
@@ -137,13 +137,13 @@ fn open(
 
 /// In-place streaming encryption. Supply all associated data before the first
 /// plaintext update, then consume the state to obtain the authentication tag.
-#[cfg(any(tc_aes_gcm_seal, tc_aes_gcm_seal_stream))]
+#[cfg(tc_aes_gcm_seal_stream)]
 pub struct Sealer {
     state: sys::TC_AES_GCM_ctx,
     length: TagLength,
 }
 
-#[cfg(any(tc_aes_gcm_seal, tc_aes_gcm_seal_stream))]
+#[cfg(tc_aes_gcm_seal_stream)]
 impl Sealer {
     pub const BYTES: usize = core::mem::size_of::<Self>();
 
@@ -195,7 +195,7 @@ impl Sealer {
     }
 }
 
-#[cfg(any(tc_aes_gcm_seal, tc_aes_gcm_seal_stream))]
+#[cfg(tc_aes_gcm_seal_stream)]
 impl Drop for Sealer {
     fn drop(&mut self) {
         // This object owns the native state.
@@ -204,22 +204,22 @@ impl Drop for Sealer {
 }
 
 macro_rules! width {
-    ($name:ident, $bytes:literal, $seal:meta, $oneshot:meta, $stream:meta, $open:meta) => {
-        #[cfg(any($seal, $oneshot, $stream, $open))]
+    ($name:ident, $bytes:literal, $oneshot:meta, $stream:meta, $open:meta) => {
+        #[cfg(any($oneshot, $stream, $open))]
         pub type $name = Key<$bytes>;
 
-        #[cfg(any($seal, $oneshot, $stream, $open))]
+        #[cfg(any($oneshot, $stream, $open))]
         impl Key<$bytes> {
             pub fn new(key: [u8; $bytes]) -> Self {
                 Self(KeyMaterial(key))
             }
 
-            #[cfg(any($seal, $stream))]
+            #[cfg($stream)]
             pub fn sealer(&self, nonce: Nonce<'_>, tag_length: TagLength) -> Result<Sealer, Error> {
                 Sealer::new(self.0.as_bytes(), nonce, tag_length)
             }
 
-            #[cfg(any($seal, $oneshot))]
+            #[cfg($oneshot)]
             pub fn seal_into(
                 &self,
                 nonce: Nonce<'_>,
@@ -238,7 +238,7 @@ macro_rules! width {
                 )
             }
 
-            #[cfg(any($seal, $oneshot))]
+            #[cfg($oneshot)]
             pub fn seal_in_place(
                 &self,
                 nonce: Nonce<'_>,
@@ -287,7 +287,6 @@ macro_rules! width {
 width!(
     Aes128,
     16,
-    tc_capability = "aes128-gcm-seal",
     tc_capability = "aes128-gcm-seal-oneshot",
     tc_capability = "aes128-gcm-seal-stream",
     tc_capability = "aes128-gcm-open"
@@ -295,7 +294,6 @@ width!(
 width!(
     Aes192,
     24,
-    tc_capability = "aes192-gcm-seal",
     tc_capability = "aes192-gcm-seal-oneshot",
     tc_capability = "aes192-gcm-seal-stream",
     tc_capability = "aes192-gcm-open"
@@ -303,7 +301,6 @@ width!(
 width!(
     Aes256,
     32,
-    tc_capability = "aes256-gcm-seal",
     tc_capability = "aes256-gcm-seal-oneshot",
     tc_capability = "aes256-gcm-seal-stream",
     tc_capability = "aes256-gcm-open"

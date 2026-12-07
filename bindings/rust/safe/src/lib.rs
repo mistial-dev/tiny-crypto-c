@@ -138,7 +138,6 @@ fn optional_borrowed_span(
 
 #[cfg(any(
     tc_aes_gcm_open,
-    tc_aes_gcm_seal,
     tc_aes_gcm_seal_oneshot,
     tc_aes_gcm_seal_stream,
     tc_aes_ccm_open,
@@ -196,7 +195,6 @@ fn buffer(output: &mut [u8]) -> tiny_crypto_c_sys::TC_buffer {
 
 #[cfg(any(
     tc_aes_gcm_open,
-    tc_aes_gcm_seal,
     tc_aes_gcm_seal_oneshot,
     tc_aes_ccm_open,
     tc_aes_ccm_seal,
@@ -238,7 +236,6 @@ fn status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
 }
 
 #[cfg(any(
-    tc_aes_gcm_seal,
     tc_aes_gcm_seal_oneshot,
     tc_aes_gcm_seal_stream,
     tc_aes_gcm_open,

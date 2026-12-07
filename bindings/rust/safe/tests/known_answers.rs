@@ -608,8 +608,8 @@ random_sign_vector!("p384-ecdsa-sign-random", p384_sign_random, p384,
 );
 
 macro_rules! gcm_vector {
-    ($name:ident, $key:ident, $size:literal, $seal:meta, $oneshot:meta, $stream:meta, $open:meta, $cipher:literal, $tag:literal) => {
-        #[cfg(any($seal, $oneshot, $stream, $open))]
+    ($name:ident, $key:ident, $size:literal, $oneshot:meta, $stream:meta, $open:meta, $cipher:literal, $tag:literal) => {
+        #[cfg(any($oneshot, $stream, $open))]
         #[test]
         fn $name() {
             use tiny_crypto_rust::aead::gcm::{$key, Nonce};
@@ -619,7 +619,7 @@ macro_rules! gcm_vector {
             let ciphertext = hex::<16>($cipher);
             let tag = hex::<16>($tag);
 
-            #[cfg(any($seal, $oneshot))]
+            #[cfg($oneshot)]
             {
                 use tiny_crypto_rust::aead::gcm::TagLength;
 
@@ -637,7 +637,7 @@ macro_rules! gcm_vector {
                 assert_eq!(payload, ciphertext);
             }
 
-            #[cfg(any($seal, $stream))]
+            #[cfg($stream)]
             {
                 use tiny_crypto_rust::aead::gcm::TagLength;
 
@@ -694,7 +694,6 @@ gcm_vector!(
     aes128_gcm,
     Aes128,
     16,
-    tc_capability = "aes128-gcm-seal",
     tc_capability = "aes128-gcm-seal-oneshot",
     tc_capability = "aes128-gcm-seal-stream",
     tc_capability = "aes128-gcm-open",
@@ -705,7 +704,6 @@ gcm_vector!(
     aes192_gcm,
     Aes192,
     24,
-    tc_capability = "aes192-gcm-seal",
     tc_capability = "aes192-gcm-seal-oneshot",
     tc_capability = "aes192-gcm-seal-stream",
     tc_capability = "aes192-gcm-open",
@@ -716,7 +714,6 @@ gcm_vector!(
     aes256_gcm,
     Aes256,
     32,
-    tc_capability = "aes256-gcm-seal",
     tc_capability = "aes256-gcm-seal-oneshot",
     tc_capability = "aes256-gcm-seal-stream",
     tc_capability = "aes256-gcm-open",
@@ -728,9 +725,7 @@ gcm_vector!(
     tc_capability = "aes128-gcm-seal-oneshot",
     tc_capability = "aes192-gcm-seal-stream",
     not(any(
-        tc_capability = "aes128-gcm-seal",
         tc_capability = "aes128-gcm-seal-stream",
-        tc_capability = "aes192-gcm-seal",
         tc_capability = "aes192-gcm-seal-oneshot"
     ))
 ))]
@@ -774,15 +769,9 @@ fn gcm_seal_key_widths_do_not_cross() {
 }
 
 #[cfg(all(
-    any(
-        tc_capability = "aes128-gcm-seal",
-        tc_capability = "aes128-gcm-seal-oneshot"
-    ),
+    tc_capability = "aes128-gcm-seal-oneshot",
     tc_capability = "aes256-gcm-open",
-    not(any(
-        tc_capability = "aes256-gcm-seal",
-        tc_capability = "aes256-gcm-seal-oneshot"
-    )),
+    not(tc_capability = "aes256-gcm-seal-oneshot"),
     not(tc_capability = "aes128-gcm-open")
 ))]
 #[test]

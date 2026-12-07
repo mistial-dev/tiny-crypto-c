@@ -79,7 +79,12 @@ def main():
     registered = {name for name, capability in capabilities.items()
                   if name.startswith("aes") and "aes_mode" in capability}
     assert_symbols("AES selector registry", registered,
-                   {f"aes{width}-{operation}" for width in WIDTHS for operation in operations})
+                   {f"aes{width}-{operation}" for width in WIDTHS for operation in operations
+                    if operation != "gcm-seal"})
+    for width in WIDTHS:
+        alias = f"aes{width}-gcm-seal"
+        assert_symbols(alias, set(capabilities[alias]["includes"]),
+                       {f"{alias}-oneshot", f"{alias}-stream"})
     for width in args.width or WIDTHS:
         for operation in args.operation or operations:
             feature = f"aes{width}-{operation}"
