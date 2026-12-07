@@ -587,18 +587,23 @@ cargo = false
 switches = ["TC_ENABLE_SHA512"]
 
 [capabilities.piv-cms-biometric]
+cargo = false
 switches = ["TC_PIV_ENABLE_CMS_BIOMETRIC", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
 [capabilities.piv-biometric-authenticate-fingerprint]
+cargo = false
 switches = ["TC_PIV_ENABLE_FINGERPRINT"]
 
 [capabilities.piv-biometric-authenticate-face-piv]
+cargo = false
 switches = ["TC_PIV_ENABLE_FACE"]
 
 [capabilities.piv-biometric-authenticate-face-twic]
+cargo = false
 switches = ["TC_PIV_ENABLE_TWIC_FACE"]
 
 [capabilities.piv-biometric-embedded-signer]
+cargo = false
 switches = ["TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER"]
 
 [capabilities.piv-cms-chuid]

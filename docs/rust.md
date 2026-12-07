@@ -851,10 +851,11 @@ fresh key proof.
 
 ### Biometric CMS authentication
 
-Add `piv-cms-biometric` and the CBEFF envelope, metadata and format readers
-to the CHUID profile. Select the fingerprint, PIV face or TWIC face
-authentication feature with its record reader. Pass the exact CBEFF bytes
-from the biometric object's BC value to
+In the application manifest, add `piv-cms-biometric` and the CBEFF envelope,
+metadata and format readers to the CHUID profile. Select
+`piv-biometric-authenticate-fingerprint`, `piv-biometric-authenticate-face-piv`,
+or `piv-biometric-authenticate-face-twic` with its record reader. Pass the exact
+CBEFF bytes from the biometric object's BC value to
 `piv::biometric_authentication::authenticate`. Remove any application-level
 encryption before giving the reader those bytes. The operation checks the
 CBEFF format and validity, binds the signed identifiers to the CHUID and
