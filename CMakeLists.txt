@@ -73,6 +73,14 @@ target_compile_options(tiny-crypto-c INTERFACE "${tc_msvc_preprocessor}")
 target_compile_definitions(tiny-crypto-c PUBLIC "$<BUILD_INTERFACE:${TC_PUBLIC_DEFINITIONS}>")
 tc_warnings(tiny-crypto-c)
 
+if(TC_RUST_ABI_SOURCE)
+  set_source_files_properties("${TC_RUST_ABI_SOURCE}" PROPERTIES GENERATED TRUE)
+  add_library(tc_rust_abi_check OBJECT "${TC_RUST_ABI_SOURCE}")
+  set_target_properties(tc_rust_abi_check PROPERTIES EXCLUDE_FROM_ALL TRUE)
+  target_include_directories(tc_rust_abi_check PRIVATE
+    "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_INCLUDEDIR}" "${CMAKE_CURRENT_SOURCE_DIR}/src")
+endif()
+
 include(cmake/Sanitizers.cmake)
 tc_use_test_sanitizers(tiny-crypto-c)
 

@@ -859,6 +859,7 @@ fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo did not provide OUT_DIR"));
     let mut config = cmake::Config::new(".");
     config
+        .define("TC_RUST_ABI_SOURCE", out.join("rust_abi_check.c"))
         .define("CMAKE_INSTALL_LIBDIR", "lib")
         .define("CMAKE_INSTALL_INCLUDEDIR", "include")
         .profile("MinSizeRel");
@@ -1371,7 +1372,7 @@ enum tc_rust_rsa_oaep_words {
     bindings
         .write_to_file(out.join("bindings.rs"))
         .expect("cannot write tiny-crypto bindings");
-    let layouts = verify_native_layout(&out, &include, target_flags);
+    let layouts = verify_native_layout(&out, &mut config);
     write_build_report(
         &out,
         serde_json::json!({
@@ -1484,7 +1485,7 @@ fn embedded_flags(target: &str) -> &'static [&'static str] {
 
 type Layouts = BTreeMap<String, BTreeMap<String, usize>>;
 
-fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
+fn verify_native_layout(out: &Path, config: &mut cmake::Config) -> Layouts {
     use std::fmt::Write;
 
     let bindings =
@@ -1760,24 +1761,11 @@ fn verify_native_layout(out: &Path, include: &Path, flags: &[&str]) -> Layouts {
     assert!(checks >= 8, "bindgen emitted too few layouts to verify");
     let probe = out.join("rust_abi_check.c");
     fs::write(&probe, source).expect("cannot write C layout checks");
-    let cache = fs::read_to_string(out.join("build/CMakeCache.txt"))
-        .expect("cannot read CMake configuration");
-    let compiler = cache
-        .lines()
-        .find_map(|line| {
-            let (key, value) = line.split_once('=')?;
-            (key.split_once(':')?.0 == "CMAKE_C_COMPILER").then_some(value)
-        })
-        .expect("CMake did not report the configured C compiler");
-    cc::Build::new()
-        .compiler(compiler)
-        .include(include)
-        .include("src")
-        .no_default_flags(!flags.is_empty())
-        .flags(flags.iter().copied())
-        .cargo_metadata(false)
-        .file(&probe)
-        .compile_intermediates();
+    // Build with the same generator, compiler and flags as the installed archive.
+    config
+        .always_configure(false)
+        .build_target("tc_rust_abi_check")
+        .build();
     layouts
 }
 
