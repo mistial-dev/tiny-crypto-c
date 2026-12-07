@@ -51,6 +51,19 @@ pub struct Scratch<
     pub revocation: &'work mut revocation::Workspace<CRLS, NODES, DEPTH, POLICIES>,
 }
 
+pub(crate) struct CoverageScratch<
+    'work,
+    'arena,
+    const CRLS: usize,
+    const NODES: usize,
+    const DEPTH: usize,
+    const POLICIES: usize,
+> {
+    pub(crate) validation: &'work mut PathWorkspace<'arena>,
+    pub(crate) search: &'work mut SearchWorkspace<DEPTH>,
+    pub(crate) revocation: &'work mut revocation::Workspace<CRLS, NODES, DEPTH, POLICIES>,
+}
+
 /// Revocation evidence at the accepted certificate's evaluation time.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Evidence {
@@ -91,10 +104,13 @@ impl<'der> Authenticated<'der> {
     }
 }
 
-/// A decision under the configured revocation policy.
+/// A verified certificate decision under the configured revocation policy.
+pub type Outcome<'der> = OutcomeFor<Authenticated<'der>>;
+
+/// A revocation decision for an authenticated object.
 #[derive(Debug)]
-pub enum Outcome<'der> {
-    Accepted(Authenticated<'der>),
+pub enum OutcomeFor<Accepted> {
+    Accepted(Accepted),
     /// The path passed validation and lacked required evidence.
     MissingEvidence {
         certificate_index: usize,
@@ -105,6 +121,29 @@ pub enum Outcome<'der> {
         invalidity_date: Option<UtcTime>,
         reason: u8,
     },
+}
+
+#[cfg(tc_cms_signed_data_path)]
+impl<Accepted> OutcomeFor<Accepted> {
+    pub(crate) fn map_accepted<T>(self, f: impl FnOnce(Accepted) -> T) -> OutcomeFor<T> {
+        match self {
+            Self::Accepted(value) => OutcomeFor::Accepted(f(value)),
+            Self::MissingEvidence { certificate_index } => {
+                OutcomeFor::MissingEvidence { certificate_index }
+            }
+            Self::Revoked {
+                certificate_index,
+                revoked_at,
+                invalidity_date,
+                reason,
+            } => OutcomeFor::Revoked {
+                certificate_index,
+                revoked_at,
+                invalidity_date,
+                reason,
+            },
+        }
+    }
 }
 
 impl<'input> Context<'input> {
@@ -176,6 +215,63 @@ impl<'input> Context<'input> {
             budget,
             |message, key, work| verify(SignatureInput::Message(message), key, work),
         )?;
+        self.check_path(
+            path,
+            key,
+            CoverageScratch {
+                validation: scratch.validation,
+                search: scratch.search,
+                revocation: scratch.revocation,
+            },
+            budget,
+            verify,
+        )
+    }
+
+    #[cfg(tc_cms_signed_data_path)]
+    pub(crate) fn cms_path_inputs(&self) -> (CandidateSource<'input>, PathOptions<'input>, usize) {
+        (
+            self.source,
+            self.policy.certificate,
+            self.policy.max_candidates,
+        )
+    }
+
+    #[cfg(tc_cms_signed_data_path)]
+    pub(crate) fn retain_cms_path<'der, 'storage>(
+        &self,
+        path: crate::x509::path::DiscoveredPath<'der, '_>,
+        storage: &'storage mut [CertificateDer<'der>],
+    ) -> Result<revocation::HeldPath<'der, 'storage>, Error>
+    where
+        'input: 'der,
+    {
+        revocation::HeldPath::retain(path, self.source, self.policy.certificate.at, storage)
+    }
+
+    pub(crate) fn check_path<
+        'der,
+        const CRLS: usize,
+        const NODES: usize,
+        const DEPTH: usize,
+        const POLICIES: usize,
+    >(
+        &self,
+        path: revocation::HeldPath<'der, '_>,
+        key: PublicKey<'der>,
+        scratch: CoverageScratch<'_, '_, CRLS, NODES, DEPTH, POLICIES>,
+        budget: &mut SignatureBudget,
+        verify: impl FnMut(
+            SignatureInput<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<Outcome<'der>, Error> {
+        let der = path
+            .certificates()
+            .last()
+            .ok_or(Error::NativeFailure)?
+            .as_bytes();
         let at = path.evaluation_time();
         let evidence = match path.check_coverage(
             self.crls,

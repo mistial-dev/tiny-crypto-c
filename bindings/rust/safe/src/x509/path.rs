@@ -133,8 +133,20 @@ impl<'arena> PathWorkspace<'arena> {
     }
 }
 
+/// Whether the chain must yield an explicit valid certificate policy.
+#[cfg(tc_x509_path)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum PolicyRequirement {
+    /// The path may end with an empty valid policy tree.
+    #[default]
+    AllowEmpty,
+    /// The path must establish an explicit policy from the initial policy set.
+    Explicit,
+}
+
 /// Limits and application requirements for one path validation.
 #[cfg(tc_x509_path)]
+#[derive(Clone, Copy)]
 pub struct PathOptions<'a> {
     pub at: UtcTime,
     pub clock_skew_seconds: u32,
@@ -144,6 +156,7 @@ pub struct PathOptions<'a> {
     pub max_work: usize,
     /// DER OID contents. An empty list allows any policy.
     pub initial_policies: &'a [PolicyOid<'a>],
+    pub policy_requirement: PolicyRequirement,
     /// Required target KeyUsage bits in the native `TC_KEY_USAGE_*` numbering.
     pub required_key_usage: Option<u16>,
     /// A required ExtendedKeyUsage purpose, as DER OID contents.
@@ -171,6 +184,7 @@ impl PathOptions<'_> {
             max_work,
             clock_skew_seconds: 0,
             initial_policies: &[],
+            policy_requirement: PolicyRequirement::AllowEmpty,
             required_key_usage: None,
             required_eku: None,
             inhibit_any_eku: false,
@@ -198,8 +212,10 @@ impl PathOptions<'_> {
             },
             purpose: span(self.required_eku.unwrap_or_default()),
             key_usage: self.required_key_usage.unwrap_or_default(),
-            flags: (u32::from(self.required_key_usage.is_some())
-                * sys::TC_X509_PATH_REQUIRE_KEY_USAGE)
+            flags: (u32::from(self.policy_requirement == PolicyRequirement::Explicit)
+                * sys::TC_X509_PATH_REQUIRE_EXPLICIT_POLICY)
+                | (u32::from(self.required_key_usage.is_some())
+                    * sys::TC_X509_PATH_REQUIRE_KEY_USAGE)
                 | (u32::from(self.required_eku.is_some())
                     * sys::TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE)
                 | (u32::from(self.inhibit_any_eku) * sys::TC_X509_PATH_INHIBIT_ANY_PURPOSE)

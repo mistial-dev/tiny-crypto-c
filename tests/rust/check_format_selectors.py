@@ -842,6 +842,21 @@ def main():
                         "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
                     }, check=True,
                 )
+            profile.write_text(
+                'schema = 1\nselect = ["cms-signed-data-path-sha256", "x509-trust-validate", '
+                '"x509-crl-resolve", "x509-crl-index", "x509-path-discover", "piv-object-security", '
+                '"twic-object-chuid-signed", "x509-trust-anchor-info", "x509-signature-native-message", '
+                '"x509-signature-native-digest", "rsa2048-pkcs1v15-verify-sha256", "sha256"]\n'
+            )
+            subprocess.run(
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
+                 "cms_trust", "--", "--include-ignored"],
+                cwd=ROOT, env={
+                    **os.environ,
+                    "TINY_CRYPTO_CONFIG": str(profile),
+                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                }, check=True,
+            )
         if args.family in {None, "cms_verify"}:
             profile.write_text(
                 'schema = 1\nselect = ["cms-verify-content-sha384", "cms-verify-digest-sha256", "sha256"]\n'

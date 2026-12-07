@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+#![cfg(all(
+    tc_capability = "cms-signed-data-path-sha256",
+    tc_capability = "x509-trust-validate",
+    tc_capability = "twic-object-chuid-signed",
+    tc_capability = "piv-object-security",
+    tc_capability = "x509-trust-anchor-info",
+    tc_capability = "x509-signature-native-digest",
+    tc_capability = "x509-signature-native-message",
+    tc_capability = "rsa2048-pkcs1v15-verify-sha256",
+    tc_capability = "sha256"
+))]
+
+use std::{fs, path::PathBuf};
+use tiny_crypto_rust::{
+    cms::{
+        path::{
+            trust::{authenticate_signed_data, Options, Outcome, Scratch},
+            AnchorRecord, CandidateSource, CertificateDer, MessagePart, SearchWorkspace,
+            SignedDataRequest, SignerWorkspace,
+        },
+        AttributeOids, VerificationPolicy,
+    },
+    piv::objects::{security::SecurityObject, Chuid, ChuidProfile, ContainerEncoding},
+    tlv::Limits,
+    x509::{
+        crl_index::{Index, RecordSlot},
+        path::{
+            PathCapacity, PathOptions, PathStorage, PathWorkspace, PolicyOid, PolicyRequirement,
+        },
+        revocation::{self, DeltaPolicy, OrderPolicy},
+        trust::{self, Context, Evidence, EvidencePolicy, Policy},
+        trust_anchor::TrustAnchors,
+        CertificateWorkspace, NativeVerifier, SignatureBudget, SignatureInput, UtcTime,
+    },
+    Error,
+};
+
+const LIMITS: Limits = Limits {
+    max_input: 8192,
+    max_value: 8192,
+    max_elements: 256,
+    max_depth: 24,
+};
+
+const CAPACITY: PathCapacity = PathCapacity {
+    frames: 24,
+    extension_oids: 32,
+    name_scalars: 128,
+    name_attributes: 16,
+    policy_nodes: 64,
+    policy_edges: 128,
+    policy_expected: 128,
+    policy_mappings: 16,
+    policies: 32,
+    certificates: 3,
+};
+
+const CONTENT_TYPE: &[u8] = b"\x60\x86\x48\x01\x65\x03\x06\x01";
+const SECURITY_TYPE: &[u8] = b"\x2b\x1b\x01\x01\x01";
+const CONTENT_SIGNING_POLICY: &[u8] = b"\x60\x86\x48\x01\x65\x03\x06\x07";
+const MAX_WORK: usize = 10_000_000;
+
+#[test]
+#[ignore = "requires the checked-out synthetic TWIC chain"]
+fn checks_cms_signer_and_crls_in_the_same_context() {
+    let vectors = std::env::var_os("TINY_CRYPTO_VECTOR_ROOT").expect("set vector root");
+    let directory = PathBuf::from(vectors).join("twic/synthetic/nexgen");
+    let read = |file| fs::read(directory.join(file)).unwrap();
+    let chuid_bytes = read("signed-chuid.bin");
+    let security_bytes = read("piv-security.bin");
+    let issuer = read("issuer.der");
+    let signer = read("signer.der");
+    let root = read("root.der");
+    let root_crl = read("root-crl.der");
+    let issuer_crl = read("issuer-crl.der");
+    let anchors_der = read("trust-anchors.der");
+    let wrong_anchor_der = fs::read(directory.join("../legacy/trust-anchors.der")).unwrap();
+
+    let signature = Chuid::read(
+        &chuid_bytes,
+        ContainerEncoding::Container,
+        ChuidProfile::TwicSigned,
+    )
+    .unwrap()
+    .signature
+    .unwrap();
+    let mut wrong_content = signature.signed_content[0].to_vec();
+    wrong_content[0] ^= 1;
+    let security = SecurityObject::read(&security_bytes, ContainerEncoding::Container).unwrap();
+
+    let mut parser = CertificateWorkspace::<24, 32>::new();
+    let mut anchor = TrustAnchors::new(&anchors_der, LIMITS, &mut parser)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    anchor.allows_crl_signing = true;
+    let mut wrong_anchor = TrustAnchors::new(&wrong_anchor_der, LIMITS, &mut parser)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    wrong_anchor.allows_crl_signing = true;
+    let anchors = [AnchorRecord::new(wrong_anchor), AnchorRecord::new(anchor)];
+    let candidates = [
+        CertificateDer::new(&signer),
+        CertificateDer::new(&issuer),
+        CertificateDer::new(&root),
+    ];
+    let source = CandidateSource {
+        candidates: &candidates,
+        anchors: &anchors,
+    };
+    let at = UtcTime::new(2026, 1, 1, 0, 0, 0).unwrap();
+    let initial_policies = [PolicyOid::new(CONTENT_SIGNING_POLICY)];
+    let policy = |evidence, policy_requirement| Policy {
+        certificate: PathOptions {
+            initial_policies: &initial_policies,
+            policy_requirement,
+            ..PathOptions::new(at, LIMITS, 3, 8192, MAX_WORK)
+        },
+        revocation: revocation::Options {
+            signer_policy: PathOptions::new(at, LIMITS, 3, 8192, MAX_WORK),
+            max_candidate_bytes: 8192,
+            delta_policy: DeltaPolicy::CompleteOnly,
+            order_policy: OrderPolicy::Number,
+            clock_skew_seconds: 0,
+            max_age_seconds: 0,
+        },
+        evidence,
+        max_candidates: 4,
+    };
+    let mut options = Options {
+        verification: VerificationPolicy::default(),
+        max_candidate_bytes: 8192,
+    };
+    options.verification.attributes.oids = AttributeOids::PivTwic;
+    let mut slots = [RecordSlot::new(), RecordSlot::new()];
+    let mut index = Index::new(&mut slots);
+    let mut bad_crl = issuer_crl.clone();
+    *bad_crl.last_mut().unwrap() ^= 1;
+    let mut bad_slots = [RecordSlot::new(), RecordSlot::new()];
+    let mut bad_index = Index::new(&mut bad_slots);
+    bad_index
+        .push_der(&root_crl, LIMITS, &mut parser, &mut { MAX_WORK })
+        .unwrap();
+    bad_index
+        .push_der(&bad_crl, LIMITS, &mut parser, &mut { MAX_WORK })
+        .unwrap();
+
+    let mut arena: Vec<_> = (0..CAPACITY.storage_len().unwrap())
+        .map(|_| PathStorage::new())
+        .collect();
+    let mut validation = PathWorkspace::new(CAPACITY, &mut arena).unwrap();
+    let mut search = SearchWorkspace::<3>::new();
+    let mut revocation = revocation::Workspace::<2, 4, 3, 32>::new();
+    let mut signer_workspace = SignerWorkspace::<4>::new();
+    let mut native = NativeVerifier::default();
+    macro_rules! authenticate {
+        ($index:expr, $request:expr, $evidence:expr, $work:expr) => {
+            authenticate!(
+                $index,
+                $request,
+                $evidence,
+                $work,
+                PolicyRequirement::AllowEmpty
+            )
+        };
+        ($index:expr, $request:expr, $evidence:expr, $work:expr, $requirement:expr) => {{
+            let context = Context::new(source, $index, policy($evidence, $requirement)).unwrap();
+            let mut held_path = [const { CertificateDer::new(&[]) }; 3];
+            let mut budget = SignatureBudget::new($work);
+            let mut digests = 0;
+            let result = authenticate_signed_data(
+                &context,
+                $request,
+                &options,
+                Scratch {
+                    trust: trust::Scratch {
+                        validation: &mut validation,
+                        search: &mut search,
+                        held_path: &mut held_path,
+                        revocation: &mut revocation,
+                    },
+                    signer: &mut signer_workspace,
+                    signature: &mut [],
+                },
+                &mut budget,
+                |input, key, work| match input {
+                    SignatureInput::Message(message) => native.verify_message(message, key, work),
+                    SignatureInput::Digest(digest) => {
+                        digests += 1;
+                        native.verify_digest(digest, key, work)
+                    }
+                },
+            );
+            (result, budget.remaining(), digests)
+        }};
+    }
+    let parts = signature.signed_content.map(MessagePart::new);
+    let request = SignedDataRequest {
+        encoded: signature.cms,
+        signer_index: 0,
+        expected_content_type_oid: CONTENT_TYPE,
+        detached_content: &parts,
+        signer_certificate: None,
+    };
+    let (missing, missing_work, _) =
+        authenticate!(&index, request, EvidencePolicy::Required, MAX_WORK);
+    assert!(matches!(
+        missing,
+        Ok(Outcome::MissingEvidence {
+            certificate_index: 0
+        })
+    ));
+    let (optional, optional_work, digests) =
+        authenticate!(&index, request, EvidencePolicy::WhenAvailable, MAX_WORK);
+    let Ok(Outcome::Accepted(optional)) = optional else {
+        panic!("expected the caller's optional-evidence policy to accept the gap");
+    };
+    assert_eq!(missing_work, optional_work);
+    assert_eq!(digests, 1);
+    assert_eq!(optional.signer().der(), signer);
+    assert_eq!(optional.signer().anchor_index(), 1);
+    assert_eq!(optional.signer().evaluation_time(), at);
+    assert_eq!(
+        optional.signer().evidence(),
+        Evidence::Missing {
+            certificate_index: 0
+        }
+    );
+    assert!(core::ptr::eq(optional.request().encoded, signature.cms));
+    assert!(core::ptr::eq(
+        optional.request().detached_content,
+        parts.as_slice()
+    ));
+    let (limited, _, _) = authenticate!(&index, request, EvidencePolicy::WhenAvailable, 1);
+    assert!(matches!(limited, Err(Error::Limit)));
+
+    index
+        .push_der(&root_crl, LIMITS, &mut parser, &mut { MAX_WORK })
+        .unwrap();
+    index
+        .push_der(&issuer_crl, LIMITS, &mut parser, &mut { MAX_WORK })
+        .unwrap();
+    let (ran_out_during_coverage, _, _) = authenticate!(
+        &index,
+        request,
+        EvidencePolicy::WhenAvailable,
+        MAX_WORK - missing_work
+    );
+    assert!(matches!(ran_out_during_coverage, Err(Error::Limit)));
+    let (covered, covered_work, _) =
+        authenticate!(&index, request, EvidencePolicy::Required, MAX_WORK);
+    let covered = match covered {
+        Ok(Outcome::Accepted(covered)) => covered,
+        Ok(Outcome::MissingEvidence { certificate_index }) => {
+            panic!("missing CRL evidence for certificate {certificate_index}");
+        }
+        Ok(Outcome::Revoked { .. }) => panic!("unexpected revocation"),
+        Err(error) => panic!("CRL resolution failed: {error}"),
+    };
+    assert_eq!(covered.signer().evidence(), Evidence::Covered);
+    assert_eq!(covered.signer().anchor_index(), 1);
+    assert!(covered_work < missing_work);
+    let (explicit_policy, _, _) = authenticate!(
+        &index,
+        request,
+        EvidencePolicy::Required,
+        MAX_WORK,
+        PolicyRequirement::Explicit
+    );
+    assert!(matches!(explicit_policy, Err(Error::Invalid)));
+    let attached = SignedDataRequest {
+        encoded: security.cms,
+        expected_content_type_oid: SECURITY_TYPE,
+        detached_content: &[],
+        signer_certificate: Some(&signer),
+        ..request
+    };
+    let (attached, _, _) = authenticate!(&index, attached, EvidencePolicy::Required, MAX_WORK);
+    assert!(matches!(attached, Ok(Outcome::Accepted(_))));
+    // Accepted views stay live while validation and revocation scratch are reused.
+    assert_eq!(covered.signer().der(), signer);
+
+    let wrong_parts = [
+        MessagePart::new(&wrong_content),
+        MessagePart::new(signature.signed_content[1]),
+    ];
+    let (wrong, _, _) = authenticate!(
+        &index,
+        SignedDataRequest {
+            detached_content: &wrong_parts,
+            ..request
+        },
+        EvidencePolicy::Required,
+        MAX_WORK
+    );
+    assert!(matches!(wrong, Err(Error::Invalid)));
+    let (wrong_signer, _, _) = authenticate!(
+        &index,
+        SignedDataRequest {
+            signer_certificate: Some(&issuer),
+            ..request
+        },
+        EvidencePolicy::Required,
+        MAX_WORK
+    );
+    assert!(matches!(wrong_signer, Err(Error::Invalid)));
+    let (bad, _, _) = authenticate!(&bad_index, request, EvidencePolicy::WhenAvailable, MAX_WORK);
+    assert!(matches!(bad, Err(Error::Invalid)));
+}

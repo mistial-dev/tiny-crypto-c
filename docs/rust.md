@@ -729,6 +729,20 @@ candidate source, workspaces, and verifier as the prehashed workflow. DER is
 the default. Select `cms-verify-ber` and set `SignerEncoding::Ber` to accept BER
 framing, including constructed attached content.
 
+Select the SignedData hash and `x509-trust-validate` with its CRL dependencies
+to use `cms::path::trust::authenticate_signed_data`. The trust context supplies
+the signer certificate policy, candidates, trust anchors, evaluation time and
+CRL evidence rule. Put CRL signer certificates and their issuers in the
+context's source, including any that also appear in the envelope.
+Set `PathOptions::policy_requirement` to `PolicyRequirement::Explicit` when
+the application requires an explicit valid certificate policy.
+
+Pass the envelope, expected content type, signer index and detached parts
+with CMS and X.509 scratch. One budget covers content, signatures and CRL
+resolution. The accepted value preserves the exact envelope and content
+inputs together with the verified signer and evidence decision. For a card
+credential, apply its object profile and signer requirements too.
+
 Build a `SignerVerification` from one encoded SignerInfo, its enclosing
 content type, and a `PublicKey`. Get the key from your application or
 enable the matching certificate or public-key reader. Call `verify_content`

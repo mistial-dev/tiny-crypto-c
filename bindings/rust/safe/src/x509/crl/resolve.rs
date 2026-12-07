@@ -151,7 +151,7 @@ pub(super) enum CoverageDecision {
 }
 
 impl<'input, 'storage> HeldPath<'input, 'storage> {
-    fn retain(
+    pub(super) fn retain(
         found: DiscoveredPath<'input, '_>,
         source: CandidateSource<'input>,
         at: UtcTime,
