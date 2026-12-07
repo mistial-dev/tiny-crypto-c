@@ -10,6 +10,16 @@ use crate::{
 use core::{mem::MaybeUninit, ptr};
 use tiny_crypto_c_sys as sys;
 
+/// CertiPath `id-civContentSigning` OID contents for use as an initial policy.
+///
+/// Supplying this policy for CIV validation requires the signer and its path
+/// to assert it explicitly.
+pub fn civ_content_signing_policy_oid() -> &'static [u8] {
+    let oid = unsafe { sys::TC_PIV_civ_content_signing_policy() };
+    // The native accessor returns a non-null, immutable span with static lifetime.
+    unsafe { core::slice::from_raw_parts(oid.data, oid.length) }
+}
+
 /// Credential rules for the certificate. Select the profile you expect.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Profile {

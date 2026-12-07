@@ -20,6 +20,13 @@ enum {
   SECRET = TC_PIV_OBJECT_SECRET
 };
 
+#if TC_ENABLE_PIV_CARD_CHECK || TC_PIV_ENABLE_CATALOG_ACCESS
+/* Resolve a catalog entry whose GET DATA value can be checked directly. */
+const TC_PIV_object_info* tc_piv_catalog_digest_target(TC_PIV_application_id application,
+                                                       TC_PIV_card_profile profile,
+                                                       uint16_t container);
+#endif
+
 #if TC_PIV_NEEDS_INVENTORY || TC_PIV_ENABLE_CATALOG_ACCESS
 int tc_piv_catalog_access_met(const TC_PIV_object_info* entry, const TC_PIV_link_info* info);
 #endif

@@ -216,6 +216,7 @@ TC_TLV_result TC_PIV_card_identifiers_read(TC_bytes encoded, TC_PIV_card_profile
                                               tc_piv_card_uuid_valid, NULL};
   static const tc_piv_identifier_rules pivi = {TC_PIV_OIDS_PIVI,       0,   0, 1, 1,
                                                tc_piv_card_uuid_valid, NULL};
+  /* CIV makes FASC-N optional. Requiring UUID keeps every card identifiable. */
   static const tc_piv_identifier_rules civ = {TC_PIV_OIDS_CIV,        0,   0, 1, 0,
                                               tc_piv_card_uuid_valid, NULL};
   tc_piv_identifier_rules rules = piv;
@@ -241,6 +242,7 @@ TC_TLV_result tc_piv_authentication_identifiers_read_profile(
                                               tc_piv_card_uuid_valid, NULL};
   static const tc_piv_identifier_rules pivi = {TC_PIV_OIDS_PIVI,       1,   0, 1, 0,
                                                tc_piv_card_uuid_valid, NULL};
+  /* CIV makes FASC-N optional. Requiring UUID keeps every card identifiable. */
   static const tc_piv_identifier_rules civ = {TC_PIV_OIDS_CIV,        1,   0, 1, 0,
                                               tc_piv_card_uuid_valid, NULL};
   const tc_piv_identifier_rules* rules = NULL;

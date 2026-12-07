@@ -119,38 +119,65 @@ pub type Outcome<'der> = OutcomeFor<Authenticated<'der>>;
 pub enum OutcomeFor<Accepted> {
     /// The path passed and the configured evidence policy allowed acceptance.
     Accepted(Accepted),
+    /// The certificate path could not be accepted under the evidence policy.
+    Rejected(Rejection),
+}
+
+/// Why a valid certificate path failed its revocation evidence policy.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Rejection {
     /// The path passed, but required evidence did not cover this member.
-    ///
-    /// The index counts from the anchor-issued member of the path.
-    MissingEvidence { certificate_index: usize },
+    MissingEvidence {
+        /// Zero-based index from the anchor-issued member of the path.
+        certificate_index: usize,
+    },
     /// Authenticated evidence marks this path member as revoked.
     Revoked {
+        /// Zero-based index from the anchor-issued member of the path.
         certificate_index: usize,
+        /// Time recorded by the issuer or responder for this revocation.
         revoked_at: UtcTime,
+        /// Time the certificate became invalid, when reported.
         invalidity_date: Option<UtcTime>,
+        /// Native revocation reason code.
         reason: u8,
     },
 }
 
-#[cfg(tc_cms_signed_data_path)]
+impl core::fmt::Display for Rejection {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::MissingEvidence { certificate_index } => {
+                write!(
+                    f,
+                    "certificate {certificate_index} lacks revocation evidence"
+                )
+            }
+            Self::Revoked {
+                certificate_index, ..
+            } => {
+                write!(f, "certificate {certificate_index} is revoked")
+            }
+        }
+    }
+}
+
+impl core::error::Error for Rejection {}
+
 impl<Accepted> OutcomeFor<Accepted> {
+    /// Returns the accepted object or the revocation evidence decision.
+    pub fn into_result(self) -> Result<Accepted, Rejection> {
+        match self {
+            Self::Accepted(value) => Ok(value),
+            Self::Rejected(rejection) => Err(rejection),
+        }
+    }
+
+    #[cfg(tc_cms_signed_data_path)]
     pub(crate) fn map_accepted<T>(self, f: impl FnOnce(Accepted) -> T) -> OutcomeFor<T> {
         match self {
             Self::Accepted(value) => OutcomeFor::Accepted(f(value)),
-            Self::MissingEvidence { certificate_index } => {
-                OutcomeFor::MissingEvidence { certificate_index }
-            }
-            Self::Revoked {
-                certificate_index,
-                revoked_at,
-                invalidity_date,
-                reason,
-            } => OutcomeFor::Revoked {
-                certificate_index,
-                revoked_at,
-                invalidity_date,
-                reason,
-            },
+            Self::Rejected(rejection) => OutcomeFor::Rejected(rejection),
         }
     }
 }
@@ -459,7 +486,9 @@ impl<'input> Context<'input> {
             CoverageDecision::Resolved(Decision::Good) => Evidence::Covered,
             CoverageDecision::Uncovered { certificate_index } => {
                 if self.policy.evidence == EvidencePolicy::Required {
-                    return Ok(Outcome::MissingEvidence { certificate_index });
+                    return Ok(Outcome::Rejected(Rejection::MissingEvidence {
+                        certificate_index,
+                    }));
                 }
                 Evidence::Missing { certificate_index }
             }
@@ -469,12 +498,12 @@ impl<'input> Context<'input> {
                 invalidity_date,
                 reason,
             }) => {
-                return Ok(Outcome::Revoked {
+                return Ok(Outcome::Rejected(Rejection::Revoked {
                     certificate_index,
                     revoked_at,
                     invalidity_date,
                     reason,
-                })
+                }))
             }
         };
         Ok(Outcome::Accepted(Authenticated {

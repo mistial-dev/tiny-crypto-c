@@ -103,6 +103,26 @@ const TC_PIV_object_info* TC_PIV_catalog_find(TC_PIV_application_id application,
   return NULL;
 }
 
+#if TC_ENABLE_PIV_CARD_CHECK || TC_PIV_ENABLE_CATALOG_ACCESS
+const TC_PIV_object_info* tc_piv_catalog_digest_target(TC_PIV_application_id application,
+                                                       TC_PIV_card_profile profile,
+                                                       uint16_t container)
+{
+#if TC_ENABLE_TWIC
+  /* TWIC Part 2 v5 4.6.5 note 1 hashes plaintext printed information.
+   * GET DATA returns the TPK-encrypted value on the TWIC application. */
+  if (application == TC_PIV_APPLICATION_TWIC && container == 0x3001)
+    return NULL;
+#endif
+  size_t count;
+  const TC_PIV_object_info* entries = catalog(application, profile, &count);
+  for (size_t i = 0; i < count; ++i)
+    if (entries[i].container == container)
+      return &entries[i];
+  return NULL;
+}
+#endif
+
 #if TC_PIV_NEEDS_INVENTORY || TC_PIV_ENABLE_CATALOG_ACCESS
 /* 1 when rule is met in the link state. OCC is never available, so its
  * alternatives reduce to the PIN. */

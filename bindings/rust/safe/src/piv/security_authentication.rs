@@ -68,21 +68,6 @@ impl<'input, 'content> AuthenticatedSecurity<'input, 'content> {
         &self.signer
     }
 
-    #[cfg(tc_capability = "twic-nexgen-authenticate-live")]
-    pub(super) fn uses_sha256(&self) -> bool {
-        self.envelope.cms().digest_oid == super::signed_objects::SHA256_OID
-            && self.lds.hash == sys::TC_hash_algorithm_TC_HASH_SHA256
-    }
-
-    #[cfg(tc_capability = "twic-legacy-authenticate-live")]
-    pub(super) fn uses_twic_legacy_digests(&self) -> bool {
-        super::signed_objects::accepts_twic_legacy_digest(self.envelope.cms().digest_oid)
-            && matches!(
-                self.lds.hash,
-                sys::TC_hash_algorithm_TC_HASH_SHA1 | sys::TC_hash_algorithm_TC_HASH_SHA256
-            )
-    }
-
     /// Compare the signed LDS digest for the container's declared group.
     ///
     /// Supply the exact container value bytes in order. For a 53 or 7E
@@ -105,8 +90,20 @@ impl<'input, 'content> AuthenticatedSecurity<'input, 'content> {
         let Some(group) = self.mapping().group_for(container_id) else {
             return Ok(DigestCheck::Unmapped);
         };
+        self.check_mapped_group(group, parts, frames, budget)
+    }
+
+    /// Check a group obtained from this object's validated mapping.
+    #[cfg(tc_piv_security_digest)]
+    pub(super) fn check_mapped_group<const N: usize>(
+        &self,
+        group: u8,
+        parts: &[DataPart<'_>],
+        frames: &mut crate::tlv::Frames<N>,
+        budget: &mut SignatureBudget,
+    ) -> Result<DigestCheck, Error> {
         let mut matched = 0;
-        // The authenticated LDS, map and requested parts borrow immutable bytes.
+        // The authenticated LDS and requested parts borrow immutable bytes.
         status(unsafe {
             sys::tc_piv_security_hash_check(
                 &self.lds,
@@ -143,6 +140,7 @@ pub struct Request<'input> {
 }
 
 /// Authenticate attached Security Object content and reconcile its outer map.
+/// The CHUID card profile governs both the CMS and LDS digest algorithms.
 ///
 /// The operation uses the CHUID's exact signer, trust context and evaluation
 /// time. Original CMS octets are verified before reading or joining the LDS
@@ -201,6 +199,7 @@ where
             &mut budget.remaining,
         )
     }?;
+    super::signed_objects::check_digest_profile(profile, envelope.cms().digest_oid)?;
     let signer = chuid.signer().der();
     let cms = SignedDataRequest {
         encoded: envelope.cms().encoded(),
@@ -242,22 +241,7 @@ where
     }?;
     let signer = match verified {
         Outcome::Accepted(accepted) => accepted.into_signer(),
-        Outcome::MissingEvidence { certificate_index } => {
-            return Ok(OutcomeFor::MissingEvidence { certificate_index });
-        }
-        Outcome::Revoked {
-            certificate_index,
-            revoked_at,
-            invalidity_date,
-            reason,
-        } => {
-            return Ok(OutcomeFor::Revoked {
-                certificate_index,
-                revoked_at,
-                invalidity_date,
-                reason,
-            });
-        }
+        Outcome::Rejected(rejection) => return Ok(OutcomeFor::Rejected(rejection)),
     };
 
     let framing = match verification.signer {
@@ -284,7 +268,10 @@ where
         ))?;
         raw.assume_init()
     };
-    if envelope.object().mapping.group_mask() != lds.groups {
+    if envelope.object().mapping.group_mask() != lds.groups
+        || (profile.is_twic()
+            && unsafe { sys::tc_piv_digest_allowed(profile.native(), lds.hash) } == 0)
+    {
         return Err(Error::Invalid);
     }
     let lds_der = borrowed_span(octets, span_descriptor(&lds.encoded))

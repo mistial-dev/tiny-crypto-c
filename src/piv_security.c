@@ -8,30 +8,68 @@
 #include "piv_container_internal.h"
 #include "piv_security_internal.h"
 
-enum { MAPPING_RECORD_BYTES = 3 };
+enum { MAPPING_RECORD_BYTES = 3, SECURITY_OBJECT_CONTAINER = 0x9000 };
+
+static int mapping_has_records(TC_bytes mapping)
+{
+  return mapping.data && mapping.length && mapping.length % MAPPING_RECORD_BYTES == 0 &&
+         mapping.length <= TC_LDS_MAX_GROUPS * MAPPING_RECORD_BYTES;
+}
+
+static uint16_t mapping_container(const uint8_t* record)
+{
+  return (uint16_t)((uint16_t)record[1] << 8 | record[2]);
+}
+
+static int mapping_fields_valid(uint8_t group, uint16_t container)
+{
+  /* The Security Object cannot include a digest of itself. */
+  return group != 0 && group <= TC_LDS_MAX_GROUPS && container != SECURITY_OBJECT_CONTAINER;
+}
+
+#if TC_PIV_ENABLE_SECURITY || TC_ENABLE_PIV_CARD_CHECK
+TC_TLV_result tc_piv_security_mapping_at(TC_bytes mapping, size_t index,
+                                         tc_piv_security_mapping_entry* entry)
+{
+  if (!entry || !tc_internal_span_valid(mapping.data, mapping.length) ||
+      !tc_internal_ranges_disjoint(mapping.data, mapping.length, entry, sizeof *entry))
+    return TC_TLV_ARGUMENT;
+  if (!mapping_has_records(mapping))
+    return TC_TLV_INVALID;
+  if (index >= mapping.length / MAPPING_RECORD_BYTES)
+    return TC_TLV_END;
+  const uint8_t* record = mapping.data + index * MAPPING_RECORD_BYTES;
+  const tc_piv_security_mapping_entry decoded = {record[0], mapping_container(record)};
+  if (!mapping_fields_valid(decoded.group, decoded.container))
+    return TC_TLV_INVALID;
+  *entry = decoded;
+  return TC_TLV_OK;
+}
+#endif
 
 static TC_TLV_result security_mapping(TC_bytes mapping, uint16_t container, uint16_t* groups,
                                       unsigned* number)
 {
   uint16_t present = 0;
   unsigned selected = 0;
-  if (!mapping.data || !mapping.length || mapping.length % MAPPING_RECORD_BYTES ||
-      mapping.length > TC_LDS_MAX_GROUPS * MAPPING_RECORD_BYTES)
+  if (!mapping_has_records(mapping))
     return TC_TLV_INVALID;
   for (size_t i = 0; i < mapping.length; i += MAPPING_RECORD_BYTES) {
     const uint8_t* record = mapping.data + i;
-    if (!record[0] || record[0] > TC_LDS_MAX_GROUPS)
+    const uint8_t group = record[0];
+    const uint16_t id = mapping_container(record);
+    if (!mapping_fields_valid(group, id))
       return TC_TLV_INVALID;
-    const uint16_t bit = (uint16_t)(1u << (record[0] - 1));
+    const uint16_t bit = (uint16_t)(1u << (group - 1));
     if (present & bit)
       return TC_TLV_INVALID;
     present |= bit;
     /* At most 16 records. Rescanning avoids a separate container index. */
     for (size_t j = 0; j < i; j += MAPPING_RECORD_BYTES)
-      if (record[1] == mapping.data[j + 1] && record[2] == mapping.data[j + 2])
+      if (id == mapping_container(mapping.data + j))
         return TC_TLV_INVALID;
-    if (((uint16_t)record[1] << 8 | record[2]) == container)
-      selected = record[0];
+    if (id == container)
+      selected = group;
   }
   *groups = present;
   if (number)
@@ -94,7 +132,6 @@ TC_TLV_result TC_PIV_security_read(TC_bytes encoded, TC_PIV_security_encoding en
 }
 #endif
 
-#if TC_ENABLE_CREDENTIAL || (TC_ENABLE_PIV_OBJECTS && TC_PIV_ENABLE_SECURITY)
 TC_TLV_result tc_piv_security_group_find(const TC_PIV_security_object* object, uint16_t container,
                                          unsigned* number)
 {
@@ -116,7 +153,6 @@ TC_TLV_result tc_piv_security_group_find(const TC_PIV_security_object* object, u
   *number = selected;
   return TC_TLV_OK;
 }
-#endif
 
 #if TC_ENABLE_PIV_OBJECTS && TC_PIV_ENABLE_SECURITY
 TC_TLV_result TC_PIV_security_group_find(const TC_PIV_security_object* object, uint16_t container,

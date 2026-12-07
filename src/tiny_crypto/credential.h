@@ -1,9 +1,11 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
-/* Composed PIV and TWIC credential validation: signed CHUID, biometric
- * objects, the security object and PIV secure-messaging signer CVCs, bound to
- * an accepted CHUID and a shared validation context.
- * Standards: SP 800-73-5 Part 1, SP 800-76-2, FIPS 201-3, TWIC Part 2 v5.
+/* Composed PIV, PIV-I, CIV, and TWIC credential validation: signed CHUID,
+ * biometric objects, the security object, and PIV secure-messaging signer
+ * CVCs, bound to an accepted CHUID and a shared validation context.
+ * Standards: SP 800-73-5 Part 1, SP 800-76-2, FIPS 201-3, FPKI PIV-I
+ * Certificate and CRL Profiles v1.3, Smart Card Alliance CIV, CertiPath OID
+ * Arc v4.0, and TWIC Part 2 v5.
  * Configuration: TC_ENABLE_CREDENTIAL, with CVC checks from
  * TC_ENABLE_PIV_CVC.
  * Limitations: card transport, cancellation status and the access decision
@@ -60,13 +62,16 @@ typedef struct {
  *   PIV or PIV_SP800_73_4 CHUID profile. TWIC takes TWIC_SIGNED for the TWIC
  *   application, or PIV_SP800_73_4 for the PIV application of a TWIC card,
  *   whose CHUID keeps the SP 800-73-2 Authentication Key Map (3D).
+ *   TWIC NEXGEN requires SHA-256. TWIC Legacy allows SHA-1 and SHA-256.
  *   twic_reader_policy is 0 or 1 and applies to the PIV profile only.
  * - card and card_expiration come from the already validated card
  *   certificate. The CHUID expiration date must be on or after the context
  *   time, and it includes the final second of its UTC date.
  * - The signer certificate needs a content-signing EKU for the profile. PIV
- *   requires id-fpki-common-piv-contentSigning. PIV-I requires an explicit
- *   valid path policy and supplies default initial policies when unspecified.
+ *   requires id-fpki-common-piv-contentSigning. PIV-I always requires an
+ *   approved PIV-I content-signing policy and supplies those initial policies
+ *   when unspecified. Caller policies narrow the path further. CIV caller
+ *   initial policies become explicit signer and path requirements.
  *   For PIV, PIV-I and CIV, the signer must be valid through card_expiration.
  *   Path and CRL checks use the context and the selected profile's policy.
  * - Request, card, context objects and their bytes stay stable and disjoint
@@ -126,7 +131,7 @@ typedef struct {
  * CBEFF format must equal request->format. The record must pass
  * TC_PIV_fingerprint_read or TC_PIV_face_read under the card profile.
  * require_current checks the CBEFF validity period at the context time. The
- * signer follows the content-signer policy of TC_PIV_CHUID_validate.
+ * signer and TWIC digest follow the profile rules of TC_PIV_CHUID_validate.
  * Inputs stay borrowed, stable and disjoint from the workspace, work and out.
  *
  * Work: one unit per storage comparison, the encoded length, then the CMS,
@@ -189,7 +194,8 @@ typedef struct {
 
 #if TC_ENABLE_CREDENTIAL
 /* Authenticate a Security Object with the accepted CHUID signer and decode
- * its signed LDS digests (SP 800-73-5 Part 1 section 3.1.7). The container
+ * its signed LDS digests (SP 800-73-5 Part 1 section 3.1.7). The CMS and LDS
+ * hashes follow the TWIC profile rules of TC_PIV_CHUID_validate. The container
  * map must name exactly the signed data groups. Objects are checked
  * separately with TC_PIV_security_digest_check, so a partial inventory, such
  * as one read without the PIN, can still be checked container by container.

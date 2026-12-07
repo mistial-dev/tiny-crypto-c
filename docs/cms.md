@@ -451,7 +451,7 @@ CRLs, and the RSA workspace supports keys through 3072 bits.
 Pass the DER OID contents to `TC_PIV_oid_identify` from `<tiny_crypto/piv_oid.h>`. Choose
 `TC_PIV_OIDS_ONLY` for PIV, `TC_PIV_OIDS_PIVI` for PIV-I, or `TC_PIV_OIDS_CIV` for CIV. These
 profiles share the PIV CMS, FASC-N, and card-authentication identifiers. Each has its own
-certificate-policy registry. CIV accepts both the PIV and PIV-I content-signing EKUs.
+certificate-policy registry. CIV uses the PIV content-signing EKU.
 
 `TC_PIV_OIDS_TWIC_COMPATIBLE` also recognizes the registered TWIC identifiers, including the
 PIV/TWIC pairs accepted from either card application. For example, both `id-fpki-common-policy`
@@ -590,9 +590,9 @@ verifies the signature, path and revocation. The CHUID expiration date must be o
 evaluation time and counts through 23:59:59 UTC on that date. Unsigned CHUIDs fail. Scratch is
 provisional and caller-owned, so clear it when its lifetime ends.
 
-PIV requires the registered PIV content-signing certificate policy. PIV-I requires an explicit
-valid policy path and defaults to the two registered PIV-I content-signing policies when the
-caller supplies no initial policies. CIV uses the caller's policy settings. For these three
+PIV and PIV-I require an explicit policy path. The caller's initial set narrows the
+registered content-signing policies used to check both the signer and path. CIV applies
+the caller's initial policy set during PKIX path validation. For these three
 profiles the content signer must stay valid through the card certificate's expiration. With an
 empty `purpose`, the verifier uses the first compatible content-signing EKU in the signer
 certificate. With an explicit `purpose`, the path must support that exact OID.

@@ -4,13 +4,19 @@
 //! Use the card's Security Object or a secure read when the application needs
 //! integrity. These readers expose decoded fields and perform structural checks.
 
-#[cfg(tc_piv_simple_objects)]
-use crate::{borrowed_span, span};
+#[cfg(any(
+    tc_capability = "piv-object-ccc",
+    tc_capability = "piv-object-bit-group",
+    tc_capability = "piv-object-pairing-code"
+))]
+use crate::borrowed_span;
 #[cfg(tc_piv_object_reads)]
-use crate::{status, Error};
+use crate::read_status;
+#[cfg(tc_piv_simple_objects)]
+use crate::{span, Error};
 #[cfg(tc_piv_simple_objects)]
 use core::mem::MaybeUninit;
-#[cfg(tc_piv_object_reads)]
+#[cfg(tc_piv_simple_objects)]
 use tiny_crypto_c_sys as ffi;
 
 #[cfg(any(tc_piv_certificate_read, tc_piv_certificate_decode))]
@@ -146,12 +152,10 @@ impl<'a> KeyHistory<'a> {
         })?;
         // SAFETY: the reader initializes the output when it returns OK.
         let raw = unsafe { output.assume_init() };
-        let url = if raw.url.data.is_null() && raw.url.length == 0 {
-            None
-        } else {
-            let url = borrowed_span(input, raw.url)?;
-            Some(core::str::from_utf8(url).map_err(|_| Error::NativeFailure)?)
-        };
+        let url = crate::optional_borrowed_span(input, raw.url)?
+            .map(core::str::from_utf8)
+            .transpose()
+            .map_err(|_| Error::NativeFailure)?;
         Ok(Self {
             on_card: raw.on_card,
             off_card: raw.off_card,
@@ -233,12 +237,4 @@ impl<'a> PairingCode<'a> {
     pub const fn as_ascii_digits(&self) -> &'a [u8; 8] {
         self.0
     }
-}
-
-#[cfg(tc_piv_object_reads)]
-fn read_status(result: ffi::TC_TLV_result) -> Result<(), Error> {
-    if result == ffi::TC_result_TC_RESULT_MORE {
-        return Err(Error::Truncated);
-    }
-    status(result)
 }

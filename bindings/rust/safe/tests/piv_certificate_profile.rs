@@ -2,7 +2,7 @@
 #![cfg(tc_piv_certificate_identity)]
 
 use tiny_crypto_rust::{
-    piv::certificate_profile::{read, Profile, Usage},
+    piv::certificate_profile::{civ_content_signing_policy_oid, read, Profile, Usage},
     tlv::Limits,
     x509::CertificateWorkspace,
     Error,
@@ -20,6 +20,14 @@ const CARD_UUID: &[u8] = b"urn:uuid:0375b685-f108-4df7-8dec-3a11ec525c6f";
 const CARD_GUID: [u8; 16] = [
     0x03, 0x75, 0xb6, 0x85, 0xf1, 0x08, 0x4d, 0xf7, 0x8d, 0xec, 0x3a, 0x11, 0xec, 0x52, 0x5c, 0x6f,
 ];
+
+#[test]
+fn civ_content_signing_policy_is_available_for_path_configuration() {
+    assert_eq!(
+        civ_content_signing_policy_oid(),
+        b"\x2b\x06\x01\x04\x01\x81\xbb\x53\x01\x01\x02\x04"
+    );
+}
 
 fn der(tag: u8, body: &[u8]) -> Vec<u8> {
     let length = u8::try_from(body.len()).unwrap();

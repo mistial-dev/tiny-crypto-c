@@ -7,7 +7,7 @@
 //! trust path before using it as credential evidence.
 
 use super::read_status;
-use crate::{borrowed_span, span, Error};
+use crate::{borrowed_span, optional_borrowed_span, span, Error};
 use core::{mem::MaybeUninit, num::NonZeroUsize};
 use tiny_crypto_c_sys as ffi;
 
@@ -34,16 +34,9 @@ fn metadata(
     mscuid: ffi::TC_bytes,
 ) -> Result<Metadata<'_>, Error> {
     Ok(Metadata {
-        intermediate_cvc: optional_span(input, intermediate_cvc)?,
-        mscuid: optional_span(input, mscuid)?,
+        intermediate_cvc: optional_borrowed_span(input, intermediate_cvc)?,
+        mscuid: optional_borrowed_span(input, mscuid)?,
     })
-}
-
-fn optional_span(input: &[u8], bytes: ffi::TC_bytes) -> Result<Option<&[u8]>, Error> {
-    if bytes.data.is_null() && bytes.length == 0 {
-        return Ok(None);
-    }
-    borrowed_span(input, bytes).map(Some)
 }
 
 /// Structure rules for reading the container.

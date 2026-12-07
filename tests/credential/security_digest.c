@@ -21,6 +21,7 @@ static validation_fixture fixture;
 static tc_card_fixture card;
 static uint8_t anchor_bytes[FIXTURE_FILE_BYTES];
 static uint8_t certificate_bytes[FIXTURE_FILE_BYTES];
+static uint8_t cvc_bytes[FIXTURE_FILE_BYTES];
 static uint8_t lds_content[4096];
 static uint8_t tampered[FIXTURE_FILE_BYTES];
 
@@ -413,15 +414,23 @@ static MunitResult cvc_point_alias(const MunitParameter params[], void* data)
   (void)params;
   (void)data;
   card2_init(TC_VALIDATION_REVOCATION_WHEN_AVAILABLE);
-  const TC_bytes signer = vector("x509/piv/sd33/card01_card_auth_cert.der", certificate_bytes);
-  static const uint8_t card_bytes[] = {0x7f, 0x21, 0x00};
-  const TC_PIV_CVC_validation_request request = {
-      {card_bytes, sizeof card_bytes}, {NULL, 0}, {NULL, 0}, signer, TC_EC_P256, TC_PIV_CARD};
+  const TC_bytes signer = vector(
+      "piv/vci_trust_anchors/card-2-direct/content-signing-certificate.der", certificate_bytes);
+  const TC_bytes issuer = vector("x509/ocsp/sd33/card04_issuer.der", anchor_bytes);
+  validation_fixture_init(&fixture, issuer, NULL, 0, NULL, 0, at,
+                          TC_VALIDATION_REVOCATION_WHEN_AVAILABLE);
+  const TC_bytes card_cvc = vector("piv/cvc/sd33_card01_sm_cvc_7f21.bin", cvc_bytes);
+  const TC_PIV_CVC_validation_request request = {card_cvc, {NULL, 0},  {NULL, 0},
+                                                 signer,   TC_EC_P384, TC_PIV_CARD};
+  TC_EC_workspace point;
+  TC_PIV_CVC out;
+  size_t work = FIXTURE_WORK;
+  munit_assert_int(TC_PIV_CVC_validate(&request, &fixture.context, &point, &work, &out), ==,
+                   TC_CREDENTIAL_VALID);
   void* const aliases[] = {&fixture.context, &fixture.options};
   for (size_t i = 0; i < sizeof aliases / sizeof *aliases; ++i) {
-    TC_PIV_CVC out;
     memset(&out, 0xa5, sizeof out);
-    size_t work = FIXTURE_WORK;
+    work = FIXTURE_WORK;
     munit_assert_int(
         TC_PIV_CVC_validate(&request, &fixture.context, (TC_EC_workspace*)aliases[i], &work, &out),
         ==, TC_CREDENTIAL_ERROR);

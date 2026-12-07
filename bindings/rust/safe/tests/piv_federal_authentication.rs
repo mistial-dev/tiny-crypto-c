@@ -133,6 +133,7 @@ enum Mode {
     #[cfg(tc_capability = "piv-federal-authenticate-pin")]
     PinRequestedWithoutPin,
     WrongDigest,
+    UnknownDigestTarget,
     WrongProof,
     GzipOutputLimit,
     PlainContactless,
@@ -277,6 +278,11 @@ impl Transport for Replay<'_> {
                 if self.mode == Mode::WrongDigest && id == 0x5fc107 {
                     *value.last_mut().ok_or(TransportError)? ^= 1;
                 }
+                if self.mode == Mode::UnknownDigestTarget && id == 0x5fc106 {
+                    // The first BA entry maps group 1 to DB00.
+                    assert_eq!(&value[4..9], &[0xba, 0x15, 1, 0xdb, 0]);
+                    value[7] = 0xda;
+                }
                 #[cfg(tc_federal_biometric)]
                 if self.mode == Mode::TamperedBiometric && id == FIRST_BIOMETRIC.1 {
                     *value.last_mut().ok_or(TransportError)? ^= 1;
@@ -417,6 +423,7 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
         #[cfg(tc_capability = "piv-federal-authenticate-pin")]
         Mode::PinRequestedWithoutPin,
         Mode::WrongDigest,
+        Mode::UnknownDigestTarget,
         Mode::WrongProof,
         Mode::GzipOutputLimit,
         Mode::PlainContactless,
@@ -662,9 +669,11 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
             #[cfg(tc_capability = "x509-revocation-ocsp")]
             Mode::WrongOcsp => assert!(matches!(
                 result,
-                Err(AuthenticationError::MissingEvidence {
+                Err(AuthenticationError::Trust {
                     check: Check::CardCertificate,
-                    certificate_index: 0,
+                    rejection: tiny_crypto_rust::x509::trust::Rejection::MissingEvidence {
+                        certificate_index: 0,
+                    }
                 })
             )),
             #[cfg(all(
@@ -673,9 +682,11 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
             ))]
             Mode::WrongPinOcsp => assert!(matches!(
                 result,
-                Err(AuthenticationError::MissingEvidence {
+                Err(AuthenticationError::Trust {
                     check: Check::PivAuthentication,
-                    certificate_index: 0,
+                    rejection: tiny_crypto_rust::x509::trust::Rejection::MissingEvidence {
+                        certificate_index: 0,
+                    }
                 })
             )),
             #[cfg(tc_capability = "piv-federal-authenticate-pin")]
@@ -695,6 +706,13 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
                 Err(AuthenticationError::Digest {
                     container: 0xdb00,
                     error: Error::Invalid
+                })
+            )),
+            Mode::UnknownDigestTarget => assert!(matches!(
+                result,
+                Err(AuthenticationError::Read {
+                    container: 0xda00,
+                    error: CardError::Library(Error::Unsupported)
                 })
             )),
             Mode::WrongProof => assert!(matches!(
@@ -762,6 +780,10 @@ fn checks_genuine_federal_piv_objects_and_9e_proof_on_one_link() {
                         0x5fc10c
                     ]
                 );
+            }
+            Mode::UnknownDigestTarget => {
+                assert_eq!(transport.proof_commands, 0);
+                assert_eq!(transport.sent, [0x5fc101, 0x5fc102, 0x5fc106]);
             }
             Mode::NoPin | Mode::WrongDigest => {
                 assert_eq!(transport.proof_commands, 0);

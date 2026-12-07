@@ -2,7 +2,7 @@
 use super::{AlgorithmIdentifier, CertificateWorkspace, PublicKey, UtcTime};
 use crate::der_algorithm::optional_span;
 use crate::tlv::Limits;
-use crate::{borrowed_span, span, status, Error};
+use crate::{borrowed_span, complete_read_status, span, Error};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
@@ -149,10 +149,7 @@ pub(crate) fn parse<'a, const DEPTH: usize, const EXTENSIONS: usize>(
             output.as_mut_ptr(),
         )
     };
-    if result == sys::TC_result_TC_RESULT_MORE {
-        return Err(Error::Invalid);
-    }
-    status(result)?;
+    complete_read_status(result, Error::Invalid)?;
     Certificate::from_native(der, unsafe { output.assume_init() })
 }
 

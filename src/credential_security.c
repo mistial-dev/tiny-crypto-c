@@ -12,6 +12,7 @@
 #include "credential_session_internal.h"
 #include "credential_policy_internal.h"
 #include "pki_budget_internal.h"
+#include "piv_cms_internal.h"
 #include "piv_security_internal.h"
 
 /* The LDS hash sequence nests two levels: SEQUENCE OF DataGroupHash. */
@@ -78,6 +79,9 @@ static TC_credential_status security_authenticate(
   if (parsed == TC_TLV_OK)
     parsed = TC_PIV_CMS_read(container.cms, TC_PIV_CMS_SECURITY, &session->policy.verification,
                              limits, tc_credential_frames(context), work, &object);
+  if (parsed == TC_TLV_OK && TC_ENABLE_TWIC &&
+      !tc_piv_digest_oid_allowed(session->profile, object.signer.digest_algorithm.oid))
+    return TC_CREDENTIAL_INVALID;
   if (parsed == TC_TLV_OK)
     parsed = tc_credential_signer_read(signer_bytes, limits, scratch, work, &signer);
   if (parsed == TC_TLV_OK)
@@ -97,7 +101,8 @@ static TC_credential_status security_authenticate(
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
   /* The container map and the signed LDS must name the same data groups. */
-  if (container.groups != lds.groups)
+  if (container.groups != lds.groups ||
+      (TC_ENABLE_TWIC && !tc_piv_digest_allowed(session->profile, lds.hash)))
     return TC_CREDENTIAL_INVALID;
   const TC_PIV_security_map map = {container,
                                    lds,
@@ -122,16 +127,17 @@ TC_credential_status TC_PIV_security_authenticate(
   return security_authenticate(&session, request, context, workspace, NULL, work, out);
 }
 
-/* Hash one object and compare it with the signed digest of its container.
- * group receives the data group number on VALID and INVALID. The caller
- * checked storage. */
+/* Hash one object against the signed LDS digest. A zero group requests
+ * lookup by container. When a group was already resolved from the validated
+ * map, pass it directly. The caller checked storage. */
 static TC_credential_status security_digest(const TC_PIV_security_map* map,
                                             const TC_PIV_security_data* object,
                                             TC_TLV_frames frames, size_t* work, unsigned* group)
 {
-  unsigned number = 0;
+  unsigned number = *group;
   int matched = 0;
-  TC_TLV_result parsed = tc_piv_security_group_find(&map->object, object->container, &number);
+  TC_TLV_result parsed =
+      number ? TC_TLV_OK : tc_piv_security_group_find(&map->object, object->container, &number);
   if (parsed == TC_TLV_END)
     return TC_CREDENTIAL_UNAVAILABLE;
   if (parsed == TC_TLV_OK)
@@ -143,8 +149,9 @@ static TC_credential_status security_digest(const TC_PIV_security_map* map,
   return matched ? TC_CREDENTIAL_VALID : TC_CREDENTIAL_INVALID;
 }
 
-TC_credential_status TC_PIV_security_digest_check(const TC_PIV_security_map* map,
-                                                  const TC_PIV_security_data* object, size_t* work)
+static TC_credential_status security_digest_check(const TC_PIV_security_map* map,
+                                                  const TC_PIV_security_data* object, size_t* work,
+                                                  unsigned group)
 {
   if (!map || !object || !work || !object->parts || !object->count ||
       map->object.groups != map->lds.groups)
@@ -165,10 +172,24 @@ TC_credential_status TC_PIV_security_digest_check(const TC_PIV_security_map* map
   if (stored != TC_TLV_OK)
     return tc_validation_status(stored);
   TC_TLV_frame frames[SECURITY_DIGEST_FRAMES];
-  unsigned group = 0;
   return security_digest(map, object, (TC_TLV_frames){frames, SECURITY_DIGEST_FRAMES}, work,
                          &group);
 }
+
+TC_credential_status TC_PIV_security_digest_check(const TC_PIV_security_map* map,
+                                                  const TC_PIV_security_data* object, size_t* work)
+{
+  return security_digest_check(map, object, work, 0);
+}
+
+#if TC_ENABLE_PIV_CARD_CHECK
+TC_credential_status tc_piv_security_digest_check_group(const TC_PIV_security_map* map,
+                                                        const TC_PIV_security_data* object,
+                                                        size_t* work, unsigned group)
+{
+  return security_digest_check(map, object, work, group);
+}
+#endif
 
 TC_credential_status TC_PIV_security_validate(const TC_PIV_security_validation_request* request,
                                               const TC_validation_context* context,

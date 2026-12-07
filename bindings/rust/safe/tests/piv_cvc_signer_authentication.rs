@@ -247,9 +247,11 @@ fn authenticates_the_sm_signer_and_verifies_the_exact_card_cvc() {
             &mut SignatureBudget::new(WORK),
             &mut verify,
         ),
-        Ok(OutcomeFor::MissingEvidence {
-            certificate_index: 0
-        })
+        Ok(OutcomeFor::Rejected(
+            tiny_crypto_rust::x509::trust::Rejection::MissingEvidence {
+                certificate_index: 0
+            }
+        ))
     ));
     assert!(matches!(authenticate(
         signer, SignerProfile::Piv, &optional, &mut SignatureBudget::new(WORK), &mut verify,

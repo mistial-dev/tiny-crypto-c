@@ -4,6 +4,7 @@
 #if TC_X509_NEEDS_CRL_PREPARE
 #include "x509_crl_source_internal.h"
 #include "pki_signature_internal.h"
+#include "hash_info_internal.h"
 #include "pki_storage_internal.h"
 #include "internal.h"
 
@@ -120,9 +121,7 @@ static TC_TLV_result prepare_begin(const TC_source* source, const TC_X509_crl_ta
                                            &options->parsing, &tree, &algorithm);
   if (result != TC_TLV_OK)
     return result;
-  if (hashes != TC_CRL_PREPARE_ALL_ENABLED &&
-      (algorithm.hash < TC_HASH_SHA1 || algorithm.hash > TC_HASH_SHA512 ||
-       !(hashes & (1u << (algorithm.hash - TC_HASH_SHA1)))))
+  if (hashes != TC_CRL_PREPARE_ALL_ENABLED && !tc_hash_sha_selected(algorithm.hash, hashes))
     return TC_TLV_UNSUPPORTED;
   /* Entries of a CRL with unusable extensions cannot be interpreted. The zero
    * iterator yields no entries, so every target completes unmatched, and the

@@ -144,6 +144,17 @@ pub enum PolicyRequirement {
     Explicit,
 }
 
+/// Expected role of an SCP11 X.509 peer.
+#[cfg(all(
+    tc_capability = "scp11-x509-certificates-core",
+    any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core")
+))]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Scp11PeerRole {
+    OffCardEntity,
+    SecurityDomain,
+}
+
 /// Limits and application requirements for one path validation.
 #[cfg(tc_x509_path)]
 #[derive(Clone, Copy)]
@@ -165,6 +176,12 @@ pub struct PathOptions<'a> {
     pub inhibit_any_eku: bool,
     /// Apply the purpose match only to the target certificate.
     pub eku_target_only: bool,
+    /// Check the SCP11 role policy and key usage throughout this path.
+    #[cfg(all(
+        tc_capability = "scp11-x509-certificates-core",
+        any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core")
+    ))]
+    pub scp11_peer: Option<Scp11PeerRole>,
 }
 
 #[cfg(tc_x509_path)]
@@ -189,6 +206,11 @@ impl PathOptions<'_> {
             required_eku: None,
             inhibit_any_eku: false,
             eku_target_only: false,
+            #[cfg(all(
+                tc_capability = "scp11-x509-certificates-core",
+                any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core")
+            ))]
+            scp11_peer: None,
         }
     }
 
@@ -196,6 +218,23 @@ impl PathOptions<'_> {
         &self,
         signatures: sys::TC_X509_signature_provider,
     ) -> sys::TC_X509_path_options {
+        let flags = (u32::from(self.policy_requirement == PolicyRequirement::Explicit)
+            * sys::TC_X509_PATH_REQUIRE_EXPLICIT_POLICY)
+            | (u32::from(self.required_key_usage.is_some()) * sys::TC_X509_PATH_REQUIRE_KEY_USAGE)
+            | (u32::from(self.required_eku.is_some())
+                * sys::TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE)
+            | (u32::from(self.inhibit_any_eku) * sys::TC_X509_PATH_INHIBIT_ANY_PURPOSE)
+            | (u32::from(self.eku_target_only) * sys::TC_X509_PATH_PURPOSE_TARGET_ONLY);
+        #[cfg(all(
+            tc_capability = "scp11-x509-certificates-core",
+            any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core")
+        ))]
+        let flags = flags
+            | match self.scp11_peer {
+                Some(Scp11PeerRole::OffCardEntity) => sys::TC_X509_PATH_SCP11_OCE,
+                Some(Scp11PeerRole::SecurityDomain) => sys::TC_X509_PATH_SCP11_SD,
+                None => 0,
+            };
         sys::TC_X509_path_options {
             at: self.at.native(),
             clock_skew_seconds: self.clock_skew_seconds,
@@ -212,14 +251,7 @@ impl PathOptions<'_> {
             },
             purpose: span(self.required_eku.unwrap_or_default()),
             key_usage: self.required_key_usage.unwrap_or_default(),
-            flags: (u32::from(self.policy_requirement == PolicyRequirement::Explicit)
-                * sys::TC_X509_PATH_REQUIRE_EXPLICIT_POLICY)
-                | (u32::from(self.required_key_usage.is_some())
-                    * sys::TC_X509_PATH_REQUIRE_KEY_USAGE)
-                | (u32::from(self.required_eku.is_some())
-                    * sys::TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE)
-                | (u32::from(self.inhibit_any_eku) * sys::TC_X509_PATH_INHIBIT_ANY_PURPOSE)
-                | (u32::from(self.eku_target_only) * sys::TC_X509_PATH_PURPOSE_TARGET_ONLY),
+            flags,
         }
     }
 }

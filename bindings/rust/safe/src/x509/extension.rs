@@ -15,7 +15,7 @@
 ))]
 use crate::borrowed_span;
 use crate::tlv::Limits;
-use crate::{span, Error};
+use crate::Error;
 #[cfg(tc_capability = "x509-extension-extended-key-usage")]
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
@@ -25,22 +25,11 @@ mod cursor;
 #[cfg(tc_x509_extension_cursor)]
 pub use cursor::*;
 
-#[cfg(any(
-    tc_capability = "x509-extension-name-constraints",
-    tc_capability = "x509-extension-policies"
-))]
-fn optional(input: &[u8], raw: sys::TC_bytes) -> Result<Option<&[u8]>, Error> {
-    if raw.data.is_null() && raw.length == 0 {
-        return Ok(None);
-    }
-    borrowed_span(input, raw).map(Some)
-}
-
 /// Decode the subject key identifier, preserving its arbitrary length.
 #[cfg(tc_capability = "x509-extension-subject-key-id")]
 pub fn subject_key_identifier(input: &[u8], limits: Limits) -> Result<&[u8], Error> {
     let identifier = super::cursor::read_native(|out| unsafe {
-        sys::TC_X509_subject_key_identifier_read(span(input), &limits.into(), out)
+        sys::TC_X509_subject_key_identifier_read(crate::span(input), &limits.into(), out)
     })?;
     borrowed_span(input, identifier)
 }
@@ -54,7 +43,7 @@ pub fn authority_key_identifier(
     limits: Limits,
 ) -> Result<AuthorityKeyIdentifier<'_>, Error> {
     let decoded = super::cursor::read_native(|out| unsafe {
-        sys::TC_X509_authority_key_identifier_read(span(input), &limits.into(), out)
+        sys::TC_X509_authority_key_identifier_read(crate::span(input), &limits.into(), out)
     })?;
     AuthorityKeyIdentifier::from_native(input, decoded)
 }
@@ -70,11 +59,11 @@ pub struct NameConstraints<'a> {
 #[cfg(tc_capability = "x509-extension-name-constraints")]
 pub fn name_constraints(input: &[u8], limits: Limits) -> Result<NameConstraints<'_>, Error> {
     let constraints = super::cursor::read_native(|out| unsafe {
-        sys::TC_X509_name_constraints_read(span(input), &limits.into(), out)
+        sys::TC_X509_name_constraints_read(crate::span(input), &limits.into(), out)
     })?;
     Ok(NameConstraints {
-        permitted: optional(input, constraints.permitted)?,
-        excluded: optional(input, constraints.excluded)?,
+        permitted: crate::optional_borrowed_span(input, constraints.permitted)?,
+        excluded: crate::optional_borrowed_span(input, constraints.excluded)?,
     })
 }
 
@@ -89,7 +78,7 @@ pub struct BasicConstraints {
 #[cfg(tc_capability = "x509-extension-basic-constraints")]
 pub fn basic_constraints(input: &[u8], limits: Limits) -> Result<BasicConstraints, Error> {
     let constraints = super::cursor::read_native(|out| unsafe {
-        sys::TC_X509_basic_constraints_read(span(input), &limits.into(), out)
+        sys::TC_X509_basic_constraints_read(crate::span(input), &limits.into(), out)
     })?;
     Ok(BasicConstraints {
         ca: constraints.ca != 0,
@@ -128,7 +117,7 @@ impl KeyUsage {
 #[cfg(tc_capability = "x509-extension-key-usage")]
 pub fn key_usage(input: &[u8], limits: Limits) -> Result<KeyUsage, Error> {
     super::cursor::read_native(|out| unsafe {
-        sys::TC_X509_key_usage_read(span(input), &limits.into(), out)
+        sys::TC_X509_key_usage_read(crate::span(input), &limits.into(), out)
     })
     .map(KeyUsage)
 }
@@ -144,7 +133,7 @@ pub struct PolicyConstraints {
 #[cfg(tc_capability = "x509-extension-policy-constraints")]
 pub fn policy_constraints(input: &[u8], limits: Limits) -> Result<PolicyConstraints, Error> {
     let constraints = super::cursor::read_native(|out| unsafe {
-        sys::TC_X509_policy_constraints_read(span(input), &limits.into(), out)
+        sys::TC_X509_policy_constraints_read(crate::span(input), &limits.into(), out)
     })?;
     Ok(PolicyConstraints {
         require_explicit_policy: (constraints.has_require_explicit_policy != 0)
@@ -193,7 +182,7 @@ pub fn extended_key_usage<'input, 'scratch, const N: usize>(
 ) -> Result<ExtendedKeyUsage<'input, 'scratch>, Error> {
     let count = super::cursor::read_native(|count| unsafe {
         sys::TC_X509_extended_key_usage_read(
-            span(input),
+            crate::span(input),
             &limits.into(),
             workspace.slots.as_mut_ptr().cast(),
             N,

@@ -108,19 +108,6 @@ pub fn authenticate_signer<
                 profile,
             }))
         }
-        OutcomeFor::MissingEvidence { certificate_index } => {
-            Ok(OutcomeFor::MissingEvidence { certificate_index })
-        }
-        OutcomeFor::Revoked {
-            certificate_index,
-            revoked_at,
-            invalidity_date,
-            reason,
-        } => Ok(OutcomeFor::Revoked {
-            certificate_index,
-            revoked_at,
-            invalidity_date,
-            reason,
-        }),
+        OutcomeFor::Rejected(rejection) => Ok(OutcomeFor::Rejected(rejection)),
     }
 }

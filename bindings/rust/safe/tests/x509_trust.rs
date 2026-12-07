@@ -119,9 +119,11 @@ fn optional_evidence_accepts_a_gap_and_rejects_bad_evidence() {
         authenticate!(&index, &good, EvidencePolicy::Required, 10_000_000);
     assert!(matches!(
         missing,
-        Ok(Outcome::MissingEvidence {
-            certificate_index: 0
-        })
+        Ok(Outcome::Rejected(
+            tiny_crypto_rust::x509::trust::Rejection::MissingEvidence {
+                certificate_index: 0
+            }
+        ))
     ));
     let (optional, optional_work) =
         authenticate!(&index, &good, EvidencePolicy::WhenAvailable, 10_000_000);
@@ -149,11 +151,13 @@ fn optional_evidence_accepts_a_gap_and_rejects_bad_evidence() {
     assert!(
         matches!(
             listed,
-            Ok(Outcome::Revoked {
-                certificate_index: 1,
-                reason: 1,
-                ..
-            })
+            Ok(Outcome::Rejected(
+                tiny_crypto_rust::x509::trust::Rejection::Revoked {
+                    certificate_index: 1,
+                    reason: 1,
+                    ..
+                }
+            ))
         ),
         "{listed:?}",
     );

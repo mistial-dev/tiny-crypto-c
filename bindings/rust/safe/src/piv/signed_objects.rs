@@ -4,7 +4,7 @@
 use crate::{
     borrowed_span,
     cms::{AttributeOids, VerificationPolicy},
-    span, status,
+    read_status, span, status,
     tlv::{Frames, Limits},
     Error,
 };
@@ -21,16 +21,17 @@ use super::objects::ContainerEncoding;
 #[cfg(all(tc_capability = "piv-cms-chuid", tc_piv_chuid_signature))]
 use super::objects::{Chuid, ChuidProfile};
 
-#[cfg(any(
-    tc_capability = "twic-nexgen-authenticate",
-    tc_capability = "twic-legacy-authenticate-live"
-))]
-pub(super) const SHA256_OID: &[u8] = b"\x60\x86\x48\x01\x65\x03\x04\x02\x01";
-
-#[cfg(tc_capability = "twic-legacy-authenticate-live")]
-pub(super) fn accepts_twic_legacy_digest(oid: &[u8]) -> bool {
-    const SHA1_OID: &[u8] = b"\x2b\x0e\x03\x02\x1a";
-    oid == SHA1_OID || oid == SHA256_OID
+#[cfg(tc_capability = "piv-chuid-authenticate")]
+pub(super) fn check_digest_profile(
+    profile: super::certificate_profile::Profile,
+    oid: &[u8],
+) -> Result<(), Error> {
+    if profile.is_twic()
+        && unsafe { sys::tc_piv_digest_oid_allowed(profile.native(), span(oid)) } == 0
+    {
+        return Err(Error::Invalid);
+    }
+    Ok(())
 }
 
 /// A structurally checked CHUID ContentInfo and its embedded signer certificate.
@@ -39,10 +40,7 @@ pub(super) fn accepts_twic_legacy_digest(oid: &[u8]) -> bool {
 pub struct ChuidCms<'input> {
     encoded: &'input [u8],
     content_type_oid: &'input [u8],
-    #[cfg(any(
-        tc_capability = "twic-nexgen-authenticate",
-        tc_capability = "twic-legacy-authenticate-live"
-    ))]
+    #[cfg(tc_capability = "piv-chuid-authenticate")]
     pub(super) digest_oid: &'input [u8],
     signer_certificate: &'input [u8],
 }
@@ -102,7 +100,7 @@ impl BiometricSignature {
 pub struct BiometricCms<'input> {
     encoded: &'input [u8],
     content_type_oid: &'input [u8],
-    #[cfg(tc_twic_live_biometric)]
+    #[cfg(tc_piv_biometric_authentication)]
     pub(super) digest_oid: &'input [u8],
     signer_certificate: Option<&'input [u8]>,
 }
@@ -182,10 +180,7 @@ pub(super) unsafe fn read_bound_biometric_cms<'input>(
 pub struct SecurityCms<'input> {
     encoded: &'input [u8],
     content_type_oid: &'input [u8],
-    #[cfg(any(
-        tc_capability = "twic-nexgen-authenticate-live",
-        tc_capability = "twic-legacy-authenticate-live"
-    ))]
+    #[cfg(tc_capability = "piv-security-authenticate")]
     pub(super) digest_oid: &'input [u8],
     content_octets: &'input [u8],
 }
@@ -432,10 +427,7 @@ impl<'input> ParsedCms<'input> {
                 raw.as_mut_ptr(),
             )
         };
-        if result == sys::TC_result_TC_RESULT_MORE {
-            return Err(Error::Truncated);
-        }
-        status(result)?;
+        read_status(result)?;
         Ok(Self {
             input,
             // OK guarantees the output is initialized. Its spans borrow input.
@@ -443,10 +435,7 @@ impl<'input> ParsedCms<'input> {
         })
     }
 
-    #[cfg(any(
-        tc_capability = "twic-nexgen-authenticate",
-        tc_capability = "twic-legacy-authenticate-live"
-    ))]
+    #[cfg(tc_capability = "piv-chuid-authenticate")]
     fn digest_oid(&self) -> Result<&'input [u8], Error> {
         borrowed_span(
             self.input,
@@ -461,10 +450,7 @@ impl<'input> ParsedCms<'input> {
     fn chuid(self) -> Result<ChuidCms<'input>, Error> {
         Ok(ChuidCms {
             encoded: self.input,
-            #[cfg(any(
-                tc_capability = "twic-nexgen-authenticate",
-                tc_capability = "twic-legacy-authenticate-live"
-            ))]
+            #[cfg(tc_capability = "piv-chuid-authenticate")]
             digest_oid: self.digest_oid()?,
             content_type_oid: borrowed_span(self.input, self.raw.envelope.content_type)?,
             signer_certificate: borrowed_span(self.input, self.raw.certificate)?,
@@ -475,7 +461,7 @@ impl<'input> ParsedCms<'input> {
     fn biometric(self) -> Result<BiometricCms<'input>, Error> {
         Ok(BiometricCms {
             encoded: self.input,
-            #[cfg(tc_twic_live_biometric)]
+            #[cfg(tc_piv_biometric_authentication)]
             digest_oid: self.digest_oid()?,
             content_type_oid: borrowed_span(self.input, self.raw.envelope.content_type)?,
             signer_certificate: if self.raw.certificate.length == 0 {
@@ -490,10 +476,7 @@ impl<'input> ParsedCms<'input> {
     fn security(self) -> Result<SecurityCms<'input>, Error> {
         Ok(SecurityCms {
             encoded: self.input,
-            #[cfg(any(
-                tc_capability = "twic-nexgen-authenticate-live",
-                tc_capability = "twic-legacy-authenticate-live"
-            ))]
+            #[cfg(tc_capability = "piv-security-authenticate")]
             digest_oid: self.digest_oid()?,
             content_type_oid: borrowed_span(self.input, self.raw.envelope.content_type)?,
             content_octets: borrowed_span(self.input, self.raw.envelope.content)?,

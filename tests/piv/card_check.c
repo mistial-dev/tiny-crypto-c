@@ -769,6 +769,23 @@ TC_TEST(card2_failures)
   expect(TC_PIV_CHECK_KEY_PROOF, 0, TC_PIV_CHECK_NOT_CHECKABLE, TC_PIV_REASON_DEPENDENCY);
   TC_PIV_inventory_clear(&inventory);
 
+  /* An unknown mapped container is uncovered even when its LDS is signed. */
+  link_open(TC_PIV_CONTACT);
+  const tc_card_object* security = tc_card_fixture_object(&fixture, 0x5fc106);
+  munit_assert_not_null(security);
+  const uint8_t first_mapping[] = {0xba, 0x15, 1, 0xdb, 0};
+  munit_assert_memory_equal(sizeof first_mapping, security->data.data + 4, first_mapping);
+  const TC_bytes unknown_target = tampered_object(0x5fc106, security->data.length - 7);
+  munit_assert_int(tc_card_simulator_override(&card, 0x5fc106, 0x9000, unknown_target), ==, 1);
+  card2_contact_inventory();
+  munit_assert_int(check_run(&request), ==, TC_PIV_OK);
+  expect_passed(TC_PIV_CHECK_SECURITY_SIGNATURE, 0x9000);
+  expect(TC_PIV_CHECK_SECURITY_DIGEST, 0xda00, TC_PIV_CHECK_NOT_CHECKABLE,
+         TC_PIV_REASON_UNSUPPORTED);
+  const TC_PIV_check_requirement mapped_digest = {TC_PIV_CHECK_SECURITY_DIGEST, 0, 0xda00};
+  munit_assert_int(TC_PIV_card_report_accepts(&report, &mapped_digest, 1), ==, 0);
+  TC_PIV_inventory_clear(&inventory);
+
   /* A nonempty BIT group omitted from the Security Object cannot be used to
    * decide Discovery consistency. */
   static const uint8_t bit_group[] = {0x7f, 0x61, 0x08, 0x02, 0x01, 0x01,

@@ -40,6 +40,9 @@ typedef struct {
  * - PIV requires a PIV FASC-N and a version 1, 4 or 5 RFC 4122 UUID.
  * - PIV-I requires a single urn:uuid SAN name of one of those versions.
  * - CIV requires a UUID of one of those versions, with an optional PIV FASC-N.
+ *   This deliberate interoperability rule follows the profile's UUID
+ *   credential number and its advice that CIV cards should not use a FASC-N.
+ *   It prevents a card from omitting both identifiers.
  * - TWIC profiles require a FASC-N and accept either registered OID. TWIC
  *   Legacy accepts a nil or absent UUID. NEXGEN requires a UUID that encodes
  *   the FASC-N.

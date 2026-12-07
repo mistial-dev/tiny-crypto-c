@@ -380,10 +380,12 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
             Case::OcspRevoked => {
                 assert!(matches!(
                     result,
-                    Err(AuthenticationError::Revoked {
+                    Err(AuthenticationError::Trust {
                         check: Check::CardCertificate,
-                        certificate_index: 1,
-                        ..
+                        rejection: tiny_crypto_rust::x509::trust::Rejection::Revoked {
+                            certificate_index: 1,
+                            ..
+                        }
                     })
                 ));
             }
@@ -412,9 +414,11 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
             Case::MissingEvidence => {
                 assert!(matches!(
                     result,
-                    Err(AuthenticationError::MissingEvidence {
+                    Err(AuthenticationError::Trust {
                         check: Check::CardCertificate,
-                        certificate_index: 0
+                        rejection: tiny_crypto_rust::x509::trust::Rejection::MissingEvidence {
+                            certificate_index: 0
+                        }
                     })
                 ));
             }
@@ -942,9 +946,11 @@ impl LiveCase {
                 error: Error::Argument,
             }),
             #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
-            Self::EmbeddedMissingEvidence => Some(AuthenticationError::MissingEvidence {
+            Self::EmbeddedMissingEvidence => Some(AuthenticationError::Trust {
                 check: Check::Biometric(0x2003),
-                certificate_index: 0,
+                rejection: tiny_crypto_rust::x509::trust::Rejection::MissingEvidence {
+                    certificate_index: 0,
+                },
             }),
             _ => None,
         }

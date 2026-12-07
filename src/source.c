@@ -1,5 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
+#include <tiny_crypto/common.h>
+#if TC_X509_NEEDS_CRL_READ
 #include "source_internal.h"
 #include "internal.h"
 
@@ -67,3 +69,4 @@ TC_result tc_source_reader_view(tc_source_reader* reader, uint64_t offset, size_
   *out = loaded;
   return TC_RESULT_OK;
 }
+#endif
