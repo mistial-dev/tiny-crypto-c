@@ -346,6 +346,9 @@
 #ifndef TC_ENABLE_CMS_SIGNER_PATH
 #define TC_ENABLE_CMS_SIGNER_PATH TC_PROFILE_VALUE(0, 0, 0, 0)
 #endif
+#ifndef TC_ENABLE_CMS_VALIDATION
+#define TC_ENABLE_CMS_VALIDATION TC_PROFILE_VALUE(0, 0, 0, 1)
+#endif
 #if TC_ENABLE_CMS_SIGNER_PATH != 0 && TC_ENABLE_CMS_SIGNER_PATH != 1
 #error "CMS signer path switch must be 0 or 1"
 #endif
@@ -1161,9 +1164,6 @@
      TC_ENABLE_CMS_ATTRIBUTES_BER) &&                                                              \
     !TC_TLV_ENABLE_BER
 #error "The BER CMS readers require BER parsing"
-#endif
-#ifndef TC_ENABLE_CMS_VALIDATION
-#define TC_ENABLE_CMS_VALIDATION TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
 #ifndef TC_ENABLE_LDS
 #define TC_ENABLE_LDS TC_PROFILE_VALUE(0, 0, 0, 1)
