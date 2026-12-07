@@ -7,7 +7,8 @@ use super::{
 use crate::{
     cms::VerificationPolicy,
     x509::{
-        trust::{Authenticated, Context, CoverageScratch, OutcomeFor},
+        revocation,
+        trust::{Authenticated, Context, OutcomeFor},
         PublicKey, SignatureBudget, SignatureInput,
     },
     Error,
@@ -118,7 +119,7 @@ pub fn authenticate_signed_data<
     let outcome = context.check_path(
         path,
         key,
-        CoverageScratch {
+        revocation::Scratch {
             validation: scratch.trust.validation,
             search: scratch.trust.search,
             revocation: scratch.trust.revocation,

@@ -164,9 +164,10 @@ capabilities. Add the appropriate `x509-crl-prepare-sha*` selectors and
 1. Build an `x509::crl_index::Index`. Set the `revocation::Options` for CRL
    freshness, delta behavior and signer validation. Use the held path's time
    in the signer policy, and leave holder-specific purpose checks out of it.
-1. Call `HeldPath::check_crls` with the validation and search workspaces, a
-   signature budget, and `revocation::Workspace<CRLS, NODES, DEPTH, POLICIES>`.
-   Size those four counts for the CRL index, path and signer dependency nodes,
+1. Call `HeldPath::check_crls` with a signature budget and `revocation::Scratch`.
+   The scratch bundle borrows the validation and search workspaces and a
+   `revocation::Workspace<CRLS, NODES, DEPTH, POLICIES>`. Size those four
+   counts for the CRL index, path and signer dependency nodes,
    search depth, and validation policy capacity. The verifier handles
    `x509::SignatureInput::Message` for DER certificates and CRLs, and
    `SignatureInput::Digest` for prepared CRLs.

@@ -18,7 +18,10 @@ use tiny_crypto_rust::{
             PathWorkspace, SearchWorkspace,
         },
         read_certificate,
-        revocation::{discover, Decision, DeltaPolicy, Options, OrderPolicy, Workspace},
+        revocation::{
+            discover, Decision, DeltaPolicy, Options, OrderPolicy, Scratch as ResolveScratch,
+            Workspace,
+        },
         trust_anchor::TrustAnchor,
         CertificateWorkspace, NativeVerifier, SignatureBudget, SignatureInput, UtcTime,
     },
@@ -117,9 +120,11 @@ fn resolves_der_and_prepared_crls_for_the_held_path() {
         good_path.check_crls(
             &index,
             &options,
-            &mut validation,
-            &mut search,
-            &mut work,
+            ResolveScratch {
+                validation: &mut validation,
+                search: &mut search,
+                revocation: &mut work,
+            },
             &mut SignatureBudget::new(10_000_000),
             |input, key, budget| match input {
                 SignatureInput::Message(signed) => verification.verify_message(signed, key, budget),
@@ -132,9 +137,11 @@ fn resolves_der_and_prepared_crls_for_the_held_path() {
         good_path.check_crls(
             &index,
             &options,
-            &mut validation,
-            &mut search,
-            &mut Workspace::<1, 4, 3, 32>::new(),
+            ResolveScratch {
+                validation: &mut validation,
+                search: &mut search,
+                revocation: &mut Workspace::<1, 4, 3, 32>::new(),
+            },
             &mut SignatureBudget::new(10_000_000),
             |_, _, _| panic!("capacity is checked before using the provider")
         ),
@@ -144,9 +151,11 @@ fn resolves_der_and_prepared_crls_for_the_held_path() {
         good_path.check_crls(
             &Index::new(&mut []),
             &options,
-            &mut validation,
-            &mut search,
-            &mut work,
+            ResolveScratch {
+                validation: &mut validation,
+                search: &mut search,
+                revocation: &mut work,
+            },
             &mut SignatureBudget::new(10_000_000),
             |_, _, _| panic!("no CRL evidence")
         ),
@@ -157,9 +166,11 @@ fn resolves_der_and_prepared_crls_for_the_held_path() {
         good_path.check_crls(
             &index,
             &options,
-            &mut validation,
-            &mut search,
-            &mut work,
+            ResolveScratch {
+                validation: &mut validation,
+                search: &mut search,
+                revocation: &mut work,
+            },
             &mut SignatureBudget::new(10_000_000),
             |_, _, _| Err(Error::Invalid),
         ),
@@ -170,9 +181,11 @@ fn resolves_der_and_prepared_crls_for_the_held_path() {
         good_path.check_crls(
             &index,
             &options,
-            &mut validation,
-            &mut search,
-            &mut work,
+            ResolveScratch {
+                validation: &mut validation,
+                search: &mut search,
+                revocation: &mut work,
+            },
             &mut SignatureBudget::new(10_000_000),
             |_, _, _| panic!("time mismatch"),
         ),
@@ -238,9 +251,11 @@ fn resolves_der_and_prepared_crls_for_the_held_path() {
         revoked_path.check_crls(
             &mixed,
             &options,
-            &mut validation,
-            &mut search,
-            &mut work,
+            ResolveScratch {
+                validation: &mut validation,
+                search: &mut search,
+                revocation: &mut work,
+            },
             &mut SignatureBudget::new(10_000_000),
             |input, key, budget| match input {
                 SignatureInput::Message(signed) => verification.verify_message(signed, key, budget),

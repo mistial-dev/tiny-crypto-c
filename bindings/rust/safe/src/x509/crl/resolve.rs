@@ -42,25 +42,6 @@ pub fn discover<'input, 'storage, const DEPTH: usize>(
     HeldPath::retain(found, source, options.at, storage)
 }
 
-#[cfg(tc_capability = "x509-trust-validate")]
-pub(super) fn discover_with_budget<'input, 'storage, const DEPTH: usize>(
-    target: &'input [u8],
-    source: CandidateSource<'input>,
-    options: &PathOptions<'input>,
-    validation: &mut PathWorkspace<'_>,
-    search: &mut SearchWorkspace<DEPTH>,
-    storage: &'storage mut [CertificateDer<'input>],
-    budget: &mut SignatureBudget,
-    verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
-) -> Result<(HeldPath<'input, 'storage>, PublicKey<'input>), Error> {
-    let found = path::discover::discover_with_budget(
-        target, source, options, validation, search, budget, verify,
-    )?;
-    let key = found.validation.public_key;
-    let path = HeldPath::retain(found, source, options.at, storage)?;
-    Ok((path, key))
-}
-
 /// Evidence selection when a complete CRL and delta CRLs can cover the target.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DeltaPolicy {
@@ -126,6 +107,21 @@ impl<const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: 
     fn default() -> Self {
         Self::new()
     }
+}
+
+/// Caller-owned buffers for CRL signer validation and evidence resolution.
+/// The buffers are reusable when the check returns.
+pub struct Scratch<
+    'work,
+    'arena,
+    const CRLS: usize,
+    const NODES: usize,
+    const DEPTH: usize,
+    const POLICIES: usize,
+> {
+    pub validation: &'work mut PathWorkspace<'arena>,
+    pub search: &'work mut SearchWorkspace<DEPTH>,
+    pub revocation: &'work mut Workspace<CRLS, NODES, DEPTH, POLICIES>,
 }
 
 /// An authenticated CRL decision for a validated path.
@@ -199,9 +195,7 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
         &self,
         crls: &Index<'_, '_>,
         options: &Options<'_>,
-        validation: &mut PathWorkspace<'_>,
-        search: &mut SearchWorkspace<DEPTH>,
-        workspace: &mut Workspace<CRLS, NODES, DEPTH, POLICIES>,
+        scratch: Scratch<'_, '_, CRLS, NODES, DEPTH, POLICIES>,
         budget: &mut SignatureBudget,
         verify: impl FnMut(
             SignatureInput<'_>,
@@ -209,9 +203,7 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
             &mut SignatureBudget,
         ) -> Result<(), Error>,
     ) -> Result<Decision, Error> {
-        match self.resolve(
-            crls, options, validation, search, workspace, budget, verify, false,
-        )? {
+        match self.resolve(crls, options, scratch, budget, verify, false)? {
             CoverageDecision::Resolved(decision) => Ok(decision),
             #[cfg(tc_capability = "x509-trust-validate")]
             CoverageDecision::Uncovered { .. } => Err(Error::NativeFailure),
@@ -228,9 +220,7 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
         &self,
         crls: &Index<'_, '_>,
         options: &Options<'_>,
-        validation: &mut PathWorkspace<'_>,
-        search: &mut SearchWorkspace<DEPTH>,
-        workspace: &mut Workspace<CRLS, NODES, DEPTH, POLICIES>,
+        scratch: Scratch<'_, '_, CRLS, NODES, DEPTH, POLICIES>,
         budget: &mut SignatureBudget,
         verify: impl FnMut(
             SignatureInput<'_>,
@@ -238,18 +228,14 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
             &mut SignatureBudget,
         ) -> Result<(), Error>,
     ) -> Result<CoverageDecision, Error> {
-        self.resolve(
-            crls, options, validation, search, workspace, budget, verify, true,
-        )
+        self.resolve(crls, options, scratch, budget, verify, true)
     }
 
     fn resolve<const CRLS: usize, const NODES: usize, const DEPTH: usize, const POLICIES: usize>(
         &self,
         crls: &Index<'_, '_>,
         options: &Options<'_>,
-        validation: &mut PathWorkspace<'_>,
-        search: &mut SearchWorkspace<DEPTH>,
-        workspace: &mut Workspace<CRLS, NODES, DEPTH, POLICIES>,
+        scratch: Scratch<'_, '_, CRLS, NODES, DEPTH, POLICIES>,
         budget: &mut SignatureBudget,
         mut verify: impl FnMut(
             SignatureInput<'_>,
@@ -267,7 +253,8 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
         let signer_policy = options
             .signer_policy
             .native(message_digest_provider(&mut verify));
-        let search = search.native();
+        let search = scratch.search.native();
+        let workspace = scratch.revocation;
         let options = sys::TC_X509_revocation_options {
             index: &index,
             source: &source,
@@ -302,7 +289,7 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
             },
         };
         let scratch = sys::TC_X509_revocation_workspace {
-            validation: &validation.native,
+            validation: &scratch.validation.native,
             search: &search,
             states: workspace.states.as_mut_ptr(),
             state_capacity: CRLS,

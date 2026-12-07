@@ -51,19 +51,6 @@ pub struct Scratch<
     pub revocation: &'work mut revocation::Workspace<CRLS, NODES, DEPTH, POLICIES>,
 }
 
-pub(crate) struct CoverageScratch<
-    'work,
-    'arena,
-    const CRLS: usize,
-    const NODES: usize,
-    const DEPTH: usize,
-    const POLICIES: usize,
-> {
-    pub(crate) validation: &'work mut PathWorkspace<'arena>,
-    pub(crate) search: &'work mut SearchWorkspace<DEPTH>,
-    pub(crate) revocation: &'work mut revocation::Workspace<CRLS, NODES, DEPTH, POLICIES>,
-}
-
 /// Revocation evidence at the accepted certificate's evaluation time.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Evidence {
@@ -205,20 +192,26 @@ impl<'input> Context<'input> {
         if self.source.candidates.len() > self.policy.max_candidates {
             return Err(Error::Limit);
         }
-        let (path, key) = revocation::discover_with_budget(
+        let found = super::path::discover::discover_with_budget(
             der,
             self.source,
             &self.policy.certificate,
             scratch.validation,
             scratch.search,
-            scratch.held_path,
             budget,
             |message, key, work| verify(SignatureInput::Message(message), key, work),
+        )?;
+        let key = found.validation.public_key;
+        let path = revocation::HeldPath::retain(
+            found,
+            self.source,
+            self.policy.certificate.at,
+            scratch.held_path,
         )?;
         self.check_path(
             path,
             key,
-            CoverageScratch {
+            revocation::Scratch {
                 validation: scratch.validation,
                 search: scratch.search,
                 revocation: scratch.revocation,
@@ -259,7 +252,7 @@ impl<'input> Context<'input> {
         &self,
         path: revocation::HeldPath<'der, '_>,
         key: PublicKey<'der>,
-        scratch: CoverageScratch<'_, '_, CRLS, NODES, DEPTH, POLICIES>,
+        scratch: revocation::Scratch<'_, '_, CRLS, NODES, DEPTH, POLICIES>,
         budget: &mut SignatureBudget,
         verify: impl FnMut(
             SignatureInput<'_>,
@@ -276,9 +269,7 @@ impl<'input> Context<'input> {
         let evidence = match path.check_coverage(
             self.crls,
             &self.policy.revocation,
-            scratch.validation,
-            scratch.search,
-            scratch.revocation,
+            scratch,
             budget,
             verify,
         )? {
