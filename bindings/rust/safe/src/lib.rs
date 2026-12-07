@@ -168,6 +168,8 @@ fn optional_borrowed_span(
 }
 
 #[cfg(any(
+    tc_aes_dynamic_cipher,
+    tc_aes_dynamic_cmac_generate,
     tc_aes_gcm_open,
     tc_aes_gcm_seal_oneshot,
     tc_aes_gcm_seal_stream,
@@ -284,6 +286,8 @@ fn status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
     tc_aes_siv_open,
 ))]
 pub mod aead;
+#[cfg(tc_aes_dynamic)]
+pub mod aes_dynamic;
 #[cfg(tc_aes_binding_key)]
 mod aes_key;
 #[cfg(any(

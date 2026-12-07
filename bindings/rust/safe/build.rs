@@ -919,6 +919,46 @@ fn main() {
     if has_block || has_iv_modes {
         println!("cargo:rustc-cfg=tc_aes_binding_key");
     }
+    let mut dynamic_key = false;
+    let mut dynamic_cipher = false;
+    let mut dynamic_aes = false;
+    for operation in [
+        "block-encrypt",
+        "block-decrypt",
+        "cbc-encrypt",
+        "cbc-decrypt",
+        "cmac-generate",
+        "cmac-verify",
+    ] {
+        let condition = format!("tc_aes_dynamic_{}", operation.replace('-', "_"));
+        println!(
+            "cargo:rustc-check-cfg=cfg({condition}, values(none(), \"128\", \"192\", \"256\"))"
+        );
+        let mut active = false;
+        for width in [128, 192, 256] {
+            let selector = format!("aes{width}-dynamic-{operation}");
+            if capabilities.clone().any(|name| name == selector) {
+                println!("cargo:rustc-cfg={condition}=\"{width}\"");
+                active = true;
+            }
+        }
+        if active {
+            println!("cargo:rustc-cfg={condition}");
+            dynamic_aes = true;
+            dynamic_key |= operation != "cmac-generate";
+            dynamic_cipher |= operation.starts_with("block-") || operation.starts_with("cbc-");
+        }
+    }
+    for (condition, active) in [
+        ("tc_aes_dynamic", dynamic_aes),
+        ("tc_aes_dynamic_key", dynamic_key),
+        ("tc_aes_dynamic_cipher", dynamic_cipher),
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({condition})");
+        if active {
+            println!("cargo:rustc-cfg={condition}");
+        }
+    }
     let mut drbg = false;
     for mechanism in ["hash", "hmac", "ctr"] {
         println!("cargo:rustc-check-cfg=cfg(tc_drbg_{mechanism})");

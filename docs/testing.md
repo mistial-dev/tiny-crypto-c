@@ -40,8 +40,10 @@ Use `--family x509_path` to run only the X.509 path profiles. Run with `--help` 
 list of families.
 
 The AES runner checks known answers and native archive symbols across all three key widths.
-It covers operation selectors, their shortcuts, and mixed-width builds. Use `--width` or
-`--operation` to target one part of the matrix.
+It covers operation selectors, their shortcuts, and mixed-width builds. Use `--width` to
+limit the single-width cases, `--operation` to select a fixed-width operation, or `--dynamic`
+to check the runtime-width API on its own. The mixed-width profiles also run unless you pass
+`--operation`.
 
 ```sh
 RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_aes_archive.py

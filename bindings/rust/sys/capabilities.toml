@@ -99,6 +99,97 @@ aes_mode = { width = 256, operation = "BLOCK_ENCRYPT" }
 switches = ["TC_ENABLE_AES", "TC_AES_BINDING_BLOCK"]
 aes_mode = { width = 256, operation = "BLOCK_DECRYPT" }
 
+# The application manifest selects dynamic AES by width and operation.
+[capabilities.aes128-dynamic-block-encrypt]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 128, operation = "DYNAMIC_BLOCK_ENCRYPT" }
+
+[capabilities.aes128-dynamic-block-decrypt]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 128, operation = "DYNAMIC_BLOCK_DECRYPT" }
+
+[capabilities.aes128-dynamic-cbc-encrypt]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 128, operation = "DYNAMIC_CBC_ENCRYPT" }
+
+[capabilities.aes128-dynamic-cbc-decrypt]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 128, operation = "DYNAMIC_CBC_DECRYPT" }
+
+[capabilities.aes128-dynamic-cmac-generate]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 128, operation = "DYNAMIC_CMAC" }
+
+[capabilities.aes128-dynamic-cmac-verify]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 128, operation = "DYNAMIC_CMAC_VERIFY" }
+
+[capabilities.aes192-dynamic-block-encrypt]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 192, operation = "DYNAMIC_BLOCK_ENCRYPT" }
+
+[capabilities.aes192-dynamic-block-decrypt]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 192, operation = "DYNAMIC_BLOCK_DECRYPT" }
+
+[capabilities.aes192-dynamic-cbc-encrypt]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 192, operation = "DYNAMIC_CBC_ENCRYPT" }
+
+[capabilities.aes192-dynamic-cbc-decrypt]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 192, operation = "DYNAMIC_CBC_DECRYPT" }
+
+[capabilities.aes192-dynamic-cmac-generate]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 192, operation = "DYNAMIC_CMAC" }
+
+[capabilities.aes192-dynamic-cmac-verify]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 192, operation = "DYNAMIC_CMAC_VERIFY" }
+
+[capabilities.aes256-dynamic-block-encrypt]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 256, operation = "DYNAMIC_BLOCK_ENCRYPT" }
+
+[capabilities.aes256-dynamic-block-decrypt]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 256, operation = "DYNAMIC_BLOCK_DECRYPT" }
+
+[capabilities.aes256-dynamic-cbc-encrypt]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 256, operation = "DYNAMIC_CBC_ENCRYPT" }
+
+[capabilities.aes256-dynamic-cbc-decrypt]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 256, operation = "DYNAMIC_CBC_DECRYPT" }
+
+[capabilities.aes256-dynamic-cmac-generate]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 256, operation = "DYNAMIC_CMAC" }
+
+[capabilities.aes256-dynamic-cmac-verify]
+cargo = false
+switches = ["TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC"]
+aes_mode = { width = 256, operation = "DYNAMIC_CMAC_VERIFY" }
+
 [capabilities.crc16]
 switches = ["TC_ENABLE_CRC", "TC_CRC_ENABLE_16"]
 
@@ -589,13 +680,13 @@ switches = ["TC_ENABLE_APDU", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND", "TC_ENAB
 [capabilities.piv-sm-cs2]
 cargo = false
 switches = ["TC_PIV_SM_ENABLE_RAW_CS2", "TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC",
-            "TC_AES_DYNAMIC_CBC", "TC_AES_DYNAMIC_CMAC", "TC_ENABLE_SHA256",
+            "TC_ENABLE_SHA256",
             "TC_ENABLE_SSKDF", "TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P256"]
 
 [capabilities.piv-sm-cs7]
 cargo = false
 switches = ["TC_PIV_SM_ENABLE_RAW_CS7", "TC_ENABLE_AES", "TC_AES_ENABLE_DYNAMIC",
-            "TC_AES_DYNAMIC_CBC", "TC_AES_DYNAMIC_CMAC", "TC_ENABLE_SHA256", "TC_ENABLE_SHA384",
+            "TC_ENABLE_SHA256", "TC_ENABLE_SHA384",
             "TC_ENABLE_SSKDF", "TC_ENABLE_EC", "TC_EC_ENABLE_USE", "TC_EC_ENABLE_P384"]
 
 [capabilities.eac-cvc-read]

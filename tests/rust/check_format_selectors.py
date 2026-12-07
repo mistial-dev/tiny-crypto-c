@@ -246,10 +246,7 @@ def expected_symbols(family, selector):
             "TC_PIV_SM_begin", "TC_PIV_SM_ciphertext_size", "TC_PIV_SM_clear", "TC_PIV_SM_finish",
             "TC_PIV_SM_get_state", "TC_PIV_SM_peer_matches", "TC_PIV_SM_protect", "TC_PIV_SM_unprotect",
             "TC_EC_coordinate_bytes", "TC_EC_operation_work", "TC_EC_public_key", "TC_ECDH",
-        } | {f"TC_AES_dynamic_{name}" for name in (
-            "CBC_encrypt", "CBC_decrypt", "CMAC_init", "CMAC_update", "CMAC_final", "CMAC_clear",
-            "encrypt", "decrypt", "key_init", "key_clear",
-        )}
+        }
     if family == "eac_cvc":
         operations = {
             "eac-cvc-read": {"read"},

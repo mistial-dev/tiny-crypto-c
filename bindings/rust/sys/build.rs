@@ -211,6 +211,12 @@ struct ModeSelector {
 const AES_MODES: &[&str] = &[
     "BLOCK_ENCRYPT",
     "BLOCK_DECRYPT",
+    "DYNAMIC_BLOCK_ENCRYPT",
+    "DYNAMIC_BLOCK_DECRYPT",
+    "DYNAMIC_CBC_ENCRYPT",
+    "DYNAMIC_CBC_DECRYPT",
+    "DYNAMIC_CMAC",
+    "DYNAMIC_CMAC_VERIFY",
     "GCM_SEAL",
     "GCM_SEAL_ONESHOT",
     "GCM_SEAL_STREAM",
@@ -1099,23 +1105,18 @@ fn main() {
     }
     let cs2 = native.contains("TC_PIV_SM_ENABLE_RAW_CS2");
     let cs7 = native.contains("TC_PIV_SM_ENABLE_RAW_CS7");
-    if cs2 || cs7 {
-        let mut widths: BTreeSet<_> = [cs2.then_some(128), cs7.then_some(256)]
+    let mut dynamic_widths: BTreeSet<_> = aes_modes
+        .iter()
+        .filter(|(operation, _)| operation.starts_with("DYNAMIC_"))
+        .flat_map(|(_, widths)| widths.iter().copied())
+        .collect();
+    dynamic_widths.extend(
+        [cs2.then_some(128), cs7.then_some(256)]
             .into_iter()
-            .flatten()
-            .collect();
-        // Key wrap and CTR_DRBG can use the same dynamic AES key schedules.
-        for operation in [
-            "KW_WRAP",
-            "KW_UNWRAP",
-            "KWP_WRAP",
-            "KWP_UNWRAP",
-            "DRBG_CTR_DF",
-            "DRBG_CTR_NO_DF",
-        ] {
-            widths.extend(&aes_modes[operation]);
-        }
-        let widths = widths
+            .flatten(),
+    );
+    if !dynamic_widths.is_empty() {
+        let widths = dynamic_widths
             .iter()
             .map(u16::to_string)
             .collect::<Vec<_>>()
@@ -1463,6 +1464,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_type("TC_(bytes|buffer|result|status|(MD5|SHA[0-9]+)_ctx|AES_key_ctx|AES_dynamic_key|AES_(GCM|CMAC)_ctx|DES_CMAC_ctx|DES_ISO9797_(ctx|algorithm|padding)|EC_curve|EC_operation|EC(D?SA)?_workspace|work_budget|execution|EC_execution|RSA_(word|operation|workspace|keygen_state)|KBKDF_params)")
         .allowlist_function("TC_(secure_zero|CRC(16|32)_update|(MD5|SHA[0-9]+)_(init|update|final|digest)|AES_((ECB|dynamic)_(encrypt|decrypt)|key_init|key_ctx_clear|dynamic_key_(init|clear))|RSA_(workspace_words|keygen_(init|step|clear|step_work))|DES_ISO9797_(init|update|final|ctx_clear|(MAC|verify)(_short_tag)?)|AN10922_diversify|KBKDF_(fixed_input|(HMAC_SHA[0-9]+|(AES|DES)_CMAC)_(counter|feedback|pipeline))|SSKDF_SHA[0-9]+|HKDF_SHA[0-9]+_(extract|expand|derive)|KMAC256_(init|update|ctx_clear|(digest|final|verify)(_short_tag)?)|HMAC_SHA[0-9]+_(init|update|final|ctx_clear|digest(_short_tag)?|verify(_short_tag)?)|(AES|DES)_CMAC(_(verify(_short_tag)?|short_tag|init|set_iv|update|final|ctx_clear))?|AES_(CCM|EAX(_PRIME)?)_(encrypt|decrypt)(_short_tag)?|AES_SIV_(encrypt|decrypt)|AES_KWP?_(wrap|unwrap)|AES_GCM_(encrypt(_short_tag|_update|_finish)?|decrypt(_short_tag)?|init(_short_tag)?|aad_update|ctx_clear)|ECDH|ECDSA_verify_digest|ECDSA_sign_digest(_external_random)?|EC_(operation_work|public_key|validate_public_key|generate_key_pair))")
         .allowlist_function("TC_AES_init_sbox")
+        .allowlist_function("TC_AES_dynamic_(CBC_(encrypt|decrypt)|CMAC_(init|update|final|clear|verify))")
         .allowlist_function("TC_RSA_(raw_public|public_work|raw_private|private_work|validation_work|validate_(private_key|crt)|derive_crt|encode_(v15|pss)_(digest|work)|verify_(v15|pss)_(digest|prepared)|sign_(v15|pss)_digest|prepare_public_key|prepared_public_(key_clear|work))")
         .allowlist_function("TC_RSA_(encrypt_oaep|decrypt_oaep|oaep_work)")
         .allowlist_function("TC_GZIP_decode")
