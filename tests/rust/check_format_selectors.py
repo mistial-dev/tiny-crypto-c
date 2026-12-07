@@ -1043,15 +1043,28 @@ def main():
             )
             if rejected.returncode == 0 or "requires live NEXGEN authentication and TWIC certificate decoding" not in rejected.stderr:
                 raise SystemExit(f"NEXGEN GZIP authentication without its decoder: {rejected.stderr}")
-            for padding, evidence, gzip in (
-                ("pkcs1v15", [], False),
-                ("pkcs1v15", live, False),
-                ("pss", [*live, *biometrics], False),
-                ("pkcs1v15", live, True),
+            unavailable_signer = [
+                *base, *live, *biometrics, "twic-nexgen-key-proof-rsa2048-pkcs1v15",
+                "twic-nexgen-authenticate", "twic-nexgen-authenticate-live",
+                "twic-nexgen-authenticate-live-embedded-biometric-signer",
+            ]
+            profile.write_text("schema = 1\nselect = " + json.dumps(unavailable_signer) + "\n")
+            rejected = subprocess.run(
+                ["cargo", "check", "--locked", "-p", "tiny-crypto-rust"],
+                cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)},
+                capture_output=True, text=True,
+            )
+            if rejected.returncode == 0 or "live embedded NEXGEN biometric signers require" not in rejected.stderr:
+                raise SystemExit(f"NEXGEN authentication without the embedded signer provider: {rejected.stderr}")
+            biometric_signer = [*biometrics, "piv-biometric-embedded-signer"]
+            for padding, evidence, compatibility in (
+                ("pkcs1v15", [], None),
+                ("pkcs1v15", live, None),
+                ("pss", [*live, *biometric_signer], None),
+                ("pkcs1v15", [*live, "twic-object-certificate-decode"], "twic-nexgen-authenticate-live-gzip"),
+                ("pkcs1v15", [*live, *biometric_signer], "twic-nexgen-authenticate-live-embedded-biometric-signer"),
             ):
                 selected = [*base, f"twic-nexgen-key-proof-rsa2048-{padding}", *evidence]
-                if gzip:
-                    selected.append("twic-object-certificate-decode")
                 if padding == "pss":
                     selected.append("rsa2048-pss-verify-sha256-mgf1-sha256")
                 profile.write_text("schema = 1\nselect = " + json.dumps(selected) + "\n")
@@ -1059,8 +1072,8 @@ def main():
                 selected.append("twic-nexgen-authenticate")
                 if evidence:
                     selected.append("twic-nexgen-authenticate-live")
-                if gzip:
-                    selected.append("twic-nexgen-authenticate-live-gzip")
+                if compatibility:
+                    selected.append(compatibility)
                 profile.write_text("schema = 1\nselect = " + json.dumps(selected) + "\n")
                 composed = archive_symbols("", profile)
                 assert_symbols("NEXGEN authentication", public_symbols(composed), public_symbols(parsed))

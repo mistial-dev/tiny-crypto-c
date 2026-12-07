@@ -390,6 +390,32 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
         use tiny_crypto_rust::{gzip, piv::nexgen_authentication::CertificateGzip};
         use LiveCase::*;
 
+        #[cfg(all(
+            tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer",
+            tc_capability = "piv-biometric-authenticate-fingerprint"
+        ))]
+        let embedded_trust = {
+            let other_at = UtcTime::new(2026, 1, 2, 0, 0, 0).unwrap();
+            let other_path = PathOptions {
+                at: other_at,
+                ..path
+            };
+            let other = Context::new(
+                source,
+                &crls,
+                trust::Policy {
+                    certificate: other_path,
+                    revocation: revocation::Options {
+                        signer_policy: other_path,
+                        ..trust_policy.revocation
+                    },
+                    ..trust_policy
+                },
+            )
+            .unwrap();
+            let accepted = Context::new(source, &crls, trust_policy).unwrap();
+            (accepted, other)
+        };
         let captured = std::fs::read_to_string(root.join("apdu-contactless.txt")).unwrap();
         let captures: Vec<_> = captured
             .lines()
@@ -429,6 +455,31 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
         for case in [
             Plain,
             CorruptDigest,
+            #[cfg(all(
+                tc_nexgen_live_biometric,
+                tc_capability = "piv-biometric-authenticate-fingerprint"
+            ))]
+            EmbeddedNoTrust,
+            #[cfg(all(
+                tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer",
+                tc_capability = "piv-biometric-authenticate-fingerprint"
+            ))]
+            Embedded,
+            #[cfg(all(
+                tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer",
+                tc_capability = "piv-biometric-authenticate-fingerprint"
+            ))]
+            EmbeddedSameKey,
+            #[cfg(all(
+                tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer",
+                tc_capability = "piv-biometric-authenticate-fingerprint"
+            ))]
+            EmbeddedMissingEvidence,
+            #[cfg(all(
+                tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer",
+                tc_capability = "piv-biometric-authenticate-fingerprint"
+            ))]
+            EmbeddedWrongTime,
             GzipDisabled,
             #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
             PlainWithGzip,
@@ -443,7 +494,19 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
         ] {
             let corrupt_digest = case == CorruptDigest;
             let mut expected_failure = case.certificate_error();
-            let mut read_security = security_capture.clone();
+            let embedded_suffix = case.embedded_suffix();
+            let mut read_security = if let Some(suffix) = embedded_suffix {
+                object_frames(
+                    "dfc10f",
+                    &read_file(if suffix == "-same-key" {
+                        "security-fingerprint-embedded-same-key.bin"
+                    } else {
+                        "security-fingerprint-embedded.bin"
+                    }),
+                )
+            } else {
+                security_capture.clone()
+            };
             let last_frame = read_security.last_mut().unwrap();
             if corrupt_digest && !cfg!(tc_nexgen_live_biometric) {
                 last_frame.1[0] ^= 1;
@@ -465,7 +528,18 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                 tc_capability = "piv-biometric-authenticate-fingerprint"
             ))]
             if expected_failure.is_none() {
-                let mut fingerprint = fingerprint_capture.clone();
+                let mut fingerprint = if let Some(suffix) = embedded_suffix {
+                    object_frames(
+                        "dfc103",
+                        &read_file(if suffix == "-same-key" {
+                            "twic-fingerprint-embedded-same-key.bin"
+                        } else {
+                            "twic-fingerprint-embedded.bin"
+                        }),
+                    )
+                } else {
+                    fingerprint_capture.clone()
+                };
                 if corrupt_digest {
                     // Alter stored bytes while preserving 53/BC framing.
                     fingerprint[1].1[24] ^= 1;
@@ -475,12 +549,15 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                     });
                 }
                 frames.extend(fingerprint);
+                if embedded_suffix.is_some() {
+                    expected_failure = case.embedded_error();
+                }
             }
             #[cfg(all(
                 tc_nexgen_live_biometric,
                 tc_capability = "piv-biometric-authenticate-face-twic"
             ))]
-            if expected_failure.is_none() {
+            if expected_failure.is_none() && embedded_suffix.is_none() {
                 let mut face = face_capture.clone();
                 if corrupt_digest {
                     face[1].1[24] ^= 1;
@@ -579,11 +656,20 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                         fingerprint: Some(BiometricBuffers {
                             response: &mut fingerprint_buf,
                             plaintext: &mut fingerprint_plaintext,
+                            #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
+                            embedded_signer_trust: match case {
+                                Embedded | EmbeddedSameKey => Some(&embedded_trust.0),
+                                EmbeddedWrongTime => Some(&embedded_trust.1),
+                                EmbeddedMissingEvidence => Some(&missing),
+                                _ => None,
+                            },
                         }),
                         #[cfg(tc_capability = "piv-biometric-authenticate-face-twic")]
-                        face: Some(BiometricBuffers {
+                        face: embedded_suffix.is_none().then_some(BiometricBuffers {
                             response: &mut face_buf,
                             plaintext: &mut face_plaintext,
+                            #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
+                            embedded_signer_trust: None,
                         }),
                     }),
                 },
@@ -652,7 +738,8 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
                     );
                     assert_eq!(
                         accepted.checked_face(),
-                        cfg!(tc_capability = "piv-biometric-authenticate-face-twic")
+                        embedded_suffix.is_none()
+                            && cfg!(tc_capability = "piv-biometric-authenticate-face-twic")
                     );
                 }
             }
@@ -685,6 +772,31 @@ fn authenticates_one_nexgen_card_with_current_cancellation_and_live_proof() {
 enum LiveCase {
     Plain,
     CorruptDigest,
+    #[cfg(all(
+        tc_nexgen_live_biometric,
+        tc_capability = "piv-biometric-authenticate-fingerprint"
+    ))]
+    EmbeddedNoTrust,
+    #[cfg(all(
+        tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer",
+        tc_capability = "piv-biometric-authenticate-fingerprint"
+    ))]
+    Embedded,
+    #[cfg(all(
+        tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer",
+        tc_capability = "piv-biometric-authenticate-fingerprint"
+    ))]
+    EmbeddedSameKey,
+    #[cfg(all(
+        tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer",
+        tc_capability = "piv-biometric-authenticate-fingerprint"
+    ))]
+    EmbeddedMissingEvidence,
+    #[cfg(all(
+        tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer",
+        tc_capability = "piv-biometric-authenticate-fingerprint"
+    ))]
+    EmbeddedWrongTime,
     GzipDisabled,
     #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
     PlainWithGzip,
@@ -701,11 +813,70 @@ enum LiveCase {
 #[cfg(tc_capability = "twic-nexgen-authenticate-live")]
 impl LiveCase {
     fn is_gzip(self) -> bool {
+        self == Self::GzipDisabled || self.configures_gzip()
+    }
+
+    fn configures_gzip(self) -> bool {
+        #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
+        {
+            matches!(
+                self,
+                Self::Gzip | Self::GzipShort | Self::GzipBudget | Self::GzipBadCrc
+            )
+        }
+        #[cfg(not(tc_capability = "twic-nexgen-authenticate-live-gzip"))]
+        {
+            false
+        }
+    }
+
+    fn embedded_suffix(self) -> Option<&'static str> {
         match self {
-            Self::Plain | Self::CorruptDigest => false,
-            #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
-            Self::PlainWithGzip => false,
-            _ => true,
+            #[cfg(all(
+                tc_nexgen_live_biometric,
+                tc_capability = "piv-biometric-authenticate-fingerprint"
+            ))]
+            Self::EmbeddedNoTrust => Some(""),
+            #[cfg(all(
+                tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer",
+                tc_capability = "piv-biometric-authenticate-fingerprint"
+            ))]
+            Self::Embedded | Self::EmbeddedMissingEvidence | Self::EmbeddedWrongTime => Some(""),
+            #[cfg(all(
+                tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer",
+                tc_capability = "piv-biometric-authenticate-fingerprint"
+            ))]
+            Self::EmbeddedSameKey => Some("-same-key"),
+            _ => None,
+        }
+    }
+
+    #[cfg(all(
+        tc_nexgen_live_biometric,
+        tc_capability = "piv-biometric-authenticate-fingerprint"
+    ))]
+    fn embedded_error(self) -> Option<AuthenticationError> {
+        match self {
+            Self::EmbeddedNoTrust => Some(AuthenticationError::Biometric {
+                container: 0x2003,
+                error: Error::Unsupported,
+            }),
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
+            Self::EmbeddedSameKey => Some(AuthenticationError::Biometric {
+                container: 0x2003,
+                error: Error::Invalid,
+            }),
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
+            Self::EmbeddedWrongTime => Some(AuthenticationError::Biometric {
+                container: 0x2003,
+                error: Error::Argument,
+            }),
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
+            Self::EmbeddedMissingEvidence => Some(AuthenticationError::MissingEvidence {
+                check: Check::Biometric(0x2003),
+                certificate_index: 0,
+            }),
+            _ => None,
         }
     }
 
@@ -752,7 +923,12 @@ fn gzip_certificate_frames(der: &[u8], damaged_crc: bool) -> Vec<(Vec<u8>, Vec<u
     response.extend_from_slice(&gzip_len.to_be_bytes());
     response.extend_from_slice(&gzip);
     response.extend_from_slice(&[0x71, 1, 1, 0xfe, 0]);
-    let mut exchanges = vec![(hex("00cb3fff055c035fc10100"), hex("6100"))];
+    object_frames("5fc101", &response)
+}
+
+#[cfg(tc_capability = "twic-nexgen-authenticate-live")]
+fn object_frames(tag: &str, response: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
+    let mut exchanges = vec![(hex(&format!("00cb3fff055c03{tag}00")), hex("6100"))];
     let chunks = response.chunks(256);
     let count = chunks.len();
     for (index, chunk) in chunks.enumerate() {

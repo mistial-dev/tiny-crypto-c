@@ -24,6 +24,9 @@ TWIC objects encrypt. NEXGEN's PIV face does the same. For CMS signer
 selection tests, the NEXGEN `fingerprint-embedded*.bin` files contain CBEFF
 values signed with the embedded certificate's key. One certificate uses a
 distinct content-signing key and the other repeats the CHUID key.
+The paired `twic-fingerprint-embedded*.bin` and
+`security-fingerprint-embedded*.bin` files provide the stored encrypted
+fingerprints and matching Security Objects for on-link replay.
 
 Raw real-card APDUs and contents are kept in the restricted private capture
 workspace for review. The committed APDU command/response replays contain only

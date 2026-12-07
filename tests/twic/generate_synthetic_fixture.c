@@ -619,10 +619,25 @@ static void make_profile(const char* profile, const char* directory, const char*
         {signer, signer_key, 1, 0, CMS_NO_SIGNING_TIME},
     };
     const char* names[] = {"fingerprint-embedded.bin", "fingerprint-embedded-same-key.bin"};
+    const char* stored_names[] = {"twic-fingerprint-embedded.bin",
+                                  "twic-fingerprint-embedded-same-key.bin"};
+    const char* security_names[] = {"security-fingerprint-embedded.bin",
+                                    "security-fingerprint-embedded-same-key.bin"};
     for (size_t i = 0; i < sizeof embedded / sizeof *embedded; ++i) {
       const size_t length = encode_biometric_record(&embedded[i], &fingerprints,
                                                     (TC_buffer){biometric, sizeof biometric});
       write_file(directory, names[i], biometric, length);
+      uint8_t stored[CAPACITY], security_body[CAPACITY], security[CAPACITY];
+      const size_t stored_length = encrypted_object(tpk + 4, biometric, length, stored);
+      write_file(directory, stored_names[i], stored, stored_length);
+      const uint8_t groups[] = {2, 4};
+      const uint16_t containers[] = {0x3000, 0x2003};
+      const TC_bytes hashed[] = {contents(chuid, chuid_length), contents(stored, stored_length)};
+      const size_t security_body_length =
+          security_inventory(signer, signer_key, groups, containers, hashed,
+                             sizeof containers / sizeof *containers, 0, security_body);
+      const size_t security_length = field(security, 0x53, security_body, security_body_length);
+      write_file(directory, security_names[i], security, security_length);
     }
     X509_free(different);
   }

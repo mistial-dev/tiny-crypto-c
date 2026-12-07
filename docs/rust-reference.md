@@ -821,6 +821,13 @@ decryption and CBEFF signature verification. The receipt covers the specified
 evidence subset and the live 9E proof. The plaintext buffers hold the
 decrypted biometric data and remain under the caller's control.
 
+To permit a distinct signer embedded in a required biometric object,
+select `twic-nexgen-authenticate-live-embedded-biometric-signer` and
+`piv-biometric-embedded-signer`. Set that object's
+`BiometricBuffers::embedded_signer_trust` to its trust context at the same
+evaluation time as the credential. With an unset context, the workflow
+requires the object to omit the certificate and use the CHUID signer.
+
 For a TWIC application that marks 9E as GZIP, add
 `twic-nexgen-authenticate-live-gzip` and `twic-object-certificate-decode`.
 Supply `LiveReads::certificate_gzip` with a separate DER buffer, GZIP

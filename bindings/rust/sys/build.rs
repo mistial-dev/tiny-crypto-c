@@ -612,6 +612,16 @@ fn main() {
             "twic-nexgen-authenticate-live-gzip requires live NEXGEN authentication and TWIC certificate decoding"
         );
     }
+    if selected.contains("twic-nexgen-authenticate-live-embedded-biometric-signer") {
+        assert!(
+            ["twic-nexgen-authenticate-live", "piv-biometric-embedded-signer",
+             "twic-object-decrypt", "tlv-read-iso7816"]
+                .iter().all(|id| selected.contains(*id))
+                && (selected.contains("piv-biometric-authenticate-fingerprint")
+                    || selected.contains("piv-biometric-authenticate-face-twic")),
+            "live embedded NEXGEN biometric signers require biometric trust, TWIC decryption, ISO 7816 read and a NEXGEN biometric operation"
+        );
+    }
     let ocsp_request_hashes: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-ocsp-request-from-certificate-"))

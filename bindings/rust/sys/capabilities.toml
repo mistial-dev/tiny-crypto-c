@@ -470,6 +470,10 @@ switches = ["TC_ENABLE_PIV_SECURITY_AUTHENTICATION"]
 cargo = false
 switches = ["TC_PIV_ENABLE_CERTIFICATE_GZIP"]
 
+[capabilities.twic-nexgen-authenticate-live-embedded-biometric-signer]
+cargo = false
+switches = ["TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER"]
+
 [capabilities.twic-nexgen-key-proof-rsa2048-pkcs1v15]
 cargo = false
 switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND",

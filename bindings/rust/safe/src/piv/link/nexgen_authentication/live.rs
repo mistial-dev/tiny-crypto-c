@@ -35,6 +35,9 @@ use crate::{
     piv::objects::certificate::{decode, DecodeProfile, Der},
 };
 
+#[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
+use crate::x509::trust::Context;
+
 // TWIC Part 2 v5 §§4.6–4.7, on the TWIC application.
 const CARD: [u8; 3] = [0x5f, 0xc1, 0x01];
 const CHUID: [u8; 3] = [0x5f, 0xc1, 0x02];
@@ -104,6 +107,12 @@ pub struct BiometricBuffers<'input> {
     /// stored value, including its framing. Clear this caller-owned buffer
     /// after use to remove the decrypted biometric record.
     pub plaintext: &'input mut [u8],
+    /// Explicit trust for a certificate carried in this biometric CMS object.
+    /// Its evaluation time must match the credential policy. The signer must
+    /// use a key distinct from the CHUID key. An omitted certificate uses
+    /// the CHUID signer and its trust context.
+    #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
+    pub embedded_signer_trust: Option<&'input Context<'input>>,
 }
 
 /// Proof for a TWIC application transaction with on-link 9E, CHUID and
@@ -136,6 +145,7 @@ impl<'input> LiveCredential<'input> {
 struct BiometricRoute {
     tag: [u8; 3],
     container: u16,
+    format: RecordFormat,
 }
 
 impl<T: Transport> Link<'_, T> {
@@ -257,10 +267,11 @@ impl<T: Transport> Link<'_, T> {
         let (checked_fingerprint, checked_face) = if let Some(biometrics) = reads.biometrics {
             #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
             let fingerprint = if let Some(storage) = biometrics.fingerprint {
-                let record = self.biometric_record(
+                let request = self.biometric_request(
                     BiometricRoute {
                         tag: [0xdf, 0xc1, 0x03],
                         container: 0x2003,
+                        format: RecordFormat::FingerprintTemplate,
                     },
                     biometrics.privacy_key,
                     storage,
@@ -271,11 +282,7 @@ impl<T: Transport> Link<'_, T> {
                 accepted(
                     biometric_authentication::authenticate(
                         &checked.chuid,
-                        biometric_authentication::Request::new(
-                            record,
-                            RecordFormat::FingerprintTemplate,
-                        )
-                        .require_sha256(),
+                        request,
                         &policy.cms,
                         scratch.cms(),
                         execution.signature_work,
@@ -296,10 +303,11 @@ impl<T: Transport> Link<'_, T> {
 
             #[cfg(tc_capability = "piv-biometric-authenticate-face-twic")]
             let face = if let Some(storage) = biometrics.face {
-                let record = self.biometric_record(
+                let request = self.biometric_request(
                     BiometricRoute {
                         tag: [0xdf, 0xc1, 0x08],
                         container: 0x6030,
+                        format: RecordFormat::TwicFaceImage,
                     },
                     biometrics.privacy_key,
                     storage,
@@ -310,8 +318,7 @@ impl<T: Transport> Link<'_, T> {
                 accepted(
                     biometric_authentication::authenticate(
                         &checked.chuid,
-                        biometric_authentication::Request::new(record, RecordFormat::TwicFaceImage)
-                            .require_sha256(),
+                        request,
                         &policy.cms,
                         scratch.cms(),
                         execution.signature_work,
@@ -352,7 +359,7 @@ impl<T: Transport> Link<'_, T> {
     }
 
     #[cfg(tc_nexgen_live_biometric)]
-    fn biometric_record<'input>(
+    fn biometric_request<'input>(
         &mut self,
         route: BiometricRoute,
         key: &PrivacyKey,
@@ -360,7 +367,7 @@ impl<T: Transport> Link<'_, T> {
         limits: Limits,
         security: &AuthenticatedSecurity<'_, '_>,
         budget: &mut SignatureBudget,
-    ) -> Result<&'input [u8], AuthenticationError> {
+    ) -> Result<biometric_authentication::Request<'input>, AuthenticationError> {
         let container = route.container;
         let object = self.read_credential_object(
             TWIC_APPLICATION,
@@ -381,7 +388,13 @@ impl<T: Transport> Link<'_, T> {
             .get_mut(..payload.value().len())
             .ok_or_else(|| error(Error::Limit))?;
         plaintext.copy_from_slice(payload.value());
-        key.decrypt_in_place(plaintext).map_err(error)
+        let record = key.decrypt_in_place(plaintext).map_err(error)?;
+        let request = biometric_authentication::Request::new(record, route.format).require_sha256();
+        #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
+        if let Some(trust) = storage.embedded_signer_trust {
+            return Ok(request.with_embedded_signer_trust(trust));
+        }
+        Ok(request)
     }
 }
 
