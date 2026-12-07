@@ -10,7 +10,7 @@
 #include "pki_key_internal.h"
 #if TC_PIV_CVC_NEEDS_INTERMEDIATE
 #include <tiny_crypto/hash.h>
-#if TC_EC_CVC_VALIDATE_MASK && !TC_SHA1_PUBLIC
+#if TC_EC_CVC_VALIDATE_MASK && !TC_SHA1_PUBLIC_ONESHOT
 #include "hash_core_internal.h"
 static TC_status cvc_sha1(TC_bytes input, uint8_t* digest)
 {

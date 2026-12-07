@@ -15,6 +15,13 @@
   (TC_ENABLE_MD5 || TC_ENABLE_SHA1 || TC_ENABLE_SHA224 || TC_ENABLE_SHA256 || TC_ENABLE_SHA384 ||  \
    TC_ENABLE_SHA512)
 
+/* Protocol callers use the same one-shot helper with private digest engines. */
+#define TC_HASH_CORE_ONESHOT                                                                       \
+  (TC_MD5_PUBLIC_ONESHOT || TC_SHA1_PUBLIC_ONESHOT || TC_SHA224_PUBLIC_ONESHOT ||                  \
+   TC_SHA256_PUBLIC_ONESHOT || TC_SHA384_PUBLIC_ONESHOT || TC_SHA512_PUBLIC_ONESHOT ||             \
+   TC_PIV_SM_CORE || (TC_PIV_CVC_NEEDS_INTERMEDIATE && TC_EC_CVC_VALIDATE_MASK) ||                 \
+   TC_ENABLE_TWIC_NEXGEN_KEY_PROOF)
+
 #define TC_HMAC_DRBG_PROVIDER TC_DRBG_HAVE_HMAC
 #define TC_HMAC_NEED_RESUME_PARTS (TC_HKDF_HAS_EXPAND || TC_HMAC_DRBG_PROVIDER)
 #define TC_HMAC_NEED_KEYED_SNAPSHOT (TC_HMAC_NEED_RESUME_PARTS || TC_KBKDF_HAVE_HMAC)
@@ -147,11 +154,13 @@ TC_status tc_hash_core_update_parts(const tc_hash_algorithm_info* info, void* co
                                     const TC_bytes* parts, size_t count);
 TC_status tc_hash_core_final(const tc_hash_algorithm_info* info, void* context, uint8_t* digest);
 void tc_hash_core_clear(const tc_hash_algorithm_info* info, void* context);
+#if TC_HASH_CORE_ONESHOT
 /* One-shot hash through init, update and final. workspace is the caller's
  * typed context, so the stack holds one context for any algorithm. Once the
  * arguments pass their checks, workspace is wiped before return. */
 TC_status tc_hash_core_digest(const tc_hash_algorithm_info* info, void* workspace, TC_bytes data,
                               uint8_t* digest);
+#endif
 
 #if TC_HMAC_CORE_ENABLED
 /* HMAC (FIPS 198-1) over the same descriptor. init wipes the HMAC context,
@@ -212,7 +221,7 @@ TC_status tc_hmac_core_verify(const tc_hash_algorithm_info* info, void* workspac
 
 /* Public wrappers for one algorithm. NAME is the public name (SHA256) and
  * name selects its descriptor (tc_sha256_info). */
-#define TC_HASH_DEFINE(NAME, name)                                                                 \
+#define TC_HASH_DEFINE_STREAM(NAME, name)                                                          \
   TC_status TC_##NAME##_init(struct TC_##NAME##_ctx* ctx)                                          \
   {                                                                                                \
     return tc_hash_core_init(&tc_##name##_info, ctx);                                              \
@@ -228,7 +237,9 @@ TC_status tc_hmac_core_verify(const tc_hash_algorithm_info* info, void* workspac
   void TC_##NAME##_ctx_clear(struct TC_##NAME##_ctx* ctx)                                          \
   {                                                                                                \
     tc_hash_core_clear(&tc_##name##_info, ctx);                                                    \
-  }                                                                                                \
+  }
+
+#define TC_HASH_DEFINE_ONESHOT(NAME, name)                                                         \
   TC_status TC_##NAME##_digest(TC_bytes data, uint8_t digest[TC_##NAME##_DIGESTLEN])               \
   {                                                                                                \
     struct TC_##NAME##_ctx ctx;                                                                    \

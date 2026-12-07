@@ -260,7 +260,7 @@ typedef union {
 extern "C" {
 #endif
 
-#if TC_SHA1_PUBLIC
+#if TC_SHA1_PUBLIC_STREAM
 /* --- SHA-1 --- */
 
 /* Start a SHA-1 message (FIPS 180-4 section 6.1). Also restarts a live
@@ -277,11 +277,14 @@ TC_status TC_SHA1_final(struct TC_SHA1_ctx* ctx, uint8_t digest[TC_SHA1_DIGESTLE
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_SHA1_ctx_clear(struct TC_SHA1_ctx* ctx);
 
+#endif
+
+#if TC_SHA1_PUBLIC_ONESHOT
 /* One-shot SHA-1. digest may overlap data. */
 TC_status TC_SHA1_digest(TC_bytes data, uint8_t digest[TC_SHA1_DIGESTLEN]);
-#endif /* TC_SHA1_PUBLIC */
+#endif
 
-#if TC_SHA224_PUBLIC
+#if TC_SHA224_PUBLIC_STREAM
 /* --- SHA-224 --- */
 
 /* Start a SHA-224 message (FIPS 180-4 section 6.3). Also restarts a live
@@ -298,11 +301,14 @@ TC_status TC_SHA224_final(struct TC_SHA224_ctx* ctx, uint8_t digest[TC_SHA224_DI
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_SHA224_ctx_clear(struct TC_SHA224_ctx* ctx);
 
+#endif
+
+#if TC_SHA224_PUBLIC_ONESHOT
 /* One-shot SHA-224. digest may overlap data. */
 TC_status TC_SHA224_digest(TC_bytes data, uint8_t digest[TC_SHA224_DIGESTLEN]);
-#endif /* TC_SHA224_PUBLIC */
+#endif
 
-#if TC_SHA256_PUBLIC
+#if TC_SHA256_PUBLIC_STREAM
 /* --- SHA-256 --- */
 
 /* Start a SHA-256 message (FIPS 180-4 section 6.2). Also restarts a live
@@ -319,11 +325,14 @@ TC_status TC_SHA256_final(struct TC_SHA256_ctx* ctx, uint8_t digest[TC_SHA256_DI
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_SHA256_ctx_clear(struct TC_SHA256_ctx* ctx);
 
+#endif
+
+#if TC_SHA256_PUBLIC_ONESHOT
 /* One-shot SHA-256. digest may overlap data. */
 TC_status TC_SHA256_digest(TC_bytes data, uint8_t digest[TC_SHA256_DIGESTLEN]);
-#endif /* TC_SHA256_PUBLIC */
+#endif
 
-#if TC_SHA384_PUBLIC
+#if TC_SHA384_PUBLIC_STREAM
 /* --- SHA-384 --- */
 
 /* Start a SHA-384 message (FIPS 180-4 section 6.5). Also restarts a live
@@ -340,11 +349,14 @@ TC_status TC_SHA384_final(struct TC_SHA384_ctx* ctx, uint8_t digest[TC_SHA384_DI
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_SHA384_ctx_clear(struct TC_SHA384_ctx* ctx);
 
+#endif
+
+#if TC_SHA384_PUBLIC_ONESHOT
 /* One-shot SHA-384. digest may overlap data. */
 TC_status TC_SHA384_digest(TC_bytes data, uint8_t digest[TC_SHA384_DIGESTLEN]);
-#endif /* TC_SHA384_PUBLIC */
+#endif
 
-#if TC_SHA512_PUBLIC
+#if TC_SHA512_PUBLIC_STREAM
 /* --- SHA-512 --- */
 
 /* Start a SHA-512 message (FIPS 180-4 section 6.4). Also restarts a live
@@ -361,9 +373,12 @@ TC_status TC_SHA512_final(struct TC_SHA512_ctx* ctx, uint8_t digest[TC_SHA512_DI
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_SHA512_ctx_clear(struct TC_SHA512_ctx* ctx);
 
+#endif
+
+#if TC_SHA512_PUBLIC_ONESHOT
 /* One-shot SHA-512. digest may overlap data. */
 TC_status TC_SHA512_digest(TC_bytes data, uint8_t digest[TC_SHA512_DIGESTLEN]);
-#endif /* TC_SHA512_PUBLIC */
+#endif
 
 #if TC_ENABLE_HMAC
 /* --- HMAC (FIPS 198-1) --- */

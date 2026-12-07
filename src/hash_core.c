@@ -227,6 +227,7 @@ void tc_hash_core_clear(const tc_hash_algorithm_info* stored, void* context)
   TC_secure_zero(view.context, view.size);
 }
 
+#if TC_HASH_CORE_ONESHOT
 TC_status tc_hash_core_digest(const tc_hash_algorithm_info* stored, void* workspace, TC_bytes data,
                               uint8_t* digest)
 {
@@ -243,6 +244,8 @@ TC_status tc_hash_core_digest(const tc_hash_algorithm_info* stored, void* worksp
   TC_secure_zero(view.context, view.size);
   return status;
 }
+
+#endif
 
 /*****************************************************************************/
 /* HMAC (FIPS 198-1 / RFC 2104)                                              */

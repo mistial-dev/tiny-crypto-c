@@ -19,30 +19,35 @@
 namespace tiny_crypto {
 namespace detail {
 
-#define TINY_CRYPTO_HASH_TRAITS(name, C_NAME, context_type, digest_len)                            \
+#define TINY_CRYPTO_HASH_CONTEXT_MEMBERS(C_NAME, context_type)                                     \
+  using context = context_type;                                                                    \
+  static TC_status init(context* ctx) noexcept                                                     \
+  {                                                                                                \
+    return TC_##C_NAME##_init(ctx);                                                                \
+  }                                                                                                \
+  static TC_status update(context* ctx, bytes data) noexcept                                       \
+  {                                                                                                \
+    return TC_##C_NAME##_update(ctx, data);                                                        \
+  }                                                                                                \
+  static TC_status final(context* ctx, uint8_t* digest) noexcept                                   \
+  {                                                                                                \
+    return TC_##C_NAME##_final(ctx, digest);                                                       \
+  }                                                                                                \
+  static void clear(context* ctx) noexcept                                                         \
+  {                                                                                                \
+    TC_##C_NAME##_ctx_clear(ctx);                                                                  \
+  }
+
+#define TINY_CRYPTO_HASH_DIGEST_MEMBER(C_NAME)                                                     \
+  static TC_status digest(bytes data, uint8_t* out) noexcept                                       \
+  {                                                                                                \
+    return TC_##C_NAME##_digest(data, out);                                                        \
+  }
+
+#define TINY_CRYPTO_HASH_TRAITS(name, digest_len, members)                                         \
   struct name {                                                                                    \
-    using context = context_type;                                                                  \
     static constexpr size_t digest_size = digest_len;                                              \
-    static TC_status init(context* ctx) noexcept                                                   \
-    {                                                                                              \
-      return TC_##C_NAME##_init(ctx);                                                              \
-    }                                                                                              \
-    static TC_status update(context* ctx, bytes data) noexcept                                     \
-    {                                                                                              \
-      return TC_##C_NAME##_update(ctx, data);                                                      \
-    }                                                                                              \
-    static TC_status final(context* ctx, uint8_t* digest) noexcept                                 \
-    {                                                                                              \
-      return TC_##C_NAME##_final(ctx, digest);                                                     \
-    }                                                                                              \
-    static TC_status digest(bytes data, uint8_t* out) noexcept                                     \
-    {                                                                                              \
-      return TC_##C_NAME##_digest(data, out);                                                      \
-    }                                                                                              \
-    static void clear(context* ctx) noexcept                                                       \
-    {                                                                                              \
-      TC_##C_NAME##_ctx_clear(ctx);                                                                \
-    }                                                                                              \
+    members                                                                                        \
   };
 
 #define TINY_CRYPTO_HMAC_STREAM_TRAITS(name, C_NAME, context_type, digest_len)                     \
@@ -135,23 +140,69 @@ template <class Traits> struct tc_hmac_verify {
   }
 };
 
-#if TC_ENABLE_MD5
-TINY_CRYPTO_HASH_TRAITS(tc_md5_traits, MD5, TC_MD5_ctx, TC_MD5_DIGESTLEN)
+#if TC_MD5_PUBLIC_STREAM && TC_MD5_PUBLIC_ONESHOT
+TINY_CRYPTO_HASH_TRAITS(tc_md5_traits, TC_MD5_DIGESTLEN,
+                        TINY_CRYPTO_HASH_CONTEXT_MEMBERS(MD5, TC_MD5_ctx)
+                            TINY_CRYPTO_HASH_DIGEST_MEMBER(MD5))
+#elif TC_MD5_PUBLIC_STREAM
+TINY_CRYPTO_HASH_TRAITS(tc_md5_traits, TC_MD5_DIGESTLEN,
+                        TINY_CRYPTO_HASH_CONTEXT_MEMBERS(MD5, TC_MD5_ctx))
+#elif TC_MD5_PUBLIC_ONESHOT
+TINY_CRYPTO_HASH_TRAITS(tc_md5_traits, TC_MD5_DIGESTLEN, TINY_CRYPTO_HASH_DIGEST_MEMBER(MD5))
 #endif
-#if TC_SHA1_PUBLIC
-TINY_CRYPTO_HASH_TRAITS(tc_sha1_traits, SHA1, TC_SHA1_ctx, TC_SHA1_DIGESTLEN)
+#if TC_SHA1_PUBLIC_STREAM && TC_SHA1_PUBLIC_ONESHOT
+TINY_CRYPTO_HASH_TRAITS(tc_sha1_traits, TC_SHA1_DIGESTLEN,
+                        TINY_CRYPTO_HASH_CONTEXT_MEMBERS(SHA1, TC_SHA1_ctx)
+                            TINY_CRYPTO_HASH_DIGEST_MEMBER(SHA1))
+#elif TC_SHA1_PUBLIC_STREAM
+TINY_CRYPTO_HASH_TRAITS(tc_sha1_traits, TC_SHA1_DIGESTLEN,
+                        TINY_CRYPTO_HASH_CONTEXT_MEMBERS(SHA1, TC_SHA1_ctx))
+#elif TC_SHA1_PUBLIC_ONESHOT
+TINY_CRYPTO_HASH_TRAITS(tc_sha1_traits, TC_SHA1_DIGESTLEN, TINY_CRYPTO_HASH_DIGEST_MEMBER(SHA1))
 #endif
-#if TC_SHA224_PUBLIC
-TINY_CRYPTO_HASH_TRAITS(tc_sha224_traits, SHA224, TC_SHA224_ctx, TC_SHA224_DIGESTLEN)
+#if TC_SHA224_PUBLIC_STREAM && TC_SHA224_PUBLIC_ONESHOT
+TINY_CRYPTO_HASH_TRAITS(tc_sha224_traits, TC_SHA224_DIGESTLEN,
+                        TINY_CRYPTO_HASH_CONTEXT_MEMBERS(SHA224, TC_SHA224_ctx)
+                            TINY_CRYPTO_HASH_DIGEST_MEMBER(SHA224))
+#elif TC_SHA224_PUBLIC_STREAM
+TINY_CRYPTO_HASH_TRAITS(tc_sha224_traits, TC_SHA224_DIGESTLEN,
+                        TINY_CRYPTO_HASH_CONTEXT_MEMBERS(SHA224, TC_SHA224_ctx))
+#elif TC_SHA224_PUBLIC_ONESHOT
+TINY_CRYPTO_HASH_TRAITS(tc_sha224_traits, TC_SHA224_DIGESTLEN,
+                        TINY_CRYPTO_HASH_DIGEST_MEMBER(SHA224))
 #endif
-#if TC_SHA256_PUBLIC
-TINY_CRYPTO_HASH_TRAITS(tc_sha256_traits, SHA256, TC_SHA256_ctx, TC_SHA256_DIGESTLEN)
+#if TC_SHA256_PUBLIC_STREAM && TC_SHA256_PUBLIC_ONESHOT
+TINY_CRYPTO_HASH_TRAITS(tc_sha256_traits, TC_SHA256_DIGESTLEN,
+                        TINY_CRYPTO_HASH_CONTEXT_MEMBERS(SHA256, TC_SHA256_ctx)
+                            TINY_CRYPTO_HASH_DIGEST_MEMBER(SHA256))
+#elif TC_SHA256_PUBLIC_STREAM
+TINY_CRYPTO_HASH_TRAITS(tc_sha256_traits, TC_SHA256_DIGESTLEN,
+                        TINY_CRYPTO_HASH_CONTEXT_MEMBERS(SHA256, TC_SHA256_ctx))
+#elif TC_SHA256_PUBLIC_ONESHOT
+TINY_CRYPTO_HASH_TRAITS(tc_sha256_traits, TC_SHA256_DIGESTLEN,
+                        TINY_CRYPTO_HASH_DIGEST_MEMBER(SHA256))
 #endif
-#if TC_SHA384_PUBLIC
-TINY_CRYPTO_HASH_TRAITS(tc_sha384_traits, SHA384, TC_SHA384_ctx, TC_SHA384_DIGESTLEN)
+#if TC_SHA384_PUBLIC_STREAM && TC_SHA384_PUBLIC_ONESHOT
+TINY_CRYPTO_HASH_TRAITS(tc_sha384_traits, TC_SHA384_DIGESTLEN,
+                        TINY_CRYPTO_HASH_CONTEXT_MEMBERS(SHA384, TC_SHA384_ctx)
+                            TINY_CRYPTO_HASH_DIGEST_MEMBER(SHA384))
+#elif TC_SHA384_PUBLIC_STREAM
+TINY_CRYPTO_HASH_TRAITS(tc_sha384_traits, TC_SHA384_DIGESTLEN,
+                        TINY_CRYPTO_HASH_CONTEXT_MEMBERS(SHA384, TC_SHA384_ctx))
+#elif TC_SHA384_PUBLIC_ONESHOT
+TINY_CRYPTO_HASH_TRAITS(tc_sha384_traits, TC_SHA384_DIGESTLEN,
+                        TINY_CRYPTO_HASH_DIGEST_MEMBER(SHA384))
 #endif
-#if TC_SHA512_PUBLIC
-TINY_CRYPTO_HASH_TRAITS(tc_sha512_traits, SHA512, TC_SHA512_ctx, TC_SHA512_DIGESTLEN)
+#if TC_SHA512_PUBLIC_STREAM && TC_SHA512_PUBLIC_ONESHOT
+TINY_CRYPTO_HASH_TRAITS(tc_sha512_traits, TC_SHA512_DIGESTLEN,
+                        TINY_CRYPTO_HASH_CONTEXT_MEMBERS(SHA512, TC_SHA512_ctx)
+                            TINY_CRYPTO_HASH_DIGEST_MEMBER(SHA512))
+#elif TC_SHA512_PUBLIC_STREAM
+TINY_CRYPTO_HASH_TRAITS(tc_sha512_traits, TC_SHA512_DIGESTLEN,
+                        TINY_CRYPTO_HASH_CONTEXT_MEMBERS(SHA512, TC_SHA512_ctx))
+#elif TC_SHA512_PUBLIC_ONESHOT
+TINY_CRYPTO_HASH_TRAITS(tc_sha512_traits, TC_SHA512_DIGESTLEN,
+                        TINY_CRYPTO_HASH_DIGEST_MEMBER(SHA512))
 #endif
 
 #if TC_HMAC_CAN_GENERATE_STREAM(SHA1)
@@ -228,8 +279,24 @@ using tc_hmac_sha512_verifier = tc_no_hmac_verify;
 #undef TINY_CRYPTO_HMAC_ONESHOT
 #undef TINY_CRYPTO_HMAC_STREAM_TRAITS
 #undef TINY_CRYPTO_HASH_TRAITS
+#undef TINY_CRYPTO_HASH_DIGEST_MEMBER
+#undef TINY_CRYPTO_HASH_CONTEXT_MEMBERS
 
 } // namespace detail
+
+#define TINY_CRYPTO_HASH_DIGEST_METHODS                                                            \
+  TC_CPP_NODISCARD static TC_status digest(bytes data, buffer out) noexcept                        \
+  {                                                                                                \
+    if (out.capacity != digest_size)                                                               \
+      return TC_ERROR;                                                                             \
+    return Traits::digest(data, out.data);                                                         \
+  }                                                                                                \
+  template <size_t N>                                                                              \
+  TC_CPP_NODISCARD static TC_status digest(const uint8_t (&data)[N],                               \
+                                           uint8_t (&out)[Traits::digest_size]) noexcept           \
+  {                                                                                                \
+    return digest(bytes{data, N}, buffer{out, digest_size});                                       \
+  }
 
 /* Streaming hash over its concrete C context. Inputs are borrowed byte spans
  * and C arrays. The constructor starts a message. finish writes the digest and
@@ -281,22 +348,35 @@ public:
     return finish(buffer{out, digest_size});
   }
 
-  TC_CPP_NODISCARD static TC_status digest(bytes data, buffer out) noexcept
-  {
-    if (out.capacity != digest_size)
-      return TC_ERROR;
-    return Traits::digest(data, out.data);
-  }
-  template <size_t N>
-  TC_CPP_NODISCARD static TC_status digest(const uint8_t (&data)[N],
-                                           uint8_t (&out)[Traits::digest_size]) noexcept
-  {
-    return digest(bytes{data, N}, buffer{out, digest_size});
-  }
+  TINY_CRYPTO_HASH_DIGEST_METHODS
 
 private:
   typename Traits::context ctx_;
 };
+
+namespace detail {
+
+/* Preserve the combined type and expose only the streaming members here. */
+template <class Traits> class tc_hash_stream_only : private basic_hash<Traits> {
+  using base = basic_hash<Traits>;
+
+public:
+  using base::digest_size;
+  using base::finish;
+  using base::reset;
+  using base::update;
+};
+
+template <class Traits> class tc_hash_oneshot_only {
+public:
+  static const size_t digest_size = Traits::digest_size;
+  tc_hash_oneshot_only() = delete;
+  TINY_CRYPTO_HASH_DIGEST_METHODS
+};
+
+} // namespace detail
+
+#undef TINY_CRYPTO_HASH_DIGEST_METHODS
 
 /* Streaming HMAC over its concrete C context. The C context records whether
  * a key is loaded. A default-constructed object, a failed init and a
@@ -363,23 +443,47 @@ private:
   typename Traits::context ctx_{};
 };
 
-#if TC_ENABLE_MD5
+#if TC_MD5_PUBLIC_STREAM && TC_MD5_PUBLIC_ONESHOT
 typedef basic_hash<detail::tc_md5_traits> MD5;
+#elif TC_MD5_PUBLIC_STREAM
+typedef detail::tc_hash_stream_only<detail::tc_md5_traits> MD5;
+#elif TC_MD5_PUBLIC_ONESHOT
+typedef detail::tc_hash_oneshot_only<detail::tc_md5_traits> MD5;
 #endif
-#if TC_SHA1_PUBLIC
+#if TC_SHA1_PUBLIC_STREAM && TC_SHA1_PUBLIC_ONESHOT
 typedef basic_hash<detail::tc_sha1_traits> SHA1;
+#elif TC_SHA1_PUBLIC_STREAM
+typedef detail::tc_hash_stream_only<detail::tc_sha1_traits> SHA1;
+#elif TC_SHA1_PUBLIC_ONESHOT
+typedef detail::tc_hash_oneshot_only<detail::tc_sha1_traits> SHA1;
 #endif
-#if TC_SHA224_PUBLIC
+#if TC_SHA224_PUBLIC_STREAM && TC_SHA224_PUBLIC_ONESHOT
 typedef basic_hash<detail::tc_sha224_traits> SHA224;
+#elif TC_SHA224_PUBLIC_STREAM
+typedef detail::tc_hash_stream_only<detail::tc_sha224_traits> SHA224;
+#elif TC_SHA224_PUBLIC_ONESHOT
+typedef detail::tc_hash_oneshot_only<detail::tc_sha224_traits> SHA224;
 #endif
-#if TC_SHA256_PUBLIC
+#if TC_SHA256_PUBLIC_STREAM && TC_SHA256_PUBLIC_ONESHOT
 typedef basic_hash<detail::tc_sha256_traits> SHA256;
+#elif TC_SHA256_PUBLIC_STREAM
+typedef detail::tc_hash_stream_only<detail::tc_sha256_traits> SHA256;
+#elif TC_SHA256_PUBLIC_ONESHOT
+typedef detail::tc_hash_oneshot_only<detail::tc_sha256_traits> SHA256;
 #endif
-#if TC_SHA384_PUBLIC
+#if TC_SHA384_PUBLIC_STREAM && TC_SHA384_PUBLIC_ONESHOT
 typedef basic_hash<detail::tc_sha384_traits> SHA384;
+#elif TC_SHA384_PUBLIC_STREAM
+typedef detail::tc_hash_stream_only<detail::tc_sha384_traits> SHA384;
+#elif TC_SHA384_PUBLIC_ONESHOT
+typedef detail::tc_hash_oneshot_only<detail::tc_sha384_traits> SHA384;
 #endif
-#if TC_SHA512_PUBLIC
+#if TC_SHA512_PUBLIC_STREAM && TC_SHA512_PUBLIC_ONESHOT
 typedef basic_hash<detail::tc_sha512_traits> SHA512;
+#elif TC_SHA512_PUBLIC_STREAM
+typedef detail::tc_hash_stream_only<detail::tc_sha512_traits> SHA512;
+#elif TC_SHA512_PUBLIC_ONESHOT
+typedef detail::tc_hash_oneshot_only<detail::tc_sha512_traits> SHA512;
 #endif
 #if TC_HMAC_CAN_GENERATE_STREAM(SHA1)
 using HMAC_SHA1 = basic_hmac<detail::tc_hmac_sha1_traits, detail::tc_hmac_sha1_verifier,

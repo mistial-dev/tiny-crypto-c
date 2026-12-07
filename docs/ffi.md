@@ -6,6 +6,7 @@
 
 ABI version 1 exposes one-shot SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512 digests, and ECDSA
 verification on P-192, P-256 and P-384. Each operation follows the native build's feature choices.
+SHA digests are available through the ABI when their public one-shot forms are enabled.
 Use the standalone header as the ABI reference. [C header](../ffi/tiny_crypto/ffi.h)
 
 ## Build and install

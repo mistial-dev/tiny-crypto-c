@@ -16,10 +16,8 @@
 //! Inspect [BUILD_REPORT] for the operations and target in this build. See
 //! each operation for its limits and the errors it can return.
 #![cfg_attr(
-    tc_capability = "sha256",
+    tc_capability = "sha256-oneshot",
     doc = r#"
-The `sha256` feature adds a one-shot digest and a streaming hasher.
-
 ```
 use tiny_crypto_rust::hash::Sha256;
 
@@ -407,14 +405,7 @@ pub mod twic_ccl;
 pub mod x509;
 #[cfg(tc_has_entropy)]
 pub use execution::{Entropy, EntropyError};
-#[cfg(any(
-    tc_capability = "md5",
-    tc_capability = "sha1",
-    tc_capability = "sha224",
-    tc_capability = "sha256",
-    tc_capability = "sha384",
-    tc_capability = "sha512"
-))]
+#[cfg(tc_hash)]
 pub mod hash;
 #[cfg(any(tc_hkdf, tc_sskdf, tc_an10922, tc_kbkdf))]
 pub mod kdf;

@@ -371,16 +371,25 @@ const tc_hash_algorithm_info tc_sha224_info TC_HASH_INFO_STORAGE = {
 /* Public hash APIs                                                          */
 /*****************************************************************************/
 
-#if TC_SHA1_PUBLIC
-TC_HASH_DEFINE(SHA1, sha1)
+#if TC_SHA1_PUBLIC_STREAM
+TC_HASH_DEFINE_STREAM(SHA1, sha1)
+#endif
+#if TC_SHA1_PUBLIC_ONESHOT
+TC_HASH_DEFINE_ONESHOT(SHA1, sha1)
 #endif
 
-#if TC_SHA224_PUBLIC
-TC_HASH_DEFINE(SHA224, sha224)
+#if TC_SHA224_PUBLIC_STREAM
+TC_HASH_DEFINE_STREAM(SHA224, sha224)
+#endif
+#if TC_SHA224_PUBLIC_ONESHOT
+TC_HASH_DEFINE_ONESHOT(SHA224, sha224)
 #endif
 
-#if TC_SHA256_PUBLIC
-TC_HASH_DEFINE(SHA256, sha256)
+#if TC_SHA256_PUBLIC_STREAM
+TC_HASH_DEFINE_STREAM(SHA256, sha256)
+#endif
+#if TC_SHA256_PUBLIC_ONESHOT
+TC_HASH_DEFINE_ONESHOT(SHA256, sha256)
 #endif
 
 /*****************************************************************************/

@@ -1960,7 +1960,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_ENABLE_SHA1=0 TC_ENABLE_SHA224=0 TC_ENABLE_SHA256=0 TC_ENABLE_SHA384=0
     TC_ENABLE_SHA512=0 TC_ENABLE_HMAC=0 TC_ENABLE_KDF=0 TC_ENABLE_SSKDF=0
     TC_ENABLE_MD5=0 TC_TEST_HEADER_NO_SHA=1)
-  foreach(feature_profile kdf no_sha)
+  set(tc_feature_off_digest_operations
+    TC_ENABLE_SHA256=1 TC_SHA256_PUBLIC_STREAM=0 TC_ENABLE_SHA384=1
+    TC_SHA384_PUBLIC_ONESHOT=0 TC_TEST_HEADER_DIGEST_OPERATIONS=1)
+  foreach(feature_profile kdf no_sha digest_operations)
     foreach(language c cpp)
       set(feature_target test_${language}_feature_off_${feature_profile})
       add_library(${feature_target} OBJECT tests/headers/feature_off.${language})

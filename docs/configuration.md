@@ -89,15 +89,15 @@ dependency that `config.h` requires.
 | `TINY_CRYPTO_RSA_ENABLE_4096`          | ON        | ON        | ON        | ON        | RSA-4096                                                           |
 | `TINY_CRYPTO_RSA_SMALL`                | OFF       | ON        | OFF       | OFF       | Byte limbs for RSA arithmetic (always used on AVR)                 |
 | `TINY_CRYPTO_ENABLE_SHA1`              | OFF       | OFF       | OFF       | ON        | SHA-1                                                              |
-| `TINY_CRYPTO_SHA1_PUBLIC`              | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Public digest operations                                           |
+| `TINY_CRYPTO_SHA1_PUBLIC`              | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Default for both public digest forms                               |
 | `TINY_CRYPTO_ENABLE_SHA224`            | OFF       | OFF       | OFF       | ON        | SHA-224 on the SHA-256 core                                        |
-| `TINY_CRYPTO_SHA224_PUBLIC`            | SHA-224   | SHA-224   | SHA-224   | SHA-224   | Public digest operations                                           |
+| `TINY_CRYPTO_SHA224_PUBLIC`            | SHA-224   | SHA-224   | SHA-224   | SHA-224   | Default for both public digest forms                               |
 | `TINY_CRYPTO_ENABLE_SHA256`            | ON        | ON        | ON        | ON        | SHA-256                                                            |
-| `TINY_CRYPTO_SHA256_PUBLIC`            | SHA-256   | SHA-256   | SHA-256   | SHA-256   | Public digest operations                                           |
+| `TINY_CRYPTO_SHA256_PUBLIC`            | SHA-256   | SHA-256   | SHA-256   | SHA-256   | Default for both public digest forms                               |
 | `TINY_CRYPTO_ENABLE_SHA384`            | OFF       | OFF       | OFF       | ON        | SHA-384 on the SHA-512 core                                        |
-| `TINY_CRYPTO_SHA384_PUBLIC`            | SHA-384   | SHA-384   | SHA-384   | SHA-384   | Public digest operations                                           |
+| `TINY_CRYPTO_SHA384_PUBLIC`            | SHA-384   | SHA-384   | SHA-384   | SHA-384   | Default for both public digest forms                               |
 | `TINY_CRYPTO_ENABLE_SHA512`            | OFF       | OFF       | OFF       | ON        | SHA-512                                                            |
-| `TINY_CRYPTO_SHA512_PUBLIC`            | SHA-512   | SHA-512   | SHA-512   | SHA-512   | Public digest operations                                           |
+| `TINY_CRYPTO_SHA512_PUBLIC`            | SHA-512   | SHA-512   | SHA-512   | SHA-512   | Default for both public digest forms                               |
 | `TINY_CRYPTO_ENABLE_MD5`               | OFF       | OFF       | OFF       | ON        | MD5 checksums (RFC 1321)                                           |
 | `TINY_CRYPTO_ENABLE_HMAC`              | OFF       | OFF       | OFF       | ON        | HMAC over the enabled SHA algorithms                               |
 | `TINY_CRYPTO_HMAC_SHA1_GENERATE`       | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Tag generation and streaming                                       |
@@ -204,6 +204,26 @@ uses the AES or TDEA cipher with shared CMAC internals. Its algorithm switches f
 the public CMAC settings by default and can be set independently.
 PIV secure messaging uses the one-step KDF for each selected cipher suite.
 Disable the corresponding public switches to keep derivation internal to secure messaging.
+
+### Digest forms
+
+The SHA public switches set both operation defaults. Each operation can be set independently.
+MD5 uses its engine switch for both defaults.
+
+| Option                              | Default        | micro          | mini           | desktop        | Purpose            |
+| ----------------------------------- | -------------- | -------------- | -------------- | -------------- | ------------------ |
+| `TINY_CRYPTO_SHA1_PUBLIC_ONESHOT`   | SHA-1 public   | SHA-1 public   | SHA-1 public   | SHA-1 public   | One-shot digest    |
+| `TINY_CRYPTO_SHA1_PUBLIC_STREAM`    | SHA-1 public   | SHA-1 public   | SHA-1 public   | SHA-1 public   | Incremental digest |
+| `TINY_CRYPTO_SHA224_PUBLIC_ONESHOT` | SHA-224 public | SHA-224 public | SHA-224 public | SHA-224 public | One-shot digest    |
+| `TINY_CRYPTO_SHA224_PUBLIC_STREAM`  | SHA-224 public | SHA-224 public | SHA-224 public | SHA-224 public | Incremental digest |
+| `TINY_CRYPTO_SHA256_PUBLIC_ONESHOT` | SHA-256 public | SHA-256 public | SHA-256 public | SHA-256 public | One-shot digest    |
+| `TINY_CRYPTO_SHA256_PUBLIC_STREAM`  | SHA-256 public | SHA-256 public | SHA-256 public | SHA-256 public | Incremental digest |
+| `TINY_CRYPTO_SHA384_PUBLIC_ONESHOT` | SHA-384 public | SHA-384 public | SHA-384 public | SHA-384 public | One-shot digest    |
+| `TINY_CRYPTO_SHA384_PUBLIC_STREAM`  | SHA-384 public | SHA-384 public | SHA-384 public | SHA-384 public | Incremental digest |
+| `TINY_CRYPTO_SHA512_PUBLIC_ONESHOT` | SHA-512 public | SHA-512 public | SHA-512 public | SHA-512 public | One-shot digest    |
+| `TINY_CRYPTO_SHA512_PUBLIC_STREAM`  | SHA-512 public | SHA-512 public | SHA-512 public | SHA-512 public | Incremental digest |
+| `TINY_CRYPTO_MD5_PUBLIC_ONESHOT`    | MD5            | MD5            | MD5            | MD5            | One-shot digest    |
+| `TINY_CRYPTO_MD5_PUBLIC_STREAM`     | MD5            | MD5            | MD5            | MD5            | Incremental digest |
 
 ## Block-cipher modes
 

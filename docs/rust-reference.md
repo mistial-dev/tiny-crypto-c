@@ -86,7 +86,10 @@ Use `full` for host testing. [Test commands](rust-testing.md#run-the-host-checks
 
 ### Hashes and checksums
 
-Hash a whole message with `digest` or update the hash as bytes arrive.
+Hash a whole message with `digest` or update the hash as bytes arrive. The
+`sha256` Cargo feature enables both. Select `sha256-oneshot` or
+`sha256-stream` in an application manifest to build one form. The same
+suffixes apply to `sha1`, `sha224`, `sha384`, `sha512`, and `md5`.
 Use `checksum` for incremental CRCs and MD5 for existing formats.
 
 ### Authenticated encryption

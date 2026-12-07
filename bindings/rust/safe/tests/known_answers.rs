@@ -221,43 +221,56 @@ aes_vector!(
 );
 
 macro_rules! hash_vector {
-    ($feature:literal, $case:ident, $ty:ident, $digest:literal) => {
-        #[cfg(tc_capability = $feature)]
+    ($oneshot:literal, $stream:literal, $case:ident, $ty:ident, $digest:literal) => {
+        #[cfg(any(tc_capability = $oneshot, tc_capability = $stream))]
         #[test]
         fn $case() {
             use tiny_crypto_rust::hash::$ty;
             let expected = hex($digest);
+            #[cfg(tc_capability = $oneshot)]
             assert_eq!($ty::digest(b"abc").unwrap(), expected);
-            let mut hash = $ty::new().unwrap();
-            hash.update(b"a").unwrap();
-            hash.update(b"").unwrap();
-            hash.update(b"bc").unwrap();
-            assert_eq!(hash.finalize().unwrap(), expected);
+            #[cfg(tc_capability = $stream)]
+            {
+                let mut hash = $ty::new().unwrap();
+                hash.update(b"a").unwrap();
+                hash.update(b"").unwrap();
+                hash.update(b"bc").unwrap();
+                assert_eq!(hash.finalize().unwrap(), expected);
+            }
         }
     };
 }
 
-hash_vector!("md5", md5, Md5, "900150983cd24fb0d6963f7d28e17f72");
 hash_vector!(
-    "sha1",
+    "md5-oneshot",
+    "md5-stream",
+    md5,
+    Md5,
+    "900150983cd24fb0d6963f7d28e17f72"
+);
+hash_vector!(
+    "sha1-oneshot",
+    "sha1-stream",
     sha1,
     Sha1,
     "a9993e364706816aba3e25717850c26c9cd0d89d"
 );
 hash_vector!(
-    "sha224",
+    "sha224-oneshot",
+    "sha224-stream",
     sha224,
     Sha224,
     "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7"
 );
 hash_vector!(
-    "sha256",
+    "sha256-oneshot",
+    "sha256-stream",
     sha256,
     Sha256,
     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 );
-hash_vector!("sha384", sha384, Sha384, "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7");
-hash_vector!("sha512", sha512, Sha512, "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");
+hash_vector!("sha384-oneshot", "sha384-stream", sha384, Sha384, "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7");
+hash_vector!("sha512-oneshot", "sha512-stream", sha512, Sha512, "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");
 
 macro_rules! ec_cases {
     ($curve:ident, $bytes:literal, $gx:literal, $gy:literal, $x:literal, $y:literal,

@@ -1,22 +1,70 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Native prerequisites are listed separately from the public selectors.
 [capabilities.md5]
-switches = ["TC_ENABLE_MD5"]
+includes = ["md5-oneshot", "md5-stream"]
+
+[capabilities.md5-oneshot]
+cargo = false
+switches = ["TC_ENABLE_MD5", "TC_MD5_PUBLIC_ONESHOT"]
+
+[capabilities.md5-stream]
+cargo = false
+switches = ["TC_ENABLE_MD5", "TC_MD5_PUBLIC_STREAM"]
 
 [capabilities.sha1]
-switches = ["TC_ENABLE_SHA1", "TC_SHA1_PUBLIC"]
+includes = ["sha1-oneshot", "sha1-stream"]
+
+[capabilities.sha1-oneshot]
+cargo = false
+switches = ["TC_ENABLE_SHA1", "TC_SHA1_PUBLIC", "TC_SHA1_PUBLIC_ONESHOT"]
+
+[capabilities.sha1-stream]
+cargo = false
+switches = ["TC_ENABLE_SHA1", "TC_SHA1_PUBLIC", "TC_SHA1_PUBLIC_STREAM"]
 
 [capabilities.sha224]
-switches = ["TC_ENABLE_SHA224", "TC_SHA224_PUBLIC"]
+includes = ["sha224-oneshot", "sha224-stream"]
+
+[capabilities.sha224-oneshot]
+cargo = false
+switches = ["TC_ENABLE_SHA224", "TC_SHA224_PUBLIC", "TC_SHA224_PUBLIC_ONESHOT"]
+
+[capabilities.sha224-stream]
+cargo = false
+switches = ["TC_ENABLE_SHA224", "TC_SHA224_PUBLIC", "TC_SHA224_PUBLIC_STREAM"]
 
 [capabilities.sha256]
-switches = ["TC_ENABLE_SHA256", "TC_SHA256_PUBLIC"]
+includes = ["sha256-oneshot", "sha256-stream"]
+
+[capabilities.sha256-oneshot]
+cargo = false
+switches = ["TC_ENABLE_SHA256", "TC_SHA256_PUBLIC", "TC_SHA256_PUBLIC_ONESHOT"]
+
+[capabilities.sha256-stream]
+cargo = false
+switches = ["TC_ENABLE_SHA256", "TC_SHA256_PUBLIC", "TC_SHA256_PUBLIC_STREAM"]
 
 [capabilities.sha384]
-switches = ["TC_ENABLE_SHA384", "TC_SHA384_PUBLIC"]
+includes = ["sha384-oneshot", "sha384-stream"]
+
+[capabilities.sha384-oneshot]
+cargo = false
+switches = ["TC_ENABLE_SHA384", "TC_SHA384_PUBLIC", "TC_SHA384_PUBLIC_ONESHOT"]
+
+[capabilities.sha384-stream]
+cargo = false
+switches = ["TC_ENABLE_SHA384", "TC_SHA384_PUBLIC", "TC_SHA384_PUBLIC_STREAM"]
 
 [capabilities.sha512]
-switches = ["TC_ENABLE_SHA512", "TC_SHA512_PUBLIC"]
+includes = ["sha512-oneshot", "sha512-stream"]
+
+[capabilities.sha512-oneshot]
+cargo = false
+switches = ["TC_ENABLE_SHA512", "TC_SHA512_PUBLIC", "TC_SHA512_PUBLIC_ONESHOT"]
+
+[capabilities.sha512-stream]
+cargo = false
+switches = ["TC_ENABLE_SHA512", "TC_SHA512_PUBLIC", "TC_SHA512_PUBLIC_STREAM"]
 
 [capabilities.aes128]
 includes = ["aes128-block-encrypt", "aes128-block-decrypt"]

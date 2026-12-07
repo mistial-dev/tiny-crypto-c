@@ -69,6 +69,52 @@ def assert_symbols(features, actual, expected):
         raise SystemExit(f"{features}: extra {actual - expected}, missing {expected - actual}")
 
 
+def check_digest_archives():
+    digests = ("md5", "sha1", "sha224", "sha256", "sha384", "sha512")
+    registry = Path(__file__).resolve().parents[2] / "bindings/rust/sys/capabilities.toml"
+    capabilities = tomllib.loads(registry.read_text())["capabilities"]
+    support = {"TC_ct_equal", "TC_secure_zero"}
+    suffixes = {
+        "oneshot": ("digest",),
+        "stream": ("init", "update", "final", "ctx_clear"),
+    }
+    for digest in digests:
+        assert set(capabilities[digest]["includes"]) == {f"{digest}-{mode}" for mode in suffixes}
+
+    with TemporaryDirectory(prefix="tc-digest-archive-") as directory:
+        profile = Path(directory) / "profile.toml"
+        modes = tuple(suffixes)
+        for offset in range(len(modes)):
+            operations = {
+                digest: modes[(index + offset) % len(modes)]
+                for index, digest in enumerate(digests)
+            }
+            selected = [f"{digest}-{mode}" for digest, mode in operations.items()]
+            profile.write_text(f"schema = 1\nselect = {json.dumps(selected)}\n")
+            symbols = tested_archive_symbols("", "known_answers", profile=profile)
+            expected = {
+                f"TC_{digest.upper()}_{name}"
+                for digest, mode in operations.items() for name in suffixes[mode]
+            }
+            assert_symbols(selected, public_symbols(symbols), expected | support)
+            subprocess.run(["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
+                           env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True)
+
+        selected = ["sha256-stream"]
+        profile.write_text(f"schema = 1\nselect = {json.dumps(selected)}\n")
+        symbols = archive_symbols("", profile)
+        assert "tc_hash_core_digest" not in symbols, selected
+        assert_symbols(selected, public_symbols(symbols),
+                       support | {f"TC_SHA256_{suffix}" for suffix in suffixes["stream"]})
+
+        profile.write_text('schema = 1\nallow = ["sha256-oneshot"]\n')
+        denied = subprocess.run(["cargo", "check", "--locked", "-p", "tiny-crypto-rust",
+                                 "--features", "sha256"],
+                                env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)},
+                                capture_output=True, text=True)
+        assert denied.returncode and 'outside manifest allowlist: ["sha256-stream"]' in denied.stderr
+
+
 def check_hmac_generation_archives():
     hashes = ("sha1", "sha224", "sha256", "sha384", "sha512")
     registry = Path(__file__).resolve().parents[2] / "bindings/rust/sys/capabilities.toml"
@@ -426,6 +472,7 @@ def main():
         )
         if extra := symbols & excluded:
             raise SystemExit(f"{features}: archive contains unselected HMAC operations {extra}")
+    check_digest_archives()
     check_hmac_generation_archives()
     iso9797_generate = {
         f"TC_DES_ISO9797_{suffix}"

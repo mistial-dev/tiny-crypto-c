@@ -137,6 +137,8 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(tc_has_status_result)");
     println!("cargo:rustc-check-cfg=cfg(tc_has_span)");
     for condition in [
+        "tc_hash",
+        "tc_hash_stream",
         "tc_has_execution",
         "tc_has_entropy",
         "tc_rsa_keygen",
@@ -163,6 +165,30 @@ fn main() {
         println!("cargo:rustc-check-cfg=cfg({condition})");
     }
     let selected = metadata("CAPABILITIES");
+
+    let digests = ["md5", "sha1", "sha224", "sha256", "sha384", "sha512"];
+    let mut hash = false;
+    let mut hash_stream = false;
+    for digest in digests {
+        let oneshot = selected
+            .split(',')
+            .any(|name| name.strip_suffix("-oneshot") == Some(digest));
+        let stream = selected
+            .split(',')
+            .any(|name| name.strip_suffix("-stream") == Some(digest));
+        hash |= oneshot || stream;
+        hash_stream |= stream;
+        // Existing examples and vectors that use both operations keep the combined cfg.
+        if oneshot && stream {
+            println!("cargo:rustc-cfg=tc_capability=\"{digest}\"");
+        }
+    }
+    if hash {
+        println!("cargo:rustc-cfg=tc_hash");
+    }
+    if hash_stream {
+        println!("cargo:rustc-cfg=tc_hash_stream");
+    }
     println!("cargo:rustc-check-cfg=cfg(tc_x509_certificate)");
     let capabilities = selected.split(',');
     let enabled = |name| capabilities.clone().any(|actual| actual == name);

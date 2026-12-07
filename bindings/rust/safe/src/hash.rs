@@ -1,20 +1,63 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! One-shot digests and incremental hashers.
+//!
+//! Choose a digest such as `sha256` to enable both operations. An application
+//! manifest can select `sha256-oneshot` or `sha256-stream` independently.
+
+#![cfg_attr(
+    all(tc_capability = "sha256-oneshot", not(tc_capability = "sha256-stream")),
+    doc = r#"
+A one-shot SHA-256 build provides `digest` without a streaming context.
+
+```compile_fail,E0599
+use tiny_crypto_rust::hash::Sha256;
+let _ = Sha256::new();
+```
+"#
+)]
+#![cfg_attr(
+    all(tc_capability = "sha256-stream", not(tc_capability = "sha256-oneshot")),
+    doc = r#"
+A streaming SHA-256 build provides `new`, `update`, and `finalize`.
+
+```
+use tiny_crypto_rust::hash::Sha256;
+# fn main() -> Result<(), tiny_crypto_rust::Error> {
+let mut hash = Sha256::new()?;
+hash.update(b"abc")?;
+assert_eq!(hash.finalize()?[..4], [0xba, 0x78, 0x16, 0xbf]);
+# Ok(())
+# }
+```
+
+```compile_fail,E0599
+use tiny_crypto_rust::hash::Sha256;
+let _ = Sha256::digest(b"abc");
+```
+"#
+)]
 
 use crate::{span, status, Error};
+#[cfg(tc_hash_stream)]
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
 macro_rules! hasher {
-    ($(#[$attribute:meta])* $feature:literal, $name:ident, $size:literal, $context:ident, $init:ident,
+    ($(#[$attribute:meta])* $oneshot:literal, $stream:literal, $name:ident, $size:literal, $context:ident, $init:ident,
      $update:ident, $final:ident, $digest:ident) => {
-        #[cfg(tc_capability = $feature)]
+        #[cfg(tc_capability = $stream)]
         $(#[$attribute])*
         /// Incremental digest state for the selected hash algorithm.
         /// Dropping the hasher clears its native context.
         pub struct $name(sys::$context);
 
-        #[cfg(tc_capability = $feature)]
+        #[cfg(all(tc_capability = $oneshot, not(tc_capability = $stream)))]
+        $(#[$attribute])*
+        pub struct $name {
+            _private: (),
+        }
+
+        #[cfg(tc_capability = $stream)]
         impl $name {
             /// Create a new hasher with an empty message.
             pub fn new() -> Result<Self, Error> {
@@ -42,7 +85,10 @@ macro_rules! hasher {
                 status(unsafe { sys::$final(&mut self.0, output.as_mut_ptr()) })?;
                 Ok(output)
             }
+        }
 
+        #[cfg(tc_capability = $oneshot)]
+        impl $name {
             /// Hash one complete message and return its digest.
             pub fn digest(input: &[u8]) -> Result<[u8; $size], Error> {
                 let mut output = [0; $size];
@@ -52,7 +98,7 @@ macro_rules! hasher {
             }
         }
 
-        #[cfg(tc_capability = $feature)]
+        #[cfg(tc_capability = $stream)]
         impl Drop for $name {
             fn drop(&mut self) {
                 // The hasher owns the writable native context.
@@ -70,7 +116,8 @@ macro_rules! hasher {
 hasher!(
     /// MD5 checksums for compatibility with existing formats.
     /// Use authenticated transport or an independent trust check for the input.
-    "md5",
+    "md5-oneshot",
+    "md5-stream",
     Md5,
     16,
     TC_MD5_ctx,
@@ -81,7 +128,8 @@ hasher!(
 );
 hasher!(
     /// SHA-1 digests for compatibility with existing formats and protocols.
-    "sha1",
+    "sha1-oneshot",
+    "sha1-stream",
     Sha1,
     20,
     TC_SHA1_ctx,
@@ -92,7 +140,8 @@ hasher!(
 );
 hasher!(
     /// SHA-224 digests.
-    "sha224",
+    "sha224-oneshot",
+    "sha224-stream",
     Sha224,
     28,
     TC_SHA224_ctx,
@@ -103,7 +152,8 @@ hasher!(
 );
 hasher!(
     /// SHA-256 digests.
-    "sha256",
+    "sha256-oneshot",
+    "sha256-stream",
     Sha256,
     32,
     TC_SHA256_ctx,
@@ -114,7 +164,8 @@ hasher!(
 );
 hasher!(
     /// SHA-384 digests.
-    "sha384",
+    "sha384-oneshot",
+    "sha384-stream",
     Sha384,
     48,
     TC_SHA384_ctx,
@@ -125,7 +176,8 @@ hasher!(
 );
 hasher!(
     /// SHA-512 digests.
-    "sha512",
+    "sha512-oneshot",
+    "sha512-stream",
     Sha512,
     64,
     TC_SHA512_ctx,

@@ -57,6 +57,9 @@ FOLLOWED_LABELS = {"TC_ENABLE_TRUST_ANCHOR_FORMAT": "format", "TC_ENABLE_EC": "E
                    "TC_ENABLE_KDF": "KBKDF", "TC_AES_ENABLE_CMAC": "AES-CMAC", "TC_DES_ENABLE_CMAC": "TDEA-CMAC",
                    "TC_DES_CMAC_KDF_PROVIDER": "TDEA-KBKDF",
                    **{f"TC_ENABLE_SHA{width}": f"SHA-{width}" for width in (1, 224, 256, 384, 512)},
+                   "TC_ENABLE_MD5": "MD5",
+                   **{f"TC_SHA{width}_PUBLIC": f"SHA-{width} public"
+                      for width in (1, 224, 256, 384, 512)},
                    **{f"TC_HMAC_SHA{width}_GENERATE": f"HMAC-SHA-{width} generation"
                       for width in (1, 224, 256, 384, 512)}}
 # Code blocks meet the library's own warning flags.

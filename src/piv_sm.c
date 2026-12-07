@@ -4,7 +4,7 @@
 #if TC_PIV_SM_CORE
 #include <tiny_crypto/hash.h>
 #include "sskdf_internal.h"
-#if !TC_SHA256_PUBLIC
+#if !TC_SHA256_PUBLIC_ONESHOT
 #include "hash_core_internal.h"
 static TC_status sm_sha256(TC_bytes input, uint8_t* digest)
 {
