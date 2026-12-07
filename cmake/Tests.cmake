@@ -154,6 +154,14 @@ if(TINY_CRYPTO_BUILD_TESTS)
         -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/removed-switches
         -DC_COMPILER=${CMAKE_C_COMPILER}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/reject_removed_switches.cmake)
+    if(CMAKE_NM AND CMAKE_CXX_COMPILER AND UNIX)
+      add_test(NAME test_cipher_directions
+        COMMAND ${CMAKE_COMMAND}
+          -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+          -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/cipher-directions
+          -DC_COMPILER=${CMAKE_C_COMPILER} -DCXX_COMPILER=${CMAKE_CXX_COMPILER} -DNM=${CMAKE_NM}
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/cipher_directions.cmake)
+    endif()
     add_test(NAME test_config_rules
       COMMAND ${CMAKE_COMMAND}
         -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}

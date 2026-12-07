@@ -92,6 +92,11 @@ object unkeyed. Later update and finish calls return `TC_ERROR` until the next s
 a message at construction, and `reset` discards a partial message. Compare a received tag with a
 `*_verify` wrapper or `tiny_crypto::ct_equal`, which run in constant time.
 
+The [cipher direction options](configuration.md#aes-and-destdea-cipher-directions) select
+which block and feedback methods are available. `DES::encrypt_cbc_inverse` and
+`DES::decrypt_cbc_inverse` swap the block primitive for protocols that require it.
+`AESDynamic::verify_cmac` checks a full 16-byte tag using the object's loaded key.
+
 ### Ownership of other classes
 
 - `DRBG` uninstantiates on destruction. `random_source()` returns a `TC_random_source` for the C

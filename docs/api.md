@@ -448,6 +448,11 @@ if (status != TC_OK)
   return status; /* packet holds no plaintext */
 ```
 
+`TC_AES_dynamic_CMAC_verify` checks a full 16-byte tag using an expanded `TC_AES_dynamic_key`.
+It leaves the key available for further calls. It returns `TC_OK` on a match, `TC_MISMATCH` for an
+incorrect tag and `TC_ERROR` for invalid arguments or a key width excluded from verification.
+See [cipher direction options](configuration.md#aes-and-destdea-cipher-directions).
+
 ## Chained CMAC
 
 `TC_AES_CMAC_set_iv` and `TC_DES_CMAC_set_iv` replace the all-zero initial chaining value of

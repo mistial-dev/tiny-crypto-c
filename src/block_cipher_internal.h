@@ -41,11 +41,12 @@ static inline int tc_block_mode_args(const void* ctx, size_t ctx_size, const voi
 /* Shared modes, built when an AES or DES mode that uses them is enabled. The
  * mode gates apply even when the family is disabled, because direct-source
  * builds compile every translation unit. */
-#define TC_BLOCK_CBC_ENGINE (TC_AES_ENABLE_CBC || TC_AES_DYNAMIC_CBC || TC_DES_ENABLE_CBC)
 #define TC_BLOCK_NEED_CBC_ENCRYPT                                                                  \
-  (TC_BLOCK_CBC_ENGINE || TC_AES_CBC_ENCRYPT_MASK || TC_DES_BINDING_CBC_ENCRYPT_MASK)
+  (TC_AES_ENABLE_CBC_ENCRYPT || TC_AES_DYNAMIC_CBC_ENCRYPT_MASK || TC_PIV_SM_CORE ||               \
+   TC_DES_PUBLIC_CBC_ENCRYPT || TC_AES_CBC_ENCRYPT_MASK || TC_DES_BINDING_CBC_ENCRYPT_MASK)
 #define TC_BLOCK_NEED_CBC_DECRYPT                                                                  \
-  (TC_BLOCK_CBC_ENGINE || TC_AES_CBC_DECRYPT_MASK || TC_DES_BINDING_CBC_DECRYPT_MASK)
+  (TC_AES_ENABLE_CBC_DECRYPT || TC_AES_DYNAMIC_CBC_DECRYPT_MASK || TC_PIV_SM_CORE ||               \
+   TC_DES_PUBLIC_CBC_DECRYPT || TC_AES_CBC_DECRYPT_MASK || TC_DES_BINDING_CBC_DECRYPT_MASK)
 #define TC_BLOCK_NEED_CTR                                                                          \
   (TC_AES_ENABLE_CTR || TC_DES_ENABLE_CTR || TC_AES_CTR_MASK || TC_DES_BINDING_MASK(CTR))
 #define TC_BLOCK_NEED_OFB                                                                          \

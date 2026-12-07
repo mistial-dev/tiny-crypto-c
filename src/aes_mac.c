@@ -45,7 +45,7 @@ TC_status tc_aes_mac_ctr_xor(const tc_aes_block_key* key, const uint8_t initial[
 #endif
 
 /* AES-CMAC (SP 800-38B) shared by public CMAC and SIV-S2V. */
-#if TC_AES_ENABLE_CMAC || TC_AES_ENABLE_SIV || TC_AES_DYNAMIC_CMAC
+#if TC_AES_ENABLE_CMAC || TC_AES_ENABLE_SIV || TC_AES_DYNAMIC_CMAC_PROVIDER
 TC_status tc_aes_cmac_generate_subkey(const uint8_t* round_key, uint8_t rounds,
                                       uint8_t k1[TC_AES_BLOCKLEN])
 {

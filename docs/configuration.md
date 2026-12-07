@@ -741,6 +741,48 @@ for micro and `wide` for desktop. `fast-table` uses key-dependent table lookups 
 to each GCM context. `TINY_CRYPTO_AES_TINY=ON`, the micro default, rejects `fast-table` at
 configuration time. `hardware` needs a platform GHASH hook, declared in `aes.h`.
 
+#### AES and DES/TDEA cipher directions
+
+For fixed AES and DES/TDEA, the `*_ENCRYPT` and `*_DECRYPT` switches select individual
+entry points in the C and C++ headers. `AUTO` follows the matching mode switch. DES-CBC also has
+`*_ENCRYPT_INVERSE` and `*_DECRYPT_INVERSE` switches for protocols that swap the block primitive.
+
+| Option                                       | Default   | micro     | mini      | desktop   | Purpose                 |
+| -------------------------------------------- | --------- | --------- | --------- | --------- | ----------------------- |
+| `TINY_CRYPTO_AES_ENABLE_CBC_ENCRYPT`         | AES-CBC   | AES-CBC   | AES-CBC   | AES-CBC   | AES-CBC encrypt         |
+| `TINY_CRYPTO_AES_ENABLE_CBC_DECRYPT`         | AES-CBC   | AES-CBC   | AES-CBC   | AES-CBC   | AES-CBC decrypt         |
+| `TINY_CRYPTO_AES_ENABLE_ECB_ENCRYPT`         | AES-ECB   | AES-ECB   | AES-ECB   | AES-ECB   | AES-ECB encrypt         |
+| `TINY_CRYPTO_AES_ENABLE_ECB_DECRYPT`         | AES-ECB   | AES-ECB   | AES-ECB   | AES-ECB   | AES-ECB decrypt         |
+| `TINY_CRYPTO_DES_ENABLE_ECB_ENCRYPT`         | DES-ECB   | DES-ECB   | DES-ECB   | DES-ECB   | DES-ECB encrypt         |
+| `TINY_CRYPTO_DES_ENABLE_ECB_DECRYPT`         | DES-ECB   | DES-ECB   | DES-ECB   | DES-ECB   | DES-ECB decrypt         |
+| `TINY_CRYPTO_DES_ENABLE_CBC_ENCRYPT`         | DES-CBC   | DES-CBC   | DES-CBC   | DES-CBC   | DES-CBC encrypt         |
+| `TINY_CRYPTO_DES_ENABLE_CBC_DECRYPT`         | DES-CBC   | DES-CBC   | DES-CBC   | DES-CBC   | DES-CBC decrypt         |
+| `TINY_CRYPTO_DES_ENABLE_CBC_ENCRYPT_INVERSE` | DES-CBC   | DES-CBC   | DES-CBC   | DES-CBC   | DES-CBC encrypt inverse |
+| `TINY_CRYPTO_DES_ENABLE_CBC_DECRYPT_INVERSE` | DES-CBC   | DES-CBC   | DES-CBC   | DES-CBC   | DES-CBC decrypt inverse |
+| `TINY_CRYPTO_DES_ENABLE_CFB1_ENCRYPT`        | DES-CFB1  | DES-CFB1  | DES-CFB1  | DES-CFB1  | DES-CFB1 encrypt        |
+| `TINY_CRYPTO_DES_ENABLE_CFB1_DECRYPT`        | DES-CFB1  | DES-CFB1  | DES-CFB1  | DES-CFB1  | DES-CFB1 decrypt        |
+| `TINY_CRYPTO_DES_ENABLE_CFB8_ENCRYPT`        | DES-CFB8  | DES-CFB8  | DES-CFB8  | DES-CFB8  | DES-CFB8 encrypt        |
+| `TINY_CRYPTO_DES_ENABLE_CFB8_DECRYPT`        | DES-CFB8  | DES-CFB8  | DES-CFB8  | DES-CFB8  | DES-CFB8 decrypt        |
+| `TINY_CRYPTO_DES_ENABLE_CFB64_ENCRYPT`       | DES-CFB64 | DES-CFB64 | DES-CFB64 | DES-CFB64 | DES-CFB64 encrypt       |
+| `TINY_CRYPTO_DES_ENABLE_CFB64_DECRYPT`       | DES-CFB64 | DES-CFB64 | DES-CFB64 | DES-CFB64 | DES-CFB64 decrypt       |
+
+For runtime-width AES, enable `TINY_CRYPTO_AES_ENABLE_DYNAMIC`, select the key schedule widths
+with `TINY_CRYPTO_AES_DYNAMIC_WIDTHS`, then select the subset each operation accepts. `none`
+removes its public entry points.
+`configured` uses the schedule widths and honors the legacy CBC and CMAC generation switches.
+`TINY_CRYPTO_AES_DYNAMIC_CMAC_VERIFY_WIDTHS` enables verification of full 16-byte tags with an
+expanded key. PIV secure messaging uses its own AES providers and can run with every dynamic AES
+public operation width set to `none`.
+
+| Option                                         | Values                                                                                    | Default      |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------ |
+| `TINY_CRYPTO_AES_DYNAMIC_BLOCK_ENCRYPT_WIDTHS` | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured` | `configured` |
+| `TINY_CRYPTO_AES_DYNAMIC_BLOCK_DECRYPT_WIDTHS` | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured` | `configured` |
+| `TINY_CRYPTO_AES_DYNAMIC_CBC_ENCRYPT_WIDTHS`   | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured` | `configured` |
+| `TINY_CRYPTO_AES_DYNAMIC_CBC_DECRYPT_WIDTHS`   | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured` | `configured` |
+| `TINY_CRYPTO_AES_DYNAMIC_CMAC_WIDTHS`          | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured` | `configured` |
+| `TINY_CRYPTO_AES_DYNAMIC_CMAC_VERIFY_WIDTHS`   | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured` | `none`       |
+
 ## Build and test options
 
 | Option                         | Default                              | Purpose                                      |

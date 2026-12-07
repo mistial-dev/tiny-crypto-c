@@ -145,15 +145,12 @@ TC_status tc_des_cfb1_apply(const tc_des_block_key* key, uint8_t* iv, uint8_t* b
       return TC_ERROR;                                                                             \
   } while (0)
 
-#if TC_DES_ENABLE_ECB || TC_DES_ENABLE_CBC || TC_DES_ENABLE_CTR || TC_DES_ENABLE_OFB ||            \
-    TC_DES_ENABLE_CFB1 || TC_DES_ENABLE_CFB8 || TC_DES_ENABLE_CFB64
 /* The context's schedule, borrowed for one call. */
 static tc_des_block_key tc_des_ctx_key(const struct TC_DES_ctx* ctx)
 {
   const tc_des_block_key key = {ctx->schedule, ctx->triple};
   return key;
 }
-#endif
 
 /*****************************************************************************/
 /* Public Functions: key setup                                               */
@@ -166,7 +163,7 @@ void TC_DES_ctx_clear(struct TC_DES_ctx* ctx)
   TC_secure_zero(ctx, sizeof(*ctx));
 }
 
-#if TC_DES_ENABLE_CBC || TC_DES_ENABLE_CTR || TC_DES_ENABLE_OFB
+#if TC_DES_PUBLIC_CBC || TC_DES_ENABLE_CTR || TC_DES_ENABLE_OFB
 /* A cipher failure part way through wipes buf and the chaining value in the
  * shared core, and clears the context here. */
 static TC_status tc_des_mode_result(struct TC_DES_ctx* ctx, TC_status status)
@@ -200,7 +197,7 @@ static void tc_des_ctx_start_message(struct TC_DES_ctx* ctx, const uint8_t iv[TC
 #if TC_DES_ENABLE_OFB
   ctx->ofb_pos = TC_DES_BLOCKLEN;
 #endif
-#if TC_DES_ENABLE_CFB64
+#if TC_DES_PUBLIC_CFB(64)
   ctx->cfb64_finished = 0;
 #endif
 }
@@ -240,7 +237,7 @@ TC_status TC_DES_set_iv(struct TC_DES_ctx* ctx, TC_bytes iv)
 /* Public Functions: modes                                                   */
 /*****************************************************************************/
 
-#if TC_DES_ENABLE_ECB
+#if TC_DES_ENABLE_ECB_ENCRYPT
 TC_status TC_DES_ECB_encrypt(const struct TC_DES_ctx* ctx, TC_buffer buf)
 {
   if (buf.capacity != TC_DES_BLOCKLEN)
@@ -249,7 +246,9 @@ TC_status TC_DES_ECB_encrypt(const struct TC_DES_ctx* ctx, TC_buffer buf)
   const tc_des_block_key key = tc_des_ctx_key(ctx);
   return tc_des_block_encrypt(&key, buf.data);
 }
+#endif
 
+#if TC_DES_ENABLE_ECB_DECRYPT
 TC_status TC_DES_ECB_decrypt(const struct TC_DES_ctx* ctx, TC_buffer buf)
 {
   if (buf.capacity != TC_DES_BLOCKLEN)
@@ -260,7 +259,7 @@ TC_status TC_DES_ECB_decrypt(const struct TC_DES_ctx* ctx, TC_buffer buf)
 }
 #endif
 
-#if TC_DES_ENABLE_CBC
+#if TC_DES_ENABLE_CBC_ENCRYPT
 TC_status TC_DES_CBC_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf)
 {
   DES_IV_MODE_REQUIRE_ARGS(ctx, buf.data, buf.capacity, TC_DES_BLOCKLEN);
@@ -268,7 +267,9 @@ TC_status TC_DES_CBC_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf)
   const tc_block_cipher cipher = tc_des_block_cipher(&key);
   return tc_des_mode_result(ctx, tc_block_cbc_encrypt(&cipher, ctx->iv, buf.data, buf.capacity));
 }
+#endif
 
+#if TC_DES_ENABLE_CBC_DECRYPT
 TC_status TC_DES_CBC_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf)
 {
   DES_IV_MODE_REQUIRE_ARGS(ctx, buf.data, buf.capacity, TC_DES_BLOCKLEN);
@@ -276,7 +277,9 @@ TC_status TC_DES_CBC_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf)
   const tc_block_cipher cipher = tc_des_block_cipher_inverse(&key);
   return tc_des_mode_result(ctx, tc_block_cbc_decrypt(&cipher, ctx->iv, buf.data, buf.capacity));
 }
+#endif
 
+#if TC_DES_ENABLE_CBC_ENCRYPT_INVERSE
 TC_status TC_DES_CBC_encrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf)
 {
   DES_IV_MODE_REQUIRE_ARGS(ctx, buf.data, buf.capacity, TC_DES_BLOCKLEN);
@@ -284,7 +287,9 @@ TC_status TC_DES_CBC_encrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf)
   const tc_block_cipher cipher = tc_des_block_cipher_swapped(&key);
   return tc_des_mode_result(ctx, tc_block_cbc_encrypt(&cipher, ctx->iv, buf.data, buf.capacity));
 }
+#endif
 
+#if TC_DES_ENABLE_CBC_DECRYPT_INVERSE
 TC_status TC_DES_CBC_decrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf)
 {
   DES_IV_MODE_REQUIRE_ARGS(ctx, buf.data, buf.capacity, TC_DES_BLOCKLEN);
@@ -307,14 +312,16 @@ TC_status TC_DES_CTR_crypt(struct TC_DES_ctx* ctx, TC_buffer buf)
 }
 #endif
 
-#if TC_DES_ENABLE_CFB64
+#if TC_DES_ENABLE_CFB64_ENCRYPT
 TC_status TC_DES_CFB64_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf)
 {
   DES_IV_MODE_REQUIRE_ARGS(ctx, buf.data, buf.capacity, 1);
   const tc_des_block_key key = tc_des_ctx_key(ctx);
   return tc_des_cfb64_apply(&key, ctx->iv, &ctx->cfb64_finished, buf.data, buf.capacity, 0);
 }
+#endif
 
+#if TC_DES_ENABLE_CFB64_DECRYPT
 TC_status TC_DES_CFB64_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf)
 {
   DES_IV_MODE_REQUIRE_ARGS(ctx, buf.data, buf.capacity, 1);
@@ -324,14 +331,16 @@ TC_status TC_DES_CFB64_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf)
 }
 #endif
 
-#if TC_DES_ENABLE_CFB8
+#if TC_DES_ENABLE_CFB8_ENCRYPT
 TC_status TC_DES_CFB8_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf)
 {
   DES_IV_MODE_REQUIRE_ARGS(ctx, buf.data, buf.capacity, 1);
   const tc_des_block_key key = tc_des_ctx_key(ctx);
   return tc_des_cfb8_apply(&key, ctx->iv, buf.data, buf.capacity, 0);
 }
+#endif
 
+#if TC_DES_ENABLE_CFB8_DECRYPT
 TC_status TC_DES_CFB8_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf)
 {
   DES_IV_MODE_REQUIRE_ARGS(ctx, buf.data, buf.capacity, 1);
@@ -340,7 +349,7 @@ TC_status TC_DES_CFB8_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf)
 }
 #endif
 
-#if TC_DES_ENABLE_CFB1
+#if TC_DES_ENABLE_CFB1_ENCRYPT
 TC_status TC_DES_CFB1_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf, size_t bit_length)
 {
   if (buf.capacity < tc_des_cfb1_bytes(bit_length))
@@ -349,7 +358,9 @@ TC_status TC_DES_CFB1_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf, size_t bit_
   const tc_des_block_key key = tc_des_ctx_key(ctx);
   return tc_des_cfb1_apply(&key, ctx->iv, buf.data, bit_length, 0);
 }
+#endif
 
+#if TC_DES_ENABLE_CFB1_DECRYPT
 TC_status TC_DES_CFB1_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf, size_t bit_length)
 {
   if (buf.capacity < tc_des_cfb1_bytes(bit_length))

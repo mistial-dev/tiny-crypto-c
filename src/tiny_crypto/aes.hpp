@@ -45,7 +45,7 @@ public:
     return init(bytes{key, N});
   }
 
-#if TC_AES_ENABLE_CBC || TC_AES_ENABLE_CTR || TC_AES_ENABLE_OFB
+#if TC_AES_PUBLIC_CBC || TC_AES_ENABLE_CTR || TC_AES_ENABLE_OFB
   /* Key the object and load the first IV of TC_AES_BLOCKLEN bytes. */
   TC_CPP_NODISCARD TC_status init(bytes key, bytes iv) noexcept
   {
@@ -78,28 +78,32 @@ public:
   }
 #endif
 
-#if TC_AES_ENABLE_ECB
+#if TC_AES_ENABLE_ECB_ENCRYPT
   TC_CPP_NODISCARD TC_status encrypt_ecb(uint8_t* block) const noexcept
   {
     return TC_AES_ECB_encrypt(&ctx_.key, TC_buffer{block, TC_AES_BLOCKLEN});
   }
+#endif
+#if TC_AES_ENABLE_ECB_DECRYPT
   TC_CPP_NODISCARD TC_status decrypt_ecb(uint8_t* block) const noexcept
   {
     return TC_AES_ECB_decrypt(&ctx_.key, TC_buffer{block, TC_AES_BLOCKLEN});
   }
 #endif
-#if TC_AES_ENABLE_CBC
+#if TC_AES_ENABLE_CBC_ENCRYPT
   TC_CPP_NODISCARD TC_status encrypt_cbc(buffer data) noexcept
   {
     return TC_AES_CBC_encrypt(&ctx_, data);
   }
-  TC_CPP_NODISCARD TC_status decrypt_cbc(buffer data) noexcept
-  {
-    return TC_AES_CBC_decrypt(&ctx_, data);
-  }
   template <size_t N> TC_CPP_NODISCARD TC_status encrypt_cbc(uint8_t (&data)[N]) noexcept
   {
     return encrypt_cbc(buffer{data, N});
+  }
+#endif
+#if TC_AES_ENABLE_CBC_DECRYPT
+  TC_CPP_NODISCARD TC_status decrypt_cbc(buffer data) noexcept
+  {
+    return TC_AES_CBC_decrypt(&ctx_, data);
   }
   template <size_t N> TC_CPP_NODISCARD TC_status decrypt_cbc(uint8_t (&data)[N]) noexcept
   {

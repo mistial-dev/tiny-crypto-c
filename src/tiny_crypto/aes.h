@@ -40,7 +40,7 @@ void TC_AES_GCM_hardware_multiply(uint8_t result[16], const uint8_t left[16],
 #endif
 
 /* Modes that keep an IV in TC_AES_ctx. */
-#define TC_AES_HAVE_IV (TC_AES_ENABLE_CBC || TC_AES_ENABLE_CTR || TC_AES_ENABLE_OFB)
+#define TC_AES_HAVE_IV (TC_AES_PUBLIC_CBC || TC_AES_ENABLE_CTR || TC_AES_ENABLE_OFB)
 
 #define TC_AES_BLOCKLEN 16 /* AES block length in bytes (128-bit block only). */
 
@@ -137,22 +137,26 @@ TC_status TC_AES_set_iv(struct TC_AES_ctx* ctx, TC_bytes iv);
  * const key schedule, so its failure wipes buf only.
  */
 
-#if TC_ENABLE_AES && TC_AES_ENABLE_ECB
 /* Encrypt or decrypt one TC_AES_BLOCKLEN-byte block in place (FIPS 197
  * sections 5.1 and 5.3, SP 800-38A section 6.1). ECB leaks equal blocks,
  * so use it only as a building block. */
+#if TC_ENABLE_AES && TC_AES_ENABLE_ECB_ENCRYPT
 TC_status TC_AES_ECB_encrypt(const struct TC_AES_key_ctx* ctx, TC_buffer buf);
+#endif
+#if TC_ENABLE_AES && TC_AES_ENABLE_ECB_DECRYPT
 TC_status TC_AES_ECB_decrypt(const struct TC_AES_key_ctx* ctx, TC_buffer buf);
 #endif
 
-#if TC_ENABLE_AES && TC_AES_ENABLE_CBC
 /*
  * CBC (SP 800-38A section 6.2). length must be a multiple of
  * TC_AES_BLOCKLEN, and an unaligned length is an argument error. The caller
  * applies padding. The IV in ctx advances to the last ciphertext block, so
  * the next call continues the message.
  */
+#if TC_ENABLE_AES && TC_AES_ENABLE_CBC_ENCRYPT
 TC_status TC_AES_CBC_encrypt(struct TC_AES_ctx* ctx, TC_buffer buf);
+#endif
+#if TC_ENABLE_AES && TC_AES_ENABLE_CBC_DECRYPT
 TC_status TC_AES_CBC_decrypt(struct TC_AES_ctx* ctx, TC_buffer buf);
 #endif
 

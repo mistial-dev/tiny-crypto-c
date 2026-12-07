@@ -2803,9 +2803,31 @@
 #ifndef TC_AES_ENABLE_CBC
 #define TC_AES_ENABLE_CBC TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_AES_ENABLE_CBC_ENCRYPT
+#define TC_AES_ENABLE_CBC_ENCRYPT TC_AES_ENABLE_CBC
+#endif
+#ifndef TC_AES_ENABLE_CBC_DECRYPT
+#define TC_AES_ENABLE_CBC_DECRYPT TC_AES_ENABLE_CBC
+#endif
+#if (TC_AES_ENABLE_CBC_ENCRYPT != 0 && TC_AES_ENABLE_CBC_ENCRYPT != 1) ||                          \
+    (TC_AES_ENABLE_CBC_DECRYPT != 0 && TC_AES_ENABLE_CBC_DECRYPT != 1)
+#error "AES-CBC direction selectors must be 0 or 1"
+#endif
+#define TC_AES_PUBLIC_CBC (TC_AES_ENABLE_CBC_ENCRYPT || TC_AES_ENABLE_CBC_DECRYPT)
 #ifndef TC_AES_ENABLE_ECB
 #define TC_AES_ENABLE_ECB TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_AES_ENABLE_ECB_ENCRYPT
+#define TC_AES_ENABLE_ECB_ENCRYPT TC_AES_ENABLE_ECB
+#endif
+#ifndef TC_AES_ENABLE_ECB_DECRYPT
+#define TC_AES_ENABLE_ECB_DECRYPT TC_AES_ENABLE_ECB
+#endif
+#if (TC_AES_ENABLE_ECB_ENCRYPT != 0 && TC_AES_ENABLE_ECB_ENCRYPT != 1) ||                          \
+    (TC_AES_ENABLE_ECB_DECRYPT != 0 && TC_AES_ENABLE_ECB_DECRYPT != 1)
+#error "AES-ECB direction selectors must be 0 or 1"
+#endif
+#define TC_AES_PUBLIC_ECB (TC_AES_ENABLE_ECB_ENCRYPT || TC_AES_ENABLE_ECB_DECRYPT)
 #ifndef TC_AES_ENABLE_CTR
 #define TC_AES_ENABLE_CTR TC_PROFILE_VALUE(1, 1, 1, 1)
 #endif
@@ -2829,6 +2851,89 @@
 #define TC_AES_WIDTH_ALLOWED(widths, length)                                                       \
   ((((widths) & 1) && (length) == 16) || (((widths) & 2) && (length) == 24) ||                     \
    (((widths) & 4) && (length) == 32))
+#ifndef TC_AES_DYNAMIC_BLOCK_ENCRYPT_WIDTHS
+#define TC_AES_DYNAMIC_BLOCK_ENCRYPT_WIDTHS 8
+#endif
+#if TC_AES_DYNAMIC_BLOCK_ENCRYPT_WIDTHS < 0 || TC_AES_DYNAMIC_BLOCK_ENCRYPT_WIDTHS > 8
+#error "TC_AES_DYNAMIC_BLOCK_ENCRYPT_WIDTHS must select AES operation widths"
+#endif
+#define TC_AES_DYNAMIC_BLOCK_ENCRYPT_MASK                                                          \
+  (TC_AES_ENABLE_DYNAMIC                                                                           \
+       ? TC_AES_SELECT_WIDTHS(TC_AES_DYNAMIC_BLOCK_ENCRYPT_WIDTHS, TC_AES_DYNAMIC_WIDTHS)          \
+       : 0)
+#if (TC_AES_DYNAMIC_BLOCK_ENCRYPT_MASK & ~TC_AES_DYNAMIC_WIDTHS) != 0
+#error "TC_AES_DYNAMIC_BLOCK_ENCRYPT_WIDTHS must be a subset of TC_AES_DYNAMIC_WIDTHS"
+#endif
+#ifndef TC_AES_DYNAMIC_BLOCK_DECRYPT_WIDTHS
+#define TC_AES_DYNAMIC_BLOCK_DECRYPT_WIDTHS 8
+#endif
+#if TC_AES_DYNAMIC_BLOCK_DECRYPT_WIDTHS < 0 || TC_AES_DYNAMIC_BLOCK_DECRYPT_WIDTHS > 8
+#error "TC_AES_DYNAMIC_BLOCK_DECRYPT_WIDTHS must select AES operation widths"
+#endif
+#define TC_AES_DYNAMIC_BLOCK_DECRYPT_MASK                                                          \
+  (TC_AES_ENABLE_DYNAMIC                                                                           \
+       ? TC_AES_SELECT_WIDTHS(TC_AES_DYNAMIC_BLOCK_DECRYPT_WIDTHS, TC_AES_DYNAMIC_WIDTHS)          \
+       : 0)
+#if (TC_AES_DYNAMIC_BLOCK_DECRYPT_MASK & ~TC_AES_DYNAMIC_WIDTHS) != 0
+#error "TC_AES_DYNAMIC_BLOCK_DECRYPT_WIDTHS must be a subset of TC_AES_DYNAMIC_WIDTHS"
+#endif
+#ifndef TC_AES_DYNAMIC_CBC_ENCRYPT_WIDTHS
+#define TC_AES_DYNAMIC_CBC_ENCRYPT_WIDTHS 8
+#endif
+#if TC_AES_DYNAMIC_CBC_ENCRYPT_WIDTHS < 0 || TC_AES_DYNAMIC_CBC_ENCRYPT_WIDTHS > 8
+#error "TC_AES_DYNAMIC_CBC_ENCRYPT_WIDTHS must select AES operation widths"
+#endif
+#define TC_AES_DYNAMIC_CBC_ENCRYPT_MASK                                                            \
+  (TC_AES_ENABLE_DYNAMIC ? TC_AES_SELECT_WIDTHS(TC_AES_DYNAMIC_CBC_ENCRYPT_WIDTHS,                 \
+                                                TC_AES_DYNAMIC_CBC ? TC_AES_DYNAMIC_WIDTHS : 0)    \
+                         : 0)
+#if (TC_AES_DYNAMIC_CBC_ENCRYPT_MASK & ~TC_AES_DYNAMIC_WIDTHS) != 0
+#error "TC_AES_DYNAMIC_CBC_ENCRYPT_WIDTHS must be a subset of TC_AES_DYNAMIC_WIDTHS"
+#endif
+#ifndef TC_AES_DYNAMIC_CBC_DECRYPT_WIDTHS
+#define TC_AES_DYNAMIC_CBC_DECRYPT_WIDTHS 8
+#endif
+#if TC_AES_DYNAMIC_CBC_DECRYPT_WIDTHS < 0 || TC_AES_DYNAMIC_CBC_DECRYPT_WIDTHS > 8
+#error "TC_AES_DYNAMIC_CBC_DECRYPT_WIDTHS must select AES operation widths"
+#endif
+#define TC_AES_DYNAMIC_CBC_DECRYPT_MASK                                                            \
+  (TC_AES_ENABLE_DYNAMIC ? TC_AES_SELECT_WIDTHS(TC_AES_DYNAMIC_CBC_DECRYPT_WIDTHS,                 \
+                                                TC_AES_DYNAMIC_CBC ? TC_AES_DYNAMIC_WIDTHS : 0)    \
+                         : 0)
+#if (TC_AES_DYNAMIC_CBC_DECRYPT_MASK & ~TC_AES_DYNAMIC_WIDTHS) != 0
+#error "TC_AES_DYNAMIC_CBC_DECRYPT_WIDTHS must be a subset of TC_AES_DYNAMIC_WIDTHS"
+#endif
+#ifndef TC_AES_DYNAMIC_CMAC_WIDTHS
+#define TC_AES_DYNAMIC_CMAC_WIDTHS 8
+#endif
+#if TC_AES_DYNAMIC_CMAC_WIDTHS < 0 || TC_AES_DYNAMIC_CMAC_WIDTHS > 8
+#error "TC_AES_DYNAMIC_CMAC_WIDTHS must select AES operation widths"
+#endif
+#define TC_AES_DYNAMIC_CMAC_MASK                                                                   \
+  (TC_AES_ENABLE_DYNAMIC ? TC_AES_SELECT_WIDTHS(TC_AES_DYNAMIC_CMAC_WIDTHS,                        \
+                                                TC_AES_DYNAMIC_CMAC ? TC_AES_DYNAMIC_WIDTHS : 0)   \
+                         : 0)
+#if (TC_AES_DYNAMIC_CMAC_MASK & ~TC_AES_DYNAMIC_WIDTHS) != 0
+#error "TC_AES_DYNAMIC_CMAC_WIDTHS must be a subset of TC_AES_DYNAMIC_WIDTHS"
+#endif
+#ifndef TC_AES_DYNAMIC_CMAC_VERIFY_WIDTHS
+#define TC_AES_DYNAMIC_CMAC_VERIFY_WIDTHS 0
+#endif
+#if TC_AES_DYNAMIC_CMAC_VERIFY_WIDTHS < 0 || TC_AES_DYNAMIC_CMAC_VERIFY_WIDTHS > 8
+#error "TC_AES_DYNAMIC_CMAC_VERIFY_WIDTHS must select AES operation widths"
+#endif
+#define TC_AES_DYNAMIC_CMAC_VERIFY_MASK                                                            \
+  (TC_AES_ENABLE_DYNAMIC                                                                           \
+       ? TC_AES_SELECT_WIDTHS(TC_AES_DYNAMIC_CMAC_VERIFY_WIDTHS, TC_AES_DYNAMIC_WIDTHS)            \
+       : 0)
+#if (TC_AES_DYNAMIC_CMAC_VERIFY_MASK & ~TC_AES_DYNAMIC_WIDTHS) != 0
+#error "TC_AES_DYNAMIC_CMAC_VERIFY_WIDTHS must be a subset of TC_AES_DYNAMIC_WIDTHS"
+#endif
+#define TC_AES_DYNAMIC_KEY_MASK                                                                    \
+  (TC_AES_DYNAMIC_BLOCK_ENCRYPT_MASK | TC_AES_DYNAMIC_BLOCK_DECRYPT_MASK |                         \
+   TC_AES_DYNAMIC_CBC_ENCRYPT_MASK | TC_AES_DYNAMIC_CBC_DECRYPT_MASK |                             \
+   TC_AES_DYNAMIC_CMAC_VERIFY_MASK)
+#define TC_AES_DYNAMIC_CMAC_PROVIDER (TC_AES_DYNAMIC_CMAC_MASK || TC_PIV_SM_CORE)
 #define TC_AES_MAX_SCHEDULE_BYTES(widths) (((widths) & 4) ? 240 : ((widths) & 2) ? 208 : 176)
 #ifndef TC_AES_BINDING_BLOCK
 #define TC_AES_BINDING_BLOCK TC_PROFILE_VALUE(0, 0, 0, 0)
@@ -3271,9 +3376,41 @@
 #ifndef TC_DES_ENABLE_ECB
 #define TC_DES_ENABLE_ECB TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_DES_ENABLE_ECB_ENCRYPT
+#define TC_DES_ENABLE_ECB_ENCRYPT TC_DES_ENABLE_ECB
+#endif
+#ifndef TC_DES_ENABLE_ECB_DECRYPT
+#define TC_DES_ENABLE_ECB_DECRYPT TC_DES_ENABLE_ECB
+#endif
+#if (TC_DES_ENABLE_ECB_ENCRYPT != 0 && TC_DES_ENABLE_ECB_ENCRYPT != 1) ||                          \
+    (TC_DES_ENABLE_ECB_DECRYPT != 0 && TC_DES_ENABLE_ECB_DECRYPT != 1)
+#error "DES-ECB direction selectors must be 0 or 1"
+#endif
+#define TC_DES_PUBLIC_ECB (TC_DES_ENABLE_ECB_ENCRYPT || TC_DES_ENABLE_ECB_DECRYPT)
 #ifndef TC_DES_ENABLE_CBC
 #define TC_DES_ENABLE_CBC TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_DES_ENABLE_CBC_ENCRYPT
+#define TC_DES_ENABLE_CBC_ENCRYPT TC_DES_ENABLE_CBC
+#endif
+#ifndef TC_DES_ENABLE_CBC_DECRYPT
+#define TC_DES_ENABLE_CBC_DECRYPT TC_DES_ENABLE_CBC
+#endif
+#ifndef TC_DES_ENABLE_CBC_ENCRYPT_INVERSE
+#define TC_DES_ENABLE_CBC_ENCRYPT_INVERSE TC_DES_ENABLE_CBC
+#endif
+#ifndef TC_DES_ENABLE_CBC_DECRYPT_INVERSE
+#define TC_DES_ENABLE_CBC_DECRYPT_INVERSE TC_DES_ENABLE_CBC
+#endif
+#if (TC_DES_ENABLE_CBC_ENCRYPT != 0 && TC_DES_ENABLE_CBC_ENCRYPT != 1) ||                          \
+    (TC_DES_ENABLE_CBC_DECRYPT != 0 && TC_DES_ENABLE_CBC_DECRYPT != 1) ||                          \
+    (TC_DES_ENABLE_CBC_ENCRYPT_INVERSE != 0 && TC_DES_ENABLE_CBC_ENCRYPT_INVERSE != 1) ||          \
+    (TC_DES_ENABLE_CBC_DECRYPT_INVERSE != 0 && TC_DES_ENABLE_CBC_DECRYPT_INVERSE != 1)
+#error "DES-CBC direction selectors must be 0 or 1"
+#endif
+#define TC_DES_PUBLIC_CBC                                                                          \
+  (TC_DES_ENABLE_CBC_ENCRYPT || TC_DES_ENABLE_CBC_DECRYPT || TC_DES_ENABLE_CBC_ENCRYPT_INVERSE ||  \
+   TC_DES_ENABLE_CBC_DECRYPT_INVERSE)
 #ifndef TC_DES_ENABLE_CTR
 #define TC_DES_ENABLE_CTR TC_PROFILE_VALUE(1, 1, 1, 1)
 #endif
@@ -3283,11 +3420,41 @@
 #ifndef TC_DES_ENABLE_CFB1
 #define TC_DES_ENABLE_CFB1 TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_DES_ENABLE_CFB1_ENCRYPT
+#define TC_DES_ENABLE_CFB1_ENCRYPT TC_DES_ENABLE_CFB1
+#endif
+#ifndef TC_DES_ENABLE_CFB1_DECRYPT
+#define TC_DES_ENABLE_CFB1_DECRYPT TC_DES_ENABLE_CFB1
+#endif
+#if (TC_DES_ENABLE_CFB1_ENCRYPT != 0 && TC_DES_ENABLE_CFB1_ENCRYPT != 1) ||                        \
+    (TC_DES_ENABLE_CFB1_DECRYPT != 0 && TC_DES_ENABLE_CFB1_DECRYPT != 1)
+#error "DES-CFB1 direction selectors must be 0 or 1"
+#endif
 #ifndef TC_DES_ENABLE_CFB8
 #define TC_DES_ENABLE_CFB8 TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+#ifndef TC_DES_ENABLE_CFB8_ENCRYPT
+#define TC_DES_ENABLE_CFB8_ENCRYPT TC_DES_ENABLE_CFB8
+#endif
+#ifndef TC_DES_ENABLE_CFB8_DECRYPT
+#define TC_DES_ENABLE_CFB8_DECRYPT TC_DES_ENABLE_CFB8
+#endif
+#if (TC_DES_ENABLE_CFB8_ENCRYPT != 0 && TC_DES_ENABLE_CFB8_ENCRYPT != 1) ||                        \
+    (TC_DES_ENABLE_CFB8_DECRYPT != 0 && TC_DES_ENABLE_CFB8_DECRYPT != 1)
+#error "DES-CFB8 direction selectors must be 0 or 1"
+#endif
 #ifndef TC_DES_ENABLE_CFB64
 #define TC_DES_ENABLE_CFB64 TC_PROFILE_VALUE(0, 0, 0, 1)
+#endif
+#ifndef TC_DES_ENABLE_CFB64_ENCRYPT
+#define TC_DES_ENABLE_CFB64_ENCRYPT TC_DES_ENABLE_CFB64
+#endif
+#ifndef TC_DES_ENABLE_CFB64_DECRYPT
+#define TC_DES_ENABLE_CFB64_DECRYPT TC_DES_ENABLE_CFB64
+#endif
+#if (TC_DES_ENABLE_CFB64_ENCRYPT != 0 && TC_DES_ENABLE_CFB64_ENCRYPT != 1) ||                      \
+    (TC_DES_ENABLE_CFB64_DECRYPT != 0 && TC_DES_ENABLE_CFB64_DECRYPT != 1)
+#error "DES-CFB64 direction selectors must be 0 or 1"
 #endif
 #ifndef TC_DES_ENABLE_TDES
 #define TC_DES_ENABLE_TDES TC_PROFILE_VALUE(1, 1, 1, 1)
@@ -3694,10 +3861,14 @@
    TC_DES_BINDING_CFB_MASK(8) | TC_DES_BINDING_CFB_MASK(64))
 #define TC_DES_BINDING_KEY_MASK                                                                    \
   (TC_DES_BINDING_BLOCK_MASK | TC_DES_BINDING_CBC_MASK | TC_DES_BINDING_STREAM_MASK)
+#define TC_DES_PUBLIC_CFB(bits)                                                                    \
+  (TC_DES_ENABLE_CFB##bits##_ENCRYPT || TC_DES_ENABLE_CFB##bits##_DECRYPT)
+#define TC_DES_PUBLIC_CBC_ENCRYPT (TC_DES_ENABLE_CBC_ENCRYPT || TC_DES_ENABLE_CBC_ENCRYPT_INVERSE)
+#define TC_DES_PUBLIC_CBC_DECRYPT (TC_DES_ENABLE_CBC_DECRYPT || TC_DES_ENABLE_CBC_DECRYPT_INVERSE)
 #define TC_DES_PUBLIC                                                                              \
   (TC_ENABLE_DES &&                                                                                \
-   (TC_DES_ENABLE_ECB || TC_DES_ENABLE_CBC || TC_DES_ENABLE_CTR || TC_DES_ENABLE_OFB ||            \
-    TC_DES_ENABLE_CFB1 || TC_DES_ENABLE_CFB8 || TC_DES_ENABLE_CFB64))
+   (TC_DES_PUBLIC_ECB || TC_DES_PUBLIC_CBC || TC_DES_ENABLE_CTR || TC_DES_ENABLE_OFB ||            \
+    TC_DES_PUBLIC_CFB(1) || TC_DES_PUBLIC_CFB(8) || TC_DES_PUBLIC_CFB(64)))
 #if TC_ENABLE_DES && !TC_DES_PUBLIC && !TC_AN10922_HAVE_TDEA && !TC_DES_CMAC_KDF &&                \
     !TC_DES_CMAC_GENERATE_MASK && !TC_DES_CMAC_VERIFY_MASK && !TC_DES_ISO9797_MASK &&              \
     !TC_DES_BINDING_KEY_MASK
@@ -3740,9 +3911,6 @@
 #define TC_PIV_SM_HAS_CS2 (TC_PIV_SM_ENABLE_RAW_CS2 || (TC_ENABLE_PIV_SM && TC_PIV_SM_ENABLE_CS2))
 #define TC_PIV_SM_HAS_CS7 (TC_PIV_SM_ENABLE_RAW_CS7 || (TC_ENABLE_PIV_SM && TC_PIV_SM_ENABLE_CS7))
 #if TC_PIV_SM_CORE
-#if !TC_AES_DYNAMIC_CBC || !TC_AES_DYNAMIC_CMAC
-#error "PIV SM requires dynamic AES CBC and CMAC"
-#endif
 #if !TC_ENABLE_AES || !TC_AES_ENABLE_DYNAMIC || !TC_ENABLE_SHA256 || !TC_ENABLE_SSKDF ||           \
     !TC_ENABLE_EC
 #error "PIV SM requires dynamic AES, SHA-256, single-step KDF, and EC"

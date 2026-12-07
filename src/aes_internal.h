@@ -9,13 +9,31 @@
 #include "block_cipher_internal.h"
 #include "internal.h"
 #if TC_AES_ENABLE_DYNAMIC
-static inline int tc_aes_dynamic_key_valid(const TC_AES_dynamic_key* ctx)
+static inline int tc_aes_dynamic_key_valid(const TC_AES_dynamic_key* ctx, unsigned widths)
 {
   return ctx && ctx->active == 1 &&
-         (((TC_AES_DYNAMIC_WIDTHS & 1) && ctx->rounds == 10) ||
-          ((TC_AES_DYNAMIC_WIDTHS & 2) && ctx->rounds == 12) ||
-          ((TC_AES_DYNAMIC_WIDTHS & 4) && ctx->rounds == 14));
+         (((widths & 1) && ctx->rounds == 10) || ((widths & 2) && ctx->rounds == 12) ||
+          ((widths & 4) && ctx->rounds == 14));
 }
+#if TC_PIV_SM_CORE
+#define TC_AES_DYNAMIC_INTERNAL
+#else
+#define TC_AES_DYNAMIC_INTERNAL static
+#endif
+void tc_aes_dynamic_key_clear(TC_AES_dynamic_key* ctx);
+TC_status tc_aes_dynamic_key_init(TC_AES_dynamic_key* ctx, TC_bytes key, unsigned widths);
+#if TC_PIV_SM_CORE
+TC_status tc_aes_dynamic_encrypt(const TC_AES_dynamic_key* ctx, TC_buffer block, unsigned widths);
+TC_status tc_aes_dynamic_decrypt(const TC_AES_dynamic_key* ctx, TC_buffer block, unsigned widths);
+TC_status tc_aes_dynamic_cbc_encrypt(const TC_AES_dynamic_key* ctx, TC_buffer iv, TC_buffer buffer,
+                                     unsigned widths);
+TC_status tc_aes_dynamic_cbc_decrypt(const TC_AES_dynamic_key* ctx, TC_buffer iv, TC_buffer buffer,
+                                     unsigned widths);
+TC_status tc_aes_dynamic_cmac_init(TC_AES_dynamic_CMAC* ctx, TC_bytes key, unsigned widths);
+TC_status tc_aes_dynamic_cmac_update(TC_AES_dynamic_CMAC* ctx, TC_bytes data, unsigned widths);
+TC_status tc_aes_dynamic_cmac_final(TC_AES_dynamic_CMAC* ctx, TC_buffer tag, unsigned widths);
+void tc_aes_dynamic_cmac_clear(TC_AES_dynamic_CMAC* ctx);
+#endif
 #endif
 
 #if TC_AES_CMAC_KDF
@@ -27,18 +45,21 @@ void tc_aes_cmac_stream_clear(struct TC_AES_CMAC_ctx* ctx);
 TC_status tc_aes_cmac_final_keep(struct TC_AES_CMAC_ctx* ctx, uint8_t* tag);
 #endif
 
-/* CBC, ECB, dynamic keys and the CAVP hooks need both directions.
- * Key wrap uses the cipher direction selected for each operation. */
+/* Compile each cipher direction if a selected operation or a private
+ * provider uses it. */
 #define TC_AES_NEED_FORWARD                                                                        \
-  (TC_AES_ENABLE_CBC || TC_AES_ENABLE_ECB || TC_AES_ENABLE_CTR || TC_AES_ENABLE_OFB ||             \
-   TC_AES_ENABLE_GCM || TC_AES_ENABLE_CCM || TC_AES_ENABLE_EAX || TC_AES_ENABLE_EAX_PRIME ||       \
-   TC_AES_ENABLE_SIV || TC_AES_ENABLE_CMAC || TC_AES_KW_WRAP_MASK || TC_AES_KWP_WRAP_MASK ||       \
-   TC_AES_CAVP || TC_AES_ENABLE_DYNAMIC || TC_AES_CBC_ENCRYPT_MASK || TC_AES_CTR_MASK ||           \
+  (TC_AES_ENABLE_CBC_ENCRYPT || TC_AES_ENABLE_ECB_ENCRYPT || TC_AES_ENABLE_CTR ||                  \
+   TC_AES_ENABLE_OFB || TC_AES_ENABLE_GCM || TC_AES_ENABLE_CCM || TC_AES_ENABLE_EAX ||             \
+   TC_AES_ENABLE_EAX_PRIME || TC_AES_ENABLE_SIV || TC_AES_ENABLE_CMAC || TC_AES_KW_WRAP_MASK ||    \
+   TC_AES_KWP_WRAP_MASK || TC_AES_CAVP || TC_PIV_SM_CORE || TC_AES_DYNAMIC_BLOCK_ENCRYPT_MASK ||   \
+   TC_AES_DYNAMIC_CBC_ENCRYPT_MASK || TC_AES_DYNAMIC_CMAC_MASK ||                                  \
+   TC_AES_DYNAMIC_CMAC_VERIFY_MASK || TC_AES_CBC_ENCRYPT_MASK || TC_AES_CTR_MASK ||                \
    TC_AES_OFB_MASK || TC_AES_BLOCK_ENCRYPT_MASK || TC_AN10922_HAVE_AES || TC_DRBG_HAVE_CTR ||      \
    TC_TWIC_OBJECT_ENCRYPT)
 #define TC_AES_NEED_INVERSE                                                                        \
-  (TC_AES_ENABLE_CBC || TC_AES_ENABLE_ECB || TC_AES_KW_UNWRAP_MASK || TC_AES_KWP_UNWRAP_MASK ||    \
-   TC_AES_CAVP || TC_AES_ENABLE_DYNAMIC || TC_AES_CBC_DECRYPT_MASK || TC_AES_BLOCK_DECRYPT_MASK || \
+  (TC_AES_ENABLE_CBC_DECRYPT || TC_AES_ENABLE_ECB_DECRYPT || TC_AES_KW_UNWRAP_MASK ||              \
+   TC_AES_KWP_UNWRAP_MASK || TC_AES_CAVP || TC_PIV_SM_CORE || TC_AES_DYNAMIC_BLOCK_DECRYPT_MASK || \
+   TC_AES_DYNAMIC_CBC_DECRYPT_MASK || TC_AES_CBC_DECRYPT_MASK || TC_AES_BLOCK_DECRYPT_MASK ||      \
    TC_TWIC_OBJECT_DECRYPT)
 /* AEAD modes that check one-shot input and output buffers. */
 #define TC_AES_NEED_AEAD_BUFFERS                                                                   \
@@ -58,8 +79,7 @@ TC_status tc_aes_cipher_rounds(state_t* state, const uint8_t* round_key, uint8_t
 /* Expand a key whose length and storage the mode has already checked. */
 TC_status tc_aes_expand_variable(uint8_t* schedule, TC_bytes key);
 #endif
-/* Inverse cipher rounds, built when CBC, ECB, KW, CAVP or dynamic keys are
- * enabled. */
+/* Inverse cipher rounds for the enabled decryption and unwrap operations. */
 TC_status tc_aes_inverse_rounds(state_t* state, const uint8_t* round_key, uint8_t rounds);
 #define TC_AES_FIXED_ROUNDS (TC_AES_KEY_BITS / 32 + 6)
 

@@ -6,7 +6,7 @@
 #include "aes_mac_core_internal.h"
 #include <string.h>
 
-#if TC_AES_CMAC_STREAM_MASK || TC_AES_DYNAMIC_CMAC
+#if TC_AES_CMAC_STREAM_MASK || TC_AES_DYNAMIC_CMAC_PROVIDER
 static TC_status tc_aes_cmac_update(const uint8_t* key, uint8_t rounds, uint8_t mac[16],
                                     uint8_t buffer[16], uint8_t* used, const uint8_t* data,
                                     size_t length)
@@ -26,51 +26,91 @@ static TC_status tc_aes_cmac_final(const uint8_t* key, uint8_t rounds, uint8_t m
 }
 #endif
 
-#if TC_AES_DYNAMIC_CMAC
-TC_status TC_AES_dynamic_CMAC_init(TC_AES_dynamic_CMAC* ctx, TC_bytes key)
+#if TC_AES_DYNAMIC_CMAC_PROVIDER
+TC_AES_DYNAMIC_INTERNAL void tc_aes_dynamic_cmac_clear(TC_AES_dynamic_CMAC* ctx)
+{
+  if (ctx)
+    TC_secure_zero(ctx, sizeof *ctx);
+}
+
+TC_AES_DYNAMIC_INTERNAL TC_status tc_aes_dynamic_cmac_init(TC_AES_dynamic_CMAC* ctx, TC_bytes key,
+                                                           unsigned widths)
 {
   if (!ctx || tc_internal_init_input_inside(ctx, sizeof *ctx, key.data, key.length))
     return TC_ERROR;
-  TC_AES_dynamic_CMAC_clear(ctx);
-  if (TC_AES_dynamic_key_init(&ctx->key, key) != TC_OK)
+  tc_aes_dynamic_cmac_clear(ctx);
+  if (tc_aes_dynamic_key_init(&ctx->key, key, widths) != TC_OK)
     return TC_ERROR;
   if (tc_aes_cmac_generate_subkey(ctx->key.round_key, ctx->key.rounds, ctx->k1) != TC_OK) {
-    TC_AES_dynamic_CMAC_clear(ctx);
+    tc_aes_dynamic_cmac_clear(ctx);
     return TC_ERROR;
   }
   return TC_OK;
 }
 
-TC_status TC_AES_dynamic_CMAC_update(TC_AES_dynamic_CMAC* ctx, TC_bytes data)
+TC_AES_DYNAMIC_INTERNAL TC_status tc_aes_dynamic_cmac_update(TC_AES_dynamic_CMAC* ctx,
+                                                             TC_bytes data, unsigned widths)
 {
   if (!tc_block_mode_args(ctx, sizeof *ctx, data.data, data.length, 1) ||
-      !tc_aes_dynamic_key_valid(&ctx->key) || ctx->used > TC_AES_BLOCKLEN)
+      !tc_aes_dynamic_key_valid(&ctx->key, widths) || ctx->used > TC_AES_BLOCKLEN)
     return TC_ERROR;
   if (tc_aes_cmac_update(ctx->key.round_key, ctx->key.rounds, ctx->mac, ctx->buffer, &ctx->used,
                          data.data, data.length) != TC_OK) {
-    TC_AES_dynamic_CMAC_clear(ctx);
+    tc_aes_dynamic_cmac_clear(ctx);
     return TC_ERROR;
   }
   return TC_OK;
 }
 
-TC_status TC_AES_dynamic_CMAC_final(TC_AES_dynamic_CMAC* ctx, TC_buffer tag)
+TC_AES_DYNAMIC_INTERNAL TC_status tc_aes_dynamic_cmac_final(TC_AES_dynamic_CMAC* ctx, TC_buffer tag,
+                                                            unsigned widths)
 {
   TC_status status;
   if (tag.capacity < TC_AES_BLOCKLEN ||
       !tc_block_mode_args(ctx, sizeof *ctx, tag.data, TC_AES_BLOCKLEN, 1) ||
-      !tc_aes_dynamic_key_valid(&ctx->key) || ctx->used > TC_AES_BLOCKLEN)
+      !tc_aes_dynamic_key_valid(&ctx->key, widths) || ctx->used > TC_AES_BLOCKLEN)
     return TC_ERROR;
   status = tc_aes_cmac_final(ctx->key.round_key, ctx->key.rounds, ctx->mac, ctx->buffer, ctx->used,
                              ctx->k1, tag.data);
-  TC_AES_dynamic_CMAC_clear(ctx);
+  tc_aes_dynamic_cmac_clear(ctx);
   return status;
+}
+
+#endif
+
+#if TC_AES_DYNAMIC_CMAC_MASK
+TC_status TC_AES_dynamic_CMAC_init(TC_AES_dynamic_CMAC* ctx, TC_bytes key)
+{
+  return tc_aes_dynamic_cmac_init(ctx, key, TC_AES_DYNAMIC_CMAC_MASK);
+}
+
+TC_status TC_AES_dynamic_CMAC_update(TC_AES_dynamic_CMAC* ctx, TC_bytes data)
+{
+  return tc_aes_dynamic_cmac_update(ctx, data, TC_AES_DYNAMIC_CMAC_MASK);
+}
+
+TC_status TC_AES_dynamic_CMAC_final(TC_AES_dynamic_CMAC* ctx, TC_buffer tag)
+{
+  return tc_aes_dynamic_cmac_final(ctx, tag, TC_AES_DYNAMIC_CMAC_MASK);
 }
 
 void TC_AES_dynamic_CMAC_clear(TC_AES_dynamic_CMAC* ctx)
 {
-  if (ctx)
-    TC_secure_zero(ctx, sizeof *ctx);
+  tc_aes_dynamic_cmac_clear(ctx);
+}
+#endif
+
+#if TC_AES_DYNAMIC_CMAC_VERIFY_MASK
+TC_status TC_AES_dynamic_CMAC_verify(const TC_AES_dynamic_key* ctx, TC_bytes message, TC_bytes tag)
+{
+  if (tag.length != TC_AES_BLOCKLEN ||
+      !tc_block_mode_args(ctx, sizeof *ctx, message.data, message.length, 1) ||
+      !tc_block_mode_args(ctx, sizeof *ctx, tag.data, tag.length, 1) ||
+      !tc_aes_dynamic_key_valid(ctx, TC_AES_DYNAMIC_CMAC_VERIFY_MASK))
+    return TC_ERROR;
+  const tc_aes_block_key key = {ctx->round_key, ctx->rounds};
+  const tc_block_cipher cipher = tc_aes_block_cipher(&key);
+  return tc_mac_cmac_verify(&cipher, 0x87, message, tag, 0);
 }
 #endif
 

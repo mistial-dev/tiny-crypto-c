@@ -72,32 +72,56 @@ public:
     return set_iv(bytes{iv, TC_DES_BLOCKLEN});
   }
 #endif
-#if TC_DES_ENABLE_ECB
+#if TC_DES_ENABLE_ECB_ENCRYPT
   TC_CPP_NODISCARD TC_status encrypt_ecb(uint8_t* block) const noexcept
   {
     return TC_DES_ECB_encrypt(&ctx_, TC_buffer{block, TC_DES_BLOCKLEN});
   }
+#endif
+#if TC_DES_ENABLE_ECB_DECRYPT
   TC_CPP_NODISCARD TC_status decrypt_ecb(uint8_t* block) const noexcept
   {
     return TC_DES_ECB_decrypt(&ctx_, TC_buffer{block, TC_DES_BLOCKLEN});
   }
 #endif
-#if TC_DES_ENABLE_CBC
+#if TC_DES_ENABLE_CBC_ENCRYPT
   TC_CPP_NODISCARD TC_status encrypt_cbc(buffer data) noexcept
   {
     return TC_DES_CBC_encrypt(&ctx_, data);
-  }
-  TC_CPP_NODISCARD TC_status decrypt_cbc(buffer data) noexcept
-  {
-    return TC_DES_CBC_decrypt(&ctx_, data);
   }
   template <size_t N> TC_CPP_NODISCARD TC_status encrypt_cbc(uint8_t (&data)[N]) noexcept
   {
     return encrypt_cbc(buffer{data, N});
   }
+#endif
+#if TC_DES_ENABLE_CBC_DECRYPT
+  TC_CPP_NODISCARD TC_status decrypt_cbc(buffer data) noexcept
+  {
+    return TC_DES_CBC_decrypt(&ctx_, data);
+  }
   template <size_t N> TC_CPP_NODISCARD TC_status decrypt_cbc(uint8_t (&data)[N]) noexcept
   {
     return decrypt_cbc(buffer{data, N});
+  }
+#endif
+#if TC_DES_ENABLE_CBC_ENCRYPT_INVERSE
+  TC_CPP_NODISCARD TC_status encrypt_cbc_inverse(buffer data) noexcept
+  {
+    return TC_DES_CBC_encrypt_inverse(&ctx_, data);
+  }
+  template <size_t N> TC_CPP_NODISCARD TC_status encrypt_cbc_inverse(uint8_t (&data)[N]) noexcept
+  {
+    return encrypt_cbc_inverse(buffer{data, N});
+  }
+#endif
+#if TC_DES_ENABLE_CBC_DECRYPT_INVERSE
+  TC_CPP_NODISCARD TC_status decrypt_cbc_inverse(buffer data) noexcept
+  {
+    return TC_DES_CBC_decrypt_inverse(&ctx_, data);
+  }
+  template <size_t N> TC_CPP_NODISCARD TC_status decrypt_cbc_inverse(uint8_t (&data)[N]) noexcept
+  {
+    return decrypt_cbc_inverse(buffer{data, N});
   }
 #endif
 #if TC_DES_ENABLE_CTR
@@ -110,56 +134,62 @@ public:
     return xcrypt_ctr(buffer{data, N});
   }
 #endif
-#if TC_DES_ENABLE_CFB64
   /* A call whose length is not a multiple of 8 ends the message. See des.h. */
+#if TC_DES_ENABLE_CFB64_ENCRYPT
   TC_CPP_NODISCARD TC_status encrypt_cfb64(buffer data) noexcept
   {
     return TC_DES_CFB64_encrypt(&ctx_, data);
   }
-  TC_CPP_NODISCARD TC_status decrypt_cfb64(buffer data) noexcept
-  {
-    return TC_DES_CFB64_decrypt(&ctx_, data);
-  }
   template <size_t N> TC_CPP_NODISCARD TC_status encrypt_cfb64(uint8_t (&data)[N]) noexcept
   {
     return encrypt_cfb64(buffer{data, N});
+  }
+#endif
+#if TC_DES_ENABLE_CFB64_DECRYPT
+  TC_CPP_NODISCARD TC_status decrypt_cfb64(buffer data) noexcept
+  {
+    return TC_DES_CFB64_decrypt(&ctx_, data);
   }
   template <size_t N> TC_CPP_NODISCARD TC_status decrypt_cfb64(uint8_t (&data)[N]) noexcept
   {
     return decrypt_cfb64(buffer{data, N});
   }
 #endif
-#if TC_DES_ENABLE_CFB8
+#if TC_DES_ENABLE_CFB8_ENCRYPT
   TC_CPP_NODISCARD TC_status encrypt_cfb8(buffer data) noexcept
   {
     return TC_DES_CFB8_encrypt(&ctx_, data);
   }
-  TC_CPP_NODISCARD TC_status decrypt_cfb8(buffer data) noexcept
-  {
-    return TC_DES_CFB8_decrypt(&ctx_, data);
-  }
   template <size_t N> TC_CPP_NODISCARD TC_status encrypt_cfb8(uint8_t (&data)[N]) noexcept
   {
     return encrypt_cfb8(buffer{data, N});
+  }
+#endif
+#if TC_DES_ENABLE_CFB8_DECRYPT
+  TC_CPP_NODISCARD TC_status decrypt_cfb8(buffer data) noexcept
+  {
+    return TC_DES_CFB8_decrypt(&ctx_, data);
   }
   template <size_t N> TC_CPP_NODISCARD TC_status decrypt_cfb8(uint8_t (&data)[N]) noexcept
   {
     return decrypt_cfb8(buffer{data, N});
   }
 #endif
-#if TC_DES_ENABLE_CFB1
+#if TC_DES_ENABLE_CFB1_ENCRYPT
   TC_CPP_NODISCARD TC_status encrypt_cfb1(buffer data, size_t bits) noexcept
   {
     return cfb1_fits(data.capacity, bits) ? TC_DES_CFB1_encrypt(&ctx_, data, bits) : TC_ERROR;
-  }
-  TC_CPP_NODISCARD TC_status decrypt_cfb1(buffer data, size_t bits) noexcept
-  {
-    return cfb1_fits(data.capacity, bits) ? TC_DES_CFB1_decrypt(&ctx_, data, bits) : TC_ERROR;
   }
   template <size_t N>
   TC_CPP_NODISCARD TC_status encrypt_cfb1(uint8_t (&data)[N], size_t bits) noexcept
   {
     return encrypt_cfb1(buffer{data, N}, bits);
+  }
+#endif
+#if TC_DES_ENABLE_CFB1_DECRYPT
+  TC_CPP_NODISCARD TC_status decrypt_cfb1(buffer data, size_t bits) noexcept
+  {
+    return cfb1_fits(data.capacity, bits) ? TC_DES_CFB1_decrypt(&ctx_, data, bits) : TC_ERROR;
   }
   template <size_t N>
   TC_CPP_NODISCARD TC_status decrypt_cfb1(uint8_t (&data)[N], size_t bits) noexcept
@@ -187,7 +217,7 @@ public:
   }
 
 private:
-#if TC_DES_ENABLE_CFB1
+#if TC_DES_PUBLIC_CFB(1)
   /* bits must fit in data_len bytes. */
   static bool cfb1_fits(size_t data_len, size_t bits) noexcept
   {

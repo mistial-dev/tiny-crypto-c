@@ -32,8 +32,8 @@
  */
 
 /* Modes that keep chaining state in ctx->iv */
-#if (TC_DES_ENABLE_CBC == 1) || (TC_DES_ENABLE_CTR == 1) || (TC_DES_ENABLE_CFB1 == 1) ||           \
-    (TC_DES_ENABLE_CFB8 == 1) || (TC_DES_ENABLE_CFB64 == 1) || (TC_DES_ENABLE_OFB == 1)
+#if TC_DES_PUBLIC_CBC || TC_DES_ENABLE_CTR || TC_DES_PUBLIC_CFB(1) || TC_DES_PUBLIC_CFB(8) ||      \
+    TC_DES_PUBLIC_CFB(64) || TC_DES_ENABLE_OFB
 #define TC_DES_NEEDS_IV 1
 #else
 #define TC_DES_NEEDS_IV 0
@@ -90,7 +90,7 @@ struct TC_DES_ctx {
 #if TC_DES_ENABLE_OFB
   uint8_t ofb_pos;
 #endif
-#if TC_DES_ENABLE_CFB64
+#if TC_DES_PUBLIC_CFB(64)
   uint8_t cfb64_finished; /* A short segment ended the message. Set a new IV. */
 #endif
 };
@@ -164,7 +164,7 @@ TC_status TC_DES_init(struct TC_DES_ctx* ctx, TC_bytes key);
 TC_status TC_DES_set_iv(struct TC_DES_ctx* ctx, TC_bytes iv);
 #endif
 
-#if TC_ENABLE_DES && TC_DES_ENABLE_ECB
+#if TC_ENABLE_DES && TC_DES_ENABLE_ECB_ENCRYPT
 /**
  * @brief Encrypt one 8-byte block in ECB mode (SP 800-38A section 6.1).
  * ECB leaks equal blocks, so use it only as a building block.
@@ -173,7 +173,8 @@ TC_status TC_DES_set_iv(struct TC_DES_ctx* ctx, TC_bytes iv);
  * @return TC_OK, or TC_ERROR for an argument error.
  */
 TC_status TC_DES_ECB_encrypt(const struct TC_DES_ctx* ctx, TC_buffer buf);
-
+#endif
+#if TC_ENABLE_DES && TC_DES_ENABLE_ECB_DECRYPT
 /**
  * @brief Decrypt one 8-byte block in ECB mode.
  * @param ctx Initialized context.
@@ -183,7 +184,7 @@ TC_status TC_DES_ECB_encrypt(const struct TC_DES_ctx* ctx, TC_buffer buf);
 TC_status TC_DES_ECB_decrypt(const struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
 
-#if TC_ENABLE_DES && TC_DES_ENABLE_CBC
+#if TC_ENABLE_DES && TC_DES_ENABLE_CBC_ENCRYPT
 /**
  * @brief Encrypt a buffer in CBC mode (SP 800-38A section 6.2). The IV
  * carries the chaining value and advances to the last ciphertext block.
@@ -194,7 +195,8 @@ TC_status TC_DES_ECB_decrypt(const struct TC_DES_ctx* ctx, TC_buffer buf);
  *         block-aligned (context and buffer unchanged).
  */
 TC_status TC_DES_CBC_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
-
+#endif
+#if TC_ENABLE_DES && TC_DES_ENABLE_CBC_DECRYPT
 /**
  * @brief Decrypt a buffer in CBC mode (SP 800-38A section 6.2). The IV
  * carries the chaining value and advances to the last ciphertext block.
@@ -205,7 +207,8 @@ TC_status TC_DES_CBC_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  *         block-aligned (context and buffer unchanged).
  */
 TC_status TC_DES_CBC_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
-
+#endif
+#if TC_ENABLE_DES && TC_DES_ENABLE_CBC_ENCRYPT_INVERSE
 /**
  * @brief CBC with the block primitive swapped: C_i = D_K(P_i XOR C_{i-1}).
  * Some card protocols send data under the inverse cipher. The IV, chaining,
@@ -216,7 +219,8 @@ TC_status TC_DES_CBC_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  *         block-aligned (context and buffer unchanged).
  */
 TC_status TC_DES_CBC_encrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf);
-
+#endif
+#if TC_ENABLE_DES && TC_DES_ENABLE_CBC_DECRYPT_INVERSE
 /**
  * @brief Inverse of TC_DES_CBC_encrypt_inverse: P_i = E_K(C_i) XOR C_{i-1}.
  * The IV, chaining, length and failure contract match TC_DES_CBC_decrypt.
@@ -243,7 +247,6 @@ TC_status TC_DES_CBC_decrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf);
 TC_status TC_DES_CTR_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
 
-#if TC_DES_ENABLE_CFB64
 /*
  * CFB64 (NIST SP 800-38A section 6.3, s = 64) processes whole 8-byte
  * segments, as section 5.2 requires. As an extension, a call may end with one
@@ -253,7 +256,7 @@ TC_status TC_DES_CTR_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  * Split a message at multiples of 8 bytes to get the same output as one call.
  */
 
-#if TC_ENABLE_DES
+#if TC_ENABLE_DES && TC_DES_ENABLE_CFB64_ENCRYPT
 /**
  * @brief Encrypt a buffer in CFB64 mode.
  * @param ctx Initialized context (IV holds the feedback register).
@@ -263,7 +266,8 @@ TC_status TC_DES_CTR_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  *         The context and buffer are unchanged on error.
  */
 TC_status TC_DES_CFB64_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
-
+#endif
+#if TC_ENABLE_DES && TC_DES_ENABLE_CFB64_DECRYPT
 /**
  * @brief Decrypt a buffer in CFB64 mode.
  * @param ctx Initialized context (IV holds the feedback register).
@@ -274,9 +278,8 @@ TC_status TC_DES_CFB64_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  */
 TC_status TC_DES_CFB64_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
-#endif
 
-#if TC_ENABLE_DES && TC_DES_ENABLE_CFB8
+#if TC_ENABLE_DES && TC_DES_ENABLE_CFB8_ENCRYPT
 /**
  * @brief Encrypt a buffer in CFB8 mode (SP 800-38A section 6.3, s = 8).
  * @param ctx Initialized context (IV holds the feedback register).
@@ -285,7 +288,8 @@ TC_status TC_DES_CFB64_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  * @return TC_OK, or TC_ERROR for an argument error.
  */
 TC_status TC_DES_CFB8_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
-
+#endif
+#if TC_ENABLE_DES && TC_DES_ENABLE_CFB8_DECRYPT
 /**
  * @brief Decrypt a buffer in CFB8 mode (SP 800-38A section 6.3, s = 8).
  * @param ctx Initialized context (IV holds the feedback register).
@@ -296,7 +300,7 @@ TC_status TC_DES_CFB8_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 TC_status TC_DES_CFB8_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
 
-#if TC_ENABLE_DES && TC_DES_ENABLE_CFB1
+#if TC_ENABLE_DES && TC_DES_ENABLE_CFB1_ENCRYPT
 /**
  * @brief Encrypt bits in CFB1 mode (SP 800-38A section 6.3, s = 1).
  *
@@ -310,7 +314,8 @@ TC_status TC_DES_CFB8_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  * @return TC_OK, or TC_ERROR for an argument error.
  */
 TC_status TC_DES_CFB1_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf, size_t bit_length);
-
+#endif
+#if TC_ENABLE_DES && TC_DES_ENABLE_CFB1_DECRYPT
 /**
  * @brief Decrypt bits in CFB1 mode, packed as for TC_DES_CFB1_encrypt.
  * @param ctx Initialized context (IV holds the feedback register).

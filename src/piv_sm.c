@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "piv_sm_internal.h"
 #if TC_PIV_SM_CORE
+#include "aes_internal.h"
 #include <tiny_crypto/hash.h>
 #include "sskdf_internal.h"
 #if !TC_SHA256_PUBLIC_ONESHOT
@@ -35,14 +36,17 @@ TC_status tc_sm_mac(TC_PIV_SM_workspace* w, const uint8_t* key, size_t key_len, 
 {
   size_t i;
   TC_AES_dynamic_CMAC* mac = &TC_SM_SYM(w).cipher.cmac;
-  TC_status status = TC_AES_dynamic_CMAC_init(mac, (TC_bytes){key, key_len});
+  TC_status status = tc_aes_dynamic_cmac_init(mac, (TC_bytes){key, key_len}, TC_AES_DYNAMIC_WIDTHS);
   if (status == TC_OK && prefix.length)
-    status = TC_AES_dynamic_CMAC_update(mac, (TC_bytes){prefix.data, prefix.length});
+    status = tc_aes_dynamic_cmac_update(mac, (TC_bytes){prefix.data, prefix.length},
+                                        TC_AES_DYNAMIC_WIDTHS);
   for (i = 0; i < count && status == TC_OK; ++i)
-    status = TC_AES_dynamic_CMAC_update(mac, (TC_bytes){input[i].data, input[i].length});
+    status = tc_aes_dynamic_cmac_update(mac, (TC_bytes){input[i].data, input[i].length},
+                                        TC_AES_DYNAMIC_WIDTHS);
   if (status == TC_OK)
-    status = TC_AES_dynamic_CMAC_final(mac, (TC_buffer){output, TC_AES_BLOCKLEN});
-  TC_AES_dynamic_CMAC_clear(mac);
+    status =
+        tc_aes_dynamic_cmac_final(mac, (TC_buffer){output, TC_AES_BLOCKLEN}, TC_AES_DYNAMIC_WIDTHS);
+  tc_aes_dynamic_cmac_clear(mac);
   return status;
 }
 

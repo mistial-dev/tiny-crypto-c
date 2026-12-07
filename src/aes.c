@@ -678,14 +678,13 @@ TC_status TC_AES_CAVP_decrypt_block(TC_bytes key, TC_buffer block)
   return tc_aes_cavp_block(key, block, 1);
 }
 #endif
-#if TC_AES_ENABLE_DYNAMIC
-TC_status TC_AES_dynamic_key_init(TC_AES_dynamic_key* ctx, TC_bytes key)
+#if TC_AES_DYNAMIC_KEY_MASK || TC_AES_DYNAMIC_CMAC_PROVIDER
+TC_status tc_aes_dynamic_key_init(TC_AES_dynamic_key* ctx, TC_bytes key, unsigned widths)
 {
   if (!ctx || tc_internal_init_input_inside(ctx, sizeof *ctx, key.data, key.length))
     return TC_ERROR;
-  TC_AES_dynamic_key_clear(ctx);
-  if (!TC_AES_DYNAMIC_KEY_LENGTH_SUPPORTED(key.length) ||
-      !tc_internal_span_valid(key.data, key.length))
+  tc_aes_dynamic_key_clear(ctx);
+  if (!TC_AES_WIDTH_ALLOWED(widths, key.length) || !tc_internal_span_valid(key.data, key.length))
     return TC_ERROR;
 #if TC_AES_SBOX_RUNTIME_TABLES
   if (!sbox_ready)
@@ -699,10 +698,22 @@ TC_status TC_AES_dynamic_key_init(TC_AES_dynamic_key* ctx, TC_bytes key)
   return TC_OK;
 }
 
-void TC_AES_dynamic_key_clear(TC_AES_dynamic_key* ctx)
+void tc_aes_dynamic_key_clear(TC_AES_dynamic_key* ctx)
 {
   if (ctx)
     TC_secure_zero(ctx, sizeof *ctx);
 }
 
+#endif
+
+#if TC_AES_DYNAMIC_KEY_MASK
+TC_status TC_AES_dynamic_key_init(TC_AES_dynamic_key* ctx, TC_bytes key)
+{
+  return tc_aes_dynamic_key_init(ctx, key, TC_AES_DYNAMIC_KEY_MASK);
+}
+
+void TC_AES_dynamic_key_clear(TC_AES_dynamic_key* ctx)
+{
+  tc_aes_dynamic_key_clear(ctx);
+}
 #endif
