@@ -1105,6 +1105,10 @@ cargo rustc -p tiny-crypto-rust --release --target thumbv6m-none-eabi \
 
 The probe links an AES-128 encryption known-answer check at the board's XIP address.
 Use a board runtime or debugger to set up the stack before calling its entry point.
+CI checks a 416-byte entry frame limit for each Arm AES-128 probe and a 144-byte
+limit for the Cortex-M4F KBKDF probe. The check counts register saves and local
+stack allocation in the named Rust function. Budget callees, the caller, and
+interrupt handlers separately.
 
 For RP2350 Hazard3, use the `riscv32imac-unknown-none-elf` Rust target. Point
 `CC_riscv32imac_unknown_none_elf` and `CXX_riscv32imac_unknown_none_elf` at the RP2350

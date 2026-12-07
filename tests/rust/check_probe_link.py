@@ -3,7 +3,47 @@
 
 import argparse
 from pathlib import Path
+import re
 import subprocess
+
+
+# Count the fixed entry prologue. A later allocation or unrecognized stack
+# adjustment makes the probe unsuitable for this check.
+def entry_frame_bytes(disassembly, entry):
+    if f"<{entry}>:" not in disassembly:
+        raise SystemExit(f"{entry}: entry frame symbol is missing")
+    size = 0
+    prologue = True
+    for line in disassembly.splitlines():
+        instruction = re.match(r"^\s*[0-9a-f]+:\s+(\S+)(?:\s+(.*))?$", line)
+        if not instruction:
+            continue
+        mnemonic = instruction[1].split(".", 1)[0]
+        operands = (instruction[2] or "").split("@", 1)[0].strip()
+        immediate = re.fullmatch(r"sp,\s*(?:sp,\s*)?#(0x[0-9a-f]+|[0-9]+)", operands)
+        registers = re.fullmatch(r"\{(?:r[0-9]+|lr|pc)(?:,\s*(?:r[0-9]+|lr|pc))*\}", operands)
+        if mnemonic == "push" and registers and prologue:
+            size += 4 * len(operands.split(","))
+        elif mnemonic == "sub" and immediate and prologue:
+            size += int(immediate[1], 0)
+        elif mnemonic in ("add", "mov") and prologue and re.fullmatch(
+            r"r(?:7|11),\s*sp(?:,\s*#[0-9]+)?", operands
+        ):
+            continue
+        elif (mnemonic == "add" and immediate) or (mnemonic == "pop" and registers):
+            prologue = False
+        elif (
+            mnemonic in ("push", "pop", "vpush", "vpop")
+            or re.match(r"(?:sp|r13)(?:,|!|$)", operands)
+            or re.search(r"\[(?:sp|r13)(?=[,\]])[^\]]*\](?:!|,)", operands)
+            or re.search(r"\{[^}]*(?:sp|r13)", operands)
+        ):
+            raise SystemExit(f"{entry}: unsupported stack adjustment: {line.strip()}")
+        else:
+            prologue = False
+    if not size:
+        raise SystemExit(f"{entry}: no fixed entry frame found")
+    return size
 
 
 def main():
@@ -12,7 +52,15 @@ def main():
     parser.add_argument("archive", nargs="?", type=Path)
     parser.add_argument("--profile", choices=("aes128", "aes128-encrypt", "gcm-mixed", "kbkdf-counter", "hmac-drbg", "ctr-drbg", "rsa-public", "rsa-v15", "rsa-pss", "rsa-v15-prepared", "rsa-private"), default="aes128-encrypt")
     parser.add_argument("--tool-prefix", default="arm-none-eabi-")
+    parser.add_argument("--entry-stack-limit", type=int, help="byte ceiling for the Arm entry prologue")
     args = parser.parse_args()
+    stack_entries = {
+        "aes128-encrypt": "tc_aes128_probe",
+        "kbkdf-counter": "tc_kbkdf_counter_probe",
+    }
+    if args.entry_stack_limit is not None:
+        if args.profile not in stack_entries or args.entry_stack_limit < 1:
+            parser.error("entry stack checks require an Arm AES-128 or KBKDF counter probe and a positive limit")
     inspect_archive = args.profile in ("aes128", "aes128-encrypt")
     if inspect_archive and args.archive is None:
         parser.error("the AES-128 profile requires the native archive")
@@ -104,6 +152,17 @@ def main():
     if flash_text + data > flash_limit or data + bss != 0:
         raise SystemExit(f"{args.profile} probe exceeds {flash_limit} flash bytes or uses static RAM\n{report}")
     print(report, end="")
+    if args.entry_stack_limit is not None:
+        entry = stack_entries[args.profile]
+        disassembly = subprocess.check_output(
+            [args.tool_prefix + "objdump", "--no-show-raw-insn", "-M", "reg-names-std",
+             "--disassemble=" + entry, args.image],
+            text=True,
+        )
+        frame = entry_frame_bytes(disassembly, entry)
+        if frame > args.entry_stack_limit:
+            raise SystemExit(f"{entry} entry frame is {frame} bytes, limit {args.entry_stack_limit}")
+        print(f"{entry} entry frame: {frame} bytes (limit {args.entry_stack_limit})")
 
 
 if __name__ == "__main__":

@@ -363,7 +363,7 @@ jobs:
             cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
               --no-default-features --features aes128-block-encrypt --example aes128-link -- \
               -C "link-arg=-T$PWD/bindings/rust/safe/examples/aes128-link.ld"
-            python3 tests/rust/check_probe_link.py "target/$target/release/examples/aes128-link" \
+            python3 tests/rust/check_probe_link.py --entry-stack-limit 416 "target/$target/release/examples/aes128-link" \
               target/"$target"/release/build/tiny-crypto-c-sys-*/out/lib/libtiny-crypto-c.a
           done
       - name: Link and inspect the mixed GCM RP Arm probes
@@ -384,7 +384,12 @@ jobs:
             cargo +1.85.0 rustc --locked -p tiny-crypto-rust --release --target "$target" \
               --features kbkdf-hmac-sha256-counter,kbkdf-fixed-input --example kbkdf-counter-link -- \
               -C "link-arg=-T$linker_script" -C link-arg=-e -C link-arg=tc_kbkdf_counter_probe
-            python3 tests/rust/check_probe_link.py --profile kbkdf-counter "target/$target/release/examples/kbkdf-counter-link"
+            stack_check=()
+            if [[ "$target" == thumbv7em-none-eabihf ]]; then
+              stack_check=(--entry-stack-limit 144)
+            fi
+            python3 tests/rust/check_probe_link.py --profile kbkdf-counter "${stack_check[@]}" \
+              "target/$target/release/examples/kbkdf-counter-link"
           done
       - name: Link and inspect DRBG and RSA Arm probes
         if: env.TC_PRE_RELEASE == 'true'
