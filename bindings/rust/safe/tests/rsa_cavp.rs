@@ -4,11 +4,14 @@
 #[path = "support/cavp.rs"]
 mod cavp;
 
+#[path = "rsa_cavp/wycheproof.rs"]
+mod wycheproof;
+
 use cavp::{corpus, decode_hex, records};
 use std::num::NonZeroUsize;
 use tiny_crypto_rust::{hash, rsa, Error};
 
-fn exponent(value: &str, context: &str) -> Vec<u8> {
+fn magnitude(value: &str, context: &str) -> Vec<u8> {
     let magnitude = value.trim_start_matches('0');
     let padded = format!(
         "{magnitude:0>width$}",
@@ -48,7 +51,7 @@ fn nist_cavp_rsa_signature_verification() {
                 continue;
             }
             let width: usize = case.parameter("mod").parse().unwrap();
-            let exponent = exponent(case.field("e"), &location);
+            let exponent = magnitude(case.field("e"), &location);
             let signature = case.bytes("S");
             let message = case.bytes("Msg");
             macro_rules! verify {
@@ -164,7 +167,7 @@ fn nist_cavp_rsa_signature_generation() {
                 modulus = case.bytes("n");
             }
             if let Some(value) = case.optional_field("e") {
-                public = exponent(value, &location);
+                public = magnitude(value, &location);
             }
             if case.optional_field("d").is_some() {
                 private = case.bytes("d");
