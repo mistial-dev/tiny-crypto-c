@@ -4,29 +4,11 @@
  * and footnote 9, TWIC Part 2 v5 4.5), one GET DATA per readable object and
  * the object states. */
 #include <tiny_crypto/piv_catalog.h>
-#if TC_ENABLE_PIV_CATALOG
+#include "apdu_internal.h"
+#if TC_PIV_NEEDS_INVENTORY
 #include "internal.h"
 #include "piv_link_internal.h"
-
-/* 1 when rule is met in the link state. OCC is never available, so its
- * alternatives reduce to the PIN. */
-static int access_met(uint8_t rule, const TC_PIV_link_info* info)
-{
-  switch (rule) {
-  case TC_PIV_ACCESS_ALWAYS:
-    return 1;
-  case TC_PIV_ACCESS_PIN:
-  case TC_PIV_ACCESS_PIN_OR_OCC:
-    return info->pin_verified;
-  case TC_PIV_ACCESS_VCI:
-    return info->vci;
-  case TC_PIV_ACCESS_VCI_PIN:
-  case TC_PIV_ACCESS_VCI_PIN_OR_OCC:
-    return info->vci && info->pin_verified;
-  default:
-    return 0;
-  }
-}
+#include "piv_catalog_internal.h"
 
 /* 1 when region can take the largest single answer the card may send: Ne
  * bytes and SW1 SW2 on a plain link, one 256-byte chunk under secure
@@ -53,7 +35,7 @@ static int session_lost(const TC_PIV_link* link, const TC_PIV_link_info* info)
  * Returns 0 for a status that aborts the inventory. */
 static int refusal_state(uint16_t sw, TC_PIV_application_id application, uint8_t* state)
 {
-  switch (TC_PIV_status_classify(sw, TC_PIV_COMMAND_GET_DATA, application, NULL)) {
+  switch (tc_piv_status_classify(sw, TC_PIV_COMMAND_GET_DATA, application, NULL)) {
   case TC_PIV_SW_NOT_FOUND:
     *state = TC_PIV_OBJECT_ABSENT;
     return 1;
@@ -72,12 +54,11 @@ static TC_PIV_result object_read(TC_PIV_link* link, const TC_PIV_link_info* info
                                  TC_buffer region, int* sent, TC_PIV_object* object)
 {
   const TC_PIV_object_info* entry = object->info;
-  const uint8_t rule = info->interface == TC_PIV_CONTACT ? entry->contact : entry->contactless;
   if (entry->kind == TC_PIV_KIND_PAIRING_CODE && !(flags & TC_PIV_INVENTORY_PAIRING_CODE)) {
     object->state = TC_PIV_OBJECT_SKIPPED;
     return TC_PIV_OK;
   }
-  if (!access_met(rule, info)) {
+  if (!tc_piv_catalog_access_met(entry, info)) {
     object->state = TC_PIV_OBJECT_RESTRICTED;
     return TC_PIV_OK;
   }
@@ -88,7 +69,7 @@ static TC_PIV_result object_read(TC_PIV_link* link, const TC_PIV_link_info* info
   TC_PIV_data_object data;
   *sent = 1;
   const TC_PIV_result result =
-      TC_PIV_get_data(link, (TC_bytes){entry->tag, entry->tag_length}, region, &data);
+      tc_piv_get_data(link, (TC_bytes){entry->tag, entry->tag_length}, region, &data);
   object->secured = info->secured;
   switch (result) {
   case TC_PIV_OK:
@@ -102,7 +83,7 @@ static TC_PIV_result object_read(TC_PIV_link* link, const TC_PIV_link_info* info
     object->state = data.value.length ? TC_PIV_OBJECT_PRESENT : TC_PIV_OBJECT_EMPTY;
     return TC_PIV_OK;
   case TC_PIV_CARD_STATUS:
-    object->status = TC_PIV_link_status(link);
+    object->status = tc_piv_link_status(link);
     if (session_lost(link, info) ||
         !refusal_state(object->status, info->application, &object->state))
       return TC_PIV_CARD_STATUS;
@@ -111,7 +92,7 @@ static TC_PIV_result object_read(TC_PIV_link* link, const TC_PIV_link_info* info
     /* The channel stays usable after a LIMIT (ISO/IEC 7816-4 5.3.4), unless
      * the budget ran out or the secure messaging session ended (Part 2
      * 4.3). */
-    if (session_lost(link, info) || !TC_APDU_channel_exchanges_left(&link->channel))
+    if (session_lost(link, info) || !tc_apdu_channel_exchanges_left(&link->channel))
       return TC_PIV_LIMIT;
     object->state = TC_PIV_OBJECT_OVERSIZED;
     return TC_PIV_OK;
@@ -179,15 +160,28 @@ static TC_PIV_result inventory_abort(TC_PIV_inventory* inventory, uint8_t* pool,
   return result;
 }
 
+static int profile_enabled(const TC_PIV_link_info* info)
+{
+  if (TC_ENABLE_PIV_CATALOG)
+    return 1;
+  if (info->application == TC_PIV_APPLICATION_PIV)
+    return TC_PIV_INVENTORY_ENABLE_PIV;
+  return info->application == TC_PIV_APPLICATION_TWIC &&
+         ((info->profile == TC_TWIC_LEGACY_CARD && TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY) ||
+          (info->profile == TC_TWIC_NEXGEN_CARD && TC_PIV_INVENTORY_ENABLE_TWIC_NEXGEN));
+}
+
 TC_PIV_result TC_PIV_inventory_read(TC_PIV_link* link, const TC_PIV_inventory_plan* plan,
                                     TC_buffer pool, size_t* work, TC_PIV_inventory* inventory)
 {
   if (!arguments_valid(link, plan, pool, work, inventory))
     return TC_PIV_ARGUMENT;
   TC_PIV_link_info info;
-  TC_PIV_link_info_get(link, &info);
+  tc_piv_link_info_get(link, &info);
   if (info.application == TC_PIV_APPLICATION_NONE || info.sm_lost)
     return TC_PIV_REFUSED;
+  if (!profile_enabled(&info))
+    return TC_PIV_UNSUPPORTED;
   const size_t count = TC_PIV_catalog_count(info.application, info.profile);
   if (!count)
     return TC_PIV_UNSUPPORTED;

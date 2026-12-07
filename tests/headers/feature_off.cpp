@@ -39,3 +39,30 @@ extern int TC_KBKDF_fixed_input;
 extern int TC_MD5_init;
 extern int TC_AES_KW_wrap;
 }
+
+#if defined(TC_TEST_HEADER_DIGEST_OPERATIONS)
+#include <type_traits>
+
+template <class Hash>
+auto has_digest(int)
+    -> decltype(Hash::digest(tiny_crypto::bytes{}, tiny_crypto::buffer{}), std::true_type{});
+template <class Hash> auto has_digest(...) -> std::false_type;
+
+static_assert(decltype(has_digest<tiny_crypto::SHA256>(0))::value,
+              "the one-shot SHA-256 digest must be available");
+static_assert(!std::is_default_constructible<tiny_crypto::SHA256>::value,
+              "the one-shot SHA-256 type must not hold streaming state");
+static_assert(std::is_default_constructible<tiny_crypto::SHA384>::value,
+              "the streaming SHA-384 type must be constructible");
+static_assert(!decltype(has_digest<tiny_crypto::SHA384>(0))::value,
+              "the streaming SHA-384 type must not expose one-shot digest");
+
+TC_status tc_feature_digest_shapes(tiny_crypto::bytes in, tiny_crypto::buffer out)
+{
+  tiny_crypto::SHA384 stream;
+  const TC_status updated = stream.update(in);
+  if (updated != TC_OK)
+    return updated;
+  return tiny_crypto::SHA256::digest(in, out);
+}
+#endif

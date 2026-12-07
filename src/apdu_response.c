@@ -2,10 +2,17 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Response APDU reading and status classes (ISO/IEC 7816-4:2020 5.6). */
 #include <tiny_crypto/apdu.h>
-#if TC_ENABLE_APDU
+#include "apdu_internal.h"
+#if TC_APDU_ENABLE_RESPONSE || TC_APDU_ENABLE_STATUS || TC_APDU_NEEDS_CHANNEL
 #include "internal.h"
 
-TC_APDU_status_class TC_APDU_status_classify(uint16_t sw)
+#if TC_APDU_NEEDS_CHANNEL
+#define TC_APDU_RESPONSE_LINKAGE
+#else
+#define TC_APDU_RESPONSE_LINKAGE static
+#endif
+
+TC_APDU_RESPONSE_LINKAGE TC_APDU_status_class tc_apdu_classify_status(uint16_t sw)
 {
   const unsigned sw1 = (unsigned)sw >> 8;
   if (sw == 0x9000)
@@ -26,7 +33,16 @@ TC_APDU_status_class TC_APDU_status_classify(uint16_t sw)
   return TC_APDU_SW_INVALID;
 }
 
-TC_APDU_result TC_APDU_response_read(TC_bytes encoded, TC_APDU_response* out)
+#if TC_APDU_ENABLE_STATUS
+TC_APDU_status_class TC_APDU_status_classify(uint16_t sw)
+{
+  return tc_apdu_classify_status(sw);
+}
+#endif
+
+#if TC_APDU_ENABLE_RESPONSE || TC_APDU_NEEDS_CHANNEL
+TC_APDU_RESPONSE_LINKAGE TC_APDU_result tc_apdu_read_response(TC_bytes encoded,
+                                                              TC_APDU_response* out)
 {
   if (!out || !tc_internal_span_valid(encoded.data, encoded.length) ||
       !tc_internal_ranges_disjoint(encoded.data, encoded.length, out, sizeof *out))
@@ -36,7 +52,7 @@ TC_APDU_result TC_APDU_response_read(TC_bytes encoded, TC_APDU_response* out)
   const size_t nr = encoded.length - TC_APDU_STATUS_BYTES;
   const uint8_t sw1 = encoded.data[nr];
   const uint16_t sw = (uint16_t)((unsigned)sw1 << 8 | encoded.data[nr + 1]);
-  if (TC_APDU_status_classify(sw) == TC_APDU_SW_INVALID)
+  if (tc_apdu_classify_status(sw) == TC_APDU_SW_INVALID)
     return TC_APDU_INVALID;
   /* 5.6: an execution or checking error (SW1 64 to 6F) carries no data. */
   if (nr && sw1 >= 0x64 && sw1 <= 0x6f)
@@ -46,4 +62,12 @@ TC_APDU_result TC_APDU_response_read(TC_bytes encoded, TC_APDU_response* out)
   out->sw = sw;
   return TC_APDU_OK;
 }
+#endif
+
+#if TC_APDU_ENABLE_RESPONSE
+TC_APDU_result TC_APDU_response_read(TC_bytes encoded, TC_APDU_response* out)
+{
+  return tc_apdu_read_response(encoded, out);
+}
+#endif
 #endif

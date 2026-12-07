@@ -1,11 +1,12 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_PIV_OBJECTS
-#include <tiny_crypto/piv_security.h>
+#include "tlv_internal.h"
+#if TC_PIV_NEEDS_SECURITY
 #include <tiny_crypto/lds.h>
 #include "internal.h"
 #include "piv_container_internal.h"
+#include "piv_security_internal.h"
 
 enum { MAPPING_RECORD_BYTES = 3 };
 
@@ -38,7 +39,7 @@ static TC_TLV_result security_mapping(TC_bytes mapping, uint16_t container, uint
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_PIV_security_read(TC_bytes encoded, TC_PIV_security_encoding encoding,
+TC_TLV_result tc_piv_security_read(TC_bytes encoded, TC_PIV_security_encoding encoding,
                                    TC_PIV_security_object* out)
 {
   enum { MAPPING_TAG = 0xba, CMS_TAG = 0xbb, CHECK_TAG = 0xfe, FIELD_COUNT = 3 };
@@ -57,12 +58,12 @@ TC_TLV_result TC_PIV_security_read(TC_bytes encoded, TC_PIV_security_encoding en
     if (result != TC_TLV_OK)
       return result;
   }
-  result = TC_TLV_reader_init(&reader, encoded, TC_TLV_ISO7816, &limits);
+  result = tc_tlv_reader_init(&reader, encoded, TC_TLV_ISO7816, &limits);
   if (result != TC_TLV_OK)
     return result;
   /* These tags carry opaque values despite their ASN.1 constructed bits. */
   for (size_t i = 0; i < FIELD_COUNT; ++i) {
-    result = TC_TLV_next(&reader, &field);
+    result = tc_tlv_next(&reader, &field);
     if (result != TC_TLV_OK)
       return result == TC_TLV_END ? TC_TLV_INVALID : result;
     if (field.header.tag_length != 1 || field.header.tag[0] != tags[i])
@@ -85,7 +86,16 @@ TC_TLV_result TC_PIV_security_read(TC_bytes encoded, TC_PIV_security_encoding en
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_PIV_security_group_find(const TC_PIV_security_object* object, uint16_t container,
+#if TC_PIV_ENABLE_SECURITY
+TC_TLV_result TC_PIV_security_read(TC_bytes encoded, TC_PIV_security_encoding encoding,
+                                   TC_PIV_security_object* out)
+{
+  return tc_piv_security_read(encoded, encoding, out);
+}
+#endif
+
+#if TC_ENABLE_CREDENTIAL || (TC_ENABLE_PIV_OBJECTS && TC_PIV_ENABLE_SECURITY)
+TC_TLV_result tc_piv_security_group_find(const TC_PIV_security_object* object, uint16_t container,
                                          unsigned* number)
 {
   uint16_t groups;
@@ -106,4 +116,13 @@ TC_TLV_result TC_PIV_security_group_find(const TC_PIV_security_object* object, u
   *number = selected;
   return TC_TLV_OK;
 }
+#endif
+
+#if TC_ENABLE_PIV_OBJECTS && TC_PIV_ENABLE_SECURITY
+TC_TLV_result TC_PIV_security_group_find(const TC_PIV_security_object* object, uint16_t container,
+                                         unsigned* number)
+{
+  return tc_piv_security_group_find(object, container, number);
+}
+#endif
 #endif

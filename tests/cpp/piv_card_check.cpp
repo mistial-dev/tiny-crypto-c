@@ -44,4 +44,10 @@ TEST_CASE("PIV card check argument errors")
   tiny_crypto::piv_card_certificate_result result;
   CHECK(tiny_crypto::piv_card_certificate_validate(certificate, context, work, result) ==
         TC_CREDENTIAL_ERROR);
+#if TC_X509_NEEDS_OCSP_VERIFY
+  const tiny_crypto::piv_card_certificate_ocsp leaf = {};
+  CHECK(tiny_crypto::piv_card_certificate_validate_with_ocsp(certificate, context, leaf, work,
+                                                             result) == TC_CREDENTIAL_ERROR);
+  CHECK(work == 1000);
+#endif
 }

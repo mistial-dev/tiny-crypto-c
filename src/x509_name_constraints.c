@@ -6,7 +6,10 @@
  * URI and iPAddress subtree matching, issuer-subject chaining and the
  * per-certificate subject and subjectAltName constraint check. */
 #include <tiny_crypto/x509.h>
-#if TC_ENABLE_X509
+#include "x509_signature_internal.h"
+#include "der_internal.h"
+#include "tlv_internal.h"
+#if TC_X509_NAME_NEEDS_MATCH
 #include "internal.h"
 #include "pki_internal.h"
 #include "pki_tree_internal.h"
@@ -267,20 +270,20 @@ static TC_TLV_result smtp_utf8(TC_bytes contents, const TC_TLV_limits* limits, s
     return TC_TLV_LIMIT;
   if (tc_pki_work_charge(work, contents.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  result = TC_TLV_reader_init(&reader, contents, TC_TLV_DER, limits);
+  result = tc_tlv_reader_init(&reader, contents, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
     return result;
   result = tc_pki_next(&reader, 6, &oid);
   if (result != TC_TLV_OK)
     return result == TC_TLV_END ? TC_TLV_INVALID : result;
-  if (TC_DER_oid_contents(oid.value) != TC_TLV_OK)
+  if (tc_der_oid_contents(oid.value) != TC_TLV_OK)
     return TC_TLV_INVALID;
   result = tc_pki_next(&reader, 0xa0, &wrapper);
   if (result != TC_TLV_OK)
     return result == TC_TLV_END ? TC_TLV_INVALID : result;
   if (!tc_pki_end(&reader))
     return TC_TLV_INVALID;
-  result = TC_TLV_read(wrapper.value, TC_TLV_DER, limits, &value);
+  result = tc_tlv_read_definite(wrapper.value, TC_TLV_DER, limits, &value);
   if (result != TC_TLV_OK)
     return result;
   if (value.encoded.length != wrapper.value.length)
@@ -454,11 +457,11 @@ static TC_TLV_result ip_within(TC_bytes name, TC_bytes base, size_t* work, int* 
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_general_name_within(const TC_X509_general_name* name,
-                                          const TC_X509_general_subtree* subtree,
-                                          const TC_TLV_limits* limits,
-                                          const TC_X509_name_workspace* workspace, size_t* work,
-                                          int* matched)
+static TC_TLV_result general_name_within(const TC_X509_general_name* name,
+                                         const TC_X509_general_subtree* subtree,
+                                         const TC_TLV_limits* limits,
+                                         const TC_X509_name_workspace* workspace, size_t* work,
+                                         int* matched)
 {
   TC_bytes inputs[4];
   size_t i;
@@ -510,7 +513,7 @@ TC_TLV_result TC_X509_general_name_within(const TC_X509_general_name* name,
   case 2:
     return domain_within(name->value, subtree->base.value, work, matched, 1, 0);
   case 4:
-    return TC_X509_name_within(name->value, subtree->base.value, limits, workspace, work, matched);
+    return tc_x509_name_within(name->value, subtree->base.value, limits, workspace, work, matched);
   case 6:
     return uri_within(name->value, subtree->base.value, work, matched);
   case 7:
@@ -519,6 +522,19 @@ TC_TLV_result TC_X509_general_name_within(const TC_X509_general_name* name,
     return TC_TLV_UNSUPPORTED;
   }
 }
+
+#if TC_X509_NAME_SELECTED(GENERAL_WITHIN)
+TC_TLV_result TC_X509_general_name_within(const TC_X509_general_name* name,
+                                          const TC_X509_general_subtree* subtree,
+                                          const TC_TLV_limits* limits,
+                                          const TC_X509_name_workspace* workspace, size_t* work,
+                                          int* matched)
+{
+  return general_name_within(name, subtree, limits, workspace, work, matched);
+}
+#endif
+
+#if TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK) || TC_X509_NEEDS_PATH
 static TC_TLV_result constraint_storage(const TC_bytes* inputs, size_t input_count,
                                         const TC_TLV_limits* limits,
                                         const TC_X509_constraint_workspace* workspace, size_t* work,
@@ -576,7 +592,8 @@ static TC_TLV_result constraint_storage(const TC_bytes* inputs, size_t input_cou
   return TC_TLV_OK;
 }
 
-TC_X509_signature_result TC_X509_issuer_check(const TC_X509_certificate* certificate,
+#if TC_ENABLE_X509 || TC_X509_NEEDS_PATH
+TC_X509_signature_result tc_x509_issuer_check(const TC_X509_certificate* certificate,
                                               TC_bytes issuer_name,
                                               const TC_X509_public_key* issuer_key,
                                               const TC_X509_signature_provider* provider,
@@ -613,19 +630,33 @@ TC_X509_signature_result TC_X509_issuer_check(const TC_X509_certificate* certifi
   result = constraint_storage(inputs, 16, limits, &scratch, work, &equal);
   if (result != TC_TLV_OK)
     return TC_X509_SIGNATURE_ERROR;
-  result = TC_X509_name_equal(certificate->issuer, issuer_name, limits, workspace, work, &equal);
+  result = tc_x509_name_equal(certificate->issuer, issuer_name, limits, workspace, work, &equal);
   if (result != TC_TLV_OK)
     return tc_pki_signature_error(result);
   if (!equal)
     return TC_X509_SIGNATURE_INVALID;
-  return TC_X509_signature_verify(certificate, issuer_key, provider, work);
+  return tc_x509_signature_verify(certificate, issuer_key, provider, work);
 }
+#endif
 
-TC_TLV_result TC_X509_name_constraints_check(const TC_X509_general_name* name,
-                                             const TC_X509_name_constraints* constraints,
-                                             const TC_TLV_limits* limits,
-                                             const TC_X509_constraint_workspace* workspace,
-                                             size_t* work, int* permitted)
+#if TC_ENABLE_X509
+TC_X509_signature_result TC_X509_issuer_check(const TC_X509_certificate* certificate,
+                                              TC_bytes issuer_name,
+                                              const TC_X509_public_key* issuer_key,
+                                              const TC_X509_signature_provider* provider,
+                                              const TC_TLV_limits* limits,
+                                              const TC_X509_name_workspace* workspace, size_t* work)
+{
+  return tc_x509_issuer_check(certificate, issuer_name, issuer_key, provider, limits, workspace,
+                              work);
+}
+#endif
+
+static TC_TLV_result name_constraints_check(const TC_X509_general_name* name,
+                                            const TC_X509_name_constraints* constraints,
+                                            const TC_TLV_limits* limits,
+                                            const TC_X509_constraint_workspace* workspace,
+                                            size_t* work, int* permitted)
 {
   TC_bytes inputs[5], lists[2];
   TC_TLV_limits budget;
@@ -665,17 +696,16 @@ TC_TLV_result TC_X509_name_constraints_check(const TC_X509_general_name* name,
   }
   budget = *limits;
   for (list = 0; list < 2; ++list) {
-    result = TC_X509_general_subtrees_init(&reader, lists[list], &budget, workspace->frames);
+    result = tc_x509_general_subtrees_init(&reader, lists[list], &budget, workspace->frames);
     if (result != TC_TLV_OK)
       return result;
-    while ((result = TC_X509_general_subtree_next(&reader, &subtree)) == TC_TLV_OK) {
+    while ((result = tc_x509_general_subtree_next(&reader, &subtree)) == TC_TLV_OK) {
       int matched;
       if (tc_pki_work_charge(work, 1) != TC_TLV_OK)
         return TC_TLV_LIMIT;
       if (subtree.base.type != form && subtree.base.type != name->type)
         continue;
-      result =
-          TC_X509_general_name_within(name, &subtree, limits, workspace->names, work, &matched);
+      result = general_name_within(name, &subtree, limits, workspace->names, work, &matched);
       if (result != TC_TLV_OK)
         return result;
       if (!list) {
@@ -691,6 +721,20 @@ TC_TLV_result TC_X509_name_constraints_check(const TC_X509_general_name* name,
   *permitted = (!restricted || included) && !excluded;
   return TC_TLV_OK;
 }
+
+#if TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
+TC_TLV_result TC_X509_name_constraints_check(const TC_X509_general_name* name,
+                                             const TC_X509_name_constraints* constraints,
+                                             const TC_TLV_limits* limits,
+                                             const TC_X509_constraint_workspace* workspace,
+                                             size_t* work, int* permitted)
+{
+  return name_constraints_check(name, constraints, limits, workspace, work, permitted);
+}
+#endif
+#endif
+
+#if TC_ENABLE_X509 || TC_X509_NEEDS_PATH
 TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* certificate,
                                                   TC_bytes san,
                                                   const TC_X509_name_constraints* constraints,
@@ -726,7 +770,7 @@ TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* cer
   if (subject.input.length) {
     name.type = 4;
     name.value = certificate->subject;
-    result = TC_X509_name_constraints_check(&name, constraints, limits, workspace, work, &current);
+    result = name_constraints_check(&name, constraints, limits, workspace, work, &current);
     if (result != TC_TLV_OK)
       return result;
     allowed &= current;
@@ -736,14 +780,13 @@ TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* cer
     if (tc_pki_work_charge(work, san.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
     TC_X509_general_names_reader names;
-    result = TC_X509_general_names_init(&names, san, limits, workspace->frames);
+    result = tc_x509_general_names_init(&names, san, limits, workspace->frames);
     if (result != TC_TLV_OK)
       return result;
-    while ((result = TC_X509_general_name_next(&names, &name)) == TC_TLV_OK) {
+    while ((result = tc_x509_general_name_next(&names, &name)) == TC_TLV_OK) {
       if (tc_pki_work_charge(work, 1) != TC_TLV_OK)
         return TC_TLV_LIMIT;
-      result =
-          TC_X509_name_constraints_check(&name, constraints, limits, workspace, work, &current);
+      result = name_constraints_check(&name, constraints, limits, workspace, work, &current);
       if (result != TC_TLV_OK)
         return result;
       allowed &= current;
@@ -751,23 +794,22 @@ TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* cer
   } else {
     TC_bytes rdn;
     /* RFC 5280 applies legacy subject email constraints only without SAN. */
-    while ((result = TC_X509_rdn_next(&subject, &rdn)) == TC_TLV_OK) {
+    while ((result = tc_x509_rdn_next(&subject, &rdn)) == TC_TLV_OK) {
       TC_X509_name_attribute attribute;
-      result = TC_TLV_reader_init(&reader, rdn, TC_TLV_DER, limits);
+      result = tc_tlv_reader_init(&reader, rdn, TC_TLV_DER, limits);
       if (result != TC_TLV_OK)
         return result;
       while ((result = tc_x509_name_next_attribute(&reader, work, &attribute, NULL)) == TC_TLV_OK) {
         if (tc_x509_attribute_syntax(attribute.oid) == TC_X509_ATTRIBUTE_EMAIL) {
           TC_TLV_element value;
-          result = TC_TLV_read(attribute.value, TC_TLV_DER, limits, &value);
+          result = tc_tlv_read_definite(attribute.value, TC_TLV_DER, limits, &value);
           if (result != TC_TLV_OK)
             return result;
           if (!tc_tlv_tag_is(&value, 0x16))
             return TC_TLV_INVALID;
           name.type = 1;
           name.value = value.value;
-          result =
-              TC_X509_name_constraints_check(&name, constraints, limits, workspace, work, &current);
+          result = name_constraints_check(&name, constraints, limits, workspace, work, &current);
           if (result != TC_TLV_OK)
             return result;
           allowed &= current;
@@ -783,6 +825,7 @@ TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* cer
   return TC_TLV_OK;
 }
 
+#if TC_ENABLE_X509
 TC_TLV_result TC_X509_certificate_names_check(const TC_X509_certificate* certificate,
                                               const TC_X509_name_constraints* constraints,
                                               const TC_TLV_limits* limits,
@@ -799,4 +842,6 @@ TC_TLV_result TC_X509_certificate_names_check(const TC_X509_certificate* certifi
   return tc_x509_certificate_names_check_san(certificate, san, constraints, limits, workspace, work,
                                              permitted);
 }
+#endif
+#endif
 #endif

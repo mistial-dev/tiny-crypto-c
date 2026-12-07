@@ -4,6 +4,7 @@
 #if TC_ENABLE_TLV
 #include "tlv_internal.h"
 #include <string.h>
+#if TC_TLV_NEEDS_WALK || TC_TLV_NEEDS_TREE || TC_TLV_HAS_STREAM
 
 static TC_TLV_result fail(TC_TLV_stream* s, TC_TLV_result error)
 {
@@ -210,6 +211,7 @@ static TC_TLV_result feed(TC_TLV_stream* s, const uint8_t* data, size_t length, 
   return s->used || s->primitive || s->depth ? TC_TLV_MORE : TC_TLV_OK;
 }
 
+#if TC_TLV_NEEDS_WALK || TC_TLV_HAS_STREAM
 static TC_TLV_result finish(TC_TLV_stream* s)
 {
   if (!s)
@@ -221,12 +223,14 @@ static TC_TLV_result finish(TC_TLV_stream* s)
   s->finished = 1;
   return TC_TLV_OK;
 }
+#endif
 
-#if TC_TLV_ENABLE_STREAM
+#if TC_TLV_HAS_STREAM
 TC_TLV_result TC_TLV_stream_init(TC_TLV_stream* s, TC_TLV_profile profile,
                                  const TC_TLV_limits* limits, TC_TLV_frames frames)
 {
-  return initialize(s, profile, limits, frames);
+  TC_TLV_result result = tc_tlv_public_profile(profile, TC_TLV_STREAM_PROFILES);
+  return result == TC_TLV_OK ? initialize(s, profile, limits, frames) : result;
 }
 TC_TLV_result TC_TLV_stream_feed(TC_TLV_stream* s, TC_bytes chunk, TC_TLV_visit visit, void* user)
 {
@@ -238,7 +242,8 @@ TC_TLV_result TC_TLV_stream_finish(TC_TLV_stream* s)
 }
 #endif
 
-TC_TLV_result TC_TLV_walk(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
+#if TC_TLV_NEEDS_WALK
+TC_TLV_result tc_tlv_walk(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
                           TC_TLV_frames frames, TC_TLV_visit visit, void* user)
 {
   TC_TLV_stream s;
@@ -253,8 +258,10 @@ TC_TLV_result TC_TLV_walk(TC_bytes input, TC_TLV_profile profile, const TC_TLV_l
     return result;
   return finish(&s);
 }
+#endif
 
-TC_TLV_result TC_TLV_read_tree(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
+#if TC_TLV_NEEDS_TREE
+TC_TLV_result tc_tlv_read_tree(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
                                TC_TLV_frames frames, TC_TLV_element* out)
 {
   enum { EOC_BYTES = 2 };
@@ -265,7 +272,7 @@ TC_TLV_result TC_TLV_read_tree(TC_bytes input, TC_TLV_profile profile, const TC_
   TC_TLV_result result;
   if (!out)
     return TC_TLV_ARGUMENT;
-  result = TC_TLV_header_read(input, profile, limits, &element.header);
+  result = tc_tlv_read_header(input, profile, limits, &element.header);
   if (result != TC_TLV_OK)
     return result;
   result = initialize(&s, profile, limits, frames);
@@ -298,4 +305,24 @@ TC_TLV_result TC_TLV_read_tree(TC_bytes input, TC_TLV_profile profile, const TC_
   *out = element;
   return TC_TLV_OK;
 }
+#endif
+
+#if TC_TLV_WALK_PROFILES
+TC_TLV_result TC_TLV_walk(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
+                          TC_TLV_frames frames, TC_TLV_visit visit, void* user)
+{
+  TC_TLV_result result = tc_tlv_public_profile(profile, TC_TLV_WALK_PROFILES);
+  return result == TC_TLV_OK ? tc_tlv_walk(input, profile, limits, frames, visit, user) : result;
+}
+#endif
+
+#if TC_TLV_TREE_PROFILES
+TC_TLV_result TC_TLV_read_tree(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
+                               TC_TLV_frames frames, TC_TLV_element* out)
+{
+  TC_TLV_result result = tc_tlv_public_profile(profile, TC_TLV_TREE_PROFILES);
+  return result == TC_TLV_OK ? tc_tlv_read_tree(input, profile, limits, frames, out) : result;
+}
+#endif
+#endif
 #endif

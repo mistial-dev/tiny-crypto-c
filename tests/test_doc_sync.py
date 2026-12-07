@@ -26,12 +26,13 @@ import feature_registry  # noqa: E402
 DOCUMENTS = [ROOT / "README.md"] + sorted((ROOT / "docs").glob("*.md"))
 # Documented identifiers must appear in one of these trees. tests and tools
 # hold the environment variables and generators that docs/testing.md names.
-DEFINITION_TREES = ("src", "ffi", "examples", "cmake", "tests", "tools", "CMakeLists.txt")
+DEFINITION_TREES = ("src", "ffi", "bindings", "examples", "cmake", "tests", "tools", "CMakeLists.txt")
 IDENTIFIER = re.compile(r"\b(?:TC_|TINY_CRYPTO_|example_)\w+")
 CODE_BLOCK = re.compile(r"```(?:c|cpp|c\+\+)\n(.*?)```", re.S)
 STRUCT_INIT = re.compile(r"(?:const\s+)?(TC_\w+)\s+(\w+)(\[\w*\])?\s*=\s*\{")
 LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 ANCHOR_LINK = re.compile(r"\]\(([^)#\s]*)#([^)\s]+)\)")
+REPOSITORY_URL = "https://github.com/mistial-dev/tiny-crypto-c/"
 HEADERS = sorted((ROOT / "src" / "tiny_crypto").glob("*.h")) + sorted(
     (ROOT / "src" / "tiny_crypto").glob("*.hpp"))
 # Prose wraps at this column. Link targets do not count, since they cannot be
@@ -43,7 +44,31 @@ MAX_PROSE_COLUMNS = 100
 SNIPPET_DEFINITIONS = ("-DTC_RESOURCE_PROFILE=3", "-DTC_DES_ENABLE_ISO9797=1")
 # README.md cell text for an AUTO value that follows another feature.
 FOLLOWED_LABELS = {"TC_ENABLE_TRUST_ANCHOR_FORMAT": "format", "TC_ENABLE_EC": "EC",
-                   "TC_ENABLE_RSA": "RSA"}
+                   "TC_ENABLE_EAC_CVC": "EAC CVC",
+                   "TC_ENABLE_TWIC_OBJECT_CRYPTO": "crypto",
+                   "TC_ENABLE_TWIC": "TWIC", "TC_ENABLE_PIV_CHUID": "CHUID",
+                   "TC_ENABLE_PIV_OBJECTS": "objects", "TC_ENABLE_X509": "X.509",
+                   "TC_ENABLE_X509_CERTIFICATE": "certificate",
+                   "TC_ENABLE_X509_REVOCATION": "revocation", "TC_ENABLE_X509_OCSP": "OCSP",
+                   "TC_ENABLE_CMS": "CMS", "TC_ENABLE_KEY_CHALLENGE": "challenge",
+                   "TC_ENABLE_RSA": "RSA", "TC_ENABLE_APDU": "APDU", "TC_AES_ENABLE_DYNAMIC": "dynamic",
+                   **{f"TC_{cipher}_ENABLE_{mode}": f"{cipher}-{mode}"
+                      for cipher, modes in (("AES", ("ECB", "CBC")),
+                                            ("DES", ("ECB", "CBC", "CFB1", "CFB8", "CFB64")))
+                      for mode in modes},
+                   "TC_ENABLE_CRC": "CRC", "TC_ENABLE_KMAC256": "KMAC256",
+                   "TC_KMAC256_GENERATE": "KMAC256 generation",
+                   "TC_ENABLE_KDF": "KBKDF", "TC_AES_ENABLE_CMAC": "AES-CMAC", "TC_DES_ENABLE_CMAC": "TDEA-CMAC",
+                   "TC_DES_CMAC_KDF_PROVIDER": "TDEA-KBKDF",
+                   "TC_DES_CMAC_DES_GENERATE": "DES generation",
+                   "TC_DES_CMAC_TDEA2_GENERATE": "TDEA2 generation",
+                   "TC_DES_CMAC_TDEA3_GENERATE": "TDEA3 generation",
+                   **{f"TC_ENABLE_SHA{width}": f"SHA-{width}" for width in (1, 224, 256, 384, 512)},
+                   "TC_ENABLE_MD5": "MD5",
+                   **{f"TC_SHA{width}_PUBLIC": f"SHA-{width} public"
+                      for width in (1, 224, 256, 384, 512)},
+                   **{f"TC_HMAC_SHA{width}_GENERATE": f"HMAC-SHA-{width} generation"
+                      for width in (1, 224, 256, 384, 512)}}
 # Code blocks meet the library's own warning flags.
 SNIPPET_WARNINGS = ("-Wall", "-Wextra", "-Wpedantic", "-Werror")
 
@@ -163,6 +188,17 @@ def anchors(document):
     return names
 
 
+def repository_path(document, target):
+    """Resolve paths in the checkout, including absolute links in crate READMEs."""
+    for view in ("blob", "tree"):
+        prefix = f"{REPOSITORY_URL}{view}/master/"
+        if target.startswith(prefix):
+            return ROOT / target.removeprefix(prefix)
+    if re.match(r"[a-z]+:", target):
+        return None
+    return (document.parent / target).resolve() if target else document
+
+
 def prose_lines(document):
     """Yield (line number, text) for lines outside code blocks and tables."""
     in_code = False
@@ -234,13 +270,13 @@ def profile_options():
     """Map each AUTO/ON/OFF option to its (default, micro, mini, desktop) AUTO values.
 
     The registry names the options. config.h holds the profile values, or names
-    the feature an option follows. README.md shows a followed feature by the
+    the feature an option follows. configuration.md shows a followed feature by the
     label in FOLLOWED_LABELS."""
     config = (ROOT / "src" / "tiny_crypto" / "config.h").read_text()
     values = {m.group(1): tuple("ON" if v == "1" else "OFF" for v in m.groups()[1:])
               for m in re.finditer(r"#define (TC_\w+) TC_PROFILE_VALUE\((\d+), (\d+), (\d+), (\d+)\)",
                                    config)}
-    follows = dict(re.findall(r"^#define (TC_\w+) (TC_ENABLE_\w+)$", config, re.M))
+    follows = dict(re.findall(r"^#define (TC_\w+) (TC_\w+)$", config, re.M))
     options = {}
     for macro, feature in feature_registry.features().items():
         if not feature_registry.is_switch(feature):
@@ -248,7 +284,10 @@ def profile_options():
         if macro in values:
             options[feature_registry.option_name(macro)] = values[macro]
         else:
-            options[feature_registry.option_name(macro)] = (FOLLOWED_LABELS[follows[macro]],) * 4
+            parent = follows.get(macro)
+            if parent not in FOLLOWED_LABELS:
+                raise AssertionError(f"{macro} has no documented AUTO label for {parent}")
+            options[feature_registry.option_name(macro)] = (FOLLOWED_LABELS[parent],) * 4
     return options
 
 
@@ -287,13 +326,12 @@ class DocumentationTests(unittest.TestCase):
                     found = name in defined
                 self.assertTrue(found, document.name + " names missing " + name)
 
-    def test_relative_links_resolve(self):
+    def test_repository_links_resolve(self):
         for document in DOCUMENTS:
             for target in LINK.findall(document.read_text()):
-                if re.match(r"[a-z]+:", target):
-                    continue
-                path = (document.parent / target).resolve()
-                self.assertTrue(path.exists(), document.name + " links missing " + target)
+                path = repository_path(document, target)
+                if path is not None:
+                    self.assertTrue(path.exists(), document.name + " links missing " + target)
 
     def test_struct_initializers_match_headers(self):
         """Positional initializers set every member. Designated ones name real members."""
@@ -326,10 +364,8 @@ class DocumentationTests(unittest.TestCase):
     def test_heading_anchors_resolve(self):
         for document in DOCUMENTS:
             for target, anchor in ANCHOR_LINK.findall(document.read_text()):
-                if re.match(r"[a-z]+:", target) or not (target or document.suffix == ".md"):
-                    continue
-                path = (document.parent / target).resolve() if target else document
-                if path.suffix != ".md":
+                path = repository_path(document, target)
+                if path is None or path.suffix != ".md":
                     continue
                 self.assertIn(anchor, anchors(path),
                               "%s links missing heading %s#%s" % (document.name, target, anchor))

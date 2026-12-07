@@ -36,11 +36,15 @@ struct TC_MD5_ctx {
  * storage must be disjoint from input and digest buffers. One-shot input and
  * digest may overlap. Failed argument checks preserve context and output.
  * final and ctx_clear wipe the context. */
+#if TC_MD5_PUBLIC_STREAM
 TC_status TC_MD5_init(struct TC_MD5_ctx* ctx);
 TC_status TC_MD5_update(struct TC_MD5_ctx* ctx, TC_bytes data);
 TC_status TC_MD5_final(struct TC_MD5_ctx* ctx, uint8_t digest[TC_MD5_DIGESTLEN]);
-TC_status TC_MD5_digest(TC_bytes data, uint8_t digest[TC_MD5_DIGESTLEN]);
 void TC_MD5_ctx_clear(struct TC_MD5_ctx* ctx);
+#endif
+#if TC_MD5_PUBLIC_ONESHOT
+TC_status TC_MD5_digest(TC_bytes data, uint8_t digest[TC_MD5_DIGESTLEN]);
+#endif
 
 #ifdef __cplusplus
 }

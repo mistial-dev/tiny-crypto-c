@@ -3,13 +3,15 @@
 #include <tiny_crypto/twic_ccl.h>
 #if TC_ENABLE_TWIC_CCL
 #include "credential_text_internal.h"
+#include "twic_ccl_internal.h"
 #include "pki_storage_internal.h"
 #include "snapshot_internal.h"
 #include <string.h>
 
+#if TC_CCL_NEEDS_ROW
 enum { CCL_HEX_BYTES = 2 * TC_TWIC_CCL_FASCN_BYTES, CCL_DATE_OFFSET = CCL_HEX_BYTES + 1 };
 
-TC_TWIC_CCL_result TC_TWIC_CCL_read(TC_bytes line, TC_TWIC_CCL_record* out)
+static TC_TWIC_CCL_result ccl_read(TC_bytes line, TC_TWIC_CCL_record* out)
 {
   TC_TWIC_CCL_record record = {{0}, 0, 0, 0};
   TC_X509_time date;
@@ -31,9 +33,19 @@ TC_TWIC_CCL_result TC_TWIC_CCL_read(TC_bytes line, TC_TWIC_CCL_record* out)
   return TC_TWIC_CCL_OK;
 }
 
-TC_TWIC_CCL_result TC_TWIC_CCL_stream_init(TC_TWIC_CCL_stream* stream, size_t max_bytes,
-                                           size_t max_records, TC_TWIC_CCL_visit visit,
-                                           void* context)
+#if TC_CCL_SELECTED(ROW)
+TC_TWIC_CCL_result TC_TWIC_CCL_read(TC_bytes line, TC_TWIC_CCL_record* out)
+{
+  return ccl_read(line, out);
+}
+
+#endif
+#endif
+
+#if TC_CCL_NEEDS_STREAM
+static TC_TWIC_CCL_result ccl_stream_init(TC_TWIC_CCL_stream* stream, size_t max_bytes,
+                                          size_t max_records, TC_TWIC_CCL_visit visit,
+                                          void* context)
 {
   if (!stream || !visit)
     return TC_TWIC_CCL_ARGUMENT;
@@ -45,6 +57,16 @@ TC_TWIC_CCL_result TC_TWIC_CCL_stream_init(TC_TWIC_CCL_stream* stream, size_t ma
   return TC_TWIC_CCL_OK;
 }
 
+#if TC_CCL_SELECTED(STREAM)
+TC_TWIC_CCL_result TC_TWIC_CCL_stream_init(TC_TWIC_CCL_stream* stream, size_t max_bytes,
+                                           size_t max_records, TC_TWIC_CCL_visit visit,
+                                           void* context)
+{
+  return ccl_stream_init(stream, max_bytes, max_records, visit, context);
+}
+
+#endif
+
 static TC_TWIC_CCL_result emit_record(TC_TWIC_CCL_stream* stream, TC_bytes line)
 {
   TC_TWIC_CCL_record record;
@@ -53,7 +75,7 @@ static TC_TWIC_CCL_result emit_record(TC_TWIC_CCL_stream* stream, TC_bytes line)
     return TC_TWIC_CCL_LIMIT;
   if (line.length && line.data[line.length - 1] == '\r')
     --line.length;
-  result = TC_TWIC_CCL_read(line, &record);
+  result = ccl_read(line, &record);
   if (result != TC_TWIC_CCL_OK)
     return result;
   if (stream->visit(stream->context, &record) != TC_OK)
@@ -63,7 +85,7 @@ static TC_TWIC_CCL_result emit_record(TC_TWIC_CCL_stream* stream, TC_bytes line)
   return TC_TWIC_CCL_OK;
 }
 
-TC_TWIC_CCL_result TC_TWIC_CCL_stream_update(TC_TWIC_CCL_stream* stream, TC_bytes chunk)
+static TC_TWIC_CCL_result ccl_stream_update(TC_TWIC_CCL_stream* stream, TC_bytes chunk)
 {
   if (!stream)
     return TC_TWIC_CCL_ARGUMENT;
@@ -100,7 +122,15 @@ TC_TWIC_CCL_result TC_TWIC_CCL_stream_update(TC_TWIC_CCL_stream* stream, TC_byte
   return TC_TWIC_CCL_OK;
 }
 
-TC_TWIC_CCL_result TC_TWIC_CCL_stream_finish(TC_TWIC_CCL_stream* stream)
+#if TC_CCL_SELECTED(STREAM)
+TC_TWIC_CCL_result TC_TWIC_CCL_stream_update(TC_TWIC_CCL_stream* stream, TC_bytes chunk)
+{
+  return ccl_stream_update(stream, chunk);
+}
+
+#endif
+
+static TC_TWIC_CCL_result ccl_stream_finish(TC_TWIC_CCL_stream* stream)
 {
   if (!stream)
     return TC_TWIC_CCL_ARGUMENT;
@@ -114,6 +144,16 @@ TC_TWIC_CCL_result TC_TWIC_CCL_stream_finish(TC_TWIC_CCL_stream* stream)
   return TC_TWIC_CCL_OK;
 }
 
+#if TC_CCL_SELECTED(STREAM)
+TC_TWIC_CCL_result TC_TWIC_CCL_stream_finish(TC_TWIC_CCL_stream* stream)
+{
+  return ccl_stream_finish(stream);
+}
+
+#endif
+#endif
+
+#if TC_CCL_SELECTED(CSV_LOOKUP)
 typedef struct {
   TC_bytes fascn;
   int listed;
@@ -136,16 +176,19 @@ TC_TWIC_CCL_result TC_TWIC_CCL_contains(TC_bytes csv, TC_bytes fascn, size_t max
   if (!listed || !fascn.data || fascn.length != TC_TWIC_CCL_FASCN_BYTES ||
       (!csv.data && csv.length))
     return TC_TWIC_CCL_ARGUMENT;
-  result = TC_TWIC_CCL_stream_init(&stream, csv.length, max_records, lookup_record, &lookup);
+  result = ccl_stream_init(&stream, csv.length, max_records, lookup_record, &lookup);
   if (result == TC_TWIC_CCL_OK)
-    result = TC_TWIC_CCL_stream_update(&stream, csv);
+    result = ccl_stream_update(&stream, csv);
   if (result == TC_TWIC_CCL_OK)
-    result = TC_TWIC_CCL_stream_finish(&stream);
+    result = ccl_stream_finish(&stream);
   if (result == TC_TWIC_CCL_OK)
     *listed = lookup.listed;
   return result;
 }
 
+#endif
+
+#if TC_CCL_NEEDS_INDEX
 static TC_TWIC_CCL_result read_key(const TC_TWIC_CCL_source* source, size_t position, TC_bytes* out)
 {
   TC_bytes key = {NULL, 0};
@@ -157,8 +200,8 @@ static TC_TWIC_CCL_result read_key(const TC_TWIC_CCL_source* source, size_t posi
   return TC_TWIC_CCL_OK;
 }
 
-TC_TWIC_CCL_result TC_TWIC_CCL_index_prepare(const TC_TWIC_CCL_source* source, size_t max_records,
-                                             TC_TWIC_CCL_index* out)
+static TC_TWIC_CCL_result ccl_index_prepare(const TC_TWIC_CCL_source* source, size_t max_records,
+                                            TC_TWIC_CCL_index* out)
 {
   uint8_t previous[TC_TWIC_CCL_FASCN_BYTES];
   if (!source || !out || !source->read)
@@ -181,6 +224,16 @@ TC_TWIC_CCL_result TC_TWIC_CCL_index_prepare(const TC_TWIC_CCL_source* source, s
   return TC_TWIC_CCL_OK;
 }
 
+#if TC_CCL_SELECTED(INDEX_SOURCE)
+TC_TWIC_CCL_result TC_TWIC_CCL_index_prepare(const TC_TWIC_CCL_source* source, size_t max_records,
+                                             TC_TWIC_CCL_index* out)
+{
+  return ccl_index_prepare(source, max_records, out);
+}
+
+#endif
+
+#if TC_CCL_NEEDS_MEMORY
 static TC_status memory_key(void* context, size_t position, TC_bytes* out)
 {
   const TC_bytes* image = context;
@@ -190,7 +243,7 @@ static TC_status memory_key(void* context, size_t position, TC_bytes* out)
   return TC_OK;
 }
 
-TC_TWIC_CCL_result TC_TWIC_CCL_index_from_memory(const TC_bytes* image, size_t max_records,
+TC_TWIC_CCL_result tc_twic_ccl_index_from_memory(const TC_bytes* image, size_t max_records,
                                                  TC_TWIC_CCL_index* out)
 {
   if (!image || !out || (!image->data && image->length) ||
@@ -201,11 +254,20 @@ TC_TWIC_CCL_result TC_TWIC_CCL_index_from_memory(const TC_bytes* image, size_t m
     return TC_TWIC_CCL_INVALID;
   const TC_TWIC_CCL_source source = {(void*)image, image->length / TC_TWIC_CCL_FASCN_BYTES,
                                      memory_key};
-  return TC_TWIC_CCL_index_prepare(&source, max_records, out);
+  return ccl_index_prepare(&source, max_records, out);
 }
 
-TC_TWIC_CCL_result TC_TWIC_CCL_index_contains(const TC_TWIC_CCL_index* index, TC_bytes fascn,
-                                              size_t max_reads, int* listed)
+#if TC_CCL_SELECTED(INDEX_MEMORY)
+TC_TWIC_CCL_result TC_TWIC_CCL_index_from_memory(const TC_bytes* image, size_t max_records,
+                                                 TC_TWIC_CCL_index* out)
+{
+  return tc_twic_ccl_index_from_memory(image, max_records, out);
+}
+#endif
+#endif
+
+static TC_TWIC_CCL_result ccl_index_contains(const TC_TWIC_CCL_index* index, TC_bytes fascn,
+                                             size_t max_reads, int* listed)
 {
   uint8_t query[TC_TWIC_CCL_FASCN_BYTES];
   size_t begin = 0, end;
@@ -238,6 +300,18 @@ TC_TWIC_CCL_result TC_TWIC_CCL_index_contains(const TC_TWIC_CCL_index* index, TC
   *listed = 0;
   return TC_TWIC_CCL_OK;
 }
+
+#if TC_CCL_HAS_INDEX
+TC_TWIC_CCL_result TC_TWIC_CCL_index_contains(const TC_TWIC_CCL_index* index, TC_bytes fascn,
+                                              size_t max_reads, int* listed)
+{
+  return ccl_index_contains(index, fascn, max_reads, listed);
+}
+
+#endif
+#endif
+
+#if TC_CCL_SELECTED(FRESHNESS)
 TC_TWIC_CCL_result TC_TWIC_CCL_check_freshness(const TC_TWIC_CCL_metadata* metadata,
                                                const TC_TWIC_CCL_freshness_policy* policy)
 {
@@ -251,6 +325,9 @@ TC_TWIC_CCL_result TC_TWIC_CCL_check_freshness(const TC_TWIC_CCL_metadata* metad
   return TC_TWIC_CCL_OK;
 }
 
+#endif
+
+#if TC_CCL_SELECTED(SNAPSHOT)
 static TC_TWIC_CCL_result snapshot_result(TC_TLV_result result)
 {
   switch (result) {
@@ -336,6 +413,7 @@ TC_TWIC_CCL_result TC_TWIC_CCL_snapshot_contains(const TC_TWIC_CCL_snapshot* slo
     return TC_TWIC_CCL_ARGUMENT;
   if (slot->state == TC_SNAPSHOT_RETIRED)
     return TC_TWIC_CCL_STALE;
-  return TC_TWIC_CCL_index_contains(&slot->index, fascn, max_reads, listed);
+  return ccl_index_contains(&slot->index, fascn, max_reads, listed);
 }
+#endif
 #endif

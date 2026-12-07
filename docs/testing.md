@@ -8,9 +8,9 @@ Run the host tests from a checkout. CMake builds the enabled munit and doctest t
 and configuration checks. The test fixtures are already in the source tree.
 
 ```sh
-cmake -S . -B build -DTINY_CRYPTO_BUILD_TESTS=ON
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTINY_CRYPTO_BUILD_TESTS=ON
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure --label-exclude '^extended$'
 ```
 
 Use `ctest --test-dir build --show-only` to list the configured tests. Build the executable before
@@ -19,8 +19,47 @@ the failures.
 
 ## Make targets
 
-Slow vector, oracle and packaging tests carry the `extended` CTest label. Run them after major work
-and before a release.
+Slow vector, oracle and packaging tests carry the `extended` CTest label. Run the native and
+Rust suites from a checkout before a release:
+
+```sh
+make test-full
+TINY_CRYPTO_VECTOR_ROOT="$PWD/tests/vectors" \
+  cargo +stable test --locked --workspace --all-features -- --include-ignored
+```
+
+Run the Rust selector tests for operations enabled through an application manifest. The format
+runner exercises the public Rust APIs and checks the native archive exports. It supplies the
+paths to the checked-in vectors.
+
+```sh
+RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_format_selectors.py
+```
+
+Use `--family x509_path` to run only the X.509 path profiles. Run with `--help` for the full
+list of families.
+
+The AES runner checks known answers and native archive symbols across all three key widths.
+It covers operation selectors, their shortcuts, and mixed-width builds. Use `--width` to
+limit the single-width cases, `--operation` to select a fixed-width operation, or `--dynamic`
+to check the runtime-width API on its own. The mixed-width profiles also run unless you pass
+`--operation`.
+
+```sh
+RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_aes_archive.py
+```
+
+The package check builds the two crate archives from a checkout and compiles them offline
+from the packaged sources. Run `cargo +stable fetch --locked` once if the dependency cache
+is empty.
+
+```sh
+RUSTUP_TOOLCHAIN=stable python3 tests/rust/check_packages.py
+```
+
+GitHub runs the pre-release checks when you select `pre_release` under **Actions → CI → Run
+workflow**, or push a tag that matches `v*`. See the [CI checks](verification.md#ci-verification)
+for the full matrix.
 
 | Target                                  | Runs                                                                         |
 | --------------------------------------- | ---------------------------------------------------------------------------- |
@@ -41,11 +80,11 @@ MemorySanitizer uses a dedicated Clang build because every linked object must be
 Individual `TINY_CRYPTO_*` options override the profile defaults.
 
 ```sh
-cmake -S . -B build-full \
+cmake -S . -B build-full -DCMAKE_BUILD_TYPE=Release \
   -DTINY_CRYPTO_BUILD_TESTS=ON \
   -DTINY_CRYPTO_RESOURCE_PROFILE=desktop
-cmake --build build-full --parallel
-ctest --test-dir build-full --output-on-failure
+cmake --build build-full --config Release --parallel
+ctest --test-dir build-full -C Release --output-on-failure
 ```
 
 Configuration tests compile minimal, maximal and invalid combinations and check that the installed
@@ -114,15 +153,16 @@ the configured flash, RAM, stack and work ceilings. The `*_compile_avr` tests ru
 `avr-gcc`. With `qemu-system-avr` also on the path, the `*_qemu_avr` tests run AES, AES key wrap
 and a scripted PIV read on an emulated ATmega328P through `tests/avr/run_qemu.py`.
 
-`tools/measure_avr_resources.py --check tests/budgets/avr.json` enforces the linked flash, static
-RAM and project stack ceilings in `tests/budgets/avr.json` with avr-gcc 16, the major version the
-file records; another major version is rejected unless `--allow-compiler-mismatch` is passed. On
-macOS `brew install osx-cross/avr/avr-gcc@16` provides it with the AVR binutils on `PATH`, and
-the tool finds that keg; `AVR_CC` names another compiler. `--write-budgets tests/budgets/avr.json`
-re-derives every ceiling from a fresh measurement for review as a diff. The benchmark report
-finds the Pico SDK at
-`build-tools/pico-sdk` and the Arm compiler in the PlatformIO `toolchain-gccarmnoneeabi` package
-unless `PICO_SDK_PATH` and `PICO_TOOLCHAIN_PATH` name other locations.
+Run `tools/measure_avr_resources.py --check tests/budgets/avr.json` to check linked flash, static
+RAM, and project stack. The tool requires the recorded major version, avr-gcc 16, by default.
+Use `--allow-compiler-mismatch` to run another major version. On macOS, install the compiler and
+binutils with `brew install osx-cross/avr/avr-gcc@16`. The tool finds that Homebrew keg.
+Set `AVR_CC` to name another compiler.
+
+Use `--write-budgets tests/budgets/avr.json` to record fresh ceilings and review the diff. The
+benchmark report looks for the Pico SDK at `build-tools/pico-sdk` and the Arm compiler in the
+PlatformIO `toolchain-gccarmnoneeabi` package. Set `PICO_SDK_PATH` or `PICO_TOOLCHAIN_PATH` to
+override those locations.
 
 ## ESP-IDF signed image tests
 
@@ -213,8 +253,7 @@ signs its own CRLs, and the revocation engine accepts it as CRL signer with an e
 certificate is current and permits cRLSign (RFC 5280 section 6.3.3 (f),
 [revocation](x509-revocation.md)). The vendored CRLs in
 `tests/vectors/x509/crl/sd33` expire on 2026-10-01 and the OCSP responses on 2026-09-30, so the
-tests evaluate at 2026-09-29T18:00:00Z. Later live runs find no current evidence and need
-`TC_VALIDATION_REVOCATION_WHEN_AVAILABLE`.
+tests evaluate at 2026-09-29T18:00:00Z. Supply current evidence for live validation.
 
 ## Hardware tests
 

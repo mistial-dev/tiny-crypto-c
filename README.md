@@ -8,22 +8,30 @@
 [![License: GPL v2+](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
 [![CLA assistant](https://cla-assistant.io/readme/badge/mistial-dev/tiny-crypto-c)](https://cla-assistant.io/mistial-dev/tiny-crypto-c)
 
-tiny-crypto-c is a heap-free C99 library for embedded cryptography and smart-card credential
-validation. It builds as a static library and includes freestanding C++11 wrappers. You provide
-the buffers and workspaces. Parsers borrow slices of your input, so keep those bytes available
-while you use the parsed result.
+tiny-crypto-c is a heap-free cryptography library for C99, with C++11 wrappers and a `no_std`
+Rust API. Protect packets and stored records, authenticate messages, or verify signed firmware
+with a build that includes only the operations your application selects. You supply the buffers
+and workspaces, so you can size them alongside the rest of your firmware.
 
-## Build and run the tests
+| I need to…                                                | Start with                                                                                            |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Encrypt and authenticate packets or stored records        | [AES-GCM or AES-CCM](docs/api.md#authenticated-encryption)                                            |
+| Verify a firmware signature with a provisioned public key | [ECDSA](docs/ec.md) or [RSA](docs/rsa.md) verification. Key generation is a separate build option.    |
+| Authenticate messages or derive keys                      | [HMAC and key derivation](docs/api.md#hashes-and-key-derivation), [AES-CMAC](docs/api.md#tag-lengths) |
 
-From a checkout with CMake 3.24 or newer, Make, Python 3, and a C/C++ toolchain, run the quick
-host suite.
+[Start in C](#quick-start-in-c) · [Start in Rust](docs/rust.md) · [Measure flash and RAM](docs/benchmarks.md)
+
+## Quick start in C
+
+Build the default library from a checkout with CMake 3.24 or newer and a C compiler. This build
+enables AES-128 CTR and SHA-256.
 
 ```sh
-make test
+cmake -S . -B build-quick -DTINY_CRYPTO_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build-quick --parallel
 ```
 
-The default library enables AES-128 CTR and SHA-256. Save this program as `sha256-demo.c` to hash
-`abc` and print the digest. Use a MAC when the receiver needs to authenticate a message.
+Save this program as `sha256-demo.c` to hash `abc` and print the digest.
 
 ```c
 #include <stdio.h>
@@ -44,62 +52,56 @@ int main(void)
 }
 ```
 
+With a Unix-style toolchain and a single-config CMake build, compile and run the example.
+
 ```sh
-cc -std=c99 -I src sha256-demo.c build/libtiny-crypto-c.a -o build/sha256-demo
-./build/sha256-demo
+cc -std=c99 -I src sha256-demo.c build-quick/libtiny-crypto-c.a -o build-quick/sha256-demo
+./build-quick/sha256-demo
 ```
 
-To link the library from an existing CMake project, add the checkout as a subdirectory.
+Expected output is `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`.
+
+For CMake projects on any supported host, add the checkout as a subdirectory and link its target.
 
 ```cmake
 add_subdirectory(path/to/tiny-crypto-c)
 target_link_libraries(firmware PRIVATE tiny-crypto-c::tiny-crypto-c)
 ```
 
-The build guide covers installation, Arduino, and direct-source builds.
-[Building and integrating](docs/building.md)
+Use `find_package(tiny-crypto-c CONFIG REQUIRED)` if you've installed the library separately.
+[CMake installation](docs/building.md#installing) · [Arduino and direct-source builds](docs/building.md#direct-source-builds)
 
-For .NET, Python, or Rust, the optional host shared library exposes hashing and ECDSA
-verification through a versioned C ABI. [FFI guide](docs/ffi.md)
+## Fit the build to your application
 
-## Choose a build for your application
+**C and C++.** Select operations with CMake switches, then choose the `micro`, `mini`, or
+`desktop` resource profile to tune settings such as the AES S-box implementation.
+[Minimal C build](docs/configuration.md#minimal-build) · [C++ wrappers](docs/cpp.md)
 
-Set the application target before adding the subdirectory, or pass it on the CMake command line.
-Pick the `micro`, `mini`, or `desktop` resource profile separately to tune memory and speed.
+**Rust.** Cargo features start empty. Pick `aes128-block-encrypt` for a protocol that calls only
+the AES-128 block primitive, or choose your protocol's authenticated mode to protect a message.
+[Cargo features and examples](docs/rust.md) · [Pico and Pico 2 builds](docs/rust-testing.md#run-aes-128-on-pico-or-pico-2)
 
-| If you are building…             | Start with…                                                                       |
-| -------------------------------- | --------------------------------------------------------------------------------- |
-| A DESFire application            | `desfire` for AES and TDEA modes, chained CMAC, AN10922, and CRCs                 |
-| A PIV reader                     | `piv` for PIV commands, secure messaging, certificate validation, and card checks |
-| A TWIC reader                    | `twic` for the PIV features plus TWIC Legacy and NEXGEN                           |
-| An ePassport reader              | `mrtd` for Doc 9303 cryptographic primitives, LDS, and EAC CVC parsing            |
-| A custom protocol or data format | Individual feature switches, or `full` to explore the library                     |
+The Arduino Uno and Pico 2 benchmarks report linked flash and static RAM by operation. Use
+those figures to compare configurations and measure stack use with your own firmware.
+[Embedded benchmarks](docs/benchmarks.md) · [Workspaces and limits](docs/api.md#workspaces-and-limits)
 
-The target guide lists the exact feature sets and legacy algorithms. The configuration guide
-covers individual switches, including authenticated encryption and the available AES S-box
-implementations. [Application targets](docs/targets.md) · [Configuration](docs/configuration.md)
+## Test and review a build
 
-## Plan an integration
+With Make, CMake 3.24 or newer, CTest, Python 3, and a C/C++ toolchain, run the
+quick host suite from a checkout.
 
-- **Protect a message.** Enable the authenticated mode and follow its nonce and tag requirements.
-  Check every result before consuming the output.
-  [Authenticated encryption](docs/api.md#authenticated-encryption)
-- **Read or validate a credential.** Choose the card profile explicitly, provide the APDU transport
-  and trust sources, then select the report checks your application requires. The reader example
-  shows the flow from the card inventory to the acceptance decision.
-  [Credential reader](docs/credential-reader.md) ·
-  [Card check](docs/piv-card-check.md)
-- **Budget flash, RAM, and work.** Size caller-owned workspaces for the operations you enable.
-  Review published flash and static RAM measurements for Arduino Uno and Raspberry Pi Pico 2
-  alongside the work limits for certificate and object parsing. [Benchmarks](docs/benchmarks.md) ·
-  [Workspaces and limits](docs/api.md#workspaces-and-limits)
-- **Review the evidence.** The verification guide names the test vectors, captured fixtures,
-  sanitizer jobs, and fuzz targets. Use the test guide to run the checks for your build.
-  [Verification](docs/verification.md) · [Testing](docs/testing.md)
+```sh
+make test
+```
+
+The test guide covers extended suites and optional card hardware tests. The verification guide
+lists the test vectors, captured fixtures, sanitizers, and fuzz targets.
+[Testing](docs/testing.md) · [Verification](docs/verification.md)
 
 ## Documentation
 
-- **API and platforms.** [C API](docs/api.md), [C++ wrappers](docs/cpp.md), [ESP32-P4](docs/esp32-p4.md),
+- **API and platforms.** [C API](docs/api.md), [C++ wrappers](docs/cpp.md), [Rust](docs/rust.md),
+  [shared C ABI and .NET, Python, and Rust interop](docs/ffi.md), [ESP32-P4](docs/esp32-p4.md),
   and [migrating from 1.x](docs/migration-2.0.md).
 - **Cryptography.** [Block modes](docs/api.md#block-cipher-modes),
   [DES and TDEA](docs/api.md#des-and-tdea), [DES MACs](docs/api.md#des-message-authentication),
@@ -113,17 +115,19 @@ implementations. [Application targets](docs/targets.md) · [Configuration](docs/
   [trust anchors](docs/x509-trust-anchors.md), [CRL parsing](docs/x509-crl.md),
   [revocation](docs/x509-revocation.md), [OCSP](docs/x509-ocsp.md), [CMS](docs/cms.md),
   and [validation contexts](docs/validation.md).
-- **Smart cards.** [APDUs](docs/apdu.md), [PIV commands](docs/piv-card.md),
+- **Smart cards.** [Application targets](docs/targets.md), [credential reader](docs/credential-reader.md),
+  [card check](docs/piv-card-check.md), [APDUs](docs/apdu.md), [PIV commands](docs/piv-card.md),
   [secure messaging](docs/piv-sm.md), [PIV CVCs](docs/piv-cvc.md), [FASC-N](docs/fascn.md),
   [PIV and TWIC validation](docs/credential-validation.md), [TWIC canceled card lists](docs/twic-ccl.md),
   [TWIC barcodes](docs/twic-barcode.md), and [LDS security objects](docs/lds.md).
 
 ## Versioning
 
-Releases follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). The public API
-comprises the installed headers, documented behavior and status values, build options and the
-installed CMake target. Rebuild the library with the application toolchain when upgrading. Callers
-upgrading from 1.x follow [Migrating to 2.0](docs/migration-2.0.md).
+Releases follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). The C API
+comprises the installed headers, documented behavior and status values, build options, and the
+installed CMake target. The Rust crate has its own Cargo version. Rebuild the library with the
+application toolchain when upgrading. Callers upgrading from 1.x follow
+[Migrating to 2.0](docs/migration-2.0.md).
 
 ## License
 

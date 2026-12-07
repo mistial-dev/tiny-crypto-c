@@ -4,9 +4,9 @@
 
 # Test vectors and CI verification
 
-Use the tables to find the test for an algorithm or credential format and see what it checks.
-`test_vector_manifests` checks the SHA-256 digests of files under `tests/vectors/` against the
-checked-in `SHA256SUMS` manifests. See [Running the tests](testing.md) for local commands.
+`test_vector_manifests` compares the SHA-256 digests of files under `tests/vectors/` with the
+checked-in `SHA256SUMS` manifests. The tables list the suites that exercise those vectors and the
+checks run in CI. [Run the tests locally](testing.md)
 
 ## Known-answer test corpora
 
@@ -25,17 +25,17 @@ checked-in `SHA256SUMS` manifests. See [Running the tests](testing.md) for local
 
 ### Hashes, MACs, KDFs, and DRBGs
 
-| Corpus / standard                                                                                                                                                      | Location                             | Tests                                                                   | Scope                                                                                                 |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| [NIST CAVP SHS and HMAC](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (FIPS 180-4, FIPS 198-1)                                           | `tests/vectors/hash/cavp/`           | `test_hash` (`TINY_CRYPTO_TEST_FULL=ON`)                                | SHA-1, SHA-224, SHA-256, SHA-384, SHA-512 short/long/Monte Carlo messages and HMAC vectors            |
-| [C2SP Wycheproof](https://github.com/C2SP/wycheproof) HMAC and HKDF (RFC 2104, RFC 5869)                                                                               | `tests/vectors/wycheproof/`          | `test_wycheproof_hmac`, `test_hkdf_wycheproof`                          | HMAC-SHA-1/224/256/384/512 and HKDF-SHA-1/256/384/512 positive and negative vectors                   |
-| [RFC 1321](https://www.rfc-editor.org/rfc/rfc1321)                                                                                                                     | `tests/hash/md5.c`                   | `test_md5`                                                              | RFC 1321 digests, 55/56/63/64/65/128/256-byte padding boundaries, and 1,000,000-byte streaming digest |
-| [NIST ACVP KMAC-256](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-185) and [C2SP Wycheproof](https://github.com/C2SP/wycheproof) | `tests/vectors/kmac/`, `wycheproof/` | `test_kmac_acvp`, `test_kmac_acvp_table`, `test_wycheproof_kmac`        | Fixed-output KMAC256 generation and verification with and without customization strings               |
-| [NIST CAVP KBKDFVS](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-108r1)                                                          | `tests/vectors/kdf/cavp/`            | `test_kdf`, `test_kdf_192`, `test_kdf_256` (`TINY_CRYPTO_TEST_FULL=ON`) | Counter, feedback, and double-pipeline KBKDF over HMAC and CMAC PRFs                                  |
-| [NIST ACVP HKDF](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (RFC 5869, SP 800-56Cr1/r2)                                                | `tests/vectors/kdf/acvp_hkdf/`       | `test_hkdf`, `test_hkdf_acvp`                                           | Extract, expand, and combined HKDF vectors across SHA-1, SHA-224, SHA-256, SHA-384, and SHA-512       |
-| [NIST KAS 2014 and ACVP KDA OneStep](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-56Cr1/r2)                                      | `tests/vectors/kda/`                 | `test_sskdf`                                                            | One-step hash KDF vectors across SHA-1, SHA-224, SHA-256, SHA-384, and SHA-512                        |
-| NXP AN10922                                                                                                                                                            | `tests/an10922/test.c`               | `test_an10922`                                                          | AES-128 and TDEA key diversification worked examples                                                  |
-| [NIST CAVP DRBGVS](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-90A)                                                             | `tests/vectors/drbg/cavp/`           | `test_drbg_cavp`                                                        | Hash_DRBG, HMAC_DRBG, and CTR_DRBG across `no_reseed`, `pr_false`, and `pr_true` response files       |
+| Corpus / standard                                                                                                                                                      | Location                                                | Tests                                                                   | Scope                                                                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| [NIST CAVP SHS and HMAC](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (FIPS 180-4, FIPS 198-1)                                           | `tests/vectors/hash/cavp/`                              | `test_hash` (`TINY_CRYPTO_TEST_FULL=ON`)                                | SHA-1, SHA-224, SHA-256, SHA-384, SHA-512 short/long/Monte Carlo messages and HMAC vectors                                   |
+| [C2SP Wycheproof](https://github.com/C2SP/wycheproof) HMAC and HKDF (RFC 2104, RFC 5869)                                                                               | `tests/vectors/wycheproof/`                             | `test_wycheproof_hmac`, `test_hkdf_wycheproof`                          | HMAC-SHA-1/224/256/384/512 and HKDF-SHA-1/256/384/512 positive and negative vectors                                          |
+| [RFC 1321](https://www.rfc-editor.org/rfc/rfc1321)                                                                                                                     | `tests/hash/md5.c`                                      | `test_md5`                                                              | RFC 1321 digests, 55/56/63/64/65/128/256-byte padding boundaries, and 1,000,000-byte streaming digest                        |
+| [NIST ACVP KMAC-256](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-185) and [C2SP Wycheproof](https://github.com/C2SP/wycheproof) | `tests/vectors/kmac/`, `wycheproof/`                    | `test_kmac_acvp`, `test_kmac_acvp_table`, `test_wycheproof_kmac`        | Fixed-output KMAC256 generation and verification with and without customization strings                                      |
+| [NIST CAVP KBKDFVS](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-108r1)                                                          | `tests/vectors/kdf/cavp/`                               | `test_kdf`, `test_kdf_192`, `test_kdf_256` (`TINY_CRYPTO_TEST_FULL=ON`) | Counter, feedback, and double-pipeline KBKDF over HMAC and CMAC PRFs                                                         |
+| [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869) and [NIST ACVP HKDF](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-56Cr1/r2)   | `tests/kdf/hkdf_test.c`, `tests/vectors/kdf/acvp_hkdf/` | `test_hkdf`, `test_hkdf_acvp`                                           | RFC and independent extract and expand vectors. ACVP combined derivation with SHA-1, SHA-224, SHA-256, SHA-384, and SHA-512. |
+| [NIST KAS 2014 and ACVP KDA OneStep](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-56Cr1/r2)                                      | `tests/vectors/kda/`                                    | `test_sskdf`                                                            | One-step derivation with SHA-224, SHA-256, SHA-384, and SHA-512. Independent vectors cover SHA-1.                            |
+| NXP AN10922                                                                                                                                                            | `tests/an10922/test.c`                                  | `test_an10922`                                                          | AES-128 and TDEA key diversification worked examples                                                                         |
+| [NIST CAVP DRBGVS](https://csrc.nist.gov/projects/cryptographic-algorithm-validation-program) (SP 800-90A)                                                             | `tests/vectors/drbg/cavp/`                              | `test_drbg_cavp`                                                        | Hash_DRBG, HMAC_DRBG, and CTR_DRBG across `no_reseed`, `pr_false`, and `pr_true` response files                              |
 
 ### Asymmetric cryptography
 
@@ -68,36 +68,76 @@ checked-in `SHA256SUMS` manifests. See [Running the tests](testing.md) for local
 | TSA TWIC Legacy and NEXGEN synthetic fixtures (TWIC Part 2 v5, ANSI AAMVA)                                                                                                         | `tests/vectors/twic/synthetic/`  | `test_twic_synthetic_fixture`, `test_twic_synthetic_validation`, `test_twic_ccl`, `test_aamva`                                | Legacy and NEXGEN CHUIDs, TPK, CCL, private-object encryption, and AAMVA barcode payloads                           |
 | BSI TR-03110 EAC CVCs (eID testbeds and generated malformed suite)                                                                                                                 | `tests/vectors/eac/cvc/`         | `test_eac_schema`, `test_eac_cvc`, `test_eac_corpus`                                                                          | 99+ CVCs, 54 malformed variants, contextual field/signature widths, and public-key encodings                        |
 
+## Rust vector replay
+
+Run the Cargo integration tests to replay the checked-in vectors through the
+safe Rust APIs. [Rust test commands](rust-testing.md#run-the-extended-tests)
+
+| Coverage                | Rust test targets                                                                                           | Examples from the shared corpora                                                                                                |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Ciphers and MACs        | `native_vectors`, `aes_mode_vectors`, `cmac_vectors`, `des_vectors`                                         | NIST AES block and mode tests, AES-CTR, CMAC, KW/KWP, CAVP TDEA known answers and multi-block tests, and Wycheproof AES vectors |
+| Hashes, KDFs, and DRBGs | `native_vectors`, `hmac_wycheproof`, `hkdf_vectors`, `kdf_vectors`, `kmac_vectors`, `drbg_vectors`          | NIST SHA, HMAC, HKDF, KBKDF, KMAC256, and DRBG vectors, plus Wycheproof HMAC, HKDF, and KMAC256                                 |
+| Public-key operations   | `ec_vectors`, `ecdsa_wycheproof`, `rsa_cavp`, `rsa_oaep`                                                    | NIST ECDH, ECDSA and RSA signatures, plus Wycheproof ECDH, ECDSA, RSA signatures and RSA-OAEP decryption                        |
+| Certificates and cards  | `x509_trust`, `cms_trust`, `piv_federal_authentication`, `twic_legacy_replay`, `twic_nexgen_authentication` | NIST PKITS revocation, SD 33 contact and protected-response replay, and synthetic TWIC evidence and proofs                      |
+
+The AES mode tests run the 316-case Wycheproof GCM set at 128, 192, and 256
+bits. They cover one-shot and streaming seal, opening into a buffer and in
+place, and cleanup on tag failure. The same test target runs 552 Wycheproof
+CCM cases, 240 Wycheproof EAX cases, and 6,000 CAVP KW and KWP vectors across
+all three key sizes.
+
+The ECDH replay checks 2,804 Wycheproof cases using SEC1 points and X.509
+public keys for P-256 and P-384. ECDSA checks 8,092 SHA-2, SHA-3, and SHAKE
+cases in DER and P1363 formats across P-192, P-256, and P-384. The optional
+replay uses Python 3 and the native runner's test-only prehash helper for
+SHA-3 and SHAKE. It counts skipped files for unsupported curves.
+
+The RSA Wycheproof replay checks 5,090 PKCS #1 v1.5 and PSS verification
+cases and 126 PKCS #1 v1.5 signing cases. PSS uses the vector's MGF1 digest
+and salt length. Strict PKCS #1 v1.5 verification rejects the 10 vectors
+whose `DigestInfo` omits the required NULL parameter.
+
+The native suite also covers TDEA Monte Carlo, internal primality tests, Unicode table
+generation, and alternative arithmetic backends. The Rust selector checks independently
+exercise individual operations and verify which symbols their native archives contain.
+
 ## CI verification
 
-[CI](../.github/workflows/ci.yml) runs on pushes to `master`, tags matching `v*`, pull requests
-targeting `master`, and manual dispatch. Start a [full corpus run](../.github/workflows/full-tests.yml)
-manually when you need the extended test configurations.
+The [CI workflow](../.github/workflows/ci.yml) runs fast checks on pushes and pull requests
+targeting `master`. To test a release candidate before tagging it, open **Actions → CI →
+Run workflow**, select the candidate branch, and enable `pre_release`. Pushing a `v*` tag
+also runs the pre-release checks. Both paths finish with the single `Release gate` job.
+Publish only after that job succeeds for the exact commit or tag being released.
 
-### Push and pull-request CI (`ci.yml`)
+### Push and pull-request checks
 
-| Job         | Environment and toolchains                                                          | Checks executed                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format`    | `ubuntu-latest`, Python 3.12, `pre-commit` 4.6.2                                    | `clang-format`, `mdformat`, trailing whitespace, EOF newlines, YAML syntax, and merge-conflict markers on files covered by the hooks                                                                                                                                                                                                                                                                                                  |
-| `host`      | `ubuntu-latest` (GCC, Clang), `macos-latest` (Apple Clang), `windows-latest` (MSVC) | Release build with `-DCMAKE_COMPILE_WARNING_AS_ERROR=ON`, full default CTest suite, and OpenSSL 3 cross-checks on Linux                                                                                                                                                                                                                                                                                                               |
-| `ffi`       | `ubuntu-latest`, `macos-latest`, `windows-latest`                                   | Python, Rust and .NET 8 smoke tests against the same installed shared library, with and without SHA-256 and ECDSA verification                                                                                                                                                                                                                                                                                                        |
-| `extended`  | `ubuntu-latest` (GCC and Clang, `CTEST_PARALLEL_LEVEL=4`)                           | Unicode 3.2/RFC 3454/4518 reference checks; AVR C++ header and 32-bit work-budget compile gates (`gcc-avr` + `qemu-system-avr`); ASan + UBSan + null-guard suite with OpenSSL 3 (`make test-sanitize`) and sanitizer benchmark linkage; Clang MemorySanitizer (`make test-msan`); feature-gating builds (`SHA-1/DES`, `SHA-384-only` under `-Werror`, shipped `KDF`); PlatformIO CI builds for `uno`, `esp32dev`, and `nucleo_f401re` |
-| `esp32p4`   | `espressif/idf:v5.5.1` container                                                    | Full `idf.py build size-components` for `examples/esp32-p4` across `piv`, `twic`, `piv` signed-RSA, and `piv` signed-ECDSA configurations                                                                                                                                                                                                                                                                                             |
-| `resources` | `ubuntu-latest`, pinned `avr-gcc` 16.1.0, ARM GCC 12.3, pinned Pico SDK, PlatformIO | `test_benchmark_report.py`, `test_measure_avr_resources.py`, `stage_embedded_package.py` + `pio pkg pack` + `test_package_boundaries.py`, `make benchmark-report-check` (Arduino Uno and RP2350), and `measure_avr_resources.py --check tests/budgets/avr.json` enforcing AVR flash and stack ceilings                                                                                                                                |
-| `parser`    | `ubuntu-latest`, Clang with `TINY_CRYPTO_BUILD_FUZZERS=ON`                          | Mbed TLS `test_suite_asn1parse.data` length tests, X.509/PIV/EAC schema tests, regression replay (`^test_fuzz_`), and 60-second seeded libFuzzer runs for `fuzz_tlv`, `fuzz_pki`, `fuzz_piv_apdu`, `fuzz_gzip`, `fuzz_ocsp`, and `fuzz_twic`                                                                                                                                                                                          |
+- Build C and C++ on Linux with GCC and Clang, on macOS with Apple Clang, and on Windows
+  with MSVC. Run CTest with warnings treated as errors in the build and with the
+  `extended` label excluded from the test run.
+- Test the installed FFI with Python, Rust and .NET on all three host platforms. Run
+  Rust unit tests, rustdoc, lint and package checks, and representative feature-selection
+  tests on Rust 1.85.
+- Build the ESP32-P4 examples and check the linked AES-128 encrypt-only probes for the
+  RP2040 and RP2350 Arm. Replay parser regression fixtures and check repository formatting.
 
-### Full corpus workflow (`full-tests.yml`)
+### Pre-release checks
 
-The manually dispatched `full` job runs on `ubuntu-latest` across five configurations with
-`TINY_CRYPTO_TEST_FULL=ON` and all `extended` CTest targets enabled:
+- Run the [full native suites](../.github/workflows/full-tests.yml), including CAVP,
+  Wycheproof, extended CTest cases, and the sanitizer configurations. The C host jobs
+  also run extended tests on macOS and Windows.
+- Replay the Rust vector corpus on Linux, macOS and Windows. Run the native selector
+  matrices, check archive exports for isolated and mixed AES profiles and representative
+  RSA operation and hash pairs, and inspect the linked Arm and Hazard3 probes.
+- Run the Unicode and AVR checks, PlatformIO examples, embedded resource budgets,
+  and seeded parser fuzz campaigns.
 
-- GCC and Clang Release (`make test-full` with OpenSSL 3 cross-checks).
-- GCC and Clang ASan + UBSan + null-guard (`make test-sanitize-full` with OpenSSL 3 cross-checks).
-- Clang MemorySanitizer (`make test-msan-full`).
+See [Running the tests](testing.md) for the local commands.
 
 ### Repository invariant tests
 
-The default host suite also executes repository-level structural checks:
+The host suites also execute repository-level structural checks. These checks
+run routinely, except `test_application_targets`, which runs in the pre-release
+suite because it builds every application profile.
 
 - `test_heap_free`: verifies no library object links `malloc`, `calloc`, `realloc`, or `free`.
 - `test_minimal_core`: verifies an all-features-off build links only `src/common.c`.

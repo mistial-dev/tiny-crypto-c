@@ -4,11 +4,15 @@
  * CRL and CRL-entry extensions: decoding, critical-extension policy,
  * issuing distribution point scope and freshness (RFC 5280 sections 5.2, 5.3). */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_X509_REVOCATION
+#include "pki_internal.h"
+#include "der_internal.h"
+#include "tlv_internal.h"
+#if TC_X509_NEEDS_CRL_EXTENSIONS
 #include "x509_crl_internal.h"
 #include "x509_time_internal.h"
 #include "pki_extensions_internal.h"
 
+#if TC_X509_NEEDS_CRL_ENTRIES
 TC_TLV_result tc_x509_crl_entry_policy(const TC_X509_crl_extensions* crl,
                                        const tc_x509_crl_entry_info* entry)
 {
@@ -28,7 +32,9 @@ TC_TLV_result tc_x509_crl_entry_policy(const TC_X509_crl_extensions* crl,
     return TC_TLV_INVALID;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_X509_NEEDS_CRL_ENTRIES || TC_X509_NEEDS_CRL_INDEX
 TC_TLV_result tc_x509_crl_extension_policy(const TC_X509_crl_extensions* info)
 {
   const unsigned known = TC_X509_CRL_EXT_NUMBER | TC_X509_CRL_EXT_DELTA |
@@ -48,7 +54,9 @@ TC_TLV_result tc_x509_crl_extension_policy(const TC_X509_crl_extensions* info)
     return TC_TLV_INVALID;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_X509_NEEDS_CRL_RESOLVE
 TC_TLV_result tc_x509_crl_fresh_at(const TC_X509_crl* crl, const TC_X509_revocation_time* time,
                                    tc_x509_freshness* out)
 {
@@ -169,7 +177,7 @@ static TC_TLV_result distribution_cursor_init(const TC_X509_distribution_name* n
     result = tc_pki_general_names_contents_check(name->contents, limits, tree);
     if (result != TC_TLV_OK)
       return result;
-    result = TC_TLV_reader_init(&parsed.names, name->contents, TC_TLV_DER, limits);
+    result = tc_tlv_reader_init(&parsed.names, name->contents, TC_TLV_DER, limits);
   }
   if (result != TC_TLV_OK)
     return result;
@@ -288,7 +296,7 @@ TC_TLV_result tc_x509_crl_issuer_matches(const TC_X509_crl* crl,
   if (!crl || !point || !tree || !tree->work || !matched || !crl->issuer.length)
     return TC_TLV_ARGUMENT;
   if (!point->issuer.length)
-    return TC_X509_name_equal(certificate_issuer, crl->issuer, limits, names, tree->work, matched);
+    return tc_x509_name_equal(certificate_issuer, crl->issuer, limits, names, tree->work, matched);
   result = tc_pki_distribution_issuer_name(point->issuer, limits, tree, &issuer);
   if (result != TC_TLV_OK)
     return result;
@@ -302,6 +310,8 @@ TC_TLV_result tc_x509_crl_issuer_matches(const TC_X509_crl* crl,
   *matched = tc_pki_equal(issuer, crl->issuer);
   return TC_TLV_OK;
 }
+
+#endif
 
 TC_TLV_result tc_x509_crl_distribution_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                             const tc_pki_tree_workspace* tree,
@@ -376,15 +386,17 @@ TC_TLV_result tc_x509_crl_distribution_read(TC_bytes encoded, const TC_TLV_limit
   return TC_TLV_OK;
 }
 
+#if TC_X509_NEEDS_CRL_ENTRIES
 static TC_TLV_result crl_scalar(TC_bytes encoded, unsigned tag, TC_TLV_element* out)
 {
   const TC_TLV_limits limits = {encoded.length, encoded.length, 1, 0};
-  TC_TLV_result result = TC_TLV_read(encoded, TC_TLV_DER, &limits, out);
+  TC_TLV_result result = tc_tlv_read_definite(encoded, TC_TLV_DER, &limits, out);
   if (result != TC_TLV_OK)
     return result;
   return tc_tlv_tag_is(out, tag) && out->encoded.length == encoded.length ? TC_TLV_OK
                                                                           : TC_TLV_INVALID;
 }
+#endif
 
 TC_TLV_result tc_x509_crl_number_read(TC_bytes encoded, TC_bytes* out)
 {
@@ -393,7 +405,7 @@ TC_TLV_result tc_x509_crl_number_read(TC_bytes encoded, TC_bytes* out)
   TC_TLV_result result;
   if (!out)
     return TC_TLV_ARGUMENT;
-  result = TC_DER_integer(encoded, &value, &negative);
+  result = tc_der_integer(encoded, &value, &negative);
   if (result != TC_TLV_OK)
     return result;
   if (negative)
@@ -402,6 +414,7 @@ TC_TLV_result tc_x509_crl_number_read(TC_bytes encoded, TC_bytes* out)
   return TC_TLV_OK;
 }
 
+#if TC_X509_NEEDS_CRL_ENTRIES
 TC_TLV_result tc_x509_crl_invalidity_date_read(TC_bytes encoded, TC_X509_time* out)
 {
   TC_TLV_element element;
@@ -413,6 +426,7 @@ TC_TLV_result tc_x509_crl_invalidity_date_read(TC_bytes encoded, TC_X509_time* o
     return result;
   return tc_x509_time_value(&element, out);
 }
+#endif
 
 /* Presence and criticality bookkeeping shared by both extension scopes.
  * flag 0 marks an extension the scope does not recognize. The first such
@@ -443,7 +457,7 @@ static TC_TLV_result crl_general_names_read(TC_bytes encoded, const TC_TLV_limit
                                             const tc_pki_tree_workspace* tree, TC_bytes* out)
 {
   TC_bytes contents;
-  TC_TLV_result result = TC_DER_sequence(encoded, &contents);
+  TC_TLV_result result = tc_der_sequence(encoded, &contents);
   if (result != TC_TLV_OK)
     return result;
   result = tc_pki_general_names_contents_check(contents, limits, tree);
@@ -478,7 +492,7 @@ static TC_TLV_result crl_authority_read(TC_bytes encoded, const TC_TLV_limits* l
                                         TC_X509_authority_key_identifier* out)
 {
   TC_X509_authority_key_identifier identifier;
-  TC_TLV_result result = TC_X509_authority_key_identifier_read(encoded, limits, &identifier);
+  TC_TLV_result result = tc_x509_authority_key_identifier_read(encoded, limits, &identifier);
   if (result != TC_TLV_OK)
     return result;
   if (identifier.issuer.length) {
@@ -510,6 +524,7 @@ static unsigned crl_extension_flag(unsigned id)
   }
 }
 
+#if TC_X509_NEEDS_CRL_ENTRIES
 static unsigned crl_entry_extension_flag(unsigned id)
 {
   switch (id) {
@@ -523,6 +538,7 @@ static unsigned crl_entry_extension_flag(unsigned id)
     return 0;
   }
 }
+#endif
 
 typedef struct {
   const TC_TLV_limits* limits;
@@ -577,6 +593,7 @@ static TC_TLV_result crl_extension_visit(void* context, const TC_X509_extension*
   }
 }
 
+#if TC_X509_NEEDS_CRL_ENTRIES
 typedef struct {
   const TC_TLV_limits* limits;
   const tc_pki_tree_workspace* tree;
@@ -625,6 +642,7 @@ TC_TLV_result tc_x509_crl_entry_info_read(TC_bytes encoded, const TC_TLV_limits*
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 
 TC_TLV_result tc_x509_crl_extension_info_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                               const tc_pki_tree_workspace* tree, TC_bytes* oids,

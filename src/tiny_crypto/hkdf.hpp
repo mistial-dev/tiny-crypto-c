@@ -20,18 +20,22 @@ namespace tiny_crypto {
  * material is the concatenation of ikm_count spans. extract writes one
  * digest into a digest-sized array. The C functions document the argument
  * and failure rules. */
-#define TINY_CRYPTO_HKDF_FAMILY(N)                                                                 \
+#define TINY_CRYPTO_HKDF_FAMILY_EXTRACT(N)                                                         \
   TC_CPP_NODISCARD inline TC_status hkdf_sha##N##_extract(                                         \
       bytes salt, const bytes* ikm, size_t ikm_count,                                              \
       uint8_t (&prk)[TC_SHA##N##_DIGESTLEN]) noexcept                                              \
   {                                                                                                \
     return ::TC_HKDF_SHA##N##_extract(salt, ikm, ikm_count, prk);                                  \
-  }                                                                                                \
+  }
+
+#define TINY_CRYPTO_HKDF_FAMILY_EXPAND(N)                                                          \
   TC_CPP_NODISCARD inline TC_status hkdf_sha##N##_expand(bytes prk, bytes info,                    \
                                                          buffer output) noexcept                   \
   {                                                                                                \
     return ::TC_HKDF_SHA##N##_expand(prk, info, output);                                           \
-  }                                                                                                \
+  }
+
+#define TINY_CRYPTO_HKDF_FAMILY_DERIVE(N)                                                          \
   TC_CPP_NODISCARD inline TC_status hkdf_sha##N##_derive(                                          \
       bytes salt, const bytes* ikm, size_t ikm_count, bytes info, buffer output) noexcept          \
   {                                                                                                \
@@ -43,23 +47,55 @@ namespace tiny_crypto {
     return hkdf_sha##N##_derive(salt, &ikm, 1, info, output);                                      \
   }
 
-#if TC_ENABLE_SHA1
-TINY_CRYPTO_HKDF_FAMILY(1)
+#if TC_HKDF_CAN_EXTRACT(SHA1)
+TINY_CRYPTO_HKDF_FAMILY_EXTRACT(1)
 #endif
-#if TC_ENABLE_SHA224
-TINY_CRYPTO_HKDF_FAMILY(224)
+#if TC_HKDF_CAN_EXPAND(SHA1)
+TINY_CRYPTO_HKDF_FAMILY_EXPAND(1)
 #endif
-#if TC_ENABLE_SHA256
-TINY_CRYPTO_HKDF_FAMILY(256)
+#if TC_HKDF_CAN_DERIVE(SHA1)
+TINY_CRYPTO_HKDF_FAMILY_DERIVE(1)
 #endif
-#if TC_ENABLE_SHA384
-TINY_CRYPTO_HKDF_FAMILY(384)
+#if TC_HKDF_CAN_EXTRACT(SHA224)
+TINY_CRYPTO_HKDF_FAMILY_EXTRACT(224)
 #endif
-#if TC_ENABLE_SHA512
-TINY_CRYPTO_HKDF_FAMILY(512)
+#if TC_HKDF_CAN_EXPAND(SHA224)
+TINY_CRYPTO_HKDF_FAMILY_EXPAND(224)
+#endif
+#if TC_HKDF_CAN_DERIVE(SHA224)
+TINY_CRYPTO_HKDF_FAMILY_DERIVE(224)
+#endif
+#if TC_HKDF_CAN_EXTRACT(SHA256)
+TINY_CRYPTO_HKDF_FAMILY_EXTRACT(256)
+#endif
+#if TC_HKDF_CAN_EXPAND(SHA256)
+TINY_CRYPTO_HKDF_FAMILY_EXPAND(256)
+#endif
+#if TC_HKDF_CAN_DERIVE(SHA256)
+TINY_CRYPTO_HKDF_FAMILY_DERIVE(256)
+#endif
+#if TC_HKDF_CAN_EXTRACT(SHA384)
+TINY_CRYPTO_HKDF_FAMILY_EXTRACT(384)
+#endif
+#if TC_HKDF_CAN_EXPAND(SHA384)
+TINY_CRYPTO_HKDF_FAMILY_EXPAND(384)
+#endif
+#if TC_HKDF_CAN_DERIVE(SHA384)
+TINY_CRYPTO_HKDF_FAMILY_DERIVE(384)
+#endif
+#if TC_HKDF_CAN_EXTRACT(SHA512)
+TINY_CRYPTO_HKDF_FAMILY_EXTRACT(512)
+#endif
+#if TC_HKDF_CAN_EXPAND(SHA512)
+TINY_CRYPTO_HKDF_FAMILY_EXPAND(512)
+#endif
+#if TC_HKDF_CAN_DERIVE(SHA512)
+TINY_CRYPTO_HKDF_FAMILY_DERIVE(512)
 #endif
 
-#undef TINY_CRYPTO_HKDF_FAMILY
+#undef TINY_CRYPTO_HKDF_FAMILY_EXTRACT
+#undef TINY_CRYPTO_HKDF_FAMILY_EXPAND
+#undef TINY_CRYPTO_HKDF_FAMILY_DERIVE
 #endif /* TC_ENABLE_HKDF */
 
 } // namespace tiny_crypto

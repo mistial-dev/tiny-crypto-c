@@ -33,20 +33,21 @@ historical `3D` field. `TC_PIV_CHUID_validate` also accepts the SP 800-73-4 sche
 profiles for a TWIC card's PIV application, where NEXGEN sends an empty `3D`.
 
 - **PIV (`TC_PIV_CARD`)** applies strict federal identifier and OID rules
-  (`TC_PIV_card_identifiers_read`, `TC_PIV_OIDS_ONLY`): slot 9E requires a PIV FASC-N and an
-  RFC 4122 v1/v4/v5 Card UUID; content signers require `id-PIV-content-signing`
+  (`TC_PIV_card_identifiers_read`, `TC_PIV_OIDS_ONLY`). Slot 9E requires a PIV FASC-N and an
+  RFC 4122 v1/v4/v5 Card UUID. Content signers require `id-PIV-content-signing`
   (`2.16.840.1.101.3.6.7`) and `id-fpki-common-piv-contentSigning` (`2.16.840.1.101.3.2.1.3.39`).
 - **PIV-I (`TC_PIVI_CARD`)** follows FPKI PIV-I Certificate and CRL Profiles v1.3 and Common Policy
-  v2.13 (`TC_PIV_OIDS_PIVI`): slot 9E requires a `urn:uuid:` Card UUID with no other SAN name forms
-  and binds to the CHUID by its 16-byte GUID; content signers require `id-fpki-pivi-content-signing`
+  v2.13 (`TC_PIV_OIDS_PIVI`). Slot 9E requires a `urn:uuid:` Card UUID with no other SAN name forms.
+  The certificate binds to the CHUID by its 16-byte GUID. Content signers require
+  `id-fpki-pivi-content-signing`
   (`2.16.840.1.101.3.8.7`) and `id-fpki-certpcy-pivi-contentSigning` (`2.16.840.1.101.3.2.1.3.20`)
   or `id-fpki-common-pivi-contentSigning` (`2.16.840.1.101.3.2.1.3.47`) unless the caller supplies
   explicit `initial_policies`.
 - **CIV (`TC_CIV_CARD`)** follows the Smart Card Alliance CIV specification and CertiPath OID Arc
-  v4.0 (`TC_PIV_OIDS_CIV`): slot 9E requires an RFC 4122 v1/v4/v5 Card UUID (FASC-N and enterprise
-  SAN entries are optional) and binds to the CHUID by GUID (and FASC-N when present); content
-  signers require a PIV or PIV-I content-signing EKU, while certificate policies are left to the
-  issuing organization (including CertiPath `1.3.6.1.4.1.24019.1.1.2.{1..4}` via
+  v4.0 (`TC_PIV_OIDS_CIV`). Slot 9E requires an RFC 4122 v1/v4/v5 Card UUID. FASC-N and enterprise
+  SAN entries are optional. The GUID and any present FASC-N bind the certificate to the CHUID.
+  Content signers require a PIV or PIV-I content-signing EKU. The issuing organization chooses
+  certificate policies (including CertiPath `1.3.6.1.4.1.24019.1.1.2.{1..4}` via
   `initial_policies`).
 - **TWIC (`TC_TWIC_LEGACY_CARD`, `TC_TWIC_NEXGEN_CARD`)** follows Part 3 section 4.4.4
   (`TC_TWIC_card_identifiers_read`, `TC_TWIC_card_identifiers_match`,

@@ -19,7 +19,7 @@
 #include <tiny_crypto/apdu.h>
 #include <tiny_crypto/piv_card.h>
 #include <tiny_crypto/tlv.h>
-#if TC_ENABLE_PIV_KEY_PROOF
+#if TC_PIV_NEEDS_KEY_PROOF
 #include <tiny_crypto/key_challenge.h>
 #endif
 #ifdef __cplusplus
@@ -69,7 +69,7 @@ typedef enum {
 /* Data field of secure messaging key establishment, 7C {81 {CB_H, ID_sH,
  * Q_eH}, 82 00}: 80 bytes with a P-256 point (CS2) and 112 with a P-384
  * point (CS7) (SP 800-73-5 Part 2 4.1.8). 0 without TC_ENABLE_PIV_SM_APDU. */
-#if TC_ENABLE_PIV_SM_APDU && TC_PIV_SM_ENABLE_CS7
+#if TC_ENABLE_PIV_SM_APDU && TC_PIV_SM_HAS_CS7
 #define TC_PIV_SM_KEY_REQUEST_BYTES 112u
 #elif TC_ENABLE_PIV_SM_APDU
 #define TC_PIV_SM_KEY_REQUEST_BYTES 80u
@@ -80,7 +80,7 @@ typedef enum {
  * SELECT sends 11, GET DATA 5 and VERIFY 8 bytes. With TC_ENABLE_PIV_KEY_PROOF
  * a key proof sends a 7C template of up to TC_KEY_CHALLENGE_MAX_INPUT_BYTES +
  * 12 bytes (piv_key_proof.h). */
-#if TC_ENABLE_PIV_KEY_PROOF
+#if TC_PIV_NEEDS_KEY_PROOF
 #define TC_PIV_COMMAND_MAX_NC ((size_t)TC_KEY_CHALLENGE_MAX_INPUT_BYTES + 12u)
 #else
 #define TC_PIV_COMMAND_MAX_NC 32u
@@ -154,11 +154,15 @@ typedef struct {
  *                  TC_APDU_channel_init rejects.
  *
  * *link changes only on TC_PIV_OK. */
+#if TC_PIV_COMMAND_NEEDS_LINK
 TC_PIV_result TC_PIV_link_init(TC_PIV_link* link, TC_APDU_transport transport,
                                const TC_PIV_link_options* options, TC_buffer command_scratch);
+#endif
 
 /* Copy the link state to *out. Does nothing when either pointer is NULL. */
+#if TC_PIV_COMMAND_SELECTED(LINK_STATE)
 void TC_PIV_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out);
+#endif
 
 /* Status word of the last command the card completed, as returned with
  * TC_PIV_OK or TC_PIV_CARD_STATUS. Under secure messaging it is the
@@ -168,18 +172,22 @@ void TC_PIV_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out);
  * command, after a malformed or unauthenticated answer, a transport failure or
  * LIMIT, and for a NULL link. A call rejected or refused before sending
  * leaves it unchanged. */
+#if TC_PIV_COMMAND_SELECTED(LINK_STATE)
 uint16_t TC_PIV_link_status(const TC_PIV_link* link);
+#endif
 
 /* Wipe the scratch buffer and the link state, and clear a bound secure
  * messaging session and its scratch. Accepts NULL. */
+#if TC_PIV_COMMAND_NEEDS_LINK
 void TC_PIV_link_clear(TC_PIV_link* link);
+#endif
 #endif
 
 /* Accept a TWIC application version 01 with a sub-version other than 01
  * (Legacy) and 03 (NEXGEN) as TC_TWIC_LEGACY_CARD. TWIC Part 3 v4 Appendix
  * D.3 states that version 01 is backward compatible with the Legacy data
  * model and leaves the decision to the reader. Requires TC_ENABLE_TWIC. */
-enum { TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE = 1u << 0 };
+#define TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE (1u << 0)
 
 /* Application property template of a selected application.
  * aid         the complete AID from 4F: 9-byte prefix and 2 version bytes.
@@ -225,8 +233,10 @@ typedef struct {
  * TC_TLV_UNSUPPORTED  another application version.
  *
  * out changes only on TC_TLV_OK. */
+#if TC_PIV_COMMAND_SELECTED(PIV_APPLICATION) || TC_PIV_COMMAND_SELECTED(TWIC_APPLICATION)
 TC_TLV_result TC_PIV_application_read(TC_bytes response, TC_PIV_application_id expected,
                                       unsigned flags, TC_PIV_application* out);
+#endif
 
 /* SELECT the application by AID (SP 800-73-5 Part 2 3.1.1, TWIC Part 2 v5
  * 5.1): the complete PIV AID, or the 9-byte TWIC AID prefix, with Le 00. The
@@ -253,8 +263,10 @@ TC_TLV_result TC_PIV_application_read(TC_bytes response, TC_PIV_application_id e
  *
  * out borrows response and changes only on TC_PIV_OK. Every failure after
  * the argument checks wipes response. */
+#if TC_PIV_COMMAND_SELECTED(PIV_SELECT) || TC_PIV_COMMAND_SELECTED(TWIC_SELECT)
 TC_PIV_result TC_PIV_select(TC_PIV_link* link, TC_PIV_application_id application, unsigned flags,
                             TC_buffer response, TC_PIV_application* out);
+#endif
 #endif
 
 /* Form of a GET DATA answer. CONTAINER is 53, TEMPLATE is a DO with the
@@ -301,8 +313,10 @@ typedef struct {
  *
  * out borrows response and changes only on TC_PIV_OK. Every failure after
  * the argument checks wipes response. */
+#if TC_PIV_COMMAND_SELECTED(PIV_GET_DATA) || TC_PIV_COMMAND_SELECTED(TWIC_GET_DATA)
 TC_PIV_result TC_PIV_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer response,
                               TC_PIV_data_object* out);
+#endif
 #endif
 
 /* Verification state of one key reference. verified is 1 when the security
@@ -334,8 +348,10 @@ typedef struct {
  *                     channel results.
  *
  * out changes only on TC_PIV_OK. */
+#if TC_PIV_COMMAND_SELECTED(VERIFY_STATUS)
 TC_PIV_result TC_PIV_verify_status(TC_PIV_link* link, uint8_t reference,
                                    TC_PIV_reference_status* out);
+#endif
 
 /* Verify the PIV PIN (80) or Global PIN (00) (SP 800-73-5 Part 2 2.4.3,
  * 3.2.1.1). pin holds 6 to 8 ASCII digits. The call first queries the retry
@@ -363,8 +379,10 @@ TC_PIV_result TC_PIV_verify_status(TC_PIV_link* link, uint8_t reference,
  *                     the submission failed this way.
  *
  * out changes only on TC_PIV_OK. */
+#if TC_PIV_COMMAND_SELECTED(PIN_VERIFY)
 TC_PIV_result TC_PIV_pin_verify(TC_PIV_link* link, uint8_t reference, TC_bytes pin,
                                 unsigned minimum_retries, TC_PIV_reference_status* out);
+#endif
 #endif
 
 /* Meanings of PIV and TWIC status words (SP 800-73-5 Part 1 5.6 Table 7). */
@@ -392,8 +410,10 @@ typedef enum {
  * absent (TWIC Part 2 v5 5.2). 63CX on VERIFY writes X to *retries when
  * retries is non-NULL. 6300 leaves *retries unchanged, since the pairing
  * code has no counter (Part 2 footnote 7). */
+#if TC_PIV_COMMAND_SELECTED(PIV_STATUS) || TC_PIV_COMMAND_SELECTED(TWIC_STATUS)
 TC_PIV_status TC_PIV_status_classify(uint16_t sw, TC_PIV_command command,
                                      TC_PIV_application_id application, unsigned* retries);
+#endif
 #endif
 
 #ifdef __cplusplus

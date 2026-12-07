@@ -1,11 +1,14 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509.h>
-#if TC_ENABLE_X509_PATH
+#include "der_internal.h"
+#include "tlv_internal.h"
+#if TC_X509_NEEDS_PATH
 #include "x509_path_internal.h"
 #include "x509_store_anchor_internal.h"
 #include "pki_status_internal.h"
 #include "pki_internal.h"
+#include "pki_names_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_extensions_internal.h"
 #include "x509_time_internal.h"
@@ -34,7 +37,7 @@ TC_TLV_result tc_x509_path_certificate(const tc_x509_path_input* input, size_t i
   encoded = input->encoded[index];
   if (tc_pki_work_charge(work, encoded.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  result = TC_X509_read(encoded, input->limits, input->parser, &input->cache[index]);
+  result = tc_x509_read(encoded, input->limits, input->parser, &input->cache[index]);
   if (result != TC_TLV_OK)
     return result;
   *certificate = &input->cache[index];
@@ -57,7 +60,7 @@ static TC_TLV_result path_summary_of(const tc_x509_path_input* input, size_t ind
     /* Path length, name constraints and policy counters treat self-issued
      * intermediates specially (RFC 5280 section 6.1). */
     if (result == TC_TLV_OK && index + 1 < input->count)
-      result = TC_X509_name_equal(certificate->subject, certificate->issuer, input->limits, names,
+      result = tc_x509_name_equal(certificate->subject, certificate->issuer, input->limits, names,
                                   work, &self_issued);
     if (result != TC_TLV_OK)
       return result;
@@ -138,7 +141,7 @@ TC_TLV_result tc_x509_path_basic(const tc_x509_path_input* input,
       *accepted = 0;
       return TC_TLV_OK;
     }
-    signature = TC_X509_issuer_check(certificate, issuer_name, &issuer_key, input->signatures,
+    signature = tc_x509_issuer_check(certificate, issuer_name, &issuer_key, input->signatures,
                                      input->limits, workspace, work);
     if (signature == TC_X509_SIGNATURE_INVALID) {
       *accepted = 0;
@@ -198,10 +201,10 @@ TC_TLV_result tc_x509_path_constraint_distances(const TC_X509_name_constraints* 
     TC_TLV_result result;
     if (tc_pki_work_charge(work, lists[i].length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-    result = TC_X509_general_subtrees_init(&reader, lists[i], &budget, workspace->frames);
+    result = tc_x509_general_subtrees_init(&reader, lists[i], &budget, workspace->frames);
     if (result != TC_TLV_OK)
       return result;
-    while ((result = TC_X509_general_subtree_next(&reader, &subtree)) == TC_TLV_OK) {
+    while ((result = tc_x509_general_subtree_next(&reader, &subtree)) == TC_TLV_OK) {
       if (tc_pki_work_charge(work, 1) != TC_TLV_OK)
         return TC_TLV_LIMIT;
       if (subtree.minimum || subtree.has_maximum)
@@ -264,7 +267,7 @@ TC_TLV_result tc_x509_path_names(const tc_x509_path_input* input,
     if (!tc_x509_summary_has(extensions, TC_X509_SUMMARY_NAME_CONSTRAINTS))
       continue;
     const TC_bytes value = extensions->values[TC_X509_SUMMARY_NAME_CONSTRAINTS];
-    result = TC_X509_name_constraints_read(value, input->limits, &constraints);
+    result = tc_x509_name_constraints_read(value, input->limits, &constraints);
     if (result != TC_TLV_OK)
       return result;
     result = tc_x509_path_constraint_distances(&constraints, input->limits, workspace, work);
@@ -329,7 +332,7 @@ static TC_TLV_result certificate_policies(const TC_X509_extension_summary* exten
     const int critical = tc_x509_summary_critical(extensions, TC_X509_SUMMARY_POLICIES);
     TC_X509_policy_reader policies;
     TC_X509_policy policy;
-    result = TC_X509_policies_init(&policies, value, limits, workspace->policies,
+    result = tc_x509_policies_init(&policies, value, limits, workspace->policies,
                                    workspace->policy_capacity);
     if (result != TC_TLV_OK)
       return result;
@@ -337,7 +340,7 @@ static TC_TLV_result certificate_policies(const TC_X509_extension_summary* exten
       /* Includes the decoder's comparisons against previously seen OIDs. */
       if (tc_pki_work_charge(work, value.length) != TC_TLV_OK)
         return TC_TLV_LIMIT;
-      result = TC_X509_policy_next(&policies, &policy);
+      result = tc_x509_policy_next(&policies, &policy);
       if (result != TC_TLV_OK)
         break;
       result = tc_x509_policy_qualifiers_check(&policy, critical, limits, workspace->frames, work);
@@ -359,10 +362,10 @@ static TC_TLV_result certificate_policies(const TC_X509_extension_summary* exten
         (!tc_x509_summary_has(extensions, TC_X509_SUMMARY_BASIC_CONSTRAINTS) ||
          !extensions->basic.ca))
       return TC_TLV_INVALID;
-    result = TC_X509_policy_mappings_init(&mappings, value, limits);
+    result = tc_x509_policy_mappings_init(&mappings, value, limits);
     if (result != TC_TLV_OK)
       return result;
-    while ((result = TC_X509_policy_mapping_next(&mappings, &mapping)) == TC_TLV_OK) {
+    while ((result = tc_x509_policy_mapping_next(&mappings, &mapping)) == TC_TLV_OK) {
       if (tc_pki_work_charge(work, value.length) != TC_TLV_OK)
         return TC_TLV_LIMIT;
       if (*mapping_count == workspace->mapping_capacity)
@@ -545,7 +548,7 @@ static TC_TLV_result anchor_control_applied(const TC_X509_store_anchor* anchor, 
     return TC_TLV_OK;
   case TC_PKI_EXT_POLICY_CONSTRAINTS: {
     TC_X509_policy_constraints constraints;
-    result = TC_X509_policy_constraints_read(value, limits, &constraints);
+    result = tc_x509_policy_constraints_read(value, limits, &constraints);
     if (result != TC_TLV_OK)
       return result;
     if ((constraints.has_require_explicit_policy &&
@@ -560,7 +563,7 @@ static TC_TLV_result anchor_control_applied(const TC_X509_store_anchor* anchor, 
     return TC_TLV_OK;
   case TC_PKI_EXT_BASIC_CONSTRAINTS: {
     TC_X509_basic_constraints basic;
-    result = TC_X509_basic_constraints_read(value, limits, &basic);
+    result = tc_x509_basic_constraints_read(value, limits, &basic);
     if (result != TC_TLV_OK)
       return result;
     if (basic.has_path_length &&
@@ -588,7 +591,7 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
   TC_TLV_result result;
   if (!contents.data)
     return contents.length ? TC_TLV_ARGUMENT : TC_TLV_OK;
-  result = TC_TLV_reader_init(&reader, contents, TC_TLV_DER, limits);
+  result = tc_tlv_reader_init(&reader, contents, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
     return result;
   while ((result = tc_pki_extension_next(&reader, work, &extension)) == TC_TLV_OK) {
@@ -617,16 +620,16 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
 static int path_options_valid(const TC_X509_path_options* options, size_t* bytes)
 {
   size_t i, examined = 0;
-  if (TC_X509_time_check(&options->at) != TC_TLV_OK ||
+  if (tc_x509_time_check(&options->at) != TC_TLV_OK ||
       (options->initial_policy_count && !options->initial_policies))
     return 0;
   for (i = 0; i < options->initial_policy_count; ++i) {
     const TC_bytes oid = options->initial_policies[i];
-    if (TC_DER_oid_contents(oid) != TC_TLV_OK || oid.length > SIZE_MAX - examined)
+    if (tc_der_oid_contents(oid) != TC_TLV_OK || oid.length > SIZE_MAX - examined)
       return 0;
     examined += oid.length;
   }
-  if (options->purpose.length && (TC_DER_oid_contents(options->purpose) != TC_TLV_OK ||
+  if (options->purpose.length && (tc_der_oid_contents(options->purpose) != TC_TLV_OK ||
                                   options->purpose.length > SIZE_MAX - examined))
     return 0;
   *bytes = examined + options->purpose.length;
@@ -939,6 +942,7 @@ TC_X509_path_status tc_x509_path_validate_anchor(const TC_bytes* chain, size_t c
   return status;
 }
 
+#if TC_ENABLE_X509_PATH || TC_ENABLE_X509_PATH_VALIDATE
 TC_X509_path_status tc_x509_path_validate_budget(const TC_bytes* chain, size_t count,
                                                  const TC_X509_trust_anchor* anchor,
                                                  const TC_X509_path_options* options,
@@ -977,4 +981,5 @@ TC_X509_path_status TC_X509_path_validate(const TC_bytes* chain, size_t count,
   work = options->max_work;
   return tc_x509_path_validate_budget(chain, count, anchor, options, workspace, &work, out);
 }
+#endif
 #endif

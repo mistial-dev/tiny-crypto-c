@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* TWIC data object catalogs (TWIC Part 2 v5 4.5 to 4.7). */
 #include <tiny_crypto/piv_catalog.h>
-#if TC_ENABLE_TWIC && TC_ENABLE_PIV_CATALOG
+#if TC_PIV_HAS_TWIC_CATALOG
 #include "piv_catalog_internal.h"
 
 /* TWIC card application, TWIC Part 2 v5 4.5 table order. The capacities
@@ -18,10 +18,13 @@
 #define TWIC_SECURITY                                                                              \
   {TAG3(0xdf, 0xc1, 0x0f), TC_PIV_KIND_SECURITY, ALWAYS, ALWAYS, M, 0, 0, 0x9000, 920}
 
+#if TC_PIV_HAS_TWIC_LEGACY_CATALOG
 static const TC_PIV_object_info legacy_catalog[] = {
     TWIC_CHUID, TWIC_UNSIGNED_CHUID, TWIC_PRIVACY_KEY, TWIC_FINGERPRINTS, TWIC_SECURITY,
 };
+#endif
 
+#if TC_PIV_HAS_TWIC_NEXGEN_CATALOG
 /* NEXGEN adds the card authentication certificate, the Discovery Object
  * (4.7.5, ISO form) and the TPK-encrypted objects of 4.7. */
 static const TC_PIV_object_info nexgen_catalog[] = {
@@ -39,17 +42,22 @@ static const TC_PIV_object_info nexgen_catalog[] = {
     TWIC_SECURITY,
     {TAG3(0xdf, 0xc1, 0x21), TC_PIV_KIND_IRIS, ALWAYS, ALWAYS, O, 0, 0, 0x1015, 7104},
 };
+#endif
 
 const TC_PIV_object_info* tc_twic_catalog(TC_PIV_card_profile profile, size_t* count)
 {
+#if TC_PIV_HAS_TWIC_LEGACY_CATALOG
   if (profile == TC_TWIC_LEGACY_CARD) {
     *count = sizeof legacy_catalog / sizeof *legacy_catalog;
     return legacy_catalog;
   }
+#endif
+#if TC_PIV_HAS_TWIC_NEXGEN_CATALOG
   if (profile == TC_TWIC_NEXGEN_CARD) {
     *count = sizeof nexgen_catalog / sizeof *nexgen_catalog;
     return nexgen_catalog;
   }
+#endif
   *count = 0;
   return NULL;
 }

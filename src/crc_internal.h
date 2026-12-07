@@ -4,7 +4,7 @@
 #define TC_CRC_INTERNAL_H_
 #include <tiny_crypto/common.h>
 
-#if TC_ENABLE_GZIP || TC_ENABLE_CRC
+#if TC_GZIP_NEEDS_DECODER || TC_ENABLE_CRC
 /* Reflected CRC-32 (polynomial 0xEDB88320) folded into the raw register crc.
  * The caller supplies the initial value and applies any final XOR. data may
  * be NULL when length is 0. */

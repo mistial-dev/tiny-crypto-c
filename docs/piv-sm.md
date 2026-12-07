@@ -4,21 +4,20 @@
 
 # PIV secure messaging
 
-The library implements the client side of PIV secure messaging (SP 800-73-5 Part 2 section 4) for
-cipher suites CS2 and CS7. `<tiny_crypto/piv_sm.h>` is the session: key establishment, the
-encryption counter, MAC chaining and padding. `<tiny_crypto/piv_sm_apdu.h>` runs it on a
-[PIV card link](piv-card.md), where GET DATA and VERIFY are protected with no change to their
-calls. `<tiny_crypto/piv_vci.h>` establishes the
-[virtual contact interface](#virtual-contact-interface) (Part 1 section 5.5). The application owns
-I/O, trust in the content signer and the choice of when to secure the link.
+The PIV client supports cipher suites CS2 and CS7 (SP 800-73-5 Part 2 section 4).
+`<tiny_crypto/piv_sm.h>` manages key establishment, the encryption counter, MAC chaining, and
+padding. `<tiny_crypto/piv_sm_apdu.h>` protects existing GET DATA and VERIFY calls on a
+[PIV card link](piv-card.md). `<tiny_crypto/piv_vci.h>` establishes the
+[virtual contact interface](#virtual-contact-interface) (Part 1 section 5.5). Supply the transport,
+validate the content signer, and choose when to secure the link.
 
 ## Build configuration
 
 | Option                           | Adds                      | Needs                                                         |
 | -------------------------------- | ------------------------- | ------------------------------------------------------------- |
 | `TINY_CRYPTO_ENABLE_PIV_SM`      | the session               | AES with `TINY_CRYPTO_AES_ENABLE_DYNAMIC`, SHA-256, SSKDF, EC |
-| `TINY_CRYPTO_ENABLE_PIV_SM_APDU` | the link layer            | PIV card commands, the session, PIV CVC parsing               |
-| `TINY_CRYPTO_ENABLE_PIV_VCI`     | virtual contact interface | the link layer, PIV object readers                            |
+| `TINY_CRYPTO_ENABLE_PIV_SM_APDU` | the link layer            | PIV card commands and at least one secure messaging suite     |
+| `TINY_CRYPTO_ENABLE_PIV_VCI`     | virtual contact interface | the link layer and TLV                                        |
 
 The desktop profile enables all three. `TC_PIV_SM_authenticate_response` also needs X.509 and PIV
 CVC parsing. The suites follow Table 18:
@@ -28,10 +27,48 @@ CVC parsing. The suites follow Table 18:
 | CS2   | `27` | P-256 | SHA-256  | AES-128      | 16 bytes |
 | CS7   | `2E` | P-384 | SHA-384  | AES-256      | 24 bytes |
 
-`TINY_CRYPTO_PIV_SM_ENABLE_CS2` (needs P-256) and `TINY_CRYPTO_PIV_SM_ENABLE_CS7` (needs P-384 and
-SHA-384) are ON in every profile. `TINY_CRYPTO_EC_ENABLE_P256` and `TINY_CRYPTO_EC_ENABLE_P384`
-remove an unused curve. `TC_PIV_SM_KEY_BYTES` and `TC_PIV_SM_COORDINATE_BYTES` size the session for
-the largest enabled suite.
+Use `TINY_CRYPTO_PIV_SM_ENABLE_RAW_CS2` or `TINY_CRYPTO_PIV_SM_ENABLE_RAW_CS7` to select a
+standalone C session with neither link framing nor CVC authentication. Enable dynamic AES CBC
+and CMAC for the suite's key width, SHA-256, SSKDF, and public-key derivation and ECDH on the
+suite's curve. CS7 also uses SHA-384 for its KDF.
+
+`TINY_CRYPTO_PIV_SM_ENABLE_CS2` and `TINY_CRYPTO_PIV_SM_ENABLE_CS7` select suites when
+`TINY_CRYPTO_ENABLE_PIV_SM` is ON. Both default to ON. `TINY_CRYPTO_EC_ENABLE_P256` and
+`TINY_CRYPTO_EC_ENABLE_P384` remove an unused curve. `TC_PIV_SM_KEY_BYTES` and
+`TC_PIV_SM_COORDINATE_BYTES` size the session for the largest enabled suite.
+
+## Rust sessions
+
+Use `piv-sm-link` with `piv-sm-cs2` or `piv-sm-cs7` to use the card link's
+APDU framing. Add `piv-select` to select PIV explicitly and enable the
+commands you need, such as `piv-get-data` or `piv-verify-status`.
+
+Build a `piv::secure::SecureScratch` from a `SessionStorage`, a `Workspace`,
+and buffers sized with `KEY_RESPONSE_BYTES` and `COMMAND_SCRATCH_BYTES`.
+After selecting PIV, call `Link::with_secure_messaging` with the eight-byte host
+identifier and a cryptographic entropy source. Its validator checks the card's
+CVC and returns the authenticated SEC 1 point as a slice of that CVC.
+After key confirmation, the second closure receives a `ProtectedLink`.
+Commands on that link require a live protected session. Closing the scope
+clears the binding, VCI, and cached PIN status before releasing the scratch.
+PIV stays selected. Subsequent ordinary `Link` commands use plaintext while
+the transport remains available.
+
+Use the raw session API if your application supplies its own framing.
+
+Select `piv-sm-cs2` or `piv-sm-cs7` in the [Rust capability manifest](rust.md) to use
+`piv::secure_messaging`. Put `SessionStorage` and `Workspace` in caller-owned memory. `begin`
+takes an `Entropy` source and returns the host fields to send. Decode the peer response, then
+pass its exact CVC to `PeerResponse::authenticate_with` using your application's policy. Return
+the card public key only after the policy accepts the certificate and the intended card identity.
+`finish` checks key confirmation and establishes the session.
+
+Use `ciphertext_size` to size the command buffer and `Frame` to pass the fields your protocol
+authenticates before and after the ciphertext. `protect` returns the ciphertext and a `Pending`
+guard with the command tag. Give `unprotect` a response buffer at least as long as its ciphertext.
+The guard closes the session if the response fails validation or the guard is dropped before a
+response succeeds. Drop the session when the card is removed. This layer leaves APDU encoding,
+transport, and the certificate trust policy to the application.
 
 ## Objects and storage
 
@@ -210,8 +247,19 @@ results:
 | `TC_PIV_CARD_STATUS` | a rejected code, such as `6300`, clears the VCI. An outer SM status also ends the session          |
 
 A SELECT of another application, `TC_PIV_link_unsecure`, a session loss and a new key request all
-clear the VCI. Every copy of the pairing code is wiped. On the contact interface the VCI serves no
-purpose (Part 1 Table 4 footnote 11).
+clear the VCI. Read the Discovery Object again after ending or replacing a session. The library
+wipes its copies of the pairing code. On the contact interface the VCI
+serves no purpose (Part 1 Table 4 footnote 11). The standard TWIC PIV data model omits VCI
+(TWIC Card Specification v5, section 4.2).
+
+In Rust, select `piv-vci` and `piv-select` with the suite you need, `piv-sm-cs2` or `piv-sm-cs7`.
+Select PIV before opening secure messaging. Within `with_secure_messaging`, allocate
+`DISCOVERY_RESPONSE_BYTES` of scratch and call `ProtectedLink::read_vci_discovery`.
+The result holds that link and response buffer. Check its `policy()` before asking for a code.
+Call `establish(None)` when pairing is waived, or `establish(Some(&digits))` with an eight-byte
+ASCII digit array when required. `VciPolicy::Unavailable` leaves no pairing route. Release the
+Discovery Object borrow before sending more protected commands. An inner `6300` permits a
+retry. An outer error or invalid response MAC ends the session.
 
 ## Key establishment
 

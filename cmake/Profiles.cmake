@@ -35,9 +35,9 @@ tc_register_definition(TC_RESOURCE_PROFILE ${tc_profile_index})
 # feature whose value it follows (TC_TAF_ENABLE_* follow the trust-anchor
 # format).
 file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../src/tiny_crypto/config.h" tc_profile_entries
-  REGEX "^#define TC_[A-Z0-9_]+ TC_(PROFILE_VALUE|ENABLE_[A-Z0-9_]+$)")
+  REGEX "^#define TC_[A-Z0-9_]+ TC_(PROFILE_VALUE|[A-Z0-9_]+$)")
 foreach(entry IN LISTS tc_profile_entries)
-  if(entry MATCHES "^#define (TC_[A-Z0-9_]+) (TC_ENABLE_[A-Z0-9_]+)$")
+  if(entry MATCHES "^#define (TC_[A-Z0-9_]+) (TC_[A-Z0-9_]+)$")
     set(tc_profile_follows_${CMAKE_MATCH_1} ${CMAKE_MATCH_2})
     continue()
   endif()

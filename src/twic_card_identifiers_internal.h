@@ -5,7 +5,7 @@
 #define TC_TWIC_CARD_IDENTIFIERS_INTERNAL_H_
 #include "piv_identifiers_internal.h"
 
-#if TC_ENABLE_TWIC && TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_TWIC_IDENTIFIERS
 /* Card Authentication rules of a TWIC profile. Legacy requires the nil UUID,
  * which may be absent. NEXGEN requires a UUID that encodes the FASC-N, and
  * reader_policy allows it to be absent. Returns 0 for another profile. */

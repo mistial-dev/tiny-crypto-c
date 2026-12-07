@@ -1,18 +1,30 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "piv_sm_internal.h"
-#if TC_ENABLE_PIV_SM
+#if TC_PIV_SM_CORE
+#include "aes_internal.h"
 #include <tiny_crypto/hash.h>
+#include "sskdf_internal.h"
+#if !TC_SHA256_PUBLIC_ONESHOT
+#include "hash_core_internal.h"
+static TC_status sm_sha256(TC_bytes input, uint8_t* digest)
+{
+  struct TC_SHA256_ctx workspace;
+  return tc_hash_core_digest(&tc_sha256_info, &workspace, input, digest);
+}
+#else
+#define sm_sha256 TC_SHA256_digest
+#endif
 
 const tc_sm_suite* tc_sm_suite_get(unsigned suite)
 {
-#if TC_PIV_SM_ENABLE_CS2
-  static const tc_sm_suite cs2 = {TC_EC_P256, 32, 16, 16, {4, 9, 9, 9, 9, 8}, TC_SSKDF_SHA256};
+#if TC_PIV_SM_HAS_CS2
+  static const tc_sm_suite cs2 = {TC_EC_P256, 32, 16, 16, {4, 9, 9, 9, 9, 8}, tc_sskdf_sha256};
   if (suite == TC_PIV_SM_CS2)
     return &cs2;
 #endif
-#if TC_PIV_SM_ENABLE_CS7
-  static const tc_sm_suite cs7 = {TC_EC_P384, 48, 32, 24, {4, 13, 13, 13, 13, 8}, TC_SSKDF_SHA384};
+#if TC_PIV_SM_HAS_CS7
+  static const tc_sm_suite cs7 = {TC_EC_P384, 48, 32, 24, {4, 13, 13, 13, 13, 8}, tc_sskdf_sha384};
   if (suite == TC_PIV_SM_CS7)
     return &cs7;
 #endif
@@ -24,14 +36,17 @@ TC_status tc_sm_mac(TC_PIV_SM_workspace* w, const uint8_t* key, size_t key_len, 
 {
   size_t i;
   TC_AES_dynamic_CMAC* mac = &TC_SM_SYM(w).cipher.cmac;
-  TC_status status = TC_AES_dynamic_CMAC_init(mac, (TC_bytes){key, key_len});
+  TC_status status = tc_aes_dynamic_cmac_init(mac, (TC_bytes){key, key_len}, TC_AES_DYNAMIC_WIDTHS);
   if (status == TC_OK && prefix.length)
-    status = TC_AES_dynamic_CMAC_update(mac, (TC_bytes){prefix.data, prefix.length});
+    status = tc_aes_dynamic_cmac_update(mac, (TC_bytes){prefix.data, prefix.length},
+                                        TC_AES_DYNAMIC_WIDTHS);
   for (i = 0; i < count && status == TC_OK; ++i)
-    status = TC_AES_dynamic_CMAC_update(mac, (TC_bytes){input[i].data, input[i].length});
+    status = tc_aes_dynamic_cmac_update(mac, (TC_bytes){input[i].data, input[i].length},
+                                        TC_AES_DYNAMIC_WIDTHS);
   if (status == TC_OK)
-    status = TC_AES_dynamic_CMAC_final(mac, (TC_buffer){output, TC_AES_BLOCKLEN});
-  TC_AES_dynamic_CMAC_clear(mac);
+    status =
+        tc_aes_dynamic_cmac_final(mac, (TC_buffer){output, TC_AES_BLOCKLEN}, TC_AES_DYNAMIC_WIDTHS);
+  tc_aes_dynamic_cmac_clear(mac);
   return status;
 }
 
@@ -117,7 +132,7 @@ static TC_status finish_response(TC_PIV_SM* session, const TC_PIV_SM_peer* parse
     status = TC_ERROR;
     goto done;
   }
-  status = TC_SHA256_digest(parsed->certificate, TC_SM_SYM(workspace).digest);
+  status = sm_sha256(parsed->certificate, TC_SM_SYM(workspace).digest);
   if (status != TC_OK)
     goto done;
   nonce_length = (uint8_t)settings->nonce_bytes;
@@ -173,7 +188,7 @@ int TC_PIV_SM_peer_matches(const TC_PIV_SM* session, TC_bytes certificate)
   uint8_t digest[32];
   if (!session || !certificate.data || !certificate.length ||
       (session->state != TC_PIV_SM_READY && session->state != TC_PIV_SM_PENDING) ||
-      TC_SHA256_digest(certificate, digest) != TC_OK)
+      sm_sha256(certificate, digest) != TC_OK)
     return 0;
   const int matches = TC_ct_equal((TC_bytes){digest, sizeof digest},
                                   (TC_bytes){session->data.traffic.peer_digest,

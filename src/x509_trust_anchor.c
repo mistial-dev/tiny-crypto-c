@@ -1,10 +1,14 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
+#include "x509_key_internal.h"
+#include "der_internal.h"
+#include "tlv_internal.h"
 #if TC_ENABLE_TRUST_ANCHOR_FORMAT
 #include <tiny_crypto/x509_trust_anchor.h>
 #include <tiny_crypto/x509_path.h>
 #include "pki_internal.h"
+#include "pki_names_internal.h"
 #include "pki_storage_internal.h"
 #include "string_internal.h"
 #include "pki_bits_internal.h"
@@ -15,7 +19,7 @@
 static TC_TLV_result contents_reader(TC_TLV_reader* reader, TC_bytes bytes,
                                      const TC_TLV_limits* limits)
 {
-  return TC_TLV_reader_init(reader, bytes, TC_TLV_DER, limits);
+  return tc_tlv_reader_init(reader, bytes, TC_TLV_DER, limits);
 }
 
 static TC_TLV_result utf8_string(TC_bytes value, size_t max_characters)
@@ -34,13 +38,13 @@ static TC_TLV_result encoded_name(TC_bytes name, const TC_TLV_limits* limits)
 {
   TC_TLV_reader reader;
   TC_bytes rdn;
-  TC_TLV_result result = TC_X509_name_init(&reader, name, limits);
+  TC_TLV_result result = tc_x509_name_init(&reader, name, limits);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_X509_rdn_next(&reader, &rdn);
+  result = tc_x509_rdn_next(&reader, &rdn);
   if (result != TC_TLV_OK)
     return result == TC_TLV_END ? TC_TLV_INVALID : result;
-  while ((result = TC_X509_rdn_next(&reader, &rdn)) == TC_TLV_OK) {
+  while ((result = tc_x509_rdn_next(&reader, &rdn)) == TC_TLV_OK) {
   }
   return result == TC_TLV_END ? TC_TLV_OK : result;
 }
@@ -79,7 +83,7 @@ static TC_TLV_result name_constraints(TC_bytes contents, const TC_TLV_limits* li
     return result;
   if (tc_pki_end(&reader))
     return TC_TLV_INVALID;
-  while ((result = TC_TLV_next(&reader, &element)) == TC_TLV_OK) {
+  while ((result = tc_tlv_next(&reader, &element)) == TC_TLV_OK) {
     if (tc_pki_context_order(&element, subtree_tags, sizeof subtree_tags, &previous, &index) !=
             TC_TLV_OK ||
         !element.value.length)
@@ -116,7 +120,7 @@ static TC_TLV_result cert_path_controls(TC_bytes contents, const TC_TLV_limits* 
       encoded_name(element.encoded, limits) != TC_TLV_OK)
     return TC_TLV_INVALID;
   out->trust.name = element.encoded;
-  while ((result = TC_TLV_next(&reader, &element)) == TC_TLV_OK) {
+  while ((result = tc_tlv_next(&reader, &element)) == TC_TLV_OK) {
     if (tc_pki_context_order(&element, control_tags, sizeof control_tags, &previous, &index) !=
         TC_TLV_OK)
       return TC_TLV_INVALID;
@@ -166,7 +170,7 @@ static TC_TLV_result cert_path_controls(TC_bytes contents, const TC_TLV_limits* 
       break;
     default: {
       uint32_t length;
-      result = TC_DER_uint32_contents(element.value, &length);
+      result = tc_der_uint32_contents(element.value, &length);
       if (result != TC_TLV_OK)
         return result;
       out->path_len = length;
@@ -193,12 +197,12 @@ static TC_TLV_result trust_anchor_info(TC_bytes contents, const TC_TLV_limits* l
   size_t previous = 0, index;
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_next(&reader, &element);
+  result = tc_tlv_next(&reader, &element);
   if (result != TC_TLV_OK)
     return TC_TLV_INVALID;
   if (tc_tlv_tag_is(&element, 2)) {
     uint32_t version;
-    result = TC_DER_uint32(element.encoded, &version);
+    result = tc_der_uint32(element.encoded, &version);
     if (result != TC_TLV_OK)
       return result;
     if (version == 1)
@@ -208,7 +212,7 @@ static TC_TLV_result trust_anchor_info(TC_bytes contents, const TC_TLV_limits* l
   if (!tc_tlv_tag_is(&element, 0x30))
     return TC_TLV_INVALID;
   spki = element.encoded;
-  result = TC_X509_subject_public_key(spki, &out->trust.public_key);
+  result = tc_x509_subject_public_key(spki, &out->trust.public_key);
   if (result != TC_TLV_OK)
     return result;
   result = tc_pki_field(&reader, 4, &element);
@@ -216,7 +220,7 @@ static TC_TLV_result trust_anchor_info(TC_bytes contents, const TC_TLV_limits* l
     return result;
   out->key_id = element.value;
   out->x509_unusable = 1;
-  while ((result = TC_TLV_next(&reader, &element)) == TC_TLV_OK) {
+  while ((result = tc_tlv_next(&reader, &element)) == TC_TLV_OK) {
     if (tc_pki_context_order(&element, optional_tags, sizeof optional_tags, &previous, &index) !=
         TC_TLV_OK)
       return TC_TLV_INVALID;
@@ -232,7 +236,7 @@ static TC_TLV_result trust_anchor_info(TC_bytes contents, const TC_TLV_limits* l
       out->x509_unusable = 0;
     } else if (index == 2) {
       TC_TLV_element inner;
-      result = TC_TLV_read(element.value, TC_TLV_DER, limits, &inner);
+      result = tc_tlv_read_definite(element.value, TC_TLV_DER, limits, &inner);
       if (result != TC_TLV_OK || !tc_tlv_tag_is(&inner, 0x30) ||
           inner.encoded.length != element.value.length)
         return TC_TLV_INVALID;
@@ -285,7 +289,7 @@ TC_TLV_result TC_X509_trust_anchor_list_init(TC_X509_trust_anchor_reader* reader
   result = tc_pki_value_open(&parsed.reader, encoded, 0x30, limits, 0);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_walk(encoded, TC_TLV_DER, limits, workspace->frames, NULL, NULL);
+  result = tc_tlv_walk(encoded, TC_TLV_DER, limits, workspace->frames, NULL, NULL);
   if (result != TC_TLV_OK)
     return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
   /* The walk bounded the whole list. Each anchor is decoded under limits. */
@@ -334,7 +338,7 @@ TC_TLV_result TC_X509_trust_anchor_next(TC_X509_trust_anchor_reader* reader,
   limits = &reader->reader.limits;
   workspace = reader->workspace;
   next = reader->reader;
-  result = TC_TLV_next(&next, &choice);
+  result = tc_tlv_next(&next, &choice);
   if (result != TC_TLV_OK)
     return result;
   if (tc_tlv_tag_is(&choice, 0x30)) {
@@ -363,7 +367,7 @@ TC_TLV_result TC_X509_trust_anchor_next(TC_X509_trust_anchor_reader* reader,
   } else if (tc_tlv_tag_is(&choice, 0xa2)) {
 #if TC_TAF_ENABLE_TRUST_ANCHOR_INFO
     TC_TLV_element info;
-    result = TC_TLV_read(choice.value, TC_TLV_DER, limits, &info);
+    result = tc_tlv_read_definite(choice.value, TC_TLV_DER, limits, &info);
     if (result != TC_TLV_OK || !tc_tlv_tag_is(&info, 0x30) ||
         info.encoded.length != choice.value.length)
       return TC_TLV_INVALID;

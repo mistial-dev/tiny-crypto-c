@@ -11,26 +11,24 @@
  * CMAC subkeys. EAX needs only D; EAX' (ANSI C12.22) also chains from Q, and
  * defines its field values in the reference implementation's little-endian
  * byte order, so it uses the byte-reversed doubling. */
-static TC_status tc_aes_eax_constants(const struct TC_AES_key_ctx* aes, int prime,
+static TC_status tc_aes_eax_constants(const tc_aes_block_key* key, int prime,
                                       uint8_t d[TC_AES_BLOCKLEN], uint8_t q[TC_AES_BLOCKLEN])
 {
-  const tc_aes_block_key key = {aes->round_key, TC_AES_FIXED_ROUNDS};
-  const tc_block_cipher cipher = tc_aes_block_cipher(&key);
+  const tc_block_cipher cipher = tc_aes_block_cipher(key);
   return tc_mac_derive_subkeys(&cipher, 0x87, prime, d, q);
 }
 
 /* EAX OMAC with domain prefix [domain]_n when domain >= 0. A negative domain
  * selects the C12.22 CMAC' form, whose CBC chain starts from initial (D or
  * Q) without a prefix and whose padded-block subkey doubles in reverse. */
-static TC_status tc_aes_eax_cmac(const struct TC_AES_key_ctx* aes,
+static TC_status tc_aes_eax_cmac(const tc_aes_block_key* key,
                                  const uint8_t initial[TC_AES_BLOCKLEN], int domain,
                                  const uint8_t* data, size_t length,
                                  const uint8_t d[TC_AES_BLOCKLEN], uint8_t result[TC_AES_BLOCKLEN])
 {
   uint8_t prefix[TC_AES_BLOCKLEN] = {0};
   const TC_bytes parts[] = {{prefix, TC_AES_BLOCKLEN}, {data, length}};
-  const tc_aes_block_key key = {aes->round_key, TC_AES_FIXED_ROUNDS};
-  const tc_block_cipher cipher = tc_aes_block_cipher(&key);
+  const tc_block_cipher cipher = tc_aes_block_cipher(key);
   const tc_mac_subkey subkey = {d, 0x87, domain < 0};
   prefix[TC_AES_BLOCKLEN - 1u] = (uint8_t)domain;
   return domain >= 0 ? tc_mac_cmac_parts(&cipher, NULL, parts, 2, &subkey, result)
@@ -39,11 +37,11 @@ static TC_status tc_aes_eax_cmac(const struct TC_AES_key_ctx* aes,
 
 /* CTR over the full 128-bit counter N', wrapping modulo 2^128. The shared
  * loop in aes_mac.c explains why it stays apart from the SP 800-38A core. */
-static TC_status tc_aes_eax_ctr_xor(const struct TC_AES_key_ctx* aes,
+static TC_status tc_aes_eax_ctr_xor(const tc_aes_block_key* key,
                                     const uint8_t initial[TC_AES_BLOCKLEN], const uint8_t* input,
                                     uint8_t* output, size_t length, int prime)
 {
-  return tc_aes_mac_ctr_xor(aes->round_key, initial, input, output, length,
+  return tc_aes_mac_ctr_xor(key, initial, input, output, length,
                             (tc_aes_mac_ctr_bits){1u, 3u, (uint8_t)prime});
 }
 
@@ -51,7 +49,7 @@ static TC_status tc_aes_eax_ctr_xor(const struct TC_AES_key_ctx* aes,
 
 /* Decrypt when expected_tag is set, otherwise encrypt and write output_tag.
  * Exactly one tag pointer is set. */
-static TC_status tc_aes_eax_crypt(const uint8_t* key, TC_bytes nonce, TC_bytes aad,
+static TC_status tc_aes_eax_crypt(TC_bytes key, uint8_t* schedule, TC_bytes nonce, TC_bytes aad,
                                   TC_bytes input_span, TC_buffer output_span,
                                   const uint8_t* expected_tag, uint8_t* output_tag, size_t tag_len)
 {
@@ -59,8 +57,8 @@ static TC_status tc_aes_eax_crypt(const uint8_t* key, TC_bytes nonce, TC_bytes a
   const size_t input_len = input_span.length;
   uint8_t* output = output_span.data;
   const int decrypt = expected_tag != NULL;
+  const tc_aes_block_key aes = {schedule, (uint8_t)(key.length / 4 + 6)};
   struct {
-    struct TC_AES_key_ctx aes;
     uint8_t nonce_mac[TC_AES_BLOCKLEN];
     uint8_t header_mac[TC_AES_BLOCKLEN];
     uint8_t message_mac[TC_AES_BLOCKLEN];
@@ -69,7 +67,7 @@ static TC_status tc_aes_eax_crypt(const uint8_t* key, TC_bytes nonce, TC_bytes a
   TC_status status = TC_ERROR;
   uint8_t i;
 
-  if (key == NULL || !tc_internal_span_valid(nonce.data, nonce.length) ||
+  if (key.data == NULL || !tc_internal_span_valid(nonce.data, nonce.length) ||
       !tc_internal_span_valid(aad.data, aad.length) || !tc_aes_text_ok(input_span, output_span) ||
       (expected_tag == NULL && output_tag == NULL) || tag_len == 0 || tag_len > TC_AES_BLOCKLEN ||
       !tc_internal_ranges_disjoint(output, input_len,
@@ -77,33 +75,35 @@ static TC_status tc_aes_eax_crypt(const uint8_t* key, TC_bytes nonce, TC_bytes a
                                    tag_len))
     return TC_ERROR;
 
-  if (TC_AES_key_init(&st.aes, (TC_bytes){key, TC_AES_KEYLEN}) != TC_OK)
+  if (tc_aes_expand_variable(schedule, key) != TC_OK)
     goto done;
-  if (tc_aes_eax_constants(&st.aes, 0, st.d, NULL) != TC_OK ||
-      tc_aes_eax_cmac(&st.aes, NULL, 0, nonce.data, nonce.length, st.d, st.nonce_mac) != TC_OK ||
-      tc_aes_eax_cmac(&st.aes, NULL, 1, aad.data, aad.length, st.d, st.header_mac) != TC_OK)
+  if (tc_aes_eax_constants(&aes, 0, st.d, NULL) != TC_OK ||
+      tc_aes_eax_cmac(&aes, NULL, 0, nonce.data, nonce.length, st.d, st.nonce_mac) != TC_OK ||
+      tc_aes_eax_cmac(&aes, NULL, 1, aad.data, aad.length, st.d, st.header_mac) != TC_OK)
     goto done;
 
+#if TC_AES_EAX_SEAL_MASK
+  if (!decrypt && tc_aes_eax_ctr_xor(&aes, st.nonce_mac, input, output, input_len, 0) != TC_OK)
+    goto done;
+#endif
+  if (tc_aes_eax_cmac(&aes, NULL, 2, decrypt ? input : output, input_len, st.d, st.message_mac) !=
+      TC_OK)
+    goto done;
+  for (i = 0; i < tag_len; ++i)
+    st.message_mac[i] ^= (uint8_t)(st.nonce_mac[i] ^ st.header_mac[i]);
+
   if (decrypt) {
-    if (tc_aes_eax_cmac(&st.aes, NULL, 2, input, input_len, st.d, st.message_mac) != TC_OK)
-      goto done;
-    /* The full tag folds into message_mac. */
-    for (i = 0; i < TC_AES_BLOCKLEN; ++i)
-      st.message_mac[i] ^= (uint8_t)(st.nonce_mac[i] ^ st.header_mac[i]);
+#if TC_AES_EAX_OPEN_MASK
     status = TC_ct_equal((TC_bytes){st.message_mac, tag_len}, (TC_bytes){expected_tag, tag_len});
-    if (status == TC_OK) {
-      /* EAX verifies before CTR decryption, so the caller's buffer receives
-       * only authenticated plaintext. */
-      status = tc_aes_eax_ctr_xor(&st.aes, st.nonce_mac, input, output, input_len, 0);
-    }
+    /* Write plaintext only after authentication. */
+    if (status == TC_OK)
+      status = tc_aes_eax_ctr_xor(&aes, st.nonce_mac, input, output, input_len, 0);
+#endif
   } else {
-    if (tc_aes_eax_ctr_xor(&st.aes, st.nonce_mac, input, output, input_len, 0) != TC_OK ||
-        tc_aes_eax_cmac(&st.aes, NULL, 2, output, input_len, st.d, st.message_mac) != TC_OK)
-      goto done;
-    for (i = 0; i < TC_AES_BLOCKLEN; ++i)
-      st.message_mac[i] ^= (uint8_t)(st.nonce_mac[i] ^ st.header_mac[i]);
+#if TC_AES_EAX_SEAL_MASK
     memcpy(output_tag, st.message_mac, tag_len);
     status = TC_OK;
+#endif
   }
 
 done:
@@ -111,61 +111,72 @@ done:
    * the text output. Decrypt writes plaintext only after the tag verifies. */
   if (status != TC_OK && input_len != 0)
     TC_secure_zero(output, input_len);
+  TC_secure_zero(schedule, (size_t)(aes.rounds + 1u) * TC_AES_BLOCKLEN);
   TC_secure_zero(&st, sizeof(st));
   return status;
 }
 
 /* EAX tags are the leading 1..16 bytes of the OMAC sum. short_tag selects
  * the lengths below TC_MIN_TAG_LEN. */
-static TC_status tc_aes_eax_encrypt_with_policy(const uint8_t* key, TC_bytes nonce, TC_bytes aad,
+#if TC_AES_EAX_SEAL_MASK
+static TC_status tc_aes_eax_encrypt_with_policy(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                                 TC_bytes plaintext, TC_buffer ciphertext,
                                                 TC_buffer tag, int short_tag)
 {
-  if (!tc_internal_tag_length_allowed(tag.capacity, TC_AES_BLOCKLEN, short_tag))
+  if (!TC_AES_WIDTH_ALLOWED(TC_AES_EAX_SEAL_MASK, key.length) ||
+      !tc_internal_tag_length_allowed(tag.capacity, TC_AES_BLOCKLEN, short_tag))
     return TC_ERROR;
-  return tc_aes_eax_crypt(key, nonce, aad, plaintext, ciphertext, NULL, tag.data, tag.capacity);
+  uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_EAX_SEAL_MASK)];
+  return tc_aes_eax_crypt(key, schedule, nonce, aad, plaintext, ciphertext, NULL, tag.data,
+                          tag.capacity);
 }
+#endif
 
-static TC_status tc_aes_eax_decrypt_with_policy(const uint8_t* key, TC_bytes nonce, TC_bytes aad,
+#if TC_AES_EAX_OPEN_MASK
+static TC_status tc_aes_eax_decrypt_with_policy(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                                 TC_bytes ciphertext, TC_bytes tag,
                                                 TC_buffer plaintext, int short_tag)
 {
-  if (tag.data == NULL || !tc_internal_tag_length_allowed(tag.length, TC_AES_BLOCKLEN, short_tag))
+  if (!TC_AES_WIDTH_ALLOWED(TC_AES_EAX_OPEN_MASK, key.length) || tag.data == NULL ||
+      !tc_internal_tag_length_allowed(tag.length, TC_AES_BLOCKLEN, short_tag))
     return TC_ERROR;
-  return tc_aes_eax_crypt(key, nonce, aad, ciphertext, plaintext, tag.data, NULL, tag.length);
+  uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_EAX_OPEN_MASK)];
+  return tc_aes_eax_crypt(key, schedule, nonce, aad, ciphertext, plaintext, tag.data, NULL,
+                          tag.length);
 }
+#endif
 
+#if TC_AES_EAX_SEAL_MASK
 TC_status TC_AES_EAX_encrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes plaintext,
                              TC_buffer ciphertext, TC_buffer tag)
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return tc_aes_eax_encrypt_with_policy(key.data, nonce, aad, plaintext, ciphertext, tag, 0);
+  return tc_aes_eax_encrypt_with_policy(key, nonce, aad, plaintext, ciphertext, tag, 0);
 }
+#endif
 
+#if TC_AES_EAX_OPEN_MASK
 TC_status TC_AES_EAX_decrypt(TC_bytes key, TC_bytes nonce, TC_bytes aad, TC_bytes ciphertext,
                              TC_bytes tag, TC_buffer plaintext)
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return tc_aes_eax_decrypt_with_policy(key.data, nonce, aad, ciphertext, tag, plaintext, 0);
+  return tc_aes_eax_decrypt_with_policy(key, nonce, aad, ciphertext, tag, plaintext, 0);
 }
+#endif
 
+#if TC_AES_EAX_SEAL_MASK
 TC_status TC_AES_EAX_encrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes plaintext, TC_buffer ciphertext, TC_buffer tag)
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return tc_aes_eax_encrypt_with_policy(key.data, nonce, aad, plaintext, ciphertext, tag, 1);
+  return tc_aes_eax_encrypt_with_policy(key, nonce, aad, plaintext, ciphertext, tag, 1);
 }
+#endif
 
+#if TC_AES_EAX_OPEN_MASK
 TC_status TC_AES_EAX_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aad,
                                        TC_bytes ciphertext, TC_bytes tag, TC_buffer plaintext)
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return tc_aes_eax_decrypt_with_policy(key.data, nonce, aad, ciphertext, tag, plaintext, 1);
+  return tc_aes_eax_decrypt_with_policy(key, nonce, aad, ciphertext, tag, plaintext, 1);
 }
+#endif
 
 #endif /* EAX */
 
@@ -173,16 +184,16 @@ TC_status TC_AES_EAX_decrypt_short_tag(TC_bytes key, TC_bytes nonce, TC_bytes aa
 
 /* Decrypt when expected_tag is set, otherwise encrypt and write output_tag.
  * Exactly one tag pointer is set. */
-static TC_status tc_aes_eax_prime_crypt(const uint8_t* key, TC_bytes cleartext, TC_bytes input_span,
-                                        TC_buffer output_span, const uint8_t* expected_tag,
-                                        uint8_t* output_tag)
+static TC_status tc_aes_eax_prime_crypt(TC_bytes key, uint8_t* schedule, TC_bytes cleartext,
+                                        TC_bytes input_span, TC_buffer output_span,
+                                        const uint8_t* expected_tag, uint8_t* output_tag)
 {
   const uint8_t* input = input_span.data;
   const size_t input_len = input_span.length;
   uint8_t* output = output_span.data;
   const int decrypt = expected_tag != NULL;
+  const tc_aes_block_key aes = {schedule, (uint8_t)(key.length / 4 + 6)};
   struct {
-    struct TC_AES_key_ctx aes;
     uint8_t d[TC_AES_BLOCKLEN];
     uint8_t q[TC_AES_BLOCKLEN];
     uint8_t nonce_mac[TC_AES_BLOCKLEN];
@@ -191,43 +202,45 @@ static TC_status tc_aes_eax_prime_crypt(const uint8_t* key, TC_bytes cleartext, 
   uint8_t i;
   TC_status status = TC_ERROR;
 
-  if (key == NULL || !tc_internal_span_valid(cleartext.data, cleartext.length) ||
+  if (key.data == NULL || !tc_internal_span_valid(cleartext.data, cleartext.length) ||
       !tc_aes_text_ok(input_span, output_span) || (expected_tag == NULL && output_tag == NULL) ||
       !tc_internal_ranges_disjoint(output, input_len,
                                    decrypt ? (const void*)expected_tag : (const void*)output_tag,
                                    TC_AES_EAX_PRIME_TAG_LEN))
     return TC_ERROR;
 
-  if (TC_AES_key_init(&st.aes, (TC_bytes){key, TC_AES_KEYLEN}) != TC_OK)
+  if (tc_aes_expand_variable(schedule, key) != TC_OK)
     goto done;
-  if (tc_aes_eax_constants(&st.aes, 1, st.d, st.q) != TC_OK ||
-      tc_aes_eax_cmac(&st.aes, st.d, -1, cleartext.data, cleartext.length, st.d, st.nonce_mac) !=
+  if (tc_aes_eax_constants(&aes, 1, st.d, st.q) != TC_OK ||
+      tc_aes_eax_cmac(&aes, st.d, -1, cleartext.data, cleartext.length, st.d, st.nonce_mac) !=
           TC_OK)
     goto done;
 
+#if TC_AES_EAX_PRIME_SEAL_MASK
+  if (!decrypt && tc_aes_eax_ctr_xor(&aes, st.nonce_mac, input, output, input_len, 1) != TC_OK)
+    goto done;
+#endif
+  if (tc_aes_eax_cmac(&aes, st.q, -1, decrypt ? input : output, input_len, st.d, st.message_mac) !=
+      TC_OK)
+    goto done;
+  /* EAX-prime takes the trailing four bytes in reverse order. */
+  for (i = 0; i < TC_AES_EAX_PRIME_TAG_LEN; ++i) {
+    const size_t offset = TC_AES_BLOCKLEN - 1u - i;
+    st.message_mac[i] = (uint8_t)(st.message_mac[offset] ^ st.nonce_mac[offset]);
+  }
+
   if (decrypt) {
-    if (tc_aes_eax_cmac(&st.aes, st.q, -1, input, input_len, st.d, st.message_mac) != TC_OK)
-      goto done;
-    /* The full tag folds into message_mac. EAX' writes its four-byte tag in
-     * reverse order, so its leading bytes take the trailing ones. */
-    for (i = 0; i < TC_AES_BLOCKLEN; ++i)
-      st.message_mac[i] ^= st.nonce_mac[i];
-    for (i = 0; i < TC_AES_EAX_PRIME_TAG_LEN; ++i)
-      st.message_mac[i] = st.message_mac[TC_AES_BLOCKLEN - 1u - i];
+#if TC_AES_EAX_PRIME_OPEN_MASK
     status = TC_ct_equal((TC_bytes){st.message_mac, TC_AES_EAX_PRIME_TAG_LEN},
                          (TC_bytes){expected_tag, TC_AES_EAX_PRIME_TAG_LEN});
-    if (status == TC_OK) {
-      status = tc_aes_eax_ctr_xor(&st.aes, st.nonce_mac, input, output, input_len, 1);
-    }
+    if (status == TC_OK)
+      status = tc_aes_eax_ctr_xor(&aes, st.nonce_mac, input, output, input_len, 1);
+#endif
   } else {
-    if (tc_aes_eax_ctr_xor(&st.aes, st.nonce_mac, input, output, input_len, 1) != TC_OK ||
-        tc_aes_eax_cmac(&st.aes, st.q, -1, output, input_len, st.d, st.message_mac) != TC_OK)
-      goto done;
-    for (i = 0; i < TC_AES_BLOCKLEN; ++i)
-      st.message_mac[i] ^= st.nonce_mac[i];
-    for (i = 0; i < TC_AES_EAX_PRIME_TAG_LEN; ++i)
-      output_tag[i] = st.message_mac[TC_AES_BLOCKLEN - 1u - i];
+#if TC_AES_EAX_PRIME_SEAL_MASK
+    memcpy(output_tag, st.message_mac, TC_AES_EAX_PRIME_TAG_LEN);
     status = TC_OK;
+#endif
   }
 
 done:
@@ -235,25 +248,34 @@ done:
    * the text output. Decrypt writes plaintext only after the tag verifies. */
   if (status != TC_OK && input_len != 0)
     TC_secure_zero(output, input_len);
+  TC_secure_zero(schedule, (size_t)(aes.rounds + 1u) * TC_AES_BLOCKLEN);
   TC_secure_zero(&st, sizeof(st));
   return status;
 }
 
+#if TC_AES_EAX_PRIME_SEAL_MASK
 TC_status TC_AES_EAX_PRIME_encrypt(TC_bytes key, TC_bytes cleartext, TC_bytes plaintext,
                                    TC_buffer ciphertext, TC_buffer tag)
 {
-  if (key.length != TC_AES_KEYLEN || tag.capacity < TC_AES_EAX_PRIME_TAG_LEN)
+  if (!TC_AES_WIDTH_ALLOWED(TC_AES_EAX_PRIME_SEAL_MASK, key.length) ||
+      tag.capacity < TC_AES_EAX_PRIME_TAG_LEN)
     return TC_ERROR;
-  return tc_aes_eax_prime_crypt(key.data, cleartext, plaintext, ciphertext, NULL, tag.data);
+  uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_EAX_PRIME_SEAL_MASK)];
+  return tc_aes_eax_prime_crypt(key, schedule, cleartext, plaintext, ciphertext, NULL, tag.data);
 }
+#endif
 
+#if TC_AES_EAX_PRIME_OPEN_MASK
 TC_status TC_AES_EAX_PRIME_decrypt(TC_bytes key, TC_bytes cleartext, TC_bytes ciphertext,
                                    TC_bytes tag, TC_buffer plaintext)
 {
-  if (key.length != TC_AES_KEYLEN || tag.data == NULL || tag.length != TC_AES_EAX_PRIME_TAG_LEN)
+  if (!TC_AES_WIDTH_ALLOWED(TC_AES_EAX_PRIME_OPEN_MASK, key.length) || tag.data == NULL ||
+      tag.length != TC_AES_EAX_PRIME_TAG_LEN)
     return TC_ERROR;
-  return tc_aes_eax_prime_crypt(key.data, cleartext, ciphertext, plaintext, tag.data, NULL);
+  uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_EAX_PRIME_OPEN_MASK)];
+  return tc_aes_eax_prime_crypt(key, schedule, cleartext, ciphertext, plaintext, tag.data, NULL);
 }
+#endif
 
 #endif /* EAX_PRIME */
 

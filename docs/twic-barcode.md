@@ -12,6 +12,12 @@ v5, sections 4.6.2 and 4.9.
 
 ## Reading the privacy key
 
+`TINY_CRYPTO_CREDENTIAL_FORMAT_OPERATIONS` can select `aamva-subfile`,
+`aamva-field`, `twic-tpk-card`, `twic-tpk-barcode`, and `twic-tpk-contents`
+independently. Join selectors with `+`. A barcode reader that uses the ZTA
+field needs `aamva-subfile+aamva-field+twic-tpk-barcode` and the two corresponding
+base features, `TINY_CRYPTO_ENABLE_AAMVA` and `TINY_CRYPTO_ENABLE_TWIC_TPK`.
+
 Call `TC_AAMVA_subfile_find` with `"ZT"`, then `TC_AAMVA_field_find` with `"ZTA"` on that subfile.
 Both return spans that borrow the barcode buffer. `TC_TLV_END` means the subfile or field is
 absent. A repeated field is invalid.
@@ -41,8 +47,10 @@ path before using its identity or biometric data.
 
 ## Object encryption
 
-Enable `TINY_CRYPTO_ENABLE_TWIC_OBJECT_CRYPTO`, AES, ECB mode and 128-bit AES keys. Object
-encryption is independent of the TPK reader. With the runtime S-box profile, call
+Enable `TINY_CRYPTO_ENABLE_TWIC_OBJECT_CRYPTO` and `TINY_CRYPTO_ENABLE_AES`.
+`TINY_CRYPTO_TWIC_OBJECT_ENCRYPT` and `TINY_CRYPTO_TWIC_OBJECT_DECRYPT` select the
+two directions independently. The operations use their own AES-128 ECB provider
+and can accept a key from any source. With the runtime S-box profile, call
 `TC_AES_init_sbox()` once at startup, before any TWIC encryption, decryption or concurrent crypto
 operation. An uninitialized S-box produces a processing error.
 

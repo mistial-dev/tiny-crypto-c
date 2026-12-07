@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* TWIC printed information rules (TWIC Part 2 v5 section 4.7.2). */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_TWIC && TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_TWIC_PRINTED
 #include "twic_card_objects_internal.h"
 #include "credential_text_internal.h"
 #include <string.h>

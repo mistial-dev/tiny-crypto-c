@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Link lifecycle, state and the command dispatch of the PIV card commands. */
 #include <tiny_crypto/piv_command.h>
-#if TC_ENABLE_PIV_COMMAND
+#include "apdu_internal.h"
+#if TC_PIV_COMMAND_NEEDS_LINK
 #include "internal.h"
 #include "piv_link_internal.h"
 #if TC_ENABLE_PIV_SM_APDU
@@ -44,7 +45,7 @@ TC_PIV_result TC_PIV_link_init(TC_PIV_link* link, TC_APDU_transport transport,
                                    sizeof *options))
     return TC_PIV_ARGUMENT;
   /* The channel checks the remaining options and writes only on success. */
-  if (TC_APDU_channel_init(&link->channel, transport, &options->channel, command_scratch) !=
+  if (tc_apdu_channel_init(&link->channel, transport, &options->channel, command_scratch) !=
       TC_APDU_OK)
     return TC_PIV_ARGUMENT;
   link->security = NULL;
@@ -63,7 +64,7 @@ TC_PIV_result TC_PIV_link_init(TC_PIV_link* link, TC_APDU_transport transport,
   return TC_PIV_OK;
 }
 
-void TC_PIV_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out)
+void tc_piv_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out)
 {
   if (!link || !out)
     return;
@@ -77,7 +78,7 @@ void TC_PIV_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out)
   out->sm_suite = link->sm_suite;
 }
 
-uint16_t TC_PIV_link_status(const TC_PIV_link* link)
+uint16_t tc_piv_link_status(const TC_PIV_link* link)
 {
   return link ? link->status : 0;
 }
@@ -101,7 +102,7 @@ void TC_PIV_link_clear(TC_PIV_link* link)
   if (!link)
     return;
   tc_piv_link_unbind(link);
-  TC_APDU_channel_clear(&link->channel);
+  tc_apdu_channel_clear(&link->channel);
   TC_secure_zero(link, sizeof *link);
 }
 
@@ -167,7 +168,7 @@ TC_PIV_result tc_piv_link_transceive(TC_PIV_link* link, TC_PIV_command kind,
   link->status = 0;
   const TC_PIV_result result =
       protect ? link->security->transceive(link, command, response, out)
-              : tc_piv_channel_result(TC_APDU_transceive(&link->channel, command, response, out));
+              : tc_piv_channel_result(tc_apdu_transceive(&link->channel, command, response, out));
   if (result == TC_PIV_OK) {
     link->status = out->sw;
     return result;
@@ -188,4 +189,16 @@ TC_PIV_result tc_piv_link_fail(TC_PIV_link* link, TC_buffer response, uint16_t s
   link->status = status;
   return result;
 }
+
+#if TC_PIV_COMMAND_SELECTED(LINK_STATE)
+void TC_PIV_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out)
+{
+  tc_piv_link_info_get(link, out);
+}
+
+uint16_t TC_PIV_link_status(const TC_PIV_link* link)
+{
+  return tc_piv_link_status(link);
+}
+#endif
 #endif

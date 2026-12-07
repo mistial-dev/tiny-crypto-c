@@ -4,7 +4,9 @@
  * CRL-based revocation for a validated path: dependency nodes, their
  * resolution order, and TC_X509_path_check_revocation. */
 #include <tiny_crypto/x509.h>
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_RESOLVE
+#include "pki_internal.h"
+#include "x509_time_internal.h"
 #include "x509_revocation_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_spans_internal.h"
@@ -12,7 +14,7 @@
 #include "pki_identifier_internal.h"
 #include "pki_extensions_internal.h"
 #include "pki_source_internal.h"
-#if TC_ENABLE_X509_OCSP
+#if TC_X509_NEEDS_OCSP_VERIFY
 #include "x509_ocsp_internal.h"
 #endif
 
@@ -65,7 +67,7 @@ TC_TLV_result tc_x509_crl_dependency_read(const tc_x509_crl_dependencies* depend
   TC_TLV_result result = tc_pki_work_charge(workspace->tree->work, encoded.length);
   if (result != TC_TLV_OK)
     return result;
-  return TC_X509_read(encoded, &dependencies->options->parsing, &parser, out);
+  return tc_x509_read(encoded, &dependencies->options->parsing, &parser, out);
 }
 
 TC_TLV_result tc_x509_crl_dependency_add(tc_x509_crl_dependencies* dependencies,
@@ -407,7 +409,7 @@ typedef struct {
   const x509_ocsp_members* ocsp;
 } x509_crl_path_context;
 
-#if TC_ENABLE_X509_OCSP
+#if TC_X509_NEEDS_OCSP_VERIFY
 /* The issuer of chain[index] and the validated path above a delegate: the
  * selected anchor as issuer for the first member, otherwise the previous
  * member. The path holds the anchor and chain[0..index-1], so delegates are
@@ -432,7 +434,7 @@ static TC_TLV_result x509_ocsp_issuer(const x509_crl_path_context* path, size_t 
   const TC_bytes encoded = ocsp->chain[index - 1];
   TC_TLV_result result = tc_pki_work_charge(work, encoded.length);
   if (result == TC_TLV_OK)
-    result = TC_X509_read(encoded, &ocsp->options->signer_policy->parsing, &parser, &certificate);
+    result = tc_x509_read(encoded, &ocsp->options->signer_policy->parsing, &parser, &certificate);
   if (result == TC_TLV_OK)
     *issuer = (TC_X509_trust_anchor){certificate.subject, certificate.public_key};
   return result;
@@ -512,7 +514,7 @@ static TC_TLV_result x509_ocsp_member(const x509_crl_path_context* path, size_t 
 static TC_TLV_result x509_member_evidence(const x509_crl_path_context* path, size_t index,
                                           TC_bytes encoded, TC_X509_crl_evidence* evidence)
 {
-#if !TC_ENABLE_X509_OCSP
+#if !TC_X509_NEEDS_OCSP_VERIFY
   /* The callback type passes index for OCSP response lookup. */
   (void)index;
 #else
@@ -520,6 +522,7 @@ static TC_TLV_result x509_member_evidence(const x509_crl_path_context* path, siz
    * revocation from either source wins independent of evaluation order. */
   if (path->ocsp && path->ocsp->options->ocsp.count &&
       path->ocsp->options->ocsp.responses[index].length) {
+    uint8_t* uncovered_used = path->prepared->workspace->uncovered_used;
     TC_X509_crl_evidence ocsp = {0};
     TC_TLV_result result = x509_ocsp_member(path, index, encoded, &ocsp);
     if (result == TC_TLV_LIMIT || result == TC_TLV_ARGUMENT)
@@ -529,13 +532,23 @@ static TC_TLV_result x509_member_evidence(const x509_crl_path_context* path, siz
         *evidence = ocsp;
         return TC_TLV_OK;
       }
+      const uint8_t ocsp_uncovered = uncovered_used ? *uncovered_used : 0;
       TC_X509_crl_evidence crl = {0};
       result = x509_crl_resolve_target(path->prepared, encoded, &crl);
       if (result == TC_TLV_LIMIT || result == TC_TLV_ARGUMENT)
         return result;
-      *evidence = result == TC_TLV_OK && crl.revocation.found ? crl : ocsp;
+      if (result == TC_TLV_OK && crl.revocation.found)
+        *evidence = crl;
+      else {
+        /* Only the evidence used for this decision contributes coverage gaps. */
+        if (uncovered_used)
+          *uncovered_used = ocsp_uncovered;
+        *evidence = ocsp;
+      }
       return TC_TLV_OK;
     }
+    if (uncovered_used)
+      *uncovered_used = 0;
   }
 #endif
   return x509_crl_resolve_target(path->prepared, encoded, evidence);
@@ -617,7 +630,7 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
   /* CRL signer paths validate at signer_policy->at. Freshness and OCSP use
    * options->time.at. A single evaluation time keeps them consistent. */
   int time_order = 1;
-  if (TC_X509_time_compare(&options->time.at, &options->signer_policy->at, &time_order) !=
+  if (tc_x509_time_compare(&options->time.at, &options->signer_policy->at, &time_order) !=
           TC_TLV_OK ||
       time_order ||
       (options->ocsp.count &&
@@ -686,6 +699,7 @@ TC_TLV_result TC_X509_path_check_revocation(const TC_bytes* chain, size_t count,
   return x509_path_check_revocation(chain, count, options, workspace, work, 0, out);
 }
 
+#if TC_ENABLE_X509_REVOCATION || TC_ENABLE_X509_REVOCATION_COVERAGE
 TC_TLV_result tc_x509_path_revocation_coverage(const TC_bytes* chain, size_t count,
                                                const TC_X509_revocation_options* options,
                                                const TC_X509_revocation_workspace* workspace,
@@ -693,6 +707,7 @@ TC_TLV_result tc_x509_path_revocation_coverage(const TC_bytes* chain, size_t cou
 {
   return x509_path_check_revocation(chain, count, options, workspace, work, 1, out);
 }
+#endif
 
 TC_X509_path_status tc_x509_crl_dependencies_path(const TC_X509_search_report* path,
                                                   const tc_x509_crl_resolution_workspace* workspace,

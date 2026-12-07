@@ -3,7 +3,16 @@
 /* CMS SignedData parsing and signer verification: envelopes, SignerInfo,
  * signed attributes, content binding and the SignerInfo signature.
  * Standards: RFC 5652, RFC 3370, RFC 5035, RFC 6211.
- * Configuration: TC_ENABLE_CMS, with BER envelopes from TC_TLV_ENABLE_BER.
+ * TC_ENABLE_CMS builds parsing and verification. TC_ENABLE_CMS_SIGNED_DATA_DER
+ * and TC_ENABLE_CMS_SIGNED_DATA_BER build the standalone envelope reader.
+ * TC_ENABLE_CMS_SIGNERS_DER and TC_ENABLE_CMS_SIGNERS_BER build the standalone
+ * SignerInfo reader and collection cursor. TC_ENABLE_CMS_ATTRIBUTES_DER
+ * and TC_ENABLE_CMS_ATTRIBUTES_BER build standalone signed-attribute readers.
+ * TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST and TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT
+ * build standalone signer verification with a caller-supplied prehashed
+ * signature verifier. TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS limits hashing
+ * of signed attributes in digest mode. TC_CMS_VERIFY_CONTENT_HASH_ALGORITHMS
+ * limits hashing of both content and signed attributes in content mode.
  * Limitations: unsigned attributes, including countersignatures, are
  * unauthenticated and ignored. Signer paths and revocation are in
  * cms_validation.h.
@@ -42,12 +51,12 @@ typedef enum {
    * SMIMECapabilities (RFC 8551 section 2.5.2) and entryUUID (RFC 4530). */
   TC_CMS_ATTRIBUTE_OIDS_CMS = 0,
   /* CMS identifiers plus pivSigner-DN and pivFASC-N (FIPS 201-3 Table B-2).
-   * With TC_ENABLE_TWIC, twicFASC-N returns UNSUPPORTED under every
-   * other-attribute policy. A build without TWIC treats it as any other
+   * With TWIC OID support, twicFASC-N returns UNSUPPORTED under every
+   * other-attribute policy. A build without the TWIC OID treats it as any other
    * attribute. */
   TC_CMS_ATTRIBUTE_OIDS_PIV = 1,
   /* PIV identifiers plus twicFASC-N (TWIC Part 2 v5 section 6). Requires
-   * TC_ENABLE_TWIC. */
+   * TC_ENABLE_TWIC or a standalone signed-attribute reader. */
   TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC = 2
 } TC_CMS_attribute_oids;
 
@@ -88,7 +97,7 @@ typedef struct {
   int has_content;
 } TC_CMS_signed_data;
 
-#if TC_ENABLE_CMS
+#if TC_CMS_EXPOSE_SIGNED_DATA
 /* Read a ContentInfo carrying SignedData and check the SignedData version
  * against its contents (RFC 5652 sections 3 and 5.1).
  * - encoded: the complete ContentInfo. policy->envelope selects BER or DER
@@ -105,6 +114,7 @@ typedef struct {
  * including the version pass over certificates, revocations and signers.
  * Returns OK with out written. ARGUMENT for NULL policy, limits, work or out,
  * an unknown policy value or overlapping storage, with all state unchanged.
+ * UNSUPPORTED for an envelope profile omitted from this build.
  * LIMIT for exhausted limits, frames or work. INVALID for missing or extra
  * fields, wrong tags, framing outside the envelope encoding, a version that
  * differs from the RFC 5652 section 5.1 rule and trailing bytes. Failures
@@ -125,7 +135,7 @@ typedef struct {
   int serial_negative;
 } TC_CMS_signer_info;
 
-#if TC_ENABLE_CMS
+#if TC_CMS_EXPOSE_SIGNERS
 /* Read one complete SignerInfo under policy->envelope (RFC 5652 section 5.3).
  * Version 1 identifies the signer by issuer and serial, version 3 by
  * subject_key_id. issuer is an encoded Name. serial keeps INTEGER contents,
@@ -137,7 +147,9 @@ typedef struct {
  * Checks identifier and version consistency, Name and algorithm syntax and
  * field framing. Algorithm selection, signature verification and signer
  * trust are separate steps. Spans borrow encoded. Storage, work, status and
- * failure rules match TC_CMS_signed_data_read. */
+ * failure rules match TC_CMS_signed_data_read. Select the framing with
+ * TC_ENABLE_CMS_SIGNERS_DER or TC_ENABLE_CMS_SIGNERS_BER. A disabled
+ * framing returns UNSUPPORTED. */
 TC_TLV_result TC_CMS_signer_info_read(TC_bytes encoded, const TC_CMS_verification_policy* policy,
                                       const TC_TLV_limits* limits, TC_TLV_frames frames,
                                       size_t* work, TC_CMS_signer_info* out);
@@ -150,7 +162,8 @@ TC_TLV_result TC_CMS_signer_info_read(TC_bytes encoded, const TC_CMS_verificatio
  *
  * Work: a 10-unit storage check plus the encoded bytes. Returns OK with out
  * initialized. ARGUMENT for NULL arguments, an unknown policy value or
- * overlap, with all state unchanged. LIMIT for exhausted limits, frames or
+ * overlap, with all state unchanged. UNSUPPORTED for a disabled encoding.
+ * LIMIT for exhausted limits, frames or
  * work. INVALID for a wrong tag or bad framing. out changes only on OK. */
 TC_TLV_result TC_CMS_signers_init(TC_bytes encoded, const TC_CMS_verification_policy* policy,
                                   const TC_TLV_limits* limits, TC_TLV_frames frames, size_t* work,
@@ -169,7 +182,9 @@ TC_TLV_result TC_CMS_signers_init(TC_bytes encoded, const TC_CMS_verification_po
  * work are provisional on failure. */
 TC_TLV_result TC_CMS_signer_next(TC_TLV_reader* reader, TC_TLV_frames frames, size_t* work,
                                  TC_CMS_signer_info* out);
+#endif
 
+#if TC_ENABLE_CMS
 /* Check that digest_algorithm, usually a SignerInfo.digest_algorithm, is
  * listed in signed_data->digest_algorithms with valid parameters. RFC 5652
  * section 5.1 lists every signer's digest there. Equal parameters may use
@@ -210,7 +225,7 @@ typedef struct {
   TC_bytes entry_uuid_octets;
 } TC_CMS_signed_attributes;
 
-#if TC_ENABLE_CMS
+#if TC_CMS_EXPOSE_ATTRIBUTES
 /* Read the complete IMPLICIT [0] signedAttrs field (RFC 5652 sections 5.3
  * and 11).
  * - policy->attributes selects DER, or BER_DEFINITE_ORDER for signatures made
@@ -234,8 +249,9 @@ typedef struct {
  * bytes and the bytes compared by the repeated-type scan.
  * Returns OK with out written. ARGUMENT for NULL arguments, an unknown policy
  * value or overlap, with all state unchanged. LIMIT for exhausted limits,
- * frames or work. UNSUPPORTED for an attribute that the other-attribute
- * policy rejects, and for twicFASC-N under the PIV set. INVALID for bad
+ * frames or work. UNSUPPORTED for disabled framing, an indefinite BER root,
+ * an attribute the other-attribute policy rejects, or twicFASC-N under the
+ * PIV set. INVALID for bad
  * framing or order, a missing or repeated required attribute, a repeated
  * attribute type or a value of the wrong size. out changes only on OK.
  * Frames and work are provisional on failure.
@@ -247,6 +263,9 @@ TC_TLV_result TC_CMS_signed_attributes_read(TC_bytes encoded,
                                             const TC_TLV_limits* limits, TC_TLV_frames frames,
                                             size_t* work, TC_CMS_signed_attributes* out);
 
+#endif
+
+#if TC_ENABLE_CMS
 /* Hash SignedData.content given as its complete OCTET STRING encoding. BER
  * chunk headers and end markers are excluded, so the digest covers the value
  * bytes (RFC 5652 section 5.4). For detached content, hash the application
@@ -313,7 +332,7 @@ typedef struct {
   const TC_TLV_limits* limits;
 } TC_CMS_signer_verify_request;
 
-#if TC_ENABLE_CMS
+#if TC_CMS_NEEDS_VERIFY_DIGEST
 /* Verify one parsed SignerInfo against an independently computed digest of
  * the content under SignerInfo.digest_algorithm. For PSS, the
  * signed-attribute hash may differ. Checks algorithm and key compatibility,
@@ -353,13 +372,14 @@ TC_X509_signature_result TC_CMS_signer_verify_digest(const TC_CMS_signer_verify_
 
 typedef enum { TC_CMS_CONTENT_RAW, TC_CMS_CONTENT_BER_OCTETS } TC_CMS_content_encoding;
 
-#if TC_ENABLE_CMS
+#if TC_CMS_NEEDS_VERIFY_CONTENT
 /* Hash content and verify one parsed signer. The hash comes from
  * SignerInfo.digest_algorithm. RAW takes application content, including
  * NULL/0 for an empty message, bounded by limits->max_input and max_value.
- * BER_OCTETS takes SignedData.content with its complete OCTET STRING encoding
- * under the framing limits. The content hash reuses the stack scratch of the
- * signed-attribute hash and never copies the message.
+ * BER_OCTETS takes the complete SignedData.content OCTET STRING under the
+ * framing limits. A DER-only build accepts a primitive DER OCTET STRING in
+ * this mode. The content hash reuses stack scratch from the signed-attribute
+ * hash and never copies the message.
  *
  * Storage, workspace, provider, trust and unsigned-attribute rules and
  * statuses match TC_CMS_signer_verify_digest. An unknown encoding returns

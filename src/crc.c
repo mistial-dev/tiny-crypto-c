@@ -4,7 +4,7 @@
 #include "internal.h"
 #include <tiny_crypto/crc.h>
 
-#if TC_ENABLE_GZIP || TC_ENABLE_CRC
+#if TC_GZIP_NEEDS_DECODER || TC_CRC_ENABLE_32
 #if TC_RESOURCE_PROFILE != TC_RESOURCE_MICRO
 /* 4-bit nibble table (64 B .rodata) for reflected CRC-32 (0xedb88320). */
 static const uint32_t crc32_nibble[16] = {
@@ -34,7 +34,7 @@ uint32_t tc_crc32_update(uint32_t crc, const uint8_t* data, size_t length)
 }
 #endif
 
-#if TC_ENABLE_CRC
+#if TC_CRC_ENABLE_16
 #if TC_RESOURCE_PROFILE != TC_RESOURCE_MICRO
 /* 4-bit nibble table (32 B .rodata) for reflected CRC-16 (0x8408). */
 static const uint16_t crc16_nibble[16] = {
@@ -62,14 +62,18 @@ static uint16_t crc16_update(uint16_t crc, const uint8_t* data, size_t length)
 #endif
   return crc;
 }
+#endif
 
+#if TC_CRC_ENABLE_16 || TC_CRC_ENABLE_32
 /* The register is the only output, so it must be disjoint from the input. */
 static int crc_args_valid(const void* crc, size_t crc_size, TC_bytes data)
 {
   return crc != NULL && tc_internal_span_valid(data.data, data.length) &&
          tc_internal_ranges_disjoint(crc, crc_size, data.data, data.length);
 }
+#endif
 
+#if TC_CRC_ENABLE_32
 TC_status TC_CRC32_update(uint32_t* crc, TC_bytes data)
 {
   if (!crc_args_valid(crc, sizeof *crc, data))
@@ -77,7 +81,9 @@ TC_status TC_CRC32_update(uint32_t* crc, TC_bytes data)
   *crc = tc_crc32_update(*crc, data.data, data.length);
   return TC_OK;
 }
+#endif
 
+#if TC_CRC_ENABLE_16
 TC_status TC_CRC16_update(uint16_t* crc, TC_bytes data)
 {
   if (!crc_args_valid(crc, sizeof *crc, data))

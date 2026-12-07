@@ -22,11 +22,10 @@ these principles:
 All contributions must directly support the project's technical goals.
 Off-topic discussions, regardless of intent, are out of scope.
 
-For this repository, technical goals center on a portable, heap-free SHA-1 and
-SHA-256 (and optional HMAC) implementation for constrained targets: correctness,
-size/RAM trade-offs, digest and MAC coverage, build and test infrastructure,
-documentation of API and security constraints, and interoperability with the
-project and its community spaces.
+This repository develops portable, heap-free cryptography and credential
+processing for constrained devices. Relevant work includes correctness,
+flash and RAM use, interoperability, build and test tools, and clear API
+and security documentation.
 
 ### Individual Evaluation
 

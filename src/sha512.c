@@ -161,12 +161,15 @@ static tc_hash_view sha512_view(void* context)
   return TC_HASH_VIEW(ctx);
 }
 
-#if TC_HMAC_CORE_ENABLED
+#if TC_HMAC_CORE_FOR(SHA512)
 static tc_hmac_view hmac_sha512_view(void* context)
 {
   struct TC_HMAC_SHA512_ctx* ctx = (struct TC_HMAC_SHA512_ctx*)context;
   return TC_HMAC_VIEW(ctx);
 }
+#define TC_SHA512_HMAC_VIEW hmac_sha512_view
+#else
+#define TC_SHA512_HMAC_VIEW NULL
 #endif
 
 const tc_hash_algorithm_info tc_sha512_info TC_HASH_INFO_STORAGE = {
@@ -180,7 +183,7 @@ const tc_hash_algorithm_info tc_sha512_info TC_HASH_INFO_STORAGE = {
     sha512_compress,
     sha512_digest,
     sha512_view,
-    TC_HASH_HMAC_VIEW(hmac_sha512_view)};
+    TC_SHA512_HMAC_VIEW};
 
 #endif /* TC_ENABLE_SHA512 */
 
@@ -217,12 +220,15 @@ static tc_hash_view sha384_view(void* context)
   return TC_HASH_VIEW(ctx);
 }
 
-#if TC_HMAC_CORE_ENABLED
+#if TC_HMAC_CORE_FOR(SHA384)
 static tc_hmac_view hmac_sha384_view(void* context)
 {
   struct TC_HMAC_SHA384_ctx* ctx = (struct TC_HMAC_SHA384_ctx*)context;
   return TC_HMAC_VIEW(ctx);
 }
+#define TC_SHA384_HMAC_VIEW hmac_sha384_view
+#else
+#define TC_SHA384_HMAC_VIEW NULL
 #endif
 
 const tc_hash_algorithm_info tc_sha384_info TC_HASH_INFO_STORAGE = {
@@ -236,7 +242,7 @@ const tc_hash_algorithm_info tc_sha384_info TC_HASH_INFO_STORAGE = {
     sha512_compress,
     sha384_digest,
     sha384_view,
-    TC_HASH_HMAC_VIEW(hmac_sha384_view)};
+    TC_SHA384_HMAC_VIEW};
 
 #endif /* TC_ENABLE_SHA384 */
 
@@ -244,28 +250,44 @@ const tc_hash_algorithm_info tc_sha384_info TC_HASH_INFO_STORAGE = {
 /* Public hash APIs                                                          */
 /*****************************************************************************/
 
-#if TC_ENABLE_SHA384
-TC_HASH_DEFINE(SHA384, sha384)
+#if TC_SHA384_PUBLIC_STREAM
+TC_HASH_DEFINE_STREAM(SHA384, sha384)
+#endif
+#if TC_SHA384_PUBLIC_ONESHOT
+TC_HASH_DEFINE_ONESHOT(SHA384, sha384)
 #endif
 
-#if TC_ENABLE_SHA512
-TC_HASH_DEFINE(SHA512, sha512)
+#if TC_SHA512_PUBLIC_STREAM
+TC_HASH_DEFINE_STREAM(SHA512, sha512)
+#endif
+#if TC_SHA512_PUBLIC_ONESHOT
+TC_HASH_DEFINE_ONESHOT(SHA512, sha512)
 #endif
 
 /*****************************************************************************/
 /* Public HMAC APIs                                                          */
 /*****************************************************************************/
 
-#if TC_ENABLE_HMAC
-
-#if TC_ENABLE_SHA384
-TC_HMAC_DEFINE(SHA384, sha384)
+#if TC_HMAC_CAN_GENERATE_STREAM(SHA384)
+TC_HMAC_DEFINE_GENERATE_STREAM(SHA384, sha384)
+#endif
+#if TC_HMAC_CAN_GENERATE_ONESHOT(SHA384)
+TC_HMAC_DEFINE_GENERATE_ONESHOT(SHA384, sha384)
 #endif
 
-#if TC_ENABLE_SHA512
-TC_HMAC_DEFINE(SHA512, sha512)
+#if TC_HMAC_CAN_VERIFY(SHA384)
+TC_HMAC_DEFINE_VERIFY(SHA384, sha384)
 #endif
 
-#endif /* TC_ENABLE_HMAC */
+#if TC_HMAC_CAN_GENERATE_STREAM(SHA512)
+TC_HMAC_DEFINE_GENERATE_STREAM(SHA512, sha512)
+#endif
+#if TC_HMAC_CAN_GENERATE_ONESHOT(SHA512)
+TC_HMAC_DEFINE_GENERATE_ONESHOT(SHA512, sha512)
+#endif
+
+#if TC_HMAC_CAN_VERIFY(SHA512)
+TC_HMAC_DEFINE_VERIFY(SHA512, sha512)
+#endif
 
 #endif /* TC_ENABLE_SHA384 || TC_ENABLE_SHA512 */

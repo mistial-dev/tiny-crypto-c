@@ -17,6 +17,9 @@ category and association have one each. `TC_FASCN_write` restores leading zeros 
 Both functions write output only on `TC_TLV_OK` and need disjoint input and output. The decoded
 structure holds values only, with no borrowed pointers. The codec uses fixed-size local storage.
 
+Set `TINY_CRYPTO_CREDENTIAL_FORMAT_OPERATIONS` to `fascn-read` or `fascn-write`
+to build one direction. Join selectors with `+` when also using other formats.
+
 ```c
 TC_FASCN fields;
 uint8_t encoded[TC_FASCN_BYTES];

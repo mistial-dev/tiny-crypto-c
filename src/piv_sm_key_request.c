@@ -3,6 +3,7 @@
 /* Key establishment command of PIV secure messaging (SP 800-73-5 Part 2
  * 4.1.1 steps H1 to H3 and 4.1.8). */
 #include <tiny_crypto/piv_sm_apdu.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_PIV_SM_APDU
 #include "internal.h"
 #include "piv_link_internal.h"
@@ -38,7 +39,7 @@ static int suite_known(TC_PIV_SM_suite suite)
 
 static int suite_built(TC_PIV_SM_suite suite)
 {
-  return suite == TC_PIV_SM_CS2 ? TC_PIV_SM_ENABLE_CS2 : TC_PIV_SM_ENABLE_CS7;
+  return suite == TC_PIV_SM_CS2 ? TC_PIV_SM_HAS_CS2 : TC_PIV_SM_HAS_CS7;
 }
 
 /* 7C {81 {CB_H 00 || ID_sH || Q_eH}, 82 00} (4.1.8). Returns the length,
@@ -65,7 +66,7 @@ static int peer_read(TC_bytes answer, TC_PIV_SM_suite suite, TC_PIV_SM_peer* out
   const TC_bytes certificate = {value.data + prefix, value.length - prefix};
   const TC_TLV_limits limits = {certificate.length, certificate.length, 1, 0};
   TC_TLV_element cvc;
-  if (TC_TLV_read(certificate, TC_TLV_ISO7816, &limits, &cvc) != TC_TLV_OK ||
+  if (tc_tlv_read_definite(certificate, TC_TLV_ISO7816, &limits, &cvc) != TC_TLV_OK ||
       cvc.header.tag_length != sizeof card_cvc_tag ||
       memcmp(cvc.header.tag, card_cvc_tag, sizeof card_cvc_tag) ||
       cvc.encoded.length != certificate.length)

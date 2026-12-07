@@ -1,8 +1,11 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/twic_tpk.h>
+#include "tlv_internal.h"
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_TWIC_TPK
+#if TC_ENABLE_TWIC_TPK &&                                                                          \
+    (TC_FORMAT_SELECTED(TWIC_TPK_CARD) || TC_FORMAT_SELECTED(TWIC_TPK_BARCODE) ||                  \
+     TC_FORMAT_SELECTED(TWIC_TPK_CONTENTS))
 #include "credential_text_internal.h"
 #include "internal.h"
 #include <string.h>
@@ -14,11 +17,11 @@ static TC_TLV_result fields_read(TC_bytes input, TC_TWIC_tpk* out)
   const TC_TLV_limits limits = {CONTAINER_BYTES, CONTAINER_BYTES, FIELD_COUNT, 1};
   TC_TLV_element fields[FIELD_COUNT];
   TC_TLV_reader reader;
-  TC_TLV_result result = TC_TLV_reader_init(&reader, input, TC_TLV_ISO7816, &limits);
+  TC_TLV_result result = tc_tlv_reader_init(&reader, input, TC_TLV_ISO7816, &limits);
   if (result != TC_TLV_OK)
     return result;
   for (size_t i = 0; i < FIELD_COUNT; ++i) {
-    result = TC_TLV_next(&reader, &fields[i]);
+    result = tc_tlv_next(&reader, &fields[i]);
     if (result != TC_TLV_OK)
       return result == TC_TLV_END || result == TC_TLV_MORE ? TC_TLV_INVALID : result;
     if (fields[i].encoded.data[0] != 0xc0 + i)
@@ -34,6 +37,7 @@ static TC_TLV_result fields_read(TC_bytes input, TC_TWIC_tpk* out)
   return TC_TLV_OK;
 }
 
+#if TC_FORMAT_SELECTED(TWIC_TPK_CARD) || TC_FORMAT_SELECTED(TWIC_TPK_BARCODE)
 static TC_TLV_result container_read(TC_bytes input, TC_TWIC_tpk* out)
 {
   static const uint8_t tag[] = {0xdf, 0xc1, 1};
@@ -41,25 +45,18 @@ static TC_TLV_result container_read(TC_bytes input, TC_TWIC_tpk* out)
   TC_TLV_element container;
   if (input.length < sizeof tag || memcmp(input.data, tag, sizeof tag))
     return TC_TLV_INVALID;
-  TC_TLV_result result = TC_TLV_read(input, TC_TLV_ISO7816, &limits, &container);
+  TC_TLV_result result = tc_tlv_read_definite(input, TC_TLV_ISO7816, &limits, &container);
   if (result != TC_TLV_OK)
     return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
   if (container.encoded.length != input.length)
     return TC_TLV_INVALID;
   return fields_read(container.value, out);
 }
+#endif
 
-TC_TLV_result TC_TWIC_tpk_read(TC_bytes input, TC_TWIC_tpk_encoding encoding, TC_TWIC_tpk* out)
+#if TC_FORMAT_SELECTED(TWIC_TPK_BARCODE)
+static TC_TLV_result barcode_read(TC_bytes input, TC_TWIC_tpk* out)
 {
-  if (!out || (input.length && !input.data) ||
-      !tc_internal_ranges_disjoint(input.data, input.length, out, sizeof *out) ||
-      (encoding != TC_TWIC_TPK_CARD && encoding != TC_TWIC_TPK_BARCODE_HEX &&
-       encoding != TC_TWIC_TPK_CONTENTS))
-    return TC_TLV_ARGUMENT;
-  if (encoding == TC_TWIC_TPK_CONTENTS)
-    return fields_read(input, out);
-  if (encoding == TC_TWIC_TPK_CARD)
-    return container_read(input, out);
   if (input.length % 2 || input.length > CONTAINER_BYTES * 2)
     return TC_TLV_INVALID;
   uint8_t decoded[CONTAINER_BYTES] = {0};
@@ -76,5 +73,31 @@ TC_TLV_result TC_TWIC_tpk_read(TC_bytes input, TC_TWIC_tpk_encoding encoding, TC
 cleanup:
   TC_secure_zero(decoded, sizeof decoded);
   return result;
+}
+#endif
+
+TC_TLV_result TC_TWIC_tpk_read(TC_bytes input, TC_TWIC_tpk_encoding encoding, TC_TWIC_tpk* out)
+{
+  if (!out || (input.length && !input.data) ||
+      !tc_internal_ranges_disjoint(input.data, input.length, out, sizeof *out) ||
+      (encoding != TC_TWIC_TPK_CARD && encoding != TC_TWIC_TPK_BARCODE_HEX &&
+       encoding != TC_TWIC_TPK_CONTENTS))
+    return TC_TLV_ARGUMENT;
+  switch (encoding) {
+#if TC_FORMAT_SELECTED(TWIC_TPK_CONTENTS)
+  case TC_TWIC_TPK_CONTENTS:
+    return fields_read(input, out);
+#endif
+#if TC_FORMAT_SELECTED(TWIC_TPK_CARD)
+  case TC_TWIC_TPK_CARD:
+    return container_read(input, out);
+#endif
+#if TC_FORMAT_SELECTED(TWIC_TPK_BARCODE)
+  case TC_TWIC_TPK_BARCODE_HEX:
+    return barcode_read(input, out);
+#endif
+  default:
+    return TC_TLV_UNSUPPORTED;
+  }
 }
 #endif

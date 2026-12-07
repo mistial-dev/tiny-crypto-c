@@ -3,7 +3,7 @@
  *
  * Arena layout for the path validation workspace. */
 #include <tiny_crypto/x509.h>
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_PATH_WORKSPACE
 #include "x509_path_workspace_internal.h"
 #include "internal.h"
 #include <stddef.h>
@@ -70,7 +70,8 @@ static TC_result workspace_size(const TC_X509_path_capacity* c, TC_X509_path_wor
                                 size_t* bytes)
 {
   size_t offset = 0;
-  if (!c->frames || !c->oids || !c->name_scalars || !c->name_attributes || !c->path)
+  if (!c->frames || !c->oids || !c->name_scalars || !c->name_attributes ||
+      (!c->path && !TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE && !TC_ENABLE_X509_OCSP_VERIFY))
     return TC_RESULT_ARGUMENT;
   if (!tc_x509_path_workspace_layout(c, NULL, TC_X509_path_workspace_alignment(), &offset, scratch))
     return TC_RESULT_LIMIT;

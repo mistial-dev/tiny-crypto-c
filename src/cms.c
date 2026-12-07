@@ -1,9 +1,13 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/cms.h>
+#include "cms_signer_internal.h"
+#include "x509_signature_internal.h"
+#include "der_internal.h"
+#include "tlv_internal.h"
 #include <tiny_crypto/x509.h>
-#include <tiny_crypto/piv_oid.h>
-#if TC_ENABLE_CMS
+#include "piv_oid_internal.h"
+#if TC_CMS_NEEDS_READERS
 #include "twic_oid_internal.h"
 #include "cms_base_internal.h"
 #include "pki_internal.h"
@@ -19,8 +23,11 @@
 #include "pki_status_internal.h"
 #include "pki_hash_parts_internal.h"
 
+#if TC_CMS_EXPOSE_SIGNED_DATA || TC_CMS_NEEDS_VERIFY
 static const uint8_t cms_data_oid[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 7, 1};
+#endif
 
+#if TC_CMS_NEEDS_SIGNED_DATA
 typedef struct {
   TC_bytes input;
   TC_TLV_element* fields;
@@ -65,14 +72,14 @@ static TC_TLV_result cms_fields(TC_bytes encoded, unsigned tag, TC_TLV_profile p
 {
   TC_TLV_element root;
   cms_fields_state state = {encoded, fields, capacity, 0, 0, 0};
-  TC_TLV_result result = TC_TLV_header_read(encoded, profile, limits, &root.header);
+  TC_TLV_result result = tc_tlv_read_header(encoded, profile, limits, &root.header);
   if (result != TC_TLV_OK)
     return result;
   if (!root.header.constructed || !tc_tlv_tag_is(&root, tag))
     return TC_TLV_INVALID;
   if (tc_pki_work_charge(tree->work, encoded.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  result = TC_TLV_walk(encoded, profile, limits, (TC_TLV_frames){tree->frames, tree->capacity},
+  result = tc_tlv_walk(encoded, profile, limits, (TC_TLV_frames){tree->frames, tree->capacity},
                        cms_fields_visit, &state);
   if (result != TC_TLV_OK)
     return result;
@@ -81,7 +88,9 @@ static TC_TLV_result cms_fields(TC_bytes encoded, unsigned tag, TC_TLV_profile p
   *count = state.count;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_CMS_NEEDS_VERIFY_CONTENT || TC_ENABLE_CMS_SIGNED_DATA_PATH
 typedef struct {
   TC_hash_algorithm algorithm;
   TC_hash_context* workspace;
@@ -101,40 +110,51 @@ static TC_TLV_result cms_octets_hash_update(void* context, TC_bytes bytes)
  * content. digest receives the selected hash's output size and is written only
  * on OK. workspace is wiped on return. Callers check that algorithm is
  * available. All writable storage is disjoint from encoded and each other. */
-static TC_TLV_result cms_octets_hash(TC_bytes encoded, const TC_TLV_limits* limits,
-                                     const tc_pki_tree_workspace* tree, TC_hash_algorithm algorithm,
-                                     TC_hash_context* workspace, uint8_t* digest)
+TC_TLV_result tc_cms_hash_octets(TC_bytes encoded, TC_TLV_profile profile,
+                                 const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
+                                 TC_hash_algorithm algorithm, TC_hash_context* workspace,
+                                 uint8_t* digest)
 {
   cms_octets_hash_state state = {algorithm, workspace, tree->work};
   TC_TLV_result result = TC_TLV_INVALID;
   if (tc_hash_init(algorithm, workspace) == TC_OK)
-    result = tc_pki_octets(encoded, TC_TLV_BER, limits, tree, cms_octets_hash_update, &state);
+    result = tc_pki_octets(encoded, profile, limits, tree, cms_octets_hash_update, &state);
   if (result == TC_TLV_OK && tc_hash_final(algorithm, workspace, digest) != TC_OK)
     result = TC_TLV_INVALID;
   TC_secure_zero(workspace, sizeof *workspace);
   return result;
 }
 
+#endif
+
+#if TC_CMS_NEEDS_SIGNED_DATA
 /* Unknown hashes may belong to unused signers. When selecting a hash, compare
  * its OID and validate parameters. Equal parameters may have distinct BER encodings. */
-TC_TLV_result tc_cms_digest_algorithms(TC_bytes encoded, const TC_DER_algorithm* required,
-                                       const TC_TLV_limits* limits,
-                                       const tc_pki_tree_workspace* tree, TC_hash_algorithm* out)
+TC_TLV_result tc_cms_digest_algorithms_profile(TC_bytes encoded, TC_TLV_profile profile,
+                                               const TC_DER_algorithm* required,
+                                               const TC_TLV_limits* limits,
+                                               const tc_pki_tree_workspace* tree,
+                                               TC_hash_algorithm* out)
 {
   TC_TLV_reader reader;
   TC_TLV_element element;
   TC_TLV_result result;
+#if TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNED_DATA_PATH || TC_PIV_HAS_STANDALONE_CMS
   TC_hash_algorithm hash = TC_HASH_UNKNOWN;
   int listed = 0;
   if (required) {
     if (tc_pki_work_charge(tree->work, required->oid.length) != TC_TLV_OK ||
         tc_pki_work_charge(tree->work, required->parameters.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-    result = tc_pki_hash_algorithm_profile(required, TC_TLV_BER, &hash);
+    result = tc_pki_hash_algorithm_profile(required, profile, &hash);
     if (result != TC_TLV_OK)
       return result;
   }
-  result = tc_pki_tree_open(encoded, 0x31, TC_TLV_BER, limits, tree, &reader);
+#else
+  (void)required;
+  (void)out;
+#endif
+  result = tc_pki_tree_open(encoded, 0x31, profile, limits, tree, &reader);
   if (result != TC_TLV_OK)
     return result;
   while (!tc_pki_end(&reader)) {
@@ -142,9 +162,10 @@ TC_TLV_result tc_cms_digest_algorithms(TC_bytes encoded, const TC_DER_algorithm*
     result = tc_pki_tree_next(&reader, tree, &element);
     if (result != TC_TLV_OK)
       return result;
-    result = tc_pki_tree_algorithm(element.encoded, TC_TLV_BER, limits, tree, &algorithm);
+    result = tc_pki_tree_algorithm(element.encoded, profile, limits, tree, &algorithm);
     if (result != TC_TLV_OK)
       return result;
+#if TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNED_DATA_PATH || TC_PIV_HAS_STANDALONE_CMS
     if (!required)
       continue;
     if (tc_pki_work_charge(tree->work, algorithm.oid.length) != TC_TLV_OK ||
@@ -154,18 +175,32 @@ TC_TLV_result tc_cms_digest_algorithms(TC_bytes encoded, const TC_DER_algorithm*
       continue;
     if (tc_pki_work_charge(tree->work, algorithm.parameters.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-    result = tc_pki_hash_parameters_profile(&algorithm, TC_TLV_BER);
+    result = tc_pki_hash_parameters_profile(&algorithm, profile);
     if (result != TC_TLV_OK)
       return result;
     listed = 1;
+#endif
   }
+#if TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNED_DATA_PATH || TC_PIV_HAS_STANDALONE_CMS
   if (required && !listed)
     return TC_TLV_INVALID;
   if (out)
     *out = hash;
+#endif
   return TC_TLV_OK;
 }
 
+#if TC_ENABLE_CMS
+TC_TLV_result tc_cms_digest_algorithms(TC_bytes encoded, const TC_DER_algorithm* required,
+                                       const TC_TLV_limits* limits,
+                                       const tc_pki_tree_workspace* tree, TC_hash_algorithm* out)
+{
+  return tc_cms_digest_algorithms_profile(encoded, TC_TLV_BER, required, limits, tree, out);
+}
+#endif
+#endif
+
+#if TC_CMS_NEEDS_VERIFY
 void tc_cms_signer_spans(const TC_CMS_signer_info* signer, TC_bytes* spans)
 {
   spans[0] = signer->encoded;
@@ -249,7 +284,7 @@ static TC_X509_signature_result cms_verify_digest(const TC_CMS_signer_verify_req
         *signer_name = cache->signer_name;
       signed_digest = (TC_bytes){cache->digest, cache->digest_length};
     } else {
-      checked = TC_CMS_signed_attributes_read(signer->signed_attributes, &request->policy, limits,
+      checked = tc_cms_signed_attributes_read(signer->signed_attributes, request->policy, limits,
                                               workspace->frames, work, &attributes);
       if (checked != TC_TLV_OK)
         return tc_pki_signature_error(checked);
@@ -296,11 +331,12 @@ static TC_X509_signature_result cms_verify_digest(const TC_CMS_signer_verify_req
       &(tc_pki_tree_workspace){workspace->frames.data, workspace->frames.capacity, work},
       (TC_buffer){workspace->signature, workspace->signature_capacity}, &signature);
   return checked == TC_TLV_OK
-             ? TC_X509_signature_verify_digest(signed_digest, &algorithm->signature, signature,
+             ? tc_x509_signature_verify_digest(signed_digest, &algorithm->signature, signature,
                                                request->key, request->provider, work)
              : tc_pki_signature_error(checked);
 }
 
+#if TC_CMS_NEEDS_VERIFY_CONTENT
 TC_TLV_result tc_cms_hash_content(TC_bytes input, TC_CMS_content_encoding encoding,
                                   TC_hash_algorithm algorithm, const TC_TLV_limits* limits,
                                   const tc_pki_tree_workspace* tree, TC_hash_context* scratch,
@@ -309,22 +345,24 @@ TC_TLV_result tc_cms_hash_content(TC_bytes input, TC_CMS_content_encoding encodi
   if (!tc_hash_available(algorithm))
     return TC_TLV_UNSUPPORTED;
   if (encoding == TC_CMS_CONTENT_BER_OCTETS)
-    return cms_octets_hash(input, limits, tree, algorithm, scratch, digest);
+    return tc_cms_hash_octets(input, TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER, limits, tree,
+                              algorithm, scratch, digest);
   if (encoding != TC_CMS_CONTENT_RAW)
     return TC_TLV_ARGUMENT;
   return tc_pki_hash_parts(&input, 1, algorithm, limits, tree, scratch, digest);
 }
+#endif
 
-TC_X509_signature_result tc_cms_signer_verify(const TC_CMS_signer_verify_request* request,
-                                              TC_bytes input, tc_cms_verify_input kind,
-                                              const TC_CMS_signature_workspace* workspace,
-                                              size_t* work, TC_bytes* signer_name,
-                                              tc_cms_signed_attrs_cache* cache)
+TC_X509_signature_result tc_cms_signer_verify_hashes(const TC_CMS_signer_verify_request* request,
+                                                     TC_bytes input, tc_cms_verify_input kind,
+                                                     unsigned hashes,
+                                                     const TC_CMS_signature_workspace* workspace,
+                                                     size_t* work, TC_bytes* signer_name,
+                                                     tc_cms_signed_attrs_cache* cache)
 {
   enum { MAX_DIGEST_BYTES = 64 };
   tc_cms_signature_algorithm algorithm;
   TC_hash_context hash_workspace;
-  tc_hash_info hash;
   uint8_t digest_scratch[MAX_DIGEST_BYTES];
   TC_bytes digest = input;
   TC_TLV_result checked;
@@ -345,13 +383,16 @@ TC_X509_signature_result tc_cms_signer_verify(const TC_CMS_signer_verify_request
       &tree, request->policy.rsa_parameters, &algorithm);
   if (checked != TC_TLV_OK)
     return tc_pki_signature_error(checked);
-  if (!tc_hash_info_get(algorithm.content_hash, &hash))
+  if ((request->signer->signed_attributes.length &&
+       !tc_cms_verify_hash_selected(algorithm.signature.hash, hashes)) ||
+      (kind != TC_CMS_VERIFY_DIGEST &&
+       !tc_cms_verify_hash_selected(algorithm.content_hash, hashes)))
     return TC_X509_SIGNATURE_UNSUPPORTED;
-  if (kind == TC_CMS_VERIFY_DIGEST) {
-    /* A caller digest of the wrong length is an argument error. */
-    if (tc_cms_content_digest_length_check(algorithm.content_hash, digest) != TC_TLV_OK)
-      return TC_X509_SIGNATURE_ERROR;
-  } else {
+#if TC_CMS_NEEDS_VERIFY_CONTENT
+  if (kind != TC_CMS_VERIFY_DIGEST) {
+    tc_hash_info hash;
+    if (!tc_hash_info_get(algorithm.content_hash, &hash))
+      return TC_X509_SIGNATURE_UNSUPPORTED;
     checked = tc_cms_hash_content(
         input, kind == TC_CMS_VERIFY_BER ? TC_CMS_CONTENT_BER_OCTETS : TC_CMS_CONTENT_RAW,
         algorithm.content_hash, request->limits, &tree, &hash_workspace, digest_scratch);
@@ -360,18 +401,42 @@ TC_X509_signature_result tc_cms_signer_verify(const TC_CMS_signer_verify_request
       goto done;
     }
     digest = (TC_bytes){digest_scratch, hash.digest_length};
+  } else
+#endif
+  {
+    checked = tc_cms_content_digest_length_check(algorithm.content_hash, digest);
+    if (checked != TC_TLV_OK)
+      return tc_pki_signature_error(checked);
   }
   /* RFC 5652 sections 5.3 and 11.4: the signature excludes unsignedAttrs, so
    * countersignatures and other unsigned attributes stay unread here. */
   const cms_hash_scratch scratch = {&hash_workspace, digest_scratch};
   result =
       cms_verify_digest(request, digest, &algorithm, workspace, work, &scratch, signer_name, cache);
+#if TC_CMS_NEEDS_VERIFY_CONTENT
 done:
+#endif
   TC_secure_zero(digest_scratch, sizeof digest_scratch);
   TC_secure_zero(&hash_workspace, sizeof hash_workspace);
   return result;
 }
 
+#if TC_CMS_NEEDS_VERIFY_DIGEST || TC_CMS_NEEDS_VERIFY_CONTENT
+TC_X509_signature_result tc_cms_signer_verify(const TC_CMS_signer_verify_request* request,
+                                              TC_bytes input, tc_cms_verify_input kind,
+                                              const TC_CMS_signature_workspace* workspace,
+                                              size_t* work, TC_bytes* signer_name,
+                                              tc_cms_signed_attrs_cache* cache)
+{
+  const unsigned hashes = kind == TC_CMS_VERIFY_DIGEST ? TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS
+                                                       : TC_CMS_VERIFY_CONTENT_HASH_ALGORITHMS;
+  return tc_cms_signer_verify_hashes(request, input, kind, hashes, workspace, work, signer_name,
+                                     cache);
+}
+#endif
+#endif
+
+#if TC_CMS_NEEDS_VERIFY_DIGEST
 TC_X509_signature_result TC_CMS_signer_verify_digest(const TC_CMS_signer_verify_request* request,
                                                      TC_bytes digest,
                                                      const TC_CMS_signature_workspace* workspace,
@@ -379,7 +444,9 @@ TC_X509_signature_result TC_CMS_signer_verify_digest(const TC_CMS_signer_verify_
 {
   return tc_cms_signer_verify(request, digest, TC_CMS_VERIFY_DIGEST, workspace, work, NULL, NULL);
 }
+#endif
 
+#if TC_CMS_NEEDS_VERIFY_CONTENT
 TC_X509_signature_result TC_CMS_signer_verify_content(const TC_CMS_signer_verify_request* request,
                                                       TC_bytes content,
                                                       TC_CMS_content_encoding encoding,
@@ -395,7 +462,9 @@ TC_X509_signature_result TC_CMS_signer_verify_content(const TC_CMS_signer_verify
     return TC_X509_SIGNATURE_ERROR;
   return tc_cms_signer_verify(request, content, kind, workspace, work, NULL, NULL);
 }
+#endif
 
+#if TC_ENABLE_CMS
 TC_TLV_result TC_CMS_content_digest_check(const TC_CMS_signed_attributes* attributes,
                                           TC_bytes expected_type, TC_hash_algorithm algorithm,
                                           TC_bytes digest, size_t* work, int* matched)
@@ -442,11 +511,15 @@ TC_TLV_result TC_CMS_content_digest(TC_bytes encoded, TC_hash_algorithm algorith
     return TC_TLV_UNSUPPORTED;
   if (digest.capacity < info.digest_length)
     return TC_TLV_LIMIT;
-  return cms_octets_hash(encoded, limits,
-                         &(tc_pki_tree_workspace){frames.data, frames.capacity, work}, algorithm,
-                         &scratch, digest.data);
+  return tc_cms_hash_octets(encoded, TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER, limits,
+                            &(tc_pki_tree_workspace){frames.data, frames.capacity, work}, algorithm,
+                            &scratch, digest.data);
 }
 
+#endif
+
+#if TC_CMS_EXPOSE_SIGNED_DATA || TC_CMS_EXPOSE_SIGNERS || TC_CMS_EXPOSE_ATTRIBUTES ||              \
+    TC_CMS_NEEDS_CHECKED_SIGNER
 /* Copy and validate a reader policy. NULL and unknown values are ARGUMENT. */
 static TC_TLV_result cms_policy_read(const TC_CMS_verification_policy* policy,
                                      TC_CMS_verification_policy* out)
@@ -456,7 +529,9 @@ static TC_TLV_result cms_policy_read(const TC_CMS_verification_policy* policy,
   *out = *policy;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_CMS_EXPOSE_SIGNED_DATA
 TC_TLV_result TC_CMS_signed_data_read(TC_bytes encoded, const TC_CMS_verification_policy* policy,
                                       const TC_TLV_limits* limits, TC_TLV_frames frames,
                                       size_t* work, TC_CMS_signed_data* out)
@@ -467,6 +542,11 @@ TC_TLV_result TC_CMS_signed_data_read(TC_bytes encoded, const TC_CMS_verificatio
   TC_TLV_result result = cms_policy_read(policy, &selected);
   if (result != TC_TLV_OK)
     return result;
+  if ((!TC_ENABLE_CMS && !TC_ENABLE_CMS_SIGNED_DATA_DER &&
+       selected.envelope == TC_CMS_ENVELOPE_DER) ||
+      (!TC_ENABLE_CMS && !TC_ENABLE_CMS_SIGNED_DATA_BER &&
+       selected.envelope == TC_CMS_ENVELOPE_BER))
+    return TC_TLV_UNSUPPORTED;
   result = tc_pki_reader_storage(encoded, limits, frames, work, out, sizeof *out);
   if (result != TC_TLV_OK)
     return result;
@@ -480,6 +560,43 @@ TC_TLV_result TC_CMS_signed_data_read(TC_bytes encoded, const TC_CMS_verificatio
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
+
+#if TC_CMS_EXPOSE_SIGNERS || TC_CMS_NEEDS_CHECKED_SIGNER
+static TC_TLV_result cms_signer_read(TC_bytes encoded, TC_TLV_profile profile,
+                                     const TC_TLV_limits* limits, TC_TLV_frames frames,
+                                     size_t* work, TC_CMS_signer_info* out)
+{
+  TC_TLV_result result = tc_pki_reader_storage(encoded, limits, frames, work, out, sizeof *out);
+  if (result != TC_TLV_OK)
+    return result;
+  return tc_cms_signer_info_read(encoded, profile, limits, frames, work, out);
+}
+#endif
+
+#if TC_CMS_NEEDS_CHECKED_SIGNER
+TC_TLV_result tc_cms_signer_info_read_checked(TC_bytes encoded,
+                                              const TC_CMS_verification_policy* policy,
+                                              const TC_TLV_limits* limits, TC_TLV_frames frames,
+                                              size_t* work, TC_CMS_signer_info* out)
+{
+  TC_CMS_verification_policy selected;
+  TC_TLV_result result = cms_policy_read(policy, &selected);
+  if (result != TC_TLV_OK)
+    return result;
+  const TC_TLV_profile profile = tc_cms_envelope_profile(selected);
+  if (profile == TC_TLV_BER && !TC_TLV_ENABLE_BER)
+    return TC_TLV_UNSUPPORTED;
+  return cms_signer_read(encoded, profile, limits, frames, work, out);
+}
+#endif
+
+#if TC_CMS_EXPOSE_SIGNERS
+static int cms_signer_profile_enabled(TC_TLV_profile profile)
+{
+  return (profile == TC_TLV_DER && (TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNERS_DER)) ||
+         (profile == TC_TLV_BER && (TC_ENABLE_CMS || TC_ENABLE_CMS_SIGNERS_BER));
+}
 
 TC_TLV_result TC_CMS_signer_info_read(TC_bytes encoded, const TC_CMS_verification_policy* policy,
                                       const TC_TLV_limits* limits, TC_TLV_frames frames,
@@ -489,11 +606,10 @@ TC_TLV_result TC_CMS_signer_info_read(TC_bytes encoded, const TC_CMS_verificatio
   TC_TLV_result result = cms_policy_read(policy, &selected);
   if (result != TC_TLV_OK)
     return result;
-  result = tc_pki_reader_storage(encoded, limits, frames, work, out, sizeof *out);
-  if (result != TC_TLV_OK)
-    return result;
-  return tc_cms_signer_info_read(encoded, tc_cms_envelope_profile(selected), limits, frames, work,
-                                 out);
+  const TC_TLV_profile profile = tc_cms_envelope_profile(selected);
+  if (!cms_signer_profile_enabled(profile))
+    return TC_TLV_UNSUPPORTED;
+  return cms_signer_read(encoded, profile, limits, frames, work, out);
 }
 
 TC_TLV_result TC_CMS_signers_init(TC_bytes encoded, const TC_CMS_verification_policy* policy,
@@ -506,11 +622,13 @@ TC_TLV_result TC_CMS_signers_init(TC_bytes encoded, const TC_CMS_verification_po
   TC_TLV_result result = cms_policy_read(policy, &selected);
   if (result != TC_TLV_OK)
     return result;
+  const TC_TLV_profile profile = tc_cms_envelope_profile(selected);
+  if (!cms_signer_profile_enabled(profile))
+    return TC_TLV_UNSUPPORTED;
   result = tc_pki_reader_storage(encoded, limits, frames, work, out, sizeof *out);
   if (result != TC_TLV_OK)
     return result;
-  result =
-      tc_pki_tree_open(encoded, 0x31, tc_cms_envelope_profile(selected), limits, &tree, &reader);
+  result = tc_pki_tree_open(encoded, 0x31, profile, limits, &tree, &reader);
   if (result != TC_TLV_OK)
     return result;
   *out = reader;
@@ -532,8 +650,7 @@ TC_TLV_result TC_CMS_signer_next(TC_TLV_reader* reader, TC_TLV_frames frames, si
                                        sizeof *out);
   if (result != TC_TLV_OK)
     return result;
-  if ((reader->profile != TC_TLV_BER && reader->profile != TC_TLV_DER) ||
-      reader->offset > reader->input.length)
+  if (!cms_signer_profile_enabled(reader->profile) || reader->offset > reader->input.length)
     return TC_TLV_ARGUMENT;
   /* Exhaustion needs no parsing budget and leaves all caller storage alone. */
   if (tc_pki_end(reader))
@@ -553,7 +670,9 @@ TC_TLV_result TC_CMS_signer_next(TC_TLV_reader* reader, TC_TLV_frames frames, si
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_ENABLE_CMS
 TC_TLV_result TC_CMS_digest_algorithms_check(const TC_CMS_signed_data* signed_data,
                                              const TC_DER_algorithm* digest_algorithm,
                                              const TC_TLV_limits* limits, TC_TLV_frames frames,
@@ -590,6 +709,9 @@ TC_TLV_result TC_CMS_digest_algorithms_check(const TC_CMS_signed_data* signed_da
   return TC_TLV_OK;
 }
 
+#endif
+
+#if TC_CMS_NEEDS_SIGNED_DATA
 TC_TLV_result tc_cms_signed_data_read(TC_bytes encoded, TC_TLV_profile profile,
                                       const TC_TLV_limits* limits, TC_TLV_frames frames,
                                       size_t* work, TC_CMS_signed_data* out)
@@ -629,7 +751,7 @@ TC_TLV_result tc_cms_signed_data_read(TC_bytes encoded, TC_TLV_profile profile,
   if (count < 4 || !tc_tlv_tag_is(&fields[0], 2) || !tc_tlv_tag_is(&fields[1], 0x31) ||
       !tc_tlv_tag_is(&fields[2], 0x30))
     return TC_TLV_INVALID;
-  result = TC_DER_uint32_contents(fields[0].value, &parsed.version);
+  result = tc_der_uint32_contents(fields[0].value, &parsed.version);
   if (result != TC_TLV_OK)
     return result;
   parsed.digest_algorithms = fields[1].encoded;
@@ -646,7 +768,7 @@ TC_TLV_result tc_cms_signed_data_read(TC_bytes encoded, TC_TLV_profile profile,
   if (result != TC_TLV_OK)
     return result;
   if ((count != 1 && count != 2) || !tc_tlv_tag_is(&fields[0], 6) ||
-      TC_DER_oid_contents(fields[0].value) != TC_TLV_OK)
+      tc_der_oid_contents(fields[0].value) != TC_TLV_OK)
     return TC_TLV_INVALID;
   parsed.content_type = fields[0].value;
   if (count == 2) {
@@ -665,13 +787,16 @@ TC_TLV_result tc_cms_signed_data_read(TC_bytes encoded, TC_TLV_profile profile,
       return result;
   }
 #undef CMS_FIELDS
-  result = tc_cms_digest_algorithms(parsed.digest_algorithms, NULL, limits, &tree, NULL);
+  result = tc_cms_digest_algorithms_profile(parsed.digest_algorithms, profile, NULL, limits, &tree,
+                                            NULL);
   if (result != TC_TLV_OK)
     return result;
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_CMS_EXPOSE_SIGNED_DATA || TC_CMS_NEEDS_SIGNER_PATH
 TC_TLV_result tc_cms_classify_certificate(const TC_TLV_element* element,
                                           tc_cms_certificate_kind* out)
 {
@@ -689,7 +814,9 @@ TC_TLV_result tc_cms_classify_certificate(const TC_TLV_element* element,
     return TC_TLV_INVALID;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_CMS_EXPOSE_SIGNED_DATA || TC_ENABLE_CMS_SIGNED_DATA_PATH
 TC_TLV_result tc_cms_signed_data_check(const TC_CMS_signed_data* input, TC_TLV_profile profile,
                                        const TC_TLV_limits* limits,
                                        const tc_pki_tree_workspace* tree, size_t signer_index,
@@ -772,14 +899,18 @@ TC_TLV_result tc_cms_signed_data_check(const TC_CMS_signed_data* input, TC_TLV_p
   }
   return input->version == required && (!selected || found) ? TC_TLV_OK : TC_TLV_INVALID;
 }
+#endif
 
+#if TC_CMS_EXPOSE_SIGNED_DATA
 TC_TLV_result tc_cms_signed_data_version_check(const TC_CMS_signed_data* input,
                                                TC_TLV_profile profile, const TC_TLV_limits* limits,
                                                const tc_pki_tree_workspace* tree)
 {
   return tc_cms_signed_data_check(input, profile, limits, tree, 0, NULL);
 }
+#endif
 
+#if TC_CMS_NEEDS_ATTRIBUTES
 static void cms_definite(void* user, const TC_TLV_event* event)
 {
   if (event->kind == TC_TLV_BEGIN && event->header.indefinite)
@@ -791,17 +922,20 @@ static TC_TLV_result cms_open(TC_bytes encoded, unsigned tag, TC_TLV_profile pro
                               TC_TLV_element* outer)
 {
   int definite = 1;
-  TC_TLV_result result = TC_TLV_read(encoded, profile, limits, outer);
+  TC_TLV_result result = tc_tlv_read_definite(encoded, profile, limits, outer);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(outer, tag) || outer->encoded.length != encoded.length || !outer->value.length)
     return TC_TLV_INVALID;
   if (tc_pki_work_charge(work, encoded.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  result = TC_TLV_walk(encoded, profile, limits, frames, cms_definite, &definite);
+  result = tc_tlv_walk(encoded, profile, limits, frames, cms_definite, &definite);
   return result != TC_TLV_OK ? result : definite ? TC_TLV_OK : TC_TLV_INVALID;
 }
 
+#endif
+
+#if TC_CMS_NEEDS_SIGNERS
 static TC_TLV_result cms_octet_count(void* context, TC_bytes bytes)
 {
   size_t* count = context;
@@ -832,7 +966,7 @@ TC_TLV_result tc_cms_signer_info_read(TC_bytes encoded, TC_TLV_profile profile,
   } while (0)
   CMS_TRY(tc_pki_tree_open(encoded, 0x30, profile, limits, &workspace, &fields));
   CMS_TRY(tc_pki_tree_field(&fields, 2, &workspace, &element));
-  CMS_TRY(TC_DER_uint32_contents(element.value, &parsed.version));
+  CMS_TRY(tc_der_uint32_contents(element.value, &parsed.version));
   CMS_TRY(tc_pki_tree_next(&fields, &workspace, &element));
   if (tc_tlv_tag_is(&element, 0x80) || tc_tlv_tag_is(&element, 0xa0)) {
     if (parsed.version != 3)
@@ -847,14 +981,14 @@ TC_TLV_result tc_cms_signer_info_read(TC_bytes encoded, TC_TLV_profile profile,
   } else if (tc_tlv_tag_is(&element, 0x30)) {
     if (parsed.version != 1)
       return TC_TLV_INVALID;
-    CMS_TRY(TC_TLV_reader_init(&identifier, element.value, profile, limits));
+    CMS_TRY(tc_tlv_reader_init(&identifier, element.value, profile, limits));
     CMS_TRY(tc_pki_tree_field(&identifier, 0x30, &workspace, &element));
     parsed.issuer = element.encoded;
     CMS_TRY(tc_pki_tree_name(parsed.issuer, profile, limits, &workspace));
     CMS_TRY(tc_pki_tree_field(&identifier, 2, &workspace, &element));
     if (!tc_pki_end(&identifier))
       return TC_TLV_INVALID;
-    CMS_TRY(TC_DER_integer_contents(element.value));
+    CMS_TRY(tc_der_integer_contents(element.value));
     parsed.serial = element.value;
     parsed.serial_negative = (element.value.data[0] & 0x80) != 0;
   } else
@@ -892,6 +1026,9 @@ TC_TLV_result tc_cms_signer_info_read(TC_bytes encoded, TC_TLV_profile profile,
   return TC_TLV_OK;
 }
 
+#endif
+
+#if TC_CMS_NEEDS_ATTRIBUTES
 /* RFC 8551 section 2.5.2: preserve capability order and optional parameters. */
 static TC_TLV_result cms_capabilities(TC_bytes encoded, TC_TLV_profile profile,
                                       const TC_TLV_limits* limits,
@@ -943,14 +1080,13 @@ static cms_attribute_kind cms_attribute_classify(TC_bytes oid, TC_CMS_attribute_
     SIGNING_CERTIFICATE = 12,   /* ESS section 5.4.2, RFC 5035 section 5. */
     SIGNING_CERTIFICATE_V2 = 47 /* ESS section 5.4.1, RFC 5035 section 3. */
   };
-  /* config.h makes CMS require TC_ENABLE_PIV_OIDS. */
   if (oids != TC_CMS_ATTRIBUTE_OIDS_CMS) {
-    const TC_PIV_oid identity = TC_PIV_oid_identify(oid, TC_PIV_OIDS_ONLY);
+    const TC_PIV_oid identity = tc_piv_shared_oid_identify(oid);
     if (identity == TC_PIV_OID_SIGNER_NAME)
       return CMS_ATTRIBUTE_SIGNER_NAME;
     if (identity == TC_PIV_OID_FASCN)
       return CMS_ATTRIBUTE_FASCN;
-#if TC_ENABLE_TWIC
+#if TC_CMS_NEEDS_TWIC_ATTRIBUTE_OIDS
     /* TWIC Part 2 v5 section 6 pairs twicFASC-N with pivFASC-N. */
     if (tc_twic_oid_identify(oid) == TC_PIV_OID_FASCN)
       return oids == TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC ? CMS_ATTRIBUTE_FASCN : CMS_ATTRIBUTE_EXCLUDED;
@@ -991,12 +1127,12 @@ static TC_TLV_result cms_attribute_repeated(TC_bytes set, const uint8_t* stop, T
 {
   TC_TLV_reader attributes, fields;
   TC_TLV_element attribute, type;
-  TC_TLV_result result = TC_TLV_reader_init(
+  TC_TLV_result result = tc_tlv_reader_init(
       &attributes, (TC_bytes){set.data, (size_t)(stop - set.data)}, profile, limits);
   if (result != TC_TLV_OK)
     return result;
-  while ((result = TC_TLV_next(&attributes, &attribute)) == TC_TLV_OK) {
-    result = TC_TLV_reader_init(&fields, attribute.value, profile, limits);
+  while ((result = tc_tlv_next(&attributes, &attribute)) == TC_TLV_OK) {
+    result = tc_tlv_reader_init(&fields, attribute.value, profile, limits);
     if (result != TC_TLV_OK)
       return result;
     if (tc_pki_next(&fields, 6, &type) != TC_TLV_OK)
@@ -1020,10 +1156,10 @@ static TC_TLV_result cms_attribute_values_order(TC_bytes values, TC_TLV_profile 
   TC_bytes previous = {NULL, 0};
   if (profile != TC_TLV_DER)
     return TC_TLV_OK;
-  TC_TLV_result result = TC_TLV_reader_init(&reader, values, profile, limits);
+  TC_TLV_result result = tc_tlv_reader_init(&reader, values, profile, limits);
   if (result != TC_TLV_OK)
     return result;
-  while ((result = TC_TLV_next(&reader, &value)) == TC_TLV_OK) {
+  while ((result = tc_tlv_next(&reader, &value)) == TC_TLV_OK) {
     if (previous.data && tc_pki_compare(previous, value.encoded) > 0)
       return TC_TLV_INVALID;
     previous = value.encoded;
@@ -1031,15 +1167,13 @@ static TC_TLV_result cms_attribute_values_order(TC_bytes values, TC_TLV_profile 
   return result == TC_TLV_END ? TC_TLV_OK : result;
 }
 
-TC_TLV_result TC_CMS_signed_attributes_read(TC_bytes encoded,
-                                            const TC_CMS_verification_policy* policy,
+TC_TLV_result tc_cms_signed_attributes_read(TC_bytes encoded, TC_CMS_verification_policy selected,
                                             const TC_TLV_limits* limits, TC_TLV_frames frames,
                                             size_t* work, TC_CMS_signed_attributes* out)
 {
   static const uint8_t set_tag = 0x31;
   enum { FASCN_BYTES = 25, UUID_BYTES = 16 };
   TC_CMS_signed_attributes parsed = {0};
-  TC_CMS_verification_policy selected;
   TC_TLV_element outer, attribute, element, value;
   TC_TLV_reader attributes, fields, values;
   TC_bytes previous = {NULL, 0}, oid;
@@ -1047,32 +1181,31 @@ TC_TLV_result TC_CMS_signed_attributes_read(TC_bytes encoded,
   TC_TLV_profile profile;
   if (!limits || !work || !out)
     return TC_TLV_ARGUMENT;
-  result = cms_policy_read(policy, &selected);
-  if (result != TC_TLV_OK)
-    return result;
+  const TC_CMS_attribute_encoding encoding = selected.attributes;
+  if (encoding == TC_CMS_ATTRIBUTES_BER_DEFINITE_ORDER && !TC_TLV_ENABLE_BER)
+    return TC_TLV_UNSUPPORTED;
   result = tc_pki_reader_storage(encoded, limits, frames, work, out, sizeof *out);
   if (result != TC_TLV_OK)
     return result;
-  const TC_CMS_attribute_encoding encoding = selected.attributes;
   profile = encoding == TC_CMS_ATTRIBUTES_DER ? TC_TLV_DER : TC_TLV_BER;
   result = cms_open(encoded, 0xa0, profile, limits, frames, work, &outer);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_reader_init(&attributes, outer.value, profile, limits);
+  result = tc_tlv_reader_init(&attributes, outer.value, profile, limits);
   if (result != TC_TLV_OK)
     return result;
-  while ((result = TC_TLV_next(&attributes, &attribute)) == TC_TLV_OK) {
+  while ((result = tc_tlv_next(&attributes, &attribute)) == TC_TLV_OK) {
     if (tc_pki_work_charge(work, attribute.encoded.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
     if (!tc_tlv_tag_is(&attribute, 0x30) || (encoding == TC_CMS_ATTRIBUTES_DER && previous.data &&
                                              tc_pki_compare(previous, attribute.encoded) > 0))
       return TC_TLV_INVALID;
     previous = attribute.encoded;
-    result = TC_TLV_reader_init(&fields, attribute.value, profile, limits);
+    result = tc_tlv_reader_init(&fields, attribute.value, profile, limits);
     if (result != TC_TLV_OK)
       return result;
     if (tc_pki_next(&fields, 6, &element) != TC_TLV_OK ||
-        TC_DER_oid_contents(element.value) != TC_TLV_OK)
+        tc_der_oid_contents(element.value) != TC_TLV_OK)
       return TC_TLV_INVALID;
     oid = element.value;
     if (tc_pki_next(&fields, 0x31, &element) != TC_TLV_OK || !tc_pki_end(&fields) ||
@@ -1095,14 +1228,14 @@ TC_TLV_result TC_CMS_signed_attributes_read(TC_bytes encoded,
         return result;
       continue;
     }
-    result = TC_TLV_reader_init(&values, element.value, profile, limits);
+    result = tc_tlv_reader_init(&values, element.value, profile, limits);
     if (result != TC_TLV_OK)
       return result;
-    if (TC_TLV_next(&values, &value) != TC_TLV_OK || !tc_pki_end(&values))
+    if (tc_tlv_next(&values, &value) != TC_TLV_OK || !tc_pki_end(&values))
       return TC_TLV_INVALID;
     if (kind == CMS_ATTRIBUTE_CONTENT_TYPE) {
       if (parsed.content_type.data || !tc_tlv_tag_is(&value, 6) ||
-          TC_DER_oid_contents(value.value) != TC_TLV_OK)
+          tc_der_oid_contents(value.value) != TC_TLV_OK)
         return TC_TLV_INVALID;
       parsed.content_type = value.value;
     } else if (kind == CMS_ATTRIBUTE_MESSAGE_DIGEST) {
@@ -1172,4 +1305,25 @@ TC_TLV_result TC_CMS_signed_attributes_read(TC_bytes encoded,
   return TC_TLV_OK;
 }
 
+#if TC_CMS_EXPOSE_ATTRIBUTES
+TC_TLV_result TC_CMS_signed_attributes_read(TC_bytes encoded,
+                                            const TC_CMS_verification_policy* policy,
+                                            const TC_TLV_limits* limits, TC_TLV_frames frames,
+                                            size_t* work, TC_CMS_signed_attributes* out)
+{
+  TC_CMS_verification_policy selected;
+  if (!limits || !work || !out)
+    return TC_TLV_ARGUMENT;
+  TC_TLV_result result = cms_policy_read(policy, &selected);
+  if (result != TC_TLV_OK)
+    return result;
+  if (!TC_ENABLE_CMS &&
+      ((selected.attributes == TC_CMS_ATTRIBUTES_DER && !TC_ENABLE_CMS_ATTRIBUTES_DER) ||
+       (selected.attributes == TC_CMS_ATTRIBUTES_BER_DEFINITE_ORDER &&
+        !TC_ENABLE_CMS_ATTRIBUTES_BER)))
+    return TC_TLV_UNSUPPORTED;
+  return tc_cms_signed_attributes_read(encoded, selected, limits, frames, work, out);
+}
+#endif
+#endif
 #endif

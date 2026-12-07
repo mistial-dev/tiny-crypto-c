@@ -23,9 +23,9 @@
 #if TC_ENABLE_RSA
 #include <tiny_crypto/rsa.h>
 #endif
-#if TC_ENABLE_PIV_SM
+#if TC_PIV_SM_CORE
 #include <tiny_crypto/piv_sm.h>
-#if TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
+#if TC_ENABLE_PIV_SM && TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
 #include <tiny_crypto/piv_sm_authenticate.h>
 #endif
 #endif
@@ -45,10 +45,10 @@
 #if TC_ENABLE_PIV_VCI
 #include <tiny_crypto/piv_vci.h>
 #endif
-#if TC_ENABLE_PIV_CATALOG
+#if TC_PIV_HAS_CATALOG
 #include <tiny_crypto/piv_catalog.h>
 #endif
-#if TC_ENABLE_PIV_KEY_PROOF
+#if TC_PIV_NEEDS_KEY_PROOF
 #include <tiny_crypto/piv_key_proof.h>
 #endif
 #if TC_ENABLE_PIV_CARD_CHECK
@@ -64,39 +64,54 @@
 #include <tiny_crypto/der.h>
 #include <tiny_crypto/key.h>
 #endif
-#if TC_ENABLE_EAC_CVC
+#if TC_EAC_CVC_NEEDS_PARSING || TC_ENABLE_EAC_CVC_CHECK_ENCODING
 #include <tiny_crypto/eac_cvc.h>
 #endif
-#if TC_ENABLE_X509
+#if TC_X509_NEEDS_CERTIFICATE || TC_ENABLE_X509_TIME || TC_ENABLE_X509_PUBLIC_KEY ||               \
+    TC_ENABLE_X509_EXTENSIONS || TC_ENABLE_X509_NATIVE_PROVIDER || TC_ENABLE_X509_SIGNATURE ||     \
+    TC_ENABLE_X509_NAMES
 #include <tiny_crypto/x509.h>
+#endif
+#if TC_ENABLE_X509_NATIVE_PROVIDER
 #include <tiny_crypto/x509_crypto.h>
 #endif
 #if TC_ENABLE_KEY_CHALLENGE
 #include <tiny_crypto/key_challenge.h>
 #endif
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_PATH_WORKSPACE
 #include <tiny_crypto/x509_path.h>
+#endif
+#if TC_X509_NEEDS_PATH || TC_X509_NEEDS_STORE_SNAPSHOT
 #include <tiny_crypto/x509_store.h>
 #endif
 #if TC_ENABLE_TRUST_ANCHOR_FORMAT
 #include <tiny_crypto/x509_trust_anchor.h>
 #endif
-#if TC_ENABLE_X509_REVOCATION
+#if TC_ENABLE_X509_ANCHOR_CONVERSION
+#include <tiny_crypto/x509_store.h>
+#endif
+#if TC_X509_NEEDS_CRL_READ || TC_X509_NEEDS_CRL_EXTENSIONS
 #include <tiny_crypto/x509_crl.h>
+#endif
+#if TC_X509_NEEDS_CRL_PREPARE
 #include <tiny_crypto/x509_crl_source.h>
+#endif
+#if TC_X509_NEEDS_CRL_RESOLVE
 #include <tiny_crypto/x509_revocation.h>
 #endif
-#if TC_ENABLE_X509_OCSP
+#if TC_X509_NEEDS_OCSP_PARSE || TC_ENABLE_X509_OCSP_REQUEST || TC_X509_NEEDS_OCSP_REQUEST_ENCODE
 #include <tiny_crypto/x509_ocsp.h>
 #endif
 #if TC_ENABLE_PIV_OIDS
 #include <tiny_crypto/piv_oid.h>
 #endif
-#if TC_ENABLE_CMS
+#if TC_CMS_NEEDS_READERS
 #include <tiny_crypto/cms.h>
 #endif
-#if TC_ENABLE_CMS_VALIDATION
+#if TC_CMS_NEEDS_SIGNER_PATH
 #include <tiny_crypto/cms_validation.h>
+#endif
+#if TC_ENABLE_CMS_VALIDATION
 #include <tiny_crypto/validation.h>
 #endif
 #if TC_ENABLE_FASCN
@@ -105,20 +120,37 @@
 #if TC_ENABLE_TWIC_UUID
 #include <tiny_crypto/twic_uuid.h>
 #endif
-#if TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS
+#if TC_ENABLE_LDS || TC_ENABLE_PIV_OBJECTS || TC_ENABLE_PIV_SECURITY_AUTHENTICATION
 #include <tiny_crypto/lds.h>
 #endif
-#if TC_ENABLE_PIV_OBJECTS
-#include <tiny_crypto/piv_biometric.h>
-#include <tiny_crypto/piv_certificate.h>
+#if TC_PIV_NEEDS_CARD_IDENTIFIERS
 #include <tiny_crypto/piv_card.h>
-#include <tiny_crypto/piv_card_objects.h>
+#endif
+#if TC_PIV_NEEDS_CMS
 #include <tiny_crypto/piv_cms.h>
-#include <tiny_crypto/piv_discovery.h>
-#include <tiny_crypto/piv_printed.h>
+#endif
+#if TC_PIV_ENABLE_SECURITY || TC_ENABLE_PIV_OBJECTS
 #include <tiny_crypto/piv_security.h>
 #endif
-#if TC_ENABLE_PIV_CVC
+#if TC_PIV_ENABLE_CBEFF_READ || TC_PIV_ENABLE_CBEFF_METADATA || TC_PIV_ENABLE_CBEFF_FORMAT
+#include <tiny_crypto/piv_cbeff.h>
+#endif
+#if TC_PIV_ENABLE_FINGERPRINT || TC_PIV_EXPOSE_FACE
+#include <tiny_crypto/piv_biometric.h>
+#endif
+#if TC_PIV_EXPOSE_PRINTED || TC_ENABLE_PIV_OBJECTS
+#include <tiny_crypto/piv_printed.h>
+#endif
+#if TC_PIV_ENABLE_CERTIFICATE_READ || TC_PIV_EXPOSE_CERTIFICATE_DECODE
+#include <tiny_crypto/piv_certificate.h>
+#endif
+#if TC_PIV_EXPOSE_DISCOVERY || TC_PIV_ENABLE_DISCOVERY_PIN_REFERENCE
+#include <tiny_crypto/piv_discovery.h>
+#endif
+#if TC_PIV_NEEDS_OBJECT_CONTAINER || TC_PIV_ENABLE_BIT_GROUP
+#include <tiny_crypto/piv_card_objects.h>
+#endif
+#if TC_PIV_CVC_NEEDS_READ
 #include <tiny_crypto/piv_cvc.h>
 #endif
 #if TC_ENABLE_PIV_CHUID
@@ -154,7 +186,7 @@
 
 #include <tiny_crypto/hash.h>
 
-#if TC_ENABLE_KDF
+#if TC_ENABLE_KDF || TC_KBKDF_FIXED_INPUT_PUBLIC
 #include <tiny_crypto/kdf.h>
 #endif
 #if TC_ENABLE_AN10922

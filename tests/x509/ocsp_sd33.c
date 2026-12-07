@@ -31,6 +31,14 @@ TC_TEST(captured_responses)
                      >, 0);
     const TC_X509_trust_anchor anchor = ocsp_read_anchor(&fixture, path, issuer_bytes);
     const TC_bytes response = read_fixture(TC_SD33_OCSP_ROOT, card, "response", response_bytes);
+    TC_X509_ocsp_response parsed;
+    size_t parse_work = 20000000;
+    munit_assert_int(TC_X509_ocsp_response_read(response, &fixture.limits, fixture.parser.frames,
+                                                16, &parse_work, &parsed),
+                     ==, TC_TLV_OK);
+    munit_assert_int(parsed.code, ==, TC_X509_OCSP_SUCCESSFUL);
+    munit_assert_size(parsed.response_count, >=, 2);
+    munit_assert_true(ocsp_span_within(parsed.signed_bytes, response));
     for (unsigned role = 0; role < 2; ++role) {
       TC_bytes certificate = read_fixture(
           TC_SD33_CERT_ROOT, card, role ? "card_auth_cert" : "piv_auth_cert", certificate_bytes);
@@ -228,6 +236,43 @@ TC_TEST(request_sizing)
   return MUNIT_OK;
 }
 
+#if TC_ENABLE_X509_OCSP_REQUEST
+TC_TEST(request_from_cert_id)
+{
+  uint8_t encoded[160];
+  const TC_bytes expected = read_fixture(TC_SD33_OCSP_ROOT, 1, "request_sha1", expected_bytes);
+  TC_X509_ocsp_cert_id id = {
+      TC_HASH_SHA1, {expected.data + 23, 20}, {expected.data + 45, 20}, {expected.data + 67, 2}};
+  const TC_bytes absent = {NULL, 0};
+  size_t length = 0;
+  munit_assert_int(TC_X509_ocsp_request_write(&id, absent, (TC_buffer){NULL, 0}, &length), ==,
+                   TC_TLV_LIMIT);
+  munit_assert_size(length, ==, expected.length);
+  munit_assert_int(
+      TC_X509_ocsp_request_write(&id, absent, (TC_buffer){encoded, sizeof encoded}, &length), ==,
+      TC_TLV_OK);
+  munit_assert_memory_equal(length, encoded, expected.data);
+
+  const uint8_t nonce[32] = {0xa5};
+  munit_assert_int(TC_X509_ocsp_request_write(&id, (TC_bytes){nonce, sizeof nonce},
+                                              (TC_buffer){encoded, sizeof encoded}, &length),
+                   ==, TC_TLV_OK);
+  munit_assert_size(length, >, expected.length + sizeof nonce);
+  munit_assert_memory_equal(sizeof nonce, encoded + length - sizeof nonce, nonce);
+
+  /* Reject an output overlapping a borrowed hash or the length destination. */
+  length = 77;
+  munit_assert_int(
+      TC_X509_ocsp_request_write(&id, absent, (TC_buffer){expected_bytes, 128}, &length), ==,
+      TC_TLV_ARGUMENT);
+  munit_assert_int(TC_X509_ocsp_request_write(
+                       &id, absent, (TC_buffer){(uint8_t*)&length, sizeof length}, &length),
+                   ==, TC_TLV_ARGUMENT);
+  munit_assert_size(length, ==, 77);
+  return MUNIT_OK;
+}
+#endif
+
 /* RFC 6960 section 4.1.1: issuerNameHash covers the DER of the issuer field
  * in the certificate being checked. A trust-anchor name that is DN-equal but
  * re-encodes one PrintableString as UTF8String gives the same request and
@@ -358,6 +403,9 @@ int main(int argc, char** argv)
       {"/captured-responses", captured_responses, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/time-arguments", time_arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/request-sizing", request_sizing, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#if TC_ENABLE_X509_OCSP_REQUEST
+      {"/request-from-cert-id", request_from_cert_id, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#endif
       {"/issuer-name-encoding", issuer_name_encoding, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/example", example, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};

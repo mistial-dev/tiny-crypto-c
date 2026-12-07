@@ -3,7 +3,9 @@
 /* X.509 certification path validation against an explicit trust anchor, and
  * path discovery from a certificate store.
  * Standards: RFC 5280 section 6, RFC 5937.
- * Configuration: TC_ENABLE_X509_PATH.
+ * TC_ENABLE_X509_PATH_VALIDATE builds explicit path validation.
+ * TC_ENABLE_X509_PATH_DISCOVER builds discovery with a caller-owned source.
+ * TC_ENABLE_X509_PATH builds discovery, explicit validation and stores.
  * Limitations: every intermediate must be a v3 certificate with
  * basicConstraints cA TRUE, and with keyCertSign when keyUsage is present.
  * RFC 5280 section 6.1.4(k) lets a relying party establish CA status of v1
@@ -138,7 +140,7 @@ typedef union {
   uint32_t scalar;
 } TC_X509_path_storage;
 
-#if TC_ENABLE_X509_PATH
+#if TC_X509_NEEDS_PATH_WORKSPACE
 /* Return the byte alignment that TC_X509_path_workspace_init requires of the
  * arena. Every array starts at a multiple of it. */
 size_t TC_X509_path_workspace_alignment(void);
@@ -146,8 +148,12 @@ size_t TC_X509_path_workspace_alignment(void);
  * aligns each array. The size is exact for an arena that meets
  * TC_X509_path_workspace_alignment. Charges no work.
  * Returns OK with bytes written. ARGUMENT for NULL arguments or a zero frames,
- * oids, name_scalars, name_attributes or path count. LIMIT when the size
- * overflows size_t. bytes changes only on OK. */
+ * oids, name_scalars or name_attributes count. Path count must be nonzero
+ * unless TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE or
+ * TC_ENABLE_X509_OCSP_VERIFY is enabled. A zero path count suffices for
+ * request encoding and issuer-only OCSP verification. LIMIT when the size
+ * overflows size_t.
+ * bytes changes only on OK. */
 TC_result TC_X509_path_workspace_size(const TC_X509_path_capacity* capacity, size_t* bytes);
 /* Partition arena into the twelve workspace arrays and write their pointers
  * and capacities to out. Arrays follow the TC_X509_path_workspace field order
@@ -164,18 +170,13 @@ TC_result TC_X509_path_workspace_init(const TC_X509_path_capacity* capacity, TC_
                                       TC_X509_path_workspace* out);
 #endif
 
-enum {
-  TC_X509_PATH_REQUIRE_EXPLICIT_POLICY = 1u,
-  TC_X509_PATH_INHIBIT_MAPPING = 2u,
-  TC_X509_PATH_INHIBIT_ANY_POLICY = 4u,
-  TC_X509_PATH_REQUIRE_KEY_USAGE = 8u,
-  TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE = 16u,
-  /* Require an explicit purpose match when a certificate contains EKU. */
-  TC_X509_PATH_INHIBIT_ANY_PURPOSE = 32u,
-  /* Apply the purpose match only to the target certificate. Issuer EKUs are
-   * still parsed and validated. */
-  TC_X509_PATH_PURPOSE_TARGET_ONLY = 64u
-};
+#define TC_X509_PATH_REQUIRE_KEY_USAGE 8u
+#define TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE 16u
+/* Require an explicit purpose match when a certificate contains EKU. */
+#define TC_X509_PATH_INHIBIT_ANY_PURPOSE 32u
+/* Apply the purpose match only to the target certificate. Issuer EKUs are
+ * still parsed and validated. */
+#define TC_X509_PATH_PURPOSE_TARGET_ONLY 64u
 typedef struct {
   /* Validation time. Certificate validity periods are widened by
    * clock_skew_seconds on both sides to tolerate clock differences. */
@@ -222,7 +223,7 @@ typedef struct {
   TC_X509_path_report validation;
 } TC_X509_search_report;
 
-#if TC_ENABLE_X509_PATH
+#if TC_X509_EXPOSE_PATH_SEARCH
 /* Construct and validate a path from target to an explicit source anchor
  * (RFC 5280 section 6.1, with discovery as in RFC 4158). Candidates come only
  * from source. The depth-first search compares issuer and subject Names,
@@ -258,7 +259,9 @@ TC_X509_path_status TC_X509_path_build(TC_bytes target, const TC_X509_store_sour
                                        const TC_X509_path_workspace* validation,
                                        const TC_X509_search_workspace* search,
                                        TC_X509_search_report* out);
+#endif
 
+#if TC_ENABLE_X509_PATH || TC_ENABLE_X509_PATH_VALIDATE
 /* Validate an ordered chain against one trust anchor (RFC 5280 section
  * 6.1): anchor-issued certificate first and target last, with the anchor
  * excluded. Checks signatures, validity at options.at widened by

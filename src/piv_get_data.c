@@ -3,10 +3,10 @@
 /* GET DATA and the per-application framing of its answer (SP 800-73-5
  * Part 2 3.1.2, TWIC Part 2 v5 3.3.6 and 5.2). */
 #include <tiny_crypto/piv_command.h>
-#if TC_ENABLE_PIV_COMMAND
+#include "piv_link_internal.h"
+#if TC_ENABLE_PIV_COMMAND && (TC_PIV_NEEDS_GET_DATA)
 #include "internal.h"
 #include "piv_container_internal.h"
-#include "piv_link_internal.h"
 #include "tlv_internal.h"
 #include "twic_command_internal.h"
 
@@ -30,7 +30,7 @@ static int tag_valid(TC_bytes tag)
   if (!tag.data || !tag.length || tag.length > MAX_TAG_BYTES)
     return 0;
   memcpy(header, tag.data, tag.length);
-  return TC_TLV_header_read((TC_bytes){header, tag.length + 1}, TC_TLV_ISO7816, &limits, &parsed) ==
+  return tc_tlv_read_header((TC_bytes){header, tag.length + 1}, TC_TLV_ISO7816, &limits, &parsed) ==
              TC_TLV_OK &&
          parsed.tag_length == tag.length;
 }
@@ -54,7 +54,7 @@ static TC_TLV_result piv_frame(TC_bytes data, TC_bytes tag, const TC_TLV_limits*
     return TC_TLV_OK;
   }
   TC_TLV_element element;
-  const TC_TLV_result result = TC_TLV_read(data, TC_TLV_ISO7816, limits, &element);
+  const TC_TLV_result result = tc_tlv_read_definite(data, TC_TLV_ISO7816, limits, &element);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_matches(&element, tag) || element.encoded.length != data.length ||
@@ -86,7 +86,7 @@ static TC_TLV_result object_frame(const TC_PIV_link* link, TC_bytes data, uint16
   return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
 }
 
-TC_PIV_result TC_PIV_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer response,
+TC_PIV_result tc_piv_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer response,
                               TC_PIV_data_object* out)
 {
   if (!tc_piv_link_ready(link) || !out || !tag_valid(tag) ||
@@ -122,4 +122,16 @@ TC_PIV_result TC_PIV_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer respons
   *out = object;
   return TC_PIV_OK;
 }
+
+#if TC_PIV_COMMAND_SELECTED(PIV_GET_DATA) || TC_PIV_COMMAND_SELECTED(TWIC_GET_DATA)
+TC_PIV_result TC_PIV_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer response,
+                              TC_PIV_data_object* out)
+{
+  if (tc_piv_link_ready(link) &&
+      !tc_piv_public_application((TC_PIV_application_id)link->application,
+                                 TC_PIV_CMD_OP_PIV_GET_DATA, TC_PIV_CMD_OP_TWIC_GET_DATA))
+    return TC_PIV_UNSUPPORTED;
+  return tc_piv_get_data(link, tag, response, out);
+}
+#endif
 #endif

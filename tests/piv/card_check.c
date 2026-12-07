@@ -1204,6 +1204,56 @@ TC_TEST(card_certificate)
   return MUNIT_OK;
 }
 
+TC_TEST(card_certificate_leaf_ocsp)
+{
+  static uint8_t der[FIXTURE_FILE_BYTES], other_response[FIXTURE_FILE_BYTES];
+  const TC_bytes card_auth = vector("x509/piv/sd33/card01_card_auth_cert.der", der);
+  const TC_PIV_card_certificate_request request = {card_auth, TC_PIV_CARD, 0x9e, 0, {NULL, 0}};
+  TC_PIV_card_certificate_report result;
+  size_t work = CHECK_WORK;
+
+  card2_trust(EVIDENCE_OCSP, TC_VALIDATION_REVOCATION_REQUIRED);
+  TC_PIV_card_certificate_ocsp evidence = {ocsp.responses[TC_PIV_CARD_SLOT_CARD_AUTHENTICATION],
+                                           ocsp.max_responses, ocsp.max_certificates};
+  munit_assert_int(TC_PIV_card_certificate_validate_with_ocsp(&request, &card_trust.context,
+                                                              &evidence, &work, &result),
+                   ==, TC_CREDENTIAL_VALID);
+  munit_assert_uint8(result.certificate.revocation_checked, ==, 1);
+  munit_assert_size(result.identifiers.fascn.length, ==, 25);
+
+  memset(&result, 0xa5, sizeof result);
+  munit_assert_int(TC_PIV_card_certificate_validate_with_ocsp(&request, &card_trust.context, NULL,
+                                                              &work, &result),
+                   ==, TC_CREDENTIAL_UNAVAILABLE);
+  evidence.response = vector("x509/ocsp/sd33/card03_response.der", other_response);
+  munit_assert_int(TC_PIV_card_certificate_validate_with_ocsp(&request, &card_trust.context,
+                                                              &evidence, &work, &result),
+                   ==, TC_CREDENTIAL_UNAVAILABLE);
+  munit_assert_true(tc_test_all_value(&result, sizeof result, 0xa5));
+
+  card2_trust(EVIDENCE_NONE, TC_VALIDATION_REVOCATION_WHEN_AVAILABLE);
+  munit_assert_int(TC_PIV_card_certificate_validate_with_ocsp(&request, &card_trust.context,
+                                                              &evidence, &work, &result),
+                   ==, TC_CREDENTIAL_VALID);
+  munit_assert_uint8(result.certificate.revocation_checked, ==, 0);
+
+  card2_trust(EVIDENCE_CRLS, TC_VALIDATION_REVOCATION_REQUIRED);
+  munit_assert_int(TC_PIV_card_certificate_validate_with_ocsp(&request, &card_trust.context,
+                                                              &evidence, &work, &result),
+                   ==, TC_CREDENTIAL_VALID);
+  munit_assert_uint8(result.certificate.revocation_checked, ==, 1);
+
+  memset(&result, 0xa5, sizeof result);
+  work = CHECK_WORK;
+  evidence.max_responses = 0;
+  munit_assert_int(TC_PIV_card_certificate_validate_with_ocsp(&request, &card_trust.context,
+                                                              &evidence, &work, &result),
+                   ==, TC_CREDENTIAL_ERROR);
+  munit_assert_size(work, ==, CHECK_WORK);
+  munit_assert_true(tc_test_all_value(&result, sizeof result, 0xa5));
+  return MUNIT_OK;
+}
+
 /* ---- CRL targets ---- */
 
 enum { TARGETS = 32, CRL_JOB_UNITS = 256, CRL_METADATA_BYTES = 4096, CRL_WINDOW_BYTES = 1024 };
@@ -1398,6 +1448,8 @@ int main(int argc, char** argv)
       {"/arguments", arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/accepts", accepts, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/card-certificate", card_certificate, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/card-certificate-leaf-ocsp", card_certificate_leaf_ocsp, NULL, NULL,
+       MUNIT_TEST_OPTION_NONE, NULL},
       {"/pivi-civ-profiles", pivi_civ_profiles, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/piv/card-check", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};

@@ -4,8 +4,8 @@
 #define TC_INFLATE_INTERNAL_H_
 #include <tiny_crypto/gzip.h>
 
-/* Internal DEFLATE and GZIP stages. TC_GZIP_decode validates pointers and
- * disjoint storage once. These helpers trust that validation and check only
+/* Internal DEFLATE and GZIP stages. The public entry points validate pointers
+ * and disjoint storage. These helpers trust that validation and check only
  * received data and the work budget. Every pointer argument is non-NULL.
  * Input, workspace, output and the work counter are disjoint. */
 

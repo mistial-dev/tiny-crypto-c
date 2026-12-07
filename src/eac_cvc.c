@@ -1,19 +1,22 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_EAC_CVC
+#include "der_internal.h"
+#include "tlv_internal.h"
+#if TC_EAC_CVC_NEEDS_PARSING || TC_ENABLE_EAC_CVC_CHECK_ENCODING
 #include <tiny_crypto/eac_cvc.h>
 #include "internal.h"
 #include "pki_internal.h"
 #include "rsa_key_internal.h"
 
+#if TC_ENABLE_EAC_CVC_READ || TC_ENABLE_EAC_CVC_PUBLIC_KEY
 static const TC_TLV_limits unbounded = {SIZE_MAX, SIZE_MAX, SIZE_MAX, SIZE_MAX};
 /* Read the complete outer object. encoded holds one whole certificate or key,
  * so a truncated outer TLV is malformed. */
 static TC_TLV_result eac_outer(TC_bytes encoded, const TC_TLV_limits* limits, unsigned tag,
                                TC_TLV_element* element)
 {
-  TC_TLV_result result = TC_TLV_read(encoded, TC_TLV_DER, limits, element);
+  TC_TLV_result result = tc_tlv_read_definite(encoded, TC_TLV_DER, limits, element);
   if (result == TC_TLV_MORE)
     return TC_TLV_INVALID;
   if (result != TC_TLV_OK)
@@ -24,7 +27,7 @@ static TC_TLV_result eac_outer(TC_bytes encoded, const TC_TLV_limits* limits, un
 }
 static TC_TLV_result eac_open(TC_bytes span, TC_TLV_reader* reader)
 {
-  return TC_TLV_reader_init(reader, span, TC_TLV_DER, &unbounded);
+  return tc_tlv_reader_init(reader, span, TC_TLV_DER, &unbounded);
 }
 static int eac_field(TC_TLV_reader* reader, unsigned tag, TC_TLV_element* element)
 {
@@ -34,11 +37,15 @@ static int uint_value(TC_bytes value, int zero)
 {
   return value.length && (value.length == 1 ? zero || value.data[0] != 0 : value.data[0] != 0);
 }
+#endif
+#if TC_ENABLE_EAC_CVC_READ || TC_ENABLE_EAC_CVC_PUBLIC_KEY || TC_ENABLE_EAC_CVC_CHECK_ENCODING
 static int point_width(TC_bytes point, TC_bytes prime)
 {
   return point.data && prime.length && prime.length <= (SIZE_MAX - 1) / 2 &&
          point.length == 1 + 2 * prime.length && point.data[0] == 4;
 }
+#endif
+#if TC_ENABLE_EAC_CVC_READ || TC_ENABLE_EAC_CVC_PUBLIC_KEY
 static TC_TLV_result key_contents(TC_bytes contents, int standalone, TC_EAC_CVC_public_key* out)
 {
   static const uint8_t prefix[] = {4, 0, 0x7f, 0, 7, 2, 2};
@@ -48,7 +55,7 @@ static TC_TLV_result key_contents(TC_bytes contents, int standalone, TC_EAC_CVC_
   unsigned usage, family, id;
   memset(&key, 0, sizeof key);
   if (eac_open(contents, &reader) != TC_TLV_OK || !eac_field(&reader, 6, &element) ||
-      TC_DER_oid_contents(element.value) != TC_TLV_OK)
+      tc_der_oid_contents(element.value) != TC_TLV_OK)
     return TC_TLV_INVALID;
   key.oid = element.value;
   if (key.oid.length != 10 || memcmp(key.oid.data, prefix, sizeof prefix))
@@ -73,7 +80,7 @@ static TC_TLV_result key_contents(TC_bytes contents, int standalone, TC_EAC_CVC_
     static const unsigned hashes[] = {160, 224, 256, 384, 512};
     key.algorithm = usage == 2 ? TC_EAC_ECDSA : TC_EAC_ECDH;
     key.hash_bits = hashes[id - 1];
-    if (TC_TLV_next(&reader, &element) != TC_TLV_OK)
+    if (tc_tlv_next(&reader, &element) != TC_TLV_OK)
       return TC_TLV_INVALID;
     if (tc_tlv_tag_is(&element, 0x81)) {
       key.has_domain = 1;
@@ -94,7 +101,7 @@ static TC_TLV_result key_contents(TC_bytes contents, int standalone, TC_EAC_CVC_
       if (!eac_field(&reader, 0x85, &element) || !uint_value(element.value, 0))
         return TC_TLV_INVALID;
       key.order = element.value;
-      if (TC_TLV_next(&reader, &element) != TC_TLV_OK)
+      if (tc_tlv_next(&reader, &element) != TC_TLV_OK)
         return TC_TLV_INVALID;
     }
     if (!tc_tlv_tag_is(&element, 0x86))
@@ -115,7 +122,9 @@ static TC_TLV_result key_contents(TC_bytes contents, int standalone, TC_EAC_CVC_
   *out = key;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_ENABLE_EAC_CVC_PUBLIC_KEY
 TC_TLV_result TC_EAC_CVC_public_key_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                          TC_EAC_CVC_public_key* out)
 {
@@ -127,12 +136,14 @@ TC_TLV_result TC_EAC_CVC_public_key_read(TC_bytes encoded, const TC_TLV_limits* 
   result = eac_outer(encoded, limits, 0x7f49, &element);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_walk(encoded, TC_TLV_DER, limits, (TC_TLV_frames){&frame, 1}, NULL, NULL);
+  result = tc_tlv_walk(encoded, TC_TLV_DER, limits, (TC_TLV_frames){&frame, 1}, NULL, NULL);
   if (result != TC_TLV_OK)
     return result;
   return key_contents(element.value, 1, out);
 }
+#endif
 
+#if TC_ENABLE_EAC_CVC_READ
 static int reference(TC_bytes value)
 {
   size_t i;
@@ -167,23 +178,25 @@ static int eac_date(TC_bytes value, TC_EAC_date* out)
   out->day = (uint8_t)day;
   return 1;
 }
+#endif
 
-TC_TLV_result TC_EAC_CVC_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
+#if TC_ENABLE_EAC_CVC_READ || TC_ENABLE_EAC_CVC_EXTENSIONS
+static TC_TLV_result eac_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
                                          const TC_TLV_limits* limits)
 {
   TC_TLV_element element;
   TC_TLV_result result;
   if (!encoded.data && !encoded.length)
-    return TC_TLV_reader_init(reader, encoded, TC_TLV_DER, limits);
-  result = TC_TLV_read(encoded, TC_TLV_DER, limits, &element);
+    return tc_tlv_reader_init(reader, encoded, TC_TLV_DER, limits);
+  result = tc_tlv_read_definite(encoded, TC_TLV_DER, limits, &element);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(&element, 0x65) || element.encoded.length != encoded.length ||
       !element.value.length)
     return TC_TLV_INVALID;
-  return TC_TLV_reader_init(reader, element.value, TC_TLV_DER, limits);
+  return tc_tlv_reader_init(reader, element.value, TC_TLV_DER, limits);
 }
-TC_TLV_result TC_EAC_CVC_extension_next(TC_TLV_reader* reader, TC_EAC_CVC_extension* out)
+static TC_TLV_result eac_extension_next(TC_TLV_reader* reader, TC_EAC_CVC_extension* out)
 {
   TC_TLV_reader next, inner;
   TC_TLV_element element;
@@ -192,26 +205,26 @@ TC_TLV_result TC_EAC_CVC_extension_next(TC_TLV_reader* reader, TC_EAC_CVC_extens
   if (!reader || !out)
     return TC_TLV_ARGUMENT;
   next = *reader;
-  result = TC_TLV_next(&next, &element);
+  result = tc_tlv_next(&next, &element);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(&element, 0x73))
     return TC_TLV_INVALID;
-  result = TC_TLV_reader_init(&inner, element.value, TC_TLV_DER, &next.limits);
+  result = tc_tlv_reader_init(&inner, element.value, TC_TLV_DER, &next.limits);
   if (result != TC_TLV_OK)
     return result;
   inner.elements = next.elements;
   result = tc_pki_next(&inner, 6, &element);
   if (result != TC_TLV_OK)
     return result == TC_TLV_LIMIT ? result : TC_TLV_INVALID;
-  if (TC_DER_oid_contents(element.value) != TC_TLV_OK)
+  if (tc_der_oid_contents(element.value) != TC_TLV_OK)
     return TC_TLV_INVALID;
   extension.oid = element.value;
   extension.fields.data = inner.input.data + inner.offset;
   extension.fields.length = inner.input.length - inner.offset;
   if (!extension.fields.length)
     return TC_TLV_INVALID;
-  while ((result = TC_TLV_next(&inner, &element)) == TC_TLV_OK)
+  while ((result = tc_tlv_next(&inner, &element)) == TC_TLV_OK)
     if (element.header.tag_class != 2)
       return TC_TLV_INVALID;
   if (result != TC_TLV_END)
@@ -221,7 +234,22 @@ TC_TLV_result TC_EAC_CVC_extension_next(TC_TLV_reader* reader, TC_EAC_CVC_extens
   *out = extension;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_ENABLE_EAC_CVC_EXTENSIONS
+TC_TLV_result TC_EAC_CVC_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
+                                         const TC_TLV_limits* limits)
+{
+  return eac_extensions_init(reader, encoded, limits);
+}
+
+TC_TLV_result TC_EAC_CVC_extension_next(TC_TLV_reader* reader, TC_EAC_CVC_extension* out)
+{
+  return eac_extension_next(reader, out);
+}
+#endif
+
+#if TC_ENABLE_EAC_CVC_READ
 TC_TLV_result TC_EAC_CVC_read(TC_bytes encoded, const TC_TLV_limits* limits,
                               const TC_EAC_CVC_workspace* workspace, TC_EAC_CVC* out)
 {
@@ -246,7 +274,7 @@ TC_TLV_result TC_EAC_CVC_read(TC_bytes encoded, const TC_TLV_limits* limits,
   result = eac_outer(encoded, limits, 0x7f21, &element);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_walk(encoded, TC_TLV_DER, limits, workspace->frames, NULL, NULL);
+  result = tc_tlv_walk(encoded, TC_TLV_DER, limits, workspace->frames, NULL, NULL);
   if (result != TC_TLV_OK)
     return result;
   memset(&certificate, 0, sizeof certificate);
@@ -271,7 +299,7 @@ TC_TLV_result TC_EAC_CVC_read(TC_bytes encoded, const TC_TLV_limits* limits,
     return TC_TLV_INVALID;
   certificate.holder = element.value;
   if (!eac_field(&body, 0x7f4c, &element) || eac_open(element.value, &chat) != TC_TLV_OK ||
-      !eac_field(&chat, 6, &element) || TC_DER_oid_contents(element.value) != TC_TLV_OK)
+      !eac_field(&chat, 6, &element) || tc_der_oid_contents(element.value) != TC_TLV_OK)
     return TC_TLV_INVALID;
   certificate.authorization_oid = element.value;
   if (element.value.length != 9 || memcmp(element.value.data, roles, sizeof roles) ||
@@ -303,9 +331,9 @@ TC_TLV_result TC_EAC_CVC_read(TC_bytes encoded, const TC_TLV_limits* limits,
     if (!eac_field(&body, 0x65, &element) || !tc_pki_end(&body))
       return TC_TLV_INVALID;
     certificate.extensions = element.encoded;
-    if (TC_EAC_CVC_extensions_init(&extensions, element.encoded, limits) != TC_TLV_OK)
+    if (eac_extensions_init(&extensions, element.encoded, limits) != TC_TLV_OK)
       return TC_TLV_INVALID;
-    while ((result = TC_EAC_CVC_extension_next(&extensions, &extension)) == TC_TLV_OK) {
+    while ((result = eac_extension_next(&extensions, &extension)) == TC_TLV_OK) {
     }
     if (result != TC_TLV_END)
       return TC_TLV_INVALID;
@@ -316,7 +344,9 @@ TC_TLV_result TC_EAC_CVC_read(TC_bytes encoded, const TC_TLV_limits* limits,
   *out = certificate;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_ENABLE_EAC_CVC_CHECK_ENCODING
 TC_TLV_result TC_EAC_CVC_check_encoding(const TC_EAC_CVC* certificate,
                                         const TC_EAC_CVC_public_key* issuer,
                                         const TC_EAC_CVC_public_key* inherited)
@@ -334,7 +364,8 @@ TC_TLV_result TC_EAC_CVC_check_encoding(const TC_EAC_CVC* certificate,
       return TC_TLV_ARGUMENT;
     if (!point_width(subject->point, domain->p))
       return TC_TLV_INVALID;
-  }
+  } else if (subject->algorithm != TC_EAC_RSA_V15 && subject->algorithm != TC_EAC_RSA_PSS)
+    return TC_TLV_UNSUPPORTED;
   if (issuer->algorithm == TC_EAC_ECDSA) {
     if (!issuer->has_domain || !issuer->order.data || !issuer->order.length)
       return TC_TLV_ARGUMENT;
@@ -352,4 +383,5 @@ TC_TLV_result TC_EAC_CVC_check_encoding(const TC_EAC_CVC* certificate,
     return TC_TLV_UNSUPPORTED;
   return TC_TLV_OK;
 }
+#endif
 #endif

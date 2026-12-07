@@ -4,8 +4,8 @@
  * key (KEK).
  * Standards: SP 800-38F sections 5 and 6 (KW-AE, KW-AD, KWP-AE, KWP-AD),
  * RFC 3394 (KW), RFC 5649 (KWP).
- * Configuration: TC_ENABLE_AES and TC_AES_ENABLE_KW. The KEK holds
- * TC_AES_KEYLEN bytes, or 16, 24 or 32 bytes when TC_AES_ENABLE_DYNAMIC is 1.
+ * Configuration: TC_ENABLE_AES, TC_AES_ENABLE_KW, and the per-operation
+ * TC_AES_KW_*_WIDTHS and TC_AES_KWP_*_WIDTHS settings.
  * Limitations: default ICVs only. The AES forward cipher is the designated
  * cipher function. KWP key data is limited to 2^32 - 8 bytes. TDEA key wrap
  * (TKW) is absent.
@@ -15,19 +15,18 @@
 #ifndef TINY_CRYPTO_AES_KW_H_
 #define TINY_CRYPTO_AES_KW_H_
 #include <tiny_crypto/aes.h>
+#if TC_AES_ENABLE_DYNAMIC
+#include <tiny_crypto/aes_dynamic.h>
+#endif
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 #if TC_AES_ENABLE_KW
 
-/* KEK lengths in bytes that this build accepts. Fixed-key builds accept
- * TC_AES_KEYLEN only. Dynamic-key builds accept all three AES key sizes. */
-#if TC_AES_ENABLE_DYNAMIC
-#define TC_AES_KW_KEK_LENGTH_SUPPORTED(n) ((n) == 16u || (n) == 24u || (n) == 32u)
-#else
-#define TC_AES_KW_KEK_LENGTH_SUPPORTED(n) ((n) == TC_AES_KEYLEN)
-#endif
+/* True if at least one enabled key-wrap operation supports this length.
+ * Use the per-operation masks when selecting a specific entry point. */
+#define TC_AES_KW_KEK_LENGTH_SUPPORTED(n) TC_AES_WIDTH_ALLOWED(TC_AES_KW_WIDTH_MASK, n)
 
 /* Buffer sizes in bytes. The macros hold for lengths the functions accept
  * and use unchecked size_t arithmetic.
@@ -51,7 +50,7 @@ extern "C" {
 /*
  * Rules shared by the four functions below.
  *
- * kek holds a KEK length that TC_AES_KW_KEK_LENGTH_SUPPORTED accepts. Keep
+ * kek holds a KEK length selected for the operation. Keep
  * the KEK secret (SP 800-38F section 5.1). Inputs and outputs may overlap in
  * any way, including an exact alias and the RFC 3394 layout with key data at
  * wrapped.data + 8. Each function reads its inputs in full before the first
@@ -70,13 +69,16 @@ extern "C" {
  */
 
 #if TC_ENABLE_AES
+#if TC_AES_KW_WRAP_MASK
 /* KW-AE (SP 800-38F section 6.2 Algorithm 3, RFC 3394 section 2.2.1).
  * key_data is 16 to TC_AES_KW_MAX_KEY_DATA_BYTES bytes, a multiple of 8.
  * wrapped needs TC_AES_KW_WRAPPED_BYTES(key_data.length) bytes of capacity,
  * and exactly that many are written. Bytes past them are never written.
  * Returns TC_OK or TC_ERROR. */
 TC_status TC_AES_KW_wrap(TC_bytes kek, TC_bytes key_data, TC_buffer wrapped);
+#endif
 
+#if TC_AES_KW_UNWRAP_MASK
 /* KW-AD (SP 800-38F section 6.2 Algorithm 4, RFC 3394 section 2.2.2).
  * wrapped is 24 to TC_AES_KW_MAX_WRAPPED_BYTES bytes, a multiple of 8.
  * key_data needs TC_AES_KW_UNWRAPPED_BYTES(wrapped.length) bytes of capacity.
@@ -87,14 +89,18 @@ TC_status TC_AES_KW_wrap(TC_bytes kek, TC_bytes key_data, TC_buffer wrapped);
  * check fails, or TC_ERROR. Every failure after the argument checks wipes the
  * working area. */
 TC_status TC_AES_KW_unwrap(TC_bytes kek, TC_bytes wrapped, TC_buffer key_data);
+#endif
 
+#if TC_AES_KWP_WRAP_MASK
 /* KWP-AE (SP 800-38F section 6.3 Algorithm 5, RFC 5649 section 4.1).
  * key_data is 1 to TC_AES_KWP_MAX_KEY_DATA_BYTES bytes. wrapped needs
  * TC_AES_KWP_WRAPPED_BYTES(key_data.length) bytes of capacity, and exactly
  * that many are written. Bytes past them are never written.
  * Returns TC_OK or TC_ERROR. */
 TC_status TC_AES_KWP_wrap(TC_bytes kek, TC_bytes key_data, TC_buffer wrapped);
+#endif
 
+#if TC_AES_KWP_UNWRAP_MASK
 /* KWP-AD (SP 800-38F section 6.3 Algorithm 6, RFC 5649 section 4.2).
  * wrapped is 16 to TC_AES_KWP_MAX_WRAPPED_BYTES bytes, a multiple of 8.
  * key_data needs TC_AES_KW_UNWRAPPED_BYTES(wrapped.length) bytes of capacity
@@ -110,6 +116,7 @@ TC_status TC_AES_KWP_wrap(TC_bytes kek, TC_bytes key_data, TC_buffer wrapped);
  * area and leaves *key_data_length unchanged. */
 TC_status TC_AES_KWP_unwrap(TC_bytes kek, TC_bytes wrapped, TC_buffer key_data,
                             size_t* key_data_length);
+#endif
 #endif
 
 #endif

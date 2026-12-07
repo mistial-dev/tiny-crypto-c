@@ -73,9 +73,9 @@ certificates the check will query:
 1. `TC_PIV_card_crl_targets` lists each issuer and serial once: the active card certificates (`9A`,
    `9C`, `9D`, `9E`), the secure messaging signer and every certificate embedded in the CMS of the
    CHUID, the Security Object and the biometric objects. `TC_PIV_crl_target_workspace` holds GZIP
-   scratch, a buffer for decoded certificates and parser frames; zero-initialize it (or set
-   `include_retired` to `0` or `1`). Set `workspace.include_retired = 1` to also scan retired
-   key-management certificate slots (`82`–`95`); by default (`0`) retired slots are skipped.
+   scratch, a decoded-certificate buffer, and parser frames. Zero-initialize it or set
+   `include_retired` explicitly. Set `workspace.include_retired = 1` to scan retired key-management
+   certificate slots (`82`–`95`) as well. The default `0` skips retired slots.
 1. Prepare each CRL for those targets with `TC_X509_crl_prepare_begin`,
    `TC_X509_crl_prepare_step` and `TC_X509_crl_prepare_finish`, and index the records.
 1. Build the card and content contexts with that index and run `TC_PIV_card_check`.
@@ -180,11 +180,28 @@ buffers.
 
 ## Retained certificates
 
+For profile checks alone, enable `TINY_CRYPTO_ENABLE_PIV_CERTIFICATE_IDENTITY`
+and call `TC_PIV_certificate_identity_read`. Add
+`TINY_CRYPTO_ENABLE_TWIC_CERTIFICATE_IDENTITY` and TWIC UUID support for TWIC.
+The reader checks digitalSignature on 9A and 9E, and returns the original
+card-authentication EKU for 9E. The certificate's identifiers and OIDs remain
+borrowed from the DER. Pass the authenticated CHUID GUID for 9A in the
+PIV application. TWIC reader rules accept an absent UUID and validate the
+format and correspondence of any UUID present.
+
+Rust exposes this through `piv::certificate_profile::read` with
+`piv-certificate-profile` or `twic-certificate-profile`.
+
 `TC_PIV_card_certificate_validate` checks one retained `9E` or `9A` certificate with the same
 purpose rules and reads its identifiers. `9A` reads against the CHUID GUID, with the TWIC reader
 rules of TWIC Part 3 v4 section 4.4.4 when `twic_reader_policy` is 1.
-`examples/credential_workflow.c` calls it before the CHUID, Security Object and biometric
-validators and the TWIC canceled card list
+With OCSP verification enabled, `TC_PIV_card_certificate_validate_with_ocsp` accepts a
+nonce-free DER response for that certificate. It uses the same held trust context and
+evaluation time. Unusable OCSP falls back to the held CRLs, and other path members still use
+CRLs. TWIC's canceled card list check remains separate.
+
+`examples/credential_workflow.c` calls `TC_PIV_card_certificate_validate` before the
+CHUID, Security Object and biometric validators and the TWIC canceled card list
 ([credential validation](credential-validation.md)).
 
 ## Example
@@ -218,8 +235,8 @@ int check_card(const TC_PIV_link* link, const TC_PIV_inventory* inventory,
 ```
 
 `<tiny_crypto/piv_card_check.hpp>` wraps the functions as `tiny_crypto::piv_card_check`,
-`piv_card_report_find`, `piv_card_report_accepts`, `piv_card_certificate_validate` and
-`piv_card_prove_keys`, which takes a `PIVLink`.
+`piv_card_report_find`, `piv_card_report_accepts`, `piv_card_certificate_validate`,
+`piv_card_certificate_validate_with_ocsp`, and `piv_card_prove_keys`, which takes a `PIVLink`.
 
 ## Inspect a card
 

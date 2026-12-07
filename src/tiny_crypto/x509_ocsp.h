@@ -3,9 +3,11 @@
 /* OCSP request encoding and response verification for one certificate,
  * including stapled responses and delegated responders.
  * Standards: RFC 6960 sections 4.1 and 4.2, RFC 9654 for nonces.
- * Configuration: TC_ENABLE_X509_OCSP, which requires X.509 path support and
- * SHA-1. A byKey ResponderID is always a SHA-1 key hash (RFC 6960 section
- * 4.2.1).
+ * Configuration: TC_ENABLE_X509_OCSP_READ for parsing and
+ * TC_ENABLE_X509_OCSP_REQUEST for writing from a CertID.
+ * TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE encodes requests from a
+ * certificate and issuer. TC_ENABLE_X509_OCSP_VERIFY verifies responses
+ * with SHA-1 for byKey ResponderID. TC_ENABLE_X509_OCSP includes both.
  * Limitations: status and freshness use the shared revocation model of
  * x509_revocation.h, and TC_X509_path_check_revocation consumes responses
  * for a whole path. Before trusting GOOD, the caller establishes the
@@ -19,6 +21,46 @@
 
 #ifdef __cplusplus
 extern "C" {
+#endif
+
+typedef enum {
+  TC_X509_OCSP_SUCCESSFUL = 0,
+  TC_X509_OCSP_MALFORMED_REQUEST = 1,
+  TC_X509_OCSP_INTERNAL_ERROR = 2,
+  TC_X509_OCSP_TRY_LATER = 3,
+  TC_X509_OCSP_SIG_REQUIRED = 5,
+  TC_X509_OCSP_UNAUTHORIZED = 6
+} TC_X509_ocsp_response_code;
+
+#if TC_ENABLE_X509_OCSP_READ
+typedef struct {
+  TC_X509_ocsp_response_code code;
+  /* The remaining fields are present only for SUCCESSFUL. Spans borrow the input. */
+  TC_bytes signed_bytes, signature;
+  TC_DER_algorithm signature_algorithm;
+  TC_X509_time produced_at;
+  /* A complete DER Name or the 20-byte key hash. */
+  TC_bytes responder;
+  int responder_by_key;
+  /* Complete SEQUENCE encodings. certificates and extensions are optional. */
+  TC_bytes responses, certificates, extensions;
+  size_t response_count;
+} TC_X509_ocsp_response;
+
+/* Read one complete DER OCSPResponse (RFC 6960 section 4.2.1). Check the
+ * BasicOCSPResponse and SingleResponse syntax. Retain certificate and
+ * extension collections for the caller. The reader does not check their
+ * schemas, signatures, issuer or CertID matches, or freshness.
+ * Error responses carry only code. UNSUPPORTED for another response type or
+ * version, INVALID for malformed syntax, and LIMIT for exhausted limits,
+ * frames, response count or work. A zero max_responses returns ARGUMENT. All
+ * writable storage must be disjoint from the inputs and from each other.
+ * Work charges ten units for the storage check, then the bytes of the outer
+ * and BasicOCSPResponse trees. Frames and work may change on failure. out
+ * changes only on OK. */
+TC_TLV_result TC_X509_ocsp_response_read(TC_bytes encoded, const TC_TLV_limits* limits,
+                                         TC_TLV_frames frames, size_t max_responses, size_t* work,
+                                         TC_X509_ocsp_response* out);
 #endif
 
 typedef struct {
@@ -69,7 +111,7 @@ typedef struct {
   const TC_X509_signature_provider* signatures;
 } TC_X509_ocsp_verify_request;
 
-#if TC_ENABLE_X509_OCSP
+#if TC_X509_NEEDS_OCSP_VERIFY
 /* Verify a complete DER OCSPResponse, including one received by stapling
  * (RFC 6960 section 4.2). Response, certificate, store records and issuer
  * remain borrowed and unchanged during the call and while
@@ -123,6 +165,31 @@ TC_TLV_result TC_X509_ocsp_response_verify(const TC_X509_ocsp_verify_request* re
                                            TC_X509_ocsp_report* out);
 #endif
 
+#if TC_ENABLE_X509_OCSP_REQUEST
+/* CertID inputs for one certificate. Hash the DER issuer Name from that
+ * certificate and its issuer's public key BIT STRING payload with hash
+ * (TC_HASH_SHA1 or TC_HASH_SHA256). serial holds the positive DER INTEGER
+ * contents, including any leading sign octet. */
+typedef struct {
+  TC_hash_algorithm hash;
+  TC_bytes issuer_name_hash;
+  TC_bytes issuer_key_hash;
+  TC_bytes serial;
+} TC_X509_ocsp_cert_id;
+
+/* Write an unsigned DER OCSPRequest for id. Supply an empty nonce span or
+ * 32..128 random bytes. The inputs, encoded, and length must occupy
+ * separate storage where writable. On success, length gives the bytes
+ * written, and the rest of encoded is untouched.
+ *
+ * An empty output buffer or a short one returns LIMIT and sets *length to
+ * the required capacity. ARGUMENT preserves *length. INVALID (malformed
+ * serial) and UNSUPPORTED (hash or DER size) set *length to zero.
+ * Failures leave encoded untouched. */
+TC_TLV_result TC_X509_ocsp_request_write(const TC_X509_ocsp_cert_id* id, TC_bytes nonce,
+                                         TC_buffer encoded, size_t* length);
+#endif
+
 /* One OCSPRequest for a single certificate. issuer names and holds the key
  * of the certificate's issuer. hash selects the CertID hash: SHA-256 is
  * recommended, and TC_HASH_SHA1 serves responders that
@@ -136,7 +203,7 @@ typedef struct {
   const TC_TLV_limits* parsing;
 } TC_X509_ocsp_encode_request;
 
-#if TC_ENABLE_X509_OCSP
+#if TC_X509_NEEDS_OCSP_REQUEST_ENCODE
 /* Encode one unsigned OCSPRequest (RFC 6960 4.1.1) into encoded and write its
  * size to length. The certificate, issuer and nonce stay borrowed and unchanged
  * during the call and must be disjoint from encoded. workspace supplies frames,
@@ -151,7 +218,8 @@ typedef struct {
  * ARGUMENT: a required pointer or issuer span is NULL, the nonce length is
  *   outside 32..128, or encoded overlaps an input, request, work or length.
  *   Outputs unchanged.
- * UNSUPPORTED: hash is other than SHA-1 or SHA-256, or is disabled, or the
+ * UNSUPPORTED: hash is other than SHA-1 or SHA-256, is disabled for request
+ *   encoding by TC_X509_OCSP_REQUEST_HASH_ALGORITHMS, or the
  *   request would exceed 16 MiB (a length field above three octets).
  * INVALID: the certificate is malformed or its issuer differs from
  *   issuer->name.

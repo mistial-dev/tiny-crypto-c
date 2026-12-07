@@ -45,7 +45,7 @@ public:
     return init(bytes{key, N});
   }
 
-#if TC_AES_ENABLE_CBC || TC_AES_ENABLE_CTR || TC_AES_ENABLE_OFB
+#if TC_AES_PUBLIC_CBC || TC_AES_ENABLE_CTR || TC_AES_ENABLE_OFB
   /* Key the object and load the first IV of TC_AES_BLOCKLEN bytes. */
   TC_CPP_NODISCARD TC_status init(bytes key, bytes iv) noexcept
   {
@@ -78,28 +78,32 @@ public:
   }
 #endif
 
-#if TC_AES_ENABLE_ECB
+#if TC_AES_ENABLE_ECB_ENCRYPT
   TC_CPP_NODISCARD TC_status encrypt_ecb(uint8_t* block) const noexcept
   {
     return TC_AES_ECB_encrypt(&ctx_.key, TC_buffer{block, TC_AES_BLOCKLEN});
   }
+#endif
+#if TC_AES_ENABLE_ECB_DECRYPT
   TC_CPP_NODISCARD TC_status decrypt_ecb(uint8_t* block) const noexcept
   {
     return TC_AES_ECB_decrypt(&ctx_.key, TC_buffer{block, TC_AES_BLOCKLEN});
   }
 #endif
-#if TC_AES_ENABLE_CBC
+#if TC_AES_ENABLE_CBC_ENCRYPT
   TC_CPP_NODISCARD TC_status encrypt_cbc(buffer data) noexcept
   {
     return TC_AES_CBC_encrypt(&ctx_, data);
   }
-  TC_CPP_NODISCARD TC_status decrypt_cbc(buffer data) noexcept
-  {
-    return TC_AES_CBC_decrypt(&ctx_, data);
-  }
   template <size_t N> TC_CPP_NODISCARD TC_status encrypt_cbc(uint8_t (&data)[N]) noexcept
   {
     return encrypt_cbc(buffer{data, N});
+  }
+#endif
+#if TC_AES_ENABLE_CBC_DECRYPT
+  TC_CPP_NODISCARD TC_status decrypt_cbc(buffer data) noexcept
+  {
+    return TC_AES_CBC_decrypt(&ctx_, data);
   }
   template <size_t N> TC_CPP_NODISCARD TC_status decrypt_cbc(uint8_t (&data)[N]) noexcept
   {
@@ -140,8 +144,8 @@ private:
   TC_AES_ctx ctx_{};
 };
 
-#if TC_AES_ENABLE_GCM
-/* Streaming GCM encryption (SP 800-38D). init takes a TC_AES_KEYLEN-byte key
+#if TC_AES_ENABLE_GCM && TC_AES_GCM_SEAL_STREAM_MASK
+/* Streaming GCM encryption (SP 800-38D). init takes a key of a configured seal width
  * as a span or an array and fixes the tag length. A wrong key length or any
  * other init failure clears the object. Supply all AAD before the first
  * encrypt_update, which encrypts data in place. encrypt_finish writes exactly
@@ -161,11 +165,7 @@ public:
   /* tag_len is 12..16 bytes. */
   TC_CPP_NODISCARD TC_status init(bytes key, bytes iv, size_t tag_len = TC_AES_BLOCKLEN) noexcept
   {
-    if (key.length != TC_AES_KEYLEN) {
-      TC_AES_GCM_ctx_clear(&ctx_);
-      return TC_ERROR;
-    }
-    return TC_AES_GCM_init(&ctx_, TC_bytes{key.data, TC_AES_KEYLEN}, iv, tag_len);
+    return TC_AES_GCM_init(&ctx_, key, iv, tag_len);
   }
   template <size_t N>
   TC_CPP_NODISCARD TC_status init(const uint8_t (&key)[N], bytes iv,
@@ -176,11 +176,7 @@ public:
   /* tag_len is 4 or 8 bytes under the SP 800-38D Appendix C packet limits. */
   TC_CPP_NODISCARD TC_status init_short_tag(bytes key, bytes iv, size_t tag_len) noexcept
   {
-    if (key.length != TC_AES_KEYLEN) {
-      TC_AES_GCM_ctx_clear(&ctx_);
-      return TC_ERROR;
-    }
-    return TC_AES_GCM_init_short_tag(&ctx_, TC_bytes{key.data, TC_AES_KEYLEN}, iv, tag_len);
+    return TC_AES_GCM_init_short_tag(&ctx_, key, iv, tag_len);
   }
   template <size_t N>
   TC_CPP_NODISCARD TC_status init_short_tag(const uint8_t (&key)[N], bytes iv,
@@ -231,45 +227,40 @@ private:
 #endif
 
 #if TC_AES_ENABLE_CMAC
-/* One-shot AES-CMAC (SP 800-38B) over a TC_AES_KEYLEN-byte key. aes_cmac
+/* One-shot AES-CMAC (SP 800-38B) over a key of a configured width. aes_cmac
  * writes tag.capacity bytes, from TC_MIN_TAG_LEN to TC_AES_CMAC_TAG_MAX, and
  * verify compares tag.length bytes in constant time. The _short_tag forms take
  * 1..TC_MIN_TAG_LEN - 1 bytes. Status values follow TC_AES_CMAC and
  * TC_AES_CMAC_verify. A wrong key length returns TC_ERROR, and every argument
  * error leaves the tag unchanged. */
+#if TC_AES_CMAC_GENERATE_ONESHOT_MASK
 TC_CPP_NODISCARD inline TC_status aes_cmac(bytes key, bytes message, buffer tag) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_CMAC(TC_bytes{key.data, TC_AES_KEYLEN}, TC_bytes{message.data, message.length},
-                     TC_buffer{tag.data, tag.capacity});
+  return TC_AES_CMAC(key, message, tag);
 }
+#endif
+#if TC_AES_CMAC_VERIFY_MASK
 TC_CPP_NODISCARD inline TC_status aes_cmac_verify(bytes key, bytes message, bytes tag) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_CMAC_verify(TC_bytes{key.data, TC_AES_KEYLEN},
-                            TC_bytes{message.data, message.length}, TC_bytes{tag.data, tag.length});
+  return TC_AES_CMAC_verify(key, message, tag);
 }
+#endif
+#if TC_AES_CMAC_GENERATE_ONESHOT_MASK
 TC_CPP_NODISCARD inline TC_status aes_cmac_short_tag(bytes key, bytes message, buffer tag) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_CMAC_short_tag(TC_bytes{key.data, TC_AES_KEYLEN},
-                               TC_bytes{message.data, message.length},
-                               TC_buffer{tag.data, tag.capacity});
+  return TC_AES_CMAC_short_tag(key, message, tag);
 }
+#endif
+#if TC_AES_CMAC_VERIFY_MASK
 TC_CPP_NODISCARD inline TC_status aes_cmac_verify_short_tag(bytes key, bytes message,
                                                             bytes tag) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_CMAC_verify_short_tag(TC_bytes{key.data, TC_AES_KEYLEN},
-                                      TC_bytes{message.data, message.length},
-                                      TC_bytes{tag.data, tag.length});
+  return TC_AES_CMAC_verify_short_tag(key, message, tag);
 }
+#endif
 
-/* Streaming AES-CMAC. init takes a TC_AES_KEYLEN-byte key. finish writes the
+#if TC_AES_CMAC_GENERATE_STREAM_MASK
+/* Streaming AES-CMAC. init takes a key of a configured width. finish writes the
  * full TC_AES_CMAC_TAG_MAX-byte tag and consumes the key. A failed init, a
  * finish and clear leave the object unkeyed, and update and finish then
  * return TC_ERROR until the next successful init. Compare a received tag with
@@ -289,9 +280,7 @@ public:
 
   TC_CPP_NODISCARD TC_status init(bytes key) noexcept
   {
-    TC_status status = TC_ERROR;
-    if (key.length == TC_AES_KEYLEN)
-      status = TC_AES_CMAC_init(&ctx_, TC_bytes{key.data, TC_AES_KEYLEN});
+    const TC_status status = TC_AES_CMAC_init(&ctx_, key);
     if (status != TC_OK)
       TC_AES_CMAC_ctx_clear(&ctx_);
     return status;
@@ -321,161 +310,148 @@ private:
   TC_AES_CMAC_ctx ctx_{};
 };
 #endif
+#endif
 
 /* The one-shot AEAD wrappers take a sized key and check its length before the
  * C call. A wrong length returns TC_ERROR and leaves every output unchanged.
  * GCM, CCM, EAX and EAX' take TC_AES_KEYLEN bytes. SIV takes
  * TC_AES_SIV_KEYLEN. Otherwise they follow the one-shot AEAD contract in
  * aes.h. */
-#if TC_AES_ENABLE_GCM
+#if TC_AES_ENABLE_GCM && TC_AES_GCM_SEAL_ONESHOT_MASK
 TC_CPP_NODISCARD inline TC_status gcm_encrypt(bytes key, bytes iv, bytes aad, bytes plaintext,
                                               buffer ciphertext, buffer tag) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_GCM_encrypt(TC_bytes{key.data, TC_AES_KEYLEN}, iv, aad, plaintext, ciphertext, tag);
+  return TC_AES_GCM_encrypt(key, iv, aad, plaintext, ciphertext, tag);
 }
+#endif
+#if TC_AES_ENABLE_GCM && TC_AES_GCM_OPEN_MASK
 TC_CPP_NODISCARD inline TC_status gcm_decrypt(bytes key, bytes iv, bytes aad, bytes ciphertext,
                                               bytes tag, buffer plaintext) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_GCM_decrypt(TC_bytes{key.data, TC_AES_KEYLEN}, iv, aad, ciphertext, tag, plaintext);
+  return TC_AES_GCM_decrypt(key, iv, aad, ciphertext, tag, plaintext);
 }
+#endif
+#if TC_AES_ENABLE_GCM && TC_AES_GCM_SEAL_ONESHOT_MASK
 TC_CPP_NODISCARD inline TC_status gcm_encrypt_short_tag(bytes key, bytes iv, bytes aad,
                                                         bytes plaintext, buffer ciphertext,
                                                         buffer tag) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_GCM_encrypt_short_tag(TC_bytes{key.data, TC_AES_KEYLEN}, iv, aad, plaintext,
-                                      ciphertext, tag);
+  return TC_AES_GCM_encrypt_short_tag(key, iv, aad, plaintext, ciphertext, tag);
 }
+#endif
+#if TC_AES_ENABLE_GCM && TC_AES_GCM_OPEN_MASK
 TC_CPP_NODISCARD inline TC_status gcm_decrypt_short_tag(bytes key, bytes iv, bytes aad,
                                                         bytes ciphertext, bytes tag,
                                                         buffer plaintext) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_GCM_decrypt_short_tag(TC_bytes{key.data, TC_AES_KEYLEN}, iv, aad, ciphertext, tag,
-                                      plaintext);
+  return TC_AES_GCM_decrypt_short_tag(key, iv, aad, ciphertext, tag, plaintext);
 }
 #endif
 
 #if TC_AES_ENABLE_CCM
+#if TC_AES_CCM_SEAL_MASK
 TC_CPP_NODISCARD inline TC_status ccm_encrypt(bytes key, bytes nonce, bytes aad, bytes plaintext,
                                               buffer ciphertext, buffer tag) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_CCM_encrypt(TC_bytes{key.data, TC_AES_KEYLEN}, nonce, aad, plaintext, ciphertext,
-                            tag);
+  return TC_AES_CCM_encrypt(key, nonce, aad, plaintext, ciphertext, tag);
 }
+#endif
+#if TC_AES_CCM_OPEN_MASK
 TC_CPP_NODISCARD inline TC_status ccm_decrypt(bytes key, bytes nonce, bytes aad, bytes ciphertext,
                                               bytes tag, buffer plaintext) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_CCM_decrypt(TC_bytes{key.data, TC_AES_KEYLEN}, nonce, aad, ciphertext, tag,
-                            plaintext);
+  return TC_AES_CCM_decrypt(key, nonce, aad, ciphertext, tag, plaintext);
 }
+#endif
+#if TC_AES_CCM_SEAL_MASK
 TC_CPP_NODISCARD inline TC_status ccm_encrypt_short_tag(bytes key, bytes nonce, bytes aad,
                                                         bytes plaintext, buffer ciphertext,
                                                         buffer tag) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_CCM_encrypt_short_tag(TC_bytes{key.data, TC_AES_KEYLEN}, nonce, aad, plaintext,
-                                      ciphertext, tag);
+  return TC_AES_CCM_encrypt_short_tag(key, nonce, aad, plaintext, ciphertext, tag);
 }
+#endif
+#if TC_AES_CCM_OPEN_MASK
 TC_CPP_NODISCARD inline TC_status ccm_decrypt_short_tag(bytes key, bytes nonce, bytes aad,
                                                         bytes ciphertext, bytes tag,
                                                         buffer plaintext) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_CCM_decrypt_short_tag(TC_bytes{key.data, TC_AES_KEYLEN}, nonce, aad, ciphertext,
-                                      tag, plaintext);
+  return TC_AES_CCM_decrypt_short_tag(key, nonce, aad, ciphertext, tag, plaintext);
 }
+#endif
 #endif
 
 #if TC_AES_ENABLE_EAX
+#if TC_AES_EAX_SEAL_MASK
 TC_CPP_NODISCARD inline TC_status eax_encrypt(bytes key, bytes nonce, bytes aad, bytes plaintext,
                                               buffer ciphertext, buffer tag) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_EAX_encrypt(TC_bytes{key.data, TC_AES_KEYLEN}, nonce, aad, plaintext, ciphertext,
-                            tag);
+  return TC_AES_EAX_encrypt(key, nonce, aad, plaintext, ciphertext, tag);
 }
+#endif
+#if TC_AES_EAX_OPEN_MASK
 TC_CPP_NODISCARD inline TC_status eax_decrypt(bytes key, bytes nonce, bytes aad, bytes ciphertext,
                                               bytes tag, buffer plaintext) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_EAX_decrypt(TC_bytes{key.data, TC_AES_KEYLEN}, nonce, aad, ciphertext, tag,
-                            plaintext);
+  return TC_AES_EAX_decrypt(key, nonce, aad, ciphertext, tag, plaintext);
 }
+#endif
+#if TC_AES_EAX_SEAL_MASK
 TC_CPP_NODISCARD inline TC_status eax_encrypt_short_tag(bytes key, bytes nonce, bytes aad,
                                                         bytes plaintext, buffer ciphertext,
                                                         buffer tag) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_EAX_encrypt_short_tag(TC_bytes{key.data, TC_AES_KEYLEN}, nonce, aad, plaintext,
-                                      ciphertext, tag);
+  return TC_AES_EAX_encrypt_short_tag(key, nonce, aad, plaintext, ciphertext, tag);
 }
+#endif
+#if TC_AES_EAX_OPEN_MASK
 TC_CPP_NODISCARD inline TC_status eax_decrypt_short_tag(bytes key, bytes nonce, bytes aad,
                                                         bytes ciphertext, bytes tag,
                                                         buffer plaintext) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_EAX_decrypt_short_tag(TC_bytes{key.data, TC_AES_KEYLEN}, nonce, aad, ciphertext,
-                                      tag, plaintext);
+  return TC_AES_EAX_decrypt_short_tag(key, nonce, aad, ciphertext, tag, plaintext);
 }
+#endif
 #endif
 
 #if TC_AES_ENABLE_EAX_PRIME
+#if TC_AES_EAX_PRIME_SEAL_MASK
 TC_CPP_NODISCARD inline TC_status
 eax_prime_encrypt(bytes key, bytes cleartext, bytes plaintext, buffer ciphertext,
                   uint8_t (&tag)[TC_AES_EAX_PRIME_TAG_LEN]) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_EAX_PRIME_encrypt(TC_bytes{key.data, TC_AES_KEYLEN}, cleartext, plaintext,
-                                  ciphertext, TC_buffer{tag, TC_AES_EAX_PRIME_TAG_LEN});
+  return TC_AES_EAX_PRIME_encrypt(key, cleartext, plaintext, ciphertext,
+                                  TC_buffer{tag, TC_AES_EAX_PRIME_TAG_LEN});
 }
+#endif
+#if TC_AES_EAX_PRIME_OPEN_MASK
 TC_CPP_NODISCARD inline TC_status eax_prime_decrypt(bytes key, bytes cleartext, bytes ciphertext,
                                                     const uint8_t (&tag)[TC_AES_EAX_PRIME_TAG_LEN],
                                                     buffer plaintext) noexcept
 {
-  if (key.length != TC_AES_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_EAX_PRIME_decrypt(TC_bytes{key.data, TC_AES_KEYLEN}, cleartext, ciphertext,
+  return TC_AES_EAX_PRIME_decrypt(key, cleartext, ciphertext,
                                   TC_bytes{tag, TC_AES_EAX_PRIME_TAG_LEN}, plaintext);
 }
 #endif
+#endif
 
-#if TC_AES_ENABLE_SIV
+#if TC_AES_SIV_SEAL_MASK
 TC_CPP_NODISCARD inline TC_status siv_encrypt(bytes key, const bytes* ad, size_t ad_count,
                                               bytes plaintext,
                                               uint8_t (&synthetic_iv)[TC_AES_SIV_V_LEN],
                                               buffer ciphertext) noexcept
 {
-  if (key.length != TC_AES_SIV_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_SIV_encrypt(TC_bytes{key.data, TC_AES_SIV_KEYLEN}, ad, ad_count, plaintext,
-                            TC_buffer{synthetic_iv, TC_AES_SIV_V_LEN}, ciphertext);
+  return TC_AES_SIV_encrypt(key, ad, ad_count, plaintext, TC_buffer{synthetic_iv, TC_AES_SIV_V_LEN},
+                            ciphertext);
 }
+#endif
+#if TC_AES_SIV_OPEN_MASK
 TC_CPP_NODISCARD inline TC_status siv_decrypt(bytes key, const bytes* ad, size_t ad_count,
                                               const uint8_t (&synthetic_iv)[TC_AES_SIV_V_LEN],
                                               bytes ciphertext, buffer plaintext) noexcept
 {
-  if (key.length != TC_AES_SIV_KEYLEN)
-    return TC_ERROR;
-  return TC_AES_SIV_decrypt(TC_bytes{key.data, TC_AES_SIV_KEYLEN}, ad, ad_count,
-                            TC_bytes{synthetic_iv, TC_AES_SIV_V_LEN}, ciphertext, plaintext);
+  return TC_AES_SIV_decrypt(key, ad, ad_count, TC_bytes{synthetic_iv, TC_AES_SIV_V_LEN}, ciphertext,
+                            plaintext);
 }
 #endif
 

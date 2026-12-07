@@ -6,8 +6,11 @@
  * retained certificates. */
 #include <tiny_crypto/piv_card_check.h>
 #if TC_ENABLE_PIV_CARD_CHECK
+#include "pki_internal.h"
 #include "internal.h"
 #include "piv_card_check_internal.h"
+#include "piv_certificate_internal.h"
+#include "piv_certificate_identity_internal.h"
 #include "piv_identifiers_internal.h"
 #include "twic_card_check_internal.h"
 #include "twic_profile_internal.h"
@@ -25,29 +28,18 @@ enum {
 };
 
 static const uint8_t san_oid[] = {0x55, 0x1d, 17};
-static const uint8_t eku_oid[] = {0x55, 0x1d, 37};
 
 static int oid_equal(TC_bytes oid, const uint8_t* expected, size_t length)
 {
   return oid.length == length && !memcmp(oid.data, expected, length);
 }
 
-static TC_PIV_oid_profile oid_profile(TC_PIV_card_profile profile)
-{
-  if (profile == TC_PIV_CARD)
-    return TC_PIV_OIDS_ONLY;
-  if (profile == TC_PIVI_CARD)
-    return TC_PIV_OIDS_PIVI;
-  if (profile == TC_CIV_CARD)
-    return TC_PIV_OIDS_CIV;
-  return TC_PIV_OIDS_TWIC_COMPATIBLE;
-}
-
 /* A context purpose is empty or names card authentication for profile. */
 static int context_purpose_valid(const TC_validation_options* options, TC_PIV_card_profile profile)
 {
   return !options->certificate.purpose.length ||
-         TC_PIV_oid_identify(options->certificate.purpose, oid_profile(profile)) ==
+         TC_PIV_oid_identify(options->certificate.purpose,
+                             tc_piv_certificate_oid_profile(profile)) ==
              TC_PIV_OID_CARD_AUTHENTICATION;
 }
 
@@ -59,7 +51,6 @@ static TC_TLV_result card_authentication_purpose(TC_bytes encoded, TC_PIV_card_p
                                                  const TC_validation_context* context, size_t* work,
                                                  TC_validation_options* options)
 {
-  const TC_PIV_oid_profile oids = oid_profile(profile);
   if (tc_twic_card_profile(profile))
     options->certificate.purpose = (TC_bytes){NULL, 0};
   if (!options->certificate.purpose.length) {
@@ -69,31 +60,17 @@ static TC_TLV_result card_authentication_purpose(TC_bytes encoded, TC_PIV_card_p
     *work -= encoded.length * 2;
     TC_X509_workspace parser = {storage->frames, storage->oids, storage->oid_capacity};
     TC_X509_certificate certificate;
-    TC_TLV_result status = TC_X509_read(encoded, &options->parsing, &parser, &certificate);
-    TC_TLV_reader extensions = {0};
+    TC_TLV_result status = tc_x509_read(encoded, &options->parsing, &parser, &certificate);
+    tc_piv_certificate_extensions fields = {0};
     if (status == TC_TLV_OK)
-      status = TC_X509_extensions_init(&extensions, certificate.extensions, &options->parsing);
-    TC_X509_extension extension;
-    while (status == TC_TLV_OK &&
-           (status = TC_X509_extension_next(&extensions, &extension)) == TC_TLV_OK) {
-      if (!oid_equal(extension.oid, eku_oid, sizeof eku_oid))
-        continue;
-      size_t count = 0;
-      status = TC_X509_extended_key_usage_read(extension.value, &options->parsing, storage->oids,
-                                               storage->oid_capacity, &count);
-      for (size_t i = 0; status == TC_TLV_OK && i < count; ++i) {
-        if (TC_PIV_oid_identify(storage->oids[i], oids) != TC_PIV_OID_CARD_AUTHENTICATION)
-          continue;
-        if (options->certificate.purpose.length)
-          status = TC_TLV_INVALID;
-        else
-          options->certificate.purpose = storage->oids[i];
-      }
-    }
-    if (status != TC_TLV_END)
+      status =
+          tc_piv_certificate_extensions_read(certificate.extensions, &options->parsing, &fields);
+    if (status == TC_TLV_OK)
+      status = tc_piv_card_authentication_eku(fields.extended_key_usage, profile, &options->parsing,
+                                              storage->oids, storage->oid_capacity,
+                                              &options->certificate.purpose);
+    if (status != TC_TLV_OK)
       return status;
-    if (!options->certificate.purpose.length)
-      return TC_TLV_INVALID;
   }
   options->certificate.key_usage |= TC_KEY_USAGE_DIGITAL_SIGNATURE;
   options->certificate.flags |= TC_X509_PATH_REQUIRE_KEY_USAGE |
@@ -154,11 +131,11 @@ static TC_TLV_result san_identifiers(const TC_X509_certificate* certificate,
     return TC_TLV_LIMIT;
   *work -= certificate->extensions.length;
   TC_TLV_reader extensions;
-  TC_TLV_result status = TC_X509_extensions_init(&extensions, certificate->extensions, limits);
+  TC_TLV_result status = tc_x509_extensions_init(&extensions, certificate->extensions, limits);
   TC_X509_extension extension;
   int found = 0;
   while (status == TC_TLV_OK &&
-         (status = TC_X509_extension_next(&extensions, &extension)) == TC_TLV_OK) {
+         (status = tc_x509_extension_next(&extensions, &extension)) == TC_TLV_OK) {
     if (!oid_equal(extension.oid, san_oid, sizeof san_oid))
       continue;
     if (found)
@@ -195,10 +172,9 @@ static int request_valid(const TC_PIV_card_certificate_request* request)
          request->card_guid.data && request->card_guid.length == GUID_BYTES;
 }
 
-TC_credential_status
-TC_PIV_card_certificate_validate(const TC_PIV_card_certificate_request* request,
-                                 const TC_validation_context* context, size_t* work,
-                                 TC_PIV_card_certificate_report* out)
+static TC_credential_status validate_card_certificate(
+    const TC_PIV_card_certificate_request* request, const TC_validation_context* context,
+    const TC_PIV_card_certificate_ocsp* ocsp, size_t* work, TC_PIV_card_certificate_report* out)
 {
   if (!request || !work || !out || !context || !context->options || !context->workspace ||
       !context->workspace->path || !request_valid(request) ||
@@ -209,6 +185,17 @@ TC_PIV_card_certificate_validate(const TC_PIV_card_certificate_request* request,
       !tc_internal_ranges_disjoint(out, sizeof *out, work, sizeof *work) ||
       !tc_internal_ranges_disjoint(work, sizeof *work, request, sizeof *request))
     return TC_CREDENTIAL_ERROR;
+  if (ocsp) {
+    if (!tc_internal_span_valid(ocsp->response.data, ocsp->response.length) ||
+        (ocsp->response.length && !ocsp->max_responses) ||
+        !tc_internal_ranges_disjoint(out, sizeof *out, ocsp, sizeof *ocsp) ||
+        !tc_internal_ranges_disjoint(work, sizeof *work, ocsp, sizeof *ocsp) ||
+        !tc_internal_ranges_disjoint(out, sizeof *out, ocsp->response.data,
+                                     ocsp->response.length) ||
+        !tc_internal_ranges_disjoint(work, sizeof *work, ocsp->response.data,
+                                     ocsp->response.length))
+      return TC_CREDENTIAL_ERROR;
+  }
   TC_validation_options options;
   TC_TLV_result status = key_policy(request->key_reference, request->encoded, request->profile,
                                     context, work, &options);
@@ -219,8 +206,17 @@ TC_PIV_card_certificate_validate(const TC_PIV_card_certificate_request* request,
   TC_validation_context constrained = *context;
   constrained.options = &options;
   TC_PIV_card_certificate_report result;
-  const TC_credential_status validated =
-      TC_X509_validate(request->encoded, &constrained, work, &result.certificate);
+  TC_credential_status validated;
+  if (ocsp && ocsp->response.length) {
+    tc_cms_revocation_evidence evidence = tc_validation_evidence(&constrained, NULL);
+    evidence.ocsp = ocsp->response;
+    evidence.ocsp_max_responses = ocsp->max_responses;
+    evidence.ocsp_max_certificates = ocsp->max_certificates;
+    validated = tc_x509_validate_evidence(request->encoded, &constrained, &evidence, work,
+                                          &result.certificate, NULL);
+  } else {
+    validated = TC_X509_validate(request->encoded, &constrained, work, &result.certificate);
+  }
   if (validated != TC_CREDENTIAL_VALID)
     return validated;
   status =
@@ -233,6 +229,23 @@ TC_PIV_card_certificate_validate(const TC_PIV_card_certificate_request* request,
   *out = result;
   return TC_CREDENTIAL_VALID;
 }
+
+TC_credential_status
+TC_PIV_card_certificate_validate(const TC_PIV_card_certificate_request* request,
+                                 const TC_validation_context* context, size_t* work,
+                                 TC_PIV_card_certificate_report* out)
+{
+  return validate_card_certificate(request, context, NULL, work, out);
+}
+
+#if TC_X509_NEEDS_OCSP_VERIFY
+TC_credential_status TC_PIV_card_certificate_validate_with_ocsp(
+    const TC_PIV_card_certificate_request* request, const TC_validation_context* context,
+    const TC_PIV_card_certificate_ocsp* ocsp, size_t* work, TC_PIV_card_certificate_report* out)
+{
+  return validate_card_certificate(request, context, ocsp, work, out);
+}
+#endif
 
 /* ---- Card check phases ---- */
 
@@ -255,7 +268,7 @@ TC_TLV_result tc_piv_check_certificate_decode(tc_piv_check_run* run, const TC_PI
   const TC_buffer der = {storage->data ? storage->data + run->certificate_used : NULL,
                          storage->capacity - run->certificate_used};
   TC_TLV_result status =
-      TC_PIV_certificate_decode(object->encoded, profile, context->options->parsing.max_input,
+      tc_piv_certificate_decode(object->encoded, profile, context->options->parsing.max_input,
                                 &run->workspace->scratch.gzip, run->work, der, container);
   if (status != TC_TLV_OK)
     return status;

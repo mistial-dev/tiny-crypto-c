@@ -6,6 +6,8 @@
 #define TC_APDU_INTERNAL_H_
 #include <tiny_crypto/apdu.h>
 
+#define TC_APDU_NEEDS_CHANNEL (TC_APDU_ENABLE_CHANNEL || TC_PIV_COMMAND_NEEDS_LINK)
+
 /* CLA bits of the first interindustry values (ISO/IEC 7816-4 5.4.1 Table 2). */
 enum {
   TC_APDU_CLA_CLASS_MASK = 0xe0, /* 000x xxxx: first interindustry values */
@@ -32,6 +34,20 @@ TC_APDU_result tc_apdu_form_get(size_t nc, uint32_t ne, TC_APDU_length_format fo
 /* Write command in form to out, which holds form->size bytes and is
  * disjoint from the command data. */
 void tc_apdu_write(const TC_APDU_command* command, const tc_apdu_form* form, uint8_t* out);
+
+#if TC_APDU_NEEDS_CHANNEL
+TC_APDU_result tc_apdu_channel_init(TC_APDU_channel* channel, TC_APDU_transport transport,
+                                    const TC_APDU_channel_options* options, TC_buffer scratch);
+TC_APDU_result tc_apdu_channel_restrict(TC_APDU_channel* channel, size_t max_command_bytes,
+                                        size_t max_response_bytes, unsigned flags);
+TC_APDU_result tc_apdu_transceive(TC_APDU_channel* channel, const TC_APDU_command* command,
+                                  TC_buffer response, TC_APDU_response* out);
+size_t tc_apdu_channel_exchanges_left(const TC_APDU_channel* channel);
+void tc_apdu_channel_clear(TC_APDU_channel* channel);
+
+TC_APDU_status_class tc_apdu_classify_status(uint16_t sw);
+TC_APDU_result tc_apdu_read_response(TC_bytes encoded, TC_APDU_response* out);
+#endif
 
 /* Check before any transmit that a command of nc data bytes, with Le when ne
  * is nonzero, fits channel in format: every encoded fragment within the

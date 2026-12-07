@@ -4,11 +4,11 @@
 
 # Application targets
 
-`TINY_CRYPTO_TARGET` turns on the algorithm and format switches of a predefined set and turns the
-rest off. An explicit value that disagrees stops configuration with "conflicts with <target>".
-You can still disable EC or RSA key generation in a preset that uses those algorithms.
-Resource tuning, such as byte-limb arithmetic and the AES S-box, stays with
-`TINY_CRYPTO_RESOURCE_PROFILE`, so any target works with `micro`, `mini` or `desktop`.
+`TINY_CRYPTO_TARGET` selects the algorithms and formats for one application. If an explicit option
+conflicts with that set, configuration stops with `conflicts with <target>`. You can still disable
+EC or RSA key generation in a preset that uses those algorithms. Pair any target with `micro`,
+`mini`, or `desktop` to tune settings such as byte-limb arithmetic and the AES S-box through
+`TINY_CRYPTO_RESOURCE_PROFILE`.
 
 ```sh
 cmake -S . -B build -DTINY_CRYPTO_TARGET=piv -DTINY_CRYPTO_RESOURCE_PROFILE=mini

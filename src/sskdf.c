@@ -1,9 +1,10 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
-#include <tiny_crypto/sskdf.h>
+#include "sskdf_internal.h"
 #include "internal.h"
 #include <string.h>
-#if TC_ENABLE_SSKDF
+#if TC_SSKDF_PUBLIC(SHA1) || TC_SSKDF_PUBLIC(SHA224) || TC_SSKDF_BUILD_SHA256 ||                   \
+    TC_SSKDF_BUILD_SHA384 || TC_SSKDF_PUBLIC(SHA512)
 #include "hash_dispatch_internal.h"
 
 /* Caller-owned hash storage for one derivation. ctx is the typed context for
@@ -79,8 +80,8 @@ done:
   return status;
 }
 
-#define TC_SSKDF_FAMILY(N, BYTES)                                                                  \
-  TC_status TC_SSKDF_SHA##N(TC_bytes z, const TC_bytes* info, size_t count, TC_buffer output)      \
+#define TC_SSKDF_FAMILY(N, NAME, BYTES)                                                            \
+  TC_status NAME(TC_bytes z, const TC_bytes* info, size_t count, TC_buffer output)                 \
   {                                                                                                \
     struct TC_SHA##N##_ctx ctx;                                                                    \
     uint8_t digest[BYTES];                                                                         \
@@ -89,19 +90,19 @@ done:
   }
 /* SP 800-56C Rev. 2 section 4.2 Table 1 approves each of these hashes for
  * Option 1. */
-#if TC_ENABLE_SHA1
-TC_SSKDF_FAMILY(1, TC_SHA1_DIGESTLEN)
+#if TC_SSKDF_PUBLIC(SHA1)
+TC_SSKDF_FAMILY(1, TC_SSKDF_SHA1, TC_SHA1_DIGESTLEN)
 #endif
-#if TC_ENABLE_SHA224
-TC_SSKDF_FAMILY(224, TC_SHA224_DIGESTLEN)
+#if TC_SSKDF_PUBLIC(SHA224)
+TC_SSKDF_FAMILY(224, TC_SSKDF_SHA224, TC_SHA224_DIGESTLEN)
 #endif
-#if TC_ENABLE_SHA256
-TC_SSKDF_FAMILY(256, TC_SHA256_DIGESTLEN)
+#if TC_SSKDF_BUILD_SHA256
+TC_SSKDF_FAMILY(256, tc_sskdf_sha256, TC_SHA256_DIGESTLEN)
 #endif
-#if TC_ENABLE_SHA384
-TC_SSKDF_FAMILY(384, TC_SHA384_DIGESTLEN)
+#if TC_SSKDF_BUILD_SHA384
+TC_SSKDF_FAMILY(384, tc_sskdf_sha384, TC_SHA384_DIGESTLEN)
 #endif
-#if TC_ENABLE_SHA512
-TC_SSKDF_FAMILY(512, TC_SHA512_DIGESTLEN)
+#if TC_SSKDF_PUBLIC(SHA512)
+TC_SSKDF_FAMILY(512, TC_SSKDF_SHA512, TC_SHA512_DIGESTLEN)
 #endif
 #endif

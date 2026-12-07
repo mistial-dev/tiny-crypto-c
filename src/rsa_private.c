@@ -11,12 +11,15 @@
  * output capacity, workspace, RNG attempts and work (LIMIT). Kernels receive
  * the checked tc_rsa_private_view and repeat none of these checks. */
 #include <tiny_crypto/rsa.h>
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
+#if TC_RSA_PRIVATE_EXP_MASK || TC_RSA_KEY_INSPECTION_MASK
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_SIGN_MASK
 #include "rsa_padding_internal.h"
+#endif
 #include "rsa_private_internal.h"
 #include "rsa_internal.h"
 
+#if TC_RSA_PRIVATE_EXP_MASK
 /* Secret exponentiation in the mode the build selects. table is the window
  * table region of the workspace; the binary ladder leaves it unused. */
 static void tc_rsa_power(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent, size_t width,
@@ -88,6 +91,9 @@ TC_RSA_result tc_rsa_unblind_verify(tc_mp_word* value, const tc_mp_word* inverse
   return TC_RSA_OK;
 }
 
+#endif
+
+#if TC_RSA_VALIDATE_KEY_MASK
 TC_RSA_result tc_rsa_private_magnitudes_consistent(const tc_rsa_private_view* key,
                                                    TC_RSA_exponent_policy exponent_policy,
                                                    tc_mp_scratch area, uint32_t* work)
@@ -203,6 +209,9 @@ TC_RSA_result tc_rsa_private_magnitudes_check(const tc_rsa_private_view* key,
   return status;
 }
 
+#endif
+
+#if TC_RSA_FULL_PRIVATE_MASK
 TC_RSA_result tc_rsa_private_operation_magnitude(const TC_RSA_public_key* key, TC_bytes d,
                                                  const uint8_t* input, uint8_t* output,
                                                  const tc_rsa_random* rng, tc_mp_scratch area,
@@ -261,6 +270,9 @@ cleanup:
   return status;
 }
 
+#endif
+
+#if TC_RSA_VALIDATE_CRT_MASK
 TC_RSA_result tc_rsa_crt_consistent(const tc_rsa_private_view* key, tc_mp_scratch area,
                                     uint32_t* work)
 {
@@ -271,7 +283,7 @@ TC_RSA_result tc_rsa_crt_consistent(const tc_rsa_private_view* key, tc_mp_scratc
   const size_t scratch_words = area.capacity;
   const size_t n = length / sizeof(tc_mp_word);
   const size_t required = TC_RSA_CRT_WORKSPACE_WORDS(length * 8);
-  const size_t cost = 32 * length + 1;
+  const uint32_t cost = TC_RSA_VALIDATE_CRT_WORK(length);
   if (scratch_words < required || *work < cost)
     return TC_RSA_LIMIT;
   *work -= (uint32_t)cost; /* cost <= *work, checked above. */
@@ -309,6 +321,9 @@ TC_RSA_result tc_rsa_crt_consistent(const tc_rsa_private_view* key, tc_mp_scratc
   return matches ? TC_RSA_OK : TC_RSA_INVALID;
 }
 
+#endif
+
+#if TC_RSA_DERIVE_CRT_MASK
 TC_RSA_result tc_rsa_crt_derive(const tc_rsa_private_view* key, tc_mp_scratch area, uint32_t* work,
                                 tc_mp_word** dp_out, tc_mp_word** dq_out, tc_mp_word** inverse_out)
 {
@@ -319,7 +334,7 @@ TC_RSA_result tc_rsa_crt_derive(const tc_rsa_private_view* key, tc_mp_scratch ar
   const size_t n = length / sizeof(tc_mp_word), h = n / 2;
   const size_t prime_length = length / 2;
   const size_t required = TC_RSA_CRT_WORKSPACE_WORDS(length * 8);
-  const size_t cost = 48 * length + 3;
+  const uint32_t cost = TC_RSA_DERIVE_CRT_WORK(length);
   const TC_bytes fields[] = {key->p, key->q};
   if (scratch_words < required || *work < cost)
     return TC_RSA_LIMIT;
@@ -355,6 +370,9 @@ TC_RSA_result tc_rsa_crt_derive(const tc_rsa_private_view* key, tc_mp_scratch ar
   return TC_RSA_OK;
 }
 
+#endif
+
+#if TC_RSA_CRT_PRIVATE_MASK
 TC_RSA_result tc_rsa_crt_private_operation(const tc_rsa_private_view* key, const uint8_t* input,
                                            uint8_t* output, const tc_rsa_random* rng,
                                            tc_mp_scratch area, uint32_t* work)
@@ -501,85 +519,28 @@ cleanup:
   return status;
 }
 
+#endif
+
+#if TC_RSA_SIGN_MASK || TC_RSA_OAEP_DECRYPT_MASK || TC_RSA_ENABLE_USE
 TC_RSA_result tc_rsa_private_apply(const tc_rsa_private_view* key, const uint8_t* input,
                                    uint8_t* output, const tc_rsa_random* rng, tc_mp_scratch scratch,
                                    uint32_t* work)
 {
+#if TC_RSA_CRT_PRIVATE_MASK
   if (key->crt)
     return tc_rsa_crt_private_operation(key, input, output, rng, scratch, work);
+#endif
+#if TC_RSA_FULL_PRIVATE_MASK
   return tc_rsa_private_operation_magnitude(key->public_key, key->d, input, output, rng, scratch,
                                             work);
+#else
+  return TC_RSA_UNSUPPORTED;
+#endif
 }
 
-TC_RSA_result TC_RSA_encode_v15_digest(const TC_RSA_v15_options* options, TC_bytes digest,
-                                       TC_buffer encoded, TC_work_budget* work)
-{
-  tc_hash_info info;
-  tc_rsa_storage storage;
-  tc_rsa_storage_begin_without_workspace(&storage);
-  tc_rsa_storage_output(&storage, encoded);
-  tc_rsa_storage_write(&storage, work, sizeof *work);
-  tc_rsa_storage_seal(&storage);
-  tc_rsa_storage_input(&storage, options, sizeof *options);
-  tc_rsa_storage_required(&storage, digest);
-  if (tc_rsa_storage_finish(&storage) != TC_RSA_OK)
-    return TC_RSA_ARGUMENT;
-  if (!tc_hash_info_get(options->hash, &info))
-    return TC_RSA_UNSUPPORTED;
-  if (digest.length != info.digest_length)
-    return TC_RSA_ARGUMENT;
-  if (!tc_rsa_supported_modulus_size(encoded.capacity))
-    return TC_RSA_UNSUPPORTED;
-  if (work->remaining < encoded.capacity)
-    return TC_RSA_LIMIT;
-  work->remaining -= (uint32_t)encoded.capacity;
-  return tc_rsa_v15_encode(encoded.data, encoded.capacity, info.digest_info.data,
-                           info.digest_info.length, digest.data, digest.length) == TC_OK
-             ? TC_RSA_OK
-             : TC_RSA_ARGUMENT;
-}
+#endif
 
-TC_RSA_result TC_RSA_encode_pss_digest(const TC_RSA_pss_options* options, TC_bytes digest,
-                                       TC_bytes salt, TC_buffer encoded, TC_work_budget* work)
-{
-  tc_rsa_storage storage;
-  tc_rsa_storage_begin_without_workspace(&storage);
-  tc_rsa_storage_output(&storage, encoded);
-  tc_rsa_storage_write(&storage, work, sizeof *work);
-  tc_rsa_storage_seal(&storage);
-  tc_rsa_storage_input(&storage, options, sizeof *options);
-  tc_rsa_storage_required(&storage, digest);
-  tc_rsa_storage_span(&storage, salt);
-  if (tc_rsa_storage_finish(&storage) != TC_RSA_OK)
-    return TC_RSA_ARGUMENT;
-  if (salt.length != options->salt_length)
-    return TC_RSA_ARGUMENT;
-  TC_RSA_result result = tc_rsa_digest_length_check(options->hash, digest.length);
-  if (result != TC_RSA_OK)
-    return result;
-  if (!tc_rsa_supported_modulus_size(encoded.capacity))
-    return TC_RSA_UNSUPPORTED;
-  /* The whole cost is checked first, so a short budget leaves output and work
-   * unchanged. */
-  size_t cost;
-  result = tc_rsa_pss_cost(encoded.capacity, encoded.capacity * 8 - 1, options->hash,
-                           options->mgf_hash, salt.length, &cost);
-  if (result != TC_RSA_OK)
-    return result;
-  if (work->remaining < cost)
-    return TC_RSA_LIMIT;
-  TC_hash_context workspace;
-  uint8_t block[64];
-  result = tc_rsa_pss_encode(options, (TC_buffer){encoded.data, encoded.capacity},
-                             encoded.capacity * 8 - 1, digest, salt,
-                             (tc_rsa_hash_scratch){block, &workspace}, &work->remaining);
-  if (result != TC_RSA_OK)
-    TC_secure_zero(encoded.data, encoded.capacity);
-  TC_secure_zero(block, sizeof block);
-  TC_secure_zero(&workspace, sizeof workspace);
-  return result;
-}
-
+#if TC_RSA_RAW_PRIVATE_MASK
 TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_exponent,
                                  TC_bytes input, TC_buffer output,
                                  const TC_RSA_workspace* workspace, TC_RSA_execution* execution)
@@ -593,13 +554,16 @@ TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_
   tc_rsa_storage_required(&storage, private_exponent);
   tc_rsa_storage_required(&storage, input);
   TC_RSA_result result = tc_rsa_storage_finish(&storage);
-  if (result == TC_RSA_OK && !execution->random.fill)
-    result = TC_RSA_ARGUMENT;
-  if (result == TC_RSA_OK)
-    result = tc_rsa_public_key_check(key);
   if (result != TC_RSA_OK)
     return result;
+  if (!execution->random.fill)
+    return TC_RSA_ARGUMENT;
   const size_t length = key->modulus.length;
+  if (!(TC_RSA_RAW_PRIVATE_MASK & tc_rsa_modulus_mask(length)))
+    return TC_RSA_UNSUPPORTED;
+  result = tc_rsa_public_key_check(key);
+  if (result != TC_RSA_OK)
+    return result;
   if (!private_exponent.length || private_exponent.length > length || input.length != length)
     return TC_RSA_INVALID;
   /* Preflight every allowed blinding attempt before private arithmetic. */
@@ -616,6 +580,9 @@ TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_
       (tc_mp_scratch){workspace->words, workspace->capacity}, &execution->work.remaining);
 }
 
+#endif
+
+#if TC_RSA_VALIDATE_CRT_MASK
 TC_RSA_result TC_RSA_validate_crt(const TC_RSA_private_key* key, const TC_RSA_crt* crt,
                                   const TC_RSA_workspace* workspace, TC_work_budget* work)
 {
@@ -627,14 +594,20 @@ TC_RSA_result TC_RSA_validate_crt(const TC_RSA_private_key* key, const TC_RSA_cr
   tc_rsa_storage_private_key(&storage, key);
   tc_rsa_storage_crt(&storage, crt);
   TC_RSA_result result = tc_rsa_storage_finish(&storage);
-  if (result == TC_RSA_OK)
+  if (result == TC_RSA_OK) {
+    if (!(TC_RSA_VALIDATE_CRT_MASK & tc_rsa_modulus_mask(key->public_key.modulus.length)))
+      return TC_RSA_UNSUPPORTED;
     result = tc_rsa_private_view_init(key, crt, &view);
+  }
   if (result != TC_RSA_OK)
     return result;
   return tc_rsa_crt_consistent(&view, (tc_mp_scratch){workspace->words, workspace->capacity},
                                &work->remaining);
 }
 
+#endif
+
+#if TC_RSA_DERIVE_CRT_MASK
 TC_RSA_result TC_RSA_derive_crt(const TC_RSA_private_key* key, const TC_RSA_crt_output* output,
                                 const TC_RSA_workspace* workspace, TC_work_budget* work)
 {
@@ -651,8 +624,11 @@ TC_RSA_result TC_RSA_derive_crt(const TC_RSA_private_key* key, const TC_RSA_crt_
   tc_rsa_storage_input(&storage, output, sizeof *output);
   tc_rsa_storage_private_key(&storage, key);
   TC_RSA_result status = tc_rsa_storage_finish(&storage);
-  if (status == TC_RSA_OK)
+  if (status == TC_RSA_OK) {
+    if (!(TC_RSA_DERIVE_CRT_MASK & tc_rsa_modulus_mask(key->public_key.modulus.length)))
+      return TC_RSA_UNSUPPORTED;
     status = tc_rsa_private_view_init(key, NULL, &view);
+  }
   if (status != TC_RSA_OK)
     return status;
   const size_t length = key->public_key.modulus.length, prime_length = length / 2;
@@ -672,10 +648,23 @@ TC_RSA_result TC_RSA_derive_crt(const TC_RSA_private_key* key, const TC_RSA_crt_
   return status;
 }
 
+#endif
+
+#if TC_RSA_VALIDATE_KEY_MASK
 int TC_RSA_exponent_in_fips_range(TC_bytes exponent)
 {
   return tc_internal_span_valid(exponent.data, exponent.length) &&
          tc_rsa_exponent_fips(exponent.data, exponent.length);
+}
+
+uint32_t TC_RSA_validation_work(size_t bits, size_t attempts)
+{
+  uint32_t cost;
+  if (bits % 8 || attempts < TC_RSA_VALIDATION_ROUNDS ||
+      !(TC_RSA_VALIDATE_KEY_MASK & tc_rsa_modulus_mask(bits / 8)) ||
+      !tc_rsa_validation_cost(bits / 8, TC_RSA_VALIDATION_ROUNDS, attempts, &cost))
+    return 0;
+  return cost;
 }
 
 TC_RSA_result TC_RSA_validate_private_key(const TC_RSA_private_key* key,
@@ -694,8 +683,11 @@ TC_RSA_result TC_RSA_validate_private_key(const TC_RSA_private_key* key,
   TC_RSA_result result = tc_rsa_storage_finish(&storage);
   if (result == TC_RSA_OK && !execution->random.fill)
     result = TC_RSA_ARGUMENT;
-  if (result == TC_RSA_OK)
+  if (result == TC_RSA_OK) {
+    if (!(TC_RSA_VALIDATE_KEY_MASK & tc_rsa_modulus_mask(key->public_key.modulus.length)))
+      return TC_RSA_UNSUPPORTED;
     result = tc_rsa_private_view_init(key, NULL, &view);
+  }
   if (result != TC_RSA_OK)
     return result;
   const tc_rsa_random rng = {execution->random, execution->random_attempts};
@@ -704,6 +696,9 @@ TC_RSA_result TC_RSA_validate_private_key(const TC_RSA_private_key* key,
                                          &execution->work.remaining);
 }
 
+#endif
+
+#if TC_RSA_SIGN_MASK
 /* Arguments shared by both signature schemes. */
 typedef struct {
   const TC_RSA_private_key* key;
@@ -727,22 +722,30 @@ static TC_RSA_result tc_rsa_sign_check(const tc_rsa_sign_call* call, tc_rsa_priv
   tc_rsa_storage_seal(&storage);
   tc_rsa_storage_required(&storage, call->options);
   tc_rsa_storage_private_key(&storage, key);
+#if TC_RSA_CRT_PRIVATE_MASK
   if (key && key->crt)
     tc_rsa_storage_crt(&storage, key->crt);
+#endif
   tc_rsa_storage_required(&storage, call->digest);
   TC_RSA_result status = tc_rsa_storage_finish(&storage);
   if (status == TC_RSA_OK && !call->execution->random.fill)
     status = TC_RSA_ARGUMENT;
   if (status == TC_RSA_OK)
     status = tc_rsa_digest_length_check(call->hash, call->digest.length);
-  if (status == TC_RSA_OK)
+  if (status == TC_RSA_OK) {
+#if TC_RSA_CRT_PRIVATE_MASK
     status = tc_rsa_private_view_init(key, key->crt, view);
+#else
+    if (key->crt)
+      return TC_RSA_UNSUPPORTED;
+    status = tc_rsa_private_view_init(key, NULL, view);
+#endif
+  }
   return status;
 }
 
-/* Limits checked after every data check: signature capacity, workspace,
- * blinding attempts, and a budget that covers the encoding plus one
- * successful blinding attempt, before any RNG request. */
+/* Check signature capacity, scratch and work before requesting randomness.
+ * The budget covers encoding and all permitted blinding attempts. */
 static TC_RSA_result tc_rsa_sign_limits(const tc_rsa_sign_call* call,
                                         const tc_rsa_private_view* view, size_t encode_cost)
 {
@@ -779,6 +782,7 @@ static TC_RSA_result tc_rsa_sign_encoded(const tc_rsa_sign_call* call,
       &call->execution->work.remaining);
 }
 
+#if TC_RSA_SIGN_V15_MASK
 /* RFC 8017 section 8.2.1: EMSA-PKCS1-v1_5 encoding, then RSASP1. */
 TC_RSA_result TC_RSA_sign_v15_digest(const TC_RSA_private_key* key,
                                      const TC_RSA_v15_options* options, TC_bytes digest,
@@ -797,6 +801,9 @@ TC_RSA_result TC_RSA_sign_v15_digest(const TC_RSA_private_key* key,
   if (status != TC_RSA_OK)
     return status;
   const size_t length = key->public_key.modulus.length;
+  const tc_rsa_v15_widths widths = tc_rsa_v15_selection(options->hash);
+  if (!((view.crt ? widths.sign_crt : widths.sign_full) & tc_rsa_modulus_mask(length)))
+    return TC_RSA_UNSUPPORTED;
   if (!tc_hash_info_get(options->hash, &info))
     return TC_RSA_UNSUPPORTED;
   if (!tc_rsa_v15_size(length, info.digest_info.length, digest.length))
@@ -814,6 +821,9 @@ TC_RSA_result TC_RSA_sign_v15_digest(const TC_RSA_private_key* key,
   return status;
 }
 
+#endif
+
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_SIGN_MASK
 /* RFC 8017 section 8.1.1: EMSA-PSS encoding with a fresh salt, then RSASP1. */
 TC_RSA_result TC_RSA_sign_pss_digest(const TC_RSA_private_key* key,
                                      const TC_RSA_pss_options* options, TC_bytes digest,
@@ -833,6 +843,10 @@ TC_RSA_result TC_RSA_sign_pss_digest(const TC_RSA_private_key* key,
     return status;
   const size_t length = key->public_key.modulus.length;
   const size_t salt_length = options->salt_length;
+  const uint32_t pairs = view.crt ? TC_RSA_HASH_PAIRS_AT(PSS_SIGN_CRT, length)
+                                  : TC_RSA_HASH_PAIRS_AT(PSS_SIGN_FULL, length);
+  if (!tc_rsa_hash_pair_enabled(pairs, options->hash, options->mgf_hash))
+    return TC_RSA_UNSUPPORTED;
   status = tc_rsa_pss_cost(length, length * 8 - 1, options->hash, options->mgf_hash, salt_length,
                            &encode_cost);
   if (status != TC_RSA_OK)
@@ -866,4 +880,6 @@ cleanup:
   TC_secure_zero(&hash_workspace, sizeof hash_workspace);
   return status;
 }
+#endif
+#endif
 #endif

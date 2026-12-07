@@ -260,7 +260,7 @@ typedef union {
 extern "C" {
 #endif
 
-#if TC_ENABLE_SHA1
+#if TC_SHA1_PUBLIC_STREAM
 /* --- SHA-1 --- */
 
 /* Start a SHA-1 message (FIPS 180-4 section 6.1). Also restarts a live
@@ -277,11 +277,14 @@ TC_status TC_SHA1_final(struct TC_SHA1_ctx* ctx, uint8_t digest[TC_SHA1_DIGESTLE
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_SHA1_ctx_clear(struct TC_SHA1_ctx* ctx);
 
+#endif
+
+#if TC_SHA1_PUBLIC_ONESHOT
 /* One-shot SHA-1. digest may overlap data. */
 TC_status TC_SHA1_digest(TC_bytes data, uint8_t digest[TC_SHA1_DIGESTLEN]);
-#endif /* TC_ENABLE_SHA1 */
+#endif
 
-#if TC_ENABLE_SHA224
+#if TC_SHA224_PUBLIC_STREAM
 /* --- SHA-224 --- */
 
 /* Start a SHA-224 message (FIPS 180-4 section 6.3). Also restarts a live
@@ -298,11 +301,14 @@ TC_status TC_SHA224_final(struct TC_SHA224_ctx* ctx, uint8_t digest[TC_SHA224_DI
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_SHA224_ctx_clear(struct TC_SHA224_ctx* ctx);
 
+#endif
+
+#if TC_SHA224_PUBLIC_ONESHOT
 /* One-shot SHA-224. digest may overlap data. */
 TC_status TC_SHA224_digest(TC_bytes data, uint8_t digest[TC_SHA224_DIGESTLEN]);
-#endif /* TC_ENABLE_SHA224 */
+#endif
 
-#if TC_ENABLE_SHA256
+#if TC_SHA256_PUBLIC_STREAM
 /* --- SHA-256 --- */
 
 /* Start a SHA-256 message (FIPS 180-4 section 6.2). Also restarts a live
@@ -319,11 +325,14 @@ TC_status TC_SHA256_final(struct TC_SHA256_ctx* ctx, uint8_t digest[TC_SHA256_DI
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_SHA256_ctx_clear(struct TC_SHA256_ctx* ctx);
 
+#endif
+
+#if TC_SHA256_PUBLIC_ONESHOT
 /* One-shot SHA-256. digest may overlap data. */
 TC_status TC_SHA256_digest(TC_bytes data, uint8_t digest[TC_SHA256_DIGESTLEN]);
-#endif /* TC_ENABLE_SHA256 */
+#endif
 
-#if TC_ENABLE_SHA384
+#if TC_SHA384_PUBLIC_STREAM
 /* --- SHA-384 --- */
 
 /* Start a SHA-384 message (FIPS 180-4 section 6.5). Also restarts a live
@@ -340,11 +349,14 @@ TC_status TC_SHA384_final(struct TC_SHA384_ctx* ctx, uint8_t digest[TC_SHA384_DI
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_SHA384_ctx_clear(struct TC_SHA384_ctx* ctx);
 
+#endif
+
+#if TC_SHA384_PUBLIC_ONESHOT
 /* One-shot SHA-384. digest may overlap data. */
 TC_status TC_SHA384_digest(TC_bytes data, uint8_t digest[TC_SHA384_DIGESTLEN]);
-#endif /* TC_ENABLE_SHA384 */
+#endif
 
-#if TC_ENABLE_SHA512
+#if TC_SHA512_PUBLIC_STREAM
 /* --- SHA-512 --- */
 
 /* Start a SHA-512 message (FIPS 180-4 section 6.4). Also restarts a live
@@ -361,9 +373,12 @@ TC_status TC_SHA512_final(struct TC_SHA512_ctx* ctx, uint8_t digest[TC_SHA512_DI
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_SHA512_ctx_clear(struct TC_SHA512_ctx* ctx);
 
+#endif
+
+#if TC_SHA512_PUBLIC_ONESHOT
 /* One-shot SHA-512. digest may overlap data. */
 TC_status TC_SHA512_digest(TC_bytes data, uint8_t digest[TC_SHA512_DIGESTLEN]);
-#endif /* TC_ENABLE_SHA512 */
+#endif
 
 #if TC_ENABLE_HMAC
 /* --- HMAC (FIPS 198-1) --- */
@@ -378,7 +393,7 @@ TC_status TC_SHA512_digest(TC_bytes data, uint8_t digest[TC_SHA512_DIGESTLEN]);
 #define TC_HMAC_MIN_TAG_LEN_FLOOR_                                                                 \
   (TC_HMAC_MIN_TAG_LEN > TC_MIN_TAG_LEN ? TC_HMAC_MIN_TAG_LEN : TC_MIN_TAG_LEN)
 
-#if TC_ENABLE_SHA1
+#if TC_HMAC_CAN_GENERATE_STREAM(SHA1)
 /* Key an HMAC-SHA-1 context. Keys longer than TC_SHA1_BLOCKLEN bytes are
  * hashed first and shorter keys are zero-padded (FIPS 198-1 section 4). An
  * empty key is accepted. */
@@ -393,21 +408,26 @@ TC_status TC_HMAC_SHA1_final(struct TC_HMAC_SHA1_ctx* ctx, uint8_t tag[TC_SHA1_D
 
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_HMAC_SHA1_ctx_clear(struct TC_HMAC_SHA1_ctx* ctx);
+#endif
+
+#if TC_HMAC_CAN_GENERATE_ONESHOT(SHA1)
 
 /* One-shot HMAC-SHA-1 truncated to tag.capacity bytes. The default call takes
  * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA1_DIGESTLEN)..TC_SHA1_DIGESTLEN, and the
  * short-tag call takes TC_HASH_MAC_MIN_TAG_LEN up to that minimum - 1. */
 TC_status TC_HMAC_SHA1_digest(TC_bytes key, TC_bytes message, TC_buffer tag);
 TC_status TC_HMAC_SHA1_digest_short_tag(TC_bytes key, TC_bytes message, TC_buffer tag);
+#endif
 
+#if TC_HMAC_CAN_VERIFY(SHA1)
 /* Recompute the tag, truncated to tag.length bytes, and compare in
  * constant time. Returns TC_OK, TC_MISMATCH or TC_ERROR under the verify
  * contract. */
 TC_status TC_HMAC_SHA1_verify(TC_bytes key, TC_bytes message, TC_bytes tag);
 TC_status TC_HMAC_SHA1_verify_short_tag(TC_bytes key, TC_bytes message, TC_bytes tag);
-#endif /* TC_ENABLE_SHA1 */
+#endif
 
-#if TC_ENABLE_SHA224
+#if TC_HMAC_CAN_GENERATE_STREAM(SHA224)
 /* Key an HMAC-SHA-224 context. Keys longer than TC_SHA224_BLOCKLEN bytes are
  * hashed first and shorter keys are zero-padded (FIPS 198-1 section 4). An
  * empty key is accepted. */
@@ -422,21 +442,26 @@ TC_status TC_HMAC_SHA224_final(struct TC_HMAC_SHA224_ctx* ctx, uint8_t tag[TC_SH
 
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_HMAC_SHA224_ctx_clear(struct TC_HMAC_SHA224_ctx* ctx);
+#endif
+
+#if TC_HMAC_CAN_GENERATE_ONESHOT(SHA224)
 
 /* One-shot HMAC-SHA-224 truncated to tag.capacity bytes. The default call takes
  * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA224_DIGESTLEN)..TC_SHA224_DIGESTLEN, and the
  * short-tag call takes TC_HASH_MAC_MIN_TAG_LEN up to that minimum - 1. */
 TC_status TC_HMAC_SHA224_digest(TC_bytes key, TC_bytes message, TC_buffer tag);
 TC_status TC_HMAC_SHA224_digest_short_tag(TC_bytes key, TC_bytes message, TC_buffer tag);
+#endif
 
+#if TC_HMAC_CAN_VERIFY(SHA224)
 /* Recompute the tag, truncated to tag.length bytes, and compare in
  * constant time. Returns TC_OK, TC_MISMATCH or TC_ERROR under the verify
  * contract. */
 TC_status TC_HMAC_SHA224_verify(TC_bytes key, TC_bytes message, TC_bytes tag);
 TC_status TC_HMAC_SHA224_verify_short_tag(TC_bytes key, TC_bytes message, TC_bytes tag);
-#endif /* TC_ENABLE_SHA224 */
+#endif
 
-#if TC_ENABLE_SHA256
+#if TC_HMAC_CAN_GENERATE_STREAM(SHA256)
 /* Key an HMAC-SHA-256 context. Keys longer than TC_SHA256_BLOCKLEN bytes are
  * hashed first and shorter keys are zero-padded (FIPS 198-1 section 4). An
  * empty key is accepted. */
@@ -451,21 +476,26 @@ TC_status TC_HMAC_SHA256_final(struct TC_HMAC_SHA256_ctx* ctx, uint8_t tag[TC_SH
 
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_HMAC_SHA256_ctx_clear(struct TC_HMAC_SHA256_ctx* ctx);
+#endif
+
+#if TC_HMAC_CAN_GENERATE_ONESHOT(SHA256)
 
 /* One-shot HMAC-SHA-256 truncated to tag.capacity bytes. The default call takes
  * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA256_DIGESTLEN)..TC_SHA256_DIGESTLEN, and the
  * short-tag call takes TC_HASH_MAC_MIN_TAG_LEN up to that minimum - 1. */
 TC_status TC_HMAC_SHA256_digest(TC_bytes key, TC_bytes message, TC_buffer tag);
 TC_status TC_HMAC_SHA256_digest_short_tag(TC_bytes key, TC_bytes message, TC_buffer tag);
+#endif
 
+#if TC_HMAC_CAN_VERIFY(SHA256)
 /* Recompute the tag, truncated to tag.length bytes, and compare in
  * constant time. Returns TC_OK, TC_MISMATCH or TC_ERROR under the verify
  * contract. */
 TC_status TC_HMAC_SHA256_verify(TC_bytes key, TC_bytes message, TC_bytes tag);
 TC_status TC_HMAC_SHA256_verify_short_tag(TC_bytes key, TC_bytes message, TC_bytes tag);
-#endif /* TC_ENABLE_SHA256 */
+#endif
 
-#if TC_ENABLE_SHA384
+#if TC_HMAC_CAN_GENERATE_STREAM(SHA384)
 /* Key an HMAC-SHA-384 context. Keys longer than TC_SHA384_BLOCKLEN bytes are
  * hashed first and shorter keys are zero-padded (FIPS 198-1 section 4). An
  * empty key is accepted. */
@@ -480,21 +510,26 @@ TC_status TC_HMAC_SHA384_final(struct TC_HMAC_SHA384_ctx* ctx, uint8_t tag[TC_SH
 
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_HMAC_SHA384_ctx_clear(struct TC_HMAC_SHA384_ctx* ctx);
+#endif
+
+#if TC_HMAC_CAN_GENERATE_ONESHOT(SHA384)
 
 /* One-shot HMAC-SHA-384 truncated to tag.capacity bytes. The default call takes
  * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA384_DIGESTLEN)..TC_SHA384_DIGESTLEN, and the
  * short-tag call takes TC_HASH_MAC_MIN_TAG_LEN up to that minimum - 1. */
 TC_status TC_HMAC_SHA384_digest(TC_bytes key, TC_bytes message, TC_buffer tag);
 TC_status TC_HMAC_SHA384_digest_short_tag(TC_bytes key, TC_bytes message, TC_buffer tag);
+#endif
 
+#if TC_HMAC_CAN_VERIFY(SHA384)
 /* Recompute the tag, truncated to tag.length bytes, and compare in
  * constant time. Returns TC_OK, TC_MISMATCH or TC_ERROR under the verify
  * contract. */
 TC_status TC_HMAC_SHA384_verify(TC_bytes key, TC_bytes message, TC_bytes tag);
 TC_status TC_HMAC_SHA384_verify_short_tag(TC_bytes key, TC_bytes message, TC_bytes tag);
-#endif /* TC_ENABLE_SHA384 */
+#endif
 
-#if TC_ENABLE_SHA512
+#if TC_HMAC_CAN_GENERATE_STREAM(SHA512)
 /* Key an HMAC-SHA-512 context. Keys longer than TC_SHA512_BLOCKLEN bytes are
  * hashed first and shorter keys are zero-padded (FIPS 198-1 section 4). An
  * empty key is accepted. */
@@ -509,19 +544,24 @@ TC_status TC_HMAC_SHA512_final(struct TC_HMAC_SHA512_ctx* ctx, uint8_t tag[TC_SH
 
 /* Wipe the context and leave it inactive. NULL is ignored. */
 void TC_HMAC_SHA512_ctx_clear(struct TC_HMAC_SHA512_ctx* ctx);
+#endif
+
+#if TC_HMAC_CAN_GENERATE_ONESHOT(SHA512)
 
 /* One-shot HMAC-SHA-512 truncated to tag.capacity bytes. The default call takes
  * TC_HMAC_MIN_TAG_LEN_FOR(TC_SHA512_DIGESTLEN)..TC_SHA512_DIGESTLEN, and the
  * short-tag call takes TC_HASH_MAC_MIN_TAG_LEN up to that minimum - 1. */
 TC_status TC_HMAC_SHA512_digest(TC_bytes key, TC_bytes message, TC_buffer tag);
 TC_status TC_HMAC_SHA512_digest_short_tag(TC_bytes key, TC_bytes message, TC_buffer tag);
+#endif
 
+#if TC_HMAC_CAN_VERIFY(SHA512)
 /* Recompute the tag, truncated to tag.length bytes, and compare in
  * constant time. Returns TC_OK, TC_MISMATCH or TC_ERROR under the verify
  * contract. */
 TC_status TC_HMAC_SHA512_verify(TC_bytes key, TC_bytes message, TC_bytes tag);
 TC_status TC_HMAC_SHA512_verify_short_tag(TC_bytes key, TC_bytes message, TC_bytes tag);
-#endif /* TC_ENABLE_SHA512 */
+#endif
 
 #endif /* TC_ENABLE_HMAC */
 

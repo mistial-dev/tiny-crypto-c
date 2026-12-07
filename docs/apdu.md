@@ -4,11 +4,16 @@
 
 # Smart-card APDUs
 
-Enable `TINY_CRYPTO_ENABLE_APDU=ON` and include `<tiny_crypto/apdu.h>`. The module encodes
-ISO/IEC 7816-4:2020 command APDUs, reads response APDUs, classifies status words and runs one
-command-response exchange over a caller transport. It depends on no other module and allocates
-nothing. Card application commands, such as the PIV commands of SP 800-73-5 Part 2
-([PIV card commands](piv-card.md)), build on it.
+Encode an ISO/IEC 7816-4:2020 command APDU, read a response, classify its status word, or run an
+exchange over your transport. Enable `TINY_CRYPTO_ENABLE_APDU=ON` and include
+`<tiny_crypto/apdu.h>`. The module needs no other tiny-crypto-c module and allocates nothing.
+Higher-level PIV commands follow SP 800-73-5 Part 2. [PIV card commands](piv-card.md)
+
+With APDU support enabled, `TINY_CRYPTO_APDU_ENABLE_COMMAND`,
+`TINY_CRYPTO_APDU_ENABLE_RESPONSE`, `TINY_CRYPTO_APDU_ENABLE_STATUS`, and
+`TINY_CRYPTO_APDU_ENABLE_CHANNEL` control the public operations separately.
+Each defaults to the APDU setting. The channel keeps the encoding and
+response checks it needs when their standalone APIs are disabled.
 
 ## Commands and responses
 

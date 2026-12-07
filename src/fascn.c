@@ -1,7 +1,8 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/fascn.h>
-#if TC_ENABLE_FASCN
+#include "credential_identifier_internal.h"
+#if TC_ENABLE_FASCN && (TC_FASCN_NEEDS_READ || TC_FORMAT_SELECTED(FASCN_WRITE))
 #include "internal.h"
 #include <string.h>
 
@@ -24,6 +25,7 @@ static const struct {
                     {20, 1, 10u},    {22, 5, 100000u}, {27, 5, 100000u},  {32, 1, 10u},
                     {33, 4, 10000u}, {37, 1, 10u}};
 
+#if TC_FASCN_NEEDS_READ
 static unsigned character(const uint8_t* encoded, size_t index, unsigned* parity)
 {
   unsigned value = 0, odd = 0;
@@ -37,7 +39,9 @@ static unsigned character(const uint8_t* encoded, size_t index, unsigned* parity
   *parity = odd;
   return value;
 }
+#endif
 
+#if TC_FORMAT_SELECTED(FASCN_WRITE)
 static void put_character(uint8_t* encoded, size_t index, unsigned value)
 {
   unsigned parity = 1;
@@ -48,6 +52,7 @@ static void put_character(uint8_t* encoded, size_t index, unsigned value)
     encoded[position / 8] |= (uint8_t)(set << (7 - position % 8));
   }
 }
+#endif
 
 static unsigned delimiter(size_t position)
 {
@@ -58,7 +63,8 @@ static unsigned delimiter(size_t position)
   return SEPARATOR;
 }
 
-TC_TLV_result TC_FASCN_read(TC_bytes encoded, TC_FASCN* out)
+#if TC_FASCN_NEEDS_READ
+TC_TLV_result tc_fascn_read(TC_bytes encoded, TC_FASCN* out)
 {
   uint32_t values[FIELDS] = {0};
   unsigned checksum = 0;
@@ -100,7 +106,9 @@ TC_TLV_result TC_FASCN_read(TC_bytes encoded, TC_FASCN* out)
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_FORMAT_SELECTED(FASCN_WRITE)
 TC_TLV_result TC_FASCN_write(const TC_FASCN* value, TC_buffer out)
 {
   if (!value || (!out.data && out.capacity) ||
@@ -150,4 +158,12 @@ TC_TLV_result TC_FASCN_write(const TC_FASCN* value, TC_buffer out)
   put_character(out.data, LRC_POSITION, checksum);
   return TC_TLV_OK;
 }
+#endif
+
+#if TC_FORMAT_SELECTED(FASCN_READ)
+TC_TLV_result TC_FASCN_read(TC_bytes encoded, TC_FASCN* out)
+{
+  return tc_fascn_read(encoded, out);
+}
+#endif
 #endif

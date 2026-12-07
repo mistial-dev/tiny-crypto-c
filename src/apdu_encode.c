@@ -2,8 +2,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Command APDU encoding (ISO/IEC 7816-4:2020 5.2). */
 #include <tiny_crypto/apdu.h>
-#if TC_ENABLE_APDU
 #include "apdu_internal.h"
+#if TC_APDU_ENABLE_COMMAND || TC_APDU_NEEDS_CHANNEL
 #include "internal.h"
 #include <string.h>
 
@@ -72,6 +72,7 @@ void tc_apdu_write(const TC_APDU_command* command, const tc_apdu_form* form, uin
   }
 }
 
+#if TC_APDU_ENABLE_COMMAND
 /* Argument checks shared by size and encode. */
 static TC_APDU_result command_check(const TC_APDU_command* command, TC_APDU_length_format format,
                                     tc_apdu_form* form)
@@ -116,4 +117,5 @@ TC_APDU_result TC_APDU_command_encode(const TC_APDU_command* command, TC_APDU_le
   *written = form.size;
   return TC_APDU_OK;
 }
+#endif
 #endif

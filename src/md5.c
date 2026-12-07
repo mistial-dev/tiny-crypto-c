@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/md5.h>
-#if TC_ENABLE_MD5
+#if TC_ENABLE_MD5 && (TC_MD5_PUBLIC_STREAM || TC_MD5_PUBLIC_ONESHOT)
 #include "hash_core_internal.h"
 
 #if defined(__AVR__) && TC_AVR_PROGMEM
@@ -104,5 +104,10 @@ static const tc_hash_algorithm_info tc_md5_info TC_HASH_INFO_STORAGE = {
     view,
     NULL};
 
-TC_HASH_DEFINE(MD5, md5)
+#if TC_MD5_PUBLIC_STREAM
+TC_HASH_DEFINE_STREAM(MD5, md5)
+#endif
+#if TC_MD5_PUBLIC_ONESHOT
+TC_HASH_DEFINE_ONESHOT(MD5, md5)
+#endif
 #endif

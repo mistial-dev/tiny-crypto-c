@@ -801,6 +801,8 @@ TC_TEST(der)
   unsigned unused;
   munit_assert(TC_DER_integer((TC_bytes){positive, sizeof positive}, &v, &sign) == TC_TLV_OK &&
                !sign && v.length == 2);
+  munit_assert_int(TC_DER_integer_contents(v), ==, TC_TLV_OK);
+  munit_assert_int(TC_DER_integer_contents((TC_bytes){nonminimal + 2, 2}), ==, TC_TLV_INVALID);
   munit_assert(TC_DER_positive_integer((TC_bytes){positive, sizeof positive}, &v) == TC_TLV_OK);
   munit_assert(v.data == positive + sizeof positive - 1 && v.length == 1 && v.data[0] == 128);
   const TC_bytes magnitude = v;

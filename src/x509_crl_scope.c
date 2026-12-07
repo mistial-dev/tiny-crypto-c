@@ -4,7 +4,10 @@
  * CRL scope processing: candidate search, grouping records that share a
  * scope, signer checks and per-scope attempts. */
 #include <tiny_crypto/x509.h>
-#if TC_ENABLE_X509_REVOCATION
+#include "pki_internal.h"
+#include "x509_time_internal.h"
+#include "der_internal.h"
+#if TC_X509_NEEDS_CRL_RESOLVE
 #include "x509_revocation_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_spans_internal.h"
@@ -319,7 +322,7 @@ TC_TLV_result tc_x509_crl_certificate_extension(void* context, const TC_X509_ext
   switch (tc_pki_extension_id(extension)) {
   case TC_PKI_EXT_BASIC_CONSTRAINTS: {
     TC_X509_basic_constraints basic;
-    result = TC_X509_basic_constraints_read(extension->value, fields->limits, &basic);
+    result = tc_x509_basic_constraints_read(extension->value, fields->limits, &basic);
     if (result == TC_TLV_OK)
       fields->ca = basic.ca;
     return result;
@@ -329,7 +332,7 @@ TC_TLV_result tc_x509_crl_certificate_extension(void* context, const TC_X509_ext
     return TC_TLV_OK;
   case TC_PKI_EXT_ISSUER_ALT_NAME: {
     TC_bytes contents;
-    result = TC_DER_sequence(extension->value, &contents);
+    result = tc_der_sequence(extension->value, &contents);
     if (result != TC_TLV_OK)
       return result;
     result = tc_pki_general_names_contents_check(contents, fields->limits, fields->tree);
@@ -626,7 +629,7 @@ TC_TLV_result tc_x509_crl_proposal_merge(tc_x509_crl_proposal* chosen,
   result = tc_pki_work_charge(tree->work, 1);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_X509_time_compare(&a->this_update, &b->this_update, &order);
+  result = tc_x509_time_compare(&a->this_update, &b->this_update, &order);
   if (result != TC_TLV_OK)
     return result;
   result = tc_x509_crl_evidence_equal(&candidate->evidence, &chosen->evidence, &equal);
@@ -648,7 +651,7 @@ TC_TLV_result tc_x509_crl_candidate_matches(const TC_X509_crl* crl,
     return TC_TLV_ARGUMENT;
   int accepted;
   TC_TLV_result result =
-      TC_X509_name_equal(crl->issuer, candidate->subject, limits, names, tree->work, &accepted);
+      tc_x509_name_equal(crl->issuer, candidate->subject, limits, names, tree->work, &accepted);
   if (result != TC_TLV_OK)
     return result;
   if (accepted && (extensions->present & TC_X509_CRL_EXT_AUTHORITY)) {

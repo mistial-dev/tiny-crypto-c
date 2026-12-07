@@ -6,6 +6,7 @@
 
 ABI version 1 exposes one-shot SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512 digests, and ECDSA
 verification on P-192, P-256 and P-384. Each operation follows the native build's feature choices.
+SHA digests are available through the ABI when their public one-shot forms are enabled.
 Use the standalone header as the ABI reference. [C header](../ffi/tiny_crypto/ffi.h)
 
 ## Build and install
@@ -44,10 +45,10 @@ at the requested alignment and keep the scratch buffer separate from the inputs 
 workspace descriptor. Keep all buffers valid until the call returns. The library clears
 the scratch it uses after the arithmetic, and the caller frees its own storage.
 
-Both operations return `TC_FFI_OK` on success or `TC_FFI_UNSUPPORTED` for an unavailable
-algorithm. Check `TC_FFI_LIMIT` for a short output or workspace and `TC_FFI_ARGUMENT` for an
-invalid buffer argument. ECDSA returns `TC_FFI_INVALID` for an invalid signature or malformed
-key. `TC_FFI_ERROR` reports other native failures.
+Both operations return `TC_FFI_OK` on success. `TC_FFI_UNSUPPORTED` means the requested
+algorithm is unavailable. `TC_FFI_LIMIT` means the output or workspace is too small.
+`TC_FFI_ARGUMENT` means a buffer argument is invalid. ECDSA returns `TC_FFI_INVALID` for an
+invalid signature or malformed key. `TC_FFI_ERROR` reports other native failures.
 
 ## Interop examples
 
@@ -57,6 +58,19 @@ toolchain, and the .NET 8 SDK available.
 
 ```sh
 python3 tests/ffi/smoke.py --prefix build-ffi/install --mode enabled
+```
+
+Repeat the smoke test with digest and ECDSA verification disabled. This build
+keeps EC key generation enabled and checks that the installed ABI reports the
+disabled operations as unavailable.
+
+```sh
+cmake -S . -B build-ffi-disabled -DCMAKE_BUILD_TYPE=Release -DTINY_CRYPTO_BUILD_TESTS=OFF \
+  -DTINY_CRYPTO_BUILD_FFI=ON -DTINY_CRYPTO_ENABLE_AES=OFF -DTINY_CRYPTO_ENABLE_SHA256=OFF \
+  -DTINY_CRYPTO_ENABLE_EC=ON -DTINY_CRYPTO_EC_ENABLE_KEYGEN=ON -DTINY_CRYPTO_EC_ENABLE_USE=OFF
+cmake --build build-ffi-disabled --config Release
+cmake --install build-ffi-disabled --config Release --prefix build-ffi-disabled/install
+python3 tests/ffi/smoke.py --prefix build-ffi-disabled/install --mode disabled
 ```
 
 [Python ctypes](../tests/ffi/smoke.py) · [.NET LibraryImport](../tests/ffi/dotnet/Program.cs) ·

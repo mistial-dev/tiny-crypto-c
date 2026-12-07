@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* TWIC card identifiers in certificate subjectAltNames. */
 #include <tiny_crypto/piv_card.h>
-#if TC_ENABLE_TWIC && TC_ENABLE_PIV_OBJECTS
+#include "credential_identifier_internal.h"
+#if TC_PIV_NEEDS_TWIC_IDENTIFIERS
 #include <tiny_crypto/twic_uuid.h>
 #include "twic_card_identifiers_internal.h"
 #include <string.h>
@@ -20,13 +21,13 @@ static int legacy_uuid(const uint8_t uuid[UUID_BYTES])
 static int nexgen_uuid(const uint8_t uuid[UUID_BYTES])
 {
   uint64_t number;
-  return TC_TWIC_uuid_read((TC_bytes){uuid, UUID_BYTES}, &number) == TC_TLV_OK;
+  return tc_twic_uuid_read((TC_bytes){uuid, UUID_BYTES}, &number) == TC_TLV_OK;
 }
 
 static TC_TLV_result nexgen_fascn(const uint8_t uuid[UUID_BYTES], const TC_FASCN* fascn,
                                   int* matched)
 {
-  return TC_TWIC_uuid_match((TC_bytes){uuid, UUID_BYTES}, fascn, matched);
+  return tc_twic_uuid_match((TC_bytes){uuid, UUID_BYTES}, fascn, matched);
 }
 
 int tc_twic_identifier_rules(TC_PIV_card_profile profile, int reader_policy,

@@ -1,7 +1,10 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/piv_card.h>
-#if TC_ENABLE_PIV_OBJECTS
+#include "pki_internal.h"
+#include "credential_identifier_internal.h"
+#include "tlv_internal.h"
+#if TC_PIV_NEEDS_CARD_IDENTIFIERS
 #include "piv_identifiers_internal.h"
 #include "twic_card_identifiers_internal.h"
 #include "credential_text_internal.h"
@@ -67,7 +70,7 @@ static TC_TLV_result read_fascn(const TC_X509_general_name* name, TC_PIV_oid_pro
     return result;
   /* Recognize every namespace the build knows before applying the selected
    * acceptance policy, so a TWIC FASC-N under the PIV profile is INVALID. */
-#if TC_ENABLE_TWIC
+#if TC_PIV_NEEDS_TWIC_IDENTIFIERS
   const TC_PIV_oid_profile recognized = TC_PIV_OIDS_TWIC_COMPATIBLE;
 #else
   const TC_PIV_oid_profile recognized = TC_PIV_OIDS_ONLY;
@@ -119,14 +122,14 @@ TC_TLV_result tc_piv_identifiers_read(TC_bytes encoded, const tc_piv_identifier_
     TC_X509_general_name name;
     TC_TLV_reader next = names.reader;
     TC_TLV_element element;
-    result = TC_TLV_next(&next, &element);
+    result = tc_tlv_next(&next, &element);
     if (result != TC_TLV_OK)
       return result;
     /* next_tree and GeneralName schema checks each scan the name's bytes. */
     for (unsigned scan = 0; scan < 2; ++scan)
       if (tc_pki_work_charge(work, element.encoded.length) != TC_TLV_OK)
         return TC_TLV_LIMIT;
-    result = TC_X509_general_name_next(&names, &name);
+    result = tc_x509_general_name_next(&names, &name);
     if (result != TC_TLV_OK)
       return result;
     if (name.type == GENERAL_NAME_OTHER) {
@@ -187,7 +190,7 @@ TC_TLV_result tc_piv_identifiers_read(TC_bytes encoded, const tc_piv_identifier_
     if (tc_pki_work_charge(work, FASCN_BYTES) != TC_TLV_OK)
       return TC_TLV_LIMIT;
     TC_FASCN decoded;
-    result = TC_FASCN_read(identifiers.fascn, &decoded);
+    result = tc_fascn_read(identifiers.fascn, &decoded);
     if (result != TC_TLV_OK)
       return result;
     if (rules->uuid_fascn_check && identifiers.uuid_urn.data) {
@@ -220,7 +223,7 @@ TC_TLV_result TC_PIV_card_identifiers_read(TC_bytes encoded, TC_PIV_card_profile
     rules = pivi;
   else if (profile == TC_CIV_CARD)
     rules = civ;
-#if TC_ENABLE_TWIC
+#if TC_PIV_NEEDS_TWIC_IDENTIFIERS
   else if (profile != TC_PIV_CARD && !tc_twic_identifier_rules(profile, 0, &rules))
     return TC_TLV_ARGUMENT;
 #else

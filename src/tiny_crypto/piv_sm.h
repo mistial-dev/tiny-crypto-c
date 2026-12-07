@@ -3,8 +3,8 @@
 /* Client-side PIV secure messaging: key establishment, key confirmation and
  * command and response protection for cipher suites 2 and 7.
  * Standards: SP 800-73-5 Part 2 section 4, SP 800-56A Rev. 3, SP 800-38B.
- * Configuration: TC_ENABLE_PIV_SM, TC_PIV_SM_ENABLE_CS2 and
- * TC_PIV_SM_ENABLE_CS7.
+ * Configuration: TC_PIV_SM_ENABLE_RAW_CS2 or TC_PIV_SM_ENABLE_RAW_CS7,
+ * or TC_ENABLE_PIV_SM with TC_PIV_SM_ENABLE_CS2 and TC_PIV_SM_ENABLE_CS7.
  * Limitations: APDU framing, chaining and status words are in
  * piv_sm_apdu.h. CVC authentication is in piv_sm_authenticate.h.
  * Contracts: docs/api.md. Guide: docs/piv-sm.md. */
@@ -13,7 +13,7 @@
 #include <tiny_crypto/aes_dynamic.h>
 #include <tiny_crypto/ec.h>
 
-#if TC_PIV_SM_ENABLE_CS7
+#if TC_PIV_SM_HAS_CS7
 #define TC_PIV_SM_KEY_BYTES 32
 #define TC_PIV_SM_COORDINATE_BYTES 48
 #else
@@ -37,7 +37,7 @@ typedef enum {
  * state with TC_PIV_SM_get_state. Never copy a live session, because the copy
  * would reuse keys and counters. Clear when the card is removed or transport
  * delivery becomes uncertain. */
-typedef struct {
+typedef struct TC_PIV_SM {
   union {
     struct {
       uint8_t scalar[TC_PIV_SM_COORDINATE_BYTES];
@@ -52,7 +52,7 @@ typedef struct {
   uint8_t suite, state;
 } TC_PIV_SM;
 
-typedef struct {
+typedef struct TC_PIV_SM_workspace {
   union {
     TC_EC_workspace ec;
     struct {
@@ -116,7 +116,7 @@ extern "C" {
  * for that result. These functions take no work budget. Their EC steps run
  * under the exact TC_EC_operation_work cost of one operation. */
 
-#if TC_ENABLE_PIV_SM
+#if TC_PIV_SM_CORE
 /* Wipe session keys and counters and return to IDLE (SP 800-73-5 Part 2
  * section 4.3). Accepts NULL. */
 void TC_PIV_SM_clear(TC_PIV_SM* session);

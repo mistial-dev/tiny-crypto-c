@@ -57,4 +57,7 @@ TC_TLV_result tc_credential_signer_policy(const TC_X509_certificate* signer,
 TC_TLV_result tc_credential_chuid_expiration_check(TC_bytes expiration, const TC_X509_time* at,
                                                    int* valid);
 
+/* Reject an embedded biometric signer that uses the CHUID key. */
+TC_TLV_result tc_piv_biometric_signer_distinct(const TC_X509_public_key* embedded,
+                                               const TC_X509_public_key* chuid, size_t* work);
 #endif

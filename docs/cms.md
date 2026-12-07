@@ -46,6 +46,11 @@ read envelopes up to 16 KiB for C and C++ callers. Compile the source with the a
 
 ## SignerInfo
 
+Enable `TINY_CRYPTO_ENABLE_CMS_SIGNERS_DER` for DER records or
+`TINY_CRYPTO_ENABLE_CMS_SIGNERS_BER` for BER records. Both require DER helpers, and the BER
+reader also needs BER framing. The standalone readers use no hash engine, signature provider,
+or certificate path validation. They follow `TINY_CRYPTO_ENABLE_CMS` by default.
+
 `TC_CMS_signer_info_read` reads one complete SignerInfo with `policy.envelope` framing. Version 1
 identifies the signer by issuer Name and serial number and version 3 by subject key identifier, and
 the reader checks that the identifier matches the version. Names and algorithm identifiers get
@@ -53,8 +58,8 @@ syntax checks only, so unknown algorithms still parse.
 
 `issuer` keeps its Name encoding and `serial` the INTEGER bytes, including sign padding.
 `subject_key_id` and `signature` keep their complete OCTET STRING encodings, including BER chunks,
-so decode them before passing their contents to a cryptographic API. The signature covers only the
-signed attributes.
+so decode them before passing their contents to a cryptographic API. When present, the signed
+attributes are the signature input after the tag substitution specified in RFC 5652 section 5.4.
 
 To read the signerInfos SET, pass `signed_data.signers` and the policy to `TC_CMS_signers_init`,
 then call `TC_CMS_signer_next` until it returns `TC_TLV_END`, sharing one work counter. Init checks
@@ -62,8 +67,46 @@ the SET framing and each next call one SignerInfo. A failure leaves the reader p
 unchanged. An exhausted reader returns `END` even with zero work left. An empty signer collection
 authenticates nothing.
 
+In Rust, select `cms-signers-der` or `cms-signers-ber` in the application manifest. Call
+`cms::read_signer_info` for one record or pass the encoded SET to `cms::Signers::new`. Keep both
+records and the cursor within the input's lifetime. `Signers::next` returns `Ok(None)` at the end.
+
 The example also provides `example_read_cms_signer` and `example_parse_cms_signers`, which
 propagates member errors and treats only `TC_TLV_END` as success.
+
+## Authenticate one signer
+
+Enable `TINY_CRYPTO_ENABLE_CMS_SIGNER_VERIFY_CONTENT` for
+`TC_CMS_signer_verify_content` or `TINY_CRYPTO_ENABLE_CMS_SIGNER_VERIFY_DIGEST`
+for `TC_CMS_signer_verify_digest`. The full C CMS profile enables both.
+Supply a parsed SignerInfo, its enclosing content type, a public key,
+and a signature provider with a prehashed verification callback. For a
+standalone C parser, also select the DER or BER SignerInfo reader.
+`TINY_CRYPTO_CMS_VERIFY_DIGEST_HASH_ALGORITHMS` limits the hash used for
+signed attributes in digest mode. The caller's precomputed content digest
+still follows the SignerInfo algorithm. In content mode,
+`TINY_CRYPTO_CMS_VERIFY_CONTENT_HASH_ALGORITHMS` limits the hashes for
+both content and signed attributes.
+
+In Rust, use `cms::SignerVerification` with the complete encoded SignerInfo.
+Select `cms-verify-content-sha256` to hash original content bytes, or
+`cms-verify-digest-sha256` to pass a precomputed digest and hash signed
+attributes with SHA-256. For a signer without signed attributes,
+`cms-verify-digest` needs no built-in hash engine. Other SHA selectors
+follow the same naming. Rust defaults to DER for the SignerInfo and its
+signed attributes. Add `cms-verify-ber` and set `SignerEncoding::Ber` for
+a BER SignerInfo. Choose `AttributeEncoding::BerDefiniteOrder` separately
+for definite-length attributes in their original order. Use
+`Content::EncodedOctets` with the OCTET STRING from the envelope reader.
+The hash covers the payload. The reader checks the envelope's framing.
+
+Supply reusable frames and, for chunked signatures, a buffer large enough
+for the decoded signature. The work budget covers parsing, hashing, and
+verification. The verifier checks the signature and signed content binding.
+Before trusting the content, check the signer's identity, certificate path,
+and revocation. Confirm the digest algorithm appears in the envelope's
+`digestAlgorithms`. Full C CMS builds provide `TC_CMS_digest_algorithms_check`.
+For standalone C or Rust verification, check the envelope list in the caller.
 
 ## Verification policy
 
@@ -105,13 +148,14 @@ their standard checks.
 
 - `TC_CMS_ATTRIBUTE_OIDS_CMS`: contentType, messageDigest and signingTime (RFC 5652 section 11),
   SMIMECapabilities (RFC 8551 section 2.5.2) and entryUUID (RFC 4530).
-- `TC_CMS_ATTRIBUTE_OIDS_PIV`: adds pivSigner-DN and pivFASC-N from FIPS 201-3 Table B-2. It returns
-  `TC_TLV_UNSUPPORTED` for twicFASC-N under every `other_attributes` value, so a card identifier is
-  never skipped.
-- `TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC`: also accepts twicFASC-N, the TWIC Part 2 v5 section 6 pair of
-  pivFASC-N.
+- `TC_CMS_ATTRIBUTE_OIDS_PIV`: adds pivSigner-DN and pivFASC-N from FIPS 201-3 Table B-2. With TWIC
+  OID support it returns `TC_TLV_UNSUPPORTED` for twicFASC-N under every `other_attributes` value.
+- `TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC`: also accepts twicFASC-N. TSA TWIC Card Specification Part 2
+  v5 and v11, section 6, pair pivFASC-N (2.16.840.1.101.3.6.6) with twicFASC-N
+  (1.3.6.1.4.1.29138.6.6). The result keeps the encoded OID that matched.
 
-The PIV sets require `TINY_CRYPTO_ENABLE_PIV_OIDS`.
+The standalone readers include the CMS, PIV, and TWIC OID tables. Full CMS builds use the TWIC
+alias when TWIC support or either standalone reader is enabled.
 
 `other_attributes` handles every attribute outside the selected set:
 
@@ -133,6 +177,16 @@ outside attribute, so `SKIP_ALL` skips it and path building performs no signer-n
 
 Pass the complete `SignerInfo.signedAttrs` field, including its implicit `[0]` tag, to
 `TC_CMS_signed_attributes_read`.
+
+Enable `TINY_CRYPTO_ENABLE_CMS_ATTRIBUTES_DER` for DER or
+`TINY_CRYPTO_ENABLE_CMS_ATTRIBUTES_BER` for definite-length BER. Both require DER and TLV helpers.
+The BER reader also requires BER framing. The standalone readers use no hash or signature engine.
+
+In Rust, select `cms-attributes-der` or `cms-attributes-ber-definite`, then call
+`cms::read_signed_attributes` with an `AttributePolicy`, parsing limits, frames, and a remaining
+work counter. Feed both `signature_input` slices to verification in order. The first slice holds a
+SET OF tag and the second borrows the original length and contents. The reader reports malformed
+attributes as `Invalid`, disallowed attributes as `Unsupported`, and exhausted limits as `Limit`.
 
 `policy.attributes` selects `TC_CMS_ATTRIBUTES_DER` for RFC 5652 encoding, or
 `TC_CMS_ATTRIBUTES_BER_DEFINITE_ORDER` for TWIC/MyID compatibility with
@@ -238,6 +292,11 @@ own checks.
 
 ## Find a signer path
 
+Enable `TINY_CRYPTO_ENABLE_CMS_SIGNER_PATH` to verify a SignerInfo over a supplied
+content digest and find a path to a configured anchor. Select the hash engines
+for signed attributes with `TINY_CRYPTO_CMS_SIGNER_PATH_HASH_ALGORITHMS`.
+Enable BER separately for BER SignerInfo and certificate collections.
+
 The APIs from here on come from `<tiny_crypto/cms_validation.h>`.
 
 `TC_CMS_signer_path_build` selects a certificate by issuer/serial or subject key identifier,
@@ -284,6 +343,10 @@ setup](../examples/x509_workspace.h) of the X.509 examples. Larger inputs return
 the result.
 
 ## Validate a SignedData signer
+
+`TINY_CRYPTO_ENABLE_CMS_SIGNED_DATA_PATH` builds this operation with DER and TLV.
+Use `TINY_CRYPTO_CMS_SIGNED_DATA_PATH_HASH_ALGORITHMS` to select the content and
+signed-attribute hash engines. Enable BER separately to accept BER envelopes.
 
 `TC_CMS_signed_data_path_build` takes the complete encoded envelope and handles parsing, content
 hashing, signer selection and path construction, with the options, workspace and trust source of the

@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//! Printed Information from a PIV object or a decrypted TWIC DFC109 object.
+
+use super::{read_status, ContainerEncoding};
+use crate::{borrowed_span, span, Error};
+use core::mem::MaybeUninit;
+use tiny_crypto_c_sys as ffi;
+
+/// Field rules for the source application.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Profile {
+    /// PIV Printed Information under SP 800-73-5 Part 1, Table 15.
+    #[cfg(tc_capability = "piv-object-printed")]
+    Piv,
+    /// Decrypted TWIC DFC109 under TWIC Part 2 v5, section 4.7.2.
+    #[cfg(tc_capability = "twic-object-printed")]
+    Twic,
+}
+
+/// Calendar date printed on the credential.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ExpirationDate {
+    pub year: u16,
+    pub month: u8,
+    pub day: u8,
+}
+
+/// Fields of a Printed Information object.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub struct PrintedInformation<'a> {
+    pub name: &'a str,
+    pub employee_affiliation: &'a str,
+    /// Original expiration text in the selected profile's format.
+    pub expiration_text: &'a str,
+    pub expiration: ExpirationDate,
+    pub card_serial_number: &'a str,
+    pub issuer_identification: &'a str,
+    pub organization_1: Option<&'a str>,
+    pub organization_2: Option<&'a str>,
+}
+
+fn text(input: &[u8], value: ffi::TC_bytes) -> Result<&str, Error> {
+    core::str::from_utf8(borrowed_span(input, value)?).map_err(|_| Error::NativeFailure)
+}
+
+fn optional_text(input: &[u8], value: ffi::TC_bytes) -> Result<Option<&str>, Error> {
+    if value.data.is_null() && value.length == 0 {
+        return Ok(None);
+    }
+    text(input, value).map(Some)
+}
+
+impl<'a> PrintedInformation<'a> {
+    /// Check the field order, text and calendar date and borrow the original values.
+    ///
+    /// Use authenticated card evidence to decide whether to trust the printed fields.
+    pub fn read(
+        input: &'a [u8],
+        encoding: ContainerEncoding,
+        profile: Profile,
+    ) -> Result<Self, Error> {
+        let encoding = match encoding {
+            ContainerEncoding::Contents => ffi::TC_PIV_printed_encoding_TC_PIV_PRINTED_CONTENTS,
+            ContainerEncoding::Container => ffi::TC_PIV_printed_encoding_TC_PIV_PRINTED_CONTAINER,
+        };
+        let profile = match profile {
+            #[cfg(tc_capability = "piv-object-printed")]
+            Profile::Piv => ffi::TC_PIV_printed_profile_TC_PIV_PRINTED_PROFILE_PIV,
+            #[cfg(tc_capability = "twic-object-printed")]
+            Profile::Twic => ffi::TC_PIV_printed_profile_TC_PIV_PRINTED_PROFILE_TWIC,
+        };
+        let mut raw = MaybeUninit::uninit();
+        // SAFETY: input borrows live bytes and raw is a separate writable value.
+        read_status(unsafe {
+            ffi::TC_PIV_printed_read(span(input), encoding, profile, raw.as_mut_ptr())
+        })?;
+        // SAFETY: the reader initializes raw on success.
+        let raw = unsafe { raw.assume_init() };
+        Ok(Self {
+            name: text(input, raw.name)?,
+            employee_affiliation: text(input, raw.employee_affiliation)?,
+            expiration_text: text(input, raw.expiration_text)?,
+            expiration: ExpirationDate {
+                year: u16::try_from(raw.expiration.year).map_err(|_| Error::NativeFailure)?,
+                month: raw.expiration.month,
+                day: raw.expiration.day,
+            },
+            card_serial_number: text(input, raw.card_serial_number)?,
+            issuer_identification: text(input, raw.issuer_identification)?,
+            organization_1: optional_text(input, raw.organization_1)?,
+            organization_2: optional_text(input, raw.organization_2)?,
+        })
+    }
+}

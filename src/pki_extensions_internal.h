@@ -7,13 +7,14 @@
 #include "pki_tree_internal.h"
 #include "pki_spans_internal.h"
 
+#if TC_ENABLE_X509 || TC_X509_NEEDS_CRL_EXTENSIONS || TC_X509_NEEDS_PATH || TC_PIV_CVC_NEEDS_VERIFY
 static inline TC_TLV_result tc_pki_extensions_init(TC_TLV_reader* reader,
                                                    const TC_X509_certificate* certificate,
                                                    const TC_TLV_limits* limits, size_t* work)
 {
   if (tc_pki_work_charge(work, certificate->extensions.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  return TC_X509_extensions_init(reader, certificate->extensions, limits);
+  return tc_x509_extensions_init(reader, certificate->extensions, limits);
 }
 
 static inline TC_TLV_result tc_pki_extension_next(TC_TLV_reader* reader, size_t* work,
@@ -23,7 +24,7 @@ static inline TC_TLV_result tc_pki_extension_next(TC_TLV_reader* reader, size_t*
     return TC_TLV_END;
   if (tc_pki_work_charge(work, 1) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  return TC_X509_extension_next(reader, extension);
+  return tc_x509_extension_next(reader, extension);
 }
 
 /* Validate extension wrappers, embedded DER framing, and unique OIDs.
@@ -78,6 +79,8 @@ static inline TC_TLV_result tc_pki_extensions_check(TC_bytes encoded, const TC_T
   return tc_pki_extensions_visit(encoded, limits, tree, oids, capacity, NULL, NULL);
 }
 
+#endif
+
 /* The standard certificate extensions use the 2.5.29 arc. */
 static inline unsigned tc_pki_extension_id(const TC_X509_extension* extension)
 {
@@ -87,6 +90,7 @@ static inline unsigned tc_pki_extension_id(const TC_X509_extension* extension)
   return extension->oid.data[2];
 }
 
+#if TC_ENABLE_X509 || TC_X509_NEEDS_PATH || TC_PIV_CVC_NEEDS_VERIFY
 /* Borrow the extnValue of the one extension whose OID is oid. A NULL span
  * means absent, and a second occurrence is INVALID. Work is charged as by
  * tc_pki_extension_next. out changes only on OK. */
@@ -139,7 +143,7 @@ static inline TC_TLV_result tc_pki_subject_key_identifier(const TC_X509_certific
   if (value.data) {
     if (tc_pki_work_charge(work, value.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-    result = TC_X509_subject_key_identifier_read(value, limits, &identifier);
+    result = tc_x509_subject_key_identifier_read(value, limits, &identifier);
     if (result != TC_TLV_OK)
       return result;
   }
@@ -147,4 +151,5 @@ static inline TC_TLV_result tc_pki_subject_key_identifier(const TC_X509_certific
   return TC_TLV_OK;
 }
 
+#endif
 #endif

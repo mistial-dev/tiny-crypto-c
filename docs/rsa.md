@@ -16,6 +16,29 @@ only generates keys, keep `TINY_CRYPTO_RSA_ENABLE_KEYGEN=ON` and set
 the same `n`, `e`, `d`, `p`, and `q` components. `TC_RSA_workspace_words` returns zero for a
 disabled operation. The C++ wrappers use the same options.
 
+`TINY_CRYPTO_RSA_RAW_PUBLIC_BITS` selects modulus widths for `TC_RSA_raw_public`.
+Its `all-enabled` default follows the enabled modulus widths when
+`TINY_CRYPTO_RSA_ENABLE_USE` is on. An explicit width can provide raw
+public operations with the broader key-use switch off.
+
+`TINY_CRYPTO_RSA_RAW_PRIVATE_BITS` selects modulus widths for blinded
+full-width private exponentiation. An explicit width can build this
+operation with the broader key-use switch off. Scratch, work, and
+blinding requirements match the ordinary raw private interface.
+
+`TINY_CRYPTO_RSA_VALIDATE_KEY_BITS`, `TINY_CRYPTO_RSA_VALIDATE_CRT_BITS`,
+and `TINY_CRYPTO_RSA_DERIVE_CRT_BITS` select widths for each check or
+derivation. Explicit widths can build these operations with
+`TINY_CRYPTO_RSA_ENABLE_USE` off. For a build that checks imported keys,
+`TC_RSA_validation_work` sizes a budget for the chosen width and number
+of RNG requests per factor.
+
+Select v1.5 verification widths for each digest with options such as
+`TINY_CRYPTO_RSA_VERIFY_V15_SHA256_BITS` for one-shot verification and
+`TINY_CRYPTO_RSA_VERIFY_V15_PREPARED_SHA256_BITS` for prepared keys.
+Explicit widths can build either form with `TINY_CRYPTO_RSA_ENABLE_USE` off.
+The `all-enabled` default follows the full-use profile.
+
 ## Keys and sizes
 
 The supported moduli are 1024, 2048, 3072 and 4096 bits, each with a
@@ -31,12 +54,11 @@ magnitudes and checks integer encoding and positivity. The RSA calls check the a
 constraints, and the caller applies key-strength policy.
 
 `TINY_CRYPTO_RSA_SMALL=ON`, the micro profile default, selects byte limbs. AVR always uses byte
-limbs, and other native builds use 32-bit limbs. `TINY_CRYPTO_RSA_WORD_MODE=wide` selects 64-bit
-limbs where the compiler provides `unsigned __int128`, and
-`TINY_CRYPTO_MP_MONTGOMERY_MODE=integrated` merges each Montgomery multiplication with its
-reduction; both are opt-in, and the wide mode changes `TC_RSA_word`, so build consumers with the
-library's setting. PKCS #1 v1.5 verification and signing take the digest directly, so they work
-with the hash disabled, and verification also needs no EC.
+limbs. Other native builds default to 32-bit limbs. `TINY_CRYPTO_RSA_WORD_MODE=wide` selects 64-bit
+limbs where the compiler provides `unsigned __int128`. It changes `TC_RSA_word`, so build consumers
+with the library's setting. `TINY_CRYPTO_MP_MONTGOMERY_MODE=integrated` combines each Montgomery
+multiplication and reduction. Both settings are opt-in. PKCS #1 v1.5 verification and signing take
+a precomputed digest and work with the hash disabled. Verification also needs no EC.
 
 ## Workspaces
 
@@ -130,6 +152,12 @@ PKCS #1 v1.5 and the hash in `TC_RSA_v15_options`. `TC_RSA_verify_pss_digest` ta
 message hash, MGF hash and salt length, needs both hashes enabled, and adds a local hash context
 and a 64-byte digest buffer to the stack. Validate certificate chains separately.
 
+To select a PSS verifier without the full-use profile, set
+`TINY_CRYPTO_RSA_PSS_VERIFY_2048_PAIRS=sha256-mgf1-sha384` for one-shot
+verification, or set `TINY_CRYPTO_RSA_PSS_VERIFY_PREPARED_2048_PAIRS` for
+the prepared variant. Each width has its own pair list. Enable both hash
+implementations and pass the salt length required by the signature policy.
+
 For repeated verification with one key, `TC_RSA_prepare_public_key` initializes a caller-owned
 `TC_RSA_prepared_public_key` with a cache of one modulus width of limbs, a temporary workspace of
 two widths and a budget of `16 * modulus_bytes + 1`. Keep the borrowed key and the cache alive and
@@ -144,6 +172,20 @@ EMSA-PSS representative with explicit, enabled message and MGF hashes and a call
 from a cryptographic random source, whose length matches the options. `emBits` is one less than
 the modulus width. [Card-key authentication](credential-reader.md#card-key-authentication) shows a
 card submission.
+
+Select encoder widths independently for each digest with the
+`TINY_CRYPTO_RSA_ENCODE_V15_SHA256_BITS` option or its SHA-1, SHA-224,
+SHA-384, and SHA-512 counterparts. An encoder-only profile takes precomputed
+digests and needs only DER headers and padding.
+
+For PSS, select the message and MGF1 hashes together for each width. Set
+`TINY_CRYPTO_RSA_PSS_ENCODE_2048_PAIRS=sha256-mgf1-sha384` to enable one
+pair, or join pair names with `+` to enable several. Enable both hashes
+with the corresponding `TINY_CRYPTO_ENABLE_SHA256` and
+`TINY_CRYPTO_ENABLE_SHA384` options. Explicit pairs work with
+`TINY_CRYPTO_RSA_ENABLE_USE=OFF`, and the encoder has no RSA arithmetic
+workspace. It uses a hash context and a digest block on the stack.
+The `all-enabled` default follows the full-use profile.
 
 Output capacity is 128, 256, 384 or 512 bytes for an enabled RSA-1024, 2048, 3072 or 4096 size.
 Failures preserve the
@@ -284,16 +326,35 @@ exponent.
 ## Signing
 
 `TC_RSA_sign_v15_digest` signs a precomputed SHA digest with PKCS #1 v1.5.
+Select the digest and modulus widths independently for full-width and CRT
+signing. For example, set `TINY_CRYPTO_RSA_SIGN_V15_FULL_SHA256_BITS=r2048`
+for full-width RSA-2048 signing, or set
+`TINY_CRYPTO_RSA_SIGN_V15_CRT_SHA256_BITS=r2048` for keys with CRT values.
+Both work with `TINY_CRYPTO_RSA_ENABLE_USE=OFF`. The `all-enabled` defaults
+follow the full-use profile. Callers supply validated private components,
+cryptographic randomness for blinding, and `TC_RSA_OPERATION_SIGN` scratch.
+
 `TC_RSA_sign_pss_digest` takes `TC_RSA_pss_options` with the message hash, MGF hash and salt
 length, and needs both hashes enabled. The salt length is at most `L - H - 2` for message-hash
 length `H`, and a nonempty salt adds one RNG request. The signature buffer needs at least the
 modulus length.
+
+For a narrow PSS signer, select both hashes and the private operation at the
+desired width. Set `TINY_CRYPTO_RSA_PSS_SIGN_FULL_2048_PAIRS=sha256-mgf1-sha384`
+for full-width signing or use `TINY_CRYPTO_RSA_PSS_SIGN_CRT_2048_PAIRS` for
+keys with CRT values. Explicit selections work with `TINY_CRYPTO_RSA_ENABLE_USE=OFF`.
 
 The compiled [v1.5 signing example](../examples/rsa_sign.c) ([header](../examples/rsa_sign.h))
 declares `example_sign_rsa_v15_digest`, which builds a workspace view over caller-owned storage and
 budgets four blinding attempts.
 
 ## OAEP encryption
+
+In a narrow build, set `TINY_CRYPTO_RSA_OAEP_ENCRYPT_2048_PAIRS` to a pair such
+as `sha256-mgf1-sha384`. Enable both hash implementations. The decryption
+options are `TINY_CRYPTO_RSA_OAEP_DECRYPT_FULL_2048_PAIRS` and
+`TINY_CRYPTO_RSA_OAEP_DECRYPT_CRT_2048_PAIRS`. Each width has its own pair
+list. RSA-1024 can use SHA-512 for MGF1 with a shorter message hash.
 
 `TC_RSA_encrypt_oaep` follows
 [RFC 8017, section 7.1.1](https://www.rfc-editor.org/rfc/rfc8017.html#section-7.1.1) with

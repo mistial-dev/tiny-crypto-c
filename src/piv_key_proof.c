@@ -3,8 +3,9 @@
 /* Key proofs over GENERAL AUTHENTICATE (SP 800-73-5 Part 2 3.2.4 and
  * Appendix A.4, TWIC Part 2 v5 5.3). */
 #include <tiny_crypto/piv_key_proof.h>
-#if TC_ENABLE_PIV_KEY_PROOF
+#if TC_PIV_NEEDS_KEY_PROOF
 #include "internal.h"
+#include "key_challenge_internal.h"
 #include "piv_key_proof_internal.h"
 #include "piv_link_internal.h"
 #include "piv_template_internal.h"
@@ -142,12 +143,22 @@ static TC_PIV_result sign_challenge(TC_PIV_link* link, uint8_t algorithm, uint8_
   return TC_PIV_OK;
 }
 
-TC_PIV_result TC_PIV_key_prove(TC_PIV_link* link, const TC_PIV_key_proof_request* request,
-                               TC_random_source random, const TC_X509_signature_provider* provider,
+typedef struct {
+  unsigned algorithms;
+  TC_PIV_application_id application;
+} proof_profile;
+
+static TC_PIV_result prove_key(TC_PIV_link* link, const TC_PIV_key_proof_request* request,
+                               proof_profile profile, TC_random_source random,
+                               const TC_X509_signature_provider* provider,
                                TC_PIV_key_proof_workspace* workspace, TC_work_budget* work)
 {
   if (!arguments_valid(link, request, random, provider, workspace, work))
     return TC_PIV_ARGUMENT;
+  if (profile.application != TC_PIV_APPLICATION_NONE && link->application != profile.application)
+    return TC_PIV_REFUSED;
+  if (profile.application == TC_PIV_APPLICATION_TWIC && link->profile != TC_TWIC_NEXGEN_CARD)
+    return TC_PIV_UNSUPPORTED;
   TC_PIV_result result = proof_allowed(link, request);
   if (result != TC_PIV_OK)
     return result;
@@ -157,10 +168,21 @@ TC_PIV_result TC_PIV_key_prove(TC_PIV_link* link, const TC_PIV_key_proof_request
   TC_PIV_key_parameters parameters;
   TC_bytes challenge = {NULL, 0}, signature = {NULL, 0};
   memset(&parameters, 0, sizeof parameters);
-  result = TC_PIV_key_parameters_select(request->certificate, &request->policy, &parameters);
-  if (result == TC_PIV_OK)
-    result = challenge_result(TC_key_challenge_prepare(key, &parameters.challenge, random,
-                                                       &workspace->challenge, work, &challenge));
+  result = tc_piv_key_parameters_select(request->certificate, &request->policy, profile.algorithms,
+                                        &parameters);
+  if (result == TC_PIV_OK) {
+#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
+    if (profile.application != TC_PIV_APPLICATION_NONE) {
+      enum { CHALLENGE_BYTES = 127 };
+      /* The request buffer has room for the seed and is reused for the APDU. */
+      const TC_buffer seed = {workspace->request, CHALLENGE_BYTES};
+      result = challenge_result(tc_key_challenge_prepare_random_message(
+          key, &parameters.challenge, random, seed, &workspace->challenge, work, &challenge));
+    } else
+#endif
+      result = challenge_result(TC_key_challenge_prepare(key, &parameters.challenge, random,
+                                                         &workspace->challenge, work, &challenge));
+  }
   if (result == TC_PIV_OK)
     result = sign_challenge(link, parameters.algorithm, request->key_reference, challenge,
                             workspace, &signature);
@@ -170,4 +192,45 @@ TC_PIV_result TC_PIV_key_prove(TC_PIV_link* link, const TC_PIV_key_proof_request
   TC_secure_zero(workspace, sizeof *workspace);
   return result;
 }
+#if TC_ENABLE_PIV_KEY_PROOF
+TC_PIV_result TC_PIV_key_prove(TC_PIV_link* link, const TC_PIV_key_proof_request* request,
+                               TC_random_source random, const TC_X509_signature_provider* provider,
+                               TC_PIV_key_proof_workspace* workspace, TC_work_budget* work)
+{
+  const proof_profile profile = {TC_PIV_KEY_PROOF_ALGORITHMS, TC_PIV_APPLICATION_NONE};
+  return prove_key(link, request, profile, random, provider, workspace, work);
+}
+#endif
+
+#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
+TC_PIV_result TC_TWIC_nexgen_key_prove(TC_PIV_link* link,
+                                       const TC_TWIC_nexgen_proof_request* request,
+                                       TC_random_source random,
+                                       const TC_X509_signature_provider* provider,
+                                       TC_PIV_key_proof_workspace* workspace, TC_work_budget* work)
+{
+  const unsigned padding = TC_TWIC_NEXGEN_KEY_PROOF_PADDING;
+  const unsigned algorithms =
+      ((padding & TC_TWIC_NEXGEN_KEY_PROOF_V15) ? TC_PIV_KEY_PROOF_RSA_V15_2048 : 0u) |
+      ((padding & TC_TWIC_NEXGEN_KEY_PROOF_PSS) ? TC_PIV_KEY_PROOF_RSA_PSS_2048 : 0u);
+  if (!request || !workspace || !tc_piv_link_ready(link) ||
+      !tc_piv_link_disjoint(link, request, sizeof *request) ||
+      !tc_internal_ranges_disjoint(workspace, sizeof *workspace, request, sizeof *request))
+    return TC_PIV_ARGUMENT;
+  TC_PIV_application_id application;
+  if (request->route == TC_TWIC_NEXGEN_PROOF_TWIC_APPLICATION)
+    application = TC_PIV_APPLICATION_TWIC;
+  else if (request->route == TC_TWIC_NEXGEN_PROOF_PIV_ALTERNATE)
+    application = TC_PIV_APPLICATION_PIV;
+  else
+    return TC_PIV_ARGUMENT;
+  /* NEXGEN has no policy-time limit on RSA-2048. Supply a valid date. */
+  const TC_PIV_key_proof_request proof = {
+      request->certificate,
+      {TC_TWIC_NEXGEN_CARD, {1, 1, 1, 0, 0, 0}, request->rsa_padding, 0},
+      TC_PIV_KEY_CARD_AUTHENTICATION};
+  const proof_profile profile = {algorithms, application};
+  return prove_key(link, &proof, profile, random, provider, workspace, work);
+}
+#endif
 #endif

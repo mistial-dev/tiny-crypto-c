@@ -16,22 +16,28 @@
 
 namespace tiny_crypto {
 
-#if TC_AES_ENABLE_KW
 /* SP 800-38F KW and KWP under a borrowed KEK span. The KEK length follows
- * TC_AES_KW_KEK_LENGTH_SUPPORTED. key_data_length receives the KWP key data
+ * selected widths for the operation. key_data_length receives the KWP key data
  * length on TC_OK only. */
+#if TC_AES_KW_WRAP_MASK
 TC_CPP_NODISCARD inline TC_status aes_kw_wrap(bytes kek, bytes key_data, buffer wrapped) noexcept
 {
   return ::TC_AES_KW_wrap(kek, key_data, wrapped);
 }
+#endif
+#if TC_AES_KW_UNWRAP_MASK
 TC_CPP_NODISCARD inline TC_status aes_kw_unwrap(bytes kek, bytes wrapped, buffer key_data) noexcept
 {
   return ::TC_AES_KW_unwrap(kek, wrapped, key_data);
 }
+#endif
+#if TC_AES_KWP_WRAP_MASK
 TC_CPP_NODISCARD inline TC_status aes_kwp_wrap(bytes kek, bytes key_data, buffer wrapped) noexcept
 {
   return ::TC_AES_KWP_wrap(kek, key_data, wrapped);
 }
+#endif
+#if TC_AES_KWP_UNWRAP_MASK
 TC_CPP_NODISCARD inline TC_status aes_kwp_unwrap(bytes kek, bytes wrapped, buffer key_data,
                                                  size_t& key_data_length) noexcept
 {

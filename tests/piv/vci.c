@@ -502,6 +502,14 @@ TC_TEST(arguments)
   munit_assert_int(TC_PIV_vci_establish(&cleared, &discovery, code, &mode), ==, TC_PIV_ARGUMENT);
   munit_assert_int(TC_PIV_vci_establish(&link, NULL, code, &mode), ==, TC_PIV_ARGUMENT);
   munit_assert_int(TC_PIV_vci_establish(&link, &discovery, code, NULL), ==, TC_PIV_ARGUMENT);
+  union {
+    TC_PIV_discovery input;
+    TC_PIV_vci_mode output;
+  } shared = {discovery};
+  munit_assert_int(TC_PIV_vci_establish(&link, &shared.input, code, &shared.output), ==,
+                   TC_PIV_ARGUMENT);
+  munit_assert_int(TC_PIV_vci_establish(&link, &discovery, code, (TC_PIV_vci_mode*)(void*)&link),
+                   ==, TC_PIV_ARGUMENT);
   munit_assert_int(TC_PIV_vci_establish(&link, &discovery, (TC_bytes){NULL, 8}, &mode), ==,
                    TC_PIV_ARGUMENT);
   munit_assert_int(TC_PIV_vci_establish(&link, &discovery, (TC_bytes){NULL, 0}, &mode), ==,

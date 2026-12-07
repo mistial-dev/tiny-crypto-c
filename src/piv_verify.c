@@ -3,9 +3,9 @@
 /* VERIFY: retry query and PIN submission (SP 800-73-5 Part 2 2.4.3,
  * 3.2.1 and 3.2.1.1). */
 #include <tiny_crypto/piv_command.h>
-#if TC_ENABLE_PIV_COMMAND
-#include "internal.h"
 #include "piv_link_internal.h"
+#if TC_ENABLE_PIV_COMMAND && (TC_PIV_NEEDS_VERIFY_QUERY || TC_PIV_NEEDS_VERIFY_SUBMIT)
+#include "internal.h"
 
 enum {
   VERIFY = 0x20,
@@ -26,15 +26,18 @@ enum {
   VERIFY_ANSWER_BYTES = 4 + 10 + TC_APDU_STATUS_BYTES
 };
 
+#if TC_PIV_NEEDS_VERIFY_QUERY
 static int pin_reference(uint8_t reference)
 {
   return reference == REFERENCE_PIN || reference == REFERENCE_GLOBAL_PIN;
 }
+#endif
 
 /* Refuse what the card must reject (Part 2 3.2.1): PIN references outside
  * the contact interface and the VCI, and the pairing code on contactless
  * without secure messaging. The PIN never crosses RF in plaintext (Part 1
  * Table 4). */
+#if TC_PIV_NEEDS_VERIFY_QUERY
 static TC_PIV_result verify_allowed(const TC_PIV_link* link, uint8_t reference)
 {
   if (link->application == TC_PIV_APPLICATION_NONE)
@@ -49,6 +52,7 @@ static TC_PIV_result verify_allowed(const TC_PIV_link* link, uint8_t reference)
                                                                                   : TC_PIV_REFUSED;
   return link->flags & TC_PIV_LINK_SECURED ? TC_PIV_OK : TC_PIV_REFUSED;
 }
+#endif
 
 /* Send one VERIFY with P1 00 and no Le. The answer carries SW1 SW2, and
  * under secure messaging 99 02 SW 8E 08 MAC before them (Part 2 4.2.6). */
@@ -72,6 +76,7 @@ static TC_PIV_result verify_send(TC_PIV_link* link, uint8_t reference, TC_bytes 
 /* Record the card's answer for a PIN reference: only 9000 means its
  * security status is TRUE (Part 2 3.2.1.1). The link keeps one PIN flag for
  * 80 and 00, so a negative answer for either clears it. */
+#if TC_PIV_NEEDS_VERIFY_QUERY
 static void pin_status_record(TC_PIV_link* link, uint8_t reference, uint16_t sw)
 {
   if (!pin_reference(reference))
@@ -81,16 +86,18 @@ static void pin_status_record(TC_PIV_link* link, uint8_t reference, uint16_t sw)
   else
     link->flags &= (uint8_t)~TC_PIV_LINK_PIN_VERIFIED;
 }
+#endif
 
 /* Interpret a retry query with TC_PIV_status_classify: 9000 verified, 63CX
  * with a count, 6300 without one (Part 2 footnote 7). Other statuses are
  * CARD_STATUS. The classifier writes retries only for 63CX. */
+#if TC_PIV_NEEDS_VERIFY_QUERY
 static TC_PIV_result query_result(TC_PIV_link* link, uint8_t reference, uint16_t sw,
                                   TC_PIV_reference_status* status)
 {
   unsigned retries = RETRIES_MAXIMUM + 1u;
   const TC_PIV_status meaning =
-      TC_PIV_status_classify(sw, TC_PIV_COMMAND_VERIFY, link->application, &retries);
+      tc_piv_status_classify(sw, TC_PIV_COMMAND_VERIFY, link->application, &retries);
   status->retries = 0;
   status->verified = 0;
   status->submitted = 0;
@@ -108,8 +115,10 @@ static TC_PIV_result query_result(TC_PIV_link* link, uint8_t reference, uint16_t
   }
   return TC_PIV_OK;
 }
+#endif
 
-TC_PIV_result TC_PIV_verify_status(TC_PIV_link* link, uint8_t reference,
+#if TC_PIV_COMMAND_SELECTED(VERIFY_STATUS)
+TC_PIV_result tc_piv_verify_status(TC_PIV_link* link, uint8_t reference,
                                    TC_PIV_reference_status* out)
 {
   if (!tc_piv_link_ready(link) || !out)
@@ -131,7 +140,9 @@ TC_PIV_result TC_PIV_verify_status(TC_PIV_link* link, uint8_t reference,
     *out = status;
   return result;
 }
+#endif
 
+#if TC_PIV_NEEDS_VERIFY_SUBMIT
 int tc_piv_digits_valid(TC_bytes digits, size_t minimum)
 {
   if (!digits.data || digits.length < minimum || digits.length > PIN_BYTES)
@@ -141,7 +152,9 @@ int tc_piv_digits_valid(TC_bytes digits, size_t minimum)
       return 0;
   return 1;
 }
+#endif
 
+#if TC_PIV_NEEDS_VERIFY_SUBMIT
 TC_PIV_result tc_piv_verify_submit(TC_PIV_link* link, uint8_t reference, TC_bytes digits,
                                    uint16_t* sw)
 {
@@ -152,8 +165,10 @@ TC_PIV_result tc_piv_verify_submit(TC_PIV_link* link, uint8_t reference, TC_byte
   TC_secure_zero(padded, sizeof padded);
   return result;
 }
+#endif
 
 /* Submit the padded PIN once. No retry and no length correction. */
+#if TC_PIV_COMMAND_SELECTED(PIN_VERIFY)
 static TC_PIV_result pin_submit(TC_PIV_link* link, uint8_t reference, TC_bytes pin,
                                 TC_PIV_reference_status* status)
 {
@@ -171,8 +186,10 @@ static TC_PIV_result pin_submit(TC_PIV_link* link, uint8_t reference, TC_bytes p
   status->submitted = 1;
   return TC_PIV_OK;
 }
+#endif
 
-TC_PIV_result TC_PIV_pin_verify(TC_PIV_link* link, uint8_t reference, TC_bytes pin,
+#if TC_PIV_COMMAND_SELECTED(PIN_VERIFY)
+TC_PIV_result tc_piv_pin_verify(TC_PIV_link* link, uint8_t reference, TC_bytes pin,
                                 unsigned minimum_retries, TC_PIV_reference_status* out)
 {
   if (!tc_piv_link_ready(link) || !out || !pin_reference(reference) ||
@@ -202,4 +219,21 @@ TC_PIV_result TC_PIV_pin_verify(TC_PIV_link* link, uint8_t reference, TC_bytes p
   *out = status;
   return TC_PIV_OK;
 }
+#endif
+
+#if TC_PIV_COMMAND_SELECTED(VERIFY_STATUS)
+TC_PIV_result TC_PIV_verify_status(TC_PIV_link* link, uint8_t reference,
+                                   TC_PIV_reference_status* out)
+{
+  return tc_piv_verify_status(link, reference, out);
+}
+#endif
+
+#if TC_PIV_COMMAND_SELECTED(PIN_VERIFY)
+TC_PIV_result TC_PIV_pin_verify(TC_PIV_link* link, uint8_t reference, TC_bytes pin,
+                                unsigned minimum_retries, TC_PIV_reference_status* out)
+{
+  return tc_piv_pin_verify(link, reference, pin, minimum_retries, out);
+}
+#endif
 #endif

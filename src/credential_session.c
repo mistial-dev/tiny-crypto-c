@@ -6,6 +6,7 @@
 #include <tiny_crypto/credential.h>
 
 #if TC_ENABLE_CREDENTIAL
+#include "x509_time_internal.h"
 #include "internal.h"
 #include "credential_session_internal.h"
 #include "credential_policy_internal.h"
@@ -72,7 +73,7 @@ int tc_credential_result_current(TC_PIV_card_profile result_profile, const TC_X5
 {
   int order;
   return result_profile == profile &&
-         TC_X509_time_compare(&context->options->at, result_at, &order) == TC_TLV_OK && !order;
+         tc_x509_time_compare(&context->options->at, result_at, &order) == TC_TLV_OK && !order;
 }
 
 int tc_credential_chuid_bound(const TC_PIV_CHUID_report* chuid, TC_PIV_card_profile profile,

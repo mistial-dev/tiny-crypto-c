@@ -36,6 +36,8 @@ repos:
       - id: mdformat
         additional_dependencies: [mdformat-gfm==1.0.0]
         args: [--wrap, keep]
+        # GitHub issue templates use YAML front matter that mdformat rewrites.
+        exclude: '^\.github/ISSUE_TEMPLATE/'
         stages: [pre-commit]
       - id: mdformat
         alias: mdformat-check
@@ -43,6 +45,7 @@ repos:
         entry: mdformat --check --wrap keep
         args: []
         additional_dependencies: [mdformat-gfm==1.0.0]
+        exclude: '^\.github/ISSUE_TEMPLATE/'
         stages: [manual]
   - repo: local
     hooks:

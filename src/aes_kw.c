@@ -9,30 +9,12 @@
 /* Semiblock size in bytes: half of the 128-bit AES block (section 5.1). */
 enum { TC_AES_KW_SEMIBLOCK = 8 };
 
-/* Expanded KEK. The build policy of TC_AES_KW_KEK_LENGTH_SUPPORTED selects
- * the fixed or the length-aware schedule. */
-#if TC_AES_ENABLE_DYNAMIC
-typedef TC_AES_dynamic_key tc_aes_kw_kek;
-#else
-typedef struct TC_AES_key_ctx tc_aes_kw_kek;
-#endif
-
-/* Expand kek into schedule and describe it for the block cipher descriptor.
- * Fails only in the runtime S-box profile before TC_AES_init_sbox. */
-static TC_status tc_aes_kw_kek_init(tc_aes_kw_kek* schedule, TC_bytes kek,
-                                    tc_aes_block_key* block_key)
+/* Expand a validated KEK into the caller's operation-sized schedule. */
+static TC_status tc_aes_kw_kek_init(uint8_t* schedule, TC_bytes kek, tc_aes_block_key* block_key)
 {
-#if TC_AES_ENABLE_DYNAMIC
-  if (TC_AES_dynamic_key_init(schedule, (TC_bytes){kek.data, kek.length}) != TC_OK)
-    return TC_ERROR;
-  block_key->rounds = schedule->rounds;
-#else
-  if (TC_AES_key_init(schedule, (TC_bytes){kek.data, TC_AES_KEYLEN}) != TC_OK)
-    return TC_ERROR;
-  block_key->rounds = TC_AES_FIXED_ROUNDS;
-#endif
-  block_key->round_key = schedule->round_key;
-  return TC_OK;
+  block_key->round_key = schedule;
+  block_key->rounds = (uint8_t)(kek.length / 4 + 6);
+  return tc_aes_expand_variable(schedule, kek);
 }
 
 /* A = A xor [t]64 (section 6.1 Algorithm 1 step 2). t <= 6n, and an accepted
@@ -45,6 +27,7 @@ static void tc_aes_kw_xor_step(uint8_t a[TC_AES_KW_SEMIBLOCK], size_t t)
     a[TC_AES_KW_SEMIBLOCK - 1u - k] ^= (uint8_t)(t >> (8u * k));
 }
 
+#if TC_AES_KW_WRAP_MASK || TC_AES_KWP_WRAP_MASK
 /* Encrypt the semiblock string S in place: W (section 6.1 Algorithm 1) in
  * the indexed form of RFC 3394 section 2.2.1, or one block encryption for
  * two semiblocks (section 6.3 Algorithm 5 step 5). Stops at the first failed
@@ -76,6 +59,9 @@ static TC_status tc_aes_kw_seal(const tc_block_cipher* cipher, uint8_t* s, size_
   return status;
 }
 
+#endif
+
+#if TC_AES_KW_UNWRAP_MASK || TC_AES_KWP_UNWRAP_MASK
 /* Decrypt c into the header a and the working area r: W^-1 (section 6.1
  * Algorithm 2) in the indexed form of RFC 3394 section 2.2.2, or one block
  * decryption for two semiblocks (section 6.3 Algorithm 6 step 3). The header
@@ -120,6 +106,9 @@ static TC_status tc_aes_kw_open(const tc_block_cipher* cipher, const uint8_t* c,
   return status;
 }
 
+#endif
+
+#if TC_AES_KWP_UNWRAP_MASK
 /* KWP-AD checks (section 6.3 Algorithm 6 steps 4 to 8, RFC 5649 section 3)
  * in constant time: MSB32(A) = ICV2, 8(n-2) < MLI <= 8(n-1) and zero
  * padding. padded_length = 8(n-1) <= 2^32 - 8. The three checks feed one
@@ -145,6 +134,9 @@ static TC_status tc_aes_kwp_check(const uint8_t a[TC_AES_KW_SEMIBLOCK], const ui
   return TC_OK;
 }
 
+#endif
+
+#if TC_AES_KW_UNWRAP_MASK
 /* KW-AD check (section 6.2 Algorithm 4 step 3): MSB64(S) = ICV1. */
 static TC_status tc_aes_kw_check(const uint8_t a[TC_AES_KW_SEMIBLOCK])
 {
@@ -152,6 +144,8 @@ static TC_status tc_aes_kw_check(const uint8_t a[TC_AES_KW_SEMIBLOCK])
   memset(icv1, 0xa6, sizeof icv1);
   return TC_ct_equal((TC_bytes){a, sizeof icv1}, (TC_bytes){icv1, sizeof icv1});
 }
+
+#endif
 
 /* length is a multiple of alignment in [min, max]. Passing max as a
  * uint64_t argument keeps 16 and 32-bit size_t builds free of constant
@@ -166,19 +160,21 @@ static int tc_aes_kw_span_ok(const void* data, size_t length)
   return data != NULL && tc_internal_span_valid(data, length);
 }
 
-static int tc_aes_kw_buffers_ok(TC_bytes kek, TC_bytes in, TC_buffer out)
+static int tc_aes_kw_buffers_ok(TC_bytes kek, TC_bytes in, TC_buffer out, unsigned widths)
 {
-  return TC_AES_KW_KEK_LENGTH_SUPPORTED(kek.length) && tc_aes_kw_span_ok(kek.data, kek.length) &&
+  return TC_AES_WIDTH_ALLOWED(widths, kek.length) && tc_aes_kw_span_ok(kek.data, kek.length) &&
          tc_aes_kw_span_ok(in.data, in.length) && tc_aes_kw_span_ok(out.data, out.capacity);
 }
 
+#if TC_AES_KW_WRAP_MASK || TC_AES_KWP_WRAP_MASK
 /* Wrap arguments. KW takes 16.. semiblock-aligned key data (Table 1) and
  * KWP any nonempty length up to the section 5.3.2 restriction. The wrapped
  * size must also fit size_t. */
-static int tc_aes_kw_wrap_args_ok(TC_bytes kek, TC_bytes key_data, TC_buffer wrapped, int padded)
+static int tc_aes_kw_wrap_args_ok(TC_bytes kek, TC_bytes key_data, TC_buffer wrapped, int padded,
+                                  unsigned widths)
 {
   size_t wrapped_length;
-  if (!tc_aes_kw_buffers_ok(kek, key_data, wrapped))
+  if (!tc_aes_kw_buffers_ok(kek, key_data, wrapped, widths))
     return 0;
   if (padded) {
     if (!tc_aes_kw_length_ok(key_data.length, 1u, TC_AES_KWP_MAX_KEY_DATA_BYTES, 1u) ||
@@ -195,32 +191,39 @@ static int tc_aes_kw_wrap_args_ok(TC_bytes kek, TC_bytes key_data, TC_buffer wra
   return wrapped.capacity >= wrapped_length;
 }
 
+#endif
+
+#if TC_AES_KW_UNWRAP_MASK || TC_AES_KWP_UNWRAP_MASK
 /* Unwrap arguments. KW-AD takes 3.. semiblocks and KWP-AD 2.. semiblocks
  * (sections 5.2 and 5.3.1). */
-static int tc_aes_kw_unwrap_args_ok(TC_bytes kek, TC_bytes wrapped, TC_buffer key_data, int padded)
+static int tc_aes_kw_unwrap_args_ok(TC_bytes kek, TC_bytes wrapped, TC_buffer key_data, int padded,
+                                    unsigned widths)
 {
   const size_t min = (padded ? 2u : 3u) * TC_AES_KW_SEMIBLOCK;
   const uint64_t max = padded ? TC_AES_KWP_MAX_WRAPPED_BYTES : TC_AES_KW_MAX_WRAPPED_BYTES;
-  return tc_aes_kw_buffers_ok(kek, wrapped, key_data) &&
+  return tc_aes_kw_buffers_ok(kek, wrapped, key_data, widths) &&
          tc_aes_kw_length_ok(wrapped.length, min, max, TC_AES_KW_SEMIBLOCK) &&
          key_data.capacity >= wrapped.length - TC_AES_KW_SEMIBLOCK;
 }
 
+#endif
+
+#if TC_AES_KW_WRAP_MASK || TC_AES_KWP_WRAP_MASK
 /* KW-AE (Algorithm 3) and KWP-AE (Algorithm 5). The key data moves into place
  * first, so any overlap with wrapped is safe. A cipher failure wipes wrapped. */
-static TC_status tc_aes_kw_wrap(TC_bytes kek, TC_bytes key_data, TC_buffer wrapped, int padded)
+static TC_status tc_aes_kw_wrap(TC_bytes kek, TC_bytes key_data, TC_buffer wrapped, int padded,
+                                uint8_t* schedule, unsigned widths)
 {
   static const uint8_t icv2[4] = {0xa6, 0x59, 0x59, 0xa6};
   uint8_t* const out = wrapped.data;
   const size_t length = key_data.length;
   size_t wrapped_length;
-  tc_aes_kw_kek schedule;
   tc_aes_block_key block_key;
   TC_status status;
-  if (!tc_aes_kw_wrap_args_ok(kek, key_data, wrapped, padded))
+  if (!tc_aes_kw_wrap_args_ok(kek, key_data, wrapped, padded, widths))
     return TC_ERROR;
   wrapped_length = padded ? TC_AES_KWP_WRAPPED_BYTES(length) : TC_AES_KW_WRAPPED_BYTES(length);
-  status = tc_aes_kw_kek_init(&schedule, kek, &block_key);
+  status = tc_aes_kw_kek_init(schedule, kek, &block_key);
   if (status == TC_OK) {
     const tc_block_cipher cipher = tc_aes_block_cipher(&block_key);
     memmove(out + TC_AES_KW_SEMIBLOCK, key_data.data, length);
@@ -237,66 +240,91 @@ static TC_status tc_aes_kw_wrap(TC_bytes kek, TC_bytes key_data, TC_buffer wrapp
     if (status != TC_OK)
       TC_secure_zero(out, wrapped_length);
   }
-  TC_secure_zero(&schedule, sizeof schedule);
+  TC_secure_zero(schedule, (size_t)(block_key.rounds + 1u) * TC_AES_BLOCKLEN);
   return status;
 }
 
+#endif
+
+#if TC_AES_KW_UNWRAP_MASK || TC_AES_KWP_UNWRAP_MASK
 /* KW-AD (Algorithm 4) and KWP-AD (Algorithm 6). The integrity check runs only
  * after W^-1 succeeds, so a cipher failure stays TC_ERROR. Every failure wipes
  * the working area. key_data_length is written last, for KWP on success only. */
 static TC_status tc_aes_kw_unwrap(TC_bytes kek, TC_bytes wrapped, TC_buffer key_data,
-                                  size_t* key_data_length)
+                                  size_t* key_data_length, uint8_t* schedule, unsigned widths)
 {
   const int padded = key_data_length != NULL;
   uint8_t* const out = key_data.data;
   size_t area;
   uint8_t a[TC_AES_KW_SEMIBLOCK];
-  tc_aes_kw_kek schedule;
   tc_aes_block_key block_key;
   size_t length;
   TC_status status;
-  if (!tc_aes_kw_unwrap_args_ok(kek, wrapped, key_data, padded))
+  if (!tc_aes_kw_unwrap_args_ok(kek, wrapped, key_data, padded, widths))
     return TC_ERROR;
   area = wrapped.length - TC_AES_KW_SEMIBLOCK;
   if (padded && !tc_internal_ranges_disjoint(key_data_length, sizeof *key_data_length, out, area))
     return TC_ERROR;
   length = area;
-  status = tc_aes_kw_kek_init(&schedule, kek, &block_key);
+  status = tc_aes_kw_kek_init(schedule, kek, &block_key);
   if (status == TC_OK) {
     const tc_block_cipher cipher = tc_aes_block_cipher_inverse(&block_key);
     status = tc_aes_kw_open(&cipher, wrapped.data, wrapped.length, a, out);
-    if (status == TC_OK)
-      status = padded ? tc_aes_kwp_check(a, out, (uint32_t)area, &length) : tc_aes_kw_check(a);
+    if (status == TC_OK) {
+#if TC_AES_KWP_UNWRAP_MASK
+      if (padded)
+        status = tc_aes_kwp_check(a, out, (uint32_t)area, &length);
+#endif
+#if TC_AES_KW_UNWRAP_MASK
+      if (!padded)
+        status = tc_aes_kw_check(a);
+#endif
+    }
     if (status != TC_OK)
       TC_secure_zero(out, area);
     else if (padded)
       *key_data_length = length;
   }
   TC_secure_zero(a, sizeof a);
-  TC_secure_zero(&schedule, sizeof schedule);
+  TC_secure_zero(schedule, (size_t)(block_key.rounds + 1u) * TC_AES_BLOCKLEN);
   return status;
 }
 
+#endif
+
+#if TC_AES_KW_WRAP_MASK
 TC_status TC_AES_KW_wrap(TC_bytes kek, TC_bytes key_data, TC_buffer wrapped)
 {
-  return tc_aes_kw_wrap(kek, key_data, wrapped, 0);
+  uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_KW_WRAP_MASK)];
+  return tc_aes_kw_wrap(kek, key_data, wrapped, 0, schedule, TC_AES_KW_WRAP_MASK);
 }
+#endif
 
+#if TC_AES_KW_UNWRAP_MASK
 TC_status TC_AES_KW_unwrap(TC_bytes kek, TC_bytes wrapped, TC_buffer key_data)
 {
-  return tc_aes_kw_unwrap(kek, wrapped, key_data, NULL);
+  uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_KW_UNWRAP_MASK)];
+  return tc_aes_kw_unwrap(kek, wrapped, key_data, NULL, schedule, TC_AES_KW_UNWRAP_MASK);
 }
+#endif
 
+#if TC_AES_KWP_WRAP_MASK
 TC_status TC_AES_KWP_wrap(TC_bytes kek, TC_bytes key_data, TC_buffer wrapped)
 {
-  return tc_aes_kw_wrap(kek, key_data, wrapped, 1);
+  uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_KWP_WRAP_MASK)];
+  return tc_aes_kw_wrap(kek, key_data, wrapped, 1, schedule, TC_AES_KWP_WRAP_MASK);
 }
+#endif
 
+#if TC_AES_KWP_UNWRAP_MASK
 TC_status TC_AES_KWP_unwrap(TC_bytes kek, TC_bytes wrapped, TC_buffer key_data,
                             size_t* key_data_length)
 {
+  uint8_t schedule[TC_AES_MAX_SCHEDULE_BYTES(TC_AES_KWP_UNWRAP_MASK)];
   if (key_data_length == NULL)
     return TC_ERROR;
-  return tc_aes_kw_unwrap(kek, wrapped, key_data, key_data_length);
+  return tc_aes_kw_unwrap(kek, wrapped, key_data, key_data_length, schedule,
+                          TC_AES_KWP_UNWRAP_MASK);
 }
+#endif
 #endif

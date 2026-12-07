@@ -1,7 +1,9 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509.h>
-#if TC_ENABLE_X509
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_READ || TC_X509_NEEDS_OCSP_PARSE ||             \
+    TC_CMS_NEEDS_ATTRIBUTES || TC_PIV_ENABLE_CBEFF_METADATA ||                                     \
+    (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS)
 #include "x509_time_internal.h"
 #include "pki_internal.h"
 #include "internal.h"
@@ -12,6 +14,8 @@ static int time_valid(const TC_X509_time* value)
          value->hour <= 23 && value->minute <= 59 && value->second <= 59;
 }
 
+#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE) || TC_X509_NEEDS_ANCHOR_CONTROLS ||           \
+    TC_PIV_ENABLE_CBEFF_METADATA || TC_PIV_NEEDS_KEY_PROOF
 static int time_compare(const TC_X509_time* left, const TC_X509_time* right)
 {
   const unsigned a[] = {left->year, left->month, left->day, left->hour, left->minute, left->second};
@@ -24,7 +28,11 @@ static int time_compare(const TC_X509_time* left, const TC_X509_time* right)
   return 0;
 }
 
-TC_TLV_result TC_X509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
+#endif
+
+#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(UNIX) || TC_X509_TIME_SELECTED(VALID_AT) ||            \
+    TC_X509_NEEDS_PATH
+TC_TLV_result tc_x509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
 {
   static const unsigned before_month[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
   enum {
@@ -50,7 +58,18 @@ TC_TLV_result TC_X509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_time_compare(const TC_X509_time* left, const TC_X509_time* right, int* order)
+#if TC_X509_TIME_SELECTED(UNIX)
+TC_TLV_result TC_X509_time_to_unix(const TC_X509_time* value, int64_t* seconds)
+{
+  return tc_x509_time_to_unix(value, seconds);
+}
+
+#endif
+#endif
+
+#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(COMPARE) || TC_X509_NEEDS_ANCHOR_CONTROLS ||           \
+    TC_PIV_ENABLE_CBEFF_METADATA || TC_PIV_NEEDS_KEY_PROOF
+TC_TLV_result tc_x509_time_compare(const TC_X509_time* left, const TC_X509_time* right, int* order)
 {
   if (!left || !right || !order ||
       !tc_internal_ranges_disjoint(order, sizeof(*order), left, sizeof(*left)) ||
@@ -62,13 +81,35 @@ TC_TLV_result TC_X509_time_compare(const TC_X509_time* left, const TC_X509_time*
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_time_check(const TC_X509_time* value)
+#if TC_X509_TIME_SELECTED(COMPARE)
+TC_TLV_result TC_X509_time_compare(const TC_X509_time* left, const TC_X509_time* right, int* order)
+{
+  return tc_x509_time_compare(left, right, order);
+}
+
+#endif
+#endif
+
+#if TC_ENABLE_X509 || (TC_ENABLE_X509_TIME && TC_X509_TIME_OPERATIONS) || TC_X509_NEEDS_PATH ||    \
+    TC_PIV_NEEDS_KEY_PROOF
+TC_TLV_result tc_x509_time_check(const TC_X509_time* value)
 {
   if (!value)
     return TC_TLV_ARGUMENT;
   return time_valid(value) ? TC_TLV_OK : TC_TLV_INVALID;
 }
 
+#if TC_X509_TIME_SELECTED(CHECK)
+TC_TLV_result TC_X509_time_check(const TC_X509_time* value)
+{
+  return tc_x509_time_check(value);
+}
+
+#endif
+
+#endif
+
+#if TC_ENABLE_X509 || TC_X509_TIME_SELECTED(VALID_AT) || TC_X509_NEEDS_PATH
 TC_TLV_result tc_x509_time_window(const TC_X509_time* at, uint32_t skew_seconds,
                                   const TC_X509_time* not_before, const TC_X509_time* not_after,
                                   int* within)
@@ -76,14 +117,17 @@ TC_TLV_result tc_x509_time_window(const TC_X509_time* at, uint32_t skew_seconds,
   int64_t now, start, end;
   /* Years 1..9999 span about 3.2e11 seconds, so adding a 32-bit skew cannot
    * overflow. */
-  if (TC_X509_time_to_unix(at, &now) != TC_TLV_OK ||
-      TC_X509_time_to_unix(not_before, &start) != TC_TLV_OK ||
-      TC_X509_time_to_unix(not_after, &end) != TC_TLV_OK || start > end)
+  if (tc_x509_time_to_unix(at, &now) != TC_TLV_OK ||
+      tc_x509_time_to_unix(not_before, &start) != TC_TLV_OK ||
+      tc_x509_time_to_unix(not_after, &end) != TC_TLV_OK || start > end)
     return TC_TLV_INVALID;
   *within = start - (int64_t)skew_seconds <= now && now <= end + (int64_t)skew_seconds;
   return TC_TLV_OK;
 }
 
+#endif
+
+#if TC_ENABLE_X509 || TC_ENABLE_X509_OCSP_VERIFY || TC_X509_NEEDS_CRL_RESOLVE
 TC_TLV_result tc_x509_freshness_at(const TC_X509_revocation_time* time,
                                    const TC_X509_time* this_update, const TC_X509_time* next_update,
                                    tc_x509_freshness* out)
@@ -91,9 +135,9 @@ TC_TLV_result tc_x509_freshness_at(const TC_X509_revocation_time* time,
   int64_t at, updated, next = 0;
   if (!time || !this_update || !out)
     return TC_TLV_ARGUMENT;
-  if (TC_X509_time_to_unix(&time->at, &at) != TC_TLV_OK ||
-      TC_X509_time_to_unix(this_update, &updated) != TC_TLV_OK ||
-      (next_update && TC_X509_time_to_unix(next_update, &next) != TC_TLV_OK))
+  if (tc_x509_time_to_unix(&time->at, &at) != TC_TLV_OK ||
+      tc_x509_time_to_unix(this_update, &updated) != TC_TLV_OK ||
+      (next_update && tc_x509_time_to_unix(next_update, &next) != TC_TLV_OK))
     return TC_TLV_INVALID;
   if (next_update && next < updated)
     return TC_TLV_INVALID;
@@ -111,6 +155,9 @@ TC_TLV_result tc_x509_freshness_at(const TC_X509_revocation_time* time,
   return TC_TLV_OK;
 }
 
+#endif
+
+#if TC_X509_TIME_SELECTED(VALID_AT)
 TC_TLV_result TC_X509_valid_at(const TC_X509_certificate* certificate, const TC_X509_time* at,
                                int* valid)
 {
@@ -123,6 +170,10 @@ TC_TLV_result TC_X509_valid_at(const TC_X509_certificate* certificate, const TC_
   return tc_x509_time_window(at, 0, &certificate->not_before, &certificate->not_after, valid);
 }
 
+#endif
+
+#if TC_X509_NEEDS_CERTIFICATE || TC_X509_NEEDS_CRL_READ || TC_X509_NEEDS_OCSP_PARSE ||             \
+    TC_CMS_NEEDS_ATTRIBUTES
 TC_TLV_result tc_x509_time_value(const TC_TLV_element* element, TC_X509_time* out)
 {
   TC_X509_time parsed;
@@ -157,4 +208,5 @@ TC_TLV_result tc_x509_time_value(const TC_TLV_element* element, TC_X509_time* ou
   return TC_TLV_OK;
 }
 
+#endif
 #endif

@@ -11,6 +11,14 @@ It allocates nothing. The application owns I/O, reader selection and PIN entry. 
 `TC_ENABLE_TWIC` (CMake `TINY_CRYPTO_ENABLE_TWIC`), which the `twic` and `full`
 [application targets](targets.md) enable.
 
+PIV commands use the APDU and TLV engines internally. You can turn off
+`TINY_CRYPTO_APDU_ENABLE_CHANNEL` if the application only needs the PIV link.
+
+`TINY_CRYPTO_PIV_COMMAND_OPERATIONS` selects the public command APIs.
+For example, `piv-select+piv-get-data` exposes those PIV operations and
+the link lifecycle. `twic-select` and `twic-get-data` require TWIC support.
+The command returns `TC_PIV_UNSUPPORTED` when its application is excluded.
+
 ## Link
 
 A `TC_PIV_link` is one card session over a transport. `TC_PIV_link_init` takes
@@ -153,8 +161,76 @@ output only on `TC_TLV_OK`.
 - The pairing code is PIN-gated secret material (Part 1 Table 2). Wipe the response buffer it
   borrows when done.
 - `TC_PIV_certificate_decode` returns one DER certificate, borrowed from the container or, for
-  GZIP (CertInfo `01`, needs `TINY_CRYPTO_ENABLE_GZIP`), decoded into `der`. Every failure after
+  GZIP (CertInfo `01`), decoded into `der`. Enable `TINY_CRYPTO_ENABLE_GZIP` or the private
+  `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_GZIP` engine. Every failure after
   the argument checks wipes `der`.
+
+Rust applications can select `piv-object-ccc`, `piv-object-key-history`,
+`piv-object-bit-group`, or `piv-object-pairing-code` in their build manifest.
+The readers in `tiny_crypto_rust::piv::objects` borrow the input buffer.
+In CMake, the corresponding switches are `TINY_CRYPTO_PIV_ENABLE_CCC`,
+`TINY_CRYPTO_PIV_ENABLE_KEY_HISTORY`, `TINY_CRYPTO_PIV_ENABLE_BIT_GROUP`,
+and `TINY_CRYPTO_PIV_ENABLE_PAIRING_CODE`. Each needs `TINY_CRYPTO_ENABLE_TLV`.
+The Legacy and NEXGEN TWIC cards both expose the CCC through their PIV application.
+That application omits Key History, on-card comparison and the Pairing Code
+(TWIC Part 2 v5 section 4.2).
+
+Choose `piv-object-discovery` for PIV card policy or `twic-object-discovery`
+for the PIV or TWIC application on a TWIC card. `Discovery::read` returns
+the application AID and the two policy bytes. Select
+`piv-object-discovery-pin-reference` to call `PinUsage::preferred_pin` for
+a PIV application's VERIFY command. Use authenticated Discovery Object bytes
+when selecting a PIN on a card.
+
+Use `Chuid::read` with `piv-object-chuid` for SP 800-73-5 or
+`piv-object-chuid-legacy` for SP 800-73-4, including the PIV application on
+TWIC cards. The TWIC application has separate `twic-object-chuid-signed` and
+`twic-object-chuid-unsigned` selectors.
+The reader supplies the original encoded segments for CMS verification. It
+also preserves a legacy Authentication Key Map when the object includes one.
+In CMake, enable `TINY_CRYPTO_ENABLE_PIV_CHUID` with the
+`TINY_CRYPTO_PIV_CHUID_ENABLE_*` profile switches you need.
+
+Use `piv-object-printed` for PIV Printed Information and `twic-object-printed`
+for decrypted TWIC DFC109 contents. `printed::PrintedInformation` borrows the
+text fields and returns the expiration as a calendar date. Authenticate the
+card evidence before relying on those fields.
+
+Select `piv-object-fingerprint` for an INCITS 378 minutiae record, and
+`piv-object-face` or `twic-object-face` for the applicable INCITS 385 face
+profile. Use the TWIC profile for face records from a TWIC card's PIV
+application as well. Pass the record bytes from the CBEFF wrapper to the readers in
+`piv::objects::biometric`. The face reader checks every image block, and
+`FaceRecord::image` borrows an encoded JPEG or JPEG 2000 image. It rescans
+earlier blocks on each access. The application handles image decoding and
+biometric matching.
+
+For a PIV biometric object's `BC` value, enable `piv-object-cbeff` to borrow
+the record, CMS block, and exact signed bytes. Enable `piv-object-cbeff-metadata`
+to read the dates, creator, quality, encryption flag, and format identifiers.
+`piv-object-cbeff-format` identifies the declared format from those identifiers.
+An encrypted record needs decryption before its contents can be parsed.
+
+Enable `piv-object-security` to read the Security Object from either card.
+`security::SecurityObject` borrows its container-to-group map and CMS value.
+Authenticate the CMS and check that its LDS group numbers agree with the map
+before verifying card object hashes. [LDS security objects](lds.md)
+
+The readers in `piv::objects::certificate` borrow the certificate and its
+optional intermediate CVC or MSCUID. Select `piv-object-certificate-slot-read`
+for a PIV key slot, including one on a TWIC card,
+`piv-object-certificate-sm-signer-read` for a PIV Secure Messaging signer, or
+`twic-object-certificate-read` for the TWIC application.
+
+Replace `-read` with `-decode` for a decoder that checks DER framing and handles
+GZIP. Supply a `gzip::Workspace`, work budget, and buffer for the decoded certificate.
+A plain certificate borrows the input, while a compressed certificate borrows the
+output. Intermediate CVC and MSCUID fields always borrow the input. Parse and verify
+the DER certificate before trusting its contents. In CMake, set
+`TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_READ` or `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_DECODE`
+with `TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_SLOT`,
+`TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_SM_SIGNER`, or
+`TINY_CRYPTO_PIV_ENABLE_CERTIFICATE_TWIC`.
 
 ```c
 #include <tiny_crypto/piv_card_objects.h>
@@ -188,9 +264,26 @@ int inspect_objects(const TC_PIV_data_object* discovery_object,
 
 ## Catalog and inventory
 
-`TINY_CRYPTO_ENABLE_PIV_CATALOG` adds `<tiny_crypto/piv_catalog.h>`. `TC_PIV_catalog_count`,
-`TC_PIV_catalog_at` and `TC_PIV_catalog_find` return constant `TC_PIV_object_info` entries with
-each object's tag, access rule per interface, presence, capacity and `TC_PIV_OBJECT_SECRET` flag.
+Use `<tiny_crypto/piv_catalog.h>` to look up which objects an application can read and what
+access each interface requires. `TC_PIV_catalog_count` gives the table size. `TC_PIV_catalog_at`
+and `TC_PIV_catalog_find` return constant `TC_PIV_object_info` entries with the object's tag,
+access rules, presence, capacity and `TC_PIV_OBJECT_SECRET` flag.
+
+In Rust, select `piv-catalog`, `twic-catalog-legacy` or `twic-catalog-nexgen` in
+the [capability manifest](rust.md). Use `piv::catalog::Catalog::entries()` to list a profile's
+objects or `find(tag)` when you already have a GET DATA tag. Object tags borrow the static
+table. Each selector brings in its own table without a card transport.
+
+Use `piv-inventory`, `twic-inventory-legacy`, or `twic-inventory-nexgen` to
+read a selected application's catalog over the link. Enable `piv-select` or
+`twic-select` for the selection step. Pass `Link::read_inventory` a response
+pool, a work budget, and one `piv::inventory::Slot` per catalog entry.
+`ProtectedLink::read_inventory` sends the PIV reads under secure messaging.
+
+Use each object's `State` to distinguish an absent object from one you need
+to read after PIN verification or after opening VCI. The inventory borrows
+the pool and slots until you drop it. Its destructor clears retained responses
+and slots. Release it before reusing either buffer.
 
 | Application | Profile                                      | Catalog                                                  |
 | ----------- | -------------------------------------------- | -------------------------------------------------------- |
@@ -201,12 +294,16 @@ each object's tag, access rule per interface, presence, capacity and `TC_PIV_OBJ
 SELECT reports `TC_PIV_CARD` for the PIV application. Choose the credential profile separately
 when validating PIV-I or CIV.
 
-The secret entries are the Pairing Code `5FC123`, which needs the PIN and on contactless the VCI
-(Part 1 Table 2), and the TWIC Privacy Key `DFC101`, contact only (TWIC Part 2 v5 section 4.5). On
-the TWIC application only `DFC001`, `DFC002` and `DFC121` are optional. Keys and the TWIC
-E-stickers are outside the catalogs.
+The catalogs mark the Pairing Code `5FC123` and TWIC Privacy Key `DFC101` as secret.
+The Pairing Code allows PIN or on-card comparison and requires a virtual contact interface over
+contactless (SP 800-73-5 Part 1 Table 2). The TWIC Privacy Key is contact only (TWIC Part 2 v5
+section 4.5). On the TWIC application only `DFC001`, `DFC002` and `DFC121` are optional. Keys and
+the TWIC E-stickers are outside the catalogs.
 
-`TC_PIV_inventory_read` reads the selected application's catalog into one caller pool. It checks
+`TINY_CRYPTO_ENABLE_PIV_CATALOG` also builds the C inventory reader. For a smaller build,
+enable `TINY_CRYPTO_ENABLE_PIV_INVENTORY`, the matching `TINY_CRYPTO_PIV_INVENTORY_ENABLE_*`
+profile, and its catalog table. `TC_PIV_inventory_read`
+reads the selected application's catalog into one caller pool. It checks
 each access rule against the link state before sending, and OCC is never available:
 
 | State        | Meaning                                                                  |
@@ -283,6 +380,8 @@ The certificate must assert digitalSignature, and an RSA exponent must be 65537 
 RSA challenges use SHA-256 with PKCS #1 v1.5, or PSS with MGF1 and a 32-byte salt. The command is
 GENERAL AUTHENTICATE (Part 2 Appendix A.4.1), chained above 255 bytes, and the answer must be
 exactly `7C {82 L signature}`.
+Use `TINY_CRYPTO_PIV_KEY_PROOF_ALGORITHMS` to select the ECDSA curves and RSA width and padding
+pairs the reader accepts.
 
 | Key  | Application  | Contact    | Contactless        |
 | ---- | ------------ | ---------- | ------------------ |
@@ -297,6 +396,16 @@ reports verified, so prove `9C` directly after the session's PIN submission.
 The TWIC application proves `9E` on NEXGEN cards only, under its SELECT profile (TWIC Part 2 v5
 section 5.3), and returns `TC_PIV_UNSUPPORTED` on Legacy cards. A TWIC Legacy card proves its card
 key on its PIV application, with `TC_TWIC_LEGACY_CARD` in the request.
+`TC_PIV_key_prove` draws a 32-byte digest for RSA. For the longer TWIC NEXGEN challenge,
+enable `TINY_CRYPTO_ENABLE_TWIC_NEXGEN_KEY_PROOF` and call `TC_TWIC_nexgen_key_prove`.
+It draws 127 fresh random bytes and hashes them with SHA-256 before encoding the RSA-2048
+challenge. PSS draws a separate 32-byte salt. This follows TWIC Part 3 v4 section 4.4.4
+and the `9E07` command in Part 2 v5 sections 4.5 and 5.3. Use
+`TINY_CRYPTO_TWIC_NEXGEN_KEY_PROOF_PADDING` to select PKCS #1 v1.5, PSS, or both.
+
+Select the TWIC application, or explicitly request the PIV alternate route after checking
+TSA issuance and TWIC identifiers. Validate the Card Authentication certificate and check
+revocation before either route. The proof verifies that the card holds the certificate key.
 
 `TC_PIV_key_proof_workspace` holds the challenge, the request and the answer. Argument errors,
 refusals, the Legacy TWIC application and a provider without `verify_digest` leave it unchanged,

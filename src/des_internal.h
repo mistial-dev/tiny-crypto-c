@@ -9,6 +9,34 @@
 #include <tiny_crypto/des.h>
 #include "block_cipher_internal.h"
 
+/* CMAC and ISO 9797-1 select TDEA independently of the cipher mode gate. */
+#define TC_DES_TDEA_PRIMITIVE                                                                      \
+  ((TC_DES_PUBLIC && TC_DES_ENABLE_TDES) || TC_DES_ISO9797_CBC_MASK || TC_AN10922_HAVE_TDEA ||     \
+   ((TC_DES_CMAC_STREAM_MASK | TC_DES_CMAC_GENERATE_ONESHOT_MASK | TC_DES_CMAC_VERIFY_MASK |       \
+     TC_DES_BINDING_KEY_MASK) &                                                                    \
+    6))
+
+/* A width bit identifies the key bundle independently of its schedule size. */
+static inline unsigned tc_des_key_width(size_t key_bytes)
+{
+  return key_bytes == TC_DES_KEYLEN        ? 1u
+         : key_bytes == TC_DES_KEYLEN_2KEY ? 2u
+         : key_bytes == TC_DES_KEYLEN_3KEY ? 4u
+                                           : 0u;
+}
+
+#define TC_DES_NEED_FORWARD                                                                        \
+  (TC_DES_ENABLE_ECB_ENCRYPT || TC_DES_ENABLE_CBC_ENCRYPT || TC_DES_ENABLE_CBC_DECRYPT_INVERSE ||  \
+   TC_DES_ENABLE_CTR || TC_DES_ENABLE_OFB || TC_DES_PUBLIC_CFB(1) || TC_DES_PUBLIC_CFB(8) ||       \
+   TC_DES_PUBLIC_CFB(64) || TC_DES_CMAC_STREAM_MASK || TC_DES_CMAC_GENERATE_ONESHOT_MASK ||        \
+   TC_DES_CMAC_VERIFY_MASK || TC_DES_ISO9797_MASK || TC_AN10922_HAVE_TDEA ||                       \
+   TC_DES_BINDING_MASK(BLOCK_ENCRYPT) || TC_DES_BINDING_MASK(CBC_ENCRYPT) ||                       \
+   TC_DES_BINDING_MASK(CBC_DECRYPT_INVERSE) || TC_DES_BINDING_STREAM_MASK)
+#define TC_DES_NEED_INVERSE                                                                        \
+  (TC_DES_ENABLE_ECB_DECRYPT || TC_DES_ENABLE_CBC_DECRYPT || TC_DES_ENABLE_CBC_ENCRYPT_INVERSE ||  \
+   TC_DES_BINDING_MASK(BLOCK_DECRYPT) || TC_DES_BINDING_MASK(CBC_DECRYPT) ||                       \
+   TC_DES_BINDING_MASK(CBC_ENCRYPT_INVERSE))
+
 /* Reject weak and semi-weak component keys and bundles that collapse to
  * single DES. keylen is 8, 16 or 24. */
 int tc_des_bundle_is_rejected(const uint8_t* key, size_t keylen);
@@ -26,7 +54,10 @@ void tc_des_encrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLE
 /* Inverse of tc_des_encrypt_scheduled: D(K3), E(K2), D(K1) when triple. */
 void tc_des_decrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLEN], int triple);
 
-#if TC_ENABLE_KDF
+#if TC_DES_CMAC_KDF
+TC_status tc_des_cmac_kdf_init(struct TC_DES_CMAC_ctx* ctx, TC_bytes key, unsigned widths);
+TC_status tc_des_cmac_kdf_update(struct TC_DES_CMAC_ctx* ctx, TC_bytes data);
+void tc_des_cmac_kdf_clear(struct TC_DES_CMAC_ctx* ctx);
 /* Write the full tag of a live streaming CMAC context and reset it to the
  * start of a new message under the same key, for the KBKDF, which derives
  * many blocks under one key. A cipher failure wipes the context. */
@@ -38,6 +69,30 @@ typedef struct {
   const void* schedule;
   int triple;
 } tc_des_block_key;
+
+#define TC_DES_NEED_CFB(bits) ((TC_DES_PUBLIC_CFB(bits)) || TC_DES_BINDING_CFB_MASK(bits))
+#define TC_DES_CFB_ENCRYPTS(bits)                                                                  \
+  ((TC_DES_ENABLE_CFB##bits##_ENCRYPT) || TC_DES_BINDING_MASK(CFB##bits##_ENCRYPT))
+#define TC_DES_CFB_DECRYPTS(bits)                                                                  \
+  ((TC_DES_ENABLE_CFB##bits##_DECRYPT) || TC_DES_BINDING_MASK(CFB##bits##_DECRYPT))
+
+/* The caller validates spans and the feedback state before borrowing them. */
+#if TC_DES_NEED_CFB(1)
+static inline size_t tc_des_cfb1_bytes(size_t bits)
+{
+  return bits / 8u + (bits % 8u != 0);
+}
+TC_status tc_des_cfb1_apply(const tc_des_block_key* key, uint8_t* iv, uint8_t* buf,
+                            size_t bit_length, int decrypt);
+#endif
+#if TC_DES_NEED_CFB(8)
+TC_status tc_des_cfb8_apply(const tc_des_block_key* key, uint8_t* iv, uint8_t* buf, size_t length,
+                            int decrypt);
+#endif
+#if TC_DES_NEED_CFB(64)
+TC_status tc_des_cfb64_apply(const tc_des_block_key* key, uint8_t* iv, uint8_t* finished,
+                             uint8_t* buf, size_t length, int decrypt);
+#endif
 
 /* The DES block cipher cannot fail. */
 static inline TC_status tc_des_block_encrypt(const void* key, uint8_t* block)
@@ -77,8 +132,7 @@ static inline tc_block_cipher tc_des_block_cipher(const tc_des_block_key* key)
 /* Descriptor with the inverse cipher, for CBC decryption. */
 static inline tc_block_cipher tc_des_block_cipher_inverse(const tc_des_block_key* key)
 {
-  const tc_block_cipher cipher = {TC_DES_BLOCKLEN, key, TC_DES_DESCRIPTOR_ENCRYPT,
-                                  TC_DES_DESCRIPTOR_DECRYPT};
+  const tc_block_cipher cipher = {TC_DES_BLOCKLEN, key, NULL, TC_DES_DESCRIPTOR_DECRYPT};
   return cipher;
 }
 
@@ -86,8 +140,20 @@ static inline tc_block_cipher tc_des_block_cipher_inverse(const tc_des_block_key
  * inverse cipher and CBC decryption the forward one. */
 static inline tc_block_cipher tc_des_block_cipher_swapped(const tc_des_block_key* key)
 {
-  const tc_block_cipher cipher = {TC_DES_BLOCKLEN, key, TC_DES_DESCRIPTOR_DECRYPT,
-                                  TC_DES_DESCRIPTOR_ENCRYPT};
+  const tc_block_cipher cipher = {
+      TC_DES_BLOCKLEN,
+      key,
+#if TC_DES_NEED_INVERSE
+      TC_DES_DESCRIPTOR_DECRYPT,
+#else
+      NULL,
+#endif
+#if TC_DES_NEED_FORWARD
+      TC_DES_DESCRIPTOR_ENCRYPT,
+#else
+      NULL,
+#endif
+  };
   return cipher;
 }
 

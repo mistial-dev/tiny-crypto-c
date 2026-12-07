@@ -4,7 +4,8 @@
  * Hash algorithm metadata: digest lengths and DER prefixes. */
 #include <tiny_crypto/common.h>
 #if TC_ENABLE_SHA1 || TC_ENABLE_SHA224 || TC_ENABLE_SHA256 || TC_ENABLE_SHA384 ||                  \
-    TC_ENABLE_SHA512 || TC_ENABLE_DER || TC_ENABLE_RSA
+    TC_ENABLE_SHA512 || TC_ENABLE_DER || TC_ENABLE_RSA || TC_X509_SIG_SELECTED(DIGEST) ||          \
+    TC_ENABLE_X509_OCSP_REQUEST || TC_ENABLE_KEY_CHALLENGE
 #include "hash_info_internal.h"
 
 int tc_hash_info_get(TC_hash_algorithm algorithm, tc_hash_info* out)

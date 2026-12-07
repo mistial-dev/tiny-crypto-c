@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+use tiny_crypto_c_sys as sys;
+
+/// Command whose status word is being interpreted.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Command {
+    Select,
+    GetData,
+    Verify,
+    GeneralAuthenticate,
+}
+
+/// Meaning of a status word in its application and command context.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StatusMeaning {
+    Success,
+    EndOfObject,
+    VerificationFailed { retries: Option<u8> },
+    SecureMessagingUnsupported,
+    SecurityStatus,
+    Blocked,
+    SecureMessagingMissing,
+    SecureMessagingIncorrect,
+    WrongData,
+    NotSupported,
+    NotFound,
+    NoMemory,
+    WrongParameters,
+    ReferenceNotFound,
+    Other,
+}
+
+/// Interpret a status word returned by the PIV application.
+#[cfg(tc_capability = "piv-status")]
+pub fn classify_piv_status(word: u16, command: Command) -> StatusMeaning {
+    classify(
+        word,
+        command,
+        sys::TC_PIV_application_id_TC_PIV_APPLICATION_PIV,
+    )
+}
+
+/// Interpret a status word returned by the TWIC application.
+#[cfg(tc_capability = "twic-status")]
+pub fn classify_twic_status(word: u16, command: Command) -> StatusMeaning {
+    classify(
+        word,
+        command,
+        sys::TC_PIV_application_id_TC_PIV_APPLICATION_TWIC,
+    )
+}
+
+fn classify(word: u16, command: Command, application: sys::TC_PIV_application_id) -> StatusMeaning {
+    let command = match command {
+        Command::Select => sys::TC_PIV_command_TC_PIV_COMMAND_SELECT,
+        Command::GetData => sys::TC_PIV_command_TC_PIV_COMMAND_GET_DATA,
+        Command::Verify => sys::TC_PIV_command_TC_PIV_COMMAND_VERIFY,
+        Command::GeneralAuthenticate => sys::TC_PIV_command_TC_PIV_COMMAND_GENERAL_AUTHENTICATE,
+    };
+    let mut retries = core::ffi::c_uint::MAX;
+    match unsafe { sys::TC_PIV_status_classify(word, command, application, &mut retries) } {
+        sys::TC_PIV_status_TC_PIV_SW_SUCCESS => StatusMeaning::Success,
+        sys::TC_PIV_status_TC_PIV_SW_END_OF_OBJECT => StatusMeaning::EndOfObject,
+        sys::TC_PIV_status_TC_PIV_SW_VERIFY_FAILED => StatusMeaning::VerificationFailed {
+            retries: u8::try_from(retries).ok(),
+        },
+        sys::TC_PIV_status_TC_PIV_SW_SM_UNSUPPORTED => StatusMeaning::SecureMessagingUnsupported,
+        sys::TC_PIV_status_TC_PIV_SW_SECURITY_STATUS => StatusMeaning::SecurityStatus,
+        sys::TC_PIV_status_TC_PIV_SW_BLOCKED => StatusMeaning::Blocked,
+        sys::TC_PIV_status_TC_PIV_SW_SM_MISSING => StatusMeaning::SecureMessagingMissing,
+        sys::TC_PIV_status_TC_PIV_SW_SM_INCORRECT => StatusMeaning::SecureMessagingIncorrect,
+        sys::TC_PIV_status_TC_PIV_SW_WRONG_DATA => StatusMeaning::WrongData,
+        sys::TC_PIV_status_TC_PIV_SW_NOT_SUPPORTED => StatusMeaning::NotSupported,
+        sys::TC_PIV_status_TC_PIV_SW_NOT_FOUND => StatusMeaning::NotFound,
+        sys::TC_PIV_status_TC_PIV_SW_NO_MEMORY => StatusMeaning::NoMemory,
+        sys::TC_PIV_status_TC_PIV_SW_WRONG_P1P2 => StatusMeaning::WrongParameters,
+        sys::TC_PIV_status_TC_PIV_SW_REFERENCE_NOT_FOUND => StatusMeaning::ReferenceNotFound,
+        _ => StatusMeaning::Other,
+    }
+}

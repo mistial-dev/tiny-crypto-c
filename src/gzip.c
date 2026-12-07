@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "inflate_internal.h"
 #include "crc_internal.h"
-#if TC_ENABLE_GZIP
+#if TC_GZIP_NEEDS_DECODER
 
 enum {
   GZIP_HEADER_BYTES = 10,

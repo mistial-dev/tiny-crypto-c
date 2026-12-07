@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* X.509 CRL reader, extension decoding, entry lookup and CRL indexes.
  * Standards: RFC 5280 sections 5 and 6.3.
- * Configuration: TC_ENABLE_X509_REVOCATION.
+ * Configuration: TC_ENABLE_X509_CRL_READ, TC_ENABLE_X509_CRL_EXTENSIONS,
+ * TC_ENABLE_X509_CRL_INDEX and TC_ENABLE_X509_REVOCATION.
  * Limitations: parsing and lookup. x509_revocation.h authenticates CRLs and
  * applies them to a path.
  * Contracts: docs/api.md, including its size_t work units.
@@ -25,7 +26,7 @@ typedef struct {
 
 /* Library-managed source results. Targets, matches and digest stay unchanged
  * while the prepared CRL is used. A lookup covers an exact serial/issuer pair.
- * Signature verification and trust policy are applied by the revocation resolver. */
+ * The revocation resolver applies signature, trust, scope and freshness checks. */
 typedef struct {
   const TC_X509_crl_target* targets;
   const TC_X509_crl_match* matches;
@@ -50,14 +51,12 @@ typedef struct {
   uint16_t reasons;
   int has_reasons, user_only, ca_only, indirect, attribute_only;
 } TC_X509_crl_distribution;
-enum {
-  TC_X509_CRL_EXT_NUMBER = 1u << 0,
-  TC_X509_CRL_EXT_DELTA = 1u << 1,
-  TC_X509_CRL_EXT_AUTHORITY = 1u << 2,
-  TC_X509_CRL_EXT_DISTRIBUTION = 1u << 3,
-  TC_X509_CRL_EXT_FRESHEST = 1u << 4,
-  TC_X509_CRL_EXT_ISSUER_ALT = 1u << 5
-};
+#define TC_X509_CRL_EXT_NUMBER (1u << 0)
+#define TC_X509_CRL_EXT_DELTA (1u << 1)
+#define TC_X509_CRL_EXT_AUTHORITY (1u << 2)
+#define TC_X509_CRL_EXT_DISTRIBUTION (1u << 3)
+#define TC_X509_CRL_EXT_FRESHEST (1u << 4)
+#define TC_X509_CRL_EXT_ISSUER_ALT (1u << 5)
 typedef struct {
   TC_bytes number, base_number, distribution_encoded, freshest, issuer_alt;
   TC_bytes unknown_critical_oid;
@@ -79,7 +78,7 @@ typedef struct {
   size_t other_count;
 } TC_X509_crl_index;
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_ENABLE_X509_CRL_READ || TC_ENABLE_X509_REVOCATION
 /* Read a DER CertificateList and check every revoked entry (RFC 5280
  * sections 5.1 and 5.3). Spans borrow the unchanged input. revoked and
  * extensions keep their SEQUENCE wrappers. Read CRL extensions with
@@ -97,7 +96,9 @@ typedef struct {
  * work are provisional on failure. */
 TC_TLV_result TC_X509_crl_read(TC_bytes encoded, const TC_TLV_limits* limits, TC_TLV_frames frames,
                                size_t* work, TC_X509_crl* out);
+#endif
 
+#if TC_ENABLE_X509_CRL_EXTENSIONS || TC_ENABLE_X509_REVOCATION
 /* Read crl.extensions, or {NULL, 0} when absent (RFC 5280 section 5.2).
  * present and critical use the TC_X509_CRL_EXT masks. Number spans hold
  * INTEGER contents. An unknown critical OID is reported in
@@ -116,7 +117,9 @@ TC_TLV_result TC_X509_crl_read(TC_bytes encoded, const TC_TLV_limits* limits, TC
 TC_TLV_result TC_X509_crl_extensions_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                           const TC_X509_workspace* workspace, size_t* work,
                                           TC_X509_crl_extensions* out);
+#endif
 
+#if TC_X509_NEEDS_CRL_INDEX
 /* Read count DER CRLs once into caller-owned records and publish them as an
  * index. Each record holds the parsed CRL, its extensions and its extension
  * policy (RFC 5280 section 5.2). A CRL whose policy is INVALID or UNSUPPORTED

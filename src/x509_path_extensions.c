@@ -4,7 +4,9 @@
  * Path-relevant certificate extensions: one summary per certificate and the
  * usage and critical-extension pass that reads it (RFC 5280 section 6.1). */
 #include <tiny_crypto/x509.h>
-#if TC_ENABLE_X509_PATH
+#include "pki_internal.h"
+#include "der_internal.h"
+#if TC_X509_NEEDS_PATH
 #include "x509_path_internal.h"
 #include "pki_extensions_internal.h"
 #include "internal.h"
@@ -43,13 +45,13 @@ static TC_TLV_result summary_decode(TC_X509_extension_summary* summary, int slot
 {
   switch (slot) {
   case TC_X509_SUMMARY_BASIC_CONSTRAINTS:
-    return TC_X509_basic_constraints_read(value, limits, &summary->basic);
+    return tc_x509_basic_constraints_read(value, limits, &summary->basic);
   case TC_X509_SUMMARY_KEY_USAGE:
-    return TC_X509_key_usage_read(value, limits, &summary->key_usage);
+    return tc_x509_key_usage_read(value, limits, &summary->key_usage);
   case TC_X509_SUMMARY_POLICY_CONSTRAINTS:
-    return TC_X509_policy_constraints_read(value, limits, &summary->policy_constraints);
+    return tc_x509_policy_constraints_read(value, limits, &summary->policy_constraints);
   case TC_X509_SUMMARY_INHIBIT_ANY:
-    return TC_DER_uint32(value, &summary->inhibit_any);
+    return tc_der_uint32(value, &summary->inhibit_any);
   default:
     return TC_TLV_OK;
   }
@@ -113,7 +115,7 @@ static TC_TLV_result extended_key_usage_permits(TC_bytes value, const tc_x509_pa
   *permitted = !usage->purpose.length;
   if (tc_pki_work_charge(work, value.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  result = TC_X509_extended_key_usage_read(value, limits, workspace->oids, workspace->oid_capacity,
+  result = tc_x509_extended_key_usage_read(value, limits, workspace->oids, workspace->oid_capacity,
                                            &count);
   if (result != TC_TLV_OK)
     return result;
@@ -185,7 +187,7 @@ TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
     if (has_constraints) {
       const TC_bytes value = extensions->values[TC_X509_SUMMARY_NAME_CONSTRAINTS];
       TC_X509_name_constraints constraints;
-      result = TC_X509_name_constraints_read(value, input->limits, &constraints);
+      result = tc_x509_name_constraints_read(value, input->limits, &constraints);
       if (result != TC_TLV_OK)
         return result;
       /* The names pass checked issuer distances. The target's constraints

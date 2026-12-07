@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Card Capability Container reader. */
 #include <tiny_crypto/piv_card_objects.h>
-#if TC_ENABLE_PIV_OBJECTS
+#include "tlv_internal.h"
+#if TC_PIV_ENABLE_CCC
 #include "internal.h"
 #include "piv_card_objects_internal.h"
 #include "pki_internal.h"
@@ -84,7 +85,7 @@ static TC_TLV_result ccc_read(TC_bytes encoded, TC_PIV_container_encoding encodi
   TC_TLV_result result = tc_piv_object_contents(encoded, encoding, out, sizeof *out, &contents);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_reader_init(&reader, contents, TC_TLV_ISO7816, &tc_piv_object_limits);
+  result = tc_tlv_reader_init(&reader, contents, TC_TLV_ISO7816, &tc_piv_object_limits);
   for (size_t i = 0; result == TC_TLV_OK && i < ERROR_DETECTION_FIELD; ++i)
     result = field_read(&reader, &ccc_fields[i], &values[i]);
   for (size_t i = 0; result == TC_TLV_OK && i < 2; ++i)

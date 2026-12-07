@@ -22,16 +22,17 @@ int main(void)
 }
 ")
 
-function(configure_case label expected master cert tbs info path)
+function(configure_case label expected master cert tbs info der)
   execute_process(COMMAND "${CMAKE_COMMAND}" -S "${SOURCE_DIR}"
       -B "${BINARY_DIR}/${label}"
       -DTINY_CRYPTO_BUILD_TESTS=OFF -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
-      -DTINY_CRYPTO_RESOURCE_PROFILE=desktop
+      -DTINY_CRYPTO_ENABLE_X509_PATH=OFF
+      -DTINY_CRYPTO_ENABLE_TLV=ON
+      -DTINY_CRYPTO_ENABLE_DER=${der}
       -DTINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT=${master}
       -DTINY_CRYPTO_TAF_ENABLE_CERTIFICATE=${cert}
       -DTINY_CRYPTO_TAF_ENABLE_TBS_CERTIFICATE=${tbs}
       -DTINY_CRYPTO_TAF_ENABLE_TRUST_ANCHOR_INFO=${info}
-      -DTINY_CRYPTO_ENABLE_X509_PATH=${path}
       OUTPUT_VARIABLE output ERROR_VARIABLE error RESULT_VARIABLE result)
   if(expected STREQUAL "pass" AND NOT result EQUAL 0)
     message(FATAL_ERROR "${label} should configure: ${output}\n${error}")
@@ -74,15 +75,13 @@ foreach(mask RANGE 1 7)
 endforeach()
 configure_case(none fail ON OFF OFF OFF ON)
 configure_case(orphan fail OFF ON OFF OFF ON)
-configure_case(no-path fail ON ON OFF OFF OFF)
+configure_case(no-der fail ON ON OFF OFF OFF)
 # AUTO follows the master switch, including when it is enabled on a profile
 # whose ordinary defaults omit X.509.
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${SOURCE_DIR}"
     -B "${BINARY_DIR}/auto"
     -DTINY_CRYPTO_BUILD_TESTS=OFF
     -DTINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT=ON
-    -DTINY_CRYPTO_ENABLE_X509_PATH=ON
-    -DTINY_CRYPTO_ENABLE_X509=ON
     -DTINY_CRYPTO_ENABLE_DER=ON
     -DTINY_CRYPTO_ENABLE_TLV=ON
     OUTPUT_VARIABLE output ERROR_VARIABLE error RESULT_VARIABLE result)
@@ -95,7 +94,7 @@ foreach(mask RANGE 1 7)
   math(EXPR tbs "(${mask} >> 1) & 1")
   math(EXPR info "(${mask} >> 2) & 1")
   execute_process(COMMAND "${C_COMPILER}" -std=c99 -fsyntax-only
-      -I "${SOURCE_DIR}/src" -DTC_RESOURCE_PROFILE=3
+      -I "${SOURCE_DIR}/src" -DTC_ENABLE_DER=1 -DTC_ENABLE_TLV=1
       -DTC_ENABLE_TRUST_ANCHOR_FORMAT=1
       -DTC_TAF_ENABLE_CERTIFICATE=${cert}
       -DTC_TAF_ENABLE_TBS_CERTIFICATE=${tbs}
@@ -120,12 +119,12 @@ foreach(definition IN ITEMS
   endif()
 endforeach()
 foreach(arguments IN ITEMS
-    "TC_ENABLE_TRUST_ANCHOR_FORMAT=1,TC_TAF_ENABLE_CERTIFICATE=0,TC_TAF_ENABLE_TBS_CERTIFICATE=0,TC_TAF_ENABLE_TRUST_ANCHOR_INFO=0"
-    "TC_ENABLE_TRUST_ANCHOR_FORMAT=0,TC_TAF_ENABLE_CERTIFICATE=1"
-    "TC_ENABLE_TRUST_ANCHOR_FORMAT=1,TC_ENABLE_X509_PATH=0")
+    "TC_ENABLE_TRUST_ANCHOR_FORMAT=1,TC_ENABLE_DER=1,TC_TAF_ENABLE_CERTIFICATE=0,TC_TAF_ENABLE_TBS_CERTIFICATE=0,TC_TAF_ENABLE_TRUST_ANCHOR_INFO=0"
+    "TC_ENABLE_TRUST_ANCHOR_FORMAT=0,TC_ENABLE_DER=1,TC_TAF_ENABLE_CERTIFICATE=1"
+    "TC_ENABLE_TRUST_ANCHOR_FORMAT=1,TC_ENABLE_DER=0")
   string(REPLACE "," ";" definitions "${arguments}")
   set(command "${C_COMPILER}" -std=c99 -fsyntax-only
-      -I "${SOURCE_DIR}/src" -DTC_RESOURCE_PROFILE=3)
+      -I "${SOURCE_DIR}/src" -DTC_ENABLE_TLV=1)
   foreach(definition IN LISTS definitions)
     list(APPEND command "-D${definition}")
   endforeach()
@@ -137,8 +136,7 @@ foreach(arguments IN ITEMS
 endforeach()
 execute_process(COMMAND "${C_COMPILER}" -std=c99 -fsyntax-only
     -I "${SOURCE_DIR}/src" -DTC_RESOURCE_PROFILE=0
-    -DTC_ENABLE_TRUST_ANCHOR_FORMAT=1 -DTC_ENABLE_X509_PATH=1
-    -DTC_ENABLE_X509=1 -DTC_ENABLE_DER=1 -DTC_ENABLE_TLV=1
+    -DTC_ENABLE_TRUST_ANCHOR_FORMAT=1 -DTC_ENABLE_DER=1 -DTC_ENABLE_TLV=1
     "${BINARY_DIR}/probe.c"
     OUTPUT_VARIABLE output ERROR_VARIABLE error RESULT_VARIABLE result)
 if(NOT result EQUAL 0)

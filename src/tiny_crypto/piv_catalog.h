@@ -5,7 +5,10 @@
  * Standards: NIST SP 800-73-5 Part 1 sections 3.5 and 4.1.1, Tables 2, 3 and
  * 8, Part 2 section 3.1.2. TWIC Part 2 v5 sections 3.3.6, 4.5, 4.6, 4.7 and
  * 5.2.
- * Configuration: TC_ENABLE_PIV_CATALOG (requires TC_ENABLE_PIV_COMMAND).
+ * Configuration: use TC_PIV_ENABLE_CATALOG_TABLE for PIV, or
+ * TC_PIV_ENABLE_TWIC_LEGACY_CATALOG / TC_PIV_ENABLE_TWIC_NEXGEN_CATALOG for TWIC.
+ * TC_ENABLE_PIV_CATALOG adds inventory reads and requires TC_ENABLE_PIV_COMMAND.
+ * TC_ENABLE_PIV_INVENTORY builds the same reader for separately enabled tables.
  * Limitations: the catalogs hold the readable objects only. Keys, the TWIC
  * E-stickers (TWIC Part 2 v5 4.5 notes 1 and 3) and the PIV data model
  * application of a TWIC card under TWIC rules (4.2) are outside them. OCC is
@@ -65,7 +68,7 @@ typedef enum {
 
 /* TC_PIV_object_info.flags: the value is secret material, the pairing code
  * (Part 1 Table 44) or the TWIC Privacy Key (TWIC Part 2 v5 4.6.2). */
-enum { TC_PIV_OBJECT_SECRET = 1u << 0 };
+#define TC_PIV_OBJECT_SECRET (1u << 0)
 
 /* One catalog entry.
  * tag, tag_length    the GET DATA tag, 1 to 3 bytes.
@@ -89,7 +92,7 @@ typedef struct {
 #define TC_PIV_CATALOG_PIV_OBJECTS 36u
 
 /* Catalogs by application and profile:
- * - PIV application, TC_PIV_CARD: the 36 objects of SP 800-73-5 Part 1
+ * - PIV application on PIV, PIV-I or CIV: the 36 objects of SP 800-73-5 Part 1
  *   Table 3 in that order, with the Table 2 rules and the Table 8 container
  *   IDs, capacities and key references. The Pairing Code container 5FC123
  *   is PIN_OR_OCC on contact, VCI_PIN_OR_OCC on contactless and
@@ -104,7 +107,7 @@ typedef struct {
  * The tables are constant. The returned pointers stay valid for the life of
  * the program. */
 
-#if TC_ENABLE_PIV_CATALOG
+#if TC_PIV_HAS_CATALOG
 /* Entries in the catalog, or 0 when the pair has none. */
 size_t TC_PIV_catalog_count(TC_PIV_application_id application, TC_PIV_card_profile profile);
 
@@ -161,7 +164,7 @@ typedef struct {
 
 /* TC_PIV_inventory_plan.flags: read the Pairing Code container 5FC123 when
  * its rule is met. Without the flag it is SKIPPED. */
-enum { TC_PIV_INVENTORY_PAIRING_CODE = 1u << 0 };
+#define TC_PIV_INVENTORY_PAIRING_CODE (1u << 0)
 
 /* Inventory options. max_object_bytes caps the data bytes of one object,
  * and each read gets TC_PIV_RESPONSE_BYTES(max_object_bytes) of the pool at
@@ -195,7 +198,7 @@ typedef struct {
  * card may store more. SD 33 card 2 needs about 26 KiB. */
 #define TC_PIV_INVENTORY_POOL_BYTES 77620ul
 
-#if TC_ENABLE_PIV_CATALOG
+#if TC_PIV_NEEDS_INVENTORY
 /* Read the catalog of the application selected on link, in catalog order,
  * with TC_PIV_get_data. Each object's rule for the link interface is checked
  * against the link state first: PIN needs pin_verified, VCI needs vci, and

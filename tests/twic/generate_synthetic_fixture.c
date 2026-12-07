@@ -3,6 +3,7 @@
 /* Test-only fixture builder. Inputs are the checked-in synthetic private keys. */
 #include "../cms/openssl_fixture.h"
 #include "fascn_fixture.h"
+#include "openssl_ocsp.h"
 #include <openssl/pem.h>
 #include <openssl/evp.h>
 #include <stdio.h>
@@ -79,6 +80,40 @@ static void write_cert(const char* directory, const char* name, X509* cert, EVP_
   uint8_t der[CAPACITY];
   size_t length = encode_certificate(cert, issuer_key, EVP_sha256(), der, sizeof der);
   write_file(directory, name, der, length);
+}
+
+static void write_card_ocsp(const char* directory, const char* name, X509* card, X509* issuer,
+                            EVP_PKEY* key, int status)
+{
+  /* The NEXGEN replay evaluates on 2026-01-01, inside this one-day window. */
+  const time_t at = 1767225600;
+  ASN1_TIME* current = ASN1_TIME_set(NULL, at - 3600);
+  ASN1_TIME* next = ASN1_TIME_set(NULL, at + 86400);
+  ASN1_TIME* revoked = ASN1_TIME_set(NULL, at - 86400);
+  munit_assert_not_null(current);
+  munit_assert_not_null(next);
+  munit_assert_not_null(revoked);
+  OCSP_CERTID* id = OCSP_cert_to_id(EVP_sha256(), card, issuer);
+  OCSP_BASICRESP* basic = OCSP_BASICRESP_new();
+  munit_assert_not_null(id);
+  munit_assert_not_null(basic);
+  munit_assert_not_null(OCSP_basic_add1_status(basic, id, status, OCSP_REVOKED_STATUS_UNSPECIFIED,
+                                               revoked, current, next));
+  munit_assert_int(OCSP_basic_sign(basic, issuer, key, EVP_sha256(), NULL, OCSP_NOCERTS), ==, 1);
+  tc_test_ocsp_set_produced_at(basic, at, key);
+  OCSP_RESPONSE* response = OCSP_response_create(OCSP_RESPONSE_STATUS_SUCCESSFUL, basic);
+  munit_assert_not_null(response);
+  unsigned char* der = NULL;
+  const int length = i2d_OCSP_RESPONSE(response, &der);
+  munit_assert_int(length, >, 0);
+  write_file(directory, name, der, (size_t)length);
+  OPENSSL_free(der);
+  OCSP_RESPONSE_free(response);
+  OCSP_BASICRESP_free(basic);
+  OCSP_CERTID_free(id);
+  ASN1_TIME_free(revoked);
+  ASN1_TIME_free(next);
+  ASN1_TIME_free(current);
 }
 
 static size_t field(uint8_t* output, uint8_t tag, const uint8_t* value, size_t length)
@@ -440,6 +475,12 @@ static void make_profile(const char* profile, const char* directory, const char*
   add_authority_key_id(card, issuer);
   add_extension(card, NID_subject_key_identifier, "hash");
   write_cert(directory, "card.der", card, issuer_key);
+  if (!legacy) {
+    write_card_ocsp(directory, "card-ocsp-good.der", card, issuer, issuer_key,
+                    V_OCSP_CERTSTATUS_GOOD);
+    write_card_ocsp(directory, "card-ocsp-revoked.der", card, issuer, issuer_key,
+                    V_OCSP_CERTSTATUS_REVOKED);
+  }
   write_certificate_object(directory, "piv-card-auth-cert.bin", card, issuer_key);
   if (!legacy)
     write_certificate_object(directory, "card-auth-cert.bin", card, issuer_key);
@@ -526,12 +567,13 @@ static void make_profile(const char* profile, const char* directory, const char*
     for (size_t i = 0; i < sizeof piv_empty / sizeof *piv_empty; ++i)
       write_file(directory, piv_empty[i], empty_object, sizeof empty_object);
     static const uint8_t discovery[] = {0x7e, 18, 0x4f, 11, 0xa0, 0,    0,    3, 0x67, 0x20,
-                                        0,    0,  1,    1,  3,    0x5f, 0x2f, 2, 0x40, 0};
+                                        0,    0,  1,    1,  3,    0x5f, 0x2f, 2, 0,    0};
     write_file(directory, "discovery.bin", discovery, sizeof discovery);
     uint8_t piv_twic_discovery[sizeof discovery];
     memcpy(piv_twic_discovery, discovery, sizeof discovery);
     static const uint8_t piv_aid[] = {0xa0, 0, 0, 3, 8, 0, 0, 0x10, 0, 1, 0};
     memcpy(piv_twic_discovery + 4, piv_aid, sizeof piv_aid);
+    piv_twic_discovery[sizeof discovery - 2] = 0x40;
     write_file(directory, "piv-twic-discovery.bin", piv_twic_discovery, sizeof piv_twic_discovery);
   }
   uint8_t piv_discovery[70], discovery_body[68];
@@ -603,6 +645,43 @@ static void make_profile(const char* profile, const char* directory, const char*
   write_file(directory, "piv-fingerprint.bin", piv_fingerprint, piv_finger_length);
   size_t fingerprint_length = encrypted_object(tpk + 4, biometric, biometric_length, fingerprint);
   write_file(directory, "fingerprint.bin", fingerprint, fingerprint_length);
+  if (!legacy) {
+    X509* different = make_certificate(piv_auth_key, "Synthetic biometric content signer", issuer);
+    munit_assert_int(ASN1_INTEGER_set(X509_get_serialNumber(different), 12), ==, 1);
+    add_extension(different, NID_basic_constraints, "critical,CA:FALSE");
+    add_extension(different, NID_key_usage, "critical,digitalSignature");
+    add_extension(different, NID_ext_key_usage, "2.16.840.1.101.3.6.7,1.3.6.1.4.1.29138.6.7");
+    add_extension(different, NID_crl_distribution_points, "URI:http://fixture.invalid/crl");
+    add_authority_key_id(different, issuer);
+    add_extension(different, NID_subject_key_identifier, "hash");
+    munit_assert_int(X509_sign(different, issuer_key, EVP_sha256()), >, 0);
+    const biometric_signer embedded[] = {
+        {different, piv_auth_key, 1, 0, CMS_NO_SIGNING_TIME},
+        {signer, signer_key, 1, 0, CMS_NO_SIGNING_TIME},
+    };
+    const char* names[] = {"fingerprint-embedded.bin", "fingerprint-embedded-same-key.bin"};
+    const char* stored_names[] = {"twic-fingerprint-embedded.bin",
+                                  "twic-fingerprint-embedded-same-key.bin"};
+    const char* security_names[] = {"security-fingerprint-embedded.bin",
+                                    "security-fingerprint-embedded-same-key.bin"};
+    for (size_t i = 0; i < sizeof embedded / sizeof *embedded; ++i) {
+      const size_t length = encode_biometric_record(&embedded[i], &fingerprints,
+                                                    (TC_buffer){biometric, sizeof biometric});
+      write_file(directory, names[i], biometric, length);
+      uint8_t stored[CAPACITY], security_body[CAPACITY], security[CAPACITY];
+      const size_t stored_length = encrypted_object(tpk + 4, biometric, length, stored);
+      write_file(directory, stored_names[i], stored, stored_length);
+      const uint8_t groups[] = {2, 4};
+      const uint16_t containers[] = {0x3000, 0x2003};
+      const TC_bytes hashed[] = {contents(chuid, chuid_length), contents(stored, stored_length)};
+      const size_t security_body_length =
+          security_inventory(signer, signer_key, groups, containers, hashed,
+                             sizeof containers / sizeof *containers, 0, security_body);
+      const size_t security_length = field(security, 0x53, security_body, security_body_length);
+      write_file(directory, security_names[i], security, security_length);
+    }
+    X509_free(different);
+  }
   uint8_t face_record[9713];
   memset(face_record, 0, sizeof face_record);
   static const uint8_t face_header[] = {

@@ -5,12 +5,14 @@
  * digests, the biometric objects, the printed expiration and the Discovery
  * Object consistency. */
 #include <tiny_crypto/piv_card_check.h>
+#include "tlv_internal.h"
 #if TC_ENABLE_PIV_CARD_CHECK
 #include "piv_card_check_internal.h"
+#include "piv_card_objects_internal.h"
+#include "piv_discovery_internal.h"
 #include "twic_card_check_internal.h"
-#include <tiny_crypto/piv_card_objects.h>
-#include <tiny_crypto/piv_discovery.h>
-#include <tiny_crypto/piv_printed.h>
+#include "piv_printed_internal.h"
+#include "piv_security_internal.h"
 #include <string.h>
 
 /* Record a signer result and the REVOCATION entry beside it: VALID passes
@@ -117,7 +119,7 @@ static void digest_checks(tc_piv_check_run* run, const TC_PIV_object* object, in
   const TC_PIV_security_object* map = &run->report->security.object;
   if (!authenticated) {
     if (object->state != TC_PIV_OBJECT_PRESENT ||
-        TC_PIV_security_read(object->encoded, TC_PIV_SECURITY_CONTAINER, &parsed) != TC_TLV_OK) {
+        tc_piv_security_read(object->encoded, TC_PIV_SECURITY_CONTAINER, &parsed) != TC_TLV_OK) {
       digest_check(run, 0, 0);
       return;
     }
@@ -167,7 +169,7 @@ TC_TLV_result tc_piv_check_biometric_value(TC_bytes value, const TC_TLV_limits* 
                                            TC_bytes* out)
 {
   TC_TLV_element element;
-  TC_TLV_result status = TC_TLV_read(value, TC_TLV_ISO7816, limits, &element);
+  TC_TLV_result status = tc_tlv_read_definite(value, TC_TLV_ISO7816, limits, &element);
   if (status != TC_TLV_OK)
     return status;
   if (element.header.tag_length != 1 || element.header.tag[0] != 0xbc || !element.value.length)
@@ -249,7 +251,7 @@ void tc_piv_check_printed(tc_piv_check_run* run)
   else {
     TC_PIV_printed printed;
     int current = 0;
-    TC_TLV_result status = TC_PIV_printed_read(object->encoded, TC_PIV_PRINTED_CONTAINER,
+    TC_TLV_result status = tc_piv_printed_read(object->encoded, TC_PIV_PRINTED_CONTAINER,
                                                TC_PIV_PRINTED_PROFILE_PIV, &printed);
     if (status == TC_TLV_OK)
       status = TC_PIV_printed_expiration_check(&printed, report->chuid.object.expiration,
@@ -298,13 +300,13 @@ void tc_piv_check_discovery(tc_piv_check_run* run)
     TC_PIV_discovery policy;
     const TC_PIV_discovery_profile profile =
         tc_piv_check_piv(run) ? TC_PIV_DISCOVERY_PIV : TC_PIV_DISCOVERY_TWIC;
-    TC_TLV_result status = TC_PIV_discovery_read(discovery->encoded, profile, &policy);
+    TC_TLV_result status = tc_piv_discovery_read(discovery->encoded, profile, &policy);
     if (status == TC_TLV_OK && (policy.policy & TC_PIV_POLICY_OCC) &&
         bit_group->state != TC_PIV_OBJECT_PRESENT)
       status = TC_TLV_INVALID;
     if (status == TC_TLV_OK && bit_group->state == TC_PIV_OBJECT_PRESENT) {
       TC_PIV_bit_group group;
-      status = TC_PIV_bit_group_read(bit_group->encoded, &group);
+      status = tc_piv_bit_group_read(bit_group->encoded, &group);
       if (status == TC_TLV_OK && group.fingers && !(policy.policy & TC_PIV_POLICY_OCC))
         status = TC_TLV_INVALID;
     }

@@ -6,6 +6,7 @@
 #include <tiny_crypto/x509.h>
 #include "internal.h"
 #include "tlv_internal.h"
+#include "x509_reader_internal.h"
 #include <string.h>
 
 /* Final arc of the RFC 5280 id-ce extensions (2.5.29.n), as returned by
@@ -36,7 +37,7 @@ enum {
 static inline TC_TLV_result tc_pki_next(TC_TLV_reader* reader, unsigned tag,
                                         TC_TLV_element* element)
 {
-  TC_TLV_result result = TC_TLV_next(reader, element);
+  TC_TLV_result result = tc_tlv_next(reader, element);
   if (result != TC_TLV_OK)
     return result;
   return tc_tlv_tag_is(element, tag) ? TC_TLV_OK : TC_TLV_INVALID;
@@ -88,7 +89,7 @@ static inline TC_TLV_result tc_pki_child_open(TC_TLV_reader* child, const TC_TLV
   if (!budget.max_depth)
     return TC_TLV_LIMIT;
   --budget.max_depth;
-  result = TC_TLV_reader_init(&opened, contents, TC_TLV_DER, &budget);
+  result = tc_tlv_reader_init(&opened, contents, TC_TLV_DER, &budget);
   if (result != TC_TLV_OK)
     return result;
   opened.root = 0;
@@ -115,10 +116,10 @@ static inline TC_TLV_result tc_pki_value_open(TC_TLV_reader* reader, TC_bytes va
   /* The returned reader is rewritten while it reads value. */
   if (!reader || !tc_internal_ranges_disjoint(reader, sizeof *reader, value.data, value.length))
     return TC_TLV_ARGUMENT;
-  result = TC_TLV_reader_init(&outer, value, TC_TLV_DER, limits);
+  result = tc_tlv_reader_init(&outer, value, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_TLV_next(&outer, &element);
+  result = tc_tlv_next(&outer, &element);
   if (result == TC_TLV_END || result == TC_TLV_MORE)
     return TC_TLV_INVALID;
   if (result != TC_TLV_OK)
@@ -147,7 +148,7 @@ static inline TC_TLV_result tc_pki_null(TC_bytes encoded, TC_TLV_profile profile
   TC_TLV_result result;
   if (profile != TC_TLV_DER && profile != TC_TLV_BER)
     return TC_TLV_ARGUMENT;
-  result = TC_TLV_read(encoded, profile, &limits, &element);
+  result = tc_tlv_read_definite(encoded, profile, &limits, &element);
   if (result != TC_TLV_OK)
     return result;
   return tc_tlv_tag_is(&element, 5) && !element.value.length &&
@@ -165,12 +166,39 @@ static inline int tc_pki_compare(TC_bytes a, TC_bytes b)
 }
 
 TC_TLV_result tc_x509_pss_parameters(TC_bytes encoded);
-/* Parse a DER Certificate whose outer element has the given tag: 0x30, or a
- * context tag for an IMPLICIT Certificate. Rules and output match
- * TC_X509_read. */
-TC_TLV_result tc_x509_certificate_read(TC_bytes encoded, unsigned tag, const TC_TLV_limits* limits,
-                                       const TC_X509_workspace* workspace,
-                                       TC_X509_certificate* out);
+TC_TLV_result tc_x509_attribute_next(TC_TLV_reader* reader, TC_X509_name_attribute* out);
+TC_TLV_result tc_x509_rdn_next(TC_TLV_reader* reader, TC_bytes* out);
+TC_TLV_result tc_x509_general_names_contents_init(TC_X509_general_names_reader* reader,
+                                                  TC_bytes contents, const TC_TLV_limits* limits,
+                                                  TC_TLV_frames frames);
+TC_TLV_result tc_x509_general_name_next(TC_X509_general_names_reader* reader,
+                                        TC_X509_general_name* out);
+TC_TLV_result tc_x509_subject_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
+                                                  TC_bytes* out);
+TC_TLV_result tc_x509_authority_key_identifier_read(TC_bytes value, const TC_TLV_limits* limits,
+                                                    TC_X509_authority_key_identifier* out);
+TC_TLV_result tc_x509_extensions_init(TC_TLV_reader* reader, TC_bytes encoded,
+                                      const TC_TLV_limits* limits);
+TC_TLV_result tc_x509_policy_mappings_init(TC_TLV_reader* reader, TC_bytes value,
+                                           const TC_TLV_limits* limits);
+TC_TLV_result tc_x509_name_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
+                                            TC_X509_name_constraints* out);
+TC_TLV_result tc_x509_policy_mapping_next(TC_TLV_reader* reader, TC_X509_policy_mapping* out);
+TC_TLV_result tc_x509_policies_init(TC_X509_policy_reader* reader, TC_bytes value,
+                                    const TC_TLV_limits* limits, TC_bytes* seen, size_t capacity);
+TC_TLV_result tc_x509_policy_next(TC_X509_policy_reader* reader, TC_X509_policy* out);
+TC_TLV_result tc_x509_policy_qualifiers_init(TC_TLV_reader* reader, TC_bytes qualifiers,
+                                             const TC_TLV_limits* limits);
+TC_TLV_result tc_x509_policy_qualifier_next(TC_TLV_reader* reader, TC_X509_policy_qualifier* out);
+TC_TLV_result tc_x509_extended_key_usage_read(TC_bytes value, const TC_TLV_limits* limits,
+                                              TC_bytes* oids, size_t capacity, size_t* count);
+TC_TLV_result tc_x509_policy_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
+                                              TC_X509_policy_constraints* out);
+TC_TLV_result tc_x509_extension_next(TC_TLV_reader* reader, TC_X509_extension* out);
+TC_TLV_result tc_x509_basic_constraints_read(TC_bytes value, const TC_TLV_limits* limits,
+                                             TC_X509_basic_constraints* out);
+TC_TLV_result tc_x509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits, uint16_t* out);
+
 /* TC_X509_certificate_names_check with the subjectAltName value supplied.
  * san.data is NULL when the certificate has no subjectAltName. */
 TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* certificate,
@@ -183,11 +211,6 @@ TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* cer
  * fields to the reader's budget. qualifiers keeps the complete SEQUENCE
  * encoding and is {NULL, 0} when absent. reader and out change only on OK. */
 TC_TLV_result tc_x509_policy_information_next(TC_TLV_reader* reader, TC_X509_policy* out);
-/* Parse a bare DER TBSCertificate with the TC_X509_read field rules. encoded,
- * signature and the outer signatureAlgorithm stay empty. The TBS signature
- * field is returned in signature_algorithm. */
-TC_TLV_result tc_x509_tbs_read(TC_bytes encoded, const TC_TLV_limits* limits,
-                               const TC_X509_workspace* workspace, TC_X509_certificate* out);
 typedef struct {
   TC_DER_algorithm hash, mgf_hash;
   /* Nonnegative INTEGER contents, retaining sign padding. Default is 20.

@@ -90,9 +90,9 @@ configured curves and limb width. Keep it disjoint from inputs and outputs, and 
 calls separate workspaces. Once arithmetic starts, the call wipes scratch before return. Argument
 rejection leaves it untouched.
 
-`TINY_CRYPTO_EC_SMALL=ON` selects byte limbs, and `TINY_CRYPTO_EC_WORD_MODE=wide` selects 64-bit
-limbs where the compiler provides `unsigned __int128`; the wide mode changes `TC_EC_word` and the
-workspace layout, so build consumers with the library's setting. `TINY_CRYPTO_MP_MONTGOMERY_MODE`
+`TINY_CRYPTO_EC_SMALL=ON` selects byte limbs. `TINY_CRYPTO_EC_WORD_MODE=wide` selects 64-bit limbs
+where the compiler provides `unsigned __int128`. Wide mode changes `TC_EC_word` and the workspace
+layout. Build consumers with the library's setting. `TINY_CRYPTO_MP_MONTGOMERY_MODE`
 applies to the curve arithmetic as it does to RSA. `TINY_CRYPTO_EC_VERIFY_MODE=shamir` verifies
 with one joint double-and-add over both public scalars and adds three field slots to
 `TC_EC_workspace`, which also changes its layout.

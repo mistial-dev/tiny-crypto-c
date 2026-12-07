@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #ifndef TC_X509_PATH_INTERNAL_H_
 #define TC_X509_PATH_INTERNAL_H_
+#include "x509_search_budget_internal.h"
 #include <tiny_crypto/x509.h>
 #include <tiny_crypto/x509_store.h>
 #include "x509_policy_internal.h"
@@ -211,13 +212,4 @@ TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
                                       const tc_x509_path_usage* usage,
                                       const tc_x509_extension_workspace* workspace, size_t* work,
                                       int* accepted);
-/* Checked path discovery using the caller's remaining work instead of
- * options.max_work. Work must be disjoint from inputs, scratch and out.
- * Storage preflight failures leave work unchanged; search failures consume it.
- * Returned work_used covers this call only. */
-TC_X509_path_status tc_x509_path_build_work(TC_bytes target, const TC_X509_store_source* source,
-                                            const TC_X509_path_options* options,
-                                            const TC_X509_path_workspace* validation,
-                                            const TC_X509_search_workspace* search, size_t* work,
-                                            TC_X509_search_report* out);
 #endif

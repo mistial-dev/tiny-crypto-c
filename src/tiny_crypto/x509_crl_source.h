@@ -3,7 +3,8 @@
 /* Stepwise CRL preparation from a byte source: bounded reads, parsing and a
  * prepared lookup structure.
  * Standards: RFC 5280 section 5.
- * Configuration: TC_ENABLE_X509_REVOCATION.
+ * Configuration: TC_ENABLE_X509_CRL_PREPARE_MEMORY or TC_ENABLE_X509_REVOCATION.
+ * TC_ENABLE_X509_CRL_VERIFY_PREPARED adds signature verification under a supplied key.
  * Contracts: docs/api.md. Guide: docs/x509-crl.md. */
 #ifndef TINY_CRYPTO_X509_CRL_SOURCE_H_
 #define TINY_CRYPTO_X509_CRL_SOURCE_H_
@@ -32,12 +33,16 @@ typedef struct {
   size_t match_capacity;
 } TC_X509_crl_prepare_workspace;
 
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_PREPARE
 /* Bytes and alignment that workspace.state needs for one job. An array of
  * TC_X509_crl_storage meets the alignment. Both charge no work. */
 size_t TC_X509_crl_prepare_size(void);
 size_t TC_X509_crl_prepare_alignment(void);
+/* Wipe the job and invalidate every record borrowed from it. Accepts NULL. */
+void TC_X509_crl_prepare_clear(TC_X509_crl_job* job);
+#endif
 
+#if TC_ENABLE_X509_CRL_PREPARE_SOURCE
 /* Start a CRL job over a byte source for the supplied issuer and serial
  * targets (RFC 5280 section 5). begin reads the CRL layout, its metadata and
  * extensions, then prepares the entry scan and the TBSCertList hash.
@@ -96,8 +101,40 @@ TC_TLV_result TC_X509_crl_prepare_step(TC_X509_crl_job* job, size_t max_entries,
  * Returns OK with out written. ARGUMENT for NULL arguments, an incomplete
  * job or overlap. out changes only on OK. */
 TC_TLV_result TC_X509_crl_prepare_finish(const TC_X509_crl_job* job, TC_X509_crl_record* out);
-/* Wipe the job and invalidate every record borrowed from it. Accepts NULL. */
-void TC_X509_crl_prepare_clear(TC_X509_crl_job* job);
+#endif
+
+#if TC_ENABLE_X509_CRL_PREPARE_MEMORY
+/* Prepare one complete CertificateList from a stable memory span, within one
+ * work budget. The encoded bytes and all writable regions are disjoint.
+ * The returned record borrows state, metadata, targets and matches.
+ * Input bytes and remaining scratch can be reused after the call.
+ * Returns OK on success. Unsupported hashes return UNSUPPORTED. Other
+ * limits and parse results follow begin and step. On error out is unchanged.
+ * Clear state with TC_X509_crl_prepare_clear after releasing the record. */
+TC_TLV_result TC_X509_crl_prepare_memory(TC_bytes encoded, const TC_X509_crl_target* targets,
+                                         size_t count, const TC_X509_crl_prepare_options* options,
+                                         const TC_X509_crl_prepare_workspace* workspace,
+                                         size_t* work, TC_X509_crl_record* out);
+#endif
+
+#if TC_ENABLE_X509_CRL_VERIFY_PREPARED
+/* Verify the retained TBSCertList digest and signature under key. Pass an
+ * unchanged record from successful CRL preparation, with all its borrowed
+ * storage still valid. Work and provider scratch are separate from this
+ * storage, the key, and the provider descriptor. The provider's verify_digest
+ * callback borrows its inputs only while it runs.
+ *
+ * VALID authenticates the signed bytes under this key. The caller establishes
+ * signer authorization, extension policy, freshness and certificate scope
+ * separately. The record and match slots stay unchanged on every outcome.
+ * Work covers storage checks, algorithm resolution and signature verification.
+ * ERROR for missing or inconsistent arguments or overlap. UNSUPPORTED for a
+ * missing callback or unavailable algorithm. INVALID for incompatible digest,
+ * parameters or key, or a signature mismatch. LIMIT for exhausted work. */
+TC_X509_signature_result TC_X509_crl_verify_prepared(const TC_X509_crl_record* record,
+                                                     const TC_X509_public_key* key,
+                                                     const TC_X509_signature_provider* provider,
+                                                     size_t* work);
 #endif
 
 #ifdef __cplusplus

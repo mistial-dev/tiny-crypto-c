@@ -16,6 +16,10 @@ extern const TC_TLV_limits tc_piv_object_limits;
 TC_TLV_result tc_piv_object_contents(TC_bytes encoded, TC_PIV_container_encoding encoding,
                                      const void* out, size_t out_length, TC_bytes* contents);
 
+#if TC_ENABLE_PIV_CARD_CHECK
+TC_TLV_result tc_piv_bit_group_read(TC_bytes encoded, TC_PIV_bit_group* out);
+#endif
+
 /* The public reader result. The objects take no caller limits, so the TLV
  * reader's LIMIT for a tag above three bytes or a length field above five
  * bytes is a malformed object. ISO/IEC 7816-4 section 6.3 marks both RFU. */

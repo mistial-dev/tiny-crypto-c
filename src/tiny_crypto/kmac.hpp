@@ -18,6 +18,7 @@ namespace tiny_crypto {
  * and finish then return TC_ERROR until the next successful init. A rejected
  * init wipes the prior keyed state. The destructor clears the context. */
 class KMAC256 {
+#if TC_KMAC256_CAN_GENERATE_STREAM
   TC_KMAC256_ctx ctx_{};
 
 public:
@@ -49,6 +50,9 @@ public:
   {
     TC_KMAC256_ctx_clear(&ctx_);
   }
+#endif
+#if TC_KMAC256_CAN_GENERATE_ONESHOT
+public:
   TC_CPP_NODISCARD static TC_status digest(bytes key, bytes data, bytes custom, buffer out) noexcept
   {
     return TC_KMAC256_digest(key, data, custom, out);
@@ -58,6 +62,9 @@ public:
   {
     return TC_KMAC256_digest_short_tag(key, data, custom, out);
   }
+#endif
+#if TC_KMAC256_CAN_VERIFY
+public:
   TC_CPP_NODISCARD static TC_status verify(bytes key, bytes data, bytes custom, bytes tag) noexcept
   {
     return TC_KMAC256_verify(key, data, custom, tag);
@@ -67,6 +74,7 @@ public:
   {
     return TC_KMAC256_verify_short_tag(key, data, custom, tag);
   }
+#endif
 };
 } // namespace tiny_crypto
 #endif

@@ -6,7 +6,7 @@
 #include "piv_key_proof_internal.h"
 #include "piv_link_internal.h"
 
-#if TC_ENABLE_TWIC && TC_ENABLE_PIV_KEY_PROOF
+#if TC_ENABLE_TWIC && TC_PIV_NEEDS_KEY_PROOF
 /* Key rules of a TWIC profile, or NULL for another profile. */
 const tc_piv_key_profile_rules* tc_twic_key_profile_rules(TC_PIV_card_profile profile);
 

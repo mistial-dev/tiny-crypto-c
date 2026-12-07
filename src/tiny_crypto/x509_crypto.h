@@ -3,8 +3,8 @@
 /* Native signature provider for the X.509 APIs: ECDSA and RSA PKCS #1 v1.5
  * and PSS verification over caller workspaces.
  * Standards: FIPS 186-5, RFC 8017, RFC 5758, RFC 4055.
- * Configuration: TC_ENABLE_X509 with TC_ENABLE_EC or TC_ENABLE_RSA and the
- * hashes the certificates use.
+ * Configuration: TC_ENABLE_X509_NATIVE_PROVIDER with the desired EC or RSA
+ * verification operations and message hashes.
  * Contracts: docs/api.md, including its size_t work units.
  * Guide: docs/x509-crypto.md. */
 #ifndef TINY_CRYPTO_X509_CRYPTO_H_
@@ -19,6 +19,10 @@ extern "C" {
 /* Default signature_work. Covers the supported curves and RSA sizes with
  * ordinary public exponents. */
 #define TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK 32768u
+/* Unprepared RSA verification widths accepted by the provider. */
+#define TC_X509_NATIVE_RSA_VERIFY_WIDTHS                                                           \
+  (TC_RSA_VERIFY_V15_MASK | TC_RSA_PSS_VERIFY_MASK |                                               \
+   (TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0))
 
 /* Scratch and work reservation for the native provider. ec and rsa are
  * caller-owned. Either may be NULL when its algorithm is unused. Size rsa
@@ -32,7 +36,7 @@ typedef struct {
   size_t signature_work;
 } TC_X509_native_workspace;
 
-#if TC_ENABLE_X509
+#if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
 /* Return a provider for TC_X509_signature_verify, the message and digest
  * verifiers and path validation. It verifies ECDSA with DER ECDSA-Sig-Value
  * signatures (RFC 5758 section 3.2, FIPS 186-5 section 6.4.2) and RSA PKCS #1

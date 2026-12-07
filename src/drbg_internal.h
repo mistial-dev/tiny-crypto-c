@@ -52,6 +52,11 @@ TC_DRBG_result tc_drbg_ctr_generate(TC_DRBG* drbg, uint8_t* output, size_t lengt
 #endif
 
 #if TC_DRBG_HAVE_HASH || TC_DRBG_HAVE_HMAC
+#define TC_DRBG_DIGEST_MASK(selected)                                                              \
+  ((selected(SHA1) << TC_HASH_SHA1) | (selected(SHA224) << TC_HASH_SHA224) |                       \
+   (selected(SHA256) << TC_HASH_SHA256) | (selected(SHA384) << TC_HASH_SHA384) |                   \
+   (selected(SHA512) << TC_HASH_SHA512))
+
 /* Security strength of Hash_DRBG and HMAC_DRBG (SP 800-90A Table 2), or 0
  * for an unknown identifier. */
 static inline uint16_t tc_drbg_hash_strength(TC_hash_algorithm hash)

@@ -52,7 +52,7 @@ TC_CPP_NODISCARD inline bool rsa_modulus_supported(size_t bits) noexcept
   return ::TC_RSA_modulus_supported(bits) != 0;
 }
 
-#if TC_RSA_ENABLE_KEYGEN
+#if TC_RSA_GENERATE_MASK
 TC_CPP_NODISCARD inline rsa_result rsa_keygen_init(rsa_keygen_state& state, size_t bits,
                                                    const rsa_keygen_output& output,
                                                    rsa_keygen_limits limits,
@@ -74,48 +74,14 @@ inline void rsa_keygen_clear(rsa_keygen_state& state) noexcept
 }
 #endif
 
-#if TC_RSA_ENABLE_USE
-/* True for an odd exponent with 2^16 < e < 2^256 (FIPS 186-5 A.1.1). */
-TC_CPP_NODISCARD inline bool rsa_exponent_in_fips_range(bytes exponent) noexcept
-{
-  return ::TC_RSA_exponent_in_fips_range(exponent) != 0;
-}
-
-TC_CPP_NODISCARD inline uint32_t rsa_encode_v15_work(const rsa_v15_options& options,
-                                                     size_t modulus_bytes) noexcept
-{
-  return ::TC_RSA_encode_v15_work(&options, modulus_bytes);
-}
-
-TC_CPP_NODISCARD inline uint32_t rsa_encode_pss_work(const rsa_pss_options& options,
-                                                     size_t modulus_bytes) noexcept
-{
-  return ::TC_RSA_encode_pss_work(&options, modulus_bytes);
-}
-
-TC_CPP_NODISCARD inline uint32_t rsa_oaep_work(const rsa_oaep_options& options,
-                                               size_t modulus_bytes) noexcept
-{
-  return ::TC_RSA_oaep_work(&options, modulus_bytes);
-}
-
+#if TC_RSA_PUBLIC_EXP_MASK
 TC_CPP_NODISCARD inline uint32_t rsa_public_work(const rsa_public_key& key) noexcept
 {
   return ::TC_RSA_public_work(&key);
 }
+#endif
 
-TC_CPP_NODISCARD inline uint32_t
-rsa_prepared_public_work(const rsa_prepared_public_key& setup) noexcept
-{
-  return ::TC_RSA_prepared_public_work(&setup);
-}
-
-TC_CPP_NODISCARD inline uint32_t rsa_private_work(const rsa_private_key& key,
-                                                  size_t attempts) noexcept
-{
-  return ::TC_RSA_private_work(&key, attempts);
-}
-
+#if TC_RSA_RAW_PUBLIC_MASK
 /* Raw RSA over one formatted representative (RFC 8017 sections 5.1 and 5.2).
  * The output needs the modulus length. A shorter buffer returns TC_RSA_LIMIT
  * and an input at or above the modulus returns TC_RSA_INVALID. Output is
@@ -135,7 +101,90 @@ rsa_raw_public(const rsa_public_key& key, bytes input, const rsa_workspace& work
 {
   return rsa_raw_public(key, input, workspace, buffer{output, N}, work);
 }
+#endif
 
+#if TC_RSA_ENABLE_USE || TC_RSA_ENCODE_V15_MASK || TC_RSA_VERIFY_V15_MASK ||                       \
+    TC_RSA_VERIFY_V15_PREPARED_MASK || TC_RSA_SIGN_V15_MASK
+TC_CPP_NODISCARD inline uint32_t rsa_encode_v15_work(const rsa_v15_options& options,
+                                                     size_t modulus_bytes) noexcept
+{
+  return ::TC_RSA_encode_v15_work(&options, modulus_bytes);
+}
+#endif
+
+#if TC_RSA_ENCODE_V15_MASK
+TC_CPP_NODISCARD inline rsa_result rsa_encode_v15_digest(const rsa_v15_options& options,
+                                                         bytes digest, buffer encoded,
+                                                         TC_work_budget& work) noexcept
+{
+  return ::TC_RSA_encode_v15_digest(&options, digest, encoded, &work);
+}
+
+template <size_t N>
+TC_CPP_NODISCARD inline rsa_result rsa_encode_v15_digest(const rsa_v15_options& options,
+                                                         bytes digest, uint8_t (&encoded)[N],
+                                                         TC_work_budget& work) noexcept
+{
+  buffer output = {encoded, N};
+  return rsa_encode_v15_digest(options, digest, output, work);
+}
+#endif
+
+#if TC_RSA_PREPARE_PUBLIC_MASK
+TC_CPP_NODISCARD inline uint32_t
+rsa_prepared_public_work(const rsa_prepared_public_key& setup) noexcept
+{
+  return ::TC_RSA_prepared_public_work(&setup);
+}
+#endif
+
+#if TC_RSA_VERIFY_V15_MASK
+TC_CPP_NODISCARD inline rsa_result rsa_verify_v15_digest(const rsa_public_key& key,
+                                                         const rsa_v15_options& options,
+                                                         bytes digest, bytes signature,
+                                                         const rsa_workspace& workspace,
+                                                         TC_work_budget& work) noexcept
+{
+  return ::TC_RSA_verify_v15_digest(&key, &options, digest, signature, &workspace, &work);
+}
+#endif
+
+#if TC_RSA_PREPARE_PUBLIC_MASK
+TC_CPP_NODISCARD inline rsa_result rsa_prepare_public_key(rsa_prepared_public_key& setup,
+                                                          const rsa_public_key& key,
+                                                          const rsa_workspace& cache,
+                                                          const rsa_workspace& scratch,
+                                                          TC_work_budget& work) noexcept
+{
+  return ::TC_RSA_prepare_public_key(&setup, &key, &cache, &scratch, &work);
+}
+
+inline void rsa_prepared_public_key_clear(rsa_prepared_public_key& setup) noexcept
+{
+  ::TC_RSA_prepared_public_key_clear(&setup);
+}
+#endif
+
+#if TC_RSA_VERIFY_V15_PREPARED_MASK
+TC_CPP_NODISCARD inline rsa_result rsa_verify_v15_prepared(const rsa_prepared_public_key& setup,
+                                                           const rsa_v15_options& options,
+                                                           bytes digest, bytes signature,
+                                                           const rsa_workspace& workspace,
+                                                           TC_work_budget& work) noexcept
+{
+  return ::TC_RSA_verify_v15_prepared(&setup, &options, digest, signature, &workspace, &work);
+}
+#endif
+
+#if TC_RSA_PRIVATE_EXP_MASK
+TC_CPP_NODISCARD inline uint32_t rsa_private_work(const rsa_private_key& key,
+                                                  size_t attempts) noexcept
+{
+  return ::TC_RSA_private_work(&key, attempts);
+}
+#endif
+
+#if TC_RSA_RAW_PRIVATE_MASK
 TC_CPP_NODISCARD inline rsa_result rsa_raw_private(const rsa_public_key& key,
                                                    bytes private_exponent, bytes input,
                                                    const rsa_workspace& workspace, buffer output,
@@ -152,55 +201,70 @@ rsa_raw_private(const rsa_public_key& key, bytes private_exponent, bytes input,
 {
   return rsa_raw_private(key, private_exponent, input, workspace, buffer{output, N}, execution);
 }
+#endif
 
-TC_CPP_NODISCARD inline rsa_result rsa_verify_v15_digest(const rsa_public_key& key,
-                                                         const rsa_v15_options& options,
-                                                         bytes digest, bytes signature,
-                                                         const rsa_workspace& workspace,
-                                                         TC_work_budget& work) noexcept
+#if TC_RSA_VALIDATE_KEY_MASK
+TC_CPP_NODISCARD inline uint32_t rsa_validation_work(size_t bits, size_t attempts) noexcept
 {
-  return ::TC_RSA_verify_v15_digest(&key, &options, digest, signature, &workspace, &work);
+  return ::TC_RSA_validation_work(bits, attempts);
 }
 
-TC_CPP_NODISCARD inline rsa_result rsa_prepare_public_key(rsa_prepared_public_key& setup,
-                                                          const rsa_public_key& key,
-                                                          const rsa_workspace& cache,
-                                                          const rsa_workspace& scratch,
-                                                          TC_work_budget& work) noexcept
+/* True for an odd exponent with 2^16 < e < 2^256 (FIPS 186-5 A.1.1). */
+TC_CPP_NODISCARD inline bool rsa_exponent_in_fips_range(bytes exponent) noexcept
 {
-  return ::TC_RSA_prepare_public_key(&setup, &key, &cache, &scratch, &work);
+  return ::TC_RSA_exponent_in_fips_range(exponent) != 0;
 }
+#endif
 
-inline void rsa_prepared_public_key_clear(rsa_prepared_public_key& setup) noexcept
+#if TC_RSA_VALIDATE_KEY_MASK
+TC_CPP_NODISCARD inline rsa_result
+rsa_validate_private_key(const rsa_private_key& key, const rsa_workspace& workspace,
+                         rsa_execution& execution,
+                         TC_RSA_exponent_policy exponent_policy = TC_RSA_EXPONENT_FIPS) noexcept
 {
-  ::TC_RSA_prepared_public_key_clear(&setup);
+  return ::TC_RSA_validate_private_key(&key, exponent_policy, &workspace, &execution);
 }
+#endif
 
-TC_CPP_NODISCARD inline rsa_result rsa_verify_v15_prepared(const rsa_prepared_public_key& setup,
-                                                           const rsa_v15_options& options,
-                                                           bytes digest, bytes signature,
-                                                           const rsa_workspace& workspace,
-                                                           TC_work_budget& work) noexcept
+#if TC_RSA_VALIDATE_CRT_MASK
+TC_CPP_NODISCARD inline rsa_result rsa_validate_crt(const rsa_private_key& key, const rsa_crt& crt,
+                                                    const rsa_workspace& workspace,
+                                                    TC_work_budget& work) noexcept
 {
-  return ::TC_RSA_verify_v15_prepared(&setup, &options, digest, signature, &workspace, &work);
+  return ::TC_RSA_validate_crt(&key, &crt, &workspace, &work);
 }
+#endif
 
-TC_CPP_NODISCARD inline rsa_result rsa_encode_v15_digest(const rsa_v15_options& options,
-                                                         bytes digest, buffer encoded,
-                                                         TC_work_budget& work) noexcept
+#if TC_RSA_DERIVE_CRT_MASK
+TC_CPP_NODISCARD inline rsa_result rsa_derive_crt(const rsa_private_key& key,
+                                                  const rsa_crt_output& output,
+                                                  const rsa_workspace& workspace,
+                                                  TC_work_budget& work) noexcept
 {
-  return ::TC_RSA_encode_v15_digest(&options, digest, encoded, &work);
+  return ::TC_RSA_derive_crt(&key, &output, &workspace, &work);
 }
+#endif
 
-template <size_t N>
-TC_CPP_NODISCARD inline rsa_result rsa_encode_v15_digest(const rsa_v15_options& options,
-                                                         bytes digest, uint8_t (&encoded)[N],
-                                                         TC_work_budget& work) noexcept
+#if TC_RSA_SIGN_V15_MASK
+TC_CPP_NODISCARD inline rsa_result rsa_sign_v15_digest(const rsa_private_key& key,
+                                                       const rsa_v15_options& options, bytes digest,
+                                                       const rsa_workspace& workspace,
+                                                       buffer signature,
+                                                       rsa_execution& execution) noexcept
 {
-  buffer output = {encoded, N};
-  return rsa_encode_v15_digest(options, digest, output, work);
+  return ::TC_RSA_sign_v15_digest(&key, &options, digest, signature, &workspace, &execution);
 }
+#endif
 
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_MASK
+TC_CPP_NODISCARD inline uint32_t rsa_encode_pss_work(const rsa_pss_options& options,
+                                                     size_t modulus_bytes) noexcept
+{
+  return ::TC_RSA_encode_pss_work(&options, modulus_bytes);
+}
+#endif
+
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_ENCODE_MASK
 TC_CPP_NODISCARD inline rsa_result rsa_encode_pss_digest(const rsa_pss_options& options,
                                                          bytes digest, bytes salt, buffer encoded,
                                                          TC_work_budget& work) noexcept
@@ -216,15 +280,9 @@ rsa_encode_pss_digest(const rsa_pss_options& options, bytes digest, bytes salt,
   buffer output = {encoded, N};
   return rsa_encode_pss_digest(options, digest, salt, output, work);
 }
+#endif
 
-TC_CPP_NODISCARD inline rsa_result
-rsa_validate_private_key(const rsa_private_key& key, const rsa_workspace& workspace,
-                         rsa_execution& execution,
-                         TC_RSA_exponent_policy exponent_policy = TC_RSA_EXPONENT_FIPS) noexcept
-{
-  return ::TC_RSA_validate_private_key(&key, exponent_policy, &workspace, &execution);
-}
-
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFY_MASK
 TC_CPP_NODISCARD inline rsa_result rsa_verify_pss_digest(const rsa_public_key& key,
                                                          const rsa_pss_options& options,
                                                          bytes digest, bytes signature,
@@ -233,7 +291,9 @@ TC_CPP_NODISCARD inline rsa_result rsa_verify_pss_digest(const rsa_public_key& k
 {
   return ::TC_RSA_verify_pss_digest(&key, &options, digest, signature, &workspace, &work);
 }
+#endif
 
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFY_PREPARED_MASK
 TC_CPP_NODISCARD inline rsa_result rsa_verify_pss_prepared(const rsa_prepared_public_key& setup,
                                                            const rsa_pss_options& options,
                                                            bytes digest, bytes signature,
@@ -242,31 +302,17 @@ TC_CPP_NODISCARD inline rsa_result rsa_verify_pss_prepared(const rsa_prepared_pu
 {
   return ::TC_RSA_verify_pss_prepared(&setup, &options, digest, signature, &workspace, &work);
 }
+#endif
 
-TC_CPP_NODISCARD inline rsa_result rsa_validate_crt(const rsa_private_key& key, const rsa_crt& crt,
-                                                    const rsa_workspace& workspace,
-                                                    TC_work_budget& work) noexcept
+#if TC_RSA_ENABLE_USE || TC_RSA_OAEP_MASK
+TC_CPP_NODISCARD inline uint32_t rsa_oaep_work(const rsa_oaep_options& options,
+                                               size_t modulus_bytes) noexcept
 {
-  return ::TC_RSA_validate_crt(&key, &crt, &workspace, &work);
+  return ::TC_RSA_oaep_work(&options, modulus_bytes);
 }
+#endif
 
-TC_CPP_NODISCARD inline rsa_result rsa_derive_crt(const rsa_private_key& key,
-                                                  const rsa_crt_output& output,
-                                                  const rsa_workspace& workspace,
-                                                  TC_work_budget& work) noexcept
-{
-  return ::TC_RSA_derive_crt(&key, &output, &workspace, &work);
-}
-
-TC_CPP_NODISCARD inline rsa_result rsa_sign_v15_digest(const rsa_private_key& key,
-                                                       const rsa_v15_options& options, bytes digest,
-                                                       const rsa_workspace& workspace,
-                                                       buffer signature,
-                                                       rsa_execution& execution) noexcept
-{
-  return ::TC_RSA_sign_v15_digest(&key, &options, digest, signature, &workspace, &execution);
-}
-
+#if TC_RSA_ENABLE_USE || TC_RSA_PSS_SIGN_MASK
 TC_CPP_NODISCARD inline rsa_result rsa_sign_pss_digest(const rsa_private_key& key,
                                                        const rsa_pss_options& options, bytes digest,
                                                        const rsa_workspace& workspace,
@@ -275,7 +321,9 @@ TC_CPP_NODISCARD inline rsa_result rsa_sign_pss_digest(const rsa_private_key& ke
 {
   return ::TC_RSA_sign_pss_digest(&key, &options, digest, signature, &workspace, &execution);
 }
+#endif
 
+#if TC_RSA_ENABLE_USE || TC_RSA_OAEP_ENCRYPT_MASK
 TC_CPP_NODISCARD inline rsa_result rsa_encrypt_oaep(const rsa_public_key& key,
                                                     const rsa_oaep_options& options,
                                                     bytes plaintext, const rsa_workspace& workspace,
@@ -284,7 +332,9 @@ TC_CPP_NODISCARD inline rsa_result rsa_encrypt_oaep(const rsa_public_key& key,
 {
   return ::TC_RSA_encrypt_oaep(&key, &options, plaintext, ciphertext, &workspace, &execution);
 }
+#endif
 
+#if TC_RSA_ENABLE_USE || TC_RSA_OAEP_DECRYPT_MASK
 TC_CPP_NODISCARD inline rsa_result
 rsa_decrypt_oaep(const rsa_private_key& key, const rsa_oaep_options& options, bytes ciphertext,
                  const rsa_workspace& workspace, buffer plaintext, size_t& plaintext_length,

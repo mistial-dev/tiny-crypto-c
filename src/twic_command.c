@@ -33,7 +33,7 @@ TC_TLV_result tc_twic_object_frame(TC_bytes data, uint16_t sw, TC_bytes tag,
     return TC_TLV_OK;
   }
   TC_TLV_element element;
-  const TC_TLV_result result = TC_TLV_read(data, TC_TLV_ISO7816, limits, &element);
+  const TC_TLV_result result = tc_tlv_read_definite(data, TC_TLV_ISO7816, limits, &element);
   if (result != TC_TLV_OK)
     return result;
   const int container = tc_tlv_tag_is(&element, CONTAINER);

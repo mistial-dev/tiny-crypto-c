@@ -11,6 +11,17 @@ validated for trust path, content-signing usage, certificate policy, time and re
 the certificate bytes and trust inputs stable through the call. See
 [X.509 validation](x509-path.md) for path validation and [CMS](cms.md) for content signing.
 
+In Rust, select `piv-cvc-read` in the [build profile](rust.md#select-an-application-profile) and call
+`piv::cvc::Certificate::read` with the complete container. The issuer, typed subject, public key,
+and signature borrow the input. This profile needs no signature verifier or elliptic curve
+arithmetic. To trust a certificate, verify the chain and complete secure-messaging key confirmation.
+
+For a signer from 5FC122, Rust can apply the card profile's content-signing
+rules, validate the X.509 path and resolve its CRL evidence before the CVC
+check. Use `piv::cvc::authenticate_signer` and pass the accepted signer to
+`Chain::verify_authenticated`. The verified public key is ready for secure
+messaging key confirmation. [Build selectors](rust-reference.md#piv-and-twic-cards)
+
 The chain rules follow SP 800-73-5 Part 2, section 4.1.5:
 
 - A direct card CVC names its signer by the first eight bytes of the certificate's
@@ -27,10 +38,13 @@ confirmation succeeds.
 
 ## Calling the verifier
 
-Enable `TINY_CRYPTO_ENABLE_PIV_CVC`, `TINY_CRYPTO_ENABLE_DER`, `TINY_CRYPTO_ENABLE_X509`,
-`TINY_CRYPTO_ENABLE_EC` and the selected curve. An intermediate also needs
-`TINY_CRYPTO_ENABLE_SHA1`. The signature provider must support the required RSA, ECDSA and SHA
-algorithms.
+Enable `TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_P256` or `TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_P384`
+with DER, TLV, the X.509 certificate reader, and the selected EC curve. Enable
+`TINY_CRYPTO_ENABLE_PIV_CVC_VERIFY_INTERMEDIATE` and SHA-1 for an intermediate link.
+The legacy PIV CVC and X.509 bundle supports curves selected for public EC point
+validation and allows intermediate links when SHA-1 is enabled. An explicit curve
+switch uses the standalone curve and intermediate settings. Supply a signature
+provider that supports the card and issuer signature algorithms.
 
 ```c
 #include <tiny_crypto/piv_cvc.h>

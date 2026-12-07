@@ -1,34 +1,35 @@
-______________________________________________________________________
-
-## name: Feature request about: Propose a technical improvement for tiny-crypto-c title: '' labels: enhancement assignees: ''
+---
+name: Feature request
+about: Propose an API, format, build option, or test
+labels: enhancement
+---
 
 <!-- SPDX-FileCopyrightText: Mistial Dev -->
 
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-## Objective
+## Use case
 
-Describe the technical problem or gap (not a vague wish list).
+Describe what you are building and where the current library falls short.
 
 ## Proposed solution
 
-Clear description of the desired API, mode, test, or build change.
+Show how you would use the proposed API or build option.
 
 ## Implementation considerations
 
-- Fit with MCU defaults (AES-CTR + SHA-256)
-- Code size / RAM impact
-- Compatibility with existing `TC_AES_*`, `TC_DES*`, and `TC_*HASH*` APIs
+- Target devices and toolchains
+- Required operations and build dependencies
+- Flash, RAM, or compatibility constraints
 
 ## Testing / validation
 
-How the change would be verified (unit tests, CAVP, Wycheproof, size).
+Link the applicable standard or test vectors and describe a passing result.
 
 ## Additional context
 
-Links to standards, vectors, or prior discussion.
+Link related issues or implementations.
 
 ______________________________________________________________________
 
-**Policy:** This project follows the [Bounded Contribution Policy](../../CODE_OF_CONDUCT.md).
-Requests must support the library’s technical goals.
+[Bounded Contribution Policy](../../CODE_OF_CONDUCT.md)

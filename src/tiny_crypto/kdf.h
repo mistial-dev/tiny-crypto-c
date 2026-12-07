@@ -24,32 +24,17 @@
  * or TC_ERROR.
  * Library-wide contracts: docs/api.md.
  *
- * The header declares its API only when TC_ENABLE_KDF is 1. Function families
- * exist per PRF, each with _counter, _feedback and _pipeline variants, and
- * each also needs TC_ENABLE_KDF:
- *
- *   TC_KBKDF_HMAC_SHA1_*    TC_ENABLE_HMAC && TC_ENABLE_SHA1
- *   TC_KBKDF_HMAC_SHA224_*  TC_ENABLE_HMAC && TC_ENABLE_SHA224
- *   TC_KBKDF_HMAC_SHA256_*  TC_ENABLE_HMAC && TC_ENABLE_SHA256
- *   TC_KBKDF_HMAC_SHA384_*  TC_ENABLE_HMAC && TC_ENABLE_SHA384
- *   TC_KBKDF_HMAC_SHA512_*  TC_ENABLE_HMAC && TC_ENABLE_SHA512
- *   TC_KBKDF_AES_CMAC_*     TC_ENABLE_AES && TC_AES_ENABLE_CMAC (key = TC_AES_KEYLEN)
- *   TC_KBKDF_DES_CMAC_*     TC_ENABLE_DES && TC_DES_ENABLE_CMAC (64-bit PRF)
+ * Enable TC_ENABLE_KDF and select the derivation modes for each HMAC digest
+ * and CMAC key width.
  */
 
-/* PRF availability, resolved once so kdf.c, kdf.hpp and tests share it. Each
- * macro is 0 when TC_ENABLE_KDF is 0. */
-#define TC_KBKDF_HAVE_HMAC_SHA1 (TC_ENABLE_KDF && TC_ENABLE_HMAC && TC_ENABLE_SHA1)
-#define TC_KBKDF_HAVE_HMAC_SHA224 (TC_ENABLE_KDF && TC_ENABLE_HMAC && TC_ENABLE_SHA224)
-#define TC_KBKDF_HAVE_HMAC_SHA256 (TC_ENABLE_KDF && TC_ENABLE_HMAC && TC_ENABLE_SHA256)
-#define TC_KBKDF_HAVE_HMAC_SHA384 (TC_ENABLE_KDF && TC_ENABLE_HMAC && TC_ENABLE_SHA384)
-#define TC_KBKDF_HAVE_HMAC_SHA512 (TC_ENABLE_KDF && TC_ENABLE_HMAC && TC_ENABLE_SHA512)
-#define TC_KBKDF_HAVE_AES_CMAC (TC_ENABLE_KDF && TC_ENABLE_AES && TC_AES_ENABLE_CMAC)
-#define TC_KBKDF_HAVE_DES_CMAC (TC_ENABLE_KDF && TC_ENABLE_DES && TC_DES_ENABLE_CMAC)
-
-#define TC_KBKDF_HAVE_HMAC                                                                         \
-  (TC_KBKDF_HAVE_HMAC_SHA1 || TC_KBKDF_HAVE_HMAC_SHA224 || TC_KBKDF_HAVE_HMAC_SHA256 ||            \
-   TC_KBKDF_HAVE_HMAC_SHA384 || TC_KBKDF_HAVE_HMAC_SHA512)
+#define TC_KBKDF_HAVE_HMAC_SHA1 TC_KBKDF_HMAC_HASH(SHA1)
+#define TC_KBKDF_HAVE_HMAC_SHA224 TC_KBKDF_HMAC_HASH(SHA224)
+#define TC_KBKDF_HAVE_HMAC_SHA256 TC_KBKDF_HMAC_HASH(SHA256)
+#define TC_KBKDF_HAVE_HMAC_SHA384 TC_KBKDF_HMAC_HASH(SHA384)
+#define TC_KBKDF_HAVE_HMAC_SHA512 TC_KBKDF_HMAC_HASH(SHA512)
+#define TC_KBKDF_HAVE_AES_CMAC TC_AES_CMAC_KDF
+#define TC_KBKDF_HAVE_DES_CMAC TC_DES_CMAC_KDF
 
 #if TC_ENABLE_KDF
 
@@ -112,45 +97,18 @@ struct TC_KBKDF_params {
   uint8_t use_counter;      /**< 0 or 1 (feedback / pipeline only) */
 };
 
-/* Exact size of the buffer TC_KBKDF_fixed_input writes. */
-#define TC_KBKDF_FIXED_INPUT_LEN(label_len, context_len)                                           \
-  ((size_t)(label_len) + 1u + (size_t)(context_len) + 4u)
-
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-/**
- * @brief Build the conventional fixed input Label || 0x00 || Context || [8*out_len]_32.
- *
- * Binds the purpose (label), the parties or session (context) and the
- * requested length in bits, big-endian, as SP 800-108r1 section 4 recommends.
- * The 0x00 separator only delimits unambiguously when label contains no zero
- * byte, so such labels are rejected.
- * @param label Label bytes in the application's encoding (typically ASCII).
- * @param context Context bytes.
- * @param out_len Byte length of the keying material the caller will derive
- *                with this fixed input, 1..2^29 - 1 so that 8 * out_len fits
- *                in 32 bits.
- * @param output Output storage, disjoint from label and context. Its capacity
- *               must be at least TC_KBKDF_FIXED_INPUT_LEN(label.length,
- *               context.length). Exactly that many bytes are written. Pass
- *               that length as the fixed input to the derivation.
- * @return TC_OK, or TC_ERROR with output unchanged for a NULL output.data, a
- *         span with NULL data and a nonzero length, an out_len outside the
- *         range, a short capacity, an overlapping output, or a zero byte
- *         inside label.
- */
-TC_status TC_KBKDF_fixed_input(TC_bytes label, TC_bytes context, size_t out_len, TC_buffer output);
 
 /*
  * Common contract for every TC_KBKDF_<PRF>_<mode> function below.
  *
  * key             The KDK. key.data must be non-NULL and key.length non-zero.
- *                 AES-CMAC requires key.length == TC_AES_KEYLEN (the key size
- *                 is fixed by TC_AES_KEY_BITS). DES-CMAC accepts 8, 16 (2-key
- *                 TDEA, K1 || K2 used as K1, K2, K1) or 24. HMAC accepts any
- *                 non-zero length. Keys longer than a block are hashed.
+ *                 AES-CMAC takes an enabled 16-, 24- or 32-byte key.
+ *                 DES-CMAC takes an enabled 8-, 16- or 24-byte key.
+ *                 Two-key TDEA uses K1, K2, K1. HMAC accepts any nonzero
+ *                 length and hashes keys longer than a block.
  * params          Non-NULL. counter_bits must be 8, 16, 24 or 32 whenever a
  *                 counter is used. counter_location must be a TC_KBKDF_CTR_*
  *                 value for feedback / pipeline mode with a counter.
@@ -196,98 +154,164 @@ TC_status TC_KBKDF_fixed_input(TC_bytes label, TC_bytes context, size_t out_len,
  * of h bytes.
  */
 
-#if TC_KBKDF_HAVE_HMAC_SHA1
+#if TC_KBKDF_HMAC_MODE(SHA1, COUNTER)
 /** @brief KBKDF counter mode with HMAC-SHA-1 (h = 20). */
 TC_status TC_KBKDF_HMAC_SHA1_counter(TC_bytes key, const struct TC_KBKDF_params* params,
                                      TC_bytes before, TC_bytes after, TC_buffer out);
+#endif
+#if TC_KBKDF_HMAC_MODE(SHA1, FEEDBACK)
 /** @brief KBKDF feedback mode with HMAC-SHA-1 (h = 20). */
 TC_status TC_KBKDF_HMAC_SHA1_feedback(TC_bytes key, const struct TC_KBKDF_params* params,
                                       TC_bytes iv, TC_bytes fixed, TC_buffer out);
+#endif
+#if TC_KBKDF_HMAC_MODE(SHA1, PIPELINE)
 /** @brief KBKDF double-pipeline mode with HMAC-SHA-1 (h = 20). */
 TC_status TC_KBKDF_HMAC_SHA1_pipeline(TC_bytes key, const struct TC_KBKDF_params* params,
                                       TC_bytes fixed, TC_buffer out);
-#endif /* TC_KBKDF_HAVE_HMAC_SHA1 */
+#endif
 
-#if TC_KBKDF_HAVE_HMAC_SHA224
+#if TC_KBKDF_HMAC_MODE(SHA224, COUNTER)
 /** @brief KBKDF counter mode with HMAC-SHA-224 (h = 28). */
 TC_status TC_KBKDF_HMAC_SHA224_counter(TC_bytes key, const struct TC_KBKDF_params* params,
                                        TC_bytes before, TC_bytes after, TC_buffer out);
+#endif
+#if TC_KBKDF_HMAC_MODE(SHA224, FEEDBACK)
 /** @brief KBKDF feedback mode with HMAC-SHA-224 (h = 28). */
 TC_status TC_KBKDF_HMAC_SHA224_feedback(TC_bytes key, const struct TC_KBKDF_params* params,
                                         TC_bytes iv, TC_bytes fixed, TC_buffer out);
+#endif
+#if TC_KBKDF_HMAC_MODE(SHA224, PIPELINE)
 /** @brief KBKDF double-pipeline mode with HMAC-SHA-224 (h = 28). */
 TC_status TC_KBKDF_HMAC_SHA224_pipeline(TC_bytes key, const struct TC_KBKDF_params* params,
                                         TC_bytes fixed, TC_buffer out);
-#endif /* TC_KBKDF_HAVE_HMAC_SHA224 */
+#endif
 
-#if TC_KBKDF_HAVE_HMAC_SHA256
+#if TC_KBKDF_HMAC_MODE(SHA256, COUNTER)
 /** @brief KBKDF counter mode with HMAC-SHA-256 (h = 32). */
 TC_status TC_KBKDF_HMAC_SHA256_counter(TC_bytes key, const struct TC_KBKDF_params* params,
                                        TC_bytes before, TC_bytes after, TC_buffer out);
+#endif
+#if TC_KBKDF_HMAC_MODE(SHA256, FEEDBACK)
 /** @brief KBKDF feedback mode with HMAC-SHA-256 (h = 32). */
 TC_status TC_KBKDF_HMAC_SHA256_feedback(TC_bytes key, const struct TC_KBKDF_params* params,
                                         TC_bytes iv, TC_bytes fixed, TC_buffer out);
+#endif
+#if TC_KBKDF_HMAC_MODE(SHA256, PIPELINE)
 /** @brief KBKDF double-pipeline mode with HMAC-SHA-256 (h = 32). */
 TC_status TC_KBKDF_HMAC_SHA256_pipeline(TC_bytes key, const struct TC_KBKDF_params* params,
                                         TC_bytes fixed, TC_buffer out);
-#endif /* TC_KBKDF_HAVE_HMAC_SHA256 */
+#endif
 
-#if TC_KBKDF_HAVE_HMAC_SHA384
+#if TC_KBKDF_HMAC_MODE(SHA384, COUNTER)
 /** @brief KBKDF counter mode with HMAC-SHA-384 (h = 48). */
 TC_status TC_KBKDF_HMAC_SHA384_counter(TC_bytes key, const struct TC_KBKDF_params* params,
                                        TC_bytes before, TC_bytes after, TC_buffer out);
+#endif
+#if TC_KBKDF_HMAC_MODE(SHA384, FEEDBACK)
 /** @brief KBKDF feedback mode with HMAC-SHA-384 (h = 48). */
 TC_status TC_KBKDF_HMAC_SHA384_feedback(TC_bytes key, const struct TC_KBKDF_params* params,
                                         TC_bytes iv, TC_bytes fixed, TC_buffer out);
+#endif
+#if TC_KBKDF_HMAC_MODE(SHA384, PIPELINE)
 /** @brief KBKDF double-pipeline mode with HMAC-SHA-384 (h = 48). */
 TC_status TC_KBKDF_HMAC_SHA384_pipeline(TC_bytes key, const struct TC_KBKDF_params* params,
                                         TC_bytes fixed, TC_buffer out);
-#endif /* TC_KBKDF_HAVE_HMAC_SHA384 */
+#endif
 
-#if TC_KBKDF_HAVE_HMAC_SHA512
+#if TC_KBKDF_HMAC_MODE(SHA512, COUNTER)
 /** @brief KBKDF counter mode with HMAC-SHA-512 (h = 64). */
 TC_status TC_KBKDF_HMAC_SHA512_counter(TC_bytes key, const struct TC_KBKDF_params* params,
                                        TC_bytes before, TC_bytes after, TC_buffer out);
+#endif
+#if TC_KBKDF_HMAC_MODE(SHA512, FEEDBACK)
 /** @brief KBKDF feedback mode with HMAC-SHA-512 (h = 64). */
 TC_status TC_KBKDF_HMAC_SHA512_feedback(TC_bytes key, const struct TC_KBKDF_params* params,
                                         TC_bytes iv, TC_bytes fixed, TC_buffer out);
+#endif
+#if TC_KBKDF_HMAC_MODE(SHA512, PIPELINE)
 /** @brief KBKDF double-pipeline mode with HMAC-SHA-512 (h = 64). */
 TC_status TC_KBKDF_HMAC_SHA512_pipeline(TC_bytes key, const struct TC_KBKDF_params* params,
                                         TC_bytes fixed, TC_buffer out);
-#endif /* TC_KBKDF_HAVE_HMAC_SHA512 */
+#endif
 
-#if TC_KBKDF_HAVE_AES_CMAC
-/** @brief KBKDF counter mode with AES-CMAC (h = 16, key.length must be TC_AES_KEYLEN). */
+#if TC_AES_CMAC_KDF_MODE_MASK(COUNTER)
+/** @brief KBKDF counter mode with AES-CMAC (h = 16). */
 TC_status TC_KBKDF_AES_CMAC_counter(TC_bytes key, const struct TC_KBKDF_params* params,
                                     TC_bytes before, TC_bytes after, TC_buffer out);
-/** @brief KBKDF feedback mode with AES-CMAC (h = 16, key.length must be TC_AES_KEYLEN). */
+#endif
+#if TC_AES_CMAC_KDF_MODE_MASK(FEEDBACK)
+/** @brief KBKDF feedback mode with AES-CMAC (h = 16). */
 TC_status TC_KBKDF_AES_CMAC_feedback(TC_bytes key, const struct TC_KBKDF_params* params,
                                      TC_bytes iv, TC_bytes fixed, TC_buffer out);
-/** @brief KBKDF double-pipeline mode with AES-CMAC (h = 16, key.length must be TC_AES_KEYLEN). */
+#endif
+#if TC_AES_CMAC_KDF_MODE_MASK(PIPELINE)
+/** @brief KBKDF double-pipeline mode with AES-CMAC (h = 16). */
 TC_status TC_KBKDF_AES_CMAC_pipeline(TC_bytes key, const struct TC_KBKDF_params* params,
                                      TC_bytes fixed, TC_buffer out);
-#endif /* TC_KBKDF_HAVE_AES_CMAC */
+#endif
 
 #if TC_KBKDF_HAVE_DES_CMAC
 /*
  * TDEA-CMAC is a 64-bit-block PRF for protocols that derive keys with TDEA.
- * SP 800-131A Rev. 2 Table 7 disallows it after 2023. key.length is 8, 16
- * or 24.
+ * SP 800-131A Rev. 2 Table 7 disallows it after 2023. The build selects key widths for each mode.
  */
+#endif
+#if TC_DES_CMAC_KDF_MODE_MASK(COUNTER)
 /** @brief KBKDF counter mode with DES/TDEA-CMAC (h = 8). */
 TC_status TC_KBKDF_DES_CMAC_counter(TC_bytes key, const struct TC_KBKDF_params* params,
                                     TC_bytes before, TC_bytes after, TC_buffer out);
+#endif
+#if TC_DES_CMAC_KDF_MODE_MASK(FEEDBACK)
 /** @brief KBKDF feedback mode with DES/TDEA-CMAC (h = 8). */
 TC_status TC_KBKDF_DES_CMAC_feedback(TC_bytes key, const struct TC_KBKDF_params* params,
                                      TC_bytes iv, TC_bytes fixed, TC_buffer out);
+#endif
+#if TC_DES_CMAC_KDF_MODE_MASK(PIPELINE)
 /** @brief KBKDF double-pipeline mode with DES/TDEA-CMAC (h = 8). */
 TC_status TC_KBKDF_DES_CMAC_pipeline(TC_bytes key, const struct TC_KBKDF_params* params,
                                      TC_bytes fixed, TC_buffer out);
-#endif /* TC_KBKDF_HAVE_DES_CMAC */
+#endif
 
 #ifdef __cplusplus
 }
 #endif
 
 #endif /* TC_ENABLE_KDF */
+
+#if TC_KBKDF_FIXED_INPUT_PUBLIC
+/* Exact size of the buffer TC_KBKDF_fixed_input writes. */
+#define TC_KBKDF_FIXED_INPUT_LEN(label_len, context_len)                                           \
+  ((size_t)(label_len) + 1u + (size_t)(context_len) + 4u)
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * @brief Build the conventional fixed input `Label || 0x00 || Context || [8*out_len]_32`.
+ *
+ * Binds the purpose (label), the parties or session (context) and the
+ * requested length in bits, big-endian, as SP 800-108r1 section 4 recommends.
+ * The 0x00 separator only delimits unambiguously when label contains no zero
+ * byte, so such labels are rejected.
+ * @param label Label bytes in the application's encoding (typically ASCII).
+ * @param context Context bytes.
+ * @param out_len Byte length of the keying material the caller will derive
+ *                with this fixed input, 1..2^29 - 1 so that 8 * out_len fits
+ *                in 32 bits.
+ * @param output Output storage, disjoint from label and context. Its capacity
+ *               must be at least TC_KBKDF_FIXED_INPUT_LEN(label.length,
+ *               context.length). Exactly that many bytes are written. Pass
+ *               that length as the fixed input to the derivation.
+ * @return TC_OK, or TC_ERROR with output unchanged for a NULL output.data, a
+ *         span with NULL data and a nonzero length, an out_len outside the
+ *         range, a short capacity, an overlapping output, or a zero byte
+ *         inside label.
+ */
+TC_status TC_KBKDF_fixed_input(TC_bytes label, TC_bytes context, size_t out_len, TC_buffer output);
+#ifdef __cplusplus
+}
+#endif
+#endif
+
 #endif /* TINY_CRYPTO_KDF_H_ */

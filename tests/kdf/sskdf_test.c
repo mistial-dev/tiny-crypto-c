@@ -16,29 +16,30 @@ typedef struct {
 } sskdf_family;
 
 static const sskdf_family families[] = {
-#if TC_ENABLE_SHA1
+#if TC_SSKDF_PUBLIC(SHA1)
     {160, TC_SSKDF_SHA1},
 #endif
-#if TC_ENABLE_SHA224
+#if TC_SSKDF_PUBLIC(SHA224)
     {224, TC_SSKDF_SHA224},
 #endif
-#if TC_ENABLE_SHA256
+#if TC_SSKDF_PUBLIC(SHA256)
     {256, TC_SSKDF_SHA256},
 #endif
-#if TC_ENABLE_SHA384
+#if TC_SSKDF_PUBLIC(SHA384)
     {384, TC_SSKDF_SHA384},
 #endif
-#if TC_ENABLE_SHA512
+#if TC_SSKDF_PUBLIC(SHA512)
     {512, TC_SSKDF_SHA512},
 #endif
+    {0, NULL},
 };
-#define FAMILY_COUNT (sizeof families / sizeof families[0])
+#define FAMILY_COUNT (sizeof families / sizeof families[0] - 1u)
 static char** capture;
 
 static derive_fn family_for(unsigned hash_bits)
 {
   size_t i;
-  for (i = 0; i < FAMILY_COUNT; ++i)
+  for (i = 0; families[i].derive != NULL; ++i)
     if (families[i].hash_bits == hash_bits)
       return families[i].derive;
   return NULL;
@@ -127,7 +128,7 @@ TC_TEST(acvp_one_step_answers)
     ++ran;
     rejected += !vector->passed;
   }
-#if TC_ENABLE_SHA224 && TC_ENABLE_SHA512
+#if TC_SSKDF_PUBLIC(SHA224) && TC_SSKDF_PUBLIC(SHA512)
   /* The extracted corpus: 12 cases per hash, two of them failing VAL cases. */
   munit_assert_size(ran, ==, 24);
   munit_assert_size(rejected, ==, 2);
@@ -225,7 +226,7 @@ TC_TEST(invalid_arguments)
   size_t f;
   memset(buffer, 0xa5, sizeof buffer);
   memcpy(saved, buffer, sizeof saved);
-  for (f = 0; f < FAMILY_COUNT; ++f) {
+  for (f = 0; families[f].derive != NULL; ++f) {
     const derive_fn derive = families[f].derive;
     munit_assert_int(derive((TC_bytes){NULL, 1}, NULL, 0, (TC_buffer){buffer, 32}), ==, TC_ERROR);
     munit_assert_int(derive((TC_bytes){buffer, 0}, NULL, 0, (TC_buffer){buffer + 32, 32}), ==,

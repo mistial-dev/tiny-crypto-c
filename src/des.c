@@ -293,6 +293,7 @@ void tc_des_key_schedule(TC_DES_round_key* sk, const uint8_t* key)
 void tc_des_schedule_key(TC_DES_round_key* sk, const uint8_t* key, size_t keylen)
 {
   tc_des_key_schedule(&sk[0], key);
+#if TC_DES_TDEA_PRIMITIVE
   if (keylen == TC_DES_KEYLEN)
     return;
   tc_des_key_schedule(&sk[16], key + TC_DES_KEYLEN);
@@ -300,6 +301,9 @@ void tc_des_schedule_key(TC_DES_round_key* sk, const uint8_t* key, size_t keylen
     memcpy(&sk[32], &sk[0], 16u * sizeof(sk[0]));
   else
     tc_des_key_schedule(&sk[32], key + TC_DES_KEYLEN_2KEY);
+#else
+  (void)keylen;
+#endif
 }
 
 /* Fast 32-bit Outerbridge Initial Permutation (IP) */
@@ -514,25 +518,36 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
 #endif
 }
 
+#if TC_DES_NEED_FORWARD
 /* Run one DES stage or the EDE bundle selected by the key length. */
 void tc_des_encrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLEN], int triple)
 {
   const TC_DES_round_key* sk = (const TC_DES_round_key*)schedule;
   tc_des_cipher_block(&sk[0], block, 0);
+#if TC_DES_TDEA_PRIMITIVE
   if (triple) {
     tc_des_cipher_block(&sk[16], block, 1);
     tc_des_cipher_block(&sk[32], block, 0);
   }
+#else
+  (void)triple;
+#endif
 }
 
+#endif
+
+#if TC_DES_NEED_INVERSE
 void tc_des_decrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLEN], int triple)
 {
   const TC_DES_round_key* sk = (const TC_DES_round_key*)schedule;
-  if (!triple) {
-    tc_des_cipher_block(&sk[0], block, 1);
-    return;
+#if TC_DES_TDEA_PRIMITIVE
+  if (triple) {
+    tc_des_cipher_block(&sk[32], block, 1);
+    tc_des_cipher_block(&sk[16], block, 0);
   }
-  tc_des_cipher_block(&sk[32], block, 1);
-  tc_des_cipher_block(&sk[16], block, 0);
+#else
+  (void)triple;
+#endif
   tc_des_cipher_block(&sk[0], block, 1);
 }
+#endif

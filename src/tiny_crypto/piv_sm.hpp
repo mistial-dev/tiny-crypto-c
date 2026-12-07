@@ -12,10 +12,10 @@
 
 #include <tiny_crypto/common.hpp>
 #include <tiny_crypto/piv_sm.h>
-#if TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
+#if TC_ENABLE_PIV_SM && TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
 #include <tiny_crypto/piv_sm_authenticate.h>
 #endif
-#if TC_ENABLE_PIV_SM
+#if TC_PIV_SM_CORE
 
 namespace tiny_crypto {
 typedef ::TC_PIV_SM_workspace piv_sm_workspace;
@@ -24,7 +24,7 @@ typedef ::TC_PIV_SM_peer piv_sm_peer;
 typedef ::TC_PIV_SM_protect_request piv_sm_protect_request;
 typedef ::TC_PIV_SM_unprotect_request piv_sm_unprotect_request;
 typedef ::TC_PIV_SM_suite piv_sm_suite;
-#if TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
+#if TC_ENABLE_PIV_SM && TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
 typedef ::TC_PIV_SM_authentication piv_sm_authentication;
 typedef ::TC_PIV_SM_authentication_workspace piv_sm_authentication_workspace;
 #endif
@@ -69,7 +69,7 @@ public:
   {
     return ::TC_PIV_SM_finish(&session_, &peer, authenticated_key, &workspace);
   }
-#if TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
+#if TC_ENABLE_PIV_SM && TC_ENABLE_X509 && TC_ENABLE_PIV_CVC
   TC_CPP_NODISCARD
   credential_status authenticate_response(const piv_sm_authentication& authentication, size_t& work,
                                           piv_sm_authentication_workspace& workspace) noexcept

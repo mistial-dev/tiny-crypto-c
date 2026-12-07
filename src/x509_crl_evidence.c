@@ -4,7 +4,9 @@
  * Revocation evidence: combining base and delta results, reason coverage and
  * delta-CRL compatibility. */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_X509_REVOCATION
+#if TC_X509_NEEDS_CRL_RESOLVE
+#include "x509_time_internal.h"
+#include "pki_names_internal.h"
 #include "x509_crl_internal.h"
 #include "pki_extensions_internal.h"
 
@@ -53,7 +55,7 @@ TC_TLV_result tc_x509_crl_evidence_equal(const TC_X509_crl_evidence* left,
       *equal = 0;
       return TC_TLV_OK;
     }
-    result = TC_X509_time_compare(&x->revoked_at, &y->revoked_at, &order);
+    result = tc_x509_time_compare(&x->revoked_at, &y->revoked_at, &order);
     if (result != TC_TLV_OK)
       return result;
     if (order) {
@@ -61,7 +63,7 @@ TC_TLV_result tc_x509_crl_evidence_equal(const TC_X509_crl_evidence* left,
       return TC_TLV_OK;
     }
     if (x->has_invalidity_date) {
-      result = TC_X509_time_compare(&x->invalidity_date, &y->invalidity_date, &order);
+      result = tc_x509_time_compare(&x->invalidity_date, &y->invalidity_date, &order);
       if (result != TC_TLV_OK)
         return result;
       if (order) {
@@ -160,7 +162,7 @@ tc_x509_crl_scope_equal(const TC_X509_crl* left, const TC_X509_crl_extensions* l
     *equal = 0;
     return TC_TLV_OK;
   }
-  result = TC_X509_name_equal(left->issuer, right->issuer, limits, names, tree->work, &matched);
+  result = tc_x509_name_equal(left->issuer, right->issuer, limits, names, tree->work, &matched);
   if (result != TC_TLV_OK)
     return result;
   *equal = matched;

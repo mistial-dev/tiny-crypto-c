@@ -2,12 +2,15 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* Entry checks and container handling shared by the card object readers. */
 #include <tiny_crypto/piv_card_objects.h>
-#if TC_ENABLE_PIV_OBJECTS
-#include "internal.h"
+#if TC_PIV_NEEDS_CARD_OBJECTS
 #include "piv_card_objects_internal.h"
-#include "piv_container_internal.h"
 
 const TC_TLV_limits tc_piv_object_limits = {SIZE_MAX, SIZE_MAX, 16, 1};
+#endif
+
+#if TC_PIV_NEEDS_OBJECT_CONTAINER
+#include "internal.h"
+#include "piv_container_internal.h"
 
 TC_TLV_result tc_piv_object_contents(TC_bytes encoded, TC_PIV_container_encoding encoding,
                                      const void* out, size_t out_length, TC_bytes* contents)

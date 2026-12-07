@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "inflate_internal.h"
-#if TC_ENABLE_GZIP
+#if TC_GZIP_NEEDS_DECODER
 #include <string.h>
 
 static TC_GZIP_result dynamic_lengths(tc_inflate_bits* bits, TC_GZIP_workspace* tables,

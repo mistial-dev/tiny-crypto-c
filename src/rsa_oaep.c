@@ -10,12 +10,13 @@
  * (LIMIT). Every check before the RNG request depends only on public
  * values. */
 #include <tiny_crypto/rsa.h>
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
+#if TC_ENABLE_RSA && (TC_RSA_ENABLE_USE || TC_RSA_OAEP_MASK)
 #define TC_MP_WORD_BITS TC_RSA_WORD_BITS
 #include "rsa_private_internal.h"
 #include "rsa_padding_internal.h"
 #include "rsa_internal.h"
 
+#if TC_RSA_ENABLE_USE || TC_RSA_OAEP_ENCRYPT_MASK
 TC_RSA_result TC_RSA_encrypt_oaep(const TC_RSA_public_key* key, const TC_RSA_oaep_options* options,
                                   TC_bytes plaintext, TC_buffer ciphertext,
                                   const TC_RSA_workspace* workspace, TC_RSA_execution* execution)
@@ -39,6 +40,9 @@ TC_RSA_result TC_RSA_encrypt_oaep(const TC_RSA_public_key* key, const TC_RSA_oae
   if (status != TC_RSA_OK)
     return status;
   const size_t length = key->modulus.length;
+  if (!tc_rsa_hash_pair_enabled(TC_RSA_HASH_PAIRS_AT(OAEP_ENCRYPT, length), options->hash,
+                                options->mgf_hash))
+    return TC_RSA_UNSUPPORTED;
   tc_hash_info info;
   size_t encode_cost;
   status = tc_rsa_oaep_cost(length, options->hash, options->mgf_hash, options->label.length,
@@ -80,7 +84,9 @@ TC_RSA_result TC_RSA_encrypt_oaep(const TC_RSA_public_key* key, const TC_RSA_oae
   TC_secure_zero(&hash_workspace, sizeof hash_workspace);
   return status;
 }
+#endif
 
+#if TC_RSA_ENABLE_USE || TC_RSA_OAEP_DECRYPT_MASK
 TC_RSA_result TC_RSA_decrypt_oaep(const TC_RSA_private_key* key, const TC_RSA_oaep_options* options,
                                   TC_bytes ciphertext, TC_buffer plaintext,
                                   size_t* plaintext_length, const TC_RSA_workspace* workspace,
@@ -98,17 +104,30 @@ TC_RSA_result TC_RSA_decrypt_oaep(const TC_RSA_private_key* key, const TC_RSA_oa
   tc_rsa_storage_input(&storage, options, sizeof *options);
   tc_rsa_storage_span(&storage, options->label);
   tc_rsa_storage_private_key(&storage, key);
+#if TC_RSA_CRT_PRIVATE_MASK
   if (key && key->crt)
     tc_rsa_storage_crt(&storage, key->crt);
+#endif
   tc_rsa_storage_required(&storage, ciphertext);
   TC_RSA_result status = tc_rsa_storage_finish(&storage);
   if (status == TC_RSA_OK && !execution->random.fill)
     status = TC_RSA_ARGUMENT;
-  if (status == TC_RSA_OK)
+  if (status == TC_RSA_OK) {
+#if TC_RSA_CRT_PRIVATE_MASK
     status = tc_rsa_private_view_init(key, key->crt, &view);
+#else
+    if (key->crt)
+      return TC_RSA_UNSUPPORTED;
+    status = tc_rsa_private_view_init(key, NULL, &view);
+#endif
+  }
   if (status != TC_RSA_OK)
     return status;
   const size_t length = key->public_key.modulus.length;
+  const uint32_t pairs = view.crt ? TC_RSA_HASH_PAIRS_AT(OAEP_DECRYPT_CRT, length)
+                                  : TC_RSA_HASH_PAIRS_AT(OAEP_DECRYPT_FULL, length);
+  if (!tc_rsa_hash_pair_enabled(pairs, options->hash, options->mgf_hash))
+    return TC_RSA_UNSUPPORTED;
   tc_hash_info info;
   size_t decode_cost;
   status = tc_rsa_oaep_cost(length, options->hash, options->mgf_hash, options->label.length,
@@ -151,4 +170,5 @@ TC_RSA_result TC_RSA_decrypt_oaep(const TC_RSA_private_key* key, const TC_RSA_oa
   TC_secure_zero(&hash_workspace, sizeof hash_workspace);
   return status;
 }
+#endif
 #endif

@@ -126,8 +126,8 @@ static int response_read(TC_bytes data, uint8_t ins, response_fields* out)
   TC_TLV_reader reader;
   TC_TLV_element element;
   out->ciphertext = (TC_bytes){NULL, 0};
-  if (TC_TLV_reader_init(&reader, data, TC_TLV_ISO7816, &limits) != TC_TLV_OK ||
-      TC_TLV_next(&reader, &element) != TC_TLV_OK)
+  if (tc_tlv_reader_init(&reader, data, TC_TLV_ISO7816, &limits) != TC_TLV_OK ||
+      tc_tlv_next(&reader, &element) != TC_TLV_OK)
     return 0;
   if (tc_tlv_tag_is(&element, CRYPTOGRAM)) {
     const TC_bytes value = element.value;
@@ -135,14 +135,14 @@ static int response_read(TC_bytes data, uint8_t ins, response_fields* out)
         value.data[0] != PADDING_INDICATOR || (value.length - 1) % BLOCK)
       return 0;
     out->ciphertext = (TC_bytes){value.data + 1, value.length - 1};
-    if (TC_TLV_next(&reader, &element) != TC_TLV_OK)
+    if (tc_tlv_next(&reader, &element) != TC_TLV_OK)
       return 0;
   }
   if (!tc_tlv_tag_is(&element, STATUS_OBJECT) || element.value.length != 2)
     return 0;
   out->sw = (uint16_t)((uint16_t)element.value.data[0] << 8 | element.value.data[1]);
   out->authenticated = (TC_bytes){data.data, reader.offset};
-  if (TC_TLV_next(&reader, &element) != TC_TLV_OK || !tc_tlv_tag_is(&element, MAC_OBJECT) ||
+  if (tc_tlv_next(&reader, &element) != TC_TLV_OK || !tc_tlv_tag_is(&element, MAC_OBJECT) ||
       element.value.length != MAC_BYTES || reader.offset != data.length)
     return 0;
   out->mac = element.value;
@@ -255,5 +255,11 @@ void TC_PIV_link_unsecure(TC_PIV_link* link)
     return;
   tc_piv_link_unbind(link);
   link->flags &= (uint8_t)~(TC_PIV_LINK_SM_LOST | TC_PIV_LINK_VCI);
+}
+
+void tc_piv_link_unsecure_scoped(TC_PIV_link* link)
+{
+  TC_PIV_link_unsecure(link);
+  link->flags &= (uint8_t)~TC_PIV_LINK_PIN_VERIFIED;
 }
 #endif

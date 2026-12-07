@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/aamva.h>
-#if TC_ENABLE_AAMVA
+#if TC_ENABLE_AAMVA && (TC_FORMAT_SELECTED(AAMVA_SUBFILE) || TC_FORMAT_SELECTED(AAMVA_FIELD))
 #include "credential_text_internal.h"
 #include "internal.h"
 #include <string.h>
@@ -25,6 +25,7 @@ static int lookup_storage(TC_bytes input, const char* identifier, size_t length,
   return is_upper_ascii((const uint8_t*)identifier, length);
 }
 
+#if TC_FORMAT_SELECTED(AAMVA_SUBFILE)
 TC_TLV_result TC_AAMVA_subfile_find(TC_bytes encoded, const char designator[2], TC_bytes* out)
 {
   static const uint8_t prefix[] = {'@', 10, 30, 13, 'A', 'N', 'S', 'I', ' '};
@@ -77,7 +78,9 @@ TC_TLV_result TC_AAMVA_subfile_find(TC_bytes encoded, const char designator[2], 
   *out = found;
   return TC_TLV_OK;
 }
+#endif
 
+#if TC_FORMAT_SELECTED(AAMVA_FIELD)
 TC_TLV_result TC_AAMVA_field_find(TC_bytes subfile, const char identifier[3], TC_bytes* out)
 {
   enum { IDENTIFIER_BYTES = 3, LF = 10, CR = 13 };
@@ -118,4 +121,5 @@ TC_TLV_result TC_AAMVA_field_find(TC_bytes subfile, const char identifier[3], TC
   *out = found;
   return TC_TLV_OK;
 }
+#endif
 #endif

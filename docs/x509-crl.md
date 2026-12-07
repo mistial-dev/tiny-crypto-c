@@ -4,12 +4,14 @@
 
 # X.509 CRL parsing
 
-Include `<tiny_crypto/x509_crl.h>` and enable `TINY_CRYPTO_ENABLE_X509_REVOCATION`.
-`TC_X509_crl_read` reads a DER `CertificateList` into borrowed spans and decoded update times. It
-checks the DER structure. Use [path revocation checking](x509-revocation.md) to verify signatures,
-check signer trust and freshness, and select CRLs by scope and base/delta relationship.
+Include `<tiny_crypto/x509_crl.h>` and enable `TINY_CRYPTO_ENABLE_X509_CRL_READ`, DER and TLV.
+`TC_X509_crl_read` checks one DER `CertificateList` and returns borrowed spans and update times.
+Use `TINY_CRYPTO_ENABLE_X509_CRL_EXTENSIONS` for standalone extension decoding. For indexes and path
+revocation checks, enable `TINY_CRYPTO_ENABLE_X509_REVOCATION`. Path revocation checks verify
+signatures, assess signer trust and freshness, and select CRLs by scope and base/delta relationship.
+[Path revocation checking](x509-revocation.md)
 
-Pass the encoded CRL, parsing limits, one frame per nesting level, a work budget and a result:
+Pass the encoded CRL, parsing limits, one frame per nesting level, a work budget and a result.
 
 ```c
 enum { CRL_MAX_BYTES = 65536, CRL_MAX_ELEMENTS = 8192,
@@ -31,7 +33,7 @@ if (result != TC_TLV_OK) {
 `encoded` is a `TC_bytes` holding one complete CRL. Choose limits for your issuer's CRLs, and keep
 the frame array outside a small task stack if needed.
 
-Result fields:
+The result keeps the original DER encodings.
 
 - `encoded` and `tbs`: the complete CRL and the signed TBSCertList.
 - `issuer`: the DER Name.
@@ -40,9 +42,13 @@ Result fields:
 - `version`: 1 or 2.
 - `next_update`: valid only when `has_next_update` is set.
 
-Keep the input unchanged while using the result. Frames are reusable after the call. A failed call
-leaves the result untouched and still consumes work. Overlap and failure rules follow
-[Working with the API](api.md#input-stability-and-overlap).
+Keep the input unchanged while using the result. Reuse the frames after the call. A failed call
+leaves the result untouched and may consume work. [Input stability and overlap](api.md#input-stability-and-overlap)
+
+For Rust, select `x509-crl-read` in the application manifest. Pass `tlv::Limits`, caller-owned
+`tlv::Frames` and a remaining work budget to `x509::read_revocation_list`. Its `RevocationList`
+borrows the original signed bytes and other encoded fields and keeps the decoded update times.
+[Rust application profiles](rust.md#select-an-application-profile)
 
 ## CRL extensions
 
@@ -75,11 +81,18 @@ because returned spans borrow the CRL. An absent extension sequence gives an emp
 
 Revocation policy decides whether the decoded criticality and scope are acceptable.
 
+Select `x509-crl-extensions` in Rust and call `x509::read_crl_extensions` with the encoded
+Extensions SEQUENCE or `None` if it is absent. Use `x509::OidWorkspace` for duplicate detection
+and `tlv::Frames` for nesting. You can reuse both after the call because the result borrows the
+encoded bytes. Use `CrlExtensions::is_critical` to read a recognized extension's criticality.
+
 ## Indexing a collection
 
-`TC_X509_crl_index_init` parses an array of DER spans into a caller-owned `TC_X509_crl_record`
-array and a `TC_X509_crl_index`. Pass the parsing workspace above and one work budget for the
-collection. Record capacity must cover every input span, and the parsing limits apply to each CRL.
+Enable `TINY_CRYPTO_ENABLE_X509_CRL_INDEX` with DER and TLV for standalone indexing. The path
+revocation profile includes indexing. `TC_X509_crl_index_init` parses an array of DER spans into
+caller-owned `TC_X509_crl_record` storage and returns a `TC_X509_crl_index`. Pass the parsing
+workspace above and one work budget for the collection. Record capacity must cover every input
+span, and parsing limits apply to each CRL.
 
 ```c
 const TC_bytes inputs[] = {encoded};
@@ -100,6 +113,40 @@ accepts NULL/0 input and record arrays.
 A malformed CRL stops initialization and leaves the index result unchanged, with record storage
 possibly partly written. Extension-policy failures stay in their records, so selection can try
 alternatives later.
+
+In Rust, select `x509-crl-index` and build `x509::crl_index::Index` over a caller-owned slice of
+`RecordSlot`s. Call `push_der` with a `CertificateWorkspace` and a remaining work budget.
+With CRL preparation enabled, use `push_prepared` to add an existing prepared record. The index
+keeps insertion order and borrows the original DER and each prepared record's retained storage.
+Reuse parse scratch after each insertion. A failed append leaves earlier records available.
+Check signer authorization, signature, freshness, and scope before applying any record.
+
+## Prepare a CRL held in memory
+
+Enable `TINY_CRYPTO_ENABLE_X509_CRL_PREPARE_MEMORY` and call
+`TC_X509_crl_prepare_memory` to scan one complete CertificateList for a batch of issuer and
+serial pairs. It uses the same storage layout as file and flash preparation, with one total
+work budget. Use `TINY_CRYPTO_X509_CRL_PREPARE_HASH_ALGORITHMS` to restrict the accepted
+signature hash algorithms.
+
+The record retains the encoded signature, signed digest, extension policy, and matches.
+Keep state, metadata, targets and matches alive until the last record use. The input DER
+and scan scratch can be reused immediately.
+
+## Verify a prepared CRL signature
+
+Enable `TINY_CRYPTO_ENABLE_X509_CRL_VERIFY_PREPARED` with memory-backed preparation
+or path revocation. Call `TC_X509_crl_verify_prepared` from `<tiny_crypto/x509_crl_source.h>`
+with the prepared record, the signer's public key, a provider with a `verify_digest`
+callback, and the work budget. The callback receives the prepared digest, the resolved
+signature algorithm, the encoded signature, and the key. Its inputs are borrowed until it
+returns. Keep provider scratch separate from the prepared record's storage.
+
+`TC_X509_SIGNATURE_VALID` confirms the signature under the supplied key. Check issuer
+authorization, extension policy, freshness and certificate scope separately. A scan with
+no match establishes only the absence of an entry in that CRL. Use the
+[revocation resolver](x509-revocation.md) to account for scope, reason coverage, and
+complete and delta CRLs across a path.
 
 ## File and flash sources
 

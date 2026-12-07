@@ -4,12 +4,12 @@
 
 # HKDF
 
-Enable `TINY_CRYPTO_ENABLE_HMAC`, `TINY_CRYPTO_ENABLE_HKDF` and at least one SHA family. Include
+Derive keys with RFC 5869 HKDF using HMAC-SHA-1, SHA-224, SHA-256, SHA-384, or SHA-512. Enable
+`TINY_CRYPTO_ENABLE_HMAC`, `TINY_CRYPTO_ENABLE_HKDF`, and at least one SHA family. Include
 `<tiny_crypto/hkdf.h>` for C or `<tiny_crypto/hkdf.hpp>` for C++.
 
-The API implements RFC 5869 extract and expand with HMAC-SHA-1, SHA-224, SHA-256, SHA-384 or
-SHA-512. Each enabled hash has `TC_HKDF_SHA*_extract`, `TC_HKDF_SHA*_expand` and
-`TC_HKDF_SHA*_derive`.
+Each enabled digest provides extract, expand, and derive by default. Select individual operations
+when your build needs only part of HKDF. [C build settings](configuration.md#algorithms) [Rust features](rust-reference.md#key-derivation)
 
 ## Quick start
 

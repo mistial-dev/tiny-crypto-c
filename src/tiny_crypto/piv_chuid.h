@@ -5,7 +5,7 @@
  * Standards: SP 800-73-5 Part 1 Table 10 and sections 3.4.1 and 3.4.2,
  * SP 800-73-4 Part 1 Table 9, SP 800-73-2 Part 1 Table 8, TWIC Part 2 v5,
  * RFC 4122 section 4.1.
- * Configuration: TC_ENABLE_PIV_CHUID.
+ * Configuration: TC_ENABLE_PIV_CHUID and the TC_PIV_CHUID_ENABLE_* profiles.
  * Limitations: parsing only. credential.h authenticates the signature.
  * Contracts: docs/api.md. */
 #ifndef TINY_CRYPTO_PIV_CHUID_H_
@@ -16,7 +16,7 @@ extern "C" {
 #endif
 
 typedef enum { TC_PIV_CHUID_CONTENTS, TC_PIV_CHUID_CONTAINER } TC_PIV_CHUID_encoding;
-/* The TWIC profiles require TC_ENABLE_TWIC. */
+/* Each profile must be enabled in the build. */
 typedef enum {
   TC_CHUID_PROFILE_PIV,
   TC_CHUID_PROFILE_TWIC_SIGNED,

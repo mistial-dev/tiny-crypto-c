@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* One-step key derivation with a hash function over each enabled SHA.
  * Standards: SP 800-56C Rev. 2 section 4.1, option 1.
- * Configuration: TC_ENABLE_SSKDF with TC_ENABLE_SHA*.
+ * Configuration: TC_ENABLE_SSKDF, TC_ENABLE_SHA* and TC_SSKDF_SHA*_PUBLIC.
  * Limitations: the HMAC and KMAC auxiliary functions of section 4.1 are
  * unsupported.
  * Work: every function charges no work budget.
@@ -19,7 +19,7 @@ extern "C" {
 /* SP 800-56C Rev. 2 section 4.1 one-step KDF with H(x) = hash(x) (Option 1).
  * Block i is hash([i]_32 || Z || FixedInfo) for i = 1..n, and the output is
  * the leftmost output.capacity bytes of the concatenated blocks. One function
- * exists per SHA enabled in the profile. Section 4.2 Table 1 approves each
+ * exists per SHA selected for public derivation. Section 4.2 Table 1 approves each
  * of these hashes.
  *
  * z               Shared secret. Must be nonempty.
@@ -37,19 +37,19 @@ extern "C" {
  * (section 4.1 step 4). A hash failure after derivation starts wipes output.
  * The hash context and digest block live on the stack and are wiped before
  * return. All lengths are bytes. */
-#if TC_ENABLE_SHA1
+#if TC_SSKDF_PUBLIC(SHA1)
 TC_status TC_SSKDF_SHA1(TC_bytes z, const TC_bytes* info, size_t count, TC_buffer output);
 #endif
-#if TC_ENABLE_SHA224
+#if TC_SSKDF_PUBLIC(SHA224)
 TC_status TC_SSKDF_SHA224(TC_bytes z, const TC_bytes* info, size_t count, TC_buffer output);
 #endif
-#if TC_ENABLE_SHA256
+#if TC_SSKDF_PUBLIC(SHA256)
 TC_status TC_SSKDF_SHA256(TC_bytes z, const TC_bytes* info, size_t count, TC_buffer output);
 #endif
-#if TC_ENABLE_SHA384
+#if TC_SSKDF_PUBLIC(SHA384)
 TC_status TC_SSKDF_SHA384(TC_bytes z, const TC_bytes* info, size_t count, TC_buffer output);
 #endif
-#if TC_ENABLE_SHA512
+#if TC_SSKDF_PUBLIC(SHA512)
 TC_status TC_SSKDF_SHA512(TC_bytes z, const TC_bytes* info, size_t count, TC_buffer output);
 #endif
 

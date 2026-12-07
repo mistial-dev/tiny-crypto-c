@@ -1,14 +1,15 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509_crypto.h>
-#if TC_ENABLE_X509
+#include "der_internal.h"
+#if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
 #include "pki_signature_internal.h"
 #include "pki_status_internal.h"
 #include <tiny_crypto/ec.h>
 #include <tiny_crypto/rsa.h>
 #include "pki_storage_internal.h"
 #include "hash_dispatch_internal.h"
-#include "x509_path_internal.h"
+#include "pki_budget_internal.h"
 
 /* Abstract work units for two scalar multiplies and inversions. */
 enum { TC_PKI_ECDSA_WORK_PER_BIT = 64 };
@@ -26,28 +27,28 @@ typedef struct {
   size_t max_work;
 } digest_check;
 
-#if TC_ENABLE_EC && TC_EC_ENABLE_USE
+#if TC_EC_VERIFY_MASK
 static TC_X509_signature_result verify_ecdsa(const digest_check* check)
 {
   TC_DER_signature_pair pair;
   uint8_t raw[2 * TC_EC_MAX_BYTES];
   const TC_X509_public_key* key = check->key;
   const size_t width = TC_EC_coordinate_bytes(key->curve);
-  if (!width)
+  TC_work_budget budget = {TC_EC_operation_work(key->curve, TC_EC_OPERATION_VERIFY)};
+  if (!width || !budget.remaining)
     return TC_X509_SIGNATURE_UNSUPPORTED;
   if (!check->ec)
     return TC_X509_SIGNATURE_ERROR;
   /* Reserve fixed public work for two scalar multiplies and inversions. */
   if (check->max_work < width * 8 * TC_PKI_ECDSA_WORK_PER_BIT)
     return TC_X509_SIGNATURE_LIMIT;
-  if (TC_DER_ecdsa_signature(check->signature, &pair) != TC_TLV_OK || pair.r.length > width ||
+  if (tc_der_ecdsa_signature(check->signature, &pair) != TC_TLV_OK || pair.r.length > width ||
       pair.s.length > width)
     return TC_X509_SIGNATURE_INVALID;
   memset(raw, 0, sizeof raw);
   memcpy(raw + width - pair.r.length, pair.r.data, pair.r.length);
   memcpy(raw + 2 * width - pair.s.length, pair.s.data, pair.s.length);
   /* The PKI budget above covers the EC operation's own units. */
-  TC_work_budget budget = {TC_EC_operation_work(key->curve, TC_EC_OPERATION_VERIFY)};
   const TC_EC_result verified = TC_ECDSA_verify_digest(
       key->curve, key->key, check->digest, (TC_bytes){raw, 2 * width}, check->ec, &budget);
   TC_secure_zero(raw, sizeof raw);
@@ -66,7 +67,7 @@ static TC_X509_signature_result verify_ecdsa(const digest_check* check)
 }
 #endif
 
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
+#if TC_RSA_VERIFY_V15_MASK || TC_X509_NATIVE_RSA_PSS
 static TC_X509_signature_result verify_rsa(const digest_check* check)
 {
   const TC_signature_algorithm* algorithm = check->algorithm;
@@ -74,14 +75,22 @@ static TC_X509_signature_result verify_rsa(const digest_check* check)
   TC_RSA_result result;
   TC_work_budget budget = {check->max_work > UINT32_MAX ? UINT32_MAX : (uint32_t)check->max_work};
   if (algorithm->scheme == TC_SIGNATURE_RSA_V15) {
+#if TC_RSA_VERIFY_V15_MASK
     const TC_RSA_v15_options options = {algorithm->hash};
     result = TC_RSA_verify_v15_digest(&public_key, &options, check->digest, check->signature,
                                       check->rsa, &budget);
+#else
+    return TC_X509_SIGNATURE_UNSUPPORTED;
+#endif
   } else {
+#if TC_X509_NATIVE_RSA_PSS
     const TC_RSA_pss_options options = {algorithm->hash, algorithm->mgf_hash,
                                         algorithm->salt_length};
     result = TC_RSA_verify_pss_digest(&public_key, &options, check->digest, check->signature,
                                       check->rsa, &budget);
+#else
+    return TC_X509_SIGNATURE_UNSUPPORTED;
+#endif
   }
   switch (result) {
   case TC_RSA_OK:
@@ -109,11 +118,11 @@ static TC_X509_signature_result tc_pki_verify_digest(const digest_check* check)
   if (!check->digest.data || check->digest.length != hash.digest_length)
     return TC_X509_SIGNATURE_ERROR;
   switch (check->algorithm->scheme) {
-#if TC_ENABLE_EC && TC_EC_ENABLE_USE
+#if TC_EC_VERIFY_MASK
   case TC_SIGNATURE_ECDSA:
     return verify_ecdsa(check);
 #endif
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
+#if TC_RSA_VERIFY_V15_MASK || TC_X509_NATIVE_RSA_PSS
   case TC_SIGNATURE_RSA_V15:
   case TC_SIGNATURE_RSA_PSS:
     return verify_rsa(check);
@@ -186,6 +195,7 @@ static TC_X509_signature_result native_storage(const TC_X509_native_workspace* w
   return TC_X509_SIGNATURE_VALID;
 }
 
+#if TC_X509_NATIVE_SELECTED(DIGEST)
 static TC_X509_signature_result native_verify_digest(void* context, TC_bytes digest,
                                                      const TC_signature_algorithm* algorithm,
                                                      TC_bytes signature,
@@ -211,6 +221,9 @@ static TC_X509_signature_result native_verify_digest(void* context, TC_bytes dig
   return tc_pki_verify_digest(&check);
 }
 
+#endif
+
+#if TC_X509_NATIVE_SELECTED(MESSAGE)
 static TC_status native_hash_message(TC_hash_algorithm hash, const TC_bytes* message, size_t count,
                                      uint8_t* digest)
 {
@@ -267,9 +280,17 @@ static TC_X509_signature_result native_verify(void* context, const TC_bytes* mes
   return result;
 }
 
+#endif
+
 TC_X509_signature_provider TC_X509_native_provider(const TC_X509_native_workspace* workspace)
 {
-  TC_X509_signature_provider provider = {native_verify, (void*)workspace, native_verify_digest};
+  TC_X509_signature_provider provider = {NULL, (void*)workspace, NULL};
+#if TC_X509_NATIVE_SELECTED(MESSAGE)
+  provider.verify = native_verify;
+#endif
+#if TC_X509_NATIVE_SELECTED(DIGEST)
+  provider.verify_digest = native_verify_digest;
+#endif
   return provider;
 }
 #endif

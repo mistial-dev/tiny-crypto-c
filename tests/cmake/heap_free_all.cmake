@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
+cmake_minimum_required(VERSION 3.24)
 
 # Build the shipped library with every registered feature and module on, check
 # that every src/*.c is in the archive, then apply the allocator check. The
 # default archive covers only the configured profile, so this is the check
 # that reaches the PKI, PIV, SM and TWIC modules.
 # OPTIONS is the comma-separated TC_FEATURE_OPTIONS list of every AUTO/ON/OFF
-# option in cmake/features.json. The all-on build keeps value options at their
-# defaults. A second pass then builds each other value of each value option
-# with only its parent feature on, under the desktop profile, and applies the
-# same check, since each value compiles a different implementation.
+# option in cmake/features.json. The all-on build uses the normal defaults
+# except where a feature requires an explicit value. The second pass checks
+# alternate implementation and resource choices declared inline in the registry.
+# Shared value sets select operation subsets and keep their normal defaults
+# in that pass.
 string(REPLACE "," ";" feature_options "${OPTIONS}")
 set(options)
 foreach(option IN LISTS feature_options)
@@ -18,6 +20,15 @@ list(LENGTH options option_count)
 if(option_count LESS 20)
   message(FATAL_ERROR "Found only ${option_count} feature options")
 endif()
+file(READ "${CMAKE_CURRENT_LIST_DIR}/all_enabled_values.json" all_enabled_values)
+string(JSON selection_count LENGTH "${all_enabled_values}")
+math(EXPR last_selection "${selection_count} - 1")
+foreach(index RANGE ${last_selection})
+  string(JSON macro MEMBER "${all_enabled_values}" ${index})
+  string(JSON value GET "${all_enabled_values}" ${macro})
+  string(REGEX REPLACE "^TC_" "TINY_CRYPTO_" option "${macro}")
+  list(APPEND options "-D${option}=${value}")
+endforeach()
 
 file(REMOVE_RECURSE "${BINARY_DIR}" "${BINARY_DIR}-values")
 execute_process(COMMAND "${CMAKE_COMMAND}" -S "${SOURCE_DIR}" -B "${BINARY_DIR}"
@@ -61,10 +72,9 @@ function(check_heap_free archive label)
 endfunction()
 check_heap_free("${archive}" "All features")
 
-# Value pass. Every switch is OFF except the parent of the value option and the
-# parent's sub-features. Those stay AUTO, so the desktop profile turns their
-# modes on. Every option is passed, so a value from an earlier case never stays
-# in the cache.
+# Build each implementation choice with its parent and ancestors enabled and
+# the parent's direct children set to their desktop profile defaults. Every
+# inline value option is passed to reset the previous case's choice.
 file(READ "${SOURCE_DIR}/cmake/features.json" registry)
 string(JSON feature_count LENGTH "${registry}" features)
 math(EXPR feature_last "${feature_count} - 1")
@@ -73,15 +83,16 @@ set(value_features)
 foreach(index RANGE ${feature_last})
   string(JSON macro GET "${registry}" features ${index} macro)
   string(JSON parent ERROR_VARIABLE no_parent GET "${registry}" features ${index} parent)
+  string(JSON value_set ERROR_VARIABLE no_value_set GET "${registry}" features ${index} value_set)
   string(JSON kind ERROR_VARIABLE no_values TYPE "${registry}" features ${index} values)
-  if(no_values)
+  if(no_values AND no_value_set)
     list(APPEND switches ${macro})
     if(no_parent)
       set(parent_${macro} "")
     else()
       set(parent_${macro} ${parent})
     endif()
-  else()
+  elseif(NOT no_values)
     list(APPEND value_features ${index})
   endif()
 endforeach()
@@ -90,6 +101,12 @@ set(value_cases 0)
 foreach(index IN LISTS value_features)
   string(JSON macro GET "${registry}" features ${index} macro)
   string(JSON parent GET "${registry}" features ${index} parent)
+  set(ancestors "${parent}")
+  set(ancestor "${parent}")
+  while(parent_${ancestor})
+    set(ancestor "${parent_${ancestor}}")
+    list(APPEND ancestors "${ancestor}")
+  endwhile()
   string(JSON default GET "${registry}" features ${index} default)
   string(JSON name_count LENGTH "${registry}" features ${index} values)
   math(EXPR name_last "${name_count} - 1")
@@ -101,7 +118,7 @@ foreach(index IN LISTS value_features)
     set(case_options -DTINY_CRYPTO_RESOURCE_PROFILE=desktop)
     foreach(switch IN LISTS switches)
       string(REGEX REPLACE "^TC_" "TINY_CRYPTO_" option "${switch}")
-      if(switch STREQUAL parent)
+      if(switch IN_LIST ancestors)
         list(APPEND case_options -D${option}=ON)
       elseif(parent_${switch} STREQUAL parent)
         list(APPEND case_options -D${option}=AUTO)

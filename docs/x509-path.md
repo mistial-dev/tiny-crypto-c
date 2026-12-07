@@ -4,9 +4,12 @@
 
 # X.509 path validation
 
-Include `<tiny_crypto/x509_path.h>` and enable `TINY_CRYPTO_ENABLE_X509_PATH`.
-`TC_X509_path_validate` checks an ordered certificate path against an explicit trust anchor. Related
-steps have their own guides:
+Include `<tiny_crypto/x509_path.h>` and enable `TINY_CRYPTO_ENABLE_X509_PATH_VALIDATE`
+to validate an ordered certificate path against an explicit trust anchor.
+Enable `TINY_CRYPTO_ENABLE_X509_PATH_DISCOVER` to discover and validate a path from a
+caller-owned source. The `TINY_CRYPTO_ENABLE_X509_PATH` bundle includes discovery, ordered
+validation and snapshot stores.
+Related steps have their own guides:
 
 - [Certificate store](x509-store.md): path discovery with `TC_X509_path_build`.
 - [Trust anchors](x509-trust-anchors.md): RFC 5914 anchor records and their RFC 5937 path controls,
@@ -19,6 +22,18 @@ Set the signature provider in `options.signatures`, either the native provider o
 provider. The OpenSSL provider used by the tests stays in the test tree. Certificate verification
 passes the provider one span holding the original DER TBSCertificate.
 `TC_X509_signature_verify_message` accepts segmented messages without joining them.
+
+## Validate a chain in Rust
+
+Select `x509-path-validate` in the application manifest. Set the validation
+time, DER limits, and work budget in `PathOptions`. Use `PathCapacity` to size
+a caller-owned slice of `PathStorage`, then bind it with `PathWorkspace::new`.
+
+Pass anchor-issued certificate first and target last to `x509::path::validate`.
+The verifier closure receives each original TBSCertificate and its issuer
+key. Select `x509-signature-native-message` and the required key and hash
+profiles to use `NativeVerifier::verify_message` in that closure. A valid
+path returns the target key and accepted policy OIDs.
 
 ## Inputs
 

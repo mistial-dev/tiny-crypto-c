@@ -1,10 +1,13 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509_path.h>
-#if TC_ENABLE_X509_PATH
+#include "der_internal.h"
+#include "tlv_internal.h"
+#if TC_X509_NEEDS_ANCHOR_CONTROLS
 #include "x509_store_anchor_internal.h"
 #include "pki_internal.h"
 #include "pki_extensions_internal.h"
+#include "pki_names_internal.h"
 #include "pki_storage_internal.h"
 #include "x509_time_internal.h"
 #include <string.h>
@@ -15,7 +18,7 @@ TC_TLV_result tc_x509_anchor_policy_set(TC_bytes contents, const TC_TLV_limits* 
   TC_TLV_reader policies;
   TC_X509_policy policy;
   size_t count = 0;
-  TC_TLV_result result = TC_TLV_reader_init(&policies, contents, TC_TLV_DER, limits);
+  TC_TLV_result result = tc_tlv_reader_init(&policies, contents, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
     return result;
   if (!contents.length)
@@ -43,10 +46,10 @@ TC_TLV_result tc_x509_anchor_subtrees(const TC_X509_name_constraints* names,
     TC_TLV_result result;
     if (!lists[i].data)
       continue;
-    result = TC_X509_general_subtrees_init(&reader, lists[i], limits, workspace->frames);
+    result = tc_x509_general_subtrees_init(&reader, lists[i], limits, workspace->frames);
     if (result != TC_TLV_OK)
       return result;
-    while ((result = TC_X509_general_subtree_next(&reader, &subtree)) == TC_TLV_OK) {
+    while ((result = tc_x509_general_subtree_next(&reader, &subtree)) == TC_TLV_OK) {
     }
     if (result != TC_TLV_END)
       return result;
@@ -62,10 +65,10 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
   TC_X509_extension extension;
   TC_TLV_result result;
   size_t count = 0;
-  result = TC_X509_extensions_init(&reader, encoded, limits);
+  result = tc_x509_extensions_init(&reader, encoded, limits);
   if (result != TC_TLV_OK)
     return result;
-  while ((result = TC_X509_extension_next(&reader, &extension)) == TC_TLV_OK) {
+  while ((result = tc_x509_extension_next(&reader, &extension)) == TC_TLV_OK) {
     if (count == workspace->extension_capacity)
       return TC_TLV_LIMIT;
     workspace->extension_oids[count++] = extension.oid;
@@ -80,7 +83,7 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
     switch (id) {
     case TC_PKI_EXT_CERTIFICATE_POLICIES: {
       TC_TLV_element value;
-      result = TC_TLV_read(extension.value, TC_TLV_DER, limits, &value);
+      result = tc_tlv_read_definite(extension.value, TC_TLV_DER, limits, &value);
       if (result != TC_TLV_OK || !tc_tlv_tag_is(&value, 0x30) ||
           value.encoded.length != extension.value.length)
         return TC_TLV_INVALID;
@@ -89,7 +92,7 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
       break;
     }
     case TC_PKI_EXT_NAME_CONSTRAINTS:
-      result = TC_X509_name_constraints_read(extension.value, limits, &out->names);
+      result = tc_x509_name_constraints_read(extension.value, limits, &out->names);
       if (result != TC_TLV_OK)
         return result;
       result = tc_x509_anchor_subtrees(&out->names, limits, workspace);
@@ -100,7 +103,7 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
      * path inputs. Their SkipCerts counts do not apply to the anchor. */
     case TC_PKI_EXT_POLICY_CONSTRAINTS: {
       TC_X509_policy_constraints constraints;
-      result = TC_X509_policy_constraints_read(extension.value, limits, &constraints);
+      result = tc_x509_policy_constraints_read(extension.value, limits, &constraints);
       if (result != TC_TLV_OK)
         return result;
       if (constraints.has_require_explicit_policy)
@@ -111,7 +114,7 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
     }
     case TC_PKI_EXT_INHIBIT_ANY_POLICY: {
       uint32_t skip;
-      result = TC_DER_uint32(extension.value, &skip);
+      result = tc_der_uint32(extension.value, &skip);
       if (result != TC_TLV_OK)
         return result;
       out->policy_flags |= TC_X509_PATH_INHIBIT_ANY_POLICY;
@@ -119,7 +122,7 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
     }
     case TC_PKI_EXT_BASIC_CONSTRAINTS: {
       TC_X509_basic_constraints basic;
-      result = TC_X509_basic_constraints_read(extension.value, limits, &basic);
+      result = tc_x509_basic_constraints_read(extension.value, limits, &basic);
       if (result != TC_TLV_OK)
         return result;
       if (basic.has_path_length) {
@@ -129,13 +132,13 @@ TC_TLV_result tc_x509_anchor_extensions(TC_bytes encoded, const TC_TLV_limits* l
       break;
     }
     case TC_PKI_EXT_SUBJECT_KEY_IDENTIFIER:
-      result = TC_X509_subject_key_identifier_read(extension.value, limits, &out->key_id);
+      result = tc_x509_subject_key_identifier_read(extension.value, limits, &out->key_id);
       if (result != TC_TLV_OK)
         return result;
       break;
     case TC_PKI_EXT_KEY_USAGE: {
       uint16_t usage;
-      result = TC_X509_key_usage_read(extension.value, limits, &usage);
+      result = tc_x509_key_usage_read(extension.value, limits, &usage);
       if (result != TC_TLV_OK)
         return result;
       if (!(usage & TC_KEY_USAGE_CERT_SIGN))
@@ -166,7 +169,7 @@ TC_TLV_result tc_x509_anchor_certificate(const TC_X509_certificate* certificate,
   TC_bytes contents;
   int order;
   if (certificate->subject.length == 2 ||
-      TC_X509_time_compare(&certificate->not_before, &certificate->not_after, &order) !=
+      tc_x509_time_compare(&certificate->not_before, &certificate->not_after, &order) !=
           TC_TLV_OK ||
       order > 0)
     return TC_TLV_INVALID;
@@ -176,12 +179,13 @@ TC_TLV_result tc_x509_anchor_certificate(const TC_X509_certificate* certificate,
     out->usage |= TC_X509_ANCHOR_USAGE_CRL_SIGN;
   if (!certificate->extensions.data)
     return TC_TLV_OK;
-  if (TC_DER_sequence(certificate->extensions, &contents) != TC_TLV_OK)
+  if (tc_der_sequence(certificate->extensions, &contents) != TC_TLV_OK)
     return TC_TLV_INVALID;
   out->certificate_extensions = contents;
   return tc_x509_anchor_extensions(certificate->extensions, limits, workspace, 0, out);
 }
 
+#if TC_ENABLE_X509_PATH || TC_ENABLE_X509_ANCHOR_CONVERSION
 /* The record and the parser scratch are written. The certificate view and
  * the DER it borrows are read while both are written. */
 static TC_TLV_result anchor_storage(const TC_X509_certificate* certificate,
@@ -225,4 +229,5 @@ TC_TLV_result TC_X509_store_anchor_from_certificate(const TC_X509_certificate* c
   *out = anchor;
   return TC_TLV_OK;
 }
+#endif
 #endif

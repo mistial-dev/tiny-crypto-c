@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/cms.h>
+#include "cms_signer_internal.h"
 #include "munit.h"
 #include "test_util.h"
 #include <string.h>
@@ -68,11 +69,20 @@ TC_TEST(verification)
   TC_X509_signature_provider provider = {NULL, &state, verify};
   const TC_bytes type = {data_type, sizeof data_type};
   const TC_bytes digest = {digest_bytes, sizeof digest_bytes};
-  size_t work = WORK_BUDGET;
-  munit_assert_int(TC_CMS_signer_info_read((TC_bytes){record, sizeof record}, &cms_policy, &limits,
-                                           (TC_TLV_frames){frames, FRAME_CAPACITY}, &work, &signer),
-                   ==, TC_TLV_OK);
+  size_t work = 0;
+  memset(&signer, 0, sizeof signer);
+  const TC_TLV_frames reader_frames = {frames, FRAME_CAPACITY};
+  const TC_bytes encoded = {record, sizeof record};
+  munit_assert_int(
+      tc_cms_signer_info_read_checked(encoded, &cms_policy, &limits, reader_frames, &work, &signer),
+      ==, TC_TLV_LIMIT);
+  munit_assert_null(signer.encoded.data);
   work = WORK_BUDGET;
+  munit_assert_int(
+      tc_cms_signer_info_read_checked(encoded, &cms_policy, &limits, reader_frames, &work, &signer),
+      ==, TC_TLV_OK);
+  munit_assert_ptr_equal(signer.encoded.data, encoded.data);
+  const size_t verification_budget = work;
   munit_assert_int(
       TC_CMS_signer_verify_digest(
           &(TC_CMS_signer_verify_request){
@@ -84,7 +94,7 @@ TC_TEST(verification)
               &limits},
           digest, &workspace, &work),
       ==, TC_X509_SIGNATURE_VALID);
-  const size_t required = WORK_BUDGET - work;
+  const size_t required = verification_budget - work;
   for (size_t budget = 0; budget < required; ++budget) {
     work = budget;
     state.calls = 0;

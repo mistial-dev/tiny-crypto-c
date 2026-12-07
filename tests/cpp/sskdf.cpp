@@ -4,6 +4,8 @@
 #include <doctest.h>
 #include <cstring>
 
+#if TC_SSKDF_PUBLIC(SHA1) || TC_SSKDF_PUBLIC(SHA224) || TC_SSKDF_PUBLIC(SHA256) ||                 \
+    TC_SSKDF_PUBLIC(SHA384) || TC_SSKDF_PUBLIC(SHA512)
 namespace {
 typedef TC_status (*cpp_derive)(tiny_crypto::bytes, const tiny_crypto::bytes*, size_t,
                                 tiny_crypto::buffer);
@@ -21,22 +23,23 @@ void check_family(cpp_derive wrapper, c_derive function)
   CHECK(wrapper({nullptr, 0}, nullptr, 0, {output, sizeof output}) == TC_ERROR);
 }
 } // namespace
+#endif
 
 TEST_CASE("Single-step KDF wrappers")
 {
-#if TC_ENABLE_SHA1
+#if TC_SSKDF_PUBLIC(SHA1)
   check_family(tiny_crypto::sskdf_sha1, TC_SSKDF_SHA1);
 #endif
-#if TC_ENABLE_SHA224
+#if TC_SSKDF_PUBLIC(SHA224)
   check_family(tiny_crypto::sskdf_sha224, TC_SSKDF_SHA224);
 #endif
-#if TC_ENABLE_SHA256
+#if TC_SSKDF_PUBLIC(SHA256)
   check_family(tiny_crypto::sskdf_sha256, TC_SSKDF_SHA256);
 #endif
-#if TC_ENABLE_SHA384
+#if TC_SSKDF_PUBLIC(SHA384)
   check_family(tiny_crypto::sskdf_sha384, TC_SSKDF_SHA384);
 #endif
-#if TC_ENABLE_SHA512
+#if TC_SSKDF_PUBLIC(SHA512)
   check_family(tiny_crypto::sskdf_sha512, TC_SSKDF_SHA512);
 #endif
 }

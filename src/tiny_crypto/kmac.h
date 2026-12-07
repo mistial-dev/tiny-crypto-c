@@ -2,7 +2,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* KMAC256 with a caller-chosen output length and customization string.
  * Standards: SP 800-185 section 4.
- * Configuration: TC_ENABLE_KMAC256.
+ * Configuration: TC_ENABLE_KMAC256, TC_KMAC256_GENERATE_ONESHOT,
+ * TC_KMAC256_GENERATE_STREAM, TC_KMAC256_VERIFY.
  * Limitations: fixed-output KMAC256 only.
  * Work: every function charges no work budget. Default output and verify
  * calls require at least TC_MIN_TAG_LEN bytes. Explicit _short_tag calls
@@ -29,6 +30,7 @@ struct TC_KMAC256_ctx {
 extern "C" {
 #endif
 
+#if TC_KMAC256_CAN_GENERATE_STREAM
 /* Inputs are borrowed TC_bytes spans. A span may have NULL data only when it
  * is empty. Key and customization lengths are in bytes, at most UINT64_MAX / 8
  * so their bit lengths fit the encodings of SP 800-185 section 2.3.1. Either
@@ -47,7 +49,7 @@ TC_status TC_KMAC256_init(struct TC_KMAC256_ctx* ctx, TC_bytes key, TC_bytes cus
 TC_status TC_KMAC256_update(struct TC_KMAC256_ctx* ctx, TC_bytes data);
 /* Write out.capacity bytes of output. The requested length L is part of the
  * KMAC computation (SP 800-185 section 4.3), so changing it changes every
- * output byte. out.capacity is 1..UINT64_MAX / 8 bytes. A successful final
+ * output byte. out.capacity is TC_MIN_TAG_LEN..UINT64_MAX / 8 bytes. A successful final
  * wipes the context. Call init again before reuse. Returns TC_OK, or
  * TC_ERROR for a NULL or inactive ctx, NULL out.data, a zero or oversized
  * capacity, or output that overlaps ctx. On error, neither ctx nor out
@@ -57,6 +59,8 @@ TC_status TC_KMAC256_final(struct TC_KMAC256_ctx* ctx, TC_buffer out);
 TC_status TC_KMAC256_final_short_tag(struct TC_KMAC256_ctx* ctx, TC_buffer out);
 /* Wipe the context, including its key-dependent state. NULL is accepted. */
 void TC_KMAC256_ctx_clear(struct TC_KMAC256_ctx* ctx);
+#endif
+#if TC_KMAC256_CAN_GENERATE_ONESHOT
 /* One-shot KMAC256(key, data, out.capacity * 8, custom). Returns TC_OK, or
  * TC_ERROR for an invalid span, a NULL out.data, an empty output or an
  * oversized length, and leaves out unchanged. Output may overlap inputs
@@ -64,12 +68,15 @@ void TC_KMAC256_ctx_clear(struct TC_KMAC256_ctx* ctx);
  * context lives on the stack and is wiped before return. */
 TC_status TC_KMAC256_digest(TC_bytes key, TC_bytes data, TC_bytes custom, TC_buffer out);
 TC_status TC_KMAC256_digest_short_tag(TC_bytes key, TC_bytes data, TC_bytes custom, TC_buffer out);
+#endif
+#if TC_KMAC256_CAN_VERIFY
 /* Compute KMAC with tag.length as L and compare in constant time with
  * TC_ct_equal. Returns TC_OK, TC_MISMATCH, or TC_ERROR for an invalid span or
  * tag length. The output is squeezed in 32-byte chunks, so any tag length
  * uses fixed stack storage. Key-dependent state is wiped before return. */
 TC_status TC_KMAC256_verify(TC_bytes key, TC_bytes data, TC_bytes custom, TC_bytes tag);
 TC_status TC_KMAC256_verify_short_tag(TC_bytes key, TC_bytes data, TC_bytes custom, TC_bytes tag);
+#endif
 
 #ifdef __cplusplus
 }

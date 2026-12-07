@@ -56,3 +56,12 @@ struct TC_SHA256_ctx {
 /* The enabled hash API stays declared next to the disabled KDF headers. */
 TC_status (*const tc_feature_off_sha256)(TC_bytes, uint8_t[TC_SHA256_DIGESTLEN]) = TC_SHA256_digest;
 #endif
+
+#if defined(TC_TEST_HEADER_DIGEST_OPERATIONS)
+int TC_SHA256_init;
+int TC_SHA256_update;
+int TC_SHA256_final;
+int TC_SHA256_ctx_clear;
+int TC_SHA384_digest;
+TC_status (*const tc_feature_stream_sha384)(struct TC_SHA384_ctx*) = TC_SHA384_init;
+#endif

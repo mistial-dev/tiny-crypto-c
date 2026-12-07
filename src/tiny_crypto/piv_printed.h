@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 /* PIV printed information and decrypted TWIC DFC109 reader.
  * Standards: SP 800-73-5 Part 1, TWIC Part 2 v5.
- * Configuration: TC_ENABLE_PIV_OBJECTS.
+ * Configuration: TC_PIV_ENABLE_PRINTED or TC_PIV_ENABLE_TWIC_PRINTED.
  * Limitations: parsing only. Expiration checks follow CHUID authentication.
  * Contracts: docs/api.md. */
 #ifndef TINY_CRYPTO_PIV_PRINTED_H_
@@ -15,7 +15,7 @@ extern "C" {
 
 typedef enum { TC_PIV_PRINTED_CONTENTS, TC_PIV_PRINTED_CONTAINER } TC_PIV_printed_encoding;
 
-/* The TWIC profile requires TC_ENABLE_TWIC. */
+/* Choose the profile for the application that supplied the object. */
 typedef enum { TC_PIV_PRINTED_PROFILE_PIV, TC_PIV_PRINTED_PROFILE_TWIC } TC_PIV_printed_profile;
 
 typedef struct {
@@ -29,7 +29,7 @@ typedef struct {
   TC_X509_time expiration;
 } TC_PIV_printed;
 
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_EXPOSE_PRINTED
 /* Parse a PIV Printed Information object (SP 800-73-5 Part 1 section 3.3.1
  * and Table 15) or decrypted TWIC DFC109 contents (TWIC Part 2 v5 section
  * 4.7.2). CONTAINER includes the outer 53 object and CONTENTS starts with the
@@ -50,7 +50,9 @@ typedef struct {
  * Authentication comes from the Security Object. */
 TC_TLV_result TC_PIV_printed_read(TC_bytes input, TC_PIV_printed_encoding encoding,
                                   TC_PIV_printed_profile profile, TC_PIV_printed* out);
+#endif
 
+#if TC_ENABLE_PIV_OBJECTS
 /* Require the printed expiration date to equal the authenticated CHUID
  * expiration (8 bytes, YYYYMMDD) and at to fall on or before the last second
  * of that day in UTC. printed, chuid_expiration and at are borrowed for the

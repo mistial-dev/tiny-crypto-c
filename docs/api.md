@@ -4,17 +4,15 @@
 
 # Working with the API
 
-The C headers support C99 and C++11. Start here for result codes, buffer ownership, and workspace
-sizing. The public header for each module lists its build switches and standards, and each
-function's comment gives its input, output, and failure rules. See the
-[C++ guide](cpp.md) for the wrapper types.
+The public headers support C99 and C++11. Each module's header lists its build switches and
+standards. Check each function's declaration for its inputs, outputs, and failure rules.
+[C++ wrapper types](cpp.md)
 
 ## Build configuration
 
-The [configuration options](configuration.md) select which features compile. A public
-header declares a function only in configurations that compile it, so a call into a disabled
-feature fails at compile time as an undeclared function. A disabled feature's source compiles to
-nothing, so a build may compile every `src/*.c` file and still link only the enabled code.
+Public headers declare only the enabled functions. Calling a disabled function fails at compile
+time. You can compile every `src/*.c` file because a disabled feature contributes no code.
+[Configuration options](configuration.md)
 
 ## Result model
 
@@ -298,6 +296,10 @@ unusable as certificate-signing keys.
 and, for an EC subject without explicit parameters, its inherited domain parameters. Missing context
 returns `TC_TLV_ARGUMENT`.
 
+Enable all four operations with `TC_ENABLE_EAC_CVC`, or select the certificate reader, public-key
+reader, extension iterator or width check individually. The width check accepts parsed fields and
+can be built without DER parsing or cryptographic primitives.
+
 Both CVC readers take one complete object and report a truncated encoding as `TC_TLV_INVALID`.
 
 ### CHUID
@@ -369,8 +371,9 @@ contract:
 - The text output capacity must be at least the text input length, and bytes past the text length
   are never written.
 
-- Text input and output are the same buffer or fully disjoint. The tag, and SIV associated data, are
-  disjoint from the text output. A violation returns `TC_ERROR` before any write.
+- Text input and output are the same buffer or fully disjoint. The tag, SIV key, and SIV
+  associated data are disjoint from the text output. A violation returns `TC_ERROR`
+  before any write.
 
 - The key, and the nonce and associated data of GCM, CCM, EAX and EAX', may share storage with the
   text output. Each is read in full before the first output write.
@@ -445,6 +448,11 @@ if (status != TC_OK)
   return status; /* packet holds no plaintext */
 ```
 
+`TC_AES_dynamic_CMAC_verify` checks a full 16-byte tag using an expanded `TC_AES_dynamic_key`.
+It leaves the key available for further calls. It returns `TC_OK` on a match, `TC_MISMATCH` for an
+incorrect tag and `TC_ERROR` for invalid arguments or a key width excluded from verification.
+See [cipher direction options](configuration.md#aes-and-destdea-cipher-directions).
+
 ## Chained CMAC
 
 `TC_AES_CMAC_set_iv` and `TC_DES_CMAC_set_iv` replace the all-zero initial chaining value of
@@ -490,11 +498,13 @@ independent of collision resistance, so it remains an acceptable MAC and KBKDF P
 smallest HMAC option on AVR.
 
 `<tiny_crypto/kdf.h>` implements the SP 800-108r1 KBKDF in counter, feedback and double-pipeline
-mode. Each PRF has its own function family, such as `TC_KBKDF_HMAC_SHA256_counter`, so unused PRFs
-compile out. The build needs at least one PRF: HMAC with an enabled SHA digest,
-`TINY_CRYPTO_AES_ENABLE_CMAC` or `TINY_CRYPTO_DES_ENABLE_CMAC`. SP 800-131A Rev. 2 Table 7 disallows
-the TDEA-CMAC PRF after 2023, so reserve it for protocols that still derive keys with TDEA. `kdf.h`
-describes the key-control mitigations for the CMAC PRFs.
+mode. Select HMAC by digest and mode, for example `TC_KBKDF_SHA256_COUNTER` for
+`TC_KBKDF_HMAC_SHA256_counter`. CMAC selects key widths for each mode. The build needs
+an enabled HMAC mode,
+`TINY_CRYPTO_AES_CMAC_KDF_PROVIDER` or `TINY_CRYPTO_DES_CMAC_KDF_PROVIDER`. SP 800-131A Rev. 2
+Table 7 disallows the TDEA-CMAC PRF after 2023.
+Reserve it for protocols that still derive keys with TDEA.
+`kdf.h` describes the key-control mitigations for the CMAC PRFs.
 [AN10922 key diversification](an10922.md) derives per-card keys over the same CMAC core for
 contactless card protocols.
 
@@ -588,7 +598,9 @@ int main(void)
 ## DES message authentication
 
 Enable `TINY_CRYPTO_ENABLE_DES=ON` and `TINY_CRYPTO_DES_ENABLE_ISO9797=ON` for ISO/IEC 9797-1 MAC
-algorithms 1 and 3. Every resource profile leaves the ISO 9797-1 MAC off.
+algorithms 1 and 3. Every resource profile leaves ISO 9797-1 off. When enabled, all
+combinations are available by default. Use the `TINY_CRYPTO_DES_ISO9797_*_PADDINGS` options
+to select the padding methods separately for generation and verification.
 
 - `TC_DES_ISO9797_ALG1` accepts 16 or 24-byte TDEA keys.
 - `TC_DES_ISO9797_ALG3`, the retail MAC, accepts exactly 16 bytes, K1 || K2, and finishes with

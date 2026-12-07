@@ -6,6 +6,9 @@
 
 Enable `TINY_CRYPTO_ENABLE_TWIC_CCL=ON` (on in the desktop profile) and include
 `<tiny_crypto/twic_ccl.h>`. The reader has no cryptographic dependencies.
+Use `TINY_CRYPTO_TWIC_CCL_OPERATIONS` to select specific operations. A reader
+checking a trusted packed index can select `index-memory+freshness`.
+CSV import uses `stream`. The default `all-enabled` exposes the complete API.
 
 The [TSA CCL feed](https://tsaenrollmentbyidemia.tsa.dhs.gov/canceled-card-lists) lists canceled
 or suspended credentials by FASC-N. Each CSV row holds 50 hexadecimal digits in either case, a
@@ -18,9 +21,9 @@ row, quoting, headers and extra fields fail validation.
 `TC_TWIC_CCL_read` decodes one row, without its line ending, into a 25-byte FASC-N and the
 record's cancellation date. Output stays unchanged on failure.
 
-`TC_TWIC_CCL_contains` validates a complete CSV buffer, then reports whether it lists a FASC-N
-such as `chuid.fascn`. It takes a maximum record count and runs in linear time. Duplicate records
-count as one.
+`TC_TWIC_CCL_contains` scans and validates a complete CSV buffer, then reports whether it lists a
+FASC-N such as `chuid.fascn`. Pass a maximum record count to bound the linear scan. Duplicate
+records count toward that limit and leave the membership result unchanged.
 
 For chunked input, `TC_TWIC_CCL_stream_init` takes byte and record limits, a callback and its
 context, and `stream_update` and `stream_finish` feed it. Zero limits permit zero work. Complete
@@ -125,6 +128,13 @@ publishing, and restore both after a restart.
 releases. `listed` is the membership result. `policy.max_age` is an acceptance limit, and
 `age_warning` reports a separate caller-chosen warning threshold. Both outputs stay unchanged on
 failure, and every acquired snapshot is released.
+
+In Rust, select `twic-ccl-snapshot` and call `SnapshotStore::prepare` for packed bytes in memory.
+For a file or external flash, also select `twic-ccl-index-source` and pass a `KeySource` to
+`SnapshotStore::prepare_source`. Give each candidate its own source and keep the sorted keys
+unchanged until you drop the store. Check freshness and persist the image and rollback floor
+before calling `PreparedSnapshot::publish`. When `Snapshot::contains` returns `CclError::Stale`,
+drop the reader, acquire the current snapshot and repeat the check.
 
 ## Staged import example
 

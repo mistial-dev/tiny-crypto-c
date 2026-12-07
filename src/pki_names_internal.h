@@ -3,6 +3,28 @@
 #ifndef TC_PKI_NAMES_INTERNAL_H_
 #define TC_PKI_NAMES_INTERNAL_H_
 #include "pki_tree_internal.h"
+#include "tlv_internal.h"
+
+TC_TLV_result tc_x509_name_init(TC_TLV_reader* reader, TC_bytes encoded,
+                                const TC_TLV_limits* limits);
+TC_TLV_result tc_x509_name_equal(TC_bytes left, TC_bytes right, const TC_TLV_limits* limits,
+                                 const TC_X509_name_workspace* workspace, size_t* work,
+                                 int* matched);
+TC_X509_signature_result
+tc_x509_issuer_check(const TC_X509_certificate* certificate, TC_bytes issuer_name,
+                     const TC_X509_public_key* issuer_key,
+                     const TC_X509_signature_provider* provider, const TC_TLV_limits* limits,
+                     const TC_X509_name_workspace* workspace, size_t* work);
+TC_TLV_result tc_x509_name_within(TC_bytes name, TC_bytes subtree, const TC_TLV_limits* limits,
+                                  const TC_X509_name_workspace* workspace, size_t* work,
+                                  int* matched);
+TC_TLV_result tc_x509_general_subtrees_init(TC_X509_general_subtrees_reader* reader,
+                                            TC_bytes contents, const TC_TLV_limits* limits,
+                                            TC_TLV_frames frames);
+TC_TLV_result tc_x509_general_names_init(TC_X509_general_names_reader* reader, TC_bytes encoded,
+                                         const TC_TLV_limits* limits, TC_TLV_frames frames);
+TC_TLV_result tc_x509_general_subtree_next(TC_X509_general_subtrees_reader* reader,
+                                           TC_X509_general_subtree* out);
 
 /* GeneralNames contents, also used by IMPLICIT authorityCertIssuer.
  * Input and writable ranges must be disjoint. */
@@ -21,14 +43,14 @@ static inline TC_TLV_result tc_pki_general_names_contents_check(TC_bytes content
   if (tc_pki_work_charge(tree->work, contents.length) != TC_TLV_OK ||
       tc_pki_work_charge(tree->work, contents.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  result = TC_X509_general_names_contents_init(&reader, contents, limits,
+  result = tc_x509_general_names_contents_init(&reader, contents, limits,
                                                (TC_TLV_frames){tree->frames, tree->capacity});
   if (result != TC_TLV_OK)
     return result;
   while (!tc_pki_end(&reader.reader)) {
     if (tc_pki_work_charge(tree->work, 1) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-    result = TC_X509_general_name_next(&reader, &name);
+    result = tc_x509_general_name_next(&reader, &name);
     if (result != TC_TLV_OK)
       return result;
   }
@@ -46,7 +68,7 @@ static inline TC_TLV_result tc_pki_rdn_contents_check(TC_bytes contents,
   TC_TLV_result result;
   if (!tree || !tree->work)
     return TC_TLV_ARGUMENT;
-  result = TC_TLV_reader_init(&attributes, contents, TC_TLV_DER, limits);
+  result = tc_tlv_reader_init(&attributes, contents, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
     return result;
   check = attributes;

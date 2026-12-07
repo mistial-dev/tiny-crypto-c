@@ -1,8 +1,8 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509.h>
-#if TC_ENABLE_X509_PATH
-#include <tiny_crypto/x509_store.h>
+#if TC_X509_NEEDS_ARRAY_SOURCE
+#include "x509_store_internal.h"
 #include "pki_storage_internal.h"
 #include "snapshot_internal.h"
 
@@ -35,7 +35,7 @@ static TC_TLV_result array_anchor(void* context, size_t index, size_t* work,
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_X509_store_array_source(const TC_X509_store_array* array,
+TC_TLV_result tc_x509_store_array_source(const TC_X509_store_array* array,
                                          TC_X509_store_source* out)
 {
   TC_X509_store_source source;
@@ -52,6 +52,15 @@ TC_TLV_result TC_X509_store_array_source(const TC_X509_store_array* array,
   return TC_TLV_OK;
 }
 
+#if TC_X509_EXPOSE_ARRAY_SOURCE
+TC_TLV_result TC_X509_store_array_source(const TC_X509_store_array* array,
+                                         TC_X509_store_source* out)
+{
+  return tc_x509_store_array_source(array, out);
+}
+#endif
+
+#if TC_X509_NEEDS_STORE_SNAPSHOT
 TC_TLV_result TC_X509_store_prepare(TC_X509_store_snapshot* slot,
                                     const TC_X509_store_source* source)
 {
@@ -100,4 +109,5 @@ TC_TLV_result TC_X509_store_release(TC_X509_store_snapshot* slot)
   const tc_snapshot_slot view = TC_SNAPSHOT_SLOT(slot);
   return tc_snapshot_release(&view);
 }
+#endif
 #endif

@@ -6,7 +6,7 @@
  * Standards: NIST SP 800-73-5 Part 1 sections 3.3.2 and 5.5, Table 2
  * footnote 9 and Table 4. Part 2 sections 3.2.1, 3.2.1.3 and Appendix A.6.
  * Configuration: TC_ENABLE_PIV_VCI (requires TC_ENABLE_PIV_SM_APDU and
- * TC_ENABLE_PIV_OBJECTS).
+ * TC_ENABLE_TLV).
  * Limitations: the library owns no pairing-code entry or storage. OCC is
  * outside this module.
  * Contracts: docs/api.md.
@@ -79,7 +79,8 @@ typedef enum { TC_PIV_VCI_PAIRED, TC_PIV_VCI_WITHOUT_PAIRING } TC_PIV_vci_mode;
  *                     pairing_code with NULL data and a nonzero length, a
  *                     length other than 0 and 8, a non-digit, an empty code
  *                     when the policy requires pairing, or pairing_code
- *                     overlapping *link, its scratch buffers or *out.
+ *                     overlapping *link, its scratch buffers or *out,
+ *                     or out overlapping discovery or link storage.
  * TC_PIV_UNSUPPORTED  the TWIC application, a discovery read under the TWIC
  *                     profile, or policy bit 4 clear: the card has no VCI.
  * TC_PIV_REFUSED      no application is selected, the link is unsecured or

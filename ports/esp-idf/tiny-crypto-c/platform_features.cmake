@@ -6,7 +6,8 @@
 
 # The vendored bootloader_support component hashes images with SHA-256,
 # SHA-384 and SHA-512 through ports/esp-idf/bootloader_hash.c.
-set(tc_platform_features TC_ENABLE_SHA256 TC_ENABLE_SHA384 TC_ENABLE_SHA512)
+set(tc_platform_features TC_ENABLE_SHA256 TC_ENABLE_SHA384 TC_ENABLE_SHA512
+  TC_SHA256_PUBLIC_STREAM TC_SHA384_PUBLIC_STREAM TC_SHA512_PUBLIC_STREAM)
 # Secure Boot v2 signed updates use RSA-3072 PSS or ECDSA over P-192/P-256.
 if(CONFIG_SECURE_SIGNED_ON_UPDATE AND CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME)
   list(APPEND tc_platform_features TC_ENABLE_RSA TC_RSA_ENABLE_USE)

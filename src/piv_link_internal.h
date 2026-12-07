@@ -6,6 +6,62 @@
 #include <tiny_crypto/piv_command.h>
 #include "piv_aid_internal.h"
 
+#define TC_PIV_NEEDS_GET_DATA                                                                      \
+  (TC_PIV_COMMAND_SELECTED(PIV_GET_DATA) || TC_PIV_COMMAND_SELECTED(TWIC_GET_DATA) ||              \
+   TC_PIV_NEEDS_INVENTORY || TC_ENABLE_PIV_VCI)
+#define TC_PIV_NEEDS_VERIFY_QUERY                                                                  \
+  (TC_PIV_COMMAND_SELECTED(VERIFY_STATUS) || TC_PIV_COMMAND_SELECTED(PIN_VERIFY))
+#define TC_PIV_NEEDS_VERIFY_SUBMIT (TC_PIV_COMMAND_SELECTED(PIN_VERIFY) || TC_ENABLE_PIV_VCI)
+#define TC_PIV_NEEDS_SELECT                                                                        \
+  (TC_PIV_COMMAND_SELECTED(PIV_SELECT) || TC_PIV_COMMAND_SELECTED(TWIC_SELECT) ||                  \
+   TC_PIV_NEEDS_GET_DATA || TC_PIV_NEEDS_VERIFY_QUERY || TC_ENABLE_PIV_SM_APDU ||                  \
+   TC_PIV_NEEDS_KEY_PROOF || TC_ENABLE_PIV_CARD_CHECK)
+#define TC_PIV_NEEDS_APPLICATION                                                                   \
+  (TC_PIV_COMMAND_SELECTED(PIV_APPLICATION) || TC_PIV_COMMAND_SELECTED(TWIC_APPLICATION) ||        \
+   TC_PIV_NEEDS_SELECT)
+#define TC_PIV_NEEDS_STATUS                                                                        \
+  (TC_PIV_COMMAND_SELECTED(PIV_STATUS) || TC_PIV_COMMAND_SELECTED(TWIC_STATUS) ||                  \
+   TC_PIV_NEEDS_VERIFY_QUERY || TC_PIV_NEEDS_INVENTORY)
+
+static inline int tc_piv_public_application(TC_PIV_application_id application, unsigned piv,
+                                            unsigned twic)
+{
+#if TC_PIV_COMMAND_OPERATIONS == TC_PIV_CMD_OP_ALL_ENABLED
+  (void)application;
+  (void)piv;
+  (void)twic;
+  return 1;
+#else
+  switch (application) {
+  case TC_PIV_APPLICATION_PIV:
+    return (TC_PIV_COMMAND_OPERATIONS & piv) != 0;
+  case TC_PIV_APPLICATION_TWIC:
+    return (TC_PIV_COMMAND_OPERATIONS & twic) != 0;
+  default:
+    /* Let the command handle unknown and unselected application state. */
+    return 1;
+  }
+#endif
+}
+
+/* Private command entry points shared by composed card workflows. */
+void tc_piv_link_info_get(const TC_PIV_link* link, TC_PIV_link_info* out);
+uint16_t tc_piv_link_status(const TC_PIV_link* link);
+TC_TLV_result tc_piv_application_read(TC_bytes response, TC_PIV_application_id expected,
+                                      unsigned flags, TC_PIV_application* out);
+#if TC_PIV_NEEDS_SELECT
+TC_PIV_result tc_piv_select(TC_PIV_link* link, TC_PIV_application_id application, unsigned flags,
+                            TC_buffer response, TC_PIV_application* out);
+#endif
+TC_PIV_result tc_piv_get_data(TC_PIV_link* link, TC_bytes tag, TC_buffer response,
+                              TC_PIV_data_object* out);
+TC_PIV_result tc_piv_verify_status(TC_PIV_link* link, uint8_t reference,
+                                   TC_PIV_reference_status* out);
+TC_PIV_result tc_piv_pin_verify(TC_PIV_link* link, uint8_t reference, TC_bytes pin,
+                                unsigned minimum_retries, TC_PIV_reference_status* out);
+TC_PIV_status tc_piv_status_classify(uint16_t sw, TC_PIV_command command,
+                                     TC_PIV_application_id application, unsigned* retries);
+
 /* TC_PIV_link.flags bits. */
 enum {
   TC_PIV_LINK_SECURED = 1u << 0,
@@ -72,6 +128,10 @@ void tc_piv_link_unbind(TC_PIV_link* link);
  * clear the VCI and PIN status and set sm_lost, so protected commands are
  * refused until TC_PIV_link_unsecure (Part 2 4.3, footnote 25). */
 void tc_piv_link_session_lost(TC_PIV_link* link);
+#if TC_ENABLE_PIV_SM_APDU
+/* End a scoped binding and forget PIN verification recorded in that scope. */
+void tc_piv_link_unsecure_scoped(TC_PIV_link* link);
+#endif
 
 /* 1 when digits holds minimum to 8 ASCII digits 30 to 39 (SP 800-73-5 Part 2
  * 2.4.3). */

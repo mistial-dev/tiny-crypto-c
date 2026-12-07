@@ -4,9 +4,12 @@
  * Finding a certificate among revoked entries, including indirect-CRL
  * certificate issuers and prepared lookups. */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_X509_REVOCATION
+#include "tlv_internal.h"
+#if TC_X509_NEEDS_CRL_ENTRIES
 #include "x509_crl_internal.h"
+#include "pki_names_internal.h"
 
+#if TC_X509_NEEDS_CRL_RESOLVE
 static TC_TLV_result crl_prepared_find(const TC_X509_crl_prepared* prepared,
                                        const TC_X509_certificate* certificate, size_t* work,
                                        TC_X509_crl_match* out)
@@ -76,6 +79,7 @@ TC_TLV_result tc_x509_crl_find(const TC_X509_crl* crl, const TC_X509_crl_extensi
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 
 /* A NULL query asks whether any directoryName is present. Otherwise found is
  * set when a directoryName equals query under RFC 5280 section 7.1 name
@@ -88,7 +92,7 @@ static TC_TLV_result entry_issuer_directory_name(TC_bytes names, TC_bytes query,
   enum { DIRECTORY_NAME = 0xa4 };
   TC_TLV_reader reader;
   TC_TLV_element element;
-  TC_TLV_result result = TC_TLV_reader_init(&reader, names, TC_TLV_DER, limits);
+  TC_TLV_result result = tc_tlv_reader_init(&reader, names, TC_TLV_DER, limits);
   if (result != TC_TLV_OK)
     return result;
   while (!tc_pki_end(&reader)) {
@@ -132,7 +136,7 @@ TC_TLV_result tc_x509_crl_query_matches(const tc_x509_crl_revoked_entry* entry,
     return TC_TLV_OK;
   }
   if (!entry->issuer.names.length)
-    return TC_X509_name_equal(entry->issuer.name, certificate->issuer, limits, names, tree->work,
+    return tc_x509_name_equal(entry->issuer.name, certificate->issuer, limits, names, tree->work,
                               matched);
   return entry_issuer_directory_name(entry->issuer.names, certificate->issuer, limits, names, tree,
                                      matched);
@@ -160,6 +164,7 @@ TC_TLV_result tc_x509_crl_match_update(const tc_x509_crl_revoked_entry* entry,
   return TC_TLV_OK;
 }
 
+#if TC_X509_NEEDS_CRL_RESOLVE
 TC_TLV_result tc_x509_crl_revoked_init(const TC_X509_crl* crl,
                                        const TC_X509_crl_extensions* extensions,
                                        const TC_TLV_limits* limits,
@@ -183,6 +188,7 @@ TC_TLV_result tc_x509_crl_revoked_init(const TC_X509_crl* crl,
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 
 /* Entry metadata has already validated the complete GeneralNames contents. */
 static TC_TLV_result entry_issuer_has_dn(TC_bytes names, const TC_TLV_limits* limits,
@@ -224,6 +230,7 @@ TC_TLV_result tc_x509_crl_entry_resolve(const tc_x509_crl_entry* entry,
   return TC_TLV_OK;
 }
 
+#if TC_X509_NEEDS_CRL_RESOLVE
 TC_TLV_result tc_x509_crl_revoked_next(tc_x509_crl_revoked_reader* reader,
                                        const tc_pki_tree_workspace* tree, TC_bytes* oids,
                                        size_t capacity, tc_x509_crl_revoked_entry* out)
@@ -246,4 +253,5 @@ TC_TLV_result tc_x509_crl_revoked_next(tc_x509_crl_revoked_reader* reader,
   *out = parsed;
   return TC_TLV_OK;
 }
+#endif
 #endif

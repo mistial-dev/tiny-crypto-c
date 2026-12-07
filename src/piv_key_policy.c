@@ -4,7 +4,9 @@
  * algorithm identifiers of Table 9 with the per-key rules of Table 10.
  * twic_key_policy.c holds the TWIC profile rules. */
 #include <tiny_crypto/piv_key_proof.h>
-#if TC_ENABLE_PIV_KEY_PROOF
+#if TC_PIV_NEEDS_KEY_PROOF
+#include "pki_internal.h"
+#include "x509_time_internal.h"
 #include "internal.h"
 #include "piv_key_proof_internal.h"
 #include "twic_key_policy_internal.h"
@@ -36,7 +38,7 @@ int tc_piv_key_policy_valid(const TC_PIV_key_policy* policy)
 {
   return tc_piv_key_profile_rules_get(policy->profile) &&
          (policy->rsa_padding == TC_PIV_RSA_PKCS1_V15 || policy->rsa_padding == TC_PIV_RSA_PSS) &&
-         policy->allow_rsa1024 <= 1 && TC_X509_time_check(&policy->at) == TC_TLV_OK;
+         policy->allow_rsa1024 <= 1 && tc_x509_time_check(&policy->at) == TC_TLV_OK;
 }
 
 /* The keyUsage bits of certificate, or 0 when the extension is absent. The
@@ -49,11 +51,11 @@ static TC_TLV_result key_usage(const TC_X509_certificate* certificate, uint16_t*
   static const uint8_t oid[] = {0x55, 0x1d, KEY_USAGE_EXTENSION};
   TC_TLV_reader reader;
   TC_X509_extension extension;
-  TC_TLV_result result = TC_X509_extensions_init(&reader, certificate->extensions, &limits);
+  TC_TLV_result result = tc_x509_extensions_init(&reader, certificate->extensions, &limits);
   *usage = 0;
-  while (result == TC_TLV_OK && (result = TC_X509_extension_next(&reader, &extension)) == TC_TLV_OK)
+  while (result == TC_TLV_OK && (result = tc_x509_extension_next(&reader, &extension)) == TC_TLV_OK)
     if (extension.oid.length == sizeof oid && !memcmp(extension.oid.data, oid, sizeof oid))
-      result = TC_X509_key_usage_read(extension.value, &limits, usage);
+      result = tc_x509_key_usage_read(extension.value, &limits, usage);
   return result == TC_TLV_END ? TC_TLV_OK : result;
 }
 
@@ -90,7 +92,7 @@ static TC_PIV_result rsa_algorithm(const TC_X509_public_key* key, const TC_PIV_k
     return TC_PIV_UNSUPPORTED;
   if (rules->rsa2048_sunset) {
     int order = 0;
-    if (TC_X509_time_compare(&policy->at, &rsa2048_end, &order) != TC_TLV_OK || order > 0)
+    if (tc_x509_time_compare(&policy->at, &rsa2048_end, &order) != TC_TLV_OK || order > 0)
       return TC_PIV_UNSUPPORTED;
   }
   *algorithm = TC_PIV_ALGORITHM_RSA_2048;
@@ -114,8 +116,29 @@ static TC_PIV_result ec_algorithm(const TC_X509_public_key* key, uint8_t* algori
   return TC_PIV_UNSUPPORTED;
 }
 
-TC_PIV_result TC_PIV_key_parameters_select(const TC_X509_certificate* certificate,
-                                           const TC_PIV_key_policy* policy,
+/* Apply the PIV selection even if another caller enables more challenge
+ * schemes or RSA encoding widths. */
+static unsigned proof_algorithm(const TC_PIV_key_parameters* parameters)
+{
+  const int pss = parameters->challenge.signature.scheme == TC_SIGNATURE_RSA_PSS;
+  switch (parameters->algorithm) {
+  case TC_PIV_ALGORITHM_ECC_P256:
+    return TC_PIV_KEY_PROOF_ECDSA_P256;
+  case TC_PIV_ALGORITHM_ECC_P384:
+    return TC_PIV_KEY_PROOF_ECDSA_P384;
+  case TC_PIV_ALGORITHM_RSA_1024:
+    return pss ? TC_PIV_KEY_PROOF_RSA_PSS_1024 : TC_PIV_KEY_PROOF_RSA_V15_1024;
+  case TC_PIV_ALGORITHM_RSA_2048:
+    return pss ? TC_PIV_KEY_PROOF_RSA_PSS_2048 : TC_PIV_KEY_PROOF_RSA_V15_2048;
+  case TC_PIV_ALGORITHM_RSA_3072:
+    return pss ? TC_PIV_KEY_PROOF_RSA_PSS_3072 : TC_PIV_KEY_PROOF_RSA_V15_3072;
+  default:
+    return 0;
+  }
+}
+
+TC_PIV_result tc_piv_key_parameters_select(const TC_X509_certificate* certificate,
+                                           const TC_PIV_key_policy* policy, unsigned algorithms,
                                            TC_PIV_key_parameters* out)
 {
   if (!certificate || !policy || !out || !tc_piv_key_policy_valid(policy))
@@ -147,7 +170,17 @@ TC_PIV_result TC_PIV_key_parameters_select(const TC_X509_certificate* certificat
     return result;
   if (rules->required_algorithm && selected.algorithm != rules->required_algorithm)
     return TC_PIV_UNSUPPORTED;
+  if (!(algorithms & proof_algorithm(&selected)))
+    return TC_PIV_UNSUPPORTED;
   *out = selected;
   return TC_PIV_OK;
 }
+#if TC_ENABLE_PIV_KEY_PROOF
+TC_PIV_result TC_PIV_key_parameters_select(const TC_X509_certificate* certificate,
+                                           const TC_PIV_key_policy* policy,
+                                           TC_PIV_key_parameters* out)
+{
+  return tc_piv_key_parameters_select(certificate, policy, TC_PIV_KEY_PROOF_ALGORITHMS, out);
+}
+#endif
 #endif

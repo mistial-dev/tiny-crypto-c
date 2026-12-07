@@ -1,7 +1,8 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "piv_sm_internal.h"
-#if TC_ENABLE_PIV_SM
+#if TC_PIV_SM_CORE
+#include "aes_internal.h"
 
 static int counter_nonzero(const uint8_t counter[16])
 {
@@ -25,10 +26,12 @@ static TC_status prepare_cipher(TC_PIV_SM* session, const tc_sm_suite* suite,
         break;
     iv[0] = 0x80;
   }
-  if (TC_AES_dynamic_key_init(&TC_SM_SYM(w).cipher.aes,
-                              (TC_bytes){session->data.traffic.enc_key, suite->key_bytes}) != TC_OK)
+  if (tc_aes_dynamic_key_init(&TC_SM_SYM(w).cipher.aes,
+                              (TC_bytes){session->data.traffic.enc_key, suite->key_bytes},
+                              TC_AES_DYNAMIC_WIDTHS) != TC_OK)
     return TC_ERROR;
-  return TC_AES_dynamic_encrypt(&TC_SM_SYM(w).cipher.aes, (TC_buffer){iv, TC_AES_BLOCKLEN});
+  return tc_aes_dynamic_encrypt(&TC_SM_SYM(w).cipher.aes, (TC_buffer){iv, TC_AES_BLOCKLEN},
+                                TC_AES_DYNAMIC_WIDTHS);
 }
 
 static int span_contains(TC_bytes outer, TC_bytes inner)
@@ -161,11 +164,12 @@ TC_status TC_PIV_SM_protect(TC_PIV_SM* session, const TC_PIV_SM_protect_request*
     memset(request->ciphertext.data + request->plaintext.length + 1, 0,
            needed - request->plaintext.length - 1);
     if (prepare_cipher(session, suite, workspace, 0) != TC_OK ||
-        TC_AES_dynamic_CBC_encrypt(&TC_SM_SYM(workspace).cipher.aes,
+        tc_aes_dynamic_cbc_encrypt(&TC_SM_SYM(workspace).cipher.aes,
                                    (TC_buffer){TC_SM_SYM(workspace).material, TC_AES_BLOCKLEN},
-                                   (TC_buffer){request->ciphertext.data, needed}) != TC_OK)
+                                   (TC_buffer){request->ciphertext.data, needed},
+                                   TC_AES_DYNAMIC_WIDTHS) != TC_OK)
       goto done;
-    TC_AES_dynamic_key_clear(&TC_SM_SYM(workspace).cipher.aes);
+    tc_aes_dynamic_key_clear(&TC_SM_SYM(workspace).cipher.aes);
   }
   status = tc_sm_mac(workspace, session->data.traffic.mac_key, suite->key_bytes,
                      (TC_bytes){session->data.traffic.command_mcv, 16}, request->authenticated,
@@ -240,8 +244,9 @@ TC_status TC_PIV_SM_unprotect(TC_PIV_SM* session, const TC_PIV_SM_unprotect_requ
       goto done;
     memcpy(TC_SM_SYM(workspace).block, request->ciphertext.data + request->ciphertext.length - 16,
            16);
-    if (TC_AES_dynamic_decrypt(&TC_SM_SYM(workspace).cipher.aes,
-                               (TC_buffer){TC_SM_SYM(workspace).block, TC_AES_BLOCKLEN}) != TC_OK)
+    if (tc_aes_dynamic_decrypt(&TC_SM_SYM(workspace).cipher.aes,
+                               (TC_buffer){TC_SM_SYM(workspace).block, TC_AES_BLOCKLEN},
+                               TC_AES_DYNAMIC_WIDTHS) != TC_OK)
       goto done;
     previous = request->ciphertext.length == 16
                    ? TC_SM_SYM(workspace).material
@@ -266,9 +271,10 @@ TC_status TC_PIV_SM_unprotect(TC_PIV_SM* session, const TC_PIV_SM_unprotect_requ
     if (last) {
       if (plaintext.data != request->ciphertext.data)
         memcpy(plaintext.data, request->ciphertext.data, last);
-      if (TC_AES_dynamic_CBC_decrypt(&TC_SM_SYM(workspace).cipher.aes,
+      if (tc_aes_dynamic_cbc_decrypt(&TC_SM_SYM(workspace).cipher.aes,
                                      (TC_buffer){TC_SM_SYM(workspace).material, TC_AES_BLOCKLEN},
-                                     (TC_buffer){plaintext.data, last}) != TC_OK) {
+                                     (TC_buffer){plaintext.data, last},
+                                     TC_AES_DYNAMIC_WIDTHS) != TC_OK) {
         TC_secure_zero(plaintext.data, length);
         goto done;
       }

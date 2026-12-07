@@ -15,6 +15,39 @@
 int tc_rsa_factors_far_apart(const tc_mp_word* p, const tc_mp_word* q, size_t h,
                              tc_mp_word* scratch);
 
+/* Supported modulus widths for each PKCS #1 v1.5 operation and digest. */
+typedef struct {
+  unsigned encode, verify, prepared, sign_full, sign_crt;
+} tc_rsa_v15_widths;
+
+static inline tc_rsa_v15_widths tc_rsa_v15_selection(TC_hash_algorithm hash)
+{
+  switch (hash) {
+  case TC_HASH_SHA1:
+    return (tc_rsa_v15_widths){TC_RSA_ENCODE_V15_FOR(SHA1), TC_RSA_VERIFY_V15_FOR(SHA1),
+                               TC_RSA_VERIFY_V15_PREPARED_FOR(SHA1), TC_RSA_SIGN_V15_FULL_FOR(SHA1),
+                               TC_RSA_SIGN_V15_CRT_FOR(SHA1)};
+  case TC_HASH_SHA224:
+    return (tc_rsa_v15_widths){TC_RSA_ENCODE_V15_FOR(SHA224), TC_RSA_VERIFY_V15_FOR(SHA224),
+                               TC_RSA_VERIFY_V15_PREPARED_FOR(SHA224),
+                               TC_RSA_SIGN_V15_FULL_FOR(SHA224), TC_RSA_SIGN_V15_CRT_FOR(SHA224)};
+  case TC_HASH_SHA256:
+    return (tc_rsa_v15_widths){TC_RSA_ENCODE_V15_FOR(SHA256), TC_RSA_VERIFY_V15_FOR(SHA256),
+                               TC_RSA_VERIFY_V15_PREPARED_FOR(SHA256),
+                               TC_RSA_SIGN_V15_FULL_FOR(SHA256), TC_RSA_SIGN_V15_CRT_FOR(SHA256)};
+  case TC_HASH_SHA384:
+    return (tc_rsa_v15_widths){TC_RSA_ENCODE_V15_FOR(SHA384), TC_RSA_VERIFY_V15_FOR(SHA384),
+                               TC_RSA_VERIFY_V15_PREPARED_FOR(SHA384),
+                               TC_RSA_SIGN_V15_FULL_FOR(SHA384), TC_RSA_SIGN_V15_CRT_FOR(SHA384)};
+  case TC_HASH_SHA512:
+    return (tc_rsa_v15_widths){TC_RSA_ENCODE_V15_FOR(SHA512), TC_RSA_VERIFY_V15_FOR(SHA512),
+                               TC_RSA_VERIFY_V15_PREPARED_FOR(SHA512),
+                               TC_RSA_SIGN_V15_FULL_FOR(SHA512), TC_RSA_SIGN_V15_CRT_FOR(SHA512)};
+  default:
+    return (tc_rsa_v15_widths){0, 0, 0, 0, 0};
+  }
+}
+
 /* prefix is the canonical DER DigestInfo header for the selected hash.
  * The caller supplies its matching fixed-length digest. */
 static inline uint8_t tc_rsa_v15_byte(size_t index, size_t separator, const uint8_t* prefix,
@@ -69,10 +102,25 @@ static inline TC_status tc_rsa_v15_check(const uint8_t* encoded, size_t length,
   return difference ? TC_MISMATCH : TC_OK;
 }
 
+static inline unsigned tc_rsa_modulus_mask(size_t length)
+{
+  switch (length) {
+  case 128:
+    return 1u;
+  case 256:
+    return 2u;
+  case 384:
+    return 4u;
+  case 512:
+    return 8u;
+  default:
+    return 0;
+  }
+}
+
 static inline int tc_rsa_supported_modulus_size(size_t length)
 {
-  return (TC_RSA_ENABLE_1024 && length == 128) || (TC_RSA_ENABLE_2048 && length == 256) ||
-         (TC_RSA_ENABLE_3072 && length == 384) || (TC_RSA_ENABLE_4096 && length == 512);
+  return (TC_RSA_ENABLED_WIDTHS & tc_rsa_modulus_mask(length)) != 0;
 }
 
 static inline int tc_rsa_supported_bits(size_t bits)

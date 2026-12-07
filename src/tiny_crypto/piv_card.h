@@ -5,12 +5,15 @@
  * CIV profile.
  * Standards: FIPS 201-3, SP 800-73-5 Part 1, TWIC Part 2 v5/v11, FPKI PIV-I
  * Certificate and CRL Profiles v1.3, Smart Card Alliance CIV White Paper.
- * Configuration: TC_ENABLE_PIV_OBJECTS.
+ * Configuration: TC_ENABLE_PIV_OBJECTS or TC_ENABLE_PIV_CERTIFICATE_IDENTITY.
  * Contracts: docs/api.md, including its size_t work units. */
 #ifndef TINY_CRYPTO_PIV_CARD_H_
 #define TINY_CRYPTO_PIV_CARD_H_
 #include <tiny_crypto/piv_oid.h>
 #include <tiny_crypto/tlv.h>
+#if TC_ENABLE_PIV_CERTIFICATE_IDENTITY
+#include <tiny_crypto/x509.h>
+#endif
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -30,7 +33,7 @@ typedef struct {
   TC_bytes fascn, fascn_oid, uuid_urn, cardholder_uuid_urn;
 } TC_PIV_card_identifiers;
 
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_NEEDS_CARD_IDENTIFIERS
 /* Read the FASC-N and card UUID from the DER GeneralNames value of a Card
  * Authentication certificate's subjectAltName (SP 800-73-5 Part 1 sections
  * 3.1.4 and 3.4.1, TWIC Part 2 v5 section 6).
@@ -74,7 +77,7 @@ TC_TLV_result TC_PIV_card_identifiers_match(const TC_PIV_card_identifiers* ident
                                             TC_bytes fascn, TC_bytes guid, size_t* work,
                                             int* matched);
 
-#if TC_ENABLE_TWIC
+#if TC_PIV_NEEDS_TWIC_IDENTIFIERS
 /* TWIC Part 3 section 4.4.4 reader policy for a Card Authentication
  * certificate: require the signed FASC-N and allow an absent UUID. The
  * selected TWIC profile validates any UUID present. Ownership, work, status
@@ -99,7 +102,7 @@ TC_TLV_result TC_PIV_authentication_identifiers_read(TC_bytes subject_alt_name, 
                                                      TC_TLV_frames frames, size_t* work,
                                                      TC_PIV_card_identifiers* out);
 
-#if TC_ENABLE_TWIC
+#if TC_PIV_NEEDS_TWIC_IDENTIFIERS
 /* Apply TWIC reader policy to a PIV Authentication certificate. Registered
  * PIV and TWIC FASC-N OIDs are accepted and the Card UUID may be absent. Any
  * UUIDs present follow the selection rules of
@@ -118,6 +121,40 @@ TC_TLV_result TC_TWIC_card_identifiers_match(const TC_PIV_card_identifiers* iden
                                              TC_bytes fascn, TC_bytes guid, size_t* work,
                                              int* matched);
 #endif
+#endif
+
+#if TC_ENABLE_PIV_CERTIFICATE_IDENTITY
+typedef struct {
+  TC_bytes certificate;
+  /* 16 bytes from the authenticated CHUID for 9A, empty for 9E. */
+  TC_bytes card_guid;
+  TC_PIV_card_profile profile;
+  uint8_t key_reference;
+} TC_PIV_certificate_identity_request;
+
+typedef struct {
+  TC_PIV_card_identifiers identifiers;
+  /* Original cardAuth EKU OID contents for 9E, empty for 9A. */
+  TC_bytes extended_key_usage;
+  TC_X509_time not_after;
+  uint16_t required_key_usage;
+} TC_PIV_certificate_identity;
+
+/* Check identifiers and the key purpose of a DER certificate for slot 9A
+ * or 9E. Both require digitalSignature. 9E requires one recognized cardAuth
+ * EKU. 9A refers to the PIV application and takes the authenticated CHUID
+ * GUID. TWIC profiles use their reader rules, including an optional UUID.
+ * Results borrow the certificate. Work and scratch arrays are provisional
+ * and must be disjoint from all inputs and the result.
+ * OK writes out. ARGUMENT for NULL arguments, overlap, an unknown slot or
+ * profile, or a GUID of the wrong length. INVALID for malformed data or a
+ * profile mismatch. LIMIT for exhausted work or scratch. UNSUPPORTED
+ * for an unsupported certificate encoding. This operation checks profile
+ * requirements. Validate the certificate signature and trust separately. */
+TC_TLV_result TC_PIV_certificate_identity_read(const TC_PIV_certificate_identity_request* request,
+                                               const TC_TLV_limits* limits,
+                                               const TC_X509_workspace* workspace, size_t* work,
+                                               TC_PIV_certificate_identity* out);
 #endif
 
 #ifdef __cplusplus

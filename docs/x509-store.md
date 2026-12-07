@@ -4,8 +4,10 @@
 
 # Certificate store
 
-Include `<tiny_crypto/x509_store.h>`. The store publishes caller-owned certificate sources and keeps
-retired sources alive while readers use them. Certificate bytes stay in caller storage.
+Enable `TINY_CRYPTO_ENABLE_X509_STORE_SNAPSHOT` and include `<tiny_crypto/x509_store.h>`. The store
+publishes caller-owned certificate sources and keeps retired sources alive while readers use them.
+Certificate bytes stay in caller storage. Enable path discovery separately when you need to find
+and validate certificate chains.
 
 A source has separate callbacks for untrusted candidate certificates and explicit trust anchors.
 Each anchor can carry path constraints. Callbacks return borrowed spans and charge reads against the
@@ -82,3 +84,29 @@ verifier, the current time and the snapshot's source. The caller locks and relea
 so the returned certificate and policy spans stay usable.
 
 Enrollment record validation and persistent storage adapters belong to the application.
+
+## Rust
+
+Select `x509-store-snapshot` and allocate at least two `x509::store::Slot` values for replacement.
+Build a `CandidateSource` from candidate certificate spans and approved `AnchorRecord` values.
+Authorize and persist the change before calling `Store::publish` with the revision you approved.
+A stale revision or full slot arena leaves the current publication in place.
+
+`Store::acquire` returns a reader you can pass to path discovery through `reader.records()`.
+Keep the reader and both workspaces alive while using the result. Drop the reader to release its
+snapshot. The store borrows the record arrays and DER for its lifetime and serializes access on
+one thread.
+
+### External records
+
+Select `x509-path-discover-source` to discover a path from a `CertificateSource`.
+Give the source separate indexed lookups for candidates and explicit trust anchors.
+For memory-mapped flash, return slices into a stable view of the selected version.
+For block storage, load the needed records into caller-owned memory before discovery.
+Keep that storage and the record ordering stable until the result is released.
+
+`discover_from_source` uses the same validation and search workspaces as the array API.
+Each lookup spends one work unit. Use `SourceBudget` to charge additional lookup work
+before performing it. A read failure or exhausted source budget stops discovery.
+Use `SourcePathError` to distinguish callback failures from path validation failures.
+Check revocation separately.

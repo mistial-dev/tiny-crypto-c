@@ -29,6 +29,7 @@ typedef ::TC_PIV_data_object piv_data_object;
 typedef ::TC_PIV_reference_status piv_reference_status;
 
 /* TC_PIV_application_read. out borrows response. */
+#if TC_PIV_COMMAND_SELECTED(PIV_APPLICATION) || TC_PIV_COMMAND_SELECTED(TWIC_APPLICATION)
 TC_CPP_NODISCARD inline TC_TLV_result piv_application_read(bytes response,
                                                            piv_application_id expected,
                                                            unsigned flags,
@@ -36,15 +37,19 @@ TC_CPP_NODISCARD inline TC_TLV_result piv_application_read(bytes response,
 {
   return ::TC_PIV_application_read(response, expected, flags, &out);
 }
+#endif
 
 /* TC_PIV_status_classify. */
+#if TC_PIV_COMMAND_SELECTED(PIV_STATUS) || TC_PIV_COMMAND_SELECTED(TWIC_STATUS)
 TC_CPP_NODISCARD inline piv_status piv_status_classify(uint16_t sw, piv_command command,
                                                        piv_application_id application,
                                                        unsigned* retries = nullptr) noexcept
 {
   return ::TC_PIV_status_classify(sw, command, application, retries);
 }
+#endif
 
+#if TC_PIV_COMMAND_NEEDS_LINK
 // A card session. The destructor calls TC_PIV_link_clear, which wipes the
 // borrowed command scratch, so the scratch and the transport context must
 // outlive the object. Copying or moving would duplicate the channel state.
@@ -72,40 +77,54 @@ public:
   {
     ::TC_PIV_link_clear(&link_);
   }
+#if TC_PIV_COMMAND_SELECTED(PIV_SELECT) || TC_PIV_COMMAND_SELECTED(TWIC_SELECT)
   TC_CPP_NODISCARD piv_result select(piv_application_id application, unsigned flags,
                                      buffer response, piv_application& out) noexcept
   {
     return ::TC_PIV_select(&link_, application, flags, response, &out);
   }
+#endif
+#if TC_PIV_COMMAND_SELECTED(PIV_GET_DATA) || TC_PIV_COMMAND_SELECTED(TWIC_GET_DATA)
   TC_CPP_NODISCARD piv_result get_data(bytes tag, buffer response, piv_data_object& out) noexcept
   {
     return ::TC_PIV_get_data(&link_, tag, response, &out);
   }
+#endif
+#if TC_PIV_COMMAND_SELECTED(VERIFY_STATUS)
   TC_CPP_NODISCARD piv_result verify_status(uint8_t reference, piv_reference_status& out) noexcept
   {
     return ::TC_PIV_verify_status(&link_, reference, &out);
   }
+#endif
+#if TC_PIV_COMMAND_SELECTED(PIN_VERIFY)
   TC_CPP_NODISCARD piv_result pin_verify(uint8_t reference, bytes pin, unsigned minimum_retries,
                                          piv_reference_status& out) noexcept
   {
     return ::TC_PIV_pin_verify(&link_, reference, pin, minimum_retries, &out);
   }
+#endif
+#if TC_PIV_COMMAND_SELECTED(LINK_STATE)
   TC_CPP_NODISCARD uint16_t status() const noexcept
   {
     return ::TC_PIV_link_status(&link_);
   }
+#endif
+#if TC_PIV_COMMAND_SELECTED(LINK_STATE)
   TC_CPP_NODISCARD piv_link_info info() const noexcept
   {
     piv_link_info out{};
     ::TC_PIV_link_info_get(&link_, &out);
     return out;
   }
+#endif
   // The C link, for the layers that take a TC_PIV_link pointer.
   TC_CPP_NODISCARD ::TC_PIV_link* native() noexcept
   {
     return &link_;
   }
 };
+
+#endif
 
 } // namespace tiny_crypto
 #endif

@@ -38,6 +38,11 @@ Truncation, trailing bytes or a different tag returns `TC_TLV_INVALID`.
 
 ## Readers
 
+`TINY_CRYPTO_DER_OPERATIONS` selects the public readers. Join names with `+`
+to keep more than one. For example, `uint32+ecdsa-signature` enables those two
+operations. `all-enabled` is the default when DER is on. Use `none` to keep
+only the DER providers required by other modules.
+
 | Function                        | ASN.1 type                                        | Output                                    |
 | ------------------------------- | ------------------------------------------------- | ----------------------------------------- |
 | `TC_DER_integer`                | INTEGER                                           | two's-complement contents and a sign flag |

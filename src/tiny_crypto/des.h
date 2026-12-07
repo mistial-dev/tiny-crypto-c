@@ -32,8 +32,8 @@
  */
 
 /* Modes that keep chaining state in ctx->iv */
-#if (TC_DES_ENABLE_CBC == 1) || (TC_DES_ENABLE_CTR == 1) || (TC_DES_ENABLE_CFB1 == 1) ||           \
-    (TC_DES_ENABLE_CFB8 == 1) || (TC_DES_ENABLE_CFB64 == 1) || (TC_DES_ENABLE_OFB == 1)
+#if TC_DES_PUBLIC_CBC || TC_DES_ENABLE_CTR || TC_DES_PUBLIC_CFB(1) || TC_DES_PUBLIC_CFB(8) ||      \
+    TC_DES_PUBLIC_CFB(64) || TC_DES_ENABLE_OFB
 #define TC_DES_NEEDS_IV 1
 #else
 #define TC_DES_NEEDS_IV 0
@@ -90,7 +90,7 @@ struct TC_DES_ctx {
 #if TC_DES_ENABLE_OFB
   uint8_t ofb_pos;
 #endif
-#if TC_DES_ENABLE_CFB64
+#if TC_DES_PUBLIC_CFB(64)
   uint8_t cfb64_finished; /* A short segment ended the message. Set a new IV. */
 #endif
 };
@@ -99,7 +99,7 @@ struct TC_DES_ctx {
 extern "C" {
 #endif
 
-#if TC_ENABLE_DES
+#if TC_DES_PUBLIC
 /* Wipe a DES context (subkeys and IV when present). NULL is a no-op. */
 void TC_DES_ctx_clear(struct TC_DES_ctx* ctx);
 #endif
@@ -116,7 +116,7 @@ void TC_DES_ctx_clear(struct TC_DES_ctx* ctx);
  * names another failure.
  */
 
-#if TC_ENABLE_DES
+#if TC_DES_PUBLIC
 /**
  * @brief Initialize a DES or TDEA context with a key.
  *
@@ -164,7 +164,7 @@ TC_status TC_DES_init(struct TC_DES_ctx* ctx, TC_bytes key);
 TC_status TC_DES_set_iv(struct TC_DES_ctx* ctx, TC_bytes iv);
 #endif
 
-#if TC_ENABLE_DES && TC_DES_ENABLE_ECB
+#if TC_ENABLE_DES && TC_DES_ENABLE_ECB_ENCRYPT
 /**
  * @brief Encrypt one 8-byte block in ECB mode (SP 800-38A section 6.1).
  * ECB leaks equal blocks, so use it only as a building block.
@@ -173,7 +173,8 @@ TC_status TC_DES_set_iv(struct TC_DES_ctx* ctx, TC_bytes iv);
  * @return TC_OK, or TC_ERROR for an argument error.
  */
 TC_status TC_DES_ECB_encrypt(const struct TC_DES_ctx* ctx, TC_buffer buf);
-
+#endif
+#if TC_ENABLE_DES && TC_DES_ENABLE_ECB_DECRYPT
 /**
  * @brief Decrypt one 8-byte block in ECB mode.
  * @param ctx Initialized context.
@@ -183,7 +184,7 @@ TC_status TC_DES_ECB_encrypt(const struct TC_DES_ctx* ctx, TC_buffer buf);
 TC_status TC_DES_ECB_decrypt(const struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
 
-#if TC_ENABLE_DES && TC_DES_ENABLE_CBC
+#if TC_ENABLE_DES && TC_DES_ENABLE_CBC_ENCRYPT
 /**
  * @brief Encrypt a buffer in CBC mode (SP 800-38A section 6.2). The IV
  * carries the chaining value and advances to the last ciphertext block.
@@ -194,7 +195,8 @@ TC_status TC_DES_ECB_decrypt(const struct TC_DES_ctx* ctx, TC_buffer buf);
  *         block-aligned (context and buffer unchanged).
  */
 TC_status TC_DES_CBC_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
-
+#endif
+#if TC_ENABLE_DES && TC_DES_ENABLE_CBC_DECRYPT
 /**
  * @brief Decrypt a buffer in CBC mode (SP 800-38A section 6.2). The IV
  * carries the chaining value and advances to the last ciphertext block.
@@ -205,7 +207,8 @@ TC_status TC_DES_CBC_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  *         block-aligned (context and buffer unchanged).
  */
 TC_status TC_DES_CBC_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
-
+#endif
+#if TC_ENABLE_DES && TC_DES_ENABLE_CBC_ENCRYPT_INVERSE
 /**
  * @brief CBC with the block primitive swapped: C_i = D_K(P_i XOR C_{i-1}).
  * Some card protocols send data under the inverse cipher. The IV, chaining,
@@ -216,7 +219,8 @@ TC_status TC_DES_CBC_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  *         block-aligned (context and buffer unchanged).
  */
 TC_status TC_DES_CBC_encrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf);
-
+#endif
+#if TC_ENABLE_DES && TC_DES_ENABLE_CBC_DECRYPT_INVERSE
 /**
  * @brief Inverse of TC_DES_CBC_encrypt_inverse: P_i = E_K(C_i) XOR C_{i-1}.
  * The IV, chaining, length and failure contract match TC_DES_CBC_decrypt.
@@ -243,7 +247,6 @@ TC_status TC_DES_CBC_decrypt_inverse(struct TC_DES_ctx* ctx, TC_buffer buf);
 TC_status TC_DES_CTR_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
 
-#if TC_DES_ENABLE_CFB64
 /*
  * CFB64 (NIST SP 800-38A section 6.3, s = 64) processes whole 8-byte
  * segments, as section 5.2 requires. As an extension, a call may end with one
@@ -253,7 +256,7 @@ TC_status TC_DES_CTR_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  * Split a message at multiples of 8 bytes to get the same output as one call.
  */
 
-#if TC_ENABLE_DES
+#if TC_ENABLE_DES && TC_DES_ENABLE_CFB64_ENCRYPT
 /**
  * @brief Encrypt a buffer in CFB64 mode.
  * @param ctx Initialized context (IV holds the feedback register).
@@ -263,7 +266,8 @@ TC_status TC_DES_CTR_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  *         The context and buffer are unchanged on error.
  */
 TC_status TC_DES_CFB64_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
-
+#endif
+#if TC_ENABLE_DES && TC_DES_ENABLE_CFB64_DECRYPT
 /**
  * @brief Decrypt a buffer in CFB64 mode.
  * @param ctx Initialized context (IV holds the feedback register).
@@ -274,9 +278,8 @@ TC_status TC_DES_CFB64_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  */
 TC_status TC_DES_CFB64_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
-#endif
 
-#if TC_ENABLE_DES && TC_DES_ENABLE_CFB8
+#if TC_ENABLE_DES && TC_DES_ENABLE_CFB8_ENCRYPT
 /**
  * @brief Encrypt a buffer in CFB8 mode (SP 800-38A section 6.3, s = 8).
  * @param ctx Initialized context (IV holds the feedback register).
@@ -285,7 +288,8 @@ TC_status TC_DES_CFB64_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  * @return TC_OK, or TC_ERROR for an argument error.
  */
 TC_status TC_DES_CFB8_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
-
+#endif
+#if TC_ENABLE_DES && TC_DES_ENABLE_CFB8_DECRYPT
 /**
  * @brief Decrypt a buffer in CFB8 mode (SP 800-38A section 6.3, s = 8).
  * @param ctx Initialized context (IV holds the feedback register).
@@ -296,7 +300,7 @@ TC_status TC_DES_CFB8_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 TC_status TC_DES_CFB8_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
 
-#if TC_ENABLE_DES && TC_DES_ENABLE_CFB1
+#if TC_ENABLE_DES && TC_DES_ENABLE_CFB1_ENCRYPT
 /**
  * @brief Encrypt bits in CFB1 mode (SP 800-38A section 6.3, s = 1).
  *
@@ -310,7 +314,8 @@ TC_status TC_DES_CFB8_decrypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  * @return TC_OK, or TC_ERROR for an argument error.
  */
 TC_status TC_DES_CFB1_encrypt(struct TC_DES_ctx* ctx, TC_buffer buf, size_t bit_length);
-
+#endif
+#if TC_ENABLE_DES && TC_DES_ENABLE_CFB1_DECRYPT
 /**
  * @brief Decrypt bits in CFB1 mode, packed as for TC_DES_CFB1_encrypt.
  * @param ctx Initialized context (IV holds the feedback register).
@@ -335,15 +340,16 @@ TC_status TC_DES_OFB_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
 #endif
 
 /* --- DES / 3DES CMAC (NIST SP 800-38B) --- */
-#if TC_DES_ENABLE_CMAC
+#if TC_DES_CMAC_STREAM_MASK || TC_DES_CMAC_GENERATE_ONESHOT_MASK || TC_DES_CMAC_VERIFY_MASK
 
 /* Full CMAC tag is one DES block. Shorter tags are the leading tag_len bytes. */
 #define TC_DES_CMAC_TAG_MAX TC_DES_BLOCKLEN
 
-#if TC_ENABLE_DES
+#if TC_DES_CMAC_GENERATE_ONESHOT_MASK
 /*
  * DES/3DES-CMAC (NIST SP 800-38B). One-shot.
- * keylen must be 8 (single DES), 16 (2-key TDEA), or 24 (3-key TDEA).
+ * Enabled key lengths are 8 (DES), 16 (two-key TDEA), and 24 (three-key TDEA).
+ * The build selects key lengths separately for generation and verification.
  * tag_len must be in TC_MIN_TAG_LEN..TC_DES_CMAC_TAG_MAX. Truncation keeps
  * the most significant octets of the full T (SP 800-38B section 6.2).
  * Empty message: msg may be NULL when msg_len is 0. The tag is written
@@ -356,20 +362,24 @@ TC_status TC_DES_OFB_crypt(struct TC_DES_ctx* ctx, TC_buffer buf);
  */
 TC_status TC_DES_CMAC(TC_bytes key, TC_bytes msg, TC_buffer tag);
 
+/* A short tag uses 1..TC_MIN_TAG_LEN - 1 bytes. The protocol must fix its
+ * length and limit failed verifications per key (SP 800-38B Appendix A.2). */
+TC_status TC_DES_CMAC_short_tag(TC_bytes key, TC_bytes msg, TC_buffer tag);
+#endif
+
+#if TC_DES_CMAC_VERIFY_MASK
+
 /* Recompute the CMAC and compare tag_len bytes in constant time
  * (SP 800-38B section 6.3), with the same length range as TC_DES_CMAC.
  * @return TC_OK when the tag matches, TC_MISMATCH when it differs, or
  *         TC_ERROR as for TC_DES_CMAC. */
 TC_status TC_DES_CMAC_verify(TC_bytes key, TC_bytes msg, TC_bytes tag);
 
-/* Short-tag DES/3DES-CMAC and verify. tag_len must be in
- * 1..TC_MIN_TAG_LEN - 1. Use them only when the protocol fixes the short tag
- * and limits failed verifications for the key (SP 800-38B Appendix A.2).
- * Status values follow TC_DES_CMAC and TC_DES_CMAC_verify. */
-TC_status TC_DES_CMAC_short_tag(TC_bytes key, TC_bytes msg, TC_buffer tag);
+/* Compare a short tag of 1..TC_MIN_TAG_LEN - 1 bytes. */
 TC_status TC_DES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag);
 #endif
 
+#if TC_DES_CMAC_STREAM_MASK
 /*
  * Streaming DES/3DES-CMAC (SP 800-38B sections 6.1 and 6.2). Holds its own
  * key schedules so it works with the ECB/CBC/TDES mode gates compiled out.
@@ -391,7 +401,11 @@ TC_status TC_DES_CMAC_verify_short_tag(TC_bytes key, TC_bytes msg, TC_bytes tag)
  * keeps MAC and cipher keys separate. See docs/api.md, Chained CMAC.
  */
 struct TC_DES_CMAC_ctx {
+#if (TC_DES_CMAC_STREAM_MASK & 6)
   TC_DES_key_bundle keys;
+#else
+  TC_DES_round_key schedule[16];
+#endif
   uint8_t k1[TC_DES_BLOCKLEN];
   uint8_t mac[TC_DES_BLOCKLEN];
   uint8_t buf[TC_DES_BLOCKLEN];
@@ -400,7 +414,9 @@ struct TC_DES_CMAC_ctx {
   uint8_t active;
 };
 
-#if TC_ENABLE_DES
+#endif
+
+#if TC_DES_CMAC_GENERATE_STREAM_MASK
 /* init keys ctx and derives the subkeys. keylen must be TC_DES_KEYLEN,
  * TC_DES_KEYLEN_2KEY (K1, K2, K1) or TC_DES_KEYLEN_3KEY, and key must be
  * disjoint from ctx. It returns TC_OK, or TC_ERROR for a NULL argument,
@@ -426,9 +442,9 @@ TC_status TC_DES_CMAC_final(struct TC_DES_CMAC_ctx* ctx, TC_buffer tag);
 void TC_DES_CMAC_ctx_clear(struct TC_DES_CMAC_ctx* ctx);
 #endif
 
-#endif /* TC_DES_ENABLE_CMAC */
+#endif /* DES-CMAC */
 
-#if TC_DES_ENABLE_ISO9797
+#if TC_DES_ISO9797_MASK
 /*
  * ISO/IEC 9797-1:2011 MAC algorithm 1 (CBC-MAC) or 3 (retail MAC) over DES.
  *
@@ -469,7 +485,11 @@ typedef enum TC_DES_ISO9797_padding {
 } TC_DES_ISO9797_padding;
 
 struct TC_DES_ISO9797_ctx {
+#if TC_DES_ISO9797_WIDE_SCHEDULE
   TC_DES_key_bundle keys;
+#else
+  TC_DES_round_key schedule[32];
+#endif
   uint8_t mac[TC_DES_BLOCKLEN];
   uint8_t buf[TC_DES_BLOCKLEN];
   uint8_t used;
@@ -479,7 +499,7 @@ struct TC_DES_ISO9797_ctx {
   uint8_t nonempty;
 };
 
-#if TC_ENABLE_DES
+#if TC_DES_ISO9797_DIRECTION_MASK(GENERATE_STREAM)
 /* Algorithm 1 takes a 16- or 24-byte TDEA bundle, Algorithm 3 takes exactly
  * 16 bytes, and ALG3_3KEY_EXTENSION takes exactly 24 bytes.
  * Returns TC_OK, or TC_ERROR for a NULL argument, an unknown algorithm or
@@ -500,26 +520,30 @@ TC_status TC_DES_ISO9797_update(struct TC_DES_ISO9797_ctx* ctx, TC_bytes msg);
 TC_status TC_DES_ISO9797_final(struct TC_DES_ISO9797_ctx* ctx, TC_buffer tag);
 /* Wipe the context. NULL is ignored. */
 void TC_DES_ISO9797_ctx_clear(struct TC_DES_ISO9797_ctx* ctx);
-/* One-shot MAC and verify over the streaming functions. The default forms
- * require tag_len 8. The tag is written last, so it may overlap key or msg.
- * MAC returns TC_OK, or TC_ERROR with tag untouched for a NULL tag, a NULL
- * msg with a nonzero length, another tag length, or any init or final error.
- * Verify compares in constant time and returns TC_OK on a match,
- * TC_MISMATCH for a different tag and TC_ERROR for the MAC errors. */
+#endif
+
+#if TC_DES_ISO9797_DIRECTION_MASK(GENERATE_ONESHOT)
+/* One-shot MAC. The default form writes eight bytes and the short form
+ * writes 4..7 bytes. Output is written last and may overlap key or msg.
+ * Returns TC_ERROR with output untouched on invalid input. */
 TC_status TC_DES_ISO9797_MAC(TC_DES_ISO9797_algorithm algorithm, TC_DES_ISO9797_padding padding,
                              TC_bytes key, TC_bytes msg, TC_buffer tag);
-TC_status TC_DES_ISO9797_verify(TC_DES_ISO9797_algorithm algorithm, TC_DES_ISO9797_padding padding,
-                                TC_bytes key, TC_bytes msg, TC_bytes tag);
-/* Explicit truncated-MAC API (clause 6.8). Accepts the leading 4..7 bytes
- * and otherwise follows the default forms. */
 TC_status TC_DES_ISO9797_MAC_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                        TC_DES_ISO9797_padding padding, TC_bytes key, TC_bytes msg,
                                        TC_buffer tag);
+#endif
+
+#if TC_DES_ISO9797_DIRECTION_MASK(VERIFY)
+/* Compare the full tag or its leading 4..7 bytes in constant time.
+ * Return TC_OK on a match, TC_MISMATCH for a different tag, or TC_ERROR
+ * for invalid input. */
+TC_status TC_DES_ISO9797_verify(TC_DES_ISO9797_algorithm algorithm, TC_DES_ISO9797_padding padding,
+                                TC_bytes key, TC_bytes msg, TC_bytes tag);
 TC_status TC_DES_ISO9797_verify_short_tag(TC_DES_ISO9797_algorithm algorithm,
                                           TC_DES_ISO9797_padding padding, TC_bytes key,
                                           TC_bytes msg, TC_bytes tag);
 #endif
-#endif /* TC_DES_ENABLE_ISO9797 */
+#endif /* TC_DES_ISO9797_MASK */
 
 #ifdef __cplusplus
 }

@@ -3,10 +3,11 @@
 /* PIV data object catalog (SP 800-73-5 Part 1 Tables 2, 3 and 8) and the
  * catalog lookup. twic_catalog.c holds the TWIC catalogs. */
 #include <tiny_crypto/piv_catalog.h>
-#if TC_ENABLE_PIV_CATALOG
+#if TC_PIV_HAS_CATALOG
 #include "piv_catalog_internal.h"
 #include <string.h>
 
+#if TC_PIV_HAS_CATALOG_TABLE
 /* Retired key management certificate n (1 to 20): 5FC10D to 5FC120, key
  * references 82 to 95, container IDs 1001 to 1014 (Table 8). */
 #define RETIRED(n)                                                                                 \
@@ -53,17 +54,20 @@ static const TC_PIV_object_info piv_catalog[TC_PIV_CATALOG_PIV_OBJECTS] = {
     {PIV_TAG(0x22), TC_PIV_KIND_SM_SIGNER, ALWAYS, ALWAYS, O, 0, 0, 0x1017, 2471},
     {PIV_TAG(0x23), TC_PIV_KIND_PAIRING_CODE, PIN_OR_OCC, VCI_PIN_OR_OCC, O, 0, SECRET, 0x1018, 12},
 };
+#endif
 
 /* The catalog of the pair and its entry count, or NULL. */
 static const TC_PIV_object_info* catalog(TC_PIV_application_id application,
                                          TC_PIV_card_profile profile, size_t* count)
 {
+#if TC_PIV_HAS_CATALOG_TABLE
   if (application == TC_PIV_APPLICATION_PIV &&
       (profile == TC_PIV_CARD || profile == TC_PIVI_CARD || profile == TC_CIV_CARD)) {
     *count = sizeof piv_catalog / sizeof *piv_catalog;
     return piv_catalog;
   }
-#if TC_ENABLE_TWIC
+#endif
+#if TC_PIV_HAS_TWIC_CATALOG
   if (application == TC_PIV_APPLICATION_TWIC)
     return tc_twic_catalog(profile, count);
 #endif
@@ -98,4 +102,27 @@ const TC_PIV_object_info* TC_PIV_catalog_find(TC_PIV_application_id application,
       return &entries[i];
   return NULL;
 }
+
+#if TC_PIV_NEEDS_INVENTORY || TC_PIV_ENABLE_CATALOG_ACCESS
+/* 1 when rule is met in the link state. OCC is never available, so its
+ * alternatives reduce to the PIN. */
+int tc_piv_catalog_access_met(const TC_PIV_object_info* entry, const TC_PIV_link_info* info)
+{
+  const uint8_t rule = info->interface == TC_PIV_CONTACT ? entry->contact : entry->contactless;
+  switch (rule) {
+  case TC_PIV_ACCESS_ALWAYS:
+    return 1;
+  case TC_PIV_ACCESS_PIN:
+  case TC_PIV_ACCESS_PIN_OR_OCC:
+    return info->pin_verified;
+  case TC_PIV_ACCESS_VCI:
+    return info->vci;
+  case TC_PIV_ACCESS_VCI_PIN:
+  case TC_PIV_ACCESS_VCI_PIN_OR_OCC:
+    return info->vci && info->pin_verified;
+  default:
+    return 0;
+  }
+}
+#endif
 #endif

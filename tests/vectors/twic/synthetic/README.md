@@ -1,4 +1,5 @@
 <!-- SPDX-FileCopyrightText: Mistial Dev -->
+
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
 # Synthetic TWIC and PIV card fixtures
@@ -19,7 +20,16 @@ includes a synthetic RFC 5914 TrustAnchorList with a TrustAnchorInfo entry and
 an alternate certificate entry. The Security Objects and CHUIDs are signed;
 biometric CBEFF/CMS signatures and hashes are recomputed from synthetic data.
 Both profiles' PIV fingerprints contain the same signed CBEFF bytes that their
-TWIC objects encrypt. NEXGEN's PIV face does the same.
+TWIC objects encrypt. NEXGEN's PIV face does the same. For CMS signer
+selection tests, the NEXGEN `fingerprint-embedded*.bin` files contain CBEFF
+values signed with the embedded certificate's key. One certificate uses a
+distinct content-signing key and the other repeats the CHUID key.
+The paired `twic-fingerprint-embedded*.bin` and
+`security-fingerprint-embedded*.bin` files provide the stored encrypted
+fingerprints and matching Security Objects for on-link replay.
+The NEXGEN issuer signs `card-ocsp-good.der` and `card-ocsp-revoked.der`
+for the same 9E certificate. The nonce-free responses use SHA-256 and a
+fixed evaluation time of 2026-01-01 UTC.
 
 Raw real-card APDUs and contents are kept in the restricted private capture
 workspace for review. The committed APDU command/response replays contain only

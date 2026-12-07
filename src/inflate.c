@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "inflate_internal.h"
-#if TC_ENABLE_GZIP
+#if TC_GZIP_NEEDS_DECODER
 #include <string.h>
 
 enum { END_OF_BLOCK = 256, FIRST_LENGTH = 257, LAST_LENGTH = 285, LAST_DISTANCE = 29 };

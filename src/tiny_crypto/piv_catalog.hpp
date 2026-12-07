@@ -13,7 +13,7 @@
 #include <tiny_crypto/common.hpp>
 #include <tiny_crypto/piv_catalog.h>
 #include <tiny_crypto/piv_command.hpp>
-#if TC_ENABLE_PIV_CATALOG
+#if TC_PIV_NEEDS_INVENTORY
 
 namespace tiny_crypto {
 

@@ -136,12 +136,15 @@ static tc_hash_view sha1_view(void* context)
   return TC_HASH_VIEW(ctx);
 }
 
-#if TC_HMAC_CORE_ENABLED
+#if TC_HMAC_CORE_FOR(SHA1)
 static tc_hmac_view hmac_sha1_view(void* context)
 {
   struct TC_HMAC_SHA1_ctx* ctx = (struct TC_HMAC_SHA1_ctx*)context;
   return TC_HMAC_VIEW(ctx);
 }
+#define TC_SHA1_HMAC_VIEW hmac_sha1_view
+#else
+#define TC_SHA1_HMAC_VIEW NULL
 #endif
 
 const tc_hash_algorithm_info tc_sha1_info TC_HASH_INFO_STORAGE = {
@@ -155,7 +158,7 @@ const tc_hash_algorithm_info tc_sha1_info TC_HASH_INFO_STORAGE = {
     sha1_compress,
     sha1_digest,
     sha1_view,
-    TC_HASH_HMAC_VIEW(hmac_sha1_view)};
+    TC_SHA1_HMAC_VIEW};
 
 #endif /* TC_ENABLE_SHA1 */
 
@@ -283,12 +286,15 @@ static tc_hash_view sha256_view(void* context)
   return TC_HASH_VIEW(ctx);
 }
 
-#if TC_HMAC_CORE_ENABLED
+#if TC_HMAC_CORE_FOR(SHA256)
 static tc_hmac_view hmac_sha256_view(void* context)
 {
   struct TC_HMAC_SHA256_ctx* ctx = (struct TC_HMAC_SHA256_ctx*)context;
   return TC_HMAC_VIEW(ctx);
 }
+#define TC_SHA256_HMAC_VIEW hmac_sha256_view
+#else
+#define TC_SHA256_HMAC_VIEW NULL
 #endif
 
 const tc_hash_algorithm_info tc_sha256_info TC_HASH_INFO_STORAGE = {
@@ -302,7 +308,7 @@ const tc_hash_algorithm_info tc_sha256_info TC_HASH_INFO_STORAGE = {
     sha256_compress,
     sha256_digest,
     sha256_view,
-    TC_HASH_HMAC_VIEW(hmac_sha256_view)};
+    TC_SHA256_HMAC_VIEW};
 
 #endif /* TC_ENABLE_SHA256 */
 
@@ -335,12 +341,15 @@ static tc_hash_view sha224_view(void* context)
   return TC_HASH_VIEW(ctx);
 }
 
-#if TC_HMAC_CORE_ENABLED
+#if TC_HMAC_CORE_FOR(SHA224)
 static tc_hmac_view hmac_sha224_view(void* context)
 {
   struct TC_HMAC_SHA224_ctx* ctx = (struct TC_HMAC_SHA224_ctx*)context;
   return TC_HMAC_VIEW(ctx);
 }
+#define TC_SHA224_HMAC_VIEW hmac_sha224_view
+#else
+#define TC_SHA224_HMAC_VIEW NULL
 #endif
 
 const tc_hash_algorithm_info tc_sha224_info TC_HASH_INFO_STORAGE = {
@@ -354,7 +363,7 @@ const tc_hash_algorithm_info tc_sha224_info TC_HASH_INFO_STORAGE = {
     sha256_compress,
     sha224_digest,
     sha224_view,
-    TC_HASH_HMAC_VIEW(hmac_sha224_view)};
+    TC_SHA224_HMAC_VIEW};
 
 #endif /* TC_ENABLE_SHA224 */
 
@@ -362,36 +371,62 @@ const tc_hash_algorithm_info tc_sha224_info TC_HASH_INFO_STORAGE = {
 /* Public hash APIs                                                          */
 /*****************************************************************************/
 
-#if TC_ENABLE_SHA1
-TC_HASH_DEFINE(SHA1, sha1)
+#if TC_SHA1_PUBLIC_STREAM
+TC_HASH_DEFINE_STREAM(SHA1, sha1)
+#endif
+#if TC_SHA1_PUBLIC_ONESHOT
+TC_HASH_DEFINE_ONESHOT(SHA1, sha1)
 #endif
 
-#if TC_ENABLE_SHA224
-TC_HASH_DEFINE(SHA224, sha224)
+#if TC_SHA224_PUBLIC_STREAM
+TC_HASH_DEFINE_STREAM(SHA224, sha224)
+#endif
+#if TC_SHA224_PUBLIC_ONESHOT
+TC_HASH_DEFINE_ONESHOT(SHA224, sha224)
 #endif
 
-#if TC_ENABLE_SHA256
-TC_HASH_DEFINE(SHA256, sha256)
+#if TC_SHA256_PUBLIC_STREAM
+TC_HASH_DEFINE_STREAM(SHA256, sha256)
+#endif
+#if TC_SHA256_PUBLIC_ONESHOT
+TC_HASH_DEFINE_ONESHOT(SHA256, sha256)
 #endif
 
 /*****************************************************************************/
 /* Public HMAC APIs                                                          */
 /*****************************************************************************/
 
-#if TC_ENABLE_HMAC
-
-#if TC_ENABLE_SHA1
-TC_HMAC_DEFINE(SHA1, sha1)
+#if TC_HMAC_CAN_GENERATE_STREAM(SHA1)
+TC_HMAC_DEFINE_GENERATE_STREAM(SHA1, sha1)
+#endif
+#if TC_HMAC_CAN_GENERATE_ONESHOT(SHA1)
+TC_HMAC_DEFINE_GENERATE_ONESHOT(SHA1, sha1)
 #endif
 
-#if TC_ENABLE_SHA224
-TC_HMAC_DEFINE(SHA224, sha224)
+#if TC_HMAC_CAN_VERIFY(SHA1)
+TC_HMAC_DEFINE_VERIFY(SHA1, sha1)
 #endif
 
-#if TC_ENABLE_SHA256
-TC_HMAC_DEFINE(SHA256, sha256)
+#if TC_HMAC_CAN_GENERATE_STREAM(SHA224)
+TC_HMAC_DEFINE_GENERATE_STREAM(SHA224, sha224)
+#endif
+#if TC_HMAC_CAN_GENERATE_ONESHOT(SHA224)
+TC_HMAC_DEFINE_GENERATE_ONESHOT(SHA224, sha224)
 #endif
 
-#endif /* TC_ENABLE_HMAC */
+#if TC_HMAC_CAN_VERIFY(SHA224)
+TC_HMAC_DEFINE_VERIFY(SHA224, sha224)
+#endif
+
+#if TC_HMAC_CAN_GENERATE_STREAM(SHA256)
+TC_HMAC_DEFINE_GENERATE_STREAM(SHA256, sha256)
+#endif
+#if TC_HMAC_CAN_GENERATE_ONESHOT(SHA256)
+TC_HMAC_DEFINE_GENERATE_ONESHOT(SHA256, sha256)
+#endif
+
+#if TC_HMAC_CAN_VERIFY(SHA256)
+TC_HMAC_DEFINE_VERIFY(SHA256, sha256)
+#endif
 
 #endif /* TC_ENABLE_SHA1 || TC_ENABLE_SHA224 || TC_ENABLE_SHA256 */

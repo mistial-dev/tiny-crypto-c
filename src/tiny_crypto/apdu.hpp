@@ -25,6 +25,7 @@ typedef ::TC_APDU_transport apdu_transport;
 typedef ::TC_APDU_channel_options apdu_channel_options;
 
 /* TC_APDU_command_size. */
+#if TC_APDU_ENABLE_COMMAND
 TC_CPP_NODISCARD inline apdu_result
 apdu_command_size(const apdu_command& command, apdu_length_format format, size_t& size) noexcept
 {
@@ -47,19 +48,25 @@ apdu_command_encode(const apdu_command& command, apdu_length_format format, uint
 {
   return apdu_command_encode(command, format, buffer{out, Size}, written);
 }
+#endif
 
+#if TC_APDU_ENABLE_RESPONSE
 /* TC_APDU_response_read. out borrows encoded. */
 TC_CPP_NODISCARD inline apdu_result apdu_response_read(bytes encoded, apdu_response& out) noexcept
 {
   return ::TC_APDU_response_read(encoded, &out);
 }
+#endif
 
+#if TC_APDU_ENABLE_STATUS
 /* TC_APDU_status_classify. */
 TC_CPP_NODISCARD inline apdu_status_class apdu_status_classify(uint16_t sw) noexcept
 {
   return ::TC_APDU_status_classify(sw);
 }
+#endif
 
+#if TC_APDU_ENABLE_CHANNEL
 /* A bounded APDU exchange channel. The transport context and scratch buffer
  * must outlive the object. Destruction wipes the scratch and channel state. */
 class APDUChannel {
@@ -110,6 +117,7 @@ public:
     return &channel_;
   }
 };
+#endif
 
 } // namespace tiny_crypto
 #endif

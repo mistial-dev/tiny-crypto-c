@@ -26,7 +26,9 @@ extern "C" {
  * for NULL arguments, NULL data with a length, a designator outside A..Z or
  * overlap. UNSUPPORTED for AAMVA version 00. INVALID for any header or
  * directory failure. out changes only on OK. */
+#if TC_FORMAT_SELECTED(AAMVA_SUBFILE)
 TC_TLV_result TC_AAMVA_subfile_find(TC_bytes encoded, const char designator[2], TC_bytes* out);
+#endif
 
 /* Find a three-letter data element in a complete text subfile from
  * TC_AAMVA_subfile_find (AAMVA DL/ID Card Design Standard 2025 section
@@ -39,7 +41,9 @@ TC_TLV_result TC_AAMVA_subfile_find(TC_bytes encoded, const char designator[2], 
  * overlap. INVALID for a malformed subfile or element, or a repeated
  * requested element. out changes only on OK. Field interpretation belongs to
  * the application. */
+#if TC_FORMAT_SELECTED(AAMVA_FIELD)
 TC_TLV_result TC_AAMVA_field_find(TC_bytes subfile, const char identifier[3], TC_bytes* out);
+#endif
 #endif
 
 #ifdef __cplusplus

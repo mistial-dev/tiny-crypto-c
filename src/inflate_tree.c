@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include "inflate_internal.h"
-#if TC_ENABLE_GZIP
+#if TC_GZIP_NEEDS_DECODER
 #include <string.h>
 
 TC_GZIP_result tc_inflate_tree_build(const uint8_t* lengths, size_t count,

@@ -21,13 +21,14 @@ later pull requests under the same agreement version.
 - If an employer or other organization owns your contribution, an authorized signer must accept
   the agreement for that organization.
 - Identify third-party material and its license in the pull request.
-- Identify any substantial part of the contribution that an AI tool generated.
+- Disclose every AI tool and model used in the pull request and commit body, each on a
+  separate `AI assistance: ...` line. Do not use AI `Co-authored-by` trailers.
 - To contribute outside GitHub, email [opensource@mistial.dev](mailto:opensource@mistial.dev)
   before sending the change.
 
 ## Development checks
 
-Install the formatting hook once in each clone:
+Install the formatting hook in each clone.
 
 ```sh
 python3 -m pip install pre-commit==4.6.2
@@ -37,37 +38,55 @@ pre-commit install
 The hook formats staged first-party C and C++ files with clang-format 22.1.8 and Markdown with
 mdformat 1.0.0 and its GitHub Flavored Markdown plugin. It also fixes trailing whitespace and final
 newlines in project text files. Stage its edits and commit again. To format C or C++ files by hand,
-use the same version:
+use the same version.
 
 ```sh
 python3 -m pip install clang-format==22.1.8
 clang-format -i path/to/file.c
 ```
 
-Run the CI format check, which changes no files:
+Run the read-only CI formatting check.
 
 ```sh
 pre-commit run --all-files --hook-stage manual
 ```
 
-Run `make test` while developing. Before submitting a change, run:
-
-```sh
-make test-full
-make test-sanitize
-```
+Run `make test` while developing. Before submitting or marking a pull request ready, run
+both full host suites. Use `make test-full` for C and C++ and run the
+[extended Rust suite](docs/rust-testing.md#run-the-extended-tests). For FFI changes, run the
+[installed ABI smoke tests](docs/ffi.md#interop-examples) in both configurations. Record the
+commands and results in the pull request. Routine CI runs the fast checks. The pre-release
+workflow runs the extended and sanitizer suites. [Testing guide](docs/testing.md)
 
 ## Design rules
 
-Keep the library suitable for small firmware:
+Keep the library suitable for small firmware.
+
+- Keep code readable in clear blocks, with descriptive names and straightforward control flow.
+
+- Use idiomatic C, C++, Rust, and FFI interfaces. Document public APIs and non-obvious
+  contracts inline, including ownership, lifetimes, limits, and failure behavior.
+
+- Use test-driven development for behavior changes. Add or update a focused test before
+  changing behavior, and extend existing tests when they already cover the same contract.
+
+- Carry each behavior and API change through every affected binding. Review C, C++, safe Rust,
+  and FFI clients, and cover each exposed boundary. When a binding shares native behavior,
+  test that shared path instead of duplicating the same test.
 
 - Allocate no dynamic memory.
+
 - Keep optional algorithms and modes behind compile-time switches.
+
 - Check length arithmetic before reading or writing buffers.
+
 - Compare authentication tags with `TC_ct_equal`.
+
 - Wipe secret state with `TC_secure_zero` on every return path.
+
 - Comment where a security contract, lifetime rule or embedded tradeoff is easy to miss. Skip
   comments that repeat the code.
+
 - Return the shared [`TC_result`](docs/api.md#result-model) from fallible APIs.
 
 CMake owns the build logic. The Makefile stays a thin frontend that forwards `TINY_CRYPTO_*`

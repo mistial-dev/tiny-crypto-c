@@ -13,13 +13,21 @@
 #include "aes_mac_core_internal.h"
 #include "internal.h"
 
-enum { BLOCK = 16, MAX_SEED = 48 };
+enum {
+  BLOCK = 16,
+  /* AES-192 has a 40-byte seed but still writes three complete blocks. */
+  MAX_SEED = (TC_DRBG_CTR_WIDTH_MASK & 6) ? 48 : 32
+};
 
 TC_DRBG_result tc_drbg_ctr_parameters(uint8_t key_bytes, int derivation_function,
                                       tc_drbg_parameters* out)
 {
   if (key_bytes != 16 && key_bytes != 24 && key_bytes != 32)
     return TC_DRBG_ARGUMENT;
+  const unsigned widths =
+      derivation_function ? TC_DRBG_CTR_MODE_MASK(DF) : TC_DRBG_CTR_MODE_MASK(NO_DF);
+  if (!(widths & (1u << ((key_bytes - 16u) / 8u))))
+    return TC_DRBG_UNSUPPORTED;
   memset(out, 0, sizeof *out);
   out->strength_bits = (uint16_t)(key_bytes * 8u);
   out->seed_bytes = (uint8_t)(key_bytes + BLOCK);
@@ -30,9 +38,14 @@ TC_DRBG_result tc_drbg_ctr_parameters(uint8_t key_bytes, int derivation_function
   return TC_DRBG_OK;
 }
 
-static int encrypt(const TC_AES_dynamic_key* key, uint8_t block[BLOCK])
+static uint8_t rounds(const TC_DRBG* drbg)
 {
-  return tc_aes_cipher_rounds((state_t*)block, key->round_key, key->rounds) == TC_OK;
+  return (uint8_t)(drbg->key_bytes / 4u + 6u);
+}
+
+static int encrypt(const TC_DRBG* drbg, const uint8_t* key, uint8_t block[BLOCK])
+{
+  return tc_aes_cipher_rounds((state_t*)block, key, rounds(drbg)) == TC_OK;
 }
 
 /* CTR_DRBG_Update (10.2.1.2): provided is seedlen bytes. */
@@ -46,18 +59,19 @@ static TC_DRBG_result update(TC_DRBG* drbg, const uint8_t* provided)
   for (offset = 0; ok && offset < seed_bytes; offset += BLOCK) {
     tc_internal_increment_be(drbg->state.ctr.v, BLOCK);
     memcpy(temp + offset, drbg->state.ctr.v, BLOCK);
-    ok = encrypt(&drbg->state.ctr.key, temp + offset);
+    ok = encrypt(drbg, drbg->state.ctr.key, temp + offset);
   }
   for (i = 0; ok && i < seed_bytes; ++i)
     temp[i] ^= provided[i];
   if (ok)
-    ok = TC_AES_dynamic_key_init(&drbg->state.ctr.key, (TC_bytes){temp, key_bytes}) == TC_OK;
+    ok = tc_aes_expand_variable(drbg->state.ctr.key, (TC_bytes){temp, key_bytes}) == TC_OK;
   if (ok)
     memcpy(drbg->state.ctr.v, temp + key_bytes, BLOCK);
   TC_secure_zero(temp, sizeof temp);
   return ok ? TC_DRBG_OK : TC_DRBG_ERROR;
 }
 
+#if TC_DRBG_CTR_MODE_MASK(DF)
 /* BCC (10.3.3) of IV || S, where S = L || N || input || 0x80 || zero padding,
  * into chain. The shared CBC-MAC core zero-pads the final block. */
 static int bcc(const tc_block_cipher* cipher, uint32_t index, const uint8_t header[8],
@@ -99,14 +113,12 @@ static TC_DRBG_result block_cipher_df(TC_DRBG* drbg, const TC_bytes* parts, size
   uint32_t index;
   /* The envelope bounds every input by TC_DRBG_MAX_INPUT_BYTES, so L fits
    * its 32-bit field. */
-  int ok = 1;
-
   /* Step 8: K = leftmost keylen bits of 0x00 0x01 ... 0x1F. */
-  ok = ok && TC_AES_dynamic_key_init(&drbg->scratch.df_key, (TC_bytes){df_key, key_bytes}) == TC_OK;
+  int ok = tc_aes_expand_variable(drbg->scratch.df_key, (TC_bytes){df_key, key_bytes}) == TC_OK;
   tc_internal_store_be32(header, (uint32_t)input_length);
   tc_internal_store_be32(header + 4, (uint32_t)seed_bytes);
-  mac_key.round_key = drbg->scratch.df_key.round_key;
-  mac_key.rounds = drbg->scratch.df_key.rounds;
+  mac_key.round_key = drbg->scratch.df_key;
+  mac_key.rounds = rounds(drbg);
   cipher = tc_aes_block_cipher(&mac_key);
 
   /* Steps 9 to 11: temp = BCC(K, 0 || S) || BCC(K, 1 || S) || ... */
@@ -115,16 +127,19 @@ static TC_DRBG_result block_cipher_df(TC_DRBG* drbg, const TC_bytes* parts, size
 
   /* Steps 12 to 15: K and X from temp, then out = E(K, X) || E(K, E(K, X)) ... */
   if (ok)
-    ok = TC_AES_dynamic_key_init(&drbg->scratch.df_key, (TC_bytes){temp, key_bytes}) == TC_OK;
-  memmove(temp, temp + key_bytes, BLOCK);
+    ok = tc_aes_expand_variable(drbg->scratch.df_key, (TC_bytes){temp, key_bytes}) == TC_OK;
+  if (ok)
+    memmove(temp, temp + key_bytes, BLOCK);
   for (offset = 0; ok && offset < seed_bytes; offset += BLOCK) {
-    ok = encrypt(&drbg->scratch.df_key, temp);
+    ok = encrypt(drbg, drbg->scratch.df_key, temp);
     memcpy(out + offset, temp, seed_bytes - offset < BLOCK ? seed_bytes - offset : BLOCK);
   }
   TC_secure_zero(temp, sizeof temp);
-  TC_secure_zero(&drbg->scratch.df_key, sizeof drbg->scratch.df_key);
+  TC_secure_zero(drbg->scratch.df_key, sizeof drbg->scratch.df_key);
   return ok ? TC_DRBG_OK : TC_DRBG_ERROR;
 }
+
+#endif
 
 /* Seed material from the parts. With the derivation function it is
  * Block_Cipher_df of all parts. Without it, the first part is the entropy
@@ -133,9 +148,14 @@ static TC_DRBG_result block_cipher_df(TC_DRBG* drbg, const TC_bytes* parts, size
 static TC_DRBG_result seed_material(TC_DRBG* drbg, const TC_bytes* parts, size_t count,
                                     uint8_t out[MAX_SEED])
 {
-  size_t offset = 0, i, j;
+#if !TC_DRBG_CTR_MODE_MASK(NO_DF)
+  return block_cipher_df(drbg, parts, count, out);
+#else
+#if TC_DRBG_CTR_MODE_MASK(DF)
   if (drbg->derivation_function)
     return block_cipher_df(drbg, parts, count, out);
+#endif
+  size_t offset = 0, i, j;
   memset(out, 0, MAX_SEED);
   for (i = 1; i < count; ++i)
     for (j = 0; j < parts[i].length; ++j)
@@ -143,6 +163,7 @@ static TC_DRBG_result seed_material(TC_DRBG* drbg, const TC_bytes* parts, size_t
   for (j = 0; j < drbg->seed_bytes; ++j)
     out[j] ^= j < parts[0].length ? parts[0].data[j] : 0u;
   return TC_DRBG_OK;
+#endif
 }
 
 /* Instantiate (10.2.1.3) starts from Key = 0 and V = 0. Reseed (10.2.1.4)
@@ -154,8 +175,7 @@ TC_DRBG_result tc_drbg_ctr_seed(TC_DRBG* drbg, const TC_bytes* parts, size_t cou
   TC_DRBG_result result = seed_material(drbg, parts, count, seed);
   if (result == TC_DRBG_OK && !reseed) {
     memset(drbg->state.ctr.v, 0, BLOCK);
-    if (TC_AES_dynamic_key_init(&drbg->state.ctr.key, (TC_bytes){zero_key, drbg->key_bytes}) !=
-        TC_OK)
+    if (tc_aes_expand_variable(drbg->state.ctr.key, (TC_bytes){zero_key, drbg->key_bytes}) != TC_OK)
       result = TC_DRBG_ERROR;
   }
   if (result == TC_DRBG_OK)
@@ -186,7 +206,7 @@ TC_DRBG_result tc_drbg_ctr_generate(TC_DRBG* drbg, uint8_t* output, size_t lengt
     const size_t take = length - offset < BLOCK ? length - offset : BLOCK;
     tc_internal_increment_be(drbg->state.ctr.v, BLOCK);
     memcpy(block, drbg->state.ctr.v, BLOCK);
-    if (!encrypt(&drbg->state.ctr.key, block))
+    if (!encrypt(drbg, drbg->state.ctr.key, block))
       result = TC_DRBG_ERROR;
     else
       memcpy(output + offset, block, take);

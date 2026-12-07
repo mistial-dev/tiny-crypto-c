@@ -80,8 +80,8 @@ typedef struct {
  *                more length octets than a size_t holds, a value above
  *                max_value, input above max_input, or too many elements,
  *                levels or frames.
- *   UNSUPPORTED  TC_TLV_BER in a build without TC_TLV_ENABLE_BER, or an
- *                indefinite length passed to TC_TLV_read.
+ *   UNSUPPORTED  A profile excluded from this operation, or an indefinite
+ *                length passed to TC_TLV_read.
  *   ARGUMENT     NULL limits, reader or output, NULL input data with a
  *                length, an unknown profile, or a checked overlap.
  *
@@ -89,10 +89,12 @@ typedef struct {
  * X.690 section 10.1 definite minimal lengths. Typed and schema checks
  * belong to der.h and the object readers. */
 
-#if TC_ENABLE_TLV
+#if TC_ENABLE_TLV && TC_TLV_HEADER_PROFILES
 /* Read only the tag and length octets at the start of input. */
 TC_TLV_result TC_TLV_header_read(TC_bytes input, TC_TLV_profile profile,
                                  const TC_TLV_limits* limits, TC_TLV_header* out);
+#endif
+#if TC_ENABLE_TLV && TC_TLV_READ_PROFILES
 /* Read one definite-length element at the start of input and return its
  * encoding and value. Following bytes are left unread. MORE means the value
  * extends past input. An indefinite BER length returns UNSUPPORTED. Use
@@ -112,7 +114,7 @@ typedef struct {
   TC_TLV_profile profile;
   uint8_t root;
 } TC_TLV_reader;
-#if TC_ENABLE_TLV
+#if TC_ENABLE_TLV && TC_TLV_CURSOR_PROFILES
 /* Start a root reader over a complete data field or payload. Limits are copied.
  * input is borrowed for the reader's lifetime.
  * Returns ARGUMENT for NULL reader/limits, NULL input data with a length, a
@@ -182,7 +184,7 @@ typedef struct {
   uint8_t used, primitive, finished;
 } TC_TLV_stream;
 
-#if TC_ENABLE_TLV && TC_TLV_ENABLE_STREAM
+#if TC_ENABLE_TLV && TC_TLV_ENABLE_STREAM && TC_TLV_STREAM_PROFILES
 /* Start an incremental decode of a sequence of root objects. Limits are
  * copied. frames is borrowed until the decode ends. ARGUMENT for a NULL
  * stream or NULL frames with a capacity, plus the shared checks. */
@@ -202,7 +204,7 @@ TC_TLV_result TC_TLV_stream_feed(TC_TLV_stream* stream, TC_bytes chunk, TC_TLV_v
  * feed error is returned unchanged. */
 TC_TLV_result TC_TLV_stream_finish(TC_TLV_stream* stream);
 #endif
-#if TC_ENABLE_TLV
+#if TC_ENABLE_TLV && TC_TLV_WALK_PROFILES
 /* Walk checks all constructed boundaries with one shared element/depth budget.
  * Event spans borrow input and stay valid while input is alive and unchanged.
  * A sequence of root objects is accepted. A schema needing exactly one root
@@ -211,7 +213,9 @@ TC_TLV_result TC_TLV_stream_finish(TC_TLV_stream* stream);
  * feed and finish rules. */
 TC_TLV_result TC_TLV_walk(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
                           TC_TLV_frames frames, TC_TLV_visit visit, void* user);
+#endif
 
+#if TC_ENABLE_TLV && TC_TLV_TREE_PROFILES
 /* Read one complete object and validate its constructed boundaries with one
  * shared element and depth budget. Supports indefinite BER and leaves
  * following siblings unread. Returned spans borrow input. encoded includes
@@ -220,6 +224,20 @@ TC_TLV_result TC_TLV_walk(TC_bytes input, TC_TLV_profile profile, const TC_TLV_l
  * disjoint. Root padding after the object is left unread. */
 TC_TLV_result TC_TLV_read_tree(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
                                TC_TLV_frames frames, TC_TLV_element* out);
+#endif
+
+#if TC_ENABLE_TLV && TC_TLV_ENCODE_PROFILES
+/* Determine the size of a definite-length element with a complete encoded
+ * tag. The limit on the value length is FFFFFF bytes or the available
+ * address space, whichever is smaller. An invalid tag returns INVALID.
+ * Output stays unchanged on failure. */
+TC_TLV_result TC_TLV_encoded_size(TC_bytes tag, size_t value_length, TC_TLV_profile profile,
+                                  size_t* size);
+/* Write the tag, minimal definite length, and opaque value. Return LIMIT
+ * when output is too small. Output and written must be disjoint from each
+ * other and from both inputs. Both outputs stay unchanged on failure. */
+TC_TLV_result TC_TLV_encode(TC_bytes tag, TC_bytes value, TC_TLV_profile profile, TC_buffer output,
+                            size_t* written);
 #endif
 
 #ifdef __cplusplus

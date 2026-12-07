@@ -455,7 +455,8 @@ def measure(directory, definitions, body, entry, mcu, types=None, units=None):
         "project_stack_estimate": stack,
         "stack_path": [{"function": name, "frame": frames[name]} for name in path],
         "excluded_external_callees": sorted(unknown),
-        "kdf_workspace_frame": frames.get("tc_kdf_HMAC_SHA256"),
+        # The counter wrapper owns the HMAC context and keyed snapshot.
+        "kdf_workspace_frame": frames.get("TC_KBKDF_HMAC_SHA256_counter"),
         "flags": [flag.replace(str(ROOT) + "/", "") for flag in flags],
     }
     report.update(type_sizes(directory, flags, types or {}))

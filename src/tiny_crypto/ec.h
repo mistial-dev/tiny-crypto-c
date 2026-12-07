@@ -89,8 +89,10 @@ typedef enum {
   TC_EC_OPERATION_VALIDATE,
   TC_EC_OPERATION_ECDH,
   TC_EC_OPERATION_VERIFY,
-  TC_EC_OPERATION_SIGN,    /* one nonce attempt, including self-verification */
-  TC_EC_OPERATION_GENERATE /* one scalar attempt */
+  TC_EC_OPERATION_SIGN,     /* one nonce attempt, including self-verification */
+  TC_EC_OPERATION_GENERATE, /* one scalar attempt */
+  TC_EC_OPERATION_SIGN_RANDOM,
+  TC_EC_OPERATION_SIGN_RFC6979
 } TC_EC_operation;
 
 typedef struct {
@@ -98,7 +100,7 @@ typedef struct {
   size_t candidate_attempts;
 } TC_ECDSA_sign_options;
 
-#if TC_ENABLE_EC
+#if TC_EC_PUBLIC_OPERATIONS
 /* Work units for one operation, or one attempt of a randomized operation, on
  * curve. A scalar multiplication or a modular inversion costs one unit per
  * curve bit; point validation and each random request cost one unit. Zero for
@@ -125,7 +127,7 @@ size_t TC_EC_coordinate_bytes(TC_EC_curve curve);
  * that check, the charged work stays consumed whatever the result. */
 
 #if TC_ENABLE_EC
-#if TC_EC_ENABLE_USE
+#if TC_EC_PUBLIC_MASK
 /* Derive the SEC 1 public key Q = dG for private scalar d (SEC 1 section
  * 3.2.1). public_key.capacity is at least 1 + 2w, and exactly 1 + 2w bytes are
  * written, only on TC_EC_OK. Point multiplication runs in constant work.
@@ -143,7 +145,7 @@ TC_EC_result TC_EC_public_key(TC_EC_curve curve, TC_bytes private_key, TC_buffer
 
 #endif
 
-#if TC_EC_ENABLE_KEYGEN
+#if TC_EC_GENERATE_MASK
 /* Generate a private scalar uniform in [1, n - 1] and its SEC 1 public key
  * (SEC 1 section 3.2.1). Each attempt draws w bytes from execution->random
  * and discards an out-of-range draw. private_key needs w bytes and
@@ -165,7 +167,7 @@ TC_EC_result TC_EC_generate_key_pair(TC_EC_curve curve, TC_buffer private_key, T
                                      TC_EC_workspace* workspace, TC_EC_execution* execution);
 #endif
 
-#if TC_EC_ENABLE_USE
+#if TC_EC_VALIDATE_MASK
 /* Validate an uncompressed public key (SEC 1 section 3.2.2.1, SP 800-56A
  * Rev. 3 section 5.6.2.3.3). The coordinates must be below p and satisfy the
  * curve equation. The supported curves have cofactor 1, so this completes
@@ -182,6 +184,9 @@ TC_EC_result TC_EC_generate_key_pair(TC_EC_curve curve, TC_buffer private_key, T
  * Work: TC_EC_OPERATION_VALIDATE, 1 unit. */
 TC_EC_result TC_EC_validate_public_key(TC_EC_curve curve, TC_bytes public_key,
                                        TC_EC_workspace* workspace, TC_work_budget* work);
+#endif
+
+#if TC_EC_ECDH_MASK
 
 /* ECC CDH primitive (SP 800-56A Rev. 3 section 5.7.1.2). Validates the peer
  * key as TC_EC_validate_public_key does, then writes the X coordinate of dQ
@@ -201,6 +206,9 @@ TC_EC_result TC_EC_validate_public_key(TC_EC_curve curve, TC_bytes public_key,
  * Work: TC_EC_OPERATION_ECDH, 2 units per curve bit plus 1. */
 TC_EC_result TC_ECDH(TC_EC_curve curve, TC_bytes private_key, TC_bytes peer_public_key,
                      TC_buffer shared_secret, TC_EC_workspace* workspace, TC_work_budget* work);
+#endif
+
+#if TC_EC_VERIFY_MASK
 
 /* Verify an ECDSA signature over a precomputed digest (FIPS 186-5 section
  * 6.4.2). Convert DER signatures to r || s first. A digest longer than w
@@ -222,6 +230,9 @@ TC_EC_result TC_ECDH(TC_EC_curve curve, TC_bytes private_key, TC_bytes peer_publ
 TC_EC_result TC_ECDSA_verify_digest(TC_EC_curve curve, TC_bytes public_key, TC_bytes digest,
                                     TC_bytes signature, TC_ECDSA_workspace* workspace,
                                     TC_work_budget* work);
+#endif
+
+#if TC_EC_SIGN_RANDOM_MASK
 
 /* Sign a precomputed digest with private scalar d and an externally generated
  * nonce (FIPS 186-5 section 6.4.1).
@@ -252,6 +263,9 @@ TC_EC_result TC_ECDSA_sign_digest_external_random(TC_EC_curve curve, TC_bytes pr
                                                   TC_buffer signature,
                                                   TC_ECDSA_workspace* workspace,
                                                   TC_EC_execution* execution);
+#endif
+
+#if TC_EC_SIGN_RFC6979_MASK
 
 /* Sign with the deterministic nonce generation procedure from RFC 6979
  * section 3.2. options.hash identifies the hash that produced digest, whose

@@ -8,9 +8,8 @@
 enum { RECORD_BYTES = 44 };
 
 static const uint8_t valid_record[RECORD_BYTES] = {
-    'F', 'M', 'R', 0, ' ', '2', '0', 0, 0, RECORD_BYTES, 0, 1,    0,  2, 0x80, 1,  1,  0, 1,
-    0,   0,   197, 0, 197, 2,   0,   2, 0, 100,          1, 0x40, 10, 0, 20,   90, 80, 0, 0,
-    7,   2,   100, 0, 0,   0};
+#include "fingerprint.inc"
+};
 
 TC_TEST(valid)
 {
@@ -205,6 +204,8 @@ TC_TEST(face)
         TC_TLV_OK);
   }
   munit_assert_int(TC_PIV_face_image_read(&record, 1, &image), ==, TC_TLV_ARGUMENT);
+  record.encoded.length = 1;
+  munit_assert_int(TC_PIV_face_image_read(&record, 0, &image), ==, TC_TLV_INVALID);
   record.profile = (TC_PIV_face_profile)99;
   munit_assert_int(TC_PIV_face_image_read(&record, 0, &image), ==, TC_TLV_ARGUMENT);
   return MUNIT_OK;

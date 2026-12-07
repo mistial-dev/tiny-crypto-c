@@ -6,14 +6,17 @@
  * 5.3.3). */
 #include <tiny_crypto/piv_card_check.h>
 #if TC_ENABLE_PIV_CARD_CHECK
+#include "pki_internal.h"
 #include "internal.h"
 #include "piv_card_check_internal.h"
+#include "piv_certificate_internal.h"
+#include "piv_cbeff_internal.h"
+#include "piv_security_internal.h"
 #include "twic_card_check_internal.h"
 #include "tlv_internal.h"
 #include <tiny_crypto/cms.h>
 #include <tiny_crypto/piv_chuid.h>
 #include <tiny_crypto/piv_cms.h>
-#include <tiny_crypto/piv_security.h>
 #include <string.h>
 
 enum { CERTIFICATE_TAG = 0x30 };
@@ -60,7 +63,7 @@ static void certificate_add(target_list* list, TC_bytes encoded)
   if (list->result != TC_PIV_OK || !charge(list, encoded.length))
     return;
   TC_X509_certificate certificate;
-  if (!read_ok(list, TC_X509_read(encoded, list->limits, &list->workspace->parsing, &certificate)))
+  if (!read_ok(list, tc_x509_read(encoded, list->limits, &list->workspace->parsing, &certificate)))
     return;
   const TC_X509_crl_target target = {certificate.serial, certificate.issuer};
   for (size_t i = 0; i < list->count; ++i)
@@ -87,10 +90,10 @@ static void cms_add(target_list* list, TC_bytes cms)
     return;
   TC_TLV_element set, certificate;
   TC_TLV_reader reader;
-  if (!read_ok(list, TC_TLV_read(data.certificates, TC_TLV_BER, list->limits, &set)) ||
-      !read_ok(list, TC_TLV_reader_init(&reader, set.value, TC_TLV_BER, list->limits)))
+  if (!read_ok(list, tc_tlv_read_definite(data.certificates, TC_TLV_BER, list->limits, &set)) ||
+      !read_ok(list, tc_tlv_reader_init(&reader, set.value, TC_TLV_BER, list->limits)))
     return;
-  while (list->result == TC_PIV_OK && TC_TLV_next(&reader, &certificate) == TC_TLV_OK)
+  while (list->result == TC_PIV_OK && tc_tlv_next(&reader, &certificate) == TC_TLV_OK)
     if (tc_tlv_tag_is(&certificate, CERTIFICATE_TAG))
       certificate_add(list, certificate.encoded);
 }
@@ -105,7 +108,7 @@ static void container_add(target_list* list, const TC_PIV_object* object,
                          storage->capacity - list->certificate_used};
   TC_PIV_certificate container;
   if (!read_ok(list,
-               TC_PIV_certificate_decode(object->encoded, profile, list->limits->max_input,
+               tc_piv_certificate_decode(object->encoded, profile, list->limits->max_input,
                                          &list->workspace->gzip, list->work, der, &container)))
     return;
   if (container.certificate.data == der.data)
@@ -131,7 +134,7 @@ static TC_bytes object_cms(const TC_PIV_object* object, TC_PIV_application_id ap
   }
   case TC_PIV_KIND_SECURITY: {
     TC_PIV_security_object security;
-    return TC_PIV_security_read(object->encoded, TC_PIV_SECURITY_CONTAINER, &security) == TC_TLV_OK
+    return tc_piv_security_read(object->encoded, TC_PIV_SECURITY_CONTAINER, &security) == TC_TLV_OK
                ? security.cms
                : none;
   }
@@ -142,7 +145,7 @@ static TC_bytes object_cms(const TC_PIV_object* object, TC_PIV_application_id ap
     TC_bytes record;
     TC_PIV_CBEFF cbeff;
     return tc_piv_check_biometric_value(object->value, limits, &record) == TC_TLV_OK &&
-                   TC_PIV_CBEFF_read(record, &cbeff) == TC_TLV_OK
+                   tc_piv_cbeff_read(record, &cbeff) == TC_TLV_OK
                ? cbeff.signature
                : none;
   }

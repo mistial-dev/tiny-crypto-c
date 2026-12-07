@@ -5,8 +5,9 @@
 #include "test_util.h"
 #include <string.h>
 
-static const uint8_t multi[] = {0x30, 22,  0x31, 20, 0x30, 8, 6,    3, 0x55, 4,    3, 0x0c,
-                                1,    'A', 0x30, 8,  6,    3, 0x55, 4, 10,   0x13, 1, 'Z'};
+static const uint8_t multi[] = {
+#include "name_multi_rdn.inc"
+};
 static const TC_TLV_limits bounds = {1024, 1024, 32, 3};
 
 TC_TEST(attributes)
@@ -20,7 +21,7 @@ TC_TEST(attributes)
   munit_assert_size(name.elements, ==, 8);
   munit_assert_ptr_equal(rdn.data, multi + 4);
   munit_assert_size(rdn.length, ==, 20);
-  munit_assert_int(TC_TLV_reader_init(&values, rdn, TC_TLV_DER, &bounds), ==, TC_TLV_OK);
+  munit_assert_int(TC_X509_rdn_attributes_init(&values, rdn, &bounds), ==, TC_TLV_OK);
   munit_assert_int(TC_X509_attribute_next(&values, &attribute), ==, TC_TLV_OK);
   munit_assert_size(values.elements, ==, 3);
   munit_assert_ptr_equal(attribute.encoded.data, multi + 4);
@@ -434,22 +435,11 @@ static void string_constraints(unsigned type, const StringConstraint* cases, siz
 
 TC_TEST(dns_constraints)
 {
-  static const StringConstraint cases[] = {{"example.com", "example.com", TC_TLV_OK, 1},
-                                           {"A.Example.COM", "example.com", TC_TLV_OK, 1},
-                                           {"a.b.example.com", ".example.com", TC_TLV_OK, 1},
-                                           {"example.com", ".example.com", TC_TLV_OK, 0},
-                                           {"badexample.com", "example.com", TC_TLV_OK, 0},
-                                           {"example.com.evil", "example.com", TC_TLV_OK, 0},
-                                           {"com", "example.com", TC_TLV_OK, 0},
-                                           {"", "example.com", TC_TLV_INVALID, 0},
-                                           {"example.com", ".", TC_TLV_INVALID, 0},
-                                           {"a..example.com", "example.com", TC_TLV_INVALID, 0},
-                                           {"-a.example.com", "example.com", TC_TLV_INVALID, 0},
-                                           {"a-.example.com", "example.com", TC_TLV_INVALID, 0},
-                                           {"example.com.", "example.com", TC_TLV_INVALID, 0},
-                                           {"a_b.example.com", "example.com", TC_TLV_INVALID, 0},
-                                           {"*.example.com", "example.com", TC_TLV_UNSUPPORTED, 0},
-                                           {"example.com", "*.com", TC_TLV_UNSUPPORTED, 0}};
+  static const StringConstraint cases[] = {
+#define DNS_CASE(name, base, status, matched) {name, base, status, matched},
+#include "name_dns_vectors.inc"
+#undef DNS_CASE
+  };
   string_constraints(2, cases, sizeof cases / sizeof cases[0]);
   return MUNIT_OK;
 }

@@ -3,7 +3,7 @@
 /* Public-key proof-of-possession challenges: fresh random challenges and
  * verification of the signed response under a validated public key.
  * Standards: FIPS 186-5, RFC 8017 signature schemes.
- * Configuration: TC_ENABLE_KEY_CHALLENGE, with RSA from TC_ENABLE_RSA and TC_RSA_ENABLE_USE.
+ * Configuration: TC_ENABLE_KEY_CHALLENGE and its scheme switches.
  * Limitations: card commands, slot policy and transport identifiers belong
  * to protocol code.
  * Contracts: docs/api.md, including its TC_work_budget units.
@@ -39,8 +39,14 @@ typedef struct {
 enum {
   TC_KEY_CHALLENGE_MAX_DIGEST_BYTES = 64,
   TC_KEY_CHALLENGE_MAX_SALT_BYTES = 64,
-#if TC_ENABLE_RSA && TC_RSA_ENABLE_USE
-  TC_KEY_CHALLENGE_MAX_INPUT_BYTES = TC_RSA_MAX_MODULUS_BYTES
+#if TC_KEY_CHALLENGE_RSA_WIDTHS & 8
+  TC_KEY_CHALLENGE_MAX_INPUT_BYTES = 4096 / 8
+#elif TC_KEY_CHALLENGE_RSA_WIDTHS & 4
+  TC_KEY_CHALLENGE_MAX_INPUT_BYTES = 3072 / 8
+#elif TC_KEY_CHALLENGE_RSA_WIDTHS & 2
+  TC_KEY_CHALLENGE_MAX_INPUT_BYTES = 2048 / 8
+#elif TC_KEY_CHALLENGE_RSA_WIDTHS & 1
+  TC_KEY_CHALLENGE_MAX_INPUT_BYTES = 1024 / 8
 #else
   TC_KEY_CHALLENGE_MAX_INPUT_BYTES = TC_KEY_CHALLENGE_MAX_DIGEST_BYTES
 #endif
@@ -65,8 +71,8 @@ typedef struct {
  * the digest itself for signing under FIPS 186-5 section 6.4.1. *out borrows
  * workspace and stays valid until verify, clear or the next prepare.
  *
- * Supported keys are RSA moduli accepted by TC_RSA_modulus_supported, with
- * PKCS #1 v1.5 or PSS and a salt of at most TC_KEY_CHALLENGE_MAX_SALT_BYTES,
+ * Supported keys are RSA moduli with the selected encoding width and hashes,
+ * using PKCS #1 v1.5 or PSS and a salt of at most TC_KEY_CHALLENGE_MAX_SALT_BYTES,
  * and ECDSA keys on a named curve identified by the X.509 key decoder. The
  * signature provider decides at verify whether it implements an identified
  * curve. The key, options and random context stay disjoint from workspace,

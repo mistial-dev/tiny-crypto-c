@@ -10,12 +10,14 @@ requires. The library is then configured with exactly that set and built with
 warnings as errors. Its archive must define every library symbol it
 references and every function the public headers declare under that
 configuration, so any program that calls a declared function links. Value
-options keep their defaults.
+options keep their defaults except where a switch requires a selection.
 
 Usage: feature_builds.py --cc CC --nm NM --binary-dir DIR [--feature MACRO ...]
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+import json
 from pathlib import Path
 import re
 import shutil
@@ -29,6 +31,14 @@ import feature_registry  # noqa: E402
 CONFIG_PROBE = "#include <tiny_crypto/config.h>\n"
 # Library symbols. Some object formats prefix C names with an underscore.
 LIBRARY_SYMBOL = re.compile(r"^_?(tc_|TC_)")
+# Some switches need a nondefault value choice. Share the selections with the
+# all-features allocator check.
+ALL_ENABLED_VALUES = json.loads((ROOT / "tests/cmake/all_enabled_values.json").read_text())
+AES_BINDING_SYMBOLS = {
+    "TC_AES_BINDING_BLOCK": ("tc_aes_binding_encrypt_block", "tc_aes_binding_decrypt_block"),
+    "TC_AES_BINDING_IV_MODES": ("tc_aes_iv_cbc_encrypt", "tc_aes_iv_cbc_decrypt",
+                               "tc_aes_iv_ctr_apply", "tc_aes_iv_ofb_apply"),
+}
 
 
 def switch_macros():
@@ -36,13 +46,27 @@ def switch_macros():
             if feature_registry.is_switch(feature)]
 
 
-def config_accepts(compiler, values):
-    """Preprocess config.h under values (macro to 0 or 1)."""
-    definitions = ["-D%s=%d" % item for item in sorted(values.items())]
-    result = subprocess.run([compiler, "-E", "-x", "c", "-I", str(ROOT / "src"), *definitions,
-                             "-o", "/dev/null", "-"], input=CONFIG_PROBE, text=True,
-                            capture_output=True)
-    return result.returncode == 0
+def selected_values(features, switches):
+    """Resolve the nondefault selections for active families."""
+    choices = {macro: next(entry["value"] for entry in features[macro]["values"]
+                           if entry["name"] == name)
+               for macro, name in ALL_ENABLED_VALUES.items()
+               if switches[features[macro]["parent"]]}
+    return switches | choices
+
+
+def config_probe(compiler, values):
+    """Preprocess config.h with the same macros passed to the build."""
+    return preprocess_config(compiler, " ".join("-D%s=%d" % item for item in sorted(values.items())))
+
+
+@lru_cache(maxsize=8192)
+def preprocess_config(compiler, definitions):
+    # Targets share most of the early removal probes.
+    probe = subprocess.run([compiler, "-E", "-x", "c", "-I", str(ROOT / "src"),
+                            *definitions.split(), "-o", "/dev/null", "-"],
+                           input=CONFIG_PROBE, text=True, capture_output=True)
+    return probe.returncode, probe.stderr
 
 
 def subtree(features, macro):
@@ -61,18 +85,32 @@ def minimal_selection(compiler, macros, target):
     config.h may require a parent and one of its choices together."""
     features = feature_registry.features()
     values = {macro: 1 for macro in macros}
-    if not config_accepts(compiler, values):
-        raise RuntimeError("config.h rejects every switch on")
-    # Dependents follow their dependencies in the registry, so removing from
-    # the end drops a dependent before the features it needs.
-    for macro in reversed(macros):
-        if macro == target or not values[macro]:
-            continue
-        removed = [name for name in subtree(features, macro) if name != target and values[name]]
-        trial = dict(values, **{name: 0 for name in removed})
-        if config_accepts(compiler, trial):
-            values = trial
-    return values
+    status, errors = config_probe(compiler, selected_values(features, values))
+    if status:
+        raise RuntimeError(f"config.h rejected the all-switches seed:\n{errors}")
+    # CMake activates a nested feature only while all its registry parents
+    # are active, even when config.h does not require the same switches.
+    required = {target}
+    parent = features[target].get("parent")
+    while parent:
+        required.add(parent)
+        parent = features[parent].get("parent")
+    removable = {macro: subtree(features, macro) for macro in reversed(macros)
+                 if macro not in required}
+    # Cross-family dependencies do not always follow registry order. Revisit
+    # a switch after removing the last feature that required it.
+    while True:
+        changed = False
+        for macro, members in removable.items():
+            if not values[macro]:
+                continue
+            trial = values | dict.fromkeys(members, 0)
+            status, _ = config_probe(compiler, selected_values(features, trial))
+            if not status:
+                values = trial
+                changed = True
+        if not changed:
+            return selected_values(features, values)
 
 
 def library_symbols(nm, archive):
@@ -150,7 +188,7 @@ def build(arguments, target, values, directory, required=(), excluded=()):
     defined, undefined = library_symbols(arguments.nm, archives[0])
     unexpected = sorted((set(required) - defined) | (set(excluded) & defined))
     if unexpected:
-        return "%s: unexpected key operation symbols: %s" % (target, ", ".join(unexpected))
+        return "%s: incorrect feature symbols: %s" % (target, ", ".join(unexpected))
     missing = sorted(undefined - defined)
     if missing:
         return "%s: archive references undefined %s" % (target, ", ".join(missing))
@@ -198,14 +236,16 @@ def main():
 
     features = feature_registry.features()
     macros = switch_macros()
-    targets = arguments.feature or [macro for macro in macros if not features[macro].get("parent")]
+    binding_families = {features[macro]["parent"] for macro in ALL_ENABLED_VALUES}
+    targets = arguments.feature or [macro for macro in macros
+                                    if not features[macro].get("parent") or macro in binding_families]
     # The minimal core: every switch off.
     core = "core" if not arguments.feature or "core" in arguments.feature else None
     targets = [target for target in targets if target != "core"]
     with ThreadPoolExecutor(max_workers=4) as pool:
         selections = list(pool.map(lambda target: minimal_selection(arguments.cc, macros, target),
                                    targets))
-    jobs = [(target, values, arguments.binary_dir / target)
+    jobs = [(target, values, arguments.binary_dir / target, AES_BINDING_SYMBOLS.get(target, ()))
             for target, values in zip(targets, selections)]
     if core:
         jobs.append(("core", {macro: 0 for macro in macros}, arguments.binary_dir / "core"))
@@ -215,7 +255,8 @@ def main():
         failures = [failure for failure in
                     pool.map(lambda job: build(arguments, *job), jobs) if failure]
     for target, values in [job[:2] for job in jobs]:
-        enabled = [macro for macro, value in values.items() if value]
+        enabled = [macro if feature_registry.is_switch(features[macro]) else f"{macro}={value}"
+                   for macro, value in values.items() if value]
         print("%s: %s" % (target, " ".join(enabled)))
     for failure in failures:
         print(failure, file=sys.stderr)

@@ -4,7 +4,9 @@
  * Work-bounded TLV tree readers shared by the certificate, CMS and card
  * object parsers. */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_DER
+#include "der_internal.h"
+#include "tlv_internal.h"
+#if TC_ENABLE_DER && TC_DER_NEEDS_PKI_TREE
 #include "pki_tree_internal.h"
 
 TC_TLV_result tc_pki_tree_read(TC_bytes input, TC_TLV_profile profile, const TC_TLV_limits* limits,
@@ -17,7 +19,7 @@ TC_TLV_result tc_pki_tree_read(TC_bytes input, TC_TLV_profile profile, const TC_
     return TC_TLV_ARGUMENT;
   allowance = input.length < *workspace->work ? input.length : *workspace->work;
   *workspace->work -= allowance;
-  result = TC_TLV_read_tree((TC_bytes){input.data, allowance}, profile, limits,
+  result = tc_tlv_read_tree((TC_bytes){input.data, allowance}, profile, limits,
                             (TC_TLV_frames){workspace->frames, workspace->capacity}, &parsed);
   if (result == TC_TLV_MORE && allowance < input.length)
     return TC_TLV_LIMIT;
@@ -71,7 +73,7 @@ TC_TLV_result tc_pki_tree_open(TC_bytes input, unsigned tag, TC_TLV_profile prof
   if (!tc_tlv_tag_is(&outer, tag) || !outer.header.constructed ||
       outer.encoded.length != input.length)
     return TC_TLV_INVALID;
-  return TC_TLV_reader_init(out, outer.value, profile, limits);
+  return tc_tlv_reader_init(out, outer.value, profile, limits);
 }
 
 TC_TLV_result tc_pki_tree_oid_value(TC_bytes input, unsigned tag, TC_TLV_profile profile,
@@ -90,7 +92,7 @@ TC_TLV_result tc_pki_tree_oid_value(TC_bytes input, unsigned tag, TC_TLV_profile
   result = tc_pki_tree_field(&fields, 6, workspace, &element);
   if (result != TC_TLV_OK)
     return result;
-  result = TC_DER_oid_contents(element.value);
+  result = tc_der_oid_contents(element.value);
   if (result != TC_TLV_OK)
     return result;
   parsed.oid = element.value;

@@ -75,24 +75,24 @@ TC_TLV_result tc_piv_template_read(TC_bytes encoded, const uint8_t* tags, size_t
   const TC_TLV_limits limits = {encoded.length, encoded.length, count + 1, 1};
   TC_TLV_reader root, reader;
   TC_TLV_element element = {0}, child;
-  TC_TLV_result result = TC_TLV_reader_init(&root, encoded, TC_TLV_ISO7816, &limits);
+  TC_TLV_result result = tc_tlv_reader_init(&root, encoded, TC_TLV_ISO7816, &limits);
   if (result == TC_TLV_OK)
-    result = TC_TLV_next(&root, &element);
+    result = tc_tlv_next(&root, &element);
   if (result != TC_TLV_OK)
     return framing_result(result);
   if (element.header.tag_length != 1 || element.header.tag[0] != TC_PIV_TEMPLATE_TAG ||
       element.encoded.length != encoded.length)
     return TC_TLV_INVALID;
-  result = TC_TLV_reader_child(&reader, &root, &element);
+  result = tc_tlv_reader_child(&reader, &root, &element);
   for (size_t i = 0; result == TC_TLV_OK && i < count; ++i) {
-    result = TC_TLV_next(&reader, &child);
+    result = tc_tlv_next(&reader, &child);
     if (result != TC_TLV_OK)
       break;
     if (child.header.tag_length != 1 || child.header.tag[0] != tags[i])
       result = TC_TLV_INVALID;
     found[i] = child.value;
   }
-  if (result == TC_TLV_OK && TC_TLV_next(&reader, &child) != TC_TLV_END)
+  if (result == TC_TLV_OK && tc_tlv_next(&reader, &child) != TC_TLV_END)
     result = TC_TLV_INVALID;
   if (result != TC_TLV_OK)
     return framing_result(result);

@@ -1,8 +1,10 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509_path.h>
-#if TC_ENABLE_X509_PATH
+#include "tlv_internal.h"
+#if TC_X509_NEEDS_PATH_SEARCH
 #include "pki_internal.h"
+#include "pki_names_internal.h"
 #include "x509_path_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_source_internal.h"
@@ -15,7 +17,7 @@ static TC_TLV_result search_read(TC_bytes encoded, const TC_X509_path_options* o
   TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
   if (tc_pki_work_charge(work, encoded.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  return TC_X509_read(encoded, &options->parsing, &parser, out);
+  return tc_x509_read(encoded, &options->parsing, &parser, out);
 }
 
 /* Read only the fixed TBSCertificate prefix needed to locate the subject,
@@ -29,18 +31,18 @@ static TC_TLV_result search_subject(TC_bytes encoded, const TC_TLV_limits* limit
   TC_TLV_result result;
   if (limits->max_depth < 3 || limits->max_elements < 8)
     return TC_TLV_LIMIT;
-  result = TC_TLV_read(encoded, TC_TLV_DER, limits, &element);
+  result = tc_tlv_read_definite(encoded, TC_TLV_DER, limits, &element);
   if (result != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(&element, 0x30) || element.encoded.length != encoded.length)
     return TC_TLV_INVALID;
-  if ((result = TC_TLV_reader_init(&outer, element.value, TC_TLV_DER, limits)) != TC_TLV_OK ||
+  if ((result = tc_tlv_reader_init(&outer, element.value, TC_TLV_DER, limits)) != TC_TLV_OK ||
       (result = tc_pki_field(&outer, 0x30, &element)) != TC_TLV_OK ||
-      (result = TC_TLV_reader_init(&tbs, element.value, TC_TLV_DER, limits)) != TC_TLV_OK ||
-      (result = TC_TLV_next(&tbs, &element)) != TC_TLV_OK)
+      (result = tc_tlv_reader_init(&tbs, element.value, TC_TLV_DER, limits)) != TC_TLV_OK ||
+      (result = tc_tlv_next(&tbs, &element)) != TC_TLV_OK)
     return result;
   /* Skip the optional version, then serialNumber. */
-  if (tc_tlv_tag_is(&element, 0xa0) && (result = TC_TLV_next(&tbs, &element)) != TC_TLV_OK)
+  if (tc_tlv_tag_is(&element, 0xa0) && (result = tc_tlv_next(&tbs, &element)) != TC_TLV_OK)
     return result;
   if (!tc_tlv_tag_is(&element, 2))
     return TC_TLV_INVALID;
@@ -122,7 +124,7 @@ TC_X509_path_status tc_x509_path_search_source(TC_bytes target, const TC_X509_st
       }
       if (!trust.trust.name.data || !trust.trust.name.length)
         return TC_X509_PATH_ERROR;
-      parsed = TC_X509_name_equal(frame->issuer, trust.trust.name, &options->parsing,
+      parsed = tc_x509_name_equal(frame->issuer, trust.trust.name, &options->parsing,
                                   &validation->names, work, &equal);
       if (parsed != TC_TLV_OK) {
         if (parsed == TC_TLV_ARGUMENT)
@@ -170,7 +172,7 @@ TC_X509_path_status tc_x509_path_search_source(TC_bytes target, const TC_X509_st
       if (i != depth)
         continue;
       if (search_subject(candidate, &options->parsing, &subject) == TC_TLV_OK) {
-        parsed = TC_X509_name_equal(frame->issuer, subject, &options->parsing, &validation->names,
+        parsed = tc_x509_name_equal(frame->issuer, subject, &options->parsing, &validation->names,
                                     work, &equal);
         if (parsed != TC_TLV_OK) {
           if (parsed == TC_TLV_ARGUMENT)
@@ -190,7 +192,7 @@ TC_X509_path_status tc_x509_path_search_source(TC_bytes target, const TC_X509_st
         continue;
       }
       if (!subject_checked) {
-        parsed = TC_X509_name_equal(frame->issuer, certificate.subject, &options->parsing,
+        parsed = tc_x509_name_equal(frame->issuer, certificate.subject, &options->parsing,
                                     &validation->names, work, &equal);
         if (parsed != TC_TLV_OK) {
           if (parsed == TC_TLV_ARGUMENT)
@@ -268,6 +270,7 @@ TC_X509_path_status tc_x509_path_build_work(TC_bytes target, const TC_X509_store
   }
 }
 
+#if TC_X509_EXPOSE_PATH_SEARCH
 TC_X509_path_status TC_X509_path_build(TC_bytes target, const TC_X509_store_source* source,
                                        const TC_X509_path_options* options,
                                        const TC_X509_path_workspace* validation,
@@ -280,5 +283,6 @@ TC_X509_path_status TC_X509_path_build(TC_bytes target, const TC_X509_store_sour
   work = options->max_work;
   return tc_x509_path_build_work(target, source, options, validation, search, &work, out);
 }
+#endif
 
 #endif

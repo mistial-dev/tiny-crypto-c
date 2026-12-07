@@ -3,7 +3,8 @@
 /* PIV biometric record readers: INCITS 378 fingerprint minutiae and
  * INCITS 385 facial images under the PIV and TWIC profiles.
  * Standards: SP 800-76-2, INCITS 378-2004, INCITS 385-2004.
- * Configuration: TC_ENABLE_PIV_OBJECTS.
+ * Configuration: TC_PIV_ENABLE_FINGERPRINT, TC_PIV_ENABLE_FACE and
+ * TC_PIV_ENABLE_TWIC_FACE.
  * Limitations: structural validation only. Matching belongs to the
  * application. Iris records are unsupported.
  * Contracts: docs/api.md. */
@@ -24,7 +25,7 @@ typedef struct {
   uint8_t view_count;
 } TC_PIV_fingerprint_record;
 
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_ENABLE_FINGERPRINT
 /* Validate an INCITS 378-2004 minutiae record against the PIV card profile
  * (SP 800-76-2 section 4.4). Checks the FMR header, the record length, a
  * nonzero product and CBEFF-registered capture equipment, 197 pixels/cm
@@ -37,7 +38,7 @@ typedef struct {
 TC_TLV_result TC_PIV_fingerprint_read(TC_bytes input, TC_PIV_fingerprint_record* out);
 #endif
 
-/* The TWIC profile requires TC_ENABLE_TWIC. */
+/* Select the profile for the card that supplied the record. */
 typedef enum { TC_PIV_FACE_PROFILE_PIV, TC_PIV_FACE_PROFILE_TWIC } TC_PIV_face_profile;
 
 typedef struct {
@@ -59,7 +60,7 @@ typedef struct {
   uint8_t source_type;
 } TC_PIV_face_image;
 
-#if TC_ENABLE_PIV_OBJECTS
+#if TC_PIV_EXPOSE_FACE
 /* Validate the framing and every image block of an INCITS 385-2004 facial
  * record (SP 800-76-2 section 7.2). TC_PIV_FACE_PROFILE_PIV requires Full
  * Frontal images at least 421 pixels wide. TC_PIV_FACE_PROFILE_TWIC accepts

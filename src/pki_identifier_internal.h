@@ -59,7 +59,7 @@ tc_pki_authority_matches(const TC_X509_authority_key_identifier* authority,
     if (tc_pki_work_charge(tree->work, authority->issuer.length) != TC_TLV_OK ||
         tc_pki_work_charge(tree->work, authority->issuer.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-    result = TC_X509_general_names_contents_init(&reader, authority->issuer, limits,
+    result = tc_x509_general_names_contents_init(&reader, authority->issuer, limits,
                                                  (TC_TLV_frames){tree->frames, tree->capacity});
     if (result != TC_TLV_OK)
       return result;
@@ -67,7 +67,7 @@ tc_pki_authority_matches(const TC_X509_authority_key_identifier* authority,
       int equal;
       if (tc_pki_work_charge(tree->work, 1) != TC_TLV_OK)
         return TC_TLV_LIMIT;
-      result = TC_X509_general_name_next(&reader, &name);
+      result = tc_x509_general_name_next(&reader, &name);
       if (result != TC_TLV_OK)
         return result;
       if (name.type != DIRECTORY_NAME) {
@@ -75,7 +75,7 @@ tc_pki_authority_matches(const TC_X509_authority_key_identifier* authority,
         continue;
       }
       /* authorityCertIssuer names the candidate's issuer. */
-      result = TC_X509_name_equal(name.value, candidate->issuer, limits, names, tree->work, &equal);
+      result = tc_x509_name_equal(name.value, candidate->issuer, limits, names, tree->work, &equal);
       if (result == TC_TLV_UNSUPPORTED) {
         unsupported = 1;
         continue;

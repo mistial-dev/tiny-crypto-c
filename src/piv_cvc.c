@@ -1,8 +1,10 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_PIV_CVC
-#include <tiny_crypto/piv_cvc.h>
+#include "der_internal.h"
+#include "tlv_internal.h"
+#if TC_PIV_CVC_NEEDS_READ
+#include "piv_cvc_internal.h"
 #include "internal.h"
 #include "pki_internal.h"
 #include <string.h>
@@ -19,12 +21,12 @@ static TC_TLV_result public_key(TC_bytes encoded, TC_PIV_CVC* cvc)
   TC_EC_curve curve;
   TC_TLV_reader reader;
   TC_TLV_element element;
-  TC_TLV_result result = TC_TLV_reader_init(&reader, encoded, TC_TLV_ISO7816, &limits);
+  TC_TLV_result result = tc_tlv_reader_init(&reader, encoded, TC_TLV_ISO7816, &limits);
   if (result != TC_TLV_OK)
     return result;
   if (tc_pki_next(&reader, 6, &element) != TC_TLV_OK)
     return TC_TLV_INVALID;
-  result = TC_DER_oid_contents(element.value);
+  result = tc_der_oid_contents(element.value);
   if (result != TC_TLV_OK)
     return result;
   cvc->curve_oid = element.value;
@@ -46,7 +48,7 @@ static TC_TLV_result signature(TC_bytes encoded, TC_PIV_CVC* cvc)
   static const uint8_t sha256_rsa[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 11};
   TC_DER_public_key decoded;
   /* DigitalSignature has the same AlgorithmIdentifier/BIT STRING layout as SPKI. */
-  TC_TLV_result result = TC_DER_subject_public_key(encoded, &decoded);
+  TC_TLV_result result = tc_der_subject_public_key(encoded, &decoded);
   if (result != TC_TLV_OK)
     return result;
   cvc->signature_algorithm = decoded.algorithm;
@@ -54,7 +56,7 @@ static TC_TLV_result signature(TC_bytes encoded, TC_PIV_CVC* cvc)
   if (cvc->role == TC_PIV_CVC_INTERMEDIATE) {
     if (!equals(cvc->signature_algorithm.oid, sha256_rsa, sizeof sha256_rsa))
       return TC_TLV_UNSUPPORTED;
-    return TC_DER_null(cvc->signature_algorithm.parameters) == TC_TLV_OK ? TC_TLV_OK
+    return tc_der_null(cvc->signature_algorithm.parameters) == TC_TLV_OK ? TC_TLV_OK
                                                                          : TC_TLV_INVALID;
   }
   if (!equals(cvc->signature_algorithm.oid, cvc->key_bits == 256 ? sha256_ecdsa : sha384_ecdsa,
@@ -62,7 +64,7 @@ static TC_TLV_result signature(TC_bytes encoded, TC_PIV_CVC* cvc)
     return TC_TLV_UNSUPPORTED;
   if (cvc->signature_algorithm.parameters.length)
     return TC_TLV_INVALID;
-  result = TC_DER_ecdsa_signature(cvc->signature, &cvc->ecdsa);
+  result = tc_der_ecdsa_signature(cvc->signature, &cvc->ecdsa);
   if (result != TC_TLV_OK)
     return result;
   if (cvc->ecdsa.r.length > cvc->key_bits / 8 || cvc->ecdsa.s.length > cvc->key_bits / 8)
@@ -70,7 +72,7 @@ static TC_TLV_result signature(TC_bytes encoded, TC_PIV_CVC* cvc)
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_PIV_CVC_read(TC_bytes encoded, TC_PIV_CVC* out)
+TC_TLV_result tc_piv_cvc_read(TC_bytes encoded, TC_PIV_CVC* out)
 {
   TC_PIV_CVC cvc;
   TC_TLV_element element;
@@ -79,7 +81,7 @@ TC_TLV_result TC_PIV_CVC_read(TC_bytes encoded, TC_PIV_CVC* out)
   if (!out || (!encoded.data && encoded.length) ||
       !tc_internal_ranges_disjoint(encoded.data, encoded.length, out, sizeof *out))
     return TC_TLV_ARGUMENT;
-  result = TC_TLV_read(encoded, TC_TLV_ISO7816, &limits, &element);
+  result = tc_tlv_read_definite(encoded, TC_TLV_ISO7816, &limits, &element);
   /* encoded is one complete object, so a truncated outer TLV is malformed. */
   if (result == TC_TLV_MORE)
     return TC_TLV_INVALID;
@@ -89,7 +91,7 @@ TC_TLV_result TC_PIV_CVC_read(TC_bytes encoded, TC_PIV_CVC* out)
     return TC_TLV_INVALID;
   memset(&cvc, 0, sizeof cvc);
   cvc.signed_data.data = element.value.data;
-  result = TC_TLV_reader_init(&reader, element.value, TC_TLV_ISO7816, &limits);
+  result = tc_tlv_reader_init(&reader, element.value, TC_TLV_ISO7816, &limits);
   if (result != TC_TLV_OK)
     return result;
   /* SP 800-73 Part 2, section 4.1.5 fixes both the tags and their order. */
@@ -124,4 +126,10 @@ TC_TLV_result TC_PIV_CVC_read(TC_bytes encoded, TC_PIV_CVC* out)
   *out = cvc;
   return TC_TLV_OK;
 }
+#if TC_ENABLE_PIV_CVC
+TC_TLV_result TC_PIV_CVC_read(TC_bytes encoded, TC_PIV_CVC* out)
+{
+  return tc_piv_cvc_read(encoded, out);
+}
+#endif
 #endif

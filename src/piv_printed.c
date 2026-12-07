@@ -1,8 +1,12 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_PIV_OBJECTS
+#include "x509_time_internal.h"
+#include "tlv_internal.h"
+#if TC_PIV_NEEDS_PRINTED || TC_ENABLE_PIV_OBJECTS
 #include "credential_text_internal.h"
+#endif
+#if TC_PIV_NEEDS_PRINTED
 #include "internal.h"
 #include "pki_internal.h"
 #include "piv_container_internal.h"
@@ -37,6 +41,7 @@ int tc_piv_printed_text(TC_bytes value, size_t maximum, int empty)
 
 /* SP 800-73-5 Part 1 Table 15 encodes the expiration as YYYYMMMDD with an
  * upper-case month name. */
+#if TC_PIV_ENABLE_PRINTED || TC_ENABLE_PIV_CARD_CHECK
 static int piv_date(TC_bytes value, TC_X509_time* out)
 {
   size_t year, day;
@@ -63,12 +68,15 @@ static int piv_issuer(TC_bytes value)
 }
 
 static const tc_piv_printed_rules piv_rules = {SIZE_MAX, piv_date, piv_serial, piv_issuer, 0, 1};
+#endif
 
 static const tc_piv_printed_rules* printed_rules(TC_PIV_printed_profile profile)
 {
+#if TC_PIV_ENABLE_PRINTED || TC_ENABLE_PIV_CARD_CHECK
   if (profile == TC_PIV_PRINTED_PROFILE_PIV)
     return &piv_rules;
-#if TC_ENABLE_TWIC
+#endif
+#if TC_PIV_NEEDS_TWIC_PRINTED
   if (profile == TC_PIV_PRINTED_PROFILE_TWIC)
     return &tc_twic_printed_rules;
 #endif
@@ -88,7 +96,7 @@ static TC_TLV_result text_field(TC_TLV_reader* reader, unsigned tag, size_t maxi
   return TC_TLV_OK;
 }
 
-TC_TLV_result TC_PIV_printed_read(TC_bytes input, TC_PIV_printed_encoding encoding,
+static TC_TLV_result read_printed(TC_bytes input, TC_PIV_printed_encoding encoding,
                                   TC_PIV_printed_profile profile, TC_PIV_printed* out)
 {
   const TC_TLV_limits limits = {SIZE_MAX, SIZE_MAX, 8, 1};
@@ -109,7 +117,7 @@ TC_TLV_result TC_PIV_printed_read(TC_bytes input, TC_PIV_printed_encoding encodi
   }
   if (input.length > rules->contents_max)
     return TC_TLV_LIMIT;
-  result = TC_TLV_reader_init(&reader, input, TC_TLV_ISO7816, &limits);
+  result = tc_tlv_reader_init(&reader, input, TC_TLV_ISO7816, &limits);
   if (result != TC_TLV_OK)
     return result;
 
@@ -166,6 +174,25 @@ TC_TLV_result TC_PIV_printed_read(TC_bytes input, TC_PIV_printed_encoding encodi
   return TC_TLV_OK;
 }
 
+#if TC_PIV_EXPOSE_PRINTED
+TC_TLV_result TC_PIV_printed_read(TC_bytes input, TC_PIV_printed_encoding encoding,
+                                  TC_PIV_printed_profile profile, TC_PIV_printed* out)
+{
+  return read_printed(input, encoding, profile, out);
+}
+#endif
+#if TC_ENABLE_PIV_CARD_CHECK
+TC_TLV_result tc_piv_printed_read(TC_bytes input, TC_PIV_printed_encoding encoding,
+                                  TC_PIV_printed_profile profile, TC_PIV_printed* out)
+{
+  return read_printed(input, encoding, profile, out);
+}
+#endif
+#endif
+
+#if TC_ENABLE_PIV_OBJECTS
+#include <tiny_crypto/piv_printed.h>
+
 TC_TLV_result TC_PIV_printed_expiration_check(const TC_PIV_printed* printed,
                                               TC_bytes chuid_expiration, const TC_X509_time* at,
                                               int* valid)
@@ -181,7 +208,7 @@ TC_TLV_result TC_PIV_printed_expiration_check(const TC_PIV_printed* printed,
   expires.minute = 59;
   expires.second = 59;
   int order;
-  TC_TLV_result result = TC_X509_time_compare(at, &expires, &order);
+  TC_TLV_result result = tc_x509_time_compare(at, &expires, &order);
   if (result != TC_TLV_OK)
     return result;
   *valid = printed->expiration.year == year && printed->expiration.month == parsed_month &&

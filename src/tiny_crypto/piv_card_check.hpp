@@ -71,6 +71,18 @@ piv_card_certificate_validate(const piv_card_certificate_request& request,
   return ::TC_PIV_card_certificate_validate(&request, &context, &work, &out);
 }
 
+#if TC_X509_NEEDS_OCSP_VERIFY
+typedef ::TC_PIV_card_certificate_ocsp piv_card_certificate_ocsp;
+
+/* TC_PIV_card_certificate_validate_with_ocsp. */
+TC_CPP_NODISCARD inline credential_status piv_card_certificate_validate_with_ocsp(
+    const piv_card_certificate_request& request, const TC_validation_context& context,
+    const piv_card_certificate_ocsp& ocsp, size_t& work, piv_card_certificate_result& out) noexcept
+{
+  return ::TC_PIV_card_certificate_validate_with_ocsp(&request, &context, &ocsp, &work, &out);
+}
+#endif
+
 #if TC_ENABLE_PIV_KEY_PROOF
 typedef ::TC_PIV_card_proof_request piv_card_proof_request;
 

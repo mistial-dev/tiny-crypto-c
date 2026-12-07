@@ -5,12 +5,14 @@
  * 3.1.7): signature authentication into a container map, per-container
  * digest checks and the complete-inventory validator built on both. */
 #include <tiny_crypto/credential.h>
+#include "lds_internal.h"
 
 #if TC_ENABLE_CREDENTIAL
 #include "internal.h"
 #include "credential_session_internal.h"
 #include "credential_policy_internal.h"
 #include "pki_budget_internal.h"
+#include "piv_security_internal.h"
 
 /* The LDS hash sequence nests two levels: SEQUENCE OF DataGroupHash. */
 enum { SECURITY_DIGEST_FRAMES = 4 };
@@ -72,7 +74,7 @@ static TC_credential_status security_authenticate(
   TC_PIV_CMS_object object = {0};
   TC_X509_certificate signer = {0};
   session->policy.verification.attribute_oids = tc_credential_attribute_oids(session->oids);
-  parsed = TC_PIV_security_read(request->encoded, request->encoding, &container);
+  parsed = tc_piv_security_read(request->encoded, request->encoding, &container);
   if (parsed == TC_TLV_OK)
     parsed = TC_PIV_CMS_read(container.cms, TC_PIV_CMS_SECURITY, &session->policy.verification,
                              limits, tc_credential_frames(context), work, &object);
@@ -90,7 +92,7 @@ static TC_credential_status security_authenticate(
   if (status != TC_CREDENTIAL_VALID)
     return status;
   TC_LDS_security_object lds;
-  parsed = TC_LDS_read_content(object.envelope.content, limits, tc_credential_frames(context), work,
+  parsed = tc_lds_read_content(object.envelope.content, limits, tc_credential_frames(context), work,
                                (TC_buffer){workspace->content, workspace->content_capacity}, &lds);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
@@ -129,11 +131,11 @@ static TC_credential_status security_digest(const TC_PIV_security_map* map,
 {
   unsigned number = 0;
   int matched = 0;
-  TC_TLV_result parsed = TC_PIV_security_group_find(&map->object, object->container, &number);
+  TC_TLV_result parsed = tc_piv_security_group_find(&map->object, object->container, &number);
   if (parsed == TC_TLV_END)
     return TC_CREDENTIAL_UNAVAILABLE;
   if (parsed == TC_TLV_OK)
-    parsed = TC_LDS_hash_check(&map->lds, number, object->parts, object->count, &map->limits,
+    parsed = tc_lds_hash_check(&map->lds, number, object->parts, object->count, &map->limits,
                                frames, work, &matched);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);

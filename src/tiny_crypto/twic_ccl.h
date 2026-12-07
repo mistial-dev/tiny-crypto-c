@@ -36,7 +36,7 @@ typedef struct {
   uint8_t month, day;
 } TC_TWIC_CCL_record;
 
-#if TC_ENABLE_TWIC_CCL
+#if TC_CCL_SELECTED(ROW)
 /* Read one CSV record without its line ending: 50 hexadecimal FASC-N digits,
  * a comma and the date the card was listed as DDMmmYYYY, for example
  * 29Feb2024 (TWIC Part 3 section 4.4.3). line is borrowed for the call and
@@ -61,7 +61,7 @@ typedef struct {
   uint8_t finished;
 } TC_TWIC_CCL_stream;
 
-#if TC_ENABLE_TWIC_CCL
+#if TC_CCL_SELECTED(STREAM)
 /* Initialize stream for an import of at most max_bytes bytes and max_records
  * records. Limits are inclusive, and zero permits none. visit receives each
  * record. The callback must avoid reentering or modifying the stream. Its
@@ -90,6 +90,9 @@ TC_TWIC_CCL_result TC_TWIC_CCL_stream_update(TC_TWIC_CCL_stream* stream, TC_byte
  * TC_TWIC_CCL_stream_update, and an earlier error is returned unchanged. */
 TC_TWIC_CCL_result TC_TWIC_CCL_stream_finish(TC_TWIC_CCL_stream* stream);
 
+#endif
+
+#if TC_CCL_SELECTED(CSV_LOOKUP)
 /* Scan a complete borrowed CSV buffer for a 25-byte FASC-N such as
  * chuid.fascn. Validates every row, including rows after a match, with at
  * most max_records rows. Stack use is one TC_TWIC_CCL_stream.
@@ -118,7 +121,7 @@ typedef struct {
   TC_TWIC_CCL_source source;
 } TC_TWIC_CCL_index;
 
-#if TC_ENABLE_TWIC_CCL
+#if TC_CCL_SELECTED(INDEX_SOURCE)
 /* Validate every key of source and their ascending order with one read per
  * key. Duplicate keys are accepted. The index copies the source descriptor,
  * so its context, count and key bytes stay stable throughout index use.
@@ -129,6 +132,9 @@ typedef struct {
  * a completed, trusted CCL import. */
 TC_TWIC_CCL_result TC_TWIC_CCL_index_prepare(const TC_TWIC_CCL_source* source, size_t max_records,
                                              TC_TWIC_CCL_index* out);
+#endif
+
+#if TC_CCL_SELECTED(INDEX_MEMORY)
 /* Open a packed image of sorted 25-byte FASC-Ns in caller-owned memory
  * through TC_TWIC_CCL_index_prepare. Keys are borrowed from the image. Keep
  * the span descriptor and its bytes unchanged until the index and every
@@ -141,6 +147,9 @@ TC_TWIC_CCL_result TC_TWIC_CCL_index_prepare(const TC_TWIC_CCL_source* source, s
  * trusted import metadata before publishing a snapshot. */
 TC_TWIC_CCL_result TC_TWIC_CCL_index_from_memory(const TC_bytes* image, size_t max_records,
                                                  TC_TWIC_CCL_index* out);
+#endif
+
+#if TC_CCL_HAS_INDEX
 /* Exact binary search of a prepared index for a 25-byte FASC-N. max_reads
  * bounds callback calls, and ceil(log2(count + 1)) reads always suffice. The
  * query is copied before the first read, so it may borrow the source's
@@ -164,7 +173,7 @@ typedef struct {
   uint64_t minimum_publication;
 } TC_TWIC_CCL_freshness_policy;
 
-#if TC_ENABLE_TWIC_CCL
+#if TC_CCL_SELECTED(FRESHNESS)
 /* Check trusted list metadata against the freshness policy (TWIC Part 3
  * section 4.4.4). Age is measured from publication and includes max_age.
  * Zero permits only publication at now. Metadata authenticity is supplied by
@@ -189,7 +198,7 @@ typedef struct {
   size_t revision;
 } TC_TWIC_CCL_store;
 
-#if TC_ENABLE_TWIC_CCL
+#if TC_CCL_SELECTED(SNAPSHOT)
 /* Snapshot store. Serialize store and snapshot operations with the
  * application's lock and keep store, slots, inputs and outputs disjoint. Keep
  * backing keys and context stable until their slot becomes FREE. A prepared

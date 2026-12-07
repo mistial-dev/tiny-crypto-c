@@ -8,7 +8,8 @@
  * A.4, NIST SP 800-78-5 section 3.1, Tables 9 and 10, TWIC Part 2 v5 5.3,
  * TWIC Part 3 v4 4.4.4.
  * Configuration: TC_ENABLE_PIV_KEY_PROOF (requires TC_ENABLE_PIV_COMMAND,
- * TC_ENABLE_KEY_CHALLENGE and TC_ENABLE_X509).
+ * TC_ENABLE_KEY_CHALLENGE and the X.509 certificate reader).
+ * TC_ENABLE_TWIC_NEXGEN_KEY_PROOF builds the strict TWIC NEXGEN challenge route.
  * Limitations: the PIV Authentication (9A), Digital Signature (9C) and Card
  * Authentication (9E) keys only. Key management (9D), retired and symmetric
  * keys are outside this module. Certificate path, revocation and identifier
@@ -79,7 +80,9 @@ typedef struct {
  *   uncompressed point.
  * - TC_TWIC_NEXGEN_CARD accepts only RSA-2048, the 9E07 key of TWIC Part 2
  *   v5 4.5 and 5.3.
- * - RSA challenges use SHA-256 with the policy padding.
+ * - RSA challenges use SHA-256 with the policy padding. The combination of
+ *   padding and modulus width must be selected by TC_PIV_KEY_PROOF_ALGORITHMS.
+ *   The same option selects the ECDSA curves.
  *
  * TC_PIV_ARGUMENT     NULL pointer, an unknown profile or padding,
  *                     allow_rsa1024 other than 0 or 1, or an invalid time.
@@ -142,8 +145,8 @@ typedef struct {
  * Table 5). The card enforces the PIN, and a missing PIN returns
  * TC_PIV_CARD_STATUS with 6982. TC_PIV_pin_verify submits the PIN only
  * while the card reports it unverified, so prove 9C directly after the PIN
- * submission of the card session. TWIC Part 3 v4 4.4.4 asks for challenges of
- * at least 127 bytes, which RSA encoded messages meet.
+ * submission of the card session. RSA sends a modulus-length encoding of
+ * the randomly drawn digest under the selected padding scheme.
  *
  * TC_PIV_ARGUMENT     NULL pointer or random.fill, a cleared link, a key
  *                     reference or policy outside the rules above, the
@@ -174,6 +177,35 @@ typedef struct {
 TC_PIV_result TC_PIV_key_prove(TC_PIV_link* link, const TC_PIV_key_proof_request* request,
                                TC_random_source random, const TC_X509_signature_provider* provider,
                                TC_PIV_key_proof_workspace* workspace, TC_work_budget* work);
+#endif
+
+#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
+typedef enum {
+  TC_TWIC_NEXGEN_PROOF_TWIC_APPLICATION,
+  TC_TWIC_NEXGEN_PROOF_PIV_ALTERNATE
+} TC_TWIC_nexgen_proof_route;
+
+typedef struct {
+  const TC_X509_certificate* certificate;
+  TC_TWIC_nexgen_proof_route route;
+  TC_PIV_rsa_padding rsa_padding;
+} TC_TWIC_nexgen_proof_request;
+
+/* TWIC Part 3 v4 section 4.4.4: draw a fresh 127-byte random message,
+ * hash it with SHA-256 and send its RSA-2048 encoding to key 9E07
+ * (TWIC Part 2 v5 section 5.3). PSS draws a separate 32-byte salt.
+ * The selected application must match route. Use PIV_ALTERNATE only
+ * after validating TSA issuance and the card's TWIC identifiers.
+ * certificate must be the validated card authentication certificate.
+ *
+ * Work covers the 127 random bytes, the 127 hashed bytes, optional
+ * salt, RSA encoding and signature validation. Link exchange budgeting,
+ * statuses and workspace cleanup follow TC_PIV_key_prove. */
+TC_PIV_result TC_TWIC_nexgen_key_prove(TC_PIV_link* link,
+                                       const TC_TWIC_nexgen_proof_request* request,
+                                       TC_random_source random,
+                                       const TC_X509_signature_provider* provider,
+                                       TC_PIV_key_proof_workspace* workspace, TC_work_budget* work);
 #endif
 
 #ifdef __cplusplus

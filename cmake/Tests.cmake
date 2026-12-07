@@ -36,6 +36,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     target_include_directories(test_direct_${feature} PUBLIC src)
     target_compile_definitions(test_direct_${feature} PUBLIC
       TC_ENABLE_SHA256=0 TC_ENABLE_AES=$<STREQUAL:${feature},AES>
+      TC_AES_ENABLE_CTR=$<STREQUAL:${feature},AES>
       TC_ENABLE_TLV=$<STREQUAL:${feature},TLV> TC_ENABLE_EC=$<STREQUAL:${feature},EC>
       TC_ENABLE_RSA=$<STREQUAL:${feature},RSA>)
     tc_warnings(test_direct_${feature})
@@ -153,6 +154,14 @@ if(TINY_CRYPTO_BUILD_TESTS)
         -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/removed-switches
         -DC_COMPILER=${CMAKE_C_COMPILER}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/reject_removed_switches.cmake)
+    if(CMAKE_NM AND CMAKE_CXX_COMPILER AND UNIX)
+      add_test(NAME test_cipher_directions
+        COMMAND ${CMAKE_COMMAND}
+          -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+          -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/cipher-directions
+          -DC_COMPILER=${CMAKE_C_COMPILER} -DCXX_COMPILER=${CMAKE_CXX_COMPILER} -DNM=${CMAKE_NM}
+          -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/cipher_directions.cmake)
+    endif()
     add_test(NAME test_config_rules
       COMMAND ${CMAKE_COMMAND}
         -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
@@ -186,11 +195,13 @@ if(TINY_CRYPTO_BUILD_TESTS)
   target_compile_definitions(test_support_record PRIVATE
     TC_TEST_RECORD_DIR="${CMAKE_CURRENT_BINARY_DIR}")
   tc_add_c_test(test_hash_dispatch tiny-crypto-c-test tests/hash/dispatch.c)
-  tc_add_c_test(test_rsa_mgf tiny-crypto-c-test tests/rsa/mgf.c src/rsa_workspace.c src/pki_storage.c)
+  tc_add_c_test(test_rsa_mgf tiny-crypto-c-test tests/rsa/mgf.c src/rsa_mgf1.c)
   target_compile_definitions(test_rsa_mgf PRIVATE TC_ENABLE_RSA=1)
-  tc_add_c_test(test_rsa_pss tiny-crypto-c-test tests/rsa/pss.c src/rsa_workspace.c src/pki_storage.c)
+  tc_add_c_test(test_rsa_pss tiny-crypto-c-test tests/rsa/pss.c
+    src/rsa_pss.c src/rsa_mgf1.c src/rsa_workspace.c src/pki_storage.c)
   target_compile_definitions(test_rsa_pss PRIVATE TC_ENABLE_RSA=1)
-  tc_add_c_test(test_rsa_oaep tiny-crypto-c-test tests/rsa/oaep.c src/rsa_workspace.c src/pki_storage.c)
+  tc_add_c_test(test_rsa_oaep tiny-crypto-c-test tests/rsa/oaep.c
+    src/rsa_oaep_padding.c src/rsa_mgf1.c)
   target_compile_definitions(test_rsa_oaep PRIVATE TC_ENABLE_RSA=1)
   tc_add_c_test(test_rsa_oaep_arguments tiny-crypto-c-test tests/rsa/oaep_arguments.c ${tc_rsa_sources})
   target_compile_definitions(test_rsa_oaep_arguments PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1)
@@ -568,7 +579,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
   endif()
   tc_add_test_library(tiny-crypto-c-test-aes-dynamic src/common.c ${tc_aes_sources})
   target_compile_definitions(tiny-crypto-c-test-aes-dynamic PUBLIC
-    TC_AES_ENABLE_DYNAMIC=1 TC_AES_ENABLE_CTR=0 TC_AES_ENABLE_KW=1 TC_ENABLE_SHA256=0)
+    TC_AES_ENABLE_DYNAMIC=1 TC_AES_ENABLE_CTR=0 TC_AES_ENABLE_KW=1
+    TC_AES_DYNAMIC_CMAC_VERIFY_WIDTHS=8 TC_ENABLE_SHA256=0)
   tc_add_c_test(test_aes_dynamic tiny-crypto-c-test-aes-dynamic tests/aes/dynamic_test.c
     tests/aes/kw_test.c)
   tc_add_c_test(test_idf_bootloader_hash tiny-crypto-c-test
@@ -732,15 +744,17 @@ if(TINY_CRYPTO_BUILD_TESTS)
 
   foreach(profile full core)
     tc_add_test_library(tiny-crypto-c-test-tlv-${profile}
-      src/tlv.c src/tlv_walk.c src/tlv_write.c src/der.c src/aamva.c src/credential_text_internal.c)
+      src/common.c src/tlv.c src/tlv_walk.c src/tlv_write.c src/der.c src/aamva.c
+      src/credential_text_internal.c)
     target_compile_definitions(tiny-crypto-c-test-tlv-${profile} PUBLIC
-      TC_ENABLE_TLV=1 TC_ENABLE_AAMVA=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
+      TC_ENABLE_TLV=1 TC_TLV_ENCODE_PROFILES=3 TC_ENABLE_AAMVA=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
     if(profile STREQUAL "core")
       target_compile_definitions(tiny-crypto-c-test-tlv-${profile} PUBLIC
         TC_ENABLE_DER=0 TC_TLV_ENABLE_BER=0 TC_TLV_ENABLE_STREAM=0)
     else()
+      target_sources(tiny-crypto-c-test-tlv-${profile} PRIVATE src/twic_tpk.c)
       target_compile_definitions(tiny-crypto-c-test-tlv-${profile} PUBLIC
-        TC_ENABLE_DER=1 TC_TLV_ENABLE_BER=1 TC_TLV_ENABLE_STREAM=1)
+        TC_ENABLE_DER=1 TC_TLV_ENABLE_BER=1 TC_TLV_ENABLE_STREAM=1 TC_ENABLE_TWIC_TPK=1)
     endif()
     tc_add_c_test(test_tlv_${profile} tiny-crypto-c-test-tlv-${profile} tests/tlv/test.c)
     tc_add_c_test(test_tlv_write_${profile} tiny-crypto-c-test-tlv-${profile} tests/tlv/write.c)
@@ -785,11 +799,11 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_add_c_test(test_piv_command tiny-crypto-c-test-piv-command tests/piv/command.c
     tests/support/scripted_transport.c)
 
-  tc_add_c_test(test_aamva tiny-crypto-c-test-tlv-full tests/twic/aamva.c
-    src/twic_tpk.c src/common.c)
-  target_compile_definitions(test_aamva PRIVATE TC_ENABLE_TWIC_TPK=1)
-  # The core TLV library enables AAMVA alone, the smallest credential text user.
-  tc_add_c_test(test_credential_text tiny-crypto-c-test-tlv-core tests/piv/credential_text.c)
+  tc_add_c_test(test_aamva tiny-crypto-c-test-tlv-full tests/twic/aamva.c)
+  tc_add_test_library(tiny-crypto-c-test-credential-text src/credential_text_internal.c)
+  target_compile_definitions(tiny-crypto-c-test-credential-text PUBLIC
+    TC_ENABLE_TLV=1 TC_ENABLE_PIV_CHUID=1 TC_PIV_ENABLE_TWIC_PRINTED=1)
+  tc_add_c_test(test_credential_text tiny-crypto-c-test-credential-text tests/piv/credential_text.c)
   tc_add_test_library(tiny-crypto-c-test-twic-cipher src/common.c ${tc_aes_sources} src/twic_cipher.c)
   target_compile_definitions(tiny-crypto-c-test-twic-cipher PUBLIC
     TC_ENABLE_AES=1 TC_AES_ENABLE_ECB=1 TC_ENABLE_TWIC_OBJECT_CRYPTO=1
@@ -828,9 +842,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
     tc_add_c_test(test_twic_cipher_${profile}
       tiny-crypto-c-test-twic-cipher-${profile} tests/twic/cipher.c)
   endforeach()
-  set(tc_pki_sources src/common.c src/tlv.c src/tlv_walk.c src/der.c src/x509_crl.c src/x509_crl_extensions.c src/x509_crl_selected.c src/x509_crl_evidence.c src/x509_crl_entries.c src/pki_storage.c src/piv_oid.c src/twic_oid.c src/piv_container_internal.c src/credential_text_internal.c src/piv_cms.c src/piv_biometric.c src/piv_certificate.c src/twic_object_rules.c src/piv_card.c src/twic_card_identifiers.c src/piv_printed.c src/twic_printed.c src/key_challenge.c src/lds.c src/piv_security.c src/fascn.c src/twic_uuid.c
-    src/piv_cvc.c src/piv_cvc_verify.c src/piv_chuid.c src/credential.c src/twic_chuid.c src/credential_policy.c src/credential_session.c src/credential_security.c src/credential_signer.c src/validation.c src/x509.c src/x509_crypto.c src/x509_time.c src/x509_key.c src/pki_key.c src/pki_tree.c src/hash_info.c src/pki_signature_oid.c src/x509_ext.c src/x509_name.c src/pki_octets.c src/pki_spans.c src/x509_name_constraints.c src/x509_path.c src/x509_path_extensions.c src/x509_path_workspace.c src/x509_search.c src/x509_store.c src/pki_source.c src/x509_store_anchor.c src/snapshot.c src/cms.c src/cms_collections.c src/cms_path.c src/x509_revocation.c src/x509_crl_scope.c src/x509_crl_scope_storage.c src/x509_crl_delta.c src/x509_policy.c src/asn1_string.c src/unicode.c src/eac_cvc.c)
-  list(APPEND tc_pki_sources src/source.c src/source_der.c src/x509_crl_source.c src/x509_crl_prepare.c)
+  set(tc_pki_sources src/common.c src/tlv.c src/tlv_walk.c src/der.c src/x509_crl.c src/x509_crl_extensions.c src/x509_crl_selected.c src/x509_crl_evidence.c src/x509_crl_entries.c src/pki_storage.c src/piv_oid.c src/twic_oid.c src/piv_container_internal.c src/credential_text_internal.c src/piv_cms.c src/piv_cbeff.c src/piv_biometric.c src/piv_certificate.c src/twic_object_rules.c src/piv_card.c src/twic_card_identifiers.c src/piv_printed.c src/twic_printed.c src/key_challenge.c src/lds.c src/piv_security.c src/fascn.c src/twic_uuid.c
+    src/piv_cvc.c src/piv_cvc_verify.c src/piv_chuid.c src/credential.c src/twic_chuid.c src/credential_policy.c src/credential_session.c src/credential_security.c src/credential_signer.c src/validation.c src/x509.c src/x509_signature.c src/x509_crypto.c src/x509_time.c src/x509_key.c src/pki_key.c src/pki_tree.c src/hash_info.c src/pki_signature_oid.c src/x509_ext.c src/x509_name.c src/pki_octets.c src/pki_spans.c src/x509_name_constraints.c src/x509_path.c src/x509_path_extensions.c src/x509_path_workspace.c src/x509_search.c src/x509_store.c src/pki_source.c src/x509_store_anchor.c src/snapshot.c src/cms.c src/cms_collections.c src/cms_path.c src/x509_revocation.c src/x509_crl_scope.c src/x509_crl_scope_storage.c src/x509_crl_delta.c src/x509_policy.c src/asn1_string.c src/unicode.c src/eac_cvc.c)
+  list(APPEND tc_pki_sources src/source.c src/source_der.c src/x509_crl_source.c src/x509_crl_prepare.c
+    src/x509_crl_signature.c)
   tc_add_test_library(tiny-crypto-c-test-pki ${tc_pki_sources})
   target_compile_definitions(tiny-crypto-c-test-pki PUBLIC
     TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_TLV_ENABLE_BER=1
@@ -995,6 +1010,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     src/piv_sm_key_request.c src/piv_discovery.c src/piv_discovery_get.c src/piv_vci.c
     src/twic_discovery.c src/piv_catalog.c src/twic_catalog.c src/piv_inventory.c src/piv_key_policy.c src/twic_key_policy.c src/piv_key_proof.c
     src/piv_card_check.c src/twic_card_check.c src/piv_card_check_certificates.c src/piv_card_check_signed.c
+    src/piv_certificate_identity.c
     src/piv_card_check_keys.c src/piv_card_check_report.c src/piv_card_crl_targets.c src/inflate_tree.c src/inflate_bits.c src/inflate_tables.c src/inflate.c src/gzip.c
     src/gzip_api.c src/crc.c src/piv_certificate_decode.c src/piv_bit_group.c src/piv_ccc.c
     src/piv_key_history.c src/piv_pairing_code.c src/piv_card_objects_internal.c)
@@ -1011,10 +1027,12 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_ENABLE_FASCN=1 TC_ENABLE_TWIC_UUID=1 TC_ENABLE_TWIC_TPK=1 TC_ENABLE_PIV_OIDS=1
     TC_ENABLE_TWIC_OBJECT_CRYPTO=1 TC_ENABLE_X509_PATH=1
     TC_ENABLE_TRUST_ANCHOR_FORMAT=1
-    TC_ENABLE_X509_REVOCATION=1 TC_ENABLE_X509_OCSP=1 TC_ENABLE_CMS=1
+    TC_ENABLE_X509_REVOCATION=1 TC_ENABLE_X509_CRL_PREPARE_MEMORY=1 TC_ENABLE_X509_CRL_VERIFY_PREPARED=1
+    TC_ENABLE_X509_OCSP=1 TC_ENABLE_CMS=1 TC_ENABLE_PIV_CERTIFICATE_IDENTITY=1
     TC_ENABLE_CMS_VALIDATION=1 TC_ENABLE_PIV_OBJECTS=1 TC_ENABLE_TWIC=1
     TC_ENABLE_CREDENTIAL=1 TC_ENABLE_APDU=1 TC_ENABLE_PIV_COMMAND=1 TC_ENABLE_TWIC=1 TC_ENABLE_PIV_SM_APDU=1
     TC_ENABLE_PIV_VCI=1 TC_ENABLE_PIV_CATALOG=1 TC_ENABLE_PIV_KEY_PROOF=1 TC_ENABLE_GZIP=1
+    TC_ENABLE_TWIC_NEXGEN_KEY_PROOF=1
     TC_ENABLE_PIV_CARD_CHECK=1 TC_AES_ENABLE_DYNAMIC=1 TC_ENABLE_SSKDF=1 TC_ENABLE_PIV_SM=1
     TC_PIV_SM_ENABLE_CS2=1 TC_PIV_SM_ENABLE_CS7=1 TC_EC_ENABLE_P192=1 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1
     TC_ENABLE_EC=1 TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_ENABLE_SHA1=1 TC_ENABLE_SHA224=1
@@ -1030,6 +1048,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
     ${tc_card_simulator_sources} tests/support/scripted_transport.c)
   target_compile_definitions(test_piv_key_proof PRIVATE
     TC_CARD_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/vectors/piv/sm_captures/fixtures")
+  # The Rust Federal PIV test drives the same simulator through a process transport.
+  tc_add_c_test_executable(piv_card_transport tiny-crypto-c-test-pki-native
+    tests/support/piv_card_transport.c ${tc_card_simulator_sources})
+  set_target_properties(piv_card_transport PROPERTIES EXCLUDE_FROM_ALL TRUE)
   # The composed card check over the SD 33 simulators, CRLs and OCSP.
   tc_add_c_test(test_piv_card_check tiny-crypto-c-test-pki-native tests/piv/card_check.c
     ${tc_card_simulator_sources})
@@ -1170,6 +1192,9 @@ if(TINY_CRYPTO_BUILD_TESTS)
   endif()
   tc_add_c_test(test_source_hash tiny-crypto-c-test-pki-native tests/x509/source_hash.c
     tests/support/x509_crl_harness.c)
+  target_compile_definitions(test_source_hash PRIVATE
+    TC_DEFAULT_CRL_FILE="${PROJECT_SOURCE_DIR}/tests/vectors/x509/nist/pkits/crls/GoodCACRL.crl"
+    TC_DEFAULT_CRL_ISSUER="${PROJECT_SOURCE_DIR}/tests/vectors/x509/nist/pkits/certs/GoodCACert.crt")
   tc_add_c_test(test_twic_synthetic_fixture tiny-crypto-c-test-pki-native
     tests/twic/synthetic_fixture.c)
   target_compile_definitions(test_twic_synthetic_fixture PRIVATE
@@ -1899,14 +1924,14 @@ if(TINY_CRYPTO_BUILD_TESTS)
       list(APPEND header_profile_definitions
         TC_ENABLE_AES=1 TC_AES_ENABLE_DYNAMIC=1 TC_ENABLE_SHA256=1
         TC_ENABLE_SSKDF=1 TC_ENABLE_EC=1 TC_EC_ENABLE_P256=1
-        TC_ENABLE_PIV_SM=1 TC_PIV_SM_ENABLE_CS2=1 TC_PIV_SM_ENABLE_CS7=0
+        TC_ENABLE_PIV_SM=0 TC_PIV_SM_ENABLE_RAW_CS2=1
         TC_TEST_HEADER_PIV_SM=1)
     elseif(header_profile STREQUAL "piv_sm_apdu")
       list(REMOVE_ITEM header_profile_definitions TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
       list(APPEND header_profile_definitions
         TC_ENABLE_AES=1 TC_AES_ENABLE_DYNAMIC=1 TC_ENABLE_SHA256=1
         TC_ENABLE_SSKDF=1 TC_ENABLE_EC=1 TC_EC_ENABLE_P256=1
-        TC_ENABLE_PIV_SM=1 TC_PIV_SM_ENABLE_CS2=1 TC_PIV_SM_ENABLE_CS7=0
+        TC_ENABLE_PIV_SM=0 TC_PIV_SM_ENABLE_RAW_CS2=1
         TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_ENABLE_PIV_CVC=1 TC_ENABLE_APDU=1
         TC_ENABLE_PIV_COMMAND=1 TC_ENABLE_TWIC=1 TC_ENABLE_PIV_SM_APDU=1 TC_TEST_HEADER_PIV_SM_APDU=1)
     elseif(header_profile STREQUAL "piv_vci")
@@ -1914,7 +1939,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
       list(APPEND header_profile_definitions
         TC_ENABLE_AES=1 TC_AES_ENABLE_DYNAMIC=1 TC_ENABLE_SHA256=1
         TC_ENABLE_SSKDF=1 TC_ENABLE_EC=1 TC_EC_ENABLE_P256=1
-        TC_ENABLE_PIV_SM=1 TC_PIV_SM_ENABLE_CS2=1 TC_PIV_SM_ENABLE_CS7=0
+        TC_ENABLE_PIV_SM=0 TC_PIV_SM_ENABLE_RAW_CS2=1
         TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_ENABLE_PIV_CVC=1 TC_ENABLE_APDU=1
         TC_ENABLE_PIV_COMMAND=1 TC_ENABLE_TWIC=1 TC_ENABLE_PIV_SM_APDU=1 TC_TLV_ENABLE_BER=1 TC_ENABLE_X509=1
         TC_ENABLE_PIV_OIDS=1 TC_ENABLE_CMS=1 TC_ENABLE_FASCN=1 TC_ENABLE_TWIC_UUID=1
@@ -1944,7 +1969,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_ENABLE_SHA1=0 TC_ENABLE_SHA224=0 TC_ENABLE_SHA256=0 TC_ENABLE_SHA384=0
     TC_ENABLE_SHA512=0 TC_ENABLE_HMAC=0 TC_ENABLE_KDF=0 TC_ENABLE_SSKDF=0
     TC_ENABLE_MD5=0 TC_TEST_HEADER_NO_SHA=1)
-  foreach(feature_profile kdf no_sha)
+  set(tc_feature_off_digest_operations
+    TC_ENABLE_SHA256=1 TC_SHA256_PUBLIC_STREAM=0 TC_ENABLE_SHA384=1
+    TC_SHA384_PUBLIC_ONESHOT=0 TC_TEST_HEADER_DIGEST_OPERATIONS=1)
+  foreach(feature_profile kdf no_sha digest_operations)
     foreach(language c cpp)
       set(feature_target test_${language}_feature_off_${feature_profile})
       add_library(${feature_target} OBJECT tests/headers/feature_off.${language})
@@ -2095,7 +2123,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
         -mmcu=atmega328p -DTC_ENABLE_EC=1 -I${CMAKE_CURRENT_SOURCE_DIR}/src
         -c ${CMAKE_CURRENT_SOURCE_DIR}/src/ec.c
         -o ${CMAKE_CURRENT_BINARY_DIR}/tiny-crypto-c-ec-compile.o)
-    # CTR_DRBG needs dynamic AES; every hash is on so HMAC and Hash_DRBG
+    # Test CTR_DRBG with the default dynamic AES widths. Enable the hashes so HMAC and Hash_DRBG
     # compile with both seed lengths.
     foreach(drbg_source drbg drbg_hash drbg_hmac drbg_ctr drbg_random)
       add_test(NAME test_${drbg_source}_compile_avr
@@ -2217,7 +2245,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
   endif()
 
   # Tests that take more than a few seconds in a Release build. Faster vector
-  # suites stay in `make test` and the push sanitizer runs.
+  # suites stay in `make test` and the pre-release sanitizer runs.
   set(tc_extended_tests
     test_rsa_validation_1
     test_nist_dss_ecdsa_signatures_1

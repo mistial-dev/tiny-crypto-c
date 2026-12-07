@@ -10,6 +10,7 @@
 #include "mp_inverse_internal.h"
 #include "mp_prime_internal.h"
 
+#ifndef TC_MP_NO_MONTGOMERY
 /* R^2 mod p for R = 2^(n * TC_MP_WORD_BITS): 2 * n * TC_MP_WORD_BITS modular
  * doublings of 1. The count depends only on n, so a secret p leaks nothing
  * through it. */
@@ -22,6 +23,8 @@ TC_MP_ARITH void tc_mp_montgomery_r2(tc_mp_word* out, const tc_mp_word* p, size_
   for (size_t bit = 0; bit < doublings; ++bit)
     tc_mp_add_mod(out, out, out, p, n, scratch);
 }
+
+#endif
 
 TC_MP_ARITH void tc_mp_multiply(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b, size_t n)
 {
@@ -37,6 +40,7 @@ TC_MP_ARITH void tc_mp_multiply(tc_mp_word* out, const tc_mp_word* a, const tc_m
   }
 }
 
+#ifndef TC_MP_NO_DIVISION
 TC_MP_ARITH void tc_mp_divide_words(tc_mp_word* quotient, tc_mp_word* remainder,
                                     const tc_mp_word* input, size_t input_words,
                                     const tc_mp_word* p, size_t n, tc_mp_word* scratch)
@@ -62,6 +66,9 @@ TC_MP_ARITH void tc_mp_divide_words(tc_mp_word* quotient, tc_mp_word* remainder,
   }
 }
 
+#endif
+
+#ifndef TC_MP_NO_PRIME_ARITHMETIC
 TC_MP_ARITH uint32_t tc_mp_divide_u32(tc_mp_word* quotient, const tc_mp_word* input, size_t n,
                                       uint32_t divisor)
 {
@@ -90,6 +97,9 @@ TC_MP_ARITH uint32_t tc_mp_mod_u32_be(const uint8_t* value, size_t length, uint3
   return remainder;
 }
 
+#endif
+
+#ifndef TC_MP_NO_MONTGOMERY
 TC_MP_ARITH void tc_mp_montgomery_reduce(tc_mp_word* out, const tc_mp_modulus* m)
 {
   const size_t n = m->n;
@@ -155,6 +165,7 @@ TC_MP_ARITH void tc_mp_montgomery(tc_mp_word* out, const tc_mp_word* a, const tc
 }
 #endif
 
+#ifndef TC_MP_NO_SECRET_EXPONENT
 TC_MP_ARITH void tc_mp_power_padded(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent,
                                     size_t width, const tc_mp_word* one, const tc_mp_modulus* m,
                                     tc_mp_word* temporary)
@@ -201,6 +212,8 @@ TC_MP_ARITH void tc_mp_power_window(tc_mp_word* out, const tc_mp_word* base, TC_
 }
 #endif
 
+#endif
+
 TC_MP_ARITH void tc_mp_power_public(tc_mp_word* out, const tc_mp_word* base, TC_bytes exponent,
                                     const tc_mp_word* one, const tc_mp_modulus* m)
 {
@@ -223,6 +236,9 @@ TC_MP_ARITH void tc_mp_power_public(tc_mp_word* out, const tc_mp_word* base, TC_
   }
 }
 
+#endif
+
+#ifndef TC_MP_NO_INVERSE
 TC_MP_ARITH int tc_mp_inverse(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* p, size_t n,
                               tc_mp_word* scratch)
 {
@@ -265,6 +281,9 @@ TC_MP_ARITH int tc_mp_inverse(tc_mp_word* out, const tc_mp_word* a, const tc_mp_
   return 1;
 }
 
+#endif
+
+#ifndef TC_MP_NO_PRIME_ARITHMETIC
 TC_MP_ARITH void tc_mp_gcd(tc_mp_word* out, const tc_mp_word* a, const tc_mp_word* b, size_t n,
                            tc_mp_word* scratch)
 {
@@ -377,4 +396,5 @@ TC_MP_ARITH int tc_mp_miller_rabin_round(const tc_mp_word* p, const tc_mp_word* 
   }
   return (int)passed;
 }
+#endif
 #endif

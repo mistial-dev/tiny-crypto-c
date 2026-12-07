@@ -4,10 +4,9 @@
 
 # C++ wrappers
 
-The C++11 wrappers live in namespace `tiny_crypto` and build only the parts their configuration
-enables. `<tiny_crypto/tiny_crypto.hpp>` includes every available wrapper. The C contracts in
-[Working with the API](api.md) apply unchanged: results, failure and wipe rules, input stability
-and work budgets.
+The C++11 wrappers live in namespace `tiny_crypto`. Include `<tiny_crypto/tiny_crypto.hpp>` for
+every wrapper enabled by your build. Follow the same rules as the C API for results, failures,
+wiping, input stability, and work budgets. [Working with the API](api.md)
 
 ## Quick start
 
@@ -93,6 +92,11 @@ object unkeyed. Later update and finish calls return `TC_ERROR` until the next s
 a message at construction, and `reset` discards a partial message. Compare a received tag with a
 `*_verify` wrapper or `tiny_crypto::ct_equal`, which run in constant time.
 
+The [cipher direction options](configuration.md#aes-and-destdea-cipher-directions) select
+which block and feedback methods are available. `DES::encrypt_cbc_inverse` and
+`DES::decrypt_cbc_inverse` swap the block primitive for protocols that require it.
+`AESDynamic::verify_cmac` checks a full 16-byte tag using the object's loaded key.
+
 ### Ownership of other classes
 
 - `DRBG` uninstantiates on destruction. `random_source()` returns a `TC_random_source` for the C
@@ -138,6 +142,11 @@ any plaintext. A `GCM` object initialized with a short tag follows the `_short_t
 
 ## One-shot functions
 
+For HMAC, choose one-shot generation for the static `mac` and `mac_short_tag`
+methods, streaming generation for keyed objects, or verification for the static
+`verify` and `verify_short_tag` methods. KMAC256 has its own one-shot, streaming,
+and verification switches.
+
 Hash, HMAC, MD5 and KMAC256 inputs are `bytes` spans. Fixed-length digests and full HMAC tags go to
 digest-sized arrays. A one-shot HMAC writes `tag.capacity` bytes, from
 `TC_HMAC_MIN_TAG_LEN_FOR(digest length)` to the digest length, and verification compares
@@ -156,8 +165,9 @@ if (status != TC_OK)
 The one-shot MAC wrappers `aes_cmac`, `des_cmac` and `des_iso9797_mac` each have `*_verify`,
 `*_short_tag` and `*_verify_short_tag` forms. They take the key, message and tag as spans and
 follow the [tag length](api.md#tag-lengths) rules of their C functions. The one-shot GCM, CCM, EAX,
-EAX' and SIV wrappers take the key as `bytes`. GCM, CCM, EAX and EAX' need `TC_AES_KEYLEN` bytes,
-and SIV needs `TC_AES_SIV_KEYLEN`.
+EAX' and SIV wrappers take the key as `bytes` and accept the widths configured
+for each operation. By default, GCM, CCM, EAX and EAX' use `TC_AES_KEYLEN`.
+SIV takes two concatenated keys at the selected width.
 
 The key wrap functions `aes_kw_wrap`, `aes_kw_unwrap`, `aes_kwp_wrap` and `aes_kwp_unwrap` take the
 KEK, input and output as spans. `aes_kwp_unwrap` reports the key data length through a `size_t&`.
@@ -208,12 +218,12 @@ TC_status retail_mac_check(const uint8_t (&key)[16], tiny_crypto::bytes message,
 }
 ```
 
-## C-only APIs
+## Using the C APIs from C++
 
-X.509, CRL, OCSP, CMS, credential validation, EAC CVC, PIV object codecs, PIV biometrics, FASC-N,
-TWIC codecs, AAMVA, LDS, resource profiles, snapshots and streaming sources have C APIs only.
-Include their `.h` headers and call them from C++. `der.h` serves the higher-level C APIs, and
-`hash.hpp` wraps `md5.h`.
+Include the `.h` headers to use X.509, CRL, OCSP, CMS, credential validation, EAC CVC, PIV
+object codecs, PIV biometrics, FASC-N, TWIC codecs, AAMVA, LDS, resource profiles, snapshots,
+and streaming sources from C++. Higher-level C APIs use `der.h`. The hash wrappers in
+`hash.hpp` include MD5.
 
 ## Testing
 
