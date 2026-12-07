@@ -854,6 +854,27 @@ policy, and any explicit signer EKU must match the certificate's OID. The result
 borrows the CHUID and content trust. A live-card decision can then require a
 fresh key proof.
 
+### TWIC Legacy authentication
+
+Select `twic-legacy-authenticate-live` with `twic-get-data`, `piv-get-data`,
+`piv-object-certificate-slot-read`, and the Legacy PIV and signed TWIC CHUID
+readers. Add TWIC certificate and CHUID trust, Security Object authentication,
+CCL snapshot and freshness, Unix time, and
+`piv-key-proof-rsa2048-pkcs1v15`. Select the SHA-1 or SHA-256 CMS and Security Object digest
+operations your credentials require.
+
+Begin on the selected Legacy TWIC application and call
+`Link::authenticate_twic_legacy`. It reads the signed and unsigned CHUID,
+fingerprint and Security Object, then selects the PIV application on the same
+link and reads its signed CHUID and plain DER 9E certificate. Both signed CHUIDs
+must match the same FASC-N and GUID. The Security Object must cover the original
+values of all three required TWIC data objects. A fresh PIV 9E proof with RSA-2048, SHA-256, and PKCS #1 v1.5 completes the
+transaction. The link remains on the PIV application.
+
+Use the held CCL and two clock samples as described below. The receipt attests
+the stored encrypted fingerprint bytes. Live biometric matching and any
+application-specific biometric verification remain separate.
+
 ### TWIC NEXGEN authentication
 
 Select `twic-nexgen-authenticate` with the TWIC CHUID and SHA-256 CMS trust
@@ -1251,8 +1272,3 @@ Rust 1.85.0 installed, run the same checks locally:
 ```sh
 RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_probe_stack.py
 ```
-
-The Hazard3-target AES-128 probe also runs on QEMU's generic RV32 machine.
-Use the Pico compiler settings from the link probes, install
-`qemu-system-riscv32`, and pass `--rv32` to the stack checker. This check uses
-the RV32 binary's exercised stack and the generic machine's startup.

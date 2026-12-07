@@ -31,7 +31,7 @@ FAMILIES = (
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
     "cms_signer_path", "cms_signed_data_path", "piv_key_proof", "piv_inventory",
     "twic_nexgen_key_proof", "piv_cms", "piv_chuid_authentication", "piv_security_authentication",
-    "piv_biometric_authentication", "twic_nexgen_authentication", "piv_cvc_signer_authentication",
+    "piv_biometric_authentication", "twic_legacy_authentication", "twic_nexgen_authentication", "piv_cvc_signer_authentication",
 )
 CHUID_TRUST = (
     "piv-cms-chuid", "cms-signed-data-path-sha256", "x509-trust-validate",
@@ -955,6 +955,53 @@ def main():
                     "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
                 }, check=True,
             )
+        if args.family in {None, "twic_legacy_authentication"}:
+            base = [
+                "piv-chuid-authenticate", *CHUID_TRUST, "piv-cms-twic-oids",
+                "twic-get-data", "piv-get-data",
+                "piv-object-certificate-slot-read", "piv-object-chuid-legacy",
+                "twic-object-chuid-signed", "twic-certificate-profile",
+                "piv-security-authenticate", "piv-object-security", "piv-cms-security",
+                "piv-security-digest-sha1", "piv-key-proof-rsa2048-pkcs1v15",
+                "twic-ccl-snapshot", "twic-ccl-freshness", "x509-time-unix",
+                "x509-certificate-read", "x509-trust-anchor-info",
+                "x509-signature-native-message", "x509-signature-native-digest",
+                "rsa2048-pkcs1v15-verify-sha256",
+            ]
+            selector = "twic-legacy-authenticate-live"
+            profile.write_text("schema = 1\nselect = " + json.dumps(base) + "\n")
+            primitive_symbols = archive_symbols("", profile)
+            selected = [*base, selector]
+            profile.write_text("schema = 1\nselect = " + json.dumps(selected) + "\n")
+            composed_symbols = archive_symbols("", profile)
+            assert_symbols(selector, public_symbols(composed_symbols), public_symbols(primitive_symbols))
+            if "TC_TWIC_nexgen_key_prove" in composed_symbols:
+                raise SystemExit("Legacy authentication selected the strict NEXGEN key proof")
+            subprocess.run(
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
+                 "twic_legacy_replay", "--", "--include-ignored"],
+                cwd=ROOT, env={
+                    **os.environ, "TINY_CRYPTO_CONFIG": str(profile),
+                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                }, check=True,
+            )
+            invalid_profiles = (
+                ("PIV GET DATA", [id for id in selected if id != "piv-get-data"]),
+                ("RSA-2048 PKCS #1 v1.5", [
+                    id if id != "piv-key-proof-rsa2048-pkcs1v15" else "piv-key-proof-rsa2048-pss"
+                    for id in selected
+                ]),
+            )
+            for requirement, unusable in invalid_profiles:
+                profile.write_text("schema = 1\nselect = " + json.dumps(unusable) + "\n")
+                rejected = subprocess.run(
+                    ["cargo", "check", "--locked", "-p", "tiny-crypto-rust"],
+                    cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)},
+                    capture_output=True, text=True,
+                )
+                if (rejected.returncode == 0
+                        or "requires Legacy TWIC/PIV CHUID and 9E acquisition" not in rejected.stderr):
+                    raise SystemExit(f"Legacy authentication without {requirement}: {rejected.stderr}")
         if args.family in {None, "twic_nexgen_authentication"}:
             base = [
                 "piv-chuid-authenticate", *CHUID_TRUST, "piv-cms-twic-oids", "twic-select",

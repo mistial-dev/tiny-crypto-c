@@ -530,6 +530,24 @@ fn main() {
                 .any(|(operation, _)| selected.contains(*operation)),
         "piv-biometric-embedded-signer requires a biometric authentication operation"
     );
+    if selected.contains("twic-legacy-authenticate-live") {
+        assert!(
+            [
+                "piv-chuid-authenticate", "piv-security-authenticate", "twic-certificate-profile",
+                "twic-object-chuid-signed", "piv-object-chuid-legacy", "piv-cms-twic-oids",
+                "piv-object-certificate-slot-read", "piv-get-data", "twic-get-data",
+                "twic-ccl-snapshot", "twic-ccl-freshness", "x509-time-unix",
+            ]
+            .iter()
+            .all(|id| selected.contains(*id))
+                && (selected.contains("cms-signed-data-path-sha1")
+                    || selected.contains("cms-signed-data-path-sha256"))
+                && (selected.contains("piv-security-digest-sha1")
+                    || selected.contains("piv-security-digest-sha256"))
+                && selected.contains("piv-key-proof-rsa2048-pkcs1v15"),
+            "twic-legacy-authenticate-live requires Legacy TWIC/PIV CHUID and 9E acquisition, signed Security Object digests, CRL/CCL trust, UTC conversion and an RSA-2048 PKCS #1 v1.5 PIV proof"
+        );
+    }
     if selected.contains("twic-nexgen-authenticate") {
         assert!(
             ["piv-chuid-authenticate", "cms-signed-data-path-sha256", "twic-certificate-profile", "twic-object-chuid-signed",

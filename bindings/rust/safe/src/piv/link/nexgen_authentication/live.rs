@@ -180,7 +180,7 @@ impl<T: Transport> Link<'_, T> {
                 signed_chuid: chuid.encoded,
                 chuid_encoding: ContainerEncoding::Container,
             },
-            &policy,
+            &policy.trust(),
             &mut scratch,
             at,
             execution.signature_work,

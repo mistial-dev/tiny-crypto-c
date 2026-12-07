@@ -21,14 +21,29 @@ use super::objects::ContainerEncoding;
 #[cfg(all(tc_capability = "piv-cms-chuid", tc_piv_chuid_signature))]
 use super::objects::{Chuid, ChuidProfile};
 
+#[cfg(any(
+    tc_capability = "twic-nexgen-authenticate",
+    tc_capability = "twic-legacy-authenticate-live"
+))]
+pub(super) const SHA256_OID: &[u8] = b"\x60\x86\x48\x01\x65\x03\x04\x02\x01";
+
+#[cfg(tc_capability = "twic-legacy-authenticate-live")]
+pub(super) fn accepts_twic_legacy_digest(oid: &[u8]) -> bool {
+    const SHA1_OID: &[u8] = b"\x2b\x0e\x03\x02\x1a";
+    oid == SHA1_OID || oid == SHA256_OID
+}
+
 /// A structurally checked CHUID ContentInfo and its embedded signer certificate.
 #[cfg(tc_capability = "piv-cms-chuid")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ChuidCms<'input> {
     encoded: &'input [u8],
     content_type_oid: &'input [u8],
-    #[cfg(tc_capability = "twic-nexgen-authenticate")]
-    pub(super) sha256_digest: bool,
+    #[cfg(any(
+        tc_capability = "twic-nexgen-authenticate",
+        tc_capability = "twic-legacy-authenticate-live"
+    ))]
+    pub(super) digest_oid: &'input [u8],
     signer_certificate: &'input [u8],
 }
 
@@ -167,8 +182,11 @@ pub(super) unsafe fn read_bound_biometric_cms<'input>(
 pub struct SecurityCms<'input> {
     encoded: &'input [u8],
     content_type_oid: &'input [u8],
-    #[cfg(tc_capability = "twic-nexgen-authenticate-live")]
-    pub(super) sha256_digest: bool,
+    #[cfg(any(
+        tc_capability = "twic-nexgen-authenticate-live",
+        tc_capability = "twic-legacy-authenticate-live"
+    ))]
+    pub(super) digest_oid: &'input [u8],
     content_octets: &'input [u8],
 }
 
@@ -425,25 +443,34 @@ impl<'input> ParsedCms<'input> {
         })
     }
 
-    #[cfg(tc_capability = "twic-nexgen-authenticate")]
-    fn uses_sha256(&self) -> Result<bool, Error> {
-        // id-sha256 is 2.16.840.1.101.3.4.2.1.
-        let digest = borrowed_span(
+    #[cfg(any(
+        tc_capability = "twic-nexgen-authenticate",
+        tc_capability = "twic-legacy-authenticate-live"
+    ))]
+    fn digest_oid(&self) -> Result<&'input [u8], Error> {
+        borrowed_span(
             self.input,
             sys::TC_bytes {
                 data: self.raw.signer.digest_algorithm.oid.data,
                 length: self.raw.signer.digest_algorithm.oid.length,
             },
-        )?;
-        Ok(digest == b"\x60\x86\x48\x01\x65\x03\x04\x02\x01")
+        )
+    }
+
+    #[cfg(tc_nexgen_live_biometric)]
+    fn uses_sha256(&self) -> Result<bool, Error> {
+        Ok(self.digest_oid()? == SHA256_OID)
     }
 
     #[cfg(tc_capability = "piv-cms-chuid")]
     fn chuid(self) -> Result<ChuidCms<'input>, Error> {
         Ok(ChuidCms {
             encoded: self.input,
-            #[cfg(tc_capability = "twic-nexgen-authenticate")]
-            sha256_digest: self.uses_sha256()?,
+            #[cfg(any(
+                tc_capability = "twic-nexgen-authenticate",
+                tc_capability = "twic-legacy-authenticate-live"
+            ))]
+            digest_oid: self.digest_oid()?,
             content_type_oid: borrowed_span(self.input, self.raw.envelope.content_type)?,
             signer_certificate: borrowed_span(self.input, self.raw.certificate)?,
         })
@@ -468,8 +495,11 @@ impl<'input> ParsedCms<'input> {
     fn security(self) -> Result<SecurityCms<'input>, Error> {
         Ok(SecurityCms {
             encoded: self.input,
-            #[cfg(tc_capability = "twic-nexgen-authenticate-live")]
-            sha256_digest: self.uses_sha256()?,
+            #[cfg(any(
+                tc_capability = "twic-nexgen-authenticate-live",
+                tc_capability = "twic-legacy-authenticate-live"
+            ))]
+            digest_oid: self.digest_oid()?,
             content_type_oid: borrowed_span(self.input, self.raw.envelope.content_type)?,
             content_octets: borrowed_span(self.input, self.raw.envelope.content)?,
         })

@@ -91,7 +91,12 @@ impl<'input> AuthenticatedChuid<'input> {
 
     #[cfg(tc_capability = "twic-nexgen-authenticate")]
     pub(super) fn uses_sha256(&self) -> bool {
-        self.envelope.cms().sha256_digest
+        self.envelope.cms().digest_oid == super::signed_objects::SHA256_OID
+    }
+
+    #[cfg(tc_capability = "twic-legacy-authenticate-live")]
+    pub(super) fn uses_twic_legacy_digest(&self) -> bool {
+        super::signed_objects::accepts_twic_legacy_digest(self.envelope.cms().digest_oid)
     }
 
     pub fn evaluation_time(&self) -> UtcTime {

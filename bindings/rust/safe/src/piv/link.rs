@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-#[cfg(tc_capability = "twic-nexgen-authenticate-live")]
+#[cfg(any(
+    tc_capability = "twic-nexgen-authenticate-live",
+    tc_capability = "twic-legacy-authenticate-live"
+))]
 mod credential_objects;
 #[cfg(tc_piv_inventory)]
 pub mod inventory;
 #[cfg(tc_piv_key_proof)]
 pub mod key_proof;
+#[cfg(tc_capability = "twic-legacy-authenticate-live")]
+pub mod legacy_authentication;
 #[cfg(tc_capability = "twic-nexgen-authenticate")]
 pub mod nexgen_authentication;
 #[cfg(tc_piv_sm_link)]
 pub mod secure;
+#[cfg(any(
+    tc_capability = "twic-nexgen-authenticate",
+    tc_capability = "twic-legacy-authenticate-live"
+))]
+mod twic_authentication;
 #[cfg(any(tc_capability = "piv-select", tc_capability = "twic-select"))]
 use super::Application;
 use super::CardLimits;

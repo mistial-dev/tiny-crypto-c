@@ -70,7 +70,17 @@ impl<'input, 'content> AuthenticatedSecurity<'input, 'content> {
 
     #[cfg(tc_capability = "twic-nexgen-authenticate-live")]
     pub(super) fn uses_sha256(&self) -> bool {
-        self.envelope.cms().sha256_digest && self.lds.hash == sys::TC_hash_algorithm_TC_HASH_SHA256
+        self.envelope.cms().digest_oid == super::signed_objects::SHA256_OID
+            && self.lds.hash == sys::TC_hash_algorithm_TC_HASH_SHA256
+    }
+
+    #[cfg(tc_capability = "twic-legacy-authenticate-live")]
+    pub(super) fn uses_twic_legacy_digests(&self) -> bool {
+        super::signed_objects::accepts_twic_legacy_digest(self.envelope.cms().digest_oid)
+            && matches!(
+                self.lds.hash,
+                sys::TC_hash_algorithm_TC_HASH_SHA1 | sys::TC_hash_algorithm_TC_HASH_SHA256
+            )
     }
 
     /// Compare the signed LDS digest for the container's declared group.
