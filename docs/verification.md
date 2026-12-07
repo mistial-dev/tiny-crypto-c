@@ -70,15 +70,20 @@ checks run in CI. [Run the tests locally](testing.md)
 
 ## Rust vector replay
 
-The Rust integration tests read the same checked-in files and call the safe APIs.
-The test names below are Cargo integration test targets. [Run the Rust suites](testing.md#make-targets)
+Run the Cargo integration tests to replay the checked-in vectors through the
+safe Rust APIs. [Rust test commands](rust-testing.md#run-the-extended-tests)
 
-| Coverage                | Rust test targets                                                                        | Examples from the shared corpora                                                                                                |
-| ----------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Ciphers and MACs        | `native_vectors`, `aes_mode_vectors`, `cmac_vectors`, `des_vectors`                      | NIST AES block and mode tests, AES-CTR, CMAC, KW/KWP, CAVP TDEA known answers and multi-block tests, and Wycheproof AES vectors |
-| Hashes, KDFs, and DRBGs | `native_vectors`, `hkdf_vectors`, `kdf_vectors`, `kmac_vectors`, `drbg_vectors`          | NIST SHA, HMAC, HKDF, KBKDF, KMAC256, and DRBG vectors, plus Wycheproof HKDF and KMAC256                                        |
-| Public-key operations   | `ec_vectors`, `ecdsa_wycheproof`, `rsa_cavp`, `rsa_oaep`                                 | NIST ECDH, ECDSA and RSA signatures, plus Wycheproof ECDSA and RSA-OAEP decryption                                              |
-| Certificates and cards  | `x509_trust`, `cms_trust`, `piv_certificate_profile`, `piv_cms`, `twic_nexgen_key_proof` | NIST PKITS revocation cases, SD 33 certificates, and signed TWIC envelopes and proofs                                           |
+| Coverage                | Rust test targets                                                                                           | Examples from the shared corpora                                                                                                |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Ciphers and MACs        | `native_vectors`, `aes_mode_vectors`, `cmac_vectors`, `des_vectors`                                         | NIST AES block and mode tests, AES-CTR, CMAC, KW/KWP, CAVP TDEA known answers and multi-block tests, and Wycheproof AES vectors |
+| Hashes, KDFs, and DRBGs | `native_vectors`, `hmac_wycheproof`, `hkdf_vectors`, `kdf_vectors`, `kmac_vectors`, `drbg_vectors`          | NIST SHA, HMAC, HKDF, KBKDF, KMAC256, and DRBG vectors, plus Wycheproof HMAC, HKDF, and KMAC256                                 |
+| Public-key operations   | `ec_vectors`, `ecdsa_wycheproof`, `rsa_cavp`, `rsa_oaep`                                                    | NIST ECDH, ECDSA and RSA signatures, plus Wycheproof ECDSA and RSA-OAEP decryption                                              |
+| Certificates and cards  | `x509_trust`, `cms_trust`, `piv_federal_authentication`, `twic_legacy_replay`, `twic_nexgen_authentication` | NIST PKITS revocation, SD 33 contact and protected-response replay, and synthetic TWIC evidence and proofs                      |
+
+The AES mode tests run the 316-case Wycheproof GCM set at 128, 192, and 256
+bits. They cover one-shot and streaming seal, opening into a buffer and in
+place, and cleanup on tag failure. The same test target runs 240 Wycheproof
+EAX cases and 6,000 CAVP KW and KWP vectors across all three key sizes.
 
 The ECDSA replay checks 4,432 SHA-2 cases in DER and P1363 formats across P-192, P-256,
 and P-384. It counts skipped files for SHA3, SHAKE, and other curves.
