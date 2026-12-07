@@ -20,7 +20,7 @@
 #if TC_ENABLE_RSA
 #include <tiny_crypto/rsa.hpp>
 #endif
-#if TC_ENABLE_PIV_SM
+#if TC_PIV_SM_CORE
 #include <tiny_crypto/piv_sm.hpp>
 #endif
 #if TC_ENABLE_EC

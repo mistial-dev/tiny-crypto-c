@@ -135,6 +135,10 @@ static TC_TWIC_tpk tc_header_tpk;
 #error "The C++ umbrella must expose the PIV virtual contact interface wrapper"
 #endif
 
+#if defined(TC_TEST_HEADER_PIV_VCI) && defined(TINY_CRYPTO_PIV_SM_AUTHENTICATE_H_)
+#error "The raw PIV secure messaging profile leaves response authentication disabled"
+#endif
+
 #if defined(TC_TEST_HEADER_PIV_CATALOG) &&                                                         \
     (!defined(TINY_CRYPTO_PIV_CATALOG_H_) || !defined(TINY_CRYPTO_PIV_CATALOG_HPP_))
 #error "The C++ umbrella must expose the PIV catalog wrapper"
