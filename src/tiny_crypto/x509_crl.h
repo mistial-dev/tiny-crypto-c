@@ -51,14 +51,12 @@ typedef struct {
   uint16_t reasons;
   int has_reasons, user_only, ca_only, indirect, attribute_only;
 } TC_X509_crl_distribution;
-enum {
-  TC_X509_CRL_EXT_NUMBER = 1u << 0,
-  TC_X509_CRL_EXT_DELTA = 1u << 1,
-  TC_X509_CRL_EXT_AUTHORITY = 1u << 2,
-  TC_X509_CRL_EXT_DISTRIBUTION = 1u << 3,
-  TC_X509_CRL_EXT_FRESHEST = 1u << 4,
-  TC_X509_CRL_EXT_ISSUER_ALT = 1u << 5
-};
+#define TC_X509_CRL_EXT_NUMBER (1u << 0)
+#define TC_X509_CRL_EXT_DELTA (1u << 1)
+#define TC_X509_CRL_EXT_AUTHORITY (1u << 2)
+#define TC_X509_CRL_EXT_DISTRIBUTION (1u << 3)
+#define TC_X509_CRL_EXT_FRESHEST (1u << 4)
+#define TC_X509_CRL_EXT_ISSUER_ALT (1u << 5)
 typedef struct {
   TC_bytes number, base_number, distribution_encoded, freshest, issuer_alt;
   TC_bytes unknown_critical_oid;

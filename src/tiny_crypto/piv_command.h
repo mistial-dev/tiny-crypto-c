@@ -187,7 +187,7 @@ void TC_PIV_link_clear(TC_PIV_link* link);
  * (Legacy) and 03 (NEXGEN) as TC_TWIC_LEGACY_CARD. TWIC Part 3 v4 Appendix
  * D.3 states that version 01 is backward compatible with the Legacy data
  * model and leaves the decision to the reader. Requires TC_ENABLE_TWIC. */
-enum { TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE = 1u << 0 };
+#define TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE (1u << 0)
 
 /* Application property template of a selected application.
  * aid         the complete AID from 4F: 9-byte prefix and 2 version bytes.

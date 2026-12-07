@@ -143,12 +143,10 @@ typedef struct {
   void* context;
 } TC_APDU_transport;
 
-enum {
-  /* GET RESPONSE uses CLA & 0x03 (SM and chaining bits cleared) in place of
-   * the command CLA. ISO/IEC 7816-4 5.6 permits the same CLA. SP 800-73-5
-   * Part 2 4.2.6 and A.4.1 use 00. */
-  TC_APDU_GET_RESPONSE_PLAIN_CLA = 1u << 0
-};
+/* GET RESPONSE uses CLA & 0x03 (SM and chaining bits cleared) in place of
+ * the command CLA. ISO/IEC 7816-4 5.6 permits the same CLA. SP 800-73-5
+ * Part 2 4.2.6 and A.4.1 use 00. */
+#define TC_APDU_GET_RESPONSE_PLAIN_CLA (1u << 0)
 
 /* Channel configuration.
  * format             length-field format of every command.

@@ -68,7 +68,7 @@ typedef enum {
 
 /* TC_PIV_object_info.flags: the value is secret material, the pairing code
  * (Part 1 Table 44) or the TWIC Privacy Key (TWIC Part 2 v5 4.6.2). */
-enum { TC_PIV_OBJECT_SECRET = 1u << 0 };
+#define TC_PIV_OBJECT_SECRET (1u << 0)
 
 /* One catalog entry.
  * tag, tag_length    the GET DATA tag, 1 to 3 bytes.
@@ -164,7 +164,7 @@ typedef struct {
 
 /* TC_PIV_inventory_plan.flags: read the Pairing Code container 5FC123 when
  * its rule is met. Without the flag it is SKIPPED. */
-enum { TC_PIV_INVENTORY_PAIRING_CODE = 1u << 0 };
+#define TC_PIV_INVENTORY_PAIRING_CODE (1u << 0)
 
 /* Inventory options. max_object_bytes caps the data bytes of one object,
  * and each read gets TC_PIV_RESPONSE_BYTES(max_object_bytes) of the pool at

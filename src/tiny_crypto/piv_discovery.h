@@ -23,13 +23,11 @@ extern "C" {
 typedef enum { TC_PIV_DISCOVERY_PIV, TC_PIV_DISCOVERY_TWIC } TC_PIV_discovery_profile;
 
 /* Bits of the first PIN usage policy byte (Part 1 section 3.3.2). */
-enum {
-  TC_PIV_POLICY_PIV_PIN = 0x40,            /* bit 7: the PIV PIN satisfies the ACRs */
-  TC_PIV_POLICY_GLOBAL_PIN = 0x20,         /* bit 6: the Global PIN satisfies them */
-  TC_PIV_POLICY_OCC = 0x10,                /* bit 5: on-card comparison satisfies them */
-  TC_PIV_POLICY_VCI = 0x08,                /* bit 4: the VCI is implemented */
-  TC_PIV_POLICY_VCI_WITHOUT_PAIRING = 0x04 /* bit 3: the VCI needs no pairing code */
-};
+#define TC_PIV_POLICY_PIV_PIN 0x40u             /* bit 7: the PIV PIN satisfies the ACRs */
+#define TC_PIV_POLICY_GLOBAL_PIN 0x20u          /* bit 6: the Global PIN satisfies them */
+#define TC_PIV_POLICY_OCC 0x10u                 /* bit 5: on-card comparison satisfies them */
+#define TC_PIV_POLICY_VCI 0x08u                 /* bit 4: the VCI is implemented */
+#define TC_PIV_POLICY_VCI_WITHOUT_PAIRING 0x04u /* bit 3: the VCI needs no pairing code */
 
 /* Second policy byte values when the Global PIN is enabled. */
 enum { TC_PIV_PREFERENCE_PIV_PIN = 0x10, TC_PIV_PREFERENCE_GLOBAL_PIN = 0x20 };

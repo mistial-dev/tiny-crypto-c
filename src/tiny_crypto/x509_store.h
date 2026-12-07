@@ -18,28 +18,24 @@ extern "C" {
 /* replaced_controls bits. Each marks a TrustAnchorInfo CertPathControls field
  * whose normalized value replaces the corresponding certificate_extensions
  * control (RFC 5914 section 2.5). */
-enum {
-  /* policySet replaces certificatePolicies in policy_set. */
-  TC_X509_ANCHOR_REPLACED_POLICY_SET = 1u << 0,
-  /* policyFlags replace policyConstraints and inhibitAnyPolicy in
-   * policy_flags. */
-  TC_X509_ANCHOR_REPLACED_POLICY_FLAGS = 1u << 1,
-  /* nameConstr replaces nameConstraints in names. */
-  TC_X509_ANCHOR_REPLACED_NAMES = 1u << 2,
-  /* pathLenConstraint replaces the basicConstraints pathLen in path_len. */
-  TC_X509_ANCHOR_REPLACED_PATH_LEN = 1u << 3
-};
+/* policySet replaces certificatePolicies in policy_set. */
+#define TC_X509_ANCHOR_REPLACED_POLICY_SET (1u << 0)
+/* policyFlags replace policyConstraints and inhibitAnyPolicy in
+ * policy_flags. */
+#define TC_X509_ANCHOR_REPLACED_POLICY_FLAGS (1u << 1)
+/* nameConstr replaces nameConstraints in names. */
+#define TC_X509_ANCHOR_REPLACED_NAMES (1u << 2)
+/* pathLenConstraint replaces the basicConstraints pathLen in path_len. */
+#define TC_X509_ANCHOR_REPLACED_PATH_LEN (1u << 3)
 
 /* Local authorization carried with a configured anchor. Certificate-derived
  * records set CRL_SIGN for v1/v2 certificates or for v3 keyUsage with
  * cRLSign. TrustAnchorInfo and caller-built records opt in explicitly. */
-enum { TC_X509_ANCHOR_USAGE_CRL_SIGN = 1u << 0 };
+#define TC_X509_ANCHOR_USAGE_CRL_SIGN (1u << 0)
 
-enum {
-  TC_X509_PATH_REQUIRE_EXPLICIT_POLICY = 1u,
-  TC_X509_PATH_INHIBIT_MAPPING = 2u,
-  TC_X509_PATH_INHIBIT_ANY_POLICY = 4u
-};
+#define TC_X509_PATH_REQUIRE_EXPLICIT_POLICY 1u
+#define TC_X509_PATH_INHIBIT_MAPPING 2u
+#define TC_X509_PATH_INHIBIT_ANY_POLICY 4u
 
 /* One trust anchor with its RFC 5937 path controls. Validation applies the
  * normalized fields names, policy_set, policy_flags and path_len. The

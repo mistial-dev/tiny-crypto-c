@@ -81,7 +81,7 @@ impl<'a> Certificate<'a> {
     fn from_native(encoded: &'a [u8], output: sys::TC_PIV_CVC) -> Result<Self, Error> {
         let signature = borrowed_span(encoded, output.signature)?;
         let subject = borrowed_span(encoded, output.subject)?;
-        let (subject, signature) = match u32::from(output.role) {
+        let (subject, signature) = match sys::TC_PIV_CVC_role::from(output.role) {
             sys::TC_PIV_CVC_role_TC_PIV_CVC_CARD_APPLICATION => (
                 Subject::Card(subject.try_into().map_err(|_| Error::NativeFailure)?),
                 Signature::Ecdsa {
