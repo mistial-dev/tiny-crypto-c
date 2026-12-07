@@ -483,6 +483,11 @@ fn main() {
     let piv_biometric_authentication = capabilities
         .clone()
         .any(|id| id.starts_with("piv-biometric-authenticate-"));
+    let nexgen_live_biometric = enabled("twic-nexgen-authenticate-live")
+        && enabled("twic-object-decrypt")
+        && enabled("tlv-read-iso7816")
+        && (enabled("piv-biometric-authenticate-fingerprint")
+            || enabled("piv-biometric-authenticate-face-twic"));
     let piv_security_digest = capabilities
         .clone()
         .any(|id| id.starts_with("piv-security-digest-"));
@@ -527,6 +532,7 @@ fn main() {
         ("tc_piv_printed", piv_printed),
         ("tc_piv_face", piv_face),
         ("tc_piv_security", piv_security),
+        ("tc_nexgen_live_biometric", nexgen_live_biometric),
         ("tc_piv_security_digest", piv_security_digest),
         ("tc_piv_cms", piv_cms),
         (

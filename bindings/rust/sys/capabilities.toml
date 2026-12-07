@@ -454,6 +454,14 @@ switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_C
             "TC_ENABLE_PIV_KEY_PROOF", "TC_ENABLE_X509_CERTIFICATE", "TC_ENABLE_KEY_CHALLENGE",
             "TC_KEY_CHALLENGE_ENABLE_ECDSA"]
 
+[capabilities.twic-nexgen-authenticate]
+cargo = false
+switches = ["TC_ENABLE_PIV_CHUID_AUTHENTICATION"]
+
+[capabilities.twic-nexgen-authenticate-live]
+cargo = false
+switches = ["TC_ENABLE_PIV_SECURITY_AUTHENTICATION"]
+
 [capabilities.twic-nexgen-key-proof-rsa2048-pkcs1v15]
 cargo = false
 switches = ["TC_ENABLE_APDU", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_PIV_COMMAND",

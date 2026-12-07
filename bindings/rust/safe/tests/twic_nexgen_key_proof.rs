@@ -15,6 +15,18 @@ use tiny_crypto_rust::{
 #[path = "support/x509_fixture.rs"]
 mod x509_fixture;
 
+#[cfg(all(
+    tc_capability = "piv-select",
+    tc_capability = "twic-select",
+    tc_capability = "x509-signature-native-digest",
+    tc_capability = "rsa2048-pkcs1v15-verify-sha256",
+    tc_rsa_verify_pss,
+    tc_twic_nexgen_key_proof_v15,
+    tc_twic_nexgen_key_proof_pss
+))]
+#[path = "support/nexgen_replay.rs"]
+mod nexgen_replay;
+
 fn parse_certificate(bytes: &[u8]) -> Certificate<'_> {
     let limits = Limits {
         max_input: bytes.len(),
@@ -93,36 +105,7 @@ mod replay {
     use std::path::PathBuf;
     use tiny_crypto_rust::{piv::TwicCompatibility, x509::NativeVerifier};
 
-    fn hex(encoded: &str) -> Vec<u8> {
-        encoded
-            .as_bytes()
-            .chunks_exact(2)
-            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
-            .collect()
-    }
-
-    struct Replay(std::vec::IntoIter<(Vec<u8>, Vec<u8>)>);
-    impl Transport for Replay {
-        fn exchange(
-            &mut self,
-            command: &[u8],
-            response: &mut [u8],
-        ) -> Result<usize, TransportError> {
-            let (expected, answer) = self.0.next().expect("unexpected APDU");
-            assert_eq!(command, expected);
-            response[..answer.len()].copy_from_slice(&answer);
-            Ok(answer.len())
-        }
-    }
-
-    struct FixtureEntropy<'a>(std::slice::Iter<'a, Vec<u8>>);
-
-    impl Entropy for FixtureEntropy<'_> {
-        fn fill(&mut self, bytes: &mut [u8]) -> Result<(), EntropyError> {
-            bytes.copy_from_slice(self.0.next().expect("unexpected entropy draw"));
-            Ok(())
-        }
-    }
+    use crate::nexgen_replay::{hex, FixtureEntropy, Replay};
 
     struct FailingEntropy;
     impl Entropy for FailingEntropy {

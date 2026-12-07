@@ -27,6 +27,8 @@ use super::objects::{Chuid, ChuidProfile};
 pub struct ChuidCms<'input> {
     encoded: &'input [u8],
     content_type_oid: &'input [u8],
+    #[cfg(tc_capability = "twic-nexgen-authenticate")]
+    pub(super) sha256_digest: bool,
     signer_certificate: &'input [u8],
 }
 
@@ -85,6 +87,8 @@ impl BiometricSignature {
 pub struct BiometricCms<'input> {
     encoded: &'input [u8],
     content_type_oid: &'input [u8],
+    #[cfg(tc_nexgen_live_biometric)]
+    pub(super) sha256_digest: bool,
     signer_certificate: Option<&'input [u8]>,
 }
 
@@ -163,6 +167,8 @@ pub(super) unsafe fn read_bound_biometric_cms<'input>(
 pub struct SecurityCms<'input> {
     encoded: &'input [u8],
     content_type_oid: &'input [u8],
+    #[cfg(tc_capability = "twic-nexgen-authenticate-live")]
+    pub(super) sha256_digest: bool,
     content_octets: &'input [u8],
 }
 
@@ -419,10 +425,25 @@ impl<'input> ParsedCms<'input> {
         })
     }
 
+    #[cfg(tc_capability = "twic-nexgen-authenticate")]
+    fn uses_sha256(&self) -> Result<bool, Error> {
+        // id-sha256 is 2.16.840.1.101.3.4.2.1.
+        let digest = borrowed_span(
+            self.input,
+            sys::TC_bytes {
+                data: self.raw.signer.digest_algorithm.oid.data,
+                length: self.raw.signer.digest_algorithm.oid.length,
+            },
+        )?;
+        Ok(digest == b"\x60\x86\x48\x01\x65\x03\x04\x02\x01")
+    }
+
     #[cfg(tc_capability = "piv-cms-chuid")]
     fn chuid(self) -> Result<ChuidCms<'input>, Error> {
         Ok(ChuidCms {
             encoded: self.input,
+            #[cfg(tc_capability = "twic-nexgen-authenticate")]
+            sha256_digest: self.uses_sha256()?,
             content_type_oid: borrowed_span(self.input, self.raw.envelope.content_type)?,
             signer_certificate: borrowed_span(self.input, self.raw.certificate)?,
         })
@@ -432,6 +453,8 @@ impl<'input> ParsedCms<'input> {
     fn biometric(self) -> Result<BiometricCms<'input>, Error> {
         Ok(BiometricCms {
             encoded: self.input,
+            #[cfg(tc_nexgen_live_biometric)]
+            sha256_digest: self.uses_sha256()?,
             content_type_oid: borrowed_span(self.input, self.raw.envelope.content_type)?,
             signer_certificate: if self.raw.certificate.length == 0 {
                 None
@@ -445,6 +468,8 @@ impl<'input> ParsedCms<'input> {
     fn security(self) -> Result<SecurityCms<'input>, Error> {
         Ok(SecurityCms {
             encoded: self.input,
+            #[cfg(tc_capability = "twic-nexgen-authenticate-live")]
+            sha256_digest: self.uses_sha256()?,
             content_type_oid: borrowed_span(self.input, self.raw.envelope.content_type)?,
             content_octets: borrowed_span(self.input, self.raw.envelope.content)?,
         })

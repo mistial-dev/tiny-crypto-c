@@ -89,6 +89,11 @@ impl<'input> AuthenticatedChuid<'input> {
         self.profile
     }
 
+    #[cfg(tc_capability = "twic-nexgen-authenticate")]
+    pub(super) fn uses_sha256(&self) -> bool {
+        self.envelope.cms().sha256_digest
+    }
+
     pub fn evaluation_time(&self) -> UtcTime {
         self.trust.cms_path_inputs().1.at
     }
@@ -104,6 +109,33 @@ impl<'input> AuthenticatedChuid<'input> {
     pub const fn card_not_after(&self) -> UtcTime {
         self.card_not_after
     }
+}
+
+pub(super) fn check_binding(
+    identity: &Identity<'_>,
+    chuid: &Chuid<'_>,
+    at: UtcTime,
+    budget: &mut SignatureBudget,
+) -> Result<(), Error> {
+    let profile = identity.profile();
+    let identity = identity.identifiers();
+    let native = sys::TC_PIV_card_identifiers {
+        fascn: optional_span(identity.fascn),
+        fascn_oid: optional_span(identity.fascn_oid),
+        uuid_urn: optional_span(identity.card_uuid_urn),
+        cardholder_uuid_urn: optional_span(identity.cardholder_uuid_urn),
+    };
+    status(unsafe {
+        sys::tc_piv_chuid_binding(
+            span(chuid.expiration.as_bytes()),
+            span(chuid.fascn),
+            span(chuid.card_uuid),
+            &native,
+            &at.native(),
+            i32::from(profile.is_twic()),
+            &mut budget.remaining,
+        )
+    })
 }
 
 /// The CHUID data and its application-specific container rules.
@@ -196,25 +228,7 @@ pub fn authenticate<
             &mut budget.remaining,
         )
     }?;
-    let identity = card.identity.identifiers();
-    let native = sys::TC_PIV_card_identifiers {
-        fascn: optional_span(identity.fascn),
-        fascn_oid: optional_span(identity.fascn_oid),
-        uuid_urn: optional_span(identity.card_uuid_urn),
-        cardholder_uuid_urn: optional_span(identity.cardholder_uuid_urn),
-    };
-    let chuid = envelope.chuid();
-    status(unsafe {
-        sys::tc_piv_chuid_binding(
-            span(chuid.expiration.as_bytes()),
-            span(chuid.fascn),
-            span(chuid.card_uuid),
-            &native,
-            &policy.at.native(),
-            i32::from(twic),
-            &mut budget.remaining,
-        )
-    })?;
+    check_binding(&card.identity, envelope.chuid(), policy.at, budget)?;
 
     let detached = envelope.signed_content().map(MessagePart::new);
     let signer = envelope.cms().signer_certificate();

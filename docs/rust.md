@@ -854,6 +854,36 @@ policy, and any explicit signer EKU must match the certificate's OID. The result
 borrows the CHUID and content trust. A live-card decision can then require a
 fresh key proof.
 
+### TWIC NEXGEN authentication
+
+Select `twic-nexgen-authenticate` with the TWIC CHUID and SHA-256 CMS trust
+workflow, a NEXGEN 9E proof algorithm, `x509-time-unix`, and the CCL
+snapshot and freshness selectors. Enable either `twic-select` or
+`twic-get-data` to select the TWIC application. With
+`Link::authenticate_retained_twic_nexgen`, supply the unmodified certificate
+DER and signed CHUID from your own reads. This step binds them to a fresh
+9E proof. Check the rest of your application's required evidence before
+using this result for access.
+
+`twic-nexgen-authenticate-live` reads the uncompressed 9E certificate,
+signed CHUID and Security Object on the current link. Add
+`twic-get-data`, `twic-object-certificate-read`, `piv-security-authenticate`
+and `piv-security-digest-sha256`. The operation checks the LDS digest over
+the exact signed-CHUID response value. To require a signed fingerprint or
+face, add its biometric authentication selector, `twic-object-decrypt` and
+`tlv-read-iso7816`. Pass its response and plaintext buffers and the card's
+Privacy Key. Each required biometric must match its signed digest before
+decryption and CBEFF signature verification. The receipt covers the specified
+evidence subset and the live 9E proof. The plaintext buffers hold the
+decrypted biometric data and remain under the caller's control.
+
+Authenticate the CCL download and bind its publication metadata to its
+packed bytes before placing it in a `SnapshotStore`. Give both trust
+contexts the same sampled evaluation time. The clock supplies that sample
+at entry and current time after proof. The workflow checks CCL freshness
+and cancellation twice and rejects a superseded snapshot. The receipt
+records certificate and CHUID decisions at the original evaluation time.
+
 ### Biometric CMS authentication
 
 In the application manifest, add `piv-cms-biometric` and the CBEFF envelope,

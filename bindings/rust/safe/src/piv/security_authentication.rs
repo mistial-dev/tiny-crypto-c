@@ -68,6 +68,11 @@ impl<'input, 'content> AuthenticatedSecurity<'input, 'content> {
         &self.signer
     }
 
+    #[cfg(tc_capability = "twic-nexgen-authenticate-live")]
+    pub(super) fn uses_sha256(&self) -> bool {
+        self.envelope.cms().sha256_digest && self.lds.hash == sys::TC_hash_algorithm_TC_HASH_SHA256
+    }
+
     /// Compare the signed LDS digest for the container's declared group.
     ///
     /// Supply the exact container value bytes in order. For a 53 or 7E

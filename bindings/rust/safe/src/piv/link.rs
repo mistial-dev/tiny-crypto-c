@@ -3,6 +3,8 @@
 pub mod inventory;
 #[cfg(tc_piv_key_proof)]
 pub mod key_proof;
+#[cfg(tc_capability = "twic-nexgen-authenticate")]
+pub mod nexgen_authentication;
 #[cfg(tc_piv_sm_link)]
 pub mod secure;
 #[cfg(any(tc_capability = "piv-select", tc_capability = "twic-select"))]

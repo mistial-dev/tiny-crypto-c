@@ -31,7 +31,7 @@ FAMILIES = (
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
     "cms_signer_path", "cms_signed_data_path", "piv_key_proof", "piv_inventory",
     "twic_nexgen_key_proof", "piv_cms", "piv_chuid_authentication", "piv_security_authentication",
-    "piv_biometric_authentication", "piv_cvc_signer_authentication",
+    "piv_biometric_authentication", "twic_nexgen_authentication", "piv_cvc_signer_authentication",
 )
 CHUID_TRUST = (
     "piv-cms-chuid", "cms-signed-data-path-sha256", "x509-trust-validate",
@@ -955,6 +955,55 @@ def main():
                     "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
                 }, check=True,
             )
+        if args.family in {None, "twic_nexgen_authentication"}:
+            base = [
+                "piv-chuid-authenticate", *CHUID_TRUST, "piv-cms-twic-oids", "twic-select",
+                "twic-object-chuid-signed", "twic-certificate-profile", "twic-ccl-snapshot",
+                "twic-ccl-freshness", "x509-time-unix", "x509-trust-anchor-info",
+                "x509-signature-native-message", "x509-signature-native-digest",
+                "rsa2048-pkcs1v15-verify-sha256", "sha256",
+            ]
+            live = [
+                "twic-get-data", "twic-object-certificate-read", "piv-security-authenticate",
+                "piv-security-digest-sha256", "piv-object-security", "piv-cms-security",
+            ]
+            biometrics = [
+                "piv-cms-biometric", "piv-object-cbeff", "piv-object-cbeff-metadata",
+                "piv-object-cbeff-format", "piv-object-fingerprint", "twic-object-face",
+                "piv-biometric-authenticate-fingerprint", "piv-biometric-authenticate-face-twic",
+                "twic-object-decrypt", "tlv-read-iso7816",
+            ]
+            unusable = [capability for capability in base if capability != "twic-select"]
+            unusable.extend(("twic-nexgen-authenticate", "twic-nexgen-key-proof-rsa2048-pkcs1v15"))
+            profile.write_text("schema = 1\nselect = " + json.dumps(unusable) + "\n")
+            rejected = subprocess.run(
+                ["cargo", "check", "--locked", "-p", "tiny-crypto-rust"],
+                cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)},
+                capture_output=True, text=True,
+            )
+            if rejected.returncode == 0 or "a TWIC selection route" not in rejected.stderr:
+                raise SystemExit(f"NEXGEN authentication without TWIC selection: {rejected.stderr}")
+            for padding, evidence in (("pkcs1v15", []), ("pkcs1v15", live), ("pss", [*live, *biometrics])):
+                selected = [*base, f"twic-nexgen-key-proof-rsa2048-{padding}", *evidence]
+                if padding == "pss":
+                    selected.append("rsa2048-pss-verify-sha256-mgf1-sha256")
+                profile.write_text("schema = 1\nselect = " + json.dumps(selected) + "\n")
+                parsed = archive_symbols("", profile)
+                selected.append("twic-nexgen-authenticate")
+                if evidence:
+                    selected.append("twic-nexgen-authenticate-live")
+                profile.write_text("schema = 1\nselect = " + json.dumps(selected) + "\n")
+                composed = archive_symbols("", profile)
+                assert_symbols("NEXGEN authentication", public_symbols(composed), public_symbols(parsed))
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
+                     "twic_nexgen_authentication", "--", "--include-ignored"],
+                    cwd=ROOT, env={
+                        **os.environ,
+                        "TINY_CRYPTO_CONFIG": str(profile),
+                        "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                    }, check=True,
+                )
         if args.family in {None, "piv_biometric_authentication"}:
             base = [
                 "piv-chuid-authenticate", *CHUID_TRUST, "piv-cms-biometric", "piv-cms-twic-oids",

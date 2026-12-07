@@ -72,6 +72,8 @@ pub struct Request<'input> {
     format: RecordFormat,
     signature: BiometricSignature,
     validity: Validity,
+    #[cfg(tc_nexgen_live_biometric)]
+    sha256_only: bool,
     #[cfg(tc_capability = "piv-biometric-embedded-signer")]
     embedded_trust: Option<&'input Context<'input>>,
 }
@@ -84,6 +86,8 @@ impl<'input> Request<'input> {
             format,
             signature: BiometricSignature::Standard,
             validity: Validity::Current,
+            #[cfg(tc_nexgen_live_biometric)]
+            sha256_only: false,
             #[cfg(tc_capability = "piv-biometric-embedded-signer")]
             embedded_trust: None,
         }
@@ -96,6 +100,12 @@ impl<'input> Request<'input> {
 
     pub const fn with_validity(mut self, validity: Validity) -> Self {
         self.validity = validity;
+        self
+    }
+
+    #[cfg(tc_nexgen_live_biometric)]
+    pub(super) const fn require_sha256(mut self) -> Self {
+        self.sha256_only = true;
         self
     }
 
@@ -207,6 +217,10 @@ pub fn authenticate<
             },
         )
     }?;
+    #[cfg(tc_nexgen_live_biometric)]
+    if request.sha256_only && !cms.sha256_digest {
+        return Err(Error::Invalid);
+    }
     let chuid_signer = chuid.signer().der();
     let (trust, signer) = match cms.signer_certificate() {
         None => (chuid_trust, chuid_signer),

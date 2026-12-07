@@ -530,6 +530,24 @@ fn main() {
                 .any(|(operation, _)| selected.contains(*operation)),
         "piv-biometric-embedded-signer requires a biometric authentication operation"
     );
+    if selected.contains("twic-nexgen-authenticate") {
+        assert!(
+            ["piv-chuid-authenticate", "cms-signed-data-path-sha256", "twic-certificate-profile", "twic-object-chuid-signed",
+             "piv-cms-twic-oids", "twic-ccl-snapshot", "twic-ccl-freshness", "x509-time-unix"]
+                .iter().all(|id| selected.contains(*id))
+                && selected.iter().any(|id| id.starts_with("twic-nexgen-key-proof-"))
+                && (selected.contains("twic-select") || selected.contains("twic-get-data")),
+            "twic-nexgen-authenticate requires TWIC CHUID trust, CCL snapshot and freshness, UTC conversion, a TWIC selection route and a NEXGEN proof algorithm"
+        );
+    }
+    if selected.contains("twic-nexgen-authenticate-live") {
+        assert!(
+            ["twic-nexgen-authenticate", "twic-get-data", "twic-object-certificate-read",
+             "piv-security-authenticate", "piv-security-digest-sha256"]
+                .iter().all(|id| selected.contains(*id)),
+            "twic-nexgen-authenticate-live requires NEXGEN authentication, TWIC GET DATA and certificate read, and SHA-256 Security Object digests"
+        );
+    }
     let ocsp_request_hashes: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-ocsp-request-from-certificate-"))
