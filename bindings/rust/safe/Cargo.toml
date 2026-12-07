@@ -364,3 +364,7 @@ required-features = ["rsa2048-pkcs1v15-verify-prepared-sha256"]
 [[example]]
 name = "rsa-private-link"
 required-features = ["rsa2048-raw-private"]
+
+[[example]]
+name = "p256-verify-link"
+required-features = ["p256-ecdsa-verify-prehashed"]

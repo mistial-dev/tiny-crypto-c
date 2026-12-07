@@ -148,8 +148,8 @@ the 8 KiB flash ceiling, zero static RAM, and linked native symbols.
 
 ## Check stack use on Cortex-M4
 
-Pre-release CI runs eight AES, GCM, KBKDF, DRBG, and RSA probe paths in
-QEMU. The runner fills unused stack with a pattern and checks the deepest
+Pre-release CI runs AES, GCM, KBKDF, DRBG, P-256 verification, and RSA probes
+in QEMU. The runner fills unused stack with a pattern and checks the deepest
 write by each probe and its callees. It measures the exercised paths with
 interrupts disabled. Include unwritten reservations and your application's
 call and interrupt paths when sizing a device stack.
@@ -162,8 +162,8 @@ RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_probe_stack.py
 ```
 
 Use `qemu-system-riscv32` and the Hazard3 toolchain above to check the
-RP2350 RISC-V build. The emulator runs the AES-128 known answer on a generic
-RV32 machine. Use the Pico firmware example for a board test.
+RP2350 RISC-V build. QEMU runs the AES-128 and P-256 known answers on a
+generic RV32 machine. Use the Pico firmware example for a board test.
 
 ```sh
 RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_probe_stack.py --rv32
