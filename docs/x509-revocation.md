@@ -166,10 +166,10 @@ dates and status. The path, source and CRL index keep their own buffer lifetimes
 ## Rust
 
 Select `x509-crl-resolve` and `x509-crl-index` with the discovery selector for
-your certificate source. Supply verification callbacks for the algorithms you accept. For the library's
-verifier, select `x509-signature-native-message` and its key and hash
-capabilities. Add the appropriate `x509-crl-prepare-sha*` selectors and
-`x509-signature-native-digest` when using prepared CRLs with that verifier.
+your certificate source. Supply verification callbacks for the algorithms you accept.
+To use the native verifier, select `x509-signature-native-message` and the
+key and hash selectors it needs. For prepared CRLs, also select
+`x509-crl-prepare-sha*` for the accepted hashes and `x509-signature-native-digest`.
 
 1. Use `x509::revocation::discover` with a `CandidateSource` array, or
    `discover_from_source` with a `CertificateSource` implementation. Include
