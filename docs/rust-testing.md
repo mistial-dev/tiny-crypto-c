@@ -22,7 +22,8 @@ Its compile-fail doctest checks that the AES-128 verifier stays out of the build
 
 The routine suite covers feature selection, borrowing, buffer bounds,
 streaming, errors, and small known-answer tests. Run it alongside the
-checked-in corpora and RSA-4096 key generation from a full checkout.
+checked-in corpora and RSA-4096 key generation from a full checkout. The
+extended ECDSA replay also needs `python3` on Unix or `python` on Windows.
 
 ```sh
 TINY_CRYPTO_VECTOR_ROOT="$PWD/tests/vectors" \

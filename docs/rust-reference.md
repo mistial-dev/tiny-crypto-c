@@ -242,6 +242,34 @@ to enable just that form for a particular padding. The `aligned` selector
 requires a nonempty message of complete blocks. With `aligned` or `method1`,
 authenticate a fixed or separately authenticated length.
 
+### AES with a runtime key width
+
+Use `aes_dynamic` when a protocol or provisioned key selects the AES width at runtime.
+Pick each width and operation in the application manifest. The Cargo features for
+fixed-width AES stay available alongside them.
+
+```toml
+schema = 1
+select = ["aes128-dynamic-block-encrypt", "aes256-dynamic-block-encrypt"]
+```
+
+`aes_dynamic::Key::new(key_bytes)` expands a 16- or 32-byte key for this build.
+`key.encrypt_block(&mut block)` takes a 16-byte block. Other selectors use the same
+`aes128-dynamic-`, `aes192-dynamic-`, or `aes256-dynamic-` prefix.
+
+| Selector suffix                  | Rust call                                                |
+| -------------------------------- | -------------------------------------------------------- |
+| `block-encrypt`, `block-decrypt` | `Key::encrypt_block`, `Key::decrypt_block`               |
+| `cbc-encrypt`, `cbc-decrypt`     | `Key::encrypt_cbc_in_place`, `Key::decrypt_cbc_in_place` |
+| `cmac-generate`                  | `Cmac::new`, `update`, `finalize`                        |
+| `cmac-verify`                    | `Key::verify_cmac`                                       |
+
+CBC accepts complete blocks and updates the IV for the next chunk. Supply padding and
+authentication at the protocol layer. CMAC generation returns a full 16-byte tag, and
+verification checks a full tag in constant time. The state lives in the Rust value,
+which clears the expanded key on drop. `Key::BYTES` and `Cmac::BYTES` report the storage
+cost for the selected build.
+
 ### AES key wrap
 
 Key wrap has four selectors per AES width. Append `kw-wrap`, `kw-unwrap`,
@@ -642,8 +670,11 @@ select its `piv-biometric-authenticate-fingerprint` or
 (`piv-object-fingerprint` or `piv-object-face`). Add `piv-cms-biometric`, the
 CBEFF readers, and `tlv-read-iso7816`. Verify the PIN first. Use
 `BiometricBuffer::new` with room for each complete GET DATA response,
-including framing. Build the request with `reads.with_biometrics(biometrics)`
-and pass it to the Federal authentication method.
+including framing. Put the enabled buffers in `BiometricReads::fingerprint`
+and `BiometricReads::face`, then build the request with
+`reads.with_biometrics(biometrics)` and pass it to the Federal authentication
+method. See [Biometric CMS authentication](#biometric-cms-authentication) for direct
+record parsing.
 
 Each requested object needs a Security Object mapping. The transaction checks
 that digest and verifies the CBEFF signature against the authenticated CHUID.

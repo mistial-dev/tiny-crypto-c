@@ -87,9 +87,10 @@ CCM cases, 240 Wycheproof EAX cases, and 6,000 CAVP KW and KWP vectors across
 all three key sizes.
 
 The ECDH replay checks 2,804 Wycheproof cases using SEC1 points and X.509
-public keys for P-256 and P-384. ECDSA checks 4,432 SHA-2 cases in DER and P1363
-formats across P-192, P-256, and P-384, and counts skipped files for SHA3,
-SHAKE, and other curves.
+public keys for P-256 and P-384. ECDSA checks 8,092 SHA-2, SHA-3, and SHAKE
+cases in DER and P1363 formats across P-192, P-256, and P-384. The optional
+replay uses Python 3 and the native runner's test-only prehash helper for
+SHA-3 and SHAKE. It counts skipped files for unsupported curves.
 
 The RSA Wycheproof replay checks 5,090 PKCS #1 v1.5 and PSS verification
 cases and 126 PKCS #1 v1.5 signing cases. PSS uses the vector's MGF1 digest
@@ -105,7 +106,8 @@ exercise individual operations and verify which symbols their native archives co
 The [CI workflow](../.github/workflows/ci.yml) runs fast checks on pushes and pull requests
 targeting `master`. To test a release candidate before tagging it, open **Actions → CI →
 Run workflow**, select the candidate branch, and enable `pre_release`. Pushing a `v*` tag
-also runs the pre-release checks.
+also runs the pre-release checks. Both paths finish with the single `Release gate` job.
+Publish only after that job succeeds for the exact commit or tag being released.
 
 ### Push and pull-request checks
 
@@ -133,7 +135,9 @@ See [Running the tests](testing.md) for the local commands.
 
 ### Repository invariant tests
 
-The default host suite also executes repository-level structural checks:
+The host suites also execute repository-level structural checks. These checks
+run routinely, except `test_application_targets`, which runs in the pre-release
+suite because it builds every application profile.
 
 - `test_heap_free`: verifies no library object links `malloc`, `calloc`, `realloc`, or `free`.
 - `test_minimal_core`: verifies an all-features-off build links only `src/common.c`.

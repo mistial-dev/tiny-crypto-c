@@ -328,7 +328,7 @@ impl core::error::Error for AuthenticationError {}
 
 /// A completed 9E proof with signed CHUID and all mapped LDS values checked
 /// on the same PIV link. Read the accepted certificates' evidence reports
-/// when the trust policy permits missing CRLs.
+/// when the trust policy permits missing revocation evidence.
 pub struct AuthenticatedCredential<'input> {
     card: CardCertificate<'input>,
     #[cfg(tc_capability = "piv-federal-authenticate-pin")]

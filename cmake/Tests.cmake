@@ -2244,7 +2244,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
   endif()
 
   # Tests that take more than a few seconds in a Release build. Faster vector
-  # suites stay in `make test` and the push sanitizer runs.
+  # suites stay in `make test` and the pre-release sanitizer runs.
   set(tc_extended_tests
     test_rsa_validation_1
     test_nist_dss_ecdsa_signatures_1
