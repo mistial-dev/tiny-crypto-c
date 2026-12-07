@@ -1700,9 +1700,7 @@ fn verify_native_layout(out: &Path, config: &mut cmake::Config, tuning: &NativeT
     let mut source = String::from(
         "#include <tiny_crypto/tiny_crypto.h>\n#include <tiny_crypto/aes_dynamic.h>\n#include <aes_bindings_internal.h>\n#include <des_bindings_internal.h>\n",
     );
-    source.push_str(
-        "#if TC_X509_NEEDS_ANCHOR_CONTROLS || TC_X509_NEEDS_PATH_WORKSPACE\n#include <tiny_crypto/x509_path.h>\n#endif\n",
-    );
+    source.push_str("#include <tiny_crypto/x509_path.h>\n");
     source.push_str("#if TC_PIV_NEEDS_KEY_PROOF\n#include <x509_time_internal.h>\n#endif\n");
     source.push_str("#if TC_AES_ENABLE_GCM\n#include <aes_ghash_internal.h>\n#endif\n");
     source.push_str("#if TC_ENABLE_EC\n#include <tiny_crypto/ec.h>\n#endif\n");
