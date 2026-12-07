@@ -931,9 +931,10 @@ algorithm, key size, and hash selectors. Check signer authorization,
 extension policy, freshness and scope before using a match.
 
 For a whole path, add `x509-crl-resolve` with `x509-crl-index` and
-`x509-path-discover`. Use `x509::revocation::discover` to preserve the path,
-source, anchor and evaluation time. Then call `HeldPath::check_crls` with
-your index and signer policy.
+your certificate source selector. Use `x509::revocation::discover` with
+`x509-path-discover` for arrays, or `discover_from_source` with
+`x509-path-discover-source` for callbacks. Both retain the path, source, anchor
+and evaluation time for `HeldPath::check_crls`.
 [Path revocation guide](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-revocation.md#rust)
 
 Add `x509-trust-validate` to discover a path and check CRL evidence in one

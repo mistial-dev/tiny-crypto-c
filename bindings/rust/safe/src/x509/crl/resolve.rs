@@ -4,10 +4,7 @@
 use super::{
     crl_index::Index,
     cursor::read_native,
-    path::{
-        self, CandidateSource, CertificateDer, DiscoveredPath, PathOptions, PathWorkspace,
-        SearchWorkspace,
-    },
+    path::{CertificateDer, DiscoveredPath, PathOptions, PathWorkspace, SearchWorkspace},
     signature::message_digest_provider,
     source::{CapturedAnchor, SourceRef},
     PublicKey, SignatureBudget, SignatureInput, SignedMessage, UtcTime,
@@ -31,17 +28,41 @@ pub struct HeldPath<'input, 'storage> {
 /// revocation check. The certificate bytes stay where the caller supplied them.
 /// Reuse both workspaces when this call returns. `storage` needs one descriptor
 /// per path certificate, excluding the anchor.
+#[cfg(tc_capability = "x509-path-discover")]
 pub fn discover<'input, 'storage, const DEPTH: usize>(
     target: &'input [u8],
-    source: CandidateSource<'input>,
+    source: super::path::CandidateSource<'input>,
     options: &PathOptions<'input>,
     validation: &mut PathWorkspace<'_>,
     search: &mut SearchWorkspace<DEPTH>,
     storage: &'storage mut [CertificateDer<'input>],
     verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 ) -> Result<HeldPath<'input, 'storage>, Error> {
-    let found = path::discover(target, source, options, validation, search, verify)?;
+    let found = super::path::discover(target, source, options, validation, search, verify)?;
     HeldPath::retain(found, SourceRef::Array(source), None, options.at, storage)
+}
+
+/// Discover a validated path from borrowed records and retain its descriptors.
+///
+/// Keep the certificate source stable while using the held path. Both
+/// workspaces can be reused when this call returns. `storage` needs one
+/// descriptor per path certificate, excluding the anchor. A failed source
+/// read returns `Error::Io`. A changed source count returns `Error::Invalid`.
+#[cfg(tc_capability = "x509-path-discover-source")]
+pub fn discover_from_source<'input, 'storage, const DEPTH: usize>(
+    target: &'input [u8],
+    source: &'input dyn super::path::CertificateSource,
+    options: &PathOptions<'input>,
+    validation: &mut PathWorkspace<'_>,
+    search: &mut SearchWorkspace<DEPTH>,
+    storage: &'storage mut [CertificateDer<'input>],
+    verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
+) -> Result<HeldPath<'input, 'storage>, Error> {
+    let source = SourceRef::callback(source);
+    let (found, anchor) = super::path::discover::discover_impl(
+        target, source, options, validation, search, None, verify,
+    )?;
+    HeldPath::retain(found, source, anchor, options.at, storage)
 }
 
 /// Evidence selection when a complete CRL and delta CRLs can cover the target.

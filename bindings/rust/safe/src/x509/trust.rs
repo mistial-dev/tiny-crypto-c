@@ -5,7 +5,7 @@
 use super::source::CapturedAnchor;
 use super::{
     crl_index::Index,
-    path::{CandidateSource, CertificateDer, PathOptions, PathWorkspace, SearchWorkspace},
+    path::{CertificateDer, PathOptions, PathWorkspace, SearchWorkspace},
     revocation::{self, CoverageDecision, Decision},
     source::SourceRef,
     PublicKey, SignatureBudget, SignatureInput, UtcTime,
@@ -139,8 +139,9 @@ impl<Accepted> OutcomeFor<Accepted> {
 
 impl<'input> Context<'input> {
     /// Both policies must use the same evaluation time and positive limits.
+    #[cfg(tc_capability = "x509-path-discover")]
     pub fn new(
-        source: CandidateSource<'input>,
+        source: super::path::CandidateSource<'input>,
         crls: &'input Index<'input, 'input>,
         policy: Policy<'input>,
     ) -> Result<Self, Error> {

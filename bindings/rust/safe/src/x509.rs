@@ -167,6 +167,10 @@ mod time;
 pub use time::UtcTime;
 #[cfg(any(
     tc_capability = "x509-path-discover",
+    all(
+        tc_capability = "x509-path-discover-source",
+        tc_capability = "x509-crl-resolve"
+    ),
     tc_x509_store_snapshot,
     tc_cms_signer_path
 ))]

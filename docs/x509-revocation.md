@@ -132,8 +132,9 @@ credential validators map these outcomes onto the
 
 ## Rust certificate sources
 
-Enable `x509-trust-validate` with `x509-path-discover`, `x509-crl-resolve`, and
-`x509-crl-index`. Add `x509-path-discover-source` for callback-backed records.
+Enable `x509-trust-validate`, `x509-crl-resolve`, and `x509-crl-index`. Add
+`x509-path-discover-source` for callback-backed records or `x509-path-discover`
+for arrays. Select both to offer both constructors.
 Implement `x509::path::CertificateSource` and pass a shared reference to
 `x509::trust::Context::from_source` with your CRL index and trust policy. The same
 source supplies external candidates and anchors for certificate, CMS signer, and
@@ -164,14 +165,15 @@ dates and status. The path, source and CRL index keep their own buffer lifetimes
 
 ## Rust
 
-Select `x509-crl-resolve`, `x509-crl-index`, and `x509-path-discover`. Supply
-verification callbacks for the algorithms you accept. For the library's
+Select `x509-crl-resolve` and `x509-crl-index` with the discovery selector for
+your certificate source. Supply verification callbacks for the algorithms you accept. For the library's
 verifier, select `x509-signature-native-message` and its key and hash
 capabilities. Add the appropriate `x509-crl-prepare-sha*` selectors and
 `x509-signature-native-digest` when using prepared CRLs with that verifier.
 
-1. Use `x509::revocation::discover` with a `CandidateSource` that includes the
-   path and CRL signer candidates. Provide one `CertificateDer` slot per path
+1. Use `x509::revocation::discover` with a `CandidateSource` array, or
+   `discover_from_source` with a `CertificateSource` implementation. Include
+   the path and CRL signer candidates. Provide one `CertificateDer` slot per path
    member, excluding the anchor. The returned `HeldPath` borrows the slots and
    source bytes and preserves the selected anchor and time. You can reuse the
    validation and search workspaces immediately.

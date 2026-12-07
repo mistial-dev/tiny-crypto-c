@@ -120,7 +120,7 @@ impl<'a, 'scratch, S: CertificateSource + ?Sized> SourceCall<'a, 'scratch, S> {
         }
     }
 
-    #[cfg(tc_capability = "x509-trust-validate")]
+    #[cfg(tc_capability = "x509-crl-resolve")]
     pub(crate) fn anchor_changed(&self) -> bool {
         self.anchor_changed.get()
     }

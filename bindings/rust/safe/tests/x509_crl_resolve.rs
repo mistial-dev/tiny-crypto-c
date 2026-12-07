@@ -7,6 +7,16 @@
     tc_capability = "x509-signature-native-digest"
 ))]
 
+#[cfg(tc_capability = "x509-path-discover")]
+use tiny_crypto_rust::x509::{
+    path::{AnchorRecord, CandidateSource},
+    revocation::discover,
+};
+#[cfg(not(tc_capability = "x509-path-discover"))]
+use tiny_crypto_rust::x509::{
+    path::{CertificateSource, SourceBudget, SourceError},
+    revocation::discover_from_source as discover,
+};
 use tiny_crypto_rust::{
     tlv::Limits,
     x509::{
@@ -14,13 +24,11 @@ use tiny_crypto_rust::{
         crl_preparation::{prepare, MatchSlot, PrepareLimits, Scratch, State, Storage, Target},
         name::NameWorkspace,
         path::{
-            AnchorRecord, CandidateSource, CertificateDer, PathCapacity, PathOptions, PathStorage,
-            PathWorkspace, SearchWorkspace,
+            CertificateDer, PathCapacity, PathOptions, PathStorage, PathWorkspace, SearchWorkspace,
         },
         read_certificate,
         revocation::{
-            discover, Decision, DeltaPolicy, Options, OrderPolicy, Scratch as ResolveScratch,
-            Workspace,
+            Decision, DeltaPolicy, Options, OrderPolicy, Scratch as ResolveScratch, Workspace,
         },
         trust_anchor::TrustAnchor,
         CertificateWorkspace, NativeVerifier, SignatureBudget, SignatureInput, UtcTime,
@@ -47,6 +55,42 @@ const CAPACITY: PathCapacity = PathCapacity {
     certificates: 3,
 };
 
+#[cfg(not(tc_capability = "x509-path-discover"))]
+struct Source<'a> {
+    candidates: &'a [CertificateDer<'a>],
+    anchor: TrustAnchor<'a>,
+}
+
+#[cfg(not(tc_capability = "x509-path-discover"))]
+impl CertificateSource for Source<'_> {
+    fn candidate_count(&self) -> usize {
+        self.candidates.len()
+    }
+
+    fn anchor_count(&self) -> usize {
+        1
+    }
+
+    fn candidate(&self, index: usize, _: &mut SourceBudget<'_>) -> Result<&[u8], SourceError> {
+        self.candidates
+            .get(index)
+            .map(CertificateDer::as_bytes)
+            .ok_or(SourceError::Read)
+    }
+
+    fn anchor(
+        &self,
+        index: usize,
+        _: &mut SourceBudget<'_>,
+    ) -> Result<TrustAnchor<'_>, SourceError> {
+        if index == 0 {
+            Ok(self.anchor)
+        } else {
+            Err(SourceError::Read)
+        }
+    }
+}
+
 #[test]
 #[ignore = "requires the checked-out PKITS corpus"]
 fn resolves_der_and_prepared_crls_for_the_held_path() {
@@ -68,11 +112,18 @@ fn resolves_der_and_prepared_crls_for_the_held_path() {
     let root_cert = read_certificate(&root, LIMITS, &mut parser).unwrap();
     let mut anchor = TrustAnchor::new(root_cert.subject(), root_cert.public_key());
     anchor.allows_crl_signing = true;
+    #[cfg(tc_capability = "x509-path-discover")]
     let anchors = [AnchorRecord::new(anchor)];
     let candidates = [CertificateDer::new(&root), CertificateDer::new(&issuer)];
+    #[cfg(tc_capability = "x509-path-discover")]
     let source = CandidateSource {
         candidates: &candidates,
         anchors: &anchors,
+    };
+    #[cfg(not(tc_capability = "x509-path-discover"))]
+    let source = &Source {
+        candidates: &candidates,
+        anchor,
     };
     let at = UtcTime::new(2026, 1, 1, 0, 0, 0).unwrap();
     let mut options = Options {

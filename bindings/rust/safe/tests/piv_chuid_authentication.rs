@@ -6,6 +6,7 @@
     tc_capability = "twic-object-chuid-signed",
     tc_capability = "piv-cms-twic-oids",
     tc_capability = "x509-trust-anchor-info",
+    tc_capability = "x509-path-discover",
     tc_capability = "x509-signature-native-message",
     tc_capability = "x509-signature-native-digest",
     tc_capability = "rsa2048-pkcs1v15-verify-sha256",

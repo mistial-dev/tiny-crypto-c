@@ -8,16 +8,24 @@
     tc_capability = "x509-signature-native-digest",
     tc_capability = "x509-signature-native-message",
     tc_capability = "rsa2048-pkcs1v15-verify-sha256",
-    tc_capability = "sha256"
+    tc_capability = "sha256",
+    any(
+        tc_capability = "x509-path-discover",
+        all(
+            tc_capability = "x509-path-discover-source",
+            tc_capability = "x509-certificate-read"
+        )
+    )
 ))]
 
 use std::{fs, path::PathBuf};
+#[cfg(tc_capability = "x509-path-discover")]
+use tiny_crypto_rust::cms::path::{AnchorRecord, CandidateSource};
 use tiny_crypto_rust::{
     cms::{
         path::{
             trust::{authenticate_signed_data, Options, Outcome, Scratch},
-            AnchorRecord, CandidateSource, CertificateDer, MessagePart, SearchWorkspace,
-            SignedDataRequest, SignerWorkspace,
+            CertificateDer, MessagePart, SearchWorkspace, SignedDataRequest, SignerWorkspace,
         },
         AttributeOids, VerificationPolicy,
     },
@@ -164,15 +172,27 @@ fn checks_cms_signer_and_crls_in_the_same_context() {
         .unwrap()
         .unwrap();
     wrong_anchor.allows_crl_signing = true;
-    let anchors = [AnchorRecord::new(wrong_anchor), AnchorRecord::new(anchor)];
     let candidates = [
         CertificateDer::new(&signer),
         CertificateDer::new(&issuer),
         CertificateDer::new(&root),
     ];
+    #[cfg(tc_capability = "x509-path-discover")]
+    let anchors = [AnchorRecord::new(wrong_anchor), AnchorRecord::new(anchor)];
+    #[cfg(tc_capability = "x509-path-discover")]
     let source = CandidateSource {
         candidates: &candidates,
         anchors: &anchors,
+    };
+    #[cfg(not(tc_capability = "x509-path-discover"))]
+    let source = BorrowedSource {
+        candidates: &candidates,
+        anchors: [wrong_anchor, anchor],
+        replace_selected: core::cell::Cell::new(false),
+        replacement_reads: core::cell::Cell::new(0),
+        candidate_count: core::cell::Cell::new(candidates.len()),
+        candidate_work: core::cell::Cell::new(0),
+        fail_read: core::cell::Cell::new(false),
     };
     let at = UtcTime::new(2026, 1, 1, 0, 0, 0).unwrap();
     let initial_policies = [PolicyOid::new(CONTENT_SIGNING_POLICY)];
@@ -230,7 +250,11 @@ fn checks_cms_signer_and_crls_in_the_same_context() {
             )
         };
         ($index:expr, $request:expr, $evidence:expr, $work:expr, $requirement:expr) => {{
+            #[cfg(tc_capability = "x509-path-discover")]
             let context = Context::new(source, $index, policy($evidence, $requirement)).unwrap();
+            #[cfg(not(tc_capability = "x509-path-discover"))]
+            let context =
+                Context::from_source(&source, $index, policy($evidence, $requirement)).unwrap();
             let mut held_path = [const { CertificateDer::new(&[]) }; 3];
             let mut budget = SignatureBudget::new($work);
             let mut digests = 0;

@@ -448,8 +448,10 @@ fn main() {
     );
     assert!(
         !selected.contains("x509-crl-resolve")
-            || (selected.contains("x509-crl-index") && selected.contains("x509-path-discover")),
-        "x509-crl-resolve requires x509-crl-index and x509-path-discover"
+            || (selected.contains("x509-crl-index")
+                && (selected.contains("x509-path-discover")
+                    || selected.contains("x509-path-discover-source"))),
+        "x509-crl-resolve requires x509-crl-index and either x509-path-discover or x509-path-discover-source"
     );
     assert!(
         !selected.contains("x509-trust-validate") || selected.contains("x509-crl-resolve"),

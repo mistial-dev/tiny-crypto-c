@@ -710,6 +710,36 @@ def main():
                     "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
                 }, check=True,
             )
+
+            source = ["x509-crl-resolve", "x509-crl-index", "x509-path-discover-source"]
+            profile.write_text(
+                f"schema = 1\nselect = {json.dumps(source + ['x509-trust-validate'])}\n"
+            )
+            expected = expected_symbols("x509_trust", "x509-trust-validate")
+            expected -= {"TC_X509_store_array_source"}
+            assert_symbols("callback-only trust", public_symbols(archive_symbols("", profile)), expected)
+
+            verifier = [
+                "x509-certificate-read", "x509-signature-native-message",
+                "x509-signature-native-digest", "rsa2048-pkcs1v15-verify-sha256", "sha256",
+            ]
+            for target, extra in (
+                ("x509_crl_resolve", ["x509-crl-prepare-sha256"]),
+                ("cms_trust", [
+                    "x509-trust-validate", "cms-signed-data-path-sha256",
+                    "twic-object-chuid-signed", "piv-object-security", "x509-trust-anchor-info",
+                ]),
+            ):
+                profile.write_text(f"schema = 1\nselect = {json.dumps(source + verifier + extra)}\n")
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust",
+                     "--test", target, "--", "--include-ignored"],
+                    cwd=ROOT, env={
+                        **os.environ,
+                        "TINY_CRYPTO_CONFIG": str(profile),
+                        "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                    }, check=True,
+                )
         if args.family in {None, "piv_sm_link"}:
             for suite in ("piv-sm-cs2", "piv-sm-cs7"):
                 profile.write_text(f'schema = 1\nselect = ["piv-sm-link", "{suite}"]\n')

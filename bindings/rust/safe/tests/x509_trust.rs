@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #![cfg(all(
     tc_capability = "x509-trust-validate",
+    tc_capability = "x509-path-discover",
     tc_capability = "x509-certificate-read",
     tc_capability = "x509-signature-native-message",
     tc_capability = "rsa2048-pkcs1v15-verify-sha256",

@@ -1,12 +1,26 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #[cfg(tc_capability = "x509-path-discover")]
-use super::{read_native, CandidateSource, PathOptions};
+use super::CandidateSource;
+#[cfg(any(
+    tc_capability = "x509-path-discover",
+    tc_capability = "x509-crl-resolve"
+))]
+use super::{read_native, PathOptions};
 use super::{valid_report, CertificateDer, PathWorkspace, ValidPath};
-#[cfg(tc_capability = "x509-path-discover")]
+#[cfg(any(
+    tc_capability = "x509-path-discover",
+    tc_capability = "x509-crl-resolve"
+))]
 use crate::span;
-#[cfg(tc_capability = "x509-path-discover")]
+#[cfg(any(
+    tc_capability = "x509-path-discover",
+    tc_capability = "x509-crl-resolve"
+))]
 use crate::x509::source::{CapturedAnchor, SourceRef};
-#[cfg(tc_capability = "x509-path-discover")]
+#[cfg(any(
+    tc_capability = "x509-path-discover",
+    tc_capability = "x509-crl-resolve"
+))]
 use crate::x509::{signature::signed_der_provider, PublicKey, SignatureBudget, SignedMessage};
 use crate::Error;
 use core::{mem::MaybeUninit, slice};
@@ -131,8 +145,11 @@ pub(crate) fn discover_with_budget<'a, 'scratch, const N: usize>(
     )
 }
 
-#[cfg(tc_capability = "x509-path-discover")]
-fn discover_impl<'a, 'scratch, const N: usize>(
+#[cfg(any(
+    tc_capability = "x509-path-discover",
+    tc_capability = "x509-crl-resolve"
+))]
+pub(crate) fn discover_impl<'a, 'scratch, const N: usize>(
     target: &'a [u8],
     source: SourceRef<'a>,
     options: &PathOptions<'a>,
