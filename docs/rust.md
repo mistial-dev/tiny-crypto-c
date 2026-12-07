@@ -868,8 +868,9 @@ Begin on the selected Legacy TWIC application and call
 fingerprint and Security Object, then selects the PIV application on the same
 link and reads its signed CHUID and plain DER 9E certificate. Both signed CHUIDs
 must match the same FASC-N and GUID. The Security Object must cover the original
-values of all three required TWIC data objects. A fresh PIV 9E proof with RSA-2048, SHA-256, and PKCS #1 v1.5 completes the
-transaction. The link remains on the PIV application.
+values of all three required TWIC data objects. A fresh PIV 9E proof with
+RSA-2048, SHA-256, and PKCS #1 v1.5 completes the transaction. The link remains
+on the PIV application.
 
 Use the held CCL and two clock samples as described below. The receipt attests
 the stored encrypted fingerprint bytes. Live biometric matching and any
