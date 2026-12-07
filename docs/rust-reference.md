@@ -949,9 +949,24 @@ values of all three required TWIC data objects. A fresh PIV 9E proof with
 RSA-2048, SHA-256, and PKCS #1 v1.5 completes the transaction. The link remains
 on the PIV application.
 
-Use the held CCL and two clock samples as described below. The receipt attests
-the stored encrypted fingerprint bytes. Live biometric matching and any
-application-specific biometric verification remain separate.
+Use the held CCL and two clock samples as described below. The default
+receipt attests the stored encrypted fingerprint bytes.
+
+To verify the stored fingerprint signature, add `twic-object-decrypt`,
+`tlv-read-iso7816`, and `piv-biometric-authenticate-fingerprint` with the
+[biometric CMS and record readers](#biometric-cms-authentication).
+Call `Link::authenticate_twic_legacy_with_fingerprint` with the normal reads
+and a `Fingerprint` containing the Privacy Key and a plaintext buffer large
+enough for the encrypted BC value, including padding. The reader checks the
+original LDS digest first, then decrypts and authenticates the CBEFF record
+against the TWIC CHUID. It accepts SHA-1 and SHA-256 under the selected CMS
+policy. This uses the same card exchanges as the default call.
+
+Read `LiveCredential::fingerprint` for the authenticated stored record. Wipe
+the plaintext buffer after use and after errors. With `piv-biometric-embedded-signer`,
+you can supply explicit trust for a distinct embedded signer. Leave that trust
+unset to require the CHUID signer. Live biometric matching remains an
+application step.
 
 The Legacy route can use the same `Scratch::card_ocsp` option described
 below for its PIV application 9E certificate.

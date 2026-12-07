@@ -1091,14 +1091,21 @@ def main():
             assert_symbols(selector, public_symbols(composed_symbols), public_symbols(primitive_symbols))
             if "TC_TWIC_nexgen_key_prove" in composed_symbols:
                 raise SystemExit("Legacy authentication selected the strict NEXGEN key proof")
-            subprocess.run(
-                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
-                 "twic_legacy_replay", "--", "--include-ignored"],
-                cwd=ROOT, env={
-                    **os.environ, "TINY_CRYPTO_CONFIG": str(profile),
-                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
-                }, check=True,
-            )
+            fingerprint = [
+                "twic-object-decrypt", "tlv-read-iso7816", "piv-biometric-authenticate-fingerprint",
+                "piv-cms-biometric", "piv-object-cbeff", "piv-object-cbeff-metadata",
+                "piv-object-cbeff-format", "piv-object-fingerprint",
+            ]
+            for evidence in ([], fingerprint):
+                profile.write_text("schema = 1\nselect = " + json.dumps([*selected, *evidence]) + "\n")
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
+                     "twic_legacy_replay", "--", "--include-ignored"],
+                    cwd=ROOT, env={
+                        **os.environ, "TINY_CRYPTO_CONFIG": str(profile),
+                        "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                    }, check=True,
+                )
             invalid_profiles = (
                 ("PIV GET DATA", [id for id in selected if id != "piv-get-data"]),
                 ("RSA-2048 PKCS #1 v1.5", [

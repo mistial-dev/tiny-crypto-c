@@ -66,14 +66,23 @@ pub enum Validity {
     AllowHistorical,
 }
 
+#[cfg(tc_twic_live_biometric)]
+#[derive(Clone, Copy)]
+enum TwicDigest {
+    #[cfg(tc_nexgen_live_biometric)]
+    Sha256,
+    #[cfg(tc_legacy_live_biometric)]
+    Legacy,
+}
+
 /// The exact CBEFF value from the object's BC field, after any outer decryption.
 pub struct Request<'input> {
     cbeff: &'input [u8],
     format: RecordFormat,
     signature: BiometricSignature,
     validity: Validity,
-    #[cfg(tc_nexgen_live_biometric)]
-    sha256_only: bool,
+    #[cfg(tc_twic_live_biometric)]
+    twic_digest: Option<TwicDigest>,
     #[cfg(tc_capability = "piv-biometric-embedded-signer")]
     embedded_trust: Option<&'input Context<'input>>,
 }
@@ -86,8 +95,8 @@ impl<'input> Request<'input> {
             format,
             signature: BiometricSignature::Standard,
             validity: Validity::Current,
-            #[cfg(tc_nexgen_live_biometric)]
-            sha256_only: false,
+            #[cfg(tc_twic_live_biometric)]
+            twic_digest: None,
             #[cfg(tc_capability = "piv-biometric-embedded-signer")]
             embedded_trust: None,
         }
@@ -105,7 +114,13 @@ impl<'input> Request<'input> {
 
     #[cfg(tc_nexgen_live_biometric)]
     pub(super) const fn require_sha256(mut self) -> Self {
-        self.sha256_only = true;
+        self.twic_digest = Some(TwicDigest::Sha256);
+        self
+    }
+
+    #[cfg(tc_legacy_live_biometric)]
+    pub(super) const fn require_legacy_twic_digest(mut self) -> Self {
+        self.twic_digest = Some(TwicDigest::Legacy);
         self
     }
 
@@ -217,8 +232,16 @@ pub fn authenticate<
             },
         )
     }?;
-    #[cfg(tc_nexgen_live_biometric)]
-    if request.sha256_only && !cms.sha256_digest {
+    #[cfg(tc_twic_live_biometric)]
+    if !match request.twic_digest {
+        None => true,
+        #[cfg(tc_nexgen_live_biometric)]
+        Some(TwicDigest::Sha256) => cms.digest_oid == super::signed_objects::SHA256_OID,
+        #[cfg(tc_legacy_live_biometric)]
+        Some(TwicDigest::Legacy) => {
+            super::signed_objects::accepts_twic_legacy_digest(cms.digest_oid)
+        }
+    } {
         return Err(Error::Invalid);
     }
     let chuid_signer = chuid.signer().der();

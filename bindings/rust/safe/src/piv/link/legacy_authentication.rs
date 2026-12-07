@@ -24,6 +24,14 @@ use crate::{
 use core::num::NonZeroUsize;
 use tiny_crypto_c_sys as sys;
 
+#[cfg(tc_legacy_live_biometric)]
+use super::twic_authentication::decrypt_biometric;
+#[cfg(tc_legacy_live_biometric)]
+use crate::{
+    credentials::twic::PrivacyKey,
+    piv::biometric_authentication::{self, AuthenticatedBiometric, RecordFormat},
+};
+
 pub use super::twic_authentication::{
     AuthenticatedCredential, AuthenticationError, Cancellation, Check, Execution, Scratch,
 };
@@ -33,6 +41,7 @@ const CARD: &[u8] = &[0x5f, 0xc1, 0x01];
 const CHUID: &[u8] = &[0x5f, 0xc1, 0x02];
 const UNSIGNED_CHUID: &[u8] = &[0x5f, 0xc1, 0x04];
 const FINGERPRINT: &[u8] = &[0xdf, 0xc1, 0x03];
+const FINGERPRINT_ID: u16 = 0x2003;
 const SECURITY: &[u8] = &[0xdf, 0xc1, 0x0f];
 
 /// Caller-selected trust sources and CMS policy.
@@ -55,10 +64,25 @@ pub struct LiveReads<'input> {
     pub joined_lds: &'input mut [u8],
 }
 
+/// Storage and policy for checking the signed fingerprint already read by the transaction.
+#[cfg(tc_legacy_live_biometric)]
+pub struct Fingerprint<'input, 'key> {
+    pub privacy_key: &'key PrivacyKey,
+    /// Space for the full encrypted BC value including padding. The receipt
+    /// borrows the decoded record. Clear this buffer after use, including after errors.
+    pub plaintext: &'input mut [u8],
+    /// Trust an explicitly selected distinct biometric signer. An unset context
+    /// requires an omitted certificate and the authenticated TWIC CHUID signer.
+    #[cfg(tc_capability = "piv-biometric-embedded-signer")]
+    pub embedded_signer_trust: Option<&'input Context<'input>>,
+}
+
 /// A Legacy TWIC proof bound to the authenticated CHUID of each application.
 pub struct LiveCredential<'input> {
     credential: AuthenticatedCredential<'input>,
     piv_chuid: AuthenticatedChuid<'input>,
+    #[cfg(tc_legacy_live_biometric)]
+    fingerprint: Option<AuthenticatedBiometric<'input>>,
 }
 
 impl<'input> LiveCredential<'input> {
@@ -68,6 +92,12 @@ impl<'input> LiveCredential<'input> {
 
     pub const fn piv_chuid(&self) -> &AuthenticatedChuid<'input> {
         &self.piv_chuid
+    }
+
+    /// The verified stored fingerprint, when the transaction requested it.
+    #[cfg(tc_legacy_live_biometric)]
+    pub const fn fingerprint(&self) -> Option<&AuthenticatedBiometric<'input>> {
+        self.fingerprint.as_ref()
     }
 }
 
@@ -95,6 +125,76 @@ impl<T: Transport> Link<'_, T> {
         reads: LiveReads<'input>,
         policy: Policy<'input>,
         cancellation: Cancellation<'_, '_, '_, '_>,
+        scratch: Scratch<'_, '_, 'input, FRAMES, OIDS, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
+        execution: Execution<'_, impl Entropy, impl FnMut() -> Result<UtcTime, Error>>,
+        verify: impl FnMut(
+            SignatureInput<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<LiveCredential<'input>, AuthenticationError> {
+        self.authenticate_legacy(
+            reads,
+            (policy, cancellation),
+            scratch,
+            execution,
+            #[cfg(tc_legacy_live_biometric)]
+            None,
+            verify,
+        )
+    }
+
+    /// Authenticate the retained signed fingerprint as part of the Legacy transaction.
+    ///
+    /// This uses the standard CBEFF signature and the TWIC CHUID identifiers.
+    /// The Security Object digest covers the original encrypted value before
+    /// decryption. Use a separate matcher to compare a live fingerprint.
+    #[cfg(tc_legacy_live_biometric)]
+    pub fn authenticate_twic_legacy_with_fingerprint<
+        'input,
+        const FRAMES: usize,
+        const OIDS: usize,
+        const CRLS: usize,
+        const NODES: usize,
+        const DEPTH: usize,
+        const POLICIES: usize,
+        const CANDIDATES: usize,
+    >(
+        &mut self,
+        (reads, fingerprint): (LiveReads<'input>, Fingerprint<'input, '_>),
+        policy: Policy<'input>,
+        cancellation: Cancellation<'_, '_, '_, '_>,
+        scratch: Scratch<'_, '_, 'input, FRAMES, OIDS, CRLS, NODES, DEPTH, POLICIES, CANDIDATES>,
+        execution: Execution<'_, impl Entropy, impl FnMut() -> Result<UtcTime, Error>>,
+        verify: impl FnMut(
+            SignatureInput<'_>,
+            &PublicKey<'_>,
+            &mut SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<LiveCredential<'input>, AuthenticationError> {
+        self.authenticate_legacy(
+            reads,
+            (policy, cancellation),
+            scratch,
+            execution,
+            Some(fingerprint),
+            verify,
+        )
+    }
+
+    fn authenticate_legacy<
+        'input,
+        const FRAMES: usize,
+        const OIDS: usize,
+        const CRLS: usize,
+        const NODES: usize,
+        const DEPTH: usize,
+        const POLICIES: usize,
+        const CANDIDATES: usize,
+    >(
+        &mut self,
+        reads: LiveReads<'input>,
+        (policy, cancellation): (Policy<'input>, Cancellation<'_, '_, '_, '_>),
         mut scratch: Scratch<
             '_,
             '_,
@@ -108,6 +208,7 @@ impl<T: Transport> Link<'_, T> {
             CANDIDATES,
         >,
         mut execution: Execution<'_, impl Entropy, impl FnMut() -> Result<UtcTime, Error>>,
+        #[cfg(tc_legacy_live_biometric)] fingerprint_request: Option<Fingerprint<'input, '_>>,
         mut verify: impl FnMut(
             SignatureInput<'_>,
             &PublicKey<'_>,
@@ -133,7 +234,7 @@ impl<T: Transport> Link<'_, T> {
         let fingerprint = self.read_legacy_object(
             TWIC_APPLICATION,
             FINGERPRINT,
-            0x2003,
+            FINGERPRINT_ID,
             reads.twic_fingerprint,
         )?;
         let security =
@@ -228,7 +329,7 @@ impl<T: Transport> Link<'_, T> {
         for (container, value) in [
             (0x3000, twic.value),
             (0x3002, unsigned.value),
-            (0x2003, fingerprint.value),
+            (FINGERPRINT_ID, fingerprint.value),
         ] {
             match_digest(&security, container, value, execution.signature_work).map_err(
                 |failure| AuthenticationError::Digest {
@@ -237,6 +338,45 @@ impl<T: Transport> Link<'_, T> {
                 },
             )?;
         }
+
+        #[cfg(tc_legacy_live_biometric)]
+        let fingerprint = if let Some(request) = fingerprint_request {
+            let failure = |error| AuthenticationError::Biometric {
+                container: FINGERPRINT_ID,
+                error,
+            };
+            let record = decrypt_biometric(
+                fingerprint.value,
+                request.privacy_key,
+                request.plaintext,
+                policy.content.cms_path_inputs().1.parsing,
+                execution.signature_work,
+            )
+            .map_err(failure)?;
+            let proof =
+                biometric_authentication::Request::new(record, RecordFormat::FingerprintTemplate)
+                    .require_legacy_twic_digest();
+            #[cfg(tc_capability = "piv-biometric-embedded-signer")]
+            let proof = if let Some(trust) = request.embedded_signer_trust {
+                proof.with_embedded_signer_trust(trust)
+            } else {
+                proof
+            };
+            Some(accepted(
+                biometric_authentication::authenticate(
+                    &checked.chuid,
+                    proof,
+                    &policy.cms,
+                    scratch.cms(),
+                    execution.signature_work,
+                    &mut verify,
+                )
+                .map_err(failure)?,
+                Check::Biometric(FINGERPRINT_ID),
+            )?)
+        } else {
+            None
+        };
 
         self.prove_key(
             key_proof::Request {
@@ -263,6 +403,8 @@ impl<T: Transport> Link<'_, T> {
         Ok(LiveCredential {
             credential,
             piv_chuid,
+            #[cfg(tc_legacy_live_biometric)]
+            fingerprint,
         })
     }
 

@@ -101,7 +101,7 @@ pub enum Check {
         tc_capability = "twic-legacy-authenticate-live"
     ))]
     SecurityObject,
-    #[cfg(tc_nexgen_live_biometric)]
+    #[cfg(tc_twic_live_biometric)]
     Biometric(u16),
 }
 
@@ -133,7 +133,7 @@ pub enum AuthenticationError {
         container: u16,
         error: Error,
     },
-    #[cfg(tc_nexgen_live_biometric)]
+    #[cfg(tc_twic_live_biometric)]
     Biometric {
         container: u16,
         error: Error,
@@ -179,7 +179,7 @@ impl core::fmt::Display for AuthenticationError {
             Self::Digest { container, error } => {
                 write!(f, "signed digest for {container:04x}: {error}")
             }
-            #[cfg(tc_nexgen_live_biometric)]
+            #[cfg(tc_twic_live_biometric)]
             Self::Biometric { container, error } => write!(f, "biometric {container:04x}: {error}"),
             Self::Cancellation(error) => write!(f, "{error}"),
             Self::Cancelled => f.write_str("credential is on the canceled card list"),
@@ -254,6 +254,27 @@ pub(super) struct Trust<'input, 'policy> {
     pub content: &'input Context<'input>,
     pub cms: &'policy CmsOptions,
     pub profile: Profile,
+}
+
+/// Decrypt the exact BC child of an already authenticated stored container value.
+#[cfg(tc_twic_live_biometric)]
+pub(super) fn decrypt_biometric<'output>(
+    stored: &[u8],
+    key: &crate::credentials::twic::PrivacyKey,
+    plaintext: &'output mut [u8],
+    limits: crate::tlv::Limits,
+    budget: &mut SignatureBudget,
+) -> Result<&'output [u8], Error> {
+    let payload = crate::tlv::Iso7816::read(stored, limits)?;
+    if payload.header().tag() != [0xbc] || payload.encoded().len() != stored.len() {
+        return Err(Error::Invalid);
+    }
+    budget.charge(payload.value().len())?;
+    let plaintext = plaintext
+        .get_mut(..payload.value().len())
+        .ok_or(Error::Limit)?;
+    plaintext.copy_from_slice(payload.value());
+    key.decrypt_in_place(plaintext)
 }
 
 pub(super) struct CheckedCredential<'input> {

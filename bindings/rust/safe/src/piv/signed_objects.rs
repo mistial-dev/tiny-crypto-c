@@ -102,8 +102,8 @@ impl BiometricSignature {
 pub struct BiometricCms<'input> {
     encoded: &'input [u8],
     content_type_oid: &'input [u8],
-    #[cfg(tc_nexgen_live_biometric)]
-    pub(super) sha256_digest: bool,
+    #[cfg(tc_twic_live_biometric)]
+    pub(super) digest_oid: &'input [u8],
     signer_certificate: Option<&'input [u8]>,
 }
 
@@ -457,11 +457,6 @@ impl<'input> ParsedCms<'input> {
         )
     }
 
-    #[cfg(tc_nexgen_live_biometric)]
-    fn uses_sha256(&self) -> Result<bool, Error> {
-        Ok(self.digest_oid()? == SHA256_OID)
-    }
-
     #[cfg(tc_capability = "piv-cms-chuid")]
     fn chuid(self) -> Result<ChuidCms<'input>, Error> {
         Ok(ChuidCms {
@@ -480,8 +475,8 @@ impl<'input> ParsedCms<'input> {
     fn biometric(self) -> Result<BiometricCms<'input>, Error> {
         Ok(BiometricCms {
             encoded: self.input,
-            #[cfg(tc_nexgen_live_biometric)]
-            sha256_digest: self.uses_sha256()?,
+            #[cfg(tc_twic_live_biometric)]
+            digest_oid: self.digest_oid()?,
             content_type_oid: borrowed_span(self.input, self.raw.envelope.content_type)?,
             signer_certificate: if self.raw.certificate.length == 0 {
                 None

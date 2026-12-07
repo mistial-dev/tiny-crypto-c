@@ -22,11 +22,13 @@ use core::num::NonZeroUsize;
 use tiny_crypto_c_sys as sys;
 
 #[cfg(tc_nexgen_live_biometric)]
+use super::super::twic_authentication::decrypt_biometric;
+#[cfg(tc_nexgen_live_biometric)]
 use crate::{
     credentials::twic::PrivacyKey,
     piv::biometric_authentication::{self, RecordFormat},
     piv::security_authentication::AuthenticatedSecurity,
-    tlv::{Iso7816, Limits},
+    tlv::Limits,
 };
 
 #[cfg(tc_capability = "twic-nexgen-authenticate-live-gzip")]
@@ -378,17 +380,8 @@ impl<T: Transport> Link<'_, T> {
         )?;
         match_digest(security, container, object.value, budget)?;
         let error = |error| AuthenticationError::Biometric { container, error };
-        let payload = Iso7816::read(object.value, limits).map_err(error)?;
-        if payload.header().tag() != [0xbc] || payload.encoded().len() != object.value.len() {
-            return Err(error(Error::Invalid));
-        }
-        budget.charge(payload.value().len()).map_err(error)?;
-        let plaintext = storage
-            .plaintext
-            .get_mut(..payload.value().len())
-            .ok_or_else(|| error(Error::Limit))?;
-        plaintext.copy_from_slice(payload.value());
-        let record = key.decrypt_in_place(plaintext).map_err(error)?;
+        let record = decrypt_biometric(object.value, key, storage.plaintext, limits, budget)
+            .map_err(error)?;
         let request = biometric_authentication::Request::new(record, route.format).require_sha256();
         #[cfg(tc_capability = "twic-nexgen-authenticate-live-embedded-biometric-signer")]
         if let Some(trust) = storage.embedded_signer_trust {

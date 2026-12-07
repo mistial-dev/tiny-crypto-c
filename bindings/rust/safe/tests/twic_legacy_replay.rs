@@ -34,9 +34,14 @@ use tiny_crypto_rust::{
         revocation::{self, DeltaPolicy, OrderPolicy},
         trust::{Context, Evidence, EvidencePolicy},
         trust_anchor::TrustAnchors,
-        CertificateWorkspace, NativeVerifier, SignatureBudget, SignatureInput, UtcTime,
+        CertificateWorkspace, NativeVerifier, PublicKey, SignatureBudget, SignatureInput, UtcTime,
     },
     Entropy, EntropyError, Error,
+};
+#[cfg(tc_legacy_live_biometric)]
+use tiny_crypto_rust::{
+    credentials::twic::PrivacyKey,
+    piv::{biometric_authentication::RecordFormat, legacy_authentication::Fingerprint},
 };
 
 const LIMITS: Limits = Limits {
@@ -141,6 +146,20 @@ impl Replay {
         let start = self.security_step();
         match fault {
             Fault::None | Fault::Listed | Fault::ExpiredAtCompletion => {}
+            #[cfg(tc_legacy_live_biometric)]
+            Fault::SignedFingerprint | Fault::ShortFingerprint | Fault::WrongPrivacyKey => {}
+            #[cfg(tc_legacy_live_biometric)]
+            Fault::AlteredFingerprint => {
+                let start = self
+                    .exchanges
+                    .iter()
+                    .position(|(command, _)| command.ends_with(b"\xdf\xc1\x03\x00"))
+                    .unwrap();
+                let (command, response) = &mut self.exchanges[start + 1];
+                assert_eq!(command[1], 0xc0);
+                assert_eq!(response[4], 0xbc);
+                response[16] ^= 1;
+            }
             Fault::MissingSecurity => {
                 self.exchanges[start].1 = vec![0x6a, 0x82];
                 let end = self.exchanges[start + 1..]
@@ -211,6 +230,14 @@ fn date() -> UtcTime {
 #[derive(Clone, Copy)]
 enum Fault {
     None,
+    #[cfg(tc_legacy_live_biometric)]
+    SignedFingerprint,
+    #[cfg(tc_legacy_live_biometric)]
+    ShortFingerprint,
+    #[cfg(tc_legacy_live_biometric)]
+    WrongPrivacyKey,
+    #[cfg(tc_legacy_live_biometric)]
+    AlteredFingerprint,
     MissingSecurity,
     MalformedSecurity,
     InvalidProof,
@@ -334,60 +361,105 @@ fn replay(interface: Interface, name: &str, fault: Fault) -> Result<(), Authenti
         let mut twic_security = [0; 1024];
         let mut piv_signed_chuid = [0; 2048];
         let mut piv_certificate = [0; 2048];
-        link.authenticate_twic_legacy(
-            LiveReads {
-                twic_signed_chuid: &mut twic_signed_chuid,
-                twic_unsigned_chuid: &mut twic_unsigned_chuid,
-                twic_fingerprint: &mut twic_fingerprint,
-                twic_security: &mut twic_security,
-                piv_signed_chuid: &mut piv_signed_chuid,
-                piv_certificate: &mut piv_certificate,
-                joined_lds: &mut [],
+        let reads = LiveReads {
+            twic_signed_chuid: &mut twic_signed_chuid,
+            twic_unsigned_chuid: &mut twic_unsigned_chuid,
+            twic_fingerprint: &mut twic_fingerprint,
+            twic_security: &mut twic_security,
+            piv_signed_chuid: &mut piv_signed_chuid,
+            piv_certificate: &mut piv_certificate,
+            joined_lds: &mut [],
+        };
+        let policy = Policy {
+            card: &card,
+            content: &content,
+            cms: CmsOptions {
+                verification: Default::default(),
+                max_candidate_bytes: LIMITS.max_input,
             },
-            Policy {
-                card: &card,
-                content: &content,
-                cms: CmsOptions {
-                    verification: Default::default(),
-                    max_candidate_bytes: LIMITS.max_input,
+        };
+        let scratch = Scratch {
+            certificate: &mut parser,
+            cms: CmsScratch {
+                trust: tiny_crypto_rust::x509::trust::Scratch {
+                    validation: &mut validation,
+                    search: &mut search,
+                    held_path: &mut held_path,
+                    revocation: &mut revocation,
                 },
+                signer: &mut signer,
+                signature: &mut [],
             },
-            cancellation,
-            Scratch {
-                certificate: &mut parser,
-                cms: CmsScratch {
-                    trust: tiny_crypto_rust::x509::trust::Scratch {
-                        validation: &mut validation,
-                        search: &mut search,
-                        held_path: &mut held_path,
-                        revocation: &mut revocation,
+            proof: &mut proof,
+            #[cfg(tc_capability = "x509-revocation-ocsp")]
+            card_ocsp: None,
+        };
+        let execution = Execution {
+            signature_work: &mut SignatureBudget::new(WORK),
+            proof_work: &mut key_proof::WorkBudget::new(1_000_000),
+            entropy: &mut FixtureEntropy,
+            now: || {
+                clock_calls += 1;
+                if clock_calls == 2 && matches!(fault, Fault::ExpiredAtCompletion) {
+                    Ok(UtcTime::new(2026, 9, 9, 0, 2, 0).unwrap())
+                } else {
+                    Ok(at)
+                }
+            },
+        };
+        let verify = |input: SignatureInput<'_>,
+                      key: &PublicKey<'_>,
+                      work: &mut SignatureBudget| match input {
+            SignatureInput::Message(message) => verifier.verify_message(message, key, work),
+            SignatureInput::Digest(digest) => verifier.verify_digest(digest, key, work),
+        };
+        #[cfg(tc_legacy_live_biometric)]
+        let mut plaintext = [0xa5; 2048];
+        #[cfg(tc_legacy_live_biometric)]
+        let requested = matches!(
+            fault,
+            Fault::SignedFingerprint
+                | Fault::ShortFingerprint
+                | Fault::WrongPrivacyKey
+                | Fault::AlteredFingerprint
+        );
+        #[cfg(tc_legacy_live_biometric)]
+        let result = if requested {
+            let key = if matches!(fault, Fault::WrongPrivacyKey) {
+                PrivacyKey::new([0; 16])
+            } else {
+                let tpk = read("tpk.bin");
+                assert_eq!(&tpk[2..4], &[0xc0, 0x10]);
+                PrivacyKey::new(tpk[4..20].try_into().unwrap())
+            };
+            let capacity = if matches!(fault, Fault::ShortFingerprint) {
+                1
+            } else {
+                plaintext.len()
+            };
+            link.authenticate_twic_legacy_with_fingerprint(
+                (
+                    reads,
+                    Fingerprint {
+                        privacy_key: &key,
+                        plaintext: &mut plaintext[..capacity],
+                        #[cfg(tc_capability = "piv-biometric-embedded-signer")]
+                        embedded_signer_trust: None,
                     },
-                    signer: &mut signer,
-                    signature: &mut [],
-                },
-                proof: &mut proof,
-                #[cfg(tc_capability = "x509-revocation-ocsp")]
-                card_ocsp: None,
-            },
-            Execution {
-                signature_work: &mut SignatureBudget::new(WORK),
-                proof_work: &mut key_proof::WorkBudget::new(1_000_000),
-                entropy: &mut FixtureEntropy,
-                now: || {
-                    clock_calls += 1;
-                    if clock_calls == 2 && matches!(fault, Fault::ExpiredAtCompletion) {
-                        Ok(UtcTime::new(2026, 9, 9, 0, 2, 0).unwrap())
-                    } else {
-                        Ok(at)
-                    }
-                },
-            },
-            |input, key, work| match input {
-                SignatureInput::Message(message) => verifier.verify_message(message, key, work),
-                SignatureInput::Digest(digest) => verifier.verify_digest(digest, key, work),
-            },
-        )
-        .map(|live| {
+                ),
+                policy,
+                cancellation,
+                scratch,
+                execution,
+                verify,
+            )
+        } else {
+            link.authenticate_twic_legacy(reads, policy, cancellation, scratch, execution, verify)
+        };
+        #[cfg(not(tc_legacy_live_biometric))]
+        let result =
+            link.authenticate_twic_legacy(reads, policy, cancellation, scratch, execution, verify);
+        let result = result.map(|live| {
             let credential = live.credential();
             assert_eq!(credential.card().certificate().der(), read("card.der"));
             assert_eq!(
@@ -399,7 +471,24 @@ fn replay(interface: Interface, name: &str, fault: Fault) -> Result<(), Authenti
                 live.piv_chuid().chuid().fascn
             );
             assert_eq!(credential.publication(), publication);
-        })
+            #[cfg(tc_legacy_live_biometric)]
+            if requested {
+                let fingerprint = live.fingerprint().expect("verified signed fingerprint");
+                assert_eq!(fingerprint.format(), RecordFormat::FingerprintTemplate);
+                assert_eq!(
+                    fingerprint.signer().der(),
+                    credential.chuid().signer().der()
+                );
+                assert!(fingerprint.record().starts_with(b"FMR\0"));
+            } else {
+                assert!(live.fingerprint().is_none());
+            }
+        });
+        #[cfg(tc_legacy_live_biometric)]
+        if matches!(fault, Fault::ShortFingerprint | Fault::AlteredFingerprint) {
+            assert!(plaintext.iter().all(|&byte| byte == 0xa5));
+        }
+        result
     };
     assert!(
         !transcript.mismatch,
@@ -408,6 +497,13 @@ fn replay(interface: Interface, name: &str, fault: Fault) -> Result<(), Authenti
     );
     if result.is_ok() || matches!(fault, Fault::InvalidProof | Fault::ExpiredAtCompletion) {
         assert_eq!(transcript.position, transcript.exchanges.len());
+    }
+    #[cfg(tc_legacy_live_biometric)]
+    if matches!(
+        fault,
+        Fault::ShortFingerprint | Fault::WrongPrivacyKey | Fault::AlteredFingerprint
+    ) {
+        assert_eq!(transcript.exchanges[transcript.position].0[1], 0x87);
     }
     assert_eq!(
         clock_calls,
@@ -430,6 +526,44 @@ fn verifies_the_legacy_card_on_both_interfaces() {
     assert_eq!(
         replay(Interface::Contactless, "apdu-contactless.txt", Fault::None),
         Ok(())
+    );
+}
+
+#[cfg(tc_legacy_live_biometric)]
+#[test]
+#[ignore = "requires the synthetic Legacy TWIC fingerprint replay"]
+fn verifies_the_signed_stored_fingerprint_without_an_extra_apdu() {
+    for (interface, transcript) in [
+        (Interface::Contact, "apdu-contact.txt"),
+        (Interface::Contactless, "apdu-contactless.txt"),
+    ] {
+        assert_eq!(
+            replay(interface, transcript, Fault::SignedFingerprint),
+            Ok(())
+        );
+    }
+    for (fault, error) in [
+        (Fault::ShortFingerprint, Error::Limit),
+        (Fault::WrongPrivacyKey, Error::Invalid),
+    ] {
+        assert_eq!(
+            replay(Interface::Contact, "apdu-contact.txt", fault),
+            Err(AuthenticationError::Biometric {
+                container: 0x2003,
+                error
+            })
+        );
+    }
+    assert_eq!(
+        replay(
+            Interface::Contact,
+            "apdu-contact.txt",
+            Fault::AlteredFingerprint
+        ),
+        Err(AuthenticationError::Digest {
+            container: 0x2003,
+            error: Error::Invalid
+        })
     );
 }
 
