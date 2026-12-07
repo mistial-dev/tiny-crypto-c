@@ -1081,8 +1081,8 @@
 #define TC_CMS_SIGNED_DATA_PATH_HASH_ALGORITHMS TC_CMS_VERIFY_ALL_HASHES
 #endif
 #define TC_CMS_VERIFY_HASH_PROVIDERS                                                               \
-  (TC_ENABLE_SHA1 | (TC_ENABLE_SHA224 << 1) | (TC_ENABLE_SHA256 << 2) | (TC_ENABLE_SHA384 << 3) |  \
-   (TC_ENABLE_SHA512 << 4))
+  ((TC_ENABLE_SHA1 * 1u) | (TC_ENABLE_SHA224 * 2u) | (TC_ENABLE_SHA256 * 4u) |                     \
+   (TC_ENABLE_SHA384 * 8u) | (TC_ENABLE_SHA512 * 16u))
 #if (TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS != TC_CMS_VERIFY_ALL_HASHES &&                           \
      (TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS & ~TC_CMS_VERIFY_HASH_PROVIDERS)) ||                    \
     (TC_CMS_VERIFY_CONTENT_HASH_ALGORITHMS != TC_CMS_VERIFY_ALL_HASHES &&                          \
