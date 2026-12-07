@@ -39,6 +39,13 @@ RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_format_selectors.py
 Use `--family x509_path` to run only the X.509 path profiles. Run with `--help` for the full
 list of families.
 
+The AES runner checks known answers and native archive symbols for all 66 combinations of
+key size and operation. Use `--width` or `--operation` to target one part of the matrix.
+
+```sh
+RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_aes_archive.py
+```
+
 The package check builds the two crate archives from a checkout and compiles them offline
 from the packaged sources. Run `cargo +stable fetch --locked` once if the dependency cache
 is empty.

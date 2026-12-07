@@ -210,6 +210,10 @@ jobs:
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-public,rsa3072-keygen --test rsa_public
       - name: Test the exhaustive host selection matrix
         if: env.TC_PRE_RELEASE == 'true'
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
         run: |
           cargo +1.85.0 test --locked --workspace --all-features
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features gzip-decode --test gzip
