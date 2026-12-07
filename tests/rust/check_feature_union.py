@@ -156,7 +156,7 @@ def main():
                      '"rsa3072-pkcs1v15-verify-prepared-sha384", "rsa3072-pss-encode-sha256-mgf1-sha384"]\n')
         effective = {
             "aes128-block-decrypt", "aes128-block-encrypt", "aes192-block-decrypt",
-            "aes256-block-encrypt", "sha224", "aes128-eax-seal", "aes256-eax-prime-seal",
+            "aes256-block-encrypt", "sha224-oneshot", "sha224-stream", "aes128-eax-seal", "aes256-eax-prime-seal",
             "aes128-gcm-seal-oneshot", "aes128-gcm-seal-stream", "aes192-gcm-seal-oneshot",
             "aes128-cmac-generate-oneshot", "aes128-cmac-generate-stream", "aes192-cmac-generate-oneshot",
             "aes192-siv-seal", "hmac-sha384-generate-oneshot", "hmac-sha384-generate-stream",
@@ -172,9 +172,10 @@ def main():
                                  "aes128-gcm-seal-oneshot", "aes128-gcm-seal-stream",
                                  "aes192-gcm-seal-oneshot", "aes128-cmac-generate-oneshot",
                                  "aes128-cmac-generate-stream", "aes192-cmac-generate-oneshot",
-                                 "hmac-sha384-generate-oneshot", "hmac-sha384-generate-stream"} | {
+                                 "hmac-sha384-generate-oneshot", "hmac-sha384-generate-stream",
+                                 "sha224-oneshot", "sha224-stream"} | {
             "aes128", "aes128-gcm-seal", "aes192-gcm-seal", "aes128-cmac-generate", "aes192-cmac-generate",
-            "hmac-sha384-generate",
+            "hmac-sha384-generate", "sha224",
         }
         config.write_text(selection + f"allow = {json.dumps(sorted(shorthand))}\n")
         environment = dict(os.environ, TINY_CRYPTO_CONFIG=str(config))
