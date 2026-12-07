@@ -238,6 +238,14 @@ TC_TEST(extension_policy)
                                     &found),
                    ==, TC_TLV_UNSUPPORTED);
   TC_X509_crl_prepare_clear(job);
+  work = 60000;
+  munit_assert_int(
+      TC_X509_crl_prepare_memory(bytes, &target, 1, &options, &workspace, &work, &record), ==,
+      TC_TLV_OK);
+  munit_assert_int(record.policy, ==, indexed.policy);
+  munit_assert_size(record.crl.prepared->count, ==, 1);
+  munit_assert_int(match.found, ==, 0);
+  TC_X509_crl_prepare_clear(job);
   return MUNIT_OK;
 }
 

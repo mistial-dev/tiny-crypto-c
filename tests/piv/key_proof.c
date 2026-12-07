@@ -6,6 +6,7 @@
  * messaging. The random source returns the digests the cards signed in the
  * captures, so the simulator's recorded answers verify. The PIN and pairing
  * code come from the fixtures. */
+#include <tiny_crypto/piv_card.h>
 #include <tiny_crypto/piv_certificate.h>
 #include <tiny_crypto/piv_cvc.h>
 #include <tiny_crypto/piv_key_proof.h>
@@ -430,6 +431,19 @@ TC_TEST(card2_contact)
   load("sd33_card2");
   link_open(&link, TC_PIV_CONTACT, 1);
   certificate_load(0x5fc101, &card_auth);
+  const TC_PIV_certificate_identity_request identity_request = {
+      card_auth.encoded, {NULL, 0}, TC_PIV_CARD, TC_PIV_KEY_CARD_AUTHENTICATION};
+  const TC_TLV_limits limits = {CERTIFICATE_BYTES, CERTIFICATE_BYTES, 512, FRAMES};
+  TC_TLV_frame frames[FRAMES];
+  TC_bytes oids[EXTENSIONS];
+  const TC_X509_workspace parser = {{frames, FRAMES}, oids, EXTENSIONS};
+  TC_PIV_certificate_identity identity;
+  size_t identity_work = WORK;
+  munit_assert_int(TC_PIV_certificate_identity_read(&identity_request, &limits, &parser,
+                                                    &identity_work, &identity),
+                   ==, TC_TLV_OK);
+  munit_assert_uint16(identity.required_key_usage, ==, TC_KEY_USAGE_DIGITAL_SIGNATURE);
+  munit_assert_size(identity.extended_key_usage.length, >, 0);
   TC_PIV_key_proof_request request = proof_request(&card_auth, TC_PIV_KEY_CARD_AUTHENTICATION);
   munit_assert_int(prove(&link, &request, digest_source(card2_digest_9e, sizeof card2_digest_9e)),
                    ==, TC_PIV_OK);
@@ -654,6 +668,19 @@ TC_TEST(twic_application)
       TC_PIV_select(&link, TC_PIV_APPLICATION_TWIC, 0, response_buffer(), &application), ==,
       TC_PIV_OK);
   munit_assert_int(application.profile, ==, TC_TWIC_NEXGEN_CARD);
+  const TC_TWIC_nexgen_proof_request wrong_route = {
+      &certificate, TC_TWIC_NEXGEN_PROOF_PIV_ALTERNATE, TC_PIV_RSA_PKCS1_V15};
+  const TC_X509_signature_provider provider = native_provider();
+  TC_work_budget work = {WORK};
+  memset(&workspace, 0xa5, sizeof workspace);
+  munit_assert_int(TC_TWIC_nexgen_key_prove(&link, &wrong_route,
+                                            digest_source(card2_digest_9e, sizeof card2_digest_9e),
+                                            &provider, &workspace, &work),
+                   ==, TC_PIV_REFUSED);
+  munit_assert_size(script.next, ==, 1);
+  munit_assert_size(entropy.calls, ==, 0);
+  munit_assert_size(work.remaining, ==, WORK);
+  munit_assert_true(tc_test_all_value(&workspace, sizeof workspace, 0xa5));
   TC_PIV_key_proof_request request = proof_request(&certificate, TC_PIV_KEY_PIV_AUTHENTICATION);
   request.policy.profile = TC_TWIC_NEXGEN_CARD;
   munit_assert_int(prove(&link, &request, digest_source(card2_digest_9e, sizeof card2_digest_9e)),

@@ -31,6 +31,14 @@ TC_TEST(captured_responses)
                      >, 0);
     const TC_X509_trust_anchor anchor = ocsp_read_anchor(&fixture, path, issuer_bytes);
     const TC_bytes response = read_fixture(TC_SD33_OCSP_ROOT, card, "response", response_bytes);
+    TC_X509_ocsp_response parsed;
+    size_t parse_work = 20000000;
+    munit_assert_int(TC_X509_ocsp_response_read(response, &fixture.limits, fixture.parser.frames,
+                                                16, &parse_work, &parsed),
+                     ==, TC_TLV_OK);
+    munit_assert_int(parsed.code, ==, TC_X509_OCSP_SUCCESSFUL);
+    munit_assert_size(parsed.response_count, >=, 2);
+    munit_assert_true(ocsp_span_within(parsed.signed_bytes, response));
     for (unsigned role = 0; role < 2; ++role) {
       TC_bytes certificate = read_fixture(
           TC_SD33_CERT_ROOT, card, role ? "card_auth_cert" : "piv_auth_cert", certificate_bytes);
@@ -231,7 +239,7 @@ TC_TEST(request_sizing)
 #if TC_ENABLE_X509_OCSP_REQUEST
 TC_TEST(request_from_cert_id)
 {
-  uint8_t encoded[128];
+  uint8_t encoded[160];
   const TC_bytes expected = read_fixture(TC_SD33_OCSP_ROOT, 1, "request_sha1", expected_bytes);
   TC_X509_ocsp_cert_id id = {
       TC_HASH_SHA1, {expected.data + 23, 20}, {expected.data + 45, 20}, {expected.data + 67, 2}};
@@ -244,6 +252,13 @@ TC_TEST(request_from_cert_id)
       TC_X509_ocsp_request_write(&id, absent, (TC_buffer){encoded, sizeof encoded}, &length), ==,
       TC_TLV_OK);
   munit_assert_memory_equal(length, encoded, expected.data);
+
+  const uint8_t nonce[32] = {0xa5};
+  munit_assert_int(TC_X509_ocsp_request_write(&id, (TC_bytes){nonce, sizeof nonce},
+                                              (TC_buffer){encoded, sizeof encoded}, &length),
+                   ==, TC_TLV_OK);
+  munit_assert_size(length, >, expected.length + sizeof nonce);
+  munit_assert_memory_equal(sizeof nonce, encoded + length - sizeof nonce, nonce);
 
   /* Reject an output overlapping a borrowed hash or the length destination. */
   length = 77;
