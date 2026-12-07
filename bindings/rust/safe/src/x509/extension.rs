@@ -6,8 +6,11 @@
 
 #[cfg(any(
     tc_capability = "x509-extension-subject-key-id",
+    tc_capability = "x509-extension-iterate",
     tc_capability = "x509-extension-name-constraints",
+    tc_capability = "x509-extension-policy-mappings",
     tc_capability = "x509-extension-policies",
+    tc_capability = "x509-extension-policy-qualifiers",
     tc_capability = "x509-extension-extended-key-usage"
 ))]
 use crate::borrowed_span;

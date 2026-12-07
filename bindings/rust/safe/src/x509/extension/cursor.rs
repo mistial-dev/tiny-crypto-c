@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::super::cursor::Cursor;
-use super::{borrowed_span, span, Limits};
+use super::{borrowed_span, span, sys, Error, Limits};
 #[cfg(tc_capability = "x509-extension-policies")]
 use super::{optional, OidWorkspace};
-use crate::Error;
 use core::iter::FusedIterator;
 #[cfg(tc_capability = "x509-extension-policies")]
 use core::marker::PhantomData;
 #[cfg(tc_capability = "x509-extension-policies")]
 use core::mem::MaybeUninit;
-use tiny_crypto_c_sys as sys;
-
 #[cfg(any(
     tc_capability = "x509-extension-iterate",
     tc_capability = "x509-extension-policy-qualifiers"

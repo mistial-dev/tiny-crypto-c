@@ -579,7 +579,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
   endif()
   tc_add_test_library(tiny-crypto-c-test-aes-dynamic src/common.c ${tc_aes_sources})
   target_compile_definitions(tiny-crypto-c-test-aes-dynamic PUBLIC
-    TC_AES_ENABLE_DYNAMIC=1 TC_AES_ENABLE_CTR=0 TC_AES_ENABLE_KW=1 TC_ENABLE_SHA256=0)
+    TC_AES_ENABLE_DYNAMIC=1 TC_AES_ENABLE_CTR=0 TC_AES_ENABLE_KW=1
+    TC_AES_DYNAMIC_CMAC_VERIFY_WIDTHS=8 TC_ENABLE_SHA256=0)
   tc_add_c_test(test_aes_dynamic tiny-crypto-c-test-aes-dynamic tests/aes/dynamic_test.c
     tests/aes/kw_test.c)
   tc_add_c_test(test_idf_bootloader_hash tiny-crypto-c-test

@@ -67,6 +67,16 @@ TC_TEST(cbc_and_cmac_vectors)
     munit_assert_memory_equal(16, block, plain);
     munit_assert_memory_equal(16, iv, expected);
     munit_assert_size(tc_test_hex(tags[i], expected, 16), ==, 16);
+#if TC_AES_DYNAMIC_CMAC_VERIFY_MASK
+    munit_assert_int(TC_AES_dynamic_CMAC_verify(&ctx, (TC_bytes){plain, sizeof plain},
+                                                (TC_bytes){expected, sizeof expected}),
+                     ==, TC_OK);
+    expected[0] ^= 1;
+    munit_assert_int(TC_AES_dynamic_CMAC_verify(&ctx, (TC_bytes){plain, sizeof plain},
+                                                (TC_bytes){expected, sizeof expected}),
+                     ==, TC_MISMATCH);
+    expected[0] ^= 1;
+#endif
     for (split = 0; split <= 16; ++split) {
       munit_assert_int(TC_AES_dynamic_CMAC_init(&mac, (TC_bytes){key, length}), ==, TC_OK);
       munit_assert_int(TC_AES_dynamic_CMAC_update(&mac, (TC_bytes){plain, split}), ==, TC_OK);
