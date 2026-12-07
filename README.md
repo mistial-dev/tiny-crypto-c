@@ -8,17 +8,18 @@
 [![License: GPL v2+](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
 [![CLA assistant](https://cla-assistant.io/readme/badge/mistial-dev/tiny-crypto-c)](https://cla-assistant.io/mistial-dev/tiny-crypto-c)
 
-tiny-crypto-c is a heap-free C99 library for embedded cryptography. Enable the algorithms and
-operations your application uses and link them as a static library. The library also provides
-freestanding C++11 wrappers, a `no_std` Rust crate, and readers and validators for smart-card
-credentials.
+tiny-crypto-c is a heap-free cryptography library for C99, with C++11 wrappers and a `no_std`
+Rust API. Protect packets and stored records, authenticate messages, or verify signed firmware
+with a build that includes only the operations your application selects. You supply the buffers
+and workspaces, so you can size them alongside the rest of your firmware.
 
-Use AES for encryption and authentication, SHA and HMAC for digests and message authentication,
-and ECC or RSA for public-key operations. The library also includes key derivation, deterministic
-random bit generators, and legacy DES and TDEA for existing protocols.
+| I need to…                                                | Start with                                                                                            |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Encrypt and authenticate packets or stored records        | [AES-GCM or AES-CCM](docs/api.md#authenticated-encryption)                                            |
+| Verify a firmware signature with a provisioned public key | [ECDSA](docs/ec.md) or [RSA](docs/rsa.md) verification. Key generation is a separate build option.    |
+| Authenticate messages or derive keys                      | [HMAC and key derivation](docs/api.md#hashes-and-key-derivation), [AES-CMAC](docs/api.md#tag-lengths) |
 
-Your application supplies the buffers and workspaces. Parsed fields borrow the original encoded
-bytes, so keep those bytes available while you use the result.
+[Start in C](#quick-start-in-c) · [Start in Rust](docs/rust.md) · [Measure flash and RAM](docs/benchmarks.md)
 
 ## Quick start in C
 
@@ -67,73 +68,22 @@ add_subdirectory(path/to/tiny-crypto-c)
 target_link_libraries(firmware PRIVATE tiny-crypto-c::tiny-crypto-c)
 ```
 
-The build guide covers installation, Arduino, and direct-source builds. [Building and integrating](docs/building.md)
-
-## Use Rust
-
-Add `tiny-crypto-rust` from a sibling checkout and enable `sha256` to run the
-example below. Cargo needs Rust 1.85 or newer, CMake 3.24 or newer, a C compiler,
-and libclang.
-
-```toml
-[dependencies]
-tiny-crypto-rust = { path = "../tiny-crypto-c/bindings/rust/safe", default-features = false, features = ["sha256"] }
-```
-
-```rust
-use tiny_crypto_rust::hash::Sha256;
-
-fn main() -> Result<(), tiny_crypto_rust::Error> {
-    let digest = Sha256::digest(b"abc")?;
-    assert_eq!(digest[..4], [0xba, 0x78, 0x16, 0xbf]);
-    Ok(())
-}
-```
-
-Use Cargo features for a library dependency or a manifest to set the limits for
-the whole application. [Configure a Rust build](docs/rust.md#select-an-application-profile)
-
-Build and flash the AES-128 example for Pico or Pico 2.
-[Pico instructions](docs/rust-testing.md#run-aes-128-on-pico-or-pico-2)
+Use `find_package(tiny-crypto-c CONFIG REQUIRED)` if you've installed the library separately.
+[CMake installation](docs/building.md#installing) · [Arduino and direct-source builds](docs/building.md#direct-source-builds)
 
 ## Fit the build to your application
 
-Enable individual operations to control flash and RAM use. For example, a Rust build with
-`aes128-block-encrypt` includes AES-128 block encryption. Enable an authenticated mode such as
-GCM if your protocol needs message protection, and follow its nonce and tag requirements.
-[Authenticated encryption](docs/api.md#authenticated-encryption)
+**C and C++.** Select operations with CMake switches, then choose the `micro`, `mini`, or
+`desktop` resource profile to tune settings such as the AES S-box implementation.
+[Minimal C build](docs/configuration.md#minimal-build) · [C++ wrappers](docs/cpp.md)
 
-The C build separates application targets from the `micro`, `mini`, and `desktop` resource
-profiles, which tune memory and speed. The configuration guide lists switches for individual
-operations and options such as the AES S-box implementation.
-[Application targets](docs/targets.md) · [Configuration](docs/configuration.md)
+**Rust.** Cargo features start empty. Pick `aes128-block-encrypt` for a protocol that calls only
+the AES-128 block primitive, or choose your protocol's authenticated mode to protect a message.
+[Cargo features and examples](docs/rust.md) · [Pico and Pico 2 builds](docs/rust-testing.md#run-aes-128-on-pico-or-pico-2)
 
-Size caller-owned workspaces for the operations you use. The benchmark guide reports flash and
-static RAM for Arduino Uno and Raspberry Pi Pico 2. The API guide explains work budgets for
-operations such as parsing certificates. [Benchmarks](docs/benchmarks.md) ·
-[Workspaces and limits](docs/api.md#workspaces-and-limits)
-
-## Integrate a credential reader
-
-Select the CMake `TINY_CRYPTO_TARGET` for your application.
-
-| Application         | Target value                                                                      |
-| ------------------- | --------------------------------------------------------------------------------- |
-| DESFire application | `desfire` for AES and TDEA modes, chained CMAC, AN10922, and CRCs                 |
-| PIV reader          | `piv` for PIV commands, secure messaging, certificate validation, and card checks |
-| TWIC reader         | `twic` for the PIV features plus TWIC Legacy and NEXGEN                           |
-| ePassport reader    | `mrtd` for Doc 9303 cryptographic primitives, LDS, and EAC CVC parsing            |
-
-Choose the card profile and supply your APDU transport and trust sources. The C reader example
-shows how to collect the card objects, validate the credential, and select the checks your
-application requires before accepting it. [Credential reader](docs/credential-reader.md) ·
-[Card check](docs/piv-card-check.md)
-
-## Link from a host application
-
-Enable the optional shared library to call SHA digests and ECDSA verification through a
-versioned C ABI. The interop examples show calls from .NET, Python, and Rust.
-[FFI guide](docs/ffi.md)
+The Arduino Uno and Pico 2 benchmarks report linked flash and static RAM by operation. Use
+those figures to compare configurations and measure stack use with your own firmware.
+[Embedded benchmarks](docs/benchmarks.md) · [Workspaces and limits](docs/api.md#workspaces-and-limits)
 
 ## Test and review a build
 
@@ -150,7 +100,8 @@ lists the test vectors, captured fixtures, sanitizers, and fuzz targets.
 
 ## Documentation
 
-- **API and platforms.** [C API](docs/api.md), [C++ wrappers](docs/cpp.md), [ESP32-P4](docs/esp32-p4.md),
+- **API and platforms.** [C API](docs/api.md), [C++ wrappers](docs/cpp.md), [Rust](docs/rust.md),
+  [shared C ABI and .NET, Python, and Rust interop](docs/ffi.md), [ESP32-P4](docs/esp32-p4.md),
   and [migrating from 1.x](docs/migration-2.0.md).
 - **Cryptography.** [Block modes](docs/api.md#block-cipher-modes),
   [DES and TDEA](docs/api.md#des-and-tdea), [DES MACs](docs/api.md#des-message-authentication),
@@ -164,7 +115,8 @@ lists the test vectors, captured fixtures, sanitizers, and fuzz targets.
   [trust anchors](docs/x509-trust-anchors.md), [CRL parsing](docs/x509-crl.md),
   [revocation](docs/x509-revocation.md), [OCSP](docs/x509-ocsp.md), [CMS](docs/cms.md),
   and [validation contexts](docs/validation.md).
-- **Smart cards.** [APDUs](docs/apdu.md), [PIV commands](docs/piv-card.md),
+- **Smart cards.** [Application targets](docs/targets.md), [credential reader](docs/credential-reader.md),
+  [card check](docs/piv-card-check.md), [APDUs](docs/apdu.md), [PIV commands](docs/piv-card.md),
   [secure messaging](docs/piv-sm.md), [PIV CVCs](docs/piv-cvc.md), [FASC-N](docs/fascn.md),
   [PIV and TWIC validation](docs/credential-validation.md), [TWIC canceled card lists](docs/twic-ccl.md),
   [TWIC barcodes](docs/twic-barcode.md), and [LDS security objects](docs/lds.md).

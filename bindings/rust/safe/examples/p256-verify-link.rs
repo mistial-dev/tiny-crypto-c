@@ -39,6 +39,32 @@ fn known_answer() -> bool {
 #[cfg(not(target_os = "none"))]
 fn main() {
     assert!(known_answer());
+
+    #[cfg(tc_capability = "sha256")]
+    verify_sample_payload();
+}
+
+#[cfg(all(not(target_os = "none"), tc_capability = "sha256"))]
+fn verify_sample_payload() {
+    use tiny_crypto_rust::{hash::Sha256, Error};
+
+    // The verifier gets this key from its own trusted storage.
+    let key = p256::PublicKey::from_sec1(PUBLIC_KEY).expect("load provisioned key");
+    let work = p256::work_units(Operation::VerifyPrehashed).expect("P-256 verification enabled");
+    let mut workspace = VerificationWorkspace::new();
+    let mut verify = |payload: &[u8]| {
+        let digest = Sha256::digest(payload)?;
+        p256::verify_prehashed(
+            &key,
+            &digest,
+            &SIGNATURE,
+            &mut workspace,
+            &mut WorkBudget::new(work),
+        )
+    };
+
+    verify(b"sample").expect("accept the signed payload");
+    assert_eq!(verify(b"Sample"), Err(Error::Invalid));
 }
 
 #[cfg(target_os = "none")]

@@ -209,6 +209,7 @@ jobs:
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-gcm-seal,aes256-gcm-open --test known_answers
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-cmac-generate,aes256-cmac-verify --doc
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features rsa2048-raw-public,rsa3072-keygen --test rsa_public
+          cargo +1.85.0 run --locked -p tiny-crypto-rust --features sha256,p256-ecdsa-verify-prehashed --example p256-verify-link
       - name: Test the exhaustive host selection matrix
         if: env.TC_PRE_RELEASE == 'true'
         env:

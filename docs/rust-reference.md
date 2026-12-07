@@ -4,10 +4,53 @@
 
 # Rust API and selector reference
 
-[Configure a build](rust.md#select-an-application-profile) ·
+[Quick start](rust.md) ·
 [Complete selector list](../bindings/rust/sys/capabilities.toml)
 
 `Error` implements `core::error::Error` on hosts and on bare metal.
+
+## Application builds
+
+Use Cargo features for operations a dependency always needs. If you depend on
+the Git repository, pin a revision or release tag in your `Cargo.toml`.
+[Git dependencies](https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#specifying-dependencies-from-git-repositories)
+
+The final application can add selections through `TINY_CRYPTO_CONFIG`. Use the
+manifest for selectors marked `cargo = false` and to set an `allow` list for the
+whole build. Cargo's dependency features and the manifest's `select` list are
+combined. The build fails when the resulting public capabilities exceed `allow`.
+Both manifest lists expand shortcuts.
+
+For example, keep the `sha256` feature from the quick start and add P-256
+verification. Save the following as `crypto.toml` in your application.
+
+```toml
+schema = 1
+select = ["p256-ecdsa-verify-prehashed"]
+allow = ["sha256", "p256-ecdsa-verify-prehashed"]
+
+[limits]
+flash_bytes = 32768
+static_ram_bytes = 2048
+```
+
+```sh
+TINY_CRYPTO_CONFIG="$PWD/crypto.toml" cargo check
+```
+
+Run `cargo tree -e features` to see what each dependency requests. `BUILD_REPORT`
+lists the resolved operations, target, and build fingerprint. To check the
+example's limits, build and link your firmware, then pass its ELF and the sys
+crate's `out/build-report.json` from the same build to the image checker. The
+checker includes the runtime in the totals. It uses `arm-none-eabi-size` by
+default. Use `--size-tool` to select another tool.
+[Image checker](../tools/check_rust_image.py)
+
+```sh
+python3 tools/check_rust_image.py path/to/build-report.json path/to/firmware.elf
+```
+
+Use `full` for host testing. [Test commands](rust-testing.md#run-the-host-checks)
 
 ## Cryptography reference
 
@@ -255,6 +298,20 @@ For example, selecting `p256-ecdsa-verify-prehashed` and `p384-keygen` exposes P
 verification and P-384 generation. Each curve module reports the required budget through
 `work_units`. Callers supply aligned scratch through `KeyWorkspace`, `VerificationWorkspace`
 or `SigningWorkspace`, and implement `Entropy` for key generation or randomized signing.
+
+Run the P-256 example from the repository root. It hashes a signed payload,
+verifies it with a provisioned public key, then checks that changing one byte
+causes verification to fail.
+
+```sh
+cargo run --locked -p tiny-crypto-rust --features sha256,p256-ecdsa-verify-prehashed --example p256-verify-link
+```
+
+For firmware verification, hash the bytes specified by your update format and
+verify the signature with the key your device already trusts. The example
+uses an uncompressed SEC 1 public key and a 64-byte `r || s` signature. The
+embedded probe measures verification starting with a precomputed digest.
+[Verification stack measurements](rust-testing.md#check-stack-use-on-cortex-m4)
 
 ### RSA
 
