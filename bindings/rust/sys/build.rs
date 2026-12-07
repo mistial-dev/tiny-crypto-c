@@ -228,46 +228,85 @@ struct NativeOption {
     value_set: Option<String>,
 }
 
-fn build_native(config: &mut cmake::Config, out: &Path, registry: &Registry) -> PathBuf {
-    let current: BTreeSet<_> = registry
-        .features
-        .iter()
-        .map(|option| {
-            let suffix = option
-                .name
-                .strip_prefix("TC_")
-                .expect("invalid native feature name");
-            format!("TINY_CRYPTO_{suffix}")
-        })
-        .collect();
+fn build_native(
+    config: &mut cmake::Config,
+    out: &Path,
+    registry: &Registry,
+    options: &BTreeMap<String, String>,
+) -> PathBuf {
+    use std::fmt::Write;
+
+    const LEDGER_HEADER: &str = "rust-managed-options-v1\n";
+    const CONDITIONAL_OPTIONS: [&str; 2] = [
+        "TINY_CRYPTO_AES_DYNAMIC_WIDTHS",
+        "TINY_CRYPTO_RSA_GENERATE_BITS",
+    ];
+
     let recorded = out.join("cmake-feature-options.txt");
     let previous = fs::read_to_string(&recorded).unwrap_or_default();
-    let previously_registered: BTreeSet<_> = previous.lines().collect();
-    if let Ok(cache) = fs::read_to_string(out.join("build/CMakeCache.txt")) {
-        for entry in cache.lines() {
-            let Some((name, _)) = entry.split_once(':') else {
-                continue;
-            };
-            let was_registered =
-                previously_registered.contains(name) || registry.retired_options.contains_key(name);
-            // CMake applies -U after -D. Keep the pattern exact and leave current options in place.
-            if was_registered
-                && !current.contains(name)
-                && name.starts_with("TINY_CRYPTO_")
-                && name
-                    .bytes()
-                    .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
-            {
-                config.configure_arg(format!("-U{name}"));
-            }
+    let mut stale: BTreeSet<_> = registry
+        .retired_options
+        .keys()
+        .map(String::as_str)
+        .chain(CONDITIONAL_OPTIONS)
+        .collect();
+    if let Some(previously_owned) = previous.strip_prefix(LEDGER_HEADER) {
+        stale.extend(previously_owned.lines());
+    } else {
+        // Older builds recorded the entire native registry. Keep registered
+        // options that the caller could have set directly in the CMake cache.
+        let registered: BTreeSet<_> = registry
+            .features
+            .iter()
+            .map(|option| {
+                let suffix = option
+                    .name
+                    .strip_prefix("TC_")
+                    .expect("invalid native option");
+                format!("TINY_CRYPTO_{suffix}")
+            })
+            .collect();
+        stale.extend(previous.lines().filter(|name| !registered.contains(*name)));
+    }
+
+    // Keep project selectors off the process command line. Reapply them
+    // when Cargo reuses a configured CMake build directory.
+    let mut content = String::new();
+    for name in stale {
+        if native_cache_option(name) && !options.contains_key(name) {
+            writeln!(content, "unset({name} CACHE)").unwrap();
         }
     }
+    for (name, value) in options {
+        assert!(native_cache_option(name), "invalid CMake option");
+        assert!(!value.contains("]]"), "invalid CMake option value");
+        writeln!(
+            content,
+            r#"set({name} [[{value}]] CACHE STRING "Rust native selector" FORCE)"#
+        )
+        .unwrap();
+    }
+    let preload = out.join("rust-native-selectors.cmake");
+    if fs::read_to_string(&preload).ok().as_deref() != Some(content.as_str()) {
+        fs::write(&preload, content).expect("could not write CMake selector preload");
+    }
+    config.configure_arg("-C").configure_arg(&preload);
     let install = config.build();
-    let current = current.into_iter().collect::<Vec<_>>().join("\n");
+    let mut current = LEDGER_HEADER.to_owned();
+    for name in options.keys() {
+        writeln!(current, "{name}").unwrap();
+    }
     if current != previous {
         fs::write(recorded, current).expect("could not record CMake feature options");
     }
     install
+}
+
+fn native_cache_option(name: &str) -> bool {
+    name.starts_with("TINY_CRYPTO_")
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
 fn expand_selectors(
@@ -798,21 +837,26 @@ fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo did not provide OUT_DIR"));
     let mut config = cmake::Config::new(".");
     config
-        .define("TINY_CRYPTO_TARGET", "")
-        .define("TINY_CRYPTO_RESOURCE_PROFILE", "")
-        .define("TINY_CRYPTO_BUILD_TESTS", "OFF")
-        .define("TINY_CRYPTO_BUILD_BENCHMARKS", "OFF")
-        .define("TINY_CRYPTO_BUILD_FFI", "OFF")
         .define("CMAKE_INSTALL_LIBDIR", "lib")
         .define("CMAKE_INSTALL_INCLUDEDIR", "include")
         .profile("MinSizeRel");
+    let mut options = BTreeMap::from(
+        [
+            ("TINY_CRYPTO_TARGET", ""),
+            ("TINY_CRYPTO_RESOURCE_PROFILE", ""),
+            ("TINY_CRYPTO_BUILD_TESTS", "OFF"),
+            ("TINY_CRYPTO_BUILD_BENCHMARKS", "OFF"),
+            ("TINY_CRYPTO_BUILD_FFI", "OFF"),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned())),
+    );
     for switch in switches {
         let option = switch
             .strip_prefix("TC_")
             .expect("invalid native feature name");
-        config.define(
+        options.insert(
             format!("TINY_CRYPTO_{option}"),
-            if native.contains(switch) { "ON" } else { "OFF" },
+            if native.contains(switch) { "ON" } else { "OFF" }.to_owned(),
         );
     }
     for (operation, widths) in &aes_modes {
@@ -825,7 +869,7 @@ fn main() {
                 .collect::<Vec<_>>()
                 .join("-")
         };
-        config.define(format!("TINY_CRYPTO_AES_{operation}_WIDTHS"), mask);
+        options.insert(format!("TINY_CRYPTO_AES_{operation}_WIDTHS"), mask);
     }
     for (operation, widths) in &des_modes {
         let mask = if widths.is_empty() {
@@ -842,12 +886,12 @@ fn main() {
                 .collect::<Vec<_>>()
                 .join("-")
         };
-        config.define(format!("TINY_CRYPTO_DES_BINDING_{operation}_WIDTHS"), mask);
+        options.insert(format!("TINY_CRYPTO_DES_BINDING_{operation}_WIDTHS"), mask);
     }
     for (selection, mask) in &iso9797_masks {
-        config.define(
+        options.insert(
             format!("TINY_CRYPTO_DES_ISO9797_{selection}_PADDINGS"),
-            ISO9797_PADDING_PRESETS[*mask as usize],
+            ISO9797_PADDING_PRESETS[*mask as usize].to_owned(),
         );
     }
     let cs2 = native.contains("TC_PIV_SM_ENABLE_RAW_CS2");
@@ -873,7 +917,7 @@ fn main() {
             .map(u16::to_string)
             .collect::<Vec<_>>()
             .join("-");
-        config.define("TINY_CRYPTO_AES_DYNAMIC_WIDTHS", widths);
+        options.insert("TINY_CRYPTO_AES_DYNAMIC_WIDTHS".to_owned(), widths);
     }
     for (operation, curves) in &ec_curves {
         let mut curves = curves.clone();
@@ -893,11 +937,11 @@ fn main() {
                 .collect::<Vec<_>>()
                 .join("-")
         };
-        config.define(format!("TINY_CRYPTO_EC_{operation}_CURVES"), mask);
+        options.insert(format!("TINY_CRYPTO_EC_{operation}_CURVES"), mask);
     }
     if !rsa_keygen.is_empty() {
-        config.define(
-            "TINY_CRYPTO_RSA_GENERATE_BITS",
+        options.insert(
+            "TINY_CRYPTO_RSA_GENERATE_BITS".to_owned(),
             rsa_keygen
                 .iter()
                 .map(|width| format!("r{width}"))
@@ -915,7 +959,7 @@ fn main() {
                 .collect::<Vec<_>>()
                 .join("-")
         };
-        config.define(format!("TINY_CRYPTO_RSA_{operation}_BITS"), mask);
+        options.insert(format!("TINY_CRYPTO_RSA_{operation}_BITS"), mask);
     }
     for (option, pairs) in &rsa_padding_pairs {
         let value = if pairs.is_empty() {
@@ -923,7 +967,7 @@ fn main() {
         } else {
             pairs.iter().copied().collect::<Vec<_>>().join("+")
         };
-        config.define(format!("TINY_CRYPTO_RSA_{option}"), value);
+        options.insert(format!("TINY_CRYPTO_RSA_{option}"), value);
     }
     for (operation, profiles) in &tlv_profiles {
         let value = if profiles.is_empty() {
@@ -931,7 +975,7 @@ fn main() {
         } else {
             profiles.join("+")
         };
-        config.define(
+        options.insert(
             format!(
                 "TINY_CRYPTO_TLV_{}_PROFILES",
                 operation.to_ascii_uppercase()
@@ -939,8 +983,8 @@ fn main() {
             value,
         );
     }
-    config.define(
-        "TINY_CRYPTO_DER_OPERATIONS",
+    options.insert(
+        "TINY_CRYPTO_DER_OPERATIONS".to_owned(),
         if der_operations.is_empty() {
             "none".to_owned()
         } else {
@@ -1000,8 +1044,8 @@ fn main() {
             &ocsp_request_hashes,
         ),
     ] {
-        config.define(
-            option,
+        options.insert(
+            option.to_owned(),
             if selections.is_empty() {
                 "none".to_owned()
             } else {
@@ -1009,32 +1053,32 @@ fn main() {
             },
         );
     }
-    config.define(
-        "TINY_CRYPTO_CREDENTIAL_FORMAT_OPERATIONS",
+    options.insert(
+        "TINY_CRYPTO_CREDENTIAL_FORMAT_OPERATIONS".to_owned(),
         if credential_formats.is_empty() {
             "none".to_owned()
         } else {
             credential_formats.join("+")
         },
     );
-    config.define(
-        "TINY_CRYPTO_PIV_KEY_PROOF_ALGORITHMS",
+    options.insert(
+        "TINY_CRYPTO_PIV_KEY_PROOF_ALGORITHMS".to_owned(),
         if piv_proof_algorithms.is_empty() {
             "none".to_owned()
         } else {
             piv_proof_algorithms.join("+")
         },
     );
-    config.define(
-        "TINY_CRYPTO_TWIC_NEXGEN_KEY_PROOF_PADDING",
+    options.insert(
+        "TINY_CRYPTO_TWIC_NEXGEN_KEY_PROOF_PADDING".to_owned(),
         if twic_nexgen_padding.is_empty() {
             "none".to_owned()
         } else {
             twic_nexgen_padding.join("+")
         },
     );
-    config.define(
-        "TINY_CRYPTO_X509_EXPOSE_CERTIFICATE_READ",
+    options.insert(
+        "TINY_CRYPTO_X509_EXPOSE_CERTIFICATE_READ".to_owned(),
         if selected.contains("x509-certificate-read")
             || !piv_proof_algorithms.is_empty()
             || !twic_nexgen_padding.is_empty()
@@ -1042,7 +1086,8 @@ fn main() {
             "ON"
         } else {
             "OFF"
-        },
+        }
+        .to_owned(),
     );
     let target_flags = embedded_flags(&target);
     if !target_flags.is_empty() {
@@ -1055,7 +1100,7 @@ fn main() {
             config.cflag(flag);
         }
     }
-    let install = build_native(&mut config, &out, &registry);
+    let install = build_native(&mut config, &out, &registry, &options);
     let include = install.join("include");
     let bindings = bindgen::Builder::default()
         .header_contents(
