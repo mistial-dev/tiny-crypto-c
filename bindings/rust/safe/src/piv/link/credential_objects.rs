@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+use super::{CardError, DataObject, Link, ObjectForm, Transport};
+use crate::{
+    piv::security_authentication::{AuthenticatedSecurity, DataPart, DigestCheck},
+    tlv::Frames,
+    x509::SignatureBudget,
+    Error,
+};
+use tiny_crypto_c_sys as sys;
+
+pub(super) struct ReadError {
+    pub(super) container: u16,
+    pub(super) error: CardError,
+}
+
+pub(super) struct DigestError {
+    pub(super) container: u16,
+    pub(super) error: Error,
+}
+
+impl<T: Transport> Link<'_, T> {
+    /// Retain an exact response from this link for a required credential object.
+    pub(super) fn read_credential_object<'input>(
+        &mut self,
+        application: sys::TC_PIV_application_id,
+        tag: &[u8],
+        container: u16,
+        expected_form: ObjectForm,
+        buffer: &'input mut [u8],
+    ) -> Result<DataObject<'input>, ReadError> {
+        let object = self
+            .get_data(application, tag, buffer)
+            .map_err(|error| ReadError { container, error })?;
+        if object.form != expected_form || object.value.is_empty() {
+            return Err(ReadError {
+                container,
+                error: Error::Invalid.into(),
+            });
+        }
+        Ok(object)
+    }
+}
+
+/// Require an authenticated digest for these exact application value bytes.
+pub(super) fn match_digest(
+    security: &AuthenticatedSecurity<'_, '_>,
+    container: u16,
+    value: &[u8],
+    budget: &mut SignatureBudget,
+) -> Result<(), DigestError> {
+    let result = security.check_digest(
+        container,
+        &[DataPart::new(value)],
+        &mut Frames::<4>::new(),
+        budget,
+    );
+    match result {
+        Ok(DigestCheck::Match) => Ok(()),
+        Ok(DigestCheck::Mismatch | DigestCheck::Unmapped) => Err(DigestError {
+            container,
+            error: Error::Invalid,
+        }),
+        Err(error) => Err(DigestError { container, error }),
+    }
+}

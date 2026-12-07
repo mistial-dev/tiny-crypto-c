@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+use super::super::{
+    credential_objects::{match_digest, DigestError, ReadError},
+    TWIC_APPLICATION,
+};
 use super::{
     accepted, unix, validate_retained, AuthenticatedCredential, AuthenticationError, Cancellation,
     Check, Credential, Execution, Link, Policy, PublicKey, Scratch, SignatureBudget,
@@ -10,10 +14,8 @@ use crate::{
             certificate::{read, EncodedCertificate, ReadProfile},
             ContainerEncoding,
         },
-        security_authentication::{self, AuthenticatedSecurity, DataPart, DigestCheck},
-        DataObject, ObjectForm,
+        security_authentication, ObjectForm,
     },
-    tlv::Frames,
     Entropy, Error,
 };
 use core::num::NonZeroUsize;
@@ -23,6 +25,7 @@ use tiny_crypto_c_sys as sys;
 use crate::{
     credentials::twic::PrivacyKey,
     piv::biometric_authentication::{self, RecordFormat},
+    piv::security_authentication::AuthenticatedSecurity,
     tlv::{Iso7816, Limits},
 };
 
@@ -140,13 +143,19 @@ impl<T: Transport> Link<'_, T> {
         ) -> Result<(), Error>,
     ) -> Result<LiveCredential<'input>, AuthenticationError> {
         let link = self.state();
-        if link.application != super::super::TWIC_APPLICATION
+        if link.application != TWIC_APPLICATION
             || link.profile != sys::TC_PIV_card_profile_TC_TWIC_NEXGEN_CARD
         {
             return Err(AuthenticationError::Proof(super::CardError::Refused));
         }
         let at = (execution.now)().map_err(AuthenticationError::Time)?;
-        let card = self.card_object(&CARD, 0x0500, reads.certificate)?;
+        let card = self.read_credential_object(
+            TWIC_APPLICATION,
+            &CARD,
+            0x0500,
+            ObjectForm::Container,
+            reads.certificate,
+        )?;
         let limits = policy.card.cms_path_inputs().1.parsing;
         let max_encoded = NonZeroUsize::new(limits.max_input)
             .ok_or(AuthenticationError::Certificate(Error::Argument))?;
@@ -158,7 +167,13 @@ impl<T: Transport> Link<'_, T> {
                 return Err(AuthenticationError::Certificate(Error::Unsupported));
             }
         };
-        let chuid = self.card_object(&CHUID, CHUID_ID, reads.signed_chuid)?;
+        let chuid = self.read_credential_object(
+            TWIC_APPLICATION,
+            &CHUID,
+            CHUID_ID,
+            ObjectForm::Container,
+            reads.signed_chuid,
+        )?;
         let checked = validate_retained(
             Credential {
                 certificate_der: der,
@@ -173,7 +188,13 @@ impl<T: Transport> Link<'_, T> {
         )?;
         cancellation.check(checked.chuid.chuid().fascn, unix(at)?)?;
 
-        let security = self.card_object(&SECURITY, 0x9000, reads.security)?;
+        let security = self.read_credential_object(
+            TWIC_APPLICATION,
+            &SECURITY,
+            0x9000,
+            ObjectForm::Container,
+            reads.security,
+        )?;
         let security = accepted(
             security_authentication::authenticate(
                 &checked.chuid,
@@ -293,24 +314,6 @@ impl<T: Transport> Link<'_, T> {
         })
     }
 
-    fn card_object<'input>(
-        &mut self,
-        tag: &[u8],
-        container: u16,
-        buffer: &'input mut [u8],
-    ) -> Result<DataObject<'input>, AuthenticationError> {
-        let object = self
-            .get_twic_data(tag, buffer)
-            .map_err(|error| AuthenticationError::Read { container, error })?;
-        if object.form != ObjectForm::Container || object.value.is_empty() {
-            return Err(AuthenticationError::Read {
-                container,
-                error: Error::Invalid.into(),
-            });
-        }
-        Ok(object)
-    }
-
     #[cfg(tc_nexgen_live_biometric)]
     fn biometric_record<'input>(
         &mut self,
@@ -322,7 +325,13 @@ impl<T: Transport> Link<'_, T> {
         budget: &mut SignatureBudget,
     ) -> Result<&'input [u8], AuthenticationError> {
         let container = route.container;
-        let object = self.card_object(&route.tag, container, storage.response)?;
+        let object = self.read_credential_object(
+            TWIC_APPLICATION,
+            &route.tag,
+            container,
+            ObjectForm::Container,
+            storage.response,
+        )?;
         match_digest(security, container, object.value, budget)?;
         let error = |error| AuthenticationError::Biometric { container, error };
         let payload = Iso7816::read(object.value, limits).map_err(error)?;
@@ -339,24 +348,14 @@ impl<T: Transport> Link<'_, T> {
     }
 }
 
-fn match_digest(
-    security: &AuthenticatedSecurity<'_, '_>,
-    container: u16,
-    value: &[u8],
-    budget: &mut SignatureBudget,
-) -> Result<(), AuthenticationError> {
-    let result = security.check_digest(
-        container,
-        &[DataPart::new(value)],
-        &mut Frames::<4>::new(),
-        budget,
-    );
-    match result {
-        Ok(DigestCheck::Match) => Ok(()),
-        Ok(DigestCheck::Mismatch | DigestCheck::Unmapped) => Err(AuthenticationError::Digest {
-            container,
-            error: Error::Invalid,
-        }),
-        Err(error) => Err(AuthenticationError::Digest { container, error }),
+impl From<ReadError> for AuthenticationError {
+    fn from(ReadError { container, error }: ReadError) -> Self {
+        Self::Read { container, error }
+    }
+}
+
+impl From<DigestError> for AuthenticationError {
+    fn from(DigestError { container, error }: DigestError) -> Self {
+        Self::Digest { container, error }
     }
 }

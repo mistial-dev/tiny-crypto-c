@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#[cfg(tc_capability = "twic-nexgen-authenticate-live")]
+mod credential_objects;
 #[cfg(tc_piv_inventory)]
 pub mod inventory;
 #[cfg(tc_piv_key_proof)]
