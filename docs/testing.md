@@ -8,9 +8,9 @@ Run the host tests from a checkout. CMake builds the enabled munit and doctest t
 and configuration checks. The test fixtures are already in the source tree.
 
 ```sh
-cmake -S . -B build -DTINY_CRYPTO_BUILD_TESTS=ON
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure --label-exclude '^extended$'
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DTINY_CRYPTO_BUILD_TESTS=ON
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure --label-exclude '^extended$'
 ```
 
 Use `ctest --test-dir build --show-only` to list the configured tests. Build the executable before
@@ -39,8 +39,9 @@ RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_format_selectors.py
 Use `--family x509_path` to run only the X.509 path profiles. Run with `--help` for the full
 list of families.
 
-The AES runner checks known answers and native archive symbols for all 66 combinations of
-key size and operation. Use `--width` or `--operation` to target one part of the matrix.
+The AES runner checks known answers and native archive symbols across all three key widths.
+It covers operation selectors, their shortcuts, and mixed-width builds. Use `--width` or
+`--operation` to target one part of the matrix.
 
 ```sh
 RUSTUP_TOOLCHAIN=1.85.0 python3 tests/rust/check_aes_archive.py
@@ -77,11 +78,11 @@ MemorySanitizer uses a dedicated Clang build because every linked object must be
 Individual `TINY_CRYPTO_*` options override the profile defaults.
 
 ```sh
-cmake -S . -B build-full \
+cmake -S . -B build-full -DCMAKE_BUILD_TYPE=Release \
   -DTINY_CRYPTO_BUILD_TESTS=ON \
   -DTINY_CRYPTO_RESOURCE_PROFILE=desktop
-cmake --build build-full --parallel
-ctest --test-dir build-full --output-on-failure
+cmake --build build-full --config Release --parallel
+ctest --test-dir build-full -C Release --output-on-failure
 ```
 
 Configuration tests compile minimal, maximal and invalid combinations and check that the installed
