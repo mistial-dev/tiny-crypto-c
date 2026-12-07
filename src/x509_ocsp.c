@@ -484,7 +484,7 @@ static TC_TLV_result read_basic_syntax(TC_bytes encoded, const TC_TLV_limits* li
                                        TC_X509_ocsp_response* out)
 {
   TC_TLV_reader basic, data, responses;
-  TC_TLV_element field, certificates = {0};
+  TC_TLV_element field = {0}, certificates = {0};
   TC_TLV_result status = open_basic(encoded, limits, tree, &basic, &out->signed_bytes);
   if (status == TC_TLV_OK)
     status = read_response_data(out->signed_bytes, limits, &data, &field, &out->produced_at,
@@ -1134,12 +1134,13 @@ TC_TLV_result TC_X509_ocsp_request_encode(const TC_X509_ocsp_encode_request* req
     return TC_TLV_ARGUMENT;
   /* Every later failure reports no encoding, except a short buffer. */
   *length = 0;
+#if TC_X509_OCSP_REQUEST_HASH_ALGORITHMS != TC_OCSP_REQUEST_HASH_ALL_ENABLED
   const unsigned hash_bit =
       hash == TC_HASH_SHA1 ? TC_OCSP_REQUEST_HASH_SHA1 : TC_OCSP_REQUEST_HASH_SHA256;
-  if (!cert_id_hash_supported(hash) ||
-      (TC_X509_OCSP_REQUEST_HASH_ALGORITHMS != TC_OCSP_REQUEST_HASH_ALL_ENABLED &&
-       !(TC_X509_OCSP_REQUEST_HASH_ALGORITHMS & hash_bit)) ||
-      !tc_hash_available(hash) || !tc_hash_info_get(hash, &info))
+  if (!(TC_X509_OCSP_REQUEST_HASH_ALGORITHMS & hash_bit))
+    return TC_TLV_UNSUPPORTED;
+#endif
+  if (!cert_id_hash_supported(hash) || !tc_hash_available(hash) || !tc_hash_info_get(hash, &info))
     return TC_TLV_UNSUPPORTED;
   TC_X509_workspace parser = {workspace->frames, workspace->oids, workspace->oid_capacity};
   TC_X509_certificate target;

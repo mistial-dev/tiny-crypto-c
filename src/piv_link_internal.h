@@ -26,17 +26,22 @@
 static inline int tc_piv_public_application(TC_PIV_application_id application, unsigned piv,
                                             unsigned twic)
 {
+#if TC_PIV_COMMAND_OPERATIONS == TC_PIV_CMD_OP_ALL_ENABLED
+  (void)application;
+  (void)piv;
+  (void)twic;
+  return 1;
+#else
   switch (application) {
   case TC_PIV_APPLICATION_PIV:
-    return TC_PIV_COMMAND_OPERATIONS == TC_PIV_CMD_OP_ALL_ENABLED ||
-           (TC_PIV_COMMAND_OPERATIONS & piv);
+    return (TC_PIV_COMMAND_OPERATIONS & piv) != 0;
   case TC_PIV_APPLICATION_TWIC:
-    return TC_PIV_COMMAND_OPERATIONS == TC_PIV_CMD_OP_ALL_ENABLED ||
-           (TC_PIV_COMMAND_OPERATIONS & twic);
+    return (TC_PIV_COMMAND_OPERATIONS & twic) != 0;
   default:
     /* Let the command handle unknown and unselected application state. */
     return 1;
   }
+#endif
 }
 
 /* Private command entry points shared by composed card workflows. */

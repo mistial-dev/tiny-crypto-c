@@ -17,10 +17,15 @@ static int cms_kind_valid(TC_PIV_CMS_kind kind)
 
 static int cms_kind_enabled(TC_PIV_CMS_kind kind)
 {
-  return TC_ENABLE_PIV_OBJECTS || (TC_PIV_ENABLE_CMS_CHUID && kind == TC_PIV_CMS_CHUID) ||
+#if TC_ENABLE_PIV_OBJECTS
+  (void)kind;
+  return 1;
+#else
+  return (TC_PIV_ENABLE_CMS_CHUID && kind == TC_PIV_CMS_CHUID) ||
          (TC_PIV_ENABLE_CMS_SECURITY && kind == TC_PIV_CMS_SECURITY) ||
          (TC_PIV_ENABLE_CMS_BIOMETRIC &&
           (kind == TC_PIV_CMS_BIOMETRIC || kind == TC_PIV_CMS_BIOMETRIC_FIPS201_1));
+#endif
 }
 
 static int cms_identifiers_present(TC_PIV_CMS_kind kind, TC_bytes fascn, TC_bytes uuid)

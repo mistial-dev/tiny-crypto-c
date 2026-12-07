@@ -13,10 +13,13 @@ uint32_t TC_RSA_encode_v15_work(const TC_RSA_v15_options* options, size_t modulu
   tc_hash_info info;
   if (!options || !tc_hash_info_get(options->hash, &info))
     return 0;
+#if TC_RSA_ENABLE_USE
+  const unsigned allowed = TC_RSA_ENABLED_WIDTHS;
+#else
   const tc_rsa_v15_widths widths = tc_rsa_v15_selection(options->hash);
-  const unsigned allowed = TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS
-                                             : widths.encode | widths.verify | widths.prepared |
-                                                   widths.sign_full | widths.sign_crt;
+  const unsigned allowed =
+      widths.encode | widths.verify | widths.prepared | widths.sign_full | widths.sign_crt;
+#endif
   if (!(allowed & tc_rsa_modulus_mask(modulus_bytes)))
     return 0;
   return (uint32_t)modulus_bytes;

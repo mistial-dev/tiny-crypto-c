@@ -417,14 +417,14 @@ fail:
 #define TC_KDF_STORAGE(CTX, PRF, KEYED, DIGESTLEN, CHAIN)                                          \
   CTX ctx;                                                                                         \
   const struct tc_kdf_prf prf = PRF;                                                               \
-  uint8_t keyed[KEYED], block[DIGESTLEN], chain[(CHAIN) ? (DIGESTLEN) : 1];                        \
-  const struct tc_kdf_state state = {keyed, sizeof keyed, &ctx, (CHAIN) ? chain : NULL, block}
+  uint8_t keyed[KEYED], block[DIGESTLEN];                                                          \
+  const struct tc_kdf_state state = {keyed, sizeof keyed, &ctx, CHAIN, block}
 
 #define TC_KDF_DEFINE_COUNTER(NAME, PRF, CTX, KEYED, DIGESTLEN)                                    \
   TC_status TC_KBKDF_##NAME##_counter(TC_bytes key, const struct TC_KBKDF_params* params,          \
                                       TC_bytes before, TC_bytes after, TC_buffer out)              \
   {                                                                                                \
-    TC_KDF_STORAGE(CTX, PRF, KEYED, DIGESTLEN, 0);                                                 \
+    TC_KDF_STORAGE(CTX, PRF, KEYED, DIGESTLEN, NULL);                                              \
     return tc_kdf_derive(&prf, TC_KDF_MODE_COUNTER, key, params, before, after, out, &state);      \
   }
 
@@ -432,7 +432,8 @@ fail:
   TC_status TC_KBKDF_##NAME##_feedback(TC_bytes key, const struct TC_KBKDF_params* params,         \
                                        TC_bytes iv, TC_bytes fixed, TC_buffer out)                 \
   {                                                                                                \
-    TC_KDF_STORAGE(CTX, PRF, KEYED, DIGESTLEN, 1);                                                 \
+    uint8_t chain[DIGESTLEN];                                                                      \
+    TC_KDF_STORAGE(CTX, PRF, KEYED, DIGESTLEN, chain);                                             \
     return tc_kdf_derive(&prf, TC_KDF_MODE_FEEDBACK, key, params, iv, fixed, out, &state);         \
   }
 
@@ -440,7 +441,8 @@ fail:
   TC_status TC_KBKDF_##NAME##_pipeline(TC_bytes key, const struct TC_KBKDF_params* params,         \
                                        TC_bytes fixed, TC_buffer out)                              \
   {                                                                                                \
-    TC_KDF_STORAGE(CTX, PRF, KEYED, DIGESTLEN, 1);                                                 \
+    uint8_t chain[DIGESTLEN];                                                                      \
+    TC_KDF_STORAGE(CTX, PRF, KEYED, DIGESTLEN, chain);                                             \
     return tc_kdf_derive(&prf, TC_KDF_MODE_PIPELINE, key, params, (TC_bytes){NULL, 0}, fixed, out, \
                          &state);                                                                  \
   }
