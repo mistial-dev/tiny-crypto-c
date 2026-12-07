@@ -48,18 +48,49 @@
     },
     "apdu_piv_read": {
       "mcu": "atmega2560",
-      "flash": 13200,
+      "flash": 14700,
       "static_ram": 3630,
       "project_stack_estimate": 610,
-      "piv_link_bytes": 40
+      "piv_link_bytes": 41
     },
     "piv_sm_cs2": {
       "mcu": "atmega2560",
-      "flash": 36300,
+      "flash": 37500,
       "static_ram": 4970,
       "project_stack_estimate": 800,
-      "sm_framing_flash": 3200,
+      "sm_framing_flash": 3400,
       "sm_workspace_bytes": 962
+    },
+    "scp03_s8": {
+      "mcu": "atmega2560",
+      "flash": 16900,
+      "static_ram": 1220,
+      "project_stack_estimate": 690
+    },
+    "osdp_sc": {
+      "mcu": "atmega2560",
+      "flash": 9600,
+      "static_ram": 720,
+      "project_stack_estimate": 390,
+      "osdp_session_bytes": 546
+    },
+    "scp01": {
+      "mcu": "atmega2560",
+      "flash": 13100,
+      "static_ram": 1530,
+      "project_stack_estimate": 380
+    },
+    "scp02": {
+      "mcu": "atmega2560",
+      "flash": 17000,
+      "static_ram": 1630,
+      "project_stack_estimate": 390
+    },
+    "scp11b_p256": {
+      "mcu": "atmega2560",
+      "flash": 39000,
+      "static_ram": 2480,
+      "project_stack_estimate": 780
     }
   },
   "comparisons": {

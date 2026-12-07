@@ -8,8 +8,14 @@ set(tc_full_definitions
   TC_ENABLE_AES=1 TC_ENABLE_DES=1 TC_ENABLE_SHA1=1 TC_ENABLE_SHA224=1
   TC_ENABLE_SHA256=1 TC_ENABLE_SHA384=1 TC_ENABLE_SHA512=1
   TC_ENABLE_HMAC=1 TC_ENABLE_KDF=1 TC_ENABLE_HKDF=1 TC_ENABLE_KMAC256=1 TC_AVR_PROGMEM=1
-  TC_ENABLE_CRC=1 TC_ENABLE_AN10922=1
-  TC_AES_ENABLE_CBC=1 TC_AES_ENABLE_ECB=1 TC_AES_ENABLE_CTR=1
+  TC_ENABLE_CRC=1 TC_ENABLE_AN10922=1 TC_ENABLE_SCP=1 TC_ENABLE_OSDP_SC=1
+  TC_SCP_ENABLE_01=1 TC_SCP_ENABLE_02=1 TC_SCP_ENABLE_03=1 TC_SCP_ENABLE_11=1 TC_ENABLE_TLV=1
+  TC_ENABLE_EC=1 TC_EC_ENABLE_USE=1 TC_EC_ENABLE_KEYGEN=1
+  TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1 TC_EC_ENABLE_P521=1
+  TC_EC_ENABLE_BRAINPOOL_P256=1 TC_EC_ENABLE_BRAINPOOL_P384=1
+  TC_EC_ENABLE_BRAINPOOL_P512=1
+  TC_AES_ENABLE_DYNAMIC=1 TC_AES_DYNAMIC_WIDTHS=7 TC_AES_DYNAMIC_CMAC=1
+  TC_AES_DYNAMIC_CMAC_WIDTHS=7 TC_AES_ENABLE_CBC=1 TC_AES_ENABLE_ECB=1 TC_AES_ENABLE_CTR=1
   TC_AES_ENABLE_OFB=1 TC_AES_ENABLE_GCM=1
   TC_AES_ENABLE_CCM=1 TC_AES_ENABLE_EAX=1
   TC_AES_ENABLE_SIV=1 TC_AES_ENABLE_CMAC=1 TC_AES_ENABLE_KW=1
@@ -77,11 +83,13 @@ function(tc_add_c_test target library)
   add_test(NAME ${target} COMMAND ${target})
 endfunction()
 
-set(tc_test_sources src/common.c ${tc_aes_sources} ${tc_des_sources} ${tc_hash_sources}
-    src/kdf.c src/hkdf.c src/kmac.c src/an10922.c)
+set(tc_test_sources src/common.c src/ec.c ${tc_aes_sources} ${tc_des_sources} ${tc_hash_sources}
+    src/kdf.c src/hkdf.c src/kmac.c src/an10922.c src/scp.c src/scp_tdea.c src/scp01.c
+    src/scp02.c src/scp03.c src/scp_aes_message.c src/scp11.c src/osdp_sc.c
+    src/tlv.c src/tlv_walk.c src/tlv_write.c src/der.c src/hash_info.c)
 tc_add_test_library(tiny-crypto-c-test ${tc_test_sources})
 target_compile_definitions(tiny-crypto-c-test PUBLIC
-  ${tc_full_definitions} TC_AES_KEY_BITS=128 TC_AES_ENABLE_EAX_PRIME=1
+  ${tc_full_definitions} TC_ENABLE_DER=1 TC_AES_KEY_BITS=128 TC_AES_ENABLE_EAX_PRIME=1
   TC_DES_REJECT_WEAK_KEYS=0)
 
 tc_add_test_library(tiny-crypto-c-test-des-fast
@@ -150,9 +158,13 @@ tc_skip_null_guard(test_des_mac_failure)
 tc_skip_null_guard(test_des_mode_failure)
 
 tc_add_test_library(tiny-crypto-c-test-aes-runtime-sbox
-  src/common.c ${tc_aes_sources})
+  src/common.c src/scp03.c src/scp_aes_message.c ${tc_aes_sources})
 target_compile_definitions(tiny-crypto-c-test-aes-runtime-sbox PUBLIC
-  TC_AES_KEY_BITS=128 TC_AES_SBOX_MODE=2 TC_AES_ENABLE_CMAC=1 TC_AES_ENABLE_KW=1)
+  TC_AES_KEY_BITS=128 TC_AES_SBOX_MODE=2 TC_AES_ENABLE_CMAC=1 TC_AES_ENABLE_KW=1
+  TC_ENABLE_SCP=1 TC_SCP_ENABLE_01=0 TC_SCP_ENABLE_02=0 TC_SCP_ENABLE_03=1
+  TC_SCP_ENABLE_11=0 TC_AES_ENABLE_DYNAMIC=1)
+tc_add_linked_test(test_scp03_exchange_runtime_sbox tiny-crypto-c-test-aes-runtime-sbox
+  examples/scp03_exchange.c)
 
 # The opt-in S-box modes run the whole AES suite with the default key size.
 foreach(sbox_mode packed runtime-words)

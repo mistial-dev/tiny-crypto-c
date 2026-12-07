@@ -135,7 +135,7 @@ Largest PKI stack frame, including name and path processing: 456 bytes.
 | AES-128 EAX | 7,952 | 0.19% | 1,348 | 0.25% | 2,048 / 2,048 |
 | AES-128 CMAC | 7,384 | 0.18% | 1,348 | 0.25% | 2,048 / 2,048 |
 | DES CTR | 7,568 | 0.18% | 1,284 | 0.24% | 2,048 / 2,048 |
-| TDEA CTR | 7,696 | 0.18% | 1,284 | 0.24% | 2,048 / 2,048 |
+| TDEA CTR | 7,688 | 0.18% | 1,284 | 0.24% | 2,048 / 2,048 |
 | TDEA CMAC | 8,024 | 0.19% | 1,348 | 0.25% | 2,048 / 2,048 |
 | SHA-1 | 6,792 | 0.16% | 1,348 | 0.25% | 2,048 / 2,048 |
 | SHA-224 | 6,896 | 0.16% | 1,348 | 0.25% | 2,048 / 2,048 |
@@ -164,12 +164,12 @@ Largest PKI stack frame, including name and path processing: 456 bytes.
 | EAC CVC inherited EC with encoding checks | 10,968 | 0.26% | 1,284 | 0.24% | 2,048 / 2,048 |
 | X.509 RSA-2048 certificate reader | 19,932 | 0.48% | 1,284 | 0.24% | 2,048 / 2,048 |
 | X.509 EC-256 certificate reader | 19,728 | 0.47% | 1,284 | 0.24% | 2,048 / 2,048 |
-| ECDH P-256, byte limbs | 9,512 | 0.23% | 2,216 | 0.42% | 2,048 / 2,048 |
-| ECDH P-256, native limbs | 9,528 | 0.23% | 2,220 | 0.42% | 2,048 / 2,048 |
-| ECDH P-384, byte limbs | 9,640 | 0.23% | 2,680 | 0.50% | 2,048 / 2,048 |
-| ECDH P-384, native limbs | 9,648 | 0.23% | 2,684 | 0.50% | 2,048 / 2,048 |
-| PIV SM CS2 handshake and message | 27,980 | 0.67% | 3,172 | 0.60% | 2,048 / 2,048 |
-| PIV SM CS7 handshake and message | 30,448 | 0.73% | 3,700 | 0.69% | 2,048 / 2,048 |
+| ECDH P-256, byte limbs | 9,520 | 0.23% | 2,216 | 0.42% | 2,048 / 2,048 |
+| ECDH P-256, native limbs | 9,560 | 0.23% | 2,220 | 0.42% | 2,048 / 2,048 |
+| ECDH P-384, byte limbs | 9,632 | 0.23% | 2,680 | 0.50% | 2,048 / 2,048 |
+| ECDH P-384, native limbs | 9,680 | 0.23% | 2,684 | 0.50% | 2,048 / 2,048 |
+| PIV SM CS2 handshake and message | 28,148 | 0.67% | 3,172 | 0.60% | 2,048 / 2,048 |
+| PIV SM CS7 handshake and message | 30,616 | 0.73% | 3,700 | 0.69% | 2,048 / 2,048 |
 
 ## Feature definitions
 

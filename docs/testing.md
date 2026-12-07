@@ -74,6 +74,13 @@ for the full matrix.
 The sanitizer targets set `TINY_CRYPTO_SANITIZE` and cover memory safety and undefined behavior.
 MemorySanitizer uses a dedicated Clang build because every linked object must be instrumented.
 
+The secret-flow tests mark EC scalars and RSA private key material as
+uninitialized in MemorySanitizer. They check for branches and memory
+addresses driven by those values. EC tests run at `-O1`, `-O2`, `-O3`, and
+`-Os`. The harness permits the existing input-validity, signing-retry,
+and computation-fault verdicts. ECDSA charges the work budget for every
+nonce attempt, so the caller can observe how many attempts were used.
+
 ## Profiles and feature configurations
 
 `TINY_CRYPTO_RESOURCE_PROFILE` is empty for the default build, or `micro`, `mini` or `desktop`.

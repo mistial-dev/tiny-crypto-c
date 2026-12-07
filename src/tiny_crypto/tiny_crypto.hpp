@@ -14,6 +14,12 @@
 
 #include <tiny_crypto/tiny_crypto.h>
 #include <tiny_crypto/common.hpp>
+#if TC_ENABLE_SCP
+#include <tiny_crypto/scp.hpp>
+#endif
+#if TC_ENABLE_OSDP_SC
+#include <tiny_crypto/osdp_sc.hpp>
+#endif
 #if TC_ENABLE_GZIP
 #include <tiny_crypto/gzip.hpp>
 #endif

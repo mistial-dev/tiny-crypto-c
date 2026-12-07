@@ -37,9 +37,10 @@ class DescriptorCallbacks(unittest.TestCase):
 class PIVSecurityTable(unittest.TestCase):
     def test_current_table_members_are_positional(self):
         self.assertEqual(resources.piv_security_callbacks(),
-                         {0: {"sm_transceive"}, 1: {"sm_unbind"}})
+                         {0: {"sm_protect"}, 1: {"sm_unbind"}, 2: {"sm_unprotect"}})
         self.assertEqual(resources.PIV_SECURITY_SITES,
-                         {"tc_piv_link_transceive": 0, "tc_piv_link_unbind": 1})
+                         {"wire_prepare": 0, "tc_piv_link_unbind": 1,
+                          "tc_piv_link_exchange_complete": 2})
 
     def test_each_site_reaches_only_its_member(self):
         with tempfile.TemporaryDirectory() as temporary:

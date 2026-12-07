@@ -24,6 +24,13 @@ def archive_symbols(features, profile=None):
     return archive_symbols_from_messages(map(json.loads, messages.splitlines()))
 
 
+def configured_archive_symbols(selectors, features=""):
+    with TemporaryDirectory(prefix="tc-des-tdea-archive-") as directory:
+        profile = Path(directory) / "crypto.toml"
+        profile.write_text(f"schema = 1\nselect = {json.dumps(selectors.split(','))}\n")
+        return archive_symbols(features, profile=profile)
+
+
 def tested_archive_symbols(features, test, *test_args, profile=None, vector_root=None):
     environment = dict(os.environ)
     if profile is not None:
@@ -524,7 +531,7 @@ def main():
         ("iso9797-alg3-tdea2-method2-generate,iso9797-alg3-tdea2-method1-verify,"
          "iso9797-alg1-tdea3-aligned-verify", iso9797_generate | iso9797_verify),
     ]:
-        symbols = archive_symbols(features)
+        symbols = configured_archive_symbols(features)
         assert_symbols(features, public_symbols(symbols),
                        operations | {"TC_ct_equal", "TC_secure_zero"})
         if "tc_aes_cipher_rounds" in symbols or "tc_des_decrypt_scheduled" in symbols:
@@ -559,20 +566,22 @@ def main():
                                  "tc_hmac_core_parts", "tc_hmac_core_resume_parts"}
         if unused_hmac:
             raise SystemExit(f"{features}: archive contains unselected HMAC helpers {unused_hmac}")
-    for features, operations, base, excluded in [
-        ("kbkdf-cmac-aes256-pipeline", {"TC_KBKDF_AES_CMAC_pipeline"}, support,
+    for features, config, operations, base, excluded in [
+        ("kbkdf-cmac-aes256-pipeline", "", {"TC_KBKDF_AES_CMAC_pipeline"}, support,
          {"tc_aes_inverse_rounds", "tc_des_cipher_block"}),
-        ("kbkdf-cmac-des-counter", {"TC_KBKDF_DES_CMAC_counter"},
+        ("", "kbkdf-cmac-des-counter", {"TC_KBKDF_DES_CMAC_counter"},
          {"TC_ct_equal", "TC_secure_zero"}, {"tc_aes_cipher_rounds"}),
-        ("kbkdf-cmac-aes128-counter,kbkdf-cmac-aes256-pipeline,kbkdf-cmac-des-counter,kbkdf-cmac-tdea2-feedback",
+        ("kbkdf-cmac-aes128-counter,kbkdf-cmac-aes256-pipeline",
+         "kbkdf-cmac-des-counter,kbkdf-cmac-tdea2-feedback",
          {"TC_KBKDF_AES_CMAC_counter", "TC_KBKDF_AES_CMAC_pipeline",
           "TC_KBKDF_DES_CMAC_counter", "TC_KBKDF_DES_CMAC_feedback"}, support,
          {"tc_aes_inverse_rounds"}),
     ]:
-        symbols = archive_symbols(features)
-        assert_symbols(features, public_symbols(symbols), operations | base)
+        symbols = configured_archive_symbols(config, features) if config else archive_symbols(features)
+        selectors = ",".join(filter(None, (features, config)))
+        assert_symbols(selectors, public_symbols(symbols), operations | base)
         if found := symbols & excluded:
-            raise SystemExit(f"{features}: archive contains unselected ciphers {found}")
+            raise SystemExit(f"{selectors}: archive contains unselected ciphers {found}")
     features = "kbkdf-hmac-sha256-counter,aes128-cmac-verify"
     assert_symbols(
         features, public_symbols(archive_symbols(features)),
@@ -602,27 +611,27 @@ def main():
         ("des-cbc-decrypt-inverse", {"tc_des_binding_cbc_decrypt_inverse"},
          {"tc_des_decrypt_scheduled", "tc_block_cbc_encrypt"}),
     ]:
-        symbols = archive_symbols(features)
+        symbols = configured_archive_symbols(features) if features.endswith("-inverse") else archive_symbols(features)
         assert_symbols(features, public_symbols(symbols), {"TC_ct_equal", "TC_secure_zero"})
         assert_symbols(features, {name for name in symbols if name.startswith("tc_des_binding_")},
                        operations | {"tc_des_binding_key_init"})
         if extra := symbols & absent:
             raise SystemExit(f"{features}: archive contains unselected DES operations {extra}")
-    for features, operation, core in [
-        ("des-ctr", "ctr_apply", "tc_block_ctr_crypt"),
-        ("tdea2-ofb", "ofb_apply", "tc_block_ofb_crypt"),
-        ("tdea3-cfb1-decrypt", "cfb1_decrypt", "tc_des_cfb1_apply"),
-        ("des-cfb8-encrypt", "cfb8_encrypt", "tc_des_cfb8_apply"),
-        ("tdea2-cfb64-decrypt", "cfb64_decrypt", "tc_des_cfb64_apply"),
+    for selector, operation, core, config in [
+        ("des-ctr", "ctr_apply", "tc_block_ctr_crypt", False),
+        ("tdea2-ofb", "ofb_apply", "tc_block_ofb_crypt", False),
+        ("tdea3-cfb1-decrypt", "cfb1_decrypt", "tc_des_cfb1_apply", True),
+        ("des-cfb8-encrypt", "cfb8_encrypt", "tc_des_cfb8_apply", True),
+        ("tdea2-cfb64-decrypt", "cfb64_decrypt", "tc_des_cfb64_apply", True),
     ]:
-        symbols = archive_symbols(features)
-        assert_symbols(features, public_symbols(symbols), {"TC_ct_equal", "TC_secure_zero"})
-        assert_symbols(features, {name for name in symbols if name.startswith("tc_des_binding_")},
+        symbols = configured_archive_symbols(selector) if config else archive_symbols(selector)
+        assert_symbols(selector, public_symbols(symbols), {"TC_ct_equal", "TC_secure_zero"})
+        assert_symbols(selector, {name for name in symbols if name.startswith("tc_des_binding_")},
                        {"tc_des_binding_key_init", f"tc_des_binding_{operation}"})
         mode_cores = {name for name in symbols if name.startswith(
             ("tc_des_cfb", "tc_block_ctr", "tc_block_ofb", "tc_block_cbc", "tc_des_decrypt_scheduled")
         )}
-        assert_symbols(features, mode_cores, {core})
+        assert_symbols(selector, mode_cores, {core})
     for features, functions, cores in [
         ("aes256-cbc-decrypt", {"tc_aes_iv_cbc_decrypt"}, {"tc_block_cbc_decrypt"}),
         ("aes128-ctr", {"tc_aes_iv_ctr_apply"}, {"tc_block_ctr_crypt"}),
