@@ -200,6 +200,15 @@
                         TC_ENABLE_SHA384 || TC_ENABLE_SHA512)
 #error "HMAC requires an enabled SHA algorithm"
 #endif
+#define TC_HMAC_MISSING_SHA(bits)                                                                  \
+  (!TC_ENABLE_SHA##bits && (TC_HMAC_SHA##bits##_GENERATE_ONESHOT ||                                \
+                            TC_HMAC_SHA##bits##_GENERATE_STREAM || TC_HMAC_SHA##bits##_VERIFY))
+#if TC_ENABLE_HMAC &&                                                                              \
+    (TC_HMAC_MISSING_SHA(1) || TC_HMAC_MISSING_SHA(224) || TC_HMAC_MISSING_SHA(256) ||             \
+     TC_HMAC_MISSING_SHA(384) || TC_HMAC_MISSING_SHA(512))
+#error "Selected HMAC operations require their matching SHA algorithm"
+#endif
+#undef TC_HMAC_MISSING_SHA
 /* TLV framing is independent of the cryptographic algorithms. DER adds typed
  * value checks; BER and incremental entry points are optional. Parser bounds
  * checks are always on. */

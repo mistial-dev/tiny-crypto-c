@@ -85,6 +85,9 @@ tc_reject(aes_key_bits "TINY_CRYPTO_AES_KEY_BITS=100" "TINY_CRYPTO_AES_KEY_BITS 
 # Rules owned by config.h, in header order.
 tc_reject(hmac_without_sha "TINY_CRYPTO_ENABLE_HMAC=ON;${no_sha}"
   "HMAC requires an enabled SHA algorithm")
+tc_reject(hmac_without_selected_sha
+  "TINY_CRYPTO_ENABLE_HMAC=ON;TINY_CRYPTO_ENABLE_SHA256=ON;TINY_CRYPTO_ENABLE_SHA384=OFF;TINY_CRYPTO_HMAC_SHA384_GENERATE_STREAM=ON"
+  "Selected HMAC operations require their matching SHA algorithm")
 tc_reject(eac_without_der "${tlv};TINY_CRYPTO_ENABLE_EAC_CVC=ON"
   "EAC CVC parsing requires TC_ENABLE_DER")
 tc_reject(piv_cvc_without_der "${tlv};TINY_CRYPTO_ENABLE_PIV_CVC=ON"
