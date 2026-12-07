@@ -7,6 +7,8 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
+from check_native_archive import archive_symbols_from_messages
+
 ROOT = Path(__file__).resolve().parents[2]
 CRATE = json.dumps(str(ROOT / "bindings/rust/safe"))
 
@@ -60,13 +62,93 @@ def check_tuning(root):
         ('[tuning]\naes_sbox = "packed"\n', "tuning.aes_sbox requires AES"),
         ('[tuning]\ngcm_ghash = "wide"\n', "tuning.gcm_ghash requires AES-GCM"),
         ('[tuning]\nec_limbs = "byte"\n', "tuning.ec_limbs requires elliptic curves"),
-        ('[tuning]\ngcm_ghash = "hardware"\n', "unknown variant `hardware`"),
-        ('[tuning]\naes_sbox = "runtime"\n', "unknown variant `runtime`"),
+        ('[tuning]\ngcm_ghash = "hardware"\n', "tuning.gcm_ghash requires AES-GCM"),
+        ('[tuning]\naes_sbox = "runtime"\n', "tuning.aes_sbox requires AES"),
     ]
     for tuning, diagnostic in invalid:
         profile.write_text(f"schema = 1\n{tuning}")
         failure = subprocess.run(command, env=environment, capture_output=True, text=True)
         assert failure.returncode and diagnostic in failure.stderr, failure
+
+
+def check_aes_backends(root):
+    app = root / "aes-backends"
+    source = (ROOT / "tests/rust/aes_tuning_probe.rs").read_text()
+    package(app, "aes-tuning-probe", f'tiny-crypto-rust = {{ path = {CRATE} }}',
+            source, binary=True)
+    manifest = app / "Cargo.toml"
+    with manifest.open("a") as cargo:
+        cargo.write('\n[features]\nruntime-sbox = []\nhardware-ghash = []\n')
+    profile = root / "aes-backends.toml"
+    environment = dict(os.environ, TINY_CRYPTO_CONFIG=str(profile))
+    options = ["--offline", "--quiet", "--manifest-path", str(manifest)]
+    operations = [
+        "aes128-block-encrypt", "aes128-block-decrypt",
+        "aes128-gcm-seal-oneshot", "aes128-gcm-seal-stream", "aes128-gcm-open",
+    ]
+    baseline_config = (
+        f"schema = 1\nselect = {json.dumps(operations)}\nallow = {json.dumps(operations)}\n"
+    )
+
+    def run(tuning="", features=""):
+        profile.write_text(baseline_config + tuning)
+        command = ["cargo", "run", *options]
+        if features:
+            command.extend(["--features", features])
+        return json.loads(subprocess.check_output(command, env=environment, text=True))
+
+    baseline = run()
+    messages = subprocess.check_output(
+        ["cargo", "build", *options, "--message-format=json"], env=environment, text=True,
+    )
+    baseline_symbols = archive_symbols_from_messages(map(json.loads, messages.splitlines()))
+    assert "TC_AES_init_sbox" not in baseline_symbols
+
+    for feature, missing in [
+        ("runtime-sbox", "initialize_aes_sbox"),
+        ("hardware-ghash", "define_ghash_provider"),
+    ]:
+        result = subprocess.run(
+            ["cargo", "check", *options, "--features", feature], env=environment,
+            capture_output=True, text=True,
+        )
+        assert result.returncode and missing in result.stderr, result
+
+    for mode in ["runtime", "runtime-words"]:
+        report = run(f'[tuning]\naes_sbox = "{mode}"\n', "runtime-sbox")
+        assert report["native_tuning"]["aes_sbox"] == mode, report
+        assert report["capabilities"] == baseline["capabilities"], report
+
+    hardware_config = '[tuning]\ngcm_ghash = "hardware"\n'
+    hardware = run(hardware_config, "hardware-ghash")
+    assert hardware["native_tuning"] == {
+        "aes_sbox": "constant-time", "gcm_ghash": "hardware",
+    }, hardware
+    assert hardware["capabilities"] == baseline["capabilities"], hardware
+    assert hardware["native_layouts"] == baseline["native_layouts"], hardware
+
+    # An application that uses hardware GCM must define the hook at final link.
+    result = subprocess.run(
+        ["cargo", "build", *options], env=environment, capture_output=True, text=True,
+    )
+    assert result.returncode and "TC_AES_GCM_hardware_multiply" in result.stderr, result
+
+    app_source = app / "src/main.rs"
+    app_source.write_text(source.replace("fn reference_multiply", "unsafe fn reference_multiply"))
+    result = subprocess.run(
+        ["cargo", "check", *options, "--features", "hardware-ghash"], env=environment,
+        capture_output=True, text=True,
+    )
+    assert result.returncode and "expected safe fn, found unsafe fn" in result.stderr, result
+    app_source.write_text(source)
+
+    combined = run(
+        hardware_config + 'aes_sbox = "runtime-words"\n', "runtime-sbox,hardware-ghash",
+    )
+    assert combined["native_tuning"] == {
+        "aes_sbox": "runtime-words", "gcm_ghash": "hardware",
+    }, combined
+    assert run() == baseline
 
 
 def main():
@@ -251,6 +333,7 @@ def main():
         omitted = subprocess.run(command, env=environment, capture_output=True, text=True)
         assert omitted.returncode and "error[E0599]" in omitted.stderr and "encode_work" in omitted.stderr, omitted
         check_tuning(root)
+        check_aes_backends(root)
     print("Cargo union, application allowlist and manifest tuning passed")
 
 

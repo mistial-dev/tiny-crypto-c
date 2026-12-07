@@ -840,6 +840,17 @@ fn main() {
             println!("cargo:rustc-cfg=tc_iso9797_{direction}");
         }
     }
+    for backend in ["runtime_sbox", "hardware_ghash"] {
+        println!("cargo:rustc-check-cfg=cfg(tc_aes_{backend})");
+        if env::var_os(format!(
+            "DEP_TINY_CRYPTO_C_AES_{}",
+            backend.to_ascii_uppercase()
+        ))
+        .is_some()
+        {
+            println!("cargo:rustc-cfg=tc_aes_{backend}");
+        }
+    }
     println!("cargo:rustc-check-cfg=cfg(tc_aes_kw)");
     println!("cargo:rustc-check-cfg=cfg(tc_aes_iv_modes)");
     println!("cargo:rustc-check-cfg=cfg(tc_aes_binding_key)");

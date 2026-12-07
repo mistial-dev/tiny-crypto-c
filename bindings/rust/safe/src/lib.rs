@@ -33,6 +33,26 @@ assert_eq!(digest[..4], [0xba, 0x78, 0x16, 0xbf]);
 /// The capabilities, native configuration, and layouts selected for this build.
 pub use tiny_crypto_c_sys::BUILD_REPORT;
 
+/// Build the shared AES tables for the `runtime` or `runtime-words` S-box mode.
+///
+/// Call during startup before any operation that uses AES, including operations
+/// that use AES internally, such as the AES counter-mode DRBG.
+///
+/// # Safety
+///
+/// Call once with exclusive access to the library's AES state. Other threads,
+/// cores, and interrupt handlers must stay out of AES while the tables are
+/// being written. Publish the completed initialization through the platform's
+/// startup synchronization before allowing other callers to use AES.
+#[cfg(tc_aes_runtime_sbox)]
+pub unsafe fn initialize_aes_sbox() {
+    // The caller keeps all other AES operations outside the initialization.
+    unsafe { tiny_crypto_c_sys::TC_AES_init_sbox() };
+}
+
+#[cfg(tc_aes_hardware_ghash)]
+mod ghash_provider;
+
 /// Errors reported by safe operations.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]

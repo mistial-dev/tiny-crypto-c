@@ -70,11 +70,11 @@ gcm_ghash = "bitwise"
 ec_limbs = "byte"
 ```
 
-| Setting     | Values                                  |
-| ----------- | --------------------------------------- |
-| `aes_sbox`  | `constant-time`, `packed`, `fast`       |
-| `gcm_ghash` | `auto`, `bitwise`, `wide`, `fast-table` |
-| `ec_limbs`  | `auto`, `byte`, `wide`                  |
+| Setting     | Values                                                        |
+| ----------- | ------------------------------------------------------------- |
+| `aes_sbox`  | `constant-time`, `packed`, `fast`, `runtime`, `runtime-words` |
+| `gcm_ghash` | `auto`, `bitwise`, `wide`, `fast-table`, `hardware`           |
+| `ec_limbs`  | `auto`, `byte`, `wide`                                        |
 
 An omitted entry uses the native default. AES `fast` and GHASH `fast-table`
 use key-dependent lookups. The GHASH table adds 256 bytes to the GCM context,
@@ -82,6 +82,21 @@ including the temporary context used by one-shot calls. EC `wide` needs a
 C compiler with `unsigned __int128`. Check
 `native_tuning` in the build report for the effective S-box, GHASH backend,
 and EC limb width.
+
+With either runtime S-box mode, call `unsafe { tiny_crypto_rust::initialize_aes_sbox() }`
+once during exclusive startup. The forward S-box uses 256 bytes of RAM. Builds that use
+inverse AES keep another 256-byte table. Keep other callers, cores, and interrupt handlers
+out of AES until initialization returns. Publish the tables through the platform's startup
+synchronization before releasing those callers.
+
+For `gcm_ghash = "hardware"`, supply a safe multiplication function with the signature
+`fn(&[u8; 16], &[u8; 16]) -> [u8; 16]`. Define the hook once with
+`tiny_crypto_rust::define_ghash_provider!(ghash_multiply)` in the application or its
+platform crate. The function receives the accumulator and hash subkey in SP 800-38D
+bit order. Bring up the accelerator before using AES-GCM and serialize access if
+callers can overlap. Return the complete product before the call ends. The C hook
+has no error return. See the [host reference probe](../tests/rust/aes_tuning_probe.rs)
+for the provider wiring and the same vector through one-shot and streaming GCM.
 
 ## Cryptography reference
 
