@@ -14,6 +14,11 @@ set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
+# Use the standard preprocessor for the nested feature-mask expressions.
+set(tc_msvc_preprocessor
+  "$<$<OR:$<COMPILE_LANG_AND_ID:C,MSVC>,$<COMPILE_LANG_AND_ID:CXX,MSVC>>:/Zc:preprocessor>")
+add_compile_options("${tc_msvc_preprocessor}")
+
 include(cmake/Profiles.cmake)
 # cmake/features.json declares every feature option. Features.cmake resolves
 # them and selects the sources they compile.
@@ -62,6 +67,7 @@ add_library(tiny-crypto-c::tiny-crypto-c ALIAS tiny-crypto-c)
 target_include_directories(tiny-crypto-c PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+target_compile_options(tiny-crypto-c INTERFACE "${tc_msvc_preprocessor}")
 # The build tree passes the configuration as definitions. The installed
 # build_config.h carries it for installed consumers, with or without CMake.
 target_compile_definitions(tiny-crypto-c PUBLIC "$<BUILD_INTERFACE:${TC_PUBLIC_DEFINITIONS}>")

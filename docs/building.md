@@ -73,5 +73,8 @@ builds) define the `TC_*` macros documented in [`config.h`](../src/tiny_crypto/c
 select a resource profile with `TC_RESOURCE_PROFILE=TC_RESOURCE_MICRO`, `TC_RESOURCE_MINI` or
 `TC_RESOURCE_DESKTOP`.
 
+With Microsoft Visual C++, pass `/Zc:preprocessor` when compiling against the
+native C or C++ headers. The library's CMake target supplies this option.
+
 See [Configuration](configuration.md) for all feature switches, resource profiles and tuning
 options, and [Application targets](targets.md) for predefined algorithm sets.

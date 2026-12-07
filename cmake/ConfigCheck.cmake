@@ -7,6 +7,10 @@
 # Compile config.h under definitions (a list of MACRO=value) and fail
 # configuration with its #error text when it rejects them.
 function(tc_check_config definitions)
+  # The probe builds in a separate project, outside the directory options.
+  if(CMAKE_C_COMPILER_ID STREQUAL "MSVC")
+    string(APPEND CMAKE_C_FLAGS " /Zc:preprocessor")
+  endif()
   # Skip the compile when the compiler, definitions and rule headers are unchanged.
   file(SHA256 "${PROJECT_SOURCE_DIR}/src/tiny_crypto/config.h" config_hash)
   file(SHA256 "${PROJECT_SOURCE_DIR}/src/tiny_crypto/resource_profile.h" profile_hash)
