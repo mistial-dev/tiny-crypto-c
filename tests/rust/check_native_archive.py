@@ -24,14 +24,16 @@ def archive_symbols(features, profile=None):
     return archive_symbols_from_messages(map(json.loads, messages.splitlines()))
 
 
-def tested_archive_symbols(features, test, *test_args, profile=None):
+def tested_archive_symbols(features, test, *test_args, profile=None, vector_root=None):
     environment = dict(os.environ)
     if profile is not None:
         environment["TINY_CRYPTO_CONFIG"] = str(profile)
+    if vector_root is not None:
+        environment["TINY_CRYPTO_VECTOR_ROOT"] = str(vector_root)
     result = subprocess.run(
         ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--features", features,
          "--test", test, "--message-format=json-render-diagnostics", *test_args],
-        env=environment, stdout=subprocess.PIPE, text=True,
+        cwd=Path(__file__).resolve().parents[2], env=environment, stdout=subprocess.PIPE, text=True,
     )
     messages = []
     for line in result.stdout.splitlines():

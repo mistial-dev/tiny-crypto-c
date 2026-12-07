@@ -10,7 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 import tomllib
 
-from check_native_archive import archive_symbols, assert_symbols, public_symbols
+from check_native_archive import archive_symbols, assert_symbols, public_symbols, tested_archive_symbols
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -458,15 +458,14 @@ def main():
                                 "--check-standalone", str(ROOT / "tests/vectors/piv/synthetic/sm")],
                                check=True)
                 checked_sm_vectors = True
-            test_target = "cms_signer_path_link" if family == "cms_signer_path" else family
-            subprocess.run(
-                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", test_target, *test_args],
-                cwd=ROOT, env={
-                    **os.environ,
-                    "TINY_CRYPTO_CONFIG": str(profile),
-                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
-                }, check=True,
-            )
+            if family == "cms_signed_data_path":
+                # The runtime fixtures use composed CMS profiles below.
+                symbols = archive_symbols("", profile)
+            else:
+                test_target = "cms_signer_path_link" if family == "cms_signer_path" else family
+                symbols = tested_archive_symbols(
+                    "", test_target, *test_args, profile=profile, vector_root=ROOT / "tests/vectors",
+                )
             if selector in {
                 "piv-catalog",
                 "piv-inventory",
@@ -479,7 +478,6 @@ def main():
                     ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--doc"],
                     cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)}, check=True,
                 )
-            symbols = archive_symbols("", profile)
             assert_symbols(selector, public_symbols(symbols), expected_symbols(family, selector))
             if family == "piv_chuid_authentication":
                 required = {"tc_piv_chuid_binding", "tc_piv_apply_content_signer_policy"}
