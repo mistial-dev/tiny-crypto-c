@@ -98,6 +98,7 @@ impl<'input> Integer<'input> {
         self.contents
     }
 
+    /// Whether the DER INTEGER has its sign bit set.
     pub const fn is_negative(&self) -> bool {
         self.negative
     }
@@ -160,10 +161,12 @@ pub struct BitString<'input> {
     tc_capability = "der-rsa-key-read"
 ))]
 impl<'input> BitString<'input> {
+    /// Payload octets after the unused-bit count octet.
     pub const fn bytes(&self) -> &'input [u8] {
         self.bytes
     }
 
+    /// Number of low-order bits in the final payload octet that must be zero.
     pub const fn unused_bits(&self) -> u8 {
         self.unused
     }

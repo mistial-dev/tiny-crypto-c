@@ -10,10 +10,13 @@ macro_rules! hasher {
      $update:ident, $final:ident, $digest:ident) => {
         #[cfg(tc_capability = $feature)]
         $(#[$attribute])*
+        /// Incremental digest state for the selected hash algorithm.
+        /// Dropping the hasher clears its native context.
         pub struct $name(sys::$context);
 
         #[cfg(tc_capability = $feature)]
         impl $name {
+            /// Create a new hasher with an empty message.
             pub fn new() -> Result<Self, Error> {
                 let mut context = MaybeUninit::<sys::$context>::zeroed();
                 // The native initializer writes the context before returning success.
@@ -21,11 +24,18 @@ macro_rules! hasher {
                 Ok(Self(unsafe { context.assume_init() }))
             }
 
+            /// Add the next part of the message.
+            ///
+            /// Call this method in message order. Any number of chunks may be
+            /// supplied before [`finalize`](Self::finalize).
             pub fn update(&mut self, input: &[u8]) -> Result<(), Error> {
                 // The byte slice cannot overlap the exclusively borrowed state.
                 status(unsafe { sys::$update(&mut self.0, span(input)) })
             }
 
+            /// Finish hashing and return the complete digest.
+            ///
+            /// This consumes the hasher, so it cannot accept more input.
             pub fn finalize(mut self) -> Result<[u8; $size], Error> {
                 let mut output = [0; $size];
                 // The output has the full digest size and is disjoint from the state.
@@ -33,6 +43,7 @@ macro_rules! hasher {
                 Ok(output)
             }
 
+            /// Hash one complete message and return its digest.
             pub fn digest(input: &[u8]) -> Result<[u8; $size], Error> {
                 let mut output = [0; $size];
                 // The output has the full digest size and is disjoint from input.
@@ -69,6 +80,7 @@ hasher!(
     TC_MD5_digest
 );
 hasher!(
+    /// SHA-1 digests for compatibility with existing formats and protocols.
     "sha1",
     Sha1,
     20,
@@ -79,6 +91,7 @@ hasher!(
     TC_SHA1_digest
 );
 hasher!(
+    /// SHA-224 digests.
     "sha224",
     Sha224,
     28,
@@ -89,6 +102,7 @@ hasher!(
     TC_SHA224_digest
 );
 hasher!(
+    /// SHA-256 digests.
     "sha256",
     Sha256,
     32,
@@ -99,6 +113,7 @@ hasher!(
     TC_SHA256_digest
 );
 hasher!(
+    /// SHA-384 digests.
     "sha384",
     Sha384,
     48,
@@ -109,6 +124,7 @@ hasher!(
     TC_SHA384_digest
 );
 hasher!(
+    /// SHA-512 digests.
     "sha512",
     Sha512,
     64,

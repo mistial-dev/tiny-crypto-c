@@ -36,10 +36,12 @@ use crate::{borrowed_span, span, status, DigestAlgorithm, Error};
 pub struct WorkBudget(usize);
 
 impl WorkBudget {
+    /// Create a budget measured in implementation work units.
     pub const fn new(units: usize) -> Self {
         Self(units)
     }
 
+    /// Work units remaining after completed and failed operations.
     pub const fn remaining(&self) -> usize {
         self.0
     }
@@ -50,6 +52,7 @@ impl WorkBudget {
 pub struct GroupNumber(u8);
 
 impl GroupNumber {
+    /// Create a data-group number in the ICAO range 1 through 16.
     pub const fn new(number: u8) -> Option<Self> {
         if number == 0 || number > 16 {
             None
@@ -58,6 +61,7 @@ impl GroupNumber {
         }
     }
 
+    /// Return the encoded data-group number.
     pub const fn get(self) -> u8 {
         self.0
     }

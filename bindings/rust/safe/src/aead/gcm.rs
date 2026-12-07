@@ -13,6 +13,10 @@ use tiny_crypto_c_sys as sys;
 pub struct Nonce<'a>(&'a [u8]);
 
 impl<'a> Nonce<'a> {
+    /// Borrow a nonempty GCM nonce.
+    ///
+    /// GCM accepts several nonce lengths; use a unique value for every
+    /// encryption under a key. A 12-byte nonce is preferred.
     pub fn new(bytes: &'a [u8]) -> Result<Self, Error> {
         if bytes.is_empty() {
             Err(Error::Argument)
@@ -49,6 +53,9 @@ pub struct Tag {
 }
 
 impl Tag {
+    /// Copy a tag received with ciphertext.
+    ///
+    /// Accepted lengths are 4, 8, and 12 through 16 bytes.
     pub fn from_bytes(input: &[u8]) -> Result<Self, Error> {
         let length = match input.len() {
             4 => TagLength::Short4,
@@ -68,6 +75,7 @@ impl Tag {
         Ok(tag)
     }
 
+    /// Borrow the encoded tag bytes.
     pub fn as_bytes(&self) -> &[u8] {
         &self.bytes[..self.length as usize]
     }
@@ -145,6 +153,7 @@ pub struct Sealer {
 
 #[cfg(tc_aes_gcm_seal_stream)]
 impl Sealer {
+    /// Size of the streaming state in bytes.
     pub const BYTES: usize = core::mem::size_of::<Self>();
 
     fn new(key: &[u8], nonce: Nonce<'_>, length: TagLength) -> Result<Self, Error> {
@@ -169,16 +178,19 @@ impl Sealer {
         })
     }
 
+    /// Add associated data before the first plaintext update.
     pub fn update_aad(&mut self, aad: &[u8]) -> Result<(), Error> {
         // The borrowed bytes are disjoint from the exclusive state.
         status(unsafe { sys::TC_AES_GCM_aad_update(&mut self.state, span(aad)) })
     }
 
+    /// Encrypt the next plaintext bytes in place.
     pub fn update(&mut self, plaintext: &mut [u8]) -> Result<(), Error> {
         // Both mutable ranges are exclusive and separate.
         status(unsafe { sys::TC_AES_GCM_encrypt_update(&mut self.state, buffer(plaintext)) })
     }
 
+    /// Finish encryption and return the detached authentication tag.
     pub fn finalize(mut self) -> Result<Tag, Error> {
         let mut tag = Tag {
             bytes: [0; 16],
@@ -210,16 +222,21 @@ macro_rules! width {
 
         #[cfg(any($oneshot, $stream, $open))]
         impl Key<$bytes> {
+            /// Take ownership of fixed-length AES key bytes.
             pub fn new(key: [u8; $bytes]) -> Self {
                 Self(KeyMaterial(key))
             }
 
             #[cfg($stream)]
+            /// Start streaming encryption with this key, nonce, and tag length.
             pub fn sealer(&self, nonce: Nonce<'_>, tag_length: TagLength) -> Result<Sealer, Error> {
                 Sealer::new(self.0.as_bytes(), nonce, tag_length)
             }
 
             #[cfg($oneshot)]
+            /// Encrypt into a separate buffer and return the detached tag.
+            ///
+            /// The ciphertext buffer must hold at least the plaintext length.
             pub fn seal_into(
                 &self,
                 nonce: Nonce<'_>,
@@ -239,6 +256,7 @@ macro_rules! width {
             }
 
             #[cfg($oneshot)]
+            /// Encrypt the payload in place and return the detached tag.
             pub fn seal_in_place(
                 &self,
                 nonce: Nonce<'_>,
@@ -251,6 +269,9 @@ macro_rules! width {
             }
 
             #[cfg($open)]
+            /// Authenticate ciphertext and write plaintext into a separate buffer.
+            ///
+            /// A tag mismatch returns `Error::Invalid` and clears the output range.
             pub fn open_into(
                 &self,
                 nonce: Nonce<'_>,
@@ -270,6 +291,9 @@ macro_rules! width {
             }
 
             #[cfg($open)]
+            /// Authenticate ciphertext and decrypt it in place.
+            ///
+            /// A tag mismatch returns `Error::Invalid` and clears the payload.
             pub fn open_in_place(
                 &self,
                 nonce: Nonce<'_>,

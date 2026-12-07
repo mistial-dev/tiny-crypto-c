@@ -13,14 +13,18 @@ use tiny_crypto_c_sys as sys;
 /// Application properties borrowed from a SELECT response's data field.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Application<'a> {
+    /// Application identifier returned in the SELECT response.
     pub aid: &'a [u8],
+    /// Optional application label from the response.
     pub label: Option<&'a [u8]>,
+    /// Optional URL advertised by the application.
     pub url: Option<&'a [u8]>,
     /// Contents of the algorithm list (AC).
     pub algorithms: Option<&'a [u8]>,
     /// Limits for complete encoded APDUs.
     pub limits: CardLimits,
     pub profile: CardProfile,
+    /// Profile version bytes from the SELECT response.
     pub version: [u8; 2],
     /// Advertised secure messaging algorithm identifier.
     pub secure_messaging_suite: Option<u8>,

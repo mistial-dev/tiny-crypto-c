@@ -63,7 +63,9 @@ pub trait Transport {
 #[cfg(any(tc_piv_application, tc_piv_link, tc_capability = "apdu-channel"))]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct CardLimits {
+    /// Maximum encoded command size, including the APDU header and length fields.
     pub command_bytes: Option<NonZeroUsize>,
+    /// Maximum encoded response size, including SW1 and SW2.
     pub response_bytes: Option<NonZeroUsize>,
 }
 

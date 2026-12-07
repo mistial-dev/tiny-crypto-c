@@ -25,17 +25,24 @@ use tiny_crypto_c_sys as sys;
 /// The path policy flags attached to an anchor.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct PolicyFlags {
+    /// Require the path to retain an explicit policy.
     pub require_explicit_policy: bool,
+    /// Prevent policy mappings below this anchor.
     pub inhibit_mapping: bool,
+    /// Prevent `anyPolicy` below this anchor.
     pub inhibit_any_policy: bool,
 }
 
 /// Fields of CertPathControls that replace the corresponding certificate values.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ReplacedControls {
+    /// The anchor's policy set replaces the certificate value.
     pub policy_set: bool,
+    /// The anchor's policy flags replace the certificate values.
     pub policy_flags: bool,
+    /// The anchor's name constraints replace the certificate values.
     pub name_constraints: bool,
+    /// The anchor's path length replaces the certificate value.
     pub path_length: bool,
 }
 
@@ -44,22 +51,30 @@ pub struct ReplacedControls {
 pub struct TrustAnchor<'a> {
     /// A complete DER Name. A TrustAnchorInfo without certPath has no subject.
     pub subject: Option<&'a [u8]>,
+    /// Public key trusted for certificates issued by this anchor.
     pub public_key: PublicKey<'a>,
+    /// Optional key identifier used to match the anchor.
     pub key_identifier: Option<&'a [u8]>,
+    /// Optional human-readable anchor title.
     pub title: Option<&'a str>,
+    /// Optional language tag for `title`.
     pub title_language: Option<&'a str>,
     /// GeneralSubtrees contents. The SEQUENCE headers are omitted.
     pub permitted_subtrees: Option<&'a [u8]>,
     pub excluded_subtrees: Option<&'a [u8]>,
     /// The contents of the normalized CertificatePolicies sequence.
     pub policy_set: Option<&'a [u8]>,
+    /// Policy processing flags applied below this anchor.
     pub policy_flags: PolicyFlags,
     /// Maximum non-self-issued intermediates below the anchor.
     pub path_length: Option<usize>,
+    /// Whether this anchor is authorized to sign CRLs.
     pub allows_crl_signing: bool,
+    /// Which anchor controls replace certificate extension values.
     pub replaced_controls: ReplacedControls,
     /// TrustAnchorInfo and certificate extension sequences, without their headers.
     pub extensions: Option<&'a [u8]>,
+    /// Extensions from the certificate used to define this anchor, if present.
     pub certificate_extensions: Option<&'a [u8]>,
 }
 
@@ -103,7 +118,10 @@ fn anchor(input: &[u8], raw: sys::TC_X509_store_anchor) -> Result<TrustAnchor<'_
 
 #[cfg(any(tc_x509_path, tc_x509_store_snapshot))]
 impl<'a> TrustAnchor<'a> {
-    /// Configure a trusted subject Name and its public key.
+    /// Configure an anchor subject Name and its public key.
+    ///
+    /// `subject` must be a complete DER Name. The application decides whether
+    /// this name and key belong in its trust store.
     pub fn new(subject: &'a [u8], public_key: PublicKey<'a>) -> Self {
         Self {
             subject: Some(subject),
@@ -213,7 +231,10 @@ impl<'a> Iterator for TrustAnchors<'a, '_> {
 #[cfg(tc_x509_anchor_list)]
 impl FusedIterator for TrustAnchors<'_, '_> {}
 
-/// Read a certificate from a trusted source and normalize its anchor controls.
+/// Derive an anchor and path controls from one complete DER certificate.
+///
+/// The result borrows `input`, and `workspace` can be reused after this call.
+/// The application decides whether the resulting name and key are trusted.
 #[cfg(tc_capability = "x509-trust-anchor-from-certificate")]
 pub fn from_certificate_der<'a, const DEPTH: usize, const EXTENSIONS: usize>(
     input: &'a [u8],

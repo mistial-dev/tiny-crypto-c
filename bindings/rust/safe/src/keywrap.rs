@@ -95,6 +95,9 @@ macro_rules! wrap_methods {
     ($selector:literal, $into:ident, $in_place:ident, $operation:ident, $padded:expr, $doc:literal) => {
         #[cfg(tc_capability = $selector)]
         #[doc = $doc]
+        ///
+        /// Returns `Error::Argument` for an invalid input length and
+        /// `Error::Limit` when the output buffer is too small.
         pub fn $into<'out>(
             &self,
             key_data: &[u8],
@@ -113,6 +116,8 @@ macro_rules! wrap_methods {
         #[cfg(tc_capability = $selector)]
         /// Wrap the first `key_data_len` bytes in place, using the rest of
         /// the buffer for the expansion. Returns the wrapped prefix.
+        /// Invalid lengths return `Error::Argument`; insufficient capacity
+        /// returns `Error::Limit`.
         pub fn $in_place<'out>(
             &self,
             output: &'out mut [u8],
@@ -132,6 +137,10 @@ macro_rules! unwrap_methods {
     ($selector:literal, $into:ident, $in_place:ident, $operation:ident, $doc:literal) => {
         #[cfg(tc_capability = $selector)]
         #[doc = $doc]
+        ///
+        /// Invalid wrapped lengths return `Error::Argument`; failed integrity
+        /// checks return `Error::Invalid`. A short output buffer returns
+        /// `Error::Limit`.
         pub fn $into<'out>(
             &self,
             wrapped: &[u8],
@@ -143,7 +152,9 @@ macro_rules! unwrap_methods {
 
         #[cfg(tc_capability = $selector)]
         /// Unwrap the entire slice in place and return the verified key bytes
-        /// at its start. Integrity failure clears the working prefix.
+        /// at its start. Invalid lengths return `Error::Argument` and failed
+        /// integrity checks return `Error::Invalid`; the latter clears the
+        /// working prefix.
         pub fn $in_place<'out>(&self, wrapped: &'out mut [u8]) -> Result<&'out mut [u8], Error> {
             let (input, output) = borrowed_in_place(wrapped, wrapped.len());
             let written = $operation(&self.0, input, output)?;
@@ -159,6 +170,7 @@ macro_rules! width {
 
         #[cfg(any(tc_capability = $wrap, tc_capability = $unwrap, tc_capability = $wrap_padded, tc_capability = $unwrap_padded))]
         impl Key<$size> {
+            /// Store an AES key-encryption key of this width.
             pub fn new(bytes: [u8; $size]) -> Self {
                 Self(bytes)
             }

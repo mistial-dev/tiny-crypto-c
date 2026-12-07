@@ -225,9 +225,13 @@ impl From<Limits> for ffi::TC_TLV_limits {
 #[cfg(tc_tlv_decode)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TagClass {
+    /// ASN.1 universal type.
     Universal,
+    /// Application-defined type.
     Application,
+    /// Type scoped by the enclosing schema.
     ContextSpecific,
+    /// Type reserved for private use.
     Private,
 }
 
@@ -256,10 +260,12 @@ impl Header {
         self.number
     }
 
+    /// Class encoded in the first tag octet.
     pub const fn class(&self) -> TagClass {
         self.class
     }
 
+    /// Whether the tag encodes a constructed value.
     pub const fn is_constructed(&self) -> bool {
         self.constructed
     }
@@ -308,6 +314,7 @@ pub struct Element<'input> {
 
 #[cfg(any(tc_tlv_read, tc_tlv_cursor, tc_tlv_tree))]
 impl<'input> Element<'input> {
+    /// Parsed tag and length metadata.
     pub const fn header(&self) -> &Header {
         &self.header
     }

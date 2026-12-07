@@ -15,21 +15,31 @@ use crate::Error;
 /// Whether unavailable revocation evidence prevents acceptance.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum EvidencePolicy {
+    /// Require current applicable evidence for every non-anchor path member.
     #[default]
     Required,
+    /// Accept a path with missing current evidence and report the first gap.
     WhenAvailable,
 }
 
 /// Rules for the target path and the distinct paths of CRL signers.
 #[derive(Clone, Copy)]
 pub struct Policy<'input> {
+    /// Constraints and evaluation time for the target certificate path.
     pub certificate: PathOptions<'input>,
+    /// Freshness, scope, ordering, and signer-path rules for CRL evidence.
     pub revocation: revocation::Options<'input>,
+    /// How to handle path members without covering CRL evidence.
     pub evidence: EvidencePolicy,
+    /// Maximum certificate candidates available to path discovery.
     pub max_candidates: usize,
 }
 
-/// Stable certificate and CRL sources for one policy and evaluation time.
+/// Stable candidate and CRL sources for one policy and evaluation time.
+///
+/// Construction checks basic policy limits and requires the target and CRL
+/// signer policies to use the same evaluation time. The configured anchors
+/// remain the application's trust decision.
 pub struct Context<'input> {
     source: SourceRef<'input>,
     crls: &'input Index<'input, 'input>,
@@ -58,7 +68,9 @@ pub struct Scratch<
 /// Revocation evidence at the accepted certificate's evaluation time.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Evidence {
+    /// Applicable current CRL evidence covered every checked path member.
     Covered,
+    /// No applicable current CRL evidence covered this path member.
     Missing { certificate_index: usize },
 }
 
@@ -73,14 +85,17 @@ pub struct Authenticated<'der> {
 }
 
 impl<'der> Authenticated<'der> {
+    /// DER bytes for the accepted target certificate.
     pub const fn der(&self) -> &'der [u8] {
         self.der
     }
 
+    /// Parsed public key carried by the accepted target certificate.
     pub const fn public_key(&self) -> PublicKey<'der> {
         self.key
     }
 
+    /// Time used to evaluate the target path and revocation evidence.
     pub const fn evaluation_time(&self) -> UtcTime {
         self.at
     }
@@ -90,6 +105,7 @@ impl<'der> Authenticated<'der> {
         self.anchor_index
     }
 
+    /// Revocation evidence status for the accepted path.
     pub const fn evidence(&self) -> Evidence {
         self.evidence
     }
@@ -101,11 +117,13 @@ pub type Outcome<'der> = OutcomeFor<Authenticated<'der>>;
 /// A revocation decision for an authenticated object.
 #[derive(Debug)]
 pub enum OutcomeFor<Accepted> {
+    /// The path passed and the configured evidence policy allowed acceptance.
     Accepted(Accepted),
-    /// The path passed validation and lacked required evidence.
-    MissingEvidence {
-        certificate_index: usize,
-    },
+    /// The path passed, but required evidence did not cover this member.
+    ///
+    /// The index counts from the anchor-issued member of the path.
+    MissingEvidence { certificate_index: usize },
+    /// Authenticated CRL evidence marks this path member as revoked.
     Revoked {
         certificate_index: usize,
         revoked_at: UtcTime,

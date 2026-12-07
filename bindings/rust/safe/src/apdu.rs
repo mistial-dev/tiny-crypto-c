@@ -185,13 +185,21 @@ impl StatusWord {
 #[cfg(tc_capability = "apdu-status")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StatusClass {
+    /// `9000`, successful completion.
     Success,
+    /// The response indicates that more bytes are available through GET RESPONSE.
     MoreData,
+    /// A warning status; the command may have completed with a condition to report.
     Warning,
+    /// The command failed during execution.
     Execution,
+    /// The card rejected the expected response length.
     WrongLength,
+    /// The card is processing or checking the command result.
     Checking,
+    /// The status uses a proprietary class.
     Proprietary,
+    /// The status bytes do not match a recognized interindustry class.
     Invalid,
 }
 

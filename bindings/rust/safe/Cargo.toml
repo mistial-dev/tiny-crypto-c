@@ -8,6 +8,10 @@ description = "Allocation-free Rust bindings for tiny-crypto-c"
 readme = "../../../docs/rust.md"
 repository = "https://github.com/mistial-dev/tiny-crypto-c"
 
+[package.metadata.docs.rs]
+all-features = true
+targets = []
+
 [features]
 default = []
 md5 = ["tiny-crypto-c-sys/md5"]

@@ -13,9 +13,14 @@ pub use crate::execution::{Entropy, EntropyError};
 use core::mem::{size_of, MaybeUninit};
 use tiny_crypto_c_sys as sys;
 
+/// SEC 1 uncompressed elliptic-curve point bytes.
+///
+/// Construction checks the uncompressed-point prefix. Use a curve operation
+/// such as `validate_public_key` to check that the point is valid for a curve.
 pub struct PublicKey<const N: usize>([u8; N]);
 
 impl<const N: usize> PublicKey<N> {
+    /// Store a point encoded with the SEC 1 uncompressed-point prefix.
     pub fn from_sec1(bytes: [u8; N]) -> Result<Self, Error> {
         if bytes.first() == Some(&4) {
             Ok(Self(bytes))
@@ -24,18 +29,22 @@ impl<const N: usize> PublicKey<N> {
         }
     }
 
+    /// Borrow the encoded point bytes.
     pub fn as_sec1(&self) -> &[u8; N] {
         &self.0
     }
 }
 
+/// Big-endian elliptic-curve scalar bytes, cleared when dropped.
 pub struct Secret<const N: usize>([u8; N]);
 
 impl<const N: usize> Secret<N> {
+    /// Store scalar bytes. Curve operations check whether the scalar is valid.
     pub fn from_bytes(bytes: [u8; N]) -> Self {
         Self(bytes)
     }
 
+    /// Borrow the scalar bytes for an operation that accepts this curve key.
     pub fn as_bytes(&self) -> &[u8; N] {
         &self.0
     }
@@ -67,6 +76,7 @@ pub enum Operation {
     tc_ec_generate,
     tc_piv_cvc_verify
 ))]
+/// Caller-owned scratch for public-key, ECDH, validation, and key-generation operations.
 pub struct KeyWorkspace(MaybeUninit<sys::TC_EC_workspace>);
 
 #[cfg(any(
@@ -77,6 +87,7 @@ pub struct KeyWorkspace(MaybeUninit<sys::TC_EC_workspace>);
     tc_piv_cvc_verify
 ))]
 impl KeyWorkspace {
+    /// Size of this workspace in bytes.
     pub const BYTES: usize = size_of::<sys::TC_EC_workspace>();
 
     #[cfg(tc_piv_cvc_verify)]
@@ -84,6 +95,7 @@ impl KeyWorkspace {
         self.0.as_mut_ptr()
     }
 
+    /// Create uninitialized scratch for one native operation at a time.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
@@ -103,10 +115,12 @@ impl Default for KeyWorkspace {
 }
 
 #[cfg(tc_ec_verify)]
+/// Caller-owned scratch for one ECDSA verification at a time.
 pub struct VerificationWorkspace(MaybeUninit<sys::TC_ECDSA_workspace>);
 
 #[cfg(tc_ec_verify)]
 impl VerificationWorkspace {
+    /// Size of this workspace in bytes.
     pub const BYTES: usize = size_of::<sys::TC_ECDSA_workspace>();
 
     #[cfg(tc_x509_native_provider)]
@@ -114,6 +128,7 @@ impl VerificationWorkspace {
         self.0.as_mut_ptr()
     }
 
+    /// Create uninitialized scratch for verification.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
@@ -141,12 +156,15 @@ fn buffer(bytes: &mut [u8]) -> sys::TC_buffer {
 }
 
 #[cfg(any(tc_ec_sign_random, tc_ec_sign_rfc6979))]
+/// Caller-owned scratch for one ECDSA signing operation at a time.
 pub struct SigningWorkspace(MaybeUninit<sys::TC_ECDSA_workspace>);
 
 #[cfg(any(tc_ec_sign_random, tc_ec_sign_rfc6979))]
 impl SigningWorkspace {
+    /// Size of this workspace in bytes.
     pub const BYTES: usize = size_of::<sys::TC_ECDSA_workspace>();
 
+    /// Create uninitialized scratch for signing.
     pub const fn new() -> Self {
         Self(MaybeUninit::uninit())
     }
@@ -163,6 +181,9 @@ impl Default for SigningWorkspace {
 macro_rules! deterministic_signing {
     ($capability:literal, $function:ident, $algorithm:ident, $digest:literal, $sig:literal) => {
         #[cfg(tc_capability = $capability)]
+        /// Sign a precomputed digest deterministically as specified by RFC 6979.
+        ///
+        /// The signature uses fixed-width, big-endian `r || s` encoding.
         pub fn $function(
             key: &PrivateKey,
             public_key: &PublicKey,
@@ -210,8 +231,12 @@ macro_rules! curve {
             use crate::{span, status};
             const CURVE: sys::TC_EC_curve = sys::$curve;
             pub type PublicKey = super::PublicKey<$point>;
+            /// Private scalar type for this curve.
             pub type PrivateKey = Secret<$scalar>;
 
+            /// Return the work-budget cost for an operation on this curve.
+            ///
+            /// Returns `None` when the linked build does not support the operation.
             pub fn work_units(operation: Operation) -> Option<u32> {
                 let operation = match operation {
                     Operation::DerivePublicKey => sys::TC_EC_operation_TC_EC_OPERATION_PUBLIC_KEY,
@@ -228,6 +253,9 @@ macro_rules! curve {
             }
 
             #[cfg(tc_capability = $public)]
+            /// Derive the SEC 1 uncompressed public point from a private scalar.
+            ///
+            /// The caller supplies reusable scratch and a mutable work budget.
             pub fn derive_public_key(
                 key: &PrivateKey,
                 workspace: &mut KeyWorkspace,
@@ -248,6 +276,7 @@ macro_rules! curve {
             }
 
             #[cfg(tc_capability = $validate)]
+            /// Check that the encoded point is valid on this curve.
             pub fn validate_public_key(
                 key: &PublicKey,
                 workspace: &mut KeyWorkspace,
@@ -265,6 +294,9 @@ macro_rules! curve {
             }
 
             #[cfg(tc_capability = $dh)]
+            /// Derive an ECDH shared secret from a private scalar and peer point.
+            ///
+            /// The returned shared secret is cleared when its [`Secret`] is dropped.
             pub fn agree(
                 key: &PrivateKey,
                 peer: &PublicKey,
@@ -287,6 +319,9 @@ macro_rules! curve {
             }
 
             #[cfg(tc_capability = $verify)]
+            /// Verify an ECDSA signature over a precomputed digest.
+            ///
+            /// The signature uses fixed-width, big-endian `r || s` encoding.
             pub fn verify_prehashed(
                 key: &PublicKey,
                 digest: &[u8],
@@ -308,6 +343,10 @@ macro_rules! curve {
             }
 
             #[cfg(tc_capability = $generate)]
+            /// Generate a private scalar and its matching public point.
+            ///
+            /// Entropy comes from `entropy`; the caller supplies scratch and a
+            /// work budget for the curve operation.
             pub fn generate<R: Entropy>(
                 entropy: &mut R, attempts: usize, workspace: &mut KeyWorkspace,
                 budget: &mut WorkBudget,
@@ -334,6 +373,9 @@ macro_rules! curve {
             deterministic_signing!($sha512, sign_rfc6979_sha512, TC_hash_algorithm_TC_HASH_SHA512, 64, $sig);
 
             #[cfg(tc_capability = $sign)]
+            /// Sign a precomputed digest using caller-provided entropy.
+            ///
+            /// The signature uses fixed-width, big-endian `r || s` encoding.
             pub fn sign_prehashed<R: Entropy>(
                 key: &PrivateKey, public_key: &PublicKey, digest: &[u8], entropy: &mut R,
                 attempts: usize, workspace: &mut SigningWorkspace, budget: &mut WorkBudget,

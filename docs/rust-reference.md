@@ -8,6 +8,11 @@
 [Complete selector list](../bindings/rust/sys/capabilities.toml)
 
 `Error` implements `core::error::Error` on hosts and on bare metal.
+Build the full API reference from a checkout.
+
+```sh
+cargo doc -p tiny-crypto-rust --all-features --no-deps --open
+```
 
 ## Application builds
 

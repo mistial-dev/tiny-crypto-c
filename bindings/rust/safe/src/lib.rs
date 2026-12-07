@@ -9,7 +9,12 @@
 //! by the Rust values that manage them. Operations that require larger
 //! scratch areas accept caller-owned workspaces.
 //!
-//! Inspect [BUILD_REPORT] for the operations and target in this build.
+//! Parsing, cryptographic authentication and trust decisions are separate
+//! steps. Reading an encoded certificate or CRL does not establish its
+//! signature, issuer authorization, revocation status or trust path.
+//!
+//! Inspect [BUILD_REPORT] for the operations and target in this build. See
+//! each operation for its limits and the errors it can return.
 #![cfg_attr(
     tc_capability = "sha256",
     doc = r#"
@@ -34,13 +39,21 @@ pub use tiny_crypto_c_sys::BUILD_REPORT;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum Error {
+    /// An argument or configuration value is invalid.
     Argument,
+    /// The configured entropy source failed.
     Entropy,
+    /// A caller-provided source failed to read data.
     Io,
+    /// Authentication or validation rejected the input.
     Invalid,
+    /// An input, work, or storage limit was exhausted.
     Limit,
+    /// The operation, parameter, or evidence is unsupported in this context.
     Unsupported,
+    /// The native implementation reported an unexpected failure.
     NativeFailure,
+    /// The input ended inside an encoded object.
     Truncated,
 }
 
