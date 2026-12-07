@@ -1234,6 +1234,10 @@ enum tc_rust_rsa_oaep_words {
         .clang_arg(format!("-I{}", include.display()))
         .clang_arg("-Isrc")
         .clang_args(target_flags.iter().copied())
+        // For bare-metal targets, use libclang's own freestanding headers.
+        // Another clang executable can introduce a conflicting stdint.h wrapper.
+        .clang_args((!target_flags.is_empty()).then_some("-ffreestanding"))
+        .detect_include_paths(target_flags.is_empty())
         .use_core()
         .derive_copy(false)
         .derive_debug(false)
