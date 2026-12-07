@@ -84,17 +84,56 @@ pub trait CertificateSource {
     ) -> Result<TrustAnchor<'_>, SourceError>;
 }
 
-struct SourceCall<'a, S> {
+pub(crate) struct SourceCall<'a, 'scratch, S: ?Sized> {
     source: &'a S,
     failed: Cell<Option<SourceError>>,
+    anchor_changed: Cell<bool>,
+    counts: [usize; 2],
+    observed: Option<&'scratch Cell<Option<(usize, TrustAnchor<'a>)>>>,
+    pinned: Option<&'scratch (usize, TrustAnchor<'a>)>,
 }
 
-impl<S: CertificateSource> SourceCall<'_, S> {
+impl<'a, 'scratch, S: CertificateSource + ?Sized> SourceCall<'a, 'scratch, S> {
+    pub(crate) fn new(
+        source: &'a S,
+        counts: [usize; 2],
+        observed: Option<&'scratch Cell<Option<(usize, TrustAnchor<'a>)>>>,
+        pinned: Option<&'scratch (usize, TrustAnchor<'a>)>,
+    ) -> Self {
+        Self {
+            source,
+            failed: Cell::new(None),
+            anchor_changed: Cell::new(false),
+            counts,
+            observed,
+            pinned,
+        }
+    }
+
+    pub(crate) fn native(&self) -> sys::TC_X509_store_source {
+        sys::TC_X509_store_source {
+            context: core::ptr::from_ref(self).cast_mut().cast(),
+            candidate_count: self.counts[0],
+            anchor_count: self.counts[1],
+            candidate: Some(Self::candidate),
+            anchor: Some(Self::anchor),
+        }
+    }
+
+    #[cfg(tc_capability = "x509-trust-validate")]
+    pub(crate) fn anchor_changed(&self) -> bool {
+        self.anchor_changed.get()
+    }
+
+    pub(crate) fn error(&self) -> Option<SourceError> {
+        self.failed.get()
+    }
+
     fn read<R>(
         &self,
         remaining: &mut usize,
         out: &mut MaybeUninit<R>,
-        read: impl FnOnce(&S, &mut SourceBudget<'_>) -> Result<R, SourceError>,
+        read: impl FnOnce(&'a S, &mut SourceBudget<'_>) -> Result<R, SourceError>,
     ) -> sys::TC_TLV_result {
         let mut work = SourceBudget(remaining);
         match work.charge(1).and_then(|()| read(self.source, &mut work)) {
@@ -103,7 +142,7 @@ impl<S: CertificateSource> SourceCall<'_, S> {
                 sys::TC_result_TC_RESULT_OK
             }
             Err(error) => {
-                self.failed.set(Some(error));
+                self.failed.set(self.failed.get().or(Some(error)));
                 match error {
                     SourceError::Read => sys::TC_result_TC_RESULT_IO,
                     SourceError::Limit => sys::TC_result_TC_RESULT_LIMIT,
@@ -124,7 +163,12 @@ impl<S: CertificateSource> SourceCall<'_, S> {
         call.read(
             unsafe { &mut *remaining },
             unsafe { &mut *out.cast::<MaybeUninit<_>>() },
-            |source, work| source.candidate(index, work).map(span),
+            |source, work| {
+                if index >= call.counts[0] {
+                    return Err(SourceError::Read);
+                }
+                source.candidate(index, work).map(span)
+            },
         )
     }
 
@@ -139,7 +183,20 @@ impl<S: CertificateSource> SourceCall<'_, S> {
         call.read(
             unsafe { &mut *remaining },
             unsafe { &mut *out.cast::<MaybeUninit<_>>() },
-            |source, work| source.anchor(index, work).map(TrustAnchor::native),
+            |source, work| {
+                if index >= call.counts[1] {
+                    return Err(SourceError::Read);
+                }
+                let anchor = source.anchor(index, work)?;
+                if call.pinned.is_some_and(|pinned| *pinned != (index, anchor)) {
+                    call.anchor_changed.set(true);
+                    return Err(SourceError::Read);
+                }
+                if let Some(observed) = call.observed {
+                    observed.set(Some((index, anchor)));
+                }
+                Ok(anchor.native())
+            },
         )
     }
 }
@@ -180,17 +237,9 @@ where
     S: CertificateSource,
     F: FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 {
-    let call = SourceCall {
-        source,
-        failed: Cell::new(None),
-    };
-    let native_source = sys::TC_X509_store_source {
-        context: core::ptr::from_ref(&call).cast_mut().cast(),
-        candidate_count: source.candidate_count(),
-        anchor_count: source.anchor_count(),
-        candidate: Some(SourceCall::<S>::candidate),
-        anchor: Some(SourceCall::<S>::anchor),
-    };
+    let counts = [source.candidate_count(), source.anchor_count()];
+    let call = SourceCall::new(source, counts, None, None);
+    let native_source = call.native();
     let native_options = options.native(signed_der_provider(&mut verify));
     let native_search = search.native();
     let report = read_native(|out| unsafe {
@@ -204,8 +253,7 @@ where
         )
     })
     .map_err(|error| {
-        call.failed
-            .get()
+        call.error()
             .map_or(SourcePathError::Path(error), SourcePathError::Source)
     })?;
     // The report borrows only the workspaces and inputs with lifetime 'a.

@@ -36,6 +36,68 @@ use tiny_crypto_rust::{
     Error,
 };
 
+#[cfg(all(
+    tc_capability = "x509-path-discover-source",
+    tc_capability = "x509-certificate-read"
+))]
+struct BorrowedSource<'a> {
+    candidates: &'a [CertificateDer<'a>],
+    anchors: [tiny_crypto_rust::x509::trust_anchor::TrustAnchor<'a>; 2],
+    replace_selected: core::cell::Cell<bool>,
+    replacement_reads: core::cell::Cell<usize>,
+    candidate_count: core::cell::Cell<usize>,
+    candidate_work: core::cell::Cell<usize>,
+    fail_read: core::cell::Cell<bool>,
+}
+
+#[cfg(all(
+    tc_capability = "x509-path-discover-source",
+    tc_capability = "x509-certificate-read"
+))]
+impl tiny_crypto_rust::x509::path::CertificateSource for BorrowedSource<'_> {
+    fn candidate_count(&self) -> usize {
+        self.candidate_count.get()
+    }
+
+    fn anchor_count(&self) -> usize {
+        self.anchors.len()
+    }
+
+    fn candidate(
+        &self,
+        index: usize,
+        work: &mut tiny_crypto_rust::x509::path::SourceBudget<'_>,
+    ) -> Result<&[u8], tiny_crypto_rust::x509::path::SourceError> {
+        use tiny_crypto_rust::x509::path::SourceError;
+        if self.fail_read.get() {
+            return Err(SourceError::Read);
+        }
+        work.charge(self.candidate_work.get())?;
+        self.candidates
+            .get(index)
+            .map(CertificateDer::as_bytes)
+            .ok_or(SourceError::Read)
+    }
+
+    fn anchor(
+        &self,
+        index: usize,
+        work: &mut tiny_crypto_rust::x509::path::SourceBudget<'_>,
+    ) -> Result<
+        tiny_crypto_rust::x509::trust_anchor::TrustAnchor<'_>,
+        tiny_crypto_rust::x509::path::SourceError,
+    > {
+        use tiny_crypto_rust::x509::path::SourceError;
+        work.charge(1)?;
+        if index == 1 && self.replace_selected.get() {
+            self.replacement_reads.set(self.replacement_reads.get() + 1);
+            Ok(self.anchors[0])
+        } else {
+            self.anchors.get(index).copied().ok_or(SourceError::Read)
+        }
+    }
+}
+
 const LIMITS: Limits = Limits {
     max_input: 8192,
     max_value: 8192,
@@ -310,4 +372,111 @@ fn checks_cms_signer_and_crls_in_the_same_context() {
     assert!(matches!(wrong_signer, Err(Error::Invalid)));
     let (bad, _, _) = authenticate!(&bad_index, request, EvidencePolicy::WhenAvailable, MAX_WORK);
     assert!(matches!(bad, Err(Error::Invalid)));
+
+    #[cfg(all(
+        tc_capability = "x509-path-discover-source",
+        tc_capability = "x509-certificate-read"
+    ))]
+    {
+        use core::cell::Cell;
+        use tiny_crypto_rust::x509::read_certificate;
+        let callback_source = BorrowedSource {
+            candidates: &candidates,
+            anchors: [wrong_anchor, anchor],
+            replace_selected: Cell::new(false),
+            replacement_reads: Cell::new(0),
+            candidate_count: Cell::new(candidates.len()),
+            candidate_work: Cell::new(1),
+            fail_read: Cell::new(false),
+        };
+        let context = Context::from_source(
+            &callback_source,
+            &index,
+            policy(EvidencePolicy::WhenAvailable, PolicyRequirement::AllowEmpty),
+        )
+        .unwrap();
+        let signer_tbs = read_certificate(&signer, LIMITS, &mut parser)
+            .unwrap()
+            .signed_bytes();
+        let request = SignedDataRequest {
+            signer_certificate: Some(&signer),
+            ..request
+        };
+        let mut held = [const { CertificateDer::new(&[]) }; 3];
+        let mut callback = |replace| {
+            authenticate_signed_data(
+                &context,
+                request,
+                &options,
+                Scratch {
+                    trust: trust::Scratch {
+                        validation: &mut validation,
+                        search: &mut search,
+                        held_path: &mut held,
+                        revocation: &mut revocation,
+                    },
+                    signer: &mut signer_workspace,
+                    signature: &mut [],
+                },
+                &mut SignatureBudget::new(MAX_WORK),
+                |input, key, work| match input {
+                    SignatureInput::Message(message) => {
+                        let result = native.verify_message(message, key, work);
+                        if replace
+                            && result.is_ok()
+                            && matches!(
+                                message.parts,
+                                [part] if part.as_bytes() == signer_tbs
+                            )
+                        {
+                            callback_source.replace_selected.set(true);
+                        }
+                        result
+                    }
+                    SignatureInput::Digest(digest) => native.verify_digest(digest, key, work),
+                },
+            )
+        };
+        let Ok(Outcome::Accepted(accepted)) = callback(false) else {
+            panic!("expected callback-backed CMS trust");
+        };
+        assert_eq!(accepted.signer().anchor_index(), 1);
+        assert_eq!(accepted.signer().evidence(), Evidence::Covered);
+        assert!(core::ptr::eq(accepted.signer().der(), signer.as_slice()));
+        assert!(matches!(callback(true), Err(Error::Invalid)));
+        assert!(callback_source.replacement_reads.get() > 0);
+        callback_source.replace_selected.set(false);
+        callback_source.candidate_count.set(candidates.len() + 1);
+        assert!(matches!(callback(false), Err(Error::Invalid)));
+        callback_source.candidate_count.set(candidates.len());
+        callback_source.candidate_work.set(MAX_WORK);
+        assert!(matches!(callback(false), Err(Error::Limit)));
+        callback_source.candidate_work.set(1);
+        callback_source.fail_read.set(true);
+        assert!(matches!(callback(false), Err(Error::Io)));
+        callback_source.fail_read.set(false);
+        assert!(matches!(callback(false), Ok(Outcome::Accepted(_))));
+        // Scratch and the native callback descriptors have all been reused.
+        assert!(core::ptr::eq(accepted.signer().der(), signer.as_slice()));
+
+        let Ok(trust::OutcomeFor::Accepted(direct)) = context.authenticate(
+            &signer,
+            trust::Scratch {
+                validation: &mut validation,
+                search: &mut search,
+                held_path: &mut held,
+                revocation: &mut revocation,
+            },
+            &mut SignatureBudget::new(MAX_WORK),
+            |input, key, work| match input {
+                SignatureInput::Message(message) => native.verify_message(message, key, work),
+                SignatureInput::Digest(digest) => native.verify_digest(digest, key, work),
+            },
+        ) else {
+            panic!("expected callback-backed X.509 trust");
+        };
+        assert_eq!(direct.anchor_index(), 1);
+        assert_eq!(direct.evidence(), Evidence::Covered);
+        assert!(core::ptr::eq(direct.der(), signer.as_slice()));
+    }
 }

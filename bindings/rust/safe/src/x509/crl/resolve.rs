@@ -9,6 +9,7 @@ use super::{
         SearchWorkspace,
     },
     signature::message_digest_provider,
+    source::{CapturedAnchor, SourceRef},
     PublicKey, SignatureBudget, SignatureInput, SignedMessage, UtcTime,
 };
 use crate::Error;
@@ -17,9 +18,10 @@ use tiny_crypto_c_sys as sys;
 
 /// A validated certificate path borrowing its original trust source and caller storage.
 pub struct HeldPath<'input, 'storage> {
-    source: CandidateSource<'input>,
+    source: SourceRef<'input>,
     chain: &'storage [CertificateDer<'input>],
     anchor_index: usize,
+    anchor: Option<CapturedAnchor<'input>>,
     at: UtcTime,
 }
 
@@ -39,7 +41,7 @@ pub fn discover<'input, 'storage, const DEPTH: usize>(
     verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 ) -> Result<HeldPath<'input, 'storage>, Error> {
     let found = path::discover(target, source, options, validation, search, verify)?;
-    HeldPath::retain(found, source, options.at, storage)
+    HeldPath::retain(found, SourceRef::Array(source), None, options.at, storage)
 }
 
 /// Evidence selection when a complete CRL and delta CRLs can cover the target.
@@ -150,10 +152,12 @@ pub(super) enum CoverageDecision {
 impl<'input, 'storage> HeldPath<'input, 'storage> {
     pub(super) fn retain(
         found: DiscoveredPath<'input, '_>,
-        source: CandidateSource<'input>,
+        source: SourceRef<'input>,
+        observed: Option<CapturedAnchor<'input>>,
         at: UtcTime,
         storage: &'storage mut [CertificateDer<'input>],
     ) -> Result<Self, Error> {
+        let anchor = source.retain_anchor(found.anchor_index, observed)?;
         let count = found.certificates().count();
         let chain = storage.get_mut(..count).ok_or(Error::Limit)?;
         for (slot, bytes) in chain.iter_mut().zip(found.certificates()) {
@@ -163,6 +167,7 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
             source,
             chain,
             anchor_index: found.anchor_index,
+            anchor,
             at,
         })
     }
@@ -248,83 +253,85 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
         if options.signer_policy.at != self.at {
             return Err(Error::Argument);
         }
-        let array = self.source.native();
-        let source = read_native(|out| unsafe { sys::TC_X509_store_array_source(&array, out) })?;
-        let index = crls.native();
-        let signer_policy = options
-            .signer_policy
-            .native(message_digest_provider(&mut verify));
-        let search = scratch.search.native();
-        let workspace = scratch.revocation;
-        let options = sys::TC_X509_revocation_options {
-            index: &index,
-            source: &source,
-            signer_policy: &signer_policy,
-            anchor_index: self.anchor_index,
-            max_candidate_bytes: options.max_candidate_bytes,
-            delta_policy: match options.delta_policy {
-                DeltaPolicy::CompleteOnly => {
-                    sys::TC_X509_crl_delta_policy_TC_X509_CRL_COMPLETE_ONLY
+        let (report, _) = self.source.with_native(self.anchor, |source| {
+            let index = crls.native();
+            let signer_policy = options
+                .signer_policy
+                .native(message_digest_provider(&mut verify));
+            let search = scratch.search.native();
+            let workspace = scratch.revocation;
+            let options = sys::TC_X509_revocation_options {
+                index: &index,
+                source,
+                signer_policy: &signer_policy,
+                anchor_index: self.anchor_index,
+                max_candidate_bytes: options.max_candidate_bytes,
+                delta_policy: match options.delta_policy {
+                    DeltaPolicy::CompleteOnly => {
+                        sys::TC_X509_crl_delta_policy_TC_X509_CRL_COMPLETE_ONLY
+                    }
+                    DeltaPolicy::IfAvailable => {
+                        sys::TC_X509_crl_delta_policy_TC_X509_CRL_DELTA_IF_AVAILABLE
+                    }
+                    DeltaPolicy::Required => {
+                        sys::TC_X509_crl_delta_policy_TC_X509_CRL_DELTA_REQUIRED
+                    }
+                },
+                order_policy: match options.order_policy {
+                    OrderPolicy::Number => sys::TC_X509_crl_order_policy_TC_X509_CRL_ORDER_NUMBER,
+                    OrderPolicy::ThisUpdate => {
+                        sys::TC_X509_crl_order_policy_TC_X509_CRL_ORDER_THIS_UPDATE
+                    }
+                },
+                time: sys::TC_X509_revocation_time {
+                    at: self.at.native(),
+                    clock_skew_seconds: options.clock_skew_seconds,
+                    max_age_seconds: options.max_age_seconds,
+                },
+                ocsp: sys::TC_X509_revocation_ocsp {
+                    responses: core::ptr::null(),
+                    count: 0,
+                    max_responses: 0,
+                    max_certificates: 0,
+                },
+            };
+            let scratch = sys::TC_X509_revocation_workspace {
+                validation: &scratch.validation.native,
+                search: &search,
+                states: workspace.states.as_mut_ptr(),
+                state_capacity: CRLS,
+                nodes: workspace.nodes.as_mut_ptr().cast(),
+                node_capacity: NODES,
+                scopes: workspace.scopes.as_mut_ptr().cast(),
+                scope_capacity: CRLS,
+                signer_path: workspace.signer_path.as_mut_ptr().cast(),
+                signer_path_capacity: DEPTH,
+                signer_policies: workspace.signer_policies.as_mut_ptr().cast(),
+                signer_policy_capacity: POLICIES,
+            };
+            // Only scratch and the budget are writable. All evidence and the callback
+            // stay live through this synchronous call. The report owns its fields.
+            read_native(|out| unsafe {
+                #[cfg(tc_capability = "x509-trust-validate")]
+                if _report_uncovered {
+                    return sys::tc_x509_path_revocation_coverage(
+                        CertificateDer::native_parts(self.chain),
+                        self.chain.len(),
+                        &options,
+                        &scratch,
+                        &mut budget.remaining,
+                        out,
+                    );
                 }
-                DeltaPolicy::IfAvailable => {
-                    sys::TC_X509_crl_delta_policy_TC_X509_CRL_DELTA_IF_AVAILABLE
-                }
-                DeltaPolicy::Required => sys::TC_X509_crl_delta_policy_TC_X509_CRL_DELTA_REQUIRED,
-            },
-            order_policy: match options.order_policy {
-                OrderPolicy::Number => sys::TC_X509_crl_order_policy_TC_X509_CRL_ORDER_NUMBER,
-                OrderPolicy::ThisUpdate => {
-                    sys::TC_X509_crl_order_policy_TC_X509_CRL_ORDER_THIS_UPDATE
-                }
-            },
-            time: sys::TC_X509_revocation_time {
-                at: self.at.native(),
-                clock_skew_seconds: options.clock_skew_seconds,
-                max_age_seconds: options.max_age_seconds,
-            },
-            ocsp: sys::TC_X509_revocation_ocsp {
-                responses: core::ptr::null(),
-                count: 0,
-                max_responses: 0,
-                max_certificates: 0,
-            },
-        };
-        let scratch = sys::TC_X509_revocation_workspace {
-            validation: &scratch.validation.native,
-            search: &search,
-            states: workspace.states.as_mut_ptr(),
-            state_capacity: CRLS,
-            nodes: workspace.nodes.as_mut_ptr().cast(),
-            node_capacity: NODES,
-            scopes: workspace.scopes.as_mut_ptr().cast(),
-            scope_capacity: CRLS,
-            signer_path: workspace.signer_path.as_mut_ptr().cast(),
-            signer_path_capacity: DEPTH,
-            signer_policies: workspace.signer_policies.as_mut_ptr().cast(),
-            signer_policy_capacity: POLICIES,
-        };
-        // Only scratch and the budget are writable. All evidence and the callback
-        // stay live through this synchronous call. The report owns its fields.
-        let report: sys::TC_X509_revocation_report = read_native(|out| unsafe {
-            #[cfg(tc_capability = "x509-trust-validate")]
-            if _report_uncovered {
-                return sys::tc_x509_path_revocation_coverage(
+                sys::TC_X509_path_check_revocation(
                     CertificateDer::native_parts(self.chain),
                     self.chain.len(),
                     &options,
                     &scratch,
                     &mut budget.remaining,
                     out,
-                );
-            }
-            sys::TC_X509_path_check_revocation(
-                CertificateDer::native_parts(self.chain),
-                self.chain.len(),
-                &options,
-                &scratch,
-                &mut budget.remaining,
-                out,
-            )
+                )
+            })
         })?;
         match report.status {
             sys::TC_X509_revocation_status_TC_X509_REVOCATION_GOOD => {

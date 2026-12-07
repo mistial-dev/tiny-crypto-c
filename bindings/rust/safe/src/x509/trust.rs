@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Authenticate a certificate using a held trust source and indexed CRLs.
 
+#[cfg(tc_cms_signed_data_path)]
+use super::source::CapturedAnchor;
 use super::{
     crl_index::Index,
     path::{CandidateSource, CertificateDer, PathOptions, PathWorkspace, SearchWorkspace},
     revocation::{self, CoverageDecision, Decision},
+    source::SourceRef,
     PublicKey, SignatureBudget, SignatureInput, UtcTime,
 };
 use crate::Error;
@@ -28,7 +31,7 @@ pub struct Policy<'input> {
 
 /// Stable certificate and CRL sources for one policy and evaluation time.
 pub struct Context<'input> {
-    source: CandidateSource<'input>,
+    source: SourceRef<'input>,
     crls: &'input Index<'input, 'input>,
     policy: Policy<'input>,
 }
@@ -141,6 +144,28 @@ impl<'input> Context<'input> {
         crls: &'input Index<'input, 'input>,
         policy: Policy<'input>,
     ) -> Result<Self, Error> {
+        Self::new_with_source(SourceRef::Array(source), crls, policy)
+    }
+
+    /// Use a borrowed certificate source for both certificate and CRL signer paths.
+    /// The source's counts, order and records must stay stable while held.
+    /// The selected anchor is checked again before it is used for CRL evidence.
+    /// A changed anchor or record count returns `Error::Invalid`. A source read
+    /// failure returns `Error::Io`.
+    #[cfg(tc_capability = "x509-path-discover-source")]
+    pub fn from_source(
+        source: &'input dyn super::path::CertificateSource,
+        crls: &'input Index<'input, 'input>,
+        policy: Policy<'input>,
+    ) -> Result<Self, Error> {
+        Self::new_with_source(SourceRef::callback(source), crls, policy)
+    }
+
+    fn new_with_source(
+        source: SourceRef<'input>,
+        crls: &'input Index<'input, 'input>,
+        policy: Policy<'input>,
+    ) -> Result<Self, Error> {
         if policy.certificate.at != policy.revocation.signer_policy.at
             || policy.max_candidates == 0
             || policy.certificate.max_input == 0
@@ -218,10 +243,10 @@ impl<'input> Context<'input> {
         if der.is_empty() {
             return Err(Error::Argument);
         }
-        if self.source.candidates.len() > self.policy.max_candidates {
+        if self.source.candidate_count() > self.policy.max_candidates {
             return Err(Error::Limit);
         }
-        let found = super::path::discover::discover_with_budget(
+        let (found, anchor) = super::path::discover::discover_with_budget(
             der,
             self.source,
             &self.policy.certificate,
@@ -234,6 +259,7 @@ impl<'input> Context<'input> {
         let path = revocation::HeldPath::retain(
             found,
             self.source,
+            anchor,
             self.policy.certificate.at,
             scratch.held_path,
         )?;
@@ -251,7 +277,7 @@ impl<'input> Context<'input> {
     }
 
     #[cfg(tc_cms_signed_data_path)]
-    pub(crate) fn cms_path_inputs(&self) -> (CandidateSource<'input>, PathOptions<'input>, usize) {
+    pub(crate) fn cms_path_inputs(&self) -> (SourceRef<'input>, PathOptions<'input>, usize) {
         (
             self.source,
             self.policy.certificate,
@@ -263,12 +289,19 @@ impl<'input> Context<'input> {
     pub(crate) fn retain_cms_path<'der, 'storage>(
         &self,
         path: crate::x509::path::DiscoveredPath<'der, '_>,
+        anchor: Option<CapturedAnchor<'der>>,
         storage: &'storage mut [CertificateDer<'der>],
     ) -> Result<revocation::HeldPath<'der, 'storage>, Error>
     where
         'input: 'der,
     {
-        revocation::HeldPath::retain(path, self.source, self.policy.certificate.at, storage)
+        revocation::HeldPath::retain(
+            path,
+            self.source,
+            anchor,
+            self.policy.certificate.at,
+            storage,
+        )
     }
 
     pub(crate) fn check_path<

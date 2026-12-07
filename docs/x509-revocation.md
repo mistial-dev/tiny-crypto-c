@@ -130,6 +130,20 @@ Inputs, options, source records and workspace metadata stay stable for the whole
 credential validators map these outcomes onto the
 [revocation evidence policy](validation.md#revocation-evidence-policy).
 
+## Rust certificate sources
+
+Enable `x509-trust-validate` with `x509-path-discover`, `x509-crl-resolve`, and
+`x509-crl-index`. Add `x509-path-discover-source` for callback-backed records.
+Implement `x509::path::CertificateSource` and pass a shared reference to
+`x509::trust::Context::from_source` with your CRL index and trust policy. The same
+source supplies external candidates and anchors for certificate, CMS signer, and
+CRL signer paths. For arrays of certificate and anchor records, use `Context::new`.
+
+Keep candidate and anchor ordering and their borrowed bytes stable through the
+trust operation and while using a borrowed result. CRL resolution checks the
+selected anchor again. A changed anchor or record count returns `Error::Invalid`.
+A source read failure returns `Error::Io`, even when CRL evidence is optional.
+
 ## Example
 
 [examples/x509_revocation.c](../examples/x509_revocation.c) builds the typed workspaces from

@@ -5,6 +5,8 @@ use super::{valid_report, CertificateDer, PathWorkspace, ValidPath};
 #[cfg(tc_capability = "x509-path-discover")]
 use crate::span;
 #[cfg(tc_capability = "x509-path-discover")]
+use crate::x509::source::{CapturedAnchor, SourceRef};
+#[cfg(tc_capability = "x509-path-discover")]
 use crate::x509::{signature::signed_der_provider, PublicKey, SignatureBudget, SignedMessage};
 use crate::Error;
 use core::{mem::MaybeUninit, slice};
@@ -96,19 +98,28 @@ pub fn discover<'a, 'scratch, const N: usize, F>(
 where
     F: FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
 {
-    discover_impl(target, source, options, validation, search, None, verify)
+    discover_impl(
+        target,
+        SourceRef::Array(source),
+        options,
+        validation,
+        search,
+        None,
+        verify,
+    )
+    .map(|(path, _)| path)
 }
 
 #[cfg(tc_capability = "x509-trust-validate")]
 pub(crate) fn discover_with_budget<'a, 'scratch, const N: usize>(
     target: &'a [u8],
-    source: CandidateSource<'a>,
+    source: SourceRef<'a>,
     options: &PathOptions<'a>,
     validation: &'scratch mut PathWorkspace<'_>,
     search: &'scratch mut SearchWorkspace<N>,
     budget: &mut SignatureBudget,
     verify: impl FnMut(&SignedMessage<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
-) -> Result<DiscoveredPath<'a, 'scratch>, Error> {
+) -> Result<(DiscoveredPath<'a, 'scratch>, Option<CapturedAnchor<'a>>), Error> {
     discover_impl(
         target,
         source,
@@ -123,7 +134,7 @@ pub(crate) fn discover_with_budget<'a, 'scratch, const N: usize>(
 #[cfg(tc_capability = "x509-path-discover")]
 fn discover_impl<'a, 'scratch, const N: usize>(
     target: &'a [u8],
-    source: CandidateSource<'a>,
+    source: SourceRef<'a>,
     options: &PathOptions<'a>,
     validation: &'scratch mut PathWorkspace<'_>,
     search: &'scratch mut SearchWorkspace<N>,
@@ -133,10 +144,7 @@ fn discover_impl<'a, 'scratch, const N: usize>(
         &PublicKey<'_>,
         &mut SignatureBudget,
     ) -> Result<(), Error>,
-) -> Result<DiscoveredPath<'a, 'scratch>, Error> {
-    let array = source.native();
-    // The source retains the stack descriptor only until this call returns.
-    let native_source = read_native(|out| unsafe { sys::TC_X509_store_array_source(&array, out) })?;
+) -> Result<(DiscoveredPath<'a, 'scratch>, Option<CapturedAnchor<'a>>), Error> {
     let native_options = options.native(signed_der_provider(&mut verify));
     let native_search = search.native();
     #[cfg(tc_capability = "x509-trust-validate")]
@@ -145,27 +153,30 @@ fn discover_impl<'a, 'scratch, const N: usize>(
         .map_or(0, |budget| budget.remaining().min(options.max_work));
     #[cfg(tc_capability = "x509-trust-validate")]
     let mut remaining = start;
-    let report = read_native(|out| unsafe {
-        #[cfg(tc_capability = "x509-trust-validate")]
-        if _budget.is_some() {
-            return sys::tc_x509_path_build_work(
+    let result = source.with_native(None, |native_source| {
+        let report = read_native(|out| unsafe {
+            #[cfg(tc_capability = "x509-trust-validate")]
+            if _budget.is_some() {
+                return sys::tc_x509_path_build_work(
+                    span(target),
+                    native_source,
+                    &native_options,
+                    &validation.native,
+                    &native_search,
+                    &mut remaining,
+                    out,
+                );
+            }
+            sys::TC_X509_path_build(
                 span(target),
-                &native_source,
+                native_source,
                 &native_options,
                 &validation.native,
                 &native_search,
-                &mut remaining,
                 out,
-            );
-        }
-        sys::TC_X509_path_build(
-            span(target),
-            &native_source,
-            &native_options,
-            &validation.native,
-            &native_search,
-            out,
-        )
+            )
+        })?;
+        Ok((report, native_source.anchor_count))
     });
     #[cfg(tc_capability = "x509-trust-validate")]
     if let Some(budget) = _budget {
@@ -173,18 +184,19 @@ fn discover_impl<'a, 'scratch, const N: usize>(
         // used by the search even if it did not find a path.
         budget.remaining -= start.checked_sub(remaining).ok_or(Error::NativeFailure)?;
     }
-    let report = report?;
+    let ((report, anchor_count), anchor) = result?;
     // A successful native report borrows only these workspaces, target,
     // source records and options. All input data lives for 'a.
     unsafe {
         decode_discovered_path(
             report,
             options.max_certificates,
-            source.anchors.len(),
+            anchor_count,
             validation,
             search,
         )
     }
+    .map(|path| (path, anchor))
 }
 
 /// # Safety

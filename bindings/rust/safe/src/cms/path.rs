@@ -7,6 +7,7 @@ use crate::{
     x509::{
         message_digest_provider,
         path::{discover::decode_discovered_path, PathOptions, PathWorkspace},
+        source::{CapturedAnchor, SourceRef},
         PublicKey, SignatureBudget, SignatureInput,
     },
     Error,
@@ -283,7 +284,7 @@ fn find_path<'input, 'scratch, const PATH: usize, const CANDIDATES: usize>(
     let mut budget = SignatureBudget::new(options.path.max_work);
     find_path_with_budget(
         request,
-        source,
+        SourceRef::Array(source),
         options,
         workspace,
         &mut budget,
@@ -296,11 +297,12 @@ fn find_path<'input, 'scratch, const PATH: usize, const CANDIDATES: usize>(
             verify(input, key, work)
         },
     )
+    .map(|(path, _)| path)
 }
 
 fn find_path_with_budget<'input, 'scratch, const PATH: usize, const CANDIDATES: usize>(
     request: impl Request<'input>,
-    source: CandidateSource<'input>,
+    source: SourceRef<'input>,
     options: &SignerPathOptions<'input>,
     workspace: Workspace<'scratch, '_, PATH, CANDIDATES>,
     budget: &mut SignatureBudget,
@@ -314,13 +316,14 @@ fn find_path_with_budget<'input, 'scratch, const PATH: usize, const CANDIDATES: 
         &PublicKey<'_>,
         &mut SignatureBudget,
     ) -> Result<(), Error>,
-) -> Result<DiscoveredPath<'input, 'scratch>, Error> {
+) -> Result<
+    (
+        DiscoveredPath<'input, 'scratch>,
+        Option<CapturedAnchor<'input>>,
+    ),
+    Error,
+> {
     let policy = options.verification.native()?;
-    let array = source.native();
-    let mut native_source = MaybeUninit::uninit();
-    status(unsafe { sys::tc_x509_store_array_source(&array, native_source.as_mut_ptr()) })?;
-    // The source borrows a stack descriptor for this synchronous search.
-    let native_source = unsafe { native_source.assume_init() };
     let mut native_options = sys::TC_CMS_path_options {
         path: options.path.native(message_digest_provider(&mut verify)),
         max_candidates: options.max_candidates,
@@ -347,28 +350,31 @@ fn find_path_with_budget<'input, 'scratch, const PATH: usize, const CANDIDATES: 
         &mut work,
     )
     .and_then(|()| {
-        request.build_path(
-            &native_source,
-            &native_options,
-            &native_workspace,
-            &mut work,
-            &mut report,
-        )
+        source.with_native(None, |native_source| {
+            request.build_path(
+                native_source,
+                &native_options,
+                &native_workspace,
+                &mut work,
+                &mut report,
+            )?;
+            Ok(native_source.anchor_count)
+        })
     });
     let work_used = initial_work.checked_sub(work).ok_or(Error::NativeFailure)?;
     budget.charge(work_used)?;
-    result?;
+    let (anchor_count, anchor) = result?;
     // The native report borrows certificate bytes from request or source and
     // path and policy descriptors from the two caller-owned workspaces.
     let mut path = unsafe {
         decode_discovered_path(
             report.assume_init(),
             options.path.max_certificates,
-            source.anchors.len(),
+            anchor_count,
             workspace.validation,
             workspace.search,
         )
     }?;
     path.validation.work_used = work_used;
-    Ok(path)
+    Ok((path, anchor))
 }

@@ -173,7 +173,7 @@ fn authenticate<
         max_candidates,
         max_candidate_bytes: options.max_candidate_bytes,
     };
-    let found = find_path_with_budget(
+    let (found, anchor) = find_path_with_budget(
         request,
         source,
         &options,
@@ -188,7 +188,7 @@ fn authenticate<
         &mut verify,
     )?;
     let key = found.validation.public_key;
-    let path = context.retain_cms_path(found, scratch.trust.held_path)?;
+    let path = context.retain_cms_path(found, anchor, scratch.trust.held_path)?;
     let outcome = context.check_path(
         path,
         key,

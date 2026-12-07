@@ -32,7 +32,7 @@ use tiny_crypto_c_sys as sys;
 ))]
 pub(crate) mod discover;
 #[cfg(tc_capability = "x509-path-discover-source")]
-mod source;
+pub(crate) mod source;
 #[cfg(tc_capability = "x509-path-discover")]
 pub use super::source::{AnchorRecord, CandidateSource};
 #[cfg(tc_capability = "x509-path-discover")]
