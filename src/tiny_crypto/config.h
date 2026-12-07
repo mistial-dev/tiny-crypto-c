@@ -1436,7 +1436,8 @@
 #error "Mapped Security Object digests require Security Object authentication"
 #endif
 #if TC_PIV_SECURITY_DIGEST_HASH_ALGORITHMS != TC_LDS_HASH_ALL_ENABLED &&                           \
-    (TC_PIV_SECURITY_DIGEST_HASH_ALGORITHMS & ~TC_LDS_HASH_PROVIDERS)
+    (TC_PIV_SECURITY_DIGEST_HASH_ALGORITHMS & TC_LDS_HASH_PROVIDERS) !=                            \
+        TC_PIV_SECURITY_DIGEST_HASH_ALGORITHMS
 #error "Mapped Security Object digests require the selected hash providers"
 #endif
 #undef TC_LDS_HASH_PROVIDERS
