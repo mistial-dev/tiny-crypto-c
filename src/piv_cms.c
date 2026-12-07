@@ -18,7 +18,9 @@ static int cms_kind_valid(TC_PIV_CMS_kind kind)
 static int cms_kind_enabled(TC_PIV_CMS_kind kind)
 {
   return TC_ENABLE_PIV_OBJECTS || (TC_PIV_ENABLE_CMS_CHUID && kind == TC_PIV_CMS_CHUID) ||
-         (TC_PIV_ENABLE_CMS_SECURITY && kind == TC_PIV_CMS_SECURITY);
+         (TC_PIV_ENABLE_CMS_SECURITY && kind == TC_PIV_CMS_SECURITY) ||
+         (TC_PIV_ENABLE_CMS_BIOMETRIC &&
+          (kind == TC_PIV_CMS_BIOMETRIC || kind == TC_PIV_CMS_BIOMETRIC_FIPS201_1));
 }
 
 static int cms_identifiers_present(TC_PIV_CMS_kind kind, TC_bytes fascn, TC_bytes uuid)
@@ -121,7 +123,7 @@ TC_TLV_result TC_PIV_CMS_read(TC_bytes encoded, TC_PIV_CMS_kind kind,
   return TC_TLV_OK;
 }
 
-#if TC_ENABLE_PIV_OBJECTS || TC_PIV_ENABLE_CMS_CHUID
+#if TC_ENABLE_PIV_OBJECTS || TC_PIV_ENABLE_CMS_CHUID || TC_PIV_ENABLE_CMS_BIOMETRIC
 TC_TLV_result TC_PIV_CMS_identifiers_match(const TC_PIV_CMS_object* object, TC_PIV_CMS_kind kind,
                                            TC_bytes fascn, TC_bytes uuid,
                                            const TC_TLV_limits* limits, TC_TLV_frames frames,

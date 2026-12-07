@@ -9,6 +9,8 @@
 mod application;
 #[cfg(tc_piv_application)]
 pub use application::*;
+#[cfg(tc_piv_biometric_authentication)]
+pub mod biometric_authentication;
 #[cfg(tc_piv_catalog)]
 pub mod catalog;
 #[cfg(tc_piv_certificate_identity)]

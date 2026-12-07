@@ -23,44 +23,6 @@
 #include "twic_profile_internal.h"
 #include "x509_time_internal.h"
 
-/* SP 800-76-2 section 9.3: a biometric signed with the CHUID key omits the
- * certificate, so an embedded certificate must carry a different key. Returns
- * INVALID for the same RSA modulus and exponent or the same EC curve and x
- * coordinate with the same y parity. */
-static TC_TLV_result biometric_signer_distinct(const TC_X509_public_key* embedded,
-                                               const TC_X509_public_key* chuid, size_t* work)
-{
-  const TC_X509_public_key* keys[2] = {embedded, chuid};
-  TC_bytes parts[2][2];
-  uint8_t parity[2] = {0, 0};
-  for (size_t i = 0; i < 2; ++i) {
-    const TC_X509_public_key* key = keys[i];
-    if (key->type == TC_KEY_RSA || key->type == TC_KEY_RSA_PSS) {
-      parts[i][0] = key->modulus;
-      parts[i][1] = key->exponent;
-    } else if (key->type == TC_KEY_EC) {
-      if (!key->bits)
-        return TC_TLV_UNSUPPORTED;
-      const TC_bytes point = key->key;
-      parity[i] = (point.data[0] == 4 ? point.data[point.length - 1] : point.data[0]) & 1u;
-      parts[i][0] = key->curve_oid;
-      parts[i][1] = (TC_bytes){point.data + 1, (key->bits + 7u) / 8u};
-    } else
-      return TC_TLV_UNSUPPORTED;
-  }
-  if ((keys[0]->type == TC_KEY_EC) != (keys[1]->type == TC_KEY_EC) || parity[0] != parity[1])
-    return TC_TLV_OK;
-  for (size_t i = 0; i < 2; ++i) {
-    if (parts[0][i].length != parts[1][i].length)
-      return TC_TLV_OK;
-    if (tc_pki_work_charge(work, parts[0][i].length) != TC_TLV_OK)
-      return TC_TLV_LIMIT;
-    if (memcmp(parts[0][i].data, parts[1][i].data, parts[0][i].length))
-      return TC_TLV_OK;
-  }
-  return TC_TLV_INVALID;
-}
-
 /* The CHUID profile of a card profile: the PIV form (PIV, PIV-I, CIV), or the
  * signed TWIC form (TWIC Part 2 v5 4.6.1). */
 static TC_PIV_CHUID_profile card_chuid_profile(TC_PIV_card_profile profile)
@@ -263,7 +225,8 @@ TC_credential_status TC_PIV_biometric_validate(const TC_PIV_biometric_validation
   if (parsed == TC_TLV_OK && object.certificate.length) {
     parsed = tc_credential_signer_read(object.certificate, limits, scratch, work, &embedded);
     if (parsed == TC_TLV_OK)
-      parsed = biometric_signer_distinct(&embedded.public_key, &chuid_signer.public_key, work);
+      parsed =
+          tc_piv_biometric_signer_distinct(&embedded.public_key, &chuid_signer.public_key, work);
     signer = &embedded;
   }
   if (parsed == TC_TLV_OK)

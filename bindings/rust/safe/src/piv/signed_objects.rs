@@ -59,6 +59,104 @@ impl<'input> ChuidCms<'input> {
     }
 }
 
+/// Signed attribute requirements for a detached biometric CMS object.
+#[cfg(tc_capability = "piv-cms-biometric")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BiometricSignature {
+    /// Require both the FASC-N and card GUID.
+    Standard,
+    /// Explicit FIPS 201-1 compatibility permits an omitted GUID.
+    Fips201_1,
+}
+
+#[cfg(tc_capability = "piv-cms-biometric")]
+impl BiometricSignature {
+    const fn native(self) -> sys::TC_PIV_CMS_kind {
+        match self {
+            Self::Standard => sys::TC_PIV_CMS_kind_TC_PIV_CMS_BIOMETRIC,
+            Self::Fips201_1 => sys::TC_PIV_CMS_kind_TC_PIV_CMS_BIOMETRIC_FIPS201_1,
+        }
+    }
+}
+
+/// A structurally checked detached biometric CMS object.
+#[cfg(tc_capability = "piv-cms-biometric")]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BiometricCms<'input> {
+    encoded: &'input [u8],
+    content_type_oid: &'input [u8],
+    signer_certificate: Option<&'input [u8]>,
+}
+
+#[cfg(tc_capability = "piv-cms-biometric")]
+impl<'input> BiometricCms<'input> {
+    /// Check the detached profile and borrow its CMS bytes and any signer.
+    pub fn read<const N: usize>(
+        encoded: &'input [u8],
+        signature: BiometricSignature,
+        policy: VerificationPolicy,
+        limits: Limits,
+        frames: &mut Frames<N>,
+        work: &mut usize,
+    ) -> Result<Self, Error> {
+        ParsedCms::read(encoded, signature.native(), policy, limits, frames, work)?.biometric()
+    }
+
+    pub const fn encoded(&self) -> &'input [u8] {
+        self.encoded
+    }
+
+    pub const fn content_type_oid(&self) -> &'input [u8] {
+        self.content_type_oid
+    }
+
+    pub const fn signer_certificate(&self) -> Option<&'input [u8]> {
+        self.signer_certificate
+    }
+}
+
+#[cfg(tc_piv_biometric_authentication)]
+pub(super) struct BiometricIdentifiers<'a> {
+    pub(super) fascn: &'a [u8],
+    pub(super) uuid: &'a [u8],
+}
+
+#[cfg(tc_piv_biometric_authentication)]
+pub(super) unsafe fn read_bound_biometric_cms<'input>(
+    encoded: &'input [u8],
+    signature: BiometricSignature,
+    policy: VerificationPolicy,
+    limits: Limits,
+    frames: &sys::TC_TLV_frames,
+    work: &mut usize,
+    identifiers: BiometricIdentifiers<'_>,
+) -> Result<BiometricCms<'input>, Error> {
+    let kind = signature.native();
+    // The caller owns exclusive workspace storage through both native calls.
+    let parsed =
+        unsafe { ParsedCms::read_with_frames(encoded, kind, policy, limits, frames, work) }?;
+    let mut matched = 0;
+    status(unsafe {
+        sys::TC_PIV_CMS_identifiers_match(
+            &parsed.raw,
+            kind,
+            span(identifiers.fascn),
+            span(identifiers.uuid),
+            &limits.into(),
+            sys::TC_TLV_frames {
+                data: frames.data,
+                capacity: frames.capacity,
+            },
+            work,
+            &mut matched,
+        )
+    })?;
+    if matched != 1 {
+        return Err(Error::Invalid);
+    }
+    parsed.biometric()
+}
+
 /// A structurally checked Security Object ContentInfo and its attached OCTET STRING.
 #[cfg(tc_capability = "piv-cms-security")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -327,6 +425,19 @@ impl<'input> ParsedCms<'input> {
             encoded: self.input,
             content_type_oid: borrowed_span(self.input, self.raw.envelope.content_type)?,
             signer_certificate: borrowed_span(self.input, self.raw.certificate)?,
+        })
+    }
+
+    #[cfg(tc_capability = "piv-cms-biometric")]
+    fn biometric(self) -> Result<BiometricCms<'input>, Error> {
+        Ok(BiometricCms {
+            encoded: self.input,
+            content_type_oid: borrowed_span(self.input, self.raw.envelope.content_type)?,
+            signer_certificate: if self.raw.certificate.length == 0 {
+                None
+            } else {
+                Some(borrowed_span(self.input, self.raw.certificate)?)
+            },
         })
     }
 

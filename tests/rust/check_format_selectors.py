@@ -31,6 +31,7 @@ FAMILIES = (
     "x509_trust_anchor", "x509_path", "x509_store", "x509_ocsp_workflows", "cms_verify",
     "cms_signer_path", "cms_signed_data_path", "piv_key_proof", "piv_inventory",
     "twic_nexgen_key_proof", "piv_cms", "piv_chuid_authentication", "piv_security_authentication",
+    "piv_biometric_authentication",
 )
 CHUID_TRUST = (
     "piv-cms-chuid", "cms-signed-data-path-sha256", "x509-trust-validate",
@@ -183,7 +184,7 @@ def expected_symbols(family, selector):
             | expected_symbols("x509_trust", "x509-trust-validate")
         )
     if family == "piv_cms":
-        if selector == "piv-cms-chuid":
+        if selector in {"piv-cms-chuid", "piv-cms-biometric"}:
             return COMMON | {"TC_PIV_CMS_read", "TC_PIV_CMS_identifiers_match"}
         if selector == "piv-cms-security":
             return COMMON | {"TC_PIV_CMS_read"}
@@ -329,6 +330,9 @@ def main():
         profile = Path(directory) / "profile.toml"
         checked_sm_vectors = False
         for selector in selectors:
+            if selector.startswith("piv-biometric-"):
+                # These selectors compose explicitly with CHUID and the selected record reader.
+                continue
             if selector == "piv-security-authenticate" or selector.startswith("piv-security-digest-"):
                 # These selectors are checked together with their required CHUID workflow below.
                 continue
@@ -874,6 +878,43 @@ def main():
                     "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
                 }, check=True,
             )
+        if args.family in {None, "piv_biometric_authentication"}:
+            base = [
+                "piv-chuid-authenticate", *CHUID_TRUST, "piv-cms-biometric", "piv-cms-twic-oids",
+                "piv-object-cbeff", "piv-object-cbeff-metadata", "piv-object-cbeff-format",
+                "twic-object-chuid-signed", "twic-certificate-profile", "x509-trust-anchor-info",
+                "x509-signature-native-message", "x509-signature-native-digest",
+                "rsa2048-pkcs1v15-verify-sha256", "sha256",
+            ]
+            for operation, reader in (
+                ("fingerprint", "piv-object-fingerprint"),
+                ("face-piv", "piv-object-face"),
+                ("face-twic", "twic-object-face"),
+            ):
+                profile.write_text("schema = 1\nselect = " + json.dumps([*base, reader]) + "\n")
+                parsed = archive_symbols("", profile)
+                selector = f"piv-biometric-authenticate-{operation}"
+                selection = [*base, reader, selector]
+                profile.write_text("schema = 1\nselect = " + json.dumps(selection) + "\n")
+                authenticated = archive_symbols("", profile)
+                assert_symbols(selector, public_symbols(authenticated), public_symbols(parsed))
+                distinct = {"tc_piv_apply_distinct_biometric_signer_policy", "tc_piv_biometric_signer_distinct"}
+                assert_symbols(selector, authenticated & distinct, set())
+                if operation == "fingerprint":
+                    selection.append("piv-biometric-embedded-signer")
+                    profile.write_text("schema = 1\nselect = " + json.dumps(selection) + "\n")
+                    embedded = archive_symbols("", profile)
+                    assert_symbols(selector, public_symbols(embedded), public_symbols(parsed))
+                    assert_symbols(selector, embedded & distinct, distinct)
+                subprocess.run(
+                    ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
+                     "piv_chuid_authentication", "--", "--include-ignored"],
+                    cwd=ROOT, env={
+                        **os.environ,
+                        "TINY_CRYPTO_CONFIG": str(profile),
+                        "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                    }, check=True,
+                )
         if args.family in {None, "piv_security_authentication"}:
             base = [
                 "piv-chuid-authenticate", *CHUID_TRUST, "piv-cms-twic-oids",

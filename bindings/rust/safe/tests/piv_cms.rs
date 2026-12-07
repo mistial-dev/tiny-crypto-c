@@ -43,6 +43,22 @@ fn links_security_reader_without_a_signature_or_hash_engine() {
     .is_err());
 }
 
+#[cfg(tc_capability = "piv-cms-biometric")]
+#[test]
+fn links_biometric_reader_without_a_signature_or_hash_engine() {
+    use tiny_crypto_rust::piv::signed_objects::{BiometricCms, BiometricSignature};
+
+    assert!(BiometricCms::read(
+        &[],
+        BiometricSignature::Standard,
+        VerificationPolicy::default(),
+        LIMITS,
+        &mut Frames::<24>::new(),
+        &mut 100_000,
+    )
+    .is_err());
+}
+
 #[cfg(all(
     tc_capability = "piv-cms-chuid",
     tc_capability = "piv-cms-security",

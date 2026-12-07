@@ -849,6 +849,23 @@ policy, and any explicit signer EKU must match the certificate's OID. The result
 borrows the CHUID and content trust. A live-card decision can then require a
 fresh key proof.
 
+### Biometric CMS authentication
+
+Add `piv-cms-biometric` and the CBEFF envelope, metadata and format readers
+to the CHUID profile. Select the fingerprint, PIV face or TWIC face
+authentication feature with its record reader. Pass the exact CBEFF bytes
+from the biometric object's BC value to
+`piv::biometric_authentication::authenticate`. Remove any application-level
+encryption before giving the reader those bytes. The operation checks the
+CBEFF format and validity, binds the signed identifiers to the CHUID and
+verifies the detached signature over the original header and record.
+
+An omitted signer certificate uses the authenticated CHUID's signer and
+trust context. To accept a separately trusted signer, select
+`piv-biometric-embedded-signer` and supply the trust context at the same
+evaluation time. The embedded signer must use a different key and satisfy
+the card profile's content-signing policy.
+
 ### Security Object authentication
 
 Add `piv-security-authenticate`, `piv-object-security` and `piv-cms-security`

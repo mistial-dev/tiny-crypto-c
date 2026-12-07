@@ -491,6 +491,31 @@ fn main() {
             "piv-security-authenticate requires piv-chuid-authenticate, piv-object-security, and piv-cms-security"
         );
     }
+    let verify_biometrics = [
+        (
+            "piv-biometric-authenticate-fingerprint",
+            "piv-object-fingerprint",
+        ),
+        ("piv-biometric-authenticate-face-piv", "piv-object-face"),
+        ("piv-biometric-authenticate-face-twic", "twic-object-face"),
+    ];
+    for (operation, reader) in verify_biometrics {
+        if selected.contains(operation) {
+            assert!(
+                ["piv-chuid-authenticate", "piv-cms-biometric", "piv-object-cbeff",
+                 "piv-object-cbeff-metadata", "piv-object-cbeff-format", reader]
+                    .iter().all(|id| selected.contains(*id)),
+                "{operation} requires CHUID authentication, biometric CMS, CBEFF readers and {reader}"
+            );
+        }
+    }
+    assert!(
+        !selected.contains("piv-biometric-embedded-signer")
+            || verify_biometrics
+                .iter()
+                .any(|(operation, _)| selected.contains(*operation)),
+        "piv-biometric-embedded-signer requires a biometric authentication operation"
+    );
     let ocsp_request_hashes: Vec<_> = selected
         .iter()
         .filter_map(|id| id.strip_prefix("x509-ocsp-request-from-certificate-"))
@@ -1148,6 +1173,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_PIV_key_prove|TC_TWIC_nexgen_key_prove")
         .allowlist_function("TC_PIV_certificate_identity_read")
         .allowlist_function("tc_piv_chuid_binding|tc_piv_apply_content_signer_policy")
+        .allowlist_function("tc_piv_apply_distinct_biometric_signer_policy")
         .allowlist_var("TC_PIV_KEY_(PIV_AUTHENTICATION|DIGITAL_SIGNATURE|CARD_AUTHENTICATION)")
         .allowlist_function("TC_PIV_(CCC|CHUID|key_history|bit_group|pairing_code)_read")
         .allowlist_function("TC_PIV_discovery_(read|get|pin_reference)|TC_PIV_vci_establish")

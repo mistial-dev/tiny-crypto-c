@@ -93,7 +93,10 @@ impl<'input> AuthenticatedChuid<'input> {
         self.trust.cms_path_inputs().1.at
     }
 
-    #[cfg(tc_capability = "piv-security-authenticate")]
+    #[cfg(any(
+        tc_capability = "piv-security-authenticate",
+        tc_piv_biometric_authentication
+    ))]
     pub(crate) const fn trust_context(&self) -> &'input Context<'input> {
         self.trust
     }

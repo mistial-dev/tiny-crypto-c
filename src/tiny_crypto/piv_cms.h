@@ -3,7 +3,8 @@
 /* PIV and TWIC signed-object envelopes: CMS profiles for CHUID, biometric and security objects.
  * Standards: SP 800-73-5 Part 1, SP 800-76-2 section 9.3, FIPS 201-3,
  * TWIC Part 2 v5.
- * Configuration: TC_PIV_ENABLE_CMS_CHUID, TC_PIV_ENABLE_CMS_SECURITY or TC_ENABLE_PIV_OBJECTS.
+ * Configuration: TC_PIV_ENABLE_CMS_CHUID, TC_PIV_ENABLE_CMS_BIOMETRIC,
+ * TC_PIV_ENABLE_CMS_SECURITY or TC_ENABLE_PIV_OBJECTS.
  * Contracts: docs/api.md. Guide: docs/cms.md. */
 #ifndef TINY_CRYPTO_PIV_CMS_H_
 #define TINY_CRYPTO_PIV_CMS_H_
@@ -67,7 +68,7 @@ TC_TLV_result TC_PIV_CMS_read(TC_bytes encoded, TC_PIV_CMS_kind kind,
                               TC_TLV_frames frames, size_t* work, TC_PIV_CMS_object* out);
 #endif
 
-#if TC_ENABLE_PIV_OBJECTS || TC_PIV_ENABLE_CMS_CHUID
+#if TC_ENABLE_PIV_OBJECTS || TC_PIV_ENABLE_CMS_CHUID || TC_PIV_ENABLE_CMS_BIOMETRIC
 /* Match the signed attributes of an object from TC_PIV_CMS_read against a
  * credential's 25-byte FASC-N and 16-byte CHUID GUID. Select the kind used
  * for reading. BIOMETRIC requires both attributes. BIOMETRIC_FIPS201_1 requires

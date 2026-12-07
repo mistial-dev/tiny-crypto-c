@@ -604,6 +604,28 @@ static void make_profile(const char* profile, const char* directory, const char*
   write_file(directory, "piv-fingerprint.bin", piv_fingerprint, piv_finger_length);
   size_t fingerprint_length = encrypted_object(tpk + 4, biometric, biometric_length, fingerprint);
   write_file(directory, "fingerprint.bin", fingerprint, fingerprint_length);
+  if (!legacy) {
+    X509* different = make_certificate(piv_auth_key, "Synthetic biometric content signer", issuer);
+    munit_assert_int(ASN1_INTEGER_set(X509_get_serialNumber(different), 12), ==, 1);
+    add_extension(different, NID_basic_constraints, "critical,CA:FALSE");
+    add_extension(different, NID_key_usage, "critical,digitalSignature");
+    add_extension(different, NID_ext_key_usage, "2.16.840.1.101.3.6.7,1.3.6.1.4.1.29138.6.7");
+    add_extension(different, NID_crl_distribution_points, "URI:http://fixture.invalid/crl");
+    add_authority_key_id(different, issuer);
+    add_extension(different, NID_subject_key_identifier, "hash");
+    munit_assert_int(X509_sign(different, issuer_key, EVP_sha256()), >, 0);
+    const biometric_signer embedded[] = {
+        {different, piv_auth_key, 1, 0, CMS_NO_SIGNING_TIME},
+        {signer, signer_key, 1, 0, CMS_NO_SIGNING_TIME},
+    };
+    const char* names[] = {"fingerprint-embedded.bin", "fingerprint-embedded-same-key.bin"};
+    for (size_t i = 0; i < sizeof embedded / sizeof *embedded; ++i) {
+      const size_t length = encode_biometric_record(&embedded[i], &fingerprints,
+                                                    (TC_buffer){biometric, sizeof biometric});
+      write_file(directory, names[i], biometric, length);
+    }
+    X509_free(different);
+  }
   uint8_t face_record[9713];
   memset(face_record, 0, sizeof face_record);
   static const uint8_t face_header[] = {

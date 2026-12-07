@@ -39,8 +39,8 @@ mod twic {
     };
 
     const LIMITS: Limits = Limits {
-        max_input: 8192,
-        max_value: 8192,
+        max_input: 16384,
+        max_value: 16384,
         max_elements: 256,
         max_depth: 24,
     };
@@ -181,6 +181,36 @@ mod twic {
             max_candidate_bytes: LIMITS.max_input,
         };
         let mut signer = SignerWorkspace::<8>::new();
+        #[cfg(tc_piv_biometric_authentication)]
+        let biometrics = [
+            #[cfg(tc_capability = "piv-biometric-authenticate-fingerprint")]
+            (
+                "piv-fingerprint.bin",
+                tiny_crypto_rust::piv::biometric_authentication::RecordFormat::FingerprintTemplate,
+                true,
+            ),
+            #[cfg(tc_capability = "piv-biometric-authenticate-face-twic")]
+            (
+                "piv-face.bin",
+                tiny_crypto_rust::piv::biometric_authentication::RecordFormat::TwicFaceImage,
+                true,
+            ),
+            #[cfg(tc_capability = "piv-biometric-authenticate-face-piv")]
+            (
+                "piv-face.bin",
+                tiny_crypto_rust::piv::biometric_authentication::RecordFormat::PivFaceImage,
+                false,
+            ),
+        ]
+        .map(|(name, format, valid)| (read_file(name), format, valid));
+        #[cfg(all(
+            tc_capability = "piv-biometric-authenticate-fingerprint",
+            tc_capability = "piv-biometric-embedded-signer"
+        ))]
+        let embedded_fingerprints = [
+            read_file("fingerprint-embedded.bin"),
+            read_file("fingerprint-embedded-same-key.bin"),
+        ];
         let mut tampered = signed_chuid.clone();
         let expiry = tampered
             .windows(8)
@@ -239,6 +269,65 @@ mod twic {
                     let Ok(OutcomeFor::Accepted(chuid)) = result else {
                         panic!("expected an authenticated CHUID: {:?}", result.err());
                     };
+                    #[cfg(all(
+                        tc_capability = "piv-biometric-authenticate-fingerprint",
+                        tc_capability = "piv-biometric-embedded-signer"
+                    ))]
+                    if matches!(expected, Expected::Covered) {
+                        use tiny_crypto_rust::piv::biometric_authentication as bio;
+                        let [distinct, same_key] = &embedded_fingerprints;
+                        for (input, trust, expected_error) in [
+                            (distinct, Some(&content_trust), None),
+                            (distinct, Some(&required_trust), None),
+                            (distinct, Some(&later_trust), Some(Error::Argument)),
+                            (distinct, None, Some(Error::Unsupported)),
+                            (same_key, Some(&content_trust), Some(Error::Invalid)),
+                        ] {
+                            let mut request =
+                                bio::Request::new(input, bio::RecordFormat::FingerprintTemplate);
+                            if let Some(trust) = trust {
+                                request = request.with_embedded_signer_trust(trust);
+                            }
+                            let mut attempts = 0;
+                            let result = bio::authenticate(
+                                &chuid,
+                                request,
+                                &options,
+                                CmsScratch {
+                                    trust: Scratch {
+                                        validation: &mut validation,
+                                        search: &mut search,
+                                        held_path: &mut held_path,
+                                        revocation: &mut revocation,
+                                    },
+                                    signer: &mut signer,
+                                    signature: &mut [],
+                                },
+                                &mut SignatureBudget::new(MAX_WORK),
+                                |signed, key, work| {
+                                    attempts += 1;
+                                    verifier(signed, key, work)
+                                },
+                            );
+                            if let Some(error) = expected_error {
+                                assert!(matches!(result, Err(actual) if actual == error));
+                                assert_eq!(attempts, 0);
+                            } else if core::ptr::eq(trust.unwrap(), &required_trust) {
+                                assert!(matches!(
+                                    result,
+                                    Ok(OutcomeFor::MissingEvidence {
+                                        certificate_index: 0
+                                    })
+                                ));
+                            } else {
+                                let Ok(OutcomeFor::Accepted(accepted)) = result else {
+                                    panic!("expected accepted embedded signer: {:?}", result.err());
+                                };
+                                assert_ne!(accepted.signer().der(), signer_der);
+                                assert_eq!(accepted.signer().evidence(), Evidence::Covered);
+                            }
+                        }
+                    }
                     let evidence = match expected {
                         Expected::Covered => Evidence::Covered,
                         _ => Evidence::Missing {
@@ -249,6 +338,61 @@ mod twic {
                     assert_eq!(chuid.signer().der(), signer_der);
                     assert_eq!(chuid.signer().evidence(), evidence);
                     assert_eq!(chuid.evaluation_time(), at);
+                    #[cfg(tc_piv_biometric_authentication)]
+                    if matches!(expected, Expected::Covered) {
+                        use tiny_crypto_rust::piv::{
+                            biometric_authentication as bio, objects::cbeff,
+                        };
+
+                        for (object, format, valid) in &biometrics {
+                            let encoded = field_value(field_value(object, 0x53), 0xbc);
+                            let mut changed = encoded.to_vec();
+                            *changed.last_mut().unwrap() ^= 1;
+                            let mut changed_header = encoded.to_vec();
+                            changed_header[43] ^= 1;
+                            let wrong_inputs = [&*changed, &*changed_header];
+                            let mut held_path = [const { CertificateDer::new(&[]) }; 3];
+                            let mut check = |encoded| {
+                                bio::authenticate(
+                                    &chuid,
+                                    bio::Request::new(encoded, *format),
+                                    &options,
+                                    CmsScratch {
+                                        trust: Scratch {
+                                            validation: &mut validation,
+                                            search: &mut search,
+                                            held_path: &mut held_path,
+                                            revocation: &mut revocation,
+                                        },
+                                        signer: &mut signer,
+                                        signature: &mut [],
+                                    },
+                                    &mut SignatureBudget::new(MAX_WORK),
+                                    &mut verifier,
+                                )
+                            };
+                            let result = check(encoded);
+                            if *valid {
+                                let Ok(OutcomeFor::Accepted(accepted)) = result else {
+                                    panic!("expected authenticated {format:?}: {:?}", result.err());
+                                };
+                                assert_eq!(accepted.format(), *format);
+                                assert_eq!(accepted.signer().der(), signer_der);
+                                assert_eq!(accepted.signer().evidence(), Evidence::Covered);
+                                let original = cbeff::Envelope::read(encoded).unwrap();
+                                assert!(core::ptr::eq(
+                                    accepted.signed_content(),
+                                    original.signed_content
+                                ));
+                                assert!(core::ptr::eq(accepted.record(), original.record));
+                                for changed in wrong_inputs {
+                                    assert!(matches!(check(changed), Err(Error::Invalid)));
+                                }
+                            } else {
+                                assert!(matches!(result, Err(Error::Invalid)));
+                            }
+                        }
+                    }
                 }
                 Expected::BadSignature => assert!(matches!(result, Err(Error::Invalid))),
                 Expected::WrongCard => {
@@ -272,6 +416,21 @@ mod twic {
                 )),
             }
         }
+    }
+    #[cfg(tc_piv_biometric_authentication)]
+    fn field_value(der: &[u8], tag: u8) -> &[u8] {
+        assert_eq!(der[0], tag);
+        let first = usize::from(der[1]);
+        let (header, length) = if first < 128 {
+            (2, first)
+        } else {
+            let header = 2 + (first & 0x7f);
+            let length = der[2..header]
+                .iter()
+                .fold(0, |length, octet| length * 256 + usize::from(*octet));
+            (header, length)
+        };
+        &der[header..header + length]
     }
 }
 

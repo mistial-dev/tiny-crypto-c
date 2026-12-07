@@ -1143,15 +1143,20 @@
 #ifndef TC_PIV_ENABLE_CMS_SECURITY
 #define TC_PIV_ENABLE_CMS_SECURITY TC_PROFILE_VALUE(0, 0, 0, 0)
 #endif
+#ifndef TC_PIV_ENABLE_CMS_BIOMETRIC
+#define TC_PIV_ENABLE_CMS_BIOMETRIC TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
 #ifndef TC_PIV_CMS_TWIC_OIDS
 #define TC_PIV_CMS_TWIC_OIDS TC_PROFILE_VALUE(0, 0, 0, 0)
 #endif
 #if (TC_PIV_ENABLE_CMS_CHUID != 0 && TC_PIV_ENABLE_CMS_CHUID != 1) ||                              \
+    (TC_PIV_ENABLE_CMS_BIOMETRIC != 0 && TC_PIV_ENABLE_CMS_BIOMETRIC != 1) ||                      \
     (TC_PIV_ENABLE_CMS_SECURITY != 0 && TC_PIV_ENABLE_CMS_SECURITY != 1) ||                        \
     (TC_PIV_CMS_TWIC_OIDS != 0 && TC_PIV_CMS_TWIC_OIDS != 1)
 #error "PIV CMS profile switches must be 0 or 1"
 #endif
-#define TC_PIV_HAS_STANDALONE_CMS (TC_PIV_ENABLE_CMS_CHUID || TC_PIV_ENABLE_CMS_SECURITY)
+#define TC_PIV_HAS_STANDALONE_CMS                                                                  \
+  (TC_PIV_ENABLE_CMS_CHUID || TC_PIV_ENABLE_CMS_SECURITY || TC_PIV_ENABLE_CMS_BIOMETRIC)
 #if TC_PIV_HAS_STANDALONE_CMS && (!TC_ENABLE_DER || !TC_ENABLE_TLV)
 #error "PIV CMS envelope readers require DER and TLV"
 #endif
@@ -1381,6 +1386,16 @@
       (TC_PIV_CHUID_ENABLE_TWIC_SIGNED && TC_PIV_NEEDS_TWIC_IDENTIFIERS &&                         \
        TC_PIV_CMS_NEEDS_TWIC_OIDS))
 #error "CHUID authentication requires a viable signed PIV or TWIC route"
+#endif
+#ifndef TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER
+#define TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER != 0 && TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER != 1
+#error "TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER must be 0 or 1"
+#endif
+#if TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER &&                                                     \
+    (!TC_ENABLE_PIV_CHUID_AUTHENTICATION || !TC_PIV_ENABLE_CMS_BIOMETRIC)
+#error "Embedded biometric signer verification requires CHUID authentication and biometric CMS"
 #endif
 #if (TC_ENABLE_PIV_OIDS != 0 && TC_ENABLE_PIV_OIDS != 1) ||                                        \
     (TC_ENABLE_X509_PATH != 0 && TC_ENABLE_X509_PATH != 1) ||                                      \
