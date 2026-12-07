@@ -9,6 +9,7 @@
 #include "ocsp_fixture.h"
 #include "test_util.h"
 #include "openssl_fixture.h"
+#include "../../src/x509_revocation_coverage_internal.h"
 #include <openssl/evp.h>
 #include <openssl/ocsp.h>
 #include <time.h>
@@ -878,8 +879,9 @@ TC_TEST(unsuccessful)
 /* CRL contents for check_path. */
 enum { NO_CRL, EMPTY_CRL, CRL_REVOKES_TARGET, CRL_REVOKES_DELEGATE };
 
-/* A CA-signed complete CRL that lists serial, or nothing when serial is 0. */
-static TC_bytes crl_der(long serial, uint8_t out[OCSP_FILE_CAPACITY])
+/* A complete CRL for the CA name, with an optional user-certificate scope.
+ * A zero serial leaves the CRL empty. */
+static TC_bytes crl_der(EVP_PKEY* key, long serial, int user_only, uint8_t out[OCSP_FILE_CAPACITY])
 {
   X509_CRL* crl = X509_CRL_new();
   munit_assert_not_null(crl);
@@ -908,7 +910,15 @@ static TC_bytes crl_der(long serial, uint8_t out[OCSP_FILE_CAPACITY])
   ASN1_TIME_free(last);
   ASN1_TIME_free(next);
   munit_assert_int(X509_CRL_sort(crl), ==, 1);
-  munit_assert_int(X509_CRL_sign(crl, pki.ca_key, EVP_sha256()), >, 0);
+  if (user_only) {
+    ISSUING_DIST_POINT* scope = ISSUING_DIST_POINT_new();
+    munit_assert_not_null(scope);
+    scope->onlyuser = 0xff;
+    munit_assert_int(X509_CRL_add1_ext_i2d(crl, NID_issuing_distribution_point, scope, 1, 0), ==,
+                     1);
+    ISSUING_DIST_POINT_free(scope);
+  }
+  munit_assert_int(X509_CRL_sign(crl, key, EVP_sha256()), >, 0);
   unsigned char* cursor = out;
   const int length = i2d_X509_CRL(crl, &cursor);
   munit_assert_int(length, >, 0);
@@ -931,7 +941,8 @@ static TC_X509_revocation_options revocation_inputs(TC_bytes anchor, const TC_by
   const long serial = crl == CRL_REVOKES_TARGET     ? TARGET_SERIAL
                       : crl == CRL_REVOKES_DELEGATE ? DELEGATE_SERIAL
                                                     : 0;
-  const TC_bytes crls[] = {crl != NO_CRL ? crl_der(serial, crl_bytes) : (TC_bytes){NULL, 0}};
+  const TC_bytes crls[] = {crl != NO_CRL ? crl_der(pki.ca_key, serial, 0, crl_bytes)
+                                         : (TC_bytes){NULL, 0}};
   ocsp_revocation_init(&revocation, &fixture, anchor, candidates, candidate_count, crls,
                        crl != NO_CRL, pki.at);
   return ocsp_revocation_options(&revocation, pki.at, responses, response_count);
@@ -1027,6 +1038,67 @@ TC_TEST(path_fallback)
                    TC_TLV_OK);
   munit_assert_int(result.status, ==, TC_X509_REVOCATION_REVOKED);
   X509_free(delegate);
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
+static TC_X509_revocation_status target_coverage(const TC_X509_revocation_options* options)
+{
+  TC_X509_revocation_report result;
+  size_t work = 20000000;
+  munit_assert_int(tc_x509_path_revocation_coverage(&pki.target_bytes, 1, options,
+                                                    &revocation.workspace, &work, &result),
+                   ==, TC_TLV_OK);
+  return result.status;
+}
+
+/* A scoped CRL's signer can lack its own revocation evidence. Issuer-signed
+ * OCSP GOOD still covers the target when that CRL reports no revocation. */
+TC_TEST(path_coverage)
+{
+  hierarchy_init();
+  const certificate_spec signer_fields = {.key = pki.other_key,
+                                          .name = "tiny-crypto-c OCSP CA",
+                                          .issuer = pki.ca,
+                                          .signer = pki.ca_key,
+                                          .serial = OTHER_SERIAL,
+                                          .ca = 1,
+                                          .key_usage = "critical,cRLSign"};
+  X509* signer = issue(&signer_fields);
+  const TC_bytes candidates[] = {certificate_der(signer, delegate_bytes)};
+  TC_bytes crl = crl_der(pki.other_key, 0, 1, crl_bytes);
+  ocsp_revocation_init(&revocation, &fixture, pki.ca_bytes, candidates, 1, &crl, 1, pki.at);
+
+  TC_X509_revocation_options options = ocsp_revocation_options(&revocation, pki.at, NULL, 0);
+  munit_assert_int(target_coverage(&options), ==, TC_X509_REVOCATION_UNDETERMINED);
+
+  response_spec spec = response_by(pki.ca, pki.ca_key);
+  spec.flags = OCSP_NOCERTS;
+  const TC_bytes good = build_response(&spec, response_bytes);
+  options = ocsp_revocation_options(&revocation, pki.at, &good, 1);
+  munit_assert_int(target_coverage(&options), ==, TC_X509_REVOCATION_GOOD);
+
+  /* The same CRL scope leaves a delegate's revocation evidence incomplete. */
+  const certificate_spec delegate_fields = delegate_spec();
+  X509* delegate = issue(&delegate_fields);
+  spec = response_by(delegate, pki.responder_key);
+  static uint8_t delegated_bytes[OCSP_FILE_CAPACITY];
+  const TC_bytes delegated = build_response(&spec, delegated_bytes);
+  TC_X509_ocsp_report verified;
+  const TC_X509_ocsp_verify_request request = target_request(delegated);
+  munit_assert_int(verify_with(&request, &verified), ==, TC_TLV_OK);
+  munit_assert_int(verified.status, ==, TC_X509_REVOCATION_GOOD);
+  munit_assert_false(verified.responder_nocheck);
+  options = ocsp_revocation_options(&revocation, pki.at, &delegated, 1);
+  munit_assert_int(target_coverage(&options), ==, TC_X509_REVOCATION_UNDETERMINED);
+  X509_free(delegate);
+
+  /* An authenticated CRL revocation still takes precedence over OCSP GOOD. */
+  crl = crl_der(pki.other_key, TARGET_SERIAL, 1, crl_bytes);
+  ocsp_revocation_init(&revocation, &fixture, pki.ca_bytes, candidates, 1, &crl, 1, pki.at);
+  options = ocsp_revocation_options(&revocation, pki.at, &good, 1);
+  munit_assert_int(target_coverage(&options), ==, TC_X509_REVOCATION_REVOKED);
+  X509_free(signer);
   hierarchy_free();
   return MUNIT_OK;
 }
@@ -1225,6 +1297,7 @@ int main(int argc, char** argv)
       {"/work-limits", work_limits, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/unsuccessful", unsuccessful, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/path-fallback", path_fallback, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/path-coverage", path_coverage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/anchored-crl-signer", anchored_crl_signer, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/delegate-path-controls", delegate_path_controls, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};

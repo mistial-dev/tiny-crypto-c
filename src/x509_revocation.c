@@ -522,6 +522,7 @@ static TC_TLV_result x509_member_evidence(const x509_crl_path_context* path, siz
    * revocation from either source wins independent of evaluation order. */
   if (path->ocsp && path->ocsp->options->ocsp.count &&
       path->ocsp->options->ocsp.responses[index].length) {
+    uint8_t* uncovered_used = path->prepared->workspace->uncovered_used;
     TC_X509_crl_evidence ocsp = {0};
     TC_TLV_result result = x509_ocsp_member(path, index, encoded, &ocsp);
     if (result == TC_TLV_LIMIT || result == TC_TLV_ARGUMENT)
@@ -531,13 +532,23 @@ static TC_TLV_result x509_member_evidence(const x509_crl_path_context* path, siz
         *evidence = ocsp;
         return TC_TLV_OK;
       }
+      const uint8_t ocsp_uncovered = uncovered_used ? *uncovered_used : 0;
       TC_X509_crl_evidence crl = {0};
       result = x509_crl_resolve_target(path->prepared, encoded, &crl);
       if (result == TC_TLV_LIMIT || result == TC_TLV_ARGUMENT)
         return result;
-      *evidence = result == TC_TLV_OK && crl.revocation.found ? crl : ocsp;
+      if (result == TC_TLV_OK && crl.revocation.found)
+        *evidence = crl;
+      else {
+        /* Only the evidence used for this decision contributes coverage gaps. */
+        if (uncovered_used)
+          *uncovered_used = ocsp_uncovered;
+        *evidence = ocsp;
+      }
       return TC_TLV_OK;
     }
+    if (uncovered_used)
+      *uncovered_used = 0;
   }
 #endif
   return x509_crl_resolve_target(path->prepared, encoded, evidence);
