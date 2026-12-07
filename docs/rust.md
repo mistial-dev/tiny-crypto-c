@@ -856,11 +856,12 @@ to the CHUID profile. Pass the authenticated CHUID to
 `piv::security_authentication::authenticate` with the original Security
 Object. The operation verifies the attached LDS content under the CHUID's
 exact signer and trust context, then checks that the outer map and LDS
-declare the same group numbers. Contiguous content borrows the original
-bytes. For constructed BER with multiple chunks, provide a join buffer
-as large as the encoded OCTET STRING.
+declare the same group numbers. The outer map sits outside the CMS signature.
+Contiguous content borrows the original bytes. For constructed BER with
+multiple chunks, the encoded OCTET STRING length is sufficient join space.
 
-Select a `piv-security-digest-sha*` feature for each LDS hash you accept.
+Add a `piv-security-digest-sha*` selector to the application manifest for
+each LDS hash you accept.
 The CMS signature and LDS hashes select their algorithms independently.
 Call `check_digest` with the application container ID and its exact value
 bytes, without the outer tag and length. For TWIC printed information
