@@ -77,8 +77,11 @@ The test names below are Cargo integration test targets. [Run the Rust suites](t
 | ----------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Ciphers and MACs        | `native_vectors`, `aes_mode_vectors`, `cmac_vectors`, `des_vectors`                      | NIST AES block and mode tests, AES-CTR, CMAC, KW/KWP, CAVP TDEA known answers and multi-block tests, and Wycheproof AES vectors |
 | Hashes, KDFs, and DRBGs | `native_vectors`, `hkdf_vectors`, `kdf_vectors`, `kmac_vectors`, `drbg_vectors`          | NIST SHA, HMAC, HKDF, KBKDF, KMAC256, and DRBG vectors, plus Wycheproof HKDF and KMAC256                                        |
-| Public-key operations   | `ec_vectors`, `rsa_cavp`, `rsa_oaep`                                                     | NIST ECDH and ECDSA, NIST RSA signature generation and verification, and Wycheproof RSA-OAEP decryption                         |
+| Public-key operations   | `ec_vectors`, `ecdsa_wycheproof`, `rsa_cavp`, `rsa_oaep`                                 | NIST ECDH, ECDSA and RSA signatures, plus Wycheproof ECDSA and RSA-OAEP decryption                                              |
 | Certificates and cards  | `x509_trust`, `cms_trust`, `piv_certificate_profile`, `piv_cms`, `twic_nexgen_key_proof` | NIST PKITS revocation cases, SD 33 certificates, and signed TWIC envelopes and proofs                                           |
+
+The ECDSA replay checks 4,432 SHA-2 cases in DER and P1363 formats across P-192, P-256,
+and P-384. It counts skipped files for SHA3, SHAKE, and other curves.
 
 The native suite also covers TDEA Monte Carlo, internal primality tests, Unicode table
 generation, and alternative arithmetic backends. The Rust selector checks independently
@@ -107,9 +110,9 @@ also runs the pre-release checks.
 - Run the [full native suites](../.github/workflows/full-tests.yml), including CAVP,
   Wycheproof, extended CTest cases, and the sanitizer configurations. The C host jobs
   also run extended tests on macOS and Windows.
-- Replay the Rust vector corpus on Linux, macOS and Windows. Test the complete native
-  selector matrix, including isolated RSA operation and hash pairs. Link and inspect
-  the additional Arm and Hazard3 probes.
+- Replay the Rust vector corpus on Linux, macOS and Windows. Run the native selector
+  matrices, check archive exports for all 66 isolated AES profiles and representative
+  RSA operation and hash pairs, and inspect the linked Arm and Hazard3 probes.
 - Run the Unicode and AVR checks, PlatformIO examples, embedded resource budgets,
   and seeded parser fuzz campaigns.
 
