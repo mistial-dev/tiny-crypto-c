@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/credential.h>
+#include <tiny_crypto/piv_card_check.h>
 #include <tiny_crypto/x509_crypto.h>
 #include <tiny_crypto/x509_crl.h>
 #include <tiny_crypto/x509_trust_anchor.h>
@@ -621,6 +622,69 @@ static MunitResult chuid_binding(const MunitParameter params[], void* user_data)
   return MUNIT_OK;
 }
 
+static MunitResult nexgen_leaf_ocsp(const MunitParameter params[], void* user_data)
+{
+  (void)params;
+  (void)user_data;
+  prepare("nexgen");
+  Fixture* state = &fixture;
+  TC_validation_options options = state->options;
+  options.certificate.purpose = (TC_bytes){NULL, 0};
+  options.revocation = TC_VALIDATION_REVOCATION_REQUIRED;
+  const TC_PIV_card_certificate_request request = {
+      {state->card, state->card_length}, TC_TWIC_NEXGEN_CARD, 0x9e, 0, {NULL, 0}};
+
+  /* The root's CRL covers the issuer. The 9E leaf needs its own evidence. */
+  TC_X509_crl_record root_record;
+  TC_X509_crl_index root_only;
+  TC_X509_workspace parser = {{state->parse_frames, 32}, state->parse_oids, 32};
+  size_t work = WORK;
+  munit_assert_int(TC_X509_crl_index_init(state->crls, 1, &options.parsing, &parser, &work,
+                                          &root_record, 1, &root_only),
+                   ==, TC_TLV_OK);
+  const TC_validation_trust root_trust = {state->trust.certificates, &root_only};
+  TC_validation_context context;
+  munit_assert_int(
+      TC_validation_context_init(&root_trust, &options, state->context.workspace, &context), ==,
+      TC_RESULT_OK);
+
+  TC_PIV_card_certificate_report result;
+  work = WORK;
+  munit_assert_int(TC_PIV_card_certificate_validate(&request, &context, &work, &result), ==,
+                   TC_CREDENTIAL_UNAVAILABLE);
+
+  static uint8_t response[LIMIT];
+  size_t length = read_file("nexgen", "card-ocsp-good.der", response);
+  TC_PIV_card_certificate_ocsp evidence = {{response, length}, 1, 0};
+  work = WORK;
+  munit_assert_int(
+      TC_PIV_card_certificate_validate_with_ocsp(&request, &context, &evidence, &work, &result), ==,
+      TC_CREDENTIAL_VALID);
+  munit_assert_uint8(result.certificate.revocation_checked, ==, 1);
+  munit_assert_ptr_equal(result.certificate.certificate.encoded.data, request.encoded.data);
+
+  /* Both CRLs cover the chain. An authenticated revoked leaf still fails. */
+  munit_assert_int(
+      TC_validation_context_init(&state->trust, &options, state->context.workspace, &context), ==,
+      TC_RESULT_OK);
+  work = WORK;
+  munit_assert_int(TC_PIV_card_certificate_validate(&request, &context, &work, &result), ==,
+                   TC_CREDENTIAL_VALID);
+  munit_assert_uint8(result.certificate.revocation_checked, ==, 1);
+  evidence.response.length = read_file("nexgen", "card-ocsp-revoked.der", response);
+  work = WORK;
+  TC_PIV_card_certificate_report unchanged;
+  memset(&unchanged, 0xa5, sizeof unchanged);
+  memset(&result, 0xa5, sizeof result);
+  munit_assert_int(
+      TC_PIV_card_certificate_validate_with_ocsp(&request, &context, &evidence, &work, &result), ==,
+      TC_CREDENTIAL_REVOKED);
+  munit_assert_memory_equal(sizeof result, &result, &unchanged);
+
+  munit_assert_int(TC_X509_store_release(state->held), ==, TC_TLV_OK);
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   static char* profiles[] = {"legacy", "nexgen", NULL};
@@ -628,6 +692,7 @@ int main(int argc, char** argv)
   MunitTest tests[] = {
       {"/validate", validate, NULL, NULL, MUNIT_TEST_OPTION_NONE, parameters},
       {"/chuid-binding", chuid_binding, NULL, NULL, MUNIT_TEST_OPTION_NONE, parameters},
+      {"/nexgen-leaf-ocsp", nexgen_leaf_ocsp, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/twic/synthetic", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);
