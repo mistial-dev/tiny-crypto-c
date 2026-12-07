@@ -272,8 +272,10 @@ MD5 uses its engine switch for both defaults.
 | `TINY_CRYPTO_DES_ENABLE_ISO9797`          | OFF        | OFF        | OFF        | OFF        | ISO/IEC 9797-1 MAC algorithms 1 and 3                    |
 | `TINY_CRYPTO_DES_REJECT_WEAK_KEYS`        | OFF        | OFF        | OFF        | OFF        | Reject weak DES keys and degenerate TDEA bundles         |
 
-DES-CMAC generation switches set the defaults for both forms at each key width.
-Override `_GENERATE_ONESHOT` or `_GENERATE_STREAM` to select one form.
+Enable `TINY_CRYPTO_ENABLE_DES` and `TINY_CRYPTO_DES_ENABLE_CMAC` for
+DES-CMAC. Each key width's `_GENERATE` switch supplies both generation defaults.
+To choose one form for a width, set its `_GENERATE` switch to `OFF`, then set
+its `_GENERATE_ONESHOT` or `_GENERATE_STREAM` switch to `ON`.
 
 | Option                                        | Default          | Micro            | Mini             | Desktop          | Effect                                 |
 | --------------------------------------------- | ---------------- | ---------------- | ---------------- | ---------------- | -------------------------------------- |
@@ -721,9 +723,12 @@ The `TINY_CRYPTO_DES_BINDING_*_WIDTHS` settings select block, CBC, CTR, OFB, and
 operations for the Rust binding. The C DES mode options continue to select the public C
 cipher-mode API.
 
-ISO 9797 uses separate `TINY_CRYPTO_DES_ISO9797_*_PADDINGS` options for each
-algorithm, key width, and operation. With `TINY_CRYPTO_DES_ENABLE_ISO9797` on,
-the default is `all`. Set an unused combination to `off`.
+Enable `TINY_CRYPTO_ENABLE_DES` and `TINY_CRYPTO_DES_ENABLE_ISO9797` for ISO 9797.
+Each algorithm and key width has a common generation padding mask and a
+verification padding mask, both `all` by default. The one-shot and streaming
+generation masks default to `off` and extend the common generation mask. To
+select padding independently for each form, set the common generation mask
+to `off`. Set unused combinations to `off`.
 `aligned` selects the unpadded operation for nonempty block-aligned messages.
 
 Set `TINY_CRYPTO_AES_KW_WRAP_WIDTHS`, `TINY_CRYPTO_AES_KW_UNWRAP_WIDTHS`,
