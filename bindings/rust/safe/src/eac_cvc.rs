@@ -10,7 +10,9 @@ use crate::optional_borrowed_span;
 use crate::tlv::Frames;
 #[cfg(tc_eac_cvc_parser)]
 use crate::{borrowed_span, tlv::Limits};
-use crate::{span, status, Error};
+#[cfg(tc_capability = "eac-cvc-extensions")]
+use crate::{complete_read_status, optional_span};
+use crate::{status, Error};
 #[cfg(tc_eac_cvc_parser)]
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
@@ -120,7 +122,11 @@ impl<'a> PublicKey<'a> {
         let mut output = MaybeUninit::uninit();
         // The native reader initializes its output only on success.
         status(unsafe {
-            sys::TC_EAC_CVC_public_key_read(span(encoded), &limits.into(), output.as_mut_ptr())
+            sys::TC_EAC_CVC_public_key_read(
+                crate::span(encoded),
+                &limits.into(),
+                output.as_mut_ptr(),
+            )
         })?;
         Self::from_native(encoded, unsafe { output.assume_init() })
     }
@@ -204,7 +210,7 @@ impl<'a> Certificate<'a> {
         // The call borrows the frames during parsing and writes the result on success.
         status(unsafe {
             sys::TC_EAC_CVC_read(
-                span(encoded),
+                crate::span(encoded),
                 &limits.into(),
                 &workspace,
                 output.as_mut_ptr(),
@@ -261,7 +267,7 @@ pub fn check_encoding(
     // The width checker uses only the signature and the key fields below.
     // All other fields are C spans or integer fields with a valid zero value.
     let mut cert: sys::TC_EAC_CVC = unsafe { core::mem::zeroed() };
-    cert.signature = span(signature);
+    cert.signature = crate::span(signature);
     cert.public_key = width_key(&subject.key);
     let issuer = width_key(&issuer.key);
     let inherited = inherited.map(|domain| {
@@ -294,7 +300,7 @@ fn width_key(key: &Key<'_>) -> sys::TC_EAC_CVC_public_key {
                 RsaPadding::Pkcs1v15 => sys::TC_EAC_algorithm_TC_EAC_RSA_V15,
                 RsaPadding::Pss => sys::TC_EAC_algorithm_TC_EAC_RSA_PSS,
             };
-            raw.modulus = span(modulus);
+            raw.modulus = crate::span(modulus);
         }
         Key::Ec {
             usage,
@@ -305,11 +311,11 @@ fn width_key(key: &Key<'_>) -> sys::TC_EAC_CVC_public_key {
                 EcUsage::Signature => sys::TC_EAC_algorithm_TC_EAC_ECDSA,
                 EcUsage::KeyAgreement => sys::TC_EAC_algorithm_TC_EAC_ECDH,
             };
-            raw.point = span(point);
+            raw.point = crate::span(point);
             if let Some(domain) = domain {
                 raw.has_domain = 1;
-                raw.p = span(domain.prime);
-                raw.order = span(domain.order);
+                raw.p = crate::span(domain.prime);
+                raw.order = crate::span(domain.order);
             }
         }
     }
@@ -338,19 +344,10 @@ impl<'a> Extensions<'a> {
     /// Set `encoded` to `None` when the certificate has no extension template.
     pub fn new(encoded: Option<&'a [u8]>, limits: Limits) -> Result<Self, Error> {
         let mut reader = MaybeUninit::uninit();
-        let input = encoded.map_or(
-            sys::TC_bytes {
-                data: core::ptr::null(),
-                length: 0,
-            },
-            span,
-        );
+        let input = optional_span(encoded);
         let result =
             unsafe { sys::TC_EAC_CVC_extensions_init(reader.as_mut_ptr(), input, &limits.into()) };
-        if result == sys::TC_result_TC_RESULT_MORE {
-            return Err(Error::Invalid);
-        }
-        status(result)?;
+        complete_read_status(result, Error::Invalid)?;
         Ok(Self {
             input: encoded.unwrap_or_default(),
             reader: unsafe { reader.assume_init() },

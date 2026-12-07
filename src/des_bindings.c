@@ -58,11 +58,8 @@ static TC_status tc_des_binding_stream_key(tc_des_block_key* key, TC_bytes sched
   const TC_status status = tc_des_binding_key(key, schedule, widths);
   if (status != TC_OK)
     return status;
-  if (!tc_block_mode_args(state, state_size, schedule.data, schedule.length, 1) ||
-      !tc_block_mode_args(state, state_size, data.data, data.capacity, alignment) ||
-      !tc_internal_ranges_disjoint(schedule.data, schedule.length, data.data, data.capacity))
-    return TC_RESULT_ARGUMENT;
-  return TC_OK;
+  return tc_block_stream_args(state, state_size, schedule, data, alignment) ? TC_OK
+                                                                            : TC_RESULT_ARGUMENT;
 }
 #endif
 
@@ -103,10 +100,8 @@ TC_status tc_des_binding_decrypt_block(TC_bytes schedule, TC_buffer block)
 #endif
 
 #if TC_DES_BINDING_CBC_MASK
-typedef TC_status (*tc_des_cbc_fn)(const tc_block_cipher*, uint8_t*, uint8_t*, size_t);
-
 static TC_status tc_des_binding_cbc(TC_bytes schedule, tc_des_cbc_stream* stream, TC_buffer blocks,
-                                    unsigned widths, tc_des_cbc_fn mode, tc_des_block_fn encrypt,
+                                    unsigned widths, tc_block_cbc_fn mode, tc_des_block_fn encrypt,
                                     tc_des_block_fn decrypt)
 {
   tc_des_block_key key;
@@ -114,13 +109,8 @@ static TC_status tc_des_binding_cbc(TC_bytes schedule, tc_des_cbc_stream* stream
                                                      widths, TC_DES_BLOCKLEN);
   if (status != TC_OK)
     return status;
-  if (stream->active != 1)
-    return TC_RESULT_ARGUMENT;
   const tc_block_cipher cipher = {TC_DES_BLOCKLEN, &key, encrypt, decrypt};
-  const TC_status result = mode(&cipher, stream->iv, blocks.data, blocks.capacity);
-  if (result != TC_OK)
-    stream->active = 0;
-  return result;
+  return tc_block_binding_cbc(&cipher, mode, stream->iv, &stream->active, blocks);
 }
 #endif
 
@@ -165,19 +155,10 @@ TC_status tc_des_binding_ctr_apply(TC_bytes schedule, tc_des_ctr_stream* stream,
                                                      TC_DES_BINDING_MASK(CTR), 1);
   if (status != TC_OK)
     return status;
-  if (stream->used > TC_DES_BLOCKLEN || stream->exhausted > 1)
-    return TC_RESULT_ARGUMENT;
   const tc_block_ctr_state state = {stream->counter, stream->keystream, &stream->used,
                                     &stream->exhausted};
-  if (!tc_block_ctr_request_ok(&state, TC_DES_BLOCKLEN, data.capacity))
-    return TC_RESULT_LIMIT;
   const tc_block_cipher cipher = tc_des_block_cipher(&key);
-  const TC_status result = tc_block_ctr_crypt(&cipher, &state, data.data, data.capacity);
-  if (result != TC_OK) {
-    TC_secure_zero(stream, sizeof *stream);
-    stream->used = UINT8_MAX;
-  }
-  return result;
+  return tc_block_binding_ctr(&cipher, &state, stream, sizeof *stream, data);
 }
 #endif
 
@@ -189,16 +170,9 @@ TC_status tc_des_binding_ofb_apply(TC_bytes schedule, tc_des_ofb_stream* stream,
                                                      TC_DES_BINDING_MASK(OFB), 1);
   if (status != TC_OK)
     return status;
-  if (stream->used > TC_DES_BLOCKLEN)
-    return TC_RESULT_ARGUMENT;
   const tc_block_cipher cipher = tc_des_block_cipher(&key);
-  const TC_status result =
-      tc_block_ofb_crypt(&cipher, stream->feedback, &stream->used, data.data, data.capacity);
-  if (result != TC_OK) {
-    TC_secure_zero(stream, sizeof *stream);
-    stream->used = UINT8_MAX;
-  }
-  return result;
+  return tc_block_binding_ofb(&cipher, stream->feedback, &stream->used, stream, sizeof *stream,
+                              data);
 }
 #endif
 

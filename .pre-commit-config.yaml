@@ -55,3 +55,13 @@ repos:
         language: system
         types: [text]
         stages: [manual]
+      - id: documentation-prose-check
+        name: Check documentation wrapping and copyright headers
+        entry: >-
+          python3 tests/test_doc_sync.py
+          DocumentationTests.test_prose_is_wrapped
+          DocumentationTests.test_documents_carry_spdx_headers
+        language: system
+        files: '^(README\.md|docs/[^/]+\.md)$'
+        pass_filenames: false
+        stages: [pre-commit, manual]

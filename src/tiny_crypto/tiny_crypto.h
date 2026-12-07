@@ -36,6 +36,12 @@
 #if TC_ENABLE_APDU
 #include <tiny_crypto/apdu.h>
 #endif
+#if TC_ENABLE_SCP
+#include <tiny_crypto/scp.h>
+#endif
+#if TC_ENABLE_OSDP_SC
+#include <tiny_crypto/osdp_sc.h>
+#endif
 #if TC_ENABLE_PIV_COMMAND
 #include <tiny_crypto/piv_command.h>
 #endif

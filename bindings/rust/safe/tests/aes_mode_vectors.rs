@@ -14,6 +14,48 @@ use tiny_crypto_rust::{
 
 const SENTINEL: u8 = 0xa5;
 
+#[test]
+fn typed_tag_lengths_follow_native_aead_policy() {
+    for length in (0..=17).chain([usize::MAX]) {
+        assert_eq!(
+            gcm::TagLength::try_from(length).is_ok(),
+            matches!(length, 4 | 8 | 12..=16)
+        );
+        assert_eq!(
+            ccm::TagLength::try_from(length).is_ok(),
+            matches!(length, 4 | 6 | 8 | 10 | 12 | 14 | 16)
+        );
+        assert_eq!(
+            eax::TagLength::try_from(length).is_ok(),
+            (1..=16).contains(&length)
+        );
+    }
+}
+
+#[test]
+fn detached_tag_equality_accounts_for_contents_and_length() {
+    fn check<Tag: Eq + core::fmt::Debug>(from_bytes: impl Fn(&[u8]) -> Result<Tag, Error>) {
+        let bytes = [0x5a; 16];
+        for length in [8, 16] {
+            let expected = from_bytes(&bytes[..length]).unwrap();
+            assert_eq!(expected, from_bytes(&bytes[..length]).unwrap());
+            for position in 0..length {
+                let mut different = bytes;
+                different[position] ^= 1;
+                assert_ne!(expected, from_bytes(&different[..length]).unwrap());
+            }
+        }
+        let short = from_bytes(&bytes[..8]).unwrap();
+        let long = from_bytes(&bytes).unwrap();
+        assert_ne!(short, long);
+        assert_ne!(long, short);
+    }
+
+    check(gcm::Tag::from_bytes);
+    check(ccm::Tag::from_bytes);
+    check(eax::Tag::from_bytes);
+}
+
 fn json(file: &str) -> Value {
     serde_json::from_str(&corpus(file)).unwrap_or_else(|error| panic!("{file}: {error}"))
 }
@@ -206,7 +248,7 @@ fn wycheproof_aes_gcm() {
                     assert_eq!(&output[..ciphertext.len()], in_place, "{context}");
                     if valid_case {
                         assert_eq!(in_place, plaintext, "{context}");
-                        let length = gcm::TagLength::Bytes16;
+                        let length = gcm::TagLength::FULL;
                         assert_eq!(
                             key.seal_into(nonce, &aad, &plaintext, &mut output, length),
                             Ok(tag.clone()),
@@ -381,7 +423,7 @@ fn wycheproof_aes_gmac() {
                     );
                     if verdict.is_ok() {
                         assert_eq!(
-                            cipher.seal_in_place(nonce, &message, &mut [], gcm::TagLength::Bytes16),
+                            cipher.seal_in_place(nonce, &message, &mut [], gcm::TagLength::FULL),
                             Ok(tag),
                             "{context}"
                         );

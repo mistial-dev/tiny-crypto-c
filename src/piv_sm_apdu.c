@@ -184,8 +184,8 @@ static TC_PIV_result command_fits(const TC_PIV_link* link, const TC_APDU_command
                                                     layout->field_length, TC_APDU_SHORT_MAX_NE));
 }
 
-static TC_PIV_result sm_transceive(TC_PIV_link* link, const TC_APDU_command* command,
-                                   TC_buffer response, TC_APDU_response* out)
+static TC_PIV_result sm_protect(TC_PIV_link* link, const TC_APDU_command* command,
+                                TC_buffer response, TC_APDU_command* wire)
 {
   command_layout layout;
   TC_PIV_result result = command_fits(link, command, &layout);
@@ -194,34 +194,38 @@ static TC_PIV_result sm_transceive(TC_PIV_link* link, const TC_APDU_command* com
   if (command_protect(link, command, &layout) != TC_OK)
     return session_lost(link, response, 0, TC_PIV_ERROR);
   /* The new Le is one byte 00 (footnote 22). */
-  const TC_APDU_command outer = {{link->sm_scratch, layout.field_length},
-                                 TC_APDU_SHORT_MAX_NE,
-                                 SM_CLA,
-                                 command->ins,
-                                 command->p1,
-                                 command->p2};
-  TC_APDU_response answer;
-  const TC_APDU_result sent =
-      tc_apdu_transceive_format(&link->channel, TC_APDU_SHORT, &outer, response, &answer);
-  TC_secure_zero(link->sm_scratch, layout.field_length);
-  if (sent != TC_APDU_OK)
-    return session_lost(link, response, 0, tc_piv_channel_result(sent));
-  /* Footnote 25: any outer status other than 9000 is an SM error. 61XX was
-   * followed by the channel. */
-  if (answer.sw != TC_PIV_SW_SUCCESS_VALUE)
-    return session_lost(link, response, answer.sw, TC_PIV_CARD_STATUS);
-  response_fields fields;
-  uint8_t* plaintext = NULL;
-  size_t plain_length = 0;
-  if (!response_read(answer.data, command->ins, &fields) ||
-      response_unprotect(link, response, &fields, &plaintext, &plain_length) != TC_OK)
-    return session_lost(link, response, 0, TC_PIV_INVALID);
-  out->data = (TC_bytes){plaintext, plain_length};
-  out->sw = fields.sw;
+  *wire = (TC_APDU_command){{link->sm_scratch, layout.field_length},
+                            TC_APDU_SHORT_MAX_NE,
+                            SM_CLA,
+                            command->ins,
+                            command->p1,
+                            command->p2};
   return TC_PIV_OK;
 }
 
-const struct tc_piv_link_security tc_piv_sm_security = {sm_transceive, sm_unbind};
+static TC_PIV_result sm_unprotect(TC_PIV_link* link, const TC_APDU_command* wire,
+                                  TC_buffer response, TC_APDU_result result,
+                                  TC_APDU_response* answer)
+{
+  TC_secure_zero(link->sm_scratch, wire->data.length);
+  if (result != TC_APDU_OK)
+    return session_lost(link, response, 0, tc_piv_channel_result(result));
+  /* Footnote 25: any outer status other than 9000 is an SM error. 61XX was
+   * followed by the channel. */
+  if (answer->sw != TC_PIV_SW_SUCCESS_VALUE)
+    return session_lost(link, response, answer->sw, TC_PIV_CARD_STATUS);
+  response_fields fields;
+  uint8_t* plaintext = NULL;
+  size_t plain_length = 0;
+  if (!response_read(answer->data, wire->ins, &fields) ||
+      response_unprotect(link, response, &fields, &plaintext, &plain_length) != TC_OK)
+    return session_lost(link, response, 0, TC_PIV_INVALID);
+  answer->data = (TC_bytes){plaintext, plain_length};
+  answer->sw = fields.sw;
+  return TC_PIV_OK;
+}
+
+const struct tc_piv_link_security tc_piv_sm_security = {sm_protect, sm_unbind, sm_unprotect};
 
 TC_PIV_result TC_PIV_link_secure(TC_PIV_link* link, TC_PIV_SM_workspace* workspace,
                                  TC_buffer sm_scratch)

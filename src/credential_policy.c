@@ -1,13 +1,12 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Content-signer and card-profile policy shared by the PIV and TWIC credential
- * validators. These helpers turn the card profile and the signer certificate
- * into path options: the content-signing EKU (PIV or TWIC OID, per the TWIC
- * part 2 section 6 pairs), id-fpki-common-piv-contentSigning
- * (2.16.840.1.101.3.2.1.3.39) as an explicit policy for PIV cards, and the
- * card-expiration bound on the signer. Signature and path checks run
- * afterwards in the validators. */
+ * Content-signer and card-profile policy shared by the PIV, PIV-I, CIV, and
+ * TWIC credential validators. These helpers turn the card profile and signer
+ * into path options: the profile content-signing EKU; PIV policy .39; PIV-I
+ * policy .20 or .47; caller-selected CIV path policies; and the card-expiration
+ * bound on the signer. TWIC accepts its PIV/TWIC OID pairs from Part 2
+ * section 6. Signature and path checks run afterwards in the validators. */
 #include <string.h>
 #include <tiny_crypto/credential.h>
 #include <tiny_crypto/piv_biometric.h>
@@ -16,6 +15,7 @@
 #if TC_ENABLE_CREDENTIAL || TC_ENABLE_PIV_CHUID_AUTHENTICATION ||                                  \
     TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION
 #include "pki_internal.h"
+#include "der_internal.h"
 #include "x509_time_internal.h"
 #include "internal.h"
 #include "pki_budget_internal.h"
@@ -36,6 +36,8 @@ typedef struct {
   const TC_bytes* required_policies;
   size_t required_policy_count;
   int policy_found;
+  int explicit_policy;
+  int twic;
   /* Set when the path purpose comes from the signer's content-signing EKU. */
   int find_purpose;
   TC_PIV_oid_profile purpose_oids;
@@ -122,37 +124,88 @@ static int credential_twic_profile(TC_PIV_card_profile profile)
 #endif
 }
 
-TC_TLV_result tc_credential_signer_policy(const TC_X509_certificate* signer,
-                                          TC_PIV_card_profile profile,
-                                          TC_PIV_oid_profile purpose_oids,
-                                          const TC_X509_time* card_expiration,
-                                          TC_X509_path_options* policy,
-                                          const TC_X509_path_workspace* storage, size_t* work)
+/* For PIV and PIV-I, the same effective policy set must constrain the
+ * signer and its PKIX path. The registered sets contain at most two OIDs. */
+static TC_TLV_result prepare_signer_policy(TC_PIV_card_profile profile,
+                                           TC_PIV_oid_profile purpose_oids,
+                                           const TC_X509_path_options* path,
+                                           signer_extensions* scan, size_t* work)
 {
-  const int twic = credential_twic_profile(profile);
-  const TC_bytes* required_policies = NULL;
-  size_t required_policy_count = 0;
-  if (profile == TC_PIV_CARD) {
-    /* id-fpki-common-piv-contentSigning, Common Policy section 1.2. */
-    required_policies = tc_piv_content_signing_policy_oid();
-    required_policy_count = 1;
-  } else if (profile == TC_PIVI_CARD && !policy->initial_policy_count) {
-    /* FBCA id-fpki-certpcy-pivi-contentSigning (.20) or Common Policy
-     * id-fpki-common-pivi-contentSigning (.47), unless caller supplied
-     * explicit initial policies. */
-    required_policies = tc_pivi_content_signing_policy_oids(&required_policy_count);
-  }
+  scan->twic = credential_twic_profile(profile);
   /* TWIC signers may carry either content-signing OID (TWIC Part 2 section 6),
    * so their own EKU selects the purpose. */
-  signer_extensions scan = {
-      required_policies, required_policy_count, 0, twic || !policy->purpose.length, purpose_oids,
-      {NULL, 0}};
-  TC_TLV_result status = signer_extensions_scan(signer, &scan, &policy->parsing, storage, work);
+  scan->find_purpose = scan->twic || !path->purpose.length;
+  scan->purpose_oids = purpose_oids;
+  const TC_bytes* required = NULL;
+  size_t required_count = 0;
+  if (profile == TC_PIV_CARD) {
+    /* id-fpki-common-piv-contentSigning, Common Policy section 1.2. */
+    required = tc_piv_content_signing_policy_oid();
+    required_count = 1;
+  } else if (profile == TC_PIVI_CARD) {
+    /* FBCA (.20) or Common Policy (.47) content-signing policy. */
+    required = tc_pivi_content_signing_policy_oids(&required_count);
+  } else if (profile != TC_CIV_CARD) {
+    return TC_TLV_OK;
+  }
+
+  const size_t count = path->initial_policy_count;
+  if (count > path->parsing.max_elements || count > SIZE_MAX / sizeof *path->initial_policies)
+    return TC_TLV_LIMIT;
+  if (!tc_internal_span_valid(path->initial_policies, count * sizeof *path->initial_policies))
+    return TC_TLV_ARGUMENT;
+
+  /* RFC 5280 section 6.1.1 treats anyPolicy as an unrestricted initial set. */
+  static const uint8_t any[] = {0x55, 0x1d, TC_PKI_EXT_CERTIFICATE_POLICIES, 0};
+  int unrestricted = count == 0;
+  int first = 0, second = 0;
+  for (size_t i = 0; i < count; ++i) {
+    const TC_bytes oid = path->initial_policies[i];
+    if (!tc_internal_span_valid(oid.data, oid.length) || !oid.length)
+      return TC_TLV_ARGUMENT;
+    if (tc_pki_work_charge(work, 1) != TC_TLV_OK ||
+        tc_pki_work_charge(work, oid.length) != TC_TLV_OK)
+      return TC_TLV_LIMIT;
+    if (tc_der_oid_contents(oid) != TC_TLV_OK)
+      return TC_TLV_ARGUMENT;
+    if (tc_pki_equal(oid, (TC_bytes){any, sizeof any}))
+      unrestricted = 1;
+    if (required_count && tc_pki_equal(oid, required[0]))
+      first = 1;
+    if (required_count == 2 && tc_pki_equal(oid, required[1]))
+      second = 1;
+  }
+
+  if (!required_count) {
+    /* CIV policy mappings and anyPolicy are processed by PKIX validation. */
+    scan->explicit_policy = !unrestricted;
+  } else {
+    if (unrestricted) {
+      first = 1;
+      second = required_count == 2;
+    }
+    if (!first && !second)
+      return TC_TLV_INVALID;
+    scan->required_policies = required + !first;
+    scan->required_policy_count = (size_t)first + (size_t)second;
+    scan->explicit_policy = 1;
+  }
+  return TC_TLV_OK;
+}
+
+static TC_TLV_result check_signer_policy(const TC_X509_certificate* signer,
+                                         const TC_X509_time* card_expiration,
+                                         TC_X509_path_options* policy,
+                                         const TC_X509_path_workspace* storage,
+                                         signer_extensions* scan, size_t* work)
+{
+  TC_TLV_result status = signer_extensions_scan(signer, scan, &policy->parsing, storage, work);
   if (status != TC_TLV_OK)
     return status;
-  if ((scan.find_purpose && !scan.purpose.length) || (required_policy_count && !scan.policy_found))
+  if ((scan->find_purpose && !scan->purpose.length) ||
+      (scan->required_policy_count && !scan->policy_found))
     return TC_TLV_INVALID;
-  if (!twic && card_expiration) {
+  if (!scan->twic && card_expiration) {
     int order;
     status = tc_x509_time_compare(&signer->not_after, card_expiration, &order);
     if (status != TC_TLV_OK)
@@ -160,19 +213,32 @@ TC_TLV_result tc_credential_signer_policy(const TC_X509_certificate* signer,
     if (order < 0)
       return TC_TLV_INVALID;
   }
-  if (scan.find_purpose)
-    policy->purpose = scan.purpose;
-  if (required_policy_count) {
-    policy->initial_policies = required_policies;
-    policy->initial_policy_count = required_policy_count;
-    policy->flags |= TC_X509_PATH_REQUIRE_EXPLICIT_POLICY;
-  } else if (profile == TC_PIVI_CARD) {
-    policy->flags |= TC_X509_PATH_REQUIRE_EXPLICIT_POLICY;
+  if (scan->find_purpose)
+    policy->purpose = scan->purpose;
+  if (scan->required_policy_count) {
+    policy->initial_policies = scan->required_policies;
+    policy->initial_policy_count = scan->required_policy_count;
   }
+  if (scan->explicit_policy)
+    policy->flags |= TC_X509_PATH_REQUIRE_EXPLICIT_POLICY;
   policy->key_usage |= TC_KEY_USAGE_DIGITAL_SIGNATURE;
   policy->flags |= TC_X509_PATH_REQUIRE_KEY_USAGE | TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE |
                    TC_X509_PATH_INHIBIT_ANY_PURPOSE;
   return TC_TLV_OK;
+}
+
+TC_TLV_result tc_credential_signer_policy(const TC_X509_certificate* signer,
+                                          TC_PIV_card_profile profile,
+                                          TC_PIV_oid_profile purpose_oids,
+                                          const TC_X509_time* card_expiration,
+                                          TC_X509_path_options* policy,
+                                          const TC_X509_path_workspace* storage, size_t* work)
+{
+  signer_extensions scan = {0};
+  TC_TLV_result status = prepare_signer_policy(profile, purpose_oids, policy, &scan, work);
+  return status == TC_TLV_OK
+             ? check_signer_policy(signer, card_expiration, policy, storage, &scan, work)
+             : status;
 }
 
 #if TC_ENABLE_CREDENTIAL || TC_ENABLE_PIV_CHUID_AUTHENTICATION
@@ -277,30 +343,6 @@ TC_TLV_result tc_piv_biometric_signer_distinct(const TC_X509_public_key* embedde
 #endif
 
 #if TC_ENABLE_PIV_CHUID_AUTHENTICATION || TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION
-static TC_TLV_result restrict_piv_policy(TC_PIV_card_profile profile,
-                                         const TC_X509_path_options* path, size_t* work)
-{
-  if (profile != TC_PIV_CARD || !path->initial_policy_count)
-    return TC_TLV_OK;
-  if (!path->initial_policies)
-    return TC_TLV_ARGUMENT;
-  /* RFC 5280 section 6.1.1 treats anyPolicy as an unrestricted initial set. */
-  static const uint8_t any[] = {0x55, 0x1d, TC_PKI_EXT_CERTIFICATE_POLICIES, 0};
-  const TC_bytes required = *tc_piv_content_signing_policy_oid();
-  int permits_required = 0;
-  for (size_t i = 0; i < path->initial_policy_count; ++i) {
-    const TC_bytes policy = path->initial_policies[i];
-    if (!policy.data || !policy.length)
-      return TC_TLV_ARGUMENT;
-    if (tc_pki_work_charge(work, 1) != TC_TLV_OK ||
-        tc_pki_work_charge(work, policy.length) != TC_TLV_OK)
-      return TC_TLV_LIMIT;
-    if (tc_pki_equal(policy, required) || tc_pki_equal(policy, (TC_bytes){any, sizeof any}))
-      permits_required = 1;
-  }
-  return permits_required ? TC_TLV_OK : TC_TLV_INVALID;
-}
-
 static TC_TLV_result apply_content_signer_policy(TC_bytes signer,
 #if TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER
                                                  TC_bytes excluded_signer,
@@ -317,10 +359,11 @@ static TC_TLV_result apply_content_signer_policy(TC_bytes signer,
   const TC_bytes purpose = path->purpose.length ? path->purpose : (TC_bytes){NULL, 0};
   if (!credential_profile(profile, purpose, &oids))
     return TC_TLV_ARGUMENT;
-  TC_TLV_result status = restrict_piv_policy(profile, path, work);
+  TC_X509_path_options checked = *path;
+  signer_extensions scan = {0};
+  TC_TLV_result status = prepare_signer_policy(profile, oids, &checked, &scan, work);
   if (status != TC_TLV_OK)
     return status;
-  TC_X509_path_options checked = *path;
   TC_X509_certificate certificate;
   status = tc_credential_signer_read(signer, &checked.parsing, workspace, work, &certificate);
 #if TC_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER
@@ -334,8 +377,7 @@ static TC_TLV_result apply_content_signer_policy(TC_bytes signer,
   }
 #endif
   if (status == TC_TLV_OK)
-    status = tc_credential_signer_policy(&certificate, profile, oids, card_expiration, &checked,
-                                         workspace, work);
+    status = check_signer_policy(&certificate, card_expiration, &checked, workspace, &scan, work);
   if (status != TC_TLV_OK)
     return status;
   /* The native TWIC default selects the first alias in the certificate.

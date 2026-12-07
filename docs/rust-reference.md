@@ -136,6 +136,13 @@ Use `checksum` for incremental CRCs and MD5 for existing formats.
 
 ### Authenticated encryption
 
+Use each mode's `TagLength::FULL` for a 16-byte tag, or
+`TagLength::try_from(bytes)` to validate a protocol's configured length.
+GCM, CCM, and EAX tag equality scans tag contents in constant time for
+public lengths. For raw bytes, use `constant_time_eq` when comparing an
+authentication value directly. Use the operation's verifier or open method
+when checking an incoming tag against a message.
+
 **GCM.** Choose each operation by AES key width. In a selector manifest,
 `aes128-gcm-seal-oneshot` gives `seal_in_place` and `seal_into`, and
 `aes128-gcm-seal-stream` gives `sealer`. The `aes128-gcm-seal` shortcut
@@ -174,16 +181,19 @@ AES-256, respectively. A message borrows its expanded key and stores only
 the state for its mode.
 
 The `block` module offers typed key schedules and in-place single-block operations.
-The `aes128`, `aes192`, and `aes256` shortcuts each enable both block directions.
-Select a directional feature when the protocol calls only one. Each schedule
-is sized for its own width, even in builds that use several widths.
+Select the `aes128-block-encrypt` or `aes128-block-decrypt` Cargo feature for
+AES-128, or use the analogous AES-192 or AES-256 feature. The `aes128`,
+`aes192`, and `aes256` shortcuts in `crypto.toml` each select both directions.
+Each schedule is sized for its own width, even in builds that use several
+widths.
 
-For legacy DES and TDEA, combine `des`, `tdea2`, or `tdea3` with
+For DES and TDEA, combine `des`, `tdea2`, or `tdea3` with
 `block-encrypt`, `block-decrypt`, `cbc-encrypt`, or `cbc-decrypt`.
-The CBC selectors also have `-inverse` forms for protocols that swap the block
-cipher directions. The `Des`, `Tdea2Key`, and `Tdea3Key` types expand one
-schedule per key. Each CBC session borrows that schedule and owns its IV and
-chaining state. Pass complete eight-byte blocks, in one call or in chunks.
+The `-inverse` CBC forms are selected in the application's `crypto.toml` for
+protocols that swap the block cipher directions. The `Des`, `Tdea2Key`, and
+`Tdea3Key` types expand one schedule per key. Each CBC session borrows that
+schedule and owns its IV and chaining state. Pass complete eight-byte blocks
+in one call or in chunks.
 The protocol handles padding and authentication.
 
 For CTR and OFB, append `ctr` or `ofb` to the key prefix. Each session
@@ -193,8 +203,9 @@ block. Use disjoint counter ranges for CTR and a unique IV for OFB under
 each key. A CTR request that would wrap the counter returns `Error::Limit`
 before writing output.
 
-CFB selectors append `cfb1-encrypt`, `cfb8-decrypt`, or the corresponding
-direction for one-, eight-, or 64-bit segments. CFB1 takes a bit count and
+Select DES and TDEA CFB in the application's `crypto.toml`. Use the key
+prefix with `cfb1-encrypt`, `cfb8-decrypt`, or the corresponding direction
+for one-, eight-, or 64-bit segments. CFB1 takes a bit count and
 processes each input byte most significant bit first. CFB8 accepts any byte
 count. For CFB64, pass full segments to `process_in_place` and any short
 final segment to `finish`, which consumes the session.
@@ -225,7 +236,7 @@ that arrive in chunks. `aes128-cmac-generate` enables both forms. Select
 returns `Error::Invalid`. Use short tags only when the protocol specifies
 them and limits failed verification attempts.
 
-Legacy protocols can select DES or TDEA CMAC with a `des`, `tdea2`, or
+Select DES or TDEA CMAC with a `des`, `tdea2`, or
 `tdea3` prefix and a `cmac-generate` or `cmac-verify` suffix. The full
 tag is eight bytes. The `Des`, `Tdea2Key`, and `Tdea3Key` types accept
 8-, 16-, and 24-byte keys, respectively. Append `-oneshot` or `-stream` to the
@@ -233,14 +244,20 @@ generation selector in an application manifest to enable just that form.
 Call `set_chaining_value` before the first
 nonempty update when the protocol specifies chained CMAC.
 
-ISO 9797-1 selectors combine `alg1-tdea2`, `alg1-tdea3`, or `alg3-tdea2`
-with `aligned`, `method1`, or `method2`, and `generate` or `verify`.
+Select ISO 9797-1 in the application's `crypto.toml`. Selectors combine
+`alg1-tdea2`, `alg1-tdea3`, or `alg3-tdea2` with `aligned`, `method1`,
+or `method2`, and `generate` or `verify`.
 Use `alg3-tdea3` for the three-key retail extension. For example,
 `iso9797-alg3-tdea2-method2-generate` exposes `mac::iso9797::alg3_tdea2::Method2`
 with both generation methods. Append `-oneshot` or `-stream` in a manifest
 to enable just that form for a particular padding. The `aligned` selector
 requires a nonempty message of complete blocks. With `aligned` or `method1`,
 authenticate a fixed or separately authenticated length.
+
+```toml
+schema = 1
+select = ["tdea2-cfb8-decrypt", "iso9797-alg3-tdea2-method2-verify"]
+```
 
 ### AES with a runtime key width
 
@@ -310,11 +327,11 @@ fixed input. Both accept an optional counter width and placement. Enable
 The output slice sets the derived key length.
 
 Each CMAC type takes an array reference with the required key length. The
-`kbkdf-cmac-` features use the prefixes `aes128`, `aes192`, `aes256`, `des`,
-`tdea2`, and `tdea3` followed by the mode. Use DES and TDEA for existing
-protocols. If a party that knows the derivation key also chooses part of the
-fixed input or IV, use HMAC or the CMAC key-control mitigations in
-SP 800-108r1 sections 4.1–4.3.
+`kbkdf-cmac-` selectors use the prefixes `aes128`, `aes192`, `aes256`, `des`,
+`tdea2`, and `tdea3` followed by the mode. Select DES and TDEA CMAC derivation
+in the application's `crypto.toml` for existing protocols. If a party that
+knows the derivation key also chooses part of the fixed input or IV, use HMAC
+or the CMAC key-control mitigations in SP 800-108r1 sections 4.1–4.3.
 
 For the SHA-based one-step KDF, select the digest required by the protocol.
 Pass the shared secret, encoded `FixedInfo`, and an output slice sized for
@@ -379,6 +396,10 @@ Append `derive-public-key`, `validate-public-key`, `ecdh`, `ecdsa-verify-prehash
 `ecdsa-rfc6979-sha1`, `ecdsa-rfc6979-sha224`, `ecdsa-rfc6979-sha256`,
 `ecdsa-rfc6979-sha384` or `ecdsa-rfc6979-sha512`. The hash provider used by the RFC 6979
 operation is private unless the corresponding standalone SHA feature is also selected.
+
+Use the same operation suffixes in `crypto.toml` with `p521`, `brainpool-p256`,
+`brainpool-p384`, or `brainpool-p512`. The `full` feature also enables these
+operations.
 
 For example, selecting `p256-ecdsa-verify-prehashed` and `p384-keygen` exposes P-256
 verification and P-384 generation. Each curve module reports the required budget through
@@ -529,6 +550,26 @@ components after generation completes. With `step_until`, the application can re
 cancellation between native work units. Dropping the generator clears retained candidates.
 
 ## Cards, certificates, and wire formats
+
+### SCP01 and SCP02
+
+Select `scp01` or `scp02` to use both roles in `tiny_crypto_rust::scp_tdea`.
+For a smaller native build, select one of `scp01-host`, `scp01-card`,
+`scp02-host`, or `scp02-card` in the application manifest. Supply one
+`SessionStorage` per concurrent channel. A handshake or active stage borrows
+that storage and wipes it on drop.
+
+For explicit authentication, start `CardAuthentication` to obtain the card
+cryptogram and pass it to `HostAuthentication::begin`. The host sends the
+command from `external_authenticate`. The card verifies it with `accept`,
+and the host calls `finish` with the received status. Implicit SCP02 starts
+directly in `Host::implicit` or `Card::implicit` with a sequence counter and AID.
+
+`Host::protect` and `Card::unprotect` exchange short APDUs through their data
+fields. Append Le through the transport. A 260-byte destination can hold any
+supported protected command. The SCP02 roles also support protected responses
+and R-MAC. The host checks the status word and MAC from END R-MAC before
+applying the final transition. [Rust exchange tests](../bindings/rust/safe/tests/scp_tdea.rs)
 
 ### Smart-card APDUs
 
@@ -950,6 +991,8 @@ rules. For PIV Authentication (9A), pass the card GUID from the
 authenticated CHUID. For Card Authentication (9E), the result supplies
 the exact card-authentication EKU to require in path validation.
 The result also retains the encoded FASC-N OID when present.
+Use `piv::certificate_profile::civ_content_signing_policy_oid` when a CIV path
+must require the CertiPath `id-civContentSigning` policy.
 
 Use a `CertificateWorkspace` for the DER read. The returned fields borrow
 the original certificate, so you can reuse the workspace. Check trust,

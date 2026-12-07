@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tomllib
 from tempfile import TemporaryDirectory
 
 from check_native_archive import archive_symbols_from_messages
@@ -151,17 +152,39 @@ def check_aes_backends(root):
     assert run() == baseline
 
 
+def check_des_tdea_selector_exposure():
+    inverse_cbc = {
+        f"{prefix}-cbc-{direction}-inverse"
+        for prefix in ("des", "tdea2", "tdea3")
+        for direction in ("encrypt", "decrypt")
+    }
+    for relative in ("Cargo.toml", "bindings/rust/safe/Cargo.toml"):
+        features = tomllib.loads((ROOT / relative).read_text())["features"]
+        config_only = {
+            name for name in features
+            if name in inverse_cbc or name.startswith((
+                "iso9797-", "des-cfb", "tdea2-cfb", "tdea3-cfb",
+                "kbkdf-cmac-des-", "kbkdf-cmac-tdea2-", "kbkdf-cmac-tdea3-",
+            ))
+        }
+        assert not config_only, (relative, sorted(config_only))
+
+    registry = ROOT / "bindings/rust/sys/capabilities.toml"
+    capabilities = tomllib.loads(registry.read_text())["capabilities"]
+    for name in inverse_cbc:
+        assert capabilities[name]["cargo"] is False, name
+
+
 def main():
+    check_des_tdea_selector_exposure()
     with TemporaryDirectory(prefix="tc-rust-union-") as directory:
         root = Path(directory)
-        for width, feature in [(128, "aes128"), (192, "aes192-block-decrypt")]:
-            features = [feature]
+        for width in (128, 192):
+            features = [f"aes{width}-block-decrypt"]
             if width == 128:
-                features.extend(["aes128-eax-seal", "aes128-gcm-seal", "aes128-cmac-generate",
-                                 "des-block-encrypt", "des-ctr", "drbg-ctr-aes128-no-df",
-                                 "rsa2048-pss-encode-sha256-mgf1-sha256"])
-            else:
-                features.append("iso9797-alg3-tdea2-method1-generate")
+                features.extend(["aes128-block-encrypt", "aes128-eax-seal", "aes128-gcm-seal", "aes128-cmac-generate",
+                                 "des-block-encrypt", "des-ctr",
+                                 "drbg-ctr-aes128-no-df", "rsa2048-pss-encode-sha256-mgf1-sha256"])
             source = (
                 f"pub fn cipher() -> tiny_crypto_rust::block::Aes{width} {{\n"
                 f"    tiny_crypto_rust::block::Aes{width}::new(&[0; {width // 8}]).unwrap()\n}}\n"
@@ -205,16 +228,16 @@ def main():
             '    auth.update(&block).unwrap();\n'
             '    assert_eq!(auth.finalize().unwrap(), key.authenticate(&block).unwrap());\n'
             '    Cmac192::new([0; 24]).authenticate(&block).unwrap();\n'
-            '    let mut legacy = *b"message!";\n'
-            '    consumer128::des().encrypt_block(&mut legacy).unwrap();\n'
-            '    consumer128::des().ctr(*b"test IV!").apply_in_place(&mut legacy).unwrap();\n'
-            '    let key = tiny_crypto_rust::des::Tdea2Key::new(b"legacy test key!").unwrap();\n'
-            '    key.cbc_inverse_encryptor(*b"test IV!").process_in_place(&mut legacy).unwrap();\n'
-            '    key.cfb1_decryptor(*b"other IV").process_bits_in_place(&mut legacy, 12).unwrap();\n'
+            '    let mut des_block = *b"message!";\n'
+            '    consumer128::des().encrypt_block(&mut des_block).unwrap();\n'
+            '    consumer128::des().ctr(*b"test IV!").apply_in_place(&mut des_block).unwrap();\n'
+            '    let key = tiny_crypto_rust::des::Tdea2Key::new(b"TDEA-2 test key!").unwrap();\n'
+            '    key.cbc_inverse_encryptor(*b"test IV!").process_in_place(&mut des_block).unwrap();\n'
+            '    key.cfb1_decryptor(*b"other IV").process_bits_in_place(&mut des_block, 12).unwrap();\n'
             '    use tiny_crypto_rust::mac::iso9797::alg3_tdea2::{Method1, Method2};\n'
-            '    let legacy_key = b"legacy test key!";\n'
-            '    assert_ne!(Method1::authenticate(legacy_key, &legacy).unwrap(),\n'
-            '               Method2::authenticate(legacy_key, &legacy).unwrap());\n'
+            '    let tdea_key = b"TDEA-2 test key!";\n'
+            '    assert_ne!(Method1::authenticate(tdea_key, &des_block).unwrap(),\n'
+            '               Method2::authenticate(tdea_key, &des_block).unwrap());\n'
             '    let mut entropy = FixtureEntropy;\n'
             '    let mut ctr = ctr::Aes128::instantiate_without_df(&mut entropy, Options::default()).unwrap();\n'
             '    ctr.generate(&mut block, &[], PredictionResistance::Automatic).unwrap();\n'
@@ -234,7 +257,8 @@ def main():
                      '"aes256-eax-prime-seal", "aes192-gcm-seal-oneshot", "aes192-cmac-generate-oneshot", '
                      '"aes192-siv-seal", "hmac-sha384-generate", '
                      '"hkdf-sha512-derive", "tdea2-cbc-encrypt-inverse", "tdea2-cfb1-decrypt", '
-                     '"iso9797-alg3-tdea2-method2-generate", "drbg-ctr-aes256-df", '
+                     '"iso9797-alg3-tdea2-method1-generate", "iso9797-alg3-tdea2-method2-generate", '
+                     '"drbg-ctr-aes256-df", '
                      '"rsa3072-pkcs1v15-verify-prepared-sha384", "rsa3072-pss-encode-sha256-mgf1-sha384"]\n')
         effective = {
             "aes128-block-decrypt", "aes128-block-encrypt", "aes192-block-decrypt",
@@ -332,6 +356,10 @@ def main():
         ))
         omitted = subprocess.run(command, env=environment, capture_output=True, text=True)
         assert omitted.returncode and "error[E0599]" in omitted.stderr and "encode_work" in omitted.stderr, omitted
+
+        config.write_text('schema = 1\nselect = ["disabled"]\n')
+        unknown = subprocess.run(command, env=environment, capture_output=True, text=True)
+        assert unknown.returncode and "unknown capability disabled" in unknown.stderr, unknown
         check_tuning(root)
         check_aes_backends(root)
     print("Cargo union, application allowlist and manifest tuning passed")

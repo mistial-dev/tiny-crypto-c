@@ -31,7 +31,7 @@ TC_RSA_result tc_rsa_oaep_parameters(size_t length, TC_hash_algorithm hash,
 {
   if (!tc_hash_info_get(hash, info) || !tc_hash_available(hash) || !tc_hash_available(mgf_hash))
     return TC_RSA_UNSUPPORTED;
-  if (length < 2 * info->digest_length + 2)
+  if (length < TC_RSA_OAEP_OVERHEAD(info->digest_length))
     return TC_RSA_INVALID;
   if (length == SIZE_MAX || label_length > SIZE_MAX - length - 1)
     return TC_RSA_LIMIT;
@@ -93,12 +93,13 @@ TC_RSA_result tc_rsa_oaep_encode(const TC_RSA_oaep_options* options, TC_buffer o
   const size_t h = info.digest_length, db_length = length - h - 1;
   if (seed.length != h)
     return TC_RSA_ARGUMENT;
-  if (message.length > db_length - h - 1)
+  const size_t max_message = length - TC_RSA_OAEP_OVERHEAD(h);
+  if (message.length > max_message)
     return TC_RSA_INVALID;
   uint8_t* db = encoded + h + 1;
   if (tc_hash_digest_parts(hash, &label, 1, db, workspace) != TC_OK)
     return TC_RSA_ERROR;
-  const size_t padding = db_length - h - message.length - 1;
+  const size_t padding = max_message - message.length;
   memset(db + h, 0, padding);
   db[h + padding] = 1;
   if (message.length)
@@ -157,8 +158,13 @@ TC_RSA_result tc_rsa_oaep_decode(const TC_RSA_oaep_options* options, TC_buffer i
     difference |= searching & ((zero | one) ^ 1u);
     searching &= one ^ 1u;
   }
-  if (difference | searching)
+  /* Only the final padding verdict and a successful message length are
+   * visible to the caller. Keep the whole padding scan inside the boundary. */
+  const int invalid = (difference | searching) != 0;
+  TC_TEST_DECLASSIFY(invalid);
+  if (invalid)
     return TC_RSA_INVALID;
+  TC_TEST_DECLASSIFY(start);
   *message = (TC_bytes){db + start, db_length - start};
   return TC_RSA_OK;
 }

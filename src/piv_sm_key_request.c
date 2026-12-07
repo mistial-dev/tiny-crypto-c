@@ -117,21 +117,21 @@ static int request_valid(const TC_PIV_link* link, const TC_PIV_SM* session, TC_P
 }
 
 /* End a failed establishment: the session and workspace hold key material. */
-static TC_PIV_result request_fail(TC_PIV_link* link, TC_PIV_SM* session,
-                                  TC_PIV_SM_workspace* workspace, TC_buffer response,
+static TC_PIV_result request_fail(TC_PIV_link* link, const tc_piv_sm_key_call* call,
                                   uint16_t status, TC_PIV_result result)
 {
-  TC_PIV_SM_clear(session);
-  TC_secure_zero(workspace, sizeof *workspace);
-  return tc_piv_link_fail(link, response, status, result);
+  TC_PIV_SM_clear(call->session);
+  TC_secure_zero(call->workspace, sizeof *call->workspace);
+  return tc_piv_link_fail(link, call->response, status, result);
 }
 
-TC_PIV_result TC_PIV_SM_key_request(TC_PIV_link* link, TC_PIV_SM* session, TC_PIV_SM_suite suite,
-                                    const uint8_t host_id[8], TC_random_source random,
-                                    TC_buffer response, TC_PIV_SM_peer* peer,
-                                    TC_PIV_SM_workspace* workspace)
+static TC_PIV_result prepare_request(TC_PIV_link* link, const tc_piv_sm_key_call* call,
+                                     const uint8_t host_id[8], TC_random_source random,
+                                     uint8_t* data, TC_APDU_command* command)
 {
-  if (!request_valid(link, session, suite, host_id, random, response, peer, workspace))
+  const TC_PIV_SM_suite suite = call->suite;
+  if (!request_valid(link, call->session, suite, host_id, random, call->response, call->peer,
+                     call->workspace))
     return TC_PIV_ARGUMENT;
   if (!suite_built(suite) || (link->sm_suite && link->sm_suite != (uint8_t)suite))
     return TC_PIV_UNSUPPORTED;
@@ -143,26 +143,79 @@ TC_PIV_result TC_PIV_SM_key_request(TC_PIV_link* link, TC_PIV_SM* session, TC_PI
   tc_piv_link_unbind(link);
   link->flags &= (uint8_t)~(TC_PIV_LINK_VCI | TC_PIV_LINK_PIN_VERIFIED);
   TC_PIV_SM_handshake handshake;
-  if (TC_PIV_SM_begin(session, suite, host_id, random, &handshake, workspace) != TC_OK)
-    return request_fail(link, session, workspace, response, 0, TC_PIV_ERROR);
-  uint8_t data[REQUEST_MAX_BYTES];
+  if (TC_PIV_SM_begin(call->session, suite, host_id, random, &handshake, call->workspace) != TC_OK)
+    return request_fail(link, call, 0, TC_PIV_ERROR);
   /* CLA 00 INS 87 P1 suite P2 04 and Le 00, always plain (4.1.8). */
-  const TC_APDU_command command = {
+  *command = (TC_APDU_command){
       {data, request_write(&handshake, data)}, TC_APDU_SHORT_MAX_NE, TC_PIV_PLAIN_CLA,
       TC_PIV_INS_GENERAL_AUTHENTICATE,         (uint8_t)suite,       KEY_ESTABLISHMENT};
-  TC_APDU_response answer;
-  const TC_PIV_result result = tc_piv_link_transceive(link, TC_PIV_COMMAND_GENERAL_AUTHENTICATE,
-                                                      &command, response, &answer);
-  if (result != TC_PIV_OK)
-    return request_fail(link, session, workspace, response, 0, result);
-  if (answer.sw != TC_PIV_SW_SUCCESS_VALUE)
-    return request_fail(link, session, workspace, response, answer.sw, TC_PIV_CARD_STATUS);
-  TC_PIV_SM_peer decoded;
-  if (!peer_read(answer.data, suite, &decoded))
-    return request_fail(link, session, workspace, response, 0, TC_PIV_INVALID);
-  link->security = &tc_piv_sm_security;
-  link->sm = session;
-  *peer = decoded;
   return TC_PIV_OK;
 }
+
+static TC_PIV_result finish_request(TC_PIV_link* link, const tc_piv_sm_key_call* call,
+                                    TC_PIV_result result, const TC_APDU_response* answer)
+{
+  uint16_t status = 0;
+  if (result == TC_PIV_OK) {
+    if (answer->sw == TC_PIV_SW_SUCCESS_VALUE) {
+      TC_PIV_SM_peer decoded;
+      if (peer_read(answer->data, call->suite, &decoded)) {
+        link->security = &tc_piv_sm_security;
+        link->sm = call->session;
+        *call->peer = decoded;
+        return TC_PIV_OK;
+      }
+      result = TC_PIV_INVALID;
+    } else {
+      status = answer->sw;
+      result = TC_PIV_CARD_STATUS;
+    }
+  }
+  return request_fail(link, call, status, result);
+}
+
+TC_PIV_result TC_PIV_SM_key_request(TC_PIV_link* link, TC_PIV_SM* session, TC_PIV_SM_suite suite,
+                                    const uint8_t host_id[8], TC_random_source random,
+                                    TC_buffer response, TC_PIV_SM_peer* peer,
+                                    TC_PIV_SM_workspace* workspace)
+{
+  const tc_piv_sm_key_call call = {session, workspace, peer, response, suite};
+  uint8_t data[REQUEST_MAX_BYTES];
+  TC_APDU_command command;
+  TC_PIV_result result = prepare_request(link, &call, host_id, random, data, &command);
+  if (result != TC_PIV_OK)
+    return result;
+  TC_APDU_response answer;
+  result = tc_piv_link_transceive(link, TC_PIV_COMMAND_GENERAL_AUTHENTICATE, &command, response,
+                                  &answer);
+  return finish_request(link, &call, result, &answer);
+}
+
+#if TC_APDU_ENABLE_CHANNEL
+TC_PIV_result tc_piv_sm_key_request_begin(TC_PIV_link* link, const tc_piv_sm_key_call* call,
+                                          const uint8_t host_id[8], TC_random_source random,
+                                          tc_piv_sm_key_exchange* state, TC_APDU_exchange* exchange,
+                                          TC_APDU_transmission* send)
+{
+  TC_APDU_command command;
+  TC_PIV_result result = prepare_request(link, call, host_id, random, state->data, &command);
+  if (result != TC_PIV_OK)
+    return result;
+  result = tc_piv_link_exchange_begin(link, TC_PIV_COMMAND_GENERAL_AUTHENTICATE, &command,
+                                      call->response, &state->wire, exchange, send);
+  if (result != TC_PIV_OK)
+    return finish_request(link, call, result, NULL);
+  return TC_PIV_OK;
+}
+
+TC_PIV_result tc_piv_sm_key_request_finish(TC_PIV_link* link, const tc_piv_sm_key_call* call,
+                                           const tc_piv_sm_key_exchange* state,
+                                           TC_APDU_result result, const TC_APDU_response* answer)
+{
+  TC_APDU_response clear = result == TC_APDU_OK ? *answer : (TC_APDU_response){0};
+  const TC_PIV_result exchanged =
+      tc_piv_link_exchange_complete(link, &state->wire, call->response, result, &clear);
+  return finish_request(link, call, exchanged, &clear);
+}
+#endif
 #endif

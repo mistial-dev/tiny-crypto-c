@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_TLV
+#if TC_X509_NEEDS_CRL_READ
 #include "source_der_internal.h"
 #include "internal.h"
 #include <string.h>

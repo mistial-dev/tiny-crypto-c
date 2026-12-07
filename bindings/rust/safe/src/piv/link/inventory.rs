@@ -2,7 +2,7 @@
 //! Read a card catalog into caller-owned storage.
 
 use super::{CardError, Link, Transport};
-use crate::{borrowed_span, buffer, piv::catalog::Entry, Error};
+use crate::{buffer, optional_borrowed_span, piv::catalog::Entry, Error};
 use core::{marker::PhantomData, mem::MaybeUninit, ptr, slice};
 use tiny_crypto_c_sys as sys;
 
@@ -130,16 +130,14 @@ impl Inventory<'_> {
 }
 
 fn object_bytes<'a>(pool: &'a [u8], bytes: &sys::TC_bytes) -> Result<&'a [u8], Error> {
-    if bytes.data.is_null() && bytes.length == 0 {
-        return Ok(&[]);
-    }
-    borrowed_span(
+    optional_borrowed_span(
         pool,
         sys::TC_bytes {
             data: bytes.data,
             length: bytes.length,
         },
     )
+    .map(Option::unwrap_or_default)
 }
 
 impl Drop for Inventory<'_> {
@@ -198,16 +196,30 @@ impl<T: Transport> Link<'_, T> {
                 sm_suite: 0,
             },
         };
+        let mut state = MaybeUninit::uninit();
+        let state = state.as_mut_ptr();
         let result = unsafe {
-            sys::TC_PIV_inventory_read(
+            sys::tc_piv_inventory_init(
                 self.workspace.0.as_mut_ptr(),
                 &plan,
                 buffer(pool),
                 work,
                 &mut native,
+                state,
             )
         };
         self.check(result)?;
+        while self.drive_optional(
+            |link, exchange, send| unsafe {
+                let mut sends = 0;
+                let result = sys::tc_piv_inventory_begin(link, state, exchange, send, &mut sends);
+                (result, sends != 0)
+            },
+            |link, outcome| unsafe {
+                let (result, answer) = super::raw_answer(&outcome);
+                sys::tc_piv_inventory_finish(link, state, result, answer)
+            },
+        )? {}
         Ok(Inventory {
             native,
             storage: PhantomData,

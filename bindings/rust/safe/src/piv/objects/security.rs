@@ -35,17 +35,34 @@ impl<'a> DataGroupMap<'a> {
 
     /// Visit all entries in card order.
     pub fn entries(&self) -> impl ExactSizeIterator<Item = MappingEntry> + 'a {
-        self.encoded.chunks_exact(3).map(|entry| MappingEntry {
-            group: entry[0],
-            container_id: u16::from_be_bytes([entry[1], entry[2]]),
+        let encoded = self.encoded;
+        (0..self.groups.count_ones() as usize).map(move |index| {
+            let mut entry = MaybeUninit::uninit();
+            // The immutable map was validated by C. The group count equals
+            // the number of records, so each index is in bounds.
+            let result = unsafe {
+                ffi::tc_piv_security_mapping_at(span(encoded), index, entry.as_mut_ptr())
+            };
+            assert_eq!(result, ffi::TC_result_TC_RESULT_OK);
+            let entry = unsafe { entry.assume_init() };
+            MappingEntry {
+                group: entry.group,
+                container_id: entry.container,
+            }
         })
     }
 
     /// Find the data group mapped to a container identifier.
     pub fn group_for(&self, container_id: u16) -> Option<u8> {
-        self.entries()
-            .find(|entry| entry.container_id == container_id)
-            .map(|entry| entry.group)
+        let object = ffi::TC_PIV_security_object {
+            mapping: span(self.encoded),
+            cms: span(&[]),
+            groups: self.groups,
+        };
+        let mut group = 0;
+        // The native parser validated the map. The backing bytes remain immutable.
+        let result = unsafe { ffi::tc_piv_security_group_find(&object, container_id, &mut group) };
+        (result == ffi::TC_result_TC_RESULT_OK).then_some(group as u8)
     }
 }
 

@@ -102,22 +102,6 @@ static inline TC_status tc_rsa_v15_check(const uint8_t* encoded, size_t length,
   return difference ? TC_MISMATCH : TC_OK;
 }
 
-static inline unsigned tc_rsa_modulus_mask(size_t length)
-{
-  switch (length) {
-  case 128:
-    return 1u;
-  case 256:
-    return 2u;
-  case 384:
-    return 4u;
-  case 512:
-    return 8u;
-  default:
-    return 0;
-  }
-}
-
 static inline int tc_rsa_supported_modulus_size(size_t length)
 {
   return (TC_RSA_ENABLED_WIDTHS & tc_rsa_modulus_mask(length)) != 0;

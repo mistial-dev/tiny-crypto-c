@@ -4,6 +4,14 @@
  * CMAC subkeys and finalization (SP 800-38B), and GF doubling. */
 #include "mac_core_internal.h"
 #include <string.h>
+#if TC_MAC_CORE_ENABLED || TC_SCP_TDEA_CORE
+TC_status tc_mac_cbc_block(const tc_block_cipher* cipher, uint8_t* mac, const uint8_t* block)
+{
+  tc_internal_xor(mac, block, cipher->block_size);
+  return cipher->encrypt(cipher->key, mac);
+}
+#endif
+
 #if TC_MAC_CORE_ENABLED
 
 void tc_mac_gf_double(uint8_t* output, const uint8_t* input, size_t block_size, uint8_t reduction)
@@ -64,12 +72,9 @@ TC_status tc_mac_derive_subkeys(const tc_block_cipher* cipher, uint8_t reduction
   return status;
 }
 
-TC_status tc_mac_cbc_block(const tc_block_cipher* cipher, uint8_t* mac, const uint8_t* block)
-{
-  tc_internal_xor(mac, block, cipher->block_size);
-  return cipher->encrypt(cipher->key, mac);
-}
+#endif
 
+#if TC_MAC_CORE_ENABLED || TC_SCP_ENABLE_02
 TC_status tc_mac_cbc_update(const tc_block_cipher* cipher, uint8_t* mac, uint8_t* block,
                             uint8_t* used, const uint8_t* data, size_t length, int retain_last)
 {
@@ -103,6 +108,9 @@ TC_status tc_mac_cbc_update(const tc_block_cipher* cipher, uint8_t* mac, uint8_t
   return TC_OK;
 }
 
+#endif
+
+#if TC_MAC_CORE_ENABLED
 #if (TC_ENABLE_AES && TC_AES_ENABLE_CCM) || TC_DRBG_CTR_MODE_MASK(DF)
 TC_status tc_mac_cbc_pad(const tc_block_cipher* cipher, uint8_t* mac, uint8_t* block, uint8_t* used)
 {

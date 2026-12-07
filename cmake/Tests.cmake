@@ -83,9 +83,18 @@ if(TINY_CRYPTO_BUILD_TESTS)
       if(CMAKE_CXX_COMPILER)
         set(tc_feature_build_cxx --cxx ${CMAKE_CXX_COMPILER})
       endif()
+      if(APPLE)
+        find_program(tc_feature_size NAMES llvm-size gsize NO_CACHE)
+      else()
+        find_program(tc_feature_size NAMES llvm-size size NO_CACHE)
+      endif()
+      set(tc_feature_build_size)
+      if(tc_feature_size)
+        set(tc_feature_build_size --size ${tc_feature_size})
+      endif()
       add_test(NAME test_single_features
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/feature_builds.py
-          --cc ${CMAKE_C_COMPILER} --nm ${CMAKE_NM} ${tc_feature_build_cxx}
+          --cc ${CMAKE_C_COMPILER} --nm ${CMAKE_NM} ${tc_feature_build_cxx} ${tc_feature_build_size}
           --binary-dir ${CMAKE_CURRENT_BINARY_DIR}/single-features)
       set_tests_properties(test_single_features PROPERTIES LABELS extended)
     endif()
@@ -190,6 +199,53 @@ if(TINY_CRYPTO_BUILD_TESTS)
   endif()
 
   include(${CMAKE_CURRENT_LIST_DIR}/TestProfiles.cmake)
+  if(TINY_CRYPTO_SANITIZE MATCHES "memory")
+    set(tc_secret_hash_definitions
+      TC_ENABLE_AES=0 TC_ENABLE_DES=0
+      TC_ENABLE_SHA1=0 TC_ENABLE_SHA224=0 TC_ENABLE_SHA256=1
+      TC_ENABLE_SHA384=1 TC_ENABLE_SHA512=1 TC_ENABLE_HMAC=1
+      TC_ENABLE_KDF=0 TC_ENABLE_HKDF=0 TC_ENABLE_KMAC256=0)
+    foreach(optimization O1 O2 O3 Os)
+      string(TOLOWER ${optimization} optimization_name)
+      set(ec_library tiny-crypto-c-test-secret-ec-${optimization_name})
+      set(ec_test test_ct_ec_secret_${optimization_name})
+      tc_add_test_library(${ec_library} src/common.c ${tc_hash_sources} src/ec.c)
+      target_compile_definitions(${ec_library} PUBLIC
+        TC_TEST_MSAN_SECRET=1 ${tc_secret_hash_definitions}
+        TC_ENABLE_RSA=0
+        TC_ENABLE_EC=1 TC_EC_ENABLE_KEYGEN=1 TC_EC_ENABLE_USE=1
+        TC_EC_ENABLE_P192=0 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1 TC_EC_ENABLE_P521=1
+        TC_EC_ENABLE_BRAINPOOL_P256=1 TC_EC_ENABLE_BRAINPOOL_P384=1
+        TC_EC_ENABLE_BRAINPOOL_P512=1
+        TC_ECDSA_SIGN_VERIFY=1)
+      # Sanitizers.cmake supplies -O1 first. This final flag selects the
+      # optimization level whose generated secret flow MSan checks.
+      # Carry scalar poison through calls to check branches and addresses
+      # inside the operation.
+      target_compile_options(${ec_library} PRIVATE -${optimization} -fno-sanitize-memory-param-retval)
+      tc_add_c_test(${ec_test} ${ec_library} tests/ct/ec_secret.c)
+      target_compile_options(${ec_test} PRIVATE -${optimization} -fno-sanitize-memory-param-retval)
+    endforeach()
+    foreach(optimization O1 O2 O3 Os)
+      string(TOLOWER ${optimization} optimization_name)
+      foreach(power_mode BINARY WINDOW)
+        string(TOLOWER ${power_mode} power_name)
+        set(rsa_library tiny-crypto-c-test-secret-rsa-${optimization_name}-${power_name})
+        set(rsa_test test_ct_rsa_secret_${optimization_name}_${power_name})
+        tc_add_test_library(${rsa_library} src/common.c ${tc_hash_sources} ${tc_rsa_sources})
+        target_compile_definitions(${rsa_library} PUBLIC
+          TC_TEST_MSAN_SECRET=1 ${tc_secret_hash_definitions}
+          TC_ENABLE_EC=0
+          TC_ENABLE_RSA=1 TC_RSA_ENABLE_KEYGEN=1 TC_RSA_ENABLE_USE=1
+          TC_RSA_ENABLE_1024=0 TC_RSA_ENABLE_2048=1
+          TC_RSA_ENABLE_3072=0 TC_RSA_ENABLE_4096=0 TC_RSA_GENERATE_BITS=2
+          TC_RSA_POWER_MODE=TC_RSA_POWER_MODE_${power_mode})
+        target_compile_options(${rsa_library} PRIVATE -${optimization} -fno-sanitize-memory-param-retval)
+        tc_add_c_test(${rsa_test} ${rsa_library} tests/ct/rsa_secret.c)
+        target_compile_options(${rsa_test} PRIVATE -${optimization} -fno-sanitize-memory-param-retval)
+      endforeach()
+    endforeach()
+  endif()
   tc_add_c_test(test_support_hex tiny-crypto-c-test tests/support/hex_test.c)
   tc_add_c_test(test_support_record tiny-crypto-c-test tests/support/record_test.c)
   target_compile_definitions(test_support_record PRIVATE
@@ -393,10 +449,17 @@ if(TINY_CRYPTO_BUILD_TESTS)
       TC_EC_ENABLE_P256=$<STREQUAL:${curve},256> TC_EC_ENABLE_P384=$<STREQUAL:${curve},384>)
     tc_add_c_test(test_ec_p${curve} tiny-crypto-c-test-ec-p${curve} tests/ec/test.c)
   endforeach()
+  tc_add_test_library(tiny-crypto-c-test-ec-extended src/common.c src/ec.c)
+  target_compile_definitions(tiny-crypto-c-test-ec-extended PUBLIC
+    TC_ENABLE_EC=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0
+    TC_EC_ENABLE_P192=0 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1
+    TC_EC_ENABLE_P521=1 TC_EC_ENABLE_BRAINPOOL_P256=1
+    TC_EC_ENABLE_BRAINPOOL_P384=1 TC_EC_ENABLE_BRAINPOOL_P512=1)
+  tc_add_c_test(test_ec_extended tiny-crypto-c-test-ec-extended tests/ec/test.c)
   tc_add_test_library(tiny-crypto-c-test-ec-rfc6979
     src/common.c src/hash_core.c src/hash.c src/sha512.c src/ec.c)
   target_compile_definitions(tiny-crypto-c-test-ec-rfc6979 PUBLIC
-    TC_ENABLE_EC=1 TC_EC_ENABLE_P192=1 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1
+    TC_ENABLE_EC=1 TC_EC_ENABLE_P192=1 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1 TC_EC_ENABLE_P521=1
     TC_ENABLE_SHA1=1 TC_ENABLE_SHA224=1 TC_ENABLE_SHA256=1 TC_ENABLE_SHA384=1 TC_ENABLE_SHA512=1)
   tc_add_c_test(test_ec_rfc6979 tiny-crypto-c-test-ec-rfc6979 tests/ec/rfc6979.c)
   if(Python3_Interpreter_FOUND)
@@ -1016,11 +1079,12 @@ if(TINY_CRYPTO_BUILD_TESTS)
     src/piv_key_history.c src/piv_pairing_code.c src/piv_card_objects_internal.c)
   list(REMOVE_ITEM tc_native_card_sources ${tc_native_pki_sources})
   tc_add_test_library(tiny-crypto-c-test-pki-native ${tc_native_pki_sources}
-    src/x509_trust_anchor.c src/x509_ocsp.c
+    src/x509_trust_anchor.c src/x509_ocsp.c src/scp11.c
     ${tc_hash_sources} src/ec.c ${tc_rsa_sources} ${tc_aes_sources} src/sskdf.c
     src/piv_sm.c src/piv_sm_message.c src/piv_sm_authenticate.c
     src/twic_cipher.c src/twic_tpk.c ${tc_native_card_sources})
   target_compile_definitions(tiny-crypto-c-test-pki-native PUBLIC
+    TC_ENABLE_SCP=1 TC_SCP_ENABLE_01=0 TC_SCP_ENABLE_02=0 TC_SCP_ENABLE_11=1
     TC_ENABLE_AES=1 TC_AES_ENABLE_ECB=1 TC_ENABLE_TLV=1 TC_TLV_ENABLE_BER=1 TC_ENABLE_DER=1 TC_ENABLE_X509=1
     TC_ENABLE_KEY_CHALLENGE=1
     TC_ENABLE_PIV_CHUID=1 TC_ENABLE_PIV_CVC=1
@@ -1037,6 +1101,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_PIV_SM_ENABLE_CS2=1 TC_PIV_SM_ENABLE_CS7=1 TC_EC_ENABLE_P192=1 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1
     TC_ENABLE_EC=1 TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_ENABLE_SHA1=1 TC_ENABLE_SHA224=1
     TC_ENABLE_SHA256=1 TC_ENABLE_SHA384=1 TC_ENABLE_SHA512=1)
+  tc_add_c_test(test_x509_scp11_critical tiny-crypto-c-test-pki-native tests/scp/x509_critical.c)
   tc_add_c_test(test_key_challenge_rsa tiny-crypto-c-test-pki-native
     tests/x509/key_challenge_rsa.c)
   # The TWIC replays verify the card authentication proof.
@@ -1378,7 +1443,14 @@ if(TINY_CRYPTO_BUILD_TESTS)
       set_property(TARGET test_rsa_prime_openssl_${small} PROPERTY NO_SYSTEM_FROM_IMPORTED TRUE)
       target_link_libraries(test_rsa_inverse_openssl_${small} PRIVATE OpenSSL::Crypto)
       set_property(TARGET test_rsa_inverse_openssl_${small} PROPERTY NO_SYSTEM_FROM_IMPORTED TRUE)
-      tc_add_c_test(test_ecdsa_openssl_${small} tiny-crypto-c-test-ec-${small} tests/ec/ecdsa_openssl.c)
+      set(ec_oracle_library tiny-crypto-c-test-ec-oracle-${small})
+      tc_add_test_library(${ec_oracle_library} src/common.c src/ec.c)
+      target_compile_definitions(${ec_oracle_library} PUBLIC
+        TC_ENABLE_EC=1 TC_EC_ENABLE_USE=1 TC_EC_ENABLE_KEYGEN=0 TC_EC_SMALL=${small}
+        TC_EC_ENABLE_P192=1 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1 TC_EC_ENABLE_P521=1
+        TC_EC_ENABLE_BRAINPOOL_P256=1 TC_EC_ENABLE_BRAINPOOL_P384=1 TC_EC_ENABLE_BRAINPOOL_P512=1
+        TC_ENABLE_SHA256=0)
+      tc_add_c_test(test_ecdsa_openssl_${small} ${ec_oracle_library} tests/ec/ecdsa_openssl.c)
       target_link_libraries(test_ecdsa_openssl_${small} PRIVATE OpenSSL::Crypto)
       set_property(TARGET test_ecdsa_openssl_${small} PROPERTY NO_SYSTEM_FROM_IMPORTED TRUE)
       tc_add_c_test(test_arithmetic_openssl_${small} tiny-crypto-c-test-ec-${small} tests/ec/arithmetic_openssl.c)
@@ -1747,6 +1819,12 @@ if(TINY_CRYPTO_BUILD_TESTS)
 
   tc_add_kdf_test(test_kdf tiny-crypto-c-test)
   tc_add_c_test(test_an10922 tiny-crypto-c-test tests/an10922/test.c)
+  tc_add_c_test(test_scp tiny-crypto-c-test tests/scp/test.c)
+  tc_add_c_test(test_scp_tdea tiny-crypto-c-test tests/scp/tdea_test.c)
+  tc_add_c_test(test_scp11 tiny-crypto-c-test tests/scp/scp11_test.c)
+  tc_add_c_test(test_osdp_sc tiny-crypto-c-test tests/test_osdp_sc.c)
+  tc_add_linked_test(test_osdp_sc_exchange_example tiny-crypto-c-test examples/osdp_sc_exchange.c)
+  tc_add_linked_test(test_scp03_exchange_example tiny-crypto-c-test examples/scp03_exchange.c)
   tc_add_kdf_test(test_kdf_192 tiny-crypto-c-test-aes192)
   tc_add_kdf_test(test_kdf_256 tiny-crypto-c-test-aes256)
   tc_add_c_test(test_hkdf tiny-crypto-c-test tests/kdf/hkdf_test.c)
@@ -1795,6 +1873,11 @@ if(TINY_CRYPTO_BUILD_TESTS)
         tests/cpp/${algorithm}.cpp tests/cpp/main.cpp)
       target_include_directories(test_cpp_${algorithm} PRIVATE
         tests/support tests/${algorithm})
+    endforeach()
+    foreach(protocol scp03 scp11 osdp_sc)
+      tc_add_linked_test(test_cpp_${protocol} tiny-crypto-c-test
+        tests/cpp/${protocol}.cpp tests/cpp/main.cpp)
+      target_include_directories(test_cpp_${protocol} PRIVATE tests/support)
     endforeach()
     tc_add_linked_test(test_cpp_hkdf tiny-crypto-c-test
       tests/cpp/hkdf.cpp tests/cpp/main.cpp)

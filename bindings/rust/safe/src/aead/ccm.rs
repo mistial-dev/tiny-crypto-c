@@ -15,7 +15,7 @@ use tiny_crypto_rust::aead::ccm::{Aes128, Nonce, TagLength};
 let key = Aes128::new(key);
 let nonce = Nonce::new(nonce)?;
 let mut payload = *b"packet";
-let tag = key.seal_in_place(nonce, b"packet header", &mut payload, TagLength::Bytes16)?;
+let tag = key.seal_in_place(nonce, b"packet header", &mut payload, TagLength::FULL)?;
 assert_eq!(tag.as_bytes().len(), 16);
 # Ok(())
 # }
@@ -48,51 +48,28 @@ impl<'a> Nonce<'a> {
     }
 }
 
-/// The number of bytes in the detached tag.
-///
-/// Short tags require limits on failed verification attempts and on the
-/// amount of data processed under each key. Prefer the longest tag the
-/// protocol supports.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u8)]
-pub enum TagLength {
-    Bytes4 = 4,
-    Bytes6 = 6,
-    Bytes8 = 8,
-    Bytes10 = 10,
-    Bytes12 = 12,
-    Bytes14 = 14,
-    Bytes16 = 16,
-}
-
-impl TryFrom<usize> for TagLength {
-    type Error = Error;
-
-    fn try_from(length: usize) -> Result<Self, Error> {
-        match length {
-            4 => Ok(Self::Bytes4),
-            6 => Ok(Self::Bytes6),
-            8 => Ok(Self::Bytes8),
-            10 => Ok(Self::Bytes10),
-            12 => Ok(Self::Bytes12),
-            14 => Ok(Self::Bytes14),
-            16 => Ok(Self::Bytes16),
-            _ => Err(Error::Argument),
-        }
-    }
-}
-
-impl TagLength {
-    fn is_short(self) -> bool {
-        (self as u8 as u32) < sys::TC_MIN_TAG_LEN
-    }
-}
+define_tag_length!(
+    /// The number of bytes in the detached tag.
+    ///
+    /// Short tags require limits on failed verification attempts and on the
+    /// amount of data processed under each key. Prefer the longest tag the
+    /// protocol supports.
+    tc_aes_ccm_tag_class
+);
 
 /// A detached CCM authentication tag.
-#[derive(Clone, Debug, Eq, PartialEq)]
+///
+/// Equality compares the tag contents in constant time for public lengths.
+#[derive(Clone, Debug, Eq)]
 pub struct Tag {
     bytes: [u8; 16],
     length: TagLength,
+}
+
+impl PartialEq for Tag {
+    fn eq(&self, other: &Self) -> bool {
+        crate::constant_time_eq(self.as_bytes(), other.as_bytes())
+    }
 }
 
 impl Tag {
@@ -109,7 +86,7 @@ impl Tag {
 
     /// Borrow the authenticated tag bytes.
     pub fn as_bytes(&self) -> &[u8] {
-        &self.bytes[..self.length as usize]
+        &self.bytes[..self.length.bytes()]
     }
 }
 
@@ -141,7 +118,7 @@ fn seal(
         bytes: [0; 16],
         length,
     };
-    let tag_out = buffer(&mut tag.bytes[..length as usize]);
+    let tag_out = buffer(&mut tag.bytes[..length.bytes()]);
     let operation = if length.is_short() {
         sys::TC_AES_CCM_encrypt_short_tag
     } else {

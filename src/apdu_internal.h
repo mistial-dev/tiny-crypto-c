@@ -58,6 +58,10 @@ TC_APDU_result tc_apdu_channel_fits(const TC_APDU_channel* channel, TC_APDU_leng
 /* TC_APDU_transceive with the length fields of format in place of the
  * channel format. SP 800-73-5 Part 2 footnote 22 fixes SHORT for secure
  * messaging on an EXTENDED link. */
+TC_APDU_result tc_apdu_exchange_begin_format(TC_APDU_channel* channel, TC_APDU_length_format format,
+                                             TC_APDU_exchange* exchange,
+                                             const TC_APDU_command* command, TC_buffer response,
+                                             int proprietary, TC_APDU_transmission* send);
 TC_APDU_result tc_apdu_transceive_format(TC_APDU_channel* channel, TC_APDU_length_format format,
                                          const TC_APDU_command* command, TC_buffer response,
                                          TC_APDU_response* out);

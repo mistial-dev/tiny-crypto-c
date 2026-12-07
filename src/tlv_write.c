@@ -3,7 +3,7 @@
 /* BER-TLV header writer shared by encoders (OCSP requests, card commands). */
 #include <tiny_crypto/common.h>
 #if TC_TLV_ENCODE_PROFILES || TC_ENABLE_PIV_COMMAND || TC_ENABLE_PIV_SM_APDU ||                    \
-    TC_ENABLE_X509_OCSP_REQUEST || TC_X509_NEEDS_OCSP_REQUEST_ENCODE
+    TC_ENABLE_X509_OCSP_REQUEST || TC_X509_NEEDS_OCSP_REQUEST_ENCODE || TC_SCP_ENABLE_11
 #include "internal.h"
 #include "tlv_internal.h"
 #include <string.h>

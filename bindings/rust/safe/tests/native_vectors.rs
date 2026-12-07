@@ -154,16 +154,7 @@ fn hmac_cavp_generates_and_verifies_every_tag() {
 }
 
 fn gcm_tag_length(bytes: usize) -> gcm::TagLength {
-    match bytes {
-        4 => gcm::TagLength::Short4,
-        8 => gcm::TagLength::Short8,
-        12 => gcm::TagLength::Bytes12,
-        13 => gcm::TagLength::Bytes13,
-        14 => gcm::TagLength::Bytes14,
-        15 => gcm::TagLength::Bytes15,
-        16 => gcm::TagLength::Bytes16,
-        _ => panic!("unexpected GCM tag size {bytes}"),
-    }
+    gcm::TagLength::try_from(bytes).expect("valid GCM vector tag length")
 }
 
 #[test]

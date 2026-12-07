@@ -2,6 +2,24 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * Storage preflight shared by operations that write caller-owned buffers. */
+#include <tiny_crypto/common.h>
+#if TC_ENABLE_PIV_CERTIFICATE_IDENTITY || TC_ENABLE_X509_OCSP_REQUEST_FROM_CERTIFICATE ||          \
+    TC_ENABLE_PIV_SECURITY_AUTHENTICATION || TC_ENABLE_X509_OCSP_VERIFY ||                         \
+    TC_ENABLE_X509_CRL_PREPARE_MEMORY || TC_ENABLE_X509_CRL_PREPARE_SOURCE ||                      \
+    TC_ENABLE_CMS_ATTRIBUTES_BER || TC_ENABLE_CMS_ATTRIBUTES_DER || TC_PIV_ENABLE_CMS_CHUID ||     \
+    TC_PIV_ENABLE_CMS_SECURITY || TC_PIV_ENABLE_CMS_BIOMETRIC || TC_ENABLE_CMS ||                  \
+    TC_ENABLE_CMS_SIGNED_DATA_BER || TC_ENABLE_CMS_SIGNED_DATA_DER || TC_ENABLE_CMS_SIGNERS_BER || \
+    TC_ENABLE_CMS_SIGNERS_DER || TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT ||                            \
+    TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST || TC_ENABLE_CMS_VALIDATION || TC_ENABLE_CREDENTIAL ||      \
+    TC_ENABLE_KEY_CHALLENGE || TC_ENABLE_LDS || TC_ENABLE_PIV_CVC || TC_ENABLE_PIV_OBJECTS ||      \
+    TC_ENABLE_TRUST_ANCHOR_FORMAT || TC_ENABLE_X509 || TC_ENABLE_X509_ANCHOR_CONVERSION ||         \
+    TC_ENABLE_X509_CERTIFICATE || TC_ENABLE_X509_CRL_EXTENSIONS || TC_ENABLE_X509_CRL_READ ||      \
+    TC_ENABLE_X509_CRL_INDEX || TC_ENABLE_X509_NATIVE_PROVIDER || TC_ENABLE_X509_OCSP_READ ||      \
+    TC_ENABLE_X509_PATH || TC_ENABLE_X509_PATH_DISCOVER || TC_ENABLE_X509_PATH_DISCOVER_SOURCE ||  \
+    TC_ENABLE_CMS_SIGNER_PATH || TC_ENABLE_CMS_SIGNED_DATA_PATH || TC_ENABLE_X509_PATH_VALIDATE || \
+    TC_ENABLE_X509_REVOCATION || TC_ENABLE_X509_SIGNATURE || TC_RSA_PUBLIC_EXP_MASK ||             \
+    TC_RSA_PRIVATE_EXP_MASK || TC_RSA_ENCODE_V15_MASK || TC_RSA_PSS_ENCODE_MASK ||                 \
+    TC_RSA_KEY_INSPECTION_MASK
 #include "pki_storage_internal.h"
 
 void tc_pki_storage_plan_begin(tc_pki_storage_plan* plan, TC_bytes* writes, size_t capacity,
@@ -91,3 +109,4 @@ size_t tc_pki_storage_plan_used(const tc_pki_storage_plan* plan)
 {
   return plan->initial_budget - plan->budget;
 }
+#endif

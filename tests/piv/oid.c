@@ -99,7 +99,7 @@ TC_TEST(pivi_and_civ)
       {{2, 1, 3, 45}, 4, TC_PIV_OID_POLICY_AUTHENTICATION, 0},
       {{2, 1, 3, 46}, 4, TC_PIV_OID_POLICY_CARD_AUTHENTICATION, 0},
       {{2, 1, 3, 47}, 4, TC_PIV_OID_POLICY_CONTENT_SIGNING, 0},
-      {{8, 7}, 2, TC_PIV_OID_CONTENT_SIGNING, 1},
+      {{8, 7}, 2, TC_PIV_OID_CONTENT_SIGNING, 0},
   };
   static const struct {
     uint8_t suffix[4];
@@ -180,6 +180,12 @@ TC_TEST(pivi_and_civ)
     munit_assert_int(TC_PIV_oid_identify(pivi_policies[i], TC_PIV_OIDS_ONLY), ==,
                      TC_PIV_OID_UNKNOWN);
   }
+  static const uint8_t expected_civ_policy[] = {0x2b, 6, 1, 4, 1, 0x81, 0xbb, 0x53, 1, 1, 2, 4};
+  const TC_bytes civ_policy = TC_PIV_civ_content_signing_policy();
+  munit_assert_size(civ_policy.length, ==, sizeof expected_civ_policy);
+  munit_assert_memory_equal(sizeof expected_civ_policy, civ_policy.data, expected_civ_policy);
+  munit_assert_int(TC_PIV_oid_identify(civ_policy, TC_PIV_OIDS_CIV), ==,
+                   TC_PIV_OID_POLICY_CONTENT_SIGNING);
   return MUNIT_OK;
 }
 

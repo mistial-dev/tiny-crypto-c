@@ -36,6 +36,7 @@ impl Entropy for ScalarOne {
 struct Script {
     apdus: Vec<(Vec<u8>, Vec<u8>)>,
     sent: usize,
+    panic_on: Option<usize>,
 }
 
 impl Script {
@@ -48,6 +49,14 @@ impl Transport for Script {
     fn exchange(&mut self, command: &[u8], response: &mut [u8]) -> Result<usize, TransportError> {
         let index = self.sent;
         self.sent += 1;
+        if self.panic_on == Some(index) {
+            response.fill(0xa5);
+            if command.starts_with(&[0x00, 0x87]) {
+                panic!("key establishment transport panic");
+            }
+            assert_eq!(&command[..2], &[0x0c, 0xcb]);
+            panic!("protected GET DATA transport panic");
+        }
         match self.apdus.get(index) {
             Some((expected, answer)) if command == expected && response.len() >= answer.len() => {
                 response[..answer.len()].copy_from_slice(answer);
@@ -95,6 +104,9 @@ enum Case {
     BadConfirmation,
     BadResponse,
     Unwind,
+    EstablishmentUnwind,
+    #[cfg(tc_capability = "piv-get-data")]
+    TransportUnwind,
 }
 
 fn exercise(suite: Suite, suite_byte: u8, bits: u16, case: Case) {
@@ -131,7 +143,20 @@ fn exercise(suite: Suite, suite_byte: u8, bits: u16, case: Case) {
     }
     // Once the protected scope exits, the caller may explicitly issue a
     // plaintext command again. It must not reuse the old session pointer.
-    script.add([0x00, 0x20, 0, 0x80], [0x90, 0]);
+    #[cfg(not(tc_capability = "piv-get-data"))]
+    let uninterrupted = case != Case::EstablishmentUnwind;
+    #[cfg(tc_capability = "piv-get-data")]
+    let uninterrupted = !matches!(case, Case::TransportUnwind | Case::EstablishmentUnwind);
+    #[cfg(tc_capability = "piv-get-data")]
+    if case == Case::TransportUnwind {
+        script.panic_on = Some(script.apdus.len());
+    }
+    if case == Case::EstablishmentUnwind {
+        script.panic_on = Some(1);
+    }
+    if uninterrupted {
+        script.add([0x00, 0x20, 0, 0x80], [0x90, 0]);
+    }
     let mut link_storage = LinkWorkspace::new();
     let mut link_scratch = [0; SHORT_COMMAND_SCRATCH_BYTES];
     let mut key_response = [0; KEY_RESPONSE_BYTES];
@@ -194,7 +219,10 @@ fn exercise(suite: Suite, suite_byte: u8, bits: u16, case: Case) {
                 key_response: &mut key_response,
                 command: &mut sm_scratch,
             },
-            |received| validate(received, &cvc, &point, case == Case::RejectPeer),
+            |received| {
+                assert!(case != Case::EstablishmentUnwind);
+                validate(received, &cvc, &point, case == Case::RejectPeer)
+            },
             |protected| {
                 assert!(protected.peer_matches(&cvc));
                 match case {
@@ -208,6 +236,22 @@ fn exercise(suite: Suite, suite_byte: u8, bits: u16, case: Case) {
                         );
                         assert_eq!(protected.verify_status(VERIFY), Err(CardError::Refused));
                     }
+                    #[cfg(tc_capability = "piv-get-data")]
+                    Case::TransportUnwind => {
+                        let mut response = [0xff; 258];
+                        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            let _ = protected.get_data(&[0x7e], &mut response);
+                        }));
+                        assert_eq!(
+                            panic.unwrap_err().downcast_ref::<&str>(),
+                            Some(&"protected GET DATA transport panic")
+                        );
+                        assert_eq!(response, [0; 258]);
+                        assert!(matches!(
+                            protected.get_data(&[0x7e], &mut response),
+                            Err(CardError::Refused)
+                        ));
+                    }
                     Case::Unwind => panic!("leave the protected scope"),
                     _ => panic!("peer was never authorized"),
                 }
@@ -217,6 +261,13 @@ fn exercise(suite: Suite, suite_byte: u8, bits: u16, case: Case) {
     }));
     match case {
         Case::Unwind => assert!(result.is_err()),
+        Case::EstablishmentUnwind => {
+            assert_eq!(
+                result.unwrap_err().downcast_ref::<&str>(),
+                Some(&"key establishment transport panic")
+            );
+            assert_eq!(key_response, [0; KEY_RESPONSE_BYTES]);
+        }
         Case::RejectPeer | Case::BadConfirmation => {
             assert_eq!(result.unwrap(), Err(CardError::Library(Error::Invalid)));
         }
@@ -231,9 +282,16 @@ fn exercise(suite: Suite, suite_byte: u8, bits: u16, case: Case) {
         assert!(!info.secure_messaging_lost);
         assert!(!info.virtual_contact);
     }
-    assert_eq!(link.verify_status(VERIFY), Ok(Verification::Verified));
+    if uninterrupted {
+        assert_eq!(link.verify_status(VERIFY), Ok(Verification::Verified));
+    } else {
+        assert_eq!(link.verify_status(VERIFY), Err(CardError::Transport));
+    }
     drop(link);
-    assert_eq!(script.sent, script.apdus.len());
+    assert_eq!(
+        script.sent,
+        script.apdus.len() + usize::from(!uninterrupted && case != Case::EstablishmentUnwind)
+    );
 }
 
 #[test]
@@ -251,8 +309,19 @@ fn protected_apdus_and_scope_cleanup() {
             Case::BadConfirmation,
             Case::BadResponse,
             Case::Unwind,
+            #[cfg(tc_capability = "piv-get-data")]
+            Case::TransportUnwind,
         ] {
             exercise(suite, byte, bits, case);
         }
     }
+}
+
+#[test]
+#[ignore = "requires the checked-in synthetic PIV secure messaging transcript"]
+fn establishment_unwind_stops_and_clears_the_link() {
+    #[cfg(tc_capability = "piv-sm-cs2")]
+    exercise(Suite::Cs2, 0x27, 256, Case::EstablishmentUnwind);
+    #[cfg(tc_capability = "piv-sm-cs7")]
+    exercise(Suite::Cs7, 0x2e, 384, Case::EstablishmentUnwind);
 }

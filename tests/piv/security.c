@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/piv_security.h>
+#include "piv_security_internal.h"
 #include "munit.h"
 #include "test_util.h"
 #include <string.h>
@@ -90,6 +91,13 @@ TC_TEST(mapping_limits)
                        TC_TLV_OK);
       munit_assert_uint(group, ==, i + 1);
     }
+    tc_piv_security_mapping_entry entry = {0};
+    munit_assert_int(tc_piv_security_mapping_at(object.mapping, count - 1, &entry), ==, TC_TLV_OK);
+    munit_assert_uint(entry.group, ==, count);
+    munit_assert_uint(entry.container, ==, 0x3000u + count - 1);
+    munit_assert_int(tc_piv_security_mapping_at(object.mapping, count, &entry), ==, TC_TLV_END);
+    munit_assert_uint(entry.group, ==, count);
+    munit_assert_uint(entry.container, ==, 0x3000u + count - 1);
     unsigned group = 99;
     const uint16_t groups = object.groups;
     object.groups = 0;
@@ -103,6 +111,11 @@ TC_TEST(mapping_limits)
       munit_assert_uint(group, ==, 99);
     }
   }
+  /* The digest of the Security Object would include its own signed digest. */
+  const uint8_t self_mapped[] = {0xba, 3, 1, 0x90, 0, 0xbb, 1, 0, 0xfe, 0};
+  munit_assert_int(TC_PIV_security_read((TC_bytes){self_mapped, sizeof self_mapped},
+                                        TC_PIV_SECURITY_CONTENTS, &object),
+                   ==, TC_TLV_INVALID);
   munit_assert_int(TC_PIV_security_group_find(NULL, 0, NULL), ==, TC_TLV_ARGUMENT);
   return MUNIT_OK;
 }

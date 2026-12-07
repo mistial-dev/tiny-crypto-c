@@ -1,6 +1,6 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
-/* Composed card check: every check of a PIV or TWIC card inventory as a
+/* Composed card check: every check of a PIV, PIV-I, CIV, or TWIC inventory as a
  * report entry that PASSED, FAILED or is NOT_CHECKABLE with a reason, live
  * key proofs, and an acceptance test against the application's
  * requirements.

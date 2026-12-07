@@ -383,8 +383,8 @@ def main():
                         if parsed["exponent"].lstrip("0") != expected_e.lstrip("0"):
                             raise AssertionError(f"{name}[{index}]: SPKI exponent mismatch")
                     spki_count += 1
-            if spki_count < 7:
-                raise AssertionError(f"Incomplete RSA-PSS SPKI coverage: {spki_count}")
+            if spki_count != 157:
+                raise AssertionError(f"RSA-PSS SPKI vector count changed: {spki_count} != 157")
             print(f"RSA-PSS SPKI tested: {spki_count} DER SubjectPublicKeyInfo structures", flush=True)
         if args.primality_reader:
             name = "primality_test.json"

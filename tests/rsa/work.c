@@ -245,7 +245,11 @@ TC_TEST(public_work)
   munit_assert_int(TC_RSA_sign_v15_digest(&fixture->key, &v15, (TC_bytes){digest, sizeof digest},
                                           (TC_buffer){signature, BYTES}, &workspace, &signing),
                    ==, TC_RSA_OK);
-  const uint32_t verify_cost = public_cost + TC_RSA_encode_v15_work(&v15, BYTES);
+  const uint32_t verify_cost = TC_RSA_verify_v15_work(key, &v15);
+  munit_assert_uint32(verify_cost, ==, public_cost + TC_RSA_encode_v15_work(&v15, BYTES));
+  munit_assert_uint32(TC_RSA_verify_v15_work(NULL, &v15), ==, 0);
+  munit_assert_uint32(TC_RSA_verify_v15_work(key, NULL), ==, 0);
+  munit_assert_uint32(TC_RSA_verify_v15_work(key, &(TC_RSA_v15_options){0}), ==, 0);
   for (unsigned short_work = 0; short_work < 2; ++short_work) {
     TC_work_budget work = {verify_cost - short_work};
     munit_assert_int(TC_RSA_verify_v15_digest(key, &v15, (TC_bytes){digest, sizeof digest},
@@ -265,21 +269,27 @@ TC_TEST(public_work)
                    ==, TC_RSA_OK);
   const uint32_t prepared_cost = TC_RSA_prepared_public_work(&setup);
   munit_assert_uint32(prepared_cost, ==, public_cost - 16 * BYTES);
+  const uint32_t prepared_verify_cost = TC_RSA_verify_v15_prepared_work(&setup, &v15);
+  munit_assert_uint32(prepared_verify_cost, ==, prepared_cost + BYTES);
+  munit_assert_uint32(TC_RSA_verify_v15_prepared_work(NULL, &v15), ==, 0);
   for (unsigned short_work = 0; short_work < 2; ++short_work) {
-    TC_work_budget work = {prepared_cost + BYTES - short_work};
+    TC_work_budget work = {prepared_verify_cost - short_work};
     munit_assert_int(TC_RSA_verify_v15_prepared(&setup, &v15, (TC_bytes){digest, sizeof digest},
                                                 (TC_bytes){signature, BYTES}, &workspace, &work),
                      ==, short_work ? TC_RSA_LIMIT : TC_RSA_OK);
     munit_assert_uint32(work.remaining, ==, short_work ? prepared_cost + BYTES - 1 : 0);
   }
-  TC_RSA_prepared_public_key_clear(&setup);
 
   /* PSS verification costs the public operation plus the PSS encoding. */
   const TC_RSA_pss_options pss = {TC_HASH_SHA256, TC_HASH_SHA256, SHA256_BYTES};
   munit_assert_int(TC_RSA_sign_pss_digest(&fixture->key, &pss, (TC_bytes){digest, sizeof digest},
                                           (TC_buffer){signature, BYTES}, &workspace, &signing),
                    ==, TC_RSA_OK);
-  const uint32_t pss_cost = public_cost + TC_RSA_encode_pss_work(&pss, BYTES);
+  const uint32_t pss_cost = TC_RSA_verify_pss_work(key, &pss);
+  munit_assert_uint32(pss_cost, ==, public_cost + TC_RSA_encode_pss_work(&pss, BYTES));
+  munit_assert_uint32(TC_RSA_verify_pss_work(key, NULL), ==, 0);
+  const TC_RSA_pss_options oversized = {TC_HASH_SHA256, TC_HASH_SHA256, BYTES};
+  munit_assert_uint32(TC_RSA_verify_pss_work(key, &oversized), ==, 0);
   for (unsigned short_work = 0; short_work < 2; ++short_work) {
     TC_work_budget work = {pss_cost - short_work};
     munit_assert_int(TC_RSA_verify_pss_digest(key, &pss, (TC_bytes){digest, sizeof digest},
@@ -288,11 +298,25 @@ TC_TEST(public_work)
     munit_assert_uint32(work.remaining, ==, short_work ? pss_cost - 1 : 0);
   }
 
+  const uint32_t prepared_pss_cost = TC_RSA_verify_pss_prepared_work(&setup, &pss);
+  munit_assert_uint32(prepared_pss_cost, ==, prepared_cost + TC_RSA_encode_pss_work(&pss, BYTES));
+  TC_work_budget prepared_pss_work = {prepared_pss_cost};
+  munit_assert_int(TC_RSA_verify_pss_prepared(&setup, &pss, (TC_bytes){digest, sizeof digest},
+                                              (TC_bytes){signature, BYTES}, &workspace,
+                                              &prepared_pss_work),
+                   ==, TC_RSA_OK);
+  munit_assert_uint32(prepared_pss_work.remaining, ==, 0);
+  TC_RSA_prepared_public_key_clear(&setup);
+  munit_assert_uint32(TC_RSA_verify_v15_prepared_work(&setup, &v15), ==, 0);
+  munit_assert_uint32(TC_RSA_verify_pss_prepared_work(&setup, &pss), ==, 0);
+
   /* OAEP encryption: one RNG request, the padding and the public operation.
    * A short budget fails before the seed request. */
   const uint8_t label[] = {'l', 'a', 'b', 'e', 'l'};
   const TC_RSA_oaep_options oaep = {TC_HASH_SHA256, TC_HASH_SHA256, {label, sizeof label}};
-  const uint32_t encrypt_cost = 1 + TC_RSA_oaep_work(&oaep, BYTES) + public_cost;
+  const uint32_t encrypt_cost = TC_RSA_encrypt_oaep_work(key, &oaep);
+  munit_assert_uint32(encrypt_cost, ==, 1 + TC_RSA_oaep_work(&oaep, BYTES) + public_cost);
+  munit_assert_uint32(TC_RSA_encrypt_oaep_work(NULL, &oaep), ==, 0);
   for (unsigned short_work = 0; short_work < 2; ++short_work) {
     calls = 0;
     TC_RSA_execution execution = {{two_random, &calls}, 0, {encrypt_cost - short_work}};
@@ -487,8 +511,17 @@ TC_TEST(private_work)
 
     const TC_RSA_v15_options v15 = {TC_HASH_SHA256};
     const TC_RSA_pss_options pss = {TC_HASH_SHA256, TC_HASH_SHA256, SHA256_BYTES};
-    const uint32_t costs[] = {private_cost + TC_RSA_encode_v15_work(&v15, BYTES),
-                              private_cost + TC_RSA_encode_pss_work(&pss, BYTES) + 1};
+    const uint32_t pss_sign_cost = TC_RSA_sign_pss_work(&key, &pss, 4);
+    munit_assert_uint32(pss_sign_cost, ==, private_cost + TC_RSA_encode_pss_work(&pss, BYTES) + 1);
+    const TC_RSA_pss_options no_salt = {TC_HASH_SHA256, TC_HASH_SHA256, 0};
+    munit_assert_uint32(TC_RSA_sign_pss_work(&key, &no_salt, 4), ==,
+                        private_cost + TC_RSA_encode_pss_work(&no_salt, BYTES));
+    munit_assert_uint32(TC_RSA_sign_pss_work(&key, &pss, SIZE_MAX), ==, 0);
+    const uint32_t v15_sign_cost = TC_RSA_sign_v15_work(&key, &v15, 4);
+    munit_assert_uint32(v15_sign_cost, ==, private_cost + TC_RSA_encode_v15_work(&v15, BYTES));
+    munit_assert_uint32(TC_RSA_sign_v15_work(&key, &v15, 0), ==, 0);
+    munit_assert_uint32(TC_RSA_sign_v15_work(&key, &(TC_RSA_v15_options){0}, 4), ==, 0);
+    const uint32_t costs[] = {v15_sign_cost, pss_sign_cost};
     for (unsigned scheme = 0; scheme < 2; ++scheme) {
       for (unsigned short_work = 0; short_work < 2; ++short_work) {
         unsigned calls = 0;
@@ -518,7 +551,9 @@ TC_TEST(private_work)
                                          (TC_bytes){message, sizeof message},
                                          (TC_buffer){ciphertext, BYTES}, &workspace, &encryption),
                      ==, TC_RSA_OK);
-    const uint32_t decrypt_cost = private_cost + TC_RSA_oaep_work(&oaep, BYTES);
+    const uint32_t decrypt_cost = TC_RSA_decrypt_oaep_work(&key, &oaep, 4);
+    munit_assert_uint32(decrypt_cost, ==, private_cost + TC_RSA_oaep_work(&oaep, BYTES));
+    munit_assert_uint32(TC_RSA_decrypt_oaep_work(&key, &oaep, SIZE_MAX), ==, 0);
     for (unsigned short_work = 0; short_work < 2; ++short_work) {
       calls = 0;
       size_t length = SIZE_MAX;

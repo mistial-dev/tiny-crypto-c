@@ -2,7 +2,7 @@
 #[cfg(tc_capability = "twic-application")]
 use super::TwicCompatibility;
 use super::{CardLimits, CardProfile};
-use crate::{borrowed_span, Error};
+use crate::{borrowed_span, optional_borrowed_span, Error};
 #[cfg(any(tc_capability = "piv-application", tc_capability = "twic-application"))]
 use crate::{span, status};
 #[cfg(any(tc_capability = "piv-application", tc_capability = "twic-application"))]
@@ -35,18 +35,11 @@ impl<'a> Application<'a> {
         input: &'a [u8],
         result: sys::TC_PIV_application,
     ) -> Result<Self, Error> {
-        let optional = |field: sys::TC_bytes| {
-            if field.data.is_null() && field.length == 0 {
-                Ok(None)
-            } else {
-                borrowed_span(input, field).map(Some)
-            }
-        };
         Ok(Self {
             aid: borrowed_span(input, result.aid)?,
-            label: optional(result.label)?,
-            url: optional(result.url)?,
-            algorithms: optional(result.algorithms)?,
+            label: optional_borrowed_span(input, result.label)?,
+            url: optional_borrowed_span(input, result.url)?,
+            algorithms: optional_borrowed_span(input, result.algorithms)?,
             limits: CardLimits {
                 command_bytes: NonZeroUsize::new(result.max_command_bytes),
                 response_bytes: NonZeroUsize::new(result.max_response_bytes),

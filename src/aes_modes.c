@@ -102,7 +102,7 @@ TC_status TC_AES_CTR_crypt(struct TC_AES_ctx* ctx, TC_buffer buf)
   if (!AES_IV_MODE_VALID(ctx, buf.data, buf.capacity, 1))
     return TC_ERROR;
   const tc_block_ctr_state state = {ctx->iv, ctx->ctr_stream, &ctx->ctr_pos, &ctx->ctr_exhausted};
-  if (!tc_block_ctr_request_ok(&state, TC_AES_BLOCKLEN, buf.capacity))
+  if (tc_block_ctr_check(&state, TC_AES_BLOCKLEN, buf.capacity) != TC_OK)
     return TC_ERROR;
   const tc_aes_block_key key = tc_aes_ctx_key(ctx);
   const tc_block_cipher cipher = tc_aes_block_cipher(&key);

@@ -117,7 +117,11 @@ jobs:
           rustc --version
           for mode in enabled disabled; do
             build="build-ffi-$mode"
-            features=(-DTINY_CRYPTO_EC_ENABLE_KEYGEN=OFF)
+            features=(-DTINY_CRYPTO_EC_ENABLE_KEYGEN=OFF
+                      -DTINY_CRYPTO_ENABLE_SCP=ON -DTINY_CRYPTO_SCP_ENABLE_01=OFF
+                      -DTINY_CRYPTO_SCP_ENABLE_02=OFF -DTINY_CRYPTO_SCP_ENABLE_03=ON
+                      -DTINY_CRYPTO_SCP_ENABLE_11=ON -DTINY_CRYPTO_ENABLE_TLV=ON
+                      -DTINY_CRYPTO_AES_ENABLE_DYNAMIC=ON)
             if [[ $mode == disabled ]]; then
               features=(-DTINY_CRYPTO_ENABLE_AES=OFF -DTINY_CRYPTO_ENABLE_SHA256=OFF
                         -DTINY_CRYPTO_EC_ENABLE_KEYGEN=ON -DTINY_CRYPTO_EC_ENABLE_USE=OFF)
@@ -129,6 +133,35 @@ jobs:
             cmake --install "$build" --config Release --prefix "$build/install"
             python tests/ffi/smoke.py --prefix "$build/install" --mode "$mode"
           done
+      - name: Build and test .NET artifacts with the full native profile
+        shell: bash
+        run: |
+          cmake -S . -B build-ffi-full -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DTINY_CRYPTO_BUILD_TESTS=OFF \
+            -DTINY_CRYPTO_BUILD_FFI=ON -DTINY_CRYPTO_TARGET=full \
+            -DTINY_CRYPTO_AES_SBOX_MODE=constant-time
+          cmake --build build-ffi-full --config Release --parallel 4
+          cmake --install build-ffi-full --config Release --prefix build-ffi-full/install
+          python tests/ffi/smoke.py --prefix build-ffi-full/install --mode enabled \
+            --dotnet-output build-ffi-full/dotnet
+      - name: Upload .NET artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tiny-crypto-dotnet-${{ runner.os }}-${{ runner.arch }}
+          path: build-ffi-full/dotnet/
+          if-no-files-found: error
+      - name: Build the SCP11-only ABI without ECDSA verification
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cmake -S . -B build-ffi-scp11 -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_COMPILE_WARNING_AS_ERROR=ON -DTINY_CRYPTO_BUILD_TESTS=OFF \
+            -DTINY_CRYPTO_BUILD_FFI=ON -DTINY_CRYPTO_ENABLE_EC=ON \
+            -DTINY_CRYPTO_EC_VERIFY_CURVES=none -DTINY_CRYPTO_ENABLE_TLV=ON \
+            -DTINY_CRYPTO_AES_ENABLE_DYNAMIC=ON -DTINY_CRYPTO_ENABLE_SCP=ON \
+            -DTINY_CRYPTO_SCP_ENABLE_01=OFF -DTINY_CRYPTO_SCP_ENABLE_02=OFF \
+            -DTINY_CRYPTO_SCP_ENABLE_03=OFF -DTINY_CRYPTO_SCP_ENABLE_11=ON
+          cmake --build build-ffi-scp11 --parallel 4
 
   rust-host:
     name: Rust stable ${{ matrix.os }}
@@ -250,8 +283,11 @@ jobs:
           lds_profile="$RUNNER_TEMP/tiny-crypto-lds.toml"
           printf 'schema = 1\nselect = ["lds-hash-check-sha256"]\n' > "$lds_profile"
           TINY_CRYPTO_CONFIG="$lds_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --features sha384 --test lds
+          aes_profile="$RUNNER_TEMP/tiny-crypto-aes-widths.toml"
           for widths in aes128 aes192 aes256 aes128,aes192 aes128,aes256 aes192,aes256; do
-            cargo +1.85.0 test --locked -p tiny-crypto-rust --no-default-features --features "$widths"
+            selectors=${widths//,/\", \"}
+            printf 'schema = 1\nselect = ["%s"]\n' "$selectors" > "$aes_profile"
+            TINY_CRYPTO_CONFIG="$aes_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust --no-default-features
           done
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes128-gcm-seal,aes256-gcm-open
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features aes256-gcm-open
@@ -288,31 +324,44 @@ jobs:
               cargo +1.85.0 test --locked -p tiny-crypto-rust --features "$algorithm-cmac-$operation" --test known_answers
             done
           done
+          des_tdea_profile="$RUNNER_TEMP/tiny-crypto-des-tdea.toml"
+          test_des_tdea_profile() {
+            local selectors=${1//,/\", \"}
+            shift
+            printf 'schema = 1\nselect = ["%s"]\n' "$selectors" > "$des_tdea_profile"
+            TINY_CRYPTO_CONFIG="$des_tdea_profile" cargo +1.85.0 test --locked -p tiny-crypto-rust "$@"
+          }
           for algorithm in des tdea2 tdea3; do
-            for operation in block-encrypt block-decrypt cbc-encrypt cbc-decrypt cbc-encrypt-inverse cbc-decrypt-inverse ctr ofb cfb1-encrypt cfb1-decrypt cfb8-encrypt cfb8-decrypt cfb64-encrypt cfb64-decrypt; do
+            for operation in block-encrypt block-decrypt cbc-encrypt cbc-decrypt ctr ofb; do
               cargo +1.85.0 test --locked -p tiny-crypto-rust --features "$algorithm-$operation" --test known_answers
             done
-          done
-          cargo +1.85.0 test --locked -p tiny-crypto-rust --features des-block-encrypt,tdea3-block-decrypt,tdea2-cbc-encrypt-inverse,tdea3-cbc-decrypt
-          cargo +1.85.0 test --locked -p tiny-crypto-rust --features des-ctr,tdea2-ofb,tdea3-cfb1-decrypt,des-cfb8-encrypt,tdea2-cfb64-decrypt
-          cargo +1.85.0 test --locked -p tiny-crypto-rust --features des-cmac-generate,tdea2-cmac-verify
-          cargo +1.85.0 test --locked -p tiny-crypto-rust --features kbkdf-hmac-sha256-counter,kbkdf-hmac-sha384-pipeline
-          for algorithm in aes128 aes192 aes256 des tdea2 tdea3; do
-            for mode in counter feedback pipeline; do
-              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "kbkdf-cmac-$algorithm-$mode" --test known_answers
+            for operation in cbc-encrypt-inverse cbc-decrypt-inverse cfb1-encrypt cfb1-decrypt cfb8-encrypt cfb8-decrypt cfb64-encrypt cfb64-decrypt; do
+              test_des_tdea_profile "$algorithm-$operation" --test known_answers
             done
           done
-          cargo +1.85.0 test --locked -p tiny-crypto-rust --features kbkdf-cmac-aes128-counter,kbkdf-cmac-aes256-pipeline,kbkdf-cmac-des-counter,kbkdf-cmac-tdea2-feedback
+          test_des_tdea_profile tdea2-cbc-encrypt-inverse --features des-block-encrypt,tdea3-block-decrypt,tdea3-cbc-decrypt
+          test_des_tdea_profile tdea3-cfb1-decrypt,des-cfb8-encrypt,tdea2-cfb64-decrypt --features des-ctr,tdea2-ofb
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features des-cmac-generate,tdea2-cmac-verify
+          cargo +1.85.0 test --locked -p tiny-crypto-rust --features kbkdf-hmac-sha256-counter,kbkdf-hmac-sha384-pipeline
+          for mode in counter feedback pipeline; do
+            for algorithm in aes128 aes192 aes256; do
+              cargo +1.85.0 test --locked -p tiny-crypto-rust --features "kbkdf-cmac-$algorithm-$mode" --test known_answers
+            done
+            for algorithm in des tdea2 tdea3; do
+              test_des_tdea_profile "kbkdf-cmac-$algorithm-$mode" --test known_answers
+            done
+          done
+          test_des_tdea_profile kbkdf-cmac-des-counter,kbkdf-cmac-tdea2-feedback --features kbkdf-cmac-aes128-counter,kbkdf-cmac-aes256-pipeline
           cargo +1.85.0 test --locked -p tiny-crypto-rust --features kbkdf-fixed-input --test known_answers
           cargo +1.85.0 run --locked -p tiny-crypto-rust --features kbkdf-hmac-sha256-counter,kbkdf-fixed-input --example kbkdf-counter-link
           for variant in alg1-tdea2 alg1-tdea3 alg3-tdea2 alg3-tdea3; do
             for padding in aligned method1 method2; do
               for direction in generate verify; do
-                cargo +1.85.0 test --locked -p tiny-crypto-rust --features "iso9797-$variant-$padding-$direction" --test known_answers
+                test_des_tdea_profile "iso9797-$variant-$padding-$direction" --test known_answers
               done
             done
           done
-          cargo +1.85.0 test --locked -p tiny-crypto-rust --features iso9797-alg3-tdea2-method2-generate,iso9797-alg3-tdea2-method1-verify,iso9797-alg1-tdea3-aligned-verify
+          test_des_tdea_profile iso9797-alg3-tdea2-method2-generate,iso9797-alg3-tdea2-method1-verify,iso9797-alg1-tdea3-aligned-verify
           for mechanism in hash hmac; do
             for digest in sha1 sha224 sha256 sha384 sha512; do
               cargo +1.85.0 test --locked -p tiny-crypto-rust --features "drbg-$mechanism-$digest" --test drbg
@@ -551,16 +600,19 @@ jobs:
           done
 
   rust-rsa-selectors:
-    name: Rust RSA selectors (${{ matrix.scheme }}, RSA-${{ matrix.width }})
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        width: [1024, 2048, 3072, 4096]
+        width: ${{ fromJSON(github.event_name == 'pull_request' && '[2048]' || '[1024, 2048, 3072, 4096]') }}
         scheme: [v1.5, PSS, OAEP]
     env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
       RSA_WIDTH: ${{ matrix.width }}
+      RSA_HASHES: ${{ github.event_name == 'pull_request' && 'sha256' || 'sha1 sha224 sha256 sha384 sha512' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install Rust and libclang
@@ -572,7 +624,7 @@ jobs:
         if: matrix.scheme == 'v1.5'
         run: |
           export TINY_CRYPTO_CONFIG="$RUNNER_TEMP/rsa-v15.toml"
-          for digest in sha1 sha224 sha256 sha384 sha512; do
+          for digest in $RSA_HASHES; do
             for mode in encode verify verify-prepared sign sign-crt; do
               case "$mode" in
                 encode) test=rsa_v15 ;;
@@ -587,8 +639,8 @@ jobs:
         if: matrix.scheme == 'PSS'
         run: |
           export TINY_CRYPTO_CONFIG="$RUNNER_TEMP/rsa-pss.toml"
-          for digest in sha1 sha224 sha256 sha384 sha512; do
-            for mgf in sha1 sha224 sha256 sha384 sha512; do
+          for digest in $RSA_HASHES; do
+            for mgf in $RSA_HASHES; do
               for mode in encode verify verify-prepared sign sign-crt; do
                 case "$mode" in
                   encode) test=rsa_pss_encode ;;
@@ -604,11 +656,11 @@ jobs:
         if: matrix.scheme == 'OAEP'
         run: |
           export TINY_CRYPTO_CONFIG="$RUNNER_TEMP/rsa-oaep.toml"
-          for digest in sha1 sha224 sha256 sha384 sha512; do
+          for digest in $RSA_HASHES; do
             if [[ "$RSA_WIDTH" == 1024 && "$digest" == sha512 ]]; then
               continue
             fi
-            for mgf in sha1 sha224 sha256 sha384 sha512; do
+            for mgf in $RSA_HASHES; do
               for mode in encrypt decrypt decrypt-crt; do
                 printf 'schema = 1\nselect = ["rsa%s-oaep-%s-%s-mgf1-%s"]\n' "$RSA_WIDTH" "$mode" "$digest" "$mgf" > "$TINY_CRYPTO_CONFIG"
                 cargo +1.85.0 test --locked -p tiny-crypto-rust --test rsa_oaep
@@ -617,29 +669,27 @@ jobs:
           done
 
   extended:
-    name: Extended ${{ matrix.compiler }}
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {compiler: gcc, cc: gcc, cxx: g++}
-          - {compiler: clang, cc: clang, cxx: clang++}
+        compiler: [gcc, clang]
     env:
       CTEST_PARALLEL_LEVEL: 4
-      CC: ${{ matrix.cc }}
-      CXX: ${{ matrix.cxx }}
+      CC: ${{ matrix.compiler }}
+      CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install AVR compiler and emulator
-        if: matrix.compiler == 'gcc'
+        if: matrix.compiler == 'gcc' && github.event_name != 'pull_request'
         run: sudo apt-get update && sudo apt-get install -y gcc-avr avr-libc qemu-system-misc
       - name: Install OpenSSL development files and Clang
-        # Clang generates the null-guard wrappers for both compilers.
+        if: github.event_name != 'pull_request'
         run: sudo apt-get update && sudo apt-get install -y libssl-dev clang
       - name: Fetch Unicode reference data
+        if: github.event_name != 'pull_request'
         run: |
           mkdir -p "$RUNNER_TEMP/unicode"
           for name in UnicodeData CompositionExclusions NormalizationTest CaseFolding; do
@@ -649,36 +699,40 @@ jobs:
             curl --fail --location --retry 3 "https://www.rfc-editor.org/rfc/rfc$number.txt" -o "$RUNNER_TEMP/unicode/rfc$number.txt"
           done
       - name: Unicode reference tests
+        if: github.event_name != 'pull_request'
         run: |
           cmake -S . -B build-full -DTINY_CRYPTO_TEST_UNICODE_DIR="$RUNNER_TEMP/unicode"
           cmake --build build-full --target test_unicode --parallel 4
           ctest --test-dir build-full --output-on-failure -R '^test_unicode'
       - name: AVR C++ header gate
-        if: matrix.compiler == 'gcc'
+        if: matrix.compiler == 'gcc' && github.event_name != 'pull_request'
         run: ctest --test-dir build-full --output-on-failure -R test_cpp_headers_avr
       - name: AVR 32-bit work budget gate
-        if: matrix.compiler == 'gcc'
+        if: matrix.compiler == 'gcc' && github.event_name != 'pull_request'
         run: >-
           ctest --test-dir build-full --output-on-failure
           -R '^test_(work_budget_types_avr|rsa_[a-z]+_compile_avr|ec_compile_avr|key_challenge_compile_avr)$'
       - name: Sanitizer benchmark linkage
+        if: github.event_name != 'pull_request'
         run: |
           cmake -S . -B build-sanitize -DCMAKE_BUILD_TYPE=Debug \
             -DTINY_CRYPTO_SANITIZE=address,undefined \
             -DTINY_CRYPTO_TEST_NULL_GUARD=ON -DTINY_CRYPTO_TEST_OPENSSL=ON
           cmake --build build-sanitize --target benchmark --parallel 4
       - name: Option forwarding and SHA-1/DES opt-in profile
+        if: github.event_name != 'pull_request'
         run: make test BUILD_DIR=build-sha1-des TINY_CRYPTO_ENABLE_SHA1=ON TINY_CRYPTO_ENABLE_DES=ON
       - name: SHA-384-only core gating under -Werror
+        if: github.event_name != 'pull_request'
         run: make test BUILD_DIR=build-sha384 CMAKE_ARGS=-DCMAKE_COMPILE_WARNING_AS_ERROR=ON TINY_CRYPTO_ENABLE_SHA256=OFF TINY_CRYPTO_ENABLE_SHA384=ON TINY_CRYPTO_ENABLE_HMAC=ON
       - name: KDF shipped-library profile
         run: make test BUILD_DIR=build-kdf CMAKE_ARGS=-DCMAKE_COMPILE_WARNING_AS_ERROR=ON TINY_CRYPTO_ENABLE_KDF=ON TINY_CRYPTO_ENABLE_HMAC=ON TINY_CRYPTO_AES_ENABLE_CMAC=ON
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        if: matrix.compiler == 'gcc'
+        if: matrix.compiler == 'gcc' && github.event_name != 'pull_request'
         with:
           python-version: '3.x'
       - name: PlatformIO example builds
-        if: matrix.compiler == 'gcc'
+        if: matrix.compiler == 'gcc' && github.event_name != 'pull_request'
         run: |
           pip install platformio==6.1.19
           pio ci --lib="." --board=uno --board=esp32dev --board=nucleo_f401re examples/AESCTR/AESCTR.ino
@@ -686,7 +740,7 @@ jobs:
 
   resources:
     name: Embedded resource reports
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.pre_release)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -696,8 +750,10 @@ jobs:
       - name: Install pinned measurement toolchain
         run: |
           pip install platformio==6.1.19
-          pio pkg install --global --tool "platformio/toolchain-atmelavr@1.70300.191015"
-          pio pkg install --global --tool "platformio/toolchain-gccarmnoneeabi@1.120301.0"
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
+            pio pkg install --global --tool "platformio/toolchain-atmelavr@1.70300.191015"
+            pio pkg install --global --tool "platformio/toolchain-gccarmnoneeabi@1.120301.0"
+          fi
       - name: Cache the budget compiler
         id: avr-gcc-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -713,6 +769,7 @@ jobs:
           echo "8621ecc6514df50202b58b23b0f8f72f0e535ec35ee40426194e9a15c57692f6  $RUNNER_TEMP/avr-gcc.tar.bz2" | sha256sum -c
           tar -xjf "$RUNNER_TEMP/avr-gcc.tar.bz2" -C build-tools/avr-gcc
       - name: Checkout pinned Pico SDK
+        if: github.event_name != 'pull_request'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: raspberrypi/pico-sdk
@@ -728,6 +785,7 @@ jobs:
           pio pkg pack "$RUNNER_TEMP/tiny-crypto-c-embedded" --output "$RUNNER_TEMP/tiny-crypto-c.tar.gz"
           python3 tests/test_package_boundaries.py --archive "$RUNNER_TEMP/tiny-crypto-c.tar.gz"
       - name: Validate fixtures and check benchmark report
+        if: github.event_name != 'pull_request'
         run: make benchmark-report-check
       - name: Enforce linked flash and stack budgets
         run: |

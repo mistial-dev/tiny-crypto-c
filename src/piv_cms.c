@@ -9,6 +9,43 @@
 #include "piv_oid_internal.h"
 #include "twic_oid_internal.h"
 
+#include "piv_cms_internal.h"
+#include "twic_profile_internal.h"
+
+int tc_piv_digest_allowed(TC_PIV_card_profile profile, TC_hash_algorithm hash)
+{
+  /* TWIC Part 2 v5 section 3.3.4. */
+  if (!tc_twic_card_profile(profile))
+    return 1;
+  return hash == TC_HASH_SHA256 || (profile == TC_TWIC_LEGACY_CARD && hash == TC_HASH_SHA1);
+}
+
+#if TC_ENABLE_TWIC
+static int digest_oid_matches(TC_bytes oid, TC_hash_algorithm hash)
+{
+  tc_hash_info info;
+  return tc_hash_info_get(hash, &info) && oid.length == info.oid.length &&
+         !memcmp(oid.data, info.oid.data, oid.length);
+}
+#endif
+
+int tc_piv_digest_oid_allowed(TC_PIV_card_profile profile, TC_bytes oid)
+{
+#if TC_ENABLE_TWIC
+  if (tc_twic_card_profile(profile)) {
+    if (!oid.data)
+      return 0;
+    if (digest_oid_matches(oid, TC_HASH_SHA256))
+      return tc_piv_digest_allowed(profile, TC_HASH_SHA256);
+    return tc_piv_digest_allowed(profile, TC_HASH_SHA1) && digest_oid_matches(oid, TC_HASH_SHA1);
+  }
+#else
+  (void)profile;
+  (void)oid;
+#endif
+  return 1;
+}
+
 static int cms_kind_valid(TC_PIV_CMS_kind kind)
 {
   return kind == TC_PIV_CMS_CHUID || kind == TC_PIV_CMS_BIOMETRIC ||

@@ -54,7 +54,8 @@ impl<'link, T: Transport> Link<'link, T> {
     /// authorization, then return the authenticated SEC 1 point as a slice of
     /// that CVC. The link confirms possession before calling
     /// `run`. Authentication failure ends the handshake before any protected
-    /// command is sent.
+    /// command is sent. A transport failure during establishment stops the link
+    /// and clears the handshake scratch.
     ///
     /// Once bound, the session is cleared on return or unwinding, along with
     /// the link's VCI and cached PIN status. The PIV application stays selected.
@@ -73,19 +74,34 @@ impl<'link, T: Transport> Link<'link, T> {
             return Err(Error::Limit.into());
         }
         let mut raw_peer = MaybeUninit::uninit();
-        let opening = with_random(entropy, |random| unsafe {
-            sys::TC_PIV_SM_key_request(
-                self.workspace.0.as_mut_ptr(),
-                scratch.session.native_ptr(),
-                suite.native(),
-                host_id.as_ptr(),
-                random,
-                buffer(scratch.key_response),
-                raw_peer.as_mut_ptr(),
-                scratch.crypto.native_ptr(),
+        let call = sys::tc_piv_sm_key_call {
+            session: scratch.session.native_ptr(),
+            workspace: scratch.crypto.native_ptr(),
+            peer: raw_peer.as_mut_ptr(),
+            response: buffer(scratch.key_response),
+            suite: suite.native(),
+        };
+        let mut key_exchange = MaybeUninit::uninit();
+        let key_exchange = key_exchange.as_mut_ptr();
+        with_random(entropy, |random| {
+            self.drive(
+                |link, exchange, send| unsafe {
+                    sys::tc_piv_sm_key_request_begin(
+                        link,
+                        &call,
+                        host_id.as_ptr(),
+                        random,
+                        key_exchange,
+                        exchange,
+                        send,
+                    )
+                },
+                |link, outcome| unsafe {
+                    let (result, answer) = super::raw_answer(&outcome);
+                    sys::tc_piv_sm_key_request_finish(link, &call, key_exchange, result, answer)
+                },
             )
-        })?;
-        self.check(opening)?;
+        })??;
         let binding = Binding {
             link: self,
             session: scratch.session,

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Checks configuration rules that config.h owns for the hash, SSKDF, DRBG and AES
+# Checks configuration rules that config.h owns for the hash, SSKDF, DRBG, AES and SCP
 # headers. Each probe includes one header with a -D profile and expects the
 # build to pass, or to fail with the named config.h message.
 
@@ -55,3 +55,14 @@ tc_header_probe(drbg_entropy_48 drbg.h "${drbg};TC_DRBG_MAX_ENTROPY_BYTES=48u" "
 # builds reach the config.h rule.
 tc_header_probe(aes_key_bits_100 aes.h "TC_AES_KEY_BITS=100"
   "TC_AES_KEY_BITS must be 128, 192, or 256")
+
+# Enabling SCP requires at least one protocol.
+set(no_scp_protocol TC_SCP_ENABLE_01=0 TC_SCP_ENABLE_02=0 TC_SCP_ENABLE_03=0 TC_SCP_ENABLE_11=0)
+tc_header_probe(scp_without_protocol scp.h "TC_ENABLE_SCP=1;${no_scp_protocol}"
+  "SCP requires at least one protocol")
+
+# OSDP uses the AES core and enables its own private CBC helpers.
+tc_header_probe(osdp_without_aes osdp_sc.h "TC_ENABLE_OSDP_SC=1;TC_ENABLE_AES=0"
+  "OSDP Secure Channel requires AES")
+tc_header_probe(osdp_without_public_modes osdp_sc.h
+  "TC_ENABLE_OSDP_SC=1;TC_ENABLE_AES=1;TC_AES_ENABLE_CBC=0;TC_AES_ENABLE_ECB=0" "")

@@ -50,7 +50,19 @@ macro_rules! verify_cases {
                 ));
 
                 let mut budget = WorkBudget::new(PreparedPublicKey::prepare_work());
-                let prepared = PreparedPublicKey::prepare(&key, &mut cache, &mut scratch, &mut budget).unwrap();
+                let mut prepare_scratch = [0; PreparedPublicKey::prepare_workspace_words()];
+                let short_cache = cache.len() - 1;
+                let short_scratch = prepare_scratch.len() - 1;
+                assert!(matches!(
+                    PreparedPublicKey::prepare(&key, &mut cache[..short_cache], &mut prepare_scratch, &mut budget),
+                    Err(Error::Limit)
+                ));
+                assert!(matches!(
+                    PreparedPublicKey::prepare(&key, &mut cache, &mut prepare_scratch[..short_scratch], &mut budget),
+                    Err(Error::Limit)
+                ));
+                assert_eq!(budget.remaining(), PreparedPublicKey::prepare_work());
+                let prepared = PreparedPublicKey::prepare(&key, &mut cache, &mut prepare_scratch, &mut budget).unwrap();
                 assert_eq!(budget.remaining(), 0);
                 let required = $digest::verify_prepared_work(&prepared);
                 #[cfg(tc_capability = $ordinary)]

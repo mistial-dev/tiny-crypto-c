@@ -75,13 +75,14 @@ void tc_apdu_write(const TC_APDU_command* command, const tc_apdu_form* form, uin
 #if TC_APDU_ENABLE_COMMAND
 /* Argument checks shared by size and encode. */
 static TC_APDU_result command_check(const TC_APDU_command* command, TC_APDU_length_format format,
-                                    tc_apdu_form* form)
+                                    tc_apdu_form* form, int proprietary)
 {
   if (!command || !tc_internal_span_valid(command->data.data, command->data.length))
     return TC_APDU_ARGUMENT;
   TC_APDU_result result = tc_apdu_form_get(command->data.length, command->ne, format, form);
   if (result == TC_APDU_OK)
-    result = tc_apdu_class_check(command->cla);
+    result = proprietary ? (command->cla & 0x80u ? TC_APDU_OK : TC_APDU_UNSUPPORTED)
+                         : tc_apdu_class_check(command->cla);
   return result;
 }
 
@@ -91,19 +92,19 @@ TC_APDU_result TC_APDU_command_size(const TC_APDU_command* command, TC_APDU_leng
   tc_apdu_form form = {0, 0};
   if (!size)
     return TC_APDU_ARGUMENT;
-  const TC_APDU_result result = command_check(command, format, &form);
+  const TC_APDU_result result = command_check(command, format, &form, 0);
   if (result == TC_APDU_OK)
     *size = form.size;
   return result;
 }
 
-TC_APDU_result TC_APDU_command_encode(const TC_APDU_command* command, TC_APDU_length_format format,
-                                      TC_buffer out, size_t* written)
+static TC_APDU_result command_encode(const TC_APDU_command* command, TC_APDU_length_format format,
+                                     TC_buffer out, size_t* written, int proprietary)
 {
   tc_apdu_form form = {0, 0};
   if (!written || !tc_internal_span_valid(out.data, out.capacity))
     return TC_APDU_ARGUMENT;
-  TC_APDU_result result = command_check(command, format, &form);
+  TC_APDU_result result = command_check(command, format, &form, proprietary);
   if (result != TC_APDU_OK)
     return result;
   if (!tc_internal_ranges_disjoint(out.data, out.capacity, command->data.data,
@@ -117,5 +118,18 @@ TC_APDU_result TC_APDU_command_encode(const TC_APDU_command* command, TC_APDU_le
   *written = form.size;
   return TC_APDU_OK;
 }
+TC_APDU_result TC_APDU_command_encode(const TC_APDU_command* command, TC_APDU_length_format format,
+                                      TC_buffer out, size_t* written)
+{
+  return command_encode(command, format, out, written, 0);
+}
+
+TC_APDU_result TC_APDU_proprietary_command_encode(const TC_APDU_command* command,
+                                                  TC_APDU_length_format format, TC_buffer out,
+                                                  size_t* written)
+{
+  return command_encode(command, format, out, written, 1);
+}
+
 #endif
 #endif

@@ -6,8 +6,9 @@
  * 6CXX correction per step.
  * Standards: ISO/IEC 7816-4:2020 sections 5.2 to 5.6 and 12.8.1.
  * Configuration: TC_ENABLE_APDU.
- * Limitations: interindustry CLA values 00 to 1F only (first interindustry
- * values, logical channels 0 to 3). T=0 TPDU handling, secure messaging and
+ * The standard exchange uses interindustry CLA values 00 to 1F. The
+ * proprietary exchange sends one command with the supplied CLA. T=0 TPDU
+ * handling, secure messaging and
  * card-application status meanings belong to the transport and the
  * application layers.
  * Contracts: docs/api.md.
@@ -108,6 +109,12 @@ TC_APDU_result TC_APDU_command_size(const TC_APDU_command* command, TC_APDU_leng
  * leaves out and *written unchanged. */
 TC_APDU_result TC_APDU_command_encode(const TC_APDU_command* command, TC_APDU_length_format format,
                                       TC_buffer out, size_t* written);
+/* Encode a single proprietary command, with CLA bit 8 set. Preserve the
+ * class byte exactly as supplied. Other arguments and results follow
+ * TC_APDU_command_encode. */
+TC_APDU_result TC_APDU_proprietary_command_encode(const TC_APDU_command* command,
+                                                  TC_APDU_length_format format, TC_buffer out,
+                                                  size_t* written);
 #endif
 
 #if TC_APDU_ENABLE_RESPONSE
@@ -174,10 +181,66 @@ typedef struct {
   uint8_t* scratch;
   size_t scratch_capacity, exchanges_left, max_command_bytes, max_response_bytes;
   unsigned flags;
-  uint8_t format, stopped;
+  uint8_t format, stopped, busy;
 } TC_APDU_channel;
 
+/* Borrowed wire buffers for one transport call. A zero command length
+ * returned by resume means the exchange completed. */
+typedef struct {
+  TC_bytes command;
+  TC_buffer response;
+} TC_APDU_transmission;
+
+/* Internal state used by the synchronous and resumable drivers. */
+typedef struct {
+  TC_buffer response;
+  size_t used, high_water;
+  uint16_t sw;
+  uint8_t format;
+} TC_APDU_exchange_state;
+
+typedef struct {
+  TC_APDU_command command, step;
+  size_t offset;
+  uint8_t fragment, secure, correctable, corrected, card_stated;
+} TC_APDU_exchange_sequence;
+
+/* Members are private. Zero-initialize before first use and do not copy
+ * while active. */
+typedef struct {
+  TC_APDU_channel* channel;
+  TC_APDU_transmission pending;
+  TC_APDU_exchange_state state;
+  TC_APDU_exchange_sequence sequence;
+  size_t response_capacity;
+  uint8_t proprietary;
+} TC_APDU_exchange;
+
 #if TC_APDU_ENABLE_CHANNEL
+/* Open a channel driven by explicit transport steps. */
+TC_APDU_result TC_APDU_channel_init_manual(TC_APDU_channel* channel,
+                                           const TC_APDU_channel_options* options,
+                                           TC_buffer scratch);
+
+/* Begin an exchange. Pass 1 to send exactly one proprietary APDU or 0
+ * for interindustry command and response chaining. Keep the command data
+ * and response buffer alive and keep the channel exclusively borrowed
+ * until completion or abort. The exchange and output descriptors must
+ * be disjoint from each other and all borrowed storage. */
+TC_APDU_result TC_APDU_exchange_begin(TC_APDU_channel* channel, TC_APDU_exchange* exchange,
+                                      const TC_APDU_command* command, TC_buffer response,
+                                      int proprietary, TC_APDU_transmission* send);
+
+/* Report the bytes received in the last offered response buffer. A
+ * successful result either returns another transmission or publishes out
+ * and clears send. Abort if the transport fails or the exchange is dropped. */
+TC_APDU_result TC_APDU_exchange_resume(TC_APDU_exchange* exchange, size_t received,
+                                       TC_APDU_transmission* send, TC_APDU_response* out);
+
+/* Stop the channel and erase pending command and response bytes. Safe to
+ * call repeatedly on a zero-initialized or previously used exchange. */
+void TC_APDU_exchange_abort(TC_APDU_exchange* exchange);
+
 /* Start a channel. scratch holds one encoded command fragment and is wiped
  * after every transmit. TC_APDU_SHORT_COMMAND_MAX_BYTES covers every SHORT
  * command, and TC_APDU_EXTENDED_COMMAND_BYTES(nc) an EXTENDED command with nc
@@ -259,6 +322,15 @@ TC_APDU_result TC_APDU_channel_restrict(TC_APDU_channel* channel, size_t max_com
  * out changes only on TC_APDU_OK. */
 TC_APDU_result TC_APDU_transceive(TC_APDU_channel* channel, const TC_APDU_command* command,
                                   TC_buffer response, TC_APDU_response* out);
+
+/* Send one proprietary command with CLA bit 8 set. Preserve CLA and Le.
+ * Return the first response, including 61XX or 6CXX. A command that does
+ * not fit one transmission fails. The caller manages secure messaging
+ * and any further exchanges. An invalid response stops the channel, including
+ * a response with more data than Ne. */
+TC_APDU_result TC_APDU_transceive_proprietary(TC_APDU_channel* channel,
+                                              const TC_APDU_command* command, TC_buffer response,
+                                              TC_APDU_response* out);
 
 /* Remaining exchange budget. A NULL channel has none. */
 size_t TC_APDU_channel_exchanges_left(const TC_APDU_channel* channel);

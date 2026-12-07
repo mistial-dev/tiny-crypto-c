@@ -11,8 +11,6 @@
 #include "piv_template_internal.h"
 #include "twic_key_policy_internal.h"
 
-enum { GENERAL_AUTHENTICATE = 0x87 };
-
 /* Key references of Part 1 Table 5 that sign challenges on the PIV
  * application. */
 static int key_reference_valid(uint8_t key)
@@ -108,11 +106,10 @@ static TC_PIV_result challenge_result(TC_key_challenge_result result)
   }
 }
 
-/* Send GENERAL AUTHENTICATE with 7C {82 00, 81 L challenge} in the order of
- * Part 2 A.4.1, and borrow the signature from 7C {82 L signature}. */
-static TC_PIV_result sign_challenge(TC_PIV_link* link, uint8_t algorithm, uint8_t key,
-                                    TC_bytes challenge, TC_PIV_key_proof_workspace* workspace,
-                                    TC_bytes* signature)
+/* Encode GENERAL AUTHENTICATE with 7C {82 00, 81 L challenge} (Part 2 A.4.1). */
+static TC_PIV_result proof_command(const TC_PIV_link* link, uint8_t algorithm, uint8_t key,
+                                   TC_bytes challenge, TC_PIV_key_proof_workspace* workspace,
+                                   TC_APDU_command* command)
 {
   const tc_piv_template_item items[] = {{TC_PIV_TEMPLATE_RESPONSE, {{NULL, 0}}},
                                         {TC_PIV_TEMPLATE_CHALLENGE, {challenge}}};
@@ -120,24 +117,26 @@ static TC_PIV_result sign_challenge(TC_PIV_link* link, uint8_t algorithm, uint8_
   if (!request_length || request_length > sizeof workspace->request)
     return TC_PIV_LIMIT;
   (void)tc_piv_template_write(workspace->request, items, 2);
-  /* Le 00 (Part 2 A.4.1). A secured link sends it under secure messaging. */
-  const TC_APDU_command command = {{workspace->request, request_length},
-                                   link->response_ne,
-                                   TC_PIV_PLAIN_CLA,
-                                   GENERAL_AUTHENTICATE,
-                                   algorithm,
-                                   key};
-  const TC_buffer response = {workspace->response, sizeof workspace->response};
-  TC_APDU_response answer;
-  const TC_PIV_result result = tc_piv_link_transceive(link, TC_PIV_COMMAND_GENERAL_AUTHENTICATE,
-                                                      &command, response, &answer);
-  if (result != TC_PIV_OK)
-    return result;
-  if (answer.sw != TC_PIV_SW_SUCCESS_VALUE)
-    return tc_piv_link_fail(link, response, answer.sw, TC_PIV_CARD_STATUS);
+  *command =
+      (TC_APDU_command){{workspace->request, request_length}, link->response_ne, TC_PIV_PLAIN_CLA,
+                        TC_PIV_INS_GENERAL_AUTHENTICATE,      algorithm,         key};
+  return TC_PIV_OK;
+}
+
+static TC_buffer proof_response(TC_PIV_key_proof_workspace* workspace)
+{
+  return (TC_buffer){workspace->response, sizeof workspace->response};
+}
+
+/* Borrow the signature from a successful 7C {82 L signature} response. */
+static TC_PIV_result proof_signature(TC_PIV_link* link, TC_buffer response,
+                                     const TC_APDU_response* answer, TC_bytes* signature)
+{
+  if (answer->sw != TC_PIV_SW_SUCCESS_VALUE)
+    return tc_piv_link_fail(link, response, answer->sw, TC_PIV_CARD_STATUS);
   static const uint8_t tags[] = {TC_PIV_TEMPLATE_RESPONSE};
   TC_bytes value = {NULL, 0};
-  if (tc_piv_template_read(answer.data, tags, 1, &value) != TC_TLV_OK || !value.length)
+  if (tc_piv_template_read(answer->data, tags, 1, &value) != TC_TLV_OK || !value.length)
     return tc_piv_link_fail(link, response, 0, TC_PIV_INVALID);
   *signature = value;
   return TC_PIV_OK;
@@ -148,12 +147,13 @@ typedef struct {
   TC_PIV_application_id application;
 } proof_profile;
 
-static TC_PIV_result prove_key(TC_PIV_link* link, const TC_PIV_key_proof_request* request,
-                               proof_profile profile, TC_random_source random,
-                               const TC_X509_signature_provider* provider,
-                               TC_PIV_key_proof_workspace* workspace, TC_work_budget* work)
+static TC_PIV_result prepare_proof(TC_PIV_link* link, const TC_PIV_key_proof_request* request,
+                                   proof_profile profile, TC_random_source random,
+                                   const tc_piv_key_proof_call* call, TC_APDU_command* command)
 {
-  if (!arguments_valid(link, request, random, provider, workspace, work))
+  TC_PIV_key_proof_workspace* workspace = call->workspace;
+  TC_work_budget* work = call->work;
+  if (!arguments_valid(link, request, random, call->provider, workspace, work))
     return TC_PIV_ARGUMENT;
   if (profile.application != TC_PIV_APPLICATION_NONE && link->application != profile.application)
     return TC_PIV_REFUSED;
@@ -162,11 +162,11 @@ static TC_PIV_result prove_key(TC_PIV_link* link, const TC_PIV_key_proof_request
   TC_PIV_result result = proof_allowed(link, request);
   if (result != TC_PIV_OK)
     return result;
-  if (!provider->verify_digest)
+  if (!call->provider->verify_digest)
     return TC_PIV_UNSUPPORTED;
   const TC_X509_public_key* key = &request->certificate->public_key;
   TC_PIV_key_parameters parameters;
-  TC_bytes challenge = {NULL, 0}, signature = {NULL, 0};
+  TC_bytes challenge = {NULL, 0};
   memset(&parameters, 0, sizeof parameters);
   result = tc_piv_key_parameters_select(request->certificate, &request->policy, profile.algorithms,
                                         &parameters);
@@ -184,14 +184,85 @@ static TC_PIV_result prove_key(TC_PIV_link* link, const TC_PIV_key_proof_request
                                                          &workspace->challenge, work, &challenge));
   }
   if (result == TC_PIV_OK)
-    result = sign_challenge(link, parameters.algorithm, request->key_reference, challenge,
-                            workspace, &signature);
+    result = proof_command(link, parameters.algorithm, request->key_reference, challenge, workspace,
+                           command);
+  if (result != TC_PIV_OK)
+    TC_secure_zero(workspace, sizeof *workspace);
+  return result;
+}
+
+static TC_PIV_result finish_proof(TC_PIV_link* link, const TC_X509_certificate* certificate,
+                                  const tc_piv_key_proof_call* call, TC_PIV_result result,
+                                  const TC_APDU_response* answer)
+{
+  TC_PIV_key_proof_workspace* workspace = call->workspace;
+  TC_bytes signature = {NULL, 0};
   if (result == TC_PIV_OK)
-    result = challenge_result(
-        TC_key_challenge_verify(key, signature, provider, &workspace->challenge, work));
+    result = proof_signature(link, proof_response(workspace), answer, &signature);
+  if (result == TC_PIV_OK)
+    result = challenge_result(TC_key_challenge_verify(
+        &certificate->public_key, signature, call->provider, &workspace->challenge, call->work));
   TC_secure_zero(workspace, sizeof *workspace);
   return result;
 }
+
+static TC_PIV_result prove_key(TC_PIV_link* link, const TC_PIV_key_proof_request* request,
+                               proof_profile profile, TC_random_source random,
+                               const TC_X509_signature_provider* provider,
+                               TC_PIV_key_proof_workspace* workspace, TC_work_budget* work)
+{
+  const tc_piv_key_proof_call call = {provider, workspace, work};
+  TC_APDU_command command;
+  TC_PIV_result result = prepare_proof(link, request, profile, random, &call, &command);
+  if (result != TC_PIV_OK)
+    return result;
+  TC_APDU_response answer;
+  result = tc_piv_link_transceive(link, TC_PIV_COMMAND_GENERAL_AUTHENTICATE, &command,
+                                  proof_response(workspace), &answer);
+  return finish_proof(link, request->certificate, &call, result, &answer);
+}
+
+#if TC_APDU_ENABLE_CHANNEL
+static TC_PIV_result begin_proof(TC_PIV_link* link, const TC_PIV_key_proof_request* request,
+                                 proof_profile profile, TC_random_source random,
+                                 const tc_piv_key_proof_call* call, tc_piv_wire_command* wire,
+                                 TC_APDU_exchange* exchange, TC_APDU_transmission* send)
+{
+  TC_APDU_command command;
+  TC_PIV_result result = prepare_proof(link, request, profile, random, call, &command);
+  if (result != TC_PIV_OK)
+    return result;
+  result = tc_piv_link_exchange_begin(link, TC_PIV_COMMAND_GENERAL_AUTHENTICATE, &command,
+                                      proof_response(call->workspace), wire, exchange, send);
+  if (result != TC_PIV_OK)
+    TC_secure_zero(call->workspace, sizeof *call->workspace);
+  return result;
+}
+
+#if TC_ENABLE_PIV_KEY_PROOF
+TC_PIV_result tc_piv_key_proof_begin(TC_PIV_link* link, const TC_PIV_key_proof_request* request,
+                                     TC_random_source random, const tc_piv_key_proof_call* call,
+                                     tc_piv_wire_command* wire, TC_APDU_exchange* exchange,
+                                     TC_APDU_transmission* send)
+{
+  const proof_profile profile = {TC_PIV_KEY_PROOF_ALGORITHMS, TC_PIV_APPLICATION_NONE};
+  return begin_proof(link, request, profile, random, call, wire, exchange, send);
+}
+#endif
+
+TC_PIV_result tc_piv_key_proof_finish(TC_PIV_link* link, const TC_X509_certificate* certificate,
+                                      const tc_piv_key_proof_call* call,
+                                      const tc_piv_wire_command* wire, TC_APDU_result result,
+                                      const TC_APDU_response* answer)
+{
+  TC_APDU_response clear = result == TC_APDU_OK ? *answer : (TC_APDU_response){0};
+  const TC_PIV_result exchanged =
+      tc_piv_link_exchange_complete(link, wire, proof_response(call->workspace), result, &clear);
+  return finish_proof(link, certificate, call, exchanged, &clear);
+}
+
+#endif
+
 #if TC_ENABLE_PIV_KEY_PROOF
 TC_PIV_result TC_PIV_key_prove(TC_PIV_link* link, const TC_PIV_key_proof_request* request,
                                TC_random_source random, const TC_X509_signature_provider* provider,
@@ -203,11 +274,10 @@ TC_PIV_result TC_PIV_key_prove(TC_PIV_link* link, const TC_PIV_key_proof_request
 #endif
 
 #if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
-TC_PIV_result TC_TWIC_nexgen_key_prove(TC_PIV_link* link,
-                                       const TC_TWIC_nexgen_proof_request* request,
-                                       TC_random_source random,
-                                       const TC_X509_signature_provider* provider,
-                                       TC_PIV_key_proof_workspace* workspace, TC_work_budget* work)
+static TC_PIV_result nexgen_proof_request(const TC_PIV_link* link,
+                                          const TC_TWIC_nexgen_proof_request* request,
+                                          const TC_PIV_key_proof_workspace* workspace,
+                                          TC_PIV_key_proof_request* proof, proof_profile* profile)
 {
   const unsigned padding = TC_TWIC_NEXGEN_KEY_PROOF_PADDING;
   const unsigned algorithms =
@@ -225,12 +295,44 @@ TC_PIV_result TC_TWIC_nexgen_key_prove(TC_PIV_link* link,
   else
     return TC_PIV_ARGUMENT;
   /* NEXGEN has no policy-time limit on RSA-2048. Supply a valid date. */
-  const TC_PIV_key_proof_request proof = {
-      request->certificate,
-      {TC_TWIC_NEXGEN_CARD, {1, 1, 1, 0, 0, 0}, request->rsa_padding, 0},
-      TC_PIV_KEY_CARD_AUTHENTICATION};
-  const proof_profile profile = {algorithms, application};
+  *proof =
+      (TC_PIV_key_proof_request){request->certificate,
+                                 {TC_TWIC_NEXGEN_CARD, {1, 1, 1, 0, 0, 0}, request->rsa_padding, 0},
+                                 TC_PIV_KEY_CARD_AUTHENTICATION};
+  *profile = (proof_profile){algorithms, application};
+  return TC_PIV_OK;
+}
+
+TC_PIV_result TC_TWIC_nexgen_key_prove(TC_PIV_link* link,
+                                       const TC_TWIC_nexgen_proof_request* request,
+                                       TC_random_source random,
+                                       const TC_X509_signature_provider* provider,
+                                       TC_PIV_key_proof_workspace* workspace, TC_work_budget* work)
+{
+  TC_PIV_key_proof_request proof;
+  proof_profile profile;
+  const TC_PIV_result result = nexgen_proof_request(link, request, workspace, &proof, &profile);
+  if (result != TC_PIV_OK)
+    return result;
   return prove_key(link, &proof, profile, random, provider, workspace, work);
 }
+
+#if TC_APDU_ENABLE_CHANNEL
+TC_PIV_result tc_twic_nexgen_key_proof_begin(TC_PIV_link* link,
+                                             const TC_TWIC_nexgen_proof_request* request,
+                                             TC_random_source random,
+                                             const tc_piv_key_proof_call* call,
+                                             tc_piv_wire_command* wire, TC_APDU_exchange* exchange,
+                                             TC_APDU_transmission* send)
+{
+  TC_PIV_key_proof_request proof;
+  proof_profile profile;
+  const TC_PIV_result result =
+      nexgen_proof_request(link, request, call->workspace, &proof, &profile);
+  if (result != TC_PIV_OK)
+    return result;
+  return begin_proof(link, &proof, profile, random, call, wire, exchange, send);
+}
+#endif
 #endif
 #endif

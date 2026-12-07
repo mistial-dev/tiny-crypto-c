@@ -20,6 +20,7 @@
 #include "piv_biometric_internal.h"
 #include "piv_cbeff_internal.h"
 #include "piv_identifiers_internal.h"
+#include "piv_cms_internal.h"
 #include "twic_profile_internal.h"
 #include "x509_time_internal.h"
 
@@ -93,6 +94,9 @@ TC_credential_status TC_PIV_CHUID_validate(const TC_PIV_CHUID_validation_request
                            tc_credential_frames(context), work, &object);
   if (parsed != TC_TLV_OK)
     return tc_validation_status(parsed);
+  if (TC_ENABLE_TWIC &&
+      !tc_piv_digest_oid_allowed(session.profile, object.signer.digest_algorithm.oid))
+    return TC_CREDENTIAL_INVALID;
   parsed = TC_PIV_CMS_identifiers_match(&object, TC_PIV_CMS_CHUID, chuid.fascn, chuid.card_uuid,
                                         limits, tc_credential_frames(context), work, &matched);
   if (parsed != TC_TLV_OK)
@@ -208,6 +212,9 @@ TC_credential_status TC_PIV_biometric_validate(const TC_PIV_biometric_validation
   parsed =
       TC_PIV_CMS_read(cbeff.signature, request->signature_profile, &session.policy.verification,
                       limits, tc_credential_frames(context), work, &object);
+  if (parsed == TC_TLV_OK && TC_ENABLE_TWIC &&
+      !tc_piv_digest_oid_allowed(session.profile, object.signer.digest_algorithm.oid))
+    return TC_CREDENTIAL_INVALID;
   if (parsed == TC_TLV_OK)
     parsed = TC_PIV_CMS_identifiers_match(&object, request->signature_profile, chuid->object.fascn,
                                           chuid->object.card_uuid, limits,

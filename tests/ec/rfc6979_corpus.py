@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Parse and execute all P-192, P-256, and P-384 Appendix A vectors from RFC 6979."""
+"""Parse and execute the supported prime-field Appendix A vectors from RFC 6979."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -11,7 +11,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from munit_runner import run_reader
 
-CURVE_SECTIONS = {"3": 192, "5": 256, "6": 384}
+CURVE_SECTIONS = {"3": 192, "5": 256, "6": 384, "7": 521}
 HASH_IDS = {"SHA-1": "sha1", "SHA-224": "sha224", "SHA-256": "sha256",
             "SHA-384": "sha384", "SHA-512": "sha512"}
 
@@ -19,11 +19,11 @@ HASH_IDS = {"SHA-1": "sha1", "SHA-224": "sha224", "SHA-256": "sha256",
 def parse_rfc6979(path):
     text = path.read_text(encoding="ascii")
     text = re.sub(r"\nPornin\s+Informational.*?\x0c\nRFC 6979.*?\n", "\n", text, flags=re.S)
-    sections = re.split(r"\nA\.2\.([356])\.\s+ECDSA,\s+\d+\s+[Bb]its\s+\(Prime\s+Field\)\n", text)
+    sections = re.split(r"\nA\.2\.([3567])\.\s+ECDSA,\s+\d+\s+[Bb]its\s+\(Prime\s+Field\)\n", text)
     lines = []
     for i in range(1, len(sections), 2):
         bits = CURVE_SECTIONS[sections[i]]
-        width = bits // 8
+        width = (bits + 7) // 8
         body = sections[i + 1].split("\nA.2.")[0]
         x_match = re.search(r"private key:\s*\n\s*x\s*=\s*([0-9A-Fa-f\s]+?)\n\s*public key:", body, re.S)
         if not x_match:
@@ -52,13 +52,13 @@ def main():
     parser.add_argument("--reader", type=Path, required=True)
     args = parser.parse_args()
     lines = parse_rfc6979(args.rfc6979)
-    if len(lines) != 30:
-        raise AssertionError(f"Expected 30 RFC 6979 P-192/P-256/P-384 vectors, got {len(lines)}")
+    if len(lines) != 40:
+        raise AssertionError(f"Expected 40 RFC 6979 P-192/P-256/P-384/P-521 vectors, got {len(lines)}")
     with tempfile.TemporaryDirectory(prefix="tiny-crypto-rfc6979-") as td:
         fixture = Path(td) / "rfc6979.txt"
         fixture.write_text("\n".join(lines) + "\n", encoding="ascii")
         run_reader([args.reader, "--rfc6979-vectors", fixture, "/ec/rfc6979/vectors"])
-    print(f"Checked all {len(lines)} RFC 6979 Appendix A P-192/P-256/P-384 vectors")
+    print(f"Checked all {len(lines)} RFC 6979 Appendix A P-192/P-256/P-384/P-521 vectors")
 
 
 if __name__ == "__main__":

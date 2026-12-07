@@ -140,6 +140,183 @@ mod transport {
     #[cfg(any(tc_capability = "twic-select", tc_capability = "twic-get-data"))]
     const TWIC_SELECTED: &[u8] = b"\x61\x14\x4f\x0b\xa0\x00\x00\x03\x67\x20\x00\x00\x01\x01\x03\x79\x05\x4f\x03\xa0\x00\x00\x90\x00";
 
+    #[cfg(tc_capability = "piv-select")]
+    #[test]
+    fn select_transport_panic_stops_link_and_wipes_response() {
+        struct PanicTransport(usize);
+
+        impl Transport for PanicTransport {
+            fn exchange(
+                &mut self,
+                command: &[u8],
+                response: &mut [u8],
+            ) -> Result<usize, TransportError> {
+                self.0 += 1;
+                if self.0 == 1 {
+                    assert_eq!(command, PIV_SELECT);
+                    response[..3].copy_from_slice(&[0x61, 0x61, 0x01]);
+                    return Ok(3);
+                }
+                assert_eq!(command, [0, 0xc0, 0, 0, 1]);
+                response.fill(0xa5);
+                panic!("transport panicked after receiving bytes");
+            }
+        }
+
+        let mut transport = PanicTransport(0);
+        let mut workspace = LinkWorkspace::new();
+        let mut scratch = [0; SHORT_COMMAND_SCRATCH_BYTES];
+        let mut response = [0xff; 258];
+        let options = LinkOptions::new(
+            Interface::Contact,
+            LengthFormat::Short,
+            NonZeroUsize::new(3).unwrap(),
+        );
+        let mut link = Link::new(&mut workspace, &mut transport, &mut scratch, options).unwrap();
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = link.select_piv(&mut response);
+        }));
+        assert_eq!(
+            panic.unwrap_err().downcast_ref::<&str>(),
+            Some(&"transport panicked after receiving bytes")
+        );
+        assert_eq!(response, [0; 258]);
+        assert!(matches!(
+            link.select_piv(&mut response),
+            Err(CardError::Transport)
+        ));
+        drop(link);
+        assert_eq!(transport.0, 2);
+        assert_eq!(scratch, [0; SHORT_COMMAND_SCRATCH_BYTES]);
+    }
+
+    #[cfg(tc_capability = "piv-get-data")]
+    #[test]
+    fn get_data_transport_panic_stops_link_and_wipes_response() {
+        struct PanicTransport(usize);
+
+        impl Transport for PanicTransport {
+            fn exchange(
+                &mut self,
+                command: &[u8],
+                response: &mut [u8],
+            ) -> Result<usize, TransportError> {
+                self.0 += 1;
+                if self.0 == 1 {
+                    assert_eq!(command, PIV_SELECT);
+                    response[..PIV_SELECTED.len()].copy_from_slice(PIV_SELECTED);
+                    return Ok(PIV_SELECTED.len());
+                }
+                assert_eq!(command[1], 0xcb);
+                response.fill(0xa5);
+                panic!("GET DATA transport panic");
+            }
+        }
+
+        let mut transport = PanicTransport(0);
+        let mut workspace = LinkWorkspace::new();
+        let mut scratch = [0; SHORT_COMMAND_SCRATCH_BYTES];
+        let mut response = [0xff; 258];
+        let options = LinkOptions::new(
+            Interface::Contact,
+            LengthFormat::Short,
+            NonZeroUsize::new(3).unwrap(),
+        );
+        let mut link = Link::new(&mut workspace, &mut transport, &mut scratch, options).unwrap();
+        #[cfg(tc_capability = "piv-select")]
+        link.select_piv(&mut response).unwrap();
+        #[cfg(not(tc_capability = "piv-select"))]
+        link.prepare_piv(&mut response).unwrap();
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = link.get_piv_data(&[0x7e], &mut response);
+        }));
+        assert_eq!(
+            panic.unwrap_err().downcast_ref::<&str>(),
+            Some(&"GET DATA transport panic")
+        );
+        assert_eq!(response, [0; 258]);
+        assert!(matches!(
+            link.get_piv_data(&[0x7e], &mut response),
+            Err(CardError::Transport)
+        ));
+        drop(link);
+        assert_eq!(transport.0, 2);
+        assert_eq!(scratch, [0; SHORT_COMMAND_SCRATCH_BYTES]);
+    }
+
+    #[cfg(tc_capability = "piv-pin-verify")]
+    #[test]
+    fn verify_transport_panic_never_retries_the_pin() {
+        use tiny_crypto_rust::piv::PinReference;
+
+        struct PanicTransport {
+            sent: usize,
+            panic_during_query: bool,
+        }
+
+        impl Transport for PanicTransport {
+            fn exchange(
+                &mut self,
+                command: &[u8],
+                response: &mut [u8],
+            ) -> Result<usize, TransportError> {
+                self.sent += 1;
+                match self.sent {
+                    1 => {
+                        assert_eq!(command, PIV_SELECT);
+                        response[..PIV_SELECTED.len()].copy_from_slice(PIV_SELECTED);
+                        Ok(PIV_SELECTED.len())
+                    }
+                    2 if !self.panic_during_query => {
+                        assert_eq!(command, b"\x00\x20\x00\x80");
+                        response[..2].copy_from_slice(&[0x63, 0xc3]);
+                        Ok(2)
+                    }
+                    _ => {
+                        let expected: &[u8] = if self.panic_during_query {
+                            b"\x00\x20\x00\x80"
+                        } else {
+                            b"\x00\x20\x00\x80\x08123456\xff\xff"
+                        };
+                        assert_eq!(command, expected);
+                        panic!("VERIFY transport panic");
+                    }
+                }
+            }
+        }
+
+        for panic_during_query in [true, false] {
+            let mut transport = PanicTransport {
+                sent: 0,
+                panic_during_query,
+            };
+            let mut workspace = LinkWorkspace::new();
+            let mut scratch = [0; SHORT_COMMAND_SCRATCH_BYTES];
+            let options = LinkOptions::new(
+                Interface::Contact,
+                LengthFormat::Short,
+                NonZeroUsize::new(4).unwrap(),
+            );
+            let mut link =
+                Link::new(&mut workspace, &mut transport, &mut scratch, options).unwrap();
+            prepare_piv(&mut link, &mut [0; 128]);
+            let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _ = link.verify_pin(PinReference::Application, b"123456", 2);
+            }));
+            assert_eq!(
+                panic.unwrap_err().downcast_ref::<&str>(),
+                Some(&"VERIFY transport panic")
+            );
+            assert_eq!(
+                link.verify_pin(PinReference::Application, b"123456", 2),
+                Err(CardError::Transport),
+            );
+            drop(link);
+            assert_eq!(transport.sent, if panic_during_query { 2 } else { 3 });
+            assert_eq!(scratch, [0; SHORT_COMMAND_SCRATCH_BYTES]);
+        }
+    }
+
     struct Script<'a> {
         steps: &'a [(&'a [u8], &'a [u8])],
         sent: usize,
@@ -244,7 +421,7 @@ mod transport {
     }
 
     #[cfg(any(tc_capability = "piv-get-data", tc_piv_verify))]
-    fn prepare_piv(link: &mut Link<'_, Script<'_>>, response: &mut [u8]) {
+    fn prepare_piv(link: &mut Link<'_, impl Transport>, response: &mut [u8]) {
         #[cfg(tc_capability = "piv-select")]
         link.select_piv(response).unwrap();
         #[cfg(not(tc_capability = "piv-select"))]

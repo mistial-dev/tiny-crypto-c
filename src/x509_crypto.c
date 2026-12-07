@@ -30,7 +30,6 @@ typedef struct {
 #if TC_EC_VERIFY_MASK
 static TC_X509_signature_result verify_ecdsa(const digest_check* check)
 {
-  TC_DER_signature_pair pair;
   uint8_t raw[2 * TC_EC_MAX_BYTES];
   const TC_X509_public_key* key = check->key;
   const size_t width = TC_EC_coordinate_bytes(key->curve);
@@ -42,12 +41,8 @@ static TC_X509_signature_result verify_ecdsa(const digest_check* check)
   /* Reserve fixed public work for two scalar multiplies and inversions. */
   if (check->max_work < width * 8 * TC_PKI_ECDSA_WORK_PER_BIT)
     return TC_X509_SIGNATURE_LIMIT;
-  if (tc_der_ecdsa_signature(check->signature, &pair) != TC_TLV_OK || pair.r.length > width ||
-      pair.s.length > width)
+  if (!tc_der_ecdsa_to_fixed(check->signature, raw, width))
     return TC_X509_SIGNATURE_INVALID;
-  memset(raw, 0, sizeof raw);
-  memcpy(raw + width - pair.r.length, pair.r.data, pair.r.length);
-  memcpy(raw + 2 * width - pair.s.length, pair.s.data, pair.s.length);
   /* The PKI budget above covers the EC operation's own units. */
   const TC_EC_result verified = TC_ECDSA_verify_digest(
       key->curve, key->key, check->digest, (TC_bytes){raw, 2 * width}, check->ec, &budget);

@@ -113,3 +113,33 @@ fn rejects_out_of_range_transport_length_and_stops_the_channel() {
     assert_eq!(transport.sent, 1);
     assert_eq!(scratch, [0; 261]);
 }
+
+#[test]
+fn transport_panic_stops_the_channel_and_wipes_partial_output() {
+    struct Panics;
+    impl Transport for Panics {
+        fn exchange(&mut self, _: &[u8], response: &mut [u8]) -> Result<usize, TransportError> {
+            response.fill(0xab);
+            panic!("transport interrupted")
+        }
+    }
+
+    let mut scratch = [0x55; 261];
+    let mut output = [0x55; 16];
+    let options = ChannelOptions::new(LengthFormat::Short, NonZeroUsize::new(2).unwrap());
+    let command = Command::new(0, 0xca, [0, 0]);
+    let mut transport = Panics;
+    let mut channel = Channel::new(&mut transport, &mut scratch, options).unwrap();
+    let unwind = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = channel.exchange(&command, &mut output);
+    }));
+    assert!(unwind.is_err());
+    assert_eq!(output, [0; 16]);
+    assert_eq!(channel.exchanges_left(), 1);
+    assert_eq!(
+        channel.exchange(&command, &mut output),
+        Err(Error::NativeFailure)
+    );
+    drop(channel);
+    assert_eq!(scratch, [0; 261]);
+}

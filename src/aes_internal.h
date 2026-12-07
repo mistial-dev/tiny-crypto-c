@@ -55,12 +55,12 @@ TC_status tc_aes_cmac_final_keep(struct TC_AES_CMAC_ctx* ctx, uint8_t* tag);
    TC_AES_DYNAMIC_CBC_ENCRYPT_MASK || TC_AES_DYNAMIC_CMAC_MASK ||                                  \
    TC_AES_DYNAMIC_CMAC_VERIFY_MASK || TC_AES_CBC_ENCRYPT_MASK || TC_AES_CTR_MASK ||                \
    TC_AES_OFB_MASK || TC_AES_BLOCK_ENCRYPT_MASK || TC_AN10922_HAVE_AES || TC_DRBG_HAVE_CTR ||      \
-   TC_TWIC_OBJECT_ENCRYPT)
+   TC_TWIC_OBJECT_ENCRYPT || TC_ENABLE_OSDP_SC)
 #define TC_AES_NEED_INVERSE                                                                        \
   (TC_AES_ENABLE_CBC_DECRYPT || TC_AES_ENABLE_ECB_DECRYPT || TC_AES_KW_UNWRAP_MASK ||              \
    TC_AES_KWP_UNWRAP_MASK || TC_AES_CAVP || TC_PIV_SM_CORE || TC_AES_DYNAMIC_BLOCK_DECRYPT_MASK || \
    TC_AES_DYNAMIC_CBC_DECRYPT_MASK || TC_AES_CBC_DECRYPT_MASK || TC_AES_BLOCK_DECRYPT_MASK ||      \
-   TC_TWIC_OBJECT_DECRYPT)
+   TC_TWIC_OBJECT_DECRYPT || TC_ENABLE_OSDP_SC)
 /* AEAD modes that check one-shot input and output buffers. */
 #define TC_AES_NEED_AEAD_BUFFERS                                                                   \
   (TC_AES_ENABLE_GCM || TC_AES_ENABLE_CCM || TC_AES_ENABLE_EAX || TC_AES_ENABLE_EAX_PRIME ||       \
@@ -74,7 +74,7 @@ TC_status tc_aes_cipher_rounds(state_t* state, const uint8_t* round_key, uint8_t
    TC_AES_CMAC_ONESHOT_MASK || (TC_AES_CMAC_STREAM_MASK && !TC_AES_CMAC_FIXED_STREAM) ||           \
    TC_AES_CCM_WIDTH_MASK || TC_AES_EAX_WIDTH_MASK || TC_AES_EAX_PRIME_WIDTH_MASK ||                \
    TC_AES_SIV_WIDTH_MASK || TC_AES_BINDING_KEY_MASK || TC_AN10922_HAVE_AES || TC_DRBG_HAVE_CTR ||  \
-   TC_TWIC_OBJECT_ENCRYPT || TC_TWIC_OBJECT_DECRYPT)
+   TC_TWIC_OBJECT_ENCRYPT || TC_TWIC_OBJECT_DECRYPT || TC_ENABLE_OSDP_SC)
 #if TC_AES_NEED_VARIABLE_EXPANSION
 /* Expand a key whose length and storage the mode has already checked. */
 TC_status tc_aes_expand_variable(uint8_t* schedule, TC_bytes key);

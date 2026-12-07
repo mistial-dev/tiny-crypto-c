@@ -159,6 +159,7 @@ impl<T: Transport> Link<'_, T> {
     /// certificate key for one callback. Verify these together and keep the
     /// callback panic-free. The exchange and proof have separate budgets.
     /// The proof clears the scratch it used before returning.
+    /// A transport failure stops the link and clears the proof scratch.
     #[cfg(tc_piv_ordinary_key_proof)]
     pub fn prove_key(
         &mut self,
@@ -174,30 +175,36 @@ impl<T: Transport> Link<'_, T> {
             policy: request.policy.native(),
             key_reference: request.slot.native(),
         };
-        self.run_proof(entropy, verify, |link, random, provider| unsafe {
-            sys::TC_PIV_key_prove(
-                link,
-                &request,
-                random,
-                provider,
-                workspace.0.as_mut_ptr(),
-                &mut work.0,
-            )
-        })
+        self.run_proof(
+            &certificate,
+            entropy,
+            workspace,
+            work,
+            verify,
+            |link, random, call, wire, exchange, send| unsafe {
+                sys::tc_piv_key_proof_begin(link, &request, random, call, wire, exchange, send)
+            },
+        )
     }
 
     fn run_proof(
         &mut self,
+        certificate: &sys::TC_X509_certificate,
         entropy: &mut impl Entropy,
+        workspace: &mut Workspace,
+        work: &mut WorkBudget,
         mut verify: impl FnMut(
             &SignedDigest<'_>,
             &PublicKey<'_>,
             &mut SignatureBudget,
         ) -> Result<(), Error>,
-        prove: impl FnOnce(
+        begin: impl FnOnce(
             *mut sys::TC_PIV_link,
             sys::TC_random_source,
-            &sys::TC_X509_signature_provider,
+            &sys::tc_piv_key_proof_call,
+            *mut sys::tc_piv_wire_command,
+            &mut sys::TC_APDU_exchange,
+            *mut sys::TC_APDU_transmission,
         ) -> sys::TC_PIV_result,
     ) -> Result<(), CardError> {
         let mut verifier_error = None;
@@ -206,15 +213,28 @@ impl<T: Transport> Link<'_, T> {
                 verify(signed, key, budget).inspect_err(|error| verifier_error = Some(*error))
             };
         let provider = resolved_digest_provider(&mut verifier);
+        let call = sys::tc_piv_key_proof_call {
+            provider: &provider,
+            workspace: workspace.0.as_mut_ptr(),
+            work: &mut work.0,
+        };
+        let mut wire = MaybeUninit::uninit();
+        let wire = wire.as_mut_ptr();
         let result = with_random(entropy, |random| {
-            prove(self.workspace.0.as_mut_ptr(), random, &provider)
+            self.drive(
+                |link, exchange, send| begin(link, random, &call, wire, exchange, send),
+                |link, outcome| unsafe {
+                    let (result, answer) = super::raw_answer(&outcome);
+                    sys::tc_piv_key_proof_finish(link, certificate, &call, wire, result, answer)
+                },
+            )
         })?;
-        // The native API also uses ERROR for transport failures.
-        if result == sys::TC_result_TC_RESULT_ERROR {
+        // Native ERROR can indicate a transport or verifier failure.
+        if result == Err(CardError::Transport) {
             if let Some(error) = verifier_error {
                 return Err(error.into());
             }
         }
-        self.check(result)
+        result
     }
 }

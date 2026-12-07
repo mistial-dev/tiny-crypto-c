@@ -6,6 +6,7 @@ use super::{
     objects::{Chuid, ChuidProfile, ContainerEncoding},
     signed_objects::ChuidEnvelope,
 };
+use crate::optional_span;
 use crate::{
     cms::{
         path::{
@@ -23,7 +24,6 @@ use crate::{
     },
     Error,
 };
-use core::ptr;
 use tiny_crypto_c_sys as sys;
 
 /// A 9E certificate accepted under its selected credential profile.
@@ -152,16 +152,6 @@ impl<'input> AuthenticatedChuid<'input> {
         self.profile
     }
 
-    #[cfg(tc_capability = "twic-nexgen-authenticate")]
-    pub(super) fn uses_sha256(&self) -> bool {
-        self.envelope.cms().digest_oid == super::signed_objects::SHA256_OID
-    }
-
-    #[cfg(tc_capability = "twic-legacy-authenticate-live")]
-    pub(super) fn uses_twic_legacy_digest(&self) -> bool {
-        super::signed_objects::accepts_twic_legacy_digest(self.envelope.cms().digest_oid)
-    }
-
     pub fn evaluation_time(&self) -> UtcTime {
         self.trust.cms_path_inputs().1.at
     }
@@ -231,16 +221,6 @@ fn profile_matches(chuid: ChuidProfile, twic: bool) -> bool {
     }
 }
 
-fn optional_span(bytes: Option<&[u8]>) -> sys::TC_bytes {
-    bytes.map_or(
-        sys::TC_bytes {
-            data: ptr::null(),
-            length: 0,
-        },
-        span,
-    )
-}
-
 /// Authenticate a signed CHUID and bind its identifiers to the card certificate.
 ///
 /// The two trust contexts must use the same evaluation time. The credential
@@ -297,6 +277,7 @@ pub fn authenticate<
         )
     }?;
     check_binding(&card.identity, envelope.chuid(), policy.at, budget)?;
+    super::signed_objects::check_digest_profile(profile, envelope.cms().digest_oid)?;
 
     let detached = envelope.signed_content().map(MessagePart::new);
     let signer = envelope.cms().signer_certificate();

@@ -360,8 +360,7 @@ static void tc_des_iso9797_retail_transform(struct TC_DES_ISO9797_ctx* ctx)
   if (ctx->algorithm == TC_DES_ISO9797_ALG3_3KEY_EXTENSION)
     last = &schedule[32];
 #endif
-  tc_des_cipher_block(&schedule[16], ctx->mac, 1);
-  tc_des_cipher_block(last, ctx->mac, 0);
+  tc_des_retail_mac_finish(schedule, last, ctx->mac);
 }
 #endif
 

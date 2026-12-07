@@ -16,7 +16,7 @@
    TC_ENABLE_LDS || TC_CMS_NEEDS_READERS || TC_X509_NEEDS_CRL_READ || TC_ENABLE_PIV_OBJECTS)
 #define TC_TLV_NEEDS_TREE (TC_TLV_TREE_PROFILES || TC_ENABLE_DER)
 #define TC_TLV_NEEDS_DEFINITE                                                                      \
-  (TC_TLV_READ_PROFILES || TC_TLV_NEEDS_CURSOR || TC_PIV_NEEDS_DISCOVERY_READ)
+  (TC_TLV_READ_PROFILES || TC_TLV_NEEDS_CURSOR || TC_PIV_NEEDS_DISCOVERY_READ || TC_SCP_ENABLE_11)
 #define TC_TLV_HAS_STREAM (TC_TLV_ENABLE_STREAM && TC_TLV_STREAM_PROFILES)
 
 typedef struct {
@@ -36,6 +36,9 @@ TC_TLV_result tc_tlv_header_parse(const uint8_t* data, size_t length, TC_TLV_pro
 TC_TLV_result tc_tlv_config(TC_TLV_profile profile, const TC_TLV_limits* limits);
 TC_TLV_result tc_tlv_check_profile(TC_TLV_profile profile);
 int tc_tlv_padding(TC_TLV_profile profile, uint8_t byte);
+#if TC_SCP_ENABLE_11
+TC_TLV_result tc_tlv_take_iso_tag(TC_bytes* input, TC_bytes* tag);
+#endif
 #if TC_TLV_ENCODE_PROFILES
 TC_TLV_result tc_tlv_check_tag(TC_bytes tag, TC_TLV_profile profile);
 #endif
