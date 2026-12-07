@@ -95,6 +95,15 @@
 #error "The full target must build signed CHUID verification and every card inventory"
 #endif
 
+#if EXPECT_FULL
+#if !TC_ENABLE_SCP || !TC_SCP_ENABLE_01 || !TC_SCP_ENABLE_02 || !TC_SCP_ENABLE_03 ||               \
+    !TC_SCP_ENABLE_11 || !TC_SCP11_ENABLE_A || !TC_SCP11_ENABLE_B || !TC_SCP11_ENABLE_C
+#error "The full target must build every SCP variant"
+#endif
+#elif TC_ENABLE_SCP || TC_SCP_ENABLE_01 || TC_SCP_ENABLE_02 || TC_SCP_ENABLE_03 || TC_SCP_ENABLE_11
+#error "SCP is outside this application target"
+#endif
+
 #if TC_ENABLE_AES && TC_AES_ENABLE_CBC
 /* SP 800-38A F.2.1 CBC-AES128.Encrypt, first block, called as dfc-core does. */
 TC_TEST(aes128_cbc)
