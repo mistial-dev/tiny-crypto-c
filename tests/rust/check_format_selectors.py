@@ -32,6 +32,7 @@ FAMILIES = (
     "cms_signer_path", "cms_signed_data_path", "piv_key_proof", "piv_inventory",
     "twic_nexgen_key_proof", "piv_cms", "piv_chuid_authentication", "piv_security_authentication",
     "piv_biometric_authentication", "twic_legacy_authentication", "twic_nexgen_authentication", "piv_cvc_signer_authentication",
+    "piv_federal_authentication",
 )
 CHUID_TRUST = (
     "piv-cms-chuid", "cms-signed-data-path-sha256", "x509-trust-validate",
@@ -335,6 +336,9 @@ def main():
         profile = Path(directory) / "profile.toml"
         checked_sm_vectors = False
         for selector in selectors:
+            if selector == "piv-federal-authenticate":
+                # The Federal route is tested with its on-link prerequisites below.
+                continue
             if selector.startswith("piv-biometric-"):
                 # These selectors compose explicitly with CHUID and the selected record reader.
                 continue
@@ -864,6 +868,55 @@ def main():
                 "TC_PIV_CVC_chain_verify", "TC_EC_coordinate_bytes", "TC_EC_operation_work",
                 "TC_EC_validate_public_key",
             })
+
+        if args.family in {None, "piv_federal_authentication"}:
+            base = [
+                "piv-federal-authenticate", *CHUID_TRUST, "piv-catalog", "piv-select",
+                "piv-get-data", "piv-pin-verify", "piv-object-certificate-slot-decode",
+                "piv-certificate-profile", "piv-object-chuid", "piv-chuid-authenticate",
+                "piv-object-security", "piv-cms-security", "piv-security-authenticate",
+                "piv-security-digest-sha256", "piv-key-proof-rsa2048-pkcs1v15",
+                "rsa2048-pkcs1v15-verify-sha256", "rsa3072-pss-verify-sha256-mgf1-sha256",
+                "x509-time-unix", "x509-trust-anchor-from-certificate",
+                "x509-signature-native-message", "x509-signature-native-digest", "sha256",
+                "tlv-read-iso7816",
+            ]
+            profile.write_text("schema = 1\nselect = " + json.dumps(base) + "\n")
+            symbols = archive_symbols("", profile)
+            wanted = {"tc_piv_catalog_access_met", "TC_PIV_get_data", "TC_PIV_key_prove"}
+            assert_symbols("Federal PIV", symbols & wanted, wanted)
+            unrelated = {"TC_PIV_card_check", "TC_PIV_card_prove_keys", "TC_PIV_inventory_read",
+                         "TC_PIV_SM_key_request", "TC_CMS_validate", "TC_X509_validate"}
+            assert_symbols("Federal PIV", symbols & unrelated, set())
+
+            native = Path(directory) / "card-simulator"
+            subprocess.run(
+                ["cmake", "-S", str(ROOT), "-B", str(native), "-DCMAKE_BUILD_TYPE=Release",
+                 "-DTINY_CRYPTO_BUILD_TESTS=ON"], cwd=ROOT, check=True,
+            )
+            subprocess.run(
+                ["cmake", "--build", str(native), "--config", "Release",
+                 "--target", "piv_card_transport", "--parallel", "4"],
+                cwd=ROOT, check=True,
+            )
+            transport = "piv_card_transport.exe" if os.name == "nt" else "piv_card_transport"
+            executable = next(path for path in [native / transport, native / "Release" / transport]
+                              if path.is_file())
+            protected = [
+                *base, "piv-sm-link", "piv-sm-cs7", "piv-vci", "piv-cvc-read",
+                "piv-cvc-signer-authenticate", "piv-cvc-verify-p384",
+                "piv-object-certificate-sm-signer-decode", "p384-ecdsa-verify-prehashed", "sha384",
+            ]
+            profile.write_text("schema = 1\nselect = " + json.dumps(protected) + "\n")
+            subprocess.run(
+                ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test",
+                 "piv_federal_authentication", "--", "--include-ignored"],
+                cwd=ROOT, env={
+                    **os.environ, "TINY_CRYPTO_CONFIG": str(profile),
+                    "TINY_CRYPTO_VECTOR_ROOT": str(ROOT / "tests/vectors"),
+                    "PIV_TEST_CARD_TRANSPORT": str(executable),
+                }, check=True,
+            )
 
         if args.family in {None, "piv_cvc_signer_authentication"}:
             profile.write_text("schema = 1\nselect = " + json.dumps([

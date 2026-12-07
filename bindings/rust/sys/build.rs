@@ -587,6 +587,18 @@ fn main() {
             "twic-legacy-authenticate-live requires Legacy TWIC/PIV CHUID and 9E acquisition, signed Security Object digests, CRL/CCL trust, UTC conversion and an RSA-2048 PKCS #1 v1.5 PIV proof"
         );
     }
+    if selected.contains("piv-federal-authenticate") {
+        assert!(
+            ["piv-catalog", "piv-get-data", "piv-certificate-profile",
+             "piv-object-certificate-slot-decode", "piv-object-chuid", "piv-chuid-authenticate",
+             "piv-security-authenticate", "x509-time-unix"]
+                .iter().all(|id| selected.contains(*id))
+                && !piv_security_hashes.is_empty()
+                && selected.iter().any(|id| id.starts_with("piv-key-proof-")
+                    && !id.starts_with("piv-key-proof-rsa1024-")),
+            "piv-federal-authenticate requires the PIV catalog, GET DATA, 9E decoding and proof, PIV CHUID, a Security Object digest, and UTC conversion"
+        );
+    }
     if selected.contains("twic-nexgen-authenticate") {
         assert!(
             ["piv-chuid-authenticate", "cms-signed-data-path-sha256", "twic-certificate-profile", "twic-object-chuid-signed",
@@ -1160,6 +1172,9 @@ enum tc_rust_piv_vci_sizes { TC_RUST_PIV_VCI_DISCOVERY_RESPONSE = TC_PIV_DISCOVE
 #include <x509_revocation_coverage_internal.h>
 #include <x509_search_budget_internal.h>
 #endif
+#if TC_PIV_ENABLE_CATALOG_ACCESS
+#include <piv_catalog_internal.h>
+#endif
 #if TC_ENABLE_PIV_CHUID_AUTHENTICATION
 #include <piv_chuid_authentication_internal.h>
 #endif
@@ -1291,6 +1306,7 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_function("TC_PIV_(application_read|select|get_data|verify_status|pin_verify|status_classify|link_(init|clear|info_get|status))|tc_piv_(select|link_info_get|link_status)")
         .allowlist_function("TC_PIV_key_prove|TC_TWIC_nexgen_key_prove")
         .allowlist_function("TC_PIV_certificate_identity_read")
+        .allowlist_function("tc_piv_catalog_access_met")
         .allowlist_function("tc_piv_cvc_signer_policy")
         .allowlist_function("tc_piv_chuid_binding|tc_piv_apply_content_signer_policy")
         .allowlist_function("tc_piv_apply_distinct_biometric_signer_policy")

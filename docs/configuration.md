@@ -400,6 +400,7 @@ TWIC content and attribute identifiers. Enable BER independently when needed.
 | `TINY_CRYPTO_PIV_INVENTORY_ENABLE_TWIC_LEGACY`      | OFF     | OFF     | OFF     | OFF     | Read the TWIC Legacy inventory                                   |
 | `TINY_CRYPTO_PIV_INVENTORY_ENABLE_TWIC_NEXGEN`      | OFF     | OFF     | OFF     | OFF     | Read the TWIC NEXGEN inventory                                   |
 | `TINY_CRYPTO_PIV_ENABLE_CATALOG_TABLE`              | OFF     | OFF     | OFF     | OFF     | Look up PIV, PIV-I and CIV object tags                           |
+| `TINY_CRYPTO_PIV_ENABLE_CATALOG_ACCESS`             | OFF     | OFF     | OFF     | OFF     | Apply link access rules before a targeted catalog read           |
 | `TINY_CRYPTO_PIV_ENABLE_TWIC_LEGACY_CATALOG`        | OFF     | OFF     | OFF     | OFF     | Look up TWIC Legacy application object tags                      |
 | `TINY_CRYPTO_PIV_ENABLE_TWIC_NEXGEN_CATALOG`        | OFF     | OFF     | OFF     | OFF     | Look up TWIC NEXGEN application object tags                      |
 | `TINY_CRYPTO_ENABLE_PIV_KEY_PROOF`                  | OFF     | OFF     | OFF     | ON      | PIV card key proofs                                              |

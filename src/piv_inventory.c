@@ -8,26 +8,7 @@
 #if TC_PIV_NEEDS_INVENTORY
 #include "internal.h"
 #include "piv_link_internal.h"
-
-/* 1 when rule is met in the link state. OCC is never available, so its
- * alternatives reduce to the PIN. */
-static int access_met(uint8_t rule, const TC_PIV_link_info* info)
-{
-  switch (rule) {
-  case TC_PIV_ACCESS_ALWAYS:
-    return 1;
-  case TC_PIV_ACCESS_PIN:
-  case TC_PIV_ACCESS_PIN_OR_OCC:
-    return info->pin_verified;
-  case TC_PIV_ACCESS_VCI:
-    return info->vci;
-  case TC_PIV_ACCESS_VCI_PIN:
-  case TC_PIV_ACCESS_VCI_PIN_OR_OCC:
-    return info->vci && info->pin_verified;
-  default:
-    return 0;
-  }
-}
+#include "piv_catalog_internal.h"
 
 /* 1 when region can take the largest single answer the card may send: Ne
  * bytes and SW1 SW2 on a plain link, one 256-byte chunk under secure
@@ -73,12 +54,11 @@ static TC_PIV_result object_read(TC_PIV_link* link, const TC_PIV_link_info* info
                                  TC_buffer region, int* sent, TC_PIV_object* object)
 {
   const TC_PIV_object_info* entry = object->info;
-  const uint8_t rule = info->interface == TC_PIV_CONTACT ? entry->contact : entry->contactless;
   if (entry->kind == TC_PIV_KIND_PAIRING_CODE && !(flags & TC_PIV_INVENTORY_PAIRING_CODE)) {
     object->state = TC_PIV_OBJECT_SKIPPED;
     return TC_PIV_OK;
   }
-  if (!access_met(rule, info)) {
+  if (!tc_piv_catalog_access_met(entry, info)) {
     object->state = TC_PIV_OBJECT_RESTRICTED;
     return TC_PIV_OK;
   }

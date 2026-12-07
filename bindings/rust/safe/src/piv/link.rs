@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #[cfg(any(
+    tc_capability = "piv-federal-authenticate",
     tc_capability = "twic-nexgen-authenticate-live",
     tc_capability = "twic-legacy-authenticate-live"
 ))]
 mod credential_objects;
+#[cfg(tc_capability = "piv-federal-authenticate")]
+pub mod federal_authentication;
 #[cfg(tc_piv_inventory)]
 pub mod inventory;
 #[cfg(tc_piv_key_proof)]

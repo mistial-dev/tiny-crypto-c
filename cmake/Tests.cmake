@@ -1036,6 +1036,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
     ${tc_card_simulator_sources} tests/support/scripted_transport.c)
   target_compile_definitions(test_piv_key_proof PRIVATE
     TC_CARD_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/vectors/piv/sm_captures/fixtures")
+  # The Rust Federal PIV test drives the same simulator through a process transport.
+  tc_add_c_test_executable(piv_card_transport tiny-crypto-c-test-pki-native
+    tests/support/piv_card_transport.c ${tc_card_simulator_sources})
+  set_target_properties(piv_card_transport PROPERTIES EXCLUDE_FROM_ALL TRUE)
   # The composed card check over the SD 33 simulators, CRLs and OCSP.
   tc_add_c_test(test_piv_card_check tiny-crypto-c-test-pki-native tests/piv/card_check.c
     ${tc_card_simulator_sources})

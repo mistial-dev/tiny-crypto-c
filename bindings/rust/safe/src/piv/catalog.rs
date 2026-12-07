@@ -199,6 +199,24 @@ impl Catalog {
             .and_then(Entry::from_native)
     }
 
+    #[cfg(tc_capability = "piv-federal-authenticate")]
+    pub(super) fn find_for_link(
+        self,
+        container: u16,
+        link: &ffi::TC_PIV_link_info,
+    ) -> Option<(Entry, bool)> {
+        let (application, profile) = self.native();
+        for index in 0..self.len() {
+            // The catalog descriptor refers to a static table.
+            let raw = unsafe { ffi::TC_PIV_catalog_at(application, profile, index).as_ref() }?;
+            if raw.container == container {
+                let allowed = unsafe { ffi::tc_piv_catalog_access_met(raw, link) } != 0;
+                return Some((Entry::from_native(raw)?, allowed));
+            }
+        }
+        None
+    }
+
     /// Visit the objects in the catalog's published order.
     pub fn entries(self) -> impl Iterator<Item = Entry> {
         (0..self.len()).filter_map(move |index| self.get(index))

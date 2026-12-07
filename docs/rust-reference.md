@@ -461,9 +461,10 @@ and `TrustedSigner::for_validated_certificate` with `Chain::verify`. Both
 chain methods receive a `KeyWorkspace` and a signature-verification callback.
 
 Choose `piv-sm-cs2` or `piv-sm-cs7` for secure messaging. Add `piv-sm-link`
-to use the built-in APDU framing. Select PIV before opening a protected
-scope with `Link::with_secure_messaging`. Pass the transport, caller-owned
-scratch, and a callback that authenticates the card's CVC.
+to send protected APDUs. Construct the link with your transport and select PIV.
+Pass the suite, eight-byte host ID, entropy and scratch to
+`Link::with_secure_messaging`. Give it one closure to authenticate the CVC
+and another to run commands on the protected link.
 [Rust secure-messaging sessions](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-sm.md#rust-sessions)
 
 Choose `piv-key-proof-ecdsa-p256` or `piv-key-proof-ecdsa-p384` for ECDSA,
@@ -485,6 +486,26 @@ of TSA issuance and the card's TWIC identifiers. On a protected PIV link,
 the certificate and revocation status before proving key possession.
 
 [PIV key proof rules](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/piv-card.md#key-proofs)
+
+#### Federal PIV on one link
+
+Enable `piv-federal-authenticate` with the PIV catalog and GET DATA, the slot
+certificate decoder, CHUID and Security Object authentication, a Security
+Object digest, UTC conversion, and a 9E proof algorithm. Call
+`Link::authenticate_federal_piv` on contact. For contactless, establish
+secure messaging and open VCI before calling the method on `ProtectedLink`.
+Verify the PIN first if the Security Object covers PIN-gated data.
+
+The method checks the signed CHUID and the digest of each mapped object,
+then proves possession of the validated 9E key. Supply separate buffers for
+9E, CHUID, and the Security Object. The other mapped objects share a response
+buffer. Size it for the largest object and its framing. For a GZIP certificate,
+supply DER storage and a decode budget. The certificate parsing limit also
+caps decompression. Inspect the trust results for CRL coverage.
+
+Apply your reader policy to 9A proof, unmapped objects, signed biometrics,
+and OCSP. On a protected link, check the CVC UUID against the authenticated
+CHUID when your policy requires an identity match.
 
 ### EAC card verifiable certificates
 

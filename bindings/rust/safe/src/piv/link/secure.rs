@@ -205,6 +205,54 @@ impl<T: Transport> ProtectedLink<'_, '_, T> {
             .prove_key(request, entropy, workspace, work, verify)
     }
 
+    /// Verify Federal PIV evidence and 9E possession on this protected link.
+    /// Establish VCI and verify the PIN first when required by the mapped objects.
+    #[cfg(tc_capability = "piv-federal-authenticate")]
+    pub fn authenticate_federal_piv<
+        'input,
+        const FRAMES: usize,
+        const OIDS: usize,
+        const CRLS: usize,
+        const NODES: usize,
+        const DEPTH: usize,
+        const POLICIES: usize,
+        const CANDIDATES: usize,
+    >(
+        &mut self,
+        reads: super::federal_authentication::Reads<'input, '_>,
+        policy: super::federal_authentication::Policy<'input>,
+        scratch: super::federal_authentication::Scratch<
+            '_,
+            '_,
+            'input,
+            FRAMES,
+            OIDS,
+            CRLS,
+            NODES,
+            DEPTH,
+            POLICIES,
+            CANDIDATES,
+        >,
+        execution: super::federal_authentication::Execution<
+            '_,
+            impl Entropy,
+            impl FnMut() -> Result<crate::x509::UtcTime, Error>,
+        >,
+        verify: impl FnMut(
+            crate::x509::SignatureInput<'_>,
+            &crate::x509::PublicKey<'_>,
+            &mut crate::x509::SignatureBudget,
+        ) -> Result<(), Error>,
+    ) -> Result<
+        super::federal_authentication::AuthenticatedCredential<'input>,
+        super::federal_authentication::AuthenticationError,
+    > {
+        self.require_ready()
+            .map_err(super::federal_authentication::AuthenticationError::Link)?;
+        self.link
+            .authenticate_federal_piv(reads, policy, scratch, execution, verify)
+    }
+
     /// Prove TWIC NEXGEN Card Authentication on the protected PIV alternate route.
     #[cfg(tc_twic_nexgen_key_proof)]
     pub fn prove_twic_nexgen_key(

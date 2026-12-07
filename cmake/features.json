@@ -926,6 +926,7 @@
     {"macro": "TC_PIV_INVENTORY_ENABLE_PIV", "parent": "TC_ENABLE_PIV_INVENTORY", "description": "Read PIV inventories"},
     {"macro": "TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY", "parent": "TC_ENABLE_PIV_INVENTORY", "description": "Read TWIC Legacy inventories"},
     {"macro": "TC_PIV_INVENTORY_ENABLE_TWIC_NEXGEN", "parent": "TC_ENABLE_PIV_INVENTORY", "description": "Read TWIC NEXGEN inventories"},
+    {"macro": "TC_PIV_ENABLE_CATALOG_ACCESS", "description": "Check read access for one catalog entry"},
     {"macro": "TC_PIV_ENABLE_CATALOG_TABLE", "description": "Read the standalone PIV catalog"},
     {"macro": "TC_PIV_ENABLE_TWIC_LEGACY_CATALOG", "description": "Read the standalone TWIC Legacy catalog"},
     {"macro": "TC_PIV_ENABLE_TWIC_NEXGEN_CATALOG", "description": "Read the standalone TWIC NEXGEN catalog"},

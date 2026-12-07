@@ -102,4 +102,27 @@ const TC_PIV_object_info* TC_PIV_catalog_find(TC_PIV_application_id application,
       return &entries[i];
   return NULL;
 }
+
+#if TC_PIV_NEEDS_INVENTORY || TC_PIV_ENABLE_CATALOG_ACCESS
+/* 1 when rule is met in the link state. OCC is never available, so its
+ * alternatives reduce to the PIN. */
+int tc_piv_catalog_access_met(const TC_PIV_object_info* entry, const TC_PIV_link_info* info)
+{
+  const uint8_t rule = info->interface == TC_PIV_CONTACT ? entry->contact : entry->contactless;
+  switch (rule) {
+  case TC_PIV_ACCESS_ALWAYS:
+    return 1;
+  case TC_PIV_ACCESS_PIN:
+  case TC_PIV_ACCESS_PIN_OR_OCC:
+    return info->pin_verified;
+  case TC_PIV_ACCESS_VCI:
+    return info->vci;
+  case TC_PIV_ACCESS_VCI_PIN:
+  case TC_PIV_ACCESS_VCI_PIN_OR_OCC:
+    return info->vci && info->pin_verified;
+  default:
+    return 0;
+  }
+}
+#endif
 #endif
