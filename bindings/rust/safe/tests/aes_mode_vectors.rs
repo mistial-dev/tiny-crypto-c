@@ -444,6 +444,12 @@ fn eax_case(case: EaxCase<'_>, valid: bool, context: &str) {
             let key = eax::$key_type::new(case.key.try_into().unwrap());
             let mut output = vec![SENTINEL; case.ciphertext.len() + 1];
             let status = key.open_into(case.nonce, case.aad, case.ciphertext, &mut output, &tag);
+            let mut opened_in_place = case.ciphertext.to_vec();
+            assert_eq!(
+                key.open_in_place(case.nonce, case.aad, &mut opened_in_place, &tag),
+                status,
+                "{context}: open in place"
+            );
             if valid {
                 assert_eq!(status, Ok(()), "{context}");
                 assert_eq!(
@@ -451,14 +457,35 @@ fn eax_case(case: EaxCase<'_>, valid: bool, context: &str) {
                     case.plaintext,
                     "{context}"
                 );
-                let mut payload = case.plaintext.to_vec();
-                let generated = key
-                    .seal_in_place(
+                assert_eq!(
+                    opened_in_place, case.plaintext,
+                    "{context}: plaintext in place"
+                );
+                let tag_length = case.tag.len().try_into().unwrap();
+                let mut sealed = vec![SENTINEL; case.ciphertext.len() + 1];
+                let produced = key
+                    .seal_into(
                         case.nonce,
                         case.aad,
-                        &mut payload,
-                        case.tag.len().try_into().unwrap(),
+                        case.plaintext,
+                        &mut sealed,
+                        tag_length,
                     )
+                    .unwrap_or_else(|error| panic!("{context} seal into: {error}"));
+                assert_eq!(produced, tag, "{context}: detached tag");
+                assert_eq!(
+                    &sealed[..case.ciphertext.len()],
+                    case.ciphertext,
+                    "{context}"
+                );
+                assert_eq!(
+                    sealed[case.ciphertext.len()],
+                    SENTINEL,
+                    "{context}: seal overrun"
+                );
+                let mut payload = case.plaintext.to_vec();
+                let generated = key
+                    .seal_in_place(case.nonce, case.aad, &mut payload, tag_length)
                     .unwrap_or_else(|error| panic!("{context} seal: {error}"));
                 assert_eq!(payload, case.ciphertext, "{context}");
                 assert_eq!(generated, tag, "{context}");
@@ -469,6 +496,10 @@ fn eax_case(case: EaxCase<'_>, valid: bool, context: &str) {
                         .iter()
                         .all(|&byte| byte == 0),
                     "{context}"
+                );
+                assert!(
+                    opened_in_place.iter().all(|&byte| byte == 0),
+                    "{context}: in-place output cleanup"
                 );
             }
             assert_eq!(
@@ -523,38 +554,55 @@ fn aes_eax_appendix_g_and_wycheproof() {
     }
     let file = "wycheproof/testvectors_v1/aes_eax_test.json";
     let vectors = json(file);
-    let (mut valid, mut invalid) = (0, 0);
+    let mut counts = [[0; 2]; 3];
     for group in vectors["testGroups"].as_array().unwrap() {
+        let width = group["keySize"].as_u64().unwrap();
+        let index = match width {
+            128 => 0,
+            192 => 1,
+            256 => 2,
+            _ => panic!("{file}: unknown key width {width}"),
+        };
+        assert_eq!(group["tagSize"].as_u64(), Some(128), "{file}");
         for trial in group["tests"].as_array().unwrap() {
             let context = format!("{file} tcId={}", trial["tcId"]);
             let field = |name| bytes(&trial[name], &context);
             let passes = match trial["result"].as_str().unwrap() {
-                "valid" => {
-                    valid += 1;
-                    true
-                }
-                "invalid" => {
-                    invalid += 1;
-                    false
-                }
+                "valid" => true,
+                "invalid" => false,
                 value => panic!("{context}: unknown verdict {value}"),
             };
+            let key = field("key");
+            let nonce = field("iv");
+            let plaintext = field("msg");
+            let ciphertext = field("ct");
+            assert_eq!(key.len() as u64 * 8, width, "{context}");
+            assert_eq!(
+                group["ivSize"].as_u64(),
+                Some(nonce.len() as u64 * 8),
+                "{context}"
+            );
+            assert_eq!(plaintext.len(), ciphertext.len(), "{context}");
             eax_case(
                 EaxCase {
-                    key: &field("key"),
-                    nonce: &field("iv"),
+                    key: &key,
+                    nonce: &nonce,
                     aad: &field("aad"),
-                    plaintext: &field("msg"),
-                    ciphertext: &field("ct"),
+                    plaintext: &plaintext,
+                    ciphertext: &ciphertext,
                     tag: &field("tag"),
                 },
                 passes,
                 &context,
             );
+            counts[index][usize::from(!passes)] += 1;
         }
     }
-    assert_eq!((valid, invalid), (159, 81));
-    assert_eq!(valid + invalid, vectors["numberOfTests"].as_u64().unwrap());
+    assert_eq!(counts, [[65, 27], [47, 27], [47, 27]]);
+    assert_eq!(
+        counts.into_iter().flatten().sum::<u64>(),
+        vectors["numberOfTests"].as_u64().unwrap()
+    );
 }
 
 fn eax_prime_case(

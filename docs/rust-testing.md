@@ -47,11 +47,11 @@ output cleanup after tag failure at all three key sizes.
 ```sh
 TINY_CRYPTO_VECTOR_ROOT="$PWD/tests/vectors" \
   cargo +stable test --locked -p tiny-crypto-rust --all-features \
-  --test native_vectors eax_wycheproof -- --ignored
+  --test aes_mode_vectors aes_eax_appendix_g_and_wycheproof -- --ignored
 ```
 
-Use `key_wrap_cavp` in place of `eax_wycheproof` to run the CAVP wrap and
-unwrap vectors for KW and KWP at all three AES key sizes.
+Use `nist_aes_kw_kwp_vectors` as the filter for the CAVP wrap and unwrap
+vectors for KW and KWP at all three AES key sizes.
 
 ## Run AES-128 on Pico or Pico 2
 
