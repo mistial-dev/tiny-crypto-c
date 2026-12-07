@@ -11,6 +11,10 @@ static inline void tc_aes_gf128_double(uint8_t value[TC_AES_BLOCKLEN])
   tc_mac_gf_double(value, value, TC_AES_BLOCKLEN, 0x87);
 }
 
+#define TC_AES_MAC_NEEDS_CTR                                                                       \
+  (TC_AES_ENABLE_CCM || TC_AES_ENABLE_EAX || TC_AES_ENABLE_EAX_PRIME || TC_AES_ENABLE_SIV)
+
+#if TC_AES_MAC_NEEDS_CTR
 /* Counter bytes whose top bit is cleared before CTR use: bytes 1 and 3 for
  * EAX', bytes 8 and 12 for SIV (RFC 5297 section 2.5). */
 typedef struct {
@@ -23,6 +27,7 @@ typedef struct {
 TC_status tc_aes_mac_ctr_xor(const tc_aes_block_key* key, const uint8_t initial[TC_AES_BLOCKLEN],
                              const uint8_t* input, uint8_t* output, size_t length,
                              tc_aes_mac_ctr_bits bits);
+#endif
 
 /* Derive the final-block CMAC subkey K1 from AES_K(0). */
 TC_status tc_aes_cmac_generate_subkey(const uint8_t* round_key, uint8_t rounds,

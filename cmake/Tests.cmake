@@ -36,6 +36,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     target_include_directories(test_direct_${feature} PUBLIC src)
     target_compile_definitions(test_direct_${feature} PUBLIC
       TC_ENABLE_SHA256=0 TC_ENABLE_AES=$<STREQUAL:${feature},AES>
+      TC_AES_ENABLE_CTR=$<STREQUAL:${feature},AES>
       TC_ENABLE_TLV=$<STREQUAL:${feature},TLV> TC_ENABLE_EC=$<STREQUAL:${feature},EC>
       TC_ENABLE_RSA=$<STREQUAL:${feature},RSA>)
     tc_warnings(test_direct_${feature})
