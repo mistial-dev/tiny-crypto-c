@@ -12,11 +12,20 @@ use tiny_crypto_rust::{
     modes, Error,
 };
 
-fn run_sha<const N: usize>(name: &str, digest: impl Fn(&[u8]) -> [u8; N]) {
-    for category in ["ShortMsg", "LongMsg"] {
+fn run_sha<const N: usize>(
+    name: &str,
+    block: usize,
+    digest: impl Fn(&[u8]) -> [u8; N],
+    streamed: impl Fn(&[u8], usize) -> [u8; N],
+) {
+    let length_field = if block == 64 { 8 } else { 16 };
+    let padding_boundary = block - length_field;
+    for (category, count) in [("ShortMsg", block + 1), ("LongMsg", block)] {
         let file = format!("hash/cavp/sha/{name}{category}.rsp");
         let data = corpus(&file);
-        for case in records(&data) {
+        let cases = records(&data);
+        assert_eq!(cases.len(), count, "{file}");
+        for (index, case) in cases.into_iter().enumerate() {
             let mut message = case.bytes("Msg");
             let bits = case.number("Len");
             assert_eq!(bits % 8, 0, "{file}:{}", case.line);
@@ -24,12 +33,25 @@ fn run_sha<const N: usize>(name: &str, digest: impl Fn(&[u8]) -> [u8; N]) {
                 message.clear();
             }
             assert_eq!(message.len(), bits / 8, "{file}:{}", case.line);
+            let expected = case.bytes("MD");
             assert_eq!(
                 digest(&message).as_slice(),
-                case.bytes("MD"),
+                expected,
                 "{file}:{}",
                 case.line
             );
+            // Check every split around the padding boundary and one block crossing.
+            let boundary = [0, padding_boundary - 1, padding_boundary, block - 1, block];
+            if boundary.contains(&message.len()) || (category == "LongMsg" && index == 0) {
+                for split in 0..=message.len() {
+                    assert_eq!(
+                        streamed(&message, split).as_slice(),
+                        expected,
+                        "{file}:{} split={split}",
+                        case.line
+                    );
+                }
+            }
         }
     }
 
@@ -65,11 +87,26 @@ fn run_sha<const N: usize>(name: &str, digest: impl Fn(&[u8]) -> [u8; N]) {
 #[test]
 #[ignore = "requires the checked-out CAVP corpora"]
 fn sha_cavp_short_long_and_monte() {
-    run_sha("SHA1", |message| hash::Sha1::digest(message).unwrap());
-    run_sha("SHA224", |message| hash::Sha224::digest(message).unwrap());
-    run_sha("SHA256", |message| hash::Sha256::digest(message).unwrap());
-    run_sha("SHA384", |message| hash::Sha384::digest(message).unwrap());
-    run_sha("SHA512", |message| hash::Sha512::digest(message).unwrap());
+    macro_rules! check {
+        ($name:literal, $hash:ident, $block:literal) => {
+            run_sha(
+                $name,
+                $block,
+                |message| hash::$hash::digest(message).unwrap(),
+                |message, split| {
+                    let mut hasher = hash::$hash::new().unwrap();
+                    hasher.update(&message[..split]).unwrap();
+                    hasher.update(&message[split..]).unwrap();
+                    hasher.finalize().unwrap()
+                },
+            );
+        };
+    }
+    check!("SHA1", Sha1, 64);
+    check!("SHA224", Sha224, 64);
+    check!("SHA256", Sha256, 64);
+    check!("SHA384", Sha384, 128);
+    check!("SHA512", Sha512, 128);
 }
 
 #[test]

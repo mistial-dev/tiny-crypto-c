@@ -43,13 +43,20 @@ fn kmac256_acvp_and_openssl_vectors() {
                 decode_hex(value, &context)
             }
         };
-        check_answer(
-            &field(key),
-            &field(message),
-            &field(customization),
-            &field(tag),
-            &context,
-        );
+        let (key, message, customization, tag) =
+            (field(key), field(message), field(customization), field(tag));
+        check_answer(&key, &message, &customization, &tag, &context);
+
+        let mut output = vec![0; tag.len()];
+        for split in 0..=message.len() {
+            let mut stream = kmac256::Authenticator::new(&key, &customization)
+                .unwrap_or_else(|error| panic!("{context}: {error}"));
+            let (first, rest) = message.split_at(split);
+            stream.update(first).unwrap();
+            stream.update(rest).unwrap();
+            stream.finalize_into(&mut output).unwrap();
+            assert_eq!(output, tag, "{context} split={split}");
+        }
         tested += 1;
     }
     assert_eq!(tested, 7);

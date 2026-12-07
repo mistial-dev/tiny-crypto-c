@@ -5,6 +5,7 @@
 mod cavp;
 
 use cavp::{corpus, decode_hex, records, Record};
+use serde_json::Value;
 use tiny_crypto_rust::{
     kdf::{
         kbkdf::{
@@ -289,5 +290,46 @@ fn nist_sskdf_vectors() {
             rejected += usize::from(!pass);
         }
         assert_eq!((tested, rejected), expected_counts, "{file}");
+    }
+}
+
+#[test]
+#[ignore = "set TINY_CRYPTO_VECTOR_ROOT to the checkout's tests/vectors directory"]
+fn sd33_secure_messaging_sskdf_vectors() {
+    for (card, suite, hash_bits, secret_len, key_len) in
+        [(2, "2E", 384, 48, 32), (4, "27", 256, 32, 16)]
+    {
+        let file = format!("piv/sm_captures/nist_special_database_33_card_{card}.json");
+        let capture: Value =
+            serde_json::from_str(&corpus(&file)).unwrap_or_else(|error| panic!("{file}: {error}"));
+        let opacity = &capture["sm"]["opacity"];
+        assert_eq!(opacity["CipherSuiteId"], suite, "{file}");
+        let field = |name| {
+            let context = format!("{file} {name}");
+            decode_hex(
+                opacity[name]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("{context}: missing string")),
+                &context,
+            )
+        };
+        let secret = field("SharedSecretZ");
+        assert_eq!(secret.len(), secret_len, "{file}");
+        let info = field("OtherInfo");
+        assert!(!info.is_empty(), "{file}");
+        let mut expected = Vec::with_capacity(4 * key_len);
+        for name in ["SkCfrm", "SkMac", "SkEnc", "SkRmac"] {
+            let key = field(name);
+            assert_eq!(key.len(), key_len, "{file} {name}");
+            expected.extend(key);
+        }
+        let mut output = vec![0; expected.len()];
+        for split in 0..=info.len() {
+            let (first, rest) = info.split_at(split);
+            let parts = [sskdf::FixedInfo::new(first), sskdf::FixedInfo::new(rest)];
+            sskdf(hash_bits, &secret, &parts, &mut output)
+                .unwrap_or_else(|error| panic!("{file} split={split}: {error}"));
+            assert_eq!(output, expected, "{file} split={split}");
+        }
     }
 }
