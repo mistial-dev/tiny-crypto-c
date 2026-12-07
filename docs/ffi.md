@@ -59,5 +59,18 @@ toolchain, and the .NET 8 SDK available.
 python3 tests/ffi/smoke.py --prefix build-ffi/install --mode enabled
 ```
 
+Repeat the smoke test with digest and ECDSA verification disabled. This build
+keeps EC key generation enabled and checks that the installed ABI reports the
+disabled operations as unavailable.
+
+```sh
+cmake -S . -B build-ffi-disabled -DCMAKE_BUILD_TYPE=Release -DTINY_CRYPTO_BUILD_TESTS=OFF \
+  -DTINY_CRYPTO_BUILD_FFI=ON -DTINY_CRYPTO_ENABLE_AES=OFF -DTINY_CRYPTO_ENABLE_SHA256=OFF \
+  -DTINY_CRYPTO_ENABLE_EC=ON -DTINY_CRYPTO_EC_ENABLE_KEYGEN=ON -DTINY_CRYPTO_EC_ENABLE_USE=OFF
+cmake --build build-ffi-disabled --config Release
+cmake --install build-ffi-disabled --config Release --prefix build-ffi-disabled/install
+python3 tests/ffi/smoke.py --prefix build-ffi-disabled/install --mode disabled
+```
+
 [Python ctypes](../tests/ffi/smoke.py) · [.NET LibraryImport](../tests/ffi/dotnet/Program.cs) ·
 [Rust extern C](../tests/ffi/smoke.rs)

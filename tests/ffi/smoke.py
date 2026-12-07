@@ -4,8 +4,10 @@
 
 import argparse
 import ctypes
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -175,6 +177,20 @@ def installed_file(prefix, name):
     return paths[0]
 
 
+def select_dotnet_sdk(scratch, environment):
+    installed = subprocess.run(
+        ["dotnet", "--list-sdks"], cwd=scratch, env=environment, check=True,
+        capture_output=True, text=True,
+    ).stdout
+    patches = re.findall(r"^8\.0\.([0-9]+) \[", installed, flags=re.MULTILINE)
+    if not patches:
+        raise RuntimeError("The .NET 8 SDK must be installed for the FFI smoke client")
+    # The offline restore uses the SDK's bundled .NET 8 targeting packs.
+    version = f"8.0.{max(map(int, patches))}"
+    config = {"sdk": {"version": version, "rollForward": "disable"}}
+    (scratch / "global.json").write_text(json.dumps(config) + "\n", encoding="utf-8")
+
+
 def check_external_clients(path, link_dir, mode, loader_variable):
     environment = dict(os.environ)
     existing = environment.get(loader_variable)
@@ -200,6 +216,7 @@ def check_external_clients(path, link_dir, mode, loader_variable):
         project = dotnet_source / "FfiSmoke.csproj"
         packages = scratch / "packages"
         packages.mkdir()
+        select_dotnet_sdk(scratch, environment)
         subprocess.run(
             ["dotnet", "restore", str(project), "--source", str(packages)],
             cwd=scratch, env=environment, check=True,
