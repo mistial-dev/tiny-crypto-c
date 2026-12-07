@@ -505,6 +505,14 @@ fn main() {
         !selected.contains("x509-trust-validate") || selected.contains("x509-crl-resolve"),
         "x509-trust-validate requires x509-crl-resolve"
     );
+    for capability in ["piv-sm-link", "piv-vci"] {
+        assert!(
+            !selected.contains(capability)
+                || selected.contains("piv-sm-cs2")
+                || selected.contains("piv-sm-cs7"),
+            "{capability} requires piv-sm-cs2 or piv-sm-cs7"
+        );
+    }
     assert!(
         !selected.contains("piv-cvc-signer-authenticate")
             || (selected.contains("x509-trust-validate")

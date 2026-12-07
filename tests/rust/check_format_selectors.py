@@ -338,6 +338,9 @@ def main():
         for selector in selectors:
             if selector == "x509-revocation-ocsp":
                 continue
+            if selector in {"piv-sm-link", "piv-vci"}:
+                # The transport selectors are checked with each suite below.
+                continue
             if selector in {"piv-federal-authenticate", "piv-federal-authenticate-pin"}:
                 # The Federal route is tested with its on-link prerequisites below.
                 continue
@@ -822,6 +825,14 @@ def main():
                     }, check=True,
                 )
         if args.family in {None, "piv_vci"}:
+            profile.write_text('schema = 1\nselect = ["piv-vci"]\n')
+            rejected = subprocess.run(
+                ["cargo", "check", "--locked", "-p", "tiny-crypto-rust"],
+                cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)},
+                capture_output=True, text=True,
+            )
+            if rejected.returncode == 0 or "piv-vci requires piv-sm-cs2 or piv-sm-cs7" not in rejected.stderr:
+                raise SystemExit(f"piv-vci without a suite: {rejected.stderr}")
             for suite in ("piv-sm-cs2", "piv-sm-cs7"):
                 profile.write_text(f'schema = 1\nselect = ["piv-vci", "{suite}"]\n')
                 expected = expected_symbols("piv_sm", suite) | PIV_SM_LINK | {
