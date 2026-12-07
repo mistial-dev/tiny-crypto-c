@@ -125,6 +125,124 @@ fn wycheproof_aes_siv_and_siv_aead() {
 
 #[test]
 #[ignore = "requires the checked-out Wycheproof corpus"]
+fn wycheproof_aes_gcm() {
+    let file = "wycheproof/testvectors_v1/aes_gcm_test.json";
+    let document = json(file);
+    assert_eq!(document["algorithm"], "AES-GCM");
+    assert_eq!(document["schema"], "aead_test_schema_v1.json");
+
+    let (mut valid, mut invalid_tag, mut empty_nonce) = (0, 0, 0);
+    for group in document["testGroups"].as_array().unwrap() {
+        assert_eq!(group["type"], "AeadTest");
+        assert_eq!(group["tagSize"], 128);
+        for case in group["tests"].as_array().unwrap() {
+            let context = format!("{file} tcId {}", case["tcId"]);
+            let valid_case = match case["result"].as_str().unwrap() {
+                "valid" => true,
+                "invalid" => false,
+                other => panic!("{context}: unknown verdict {other}"),
+            };
+            let key = bytes(&case["key"], &context);
+            assert_eq!(
+                group["keySize"].as_u64().unwrap() as usize,
+                key.len() * 8,
+                "{context}"
+            );
+            let iv = bytes(&case["iv"], &context);
+            assert_eq!(
+                group["ivSize"].as_u64().unwrap() as usize,
+                iv.len() * 8,
+                "{context}"
+            );
+            let nonce = match gcm::Nonce::new(&iv) {
+                Ok(nonce) => nonce,
+                Err(Error::Argument) => {
+                    assert!(!valid_case && iv.is_empty(), "{context}");
+                    assert_eq!(
+                        case["flags"],
+                        serde_json::json!(["ZeroLengthIv"]),
+                        "{context}"
+                    );
+                    empty_nonce += 1;
+                    continue;
+                }
+                Err(error) => panic!("{context}: {error:?}"),
+            };
+            let aad = bytes(&case["aad"], &context);
+            let plaintext = bytes(&case["msg"], &context);
+            let ciphertext = bytes(&case["ct"], &context);
+            let tag = gcm::Tag::from_bytes(&bytes(&case["tag"], &context)).unwrap();
+            assert_eq!(tag.as_bytes().len(), 16, "{context}");
+            assert_eq!(plaintext.len(), ciphertext.len(), "{context}");
+            let expected = if valid_case {
+                valid += 1;
+                Ok(())
+            } else {
+                assert_eq!(
+                    case["flags"],
+                    serde_json::json!(["ModifiedTag"]),
+                    "{context}"
+                );
+                invalid_tag += 1;
+                Err(Error::Invalid)
+            };
+
+            let mut output = vec![SENTINEL; ciphertext.len() + 1];
+            let mut in_place = ciphertext.clone();
+            macro_rules! check {
+                ($key_type:ident) => {{
+                    let key = gcm::$key_type::new(key.try_into().unwrap());
+                    assert_eq!(
+                        key.open_into(nonce, &aad, &ciphertext, &mut output, &tag),
+                        expected,
+                        "{context}"
+                    );
+                    assert_eq!(
+                        key.open_in_place(nonce, &aad, &mut in_place, &tag),
+                        expected,
+                        "{context}"
+                    );
+                    assert_eq!(output[ciphertext.len()], SENTINEL, "{context}");
+                    assert_eq!(&output[..ciphertext.len()], in_place, "{context}");
+                    if valid_case {
+                        assert_eq!(in_place, plaintext, "{context}");
+                        let length = gcm::TagLength::Bytes16;
+                        assert_eq!(
+                            key.seal_into(nonce, &aad, &plaintext, &mut output, length),
+                            Ok(tag.clone()),
+                            "{context}"
+                        );
+                        assert_eq!(&output[..ciphertext.len()], ciphertext, "{context}");
+                        assert_eq!(output[ciphertext.len()], SENTINEL, "{context}");
+
+                        let mut stream = key.sealer(nonce, length).unwrap();
+                        for chunk in aad.chunks(13) {
+                            stream.update_aad(chunk).unwrap();
+                        }
+                        for chunk in in_place.chunks_mut(7) {
+                            stream.update(chunk).unwrap();
+                        }
+                        assert_eq!(stream.finalize(), Ok(tag), "{context}");
+                        assert_eq!(in_place, ciphertext, "{context}");
+                    } else {
+                        assert!(in_place.iter().all(|&byte| byte == 0), "{context}");
+                    }
+                }};
+            }
+            match key.len() {
+                16 => check!(Aes128),
+                24 => check!(Aes192),
+                32 => check!(Aes256),
+                _ => panic!("{context}: invalid AES-GCM key length"),
+            }
+        }
+    }
+    assert_eq!((valid, invalid_tag, empty_nonce), (229, 81, 6));
+    assert_eq!(document["numberOfTests"], valid + invalid_tag + empty_nonce);
+}
+
+#[test]
+#[ignore = "requires the checked-out Wycheproof corpus"]
 fn wycheproof_aes_gmac() {
     let document = json("wycheproof/testvectors_v1/aes_gmac_test.json");
     let mut counts = [0; 2];
