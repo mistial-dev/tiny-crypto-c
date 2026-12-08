@@ -168,8 +168,8 @@ Largest PKI stack frame, including name and path processing: 456 bytes.
 | ECDH P-256, native limbs | 9,560 | 0.23% | 2,220 | 0.42% | 2,048 / 2,048 |
 | ECDH P-384, byte limbs | 9,632 | 0.23% | 2,680 | 0.50% | 2,048 / 2,048 |
 | ECDH P-384, native limbs | 9,680 | 0.23% | 2,684 | 0.50% | 2,048 / 2,048 |
-| PIV SM CS2 handshake and message | 28,764 | 0.69% | 3,172 | 0.60% | 2,048 / 2,048 |
-| PIV SM CS7 handshake and message | 31,208 | 0.74% | 3,700 | 0.69% | 2,048 / 2,048 |
+| PIV SM CS2 handshake and message | 28,796 | 0.69% | 3,172 | 0.60% | 2,048 / 2,048 |
+| PIV SM CS7 handshake and message | 31,240 | 0.74% | 3,700 | 0.69% | 2,048 / 2,048 |
 
 ## Feature definitions
 
