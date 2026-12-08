@@ -7,8 +7,16 @@ use std::{
     path::PathBuf,
 };
 
-fn emit_cfg(condition: &str, active: bool) {
+fn declare_cfg(condition: &str) {
     println!("cargo:rustc-check-cfg=cfg({condition})");
+}
+
+fn declare_cfg_values(condition: &str, values: &str) {
+    println!("cargo:rustc-check-cfg=cfg({condition}, values({values}))");
+}
+
+fn emit_cfg(condition: &str, active: bool) {
+    declare_cfg(condition);
     if active {
         println!("cargo:rustc-cfg={condition}");
     }
@@ -79,14 +87,14 @@ fn write_rsa_padding_profiles(selected: &str, scheme: &str) -> BTreeSet<&'static
         ("private", private_widths),
     ] {
         let condition = format!("tc_rsa_{scheme}_{condition}");
-        println!("cargo:rustc-check-cfg=cfg({condition}, values(\"1024\", \"2048\", \"3072\", \"4096\"))");
+        declare_cfg_values(&condition, r#""1024", "2048", "3072", "4096""#);
         for width in widths {
             println!("cargo:rustc-cfg={condition}=\"{width}\"");
         }
     }
     let mut source = format!("{scheme}_profiles!(\n");
     for ((width, hash, mgf), methods) in profiles {
-        let modulus_bytes = width.parse::<usize>().expect("RSA modulus width") / 8;
+        let modulus_bytes = format!("tc_rust_rsa_modulus_bytes_TC_RSA_{width}_BYTES");
         let (public, private) = if scheme == "pss" {
             let public = format!("tc_rust_rsa_verify_words_TC_RSA_VERIFY_{width}_WORDS");
             let private = if methods.contains("sign") || methods.contains("sign_crt") {
@@ -105,12 +113,7 @@ fn write_rsa_padding_profiles(selected: &str, scheme: &str) -> BTreeSet<&'static
             (public, private)
         };
         let size = if scheme == "pss" {
-            let digest_bytes = if hash == "1" {
-                20
-            } else {
-                hash.parse::<usize>().expect("SHA width") / 8
-            };
-            digest_bytes.to_string()
+            format!("TC_SHA{hash}_DIGESTLEN")
         } else {
             format!("tc_rust_rsa_oaep_overhead_TC_RSA_OAEP_SHA{hash}_OVERHEAD")
         };
@@ -142,11 +145,8 @@ fn main() {
         .split(',')
         .map(|name| format!("\"{name}\""))
         .collect::<Vec<_>>();
-    println!(
-        "cargo:rustc-check-cfg=cfg(tc_capability, values({}))",
-        values.join(", ")
-    );
-    println!("cargo:rustc-check-cfg=cfg(tc_has_status_result)");
+    declare_cfg_values("tc_capability", &values.join(", "));
+    declare_cfg("tc_has_status_result");
     for condition in [
         "tc_hash",
         "tc_hash_stream",
@@ -173,7 +173,7 @@ fn main() {
         "tc_rsa_decrypt_oaep",
         "tc_rsa_decrypt_oaep_crt",
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
+        declare_cfg(condition);
     }
     let selected = metadata("CAPABILITIES");
 
@@ -200,7 +200,7 @@ fn main() {
     if hash_stream {
         println!("cargo:rustc-cfg=tc_hash_stream");
     }
-    println!("cargo:rustc-check-cfg=cfg(tc_x509_certificate)");
+    declare_cfg("tc_x509_certificate");
     let capabilities = selected.split(',');
     let enabled = |name| capabilities.clone().any(|actual| actual == name);
     emit_cfg(
@@ -616,20 +616,18 @@ fn main() {
         "tc_tlv",
         selected.split(',').any(|name| name.starts_with("tlv-")),
     );
-    println!("cargo:rustc-check-cfg=cfg(tc_tlv_decode)");
+    declare_cfg("tc_tlv_decode");
     let mut tlv_decode = false;
     for operation in [
         "header", "read", "cursor", "tree", "walk", "stream", "encode",
     ] {
-        println!("cargo:rustc-check-cfg=cfg(tc_tlv_{operation})");
-        if selected.split(',').any(|name| {
+        let active = selected.split(',').any(|name| {
             name.strip_prefix("tlv-")
                 .and_then(|suffix| suffix.split_once('-'))
                 .is_some_and(|(actual, _)| actual == operation)
-        }) {
-            println!("cargo:rustc-cfg=tc_tlv_{operation}");
-            tlv_decode |= operation != "encode";
-        }
+        });
+        emit_cfg(&format!("tc_tlv_{operation}"), active);
+        tlv_decode |= active && operation != "encode";
     }
     if tlv_decode {
         println!("cargo:rustc-cfg=tc_tlv_decode");
@@ -664,10 +662,7 @@ fn main() {
             }),
         ),
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if enabled {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(condition, enabled);
     }
     let pss = write_rsa_padding_profiles(&selected, "pss");
     let oaep = write_rsa_padding_profiles(&selected, "oaep");
@@ -700,7 +695,7 @@ fn main() {
         "tc_hmac_generate_oneshot",
         "tc_hmac_check_length",
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
+        declare_cfg(condition);
     }
     let hmac = selected.split(',').filter(|name| name.starts_with("hmac-"));
     if hmac.clone().next().is_some() {
@@ -719,7 +714,7 @@ fn main() {
         "tc_hkdf_parts",
         "tc_hkdf_output",
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
+        declare_cfg(condition);
     }
     for capability in selected.split(',').filter(|name| name.starts_with("hkdf-")) {
         let (_, operation) = capability.rsplit_once('-').expect("HKDF operation");
@@ -732,7 +727,7 @@ fn main() {
         println!("cargo:rustc-cfg=tc_hkdf");
     }
     for condition in ["tc_kbkdf", "tc_kbkdf_derive", "tc_kbkdf_chained"] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
+        declare_cfg(condition);
     }
     let mut kbkdf = selected
         .split(',')
@@ -756,13 +751,11 @@ fn main() {
     );
     for operation in ["generate_oneshot", "generate_stream", "verify"] {
         let suffix = operation.replace('_', "-");
-        println!("cargo:rustc-check-cfg=cfg(tc_des_cmac_{operation})");
-        if selected.split(',').any(|name| {
+        let active = selected.split(',').any(|name| {
             name.strip_suffix(&suffix)
                 .is_some_and(|prefix| matches!(prefix, "des-cmac-" | "tdea2-cmac-" | "tdea3-cmac-"))
-        }) {
-            println!("cargo:rustc-cfg=tc_des_cmac_{operation}");
-        }
+        });
+        emit_cfg(&format!("tc_des_cmac_{operation}"), active);
     }
     if !selected.is_empty() {
         let mut operations = selected.split(',').filter(|&name| {
@@ -810,35 +803,26 @@ fn main() {
             cbc || stream || enabled("BLOCK_ENCRYPT") || enabled("BLOCK_DECRYPT"),
         ),
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if enabled {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(condition, enabled);
     }
     for direction in ["generate_oneshot", "generate_stream", "verify"] {
         let suffix = direction.replace('_', "-");
-        println!("cargo:rustc-check-cfg=cfg(tc_iso9797_{direction})");
-        if selected
+        let active = selected
             .split(',')
-            .any(|feature| feature.starts_with("iso9797-") && feature.ends_with(&suffix))
-        {
-            println!("cargo:rustc-cfg=tc_iso9797_{direction}");
-        }
+            .any(|feature| feature.starts_with("iso9797-") && feature.ends_with(&suffix));
+        emit_cfg(&format!("tc_iso9797_{direction}"), active);
     }
     for backend in ["runtime_sbox", "hardware_ghash"] {
-        println!("cargo:rustc-check-cfg=cfg(tc_aes_{backend})");
-        if env::var_os(format!(
+        let active = env::var_os(format!(
             "DEP_TINY_CRYPTO_C_AES_{}",
             backend.to_ascii_uppercase()
         ))
-        .is_some()
-        {
-            println!("cargo:rustc-cfg=tc_aes_{backend}");
-        }
+        .is_some();
+        emit_cfg(&format!("tc_aes_{backend}"), active);
     }
-    println!("cargo:rustc-check-cfg=cfg(tc_aes_kw)");
-    println!("cargo:rustc-check-cfg=cfg(tc_aes_iv_modes)");
-    println!("cargo:rustc-check-cfg=cfg(tc_aes_binding_key)");
+    declare_cfg("tc_aes_kw");
+    declare_cfg("tc_aes_iv_modes");
+    declare_cfg("tc_aes_binding_key");
     let mut has_kw = false;
     let mut has_iv_modes = false;
     let mut has_block = false;
@@ -868,14 +852,13 @@ fn main() {
         "kwp_wrap",
         "kwp_unwrap",
     ] {
-        println!("cargo:rustc-check-cfg=cfg(tc_aes_{operation})");
-        if env::var_os(format!(
+        let active = env::var_os(format!(
             "DEP_TINY_CRYPTO_C_AES_{}",
             operation.to_ascii_uppercase()
         ))
-        .is_some()
-        {
-            println!("cargo:rustc-cfg=tc_aes_{operation}");
+        .is_some();
+        emit_cfg(&format!("tc_aes_{operation}"), active);
+        if active {
             has_kw |= operation.starts_with("kw");
             has_block |= operation.starts_with("block_");
             has_iv_modes |= matches!(operation, "cbc_encrypt" | "cbc_decrypt" | "ctr" | "ofb");
@@ -902,9 +885,7 @@ fn main() {
         "cmac-verify",
     ] {
         let condition = format!("tc_aes_dynamic_{}", operation.replace('-', "_"));
-        println!(
-            "cargo:rustc-check-cfg=cfg({condition}, values(none(), \"128\", \"192\", \"256\"))"
-        );
+        declare_cfg_values(&condition, r#"none(), "128", "192", "256""#);
         let mut active = false;
         for width in [128, 192, 256] {
             let selector = format!("aes{width}-dynamic-{operation}");
@@ -929,18 +910,16 @@ fn main() {
     }
     let mut drbg = false;
     for mechanism in ["hash", "hmac", "ctr"] {
-        println!("cargo:rustc-check-cfg=cfg(tc_drbg_{mechanism})");
-        if selected.split(',').any(|name| {
+        let active = selected.split(',').any(|name| {
             name.strip_prefix("drbg-")
                 .and_then(|name| name.split_once('-'))
                 .is_some_and(|(prefix, _)| prefix == mechanism)
-        }) {
-            drbg = true;
-            println!("cargo:rustc-cfg=tc_drbg_{mechanism}");
-        }
+        });
+        emit_cfg(&format!("tc_drbg_{mechanism}"), active);
+        drbg |= active;
     }
     emit_cfg("tc_drbg", drbg);
-    println!("cargo:rustc-check-cfg=cfg(tc_has_transient_entropy)");
+    declare_cfg("tc_has_transient_entropy");
     let rsa = metadata("RSA_KEYGEN") == "1";
     if rsa {
         println!("cargo:rustc-cfg=tc_rsa_keygen");
@@ -1039,15 +1018,12 @@ fn main() {
         "sign_random",
         "sign_rfc6979",
     ] {
-        println!("cargo:rustc-check-cfg=cfg(tc_ec_{operation})");
-        if env::var_os(format!(
+        let active = env::var_os(format!(
             "DEP_TINY_CRYPTO_C_EC_{}",
             operation.to_ascii_uppercase()
         ))
         .as_deref()
-            == Some(std::ffi::OsStr::new("1"))
-        {
-            println!("cargo:rustc-cfg=tc_ec_{operation}");
-        }
+            == Some(std::ffi::OsStr::new("1"));
+        emit_cfg(&format!("tc_ec_{operation}"), active);
     }
 }

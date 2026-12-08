@@ -118,7 +118,7 @@ fn decrypt_with_native_key<'out>(
 }
 
 macro_rules! oaep_operation {
-    (encrypt, $module:ident, $width:literal, $words:ident) => {
+    (encrypt, $module:ident, $width:ident, $words:ident) => {
         /// Scratch limbs required for encryption.
         pub const fn encrypt_workspace_words() -> usize {
             sys::$words as usize
@@ -140,7 +140,7 @@ macro_rules! oaep_operation {
             key: &super::$module::PublicKey<'_>,
             plaintext: &[u8],
             label: &[u8],
-            ciphertext: &mut [u8; $width],
+            ciphertext: &mut [u8; sys::$width as usize],
             scratch: &mut [WorkspaceWord],
             work: &mut WorkBudget,
             entropy: &mut impl Entropy,
@@ -158,7 +158,7 @@ macro_rules! oaep_operation {
             })
         }
     };
-    (decrypt, $module:ident, $width:literal, $words:ident) => {
+    (decrypt, $module:ident, $width:ident, $words:ident) => {
         /// Budget for full-width decryption and all allowed blinding attempts.
         pub fn decrypt_work(
             key: &super::$module::PrivateKeyComponents<'_>,
@@ -173,7 +173,7 @@ macro_rules! oaep_operation {
         /// The plaintext buffer must have room for [Self::MAX_MESSAGE_BYTES].
         pub fn decrypt<'out>(
             key: &super::$module::PrivateKeyComponents<'_>,
-            ciphertext: &[u8; $width],
+            ciphertext: &[u8; sys::$width as usize],
             plaintext: &'out mut [u8],
             scratch: &mut [WorkspaceWord],
             work: &mut WorkBudget,
@@ -190,7 +190,7 @@ macro_rules! oaep_operation {
             )
         }
     };
-    (decrypt_crt, $module:ident, $width:literal, $words:ident) => {
+    (decrypt_crt, $module:ident, $width:ident, $words:ident) => {
         /// Budget for CRT decryption and all allowed blinding attempts.
         pub fn decrypt_crt_work(
             key: &super::$module::PrivateKeyComponents<'_>,
@@ -207,7 +207,7 @@ macro_rules! oaep_operation {
         pub fn decrypt_with_crt<'out>(
             key: &super::$module::PrivateKeyComponents<'_>,
             crt: super::CrtValues<'_>,
-            ciphertext: &[u8; $width],
+            ciphertext: &[u8; sys::$width as usize],
             plaintext: &'out mut [u8],
             scratch: &mut [WorkspaceWord],
             work: &mut WorkBudget,
@@ -229,12 +229,12 @@ macro_rules! oaep_operation {
 }
 
 macro_rules! oaep_profiles {
-    ($(($test:ident, $module:ident, $width:literal, $hash:ident, $overhead:ident, $mgf:ident,
+    ($(($test:ident, $module:ident, $width:ident, $hash:ident, $overhead:ident, $mgf:ident,
        $words:ident, [$($operation:ident),+], [$($private:ident)?])),+ $(,)?) => {
         $(
-            impl Oaep<$width, $hash, $mgf> {
+            impl Oaep<{ sys::$width as usize }, $hash, $mgf> {
                 /// Largest plaintext that fits the modulus and message hash.
-                pub const MAX_MESSAGE_BYTES: usize = $width - sys::$overhead as usize;
+                pub const MAX_MESSAGE_BYTES: usize = sys::$width as usize - sys::$overhead as usize;
 
                 fn options(label: &[u8]) -> sys::TC_RSA_oaep_options {
                     sys::TC_RSA_oaep_options {

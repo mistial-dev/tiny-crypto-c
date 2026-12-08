@@ -206,18 +206,19 @@ fn exercise_decrypt(
 }
 
 macro_rules! oaep_case {
-    (encrypt, $module:ident, $width:literal, $hash:ident, $mgf:ident) => {
+    (encrypt, $module:ident, $width:ident, $hash:ident, $mgf:ident) => {
         #[test]
         fn encrypt() {
             use super::*;
             use tiny_crypto_rust::rsa::$module::PublicKey;
-            type Cipher = Oaep<$width, $hash, $mgf>;
+            const WIDTH: usize = sys::$width as usize;
+            type Cipher = Oaep<WIDTH, $hash, $mgf>;
 
-            let bits = (8 * $width).to_string();
+            let bits = (8 * WIDTH).to_string();
             let mut fields = key_fixture::components(&bits);
             let [n, e] = core::array::from_fn(|_| fields.next().unwrap());
             let key = PublicKey::from_components(n.as_slice().try_into().unwrap(), &e).unwrap();
-            let expected = fixture::vector::<$width>(VECTORS, stringify!($hash), stringify!($mgf));
+            let expected = fixture::vector::<WIDTH>(VECTORS, stringify!($hash), stringify!($mgf));
             exercise_encrypt(
                 &expected,
                 Cipher::MAX_MESSAGE_BYTES,
@@ -229,14 +230,15 @@ macro_rules! oaep_case {
             );
         }
     };
-    (decrypt, $module:ident, $width:literal, $hash:ident, $mgf:ident) => {
+    (decrypt, $module:ident, $width:ident, $hash:ident, $mgf:ident) => {
         #[test]
         fn decrypt() {
             use super::*;
             use tiny_crypto_rust::rsa::$module::PrivateKeyComponents;
-            type Cipher = Oaep<$width, $hash, $mgf>;
+            const WIDTH: usize = sys::$width as usize;
+            type Cipher = Oaep<WIDTH, $hash, $mgf>;
 
-            let bits = (8 * $width).to_string();
+            let bits = (8 * WIDTH).to_string();
             let mut fields = key_fixture::components(&bits);
             let [n, e, d, p, q] = core::array::from_fn(|_| fields.next().unwrap());
             let key = PrivateKeyComponents::from_components(
@@ -246,8 +248,7 @@ macro_rules! oaep_case {
                 &p,
                 &q,
             );
-            let ciphertext =
-                fixture::vector::<$width>(VECTORS, stringify!($hash), stringify!($mgf));
+            let ciphertext = fixture::vector::<WIDTH>(VECTORS, stringify!($hash), stringify!($mgf));
             exercise_decrypt(
                 Cipher::MAX_MESSAGE_BYTES,
                 Cipher::decrypt_workspace_words(),
@@ -259,14 +260,15 @@ macro_rules! oaep_case {
             );
         }
     };
-    (decrypt_crt, $module:ident, $width:literal, $hash:ident, $mgf:ident) => {
+    (decrypt_crt, $module:ident, $width:ident, $hash:ident, $mgf:ident) => {
         #[test]
         fn decrypt_crt() {
             use super::*;
             use tiny_crypto_rust::rsa::{$module::PrivateKeyComponents, CrtValues};
-            type Cipher = Oaep<$width, $hash, $mgf>;
+            const WIDTH: usize = sys::$width as usize;
+            type Cipher = Oaep<WIDTH, $hash, $mgf>;
 
-            let bits = (8 * $width).to_string();
+            let bits = (8 * WIDTH).to_string();
             let mut fields = key_fixture::components(&bits);
             let [n, e, d, p, q, dp, dq, q_inverse] =
                 core::array::from_fn(|_| fields.next().unwrap());
@@ -282,8 +284,7 @@ macro_rules! oaep_case {
                 dq: &dq,
                 q_inverse: &q_inverse,
             };
-            let ciphertext =
-                fixture::vector::<$width>(VECTORS, stringify!($hash), stringify!($mgf));
+            let ciphertext = fixture::vector::<WIDTH>(VECTORS, stringify!($hash), stringify!($mgf));
             exercise_decrypt(
                 Cipher::MAX_MESSAGE_BYTES,
                 Cipher::decrypt_workspace_words(),
@@ -306,7 +307,7 @@ macro_rules! oaep_case {
 }
 
 macro_rules! oaep_profiles {
-    ($(($test:ident, $module:ident, $width:literal, $hash:ident, $overhead:ident, $mgf:ident,
+    ($(($test:ident, $module:ident, $width:ident, $hash:ident, $overhead:ident, $mgf:ident,
       $words:ident, [$($operation:ident),+], [$($private:ident)?])),+ $(,)?) => {
         $(
             mod $test {
@@ -314,7 +315,7 @@ macro_rules! oaep_profiles {
             }
         )+
         const SELECTED: &[(usize, &str, &str, &[&str])] =
-            &[$(($width, stringify!($hash), stringify!($mgf), &[$(stringify!($operation)),+])),+];
+            &[$((sys::$width as usize, stringify!($hash), stringify!($mgf), &[$(stringify!($operation)),+])),+];
 
         #[cfg(feature = "full")]
         fn replay_group(group: &OaepGroup<'_>) -> bool {
@@ -326,11 +327,13 @@ macro_rules! oaep_profiles {
 
 #[cfg(feature = "full")]
 macro_rules! replay_oaep_operation {
-    (decrypt, $group:ident, $module:ident, $width:literal, $hash:ident, $mgf:ident) => {{
+    (decrypt, $group:ident, $module:ident, $width:ident, $hash:ident, $mgf:ident) => {{
         use tiny_crypto_rust::rsa::$module::PrivateKeyComponents;
-        if ($group.width, $group.hash, $group.mgf) == ($width, stringify!($hash), stringify!($mgf))
+        if ($group.width, $group.hash, $group.mgf)
+            == (sys::$width as usize, stringify!($hash), stringify!($mgf))
         {
-            type Cipher = Oaep<$width, $hash, $mgf>;
+            const WIDTH: usize = sys::$width as usize;
+            type Cipher = Oaep<WIDTH, $hash, $mgf>;
             let [n, e, d, p, q] = [
                 "modulus",
                 "publicExponent",
@@ -346,7 +349,7 @@ macro_rules! replay_oaep_operation {
                 &p,
                 &q,
             );
-            $group.replay::<$width>(
+            $group.replay::<WIDTH>(
                 Cipher::decrypt_workspace_words(),
                 |label, ciphertext, output, scratch| {
                     let mut work =
@@ -364,7 +367,7 @@ macro_rules! replay_oaep_operation {
             return true;
         }
     }};
-    ($other:ident, $group:ident, $module:ident, $width:literal, $hash:ident, $mgf:ident) => {};
+    ($other:ident, $group:ident, $module:ident, $width:ident, $hash:ident, $mgf:ident) => {};
 }
 
 include!(concat!(env!("OUT_DIR"), "/oaep_profiles.rs"));

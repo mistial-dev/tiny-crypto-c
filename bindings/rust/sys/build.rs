@@ -1522,6 +1522,13 @@ enum tc_rust_rsa_prepare_values {
     TC_RSA_##operation##_##width##_WORDS = TC_RSA_##operation##_WORKSPACE_WORDS(width),
 #define TC_RUST_RSA_WIDTHS(entry, operation) \
     entry(operation, 1024) entry(operation, 2048) entry(operation, 3072) entry(operation, 4096)
+#if TC_RSA_PSS_MASK || TC_RSA_OAEP_MASK
+#define TC_RUST_RSA_BYTES(operation, width) TC_RSA_##width##_BYTES = (width) / 8u,
+enum tc_rust_rsa_modulus_bytes {
+    TC_RUST_RSA_WIDTHS(TC_RUST_RSA_BYTES, MODULUS)
+};
+#undef TC_RUST_RSA_BYTES
+#endif
 #if TC_RSA_VERIFY_MASK
 enum tc_rust_rsa_verify_words {
     TC_RUST_RSA_WIDTHS(TC_RUST_RSA_WORDS, VERIFY)
@@ -1534,11 +1541,11 @@ enum tc_rust_rsa_sign_words {
 #endif
 #if TC_RSA_OAEP_MASK
 enum tc_rust_rsa_oaep_overhead {
-    TC_RSA_OAEP_SHA1_OVERHEAD = TC_RSA_OAEP_OVERHEAD(20),
-    TC_RSA_OAEP_SHA224_OVERHEAD = TC_RSA_OAEP_OVERHEAD(28),
-    TC_RSA_OAEP_SHA256_OVERHEAD = TC_RSA_OAEP_OVERHEAD(32),
-    TC_RSA_OAEP_SHA384_OVERHEAD = TC_RSA_OAEP_OVERHEAD(48),
-    TC_RSA_OAEP_SHA512_OVERHEAD = TC_RSA_OAEP_OVERHEAD(64),
+    TC_RSA_OAEP_SHA1_OVERHEAD = TC_RSA_OAEP_OVERHEAD(TC_SHA1_DIGESTLEN),
+    TC_RSA_OAEP_SHA224_OVERHEAD = TC_RSA_OAEP_OVERHEAD(TC_SHA224_DIGESTLEN),
+    TC_RSA_OAEP_SHA256_OVERHEAD = TC_RSA_OAEP_OVERHEAD(TC_SHA256_DIGESTLEN),
+    TC_RSA_OAEP_SHA384_OVERHEAD = TC_RSA_OAEP_OVERHEAD(TC_SHA384_DIGESTLEN),
+    TC_RSA_OAEP_SHA512_OVERHEAD = TC_RSA_OAEP_OVERHEAD(TC_SHA512_DIGESTLEN),
 };
 enum tc_rust_rsa_oaep_words {
     TC_RUST_RSA_WIDTHS(TC_RUST_RSA_WORDS, ENCRYPT)
@@ -1657,6 +1664,8 @@ enum tc_rust_rsa_oaep_words {
         .allowlist_type("TC_GZIP_workspace")
         .opaque_type("TC_GZIP_workspace")
         .allowlist_type("tc_rust_rsa_(raw_public|raw_private|verify|sign|oaep)_words|tc_rust_rsa_(inspection|prepare)_values|tc_rust_rsa_oaep_overhead")
+        .allowlist_type("tc_rust_rsa_modulus_bytes")
+        .allowlist_var("TC_SHA(1|224|256|384|512)_DIGESTLEN")
         .allowlist_var("TC_RSA_VALIDATION_ROUNDS")
         .allowlist_type("TC_DRBG|TC_DRBG_config")
         // The native state is private. Suppress nested union declarations that
