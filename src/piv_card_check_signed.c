@@ -101,9 +101,10 @@ static void digest_check(tc_piv_check_run* run, uint16_t container, unsigned gro
   tc_piv_check_add(run, &check);
 }
 
-/* One SECURITY_DIGEST per record of the mapping, dependent unless the map
- * was authenticated. A mapping that does not read gets one dependent entry
- * without a container. */
+/* Report one SECURITY_DIGEST per mapping record in card order, including a
+ * mapped CHUID. The live Rust workflow checks the CHUID digest before issuing
+ * additional mapped-object reads. An unauthenticated map yields dependency
+ * rows. If it cannot be parsed, report one dependency row without a container. */
 static void digest_checks(tc_piv_check_run* run, const TC_PIV_object* object, int authenticated)
 {
   TC_PIV_security_object parsed;

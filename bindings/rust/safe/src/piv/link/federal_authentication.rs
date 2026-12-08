@@ -600,6 +600,8 @@ impl<T: Transport> Link<'_, T> {
             .map_err(security_error)?,
             Check::Security,
         )?;
+        // Bind the CHUID used above to the authenticated Security Object
+        // before issuing additional reads for mapped objects.
         match_digest(
             &security,
             CHUID,

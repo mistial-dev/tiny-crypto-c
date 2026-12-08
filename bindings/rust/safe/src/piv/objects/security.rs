@@ -38,8 +38,9 @@ impl<'a> DataGroupMap<'a> {
         let encoded = self.encoded;
         (0..self.groups.count_ones() as usize).map(move |index| {
             let mut entry = MaybeUninit::uninit();
-            // The immutable map was validated by C. The group count equals
-            // the number of records, so each index is in bounds.
+            // Native validation admits one distinct group bit per record.
+            // The immutable map therefore ends at the same index as the
+            // native END result. Every index visited here must return OK.
             let result = unsafe {
                 ffi::tc_piv_security_mapping_at(span(encoded), index, entry.as_mut_ptr())
             };
