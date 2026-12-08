@@ -127,6 +127,12 @@ TC_TEST(repertoire)
   munit_assert_true(tc_unicode_mark(0x903));
   munit_assert_true(tc_unicode_mark(0x301));
   munit_assert_true(tc_unicode_mark(0x20dd));
+  munit_assert_true(tc_unicode_mark(0x94e));
+  munit_assert_true(tc_unicode_mark(0x94f));
+  munit_assert_false(tc_unicode_mark(0x5bd));
+  munit_assert_true(tc_unicode_allowed(0x5bd));
+  munit_assert_false(tc_unicode_allowed(0x94e));
+  munit_assert_false(tc_unicode_allowed(0x94f));
   munit_assert_false(tc_unicode_mark(0x904));
   munit_assert_false(tc_unicode_mark(0x20));
   munit_assert_false(tc_unicode_mark(0x110000));
