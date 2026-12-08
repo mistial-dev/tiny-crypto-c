@@ -60,10 +60,10 @@ always in plaintext (Part 2 section 4.2). `TC_PIV_application_read` checks the a
 - An optional DO `7F66` gives the card's largest command and response APDUs (ISO/IEC 7816-4
   section 12.8.1), including the 32769 that TWIC NEXGEN cards send as `02 02 80 01`. Other
   top-level DOs are skipped.
-- PIV version `01 00` is `TC_PIV_CARD`. TWIC `01 01` is `TC_TWIC_LEGACY_CARD` and `01 03`
-  `TC_TWIC_NEXGEN_CARD` (TWIC Part 2 v5 section 4.1). Another TWIC `01` sub-version is
-  `TC_PIV_UNSUPPORTED`, or Legacy with `TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE` (TWIC Part 3 v4
-  Appendix D.3).
+- PIV version `01 00` is `TC_PIV_CARD`. TWIC `01 01` is `TC_TWIC_LEGACY_CARD`. TWIC `01 03` (V8)
+  and `01 04` (V10) are `TC_TWIC_NEXGEN_CARD` (TWIC Part 2 v11 section 4 and Appendix J).
+  Another TWIC `01` sub-version returns `TC_PIV_UNSUPPORTED` unless the reader enables Legacy
+  compatibility with `TC_PIV_SELECT_TWIC_SUBVERSION_COMPATIBLE` (TWIC Part 3 Appendix D.3).
 
 The link follows the card's selection state (Part 2 sections 2.4.2 and 3.1.1):
 
@@ -376,7 +376,8 @@ possession only, so validate the certificate path, revocation and identifiers fi
 
 The certificate must assert digitalSignature, and an RSA exponent must be 65537 to 2^256 - 1
 (SP 800-78-5 section 3.1). The RSA-2048 end date of Table 10 uses the policy time.
-`TC_TWIC_NEXGEN_CARD` accepts only the RSA-2048 key `9E07` (TWIC Part 2 v5 sections 4.5 and 5.3).
+The implemented NEXGEN proof accepts RSA-2048 (`9E07`). ECC P-384 NEXGEN proofs remain unsupported
+(TSA TA-2026-TWIC003 v1, pp. 1–2 and TWIC Part 2 v11 sections 4.5 and 5.3).
 RSA challenges use SHA-256 with PKCS #1 v1.5, or PSS with MGF1 and a 32-byte salt. The command is
 GENERAL AUTHENTICATE (Part 2 Appendix A.4.1), chained above 255 bytes, and the answer must be
 exactly `7C {82 L signature}`.
@@ -402,7 +403,7 @@ The `twic` and `full` CMake targets include this route. For an unscoped CMake bu
 enable `TINY_CRYPTO_ENABLE_TWIC_NEXGEN_KEY_PROOF`.
 It draws 127 fresh random bytes and hashes them with SHA-256 before encoding the RSA-2048
 challenge. PSS draws a separate 32-byte salt. This follows TWIC Part 3 v4 section 4.4.4
-and the `9E07` command in Part 2 v5 sections 4.5 and 5.3. Use
+and the `9E07` command in Part 2 v5 and v11 sections 4.5 and 5.3. Use
 `TINY_CRYPTO_TWIC_NEXGEN_KEY_PROOF_PADDING` to select PKCS #1 v1.5, PSS, or both.
 
 Select the TWIC application, or explicitly request the PIV alternate route after checking

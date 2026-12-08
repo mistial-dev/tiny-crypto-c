@@ -57,6 +57,12 @@ fn twic_recognizes_both_profiles_and_requires_compatibility_for_unknown_subversi
         read_twic_application(&data, strict).unwrap().profile,
         CardProfile::TwicNexgen
     );
+    data[14] = 4;
+    for compatibility in [strict, TwicCompatibility::LegacyVersionOne] {
+        let application = read_twic_application(&data, compatibility).unwrap();
+        assert_eq!(application.profile, CardProfile::TwicNexgen);
+        assert_eq!(application.version, [1, 4]);
+    }
     data[14] = 1;
     assert_eq!(
         read_twic_application(&data, strict).unwrap().profile,

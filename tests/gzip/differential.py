@@ -60,14 +60,14 @@ def tree_cases():
         bits.put(int(symbol == 256), 1)
     bits.put(0, 1)  # The sole literal code is end-of-block; distance is unused.
     yield "empty distance alphabet", bits, True
-    # Distance codes 30 and 31 never occur (RFC 1951 section 3.2.6). zlib
-    # rejects a header declaring more than 30 of them; so does this decoder.
-    for distance_codes in (30, 31, 32):
-        bits = dynamic_header({0: 1, 1: 1}, distance_codes)
-        for symbol in range(257 + distance_codes):
-            bits.put(int(symbol == 256), 1)
-        bits.put(0, 1)  # End of block.
-        yield f"{distance_codes} distance codes", bits, distance_codes <= 30
+    # zlib caps the number of declared lengths at 30. The native decoder's
+    # RFC 1951 limit is covered by dynamic_32_distances.inc.
+    distance_codes = 30
+    bits = dynamic_header({0: 1, 1: 1}, distance_codes)
+    for symbol in range(257 + distance_codes):
+        bits.put(int(symbol == 256), 1)
+    bits.put(0, 1)  # End of block.
+    yield "30 declared distance lengths", bits, True
 
 
 def main():

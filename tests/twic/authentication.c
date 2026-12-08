@@ -42,6 +42,19 @@ static TC_status cancellation_read(void* context, size_t position, TC_bytes* out
   return TC_OK;
 }
 
+typedef struct {
+  Entropy input;
+  size_t challenge_bytes;
+} AuthenticationEntropy;
+
+static TC_status random_challenge(void* context, uint8_t* output, size_t length)
+{
+  AuthenticationEntropy* entropy = context;
+  if (!entropy->input.calls)
+    entropy->challenge_bytes = length;
+  return random_digest(&entropy->input, output, length);
+}
+
 static void authentication_workflow(EVP_PKEY* key, TC_bytes leaf,
                                     const TC_X509_trust_anchor* anchor,
                                     const TC_X509_path_options* path, const TC_bytes* candidates,
@@ -154,17 +167,19 @@ static void authentication_workflow(EVP_PKEY* key, TC_bytes leaf,
       mutable_leaf[leaf.length - 1] ^= 1;
     ExampleTWICWorkspace scratch;
     memset(&scratch, 0xa5, sizeof scratch);
-    Entropy entropy = {1, 0, 0};
+    AuthenticationEntropy entropy = {{1, 0, 0}, 0};
     size_t work = scenario == NO_WORK ? 0 : WORK_LIMIT;
     const ExampleTWICResult result = example_twic_authenticate(
-        &link, &request, (TC_random_source){random_digest, &entropy}, &scratch, &work);
+        &link, &request, (TC_random_source){random_challenge, &entropy}, &scratch, &work);
     TC_PIV_link_clear(&link);
     if (scenario == BAD_SIGNATURE)
       mutable_leaf[leaf.length - 1] ^= 1;
     munit_assert_int(result, ==, expected[scenario]);
     if (scenario != ACCEPTED && scenario != BAD_PROOF && scenario != SUPERSEDED) {
       munit_assert_size(card.calls, ==, 0);
-      munit_assert_size(entropy.calls, ==, 0);
+      munit_assert_size(entropy.input.calls, ==, 0);
+    } else {
+      munit_assert_size(entropy.challenge_bytes, ==, 127);
     }
     if (scenario != WRONG_PURPOSE) {
       const uint8_t* bytes = (const uint8_t*)&scratch;

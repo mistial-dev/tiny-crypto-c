@@ -785,15 +785,15 @@ public operation width set to `none`.
 
 ## Build and test options
 
-| Option                         | Default                              | Purpose                                      |
-| ------------------------------ | ------------------------------------ | -------------------------------------------- |
-| `TINY_CRYPTO_BUILD_TESTS`      | ON at top level, OFF as a subproject | Host tests                                   |
-| `TINY_CRYPTO_BUILD_BENCHMARKS` | ON at top level, OFF as a subproject | Host benchmarks for the selected profile     |
-| `TINY_CRYPTO_BUILD_FUZZERS`    | OFF                                  | libFuzzer targets, Clang only                |
-| `TINY_CRYPTO_SANITIZE`         | empty                                | Test sanitizers, such as `address,undefined` |
-| `TINY_CRYPTO_TEST_FULL`        | OFF                                  | Run the checked-in CAVP corpora              |
-| `TINY_CRYPTO_TEST_NULL_GUARD`  | OFF                                  | Repeat C test calls with NULL arguments      |
-| `TINY_CRYPTO_TEST_OPENSSL`     | OFF                                  | OpenSSL 3 cross-checks                       |
-| `TINY_CRYPTO_TEST_PIV_CARD`    | OFF                                  | PIV card hardware tests over PC/SC           |
+| Option                         | Default                                   | Purpose                                      |
+| ------------------------------ | ----------------------------------------- | -------------------------------------------- |
+| `TINY_CRYPTO_BUILD_TESTS`      | ON in a top-level checkout, OFF otherwise | Host tests                                   |
+| `TINY_CRYPTO_BUILD_BENCHMARKS` | ON in a top-level checkout, OFF otherwise | Host benchmarks for the selected profile     |
+| `TINY_CRYPTO_BUILD_FUZZERS`    | OFF                                       | libFuzzer targets, Clang only                |
+| `TINY_CRYPTO_SANITIZE`         | empty                                     | Test sanitizers, such as `address,undefined` |
+| `TINY_CRYPTO_TEST_FULL`        | OFF                                       | Run the checked-in CAVP corpora              |
+| `TINY_CRYPTO_TEST_NULL_GUARD`  | OFF                                       | Repeat C test calls with NULL arguments      |
+| `TINY_CRYPTO_TEST_OPENSSL`     | OFF                                       | OpenSSL 3 cross-checks                       |
+| `TINY_CRYPTO_TEST_PIV_CARD`    | OFF                                       | PIV card hardware tests over PC/SC           |
 
 [Running the tests](testing.md#test-options) lists the corpus and fixture options.

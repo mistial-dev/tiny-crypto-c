@@ -239,12 +239,16 @@ TC_TEST(discovery_twic)
   munit_assert_int(discovery_read(&value, TC_PIV_DISCOVERY_TWIC, &parsed), ==, TC_TLV_INVALID);
   value = discovery(NULL, 0x00, 0x00);
   munit_assert_int(discovery_read(&value, TC_PIV_DISCOVERY_TWIC, &parsed), ==, TC_TLV_INVALID);
-  /* The Legacy sub-version is a listed TWIC AID. Others are not. */
+  /* Legacy and NEXGEN V10 are listed TWIC AIDs (Part 2 v11 section 4). */
   uint8_t aid[sizeof twic_aid];
   memcpy(aid, twic_aid, sizeof aid);
   aid[10] = 0x01;
   value = discovery(aid, 0x00, 0x00);
   munit_assert_int(discovery_read(&value, TC_PIV_DISCOVERY_TWIC, &parsed), ==, TC_TLV_OK);
+  aid[10] = 0x04;
+  value = discovery(aid, 0x00, 0x00);
+  munit_assert_int(discovery_read(&value, TC_PIV_DISCOVERY_TWIC, &parsed), ==, TC_TLV_OK);
+  munit_assert_memory_equal(sizeof aid, parsed.aid.data, aid);
   aid[10] = 0x02;
   value = discovery(aid, 0x00, 0x00);
   munit_assert_int(discovery_read(&value, TC_PIV_DISCOVERY_TWIC, &parsed), ==, TC_TLV_INVALID);

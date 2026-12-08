@@ -29,6 +29,9 @@
     !TC_ENABLE_X509_REVOCATION_COVERAGE
 #error "Missing SP 800-73-5 capability"
 #endif
+#if !TC_ENABLE_X509_CRL_PREPARE_SOURCE
+#error "PIV and TWIC examples require source CRL preparation"
+#endif
 #endif
 
 #if EXPECT_TWIC || EXPECT_FULL

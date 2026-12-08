@@ -7,7 +7,6 @@
 #include "pki_octets_internal.h"
 #include "cms_base_internal.h"
 #include "piv_oid_internal.h"
-#include "twic_oid_internal.h"
 
 static int cms_kind_valid(TC_PIV_CMS_kind kind)
 {
@@ -74,12 +73,7 @@ TC_TLV_result TC_PIV_CMS_read(TC_bytes encoded, TC_PIV_CMS_kind kind,
         parsed.envelope.certificates.data)
       return TC_TLV_INVALID;
   } else {
-    TC_PIV_oid content = tc_piv_shared_oid_identify(parsed.envelope.content_type);
-#if TC_PIV_CMS_NEEDS_TWIC_OIDS
-    /* TWIC Part 2 v5 section 6 pairs these identifiers for both applications. */
-    if (content == TC_PIV_OID_UNKNOWN && selected.attribute_oids == TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC)
-      content = tc_twic_oid_identify(parsed.envelope.content_type);
-#endif
+    const TC_PIV_oid content = tc_piv_shared_oid_identify(parsed.envelope.content_type);
     if (content !=
         (kind == TC_PIV_CMS_CHUID ? TC_PIV_OID_CHUID_CONTENT : TC_PIV_OID_BIOMETRIC_CONTENT))
       return TC_TLV_INVALID;

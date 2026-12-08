@@ -1,9 +1,8 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * TWIC object identifiers from TWIC Part 2 v5 section 6. Each one has the
- * meaning of its PIV pair in piv_oid.c and uses the same arcs beneath the
- * TWIC root. */
+ * TWIC object identifiers from TWIC Part 2 v5 and v11 section 6. Entries
+ * with a PIV counterpart use the same suffix beneath the TWIC root. */
 #include "twic_oid_internal.h"
 #if TC_CMS_NEEDS_TWIC_ATTRIBUTE_OIDS || TC_PIV_HAS_TWIC_SIGNER_OIDS
 #include <string.h>

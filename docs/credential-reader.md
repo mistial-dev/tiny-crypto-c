@@ -12,9 +12,10 @@ commands build from `examples/credential_check`. For saved card objects, see
 The commands need an installed tiny-crypto-c package with TWIC support (`TC_ENABLE_TWIC`). The
 `desktop` resource profile and the `twic` [application target](targets.md) enable everything they
 use. A custom selection needs TLV with BER, DER, APDU, the PIV commands, CHUID, objects, OIDs,
-catalog and key proofs, FASC-N, TWIC with UUID, TPK and CCL, X.509 with path validation and
-revocation, CMS with validation, credential validation, key challenges, GZIP, RSA, EC and the
-certificates' hashes, including SHA-1.
+catalog and PIV key proofs, `TINY_CRYPTO_ENABLE_TWIC_NEXGEN_KEY_PROOF`, FASC-N, TWIC with UUID,
+TPK and CCL, X.509 with path validation,
+revocation and `TINY_CRYPTO_ENABLE_X509_CRL_PREPARE_SOURCE`, CMS with validation, credential
+validation, key challenges, GZIP, RSA, EC and the certificates' hashes, including SHA-1.
 
 ```sh
 cmake -S examples/credential_check -B build/credential-check \
@@ -44,7 +45,9 @@ build/credential-check/twic_authenticate \
 The command selects the TWIC application and reads the slot 9E certificate. Legacy TWIC switches
 to its PIV application for that step. It accepts either registered PIV/TWIC card-authentication
 purpose OID, validates the path and identifiers, checks the CCL, and verifies a fresh card challenge
-with native crypto. NEXGEN requires RSA-2048. RSA-1024 requires `--allow-rsa1024`. No PIN is sent.
+with native crypto. The command supports NEXGEN RSA-2048 cards. NEXGEN P-384 cards return an
+unsupported result (TSA TA-2026-TWIC003 v1, pp. 1–2). Legacy RSA-1024 requires `--allow-rsa1024`.
+No PIN is sent.
 
 | Option                       | Meaning                                                           |
 | ---------------------------- | ----------------------------------------------------------------- |
@@ -269,7 +272,9 @@ TWIC application and `TC_TWIC_LEGACY_CARD` after selecting the Legacy card's PIV
 The helper discovers the path from the source's issuer candidates and anchors. The path purpose
 must be the registered PIV or TWIC card-authentication OID the certificate uses, with
 digital-signature key usage and an explicit extended key usage match. It then reads the
-identifiers, checks CCL freshness and cancellation, and proves possession of the card key. A second
+identifiers, checks CCL freshness and cancellation, and proves possession of the card key. The
+NEXGEN proof draws 127 fresh random bytes before hashing the challenge (TWIC Part 3 section 4.4.4,
+step 12). A second
 CCL query catches a publication that supersedes the snapshot during card I/O. The command checks
 the snapshot again before its final path check.
 

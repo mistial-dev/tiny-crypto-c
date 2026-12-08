@@ -77,6 +77,9 @@ fn twic_discovery_reads_both_applications_on_nexgen() {
         (parsed.pin_usage.policy, parsed.pin_usage.preference),
         (0, 0)
     );
+    twic[14] = 4;
+    let parsed = Discovery::read(&twic, DiscoveryProfile::Twic).unwrap();
+    assert_eq!(parsed.aid[10], 4);
     twic[18] = 0x40;
     assert!(matches!(
         Discovery::read(&twic, DiscoveryProfile::Twic),

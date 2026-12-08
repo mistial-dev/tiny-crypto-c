@@ -56,6 +56,9 @@ fields and concatenated members. Each member has its own history, CRC32 and size
 output capacity and work cover the whole input. Trailing bytes outside a member fail. Decoded
 output doubles as back-reference history.
 
+Dynamic blocks may declare up to 32 distance code lengths (RFC 1951 §3.2.7).
+A reference using distance code 30 or 31 returns `TC_GZIP_INVALID`.
+
 GZIP checksums detect accidental corruption. Authenticate the decoded credential with signature
 and trust validation.
 

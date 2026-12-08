@@ -48,6 +48,9 @@ if(TINY_CRYPTO_BUILD_TESTS)
   add_test(NAME test_resource_profiles COMMAND ${CMAKE_COMMAND}
     -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR} -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/resource-profiles
     -DC_COMPILER=${CMAKE_C_COMPILER} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/resource_profiles.cmake)
+  add_test(NAME test_source_archive COMMAND ${CMAKE_COMMAND}
+    -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR} -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/source-archive
+    -DC_COMPILER=${CMAKE_C_COMPILER} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/source_archive.cmake)
   if(NOT MSVC)
     add_test(NAME test_trust_anchor_options COMMAND ${CMAKE_COMMAND}
       -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
@@ -130,6 +133,12 @@ if(TINY_CRYPTO_BUILD_TESTS)
         -DC_COMPILER=${CMAKE_C_COMPILER} -DSBOX=${sbox} -DSBOX_VALUE=${value}
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/benchmark_profile.cmake)
   endforeach()
+  add_test(NAME test_benchmark_piv_sm
+    COMMAND ${CMAKE_COMMAND}
+      -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
+      -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/benchmark-piv-sm
+      -DC_COMPILER=${CMAKE_C_COMPILER} -DPIV_SM=ON
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/benchmark_profile.cmake)
 
   add_test(NAME test_reject_des_without_consumer
     COMMAND ${CMAKE_COMMAND}

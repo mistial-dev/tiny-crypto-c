@@ -274,8 +274,9 @@ the pairing code. Every return clears the inventory, the link and the session an
 storage.
 
 `examples/piv_inspect/CMakeLists.txt` builds the `piv_inspect` command against an installed
-package that has the card check, key proofs, secure messaging framing and the VCI, with the PC/SC
-transport of `examples/credential_pcsc.c`. Run it on SD 33 card 2 with the pinned issuing CAs
+package that has the card check, key proofs, secure messaging framing, VCI and
+`TINY_CRYPTO_ENABLE_X509_CRL_PREPARE_SOURCE`. It uses the PC/SC transport of
+`examples/credential_pcsc.c`. Run it on SD 33 card 2 with the pinned issuing CAs
 ([SD 33 test cards](testing.md#sd-33-test-cards)):
 
 ```sh

@@ -46,7 +46,8 @@ add_subdirectory(path/to/tiny-crypto-c)
 target_link_libraries(firmware PRIVATE tiny-crypto-c::tiny-crypto-c)
 ```
 
-When included as a subproject, host tests and benchmarks default to `OFF`.
+Host tests and benchmarks default to `ON` in a top-level repository checkout and to `OFF` in a
+subproject or source archive. Use a repository checkout to build host tests and benchmarks.
 
 ## Installing
 

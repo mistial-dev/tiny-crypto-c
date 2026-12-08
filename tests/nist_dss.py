@@ -17,7 +17,7 @@ CURVES = {"P-192": 192, "P-256": 256, "P-384": 384}
 HASHES = {"SHA1": "SHA-1", "SHA224": "SHA-224", "SHA256": "SHA-256",
           "SHA384": "SHA-384", "SHA512": "SHA-512"}
 EXPECTED = {"ecdsa pkv": 180, "ecdsa keypair": 150,
-            "ecdsa siggen": 720, "ecdsa sigver": 1125,
+            "ecdsa siggen": 720, "ecdsa siggen.txt": 720, "ecdsa sigver": 1125,
             "rsa siggen15": 80, "rsa siggenpss": 80,
             "rsa sigver v15": 270, "rsa sigver pss": 270,
             "rsa keygen": 2200}
@@ -278,8 +278,7 @@ if __name__ == "__main__":
         siggen_txt = directory / "SigGen.txt"
         if siggen_txt.is_file():
             lines, skip = ec_siggen_txt_vectors(directory)
-            if not lines:
-                raise ValueError("ecdsa siggen.txt: parsed 0 supported records")
+            check_count("ecdsa siggen.txt", lines, skip)
             if args.ecdsa_reader:
                 run_reader(args.ecdsa_reader, lines, skip, "ecdsa siggen.txt")
             else:

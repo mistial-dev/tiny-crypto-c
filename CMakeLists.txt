@@ -24,10 +24,19 @@ include(cmake/Profiles.cmake)
 # them and selects the sources they compile.
 include(cmake/Features.cmake)
 
-if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  option(TINY_CRYPTO_BUILD_TESTS "Build host tests" ON)
-else()
-  option(TINY_CRYPTO_BUILD_TESTS "Build host tests" OFF)
+set(tc_tests_available OFF)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/support/munit.c" AND
+   EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tools/pki_fixtures.py" AND
+   EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tools/sm_fixtures.py")
+  set(tc_tests_available ON)
+endif()
+set(tc_tests_default OFF)
+if(PROJECT_IS_TOP_LEVEL AND tc_tests_available)
+  set(tc_tests_default ON)
+endif()
+option(TINY_CRYPTO_BUILD_TESTS "Build host tests" ${tc_tests_default})
+if(TINY_CRYPTO_BUILD_TESTS AND NOT tc_tests_available)
+  message(FATAL_ERROR "Host tests require the tests and tools directories from a source checkout")
 endif()
 option(TINY_CRYPTO_TEST_FULL "Run checked-in CAVP corpora" OFF)
 option(TINY_CRYPTO_BUILD_FFI "Build the host shared library for foreign language bindings" OFF)

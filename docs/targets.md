@@ -35,8 +35,9 @@ Exactly the algorithms SP 800-78-5 allows for SP 800-73-5, plus the readers the 
 | Compressed certificates             | GZIP                                                 | SP 800-73-5 Part 1 appendix A |
 
 It also enables TLV with BER, DER, the APDU channel, PIV commands, OIDs, CHUID and object readers,
-FASC-N, X.509 parsing, path validation, CRL revocation, CMS and CMS validation, key challenges, PIV
-CVCs, secure messaging, VCI, the catalog, key proofs, credential validation and the card check.
+FASC-N, X.509 parsing, path validation, CRL revocation, incremental CRL preparation from byte
+sources, CMS and CMS validation, key challenges, PIV CVCs, secure messaging, VCI, the catalog,
+key proofs, credential validation and the card check.
 TWIC support stays off.
 
 SP 800-78-5 still lists two items this target omits:
