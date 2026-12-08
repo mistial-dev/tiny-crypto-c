@@ -37,6 +37,9 @@ static TC_X509_signature_result verify_ecdsa(const digest_check* check)
   TC_work_budget budget = {TC_EC_operation_work(key->curve, TC_EC_OPERATION_VERIFY)};
   if (!width || !budget.remaining)
     return TC_X509_SIGNATURE_UNSUPPORTED;
+  /* RFC 5480 2.2 permits compressed points. Native EC uses uncompressed points. */
+  if (key->key.length == width + 1 && (key->key.data[0] == 0x02 || key->key.data[0] == 0x03))
+    return TC_X509_SIGNATURE_UNSUPPORTED;
   if (!check->ec)
     return TC_X509_SIGNATURE_ERROR;
   /* Reserve fixed public work for two scalar multiplies and inversions. */
