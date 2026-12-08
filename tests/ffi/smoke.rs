@@ -117,7 +117,8 @@ fn check_ecdsa(enabled: bool, key: &[u8], digest: &[u8], mut signature: Vec<u8>)
     let offset = scratch.as_mut_ptr().align_offset(alignment);
     let storage = &mut scratch[offset..offset + size];
     assert_eq!(verify(&signature, storage), OK);
-    signature.fill(0);
+    // The RFC 6979 sample still has two in-range scalars after this change.
+    *signature.last_mut().unwrap() ^= 1;
     assert_eq!(verify(&signature, storage), INVALID);
 }
 

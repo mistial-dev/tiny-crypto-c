@@ -913,6 +913,16 @@ def main():
                 }, check=True,
             )
         if args.family in {None, "piv_cvc_verify"}:
+            profile.write_text('schema = 1\nselect = ["piv-cvc-verify-intermediate"]\n')
+            rejected = subprocess.run(
+                ["cargo", "check", "--locked", "-p", "tiny-crypto-rust"],
+                cwd=ROOT, env={**os.environ, "TINY_CRYPTO_CONFIG": str(profile)},
+                capture_output=True, text=True,
+            )
+            diagnostic = "piv-cvc-verify-intermediate requires a CVC verification curve"
+            if rejected.returncode == 0 or diagnostic not in rejected.stderr:
+                raise SystemExit(f"Expected selector error ({diagnostic}): {rejected.stderr}")
+
             profile.write_text('schema = 1\nselect = ["piv-cvc-verify-p256", "p384-validate-public-key"]\n')
             subprocess.run(
                 ["cargo", "test", "--locked", "-p", "tiny-crypto-rust", "--test", "piv_cvc_verify",

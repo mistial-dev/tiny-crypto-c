@@ -458,7 +458,7 @@ macro_rules! pkcs1v15_digest {
 
 macro_rules! modulus {
     ($keygen:literal, $raw_public:literal, $raw_private:literal, $validate_key:literal, $validate_crt:literal, $derive_crt:literal, $module:ident, $bits:literal, $bits_name:literal, $modulus:literal, $prime:literal,
-       $raw_words:ident, $verify_words:ident, $sign_words:ident,
+       $raw_words:ident, $raw_private_words:ident, $verify_words:ident, $sign_words:ident,
       $(($v15:literal, $verify:literal, $prepared:literal, $sign:literal, $sign_crt:literal, $digest:ident, $hash:ident, $size:literal)),+) => {
         #[cfg(any(tc_rsa_oaep_private = $bits_name, tc_rsa_pss_private = $bits_name, tc_rsa_oaep_public = $bits_name, tc_rsa_pss_public = $bits_name, tc_capability = $keygen, tc_capability = $raw_public, tc_capability = $raw_private, tc_capability = $validate_key, tc_capability = $validate_crt, tc_capability = $derive_crt, $(tc_capability = $v15, tc_capability = $verify, tc_capability = $prepared, tc_capability = $sign, tc_capability = $sign_crt),+))]
         pub mod $module {
@@ -477,6 +477,14 @@ macro_rules! modulus {
             /// Borrowed key components for full-width, blinded private exponentiation.
             #[cfg(tc_capability = $raw_private)]
             pub type RawPrivateKey<'a> = super::raw_private::RawPrivateKey<'a, $modulus>;
+
+            #[cfg(tc_capability = $raw_private)]
+            impl RawPrivateKey<'_> {
+                /// Scratch limbs required for [Self::apply_raw].
+                pub const fn raw_workspace_words() -> usize {
+                    tiny_crypto_c_sys::$raw_private_words as usize
+                }
+            }
 
             /// Borrowed two-prime RSA key components for import and inspection.
             #[cfg(any(tc_rsa_oaep_private = $bits_name, tc_rsa_pss_private = $bits_name, tc_capability = $validate_key, tc_capability = $validate_crt, tc_capability = $derive_crt, $(tc_capability = $sign, tc_capability = $sign_crt),+))]
@@ -549,6 +557,7 @@ modulus!(
     128,
     64,
     tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_1024_WORDS,
+    tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_1024_WORDS,
     tc_rust_rsa_verify_words_TC_RSA_VERIFY_1024_WORDS,
     tc_rust_rsa_sign_words_TC_RSA_SIGN_1024_WORDS,
     (
@@ -616,6 +625,7 @@ modulus!(
     256,
     128,
     tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_2048_WORDS,
+    tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_2048_WORDS,
     tc_rust_rsa_verify_words_TC_RSA_VERIFY_2048_WORDS,
     tc_rust_rsa_sign_words_TC_RSA_SIGN_2048_WORDS,
     (
@@ -683,6 +693,7 @@ modulus!(
     384,
     192,
     tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_3072_WORDS,
+    tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_3072_WORDS,
     tc_rust_rsa_verify_words_TC_RSA_VERIFY_3072_WORDS,
     tc_rust_rsa_sign_words_TC_RSA_SIGN_3072_WORDS,
     (
@@ -750,6 +761,7 @@ modulus!(
     512,
     256,
     tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_4096_WORDS,
+    tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_4096_WORDS,
     tc_rust_rsa_verify_words_TC_RSA_VERIFY_4096_WORDS,
     tc_rust_rsa_sign_words_TC_RSA_SIGN_4096_WORDS,
     (

@@ -674,11 +674,15 @@ fn main() {
             "{capability} requires piv-sm-cs2 or piv-sm-cs7"
         );
     }
+    let has_piv_cvc_curve =
+        selected.contains("piv-cvc-verify-p256") || selected.contains("piv-cvc-verify-p384");
+    assert!(
+        !selected.contains("piv-cvc-verify-intermediate") || has_piv_cvc_curve,
+        "piv-cvc-verify-intermediate requires a CVC verification curve"
+    );
     assert!(
         !selected.contains("piv-cvc-signer-authenticate")
-            || (selected.contains("x509-trust-validate")
-                && (selected.contains("piv-cvc-verify-p256")
-                    || selected.contains("piv-cvc-verify-p384"))),
+            || (selected.contains("x509-trust-validate") && has_piv_cvc_curve),
         "piv-cvc-signer-authenticate requires x509-trust-validate and a CVC verification curve"
     );
     assert!(
