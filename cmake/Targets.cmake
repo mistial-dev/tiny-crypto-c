@@ -39,7 +39,10 @@ set(tc_target_piv
   TC_ENABLE_CMS TC_ENABLE_CMS_SIGNED_DATA_DER TC_ENABLE_CMS_SIGNED_DATA_BER TC_ENABLE_CMS_VALIDATION TC_ENABLE_KEY_CHALLENGE
   TC_ENABLE_PIV_COMMAND TC_ENABLE_LDS TC_ENABLE_PIV_OBJECTS TC_ENABLE_PIV_CVC TC_ENABLE_CREDENTIAL
   TC_ENABLE_PIV_SM TC_PIV_SM_ENABLE_CS2 TC_PIV_SM_ENABLE_CS7 TC_ENABLE_PIV_SM_APDU
-  TC_ENABLE_PIV_VCI TC_ENABLE_PIV_CATALOG TC_ENABLE_PIV_KEY_PROOF TC_ENABLE_PIV_CARD_CHECK)
+  TC_ENABLE_PIV_VCI TC_ENABLE_PIV_CATALOG TC_ENABLE_PIV_KEY_PROOF TC_ENABLE_PIV_CARD_CHECK
+  TC_ENABLE_PIV_INVENTORY TC_ENABLE_PIV_CERTIFICATE_IDENTITY TC_ENABLE_PIV_CHUID_AUTHENTICATION
+  TC_ENABLE_PIV_SECURITY_AUTHENTICATION TC_ENABLE_PIV_CVC_SIGNER_AUTHENTICATION
+  TC_ENABLE_CMS_SIGNED_DATA_PATH TC_ENABLE_X509_REVOCATION_COVERAGE)
 
 # TWIC Part 2 v5: SHA-1 and RSA-1024 for Legacy TWIC signatures and key
 # proofs (section 3.3.4), the TWIC Privacy Key and its barcode (section 4.9,
@@ -47,7 +50,9 @@ set(tc_target_piv
 # canceled card list (Part 4).
 set(tc_target_twic ${tc_target_piv}
   TC_ENABLE_TWIC TC_ENABLE_TWIC_UUID TC_ENABLE_SHA1 TC_RSA_ENABLE_1024
-  TC_ENABLE_AAMVA TC_ENABLE_TWIC_TPK TC_ENABLE_TWIC_CCL TC_ENABLE_TWIC_OBJECT_CRYPTO)
+  TC_ENABLE_AAMVA TC_ENABLE_TWIC_TPK TC_ENABLE_TWIC_CCL TC_ENABLE_TWIC_OBJECT_CRYPTO
+  TC_ENABLE_TWIC_NEXGEN_KEY_PROOF TC_ENABLE_TWIC_CERTIFICATE_IDENTITY
+  TC_ENABLE_TWIC_CVC_SIGNER_AUTHENTICATION)
 
 # dfc-core uses AES-128 ECB, CBC and CMAC, DES ECB, CBC and CMAC with single
 # DES, two-key and three-key TDEA keys, AN10922 key diversification and the
@@ -80,11 +85,11 @@ set(tc_target_features ${tc_target_${TINY_CRYPTO_TARGET}} ${tc_platform_features
 set(tc_target_switch_pattern
   "^TC_(ENABLE_|AES_ENABLE_|DES_ENABLE_|TLV_ENABLE_|EC_ENABLE_|RSA_ENABLE_|PIV_SM_ENABLE_|DRBG_ENABLE_|TAF_ENABLE_)")
 
-# The full preset enables these card workflows. Their subordinate selectors
-# default to off in resource profiles so individual builds can opt in.
-set(tc_full_required_selectors
+# Card workflows require profile selectors that otherwise default to off.
+set(tc_piv_required_selectors
   TC_PIV_ENABLE_CMS_CHUID
-  TC_PIV_INVENTORY_ENABLE_PIV
+  TC_PIV_INVENTORY_ENABLE_PIV)
+set(tc_twic_required_selectors ${tc_piv_required_selectors}
   TC_PIV_INVENTORY_ENABLE_TWIC_LEGACY
   TC_PIV_INVENTORY_ENABLE_TWIC_NEXGEN)
 
@@ -95,7 +100,9 @@ function(tc_target_default macro output)
   elseif(macro MATCHES "^(TC_(AES|DES)_ENABLE_(ECB|CBC|CFB[0-9]+))_(ENCRYPT|DECRYPT)(_INVERSE)?$")
     get_property(mode GLOBAL PROPERTY TC_FEATURE_VALUE_${CMAKE_MATCH_1})
     set(${output} ${mode} PARENT_SCOPE)
-  elseif(TINY_CRYPTO_TARGET STREQUAL "full" AND macro IN_LIST tc_full_required_selectors)
+  elseif((TINY_CRYPTO_TARGET STREQUAL "piv" AND macro IN_LIST tc_piv_required_selectors) OR
+         ((TINY_CRYPTO_TARGET STREQUAL "twic" OR TINY_CRYPTO_TARGET STREQUAL "full") AND
+          macro IN_LIST tc_twic_required_selectors))
     set(${output} 1 PARENT_SCOPE)
   elseif(NOT macro MATCHES "${tc_target_switch_pattern}")
     set(${output} "" PARENT_SCOPE)
