@@ -212,6 +212,7 @@ def expected_symbols(family, selector):
     if family == "piv_certificate_profile":
         symbols = COMMON | {
             "TC_PIV_certificate_identity_read", "TC_PIV_oid_identify",
+            "TC_PIV_civ_content_signing_policy",
             "TC_PIV_card_identifiers_read", "TC_PIV_card_identifiers_match",
             "TC_PIV_authentication_identifiers_read",
         }
