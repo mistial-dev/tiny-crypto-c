@@ -297,8 +297,13 @@ TC_RSA_result tc_rsa_crt_consistent(const tc_rsa_private_view* key, tc_mp_scratc
   tc_mp_from_be_padded(p, p_bytes.data, p_bytes.length, length);
   tc_mp_from_be_padded(q, q_bytes.data, q_bytes.length, length);
   tc_mp_from_be_padded(d, d_bytes.data, d_bytes.length, length);
+  /* RFC 8017 3.2 requires odd prime factors. The low-limb decrement needs oddness. */
+  if (!(p[0] & q[0] & 1u)) {
+    TC_secure_zero(scratch, required * sizeof *scratch);
+    return TC_RSA_INVALID;
+  }
   --p[0];
-  --q[0]; /* Validated factors are odd; subtraction needs no borrow. */
+  --q[0];
   const tc_mp_word* factors[] = {p, q};
   const TC_bytes exponents[] = {dp_bytes, dq_bytes};
   unsigned matches = 1;
