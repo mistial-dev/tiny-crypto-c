@@ -48,10 +48,10 @@
 #if TC_ENABLE_PIV_VCI
 #include <tiny_crypto/piv_vci.hpp>
 #endif
-#if TC_ENABLE_PIV_CATALOG
+#if TC_PIV_HAS_CATALOG
 #include <tiny_crypto/piv_catalog.hpp>
 #endif
-#if TC_ENABLE_PIV_KEY_PROOF
+#if TC_PIV_NEEDS_KEY_PROOF
 #include <tiny_crypto/piv_key_proof.hpp>
 #endif
 #if TC_ENABLE_PIV_CARD_CHECK

@@ -2137,6 +2137,12 @@ if(TINY_CRYPTO_BUILD_TESTS)
       -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}
       -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/cpp_nodiscard.cmake)
   endif()
+  if(NOT MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_test(NAME test_cpp_card_selectors COMMAND ${CMAKE_COMMAND}
+      -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR} -DCXX_COMPILER=${CMAKE_CXX_COMPILER}
+      -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/cpp-card-selectors
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cmake/cpp_card_selectors.cmake)
+  endif()
   # A C build that includes a C++ header must stop at the header's guard.
   if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
     add_test(NAME test_cpp_headers_reject_c COMMAND ${CMAKE_COMMAND}

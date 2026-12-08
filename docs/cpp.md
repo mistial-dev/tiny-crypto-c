@@ -119,14 +119,16 @@ which block and feedback methods are available. `DES::encrypt_cbc_inverse` and
   first and clears the bound session while it exists. `PIVSM::native` returns the `TC_PIV_SM`.
   `piv_discovery_get` and `piv_vci_establish` in `piv_vci.hpp` take the `PIVLink` by reference
   under the same lifetime rule.
-- `PIVInventory` in `piv_catalog.hpp` wraps a `TC_PIV_inventory` over a caller object array. `read`
-  takes the `PIVLink`, an optional plan, the pool and the work counter. `find`, `size` and
-  `operator[]` return entries that borrow the pool. The destructor calls `TC_PIV_inventory_clear`,
-  which wipes the pool bytes in use and the object array, so both must outlive the object.
-  `piv_catalog_count`, `piv_catalog_at` and `piv_catalog_find` wrap the catalog lookups.
+- `piv_catalog_count`, `piv_catalog_at` and `piv_catalog_find` in `piv_catalog.hpp` are available
+  with the selected catalog tables. `PIVInventory` requires inventory support and wraps a
+  `TC_PIV_inventory` over a caller object array. `read` takes the `PIVLink`, an optional plan,
+  the pool and the work counter. `size` gives the entry count. `find` and `operator[]` return
+  entries that borrow the pool. The destructor calls `TC_PIV_inventory_clear`, which wipes the
+  pool bytes in use and the object array, so both must outlive the object.
 - `piv_key_prove` in `piv_key_proof.hpp` takes the `PIVLink`, the request, a `TC_random_source` by
   value, and the workspace and work budget by reference. `piv_key_parameters_select` wraps the key
-  policy.
+  policy. `twic_nexgen_key_prove` is available with `TC_ENABLE_TWIC_NEXGEN_KEY_PROOF` and takes a
+  TWIC NEXGEN proof request.
 - `piv_card_check` in `piv_card_check.hpp` takes the request, the workspace, the work counter and
   the report by reference. The report borrows the inventory pool and the workspace buffers.
   `piv_card_report_accepts` takes a requirement array, and `piv_card_prove_keys` takes the
