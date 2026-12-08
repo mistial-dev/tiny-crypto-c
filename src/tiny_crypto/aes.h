@@ -131,8 +131,9 @@ TC_status TC_AES_set_iv(struct TC_AES_ctx* ctx, TC_bytes iv);
  * one failure rule. They return TC_OK, or TC_ERROR with buf and ctx
  * unchanged for a NULL or unkeyed context, a context without an IV from
  * TC_AES_set_iv (CBC, CTR and OFB, even for an empty buf), a NULL buf with a
- * nonzero length, or a buf that overlaps ctx. An empty buf returns TC_OK. A
- * block cipher failure part way through wipes buf and clears ctx, so
+ * nonzero length, or a buf that overlaps ctx. CBC, CTR and OFB accept an
+ * empty buffer. ECB requires exactly TC_AES_BLOCKLEN bytes. A block cipher
+ * failure part way through wipes buf and clears ctx, so
  * neither partial output nor a broken chaining value survives. ECB takes a
  * const key schedule, so its failure wipes buf only.
  */

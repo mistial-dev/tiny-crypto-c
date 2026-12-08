@@ -79,15 +79,23 @@ public:
 #endif
 
 #if TC_AES_ENABLE_ECB_ENCRYPT
-  TC_CPP_NODISCARD TC_status encrypt_ecb(uint8_t* block) const noexcept
+  TC_CPP_NODISCARD TC_status encrypt_ecb(buffer block) const noexcept
   {
-    return TC_AES_ECB_encrypt(&ctx_.key, TC_buffer{block, TC_AES_BLOCKLEN});
+    return TC_AES_ECB_encrypt(&ctx_.key, block);
+  }
+  template <size_t N> TC_CPP_NODISCARD TC_status encrypt_ecb(uint8_t (&block)[N]) const noexcept
+  {
+    return encrypt_ecb(buffer{block, N});
   }
 #endif
 #if TC_AES_ENABLE_ECB_DECRYPT
-  TC_CPP_NODISCARD TC_status decrypt_ecb(uint8_t* block) const noexcept
+  TC_CPP_NODISCARD TC_status decrypt_ecb(buffer block) const noexcept
   {
-    return TC_AES_ECB_decrypt(&ctx_.key, TC_buffer{block, TC_AES_BLOCKLEN});
+    return TC_AES_ECB_decrypt(&ctx_.key, block);
+  }
+  template <size_t N> TC_CPP_NODISCARD TC_status decrypt_ecb(uint8_t (&block)[N]) const noexcept
+  {
+    return decrypt_ecb(buffer{block, N});
   }
 #endif
 #if TC_AES_ENABLE_CBC_ENCRYPT
@@ -310,11 +318,9 @@ private:
 #endif
 #endif
 
-/* The one-shot AEAD wrappers take a sized key and check its length before the
- * C call. A wrong length returns TC_ERROR and leaves every output unchanged.
- * GCM, CCM, EAX and EAX' take TC_AES_KEYLEN bytes. SIV takes
- * TC_AES_SIV_KEYLEN. Otherwise they follow the one-shot AEAD contract in
- * aes.h. */
+/* One-shot AEAD key lengths follow the C operation's configured widths.
+ * SIV takes a key bundle twice the selected AES key length. The C functions
+ * check lengths and apply the output rules in aes.h. */
 #if TC_AES_ENABLE_GCM && TC_AES_GCM_SEAL_ONESHOT_MASK
 TC_CPP_NODISCARD inline TC_status gcm_encrypt(bytes key, bytes iv, bytes aad, bytes plaintext,
                                               buffer ciphertext, buffer tag) noexcept

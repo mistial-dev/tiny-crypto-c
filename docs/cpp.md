@@ -49,11 +49,10 @@ The Arduino-style examples [`aes_ctr.cpp`](../examples/aes_ctr.cpp),
   messages and received tags are `bytes`. Outputs are `buffer` spans or fixed-size C arrays whose
   size is part of the type. Array overloads deduce the span length or capacity.
 - In-place block-mode calls (`encrypt_cbc`, `xcrypt_ctr` and the others), `AESDynamic` CBC and
-  `GCM::encrypt_update` take a `buffer`. `encrypt_ecb` and `decrypt_ecb` transform one fixed-size
-  block in place.
-- Wrappers check lengths before the C call. A wrong key or IV length, or a digest buffer whose
-  capacity differs from the digest size, returns `TC_ERROR`. Every argument error leaves outputs
-  unchanged.
+  `GCM::encrypt_update` take a `buffer`. Give `encrypt_ecb` and `decrypt_ecb` a buffer or array of
+  exactly one block. For a block in a larger array, pass a buffer covering that block.
+- Length checks follow the C contracts. A wrong key or IV length, or a digest buffer whose
+  capacity differs from the digest size, returns `TC_ERROR` before an output write.
 
 `tiny_crypto::ct_equal(a, b)` compares two `bytes` spans. It returns `TC_OK` for equal contents and
 lengths, `TC_MISMATCH` when the contents or lengths differ, and `TC_ERROR` for a span with NULL

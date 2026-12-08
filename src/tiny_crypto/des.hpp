@@ -73,15 +73,23 @@ public:
   }
 #endif
 #if TC_DES_ENABLE_ECB_ENCRYPT
-  TC_CPP_NODISCARD TC_status encrypt_ecb(uint8_t* block) const noexcept
+  TC_CPP_NODISCARD TC_status encrypt_ecb(buffer block) const noexcept
   {
-    return TC_DES_ECB_encrypt(&ctx_, TC_buffer{block, TC_DES_BLOCKLEN});
+    return TC_DES_ECB_encrypt(&ctx_, block);
+  }
+  template <size_t N> TC_CPP_NODISCARD TC_status encrypt_ecb(uint8_t (&block)[N]) const noexcept
+  {
+    return encrypt_ecb(buffer{block, N});
   }
 #endif
 #if TC_DES_ENABLE_ECB_DECRYPT
-  TC_CPP_NODISCARD TC_status decrypt_ecb(uint8_t* block) const noexcept
+  TC_CPP_NODISCARD TC_status decrypt_ecb(buffer block) const noexcept
   {
-    return TC_DES_ECB_decrypt(&ctx_, TC_buffer{block, TC_DES_BLOCKLEN});
+    return TC_DES_ECB_decrypt(&ctx_, block);
+  }
+  template <size_t N> TC_CPP_NODISCARD TC_status decrypt_ecb(uint8_t (&block)[N]) const noexcept
+  {
+    return decrypt_ecb(buffer{block, N});
   }
 #endif
 #if TC_DES_ENABLE_CBC_ENCRYPT

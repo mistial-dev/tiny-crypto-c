@@ -407,8 +407,8 @@ TWIC content and attribute identifiers. Enable BER independently when needed.
 | `TINY_CRYPTO_PIV_ENABLE_CBEFF_READ`                 | objects | objects | objects | objects | Read a PIV CBEFF envelope                                        |
 | `TINY_CRYPTO_PIV_ENABLE_CCC`                        | objects | objects | objects | objects | The PIV Card Capability Container reader                         |
 | `TINY_CRYPTO_PIV_ENABLE_CMS_CHUID`                  | OFF     | OFF     | OFF     | OFF     | Check the signed CHUID CMS profile                               |
-| `TINY_CRYPTO_ENABLE_PIV_SECURITY_AUTHENTICATION`    | OFF     | OFF     | OFF     | OFF     | Decode attached LDS for Rust Security Object authentication      |
-| `TINY_CRYPTO_ENABLE_PIV_CHUID_AUTHENTICATION`       | OFF     | OFF     | OFF     | OFF     | Apply native signer and card policy to Rust CHUID authentication |
+| `TINY_CRYPTO_ENABLE_PIV_SECURITY_AUTHENTICATION`    | OFF     | OFF     | OFF     | OFF     | Decode attached LDS for PIV Security Object checks               |
+| `TINY_CRYPTO_ENABLE_PIV_CHUID_AUTHENTICATION`       | OFF     | OFF     | OFF     | OFF     | Apply native signer and card policy to CHUID authentication      |
 | `TINY_CRYPTO_PIV_ENABLE_CMS_BIOMETRIC`              | OFF     | OFF     | OFF     | OFF     | Check a detached biometric CMS profile                           |
 | `TINY_CRYPTO_PIV_ENABLE_BIOMETRIC_EMBEDDED_SIGNER`  | OFF     | OFF     | OFF     | OFF     | Require a distinct key for an embedded biometric signer          |
 | `TINY_CRYPTO_PIV_ENABLE_CMS_SECURITY`               | OFF     | OFF     | OFF     | OFF     | Check the Security Object CMS profile                            |

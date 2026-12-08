@@ -134,6 +134,9 @@ TEST_CASE("DES ECB wrapper")
   uint8_t block[TC_DES_BLOCKLEN];
   REQUIRE(des.init({des_test_key, sizeof(des_test_key)}) == TC_OK);
   std::memcpy(block, des_test_pt, sizeof(block));
+  CHECK(des.encrypt_ecb({block, sizeof block - 1}) == TC_ERROR);
+  CHECK(des.decrypt_ecb({block, sizeof block - 1}) == TC_ERROR);
+  CHECK(std::memcmp(block, des_test_pt, sizeof block) == 0);
   CHECK(des.encrypt_ecb(block) == TC_OK);
   CHECK(std::memcmp(block, des_test_ct, sizeof(block)) == 0);
   CHECK(des.decrypt_ecb(block) == TC_OK);
@@ -244,10 +247,13 @@ TEST_CASE("TDEA ECB wrapper known answer")
   uint8_t data[sizeof(tdes3_pt)];
   REQUIRE(des.init({tdes3_key, sizeof(tdes3_key)}) == TC_OK);
   std::memcpy(data, tdes3_pt, sizeof(data));
-  CHECK(des.encrypt_ecb(data) == TC_OK);
+  CHECK(des.encrypt_ecb(data) == TC_ERROR);
+  CHECK(std::memcmp(data, tdes3_pt, sizeof data) == 0);
+  tiny_crypto::buffer first_block{data, TC_DES_BLOCKLEN};
+  CHECK(des.encrypt_ecb(first_block) == TC_OK);
   CHECK(std::memcmp(data, tdes3_ecb_ct, TC_DES_BLOCKLEN) == 0);
-  CHECK(des.decrypt_ecb(data) == TC_OK);
-  CHECK(std::memcmp(data, tdes3_pt, TC_DES_BLOCKLEN) == 0);
+  CHECK(des.decrypt_ecb(first_block) == TC_OK);
+  CHECK(std::memcmp(data, tdes3_pt, sizeof data) == 0);
 }
 #endif
 

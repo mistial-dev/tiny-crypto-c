@@ -105,8 +105,8 @@ void tc_piv_check_unread(const tc_piv_check_run* run, TC_PIV_check* check,
     break;
   case TC_PIV_OBJECT_DENIED:
     reason = TC_PIV_REASON_DENIED;
-    missing = !tc_twic_piv_read_denial_expected(run->twic_piv,
-                                               run->request->inventory->link.interface);
+    missing =
+        !tc_twic_piv_read_denial_expected(run->twic_piv, run->request->inventory->link.interface);
     break;
   case TC_PIV_OBJECT_RESTRICTED:
     reason = TC_PIV_REASON_RESTRICTED;

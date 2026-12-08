@@ -2656,6 +2656,8 @@
 #ifndef TC_DRBG_ENABLE_CTR
 #define TC_DRBG_ENABLE_CTR TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
+/* CTR_DRBG width values 0 through 7 are explicit AES width masks.
+ * Value 8 selects the configured dynamic-key widths. */
 #ifndef TC_AES_DRBG_CTR_DF_WIDTHS
 #define TC_AES_DRBG_CTR_DF_WIDTHS 8
 #endif
@@ -4289,6 +4291,7 @@
 #error "TC_ENABLE_TWIC_NEXGEN_KEY_PROOF must be 0 or 1"
 #endif
 #define TC_PIV_NEEDS_KEY_PROOF (TC_ENABLE_PIV_KEY_PROOF || TC_ENABLE_TWIC_NEXGEN_KEY_PROOF)
+/* Zero selects no RSA padding and makes RSA NEXGEN proofs unsupported. */
 #define TC_TWIC_NEXGEN_KEY_PROOF_V15 (1u << 0)
 #define TC_TWIC_NEXGEN_KEY_PROOF_PSS (1u << 1)
 #define TC_TWIC_NEXGEN_KEY_PROOF_ALL_PADDING 3u

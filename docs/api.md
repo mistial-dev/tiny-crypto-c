@@ -541,6 +541,7 @@ under one argument rule:
 
 - The context must be initialized, and an IV mode needs an IV from `set_iv`. `buf` may be `NULL`
   only with length zero.
+- ECB requires exactly one block.
 - CBC lengths are a multiple of the block size.
 - `buf`, an IV passed to `set_iv`, and CMAC or ISO 9797 input and tags must be disjoint from the
   context.

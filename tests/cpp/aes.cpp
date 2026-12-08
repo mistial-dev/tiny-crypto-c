@@ -109,6 +109,9 @@ TEST_CASE("AES ECB wrapper")
   uint8_t block[TC_AES_BLOCKLEN];
   REQUIRE(aes.init({kat_key, TC_AES_KEYLEN}) == TC_OK);
   std::memcpy(block, nist_plaintext, sizeof(block));
+  CHECK(aes.encrypt_ecb({block, sizeof block - 1}) == TC_ERROR);
+  CHECK(aes.decrypt_ecb({block, sizeof block - 1}) == TC_ERROR);
+  CHECK(std::memcmp(block, nist_plaintext, sizeof block) == 0);
   CHECK(aes.encrypt_ecb(block) == TC_OK);
   CHECK(std::memcmp(block, kat_ecb, sizeof(block)) == 0);
   CHECK(aes.decrypt_ecb(block) == TC_OK);
