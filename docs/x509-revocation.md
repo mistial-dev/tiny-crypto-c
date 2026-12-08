@@ -97,6 +97,11 @@ call and lie outside every workspace array.
 The signer arrays borrow views into the fixed source snapshot. OCSP verification uses the
 validation workspace. Insufficient storage or work returns `TC_TLV_LIMIT`.
 
+The resolver first checks the certificate's distribution points. If reason coverage is still
+incomplete, RFC 5280 section 6.3.3 allows other CRLs from the certificate issuer. This pass
+uses the issuer DN and issuer alternative names for the distribution point name. Issuing
+distribution point and reason constraints still apply.
+
 For each target, the resolver reuses scope groups across distribution point scans. It keeps the
 last validated signer path and its per-CRL signature results for repeat checks against that signer.
 Path members share verified dependencies within the call. Each call starts with an empty trust

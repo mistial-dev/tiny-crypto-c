@@ -217,6 +217,8 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
   processing.evidence = &pending;
   processing.query = &current_query;
   const size_t end = all_scopes ? index->count : reference + 1;
+  /* RFC 5280 6.3.3 also checks other issuer CRLs if coverage is incomplete.
+   * The synthetic point uses the issuer DN and the issuerAltName names. */
   int fallback = !fields->points.length;
   int alternative = 0;
   for (;;) {
