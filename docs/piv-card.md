@@ -397,7 +397,9 @@ The TWIC application proves `9E` on NEXGEN cards only, under its SELECT profile 
 section 5.3), and returns `TC_PIV_UNSUPPORTED` on Legacy cards. A TWIC Legacy card proves its card
 key on its PIV application, with `TC_TWIC_LEGACY_CARD` in the request.
 `TC_PIV_key_prove` draws a 32-byte digest for RSA. For the longer TWIC NEXGEN challenge,
-enable `TINY_CRYPTO_ENABLE_TWIC_NEXGEN_KEY_PROOF` and call `TC_TWIC_nexgen_key_prove`.
+call `TC_TWIC_nexgen_key_prove` (C) or `tiny_crypto::twic_nexgen_key_prove` (C++).
+The `twic` and `full` CMake targets include this route. For an unscoped CMake build,
+enable `TINY_CRYPTO_ENABLE_TWIC_NEXGEN_KEY_PROOF`.
 It draws 127 fresh random bytes and hashes them with SHA-256 before encoding the RSA-2048
 challenge. PSS draws a separate 32-byte salt. This follows TWIC Part 3 v4 section 4.4.4
 and the `9E07` command in Part 2 v5 sections 4.5 and 5.3. Use

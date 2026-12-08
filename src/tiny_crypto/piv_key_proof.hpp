@@ -40,6 +40,20 @@ piv_key_prove(PIVLink& link, const piv_key_proof_request& request, TC_random_sou
   return ::TC_PIV_key_prove(link.native(), &request, random, &provider, &workspace, &work);
 }
 
+#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
+typedef ::TC_TWIC_nexgen_proof_route twic_nexgen_proof_route;
+typedef ::TC_TWIC_nexgen_proof_request twic_nexgen_proof_request;
+
+/* TC_TWIC_nexgen_key_prove. */
+TC_CPP_NODISCARD inline piv_result
+twic_nexgen_key_prove(PIVLink& link, const twic_nexgen_proof_request& request,
+                      TC_random_source random, const TC_X509_signature_provider& provider,
+                      piv_key_proof_workspace& workspace, TC_work_budget& work) noexcept
+{
+  return ::TC_TWIC_nexgen_key_prove(link.native(), &request, random, &provider, &workspace, &work);
+}
+#endif
+
 } // namespace tiny_crypto
 #endif
 #endif
