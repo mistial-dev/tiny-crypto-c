@@ -87,8 +87,13 @@ static TC_X509_signature_result verify_rsa(const digest_check* check)
 #endif
   } else {
 #if TC_X509_NATIVE_RSA_PSS
+#if SIZE_MAX < UINT32_MAX
+    /* RFC 8017 9.1.2 requires the full salt length when checking emLen. */
+    if (algorithm->salt_length > SIZE_MAX)
+      return TC_X509_SIGNATURE_INVALID;
+#endif
     const TC_RSA_pss_options options = {algorithm->hash, algorithm->mgf_hash,
-                                        algorithm->salt_length};
+                                        (size_t)algorithm->salt_length};
     result = TC_RSA_verify_pss_digest(&public_key, &options, check->digest, check->signature,
                                       check->rsa, &budget);
 #else
