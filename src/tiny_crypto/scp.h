@@ -5,11 +5,11 @@
 /* GlobalPlatform Secure Channel Protocol cryptography and session state.
  *
  * SCP01 and SCP02 use two-key TDEA. SCP03 and SCP11 use AES for secure
- * messaging. This header exposes the protocol
- * cryptography and secure messaging without owning a card transport or
- * allocating memory.
+ * messaging. The caller owns transport and storage.
  *
- * Standards: GlobalPlatform Card Specification v2.3.1, appendices D and E.
+ * Standards: GlobalPlatform Card Specification v2.2.1 Appendix D (SCP01)
+ * and v2.3.1 Appendix E (SCP02), Amendment D v1.2 (SCP03), and
+ * Amendment F v1.4 (SCP11).
  * Configuration: TC_ENABLE_SCP and the protocol-specific TC_SCP_ENABLE_*
  * switches. Contracts: docs/api.md and docs/scp.md.
  */

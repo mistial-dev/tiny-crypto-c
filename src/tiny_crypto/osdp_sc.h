@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
-/* OSDP Secure Channel cryptography (Annex D) for ACU and PD.
+/* Detached OSDP Secure Channel cryptography for ACU and PD.
+ * Standards: SIA OSDP v2.2 Annex D. The caller handles framing and transport.
  * Configuration: TC_ENABLE_OSDP_SC uses private AES-128 and CBC helpers.
  * Contracts: docs/api.md. */
 #ifndef TINY_CRYPTO_OSDP_SC_H_
