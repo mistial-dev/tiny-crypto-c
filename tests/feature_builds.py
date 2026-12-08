@@ -190,18 +190,35 @@ def disabled_source_payload(size, directory):
         outputs.append(str(obj))
     if not outputs:
         return None
-    # Berkeley output totals sections, excluding the object file header.
-    measured = subprocess.run([size, "-B", *outputs], capture_output=True, text=True, check=True)
-    header, *rows = measured.stdout.splitlines()
-    # Mach-O uses separate Objective-C and other columns before the total.
-    columns = 6 if header.startswith("__TEXT") else 5
-    unexpected = []
+    # System V output names each section. GCC can attach a GNU property
+    # note to an otherwise empty ELF object when control-flow protection is
+    # enabled. Compiler identification and address-significance metadata
+    # also carry no library code or data.
+    metadata = {".comment", ".llvm_addrsig", ".note.GNU-stack", ".note.gnu.property"}
+    measured = subprocess.run([size, "-A", *outputs], capture_output=True, text=True, check=True)
     inspected = set()
-    for line in rows:
-        *_, total, hexadecimal, filename = line.split(maxsplit=columns)
+    unexpected = []
+    for block in measured.stdout.strip().split("\n\n"):
+        lines = block.strip().splitlines()
+        if not lines:
+            continue
+        filename = lines[0].removesuffix(":").rstrip()
+        if (filename not in outputs or filename in inspected or len(lines) < 3
+                or lines[1].split() != [
+                    "section", "size", "addr"]):
+            return "unexpected section size output: " + lines[0]
         inspected.add(filename)
-        if int(total):
-            unexpected.append(f"{Path(filename).stem}.c ({total} bytes)")
+        payload = 0
+        for line in lines[2:]:
+            section, length, *_ = line.split()
+            if section == "Total":
+                break
+            if section not in metadata:
+                payload += int(length)
+        else:
+            return "section size tool omitted the section total for " + filename
+        if payload:
+            unexpected.append(f"{Path(filename).stem}.c ({payload} bytes)")
     if inspected != set(outputs):
         return "section size tool did not report every disabled object"
     if unexpected:

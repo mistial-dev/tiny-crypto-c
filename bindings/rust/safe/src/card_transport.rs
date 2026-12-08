@@ -98,10 +98,10 @@ pub(crate) fn native_transport<T: Transport>(transport: &mut T) -> sys::TC_APDU_
     }
 }
 
-#[cfg(any(tc_piv_select, tc_capability = "apdu-channel"))]
+#[cfg(tc_apdu_exchange)]
 pub(crate) struct Exchange(sys::TC_APDU_exchange);
 
-#[cfg(any(tc_piv_select, tc_capability = "apdu-channel"))]
+#[cfg(tc_apdu_exchange)]
 impl Exchange {
     pub(crate) fn new() -> Self {
         // SAFETY: The native exchange requires zero-initialized storage.
@@ -149,7 +149,7 @@ impl Exchange {
     }
 }
 
-#[cfg(any(tc_piv_select, tc_capability = "apdu-channel"))]
+#[cfg(tc_apdu_exchange)]
 impl Drop for Exchange {
     fn drop(&mut self) {
         // SAFETY: The channel, its scratch, and response outlive this guard.

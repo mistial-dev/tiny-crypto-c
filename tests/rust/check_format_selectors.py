@@ -70,6 +70,12 @@ CREDENTIALS = {
     "twic-object-decrypt": "TC_TWIC_object_decrypt",
 }
 
+APDU_CHANNEL = {
+    "TC_APDU_channel_init", "TC_APDU_channel_init_manual", "TC_APDU_channel_clear",
+    "TC_APDU_channel_restrict", "TC_APDU_channel_exchanges_left", "TC_APDU_exchange_begin",
+    "TC_APDU_exchange_resume", "TC_APDU_exchange_abort", "TC_APDU_transceive",
+    "TC_APDU_transceive_proprietary",
+}
 PIV_LINK = {"TC_PIV_link_init", "TC_PIV_link_clear"}
 PIV_SM_LINK = PIV_LINK | {
     "TC_PIV_SM_key_request", "TC_PIV_link_secure", "TC_PIV_link_sm_peer_matches",
@@ -238,7 +244,7 @@ def expected_symbols(family, selector):
     if family == "piv_catalog":
         return COMMON | {"TC_PIV_catalog_count", "TC_PIV_catalog_at", "TC_PIV_catalog_find"}
     if family == "piv_inventory":
-        return expected_symbols("piv_catalog", selector) | PIV_LINK | {
+        return expected_symbols("piv_catalog", selector) | PIV_LINK | APDU_CHANNEL | {
             "TC_PIV_inventory_read", "TC_PIV_inventory_find", "TC_PIV_inventory_clear",
         }
     if family == "piv_sm":

@@ -466,6 +466,10 @@ fn main() {
     let piv_sm = enabled("piv-sm-cs2") || enabled("piv-sm-cs7");
     let piv_verify = enabled("piv-verify-status") || enabled("piv-pin-verify");
     let piv_select = enabled("piv-select") || enabled("twic-select") || piv_data || piv_verify;
+    emit_cfg(
+        "tc_apdu_exchange",
+        piv_select || piv_inventory || enabled("apdu-channel"),
+    );
     let piv_sm_link = enabled("piv-sm-link") || enabled("piv-vci");
     let piv_link =
         enabled("piv-link-state") || piv_select || piv_sm_link || piv_key_proof || piv_inventory;
