@@ -12,7 +12,7 @@ use super::cursor::Cursor;
 use super::CertificateWorkspace;
 use super::PublicKey;
 #[cfg(tc_x509_anchor_read)]
-use crate::der_algorithm::optional_span;
+use crate::optional_borrowed_span;
 use crate::span;
 #[cfg(tc_x509_anchor_read)]
 use crate::tlv::Limits;
@@ -80,7 +80,7 @@ pub struct TrustAnchor<'a> {
 
 #[cfg(tc_x509_anchor_read)]
 fn text(input: &[u8], raw: sys::TC_bytes) -> Result<Option<&str>, Error> {
-    optional_span(input, raw)?
+    optional_borrowed_span(input, raw)?
         .map(|bytes| core::str::from_utf8(bytes).map_err(|_| Error::NativeFailure))
         .transpose()
 }
@@ -90,14 +90,14 @@ fn anchor(input: &[u8], raw: sys::TC_X509_store_anchor) -> Result<TrustAnchor<'_
     let flags = raw.policy_flags;
     let replaced = raw.replaced_controls;
     Ok(TrustAnchor {
-        subject: optional_span(input, raw.trust.name)?,
+        subject: optional_borrowed_span(input, raw.trust.name)?,
         public_key: PublicKey::from_native(input, raw.trust.public_key)?,
-        key_identifier: optional_span(input, raw.key_id)?,
+        key_identifier: optional_borrowed_span(input, raw.key_id)?,
         title: text(input, raw.title)?,
         title_language: text(input, raw.title_language)?,
-        permitted_subtrees: optional_span(input, raw.names.permitted)?,
-        excluded_subtrees: optional_span(input, raw.names.excluded)?,
-        policy_set: optional_span(input, raw.policy_set)?,
+        permitted_subtrees: optional_borrowed_span(input, raw.names.permitted)?,
+        excluded_subtrees: optional_borrowed_span(input, raw.names.excluded)?,
+        policy_set: optional_borrowed_span(input, raw.policy_set)?,
         policy_flags: PolicyFlags {
             require_explicit_policy: flags & sys::TC_X509_PATH_REQUIRE_EXPLICIT_POLICY != 0,
             inhibit_mapping: flags & sys::TC_X509_PATH_INHIBIT_MAPPING != 0,
@@ -111,8 +111,8 @@ fn anchor(input: &[u8], raw: sys::TC_X509_store_anchor) -> Result<TrustAnchor<'_
             name_constraints: replaced & sys::TC_X509_ANCHOR_REPLACED_NAMES != 0,
             path_length: replaced & sys::TC_X509_ANCHOR_REPLACED_PATH_LEN != 0,
         },
-        extensions: optional_span(input, raw.extensions)?,
-        certificate_extensions: optional_span(input, raw.certificate_extensions)?,
+        extensions: optional_borrowed_span(input, raw.extensions)?,
+        certificate_extensions: optional_borrowed_span(input, raw.certificate_extensions)?,
     })
 }
 

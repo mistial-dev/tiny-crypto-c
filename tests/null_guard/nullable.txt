@@ -7,3 +7,4 @@ TC_EAC_CVC_check_encoding inherited   # used only when the subject omits its dom
 TC_TLV_stream_feed visit              # NULL feeds without callbacks
 TC_CMS_validate revocation_checked   # optional result, documented in validation.h
 TC_PIV_card_certificate_validate_with_ocsp ocsp # NULL uses the context CRLs
+TC_SCP11_host_confirm verified_receipt # NULL verifies without returning a receipt view

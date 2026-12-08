@@ -467,6 +467,10 @@ fn main() {
     let piv_verify = enabled("piv-verify-status") || enabled("piv-pin-verify");
     let piv_select = enabled("piv-select") || enabled("twic-select") || piv_data || piv_verify;
     let piv_sm_link = enabled("piv-sm-link") || enabled("piv-vci");
+    emit_cfg(
+        "tc_apdu_exchange",
+        piv_select || piv_inventory || piv_sm_link || piv_key_proof || enabled("apdu-channel"),
+    );
     let piv_link =
         enabled("piv-link-state") || piv_select || piv_sm_link || piv_key_proof || piv_inventory;
     let piv_chuid_signature = enabled("piv-object-chuid")
@@ -582,10 +586,10 @@ fn main() {
         emit_cfg(condition, active);
     }
     for (condition, prefix) in [("tc_lds", "lds-"), ("tc_lds_hash_check", "lds-hash-check-")] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if selected.split(',').any(|name| name.starts_with(prefix)) {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(
+            condition,
+            capabilities.clone().any(|name| name.starts_with(prefix)),
+        );
     }
     for (condition, prefix) in [
         ("tc_aamva", "aamva-"),
@@ -600,14 +604,12 @@ fn main() {
         ("tc_x509_signature", "x509-signature-"),
         ("tc_twic_ccl_index", "twic-ccl-index-"),
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if selected.split(',').any(|name| name.starts_with(prefix))
-            || (condition == "tc_fascn"
-                && selected.split(',').any(|name| name == "twic-uuid-match"))
-            || (condition == "tc_x509_signature" && key_challenge)
-        {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(
+            condition,
+            capabilities.clone().any(|name| name.starts_with(prefix))
+                || (condition == "tc_fascn" && enabled("twic-uuid-match"))
+                || (condition == "tc_x509_signature" && key_challenge),
+        );
     }
     emit_cfg("tc_twic_crypto", capabilities.clone().any(twic_crypto));
     emit_cfg(

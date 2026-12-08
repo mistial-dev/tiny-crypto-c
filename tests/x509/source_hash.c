@@ -624,6 +624,16 @@ TC_TEST(public_crl)
   munit_assert_int(
       TC_X509_crl_verify_prepared(&prepared_record, &issuer.public_key, &provider, &work), ==,
       TC_X509_SIGNATURE_VALID);
+  uint8_t signature[512];
+  munit_assert_size(prepared_record.crl.signature.length, >, 0);
+  munit_assert_size(prepared_record.crl.signature.length, <=, sizeof signature);
+  memcpy(signature, prepared_record.crl.signature.data, prepared_record.crl.signature.length);
+  signature[prepared_record.crl.signature.length - 1] ^= 1;
+  TC_X509_crl_record tampered = prepared_record;
+  tampered.crl.signature.data = signature;
+  work = 1000000;
+  munit_assert_int(TC_X509_crl_verify_prepared(&tampered, &issuer.public_key, &provider, &work), ==,
+                   TC_X509_SIGNATURE_INVALID);
   TC_X509_crl_record invalid = prepared_record;
   invalid.crl.signature_algorithm.oid = (TC_bytes){(const uint8_t*)&work, sizeof work};
   work = 1000000;

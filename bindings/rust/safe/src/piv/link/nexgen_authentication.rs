@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Authenticate a NEXGEN credential on the TWIC application.
 
+#[cfg(tc_capability = "twic-nexgen-authenticate-live")]
+use super::{accepted, CardError};
 use super::{
     key_proof::{NexgenPadding, NexgenRequest, NexgenRoute, Workspace as ProofWorkspace},
     twic_authentication::{finish, unix, validate_retained, CheckedCredential, Trust},
     Link, Transport,
 };
-#[cfg(tc_capability = "twic-nexgen-authenticate-live")]
-use super::{twic_authentication::accepted, CardError};
 use crate::{
     cms::path::trust::Options as CmsOptions,
     piv::certificate_profile::Profile,

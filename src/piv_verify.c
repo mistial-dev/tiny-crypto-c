@@ -109,17 +109,17 @@ static TC_PIV_result query_result(TC_PIV_link* link, uint8_t reference, uint16_t
   unsigned retries = RETRIES_MAXIMUM + 1u;
   const TC_PIV_status meaning =
       tc_piv_status_classify(sw, TC_PIV_COMMAND_VERIFY, link->application, &retries);
+  pin_status_record(link, reference, sw);
+  if (meaning != TC_PIV_SW_SUCCESS && meaning != TC_PIV_SW_VERIFY_FAILED)
+    return TC_PIV_CARD_STATUS;
   status->retries = 0;
   status->verified = 0;
   status->submitted = 0;
   status->retries_known = 0;
-  pin_status_record(link, reference, sw);
   if (meaning == TC_PIV_SW_SUCCESS) {
     status->verified = 1;
     return TC_PIV_OK;
   }
-  if (meaning != TC_PIV_SW_VERIFY_FAILED)
-    return TC_PIV_CARD_STATUS;
   if (retries <= RETRIES_MAXIMUM) {
     status->retries = retries;
     status->retries_known = 1;

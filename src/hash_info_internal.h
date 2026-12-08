@@ -20,6 +20,12 @@ static inline int tc_hash_sha_selected(TC_hash_algorithm hash, unsigned mask)
   return index < TC_HASH_SHA_FAMILY_COUNT && (mask & (1u << index)) != 0;
 }
 
+/* Some profile masks reserve an exact value to select every configured hash. */
+static inline int tc_hash_sha_selected_or_all(TC_hash_algorithm hash, unsigned mask, unsigned all)
+{
+  return mask == all || tc_hash_sha_selected(hash, mask);
+}
+
 typedef struct {
   TC_bytes oid;
   TC_bytes digest_info;
