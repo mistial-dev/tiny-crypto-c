@@ -117,7 +117,8 @@ lists the test vectors, captured fixtures, sanitizers, and fuzz targets.
   and [validation contexts](docs/validation.md).
 - **Smart cards.** [Application targets](docs/targets.md), [credential reader](docs/credential-reader.md),
   [card check](docs/piv-card-check.md), [APDUs](docs/apdu.md), [PIV commands](docs/piv-card.md),
-  [secure messaging](docs/piv-sm.md), [PIV CVCs](docs/piv-cvc.md), [FASC-N](docs/fascn.md),
+  [secure messaging](docs/piv-sm.md), [GlobalPlatform secure channel](docs/scp.md),
+  [OSDP Secure Channel](docs/osdp-sc.md), [PIV CVCs](docs/piv-cvc.md), [FASC-N](docs/fascn.md),
   [PIV and TWIC validation](docs/credential-validation.md), [TWIC canceled card lists](docs/twic-ccl.md),
   [TWIC barcodes](docs/twic-barcode.md), and [LDS security objects](docs/lds.md).
 

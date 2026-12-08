@@ -70,8 +70,14 @@ CREDENTIALS = {
     "twic-object-decrypt": "TC_TWIC_object_decrypt",
 }
 
+APDU_CHANNEL = {
+    "TC_APDU_channel_init", "TC_APDU_channel_init_manual", "TC_APDU_channel_clear",
+    "TC_APDU_channel_restrict", "TC_APDU_channel_exchanges_left", "TC_APDU_exchange_begin",
+    "TC_APDU_exchange_resume", "TC_APDU_exchange_abort", "TC_APDU_transceive",
+    "TC_APDU_transceive_proprietary",
+}
 PIV_LINK = {"TC_PIV_link_init", "TC_PIV_link_clear"}
-PIV_SM_LINK = PIV_LINK | {
+PIV_SM_LINK = PIV_LINK | APDU_CHANNEL | {
     "TC_PIV_SM_key_request", "TC_PIV_link_secure", "TC_PIV_link_sm_peer_matches",
     "TC_PIV_link_unsecure",
 }
@@ -79,12 +85,12 @@ PIV = {
     "piv-link-state": PIV_LINK | {"TC_PIV_link_info_get", "TC_PIV_link_status"},
     "piv-application": {"TC_PIV_application_read"},
     "twic-application": {"TC_PIV_application_read"},
-    "piv-select": PIV_LINK | {"TC_PIV_select"},
-    "twic-select": PIV_LINK | {"TC_PIV_select"},
-    "piv-get-data": PIV_LINK | {"TC_PIV_get_data"},
-    "twic-get-data": PIV_LINK | {"TC_PIV_get_data"},
-    "piv-verify-status": PIV_LINK | {"TC_PIV_verify_status"},
-    "piv-pin-verify": PIV_LINK | {"TC_PIV_pin_verify"},
+    "piv-select": PIV_LINK | APDU_CHANNEL | {"TC_PIV_select"},
+    "twic-select": PIV_LINK | APDU_CHANNEL | {"TC_PIV_select"},
+    "piv-get-data": PIV_LINK | APDU_CHANNEL | {"TC_PIV_get_data"},
+    "twic-get-data": PIV_LINK | APDU_CHANNEL | {"TC_PIV_get_data"},
+    "piv-verify-status": PIV_LINK | APDU_CHANNEL | {"TC_PIV_verify_status"},
+    "piv-pin-verify": PIV_LINK | APDU_CHANNEL | {"TC_PIV_pin_verify"},
     "piv-status": {"TC_PIV_status_classify"},
     "twic-status": {"TC_PIV_status_classify"},
     "piv-object-ccc": {"TC_PIV_CCC_read"},
@@ -206,6 +212,7 @@ def expected_symbols(family, selector):
     if family == "piv_certificate_profile":
         symbols = COMMON | {
             "TC_PIV_certificate_identity_read", "TC_PIV_oid_identify",
+            "TC_PIV_civ_content_signing_policy",
             "TC_PIV_card_identifiers_read", "TC_PIV_card_identifiers_match",
             "TC_PIV_authentication_identifiers_read",
         }
@@ -216,7 +223,7 @@ def expected_symbols(family, selector):
             })
         return symbols
     if family == "piv_key_proof":
-        proof = COMMON | PIV_LINK | {
+        proof = COMMON | PIV_LINK | APDU_CHANNEL | {
             "TC_PIV_key_parameters_select", "TC_PIV_key_prove", "TC_X509_read",
             "TC_key_challenge_clear", "TC_key_challenge_prepare", "TC_key_challenge_verify",
         }
@@ -227,7 +234,7 @@ def expected_symbols(family, selector):
         return proof
     if family == "twic_nexgen_key_proof":
         padding = "pss" if selector.endswith("-pss") else "v15"
-        return COMMON | PIV_LINK | {
+        return COMMON | PIV_LINK | APDU_CHANNEL | {
             "TC_TWIC_nexgen_key_prove", "TC_X509_read",
             "TC_key_challenge_clear", "TC_key_challenge_prepare", "TC_key_challenge_verify",
             "TC_RSA_modulus_supported", "TC_RSA_workspace_words",
@@ -238,7 +245,7 @@ def expected_symbols(family, selector):
     if family == "piv_catalog":
         return COMMON | {"TC_PIV_catalog_count", "TC_PIV_catalog_at", "TC_PIV_catalog_find"}
     if family == "piv_inventory":
-        return expected_symbols("piv_catalog", selector) | PIV_LINK | {
+        return expected_symbols("piv_catalog", selector) | PIV_LINK | APDU_CHANNEL | {
             "TC_PIV_inventory_read", "TC_PIV_inventory_find", "TC_PIV_inventory_clear",
         }
     if family == "piv_sm":

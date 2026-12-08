@@ -266,6 +266,7 @@ typedef struct {
   const TC_bytes* writes;
   size_t write_count;
   size_t count;
+  size_t evaluating;
 } tc_x509_crl_dependencies;
 
 /* Parse a guarded dependency using the caller's reusable validation scratch. */
@@ -318,7 +319,8 @@ TC_X509_signature_result tc_x509_crl_selected_anchor_check(
 TC_X509_path_status tc_x509_crl_dependencies_path(const TC_X509_search_report* path,
                                                   const tc_x509_crl_resolution_workspace* workspace,
                                                   size_t* count, const TC_bytes* writes,
-                                                  size_t write_count, size_t* work);
+                                                  size_t write_count, size_t evaluating,
+                                                  size_t* work);
 
 typedef TC_TLV_result (*tc_x509_crl_node_evaluate)(void* context, size_t index,
                                                    TC_X509_crl_evidence* evidence, int* stop);

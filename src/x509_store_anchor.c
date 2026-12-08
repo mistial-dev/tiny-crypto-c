@@ -3,7 +3,7 @@
 #include <tiny_crypto/x509_path.h>
 #include "der_internal.h"
 #include "tlv_internal.h"
-#if TC_X509_NEEDS_ANCHOR_CONTROLS
+#if TC_ENABLE_X509_PATH || TC_ENABLE_TRUST_ANCHOR_FORMAT || TC_ENABLE_X509_ANCHOR_CONVERSION
 #include "x509_store_anchor_internal.h"
 #include "pki_internal.h"
 #include "pki_extensions_internal.h"

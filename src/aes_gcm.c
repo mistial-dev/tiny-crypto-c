@@ -6,6 +6,7 @@
  * appendix C. GHASH lives in aes_ghash.c. */
 #include "aes_internal.h"
 #include "aes_ghash_internal.h"
+#include "aes_tag_internal.h"
 
 #if TC_AES_ENABLE_GCM
 
@@ -150,9 +151,11 @@ static void tc_aes_gcm_finish_ghash(struct TC_AES_GCM_ctx* ctx)
 }
 
 /* SP 800-38D §5.2.1.2 permits these lengths. Short tags need explicit use. */
-static int tc_aes_gcm_tag_length_is_allowed(size_t tag_len, int short_tag)
+int tc_aes_gcm_tag_class(size_t length)
 {
-  return short_tag ? (tag_len == 4 || tag_len == 8) : (tag_len >= 12 && tag_len <= 16);
+  if (length >= 12 && length <= 16)
+    return 0;
+  return length == 4 || length == 8 ? 1 : -1;
 }
 
 /*
@@ -213,7 +216,7 @@ static TC_status tc_aes_gcm_init_impl(struct TC_AES_GCM_ctx* ctx, TC_bytes key, 
   gcm_clear(ctx);
   if (!TC_AES_WIDTH_ALLOWED(widths, key.length) || !tc_internal_span_valid(key.data, key.length) ||
       key.data == NULL || iv == NULL || iv_len == 0 || (uint64_t)iv_len > TC_AES_GCM_MAX_IV_BYTES ||
-      !tc_aes_gcm_tag_length_is_allowed(tag_len, short_tag))
+      tc_aes_gcm_tag_class(tag_len) != short_tag)
     return TC_ERROR;
 
 #if TC_AES_GCM_FIXED_KEY
@@ -346,7 +349,7 @@ static int tc_aes_gcm_oneshot_args_ok(TC_bytes key, TC_bytes iv, TC_bytes aad, T
 {
   return key.data != NULL && TC_AES_WIDTH_ALLOWED(widths, key.length) && iv.data != NULL &&
          iv.length != 0 && tc_internal_span_valid(aad.data, aad.length) && tag.data != NULL &&
-         tc_aes_gcm_tag_length_is_allowed(tag.length, short_tag) &&
+         tc_aes_gcm_tag_class(tag.length) == short_tag &&
          (uint64_t)iv.length <= TC_AES_GCM_MAX_IV_BYTES &&
          (uint64_t)aad.length <= TC_AES_GCM_MAX_AAD_BYTES &&
          (uint64_t)input.length <= TC_AES_GCM_MAX_PLAINTEXT_BYTES &&

@@ -360,8 +360,7 @@ static void tc_des_iso9797_retail_transform(struct TC_DES_ISO9797_ctx* ctx)
   if (ctx->algorithm == TC_DES_ISO9797_ALG3_3KEY_EXTENSION)
     last = &schedule[32];
 #endif
-  tc_des_cipher_block(&schedule[16], ctx->mac, 1);
-  tc_des_cipher_block(last, ctx->mac, 0);
+  tc_des_retail_mac_finish(schedule, last, ctx->mac);
 }
 #endif
 
@@ -491,8 +490,8 @@ static TC_status tc_des_iso9797_verify(TC_DES_ISO9797_algorithm algorithm,
       !tc_internal_span_valid(msg.data, msg.length))
     return TC_ERROR;
   uint8_t full[TC_DES_BLOCKLEN];
-  const TC_status status =
-      tc_des_iso9797_compute(algorithm, padding, key, msg, (TC_buffer){full, tag.length}, 1);
+  const TC_status status = tc_des_iso9797_compute(algorithm, padding, key, msg,
+                                                  (TC_buffer){full, tag.length}, TC_ISO9797_VERIFY);
   return tc_internal_verify_tag(status, full, sizeof full, tag.data, tag.length);
 }
 

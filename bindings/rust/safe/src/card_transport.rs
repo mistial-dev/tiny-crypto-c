@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #[cfg(any(tc_piv_application, tc_piv_link, tc_capability = "apdu-channel"))]
 use core::num::NonZeroUsize;
-#[cfg(any(tc_piv_link, tc_capability = "apdu-channel"))]
+#[cfg(tc_piv_link)]
 use core::{
     ffi::c_void,
     slice::{from_raw_parts, from_raw_parts_mut},
@@ -54,8 +54,9 @@ pub struct TransportError;
 pub trait Transport {
     /// Send a complete command and return the number of response bytes written.
     ///
-    /// Include SW1 and SW2. Keep the implementation panic-free across the
-    /// native call, and return an error if delivery failed or is uncertain.
+    /// Include SW1 and SW2 and return an error if delivery failed or is uncertain.
+    /// PIV application selection, data reads, and VERIFY support unwinding.
+    /// Other PIV link operations require a panic-free transport.
     fn exchange(&mut self, command: &[u8], response: &mut [u8]) -> Result<usize, TransportError>;
 }
 
@@ -69,7 +70,7 @@ pub struct CardLimits {
     pub response_bytes: Option<NonZeroUsize>,
 }
 
-#[cfg(any(tc_piv_link, tc_capability = "apdu-channel"))]
+#[cfg(tc_piv_link)]
 unsafe extern "C" fn transmit<T: Transport>(
     context: *mut c_void,
     command: sys::TC_bytes,
@@ -89,10 +90,69 @@ unsafe extern "C" fn transmit<T: Transport>(
     }
 }
 
-#[cfg(any(tc_piv_link, tc_capability = "apdu-channel"))]
+#[cfg(tc_piv_link)]
 pub(crate) fn native_transport<T: Transport>(transport: &mut T) -> sys::TC_APDU_transport {
     sys::TC_APDU_transport {
         transmit: Some(transmit::<T>),
         context: (transport as *mut T).cast(),
+    }
+}
+
+#[cfg(tc_apdu_exchange)]
+pub(crate) struct Exchange(sys::TC_APDU_exchange);
+
+#[cfg(tc_apdu_exchange)]
+impl Exchange {
+    pub(crate) fn new() -> Self {
+        // SAFETY: The native exchange requires zero-initialized storage.
+        Self(unsafe { core::mem::zeroed() })
+    }
+
+    pub(crate) fn native(&mut self) -> &mut sys::TC_APDU_exchange {
+        &mut self.0
+    }
+
+    /// The caller must begin the exchange and keep its borrowed storage alive.
+    pub(crate) unsafe fn run(
+        &mut self,
+        transport: &mut impl Transport,
+        mut send: sys::TC_APDU_transmission,
+    ) -> Result<sys::TC_APDU_response, sys::TC_APDU_result> {
+        let mut response = core::mem::MaybeUninit::uninit();
+        loop {
+            // SAFETY: The staged exchange holds disjoint command and response buffers.
+            let received = {
+                let command =
+                    unsafe { core::slice::from_raw_parts(send.command.data, send.command.length) };
+                let output = unsafe {
+                    core::slice::from_raw_parts_mut(send.response.data, send.response.capacity)
+                };
+                transport
+                    .exchange(command, output)
+                    .map_err(|_| sys::TC_result_TC_RESULT_ERROR)?
+            };
+            let result = unsafe {
+                sys::TC_APDU_exchange_resume(
+                    &mut self.0,
+                    received,
+                    &mut send,
+                    response.as_mut_ptr(),
+                )
+            };
+            if result != sys::TC_result_TC_RESULT_OK {
+                return Err(result);
+            }
+            if send.command.length == 0 {
+                return Ok(unsafe { response.assume_init() });
+            }
+        }
+    }
+}
+
+#[cfg(tc_apdu_exchange)]
+impl Drop for Exchange {
+    fn drop(&mut self) {
+        // SAFETY: The channel, its scratch, and response outlive this guard.
+        unsafe { sys::TC_APDU_exchange_abort(&mut self.0) }
     }
 }

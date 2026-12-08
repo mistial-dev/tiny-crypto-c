@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //! Borrowed syntax reader for DER OCSP responses.
 
-use crate::der_algorithm::optional_span;
+use crate::optional_borrowed_span;
 use crate::tlv::{Frames, Limits};
 use crate::x509::{AlgorithmIdentifier, UtcTime};
 use crate::{borrowed_span, span, status, Error};
@@ -107,8 +107,8 @@ pub fn read_response<'der, const DEPTH: usize>(
                 produced_at: UtcTime::from_native(native.produced_at)?,
                 responses: borrowed_span(encoded, native.responses)?,
                 response_count: native.response_count,
-                certificates: optional_span(encoded, native.certificates)?,
-                extensions: optional_span(encoded, native.extensions)?,
+                certificates: optional_borrowed_span(encoded, native.certificates)?,
+                extensions: optional_borrowed_span(encoded, native.extensions)?,
             }));
         }
         sys::TC_X509_ocsp_response_code_TC_X509_OCSP_MALFORMED_REQUEST => {

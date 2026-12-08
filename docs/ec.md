@@ -4,9 +4,10 @@
 
 # Elliptic-curve operations
 
-`<tiny_crypto/ec.h>` provides P-192, P-256 and P-384 key generation, public-key derivation and
-validation, ECDH, and ECDSA signing and verification for the curves enabled in the build. P-192 is
-off by default. Enable `TINY_CRYPTO_EC_ENABLE_P192` for protocols that require it.
+`<tiny_crypto/ec.h>` provides key generation, public-key derivation and validation, ECDH, and
+ECDSA verification for enabled operations on P-192, P-256, P-384, P-521, and Brainpool P256r1,
+P384r1, and P512r1. C and C++ also support ECDSA signing on those curves. P-192 is off
+by default. Enable `TINY_CRYPTO_EC_ENABLE_P192` for protocols that require it.
 
 Set `TINY_CRYPTO_EC_ENABLE_KEYGEN=OFF` to omit randomized key generation while keeping public-key
 derivation, validation, ECDH, and ECDSA. In a custom generation-only build, set
@@ -14,7 +15,8 @@ derivation, validation, ECDH, and ECDSA. In a custom generation-only build, set
 for disabled operations. The C++ wrappers use the same options.
 
 Public keys use SEC 1 uncompressed encoding, `04 || X || Y`. Coordinates and private scalars are
-fixed-width big-endian values: 24 bytes for P-192, 32 for P-256 and 48 for P-384.
+fixed-width big-endian values. NIST widths are 24, 32, 48, and 66 bytes. Brainpool widths are 32,
+48, and 64 bytes.
 `TC_EC_coordinate_bytes(curve)` returns that width, or 0 for an unknown or disabled curve. A public
 key is `1 + 2 * width` bytes, a signature `2 * width` bytes and an ECDH secret `width` bytes.
 `TC_EC_MAX_BYTES` is the largest width in the build.
@@ -61,7 +63,7 @@ zero bytes. Pass it through the protocol's key derivation function before using 
 
 `TC_ECDSA_verify_digest` takes the public key, a precomputed digest and a fixed-width `r || s`
 signature. Convert DER signatures to this form first. Hash the message with the algorithm the
-protocol requires. A digest longer than the curve order is truncated to its leftmost bytes, and a
+protocol requires. A digest longer than the order's bit length is truncated to its leftmost bits. A
 shorter one is zero-extended. High and low `s` values are both accepted. Verification establishes
 signature validity only. Key identity and trust come from certificate validation. The verification
 point multiplication branches on public signature and digest values.
@@ -71,8 +73,9 @@ retry bound. It derives each secret nonce with RFC 6979, so a repeated or restor
 leaves the private key safe.
 
 `TC_ECDSA_sign_digest_external_random` serves protocols that must supply nonces externally. Each
-attempt draws an independent secret nonce from its execution object. Repeating a nonce across
-different digests exposes the private key.
+attempt draws an independent secret nonce from its execution object. Randomized signing and
+key generation discard unused high bits before checking the candidate range. Repeating a nonce
+across different digests exposes the private key.
 
 With the compile definition `TC_ECDSA_SIGN_VERIFY` set (the default, with no CMake option), both
 signing functions verify the new signature against the public key before writing it. A fault
@@ -124,7 +127,8 @@ values, use no heap and are `noexcept`.
 
 `test_ec_0` and `test_ec_1` cover each limb width, and `test_ec_integrated`, `test_ec_wide` and
 `test_ec_shamir` rerun the suite under the opt-in arithmetic modes. `test_ec_p256`,
-`test_ec_p384` and `test_ec_rfc6979` check single-curve builds and the RFC 6979 answers. The
+`test_ec_p384` check single-curve builds. `test_ec_rfc6979_corpus` checks all 40 RFC 6979
+appendix vectors for P-192, P-256, P-384 and P-521. The
 extended `test_ec_cavp`, `test_wycheproof_ec` and `test_wycheproof_ecdsa` run the NIST CAVP and
 Wycheproof suites.
 `test_ecdsa_sign_verify_*` injects a fault between signing and self-verification, with the check

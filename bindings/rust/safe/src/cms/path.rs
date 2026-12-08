@@ -261,13 +261,7 @@ unsafe impl<'input> Request<'input> for SignedDataRequest<'input, '_> {
 }
 
 fn optional_span(bytes: Option<&[u8]>) -> sys::TC_bytes {
-    bytes.filter(|bytes| !bytes.is_empty()).map_or(
-        sys::TC_bytes {
-            data: ptr::null(),
-            length: 0,
-        },
-        span,
-    )
+    crate::optional_span(bytes.filter(|bytes| !bytes.is_empty()))
 }
 
 fn find_path<'input, 'scratch, const PATH: usize, const CANDIDATES: usize>(

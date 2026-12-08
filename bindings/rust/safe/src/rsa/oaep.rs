@@ -129,10 +129,10 @@ macro_rules! oaep_operation {
             key: &super::$module::PublicKey<'_>,
             label: &[u8],
         ) -> Result<u32, Error> {
-            Self::padding_work(label)?
-                .checked_add(key.public_work())
-                .and_then(|units| units.checked_add(1))
-                .ok_or(Error::Limit)
+            match unsafe { sys::TC_RSA_encrypt_oaep_work(&key.native(), &Self::options(label)) } {
+                0 => Err(Error::Limit),
+                cost => Ok(cost),
+            }
         }
 
         /// Encrypt a message of up to [Self::MAX_MESSAGE_BYTES] bytes.
@@ -229,25 +229,18 @@ macro_rules! oaep_operation {
 }
 
 macro_rules! oaep_profiles {
-    ($(($test:ident, $module:ident, $width:literal, $hash:ident, $digest_bytes:literal, $mgf:ident,
+    ($(($test:ident, $module:ident, $width:literal, $hash:ident, $overhead:ident, $mgf:ident,
        $words:ident, [$($operation:ident),+], [$($private:ident)?])),+ $(,)?) => {
         $(
             impl Oaep<$width, $hash, $mgf> {
                 /// Largest plaintext that fits the modulus and message hash.
-                pub const MAX_MESSAGE_BYTES: usize = $width - 2 * $digest_bytes - 2;
+                pub const MAX_MESSAGE_BYTES: usize = $width - sys::$overhead as usize;
 
                 fn options(label: &[u8]) -> sys::TC_RSA_oaep_options {
                     sys::TC_RSA_oaep_options {
                         hash: <$hash as Hash>::ID,
                         mgf_hash: <$mgf as Hash>::ID,
                         label: span(label),
-                    }
-                }
-
-                fn padding_work(label: &[u8]) -> Result<u32, Error> {
-                    match unsafe { sys::TC_RSA_oaep_work(&Self::options(label), $width) } {
-                        0 => Err(Error::Limit),
-                        cost => Ok(cost),
                     }
                 }
 
@@ -262,8 +255,12 @@ macro_rules! oaep_profiles {
                         label: &[u8],
                         attempts: NonZeroUsize,
                     ) -> Result<u32, Error> {
-                        let private = super::signing::private_work(key, attempts)?;
-                        Self::padding_work(label)?.checked_add(private).ok_or(Error::Limit)
+                        match unsafe {
+                            sys::TC_RSA_decrypt_oaep_work(key, &Self::options(label), attempts.get())
+                        } {
+                            0 => Err(Error::Limit),
+                            cost => Ok(cost),
+                        }
                     }
                 )?
 

@@ -114,12 +114,14 @@ impl Key {
     /// when this width has no selected block, CBC, or verification operation.
     pub fn new(key: &[u8]) -> Result<Self, Error> {
         let width = Width::from_key(key)?;
-        if !(supports!(width, tc_aes_dynamic_block_encrypt)
-            || supports!(width, tc_aes_dynamic_block_decrypt)
-            || supports!(width, tc_aes_dynamic_cbc_encrypt)
-            || supports!(width, tc_aes_dynamic_cbc_decrypt)
-            || supports!(width, tc_aes_dynamic_cmac_verify))
-        {
+        let operations = [
+            supports!(width, tc_aes_dynamic_block_encrypt),
+            supports!(width, tc_aes_dynamic_block_decrypt),
+            supports!(width, tc_aes_dynamic_cbc_encrypt),
+            supports!(width, tc_aes_dynamic_cbc_decrypt),
+            supports!(width, tc_aes_dynamic_cmac_verify),
+        ];
+        if !operations.contains(&true) {
             return Err(Error::Unsupported);
         }
         let mut state = MaybeUninit::zeroed();

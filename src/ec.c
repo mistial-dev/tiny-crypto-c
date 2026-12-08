@@ -26,16 +26,19 @@
 #define EC_POINT_CHECK_MASK                                                                        \
   (TC_EC_VALIDATE_MASK | TC_EC_CVC_VALIDATE_MASK | TC_EC_ECDH_MASK | EC_VERIFY_MASK)
 
-enum { EC_POINT_VALIDATION_WORK = 1 };
+enum { EC_POINT_VALIDATION_WORK = 1, P521_BITS = 521, P521_BYTES = (P521_BITS + 7) / 8 };
 
 typedef TC_EC_word word;
 typedef struct {
   TC_EC_workspace* w;
-  size_t words, bytes;
+  size_t words, bytes, storage_bytes, bits;
+#if TC_EC_GENERAL_A_SLOTS
+  int a_minus_3;
+#endif
 #if EC_ORDER_MASK
   word order_factor;
 #endif
-#if TC_EC_WORD_BITS == 64
+#if TC_EC_WORD_BITS == 64 || TC_EC_GENERAL_A_SLOTS
   word field_factor;
 #endif
 #if EC_VERIFY_MASK && TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
@@ -128,13 +131,122 @@ static const uint8_t order_r2_384[48] EC_STORAGE = {
 #endif
 #endif
 
+#include "ec_curve_parameters.h"
+
+typedef struct {
+  TC_EC_curve curve;
+  unsigned bit;
+  size_t bits;
+  size_t bytes;
+  const uint8_t* parameters;
+  const uint8_t* order_r2;
+  int a_minus_3;
+} ec_curve_info;
+
+static const ec_curve_info* curve_info(TC_EC_curve curve){static const ec_curve_info curves[] = {
+#if TC_EC_ENABLE_P192
+  {TC_EC_P192, TC_EC_CURVE_P192_BIT, 192, 24, &params_192[0][0],
+#if EC_ORDER_MASK & TC_EC_CURVE_P192_BIT
+   order_r2_192,
+#else
+       NULL,
+#endif
+   1},
+#endif
+#if TC_EC_ENABLE_P256
+  {TC_EC_P256, TC_EC_CURVE_P256_BIT, 256, 32, &params_256[0][0],
+#if EC_ORDER_MASK & TC_EC_CURVE_P256_BIT
+   order_r2_256,
+#else
+       NULL,
+#endif
+   1},
+#endif
+#if TC_EC_ENABLE_P384
+  {TC_EC_P384, TC_EC_CURVE_P384_BIT, 384, 48, &params_384[0][0],
+#if EC_ORDER_MASK & TC_EC_CURVE_P384_BIT
+   order_r2_384,
+#else
+       NULL,
+#endif
+   1},
+#endif
+#if TC_EC_ENABLE_P521
+#if TC_EC_WORD_BITS == 8
+  {TC_EC_P521, TC_EC_CURVE_P521_BIT, 521, 66, &params_p521_8[0][0],
+#if EC_ORDER_MASK & TC_EC_CURVE_P521_BIT
+   order_r2_p521_8,
+#else
+   NULL,
+#endif
+   1},
+#elif TC_EC_WORD_BITS == 32
+      {TC_EC_P521, TC_EC_CURVE_P521_BIT, 521, 66, &params_p521_32[0][0],
+#if EC_ORDER_MASK & TC_EC_CURVE_P521_BIT
+       order_r2_p521_32,
+#else
+       NULL,
+#endif
+       1},
+#else
+      {TC_EC_P521, TC_EC_CURVE_P521_BIT, 521, 66, &params_p521_64[0][0],
+#if EC_ORDER_MASK & TC_EC_CURVE_P521_BIT
+       order_r2_p521_64,
+#else
+       NULL,
+#endif
+       1},
+#endif
+#endif
+#if TC_EC_ENABLE_BRAINPOOL_P256
+  {TC_EC_BRAINPOOL_P256, TC_EC_CURVE_BRAINPOOL_P256_BIT, 256, 32, &params_bp256[0][0],
+#if EC_ORDER_MASK & TC_EC_CURVE_BRAINPOOL_P256_BIT
+   order_r2_bp256, 0},
+#else
+       NULL, 0},
+#endif
+#endif
+#if TC_EC_ENABLE_BRAINPOOL_P384
+  {TC_EC_BRAINPOOL_P384, TC_EC_CURVE_BRAINPOOL_P384_BIT, 384, 48, &params_bp384[0][0],
+#if EC_ORDER_MASK & TC_EC_CURVE_BRAINPOOL_P384_BIT
+   order_r2_bp384, 0},
+#else
+       NULL, 0},
+#endif
+#endif
+#if TC_EC_ENABLE_BRAINPOOL_P512
+  {TC_EC_BRAINPOOL_P512, TC_EC_CURVE_BRAINPOOL_P512_BIT, 512, 64, &params_bp512[0][0],
+#if EC_ORDER_MASK & TC_EC_CURVE_BRAINPOOL_P512_BIT
+   order_r2_bp512, 0},
+#else
+       NULL, 0},
+#endif
+#endif
+};
+for (size_t i = 0; i < sizeof curves / sizeof curves[0]; ++i)
+  if (curves[i].curve == curve)
+    return &curves[i];
+return NULL;
+}
+
 /* Workspace fields: four Jacobian points in slots 0..11, eight temporaries
  * T(0)..T(7) in 12..19, then the curve constants and the scalar. */
-enum { EC_P = 20, EC_N, EC_B, EC_R2, EC_ONE, EC_SCALAR, EC_SUM };
+enum {
+  EC_P = 20,
+  EC_N,
+  EC_B,
+  EC_R2,
+  EC_ONE,
+  EC_SCALAR,
+#if TC_EC_GENERAL_A_SLOTS
+  EC_A,
+#endif
+  EC_SUM
+};
 #if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
 #define EC_SLOTS_USED (EC_SUM + 3)
 #else
-#define EC_SLOTS_USED (EC_SCALAR + 1)
+#define EC_SLOTS_USED (EC_SCALAR + 1 + TC_EC_GENERAL_A_SLOTS)
 #endif
 /* The workspace holds exactly the slots this file indexes. */
 typedef char ec_field_slots_match[TC_EC_FIELD_SLOTS == EC_SLOTS_USED ? 1 : -1];
@@ -151,15 +263,14 @@ static void sub(ec_state* s, word* out, const word* a, const word* b)
   tc_mp_sub_mod(out, a, b, F(s, EC_P), s->words);
 }
 
-/* Montgomery multiplication. With 8-bit or 32-bit limbs the low word of
- * every curve prime is -1, so -p^-1 mod 2^word_bits is 1; the P-384 low
- * 64-bit limb is not, so wide limbs use the factor computed at setup. Carry
- * propagation has a fixed loop bound. */
+/* Montgomery multiplication. The factor depends on the selected prime and
+ * limb width. Carry propagation has a fixed loop bound. */
 static word field_factor(const ec_state* s)
 {
-#if TC_EC_WORD_BITS == 64
+#if TC_EC_WORD_BITS == 64 || TC_EC_GENERAL_A_SLOTS
   return s->field_factor;
 #else
+  /* The low limb of every supported NIST field prime is -1 at these widths. */
   (void)s;
   return 1;
 #endif
@@ -174,7 +285,17 @@ static void mul(ec_state* s, word* out, const word* a, const word* b)
 static void copy(ec_state* s, word* out, const word* in)
 {
   if (out != in)
-    memcpy(out, in, s->bytes);
+    memcpy(out, in, s->storage_bytes);
+}
+
+static int curve_a_minus_3(const ec_state* s)
+{
+#if TC_EC_GENERAL_A_SLOTS
+  return s->a_minus_3;
+#else
+  (void)s;
+  return 1;
+#endif
 }
 
 /* Jacobian coordinates: affine x = X/Z^2, y = Y/Z^3. Z = 0 is infinity.
@@ -192,11 +313,21 @@ static void point_double(ec_state* s, unsigned out, unsigned in)
   sub(s, T(s, 3), T(s, 3), T(s, 2));
   add(s, T(s, 3), T(s, 3), T(s, 3));
   mul(s, T(s, 4), z, z);
-  sub(s, T(s, 5), x, T(s, 4));
-  add(s, T(s, 4), x, T(s, 4));
-  mul(s, T(s, 5), T(s, 5), T(s, 4));
-  add(s, T(s, 4), T(s, 5), T(s, 5));
-  add(s, T(s, 4), T(s, 4), T(s, 5));
+  if (curve_a_minus_3(s)) {
+    sub(s, T(s, 5), x, T(s, 4));
+    add(s, T(s, 4), x, T(s, 4));
+    mul(s, T(s, 5), T(s, 5), T(s, 4));
+    add(s, T(s, 4), T(s, 5), T(s, 5));
+    add(s, T(s, 4), T(s, 4), T(s, 5));
+  } else {
+#if TC_EC_GENERAL_A_SLOTS
+    mul(s, T(s, 5), T(s, 4), T(s, 4));
+    mul(s, T(s, 5), T(s, 5), F(s, EC_A));
+    add(s, T(s, 4), T(s, 0), T(s, 0));
+    add(s, T(s, 4), T(s, 4), T(s, 0));
+    add(s, T(s, 4), T(s, 5), T(s, 4));
+#endif
+  }
   mul(s, F(s, out), T(s, 4), T(s, 4));
   sub(s, F(s, out), F(s, out), T(s, 3));
   sub(s, F(s, out), F(s, out), T(s, 3));
@@ -264,7 +395,7 @@ static void multiply_point(ec_state* s)
 {
   size_t i;
   unsigned coordinate;
-  for (i = s->bytes * 8; i > 0; --i) {
+  for (i = s->bits; i > 0; --i) {
     unsigned bit =
         (unsigned)((F(s, EC_SCALAR)[(i - 1) / TC_EC_WORD_BITS] >> ((i - 1) % TC_EC_WORD_BITS)) &
                    1u);
@@ -287,8 +418,8 @@ static void multiply_point(ec_state* s)
 static void multiply_point_public(ec_state* s)
 {
   for (unsigned coordinate = 0; coordinate < 3; ++coordinate)
-    memset(F(s, coordinate), 0, s->bytes);
-  for (size_t i = s->bytes * 8; i > 0; --i) {
+    memset(F(s, coordinate), 0, s->storage_bytes);
+  for (size_t i = s->bits; i > 0; --i) {
     const unsigned bit =
         (unsigned)((F(s, EC_SCALAR)[(i - 1) / TC_EC_WORD_BITS] >> ((i - 1) % TC_EC_WORD_BITS)) &
                    1u);
@@ -310,7 +441,7 @@ static void invert_prime(ec_state* s, word* out, const word* base, const word* o
                          const word* prime, word factor)
 {
   copy(s, out, one);
-  for (size_t i = s->bytes * 8; i > 0; --i) {
+  for (size_t i = s->bits; i > 0; --i) {
     const size_t index = (i - 1) / TC_EC_WORD_BITS;
     word exponent = prime[index];
     if (index == 0)
@@ -333,94 +464,70 @@ static void point_to_affine(ec_state* s)
 
 #endif
 
-static size_t coordinate_bytes(TC_EC_curve curve)
-{
-  switch (curve) {
-#if TC_EC_ENABLE_P192
-  case TC_EC_P192:
-    return 24;
-#endif
-#if TC_EC_ENABLE_P256
-  case TC_EC_P256:
-    return 32;
-#endif
-#if TC_EC_ENABLE_P384
-  case TC_EC_P384:
-    return 48;
-#endif
-  default:
-    return 0;
-  }
-}
-
 /* Load one big-endian curve parameter row, which may live in AVR flash.
  * Caller inputs in RAM use tc_mp_from_be. */
 static void import_parameter(ec_state* s, word* out, const uint8_t* row)
 {
-  memset(out, 0, s->bytes);
+#if TC_EC_WORD_BITS == 8
+  const uint8_t* end = row + s->bytes;
+  while (end != row) {
+    --end;
+    *out++ = EC_BYTE(end);
+  }
+#else
+  memset(out, 0, s->storage_bytes);
   for (size_t i = 0; i < s->bytes; ++i)
     out[i / sizeof(word)] |=
         (word)((word)EC_BYTE(row + s->bytes - 1 - i) << (8 * (i % sizeof(word))));
+#endif
 }
 
-static void initialize(ec_state* s, TC_EC_workspace* workspace, size_t bytes)
+static void import_value(ec_state* s, word* out, const uint8_t* bytes)
 {
-  const uint8_t* params = NULL;
-#if EC_ORDER_MASK
-  const uint8_t* order_r2 = NULL;
-#endif
+  tc_mp_from_be_padded(out, bytes, s->bytes, s->storage_bytes);
+}
+
+static void initialize(ec_state* s, TC_EC_workspace* workspace, TC_EC_curve curve)
+{
+  const ec_curve_info* info = curve_info(curve);
+  const uint8_t* params = info->parameters;
   unsigned i;
   s->w = workspace;
-  s->bytes = bytes;
-  s->words = bytes / sizeof(word);
+  s->bytes = info->bytes;
+  s->bits = info->bits;
+  s->words = (info->bits + TC_EC_WORD_BITS - 1) / TC_EC_WORD_BITS;
+  s->storage_bytes = s->words * sizeof(word);
+#if TC_EC_GENERAL_A_SLOTS
+  s->a_minus_3 = info->a_minus_3;
+#endif
   memset(workspace, 0, sizeof *workspace);
-#if TC_EC_ENABLE_P192
-  if (bytes == 24) {
-    params = &params_192[0][0];
-#if EC_ORDER_MASK & TC_EC_CURVE_P192_BIT
-    order_r2 = order_r2_192;
-#endif
-  }
-#endif
-#if TC_EC_ENABLE_P256
-  if (bytes == 32) {
-    params = &params_256[0][0];
-#if EC_ORDER_MASK & TC_EC_CURVE_P256_BIT
-    order_r2 = order_r2_256;
-#endif
-  }
-#endif
-#if TC_EC_ENABLE_P384
-  if (bytes == 48) {
-    params = &params_384[0][0];
-#if EC_ORDER_MASK & TC_EC_CURVE_P384_BIT
-    order_r2 = order_r2_384;
-#endif
-  }
-#endif
 #if EC_VERIFY_MASK && TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
   s->parameters = params;
 #endif
   for (i = 0; i < 4; ++i)
-    import_parameter(s, F(s, EC_P + i), params + i * bytes);
+    import_parameter(s, F(s, EC_P + i), params + i * s->bytes);
 #if EC_ORDER_MASK
 #if EC_ORDER_MASK != TC_EC_ENABLED_CURVES
-  if (order_r2) {
+  if (info->order_r2) {
 #endif
-    import_parameter(s, F(s, EC_SCALAR), order_r2);
+    import_parameter(s, F(s, EC_SCALAR), info->order_r2);
     s->order_factor = tc_mp_montgomery_factor(F(s, EC_N)[0]);
 #if EC_ORDER_MASK != TC_EC_ENABLED_CURVES
   }
 #endif
 #endif
-#if TC_EC_WORD_BITS == 64
+#if TC_EC_WORD_BITS == 64 || TC_EC_GENERAL_A_SLOTS
   s->field_factor = tc_mp_montgomery_factor(F(s, EC_P)[0]);
 #endif
-  import_parameter(s, F(s, 3), params + 4 * bytes);
-  import_parameter(s, F(s, 4), params + 5 * bytes);
+  import_parameter(s, F(s, 3), params + 4 * s->bytes);
+  import_parameter(s, F(s, 4), params + 5 * s->bytes);
   F(s, EC_ONE)[0] = 1;
   mul(s, F(s, EC_ONE), F(s, EC_ONE), F(s, EC_R2));
   mul(s, F(s, EC_B), F(s, EC_B), F(s, EC_R2));
+#if TC_EC_GENERAL_A_SLOTS
+  if (!s->a_minus_3)
+    import_parameter(s, F(s, EC_A), params + 6 * s->bytes);
+#endif
 }
 
 #if EC_POINT_CHECK_MASK
@@ -435,9 +542,16 @@ static int validate_point(ec_state* s)
   mul(s, T(s, 0), F(s, 4), F(s, 4));
   mul(s, T(s, 1), F(s, 3), F(s, 3));
   mul(s, T(s, 1), T(s, 1), F(s, 3));
-  sub(s, T(s, 1), T(s, 1), F(s, 3));
-  sub(s, T(s, 1), T(s, 1), F(s, 3));
-  sub(s, T(s, 1), T(s, 1), F(s, 3));
+  if (curve_a_minus_3(s)) {
+    sub(s, T(s, 1), T(s, 1), F(s, 3));
+    sub(s, T(s, 1), T(s, 1), F(s, 3));
+    sub(s, T(s, 1), T(s, 1), F(s, 3));
+  } else {
+#if TC_EC_GENERAL_A_SLOTS
+    mul(s, T(s, 2), F(s, EC_A), F(s, 3));
+    add(s, T(s, 1), T(s, 1), T(s, 2));
+#endif
+  }
   add(s, T(s, 1), T(s, 1), F(s, EC_B));
   sub(s, T(s, 0), T(s, 0), T(s, 1));
   return tc_mp_zero_mask(T(s, 0), s->words) != 0;
@@ -469,8 +583,8 @@ static void import_generator(ec_state* s)
 static void multiply_points_public(ec_state* s, const TC_ECDSA_workspace* workspace)
 {
   for (unsigned coordinate = 0; coordinate < 3; ++coordinate)
-    memset(F(s, coordinate), 0, s->bytes);
-  for (size_t i = s->bytes * 8; i > 0; --i) {
+    memset(F(s, coordinate), 0, s->storage_bytes);
+  for (size_t i = s->bits; i > 0; --i) {
     const size_t index = (i - 1) / TC_EC_WORD_BITS, shift = (i - 1) % TC_EC_WORD_BITS;
     const unsigned generator = (unsigned)((workspace->scalars[0][index] >> shift) & 1u);
     const unsigned point = (unsigned)((workspace->scalars[1][index] >> shift) & 1u);
@@ -501,7 +615,7 @@ static void multiply_points_public(ec_state* s, const TC_ECDSA_workspace* worksp
 #if EC_KEY_MASK
 static void export_coordinate(ec_state* s, uint8_t* output, unsigned coordinate)
 {
-  memset(F(s, 3), 0, s->bytes);
+  memset(F(s, 3), 0, s->storage_bytes);
   F(s, 3)[0] = 1;
   mul(s, F(s, 4), F(s, coordinate), F(s, 3));
   tc_mp_to_be(output, F(s, 4), s->bytes);
@@ -509,70 +623,56 @@ static void export_coordinate(ec_state* s, uint8_t* output, unsigned coordinate)
 
 #endif
 
-/* A complete mask also accepts the curve lookup's already validated width. */
-static int operation_uses_width(size_t bytes, unsigned mask)
-{
-  if (mask == TC_EC_ENABLED_CURVES)
-    return bytes != 0;
-  switch (bytes) {
-  case 24:
-    return (mask & TC_EC_CURVE_P192_BIT) != 0;
-  case 32:
-    return (mask & TC_EC_CURVE_P256_BIT) != 0;
-  case 48:
-    return (mask & TC_EC_CURVE_P384_BIT) != 0;
-  default:
-    return 0;
-  }
-}
-
 static size_t operation_bytes(TC_EC_curve curve, unsigned mask)
 {
-  const size_t bytes = coordinate_bytes(curve);
-  return operation_uses_width(bytes, mask) ? bytes : 0;
+  const ec_curve_info* info = curve_info(curve);
+  return info && (mask & info->bit) ? info->bytes : 0;
 }
+
+#if TC_SCP_ENABLE_11
+size_t tc_ec_scp11_coordinate_bytes(TC_EC_curve curve)
+{
+  return operation_bytes(curve, TC_SCP11_CURVE_MASK);
+}
+#endif
 
 #if TC_EC_PUBLIC_OPERATIONS
 size_t TC_EC_coordinate_bytes(TC_EC_curve curve)
 {
-  return coordinate_bytes(curve);
+  const ec_curve_info* info = curve_info(curve);
+  return info ? info->bytes : 0;
 }
 
 /* Work units per operation. A scalar multiplication or an inversion costs one
  * unit per curve bit. */
 uint32_t TC_EC_operation_work(TC_EC_curve curve, TC_EC_operation operation)
 {
-  const size_t bytes = coordinate_bytes(curve);
-  const uint32_t bits = (uint32_t)bytes * 8u;
-  if (!bits)
+  const ec_curve_info* info = curve_info(curve);
+  if (!info)
     return 0;
+  const uint32_t bits = (uint32_t)info->bits;
+  const unsigned bit = info->bit;
   switch (operation) {
   case TC_EC_OPERATION_PUBLIC_KEY:
-    return operation_uses_width(bytes, TC_EC_PUBLIC_MASK)
-               ? 2 * bits
-               : 0; /* multiplication and affine conversion */
+    return bit & TC_EC_PUBLIC_MASK ? 2 * bits : 0; /* multiplication and affine conversion */
   case TC_EC_OPERATION_VALIDATE:
-    return operation_uses_width(bytes, TC_EC_VALIDATE_MASK) ? EC_POINT_VALIDATION_WORK : 0;
+    return bit & TC_EC_VALIDATE_MASK ? EC_POINT_VALIDATION_WORK : 0;
   case TC_EC_OPERATION_ECDH:
-    return operation_uses_width(bytes, TC_EC_ECDH_MASK) ? 2 * bits + 1 : 0;
+    return bit & TC_EC_ECDH_MASK ? 2 * bits + 1 : 0;
   case TC_EC_OPERATION_VERIFY:
-    return operation_uses_width(bytes, TC_EC_VERIFY_MASK)
-               ? 4 * bits + 1
-               : 0; /* order inversion, two multiplications, affine */
+    return bit & TC_EC_VERIFY_MASK ? 4 * bits + 1
+                                   : 0; /* order inversion, two multiplications, affine */
   case TC_EC_OPERATION_SIGN:
-    return operation_uses_width(bytes, TC_EC_SIGN_MASK)
-               ? 3 * bits + 1 + (TC_ECDSA_SIGN_VERIFY ? 4 * bits + 1 : 0)
-               : 0;
+    return bit & TC_EC_SIGN_MASK ? 3 * bits + 1 + (TC_ECDSA_SIGN_VERIFY ? 4 * bits + 1 : 0) : 0;
   case TC_EC_OPERATION_SIGN_RANDOM:
-    return operation_uses_width(bytes, TC_EC_SIGN_RANDOM_MASK)
-               ? 3 * bits + 1 + (TC_ECDSA_SIGN_VERIFY ? 4 * bits + 1 : 0)
-               : 0;
+    return bit & TC_EC_SIGN_RANDOM_MASK ? 3 * bits + 1 + (TC_ECDSA_SIGN_VERIFY ? 4 * bits + 1 : 0)
+                                        : 0;
   case TC_EC_OPERATION_SIGN_RFC6979:
-    return operation_uses_width(bytes, TC_EC_SIGN_RFC6979_SUPPORTED)
+    return bit & TC_EC_SIGN_RFC6979_SUPPORTED
                ? 3 * bits + 1 + (TC_ECDSA_SIGN_VERIFY ? 4 * bits + 1 : 0)
                : 0;
   case TC_EC_OPERATION_GENERATE:
-    return operation_uses_width(bytes, TC_EC_GENERATE_MASK) ? 2 * bits + 1 : 0;
+    return bit & TC_EC_GENERATE_MASK ? 2 * bits + 1 : 0;
   }
   return 0;
 }
@@ -594,28 +694,41 @@ static TC_EC_result charge(TC_EC_curve curve, TC_EC_operation operation, TC_work
 #if EC_SECRET_MASK
 static int scalar_valid(ec_state* s, const word* scalar)
 {
-  return !tc_mp_zero_mask(scalar, s->words) &&
-         tc_mp_subtract(s->w->reduced, scalar, F(s, EC_N), s->words);
+  const word nonzero = (word)~tc_mp_zero_mask(scalar, s->words);
+  const word below_order = tc_mp_subtract(s->w->reduced, scalar, F(s, EC_N), s->words);
+  return (int)(nonzero & below_order);
 }
 
+#endif
+
+#if (TC_EC_SIGN_MASK | TC_EC_GENERATE_MASK) & TC_EC_CURVE_P521_BIT
+/* Raw random candidates are fixed-width integers. Discard bits outside the
+ * order width before rejection sampling. RFC 6979 already clears them. */
+static void mask_random_scalar(TC_EC_curve curve, uint8_t* candidate)
+{
+  if (curve == TC_EC_P521)
+    candidate[0] &= 1u;
+}
 #endif
 
 #if EC_KEY_MASK
 /* Public key or ECDH on validated arguments. output holds the full encoding.
  * The workspace is wiped. */
-static TC_EC_result key_operation(size_t bytes, const uint8_t* scalar, const uint8_t* peer,
-                                  uint8_t* output, TC_EC_workspace* workspace)
+static TC_EC_result key_operation(TC_EC_curve curve, size_t bytes, const uint8_t* scalar,
+                                  const uint8_t* peer, uint8_t* output, TC_EC_workspace* workspace)
 {
   ec_state s;
   TC_EC_result status = TC_EC_INVALID;
-  initialize(&s, workspace, bytes);
-  tc_mp_from_be(F(&s, EC_SCALAR), scalar, s.bytes);
-  if (!scalar_valid(&s, F(&s, EC_SCALAR)))
+  initialize(&s, workspace, curve);
+  import_value(&s, F(&s, EC_SCALAR), scalar);
+  int scalar_is_valid = scalar_valid(&s, F(&s, EC_SCALAR));
+  TC_TEST_DECLASSIFY(scalar_is_valid);
+  if (!scalar_is_valid)
     goto done;
 #if TC_EC_ECDH_MASK
   if (peer) {
-    tc_mp_from_be(F(&s, 3), peer + 1, s.bytes);
-    tc_mp_from_be(F(&s, 4), peer + 1 + bytes, s.bytes);
+    import_value(&s, F(&s, 3), peer + 1);
+    import_value(&s, F(&s, 4), peer + 1 + bytes);
     if (!validate_point(&s))
       goto done;
   }
@@ -625,7 +738,11 @@ static TC_EC_result key_operation(size_t bytes, const uint8_t* scalar, const uin
   if (!TC_EC_ECDH_MASK || !peer)
     prepare_generator(&s);
   multiply_point(&s);
-  if (tc_mp_zero_mask(F(&s, 2), s.words))
+  /* A validated scalar and a validated point on these cofactor-one curves
+   * can reach infinity here only on a computation fault. */
+  word point_at_infinity = tc_mp_zero_mask(F(&s, 2), s.words);
+  TC_TEST_DECLASSIFY(point_at_infinity);
+  if (point_at_infinity)
     goto done;
   point_to_affine(&s);
   if (TC_EC_ECDH_MASK && peer)
@@ -665,7 +782,7 @@ TC_EC_result TC_EC_public_key(TC_EC_curve curve, TC_bytes private_key, TC_buffer
   TC_EC_result status = charge(curve, TC_EC_OPERATION_PUBLIC_KEY, work);
   if (status != TC_EC_OK)
     return status;
-  status = key_operation(bytes, private_key.data, NULL, point, workspace);
+  status = key_operation(curve, bytes, private_key.data, NULL, point, workspace);
   if (status == TC_EC_OK)
     memcpy(public_key.data, point, 1 + 2 * bytes);
   TC_secure_zero(point, sizeof point);
@@ -700,8 +817,11 @@ TC_EC_result TC_EC_generate_key_pair(TC_EC_curve curve, TC_buffer private_key, T
       status = TC_EC_ERROR;
       break;
     }
+#if TC_EC_GENERATE_MASK & TC_EC_CURVE_P521_BIT
+    mask_random_scalar(curve, candidate);
+#endif
     /* SEC 1 3.2.1: an out-of-range draw is discarded. */
-    status = key_operation(bytes, candidate, NULL, point, workspace);
+    status = key_operation(curve, bytes, candidate, NULL, point, workspace);
     if (status == TC_EC_OK) {
       memcpy(private_key.data, candidate, bytes);
       memcpy(public_key.data, point, 1 + 2 * bytes);
@@ -744,7 +864,7 @@ TC_EC_result TC_ECDH(TC_EC_curve curve, TC_bytes private_key, TC_bytes peer_publ
   TC_EC_result status = charge(curve, TC_EC_OPERATION_ECDH, work);
   if (status != TC_EC_OK)
     return status;
-  status = key_operation(bytes, private_key.data, peer_public_key.data, secret, workspace);
+  status = key_operation(curve, bytes, private_key.data, peer_public_key.data, secret, workspace);
   if (status == TC_EC_OK)
     memcpy(shared_secret.data, secret, bytes);
   TC_secure_zero(secret, sizeof secret);
@@ -754,7 +874,7 @@ TC_EC_result TC_ECDH(TC_EC_curve curve, TC_bytes private_key, TC_bytes peer_publ
 #endif
 
 #if TC_EC_VALIDATE_MASK || TC_EC_CVC_VALIDATE_MASK
-static TC_EC_result validate_public_key(size_t bytes, TC_bytes public_key,
+static TC_EC_result validate_public_key(TC_EC_curve curve, size_t bytes, TC_bytes public_key,
                                         TC_EC_workspace* workspace, TC_work_budget* work)
 {
   ec_state s;
@@ -773,9 +893,9 @@ static TC_EC_result validate_public_key(size_t bytes, TC_bytes public_key,
   work->remaining -= EC_POINT_VALIDATION_WORK;
   if (public_key.data[0] != 4)
     return TC_EC_INVALID;
-  initialize(&s, workspace, bytes);
-  tc_mp_from_be(F(&s, 3), public_key.data + 1, s.bytes);
-  tc_mp_from_be(F(&s, 4), public_key.data + 1 + bytes, s.bytes);
+  initialize(&s, workspace, curve);
+  import_value(&s, F(&s, 3), public_key.data + 1);
+  import_value(&s, F(&s, 4), public_key.data + 1 + bytes);
   const TC_EC_result status = validate_point(&s) ? TC_EC_OK : TC_EC_INVALID;
   TC_secure_zero(workspace, sizeof *workspace);
   return status;
@@ -786,8 +906,8 @@ static TC_EC_result validate_public_key(size_t bytes, TC_bytes public_key,
 TC_EC_result TC_EC_validate_public_key(TC_EC_curve curve, TC_bytes public_key,
                                        TC_EC_workspace* workspace, TC_work_budget* work)
 {
-  return validate_public_key(operation_bytes(curve, TC_EC_VALIDATE_MASK), public_key, workspace,
-                             work);
+  return validate_public_key(curve, operation_bytes(curve, TC_EC_VALIDATE_MASK), public_key,
+                             workspace, work);
 }
 #endif
 
@@ -801,7 +921,8 @@ TC_EC_result tc_ec_cvc_validate_public_key(TC_EC_curve curve, TC_bytes public_ke
                                            TC_EC_workspace* workspace)
 {
   TC_work_budget work = {EC_POINT_VALIDATION_WORK};
-  return validate_public_key(tc_ec_cvc_coordinate_bytes(curve), public_key, workspace, &work);
+  return validate_public_key(curve, tc_ec_cvc_coordinate_bytes(curve), public_key, workspace,
+                             &work);
 }
 #endif
 
@@ -814,13 +935,17 @@ static void order_mul(ec_state* s, word* out, const word* a, const word* b)
 }
 
 /* FIPS 186-5 6.4.1 step 2 and 6.4.2 step 3: keep the leftmost len(n) bits of
- * the digest. Supported orders fill their byte width, so this keeps whole
- * bytes. The integer is reduced modulo n for the order arithmetic. */
+ * the digest, then reduce the integer modulo n for the order arithmetic. */
 static void digest_scalar(ec_state* s, word* out, const uint8_t* digest, size_t digest_len)
 {
   if (digest_len > s->bytes)
     digest_len = s->bytes;
-  tc_mp_from_be_padded(out, digest, digest_len, s->bytes);
+  tc_mp_from_be_padded(out, digest, digest_len, s->storage_bytes);
+#if EC_ORDER_MASK & TC_EC_CURVE_P521_BIT
+  if (s->bits == P521_BITS && digest_len == P521_BYTES)
+    for (unsigned bit = P521_BITS; bit < P521_BYTES * 8; ++bit)
+      tc_mp_shift_right(out, s->words, 0);
+#endif
   tc_mp_reduce(out, out, 0, F(s, EC_N), s->words, s->w->reduced);
 }
 
@@ -830,17 +955,16 @@ static void digest_scalar(ec_state* s, word* out, const uint8_t* digest, size_t 
 static int verification_scalars(ec_state* s, const uint8_t* digest, size_t digest_len,
                                 const uint8_t* signature, TC_ECDSA_workspace* workspace)
 {
-  tc_mp_from_be(F(s, 6), signature, s->bytes);
-  tc_mp_from_be(F(s, 7), signature + s->bytes, s->bytes);
+  import_value(s, F(s, 6), signature);
+  import_value(s, F(s, 7), signature + s->bytes);
   if (tc_mp_zero_mask(F(s, 6), s->words) || tc_mp_zero_mask(F(s, 7), s->words) ||
       !tc_mp_subtract(s->w->reduced, F(s, 6), F(s, EC_N), s->words) ||
       !tc_mp_subtract(s->w->reduced, F(s, 7), F(s, EC_N), s->words))
     return 0;
 
-  /* Supported orders fill their byte width. Short hashes are zero-extended. */
   digest_scalar(s, F(s, 8), digest, digest_len);
   copy(s, F(s, 0), F(s, EC_SCALAR));
-  memset(F(s, 1), 0, s->bytes);
+  memset(F(s, 1), 0, s->storage_bytes);
   F(s, 1)[0] = 1;
   order_mul(s, F(s, 2), F(s, 1), F(s, 0));
   order_mul(s, F(s, 7), F(s, 7), F(s, 0));
@@ -856,26 +980,26 @@ static int verification_scalars(ec_state* s, const uint8_t* digest, size_t diges
 
 /* ECDSA verification (SEC 1 4.1.4) on validated arguments. The workspace is
  * wiped. */
-static TC_EC_result verify(size_t bytes, const uint8_t* public_key, const uint8_t* digest,
-                           size_t digest_len, const uint8_t* signature,
+static TC_EC_result verify(TC_EC_curve curve, size_t bytes, const uint8_t* public_key,
+                           const uint8_t* digest, size_t digest_len, const uint8_t* signature,
                            TC_ECDSA_workspace* workspace)
 {
   ec_state s;
   unsigned i;
   TC_EC_result status = TC_EC_INVALID;
-  initialize(&s, &workspace->ec, bytes);
+  initialize(&s, &workspace->ec, curve);
   if (public_key[0] != 4 || !verification_scalars(&s, digest, digest_len, signature, workspace))
     goto done;
 
-  initialize(&s, &workspace->ec, bytes);
-  tc_mp_from_be(F(&s, 3), public_key + 1, s.bytes);
-  tc_mp_from_be(F(&s, 4), public_key + 1 + bytes, s.bytes);
+  initialize(&s, &workspace->ec, curve);
+  import_value(&s, F(&s, 3), public_key + 1);
+  import_value(&s, F(&s, 4), public_key + 1 + bytes);
   if (!validate_point(&s))
     goto done;
 #if TC_EC_VERIFY_MODE == TC_EC_VERIFY_MODE_SHAMIR
   for (i = 0; i < 3; ++i)
     copy(&s, workspace->point[i], F(&s, 3 + i));
-  initialize(&s, &workspace->ec, bytes);
+  initialize(&s, &workspace->ec, curve);
   prepare_generator(&s);
   for (i = 0; i < 3; ++i)
     copy(&s, F(&s, i), workspace->point[i]);
@@ -889,7 +1013,7 @@ static TC_EC_result verify(size_t bytes, const uint8_t* public_key, const uint8_
   for (i = 0; i < 3; ++i)
     copy(&s, workspace->point[i], F(&s, i));
 
-  initialize(&s, &workspace->ec, bytes);
+  initialize(&s, &workspace->ec, curve);
   prepare_generator(&s);
   copy(&s, F(&s, EC_SCALAR), workspace->scalars[0]);
   multiply_point_public(&s);
@@ -902,11 +1026,11 @@ static TC_EC_result verify(size_t bytes, const uint8_t* public_key, const uint8_
   if (tc_mp_zero_mask(F(&s, 2), s.words))
     goto done;
   point_to_affine(&s);
-  memset(F(&s, 3), 0, bytes);
+  memset(F(&s, 3), 0, s.storage_bytes);
   F(&s, 3)[0] = 1;
   mul(&s, F(&s, 0), F(&s, 0), F(&s, 3));
   tc_mp_reduce(F(&s, 0), F(&s, 0), 0, F(&s, EC_N), s.words, s.w->reduced);
-  tc_mp_from_be(F(&s, 1), signature, s.bytes);
+  import_value(&s, F(&s, 1), signature);
   if (tc_mp_equal(F(&s, 0), F(&s, 1), s.words))
     status = TC_EC_OK;
 done:
@@ -941,7 +1065,8 @@ TC_EC_result TC_ECDSA_verify_digest(TC_EC_curve curve, TC_bytes public_key, TC_b
   TC_EC_result status = charge(curve, TC_EC_OPERATION_VERIFY, work);
   if (status != TC_EC_OK)
     return status;
-  return verify(bytes, public_key.data, digest.data, digest.length, signature.data, workspace);
+  return verify(curve, bytes, public_key.data, digest.data, digest.length, signature.data,
+                workspace);
 }
 
 #endif
@@ -1005,6 +1130,17 @@ static TC_status tc_rfc6979_fill(void* context, uint8_t* output, size_t length)
     memcpy(output + written, state->value, take);
     written += take;
   }
+#if TC_EC_SIGN_RFC6979_SUPPORTED & TC_EC_CURVE_P521_BIT
+  if (length == P521_BYTES) {
+    /* bits2int keeps the leading 521 bits of the generated stream. */
+    uint8_t carry = 0;
+    for (size_t i = 0; i < length; ++i) {
+      const uint8_t octet = output[i];
+      output[i] = (uint8_t)((octet >> 7) | carry);
+      carry = (uint8_t)(octet << 1);
+    }
+  }
+#endif
   state->generated = 1;
   return TC_OK;
 }
@@ -1012,11 +1148,11 @@ static TC_status tc_rfc6979_fill(void* context, uint8_t* output, size_t length)
 /* RFC 6979 section 2.3.4 bits2octets(h1): the FIPS 186-5 digest scalar from
  * digest_scalar, written big-endian into all TC_EC_MAX_BYTES of output so
  * the octets are its last bytes. workspace is scratch and is wiped. */
-static void tc_rfc6979_digest_octets(size_t bytes, TC_bytes digest, uint8_t output[TC_EC_MAX_BYTES],
-                                     TC_ECDSA_workspace* workspace)
+static void tc_rfc6979_digest_octets(TC_EC_curve curve, TC_bytes digest,
+                                     uint8_t output[TC_EC_MAX_BYTES], TC_ECDSA_workspace* workspace)
 {
   ec_state s;
-  initialize(&s, &workspace->ec, bytes);
+  initialize(&s, &workspace->ec, curve);
   memset(workspace->scalars[1], 0, sizeof workspace->scalars[1]);
   digest_scalar(&s, workspace->scalars[1], digest.data, digest.length);
   tc_mp_to_be(output, workspace->scalars[1], TC_EC_MAX_BYTES);
@@ -1026,8 +1162,8 @@ static void tc_rfc6979_digest_octets(size_t bytes, TC_bytes digest, uint8_t outp
 /* Steps b through g of RFC 6979 section 3.2. The caller checked that hash
  * produces digest.length bytes. */
 static TC_status tc_rfc6979_init(tc_rfc6979* state, const tc_hash_algorithm_info* hash,
-                                 TC_bytes private_key, TC_bytes digest, size_t bytes,
-                                 TC_ECDSA_workspace* workspace)
+                                 TC_EC_curve curve, TC_bytes private_key, TC_bytes digest,
+                                 size_t bytes, TC_ECDSA_workspace* workspace)
 {
   memset(state, 0, sizeof *state);
   state->hash = hash;
@@ -1036,7 +1172,7 @@ static TC_status tc_rfc6979_init(tc_rfc6979* state, const tc_hash_algorithm_info
   uint8_t reduced[TC_EC_MAX_BYTES];
   if (bytes > sizeof reduced)
     return TC_ERROR;
-  tc_rfc6979_digest_octets(bytes, digest, reduced, workspace);
+  tc_rfc6979_digest_octets(curve, digest, reduced, workspace);
   const TC_bytes octets = {reduced + sizeof reduced - bytes, bytes};
   TC_status status = tc_rfc6979_reseed(state, 0, private_key, octets);
   if (status == TC_OK)
@@ -1085,28 +1221,32 @@ static TC_EC_result sign_with_entropy(TC_EC_curve curve, unsigned mask, TC_bytes
                                       TC_ECDSA_workspace* workspace, TC_EC_execution* execution);
 
 #if TC_EC_SIGN_RFC6979_SUPPORTED && TC_HMAC_CORE_ENABLED
-static int rfc6979_hash_allowed(size_t bytes, TC_hash_algorithm hash)
+static int rfc6979_hash_allowed(TC_EC_curve curve, TC_hash_algorithm hash)
 {
+  const ec_curve_info* info = curve_info(curve);
+  if (!info)
+    return 0;
+  const unsigned bit = info->bit;
   switch (hash) {
 #if TC_ENABLE_SHA1
   case TC_HASH_SHA1:
-    return operation_uses_width(bytes, TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA1_CURVES));
+    return (bit & TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA1_CURVES)) != 0;
 #endif
 #if TC_ENABLE_SHA224
   case TC_HASH_SHA224:
-    return operation_uses_width(bytes, TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA224_CURVES));
+    return (bit & TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA224_CURVES)) != 0;
 #endif
 #if TC_ENABLE_SHA256
   case TC_HASH_SHA256:
-    return operation_uses_width(bytes, TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA256_CURVES));
+    return (bit & TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA256_CURVES)) != 0;
 #endif
 #if TC_ENABLE_SHA384
   case TC_HASH_SHA384:
-    return operation_uses_width(bytes, TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA384_CURVES));
+    return (bit & TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA384_CURVES)) != 0;
 #endif
 #if TC_ENABLE_SHA512
   case TC_HASH_SHA512:
-    return operation_uses_width(bytes, TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA512_CURVES));
+    return (bit & TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA512_CURVES)) != 0;
 #endif
   default:
     return 0;
@@ -1130,7 +1270,7 @@ TC_EC_result TC_ECDSA_sign_digest(TC_EC_curve curve, const TC_ECDSA_sign_options
   if (!bytes)
     return TC_EC_UNSUPPORTED;
 #if TC_HMAC_CORE_ENABLED
-  if (!rfc6979_hash_allowed(bytes, options->hash))
+  if (!rfc6979_hash_allowed(curve, options->hash))
     return TC_EC_UNSUPPORTED;
   const tc_hash_algorithm_info* hash = tc_hash_core_lookup(options->hash);
   if (!hash)
@@ -1142,7 +1282,7 @@ TC_EC_result TC_ECDSA_sign_digest(TC_EC_curve curve, const TC_ECDSA_sign_options
   if (preflight != TC_EC_OK)
     return preflight;
   tc_rfc6979 state;
-  if (tc_rfc6979_init(&state, hash, private_key, digest, bytes, workspace) != TC_OK) {
+  if (tc_rfc6979_init(&state, hash, curve, private_key, digest, bytes, workspace) != TC_OK) {
     TC_secure_zero(&state, sizeof state);
     return TC_EC_ERROR;
   }
@@ -1183,9 +1323,11 @@ static TC_EC_result sign_with_entropy(TC_EC_curve curve, unsigned mask, TC_bytes
   if (status != TC_EC_OK)
     return status;
   status = TC_EC_LIMIT;
-  initialize(&s, &workspace->ec, bytes);
-  tc_mp_from_be(workspace->scalars[0], private_key.data, s.bytes);
-  if (!scalar_valid(&s, workspace->scalars[0])) {
+  initialize(&s, &workspace->ec, curve);
+  import_value(&s, workspace->scalars[0], private_key.data);
+  int private_key_is_valid = scalar_valid(&s, workspace->scalars[0]);
+  TC_TEST_DECLASSIFY(private_key_is_valid);
+  if (!private_key_is_valid) {
     status = TC_EC_INVALID;
     goto done;
   }
@@ -1196,30 +1338,41 @@ static TC_EC_result sign_with_entropy(TC_EC_curve curve, unsigned mask, TC_bytes
     if (status != TC_EC_OK)
       goto done;
     status = TC_EC_LIMIT;
-    initialize(&s, &workspace->ec, bytes);
+    initialize(&s, &workspace->ec, curve);
     if (execution->random.fill(execution->random.context, nonce, bytes) != TC_OK) {
       status = TC_EC_ERROR;
       goto done;
     }
-    tc_mp_from_be(F(&s, EC_SCALAR), nonce, s.bytes);
-    if (!scalar_valid(&s, F(&s, EC_SCALAR)))
+#if TC_EC_SIGN_MASK & TC_EC_CURVE_P521_BIT
+    mask_random_scalar(curve, nonce);
+#endif
+    import_value(&s, F(&s, EC_SCALAR), nonce);
+    /* The work budget reports the number of attempts. Keep the candidate
+     * private while allowing the harness to observe retry and fault verdicts. */
+    int candidate_is_valid = scalar_valid(&s, F(&s, EC_SCALAR));
+    TC_TEST_DECLASSIFY(candidate_is_valid);
+    if (!candidate_is_valid)
       continue;
     copy(&s, workspace->point[2], F(&s, EC_SCALAR));
     prepare_generator(&s);
     multiply_point(&s);
-    if (tc_mp_zero_mask(F(&s, 2), s.words))
+    word point_at_infinity = tc_mp_zero_mask(F(&s, 2), s.words);
+    TC_TEST_DECLASSIFY(point_at_infinity);
+    if (point_at_infinity)
       continue;
     point_to_affine(&s);
-    memset(F(&s, 3), 0, bytes);
+    memset(F(&s, 3), 0, s.storage_bytes);
     F(&s, 3)[0] = 1;
     mul(&s, F(&s, 0), F(&s, 0), F(&s, 3));
     tc_mp_reduce(workspace->point[0], F(&s, 0), 0, F(&s, EC_N), s.words, s.w->reduced);
-    if (tc_mp_zero_mask(workspace->point[0], s.words))
+    word r_is_zero = tc_mp_zero_mask(workspace->point[0], s.words);
+    TC_TEST_DECLASSIFY(r_is_zero);
+    if (r_is_zero)
       continue;
 
-    initialize(&s, &workspace->ec, bytes);
+    initialize(&s, &workspace->ec, curve);
     copy(&s, F(&s, 0), F(&s, EC_SCALAR));
-    memset(F(&s, 1), 0, bytes);
+    memset(F(&s, 1), 0, s.storage_bytes);
     F(&s, 1)[0] = 1;
     order_mul(&s, F(&s, 2), F(&s, 1), F(&s, 0));
     order_mul(&s, F(&s, 3), workspace->point[0], F(&s, 0));
@@ -1231,7 +1384,9 @@ static TC_EC_result sign_with_entropy(TC_EC_curve curve, unsigned mask, TC_bytes
     invert_prime(&s, F(&s, 9), F(&s, 8), F(&s, 2), F(&s, EC_N), s.order_factor);
     order_mul(&s, F(&s, 10), F(&s, 7), F(&s, 9));
     order_mul(&s, F(&s, 11), F(&s, 10), F(&s, 1));
-    if (tc_mp_zero_mask(F(&s, 11), s.words))
+    word s_is_zero = tc_mp_zero_mask(F(&s, 11), s.words);
+    TC_TEST_DECLASSIFY(s_is_zero);
+    if (s_is_zero)
       continue;
     tc_mp_to_be(candidate, workspace->point[0], bytes);
     tc_mp_to_be(candidate + bytes, F(&s, 11), bytes);
@@ -1240,8 +1395,10 @@ static TC_EC_result sign_with_entropy(TC_EC_curve curve, unsigned mask, TC_bytes
       tc_test_ecdsa_fault(candidate, 2 * bytes);
 #endif
 #if TC_ECDSA_SIGN_VERIFY
+    /* Verification may use public-data arithmetic on the signature. */
+    TC_TEST_DECLASSIFY(candidate);
     /* Release only a signature that verifies under the caller's public key. */
-    if (verify(bytes, public_key.data, digest.data, digest.length, candidate, workspace) !=
+    if (verify(curve, bytes, public_key.data, digest.data, digest.length, candidate, workspace) !=
         TC_EC_OK) {
       status = TC_EC_ERROR;
       goto done;

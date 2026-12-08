@@ -107,6 +107,12 @@ last validated signer path and its per-CRL signature results for repeat checks a
 Path members share verified dependencies within the call. Each call starts with an empty trust
 cache.
 
+An authenticated CRL can establish its signer's revocation status when the CRL is in scope
+for the signer's certificate and the evidence covers all revocation reasons. The resolver
+validates the signer's path and checks the CRL for the signer before
+using it for another certificate.
+Every non-anchor ancestor still requires revocation evidence. This handles NIST PKITS 4.14.30.
+
 ## Results
 
 `TC_TLV_OK` means a decision is in `result.status`:
@@ -120,7 +126,7 @@ cache.
 
 Other return codes leave the result unchanged. Work, cache arrays and node storage are provisional.
 
-- `TC_TLV_UNSUPPORTED`: a cycle without independent evidence, a member with no accepted OCSP
+- `TC_TLV_UNSUPPORTED`: an unresolved signer dependency cycle, a member with no accepted OCSP
   response and no CRL evidence, or an unsettled member with an unsupported candidate CRL, such as
   one with an unknown critical extension.
 - `TC_TLV_INVALID`: a member has no accepted OCSP response and all its candidate CRLs failed as
@@ -229,10 +235,11 @@ under a single caller budget. The returned certificate DER and public key
 borrow the input. The validation, search, path and revocation scratch can
 be reused on return.
 
-`EvidencePolicy::Required` returns `Outcome::MissingEvidence` for a valid path
-without current applicable evidence. Opt into `WhenAvailable` to accept that
-case with `Evidence::Missing`. Both policies return `Outcome::Revoked` for a
-revoked member. The member index counts from the anchor-issued certificate.
+`EvidencePolicy::Required` returns `Outcome::Rejected(Rejection::MissingEvidence { .. })`
+when a valid path lacks current applicable evidence. Choose `WhenAvailable` to accept
+that case with `Evidence::Missing`. Both policies reject a revoked member with
+`Rejection::Revoked`. The member index counts from the anchor-issued certificate.
+Call `Outcome::into_result` to carry the rejection through a workflow with `?`.
 The [PKITS test](../bindings/rust/safe/tests/x509_trust.rs) exercises both
 policies with real certificates and CRLs.
 

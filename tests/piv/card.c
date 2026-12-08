@@ -540,6 +540,14 @@ TC_TEST(pivi_and_civ)
                    ==, TC_TLV_OK);
   munit_assert_size(identifiers.fascn.length, ==, 0);
   munit_assert_size(identifiers.uuid_urn.length, ==, strlen(piv_uuid));
+  /* CIV issuers should assign a UUID. Requiring it avoids an identifier-free
+   * card when the optional FASC-N is also absent. */
+  length = names(piv_oid, sizeof piv_oid, piv_uuid, 1, 0, encoded);
+  work = WORK;
+  munit_assert_int(TC_PIV_card_identifiers_read((TC_bytes){encoded, length}, TC_CIV_CARD, &limits,
+                                                (TC_TLV_frames){frames, FRAMES}, &work,
+                                                &identifiers),
+                   ==, TC_TLV_INVALID);
   /* Empty identifier struct is still rejected by match. */
   const TC_PIV_card_identifiers empty = {0};
   work = WORK;

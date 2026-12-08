@@ -1674,9 +1674,10 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
               work = TRUST_WORK_BUDGET;
               munit_assert_int(
                   tc_cms_crl_resolve(&replacement_view, &resolution, &workspace, &evidence), ==,
-                  TC_TLV_UNSUPPORTED);
-              munit_assert_memory_equal(sizeof evidence, &evidence, &empty);
-              munit_assert_int(nodes[0].status, ==, TC_X509_REVOCATION_UNDETERMINED);
+                  TC_TLV_OK);
+              munit_assert_int(tc_x509_crl_evidence_status(&evidence, &status), ==, TC_TLV_OK);
+              munit_assert_int(status, ==, TC_X509_REVOCATION_GOOD);
+              munit_assert_int(nodes[0].status, ==, TC_X509_REVOCATION_GOOD);
             }
             for (unsigned generation = 0; generation < PARTITIONS; ++generation) {
               for (unsigned rejected = 0; rejected < 2; ++rejected) {

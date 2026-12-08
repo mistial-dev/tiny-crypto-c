@@ -177,6 +177,13 @@ TC_result TC_X509_path_workspace_init(const TC_X509_path_capacity* capacity, TC_
 /* Apply the purpose match only to the target certificate. Issuer EKUs are
  * still parsed and validated. */
 #define TC_X509_PATH_PURPOSE_TARGET_ONLY 64u
+/* Select one SCP11 peer role. This checks SCP11 policies and key usage
+ * throughout the path, and processes leaf authorization and subject ID
+ * extensions. The application applies the decoded restrictions. */
+#if TC_SCP_ENABLE_11
+#define TC_X509_PATH_SCP11_OCE 128u
+#define TC_X509_PATH_SCP11_SD 256u
+#endif
 typedef struct {
   /* Validation time. Certificate validity periods are widened by
    * clock_skew_seconds on both sides to tolerate clock differences. */

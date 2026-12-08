@@ -16,7 +16,40 @@
 #include "rsa_padding_internal.h"
 #include "rsa_internal.h"
 
+static TC_RSA_result tc_rsa_oaep_operation_work(const TC_RSA_oaep_options* options, size_t length,
+                                                uint32_t pairs, uint32_t arithmetic, uint32_t* cost)
+{
+  if (!tc_rsa_hash_pair_enabled(pairs, options->hash, options->mgf_hash))
+    return TC_RSA_UNSUPPORTED;
+  size_t padding = 0;
+  const TC_RSA_result result =
+      tc_rsa_oaep_cost(length, options->hash, options->mgf_hash, options->label.length, &padding);
+  if (result == TC_RSA_OK)
+    *cost = arithmetic && padding <= UINT32_MAX - arithmetic ? arithmetic + (uint32_t)padding : 0;
+  return result;
+}
+
 #if TC_RSA_ENABLE_USE || TC_RSA_OAEP_ENCRYPT_MASK
+static TC_RSA_result tc_rsa_oaep_encrypt_work(const TC_RSA_public_key* key,
+                                              const TC_RSA_oaep_options* options, uint32_t* cost)
+{
+  const size_t length = key->modulus.length;
+  /* One RNG request for the seed. */
+  const uint32_t arithmetic = tc_rsa_public_cost(length, key->exponent.length, 0) + 1u;
+  return tc_rsa_oaep_operation_work(options, length, TC_RSA_HASH_PAIRS_AT(OAEP_ENCRYPT, length),
+                                    arithmetic, cost);
+}
+
+uint32_t TC_RSA_encrypt_oaep_work(const TC_RSA_public_key* key, const TC_RSA_oaep_options* options)
+{
+  uint32_t cost = 0;
+  if (!options || (options->label.length && !options->label.data) ||
+      tc_rsa_public_key_check(key) != TC_RSA_OK ||
+      tc_rsa_oaep_encrypt_work(key, options, &cost) != TC_RSA_OK)
+    return 0;
+  return cost;
+}
+
 TC_RSA_result TC_RSA_encrypt_oaep(const TC_RSA_public_key* key, const TC_RSA_oaep_options* options,
                                   TC_bytes plaintext, TC_buffer ciphertext,
                                   const TC_RSA_workspace* workspace, TC_RSA_execution* execution)
@@ -40,27 +73,20 @@ TC_RSA_result TC_RSA_encrypt_oaep(const TC_RSA_public_key* key, const TC_RSA_oae
   if (status != TC_RSA_OK)
     return status;
   const size_t length = key->modulus.length;
-  if (!tc_rsa_hash_pair_enabled(TC_RSA_HASH_PAIRS_AT(OAEP_ENCRYPT, length), options->hash,
-                                options->mgf_hash))
-    return TC_RSA_UNSUPPORTED;
   tc_hash_info info;
-  size_t encode_cost;
-  status = tc_rsa_oaep_cost(length, options->hash, options->mgf_hash, options->label.length,
-                            &encode_cost);
+  uint32_t cost = 0;
+  status = tc_rsa_oaep_encrypt_work(key, options, &cost);
   if (status != TC_RSA_OK)
     return status;
   if (!tc_hash_info_get(options->hash, &info))
     return TC_RSA_UNSUPPORTED;
   /* RFC 8017 section 7.1.1 step 1.b: mLen <= k - 2 hLen - 2. */
-  if (plaintext.length > length - 2 * info.digest_length - 2)
+  if (plaintext.length > length - TC_RSA_OAEP_OVERHEAD(info.digest_length))
     return TC_RSA_INVALID;
   const size_t arithmetic_words = TC_RSA_RAW_PUBLIC_WORKSPACE_WORDS(length * 8);
   const size_t required = TC_RSA_ENCRYPT_WORKSPACE_WORDS(length * 8);
-  const uint32_t public_cost = tc_rsa_public_cost(length, key->exponent.length, 0);
   uint32_t* work = &execution->work.remaining;
-  /* The seed request, the encoding and the public operation. */
-  if (ciphertext.capacity < length || workspace->capacity < required || *work <= public_cost ||
-      *work - public_cost - 1 < encode_cost)
+  if (ciphertext.capacity < length || workspace->capacity < required || !cost || *work < cost)
     return TC_RSA_LIMIT;
   TC_hash_context hash_workspace;
   uint8_t block[64];
@@ -87,6 +113,28 @@ TC_RSA_result TC_RSA_encrypt_oaep(const TC_RSA_public_key* key, const TC_RSA_oae
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_OAEP_DECRYPT_MASK
+static TC_RSA_result tc_rsa_oaep_decrypt_work(const TC_RSA_private_key* key,
+                                              const TC_RSA_oaep_options* options, size_t attempts,
+                                              uint32_t* cost)
+{
+  const size_t length = key->public_key.modulus.length;
+  const uint32_t pairs = key->crt ? TC_RSA_HASH_PAIRS_AT(OAEP_DECRYPT_CRT, length)
+                                  : TC_RSA_HASH_PAIRS_AT(OAEP_DECRYPT_FULL, length);
+  return tc_rsa_oaep_operation_work(options, length, pairs, TC_RSA_private_work(key, attempts),
+                                    cost);
+}
+
+uint32_t TC_RSA_decrypt_oaep_work(const TC_RSA_private_key* key, const TC_RSA_oaep_options* options,
+                                  size_t attempts)
+{
+  uint32_t cost = 0;
+  if (!key || !options || (options->label.length && !options->label.data) ||
+      tc_rsa_public_key_check(&key->public_key) != TC_RSA_OK ||
+      tc_rsa_oaep_decrypt_work(key, options, attempts, &cost) != TC_RSA_OK)
+    return 0;
+  return cost;
+}
+
 TC_RSA_result TC_RSA_decrypt_oaep(const TC_RSA_private_key* key, const TC_RSA_oaep_options* options,
                                   TC_bytes ciphertext, TC_buffer plaintext,
                                   size_t* plaintext_length, const TC_RSA_workspace* workspace,
@@ -124,14 +172,9 @@ TC_RSA_result TC_RSA_decrypt_oaep(const TC_RSA_private_key* key, const TC_RSA_oa
   if (status != TC_RSA_OK)
     return status;
   const size_t length = key->public_key.modulus.length;
-  const uint32_t pairs = view.crt ? TC_RSA_HASH_PAIRS_AT(OAEP_DECRYPT_CRT, length)
-                                  : TC_RSA_HASH_PAIRS_AT(OAEP_DECRYPT_FULL, length);
-  if (!tc_rsa_hash_pair_enabled(pairs, options->hash, options->mgf_hash))
-    return TC_RSA_UNSUPPORTED;
   tc_hash_info info;
-  size_t decode_cost;
-  status = tc_rsa_oaep_cost(length, options->hash, options->mgf_hash, options->label.length,
-                            &decode_cost);
+  uint32_t cost = 0;
+  status = tc_rsa_oaep_decrypt_work(key, options, execution->random_attempts, &cost);
   if (status != TC_RSA_OK)
     return status;
   if (!tc_hash_info_get(options->hash, &info))
@@ -141,14 +184,12 @@ TC_RSA_result TC_RSA_decrypt_oaep(const TC_RSA_private_key* key, const TC_RSA_oa
     return TC_RSA_INVALID;
   const size_t required = TC_RSA_DECRYPT_WORKSPACE_WORDS(length * 8);
   const size_t arithmetic_words = TC_RSA_RAW_PRIVATE_WORKSPACE_WORDS(length * 8);
-  const size_t max_message = length - 2 * info.digest_length - 2;
-  const uint32_t private_cost = TC_RSA_private_work(key, execution->random_attempts);
+  const size_t max_message = length - TC_RSA_OAEP_OVERHEAD(info.digest_length);
   uint32_t* work = &execution->work.remaining;
   /* RFC 8017 section 7.1.2, note after step 4: an opponent must not learn
    * which decryption error occurred. Plaintext capacity and the whole budget
    * are checked before decryption, so LIMIT depends only on public sizes. */
-  if (plaintext.capacity < max_message || !private_cost || workspace->capacity < required ||
-      *work < private_cost || *work - private_cost < decode_cost)
+  if (plaintext.capacity < max_message || workspace->capacity < required || !cost || *work < cost)
     return TC_RSA_LIMIT;
   TC_hash_context hash_workspace;
   uint8_t block[64];

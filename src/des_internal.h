@@ -11,7 +11,8 @@
 
 /* CMAC and ISO 9797-1 select TDEA independently of the cipher mode gate. */
 #define TC_DES_TDEA_PRIMITIVE                                                                      \
-  ((TC_DES_PUBLIC && TC_DES_ENABLE_TDES) || TC_DES_ISO9797_CBC_MASK || TC_AN10922_HAVE_TDEA ||     \
+  (TC_SCP_TDEA_CORE || (TC_DES_PUBLIC && TC_DES_ENABLE_TDES) || TC_DES_ISO9797_CBC_MASK ||         \
+   TC_AN10922_HAVE_TDEA ||                                                                         \
    ((TC_DES_CMAC_STREAM_MASK | TC_DES_CMAC_GENERATE_ONESHOT_MASK | TC_DES_CMAC_VERIFY_MASK |       \
      TC_DES_BINDING_KEY_MASK) &                                                                    \
     6))
@@ -26,14 +27,16 @@ static inline unsigned tc_des_key_width(size_t key_bytes)
 }
 
 #define TC_DES_NEED_FORWARD                                                                        \
-  (TC_DES_ENABLE_ECB_ENCRYPT || TC_DES_ENABLE_CBC_ENCRYPT || TC_DES_ENABLE_CBC_DECRYPT_INVERSE ||  \
-   TC_DES_ENABLE_CTR || TC_DES_ENABLE_OFB || TC_DES_PUBLIC_CFB(1) || TC_DES_PUBLIC_CFB(8) ||       \
-   TC_DES_PUBLIC_CFB(64) || TC_DES_CMAC_STREAM_MASK || TC_DES_CMAC_GENERATE_ONESHOT_MASK ||        \
-   TC_DES_CMAC_VERIFY_MASK || TC_DES_ISO9797_MASK || TC_AN10922_HAVE_TDEA ||                       \
-   TC_DES_BINDING_MASK(BLOCK_ENCRYPT) || TC_DES_BINDING_MASK(CBC_ENCRYPT) ||                       \
-   TC_DES_BINDING_MASK(CBC_DECRYPT_INVERSE) || TC_DES_BINDING_STREAM_MASK)
+  (TC_SCP_TDEA_CORE || TC_DES_ENABLE_ECB_ENCRYPT || TC_DES_ENABLE_CBC_ENCRYPT ||                   \
+   TC_DES_ENABLE_CBC_DECRYPT_INVERSE || TC_DES_ENABLE_CTR || TC_DES_ENABLE_OFB ||                  \
+   TC_DES_PUBLIC_CFB(1) || TC_DES_PUBLIC_CFB(8) || TC_DES_PUBLIC_CFB(64) ||                        \
+   TC_DES_CMAC_STREAM_MASK || TC_DES_CMAC_GENERATE_ONESHOT_MASK || TC_DES_CMAC_VERIFY_MASK ||      \
+   TC_DES_ISO9797_MASK || TC_AN10922_HAVE_TDEA || TC_DES_BINDING_MASK(BLOCK_ENCRYPT) ||            \
+   TC_DES_BINDING_MASK(CBC_ENCRYPT) || TC_DES_BINDING_MASK(CBC_DECRYPT_INVERSE) ||                 \
+   TC_DES_BINDING_STREAM_MASK)
 #define TC_DES_NEED_INVERSE                                                                        \
-  (TC_DES_ENABLE_ECB_DECRYPT || TC_DES_ENABLE_CBC_DECRYPT || TC_DES_ENABLE_CBC_ENCRYPT_INVERSE ||  \
+  (TC_SCP01_ENABLE_CARD || TC_SCP02_ENABLE_CARD || TC_DES_ENABLE_ECB_DECRYPT ||                    \
+   TC_DES_ENABLE_CBC_DECRYPT || TC_DES_ENABLE_CBC_ENCRYPT_INVERSE ||                               \
    TC_DES_BINDING_MASK(BLOCK_DECRYPT) || TC_DES_BINDING_MASK(CBC_DECRYPT) ||                       \
    TC_DES_BINDING_MASK(CBC_ENCRYPT_INVERSE))
 
@@ -49,6 +52,15 @@ void tc_des_key_schedule(TC_DES_round_key* sk, const uint8_t* key);
 void tc_des_schedule_key(TC_DES_round_key* sk, const uint8_t* key, size_t keylen);
 /* Encrypt or decrypt one block with a 16-subkey schedule. */
 void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt);
+/* ISO 9797-1 output transformation 3: decrypt with K2, encrypt with the
+ * selected final schedule (K1 for two keys, K3 for three). */
+static inline void tc_des_retail_mac_finish(const TC_DES_round_key* schedule,
+                                            const TC_DES_round_key* final, uint8_t tag[8])
+{
+  tc_des_cipher_block(schedule + 16, tag, 1);
+  tc_des_cipher_block(final, tag, 0);
+}
+
 /* One DES stage, or the TDEA encrypt-decrypt-encrypt bundle when triple. */
 void tc_des_encrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLEN], int triple);
 /* Inverse of tc_des_encrypt_scheduled: D(K3), E(K2), D(K1) when triple. */

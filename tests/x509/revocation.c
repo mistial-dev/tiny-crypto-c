@@ -329,14 +329,24 @@ TC_TEST(dependency_status)
   for (size_t i = 0; i < sizeof statuses / sizeof *statuses; ++i) {
     size_t count = 1, work = 100;
     node.status = statuses[i];
-    munit_assert_int(tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, &work), ==,
-                     expected[i]);
+    munit_assert_int(
+        tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, SIZE_MAX, &work), ==,
+        expected[i]);
     munit_assert_size(count, ==, 1);
     munit_assert_int(node.status, ==, statuses[i]);
   }
-  size_t count = 0, work = 100;
-  munit_assert_int(tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, &work), ==,
-                   TC_X509_PATH_UNSUPPORTED);
+  size_t count = 1, work = 100;
+  node.status = TC_X509_REVOCATION_REVOKED;
+  munit_assert_int(tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, 0, &work), ==,
+                   TC_X509_PATH_INVALID);
+  node.status = TC_X509_REVOCATION_UNDETERMINED;
+  munit_assert_int(tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, 0, &work), ==,
+                   TC_X509_PATH_VALID);
+  munit_assert_int(node.status, ==, TC_X509_REVOCATION_UNDETERMINED);
+  count = 0;
+  munit_assert_int(
+      tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, SIZE_MAX, &work), ==,
+      TC_X509_PATH_UNSUPPORTED);
   munit_assert_size(count, ==, 1);
   munit_assert_int(node.status, ==, TC_X509_REVOCATION_UNDETERMINED);
   munit_assert_ptr_equal(node.certificate.data, encoded);
@@ -345,14 +355,34 @@ TC_TEST(dependency_status)
    * uncovered members, which records that the signer was accepted. */
   node.status = (TC_X509_revocation_status)TC_X509_CRL_NODE_UNCOVERED;
   count = 1;
-  munit_assert_int(tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, &work), ==,
-                   TC_X509_PATH_UNSUPPORTED);
+  munit_assert_int(
+      tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, SIZE_MAX, &work), ==,
+      TC_X509_PATH_UNSUPPORTED);
   uint8_t uncovered_used = 0;
   workspace.uncovered_used = &uncovered_used;
-  munit_assert_int(tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, &work), ==,
-                   TC_X509_PATH_VALID);
+  munit_assert_int(
+      tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, SIZE_MAX, &work), ==,
+      TC_X509_PATH_VALID);
   munit_assert_uint8(uncovered_used, ==, 1);
   munit_assert_int(node.status, ==, TC_X509_CRL_NODE_UNCOVERED);
+
+  static const uint8_t ancestor_bytes[] = {3, 4};
+  const TC_bytes chain[] = {{ancestor_bytes, sizeof ancestor_bytes}, certificate};
+  TC_X509_revocation_node chain_nodes[] = {
+      {.certificate = chain[0], .status = TC_X509_REVOCATION_UNDETERMINED},
+      {.certificate = chain[1], .status = TC_X509_REVOCATION_UNDETERMINED},
+  };
+  path.path = chain;
+  path.count = 2;
+  workspace.nodes = chain_nodes;
+  workspace.node_capacity = 2;
+  count = 2;
+  work = 100;
+  munit_assert_int(tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, 1, &work), ==,
+                   TC_X509_PATH_UNSUPPORTED);
+  chain_nodes[0].status = TC_X509_REVOCATION_GOOD;
+  munit_assert_int(tc_x509_crl_dependencies_path(&path, &workspace, &count, NULL, 0, 1, &work), ==,
+                   TC_X509_PATH_VALID);
   return MUNIT_OK;
 }
 
@@ -388,10 +418,10 @@ TC_TEST(dependency_failures)
     size_t work = scenario == NO_WORK ? 0 : 100;
     const TC_bytes* writes = scenario == OVERLAP ? &certificate : NULL;
     const size_t write_count = scenario == WRITES || scenario == OVERLAP ? 1 : 0;
-    munit_assert_int(tc_x509_crl_dependencies_path(scenario == PATH ? NULL : &path,
-                                                   scenario == WORKSPACE ? NULL : &workspace,
-                                                   scenario == COUNT ? NULL : &count, writes,
-                                                   write_count, scenario == WORK ? NULL : &work),
+    munit_assert_int(tc_x509_crl_dependencies_path(
+                         scenario == PATH ? NULL : &path, scenario == WORKSPACE ? NULL : &workspace,
+                         scenario == COUNT ? NULL : &count, writes, write_count, SIZE_MAX,
+                         scenario == WORK ? NULL : &work),
                      ==, scenario == NO_WORK ? TC_X509_PATH_LIMIT : TC_X509_PATH_ERROR);
     munit_assert_size(count, ==, initial_count);
     munit_assert_memory_equal(sizeof node, &node, &saved);
@@ -950,7 +980,7 @@ TC_TEST(dependency_context)
   workspace.validation = &validation;
   workspace.nodes = nodes;
   workspace.node_capacity = 1;
-  tc_x509_crl_dependencies dependencies = {&options, 0, &workspace, &anchor, NULL, 0, 0};
+  tc_x509_crl_dependencies dependencies = {&options, 0, &workspace, &anchor, NULL, 0, 0, SIZE_MAX};
   TC_X509_search_report path = {0};
   size_t work = 100, index = SIZE_MAX;
   munit_assert_int(tc_x509_crl_dependencies_check(NULL, &path, NULL, &work), ==,

@@ -2517,7 +2517,6 @@ TC_TEST(pivi_and_civ_chuid)
   static const uint8_t card_guid[16] = {0x77, 0x81, 0xa3, 0x88, 0xc0, 0x0a, 0x45, 0xba,
                                         0x99, 0x04, 0x09, 0x9f, 0x30, 0xda, 0x56, 0xac};
   static const char card_uuid_urn[] = "urn:uuid:7781a388-c00a-45ba-9904-099f30da56ac";
-  static const uint8_t civ_content_signing_oid[] = {0x2b, 6, 1, 4, 1, 0x81, 0xbb, 0x53, 1, 1, 2, 4};
   const TC_PIV_card_identifiers uuid_only_card = {
       {NULL, 0}, {NULL, 0}, {(const uint8_t*)card_uuid_urn, sizeof card_uuid_urn - 1}, {NULL, 0}};
   const TC_X509_time card_expiration = {2027, 1, 1, 0, 0, 0};
@@ -2545,11 +2544,23 @@ TC_TEST(pivi_and_civ_chuid)
   munit_assert_int(TC_X509_read(root_der, &limits, &parser, &parsed_root), ==, TC_TLV_OK);
   TC_X509_store_anchor anchor = {.trust = {parsed_root.subject, parsed_root.public_key},
                                  .usage = TC_X509_ANCHOR_USAGE_CRL_SIGN};
+  EVP_PKEY* mapped_key = EVP_EC_gen("prime256v1");
+  munit_assert_not_null(mapped_key);
+  X509* mapped = make_certificate(mapped_key, "CIV Policy Mapping CA", root);
+  add_extension(mapped, NID_basic_constraints, "critical,CA:TRUE");
+  add_extension(mapped, NID_key_usage, "critical,keyCertSign,cRLSign");
+  add_extension(mapped, NID_certificate_policies, "1.2.3.4");
+  add_extension(mapped, NID_policy_mappings, "1.2.3.4:1.2.3.5");
+  uint8_t mapped_bytes[2048];
+  const TC_bytes candidates[] = {
+      root_der,
+      {mapped_bytes,
+       encode_certificate(mapped, root_key, EVP_sha256(), mapped_bytes, sizeof mapped_bytes)}};
   const TC_X509_store_source anchors = {&anchor, 0, 1, NULL, crl_trust_anchor};
-  candidate_source supplied = {&root_der, 1, 0, TC_TLV_OK, 0};
-  const TC_X509_store_source issuers = {&supplied, 1, 0, read_candidate, NULL};
+  candidate_source supplied = {candidates, 2, 0, TC_TLV_OK, 0};
+  const TC_X509_store_source issuers = {&supplied, 2, 0, read_candidate, NULL};
   combined_store_source combined = {&issuers, &anchors};
-  const TC_X509_store_source source = {&combined, 1, 1, combined_candidate, combined_anchor};
+  const TC_X509_store_source source = {&combined, 2, 1, combined_candidate, combined_anchor};
   TC_X509_store store = {0};
   TC_X509_store_snapshot slot = {0};
   munit_assert_int(TC_X509_store_prepare(&slot, &source), ==, TC_TLV_OK);
@@ -2557,49 +2568,115 @@ TC_TEST(pivi_and_civ_chuid)
   TC_X509_store_snapshot* held;
   munit_assert_int(TC_X509_store_acquire(&store, &held), ==, TC_TLV_OK);
 
-  uint8_t crl_bytes[2048];
-  const TC_bytes crl = {crl_bytes,
-                        encode_issuer_crl(root, root_key, NULL, crl_bytes, sizeof crl_bytes)};
-  TC_X509_crl_record record;
+  uint8_t root_crl[2048], mapped_crl[2048];
+  const TC_bytes crls[] = {
+      {root_crl, encode_issuer_crl(root, root_key, NULL, root_crl, sizeof root_crl)},
+      {mapped_crl, encode_issuer_crl(mapped, mapped_key, NULL, mapped_crl, sizeof mapped_crl)}};
+  TC_X509_crl_record records[2];
   TC_X509_crl_index index;
   size_t work = TRUST_WORK;
-  munit_assert_int(TC_X509_crl_index_init(&crl, 1, &limits, &parser, &work, &record, 1, &index), ==,
+  munit_assert_int(TC_X509_crl_index_init(crls, 2, &limits, &parser, &work, records, 2, &index), ==,
                    TC_TLV_OK);
+
+  enum {
+    EXPLICIT_POLICY = 1,
+    RESTRICTED_ANCHOR = 2,
+    MAPPED_ISSUER = 4,
+    INHIBIT_MAPPING = 8,
+    BAD_INITIAL_SPAN = 16
+  };
+  static const uint8_t restricted_anchor_policy[] = {0x30, 5, 6, 3, 0x2a, 3, 4};
+  TC_X509_store_anchor restricted_anchor = {
+      .trust = anchor.trust,
+      .policy_set = {restricted_anchor_policy, sizeof restricted_anchor_policy},
+      .usage = TC_X509_ANCHOR_USAGE_CRL_SIGN};
+  const TC_X509_store_source restricted_anchors = {&restricted_anchor, 0, 1, NULL,
+                                                   crl_trust_anchor};
+  combined_store_source restricted = {&issuers, &restricted_anchors};
+  const TC_X509_store_source restricted_source = {&restricted, 2, 1, combined_candidate,
+                                                  combined_anchor};
 
   static const struct {
     const char* eku;
     const char* policy;
     TC_PIV_card_profile profile;
-    int require_civ_policy;
+    const char* initial_policy;
+    unsigned restrictions;
     TC_credential_status expected;
   } cases[] = {
       /* FBCA NFI PIV-I: 3.8.7 EKU + .20 policy -> VALID under TC_PIVI_CARD. */
-      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.20", TC_PIVI_CARD, 0, TC_CREDENTIAL_VALID},
+      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.20", TC_PIVI_CARD, NULL, 0,
+       TC_CREDENTIAL_VALID},
       /* Common Policy Fed PIV-I: 3.8.7 EKU + .47 policy -> VALID under TC_PIVI_CARD. */
-      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.47", TC_PIVI_CARD, 0, TC_CREDENTIAL_VALID},
+      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.47", TC_PIVI_CARD, NULL, 0,
+       TC_CREDENTIAL_VALID},
+      /* The caller may select just the Common Policy PIV-I OID. */
+      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.47", TC_PIVI_CARD,
+       "2.16.840.1.101.3.2.1.3.47", 0, TC_CREDENTIAL_VALID},
+      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.20", TC_PIVI_CARD,
+       "2.16.840.1.101.3.2.1.3.47", 0, TC_CREDENTIAL_INVALID},
       /* PIV-I signer rejected under strict TC_PIV_CARD. */
-      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.20", TC_PIV_CARD, 0, TC_CREDENTIAL_INVALID},
+      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.20", TC_PIV_CARD, NULL, 0,
+       TC_CREDENTIAL_INVALID},
       /* Federal PIV EKU (3.6.7) rejected under TC_PIVI_CARD. */
-      {"2.16.840.1.101.3.6.7", "2.16.840.1.101.3.2.1.3.20", TC_PIVI_CARD, 0, TC_CREDENTIAL_INVALID},
+      {"2.16.840.1.101.3.6.7", "2.16.840.1.101.3.2.1.3.20", TC_PIVI_CARD, NULL, 0,
+       TC_CREDENTIAL_INVALID},
       /* Federal PIV policy (.39) rejected under TC_PIVI_CARD. */
-      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.39", TC_PIVI_CARD, 0, TC_CREDENTIAL_INVALID},
+      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.39", TC_PIVI_CARD, NULL, 0,
+       TC_CREDENTIAL_INVALID},
+      /* Caller policies narrow PIV-I, but never replace its signer policy. */
+      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.18", TC_PIVI_CARD,
+       "2.16.840.1.101.3.2.1.3.18", 0, TC_CREDENTIAL_INVALID},
+      /* Caller policies also narrow PIV after the signer passes its .39 check. */
+      {"2.16.840.1.101.3.6.7", "2.16.840.1.101.3.2.1.3.39", TC_PIV_CARD,
+       "2.16.840.1.101.3.2.1.3.18", 0, TC_CREDENTIAL_INVALID},
+      /* A registered signer policy cannot authorize a path restricted to another policy. */
+      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.20,1.2.3.4", TC_PIVI_CARD, "1.2.3.4",
+       RESTRICTED_ANCHOR, TC_CREDENTIAL_INVALID},
+      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.20,1.2.3.4", TC_PIVI_CARD, "2.5.29.32.0",
+       RESTRICTED_ANCHOR, TC_CREDENTIAL_INVALID},
+      {"2.16.840.1.101.3.8.7", "2.16.840.1.101.3.2.1.3.20", TC_PIVI_CARD, "2.5.29.32.0", 0,
+       TC_CREDENTIAL_VALID},
+      {"2.16.840.1.101.3.6.7", "2.16.840.1.101.3.2.1.3.39,1.2.3.4", TC_PIV_CARD, "2.5.29.32.0",
+       RESTRICTED_ANCHOR, TC_CREDENTIAL_INVALID},
+      /* anyPolicy is an unrestricted path set, including with a constrained anchor. */
+      {"2.16.840.1.101.3.6.7", "1.2.3.4", TC_CIV_CARD, "2.5.29.32.0", RESTRICTED_ANCHOR,
+       TC_CREDENTIAL_VALID},
+      /* The initial policy belongs to the authority side of a valid mapping. */
+      {"2.16.840.1.101.3.6.7", "1.2.3.5", TC_CIV_CARD, "1.2.3.4", MAPPED_ISSUER,
+       TC_CREDENTIAL_VALID},
+      {"2.16.840.1.101.3.6.7", "1.2.3.5", TC_CIV_CARD, "1.2.3.4", MAPPED_ISSUER | INHIBIT_MAPPING,
+       TC_CREDENTIAL_INVALID},
+      {"2.16.840.1.101.3.6.7", "1.2.3.4", TC_CIV_CARD, "1.2.3.4", BAD_INITIAL_SPAN,
+       TC_CREDENTIAL_ERROR},
       /* CertiPath CIV: 3.6.7 EKU + 24019.1.1.2.4 policy -> VALID under TC_CIV_CARD. */
-      {"2.16.840.1.101.3.6.7", "1.3.6.1.4.1.24019.1.1.2.4", TC_CIV_CARD, 0, TC_CREDENTIAL_VALID},
-      /* CertiPath CIV with explicit id-civContentSigning initial policy -> VALID. */
-      {"2.16.840.1.101.3.6.7", "1.3.6.1.4.1.24019.1.1.2.4", TC_CIV_CARD, 1, TC_CREDENTIAL_VALID},
-      /* CIV with wrong policy fails when caller requires id-civContentSigning. */
-      {"2.16.840.1.101.3.6.7", "1.2.3.4", TC_CIV_CARD, 1, TC_CREDENTIAL_INVALID},
+      {"2.16.840.1.101.3.6.7", "1.3.6.1.4.1.24019.1.1.2.4", TC_CIV_CARD, NULL, 0,
+       TC_CREDENTIAL_VALID},
+      /* A caller-supplied CIV policy becomes explicit without another flag. */
+      {"2.16.840.1.101.3.6.7", "1.3.6.1.4.1.24019.1.1.2.4", TC_CIV_CARD,
+       "1.3.6.1.4.1.24019.1.1.2.4", 0, TC_CREDENTIAL_VALID},
+      /* CIV rejects a signer outside the caller's initial policy set. */
+      {"2.16.840.1.101.3.6.7", "1.2.3.4", TC_CIV_CARD, "1.3.6.1.4.1.24019.1.1.2.4", 0,
+       TC_CREDENTIAL_INVALID},
+      /* An explicit caller flag has the same result. */
+      {"2.16.840.1.101.3.6.7", "1.3.6.1.4.1.24019.1.1.2.4", TC_CIV_CARD,
+       "1.3.6.1.4.1.24019.1.1.2.4", EXPLICIT_POLICY, TC_CREDENTIAL_VALID},
+      /* PIV-I 3.8.7 has no CIV source and is rejected under the CIV profile. */
+      {"2.16.840.1.101.3.8.7", "1.3.6.1.4.1.24019.1.1.2.4", TC_CIV_CARD, NULL, 0,
+       TC_CREDENTIAL_INVALID},
   };
 
   ExampleCMSCredentialWorkspace storage;
   for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
-    X509* signer = make_certificate(key, "PIV-I/CIV Signer", root);
+    const int use_mapping = (cases[i].restrictions & MAPPED_ISSUER) != 0;
+    X509* signer = make_certificate(key, "PIV-I/CIV Signer", use_mapping ? mapped : root);
     add_extension(signer, NID_basic_constraints, "critical,CA:FALSE");
     add_extension(signer, NID_key_usage, "critical,digitalSignature");
     add_extension(signer, NID_ext_key_usage, cases[i].eku);
     add_extension(signer, NID_certificate_policies, cases[i].policy);
     uint8_t signer_bytes[2048];
-    (void)encode_certificate(signer, root_key, EVP_sha256(), signer_bytes, sizeof signer_bytes);
+    (void)encode_certificate(signer, use_mapping ? mapped_key : root_key, EVP_sha256(),
+                             signer_bytes, sizeof signer_bytes);
 
     uint8_t encoded[OBJECT_BYTES], content[PREFIX_BYTES + 2];
     encoded[0] = 0x30;
@@ -2661,16 +2738,32 @@ TC_TEST(pivi_and_civ_chuid)
     TC_validation_options object_options;
     munit_assert_int(example_validation_options(&path_options, &revocation, &object_options), ==,
                      TC_RESULT_OK);
-    TC_bytes civ_policy_span = {civ_content_signing_oid, sizeof civ_content_signing_oid};
-    if (cases[i].require_civ_policy) {
-      object_options.certificate.initial_policies = &civ_policy_span;
+    ASN1_OBJECT* initial_policy = NULL;
+    TC_bytes initial_policy_span = {NULL, 0};
+    if (cases[i].initial_policy) {
+      if (!strcmp(cases[i].initial_policy, "1.3.6.1.4.1.24019.1.1.2.4")) {
+        initial_policy_span = TC_PIV_civ_content_signing_policy();
+      } else {
+        initial_policy = OBJ_txt2obj(cases[i].initial_policy, 1);
+        munit_assert_not_null(initial_policy);
+        initial_policy_span =
+            (TC_bytes){OBJ_get0_data(initial_policy), (size_t)OBJ_length(initial_policy)};
+      }
+      object_options.certificate.initial_policies = &initial_policy_span;
       object_options.certificate.initial_policy_count = 1;
-      object_options.certificate.flags |= TC_X509_PATH_REQUIRE_EXPLICIT_POLICY;
     }
+    if (cases[i].restrictions & BAD_INITIAL_SPAN)
+      initial_policy_span.data = NULL;
+    if (cases[i].restrictions & EXPLICIT_POLICY)
+      object_options.certificate.flags |= TC_X509_PATH_REQUIRE_EXPLICIT_POLICY;
+    if (cases[i].restrictions & INHIBIT_MAPPING)
+      object_options.certificate.flags |= TC_X509_PATH_INHIBIT_MAPPING;
     TC_CMS_path_workspace object_path = example_cms_path_workspace(&storage.cms);
     const TC_CMS_credential_workspace object_workspace =
         example_cms_credential_workspace(&storage, &object_path);
-    const TC_validation_trust object_trust = {&held->source, revocation.index};
+    const TC_validation_trust object_trust = {
+        (cases[i].restrictions & RESTRICTED_ANCHOR) ? &restricted_source : &held->source,
+        revocation.index};
     TC_validation_context context;
     munit_assert_int(
         TC_validation_context_init(&object_trust, &object_options, &object_workspace, &context), ==,
@@ -2691,8 +2784,11 @@ TC_TEST(pivi_and_civ_chuid)
     BIO_free(input);
     CMS_ContentInfo_free(cms);
     X509_free(signer);
+    ASN1_OBJECT_free(initial_policy);
   }
   TC_X509_store_release(held);
+  X509_free(mapped);
+  EVP_PKEY_free(mapped_key);
   X509_free(root);
   EVP_PKEY_free(key);
   EVP_PKEY_free(root_key);

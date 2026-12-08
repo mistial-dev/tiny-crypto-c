@@ -6,7 +6,8 @@ use super::credential_objects::biometric_value;
 #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
 use super::key_proof::RsaPadding;
 use super::{
-    credential_objects::{match_digest, DigestError, ReadError},
+    accepted,
+    credential_objects::{match_digest, match_mapped_digest, DigestError, ReadError},
     key_proof::{
         Policy as ProofPolicy, Request as ProofRequest, Slot, WorkBudget,
         Workspace as ProofWorkspace,
@@ -35,7 +36,7 @@ use crate::{
     tlv::Limits,
     x509::{
         read_certificate,
-        trust::{Context, OutcomeFor, Scratch as TrustScratch},
+        trust::{Context, Rejection, Scratch as TrustScratch},
         CertificateWorkspace, PublicKey, SignatureBudget, SignatureInput, UtcTime,
     },
     Entropy, Error,
@@ -258,16 +259,10 @@ pub enum AuthenticationError {
         check: Check,
         error: Error,
     },
-    MissingEvidence {
+    /// The named check rejected the certificate path under its evidence policy.
+    Trust {
         check: Check,
-        certificate_index: usize,
-    },
-    Revoked {
-        check: Check,
-        certificate_index: usize,
-        revoked_at: UtcTime,
-        invalidity_date: Option<UtcTime>,
-        reason: u8,
+        rejection: Rejection,
     },
     Proof(CardError),
     #[cfg(tc_capability = "piv-federal-authenticate-pin")]
@@ -301,22 +296,7 @@ impl core::fmt::Display for AuthenticationError {
                 write!(f, "signed digest for {container:04x}: {error}")
             }
             Self::Validation { check, error } => write!(f, "{check:?}: {error}"),
-            Self::MissingEvidence {
-                check,
-                certificate_index,
-            } => {
-                write!(
-                    f,
-                    "{check:?} lacks revocation evidence for certificate {certificate_index}"
-                )
-            }
-            Self::Revoked {
-                check,
-                certificate_index,
-                ..
-            } => {
-                write!(f, "{check:?} certificate {certificate_index} is revoked")
-            }
+            Self::Trust { check, rejection } => write!(f, "{check:?}: {rejection}"),
             Self::Proof(error) => write!(f, "card authentication proof: {error}"),
             #[cfg(tc_capability = "piv-federal-authenticate-pin")]
             Self::PinProof(error) => write!(f, "PIV authentication proof: {error}"),
@@ -656,22 +636,18 @@ impl<T: Transport> Link<'_, T> {
             tc_capability = "piv-biometric-authenticate-face-piv"
         ))]
         let mut face = None;
-        for entry in security
-            .mapping()
+        let mapping = security
+            .metered_mapping(execution.signature_work)
+            .map_err(security_error)?;
+        for entry in mapping
             .entries()
             .filter(|entry| entry.container_id != CHUID)
         {
             let container = entry.container_id;
-            if container == SECURITY {
-                return Err(AuthenticationError::Digest {
-                    container,
-                    error: Error::Invalid,
-                });
-            }
             #[cfg(tc_capability = "piv-federal-authenticate-pin")]
             if let Some((object, _, _, _)) = &piv_object {
                 if container == PIV_AUTHENTICATION {
-                    match_digest(&security, container, object.value, execution.signature_work)?;
+                    match_mapped_digest(&security, entry, object.value, execution.signature_work)?;
                     continue;
                 }
             }
@@ -694,7 +670,7 @@ impl<T: Transport> Link<'_, T> {
                     let invalid = |error| AuthenticationError::Validation { check, error };
                     let object =
                         self.federal_object(container, storage.response, execution.signature_work)?;
-                    match_digest(&security, container, object.value, execution.signature_work)?;
+                    match_mapped_digest(&security, entry, object.value, execution.signature_work)?;
                     // SP 800-73-5 Part 1 Tables 12 and 14 define an empty error detection code.
                     let value = biometric_value(
                         object.value,
@@ -727,7 +703,7 @@ impl<T: Transport> Link<'_, T> {
                 self.federal_object(container, reads.mapped, execution.signature_work)?
                     .value
             };
-            match_digest(&security, container, value, execution.signature_work)?;
+            match_mapped_digest(&security, entry, value, execution.signature_work)?;
         }
 
         #[cfg(tc_federal_biometric)]
@@ -878,7 +854,7 @@ impl<T: Transport> Link<'_, T> {
             .charge(Catalog::Piv.len())
             .map_err(|error| read_error(error.into()))?;
         let (entry, allowed) = Catalog::Piv
-            .find_for_link(container, &self.state())
+            .digest_target_for_link(container, &self.state())
             .ok_or_else(|| read_error(Error::Unsupported.into()))?;
         if !allowed || entry.secret {
             return Err(read_error(CardError::Refused));
@@ -942,26 +918,13 @@ fn decode_slot<'input>(
     )
 }
 
-fn accepted<T>(outcome: OutcomeFor<T>, check: Check) -> Result<T, AuthenticationError> {
-    match outcome {
-        OutcomeFor::Accepted(result) => Ok(result),
-        OutcomeFor::MissingEvidence { certificate_index } => {
-            Err(AuthenticationError::MissingEvidence {
-                check,
-                certificate_index,
-            })
+impl super::TrustCheck for Check {
+    type Error = AuthenticationError;
+
+    fn rejected(self, rejection: Rejection) -> Self::Error {
+        AuthenticationError::Trust {
+            check: self,
+            rejection,
         }
-        OutcomeFor::Revoked {
-            certificate_index,
-            revoked_at,
-            invalidity_date,
-            reason,
-        } => Err(AuthenticationError::Revoked {
-            check,
-            certificate_index,
-            revoked_at,
-            invalidity_date,
-            reason,
-        }),
     }
 }

@@ -11,19 +11,47 @@ pub struct PreparedPublicKey<'a, const N: usize> {
 }
 
 impl<'a, const N: usize> PreparedPublicKey<'a, N> {
+    // C enum signedness depends on the target ABI.
+    #[allow(clippy::unnecessary_cast)]
+    const fn prepare_requirements() -> (usize, usize, u32) {
+        match N {
+            128 => (
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_1024_CACHE_WORDS as usize,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_1024_WORKSPACE_WORDS as usize,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_1024_WORK as u32,
+            ),
+            256 => (
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_2048_CACHE_WORDS as usize,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_2048_WORKSPACE_WORDS as usize,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_2048_WORK as u32,
+            ),
+            384 => (
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_3072_CACHE_WORDS as usize,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_3072_WORKSPACE_WORDS as usize,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_3072_WORK as u32,
+            ),
+            512 => (
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_4096_CACHE_WORDS as usize,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_4096_WORKSPACE_WORDS as usize,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_4096_WORK as u32,
+            ),
+            _ => panic!("unsupported RSA modulus size"),
+        }
+    }
+
     /// Words held in the cache until this key is dropped.
     pub const fn cache_words() -> usize {
-        N / core::mem::size_of::<WorkspaceWord>()
+        Self::prepare_requirements().0
     }
 
     /// Temporary scratch limbs needed to populate the cache.
     pub const fn prepare_workspace_words() -> usize {
-        2 * Self::cache_words()
+        Self::prepare_requirements().1
     }
 
     /// Work units charged to populate the cache.
     pub const fn prepare_work() -> u32 {
-        16 * N as u32 + 1
+        Self::prepare_requirements().2
     }
 
     /// Cache the key's public Montgomery value. The cache and key bytes remain
@@ -53,10 +81,6 @@ impl<'a, const N: usize> PreparedPublicKey<'a, N> {
 
     pub(super) fn native(&self) -> &sys::TC_RSA_prepared_public_key {
         &self.setup
-    }
-
-    pub(super) fn public_work(&self) -> u32 {
-        unsafe { sys::TC_RSA_prepared_public_work(&self.setup) }
     }
 }
 

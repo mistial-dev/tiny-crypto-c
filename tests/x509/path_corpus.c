@@ -2,13 +2,21 @@
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/x509_crypto.h>
 #include <tiny_crypto/x509_revocation.h>
+#include "../../src/pki_distribution_internal.h"
+#include "../../src/x509_revocation_internal.h"
 #include "munit.h"
 #include "test_util.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-enum { MAX_CERTIFICATES = 16, MAX_CRLS = 16, OID_CAPACITY = 32, WORK_BUDGET = 4000000 };
+enum {
+  MAX_CERTIFICATES = 16,
+  MAX_CRLS = 16,
+  OID_CAPACITY = 32,
+  MAX_INITIAL_POLICIES = 8,
+  WORK_BUDGET = 4000000
+};
 
 typedef struct {
   TC_bytes candidates[MAX_CERTIFICATES];
@@ -119,7 +127,8 @@ static TC_bytes hex_variable(const char* name, uint8_t* storage, size_t capacity
 }
 
 static TC_X509_path_options path_options(const TC_X509_signature_provider* signatures,
-                                         uint8_t* purpose, uint8_t* policy, TC_bytes* policies)
+                                         uint8_t* purpose, uint8_t policy[][OID_CAPACITY],
+                                         TC_bytes* policies)
 {
   TC_X509_path_options options;
   memset(&options, 0, sizeof options);
@@ -148,12 +157,17 @@ static TC_X509_path_options path_options(const TC_X509_signature_provider* signa
   }
   /* Optional extendedKeyUsage purpose as hexadecimal OID contents. */
   options.purpose = hex_variable("TC_X509_PURPOSE", purpose, OID_CAPACITY);
-  /* Optional single user-initial-policy as hexadecimal OID contents. */
-  *policies = hex_variable("TC_X509_POLICY", policy, OID_CAPACITY);
-  if (policies->length) {
-    options.initial_policies = policies;
-    options.initial_policy_count = 1;
+  /* User-initial-policy-set as consecutive hexadecimal OID contents. */
+  for (size_t i = 0; i < MAX_INITIAL_POLICIES; ++i) {
+    char name[32];
+    snprintf(name, sizeof name, "TC_X509_POLICY_%u", (unsigned)i);
+    policies[i] = hex_variable(name, policy[i], OID_CAPACITY);
+    if (policies[i].length == 0)
+      break;
+    ++options.initial_policy_count;
   }
+  if (options.initial_policy_count)
+    options.initial_policies = policies;
   /* Optional required TC_KEY_USAGE_* bits in decimal. */
   const char* key_usage = getenv("TC_X509_KEY_USAGE");
   if (key_usage)
@@ -166,6 +180,53 @@ static TC_X509_path_options path_options(const TC_X509_signature_provider* signa
   options.max_work = WORK_BUDGET;
   options.signatures = *signatures;
   return options;
+}
+
+static void assert_crl_issuer(TC_bytes target, const TC_X509_crl_index* index,
+                              const TC_TLV_limits* limits, const TC_X509_workspace* parser,
+                              const char* expected)
+{
+  const int missing = strcmp(expected, "missing") == 0;
+  const size_t expected_index = missing ? 0 : (size_t)strtoul(expected, NULL, 10);
+  size_t work = WORK_BUDGET;
+  const tc_pki_tree_workspace tree = {parser->frames.data, parser->frames.capacity, &work};
+  tc_x509_crl_certificate_fields fields = {.limits = limits, .tree = &tree};
+  TC_X509_certificate certificate;
+  TC_TLV_reader points;
+  TC_TLV_result result;
+  tc_pki_distribution_point point;
+  int named = 0, matched = 0;
+  munit_assert_int(TC_X509_read(target, limits, parser, &certificate), ==, TC_TLV_OK);
+  munit_assert_int(tc_x509_crl_points_init(&fields, &certificate, parser->extension_oids,
+                                           parser->extension_capacity, &points),
+                   ==, TC_TLV_OK);
+  munit_assert_size(fields.points.length, >, 0);
+  if (!missing)
+    munit_assert_size(expected_index, <, index->count);
+  while ((result = tc_pki_distribution_point_next(&points, &tree, &point)) == TC_TLV_OK) {
+    if (!point.issuer.length)
+      continue;
+    TC_bytes issuer;
+    munit_assert_int(tc_pki_distribution_issuer_name(point.issuer, limits, &tree, &issuer), ==,
+                     TC_TLV_OK);
+    named = 1;
+    for (size_t i = 0; i < index->count; ++i) {
+      if (!tc_pki_equal(issuer, index->records[i].crl.issuer))
+        continue;
+      munit_assert_false(missing);
+      if (i == expected_index)
+        matched = 1;
+    }
+  }
+  munit_assert_int(result, ==, TC_TLV_END);
+  munit_assert_true(named);
+  if (missing)
+    return;
+  munit_assert_true(matched);
+  const TC_X509_crl_extensions* extensions = &index->records[expected_index].extensions;
+  const int indirect =
+      (extensions->present & TC_X509_CRL_EXT_DISTRIBUTION) && extensions->distribution.indirect;
+  munit_assert_int(indirect, ==, getenv("TC_X509_EXPECT_DIRECT_CRL") == NULL);
 }
 
 TC_TEST(corpus_case)
@@ -204,9 +265,9 @@ TC_TEST(corpus_case)
   TC_RSA_workspace rsa = {rsa_words, sizeof rsa_words / sizeof *rsa_words};
   TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
   TC_X509_signature_provider signatures = TC_X509_native_provider(&native);
-  uint8_t purpose[OID_CAPACITY], policy[OID_CAPACITY];
-  TC_bytes initial_policy;
-  TC_X509_path_options options = path_options(&signatures, purpose, policy, &initial_policy);
+  uint8_t purpose[OID_CAPACITY], policy[MAX_INITIAL_POLICIES][OID_CAPACITY];
+  TC_bytes initial_policies[MAX_INITIAL_POLICIES];
+  TC_X509_path_options options = path_options(&signatures, purpose, policy, initial_policies);
   TC_X509_search_report result = {0};
   size_t crl_count, anchor_count, work;
 
@@ -280,6 +341,9 @@ TC_TEST(corpus_case)
       return MUNIT_OK;
     }
     munit_assert_int(index_status, ==, TC_TLV_OK);
+    const char* expected_issuer = getenv("TC_X509_EXPECT_CRL_ISSUER");
+    if (expected_issuer)
+      assert_crl_issuer(target, &crl_index, &options.parsing, &parser, expected_issuer);
     const char* delta = getenv("TC_X509_DELTA");
     TC_X509_revocation_options revocation = {&crl_index,
                                              &revocation_source,

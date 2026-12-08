@@ -92,7 +92,17 @@ impl core::fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
-#[cfg(tc_has_span)]
+/// Compare byte contents in constant time for public lengths.
+///
+/// The scan length depends on the input lengths. Use this for detached tags
+/// and other authentication values when an operation-specific verifier is
+/// unavailable.
+pub fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    // SAFETY: Both spans borrow readable bytes for the duration of the call.
+    let result = unsafe { tiny_crypto_c_sys::TC_ct_equal(span(left), span(right)) };
+    result == tiny_crypto_c_sys::TC_result_TC_RESULT_OK
+}
+
 const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tiny_crypto_c_sys::TC_bytes {
         data: bytes.as_ptr(),
@@ -129,6 +139,8 @@ const fn span(bytes: &[u8]) -> tiny_crypto_c_sys::TC_bytes {
     tc_piv_sm_link,
     tc_capability = "piv-cvc-read",
     tc_piv_cvc_verify,
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core",
     tc_lds
 ))]
 fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u8], Error> {
@@ -142,6 +154,16 @@ fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u
 }
 
 #[cfg(any(
+    tc_piv_application,
+    tc_piv_inventory,
+    tc_piv_printed,
+    tc_piv_chuid,
+    tc_piv_certificate_read,
+    tc_piv_certificate_decode,
+    tc_cms_signed_data,
+    tc_capability = "piv-object-key-history",
+    tc_capability = "x509-extension-name-constraints",
+    tc_capability = "x509-extension-policies",
     tc_piv_certificate_identity,
     tc_der_borrowed,
     tc_capability = "eac-cvc-read",
@@ -156,18 +178,77 @@ fn borrowed_span(input: &[u8], bytes: tiny_crypto_c_sys::TC_bytes) -> Result<&[u
     tc_capability = "x509-ocsp-read",
     tc_cms_signers,
     tc_cms_attributes,
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core",
 ))]
 fn optional_borrowed_span(
     input: &[u8],
     bytes: tiny_crypto_c_sys::TC_bytes,
 ) -> Result<Option<&[u8]>, Error> {
-    if bytes.data.is_null() && bytes.length == 0 {
-        return Ok(None);
-    }
-    borrowed_span(input, bytes).map(Some)
+    map_optional_native_span(bytes, |span| borrowed_span(input, span))
 }
 
 #[cfg(any(
+    tc_piv_application,
+    tc_piv_inventory,
+    tc_piv_printed,
+    tc_piv_chuid,
+    tc_piv_certificate_read,
+    tc_piv_certificate_decode,
+    tc_cms_signed_data,
+    tc_capability = "piv-object-key-history",
+    tc_capability = "x509-extension-name-constraints",
+    tc_capability = "x509-extension-policies",
+    tc_piv_certificate_identity,
+    tc_der_borrowed,
+    tc_x509_signed_callback,
+    tc_x509_resolved_digest_callback,
+    tc_capability = "eac-cvc-read",
+    tc_capability = "eac-cvc-public-key",
+    tc_x509_public_key,
+    tc_x509_certificate,
+    tc_x509_anchor,
+    tc_capability = "x509-extension-authority-key-id",
+    tc_x509_crl_prepare,
+    tc_capability = "x509-crl-read",
+    tc_capability = "x509-crl-extensions",
+    tc_capability = "x509-ocsp-read",
+    tc_cms_signers,
+    tc_cms_attributes,
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core",
+))]
+fn map_optional_native_span<T>(
+    bytes: tiny_crypto_c_sys::TC_bytes,
+    map: impl FnOnce(tiny_crypto_c_sys::TC_bytes) -> Result<T, Error>,
+) -> Result<Option<T>, Error> {
+    if bytes.data.is_null() && bytes.length == 0 {
+        return Ok(None);
+    }
+    map(bytes).map(Some)
+}
+
+#[cfg(any(
+    tc_capability = "piv-chuid-authenticate",
+    tc_cms_signer_path,
+    tc_capability = "x509-extension-iterate",
+    tc_capability = "x509-extension-policy-qualifiers",
+    tc_capability = "eac-cvc-extensions"
+))]
+fn optional_span(bytes: Option<&[u8]>) -> tiny_crypto_c_sys::TC_bytes {
+    bytes.map_or(
+        tiny_crypto_c_sys::TC_bytes {
+            data: core::ptr::null(),
+            length: 0,
+        },
+        span,
+    )
+}
+
+#[cfg(any(
+    tc_scp01,
+    tc_scp02,
+    tc_capability = "osdp-sc",
     tc_aes_dynamic_cipher,
     tc_aes_dynamic_cmac_generate,
     tc_aes_gcm_open,
@@ -256,6 +337,38 @@ fn borrowed_in_place(
         },
         output,
     )
+}
+
+#[cfg(any(
+    tc_tlv_header,
+    tc_tlv_read,
+    tc_tlv_cursor,
+    tc_tlv_tree,
+    tc_piv_object_reads,
+    tc_piv_cms
+))]
+fn read_status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
+    complete_read_status(result, Error::Truncated)
+}
+
+#[cfg(any(
+    tc_tlv_header,
+    tc_tlv_read,
+    tc_tlv_cursor,
+    tc_tlv_tree,
+    tc_piv_object_reads,
+    tc_piv_cms,
+    tc_x509_certificate,
+    tc_capability = "eac-cvc-extensions"
+))]
+fn complete_read_status(
+    result: tiny_crypto_c_sys::TC_status,
+    incomplete: Error,
+) -> Result<(), Error> {
+    if result == tiny_crypto_c_sys::TC_result_TC_RESULT_MORE {
+        return Err(incomplete);
+    }
+    status(result)
 }
 
 #[cfg(tc_has_status_result)]
@@ -347,6 +460,28 @@ mod der_algorithm;
     tc_x509_digest_input
 ))]
 mod digest_algorithm;
+#[cfg(tc_capability = "osdp-sc")]
+pub mod osdp_sc;
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp03-card-core",
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core"
+))]
+mod scp;
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp03-card-core",
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core"
+))]
+pub use scp::TransitionError;
+#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp03-card-core"))]
+pub mod scp03;
+#[cfg(any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core"))]
+pub mod scp11;
+#[cfg(any(tc_scp01, tc_scp02))]
+pub mod scp_tdea;
 #[cfg(any(
     tc_lds,
     tc_x509_crl_prepare,

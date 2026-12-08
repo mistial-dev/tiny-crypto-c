@@ -6,6 +6,7 @@
 #include <tiny_crypto/x509_crl.h>
 #include <tiny_crypto/x509_trust_anchor.h>
 #include <tiny_crypto/twic_tpk.h>
+#include "../../src/piv_cms_internal.h"
 #include "munit.h"
 #include <stdio.h>
 #include <string.h>
@@ -685,12 +686,37 @@ static MunitResult nexgen_leaf_ocsp(const MunitParameter params[], void* user_da
   return MUNIT_OK;
 }
 
+static MunitResult digest_policy(const MunitParameter params[], void* user_data)
+{
+  (void)params;
+  (void)user_data;
+  const uint8_t sha1[] = {0x2b, 0x0e, 3, 2, 0x1a};
+  const uint8_t sha256[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2, 1};
+  const uint8_t sha384[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2, 2};
+  const TC_bytes legacy = {sha1, sizeof sha1};
+  const TC_bytes nexgen = {sha256, sizeof sha256};
+  const TC_bytes other = {sha384, sizeof sha384};
+  munit_assert_true(tc_piv_digest_oid_allowed(TC_TWIC_LEGACY_CARD, legacy));
+  munit_assert_true(tc_piv_digest_oid_allowed(TC_TWIC_LEGACY_CARD, nexgen));
+  munit_assert_false(tc_piv_digest_oid_allowed(TC_TWIC_LEGACY_CARD, other));
+  munit_assert_false(tc_piv_digest_oid_allowed(TC_TWIC_NEXGEN_CARD, legacy));
+  munit_assert_true(tc_piv_digest_oid_allowed(TC_TWIC_NEXGEN_CARD, nexgen));
+  munit_assert_false(tc_piv_digest_oid_allowed(TC_TWIC_NEXGEN_CARD, other));
+  munit_assert_true(tc_piv_digest_oid_allowed(TC_PIV_CARD, other));
+  munit_assert_true(tc_piv_digest_allowed(TC_TWIC_LEGACY_CARD, TC_HASH_SHA1));
+  munit_assert_false(tc_piv_digest_allowed(TC_TWIC_NEXGEN_CARD, TC_HASH_SHA1));
+  munit_assert_true(tc_piv_digest_allowed(TC_TWIC_NEXGEN_CARD, TC_HASH_SHA256));
+  munit_assert_false(tc_piv_digest_allowed(TC_TWIC_NEXGEN_CARD, TC_HASH_SHA384));
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   static char* profiles[] = {"legacy", "nexgen", NULL};
   MunitParameterEnum parameters[] = {{"profile", profiles}, {NULL, NULL}};
   MunitTest tests[] = {
       {"/validate", validate, NULL, NULL, MUNIT_TEST_OPTION_NONE, parameters},
+      {"/digest-policy", digest_policy, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/chuid-binding", chuid_binding, NULL, NULL, MUNIT_TEST_OPTION_NONE, parameters},
       {"/nexgen-leaf-ocsp", nexgen_leaf_ocsp, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};

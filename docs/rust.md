@@ -50,6 +50,9 @@ the features you need to `cargo add --features` or list them in `Cargo.toml`.
 | Send or receive AES-128-GCM records             | `aes128-gcm-seal` to send, `aes128-gcm-open` to receive. Use a unique nonce per record under the same key. [GCM and CCM](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/rust-reference.md#authenticated-encryption) |
 | Check a command authenticated with a shared key | `hmac-sha256-verify` for HMAC-SHA-256. [Message authentication](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/rust-reference.md#message-authentication)                                                            |
 
+For OSDP readers and controllers, enable `osdp-sc` for both secure-channel
+roles and caller-owned session storage. [OSDP Secure Channel](osdp-sc.md)
+
 For an RP2040 that only calls AES-128 block encryption, select
 `aes128-block-encrypt`. The same example builds for Pico 2 on Arm or Hazard3.
 [Build and flash the AES example](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/rust-testing.md#run-aes-128-on-pico-or-pico-2)

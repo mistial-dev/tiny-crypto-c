@@ -23,8 +23,9 @@ extern "C" {
  * - TC_PIV_OIDS_PIVI accepts shared PIV CMS/SAN/cardAuth identifiers plus
  *   FPKI PIV-I certificate policies (FBCA .18/.19/.20 and Common Policy
  *   .45/.46/.47) and id-fpki-pivi-content-signing (2.16.840.1.101.3.8.7).
- * - TC_PIV_OIDS_CIV accepts shared SP 800-73 CMS/SAN/EKU identifiers plus
- *   CertiPath CIV certificate policies under 1.3.6.1.4.1.24019.1.1.2. */
+ * - TC_PIV_OIDS_CIV accepts shared SP 800-73 CMS/SAN/card-authentication
+ *   identifiers, id-PIV-content-signing (2.16.840.1.101.3.6.7), and CertiPath
+ *   CIV certificate policies under 1.3.6.1.4.1.24019.1.1.2. */
 typedef enum {
   TC_PIV_OIDS_ONLY = 0,
   TC_PIV_OIDS_TWIC_COMPATIBLE = 1,
@@ -73,6 +74,11 @@ typedef enum {
  * selected profile, or an unknown profile. Keep original OIDs for signatures
  * and X.509 policy processing. Recognition conveys no trust. */
 TC_PIV_oid TC_PIV_oid_identify(TC_bytes oid, TC_PIV_oid_profile profile);
+
+/* Return the exact contents of CertiPath id-civContentSigning
+ * (1.3.6.1.4.1.24019.1.1.2.4), excluding its ASN.1 tag and length. The
+ * returned span has static lifetime and must not be modified or freed. */
+TC_bytes TC_PIV_civ_content_signing_policy(void);
 #endif
 
 #ifdef __cplusplus

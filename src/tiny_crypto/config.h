@@ -196,8 +196,10 @@
 #error "KMAC256 requires generation or verification"
 #endif
 /* Keccak-f[1600] round schedule:
- *   TC_KMAC_KECCAK_MODE_COMPACT - LFSR round constants, computed rho and pi offsets (default)
- *   TC_KMAC_KECCAK_MODE_TABLE   - round constants and offsets in read-only tables */
+ *   TC_KMAC_KECCAK_MODE_COMPACT - LFSR round constants and computed rho and
+ *     pi offsets (default)
+ *   TC_KMAC_KECCAK_MODE_TABLE - round constants and offsets in read-only tables
+ */
 #define TC_KMAC_KECCAK_MODE_COMPACT 1
 #define TC_KMAC_KECCAK_MODE_TABLE 2
 #ifndef TC_KMAC_KECCAK_MODE
@@ -256,7 +258,8 @@
 #ifndef TC_ENABLE_DER
 #define TC_ENABLE_DER TC_PROFILE_VALUE(0, 0, 0, 1)
 #endif
-/* Individual DER interfaces. Typed object readers retain their private dependencies. */
+/* Individual DER interfaces. Typed object readers retain their private
+ * dependencies. */
 #define TC_DER_OP_INTEGER (1UL << 0)
 #define TC_DER_OP_POSITIVE_INTEGER (1UL << 1)
 #define TC_DER_OP_INTEGER_CONTENTS (1UL << 2)
@@ -1817,7 +1820,8 @@
 #if TC_RSA_RAW_PUBLIC_BITS < 0 || TC_RSA_RAW_PUBLIC_BITS > 16
 #error "TC_RSA_RAW_PUBLIC_BITS must be a modulus mask or 16"
 #endif
-/* An explicit operation mask can enable just that operation outside the full-use build. */
+/* An explicit operation mask can enable just that operation outside the
+ * full-use build. */
 #define TC_RSA_USE_BITS(bits)                                                                      \
   (TC_ENABLE_RSA ? ((bits) == 16 && !TC_RSA_ENABLE_USE ? 0 : TC_RSA_WIDTH_SELECTION(bits)) : 0)
 #define TC_RSA_RAW_PUBLIC_MASK TC_RSA_USE_BITS(TC_RSA_RAW_PUBLIC_BITS)
@@ -2316,8 +2320,11 @@
 #error "RSA requires key generation or key use"
 #endif
 /* RSA limb width:
- *   TC_RSA_WORD_MODE_AUTO - byte limbs with TC_RSA_SMALL or on AVR, else 32-bit (default)
- *   TC_RSA_WORD_MODE_WIDE - 64-bit limbs with a 128-bit product; needs unsigned __int128 */
+ *   TC_RSA_WORD_MODE_AUTO - byte limbs with TC_RSA_SMALL or on AVR, else 32-bit
+ *     (default)
+ *   TC_RSA_WORD_MODE_WIDE - 64-bit limbs with a 128-bit product. Requires
+ *     unsigned __int128.
+ */
 #define TC_RSA_WORD_MODE_AUTO 1
 #define TC_RSA_WORD_MODE_WIDE 2
 #ifndef TC_RSA_WORD_MODE
@@ -2330,8 +2337,11 @@
 #error "TC_RSA_WORD_MODE_WIDE needs unsigned __int128 and excludes TC_RSA_SMALL"
 #endif
 /* Secret-exponent RSA exponentiation:
- *   TC_RSA_POWER_MODE_BINARY - square-and-multiply ladder, two multiplies per bit (default)
- *   TC_RSA_POWER_MODE_WINDOW - 4-bit windows over a masked table of sixteen powers */
+ *   TC_RSA_POWER_MODE_BINARY - square-and-multiply ladder, two multiplies per
+ *     bit (default)
+ *   TC_RSA_POWER_MODE_WINDOW - 4-bit windows over a masked table of sixteen
+ *     powers
+ */
 #define TC_RSA_POWER_MODE_BINARY 1
 #define TC_RSA_POWER_MODE_WINDOW 2
 #ifndef TC_RSA_POWER_MODE
@@ -2359,6 +2369,18 @@
 #ifndef TC_EC_ENABLE_P384
 #define TC_EC_ENABLE_P384 TC_PROFILE_VALUE(1, 1, 1, 1)
 #endif
+#ifndef TC_EC_ENABLE_P521
+#define TC_EC_ENABLE_P521 TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_EC_ENABLE_BRAINPOOL_P256
+#define TC_EC_ENABLE_BRAINPOOL_P256 TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_EC_ENABLE_BRAINPOOL_P384
+#define TC_EC_ENABLE_BRAINPOOL_P384 TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_EC_ENABLE_BRAINPOOL_P512
+#define TC_EC_ENABLE_BRAINPOOL_P512 TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
 #ifndef TC_EC_SMALL
 #define TC_EC_SMALL TC_PROFILE_VALUE(0, 1, 0, 0)
 #endif
@@ -2367,26 +2389,40 @@
     (TC_EC_ENABLE_USE != 0 && TC_EC_ENABLE_USE != 1) ||                                            \
     (TC_EC_ENABLE_P192 != 0 && TC_EC_ENABLE_P192 != 1) ||                                          \
     (TC_EC_ENABLE_P256 != 0 && TC_EC_ENABLE_P256 != 1) ||                                          \
-    (TC_EC_ENABLE_P384 != 0 && TC_EC_ENABLE_P384 != 1) || (TC_EC_SMALL != 0 && TC_EC_SMALL != 1)
+    (TC_EC_ENABLE_P384 != 0 && TC_EC_ENABLE_P384 != 1) ||                                          \
+    (TC_EC_ENABLE_P521 != 0 && TC_EC_ENABLE_P521 != 1) ||                                          \
+    (TC_EC_ENABLE_BRAINPOOL_P256 != 0 && TC_EC_ENABLE_BRAINPOOL_P256 != 1) ||                      \
+    (TC_EC_ENABLE_BRAINPOOL_P384 != 0 && TC_EC_ENABLE_BRAINPOOL_P384 != 1) ||                      \
+    (TC_EC_ENABLE_BRAINPOOL_P512 != 0 && TC_EC_ENABLE_BRAINPOOL_P512 != 1) ||                      \
+    (TC_EC_SMALL != 0 && TC_EC_SMALL != 1)
 #error "EC switches must be 0 or 1"
 #endif
-#if TC_ENABLE_EC && !TC_EC_ENABLE_P192 && !TC_EC_ENABLE_P256 && !TC_EC_ENABLE_P384
+#if TC_ENABLE_EC && !TC_EC_ENABLE_P192 && !TC_EC_ENABLE_P256 && !TC_EC_ENABLE_P384 &&              \
+    !TC_EC_ENABLE_P521 && !TC_EC_ENABLE_BRAINPOOL_P256 && !TC_EC_ENABLE_BRAINPOOL_P384 &&          \
+    !TC_EC_ENABLE_BRAINPOOL_P512
 #error "EC requires at least one curve"
 #endif
-/* Bits 0, 1 and 2 select P-192, P-256 and P-384. Value 8 follows the
+/* One bit selects each curve. Value 128 follows the
  * curve switches. Each operation also follows the use or keygen gate. */
 #define TC_EC_CURVE_P192_BIT 1
 #define TC_EC_CURVE_P256_BIT 2
 #define TC_EC_CURVE_P384_BIT 4
+#define TC_EC_CURVE_P521_BIT 8
+#define TC_EC_CURVE_BRAINPOOL_P256_BIT 16
+#define TC_EC_CURVE_BRAINPOOL_P384_BIT 32
+#define TC_EC_CURVE_BRAINPOOL_P512_BIT 64
 #define TC_EC_ENABLED_CURVES                                                                       \
   ((TC_EC_ENABLE_P192 * TC_EC_CURVE_P192_BIT) | (TC_EC_ENABLE_P256 * TC_EC_CURVE_P256_BIT) |       \
-   (TC_EC_ENABLE_P384 * TC_EC_CURVE_P384_BIT))
-#define TC_EC_CURVE_SELECTION(mask) ((mask) == 8 ? TC_EC_ENABLED_CURVES : (mask))
+   (TC_EC_ENABLE_P384 * TC_EC_CURVE_P384_BIT) | (TC_EC_ENABLE_P521 * TC_EC_CURVE_P521_BIT) |       \
+   (TC_EC_ENABLE_BRAINPOOL_P256 * TC_EC_CURVE_BRAINPOOL_P256_BIT) |                                \
+   (TC_EC_ENABLE_BRAINPOOL_P384 * TC_EC_CURVE_BRAINPOOL_P384_BIT) |                                \
+   (TC_EC_ENABLE_BRAINPOOL_P512 * TC_EC_CURVE_BRAINPOOL_P512_BIT))
+#define TC_EC_CURVE_SELECTION(mask) ((mask) == 128 ? TC_EC_ENABLED_CURVES : (mask))
 #ifndef TC_EC_PUBLIC_CURVES
-#define TC_EC_PUBLIC_CURVES 8
+#define TC_EC_PUBLIC_CURVES 128
 #endif
-#if TC_EC_PUBLIC_CURVES < 0 || TC_EC_PUBLIC_CURVES > 8
-#error "TC_EC_PUBLIC_CURVES must be a curve mask or 8"
+#if TC_EC_PUBLIC_CURVES < 0 || TC_EC_PUBLIC_CURVES > 128
+#error "TC_EC_PUBLIC_CURVES must be a curve mask or 128"
 #endif
 #if TC_ENABLE_EC && TC_EC_ENABLE_USE &&                                                            \
     (TC_EC_CURVE_SELECTION(TC_EC_PUBLIC_CURVES) & ~TC_EC_ENABLED_CURVES)
@@ -2395,10 +2431,10 @@
 #define TC_EC_PUBLIC_MASK                                                                          \
   (TC_ENABLE_EC && TC_EC_ENABLE_USE ? TC_EC_CURVE_SELECTION(TC_EC_PUBLIC_CURVES) : 0)
 #ifndef TC_EC_VALIDATE_CURVES
-#define TC_EC_VALIDATE_CURVES 8
+#define TC_EC_VALIDATE_CURVES 128
 #endif
-#if TC_EC_VALIDATE_CURVES < 0 || TC_EC_VALIDATE_CURVES > 8
-#error "TC_EC_VALIDATE_CURVES must be a curve mask or 8"
+#if TC_EC_VALIDATE_CURVES < 0 || TC_EC_VALIDATE_CURVES > 128
+#error "TC_EC_VALIDATE_CURVES must be a curve mask or 128"
 #endif
 #if TC_ENABLE_EC && TC_EC_ENABLE_USE &&                                                            \
     (TC_EC_CURVE_SELECTION(TC_EC_VALIDATE_CURVES) & ~TC_EC_ENABLED_CURVES)
@@ -2421,10 +2457,10 @@
 #define TC_EC_CVC_VALIDATE_MASK 0
 #endif
 #ifndef TC_EC_ECDH_CURVES
-#define TC_EC_ECDH_CURVES 8
+#define TC_EC_ECDH_CURVES 128
 #endif
-#if TC_EC_ECDH_CURVES < 0 || TC_EC_ECDH_CURVES > 8
-#error "TC_EC_ECDH_CURVES must be a curve mask or 8"
+#if TC_EC_ECDH_CURVES < 0 || TC_EC_ECDH_CURVES > 128
+#error "TC_EC_ECDH_CURVES must be a curve mask or 128"
 #endif
 #if TC_ENABLE_EC && TC_EC_ENABLE_USE &&                                                            \
     (TC_EC_CURVE_SELECTION(TC_EC_ECDH_CURVES) & ~TC_EC_ENABLED_CURVES)
@@ -2433,10 +2469,10 @@
 #define TC_EC_ECDH_MASK                                                                            \
   (TC_ENABLE_EC && TC_EC_ENABLE_USE ? TC_EC_CURVE_SELECTION(TC_EC_ECDH_CURVES) : 0)
 #ifndef TC_EC_VERIFY_CURVES
-#define TC_EC_VERIFY_CURVES 8
+#define TC_EC_VERIFY_CURVES 128
 #endif
-#if TC_EC_VERIFY_CURVES < 0 || TC_EC_VERIFY_CURVES > 8
-#error "TC_EC_VERIFY_CURVES must be a curve mask or 8"
+#if TC_EC_VERIFY_CURVES < 0 || TC_EC_VERIFY_CURVES > 128
+#error "TC_EC_VERIFY_CURVES must be a curve mask or 128"
 #endif
 #if TC_ENABLE_EC && TC_EC_ENABLE_USE &&                                                            \
     (TC_EC_CURVE_SELECTION(TC_EC_VERIFY_CURVES) & ~TC_EC_ENABLED_CURVES)
@@ -2445,10 +2481,10 @@
 #define TC_EC_VERIFY_MASK                                                                          \
   (TC_ENABLE_EC && TC_EC_ENABLE_USE ? TC_EC_CURVE_SELECTION(TC_EC_VERIFY_CURVES) : 0)
 #ifndef TC_EC_SIGN_RANDOM_CURVES
-#define TC_EC_SIGN_RANDOM_CURVES 8
+#define TC_EC_SIGN_RANDOM_CURVES 128
 #endif
-#if TC_EC_SIGN_RANDOM_CURVES < 0 || TC_EC_SIGN_RANDOM_CURVES > 8
-#error "TC_EC_SIGN_RANDOM_CURVES must be a curve mask or 8"
+#if TC_EC_SIGN_RANDOM_CURVES < 0 || TC_EC_SIGN_RANDOM_CURVES > 128
+#error "TC_EC_SIGN_RANDOM_CURVES must be a curve mask or 128"
 #endif
 #if TC_ENABLE_EC && TC_EC_ENABLE_USE &&                                                            \
     (TC_EC_CURVE_SELECTION(TC_EC_SIGN_RANDOM_CURVES) & ~TC_EC_ENABLED_CURVES)
@@ -2457,44 +2493,44 @@
 #define TC_EC_SIGN_RANDOM_MASK                                                                     \
   (TC_ENABLE_EC && TC_EC_ENABLE_USE ? TC_EC_CURVE_SELECTION(TC_EC_SIGN_RANDOM_CURVES) : 0)
 #ifndef TC_EC_SIGN_RFC6979_CURVES
-#define TC_EC_SIGN_RFC6979_CURVES 8
+#define TC_EC_SIGN_RFC6979_CURVES 128
 #endif
-#if TC_EC_SIGN_RFC6979_CURVES < 0 || TC_EC_SIGN_RFC6979_CURVES > 8
-#error "TC_EC_SIGN_RFC6979_CURVES must be a curve mask or 8"
+#if TC_EC_SIGN_RFC6979_CURVES < 0 || TC_EC_SIGN_RFC6979_CURVES > 128
+#error "TC_EC_SIGN_RFC6979_CURVES must be a curve mask or 128"
 #endif
 #if TC_ENABLE_EC && TC_EC_ENABLE_USE &&                                                            \
     (TC_EC_CURVE_SELECTION(TC_EC_SIGN_RFC6979_CURVES) & ~TC_EC_ENABLED_CURVES)
 #error "TC_EC_SIGN_RFC6979_CURVES selects a disabled curve"
 #endif
 #ifndef TC_EC_RFC6979_SHA1_CURVES
-#define TC_EC_RFC6979_SHA1_CURVES 8
+#define TC_EC_RFC6979_SHA1_CURVES 128
 #endif
-#if TC_EC_RFC6979_SHA1_CURVES < 0 || TC_EC_RFC6979_SHA1_CURVES > 8
-#error "TC_EC_RFC6979_SHA1_CURVES must be a curve mask or 8"
+#if TC_EC_RFC6979_SHA1_CURVES < 0 || TC_EC_RFC6979_SHA1_CURVES > 128
+#error "TC_EC_RFC6979_SHA1_CURVES must be a curve mask or 128"
 #endif
 #ifndef TC_EC_RFC6979_SHA224_CURVES
-#define TC_EC_RFC6979_SHA224_CURVES 8
+#define TC_EC_RFC6979_SHA224_CURVES 128
 #endif
-#if TC_EC_RFC6979_SHA224_CURVES < 0 || TC_EC_RFC6979_SHA224_CURVES > 8
-#error "TC_EC_RFC6979_SHA224_CURVES must be a curve mask or 8"
+#if TC_EC_RFC6979_SHA224_CURVES < 0 || TC_EC_RFC6979_SHA224_CURVES > 128
+#error "TC_EC_RFC6979_SHA224_CURVES must be a curve mask or 128"
 #endif
 #ifndef TC_EC_RFC6979_SHA256_CURVES
-#define TC_EC_RFC6979_SHA256_CURVES 8
+#define TC_EC_RFC6979_SHA256_CURVES 128
 #endif
-#if TC_EC_RFC6979_SHA256_CURVES < 0 || TC_EC_RFC6979_SHA256_CURVES > 8
-#error "TC_EC_RFC6979_SHA256_CURVES must be a curve mask or 8"
+#if TC_EC_RFC6979_SHA256_CURVES < 0 || TC_EC_RFC6979_SHA256_CURVES > 128
+#error "TC_EC_RFC6979_SHA256_CURVES must be a curve mask or 128"
 #endif
 #ifndef TC_EC_RFC6979_SHA384_CURVES
-#define TC_EC_RFC6979_SHA384_CURVES 8
+#define TC_EC_RFC6979_SHA384_CURVES 128
 #endif
-#if TC_EC_RFC6979_SHA384_CURVES < 0 || TC_EC_RFC6979_SHA384_CURVES > 8
-#error "TC_EC_RFC6979_SHA384_CURVES must be a curve mask or 8"
+#if TC_EC_RFC6979_SHA384_CURVES < 0 || TC_EC_RFC6979_SHA384_CURVES > 128
+#error "TC_EC_RFC6979_SHA384_CURVES must be a curve mask or 128"
 #endif
 #ifndef TC_EC_RFC6979_SHA512_CURVES
-#define TC_EC_RFC6979_SHA512_CURVES 8
+#define TC_EC_RFC6979_SHA512_CURVES 128
 #endif
-#if TC_EC_RFC6979_SHA512_CURVES < 0 || TC_EC_RFC6979_SHA512_CURVES > 8
-#error "TC_EC_RFC6979_SHA512_CURVES must be a curve mask or 8"
+#if TC_EC_RFC6979_SHA512_CURVES < 0 || TC_EC_RFC6979_SHA512_CURVES > 128
+#error "TC_EC_RFC6979_SHA512_CURVES must be a curve mask or 128"
 #endif
 #define TC_EC_RFC6979_HASH_CURVES                                                                  \
   ((TC_ENABLE_SHA1 ? TC_EC_CURVE_SELECTION(TC_EC_RFC6979_SHA1_CURVES) : 0) |                       \
@@ -2507,10 +2543,10 @@
 #define TC_EC_SIGN_RFC6979_SUPPORTED (TC_EC_SIGN_RFC6979_MASK & TC_EC_RFC6979_HASH_CURVES)
 #define TC_EC_SIGN_MASK (TC_EC_SIGN_RANDOM_MASK | TC_EC_SIGN_RFC6979_MASK)
 #ifndef TC_EC_GENERATE_CURVES
-#define TC_EC_GENERATE_CURVES 8
+#define TC_EC_GENERATE_CURVES 128
 #endif
-#if TC_EC_GENERATE_CURVES < 0 || TC_EC_GENERATE_CURVES > 8
-#error "TC_EC_GENERATE_CURVES must be a curve mask or 8"
+#if TC_EC_GENERATE_CURVES < 0 || TC_EC_GENERATE_CURVES > 128
+#error "TC_EC_GENERATE_CURVES must be a curve mask or 128"
 #endif
 #if TC_ENABLE_EC && TC_EC_ENABLE_KEYGEN &&                                                         \
     (TC_EC_CURVE_SELECTION(TC_EC_GENERATE_CURVES) & ~TC_EC_ENABLED_CURVES)
@@ -2525,8 +2561,11 @@
 #error "EC requires at least one enabled operation and curve"
 #endif
 /* EC limb width:
- *   TC_EC_WORD_MODE_AUTO - byte limbs with TC_EC_SMALL or on AVR, else 32-bit (default)
- *   TC_EC_WORD_MODE_WIDE - 64-bit limbs with a 128-bit product; needs unsigned __int128 */
+ *   TC_EC_WORD_MODE_AUTO - byte limbs with TC_EC_SMALL or on AVR, else 32-bit
+ *     (default)
+ *   TC_EC_WORD_MODE_WIDE - 64-bit limbs with a 128-bit product. Requires
+ *     unsigned __int128.
+ */
 #define TC_EC_WORD_MODE_AUTO 1
 #define TC_EC_WORD_MODE_WIDE 2
 #ifndef TC_EC_WORD_MODE
@@ -2539,8 +2578,10 @@
 #error "TC_EC_WORD_MODE_WIDE needs unsigned __int128 and excludes TC_EC_SMALL"
 #endif
 /* ECDSA verification scalar multiplication:
- *   TC_EC_VERIFY_MODE_SEQUENTIAL - two scalar multiplications, then one addition (default)
- *   TC_EC_VERIFY_MODE_SHAMIR     - one joint double-and-add with G + Q precomputed */
+ *   TC_EC_VERIFY_MODE_SEQUENTIAL - two scalar multiplications, then one
+ *     addition (default)
+ *   TC_EC_VERIFY_MODE_SHAMIR - one joint double-and-add with G + Q precomputed
+ */
 #define TC_EC_VERIFY_MODE_SEQUENTIAL 1
 #define TC_EC_VERIFY_MODE_SHAMIR 2
 #ifndef TC_EC_VERIFY_MODE
@@ -2551,8 +2592,11 @@
 #error "TC_EC_VERIFY_MODE must be TC_EC_VERIFY_MODE_SEQUENTIAL or TC_EC_VERIFY_MODE_SHAMIR"
 #endif
 /* Montgomery multiplication for RSA and EC:
- *   TC_MP_MONTGOMERY_MODE_SEPARATED  - schoolbook product, then one reduction pass (default)
- *   TC_MP_MONTGOMERY_MODE_INTEGRATED - multiply and reduce limb by limb in one pass */
+ *   TC_MP_MONTGOMERY_MODE_SEPARATED  - schoolbook product, then one reduction
+ *     pass (default)
+ *   TC_MP_MONTGOMERY_MODE_INTEGRATED - multiply and reduce limb by limb in one
+ *     pass
+ */
 #define TC_MP_MONTGOMERY_MODE_SEPARATED 1
 #define TC_MP_MONTGOMERY_MODE_INTEGRATED 2
 #ifndef TC_MP_MONTGOMERY_MODE
@@ -2703,7 +2747,8 @@
  * validates its pointers. CPU registers used as round working variables are
  * not wiped. Defining TC_ZEROIZE or TC_STRICT is an error because neither
  * behavior can be disabled.
- * TC_AVR_PROGMEM: keep constant tables in AVR flash. 0 copies them into SRAM. */
+ * TC_AVR_PROGMEM: keep constant tables in AVR flash. 0 copies them into SRAM.
+ */
 #if defined(TC_ZEROIZE) || defined(TC_STRICT)
 #error "TC_ZEROIZE and TC_STRICT are removed: wiping and argument checks are always on"
 #endif
@@ -3264,8 +3309,11 @@
  *   TC_AES_SBOX_MODE_CONSTANT_TIME - algebraic inversion (default)
  *   TC_AES_SBOX_MODE_RUNTIME       - generated in RAM, then masked scan
  *   TC_AES_SBOX_MODE_FAST          - direct lookup, not constant-time
- *   TC_AES_SBOX_MODE_PACKED        - algebraic inversion, four bytes per 32-bit word
- *   TC_AES_SBOX_MODE_RUNTIME_WORDS - generated in RAM, masked scan one word at a time */
+ *   TC_AES_SBOX_MODE_PACKED        - algebraic inversion, four bytes per 32-bit
+ *     word
+ *   TC_AES_SBOX_MODE_RUNTIME_WORDS - generated in RAM. Masked scan one word at
+ *     a time.
+ */
 #define TC_AES_SBOX_MODE_CONSTANT_TIME 1
 #define TC_AES_SBOX_MODE_RUNTIME 2
 #define TC_AES_SBOX_MODE_FAST 3
@@ -3883,6 +3931,198 @@
 #if TC_ENABLE_KDF && !TC_KBKDF_HAVE_HMAC && !TC_AES_CMAC_KDF && !TC_DES_CMAC_KDF
 #error                                                                                             \
     "TC_ENABLE_KDF needs a PRF: HMAC with an enabled SHA, TC_AES_CMAC_KDF_PROVIDER or TC_DES_CMAC_KDF_PROVIDER"
+#endif
+
+#ifndef TC_ENABLE_OSDP_SC
+#define TC_ENABLE_OSDP_SC TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_ENABLE_OSDP_SC != 0 && TC_ENABLE_OSDP_SC != 1
+#error "TC_ENABLE_OSDP_SC must be 0 or 1"
+#endif
+/* OSDP selects internal AES-128 and CBC routines. Public AES modes are optional. */
+#if TC_ENABLE_OSDP_SC && !TC_ENABLE_AES
+#error "OSDP Secure Channel requires AES"
+#endif
+
+#ifndef TC_ENABLE_SCP
+#define TC_ENABLE_SCP TC_PROFILE_VALUE(0, 0, 0, 1)
+#endif
+#ifndef TC_SCP_ENABLE_01
+#define TC_SCP_ENABLE_01 TC_ENABLE_SCP
+#endif
+#ifndef TC_SCP_ENABLE_02
+#define TC_SCP_ENABLE_02 TC_ENABLE_SCP
+#endif
+#ifndef TC_SCP_ENABLE_03
+#define TC_SCP_ENABLE_03 TC_ENABLE_SCP
+#endif
+#ifndef TC_SCP_ENABLE_11
+#define TC_SCP_ENABLE_11 TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_SCP11_ENABLE_HOST
+#define TC_SCP11_ENABLE_HOST TC_SCP_ENABLE_11
+#endif
+#ifndef TC_SCP11_ENABLE_CARD
+#define TC_SCP11_ENABLE_CARD TC_SCP_ENABLE_11
+#endif
+#ifndef TC_SCP11_ENABLE_A
+#define TC_SCP11_ENABLE_A TC_SCP_ENABLE_11
+#endif
+#ifndef TC_SCP11_ENABLE_B
+#define TC_SCP11_ENABLE_B TC_SCP_ENABLE_11
+#endif
+#ifndef TC_SCP11_ENABLE_C
+#define TC_SCP11_ENABLE_C TC_SCP_ENABLE_11
+#endif
+#ifndef TC_SCP11_CURVES
+#define TC_SCP11_CURVES 128
+#endif
+#ifndef TC_SCP11_AES_WIDTHS
+#define TC_SCP11_AES_WIDTHS 8
+#endif
+#ifndef TC_SCP01_ENABLE_HOST
+#define TC_SCP01_ENABLE_HOST TC_SCP_ENABLE_01
+#endif
+#ifndef TC_SCP01_ENABLE_CARD
+#define TC_SCP01_ENABLE_CARD TC_SCP_ENABLE_01
+#endif
+#ifndef TC_SCP02_ENABLE_HOST
+#define TC_SCP02_ENABLE_HOST TC_SCP_ENABLE_02
+#endif
+#ifndef TC_SCP02_ENABLE_CARD
+#define TC_SCP02_ENABLE_CARD TC_SCP_ENABLE_02
+#endif
+#ifndef TC_SCP03_ENABLE_HOST
+#define TC_SCP03_ENABLE_HOST TC_SCP_ENABLE_03
+#endif
+#ifndef TC_SCP03_ENABLE_CARD
+#define TC_SCP03_ENABLE_CARD TC_SCP_ENABLE_03
+#endif
+#ifndef TC_SCP03_ENABLE_S8
+#define TC_SCP03_ENABLE_S8 TC_SCP_ENABLE_03
+#endif
+#ifndef TC_SCP03_ENABLE_S16
+#define TC_SCP03_ENABLE_S16 TC_SCP_ENABLE_03
+#endif
+/* Bits 0, 1 and 2 select AES-128, AES-192 and AES-256. 8 follows dynamic AES. */
+#ifndef TC_SCP03_AES_WIDTHS
+#define TC_SCP03_AES_WIDTHS 8
+#endif
+#define TC_SCP_TDEA_CORE (TC_SCP_ENABLE_01 || TC_SCP_ENABLE_02)
+#if TC_ENABLE_SCP != 0 && TC_ENABLE_SCP != 1
+#error "TC_ENABLE_SCP must be 0 or 1"
+#endif
+#if (TC_SCP_ENABLE_01 != 0 && TC_SCP_ENABLE_01 != 1) ||                                            \
+    (TC_SCP_ENABLE_02 != 0 && TC_SCP_ENABLE_02 != 1) ||                                            \
+    (TC_SCP_ENABLE_03 != 0 && TC_SCP_ENABLE_03 != 1) ||                                            \
+    (TC_SCP_ENABLE_11 != 0 && TC_SCP_ENABLE_11 != 1)
+#error "TC_SCP_ENABLE_* values must be 0 or 1"
+#endif
+#if (TC_SCP01_ENABLE_HOST != 0 && TC_SCP01_ENABLE_HOST != 1) ||                                    \
+    (TC_SCP01_ENABLE_CARD != 0 && TC_SCP01_ENABLE_CARD != 1) ||                                    \
+    (TC_SCP02_ENABLE_HOST != 0 && TC_SCP02_ENABLE_HOST != 1) ||                                    \
+    (TC_SCP02_ENABLE_CARD != 0 && TC_SCP02_ENABLE_CARD != 1) ||                                    \
+    (TC_SCP03_ENABLE_HOST != 0 && TC_SCP03_ENABLE_HOST != 1) ||                                    \
+    (TC_SCP03_ENABLE_CARD != 0 && TC_SCP03_ENABLE_CARD != 1)
+#error "SCP role selections must be 0 or 1"
+#endif
+#if (TC_SCP03_ENABLE_S8 != 0 && TC_SCP03_ENABLE_S8 != 1) ||                                        \
+    (TC_SCP03_ENABLE_S16 != 0 && TC_SCP03_ENABLE_S16 != 1)
+#error "SCP03 mode selections must be 0 or 1"
+#endif
+#if TC_SCP03_AES_WIDTHS < 1 || TC_SCP03_AES_WIDTHS > 8
+#error "TC_SCP03_AES_WIDTHS must select AES-128, AES-192, or AES-256"
+#endif
+#define TC_SCP03_AES_MASK TC_AES_SELECT_WIDTHS(TC_SCP03_AES_WIDTHS, TC_AES_DYNAMIC_WIDTHS)
+#if !TC_ENABLE_SCP && (TC_SCP_ENABLE_01 || TC_SCP_ENABLE_02 || TC_SCP_ENABLE_03 || TC_SCP_ENABLE_11)
+#error "SCP protocol selections require TC_ENABLE_SCP"
+#endif
+#if TC_ENABLE_SCP && !(TC_SCP_ENABLE_01 || TC_SCP_ENABLE_02 || TC_SCP_ENABLE_03 || TC_SCP_ENABLE_11)
+#error "SCP requires at least one protocol"
+#endif
+#if !TC_SCP_ENABLE_01 && (TC_SCP01_ENABLE_HOST || TC_SCP01_ENABLE_CARD)
+#error "SCP01 roles require TC_SCP_ENABLE_01"
+#endif
+#if !TC_SCP_ENABLE_02 && (TC_SCP02_ENABLE_HOST || TC_SCP02_ENABLE_CARD)
+#error "SCP02 roles require TC_SCP_ENABLE_02"
+#endif
+#if !TC_SCP_ENABLE_03 &&                                                                           \
+    (TC_SCP03_ENABLE_HOST || TC_SCP03_ENABLE_CARD || TC_SCP03_ENABLE_S8 || TC_SCP03_ENABLE_S16)
+#error "SCP03 roles and modes require TC_SCP_ENABLE_03"
+#endif
+#if TC_SCP_ENABLE_01 && !(TC_SCP01_ENABLE_HOST || TC_SCP01_ENABLE_CARD)
+#error "SCP01 requires a host or card role"
+#endif
+#if TC_SCP_ENABLE_02 && !(TC_SCP02_ENABLE_HOST || TC_SCP02_ENABLE_CARD)
+#error "SCP02 requires a host or card role"
+#endif
+#if TC_SCP_ENABLE_03 && !(TC_SCP03_ENABLE_HOST || TC_SCP03_ENABLE_CARD)
+#error "SCP03 requires a host or card role"
+#endif
+#if TC_SCP_ENABLE_03 && !(TC_SCP03_ENABLE_S8 || TC_SCP03_ENABLE_S16)
+#error "SCP03 requires S8 or S16"
+#endif
+#if TC_SCP_ENABLE_03 && (!TC_ENABLE_AES || !TC_AES_ENABLE_DYNAMIC || !TC_AES_DYNAMIC_CMAC_MASK)
+#error "SCP03 requires dynamic AES-CMAC"
+#endif
+#if TC_SCP_ENABLE_03 && !TC_SCP03_AES_MASK
+#error "SCP03 requires at least one AES key width"
+#endif
+#if TC_SCP_ENABLE_03 && ((TC_SCP03_AES_MASK & TC_AES_DYNAMIC_CMAC_MASK) != TC_SCP03_AES_MASK)
+#error "SCP03 AES widths must be enabled for dynamic AES-CMAC"
+#endif
+#if TC_SCP_ENABLE_03 &&                                                                            \
+    (((TC_SCP03_AES_MASK & TC_AES_DYNAMIC_BLOCK_ENCRYPT_MASK) != TC_SCP03_AES_MASK) ||             \
+     ((TC_SCP03_AES_MASK & TC_AES_DYNAMIC_CBC_ENCRYPT_MASK) != TC_SCP03_AES_MASK) ||               \
+     ((TC_SCP03_AES_MASK & TC_AES_DYNAMIC_CBC_DECRYPT_MASK) != TC_SCP03_AES_MASK))
+#error "SCP03 AES widths require dynamic block encryption and CBC in both directions"
+#endif
+#if (TC_SCP11_ENABLE_HOST != 0 && TC_SCP11_ENABLE_HOST != 1) ||                                    \
+    (TC_SCP11_ENABLE_CARD != 0 && TC_SCP11_ENABLE_CARD != 1)
+#error "SCP11 role selections must be 0 or 1"
+#endif
+#if !TC_SCP_ENABLE_11 && (TC_SCP11_ENABLE_HOST || TC_SCP11_ENABLE_CARD)
+#error "SCP11 roles require TC_SCP_ENABLE_11"
+#endif
+#if TC_SCP_ENABLE_11 && !(TC_SCP11_ENABLE_HOST || TC_SCP11_ENABLE_CARD)
+#error "SCP11 requires a host or card role"
+#endif
+#if (TC_SCP11_ENABLE_A != 0 && TC_SCP11_ENABLE_A != 1) ||                                          \
+    (TC_SCP11_ENABLE_B != 0 && TC_SCP11_ENABLE_B != 1) ||                                          \
+    (TC_SCP11_ENABLE_C != 0 && TC_SCP11_ENABLE_C != 1)
+#error "SCP11 variant selections must be 0 or 1"
+#endif
+#if !TC_SCP_ENABLE_11 && (TC_SCP11_ENABLE_A || TC_SCP11_ENABLE_B || TC_SCP11_ENABLE_C)
+#error "SCP11 variants require TC_SCP_ENABLE_11"
+#endif
+#if TC_SCP_ENABLE_11 && !(TC_SCP11_ENABLE_A || TC_SCP11_ENABLE_B || TC_SCP11_ENABLE_C)
+#error "SCP11 requires at least one variant"
+#endif
+#if TC_SCP11_CURVES < 0 || TC_SCP11_CURVES > 128
+#error "TC_SCP11_CURVES must be a curve mask or 128"
+#endif
+/* SCP11 supports the NIST and Brainpool curves of at least 256 bits. */
+#define TC_SCP11_AVAILABLE_CURVES (TC_EC_ECDH_MASK & ~TC_EC_CURVE_P192_BIT)
+#define TC_SCP11_CURVE_MASK (TC_SCP11_CURVES == 128 ? TC_SCP11_AVAILABLE_CURVES : TC_SCP11_CURVES)
+#if TC_SCP_ENABLE_11 && (!TC_SCP11_CURVE_MASK || (TC_SCP11_CURVE_MASK & ~TC_SCP11_AVAILABLE_CURVES))
+#error "SCP11 requires selected ECDH curves from P-256, P-384, P-521, or Brainpool P256/P384/P512"
+#endif
+#if TC_SCP11_AES_WIDTHS < 1 || TC_SCP11_AES_WIDTHS > 8
+#error "TC_SCP11_AES_WIDTHS must select AES-128, AES-192, or AES-256"
+#endif
+#define TC_SCP11_AES_MASK TC_AES_SELECT_WIDTHS(TC_SCP11_AES_WIDTHS, TC_AES_DYNAMIC_CMAC_MASK)
+#if TC_SCP_ENABLE_11 &&                                                                            \
+    (!TC_SCP11_AES_MASK || (TC_SCP11_AES_MASK & TC_AES_DYNAMIC_CMAC_MASK) != TC_SCP11_AES_MASK)
+#error "SCP11 AES widths must be enabled for dynamic AES-CMAC"
+#endif
+#if TC_SCP_ENABLE_11 &&                                                                            \
+    (((TC_SCP11_AES_MASK & TC_AES_DYNAMIC_BLOCK_ENCRYPT_MASK) != TC_SCP11_AES_MASK) ||             \
+     ((TC_SCP11_AES_MASK & TC_AES_DYNAMIC_CBC_ENCRYPT_MASK) != TC_SCP11_AES_MASK) ||               \
+     ((TC_SCP11_AES_MASK & TC_AES_DYNAMIC_CBC_DECRYPT_MASK) != TC_SCP11_AES_MASK))
+#error "SCP11 AES widths require dynamic block encryption and CBC in both directions"
+#endif
+#if TC_SCP_ENABLE_11 && (!TC_SHA256_PUBLIC_STREAM || !TC_AES_DYNAMIC_CMAC_MASK || !TC_ENABLE_TLV)
+#error "SCP11 requires SHA-256 streaming, dynamic AES-CMAC and TLV support"
 #endif
 
 #ifndef TC_ENABLE_PIV_SM

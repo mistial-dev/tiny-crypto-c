@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 use super::{read_status, ContainerEncoding};
-use crate::{borrowed_span, span, Error};
+use crate::{borrowed_span, optional_borrowed_span, span, Error};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as ffi;
 
@@ -91,7 +91,7 @@ impl<'a> Chuid<'a> {
         let expiration = borrowed_span(input, raw.expiration)?;
         let expiration = core::str::from_utf8(expiration).map_err(|_| Error::NativeFailure)?;
         #[cfg(tc_piv_chuid_signature)]
-        let signature = match optional_span(input, raw.signature)? {
+        let signature = match optional_borrowed_span(input, raw.signature)? {
             None => None,
             Some(cms) => {
                 let [first, last] = raw.signed_content;
@@ -104,23 +104,16 @@ impl<'a> Chuid<'a> {
         Ok(Self {
             fascn: fixed_span(borrowed_span(input, raw.fascn)?)?,
             card_uuid: fixed_span(borrowed_span(input, raw.card_uuid)?)?,
-            cardholder_uuid: optional_span(input, raw.cardholder_uuid)?
+            cardholder_uuid: optional_borrowed_span(input, raw.cardholder_uuid)?
                 .map(fixed_span)
                 .transpose()?,
             expiration,
             #[cfg(tc_capability = "piv-object-chuid-legacy")]
-            authentication_key_map: optional_span(input, raw.authentication_key_map)?,
+            authentication_key_map: optional_borrowed_span(input, raw.authentication_key_map)?,
             #[cfg(tc_piv_chuid_signature)]
             signature,
         })
     }
-}
-
-fn optional_span(input: &[u8], bytes: ffi::TC_bytes) -> Result<Option<&[u8]>, Error> {
-    if bytes.data.is_null() && bytes.length == 0 {
-        return Ok(None);
-    }
-    borrowed_span(input, bytes).map(Some)
 }
 
 fn fixed_span<const N: usize>(bytes: &[u8]) -> Result<&[u8; N], Error> {

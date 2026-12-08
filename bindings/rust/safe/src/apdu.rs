@@ -95,6 +95,11 @@ impl<'a> Command<'a> {
         self
     }
 
+    /// Borrow the command data field.
+    pub const fn data(&self) -> &'a [u8] {
+        self.data
+    }
+
     /// Request up to the given number of response bytes, excluding the status word.
     pub const fn expecting(mut self, expected: core::num::NonZeroU32) -> Self {
         self.expected = expected.get();
@@ -128,7 +133,26 @@ impl<'a> Command<'a> {
         output.get_mut(..written).ok_or(Error::NativeFailure)
     }
 
-    fn native(&self) -> sys::TC_APDU_command {
+    #[cfg(tc_capability = "apdu-command")]
+    /// Encode a single proprietary command and preserve its class byte.
+    pub fn encode_proprietary<'out>(
+        &self,
+        format: LengthFormat,
+        output: &'out mut [u8],
+    ) -> Result<&'out mut [u8], Error> {
+        let mut written = 0;
+        status(unsafe {
+            sys::TC_APDU_proprietary_command_encode(
+                &self.native(),
+                format.native(),
+                crate::buffer(output),
+                &mut written,
+            )
+        })?;
+        output.get_mut(..written).ok_or(Error::NativeFailure)
+    }
+
+    pub(crate) fn native(&self) -> sys::TC_APDU_command {
         sys::TC_APDU_command {
             data: span(self.data),
             ne: self.expected,
@@ -140,20 +164,67 @@ impl<'a> Command<'a> {
     }
 }
 
-/// The two status bytes at the end of a response APDU.
 #[cfg(any(
-    tc_capability = "apdu-response",
-    tc_capability = "apdu-status",
-    tc_capability = "apdu-channel"
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp03-card-core",
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core"
 ))]
+pub(crate) fn scp_command_parts(command: &Command<'_>) -> (sys::TC_SCP_command, u32) {
+    let command = command.native();
+    (
+        sys::TC_SCP_command {
+            cla: command.cla,
+            ins: command.ins,
+            p1: command.p1,
+            p2: command.p2,
+            data: command.data,
+        },
+        command.ne,
+    )
+}
+
+#[cfg(any(
+    tc_capability = "scp03-host-core",
+    tc_capability = "scp03-card-core",
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core"
+))]
+pub(crate) fn command_from_scp(
+    native: sys::TC_SCP_command,
+    ne: u32,
+    bytes: &[u8],
+) -> Result<Command<'_>, Error> {
+    let data = bytes
+        .get(..native.data.length)
+        .ok_or(Error::NativeFailure)?;
+    let command = Command::new(native.cla, native.ins, [native.p1, native.p2]).with_data(data);
+    Ok(match core::num::NonZeroU32::new(ne) {
+        Some(expected) => command.expecting(expected),
+        None => command,
+    })
+}
+
+#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+pub(crate) fn checked_scp_response(
+    output: &mut [u8],
+    written: usize,
+    clear_ne: u32,
+    status: StatusWord,
+) -> Result<Response<'_>, Error> {
+    if written > clear_ne as usize {
+        // SAFETY: The caller holds the entire writable response buffer.
+        unsafe { sys::TC_secure_zero(output.as_mut_ptr().cast(), output.len()) };
+        return Err(Error::Invalid);
+    }
+    let clear = output.get(..written).ok_or(Error::NativeFailure)?;
+    Ok(Response::from_parts(clear, status))
+}
+
+/// The two status bytes at the end of a response APDU.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StatusWord(u16);
 
-#[cfg(any(
-    tc_capability = "apdu-response",
-    tc_capability = "apdu-status",
-    tc_capability = "apdu-channel"
-))]
 impl StatusWord {
     /// Combine SW1 and SW2 in wire order.
     pub const fn from_bytes(bytes: [u8; 2]) -> Self {
@@ -204,14 +275,12 @@ pub enum StatusClass {
 }
 
 /// Parsed response data and its status word.
-#[cfg(any(tc_capability = "apdu-response", tc_capability = "apdu-channel"))]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Response<'a> {
     data: &'a [u8],
     status: StatusWord,
 }
 
-#[cfg(any(tc_capability = "apdu-response", tc_capability = "apdu-channel"))]
 impl<'a> Response<'a> {
     #[cfg(tc_capability = "apdu-response")]
     /// Read one complete response and borrow its data.
@@ -221,6 +290,12 @@ impl<'a> Response<'a> {
         Self::from_native(encoded, unsafe { response.assume_init() })
     }
 
+    /// Construct a response from data and its status word.
+    pub const fn from_parts(data: &'a [u8], status: StatusWord) -> Self {
+        Self { data, status }
+    }
+
+    #[cfg(any(tc_capability = "apdu-response", tc_capability = "apdu-channel"))]
     fn from_native(buffer: &'a [u8], response: sys::TC_APDU_response) -> Result<Self, Error> {
         Ok(Self {
             data: buffer
@@ -239,4 +314,22 @@ impl<'a> Response<'a> {
     pub const fn status(&self) -> StatusWord {
         self.status
     }
+}
+
+/// Reusable buffers for the protected APDUs of one secure exchange.
+///
+/// Allocate room for the negotiated response MAC and encryption padding in
+/// the wire buffer, up to 258 bytes including the status word. The separate
+/// output passed to `exchange` must also hold the padded ciphertext length
+/// excluding the MAC. For example, a three-byte response protected with
+/// encryption and an eight-byte MAC needs 26 bytes of response scratch and
+/// 16 bytes of output. On success, the returned response borrows the clear
+/// prefix. Rejection of a verified response exceeding the requested clear
+/// length wipes the entire output buffer.
+#[cfg(any(tc_capability = "scp03-host-core", tc_capability = "scp11-host-core"))]
+pub struct SecureExchangeScratch<'a> {
+    /// Protected command data, before APDU encoding.
+    pub command: &'a mut [u8],
+    /// Complete wire response, including its status bytes.
+    pub response: &'a mut [u8],
 }

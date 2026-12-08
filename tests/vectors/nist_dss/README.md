@@ -34,13 +34,14 @@ Run `tests/nist_dss.py --rsa-dir tests/vectors/nist_dss/186-3rsa
 --rsa-keygen-reader BUILD/test_rsa_keygen_reader --rsa-keygen-all`. It can take
 hours because each key receives full primality and private-key validation.
 
-The runner leaves these archive files outside its coverage. `SHA256SUMS` covers
-the archived files.
+The archives also contain files outside the implemented algorithms and hashes.
+They remain vendored and covered by `SHA256SUMS`, but the runner does not execute:
 
-- `*_TruncatedSHAs.*`, because SHA-512/224 and SHA-512/256 are outside the library’s supported hashes.
+- `*_TruncatedSHAs.*`, because SHA-512/224 and SHA-512/256 are not implemented;
 - RSA `SigGen931*` and `SigVer931*`, because ANSI X9.31 RSA signatures are not
-  implemented.
+  implemented;
 - `KeyGen_RandomProbablyPrime3_3.rsp` and its KAT prompt, which test the
-  intermediate random-probable-prime procedure. The runner covers the public key validation interface.
+  intermediate random-probable-prime procedure rather than the public key
+  validation interface;
 - `Readme.txt` and `ReadmeRSA.txt`, which describe the archives rather than test
   cases.

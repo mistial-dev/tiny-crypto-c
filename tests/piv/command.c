@@ -785,6 +785,12 @@ TC_TEST(verify_status)
   munit_assert_int(
       TC_PIV_status_classify(0x6983, TC_PIV_COMMAND_VERIFY, TC_PIV_APPLICATION_PIV, NULL), ==,
       TC_PIV_SW_BLOCKED);
+  const tc_piv_wire_command wire = {0};
+  const TC_APDU_response blocked = {.sw = 0x6983};
+  munit_assert_int(
+      tc_piv_verify_finish(&link, 0x80, (TC_buffer){NULL, 0}, &out, &wire, TC_APDU_OK, &blocked, 0),
+      ==, TC_PIV_CARD_STATUS);
+  munit_assert_memory_equal(sizeof out, &out, &preserved);
   /* The pairing code has no retry counter (Part 2 footnote 7). */
   munit_assert_int(TC_PIV_verify_status(&link, 0x98, &out), ==, TC_PIV_OK);
   munit_assert_uint8(out.verified, ==, 0);

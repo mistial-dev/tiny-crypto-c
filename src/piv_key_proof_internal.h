@@ -7,6 +7,36 @@
 #include <tiny_crypto/piv_key_proof.h>
 
 #if TC_PIV_NEEDS_KEY_PROOF
+#include "piv_link_internal.h"
+
+typedef struct {
+  const TC_X509_signature_provider* provider;
+  TC_PIV_key_proof_workspace* workspace;
+  TC_work_budget* work;
+} tc_piv_key_proof_call;
+
+#if TC_APDU_ENABLE_CHANNEL
+/* Keep the proof inputs, wire descriptor and call storage live until finish.
+ * Abort the exchange before finishing an uncertain transport failure. */
+#if TC_ENABLE_PIV_KEY_PROOF
+TC_PIV_result tc_piv_key_proof_begin(TC_PIV_link* link, const TC_PIV_key_proof_request* request,
+                                     TC_random_source random, const tc_piv_key_proof_call* call,
+                                     tc_piv_wire_command* wire, TC_APDU_exchange* exchange,
+                                     TC_APDU_transmission* send);
+#endif
+#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF
+TC_PIV_result tc_twic_nexgen_key_proof_begin(TC_PIV_link* link,
+                                             const TC_TWIC_nexgen_proof_request* request,
+                                             TC_random_source random,
+                                             const tc_piv_key_proof_call* call,
+                                             tc_piv_wire_command* wire, TC_APDU_exchange* exchange,
+                                             TC_APDU_transmission* send);
+#endif
+TC_PIV_result tc_piv_key_proof_finish(TC_PIV_link* link, const TC_X509_certificate* certificate,
+                                      const tc_piv_key_proof_call* call,
+                                      const tc_piv_wire_command* wire, TC_APDU_result result,
+                                      const TC_APDU_response* answer);
+#endif
 /* Key rules of a card profile.
  * rsa1024             RSA-1024 (06) is accepted when the policy allows it.
  * rsa2048_sunset      SP 800-78-5 Table 10 ends RSA-2048 (07) after 2030.

@@ -12,6 +12,7 @@
 
 #include <string.h>
 #include <tiny_crypto/des.h>
+#if TC_ENABLE_DES || TC_SCP_ENABLE_01 || TC_SCP_ENABLE_02
 #include "internal.h"
 #include "des_internal.h"
 
@@ -550,4 +551,5 @@ void tc_des_decrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLE
 #endif
   tc_des_cipher_block(&sk[0], block, 1);
 }
+#endif
 #endif

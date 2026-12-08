@@ -213,9 +213,11 @@ fn sd33_covers_each_card_role_from_its_held_path() {
                         }
                         (
                             Err(Error::Unsupported),
-                            Ok(Outcome::MissingEvidence {
-                                certificate_index: 0,
-                            }),
+                            Ok(Outcome::Rejected(
+                                tiny_crypto_rust::x509::trust::Rejection::MissingEvidence {
+                                    certificate_index: 0,
+                                },
+                            )),
                         )
                         | (Err(Error::Limit), Err(Error::Limit)) => {}
                         (expected, result) => panic!("expected {expected:?}, got {result:?}"),
@@ -482,9 +484,11 @@ fn resolves_per_member_coverage_and_delegate_revocation() {
                     }
                     (
                         None,
-                        Outcome::MissingEvidence {
-                            certificate_index: 0,
-                        },
+                        Outcome::Rejected(
+                            tiny_crypto_rust::x509::trust::Rejection::MissingEvidence {
+                                certificate_index: 0,
+                            },
+                        ),
                     ) => {}
                     (expected, result) => panic!("expected {expected:?}, got {result:?}"),
                 }

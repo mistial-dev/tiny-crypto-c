@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::{AlgorithmIdentifier, UtcTime};
-use crate::der_algorithm::optional_span;
+use crate::optional_borrowed_span;
 use crate::tlv::{Frames, Limits};
 use crate::{borrowed_span, span, status, Error};
 use core::mem::MaybeUninit;
@@ -99,8 +99,8 @@ pub fn read_revocation_list<'der, const DEPTH: usize>(
         issuer: borrowed_span(encoded, native.issuer)?,
         signature: borrowed_span(encoded, native.signature)?,
         signature_algorithm: AlgorithmIdentifier::from_native(encoded, native.signature_algorithm)?,
-        revoked_certificates: optional_span(encoded, native.revoked)?,
-        extensions: optional_span(encoded, native.extensions)?,
+        revoked_certificates: optional_borrowed_span(encoded, native.revoked)?,
+        extensions: optional_borrowed_span(encoded, native.extensions)?,
         this_update: UtcTime::from_native(native.this_update)?,
         next_update: (native.has_next_update != 0)
             .then(|| UtcTime::from_native(native.next_update))

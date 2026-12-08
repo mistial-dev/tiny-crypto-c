@@ -290,10 +290,7 @@ TC_TLV_result tc_lds_hash_check(const TC_LDS_security_object* object, unsigned n
     TC_PIV_SECURITY_DIGEST_HASH_ALGORITHMS
 static int lds_hash_selected(TC_hash_algorithm hash, unsigned algorithms)
 {
-  const unsigned digest = (unsigned)hash;
-  return algorithms == TC_LDS_HASH_ALL_ENABLED ||
-         (digest >= TC_HASH_SHA1 && digest <= TC_HASH_SHA512 &&
-          (algorithms & (1u << (digest - TC_HASH_SHA1))));
+  return tc_hash_sha_selected_or_all(hash, algorithms, TC_LDS_HASH_ALL_ENABLED);
 }
 #endif
 

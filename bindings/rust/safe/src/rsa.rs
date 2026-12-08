@@ -348,7 +348,7 @@ macro_rules! pkcs1v15_digest {
             /// Work budget for verification using an unprepared key.
             #[cfg(tc_capability = $verify)]
             pub fn verify_work(key: &super::PublicKey<'_>) -> u32 {
-                key.public_work() + $modulus
+                unsafe { sys::TC_RSA_verify_v15_work(&key.native(), &Self::options()) }
             }
 
             /// Verify a signature over a precomputed digest.
@@ -375,7 +375,7 @@ macro_rules! pkcs1v15_digest {
             /// Work budget for verification using a prepared key.
             #[cfg(tc_capability = $prepared)]
             pub fn verify_prepared_work(key: &super::PreparedPublicKey<'_>) -> u32 {
-                key.public_work() + $modulus
+                unsafe { sys::TC_RSA_verify_v15_prepared_work(key.native(), &Self::options()) }
             }
 
             /// Verify a signature over a precomputed digest using the cached public key.
@@ -411,7 +411,7 @@ macro_rules! pkcs1v15_digest {
                 key: &super::PrivateKeyComponents<'_>,
                 attempts: core::num::NonZeroUsize,
             ) -> Result<u32, Error> {
-                crate::rsa::signing::v15_work(&key.native(), &Self::options(), $modulus, attempts)
+                crate::rsa::signing::v15_work(&key.native(), &Self::options(), attempts)
             }
 
             /// Sign a precomputed digest using a validated full-width key.
@@ -434,7 +434,7 @@ macro_rules! pkcs1v15_digest {
                 crt: crate::rsa::CrtValues<'_>,
                 attempts: core::num::NonZeroUsize,
             ) -> Result<u32, Error> {
-                key.with_crt(crt, |key| crate::rsa::signing::v15_work(key, &Self::options(), $modulus, attempts))
+                key.with_crt(crt, |key| crate::rsa::signing::v15_work(key, &Self::options(), attempts))
             }
 
             /// Sign a precomputed digest using validated CRT values for the key.

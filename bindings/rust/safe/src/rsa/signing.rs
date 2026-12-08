@@ -27,27 +27,16 @@ impl<'a, R: Entropy> Blinding<'a, R> {
     }
 }
 
-pub(super) fn private_work(
-    key: &sys::TC_RSA_private_key,
-    attempts: NonZeroUsize,
-) -> Result<u32, Error> {
-    match unsafe { sys::TC_RSA_private_work(key, attempts.get()) } {
-        0 => Err(Error::Limit),
-        units => Ok(units),
-    }
-}
-
 #[cfg(tc_rsa_sign_v15)]
 pub(super) fn v15_work(
     key: &sys::TC_RSA_private_key,
     options: &sys::TC_RSA_v15_options,
-    modulus_bytes: usize,
     attempts: NonZeroUsize,
 ) -> Result<u32, Error> {
-    let encode = unsafe { sys::TC_RSA_encode_v15_work(options, modulus_bytes) };
-    private_work(key, attempts)?
-        .checked_add(encode)
-        .ok_or(Error::Limit)
+    match unsafe { sys::TC_RSA_sign_v15_work(key, options, attempts.get()) } {
+        0 => Err(Error::Limit),
+        units => Ok(units),
+    }
 }
 
 #[cfg(tc_rsa_sign_v15)]

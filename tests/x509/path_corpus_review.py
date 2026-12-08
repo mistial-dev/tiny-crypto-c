@@ -231,7 +231,7 @@ SYNTHETIC_CASES = {
         "status": "invalid",
         "reason": "inhibitAnyPolicy 0 leaves the leaf's anyPolicy unmatched while an explicit "
                   "policy is required (RFC 5280 section 6.1.3(d)).",
-        "settings": {"TC_X509_POLICY": POLICY_TEST_1, "TC_X509_FLAGS": REQUIRE_EXPLICIT_POLICY},
+        "settings": {"TC_X509_POLICY_0": POLICY_TEST_1, "TC_X509_FLAGS": REQUIRE_EXPLICIT_POLICY},
     },
     "path_violations/intermediate_expired/leaf.pem": {
         "openssl": "error 10 at 1 depth lookup: certificate has expired",

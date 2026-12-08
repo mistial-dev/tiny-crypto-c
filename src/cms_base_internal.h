@@ -59,8 +59,7 @@ TC_TLV_result tc_cms_digest_algorithms_profile(TC_bytes encoded, TC_TLV_profile 
 /* Scope the operation's hashes even when other operations select more hash engines. */
 static inline int tc_cms_verify_hash_selected(TC_hash_algorithm hash, unsigned hashes)
 {
-  return hashes == TC_CMS_VERIFY_ALL_HASHES || (hash >= TC_HASH_SHA1 && hash <= TC_HASH_SHA512 &&
-                                                (hashes & (1u << (hash - TC_HASH_SHA1))));
+  return tc_hash_sha_selected_or_all(hash, hashes, TC_CMS_VERIFY_ALL_HASHES);
 }
 TC_TLV_result tc_cms_signed_data_read(TC_bytes encoded, TC_TLV_profile profile,
                                       const TC_TLV_limits* limits, TC_TLV_frames frames,

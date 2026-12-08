@@ -44,10 +44,10 @@ fn text(input: &[u8], value: ffi::TC_bytes) -> Result<&str, Error> {
 }
 
 fn optional_text(input: &[u8], value: ffi::TC_bytes) -> Result<Option<&str>, Error> {
-    if value.data.is_null() && value.length == 0 {
-        return Ok(None);
-    }
-    text(input, value).map(Some)
+    crate::optional_borrowed_span(input, value)?
+        .map(core::str::from_utf8)
+        .transpose()
+        .map_err(|_| Error::NativeFailure)
 }
 
 impl<'a> PrintedInformation<'a> {

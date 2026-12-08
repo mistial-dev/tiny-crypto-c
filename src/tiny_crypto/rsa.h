@@ -254,9 +254,16 @@ void TC_RSA_keygen_clear(TC_RSA_keygen_state* state);
 #endif
 
 #if TC_RSA_PREPARE_PUBLIC_MASK
+/* Cache and scratch capacities in limbs, and setup work in budget units.
+ * Supply a supported modulus size in bits. */
+#define TC_RSA_PREPARE_CACHE_WORDS(bits) ((bits) / TC_RSA_WORD_BITS)
+#define TC_RSA_PREPARE_WORKSPACE_WORDS(bits) (2u * TC_RSA_PREPARE_CACHE_WORDS(bits))
+#define TC_RSA_PREPARE_WORK(bits) (UINT32_C(2) * (uint32_t)(bits) + 1u)
+
 /* Prepare a borrowed public key for repeated v1.5 or PSS verification by
- * caching R^2 mod n. cache needs k / sizeof(TC_RSA_word) limbs and scratch
- * twice that. Scratch is wiped on return. Keep the cache and the borrowed key
+ * caching R^2 mod n. Size cache and scratch with TC_RSA_PREPARE_CACHE_WORDS
+ * and TC_RSA_PREPARE_WORKSPACE_WORDS. Scratch is wiped on success.
+ * Keep the cache and the borrowed key
  * bytes unchanged and alive until TC_RSA_prepared_public_key_clear. setup,
  * key, cache, scratch and work must be disjoint.
  *
@@ -265,7 +272,7 @@ void TC_RSA_keygen_clear(TC_RSA_keygen_state* state);
  * TC_RSA_INVALID      malformed key.
  * TC_RSA_LIMIT        cache, scratch or work below the required size.
  *
- * setup changes only on OK. Work: 16*k + 1. */
+ * setup changes only on OK. Charges TC_RSA_PREPARE_WORK(bits). */
 TC_RSA_result TC_RSA_prepare_public_key(TC_RSA_prepared_public_key* setup,
                                         const TC_RSA_public_key* key, const TC_RSA_workspace* cache,
                                         const TC_RSA_workspace* workspace, TC_work_budget* work);
@@ -318,16 +325,15 @@ TC_RSA_result TC_RSA_raw_private(const TC_RSA_public_key* key, TC_bytes private_
  * above UINT32_MAX. They charge no work. Operations add them as follows:
  *
  *   TC_RSA_raw_public           TC_RSA_public_work
- *   TC_RSA_verify_v15_digest    TC_RSA_public_work + TC_RSA_encode_v15_work
- *   TC_RSA_verify_pss_digest    TC_RSA_public_work + TC_RSA_encode_pss_work
- *   TC_RSA_verify_*_prepared    TC_RSA_prepared_public_work in place of
- *                               TC_RSA_public_work
- *   TC_RSA_encrypt_oaep         1 + TC_RSA_oaep_work + TC_RSA_public_work
+ *   TC_RSA_verify_v15_digest    TC_RSA_verify_v15_work
+ *   TC_RSA_verify_v15_prepared  TC_RSA_verify_v15_prepared_work
+ *   TC_RSA_verify_pss_digest    TC_RSA_verify_pss_work
+ *   TC_RSA_verify_pss_prepared  TC_RSA_verify_pss_prepared_work
+ *   TC_RSA_encrypt_oaep         TC_RSA_encrypt_oaep_work
  *   TC_RSA_raw_private          TC_RSA_private_work
- *   TC_RSA_sign_v15_digest      TC_RSA_private_work + TC_RSA_encode_v15_work
- *   TC_RSA_sign_pss_digest      TC_RSA_private_work + TC_RSA_encode_pss_work
- *                               + 1 when salt_length is nonzero
- *   TC_RSA_decrypt_oaep         TC_RSA_private_work + TC_RSA_oaep_work
+ *   TC_RSA_sign_v15_digest      TC_RSA_sign_v15_work
+ *   TC_RSA_sign_pss_digest      TC_RSA_sign_pss_work
+ *   TC_RSA_decrypt_oaep         TC_RSA_decrypt_oaep_work
  *
  * Each private-key operation checks its cost for every allowed blinding
  * attempt before arithmetic or any RNG request. A smaller budget returns
@@ -383,6 +389,11 @@ uint32_t TC_RSA_private_work(const TC_RSA_private_key* key, size_t attempts);
 #endif
 
 #if TC_RSA_SIGN_V15_MASK
+/* Signing work for the key's public parameters, hash and allowed blinding
+ * attempts, or zero if unavailable. */
+uint32_t TC_RSA_sign_v15_work(const TC_RSA_private_key* key, const TC_RSA_v15_options* options,
+                              size_t attempts);
+
 /* Sign a precomputed digest with RSASSA-PKCS1-v1_5 (RFC 8017 section 8.2.1)
  * using a private key validated with TC_RSA_validate_private_key and kept
  * unchanged afterward. key->crt, when set, holds values checked with
@@ -400,7 +411,7 @@ uint32_t TC_RSA_private_work(const TC_RSA_private_key* key, size_t attempts);
  *                     or every blinding attempt rejected.
  * TC_RSA_ERROR        RNG or release-check failure.
  *
- * Work: TC_RSA_private_work + TC_RSA_encode_v15_work. */
+ * Work: TC_RSA_sign_v15_work. */
 TC_RSA_result TC_RSA_sign_v15_digest(const TC_RSA_private_key* key,
                                      const TC_RSA_v15_options* options, TC_bytes digest,
                                      TC_buffer signature, const TC_RSA_workspace* workspace,
@@ -436,6 +447,9 @@ TC_RSA_result TC_RSA_encode_pss_digest(const TC_RSA_pss_options* options, TC_byt
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_OAEP_MASK
+/* Bytes occupied by OAEP encoding before the message. */
+#define TC_RSA_OAEP_OVERHEAD(digest_bytes) (2u * (digest_bytes) + 2u)
+
 /* EME-OAEP encoding or decoding with both MGF1 masks: modulus_bytes +
  * label length + 1, then D + ceil(D/G)*(H + 5) and H + ceil(H/G)*(D + 5)
  * for message-hash length H, MGF-hash length G and D = modulus_bytes - H - 1. */
@@ -443,6 +457,9 @@ uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_byt
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_OAEP_ENCRYPT_MASK
+/* Total work for OAEP encryption, or zero if the key or options are unsupported. */
+uint32_t TC_RSA_encrypt_oaep_work(const TC_RSA_public_key* key, const TC_RSA_oaep_options* options);
+
 /* RSAES-OAEP encryption (RFC 8017 section 7.1.1) with explicit message and
  * MGF hashes, both enabled. An empty label is {NULL, 0}. ciphertext.capacity
  * is at least k, and exactly k bytes are written, only on TC_RSA_OK. The RNG
@@ -458,14 +475,17 @@ uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_byt
  * TC_RSA_LIMIT        short ciphertext, scratch or work.
  * TC_RSA_ERROR        the seed request failed.
  *
- * Work: 1 + TC_RSA_oaep_work + TC_RSA_public_work, checked in full before the
- * seed request. */
+ * Work: TC_RSA_encrypt_oaep_work, checked in full before the seed request. */
 TC_RSA_result TC_RSA_encrypt_oaep(const TC_RSA_public_key* key, const TC_RSA_oaep_options* options,
                                   TC_bytes plaintext, TC_buffer ciphertext,
                                   const TC_RSA_workspace* workspace, TC_RSA_execution* execution);
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_OAEP_DECRYPT_MASK
+/* Total work for OAEP decryption, or zero if the key or options are unsupported. */
+uint32_t TC_RSA_decrypt_oaep_work(const TC_RSA_private_key* key, const TC_RSA_oaep_options* options,
+                                  size_t attempts);
+
 /* RSAES-OAEP decryption (RFC 8017 section 7.1.2) with a validated, unchanged
  * private key and explicit hashes, both enabled. Label bytes are borrowed,
  * and {NULL, 0} selects an empty label. plaintext_length is an aligned
@@ -487,7 +507,7 @@ TC_RSA_result TC_RSA_encrypt_oaep(const TC_RSA_public_key* key, const TC_RSA_oae
  *                     RNG request or work charge.
  * TC_RSA_ERROR        RNG or release-check failure.
  *
- * Work: TC_RSA_private_work + TC_RSA_oaep_work. */
+ * Work: TC_RSA_decrypt_oaep_work. */
 TC_RSA_result TC_RSA_decrypt_oaep(const TC_RSA_private_key* key, const TC_RSA_oaep_options* options,
                                   TC_bytes ciphertext, TC_buffer plaintext,
                                   size_t* plaintext_length, const TC_RSA_workspace* workspace,
@@ -495,13 +515,18 @@ TC_RSA_result TC_RSA_decrypt_oaep(const TC_RSA_private_key* key, const TC_RSA_oa
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_PSS_SIGN_MASK
+/* Signing work for the key's public parameters, PSS options and allowed
+ * blinding attempts, or zero if unavailable. Includes the salt RNG request
+ * when the salt is nonempty. */
+uint32_t TC_RSA_sign_pss_work(const TC_RSA_private_key* key, const TC_RSA_pss_options* options,
+                              size_t attempts);
+
 /* RSASSA-PSS signing (RFC 8017 section 8.1.1) with explicit message and MGF
  * hashes, both enabled, and salt length. The RNG supplies the salt, then
  * blinding bytes. A zero-length salt skips its RNG request. Output,
  * workspace, key and status rules match v1.5 signing. A salt too long for
  * the modulus returns INVALID, and a disabled hash returns UNSUPPORTED.
- * Work: TC_RSA_private_work + TC_RSA_encode_pss_work, plus 1 for a salt
- * request. */
+ * Work: TC_RSA_sign_pss_work. */
 TC_RSA_result TC_RSA_sign_pss_digest(const TC_RSA_private_key* key,
                                      const TC_RSA_pss_options* options, TC_bytes digest,
                                      TC_buffer signature, const TC_RSA_workspace* workspace,
@@ -600,6 +625,9 @@ TC_RSA_result TC_RSA_derive_crt(const TC_RSA_private_key* key, const TC_RSA_crt_
 #endif
 
 #if TC_RSA_VERIFY_V15_MASK
+/* Verification work for a key and hash, or zero if unavailable. */
+uint32_t TC_RSA_verify_v15_work(const TC_RSA_public_key* key, const TC_RSA_v15_options* options);
+
 /* Verify a precomputed SHA-1, SHA-224, SHA-256, SHA-384 or SHA-512 digest
  * with RSASSA-PKCS1-v1_5 (RFC 8017 section 8.2.2): RSAVP1 and an exact
  * comparison of the whole encoded message. All bytes are borrowed for this
@@ -616,7 +644,7 @@ TC_RSA_result TC_RSA_derive_crt(const TC_RSA_private_key* key, const TC_RSA_crt_
  *                     above the modulus or a mismatched encoding.
  * TC_RSA_LIMIT        short scratch or work, before arithmetic.
  *
- * Work: TC_RSA_public_work + TC_RSA_encode_v15_work. Acceptance policy
+ * Work: TC_RSA_verify_v15_work. Acceptance policy
  * belongs to the caller. Certificate validation and trust are separate
  * steps. */
 TC_RSA_result TC_RSA_verify_v15_digest(const TC_RSA_public_key* key,
@@ -626,11 +654,15 @@ TC_RSA_result TC_RSA_verify_v15_digest(const TC_RSA_public_key* key,
 #endif
 
 #if TC_RSA_VERIFY_V15_PREPARED_MASK
+/* Verification work for an initialized setup, or zero if unavailable. */
+uint32_t TC_RSA_verify_v15_prepared_work(const TC_RSA_prepared_public_key* setup,
+                                         const TC_RSA_v15_options* options);
+
 /* Verify with an initialized setup whose borrowed key and cache storage stay
  * unchanged. Verification workspace and all inputs must be separate from the
  * setup and its cache. A setup that TC_RSA_prepare_public_key did not
  * initialize returns TC_RSA_ARGUMENT. Other results match the one-shot form.
- * Work: TC_RSA_prepared_public_work + TC_RSA_encode_v15_work. */
+ * Work: TC_RSA_verify_v15_prepared_work. */
 TC_RSA_result TC_RSA_verify_v15_prepared(const TC_RSA_prepared_public_key* setup,
                                          const TC_RSA_v15_options* options, TC_bytes digest,
                                          TC_bytes signature, const TC_RSA_workspace* workspace,
@@ -639,13 +671,15 @@ TC_RSA_result TC_RSA_verify_v15_prepared(const TC_RSA_prepared_public_key* setup
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFY_MASK
+/* Verification work for the key and PSS options, or zero if unavailable. */
+uint32_t TC_RSA_verify_pss_work(const TC_RSA_public_key* key, const TC_RSA_pss_options* options);
+
 /* RSASSA-PSS verification (RFC 8017 section 8.1.2) with explicit message and
  * MGF hashes, both enabled, and the expected salt length. Salt detection is
  * outside this API. Key, workspace and status rules match v1.5
  * verification. A disabled hash returns UNSUPPORTED, and a salt too long for
  * the modulus returns INVALID. Additional stack storage holds one hash
- * context and a 64-byte digest buffer. Work: TC_RSA_public_work +
- * TC_RSA_encode_pss_work. */
+ * context and a 64-byte digest buffer. Work: TC_RSA_verify_pss_work. */
 TC_RSA_result TC_RSA_verify_pss_digest(const TC_RSA_public_key* key,
                                        const TC_RSA_pss_options* options, TC_bytes digest,
                                        TC_bytes signature, const TC_RSA_workspace* workspace,
@@ -653,9 +687,12 @@ TC_RSA_result TC_RSA_verify_pss_digest(const TC_RSA_public_key* key,
 #endif
 
 #if TC_RSA_ENABLE_USE || TC_RSA_PSS_VERIFY_PREPARED_MASK
+/* Verification work for the key and PSS options, or zero if unavailable. */
+uint32_t TC_RSA_verify_pss_prepared_work(const TC_RSA_prepared_public_key* setup,
+                                         const TC_RSA_pss_options* options);
+
 /* PSS verification with a prepared setup, under the rules of
- * TC_RSA_verify_v15_prepared. Work: TC_RSA_prepared_public_work +
- * TC_RSA_encode_pss_work. */
+ * TC_RSA_verify_v15_prepared. Work: TC_RSA_verify_pss_prepared_work. */
 TC_RSA_result TC_RSA_verify_pss_prepared(const TC_RSA_prepared_public_key* setup,
                                          const TC_RSA_pss_options* options, TC_bytes digest,
                                          TC_bytes signature, const TC_RSA_workspace* workspace,

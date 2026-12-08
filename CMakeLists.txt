@@ -126,7 +126,7 @@ install(TARGETS tiny-crypto-c EXPORT tiny-crypto-cTargets
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(TINY_CRYPTO_BUILD_FFI)
-  add_library(tiny-crypto-c-ffi SHARED ffi/ffi.c ${tc_sources})
+  add_library(tiny-crypto-c-ffi SHARED ffi/ffi.c ffi/osdp_sc.c ffi/scp_tdea.c ${tc_sources})
   add_library(tiny-crypto-c::ffi ALIAS tiny-crypto-c-ffi)
   set_target_properties(tiny-crypto-c-ffi PROPERTIES C_VISIBILITY_PRESET hidden EXPORT_NAME ffi)
   target_include_directories(tiny-crypto-c-ffi PUBLIC

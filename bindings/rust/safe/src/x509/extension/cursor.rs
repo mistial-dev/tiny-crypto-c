@@ -1,26 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::super::cursor::Cursor;
-use super::{borrowed_span, span, sys, Error, Limits};
 #[cfg(tc_capability = "x509-extension-policies")]
-use super::{optional, OidWorkspace};
+use super::OidWorkspace;
+use super::{borrowed_span, sys, Error, Limits};
 use core::iter::FusedIterator;
 #[cfg(tc_capability = "x509-extension-policies")]
 use core::marker::PhantomData;
 #[cfg(tc_capability = "x509-extension-policies")]
 use core::mem::MaybeUninit;
-#[cfg(any(
-    tc_capability = "x509-extension-iterate",
-    tc_capability = "x509-extension-policy-qualifiers"
-))]
-fn optional_input(input: Option<&[u8]>) -> sys::TC_bytes {
-    input.map_or(
-        sys::TC_bytes {
-            data: core::ptr::null(),
-            length: 0,
-        },
-        span,
-    )
-}
 
 /// One certificate extension. The value is the contents of extnValue.
 #[cfg(tc_capability = "x509-extension-iterate")]
@@ -39,7 +26,7 @@ pub struct Extensions<'a>(Cursor<'a, sys::TC_TLV_reader>);
 impl<'a> Extensions<'a> {
     pub fn new(input: Option<&'a [u8]>, limits: Limits) -> Result<Self, Error> {
         Cursor::new(input.unwrap_or_default(), |out| unsafe {
-            sys::TC_X509_extensions_init(out, optional_input(input), &limits.into())
+            sys::TC_X509_extensions_init(out, crate::optional_span(input), &limits.into())
         })
         .map(Self)
     }
@@ -80,7 +67,7 @@ impl<'a> PolicyMappings<'a> {
     /// Open a nonempty PolicyMappings sequence.
     pub fn new(input: &'a [u8], limits: Limits) -> Result<Self, Error> {
         Cursor::new(input, |out| unsafe {
-            sys::TC_X509_policy_mappings_init(out, span(input), &limits.into())
+            sys::TC_X509_policy_mappings_init(out, crate::span(input), &limits.into())
         })
         .map(Self)
     }
@@ -130,7 +117,7 @@ impl<'a, 'scratch> Policies<'a, 'scratch> {
         let cursor = Cursor::new(input, |out| unsafe {
             sys::TC_X509_policies_init(
                 out,
-                span(input),
+                crate::span(input),
                 &limits.into(),
                 workspace.slots.as_mut_ptr().cast(),
                 N,
@@ -152,7 +139,7 @@ impl<'a> Iterator for Policies<'a, '_> {
             .advance(sys::TC_X509_policy_next, |input, policy| {
                 Ok(Policy {
                     oid: borrowed_span(input, policy.oid)?,
-                    qualifiers: optional(input, policy.qualifiers)?,
+                    qualifiers: crate::optional_borrowed_span(input, policy.qualifiers)?,
                 })
             })
     }
@@ -177,7 +164,7 @@ impl<'a> PolicyQualifiers<'a> {
     /// Open a qualifier sequence, or pass None for absent qualifiers.
     pub fn new(input: Option<&'a [u8]>, limits: Limits) -> Result<Self, Error> {
         Cursor::new(input.unwrap_or_default(), |out| unsafe {
-            sys::TC_X509_policy_qualifiers_init(out, optional_input(input), &limits.into())
+            sys::TC_X509_policy_qualifiers_init(out, crate::optional_span(input), &limits.into())
         })
         .map(Self)
     }

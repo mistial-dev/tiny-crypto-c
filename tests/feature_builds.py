@@ -9,7 +9,9 @@ still accepts the combination. That leaves a minimal set that config.h
 requires. The library is then configured with exactly that set and built with
 warnings as errors. Its archive must define every library symbol it
 references and every function the public headers declare under that
-configuration, so any program that calls a declared function links. Value
+configuration, so any program that calls a declared function links. When a
+section size tool is available, sources omitted from the archive must emit no
+code or data when compiled directly with the same flags. Value
 options keep their defaults except where a switch requires a selection.
 
 Usage: feature_builds.py --cc CC --nm NM --binary-dir DIR [--feature MACRO ...]
@@ -20,6 +22,7 @@ from functools import lru_cache
 import json
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -166,6 +169,63 @@ def wrappers_compile(compiler, directory):
     return compiled.stderr if compiled.returncode else None
 
 
+def disabled_source_payload(size, directory):
+    """Measure omitted translation units with the archive's compile flags."""
+    commands = json.loads((directory / "compile_commands.json").read_text())
+    included = {Path(entry["file"]).resolve() for entry in commands}
+    entry = commands[0]
+    flags = shlex.split(entry["command"])
+    flags = flags[:flags.index("-o")]
+    scratch = directory / "disabled-objects"
+    scratch.mkdir()
+    outputs = []
+    for source in sorted((ROOT / "src").glob("*.c")):
+        if source.resolve() in included:
+            continue
+        obj = scratch / (source.stem + ".o")
+        compiled = subprocess.run([*flags, "-o", str(obj), "-c", str(source)],
+                                  cwd=entry["directory"], capture_output=True, text=True)
+        if compiled.returncode:
+            return f"{source.name}: direct compilation failed: {compiled.stderr}"
+        outputs.append(str(obj))
+    if not outputs:
+        return None
+    # System V output names each section. GCC can attach a GNU property
+    # note to an otherwise empty ELF object when control-flow protection is
+    # enabled. Compiler identification and address-significance metadata
+    # also carry no library code or data.
+    metadata = {".comment", ".llvm_addrsig", ".note.GNU-stack", ".note.gnu.property"}
+    measured = subprocess.run([size, "-A", *outputs], capture_output=True, text=True, check=True)
+    inspected = set()
+    unexpected = []
+    for block in measured.stdout.strip().split("\n\n"):
+        lines = block.strip().splitlines()
+        if not lines:
+            continue
+        filename = lines[0].removesuffix(":").rstrip()
+        if (filename not in outputs or filename in inspected or len(lines) < 3
+                or lines[1].split() != [
+                    "section", "size", "addr"]):
+            return "unexpected section size output: " + lines[0]
+        inspected.add(filename)
+        payload = 0
+        for line in lines[2:]:
+            section, length, *_ = line.split()
+            if section == "Total":
+                break
+            if section not in metadata:
+                payload += int(length)
+        else:
+            return "section size tool omitted the section total for " + filename
+        if payload:
+            unexpected.append(f"{Path(filename).stem}.c ({payload} bytes)")
+    if inspected != set(outputs):
+        return "section size tool did not report every disabled object"
+    if unexpected:
+        return "disabled sources emit code or data: " + ", ".join(unexpected)
+    return None
+
+
 def build(arguments, target, values, directory, required=(), excluded=()):
     if directory.exists():
         shutil.rmtree(directory)
@@ -174,6 +234,7 @@ def build(arguments, target, values, directory, required=(), excluded=()):
     configure = subprocess.run(
         ["cmake", "-S", str(ROOT), "-B", str(directory), "-DCMAKE_C_COMPILER=" + arguments.cc,
          "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_COMPILE_WARNING_AS_ERROR=ON",
+         "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
          "-DTINY_CRYPTO_BUILD_TESTS=OFF", "-DTINY_CRYPTO_BUILD_BENCHMARKS=OFF", *options],
         capture_output=True, text=True)
     if configure.returncode:
@@ -202,6 +263,10 @@ def build(arguments, target, values, directory, required=(), excluded=()):
         failure = wrappers_compile(arguments.cxx, directory)
         if failure:
             return "%s: C++ wrappers do not compile\n%s" % (target, failure)
+    if arguments.size:
+        failure = disabled_source_payload(arguments.size, directory)
+        if failure:
+            return f"{target}: {failure}"
     shutil.rmtree(directory)
     return None
 
@@ -225,10 +290,29 @@ def key_operation_builds(macros, directory):
             yield macro, values, directory / macro, required, excluded
 
 
+def scp_receive_symbols(values):
+    """Compile receive paths only for the matching card role."""
+    required, excluded = [], []
+    for protocol in ("01", "02"):
+        symbols = [f"TC_SCP{protocol}_command_unprotect"]
+        if protocol == "01":
+            symbols.append("tc_scp01_clear_length")
+        (required if values[f"TC_SCP{protocol}_ENABLE_CARD"] else excluded).extend(symbols)
+    return required, excluded
+
+
+HASH_PRIMITIVE_PROFILES = ("TC_ENABLE_SHA1", "TC_ENABLE_SHA224", "TC_ENABLE_SHA256",
+                           "TC_ENABLE_SHA384", "TC_ENABLE_SHA512", "TC_SCP_ENABLE_11")
+
+SCP_ROLES = tuple(f"TC_SCP{protocol}_ENABLE_{role}"
+                  for protocol in ("01", "02") for role in ("HOST", "CARD"))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cc", required=True)
     parser.add_argument("--nm", required=True)
+    parser.add_argument("--size", help="GNU or LLVM tool for measuring disabled sources")
     parser.add_argument("--cxx", help="also compile the C++ wrapper headers with this compiler")
     parser.add_argument("--binary-dir", required=True, type=Path)
     parser.add_argument("--feature", action="append", help="limit the run to these macros")
@@ -239,14 +323,21 @@ def main():
     binding_families = {features[macro]["parent"] for macro in ALL_ENABLED_VALUES}
     targets = arguments.feature or [macro for macro in macros
                                     if not features[macro].get("parent") or macro in binding_families]
+    if not arguments.feature:
+        targets.extend((*SCP_ROLES, "TC_SCP_ENABLE_11"))
     # The minimal core: every switch off.
     core = "core" if not arguments.feature or "core" in arguments.feature else None
     targets = [target for target in targets if target != "core"]
     with ThreadPoolExecutor(max_workers=4) as pool:
         selections = list(pool.map(lambda target: minimal_selection(arguments.cc, macros, target),
                                    targets))
-    jobs = [(target, values, arguments.binary_dir / target, AES_BINDING_SYMBOLS.get(target, ()))
-            for target, values in zip(targets, selections)]
+    jobs = []
+    for target, values in zip(targets, selections):
+        required, excluded = scp_receive_symbols(values)
+        required.extend(AES_BINDING_SYMBOLS.get(target, ()))
+        if target in HASH_PRIMITIVE_PROFILES:
+            excluded.append("tc_hash_info_get")
+        jobs.append((target, values, arguments.binary_dir / target, required, excluded))
     if core:
         jobs.append(("core", {macro: 0 for macro in macros}, arguments.binary_dir / "core"))
     if not arguments.feature:

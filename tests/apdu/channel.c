@@ -75,6 +75,57 @@ static const char* repeat(uint8_t byte, size_t count)
   return text;
 }
 
+TC_TEST(proprietary_single_exchange)
+{
+  const tc_script_step steps[] = {
+      {.command = "84ca9f7f02010210", .response = "a16102"},
+      {.command = "84ca9f7f02010210", .response = "6c03"},
+  };
+  TC_APDU_channel channel = start(steps, 2, TC_APDU_SHORT, 0);
+  const uint8_t data[] = {1, 2};
+  const TC_APDU_command command = {{data, sizeof data}, 16, 0x84, 0xca, 0x9f, 0x7f};
+  TC_APDU_response response;
+  munit_assert_int(
+      TC_APDU_transceive_proprietary(&channel, &command,
+                                     (TC_buffer){response_bytes, sizeof response_bytes}, &response),
+      ==, TC_APDU_OK);
+  munit_assert_size(script.next, ==, 1);
+  munit_assert_uint16(response.sw, ==, 0x6102);
+  munit_assert_size(response.data.length, ==, 1);
+  munit_assert_uint8(response.data.data[0], ==, 0xa1);
+  munit_assert_int(
+      TC_APDU_transceive_proprietary(&channel, &command,
+                                     (TC_buffer){response_bytes, sizeof response_bytes}, &response),
+      ==, TC_APDU_OK);
+  munit_assert_uint16(response.sw, ==, 0x6c03);
+  assert_script_done();
+  return MUNIT_OK;
+}
+
+TC_TEST(proprietary_response_ne_bound)
+{
+  const tc_script_step steps[] = {
+      {.command = "80ca0000", .response = "a19000"},
+      {.command = "80ca000001", .response = "a1a29000"},
+  };
+  for (uint32_t ne = 0; ne < sizeof steps / sizeof steps[0]; ++ne) {
+    TC_APDU_channel channel = start(&steps[ne], 1, TC_APDU_SHORT, 0);
+    const TC_APDU_command command = {{NULL, 0}, ne, 0x80, 0xca, 0, 0};
+    const TC_buffer buffer = {response_bytes, sizeof response_bytes};
+    TC_APDU_response response = {{NULL, 0}, 0x1234};
+    memset(response_bytes, 0xff, sizeof response_bytes);
+    munit_assert_int(TC_APDU_transceive_proprietary(&channel, &command, buffer, &response), ==,
+                     TC_APDU_INVALID);
+    munit_assert_uint16(response.sw, ==, 0x1234);
+    for (size_t i = 0; i < buffer.capacity; ++i)
+      munit_assert_uint8(buffer.data[i], ==, 0);
+    munit_assert_int(TC_APDU_transceive_proprietary(&channel, &command, buffer, &response), ==,
+                     TC_APDU_ERROR);
+    assert_script_done();
+  }
+  return MUNIT_OK;
+}
+
 /* SW2 gives the remaining bytes. Each chunk is appended, and GET RESPONSE
  * uses the command CLA and Le = SW2 (5.3.4, 5.6). */
 TC_TEST(response_chaining)
@@ -665,9 +716,46 @@ TC_TEST(transceive_arguments)
   return MUNIT_OK;
 }
 
+TC_TEST(interrupted_exchange)
+{
+  TC_APDU_channel channel;
+  TC_APDU_exchange exchange = {0};
+  TC_APDU_transmission send;
+  TC_APDU_response out;
+  uint8_t command_buffer[32], response[8];
+  const TC_APDU_channel_options options = {TC_APDU_SHORT, 0, 3, 0, 0};
+  const TC_APDU_command command = {{NULL, 0}, 1, 0, 0xca, 0, 0};
+  munit_assert_int(TC_APDU_channel_init_manual(&channel, &options,
+                                               (TC_buffer){command_buffer, sizeof command_buffer}),
+                   ==, TC_APDU_OK);
+  munit_assert_int(TC_APDU_exchange_begin(&channel, &exchange, &command,
+                                          (TC_buffer){response, sizeof response}, 0, &send),
+                   ==, TC_APDU_OK);
+  munit_assert_size(send.command.length, ==, 5);
+  memcpy(send.response.data, (uint8_t[]){0x61, 0x01}, 2);
+  munit_assert_int(TC_APDU_exchange_resume(&exchange, 2, &send, &out), ==, TC_APDU_OK);
+  munit_assert_uint8(send.command.data[1], ==, 0xc0);
+  memset(response, 0x5a, sizeof response);
+  TC_APDU_exchange_abort(&exchange);
+  TC_APDU_exchange_abort(&exchange);
+  munit_assert_true(tc_test_all_zero(command_buffer, 5));
+  munit_assert_true(tc_test_all_zero(response, sizeof response));
+  munit_assert_size(TC_APDU_channel_exchanges_left(&channel), ==, 1);
+  munit_assert_int(TC_APDU_exchange_begin(&channel, &exchange, &command,
+                                          (TC_buffer){response, sizeof response}, 0, &send),
+                   ==, TC_APDU_ERROR);
+  TC_APDU_channel_clear(&channel);
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   static MunitTest tests[] = {
+      {"/interrupted-exchange", interrupted_exchange, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/proprietary-ne-bound", proprietary_response_ne_bound, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
+      {"/proprietary-single", proprietary_single_exchange, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
       {"/response-chaining", response_chaining, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/get-response-le", get_response_le, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/get-response-class", get_response_class, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

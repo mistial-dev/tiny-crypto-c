@@ -85,8 +85,10 @@ uint16_t tc_piv_link_status(const TC_PIV_link* link)
 
 void tc_piv_link_unbind(TC_PIV_link* link)
 {
+#if TC_ENABLE_PIV_SM_APDU
   if (link->security)
     link->security->unbind(link);
+#endif
   link->flags &= (uint8_t)~TC_PIV_LINK_SECURED;
 }
 
@@ -151,32 +153,97 @@ static int sm_eligible(uint8_t ins)
          ins == TC_PIV_INS_GENERAL_AUTHENTICATE;
 }
 
-TC_PIV_result tc_piv_link_transceive(TC_PIV_link* link, TC_PIV_command kind,
-                                     const TC_APDU_command* command, TC_buffer response,
-                                     TC_APDU_response* out)
+static TC_PIV_result wire_prepare(TC_PIV_link* link, TC_PIV_command kind,
+                                  const TC_APDU_command* command, TC_buffer response,
+                                  tc_piv_wire_command* wire)
 {
-  /* A secured link, or one whose session was lost, never sends these
-   * commands in plaintext (SP 800-73-5 Part 2 4.2 and 4.3). */
-  const int protect =
+  /* A link with a lost session must never send a protected command in clear. */
+  wire->secure =
       sm_eligible(command->ins) && (link->flags & (TC_PIV_LINK_SECURED | TC_PIV_LINK_SM_LOST)) != 0;
-  /* Nothing is sent, so the last card status stays. */
-  if (protect && (!(link->flags & TC_PIV_LINK_SECURED) || !link->security)) {
+#if TC_ENABLE_PIV_SM_APDU
+  if (wire->secure && (!(link->flags & TC_PIV_LINK_SECURED) || !link->security)) {
+#else
+  if (wire->secure) {
+#endif
     TC_secure_zero(response.data, response.capacity);
     return TC_PIV_REFUSED;
   }
   link->command = (uint8_t)kind;
   link->status = 0;
-  const TC_PIV_result result =
-      protect ? link->security->transceive(link, command, response, out)
-              : tc_piv_channel_result(tc_apdu_transceive(&link->channel, command, response, out));
+#if TC_ENABLE_PIV_SM_APDU
+  if (wire->secure) {
+    const TC_PIV_result result = link->security->protect(link, command, response, &wire->command);
+    if (result != TC_PIV_OK)
+      return tc_piv_link_exchange_finish(link, response, NULL, result);
+    return TC_PIV_OK;
+  }
+#endif
+  wire->command = *command;
+  return TC_PIV_OK;
+}
+
+static TC_APDU_length_format wire_format(const TC_PIV_link* link, const tc_piv_wire_command* wire)
+{
+  return wire->secure ? TC_APDU_SHORT : (TC_APDU_length_format)link->channel.format;
+}
+
+TC_PIV_result tc_piv_link_exchange_complete(TC_PIV_link* link, const tc_piv_wire_command* wire,
+                                            TC_buffer response, TC_APDU_result result,
+                                            TC_APDU_response* answer)
+{
+  TC_PIV_result exchanged = tc_piv_channel_result(result);
+#if TC_ENABLE_PIV_SM_APDU
+  if (wire->secure)
+    exchanged = link->security->unprotect(link, &wire->command, response, result, answer);
+#else
+  (void)wire;
+#endif
+  return tc_piv_link_exchange_finish(link, response, answer, exchanged);
+}
+
+TC_PIV_result tc_piv_link_transceive(TC_PIV_link* link, TC_PIV_command kind,
+                                     const TC_APDU_command* command, TC_buffer response,
+                                     TC_APDU_response* out)
+{
+  tc_piv_wire_command wire;
+  const TC_PIV_result prepared = wire_prepare(link, kind, command, response, &wire);
+  if (prepared != TC_PIV_OK)
+    return prepared;
+  const TC_APDU_result received = tc_apdu_transceive_format(
+      &link->channel, wire_format(link, &wire), &wire.command, response, out);
+  return tc_piv_link_exchange_complete(link, &wire, response, received, out);
+}
+
+#if TC_APDU_ENABLE_CHANNEL
+TC_PIV_result tc_piv_link_exchange_begin(TC_PIV_link* link, TC_PIV_command kind,
+                                         const TC_APDU_command* command, TC_buffer response,
+                                         tc_piv_wire_command* wire, TC_APDU_exchange* exchange,
+                                         TC_APDU_transmission* send)
+{
+  const TC_PIV_result prepared = wire_prepare(link, kind, command, response, wire);
+  if (prepared != TC_PIV_OK)
+    return prepared;
+  const TC_APDU_result started = tc_apdu_exchange_begin_format(
+      &link->channel, wire_format(link, wire), exchange, &wire->command, response, 0, send);
+  if (started == TC_APDU_OK)
+    return TC_PIV_OK;
+  return tc_piv_link_exchange_complete(link, wire, response, started, NULL);
+}
+#endif
+
+TC_PIV_result tc_piv_link_exchange_finish(TC_PIV_link* link, TC_buffer response,
+                                          const TC_APDU_response* out, TC_PIV_result result)
+{
   if (result == TC_PIV_OK) {
     link->status = out->sw;
     return result;
   }
   /* The stopped channel cannot carry the session further, so its keys go now
    * (Part 2 4.3). */
+#if TC_ENABLE_PIV_SM_APDU
   if (result == TC_PIV_ERROR && link->security)
     tc_piv_link_session_lost(link);
+#endif
   /* Every failed exchange leaves no partial answer in the response. */
   TC_secure_zero(response.data, response.capacity);
   return result;

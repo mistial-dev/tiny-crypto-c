@@ -84,7 +84,7 @@ set(tc_target_features ${tc_target_${TINY_CRYPTO_TARGET}} ${tc_platform_features
 # TC_AES_SBOX_MODE, TC_EC_SMALL and TC_RSA_SMALL stay with the resource
 # profile.
 set(tc_target_switch_pattern
-  "^TC_(ENABLE_|AES_ENABLE_|DES_ENABLE_|TLV_ENABLE_|EC_ENABLE_|RSA_ENABLE_|PIV_SM_ENABLE_|DRBG_ENABLE_|TAF_ENABLE_)")
+  "^TC_(ENABLE_|AES_ENABLE_|DES_ENABLE_|TLV_ENABLE_|EC_ENABLE_|RSA_ENABLE_|PIV_SM_ENABLE_|DRBG_ENABLE_|TAF_ENABLE_|SCP([0-9][0-9])?_ENABLE_)")
 
 # Card workflows require profile selectors that otherwise default to off.
 set(tc_piv_required_selectors

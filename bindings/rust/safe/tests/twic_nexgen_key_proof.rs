@@ -116,7 +116,32 @@ mod replay {
         }
     }
 
-    fn prove(padding: NexgenPadding, route: NexgenRoute, changed_signature: bool) {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Scenario {
+        Valid,
+        ChangedSignature,
+        Interrupted,
+    }
+
+    struct ProofTransport {
+        replay: Replay,
+        interrupt: bool,
+    }
+
+    impl Transport for ProofTransport {
+        fn exchange(
+            &mut self,
+            command: &[u8],
+            response: &mut [u8],
+        ) -> Result<usize, TransportError> {
+            if self.interrupt && command.starts_with(&[0x00, 0x87]) {
+                panic!("transport interrupted the final challenge fragment");
+            }
+            self.replay.exchange(command, response)
+        }
+    }
+
+    fn prove(padding: NexgenPadding, route: NexgenRoute, scenario: Scenario) {
         let root =
             PathBuf::from(std::env::var_os("TINY_CRYPTO_VECTOR_ROOT").expect("set vector root"))
                 .join("twic/synthetic/nexgen");
@@ -139,7 +164,7 @@ mod replay {
         } else {
             vec![seed, salt]
         };
-        if changed_signature {
+        if scenario == Scenario::ChangedSignature {
             tail[0] ^= 1;
         }
         let select = match route {
@@ -158,7 +183,10 @@ mod replay {
             (last, head),
             (hex("00c0000008"), tail),
         ];
-        let mut replay = Replay(exchanges.into_iter());
+        let mut transport = ProofTransport {
+            replay: Replay(exchanges.into_iter()),
+            interrupt: scenario == Scenario::Interrupted,
+        };
         let mut entropy = FixtureEntropy(entropy_data.iter());
         let mut crypto = NativeVerifier::default();
         let mut work = WorkBudget::new(1_000_000);
@@ -168,7 +196,7 @@ mod replay {
             let mut command = [0; SHORT_COMMAND_SCRATCH_BYTES];
             let mut link = Link::new(
                 &mut link_workspace,
-                &mut replay,
+                &mut transport,
                 &mut command,
                 link_options(),
             )
@@ -226,6 +254,22 @@ mod replay {
                 Err(CardError::Library(Error::Entropy)),
             );
             assert_eq!(failed.remaining(), 1_000_000 - 127);
+            if scenario == Scenario::Interrupted {
+                let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    link.prove_twic_nexgen_key(
+                        request(route),
+                        &mut entropy,
+                        &mut workspace,
+                        &mut work,
+                        |_, _, _| panic!("signature verification ran after interrupted transport"),
+                    )
+                }));
+                assert!(interrupted.is_err());
+                assert!(link.select_piv(&mut response).is_err());
+                drop(link);
+                assert_eq!(transport.replay.0.len(), 2);
+                return;
+            }
             let mut attempts = 0;
             let result = link.prove_twic_nexgen_key(
                 request(route),
@@ -241,7 +285,7 @@ mod replay {
             );
             assert_eq!(
                 result,
-                if changed_signature {
+                if scenario == Scenario::ChangedSignature {
                     Err(CardError::Library(Error::Invalid))
                 } else {
                     Ok(())
@@ -250,7 +294,7 @@ mod replay {
             assert_eq!(attempts, 1);
         }
         assert_eq!(entropy.0.len(), 0);
-        assert_eq!(replay.0.len(), 0);
+        assert_eq!(transport.replay.0.len(), 0);
     }
 
     #[test]
@@ -291,10 +335,32 @@ mod replay {
     }
 
     #[test]
+    #[ignore = "replays a checked-in synthetic TWIC NEXGEN vector"]
+    fn interrupted_challenge_stops_the_link() {
+        prove(
+            NexgenPadding::Pss,
+            NexgenRoute::TwicApplication,
+            Scenario::Interrupted,
+        );
+    }
+
+    #[test]
     #[ignore = "replays checked-in synthetic TWIC NEXGEN vectors"]
     fn hashes_a_full_challenge_with_each_padding_and_route() {
-        prove(NexgenPadding::Pkcs1v15, NexgenRoute::TwicApplication, false);
-        prove(NexgenPadding::Pss, NexgenRoute::PivAlternate, false);
-        prove(NexgenPadding::Pss, NexgenRoute::TwicApplication, true);
+        prove(
+            NexgenPadding::Pkcs1v15,
+            NexgenRoute::TwicApplication,
+            Scenario::Valid,
+        );
+        prove(
+            NexgenPadding::Pss,
+            NexgenRoute::PivAlternate,
+            Scenario::Valid,
+        );
+        prove(
+            NexgenPadding::Pss,
+            NexgenRoute::TwicApplication,
+            Scenario::ChangedSignature,
+        );
     }
 }

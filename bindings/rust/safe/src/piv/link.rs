@@ -37,7 +37,7 @@ use crate::card_transport::native_transport;
 pub use crate::card_transport::{
     LengthFormat, Transport, TransportError, SHORT_COMMAND_SCRATCH_BYTES,
 };
-#[cfg(any(tc_piv_data, tc_capability = "piv-pin-verify"))]
+#[cfg(any(tc_piv_data, tc_piv_verify))]
 use crate::span;
 use crate::{buffer, status, Error};
 #[cfg(tc_capability = "piv-link-state")]
@@ -48,6 +48,29 @@ use core::{
     num::{NonZeroU32, NonZeroUsize},
 };
 use tiny_crypto_c_sys as sys;
+
+#[cfg(any(
+    tc_capability = "piv-federal-authenticate",
+    tc_capability = "twic-nexgen-authenticate",
+    tc_capability = "twic-legacy-authenticate-live"
+))]
+trait TrustCheck {
+    type Error;
+
+    fn rejected(self, rejection: crate::x509::trust::Rejection) -> Self::Error;
+}
+
+#[cfg(any(
+    tc_capability = "piv-federal-authenticate",
+    tc_capability = "twic-nexgen-authenticate",
+    tc_capability = "twic-legacy-authenticate-live"
+))]
+fn accepted<T, Check: TrustCheck>(
+    outcome: crate::x509::trust::OutcomeFor<T>,
+    check: Check,
+) -> Result<T, Check::Error> {
+    outcome.into_result().map_err(|error| check.rejected(error))
+}
 
 /// Scratch bytes for an extended-length link with the configured capabilities.
 pub const EXTENDED_COMMAND_SCRATCH_BYTES: usize =
@@ -152,7 +175,42 @@ impl Default for LinkWorkspace {
 /// Dropping the link clears its state and wipes the command scratch.
 pub struct Link<'a, T: Transport> {
     workspace: &'a mut LinkWorkspace,
+    #[cfg(any(tc_piv_select, tc_piv_key_proof, tc_piv_sm_link, tc_piv_inventory))]
+    transport: *mut T,
     borrowed: PhantomData<(&'a mut T, &'a mut [u8])>,
+}
+
+#[cfg(any(tc_piv_select, tc_piv_key_proof, tc_piv_sm_link, tc_piv_inventory))]
+type ExchangeOutcome = Result<sys::TC_APDU_response, sys::TC_APDU_result>;
+
+#[cfg(any(tc_piv_select, tc_piv_key_proof, tc_piv_sm_link, tc_piv_inventory))]
+struct PendingExchange<F: FnOnce(ExchangeOutcome) -> sys::TC_PIV_result>(Option<F>);
+
+#[cfg(any(tc_piv_select, tc_piv_key_proof, tc_piv_sm_link, tc_piv_inventory))]
+impl<F: FnOnce(ExchangeOutcome) -> sys::TC_PIV_result> Drop for PendingExchange<F> {
+    fn drop(&mut self) {
+        if let Some(finish) = self.0.take() {
+            finish(Err(sys::TC_result_TC_RESULT_ERROR));
+        }
+    }
+}
+
+#[cfg(any(tc_piv_select, tc_piv_key_proof, tc_piv_sm_link, tc_piv_inventory))]
+fn raw_answer(outcome: &ExchangeOutcome) -> (sys::TC_APDU_result, *const sys::TC_APDU_response) {
+    match outcome {
+        Ok(answer) => (sys::TC_result_TC_RESULT_OK, core::ptr::from_ref(answer)),
+        Err(result) => (*result, core::ptr::null()),
+    }
+}
+
+#[cfg(tc_capability = "piv-pin-verify")]
+struct PaddedPin([u8; sys::TC_PIV_VERIFY_PIN_BYTES as usize]);
+
+#[cfg(tc_capability = "piv-pin-verify")]
+impl Drop for PaddedPin {
+    fn drop(&mut self) {
+        unsafe { sys::TC_secure_zero(self.0.as_mut_ptr().cast(), self.0.len()) }
+    }
 }
 
 #[cfg(any(
@@ -190,16 +248,16 @@ impl<'a, T: Transport> Link<'a, T> {
             response_ne: options.response_bytes.map_or(0, NonZeroU32::get),
         };
         // The callback context and scratch stay exclusively borrowed until Drop.
+        let native = native_transport(transport);
+        #[cfg(any(tc_piv_select, tc_piv_key_proof, tc_piv_sm_link, tc_piv_inventory))]
+        let transport = native.context.cast();
         status(unsafe {
-            sys::TC_PIV_link_init(
-                workspace.0.as_mut_ptr(),
-                native_transport(transport),
-                &raw,
-                buffer(scratch),
-            )
+            sys::TC_PIV_link_init(workspace.0.as_mut_ptr(), native, &raw, buffer(scratch))
         })?;
         Ok(Self {
             workspace,
+            #[cfg(any(tc_piv_select, tc_piv_key_proof, tc_piv_sm_link, tc_piv_inventory))]
+            transport,
             borrowed: PhantomData,
         })
     }
@@ -260,6 +318,51 @@ impl<'a, T: Transport> Link<'a, T> {
         })
     }
 
+    #[cfg(any(tc_piv_select, tc_piv_key_proof, tc_piv_sm_link))]
+    fn drive(
+        &mut self,
+        begin: impl FnOnce(
+            *mut sys::TC_PIV_link,
+            &mut sys::TC_APDU_exchange,
+            *mut sys::TC_APDU_transmission,
+        ) -> sys::TC_PIV_result,
+        finish: impl FnOnce(*mut sys::TC_PIV_link, ExchangeOutcome) -> sys::TC_PIV_result,
+    ) -> Result<(), CardError> {
+        self.drive_optional(
+            |link, exchange, send| (begin(link, exchange, send), true),
+            finish,
+        )
+        .map(|_| ())
+    }
+
+    #[cfg(any(tc_piv_select, tc_piv_key_proof, tc_piv_sm_link, tc_piv_inventory))]
+    fn drive_optional(
+        &mut self,
+        begin: impl FnOnce(
+            *mut sys::TC_PIV_link,
+            &mut sys::TC_APDU_exchange,
+            *mut sys::TC_APDU_transmission,
+        ) -> (sys::TC_PIV_result, bool),
+        finish: impl FnOnce(*mut sys::TC_PIV_link, ExchangeOutcome) -> sys::TC_PIV_result,
+    ) -> Result<bool, CardError> {
+        let link = self.workspace.0.as_mut_ptr();
+        // Unwind drops the APDU exchange before publishing the operation failure.
+        let mut pending = PendingExchange(None);
+        let mut exchange = crate::card_transport::Exchange::new();
+        let mut send = MaybeUninit::uninit();
+        let (result, sends) = begin(link, exchange.native(), send.as_mut_ptr());
+        self.check(result)?;
+        if !sends {
+            return Ok(false);
+        }
+        pending.0 = Some(|result| finish(link, result));
+        // The native driver is paused and the link still exclusively borrows transport.
+        let result = unsafe { exchange.run(&mut *self.transport, send.assume_init()) };
+        drop(exchange);
+        self.check(pending.0.take().unwrap()(result))?;
+        Ok(true)
+    }
+
     #[cfg(tc_piv_select)]
     fn select(
         &mut self,
@@ -268,16 +371,33 @@ impl<'a, T: Transport> Link<'a, T> {
         response: &mut [u8],
     ) -> Result<sys::TC_PIV_application, CardError> {
         let mut properties = MaybeUninit::uninit();
-        let result = unsafe {
-            sys::tc_piv_select(
-                self.workspace.0.as_mut_ptr(),
-                application,
-                flags,
-                buffer(response),
-                properties.as_mut_ptr(),
-            )
-        };
-        self.check(result)?;
+        let properties_ptr = properties.as_mut_ptr();
+        let (data, capacity) = (response.as_mut_ptr(), response.len());
+        self.drive(
+            |link, exchange, send| unsafe {
+                sys::tc_piv_select_begin(
+                    link,
+                    application,
+                    flags,
+                    sys::TC_buffer { data, capacity },
+                    properties_ptr,
+                    exchange,
+                    send,
+                )
+            },
+            |link, outcome| unsafe {
+                let (result, answer) = raw_answer(&outcome);
+                sys::tc_piv_select_finish(
+                    link,
+                    application,
+                    flags,
+                    sys::TC_buffer { data, capacity },
+                    properties_ptr,
+                    result,
+                    answer,
+                )
+            },
+        )?;
         Ok(unsafe { properties.assume_init() })
     }
 
@@ -330,15 +450,36 @@ impl<'a, T: Transport> Link<'a, T> {
             return Err(CardError::Refused);
         }
         let mut object = MaybeUninit::uninit();
-        let result = unsafe {
-            sys::TC_PIV_get_data(
-                self.workspace.0.as_mut_ptr(),
-                span(encoded_tag),
-                buffer(response),
-                object.as_mut_ptr(),
-            )
-        };
-        self.check(result)?;
+        let mut wire = MaybeUninit::uninit();
+        let mut command_data = [0u8; sys::TC_PIV_GET_DATA_COMMAND_BYTES as usize];
+        let (object_ptr, wire_ptr) = (object.as_mut_ptr(), wire.as_mut_ptr());
+        let (data, capacity) = (response.as_mut_ptr(), response.len());
+        self.drive(
+            |link, exchange, send| unsafe {
+                sys::tc_piv_get_data_begin(
+                    link,
+                    span(encoded_tag),
+                    sys::TC_buffer { data, capacity },
+                    object_ptr,
+                    wire_ptr,
+                    buffer(&mut command_data),
+                    exchange,
+                    send,
+                )
+            },
+            |link, outcome| unsafe {
+                let (result, answer) = raw_answer(&outcome);
+                sys::tc_piv_get_data_finish(
+                    link,
+                    span(encoded_tag),
+                    sys::TC_buffer { data, capacity },
+                    object_ptr,
+                    wire_ptr,
+                    result,
+                    answer,
+                )
+            },
+        )?;
         let raw = unsafe { object.assume_init() };
         let form = match sys::TC_PIV_object_form::from(raw.form) {
             sys::TC_PIV_object_form_TC_PIV_FORM_CONTAINER => ObjectForm::Container,
@@ -382,26 +523,66 @@ impl<'a, T: Transport> Link<'a, T> {
         self.get_data(TWIC_APPLICATION, encoded_tag, response)
     }
 
+    #[cfg(tc_piv_verify)]
+    fn verify_command(
+        &mut self,
+        reference: u8,
+        data: &[u8],
+        answer: &mut MaybeUninit<sys::TC_PIV_reference_status>,
+    ) -> Result<(), CardError> {
+        let mut wire = MaybeUninit::uninit();
+        let wire_ptr = wire.as_mut_ptr();
+        let answer_ptr = answer.as_mut_ptr();
+        let mut output = [0u8; sys::TC_PIV_VERIFY_ANSWER_BYTES as usize];
+        let (response, capacity) = (output.as_mut_ptr(), output.len());
+        self.drive(
+            |link, exchange, send| unsafe {
+                sys::tc_piv_verify_begin(
+                    link,
+                    reference,
+                    span(data),
+                    sys::TC_buffer {
+                        data: response,
+                        capacity,
+                    },
+                    answer_ptr,
+                    wire_ptr,
+                    exchange,
+                    send,
+                )
+            },
+            |link, outcome| unsafe {
+                let (result, received) = raw_answer(&outcome);
+                sys::tc_piv_verify_finish(
+                    link,
+                    reference,
+                    sys::TC_buffer {
+                        data: response,
+                        capacity,
+                    },
+                    answer_ptr,
+                    wire_ptr,
+                    result,
+                    received,
+                    (!data.is_empty()).into(),
+                )
+            },
+        )
+    }
+
     /// Query verification state without supplying a PIN or pairing code.
     #[cfg(tc_capability = "piv-verify-status")]
     pub fn verify_status(&mut self, reference: Reference) -> Result<Verification, CardError> {
         let mut answer = MaybeUninit::uninit();
-        let result = unsafe {
-            sys::TC_PIV_verify_status(
-                self.workspace.0.as_mut_ptr(),
-                reference.native(),
-                answer.as_mut_ptr(),
-            )
-        };
-        self.check(result)?;
+        self.verify_command(reference.native(), &[], &mut answer)?;
         Ok(Verification::from_native(unsafe { answer.assume_init() }))
     }
 
     /// Query the card, then submit 6–8 ASCII digits at most once.
     ///
-    /// The native command requires a known retry count at or above
+    /// Submission requires a known retry count at or above
     /// `minimum_retries` (2–15). An already verified reference needs no PIN
-    /// submission. A transport error can leave delivery uncertain.
+    /// submission. A transport failure can leave delivery uncertain.
     #[cfg(tc_capability = "piv-pin-verify")]
     pub fn verify_pin(
         &mut self,
@@ -409,23 +590,29 @@ impl<'a, T: Transport> Link<'a, T> {
         digits: &[u8],
         minimum_retries: u8,
     ) -> Result<PinVerification, CardError> {
+        let reference = reference.native();
+        let minimum = minimum_retries.into();
         let mut answer = MaybeUninit::uninit();
-        let result = unsafe {
-            sys::TC_PIV_pin_verify(
+        let checked = unsafe {
+            sys::tc_piv_pin_check(
                 self.workspace.0.as_mut_ptr(),
-                reference.native(),
+                reference,
                 span(digits),
-                minimum_retries.into(),
+                minimum,
                 answer.as_mut_ptr(),
             )
         };
-        self.check(result)?;
-        let answer = unsafe { answer.assume_init() };
-        Ok(if answer.submitted != 0 {
-            PinVerification::Submitted
-        } else {
-            PinVerification::AlreadyVerified
-        })
+        self.check(checked)?;
+        self.verify_command(reference, &[], &mut answer)?;
+        let query = unsafe { answer.assume_init_ref() };
+        if query.verified != 0 {
+            return Ok(PinVerification::AlreadyVerified);
+        }
+        self.check(unsafe { sys::tc_piv_pin_retry_check(query, minimum) })?;
+        let mut padded = PaddedPin([0; sys::TC_PIV_VERIFY_PIN_BYTES as usize]);
+        unsafe { sys::tc_piv_pin_pad(span(digits), padded.0.as_mut_ptr()) };
+        self.verify_command(reference, &padded.0, &mut answer)?;
+        Ok(PinVerification::Submitted)
     }
 }
 

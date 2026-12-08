@@ -7,6 +7,13 @@ use std::{
     path::PathBuf,
 };
 
+fn emit_cfg(condition: &str, active: bool) {
+    println!("cargo:rustc-check-cfg=cfg({condition})");
+    if active {
+        println!("cargo:rustc-cfg={condition}");
+    }
+}
+
 fn metadata(name: &str) -> String {
     let key = format!("DEP_TINY_CRYPTO_C_{name}");
     env::var(&key).unwrap_or_else(|_| panic!("missing native build metadata {key}"))
@@ -80,11 +87,6 @@ fn write_rsa_padding_profiles(selected: &str, scheme: &str) -> BTreeSet<&'static
     let mut source = format!("{scheme}_profiles!(\n");
     for ((width, hash, mgf), methods) in profiles {
         let modulus_bytes = width.parse::<usize>().expect("RSA modulus width") / 8;
-        let digest_bytes = if hash == "1" {
-            20
-        } else {
-            hash.parse::<usize>().expect("SHA width") / 8
-        };
         let (public, private) = if scheme == "pss" {
             let public = format!("tc_rust_rsa_verify_words_TC_RSA_VERIFY_{width}_WORDS");
             let private = if methods.contains("sign") || methods.contains("sign_crt") {
@@ -102,10 +104,20 @@ fn write_rsa_padding_profiles(selected: &str, scheme: &str) -> BTreeSet<&'static
             };
             (public, private)
         };
+        let size = if scheme == "pss" {
+            let digest_bytes = if hash == "1" {
+                20
+            } else {
+                hash.parse::<usize>().expect("SHA width") / 8
+            };
+            digest_bytes.to_string()
+        } else {
+            format!("tc_rust_rsa_oaep_overhead_TC_RSA_OAEP_SHA{hash}_OVERHEAD")
+        };
         let methods = methods.into_iter().collect::<Vec<_>>().join(", ");
         writeln!(
             source,
-            "    (rsa{width}_sha{hash}_mgf1_sha{mgf}, rsa{width}, {modulus_bytes}, Sha{hash}, {digest_bytes}, Sha{mgf}, {public}, [{methods}], [{private}]),"
+            "    (rsa{width}_sha{hash}_mgf1_sha{mgf}, rsa{width}, {modulus_bytes}, Sha{hash}, {size}, Sha{mgf}, {public}, [{methods}], [{private}]),"
         )
         .expect("write RSA padding selections");
     }
@@ -135,7 +147,6 @@ fn main() {
         values.join(", ")
     );
     println!("cargo:rustc-check-cfg=cfg(tc_has_status_result)");
-    println!("cargo:rustc-check-cfg=cfg(tc_has_span)");
     for condition in [
         "tc_hash",
         "tc_hash_stream",
@@ -192,10 +203,18 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(tc_x509_certificate)");
     let capabilities = selected.split(',');
     let enabled = |name| capabilities.clone().any(|actual| actual == name);
-    println!("cargo:rustc-check-cfg=cfg(tc_piv_certificate_identity)");
-    if enabled("piv-certificate-profile") || enabled("twic-certificate-profile") {
-        println!("cargo:rustc-cfg=tc_piv_certificate_identity");
-    }
+    emit_cfg(
+        "tc_piv_certificate_identity",
+        enabled("piv-certificate-profile") || enabled("twic-certificate-profile"),
+    );
+    let scp01_host = enabled("scp01-host");
+    let scp01_card = enabled("scp01-card");
+    let scp02_host = enabled("scp02-host");
+    let scp02_card = enabled("scp02-card");
+    emit_cfg("tc_scp01", scp01_host || scp01_card);
+    emit_cfg("tc_scp02", scp02_host || scp02_card);
+    emit_cfg("tc_scp_tdea_host", scp01_host || scp02_host);
+    emit_cfg("tc_scp_tdea_card", scp01_card || scp02_card);
     let piv_cvc_verify = enabled("piv-cvc-verify-p256") || enabled("piv-cvc-verify-p384");
     let piv_proof_algorithms = capabilities
         .clone()
@@ -228,19 +247,10 @@ fn main() {
                 .any(|id| id.starts_with("rsa1024-")),
         ),
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if active {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(condition, active);
     }
-    println!("cargo:rustc-check-cfg=cfg(tc_piv_vci)");
-    if enabled("piv-vci") {
-        println!("cargo:rustc-cfg=tc_piv_vci");
-    }
-    println!("cargo:rustc-check-cfg=cfg(tc_piv_cvc_verify)");
-    if piv_cvc_verify {
-        println!("cargo:rustc-cfg=tc_piv_cvc_verify");
-    }
+    emit_cfg("tc_piv_vci", enabled("piv-vci"));
+    emit_cfg("tc_piv_cvc_verify", piv_cvc_verify);
     let crl_prepare_memory = capabilities
         .clone()
         .any(|name| name == "x509-crl-prepare-memory" || name.starts_with("x509-crl-prepare-sha"));
@@ -255,18 +265,12 @@ fn main() {
         ("tc_x509_crl_prepare_memory", crl_prepare_memory),
         ("tc_x509_crl_prepare_source", crl_prepare_source),
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if active {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(condition, active);
     }
     let eac_cvc_parser = ["eac-cvc-read", "eac-cvc-public-key", "eac-cvc-extensions"]
         .into_iter()
         .any(enabled);
-    println!("cargo:rustc-check-cfg=cfg(tc_eac_cvc_parser)");
-    if eac_cvc_parser {
-        println!("cargo:rustc-cfg=tc_eac_cvc_parser");
-    }
+    emit_cfg("tc_eac_cvc_parser", eac_cvc_parser);
     let twic_crypto = |name| matches!(name, "twic-object-encrypt" | "twic-object-decrypt");
     if enabled("x509-certificate-read")
         || enabled("x509-signature-certificate")
@@ -281,10 +285,7 @@ fn main() {
     let key_challenge = capabilities
         .clone()
         .any(|name| name.starts_with("key-challenge-"));
-    println!("cargo:rustc-check-cfg=cfg(tc_key_challenge)");
-    if key_challenge {
-        println!("cargo:rustc-cfg=tc_key_challenge");
-    }
+    emit_cfg("tc_key_challenge", key_challenge);
     let native_message = enabled("x509-signature-native-message");
     let native_digest = enabled("x509-signature-native-digest");
     let path_discovery = enabled("x509-path-discover") || enabled("x509-path-discover-source");
@@ -364,10 +365,7 @@ fn main() {
         ("tc_x509_ocsp_derive", ocsp_derive),
         ("tc_x509_ocsp_issuer", ocsp_derive || ocsp_verify),
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if active {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(condition, active);
     }
     let general_name_reader = [
         "x509-name-general-read",
@@ -417,10 +415,7 @@ fn main() {
             general_name_reader || name_constraints,
         ),
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if active {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(condition, active);
     }
     let extensions = capabilities
         .clone()
@@ -446,10 +441,7 @@ fn main() {
             }),
         ),
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if active {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(condition, active);
     }
     let piv_application = [
         "piv-application",
@@ -475,6 +467,10 @@ fn main() {
     let piv_verify = enabled("piv-verify-status") || enabled("piv-pin-verify");
     let piv_select = enabled("piv-select") || enabled("twic-select") || piv_data || piv_verify;
     let piv_sm_link = enabled("piv-sm-link") || enabled("piv-vci");
+    emit_cfg(
+        "tc_apdu_exchange",
+        piv_select || piv_inventory || piv_sm_link || piv_key_proof || enabled("apdu-channel"),
+    );
     let piv_link =
         enabled("piv-link-state") || piv_select || piv_sm_link || piv_key_proof || piv_inventory;
     let piv_chuid_signature = enabled("piv-object-chuid")
@@ -587,16 +583,13 @@ fn main() {
         ("tc_piv_certificate_read", certificate_read),
         ("tc_piv_certificate_decode", certificate_decode),
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if active {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(condition, active);
     }
     for (condition, prefix) in [("tc_lds", "lds-"), ("tc_lds_hash_check", "lds-hash-check-")] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if selected.split(',').any(|name| name.starts_with(prefix)) {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(
+            condition,
+            capabilities.clone().any(|name| name.starts_with(prefix)),
+        );
     }
     for (condition, prefix) in [
         ("tc_aamva", "aamva-"),
@@ -611,23 +604,18 @@ fn main() {
         ("tc_x509_signature", "x509-signature-"),
         ("tc_twic_ccl_index", "twic-ccl-index-"),
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if selected.split(',').any(|name| name.starts_with(prefix))
-            || (condition == "tc_fascn"
-                && selected.split(',').any(|name| name == "twic-uuid-match"))
-            || (condition == "tc_x509_signature" && key_challenge)
-        {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(
+            condition,
+            capabilities.clone().any(|name| name.starts_with(prefix))
+                || (condition == "tc_fascn" && enabled("twic-uuid-match"))
+                || (condition == "tc_x509_signature" && key_challenge),
+        );
     }
-    println!("cargo:rustc-check-cfg=cfg(tc_twic_crypto)");
-    if capabilities.clone().any(twic_crypto) {
-        println!("cargo:rustc-cfg=tc_twic_crypto");
-    }
-    println!("cargo:rustc-check-cfg=cfg(tc_tlv)");
-    if selected.split(',').any(|name| name.starts_with("tlv-")) {
-        println!("cargo:rustc-cfg=tc_tlv");
-    }
+    emit_cfg("tc_twic_crypto", capabilities.clone().any(twic_crypto));
+    emit_cfg(
+        "tc_tlv",
+        selected.split(',').any(|name| name.starts_with("tlv-")),
+    );
     println!("cargo:rustc-check-cfg=cfg(tc_tlv_decode)");
     let mut tlv_decode = false;
     for operation in [
@@ -758,14 +746,14 @@ fn main() {
     if kbkdf.any(|name| name.ends_with("-feedback") || name.ends_with("-pipeline")) {
         println!("cargo:rustc-cfg=tc_kbkdf_chained");
     }
-    println!("cargo:rustc-check-cfg=cfg(tc_sskdf)");
-    if selected.split(',').any(|name| name.starts_with("sskdf-")) {
-        println!("cargo:rustc-cfg=tc_sskdf");
-    }
-    println!("cargo:rustc-check-cfg=cfg(tc_an10922)");
-    if selected.split(',').any(|name| name.starts_with("an10922-")) {
-        println!("cargo:rustc-cfg=tc_an10922");
-    }
+    emit_cfg(
+        "tc_sskdf",
+        selected.split(',').any(|name| name.starts_with("sskdf-")),
+    );
+    emit_cfg(
+        "tc_an10922",
+        selected.split(',').any(|name| name.starts_with("an10922-")),
+    );
     for operation in ["generate_oneshot", "generate_stream", "verify"] {
         let suffix = operation.replace('_', "-");
         println!("cargo:rustc-check-cfg=cfg(tc_des_cmac_{operation})");
@@ -788,25 +776,8 @@ fn main() {
                     | "piv-cms-twic-oids"
             )
         });
-        if operations.clone().any(|name| !is_catalog(name)) {
+        if operations.any(|name| name != "osdp-sc" && !is_catalog(name)) {
             println!("cargo:rustc-cfg=tc_has_status_result");
-        }
-        if operations.any(|name| {
-            !name.ends_with("-keygen")
-                && !twic_crypto(name)
-                && !name.starts_with("x509-time-")
-                && !matches!(
-                    name,
-                    "fascn-write"
-                        | "twic-uuid-write"
-                        | "piv-link-state"
-                        | "piv-select"
-                        | "twic-select"
-                        | "piv-verify-status"
-                        | "twic-ccl-freshness"
-                )
-        }) {
-            println!("cargo:rustc-cfg=tc_has_span");
         }
         for capability in selected.split(',').filter(|name| !name.contains("-mgf1-")) {
             println!("cargo:rustc-cfg=tc_capability=\"{capability}\"");
@@ -954,10 +925,7 @@ fn main() {
         ("tc_aes_dynamic_key", dynamic_key),
         ("tc_aes_dynamic_cipher", dynamic_cipher),
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if active {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(condition, active);
     }
     let mut drbg = false;
     for mechanism in ["hash", "hmac", "ctr"] {
@@ -971,10 +939,7 @@ fn main() {
             println!("cargo:rustc-cfg=tc_drbg_{mechanism}");
         }
     }
-    println!("cargo:rustc-check-cfg=cfg(tc_drbg)");
-    if drbg {
-        println!("cargo:rustc-cfg=tc_drbg");
-    }
+    emit_cfg("tc_drbg", drbg);
     println!("cargo:rustc-check-cfg=cfg(tc_has_transient_entropy)");
     let rsa = metadata("RSA_KEYGEN") == "1";
     if rsa {

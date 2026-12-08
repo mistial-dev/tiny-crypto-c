@@ -74,10 +74,9 @@ static const oid_row pivi_oids[] = {
     {TC_PIV_OID_CONTENT_SIGNING, 2, {8, 7, 0, 0}},
 };
 
-/* Content-signing EKUs accepted for CIV under piv_root. */
+/* CIV uses the PIV content-signing EKU from SP 800-73. */
 static const oid_row civ_piv_ekus[] = {
     {TC_PIV_OID_CONTENT_SIGNING, 2, {6, 7, 0, 0}},
-    {TC_PIV_OID_CONTENT_SIGNING, 2, {8, 7, 0, 0}},
 };
 
 /* CertiPath CIV certificate policies under 1.3.6.1.4.1.24019.1.1.2. */
@@ -145,6 +144,12 @@ TC_PIV_oid tc_piv_oid_identify(TC_bytes oid, TC_PIV_oid_profile profile)
 TC_PIV_oid TC_PIV_oid_identify(TC_bytes oid, TC_PIV_oid_profile profile)
 {
   return tc_piv_oid_identify(oid, profile);
+}
+
+TC_bytes TC_PIV_civ_content_signing_policy(void)
+{
+  static const uint8_t oid[] = {0x2b, 6, 1, 4, 1, 0x81, 0xbb, 0x53, 1, 1, 2, 4};
+  return (TC_bytes){oid, sizeof oid};
 }
 #endif
 

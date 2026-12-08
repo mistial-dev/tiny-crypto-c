@@ -30,11 +30,18 @@ impl Entropy for ScalarOne {
 struct Replay {
     exchanges: Vec<Exchange>,
     consumed: usize,
+    interrupt: Option<usize>,
 }
 
 impl Transport for Replay {
     fn exchange(&mut self, command: &[u8], response: &mut [u8]) -> Result<usize, TransportError> {
         let (expected, answer) = self.exchanges.get(self.consumed).ok_or(TransportError)?;
+        if self.interrupt == Some(self.consumed) {
+            assert_eq!(command, expected);
+            self.consumed += 1;
+            response.fill(0xa5);
+            panic!("VCI transport interrupted");
+        }
         if command != expected || response.len() < answer.len() {
             return Err(TransportError);
         }
@@ -106,6 +113,15 @@ fn replay(
     exchanges: impl IntoIterator<Item = Exchange>,
     run: impl FnOnce(&mut ProtectedLink<'_, '_, Replay>) -> Result<(), CardError>,
 ) {
+    replay_with_interrupt(fixture, exchanges, None, run);
+}
+
+fn replay_with_interrupt(
+    fixture: &Fixture,
+    exchanges: impl IntoIterator<Item = Exchange>,
+    interrupt: Option<usize>,
+    run: impl FnOnce(&mut ProtectedLink<'_, '_, Replay>) -> Result<(), CardError>,
+) {
     let mut io = Replay {
         exchanges: [
             fixture.select.clone(),
@@ -115,6 +131,7 @@ fn replay(
         .chain(exchanges)
         .collect(),
         consumed: 0,
+        interrupt,
     };
     let options = LinkOptions::new(
         Interface::Contactless,
@@ -255,6 +272,45 @@ fn inner_rejection_allows_retry_and_outer_failures_end_session() {
                         Err(CardError::Refused)
                     );
                     assert!(!protected.peer_matches(&fixture.certificate));
+                    Ok(())
+                },
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires the synthetic PIV SM transcript fixtures"]
+fn transport_interruptions_end_vci_session() {
+    for fixture in fixtures() {
+        for pairing in [false, true] {
+            let transcript = &fixture.transcript;
+            let mut exchanges = vec![transcript["pairing_policy"].clone()];
+            if pairing {
+                exchanges.push(transcript["pairing_accepted"].clone());
+            }
+            replay_with_interrupt(
+                &fixture,
+                exchanges,
+                Some(2 + usize::from(pairing)),
+                |protected| {
+                    let mut scratch = [0; DISCOVERY_RESPONSE_BYTES];
+                    let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let mut discovery = protected.read_vci_discovery(&mut scratch)?;
+                        discovery.establish(Some(PAIRING_CODE))
+                    }))
+                    .unwrap_err();
+                    assert_eq!(
+                        panic.downcast_ref::<&str>(),
+                        Some(&"VCI transport interrupted")
+                    );
+                    if !pairing {
+                        assert_eq!(scratch, [0; DISCOVERY_RESPONSE_BYTES]);
+                    }
+                    assert!(matches!(
+                        protected.read_vci_discovery(&mut scratch),
+                        Err(CardError::Refused)
+                    ));
                     Ok(())
                 },
             );

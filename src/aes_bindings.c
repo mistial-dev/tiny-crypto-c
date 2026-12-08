@@ -68,11 +68,8 @@ static TC_status tc_aes_iv_key(tc_aes_block_key* view, TC_bytes schedule, const 
   const TC_status status = tc_aes_binding_key(view, schedule, widths);
   if (status != TC_OK)
     return status;
-  if (!tc_block_mode_args(state, state_size, schedule.data, schedule.length, 1) ||
-      !tc_block_mode_args(state, state_size, payload.data, payload.capacity, alignment) ||
-      !tc_internal_ranges_disjoint(schedule.data, schedule.length, payload.data, payload.capacity))
-    return TC_RESULT_ARGUMENT;
-  return TC_OK;
+  return tc_block_stream_args(state, state_size, schedule, payload, alignment) ? TC_OK
+                                                                               : TC_RESULT_ARGUMENT;
 }
 #endif
 
@@ -84,13 +81,8 @@ TC_status tc_aes_iv_cbc_encrypt(TC_bytes schedule, tc_aes_cbc_stream* stream, TC
                                    TC_AES_CBC_ENCRYPT_MASK, TC_AES_BLOCKLEN);
   if (status != TC_OK)
     return status;
-  if (stream->active != 1)
-    return TC_RESULT_ARGUMENT;
   const tc_block_cipher cipher = tc_aes_block_cipher(&key);
-  status = tc_block_cbc_encrypt(&cipher, stream->iv, blocks.data, blocks.capacity);
-  if (status != TC_OK)
-    stream->active = 0;
-  return status;
+  return tc_block_binding_cbc(&cipher, tc_block_cbc_encrypt, stream->iv, &stream->active, blocks);
 }
 #endif
 
@@ -102,13 +94,8 @@ TC_status tc_aes_iv_cbc_decrypt(TC_bytes schedule, tc_aes_cbc_stream* stream, TC
                                    TC_AES_CBC_DECRYPT_MASK, TC_AES_BLOCKLEN);
   if (status != TC_OK)
     return status;
-  if (stream->active != 1)
-    return TC_RESULT_ARGUMENT;
   const tc_block_cipher cipher = tc_aes_block_cipher_inverse(&key);
-  status = tc_block_cbc_decrypt(&cipher, stream->iv, blocks.data, blocks.capacity);
-  if (status != TC_OK)
-    stream->active = 0;
-  return status;
+  return tc_block_binding_cbc(&cipher, tc_block_cbc_decrypt, stream->iv, &stream->active, blocks);
 }
 #endif
 
@@ -123,15 +110,8 @@ TC_status tc_aes_iv_ctr_apply(TC_bytes schedule, tc_aes_ctr_stream* stream, TC_b
 
   const tc_block_ctr_state state = {stream->counter, stream->keystream, &stream->used,
                                     &stream->exhausted};
-  if (!tc_block_ctr_request_ok(&state, TC_AES_BLOCKLEN, payload.capacity))
-    return TC_RESULT_LIMIT;
   const tc_block_cipher cipher = tc_aes_block_cipher(&key);
-  status = tc_block_ctr_crypt(&cipher, &state, payload.data, payload.capacity);
-  if (status != TC_OK) {
-    TC_secure_zero(stream, sizeof *stream);
-    stream->used = UINT8_MAX;
-  }
-  return status;
+  return tc_block_binding_ctr(&cipher, &state, stream, sizeof *stream, payload);
 }
 #endif
 
@@ -143,16 +123,9 @@ TC_status tc_aes_iv_ofb_apply(TC_bytes schedule, tc_aes_ofb_stream* stream, TC_b
       tc_aes_iv_key(&key, schedule, stream, sizeof *stream, payload, TC_AES_OFB_MASK, 1);
   if (status != TC_OK)
     return status;
-  if (stream->used > TC_AES_BLOCKLEN)
-    return TC_RESULT_ARGUMENT;
   const tc_block_cipher cipher = tc_aes_block_cipher(&key);
-  status =
-      tc_block_ofb_crypt(&cipher, stream->feedback, &stream->used, payload.data, payload.capacity);
-  if (status != TC_OK) {
-    TC_secure_zero(stream, sizeof *stream);
-    stream->used = UINT8_MAX;
-  }
-  return status;
+  return tc_block_binding_ofb(&cipher, stream->feedback, &stream->used, stream, sizeof *stream,
+                              payload);
 }
 #endif
 #endif

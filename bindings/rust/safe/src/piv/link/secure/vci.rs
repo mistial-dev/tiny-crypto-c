@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::{CardError, ProtectedLink, Transport};
-use crate::{buffer, span, Error};
+use crate::{span, Error};
 use core::{marker::PhantomData, mem::MaybeUninit};
 use tiny_crypto_c_sys as sys;
 
@@ -48,6 +48,7 @@ impl<'secure, 'link, T: Transport> ProtectedLink<'secure, 'link, T> {
     ///
     /// Supply at least [DISCOVERY_RESPONSE_BYTES] bytes of response scratch.
     /// The same session must remain bound while using the result.
+    /// A transport failure clears the response and ends the session.
     pub fn read_vci_discovery<'read>(
         &'read mut self,
         response: &'read mut [u8],
@@ -57,15 +58,36 @@ impl<'secure, 'link, T: Transport> ProtectedLink<'secure, 'link, T> {
             return Err(Error::Limit.into());
         }
         let mut discovery = MaybeUninit::uninit();
-        let result = unsafe {
-            sys::TC_PIV_discovery_get(
-                self.link.workspace.0.as_mut_ptr(),
-                sys::TC_PIV_discovery_profile_TC_PIV_DISCOVERY_PIV,
-                buffer(response),
-                discovery.as_mut_ptr(),
-            )
-        };
-        self.link.check(result)?;
+        let out = discovery.as_mut_ptr();
+        let mut state = MaybeUninit::uninit();
+        let state = state.as_mut_ptr();
+        let profile = sys::TC_PIV_discovery_profile_TC_PIV_DISCOVERY_PIV;
+        let (data, capacity) = (response.as_mut_ptr(), response.len());
+        self.link.drive(
+            |link, exchange, send| unsafe {
+                sys::tc_piv_discovery_begin(
+                    link,
+                    profile,
+                    sys::TC_buffer { data, capacity },
+                    out,
+                    state,
+                    exchange,
+                    send,
+                )
+            },
+            |link, outcome| unsafe {
+                let (result, answer) = super::super::raw_answer(&outcome);
+                sys::tc_piv_discovery_finish(
+                    link,
+                    profile,
+                    sys::TC_buffer { data, capacity },
+                    out,
+                    state,
+                    result,
+                    answer,
+                )
+            },
+        )?;
         // The descriptor borrows the response scratch for 'read.
         Ok(VciDiscovery {
             protected: self,
@@ -95,15 +117,33 @@ impl<T: Transport> VciDiscovery<'_, '_, '_, T> {
     pub fn establish(&mut self, pairing_code: Option<&[u8; 8]>) -> Result<VciMode, CardError> {
         self.protected.require_ready()?;
         let mut mode = MaybeUninit::uninit();
+        let out = mode.as_mut_ptr();
+        let code: &[u8] = pairing_code.map_or(&[], |digits| digits.as_slice());
+        let mut needs_pairing = 0;
+        let link = &mut self.protected.link;
         let result = unsafe {
-            sys::TC_PIV_vci_establish(
-                self.protected.link.workspace.0.as_mut_ptr(),
+            sys::tc_piv_vci_prepare(
+                link.workspace.0.as_mut_ptr(),
                 &self.discovery,
-                span(pairing_code.map_or(&[], |digits| digits.as_slice())),
-                mode.as_mut_ptr(),
+                span(code),
+                out,
+                &mut needs_pairing,
             )
         };
-        self.protected.link.check(result)?;
+        link.check(result)?;
+        if needs_pairing != 0 {
+            let mut state = MaybeUninit::uninit();
+            let state = state.as_mut_ptr();
+            link.drive(
+                |link, exchange, send| unsafe {
+                    sys::tc_piv_pairing_begin(link, span(code), state, exchange, send)
+                },
+                |link, outcome| unsafe {
+                    let (result, answer) = super::super::raw_answer(&outcome);
+                    sys::tc_piv_pairing_finish(link, out, state, result, answer)
+                },
+            )?;
+        }
         match unsafe { mode.assume_init() } {
             sys::TC_PIV_vci_mode_TC_PIV_VCI_PAIRED => Ok(VciMode::Paired),
             sys::TC_PIV_vci_mode_TC_PIV_VCI_WITHOUT_PAIRING => Ok(VciMode::WithoutPairing),

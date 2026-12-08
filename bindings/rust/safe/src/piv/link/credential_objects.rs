@@ -54,6 +54,29 @@ pub(super) fn match_digest(
         &mut Frames::<4>::new(),
         budget,
     );
+    require_digest_match(container, result)
+}
+
+#[cfg(tc_capability = "piv-federal-authenticate")]
+pub(super) fn match_mapped_digest(
+    security: &AuthenticatedSecurity<'_, '_>,
+    entry: crate::piv::objects::security::MappingEntry,
+    value: &[u8],
+    budget: &mut SignatureBudget,
+) -> Result<(), DigestError> {
+    let result = security.check_mapped_group(
+        entry.group,
+        &[DataPart::new(value)],
+        &mut Frames::<4>::new(),
+        budget,
+    );
+    require_digest_match(entry.container_id, result)
+}
+
+fn require_digest_match(
+    container: u16,
+    result: Result<DigestCheck, Error>,
+) -> Result<(), DigestError> {
     match result {
         Ok(DigestCheck::Match) => Ok(()),
         Ok(DigestCheck::Mismatch | DigestCheck::Unmapped) => Err(DigestError {

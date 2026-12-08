@@ -192,6 +192,9 @@ typedef struct {
   uint16_t key_usage;
   int require_key_usage, require_extended_key_usage;
   int inhibit_any_purpose, purpose_target_only;
+#if TC_SCP_ENABLE_11
+  unsigned scp11_peer;
+#endif
 } tc_x509_path_usage;
 
 enum {
@@ -200,6 +203,9 @@ enum {
                                  TC_X509_PATH_REQUIRE_KEY_USAGE |
                                  TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE |
                                  TC_X509_PATH_INHIBIT_ANY_PURPOSE | TC_X509_PATH_PURPOSE_TARGET_ONLY
+#if TC_SCP_ENABLE_11
+                                 | TC_X509_PATH_SCP11_OCE | TC_X509_PATH_SCP11_SD
+#endif
 };
 typedef struct {
   TC_bytes* oids;

@@ -320,3 +320,90 @@ fn resolves_der_and_prepared_crls_for_the_held_path() {
     );
     assert!(used_digest);
 }
+
+#[test]
+#[ignore = "requires the checked-out PKITS corpus"]
+fn delegated_signer_can_be_covered_by_its_own_crl() {
+    let directory = std::path::PathBuf::from(
+        std::env::var_os("TINY_CRYPTO_VECTOR_ROOT").expect("set TINY_CRYPTO_VECTOR_ROOT"),
+    )
+    .join("x509/nist/pkits");
+    let read = |file| std::fs::read(directory.join(file)).unwrap();
+    let root_der = read("certs/TrustAnchorRootCertificate.crt");
+    let issuer = read("certs/indirectCRLCA4Cert.crt");
+    let signer = read("certs/indirectCRLCA4cRLIssuerCert.crt");
+    let target = read("certs/ValidcRLIssuerTest30EE.crt");
+    let root_crl = read("crls/TrustAnchorRootCRL.crl");
+    let signer_crl = read("crls/indirectCRLCA4cRLIssuerCRL.crl");
+    let mut parser = CertificateWorkspace::<24, 32>::new();
+    let root = read_certificate(&root_der, LIMITS, &mut parser).unwrap();
+    let mut anchor = TrustAnchor::new(root.subject(), root.public_key());
+    anchor.allows_crl_signing = true;
+    let candidates = [
+        CertificateDer::new(&issuer),
+        CertificateDer::new(&signer),
+        CertificateDer::new(&root_der),
+    ];
+    #[cfg(tc_capability = "x509-path-discover")]
+    let anchors = [AnchorRecord::new(anchor)];
+    #[cfg(tc_capability = "x509-path-discover")]
+    let source = CandidateSource {
+        candidates: &candidates,
+        anchors: &anchors,
+    };
+    #[cfg(not(tc_capability = "x509-path-discover"))]
+    let source = &Source {
+        candidates: &candidates,
+        anchor,
+    };
+    let at = UtcTime::new(2024, 1, 1, 0, 0, 0).unwrap();
+    let options = Options {
+        signer_policy: PathOptions::new(at, LIMITS, 3, 8192, 10_000_000),
+        max_candidate_bytes: 8192,
+        delta_policy: DeltaPolicy::CompleteOnly,
+        order_policy: OrderPolicy::Number,
+        clock_skew_seconds: 0,
+        max_age_seconds: 0,
+    };
+    let mut arena: Vec<_> = (0..CAPACITY.storage_len().unwrap())
+        .map(|_| PathStorage::new())
+        .collect();
+    let mut validation = PathWorkspace::new(CAPACITY, &mut arena).unwrap();
+    let mut search = SearchWorkspace::<3>::new();
+    let mut storage = [const { CertificateDer::new(&[]) }; 3];
+    let mut verification = NativeVerifier::default();
+    let path = discover(
+        &target,
+        source,
+        &options.signer_policy,
+        &mut validation,
+        &mut search,
+        &mut storage,
+        |signed, key, budget| verification.verify_message(signed, key, budget),
+    )
+    .unwrap();
+    let mut slots = [RecordSlot::new(), RecordSlot::new()];
+    let mut index = Index::new(&mut slots);
+    for der in [&root_crl, &signer_crl] {
+        index
+            .push_der(der, LIMITS, &mut parser, &mut 10_000_000)
+            .unwrap();
+    }
+    assert_eq!(
+        path.check_crls(
+            &index,
+            &options,
+            ResolveScratch {
+                validation: &mut validation,
+                search: &mut search,
+                revocation: &mut Workspace::<2, 4, 3, 32>::new(),
+            },
+            &mut SignatureBudget::new(10_000_000),
+            |input, key, budget| match input {
+                SignatureInput::Message(signed) => verification.verify_message(signed, key, budget),
+                SignatureInput::Digest(_) => panic!("DER CRLs use the message callback"),
+            }
+        ),
+        Ok(Decision::Good),
+    );
+}

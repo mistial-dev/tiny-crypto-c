@@ -97,126 +97,103 @@ use tiny_crypto_c_sys as ffi;
 
 #[cfg(any(tc_tlv_read, tc_tlv_cursor, tc_tlv_tree))]
 use crate::borrowed_span as checked_span;
+#[cfg(any(tc_tlv_header, tc_tlv_read, tc_tlv_cursor, tc_tlv_tree))]
+use crate::read_status;
+#[cfg(any(tc_tlv_encode, tc_tlv_walk, tc_tlv_stream))]
+use crate::status;
 #[cfg(tc_tlv)]
-use crate::{span, status, Error};
+use crate::{span, Error};
+
+macro_rules! cfg_items {
+    ($condition:meta; $($item:item)*) => {
+        $(
+            #[cfg($condition)]
+            $item
+        )*
+    };
+}
 
 #[cfg(tc_tlv_cursor)]
 mod cursor;
 #[cfg(tc_tlv_cursor)]
 pub use cursor::Cursor;
-#[cfg(any(
-    tc_tlv_tree,
-    tc_tlv_walk,
-    tc_tlv_stream,
-    tc_lds,
-    tc_capability = "eac-cvc-read",
-    tc_x509_certificate,
-    tc_piv_certificate_identity,
-    tc_x509_crl_prepare,
-    tc_capability = "x509-crl-read",
-    tc_capability = "x509-crl-extensions",
-    tc_capability = "x509-crl-index",
-    tc_capability = "x509-ocsp-read",
-    tc_x509_name_frames,
-    tc_cms_signed_data,
-    tc_piv_cms,
-    tc_cms_signers,
-    tc_cms_attributes,
-    tc_cms_verify,
-    tc_x509_anchor_read
-))]
-mod frames;
+cfg_items! {
+    any(
+        tc_tlv_tree,
+        tc_tlv_walk,
+        tc_tlv_stream,
+        tc_lds,
+        tc_capability = "eac-cvc-read",
+        tc_x509_certificate,
+        tc_piv_certificate_identity,
+        tc_x509_crl_prepare,
+        tc_capability = "x509-crl-read",
+        tc_capability = "x509-crl-extensions",
+        tc_capability = "x509-crl-index",
+        tc_capability = "x509-ocsp-read",
+        tc_x509_name_frames,
+        tc_cms_signed_data,
+        tc_piv_cms,
+        tc_cms_signers,
+        tc_cms_attributes,
+        tc_cms_verify,
+        tc_x509_anchor_read
+    );
+    mod frames;
+    pub use frames::Frames;
+}
+
 #[cfg(any(tc_tlv_tree, tc_tlv_walk, tc_tlv_stream))]
 mod traversal;
-#[cfg(any(
-    tc_tlv_tree,
-    tc_tlv_walk,
-    tc_tlv_stream,
-    tc_lds,
-    tc_capability = "eac-cvc-read",
-    tc_x509_certificate,
-    tc_piv_certificate_identity,
-    tc_x509_crl_prepare,
-    tc_capability = "x509-crl-read",
-    tc_capability = "x509-crl-extensions",
-    tc_capability = "x509-crl-index",
-    tc_capability = "x509-ocsp-read",
-    tc_x509_name_frames,
-    tc_cms_signed_data,
-    tc_piv_cms,
-    tc_cms_signers,
-    tc_cms_attributes,
-    tc_cms_verify,
-    tc_x509_anchor_read
-))]
-pub use frames::Frames;
 #[cfg(any(tc_tlv_walk, tc_tlv_stream))]
 pub use traversal::{Event, EventKind};
 #[cfg(tc_tlv_stream)]
 pub use traversal::{Progress, Stream};
 
-/// Inclusive resource limits for one decode. Zero permits zero of that resource.
-#[cfg(any(
-    tc_tlv_decode,
-    tc_eac_cvc_parser,
-    tc_lds,
-    tc_x509_certificate,
-    tc_piv_certificate_identity,
-    tc_x509_crl_prepare,
-    tc_capability = "x509-crl-read",
-    tc_capability = "x509-crl-extensions",
-    tc_capability = "x509-crl-index",
-    tc_capability = "x509-ocsp-read",
-    tc_x509_ocsp_issuer,
-    tc_x509_extension,
-    tc_x509_name,
-    tc_cms_signed_data,
-    tc_piv_cms,
-    tc_cms_signers,
-    tc_cms_attributes,
-    tc_cms_verify,
-    tc_x509_anchor
-))]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Limits {
-    /// Total input bytes, including tag and length fields.
-    pub max_input: usize,
-    /// Bytes in any single value. This excludes its own end-of-contents marker.
-    pub max_value: usize,
-    /// Elements per cursor or across a traversal.
-    pub max_elements: usize,
-    /// Constructed nesting levels when checking a tree.
-    pub max_depth: usize,
-}
+cfg_items! {
+    any(
+        tc_tlv_decode,
+        tc_eac_cvc_parser,
+        tc_lds,
+        tc_x509_certificate,
+        tc_piv_certificate_identity,
+        tc_x509_crl_prepare,
+        tc_capability = "x509-crl-read",
+        tc_capability = "x509-crl-extensions",
+        tc_capability = "x509-crl-index",
+        tc_capability = "x509-ocsp-read",
+        tc_x509_ocsp_issuer,
+        tc_x509_extension,
+        tc_x509_name,
+        tc_cms_signed_data,
+        tc_piv_cms,
+        tc_cms_signers,
+        tc_cms_attributes,
+        tc_cms_verify,
+        tc_x509_anchor
+    );
 
-#[cfg(any(
-    tc_tlv_decode,
-    tc_eac_cvc_parser,
-    tc_lds,
-    tc_x509_certificate,
-    tc_piv_certificate_identity,
-    tc_x509_crl_prepare,
-    tc_capability = "x509-crl-read",
-    tc_capability = "x509-crl-extensions",
-    tc_capability = "x509-crl-index",
-    tc_capability = "x509-ocsp-read",
-    tc_x509_ocsp_issuer,
-    tc_x509_extension,
-    tc_x509_name,
-    tc_cms_signed_data,
-    tc_piv_cms,
-    tc_cms_signers,
-    tc_cms_attributes,
-    tc_cms_verify,
-    tc_x509_anchor
-))]
-impl From<Limits> for ffi::TC_TLV_limits {
-    fn from(limits: Limits) -> Self {
-        Self {
-            max_input: limits.max_input,
-            max_value: limits.max_value,
-            max_elements: limits.max_elements,
-            max_depth: limits.max_depth,
+    /// Inclusive resource limits for one decode. Zero permits zero of that resource.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    pub struct Limits {
+        /// Total input bytes, including tag and length fields.
+        pub max_input: usize,
+        /// Bytes in any single value. This excludes its own end-of-contents marker.
+        pub max_value: usize,
+        /// Elements per cursor or across a traversal.
+        pub max_elements: usize,
+        /// Constructed nesting levels when checking a tree.
+        pub max_depth: usize,
+    }
+
+    impl From<Limits> for ffi::TC_TLV_limits {
+        fn from(limits: Limits) -> Self {
+            Self {
+                max_input: limits.max_input,
+                max_value: limits.max_value,
+                max_elements: limits.max_elements,
+                max_depth: limits.max_depth,
+            }
         }
     }
 }
@@ -343,14 +320,6 @@ impl<'input> Element<'input> {
             profile: _profile,
         })
     }
-}
-
-#[cfg(any(tc_tlv_header, tc_tlv_read, tc_tlv_cursor, tc_tlv_tree))]
-fn read_status(result: ffi::TC_TLV_result) -> Result<(), Error> {
-    if result == ffi::TC_result_TC_RESULT_MORE {
-        return Err(Error::Truncated);
-    }
-    status(result)
 }
 
 #[cfg(tc_tlv_header)]

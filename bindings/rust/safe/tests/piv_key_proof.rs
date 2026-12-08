@@ -331,6 +331,63 @@ mod captured {
         assert_eq!(callbacks, 1);
     }
 
+    #[cfg(tc_capability = "piv-key-proof-ecdsa-p256")]
+    #[test]
+    #[ignore = "requires the SD33 PIV transcript and certificate"]
+    fn transport_unwind_stops_key_proof_before_signature_verification() {
+        struct FailsOnce(Replay);
+        impl Transport for FailsOnce {
+            fn exchange(
+                &mut self,
+                command: &[u8],
+                response: &mut [u8],
+            ) -> Result<usize, TransportError> {
+                if command[1] == 0x87 {
+                    panic!("transport interrupted key proof");
+                }
+                self.0.exchange(command, response)
+            }
+        }
+
+        let fixture = Fixture::read(4, "11", "9e", "5fc101");
+        let certificate = parse_certificate(&fixture.certificate);
+        let mut transport = FailsOnce(fixture.replay(0x11, 0x9e, false));
+        let mut link_workspace = LinkWorkspace::new();
+        let mut command = [0; SHORT_COMMAND_SCRATCH_BYTES];
+        let mut link = Link::new(
+            &mut link_workspace,
+            &mut transport,
+            &mut command,
+            link_options(Interface::Contactless),
+        )
+        .unwrap();
+        link.select_piv(&mut [0; 128]).unwrap();
+        let mut entropy = CountEntropy {
+            digest: &fixture.digest,
+            calls: 0,
+        };
+        let mut proof = Workspace::new();
+        let mut work = WorkBudget::new(1_000_000);
+        let interrupted = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            link.prove_key(
+                Request {
+                    certificate: &certificate,
+                    slot: Slot::CardAuthentication,
+                    policy: policy(),
+                },
+                &mut entropy,
+                &mut proof,
+                &mut work,
+                |_, _, _| panic!("signature verifier called after transport failure"),
+            )
+        }));
+        assert!(interrupted.is_err());
+        assert!(link.select_piv(&mut [0; 128]).is_err());
+        assert_eq!(entropy.calls, 1);
+        drop(link);
+        assert_eq!(transport.0.sent, 1);
+    }
+
     fn p384_fixture() -> Fixture {
         let mut fixture = Fixture::read(4, "11", "9e", "5fc101");
         let vector =

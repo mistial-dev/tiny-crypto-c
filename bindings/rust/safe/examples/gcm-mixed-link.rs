@@ -11,7 +11,7 @@ fn known_answers() -> bool {
     };
     let mut payload = [0; 16];
     let sealer = Aes128::new([0; 16]);
-    let Ok(tag) = sealer.seal_in_place(nonce, &[], &mut payload, TagLength::Bytes16) else {
+    let Ok(tag) = sealer.seal_in_place(nonce, &[], &mut payload, TagLength::FULL) else {
         return false;
     };
     let expected_tag = [

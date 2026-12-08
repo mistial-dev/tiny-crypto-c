@@ -50,7 +50,8 @@ endforeach()
 foreach(case "piv;TINY_CRYPTO_ENABLE_SHA1=ON" "piv;TINY_CRYPTO_RSA_ENABLE_1024=ON"
              "piv;TINY_CRYPTO_ENABLE_TWIC_NEXGEN_KEY_PROOF=ON"
              "desfire;TINY_CRYPTO_ENABLE_SHA256=ON" "twic;TINY_CRYPTO_ENABLE_SHA1=OFF"
-             "mrtd;TINY_CRYPTO_ENABLE_PIV_OBJECTS=ON" "full;TINY_CRYPTO_EC_ENABLE_P192=OFF")
+             "mrtd;TINY_CRYPTO_ENABLE_PIV_OBJECTS=ON" "full;TINY_CRYPTO_EC_ENABLE_P192=OFF"
+             "piv;TINY_CRYPTO_SCP_ENABLE_03=ON" "full;TINY_CRYPTO_SCP_ENABLE_11=OFF")
   list(GET case 0 target)
   list(GET case 1 option)
   configure_consumer(${target} -DTINY_CRYPTO_TARGET=${target} -D${option})

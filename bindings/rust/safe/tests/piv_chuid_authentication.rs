@@ -316,9 +316,11 @@ mod twic {
                             } else if core::ptr::eq(trust.unwrap(), &required_trust) {
                                 assert!(matches!(
                                     result,
-                                    Ok(OutcomeFor::MissingEvidence {
-                                        certificate_index: 0
-                                    })
+                                    Ok(OutcomeFor::Rejected(
+                                        tiny_crypto_rust::x509::trust::Rejection::MissingEvidence {
+                                            certificate_index: 0
+                                        }
+                                    ))
                                 ));
                             } else {
                                 let Ok(OutcomeFor::Accepted(accepted)) = result else {
@@ -411,9 +413,11 @@ mod twic {
                 }
                 Expected::MissingEvidence => assert!(matches!(
                     result,
-                    Ok(OutcomeFor::MissingEvidence {
-                        certificate_index: 0
-                    })
+                    Ok(OutcomeFor::Rejected(
+                        tiny_crypto_rust::x509::trust::Rejection::MissingEvidence {
+                            certificate_index: 0
+                        }
+                    ))
                 )),
             }
         }
@@ -483,6 +487,7 @@ fn federal_piv_chuid_enforces_its_signer_policy() {
         unsafe { (core::mem::zeroed(), core::mem::zeroed()) };
     path.initial_policies = policies.as_ptr();
     path.initial_policy_count = policies.len();
+    path.parsing.max_elements = policies.len();
     let budget_before = work;
     let policy = unsafe {
         sys::tc_piv_apply_content_signer_policy(

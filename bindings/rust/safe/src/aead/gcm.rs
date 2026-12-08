@@ -26,30 +26,25 @@ impl<'a> Nonce<'a> {
     }
 }
 
-/// A tag size in bytes. Four- and eight-byte tags require the invocation and
-/// packet-size limits in NIST SP 800-38D Appendix C.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[repr(u8)]
-pub enum TagLength {
-    Short4 = 4,
-    Short8 = 8,
-    Bytes12 = 12,
-    Bytes13 = 13,
-    Bytes14 = 14,
-    Bytes15 = 15,
-    Bytes16 = 16,
-}
+define_tag_length!(
+    /// A tag size in bytes. Four- and eight-byte tags require the invocation and
+    /// packet-size limits in NIST SP 800-38D Appendix C.
+    tc_aes_gcm_tag_class
+);
 
-impl TagLength {
-    fn is_short(self) -> bool {
-        matches!(self, Self::Short4 | Self::Short8)
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
+/// A detached GCM authentication tag.
+///
+/// Equality compares the tag contents in constant time for public lengths.
+#[derive(Clone, Debug, Eq)]
 pub struct Tag {
     bytes: [u8; 16],
     length: TagLength,
+}
+
+impl PartialEq for Tag {
+    fn eq(&self, other: &Self) -> bool {
+        crate::constant_time_eq(self.as_bytes(), other.as_bytes())
+    }
 }
 
 impl Tag {
@@ -57,16 +52,7 @@ impl Tag {
     ///
     /// Accepted lengths are 4, 8, and 12 through 16 bytes.
     pub fn from_bytes(input: &[u8]) -> Result<Self, Error> {
-        let length = match input.len() {
-            4 => TagLength::Short4,
-            8 => TagLength::Short8,
-            12 => TagLength::Bytes12,
-            13 => TagLength::Bytes13,
-            14 => TagLength::Bytes14,
-            15 => TagLength::Bytes15,
-            16 => TagLength::Bytes16,
-            _ => return Err(Error::Argument),
-        };
+        let length = TagLength::try_from(input.len())?;
         let mut tag = Self {
             bytes: [0; 16],
             length,
@@ -77,7 +63,7 @@ impl Tag {
 
     /// Borrow the encoded tag bytes.
     pub fn as_bytes(&self) -> &[u8] {
-        &self.bytes[..self.length as usize]
+        &self.bytes[..self.length.bytes()]
     }
 }
 
@@ -100,7 +86,7 @@ fn seal(
         bytes: [0; 16],
         length,
     };
-    let tag_out = buffer(&mut tag.bytes[..length as usize]);
+    let tag_out = buffer(&mut tag.bytes[..length.bytes()]);
     let operation = if length.is_short() {
         sys::TC_AES_GCM_encrypt_short_tag
     } else {
@@ -164,14 +150,7 @@ impl Sealer {
             sys::TC_AES_GCM_init
         };
         // The native initializer writes the key schedule and all state before success.
-        status(unsafe {
-            init(
-                state.as_mut_ptr(),
-                span(key),
-                span(nonce.0),
-                length as usize,
-            )
-        })?;
+        status(unsafe { init(state.as_mut_ptr(), span(key), span(nonce.0), length.bytes()) })?;
         Ok(Self {
             state: unsafe { state.assume_init() },
             length,
@@ -200,7 +179,7 @@ impl Sealer {
         status(unsafe {
             sys::TC_AES_GCM_encrypt_finish(
                 &mut self.state,
-                buffer(&mut tag.bytes[..self.length as usize]),
+                buffer(&mut tag.bytes[..self.length.bytes()]),
             )
         })?;
         Ok(tag)

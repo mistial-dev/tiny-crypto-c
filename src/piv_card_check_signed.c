@@ -8,6 +8,8 @@
 #include "tlv_internal.h"
 #if TC_ENABLE_PIV_CARD_CHECK
 #include "piv_card_check_internal.h"
+#include "credential_policy_internal.h"
+#include "piv_catalog_internal.h"
 #include "piv_card_objects_internal.h"
 #include "piv_discovery_internal.h"
 #include "twic_card_check_internal.h"
@@ -72,30 +74,18 @@ void tc_piv_check_chuid(tc_piv_check_run* run)
   tc_piv_check_add(run, &revocation);
 }
 
-/* The container ID of mapping record index (group, then a big-endian ID). */
-static uint16_t mapped_container(const TC_PIV_security_object* object, size_t index)
-{
-  const uint8_t* record = object->mapping.data + 3 * index;
-  return (uint16_t)(record[1] << 8 | record[2]);
-}
-
 /* SECURITY_DIGEST of one mapped container. The signed map proves the object
  * exists, so a missing, denied or empty object fails. */
-/* The TWIC application Security Object hashes the plaintext printed
- * information (TWIC Part 2 v5 4.6.5 note 1). The card stores it TPK
- * encrypted in DFC109, so its digest needs the TWIC Privacy Key. */
-static int printed_encrypted(const tc_piv_check_run* run, uint16_t container)
-{
-  return container == 0x3001 && tc_twic_application(run->report->application);
-}
-
-static void digest_check(tc_piv_check_run* run, uint16_t container, int authenticated)
+static void digest_check(tc_piv_check_run* run, uint16_t container, unsigned group,
+                         int authenticated)
 {
   TC_PIV_check check = tc_piv_check_make(TC_PIV_CHECK_SECURITY_DIGEST, container, 0);
-  const TC_PIV_object* object = TC_PIV_inventory_find(run->request->inventory, container);
+  const TC_PIV_inventory* inventory = run->request->inventory;
+  const TC_PIV_link_info* link = &inventory->link;
+  const TC_PIV_object* object = TC_PIV_inventory_find(inventory, container);
   if (!authenticated)
     tc_piv_check_not_checkable(&check, TC_PIV_REASON_DEPENDENCY);
-  else if (!object || printed_encrypted(run, container))
+  else if (!object || !tc_piv_catalog_digest_target(link->application, link->profile, container))
     tc_piv_check_not_checkable(&check, TC_PIV_REASON_UNSUPPORTED);
   else if (object->state != TC_PIV_OBJECT_PRESENT)
     tc_piv_check_unread(run, &check, object, 1);
@@ -104,7 +94,8 @@ static void digest_check(tc_piv_check_run* run, uint16_t container, int authenti
      * Discovery Object (SP 800-73-5 Part 1 sections 3.1.7 and 3.3.2). */
     const TC_PIV_security_data data = {container, &object->value, 1};
     if (!tc_piv_check_status(
-            run, &check, TC_PIV_security_digest_check(&run->report->security, &data, run->work)))
+            run, &check,
+            tc_piv_security_digest_check_group(&run->report->security, &data, run->work, group)))
       return;
   }
   tc_piv_check_add(run, &check);
@@ -120,13 +111,22 @@ static void digest_checks(tc_piv_check_run* run, const TC_PIV_object* object, in
   if (!authenticated) {
     if (object->state != TC_PIV_OBJECT_PRESENT ||
         tc_piv_security_read(object->encoded, TC_PIV_SECURITY_CONTAINER, &parsed) != TC_TLV_OK) {
-      digest_check(run, 0, 0);
+      digest_check(run, 0, 0, 0);
       return;
     }
     map = &parsed;
   }
-  for (size_t i = 0; i < map->mapping.length / 3 && run->result == TC_PIV_OK; ++i)
-    digest_check(run, mapped_container(map, i), authenticated);
+  for (size_t i = 0; run->result == TC_PIV_OK; ++i) {
+    tc_piv_security_mapping_entry entry;
+    const TC_TLV_result read = tc_piv_security_mapping_at(map->mapping, i, &entry);
+    if (read == TC_TLV_END)
+      return;
+    if (read != TC_TLV_OK) {
+      run->result = TC_PIV_INVALID;
+      return;
+    }
+    digest_check(run, entry.container, entry.group, authenticated);
+  }
 }
 
 void tc_piv_check_security(tc_piv_check_run* run)

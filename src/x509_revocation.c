@@ -115,7 +115,8 @@ TC_X509_path_status tc_x509_crl_dependencies_check(void* context, const TC_X509_
   if (signature == TC_X509_SIGNATURE_VALID)
     return TC_X509_PATH_VALID;
   return tc_x509_crl_dependencies_path(path, dependencies->workspace, &dependencies->count,
-                                       dependencies->writes, dependencies->write_count, work);
+                                       dependencies->writes, dependencies->write_count,
+                                       dependencies->evaluating, work);
 }
 
 TC_TLV_result tc_x509_crl_path_resolve(const TC_bytes* chain, size_t count,
@@ -331,6 +332,7 @@ static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
   }
   const tc_pki_distribution_point fallback = {0};
   const tc_x509_crl_query query = {&certificate, &fallback, 0};
+  node->dependencies->evaluating = index;
   prepared->pending = (TC_X509_crl_evidence){0};
   const tc_x509_crl_scope_processing processing = {resolution->index,
                                                    0,
@@ -371,7 +373,8 @@ static TC_TLV_result x509_crl_resolve_target(x509_crl_prepared* prepared, TC_byt
                                            &prepared->anchor,
                                            prepared->writes,
                                            CRL_SCOPE_WRITES,
-                                           path ? path->dependency_count : 0};
+                                           path ? path->dependency_count : 0,
+                                           SIZE_MAX};
   const tc_x509_crl_path_check check = {&dependencies, tc_x509_crl_dependencies_check};
   x509_crl_node_context node = {prepared, &dependencies, &check};
   prepared->source_failed = 0;
@@ -712,7 +715,8 @@ TC_TLV_result tc_x509_path_revocation_coverage(const TC_bytes* chain, size_t cou
 TC_X509_path_status tc_x509_crl_dependencies_path(const TC_X509_search_report* path,
                                                   const tc_x509_crl_resolution_workspace* workspace,
                                                   size_t* count, const TC_bytes* writes,
-                                                  size_t write_count, size_t* work)
+                                                  size_t write_count, size_t evaluating,
+                                                  size_t* work)
 {
   if (!path || !workspace || !count || !work || (path->count && !path->path) ||
       (write_count && !writes) || *count > workspace->node_capacity ||
@@ -735,7 +739,11 @@ TC_X509_path_status tc_x509_crl_dependencies_path(const TC_X509_search_report* p
     case TC_X509_REVOCATION_REVOKED:
       return TC_X509_PATH_INVALID;
     case TC_X509_REVOCATION_UNDETERMINED:
-      unresolved = 1;
+      /* The scope already verified the CRL and looked up the current
+       * certificate. When that certificate is the signer, the lookup can
+       * establish its status without recursing into the same leaf. */
+      if (index != evaluating || i + 1 != path->count)
+        unresolved = 1;
       break;
     case TC_X509_REVOCATION_GOOD:
       break;

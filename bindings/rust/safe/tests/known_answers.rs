@@ -1,5 +1,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#[test]
+fn constant_time_byte_equality() {
+    use tiny_crypto_rust::constant_time_eq;
+
+    assert!(constant_time_eq(b"", b""));
+    assert!(constant_time_eq(b"tag", b"tag"));
+    assert!(!constant_time_eq(b"tag", b"Tag"));
+    assert!(!constant_time_eq(b"tag", b"taG"));
+    assert!(!constant_time_eq(b"tag", b"tag\0"));
+    assert!(!constant_time_eq(b"tag\0", b"tag"));
+}
+
 #[allow(dead_code)]
 fn hex<const N: usize>(text: &str) -> [u8; N] {
     assert_eq!(text.len(), 2 * N);
@@ -450,7 +462,7 @@ ec_cases!(p384, 48,
 // RFC 6979 Appendix A, the "sample" message under each SHA variant.
 macro_rules! deterministic_vector {
     ($feature:literal, $case:ident, $curve:ident, $sign:ident, $secret:literal,
-     $key:literal, $digest:literal, $expected:literal $(,)?) => {
+     $key:literal, $digest:literal, $expected:literal $(, rejected = $rejected:literal)? $(,)?) => {
         #[cfg(tc_capability = $feature)]
         #[test]
         fn $case() {
@@ -458,10 +470,11 @@ macro_rules! deterministic_vector {
             let key = $curve::PrivateKey::from_bytes(hex($secret));
             let public = $curve::PublicKey::from_sec1(hex($key)).unwrap();
             let mut workspace = SigningWorkspace::new();
-            let mut budget =
-                WorkBudget::new($curve::work_units(Operation::SignDeterministic).unwrap());
+            let attempts = 1 $(+ $rejected)?;
+            let work = $curve::work_units(Operation::SignDeterministic).unwrap();
+            let mut budget = WorkBudget::new(work * attempts);
             let signature =
-                $curve::$sign(&key, &public, &hex($digest), 1, &mut workspace, &mut budget)
+                $curve::$sign(&key, &public, &hex($digest), attempts as usize, &mut workspace, &mut budget)
                     .unwrap();
             assert_eq!(signature, hex($expected));
             assert_eq!(budget.remaining(), 0);
@@ -559,6 +572,34 @@ deterministic_vector!("p384-ecdsa-rfc6979-sha512", rfc384_sha512, p384, sign_rfc
     "ed0959d5880ab2d869ae7f6c2915c6d60f96507f9cb3e047c0046861da4a799cfe30f35cc900056d7c99cd7882433709512c8cceee3890a84058ce1e22dbc2198f42323ce8aca9135329f03c068e5112dc7cc3ef3446defceb01a45c2667fdd5",
  );
 
+deterministic_vector!("p521-ecdsa-rfc6979-sha512", p521_sha512, p521, sign_rfc6979_sha512,
+    "00fad06daa62ba3b25d2fb40133da757205de67f5bb0018fee8c86e1b68c7e75caa896eb32f1f47c70855836a6d16fcc1466f6d8fbec67db89ec0c08b0e996b83538",
+    "0401894550d0785932e00eaa23b694f213f8c3121f86dc97a04e5a7167db4e5bcd371123d46e45db6b5d5370a7f20fb633155d38ffa16d2bd761dcac474b9a2f5023a400493101c962cd4d2fddf782285e64584139c2f91b47f87ff82354d6630f746a28a0db25741b5b34a828008b22acc23f924faafbd4d33f81ea66956dfeaa2bfdfcf5",
+    "39a5e04aaff7455d9850c605364f514c11324ce64016960d23d5dc57d3ffd8f49a739468ab8049bf18eef820cdb1ad6c9015f838556bc7fad4138b23fdf986c7",
+    "00c328fafcbd79dd77850370c46325d987cb525569fb63c5d3bc53950e6d4c5f174e25a1ee9017b5d450606add152b534931d7d4e8455cc91f9b15bf05ec36e377fa00617cce7cf5064806c467f678d3b4080d6f1cc50af26ca209417308281b68af282623eaa63e5b5c0723d8b8c37ff0777b1a20f8ccb1dccc43997f1ee0e44da4a67a",
+);
+
+// RFC 6979 SHA-256 cases cross-checked with OpenSSL EC operations.
+deterministic_vector!("brainpool-p256-ecdsa-rfc6979-sha256", brainpool_p256_sha256, brainpool_p256, sign_rfc6979_sha256,
+    "876a42914929ada1251680d13487cfe4d9c4589446b65191290ff21e9aa2bd2c",
+    "049ebdac9960237ffa6f5d8ee56bfa381d4566ef31b741e2c41b5c67cb54c2008f0ce1e029be6bd2bfbd8097eb1c8e8b4322ae99493c36c0e6738ad2fe7b718ea0",
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+    "1fe7eff399e0024b9c5c1e67273df569744277775817872e33758111f16214bf9163eaadb3894ed087c663da94c4da9306a465d73e7436c5bfac94e251347abb",
+);
+deterministic_vector!("brainpool-p384-ecdsa-rfc6979-sha256", brainpool_p384_sha256, brainpool_p384, sign_rfc6979_sha256,
+    "377f896322ee0e70b32a3f2953842f85db38b7d4bfe53e02b1998fb4c18ca6464dfc78e717827010b4aff200d0bfbd63",
+    "042696ef118739e968228de3c1279f0d42465cd1b5640936547c9a287a4456904178a07c25ab69fb759d06dc193cb32b803ea35e91e61278560f6986feba4caf32c873f1f1140196d9846a10c2e43f5a6326fee453c5d12ac85f6a72f04d64aa81",
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+    "7f002d9177507dbf3ce1ee795f11b83fe8e96e86e06f6fbf05254a60326f6934f9690b937696d598009bb7ba3d467e6e3b67b6c78ac56f64f1c62a1f0f61efbc70425d4efb5322cedd6162409cb0e6fc7ae561efc58181cf9756398dd1111b94",
+);
+deterministic_vector!("brainpool-p512-ecdsa-rfc6979-sha256", brainpool_p512_sha256, brainpool_p512, sign_rfc6979_sha256,
+    "3d79cf9ed7575e104884b258039ae46469eb7239b6710470f60c725ffeb86aa16db4ca1458519ffc433bce5dffccdb2e60d99d45c05d5a9f1d62daa6cc39d244",
+    "040f75336933cceeb3225d46494cd2b08e124bfaa7775919506746adc7a67da43849fda3e5556261ebf9eb3f45102d42d1cbe6167a89ba494f24f8ab92a177c41510f4aafbe4d14d709d68fb74b31d4fc3c96993725ae12b1819ab2d8193bdc47dabf38f6a17167702b8fc68b0fd089ccf6e58ff29f5cf279058c84bc2f52536d3",
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+    "8bfc655de5ca030f4747c1d0bc42c78d8914028ee39a961ec3f12b013db831356731b70476865bb75f542d834415ae6597c17e837f55e66bf1e270a932a5ef7b4ee33a571b066a6f11673b5acfbcc7ad689e6c0b78023a688022e5ec1e7d3cbd6444422f97c4c2ca3b9497bd6894f61c47d3b91f96cf70124a302fb1b25c1cc7",
+    rejected = 2,
+);
+
 macro_rules! random_sign_vector {
     ($feature:literal, $case:ident, $curve:ident, $secret:literal, $key:literal,
      $digest:literal, $nonce:literal, $expected:literal $(,)?) => {
@@ -620,6 +661,14 @@ random_sign_vector!("p384-ecdsa-sign-random", p384_sign_random, p384,
     "21b13d1e013c7fa1392d03c5f99af8b30c570c6f98d4ea8e354b63a21d3daa33bde1e888e63355d92fa2b3c36d8fb2cdf3aa443fb107745bf4bd77cb3891674632068a10ca67e3d45db2266fa7d1feebefdc63eccd1ac42ec0cb8668a4fa0ab0",
 );
 
+random_sign_vector!("brainpool-p256-ecdsa-sign-random", brainpool_p256_sign_random, brainpool_p256,
+    "876a42914929ada1251680d13487cfe4d9c4589446b65191290ff21e9aa2bd2c",
+    "049ebdac9960237ffa6f5d8ee56bfa381d4566ef31b741e2c41b5c67cb54c2008f0ce1e029be6bd2bfbd8097eb1c8e8b4322ae99493c36c0e6738ad2fe7b718ea0",
+    "af2bdbe1aa9b6ec1e2ade1d694f41fc71a831d0268e9891562113d8a62add1bf",
+    "3058cbbd41061f47c9b28bc15ab7348638c55c459c3616fe0389a5a4200611b7",
+    "1fe7eff399e0024b9c5c1e67273df569744277775817872e33758111f16214bf9163eaadb3894ed087c663da94c4da9306a465d73e7436c5bfac94e251347abb",
+);
+
 macro_rules! gcm_vector {
     ($name:ident, $key:ident, $size:literal, $oneshot:meta, $stream:meta, $open:meta, $cipher:literal, $tag:literal) => {
         #[cfg(any($oneshot, $stream, $open))]
@@ -638,13 +687,19 @@ macro_rules! gcm_vector {
 
                 let mut payload = [0; 16];
                 let digest = key
-                    .seal_in_place(nonce, &[], &mut payload, TagLength::Bytes16)
+                    .seal_in_place(nonce, &[], &mut payload, TagLength::FULL)
                     .unwrap();
                 assert_eq!(payload, ciphertext);
                 assert_eq!(digest.as_bytes(), tag);
 
                 let short = key
-                    .seal_into(nonce, &[], &[0; 16], &mut payload, TagLength::Short4)
+                    .seal_into(
+                        nonce,
+                        &[],
+                        &[0; 16],
+                        &mut payload,
+                        TagLength::try_from(4).unwrap(),
+                    )
                     .unwrap();
                 assert_eq!(short.as_bytes(), &tag[..4]);
                 assert_eq!(payload, ciphertext);
@@ -654,7 +709,7 @@ macro_rules! gcm_vector {
             {
                 use tiny_crypto_rust::aead::gcm::TagLength;
 
-                let mut stream = key.sealer(nonce, TagLength::Bytes16).unwrap();
+                let mut stream = key.sealer(nonce, TagLength::FULL).unwrap();
                 let mut payload = [0; 16];
                 let (first, last) = payload.split_at_mut(7);
                 stream.update(first).unwrap();
@@ -662,7 +717,7 @@ macro_rules! gcm_vector {
                 assert_eq!(stream.finalize().unwrap().as_bytes(), tag);
                 assert_eq!(payload, ciphertext);
 
-                let mut stream = key.sealer(nonce, TagLength::Short4).unwrap();
+                let mut stream = key.sealer(nonce, TagLength::try_from(4).unwrap()).unwrap();
                 let mut payload = [0; 16];
                 stream.update(&mut payload).unwrap();
                 assert_eq!(stream.finalize().unwrap().as_bytes(), &tag[..4]);
@@ -1358,6 +1413,93 @@ fn disabled_block_widths() {
     assert_eq!(block, [0xa5; 16]);
 }
 
+#[cfg(all(tc_capability = "aes128-ctr", tc_capability = "tdea3-ctr"))]
+#[test]
+fn native_ctr_bindings_agree_on_invalid_state_and_exhaustion() {
+    use tiny_crypto_c_sys as sys;
+
+    #[repr(C)]
+    struct TdeaSchedule {
+        rows: [sys::TC_DES_round_key; 48],
+        tag: u8,
+    }
+
+    let span = |bytes: &[u8]| sys::TC_bytes {
+        data: bytes.as_ptr(),
+        length: bytes.len(),
+    };
+    let buffer = |bytes: &mut [u8]| sys::TC_buffer {
+        data: bytes.as_mut_ptr(),
+        capacity: bytes.len(),
+    };
+    let mut aes = [0; 176];
+    let mut tdea: TdeaSchedule = unsafe { core::mem::zeroed() };
+    let schedule = (&mut tdea as *mut TdeaSchedule).cast::<u8>();
+    let size = core::mem::size_of_val(&tdea.rows) + 1;
+    let key = hex::<24>("0123456789abcdef23456789abcdef01456789abcdef0123");
+    unsafe {
+        assert_eq!(
+            sys::tc_aes_binding_key_init(buffer(&mut aes), span(&[0; 16])),
+            sys::TC_result_TC_RESULT_OK
+        );
+        assert_eq!(
+            sys::tc_des_binding_key_init(
+                sys::TC_buffer {
+                    data: schedule,
+                    capacity: size
+                },
+                span(&key)
+            ),
+            sys::TC_result_TC_RESULT_OK
+        );
+    }
+    for (extra, exhausted, expected) in [
+        (1, 0, sys::TC_result_TC_RESULT_ARGUMENT),
+        (0, 2, sys::TC_result_TC_RESULT_ARGUMENT),
+        (0, 1, sys::TC_result_TC_RESULT_LIMIT),
+    ] {
+        let mut aes_stream = sys::tc_aes_ctr_stream {
+            counter: [0; 16],
+            keystream: [0; 16],
+            used: 16 + extra,
+            exhausted,
+        };
+        let mut tdea_stream = sys::tc_des_ctr_stream {
+            counter: [0; 8],
+            keystream: [0; 8],
+            used: 8 + extra,
+            exhausted,
+        };
+        let mut payload = [0x5a];
+        assert_eq!(
+            unsafe { sys::tc_aes_iv_ctr_apply(span(&aes), &mut aes_stream, buffer(&mut payload)) },
+            expected
+        );
+        assert_eq!(
+            unsafe {
+                sys::tc_des_binding_ctr_apply(
+                    sys::TC_bytes {
+                        data: schedule,
+                        length: size,
+                    },
+                    &mut tdea_stream,
+                    buffer(&mut payload),
+                )
+            },
+            expected
+        );
+        assert_eq!(payload, [0x5a]);
+        assert_eq!(
+            (aes_stream.used, aes_stream.exhausted),
+            (16 + extra, exhausted)
+        );
+        assert_eq!(
+            (tdea_stream.used, tdea_stream.exhausted),
+            (8 + extra, exhausted)
+        );
+    }
+}
+
 #[cfg(all(tc_capability = "aes128-block-encrypt", tc_capability = "aes128-ctr"))]
 #[test]
 fn aes128_shared_schedule() {
@@ -1542,7 +1684,7 @@ fn ccm_nonce_payload_limit() {
     assert_eq!(nonce.maximum_payload_bytes(), 65535);
     let mut payload = [0xa5; 65536];
     assert_eq!(
-        Aes128::new([0; 16]).seal_in_place(nonce, &[], &mut payload, TagLength::Bytes16),
+        Aes128::new([0; 16]).seal_in_place(nonce, &[], &mut payload, TagLength::FULL),
         Err(Error::Limit)
     );
     assert!(payload.iter().all(|&byte| byte == 0xa5));

@@ -90,7 +90,11 @@ impl KeyWorkspace {
     /// Size of this workspace in bytes.
     pub const BYTES: usize = size_of::<sys::TC_EC_workspace>();
 
-    #[cfg(tc_piv_cvc_verify)]
+    #[cfg(any(
+        tc_piv_cvc_verify,
+        tc_capability = "scp11-host-core",
+        tc_capability = "scp11-card-core"
+    ))]
     pub(crate) fn native_ptr(&mut self) -> *mut sys::TC_EC_workspace {
         self.0.as_mut_ptr()
     }
@@ -123,7 +127,13 @@ impl VerificationWorkspace {
     /// Size of this workspace in bytes.
     pub const BYTES: usize = size_of::<sys::TC_ECDSA_workspace>();
 
-    #[cfg(tc_x509_native_provider)]
+    #[cfg(any(
+        tc_x509_native_provider,
+        all(
+            tc_capability = "scp11-gp-certificates-core",
+            any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core")
+        )
+    ))]
     pub(crate) fn native_ptr(&mut self) -> *mut sys::TC_ECDSA_workspace {
         self.0.as_mut_ptr()
     }
@@ -217,17 +227,19 @@ macro_rules! deterministic_signing {
 
 macro_rules! curve {
     ($module:ident, $curve:ident, $scalar:literal, $point:literal, $sig:literal,
-     $public:literal, $validate:literal, $dh:literal, $verify:literal, $generate:literal, $sign:literal,
-     $sha1:literal, $sha224:literal, $sha256:literal, $sha384:literal, $sha512:literal) => {
+     $public:literal, $validate:literal, $dh:literal, $verify:literal, $generate:literal,
+     signing($sign:literal, $sha1:literal, $sha224:literal, $sha256:literal,
+             $sha384:literal, $sha512:literal)) => {
         #[cfg(any(tc_capability = $public, tc_capability = $validate, tc_capability = $dh,
-                                          tc_capability = $verify, tc_capability = $generate, tc_capability = $sign, tc_capability = $sha1,
-                  tc_capability = $sha224, tc_capability = $sha256, tc_capability = $sha384, tc_capability = $sha512))]
+                  tc_capability = $verify, tc_capability = $generate,
+                  tc_capability = $sign, tc_capability = $sha1, tc_capability = $sha224,
+                  tc_capability = $sha256, tc_capability = $sha384, tc_capability = $sha512))]
         pub mod $module {
             use super::*;
             #[cfg(any(tc_capability = $public, tc_capability = $validate, tc_capability = $dh,
-                      tc_capability = $verify, tc_capability = $sign, tc_capability = $sha1,
-                      tc_capability = $sha224, tc_capability = $sha256, tc_capability = $sha384,
-                      tc_capability = $sha512))]
+                      tc_capability = $verify,
+                      tc_capability = $sign, tc_capability = $sha1, tc_capability = $sha224,
+                      tc_capability = $sha256, tc_capability = $sha384, tc_capability = $sha512))]
             use crate::{span, status};
             const CURVE: sys::TC_EC_curve = sys::$curve;
             pub type PublicKey = super::PublicKey<$point>;
@@ -404,12 +416,14 @@ curve!(
     "p192-ecdh",
     "p192-ecdsa-verify-prehashed",
     "p192-keygen",
-    "p192-ecdsa-sign-random",
-    "p192-ecdsa-rfc6979-sha1",
-    "p192-ecdsa-rfc6979-sha224",
-    "p192-ecdsa-rfc6979-sha256",
-    "p192-ecdsa-rfc6979-sha384",
-    "p192-ecdsa-rfc6979-sha512"
+    signing(
+        "p192-ecdsa-sign-random",
+        "p192-ecdsa-rfc6979-sha1",
+        "p192-ecdsa-rfc6979-sha224",
+        "p192-ecdsa-rfc6979-sha256",
+        "p192-ecdsa-rfc6979-sha384",
+        "p192-ecdsa-rfc6979-sha512"
+    )
 );
 curve!(
     p256,
@@ -422,12 +436,14 @@ curve!(
     "p256-ecdh",
     "p256-ecdsa-verify-prehashed",
     "p256-keygen",
-    "p256-ecdsa-sign-random",
-    "p256-ecdsa-rfc6979-sha1",
-    "p256-ecdsa-rfc6979-sha224",
-    "p256-ecdsa-rfc6979-sha256",
-    "p256-ecdsa-rfc6979-sha384",
-    "p256-ecdsa-rfc6979-sha512"
+    signing(
+        "p256-ecdsa-sign-random",
+        "p256-ecdsa-rfc6979-sha1",
+        "p256-ecdsa-rfc6979-sha224",
+        "p256-ecdsa-rfc6979-sha256",
+        "p256-ecdsa-rfc6979-sha384",
+        "p256-ecdsa-rfc6979-sha512"
+    )
 );
 curve!(
     p384,
@@ -440,10 +456,92 @@ curve!(
     "p384-ecdh",
     "p384-ecdsa-verify-prehashed",
     "p384-keygen",
-    "p384-ecdsa-sign-random",
-    "p384-ecdsa-rfc6979-sha1",
-    "p384-ecdsa-rfc6979-sha224",
-    "p384-ecdsa-rfc6979-sha256",
-    "p384-ecdsa-rfc6979-sha384",
-    "p384-ecdsa-rfc6979-sha512"
+    signing(
+        "p384-ecdsa-sign-random",
+        "p384-ecdsa-rfc6979-sha1",
+        "p384-ecdsa-rfc6979-sha224",
+        "p384-ecdsa-rfc6979-sha256",
+        "p384-ecdsa-rfc6979-sha384",
+        "p384-ecdsa-rfc6979-sha512"
+    )
+);
+curve!(
+    p521,
+    TC_EC_curve_TC_EC_P521,
+    66,
+    133,
+    132,
+    "p521-derive-public-key",
+    "p521-validate-public-key",
+    "p521-ecdh",
+    "p521-ecdsa-verify-prehashed",
+    "p521-keygen",
+    signing(
+        "p521-ecdsa-sign-random",
+        "p521-ecdsa-rfc6979-sha1",
+        "p521-ecdsa-rfc6979-sha224",
+        "p521-ecdsa-rfc6979-sha256",
+        "p521-ecdsa-rfc6979-sha384",
+        "p521-ecdsa-rfc6979-sha512"
+    )
+);
+curve!(
+    brainpool_p256,
+    TC_EC_curve_TC_EC_BRAINPOOL_P256,
+    32,
+    65,
+    64,
+    "brainpool-p256-derive-public-key",
+    "brainpool-p256-validate-public-key",
+    "brainpool-p256-ecdh",
+    "brainpool-p256-ecdsa-verify-prehashed",
+    "brainpool-p256-keygen",
+    signing(
+        "brainpool-p256-ecdsa-sign-random",
+        "brainpool-p256-ecdsa-rfc6979-sha1",
+        "brainpool-p256-ecdsa-rfc6979-sha224",
+        "brainpool-p256-ecdsa-rfc6979-sha256",
+        "brainpool-p256-ecdsa-rfc6979-sha384",
+        "brainpool-p256-ecdsa-rfc6979-sha512"
+    )
+);
+curve!(
+    brainpool_p384,
+    TC_EC_curve_TC_EC_BRAINPOOL_P384,
+    48,
+    97,
+    96,
+    "brainpool-p384-derive-public-key",
+    "brainpool-p384-validate-public-key",
+    "brainpool-p384-ecdh",
+    "brainpool-p384-ecdsa-verify-prehashed",
+    "brainpool-p384-keygen",
+    signing(
+        "brainpool-p384-ecdsa-sign-random",
+        "brainpool-p384-ecdsa-rfc6979-sha1",
+        "brainpool-p384-ecdsa-rfc6979-sha224",
+        "brainpool-p384-ecdsa-rfc6979-sha256",
+        "brainpool-p384-ecdsa-rfc6979-sha384",
+        "brainpool-p384-ecdsa-rfc6979-sha512"
+    )
+);
+curve!(
+    brainpool_p512,
+    TC_EC_curve_TC_EC_BRAINPOOL_P512,
+    64,
+    129,
+    128,
+    "brainpool-p512-derive-public-key",
+    "brainpool-p512-validate-public-key",
+    "brainpool-p512-ecdh",
+    "brainpool-p512-ecdsa-verify-prehashed",
+    "brainpool-p512-keygen",
+    signing(
+        "brainpool-p512-ecdsa-sign-random",
+        "brainpool-p512-ecdsa-rfc6979-sha1",
+        "brainpool-p512-ecdsa-rfc6979-sha224",
+        "brainpool-p512-ecdsa-rfc6979-sha256",
+        "brainpool-p512-ecdsa-rfc6979-sha384",
+        "brainpool-p512-ecdsa-rfc6979-sha512"
+    )
 );

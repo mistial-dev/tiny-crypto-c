@@ -7,7 +7,7 @@
 #[cfg(tc_cms_signed_data)]
 use crate::tlv::{Frames, Limits};
 #[cfg(tc_cms_signed_data)]
-use crate::{borrowed_span, span, status, Error};
+use crate::{borrowed_span, optional_borrowed_span, span, status, Error};
 #[cfg(tc_cms_signed_data)]
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
@@ -121,13 +121,7 @@ fn read_signed_data<'a, const N: usize>(
         )
     })?;
     let raw = unsafe { output.assume_init() };
-    let optional = |field: sys::TC_bytes| {
-        if field.data.is_null() && field.length == 0 {
-            Ok(None)
-        } else {
-            borrowed_span(encoded, field).map(Some)
-        }
-    };
+
     Ok(SignedData {
         encoded: borrowed_span(encoded, raw.encoded)?,
         version: raw.version,
@@ -138,8 +132,8 @@ fn read_signed_data<'a, const N: usize>(
         } else {
             None
         },
-        certificates: optional(raw.certificates)?,
-        revocations: optional(raw.revocations)?,
+        certificates: optional_borrowed_span(encoded, raw.certificates)?,
+        revocations: optional_borrowed_span(encoded, raw.revocations)?,
         signers: borrowed_span(encoded, raw.signers)?,
     })
 }

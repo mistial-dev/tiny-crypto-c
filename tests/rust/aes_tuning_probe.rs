@@ -63,7 +63,7 @@ fn main() {
     let nonce = Nonce::new(&[0; 12]).unwrap();
     let mut ciphertext = [0; 16];
     let tag = key
-        .seal_in_place(nonce, &[], &mut ciphertext, TagLength::Bytes16)
+        .seal_in_place(nonce, &[], &mut ciphertext, TagLength::FULL)
         .unwrap();
     assert_eq!(
         ciphertext,
@@ -80,7 +80,7 @@ fn main() {
         ]
     );
 
-    let mut stream = key.sealer(nonce, TagLength::Bytes16).unwrap();
+    let mut stream = key.sealer(nonce, TagLength::FULL).unwrap();
     let mut streamed = [0; 16];
     stream.update(&mut streamed[..7]).unwrap();
     stream.update(&mut streamed[7..]).unwrap();

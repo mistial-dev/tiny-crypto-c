@@ -296,9 +296,11 @@ fn checks_cms_signer_and_crls_in_the_same_context() {
         authenticate!(&index, request, EvidencePolicy::Required, MAX_WORK);
     assert!(matches!(
         missing,
-        Ok(Outcome::MissingEvidence {
-            certificate_index: 0
-        })
+        Ok(Outcome::Rejected(
+            tiny_crypto_rust::x509::trust::Rejection::MissingEvidence {
+                certificate_index: 0
+            }
+        ))
     ));
     let (optional, optional_work, digests) =
         authenticate!(&index, request, EvidencePolicy::WhenAvailable, MAX_WORK);
@@ -341,10 +343,14 @@ fn checks_cms_signer_and_crls_in_the_same_context() {
         authenticate!(&index, request, EvidencePolicy::Required, MAX_WORK);
     let covered = match covered {
         Ok(Outcome::Accepted(covered)) => covered,
-        Ok(Outcome::MissingEvidence { certificate_index }) => {
+        Ok(Outcome::Rejected(tiny_crypto_rust::x509::trust::Rejection::MissingEvidence {
+            certificate_index,
+        })) => {
             panic!("missing CRL evidence for certificate {certificate_index}");
         }
-        Ok(Outcome::Revoked { .. }) => panic!("unexpected revocation"),
+        Ok(Outcome::Rejected(tiny_crypto_rust::x509::trust::Rejection::Revoked { .. })) => {
+            panic!("unexpected revocation")
+        }
         Err(error) => panic!("CRL resolution failed: {error}"),
     };
     assert_eq!(covered.signer().evidence(), Evidence::Covered);

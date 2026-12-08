@@ -79,7 +79,8 @@ TEST_CASE("RSA workspace view and verification")
   tiny_crypto::rsa_public_key key = {{modulus, sizeof modulus}, {exponent, sizeof exponent}};
   tiny_crypto::rsa_v15_options v15 = {TC_HASH_SHA256};
   tiny_crypto::rsa_pss_options pss = {TC_HASH_SHA256, TC_HASH_SHA256, sizeof digest};
-  TC_work_budget work = {10000};
+  TC_work_budget work = {tiny_crypto::rsa_verify_v15_work(key, v15)};
+  CHECK(work.remaining > 0);
   CHECK(tiny_crypto::rsa_verify_v15_digest(key, v15, {digest, sizeof digest},
                                            {signature, sizeof signature}, workspace,
                                            work) == TC_RSA_INVALID);
@@ -99,10 +100,26 @@ TEST_CASE("RSA workspace view and verification")
   tiny_crypto::rsa_prepared_public_key prepared = {};
   work.remaining = 16 * sizeof modulus + 1;
   CHECK(tiny_crypto::rsa_prepare_public_key(prepared, key, cache, workspace, work) == TC_RSA_OK);
-  work.remaining = 10000;
+  work.remaining = tiny_crypto::rsa_verify_v15_prepared_work(prepared, v15);
+  CHECK(work.remaining > 0);
   CHECK(tiny_crypto::rsa_verify_v15_prepared(prepared, v15, {digest, sizeof digest},
                                              {signature, sizeof signature}, workspace,
                                              work) == TC_RSA_INVALID);
+  const uint32_t pss_padding_work = tiny_crypto::rsa_encode_pss_work(pss, sizeof modulus);
+  work.remaining = tiny_crypto::rsa_verify_pss_work(key, pss);
+  CHECK(work.remaining ==
+        (pss_padding_work ? pss_padding_work + tiny_crypto::rsa_public_work(key) : 0));
+  const auto pss_result = pss_padding_work ? TC_RSA_INVALID : TC_RSA_UNSUPPORTED;
+  CHECK(tiny_crypto::rsa_verify_pss_digest(key, pss, {digest, sizeof digest},
+                                           {signature, sizeof signature}, workspace,
+                                           work) == pss_result);
+  work.remaining = tiny_crypto::rsa_verify_pss_prepared_work(prepared, pss);
+  CHECK(
+      work.remaining ==
+      (pss_padding_work ? pss_padding_work + tiny_crypto::rsa_prepared_public_work(prepared) : 0));
+  CHECK(tiny_crypto::rsa_verify_pss_prepared(prepared, pss, {digest, sizeof digest},
+                                             {signature, sizeof signature}, workspace,
+                                             work) == pss_result);
   tiny_crypto::rsa_prepared_public_key_clear(prepared);
   CHECK(prepared.marker == 0);
 }
@@ -140,6 +157,7 @@ TEST_CASE("RSA encryption wrapper argument checks")
   CHECK(workspace.capacity == tiny_crypto::rsa_workspace_words(TC_RSA_OPERATION_ENCRYPT, 1024));
   CHECK(tiny_crypto::rsa_workspace_words(TC_RSA_OPERATION_ENCRYPT, 1536) == 0);
   tiny_crypto::rsa_oaep_options options = {TC_HASH_SHA256, TC_HASH_SHA256, {nullptr, 0}};
+  CHECK(tiny_crypto::rsa_encrypt_oaep_work(key, options) == 0);
   tiny_crypto::rsa_execution execution = {{nullptr, &calls}, 0, {10000}};
   CHECK(tiny_crypto::rsa_encrypt_oaep(key, options, {nullptr, 0}, workspace,
                                       {ciphertext, sizeof ciphertext},
@@ -305,6 +323,14 @@ TEST_CASE("RSA sizing and preflight wrappers match the C API")
       key, {nullptr, 0}, {nullptr, 0}, {nullptr, 0}, nullptr};
   CHECK(tiny_crypto::rsa_private_work(private_key, 1) == TC_RSA_private_work(&private_key, 1));
   CHECK(tiny_crypto::rsa_private_work(private_key, 1) != 0);
+  CHECK(tiny_crypto::rsa_sign_pss_work(private_key, pss, 1) ==
+        TC_RSA_sign_pss_work(&private_key, &pss, 1));
+  CHECK(tiny_crypto::rsa_sign_pss_work(private_key, pss, 0) == 0);
+  CHECK(tiny_crypto::rsa_sign_v15_work(private_key, v15, 1) ==
+        tiny_crypto::rsa_private_work(private_key, 1) +
+            tiny_crypto::rsa_encode_v15_work(v15, sizeof modulus));
+  CHECK(tiny_crypto::rsa_sign_v15_work(private_key, v15, 0) == 0);
+  CHECK(tiny_crypto::rsa_decrypt_oaep_work(private_key, oaep, 0) == 0);
   const tiny_crypto::rsa_prepared_public_key unprepared = {};
   CHECK(tiny_crypto::rsa_prepared_public_work(unprepared) == 0);
   CHECK(noexcept(tiny_crypto::rsa_workspace_words(TC_RSA_OPERATION_SIGN, 1024)));

@@ -43,10 +43,12 @@ static inline int tc_block_mode_args(const void* ctx, size_t ctx_size, const voi
  * builds compile every translation unit. */
 #define TC_BLOCK_NEED_CBC_ENCRYPT                                                                  \
   (TC_AES_ENABLE_CBC_ENCRYPT || TC_AES_DYNAMIC_CBC_ENCRYPT_MASK || TC_PIV_SM_CORE ||               \
-   TC_DES_PUBLIC_CBC_ENCRYPT || TC_AES_CBC_ENCRYPT_MASK || TC_DES_BINDING_CBC_ENCRYPT_MASK)
+   TC_DES_PUBLIC_CBC_ENCRYPT || TC_AES_CBC_ENCRYPT_MASK || TC_DES_BINDING_CBC_ENCRYPT_MASK ||      \
+   TC_ENABLE_OSDP_SC || TC_SCP01_ENABLE_HOST || TC_SCP_ENABLE_02)
 #define TC_BLOCK_NEED_CBC_DECRYPT                                                                  \
   (TC_AES_ENABLE_CBC_DECRYPT || TC_AES_DYNAMIC_CBC_DECRYPT_MASK || TC_PIV_SM_CORE ||               \
-   TC_DES_PUBLIC_CBC_DECRYPT || TC_AES_CBC_DECRYPT_MASK || TC_DES_BINDING_CBC_DECRYPT_MASK)
+   TC_DES_PUBLIC_CBC_DECRYPT || TC_AES_CBC_DECRYPT_MASK || TC_DES_BINDING_CBC_DECRYPT_MASK ||      \
+   TC_ENABLE_OSDP_SC || TC_SCP01_ENABLE_CARD || TC_SCP02_ENABLE_CARD)
 #define TC_BLOCK_NEED_CTR                                                                          \
   (TC_AES_ENABLE_CTR || TC_DES_ENABLE_CTR || TC_AES_CTR_MASK || TC_DES_BINDING_MASK(CTR))
 #define TC_BLOCK_NEED_OFB                                                                          \
@@ -60,6 +62,42 @@ static inline int tc_block_mode_args(const void* ctx, size_t ctx_size, const voi
  * partial output nor a broken chaining value survives. The caller then
  * clears its context.
  */
+static inline int tc_block_stream_args(const void* state, size_t size, TC_bytes schedule,
+                                       TC_buffer payload, size_t alignment)
+{
+  return tc_block_mode_args(state, size, schedule.data, schedule.length, 1) &&
+         tc_block_mode_args(state, size, payload.data, payload.capacity, alignment) &&
+         tc_internal_ranges_disjoint(schedule.data, schedule.length, payload.data,
+                                     payload.capacity);
+}
+
+#if TC_BLOCK_NEED_CBC_ENCRYPT || TC_BLOCK_NEED_CBC_DECRYPT
+typedef TC_status (*tc_block_cbc_fn)(const tc_block_cipher*, uint8_t*, uint8_t*, size_t);
+
+static inline TC_status tc_block_binding_cbc(const tc_block_cipher* cipher, tc_block_cbc_fn mode,
+                                             uint8_t* iv, uint8_t* active, TC_buffer payload)
+{
+  if (*active != 1)
+    return TC_RESULT_ARGUMENT;
+  const TC_status result = mode(cipher, iv, payload.data, payload.capacity);
+  if (result != TC_OK)
+    *active = 0;
+  return result;
+}
+#endif
+
+#if TC_BLOCK_NEED_CTR || TC_BLOCK_NEED_OFB
+static inline TC_status tc_block_binding_stream_result(TC_status result, void* storage, size_t size,
+                                                       uint8_t* used)
+{
+  if (result != TC_OK) {
+    TC_secure_zero(storage, size);
+    *used = UINT8_MAX;
+  }
+  return result;
+}
+#endif
+
 /* Section 6.2. length is a multiple of block_size. iv holds the chaining
  * value and is advanced to the last ciphertext block. Decryption needs the
  * descriptor's decrypt hook. */
@@ -84,23 +122,34 @@ typedef struct {
   uint8_t* exhausted;
 } tc_block_ctr_state;
 
-/* A request is valid when used is at most block_size and the counter space
- * of the IV holds every block it needs (2^(8 * block_size) blocks per IV).
- * An empty request is always valid. Check it before any output. */
-static inline int tc_block_ctr_request_ok(const tc_block_ctr_state* state, size_t block_size,
-                                          size_t length)
+/* Reject malformed state before checking whether the counter has enough
+ * blocks. A valid state accepts an empty request, even after exhaustion. */
+static inline TC_status tc_block_ctr_check(const tc_block_ctr_state* state, size_t block_size,
+                                           size_t length)
 {
-  if (*state->used > block_size)
-    return 0;
-  return length == 0 || tc_internal_counter_has_blocks(
-                            state->counter, block_size,
-                            tc_internal_counter_blocks_needed(length, block_size, *state->used),
-                            *state->exhausted);
+  if (*state->used > block_size || *state->exhausted > 1)
+    return TC_RESULT_ARGUMENT;
+  const size_t blocks = tc_internal_counter_blocks_needed(length, block_size, *state->used);
+  return length == 0 || tc_internal_counter_has_blocks(state->counter, block_size, blocks,
+                                                       *state->exhausted)
+             ? TC_OK
+             : TC_RESULT_LIMIT;
 }
 
-/* The request must satisfy tc_block_ctr_request_ok. */
+/* The request must satisfy tc_block_ctr_check. */
 TC_status tc_block_ctr_crypt(const tc_block_cipher* cipher, const tc_block_ctr_state* state,
                              uint8_t* buf, size_t length);
+
+static inline TC_status tc_block_binding_ctr(const tc_block_cipher* cipher,
+                                             const tc_block_ctr_state* state, void* storage,
+                                             size_t size, TC_buffer payload)
+{
+  const TC_status checked = tc_block_ctr_check(state, cipher->block_size, payload.capacity);
+  if (checked != TC_OK)
+    return checked;
+  const TC_status result = tc_block_ctr_crypt(cipher, state, payload.data, payload.capacity);
+  return tc_block_binding_stream_result(result, storage, size, state->used);
+}
 #endif
 
 #if TC_BLOCK_NEED_OFB
@@ -108,6 +157,17 @@ TC_status tc_block_ctr_crypt(const tc_block_cipher* cipher, const tc_block_ctr_s
  * consumed bytes, at most block_size (block_size when none remain). */
 TC_status tc_block_ofb_crypt(const tc_block_cipher* cipher, uint8_t* feedback, uint8_t* used,
                              uint8_t* buf, size_t length);
+
+static inline TC_status tc_block_binding_ofb(const tc_block_cipher* cipher, uint8_t* feedback,
+                                             uint8_t* used, void* storage, size_t size,
+                                             TC_buffer payload)
+{
+  if (*used > cipher->block_size)
+    return TC_RESULT_ARGUMENT;
+  const TC_status result =
+      tc_block_ofb_crypt(cipher, feedback, used, payload.data, payload.capacity);
+  return tc_block_binding_stream_result(result, storage, size, used);
+}
 #endif
 
 #endif

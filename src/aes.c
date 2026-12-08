@@ -11,6 +11,7 @@
 /*****************************************************************************/
 #include <string.h> /* memcpy, memset */
 #include <tiny_crypto/aes.h>
+#if TC_ENABLE_AES
 #include "aes_internal.h"
 
 /* Keep fixed S-boxes in AVR flash. Runtime S-box mode keeps a writable SRAM
@@ -716,4 +717,5 @@ void TC_AES_dynamic_key_clear(TC_AES_dynamic_key* ctx)
 {
   tc_aes_dynamic_key_clear(ctx);
 }
+#endif
 #endif

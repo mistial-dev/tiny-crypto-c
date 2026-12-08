@@ -60,4 +60,11 @@ TC_TLV_result tc_credential_chuid_expiration_check(TC_bytes expiration, const TC
 /* Reject an embedded biometric signer that uses the CHUID key. */
 TC_TLV_result tc_piv_biometric_signer_distinct(const TC_X509_public_key* embedded,
                                                const TC_X509_public_key* chuid, size_t* work);
+#if TC_ENABLE_PIV_CARD_CHECK
+/* The group was resolved by walking the same validated mapping. */
+TC_credential_status tc_piv_security_digest_check_group(const TC_PIV_security_map* map,
+                                                        const TC_PIV_security_data* object,
+                                                        size_t* work, unsigned group);
+#endif
+
 #endif

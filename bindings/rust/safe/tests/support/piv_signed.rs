@@ -15,6 +15,18 @@ use tiny_crypto_rust::Error;
 
 #[cfg(tc_piv_security)]
 #[test]
+fn security_object_rejects_its_own_container() {
+    use tiny_crypto_rust::piv::objects::{security::SecurityObject, ContainerEncoding};
+
+    let bytes = [0xba, 3, 1, 0x90, 0, 0xbb, 1, 0, 0xfe, 0];
+    assert_eq!(
+        SecurityObject::read(&bytes, ContainerEncoding::Contents),
+        Err(Error::Invalid)
+    );
+}
+
+#[cfg(tc_piv_security)]
+#[test]
 #[ignore = "requires the checked-out PIV and TWIC card fixtures"]
 fn security_object_borrows_the_card_map_and_cms() {
     use tiny_crypto_rust::piv::objects::{

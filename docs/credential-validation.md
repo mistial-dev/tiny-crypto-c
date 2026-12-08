@@ -2,7 +2,7 @@
 
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-# Composing PIV and TWIC validation
+# Composing PIV, PIV-I, CIV, and TWIC validation
 
 Use [`examples/credential_workflow.c`](../examples/credential_workflow.c) when your application
 already reads the card and holds the objects. Your application supplies the objects, trust
@@ -36,19 +36,26 @@ profiles for a TWIC card's PIV application, where NEXGEN sends an empty `3D`.
   (`TC_PIV_card_identifiers_read`, `TC_PIV_OIDS_ONLY`). Slot 9E requires a PIV FASC-N and an
   RFC 4122 v1/v4/v5 Card UUID. Content signers require `id-PIV-content-signing`
   (`2.16.840.1.101.3.6.7`) and `id-fpki-common-piv-contentSigning` (`2.16.840.1.101.3.2.1.3.39`).
+  The path must authorize that policy. A caller-supplied initial set must permit it.
 - **PIV-I (`TC_PIVI_CARD`)** follows FPKI PIV-I Certificate and CRL Profiles v1.3 and Common Policy
   v2.13 (`TC_PIV_OIDS_PIVI`). Slot 9E requires a `urn:uuid:` Card UUID with no other SAN name forms.
   The certificate binds to the CHUID by its 16-byte GUID. Content signers require
   `id-fpki-pivi-content-signing`
   (`2.16.840.1.101.3.8.7`) and `id-fpki-certpcy-pivi-contentSigning` (`2.16.840.1.101.3.2.1.3.20`)
-  or `id-fpki-common-pivi-contentSigning` (`2.16.840.1.101.3.2.1.3.47`) unless the caller supplies
-  explicit `initial_policies`.
+  or `id-fpki-common-pivi-contentSigning` (`2.16.840.1.101.3.2.1.3.47`).
+  Both the signer and path must satisfy the registered set as narrowed by the caller's
+  `initial_policies`. An empty initial set or `anyPolicy` permits both registered policies.
 - **CIV (`TC_CIV_CARD`)** follows the Smart Card Alliance CIV specification and CertiPath OID Arc
-  v4.0 (`TC_PIV_OIDS_CIV`). Slot 9E requires an RFC 4122 v1/v4/v5 Card UUID. FASC-N and enterprise
-  SAN entries are optional. The GUID and any present FASC-N bind the certificate to the CHUID.
-  Content signers require a PIV or PIV-I content-signing EKU. The issuing organization chooses
-  certificate policies (including CertiPath `1.3.6.1.4.1.24019.1.1.2.{1..4}` via
-  `initial_policies`).
+  v4.0 (`TC_PIV_OIDS_CIV`). The Smart Card Alliance profile uses a UUID as the credential number
+  and says CIV cards should not use a FASC-N. This library requires an RFC 4122 v1/v4/v5 Card UUID
+  so a credential cannot omit both UUID and the optional FASC-N. Enterprise SAN entries remain
+  optional. The GUID and any present FASC-N bind the certificate to the CHUID. Content signers
+  require `id-PIV-content-signing`
+  (`2.16.840.1.101.3.6.7`). The issuing organization chooses certificate policies. Concrete
+  `initial_policies` require an explicit policy path. PKIX validation applies the initial
+  set, anyPolicy and permitted issuer policy mappings. Use
+  `TC_PIV_civ_content_signing_policy()` for CertiPath `id-civContentSigning`
+  (`1.3.6.1.4.1.24019.1.1.2.4`).
 - **TWIC (`TC_TWIC_LEGACY_CARD`, `TC_TWIC_NEXGEN_CARD`)** follows Part 3 section 4.4.4
   (`TC_TWIC_card_identifiers_read`, `TC_TWIC_card_identifiers_match`,
   `TC_PIV_OIDS_TWIC_COMPATIBLE`). The full certificate FASC-N identifies the credential and must

@@ -57,8 +57,114 @@ PROFILE_MCU = {
     "ecdsa_p256": "atmega2560",
     "apdu_piv_read": "atmega2560",
     "piv_sm_cs2": "atmega2560",
+    "scp01": "atmega2560",
+    "scp02": "atmega2560",
+    "scp03_s8": "atmega2560",
+    "scp11b_p256": "atmega2560",
+    "osdp_sc": "atmega2560",
 }
+def tdea_scp_profile(protocol):
+    """Link both roles, authentication and encrypted command messaging."""
+    prefix = f"TC_SCP{protocol}"
+    flags = [
+        "TC_ENABLE_AES=0", "TC_ENABLE_SCP=1",
+        *(f"TC_SCP_ENABLE_{number}={int(number == protocol)}"
+          for number in ("01", "02", "03", "11")),
+        f"{prefix}_ENABLE_HOST=1", f"{prefix}_ENABLE_CARD=1",
+    ]
+    scp02 = protocol == "02"
+    entries = [
+        "session_init", "card_session_cryptogram", "session_authenticate_peer",
+        "host_external_command", "card_external_accept", "host_external_finish",
+        "command_protect", "command_unprotect",
+    ]
+    request = """
+        .implementation = 0x35, .static_data_encryption = {key, 16},
+        .sequence_counter = {iv, 2}, .card_challenge = {iv, 6},
+    """ if scp02 else """
+        .implementation = 0x15, .card_challenge = {iv, 8},
+    """
+    response = ""
+    if scp02:
+        entries.extend(("begin_rmac", "response_protect", "response_unprotect"))
+        response = """
+      uint16_t status;
+      if (SCP_begin_rmac(&host, command) != TC_SCP_OK ||
+          SCP_begin_rmac(&card, received) != TC_SCP_OK ||
+          SCP_response_protect(&card, received, (TC_bytes){key, 1}, 0x9000,
+                               wire, &length) != TC_SCP_OK ||
+          SCP_response_unprotect(&host, command, (TC_bytes){out, length}, plaintext,
+                                 &length, &status) != TC_SCP_OK) return 1;
+        """
+    body = """
+      static SCP_session host, card;
+      static TC_SCP_TDEA_workspace host_workspace, card_workspace;
+      static uint8_t clear[32];
+      const TC_buffer wire = {out, sizeof out}, plaintext = {clear, sizeof clear};
+      SCP_session_request request = {
+        .role = TC_SCP_ROLE_HOST, .static_encryption = {key, 16},
+        .static_mac = {key, 16}, .host_challenge = {key, 8},
+        REQUEST_FIELDS
+      };
+      TC_SCP_command auth, received;
+      const TC_SCP_command command = {0x80, 0x7a, 0x10, 1, {iv, 1}};
+      size_t length;
+      if (SCP_session_init(&host, &request, &host_workspace) != TC_SCP_OK) return 1;
+      request.role = TC_SCP_ROLE_CARD;
+      if (SCP_session_init(&card, &request, &card_workspace) != TC_SCP_OK ||
+          SCP_card_session_cryptogram(&card, wire) != TC_SCP_OK ||
+          SCP_session_authenticate_peer(&host, (TC_bytes){out, 8}) != TC_SCP_OK ||
+          SCP_host_external_command(&host, 0x84, 3, wire, &auth) != TC_SCP_OK ||
+          SCP_card_external_accept(&card, auth) != TC_SCP_OK ||
+          SCP_host_external_finish(&host, 0x9000) != TC_SCP_OK ||
+          SCP_command_protect(&host, command, wire, &length) != TC_SCP_OK ||
+          SCP_command_unprotect(&card, (TC_bytes){out, length}, plaintext,
+                                &received) != TC_SCP_OK) return 1;
+      RESPONSE_EXCHANGE
+      SCP_session_clear(&host);
+      SCP_session_clear(&card);
+      return 0;
+    """
+    body = body.replace("REQUEST_FIELDS", request).replace("RESPONSE_EXCHANGE", response)
+    return flags, re.sub(r"\bSCP_", prefix + "_", body), tuple(
+        prefix + "_" + entry for entry in entries)
+
+
 PROFILES = {
+    "scp01": tdea_scp_profile("01"),
+    "scp02": tdea_scp_profile("02"),
+    "scp03_s8": ([
+        "TC_ENABLE_SCP=1", "TC_SCP_ENABLE_01=0", "TC_SCP_ENABLE_02=0",
+        "TC_SCP_ENABLE_03=1", "TC_SCP_ENABLE_11=0", "TC_SCP03_AES_WIDTHS=1", "TC_AES_DYNAMIC_WIDTHS=1",
+        "TC_SCP03_ENABLE_HOST=1", "TC_SCP03_ENABLE_CARD=1",
+        "TC_SCP03_ENABLE_S8=1", "TC_SCP03_ENABLE_S16=0",
+        "TC_AES_ENABLE_DYNAMIC=1", "TC_AES_ENABLE_CMAC=1", "TC_AES_ENABLE_ECB=1",
+        "TC_AES_ENABLE_CBC=1",
+    ], None, (
+        "TC_SCP03_host_begin", "TC_SCP03_card_begin",
+        "TC_SCP03_host_external_command", "TC_SCP03_card_external_accept",
+        "TC_SCP03_session_command_protect", "TC_SCP03_session_command_unprotect",
+        "TC_SCP03_session_response_protect", "TC_SCP03_session_response_unprotect",
+    )),
+    "scp11b_p256": ([
+        "TC_ENABLE_SCP=1", "TC_SCP_ENABLE_01=0", "TC_SCP_ENABLE_02=0",
+        "TC_SCP_ENABLE_03=0", "TC_SCP_ENABLE_11=1", "TC_ENABLE_TLV=1",
+        "TC_SCP11_ENABLE_A=0", "TC_SCP11_ENABLE_B=1", "TC_SCP11_ENABLE_C=0",
+        "TC_ENABLE_EC=1", "TC_EC_ENABLE_P384=0", "TC_SCP11_AES_WIDTHS=1",
+        "TC_AES_DYNAMIC_WIDTHS=1", "TC_AES_ENABLE_DYNAMIC=1", "TC_AES_ENABLE_CMAC=1",
+        "TC_AES_ENABLE_ECB=1", "TC_AES_ENABLE_CBC=1",
+    ], None, (
+        "TC_EC_public_key", "TC_SCP11_auth_command_data", "TC_SCP11_card_reply",
+        "TC_SCP11_host_confirm", "TC_SCP11_messaging_init",
+        "TC_SCP11_session_command_protect", "TC_SCP11_session_command_unprotect",
+        "TC_SCP11_session_response_protect", "TC_SCP11_session_response_unprotect",
+    )),
+    "osdp_sc": (["TC_ENABLE_OSDP_SC=1"], None, (
+        "TC_OSDP_SC_acu_start", "TC_OSDP_SC_pd_start", "TC_OSDP_SC_acu_verify",
+        "TC_OSDP_SC_pd_complete", "TC_OSDP_SC_acu_complete", "TC_OSDP_SC_seal",
+        "TC_OSDP_SC_open",
+    )),
+
     "aes_ctr": ([], """
       struct TC_AES_ctx ctx;
       if (TC_AES_init(&ctx, (TC_bytes){key, 16}) != TC_OK ||
@@ -192,8 +298,14 @@ PROFILES = {
     """, ("TC_PIV_link_init", "TC_PIV_SM_key_request", "TC_PIV_SM_finish",
           "TC_PIV_link_secure", "TC_PIV_get_data", "TC_PIV_link_clear")),
 }
+EXAMPLE_SOURCES = {
+    "scp11b_p256": ROOT / "tests/scp/avr_scp11.c",
+    "scp03_s8": ROOT / "examples/scp03_exchange.c",
+    "osdp_sc": ROOT / "examples/osdp_sc_exchange.c",
+}
 # Public types whose AVR size a profile records, as {profile: {metric: type}}.
-TYPE_SIZES = {"ecdsa_p256": {"ecdsa_workspace_bytes": "TC_ECDSA_workspace"},
+TYPE_SIZES = {"osdp_sc": {"osdp_session_bytes": "TC_OSDP_SC_session"},
+              "ecdsa_p256": {"ecdsa_workspace_bytes": "TC_ECDSA_workspace"},
               "apdu_piv_read": {"piv_link_bytes": "TC_PIV_link"},
               "piv_sm_cs2": {"sm_workspace_bytes": "TC_PIV_SM_workspace"}}
 # Linked code of named translation units, as {profile: {metric: sources}}.
@@ -204,6 +316,7 @@ APPLICATION_CALLBACK_SITES = {
     "read_entropy": "TC_random_source entropy callback",
     "TC_ECDSA_sign_digest_external_random": "TC_random_source nonce callback",
     "transmit_step": "TC_APDU_transport transmit callback",
+    "TC_SCP11_session_command_unprotect": "TC_SCP11 command policy callback",
     # TC_TLV_walk and the stream reader call the caller's visitor. The PIV
     # command profile passes none.
     "emit": "TC_TLV_visit callback",
@@ -215,7 +328,8 @@ APPLICATION_CALLBACK_SITES = {
 # that survive --gc-sections. Without PIV_SM_APDU no table exists and the
 # link never sets one.
 # Each site calls one member, given as its position in the initializer.
-PIV_SECURITY_SITES = {"tc_piv_link_transceive": 0, "tc_piv_link_unbind": 1}
+PIV_SECURITY_SITES = {"wire_prepare": 0, "tc_piv_link_unbind": 1,
+                      "tc_piv_link_exchange_complete": 2}
 BLOCK_CIPHER_CALLBACKS = {"tc_aes_block_encrypt", "tc_aes_block_decrypt",
                           "tc_des_block_encrypt", "tc_des_block_decrypt"}
 # Mode and MAC cores that call the block cipher through a tc_block_cipher
@@ -349,7 +463,7 @@ def unit_flash(directory, elf, units):
     return total
 
 
-def measure(directory, definitions, body, entry, mcu, types=None, units=None):
+def measure(directory, definitions, body, entry, mcu, types=None, units=None, example=None):
     flags = BASE + ["-mmcu=" + mcu] + ["-D" + item for item in definitions]
     frames, edges, objects, unknown_indirect = {}, {}, [], []
     hash_core_sites = set()
@@ -396,8 +510,10 @@ def measure(directory, definitions, body, entry, mcu, types=None, units=None):
         obj = assembly.with_suffix(".o")
         run([CC, "-mmcu=" + mcu, "-c", str(assembly), "-o", str(obj)])
         objects.append(str(obj))
-    source = directory / "main.c"
-    source.write_text(SOURCE % body)
+    source = example
+    if source is None:
+        source = directory / "main.c"
+        source.write_text(SOURCE % body)
     main_object = directory / "main.o"
     run([CC, *flags, "-c", str(source), "-o", str(main_object)])
     elf = directory / "profile.elf"
@@ -570,7 +686,8 @@ def main():
             directory.mkdir()
             report["profiles"][name] = measure(directory, definitions, body, entry,
                                                PROFILE_MCU.get(name, DEFAULT_MCU),
-                                               TYPE_SIZES.get(name), UNIT_FLASH.get(name))
+                                               TYPE_SIZES.get(name), UNIT_FLASH.get(name),
+                                               EXAMPLE_SOURCES.get(name))
     if args.check:
         check_budgets(report, json.loads(args.check.read_text()),
                       allow_mismatch=args.allow_compiler_mismatch)
