@@ -36,6 +36,8 @@ build/credential-check/twic_authenticate \
   --root-sha256 64-hex-digit-provisioned-fingerprint \
   --issuer /path/to/issuer.der \
   --ccl /path/to/provisioned-ccl.bin \
+  --ccl-sha256 64-hex-digit-provisioned-ccl-fingerprint \
+  --ccl-published "$ccl_publication_unix" \
   --marsec-level 1
 ```
 
@@ -51,8 +53,10 @@ with native crypto. NEXGEN requires RSA-2048. RSA-1024 requires `--allow-rsa1024
 | `--root-sha256`              | SHA-256 of the exact DER root, from the same trusted channel      |
 | `--issuer`                   | Untrusted issuer candidate, up to three, omitted for direct issue |
 | `--ccl`                      | Packed CCL image from a completed import                          |
+| `--ccl-sha256`               | SHA-256 of the exact packed image from trusted provisioning       |
+| `--ccl-published`            | Publication time in Unix seconds from the same trusted record     |
 | `--marsec-level`             | 1, 2 or 3 (default 1), which sets the CCL age limit               |
-| `--minimum-publication`      | Floor in Unix seconds for the CCL file creation time              |
+| `--minimum-publication`      | Floor in Unix seconds for the CCL publication time                |
 | `--allow-rsa1024`            | Accept RSA-1024 card keys on TWIC Legacy                          |
 | `--rsa-padding`              | `v15` (default) or `pss` for RSA card challenges                  |
 | `--extended-reads`           | Read objects with extended APDUs                                  |
@@ -64,10 +68,11 @@ own signature is outside the path checks. A root file that differs from `--root-
 before card access.
 
 The `--ccl` file holds sorted 25-byte FASC-Ns (see [indexed storage](twic-ccl.md#indexed-storage)).
-The command reads it into its own buffer and closes it before opening the card, with no network
-retrieval. Its age comes from the file creation time: up to seven days at MARSEC level 1 and one day
-at levels 2 and 3. A missing or future creation time fails. Copying or rebuilding the file can reset
-that time, so preserve the acquisition date when preparing the image. Provision the latest list,
+The command reads and verifies the image before opening the card. Set `ccl_publication_unix`
+from trusted publication metadata and provision the image digest with it. The publication
+age limit is seven days at MARSEC level 1 and one day at levels 2 and 3. A future publication
+time, a stale publication time, or a digest mismatch fails before card access.
+Provision the latest list,
 refresh it within 12 hours of a MARSEC increase, and track level changes in the system that
 supplies the CCL ([33 CFR 101.525](https://www.law.cornell.edu/cfr/text/33/101.525)).
 
@@ -101,6 +106,8 @@ build/credential-check/twic_authenticate \
   --root /path/to/approved-card-root.der \
   --root-sha256 64-hex-digit-card-root-fingerprint \
   --ccl /path/to/provisioned-ccl.bin \
+  --ccl-sha256 64-hex-digit-provisioned-ccl-fingerprint \
+  --ccl-published "$ccl_publication_unix" \
   --marsec-level 1 \
   --chuid-root /path/to/approved-content-root.der \
   --chuid-root-sha256 64-hex-digit-content-root-fingerprint \

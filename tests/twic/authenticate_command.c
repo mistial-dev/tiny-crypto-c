@@ -32,7 +32,7 @@ enum {
   FILE_FAILURE,
   CCL_EXPIRES,
   CCL_FUTURE,
-  CCL_NO_TIMESTAMP,
+  CCL_DIGEST_MISMATCH,
   CCL_AGE_BOUNDARY,
   CERTIFICATE_EXPIRES,
   INTERMEDIATE,
@@ -251,23 +251,11 @@ int example_twic_munlock(const void* buffer, size_t length)
   return scenario == UNLOCK_FAILURE ? -1 : 0;
 }
 
-int example_twic_read_file(const char* path, uint8_t* buffer, size_t capacity, TC_bytes* out);
-
-int example_twic_read_created_file(const char* path, uint8_t* buffer, size_t capacity,
-                                   TC_bytes* out, uint64_t* created)
+static void command_ccl(uint8_t packed[TC_TWIC_CCL_FASCN_BYTES])
 {
-  const uint64_t max_age = (marsec_level == 1 ? 7u : 1u) * 24u * 60u * 60u;
-  if (scenario == CCL_NO_TIMESTAMP) {
-    TC_secure_zero(buffer, capacity);
-    return 0;
-  }
-  *created = scenario == STALE                                           ? 1788912000 - max_age - 1
-             : (scenario == CCL_EXPIRES || scenario == CCL_AGE_BOUNDARY) ? 1788912000 - max_age
-             : scenario == CCL_FUTURE                                    ? 1788912001
-                                                                         : 1788911950;
-  if (scenario == CHUID_DATE_EXPIRES || scenario == SECURITY_FINAL_DATE)
-    *created = 1788912000;
-  return example_twic_read_file(path, buffer, capacity, out);
+  memset(packed, 0xff, TC_TWIC_CCL_FASCN_BYTES);
+  if (scenario == CANCELLED)
+    memcpy(packed, test_card_fascn, TC_TWIC_CCL_FASCN_BYTES);
 }
 
 int example_twic_read_file(const char* path, uint8_t* buffer, size_t capacity, TC_bytes* out)
@@ -311,9 +299,7 @@ int example_twic_read_file(const char* path, uint8_t* buffer, size_t capacity, T
     munit_assert_string_equal(path, "ccl");
     length = TC_TWIC_CCL_FASCN_BYTES;
     munit_assert_size(length, <=, capacity);
-    memset(buffer, 0xff, length);
-    if (scenario == CANCELLED)
-      memcpy(buffer, test_card_fascn, length);
+    command_ccl(buffer);
   }
   *out = (TC_bytes){buffer, length};
   return 1;
@@ -901,10 +887,31 @@ static MunitResult command_workflow(const MunitParameter params[], void* context
       sha256_hex(content_root_der, content_root_length, content_root_digest);
     if (scenario == CHUID_ROOT_DIGEST_MISMATCH)
       content_root_digest[0] = content_root_digest[0] == '0' ? '1' : '0';
-    char* argv[40] = {
+    char* argv[48] = {
         "twic_authenticate", "--reader", "synthetic", "--root",   "root",   "--root-sha256",
         root_digest,         "--ccl",    "ccl",       "--issuer", "issuer", NULL};
     int argc = issued && scenario != MISSING_ISSUER ? 11 : 9;
+    const uint64_t max_age = (extended_reads ? 1u : 7u) * 24u * 60u * 60u;
+    uint64_t published = 1788911950;
+    if (scenario == STALE)
+      published = 1788912000 - max_age - 1;
+    else if (scenario == CCL_EXPIRES || scenario == CCL_AGE_BOUNDARY)
+      published = 1788912000 - max_age;
+    else if (scenario == CCL_FUTURE)
+      published = 1788912001;
+    else if (scenario == CHUID_DATE_EXPIRES || scenario == SECURITY_FINAL_DATE)
+      published = 1788912000;
+    char publication[21], ccl_digest[65];
+    snprintf(publication, sizeof publication, "%llu", (unsigned long long)published);
+    uint8_t packed[TC_TWIC_CCL_FASCN_BYTES];
+    command_ccl(packed);
+    sha256_hex(packed, sizeof packed, ccl_digest);
+    if (scenario == CCL_DIGEST_MISMATCH)
+      ccl_digest[0] = ccl_digest[0] == '0' ? '1' : '0';
+    argv[argc++] = "--ccl-sha256";
+    argv[argc++] = ccl_digest;
+    argv[argc++] = "--ccl-published";
+    argv[argc++] = publication;
     if (card.pss) {
       argv[argc++] = "--rsa-padding";
       argv[argc++] = "pss";
@@ -967,12 +974,12 @@ static MunitResult command_workflow(const MunitParameter params[], void* context
     munit_assert_uint(closed, ==, protected ? 1 : 0);
     if (scenario == CORE_LIMIT_FAILURE)
       munit_assert_uint(locked, ==, 0);
-    if (scenario == CCL_FUTURE || scenario == CCL_NO_TIMESTAMP) {
+    if (scenario == STALE || scenario == CCL_FUTURE || scenario == CCL_DIGEST_MISMATCH) {
       munit_assert_uint(opened, ==, 0);
       munit_assert_uint(commands, ==, 0);
     }
     if (scenario == CANCELLED || scenario == BAD_CERTIFICATE || scenario == STALE ||
-        scenario == CCL_FUTURE || scenario == CCL_NO_TIMESTAMP || scenario == INVALID_FASCN ||
+        scenario == CCL_FUTURE || scenario == CCL_DIGEST_MISMATCH || scenario == INVALID_FASCN ||
         scenario == UUID_NUMBER_MISMATCH || scenario == BAD_ROOT ||
         scenario == ROOT_DIGEST_MISMATCH || scenario == FILE_FAILURE || scenario == CLOCK_FAILURE ||
         scenario == LOCK_FAILURE || scenario == OPEN_FAILURE || scenario == SELECT_FAILURE ||
@@ -1014,7 +1021,36 @@ TC_TEST(command_arguments)
   char* argv[32] = {"twic_authenticate", "--reader", "synthetic", "--root", "root", "--ccl", "ccl",
                     "--marsec-level",    "1",        NULL};
   static const char* bad_numbers[] = {"", "-1", "+1", " 1", "1x", "18446744073709551616", "0", "4"};
+  char root_digest[65];
+  memset(root_digest, '0', sizeof root_digest - 1);
+  root_digest[sizeof root_digest - 1] = 0;
+  char* provisioned[] = {"twic_authenticate",
+                         "--reader",
+                         "synthetic",
+                         "--root",
+                         "root",
+                         "--root-sha256",
+                         root_digest,
+                         "--ccl",
+                         "ccl",
+                         "--ccl-sha256",
+                         root_digest,
+                         "--ccl-published",
+                         "1788912000",
+                         "--ccl-published",
+                         "1788912000",
+                         NULL};
   opened = locked = commands = 0;
+  munit_assert_int(example_twic_command_main(11, provisioned), ==, 2);
+  munit_assert_int(example_twic_command_main(15, provisioned), ==, 2);
+  provisioned[12] = "0";
+  munit_assert_int(example_twic_command_main(13, provisioned), ==, 2);
+  provisioned[12] = "18446744073709551616";
+  munit_assert_int(example_twic_command_main(13, provisioned), ==, 2);
+  provisioned[9] = "--ccl-published";
+  provisioned[10] = "1788912000";
+  munit_assert_int(example_twic_command_main(11, provisioned), ==, 2);
+  munit_assert_uint(locked, ==, 0);
   for (size_t i = 0; i < sizeof bad_numbers / sizeof *bad_numbers; ++i) {
     argv[8] = (char*)bad_numbers[i];
     munit_assert_int(example_twic_command_main(9, argv), ==, 2);

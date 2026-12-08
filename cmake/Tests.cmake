@@ -1265,7 +1265,6 @@ if(TINY_CRYPTO_BUILD_TESTS)
       target_compile_definitions(twic_authenticate_command PRIVATE TC_ENABLE_TWIC_CCL=1
         main=example_twic_command_main setrlimit=example_twic_setrlimit
         mlock=example_twic_mlock munlock=example_twic_munlock example_read_file=example_twic_read_file
-        example_read_created_file=example_twic_read_created_file
         example_twic_cancellation_check=example_twic_command_cancellation_check
         fopen=example_twic_fopen)
       tc_warnings(twic_authenticate_command)

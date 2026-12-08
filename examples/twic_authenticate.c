@@ -114,6 +114,7 @@ typedef struct {
   const char* reader;
   const char* root;
   const char* root_sha256;
+  const char* ccl_sha256;
   const char* ccl;
   const char* issuers[ISSUERS];
   size_t issuer_count;
@@ -124,7 +125,7 @@ typedef struct {
   const char* chuid_crls[CRLS];
   size_t chuid_issuer_count, chuid_crl_count;
   int chuid_ber, fips201_1_biometric, security_object, printed_plaintext;
-  uint64_t marsec_level, max_age, minimum_publication;
+  uint64_t marsec_level, max_age, minimum_publication, ccl_published;
   unsigned seen;
   int allow_rsa1024;
   TC_PIV_rsa_padding rsa_padding;
@@ -135,8 +136,8 @@ typedef struct {
 
 static const char usage[] =
     "Usage: twic_authenticate --reader NAME --root ROOT.der --root-sha256 HEX\n"
-    "  --ccl PACKED.bin\n"
-    "  [--marsec-level 1|2|3] (default: 1; CCL age uses file creation time)\n"
+    "  --ccl PACKED.bin --ccl-sha256 HEX --ccl-published UNIX\n"
+    "  [--marsec-level 1|2|3] (default: 1)\n"
     "  [--minimum-publication UNIX] [--issuer ISSUER.der] [--allow-rsa1024]\n"
     "  [--rsa-padding v15|pss] (default: v15)\n"
     "  [--cms-rsa-parameters null|allow-absent] (default: null; requires "
@@ -150,7 +151,8 @@ static const char usage[] =
     "  [--printed-plaintext] (requires --security-object and "
     "--tpk-hex)\n"
     "  [--extended-reads] [--piv-certificate-envelope]\n"
-    "Root and CCL files must be explicitly provisioned trust inputs.\n"
+    "Provision the root digest and the CCL image, digest and publication time from trusted "
+    "sources.\n"
     "Performs TWIC active-card authentication; leaves the PIN unchanged.";
 
 static int number(const char* text, uint64_t* out)
@@ -184,7 +186,9 @@ static int options_read(int argc, char** argv, Options* out)
     RSA_PADDING = 512,
     CMS_RSA_PARAMETERS = 1024,
     CHUID_ROOT_DIGEST = 2048,
-    REQUIRED = READER | ROOT | ROOT_DIGEST | CCL,
+    CCL_PUBLISHED = 4096,
+    CCL_DIGEST = 8192,
+    REQUIRED = READER | ROOT | ROOT_DIGEST | CCL | CCL_PUBLISHED | CCL_DIGEST,
     SECONDS_PER_DAY = 24 * 60 * 60
   };
   memset(out, 0, sizeof *out);
@@ -267,6 +271,13 @@ static int options_read(int argc, char** argv, Options* out)
     } else if (!strcmp(option, "--ccl")) {
       flag = CCL;
       out->ccl = value;
+    } else if (!strcmp(option, "--ccl-sha256")) {
+      flag = CCL_DIGEST;
+      out->ccl_sha256 = value;
+    } else if (!strcmp(option, "--ccl-published")) {
+      flag = CCL_PUBLISHED;
+      if (!number(value, &out->ccl_published) || !out->ccl_published)
+        return 0;
     } else if (!strcmp(option, "--chuid-root")) {
       flag = CHUID_ROOT;
       out->chuid_root = value;
@@ -351,7 +362,7 @@ static int hex_nibble(char value, uint8_t* out)
   return 1;
 }
 
-static int root_digest_match(TC_bytes encoded, const char* expected)
+static int sha256_matches(TC_bytes encoded, const char* expected)
 {
   uint8_t supplied[TC_SHA256_DIGESTLEN], actual[TC_SHA256_DIGESTLEN];
   if (!expected || strlen(expected) != sizeof supplied * 2)
@@ -380,7 +391,7 @@ static int root_read(TC_bytes encoded, const char* expected_digest, const TC_TLV
   enum { BASIC_CONSTRAINTS = 19, KEY_USAGE = 15, NAME_CONSTRAINTS = 30 };
   const TC_X509_workspace parser = parser_workspace();
   TC_X509_certificate root;
-  if (!root_digest_match(encoded, expected_digest) ||
+  if (!sha256_matches(encoded, expected_digest) ||
       TC_X509_read(encoded, limits, &parser, &root) != TC_TLV_OK ||
       TC_X509_store_anchor_from_certificate(&root, limits, &parser, anchor) != TC_TLV_OK)
     return 0;
@@ -950,10 +961,10 @@ int main(int argc, char** argv)
     failure = "Unable to load content-signer trust or revocation inputs";
     goto cleanup;
   }
-  uint64_t ccl_created;
   if (!example_read_file(options.root, root_bytes, sizeof root_bytes, &root) ||
       !root_read(root, options.root_sha256, &limits, &anchor, &max_certificates) ||
-      !example_read_created_file(options.ccl, ccl_bytes, sizeof ccl_bytes, &image, &ccl_created))
+      !example_read_file(options.ccl, ccl_bytes, sizeof ccl_bytes, &image) ||
+      !sha256_matches(image, options.ccl_sha256))
     goto cleanup;
   for (size_t i = 0; i < options.issuer_count; ++i) {
     if (!example_read_file(options.issuers[i], issuer_bytes[i], sizeof issuer_bytes[i],
@@ -963,8 +974,17 @@ int main(int argc, char** argv)
     }
     issuer_lengths[i] = candidates[i].length;
   }
+  TC_X509_path_options path = {0};
+  failure = "Unable to obtain a valid current time";
+  if (!example_card_now(&path.at))
+    goto cleanup;
+  int64_t started;
+  if (TC_X509_time_to_unix(&path.at, &started) != TC_TLV_OK || started < 0)
+    goto cleanup;
   TC_TWIC_CCL_index index;
-  const TC_TWIC_CCL_metadata metadata = {ccl_created, ccl_created};
+  /* TWIC Part 4 and 33 CFR 101.525 govern CCL updates. Keep the publication
+   * timestamp tied to the provisioned image digest across copies and imports. */
+  const TC_TWIC_CCL_metadata metadata = {options.ccl_published, (uint64_t)started};
   failure = "Invalid or oversized packed CCL image";
   if (TC_TWIC_CCL_index_from_memory(&image, CCL_BYTES / TC_TWIC_CCL_FASCN_BYTES, &index) !=
           TC_TWIC_CCL_OK ||
@@ -975,13 +995,6 @@ int main(int argc, char** argv)
   const TC_RSA_workspace rsa = {sensitive.rsa, sizeof sensitive.rsa / sizeof *sensitive.rsa};
   const TC_X509_native_workspace native = {&sensitive.ec, &rsa,
                                            TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
-  TC_X509_path_options path = {0};
-  failure = "Unable to obtain a valid current time";
-  if (!example_card_now(&path.at))
-    goto cleanup;
-  int64_t started;
-  if (TC_X509_time_to_unix(&path.at, &started) != TC_TLV_OK || started < 0)
-    goto cleanup;
   TC_TWIC_CCL_freshness_policy freshness = {(uint64_t)started, options.max_age,
                                             options.minimum_publication};
   failure = "CCL publication metadata is stale or invalid";
