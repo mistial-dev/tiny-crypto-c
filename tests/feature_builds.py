@@ -15,6 +15,7 @@ code or data when compiled directly with the same flags. Value
 options keep their defaults except where a switch requires a selection.
 
 Usage: feature_builds.py --cc CC --nm NM --binary-dir DIR [--feature MACRO ...]
+                         [--shard INDEX COUNT]
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -328,7 +329,13 @@ def main():
     parser.add_argument("--cxx", help="also compile the C++ wrapper headers with this compiler")
     parser.add_argument("--binary-dir", required=True, type=Path)
     parser.add_argument("--feature", action="append", help="limit the run to these macros")
+    parser.add_argument("--shard", nargs=2, type=int, default=(0, 1), metavar=("INDEX", "COUNT"),
+                        help="run one shard of the matrix, indexed from zero")
     arguments = parser.parse_args()
+    shard, count = arguments.shard
+    if not 0 <= shard < count:
+        parser.error("--shard requires 0 <= INDEX < COUNT")
+    partition = slice(shard, None, count)
 
     features = feature_registry.features()
     macros = switch_macros()
@@ -339,7 +346,7 @@ def main():
         targets.extend((*SCP_ROLES, "TC_SCP_ENABLE_11"))
     # The minimal core: every switch off.
     core = "core" if not arguments.feature or "core" in arguments.feature else None
-    targets = [target for target in targets if target != "core"]
+    targets = [target for target in targets if target != "core"][partition]
     with ThreadPoolExecutor(max_workers=4) as pool:
         selections = list(pool.map(lambda target: minimal_selection(arguments.cc, macros, target),
                                    targets))
@@ -350,10 +357,10 @@ def main():
         if target in HASH_PRIMITIVE_PROFILES:
             excluded.append("tc_hash_info_get")
         jobs.append((target, values, arguments.binary_dir / target, required, excluded))
-    if core:
+    if core and shard == 0:
         jobs.append(("core", {macro: 0 for macro in macros}, arguments.binary_dir / "core"))
     if not arguments.feature:
-        jobs.extend(key_operation_builds(macros, arguments.binary_dir))
+        jobs.extend(list(key_operation_builds(macros, arguments.binary_dir))[partition])
     jobs.extend(private_der_builds(macros, arguments.binary_dir, targets))
     with ThreadPoolExecutor(max_workers=2) as pool:
         failures = [failure for failure in

@@ -95,11 +95,17 @@ if(TINY_CRYPTO_BUILD_TESTS)
       if(tc_feature_size)
         set(tc_feature_build_size --size ${tc_feature_size})
       endif()
-      add_test(NAME test_single_features
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/feature_builds.py
-          --cc ${CMAKE_C_COMPILER} --nm ${CMAKE_NM} ${tc_feature_build_cxx} ${tc_feature_build_size}
-          --binary-dir ${CMAKE_CURRENT_BINARY_DIR}/single-features)
-      set_tests_properties(test_single_features PROPERTIES LABELS extended)
+      set(tc_feature_shards 8)
+      math(EXPR tc_feature_last_shard "${tc_feature_shards} - 1")
+      foreach(shard RANGE ${tc_feature_last_shard})
+        set(test_name test_single_features_${shard})
+        add_test(NAME ${test_name}
+          COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/feature_builds.py
+            --cc ${CMAKE_C_COMPILER} --nm ${CMAKE_NM} ${tc_feature_build_cxx} ${tc_feature_build_size}
+            --shard ${shard} ${tc_feature_shards}
+            --binary-dir ${CMAKE_CURRENT_BINARY_DIR}/single-features/${shard})
+        set_tests_properties(${test_name} PROPERTIES LABELS extended TIMEOUT 600 PROCESSORS 4)
+      endforeach()
     endif()
     add_test(NAME test_doc_sync
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_doc_sync.py)
