@@ -55,9 +55,10 @@ check, so call the helper at the application's policy boundary.
 
 Deployment rules:
 
-- TSA's *TWIC NEXGEN & Legacy, Part 4, version 4*, §2.6 directs PACS implementations to download
-  daily, verify the message digest, keep the previous list and warn after an unavailable or empty
-  download, and warn when the list is older than three days.
+- TSA's *TWIC NEXGEN & Legacy, Part 4*, v4 §2.6 and October 2026 §2.7 require regular retrieval
+  and verification of the message digest. Keep the previous list if the download is unavailable
+  or empty. An empty download requires a warning. TSA recommends daily retrieval and warnings
+  for an unavailable download or a list older than three days.
 - For maritime checks,
   [33 CFR 101.525](https://www.ecfr.gov/current/title-33/chapter-I/subchapter-H/part-101/subpart-E/section-101.525)
   limits information age to seven days at MARSEC Level 1 and one day at Levels 2 and 3, requires an
