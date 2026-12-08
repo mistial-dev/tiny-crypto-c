@@ -185,10 +185,47 @@ fn optional_borrowed_span(
     input: &[u8],
     bytes: tiny_crypto_c_sys::TC_bytes,
 ) -> Result<Option<&[u8]>, Error> {
+    map_optional_native_span(bytes, |span| borrowed_span(input, span))
+}
+
+#[cfg(any(
+    tc_piv_application,
+    tc_piv_inventory,
+    tc_piv_printed,
+    tc_piv_chuid,
+    tc_piv_certificate_read,
+    tc_piv_certificate_decode,
+    tc_cms_signed_data,
+    tc_capability = "piv-object-key-history",
+    tc_capability = "x509-extension-name-constraints",
+    tc_capability = "x509-extension-policies",
+    tc_piv_certificate_identity,
+    tc_der_borrowed,
+    tc_x509_signed_callback,
+    tc_x509_resolved_digest_callback,
+    tc_capability = "eac-cvc-read",
+    tc_capability = "eac-cvc-public-key",
+    tc_x509_public_key,
+    tc_x509_certificate,
+    tc_x509_anchor,
+    tc_capability = "x509-extension-authority-key-id",
+    tc_x509_crl_prepare,
+    tc_capability = "x509-crl-read",
+    tc_capability = "x509-crl-extensions",
+    tc_capability = "x509-ocsp-read",
+    tc_cms_signers,
+    tc_cms_attributes,
+    tc_capability = "scp11-host-core",
+    tc_capability = "scp11-card-core",
+))]
+fn map_optional_native_span<T>(
+    bytes: tiny_crypto_c_sys::TC_bytes,
+    map: impl FnOnce(tiny_crypto_c_sys::TC_bytes) -> Result<T, Error>,
+) -> Result<Option<T>, Error> {
     if bytes.data.is_null() && bytes.length == 0 {
         return Ok(None);
     }
-    borrowed_span(input, bytes).map(Some)
+    map(bytes).map(Some)
 }
 
 #[cfg(any(

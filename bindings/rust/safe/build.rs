@@ -582,10 +582,10 @@ fn main() {
         emit_cfg(condition, active);
     }
     for (condition, prefix) in [("tc_lds", "lds-"), ("tc_lds_hash_check", "lds-hash-check-")] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if selected.split(',').any(|name| name.starts_with(prefix)) {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(
+            condition,
+            capabilities.clone().any(|name| name.starts_with(prefix)),
+        );
     }
     for (condition, prefix) in [
         ("tc_aamva", "aamva-"),
@@ -600,14 +600,12 @@ fn main() {
         ("tc_x509_signature", "x509-signature-"),
         ("tc_twic_ccl_index", "twic-ccl-index-"),
     ] {
-        println!("cargo:rustc-check-cfg=cfg({condition})");
-        if selected.split(',').any(|name| name.starts_with(prefix))
-            || (condition == "tc_fascn"
-                && selected.split(',').any(|name| name == "twic-uuid-match"))
-            || (condition == "tc_x509_signature" && key_challenge)
-        {
-            println!("cargo:rustc-cfg={condition}");
-        }
+        emit_cfg(
+            condition,
+            capabilities.clone().any(|name| name.starts_with(prefix))
+                || (condition == "tc_fascn" && enabled("twic-uuid-match"))
+                || (condition == "tc_x509_signature" && key_challenge),
+        );
     }
     emit_cfg("tc_twic_crypto", capabilities.clone().any(twic_crypto));
     emit_cfg(

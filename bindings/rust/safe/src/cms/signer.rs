@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::read_policy;
-use crate::der_algorithm::{optional_span, AlgorithmIdentifier};
 use crate::tlv::{Frames, Limits};
 use crate::{borrowed_span, span, status, Error};
+use crate::{der_algorithm::AlgorithmIdentifier, optional_borrowed_span};
 use core::mem::MaybeUninit;
 use tiny_crypto_c_sys as sys;
 
@@ -75,8 +75,8 @@ impl<'input> SignerInfo<'input> {
             digest_algorithm: AlgorithmIdentifier::from_native(input, data.digest_algorithm)?,
             signature_algorithm: AlgorithmIdentifier::from_native(input, data.signature_algorithm)?,
             signature: borrowed_span(input, data.signature)?,
-            signed_attributes: optional_span(input, data.signed_attributes)?,
-            unsigned_attributes: optional_span(input, data.unsigned_attributes)?,
+            signed_attributes: optional_borrowed_span(input, data.signed_attributes)?,
+            unsigned_attributes: optional_borrowed_span(input, data.unsigned_attributes)?,
         })
     }
 }

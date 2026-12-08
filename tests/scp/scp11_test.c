@@ -906,6 +906,10 @@ static MunitResult scp11_shared_info_encoding(const MunitParameter params[], voi
   (void)params;
   (void)data;
 
+  size_t required = 0;
+  munit_assert_int(TC_SCP11_handshake_scratch_size(TC_EC_P256, TC_SCP11_A, 0, 0, 0, &required), ==,
+                   TC_SCP_OK);
+  munit_assert_size(required, >=, 64);
   munit_assert_int(TC_SCP11_shared_info_encode(&auth, empty, empty,
                                                (TC_buffer){output, sizeof output}, &written),
                    ==, TC_SCP_OK);
@@ -1120,6 +1124,14 @@ static MunitResult scp11a_key_agreement_kat(const MunitParameter params[], void*
           TC_SCP11_messaging_init(session, TC_SCP_ROLE_HOST, TC_SCP03_S8, &auth, &keys,
                                   (TC_bytes){expected_receipt, sizeof expected_receipt}),
           ==, TC_SCP_OK);
+      size_t required = 0;
+      munit_assert_int(TC_SCP11_message_capacity(session, TC_SCP_COMMAND_PROTECT, 0,
+                                                 clear.data.length, &required),
+                       ==, TC_SCP_OK);
+      munit_assert_size(required, ==, sizeof expected);
+      uint32_t protected_ne = 0;
+      munit_assert_int(TC_SCP11_session_response_ne(session, 32, &protected_ne), ==, TC_SCP_OK);
+      munit_assert_uint32(protected_ne, >, 32);
       munit_assert_int(TC_SCP11_session_command_protect(
                            session, clear, (TC_buffer){protected_data, sizeof protected_data},
                            &protected_command, &protected_length),
@@ -1152,6 +1164,10 @@ static MunitResult scp11a_key_agreement_kat(const MunitParameter params[], void*
       munit_assert_size(clear_length, ==, sizeof expected_reply);
       munit_assert_memory_equal(clear_length, expected_reply, clear_reply);
 
+      TC_SCP11_session_abort(session);
+      munit_assert_int(TC_SCP11_message_capacity(session, TC_SCP_COMMAND_PROTECT, 0,
+                                                 clear.data.length, &required),
+                       !=, TC_SCP_OK);
       TC_SCP11_session_clear(session);
       munit_assert_int(
           TC_SCP11_messaging_init(session, TC_SCP_ROLE_HOST, TC_SCP03_S8, &auth, &keys,

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::{
+    accepted,
     key_proof::{WorkBudget, Workspace as ProofWorkspace},
     CardError,
 };
@@ -16,7 +17,7 @@ use crate::{
     twic_ccl::{CclError, Fascn, Freshness, Publication, Snapshot},
     x509::{
         read_certificate,
-        trust::{Context, OutcomeFor, Rejection},
+        trust::{Context, Rejection},
         Certificate, CertificateWorkspace, PublicKey, SignatureBudget, SignatureInput, UtcTime,
     },
     Error,
@@ -374,11 +375,13 @@ pub(super) fn unix(at: UtcTime) -> Result<u64, AuthenticationError> {
     u64::try_from(at.to_unix_seconds()).map_err(|_| AuthenticationError::Time(Error::Invalid))
 }
 
-pub(super) fn accepted<Report>(
-    outcome: OutcomeFor<Report>,
-    check: Check,
-) -> Result<Report, AuthenticationError> {
-    outcome
-        .into_result()
-        .map_err(|rejection| AuthenticationError::Trust { check, rejection })
+impl super::TrustCheck for Check {
+    type Error = AuthenticationError;
+
+    fn rejected(self, rejection: Rejection) -> Self::Error {
+        AuthenticationError::Trust {
+            check: self,
+            rejection,
+        }
+    }
 }

@@ -68,6 +68,17 @@ impl<'input, 'content> AuthenticatedSecurity<'input, 'content> {
         &self.signer
     }
 
+    #[cfg(tc_piv_security_digest)]
+    pub(super) fn metered_mapping(
+        &self,
+        budget: &mut SignatureBudget,
+    ) -> Result<DataGroupMap<'input>, Error> {
+        let mapping = self.mapping();
+        // Each record is three bytes and the parsed map has at most 16 records.
+        budget.charge(mapping.encoded().len())?;
+        Ok(mapping)
+    }
+
     /// Compare the signed LDS digest for the container's declared group.
     ///
     /// Supply the exact container value bytes in order. For a 53 or 7E
@@ -85,9 +96,7 @@ impl<'input, 'content> AuthenticatedSecurity<'input, 'content> {
         if parts.is_empty() {
             return Err(Error::Argument);
         }
-        // Each map entry is three octets and the parsed map is bounded to 16.
-        budget.charge(self.mapping().encoded().len())?;
-        let Some(group) = self.mapping().group_for(container_id) else {
+        let Some(group) = self.metered_mapping(budget)?.group_for(container_id) else {
             return Ok(DigestCheck::Unmapped);
         };
         self.check_mapped_group(group, parts, frames, budget)

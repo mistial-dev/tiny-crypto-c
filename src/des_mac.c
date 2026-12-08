@@ -490,8 +490,8 @@ static TC_status tc_des_iso9797_verify(TC_DES_ISO9797_algorithm algorithm,
       !tc_internal_span_valid(msg.data, msg.length))
     return TC_ERROR;
   uint8_t full[TC_DES_BLOCKLEN];
-  const TC_status status =
-      tc_des_iso9797_compute(algorithm, padding, key, msg, (TC_buffer){full, tag.length}, 1);
+  const TC_status status = tc_des_iso9797_compute(algorithm, padding, key, msg,
+                                                  (TC_buffer){full, tag.length}, TC_ISO9797_VERIFY);
   return tc_internal_verify_tag(status, full, sizeof full, tag.data, tag.length);
 }
 

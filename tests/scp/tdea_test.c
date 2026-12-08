@@ -63,6 +63,17 @@ TC_TEST(scp01_independent_known_answer)
                        (TC_bytes){card8, sizeof card8}, (TC_buffer){cryptogram, sizeof cryptogram}),
                    ==, TC_SCP_OK);
   munit_assert_memory_equal(8, scp01_host_cryptogram, cryptogram);
+  const TC_bytes encryption_key = {keys.encryption, sizeof keys.encryption};
+  const TC_bytes host_challenge = {host, sizeof host}, card_challenge = {card8, sizeof card8};
+  munit_assert_int(TC_SCP01_card_cryptogram_verify(
+                       &workspace, encryption_key, host_challenge, card_challenge,
+                       (TC_bytes){scp01_card_cryptogram, sizeof scp01_card_cryptogram}),
+                   ==, TC_SCP_OK);
+  cryptogram[0] ^= 1;
+  munit_assert_int(
+      TC_SCP01_host_cryptogram_verify(&workspace, encryption_key, host_challenge, card_challenge,
+                                      (TC_bytes){cryptogram, sizeof scp01_host_cryptogram}),
+      ==, TC_SCP_INVALID);
   munit_assert_memory_equal(sizeof workspace, (uint8_t[sizeof workspace]){0}, &workspace);
   TC_SCP01_session_keys_clear(&keys);
   return MUNIT_OK;
@@ -322,6 +333,8 @@ TC_TEST(scp01_host_card_state_and_i_options)
   munit_assert_uint8(decoded.cla, ==, 0xff);
   munit_assert_int(card_session.state, ==, TC_SCP_SESSION_ABORTED);
   TC_SCP01_session_clear(&host_session);
+  TC_SCP01_session_abort(&card_session);
+  munit_assert_int(card_session.state, ==, TC_SCP_SESSION_ABORTED);
   TC_SCP01_session_clear(&card_session);
   munit_assert_memory_equal(sizeof host_session, (uint8_t[sizeof host_session]){0}, &host_session);
   return MUNIT_OK;
@@ -452,6 +465,11 @@ TC_TEST(scp02_explicit_implicit_rmac_and_limits)
       TC_SCP02_card_session_cryptogram(&card_session, (TC_buffer){card_auth, sizeof card_auth}), ==,
       TC_SCP_OK);
   munit_assert_memory_equal(sizeof card_auth, card_cryptogram02, card_auth);
+  munit_assert_int(TC_SCP02_host_cryptogram_verify(
+                       &workspace, (TC_bytes){host_session.keys.encryption, 16},
+                       (TC_bytes){host, sizeof host}, (TC_bytes){sequence, sizeof sequence},
+                       (TC_bytes){card6, sizeof card6}, (TC_bytes){scp02_external, 8}),
+                   ==, TC_SCP_OK);
   authenticate_scp02(&host_session, &card_session, 0x84, scp02_external);
   TC_SCP02_session empty_host = host_session, empty_card = card_session;
   const TC_SCP_command empty = {0x80, 0xca, 0, 0, {NULL, 0}};
@@ -663,6 +681,8 @@ TC_TEST(scp02_explicit_implicit_rmac_and_limits)
   munit_assert_int(TC_SCP02_session_init(&host_session, &high_counter, &workspace), ==,
                    TC_SCP_LIMIT);
   TC_SCP02_session_clear(&host_session);
+  TC_SCP02_session_abort(&card_session);
+  munit_assert_int(card_session.state, ==, TC_SCP_SESSION_ABORTED);
   TC_SCP02_session_clear(&card_session);
   return MUNIT_OK;
 }

@@ -17,17 +17,17 @@ use super::{decode, ffi, Error};
 use crate::borrowed_span;
 
 #[cfg(any(
-    tc_capability = "der-private-key-info",
-    tc_capability = "der-rsa-key-read"
-))]
-use crate::der_algorithm::optional_span;
-#[cfg(any(
     tc_capability = "der-algorithm-identifier",
     tc_capability = "der-subject-public-key",
     tc_capability = "der-private-key-info",
     tc_capability = "der-rsa-key-read"
 ))]
 pub use crate::der_algorithm::AlgorithmIdentifier;
+#[cfg(any(
+    tc_capability = "der-private-key-info",
+    tc_capability = "der-rsa-key-read"
+))]
+use crate::optional_borrowed_span;
 
 #[cfg(tc_capability = "der-algorithm-identifier")]
 /// Read one AlgorithmIdentifier. Check its parameters against the OID before use.
@@ -75,14 +75,14 @@ pub struct PrivateKeyInfo<'input> {
 ))]
 impl<'input> PrivateKeyInfo<'input> {
     fn from_native(input: &'input [u8], key: ffi::TC_DER_private_key) -> Result<Self, Error> {
-        let public_key = optional_span(input, key.public_key)?.map(|bytes| BitString {
+        let public_key = optional_borrowed_span(input, key.public_key)?.map(|bytes| BitString {
             bytes,
             unused: key.public_key_unused as u8,
         });
         Ok(Self {
             algorithm: AlgorithmIdentifier::from_native(input, key.algorithm)?,
             key: borrowed_span(input, key.key)?,
-            attributes: optional_span(input, key.attributes)?,
+            attributes: optional_borrowed_span(input, key.attributes)?,
             public_key,
         })
     }

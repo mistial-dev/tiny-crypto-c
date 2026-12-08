@@ -2,9 +2,10 @@
 //! Authenticate a Legacy TWIC through its TWIC and PIV applications.
 
 use super::{
+    accepted,
     credential_objects::match_digest,
     key_proof,
-    twic_authentication::{accepted, finish, unix, validate_retained, Credential, Trust},
+    twic_authentication::{finish, unix, validate_retained, Credential, Trust},
     CardError, Link, ObjectForm, Transport, PIV_APPLICATION, TWIC_APPLICATION,
 };
 use crate::{

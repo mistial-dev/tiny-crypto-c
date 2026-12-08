@@ -121,7 +121,7 @@ static TC_TLV_result prepare_begin(const TC_source* source, const TC_X509_crl_ta
                                            &options->parsing, &tree, &algorithm);
   if (result != TC_TLV_OK)
     return result;
-  if (hashes != TC_CRL_PREPARE_ALL_ENABLED && !tc_hash_sha_selected(algorithm.hash, hashes))
+  if (!tc_hash_sha_selected_or_all(algorithm.hash, hashes, TC_CRL_PREPARE_ALL_ENABLED))
     return TC_TLV_UNSUPPORTED;
   /* Entries of a CRL with unusable extensions cannot be interpreted. The zero
    * iterator yields no entries, so every target completes unmatched, and the

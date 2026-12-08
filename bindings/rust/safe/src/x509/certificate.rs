@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::{AlgorithmIdentifier, CertificateWorkspace, PublicKey, UtcTime};
-use crate::der_algorithm::optional_span;
+use crate::optional_borrowed_span;
 use crate::tlv::Limits;
 use crate::{borrowed_span, complete_read_status, span, Error};
 use core::mem::MaybeUninit;
@@ -166,7 +166,7 @@ impl<'a> Certificate<'a> {
             issuer: borrowed_span(der, certificate.issuer)?,
             subject: borrowed_span(der, certificate.subject)?,
             subject_public_key_info: borrowed_span(der, certificate.spki)?,
-            extensions: optional_span(der, certificate.extensions)?,
+            extensions: optional_borrowed_span(der, certificate.extensions)?,
             signature: borrowed_span(der, certificate.signature)?,
             signature_algorithm: AlgorithmIdentifier::from_native(
                 der,

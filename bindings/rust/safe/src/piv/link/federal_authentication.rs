@@ -6,6 +6,7 @@ use super::credential_objects::biometric_value;
 #[cfg(any(tc_piv_key_proof_rsa_v15, tc_piv_key_proof_rsa_pss))]
 use super::key_proof::RsaPadding;
 use super::{
+    accepted,
     credential_objects::{match_digest, match_mapped_digest, DigestError, ReadError},
     key_proof::{
         Policy as ProofPolicy, Request as ProofRequest, Slot, WorkBudget,
@@ -35,7 +36,7 @@ use crate::{
     tlv::Limits,
     x509::{
         read_certificate,
-        trust::{Context, OutcomeFor, Rejection, Scratch as TrustScratch},
+        trust::{Context, Rejection, Scratch as TrustScratch},
         CertificateWorkspace, PublicKey, SignatureBudget, SignatureInput, UtcTime,
     },
     Entropy, Error,
@@ -635,10 +636,8 @@ impl<T: Transport> Link<'_, T> {
             tc_capability = "piv-biometric-authenticate-face-piv"
         ))]
         let mut face = None;
-        let mapping = security.mapping();
-        execution
-            .signature_work
-            .charge(mapping.encoded().len())
+        let mapping = security
+            .metered_mapping(execution.signature_work)
             .map_err(security_error)?;
         for entry in mapping
             .entries()
@@ -919,8 +918,13 @@ fn decode_slot<'input>(
     )
 }
 
-fn accepted<T>(outcome: OutcomeFor<T>, check: Check) -> Result<T, AuthenticationError> {
-    outcome
-        .into_result()
-        .map_err(|rejection| AuthenticationError::Trust { check, rejection })
+impl super::TrustCheck for Check {
+    type Error = AuthenticationError;
+
+    fn rejected(self, rejection: Rejection) -> Self::Error {
+        AuthenticationError::Trust {
+            check: self,
+            rejection,
+        }
+    }
 }

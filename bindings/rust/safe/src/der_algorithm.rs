@@ -25,18 +25,6 @@ use crate::borrowed_span;
 use crate::Error;
 use tiny_crypto_c_sys as ffi;
 
-#[cfg(any(
-    tc_der_borrowed,
-    tc_x509_public_key,
-    tc_x509_certificate,
-    tc_x509_anchor,
-    tc_x509_crl_prepare,
-    tc_capability = "x509-crl-read",
-    tc_capability = "x509-ocsp-read",
-    tc_cms_signers,
-))]
-pub(crate) use crate::optional_borrowed_span as optional_span;
-
 /// Borrowed fields of an encoded AlgorithmIdentifier.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AlgorithmIdentifier<'input> {
@@ -84,7 +72,7 @@ impl<'input> AlgorithmIdentifier<'input> {
     ) -> Result<Self, Error> {
         Ok(Self {
             oid: borrowed_span(input, algorithm.oid)?,
-            parameters: optional_span(input, algorithm.parameters)?,
+            parameters: crate::optional_borrowed_span(input, algorithm.parameters)?,
         })
     }
 
@@ -93,14 +81,9 @@ impl<'input> AlgorithmIdentifier<'input> {
         algorithm: ffi::TC_DER_algorithm,
         lend: impl Fn(ffi::TC_bytes) -> Result<&'input [u8], Error>,
     ) -> Result<Self, Error> {
-        let parameters = algorithm.parameters;
         Ok(Self {
             oid: lend(algorithm.oid)?,
-            parameters: if parameters.data.is_null() && parameters.length == 0 {
-                None
-            } else {
-                Some(lend(parameters)?)
-            },
+            parameters: crate::map_optional_native_span(algorithm.parameters, lend)?,
         })
     }
 }
