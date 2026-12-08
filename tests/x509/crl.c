@@ -2137,7 +2137,8 @@ TC_TEST(extension_policy)
       {TC_X509_CRL_EXT_FRESHEST, 0, TC_TLV_OK},
       {TC_X509_CRL_EXT_FRESHEST, TC_X509_CRL_EXT_FRESHEST, TC_TLV_INVALID},
       {TC_X509_CRL_EXT_ISSUER_ALT, TC_X509_CRL_EXT_ISSUER_ALT, TC_TLV_OK},
-      {TC_X509_CRL_EXT_AUTHORITY, TC_X509_CRL_EXT_AUTHORITY, TC_TLV_OK},
+      {TC_X509_CRL_EXT_AUTHORITY, 0, TC_TLV_OK},
+      {TC_X509_CRL_EXT_AUTHORITY, TC_X509_CRL_EXT_AUTHORITY, TC_TLV_INVALID},
       {TC_X509_CRL_EXT_DELTA | TC_X509_CRL_EXT_FRESHEST, TC_X509_CRL_EXT_DELTA, TC_TLV_INVALID},
       {TC_X509_CRL_EXT_NUMBER | TC_X509_CRL_EXT_DELTA | TC_X509_CRL_EXT_DISTRIBUTION,
        TC_X509_CRL_EXT_DELTA | TC_X509_CRL_EXT_DISTRIBUTION, TC_TLV_OK},
@@ -3308,15 +3309,22 @@ TC_TEST(record_index_failures)
     uint8_t arc;
     int critical;
     TC_TLV_result policy;
-  } cases[] = {{20, 0, TC_TLV_OK}, {20, 1, TC_TLV_INVALID}, {127, 1, TC_TLV_UNSUPPORTED}};
+  } cases[] = {{20, 0, TC_TLV_OK},
+               {20, 1, TC_TLV_INVALID},
+               {35, 0, TC_TLV_OK},
+               {35, 1, TC_TLV_INVALID},
+               {127, 1, TC_TLV_UNSUPPORTED}};
   for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
     fixture original = make_crl(2, 0);
     input = original;
     input.length = original.outer_algorithm;
     const size_t wrapper = input.length;
     append(&input, (const uint8_t[]){0xa0, 0, 0x30, 0}, 4);
+    const uint8_t authority[] = {0x30, 3, 0x80, 1, 9};
+    const uint8_t number[] = {2, 1, 9};
     append_extension(&input, cases[i].arc, cases[i].critical,
-                     (TC_bytes){(const uint8_t[]){2, 1, 9}, 3});
+                     cases[i].arc == 35 ? (TC_bytes){authority, sizeof authority}
+                                        : (TC_bytes){number, sizeof number});
     input.bytes[wrapper + 1] = (uint8_t)(input.length - wrapper - 2);
     input.bytes[wrapper + 3] = (uint8_t)(input.length - wrapper - 4);
     input.bytes[3] = (uint8_t)(input.length - 4);

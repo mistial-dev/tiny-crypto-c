@@ -41,7 +41,9 @@ TC_TLV_result tc_x509_crl_extension_policy(const TC_X509_crl_extensions* info)
                          TC_X509_CRL_EXT_AUTHORITY | TC_X509_CRL_EXT_DISTRIBUTION |
                          TC_X509_CRL_EXT_FRESHEST | TC_X509_CRL_EXT_ISSUER_ALT;
   const unsigned must_be_critical = TC_X509_CRL_EXT_DELTA | TC_X509_CRL_EXT_DISTRIBUTION;
-  const unsigned must_be_noncritical = TC_X509_CRL_EXT_NUMBER | TC_X509_CRL_EXT_FRESHEST;
+  /* RFC 5280 5.2.1, 5.2.3 and 5.2.6 require noncritical extensions. */
+  const unsigned must_be_noncritical =
+      TC_X509_CRL_EXT_NUMBER | TC_X509_CRL_EXT_FRESHEST | TC_X509_CRL_EXT_AUTHORITY;
   if (!info || (info->present & ~known) || (info->critical & ~info->present))
     return TC_TLV_ARGUMENT;
   if (info->unknown_critical_oid.length)
