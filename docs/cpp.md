@@ -135,7 +135,8 @@ which block and feedback methods are available. `DES::encrypt_cbc_inverse` and
 ## GCM streaming
 
 `GCM` streams encryption only. Supply all AAD before the first `encrypt_update`, which encrypts
-data in place. `encrypt_finish` writes exactly `tag_length()` bytes and consumes the key. Decrypt
+data in place. Give `encrypt_finish` at least `tag_length()` bytes of capacity. It writes exactly
+`tag_length()` bytes, leaves spare capacity unchanged and consumes the key. Decrypt
 with the one-shot `gcm_decrypt` or `gcm_decrypt_short_tag`, which verify the tag before releasing
 any plaintext. A `GCM` object initialized with a short tag follows the `_short_tag` rules of
 [tag lengths](api.md#tag-lengths).

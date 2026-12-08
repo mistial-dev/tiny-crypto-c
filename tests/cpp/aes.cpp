@@ -452,11 +452,16 @@ TEST_CASE("AES GCM clear and failed re-init leave the object unkeyed")
   CHECK(gcm.init_short_tag({v->key, v->key_len - 1}, iv, 8) == TC_ERROR);
   CHECK(gcm.aad_update({block, 1}) == TC_ERROR);
 
-  /* The array overload of encrypt_finish needs exactly tag_length() bytes. */
-  REQUIRE(gcm.init(key, iv) == TC_OK);
-  uint8_t long_tag[TC_AES_BLOCKLEN + 1];
-  CHECK(gcm.encrypt_finish(long_tag) == TC_ERROR);
-  CHECK(gcm.encrypt_finish(tag) == TC_OK);
+  /* The native capacity contract allows spare output bytes. */
+  REQUIRE(gcm.init(key, iv, 12) == TC_OK);
+  uint8_t short_tag[11] = {0};
+  CHECK(gcm.encrypt_finish(short_tag) == TC_ERROR);
+  for (uint8_t byte : short_tag)
+    CHECK(byte == 0);
+  std::memset(tag, 0x5a, sizeof tag);
+  REQUIRE(gcm.encrypt_finish(tag) == TC_OK);
+  for (size_t i = 12; i < sizeof tag; ++i)
+    CHECK(tag[i] == 0x5a);
   CHECK(gcm.encrypt_finish(tag) == TC_ERROR);
   CHECK(noexcept(gcm.clear()));
 }

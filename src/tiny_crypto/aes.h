@@ -296,10 +296,11 @@ TC_status TC_AES_GCM_aad_update(struct TC_AES_GCM_ctx* ctx, TC_bytes aad);
 TC_status TC_AES_GCM_encrypt_update(struct TC_AES_GCM_ctx* ctx, TC_buffer buf);
 
 /* Write the tag_len-byte tag chosen at init (section 7.1 steps 5 and 6).
- * tag must be disjoint from ctx. Returns TC_OK, or TC_ERROR with tag and ctx
- * unchanged for a NULL argument, an overlap, or a context that was never
- * initialized or is finished. Otherwise finish consumes ctx and wipes it,
- * and a cipher backend failure returns TC_ERROR with tag unchanged. */
+ * Provide at least tag_len bytes of capacity and keep the written bytes
+ * disjoint from ctx. Bytes beyond the tag stay unchanged. Returns TC_ERROR
+ * with tag and ctx unchanged for a NULL argument, short capacity, overlap,
+ * or an uninitialized or finished context. Otherwise finish consumes and
+ * wipes ctx. A cipher backend failure returns TC_ERROR with tag unchanged. */
 TC_status TC_AES_GCM_encrypt_finish(struct TC_AES_GCM_ctx* ctx, TC_buffer tag);
 
 /* Wipe the key schedule, hash subkey and authentication state. NULL is

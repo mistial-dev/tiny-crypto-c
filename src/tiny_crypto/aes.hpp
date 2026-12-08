@@ -196,13 +196,11 @@ public:
   {
     return encrypt_update(buffer{data, N});
   }
-  /* tag.capacity must equal tag_length(). Another capacity returns TC_ERROR
-   * and keeps the state. */
+  /* Writes tag_length() bytes. A smaller capacity returns TC_ERROR and
+   * preserves the state and output. */
   TC_CPP_NODISCARD TC_status encrypt_finish(buffer tag) noexcept
   {
-    return tag.capacity == ctx_.tag_len
-               ? TC_AES_GCM_encrypt_finish(&ctx_, TC_buffer{tag.data, tag.capacity})
-               : TC_ERROR;
+    return TC_AES_GCM_encrypt_finish(&ctx_, tag);
   }
   template <size_t N> TC_CPP_NODISCARD TC_status encrypt_finish(uint8_t (&tag)[N]) noexcept
   {
