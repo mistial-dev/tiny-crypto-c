@@ -95,6 +95,9 @@ TC_TLV_result tc_x509_crl_source_layout(tc_source_reader* reader, tc_x509_crl_la
     result = source_field(reader, &cursor, tbs.end, &field);
   }
   if (result == TC_TLV_OK && source_tag(&field, 0x30)) {
+    /* RFC 5280 5.1.2.6 requires omission when there are no entries. */
+    if (field.value_offset == field.end)
+      return TC_TLV_INVALID;
     parsed.revoked = source_span(&field);
     result = source_field(reader, &cursor, tbs.end, &field);
   }
@@ -286,7 +289,8 @@ TC_TLV_result tc_x509_crl_source_entries_init(tc_source_reader* reader, tc_sourc
         reader, encoded.offset, encoded.offset + encoded.length, UINT64_MAX, &element);
     if (result != TC_TLV_OK)
       return result;
-    if (!source_tag(&element, 0x30) || element.end != encoded.offset + encoded.length)
+    if (!source_tag(&element, 0x30) || element.value_offset == element.end ||
+        element.end != encoded.offset + encoded.length)
       return TC_TLV_INVALID;
     parsed.cursor = element.value_offset;
     parsed.end = element.end;

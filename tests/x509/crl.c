@@ -21,6 +21,7 @@ enum {
   REVOKED = 2,
   CRL_EXTENSIONS = 4,
   ENTRY_EXTENSIONS = 8,
+  EMPTY_REVOKED = 16,
   FIXTURE_CAPACITY = 256,
   WORK_BUDGET = 4096,
   FRAME_CAPACITY = 16
@@ -74,6 +75,10 @@ static fixture make_crl(unsigned version, unsigned flags)
   append(&out, time, sizeof time);
   if (flags & NEXT_UPDATE)
     append(&out, time, sizeof time);
+  if (flags & EMPTY_REVOKED) {
+    out.revoked = out.length;
+    append(&out, (const uint8_t[]){0x30, 0}, 2);
+  }
   if (flags & REVOKED) {
     out.revoked = out.length;
     append(&out, (const uint8_t[]){0x30, 0, 0x30, 0, 2, 1, 1}, 7);
@@ -679,6 +684,32 @@ TC_TEST(source_layout)
       }
     }
   }
+  return MUNIT_OK;
+}
+
+TC_TEST(empty_revoked_sequence)
+{
+  fixture input = make_crl(2, EMPTY_REVOKED);
+  TC_bytes bytes = {input.bytes, input.length};
+  TC_source source = {source_memory_read, &bytes, bytes.length};
+  const TC_TLV_limits limits = {FIXTURE_CAPACITY, FIXTURE_CAPACITY, 128, FRAME_CAPACITY};
+  TC_TLV_frame frames[FRAME_CAPACITY];
+  size_t work = WORK_BUDGET;
+  TC_X509_crl parsed;
+  tc_source_reader reader;
+  tc_x509_crl_layout layout;
+  tc_x509_crl_source_entries entries;
+  uint8_t window[8];
+  munit_assert_int(
+      TC_X509_crl_read(bytes, &limits, (TC_TLV_frames){frames, FRAME_CAPACITY}, &work, &parsed), ==,
+      TC_TLV_INVALID);
+  munit_assert_int(
+      tc_source_reader_init(&reader, &source, (TC_buffer){window, sizeof window}, 4096, 4096), ==,
+      TC_RESULT_OK);
+  munit_assert_int(tc_x509_crl_source_layout(&reader, &layout), ==, TC_TLV_INVALID);
+  munit_assert_int(
+      tc_x509_crl_source_entries_init(&reader, (tc_source_span){input.revoked, 2}, 2, 4, &entries),
+      ==, TC_TLV_INVALID);
   return MUNIT_OK;
 }
 
@@ -3472,6 +3503,7 @@ int main(int argc, char** argv)
       {"/record-index-storage", record_index_storage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/indexed-deltas", indexed_deltas, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/record-index-failures", record_index_failures, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/empty-revoked-sequence", empty_revoked_sequence, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/source-layout", source_layout, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/source-entry-failures", source_entry_failures, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/source-entry-span", source_entry_span, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
