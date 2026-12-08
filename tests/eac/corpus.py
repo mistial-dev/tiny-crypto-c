@@ -38,16 +38,6 @@ def fields(data):
     return result
 
 
-# These need signature mathematics, authorization policy, or issuer context,
-# or are explicitly permitted (unknown extensions and ISO-8859-1 mnemonics).
-PARSEABLE = {
-    "body_car_non_ascii", "body_chat_reserved_bits_set", "body_chat_role_cvca_in_terminal",
-    "body_chr_equals_car_on_terminal", "body_extension_unknown_oid", "body_pubkey_point_not_on_curve",
-    "signature_all_zero", "signature_der_encoded", "signature_flipped_bit", "signature_short",
-}
-CERT_REJECT = {"BP256_terminal_profile_id_1", "BP256_terminal_forced_is_oid_with_at_bits", "P521_cvca"}
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reader", required=True, type=Path)
@@ -58,12 +48,22 @@ def main():
         output = subprocess.check_output([str(args.reader), str(path), *map(str, extra)], text=True)
         return dict(line.split("=", 1) for line in output.splitlines())
 
-    entries = json.loads((args.corpus / "generated/manifest.json").read_text())["entries"]
+    generated = args.corpus / "generated"
+    entries = json.loads((generated / "manifest.json").read_text())["entries"]
+    parse_expectations = {}
     for entry in entries:
-        path = args.corpus / "generated" / entry["file"]
+        path = generated / entry["file"]
         if hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
             raise AssertionError(f"Changed fixture: {path}")
+        if entry["kind"] == "cvc":
+            expected = entry["tiny_crypto_parse"]
+            if type(expected) is not bool or path in parse_expectations:
+                raise AssertionError(f"Invalid parse expectation: {path}")
+            parse_expectations[path] = expected
     certificates = sorted(args.corpus.glob("*/certs/*.cvcert"))
+    malformed = sorted(generated.glob("malformed/*.cvcert"))
+    if set(generated.glob("certs/*.cvcert")) | set(malformed) != parse_expectations.keys():
+        raise AssertionError("Generated CVC files differ from manifest")
     if len(certificates) < 99:
         raise AssertionError("Incomplete certificate corpus")
     count = 0
@@ -88,7 +88,7 @@ def main():
             raise AssertionError("No inherited EC domain")
 
         for path, (body, key, outer) in records.items():
-            expected = path.stem not in CERT_REJECT
+            expected = parse_expectations[path] if source == "generated" else True
             output = read(path)
             if (output["result"] == "0") != expected:
                 raise AssertionError(f"{path}: parse result {output['result']}")
@@ -111,13 +111,16 @@ def main():
             if contextual["context_encoding"] != expected_result:
                 raise AssertionError(f"{path}: context encoding {contextual['context_encoding']}")
             count += 1
-    malformed = sorted((args.corpus / "generated/malformed").glob("*.cvcert"))
     if len(malformed) < 54:
         raise AssertionError("Incomplete malformed corpus")
     for path in malformed:
         output = read(path)
-        if (output["result"] == "0") != (path.stem in PARSEABLE):
+        if (output["result"] == "0") != parse_expectations[path]:
             raise AssertionError(f"{path}: parse result {output['result']}")
+        if path.stem == "body_pubkey_rsa_oid_with_ec_point" and output["result"] != "-1":
+            raise AssertionError(f"{path}: the recognized RSA OID must reject the EC key fields")
+        if path.stem == "body_pubkey_unknown_oid" and output["result"] != "-3":
+            raise AssertionError(f"{path}: the unknown key OID must report unsupported")
         if path.stem in ("signature_short", "signature_der_encoded"):
             outer = fields(fields(path.read_bytes())[0x7f21][0])
             body = fields(outer[0x7f4e][0])

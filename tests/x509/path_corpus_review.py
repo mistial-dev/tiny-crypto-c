@@ -216,8 +216,9 @@ PKITS_CASES = {
 SYNTHETIC_CASES = {
     "path_violations/akid_mismatch/leaf.pem": {
         "openssl": "error 20 at 0 depth lookup: unable to get local issuer certificate",
-        "status": "invalid",
-        "reason": "The altered TBS no longer matches the intermediate's signature.",
+        "status": "valid",
+        "reason": "The issuer signature is valid. RFC 5280 section 4.2.1.2 permits validation "
+                  "without matching the authority and subject key identifiers.",
     },
     "path_violations/eku_ca_restricts/leaf.pem": {
         "openssl": "error 26 at 1 depth lookup: unsuitable certificate purpose",

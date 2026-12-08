@@ -13,6 +13,8 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from munit_runner import run_reader
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.generate_x509_vectors import parse as parse_fixture_der
 
 
 # RFC 5280 section 5.1.2.2, independent of OpenSSL's decoding verdict.
@@ -20,7 +22,6 @@ INVALID = {
     "crl_v2_signature_from_other_issuer.der": "inner and outer algorithms differ",
 }
 VALID = {
-    # Despite its name and manifest description, this encodes version 2.
     "crl_v1_no_extensions.pem",
     "crl_v2_bad_signature.der", "crl_v2_ec.pem", "crl_v2_ed25519.pem",
     "crl_v2_empty.der", "crl_v2_empty.pem", "crl_v2_mldsa.pem",
@@ -90,6 +91,13 @@ def main():
             data = path.read_bytes()
             if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
                 raise AssertionError(f"Changed fixture: {path}")
+            if path.name == "crl_v1_no_extensions.pem":
+                crl, _ = parse_fixture_der(der_bytes(data, path))
+                tbs = crl[0]
+                if [field.tag for field in tbs.children] != [0x30, 0x30, 0x17, 0x17, 0x30] or [
+                    [field.tag for field in revoked.children] for revoked in tbs[4].children
+                ] != [[0x02, 0x17]]:
+                    raise AssertionError(f"{path}: expected a v1 CRL and one entry without extensions")
             try:
                 check_case(args.reader, decoded, path, data, "invalid" if path.name in INVALID else "valid")
             except AssertionError as error:

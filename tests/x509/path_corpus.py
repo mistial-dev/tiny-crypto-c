@@ -26,13 +26,10 @@ LIMBO_SHA256 = {
     "limbo-bettertls-sample.json":
         "4738b8d467c721cc8d348d8146e6220c574641bf9dff4139c9caefa7102f6806",
 }
-SYNTHETIC_MANIFEST_SHA256 = "1523379d357eb45dfc9050d151f426f47c80834adf77a76e392d359095c5b2f4"
+SYNTHETIC_MANIFEST_SHA256 = "6fe86074f175f636b264c9beba629cb688b2c428f2d98366cf43943708eefec5"
 MAX_CERTIFICATES = 16
 MAX_CRLS = 16
 DEFAULT_VALIDATION_TIME = "2024-01-01T00:00:00+00:00"
-# Inside every synthetic path_violations validity window except the ones a
-# scenario deliberately puts out of range.
-SYNTHETIC_VALIDATION_TIME = "2027-01-01T00:00:00+00:00"
 # extendedKeyUsage purposes as DER OID contents.
 PURPOSES = {"serverAuth": "2b06010505070301", "clientAuth": "2b06010505070302"}
 # TC_KEY_USAGE_* bits for x509-limbo key usage names.
@@ -205,12 +202,13 @@ def load_synthetic(corpus):
     data = (root / "manifest.json").read_bytes()
     if hashlib.sha256(data).hexdigest() != SYNTHETIC_MANIFEST_SHA256:
         raise AssertionError("Synthetic X.509 manifest changed")
-    entries = {entry["file"]: entry for entry in json.loads(data)["entries"]}
+    manifest = json.loads(data)
+    entries = {entry["file"]: entry for entry in manifest["entries"]}
     scenarios = {name: entry for name, entry in entries.items()
                  if name.startswith("path_violations/") and "openssl_verify" in entry}
     if scenarios.keys() != SYNTHETIC_CASES.keys():
         raise AssertionError("Synthetic path_violations scenarios are not all reviewed")
-    return root, entries, scenarios
+    return root, entries, scenarios, manifest["validation_time"]
 
 
 def synthetic_file(root, entries, relative):
@@ -220,7 +218,7 @@ def synthetic_file(root, entries, relative):
     return der(data.decode("ascii"), "CERTIFICATE")
 
 
-def run_synthetic_case(reader, root, entries, name, entry, review):
+def run_synthetic_case(reader, root, entries, name, entry, review, validation_time):
     if entry["openssl_verify"] != review["openssl"]:
         raise AssertionError(f"Changed OpenSSL verdict: {name}")
     if review["status"] not in PATH_STATUSES or not review["reason"]:
@@ -233,7 +231,7 @@ def run_synthetic_case(reader, root, entries, name, entry, review):
         values.append((f"TC_X509_CANDIDATE_{index}", synthetic_file(root, entries, relative)))
     for index, relative in enumerate(review.get("anchors", chain[-1:])):
         values.append((f"TC_X509_ANCHOR_{index}", synthetic_file(root, entries, relative)))
-    run_values(reader, values, (review["status"], None), SYNTHETIC_VALIDATION_TIME,
+    run_values(reader, values, (review["status"], None), validation_time,
                review.get("settings"))
 
 
@@ -265,10 +263,11 @@ def main():
         except CaseFailure as error:
             failures.append(f"NIST PKITS {case_id}: {error}")
 
-    root, entries, scenarios = load_synthetic(args.corpus)
+    root, entries, scenarios, validation_time = load_synthetic(args.corpus)
     for name, entry in scenarios.items():
         try:
-            run_synthetic_case(args.reader, root, entries, name, entry, SYNTHETIC_CASES[name])
+            run_synthetic_case(args.reader, root, entries, name, entry, SYNTHETIC_CASES[name],
+                               validation_time)
         except CaseFailure as error:
             failures.append(f"synthetic {name} expected {SYNTHETIC_CASES[name]['status']}: {error}")
 
