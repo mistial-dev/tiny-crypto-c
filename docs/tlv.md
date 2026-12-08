@@ -58,10 +58,11 @@ omits. To require exactly one object, check that `encoded.length` equals the inp
 ## Sibling readers
 
 `TC_TLV_reader_init` starts a root reader over a complete data field or payload. `TC_TLV_next`
-returns one sibling per call and leaves its value unread. `TC_TLV_reader_child` opens a child
-reader over a constructed element's template. The child borrows the element value, inherits the
-parent's profile and limits, and starts its own element count. Start every reader with one of
-these two functions.
+returns one sibling per call and leaves its value unread. `TC_TLV_reader_child` opens a definite
+constructed template from the parent's input, including an empty template. Primitive elements,
+indefinite elements, and elements outside the parent's input return `TC_TLV_ARGUMENT`. The child
+borrows the element value, inherits the parent's profile and limits, and starts its own element
+count.
 
 The padded ISO 7816 profiles skip `00` (and `FF` for `TC_TLV_ISO7816_PAD_ZERO_FF`) in root readers
 only. ISO/IEC 7816-4:2020 sections 8.1.2 and 8.1.3 permit padding between root data objects, and

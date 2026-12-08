@@ -62,6 +62,34 @@ TEST_CASE("A TLV reader can descend into its own element")
   CHECK(reader.next(element) == TC_TLV_END);
 }
 
+TEST_CASE("TLV children require a definite constructed element from the parent input")
+{
+  const uint8_t bytes[] = {0x30, 0, 4, 2, 2, 0};
+  const uint8_t foreign[] = {0x30, 0};
+  const TC_TLV_limits limits = {32, 16, 8, 2};
+  tiny_crypto::TLVReader root, other, child;
+  TC_TLV_element element;
+  REQUIRE(root.init(bytes, TC_TLV_DER, limits) == TC_TLV_OK);
+  REQUIRE(other.init(foreign, TC_TLV_DER, limits) == TC_TLV_OK);
+  REQUIRE(other.next(element) == TC_TLV_OK);
+  CHECK(child.init_child(root, element) == TC_TLV_ARGUMENT);
+  REQUIRE(root.next(element) == TC_TLV_OK);
+  REQUIRE(child.init_child(root, element) == TC_TLV_OK);
+  CHECK(child.next(element) == TC_TLV_END);
+  REQUIRE(root.next(element) == TC_TLV_OK);
+  CHECK(child.init_child(root, element) == TC_TLV_ARGUMENT);
+  CHECK(child.next(element) == TC_TLV_ARGUMENT);
+
+#if TC_TLV_ENABLE_BER
+  const uint8_t indefinite[] = {0x30, 0x80, 0, 0};
+  TC_TLV_frame frame;
+  REQUIRE(root.init(indefinite, TC_TLV_BER, limits) == TC_TLV_OK);
+  REQUIRE(TC_TLV_read_tree(TC_bytes{indefinite, sizeof indefinite}, TC_TLV_BER, &limits,
+                           TC_TLV_frames{&frame, 1}, &element) == TC_TLV_OK);
+  CHECK(child.init_child(root, element) == TC_TLV_ARGUMENT);
+#endif
+}
+
 TEST_CASE("A failed init_child leaves a populated TLV reader unusable")
 {
   const uint8_t bytes[] = {0x30, 6, 4, 1, 42, 4, 1, 43, 0x30, 3, 4, 1, 44};

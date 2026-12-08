@@ -41,9 +41,9 @@ public:
   {
     return init(TC_bytes{input, Size}, profile, limits);
   }
-  /* Read the template of an element returned by parent. Padding and
-   * truncation inside the template return TC_TLV_INVALID. parent may be this
-   * reader. A failure leaves this reader unusable. */
+  /* Read a definite constructed template from the parent's input. Padding
+   * and truncation inside the template return TC_TLV_INVALID. parent may be
+   * this reader. A failure leaves this reader unusable. */
   TC_CPP_NODISCARD TC_TLV_result init_child(const TLVReader& parent,
                                             const TC_TLV_element& element) noexcept
   {
