@@ -413,12 +413,13 @@ TC_TEST(scp03_samsung_first_protected_response)
       0x10, 0xa0, 0x00, 0x00, 0x02, 0x20, 0x20, 0x03, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00,
       0x00, 0x11, 0x01, 0x00, 0x05, 0xa0, 0x00, 0x00, 0x02, 0x48, 0x01, 0x00};
   static const uint8_t expected_rmac[8] = {0xba, 0x5f, 0xb9, 0xd7, 0xda, 0x3b, 0xb3, 0x68};
-  uint8_t ciphertext[64] = {0x99, 0x07, 0x7b, 0x16, 0x7d, 0x43, 0xa4, 0xf3, 0x13, 0xb5, 0x9b,
-                            0x63, 0xcc, 0x23, 0xef, 0xd3, 0xb5, 0x15, 0x8b, 0xde, 0xf8, 0xf2,
-                            0x4d, 0x85, 0xe2, 0x50, 0x57, 0x0a, 0x4a, 0xab, 0x81, 0x86, 0x9a,
-                            0x92, 0x30, 0x73, 0x50, 0x26, 0x7f, 0x0f, 0xbc, 0x22, 0x78, 0xfa,
-                            0x3d, 0x34, 0xd2, 0xfd, 0x5d, 0x2b, 0x4e, 0x8c, 0x03, 0x62, 0xc0,
-                            0x1d, 0x08, 0x2c, 0x76, 0xa1, 0x7b, 0x80, 0xae, 0xa4};
+  static const uint8_t expected_ciphertext[] = {
+      0x99, 0x07, 0x7b, 0x16, 0x7d, 0x43, 0xa4, 0xf3, 0x13, 0xb5, 0x9b, 0x63, 0xcc,
+      0x23, 0xef, 0xd3, 0xb5, 0x15, 0x8b, 0xde, 0xf8, 0xf2, 0x4d, 0x85, 0xe2, 0x50,
+      0x57, 0x0a, 0x4a, 0xab, 0x81, 0x86, 0x9a, 0x92, 0x30, 0x73, 0x50, 0x26, 0x7f,
+      0x0f, 0xbc, 0x22, 0x78, 0xfa, 0x3d, 0x34, 0xd2, 0xfd, 0x5d, 0x2b, 0x4e, 0x8c,
+      0x03, 0x62, 0xc0, 0x1d, 0x08, 0x2c, 0x76, 0xa1, 0x7b, 0x80, 0xae, 0xa4};
+  uint8_t ciphertext[sizeof expected_ciphertext];
   uint8_t session_enc[24], session_mac[24], session_rmac[24];
   uint8_t encrypted_command[16], mac[8], chaining[16] = {0}, external_chain[16];
   size_t written = 0;
@@ -451,12 +452,14 @@ TC_TEST(scp03_samsung_first_protected_response)
                                         (TC_buffer){mac, sizeof mac},
                                         (TC_buffer){chaining, sizeof chaining}),
                    ==, TC_SCP_OK);
-  munit_assert_int(TC_SCP03_response_mac((TC_bytes){session_rmac, sizeof session_rmac}, TC_SCP03_S8,
-                                         (TC_bytes){chaining, sizeof chaining},
-                                         (TC_bytes){ciphertext, sizeof ciphertext}, 0x9000,
-                                         (TC_buffer){mac, sizeof mac}),
-                   ==, TC_SCP_OK);
+  munit_assert_int(
+      TC_SCP03_response_mac((TC_bytes){session_rmac, sizeof session_rmac}, TC_SCP03_S8,
+                            (TC_bytes){chaining, sizeof chaining},
+                            (TC_bytes){expected_ciphertext, sizeof expected_ciphertext}, 0x9000,
+                            (TC_buffer){mac, sizeof mac}),
+      ==, TC_SCP_OK);
   munit_assert_memory_equal(sizeof expected_rmac, expected_rmac, mac);
+  memcpy(ciphertext, expected_ciphertext, sizeof ciphertext);
   munit_assert_int(TC_SCP03_response_decrypt((TC_bytes){session_enc, sizeof session_enc}, 1,
                                              (TC_buffer){ciphertext, sizeof ciphertext}, &written),
                    ==, TC_SCP_OK);
@@ -468,7 +471,8 @@ TC_TEST(scp03_samsung_first_protected_response)
                        enc_key, 1, (TC_bytes){expected_plaintext, sizeof expected_plaintext},
                        response_ciphertext, &written),
                    ==, TC_SCP_OK);
-  munit_assert_size(written, ==, sizeof ciphertext);
+  munit_assert_size(written, ==, sizeof expected_ciphertext);
+  munit_assert_memory_equal(sizeof expected_ciphertext, expected_ciphertext, ciphertext);
   munit_assert_int(
       TC_SCP03_command_decrypt(enc_key, 1, (TC_buffer){encrypted_command, sizeof encrypted_command},
                                &written),
