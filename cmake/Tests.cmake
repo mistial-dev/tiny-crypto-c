@@ -528,6 +528,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
         --primality-reader $<TARGET_FILE:test_rsa_prime_1>)
+    # Vector preparation and the byte-limb reader both count toward this limit.
+    set_tests_properties(test_wycheproof_primality_small PROPERTIES TIMEOUT 1200)
     # OAEP decryption dominates the Wycheproof run. Shards split it by limb
     # width and modulus size. Together they cover every supported size.
     foreach(small 0 1)

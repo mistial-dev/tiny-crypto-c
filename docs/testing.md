@@ -28,9 +28,10 @@ TINY_CRYPTO_VECTOR_ROOT="$PWD/tests/vectors" \
   cargo +stable test --locked --workspace --all-features -- --include-ignored
 ```
 
-Allow the extended suite to finish under load. `test_single_features` builds the selector matrix,
-and `test_wycheproof_primality_small` runs a Python primality oracle. Each can take more than five
-minutes. The full native GitHub Actions workflow applies its timeout to the job as a whole.
+The `test_single_features_*` tests divide the selector matrix into eight independently rerunnable
+shards. CTest allows 10 minutes per shard and 20 minutes for `test_wycheproof_primality_small`,
+which runs a Python primality oracle and the byte-limb RSA reader. The full native GitHub Actions
+workflow also limits the job as a whole.
 
 Run the Rust selector tests for operations enabled through an application manifest. The format
 runner exercises the public Rust APIs and checks the native archive exports. It supplies the
