@@ -431,7 +431,9 @@ floor of SP 800-107 Rev. 1 section 5.3.3 and SP 800-185 section 8.4.2.
 | KMAC256    | `TC_MIN_TAG_LEN`..`UINT64_MAX / 8`                      | 4..`TC_MIN_TAG_LEN - 1`                        |
 
 Each accepted length has exactly one entry point, and the other returns `TC_ERROR` with every output
-unchanged. A zero-length tag is never accepted. Short tags are the leading bytes of the full tag.
+unchanged. Every tag has a positive length. HMAC, CMAC, EAX, GCM, and ISO 9797-1 short tags use
+the leading bytes of their full tags. CCM and KMAC256 incorporate the selected tag length into
+the computation. Supply the protocol’s required length when generating or verifying those tags.
 Call a `_short_tag` form only when the protocol fixes that tag length and limits failed
 verifications per key. GCM short tags use `TC_AES_GCM_init_short_tag` or the one-shot `_short_tag`
 functions under the usual GCM packet limits. EAX' is exempt from the minimum because ANSI C12.22
