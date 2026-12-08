@@ -360,7 +360,7 @@ where
     where
         F: FnMut(SignatureInput<'_>, &PublicKey<'_>, &mut SignatureBudget) -> Result<(), Error>,
     {
-        // Native CMS path search calls the two providers synchronously.
+        // Native path operations call both providers synchronously.
         let verifier = unsafe { &mut *context.cast::<F>() };
         unsafe {
             lend_signed_der(
