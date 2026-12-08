@@ -77,7 +77,7 @@ APDU_CHANNEL = {
     "TC_APDU_transceive_proprietary",
 }
 PIV_LINK = {"TC_PIV_link_init", "TC_PIV_link_clear"}
-PIV_SM_LINK = PIV_LINK | {
+PIV_SM_LINK = PIV_LINK | APDU_CHANNEL | {
     "TC_PIV_SM_key_request", "TC_PIV_link_secure", "TC_PIV_link_sm_peer_matches",
     "TC_PIV_link_unsecure",
 }
@@ -85,12 +85,12 @@ PIV = {
     "piv-link-state": PIV_LINK | {"TC_PIV_link_info_get", "TC_PIV_link_status"},
     "piv-application": {"TC_PIV_application_read"},
     "twic-application": {"TC_PIV_application_read"},
-    "piv-select": PIV_LINK | {"TC_PIV_select"},
-    "twic-select": PIV_LINK | {"TC_PIV_select"},
-    "piv-get-data": PIV_LINK | {"TC_PIV_get_data"},
-    "twic-get-data": PIV_LINK | {"TC_PIV_get_data"},
-    "piv-verify-status": PIV_LINK | {"TC_PIV_verify_status"},
-    "piv-pin-verify": PIV_LINK | {"TC_PIV_pin_verify"},
+    "piv-select": PIV_LINK | APDU_CHANNEL | {"TC_PIV_select"},
+    "twic-select": PIV_LINK | APDU_CHANNEL | {"TC_PIV_select"},
+    "piv-get-data": PIV_LINK | APDU_CHANNEL | {"TC_PIV_get_data"},
+    "twic-get-data": PIV_LINK | APDU_CHANNEL | {"TC_PIV_get_data"},
+    "piv-verify-status": PIV_LINK | APDU_CHANNEL | {"TC_PIV_verify_status"},
+    "piv-pin-verify": PIV_LINK | APDU_CHANNEL | {"TC_PIV_pin_verify"},
     "piv-status": {"TC_PIV_status_classify"},
     "twic-status": {"TC_PIV_status_classify"},
     "piv-object-ccc": {"TC_PIV_CCC_read"},
@@ -222,7 +222,7 @@ def expected_symbols(family, selector):
             })
         return symbols
     if family == "piv_key_proof":
-        proof = COMMON | PIV_LINK | {
+        proof = COMMON | PIV_LINK | APDU_CHANNEL | {
             "TC_PIV_key_parameters_select", "TC_PIV_key_prove", "TC_X509_read",
             "TC_key_challenge_clear", "TC_key_challenge_prepare", "TC_key_challenge_verify",
         }
@@ -233,7 +233,7 @@ def expected_symbols(family, selector):
         return proof
     if family == "twic_nexgen_key_proof":
         padding = "pss" if selector.endswith("-pss") else "v15"
-        return COMMON | PIV_LINK | {
+        return COMMON | PIV_LINK | APDU_CHANNEL | {
             "TC_TWIC_nexgen_key_prove", "TC_X509_read",
             "TC_key_challenge_clear", "TC_key_challenge_prepare", "TC_key_challenge_verify",
             "TC_RSA_modulus_supported", "TC_RSA_workspace_words",
