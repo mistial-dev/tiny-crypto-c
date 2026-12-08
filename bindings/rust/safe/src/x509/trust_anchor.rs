@@ -67,6 +67,7 @@ pub struct TrustAnchor<'a> {
     /// Policy processing flags applied below this anchor.
     pub policy_flags: PolicyFlags,
     /// Maximum non-self-issued intermediates below the anchor.
+    /// Honor any unreplaced `basicConstraints` path length in the extensions.
     pub path_length: Option<usize>,
     /// Whether this anchor is authorized to sign CRLs.
     pub allows_crl_signing: bool,

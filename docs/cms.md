@@ -330,11 +330,12 @@ identifies the source trust anchor, and `validation.work_used` includes indexing
 attempts. Keep the input bytes, source snapshot, search path and policy output alive while using the
 result. Reusing the workspace invalidates its path and policy outputs.
 
-An invalid candidate signature or path moves on to the next candidate. Source and provider errors
-stop discovery, and unresolved algorithms and resource limits keep their own status. Failures
-preserve the result object, and scratch and work may be consumed after the storage preflight. The
-application applies the rest of the SignedData policy: revocation, acceptable algorithms, signer
-membership and `digestAlgorithms`.
+An invalid candidate signature or path moves on to the next candidate. A certificate parsing error
+encountered during signer discovery stops the search, as do source and provider errors. An extra
+X.509 certificate is subject to the same parsing rules as the signer's certificate. Unsupported
+algorithms and resource limits retain their own status. Failures preserve the result object, and
+scratch and work may be consumed after the storage preflight. The application applies the rest of
+the SignedData policy: revocation, acceptable algorithms, signer membership and `digestAlgorithms`.
 
 `example_find_cms_signer_path` in [cms_validate.c](../examples/cms_validate.c) has storage for eight
 certificates, four path entries and signatures through RSA-3072, and shares the [workspace

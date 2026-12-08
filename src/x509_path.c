@@ -566,8 +566,7 @@ static TC_TLV_result anchor_control_applied(const TC_X509_store_anchor* anchor, 
     result = tc_x509_basic_constraints_read(value, limits, &basic);
     if (result != TC_TLV_OK)
       return result;
-    if (basic.has_path_length &&
-        (!anchor->has_path_len || (trust_anchor_info && anchor->path_len > basic.path_length)))
+    if (basic.has_path_length && (!anchor->has_path_len || anchor->path_len > basic.path_length))
       *applied = 0;
     return TC_TLV_OK;
   }

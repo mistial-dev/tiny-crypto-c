@@ -130,8 +130,9 @@ signer candidates, in bounded windows with a 64 MiB limit per file. Keep the fil
 the operation. Unsupported or oversized entries fail. Parsed CRL metadata and serial results stay
 held through the final time check, which repeats the card path's revocation check.
 
-After the card proof, the command reads the CHUID from the PIV application on Legacy TWIC and the
-TWIC application on NEXGEN, into its own 16 KiB locked buffer, and runs [CHUID
+After the card proof, the command selects the TWIC application again on Legacy cards. NEXGEN card
+proof already uses the TWIC application. The command reads the signed CHUID from that application
+into its own 16 KiB locked buffer and runs [CHUID
 validation](cms.md#validate-a-chuid-against-a-card-certificate). Unsigned CHUIDs fail.
 
 - `--chuid-ber` selects [TWIC BER attribute compatibility](cms.md). DER is the default.

@@ -123,7 +123,9 @@ checks `certificate_extensions`. A path control in `certificate_extensions` whos
 empty returns `TC_X509_PATH_UNSUPPORTED`, because the control would otherwise be dropped (RFC 5914
 section 2.5). This covers nameConstraints without subtrees in `names`, certificatePolicies without
 `policy_set`, policyConstraints or inhibitAnyPolicy without its policy flag, and a basicConstraints
-pathLen without `has_path_len`.
+pathLen without `has_path_len`. An unreplaced basicConstraints pathLen also bounds `path_len`
+(RFC 5937 section 3.2). A caller-built record with a larger `path_len` returns
+`TC_X509_PATH_UNSUPPORTED`.
 
 In a `TrustAnchorInfo`, the path-control fields take precedence over matching extensions in the
 embedded certificate (RFC 5914 section 2.5). The reader records each `CertPathControls` field it

@@ -149,6 +149,17 @@ fn explicit_path_checks_the_requested_chain_and_verifier() {
     assert_eq!(report.public_key, issuer);
     assert!(report.work_used > 5);
     assert_eq!(report.policies().count(), 0);
+    // The caller's normalized limit must honor the certificate's pathLen of 0.
+    let mut relaxed = anchor;
+    relaxed.certificate_extensions =
+        Some(b"\x30\x0f\x06\x03\x55\x1d\x13\x04\x08\x30\x06\x01\x01\xff\x02\x01\x00");
+    relaxed.path_length = Some(1);
+    assert!(matches!(
+        validate(&chain, relaxed, &options, &mut workspace, |_, _, _| {
+            panic!("anchor constraints must be checked before calling the verifier")
+        }),
+        Err(Error::Unsupported)
+    ));
     assert!(matches!(
         validate(&chain, anchor, &options, &mut workspace, |_, _, _| Err(
             Error::Invalid

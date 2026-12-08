@@ -290,6 +290,18 @@ def key_operation_builds(macros, directory):
             yield macro, values, directory / macro, required, excluded
 
 
+def private_der_builds(macros, directory, targets):
+    """Build readers that use DER internally with its public operations disabled."""
+    for reader in ("TC_ENABLE_CMS_SIGNERS_DER", "TC_ENABLE_X509_CRL_READ"):
+        if reader not in targets:
+            continue
+        values = dict.fromkeys(macros, 0)
+        values.update({reader: 1, "TC_ENABLE_DER": 1, "TC_ENABLE_TLV": 1,
+                       "TC_DER_OPERATIONS": 0})
+        name = f"{reader}-private-der"
+        yield name, values, directory / name, (), ("TC_DER_oid",)
+
+
 def scp_receive_symbols(values):
     """Compile receive paths only for the matching card role."""
     required, excluded = [], []
@@ -342,6 +354,7 @@ def main():
         jobs.append(("core", {macro: 0 for macro in macros}, arguments.binary_dir / "core"))
     if not arguments.feature:
         jobs.extend(key_operation_builds(macros, arguments.binary_dir))
+    jobs.extend(private_der_builds(macros, arguments.binary_dir, targets))
     with ThreadPoolExecutor(max_workers=2) as pool:
         failures = [failure for failure in
                     pool.map(lambda job: build(arguments, *job), jobs) if failure]

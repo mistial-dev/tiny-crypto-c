@@ -526,6 +526,7 @@ TC_status example_card_pcsc_transmit(void* context, TC_bytes wire, TC_buffer buf
     }
     if (command[9] == 2) {
       munit_assert_true(with_chuid());
+      munit_assert_uint(selected_twic, ==, 1);
       if (scenario == CHUID_READ_FAILURE)
         return TC_ERROR;
       static const uint8_t chuid_tag[] = {0x5f, 0xc1, 2};

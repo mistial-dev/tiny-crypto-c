@@ -739,7 +739,10 @@ static int signed_objects_check(TC_PIV_link* link, const Options* options, TC_by
     } else {
       static const uint8_t tag[] = {0x5f, 0xc1, 2};
       TC_PIV_data_object read;
-      if (TC_PIV_get_data(link, (TC_bytes){tag, sizeof tag},
+      /* Legacy key proof leaves PIV selected. TWIC Part 2 section 7.4
+       * reads the signed CHUID from the TWIC application. */
+      if ((profile == TC_TWIC_LEGACY_CARD && !twic_select(link, profile)) ||
+          TC_PIV_get_data(link, (TC_bytes){tag, sizeof tag},
                           (TC_buffer){sensitive.chuid, sizeof sensitive.chuid}, &read) != TC_PIV_OK)
         return 0;
       *encoded = read.encoded;
