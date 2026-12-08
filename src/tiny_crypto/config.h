@@ -4013,7 +4013,6 @@
 #if TC_ENABLE_PIV_CATALOG && !TC_ENABLE_PIV_COMMAND
 #error "The PIV catalog requires PIV card commands"
 #endif
-
 #if TC_ENABLE_PIV_INVENTORY != 0 && TC_ENABLE_PIV_INVENTORY != 1
 #error "TC_ENABLE_PIV_INVENTORY must be 0 or 1"
 #endif
@@ -4079,6 +4078,10 @@
     (!TC_ENABLE_PIV_COMMAND || !TC_ENABLE_KEY_CHALLENGE || !TC_X509_NEEDS_CERTIFICATE)
 #error "PIV key proofs require PIV card commands, key challenges and the X.509 reader"
 #endif
+#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF &&                                                             \
+    (!TC_ENABLE_TWIC || !TC_ENABLE_SHA256 || !(TC_KEY_CHALLENGE_RSA_WIDTHS & 2u))
+#error "Strict TWIC NEXGEN key proofs require TWIC, SHA-256 and RSA-2048 challenge encoding"
+#endif
 
 /* Composed card check: a report of every check on a card inventory, key
  * proofs and requirement-based acceptance. */
@@ -4093,10 +4096,6 @@
      !TC_ENABLE_X509_REVOCATION || !TC_ENABLE_GZIP)
 #error                                                                                             \
     "The PIV card check requires credentials, the PIV catalog, X.509 paths and revocation, and GZIP"
-#endif
-#if TC_ENABLE_TWIC_NEXGEN_KEY_PROOF &&                                                             \
-    (!TC_ENABLE_TWIC || !TC_ENABLE_SHA256 || !(TC_KEY_CHALLENGE_RSA_WIDTHS & 2u))
-#error "Strict TWIC NEXGEN key proofs require TWIC, SHA-256 and RSA-2048 challenge encoding"
 #endif
 
 /* DRBG mechanism dependencies, checked after every option is defined. */
