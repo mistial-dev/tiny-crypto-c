@@ -116,6 +116,8 @@ def material(lang, stem):
         _, text = cpp_reference(stem)
     else:
         raise ValueError(f"Missing {path}")
+    if stem == "x509-crypto":
+        text += f"\n\n[Decode key usage and certificate constraints](/{lang}/x509-extensions/)."
     if stem == "piv-card":
         code = example_code(lang, text)
         calls = {
@@ -198,6 +200,12 @@ def material(lang, stem):
 
 # Match the runnable code so a paragraph mentioning a mode cannot replace it.
 EXAMPLE_TASKS = {
+    "x509-extensions": tuple(
+        rf"(?:^|\W)(?:TC_X509_|x509_|read_?)?{name}(?:_read)?\("
+        for name in ("basic_?constraints", "key_?usage", "extended_?key_?usage",
+                     "authority_?key_?identifier", "subject_?key_?identifier",
+                     "name_?constraints", "policy_?constraints")
+    ),
     "aes": ("block|ecb", "cbc", "decrypt", "ctr", "ofb", "dynamic"),
     "des": ("des", "cbc", "decrypt", "ctr", "ofb", "cfb1", "cfb8", "cfb64", "inverse"),
     "aead": ("gcm", "ccm", r"eax(?!_?prime)", "eax_?prime", "siv", "tag"),

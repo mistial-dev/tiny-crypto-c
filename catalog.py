@@ -47,6 +47,7 @@ CHAPTERS = {
     "Certificates and trust": {
         "cms": ("CMS signed content", ["cms", "validation"]),
         "x509": ("X.509 certificates and paths", ["x509-crypto", "x509-trust-anchors", "x509-store", "x509-path"]),
+        "x509-extensions": ("X.509 extension values", ["x509-extensions"]),
         "revocation": ("X.509 revocation", ["x509-crl", "x509-ocsp", "x509-revocation"]),
         "credential-validation": ("Credential validation", ["credential-validation"]),
     },
@@ -220,6 +221,7 @@ CPP_SECTIONS = {
 
 # These chapters have executable examples in all five languages.
 TUTORIALS = {**CHAPTERS["Encryption and authentication"],
+             "x509-extensions": CHAPTERS["Certificates and trust"]["x509-extensions"],
              "ec": CHAPTERS["Keys and signatures"]["ec"],
              "hkdf": CHAPTERS["Keys and signatures"]["hkdf"],
              "kdf": CHAPTERS["Keys and signatures"]["kdf"],

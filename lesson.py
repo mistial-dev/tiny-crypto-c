@@ -11,6 +11,11 @@ def check_tlv(page, output):
         raise ValueError(f"{page}: cursor, walk and stream must recover the complete record")
 
 
+def check_extensions(page, output):
+    if output.splitlines() != ["CA path 0, usage 96, 2 purposes"]:
+        raise ValueError(f"{page}: expected a zero path length, two usage bits and two purposes")
+
+
 def check_piv_objects(page, output):
     if output.splitlines() != ["36 PIV, 5 Legacy, 12 NEXGEN, 2 on card"]:
         raise ValueError(f"{page}: check the three catalogs and the on-card certificate count")
@@ -161,6 +166,7 @@ CHECKS = {
     "tlv": check_tlv,
     "twic-ccl": check_ccl,
     "piv-card": check_piv_objects,
+    "x509-extensions": check_extensions,
     "piv-sm": check_piv_sm,
     "hash": check_hashes,
     "hkdf": check_hkdf,

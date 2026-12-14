@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as directory:
         page = Path(f"guides/rust/{topic}.md")
         text = page.read_text()
         selections = re.findall(r"^\s*.*--features ([\w,-]+)$", text, re.M)
-        if topic in ("x509-store", "piv-sm", "piv-card"):
+        if topic in ("x509-extensions", "x509-store", "piv-sm", "piv-card"):
             features = []
         else:
             selection, = selections
