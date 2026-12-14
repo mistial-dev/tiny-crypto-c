@@ -157,6 +157,8 @@ if result != hashlib.sha256((1).to_bytes(4, "big") + secret + info).digest():
 
 ### Existing derivation key
 
+[Check all three KBKDF modes](/python/kdf/) with the same label and context.
+
 `kbkdf_available` checks a MAC and derivation mode. For counter mode,
 `kbkdf_fixed_input` encodes the label, separator, context and requested
 output bit length. Pass the desired byte count to the helper. The third

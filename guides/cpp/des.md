@@ -159,3 +159,198 @@ Some card protocols specify the inverse block cipher inside CBC.
 Only for those records, use `encrypt_cbc_inverse` and `decrypt_cbc_inverse`
 with `TINY_CRYPTO_DES_ENABLE_CBC_ENCRYPT_INVERSE` and
 `TINY_CRYPTO_DES_ENABLE_CBC_DECRYPT_INVERSE`.
+
+## Check three feedback sizes
+
+Replace `des_example.cpp` with this program, then compile and run it
+as before. Use the full profile or enable `TINY_CRYPTO_DES_ENABLE_CFB1`,
+`TINY_CRYPTO_DES_ENABLE_CFB8` and `TINY_CRYPTO_DES_ENABLE_CFB64`
+with both encryption and decryption. The numbers give the feedback
+segment size in bits.
+
+Keep the three-key bundle, IV and message from the earlier CBC test.
+These are public values for comparing legacy modes. Each test starts
+at the beginning of the same sample record.
+
+- CFB1 processes 13 bits of the first two bytes. The last three bits
+  belong to the next field. Comparing both bytes checks that those bits
+  survived.
+- CFB8 processes all 16 bytes. A split after byte three leaves both
+  chunks aligned to whole segments.
+- CFB64 processes eight bytes and then a five-byte final segment. The
+  library rejects an attempt to append the remaining three bytes.
+  Reload the IV to read the 13-byte record again.
+
+```cpp
+#include <tiny_crypto/des.hpp>
+#include <cstdio>
+#include <cstring>
+
+int main()
+{
+    const uint8_t key[] = {
+        0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+        0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01,
+        0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23
+    };
+    const uint8_t iv[] = {
+        0x12, 0x34, 0x56, 0x78, 0x90, 0xab, 0xcd, 0xef
+    };
+    const char plain[] = "Now is the time ";
+    const uint8_t cfb1[] = {
+        0xd9, 0xe7
+    };
+    const uint8_t cfb8[] = {
+        0xee, 0x9b, 0x04, 0xff, 0xca, 0xce, 0xc8, 0x06,
+        0x70, 0x60, 0x68, 0x00, 0xfa, 0x2e, 0xe5, 0xdf
+    };
+    const uint8_t cfb64[] = {
+        0xee, 0x7e, 0xc7, 0x5c, 0x1a, 0x10, 0x13, 0x01,
+        0xc4, 0xab, 0x2f, 0x10, 0x46
+    };
+    uint8_t data[sizeof plain - 1];
+    tiny_crypto::DES cipher;
+    if (cipher.init(key) != TC_OK) {
+        std::fputs("key setup failed\n", stderr);
+        return 1;
+    }
+
+    std::memcpy(data, plain, sizeof data);
+    if (cipher.set_iv(iv) != TC_OK ||
+        cipher.encrypt_cfb1({data, 2}, 13) != TC_OK ||
+        std::memcmp(data, cfb1, sizeof cfb1) != 0 ||
+        cipher.set_iv(iv) != TC_OK ||
+        cipher.decrypt_cfb1({data, 2}, 13) != TC_OK ||
+        std::memcmp(data, plain, sizeof data) != 0) {
+        std::fputs("CFB1 failed\n", stderr);
+        return 1;
+    }
+
+    std::memcpy(data, plain, sizeof data);
+    if (cipher.set_iv(iv) != TC_OK ||
+        cipher.encrypt_cfb8({data, 3}) != TC_OK ||
+        cipher.encrypt_cfb8({data + 3, sizeof data - 3}) != TC_OK ||
+        std::memcmp(data, cfb8, sizeof cfb8) != 0 ||
+        cipher.set_iv(iv) != TC_OK ||
+        cipher.decrypt_cfb8({data, sizeof data}) != TC_OK ||
+        std::memcmp(data, plain, sizeof data) != 0) {
+        std::fputs("CFB8 failed\n", stderr);
+        return 1;
+    }
+
+    std::memcpy(data, plain, sizeof data);
+    if (cipher.set_iv(iv) != TC_OK ||
+        cipher.encrypt_cfb64({data, 8}) != TC_OK ||
+        cipher.encrypt_cfb64({data + 8, 5}) != TC_OK ||
+        std::memcmp(data, cfb64, sizeof cfb64) != 0 ||
+        cipher.encrypt_cfb64({data + 13, 3}) != TC_ERROR ||
+        cipher.set_iv(iv) != TC_OK ||
+        cipher.decrypt_cfb64({data, 13}) != TC_OK ||
+        std::memcmp(data, plain, sizeof data) != 0) {
+        std::fputs("CFB64 failed\n", stderr);
+        return 1;
+    }
+    std::puts("CFB1, CFB8 and CFB64 passed");
+    return 0;
+}
+```
+
+Expect `CFB1, CFB8 and CFB64 passed`. When a CFB64 input arrives in
+three-byte reads, buffer the bytes until you have a complete eight-byte
+segment. Submit a short segment only when you know the record has ended.
+
+## Read a counter, output feedback or inverse CBC record
+
+For CTR and OFB, a three-byte read can go straight to the cipher.
+The first call leaves five bytes of keystream. The next call uses those
+five bytes and one more eight-byte block. CTR advances a big-endian
+counter. OFB feeds back the output of the previous cipher operation.
+
+The first eight bytes of the CTR and OFB answers match here because
+both start by encrypting the same eight-byte value. Check the second
+block too. Inverse CBC uses the decryption primitive inside the sender's
+chaining step. Select it only when the record format specifies that
+convention.
+
+Enable `TINY_CRYPTO_DES_ENABLE_CTR`, `TINY_CRYPTO_DES_ENABLE_OFB`
+and both inverse CBC directions for the next program.
+
+```cpp
+#include <tiny_crypto/des.hpp>
+#include <cstdio>
+#include <cstring>
+
+int main()
+{
+    const uint8_t key[] = {
+        0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+        0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01,
+        0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23
+    };
+    const uint8_t iv[] = {
+        0x12, 0x34, 0x56, 0x78, 0x90, 0xab, 0xcd, 0xef
+    };
+    const char plain[] = "Now is the time ";
+    const uint8_t ctr[] = {
+        0xee, 0x7e, 0xc7, 0x5c, 0x1a, 0x10, 0x13, 0x01,
+        0xe2, 0x6a, 0xce, 0x7f, 0x78, 0x59, 0x67, 0x47
+    };
+    const uint8_t ofb[] = {
+        0xee, 0x7e, 0xc7, 0x5c, 0x1a, 0x10, 0x13, 0x01,
+        0x9a, 0x8a, 0x61, 0x00, 0x02, 0x66, 0x8e, 0x07
+    };
+    const uint8_t inverse[] = {
+        0xff, 0x42, 0x1b, 0x4b, 0xb3, 0x8e, 0x2b, 0x32,
+        0x7d, 0x12, 0x91, 0xbc, 0xfb, 0xdc, 0x27, 0x34
+    };
+    uint8_t data[sizeof plain - 1];
+    tiny_crypto::DES cipher;
+    if (cipher.init(key) != TC_OK) {
+        std::fputs("key setup failed\n", stderr);
+        return 1;
+    }
+
+    std::memcpy(data, plain, sizeof data);
+    if (cipher.set_iv(iv) != TC_OK ||
+        cipher.xcrypt_ctr({data, 3}) != TC_OK ||
+        cipher.xcrypt_ctr({data + 3, sizeof data - 3}) != TC_OK ||
+        std::memcmp(data, ctr, sizeof ctr) != 0 ||
+        cipher.set_iv(iv) != TC_OK ||
+        cipher.xcrypt_ctr({data, sizeof data}) != TC_OK ||
+        std::memcmp(data, plain, sizeof data) != 0) {
+        std::fputs("CTR failed\n", stderr);
+        return 1;
+    }
+
+    std::memcpy(data, plain, sizeof data);
+    if (cipher.set_iv(iv) != TC_OK ||
+        cipher.xcrypt_ofb({data, 3}) != TC_OK ||
+        cipher.xcrypt_ofb({data + 3, sizeof data - 3}) != TC_OK ||
+        std::memcmp(data, ofb, sizeof ofb) != 0 ||
+        cipher.set_iv(iv) != TC_OK ||
+        cipher.xcrypt_ofb({data, sizeof data}) != TC_OK ||
+        std::memcmp(data, plain, sizeof data) != 0) {
+        std::fputs("OFB failed\n", stderr);
+        return 1;
+    }
+
+    std::memcpy(data, plain, sizeof data);
+    if (cipher.set_iv(iv) != TC_OK ||
+        cipher.encrypt_cbc_inverse({data, sizeof data}) != TC_OK ||
+        std::memcmp(data, inverse, sizeof inverse) != 0 ||
+        cipher.set_iv(iv) != TC_OK ||
+        cipher.decrypt_cbc_inverse({data, sizeof data}) != TC_OK ||
+        std::memcmp(data, plain, sizeof data) != 0) {
+        std::fputs("inverse CBC failed\n", stderr);
+        return 1;
+    }
+    std::puts("CTR, OFB and inverse CBC passed");
+    return 0;
+}
+```
+
+Expect `CTR, OFB and inverse CBC passed`. The expected ciphertexts in
+both programs were checked with OpenSSL. For CTR, the two counter
+blocks end in `ef` and `f0`. For inverse CBC, each block goes through
+Triple DES decryption after combining the plaintext with the IV or the
+previous ciphertext using XOR.

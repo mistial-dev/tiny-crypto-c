@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Build Starlight content from a library checkout and binding guides."""
 
+from functools import lru_cache
+
 import constants
 import native
 import json
@@ -22,10 +24,10 @@ CHAPTER = {stem: slug for group in CHAPTERS.values()
 OPS = set(CHAPTER)
 missing = []
 docs = {p.stem: p.read_text() for p in (LIB / "docs").glob("*.md")}
-# These tutorials live entirely in the site. Require a runnable program in
-# each language, even when a native header already appears in the index.
+# The EC guide combines a library reference with a site tutorial.
 tutorials = set(TUTORIALS)
-unknown = docs.keys() ^ ((OPS - tutorials) | FAMILY_TOPICS | LANGUAGE_TOPICS)
+library_guides = (OPS - tutorials) | {"ec"} | FAMILY_TOPICS | LANGUAGE_TOPICS
+unknown = docs.keys() ^ library_guides
 if unknown:
     raise ValueError(f"Classify missing or new guides: {unknown}")
 
@@ -88,6 +90,12 @@ def body(text):
     return re.sub(r'^# .*?\n', '', re.sub(r'<!-- SPDX-.*?-->', '', text).strip()).strip()
 
 
+def cpp_reference(stem):
+    source, heading = CPP_SECTIONS[stem]
+    text = docs[source].split("\n## " + heading + "\n", 1)[1].split("\n## ", 1)[0]
+    return heading, text
+
+
 def material(lang, stem):
     path = Path(f"guides/{lang}/{stem}.md")
     if stem == "constants":
@@ -102,16 +110,22 @@ def material(lang, stem):
     elif lang == "c":
         text = body(docs[stem])
     elif lang == "cpp":
-        source, heading = CPP_SECTIONS[stem]
-        text = docs[source].split("\n## " + heading + "\n", 1)[1].split("\n## ", 1)[0]
+        _, text = cpp_reference(stem)
     else:
         raise ValueError(f"Missing {path}")
+    if stem == "examples" and lang in ("c", "cpp"):
+        text = native.FULL_INSTALL + text
+        if lang == "c":
+            text += "\n\n" + body(docs[stem])
     if lang == "c" and stem == "der":
         text += "\n\n## Select C readers at build time\n\n" + body(docs[stem]).split("## Read a SHA-256 algorithm identifier", 1)[0] + docs[stem].split("## Readers", 1)[1]
-    if lang == "c" and stem in ("scp", "x509-crypto"):
+    if lang == "c" and stem in ("scp", "x509-crypto", "ec", "md5", "rsa", "osdp-sc", "credential-validation"):
         text += "\n\n## Native reference\n\n" + body(docs[stem])
     if lang == "cpp":
         text += native.example(LIB, stem)
+        if stem == "credential-validation":
+            heading, contract = cpp_reference(stem)
+            text += "\n\n## " + heading + "\n\n" + contract
         if stem == "x509-crypto":
             text += "\n\n## Algorithms and limits\n\n" + docs[stem][docs[stem].index("The provider hashes"):]
     if stem == "aes-kw" and lang != "c":
@@ -130,22 +144,31 @@ def material(lang, stem):
 
 # Match the runnable code so a paragraph mentioning a mode cannot replace it.
 EXAMPLE_TASKS = {
-    "aes": ("cbc", "decrypt"),
-    "des": ("des", "cbc", "decrypt"),
+    "aes": ("block|ecb", "cbc", "decrypt", "ctr", "ofb", "dynamic"),
+    "des": ("des", "cbc", "decrypt", "ctr", "ofb", "cfb1", "cfb8", "cfb64", "inverse"),
     "aead": ("gcm", "ccm", r"eax(?!_?prime)", "eax_?prime", "siv", "tag"),
     "mac": ("hmac", "aes.*cmac", "(?:des|tdea).*cmac", "9797", "kmac"),
     "hash": ("sha_?256", "blake2"),
     "stream": ("chacha20", "salsa20"),
+    "ec": (r"verify_?(digest|prehashed|ecdsa)\(", r"(point_|Try)add(_into)?\(",
+           r"(point_|Try)multiply(_into)?\("),
+    "kdf": ("sskdf", "kbkdf", "counter", "feedback", "pipeline"),
     "pbkdf2": ("pbkdf2", "19", "20", "33"),
 }
 
 
+def example_code(lang, text):
+    syntax = "csharp" if lang == "dotnet" else lang
+    blocks = re.findall(rf"^```{syntax}\n(.*?)^```", text, re.M | re.S)
+    return "\n".join(blocks).strip()
+
+
+@lru_cache(maxsize=None)
 def supported(lang, stem):
     if stem in tutorials:
         path = Path(f"guides/{lang}/{stem}.md")
-        syntax = "csharp" if lang == "dotnet" else lang
-        code = "\n".join(re.findall(rf"^```{syntax}\n(.*?)^```", path.read_text(), re.M | re.S))
-        if not code.strip():
+        code = example_code(lang, path.read_text())
+        if not code:
             raise ValueError(f"Missing {lang} program in {path}")
         for pattern in EXAMPLE_TASKS[stem]:
             if not re.search(pattern, code, re.I):
@@ -173,8 +196,10 @@ def chapter(lang, slug, label, stems):
             content = re.sub(r"^##(?=#* )", "###", content, flags=re.M)
             sections.append(f'<span id="{stem}"></span>\n\n## {heading}')
         sections.append(content)
-    source = f"docs/{slug}.md"
-    write(route, "\n\n".join(sections), source, lang, " · ".join(links))
+    text = "\n\n".join(sections)
+    if stems and not example_code(lang, text):
+        raise ValueError(f"{route} needs an example in {LANG[lang]}")
+    write(route, text, f"docs/{slug}.md", lang, " · ".join(links))
     return dict(slug=route, label=label)
 
 

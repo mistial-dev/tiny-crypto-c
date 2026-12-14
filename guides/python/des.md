@@ -92,3 +92,67 @@ the cipher and clears the native key schedule.
 An incorrect IV length, partial CBC block or invalid bit count raises
 `ValueError`. A missing IV, exhausted counter or update after a short
 CFB64 segment raises `RuntimeError`.
+
+## Check feedback widths and partial records
+
+An old record format may say “CFB” without telling you how many bits
+feed back into the next step. The width matters. CFB1 processes one
+bit, CFB8 one byte and CFB64 eight bytes at a time. Compare a known
+record with the expected output before selecting the mode.
+
+Run this second program with the same library argument. It uses the
+three-key TDEA test key and the first 13 bits of `No` for CFB1. Those
+bits occupy two bytes. The low three bits of the second byte belong to
+the surrounding record and must survive the operation.
+
+```python
+import sys
+from tiny_crypto import Crypto, CipherDirection, CipherMode as Mode
+
+crypto = Crypto(sys.argv[1])
+key = bytes.fromhex("0123456789abcdef23456789abcdef01456789abcdef0123")
+iv = bytes.fromhex("1234567890abcdef")
+message = b"Now is the time "
+
+with crypto.cipher(Mode.DES_CFB1, CipherDirection.ENCRYPT, key, iv=iv) as enc:
+    packed = enc.update(message[:2], bit_length=13)
+if packed.hex() != "d9e7" or (packed[1] & 7) != (message[1] & 7):
+    raise ValueError("CFB1 data or spare bits changed unexpectedly")
+with crypto.cipher(Mode.DES_CFB1, CipherDirection.DECRYPT, key, iv=iv) as dec:
+    if dec.update(packed, bit_length=13) != message[:2]:
+        raise ValueError("CFB1 decryption failed")
+print("DES_CFB1", packed.hex())
+
+def check(mode, data, split, expected):
+    with crypto.cipher(mode, CipherDirection.ENCRYPT, key, iv=iv) as enc:
+        encrypted = enc.update(data[:split]) + enc.update(data[split:])
+        if mode == Mode.DES_CFB64:
+            try:
+                enc.update(b"x")
+            except RuntimeError:
+                pass  # The five-byte final segment ended this record.
+            else:
+                raise AssertionError("CFB64 continued after the final segment")
+    if encrypted.hex() != expected:
+        raise ValueError(f"{mode.name} ciphertext mismatch")
+    with crypto.cipher(mode, CipherDirection.DECRYPT, key, iv=iv) as dec:
+        if dec.update(encrypted) != data:
+            raise ValueError(f"{mode.name} decryption failed")
+    print(mode.name, encrypted.hex())
+
+check(Mode.DES_CFB8, message, 3, "ee9b04ffcacec80670606800fa2ee5df")
+check(Mode.DES_CFB64, message[:13], 8, "ee7ec75c1a101301c4ab2f1046")
+check(Mode.DES_CTR, message, 3, "ee7ec75c1a101301e26ace7f78596747")
+check(Mode.DES_OFB, message, 3, "ee7ec75c1a1013019a8a610002668e07")
+check(Mode.DES_CBC_INVERSE, message, 8, "ff421b4bb38e2b327d1291bcfbdc2734")
+```
+
+The CFB64, CTR and OFB lines start with the same eight bytes,
+`ee7ec75c1a101301`. In this test all three start by encrypting the
+same initial value. Their next blocks differ because CFB64 feeds back
+ciphertext, CTR advances a big-endian counter and OFB feeds back the
+previous stream block. A single block would miss that distinction.
+
+The CFB64 test sends eight bytes followed by five. If your input arrives
+in shorter reads, buffer it until you have eight bytes or reach the end
+of the record. For inverse CBC, both updates must contain whole blocks.

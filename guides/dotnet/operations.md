@@ -195,6 +195,7 @@ For key material, select the derivation specified by the protocol.
 
 ### Put the counter before the fixed input
 
+[Compare the three modes](/dotnet/kdf/) with a shared test input.
 `Kbkdf.IsAvailable` checks the MAC and `KbkdfMode`. Use
 `GetFixedInputSize` for the label and context lengths. `WriteFixedInput`
 encodes the requested output length in bits from the byte count you supply.

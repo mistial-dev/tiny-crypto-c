@@ -26,6 +26,7 @@ CHAPTERS = {
     },
     "Keys and signatures": {
         "aes-kw": ("AES key wrap", ["aes-kw"]),
+        "kdf": ("Single-step and key-based derivation", ["kdf"]),
         "pbkdf2": ("PBKDF2 work limits", ["pbkdf2"]),
         "hkdf": ("HKDF", ["hkdf"]),
         "an10922": ("AN10922 key diversification", ["an10922"]),
@@ -217,10 +218,12 @@ CPP_SECTIONS = {
     "x509-revocation": ("cpp-x509-validation", "Revocation evidence"),
     "x509-store": ("cpp-x509-validation", "Stores and discovery"),
     "x509-trust-anchors": ("cpp-x509-validation", "Stores and discovery"),
-    **{s: (s, "C++") for s in ("drbg", "ec", "gzip", "piv-sm")},
+    **{s: (s, "C++") for s in ("drbg", "gzip", "piv-sm")},
     "rsa": ("rsa", "C++11"),
 }
 
-# Site-only tutorials have executable examples in all five languages.
+# These chapters have executable examples in all five languages.
 TUTORIALS = {**CHAPTERS["Encryption and authentication"],
+             "ec": CHAPTERS["Keys and signatures"]["ec"],
+             "kdf": CHAPTERS["Keys and signatures"]["kdf"],
              "pbkdf2": CHAPTERS["Keys and signatures"]["pbkdf2"]}

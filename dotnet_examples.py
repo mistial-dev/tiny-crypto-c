@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+from lesson import execute
+
 library = Path(sys.argv[1]).resolve()
 native = Path(sys.argv[2]).absolute()
 binding = library / "bindings/dotnet/OpenPhysical.TinyCryptoNet.csproj"
@@ -50,6 +52,6 @@ with tempfile.TemporaryDirectory() as directory:
             (work / "Program.cs").write_text(block)
             run("dotnet", "build", project, "--no-restore", "-c", "Release", "-o", output,
                 "--nologo", "-v", "quiet")
-            run("dotnet", output / "Lesson.dll")
+            execute(source, ["dotnet", output / "Lesson.dll"], cwd=library)
             count += 1
     print(f"Ran {count} C# examples")

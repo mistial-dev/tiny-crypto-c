@@ -1,4 +1,45 @@
+<!-- SPDX-FileCopyrightText: Mistial Dev -->
+
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+
+## Check the installed library
+
+Save this as `check.cpp`. The two calls to `update` split the message
+after the first byte. Compare the result with the one-shot digest,
+then print the 32 bytes as hexadecimal.
+
+```cpp
+#include <tiny_crypto/hash.hpp>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    const uint8_t message[] = {'a', 'b', 'c'};
+    uint8_t chunks[32], whole[32];
+    tiny_crypto::SHA256 hash;
+    if (hash.update({message, 1}) != TC_OK ||
+        hash.update({message + 1, 2}) != TC_OK ||
+        hash.finish(chunks) != TC_OK ||
+        tiny_crypto::SHA256::digest(message, whole) != TC_OK)
+        return 1;
+    if (memcmp(chunks, whole, sizeof whole) != 0)
+        return 1;
+    for (size_t i = 0; i < sizeof whole; ++i)
+        printf("%02x", (unsigned)whole[i]);
+    putchar('\n');
+    return 0;
+}
+```
+
+```sh
+c++ -std=c++11 -I"$prefix/include" check.cpp "$prefix/lib/libtiny-crypto-c.a" -o check
+./check
+```
+
+See [hashing](/cpp/hash/) for a longer example with SHA-256 and BLAKE2s.
+
+## Run the repository test
 
 To check your build, run the repository's SHA-256 example from the root.
 It hashes the three ASCII bytes of `abc` in one call and again in two
@@ -9,23 +50,3 @@ cmake -S . -B build-example -DTINY_CRYPTO_BUILD_TESTS=ON
 cmake --build build-example --target test_example_sha256
 ctest --test-dir build-example -R '^test_example_sha256$' --output-on-failure
 ```
-
-The test calls the C functions from C++. To use the C++11 wrapper in your
-own function, include `<tiny_crypto/hash.hpp>`. Set `message` to a
-`tiny_crypto::bytes` view of the three input bytes and reserve
-`uint8_t digest[32]` for the result.
-
-```cpp
-tiny_crypto::SHA256 hash;
-auto status = hash.update(message);
-if (status == TC_OK)
-    status = hash.finish(digest);
-```
-
-Check that `status == TC_OK`. The digest in hexadecimal should be
-`ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`.
-If it differs, check whether a C string terminator or a newline slipped
-into the input. Hashing `a` and then `bc` in two updates should give you
-the same 32 bytes. Call `finish` once after both updates.
-
-See the [C++ reference](/cpp/#quick-start) for the surrounding API.

@@ -103,3 +103,88 @@ cipher so it clears the native key schedule on exit.
 An incorrect IV length, partial CBC block or invalid bit count raises
 `ArgumentException`. A missing IV, exhausted counter or update after a
 short CFB64 segment raises `InvalidOperationException`.
+
+## Check feedback widths and partial records
+
+An old record format may label a mode “CFB” without specifying its
+feedback width. CFB1 feeds back one bit at a time, CFB8 one byte and
+CFB64 eight bytes. The width changes the output. Compare a known record
+with the expected bytes before selecting a mode.
+
+Run this as a second console program. It starts with the first 13 bits
+of `No` under the three-key TDEA test key. Those bits occupy two bytes.
+`UpdateBits` must preserve the low three bits of the second byte because
+they belong to the surrounding record.
+
+```csharp
+using System;
+using OpenPhysical.TinyCryptoNet;
+using Mode = OpenPhysical.TinyCryptoNet.BlockCipherMode;
+
+byte[] key = Convert.FromHexString("0123456789ABCDEF23456789ABCDEF01456789ABCDEF0123");
+byte[] iv = Convert.FromHexString("1234567890ABCDEF");
+byte[] message = "Now is the time "u8.ToArray();
+
+byte[] packed = message.AsSpan(0, 2).ToArray();
+using (var enc = new Cipher(Mode.DesCfb1, CipherDirection.Encrypt, key))
+{
+    enc.SetIv(iv);
+    enc.UpdateBits(packed, 13);
+}
+if (Convert.ToHexString(packed) != "D9E7" || (packed[1] & 7) != (message[1] & 7))
+    throw new InvalidOperationException("CFB1 data or spare bits changed unexpectedly.");
+Console.WriteLine($"DesCfb1 {Convert.ToHexString(packed)}");
+using (var dec = new Cipher(Mode.DesCfb1, CipherDirection.Decrypt, key))
+{
+    dec.SetIv(iv);
+    dec.UpdateBits(packed, 13);
+}
+if (!packed.AsSpan().SequenceEqual(message.AsSpan(0, 2)))
+    throw new InvalidOperationException("CFB1 decryption failed.");
+
+void Check(Mode mode, int length, int split, string expected)
+{
+    byte[] data = message.AsSpan(0, length).ToArray();
+    using (var enc = new Cipher(mode, CipherDirection.Encrypt, key))
+    {
+        enc.SetIv(iv);
+        enc.Update(data.AsSpan(0, split));
+        enc.Update(data.AsSpan(split));
+        if (mode == Mode.DesCfb64)
+        {
+            bool ended = false;
+            try { enc.Update(new byte[1]); }
+            catch (InvalidOperationException) { ended = true; }
+            if (!ended)
+                throw new InvalidOperationException("CFB64 continued after the final segment.");
+        }
+    }
+    string result = Convert.ToHexString(data);
+    if (result != expected)
+        throw new InvalidOperationException($"{mode} ciphertext mismatch.");
+    using (var dec = new Cipher(mode, CipherDirection.Decrypt, key))
+    {
+        dec.SetIv(iv);
+        dec.Update(data);
+    }
+    if (!data.AsSpan().SequenceEqual(message.AsSpan(0, length)))
+        throw new InvalidOperationException($"{mode} decryption failed.");
+    Console.WriteLine($"{mode} {result}");
+}
+
+Check(Mode.DesCfb8, 16, 3, "EE9B04FFCACEC80670606800FA2EE5DF");
+Check(Mode.DesCfb64, 13, 8, "EE7EC75C1A101301C4AB2F1046");
+Check(Mode.DesCtr, 16, 3, "EE7EC75C1A101301E26ACE7F78596747");
+Check(Mode.DesOfb, 16, 3, "EE7EC75C1A1013019A8A610002668E07");
+Check(Mode.DesCbcInverse, 16, 8, "FF421B4BB38E2B327D1291BCFBDC2734");
+```
+
+CFB64, CTR and OFB start with the same eight bytes, `EE7EC75C1A101301`.
+The three modes begin this test by encrypting the same initial value.
+Their next blocks differ because CFB64 feeds back ciphertext, CTR
+advances a big-endian counter and OFB feeds back the previous stream
+block. A one-block test would miss that distinction.
+
+The CFB64 example sends eight bytes followed by five. If you receive a
+record in shorter reads, buffer them until you have eight bytes or reach
+the record's end. Both inverse CBC updates require complete blocks.

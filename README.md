@@ -23,24 +23,43 @@ npm run preview
 
 ## Check the language examples
 
-Build the native library using `guides/dotnet/examples.md`. Pass its path
-to the Python and .NET runners. The Rust runner reads Cargo features from each encryption tutorial. Each C# block runs independently. In Python, each block
-that reads the library path from `sys.argv[1]` starts a program. Subsequent
-fragments run in order in that program.
+Run the following commands from the site worktree with `library` set to the
+library checkout. The native runner uses the installed static library. Python
+and .NET load the shared library from the same build.
 
 ```sh
+work=$(mktemp -d)
+cmake -S "$library" -B "$work/native" -DTINY_CRYPTO_BUILD_TESTS=OFF \
+  -DCMAKE_BUILD_TYPE=Release -DTINY_CRYPTO_BUILD_FFI=ON \
+  -DTINY_CRYPTO_TLV_ENCODE_PROFILES=all-enabled -DTINY_CRYPTO_TARGET=full \
+  -DTINY_CRYPTO_AES_ENABLE_KW=ON -DCMAKE_INSTALL_LIBDIR=lib
+cmake --build "$work/native" --parallel
+cmake --install "$work/native" --prefix "$work/install"
 ext=so
 if [ "$(uname -s)" = Darwin ]; then ext=dylib; fi
+python3 native_examples.py "$library" "$work/install"
+python3 python_examples.py "$library" "$work/native/libtiny-crypto-c-ffi.$ext"
+python3 dotnet_examples.py "$library" "$work/native/libtiny-crypto-c-ffi.$ext"
 python3 rust_examples.py "$library"
-python3 python_examples.py "$library" "$library/build-net/native/libtiny-crypto-c-ffi.$ext"
-python3 dotnet_examples.py "$library" "$library/build-net/native/libtiny-crypto-c-ffi.$ext"
 ```
+
+Each C# block runs independently. In Python, a block that reads the library path
+from `sys.argv[1]` starts a program. Subsequent fragments run in order in that
+program. Each Rust tutorial uses one Cargo feature list and an optional
+`crypto.toml` block. Run each Rust program with those settings.
 
 ## Add an operation
 
-Group operations by task in `catalog.py` and write a guide for each language.
-C articles come from the library's `docs/`. The C++ pages reuse selected examples from the library test suite. Put
-standalone walkthroughs in `guides/<language>/<operation>.md`. Run the browser and link checks. The default build rejects missing sections in any language. Use `--preview` to render a partial worktree with a list of gaps.
+Group operations by task in `catalog.py`. Put each language's walkthrough in
+`guides/<language>/<operation>.md`. The generator also reads the C manuals
+and selected examples from the C++ test suite. Every task page needs a code
+block in its own language.
+
+Add standalone tutorials to `TUTORIALS` and list the operations their programs
+must cover in `EXAMPLE_TASKS` in `prepare.py`. The key derivation runners
+compare program output to the published test values. Run the example, link
+and browser checks. The default build rejects missing sections. Use
+`python3 prepare.py "$library" --preview` to inspect a partial worktree.
 
 ## Publish
 

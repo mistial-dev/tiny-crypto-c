@@ -15,16 +15,18 @@ three-key TDEA. A 24-byte ciphertext could have come from any of the three.
 ## Check one DES block and a two-block TDEA record
 
 Create a sibling project from the directory containing your `tiny-crypto-c`
-checkout. The example enables the four operations used by the tests.
+checkout. Select the single DES block operations, three-key TDEA CBC
+and the two stream modes used below.
 
 ```sh
 cargo new legacy-record
 cd legacy-record
-cargo add --path ../tiny-crypto-c/bindings/rust/safe --features des-block-encrypt,des-block-decrypt,tdea3-cbc-encrypt,tdea3-cbc-decrypt
+cargo add --path ../tiny-crypto-c/bindings/rust/safe --features des-block-encrypt,des-block-decrypt,tdea3-cbc-encrypt,tdea3-cbc-decrypt,tdea3-ctr,tdea3-ofb
 ```
 
-Save the program in `src/main.rs` and run `cargo run`. All keys and IVs here
-are public test values. The first test encrypts one DES block in electronic
+Each Rust block is a complete program. Save one at a time in `src/main.rs`.
+Use `cargo run` for the first two programs. All keys and IVs are public
+test values. The first test encrypts one DES block in electronic
 codebook (ECB) mode. The second checks cipher block chaining (CBC) against
 a known ciphertext, then reads the record back in two pieces.
 
@@ -110,38 +112,170 @@ to that prefix. For example, select `tdea2-cbc-decrypt` and call
 If the format selects a key size at run time, match its declared algorithm
 to the corresponding fixed-size array before constructing the key.
 
-For counter mode, select a feature such as `tdea3-ctr` and start with
-`key.ctr(counter)`. Output feedback uses `tdea3-ofb` and `key.ofb(iv)`.
-Call `apply_in_place` on each byte slice in either direction. Both sessions
-retain unused keystream bytes. CTR uses an 8-byte big-endian counter and
-returns `Error::Limit` before a request would wrap the counter.
+## Process a short first read with CTR and OFB
+
+Counter mode (CTR) and output feedback (OFB) both accept partial reads.
+Here the first read delivers three bytes. The next call uses the five
+remaining bytes from the first keystream block before moving to the next
+block. Start a fresh session at the same initial value to decrypt.
+
+This test deliberately gives both modes the same initial bytes to show
+where their outputs diverge. CTR increments the eight-byte big-endian
+counter. OFB feeds the first keystream block back into the cipher.
+Check both ciphertext blocks. The first one alone cannot distinguish
+the two modes in this example.
+
+```rust
+use tiny_crypto_rust::{des::Tdea3Key, Error};
+
+fn main() -> Result<(), Error> {
+    let key = Tdea3Key::new(&[
+        0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+        0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01,
+        0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23,
+    ])?;
+    let initial = 0x1234567890abcdef_u64.to_be_bytes();
+    let plain = *b"Now is the time ";
+    let mut data = plain;
+
+    let mut ctr = key.ctr(initial);
+    ctr.apply_in_place(&mut data[..3])?;
+    ctr.apply_in_place(&mut data[3..])?;
+    assert_eq!(data, 0xee7ec75c1a101301e26ace7f78596747_u128.to_be_bytes());
+    key.ctr(initial).apply_in_place(&mut data)?;
+    assert_eq!(data, plain);
+
+    let mut ofb = key.ofb(initial);
+    ofb.apply_in_place(&mut data[..3])?;
+    ofb.apply_in_place(&mut data[3..])?;
+    assert_eq!(data, 0xee7ec75c1a1013019a8a610002668e07_u128.to_be_bytes());
+    key.ofb(initial).apply_in_place(&mut data)?;
+    assert_eq!(data, plain);
+
+    let mut last = key.ctr([0xff; 8]);
+    assert_eq!(last.apply_in_place(&mut data), Err(Error::Limit));
+    assert_eq!(data, plain);
+    last.apply_in_place(&mut data[..8])?;
+    println!("TDEA counter and output feedback checks passed.");
+    Ok(())
+}
+```
+
+The last counter value supplies exactly eight bytes. The 16-byte request
+would wrap the counter, so the library returns `Error::Limit` and preserves
+both the message and the stream position. A sender must keep counter ranges
+disjoint under one key and use a unique IV for each OFB message.
 
 ## Read feedback modes and inverse CBC
 
-Some older protocols specify a feedback size in bits or reverse the DES
-primitive used inside CBC. Select these operations in `crypto.toml` beside
-`Cargo.toml`. This example enables three-key decryption for each case.
+A device specification might say CFB1, CFB8 or CFB64. The number counts
+bits of ciphertext fed back into the cipher at a time. It changes the
+ciphertext even when the key, IV and plaintext are identical.
+
+Save these selectors in `crypto.toml` beside `Cargo.toml`. They enable
+both directions of the three feedback sizes and inverse CBC. For a reader
+that only processes three-key CFB8, keep `tdea3-cfb8-decrypt`.
 
 ```toml
 schema = 1
 select = [
-  "tdea3-cfb1-decrypt", "tdea3-cfb8-decrypt", "tdea3-cfb64-decrypt",
-  "tdea3-cbc-decrypt-inverse",
+  "tdea3-cfb1-encrypt", "tdea3-cfb1-decrypt",
+  "tdea3-cfb8-encrypt", "tdea3-cfb8-decrypt",
+  "tdea3-cfb64-encrypt", "tdea3-cfb64-decrypt",
+  "tdea3-cbc-encrypt-inverse", "tdea3-cbc-decrypt-inverse",
 ]
 ```
 
-Build with `TINY_CRYPTO_CONFIG="$PWD/crypto.toml" cargo build`.
-Each constructor below takes the record's 8-byte IV.
+Replace `src/main.rs` with the program below and run
+`TINY_CRYPTO_CONFIG="$PWD/crypto.toml" cargo run`.
 
-| Mode | Start the reader | Pass each chunk |
-| --- | --- | --- |
-| CFB1 | `key.cfb1_decryptor(iv)` | `process_bits_in_place(&mut data, bits)` starts at the most significant bit of the first byte. Repack chunks that start mid-byte. |
-| CFB8 | `key.cfb8_decryptor(iv)` | `process_in_place(&mut data)` accepts any byte count. |
-| CFB64 | `key.cfb64_decryptor(iv)` | Use `process_in_place` for whole 8-byte segments. Pass any short tail to `finish`, which consumes the session. |
-| Inverse CBC | `key.cbc_inverse_decryptor(iv)` | `process_in_place` takes whole blocks and uses the encryption primitive during CBC decryption. |
+### Compare a 13-bit field with a 13-byte field
 
-To reproduce an encryption vector, change `decrypt` to `encrypt` in the
-selector and `decryptor` to `encryptor` in the constructor.
+For CFB1, the first 13 bits occupy one byte and the upper five bits of
+the next. Check that the remaining three bits survive. Each call starts
+at the most significant bit of its input slice, so repack a field that
+starts partway through a byte.
+
+CFB8 accepts any byte count. CFB64 accepts complete eight-byte segments
+during the message. Use `finish` for the last five bytes of a 13-byte
+record. It consumes the session, so a later update would fail to compile.
+
+```rust
+use tiny_crypto_rust::{des::Tdea3Key, Error};
+
+fn main() -> Result<(), Error> {
+    let key = Tdea3Key::new(&[
+        0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+        0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01,
+        0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23,
+    ])?;
+    let iv = 0x1234567890abcdef_u64.to_be_bytes();
+    let plain = *b"Now is the time ";
+
+    let mut bits = [plain[0], plain[1]];
+    key.cfb1_encryptor(iv).process_bits_in_place(&mut bits, 13)?;
+    assert_eq!(bits, [0xd9, 0xe7]);
+    assert_eq!(bits[1] & 7, plain[1] & 7);
+    key.cfb1_decryptor(iv).process_bits_in_place(&mut bits, 13)?;
+    assert_eq!(bits, plain[..2]);
+
+    let mut data = plain;
+    let mut cfb8 = key.cfb8_encryptor(iv);
+    cfb8.process_in_place(&mut data[..3])?;
+    cfb8.process_in_place(&mut data[3..])?;
+    assert_eq!(data, 0xee9b04ffcacec80670606800fa2ee5df_u128.to_be_bytes());
+    key.cfb8_decryptor(iv).process_in_place(&mut data)?;
+    assert_eq!(data, plain);
+
+    let mut cfb64 = key.cfb64_encryptor(iv);
+    cfb64.process_in_place(&mut data[..8])?;
+    let tail = &mut data[8..13];
+    assert_eq!(cfb64.process_in_place(tail), Err(Error::Argument));
+    cfb64.finish(tail)?;
+    assert_eq!(data[..13], [
+        0xee, 0x7e, 0xc7, 0x5c, 0x1a, 0x10, 0x13, 0x01,
+        0xc4, 0xab, 0x2f, 0x10, 0x46,
+    ]);
+    let mut reader = key.cfb64_decryptor(iv);
+    reader.process_in_place(&mut data[..8])?;
+    reader.finish(&mut data[8..13])?;
+    assert_eq!(data, plain);
+    println!("CFB1, CFB8 and CFB64 checks passed.");
+    Ok(())
+}
+```
+
+### Decode inverse CBC
+
+A few legacy protocols reverse the block primitive inside CBC.
+An inverse CBC sender uses the block decryption operation after combining
+the plaintext with the chaining value. The receiver uses block encryption.
+Select the session by the direction of the message. A receiver still calls
+`cbc_inverse_decryptor`. The following example uses the same manifest and
+run command as the feedback example.
+
+```rust
+use tiny_crypto_rust::{des::Tdea3Key, Error};
+
+fn main() -> Result<(), Error> {
+    let key = Tdea3Key::new(&[
+        0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+        0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01,
+        0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23,
+    ])?;
+    let iv = 0x1234567890abcdef_u64.to_be_bytes();
+    let plain = *b"Now is the time ";
+    let mut data = plain;
+    let mut sender = key.cbc_inverse_encryptor(iv);
+    sender.process_in_place(&mut data[..8])?;
+    sender.process_in_place(&mut data[8..])?;
+    assert_eq!(data, 0xff421b4bb38e2b327d1291bcfbdc2734_u128.to_be_bytes());
+    key.cbc_inverse_decryptor(iv).process_in_place(&mut data)?;
+    assert_eq!(data, plain);
+    println!("Both inverse CBC blocks match.");
+    Ok(())
+}
+```
 
 ## Use an installed shared library
 

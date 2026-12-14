@@ -93,3 +93,72 @@ A short IV or partial CBC block raises `ArgumentException`. A missing IV
 or exhausted counter raises `InvalidOperationException`. The `using` blocks
 dispose of both native key schedules, even on an exception. Your code
 owns the original key array. Clear sensitive keys after their last use.
+
+## Check the block operation and the stream position
+
+Run this as a second console program. It uses the ECB, CBC, output
+feedback (OFB) and counter (CTR) examples in
+[NIST SP 800-38A, Appendix F](https://doi.org/10.6028/NIST.SP.800-38A).
+
+Check one ECB block first to confirm the key and plaintext. Split the
+CTR and OFB messages after byte seven. Each mode generates 16 bytes at
+a time, so nine bytes remain for the next update. Decrypting the whole
+message at once checks that splitting the input preserved the stream
+position.
+
+```csharp
+using System;
+using OpenPhysical.TinyCryptoNet;
+using Mode = OpenPhysical.TinyCryptoNet.BlockCipherMode;
+
+byte[] message = Convert.FromHexString(
+    "6BC1BEE22E409F96E93D7E117393172A" +
+    "AE2D8A571E03AC9C9EB76FAC45AF8E51");
+byte[] key128 = Convert.FromHexString("2B7E151628AED2A6ABF7158809CF4F3C");
+byte[] key192 = Convert.FromHexString("8E73B0F7DA0E6452C810F32B809079E562F8EAD2522C6B7B");
+byte[] key256 = Convert.FromHexString(
+    "603DEB1015CA71BE2B73AEF0857D77811F352C073B6108D72D9810A30914DFF4");
+byte[] iv = Convert.FromHexString("000102030405060708090A0B0C0D0E0F");
+byte[] counter = Convert.FromHexString("F0F1F2F3F4F5F6F7F8F9FAFBFCFDFEFF");
+
+void Check(Mode mode, byte[] key, byte[] initial, int split, string expected)
+{
+    int length = initial.Length == 0 ? 16 : message.Length;
+    byte[] data = message.AsSpan(0, length).ToArray();
+    using (var enc = new Cipher(mode, CipherDirection.Encrypt, key))
+    {
+        if (initial.Length != 0)
+            enc.SetIv(initial);
+        if (split > 0)
+            enc.Update(data.AsSpan(0, split));
+        enc.Update(data.AsSpan(split));
+    }
+    string result = Convert.ToHexString(data);
+    if (result != expected)
+        throw new InvalidOperationException($"{mode} ciphertext mismatch.");
+    using (var dec = new Cipher(mode, CipherDirection.Decrypt, key))
+    {
+        if (initial.Length != 0)
+            dec.SetIv(initial);
+        dec.Update(data);
+    }
+    if (!data.AsSpan().SequenceEqual(message.AsSpan(0, length)))
+        throw new InvalidOperationException($"{mode} decryption failed.");
+    Console.WriteLine($"{mode} {result}");
+}
+
+Check(Mode.AesEcb, key128, [], 0, "3AD77BB40D7A3660A89ECAF32466EF97");
+Check(Mode.AesCtr, key128, counter, 7,
+    "874D6191B620E3261BEF6864990DB6CE9806F66B7970FDFF8617187BB9FFFDFF");
+Check(Mode.AesOfb, key128, iv, 7,
+    "3B3FD92EB72DAD20333449F8E83CFB4A7789508D16918F03F53C52DAC54ED825");
+Check(Mode.AesDynamicBlock, key192, [], 0, "BD334F1D6E45F25FF712A214571FA5CC");
+Check(Mode.AesDynamicCbc, key256, iv, 16,
+    "F58C4C04D6E5F1BA779EABFB5F7BFBD69CFC4E967EDB808D679F777BC6702C7D");
+```
+
+The final two calls use 24-byte and 32-byte keys. AES still operates on
+16-byte blocks. If the first three checks pass and a later constructor
+throws `NotSupportedException`, check the dynamic mode and key width in
+the native build. A CTR or OFB mismatch starting at byte eight suggests
+an extra `SetIv` call or a new cipher instance between updates.

@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 
+from lesson import execute
+
 
 def programs(source):
     # A block that takes a library argument starts a fresh program. Later
@@ -38,6 +40,6 @@ with tempfile.TemporaryDirectory() as directory:
         for number, program in enumerate(programs(source), 1):
             print(source, number, flush=True)
             script.write_text(program)
-            subprocess.run([sys.executable, "-B", script, native], cwd=library, env=env, check=True)
+            execute(source, [sys.executable, "-B", script, native], cwd=library, env=env)
             count += 1
     print(f"Ran {count} Python examples")

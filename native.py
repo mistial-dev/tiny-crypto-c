@@ -10,7 +10,8 @@ MODULES = {
     "des": ("Read legacy DES and TDEA records", "des"),
     "mac": ("Authenticate a message", "kmac"),
     "pbkdf2": ("Derive key bytes from a password", "pbkdf2"),
-    "hkdf": ("Derive keys from secrets and contexts", "hkdf kdf sskdf"),
+    "hkdf": ("Extract and expand key material", "hkdf"),
+    "kdf": ("Derive keys from secrets and contexts", "kdf sskdf"),
     "aes-kw": ("Wrap and recover key material", "aes_kw"),
     "an10922": ("Diversify a card key", "an10922"),
     "md5": ("Check a legacy file digest", "md5"),
@@ -146,4 +147,18 @@ includes its fixtures. Each `REQUIRE` stops the test on failure. Each
 ```cpp
 {code}
 ```
+"""
+
+FULL_INSTALL = """## Install the full library
+
+Run these commands from the library root in a POSIX shell. The guides use
+the same `prefix` for the installed headers and the static library.
+
+```sh
+prefix="$PWD/build-guide/install"
+cmake -S . -B build-guide -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib -DTINY_CRYPTO_TARGET=full -DTINY_CRYPTO_BUILD_TESTS=OFF -DTINY_CRYPTO_AES_ENABLE_KW=ON -DTINY_CRYPTO_TLV_ENCODE_PROFILES=all-enabled
+cmake --build build-guide --parallel
+cmake --install build-guide --prefix "$prefix"
+```
+
 """

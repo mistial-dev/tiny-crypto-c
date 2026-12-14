@@ -10,7 +10,7 @@ coordinates. The 64-byte signature contains `r` followed by `s`. Keep each scala
 exactly 32 bytes long, including leading zeros. Hash the message once
 before calling `VerifyDigest`.
 
-## Check a signature and change the message
+## Check a signature and change the digest
 
 The following [.NET example](/dotnet/examples/) uses the SHA-256 signature of
 `sample` from [RFC 6979 Appendix A.2.5](https://www.rfc-editor.org/rfc/rfc6979#appendix-A.2.5).
@@ -37,6 +37,7 @@ if (!Ecdsa.VerifyDigest(EcCurve.P256, key, digest, signature))
 digest[0] ^= 1;
 if (Ecdsa.VerifyDigest(EcCurve.P256, key, digest, signature))
     throw new CryptographicException("Changed digest accepted.");
+Console.WriteLine("Verified the published signature and rejected the changed digest.");
 
 const EcCurve curve = EcCurve.P256;
 uint add = EcPoint.GetWork(curve, EcPointOperation.Add);
@@ -52,12 +53,12 @@ if (!EcPoint.TryAdd(curve, key, key, sum, ref remaining) ||
     !EcPoint.TryMultiply(curve, two, key, product, ref remaining) ||
     !sum.SequenceEqual(product) || remaining != 0)
     throw new CryptographicException("Point doubling failed.");
+Console.WriteLine("Both coordinates agree for P + P and 2P.");
 ```
 
-The program exits silently if all three checks pass. The first two checks
-use the same key and signature, so the rejection tests whether the digest
-matters. The last check uses the identity `P + P = 2P` and compares the
-complete encodings, including both coordinates.
+The first line confirms that verification failed after a one-bit change.
+The second confirms that addition and multiplication give the same
+point. The check compares both coordinates.
 
 ## Match the input format
 
@@ -67,8 +68,8 @@ An empty digest raises `ArgumentException`. A disabled curve raises
 
 If your protocol carries DER signatures, parse the two scalars with
 [`Der.ReadEcdsaSignature`](/dotnet/der/) and left-pad their unsigned magnitudes
-to the curve width. Authenticate the public key through your trust policy
-before relying on the result.
+to the curve width. Authenticate the public key through
+[certificate validation](/dotnet/x509-path/) before relying on the result.
 
 ## Budget full-point operations
 
@@ -82,6 +83,73 @@ invalid result still costs the full amount. Use one shared budget across an
 untrusted batch and stop on `OverflowException`.
 
 `TryAdd` and `TryMultiply` return `false` for invalid points. The destination
-changes only on success. Input spans may coincide, as `key` does in the sum.
+changes only on success. Input spans may coincide, as when adding a point to itself.
 Keep the destination and work counter separate from each other and the
 inputs. Clear any secret scalar after use.
+
+## Check the ECDH calculation with public test points
+
+P-256 defines a starting point called the generator, written `G`.
+Multiplying `G` by a private scalar gives the corresponding public point.
+Here Alice's scalar is one, so her point is `G`. Bob's scalar is two,
+so his point is `2G`. These tiny scalars are public test values.
+
+This second console program uses full-point operations to show how
+elliptic curve Diffie-Hellman (ECDH) works. Each side multiplies the
+other side's public point by its own scalar. Alice computes `1 × (2G)`
+and Bob computes `2 × G`. The budget covers two public points, one
+addition to check `2G` and the two shared-point calculations.
+
+```csharp
+using System;
+using System.Security.Cryptography;
+using OpenPhysical.TinyCryptoNet;
+
+const EcCurve curve = EcCurve.P256;
+byte[] generator = Convert.FromHexString(
+    "04" +
+    "6B17D1F2E12C4247F8BCE6E563A440F277037D812DEB33A0F4A13945D898C296" +
+    "4FE342E2FE1A7F9B8EE7EB4A7C0F9E162BCE33576B315ECECBB6406837BF51F5");
+byte[] expected = Convert.FromHexString(
+    "04" +
+    "7CF27B188D034F7E8A52380304B51AC3C08969E277F21B35A60B48FC47669978" +
+    "07775510DB8ED040293D9AC69F7430DBBA7DADE63CE982299E04B79D227873D1");
+byte[] one = new byte[32];
+byte[] two = new byte[32];
+one[^1] = 1;
+two[^1] = 2;
+uint add = EcPoint.GetWork(curve, EcPointOperation.Add);
+uint multiply = EcPoint.GetWork(curve, EcPointOperation.Multiply);
+if (add == 0 || multiply == 0)
+    throw new NotSupportedException("Enable P-256 addition and multiplication.");
+uint remaining = checked(add + 4 * multiply);
+int size = EcPoint.GetSize(curve);
+
+byte[] alice = new byte[size];
+byte[] bob = new byte[size];
+byte[] doubled = new byte[size];
+if (!EcPoint.TryMultiply(curve, one, generator, alice, ref remaining) ||
+    !EcPoint.TryMultiply(curve, two, generator, bob, ref remaining) ||
+    !EcPoint.TryAdd(curve, generator, generator, doubled, ref remaining) ||
+    !alice.AsSpan().SequenceEqual(generator) || !bob.AsSpan().SequenceEqual(expected) ||
+    !doubled.AsSpan().SequenceEqual(expected))
+    throw new CryptographicException("Public point mismatch.");
+
+byte[] left = new byte[size];
+byte[] right = new byte[size];
+if (!EcPoint.TryMultiply(curve, one, bob, left, ref remaining) ||
+    !EcPoint.TryMultiply(curve, two, alice, right, ref remaining) ||
+    !left.AsSpan().SequenceEqual(right) || !left.AsSpan().SequenceEqual(expected) ||
+    remaining != 0)
+    throw new CryptographicException("Shared point mismatch.");
+ReadOnlySpan<byte> x = left.AsSpan(1, 32);
+Console.WriteLine($"Both parties obtained 2G with a {x.Length}-byte X coordinate.");
+```
+
+The `04` prefix occupies the first byte. The following 32 bytes form the
+shared point's X coordinate, including any leading zeros. An
+[ECDH protocol](https://www.rfc-editor.org/rfc/rfc5903.html#section-4)
+can use that value as input to its [key derivation step](/dotnet/kdf/).
+A real exchange needs unpredictable private scalars and authenticated
+peer keys. Keep private values out of logs and clear sensitive arrays
+with `CryptographicOperations.ZeroMemory` after their last use.

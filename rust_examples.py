@@ -8,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 
+from lesson import execute
+
 from catalog import TUTORIALS
 
 library = Path(sys.argv[1]).resolve()
@@ -42,4 +44,4 @@ features = {json.dumps(features.split(','))}
         for program in programs:
             print(page, features, flush=True)
             (root / "src/main.rs").write_text(program)
-            subprocess.run(["cargo", "run", "--quiet"], check=True, cwd=root, env=env)
+            execute(page, ["cargo", "run", "--quiet"], cwd=root, env=env)

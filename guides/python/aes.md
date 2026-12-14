@@ -88,3 +88,60 @@ before setting a required IV, after closing it or after exhausting its
 counter raises `RuntimeError`. The `with` block releases the native key
 schedule on exit. `update` returns new bytes, while `update_in_place`
 overwrites a writable `bytearray`.
+
+## Check the block operation and the stream position
+
+Run this as a second program with the same library argument. It uses
+the ECB, CBC, output feedback (OFB) and counter (CTR) examples in
+[NIST SP 800-38A, Appendix F](https://doi.org/10.6028/NIST.SP.800-38A).
+
+Start with one ECB block to confirm the key and plaintext. Then split
+the CTR and OFB messages after byte seven. Both modes generate 16 bytes
+at a time. After the first update the cipher still has nine bytes to use
+before it needs another block. Decrypting in a single call checks that
+the split preserved the stream position.
+
+```python
+import sys
+from tiny_crypto import Crypto, CipherDirection, CipherMode as Mode
+
+crypto = Crypto(sys.argv[1])
+message = bytes.fromhex(
+    "6bc1bee22e409f96e93d7e117393172a"
+    "ae2d8a571e03ac9c9eb76fac45af8e51"
+)
+key128 = bytes.fromhex("2b7e151628aed2a6abf7158809cf4f3c")
+key192 = bytes.fromhex("8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b")
+key256 = bytes.fromhex("603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4")
+iv = bytes(range(16))
+counter = bytes.fromhex("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff")
+
+def check(mode, key, initial, split, expected):
+    data = message[:16] if initial is None else message
+    with crypto.cipher(mode, CipherDirection.ENCRYPT, key, iv=initial) as enc:
+        if split:
+            encrypted = enc.update(data[:split]) + enc.update(data[split:])
+        else:
+            encrypted = enc.update(data)
+    if encrypted.hex() != expected:
+        raise ValueError(f"{mode.name} ciphertext mismatch")
+    with crypto.cipher(mode, CipherDirection.DECRYPT, key, iv=initial) as dec:
+        if dec.update(encrypted) != data:
+            raise ValueError(f"{mode.name} decryption failed")
+    print(mode.name, encrypted.hex())
+
+check(Mode.AES_ECB, key128, None, 0, "3ad77bb40d7a3660a89ecaf32466ef97")
+check(Mode.AES_CTR, key128, counter, 7,
+      "874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff")
+check(Mode.AES_OFB, key128, iv, 7,
+      "3b3fd92eb72dad20333449f8e83cfb4a7789508d16918f03f53c52dac54ed825")
+check(Mode.AES_DYNAMIC_BLOCK, key192, None, 0, "bd334f1d6e45f25ff712a214571fa5cc")
+check(Mode.AES_DYNAMIC_CBC, key256, iv, 16,
+      "f58c4c04d6e5f1ba779eabfb5f7bfbd69cfc4e967edb808d679f777bc6702c7d")
+```
+
+The last two lines use 24-byte and 32-byte keys. Both still process
+16-byte AES blocks. If the first three checks pass and a later call raises
+`NotImplementedError`, check the dynamic mode and key width in the native
+build. If the CTR or OFB result first differs at byte eight, look for an
+extra `set_iv` or a new cipher created for the second chunk.

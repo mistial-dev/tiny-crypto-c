@@ -106,7 +106,7 @@ For a protocol that compares two already computed secret byte strings, use `cons
 | Task | Safe module | Inputs and result |
 | --- | --- | --- |
 | Generate random bytes | `drbg` | [Instantiate a generator](/rust/drbg/) with a platform `Entropy` source. Propagate a failed reseed before using output. |
-| Derive key bytes | `kdf` | [HKDF](/rust/hkdf/) uses secret, salt and context. [AN10922](/rust/an10922/) takes a card-specific input. [SSKDF, KBKDF and PBKDF2](/rust-reference/#key-derivation) take protocol-specific parameters and an output slice. |
+| Derive key bytes | `kdf` | [HKDF](/rust/hkdf/) uses secret, salt and context. [AN10922](/rust/an10922/) takes a card-specific input. [SSKDF and KBKDF](/rust/kdf/) take protocol-specific parameters and an output slice. |
 | Store and recover key material | `keywrap` | [AES-KW and KWP](/rust/aes-kw/) take a separate key-encryption key. Use only the verified returned slice. |
 | Verify an EC signature or compute a point | `ec` | [Fixed-width ECDSA, ECDH and point operations](/rust/ec/) take curve-specific arrays, scratch and a work budget. |
 | Use RSA | `rsa` | [PKCS #1 v1.5](/rust/rsa/), [PSS](/rust-reference/#rsa-pss), [OAEP](/rust-reference/#rsa-oaep) and key operations select modulus size, digest and direction separately. |

@@ -32,7 +32,7 @@ try {
     for (const language of ["c", "cpp", "rust", "python", "dotnet"]) {
       const path = `/${language}/an10922/`;
       await go(`/${language}/`);
-      for (const slug of ["aes", "des", "mac", "aead", "hash", "stream", "pbkdf2"]) {
+      for (const slug of ["aes", "des", "mac", "aead", "hash", "stream", "pbkdf2", "kdf", "ec"]) {
         await page.locator(`main a[href="/${language}/${slug}/"]`).first().waitFor();
       }
       await page.locator(`main a[href="${path}"]`).first().click();
@@ -44,12 +44,14 @@ try {
         ["twic", [/UUID/i, /FASC-N/i, /cancell?ed|cancellation/i, /barcode/i]],
         ["crc", [/340bc6d9/i, /cbf43926/i, /bf05/i, /906e/i]],
         ["scp", [/6e3e560916763faa/i, /query/, /9000/]],
-        ["aes", [/CBC/i, /IV/, /decrypt/i, /16/]],
-        ["des", [/ECB/, /CBC/, /decrypt/i, /legacy|existing/i]],
+        ["aes", [/CTR/i, /OFB/i, /CBC/i, /IV/, /decrypt/i, /16/]],
+        ["des", [/CFB1/i, /CFB8/i, /CFB64/i, /ECB/, /CBC/, /decrypt/i, /legacy|existing/i]],
         ["aead", [/GCM/i, /CCM/i, /EAX/i, /prime/i, /SIV/i, /reject/i, /nonce/i]],
         ["mac", [/HMAC/i, /CMAC/i, /9797/, /KMAC/i, /reject/i, /32/]],
         ["hash", [/SHA.?256/i, /BLAKE2s/i]],
         ["stream", [/ChaCha20/i, /Salsa20/i, /70/, /counter/i]],
+        ["ec", [/P-?256/i, /ECDSA/i, /signature/i, /point/i]],
+        ["kdf", [/SSKDF/i, /KBKDF/i, /feedback/i, /pipeline/i, /counter/i]],
         ["pbkdf2", [/33/, /HMAC/, /budget/i, /salt/i]],
         ["aes-kw", [/KWP/, /KW/, /unwrap/i, /length/i]],
         ["operations", [/key/i, /message/i]],
