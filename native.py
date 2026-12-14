@@ -98,6 +98,52 @@ protocol's tag length before comparing the tag.
     return text
 
 
+def link_examples(directory):
+    """Link indexed C names to the first example that calls each function."""
+    index = directory / "operations.md"
+    text = index.read_text()
+    names = set(re.findall(r"`(TC_\w+)`", text.partition("## Functions by header")[2]))
+    targets = {}
+    references = {}
+    for page in sorted(directory.glob("*.md")):
+        if page == index:
+            continue
+        blocks = 0
+
+        def anchor(match):
+            nonlocal blocks
+            blocks += 1
+            code = re.sub(r"//[^\n]*|/\*.*?\*/", "", match[1], flags=re.S)
+            calls = names.intersection(re.findall(r"\b(TC_\w+)\s*\(", code))
+            mentioned = names.intersection(re.findall(r"\bTC_\w+\b", code))
+            if not mentioned:
+                return match[0]
+            fragment = f"example-{blocks}"
+            url = f"/c/{page.stem}/#{fragment}"
+            for name in mentioned:
+                references.setdefault(name, url)
+            for name in calls:
+                targets.setdefault(name, url)
+            return f'<span id="{fragment}"></span>\n\n' + match[0]
+
+        original = page.read_text()
+        linked = re.sub(r"^```c\n(.*?)^```", anchor, original, flags=re.M | re.S)
+        if linked != original:
+            page.write_text(linked)
+
+    def example(match):
+        url = targets.get(match[1]) or references.get(match[1])
+        return f"[{match[0]}]({url})" if url else match[0]
+
+    intro, title, functions = text.partition("## Functions by header")
+    if not names or not targets:
+        raise ValueError("Missing C function index or example calls")
+    intro += title + "\n\nSelect a linked function name to jump to a C example that uses it."
+    index.write_text(intro + re.sub(r"`(TC_\w+)`", example, functions))
+    print(f"C examples call {len(targets)} of {len(names)} functions directly "
+          f"and reference {len(references) - len(targets)} others")
+
+
 # Select checked examples with a specific outcome. Fail if a renamed test
 # breaks a guide. The linked source supplies the fixture and test harness.
 CASES = {

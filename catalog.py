@@ -54,6 +54,14 @@ CHAPTERS = {
 
 # Hands-on checks to run before wiring the operation into an application.
 TASKS = {
+    "aes": """Choose the operation that fits your data. This guide covers raw blocks,
+CBC, CTR and OFB. For a packet with an authenticated header, use
+[AES-GCM or another authenticated mode](/{lang}/aead/). For a key that
+you need to store or send under another key, see [AES-KW and KWP](/{lang}/aes-kw/).""",
+    "des": """If your record ends in a check value, identify how the sender calculated
+it before decrypting. The [MAC guide](/{lang}/mac/) covers Triple DES CMAC
+and ISO 9797. The [key diversification guide](/{lang}/an10922/) covers
+deriving a card key from a master key and the card's diversification data.""",
     "crc": """A CRC catches accidental changes in transit. For authenticity, use a MAC.
 Choose the profile before consuming the first byte. Feed the payload in wire
 order, excluding its checksum trailer. Carry the register across fragments.

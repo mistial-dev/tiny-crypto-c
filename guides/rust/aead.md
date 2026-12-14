@@ -258,3 +258,124 @@ call `with_short_tag()`, put the header in the nonce argument and pass
 `&[]` as associated data. Use the same settings for `open_in_place`.
 For SIV, `siv::seal_in_place` and `siv::open_in_place` take the combined
 key and the ordered components as `&[&[u8]]`.
+
+## Stream an AES-GCM packet
+
+A packet can arrive in chunks that end in the middle of an AES block.
+Keep one sealer for the packet. Here the 64-byte header arrives in reads
+of 7 and 57 bytes. Both reads go to `update_aad`. The 64-byte payload
+arrives in reads of 13 and 51 bytes. Each `update` replaces the supplied
+plaintext with ciphertext. GCM carries the partial block across calls.
+
+Use the project from the start of this guide. The `aes128-gcm-seal`
+feature includes streaming and one-shot encryption. `aes128-gcm-open`
+checks the completed packet. Save this program in `src/main.rs` and run
+`cargo run`.
+
+This test replays [NIST AES-128-GCM example 4](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_GCM.pdf)
+to compare both APIs with a full tag and then with an eight-byte tag.
+**Repeat a key and nonce only when replaying public test data.** In an
+application, give each packet a fresh nonce under its key and fix the
+tag length for the life of that key.
+
+```rust
+use tiny_crypto_rust::aead::gcm::{Aes128, Nonce, Tag, TagLength};
+use tiny_crypto_rust::Error;
+
+fn show(name: &str, bytes: &[u8]) {
+    print!("{name} ");
+    for byte in bytes {
+        print!("{byte:02x}");
+    }
+    println!();
+}
+
+fn main() -> Result<(), Error> {
+    let key = Aes128::new([
+        0xfe, 0xff, 0xe9, 0x92, 0x86, 0x65, 0x73, 0x1c,
+        0x6d, 0x6a, 0x8f, 0x94, 0x67, 0x30, 0x83, 0x08,
+    ]);
+    let nonce = Nonce::new(&[
+        0xca, 0xfe, 0xba, 0xbe, 0xfa, 0xce, 0xdb, 0xad,
+        0xde, 0xca, 0xf8, 0x88,
+    ])?;
+    let header = [
+        0x3a, 0xd7, 0x7b, 0xb4, 0x0d, 0x7a, 0x36, 0x60,
+        0xa8, 0x9e, 0xca, 0xf3, 0x24, 0x66, 0xef, 0x97,
+        0xf5, 0xd3, 0xd5, 0x85, 0x03, 0xb9, 0x69, 0x9d,
+        0xe7, 0x85, 0x89, 0x5a, 0x96, 0xfd, 0xba, 0xaf,
+        0x43, 0xb1, 0xcd, 0x7f, 0x59, 0x8e, 0xce, 0x23,
+        0x88, 0x1b, 0x00, 0xe3, 0xed, 0x03, 0x06, 0x88,
+        0x7b, 0x0c, 0x78, 0x5e, 0x27, 0xe8, 0xad, 0x3f,
+        0x82, 0x23, 0x20, 0x71, 0x04, 0x72, 0x5d, 0xd4,
+    ];
+    let plaintext = [
+        0xd9, 0x31, 0x32, 0x25, 0xf8, 0x84, 0x06, 0xe5,
+        0xa5, 0x59, 0x09, 0xc5, 0xaf, 0xf5, 0x26, 0x9a,
+        0x86, 0xa7, 0xa9, 0x53, 0x15, 0x34, 0xf7, 0xda,
+        0x2e, 0x4c, 0x30, 0x3d, 0x8a, 0x31, 0x8a, 0x72,
+        0x1c, 0x3c, 0x0c, 0x95, 0x95, 0x68, 0x09, 0x53,
+        0x2f, 0xcf, 0x0e, 0x24, 0x49, 0xa6, 0xb5, 0x25,
+        0xb1, 0x6a, 0xed, 0xf5, 0xaa, 0x0d, 0xe6, 0x57,
+        0xba, 0x63, 0x7b, 0x39, 0x1a, 0xaf, 0xd2, 0x55,
+    ];
+    let expected_tag = [
+        0x64, 0xc0, 0x23, 0x29, 0x04, 0xaf, 0x39, 0x8a,
+        0x5b, 0x67, 0xc1, 0x0b, 0x53, 0xa5, 0x02, 0x4d,
+    ];
+
+    for length in [TagLength::FULL, TagLength::try_from(8)?] {
+        let mut ciphertext = plaintext;
+        let mut stream = key.sealer(nonce, length)?;
+        stream.update_aad(&header[..7])?;
+        stream.update_aad(&header[7..])?;
+        stream.update(&mut ciphertext[..13])?;
+        stream.update(&mut ciphertext[13..])?;
+        let tag = stream.finalize()?;
+
+        let mut single = plaintext;
+        let reference = key.seal_in_place(nonce, &header, &mut single, length)?;
+        assert_eq!(ciphertext, single);
+        assert_eq!(tag, reference);
+        assert_eq!(tag.as_bytes(), &expected_tag[..length.bytes()]);
+
+        let mut recovered = [0; 64];
+        key.open_into(nonce, &header, &ciphertext, &mut recovered, &tag)?;
+        assert_eq!(recovered, plaintext);
+
+        let mut damaged = expected_tag;
+        damaged[0] ^= 1;
+        let altered = Tag::from_bytes(&damaged[..length.bytes()])?;
+        assert_eq!(
+            key.open_into(nonce, &header, &ciphertext, &mut recovered, &altered),
+            Err(Error::Invalid)
+        );
+        assert_eq!(recovered, [0; 64]);
+
+        if length == TagLength::FULL {
+            show("ciphertext", &ciphertext);
+            show("tag", tag.as_bytes());
+        } else {
+            show("short", tag.as_bytes());
+        }
+    }
+    Ok(())
+}
+```
+
+The full tag is `64c0232904af398a5b67c10b53a5024d`. The short tag is
+its first eight bytes. The receiver must enforce the agreed tag length
+before constructing a `Tag` from the packet. Prefer the full 16 bytes.
+A protocol that requires eight bytes must also enforce packet size and
+per-key invocation limits from [NIST SP 800-38D, Appendix C](https://doi.org/10.6028/NIST.SP.800-38D).
+
+The first payload update ends the header phase. `finalize` consumes the
+sealer and returns the detached tag. If an update fails, discard the
+partial packet. Dropping the sealer clears its state even if you abandon
+it early. The receiver waits for the complete ciphertext and tag before
+opening. A tag mismatch clears the plaintext output. Use the output only
+after success and clear any plaintext and key copies you keep.
+
+For the installed host library, use `gcm::GcmSealer::new` with a 16-byte
+tag or `gcm::GcmSealer::with_short_tag` for the eight-byte case. The host
+methods are `update_aad`, `update` and `finish`.

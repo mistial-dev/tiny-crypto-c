@@ -150,3 +150,85 @@ packet format. The example is deterministic. Repeating the same key,
 fields and plaintext produces the same packet, revealing repetitions.
 When the format uses a nonce, pass it as the last component on both calls.
 Builds can enable 32, 48 and 64-byte combined keys separately.
+
+## Encrypt an AES-GCM packet in chunks
+
+A reader may return seven bytes of a 64-byte header on its first read.
+Pass those seven bytes to `update_aad`, then supply the remaining 57.
+Once the header is complete, encrypt the payload with `update`. This
+example splits the payload after 13 bytes. The ciphertext and tag must
+match the result of encrypting all 64 bytes in one call.
+
+Run this separate program with `python stream_gcm.py "$LIB"` using the
+[full build](/python/api/). It replays
+[NIST AES-128-GCM example 4](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_GCM.pdf)
+to test the default 16-byte tag and an explicit 8-byte tag. Repeating
+the key and nonce here is strictly for the public test vector. For real
+packets, choose a fresh nonce for every encryption under a key.
+
+```python
+import sys
+from tiny_crypto import Aead, Crypto
+
+crypto = Crypto(sys.argv[1])
+key = bytes.fromhex("feffe9928665731c6d6a8f9467308308")
+nonce = bytes.fromhex("cafebabefacedbaddecaf888")
+aad = bytes.fromhex(
+    "3ad77bb40d7a3660a89ecaf32466ef97f5d3d58503b9699de785895a96fdbaaf"
+    "43b1cd7f598ece23881b00e3ed0306887b0c785e27e8ad3f8223207104725dd4"
+)
+plain = bytes.fromhex(
+    "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a72"
+    "1c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b391aafd255"
+)
+expected = bytes.fromhex("64c0232904af398a5b67c10b53a5024d")
+if not (crypto.gcm_workspace_size(len(key)) and crypto.can_seal(Aead.GCM, len(key))
+        and crypto.can_open(Aead.GCM, len(key))):
+    raise NotImplementedError("Enable AES-128-GCM streaming seal and one-shot seal and open")
+
+
+def replay(short):
+    options = {"tag_length": 8, "short_tag": True} if short else {}
+    with crypto.gcm_sealer(key, nonce, **options) as stream:
+        stream.update_aad(aad[:7])
+        stream.update_aad(aad[7:])
+        packet = stream.update(plain[:13]) + stream.update(plain[13:])
+        tag = stream.finish()
+
+    if tag != (expected[:8] if short else expected):
+        raise ValueError("Unexpected GCM tag")
+    if (packet, tag) != crypto.seal(Aead.GCM, key, nonce, aad, plain, **options):
+        raise ValueError("Streaming and one-shot results differ")
+    if crypto.open(Aead.GCM, key, nonce, aad, packet, tag, short_tag=short) != plain:
+        raise ValueError("Plaintext mismatch")
+
+    changed = bytes([tag[0] ^ 1]) + tag[1:]
+    try:
+        crypto.open(Aead.GCM, key, nonce, aad, packet, changed, short_tag=short)
+    except ValueError:
+        pass
+    else:
+        raise RuntimeError("Accepted a modified tag")
+    return packet, tag
+
+
+packet, tag = replay(False)
+second, short_tag = replay(True)
+if second != packet:
+    raise ValueError("Changing tag length changed ciphertext")
+print("ciphertext", packet.hex())
+print("tag", tag.hex())
+print("short", short_tag.hex())
+```
+
+The first payload update ends the associated data phase. `finish()`
+returns the tag and consumes the stream. The `with` block releases the
+native state even if a read fails. For a writable `bytearray`, use
+`update_in_place` to replace plaintext with ciphertext in the same buffer.
+On receipt, pass the complete packet to `open`. Discard it on `ValueError`.
+
+Fix the tag length in the protocol and check it before opening a packet.
+Use the 16-byte default unless the protocol specifies another length.
+The ordinary range is 12 to 16 bytes. Four- and eight-byte tags require
+`short_tag=True` on both sides and the packet and key-use limits in
+[NIST SP 800-38D Appendix C](https://doi.org/10.6028/NIST.SP.800-38D).

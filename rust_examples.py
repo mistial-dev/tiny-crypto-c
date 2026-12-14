@@ -28,7 +28,7 @@ def run_host(page, root, program):
                     "-o", rlib], check=True)
     subprocess.run([*rustc, source, "--extern", f"tiny_crypto_host={rlib}", "-o", exe], check=True)
     env = dict(os.environ, LD_LIBRARY_PATH=str(native), DYLD_LIBRARY_PATH=str(native))
-    execute(page, [exe], cwd=library, env=env)
+    execute(page, [exe], program=program, cwd=library, env=env)
 
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory) / "trust-check"
@@ -72,4 +72,4 @@ features = {json.dumps(features)}
         for program in programs:
             print(page, features, flush=True)
             (root / "src/main.rs").write_text(program)
-            execute(page, ["cargo", "run", "--quiet"], cwd=root, env=env)
+            execute(page, ["cargo", "run", "--quiet"], program=program, cwd=root, env=env)

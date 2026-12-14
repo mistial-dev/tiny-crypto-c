@@ -54,14 +54,18 @@ the same native library as Python and .NET.
 Group operations by task in `catalog.py`. Put each language's walkthrough in
 `guides/<language>/<operation>.md`. The generator also reads the C manuals
 and selected examples from the C++ test suite. Every task page needs a code
-block in its own language.
+block in its own language. The C index links each function to the first code
+block that calls it directly. For functions passed as arguments, the index
+links the first reference. The build reports those counts separately.
 
 Add standalone tutorials to `TUTORIALS` and list the operations their programs
 must cover in `EXAMPLE_TASKS` in `prepare.py`. The key derivation runners
 compare program output to the published test values. The hash runners compare
 eight printed results with Python’s `hashlib`. The HKDF runner checks five
-42-byte outputs with Python’s `hmac` using the inputs from RFC 5869 Appendix A.1. Run the example, link
-and browser checks. The default build rejects missing sections. Use
+42-byte outputs with Python’s `hmac` using the inputs from RFC 5869 Appendix A.1.
+For streaming AES-GCM, the runners compare the entire ciphertext, the tag
+and its eight-byte prefix with [NIST example 4](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_GCM.pdf).
+Run the example, link and browser checks. The default build rejects missing sections. Use
 `python3 prepare.py "$library" --preview` to inspect a partial worktree.
 
 ## Publish

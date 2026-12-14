@@ -167,3 +167,98 @@ boundaries. Repeating the same key, fields and plaintext produces the
 same packet, revealing repetitions. When the format uses a nonce, pass
 it as the last component on both calls. Builds can enable 32, 48 and
 64-byte combined keys separately.
+
+## Encrypt an AES-GCM packet in chunks
+
+Suppose the first read delivers seven bytes of a 64-byte header.
+Pass those bytes to `AppendAssociatedData`, then supply the remaining
+57. Once the header is complete, `Update` encrypts each payload chunk
+in place. This program gives it 13 bytes and then 51. The result must
+match encryption in one call.
+
+Run this separate [console program](/dotnet/examples/) with the full
+native build. It replays
+[NIST AES-128-GCM example 4](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_GCM.pdf)
+to check the default 16-byte tag and an explicit 8-byte tag. Repeating
+the key and nonce here is strictly for the public test vector. For real
+packets, choose a fresh nonce for every encryption under a key.
+
+```csharp
+using System;
+using System.Security.Cryptography;
+using OpenPhysical.TinyCryptoNet;
+
+byte[] key = Convert.FromHexString("FEFFE9928665731C6D6A8F9467308308");
+byte[] nonce = Convert.FromHexString("CAFEBABEFACEDBADDECAF888");
+byte[] aad = Convert.FromHexString(
+    "3AD77BB40D7A3660A89ECAF32466EF97F5D3D58503B9699DE785895A96FDBAAF" +
+    "43B1CD7F598ECE23881B00E3ED0306887B0C785E27E8AD3F8223207104725DD4");
+byte[] plain = Convert.FromHexString(
+    "D9313225F88406E5A55909C5AFF5269A86A7A9531534F7DA2E4C303D8A318A72" +
+    "1C3C0C95956809532FCF0E2449A6B525B16AEDF5AA0DE657BA637B391AAFD255");
+byte[] expected = Convert.FromHexString("64C0232904AF398A5B67C10B53A5024D");
+byte[] clear = new byte[plain.Length];
+try
+{
+    if (!GcmSealer.IsAvailable(key.Length) || !Aead.CanSeal(AeadMode.Gcm, key.Length) ||
+        !Aead.CanOpen(AeadMode.Gcm, key.Length))
+        throw new NotSupportedException("Enable AES-128-GCM streaming seal and one-shot seal and open.");
+
+    var full = Replay(false);
+    var reduced = Replay(true);
+    if (!full.Packet.AsSpan().SequenceEqual(reduced.Packet))
+        throw new CryptographicException("Changing tag length changed ciphertext.");
+    Console.WriteLine($"ciphertext {Convert.ToHexString(full.Packet)}");
+    Console.WriteLine($"tag {Convert.ToHexString(full.Tag)}");
+    Console.WriteLine($"short {Convert.ToHexString(reduced.Tag)}");
+}
+finally
+{
+    CryptographicOperations.ZeroMemory(key);
+    CryptographicOperations.ZeroMemory(plain);
+    CryptographicOperations.ZeroMemory(clear);
+}
+
+(byte[] Packet, byte[] Tag) Replay(bool shortTag)
+{
+    byte[] packet = (byte[])plain.Clone();
+    byte[] tag = new byte[shortTag ? 8 : 16];
+    using (var stream = shortTag ? new GcmSealer(key, nonce, 8, shortTag: true)
+                                 : new GcmSealer(key, nonce))
+    {
+        stream.AppendAssociatedData(aad.AsSpan(0, 7));
+        stream.AppendAssociatedData(aad.AsSpan(7));
+        stream.Update(packet.AsSpan(0, 13));
+        stream.Update(packet.AsSpan(13));
+        if (stream.Finish(tag) != tag.Length || !tag.AsSpan().SequenceEqual(expected.AsSpan(0, tag.Length)))
+            throw new CryptographicException("Unexpected GCM tag.");
+    }
+
+    byte[] reference = new byte[plain.Length];
+    byte[] otherTag = new byte[tag.Length];
+    Aead.Seal(AeadMode.Gcm, key, nonce, aad, plain, reference, otherTag, shortTag);
+    if (!packet.AsSpan().SequenceEqual(reference) || !tag.AsSpan().SequenceEqual(otherTag))
+        throw new CryptographicException("Streaming and one-shot results differ.");
+    if (!Aead.TryOpen(AeadMode.Gcm, key, nonce, aad, packet, tag, clear, shortTag) ||
+        !plain.AsSpan().SequenceEqual(clear))
+        throw new CryptographicException("Authentic packet failed.");
+
+    otherTag[0] ^= 1;
+    if (Aead.TryOpen(AeadMode.Gcm, key, nonce, aad, packet, otherTag, clear, shortTag))
+        throw new CryptographicException("Accepted a modified tag.");
+    return (packet, tag);
+}
+```
+
+The first `Update`, even with an empty span, ends the associated data
+phase. `Finish` writes the tag and consumes the stream. If the destination
+might be too small, `TryFinish` returns `false` and allows a retry with
+a larger buffer. The `using` block clears native state on early exit.
+Pass the complete packet to `TryOpen`. Use the plaintext only on success.
+A tag mismatch returns `false` and clears the affected plaintext bytes.
+
+Fix the tag length in the protocol and check it before opening a packet.
+Use the 16-byte default unless the protocol specifies another length.
+The ordinary range is 12 to 16 bytes. Four- and eight-byte tags require
+`shortTag: true` on both sides and the packet and key-use limits in
+[NIST SP 800-38D Appendix C](https://doi.org/10.6028/NIST.SP.800-38D).

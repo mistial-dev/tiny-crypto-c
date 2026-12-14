@@ -339,3 +339,160 @@ A custom build can select the two directions independently. For example,
 set `TINY_CRYPTO_AES_CCM_SEAL_WIDTHS=128` for the sender and
 `TINY_CRYPTO_AES_CCM_OPEN_WIDTHS=128` for the receiver. The programs
 above use both directions. With SIV each width describes one key half.
+
+## Stream AES-GCM when a packet arrives in pieces
+
+A sender has a 64-byte header to authenticate and 64 bytes to encrypt.
+The first read delivers just seven header bytes. The next delivers the
+remaining 57. The payload arrives in chunks of 13 and 51 bytes. Feed
+each piece to the same stream in order. GCM keeps track of partial AES
+blocks, so the sender can use these chunks directly.
+
+The following program replays [NIST GCM-AES128 example 4](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_GCM.pdf).
+It compares streaming encryption with one-shot encryption. The first
+run checks the published 16-byte tag. A second run checks the explicit
+8-byte tag mode against the first eight bytes of the published tag.
+Repeating this key and nonce is for replaying public test data only.
+For every live encryption, reserve a unique nonce under the key.
+
+Save this final program as `check.cpp` and use the compile command at
+the top of this page. The [full build](/cpp/examples/) includes all three
+operations. For a custom build with AES-GCM enabled, select AES-128
+with `TINY_CRYPTO_AES_GCM_SEAL_STREAM_WIDTHS=128`,
+`TINY_CRYPTO_AES_GCM_SEAL_ONESHOT_WIDTHS=128` and
+`TINY_CRYPTO_AES_GCM_OPEN_WIDTHS=128`.
+
+```cpp
+#include <tiny_crypto/aes.hpp>
+#include <cstdio>
+#include <cstring>
+
+namespace tc = tiny_crypto;
+
+static void print_hex(const char *label, const uint8_t *data, size_t length)
+{
+    std::printf("%s ", label);
+    for (size_t i = 0; i < length; ++i)
+        std::printf("%02x", static_cast<unsigned>(data[i]));
+    std::putchar('\n');
+}
+
+static bool replay(tc::bytes key, tc::bytes nonce, tc::bytes aad, tc::bytes plain,
+                   const uint8_t (&expected)[16], bool short_tag)
+{
+    if (aad.length != 64 || plain.length != 64) return false;
+    const size_t n = short_tag ? 8 : 16;
+    uint8_t streamed[64], direct[64], tag[16], direct_tag[16], clear[64];
+    const uint8_t wiped[64] = {0};
+    const tc::bytes received = {streamed, sizeof streamed};
+    const tc::bytes received_tag = {tag, n};
+    const tc::buffer output = {clear, sizeof clear};
+    tc::GCM stream;
+    std::memcpy(streamed, plain.data, sizeof streamed);
+
+    TC_status status = short_tag ? stream.init_short_tag(key, nonce, n)
+                                 : stream.init(key, nonce);
+    bool ok = status == TC_OK && stream.tag_length() == n &&
+              stream.aad_update({aad.data, 7}) == TC_OK &&
+              stream.aad_update({aad.data + 7, 57}) == TC_OK &&
+              stream.encrypt_update({streamed, 13}) == TC_OK &&
+              stream.encrypt_update({streamed + 13, 51}) == TC_OK &&
+              stream.encrypt_finish({tag, n}) == TC_OK;
+    stream.clear();
+
+    const tc::buffer ciphertext = {direct, sizeof direct};
+    const tc::buffer reference_tag = {direct_tag, n};
+    auto seal = short_tag ? tc::gcm_encrypt_short_tag : tc::gcm_encrypt;
+    auto open_packet = short_tag ? tc::gcm_decrypt_short_tag : tc::gcm_decrypt;
+    ok = ok && seal(key, nonce, aad, plain, ciphertext, reference_tag) == TC_OK &&
+         std::memcmp(streamed, direct, sizeof streamed) == 0 &&
+         std::memcmp(tag, direct_tag, n) == 0 && std::memcmp(tag, expected, n) == 0 &&
+         open_packet(key, nonce, aad, received, received_tag, output) == TC_OK &&
+         std::memcmp(clear, plain.data, sizeof clear) == 0;
+
+    if (ok) {
+        tag[0] ^= 1;
+        status = open_packet(key, nonce, aad, received, received_tag, output);
+        ok = status == TC_MISMATCH && std::memcmp(clear, wiped, sizeof clear) == 0;
+        tag[0] ^= 1;
+    }
+    if (ok) {
+        if (!short_tag) print_hex("ciphertext", streamed, sizeof streamed);
+        print_hex(short_tag ? "short" : "tag", tag, n);
+    }
+    tc::secure_zero({clear, sizeof clear});
+    tc::secure_zero({streamed, sizeof streamed});
+    return ok;
+}
+
+int main()
+{
+    uint8_t key[] = {
+        0xfe, 0xff, 0xe9, 0x92, 0x86, 0x65, 0x73, 0x1c, 0x6d, 0x6a, 0x8f, 0x94,
+        0x67, 0x30, 0x83, 0x08
+    };
+    const uint8_t iv[] = {
+        0xca, 0xfe, 0xba, 0xbe, 0xfa, 0xce, 0xdb, 0xad, 0xde, 0xca, 0xf8, 0x88
+    };
+    const uint8_t header[] = {
+        0x3a, 0xd7, 0x7b, 0xb4, 0x0d, 0x7a, 0x36, 0x60, 0xa8, 0x9e, 0xca, 0xf3,
+        0x24, 0x66, 0xef, 0x97, 0xf5, 0xd3, 0xd5, 0x85, 0x03, 0xb9, 0x69, 0x9d,
+        0xe7, 0x85, 0x89, 0x5a, 0x96, 0xfd, 0xba, 0xaf, 0x43, 0xb1, 0xcd, 0x7f,
+        0x59, 0x8e, 0xce, 0x23, 0x88, 0x1b, 0x00, 0xe3, 0xed, 0x03, 0x06, 0x88,
+        0x7b, 0x0c, 0x78, 0x5e, 0x27, 0xe8, 0xad, 0x3f, 0x82, 0x23, 0x20, 0x71,
+        0x04, 0x72, 0x5d, 0xd4
+    };
+    const uint8_t message[] = {
+        0xd9, 0x31, 0x32, 0x25, 0xf8, 0x84, 0x06, 0xe5, 0xa5, 0x59, 0x09, 0xc5,
+        0xaf, 0xf5, 0x26, 0x9a, 0x86, 0xa7, 0xa9, 0x53, 0x15, 0x34, 0xf7, 0xda,
+        0x2e, 0x4c, 0x30, 0x3d, 0x8a, 0x31, 0x8a, 0x72, 0x1c, 0x3c, 0x0c, 0x95,
+        0x95, 0x68, 0x09, 0x53, 0x2f, 0xcf, 0x0e, 0x24, 0x49, 0xa6, 0xb5, 0x25,
+        0xb1, 0x6a, 0xed, 0xf5, 0xaa, 0x0d, 0xe6, 0x57, 0xba, 0x63, 0x7b, 0x39,
+        0x1a, 0xaf, 0xd2, 0x55
+    };
+    const uint8_t expected[] = {
+        0x64, 0xc0, 0x23, 0x29, 0x04, 0xaf, 0x39, 0x8a, 0x5b, 0x67, 0xc1, 0x0b,
+        0x53, 0xa5, 0x02, 0x4d
+    };
+    const tc::bytes secret = {key, sizeof key};
+    const tc::bytes nonce = {iv, sizeof iv};
+    const tc::bytes aad = {header, sizeof header};
+    const tc::bytes plain = {message, sizeof message};
+
+    bool ok = replay(secret, nonce, aad, plain, expected, false) &&
+             replay(secret, nonce, aad, plain, expected, true);
+    tc::secure_zero({key, sizeof key});
+    return ok ? 0 : 1;
+}
+```
+
+Expect three lines labeled `ciphertext`, `tag` and `short`. The full tag
+is `64c0232904af398a5b67c10b53a5024d` and the short tag is
+`64c0232904af398a`.
+
+### Finish the header before encrypting
+
+The first payload update ends the associated data phase. Later header
+updates return `TC_ERROR`. Each payload update replaces the supplied
+plaintext with ciphertext. The example keeps the original plaintext
+for the one-shot comparison. A sender can reuse each chunk's buffer
+after forwarding its ciphertext.
+
+Initialization fixes the tag length. Pass at least that many writable
+bytes to `encrypt_finish`. A short buffer returns `TC_ERROR`
+and leaves the stream ready to retry. Successful completion wipes
+the stream. The explicit `clear()` call also covers an early
+failure. Discard an incomplete packet.
+
+### Verify before using the plaintext
+
+The receiver opens the complete packet in one call. The test checks
+the recovered plaintext, changes one tag bit and tries again. Both
+tag lengths must return `TC_MISMATCH` on the changed tag and wipe the
+output. Use plaintext only after `TC_OK`.
+
+Fix the tag length in the protocol and use the matching open function.
+Never retry a rejected full tag as a shorter one. Use short tags only
+under the packet size and per-key verification limits in
+[NIST SP 800-38D, Appendix C](https://doi.org/10.6028/NIST.SP.800-38D).
+Count unsuccessful verification attempts toward the limit.

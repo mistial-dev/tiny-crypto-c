@@ -46,7 +46,7 @@ try {
         ["scp", [/6e3e560916763faa/i, /query/, /9000/]],
         ["aes", [/CTR/i, /OFB/i, /CBC/i, /IV/, /decrypt/i, /16/]],
         ["des", [/CFB1/i, /CFB8/i, /CFB64/i, /ECB/, /CBC/, /decrypt/i, /legacy|existing/i]],
-        ["aead", [/GCM/i, /CCM/i, /EAX/i, /prime/i, /SIV/i, /reject/i, /nonce/i]],
+        ["aead", [/GCM/i, /aad_update|update_aad|AppendAssociatedData/, /CCM/i, /EAX/i, /prime/i, /SIV/i, /reject/i, /nonce/i]],
         ["mac", [/HMAC/i, /CMAC/i, /9797/, /KMAC/i, /reject/i, /32/]],
         ["hash", [/SHA.?1/i, /SHA.?224/i, /SHA.?256/i, /SHA.?384/i, /SHA.?512/i, /BLAKE2s/i, /BLAKE2b/i]],
         ["stream", [/ChaCha20/i, /Salsa20/i, /70/, /counter/i]],
@@ -63,6 +63,10 @@ try {
         for (const pattern of expected) assert.match(text, pattern, page.url() + " " + pattern);
         assert.doesNotMatch(text, /Compare calls|Compare examples/);
         const nav = page.locator("main a");
+        const related = {aes: ["aead", "aes-kw"], des: ["mac", "an10922"]};
+        for (const topic of related[slug] ?? []) {
+          assert.ok(await page.locator(`main a[href="/${language}/${topic}/"]`).count(), page.url());
+        }
         for (const other of ["c", "cpp", "rust", "python", "dotnet"]) {
           if (other !== language)
             assert.ok(await nav.evaluateAll((links, href) => links.some(a => a.pathname === href),

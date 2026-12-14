@@ -40,6 +40,6 @@ with tempfile.TemporaryDirectory() as directory:
         for number, program in enumerate(programs(source), 1):
             print(source, number, flush=True)
             script.write_text(program)
-            execute(source, [sys.executable, "-B", script, native], cwd=library, env=env)
+            execute(source, [sys.executable, "-B", script, native], program=program, cwd=library, env=env)
             count += 1
     print(f"Ran {count} Python examples")

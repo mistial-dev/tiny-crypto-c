@@ -53,6 +53,6 @@ with tempfile.TemporaryDirectory() as directory:
             (work / "Program.cs").write_text(block)
             run("dotnet", "build", project, artifacts, "--no-restore", "-c", "Release", "-o", output,
                 "--nologo", "-v", "quiet")
-            execute(source, ["dotnet", output / "Lesson.dll"], cwd=library)
+            execute(source, ["dotnet", output / "Lesson.dll"], program=block, cwd=library)
             count += 1
     print(f"Ran {count} C# examples")

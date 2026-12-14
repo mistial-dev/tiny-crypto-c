@@ -33,6 +33,6 @@ for lang, compiler, standard in [('c', 'cc', 'c99'), ('cpp', 'c++', 'c++11')]:
                          '-Wall', '-Wextra', '-Wshadow', '-Werror', str(source), '-o', str(exe)]
                 if 'int main(' in code:
                     subprocess.run([*flags, prefix / 'lib/libtiny-crypto-c.a'], check=True)
-                    execute(path, [exe], cwd=library / 'tests/vectors/twic/synthetic/nexgen')
+                    execute(path, [exe], program=code, cwd=library / 'tests/vectors/twic/synthetic/nexgen')
                 else:
                     subprocess.run([*flags, '-c'], check=True)

@@ -40,12 +40,29 @@ def check_hkdf(page, output):
         raise ValueError(f"{page}: expected five labeled HKDF results {expected}, got {output!r}")
 
 
-def execute(page, command, **options):
-    if page.stem not in ("hash", "hkdf", "kdf", "pbkdf2"):
+# NIST GCM-AES128 Example #4 uses a 128-bit tag. The short-tag test
+# checks the leftmost 64 bits of that result (SP 800-38D section 7.1).
+GCM_CIPHERTEXT = ("42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e"
+                  "21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e091473f5985")
+GCM_TAG = "64c0232904af398a5b67c10b53a5024d"
+GCM_AAD = re.compile(r"(?:aad_update|update_aad|AppendAssociatedData)\s*\(")
+
+
+def check_gcm(page, output):
+    expected = [f"ciphertext {GCM_CIPHERTEXT}", f"tag {GCM_TAG}", f"short {GCM_TAG[:16]}"]
+    if output.lower().splitlines() != expected:
+        raise ValueError(f"{page}: streaming GCM differs from NIST example 4: {output!r}")
+
+
+def execute(page, command, *, program, **options):
+    streaming = page.stem == "aead" and GCM_AAD.search(program)
+    if not streaming and page.stem not in ("hash", "hkdf", "kdf", "pbkdf2"):
         subprocess.run(command, check=True, **options)
         return
     result = subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True, **options)
-    if page.stem == "hash":
+    if streaming:
+        check_gcm(page, result.stdout)
+    elif page.stem == "hash":
         check_hashes(page, result.stdout)
     elif page.stem == "hkdf":
         check_hkdf(page, result.stdout)

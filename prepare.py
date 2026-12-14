@@ -5,6 +5,7 @@ from functools import lru_cache
 
 import constants
 import native
+from lesson import GCM_AAD
 import json
 from pathlib import Path
 import posixpath
@@ -141,7 +142,7 @@ def material(lang, stem):
         else:
             contract = contract.replace("## Length limits", "## Native length limits")
         text += "\n\n" + contract
-    return (TASKS.get(stem, "") + "\n\n" + text).strip()
+    return (TASKS.get(stem, "").replace("{lang}", lang) + "\n\n" + text).strip()
 
 
 # Match the runnable code so a paragraph mentioning a mode cannot replace it.
@@ -174,6 +175,8 @@ def supported(lang, stem):
         code = example_code(lang, path.read_text())
         if not code:
             raise ValueError(f"Missing {lang} program in {path}")
+        if stem == "aead" and not GCM_AAD.search(code):
+            raise ValueError(f"Missing streaming GCM associated data in {path}")
         for pattern in EXAMPLE_TASKS[stem]:
             if not re.search(pattern, code, re.I):
                 raise ValueError(f"Missing {pattern} example in {path}")
@@ -241,6 +244,7 @@ for file, slug in routes.items():
         write(slug, (LIB / file).read_text(), file)
 sidebar.append(group("Build and reference", sorted(k for k in titles
                                                    if "/" not in k and k not in LANG and k not in ("guide", "index"))))
+native.link_examples(OUT / "c")
 Path("navigation.json").write_text(json.dumps(sidebar, indent=2))
 print(f"{len(titles)} pages from {REV}")
 
