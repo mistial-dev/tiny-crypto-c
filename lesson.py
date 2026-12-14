@@ -6,6 +6,11 @@ import re
 import subprocess
 
 
+def check_rsa(page, output):
+    if output.splitlines() != ["RSA-2048: both encodings match"]:
+        raise ValueError(f"{page}: expected matching v1.5 and PSS blocks")
+
+
 def check_barcode(page, output):
     if output.splitlines() != ["VALUE"]:
         raise ValueError(f"{page}: expected the text of the DAB field")
@@ -178,6 +183,7 @@ STREAM_CALLS = {
     "mac": re.compile(r"(?:set_iv|SetIv|set_chaining_value)\s*\("),
 }
 CHECKS = {
+    "rsa": check_rsa,
     "tlv": check_tlv,
     "twic-ccl": check_ccl,
     "twic-barcode": check_barcode,

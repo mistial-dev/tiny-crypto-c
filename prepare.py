@@ -25,9 +25,9 @@ CHAPTER = {stem: slug for group in CHAPTERS.values()
 OPS = set(CHAPTER)
 missing = []
 docs = {p.stem: p.read_text() for p in (LIB / "docs").glob("*.md")}
-# The EC and HKDF guides combine library references with site tutorials.
+# The EC, RSA and HKDF guides combine library references with site tutorials.
 tutorials = set(TUTORIALS)
-library_guides = (OPS - tutorials) | {"ec", "hkdf"} | FAMILY_TOPICS | LANGUAGE_TOPICS
+library_guides = (OPS - tutorials) | {"ec", "rsa", "hkdf"} | FAMILY_TOPICS | LANGUAGE_TOPICS
 unknown = docs.keys() ^ library_guides
 if unknown:
     raise ValueError(f"Classify missing or new guides: {unknown}")
@@ -236,6 +236,10 @@ def material(lang, stem):
 
 # Match the runnable code so a paragraph mentioning a mode cannot replace it.
 EXAMPLE_TASKS = {
+    "rsa": (r"modulus_?supported\(", r"exponent_?in_?fips_?range\(",
+            r"raw_?public\(|apply_raw\(", r"verify_?(rsa_)?v15|V15::verify",
+            r"verify_?(rsa_)?pss|Pss256::verify", r"encode_?(rsa_)?v15|V15::encode",
+            r"encode_?(rsa_)?pss|Pss256::encode"),
     "x509-checks": tuple(rf"(?:{pattern})\(" for pattern in (
         "name_?s?equal|name::equal", "(?<!general_)(?<!general)name_?within|name::within",
         "general_?name_?within|name::general_within",

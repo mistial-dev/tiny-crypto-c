@@ -16,7 +16,7 @@ for lang, compiler, standard in [('c', 'cc', 'c99'), ('cpp', 'c++', 'c++11')]:
     results = ExampleRun(lang)
     tutorials = (*TUTORIALS, "examples", "credential-validation", "x509-store", "tlv", "piv-sm", "twic-ccl", "twic-barcode", "piv-card")
     if lang == "c":
-        tutorials += ("md5", "osdp-sc", "rsa")
+        tutorials += ("md5", "osdp-sc")
     for topic in (*tutorials, 'der', 'twic', 'crc', 'aes-kw', 'scp', 'x509-crypto', 'an10922'):
         path = Path(f'guides/{lang}/{topic}.md')
         if not path.exists():

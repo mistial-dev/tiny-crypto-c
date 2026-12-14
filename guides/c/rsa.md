@@ -23,28 +23,41 @@ The example [hashes](/c/hash/) the message once. PSS also needs the hash
 used by its mask generation function (MGF1) and the expected salt length.
 Here both hash choices are SHA-256 and the signer used 32 bytes of salt.
 
+First check the key size in bits. The public exponent is a big-endian
+integer. The example checks 65537 and rejects its even neighbor 65536.
+These two checks establish the size and exponent range. Obtain the key
+itself from a trusted source.
+
+## Inspect the encoded blocks
+
+After verification, the example applies the raw public operation to each
+signature. It compares the result with a fresh encoding of the same digest.
+Reproducing the exact PSS block requires the test vector's salt. A verifier
+only needs the salt length. A signer needs fresh random salt for each
+signature. Use the verification functions for the acceptance decision.
+
 ```c
 #include <tiny_crypto/hash.h>
 #include <tiny_crypto/rsa.h>
 #include <stdio.h>
+#include <string.h>
 
-static const uint8_t modulus[] =
-    "\xa2\xb4\x51\xa0\x7d\x0a\xa5\xf9\x6e\x45\x56\x71\x51\x35\x50\x51"
-    "\x4a\x8a\x5b\x46\x2e\xbe\xf7\x17\x09\x4f\xa1\xfe\xe8\x22\x24\xe6"
-    "\x37\xf9\x74\x6d\x3f\x7c\xaf\xd3\x18\x78\xd8\x03\x25\xb6\xef\x5a"
-    "\x17\x00\xf6\x59\x03\xb4\x69\x42\x9e\x89\xd6\xea\xc8\x84\x50\x97"
-    "\xb5\xab\x39\x31\x89\xdb\x92\x51\x2e\xd8\xa7\x71\x1a\x12\x53\xfa"
-    "\xcd\x20\xf7\x9c\x15\xe8\x24\x7f\x3d\x3e\x42\xe4\x6e\x48\xc9\x8e"
-    "\x25\x4a\x2f\xe9\x76\x53\x13\xa0\x3e\xff\x8f\x17\xe1\xa0\x29\x39"
-    "\x7a\x1f\xa2\x6a\x8d\xce\x26\xf4\x90\xed\x81\x29\x96\x15\xd9\x81"
-    "\x4c\x22\xda\x61\x04\x28\xe0\x9c\x7d\x96\x58\x59\x42\x66\xf5\xc0"
-    "\x21\xd0\xfc\xec\xa0\x8d\x94\x5a\x12\xbe\x82\xde\x4d\x1e\xce\x6b"
-    "\x4c\x03\x14\x5b\x5d\x34\x95\xd4\xed\x54\x11\xeb\x87\x8d\xaf\x05"
-    "\xfd\x7a\xfc\x3e\x09\xad\xa0\xf1\x12\x64\x22\xf5\x90\x97\x5a\x19"
-    "\x69\x81\x6f\x48\x69\x8b\xcb\xba\x1b\x4d\x9c\xae\x79\xd4\x60\xd8"
-    "\xf9\xf8\x5e\x79\x75\x00\x5d\x9b\xc2\x2c\x4e\x5a\xc0\xf7\xc1\xa4"
-    "\x5d\x12\x56\x9a\x62\x80\x7d\x3b\x9a\x02\xe5\xa5\x30\xe7\x73\x06"
-    "\x6f\x45\x3d\x1f\x5b\x4c\x2e\x9c\xf7\x82\x02\x83\xf7\x42\xb9\xd5";
+static const uint8_t modulus[] = "\xa2\xb4\x51\xa0\x7d\x0a\xa5\xf9\x6e\x45\x56\x71\x51\x35\x50\x51"
+                                 "\x4a\x8a\x5b\x46\x2e\xbe\xf7\x17\x09\x4f\xa1\xfe\xe8\x22\x24\xe6"
+                                 "\x37\xf9\x74\x6d\x3f\x7c\xaf\xd3\x18\x78\xd8\x03\x25\xb6\xef\x5a"
+                                 "\x17\x00\xf6\x59\x03\xb4\x69\x42\x9e\x89\xd6\xea\xc8\x84\x50\x97"
+                                 "\xb5\xab\x39\x31\x89\xdb\x92\x51\x2e\xd8\xa7\x71\x1a\x12\x53\xfa"
+                                 "\xcd\x20\xf7\x9c\x15\xe8\x24\x7f\x3d\x3e\x42\xe4\x6e\x48\xc9\x8e"
+                                 "\x25\x4a\x2f\xe9\x76\x53\x13\xa0\x3e\xff\x8f\x17\xe1\xa0\x29\x39"
+                                 "\x7a\x1f\xa2\x6a\x8d\xce\x26\xf4\x90\xed\x81\x29\x96\x15\xd9\x81"
+                                 "\x4c\x22\xda\x61\x04\x28\xe0\x9c\x7d\x96\x58\x59\x42\x66\xf5\xc0"
+                                 "\x21\xd0\xfc\xec\xa0\x8d\x94\x5a\x12\xbe\x82\xde\x4d\x1e\xce\x6b"
+                                 "\x4c\x03\x14\x5b\x5d\x34\x95\xd4\xed\x54\x11\xeb\x87\x8d\xaf\x05"
+                                 "\xfd\x7a\xfc\x3e\x09\xad\xa0\xf1\x12\x64\x22\xf5\x90\x97\x5a\x19"
+                                 "\x69\x81\x6f\x48\x69\x8b\xcb\xba\x1b\x4d\x9c\xae\x79\xd4\x60\xd8"
+                                 "\xf9\xf8\x5e\x79\x75\x00\x5d\x9b\xc2\x2c\x4e\x5a\xc0\xf7\xc1\xa4"
+                                 "\x5d\x12\x56\x9a\x62\x80\x7d\x3b\x9a\x02\xe5\xa5\x30\xe7\x73\x06"
+                                 "\x6f\x45\x3d\x1f\x5b\x4c\x2e\x9c\xf7\x82\x02\x83\xf7\x42\xb9\xd5";
 
 static const uint8_t v15_bytes[] =
     "\x26\x44\x91\xe8\x44\xc1\x19\xf1\x4e\x42\x5c\x03\x28\x21\x39\xa5"
@@ -84,47 +97,67 @@ static const uint8_t pss_bytes[] =
 
 int main(void)
 {
-    static const uint8_t exponent[] = {0x01, 0x00, 0x01};
-    static const uint8_t message[] = {'T', 'e', 's', 't'};
-    const TC_RSA_public_key key = {
-        {modulus, sizeof modulus - 1}, {exponent, sizeof exponent}
-    };
-    const TC_RSA_v15_options v15 = {TC_HASH_SHA256};
-    const TC_RSA_pss_options pss = {TC_HASH_SHA256, TC_HASH_SHA256, 32};
-    const TC_bytes v15_sig = {v15_bytes, sizeof v15_bytes - 1};
-    const TC_bytes pss_sig = {pss_bytes, sizeof pss_bytes - 1};
-    uint8_t hash[TC_SHA256_DIGESTLEN];
-    const TC_bytes digest = {hash, sizeof hash};
-    TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(2048)];
-    const TC_RSA_workspace scratch = {words, sizeof words / sizeof words[0]};
-    const uint32_t v15_cost = TC_RSA_verify_v15_work(&key, &v15);
-    const uint32_t pss_cost = TC_RSA_verify_pss_work(&key, &pss);
-    TC_work_budget work = {v15_cost};
+  static const uint8_t exponent[] = {0x01, 0x00, 0x01};
+  static const uint8_t message[] = {'T', 'e', 's', 't'};
+  const TC_RSA_public_key key = {{modulus, sizeof modulus - 1}, {exponent, sizeof exponent}};
+  const TC_RSA_v15_options v15 = {TC_HASH_SHA256};
+  const TC_RSA_pss_options pss = {TC_HASH_SHA256, TC_HASH_SHA256, 32};
+  const TC_bytes v15_sig = {v15_bytes, sizeof v15_bytes - 1};
+  const TC_bytes pss_sig = {pss_bytes, sizeof pss_bytes - 1};
+  uint8_t hash[TC_SHA256_DIGESTLEN];
+  const TC_bytes digest = {hash, sizeof hash};
+  TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(2048)];
+  const TC_RSA_workspace scratch = {words, sizeof words / sizeof words[0]};
+  const uint32_t v15_cost = TC_RSA_verify_v15_work(&key, &v15);
+  const uint32_t pss_cost = TC_RSA_verify_pss_work(&key, &pss);
+  TC_work_budget work = {v15_cost};
 
-    if (!v15_cost || !pss_cost)
-        return 1;
-    if (TC_SHA256_digest((TC_bytes){message, sizeof message}, hash) != TC_OK)
-        return 1;
+  const uint8_t even[] = {1, 0, 0};
+  if (!TC_RSA_modulus_supported(2048) || !TC_RSA_exponent_in_fips_range(key.exponent) ||
+      TC_RSA_exponent_in_fips_range((TC_bytes){even, sizeof even}))
+    return 1;
+  if (!v15_cost || !pss_cost)
+    return 1;
+  if (TC_SHA256_digest((TC_bytes){message, sizeof message}, hash) != TC_OK)
+    return 1;
 
-    if (TC_RSA_verify_v15_digest(&key, &v15, digest, v15_sig, &scratch, &work)
-        != TC_RSA_OK)
-        return 1;
-    work.remaining = pss_cost;
-    if (TC_RSA_verify_pss_digest(&key, &pss, digest, pss_sig, &scratch, &work)
-        != TC_RSA_OK)
-        return 1;
+  if (TC_RSA_verify_v15_digest(&key, &v15, digest, v15_sig, &scratch, &work) != TC_RSA_OK)
+    return 1;
+  work.remaining = pss_cost;
+  if (TC_RSA_verify_pss_digest(&key, &pss, digest, pss_sig, &scratch, &work) != TC_RSA_OK)
+    return 1;
 
-    hash[0] ^= 1;
-    work.remaining = v15_cost;
-    if (TC_RSA_verify_v15_digest(&key, &v15, digest, v15_sig, &scratch, &work)
-        != TC_RSA_INVALID)
-        return 1;
-    work.remaining = pss_cost;
-    if (TC_RSA_verify_pss_digest(&key, &pss, digest, pss_sig, &scratch, &work)
-        != TC_RSA_INVALID)
-        return 1;
-    puts("Both signatures verified. Both rejected the changed digest.");
-    return 0;
+  static const uint8_t salt[] = {0x9b, 0x0e, 0xd6, 0x4f, 0x30, 0x8e, 0xd9, 0x7f, 0xc9, 0xf1, 0x45,
+                                 0x6a, 0x17, 0xaa, 0xcb, 0x2e, 0xed, 0xba, 0x98, 0xa6, 0xff, 0x72,
+                                 0x1b, 0x4e, 0x8d, 0x50, 0x4b, 0x0d, 0x0a, 0xd4, 0x9a, 0x52};
+  uint8_t encoded[256], recovered[256];
+  const TC_buffer block = {encoded, sizeof encoded}, result = {recovered, sizeof recovered};
+  const TC_bytes test_salt = {salt, sizeof salt};
+  const uint32_t public_cost = TC_RSA_public_work(&key);
+  work.remaining = TC_RSA_encode_v15_work(&v15, sizeof encoded);
+  if (TC_RSA_encode_v15_digest(&v15, digest, block, &work) != TC_RSA_OK)
+    return 1;
+  work.remaining = public_cost;
+  if (TC_RSA_raw_public(&key, v15_sig, result, &scratch, &work) != TC_RSA_OK ||
+      memcmp(encoded, recovered, sizeof encoded))
+    return 1;
+  work.remaining = TC_RSA_encode_pss_work(&pss, sizeof encoded);
+  if (TC_RSA_encode_pss_digest(&pss, digest, test_salt, block, &work) != TC_RSA_OK)
+    return 1;
+  work.remaining = public_cost;
+  if (TC_RSA_raw_public(&key, pss_sig, result, &scratch, &work) != TC_RSA_OK ||
+      memcmp(encoded, recovered, sizeof encoded))
+    return 1;
+
+  hash[0] ^= 1;
+  work.remaining = v15_cost;
+  if (TC_RSA_verify_v15_digest(&key, &v15, digest, v15_sig, &scratch, &work) != TC_RSA_INVALID)
+    return 1;
+  work.remaining = pss_cost;
+  if (TC_RSA_verify_pss_digest(&key, &pss, digest, pss_sig, &scratch, &work) != TC_RSA_INVALID)
+    return 1;
+  puts("RSA-2048: both encodings match");
+  return 0;
 }
 ```
 

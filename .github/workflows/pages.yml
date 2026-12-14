@@ -29,7 +29,7 @@ jobs:
             # Use the signed preview until the family guides reach master.
             files=$(gh api "repos/$GITHUB_REPOSITORY/contents/docs?ref=$revision" --jq '.[].name')
             if ! grep -qxF README-C.md <<<"$files"; then
-              revision=018d5c70f8559607e3b97b5411bf1e144385b490
+              revision=3b9ecbd6409777eeef2af0cdf4eeb41533501c2e
             fi
           fi
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
@@ -52,6 +52,7 @@ jobs:
             /tests/vectors/twic/synthetic/nexgen/
             /tests/vectors/twic/synthetic/legacy/
             /tests/vectors/wycheproof/testvectors_v1/rsa_signature_2048_sha256_test.json
+            /tests/vectors/wycheproof/testvectors_v1/rsa_pss_2048_sha256_mgf1_32_test.json
             /tests/vectors/x509/nist/pkits/
             /tests/vectors/piv/synthetic/sm/
             /tests/vectors/piv/vci_trust_anchors/card-2-direct/secure-messaging-cvc-7f21.bin

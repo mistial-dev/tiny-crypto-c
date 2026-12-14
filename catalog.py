@@ -224,6 +224,7 @@ CPP_SECTIONS = {
 TUTORIALS = {**CHAPTERS["Encryption and authentication"],
              "x509-checks": CHAPTERS["Certificates and trust"]["x509-checks"],
              "x509-extensions": CHAPTERS["Certificates and trust"]["x509-extensions"],
+             "rsa": CHAPTERS["Keys and signatures"]["rsa"],
              "ec": CHAPTERS["Keys and signatures"]["ec"],
              "hkdf": CHAPTERS["Keys and signatures"]["hkdf"],
              "kdf": CHAPTERS["Keys and signatures"]["kdf"],
