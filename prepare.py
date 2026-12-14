@@ -116,6 +116,35 @@ def material(lang, stem):
         _, text = cpp_reference(stem)
     else:
         raise ValueError(f"Missing {path}")
+    if stem == "x509-extensions":
+        code = example_code(lang, text)
+        calls = {
+            "c": tuple("TC_X509_" + op for op in (
+                "name_init", "rdn_next", "rdn_attributes_init", "attribute_next",
+                "extensions_init", "extension_next", "policies_init", "policy_next",
+                "policy_qualifiers_init", "policy_qualifier_next", "policy_mappings_init",
+                "policy_mapping_next", "general_names_init", "general_names_contents_init",
+                "general_name_next", "general_subtrees_init", "general_subtree_next")),
+            "cpp": (".init_contents",),
+            "rust": ("DistinguishedName::new", ".attributes", "Extensions::new", "Policies::new",
+                     "PolicyQualifiers::new", "PolicyMappings::new", "GeneralNames::new",
+                     "GeneralNames::from_contents", "GeneralSubtrees::from_contents"),
+            "python": ("x509_rdns", "x509_rdn_attributes", "x509_extensions", "x509_policies",
+                       "x509_policy_qualifiers", "x509_policy_mappings", "x509_general_names",
+                       "x509_general_names_contents", "x509_general_subtrees"),
+            "dotnet": ("ReadRdns", "ReadAttributes", "ReadExtensions", "ReadPolicies",
+                       "ReadPolicyQualifiers", "ReadPolicyMappings", "ReadGeneralNames",
+                       "ReadGeneralNamesContents", "ReadSubtrees"),
+        }
+        if lang == "cpp":
+            for reader in ("Name", "Attribute", "Extension", "Policy", "PolicyQualifier",
+                           "PolicyMapping", "GeneralName", "GeneralSubtree"):
+                names = re.findall(rf"\b{reader}Reader\s+(\w+)", code)
+                if not any(f"{name}.init(" in code and f"{name}.next(" in code for name in names):
+                    raise ValueError(f"Missing {reader}Reader iteration in {path}")
+        for call in calls[lang]:
+            if call + "(" not in code:
+                raise ValueError(f"Missing {call} example in {path}")
     if stem == "x509-crypto":
         text += f"\n\n[Decode key usage and certificate constraints](/{lang}/x509-extensions/)."
     if stem == "piv-card":

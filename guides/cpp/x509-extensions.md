@@ -109,3 +109,146 @@ Expect `CA path 0, usage 96, 2 purposes`.
 
 Continue with [certificate path validation](/cpp/x509-path/) to check the
 chain against your trust anchors.
+
+## Read names and extension lists
+
+A certificate can contain several names and policies. Each example list
+below has one entry so the program expects one successful read followed
+by `TC_RESULT_END`. In a general reader, process each successful item
+and keep reading until you reach `TC_RESULT_END`. Reject the list if a
+later call returns an error. The duplicate policy at the end of this
+example shows why the last call matters.
+
+Use the full build for this second program. Each input is a separate
+synthetic field. The name contains a single relative distinguished name
+(RDN), a set containing a common name (CN). The attribute reader takes
+the **contents** of that set. Its returned value still includes the UTF-8
+string tag and length, so the three bytes `0C 01 41` represent the letter A.
+The example checks that exact encoding before printing the third byte.
+For arbitrary names, decode the string according to its tag and length.
+
+```cpp
+#include <tiny_crypto/x509.hpp>
+#include <stdio.h>
+#include <string.h>
+
+namespace x = tiny_crypto::x509;
+
+template <size_t N> tiny_crypto::bytes view(const uint8_t (&data)[N])
+{
+  return {data, N};
+}
+
+static bool same(tiny_crypto::bytes value, const uint8_t* data, size_t size)
+{
+  return value.length == size && memcmp(value.data, data, size) == 0;
+}
+
+int main()
+{
+  const uint8_t name[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 12, 1, 'A'};
+  const uint8_t extensions[] = {0x30, 17,   0x30, 15, 6,    3, 0x55, 0x1d, 19,  1,
+                                1,    0xff, 4,    5,  0x30, 3, 1,    1,    0xff};
+  const uint8_t policies[] = {0x30, 15, 0x30, 13, 6, 2, 42, 3, 0x30, 7, 0x30, 5, 6, 1, 42, 5, 0};
+  const uint8_t duplicate[] = {0x30, 12, 0x30, 4, 6, 2, 42, 3, 0x30, 4, 6, 2, 42, 3};
+  const uint8_t mappings[] = {0x30, 10, 0x30, 8, 6, 2, 42, 3, 6, 2, 42, 4};
+  const uint8_t dns[] = {0x30, 8, 0x82, 6, 'a', '.', 't', 'e', 's', 't'};
+  const uint8_t bases[] = {0x30, 11, 0x82, 9, '.', 't', 'e', 's', 't', '.', 'o', 'r', 'g'};
+  const uint8_t common_name[] = {0x55, 4, 3}, basic_oid[] = {0x55, 0x1d, 19};
+  const x::limits limits = {64, 64, 32, 8};
+  TC_TLV_frame storage[8];
+  const TC_TLV_frames frames = {storage, 8};
+  tiny_crypto::bytes seen[2];
+  x::basic_constraints ca;
+
+  x::NameReader rdns;
+  tiny_crypto::bytes rdn;
+  if (rdns.init(view(name), limits) != TC_RESULT_OK || rdns.next(rdn) != TC_RESULT_OK ||
+      rdn.length != 10 || rdns.next(rdn) != TC_RESULT_END)
+    return 1;
+
+  x::AttributeReader attributes;
+  x::name_attribute attribute;
+  if (attributes.init(rdn, limits) != TC_RESULT_OK || attributes.next(attribute) != TC_RESULT_OK ||
+      !same(attribute.oid, common_name, sizeof common_name) ||
+      !same(attribute.value, name + 11, 3) || attributes.next(attribute) != TC_RESULT_END)
+    return 1;
+
+  x::ExtensionReader items;
+  x::extension ext;
+  if (items.init(view(extensions), limits) != TC_RESULT_OK || items.next(ext) != TC_RESULT_OK ||
+      !ext.critical || !same(ext.oid, basic_oid, sizeof basic_oid) ||
+      items.next(ext) != TC_RESULT_END)
+    return 1;
+  if (x::read_basic_constraints(ext.value, limits, ca) != TC_RESULT_OK || !ca.ca)
+    return 1;
+
+  x::PolicyReader policy_list;
+  x::policy policy;
+  if (policy_list.init(view(policies), limits, seen) != TC_RESULT_OK ||
+      policy_list.next(policy) != TC_RESULT_OK || !same(policy.oid, policies + 6, 2) ||
+      !policy.qualifiers.data || policy_list.next(policy) != TC_RESULT_END)
+    return 1;
+
+  x::PolicyQualifierReader qualifiers;
+  x::policy_qualifier qualifier;
+  if (qualifiers.init(policy.qualifiers, limits) != TC_RESULT_OK ||
+      qualifiers.next(qualifier) != TC_RESULT_OK || !same(qualifier.oid, policies + 14, 1) ||
+      !same(qualifier.value, policies + 15, 2) || qualifiers.next(qualifier) != TC_RESULT_END)
+    return 1;
+
+  x::PolicyMappingReader pairs;
+  x::policy_mapping mapping;
+  if (pairs.init(view(mappings), limits) != TC_RESULT_OK || pairs.next(mapping) != TC_RESULT_OK ||
+      !same(mapping.issuer_policy, policy.oid.data, policy.oid.length) ||
+      !same(mapping.subject_policy, mappings + 10, 2) || pairs.next(mapping) != TC_RESULT_END)
+    return 1;
+
+  x::GeneralNameReader names;
+  x::general_name host;
+  if (names.init(view(dns), limits, frames) != TC_RESULT_OK || names.next(host) != TC_RESULT_OK ||
+      host.type != 2 || !same(host.value, dns + 4, 6) || names.next(host) != TC_RESULT_END)
+    return 1;
+
+  x::GeneralNameReader contents;
+  x::general_name bare;
+  if (contents.init_contents(host.encoded, limits, frames) != TC_RESULT_OK ||
+      contents.next(bare) != TC_RESULT_OK || bare.type != host.type ||
+      !same(bare.value, host.value.data, host.value.length) || contents.next(bare) != TC_RESULT_END)
+    return 1;
+
+  x::GeneralSubtreeReader permitted;
+  x::general_subtree subtree;
+  if (permitted.init(view(bases), limits, frames) != TC_RESULT_OK ||
+      permitted.next(subtree) != TC_RESULT_OK || subtree.base.type != 2 ||
+      !same(subtree.base.value, bases + 4, 9) || subtree.minimum != 0 || subtree.has_maximum ||
+      permitted.next(subtree) != TC_RESULT_END)
+    return 1;
+
+  if (policy_list.init(view(duplicate), limits, seen) != TC_RESULT_OK ||
+      policy_list.next(policy) != TC_RESULT_OK || policy_list.next(policy) != TC_RESULT_INVALID)
+    return 1;
+  printf("CN %c, critical CA, 1 policy, DNS ", attribute.value.data[2]);
+  fwrite(host.value.data, 1, host.value.length, stdout);
+  putchar('\n');
+  return 0;
+}
+```
+
+Expect `CN A, critical CA, 1 policy, DNS a.test`.
+
+The extension reader gives you the bytes to pass to the Basic Constraints
+decoder. Inspect the OID first. A critical extension needs an implementation
+that understands and applies its rules.
+
+The policy reader uses one slot in `seen` per policy to detect repeated
+identifiers. Policy `1.2.3` has a synthetic qualifier with a DER NULL value.
+The separate mapping pairs `1.2.3` with `1.2.4`. Application policy determines
+which identifiers and qualifiers to accept.
+
+The two DNS reads demonstrate different starting points. A subject
+alternative name extension supplies the outer SEQUENCE. An issuer field
+inside an authority key identifier supplies only its contents. Here the
+single encoded name is the entire contents. The separate subtree uses
+`.test.org` as a base. Parsing a subtree leaves the name comparison to
+the [path validator](/cpp/x509/).

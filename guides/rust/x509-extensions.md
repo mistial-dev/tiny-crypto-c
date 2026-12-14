@@ -50,6 +50,10 @@ select = [
   "x509-extension-subject-key-id", "x509-extension-authority-key-id",
   "x509-extension-extended-key-usage", "x509-extension-policy-constraints",
   "x509-extension-name-constraints",
+  "x509-name-distinguished-read", "x509-extension-iterate",
+  "x509-extension-policies", "x509-extension-policy-qualifiers",
+  "x509-extension-policy-mappings", "x509-name-general-read",
+  "x509-name-general-contents-read", "x509-name-subtree-read",
 ]
 ```
 
@@ -161,6 +165,129 @@ structure. A path validator applies the restriction to certificate names.
 For policy constraints, `Some(0)` calls for explicit policy immediately.
 `None` means this extension supplied no counter for policy mapping.
 
+## Read a name, a critical extension and policy lists
+
+The previous program started inside an extension. This one starts one
+level earlier, with the list of extensions. It also reads a common name,
+a DNS name and the policy fields from separate synthetic examples.
+
+When moving between readers, check which bytes the first reader returns.
+For instance, an attribute's value retains its tag and length. The common
+name A appears as `0C 01 41`, where `0C` means UTF8String and `01` is the
+length. An extension's value has already shed its outer OCTET STRING, so
+you can pass it directly to `basic_constraints`.
+
+| Starting bytes | Reader |
+| --- | --- |
+| Complete Name sequence | `DistinguishedName::new` returns relative distinguished names (RDNs). Use `rdn.attributes` for the fields inside each SET. |
+| Complete GeneralNames sequence | `GeneralNames::new` reads the sequence header and all its names. |
+| GeneralNames fields without that header | `GeneralNames::from_contents` starts at the first name. |
+| One permitted or excluded list from `name_constraints` | `GeneralSubtrees::from_contents` reads the individual subtree sequences. |
+
+Replace `src/main.rs` with this program and run the same Cargo command.
+Each valid list here has exactly one entry. The `only` helper checks for
+an error on the next read before returning the first entry. For lists
+of arbitrary length, use `collect::<Result<Vec<_>, Error>>()?` to
+propagate errors from any position.
+
+```rust
+use tiny_crypto_rust::{
+    tlv::{Frames, Limits},
+    x509::{
+        extension::{
+            basic_constraints, Extensions, OidWorkspace, Policies,
+            PolicyMappings, PolicyQualifiers,
+        },
+        name::{DistinguishedName, GeneralNameKind, GeneralNames, GeneralSubtrees},
+    },
+    Error,
+};
+
+fn only<T>(mut items: impl Iterator<Item = Result<T, Error>>) -> Result<T, Error> {
+    let first = items.next().transpose()?.ok_or(Error::Invalid)?;
+    if items.next().transpose()?.is_some() {
+        return Err(Error::Invalid);
+    }
+    Ok(first)
+}
+
+fn main() -> Result<(), Error> {
+    let limits = Limits {
+        max_input: 64,
+        max_value: 64,
+        max_elements: 16,
+        max_depth: 8,
+    };
+
+    let name = b"\x30\x0c\x31\x0a\x30\x08\x06\x03\x55\x04\x03\x0c\x01A";
+    let rdn = only(DistinguishedName::new(name, limits)?)?;
+    assert_eq!(rdn.contents(), &name[4..]);
+    let cn = only(rdn.attributes(limits)?)?;
+    assert_eq!(cn.oid, &[0x55, 4, 3]);
+    assert_eq!(cn.value, b"\x0c\x01A");
+
+    let encoded = [
+        0x30, 0x11, 0x30, 0x0f, 6, 3, 0x55, 0x1d, 0x13,
+        1, 1, 0xff, 4, 5, 0x30, 3, 1, 1, 0xff,
+    ];
+    let extension = only(Extensions::new(Some(&encoded), limits)?)?;
+    assert_eq!(extension.oid, &[0x55, 0x1d, 0x13]);
+    assert!(extension.critical);
+    assert!(basic_constraints(extension.value, limits)?.ca);
+
+    let policy_list = [
+        0x30, 0x0f, 0x30, 0x0d, 6, 2, 0x2a, 3,
+        0x30, 7, 0x30, 5, 6, 1, 0x2a, 5, 0,
+    ];
+    let mut slots = OidWorkspace::<2>::new();
+    let policy = only(Policies::new(&policy_list, limits, &mut slots)?)?;
+    assert_eq!(policy.oid, &[0x2a, 3]);
+    let qualifier = only(PolicyQualifiers::new(policy.qualifiers, limits)?)?;
+    assert_eq!(qualifier.oid, &[0x2a]);
+    assert_eq!(qualifier.value, &[5, 0]);
+
+    let mappings = [0x30, 10, 0x30, 8, 6, 2, 0x2a, 3, 6, 2, 0x2a, 4];
+    let mapping = only(PolicyMappings::new(&mappings, limits)?)?;
+    assert_eq!(mapping.issuer_policy, policy.oid);
+    assert_eq!(mapping.subject_policy, &[0x2a, 4]);
+
+    let duplicate = [0x30, 12, 0x30, 4, 6, 2, 42, 3, 0x30, 4, 6, 2, 42, 3];
+    let mut repeated = Policies::new(&duplicate, limits, &mut slots)?;
+    assert_eq!(repeated.next().transpose()?.ok_or(Error::Invalid)?.oid, policy.oid);
+    assert_eq!(repeated.next(), Some(Err(Error::Invalid)));
+
+    let mut frames = Frames::<8>::new();
+    let names = b"\x30\x08\x82\x06a.test";
+    let dns = only(GeneralNames::new(names, limits, &mut frames)?)?;
+    assert_eq!(dns.value.kind, GeneralNameKind::DnsName);
+    assert_eq!(dns.value.contents, b"a.test");
+    let bare = only(GeneralNames::from_contents(&names[2..], limits, &mut frames)?)?;
+    assert_eq!(bare, dns);
+
+    let permitted = b"\x30\x0b\x82\x09.test.org";
+    let subtree = only(GeneralSubtrees::from_contents(permitted, limits, &mut frames)?)?;
+    assert_eq!(subtree.value.base.kind, GeneralNameKind::DnsName);
+    assert_eq!(subtree.value.base.contents, b".test.org");
+    assert_eq!(subtree.value.minimum, 0);
+    assert_eq!(subtree.value.maximum, None);
+
+    println!("CN A, critical CA, 1 policy, DNS a.test");
+    Ok(())
+}
+```
+
+The qualifier value `05 00` is DER NULL. Its tag is part of the value.
+The mapping relates the issuer's policy `1.2.3` to the subject's policy
+`1.2.4`. The duplicate example repeats `1.2.3`. The first read succeeds
+and the second fails. Discard the first result too. A parser that stops
+after the first match would miss the duplicate.
+
+The example uses `&names[2..]` because this particular sequence has a
+two-byte header. In an application, use the contents supplied by the
+enclosing reader. A longer sequence can have a longer header. The DNS
+name and permitted subtree here are separate fixtures. Parsing them
+does not decide whether a name falls inside a permitted subtree.
+
 ## Use the installed host library
 
 The [standalone Rust client](/rust/operations/) provides the same seven
@@ -168,3 +295,10 @@ reader names in `x509_extensions`. Supply `ParseLimits` with the four
 bounds above and `work: 0`. The host version of `extended_key_usage`
 takes the input and limits, allocates temporary storage within those
 bounds and returns a `Vec<&[u8]>` of borrowed OID contents.
+
+
+For the second program the host provides `rdns`, `attributes`,
+`extensions`, `policies`, `policy_qualifiers`, `policy_mappings`,
+`general_names`, `general_names_contents` and `general_subtrees`.
+Each call checks the complete list before returning a vector of entries
+that borrow the input. Pass `None` for absent extensions or qualifiers.

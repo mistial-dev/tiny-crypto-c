@@ -11,6 +11,11 @@ def check_tlv(page, output):
         raise ValueError(f"{page}: cursor, walk and stream must recover the complete record")
 
 
+def check_x509_lists(page, output):
+    if output.splitlines() != ["CN A, critical CA, 1 policy, DNS a.test"]:
+        raise ValueError(f"{page}: check the name, extensions, policies and DNS fields")
+
+
 def check_extensions(page, output):
     if output.splitlines() != ["CA path 0, usage 96, 2 purposes"]:
         raise ValueError(f"{page}: expected a zero path length, two usage bits and two purposes")
@@ -188,6 +193,7 @@ SHORT_PACKETS = {
 # A chapter can contain a short introduction and a second program that
 # covers more algorithms. Require both, regardless of their order.
 ADDITIONAL_CHECKS = {
+    "x509-extensions": ("cn ", check_x509_lists),
     "mac": ("hmac-sha", check_hash_macs),
     "kdf": ("sskdf-sha", check_multiblock_kdf),
 }

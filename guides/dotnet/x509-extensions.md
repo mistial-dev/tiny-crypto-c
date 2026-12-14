@@ -102,3 +102,95 @@ bound parsing. The readers leave `Work` unused. Set `maxPurposes` on
 `ReadExtendedKeyUsage` to cap the number of purposes. Exceeding a limit
 raises `OverflowException`. An unavailable reader raises
 `NotSupportedException`.
+
+## Follow a name, an extension and a policy through their layers
+
+A certificate name contains a sequence of relative distinguished names
+(RDNs). Each RDN groups one or more attributes in a SET. Start with
+`ReadRdns` and pass one result directly to `ReadAttributes`. The first
+reader has already removed the SET tag and length. The attribute still
+includes the type of its value, so you can distinguish a UTF8String from
+another string encoding.
+
+For certificate extensions the next step depends on the identifier.
+In this example, OID `2.5.29.19` identifies basic constraints, so
+`ReadBasicConstraints` can decode the extension's `Value`. A critical
+extension requires the validator to understand and apply its rules.
+
+Run this separate program with the same [project](/dotnet/examples/).
+Each list uses its own synthetic input and parsing budget.
+
+```csharp
+using System;
+using OpenPhysical.TinyCryptoNet;
+
+static byte[] Hex(string value) => Convert.FromHexString(value);
+var limits = new ParseLimits(MaxInput: 128, MaxValue: 128, MaxElements: 32, MaxDepth: 8, Work: 0);
+
+var rdns = X509.ReadRdns(Hex("300C310A300806035504030C0141"), limits);
+if (rdns.Count != 1)
+    throw new InvalidOperationException("Expected one relative distinguished name.");
+var attributes = X509.ReadAttributes(rdns[0], limits);
+if (attributes.Count != 1 || !attributes[0].Oid.SequenceEqual(Hex("550403")) ||
+    !attributes[0].Value.SequenceEqual(Hex("0C0141")))
+    throw new InvalidOperationException("Expected common name A encoded as UTF8String.");
+
+var extensions = X509.ReadExtensions(Hex("3011300F0603551D130101FF040530030101FF"), limits);
+if (extensions.Count != 1 || !extensions[0].Critical ||
+    !extensions[0].Oid.SequenceEqual(Hex("551D13")) ||
+    !X509.ReadBasicConstraints(extensions[0].Value, limits).IsCertificateAuthority)
+    throw new InvalidOperationException("Expected a critical CA declaration.");
+
+var policies = X509.ReadPolicies(Hex("300F300D06022A033007300506012A0500"), limits);
+if (policies.Count != 1 || !policies[0].Oid.SequenceEqual(Hex("2A03")))
+    throw new InvalidOperationException("Expected policy 1.2.3.");
+var qualifiers = X509.ReadPolicyQualifiers(policies[0].Qualifiers, limits);
+if (qualifiers.Count != 1 || !qualifiers[0].Oid.SequenceEqual(Hex("2A")) ||
+    !qualifiers[0].Value.SequenceEqual(Hex("0500")))
+    throw new InvalidOperationException("Expected a qualifier with a DER NULL value.");
+var mappings = X509.ReadPolicyMappings(Hex("300A300806022A0306022A04"), limits);
+if (mappings.Count != 1 || !mappings[0].IssuerPolicy.SequenceEqual(policies[0].Oid) ||
+    !mappings[0].SubjectPolicy.SequenceEqual(Hex("2A04")))
+    throw new InvalidOperationException("Expected the mapping from 1.2.3 to 1.2.4.");
+
+var names = X509.ReadGeneralNames(Hex("30088206612E74657374"), limits);
+var bare = X509.ReadGeneralNamesContents(Hex("8206612E74657374"), limits);
+if (names.Count != 1 || bare.Count != 1 || names[0].Type != X509GeneralNameType.DnsName ||
+    !names[0].Value.SequenceEqual("a.test"u8) || !bare[0].Encoded.SequenceEqual(names[0].Encoded))
+    throw new InvalidOperationException("Expected DNS name a.test.");
+var subtrees = X509.ReadSubtrees(Hex("300B82092E746573742E6F7267"), limits);
+if (subtrees.Count != 1 || subtrees[0].Base.Type != X509GeneralNameType.DnsName ||
+    !subtrees[0].Base.Value.SequenceEqual(".test.org"u8) ||
+    subtrees[0].Minimum != 0 || subtrees[0].Maximum is not null)
+    throw new InvalidOperationException("Unexpected DNS subtree or distance.");
+
+try
+{
+    X509.ReadPolicies(Hex("300C300406022A03300406022A03"), limits);
+    throw new InvalidOperationException("Accepted a duplicate policy.");
+}
+catch (ArgumentException)
+{
+    Console.WriteLine($"CN A, critical CA, {policies.Count} policy, DNS a.test");
+}
+```
+
+Expect `CN A, critical CA, 1 policy, DNS a.test`.
+
+- **Policy qualifiers** retain their SEQUENCE wrapper. An absent list
+  gives an empty span and `ReadPolicyQualifiers` returns zero items.
+  A mapping describes the issuer policy first, then the subject policy.
+- **General names** can arrive with the SEQUENCE wrapper, as in a
+  subject alternative name, or as its contents, as in the issuer field
+  of an authority key identifier. Choose the reader that matches the
+  source. Both return the encoded name and its inner value.
+- **Subtrees** take the contents of `Permitted` or `Excluded` from
+  `ReadNameConstraints`. The DNS name and subtree here are separate
+  examples. Use [path validation](/dotnet/x509-path/) to apply the
+  constraints from a certificate chain.
+
+Each reader checks the whole list before returning. The last example
+repeats policy `1.2.3`, so the call throws `ArgumentException` even
+though the first entry was valid. Use `maxItems` to bound storage.
+If the list exceeds that count, the reader throws `OverflowException`.
+Keep the original input unchanged while using the returned fields.
