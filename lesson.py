@@ -222,6 +222,7 @@ CHAPTER_RESULTS = {
     "piv-card": {
         "36 PIV, 5 Legacy, 12 NEXGEN, 2 on card",
         "20360229",
+        "Biometric records: 2 views, widths 421 and 274",
         "Discovery: 2 application identifiers",
         "Printed: 2026-09-10, valid through 23:59:59 UTC",
     },

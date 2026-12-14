@@ -277,3 +277,102 @@ Check the return status before reading `valid`. A well-formed date
 mismatch and an expired date both return success with `valid` set to
 zero. A malformed date returns an error. For real credentials,
 [authenticate the card data](/c/credential-validation/) before using either date.
+
+## Choose a reader for a biometric record
+
+A card can wrap a record in a Common Biometric Exchange Formats Framework
+(CBEFF) header. Start with the **value** of the `BC` field. The first
+88 bytes describe the record. The record follows the header, then comes
+the signature. Keep the header and record together for signature verification.
+
+The sample below uses invented data. The header describes a fingerprint
+template containing two views. Its two signature bytes are placeholders.
+The two separate facial records contain only JPEG markers in their image
+fields. You can use these fixtures to learn the layout without handling
+anyone's biometric data.
+
+```c
+#include <tiny_crypto/piv_cbeff.h>
+#include <tiny_crypto/piv_biometric.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    const uint8_t bc[] = {
+        0x03, 0x0d, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x02, 0x00, 0x1b,
+        0x02, 0x01, 0x14, 0x18, 0x02, 0x1d, 0x0c, 0x1e, 0x00, 0x5a,
+        0x14, 0x18, 0x02, 0x1d, 0x0c, 0x1e, 0x00, 0x5a, 0x14, 0x18,
+        0x02, 0x1d, 0x0c, 0x1e, 0x00, 0x5a, 0x00, 0x00, 0x08, 0x80,
+        0xfe, 0x54, 0x45, 0x53, 0x54, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46, 0x4d,
+        0x52, 0x00, 0x20, 0x32, 0x30, 0x00, 0x00, 0x2c, 0x00, 0x01,
+        0x00, 0x02, 0x80, 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0xc5,
+        0x00, 0xc5, 0x02, 0x00, 0x02, 0x00, 0x64, 0x01, 0x40, 0x0a,
+        0x00, 0x14, 0x5a, 0x50, 0x00, 0x00, 0x07, 0x02, 0x64, 0x00,
+        0x00, 0x00, 0x78, 0x78,
+    };
+    const TC_bytes input = {bc, sizeof bc};
+    TC_PIV_CBEFF block;
+    TC_PIV_CBEFF_metadata header;
+    if (TC_PIV_CBEFF_read(input, &block) != TC_TLV_OK ||
+        block.signed_content.length != 132 || block.signature.length != 2 ||
+        TC_PIV_CBEFF_metadata_read(input, &header) != TC_TLV_OK ||
+        header.creator.length != 4 || memcmp(header.creator.data, "TEST", 4) ||
+        header.quality != -2 || header.encrypted ||
+        TC_PIV_CBEFF_format_identify(&header) != TC_PIV_CBEFF_FINGERPRINT_TEMPLATE)
+        return 1;
+
+    TC_PIV_fingerprint_record fingers;
+    if (TC_PIV_fingerprint_read(block.record, &fingers) != TC_TLV_OK ||
+        fingers.view_count != 2 || fingers.width != 256 || fingers.height != 256)
+        return 2;
+    const TC_bytes truncated = {bc, sizeof bc - 1};
+    if (TC_PIV_CBEFF_read(truncated, &block) != TC_TLV_INVALID)
+        return 3;
+
+    const uint8_t frontal[] = {
+        0x46, 0x41, 0x43, 0x00, 0x30, 0x31, 0x30, 0x00, 0x00, 0x00,
+        0x00, 0x32, 0x00, 0x01, 0x00, 0x00, 0x00, 0x24, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0xa5, 0x02, 0x58,
+        0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0xff, 0xd8, 0xff, 0xd9,
+    };
+    const uint8_t basic[] = {
+        0x46, 0x41, 0x43, 0x00, 0x30, 0x31, 0x30, 0x00, 0x00, 0x00,
+        0x00, 0x32, 0x00, 0x01, 0x00, 0x00, 0x00, 0x24, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x12, 0x02, 0x58,
+        0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0xff, 0xd8, 0xff, 0xd9,
+    };
+    const TC_bytes piv = {frontal, sizeof frontal}, twic = {basic, sizeof basic};
+    TC_PIV_face_record face;
+    TC_PIV_face_image first, second;
+    if (TC_PIV_face_read(piv, TC_PIV_FACE_PROFILE_PIV, &face) != TC_TLV_OK ||
+        face.image_count != 1 || TC_PIV_face_image_read(&face, 0, &first) != TC_TLV_OK ||
+        first.width != 421)
+        return 4;
+    if (TC_PIV_face_read(twic, TC_PIV_FACE_PROFILE_TWIC, &face) != TC_TLV_OK ||
+        face.image_count != 1 || TC_PIV_face_image_read(&face, 0, &second) != TC_TLV_OK ||
+        second.width != 274)
+        return 5;
+    if (TC_PIV_face_read(twic, TC_PIV_FACE_PROFILE_PIV, &face) != TC_TLV_INVALID)
+        return 6;
+    printf("Biometric records: %u views, widths %u and %u\n",
+           (unsigned)fingers.view_count, (unsigned)first.width, (unsigned)second.width);
+    return 0;
+}
+```
+
+Expect `Biometric records: 2 views, widths 421 and 274`. PIV requires
+a Full Frontal image at least 421 pixels wide. The TWIC profile accepts
+a Basic record. Select the profile from the source of the record.
+The last call deliberately applies PIV rules to the TWIC fixture.
+
+Read image zero while the record bytes are still available. Each lookup
+scans the earlier image blocks. The returned image points into the input.
+Keep biometric data out of logs. Parsing checks the layout. Authenticate
+the signed bytes separately before relying on the fields.

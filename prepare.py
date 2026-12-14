@@ -174,7 +174,19 @@ def material(lang, stem):
             "python": ("chuid", "piv_discovery", "piv_printed", "piv_printed_expiration_check"),
             "dotnet": ("Chuid.Read", "PivDiscovery.Read", "PivPrinted.Read", ".CheckExpiration"),
         }
-        for call in calls[lang] + metadata[lang]:
+        biometric = {
+            "c": ("TC_PIV_CBEFF_read", "TC_PIV_CBEFF_metadata_read", "TC_PIV_CBEFF_format_identify",
+                  "TC_PIV_fingerprint_read", "TC_PIV_face_read", "TC_PIV_face_image_read"),
+            "cpp": ("read_cbeff", "read_cbeff_metadata", "identify_cbeff_format",
+                    "read_fingerprint", "read_face", "read_face_image"),
+            "rust": ("Envelope::read", "Metadata::read", ".classify", "FingerprintRecord::read",
+                     "FaceRecord::read", ".image"),
+            "python": ("piv_cbeff", "piv_cbeff_metadata", "piv_cbeff_format", "piv_fingerprint",
+                       "piv_face", ".image"),
+            "dotnet": ("PivCbeff.Read", "PivCbeffMetadata.Read", ".IdentifyFormat",
+                       "PivFingerprint.Read", "PivFace.Read", ".GetImage"),
+        }
+        for call in calls[lang] + metadata[lang] + biometric[lang]:
             if call + "(" not in code:
                 raise ValueError(f"Missing {call} example in {path}")
     if stem == "piv-sm":

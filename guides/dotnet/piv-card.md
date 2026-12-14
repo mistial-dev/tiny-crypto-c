@@ -258,3 +258,77 @@ them apart.
 It returns `false` for either a different CHUID date or an expired card.
 A malformed date raises `ArgumentException`. For the complete trust
 decision, follow the [credential validation guide](/dotnet/credential-validation/).
+
+## Read a fingerprint template and two facial records
+
+A biometric object stores a header, a record and a signature together in
+the field tagged `BC`. Pass the **value** of that field to both CBEFF
+readers. The first finds the boundaries. The second checks the header
+and gives you the identifiers that tell you how to read the record.
+
+Here the header declares a fingerprint template. Check that the record
+is cleartext before passing just that slice to `PivFingerprint.Read`.
+The two facial records are separate examples that already start at
+the record boundary, marked by the letters `FAC`.
+
+```csharp
+using System;
+using OpenPhysical.TinyCryptoNet;
+
+byte[] bc = Convert.FromHexString(
+    "030D0000002C0002001B02011418021D0C1E005A1418021D0C1E005A1418021D0C1E005A" +
+    "00000880FE54455354000000000000000000000000000000000000000000000000000000" +
+    "00000000000000000000000000000000464D520020323000002C00010002800101000100" +
+    "00C500C5020002006401400A00145A5000000702640000007878");
+byte[] pivBytes = Convert.FromHexString(
+    "464143003031300000000032000100000024000000000000000000010000000000000100" +
+    "01A50258010200000000FFD8FFD9");
+byte[] twicBytes = Convert.FromHexString(
+    "464143003031300000000032000100000024000000000000000000000000000000000000" +
+    "01120258010200000000FFD8FFD9");
+
+var block = PivCbeff.Read(bc);
+var metadata = PivCbeffMetadata.Read(bc);
+if (block.SignedContent.Length != 132 || block.Signature.Length != 2 ||
+    !metadata.Creator.SequenceEqual("TEST"u8) || metadata.Quality != -2 ||
+    metadata.Encrypted || metadata.IdentifyFormat() != PivCbeffFormat.FingerprintTemplate)
+    throw new InvalidOperationException("Unexpected test header.");
+
+var fingerprint = PivFingerprint.Read(block.Record);
+if (fingerprint.ViewCount != 2 || fingerprint.Width != 256 || fingerprint.Height != 256)
+    throw new InvalidOperationException("Unexpected fingerprint dimensions or view count.");
+
+var piv = PivFace.Read(pivBytes, PivObjectProfile.Piv);
+var twic = PivFace.Read(twicBytes, PivObjectProfile.Twic);
+if (piv.ImageCount != 1 || twic.ImageCount != 1)
+    throw new InvalidOperationException("Expected one image per facial record.");
+
+var first = piv.GetImage(0);
+var second = twic.GetImage(0);
+if (first.Width != 421 || second.Width != 274)
+    throw new InvalidOperationException("Unexpected image widths.");
+
+ExpectRejection(() => PivFace.Read(twicBytes, PivObjectProfile.Piv));
+ExpectRejection(() => PivCbeff.Read(bc.AsSpan(0, bc.Length - 1)));
+
+Console.WriteLine($"Biometric records: {fingerprint.ViewCount} views, widths {first.Width} and {second.Width}");
+
+static void ExpectRejection(Action read)
+{
+    try { read(); }
+    catch (ArgumentException) { return; }
+    throw new InvalidOperationException("Reader accepted an invalid sample.");
+}
+```
+
+The signed portion covers the 88-byte header and the 44-byte template.
+Removing the last byte leaves the signature shorter than the header
+promises. The other rejection shows why the profile matters. PIV expects
+a Full Frontal image at least 421 pixels wide. The TWIC sample declares
+a 274-pixel Basic image. Choose the profile from the credential type
+before parsing.
+
+These synthetic records test structure only. The signature contains two
+dummy bytes, and the image fields hold only JPEG markers. Keep the input
+buffers unchanged while using the borrowed spans. Keep biometric data
+and credential identifiers out of logs.

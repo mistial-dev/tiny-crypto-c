@@ -32,6 +32,8 @@ Save these operation selections as `crypto.toml` beside `Cargo.toml`.
 schema = 1
 select = [
   "piv-object-discovery", "twic-object-discovery",
+  "piv-object-cbeff", "piv-object-cbeff-metadata", "piv-object-cbeff-format",
+  "piv-object-fingerprint", "piv-object-face", "twic-object-face",
   "piv-object-discovery-pin-reference",
   "piv-object-printed", "twic-object-printed", "piv-object-chuid",
   "x509-time-compare", "x509-time-check",
@@ -292,6 +294,96 @@ the CHUID signature and the Security Object covering the printed data.
 Keep the original bytes for those checks and use a trusted UTC clock.
 See [card validation in Rust](/rust/piv-card-check/).
 
+## Read a fingerprint template and two facial records
+
+A biometric object can contain several layers. Start at the value of tag
+`BC`, after the tag and length. The Common Biometric Exchange Formats
+Framework (CBEFF) header tells you how long the record is and which
+format it declares. Pass the complete value to both `Envelope::read` and
+`Metadata::read`. Only the enclosed `record` goes to the fingerprint reader,
+once you have checked its format and confirmed it is cleartext.
+
+These synthetic bytes contain an 88-byte header and a 44-byte fingerprint
+template. Together they form the 132 bytes covered by the signature. The
+last two bytes stand in for a signature. Removing one breaks the length
+check. The two facial records start directly at `FAC` and contain only
+placeholder JPEG markers.
+
+```rust
+use tiny_crypto_rust::{
+    piv::objects::{
+        biometric::{FaceProfile, FaceRecord, FingerprintRecord},
+        cbeff::{Envelope, Format, Metadata},
+    },
+    Error,
+};
+
+fn main() -> Result<(), Error> {
+    let bc = b"\
+        \x03\x0d\x00\x00\x00\x2c\x00\x02\x00\x1b\x02\x01\x14\x18\x02\x1d\
+        \x0c\x1e\x00\x5a\x14\x18\x02\x1d\x0c\x1e\x00\x5a\x14\x18\x02\x1d\
+        \x0c\x1e\x00\x5a\x00\x00\x08\x80\xfe\x54\x45\x53\x54\x00\x00\x00\
+        \x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\
+        \x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\
+        \x00\x00\x00\x00\x00\x00\x00\x00\x46\x4d\x52\x00\x20\x32\x30\x00\
+        \x00\x2c\x00\x01\x00\x02\x80\x01\x01\x00\x01\x00\x00\xc5\x00\xc5\
+        \x02\x00\x02\x00\x64\x01\x40\x0a\x00\x14\x5a\x50\x00\x00\x07\x02\
+        \x64\x00\x00\x00\x78\x78";
+    let frontal = b"\
+        \x46\x41\x43\x00\x30\x31\x30\x00\x00\x00\x00\x32\x00\x01\x00\x00\
+        \x00\x24\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\
+        \x00\x00\x01\x00\x01\xa5\x02\x58\x01\x02\x00\x00\x00\x00\xff\xd8\
+        \xff\xd9";
+    let basic = b"\
+        \x46\x41\x43\x00\x30\x31\x30\x00\x00\x00\x00\x32\x00\x01\x00\x00\
+        \x00\x24\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\
+        \x00\x00\x00\x00\x01\x12\x02\x58\x01\x02\x00\x00\x00\x00\xff\xd8\
+        \xff\xd9";
+
+    let envelope = Envelope::read(bc)?;
+    assert_eq!(envelope.signed_content.len(), 132);
+    assert_eq!(envelope.signature.len(), 2);
+    assert!(matches!(Envelope::read(&bc[..bc.len() - 1]), Err(Error::Invalid)));
+
+    let metadata = Metadata::read(bc)?;
+    assert_eq!(metadata.creator, "TEST");
+    assert_eq!(metadata.quality, -2);
+    if metadata.encrypted || metadata.format.classify() != Format::FingerprintTemplate {
+        return Err(Error::Invalid);
+    }
+    let template = FingerprintRecord::read(envelope.record)?;
+    assert_eq!(template.view_count, 2);
+    assert_eq!((template.width, template.height), (256, 256));
+
+    let piv = FaceRecord::read(frontal, FaceProfile::Piv)?;
+    let twic = FaceRecord::read(basic, FaceProfile::Twic)?;
+    assert_eq!((piv.image_count(), twic.image_count()), (1, 1));
+    let first = piv.image(0)?;
+    let second = twic.image(0)?;
+    assert_eq!((first.width, second.width), (421, 274));
+    assert!(matches!(
+        FaceRecord::read(basic, FaceProfile::Piv),
+        Err(Error::Invalid)
+    ));
+    println!(
+        "Biometric records: {} views, widths {} and {}",
+        template.view_count, first.width, second.width
+    );
+    Ok(())
+}
+```
+
+The program prints `Biometric records: 2 views, widths 421 and 274`.
+The first image meets the PIV Full Frontal minimum width of 421 pixels.
+The second uses the TWIC Basic format. Select the profile from the source
+of the record. Retrying a failed PIV check under TWIC rules would accept
+a record that fails the PIV requirements.
+
+These checks establish the structure of the records. Signature verification
+and biometric matching are separate tasks. Keep records, identifiers and
+image bytes out of logs. The returned slices borrow your input, so keep it
+alive until you finish reading them.
+
 ## Use the installed host library
 
 In the [standalone Rust client](/rust/operations/), select both
@@ -306,6 +398,11 @@ For Discovery and Printed Information, select `ObjectProfile::Piv` or
 `ObjectProfile::Twic`. Pass `ContainerEncoding` to `PrintedInformation::read`
 and call `printed.expiration.check_expiration(chuid_date, at)?` on the
 returned date. The input must outlive the borrowed text and AID.
+
+The host module `piv_objects::biometric` groups the CBEFF and record
+readers. Use `metadata.format.classify()?` to propagate native errors and
+pass `ObjectProfile` to `FaceRecord::read`. Each `image(index)` call
+rechecks the record before returning a borrowed image.
 
 ## Read from a live card
 

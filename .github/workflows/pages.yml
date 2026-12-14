@@ -29,7 +29,7 @@ jobs:
             # Use the signed preview until the family guides reach master.
             files=$(gh api "repos/$GITHUB_REPOSITORY/contents/docs?ref=$revision" --jq '.[].name')
             if ! grep -qxF README-C.md <<<"$files"; then
-              revision=d798deec8432251ed0a2b81418120ac6a8c53960
+              revision=5d27b75bdb01e3ab0aaac97deeba3a9f7a59d245
             fi
           fi
           echo "revision=$revision" >> "$GITHUB_OUTPUT"

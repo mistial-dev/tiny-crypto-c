@@ -237,3 +237,98 @@ seconds. The binding converts it to UTC before comparing the dates.
 The two organization lines illustrate a separate distinction. A missing
 line gives `None`. A present line with zero characters gives an empty
 view. Test for `None` when the presence of a field matters.
+
+## Read a fingerprint template and two facial records
+
+A PIV biometric object puts the header, record and signature together in
+the field tagged `BC`. Pass the value of that field to `piv_cbeff`. The
+first 88 bytes describe the record. Here the template adds 44 bytes, so
+the signature covers 132 bytes. Keep `signed_content` intact for a
+separate signature check.
+
+Read the header before choosing a record reader. This example expects an
+unencrypted fingerprint template. Its two views describe fingers on a
+256 by 256 pixel grid. The two facial records are separate inputs. The
+first contains a Full Frontal image and the second uses the TWIC Basic
+format. Select the profile from the source of the record. A rejected PIV
+record should stay rejected.
+
+All three inputs are synthetic. The signature contains two dummy bytes
+and the image data consists of JPEG markers. These checks exercise record
+structure only. Keep biometric data and card identifiers out of logs.
+
+Save this as `biometric.py` and run `python biometric.py "$LIB"`.
+
+```python
+import sys
+from tiny_crypto import Crypto, PivCbeffFormat, PivObjectProfile
+
+crypto = Crypto(sys.argv[1])
+bc = bytes.fromhex(
+    "030d0000002c0002001b02011418021d0c1e005a1418021d0c1e005a1418021d"
+    "0c1e005a00000880fe5445535400000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000464d520020323000"
+    "002c0001000280010100010000c500c5020002006401400a00145a5000000702"
+    "640000007878"
+)
+frontal = bytes.fromhex(
+    "4641430030313000000000320001000000240000000000000000000100000000"
+    "0000010001a50258010200000000ffd8ffd9"
+)
+basic = bytes.fromhex(
+    "4641430030313000000000320001000000240000000000000000000000000000"
+    "0000000001120258010200000000ffd8ffd9"
+)
+
+parts = crypto.piv_cbeff(bc)
+if len(parts.signed_content) != 132 or len(parts.signature) != 2:
+    raise ValueError("Unexpected signature boundary")
+info = crypto.piv_cbeff_metadata(bc)
+if info.creator != b"TEST" or info.quality != -2:
+    raise ValueError("Unexpected test header")
+kind = crypto.piv_cbeff_format(
+    info.format_owner, info.format_type, info.biometric_type, info.data_type
+)
+if info.encrypted or kind != PivCbeffFormat.FINGERPRINT_TEMPLATE:
+    raise ValueError("Expected a clear fingerprint template")
+template = crypto.piv_fingerprint(parts.record)
+if (template.view_count, template.width, template.height) != (2, 256, 256):
+    raise ValueError("Unexpected template dimensions")
+
+def image_width(data, profile):
+    face = crypto.piv_face(data, profile)
+    if face.image_count != 1:
+        raise ValueError("Expected one image")
+    return face.image(0).width
+
+first = image_width(frontal, PivObjectProfile.PIV)
+second = image_width(basic, PivObjectProfile.TWIC)
+if (first, second) != (421, 274):
+    raise ValueError("Unexpected image widths")
+
+try:
+    crypto.piv_face(basic, PivObjectProfile.PIV)
+except ValueError:
+    pass
+else:
+    raise ValueError("Accepted a Basic image under PIV rules")
+
+try:
+    crypto.piv_cbeff(bc[:-1])
+except ValueError:
+    pass
+else:
+    raise ValueError("Accepted a truncated signature")
+
+print(f"Biometric records: {template.view_count} views, widths {first} and {second}")
+```
+
+Expect `Biometric records: 2 views, widths 421 and 274`. The PIV reader
+requires a Full Frontal image at least 421 pixels wide. The TWIC profile
+accepts the narrower Basic image. Calling `face.image(0)` checks the
+record again and returns the first image. An index outside the record
+raises `IndexError`.
+
+The record, signature and image views borrow the original bytes. Even a
+small view keeps the whole input alive. Retain just the counts and
+dimensions when those are all you need.
