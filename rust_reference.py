@@ -13,9 +13,7 @@ with tempfile.TemporaryDirectory() as work:
     subprocess.run(["cargo", "doc", "--manifest-path", library / "Cargo.toml", "--locked",
                     "--target-dir", target, "--all-features", "--no-deps", "-p", "tiny-crypto-rust"],
                    check=True)
-    host = target / "tiny_crypto_host.rs"
-    host.write_text("//! Standalone host library clients and raw ABI declarations.\n" + "".join(
-        f'#[path = "{path}"]\npub mod {path.stem};\n'
-        for path in sorted((library / "bindings/rust").glob("*.rs"))))
-    subprocess.run(["rustdoc", "--edition=2021", "-D", "rustdoc::broken_intra_doc_links", host, "-o", target / "doc"], check=True)
+    host = library / "bindings/rust/host.rs"
+    subprocess.run(["rustdoc", "--edition=2021", "--crate-name", "tiny_crypto_host",
+                    "-D", "rustdoc::broken_intra_doc_links", host, "-o", target / "doc"], check=True)
     shutil.copytree(target / "doc", output)

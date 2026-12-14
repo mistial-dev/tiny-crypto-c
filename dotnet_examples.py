@@ -44,6 +44,8 @@ with tempfile.TemporaryDirectory() as directory:
         if not blocks:
             raise SystemExit(f"{source} needs a runnable C# example")
         for number, block in enumerate(blocks, 1):
+            if re.search(r"\bstackalloc\b", block):
+                raise SystemExit(f"{source} example {number} needs a managed buffer")
             print(source, number, flush=True)
             (work / "Program.cs").write_text(block)
             run("dotnet", "build", project, "--no-restore", "-c", "Release", "-o", output,
