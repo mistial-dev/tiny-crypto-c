@@ -181,9 +181,21 @@ Any copies you make have their own lifetime.
 
 ## Use the installed host library
 
-The [Rust host binding](/rustdoc/tiny_crypto_host/) exposes
-`Curve::P256.verify_ecdsa` for a digest and fixed-width signature.
-For point arithmetic, create a reusable context with `Curve::P256.points()?`.
-Pass `add` or `multiply` a 65-byte output buffer and a mutable work counter
-sized with `point_work`. The returned slice borrows your output buffer.
-Use the safe crate above for public key derivation, validation and ECDH.
+With the [Rust host binding](/rustdoc/tiny_crypto_host/), check
+`ffi::layouts_match()` before calling the installed library. The
+`asymmetric` module exposes `Curve::P256.verify_ecdsa` for the digest and
+fixed-width signature in the first exercise.
+
+For the second exercise, create one reusable context with
+`Curve::P256.points()?`. Check `point_work` for each `PointOperation` you
+need. A build can support ECDH even when it leaves out point addition.
+Add the costs with `checked_add` and pass the same mutable `u32` counter
+to every call. A rejected point can still consume work.
+
+Call `derive_public_key`, `add` or `multiply` with a 65-byte output buffer.
+The returned slice borrows that buffer. Call `validate_public_key` to check
+a key on its own. For ECDH, `agree` already validates the peer point and
+returns a `SharedSecret`. Its `as_bytes()` method borrows the 32-byte X
+coordinate. Dropping the owner wipes that allocation. You still own the
+private scalar and any copies of the secret. The `Points` example in the
+host API reference runs this exchange with the same two test scalars.

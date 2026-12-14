@@ -15,7 +15,7 @@ before calling `VerifyDigest`.
 The following [.NET example](/dotnet/examples/) uses the SHA-256 signature of
 `sample` from [RFC 6979 Appendix A.2.5](https://www.rfc-editor.org/rfc/rfc6979#appendix-A.2.5).
 It first checks the published signature, then changes one bit of the digest.
-Finally it computes the full public point twice, by adding the public key
+Finally it doubles the public point two ways, by adding the public key
 to itself and by multiplying it by two.
 
 ```csharp
@@ -71,14 +71,18 @@ If your protocol carries DER signatures, parse the two scalars with
 to the curve width. Authenticate the public key through
 [certificate validation](/dotnet/x509-path/) before relying on the result.
 
-## Budget full-point operations
+## Budget each operation
 
 `EcPoint.GetSize` counts the prefix and both coordinates. For P-256, the
 result occupies 65 bytes. The scalar occupies 32 bytes in big-endian order,
 so the example puts the public value two in the last byte.
 
-Each operation deducts its cost from `remaining` by reference. A malformed
-prefix or wrong width leaves the budget intact. Once arithmetic starts, an
+The native build can enable key agreement and point arithmetic separately.
+Check `EcPoint.GetWork` for each operation you need. A zero cost means the
+operation is unavailable, even if `GetSize` returns a positive length.
+
+Each operation deducts its cost from `remaining` by reference. A wrong
+width leaves the budget intact. Once arithmetic starts, an
 invalid result still costs the full amount. Use one shared budget across an
 untrusted batch and stop on `OverflowException`.
 
@@ -94,11 +98,10 @@ Multiplying `G` by a private scalar gives the corresponding public point.
 Here Alice's scalar is one, so her point is `G`. Bob's scalar is two,
 so his point is `2G`. These tiny scalars are public test values.
 
-This second console program uses full-point operations to show how
-elliptic curve Diffie-Hellman (ECDH) works. Each side multiplies the
-other side's public point by its own scalar. Alice computes `1 × (2G)`
-and Bob computes `2 × G`. The budget covers two public points, one
-addition to check `2G` and the two shared-point calculations.
+Each side multiplies the other side's public point by its own scalar.
+Alice computes `1 × (2G)` and Bob computes `2 × G`. Both get `2G`.
+The ECDH method returns just the X coordinate, so this program checks
+the 32 bytes that follow the `04` prefix in the expected point.
 
 ```csharp
 using System;
@@ -118,38 +121,52 @@ byte[] one = new byte[32];
 byte[] two = new byte[32];
 one[^1] = 1;
 two[^1] = 2;
-uint add = EcPoint.GetWork(curve, EcPointOperation.Add);
-uint multiply = EcPoint.GetWork(curve, EcPointOperation.Multiply);
-if (add == 0 || multiply == 0)
-    throw new NotSupportedException("Enable P-256 addition and multiplication.");
-uint remaining = checked(add + 4 * multiply);
+uint derive = EcPoint.GetWork(curve, EcPointOperation.PublicKey);
+uint validate = EcPoint.GetWork(curve, EcPointOperation.Validate);
+uint agree = EcPoint.GetWork(curve, EcPointOperation.Ecdh);
+if (derive == 0 || validate == 0 || agree == 0)
+    throw new NotSupportedException("Enable P-256 key derivation, validation and ECDH.");
+uint remaining = checked(2 * (derive + validate + agree));
 int size = EcPoint.GetSize(curve);
-
+int secretSize = (size - 1) / 2;
 byte[] alice = new byte[size];
 byte[] bob = new byte[size];
-byte[] doubled = new byte[size];
-if (!EcPoint.TryMultiply(curve, one, generator, alice, ref remaining) ||
-    !EcPoint.TryMultiply(curve, two, generator, bob, ref remaining) ||
-    !EcPoint.TryAdd(curve, generator, generator, doubled, ref remaining) ||
-    !alice.AsSpan().SequenceEqual(generator) || !bob.AsSpan().SequenceEqual(expected) ||
-    !doubled.AsSpan().SequenceEqual(expected))
-    throw new CryptographicException("Public point mismatch.");
+byte[] left = new byte[secretSize];
+byte[] right = new byte[secretSize];
+try
+{
+    if (!EcPoint.TryDerivePublicKey(curve, one, alice, ref remaining) ||
+        !EcPoint.TryDerivePublicKey(curve, two, bob, ref remaining) ||
+        !alice.AsSpan().SequenceEqual(generator) || !bob.AsSpan().SequenceEqual(expected))
+        throw new CryptographicException("Public point mismatch.");
 
-byte[] left = new byte[size];
-byte[] right = new byte[size];
-if (!EcPoint.TryMultiply(curve, one, bob, left, ref remaining) ||
-    !EcPoint.TryMultiply(curve, two, alice, right, ref remaining) ||
-    !left.AsSpan().SequenceEqual(right) || !left.AsSpan().SequenceEqual(expected) ||
-    remaining != 0)
-    throw new CryptographicException("Shared point mismatch.");
-ReadOnlySpan<byte> x = left.AsSpan(1, 32);
-Console.WriteLine($"Both parties obtained 2G with a {x.Length}-byte X coordinate.");
+    if (!EcPoint.IsValidPublicKey(curve, alice, ref remaining) ||
+        !EcPoint.IsValidPublicKey(curve, bob, ref remaining))
+        throw new CryptographicException("Invalid P-256 point.");
+
+    if (!EcPoint.TryDeriveRawSecret(curve, one, bob, left, ref remaining) ||
+        !EcPoint.TryDeriveRawSecret(curve, two, alice, right, ref remaining) ||
+        !CryptographicOperations.FixedTimeEquals(left, right) ||
+        !left.AsSpan().SequenceEqual(expected.AsSpan(1, secretSize)) || remaining != 0)
+        throw new CryptographicException("ECDH check failed.");
+    Console.WriteLine("Both parties obtained the X coordinate of 2G.");
+}
+finally
+{
+    CryptographicOperations.ZeroMemory(one);
+    CryptographicOperations.ZeroMemory(two);
+    CryptographicOperations.ZeroMemory(left);
+    CryptographicOperations.ZeroMemory(right);
+}
 ```
 
-The `04` prefix occupies the first byte. The following 32 bytes form the
-shared point's X coordinate, including any leading zeros. An
-[ECDH protocol](https://www.rfc-editor.org/rfc/rfc5903.html#section-4)
-can use that value as input to its [key derivation step](/dotnet/kdf/).
-A real exchange needs unpredictable private scalars and authenticated
-peer keys. Keep private values out of logs and clear sensitive arrays
-with `CryptographicOperations.ZeroMemory` after their last use.
+Use `IsValidPublicKey` when you need to check a point on its own, for
+example before storing an imported key. `TryDeriveRawSecret` already
+checks its peer point, so an exchange can omit the two separate checks
+and their work allowance. Both checks establish that a point belongs to
+the curve. Your protocol still needs to authenticate who owns the key.
+
+Use unpredictable private scalars in a real exchange. Pass the entire
+[ECDH result](https://www.rfc-editor.org/rfc/rfc5903.html#section-4),
+including any leading zeros, to the protocol's
+[key derivation step](/dotnet/kdf/) before clearing the secret.

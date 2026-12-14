@@ -63,7 +63,7 @@ raises `ValueError` and a disabled curve raises `NotImplementedError`.
 Stop on any of these outcomes. Bind the key to a trusted identity
 separately, for example with [certificate validation](/python/x509-path/).
 
-## Check the ECDH calculation with public test points
+## Derive public keys and agree on a shared secret
 
 P-256 defines a starting point called the generator, written `G`.
 A scalar is an integer. Multiplying `G` by a private scalar gives the
@@ -71,13 +71,17 @@ corresponding public point. Here Alice's scalar is one, so her point is
 `G`. Bob's scalar is two, so his point is `2G`. These tiny scalars make
 the arithmetic easy to check and are public test values.
 
-This second program uses full-point operations to show how elliptic
-curve Diffie-Hellman (ECDH) works. Each side multiplies the other side's
-public point by its own scalar. Alice computes `1 × (2G)` and Bob computes
-`2 × G`. Run it with the same library argument.
+In elliptic curve Diffie-Hellman (ECDH), each side multiplies the
+other side's public point by its own scalar. Alice computes `1 × (2G)`
+and Bob computes `2 × G`. Both get the same point. The ECDH operation
+returns its X coordinate. The full-point operations let you check both
+coordinates independently.
+
+Run this second program with the same library argument.
 
 ```python
 import sys
+from secrets import compare_digest
 from tiny_crypto import Crypto, Curve, EcPointOperation, WorkBudget
 
 crypto = Crypto(sys.argv[1])
@@ -94,44 +98,73 @@ expected = bytes.fromhex(
 )
 one = (1).to_bytes(32, "big")
 two = (2).to_bytes(32, "big")
-add = crypto.ec_point_work(curve, EcPointOperation.ADD)
-multiply = crypto.ec_point_work(curve, EcPointOperation.MULTIPLY)
-if not add or not multiply:
-    raise NotImplementedError("Enable P-256 addition and multiplication")
-budget = WorkBudget(add + 4 * multiply)
 
-alice = crypto.ec_point_multiply(curve, one, generator, work=budget)
-bob = crypto.ec_point_multiply(curve, two, generator, work=budget)
-doubled = bytearray(crypto.ec_point_size(curve))
-crypto.ec_point_add_into(curve, generator, generator, doubled, work=budget)
-if alice != generator or bob != expected or doubled != expected:
-    raise ValueError("Public point mismatch")
 
-left = crypto.ec_point_multiply(curve, one, bob, work=budget)
-right = bytearray(len(doubled))
-crypto.ec_point_multiply_into(curve, two, alice, right, work=budget)
-if left != right or left != expected or budget.remaining != 0:
-    raise ValueError("Shared point mismatch")
-x = left[1:33]
-print(f"Both parties obtained 2G with a {len(x)}-byte X coordinate.")
+def cost(operation):
+    units = crypto.ec_point_work(curve, operation)
+    if not units:
+        raise NotImplementedError(f"Enable P-256 {operation.name}")
+    return units
+
+op = EcPointOperation
+budget = WorkBudget(
+    2 * cost(op.PUBLIC_KEY) + 2 * cost(op.VALIDATE) +
+    cost(op.ADD) + cost(op.MULTIPLY) + 2 * cost(op.ECDH)
+)
+alice = crypto.ec_public_key(curve, one, work=budget)
+bob = bytearray(crypto.ec_point_size(curve))
+crypto.ec_public_key_into(curve, two, bob, work=budget)
+if alice != generator or bob != expected:
+    raise ValueError("Unexpected public key")
+if not crypto.ec_validate_public_key(curve, bob, work=budget):
+    raise ValueError("Invalid peer key")
+
+doubled = bytearray(len(bob))
+product = bytearray(len(bob))
+crypto.ec_point_add_into(curve, alice, alice, doubled, work=budget)
+crypto.ec_point_multiply_into(curve, two, alice, product, work=budget)
+if doubled != expected or product != expected:
+    raise ValueError("Expected G + G and 2 × G to equal Bob's public key")
+
+left = crypto.ecdh(curve, one, bob, work=budget)
+right = bytearray(32)
+try:
+    crypto.ecdh_into(curve, two, alice, right, work=budget)
+    if not compare_digest(left, right) or not compare_digest(left, expected[1:33]):
+        raise ValueError("Shared X coordinate mismatch")
+finally:
+    right[:] = bytes(len(right))
+
+bob[0] = 0
+if crypto.ec_validate_public_key(curve, bob, work=budget):
+    raise ValueError("Accepted an invalid point marker")
+if budget.remaining:
+    raise RuntimeError("Unexpected work charge")
+print("2G and both ECDH secrets matched")
 ```
 
-The first byte is the `04` prefix. The next 32 bytes, `left[1:33]`,
-are the shared point's X coordinate, including any leading zeros.
-An [ECDH protocol](https://www.rfc-editor.org/rfc/rfc5903.html#section-4)
-can use that value as input to its [key derivation step](/python/kdf/).
-A real exchange also needs unpredictable private scalars and authenticated
-peer keys.
+The slice `expected[1:33]` skips the `04` marker and takes all 32 bytes
+of X, including any leading zeros. Feed that value to the protocol's
+[key derivation function](/python/kdf/). For a live exchange, generate
+unpredictable private scalars and authenticate the peer. Point validation
+checks the encoding and curve membership. It cannot tell you who owns a key.
 
-## Budget full-point operations
+`ecdh` returns immutable `bytes`. Use `ecdh_into` when you need to erase
+the result after use. Give it a separate writable `bytearray` with at
+least `(crypto.ec_point_size(curve) - 1) // 2` bytes. The public key,
+addition and multiplication methods with an `_into` suffix need room
+for the entire point. Only success writes the result.
 
-The second program funds one addition and four multiplications. Omit
-`work=` to fund one operation per call. A shared `WorkBudget` puts an
-overall limit on a batch. A malformed prefix or width leaves the budget
-intact. Once arithmetic starts, even an invalid result consumes work.
+## Budget the exchange
 
-An invalid point, invalid scalar or result at infinity raises
-`ValueError`. An exhausted budget raises `OverflowError`. The `_into`
-methods need a separate writable `bytearray` with at least
-`ec_point_size(curve)` bytes. Only a successful operation writes the
-point. Keep private values out of logs.
+Omit `work=` to fund one operation per call. The second program shares
+a `WorkBudget` across eight calls, including the final rejection test.
+The validator charges for a full-length key even if the point marker
+is wrong. It returns `False` for an invalid key. Invalid operands in
+the arithmetic methods raise `ValueError`. An exhausted budget raises
+`OverflowError`.
+
+Use `ec_point_work` to check each operation you need. A build may
+support ECDH without full-point arithmetic. For both programs enable
+P-256 verification, public key derivation, validation and ECDH, plus
+SHA-256 and `TINY_CRYPTO_EC_ENABLE_POINT_OPS=ON`.

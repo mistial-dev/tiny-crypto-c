@@ -151,7 +151,8 @@ EXAMPLE_TASKS = {
     "hash": ("sha_?256", "blake2"),
     "stream": ("chacha20", "salsa20"),
     "ec": (r"verify_?(digest|prehashed|ecdsa)\(", r"(point_|Try)add(_into)?\(",
-           r"(point_|Try)multiply(_into)?\("),
+           r"(point_|Try)multiply(_into)?\(", r"(ec_|derive_?)public_?key\(",
+           r"(validate_|isvalid)public_?key\(", r"(ecdh|agree|TryDeriveRawSecret)\("),
     "kdf": ("sskdf", "kbkdf", "counter", "feedback", "pipeline"),
     "pbkdf2": ("pbkdf2", "19", "20", "33"),
 }
