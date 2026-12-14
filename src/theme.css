@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+:root {
+  --sl-color-accent-low: #093b36;
+  --sl-color-accent: #149c85;
+  --sl-color-accent-high: #84efd5;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #dbf7ef;
+  --sl-color-accent: #007460;
+  --sl-color-accent-high: #03493e;
+}
+.site-title { font-weight: 750; letter-spacing: -.04em; }
+h1 { letter-spacing: -.035em; overflow-wrap: anywhere; }

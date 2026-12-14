@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+name: Documentation
+on:
+  push:
+    branches: [gh-pages]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ASTRO_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref == 'refs/heads/gh-pages' && github.sha || 'gh-pages' }}
+          persist-credentials: false
+      - name: Select the library revision
+        id: library
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          revision="$GITHUB_SHA"
+          if [[ "$GITHUB_REF" == refs/heads/gh-pages ]]; then
+            revision=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
+            # Use the signed preview until the family guides reach master.
+            files=$(gh api "repos/$GITHUB_REPOSITORY/contents/docs?ref=$revision" --jq '.[].name')
+            if ! grep -qxF README-C.md <<<"$files"; then
+              revision=97767fbd0ef0891695bcb0c6abd2d451e0e451da
+            fi
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: library
+          ref: ${{ steps.library.outputs.revision }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /README.md
+            /docs/
+            /bindings/dotnet/README.md
+            /bindings/rust/README.md
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Generate the guides and check links and browser interactions
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          python3 prepare.py library
+          npm run build
+          python3 links.py
+          npm run check
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/gh-pages')
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    steps:
+      - name: Publish documentation
+        id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

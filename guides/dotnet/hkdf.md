@@ -1,0 +1,53 @@
+<!-- SPDX-FileCopyrightText: Mistial Dev -->
+
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+
+# Derive keys with HKDF in .NET
+
+`Hkdf.Derive` takes salt, input key material and context bytes in that order.
+The size of the output span determines the requested key length.
+`Hkdf.GetSize` reports the selected hash length, which can differ from the
+length of the key you want.
+
+## Check HKDF-SHA-256
+
+Run [RFC 5869 Appendix A.1](https://www.rfc-editor.org/rfc/rfc5869#appendix-A.1)
+in the [.NET example project](/dotnet/examples/). The public vector requests
+42 output bytes from a 32-byte hash.
+
+```csharp
+using System;
+using System.Security.Cryptography;
+using OpenPhysical.TinyCryptoNet;
+
+const DigestAlgorithm hash = DigestAlgorithm.Sha256;
+if (Hkdf.GetSize(hash, HkdfOperation.Derive) == 0)
+    throw new NotSupportedException("Enable HKDF-SHA-256 derivation.");
+byte[] salt = Convert.FromHexString("000102030405060708090A0B0C");
+byte[] info = Convert.FromHexString("F0F1F2F3F4F5F6F7F8F9");
+Span<byte> ikm = stackalloc byte[22];
+ikm.Fill(0x0B);
+Span<byte> output = stackalloc byte[42];
+try
+{
+    Hkdf.Derive(hash, salt, ikm, info, output);
+    byte[] expected = Convert.FromHexString(
+        "3CB25F25FAACD57A90434F64D0362F2A2D2D0A90CF1A5A4C" +
+        "5DB02D56ECC4C5BF34007208D5B887185865");
+    if (!CryptographicOperations.FixedTimeEquals(output, expected))
+        throw new CryptographicException("HKDF check failed.");
+}
+finally
+{
+    CryptographicOperations.ZeroMemory(output);
+    CryptographicOperations.ZeroMemory(ikm);
+}
+```
+
+## Separate uses of the same secret
+
+Use the exact context encoding your protocol assigns to each key. Swapping
+salt and input material or adding a terminating zero changes every output byte.
+Keep the destination disjoint from all inputs. For separate extract and expand
+steps, [check each operation](/ffi/#keys-and-authenticated-packets) with
+`Hkdf.GetSize`, and clear the intermediate key when you finish.

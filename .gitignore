@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+/node_modules/
+/dist/
+/.astro/
+/src/content/
+/navigation.json
+__pycache__/
+/library/
