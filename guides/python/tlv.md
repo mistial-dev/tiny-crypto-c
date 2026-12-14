@@ -2,7 +2,71 @@
 
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-# Encode an ISO 7816 data object in Python
+# Read and write TLV records in Python
+
+A tag identifies a field, the length tells you how many bytes to read,
+and the value holds the data. Use the [full Python build](/python/api/).
+Save each example separately and pass the library path as the first argument.
+
+## Read two records from one buffer
+
+In `30 03 04 01 41 05 00`, the sequence (`30`) contains three bytes.
+Those bytes form an octet string (`04`) with a one-byte value, the letter
+A (`41`). The last two bytes (`05 00`) form a separate NULL record.
+
+Use `tlv_header_read` as soon as the tag and length arrive. Use `tlv_read`
+when you need the outer record. Choose `tlv_read_tree` when you also need
+to know whether each child fits inside its parent.
+
+```python
+import sys
+from tiny_crypto import Crypto, ParseLimits, TlvProfile
+
+crypto = Crypto(sys.argv[1])
+limits = ParseLimits(max_input=64, max_value=32, max_elements=8, max_depth=4, work=0)
+der = TlvProfile.DER
+data = bytes.fromhex("30 03 04 01 41 05 00")
+header = crypto.tlv_header_read(der, data[:2], limits)
+assert header.constructed and header.value_length == 3
+
+first = crypto.tlv_read_tree(der, data, limits)
+child = crypto.tlv_read(der, first.value, limits)
+assert child.header.number == 4 and child.value == b"A"
+rest = memoryview(data)[len(first.encoded):]
+second = crypto.tlv_read(der, rest, limits)
+assert second.header.number == 5 and len(second.value) == 0
+print(child.value.tobytes().decode("ascii"))
+
+# The sequence still fits, but the child now claims two bytes.
+bad = bytes.fromhex("30 03 04 02 41")
+assert len(crypto.tlv_read(der, bad, limits).value) == 3
+try:
+    crypto.tlv_read_tree(der, bad, limits)
+except ValueError:
+    print("Child extends past the sequence")
+else:
+    raise AssertionError("Expected a malformed child")
+
+ber = TlvProfile.BER
+data = bytes.fromhex("30 80 04 01 41 00 00")
+assert crypto.tlv_header_read(ber, data[:2], limits).value_length is None
+record = crypto.tlv_read_tree(ber, data, limits)
+assert record.value == first.value and record.encoded == data
+```
+
+Advance by `len(record.encoded)`. In the BER example that counts both
+bytes of the end marker. The value excludes them. The returned views
+keep the original immutable bytes alive. Passing a contiguous slice of
+those bytes as a memoryview makes a temporary copy for the native call.
+
+The tree reader allows up to 32 nested constructed records. A smaller
+`max_depth` lowers that ceiling. These readers use the four framing limits
+and leave the work budget unused. Expect `OverflowError` for an exceeded
+limit, `ValueError` for incomplete or malformed input, and
+`NotImplementedError` for an unavailable profile or a shallow read of
+indefinite BER. Use the [DER readers](/python/der/) to check typed values.
+
+## Encode an ISO 7816 data object
 
 Use `tlv_encode` for a single tag, length and value. For repeated writes,
 `tlv_encoded_size` calculates the required capacity before `tlv_encode_into`

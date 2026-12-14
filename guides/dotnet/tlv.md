@@ -2,13 +2,96 @@
 
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-# Encode ISO 7816 TLV fields in .NET
+# Read and encode tag-length-value fields in .NET
+
+A tag identifies a field, its length tells you how many bytes to read
+and its value holds the data. A constructed field contains more fields.
+Choose a reader based on how much of the message you have and whether
+you need to check those nested boundaries.
+
+## Read one object and find the next
+
+Consider `30 03 04 01 41 05 00`. The first two bytes describe a sequence
+with three bytes of content. Inside it, `04 01 41` is a one-byte octet
+string containing the letter A. The final `05 00` is a separate NULL
+object. Advance by the full encoded length of the sequence to reach it.
+
+Run this as a standalone [console program](/dotnet/examples/) with
+the full build. It uses DER for the first two objects, then reads a BER
+sequence whose length is known only when the reader finds its end marker.
+
+```csharp
+using System;
+using OpenPhysical.TinyCryptoNet;
+
+var limits = new ParseLimits(MaxInput: 32, MaxValue: 16, MaxElements: 8, MaxDepth: 4, Work: 0);
+const TlvProfile der = TlvProfile.Der;
+ReadOnlySpan<byte> input = [0x30, 0x03, 0x04, 0x01, 0x41, 0x05, 0x00];
+var header = Tlv.ReadHeader(der, input[..2], limits);
+if (header.HeaderLength != 2 || header.ValueLength != 3 || !header.IsConstructed ||
+    header.TagClass != TlvTagClass.Universal || header.Number != 16)
+    throw new InvalidOperationException("Expected a sequence with three content bytes.");
+
+var first = Tlv.Read(der, input, limits);
+var tree = Tlv.ReadTree(der, input, limits);
+if (!tree.Encoded.SequenceEqual(first.Encoded) || tree.Encoded.Length != 5)
+    throw new InvalidOperationException("Unexpected sequence boundary.");
+var child = Tlv.Read(der, tree.Value, limits);
+if (child.Header.Number != 4 || !child.Value.SequenceEqual("A"u8))
+    throw new InvalidOperationException("Unexpected sequence content.");
+
+var next = Tlv.ReadTree(der, input[tree.Encoded.Length..], limits);
+if (next.Header.Number != 5 || !next.Value.IsEmpty ||
+    tree.Encoded.Length + next.Encoded.Length != input.Length)
+    throw new InvalidOperationException("Expected a final NULL.");
+Console.WriteLine($"First value {Convert.ToHexString(tree.Value)}, next tag {Convert.ToHexString(next.Header.Tag)}");
+
+ReadOnlySpan<byte> malformed = [0x30, 0x03, 0x04, 0x02, 0x41];
+if (Tlv.Read(der, malformed, limits).Value.Length != 3)
+    throw new InvalidOperationException("Unexpected outer length.");
+try
+{
+    Tlv.ReadTree(der, malformed, limits);
+    throw new InvalidOperationException("Accepted a child that extends past its parent.");
+}
+catch (ArgumentException)
+{
+    Console.WriteLine("Rejected the oversized child.");
+}
+
+ReadOnlySpan<byte> indefinite = [0x30, 0x80, 0x04, 0x01, 0x41, 0x00, 0x00];
+var ber = Tlv.ReadTree(TlvProfile.Ber, indefinite, limits);
+if (!ber.Header.IsIndefinite || ber.Header.ValueLength is not null ||
+    !ber.Encoded.SequenceEqual(indefinite) || !ber.Value.SequenceEqual(tree.Value))
+    throw new InvalidOperationException("Unexpected BER boundaries.");
+Console.WriteLine($"BER value {ber.Value.Length} bytes, encoding {ber.Encoded.Length} bytes.");
+```
+
+## Decide what to check
+
+`ReadHeader` works as soon as the tag and length arrive. The raw tag
+`30` includes the constructed bit, so its decoded tag number is 16.
+`Read` needs the entire definite-length object. It treats the contents
+as opaque. Changing the child length from `01` to `02` leaves the outer
+length intact, so only `ReadTree` catches the missing child byte.
+
+For indefinite BER, `80` in the length field means the constructed value
+ends at a matching `00 00`. Use `ReadTree`. The declared length is
+`null`, the measured value spans three bytes and the full encoding
+includes both end-marker bytes. Keep the input unchanged while using
+any of the returned spans. For typed checks, see the [DER guide](/dotnet/der/).
+
+The limits apply to each call. `ReadTree` counts the elements and
+constructed levels within one object. The host supports up to 32
+constructed levels. A `MaxDepth` of zero allows none. These readers ignore `Work`. A limit violation raises `OverflowException`, incomplete
+or malformed framing raises `ArgumentException` and an unavailable
+reader raises `NotSupportedException`.
+
+## Encode tag 53 and check length boundaries
 
 Pass the complete encoded tag and the raw value to `Tlv.Encode`. The encoder
 writes the tag, a definite length and the value into a separate destination.
 `Tlv.GetEncodedSize` accounts for the length field changing width.
-
-## Encode tag 53 and check length boundaries
 
 Run this in the [.NET example project](/dotnet/examples/). The first element
 contains the bytes `01 02` under tag `53`. The second uses a two-byte tag.

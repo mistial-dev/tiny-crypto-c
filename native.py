@@ -188,7 +188,6 @@ CASES = {
     "piv-card-check": ("piv_card_check", "PIV card report"),
     "piv-sm": ("piv_sm", "PIV SM authenticated"),
     "rsa": ("rsa", "RSA workspace view"),
-    "tlv": ("tlv", "TLV encoding"),
     "twic-barcode": ("credentials", "AAMVA lookup"),
     "twic-ccl": ("twic_ccl", "TWIC CCL parses"),
     "x509-crl": ("x509_readers", "CRL parsing"),

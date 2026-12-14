@@ -114,6 +114,18 @@ def material(lang, stem):
         _, text = cpp_reference(stem)
     else:
         raise ValueError(f"Missing {path}")
+    if stem == "tlv":
+        readers = {
+            "c": ("TC_TLV_header_read", "TC_TLV_read", "TC_TLV_read_tree", "TC_TLV_encoded_size", "TC_TLV_encode"),
+            "cpp": ("tlv::read_header", "tlv::read", "tlv::read_tree", "tlv::encoded_size", "tlv::encode"),
+            "rust": ("Der::read_header", "Der::read", "Der::read_tree", "Iso7816::encoded_len", "Iso7816::encode"),
+            "python": (".tlv_header_read", ".tlv_read", ".tlv_read_tree", ".tlv_encoded_size", ".tlv_encode_into"),
+            "dotnet": ("Tlv.ReadHeader", "Tlv.Read", "Tlv.ReadTree", "Tlv.GetEncodedSize", "Tlv.Encode"),
+        }
+        programs = re.findall(r"^```\w+\n(.*?)^```", text, re.M | re.S)
+        for call in readers[lang]:
+            if not any(call + "(" in code for code in programs):
+                raise ValueError(f"Missing {call} example in {path}")
     if stem == "examples" and lang in ("c", "cpp"):
         text = native.FULL_INSTALL + text
         if lang == "c":
@@ -122,7 +134,7 @@ def material(lang, stem):
         text += "\n\n" + docs[stem][docs[stem].index("## Inputs and outputs"):]
     if lang == "c" and stem == "der":
         text += "\n\n## Select C readers at build time\n\n" + body(docs[stem]).split("## Read a SHA-256 algorithm identifier", 1)[0] + docs[stem].split("## Readers", 1)[1]
-    if lang == "c" and stem in ("scp", "x509-crypto", "x509-store", "ec", "md5", "rsa", "osdp-sc", "credential-validation"):
+    if lang == "c" and stem in ("tlv", "scp", "x509-crypto", "x509-store", "ec", "md5", "rsa", "osdp-sc", "credential-validation"):
         text += "\n\n## Native reference\n\n" + body(docs[stem])
     if lang == "cpp":
         text += native.example(LIB, stem)

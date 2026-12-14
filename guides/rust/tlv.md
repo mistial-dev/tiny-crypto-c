@@ -1,4 +1,8 @@
+<!-- SPDX-FileCopyrightText: Mistial Dev -->
+
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+
+# Read and write TLV records in Rust
 
 Choose a `tiny_crypto_rust::tlv` encoding according to your protocol. `Iso7816` handles card objects. `Der` and `Ber` handle ASN.1 framing. A typed [DER reader](/rust/der/) can check the contents after framing.
 
@@ -9,10 +13,29 @@ From the directory containing `tiny-crypto-c`, create a sibling application.
 ```sh
 cargo new card-object
 cd card-object
-cargo add --path ../tiny-crypto-c/bindings/rust/safe --features full
+cargo add --path ../tiny-crypto-c/bindings/rust/safe --features tlv-read-der
 ```
 
-Save the program as `src/main.rs` and run `cargo run`. A three-byte destination is too short for the encoded object. The retry produces `53 02 01 02`. The tag is `53`, the length is `02`, and `01 02` is the two-byte value. The encoder leaves the unused capacity untouched.
+Save the remaining operations in `crypto.toml` beside `Cargo.toml`.
+
+```toml
+schema = 1
+select = [
+  "tlv-encode-iso7816", "tlv-read-iso7816",
+  "tlv-header-der", "tlv-tree-der",
+  "tlv-header-ber", "tlv-read-ber", "tlv-tree-ber",
+]
+```
+
+Copy one program at a time into `src/main.rs` and run the same command for each.
+
+```sh
+TINY_CRYPTO_CONFIG="$PWD/crypto.toml" cargo run
+```
+
+The first program tries a three-byte destination. The retry produces
+`53 02 01 02`. The tag is `53`, the length is `02`, and `01 02` is the
+two-byte value. The encoder leaves the unused capacity untouched.
 
 ```rust
 use tiny_crypto_rust::{
@@ -48,7 +71,95 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-For a smaller [application build](/rust-reference/#application-builds), select `tlv-encode-iso7816` and `tlv-read-iso7816`. Give the encoder the complete tag and the unframed value. For a constructed element, encode the children first and pass their concatenated bytes as the value. Send only the returned prefix.
+For a card-only [application build](/rust-reference/#application-builds),
+keep just `tlv-encode-iso7816` and `tlv-read-iso7816`. Give the encoder the
+complete tag and the unframed value. For a constructed element, encode the
+children first and pass their concatenated bytes as the value. Send only
+the returned prefix.
+
+## Read a prefix, check a child and locate the next object
+
+Suppose you receive `30 03 04 01 41 05 00` in two reads. The first two
+bytes already tell you that a sequence (`30`) contains three bytes (`03`).
+When the rest arrives, those three bytes describe an octet string
+(`04`) holding one byte (`01`), the letter A (`41`). The final `05 00`
+encodes a separate NULL object.
+
+`read` checks the outer boundary. `read_tree` also checks whether every
+child fits inside its parent. The example changes the child length to two
+while leaving only one byte available. Only the tree reader catches that
+mistake.
+
+```rust
+use tiny_crypto_rust::{
+    tlv::{Ber, Der, Frames, Limits, TagClass},
+    Error,
+};
+
+fn main() -> Result<(), Error> {
+    let bytes = [0x30, 0x03, 0x04, 0x01, 0x41, 0x05, 0x00];
+    let limits = Limits {
+        max_input: 7,
+        max_value: 5,
+        max_elements: 3,
+        max_depth: 2,
+    };
+    let header = Der::read_header(&bytes[..2], limits)?;
+    assert_eq!(header.tag(), &[0x30]);
+    assert_eq!(header.class(), TagClass::Universal);
+    assert_eq!(header.number(), 16);
+    assert!(header.is_constructed());
+    assert_eq!(header.encoded_len(), 2);
+    assert_eq!(header.value_len(), Some(3));
+
+    let mut frames = Frames::<2>::new();
+    let first = Der::read(&bytes, limits)?;
+    let tree = Der::read_tree(&bytes, limits, &mut frames)?;
+    assert_eq!(tree, first);
+    assert_eq!(tree.encoded(), &bytes[..5]);
+    assert_eq!(tree.value(), &[4, 1, b'A']);
+    let child = Der::read(tree.value(), limits)?;
+    assert_eq!(child.value(), b"A");
+
+    let rest = &bytes[tree.encoded().len()..];
+    let next = Der::read(rest, limits)?;
+    assert_eq!(next.header().tag(), &[5]);
+    assert!(next.value().is_empty());
+    assert_eq!(next.encoded().len(), rest.len());
+
+    let malformed = [0x30, 0x03, 0x04, 0x02, 0x41];
+    assert!(Der::read(&malformed, limits).is_ok());
+    assert_eq!(
+        Der::read_tree(&malformed, limits, &mut frames),
+        Err(Error::Invalid)
+    );
+
+    let indefinite = [0x30, 0x80, 0x04, 0x01, 0x41, 0x00, 0x00];
+    let prefix = Ber::read_header(&indefinite[..2], limits)?;
+    assert_eq!(prefix.value_len(), None);
+    assert_eq!(Ber::read(&indefinite, limits), Err(Error::Unsupported));
+    let sequence = Ber::read_tree(&indefinite, limits, &mut frames)?;
+    assert_eq!(sequence.value(), tree.value());
+    assert_eq!(sequence.encoded(), indefinite);
+    assert_eq!(
+        Der::read_tree(&indefinite, limits, &mut frames),
+        Err(Error::Invalid)
+    );
+    Ok(())
+}
+```
+
+A BER length byte of `80` means the end of this sequence is marked by
+`00 00`. Its value length is unknown at the header, so `value_len()`
+returns `None`. The tree reader locates the matching end marker.
+`encoded()` includes those two bytes and `value()` leaves them out.
+Choose BER only when the format permits it. A DER reader rejects this
+encoding.
+
+Advance by the complete encoded length to find the next sibling. If the
+format requires exactly one object, check that its encoded length equals
+the input length. The returned slices borrow the input, so you can reuse
+`frames` immediately while you inspect them.
 
 ## Choose a traversal
 
@@ -66,8 +177,17 @@ The profile and operation are selected independently. For example, choose `tlv-t
 
 Set `Limits` independently for input bytes, value bytes, element count and depth. A zero limit allows zero units. Propagate `Error::Limit` when the selected budget is exhausted. An invalid tag can return `Error::Invalid` even with sufficient output capacity. Complete framing still leaves schema, signature and trust checks to the application.
 
-## Run the framing tests
+## Read with the installed host library
 
-```sh
-cargo test --locked -p tiny-crypto-rust --features full --test tlv
-```
+The [standalone Rust client](/rust/operations/) provides
+`tlv::Profile::Der`, `Ber`, `Iso7816`, `Iso7816PadZero` and
+`Iso7816PadZeroFf`. Call `profile.read_header(input, limits)`,
+`profile.read(input, limits)` or `profile.read_tree(input, limits)`.
+Use `tlv::ParseLimits` with the four bounds from the example and
+`work: 0`. These readers charge no work units. The host provides scratch
+space for at most 32 levels, even if you request a higher depth.
+
+The returned `element.header.tag`, `element.encoded` and `element.value`
+borrow the input. A partial header returns `TC_FFI_MORE`. Wait for more
+bytes unless the message has already ended, in which case it is truncated.
+An operation omitted from the installed profile returns `TC_FFI_UNSUPPORTED`.
