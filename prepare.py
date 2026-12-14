@@ -166,7 +166,15 @@ def material(lang, stem):
             "python": ("piv_catalog", ".find", "piv_ccc", "piv_key_history", "piv_bit_group"),
             "dotnet": ("PivCatalog", ".Find", "PivCcc.Read", "PivKeyHistory.Read", "PivBitGroup.Read"),
         }
-        for call in calls[lang]:
+        metadata = {
+            "c": ("TC_PIV_CHUID_read", "TC_PIV_discovery_read", "TC_PIV_discovery_pin_reference", "TC_PIV_printed_read",
+                  "TC_PIV_printed_expiration_check"),
+            "cpp": ("read_chuid", "read_discovery", "pin_reference", "read_printed", "check_printed_expiration"),
+            "rust": ("Chuid::read", "Discovery::read", ".preferred_pin", "PrintedInformation::read", ".check_expiration"),
+            "python": ("chuid", "piv_discovery", "piv_printed", "piv_printed_expiration_check"),
+            "dotnet": ("Chuid.Read", "PivDiscovery.Read", "PivPrinted.Read", ".CheckExpiration"),
+        }
+        for call in calls[lang] + metadata[lang]:
             if call + "(" not in code:
                 raise ValueError(f"Missing {call} example in {path}")
     if stem == "piv-sm":

@@ -9,7 +9,33 @@ expiration date. `Chuid.Read` parses the encoded card object and returns
 views of the original buffer. Select the profile that matches the object you requested. For a PIV
 CHUID, `ChuidProfile.Piv` applies the SP 800-73-5 layout.
 
-## Inspect a synthetic card object
+## Read the identifier and expiration
+
+This synthetic Cardholder Unique Identifier (CHUID) has a 25-byte
+Federal Agency Smart Credential Number (FASC-N) in tag `30`, a 16-byte
+card UUID in `34` and the expiration date in `35`. Its signature field
+contains a single placeholder byte. The example shows why successfully
+reading a date and authenticating it are separate steps.
+
+```csharp
+using System;
+using System.Text;
+using OpenPhysical.TinyCryptoNet;
+
+byte[] encoded = Convert.FromHexString(
+    "533C3019D042185821422C108739CD896AD821084210842DE042114FEB3410" +
+    "00000000000040008000000000000000350832303336303232393E0178FE00");
+var value = Chuid.Read(encoded, ChuidProfile.Piv);
+if (value.Fascn.Length != 25 || value.CardUuid.Length != 16 ||
+    value.Signature.Length != 1 || !value.Expiration.SequenceEqual("20360229"u8))
+    throw new InvalidOperationException("Unexpected CHUID fields.");
+Console.WriteLine(Encoding.ASCII.GetString(value.Expiration));
+```
+
+Expect `20360229`, February 29, 2036. Keep the original bytes intact
+for [signature verification](/dotnet/credential-validation/).
+
+## Inspect the legacy test card
 
 The [example project](/dotnet/examples/) reads a local PIV fixture from the
 source checkout. This fixture contains a legacy authentication key map
@@ -130,3 +156,105 @@ retired key management keys whose certificates are on the card.
 These readers borrow the supplied bytes. Keep the input unchanged while
 using their fields. Authenticate the objects with the
 [Security Object](/dotnet/validation/) before acting on the metadata.
+
+## Identify the application from the Discovery Object
+
+Read the complete object starting at tag `7E`. The `4F` field holds the
+application identifier (AID). Tag `5F 2F` holds the policy and preference
+bytes. In the synthetic PIV example, those two bytes are `60 20`. Together
+they indicate a preference for the global PIN.
+
+The TWIC profile accepts an object from either application on a TWIC card.
+Compare the returned AID with the expected application. The example also
+removes the last byte to check that the reader rejects incomplete input.
+
+```csharp
+using System;
+using OpenPhysical.TinyCryptoNet;
+
+byte[] piv = Convert.FromHexString("7E124F0BA0000003080000100001005F2F026020");
+byte[] twic = Convert.FromHexString("7E124F0BA0000003672000000101035F2F020000");
+
+var first = PivDiscovery.Read(piv, PivObjectProfile.Piv);
+if (!first.Aid.SequenceEqual(Convert.FromHexString("A000000308000010000100")) ||
+    first.PreferredPin != PivPinReference.Global)
+    throw new InvalidOperationException("Unexpected PIV application or preference.");
+
+var second = PivDiscovery.Read(twic, PivObjectProfile.Twic);
+if (!second.Aid.SequenceEqual(Convert.FromHexString("A000000367200000010103")))
+    throw new InvalidOperationException("Unexpected TWIC application.");
+
+try
+{
+    PivDiscovery.Read(piv.AsSpan(0, piv.Length - 1), PivObjectProfile.Piv);
+    throw new InvalidOperationException("Accepted a truncated Discovery Object.");
+}
+catch (ArgumentException)
+{
+    Console.WriteLine("Discovery: 2 application identifiers");
+}
+```
+
+`PreferredPin` is nullable. A build without the reference selector returns
+`null`. Zero is a real value, `PivPinReference.Global`. Authenticate the
+object with the Security Object or secure messaging before relying on its
+policy.
+
+## Compare the printed date with the CHUID
+
+These two examples both express September 10, 2026. PIV prints
+`2026SEP10` and TWIC prints `10SEP2026`. Select the profile that supplied
+the bytes. The PIV sample includes its `53` container. The TWIC sample
+contains already decrypted fields, so pass `wrapped: false`.
+
+The program uses synthetic values throughout. For a credential check,
+verify the printed object's integrity against the Security Object first.
+Use the eight expiration bytes from an authenticated CHUID for the
+comparison.
+
+```csharp
+using System;
+using OpenPhysical.TinyCryptoNet;
+
+byte[] piv = Convert.FromHexString(
+    "532901045445535402000409323032365345503130050131060F313233343536373839303132333435FE00");
+byte[] twic = Convert.FromHexString(
+    "01045445535402000409313053455032303236050831323334353637380608373039393132333407000800");
+var first = PivPrinted.Read(piv, PivObjectProfile.Piv);
+var second = PivPrinted.Read(twic, PivObjectProfile.Twic, wrapped: false);
+if (!first.Name.SequenceEqual("TEST"u8) || !second.Name.SequenceEqual("TEST"u8) ||
+    !first.EmployeeAffiliation.IsEmpty || !second.EmployeeAffiliation.IsEmpty ||
+    first.HasOrganization1 || !second.HasOrganization1 || !second.Organization1.IsEmpty)
+    throw new InvalidOperationException("Unexpected printed fields.");
+
+var end = new DateTimeOffset(2026, 9, 10, 23, 59, 59, TimeSpan.Zero);
+CheckDate(first, end);
+CheckDate(second, end);
+try
+{
+    PivPrinted.Read(twic, PivObjectProfile.Piv, wrapped: false);
+    throw new InvalidOperationException("Accepted TWIC fields as PIV.");
+}
+catch (ArgumentException)
+{
+    Console.WriteLine("Printed: 2026-09-10, valid through 23:59:59 UTC");
+}
+
+static void CheckDate(PivPrinted printed, DateTimeOffset last)
+{
+    if (printed.Expiration != new DateOnly(2026, 9, 10) ||
+        !printed.CheckExpiration("20260910"u8, last) ||
+        printed.CheckExpiration("20260910"u8, last.AddSeconds(1)) ||
+        printed.CheckExpiration("20260911"u8, last))
+        throw new InvalidOperationException("Unexpected expiration result.");
+}
+```
+
+The PIV sample omits the first organization line. The TWIC sample includes
+an empty line. Both spans are empty, so use `HasOrganization1` to tell
+them apart.
+
+`CheckExpiration` accepts whole seconds and converts the instant to UTC.
+It returns `false` for either a different CHUID date or an expired card.
+A malformed date raises `ArgumentException`. For the complete trust
+decision, follow the [credential validation guide](/dotnet/credential-validation/).

@@ -33,6 +33,8 @@ schema = 1
 select = [
   "piv-object-discovery", "twic-object-discovery",
   "piv-object-discovery-pin-reference",
+  "piv-object-printed", "twic-object-printed", "piv-object-chuid",
+  "x509-time-compare", "x509-time-check",
   "piv-catalog", "twic-catalog-legacy", "twic-catalog-nexgen",
   "piv-object-ccc", "piv-object-key-history", "piv-object-bit-group",
 ]
@@ -44,6 +46,43 @@ configuration.
 ```sh
 TINY_CRYPTO_CONFIG="$PWD/crypto.toml" cargo run
 ```
+
+## Read the identifier and expiration
+
+This synthetic Cardholder Unique Identifier (CHUID) has a 25-byte
+Federal Agency Smart Credential Number (FASC-N) in tag `30`, a 16-byte
+card UUID in `34` and the expiration date in `35`. Its signature field
+contains a single placeholder byte. The example shows why successfully
+reading a date and authenticating it are separate steps.
+
+```rust
+use tiny_crypto_rust::{
+    piv::objects::{Chuid, ChuidProfile, ContainerEncoding},
+    Error,
+};
+
+fn main() -> Result<(), Error> {
+    let encoded = [
+        0x53, 0x3c, 0x30, 0x19, 0xd0, 0x42, 0x18, 0x58, 0x21, 0x42,
+        0x2c, 0x10, 0x87, 0x39, 0xcd, 0x89, 0x6a, 0xd8, 0x21, 0x08,
+        0x42, 0x10, 0x84, 0x2d, 0xe0, 0x42, 0x11, 0x4f, 0xeb, 0x34,
+        0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x80,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x35, 0x08, 0x32,
+        0x30, 0x33, 0x36, 0x30, 0x32, 0x32, 0x39, 0x3e, 0x01, 0x78,
+        0xfe, 0x00,
+    ];
+    let value = Chuid::read(&encoded, ContainerEncoding::Container, ChuidProfile::Piv)?;
+    assert_eq!(value.fascn.len(), 25);
+    assert_eq!(value.card_uuid.len(), 16);
+    assert_eq!(value.signature.ok_or(Error::Invalid)?.cms, b"x");
+    assert_eq!(value.expiration, "20360229");
+    println!("{}", value.expiration);
+    Ok(())
+}
+```
+
+Expect `20360229`, February 29, 2036. Keep the original bytes intact
+for [signature verification](/rust/credential-validation/).
 
 ## Identify the application from its Discovery Object
 
@@ -86,9 +125,14 @@ fn main() -> Result<(), Error> {
     ];
     let selected = Discovery::read(&twic, DiscoveryProfile::Twic)?;
     assert_eq!(selected.aid, &[0xa0, 0, 0, 3, 0x67, 0x20, 0, 0, 1, 1, 3]);
+    println!("Discovery: 2 application identifiers");
     Ok(())
 }
 ```
+
+The program prints `Discovery: 2 application identifiers`. The TWIC
+application uses policy bytes `00 00`. It has no PIN. Check the application
+and its policy before interpreting a PIN preference.
 
 ## Look up a tag and read the object metadata
 
@@ -181,6 +225,73 @@ can be empty. When templates are present, `templates()` returns their
 contents in card order. These slices and any Key History URL borrow the
 response. Finish using them before reusing its buffer.
 
+## Compare the printed date with the CHUID
+
+The same date appears three ways in these examples. The PIV Printed
+Information object says `2026SEP10`, the decrypted TWIC fields say
+`10SEP2026`, and the CHUID says `20260910`. Choose the profile that
+matches the source. Both readers give you a calendar date and keep the
+original text as a borrowed string.
+
+The PIV bytes include the `53` wrapper. The TWIC bytes start at the first
+field, so pass `Contents`. Look at the two organization fields. The PIV
+example omits them (`None`). The TWIC example includes both with zero
+length (`Some("")`).
+
+```rust
+use tiny_crypto_rust::{
+    piv::objects::{
+        printed::{ExpirationDate, PrintedInformation, Profile},
+        ContainerEncoding,
+    },
+    x509::UtcTime,
+    Error,
+};
+
+fn main() -> Result<(), Error> {
+    let wrapped = b"\x53\x29\x01\x04TEST\x02\x00\x04\x092026SEP10\
+                    \x05\x011\x06\x0f123456789012345\xfe\x00";
+    let decrypted = b"\x01\x04TEST\x02\x00\x04\x0910SEP2026\
+                      \x05\x0812345678\x06\x0870991234\x07\x00\x08\x00";
+    let piv = PrintedInformation::read(wrapped, ContainerEncoding::Container, Profile::Piv)?;
+    let twic = PrintedInformation::read(decrypted, ContainerEncoding::Contents, Profile::Twic)?;
+    assert!(matches!(
+        PrintedInformation::read(decrypted, ContainerEncoding::Contents, Profile::Piv),
+        Err(Error::Invalid)
+    ));
+    assert_eq!(piv.expiration_text, "2026SEP10");
+    assert_eq!(twic.expiration_text, "10SEP2026");
+    assert_eq!((piv.organization_1, piv.organization_2), (None, None));
+    assert_eq!((twic.organization_1, twic.organization_2), (Some(""), Some("")));
+
+    let date = ExpirationDate { year: 2026, month: 9, day: 10 };
+    let last = UtcTime::new(2026, 9, 10, 23, 59, 59)?;
+    let after = UtcTime::new(2026, 9, 11, 0, 0, 0)?;
+    for printed in [piv, twic] {
+        assert_eq!(printed.name, "TEST");
+        assert_eq!(printed.employee_affiliation, "");
+        assert_eq!(printed.expiration, date);
+        assert!(printed.check_expiration(b"20260910", last)?);
+        assert!(!printed.check_expiration(b"20260910", after)?);
+        assert!(!printed.check_expiration(b"20260911", last)?);
+    }
+    println!(
+        "Printed: {:04}-{:02}-{:02}, valid through 23:59:59 UTC",
+        date.year, date.month, date.day
+    );
+    Ok(())
+}
+```
+
+The program prints `Printed: 2026-09-10, valid through 23:59:59 UTC`.
+The date check returns `Ok(false)` at the next midnight or when the two
+dates disagree. A malformed date returns an error.
+
+Anyone can construct two matching dates. Before relying on them, verify
+the CHUID signature and the Security Object covering the printed data.
+Keep the original bytes for those checks and use a trusted UTC clock.
+See [card validation in Rust](/rust/piv-card-check/).
+
 ## Use the installed host library
 
 In the [standalone Rust client](/rust/operations/), select both
@@ -190,6 +301,11 @@ Call `find(tag)?` to distinguish an absent entry from a native error.
 Use `entry.tag()` for its encoded bytes. The host CCC and Key History
 readers take `wrapped: bool` as their second argument. Pass `true` for a
 complete `53` object and `false` for its contents.
+
+For Discovery and Printed Information, select `ObjectProfile::Piv` or
+`ObjectProfile::Twic`. Pass `ContainerEncoding` to `PrintedInformation::read`
+and call `printed.expiration.check_expiration(chuid_date, at)?` on the
+returned date. The input must outlive the borrowed text and AID.
 
 ## Read from a live card
 

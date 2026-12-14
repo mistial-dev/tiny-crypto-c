@@ -37,11 +37,6 @@ def check_extensions(page, output):
         raise ValueError(f"{page}: expected a zero path length, two usage bits and two purposes")
 
 
-def check_piv_objects(page, output):
-    if output.splitlines() != ["36 PIV, 5 Legacy, 12 NEXGEN, 2 on card"]:
-        raise ValueError(f"{page}: check the three catalogs and the on-card certificate count")
-
-
 def check_ccl(page, output):
     if output.splitlines() != ["2 records, revision 2"]:
         raise ValueError(f"{page}: expected two staged records and a published replacement")
@@ -178,7 +173,6 @@ def check_printed_values(page, output):
 # Some chapters contain multiple independent programs. Identify the streaming
 # example by its API calls so the check follows it when sections move.
 STREAM_CALLS = {
-    "piv-card": re.compile(r"(?i)catalog(?:_count|::|\()"),
     "aead": GCM_AAD,
     "tlv": re.compile(r"(?:TC_TLV_walk|tlv::walk|Der::walk|\.tlv_walk|Tlv\.Walk)\s*\("),
     "mac": re.compile(r"(?:set_iv|SetIv|set_chaining_value)\s*\("),
@@ -188,7 +182,6 @@ CHECKS = {
     "tlv": check_tlv,
     "twic-ccl": check_ccl,
     "twic-barcode": check_barcode,
-    "piv-card": check_piv_objects,
     "x509-extensions": check_extensions,
     "x509-checks": check_certificate_fields,
     "piv-sm": check_piv_sm,
@@ -218,11 +211,20 @@ ADDITIONAL_CHECKS = {
 }
 
 
-# Require each of the three DER programs to run exactly once per language.
-DER_RESULTS = {
-    "SHA-256, absent and NULL, truncation rejected",
-    "128, true, 1.2.3.4, 5 bits, r=128 s=3",
-    "Matching public fields, n=3233 e=17",
+# Some bindings group several tasks in a single program. Require each
+# result exactly once per chapter, regardless of program boundaries.
+CHAPTER_RESULTS = {
+    "der": {
+        "SHA-256, absent and NULL, truncation rejected",
+        "128, true, 1.2.3.4, 5 bits, r=128 s=3",
+        "Matching public fields, n=3233 e=17",
+    },
+    "piv-card": {
+        "36 PIV, 5 Legacy, 12 NEXGEN, 2 on card",
+        "20360229",
+        "Discovery: 2 application identifiers",
+        "Printed: 2026-09-10, valid through 23:59:59 UTC",
+    },
 }
 
 
@@ -233,22 +235,30 @@ class ExampleRun:
         self.language = language
         self.executed = 0
         self.compiled_only = 0
-        self.pending = DER_RESULTS | set(CHECKS) | set(SHORT_PACKETS) | {prefix for prefix, _ in ADDITIONAL_CHECKS.values()}
+        self.pending = set(CHECKS) | set(SHORT_PACKETS)
+        self.pending.update(prefix for prefix, _ in ADDITIONAL_CHECKS.values())
+        self.pending.update(CHAPTER_RESULTS)
+        self.remaining = {name: outputs.copy() for name, outputs in CHAPTER_RESULTS.items()}
+        if language == "dotnet":
+            self.remaining["piv-card"].add("Signature length: 1536 bytes")
 
     def execute(self, page, command, *, program, **options):
         self.executed += 1
         check = CHECKS.get(page.stem)
-        if not check and page.stem != "der":
+        if not check and page.stem not in self.remaining:
             subprocess.run(command, check=True, **options)
             return
         result = subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True, **options)
         extra = ADDITIONAL_CHECKS.get(page.stem)
         selector = STREAM_CALLS.get(page.stem)
-        if page.stem == "der":
-            line = result.stdout.rstrip("\n")
-            if line not in DER_RESULTS or line not in self.pending:
-                raise ValueError(f"{page}: incorrect or duplicate DER result {line!r}")
-            self.pending.remove(line)
+        if page.stem in self.remaining:
+            remaining = self.remaining[page.stem]
+            for line in result.stdout.splitlines():
+                if line not in remaining:
+                    raise ValueError(f"{page}: incorrect or duplicate result {line!r}")
+                remaining.remove(line)
+            if not remaining:
+                self.pending.discard(page.stem)
         elif extra and result.stdout.lower().startswith(extra[0]):
             label, verify = extra
             verify(page, result.stdout)

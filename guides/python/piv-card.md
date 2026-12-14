@@ -125,3 +125,115 @@ contiguous view of immutable bytes. A view such as `element.value` from
 the TLV reader needs a temporary copy for the native call. The returned
 fields still refer to the original input. Keep the contents of objects
 marked `entry.secret` out of logs.
+
+## Identify the application in a Discovery Object
+
+The Discovery Object starts with tag `7E`. Inside, tag `4F` carries the
+application identifier (AID) and `5F 2F` carries two policy bytes. Keep
+the whole object, including its outer tag and length, for
+`piv_discovery`. The profile tells the reader which rules to apply.
+The TWIC rules allow more than one application, so compare the returned
+AID with the one you expect.
+
+Save this standalone example as `discovery.py` and run
+`python discovery.py "$LIB"`. Both inputs are synthetic. The PIV example
+has policy bytes `60 20`. The first byte lists both PIV and global PINs.
+The second marks the global PIN as preferred.
+
+```python
+import sys
+from tiny_crypto import Crypto, PivObjectProfile, PivPinPreference, PivPinReference
+
+crypto = Crypto(sys.argv[1])
+piv = bytes.fromhex("7e124f0ba0000003080000100001005f2f026020")
+twic = bytes.fromhex("7e124f0ba0000003672000000101035f2f020000")
+
+first = crypto.piv_discovery(piv, PivObjectProfile.PIV)
+second = crypto.piv_discovery(twic, PivObjectProfile.TWIC)
+if first.aid != bytes.fromhex("a000000308000010000100"):
+    raise ValueError("Unexpected PIV application")
+if second.aid != bytes.fromhex("a000000367200000010103"):
+    raise ValueError("Unexpected TWIC application")
+if first.preference != PivPinPreference.GLOBAL or first.pin_reference != PivPinReference.GLOBAL:
+    raise ValueError("Expected the global PIN preference")
+
+try:
+    crypto.piv_discovery(piv[:-1], PivObjectProfile.PIV)
+except ValueError:
+    pass
+else:
+    raise ValueError("Accepted a truncated Discovery Object")
+print("Discovery: 2 application identifiers")
+```
+
+Expect `Discovery: 2 application identifiers`. The global reference has
+numeric value zero. Compare it explicitly with `PivPinReference.GLOBAL`.
+A build that omits reference selection returns `None` in that field.
+Before relying on the policy, verify the object's integrity through the
+Security Object or [secure messaging](/python/piv-sm/).
+
+## Compare printed and signed expiration dates
+
+These records show the same date in three formats. PIV uses
+`2026SEP10`, TWIC uses `10SEP2026`, and the CHUID uses `20260910`.
+Both printed readers return a Python `date` and keep the original
+`expiration_text` as a view. The PIV fixture includes the outer `53`
+container. The [TWIC](/python/twic/) fixture contains the already
+decrypted fields, so pass `wrapped=False`.
+
+Save this example as `printed.py` and run `python printed.py "$LIB"`.
+The CHUID date here is a test value. Before using this check for a
+credential, authenticate the CHUID and verify the Printed Information
+object against its signed Security Object.
+
+```python
+import sys
+from datetime import date, datetime, timedelta, timezone
+from tiny_crypto import Crypto, PivObjectProfile
+
+crypto = Crypto(sys.argv[1])
+piv = bytes.fromhex(
+    "532901045445535402000409323032365345503130050131"
+    "060f313233343536373839303132333435fe00"
+)
+twic = bytes.fromhex(
+    "0104544553540200040931305345503230323605083132333435363738"
+    "0608373039393132333407000800"
+)
+first = crypto.piv_printed(piv, PivObjectProfile.PIV)
+second = crypto.piv_printed(twic, PivObjectProfile.TWIC, wrapped=False)
+if first.organization_1 is not None or second.organization_1 != b"":
+    raise ValueError("Expected an absent PIV line and an empty TWIC line")
+
+last = datetime(2026, 9, 10, 23, 59, 59, tzinfo=timezone.utc)
+midnight = last + timedelta(seconds=1)
+chuid_date = b"20260910"
+for record in (first, second):
+    if record.name != b"TEST" or record.employee_affiliation != b"":
+        raise ValueError("Unexpected printed fields")
+    if record.expiration != date(2026, 9, 10):
+        raise ValueError("Unexpected printed date")
+    if not crypto.piv_printed_expiration_check(record.expiration, chuid_date, last):
+        raise ValueError("Rejected the final second of the expiration date")
+    if crypto.piv_printed_expiration_check(record.expiration, chuid_date, midnight):
+        raise ValueError("Accepted an expired date")
+    if crypto.piv_printed_expiration_check(record.expiration, b"20260911", last):
+        raise ValueError("Accepted a different CHUID date")
+
+try:
+    crypto.piv_printed(twic, PivObjectProfile.PIV, wrapped=False)
+except ValueError:
+    pass
+else:
+    raise ValueError("Accepted TWIC contents under PIV rules")
+print(f"Printed: {first.expiration}, valid through 23:59:59 UTC")
+```
+
+Expect `Printed: 2026-09-10, valid through 23:59:59 UTC`. The date
+comparison returns `False` for a mismatch or an expired date. A malformed
+date raises `ValueError`. Supply a timezone-aware `datetime` with whole
+seconds. The binding converts it to UTC before comparing the dates.
+
+The two organization lines illustrate a separate distinction. A missing
+line gives `None`. A present line with zero characters gives an empty
+view. Test for `None` when the presence of a field matters.

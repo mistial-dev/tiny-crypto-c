@@ -126,3 +126,154 @@ Pass a pointer to a separate output structure for each reader. Check
 the return value before using the fields. Keep the original input
 unchanged while using the borrowed spans. Authenticate card data
 with the [Security Object](/c/validation/) before relying on it.
+
+## Read the identifier and expiration
+
+This synthetic Cardholder Unique Identifier (CHUID) has a 25-byte
+Federal Agency Smart Credential Number (FASC-N) in tag `30`, a 16-byte
+card UUID in `34` and the expiration date in `35`. Its signature field
+contains a single placeholder byte. The example shows why successfully
+reading a date and authenticating it are separate steps.
+
+```c
+#include <tiny_crypto/piv_chuid.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    const uint8_t encoded[] = {
+        0x53, 0x3c, 0x30, 0x19, 0xd0, 0x42, 0x18, 0x58, 0x21, 0x42,
+        0x2c, 0x10, 0x87, 0x39, 0xcd, 0x89, 0x6a, 0xd8, 0x21, 0x08,
+        0x42, 0x10, 0x84, 0x2d, 0xe0, 0x42, 0x11, 0x4f, 0xeb, 0x34,
+        0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x80,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x35, 0x08, 0x32,
+        0x30, 0x33, 0x36, 0x30, 0x32, 0x32, 0x39, 0x3e, 0x01, 0x78,
+        0xfe, 0x00,
+    };
+    TC_PIV_CHUID value;
+    if (TC_PIV_CHUID_read((TC_bytes){encoded, sizeof encoded}, TC_PIV_CHUID_CONTAINER,
+                          TC_CHUID_PROFILE_PIV, &value) != TC_TLV_OK)
+        return 1;
+    if (value.fascn.length != 25 || value.card_uuid.length != 16 ||
+        value.signature.length != 1 || value.expiration.length != 8 ||
+        memcmp(value.expiration.data, "20360229", 8))
+        return 2;
+    printf("%.8s\n", (const char*)value.expiration.data);
+    return 0;
+}
+```
+
+Expect `20360229`, February 29, 2036. Keep the original bytes intact
+for [signature verification](/c/credential-validation/).
+
+## Identify the application
+
+The Discovery Object has its own tag, `7E`. Give the reader the entire
+object. Inside it, tag `4F` holds the application identifier (AID).
+Tag `5F2F` supplies the usage policy and preference. This example checks
+the two AIDs against known test values and rejects a truncated object.
+
+The TWIC profile can read either application's Discovery Object on a TWIC
+card. Check the AID against the application you selected. Authenticate
+the policy before relying on it. These samples only decode the bytes.
+
+```c
+#include <tiny_crypto/piv_discovery.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    const uint8_t piv[] = {
+        0x7e, 18, 0x4f, 11, 0xa0, 0, 0, 3, 8, 0, 0, 0x10, 0, 1, 0, 0x5f, 0x2f, 2, 0x60, 0x20
+    };
+    const uint8_t twic[] = {
+        0x7e, 18, 0x4f, 11, 0xa0, 0, 0, 3, 0x67, 0x20, 0, 0, 1, 1, 3, 0x5f, 0x2f, 2, 0, 0
+    };
+    TC_PIV_discovery value;
+    if (TC_PIV_discovery_read((TC_bytes){piv, sizeof piv}, TC_PIV_DISCOVERY_PIV, &value)
+            != TC_TLV_OK ||
+        value.aid.length != 11 || memcmp(value.aid.data, piv + 4, 11) ||
+        TC_PIV_discovery_pin_reference(&value) != 0)
+        return 1;
+    if (TC_PIV_discovery_read((TC_bytes){piv, sizeof piv - 1}, TC_PIV_DISCOVERY_PIV, &value)
+            != TC_TLV_MORE)
+        return 2;
+    if (TC_PIV_discovery_read((TC_bytes){twic, sizeof twic}, TC_PIV_DISCOVERY_TWIC, &value)
+            != TC_TLV_OK ||
+        value.aid.length != 11 || memcmp(value.aid.data, twic + 4, 11))
+        return 3;
+    puts("Discovery: 2 application identifiers");
+    return 0;
+}
+```
+
+## Check the last day on a card
+
+The same date appears three ways. In the PIV Printed Information object,
+`2026SEP10` starts with the year. The decrypted TWIC record starts with
+the day, `10SEP2026`. The Cardholder Unique Identifier (CHUID) uses
+eight digits, `20260910`.
+
+Use the object's source to select the profile. The first sample includes
+its `53` wrapper. The second starts directly at the name field. The
+reader borrows the text fields from those arrays, so keep the input
+alive and unchanged while you inspect them.
+
+```c
+#include <tiny_crypto/piv_printed.h>
+#include <stdio.h>
+
+static int check_dates(const TC_PIV_printed* record)
+{
+    const uint8_t date[] = "20260910";
+    const uint8_t mismatch[] = "20260911";
+    const TC_X509_time last = {2026, 9, 10, 23, 59, 59};
+    const TC_X509_time midnight = {2026, 9, 11, 0, 0, 0};
+    int valid;
+    return record->expiration.year == 2026 && record->expiration.month == 9 &&
+           record->expiration.day == 10 &&
+           TC_PIV_printed_expiration_check(record, (TC_bytes){date, 8}, &last, &valid)
+               == TC_TLV_OK && valid &&
+           TC_PIV_printed_expiration_check(record, (TC_bytes){date, 8}, &midnight, &valid)
+               == TC_TLV_OK && !valid &&
+           TC_PIV_printed_expiration_check(record, (TC_bytes){mismatch, 8}, &last, &valid)
+               == TC_TLV_OK && !valid;
+}
+
+int main(void)
+{
+    const uint8_t piv[] = {
+        0x53, 41, 1, 4, 'T','E','S','T', 2, 0,
+        4, 9, '2','0','2','6','S','E','P','1','0',
+        5, 1, '1', 6, 15, '1','2','3','4','5','6','7','8','9','0','1','2','3','4','5',
+        0xfe, 0
+    };
+    const uint8_t twic[] = {
+        1, 4, 'T','E','S','T', 2, 0,
+        4, 9, '1','0','S','E','P','2','0','2','6',
+        5, 8, '1','2','3','4','5','6','7','8',
+        6, 8, '7','0','9','9','1','2','3','4', 7, 0, 8, 0
+    };
+    TC_PIV_printed record;
+    if (TC_PIV_printed_read((TC_bytes){piv, sizeof piv}, TC_PIV_PRINTED_CONTAINER,
+                            TC_PIV_PRINTED_PROFILE_PIV, &record) != TC_TLV_OK ||
+        !check_dates(&record))
+        return 1;
+    if (TC_PIV_printed_read((TC_bytes){twic, sizeof twic}, TC_PIV_PRINTED_CONTENTS,
+                            TC_PIV_PRINTED_PROFILE_TWIC, &record) != TC_TLV_OK ||
+        !check_dates(&record))
+        return 2;
+    if (TC_PIV_printed_read((TC_bytes){twic, sizeof twic}, TC_PIV_PRINTED_CONTENTS,
+                            TC_PIV_PRINTED_PROFILE_PIV, &record) != TC_TLV_INVALID)
+        return 3;
+    puts("Printed: 2026-09-10, valid through 23:59:59 UTC");
+    return 0;
+}
+```
+
+Check the return status before reading `valid`. A well-formed date
+mismatch and an expired date both return success with `valid` set to
+zero. A malformed date returns an error. For real credentials,
+[authenticate the card data](/c/credential-validation/) before using either date.
