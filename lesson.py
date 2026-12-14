@@ -218,6 +218,14 @@ ADDITIONAL_CHECKS = {
 }
 
 
+# Require each of the three DER programs to run exactly once per language.
+DER_RESULTS = {
+    "SHA-256, absent and NULL, truncation rejected",
+    "128, true, 1.2.3.4, 5 bits, r=128 s=3",
+    "Matching public fields, n=3233 e=17",
+}
+
+
 class ExampleRun:
     """Track results across programs, including guides that combine modes."""
 
@@ -225,18 +233,23 @@ class ExampleRun:
         self.language = language
         self.executed = 0
         self.compiled_only = 0
-        self.pending = set(CHECKS) | set(SHORT_PACKETS) | {prefix for prefix, _ in ADDITIONAL_CHECKS.values()}
+        self.pending = DER_RESULTS | set(CHECKS) | set(SHORT_PACKETS) | {prefix for prefix, _ in ADDITIONAL_CHECKS.values()}
 
     def execute(self, page, command, *, program, **options):
         self.executed += 1
         check = CHECKS.get(page.stem)
-        if not check:
+        if not check and page.stem != "der":
             subprocess.run(command, check=True, **options)
             return
         result = subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True, **options)
         extra = ADDITIONAL_CHECKS.get(page.stem)
         selector = STREAM_CALLS.get(page.stem)
-        if extra and result.stdout.lower().startswith(extra[0]):
+        if page.stem == "der":
+            line = result.stdout.rstrip("\n")
+            if line not in DER_RESULTS or line not in self.pending:
+                raise ValueError(f"{page}: incorrect or duplicate DER result {line!r}")
+            self.pending.remove(line)
+        elif extra and result.stdout.lower().startswith(extra[0]):
             label, verify = extra
             verify(page, result.stdout)
             self.pending.remove(label)

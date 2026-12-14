@@ -2,17 +2,18 @@
 
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-# Read a DER AlgorithmIdentifier in Python
+# Read DER values and keys in Python
 
-## Inspect the two results in Python
+## Inspect the two algorithm identifiers in Python
 
 Pass the complete row to `der_algorithm_identifier`. Compare `oid` to
 identify the hash, then inspect `parameters`. Python represents an omitted
 field as `None`. An explicit NULL gives you a view of the two bytes
 `05 00`.
 
-Use the [full Python build](/python/api/). From the repository root, run
-`python der.py "$LIB"` with the following script.
+Use the [full Python build](/python/api/). Each program on this page runs
+on its own. Save one as `der.py` and run `python der.py "$LIB"` from the
+repository root.
 
 ```python
 import sys
@@ -28,79 +29,152 @@ if explicit.oid != absent.oid or explicit.oid != bytes.fromhex("6086480165030402
     raise RuntimeError("Unexpected object identifier")
 if explicit.parameters != b"\x05\x00" or absent.parameters is not None:
     raise RuntimeError("Parameter encoding changed")
-print(absent.parameters, explicit.parameters.hex())
 
 try:
     crypto.der_algorithm_identifier(second[:-1])
 except ValueError:
-    print("Truncated sequence rejected.")
+    pass
 else:
     raise RuntimeError("Expected a decoding error")
+print("SHA-256, absent and NULL, truncation rejected")
 ```
 
-Expect `None 0500` on the first line and `Truncated sequence rejected.`
-on the second. The slice `second[:-1]` removes the last byte. The length
-still says 13, so the reader knows a byte is missing.
+Expect `SHA-256, absent and NULL, truncation rejected`. The slice
+`second[:-1]` removes the last byte. The sequence still declares 13 bytes
+of content, so the reader raises `ValueError`.
 
-The result contains read-only `memoryview` objects. Copy a view with `bytes()`
-if you need to release its backing buffer.
+## Read the contents of a SEQUENCE and a SET
 
-## Preserve integer sign and magnitude
+The first six bytes below encode a SEQUENCE containing one INTEGER.
+The SEQUENCE reader removes `30 04`, leaving the complete INTEGER
+`02 02 00 80`. The first `02` means INTEGER. The second says that
+two bytes follow.
 
-Append this example to `der.py`. The positive integer 128 requires a
-leading zero in DER because its high bit is set. The integer reader keeps
-that byte. The positive-integer reader returns the unsigned magnitude
-used by cryptographic operations.
+DER uses signed integers. The byte `80` alone represents −128. A leading
+`00` makes it positive 128. The signed reader keeps that zero, while
+`der_positive_integer` returns the magnitude `80`. The methods ending
+in `_contents` accept just the value bytes after another reader has
+consumed the tag and length.
 
 ```python
-encoded = bytes.fromhex("02020080")
-contents, negative = crypto.der_integer(encoded)
-if negative or contents != b"\x00\x80":
-    raise ValueError("Unexpected signed integer")
-if crypto.der_positive_integer(encoded) != b"\x80":
-    raise ValueError("Unexpected unsigned magnitude")
-if crypto.der_uint32(encoded) != 128:
-    raise ValueError("Wrong integer value")
+import sys
+from tiny_crypto import Crypto
+
+crypto = Crypto(sys.argv[1])
+integer = bytes(crypto.der_sequence(bytes.fromhex("30 04 02 02 00 80")))
+signed = crypto.der_integer(integer)
+contents = bytes(signed.twos_complement)
+crypto.der_integer_contents(contents)
+if signed.negative or contents != b"\x00\x80":
+    raise ValueError("Expected the signed representation of 128")
+if crypto.der_positive_integer(integer) != b"\x80":
+    raise ValueError("Unexpected magnitude")
+number = crypto.der_uint32(integer)
+if number != 128 or crypto.der_uint32_contents(contents) != number:
+    raise ValueError("The integer readers disagree")
+try:
+    crypto.der_uint32(bytes.fromhex("02 01 80"))
+except ValueError:
+    pass
+else:
+    raise ValueError("The unsigned reader accepted a negative number")
+
+member = crypto.der_set(bytes.fromhex("31 03 01 01 ff"))
+flag = crypto.der_boolean(bytes(member))
+if not flag:
+    raise ValueError("Expected TRUE")
+oid = crypto.der_oid(bytes.fromhex("06 03 2a 03 04"))
+crypto.der_oid_contents(bytes(oid))
+if oid != bytes.fromhex("2a 03 04"):
+    raise ValueError("Expected the OID 1.2.3.4")
+crypto.der_null(bytes.fromhex("05 00"))
+
+bits, unused = crypto.der_bit_string(bytes.fromhex("03 02 03 a0"))
+count = 8 * len(bits) - unused
+if bits != b"\xa0" or count != 5:
+    raise ValueError("Expected the five bits 10100")
+
+pair = crypto.der_ecdsa_signature(bytes.fromhex("30 07 02 02 00 80 02 01 03"))
+r = int.from_bytes(pair.r, "big")
+s = int.from_bytes(pair.s, "big")
+if (r, s) != (128, 3):
+    raise ValueError("Unexpected ECDSA components")
+print(f"{number}, {str(flag).lower()}, 1.2.3.4, {count} bits, r={r} s={s}")
 ```
 
-Use `der_uint32` for a complete DER INTEGER and `der_uint32_contents`
-when an outer parser already consumed the tag and length. Keep the
-original bytes for signature verification.
+Expect `128, true, 1.2.3.4, 5 bits, r=128 s=3`. The SET holds one
+BOOLEAN, so the program passes its entire contents to `der_boolean`.
+For several members, [walk the individual values](/python/tlv/) and
+check their order against the rules for that SET.
 
-## Convert a DER ECDSA signature
+The first two numbers of the OID share a byte. Here `2a` is decimal 42,
+or `40 × 1 + 2`. The next two bytes give 3 and 4. In the BIT STRING,
+the first content byte says to ignore the last three bits of `a0`,
+leaving `10100`.
 
-The [P-256 verifier](/python/ec/) takes two fixed-width integers in one
-64-byte string. Append this block to the same file. The small integers
-exercise the conversion only.
+The ECDSA example reads two integers. For the [P-256 verifier](/python/ec/),
+form the fixed-width signature with `r.to_bytes(32, "big") + s.to_bytes(32, "big")`.
+Verification also needs the signer’s public key and the digest of the
+original message.
+
+## Compare the public fields of two RSA keys
+
+A SubjectPublicKeyInfo (SPKI) container carries public key bytes in a
+BIT STRING. A PKCS #8 container carries private key bytes in an OCTET
+STRING. The algorithm identifier in each container tells you which
+reader to use next. These toy keys use `rsaEncryption`, so the inner
+values follow PKCS #1.
 
 ```python
-def p256_signature(encoded):
-    r, s = crypto.der_ecdsa_signature(encoded)
-    if len(r) > 32 or len(s) > 32:
-        raise ValueError("Signature component exceeds P-256 width")
-    return bytes(r).rjust(32, b"\x00") + bytes(s).rjust(32, b"\x00")
+import sys
+from tiny_crypto import Crypto
 
+crypto = Crypto(sys.argv[1])
+spki = bytes.fromhex("301b300d06092a864886f70d0101010500030a00300702020ca1020111")
+pkcs8 = bytes.fromhex(
+    "3033020100300d06092a864886f70d0101010500041f"
+    "301d02010002020ca102011102020ac102013d020135020135020131020126"
+)
+outer_public = crypto.der_subject_public_key(spki)
+outer_private = crypto.der_private_key_info(pkcs8)
+rsa_oid = bytes.fromhex("2a864886f70d010101")
+for algorithm in (outer_public.algorithm, outer_private.algorithm):
+    if algorithm.oid != rsa_oid:
+        raise ValueError("Expected rsaEncryption")
+    if algorithm.parameters != b"\x05\x00":
+        raise ValueError("Expected explicit NULL parameters in this fixture")
 
-raw = p256_signature(bytes.fromhex("3006020101020102"))
-if raw != (1).to_bytes(32, "big") + (2).to_bytes(32, "big"):
-    raise RuntimeError("Incorrect component order")
+# The final bit is zero, but marking it unused leaves an incomplete byte.
+unaligned = bytes.fromhex("301b300d06092a864886f70d0101010500030a01300702020ca1020110")
+try:
+    crypto.der_subject_public_key(unaligned)
+except ValueError:
+    pass
+else:
+    raise ValueError("Expected a byte-alignment error")
+
+public = crypto.der_rsa_public(bytes(outer_public.key))
+private = crypto.der_rsa_private(bytes(outer_private.key))
+if public.modulus != private.modulus or public.exponent != private.public_exponent:
+    raise ValueError("The public fields differ")
+n = int.from_bytes(public.modulus, "big")
+e = int.from_bytes(public.exponent, "big")
+if (n, e) != (3233, 17):
+    raise ValueError("Unexpected toy key")
+print(f"Matching public fields, n={n} e={e}")
 ```
 
-The decoder checks the DER integers. The verifier checks the group
-bounds and the signature against a trusted key and message digest.
+Expect `Matching public fields, n=3233 e=17`. The SPKI reader checks
+that the BIT STRING ends on a byte boundary before returning its payload.
+In the second SPKI, `03 0a 01` declares one unused bit. The reader rejects
+that input before the RSA reader sees it.
 
-## Choose a reader
+The comparison checks only the modulus and public exponent. These small
+numbers are for parsing practice. A real key also needs mathematical
+validation and a trusted source. See [RSA signature verification](/python/rsa/).
 
-| Input                | Python method             | Output                                    |
-| -------------------- | ------------------------- | ----------------------------------------- |
-| BIT STRING           | `der_bit_string`          | Payload view and unused bit count         |
-| SEQUENCE or SET      | `der_sequence`, `der_set` | Contents for the caller to parse          |
-| SubjectPublicKeyInfo | `der_subject_public_key`  | Algorithm identifier and public key bytes |
-| RSA public key       | `der_rsa_public`          | Unsigned modulus and exponent             |
-| PKCS #8 private key  | `der_private_key_info`    | Algorithm, key and optional fields        |
-
-A successful container read establishes its outer encoding. Validate each
-member and check SET ordering where required. A malformed input raises
-`ValueError`. A reader omitted from the native build raises
-`NotImplementedError`. Views of key material keep the source bytes alive,
-so limit their lifetime and avoid logging decoded private keys.
+The readers return read-only `memoryview` objects that keep the original
+bytes alive. Passing a view to `bytes()` makes a separate immutable copy
+for the next reader. Keep both lifetimes short when handling private key
+data and avoid logging the contents. Malformed encodings raise
+`ValueError`. A reader omitted from the build raises `NotImplementedError`.

@@ -31,10 +31,9 @@ int main(void)
         b.parameters.data[0] != 0x05 || b.parameters.data[1] != 0x00)
         return 3;
 
-    puts("Both identify SHA-256. Only the second has an explicit NULL.");
     if (TC_DER_algorithm_identifier((TC_bytes){second, sizeof second - 1}, &b) != TC_TLV_INVALID)
         return 4;
-    puts("The reader rejected the truncated sequence.");
+    puts("SHA-256, absent and NULL, truncation rejected");
     return 0;
 }
 ```
@@ -45,5 +44,140 @@ keeps the tag and length of the parameter, so you can tell which row
 you received.
 
 The last call hides the final byte. The sequence still promises 13 bytes
-but only 12 remain. Expect the program to print both lines and exit with
+but only 12 remain. Expect the program to print one line and exit with
 status zero. If it returns 4, the truncation check failed.
+
+## Read one field at a time
+
+Save each remaining example as a separate program. Start with the bytes
+`30 04 02 02 00 80`. The SEQUENCE holds one INTEGER. The first two
+bytes describe the container. The next two give the type and length of
+its only member. That leaves `00 80` for the value.
+
+Why keep the zero? DER uses the high bit to mark negative integers.
+With the zero, the value is 128. Without it, the same final byte means
+−128. The magnitude reader drops the sign byte after checking the sign.
+Use the contents readers when a [TLV reader](/c/tlv/) has already
+removed the tag and length.
+
+```c
+#include <tiny_crypto/der.h>
+#include <stdio.h>
+
+int main(void)
+{
+    const uint8_t sequence[] = {0x30, 4, 2, 2, 0, 0x80};
+    const uint8_t negative[] = {2, 1, 0x80};
+    TC_bytes member, contents, magnitude;
+    uint32_t value, from_contents;
+    int sign;
+    if (TC_DER_sequence((TC_bytes){sequence, sizeof sequence}, &member) != TC_TLV_OK ||
+        TC_DER_integer(member, &contents, &sign) != TC_TLV_OK || sign ||
+        TC_DER_integer_contents(contents) != TC_TLV_OK || contents.length != 2 ||
+        TC_DER_positive_integer(member, &magnitude) != TC_TLV_OK ||
+        magnitude.length != 1 || magnitude.data[0] != 0x80 ||
+        TC_DER_uint32(member, &value) != TC_TLV_OK || value != 128 ||
+        TC_DER_uint32_contents(contents, &from_contents) != TC_TLV_OK || from_contents != value)
+        return 1;
+    if (TC_DER_uint32((TC_bytes){negative, sizeof negative}, &value) != TC_TLV_INVALID)
+        return 2;
+
+    const uint8_t flags[] = {0x31, 3, 1, 1, 0xff};
+    const uint8_t identifier[] = {6, 3, 0x2a, 3, 4};
+    const uint8_t empty[] = {5, 0};
+    TC_bytes oid;
+    int enabled;
+    if (TC_DER_set((TC_bytes){flags, sizeof flags}, &member) != TC_TLV_OK ||
+        TC_DER_boolean(member, &enabled) != TC_TLV_OK || !enabled ||
+        TC_DER_oid((TC_bytes){identifier, sizeof identifier}, &oid) != TC_TLV_OK ||
+        TC_DER_oid_contents(oid) != TC_TLV_OK || oid.length != 3 ||
+        oid.data[0] != 42 || oid.data[1] != 3 || oid.data[2] != 4 ||
+        TC_DER_null((TC_bytes){empty, sizeof empty}) != TC_TLV_OK)
+        return 3;
+
+    const uint8_t packed[] = {3, 2, 3, 0xa0};
+    const uint8_t signature[] = {0x30, 7, 2, 2, 0, 0x80, 2, 1, 3};
+    TC_bytes bits;
+    unsigned unused;
+    TC_DER_signature_pair pair;
+    if (TC_DER_bit_string((TC_bytes){packed, sizeof packed}, &bits, &unused) != TC_TLV_OK ||
+        bits.length != 1 || bits.data[0] != 0xa0 || unused != 3 ||
+        TC_DER_ecdsa_signature((TC_bytes){signature, sizeof signature}, &pair) != TC_TLV_OK ||
+        pair.r.length != 1 || pair.r.data[0] != 128 ||
+        pair.s.length != 1 || pair.s.data[0] != 3)
+        return 4;
+    puts("128, true, 1.2.3.4, 5 bits, r=128 s=3");
+    return 0;
+}
+```
+
+The SET contains one true flag. The OID begins with 42 because DER packs
+the first two numbers into one value, `40 × 1 + 2`. The BIT STRING has
+three unused bits at the end, leaving the five bits `10100`. The ECDSA
+reader gives you two unsigned numbers. Before [verifying a signature](/c/ec/),
+pad each number on the left to the width required by the curve.
+
+## Compare public fields in two RSA containers
+
+A certificate carries a SubjectPublicKeyInfo structure. A PKCS #8 file
+wraps a private key. To check which public fields they share, open each
+wrapper and check the algorithm before reading the inner PKCS #1 values.
+These tiny teaching keys are only useful for practicing the format.
+
+```c
+#include <tiny_crypto/der.h>
+#include <stdio.h>
+#include <string.h>
+
+static int is_rsa(TC_DER_algorithm alg)
+{
+    const uint8_t rsa[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1};
+    return alg.oid.length == sizeof rsa && !memcmp(alg.oid.data, rsa, sizeof rsa) &&
+           TC_DER_null(alg.parameters) == TC_TLV_OK;
+}
+
+int main(void)
+{
+    uint8_t spki[] = {
+        0x30, 0x1b, 0x30, 13, 6, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 13, 1, 1, 1, 5, 0,
+        3, 10, 0, 0x30, 7, 2, 2, 0x0c, 0xa1, 2, 1, 17
+    };
+    const uint8_t pkcs8[] = {
+        0x30, 0x33, 2, 1, 0, 0x30, 13, 6, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 13, 1, 1, 1, 5, 0,
+        4, 31, 0x30, 29, 2, 1, 0, 2, 2, 0x0c, 0xa1, 2, 1, 17, 2, 2, 0x0a, 0xc1,
+        2, 1, 61, 2, 1, 53, 2, 1, 53, 2, 1, 49, 2, 1, 38
+    };
+    TC_DER_public_key subject;
+    TC_DER_private_key info;
+    if (TC_DER_subject_public_key((TC_bytes){spki, sizeof spki}, &subject) != TC_TLV_OK ||
+        TC_DER_private_key_info((TC_bytes){pkcs8, sizeof pkcs8}, &info) != TC_TLV_OK ||
+        !is_rsa(subject.algorithm) || !is_rsa(info.algorithm))
+        return 1;
+
+    TC_DER_rsa_public_key pub;
+    TC_DER_rsa_private_key priv;
+    if (TC_DER_rsa_public(subject.key, &pub) != TC_TLV_OK ||
+        TC_DER_rsa_private(info.key, &priv) != TC_TLV_OK)
+        return 2;
+    if (pub.modulus.length != 2 || pub.modulus.data[0] != 0x0c || pub.modulus.data[1] != 0xa1 ||
+        pub.exponent.length != 1 || pub.exponent.data[0] != 17 ||
+        priv.modulus.length != pub.modulus.length ||
+        memcmp(priv.modulus.data, pub.modulus.data, pub.modulus.length) ||
+        priv.public_exponent.length != 1 || priv.public_exponent.data[0] != pub.exponent.data[0])
+        return 3;
+    // In this sample byte 19 counts unused bits. Clear the padding bit too.
+    spki[19] = 1;
+    spki[28] &= 0xfe;
+    if (TC_DER_subject_public_key((TC_bytes){spki, sizeof spki}, &subject) != TC_TLV_INVALID)
+        return 4;
+    puts("Matching public fields, n=3233 e=17");
+    return 0;
+}
+```
+
+The subject key reader checks that the BIT STRING ends on a byte boundary.
+The example expects `rsaEncryption` with explicit NULL parameters. It
+compares the modulus and public exponent only. A match still leaves the
+private key mathematics and [certificate trust](/c/x509-checks/) to verify.
+Keep the input buffers alive while using these views and clear private
+material once you finish with it.

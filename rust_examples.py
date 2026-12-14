@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory() as directory:
     root = Path(directory) / "trust-check"
     (root / "src").mkdir(parents=True)
     (root.parent / "tiny-crypto-c").symlink_to(library, target_is_directory=True)
-    for topic in (*TUTORIALS, "aes-kw", "x509-store", "tlv", "piv-sm", "twic-ccl", "twic", "twic-barcode", "piv-card"):
+    for topic in (*TUTORIALS, "der", "aes-kw", "x509-store", "tlv", "piv-sm", "twic-ccl", "twic", "twic-barcode", "piv-card"):
         page = Path(f"guides/rust/{topic}.md")
         text = page.read_text()
         if topic == "twic-barcode":

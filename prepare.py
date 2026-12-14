@@ -182,6 +182,8 @@ def material(lang, stem):
             build = reference.split("## Rust sessions", 1)[0]
             usage = reference.split("## Objects and storage", 1)[1].split("## C++", 1)[0]
             text += "\n\n" + build + "## Objects and storage" + usage
+    if stem == "der":
+        check_der(lang, example_code(lang, text))
     if stem == "tlv":
         readers = {
             "c": ("TC_TLV_header_read", "TC_TLV_read", "TC_TLV_read_tree", "TC_TLV_encoded_size", "TC_TLV_encode"),
@@ -269,6 +271,40 @@ EXAMPLE_TASKS = {
     "kdf": ("sskdf", "kbkdf", "counter", "feedback", "pipeline"),
     "pbkdf2": ("pbkdf2", "19", "20", "33"),
 }
+
+
+def der_call(lang, name):
+    # The same reader has different spelling in each binding.
+    check = name in ("integer_contents", "oid_contents", "null")
+    if lang == "c":
+        return "TC_DER_" + name
+    if lang == "cpp":
+        return ("der::check_" if check else "der::read_") + name
+    if lang == "python":
+        return ".der_" + name
+    if lang == "rust":
+        if name in ("rsa_public", "rsa_private"):
+            name += "_key"
+        if name in ("integer_contents", "oid_contents"):
+            name = "validate_" + name
+        return "der::" + name
+    if lang == "dotnet":
+        suffix = name.title().replace("_", "").replace("Uint32", "UInt32")
+        return ("Der.Validate" if check else "Der.Read") + suffix
+    raise ValueError(lang)
+
+
+def check_der(lang, code):
+    inventory = (LIB / "tests/bindings/public-api.txt").read_text()
+    readers = re.findall(r"^TC_DER_(\w+) ", inventory, re.M)
+    if not readers:
+        raise ValueError("Empty DER inventory")
+    code = re.sub(r"#.*" if lang == "python" else r"//.*", "", code)
+    code = re.sub(r'/\*.*?\*/|"(?:\\.|[^"\\])*"', "", code, flags=re.S)
+    for name in readers:
+        call = der_call(lang, name)
+        if not re.search(re.escape(call) + r"\s*\(", code):
+            raise ValueError(f"Missing {call} example in {lang}/der")
 
 
 def example_code(lang, text):
