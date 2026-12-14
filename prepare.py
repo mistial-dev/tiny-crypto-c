@@ -147,6 +147,8 @@ def material(lang, stem):
                 raise ValueError(f"Missing {call} example in {path}")
     if stem == "x509-crypto":
         text += f"\n\n[Decode key usage and certificate constraints](/{lang}/x509-extensions/)."
+    if stem == "x509-extensions":
+        text += f"\n\n[Apply name constraints and check validity dates](/{lang}/x509-checks/)."
     if stem == "piv-card":
         code = example_code(lang, text)
         calls = {
@@ -229,14 +231,23 @@ def material(lang, stem):
 
 # Match the runnable code so a paragraph mentioning a mode cannot replace it.
 EXAMPLE_TASKS = {
+    "x509-checks": tuple(rf"(?:{pattern})\(" for pattern in (
+        "name_?s?equal|name::equal", "(?<!general_)(?<!general)name_?within|name::within",
+        "general_?name_?within|name::general_within",
+        "name_constraints_check|check_name_constraints|name::check_constraints|name_?permitted",
+        "certificate_names_check|check_certificate_names|certificate_names_permitted|IsCertificatePermitted",
+        "time_compare|CompareTime|\\.cmp", "time_to_unix|to_?unix_?seconds", "valid_?at")),
+
     "x509-extensions": tuple(
         rf"(?:^|\W)(?:TC_X509_|x509_|read_?)?{name}(?:_read)?\("
         for name in ("basic_?constraints", "key_?usage", "extended_?key_?usage",
                      "authority_?key_?identifier", "subject_?key_?identifier",
                      "name_?constraints", "policy_?constraints")
     ),
-    "aes": ("block|ecb", "cbc", "decrypt", "ctr", "ofb", "dynamic"),
-    "des": ("des", "cbc", "decrypt", "ctr", "ofb", "cfb1", "cfb8", "cfb64", "inverse"),
+    "aes": ("block|ecb", "cbc", "decrypt", "ctr", "ofb", "dynamic",
+            r"\b15\b", r"last\b[^\n]*?(?:0x|\\x)ff"),
+    "des": ("des", "cbc", "decrypt", "ctr", "ofb", "cfb1", "cfb8", "cfb64", "inverse",
+            r"two_?key\b|Tdea2Key"),
     "aead": ("gcm", "ccm", r"eax(?!_?prime)", "eax_?prime", "siv", "tag"),
     "mac": ("hmac", r"sha_?1(?!\d)", "sha_?224", "sha_?256", "sha_?384",
             "sha_?512", "aes.*cmac", "(?:des|tdea).*cmac", "9797", "kmac"),
@@ -318,6 +329,19 @@ def group(label, items, collapsed=True):
     return dict(label=label, items=list(items), collapsed=collapsed)
 
 
+def guide_directory():
+    sections = ["## Find a guide by task",
+                "Choose a language beside the topic to open its examples."]
+    for category, chapters in CHAPTERS.items():
+        sections.append(f"### {category}")
+        rows = []
+        for slug, (label, _) in chapters.items():
+            links = " · ".join(f"[{name}](/{lang}/{slug}/)" for lang, name in LANG.items())
+            rows.append(f"- {label} ({links})")
+        sections.append("\n".join(rows))
+    return "\n\n".join(sections)
+
+
 native.check_example_builds()
 for page in OUT.rglob("*.md"):
     page.unlink()
@@ -341,7 +365,13 @@ for lang, name in LANG.items():
     write(lang, f"# {heading}\n\n{intro}\n\n" + "\n\n".join(index) + "\n\n" + rest, file, lang)
 for file, slug in routes.items():
     if slug not in OPS and slug not in LANG:
-        write(slug, (LIB / file).read_text(), file)
+        text = (LIB / file).read_text()
+        if slug == "index":
+            before, marker, after = text.partition("## Features")
+            if not marker:
+                raise ValueError("Missing location for the guide directory")
+            text = before + guide_directory() + "\n\n" + marker + after
+        write(slug, text, file)
 sidebar.append(group("Build and reference", sorted(k for k in titles
                                                    if "/" not in k and k not in LANG and k not in ("guide", "index"))))
 native.link_examples(OUT / "c")

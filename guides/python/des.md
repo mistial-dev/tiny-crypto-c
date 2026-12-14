@@ -23,6 +23,12 @@ using electronic codebook (ECB) mode. The second checks cipher block
 chaining (CBC) with three keys. The space after `time` completes the
 second block.
 
+The last check reads a two-key 3DES record. Its key is the 16 bytes
+`0123456789abcdef23456789abcdef01`. The cipher uses the first eight
+bytes again for the third DES step. With the same IV and text, this
+produces `134b98f8eeb3f6079f1a82e0640d5f2f`. Both CBC records are 16
+bytes long. Use the key format to choose between them.
+
 ```python
 import sys
 from tiny_crypto import Crypto, CipherDirection, CipherMode
@@ -63,6 +69,12 @@ with crypto.cipher(CipherMode.DES_CBC, CipherDirection.DECRYPT, triple, iv=iv) a
 if recovered != plain or replay != plain:
     raise ValueError("Three-key CBC decryption failed")
 print(recovered.decode("ascii"))
+
+two_key = bytes.fromhex("0123456789abcdef23456789abcdef01")
+two_key_record = bytes.fromhex("134b98f8eeb3f6079f1a82e0640d5f2f")
+with crypto.cipher(CipherMode.DES_CBC, CipherDirection.DECRYPT, two_key, iv=iv) as dec:
+    if dec.update(two_key_record) != plain:
+        raise ValueError("Two-key CBC decryption failed")
 ```
 
 The DES block should print `85e813540f0ab405`. The 3DES record should

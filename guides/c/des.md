@@ -28,6 +28,12 @@ first, then restart and decrypt one block at a time. With the eight-byte IV
 Use one `struct TC_DES_ctx` for both checks. `TC_DES_init` chooses the cipher from
 the key length and clears the IV. Call `TC_DES_set_iv` after loading the 3DES key.
 
+The last check reads a two-key 3DES record. Its key is the 16 bytes
+`0123456789abcdef23456789abcdef01`. The cipher uses the first eight
+bytes again for the third DES step. With the same IV and text, this
+produces `134b98f8eeb3f6079f1a82e0640d5f2f`. Both CBC records are 16
+bytes long. Use the key format to choose between them.
+
 ```c
 #include <tiny_crypto/des.h>
 #include <stdio.h>
@@ -94,6 +100,22 @@ int main(void)
         TC_DES_CBC_decrypt(&ctx, (TC_buffer){data + 8, 8}) != TC_OK ||
         memcmp(data, message, sizeof data) != 0) {
         fputs("3DES-CBC restart failed\n", stderr);
+        goto cleanup;
+    }
+
+    const uint8_t two_key[] = {
+        0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+        0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01
+    };
+    uint8_t record[] = {
+        0x13, 0x4b, 0x98, 0xf8, 0xee, 0xb3, 0xf6, 0x07,
+        0x9f, 0x1a, 0x82, 0xe0, 0x64, 0x0d, 0x5f, 0x2f
+    };
+    if (TC_DES_init(&ctx, (TC_bytes){two_key, sizeof two_key}) != TC_OK ||
+        TC_DES_set_iv(&ctx, (TC_bytes){iv, sizeof iv}) != TC_OK ||
+        TC_DES_CBC_decrypt(&ctx, (TC_buffer){record, sizeof record}) != TC_OK ||
+        memcmp(record, message, sizeof record) != 0) {
+        fputs("Two-key CBC decryption failed\n", stderr);
         goto cleanup;
     }
     puts("DES and 3DES passed");

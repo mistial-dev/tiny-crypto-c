@@ -16,6 +16,11 @@ def check_x509_lists(page, output):
         raise ValueError(f"{page}: check the name, extensions, policies and DNS fields")
 
 
+def check_certificate_fields(page, output):
+    if output.splitlines() != ["CN match, DNS permitted, valid through 1830297600"]:
+        raise ValueError(f"{page}: check the name, constraints and inclusive validity boundary")
+
+
 def check_extensions(page, output):
     if output.splitlines() != ["CA path 0, usage 96, 2 purposes"]:
         raise ValueError(f"{page}: expected a zero path length, two usage bits and two purposes")
@@ -172,6 +177,7 @@ CHECKS = {
     "twic-ccl": check_ccl,
     "piv-card": check_piv_objects,
     "x509-extensions": check_extensions,
+    "x509-checks": check_certificate_fields,
     "piv-sm": check_piv_sm,
     "hash": check_hashes,
     "hkdf": check_hkdf,

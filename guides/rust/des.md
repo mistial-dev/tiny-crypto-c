@@ -12,16 +12,16 @@ Start by checking the key length and mode in the format specification.
 Single DES and both TDEA variants use 8-byte blocks. A 24-byte key selects
 three-key TDEA. A 24-byte ciphertext could have come from any of the three.
 
-## Check one DES block and a two-block TDEA record
+## Check one DES block and two TDEA records
 
 Create a sibling project from the directory containing your `tiny-crypto-c`
-checkout. Select the single DES block operations, three-key TDEA CBC
+checkout. Select the single DES block operations, two-key CBC decryption, three-key TDEA CBC
 and the two stream modes used below.
 
 ```sh
 cargo new legacy-record
 cd legacy-record
-cargo add --path ../tiny-crypto-c/bindings/rust/safe --features des-block-encrypt,des-block-decrypt,tdea3-cbc-encrypt,tdea3-cbc-decrypt,tdea3-ctr,tdea3-ofb
+cargo add --path ../tiny-crypto-c/bindings/rust/safe --features des-block-encrypt,des-block-decrypt,tdea2-cbc-decrypt,tdea3-cbc-encrypt,tdea3-cbc-decrypt,tdea3-ctr,tdea3-ofb
 ```
 
 Each Rust block is a complete program. Save one at a time in `src/main.rs`.
@@ -30,8 +30,14 @@ test values. The first test encrypts one DES block in electronic
 codebook (ECB) mode. The second checks cipher block chaining (CBC) against
 a known ciphertext, then reads the record back in two pieces.
 
+The last check reads a two-key 3DES record. Its key is the 16 bytes
+`0123456789abcdef23456789abcdef01`. The cipher uses the first eight
+bytes again for the third DES step. With the same IV and text, this
+produces `134b98f8eeb3f6079f1a82e0640d5f2f`. Both CBC records are 16
+bytes long. Use the key format to choose between them.
+
 ```rust
-use tiny_crypto_rust::des::{Des, Tdea3Key};
+use tiny_crypto_rust::des::{Des, Tdea2Key, Tdea3Key};
 use tiny_crypto_rust::Error;
 
 fn check_des_block() -> Result<(), Error> {
@@ -71,6 +77,11 @@ fn check_tdea_record() -> Result<(), Error> {
     let mut replay = ciphertext;
     key.cbc_decryptor(iv).process_in_place(&mut replay)?;
     assert_eq!(replay, plaintext);
+
+    let two_key = Tdea2Key::new(&0x0123456789abcdef23456789abcdef01_u128.to_be_bytes())?;
+    let mut record = 0x134b98f8eeb3f6079f1a82e0640d5f2f_u128.to_be_bytes();
+    two_key.cbc_decryptor(iv).process_in_place(&mut record)?;
+    assert_eq!(record, plaintext);
     Ok(())
 }
 

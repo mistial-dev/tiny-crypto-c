@@ -22,6 +22,12 @@ mode. The second uses three-key cipher block chaining (CBC). The space
 after `time` completes the second block. `Update` changes the supplied
 array, so the example saves the ciphertext before decrypting it.
 
+The last check reads a two-key 3DES record. Its key is the 16 bytes
+`0123456789abcdef23456789abcdef01`. The cipher uses the first eight
+bytes again for the third DES step. With the same IV and text, this
+produces `134b98f8eeb3f6079f1a82e0640d5f2f`. Both CBC records are 16
+bytes long. Use the key format to choose between them.
+
 ```csharp
 using System;
 using System.Text;
@@ -74,6 +80,16 @@ using (var dec = new Cipher(Mode.DesCbc, CipherDirection.Decrypt, triple))
 if (!recovered.AsSpan().SequenceEqual(plain) || !record.AsSpan().SequenceEqual(plain))
     throw new InvalidOperationException("Three-key CBC decryption failed.");
 Console.WriteLine(Encoding.ASCII.GetString(recovered));
+
+byte[] twoKey = Convert.FromHexString("0123456789ABCDEF23456789ABCDEF01");
+byte[] twoKeyRecord = Convert.FromHexString("134B98F8EEB3F6079F1A82E0640D5F2F");
+using (var dec = new Cipher(Mode.DesCbc, CipherDirection.Decrypt, twoKey))
+{
+    dec.SetIv(iv);
+    dec.Update(twoKeyRecord);
+}
+if (!twoKeyRecord.AsSpan().SequenceEqual(plain))
+    throw new InvalidOperationException("Two-key CBC decryption failed.");
 ```
 
 Expect `85E813540F0AB405` on the first line and

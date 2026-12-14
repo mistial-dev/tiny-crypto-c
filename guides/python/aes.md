@@ -44,6 +44,15 @@ for direction in CipherDirection:
         raise NotImplementedError(f"Build lacks AES-128-CBC {direction.name}")
 
 with crypto.cipher(mode, CipherDirection.ENCRYPT, key, iv=iv) as enc:
+    short = bytearray(plain[:15])
+    try:
+        enc.update_in_place(short)
+    except ValueError:
+        if short != plain[:15]:
+            raise ValueError("Rejected CBC update changed the buffer")
+    else:
+        raise ValueError("CBC accepted a partial block")
+
     first = enc.update(plain[:16])
     second = enc.update(plain[16:])
     if first + second != expected:
@@ -82,6 +91,11 @@ with the enabled widths. Check each direction as the example does.
   counter ranges disjoint and use a unique OFB IV for each message.
 
 ## Handle rejected inputs
+
+The first update deliberately submits 15 bytes. CBC rejects the input
+and leaves the buffer and IV intact. If a read gives you 21 bytes,
+process 16 and save five until the next read. A partial ciphertext
+block at the end of the record indicates a framing error.
 
 A short IV or partial CBC block raises `ValueError`. Using a cipher
 before setting a required IV, after closing it or after exhausting its
@@ -138,10 +152,26 @@ check(Mode.AES_OFB, key128, iv, 7,
 check(Mode.AES_DYNAMIC_BLOCK, key192, None, 0, "bd334f1d6e45f25ff712a214571fa5cc")
 check(Mode.AES_DYNAMIC_CBC, key256, iv, 16,
       "f58c4c04d6e5f1ba779eabfb5f7bfbd69cfc4e967edb808d679f777bc6702c7d")
+
+last = b"\xff" * 16
+with crypto.cipher(Mode.AES_CTR, CipherDirection.ENCRYPT, key128, iv=last) as ctr:
+    data = bytearray(message)
+    try:
+        ctr.update_in_place(data)
+    except RuntimeError:
+        if data != message:
+            raise ValueError("Rejected CTR update changed the buffer")
+    else:
+        raise ValueError("CTR crossed the counter limit")
+    ctr.update(message[:16])
 ```
 
-The last two lines use 24-byte and 32-byte keys. Both still process
+The two dynamic checks use 24-byte and 32-byte keys. Both still process
 16-byte AES blocks. If the first three checks pass and a later call raises
 `NotImplementedError`, check the dynamic mode and key width in the native
 build. If the CTR or OFB result first differs at byte eight, look for an
 extra `set_iv` or a new cipher created for the second chunk.
+
+CTR increments the counter as a big-endian integer. Setting all 16 bytes
+to `ff` leaves one block available. The last test asks for 32 bytes,
+checks that the buffer stayed intact, then uses the remaining 16 bytes.

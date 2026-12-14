@@ -11,8 +11,8 @@ CHAPTERS = {
         "examples": ("Build and run examples", ["examples"]),
     },
     "Encryption and authentication": {
-        "aes": ("AES block modes", ["aes"]),
-        "des": ("DES and Triple DES", ["des"]),
+        "aes": ("AES blocks, CBC, CTR and OFB", ["aes"]),
+        "des": ("DES and Triple DES (3DES)", ["des"]),
         "aead": ("AES authenticated encryption", ["aead"]),
         "mac": ("Message authentication codes", ["mac"]),
         "hash": ("SHA-1, SHA-2 and BLAKE2 hashing", ["hash"]),
@@ -47,6 +47,7 @@ CHAPTERS = {
     "Certificates and trust": {
         "cms": ("CMS signed content", ["cms", "validation"]),
         "x509": ("X.509 certificates and paths", ["x509-crypto", "x509-trust-anchors", "x509-store", "x509-path"]),
+        "x509-checks": ("X.509 names and validity dates", ["x509-checks"]),
         "x509-extensions": ("X.509 extension values", ["x509-extensions"]),
         "revocation": ("X.509 revocation", ["x509-crl", "x509-ocsp", "x509-revocation"]),
         "credential-validation": ("Credential validation", ["credential-validation"]),
@@ -221,6 +222,7 @@ CPP_SECTIONS = {
 
 # These chapters have executable examples in all five languages.
 TUTORIALS = {**CHAPTERS["Encryption and authentication"],
+             "x509-checks": CHAPTERS["Certificates and trust"]["x509-checks"],
              "x509-extensions": CHAPTERS["Certificates and trust"]["x509-extensions"],
              "ec": CHAPTERS["Keys and signatures"]["ec"],
              "hkdf": CHAPTERS["Keys and signatures"]["hkdf"],

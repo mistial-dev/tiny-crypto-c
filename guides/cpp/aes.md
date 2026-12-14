@@ -14,7 +14,8 @@ correct first block and a wrong second block.
 
 The program uses the first two AES-128 blocks from
 [NIST SP 800-38A, Appendix F.2.1 and F.2.2](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38a.pdf).
-It encrypts one block per call, compares all 32 ciphertext bytes with the
+It first checks that CBC rejects a 15-byte input. Then it encrypts one
+block per call, compares all 32 ciphertext bytes with the
 published answer and repeats the test with one 32-byte call. It restores
 the starting IV before the repeat and again for decryption. The key and IV are
 public test values.
@@ -59,6 +60,11 @@ int main()
 #endif
     if (cipher.init(key, iv) != TC_OK) {
         std::fputs("AES setup failed\n", stderr);
+        return 1;
+    }
+    if (cipher.encrypt_cbc({data, 15}) != TC_ERROR ||
+        std::memcmp(data, plain, sizeof data) != 0) {
+        std::fputs("CBC partial block check failed\n", stderr);
         return 1;
     }
     if (cipher.encrypt_cbc({data, 16}) != TC_OK ||
@@ -247,6 +253,16 @@ int main()
         std::fputs("OFB failed\n", stderr);
         return 1;
     }
+
+    uint8_t last[16];
+    std::memset(last, 0xff, sizeof last);
+    if (cipher.set_iv(last) != TC_OK ||
+        cipher.xcrypt_ctr(data) != TC_ERROR ||
+        std::memcmp(data, plain, sizeof data) != 0 ||
+        cipher.xcrypt_ctr({data, 16}) != TC_OK) {
+        std::fputs("CTR limit check failed\n", stderr);
+        return 1;
+    }
     std::puts("AES-128 ECB, CTR and OFB passed");
     return 0;
 }
@@ -256,6 +272,10 @@ Expect `AES-128 ECB, CTR and OFB passed`. A wrong byte at position
 eight usually means the application lost the unused part of the first
 keystream block. Check for a second initialization or IV reset between
 the calls.
+
+The final test sets every byte of the counter to `ff`. Only one counter
+value remains. A request for 32 bytes fails before the cipher consumes
+that value or overwrites any data. The next request for 16 bytes succeeds.
 
 ## Switch from AES-192 to AES-256 at run time
 

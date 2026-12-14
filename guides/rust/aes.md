@@ -68,6 +68,10 @@ fn main() -> Result<(), Error> {
     writer.encrypt_in_place(&mut data[16..])?;
     assert_eq!(data, ciphertext);
 
+    let mut whole = plaintext;
+    key.cbc_encryptor(iv).encrypt_in_place(&mut whole)?;
+    assert_eq!(whole, ciphertext);
+
     let mut reader = key.cbc_decryptor(iv);
     reader.decrypt_in_place(&mut data[..16])?;
     reader.decrypt_in_place(&mut data[16..])?;

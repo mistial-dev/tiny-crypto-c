@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 import assert from "node:assert/strict";
+import {readdirSync} from "node:fs";
 import {join, resolve, sep} from "node:path";
 import {chromium} from "playwright-core";
 
@@ -29,7 +30,21 @@ try {
       await fits();
     };
 
-    for (const language of ["c", "cpp", "rust", "python", "dotnet"]) {
+    const languages = ["c", "cpp", "rust", "python", "dotnet"];
+    await go("/");
+    const topics = new Set(languages.flatMap(language =>
+      readdirSync(join(root, language), {withFileTypes: true})
+        .filter(entry => entry.isDirectory()).map(entry => entry.name)
+    ));
+    for (const topic of ["aes", "des", "x509-checks"]) assert.ok(topics.has(topic), topic);
+    for (const language of languages) {
+      for (const topic of topics) {
+        const link = page.locator(`main a[href="/${language}/${topic}/"]`).first();
+        assert.ok(await link.isVisible(), `Missing homepage guide for ${language}/${topic}`);
+      }
+    }
+
+    for (const language of languages) {
       const path = `/${language}/an10922/`;
       await go(`/${language}/`);
       for (const slug of ["aes", "des", "mac", "aead", "hash", "stream", "pbkdf2", "kdf", "hkdf", "ec"]) {
@@ -56,6 +71,7 @@ try {
         ["pbkdf2", [/33/, /HMAC/, /budget/i, /salt/i]],
         ["aes-kw", [/KWP/, /KW/, /unwrap/i, /length/i]],
         ["operations", [/key/i, /message/i]],
+        ["x509-checks", [/test\.org/i, /1830297600/, /UTC/i]],
         ["x509", [/issuer/i, /trust/i, /publish/i, /acquire/i, /revision/i]],
       ]) {
         await go(`/${language}/${slug}/`);
@@ -67,7 +83,7 @@ try {
         for (const topic of related[slug] ?? []) {
           assert.ok(await page.locator(`main a[href="/${language}/${topic}/"]`).count(), page.url());
         }
-        for (const other of ["c", "cpp", "rust", "python", "dotnet"]) {
+        for (const other of languages) {
           if (other !== language)
             assert.ok(await nav.evaluateAll((links, href) => links.some(a => a.pathname === href),
                                             `/${other}/${slug}/`));

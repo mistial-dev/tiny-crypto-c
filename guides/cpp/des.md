@@ -26,7 +26,13 @@ first, then restart and decrypt one block at a time. With the eight-byte IV
 `F3C0FF026C023089656FBB169DEF7EDB`.
 
 The `tiny_crypto::DES` object selects DES or 3DES from the key array length. Its
-second `init` call installs the new key and IV together.
+first CBC `init` call installs the new key and IV together.
+
+The last check reads a two-key 3DES record. Its key is the 16 bytes
+`0123456789abcdef23456789abcdef01`. The cipher uses the first eight
+bytes again for the third DES step. With the same IV and text, this
+produces `134b98f8eeb3f6079f1a82e0640d5f2f`. Both CBC records are 16
+bytes long. Use the key format to choose between them.
 
 ```cpp
 #include <tiny_crypto/des.hpp>
@@ -92,6 +98,21 @@ int main()
         cipher.decrypt_cbc({data + 8, 8}) != TC_OK ||
         std::memcmp(data, message, sizeof data) != 0) {
         std::fputs("3DES-CBC restart failed\n", stderr);
+        return 1;
+    }
+
+    const uint8_t two_key[] = {
+        0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+        0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01
+    };
+    uint8_t record[] = {
+        0x13, 0x4b, 0x98, 0xf8, 0xee, 0xb3, 0xf6, 0x07,
+        0x9f, 0x1a, 0x82, 0xe0, 0x64, 0x0d, 0x5f, 0x2f
+    };
+    if (cipher.init(two_key, iv) != TC_OK ||
+        cipher.decrypt_cbc(record) != TC_OK ||
+        std::memcmp(record, message, sizeof record) != 0) {
+        std::fputs("Two-key CBC decryption failed\n", stderr);
         return 1;
     }
     std::puts("DES and 3DES passed");

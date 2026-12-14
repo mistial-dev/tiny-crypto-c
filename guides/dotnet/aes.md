@@ -44,6 +44,17 @@ byte[] data = plain.AsSpan().ToArray();
 using (var enc = new Cipher(mode, CipherDirection.Encrypt, key))
 {
     enc.SetIv(iv);
+    try
+    {
+        enc.Update(data.AsSpan(0, 15));
+        throw new InvalidOperationException("CBC accepted a partial block.");
+    }
+    catch (ArgumentException)
+    {
+        if (!data.AsSpan().SequenceEqual(plain))
+            throw new InvalidOperationException("Rejected CBC update changed the buffer.");
+    }
+
     enc.Update(data.AsSpan(0, 16));
     enc.Update(data.AsSpan(16));
     if (!data.AsSpan().SequenceEqual(expected))
@@ -88,6 +99,11 @@ widths with `Cipher.IsAvailable`.
   disjoint and give each OFB message a unique IV.
 
 ## Handle rejected inputs
+
+The first update deliberately submits 15 bytes. CBC rejects the input
+and leaves the buffer and IV intact. If a read gives you 21 bytes,
+process 16 and save five until the next read. A partial ciphertext
+block at the end of the record indicates a framing error.
 
 A short IV or partial CBC block raises `ArgumentException`. A missing IV
 or exhausted counter raises `InvalidOperationException`. The `using` blocks
@@ -155,10 +171,32 @@ Check(Mode.AesOfb, key128, iv, 7,
 Check(Mode.AesDynamicBlock, key192, [], 0, "BD334F1D6E45F25FF712A214571FA5CC");
 Check(Mode.AesDynamicCbc, key256, iv, 16,
     "F58C4C04D6E5F1BA779EABFB5F7BFBD69CFC4E967EDB808D679F777BC6702C7D");
+
+using var ctr = new Cipher(Mode.AesCtr, CipherDirection.Encrypt, key128);
+byte[] last = new byte[16];
+Array.Fill(last, (byte)0xFF);
+ctr.SetIv(last);
+byte[] buffer = message.AsSpan().ToArray();
+bool rejected = false;
+try
+{
+    ctr.Update(buffer);
+}
+catch (InvalidOperationException)
+{
+    rejected = true;
+}
+if (!rejected || !buffer.AsSpan().SequenceEqual(message))
+    throw new InvalidOperationException("CTR limit check failed.");
+ctr.Update(buffer.AsSpan(0, 16));
 ```
 
-The final two calls use 24-byte and 32-byte keys. AES still operates on
+The two dynamic checks use 24-byte and 32-byte keys. AES still operates on
 16-byte blocks. If the first three checks pass and a later constructor
 throws `NotSupportedException`, check the dynamic mode and key width in
 the native build. A CTR or OFB mismatch starting at byte eight suggests
 an extra `SetIv` call or a new cipher instance between updates.
+
+CTR increments the counter as a big-endian integer. Setting all 16 bytes
+to `ff` leaves one block available. The last test asks for 32 bytes,
+checks that the buffer stayed intact, then uses the remaining 16 bytes.
