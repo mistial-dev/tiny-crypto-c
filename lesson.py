@@ -224,6 +224,7 @@ ADDITIONAL_CHECKS = {
 # Some bindings group several tasks in a single program. Require each
 # result exactly once per chapter, regardless of program boundaries.
 CHAPTER_RESULTS = {
+    "x509-trust-anchors": {"Trust anchor: key ID 01, missing path controls"},
     "x509-ocsp": {"OCSP: 96 request bytes, try later"},
     "x509-crl": {"CRL: version 2, list 7, key ID 42"},
     "drbg": {"Generated 32 bytes", "Single request too large", "Filled 65537 bytes"},
@@ -259,6 +260,7 @@ class ExampleRun:
         self.pending.update(CHAPTER_RESULTS)
         self.remaining = {name: outputs.copy() for name, outputs in CHAPTER_RESULTS.items()}
         if language == "python":
+            self.remaining["x509-trust-anchors"].add("Selected anchor index 0")
             self.remaining["x509-ocsp"].add("Revoked card rejected")
             self.remaining["x509-crl"].add("Both CRLs checked")
             self.remaining["cms"].add("CMS signer and content verified")

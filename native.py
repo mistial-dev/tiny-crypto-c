@@ -205,7 +205,6 @@ CASES = {
     "rsa": ("rsa", "RSA workspace view"),
     "twic-barcode": ("credentials", "AAMVA lookup"),
     "x509-path": ("x509_validation", "X.509 path building"),
-    "x509-trust-anchors": ("trust_anchor", "Constrained trust anchor"),
 }
 
 

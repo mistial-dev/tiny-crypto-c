@@ -243,6 +243,10 @@ def material(lang, stem):
         text = native.FULL_INSTALL + text
         if lang == "c":
             text += "\n\n" + body(docs[stem])
+    if lang == "c" and stem == "x509-trust-anchors":
+        reference = docs[stem]
+        text += "\n\n" + reference[reference.index("## Publish the anchors"):reference.index("## Read anchors in Rust")]
+        text += reference[reference.index("## Path controls"):]
     if lang == "c" and stem == "x509-ocsp":
         reference = docs[stem]
         text += "\n\n"
@@ -263,7 +267,7 @@ def material(lang, stem):
         text += "\n\n## Native reference\n\n" + body(docs[stem])
     if lang == "cpp":
         text += native.example(LIB, stem)
-        if stem in ("x509-crl", "x509-ocsp", "cms", "drbg", "piv-card", "credential-validation", "x509-store"):
+        if stem in ("x509-crl", "x509-ocsp", "x509-trust-anchors", "cms", "drbg", "piv-card", "credential-validation", "x509-store"):
             heading, contract = cpp_reference(stem)
             text += "\n\n## " + heading + "\n\n" + contract
         if stem == "x509-crypto":
@@ -284,6 +288,7 @@ def material(lang, stem):
 
 # Match the runnable code so a paragraph mentioning a mode cannot replace it.
 EXAMPLE_TASKS = {
+    "x509-trust-anchors": ("key_?id", "unusable|subject", "empty|0x30, 0"),
     "x509-ocsp": ("truncat", "try_?later"),
     "x509-crl": ("truncat", "number"),
     "eac-cvc": (r"check_?encoding\(", r"extension", r"DE00002"),
@@ -366,6 +371,13 @@ def example_code(lang, text):
 
 
 GUIDE_CALLS = {
+    "x509-trust-anchors": {
+        "c": ("TC_X509_trust_anchor_list_init", "TC_X509_trust_anchor_next"),
+        "cpp": (".init", ".next"),
+        "rust": ("TrustAnchors::new", ".next"),
+        "python": (".x509_trust_anchors",),
+        "dotnet": ("X509.ReadTrustAnchors",),
+    },
     "x509-ocsp": {
         "c": ("TC_X509_ocsp_request_write", "TC_X509_ocsp_response_read"),
         "cpp": ("x509::write_ocsp_request", "x509::read_ocsp_response"),

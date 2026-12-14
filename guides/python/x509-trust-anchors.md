@@ -2,16 +2,36 @@
 
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-# Build an X.509 trust store in Python
+# Read an RFC 5914 trust anchor list in Python
 
-Put the roots your application trusts in `anchors`, certificates to search
-for issuers in `candidates` and certificate revocation lists in `crls`.
-Pass each item as a complete DER-encoded `bytes` object.
-This example uses the NIST PKITS test root and checks
-that the store retains its own snapshot of the input list.
+An anchor can carry a public key without enough information to end an X.509 certificate path. This guide reads a synthetic TrustAnchorInfo, checks its key ID, and identifies the missing subject name before showing how to configure a trusted store.
 
-Use the [full Python build](/python/api/). From the repository root, run
-`python x509-trust-anchors.py "$LIB"` with the following script.
+## Inspect the list
+
+```python
+import sys
+from tiny_crypto import Crypto, ParseLimits
+
+crypto = Crypto(sys.argv[1])
+encoded = bytes.fromhex("3015a2133011300c300506032a03040303000102040101")
+limits = ParseLimits(256, 256, 128, 16, 0)
+anchor, = crypto.x509_trust_anchors(encoded, limits, max_anchors=1)
+if anchor.key_id != b"\x01" or not anchor.x509_unusable or anchor.name is not None:
+    raise ValueError("Unexpected trust anchor")
+try:
+    crypto.x509_trust_anchors(bytes.fromhex("3000"), limits, max_anchors=1)
+except ValueError:
+    pass
+else:
+    raise ValueError("Accepted an empty trust anchor list")
+print("Trust anchor: key ID 01, missing path controls")
+```
+
+The identifier names this record within its source. The parser does not decide whether the source is trusted. Authenticate the list and apply your application's trust policy before adding an eligible anchor to a store.
+
+## Configure a store with a trusted test root
+
+Put approved roots in `anchors`, issuer certificates in `candidates`, and revocation lists in `crls`. Each value is a complete DER record. This example uses the NIST PKITS test root.
 
 ```python
 import sys
@@ -21,35 +41,16 @@ from tiny_crypto import Crypto, Trust
 
 crypto = Crypto(sys.argv[1])
 base = Path("tests/vectors/x509/nist/pkits")
-
-def cert(name):
-    return (base / "certs" / (name + ".crt")).read_bytes()
-
-root = cert("TrustAnchorRootCertificate")
-issuer = cert("GoodCACert")
+cert = lambda name: (base / "certs" / f"{name}.crt").read_bytes()
+crl = lambda name: (base / "crls" / f"{name}.crl").read_bytes()
+root, issuer = cert("TrustAnchorRootCertificate"), cert("GoodCACert")
+trust = Trust(anchors=[root], candidates=[issuer, root],
+              crls=[crl("TrustAnchorRootCRL"), crl("GoodCACRL")])
 at = datetime(2026, 9, 29, 18, tzinfo=timezone.utc)
-root_crl = (base / "crls/TrustAnchorRootCRL.crl").read_bytes()
-issuer_crl = (base / "crls/GoodCACRL.crl").read_bytes()
-anchors = [root]
-store = Trust(
-    anchors=anchors,
-    candidates=(issuer, root),
-    crls=(root_crl, issuer_crl),
-)
-anchors.clear()
-if store.anchors != (root,):
-    raise RuntimeError("Trust anchor snapshot changed")
-report = crypto.validate_certificate(cert("ValidCertificatePathTest1EE"), store, at)
+report = crypto.validate_certificate(cert("ValidCertificatePathTest1EE"), trust, at)
+if report.anchor_index != 0 or not report.revocation_checked:
+    raise ValueError("Path validation failed")
 print("Selected anchor index", report.anchor_index)
 ```
 
-## Keep issuer discovery separate
-
-The selected anchor index is zero. The root also appears in `candidates`
-because it signs a revocation list. Adding an issuer to that sequence lets
-the validator find it without granting it anchor status.
-
-A store requires 1 to 32 anchors and accepts up to 128 candidates and 128
-CRLs. Use a one-element tuple such as `(root,)` for a single root. Replace
-the store when trust material changes. Keep test roots separate from the
-anchors approved for your application.
+The path result records which configured root ended the chain. Keep the root among candidates too when it signs a revocation list. A candidate can help build or verify a path without receiving anchor status.
