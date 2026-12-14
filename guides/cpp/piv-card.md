@@ -380,3 +380,52 @@ Read image zero while the record bytes are still available. Each lookup
 scans the earlier image blocks. The returned image points into the input.
 Keep biometric data out of logs. Parsing checks the layout. Authenticate
 the signed bytes separately before relying on the fields.
+
+## Recognize a certificate policy and a card identifier
+
+An object identifier (OID) labels a field or a policy. Choose the profile
+your application expects before looking up an identifier. For example,
+the CIV profile recognizes the CertiPath content-signing policy. A reader
+configured for federal PIV returns `TC_PIV_OID_UNKNOWN` for those same bytes.
+
+Try the following as a separate program with the [full build](/cpp/examples/).
+The policy accessor returns a read-only view with static lifetime.
+The second identifier comes from a [DER field](/cpp/der/). Its first
+byte, `06`, marks an OID. The next byte, `08`, gives its length.
+The DER reader returns a view of just the eight bytes that follow.
+
+```cpp
+#include <tiny_crypto/der.hpp>
+#include <tiny_crypto/piv_card.hpp>
+#include <stdio.h>
+
+namespace tc = tiny_crypto;
+
+int main()
+{
+    const tc::bytes policy = tc::piv::civ_content_signing_policy();
+    if (tc::piv::identify_oid(policy, TC_PIV_OIDS_CIV) != TC_PIV_OID_POLICY_CONTENT_SIGNING ||
+        tc::piv::identify_oid(policy, TC_PIV_OIDS_ONLY) != TC_PIV_OID_UNKNOWN)
+        return 1;
+
+    const uint8_t encoded[] = {6, 8, 0x60, 0x86, 0x48, 1, 0x65, 3, 6, 6};
+    const tc::bytes wrapped = {encoded, sizeof encoded};
+    tc::bytes contents;
+    if (tc::der::read_oid(wrapped, contents) != TC_TLV_OK ||
+        tc::piv::identify_oid(contents, TC_PIV_OIDS_ONLY) != TC_PIV_OID_FASCN ||
+        tc::piv::identify_oid(wrapped, TC_PIV_OIDS_ONLY) != TC_PIV_OID_UNKNOWN)
+        return 1;
+    puts("OID: CIV content signing, PIV FASC-N, wrapped input unknown");
+    return 0;
+}
+```
+
+Expect `OID: CIV content signing, PIV FASC-N, wrapped input unknown`.
+The second identifier labels a Federal Agency Smart Credential Number
+(FASC-N). The number itself lives in the associated field. Passing the
+whole DER field to the classifier gives an unknown role because the tag
+and length fall outside the identifier.
+
+Keep the original signed bytes. Recognizing a policy tells you what the
+issuer claims. [Check the signature and certificate path](/cpp/cms/)
+before relying on that claim.

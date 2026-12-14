@@ -186,7 +186,14 @@ def material(lang, stem):
             "dotnet": ("PivCbeff.Read", "PivCbeffMetadata.Read", ".IdentifyFormat",
                        "PivFingerprint.Read", "PivFace.Read", ".GetImage"),
         }
-        for call in calls[lang] + metadata[lang] + biometric[lang]:
+        identifiers = {
+            "c": ("TC_PIV_oid_identify", "TC_PIV_civ_content_signing_policy", "TC_DER_oid"),
+            "cpp": ("piv::identify_oid", "piv::civ_content_signing_policy", "der::read_oid"),
+            "rust": (".identify_oid", "civ_content_signing_policy_oid", "der::oid"),
+            "python": (".piv_oid_identify", ".piv_civ_content_signing_policy", ".der_oid"),
+            "dotnet": ("PivOids.Identify", "PivOids.CivContentSigningPolicy", "Der.ReadOid"),
+        }
+        for call in calls[lang] + metadata[lang] + biometric[lang] + identifiers[lang]:
             if call + "(" not in code:
                 raise ValueError(f"Missing {call} example in {path}")
     if stem == "piv-sm":

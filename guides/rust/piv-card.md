@@ -31,6 +31,7 @@ Save these operation selections as `crypto.toml` beside `Cargo.toml`.
 ```toml
 schema = 1
 select = [
+  "piv-certificate-profile", "der-oid",
   "piv-object-discovery", "twic-object-discovery",
   "piv-object-cbeff", "piv-object-cbeff-metadata", "piv-object-cbeff-format",
   "piv-object-fingerprint", "piv-object-face", "twic-object-face",
@@ -85,6 +86,48 @@ fn main() -> Result<(), Error> {
 
 Expect `20360229`, February 29, 2036. Keep the original bytes intact
 for [signature verification](/rust/credential-validation/).
+
+## Recognize a policy and a card identifier
+
+An object identifier (OID) labels a field or a policy. For example, the
+FASC-N OID tells a reader that a field carries a Federal Agency Smart
+Credential Number. The number itself lives in a separate value.
+
+Use the profile your application expects. The CIV profile recognizes its
+content-signing certificate policy. The PIV profile returns `None` for
+the very same bytes. That lets you tell a known policy from one your
+profile cannot use.
+
+```rust
+use tiny_crypto_rust::piv::certificate_profile::{
+    civ_content_signing_policy_oid, OidRole, Profile,
+};
+
+fn main() {
+    let policy = civ_content_signing_policy_oid();
+    assert_eq!(
+        Profile::Civ.identify_oid(policy),
+        Some(OidRole::ContentSigningPolicy)
+    );
+    assert_eq!(Profile::Piv.identify_oid(policy), None);
+
+    let wrapped = b"\x06\x08\x60\x86\x48\x01\x65\x03\x06\x06";
+    let contents = tiny_crypto_rust::der::oid(wrapped).expect("valid DER fixture");
+    assert_eq!(Profile::Piv.identify_oid(contents), Some(OidRole::Fascn));
+    assert_eq!(Profile::Piv.identify_oid(wrapped), None);
+    println!("OID: CIV content signing, PIV FASC-N, wrapped input unknown");
+}
+```
+
+The program prints `OID: CIV content signing, PIV FASC-N, wrapped input unknown`.
+In this fixed example, `06` is the DER tag for an OID and `08` says that
+eight bytes follow. Only those eight bytes belong in `identify_oid`.
+The [DER reader](/rust/der/) handles longer length encodings too.
+
+A recognized role tells you what the issuer claims. Keep the original
+signed bytes and [validate the certificate](/rust/piv-card-check/) before
+relying on the claim. An unknown result can mean malformed contents, an
+unregistered identifier or a policy outside the chosen profile.
 
 ## Identify the application from its Discovery Object
 
@@ -403,6 +446,11 @@ The host module `piv_objects::biometric` groups the CBEFF and record
 readers. Use `metadata.format.classify()?` to propagate native errors and
 pass `ObjectProfile` to `FaceRecord::read`. Each `image(index)` call
 rechecks the record before returning a borrowed image.
+
+Use `piv_objects::civ_content_signing_policy_oid()?` for the CIV policy
+bytes and `OidProfile::Civ.identify_oid(&policy)?` for its role. An
+unrecognized identifier gives `Ok(None)`. If the installed library lacks
+the classifier, the call returns an error.
 
 ## Read from a live card
 

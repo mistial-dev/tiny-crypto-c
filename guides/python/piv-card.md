@@ -332,3 +332,51 @@ raises `IndexError`.
 The record, signature and image views borrow the original bytes. Even a
 small view keeps the whole input alive. Retain just the counts and
 dimensions when those are all you need.
+
+## Identify a certificate policy or signed attribute
+
+An object identifier (OID) tells a reader what a field represents. The
+same reader may handle several kinds of credentials. Choose the profile
+from the credential requirements before looking up an OID. Here the CIV
+profile recognizes the CertiPath content-signing policy. The federal PIV
+profile treats that same identifier as unknown.
+
+Save this as `identifiers.py` and run `python identifiers.py "$LIB"`.
+
+```python
+import sys
+from tiny_crypto import Crypto, PivOid, PivOidProfile
+
+crypto = Crypto(sys.argv[1])
+policy = crypto.piv_civ_content_signing_policy()
+if crypto.piv_oid_identify(policy, PivOidProfile.CIV) != PivOid.POLICY_CONTENT_SIGNING:
+    raise ValueError("Expected the CIV content-signing policy")
+if crypto.piv_oid_identify(policy, PivOidProfile.ONLY) != PivOid.UNKNOWN:
+    raise ValueError("Unexpected CIV policy under federal PIV rules")
+
+wrapped = bytes.fromhex("06086086480165030606")
+contents = crypto.der_oid(wrapped)
+if crypto.piv_oid_identify(contents, PivOidProfile.ONLY) != PivOid.FASCN:
+    raise ValueError("Expected the PIV FASC-N attribute")
+if crypto.piv_oid_identify(wrapped, PivOidProfile.ONLY) != PivOid.UNKNOWN:
+    raise ValueError("Expected OID contents without the wrapper")
+
+print("OID: CIV content signing, PIV FASC-N, wrapped input unknown")
+```
+
+Expect `OID: CIV content signing, PIV FASC-N, wrapped input unknown`.
+
+In the second example, `06` is the DER tag for an OID and `08` says that
+eight bytes follow. Only those eight bytes, `60 86 48 01 65 03 06 06`,
+identify the FASC-N signed attribute. The [DER reader](/python/der/)
+returns a view of the contents and handles longer length encodings too.
+
+`UNKNOWN` also covers malformed or unregistered contents. A build that
+omits the classifier or the selected TWIC namespace raises
+`NotImplementedError`.
+
+`PivOid.POLICY_CONTENT_SIGNING` identifies a certificate policy.
+`PivOid.CONTENT_SIGNING` identifies an extended key usage. Keep the
+original bytes for signature and policy checks. An identifier's role
+alone cannot establish trust in the signer. See [CMS signature and
+trust checks](/python/cms/).

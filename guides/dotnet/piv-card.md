@@ -332,3 +332,42 @@ These synthetic records test structure only. The signature contains two
 dummy bytes, and the image fields hold only JPEG markers. Keep the input
 buffers unchanged while using the borrowed spans. Keep biometric data
 and credential identifiers out of logs.
+
+## Identify a certificate policy or card attribute
+
+An object identifier (OID) names a field or a policy. To see why the
+profile matters, look up the same content signing policy twice. The CIV
+profile recognizes this CertiPath policy. The federal PIV profile
+returns `Unknown`.
+
+`PivOids.Identify` takes the contents of an OID. In the short DER example
+below, `06` marks an object identifier and `08` gives its length. The
+eight bytes that follow identify the Federal Agency Smart Credential
+Number (FASC-N) attribute.
+
+```csharp
+using System;
+using OpenPhysical.TinyCryptoNet;
+
+byte[] policy = PivOids.CivContentSigningPolicy();
+if (PivOids.Identify(policy, PivOidProfile.Civ) != PivOid.PolicyContentSigning ||
+    PivOids.Identify(policy, PivOidProfile.Only) != PivOid.Unknown)
+    throw new InvalidOperationException("Unexpected policy classification.");
+
+byte[] wrapped = Convert.FromHexString("06086086480165030606");
+ReadOnlySpan<byte> contents = Der.ReadOid(wrapped);
+if (PivOids.Identify(contents, PivOidProfile.Only) != PivOid.Fascn ||
+    PivOids.Identify(wrapped, PivOidProfile.Only) != PivOid.Unknown)
+    throw new InvalidOperationException("Unexpected attribute classification.");
+
+Console.WriteLine("OID: CIV content signing, PIV FASC-N, wrapped input unknown");
+```
+
+The [DER reader](/dotnet/der/) handles the tag and length, including
+lengths that take several bytes. Keep the original encoding for
+signature verification.
+
+Choose the profile from your application's credential requirements.
+Classification tells you what the identifier means. To rely on the
+policy, validate the certificate chain and its policies. Content signing
+also has a separate extended key usage, `PivOid.ContentSigning`.

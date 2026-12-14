@@ -376,3 +376,50 @@ Read image zero while the record bytes are still available. Each lookup
 scans the earlier image blocks. The returned image points into the input.
 Keep biometric data out of logs. Parsing checks the layout. Authenticate
 the signed bytes separately before relying on the fields.
+
+## Recognize a certificate policy and a card identifier
+
+An object identifier (OID) labels a field or a policy. Choose the profile
+your application expects before looking up an identifier. For example,
+the CIV profile recognizes the CertiPath content-signing policy. A reader
+configured for federal PIV returns `TC_PIV_OID_UNKNOWN` for those same bytes.
+
+Try the following as a separate program with the [full build](/c/examples/).
+The policy accessor returns a read-only view with static lifetime.
+The second identifier comes from a [DER field](/c/der/). Its first
+byte, `06`, marks an OID. The next byte, `08`, gives its length.
+The DER reader returns a view of just the eight bytes that follow.
+
+```c
+#include <tiny_crypto/der.h>
+#include <tiny_crypto/piv_oid.h>
+#include <stdio.h>
+
+int main(void)
+{
+    const TC_bytes policy = TC_PIV_civ_content_signing_policy();
+    if (TC_PIV_oid_identify(policy, TC_PIV_OIDS_CIV) != TC_PIV_OID_POLICY_CONTENT_SIGNING ||
+        TC_PIV_oid_identify(policy, TC_PIV_OIDS_ONLY) != TC_PIV_OID_UNKNOWN)
+        return 1;
+
+    const uint8_t encoded[] = {6, 8, 0x60, 0x86, 0x48, 1, 0x65, 3, 6, 6};
+    const TC_bytes wrapped = {encoded, sizeof encoded};
+    TC_bytes contents;
+    if (TC_DER_oid(wrapped, &contents) != TC_TLV_OK ||
+        TC_PIV_oid_identify(contents, TC_PIV_OIDS_ONLY) != TC_PIV_OID_FASCN ||
+        TC_PIV_oid_identify(wrapped, TC_PIV_OIDS_ONLY) != TC_PIV_OID_UNKNOWN)
+        return 1;
+    puts("OID: CIV content signing, PIV FASC-N, wrapped input unknown");
+    return 0;
+}
+```
+
+Expect `OID: CIV content signing, PIV FASC-N, wrapped input unknown`.
+The second identifier labels a Federal Agency Smart Credential Number
+(FASC-N). The number itself lives in the associated field. Passing the
+whole DER field to the classifier gives an unknown role because the tag
+and length fall outside the identifier.
+
+Keep the original signed bytes. Recognizing a policy tells you what the
+issuer claims. [Check the signature and certificate path](/c/cms/)
+before relying on that claim.

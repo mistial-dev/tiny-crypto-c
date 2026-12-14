@@ -234,6 +234,7 @@ CHAPTER_RESULTS = {
         "Matching public fields, n=3233 e=17",
     },
     "piv-card": {
+        "OID: CIV content signing, PIV FASC-N, wrapped input unknown",
         "36 PIV, 5 Legacy, 12 NEXGEN, 2 on card",
         "20360229",
         "Biometric records: 2 views, widths 421 and 274",
