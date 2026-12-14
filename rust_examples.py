@@ -35,9 +35,12 @@ with tempfile.TemporaryDirectory() as directory:
     root = Path(directory) / "trust-check"
     (root / "src").mkdir(parents=True)
     (root.parent / "tiny-crypto-c").symlink_to(library, target_is_directory=True)
-    for topic in (*TUTORIALS, "aes-kw", "x509-store", "tlv", "piv-sm", "twic-ccl", "piv-card"):
+    for topic in (*TUTORIALS, "aes-kw", "x509-store", "tlv", "piv-sm", "twic-ccl", "twic", "twic-barcode", "piv-card"):
         page = Path(f"guides/rust/{topic}.md")
         text = page.read_text()
+        if topic == "twic-barcode":
+            # This section reuses the project set up earlier in the TWIC chapter.
+            text = page.with_name("twic.md").read_text().split("```rust", 1)[0] + text
         selections = re.findall(r"^\s*.*--features ([\w,-]+)$", text, re.M)
         if topic in ("x509-extensions", "x509-store", "piv-sm", "piv-card"):
             features = []

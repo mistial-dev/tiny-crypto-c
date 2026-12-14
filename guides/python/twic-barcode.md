@@ -29,6 +29,14 @@ if crypto.aamva_find_field(subfile, b"DAA") != b"":
     raise ValueError("Expected an empty DAA")
 if crypto.aamva_find_field(subfile, b"DAC") is not None:
     raise ValueError("Unexpected DAC")
+if crypto.aamva_find_subfile(payload, b"DL") is not None:
+    raise ValueError("Unexpected DL subfile")
+try:
+    crypto.aamva_find_subfile(payload[:-1], b"ID")
+except ValueError:
+    pass
+else:
+    raise ValueError("Accepted a truncated barcode")
 print(bytes(value).decode("ascii"))
 ```
 

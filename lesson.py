@@ -6,6 +6,11 @@ import re
 import subprocess
 
 
+def check_barcode(page, output):
+    if output.splitlines() != ["VALUE"]:
+        raise ValueError(f"{page}: expected the text of the DAB field")
+
+
 def check_tlv(page, output):
     if output.splitlines() != ["2 roots, 1 child, AB"]:
         raise ValueError(f"{page}: cursor, walk and stream must recover the complete record")
@@ -175,6 +180,7 @@ STREAM_CALLS = {
 CHECKS = {
     "tlv": check_tlv,
     "twic-ccl": check_ccl,
+    "twic-barcode": check_barcode,
     "piv-card": check_piv_objects,
     "x509-extensions": check_extensions,
     "x509-checks": check_certificate_fields,

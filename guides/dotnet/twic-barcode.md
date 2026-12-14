@@ -25,7 +25,21 @@ if (!Aamva.TryFindField(id, "DAA"u8, out var empty) || !empty.IsEmpty ||
     !Aamva.TryFindField(id, "DAB"u8, out var field) || !field.SequenceEqual("VALUE"u8) ||
     Aamva.TryFindField(id, "DAC"u8, out _))
     throw new InvalidOperationException("Unexpected field layout.");
+if (Aamva.TryFindSubfile(payload, "DL"u8, out _))
+    throw new InvalidOperationException("Unexpected DL subfile.");
+try
+{
+    Aamva.TryFindSubfile(payload[..^1], "ID"u8, out _);
+    throw new InvalidOperationException("Accepted a truncated barcode.");
+}
+catch (ArgumentException)
+{
+    // The directory still declares 15 bytes, but only 14 remain.
+}
+Console.WriteLine(System.Text.Encoding.ASCII.GetString(field));
 ```
+
+The program prints `VALUE`.
 
 ## Keep borrowed spans valid
 

@@ -2,9 +2,17 @@
 
 Select `aamva-subfile` and `aamva-field` to look up fields in a decoded ANSI AAMVA barcode. Pass the original ASCII payload unchanged. Removing delimiters shifts the subfiles away from the offsets stored in the directory. A TWIC Privacy Key occupies field `ZTA` of subfile `ZT`.
 
+## Distinguish an empty field from a missing one
+
+In `ID00310015`, the directory locates 15 bytes at offset 31. The first
+field, `DAA`, ends immediately at a line feed. It has an empty value.
+The next field, `DAB`, holds the text `VALUE`. Field `DAC` is absent.
+Try removing the final carriage return. The subfile then falls one byte
+short of its declared length, so the reader returns `Error::Invalid`.
+
 ## Read the synthetic barcode
 
-Replace `src/main.rs` in the `twic-check` project above and run `cargo run`. This example uses the same synthetic key bytes as the private-object example. It checks the successful read, an absent subfile and truncated input.
+Replace `src/main.rs` in the `twic-check` project above and run `cargo run`. This example uses the same synthetic key bytes as the private-object example. The first lookup prints `VALUE`. The second reads the synthetic TWIC field.
 
 ```rust
 use tiny_crypto_rust::{
@@ -13,6 +21,17 @@ use tiny_crypto_rust::{
 };
 
 fn main() -> Result<(), Error> {
+    let record = b"@\n\x1e\rANSI 999999100001ID00310015IDDAA\nDABVALUE\r";
+    let id = aamva::find_subfile(record, b"ID")?.ok_or(Error::Invalid)?;
+    assert_eq!(aamva::find_field(id, b"DAA")?, Some(""));
+    let value = aamva::find_field(id, b"DAB")?.ok_or(Error::Invalid)?;
+    assert_eq!(value, "VALUE");
+    assert_eq!(aamva::find_field(id, b"DAC")?, None);
+    assert_eq!(aamva::find_subfile(record, b"DL")?, None);
+    let short = &record[..record.len() - 1];
+    assert_eq!(aamva::find_subfile(short, b"ID"), Err(Error::Invalid));
+    println!("{value}");
+
     let payload = b"@\n\x1e\rANSI 999999100002ID00410003ZT00440063ID\rZT\n\
         ZTADCF10118C010000102030405060708090A0B0C0D0E0FC10108C20100\r";
     let subfile = aamva::find_subfile(payload, b"ZT")?.ok_or(Error::Invalid)?;

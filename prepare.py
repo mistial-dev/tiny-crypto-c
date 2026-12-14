@@ -116,6 +116,11 @@ def material(lang, stem):
         _, text = cpp_reference(stem)
     else:
         raise ValueError(f"Missing {path}")
+    if stem == "twic-barcode":
+        code = example_code(lang, text)
+        for field in ("ID00310015", "DAA", "DAB", "DAC"):
+            if field not in code:
+                raise ValueError(f"Missing barcode field check for {field} in {path}")
     if stem == "x509-extensions":
         code = example_code(lang, text)
         calls = {
@@ -206,7 +211,7 @@ def material(lang, stem):
         text += "\n\n" + docs[stem][docs[stem].index("## Inputs and outputs"):]
     if lang == "c" and stem == "der":
         text += "\n\n## Select C readers at build time\n\n" + body(docs[stem]).split("## Read a SHA-256 algorithm identifier", 1)[0] + docs[stem].split("## Readers", 1)[1]
-    if lang == "c" and stem in ("piv-card", "twic-ccl", "tlv", "scp", "x509-crypto", "x509-store", "ec", "md5", "rsa", "osdp-sc", "credential-validation"):
+    if lang == "c" and stem in ("piv-card", "twic-ccl", "twic-barcode", "tlv", "scp", "x509-crypto", "x509-store", "ec", "md5", "rsa", "osdp-sc", "credential-validation"):
         text += "\n\n## Native reference\n\n" + body(docs[stem])
     if lang == "cpp":
         text += native.example(LIB, stem)
