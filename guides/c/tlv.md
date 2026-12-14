@@ -145,3 +145,109 @@ int main(void)
 
 Enable `TINY_CRYPTO_TLV_ENCODE_PROFILES=iso7816` for this example.
 Pass only the first `written` bytes to the next operation.
+
+## Read siblings and process a split message
+
+The next message contains `30 04 04 02 41 42 05 00`. The sequence
+now holds an octet string with two bytes, `AB`. The final `05 00`
+is still a separate root. A child reader stops at the end of the
+sequence, so the root reader can resume at the NULL.
+
+Choose a cursor when you know which fields you want. Each child cursor
+counts its own siblings. To enforce a single element count across the
+message, walk the entire input or feed a stream. Both issue a begin
+event for each header, value events for primitive content and a close
+event for each completed object. A single value can span several events.
+
+Run this program separately with the same compiler settings. The full
+build enables the DER cursor, walk and stream. One frame is enough
+because only the sequence opens a constructed level.
+
+```c
+#include <tiny_crypto/tlv.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct {
+    size_t begins, closes, used;
+    uint8_t value[2];
+    int overflow;
+} Summary;
+
+static void collect(void *context, const TC_TLV_event *event)
+{
+    Summary *s = context;
+    if (event->kind == TC_TLV_BEGIN) {
+        ++s->begins;
+    } else if (event->kind == TC_TLV_CLOSE) {
+        ++s->closes;
+    } else if (event->bytes.length > sizeof s->value - s->used) {
+        s->overflow = 1;
+    } else if (event->bytes.length) {
+        memcpy(s->value + s->used, event->bytes.data, event->bytes.length);
+        s->used += event->bytes.length;
+    }
+}
+
+static int complete(const Summary *s)
+{
+    return !s->overflow && s->begins == 3 && s->closes == 3 &&
+           s->used == 2 && memcmp(s->value, "AB", 2) == 0;
+}
+
+int main(void)
+{
+    const uint8_t data[] = {0x30, 4, 4, 2, 0x41, 0x42, 5, 0};
+    const TC_bytes input = {data, sizeof data};
+    const TC_TLV_limits limits = {sizeof data, 4, 3, 1};
+    TC_TLV_reader roots, children;
+    TC_TLV_element item;
+    if (TC_TLV_reader_init(&roots, input, TC_TLV_DER, &limits) != TC_TLV_OK ||
+        TC_TLV_next(&roots, &item) != TC_TLV_OK || item.header.tag[0] != 0x30 ||
+        TC_TLV_reader_child(&children, &roots, &item) != TC_TLV_OK ||
+        TC_TLV_next(&children, &item) != TC_TLV_OK || item.header.tag[0] != 4 ||
+        item.value.length != 2 || memcmp(item.value.data, "AB", 2) != 0 ||
+        TC_TLV_next(&children, &item) != TC_TLV_END ||
+        TC_TLV_next(&roots, &item) != TC_TLV_OK || item.header.tag[0] != 5 ||
+        item.value.length || TC_TLV_next(&roots, &item) != TC_TLV_END)
+        return 1;
+
+    TC_TLV_frame frame;
+    const TC_TLV_frames storage = {&frame, 1};
+    Summary whole = {0}, split = {0};
+    if (TC_TLV_walk(input, TC_TLV_DER, &limits, storage, collect, &whole) != TC_TLV_OK ||
+        !complete(&whole))
+        return 1;
+
+    TC_TLV_stream stream;
+    if (TC_TLV_stream_init(&stream, TC_TLV_DER, &limits, storage) != TC_TLV_OK)
+        return 1;
+    for (size_t i = 0; i < sizeof data; ++i) {
+        const TC_bytes chunk = {data + i, 1};
+        const TC_TLV_result status = TC_TLV_stream_feed(&stream, chunk, collect, &split);
+        if (status != TC_TLV_OK && status != TC_TLV_MORE)
+            return 1;
+    }
+    if (TC_TLV_stream_finish(&stream) != TC_TLV_OK || !complete(&split))
+        return 1;
+
+    const TC_bytes prefix = {data, sizeof data - 1};
+    if (TC_TLV_stream_init(&stream, TC_TLV_DER, &limits, storage) != TC_TLV_OK ||
+        TC_TLV_stream_feed(&stream, prefix, NULL, NULL) != TC_TLV_MORE ||
+        TC_TLV_stream_finish(&stream) != TC_TLV_INVALID)
+        return 1;
+    puts("2 roots, 1 child, AB");
+    return 0;
+}
+```
+
+The program prints `2 roots, 1 child, AB`. The last test deliberately
+leaves out the NULL length byte. Both value bytes have already arrived,
+but the message is incomplete. Keep any application changes pending
+until the walk or stream finish succeeds. A feed that returns
+`TC_TLV_MORE` has consumed its chunk. Send the next bytes once.
+
+The cursor checks the expected fields. The traversal checks framing.
+For example, an application expecting a single sequence should reject
+the extra NULL even though its encoding is valid. See the
+[DER guide](/c/der/) for checks on individual values.

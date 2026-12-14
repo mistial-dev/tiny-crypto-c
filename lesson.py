@@ -6,6 +6,11 @@ import re
 import subprocess
 
 
+def check_tlv(page, output):
+    if output.splitlines() != ["2 roots, 1 child, AB"]:
+        raise ValueError(f"{page}: cursor, walk and stream must recover the complete record")
+
+
 def check_ccl(page, output):
     if output.splitlines() != ["2 records, revision 2"]:
         raise ValueError(f"{page}: expected two staged records and a published replacement")
@@ -143,9 +148,11 @@ def check_printed_values(page, output):
 # example by its API calls so the check follows it when sections move.
 STREAM_CALLS = {
     "aead": GCM_AAD,
+    "tlv": re.compile(r"(?:TC_TLV_walk|tlv::walk|Der::walk|\.tlv_walk|Tlv\.Walk)\s*\("),
     "mac": re.compile(r"(?:set_iv|SetIv|set_chaining_value)\s*\("),
 }
 CHECKS = {
+    "tlv": check_tlv,
     "twic-ccl": check_ccl,
     "piv-sm": check_piv_sm,
     "hash": check_hashes,

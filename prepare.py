@@ -137,9 +137,18 @@ def material(lang, stem):
             "python": (".tlv_header_read", ".tlv_read", ".tlv_read_tree", ".tlv_encoded_size", ".tlv_encode_into"),
             "dotnet": ("Tlv.ReadHeader", "Tlv.Read", "Tlv.ReadTree", "Tlv.GetEncodedSize", "Tlv.Encode"),
         }
-        programs = re.findall(r"^```\w+\n(.*?)^```", text, re.M | re.S)
-        for call in readers[lang]:
-            if not any(call + "(" in code for code in programs):
+        traversal = {
+            "c": ("TC_TLV_reader_init", "TC_TLV_reader_child", "TC_TLV_next", "TC_TLV_walk",
+                  "TC_TLV_stream_init", "TC_TLV_stream_feed", "TC_TLV_stream_finish"),
+            "cpp": (".init", ".init_child", ".next", "tlv::walk", ".feed", ".finish"),
+            "rust": ("Der::cursor", ".children", "Der::walk", "Der::stream", ".push", ".finish"),
+            "python": (".tlv_reader", ".tlv_children", ".tlv_walk", ".tlv_stream", ".feed", ".finish"),
+            "dotnet": ("Tlv.ReadElements", "Tlv.ReadChildren", "Tlv.Walk", "new TlvStream",
+                       ".AppendData", ".Finish"),
+        }
+        code = example_code(lang, text)
+        for call in readers[lang] + traversal[lang]:
+            if call + "(" not in code:
                 raise ValueError(f"Missing {call} example in {path}")
     if stem == "examples" and lang in ("c", "cpp"):
         text = native.FULL_INSTALL + text

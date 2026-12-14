@@ -87,6 +87,113 @@ constructed levels. A `MaxDepth` of zero allows none. These readers ignore `Work
 or malformed framing raises `ArgumentException` and an unavailable
 reader raises `NotSupportedException`.
 
+## Find siblings and process a message in pieces
+
+In `30 04 04 02 41 42 05 00`, the sequence contains one octet string
+with the letters `AB`. A separate NULL follows the sequence. There are
+two roots and three elements in total.
+
+Use `Tlv.ReadElements` when you only need the roots. Give
+`Tlv.ReadChildren` the entire encoded sequence so the reader can check
+its boundary. Each cursor counts siblings independently and starts
+checking when you advance it. Only root cursors can skip ISO padding.
+
+Use `Tlv.Walk` to check all levels against one element and depth
+budget. It calls the visitor at the start and end of each element and
+passes primitive bytes in between. With `TlvStream`, those bytes can
+arrive in pieces. The same visitor works for both readers.
+
+Run this as a separate [.NET console program](/dotnet/examples/) with
+the full library. The two-byte buffer holds the expected payload.
+Returning `false` from the visitor rejects a message that would overfill it.
+
+```csharp
+using System;
+using OpenPhysical.TinyCryptoNet;
+
+const TlvProfile der = TlvProfile.Der;
+var limits = new ParseLimits(MaxInput: 32, MaxValue: 16, MaxElements: 3, MaxDepth: 1, Work: 0);
+byte[] input = Convert.FromHexString("3004040241420500");
+int roots = 0, children = 0;
+foreach (var root in Tlv.ReadElements(der, input, limits))
+{
+    roots++;
+    if (!root.Header.IsConstructed) continue;
+    foreach (var child in Tlv.ReadChildren(der, root.Encoded, limits))
+    {
+        if (child.Header.Number != 4 || !child.Value.SequenceEqual("AB"u8))
+            throw new InvalidOperationException("Expected an octet string containing AB.");
+        children++;
+    }
+}
+if (roots != 2 || children != 1)
+    throw new InvalidOperationException("Unexpected sibling count.");
+
+byte[] value = new byte[2];
+int begins = 0, closes = 0, used = 0;
+bool Visit(TlvEvent item)
+{
+    switch (item.Kind)
+    {
+        case TlvEventKind.Begin:
+            if (item.Depth == 1 && item.Header.Number != 4) return false;
+            begins++;
+            break;
+        case TlvEventKind.Value:
+            if (!item.Bytes.TryCopyTo(value.AsSpan(used))) return false;
+            used += item.Bytes.Length;
+            break;
+        case TlvEventKind.Close:
+            closes++;
+            break;
+    }
+    return true;
+}
+
+void CheckResult()
+{
+    if (begins != 3 || closes != 3 || !value.AsSpan(0, used).SequenceEqual("AB"u8))
+        throw new InvalidOperationException("Unexpected event sequence.");
+}
+
+Tlv.Walk(der, input, limits, Visit);
+CheckResult();
+
+begins = closes = used = 0;
+using (var stream = new TlvStream(der, limits))
+{
+    for (int i = 0; i < input.Length; i++)
+        stream.AppendData(input.AsSpan(i, 1), Visit);
+    stream.Finish();
+}
+CheckResult();
+
+using var partial = new TlvStream(der, limits);
+partial.AppendData(input.AsSpan(0, input.Length - 1));
+try
+{
+    partial.Finish();
+    throw new InvalidOperationException("Accepted a truncated NULL header.");
+}
+catch (ArgumentException)
+{
+    Console.WriteLine("2 roots, 1 child, AB");
+}
+```
+
+Expect `2 roots, 1 child, AB`. The final test leaves the tag `05`
+without its length byte. `AppendData` consumes the whole chunk and
+returns `false` while an element remains open. A `true` result means
+the chunk ended at a root boundary. Call `Finish` once the transport
+signals the end of the message.
+
+Read `item.Header` only on `Begin`. `item.Offset` counts bytes from
+the start of the message, even across chunks. Copy any bytes you need
+before returning from the visitor. Keep the input stable and avoid
+calling the stream inside its visitor. A rejected event raises
+`InvalidOperationException`. Commit staged values only after the walk
+or final check succeeds. Dispose the stream to wipe its workspace.
+
 ## Encode tag 53 and check length boundaries
 
 Pass the complete encoded tag and the raw value to `Tlv.Encode`. The encoder

@@ -23,6 +23,7 @@ schema = 1
 select = [
   "tlv-encode-iso7816", "tlv-read-iso7816",
   "tlv-header-der", "tlv-tree-der",
+  "tlv-cursor-der", "tlv-walk-der", "tlv-stream-der",
   "tlv-header-ber", "tlv-read-ber", "tlv-tree-ber",
 ]
 ```
@@ -161,6 +162,106 @@ format requires exactly one object, check that its encoded length equals
 the input length. The returned slices borrow the input, so you can reuse
 `frames` immediately while you inspect them.
 
+## Visit siblings and process a byte at a time
+
+Now the octet string holds two letters, A and B. The sequence length
+grows from three to four. There are still two top-level elements.
+
+| Bytes | Meaning |
+| --- | --- |
+| `30 04` | A sequence containing four bytes |
+| `04 02 41 42` | Its only child, an octet string containing AB |
+| `05 00` | A second root, NULL with an empty value |
+
+Use a cursor when you know which parent to open. Each child cursor has
+its own element budget. To check every level against a single budget,
+walk the field. Both a walk and a stream report a begin and a close for
+each element, including the empty NULL. The stream can split a primitive
+value across callbacks, so collect the pieces in order.
+
+The program checks the same field three ways. It then removes the final
+length byte. At that point the reader has already received AB, yet the
+field is incomplete. Wait for the walk or `finish` to succeed before you
+use the collected bytes.
+
+```rust
+use tiny_crypto_rust::{
+    tlv::{Der, Event, EventKind, Frames, Limits, Progress},
+    Error,
+};
+
+#[derive(Default, Debug, PartialEq)]
+struct Record {
+    begins: usize,
+    closes: usize,
+    value: Vec<u8>,
+}
+
+impl Record {
+    fn collect(&mut self, event: Event<'_>) {
+        match event.kind {
+            EventKind::Begin(_) => self.begins += 1,
+            EventKind::Value => self.value.extend_from_slice(event.bytes),
+            EventKind::Close => self.closes += 1,
+        }
+    }
+}
+
+fn main() -> Result<(), Error> {
+    let bytes = [0x30, 4, 4, 2, b'A', b'B', 5, 0];
+    let limits = Limits {
+        max_input: bytes.len(),
+        max_value: 4,
+        max_elements: 3,
+        max_depth: 2,
+    };
+
+    let mut roots = Der::cursor(&bytes, limits)?;
+    let sequence = roots.next().transpose()?.ok_or(Error::Invalid)?;
+    assert_eq!(sequence.header().tag(), &[0x30]);
+    let mut children = roots.children(&sequence)?;
+    let child = children.next().transpose()?.ok_or(Error::Invalid)?;
+    assert_eq!(child.header().tag(), &[4]);
+    assert_eq!(child.value(), b"AB");
+    assert!(children.next().transpose()?.is_none());
+    let null = roots.next().transpose()?.ok_or(Error::Invalid)?;
+    assert_eq!(null.encoded(), &[5, 0]);
+    assert!(roots.next().transpose()?.is_none());
+
+    let mut frames = Frames::<2>::new();
+    let mut walked = Record::default();
+    Der::walk(&bytes, limits, &mut frames, |event| walked.collect(event))?;
+    assert_eq!((walked.begins, walked.closes), (3, 3));
+    assert_eq!(walked.value, child.value());
+
+    let mut streamed = Record::default();
+    let mut decoder = Der::stream(limits, &mut frames)?;
+    for chunk in bytes.chunks(1) {
+        decoder.push(chunk, |event| streamed.collect(event))?;
+    }
+    decoder.finish()?;
+    assert_eq!(streamed, walked);
+
+    let mut partial = Der::stream(limits, &mut frames)?;
+    assert_eq!(partial.push(&bytes[..7], |_| {})?, Progress::InElement);
+    assert_eq!(partial.finish(), Err(Error::Invalid));
+    println!("2 roots, 1 child, {}", String::from_utf8_lossy(&streamed.value));
+    Ok(())
+}
+```
+
+A cursor returns `None` at the end of a field and `Some(Err(...))` on
+failure. Calling `transpose()?` propagates the error before you check
+whether the element exists. Both `Progress::InElement` and
+`Progress::AtBoundary` mean the decoder consumed the entire chunk.
+Send each chunk once. A boundary can occur between the sequence and
+NULL, before the end of the message.
+
+The stream borrows `frames` until you finish or drop it. Its event bytes
+can come from a temporary header buffer. Copy what you need before the
+callback returns. Keep the callback free of panics because it runs inside
+the native decoder. Check your results afterward, as the example does.
+
 ## Choose a traversal
 
 | Task | Reader | Lifetime or limit |
@@ -191,3 +292,11 @@ The returned `element.header.tag`, `element.encoded` and `element.value`
 borrow the input. A partial header returns `TC_FFI_MORE`. Wait for more
 bytes unless the message has already ended, in which case it is truncated.
 An operation omitted from the installed profile returns `TC_FFI_UNSUPPORTED`.
+
+For the last example, use `profile.cursor(input, limits)` and
+`profile.children(sequence.encoded, limits)`. Both iterators report
+errors through `next`. Use `profile.validate(input, limits)` to check
+framing alone or `profile.walk(input, limits, visit)` to collect events.
+The host allocates the stream workspace in `profile.stream(limits)?`.
+Call `push` for each chunk and `finish` once. A host visitor returns
+`Ok(())` to continue or `Err(tlv::SinkError)` to reject the message.
