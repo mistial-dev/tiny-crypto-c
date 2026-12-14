@@ -423,3 +423,77 @@ and length fall outside the identifier.
 Keep the original signed bytes. Recognizing a policy tells you what the
 issuer claims. [Check the signature and certificate path](/c/cms/)
 before relying on that claim.
+
+## Read a plain certificate and unpack a compressed one
+
+A card can store a certificate inside a tag `53` container. Tag `70` holds
+the bytes. Tag `71` tells you how to interpret them. A value of `00` means
+plain bytes and `01` means GZIP. Choose the container profile from the
+object you requested. A PIV slot requires the final empty `FE` field.
+TWIC allows the field to be absent.
+
+This [full build](/c/examples/) exercise uses a five-byte DER sequence,
+`30 03 02 01 05`, in place of an X.509 certificate. Read it directly from
+the slot, then recover it from the 25 compressed bytes in the TWIC object.
+The slot also carries a legacy identifier, the MSCUID, in tag `72`.
+It lies outside the signed certificate.
+
+```c
+#include <tiny_crypto/piv_certificate.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    static const uint8_t slot[] = {
+        0x53, 15, 0x70, 5, 0x30, 3, 2, 1, 5, 0x71, 1, 0, 0x72, 1, 0x42, 0xfe, 0
+    };
+    static const uint8_t twic[] = {
+        0x53, 30, 0x70, 25, 0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 2, 0xff, 0x33, 0x60,
+        0x66, 0x62, 0x64, 5, 0, 0xd5, 0xf1, 0x43, 0x1f, 5, 0, 0, 0, 0x71, 1, 1
+    };
+    const TC_bytes plain = {slot, sizeof slot};
+    const TC_bytes zipped = {twic, sizeof twic};
+    const size_t limit = TC_PIV_CERTIFICATE_RECOMMENDED_BYTES;
+    TC_PIV_certificate original, decoded;
+    if (TC_PIV_certificate_read(plain, TC_PIV_CERTIFICATE_SLOT, limit,
+                                &original) != TC_TLV_OK ||
+        original.compression != TC_PIV_CERTIFICATE_PLAIN ||
+        original.mscuid.length != 1 || original.mscuid.data[0] != 0x42)
+        return 1;
+
+    TC_GZIP_workspace gzip;
+    size_t work = 100000;
+    uint8_t der[5];
+    const TC_buffer short_output = {der, sizeof der - 1};
+    if (TC_PIV_certificate_decode(zipped, TC_PIV_CERTIFICATE_TWIC, limit,
+                                  &gzip, &work, short_output, &decoded) != TC_TLV_LIMIT)
+        return 1;
+
+    work = 100000;
+    const TC_buffer output = {der, sizeof der};
+    if (TC_PIV_certificate_decode(zipped, TC_PIV_CERTIFICATE_TWIC, limit,
+                                  &gzip, &work, output, &decoded) != TC_TLV_OK ||
+        decoded.compression != TC_PIV_CERTIFICATE_GZIP ||
+        decoded.certificate.data != der || decoded.certificate.length != sizeof der ||
+        original.certificate.length != sizeof der ||
+        memcmp(original.certificate.data, der, sizeof der) != 0)
+        return 1;
+    puts("Certificate: slot and TWIC agree, 5 DER bytes");
+    return 0;
+}
+```
+
+Expect `Certificate: slot and TWIC agree, 5 DER bytes`. The first decode
+hits the four-byte destination limit. The second attempt gets its own
+work budget so that you can compare the two buffer sizes independently.
+
+For real inputs, set three limits. The recommended 1,856 bytes apply to
+the stored value in tag `70`. The size of `der` bounds the decompressed
+result. The work budget bounds the cost of decompression.
+
+The reader borrows the slot bytes. The decoder borrows plain bytes too,
+but a compressed certificate uses your output buffer. Keep both buffers
+stable while using the views. Decoding checks for one complete DER
+sequence. [Parse and validate the certificate](/c/x509/) before
+using its public key.

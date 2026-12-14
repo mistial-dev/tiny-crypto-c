@@ -380,3 +380,81 @@ omits the classifier or the selected TWIC namespace raises
 original bytes for signature and policy checks. An identifier's role
 alone cannot establish trust in the signer. See [CMS signature and
 trust checks](/python/cms/).
+
+## Read a certificate slot and decompress a TWIC certificate
+
+Both containers below start with tag `53`. Inside, tag `70` holds the
+certificate bytes and tag `71` tells you whether they use GZIP. The first
+container stores a plain value. The second compresses the same five bytes.
+They encode a DER sequence containing the integer 5, a tiny stand-in for
+a certificate that makes it easy to check the output by hand.
+
+Save this as `certificate.py` and run `python certificate.py "$LIB"`.
+
+```python
+import sys
+from tiny_crypto import (
+    Crypto, GzipBudget, PivCertificateCompression, PivCertificateProfile,
+)
+
+crypto = Crypto(sys.argv[1])
+slot = bytes.fromhex("530f70053003020105710100720142fe00")
+twic = bytes.fromhex("531e70191f8b08000000000002ff33606662640500d5f1431f05000000710101")
+expected = bytes.fromhex("3003020105")
+
+plain = crypto.piv_certificate(
+    slot, PivCertificateProfile.SLOT, max_certificate_bytes=1856
+)
+if plain.compression != PivCertificateCompression.PLAIN or plain.certificate != expected:
+    raise ValueError("Unexpected certificate in the slot")
+if plain.mscuid != bytes.fromhex("42") or plain.intermediate_cvc is not None:
+    raise ValueError("Unexpected slot metadata")
+
+output = bytearray(5)
+work = GzipBudget(100_000)
+decoded = crypto.piv_certificate_decode_into(
+    twic, PivCertificateProfile.TWIC, output, work,
+    max_certificate_bytes=1856,
+)
+if decoded.compression != PivCertificateCompression.GZIP:
+    raise ValueError("Expected a compressed TWIC certificate")
+if decoded.certificate != plain.certificate or decoded.certificate != output:
+    raise ValueError("Decoded bytes differ from the slot")
+if decoded.mscuid is not None or decoded.intermediate_cvc is not None:
+    raise ValueError("Unexpected TWIC metadata")
+
+try:
+    crypto.piv_certificate_decode_into(
+        twic, PivCertificateProfile.TWIC, bytearray(4), GzipBudget(100_000),
+        max_certificate_bytes=1856,
+    )
+except OverflowError:
+    pass
+else:
+    raise ValueError("Accepted a short output buffer")
+
+print(f"Certificate: slot and TWIC agree, {len(decoded.certificate)} DER bytes")
+```
+
+Expect `Certificate: slot and TWIC agree, 5 DER bytes`.
+
+`max_certificate_bytes` limits the stored value of tag `70`. Its default
+is 1,856 bytes. Here the compressed value occupies 25 bytes. The size of
+`output` independently limits the decoded result. The fifth byte cannot
+fit in the four-byte buffer, so the last call raises `OverflowError`.
+The same exception can signal an exhausted `GzipBudget`. Inspect
+`work.remaining` after the first decode to see the unused allowance.
+
+`piv_certificate` returns the stored bytes as a view into the container.
+`piv_certificate_decode_into` checks that the result is one DER sequence.
+For plain values it borrows the input and leaves the buffer untouched.
+For GZIP it returns a read-only view of the buffer. Keep that buffer
+unchanged until you finish with the view. To reuse the buffer sooner,
+save a copy with `bytes(decoded.certificate)`. The compression field
+still describes the original container.
+
+Use `SLOT` for a regular certificate slot, `TWIC` for the TWIC object
+and `SM_SIGNER` for a secure messaging signer. The optional `mscuid`
+value sits outside the signed certificate. The optional `intermediate_cvc`
+includes the entire `7F21` field. Both views borrow the container.
+A real certificate still needs [X.509 validation](/python/validation/).

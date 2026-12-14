@@ -31,6 +31,7 @@ Save these operation selections as `crypto.toml` beside `Cargo.toml`.
 ```toml
 schema = 1
 select = [
+  "piv-object-certificate-slot-read", "twic-object-certificate-decode",
   "piv-certificate-profile", "der-oid",
   "piv-object-discovery", "twic-object-discovery",
   "piv-object-cbeff", "piv-object-cbeff-metadata", "piv-object-cbeff-format",
@@ -86,6 +87,87 @@ fn main() -> Result<(), Error> {
 
 Expect `20360229`, February 29, 2036. Keep the original bytes intact
 for [signature verification](/rust/credential-validation/).
+
+## Read a plain certificate and decompress a TWIC certificate
+
+The two examples below carry the same five bytes in different forms.
+Both start with a `53` container. Inside, tag `70` holds the certificate
+bytes and `71` tells you how to read them. A value of `00` means plain
+bytes. A value of `01` means GZIP.
+
+Choose the profile from the source of the container. A PIV key slot can
+carry a legacy identifier called the MSCUID in tag `72`. The TWIC
+application can omit the empty `FE` field at the end. A PIV secure
+messaging signer's container can include an intermediate
+[card-verifiable certificate](/rust/piv-cvc/) in tag `7F21`.
+
+```rust
+use tiny_crypto_rust::{
+    gzip::{WorkBudget, Workspace},
+    piv::objects::certificate::{
+        self, DecodeProfile, Der, EncodedCertificate, ReadProfile, RECOMMENDED_ENCODED_BYTES,
+    },
+    Error,
+};
+
+fn main() -> Result<(), Error> {
+    let slot = b"\x53\x0f\x70\x05\x30\x03\x02\x01\x05\x71\x01\x00\x72\x01\x42\xfe\x00";
+    let twic = b"\x53\x1e\x70\x19\x1f\x8b\x08\x00\x00\x00\x00\x00\x02\xff\x33\x60\
+                 \x66\x62\x64\x05\x00\xd5\xf1\x43\x1f\x05\x00\x00\x00\x71\x01\x01";
+
+    let limit = RECOMMENDED_ENCODED_BYTES;
+    let container = certificate::read(slot, ReadProfile::PivSlot, limit)?;
+    assert_eq!(container.metadata.mscuid, Some(&[0x42][..]));
+    assert!(container.metadata.intermediate_cvc.is_none());
+    let EncodedCertificate::Plain(plain) = container.certificate else {
+        return Err(Error::Invalid);
+    };
+    assert_eq!(plain, b"\x30\x03\x02\x01\x05");
+
+    let mut scratch = Workspace::new();
+    let mut work = WorkBudget::new(100_000);
+    let mut output = [0u8; 5];
+    let decoded = certificate::decode(
+        twic, DecodeProfile::Twic, limit, &mut scratch, &mut work, &mut output,
+    )?;
+    let Der::Decompressed(der) = decoded.certificate else {
+        return Err(Error::Invalid);
+    };
+    assert_eq!(der, plain);
+    assert!(work.remaining() < 100_000);
+
+    let mut short = [0xa5; 4];
+    let result = certificate::decode(
+        twic, DecodeProfile::Twic, limit, &mut scratch,
+        &mut WorkBudget::new(100_000), &mut short,
+    );
+    assert_eq!(result, Err(Error::Limit));
+    assert_eq!(short, [0; 4]);
+    println!("Certificate: slot and TWIC agree, {} DER bytes", der.len());
+    Ok(())
+}
+```
+
+The program prints `Certificate: slot and TWIC agree, 5 DER bytes`. The
+five bytes encode a [DER sequence](/rust/der/) containing the integer 5.
+This teaching fixture demonstrates the framing check. An actual
+[X.509 certificate](/rust/x509/) contains many more fields and requires
+signature, validity and trust checks. The certificate signature excludes
+the MSCUID, so treat that field as unauthenticated.
+
+The example limits three resources independently.
+
+| Resource | Limit in this example |
+| --- | --- |
+| Encoded tag `70` value | `RECOMMENDED_ENCODED_BYTES` is 1,856 bytes. The GZIP member uses 25. |
+| Decoded output | Five bytes fit the entire sequence. Four trigger `Error::Limit` and the decoder clears the destination. |
+| Decompression work | Each attempt starts with 100,000 units. Inspect `remaining()` before sharing the budget with another operation. |
+
+`read` borrows the original bytes even when they are compressed. `decode`
+returns `Der::Borrowed` for plain data and leaves the output and work
+budget untouched. `Der::Decompressed` borrows the output buffer. Both
+forms borrow metadata from the input. Finish using each view before
+reusing its buffer. You can reuse `scratch` as soon as `decode` returns.
 
 ## Recognize a policy and a card identifier
 
@@ -451,6 +533,11 @@ Use `piv_objects::civ_content_signing_policy_oid()?` for the CIV policy
 bytes and `OidProfile::Civ.identify_oid(&policy)?` for its role. An
 unrecognized identifier gives `Ok(None)`. If the installed library lacks
 the classifier, the call returns an error.
+
+The host `piv_objects::certificate` module uses one `Profile` for both
+`read` and `decode`. The host supplies the GZIP scratch space. Pass a
+mutable `usize` for the remaining work and a writable byte slice for the
+decoded output.
 
 ## Read from a live card
 

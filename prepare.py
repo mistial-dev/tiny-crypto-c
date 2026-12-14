@@ -193,7 +193,14 @@ def material(lang, stem):
             "python": (".piv_oid_identify", ".piv_civ_content_signing_policy", ".der_oid"),
             "dotnet": ("PivOids.Identify", "PivOids.CivContentSigningPolicy", "Der.ReadOid"),
         }
-        for call in calls[lang] + metadata[lang] + biometric[lang] + identifiers[lang]:
+        certificates = {
+            "c": ("TC_PIV_certificate_read", "TC_PIV_certificate_decode"),
+            "cpp": ("piv::read_certificate", "piv::decode_certificate"),
+            "rust": ("certificate::read", "certificate::decode"),
+            "python": (".piv_certificate", ".piv_certificate_decode_into"),
+            "dotnet": ("PivCertificate.Read", "PivCertificate.Decode"),
+        }
+        for call in calls[lang] + metadata[lang] + biometric[lang] + identifiers[lang] + certificates[lang]:
             if call + "(" not in code:
                 raise ValueError(f"Missing {call} example in {path}")
     if stem == "piv-sm":

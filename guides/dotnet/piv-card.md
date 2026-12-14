@@ -371,3 +371,67 @@ Choose the profile from your application's credential requirements.
 Classification tells you what the identifier means. To rely on the
 policy, validate the certificate chain and its policies. Content signing
 also has a separate extended key usage, `PivOid.ContentSigning`.
+
+## Read a certificate from a slot or a TWIC container
+
+A certificate container starts with tag `53`. Inside it, tag `70` holds
+the certificate bytes and tag `71` says whether they are compressed.
+Use `Read` to inspect the stored fields. Use `Decode` to get a single
+DER sequence ready for a certificate parser.
+
+The two samples below carry the same five-byte sequence, `30 03 02 01 05`.
+It holds the integer 5. This tiny teaching fixture lets you see exactly
+how much room the decoder needs. A real X.509 certificate has many more
+fields.
+
+```csharp
+using System;
+using OpenPhysical.TinyCryptoNet;
+
+byte[] slot = Convert.FromHexString("530F70053003020105710100720142FE00");
+byte[] twic = Convert.FromHexString("531E70191F8B08000000000002FF33606662640500D5F1431F05000000710101");
+byte[] expected = Convert.FromHexString("3003020105");
+const nuint maxBytes = NativeConstants.PivCertificateRecommendedBytes;
+nuint remaining = 100_000;
+byte[] output = new byte[5];
+
+var plain = PivCertificate.Read(slot, PivCertificateProfile.Slot, maxBytes);
+if (plain.Compression != PivCertificateCompression.Plain ||
+    !plain.Certificate.SequenceEqual(expected) || !plain.Mscuid.SequenceEqual(new byte[] { 0x42 }))
+    throw new InvalidOperationException("Unexpected slot fields.");
+
+var decoded = PivCertificate.Decode(twic, PivCertificateProfile.Twic, maxBytes, output, ref remaining);
+if (decoded.Compression != PivCertificateCompression.Gzip ||
+    !decoded.Certificate.SequenceEqual(plain.Certificate))
+    throw new InvalidOperationException("Unexpected TWIC certificate.");
+
+byte[] small = [1, 2, 3, 4];
+remaining = 100_000;
+try
+{
+    PivCertificate.Decode(twic, PivCertificateProfile.Twic, maxBytes, small, ref remaining);
+    throw new InvalidOperationException("Expected the four-byte output to be too short.");
+}
+catch (OverflowException)
+{
+    if (small.AsSpan().IndexOfAnyExcept((byte)0) >= 0)
+        throw new InvalidOperationException("Partial output remained after failure.");
+}
+
+Console.WriteLine($"Certificate: slot and TWIC agree, {decoded.Certificate.Length} DER bytes");
+```
+
+The 1,856-byte limit applies to the stored value of tag `70`. The TWIC
+sample stores 25 compressed bytes and expands to five bytes. Set the
+output length independently to bound decompression. The decoder also
+deducts work from `remaining` and raises `OverflowException` when a
+limit runs out.
+
+Plain certificate bytes and optional fields borrow the input. The
+decoded TWIC sequence borrows `output`. Keep both buffers unchanged
+while using the views. `Compression` always describes the source.
+
+The slot's optional `Mscuid` field lies outside the signed certificate.
+A secure messaging signer container uses `PivCertificateProfile.SmSigner`
+and can carry a separate `IntermediateCvc`. Validate each certificate
+and its trust chain before relying on it. See [credential validation](/dotnet/credential-validation/).
