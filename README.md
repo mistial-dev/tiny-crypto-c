@@ -21,14 +21,17 @@ npm run check
 npm run preview
 ```
 
-## Check the .NET examples
+## Check the Python and .NET examples
 
 Build the native library using `guides/dotnet/examples.md`. Pass its path
-to the runner, which builds and runs each C# block independently.
+to both runners. Each C# block runs independently. In Python, each block
+that reads the library path from `sys.argv[1]` starts a program. Subsequent
+fragments run in order in that program.
 
 ```sh
 ext=so
 if [ "$(uname -s)" = Darwin ]; then ext=dylib; fi
+python3 python_examples.py "$library" "$library/build-net/native/libtiny-crypto-c-ffi.$ext"
 python3 dotnet_examples.py "$library" "$library/build-net/native/libtiny-crypto-c-ffi.$ext"
 ```
 

@@ -29,7 +29,7 @@ jobs:
             # Use the signed preview until the family guides reach master.
             files=$(gh api "repos/$GITHUB_REPOSITORY/contents/docs?ref=$revision" --jq '.[].name')
             if ! grep -qxF README-C.md <<<"$files"; then
-              revision=c8df347b5bfdb92050f5973a6324483d8a64b4f5
+              revision=f1eb81049409ee794ac3987ddd014f6671358af4
             fi
           fi
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
@@ -49,14 +49,19 @@ jobs:
             /CMakeLists.txt
             /tests/cpp/
             /tests/vectors/twic/synthetic/nexgen/
+            /tests/vectors/twic/synthetic/legacy/
+            /tests/vectors/wycheproof/testvectors_v1/rsa_signature_2048_sha256_test.json
             /tests/vectors/x509/nist/pkits/
+            /tests/vectors/piv/vci_trust_anchors/card-2-direct/secure-messaging-cvc-7f21.bin
+            /tests/vectors/piv/vci_trust_anchors/card-2-direct/content-signing-certificate.der
+            /tests/vectors/x509/ocsp/sd33/card04_issuer.der
             /bindings/dotnet/
             /bindings/rust/
             /Cargo.toml
             /Cargo.lock
             /ffi/
             /tests/bindings/public-api.txt
-            /bindings/python/tiny_crypto_constants.py
+            /bindings/python/
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
@@ -70,6 +75,7 @@ jobs:
           cmake --build "$RUNNER_TEMP/native" --parallel 4
           cmake --install "$RUNNER_TEMP/native" --prefix "$RUNNER_TEMP/install"
           python3 native_examples.py library "$RUNNER_TEMP/install"
+          python3 python_examples.py library "$RUNNER_TEMP/native/libtiny-crypto-c-ffi.so"
           python3 dotnet_examples.py library "$RUNNER_TEMP/native/libtiny-crypto-c-ffi.so"
           python3 prepare.py library --preview
           npm run build
