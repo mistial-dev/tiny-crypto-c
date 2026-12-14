@@ -5,11 +5,83 @@
 # Check an OCSP response for a card certificate in Python
 
 The Online Certificate Status Protocol (OCSP) lets a reader check the
-status of a particular certificate. Here the issuer signs two test responses
-about the same NEXGEN card. The root's certificate revocation list covers
-the issuer in both checks.
+status of a particular certificate. An OCSP responder can also return a
+short reply saying it cannot answer the request. Read the response code
+before looking for a signed statement about the certificate.
 
-Use the [full Python build](/python/api/). From the repository root, run
+## Write a request and read a retry response
+
+An OCSP request identifies the certificate by its serial number and two
+hashes that identify its issuer. This example uses repeated bytes as
+stand-ins for the hashes and asks about serial number 7. The reply is a
+five-byte test message. Both steps run offline.
+
+Use the [full Python build](/python/api/). Save this as `ocsp-request.py`
+and run `python ocsp-request.py "$LIB"`.
+
+```python
+import sys
+from tiny_crypto import Crypto, Digest, ParseLimits
+from tiny_crypto import X509OcspResponseCode
+
+crypto = Crypto(sys.argv[1])
+name_hash = b"\x11" * 32
+key_hash = b"\x22" * 32
+serial = b"\x07"
+request = crypto.x509_ocsp_request_write(Digest.SHA256, name_hash, key_hash, serial)
+if len(request) != 96:
+    raise ValueError("Unexpected request length")
+
+limits = ParseLimits(256, 256, 128, 16, 10_000)
+encoded = bytes.fromhex("30030a0103")
+reply = crypto.x509_ocsp_response(encoded, limits, max_responses=1)
+if reply.code != X509OcspResponseCode.TRY_LATER or reply.responses is not None:
+    raise ValueError("Expected a retry response without certificate status")
+
+try:
+    crypto.x509_ocsp_response(encoded[:-1], limits, max_responses=1)
+except ValueError:
+    pass
+else:
+    raise ValueError("Accepted a truncated response")
+
+print(f"OCSP: {len(request)} request bytes, try later")
+```
+
+Expect `OCSP: 96 request bytes, try later`. A retry response leaves the
+certificate's status unresolved. The missing signed fields are `None`.
+A truncated message raises `ValueError`. Exhausting the parsing limits,
+response count or work budget raises `OverflowError`.
+
+## Prepare the request inputs
+
+For a real request, use the certificate being checked and its issuer from
+the validated path. Use the same hash algorithm for both digests.
+
+1. Hash the complete DER encoding of the issuer name in the certificate
+   being checked. Keep the original tag, length and value.
+2. Hash the public key bits from the issuer's certificate. Take the
+   `subjectPublicKey` BIT STRING payload, excluding its tag, length and
+   initial unused-bit count.
+3. Pass the contents of the serial number INTEGER from the certificate
+   being checked. Preserve a leading `00` byte when it keeps the number
+   positive.
+
+The example omits the nonce. If your protocol requires one, supply 32 to
+128 fresh random bytes with the `nonce` keyword and require the same bytes
+in the authenticated response.
+
+## Verify the response for a card certificate
+
+`X509_OCSP_SUCCESSFUL` means the responder returned a signed response.
+The parser exposes views into the original bytes. Keep those bytes
+unchanged for validation. Check the signature, responder authority,
+certificate identifier and freshness before using the reported status.
+
+Here the issuer signs two test responses about the same NEXGEN card.
+The root's certificate revocation list covers the issuer in both checks.
+
+From the repository root, run
 `python x509-ocsp.py "$LIB"` with the following script.
 
 ```python

@@ -222,7 +222,7 @@ CPP_SECTIONS = {
 }
 
 # These sections have executable examples within a larger chapter.
-TUTORIAL_SECTIONS = ("x509-crl",)
+TUTORIAL_SECTIONS = ("x509-crl", "x509-ocsp")
 
 # These chapters have executable examples in all five languages.
 TUTORIALS = {**CHAPTERS["Encryption and authentication"],

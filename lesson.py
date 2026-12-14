@@ -224,6 +224,7 @@ ADDITIONAL_CHECKS = {
 # Some bindings group several tasks in a single program. Require each
 # result exactly once per chapter, regardless of program boundaries.
 CHAPTER_RESULTS = {
+    "x509-ocsp": {"OCSP: 96 request bytes, try later"},
     "x509-crl": {"CRL: version 2, list 7, key ID 42"},
     "drbg": {"Generated 32 bytes", "Single request too large", "Filled 65537 bytes"},
     "lds": {"LDS: group 1 matches, reversed parts differ, group 2 absent, group 16 empty"},
@@ -258,6 +259,7 @@ class ExampleRun:
         self.pending.update(CHAPTER_RESULTS)
         self.remaining = {name: outputs.copy() for name, outputs in CHAPTER_RESULTS.items()}
         if language == "python":
+            self.remaining["x509-ocsp"].add("Revoked card rejected")
             self.remaining["x509-crl"].add("Both CRLs checked")
             self.remaining["cms"].add("CMS signer and content verified")
         if language == "dotnet":

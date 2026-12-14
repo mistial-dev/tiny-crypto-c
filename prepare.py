@@ -243,6 +243,11 @@ def material(lang, stem):
         text = native.FULL_INSTALL + text
         if lang == "c":
             text += "\n\n" + body(docs[stem])
+    if lang == "c" and stem == "x509-ocsp":
+        reference = docs[stem]
+        text += "\n\n"
+        text += reference[reference.index("## Encode from a certificate"):reference.index("From Rust, select")]
+        text += reference[reference.index("Generate the nonce"):]
     if lang == "c" and stem == "x509-crl":
         reference = docs[stem]
         text += "\n\n## Configure the reader\n\n"
@@ -258,7 +263,7 @@ def material(lang, stem):
         text += "\n\n## Native reference\n\n" + body(docs[stem])
     if lang == "cpp":
         text += native.example(LIB, stem)
-        if stem in ("x509-crl", "cms", "drbg", "piv-card", "credential-validation", "x509-store"):
+        if stem in ("x509-crl", "x509-ocsp", "cms", "drbg", "piv-card", "credential-validation", "x509-store"):
             heading, contract = cpp_reference(stem)
             text += "\n\n## " + heading + "\n\n" + contract
         if stem == "x509-crypto":
@@ -279,6 +284,7 @@ def material(lang, stem):
 
 # Match the runnable code so a paragraph mentioning a mode cannot replace it.
 EXAMPLE_TASKS = {
+    "x509-ocsp": ("truncat", "try_?later"),
     "x509-crl": ("truncat", "number"),
     "eac-cvc": (r"check_?encoding\(", r"extension", r"DE00002"),
     "rsa": (r"modulus_?supported\(", r"exponent_?in_?fips_?range\(",
@@ -360,6 +366,13 @@ def example_code(lang, text):
 
 
 GUIDE_CALLS = {
+    "x509-ocsp": {
+        "c": ("TC_X509_ocsp_request_write", "TC_X509_ocsp_response_read"),
+        "cpp": ("x509::write_ocsp_request", "x509::read_ocsp_response"),
+        "rust": (".encoded_size", ".encode", "read_response"),
+        "python": (".x509_ocsp_request_write", ".x509_ocsp_response"),
+        "dotnet": ("X509.WriteOcspRequest", "X509.ReadOcspResponse"),
+    },
     "x509-crl": {
         "c": ("TC_X509_crl_read", "TC_X509_crl_extensions_read"),
         "cpp": ("x509::read_crl", "x509::read_crl_extensions"),
