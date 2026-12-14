@@ -69,8 +69,8 @@ uses all 32 bytes. For an unkeyed file checksum, see [hashing](/cpp/hash/).
 ## Run the remaining examples
 
 Each program below replaces `check.cpp`. Use the same compile command
-with the full profile. Each program prints its algorithm name and `passed`
-after checking a valid tag and rejecting a tag with one bit changed.
+with the full profile. The next four programs print the algorithm name and
+`passed` after checking a valid tag and rejecting a tag with one bit changed.
 
 A different tag returns `TC_MISMATCH`. A bad key length or an invalid
 tag buffer can return `TC_ERROR`. Discard the message in either case.
@@ -276,6 +276,132 @@ int main()
 }
 ```
 
+## Stream HMAC and KMAC256 across two reads
+
+Suppose the first read gives you `pay` and the next gives you `load`.
+Call `update` twice on one stream. The result must match a single
+call with the seven bytes of `payload`. This program uses the public test
+key `40 41 … 5f` in hex and the KMAC customization string `demo`.
+
+Each line shows the algorithm, the full tag used in this example and a
+four-byte tag for a legacy record. Only use the short calls for a format
+that requires them. Fix the expected tag size before reading the packet.
+A receiver that accepts any length lets a sender choose a shorter check.
+
+- HMAC keeps the first four bytes of the full tag. Compare the start of
+  the HMAC-SHA-256 result with its last column, `3b3c7b98`. Use SHA-1
+  only when an existing protocol requires it.
+- KMAC256 includes the requested length in the calculation. The 32-byte
+  result starts with `d0c2ccac`. Requesting four bytes gives `a9135fa6`.
+  Start the second pass with `init` and the same customization string.
+
+Choose the HMAC class for your protocol. The template uses its `tag_size`
+to reserve space for the full tag. A successful `finish` consumes the
+key, and the destructor clears the context on every exit. The caller
+still owns the original key and wipes it after the last check.
+
+```cpp
+#include <tiny_crypto/hash.hpp>
+#include <tiny_crypto/kmac.hpp>
+#include <cstdio>
+#include <cstring>
+
+using tiny_crypto::bytes;
+using tiny_crypto::KMAC256;
+
+const uint8_t input[] = {'p', 'a', 'y', 'l', 'o', 'a', 'd'};
+const bytes message{input, sizeof input};
+const bytes first{input, 3}, rest{input + 3, sizeof input - 3};
+
+void print_tags(const char *name, bytes full, bytes compact)
+{
+    std::printf("%s ", name);
+    for (size_t i = 0; i < full.length; ++i)
+        std::printf("%02x", static_cast<unsigned>(full.data[i]));
+    std::putchar(' ');
+    for (size_t i = 0; i < compact.length; ++i)
+        std::printf("%02x", static_cast<unsigned>(compact.data[i]));
+    std::putchar('\n');
+}
+
+template<class Hmac>
+bool check_hmac(const char *name, bytes key)
+{
+    Hmac stream;
+    uint8_t full[Hmac::tag_size], streamed[Hmac::tag_size], compact[4];
+    const bytes tag{full, sizeof full}, received{compact, sizeof compact};
+
+    if (stream.init(key) != TC_OK ||
+        stream.update(first) != TC_OK ||
+        stream.update(rest) != TC_OK ||
+        stream.finish(streamed) != TC_OK ||
+        Hmac::mac(key, message, full) != TC_OK ||
+        std::memcmp(full, streamed, sizeof full) != 0 ||
+        Hmac::verify(key, message, tag) != TC_OK ||
+        Hmac::mac_short_tag(key, message, {compact, sizeof compact}) != TC_OK ||
+        std::memcmp(full, compact, sizeof compact) != 0 ||
+        Hmac::verify_short_tag(key, message, received) != TC_OK)
+        return false;
+
+    compact[0] ^= 1;
+    if (Hmac::verify_short_tag(key, message, received) != TC_MISMATCH)
+        return false;
+    compact[0] ^= 1;
+    print_tags(name, tag, received);
+    return true;
+}
+
+bool check_kmac(bytes key)
+{
+    const uint8_t label[] = {'d', 'e', 'm', 'o'};
+    const bytes custom{label, sizeof label};
+    KMAC256 stream;
+    uint8_t full[32], compact[4], streamed[32], streamed_short[4];
+    const bytes tag{full, sizeof full}, received{compact, sizeof compact};
+
+    if (stream.init(key, custom) != TC_OK ||
+        stream.update(first) != TC_OK ||
+        stream.update(rest) != TC_OK ||
+        stream.finish({streamed, sizeof streamed}) != TC_OK ||
+        KMAC256::digest(key, message, custom, {full, sizeof full}) != TC_OK ||
+        std::memcmp(full, streamed, sizeof full) != 0 ||
+        KMAC256::verify(key, message, custom, tag) != TC_OK)
+        return false;
+
+    if (stream.init(key, custom) != TC_OK ||
+        stream.update(first) != TC_OK ||
+        stream.update(rest) != TC_OK ||
+        stream.finish_short_tag({streamed_short, sizeof streamed_short}) != TC_OK ||
+        KMAC256::digest_short_tag(key, message, custom, {compact, sizeof compact}) != TC_OK ||
+        std::memcmp(compact, streamed_short, sizeof compact) != 0 ||
+        KMAC256::verify_short_tag(key, message, custom, received) != TC_OK)
+        return false;
+
+    compact[0] ^= 1;
+    if (KMAC256::verify_short_tag(key, message, custom, received) != TC_MISMATCH)
+        return false;
+    compact[0] ^= 1;
+    print_tags("kmac256", tag, received);
+    return true;
+}
+
+int main()
+{
+    uint8_t key[32];
+    for (size_t i = 0; i < sizeof key; ++i)
+        key[i] = static_cast<uint8_t>(0x40 + i);
+    const bytes secret{key, sizeof key};
+    const bool ok = check_hmac<tiny_crypto::HMAC_SHA1>("hmac-sha1", secret) &&
+                    check_hmac<tiny_crypto::HMAC_SHA224>("hmac-sha224", secret) &&
+                    check_hmac<tiny_crypto::HMAC_SHA256>("hmac-sha256", secret) &&
+                    check_hmac<tiny_crypto::HMAC_SHA384>("hmac-sha384", secret) &&
+                    check_hmac<tiny_crypto::HMAC_SHA512>("hmac-sha512", secret) &&
+                    check_kmac(secret);
+    tiny_crypto::secure_zero({key, sizeof key});
+    return ok ? 0 : 1;
+}
+```
+
 ## Select the MAC operations
 
 These examples use the default eight-byte `TC_MIN_TAG_LEN` and a build
@@ -284,7 +410,9 @@ algorithm and the directions your application uses.
 
 - For HMAC-SHA-256, enable `TINY_CRYPTO_ENABLE_SHA256`,
   `TINY_CRYPTO_ENABLE_HMAC`, `TINY_CRYPTO_HMAC_SHA256_GENERATE_ONESHOT`
-  and `TINY_CRYPTO_HMAC_SHA256_VERIFY`.
+  and `TINY_CRYPTO_HMAC_SHA256_VERIFY`. For the two-read example, add
+  `TINY_CRYPTO_HMAC_SHA256_GENERATE_STREAM` and enable the same options
+  for SHA1, SHA224, SHA384 and SHA512.
 - For AES-CMAC, enable `TINY_CRYPTO_ENABLE_AES` and
   `TINY_CRYPTO_AES_ENABLE_CMAC`. Include 128 in
   `TINY_CRYPTO_AES_CMAC_GENERATE_WIDTHS` and
@@ -298,7 +426,8 @@ algorithm and the directions your application uses.
   `TINY_CRYPTO_DES_ISO9797_ALG3_TDEA2_VERIFY_PADDINGS=method2`
   for the retail MAC.
 - For KMAC256, enable `TINY_CRYPTO_ENABLE_KMAC256`,
-  `TINY_CRYPTO_KMAC256_GENERATE_ONESHOT` and `TINY_CRYPTO_KMAC256_VERIFY`.
+  `TINY_CRYPTO_KMAC256_GENERATE_ONESHOT`, `TINY_CRYPTO_KMAC256_VERIFY`
+  and `TINY_CRYPTO_KMAC256_GENERATE_STREAM`.
 
 ## Stream a MAC across read boundaries
 

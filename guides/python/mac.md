@@ -2,7 +2,7 @@
 
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-# Authenticate a message with HMAC-SHA-256
+# Authenticate a message with HMAC, CMAC, a retail MAC or KMAC256
 
 A sender and receiver share a secret key. The sender sends `payload`
 in the clear along with a 32-byte message authentication code (MAC).
@@ -158,6 +158,98 @@ A verification mismatch returns `False`. An unavailable operation raises
 `NotImplementedError`. Check the protocol's tag length before verifying.
 Invalid lengths can raise `ValueError`. Use `short_tag=True` only if the
 protocol requires a permitted short tag and limits failed attempts.
+
+## Authenticate a message in two reads
+
+A connection can deliver `pay` and `load` in separate reads. Start a
+stream once for the message, feed both pieces in order and finish once.
+The result must match the tag for `payload` in one call. Computing a
+separate tag for each read would make the result depend on the network.
+
+This program uses a public test key and prints one line per algorithm.
+The middle column holds the full HMAC or a 32-byte KMAC256. The last
+column reproduces an existing four-byte field. Only use short tags when
+a protocol requires them and limits failed attempts. Select the algorithm
+and length from the protocol before accepting a message. The loop below
+compares formats on test data. A receiver should check just the agreed
+format. Reserve SHA-1 for legacy traffic.
+
+Run this file as `python read_mac.py "$LIB"` with the full build.
+
+```python
+import sys
+from tiny_crypto import Crypto, Mac, MacOperation
+
+crypto = Crypto(sys.argv[1])
+key = bytes(range(0x40, 0x60))
+message = b"payload"
+
+
+def changed(tag):
+    return bytes([tag[0] ^ 1]) + tag[1:]
+
+
+algorithms = {
+    "hmac-sha1": Mac.HMAC_SHA1,
+    "hmac-sha224": Mac.HMAC_SHA224,
+    "hmac-sha256": Mac.HMAC_SHA256,
+    "hmac-sha384": Mac.HMAC_SHA384,
+    "hmac-sha512": Mac.HMAC_SHA512,
+}
+
+for label, algorithm in algorithms.items():
+    size = crypto.mac_generate_size(algorithm)
+    if (size == 0 or size != crypto.mac_stream_size(algorithm)
+            or size != crypto.mac_verify_size(algorithm)):
+        raise NotImplementedError(f"Build needs all three operations for {algorithm.name}")
+    full = crypto.mac(algorithm, key, message, size)
+    with crypto.mac_stream(algorithm, key) as stream:
+        stream.update(message[:3])
+        stream.update(message[3:])
+        streamed = stream.digest()
+    if streamed != full or not crypto.verify_mac(algorithm, key, message, full):
+        raise ValueError("Full HMAC failed")
+    if crypto.verify_mac(algorithm, key, message, changed(full)):
+        raise ValueError("Changed HMAC accepted")
+
+    if not 0 < crypto.mac_minimum_size(algorithm, short_tag=True) <= 4 < crypto.mac_minimum_size(algorithm):
+        raise NotImplementedError("Build cannot check four-byte HMACs")
+    short = crypto.mac(algorithm, key, message, 4, short_tag=True)
+    if short != full[:4] or not crypto.verify_mac(algorithm, key, message, short, short_tag=True):
+        raise ValueError("Short HMAC failed")
+    if crypto.verify_mac(algorithm, key, message, changed(short), short_tag=True):
+        raise ValueError("Changed short HMAC accepted")
+    print(label, full.hex(), short.hex())
+
+
+def kmac(size, *, short_tag=False):
+    custom = b"demo"
+    tag = crypto.kmac256(key, message, size, custom=custom, short_tag=short_tag)
+    with crypto.kmac256_stream(key, custom=custom) as stream:
+        stream.update(message[:3])
+        stream.update(message[3:])
+        streamed = stream.digest(size, short_tag=short_tag)
+    if streamed != tag or not crypto.verify_kmac256(
+            key, message, tag, custom=custom, short_tag=short_tag):
+        raise ValueError("KMAC256 failed")
+    if crypto.verify_kmac256(key, message, changed(tag), custom=custom, short_tag=short_tag):
+        raise ValueError("Changed KMAC256 accepted")
+    return tag
+
+
+for operation in (MacOperation.GENERATE, MacOperation.STREAM, MacOperation.VERIFY):
+    if not crypto.kmac256_available(operation):
+        raise NotImplementedError(f"Build lacks KMAC256 {operation.name}")
+if not 0 < crypto.kmac256_minimum_size(short_tag=True) <= 4 < crypto.kmac256_minimum_size():
+    raise NotImplementedError("Build cannot check four-byte KMACs")
+print("kmac256", kmac(32).hex(), kmac(4, short_tag=True).hex())
+```
+
+The four-byte HMAC-SHA-256 is `3b3c7b98`, the first four bytes of the
+full result. KMAC256 gives `a9135fa6` for four bytes, while its 32-byte
+result starts with `d0c2ccac`. The requested length changes the input.
+Open a fresh KMAC256 stream for each length.
+The `short_tag=True` option selects the short-tag API for this field.
 
 ## Stream a CMAC and check an existing four-byte format
 

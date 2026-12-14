@@ -64,6 +64,19 @@ def check_gcm(page, output):
         raise ValueError(f"{page}: streaming GCM differs from NIST example 4: {output!r}")
 
 
+def check_hash_macs(page, output):
+    key = bytes(range(0x40, 0x60))
+    expected = []
+    for digest in ("sha1", "sha224", "sha256", "sha384", "sha512"):
+        tag = hmac.digest(key, b"payload", digest).hex()
+        expected.append(f"hmac-{digest} {tag} {tag[:8]}")
+    # OpenSSL KMAC256, custom=demo, size=32 and size=4. The output
+    # length enters the calculation, so compute each tag separately.
+    expected.append("kmac256 d0c2ccac5a4ce6467ceafb45b320ecd08a7d93e0b8c573402054cf0138a4c9b1 a9135fa6")
+    if output.lower().splitlines() != expected:
+        raise ValueError(f"{page}: unexpected HMAC or KMAC256 results {output!r}")
+
+
 def check_mac(page, output):
     # AES-CMAC example 2 for each NIST key size. Both legacy records
     # authenticate the seven ASCII bytes of "payload" with the guide keys.
@@ -117,7 +130,7 @@ class ExampleRun:
         self.language = language
         self.executed = 0
         self.compiled_only = 0
-        self.pending = set(CHECKS) | set(SHORT_PACKETS)
+        self.pending = set(CHECKS) | set(SHORT_PACKETS) | {"hash-macs"}
 
     def execute(self, page, command, *, program, **options):
         self.executed += 1
@@ -130,6 +143,9 @@ class ExampleRun:
         if not selector or selector.search(program):
             check(page, result.stdout)
             self.pending.discard(page.stem)
+        if page.stem == "mac" and re.search(r"^hmac-sha", result.stdout, re.I | re.M):
+            check_hash_macs(page, result.stdout)
+            self.pending.remove("hash-macs")
         if page.stem == "aead":
             for line in result.stdout.lower().splitlines():
                 label = line.partition(" ")[0]

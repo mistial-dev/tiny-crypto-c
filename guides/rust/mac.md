@@ -19,12 +19,14 @@ Their tags have different values even for the same message.
 
 From the parent directory of your library checkout, create a sibling
 application. The Cargo features below enable generation and verification
-for HMAC-SHA-256, AES-CMAC, three-key TDEA-CMAC and KMAC256.
+for all five HMAC hashes, AES-CMAC, three-key TDEA-CMAC and KMAC256.
+For just the first program, enable only `hmac-sha256-generate` and
+`hmac-sha256-verify`.
 
 ```sh
 cargo new mac-check
 cd mac-check
-cargo add --path ../tiny-crypto-c/bindings/rust/safe --features hmac-sha256-generate,hmac-sha256-verify,aes128-cmac-generate,aes128-cmac-verify,tdea3-cmac-generate,tdea3-cmac-verify,kmac256-generate,kmac256-verify
+cargo add --path ../tiny-crypto-c/bindings/rust/safe --features hmac-sha1-generate,hmac-sha1-verify,hmac-sha224-generate,hmac-sha224-verify,hmac-sha256-generate,hmac-sha256-verify,hmac-sha384-generate,hmac-sha384-verify,hmac-sha512-generate,hmac-sha512-verify,aes128-cmac-generate,aes128-cmac-verify,tdea3-cmac-generate,tdea3-cmac-verify,kmac256-generate,kmac256-verify
 ```
 
 The retail MAC example selects its algorithm and padding method in
@@ -240,6 +242,137 @@ The regular methods require at least `kmac256::MIN_TAG_BYTES`. Use the
 explicit short-tag methods only for formats that specify a shorter tag
 and limit failed verification attempts per key.
 
+## Stream HMAC and KMAC256 and check short tags
+
+Suppose an old record format reserves four bytes for the tag. For HMAC,
+those four bytes are the start of the full tag. For KMAC256, request
+four bytes when you finish the stream. Compare the first eight hex
+digits in the two output columns to see the difference.
+
+Use this example to check an existing format. A four-byte tag gives a
+guesser only 32 bits to match. Enforce the exact length specified by
+the format and limit failed attempts per key. Use full tags for new
+formats and keep SHA-1 for legacy records.
+
+The program uses the same public test key, bytes `40` through `5f` in
+hexadecimal, in all six rows. Each row shows the algorithm, its full
+tag and its four-byte tag. The HMAC types return arrays of different
+sizes, so the macro repeats the same calls for each type. Read the
+`Sha256` row as the first example with two extra checks, one for a
+regular truncated tag and one for a short tag.
+
+```rust
+use tiny_crypto_rust::{
+    mac::{
+        hmac::{Sha1, Sha224, Sha256, Sha384, Sha512},
+        kmac256,
+    },
+    Error,
+};
+
+fn show(name: &str, full: &[u8], short: &[u8]) {
+    print!("{name}");
+    for tag in [full, short] {
+        print!(" ");
+        for byte in tag {
+            print!("{byte:02x}");
+        }
+    }
+    println!();
+}
+
+fn changed<const N: usize>(mut tag: [u8; N]) -> [u8; N] {
+    tag[0] ^= 1;
+    tag
+}
+
+fn main() -> Result<(), Error> {
+    let key: [u8; 32] = core::array::from_fn(|i| 0x40 + i as u8);
+    let message = b"payload";
+
+    macro_rules! check_hmac {
+        ($hash:ident, $name:literal) => {{
+            let full = $hash::authenticate(&key, message)?;
+            let mut stream = $hash::authenticator(&key)?;
+            stream.update(b"pay")?;
+            stream.update(b"load")?;
+            assert_eq!(stream.finalize()?, full);
+            $hash::verify(&key, message, &full)?;
+            assert_eq!(
+                $hash::verify(&key, message, &changed(full)),
+                Err(Error::Invalid)
+            );
+
+            let mut prefix = [0; $hash::MIN_TAG_BYTES];
+            $hash::authenticate_into(&key, message, &mut prefix)?;
+            assert_eq!(prefix, full[..prefix.len()]);
+            $hash::verify(&key, message, &prefix)?;
+
+            let mut short = [0; 4];
+            $hash::authenticate_short_tag(&key, message, &mut short)?;
+            assert_eq!(short, full[..4]);
+            $hash::verify_short_tag(&key, message, &short)?;
+            assert_eq!(
+                $hash::verify_short_tag(&key, message, &changed(short)),
+                Err(Error::Invalid)
+            );
+            show($name, &full, &short);
+        }};
+    }
+
+    check_hmac!(Sha1, "hmac-sha1");
+    check_hmac!(Sha224, "hmac-sha224");
+    check_hmac!(Sha256, "hmac-sha256");
+    check_hmac!(Sha384, "hmac-sha384");
+    check_hmac!(Sha512, "hmac-sha512");
+
+    let purpose = b"demo";
+    let mut full = [0; 32];
+    kmac256::authenticate_into(&key, message, purpose, &mut full)?;
+    let mut short = [0; 4];
+    kmac256::authenticate_short_tag(&key, message, purpose, &mut short)?;
+
+    // Each finalization consumes its stream, so start one for each length.
+    let read_record = || -> Result<_, Error> {
+        let mut stream = kmac256::Authenticator::new(&key, purpose)?;
+        stream.update(b"pay")?;
+        stream.update(b"load")?;
+        Ok(stream)
+    };
+    let mut streamed = [0; 32];
+    read_record()?.finalize_into(&mut streamed)?;
+    assert_eq!(streamed, full);
+    kmac256::verify(&key, message, purpose, &full)?;
+    assert_eq!(
+        kmac256::verify(&key, message, purpose, &changed(full)),
+        Err(Error::Invalid)
+    );
+
+    let mut streamed_short = [0; 4];
+    read_record()?.finalize_short_tag(&mut streamed_short)?;
+    assert_eq!(streamed_short, short);
+    kmac256::verify_short_tag(&key, message, purpose, &short)?;
+    assert_eq!(
+        kmac256::verify_short_tag(&key, message, purpose, &changed(short)),
+        Err(Error::Invalid)
+    );
+    show("kmac256", &full, &short);
+    Ok(())
+}
+```
+
+For HMAC, `TAG_BYTES` gives the full size. In this build the regular
+range starts at 16 bytes for SHA-1, SHA-224 and SHA-256, 24 for SHA-384
+and 32 for SHA-512. A stream always returns the full HMAC. For KMAC256
+the regular range starts at eight bytes. The 32-byte length above is
+a choice for this example.
+
+Each module's `SHORT_TAG_MIN_BYTES` is four. The short methods accept
+lengths from that floor up to, but excluding, `MIN_TAG_BYTES`. Using
+the wrong method for a four-byte tag returns `Error::Argument`. A
+changed four-byte tag passed to the short verifier returns
+`Error::Invalid`. Reject the record in either case.
+
 ## Stream a record and verify a legacy four-byte tag
 
 Suppose the first read returns seven bytes of a 16-byte record. Pass
@@ -406,6 +539,11 @@ The [standalone Rust client](/rust/operations/) groups the operations in
 or the two- or three-key TDEA variant. Use `Kmac256` to set a customization
 string. For the retail example, configure `Iso9797` with
 `IsoAlgorithm::Algorithm3` and `Padding::Method2`.
+
+Check the protocol length against `Algorithm::minimum_tag_len` for one-shot
+HMAC and CMAC, or `Kmac256::minimum_tag_len` for KMAC. Pass the selected
+`TagPolicy`. A result of `None` means that policy is unavailable. Check
+the direction separately with `tag_len` or `available`.
 
 Start a host CMAC stream with `Algorithm::AesCmac.stream(&key_bytes)?`.
 Use `set_iv` before the first update when the protocol specifies a

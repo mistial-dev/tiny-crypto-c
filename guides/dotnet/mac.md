@@ -2,7 +2,7 @@
 
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-# Authenticate a message with HMAC-SHA-256
+# Authenticate a message with HMAC, CMAC, a retail MAC or KMAC256
 
 A sender and receiver share a secret key. The sender sends `payload`
 in the clear along with a 32-byte message authentication code (MAC).
@@ -173,6 +173,116 @@ A verification mismatch returns `false`. An unavailable operation throws
 Invalid lengths can raise `ArgumentException`. Use `shortTag: true` only
 for a permitted short length required by the protocol, with limits on
 failed attempts.
+
+## Authenticate a message in two reads
+
+A connection can deliver `pay` and `load` in separate reads. Start a
+stream once for the message, feed both pieces in order and finish once.
+The result must match the tag for `payload` in one call. Computing a
+separate tag for each read would make the result depend on the network.
+
+This program uses a public test key and prints one line per algorithm.
+The middle column holds the full HMAC or a 32-byte KMAC256. The last
+column reproduces an existing four-byte field. Only use short tags when
+a protocol requires them and limits failed attempts. Select the algorithm
+and length from the protocol before accepting a message. The loop below
+compares formats on test data. A receiver should check just the agreed
+format. Reserve SHA-1 for legacy traffic.
+
+Use the full native build and run this as a separate
+[console program](/dotnet/examples/).
+
+```csharp
+using System;
+using System.Security.Cryptography;
+using OpenPhysical.TinyCryptoNet;
+
+byte[] key = new byte[32];
+for (int i = 0; i < key.Length; ++i)
+    key[i] = (byte)(0x40 + i);
+ReadOnlySpan<byte> message = "payload"u8;
+(string Label, MacAlgorithm Algorithm)[] algorithms = [
+    ("hmac-sha1", MacAlgorithm.HmacSha1),
+    ("hmac-sha224", MacAlgorithm.HmacSha224),
+    ("hmac-sha256", MacAlgorithm.HmacSha256),
+    ("hmac-sha384", MacAlgorithm.HmacSha384),
+    ("hmac-sha512", MacAlgorithm.HmacSha512)
+];
+
+foreach (var (label, algorithm) in algorithms)
+{
+    int size = Mac.GetGenerationSize(algorithm);
+    if (size == 0 || size != IncrementalMac.GetSize(algorithm) ||
+        size != Mac.GetVerificationSize(algorithm))
+        throw new NotSupportedException($"Build needs all three operations for {algorithm}.");
+
+    byte[] full = new byte[size];
+    Mac.Compute(algorithm, key, message, full);
+    using var stream = new IncrementalMac(algorithm, key);
+    stream.AppendData(message[..3]);
+    stream.AppendData(message[3..]);
+    byte[] streamed = new byte[size];
+    if (stream.Finish(streamed) != size || !streamed.AsSpan().SequenceEqual(full))
+        throw new CryptographicException("HMAC streams disagree.");
+    CheckHmac(algorithm, key, message, full);
+
+    if (Mac.GetMinimumSize(algorithm, shortTag: true) is 0 or > 4 ||
+        Mac.GetMinimumSize(algorithm) <= 4)
+        throw new NotSupportedException("Build cannot check four-byte HMACs.");
+    byte[] shortTag = new byte[4];
+    Mac.Compute(algorithm, key, message, shortTag, shortTag: true);
+    if (!shortTag.AsSpan().SequenceEqual(full.AsSpan(0, 4)))
+        throw new CryptographicException("Unexpected short HMAC.");
+    CheckHmac(algorithm, key, message, shortTag, shortTag: true);
+    Console.WriteLine($"{label} {Convert.ToHexString(full)} {Convert.ToHexString(shortTag)}");
+}
+
+MacOperation[] operations = [MacOperation.Generate, MacOperation.Stream, MacOperation.Verify];
+foreach (MacOperation operation in operations)
+    if (!Kmac256.IsAvailable(operation))
+        throw new NotSupportedException($"Build lacks KMAC256 {operation}.");
+
+if (Kmac256.GetMinimumSize(shortTag: true) is 0 or > 4 || Kmac256.GetMinimumSize() <= 4)
+    throw new NotSupportedException("Build cannot check four-byte KMACs.");
+byte[] regular = ComputeKmac(key, message, 32);
+byte[] compact = ComputeKmac(key, message, 4, shortTag: true);
+Console.WriteLine($"kmac256 {Convert.ToHexString(regular)} {Convert.ToHexString(compact)}");
+
+static void CheckHmac(MacAlgorithm algorithm, byte[] key, ReadOnlySpan<byte> message,
+    byte[] tag, bool shortTag = false)
+{
+    if (!Mac.Verify(algorithm, key, message, tag, shortTag))
+        throw new CryptographicException("HMAC rejected.");
+    byte[] changed = tag[..];
+    changed[0] ^= 1;
+    if (Mac.Verify(algorithm, key, message, changed, shortTag))
+        throw new CryptographicException("Changed HMAC accepted.");
+}
+
+static byte[] ComputeKmac(byte[] key, ReadOnlySpan<byte> message, int size, bool shortTag = false)
+{
+    ReadOnlySpan<byte> custom = "demo"u8;
+    byte[] tag = new byte[size];
+    Kmac256.Compute(key, message, tag, custom, shortTag);
+    using var stream = new IncrementalKmac256(key, custom);
+    stream.AppendData(message[..3]);
+    stream.AppendData(message[3..]);
+    byte[] streamed = new byte[size];
+    if (stream.Finish(streamed, shortTag) != size || !streamed.AsSpan().SequenceEqual(tag) ||
+        !Kmac256.Verify(key, message, tag, custom, shortTag))
+        throw new CryptographicException("KMAC256 failed.");
+    streamed[0] ^= 1;
+    if (Kmac256.Verify(key, message, streamed, custom, shortTag))
+        throw new CryptographicException("Changed KMAC256 accepted.");
+    return tag;
+}
+```
+
+The four-byte HMAC-SHA-256 is `3b3c7b98`, the first four bytes of the
+full result. KMAC256 gives `a9135fa6` for four bytes, while its 32-byte
+result starts with `d0c2ccac`. The requested length changes the input.
+Open a fresh KMAC256 stream for each length.
+The `shortTag: true` option selects the short-tag API for this field.
 
 ## Stream a CMAC and check an existing four-byte format
 

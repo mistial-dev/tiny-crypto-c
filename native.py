@@ -122,6 +122,18 @@ protocol's tag length before comparing the tag.
     return text
 
 
+# Keep literals and comments out of the operation index. A function can
+# also be passed as a callback or selected by a conditional expression.
+C_NONCODE = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""", re.S)
+
+
+def example_functions(code, names):
+    code = C_NONCODE.sub(" ", code)
+    calls = names.intersection(re.findall(r"\b(TC_\w+)\s*\(", code))
+    callbacks = names.intersection(re.findall(r"[,?]\s*(TC_\w+)\s*(?=[:,)])", code))
+    return calls, callbacks
+
+
 def link_examples(directory):
     """Link indexed C names to the first example that calls each function."""
     index = directory / "operations.md"
@@ -137,9 +149,8 @@ def link_examples(directory):
         def anchor(match):
             nonlocal blocks
             blocks += 1
-            code = re.sub(r"//[^\n]*|/\*.*?\*/", "", match[1], flags=re.S)
-            calls = names.intersection(re.findall(r"\b(TC_\w+)\s*\(", code))
-            mentioned = names.intersection(re.findall(r"\bTC_\w+\b", code))
+            calls, callbacks = example_functions(match[1], names)
+            mentioned = calls | callbacks
             if not mentioned:
                 return match[0]
             fragment = f"example-{blocks}"
@@ -162,7 +173,7 @@ def link_examples(directory):
     # Keep every completed header covered when operations move or are added.
     for header in (
         "aes.h", "aes_dynamic.h", "aes_kw.h", "an10922.h", "blake2.h", "common.h",
-        "crc.h", "des.h", "fascn.h", "gzip.h", "hkdf.h", "md5.h", "osdp_sc.h",
+        "crc.h", "des.h", "fascn.h", "gzip.h", "hash.h", "hkdf.h", "kmac.h", "md5.h", "osdp_sc.h",
         "piv_chuid.h", "piv_discovery.h", "piv_sm.h", "piv_sm_authenticate.h",
         "piv_vci.h", "stream.h", "twic_ccl.h", "twic_uuid.h", "x509_crl.h", "x509_crypto.h",
         "x509_store.h", "x509_trust_anchor.h",

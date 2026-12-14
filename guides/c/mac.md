@@ -69,8 +69,8 @@ uses all 32 bytes. For an unkeyed file checksum, see [hashing](/c/hash/).
 ## Run the remaining examples
 
 Each program below replaces `check.c`. Use the same compile command
-with the full profile. Each program prints its algorithm name and `passed`
-after checking a valid tag and rejecting a tag with one bit changed.
+with the full profile. The next four programs print the algorithm name and
+`passed` after checking a valid tag and rejecting a tag with one bit changed.
 
 A different tag returns `TC_MISMATCH`. A bad key length or an invalid
 tag buffer can return `TC_ERROR`. Discard the message in either case.
@@ -276,6 +276,195 @@ int main(void)
 }
 ```
 
+## Stream HMAC and KMAC256 across two reads
+
+Suppose the first read gives you `pay` and the next gives you `load`.
+Call the same update function twice on one stream. The result must match a single
+call with the seven bytes of `payload`. This program uses the public test
+key `40 41 … 5f` in hex and the KMAC customization string `demo`.
+
+Each line shows the algorithm, the full tag used in this example and a
+four-byte tag for a legacy record. Only use the short calls for a format
+that requires them. Fix the expected tag size before reading the packet.
+A receiver that accepts any length lets a sender choose a shorter check.
+
+- HMAC keeps the first four bytes of the full tag. Compare the start of
+  the HMAC-SHA-256 result with its last column, `3b3c7b98`. Use SHA-1
+  only when an existing protocol requires it.
+- KMAC256 includes the requested length in the calculation. The 32-byte
+  result starts with `d0c2ccac`. Requesting four bytes gives `a9135fa6`.
+  Call `TC_KMAC256_init` again before the second pass.
+
+Each hash has its own context type. Find your hash in the program and
+use its `init`, `update` and `final` sequence. HMAC needs space for the
+whole digest at finalization. The one-shot and verification calls share
+signatures across hashes, so `check_tags` tests them together. Each
+streaming function clears its context even if an update fails.
+
+```c
+#include <tiny_crypto/hash.h>
+#include <tiny_crypto/kmac.h>
+#include <stdio.h>
+#include <string.h>
+
+static const uint8_t input[] = {'p', 'a', 'y', 'l', 'o', 'a', 'd'};
+static const TC_bytes message = {input, sizeof input};
+static const TC_bytes first = {input, 3}, rest = {input + 3, sizeof input - 3};
+
+static void print_tags(const char *name, TC_bytes full, TC_bytes compact)
+{
+    printf("%s ", name);
+    for (size_t i = 0; i < full.length; ++i)
+        printf("%02x", (unsigned)full.data[i]);
+    putchar(' ');
+    for (size_t i = 0; i < compact.length; ++i)
+        printf("%02x", (unsigned)compact.data[i]);
+    putchar('\n');
+}
+
+typedef TC_status Generate(TC_bytes, TC_bytes, TC_buffer);
+typedef TC_status Verify(TC_bytes, TC_bytes, TC_bytes);
+
+static int check_tags(const char *name, TC_bytes key, TC_bytes streamed,
+                      Generate *digest, Verify *verify,
+                      Generate *digest_short, Verify *verify_short)
+{
+    uint8_t full[TC_SHA512_DIGESTLEN], compact[4];
+    const TC_bytes received = {compact, sizeof compact};
+    if (streamed.length > sizeof full ||
+        digest(key, message, (TC_buffer){full, streamed.length}) != TC_OK ||
+        memcmp(full, streamed.data, streamed.length) != 0 ||
+        verify(key, message, streamed) != TC_OK ||
+        digest_short(key, message, (TC_buffer){compact, sizeof compact}) != TC_OK ||
+        memcmp(full, compact, sizeof compact) != 0 ||
+        verify_short(key, message, received) != TC_OK)
+        return 0;
+
+    compact[0] ^= 1;
+    if (verify_short(key, message, received) != TC_MISMATCH) return 0;
+    compact[0] ^= 1;
+    print_tags(name, streamed, received);
+    return 1;
+}
+
+static int check_sha1(TC_bytes key)
+{
+    struct TC_HMAC_SHA1_ctx ctx;
+    uint8_t tag[TC_SHA1_DIGESTLEN];
+    int ok = TC_HMAC_SHA1_init(&ctx, key) == TC_OK &&
+             TC_HMAC_SHA1_update(&ctx, first) == TC_OK &&
+             TC_HMAC_SHA1_update(&ctx, rest) == TC_OK &&
+             TC_HMAC_SHA1_final(&ctx, tag) == TC_OK;
+    TC_HMAC_SHA1_ctx_clear(&ctx);
+    return ok && check_tags("hmac-sha1", key, (TC_bytes){tag, sizeof tag},
+                            TC_HMAC_SHA1_digest, TC_HMAC_SHA1_verify,
+                            TC_HMAC_SHA1_digest_short_tag, TC_HMAC_SHA1_verify_short_tag);
+}
+
+static int check_sha224(TC_bytes key)
+{
+    struct TC_HMAC_SHA224_ctx ctx;
+    uint8_t tag[TC_SHA224_DIGESTLEN];
+    int ok = TC_HMAC_SHA224_init(&ctx, key) == TC_OK &&
+             TC_HMAC_SHA224_update(&ctx, first) == TC_OK &&
+             TC_HMAC_SHA224_update(&ctx, rest) == TC_OK &&
+             TC_HMAC_SHA224_final(&ctx, tag) == TC_OK;
+    TC_HMAC_SHA224_ctx_clear(&ctx);
+    return ok && check_tags("hmac-sha224", key, (TC_bytes){tag, sizeof tag},
+                            TC_HMAC_SHA224_digest, TC_HMAC_SHA224_verify,
+                            TC_HMAC_SHA224_digest_short_tag, TC_HMAC_SHA224_verify_short_tag);
+}
+
+static int check_sha256(TC_bytes key)
+{
+    struct TC_HMAC_SHA256_ctx ctx;
+    uint8_t tag[TC_SHA256_DIGESTLEN];
+    int ok = TC_HMAC_SHA256_init(&ctx, key) == TC_OK &&
+             TC_HMAC_SHA256_update(&ctx, first) == TC_OK &&
+             TC_HMAC_SHA256_update(&ctx, rest) == TC_OK &&
+             TC_HMAC_SHA256_final(&ctx, tag) == TC_OK;
+    TC_HMAC_SHA256_ctx_clear(&ctx);
+    return ok && check_tags("hmac-sha256", key, (TC_bytes){tag, sizeof tag},
+                            TC_HMAC_SHA256_digest, TC_HMAC_SHA256_verify,
+                            TC_HMAC_SHA256_digest_short_tag, TC_HMAC_SHA256_verify_short_tag);
+}
+
+static int check_sha384(TC_bytes key)
+{
+    struct TC_HMAC_SHA384_ctx ctx;
+    uint8_t tag[TC_SHA384_DIGESTLEN];
+    int ok = TC_HMAC_SHA384_init(&ctx, key) == TC_OK &&
+             TC_HMAC_SHA384_update(&ctx, first) == TC_OK &&
+             TC_HMAC_SHA384_update(&ctx, rest) == TC_OK &&
+             TC_HMAC_SHA384_final(&ctx, tag) == TC_OK;
+    TC_HMAC_SHA384_ctx_clear(&ctx);
+    return ok && check_tags("hmac-sha384", key, (TC_bytes){tag, sizeof tag},
+                            TC_HMAC_SHA384_digest, TC_HMAC_SHA384_verify,
+                            TC_HMAC_SHA384_digest_short_tag, TC_HMAC_SHA384_verify_short_tag);
+}
+
+static int check_sha512(TC_bytes key)
+{
+    struct TC_HMAC_SHA512_ctx ctx;
+    uint8_t tag[TC_SHA512_DIGESTLEN];
+    int ok = TC_HMAC_SHA512_init(&ctx, key) == TC_OK &&
+             TC_HMAC_SHA512_update(&ctx, first) == TC_OK &&
+             TC_HMAC_SHA512_update(&ctx, rest) == TC_OK &&
+             TC_HMAC_SHA512_final(&ctx, tag) == TC_OK;
+    TC_HMAC_SHA512_ctx_clear(&ctx);
+    return ok && check_tags("hmac-sha512", key, (TC_bytes){tag, sizeof tag},
+                            TC_HMAC_SHA512_digest, TC_HMAC_SHA512_verify,
+                            TC_HMAC_SHA512_digest_short_tag, TC_HMAC_SHA512_verify_short_tag);
+}
+
+static int check_kmac(TC_bytes key)
+{
+    const uint8_t label[] = {'d', 'e', 'm', 'o'};
+    const TC_bytes custom = {label, sizeof label};
+    struct TC_KMAC256_ctx ctx;
+    uint8_t full[32], compact[4], streamed[32], streamed_short[4];
+    const TC_bytes tag = {full, sizeof full}, received = {compact, sizeof compact};
+
+    int ok = TC_KMAC256_init(&ctx, key, custom) == TC_OK &&
+             TC_KMAC256_update(&ctx, first) == TC_OK &&
+             TC_KMAC256_update(&ctx, rest) == TC_OK &&
+             TC_KMAC256_final(&ctx, (TC_buffer){streamed, sizeof streamed}) == TC_OK &&
+             TC_KMAC256_init(&ctx, key, custom) == TC_OK &&
+             TC_KMAC256_update(&ctx, first) == TC_OK &&
+             TC_KMAC256_update(&ctx, rest) == TC_OK &&
+             TC_KMAC256_final_short_tag(&ctx, (TC_buffer){streamed_short, sizeof streamed_short}) == TC_OK;
+    TC_KMAC256_ctx_clear(&ctx);
+    if (!ok ||
+        TC_KMAC256_digest(key, message, custom, (TC_buffer){full, sizeof full}) != TC_OK ||
+        memcmp(full, streamed, sizeof full) != 0 ||
+        TC_KMAC256_verify(key, message, custom, tag) != TC_OK ||
+        TC_KMAC256_digest_short_tag(key, message, custom,
+                                    (TC_buffer){compact, sizeof compact}) != TC_OK ||
+        memcmp(compact, streamed_short, sizeof compact) != 0 ||
+        TC_KMAC256_verify_short_tag(key, message, custom, received) != TC_OK)
+        return 0;
+
+    compact[0] ^= 1;
+    if (TC_KMAC256_verify_short_tag(key, message, custom, received) != TC_MISMATCH)
+        return 0;
+    compact[0] ^= 1;
+    print_tags("kmac256", tag, received);
+    return 1;
+}
+
+int main(void)
+{
+    uint8_t key[32];
+    for (size_t i = 0; i < sizeof key; ++i)
+        key[i] = (uint8_t)(0x40 + i);
+    const TC_bytes secret = {key, sizeof key};
+    int ok = check_sha1(secret) && check_sha224(secret) && check_sha256(secret) &&
+             check_sha384(secret) && check_sha512(secret) && check_kmac(secret);
+    TC_secure_zero(key, sizeof key);
+    return ok ? 0 : 1;
+}
+```
+
 ## Select the MAC operations
 
 These examples use the default eight-byte `TC_MIN_TAG_LEN` and a build
@@ -284,7 +473,9 @@ algorithm and the directions your application uses.
 
 - For HMAC-SHA-256, enable `TINY_CRYPTO_ENABLE_SHA256`,
   `TINY_CRYPTO_ENABLE_HMAC`, `TINY_CRYPTO_HMAC_SHA256_GENERATE_ONESHOT`
-  and `TINY_CRYPTO_HMAC_SHA256_VERIFY`.
+  and `TINY_CRYPTO_HMAC_SHA256_VERIFY`. For the two-read example, add
+  `TINY_CRYPTO_HMAC_SHA256_GENERATE_STREAM` and enable the same options
+  for SHA1, SHA224, SHA384 and SHA512.
 - For AES-CMAC, enable `TINY_CRYPTO_ENABLE_AES` and
   `TINY_CRYPTO_AES_ENABLE_CMAC`. Include 128 in
   `TINY_CRYPTO_AES_CMAC_GENERATE_WIDTHS` and
@@ -298,7 +489,8 @@ algorithm and the directions your application uses.
   `TINY_CRYPTO_DES_ISO9797_ALG3_TDEA2_VERIFY_PADDINGS=method2`
   for the retail MAC.
 - For KMAC256, enable `TINY_CRYPTO_ENABLE_KMAC256`,
-  `TINY_CRYPTO_KMAC256_GENERATE_ONESHOT` and `TINY_CRYPTO_KMAC256_VERIFY`.
+  `TINY_CRYPTO_KMAC256_GENERATE_ONESHOT`, `TINY_CRYPTO_KMAC256_VERIFY`
+  and `TINY_CRYPTO_KMAC256_GENERATE_STREAM`.
 
 ## Stream a MAC across read boundaries
 

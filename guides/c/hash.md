@@ -73,8 +73,10 @@ int main(void)
         TC_SHA256_final(&sha.sha256, streamed) != TC_OK ||
         memcmp(direct, streamed, TC_SHA256_DIGESTLEN) != 0 ||
         !check(streamed, TC_SHA256_DIGESTLEN,
-               "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"))
+               "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")) {
+        TC_SHA256_ctx_clear(&sha.sha256);
         goto cleanup;
+    }
 
     if (TC_SHA224_digest(all, direct) != TC_OK ||
         TC_SHA224_init(&sha.sha224) != TC_OK ||
@@ -83,8 +85,10 @@ int main(void)
         TC_SHA224_final(&sha.sha224, streamed) != TC_OK ||
         memcmp(direct, streamed, TC_SHA224_DIGESTLEN) != 0 ||
         !check(streamed, TC_SHA224_DIGESTLEN,
-               "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7"))
+               "23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7")) {
+        TC_SHA224_ctx_clear(&sha.sha224);
         goto cleanup;
+    }
 
     if (TC_SHA384_digest(all, direct) != TC_OK ||
         TC_SHA384_init(&sha.sha384) != TC_OK ||
@@ -94,8 +98,10 @@ int main(void)
         memcmp(direct, streamed, TC_SHA384_DIGESTLEN) != 0 ||
         !check(streamed, TC_SHA384_DIGESTLEN,
                "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed"
-               "8086072ba1e7cc2358baeca134c825a7"))
+               "8086072ba1e7cc2358baeca134c825a7")) {
+        TC_SHA384_ctx_clear(&sha.sha384);
         goto cleanup;
+    }
 
     if (TC_SHA512_digest(all, direct) != TC_OK ||
         TC_SHA512_init(&sha.sha512) != TC_OK ||
@@ -105,8 +111,10 @@ int main(void)
         memcmp(direct, streamed, TC_SHA512_DIGESTLEN) != 0 ||
         !check(streamed, TC_SHA512_DIGESTLEN,
                "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a"
-               "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"))
+               "2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f")) {
+        TC_SHA512_ctx_clear(&sha.sha512);
         goto cleanup;
+    }
 
     if (TC_SHA1_digest(all, direct) != TC_OK ||
         TC_SHA1_init(&sha.sha1) != TC_OK ||
@@ -115,8 +123,10 @@ int main(void)
         TC_SHA1_final(&sha.sha1, streamed) != TC_OK ||
         memcmp(direct, streamed, TC_SHA1_DIGESTLEN) != 0 ||
         !check(streamed, TC_SHA1_DIGESTLEN,
-               "a9993e364706816aba3e25717850c26c9cd0d89d"))
+               "a9993e364706816aba3e25717850c26c9cd0d89d")) {
+        TC_SHA1_ctx_clear(&sha.sha1);
         goto cleanup;
+    }
 
     if (TC_BLAKE2S_init(&small, 32, (TC_bytes){NULL, 0}) != TC_OK ||
         TC_BLAKE2S_update(&small, first) != TC_OK ||
@@ -141,7 +151,6 @@ int main(void)
 
     result = 0;
 cleanup:
-    TC_secure_zero(&sha, sizeof sha);
     TC_BLAKE2S_ctx_clear(&small);
     TC_BLAKE2B_ctx_clear(&large);
     return result;
@@ -186,8 +195,9 @@ partial hash. Otherwise you could publish a digest of a truncated file.
 
 Each successful SHA or BLAKE2 `_final` call wipes its context.
 Call the corresponding `_init` again for a new message. If you stop
-early, clear the active context. The cleanup block wipes the entire SHA
-union and clears both BLAKE2 contexts.
+early, call the clear function for the active member of the union. For
+example, a failed SHA-384 update goes through `TC_SHA384_ctx_clear`
+before control reaches the shared BLAKE2 cleanup.
 
 ## Choose an output length
 
