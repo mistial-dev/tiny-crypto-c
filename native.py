@@ -164,7 +164,7 @@ def link_examples(directory):
         "aes.h", "aes_dynamic.h", "aes_kw.h", "an10922.h", "blake2.h", "common.h",
         "crc.h", "des.h", "fascn.h", "gzip.h", "hkdf.h", "md5.h", "osdp_sc.h",
         "piv_chuid.h", "piv_discovery.h", "piv_sm.h", "piv_sm_authenticate.h",
-        "piv_vci.h", "stream.h", "twic_uuid.h", "x509_crl.h", "x509_crypto.h",
+        "piv_vci.h", "stream.h", "twic_ccl.h", "twic_uuid.h", "x509_crl.h", "x509_crypto.h",
         "x509_store.h", "x509_trust_anchor.h",
     ):
         section = text.split(f"### {header}\n", 1)[1].split("### ", 1)[0]
@@ -195,7 +195,6 @@ CASES = {
     "piv-card-check": ("piv_card_check", "PIV card report"),
     "rsa": ("rsa", "RSA workspace view"),
     "twic-barcode": ("credentials", "AAMVA lookup"),
-    "twic-ccl": ("twic_ccl", "TWIC CCL parses"),
     "x509-crl": ("x509_readers", "CRL parsing"),
     "x509-ocsp": ("x509_validation", "X.509 OCSP"),
     "x509-path": ("x509_validation", "X.509 path building"),

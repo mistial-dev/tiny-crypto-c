@@ -6,6 +6,11 @@ import re
 import subprocess
 
 
+def check_ccl(page, output):
+    if output.splitlines() != ["2 records, revision 2"]:
+        raise ValueError(f"{page}: expected two staged records and a published replacement")
+
+
 def check_piv_sm(page, output):
     if output.splitlines() != ["PIV response"]:
         raise ValueError(f"{page}: expected the authenticated second response")
@@ -86,6 +91,7 @@ STREAM_CALLS = {
     "mac": re.compile(r"(?:set_iv|SetIv|set_chaining_value)\s*\("),
 }
 CHECKS = {
+    "twic-ccl": check_ccl,
     "piv-sm": check_piv_sm,
     "hash": check_hashes,
     "hkdf": check_hkdf,

@@ -149,7 +149,7 @@ def material(lang, stem):
         text += "\n\n" + docs[stem][docs[stem].index("## Inputs and outputs"):]
     if lang == "c" and stem == "der":
         text += "\n\n## Select C readers at build time\n\n" + body(docs[stem]).split("## Read a SHA-256 algorithm identifier", 1)[0] + docs[stem].split("## Readers", 1)[1]
-    if lang == "c" and stem in ("tlv", "scp", "x509-crypto", "x509-store", "ec", "md5", "rsa", "osdp-sc", "credential-validation"):
+    if lang == "c" and stem in ("twic-ccl", "tlv", "scp", "x509-crypto", "x509-store", "ec", "md5", "rsa", "osdp-sc", "credential-validation"):
         text += "\n\n## Native reference\n\n" + body(docs[stem])
     if lang == "cpp":
         text += native.example(LIB, stem)
@@ -225,7 +225,7 @@ def chapter(lang, slug, label, stems):
         sections.append(material(lang, slug))
     for stem in available:
         content = material(lang, stem)
-        if stem == "x509-store":
+        if stem in ("twic-ccl", "x509-store"):
             code = example_code(lang, content)
             for method in ("prepare", "publish", "acquire"):
                 if not re.search(rf"{method}\(", code, re.I):
