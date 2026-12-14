@@ -15,7 +15,7 @@ CHAPTERS = {
         "des": ("DES and Triple DES", ["des"]),
         "aead": ("AES authenticated encryption", ["aead"]),
         "mac": ("Message authentication codes", ["mac"]),
-        "hash": ("SHA-2 and BLAKE2 hashing", ["hash"]),
+        "hash": ("SHA-1, SHA-2 and BLAKE2 hashing", ["hash"]),
         "stream": ("ChaCha20 and Salsa20 streams", ["stream"]),
     },
     "Data formats": {

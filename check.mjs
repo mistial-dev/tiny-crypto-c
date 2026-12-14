@@ -48,7 +48,7 @@ try {
         ["des", [/CFB1/i, /CFB8/i, /CFB64/i, /ECB/, /CBC/, /decrypt/i, /legacy|existing/i]],
         ["aead", [/GCM/i, /CCM/i, /EAX/i, /prime/i, /SIV/i, /reject/i, /nonce/i]],
         ["mac", [/HMAC/i, /CMAC/i, /9797/, /KMAC/i, /reject/i, /32/]],
-        ["hash", [/SHA.?256/i, /BLAKE2s/i]],
+        ["hash", [/SHA.?1/i, /SHA.?224/i, /SHA.?256/i, /SHA.?384/i, /SHA.?512/i, /BLAKE2s/i, /BLAKE2b/i]],
         ["stream", [/ChaCha20/i, /Salsa20/i, /70/, /counter/i]],
         ["ec", [/P-?256/i, /ECDSA/i, /signature/i, /point/i]],
         ["kdf", [/SSKDF/i, /KBKDF/i, /feedback/i, /pipeline/i, /counter/i]],

@@ -16,19 +16,15 @@ For messages between parties with a shared secret, use a
 
 ## Hash the same three bytes two ways
 
-Run this in the [.NET console project](/dotnet/examples/). Each hash
-receives the UTF-8 bytes of `a` and then `bc`. The program checks the
-complete digests of `abc`, with no space or newline. Both algorithms
-produce 32 bytes in this example.
+Run this in the [.NET console project](/dotnet/examples/). The program
+hashes the UTF-8 bytes of `abc` in one call, then feeds `a` and `bc`
+to a stream. Both SHA results must match the expected digest for the
+same three bytes. The BLAKE2 checks use two output lengths and a
+keyed example.
 
 ```csharp
 using System;
 using OpenPhysical.TinyCryptoNet;
-
-if (IncrementalDigest.GetSize(DigestAlgorithm.Sha256) != 32)
-    throw new NotSupportedException("Build lacks streaming SHA-256.");
-if (!IncrementalDigest.IsSupported(Blake2Algorithm.Blake2s))
-    throw new NotSupportedException("Build lacks BLAKE2s.");
 
 static void Check(IncrementalDigest hash, string name, string expected)
 {
@@ -42,19 +38,56 @@ static void Check(IncrementalDigest hash, string name, string expected)
     Console.WriteLine($"{name} {actual}");
 }
 
-using (var sha = new IncrementalDigest(DigestAlgorithm.Sha256))
-    Check(sha, "SHA-256",
-        "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD");
+static void CheckSha(DigestAlgorithm algorithm, string expected)
+{
+    int size = Digest.GetSize(algorithm);
+    if (size == 0 || IncrementalDigest.GetSize(algorithm) == 0)
+        throw new NotSupportedException($"Enable both forms of {algorithm}.");
+    byte[] output = new byte[size];
+    int written = Digest.Compute(algorithm, "abc"u8, output);
+    if (Convert.ToHexString(output.AsSpan(0, written)) != expected)
+        throw new InvalidOperationException($"{algorithm} one-shot mismatch.");
+
+    using var sha = new IncrementalDigest(algorithm);
+    Check(sha, algorithm.ToString(), expected);
+}
+
+CheckSha(DigestAlgorithm.Sha256,
+    "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD");
+CheckSha(DigestAlgorithm.Sha224,
+    "23097D223405D8228642A477BDA255B32AADBCE4BDA0B3F7E36C9DA7");
+CheckSha(DigestAlgorithm.Sha384,
+    "CB00753F45A35E8BB5A03D699AC65007272C32AB0EDED1631A8B605A43FF5BED" +
+    "8086072BA1E7CC2358BAECA134C825A7");
+CheckSha(DigestAlgorithm.Sha512,
+    "DDAF35A193617ABACC417349AE20413112E6FA4E89A97EA20A9EEEE64B55D39A" +
+    "2192992A274FC1A836BA3C23A3FEEBBD454D4423643CE80E2A9AC94FA54CA49F");
+CheckSha(DigestAlgorithm.Sha1,
+    "A9993E364706816ABA3E25717850C26C9CD0D89D");
+
+if (!IncrementalDigest.IsSupported(Blake2Algorithm.Blake2s) ||
+    !IncrementalDigest.IsSupported(Blake2Algorithm.Blake2b))
+    throw new NotSupportedException("Enable BLAKE2s and BLAKE2b.");
 
 using (var blake = new IncrementalDigest(Blake2Algorithm.Blake2s, 32))
     Check(blake, "BLAKE2s-256",
         "508C5E8C327C14E2E1A72BA34EEB452F37458B209ED63A294D999B4C86675982");
+using (var blake = new IncrementalDigest(Blake2Algorithm.Blake2s, 16))
+    Check(blake, "BLAKE2s-128", "AA4938119B1DC7B87CBAD0FFD200D0AE");
+using (var blake = new IncrementalDigest(Blake2Algorithm.Blake2b, 32, "key"u8))
+    Check(blake, "Keyed BLAKE2b-256",
+        "0330531D097355A3F72E80D55C1245CCF79F1704431C6E3887938320442C23C0");
 ```
 
-Each line ends in 64 hexadecimal characters. Two digits represent each
-byte. Keep the original bytes when another API expects a binary digest.
+Each byte prints as two hexadecimal digits. The SHA-256 line has 64
+digits and the SHA-512 line has 128. Keep the original bytes when
+another API expects a binary digest.
 
 ## Choose the algorithm and output length
+
+The 20-byte SHA-1 case covers legacy data. Use SHA-256 or another
+SHA-2 variant for new checks. The three ASCII bytes `key` make the
+keyed test reproducible. Keep real authentication keys secret.
 
 `DigestAlgorithm.Sha224`, `Sha256`, `Sha384` and `Sha512` produce 28, 32,
 48 and 64 bytes respectively. When the entire message is available,

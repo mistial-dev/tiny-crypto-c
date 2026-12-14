@@ -148,7 +148,7 @@ EXAMPLE_TASKS = {
     "des": ("des", "cbc", "decrypt", "ctr", "ofb", "cfb1", "cfb8", "cfb64", "inverse"),
     "aead": ("gcm", "ccm", r"eax(?!_?prime)", "eax_?prime", "siv", "tag"),
     "mac": ("hmac", "aes.*cmac", "(?:des|tdea).*cmac", "9797", "kmac"),
-    "hash": ("sha_?256", "blake2"),
+    "hash": ("sha_?1", "sha_?224", "sha_?256", "sha_?384", "sha_?512", "blake2s", "blake2b"),
     "stream": ("chacha20", "salsa20"),
     "ec": (r"verify_?(digest|prehashed|ecdsa)\(", r"(point_|Try)add(_into)?\(",
            r"(point_|Try)multiply(_into)?\(", r"(ec_|derive_?)public_?key\(",

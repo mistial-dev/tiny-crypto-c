@@ -37,7 +37,8 @@ with tempfile.TemporaryDirectory() as directory:
   </ItemGroup>
 </Project>
 """)
-    run("dotnet", "restore", project)
+    artifacts = f"-p:ArtifactsPath={work / 'artifacts'}"
+    run("dotnet", "restore", project, artifacts)
     output.mkdir()
     shutil.copy2(native, output / native.name)
     count = 0
@@ -50,7 +51,7 @@ with tempfile.TemporaryDirectory() as directory:
                 raise SystemExit(f"{source} example {number} needs a managed buffer")
             print(source, number, flush=True)
             (work / "Program.cs").write_text(block)
-            run("dotnet", "build", project, "--no-restore", "-c", "Release", "-o", output,
+            run("dotnet", "build", project, artifacts, "--no-restore", "-c", "Release", "-o", output,
                 "--nologo", "-v", "quiet")
             execute(source, ["dotnet", output / "Lesson.dll"], cwd=library)
             count += 1
