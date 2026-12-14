@@ -10,6 +10,14 @@ CHAPTERS = {
         "api": ("Buffers, errors and work limits", ["api"]),
         "examples": ("Build and run examples", ["examples"]),
     },
+    "Encryption and authentication": {
+        "aes": ("AES block modes", ["aes"]),
+        "des": ("DES and Triple DES", ["des"]),
+        "aead": ("Authenticated encryption with AES-GCM", ["aead"]),
+        "mac": ("Message authentication with HMAC", ["mac"]),
+        "hash": ("SHA-2 and BLAKE2 hashing", ["hash"]),
+        "stream": ("ChaCha20 and Salsa20 streams", ["stream"]),
+    },
     "Data formats": {
         "crc": ("CRC checksums", ["crc"]),
         "tlv": ("TLV framing", ["tlv"]),

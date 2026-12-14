@@ -4,7 +4,11 @@ import re
 
 MODULES = {
     "api": ("Manage buffers, compare tags and erase secrets", "common key source snapshot"),
-    "examples": ("Encrypt packets, hash streams and authenticate messages", "aes aes_dynamic des hash stream blake2 kmac"),
+    "hash": ("Hash a byte stream", "hash blake2"),
+    "stream": ("Process a stream with ChaCha20 or Salsa20", "stream"),
+    "aes": ("Encrypt and decrypt AES blocks", "aes aes_dynamic"),
+    "des": ("Read legacy DES and TDEA records", "des"),
+    "mac": ("Authenticate a message", "kmac"),
     "hkdf": ("Derive keys from secrets, passwords and contexts", "hkdf kdf pbkdf2 sskdf"),
     "aes-kw": ("Wrap and recover key material", "aes_kw"),
     "an10922": ("Diversify a card key", "an10922"),
@@ -57,8 +61,13 @@ def operations(lib, lang):
             if names:
                 remaining -= names
                 task = max(matches)[1]
-                index.append(f"### {path.name}\n\n[{MODULES[task][0]}](/c/{task}/) · "
-                             f"[Declarations](../src/tiny_crypto/{path.name})\n\n"
+                related = [f"[{MODULES[task][0]}](/c/{task}/)"]
+                if any("_GCM_" in n for n in names):
+                    related.append("[Authenticated encryption](/c/aead/)")
+                if any("_HMAC_" in n for n in names):
+                    related.append("[HMAC](/c/mac/)")
+                related.append(f"[Declarations](../src/tiny_crypto/{path.name})")
+                index.append(f"### {path.name}\n\n" + " · ".join(related) + "\n\n"
                              + " · ".join(f"`{name}`" for name in sorted(names)))
     if lang == "c" and remaining:
         raise ValueError(f"Public functions missing from the C reference: {sorted(remaining)}")
@@ -75,14 +84,10 @@ the header as associated data. On decryption, release the result only
 after tag verification. For a protocol with a separate MAC, enforce the
 protocol's tag length before comparing the tag.
 
-- [Authenticated encryption](/c/api/#authenticated-encryption) and [tag lengths](/c/api/#tag-lengths)
-- [Hashes and key derivation](/c/api/#hashes-and-key-derivation)
-- [Message authentication](/c/api/#message-authentication) and [chained CMAC](/c/api/#chained-cmac)
-- [Block modes](/c/api/#block-cipher-modes), [stream ciphers](/c/api/#stream-ciphers) and [DES and TDEA](/c/api/#des-and-tdea)
-
 ## Choose a public header
 
 """
+
     for key, headers in rows.items():
         if headers:
             text += f"- [{MODULES[key][0]}](/{lang}/{key}/) · " + ", ".join(headers) + "\n"

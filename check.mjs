@@ -32,6 +32,9 @@ try {
     for (const language of ["c", "cpp", "rust", "python", "dotnet"]) {
       const path = `/${language}/an10922/`;
       await go(`/${language}/`);
+      for (const slug of ["aes", "des", "mac", "aead", "hash", "stream"]) {
+        await page.locator(`main a[href="/${language}/${slug}/"]`).first().waitFor();
+      }
       await page.locator(`main a[href="${path}"]`).first().click();
       await page.waitForURL(origin + path);
       assert.match(await page.locator("h1").innerText(), /AN10922/i);
@@ -41,6 +44,12 @@ try {
         ["twic", [/UUID/i, /FASC-N/i, /cancell?ed|cancellation/i, /barcode/i]],
         ["crc", [/340bc6d9/i, /cbf43926/i, /bf05/i, /906e/i]],
         ["scp", [/6e3e560916763faa/i, /query/, /9000/]],
+        ["aes", [/CBC/i, /IV/, /decrypt/i, /16/]],
+        ["des", [/ECB/, /CBC/, /decrypt/i, /legacy|existing/i]],
+        ["aead", [/GCM/i, /Changed header rejected/, /nonce/i]],
+        ["mac", [/HMAC/i, /Changed tag rejected/, /32/]],
+        ["hash", [/SHA.?256/i, /BLAKE2s/i]],
+        ["stream", [/ChaCha20/i, /Salsa20/i, /70/, /counter/i]],
         ["aes-kw", [/KWP/, /KW/, /unwrap/i, /length/i]],
         ["operations", [/key/i, /message/i]],
         ["x509", [/issuer/i, /trust/i]],
