@@ -1,0 +1,81 @@
+<!-- SPDX-FileCopyrightText: Mistial Dev -->
+
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+
+# Set a work limit for PBKDF2
+
+A file header tells you how to derive a key from a password. It includes a
+salt, an iteration count and a key length. Before you spend time deriving
+the key, check how much work the file asks for.
+
+PBKDF2 with HMAC-SHA-256 produces 32 bytes per block. A request for **33
+bytes** needs a second block for the last byte. At 10 iterations per block,
+that costs 20 HMAC calls. Try a budget of 19 first, then 20 with the same
+inputs. The second call should produce the following 33 bytes.
+
+```text
+23ce86ad987b9b90be014d07a1a1f076af0ca77a7028a175a8b03d23cd40bf124f
+```
+
+## Check both sides of the limit
+
+These public test inputs use a small iteration count so you can check
+the arithmetic. The password is the seven ASCII bytes of `example`.
+The salt is 16 copies of the byte `0x51`.
+
+Use the [full build](/c/examples/) or enable PBKDF2, HMAC and SHA-256.
+Save the example as `derive.c` and set `prefix` to the installation directory.
+
+```sh
+cc -std=c99 -I"$prefix/include" derive.c "$prefix/lib/libtiny-crypto-c.a" -o derive
+./derive
+```
+
+The output buffer's capacity selects the key length. Give it separate
+storage from the password and salt. A budget error leaves the buffer
+untouched.
+
+```c
+#include <tiny_crypto/pbkdf2.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    const uint8_t password[] = "example";
+    uint8_t salt[16], key[33], original[33];
+    memset(salt, 0x51, sizeof salt);
+    memset(original, 0xa5, sizeof original);
+    memcpy(key, original, sizeof key);
+    const TC_bytes input = {password, sizeof password - 1};
+    const TC_bytes salt_bytes = {salt, sizeof salt};
+    const TC_buffer output = {key, sizeof key};
+
+    int ok = TC_PBKDF2_HMAC_SHA256_derive_bounded(input, salt_bytes, 10, 19, output)
+             == TC_RESULT_LIMIT && memcmp(key, original, sizeof key) == 0;
+    if (ok)
+        ok = TC_PBKDF2_HMAC_SHA256_derive_bounded(input, salt_bytes, 10, 20, output)
+             == TC_OK;
+    if (ok) {
+        for (size_t i = 0; i < sizeof key; ++i)
+            printf("%02x", (unsigned)key[i]);
+        putchar('\n');
+    }
+    TC_secure_zero(key, sizeof key);
+    return ok ? 0 : 1;
+}
+```
+
+
+## Read a file safely
+
+Set a maximum HMAC budget in your application. Computing the budget from
+the file's iteration count would let the file choose the limit. Check the
+salt, password and requested key lengths before allocating memory. Also
+enforce your minimum iteration policy when creating new records.
+
+Only print derived bytes for public test inputs. A successful derivation
+gives you key bytes even for a wrong password. Use the file format's
+[authentication check](/c/aead/) before using the decrypted content.
+If the input is already a shared secret, check whether the format calls for
+[HKDF](/c/hkdf/) instead.

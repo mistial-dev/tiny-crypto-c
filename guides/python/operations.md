@@ -136,33 +136,7 @@ if tag.hex() != "a1c72e74ea3fa9b6" or not crypto.verify_iso9797(*args, data, tag
 Start with the type of input material. A password, a shared secret and an
 existing derivation key serve different purposes.
 
-### Password with a work limit
-
-`pbkdf2_size` gives the digest width. To produce multiple blocks, budget
-one HMAC call per iteration per output block. Here 33 output bytes require
-two SHA-256 blocks. Three iterations make the work limit easy to check in
-this test. Apply the password policy of your system to real inputs.
-
-```python
-algorithm = tc.Digest.SHA256
-password, salt = b"test password", bytes(range(16))
-iterations = 3
-result = bytearray(33)
-width = crypto.pbkdf2_size(algorithm)
-if not width:
-    raise NotImplementedError("PBKDF2-SHA256 unavailable")
-blocks = (len(result) + width - 1) // width
-try:
-    crypto.pbkdf2_into(algorithm, password, salt, iterations, iterations * blocks, result)
-    reference = hashlib.pbkdf2_hmac("sha256", password, salt, iterations, len(result))
-    if not hmac.compare_digest(result, reference):
-        raise RuntimeError("PBKDF2 mismatch")
-finally:
-    result[:] = bytes(len(result))
-```
-
-An insufficient HMAC budget raises `OverflowError`. Enforce an independent
-upper bound on accepted work before using parameters from a file.
+[PBKDF2](/python/pbkdf2/) shows how to cap the work a password record can request.
 
 ### Shared secret
 

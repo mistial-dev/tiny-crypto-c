@@ -111,29 +111,7 @@ For a protocol that compares two already computed secret byte strings, use `cons
 | Verify an EC signature or compute a point | `ec` | [Fixed-width ECDSA, ECDH and point operations](/rust/ec/) take curve-specific arrays, scratch and a work budget. |
 | Use RSA | `rsa` | [PKCS #1 v1.5](/rust/rsa/), [PSS](/rust-reference/#rsa-pss), [OAEP](/rust-reference/#rsa-oaep) and key operations select modulus size, digest and direction separately. |
 
-### Bound PBKDF2 work
-
-The HMAC-call limit bounds the work requested by parameters from a record. For SHA-256 each block yields up to 32 bytes. The 33-byte test output requires two blocks. These small iteration counts demonstrate the boundary only.
-
-```rust
-use core::num::NonZeroU32;
-use tiny_crypto_rust::{kdf::pbkdf2::Sha256, Error};
-
-fn main() -> Result<(), Error> {
-    let iterations = NonZeroU32::new(10).unwrap();
-    let salt = [0x51; 16];
-    let mut output = [0xa5; 33];
-    assert_eq!(
-        Sha256::derive_into(b"example", &salt, iterations, 19, &mut output),
-        Err(Error::Limit)
-    );
-    assert_eq!(output, [0xa5; 33]);
-    Sha256::derive_into(b"example", &salt, iterations, 20, &mut output)?;
-    Ok(())
-}
-```
-
-Choose a fresh salt and an iteration policy for the deployed system. The caller owns the password and derived bytes and clears them after use.
+[PBKDF2](/rust/pbkdf2/) shows how to cap the work a password record can request.
 
 ## Read encoded data and verify signatures
 

@@ -6,11 +6,11 @@ import subprocess
 import sys
 import tempfile
 
-from catalog import CHAPTERS
+from catalog import TUTORIALS
 
 library, prefix = (Path(arg).resolve() for arg in sys.argv[1:])
 for lang, compiler, standard in [('c', 'cc', 'c99'), ('cpp', 'c++', 'c++11')]:
-    tutorials = tuple(CHAPTERS["Encryption and authentication"])
+    tutorials = tuple(TUTORIALS)
     for topic in (*tutorials, 'der', 'twic', 'crc', 'aes-kw', 'scp', 'x509-crypto', 'an10922'):
         path = Path(f'guides/{lang}/{topic}.md')
         if not path.exists():

@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 
-from catalog import CHAPTERS, CPP_SECTIONS, TASKS, FAMILY_TOPICS, LANGUAGE_TOPICS
+from catalog import CHAPTERS, TUTORIALS, CPP_SECTIONS, TASKS, FAMILY_TOPICS, LANGUAGE_TOPICS
 
 LIB = Path(sys.argv[1]).resolve()
 REV = subprocess.check_output(["git", "-C", LIB, "rev-parse", "HEAD"], text=True).strip()
@@ -24,7 +24,7 @@ missing = []
 docs = {p.stem: p.read_text() for p in (LIB / "docs").glob("*.md")}
 # These tutorials live entirely in the site. Require a runnable program in
 # each language, even when a native header already appears in the index.
-tutorials = set(CHAPTERS["Encryption and authentication"])
+tutorials = set(TUTORIALS)
 unknown = docs.keys() ^ ((OPS - tutorials) | FAMILY_TOPICS | LANGUAGE_TOPICS)
 if unknown:
     raise ValueError(f"Classify missing or new guides: {unknown}")
@@ -93,9 +93,8 @@ def material(lang, stem):
     if stem == "constants":
         return constants.constants(LIB, lang)
     if stem == "operations":
-        tutorials_by_name = CHAPTERS["Encryption and authentication"]
         links = " · ".join(f"[{label}](/{lang}/{slug}/)"
-                           for slug, (label, _) in tutorials_by_name.items())
+                           for slug, (label, _) in TUTORIALS.items())
         guide = native.operations(LIB, lang) if lang in ("c", "cpp") else body(path.read_text())
         return links + "\n\n" + guide
     if path.exists():
@@ -129,12 +128,28 @@ def material(lang, stem):
     return (TASKS.get(stem, "") + "\n\n" + text).strip()
 
 
+# Match the runnable code so a paragraph mentioning a mode cannot replace it.
+EXAMPLE_TASKS = {
+    "aes": ("cbc", "decrypt"),
+    "des": ("des", "cbc", "decrypt"),
+    "aead": ("gcm", "ccm", r"eax(?!_?prime)", "eax_?prime", "siv", "tag"),
+    "mac": ("hmac", "aes.*cmac", "(?:des|tdea).*cmac", "9797", "kmac"),
+    "hash": ("sha_?256", "blake2"),
+    "stream": ("chacha20", "salsa20"),
+    "pbkdf2": ("pbkdf2", "19", "20", "33"),
+}
+
+
 def supported(lang, stem):
     if stem in tutorials:
         path = Path(f"guides/{lang}/{stem}.md")
         syntax = "csharp" if lang == "dotnet" else lang
-        if not path.is_file() or not re.search(rf"^```{syntax}\n.+?^```", path.read_text(), re.M | re.S):
+        code = "\n".join(re.findall(rf"^```{syntax}\n(.*?)^```", path.read_text(), re.M | re.S))
+        if not code.strip():
             raise ValueError(f"Missing {lang} program in {path}")
+        for pattern in EXAMPLE_TASKS[stem]:
+            if not re.search(pattern, code, re.I):
+                raise ValueError(f"Missing {pattern} example in {path}")
         return True
     return lang in ("c", "cpp") or Path(f"guides/{lang}/{stem}.md").is_file()
 

@@ -13,8 +13,8 @@ CHAPTERS = {
     "Encryption and authentication": {
         "aes": ("AES block modes", ["aes"]),
         "des": ("DES and Triple DES", ["des"]),
-        "aead": ("Authenticated encryption with AES-GCM", ["aead"]),
-        "mac": ("Message authentication with HMAC", ["mac"]),
+        "aead": ("AES authenticated encryption", ["aead"]),
+        "mac": ("Message authentication codes", ["mac"]),
         "hash": ("SHA-2 and BLAKE2 hashing", ["hash"]),
         "stream": ("ChaCha20 and Salsa20 streams", ["stream"]),
     },
@@ -26,6 +26,7 @@ CHAPTERS = {
     },
     "Keys and signatures": {
         "aes-kw": ("AES key wrap", ["aes-kw"]),
+        "pbkdf2": ("PBKDF2 work limits", ["pbkdf2"]),
         "hkdf": ("HKDF", ["hkdf"]),
         "an10922": ("AN10922 key diversification", ["an10922"]),
         "drbg": ("Random byte generation", ["drbg"]),
@@ -219,3 +220,7 @@ CPP_SECTIONS = {
     **{s: (s, "C++") for s in ("drbg", "ec", "gzip", "piv-sm")},
     "rsa": ("rsa", "C++11"),
 }
+
+# Site-only tutorials have executable examples in all five languages.
+TUTORIALS = {**CHAPTERS["Encryption and authentication"],
+             "pbkdf2": CHAPTERS["Keys and signatures"]["pbkdf2"]}

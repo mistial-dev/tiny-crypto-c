@@ -9,7 +9,8 @@ MODULES = {
     "aes": ("Encrypt and decrypt AES blocks", "aes aes_dynamic"),
     "des": ("Read legacy DES and TDEA records", "des"),
     "mac": ("Authenticate a message", "kmac"),
-    "hkdf": ("Derive keys from secrets, passwords and contexts", "hkdf kdf pbkdf2 sskdf"),
+    "pbkdf2": ("Derive key bytes from a password", "pbkdf2"),
+    "hkdf": ("Derive keys from secrets and contexts", "hkdf kdf sskdf"),
     "aes-kw": ("Wrap and recover key material", "aes_kw"),
     "an10922": ("Diversify a card key", "an10922"),
     "md5": ("Check a legacy file digest", "md5"),
@@ -62,10 +63,10 @@ def operations(lib, lang):
                 remaining -= names
                 task = max(matches)[1]
                 related = [f"[{MODULES[task][0]}](/c/{task}/)"]
-                if any("_GCM_" in n for n in names):
+                if any(re.search(r"_(GCM|CCM|EAX|SIV)", n) for n in names):
                     related.append("[Authenticated encryption](/c/aead/)")
-                if any("_HMAC_" in n for n in names):
-                    related.append("[HMAC](/c/mac/)")
+                if any(re.search(r"_(HMAC|CMAC|ISO9797)", n) for n in names):
+                    related.append("[Message authentication](/c/mac/)")
                 related.append(f"[Declarations](../src/tiny_crypto/{path.name})")
                 index.append(f"### {path.name}\n\n" + " · ".join(related) + "\n\n"
                              + " · ".join(f"`{name}`" for name in sorted(names)))

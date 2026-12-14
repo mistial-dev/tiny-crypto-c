@@ -181,42 +181,7 @@ and [CRC registers](/dotnet/crc/) for `Crc.Update16` and `Crc.Update32`.
 
 ## Derive keys with bounded work
 
-For a password, `Pbkdf2.GetSize` reports the digest width. Each output
-block costs one full iteration count. Set a local `maxHmacCalls` limit
-before processing request parameters. A budget failure raises
-`OverflowException` and preserves the output. This small test uses two
-iterations to verify the boundary. Choose a deployment cost under your
-password policy.
-
-```csharp
-using System;
-using System.Security.Cryptography;
-using OpenPhysical.TinyCryptoNet;
-
-byte[] key = new byte[33];
-try
-{
-    const DigestAlgorithm hash = DigestAlgorithm.Sha256;
-    try
-    {
-        Pbkdf2.Derive(hash, "sample"u8, "salt"u8, 2, 3, key);
-        throw new InvalidOperationException("Expected the work limit.");
-    }
-    catch (OverflowException)
-    {
-        // Two SHA-256 blocks at two iterations cost four HMAC calls.
-    }
-    Pbkdf2.Derive(hash, "sample"u8, "salt"u8, 2, 4, key);
-    byte[] expected = Rfc2898DeriveBytes.Pbkdf2(
-        "sample"u8, "salt"u8, 2, HashAlgorithmName.SHA256, key.Length);
-    if (!CryptographicOperations.FixedTimeEquals(key, expected))
-        throw new CryptographicException("PBKDF2 mismatch.");
-}
-finally
-{
-    CryptographicOperations.ZeroMemory(key);
-}
-```
+[PBKDF2](/dotnet/pbkdf2/) shows how to cap the work a password record can request.
 
 For key material, select the derivation specified by the protocol.
 
