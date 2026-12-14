@@ -259,8 +259,9 @@ class ExampleRun:
         self.pending.update(prefix for prefix, _ in ADDITIONAL_CHECKS.values())
         self.pending.update(CHAPTER_RESULTS)
         self.remaining = {name: outputs.copy() for name, outputs in CHAPTER_RESULTS.items()}
-        if language == "python":
+        if language in ("python", "dotnet"):
             self.remaining["x509-trust-anchors"].add("Selected anchor index 0")
+        if language == "python":
             self.remaining["x509-ocsp"].add("Revoked card rejected")
             self.remaining["x509-crl"].add("Both CRLs checked")
             self.remaining["cms"].add("CMS signer and content verified")

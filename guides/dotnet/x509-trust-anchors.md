@@ -9,32 +9,6 @@ Anchors come from your trust policy. Candidates help build paths and verify
 CRLs. A certificate received from the peer belongs among the candidates
 unless your policy already trusts it independently.
 
-## Inspect an RFC 5914 list
-
-Run this example offline. Its placeholder key has an identifier but no
-subject name, so it cannot end an X.509 path.
-
-```csharp
-using System;
-using OpenPhysical.TinyCryptoNet;
-
-byte[] encoded = Convert.FromHexString("3015A2133011300C300506032A03040303000102040101");
-var limits = new ParseLimits(256, 256, 128, 16, 0);
-var anchors = X509.ReadTrustAnchors(encoded, limits, 1);
-var anchor = anchors[0];
-if (anchors.Count != 1 || !anchor.X509Unusable || !anchor.Name.IsEmpty ||
-    !anchor.KeyId.SequenceEqual(new byte[] { 1 }))
-    throw new InvalidOperationException("Unexpected anchor record.");
-bool rejectedEmpty = false;
-try { _ = X509.ReadTrustAnchors(new byte[] { 0x30, 0 }, limits, 1); }
-catch (ArgumentException) { rejectedEmpty = true; }
-if (!rejectedEmpty) throw new InvalidOperationException("Accepted an empty list.");
-Console.WriteLine("Trust anchor: key ID 01, missing path controls");
-```
-
-Only accept anchors after authenticating the list's source and applying
-your own trust policy.
-
 ## Create an explicit trust set
 
 Run this [console example](/dotnet/examples/) from the repository root.
@@ -58,6 +32,7 @@ var report = Validation.ValidateCertificate(
     Cert("ValidCertificatePathTest1EE"), trust, at);
 if (report.AnchorIndex is not 0 || !report.RevocationChecked)
     throw new InvalidOperationException("Expected the configured root.");
+Console.WriteLine($"Selected anchor index {report.AnchorIndex}");
 ```
 
 ## Manage the backing storage
