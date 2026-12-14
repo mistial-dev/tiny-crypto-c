@@ -2,7 +2,7 @@
 
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-# Verify P-256 signatures in .NET
+# Verify signatures and compute P-256 points in .NET
 
 `Ecdsa.VerifyDigest` takes an uncompressed SEC 1 public key and a fixed-width
 signature. For P-256, the 65-byte key starts with `04` and contains two 32-byte
@@ -14,6 +14,8 @@ retain their leading zeros.
 The following [.NET example](/dotnet/examples/) uses the SHA-256 signature of
 `sample` from [RFC 6979 Appendix A.2.5](https://www.rfc-editor.org/rfc/rfc6979#appendix-A.2.5).
 It first checks the published signature, then changes one bit of the digest.
+Finally it computes the full public point twice, by adding the public key
+to itself and by multiplying it by two.
 
 ```csharp
 using System;
@@ -34,6 +36,22 @@ if (!Ecdsa.VerifyDigest(EcCurve.P256, key, digest, signature))
 digest[0] ^= 1;
 if (Ecdsa.VerifyDigest(EcCurve.P256, key, digest, signature))
     throw new CryptographicException("Changed digest accepted.");
+
+const EcCurve curve = EcCurve.P256;
+uint add = EcPoint.GetWork(curve, EcPointOperation.Add);
+uint multiply = EcPoint.GetWork(curve, EcPointOperation.Multiply);
+if (add == 0 || multiply == 0)
+    throw new NotSupportedException("Enable both P-256 point operations.");
+uint remaining = checked(add + multiply);
+Span<byte> sum = stackalloc byte[EcPoint.GetSize(curve)];
+Span<byte> product = stackalloc byte[sum.Length];
+Span<byte> two = stackalloc byte[32];
+two.Clear();
+two[^1] = 2;
+if (!EcPoint.TryAdd(curve, key, key, sum, ref remaining) ||
+    !EcPoint.TryMultiply(curve, two, key, product, ref remaining) ||
+    !sum.SequenceEqual(product) || remaining != 0)
+    throw new CryptographicException("Point doubling failed.");
 ```
 
 ## Match the input format
@@ -46,3 +64,19 @@ If your protocol carries DER signatures, parse the two scalars with
 [`Der.ReadEcdsaSignature`](/dotnet/der/) and left-pad their unsigned magnitudes
 to the curve width. Authenticate the public key through your trust policy
 before relying on the result.
+
+## Budget full-point operations
+
+`EcPoint.GetSize` counts the prefix and both coordinates. For P-256, the
+result occupies 65 bytes. The scalar occupies 32 bytes in big-endian order,
+so the example puts the public value two in the last byte.
+
+Each operation deducts its cost from `remaining` by reference. A malformed
+prefix or wrong width leaves the budget intact. Once arithmetic starts, an
+invalid result still costs the full amount. Use one shared budget across an
+untrusted batch and stop on `OverflowException`.
+
+`TryAdd` and `TryMultiply` return `false` for invalid points. The destination
+changes only on success. Input spans may coincide, as `key` does in the sum.
+Keep the destination and work counter separate from each other and the
+inputs. Clear any secret scalar after use.

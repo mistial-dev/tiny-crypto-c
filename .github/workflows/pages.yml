@@ -29,7 +29,7 @@ jobs:
             # Use the signed preview until the family guides reach master.
             files=$(gh api "repos/$GITHUB_REPOSITORY/contents/docs?ref=$revision" --jq '.[].name')
             if ! grep -qxF README-C.md <<<"$files"; then
-              revision=97767fbd0ef0891695bcb0c6abd2d451e0e451da
+              revision=427dc94722d6d6a7df6ec8b2db45a23c43cc7109
             fi
           fi
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
@@ -42,6 +42,14 @@ jobs:
           sparse-checkout: |
             /README.md
             /docs/
+            /src/
+            /LICENSE
+            /LICENSES/
+            /cmake/
+            /CMakeLists.txt
+            /tests/cpp/
+            /tests/vectors/twic/synthetic/nexgen/issuer.der
+            /tests/vectors/twic/synthetic/nexgen/card.der
             /bindings/dotnet/README.md
             /bindings/rust/README.md
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -51,6 +59,11 @@ jobs:
       - name: Generate the guides and check links and browser interactions
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
+          cmake -S library -B "$RUNNER_TEMP/native" -DTINY_CRYPTO_BUILD_TESTS=OFF \
+            -DTINY_CRYPTO_TARGET=full -DTINY_CRYPTO_AES_ENABLE_KW=ON -DCMAKE_INSTALL_LIBDIR=lib
+          cmake --build "$RUNNER_TEMP/native" --parallel 4
+          cmake --install "$RUNNER_TEMP/native" --prefix "$RUNNER_TEMP/install"
+          python3 native_examples.py library "$RUNNER_TEMP/install"
           python3 prepare.py library
           npm run build
           python3 links.py

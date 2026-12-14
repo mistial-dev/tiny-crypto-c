@@ -4,6 +4,38 @@
 
 # AES key wrap in C++
 
+Protect a content key under a key-encryption key (KEK) with RFC 3394 KW
+or RFC 5649 KWP. Enable `TINY_CRYPTO_ENABLE_AES` and
+`TINY_CRYPTO_AES_ENABLE_KW`. The C++11 wrappers borrow their inputs.
+
+## Store and recover a 32-byte key
+
+Array references enforce the content key and recovery buffer sizes.
+Store the 40 wrapped bytes separately from the KEK.
+
+```cpp
+#include <tiny_crypto/aes_kw.hpp>
+
+TC_status store_and_recover(tiny_crypto::bytes kek,
+                            const uint8_t (&key)[32],
+                            uint8_t (&recovered)[32])
+{
+    uint8_t wrapped[TC_AES_KW_WRAPPED_BYTES(sizeof key)];
+    const auto status = tiny_crypto::aes_kw_wrap(
+        kek, {key, sizeof key}, {wrapped, sizeof wrapped});
+    if (status != TC_OK)
+        return status;
+    return tiny_crypto::aes_kw_unwrap(
+        kek, {wrapped, sizeof wrapped}, {recovered, sizeof recovered});
+}
+```
+
+Read the output only on `TC_OK`. After use, wipe it with
+`tiny_crypto::secure_zero({recovered, sizeof recovered})`.
+For a 13-byte KWP input, allocate 24 wrapped bytes and 16 bytes for
+recovery. Pass a separate `size_t` by reference and consume the first
+13 recovered bytes on success. A failed unwrap preserves the previous length.
+
 ## Wrap and verify
 
 Save this as `wrap.cpp` in the repository root. The [C++11 wrappers](/cpp/)

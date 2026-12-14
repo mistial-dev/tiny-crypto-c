@@ -22,11 +22,10 @@ npm run preview
 
 ## Add an operation
 
-Add the short calls to `topics.py` and write a guide per supported language.
-C articles come from the library's `docs/`. C++ and Rust reuse reference
-sections or snippets through `cpp_guides.py` and `rust_guides.py`. Put
+Group operations by task in `catalog.py` and write a guide per supported language.
+C articles come from the library's `docs/`. The C++ pages reuse selected examples from the library test suite. Put
 standalone walkthroughs in `guides/<language>/<operation>.md`. Update the
-native-only list in `prepare.py` when Python and .NET gain matching calls.
+language coverage in `prepare.py` and run the browser and link checks.
 
 ## Publish
 

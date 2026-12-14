@@ -29,18 +29,6 @@ try {
       await fits();
     };
 
-    await go("/an10922/");
-    for (const [name, call] of [[/^C$/, "TC_AN10922_diversify"], [/^C\+\+$/, "tiny_crypto::an10922_diversify"],
-                                [/^Rust$/, "Aes128::diversify_into"], [/^(\.NET|C#)$/, "An10922.Diversify"],
-                                [/^Python$/, "crypto.an10922_diversify_into"]]) {
-      await page.getByRole("tab", {name}).click();
-      await page.locator("main pre:visible").filter({hasText: call}).first().waitFor();
-      await fits();
-    }
-    await go("/crc/");
-    await page.getByRole("tab", {name: "Python", selected: true}).waitFor();
-    await page.locator("main pre:visible").filter({hasText: "crypto.crc32_update"}).first().waitFor();
-
     for (const language of ["c", "cpp", "rust", "python", "dotnet"]) {
       const path = `/${language}/an10922/`;
       await go(`/${language}/`);
@@ -49,6 +37,25 @@ try {
       assert.match(await page.locator("h1").innerText(), /AN10922/i);
       await page.locator("main pre:visible").filter({hasText: /diversif/i}).first().waitFor();
       await fits();
+      for (const [slug, expected] of [
+        ["twic", [/UUID/i, /FASC-N/i, /cancell?ed|cancellation/i, /barcode/i]],
+        ["crc", [/340bc6d9/i, /cbf43926/i, /bf05/i, /906e/i]],
+        ["scp", [/6e3e560916763faa/i, /query/, /9000/]],
+        ["aes-kw", [/KWP/, /KW/, /unwrap/i, /length/i]],
+        ["operations", [/key/i, /message/i]],
+        ["x509", [/issuer/i, /trust/i]],
+      ]) {
+        await go(`/${language}/${slug}/`);
+        const text = await page.locator("main").innerText();
+        for (const pattern of expected) assert.match(text, pattern, page.url() + " " + pattern);
+        assert.doesNotMatch(text, /Compare calls|Compare examples/);
+        const nav = page.locator("main a");
+        for (const other of ["c", "cpp", "rust", "python", "dotnet"]) {
+          if (other !== language)
+            assert.ok(await nav.evaluateAll((links, href) => links.some(a => a.pathname === href),
+                                            `/${other}/${slug}/`));
+        }
+      }
     }
 
     await go("/");

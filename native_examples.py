@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Compile and execute the native guide programs against an installed library."""
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+library, prefix = (Path(arg).resolve() for arg in sys.argv[1:])
+for lang, compiler, standard in [('c', 'cc', 'c99'), ('cpp', 'c++', 'c++11')]:
+    for topic in ('twic', 'crc', 'aes-kw', 'scp', 'x509-crypto', 'an10922'):
+        path = Path(f'guides/{lang}/{topic}.md')
+        if not path.exists():
+            path = library / 'docs' / (topic + '.md')
+        programs = re.findall(r'^```' + lang + r'\n(.*?)^```', path.read_text(), re.S | re.M)
+        if not programs or (topic in ('crc', 'twic', 'scp', 'x509-crypto') and
+                            not any('int main(' in code for code in programs)):
+            raise ValueError(path)
+        for i, code in enumerate(programs):
+            print(path, i, flush=True)
+            with tempfile.TemporaryDirectory() as tmp:
+                source = Path(tmp) / ('example.' + lang)
+                source.write_text(code)
+                exe = Path(tmp) / 'test'
+                flags = [compiler, '-std=' + standard, '-I' + str(prefix / 'include'),
+                         '-Wall', '-Wextra', '-Werror', str(source), '-o', str(exe)]
+                if 'int main(' in code:
+                    subprocess.run([*flags, prefix / 'lib/libtiny-crypto-c.a'], check=True)
+                    subprocess.run([exe], check=True, cwd=library / 'tests/vectors/twic/synthetic/nexgen')
+                else:
+                    subprocess.run([*flags, '-c'], check=True)

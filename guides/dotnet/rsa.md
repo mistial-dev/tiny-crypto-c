@@ -9,7 +9,7 @@ Pass the modulus and exponent as unsigned, minimal big-endian byte strings.
 both hash choices and the expected salt length. Select the scheme from your
 protocol before checking the signature.
 
-## Test RSA-PSS interoperability
+## Test RSA-PSS and PKCS #1 v1.5 interoperability
 
 This [.NET console example](/dotnet/examples/) creates an ephemeral RSA key
 with the platform provider and verifies its signature with Tiny-Crypto. It
@@ -30,9 +30,26 @@ if (!Rsa.VerifyPssDigest(hash, hash, 32, key.Modulus, key.Exponent, digest, sign
 signature[0] ^= 1;
 if (Rsa.VerifyPssDigest(hash, hash, 32, key.Modulus, key.Exponent, digest, signature))
     throw new CryptographicException("Damaged signature accepted.");
+
+byte[] v15 = signer.SignHash(digest, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+if (!Rsa.VerifyV15Digest(hash, key.Modulus, key.Exponent, digest, v15))
+    throw new CryptographicException("PKCS #1 v1.5 verification failed.");
+digest[^1] ^= 1;
+if (Rsa.VerifyV15Digest(hash, key.Modulus, key.Exponent, digest, v15))
+    throw new CryptographicException("Changed digest accepted.");
 ```
 
 ## Check the parameters
+
+For this 2048-bit key, each signature occupies 256 bytes. The digest takes
+32 bytes. Hash exactly the signed bytes once and pass the digest alongside
+the hash identifier. `ExportParameters(false)` gives the verifier only the
+public key components. In an application, authenticate their origin before
+checking the signature.
+
+The program generates a separate signature for each scheme. PSS signatures
+can vary between runs, so the test checks verification and rejects a change
+to the signature. The v1.5 check instead changes the supplied digest.
 
 A mismatch returns `false`. An unavailable scheme or key width raises
 `NotSupportedException`. A negative salt length raises

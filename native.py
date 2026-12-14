@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Native task index and examples from compiled C++ tests."""
+import re
+
+MODULES = {
+    "api": ("Manage buffers, compare tags and erase secrets", "common key source snapshot"),
+    "examples": ("Encrypt packets, hash streams and authenticate messages", "aes aes_dynamic des hash stream blake2 kmac"),
+    "hkdf": ("Derive keys from secrets, passwords and contexts", "hkdf kdf pbkdf2 sskdf"),
+    "aes-kw": ("Wrap and recover key material", "aes_kw"),
+    "an10922": ("Diversify a card key", "an10922"),
+    "md5": ("Check a legacy file digest", "md5"),
+    "crc": ("Check a transmission", "crc"),
+    "drbg": ("Generate random bytes", "drbg"),
+    "ec": ("Perform elliptic-curve operations", "ec"),
+    "rsa": ("Verify and sign with RSA", "rsa"),
+    "gzip": ("Decompress a bounded object", "gzip"),
+    "der": ("Read ASN.1 values", "der"),
+    "tlv": ("Read and write tagged records", "tlv"),
+    "apdu": ("Exchange commands with a card", "apdu"),
+    "scp": ("Open a GlobalPlatform channel", "scp scp03 scp11 scp11_certificates scp_tdea"),
+    "osdp-sc": ("Secure a reader link", "osdp_sc"),
+    "piv": ("Read a PIV credential and check a key proof", "piv fascn key_challenge"),
+    "piv-sm": ("Protect PIV messaging", "piv_sm piv_cvc piv_vci"),
+    "twic": ("Check a TWIC and look up its cancellation status", "twic aamva"),
+    "lds": ("Read travel document security objects", "lds eac_cvc"),
+    "cms": ("Validate signed messages", "cms"),
+    "x509": ("Select issuers and verify a certification path", "x509"),
+    "revocation": ("Check CRL or OCSP evidence", "x509_crl x509_ocsp x509_revocation"),
+    "credential-validation": ("Apply credential trust policy", "credential validation"),
+}
+
+
+def operations(lib, lang):
+    extension = "h" if lang == "c" else "hpp"
+    rows = {key: [] for key in MODULES}
+    for path in sorted((lib / "src/tiny_crypto").glob("*." + extension)):
+        stem = path.stem
+        if stem.startswith(("config", "build_config", "resource_profile", "tiny_crypto")):
+            continue
+        matches = [(len(name), key) for key, (_, names) in MODULES.items()
+                   for name in names.split() if stem == name or stem.startswith(name + "_")]
+        if not matches:
+            raise ValueError(f"Choose a task for {path}")
+        rows[max(matches)[1]].append(f"[`{path.name}`](../src/tiny_crypto/{path.name})")
+    text = """Choose the operation first, then enable its features in the
+[build configuration](/configuration/). The header links below point to the
+exact revision used to build this guide. Use the installed headers and
+library from the same build.
+
+## Protect data
+
+For a new packet format, use authenticated encryption. Allocate space for
+the ciphertext and tag, assign a unique nonce per key and authenticate
+the header as associated data. On decryption, release the result only
+after tag verification. For a protocol with a separate MAC, enforce the
+protocol's tag length before comparing the tag.
+
+- [Authenticated encryption](/c/api/#authenticated-encryption) and [tag lengths](/c/api/#tag-lengths)
+- [Hashes and key derivation](/c/api/#hashes-and-key-derivation)
+- [Message authentication](/c/api/#message-authentication) and [chained CMAC](/c/api/#chained-cmac)
+- [Block modes](/c/api/#block-cipher-modes), [stream ciphers](/c/api/#stream-ciphers) and [DES and TDEA](/c/api/#des-and-tdea)
+
+## Choose a public header
+
+"""
+    for key, headers in rows.items():
+        if headers:
+            text += f"- [{MODULES[key][0]}](/{lang}/{key}/) · " + ", ".join(headers) + "\n"
+    return text
+
+
+# Select checked examples with a specific outcome. Fail if a renamed test
+# breaks a guide. The linked source supplies the fixture and test harness.
+CASES = {
+    "apdu": ("apdu", "APDU encoding"),
+    "cms": ("cms", "CMS views"),
+    "der": ("der", "DER algorithm parameters"),
+    "drbg": ("drbg", "HMAC_DRBG"),
+    "fascn": ("credentials", "FASC-N fields"),
+    "gzip": ("gzip", "GZIP decoder reuse"),
+    "hkdf": ("hkdf", "HKDF-SHA256"),
+    "lds": ("lds", "LDS security object"),
+    "md5": ("md5", "MD5 streaming"),
+    "osdp-sc": ("osdp_sc", "OSDP C++ sessions"),
+    "piv-card": ("piv_objects", "PIV object readers"),
+    "piv-card-check": ("piv_card_check", "PIV card report"),
+    "piv-sm": ("piv_sm", "PIV SM authenticated"),
+    "rsa": ("rsa", "RSA workspace view"),
+    "tlv": ("tlv", "TLV encoding"),
+    "twic-barcode": ("credentials", "AAMVA lookup"),
+    "twic-ccl": ("twic_ccl", "TWIC CCL parses"),
+    "x509-crl": ("x509_readers", "CRL parsing"),
+    "x509-ocsp": ("x509_validation", "X.509 OCSP"),
+    "x509-path": ("x509_validation", "X.509 path building"),
+    "x509-store": ("x509_validation", "X.509 trust anchors"),
+    "x509-trust-anchors": ("trust_anchor", "Constrained trust anchor"),
+}
+
+
+def example(lib, stem):
+    if stem not in CASES:
+        return ""
+    name, prefix = CASES[stem]
+    file = f"tests/cpp/{name}.cpp"
+    source = (lib / file).read_text()
+    start = source.index('"' + prefix)
+    start = source.rindex("TEST_CASE", 0, start)
+    stop = source.index("\n}", start) + 2
+    code = source[start:stop]
+    title = code.split('"')[1]
+    return f"""
+
+## {title}
+
+This example runs in the [C++ test suite](../{file}). The linked source
+includes its fixtures. Each `REQUIRE` stops the test on failure. Each
+`CHECK` records the expected result and continues.
+
+```cpp
+{code}
+```
+"""

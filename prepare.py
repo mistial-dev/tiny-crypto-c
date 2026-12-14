@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Build Starlight content from a library checkout and binding guides."""
 
+import native
 import json
 from pathlib import Path
 import posixpath
@@ -8,16 +9,16 @@ import re
 import subprocess
 import sys
 
-import cpp_guides
-import rust_guides
-from topics import TOPICS, FAMILY_TOPICS, LANGUAGE_TOPICS
+from catalog import CHAPTERS, CPP_SECTIONS, TASKS, FAMILY_TOPICS, LANGUAGE_TOPICS
 
 LIB = Path(sys.argv[1]).resolve()
 REV = subprocess.check_output(["git", "-C", LIB, "rev-parse", "HEAD"], text=True).strip()
 REPO = "https://github.com/mistial-dev/tiny-crypto-c"
 OUT = Path("src/content/docs")
 LANG = {"c": "C", "cpp": "C++", "rust": "Rust", "python": "Python", "dotnet": ".NET"}
-OPS = sorted([*TOPICS, "aes-kw"])
+CHAPTER = {stem: slug for group in CHAPTERS.values()
+           for slug, (_, stems) in group.items() for stem in stems}
+OPS = set(CHAPTER)
 NATIVE = {"apdu", "drbg", "gzip", "piv-cvc", "piv-sm", "x509-crypto", "x509-store"}
 docs = {p.stem: p.read_text() for p in (LIB / "docs").glob("*.md")}
 unknown = docs.keys() ^ (set(OPS) | FAMILY_TOPICS | LANGUAGE_TOPICS)
@@ -50,10 +51,15 @@ def resolve(url, source, language):
             kind = "tree" if path.endswith("/") else "blob"
             return f"{REPO}/{kind}/{REV}/{file}" + ("#" + fragment if fragment else "")
     if slug in OPS:
-        if fragment:
-            slug = "c/" + slug
-        elif language and (slug not in NATIVE or language in ("c", "cpp", "rust")):
-            slug = language + "/" + slug
+        target = language or "c"
+        if fragment or (slug in NATIVE and target in ("python", "dotnet")):
+            target = "c"
+        slug = f"{target}/{slug}"
+    prefix, _, stem = slug.partition("/")
+    if prefix in LANG and stem in CHAPTER:
+        slug = f"{prefix}/{CHAPTER[stem]}"
+        if not fragment and stem != CHAPTER[stem]:
+            fragment = stem
     base = "/" if slug in ("index", "") else f"/{slug}/"
     return base + ("#" + fragment if fragment else "")
 
@@ -74,38 +80,68 @@ def write(slug, text, source="", language="", links=""):
                     + "".join(parts).strip() + "\n")
 
 
-def operation(stem):
-    langs = list(LANG)[:3] if stem in NATIVE else list(LANG)
-    title = docs[stem].split("\n# ", 1)[1].splitlines()[0]
-    title = {"examples": "Hash a message", "api": "Buffers and results"}.get(stem, title)
-    choices = {l: f"[{LANG[l]}](/{l}/{stem}/)" for l in langs}
-    overview = f"# {title}\n\n" + " · ".join(choices.values())
-    if stem in TOPICS:
-        samples = TOPICS[stem]
-        if set(samples) != set(langs):
-            raise ValueError(f"Check language coverage for {stem}")
-        overview += '\n\n## Compare calls\n\n:::code-tabs{sync="language"}\n'
-        for lang in langs:
-            lexer = "csharp" if lang == "dotnet" else lang
-            overview += f'\n```{lexer} label="{LANG[lang]}"\n{samples[lang][2]}\n```\n'
-        overview += "\n:::\n\n## Guides\n\n"
-        for lang in langs:
-            overview += f"- {choices[lang]} · {samples[lang][0]}\n"
+def body(text):
+    return re.sub(r'^# .*?\n', '', re.sub(r'<!-- SPDX-.*?-->', '', text).strip()).strip()
+
+
+def material(lang, stem):
+    path = Path(f"guides/{lang}/{stem}.md")
+    if stem == "operations" and lang in ("c", "cpp"):
+        return native.operations(LIB, lang)
+    if path.exists():
+        text = body(path.read_text())
+    elif lang == "c":
+        text = body(docs[stem])
+    elif lang == "cpp":
+        source, heading = CPP_SECTIONS[stem]
+        text = docs[source].split("\n## " + heading + "\n", 1)[1].split("\n## ", 1)[0]
     else:
-        overview += "\n\nChoose a guide to wrap a key, unwrap it and handle an integrity failure."
-    write(stem, overview)
-    source = f"docs/{stem}.md"
-    for lang in langs:
-        links = [f"[{LANG[lang]} guides](/{lang}/)", f"[All examples](/{stem}/)"]
-        links.extend(link for key, link in choices.items() if key != lang)
-        if lang == "c":
-            text = docs[stem]
-        elif stem in ("an10922", "aes-kw") or lang in ("python", "dotnet"):
-            text = Path(f"guides/{lang}/{stem}.md").read_text()
+        raise ValueError(f"Missing {path}")
+    if lang == "c" and stem in ("scp", "x509-crypto"):
+        text += "\n\n## Native reference\n\n" + body(docs[stem])
+    if lang == "cpp":
+        text += native.example(LIB, stem)
+        if stem == "x509-crypto":
+            text += "\n\n## Algorithms and limits\n\n" + docs[stem][docs[stem].index("The provider hashes"):]
+    if stem == "aes-kw" and lang != "c":
+        start = "Choosing KW or KWP" if lang == "cpp" else "Length limits"
+        contract = docs[stem][docs[stem].index("## " + start):]
+        if lang == "cpp":
+            contract = re.sub(r"TC_AES_(KWP?)_(wrap|unwrap)\b",
+                              lambda m: "tiny_crypto::aes_" + m[1].lower() + "_" + m[2], contract)
+            contract = contract.replace("*key_data_length", "key_data_length").replace(
+                "through\n`key_data_length`", "through the\n`key_data_length` reference")
         else:
-            body = cpp_guides.article(stem, docs) if lang == "cpp" else rust_guides.GUIDES[stem]
-            text = f"# {title} in {LANG[lang]}\n\n{body}"
-        write(f"{lang}/{stem}", text, source, lang, " · ".join(links))
+            contract = contract.replace("## Length limits", "## Native length limits")
+        text += "\n\n" + contract
+    return (TASKS.get(stem, "") + "\n\n" + text).strip()
+
+
+def supported(lang, stem):
+    return lang in ("c", "cpp", "rust") or stem not in NATIVE
+
+
+def chapter(lang, slug, label, stems):
+    available = [stem for stem in stems if supported(lang, stem)]
+    if stems and not available:
+        return None
+    route = f"{lang}/{slug}"
+    links = [f"[{LANG[lang]} guides](/{lang}/)"]
+    links += [f"[{name}](/{other}/{slug}/)" for other, name in LANG.items()
+              if other != lang and (not stems or any(supported(other, s) for s in stems))]
+    sections = [f"# {label} in {LANG[lang]}"]
+    if not stems or slug == "twic":
+        sections.append(material(lang, slug))
+    for stem in available:
+        content = material(lang, stem)
+        if stem != slug:
+            heading = docs[stem].split("\n# ", 1)[1].splitlines()[0]
+            content = re.sub(r"^##(?=#* )", "###", content, flags=re.M)
+            sections.append(f'<span id="{stem}"></span>\n\n## {heading}')
+        sections.append(content)
+    source = f"docs/{slug}.md"
+    write(route, "\n\n".join(sections), source, lang, " · ".join(links))
+    return dict(slug=route, label=label)
 
 
 def group(label, items, collapsed=True):
@@ -114,22 +150,28 @@ def group(label, items, collapsed=True):
 
 for page in OUT.rglob("*.md"):
     page.unlink()
-for stem in OPS:
-    operation(stem)
-sidebar = [group("Tiny-Crypto", ["guide", *LANG], False), group("Compare examples", OPS)]
-for file, slug in routes.items():
-    if slug in OPS:
-        continue
+sidebar = [group("Tiny-Crypto", ["guide", *LANG], False)]
+for lang, name in LANG.items():
+    categories = []
+    index = ["## Operation guides"]
+    for category, chapters in CHAPTERS.items():
+        items = [chapter(lang, slug, *entry) for slug, entry in chapters.items()]
+        items = [item for item in items if item]
+        if items:
+            categories.append(group(category, items, False))
+            index.append(f"### {category}")
+            index.append(" · ".join(f"[{i['label']}](/{i['slug']}/)" for i in items))
+    sidebar.append(group(name, categories))
+    file = next(file for file, slug in routes.items() if slug == lang)
     text = (LIB / file).read_text()
-    if slug in LANG:
-        items = [f"{slug}/{s}" for s in OPS if f"{slug}/{s}" in titles]
-        sidebar.append(group(LANG[slug], [dict(slug=item, label=titles[item.split("/")[1]]) for item in items]))
-        text += "\n\n## Operation guides\n\n"
-        for item in items:
-            text += f"- [{titles[item.split('/')[1]]}](/{item}/)\n"
-    write(slug, text, file, slug if slug in LANG else "",
-          "[Browse operation guides](#operation-guides)" if slug in LANG else "")
-sidebar.append(group("Reference", sorted(titles.keys() - set(OPS) - LANG.keys()
-                                        - {"index", "guide"} - {k for k in titles if "/" in k})))
+    _, rest = text.split("\n# ", 1)
+    heading, content = rest.split("\n", 1)
+    intro, rest = content.strip().split("\n\n", 1)
+    write(lang, f"# {heading}\n\n{intro}\n\n" + "\n\n".join(index) + "\n\n" + rest, file, lang)
+for file, slug in routes.items():
+    if slug not in OPS and slug not in LANG:
+        write(slug, (LIB / file).read_text(), file)
+sidebar.append(group("Build and reference", sorted(k for k in titles
+                                                   if "/" not in k and k not in LANG and k not in ("guide", "index"))))
 Path("navigation.json").write_text(json.dumps(sidebar, indent=2))
 print(f"{len(titles)} pages from {REV}")
