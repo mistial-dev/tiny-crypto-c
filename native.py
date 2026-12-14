@@ -106,7 +106,6 @@ CASES = {
     "drbg": ("drbg", "HMAC_DRBG"),
     "fascn": ("credentials", "FASC-N fields"),
     "gzip": ("gzip", "GZIP decoder reuse"),
-    "hkdf": ("hkdf", "HKDF-SHA256"),
     "lds": ("lds", "LDS security object"),
     "md5": ("md5", "MD5 streaming"),
     "osdp-sc": ("osdp_sc", "OSDP C++ sessions"),

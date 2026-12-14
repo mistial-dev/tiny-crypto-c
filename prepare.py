@@ -24,9 +24,9 @@ CHAPTER = {stem: slug for group in CHAPTERS.values()
 OPS = set(CHAPTER)
 missing = []
 docs = {p.stem: p.read_text() for p in (LIB / "docs").glob("*.md")}
-# The EC guide combines a library reference with a site tutorial.
+# The EC and HKDF guides combine library references with site tutorials.
 tutorials = set(TUTORIALS)
-library_guides = (OPS - tutorials) | {"ec"} | FAMILY_TOPICS | LANGUAGE_TOPICS
+library_guides = (OPS - tutorials) | {"ec", "hkdf"} | FAMILY_TOPICS | LANGUAGE_TOPICS
 unknown = docs.keys() ^ library_guides
 if unknown:
     raise ValueError(f"Classify missing or new guides: {unknown}")
@@ -117,6 +117,8 @@ def material(lang, stem):
         text = native.FULL_INSTALL + text
         if lang == "c":
             text += "\n\n" + body(docs[stem])
+    if lang == "c" and stem == "hkdf":
+        text += "\n\n" + docs[stem][docs[stem].index("## Inputs and outputs"):]
     if lang == "c" and stem == "der":
         text += "\n\n## Select C readers at build time\n\n" + body(docs[stem]).split("## Read a SHA-256 algorithm identifier", 1)[0] + docs[stem].split("## Readers", 1)[1]
     if lang == "c" and stem in ("scp", "x509-crypto", "x509-store", "ec", "md5", "rsa", "osdp-sc", "credential-validation"):
@@ -153,6 +155,7 @@ EXAMPLE_TASKS = {
     "ec": (r"verify_?(digest|prehashed|ecdsa)\(", r"(point_|Try)add(_into)?\(",
            r"(point_|Try)multiply(_into)?\(", r"(ec_|derive_?)public_?key\(",
            r"(validate_|isvalid)public_?key\(", r"(ecdh|agree|TryDeriveRawSecret)\("),
+    "hkdf": ("extract", "expand", "derive", "parts", "client to server", "server to client", "42"),
     "kdf": ("sskdf", "kbkdf", "counter", "feedback", "pipeline"),
     "pbkdf2": ("pbkdf2", "19", "20", "33"),
 }

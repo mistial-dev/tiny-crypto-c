@@ -108,18 +108,6 @@ exclude a string terminator. The public master key
 `00112233445566778899aabbccddeeff` produces
 `a8dd63a3b89d54b37ca802473fda9175`. If the value differs, inspect the
 application identifier byte order and avoid applying the padding twice.""",
-    "hkdf": """Suppose two parts of an application need keys derived from the same
-secret. Give each purpose a distinct label in the `info` field. Asking for
-a shorter key with the same label would give you the beginning of the
-longer key.
-
-Try the public example from RFC 5869 Appendix A.1. Use 22 bytes of `0b`,
-salt `000102030405060708090a0b0c` and context `f0f1f2f3f4f5f6f7f8f9`.
-Request 42 bytes. The result must be
-`3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865`.
-Compare all 42 bytes. If the result differs, check that you decoded the
-hexadecimal strings into bytes. The byte `0b` has the value 11. Typing
-the characters `0` and `b` would supply two different bytes.""",
     "tlv": """A tag tells the reader what a field means. A length tells it how many
 bytes to read. The value is the data itself. Together these three parts
 make a tag-length-value (TLV) record.
@@ -225,5 +213,6 @@ CPP_SECTIONS = {
 # These chapters have executable examples in all five languages.
 TUTORIALS = {**CHAPTERS["Encryption and authentication"],
              "ec": CHAPTERS["Keys and signatures"]["ec"],
+             "hkdf": CHAPTERS["Keys and signatures"]["hkdf"],
              "kdf": CHAPTERS["Keys and signatures"]["kdf"],
              "pbkdf2": CHAPTERS["Keys and signatures"]["pbkdf2"]}

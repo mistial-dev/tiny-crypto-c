@@ -32,7 +32,7 @@ try {
     for (const language of ["c", "cpp", "rust", "python", "dotnet"]) {
       const path = `/${language}/an10922/`;
       await go(`/${language}/`);
-      for (const slug of ["aes", "des", "mac", "aead", "hash", "stream", "pbkdf2", "kdf", "ec"]) {
+      for (const slug of ["aes", "des", "mac", "aead", "hash", "stream", "pbkdf2", "kdf", "hkdf", "ec"]) {
         await page.locator(`main a[href="/${language}/${slug}/"]`).first().waitFor();
       }
       await page.locator(`main a[href="${path}"]`).first().click();
@@ -52,6 +52,7 @@ try {
         ["stream", [/ChaCha20/i, /Salsa20/i, /70/, /counter/i]],
         ["ec", [/P-?256/i, /ECDSA/i, /signature/i, /point/i]],
         ["kdf", [/SSKDF/i, /KBKDF/i, /feedback/i, /pipeline/i, /counter/i]],
+        ["hkdf", [/extract/i, /expand/i, /salt/i, /255/, /42/, /info/i]],
         ["pbkdf2", [/33/, /HMAC/, /budget/i, /salt/i]],
         ["aes-kw", [/KWP/, /KW/, /unwrap/i, /length/i]],
         ["operations", [/key/i, /message/i]],

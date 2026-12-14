@@ -59,7 +59,8 @@ block in its own language.
 Add standalone tutorials to `TUTORIALS` and list the operations their programs
 must cover in `EXAMPLE_TASKS` in `prepare.py`. The key derivation runners
 compare program output to the published test values. The hash runners compare
-eight printed results with Python’s `hashlib`. Run the example, link
+eight printed results with Python’s `hashlib`. The HKDF runner checks five
+42-byte outputs with Python’s `hmac` using the inputs from RFC 5869 Appendix A.1. Run the example, link
 and browser checks. The default build rejects missing sections. Use
 `python3 prepare.py "$library" --preview` to inspect a partial worktree.
 
