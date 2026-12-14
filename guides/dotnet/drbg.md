@@ -24,6 +24,7 @@ using OpenPhysical.TinyCryptoNet;
 
 byte[] challenge = new byte[32];
 byte[] batch = new byte[65_537];
+byte[] sample = new byte[16];
 try
 {
     using var rng = new Drbg(DrbgMechanism.Hmac, digest: DigestAlgorithm.Sha256,
@@ -43,12 +44,21 @@ try
 
     rng.Reseed(additional: "next batch"u8);
     rng.Fill(batch);
+
+    DrbgEntropy source = output =>
+    {
+        rng.Fill(output);
+        return output.Length;
+    };
+    if (source(sample) != sample.Length)
+        throw new CryptographicException("Incomplete sample.");
     Console.WriteLine($"Filled {batch.Length} bytes");
 }
 finally
 {
     CryptographicOperations.ZeroMemory(challenge);
     CryptographicOperations.ZeroMemory(batch);
+    CryptographicOperations.ZeroMemory(sample);
 }
 ```
 
@@ -61,6 +71,18 @@ fresh seed.
 The `using` declaration calls `Dispose` to wipe and free the generator's
 state when the block ends. The output arrays belong to you. Clear them
 after their last use, including when an exception interrupts processing.
+
+## Pass the generator to another function
+
+The final 16-byte request uses a `DrbgEntropy` delegate. It adapts `Fill`
+to the convention a caller expects, returning the byte count only after
+the entire span has been filled. If any chunk fails, `Fill` throws and the
+caller must discard the whole buffer.
+
+The delegate captures `rng`. Keep its use inside the `using` scope so
+the generator stays alive. Continue to use the operating system as this
+generator's seed source. Supplying its own output to its reseed callback
+would make the generator call itself.
 
 ## Choose the mechanism
 

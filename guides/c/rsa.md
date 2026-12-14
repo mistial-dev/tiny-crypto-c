@@ -108,6 +108,9 @@ int main(void)
   const TC_bytes digest = {hash, sizeof hash};
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(2048)];
   const TC_RSA_workspace scratch = {words, sizeof words / sizeof words[0]};
+  const size_t required = TC_RSA_workspace_words(TC_RSA_OPERATION_VERIFY, key.modulus.length * 8);
+  if (!required || required > scratch.capacity)
+    return 1;
   const uint32_t v15_cost = TC_RSA_verify_v15_work(&key, &v15);
   const uint32_t pss_cost = TC_RSA_verify_pss_work(&key, &pss);
   TC_work_budget work = {v15_cost};
@@ -205,7 +208,10 @@ specifically for `TC_RSA_INVALID` catches a mistake that a general failure
 check would miss. For example, `TC_RSA_LIMIT` means the verifier ran short
 of scratch space or work. It tells you nothing about the signature.
 
-The scratch capacity counts `TC_RSA_word` elements. Reuse that array across
+For a key you load at run time, pass the modulus size in bits to
+`TC_RSA_workspace_words`. A zero result means the build lacks that
+operation or key size. Compare the result with the number of
+`TC_RSA_word` elements in your array. Reuse that array across
 sequential calls and give concurrent verifications separate arrays. A work
 query that returns zero means verification is unavailable for those inputs.
 

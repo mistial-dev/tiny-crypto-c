@@ -25,9 +25,9 @@ CHAPTER = {stem: slug for group in CHAPTERS.values()
 OPS = set(CHAPTER)
 missing = []
 docs = {p.stem: p.read_text() for p in (LIB / "docs").glob("*.md")}
-# The EC, RSA and HKDF guides combine library references with site tutorials.
+# Keep the native reference sections alongside executable tutorials.
 tutorials = set(TUTORIALS)
-library_guides = (OPS - tutorials) | {"ec", "rsa", "hkdf"} | FAMILY_TOPICS | LANGUAGE_TOPICS
+library_guides = (OPS - tutorials) | {"ec", "rsa", "hkdf", "cms", "drbg", "lds"} | FAMILY_TOPICS | LANGUAGE_TOPICS
 unknown = docs.keys() ^ library_guides
 if unknown:
     raise ValueError(f"Classify missing or new guides: {unknown}")
@@ -233,11 +233,11 @@ def material(lang, stem):
         text += "\n\n" + docs[stem][docs[stem].index("## Inputs and outputs"):]
     if lang == "c" and stem == "der":
         text += "\n\n## Select C readers at build time\n\n" + body(docs[stem]).split("## Read a SHA-256 algorithm identifier", 1)[0] + docs[stem].split("## Readers", 1)[1]
-    if lang == "c" and stem in ("piv-card", "twic-ccl", "twic-barcode", "tlv", "scp", "x509-crypto", "x509-store", "ec", "md5", "rsa", "osdp-sc", "credential-validation"):
+    if lang == "c" and stem in ("cms", "drbg", "lds", "piv-card", "twic-ccl", "twic-barcode", "tlv", "scp", "x509-crypto", "x509-store", "ec", "md5", "rsa", "osdp-sc", "credential-validation"):
         text += "\n\n## Native reference\n\n" + body(docs[stem])
     if lang == "cpp":
         text += native.example(LIB, stem)
-        if stem in ("piv-card", "credential-validation", "x509-store"):
+        if stem in ("cms", "drbg", "piv-card", "credential-validation", "x509-store"):
             heading, contract = cpp_reference(stem)
             text += "\n\n## " + heading + "\n\n" + contract
         if stem == "x509-crypto":
@@ -290,7 +290,10 @@ EXAMPLE_TASKS = {
            r"(validate_|isvalid)public_?key\(", r"(ecdh|agree|TryDeriveRawSecret)\("),
     "hkdf": ("extract", "expand", "derive", "parts", "client to server", "server to client", "42"),
     "kdf": ("sskdf", "kbkdf", "counter", "feedback", "pipeline"),
-    "pbkdf2": ("pbkdf2", "19", "20", "33"),
+    "pbkdf2": ("pbkdf2", "19", "20", "33", "sha1", "sha224", "sha256", "sha384", "sha512"),
+    "lds": ("hash", "16", "reversed"),
+    "drbg": (r"reseed\(", r"generate(?:_into)?\(", r"(?:fill|TC_DRBG_random)\("),
+    "cms": ("digest", "signer", "abc"),
 }
 
 
@@ -334,6 +337,46 @@ def example_code(lang, text):
     return "\n".join(blocks).strip()
 
 
+GUIDE_CALLS = {
+    "eac-cvc": {
+        "c": ("TC_EAC_CVC_read", "TC_EAC_CVC_public_key_read", "TC_EAC_CVC_extensions_init",
+              "TC_EAC_CVC_extension_next"),
+        "cpp": ("eac::read", "eac::read_public_key", ".init", ".next"),
+        "rust": ("Certificate::read", "PublicKey::read", "Extensions::new", ".next"),
+        "python": (".eac_cvc", ".eac_cvc_public_key", ".eac_cvc_extensions"),
+        "dotnet": ("EacCvc.Read", "EacCvcPublicKey.Read", "EacCvcExtensions.Read"),
+    },
+    "lds": {
+        "c": ("TC_LDS_read", "TC_LDS_read_content", "TC_LDS_hash_find", "TC_LDS_hash_check"),
+        "cpp": ("lds::read", "lds::read_content", "lds::find_hash", "lds::check_hash"),
+        "rust": ("SecurityObject::read_der", "SecurityObject::read_content", ".group_hash", ".check_group",
+                 "lds::find_group_hash", "lds::check_group_hash"),
+        "python": (".lds_read", ".lds_hash", ".lds_hash_check"),
+        "dotnet": ("LdsSecurityObject.Read", "LdsSecurityObject.ReadContent", ".FindHash", ".CheckHash"),
+    },
+    "cms": {
+        "c": tuple("TC_CMS_" + op for op in (
+            "signed_data_read", "signers_init", "signer_next", "signer_info_read", "digest_algorithms_check",
+            "signed_attributes_read", "content_digest", "content_digest_check")),
+        "cpp": (".read_signed_data", ".init_signers", ".next_signer", ".read_signer_info",
+                ".check_digest_algorithm", ".read_signed_attributes", ".content_digest", "cms::check_content_digest"),
+        "rust": ("cms::read_signed_data_der", "Signers::new", ".next", "cms::read_signer_info",
+                 ".check_digest_algorithm", "cms::read_signed_attributes", "cms::content_digest", ".check_content_digest"),
+        "python": (".cms_signed_data", ".cms_signers", ".cms_signer_info", ".cms_digest_algorithms_check",
+                   ".cms_signed_attributes", ".cms_content_digest", ".cms_content_digest_check"),
+        "dotnet": ("CmsSignedData.Read", "CmsSigners.Read", "CmsSignerInfo.Read", ".CheckDigestAlgorithm",
+                   "CmsSignedAttributes.Read", "CmsContent.ComputeDigest", ".CheckContentDigest"),
+    },
+    "drbg": {
+        "c": ("TC_DRBG_random", "TC_DRBG_random_source"),
+        "cpp": (".fill", ".random_source"),
+        "rust": ("rng.fill", "draw_sample"),
+        "python": ("rng.fill", "random_bytes"),
+        "dotnet": ("rng.Fill", "source"),
+    },
+}
+
+
 @lru_cache(maxsize=None)
 def supported(lang, stem):
     if stem in tutorials:
@@ -341,24 +384,20 @@ def supported(lang, stem):
         code = example_code(lang, path.read_text())
         if not code:
             raise ValueError(f"Missing {lang} program in {path}")
-        if stem == "eac-cvc":
-            readers = {
-                "c": ("TC_EAC_CVC_read", "TC_EAC_CVC_public_key_read", "TC_EAC_CVC_extensions_init",
-                      "TC_EAC_CVC_extension_next"),
-                "cpp": ("eac::read", "eac::read_public_key", ".init", ".next"),
-                "rust": ("Certificate::read", "PublicKey::read", "Extensions::new", ".next"),
-                "python": (".eac_cvc", ".eac_cvc_public_key", ".eac_cvc_extensions"),
-                "dotnet": ("EacCvc.Read", "EacCvcPublicKey.Read", "EacCvcExtensions.Read"),
-            }
-            for method in readers[lang]:
-                if method + "(" not in code:
-                    raise ValueError(f"Missing EAC reader {method} in {path}")
+        if stem in GUIDE_CALLS:
+            for method in GUIDE_CALLS[stem][lang]:
+                if not re.search(re.escape(method) + r"\s*\(", code):
+                    raise ValueError(f"Missing {method} in {path}")
+        if stem == "ec" and lang in ("c", "cpp"):
+            query = "TC_EC_coordinate_bytes" if lang == "c" else "tiny_crypto::ec_coordinate_bytes"
+            if query + "(" not in code:
+                raise ValueError(f"Missing {query} in {path}")
         if stem == "rsa":
             # Each guide must verify both schemes with a single prepared key.
             prepared = {
-                "c": ("TC_RSA_prepare_public_key", "TC_RSA_verify_v15_prepared",
+                "c": ("TC_RSA_workspace_words", "TC_RSA_prepare_public_key", "TC_RSA_verify_v15_prepared",
                       "TC_RSA_verify_pss_prepared", "TC_RSA_prepared_public_key_clear"),
-                "cpp": ("tc::rsa_prepare_public_key", "tc::rsa_verify_v15_prepared",
+                "cpp": ("tc::rsa_workspace_words", "tc::rsa_prepare_public_key", "tc::rsa_verify_v15_prepared",
                         "tc::rsa_verify_pss_prepared", "tc::rsa_prepared_public_key_clear"),
                 "rust": ("PreparedPublicKey::prepare", "V15::verify_prepared",
                          "Pss256::verify_prepared"),

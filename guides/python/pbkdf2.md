@@ -59,6 +59,44 @@ finally:
     result[:] = bytes(len(result))
 ```
 
+## Compare the cost of a 33-byte key
+
+The file format tells you which hash to use. Changing it changes the key,
+even if you keep the password, salt and iteration count the same.
+For this exercise, hold those three inputs fixed and try each supported
+hash in a separate run of PBKDF2.
+
+| HMAC hash | Bytes per block | Blocks for 33 bytes | Calls at 10 iterations |
+| --- | ---: | ---: | ---: |
+| SHA-1 | 20 | 2 | 20 |
+| SHA-224 | 28 | 2 | 20 |
+| SHA-256 | 32 | 2 | 20 |
+| SHA-384 | 48 | 1 | 10 |
+| SHA-512 | 64 | 1 | 10 |
+
+Use the [full build](/python/examples/) for this second program. The
+SHA-256 line should match the first example. For SHA-384 and SHA-512,
+one block already contains all 33 bytes, so a budget of 10 works.
+
+```python
+import sys
+from tiny_crypto import Crypto, Digest
+
+crypto = Crypto(sys.argv[1])
+salt = bytes([0x51]) * 16
+key = bytearray(33)
+for digest in (Digest.SHA1, Digest.SHA224, Digest.SHA256, Digest.SHA384, Digest.SHA512):
+    width = crypto.pbkdf2_size(digest)
+    if not width:
+        raise NotImplementedError(digest.name)
+    budget = 20 if width < len(key) else 10
+    try:
+        crypto.pbkdf2_into(digest, b"example", salt, 10, budget, key)
+        print(digest.name.lower(), key.hex())
+    finally:
+        key[:] = bytes(len(key))
+```
+
 ## Read a file safely
 
 Set a maximum HMAC budget in your application. Computing the budget from

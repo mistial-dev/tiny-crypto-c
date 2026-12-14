@@ -44,6 +44,17 @@ try:
 
         rng.reseed(additional=b"next batch")
         rng.fill(batch)
+
+        def random_bytes(length: int) -> bytes:
+            output = bytearray(length)
+            try:
+                rng.fill(output)
+                return bytes(output)
+            finally:
+                output[:] = bytes(length)
+
+        if len(random_bytes(16)) != 16:
+            raise RuntimeError("Incomplete sample")
         print(f"Filled {len(batch)} bytes")
 finally:
     challenge[:] = bytes(len(challenge))
@@ -59,6 +70,18 @@ fresh seed.
 The `with` block closes the generator and clears its internal state.
 Your application owns the output arrays. The example overwrites them
 after use instead of printing their contents.
+
+## Pass the generator to another function
+
+The final 16-byte request tests `random_bytes`, a callable with the same
+shape as `os.urandom`. It accepts a byte count and returns a `bytes` object.
+Use it only while the `with` block is active. If the receiving function
+accepts a writable `bytearray`, pass `rng.fill` directly to avoid the
+immutable copy. Python cannot overwrite the returned `bytes` in place.
+
+Keep the operating system as this generator's entropy source. Feeding the
+generator's own output back into its reseed callback would make it call
+itself. Discard the entire output if any chunk fails.
 
 ## Choose the mechanism
 

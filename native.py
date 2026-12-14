@@ -196,11 +196,8 @@ def link_examples(directory):
 # breaks a guide. The linked source supplies the fixture and test harness.
 CASES = {
     "apdu": ("apdu", "APDU encoding"),
-    "cms": ("cms", "CMS views"),
-    "drbg": ("drbg", "HMAC_DRBG"),
     "fascn": ("credentials", "FASC-N fields"),
     "gzip": ("gzip", "GZIP decoder reuse"),
-    "lds": ("lds", "LDS security object"),
     "md5": ("md5", "MD5 streaming"),
     "osdp-sc": ("osdp_sc", "OSDP C++ sessions"),
     "piv-card": ("piv_objects", "PIV object readers"),

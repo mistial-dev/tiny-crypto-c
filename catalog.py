@@ -223,6 +223,9 @@ CPP_SECTIONS = {
 
 # These chapters have executable examples in all five languages.
 TUTORIALS = {**CHAPTERS["Encryption and authentication"],
+             "drbg": CHAPTERS["Keys and signatures"]["drbg"],
+             "cms": CHAPTERS["Certificates and trust"]["cms"],
+             "lds": CHAPTERS["Readers and secure channels"]["lds"],
              "eac-cvc": CHAPTERS["Readers and secure channels"]["eac-cvc"],
              "x509-checks": CHAPTERS["Certificates and trust"]["x509-checks"],
              "x509-extensions": CHAPTERS["Certificates and trust"]["x509-extensions"],

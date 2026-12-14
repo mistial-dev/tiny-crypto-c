@@ -67,6 +67,67 @@ int main(void)
 ```
 
 
+## Compare the cost of a 33-byte key
+
+The file format tells you which hash to use. Changing it changes the key,
+even if you keep the password, salt and iteration count the same.
+For this exercise, hold those three inputs fixed and try each supported
+hash in a separate run of PBKDF2.
+
+| HMAC hash | Bytes per block | Blocks for 33 bytes | Calls at 10 iterations |
+| --- | ---: | ---: | ---: |
+| SHA-1 | 20 | 2 | 20 |
+| SHA-224 | 28 | 2 | 20 |
+| SHA-256 | 32 | 2 | 20 |
+| SHA-384 | 48 | 1 | 10 |
+| SHA-512 | 64 | 1 | 10 |
+
+Use the [full build](/c/examples/) for this second program. The
+SHA-256 line should match the first example. For SHA-384 and SHA-512,
+one block already contains all 33 bytes, so a budget of 10 works.
+
+```c
+#include <tiny_crypto/pbkdf2.h>
+#include <stdio.h>
+#include <string.h>
+
+static void show(const char *hash, TC_buffer result)
+{
+    printf("%s ", hash);
+    for (size_t i = 0; i < result.capacity; ++i)
+        printf("%02x", (unsigned)result.data[i]);
+    putchar('\n');
+    TC_secure_zero(result.data, result.capacity);
+}
+
+int main(void)
+{
+    const uint8_t text[] = "example";
+    uint8_t salt_data[16], key[33];
+    memset(salt_data, 0x51, sizeof salt_data);
+    const TC_bytes password = {text, sizeof text - 1};
+    const TC_bytes salt = {salt_data, sizeof salt_data};
+    const TC_buffer output = {key, sizeof key};
+
+    if (TC_PBKDF2_HMAC_SHA1_derive_bounded(password, salt, 10, 20, output) != TC_OK)
+        return 1;
+    show("sha1", output);
+    if (TC_PBKDF2_HMAC_SHA224_derive_bounded(password, salt, 10, 20, output) != TC_OK)
+        return 1;
+    show("sha224", output);
+    if (TC_PBKDF2_HMAC_SHA256_derive_bounded(password, salt, 10, 20, output) != TC_OK)
+        return 1;
+    show("sha256", output);
+    if (TC_PBKDF2_HMAC_SHA384_derive_bounded(password, salt, 10, 10, output) != TC_OK)
+        return 1;
+    show("sha384", output);
+    if (TC_PBKDF2_HMAC_SHA512_derive_bounded(password, salt, 10, 10, output) != TC_OK)
+        return 1;
+    show("sha512", output);
+    return 0;
+}
+```
+
 ## Read a file safely
 
 Set a maximum HMAC budget in your application. Computing the budget from

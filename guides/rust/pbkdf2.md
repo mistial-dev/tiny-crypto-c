@@ -23,12 +23,12 @@ These public test inputs use a small iteration count so you can check
 the arithmetic. The password is the seven ASCII bytes of `example`.
 The salt is 16 copies of the byte `0x51`.
 
-Enable the SHA-256 variant in the [safe Rust crate](/rust/examples/).
+Enable the five hash variants in the [safe Rust crate](/rust/examples/).
 `NonZeroU32` ensures the iteration count is positive. The second number
 passed after the salt is your HMAC budget.
 
 ```sh
-cargo add --path ../tiny-crypto-c/bindings/rust/safe --features pbkdf2-sha256
+cargo add --path ../tiny-crypto-c/bindings/rust/safe --features pbkdf2-sha1,pbkdf2-sha224,pbkdf2-sha256,pbkdf2-sha384,pbkdf2-sha512
 ```
 
 ```rust
@@ -50,6 +50,57 @@ fn main() -> Result<(), Error> {
     }
     println!();
     output.fill(0);
+    Ok(())
+}
+```
+
+## Compare the cost of a 33-byte key
+
+The file format tells you which hash to use. Changing it changes the key,
+even if you keep the password, salt and iteration count the same.
+For this exercise, hold those three inputs fixed and try each supported
+hash in a separate run of PBKDF2.
+
+| HMAC hash | Bytes per block | Blocks for 33 bytes | Calls at 10 iterations |
+| --- | ---: | ---: | ---: |
+| SHA-1 | 20 | 2 | 20 |
+| SHA-224 | 28 | 2 | 20 |
+| SHA-256 | 32 | 2 | 20 |
+| SHA-384 | 48 | 1 | 10 |
+| SHA-512 | 64 | 1 | 10 |
+
+Use the [full build](/rust/examples/) for this second program. The
+SHA-256 line should match the first example. For SHA-384 and SHA-512,
+one block already contains all 33 bytes, so a budget of 10 works.
+
+```rust
+use core::num::NonZeroU32;
+use tiny_crypto_rust::{kdf::pbkdf2::*, Error};
+
+fn show(hash: &str, key: &[u8]) {
+    print!("{hash} ");
+    for byte in key {
+        print!("{byte:02x}");
+    }
+    println!();
+}
+
+fn main() -> Result<(), Error> {
+    let iterations = NonZeroU32::new(10).unwrap();
+    let salt = [0x51; 16];
+    let mut key = [0; 33];
+
+    Sha1::derive_into(b"example", &salt, iterations, 20, &mut key)?;
+    show("sha1", &key);
+    Sha224::derive_into(b"example", &salt, iterations, 20, &mut key)?;
+    show("sha224", &key);
+    Sha256::derive_into(b"example", &salt, iterations, 20, &mut key)?;
+    show("sha256", &key);
+    Sha384::derive_into(b"example", &salt, iterations, 10, &mut key)?;
+    show("sha384", &key);
+    Sha512::derive_into(b"example", &salt, iterations, 10, &mut key)?;
+    show("sha512", &key);
+    key.fill(0);
     Ok(())
 }
 ```

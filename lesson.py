@@ -164,6 +164,15 @@ def check_multiblock_kdf(page, output):
             raise ValueError(f"{page}: expected {reference}, got {line!r}")
 
 
+def check_pbkdf2_hashes(page, output):
+    expected = []
+    for name in ("sha1", "sha224", "sha256", "sha384", "sha512"):
+        key = hashlib.pbkdf2_hmac(name, b"example", b"Q" * 16, 10, 33)
+        expected.append(f"{name} {key.hex()}")
+    if output.splitlines() != expected:
+        raise ValueError(f"{page}: unexpected PBKDF2 keys {output!r}")
+
+
 def check_printed_values(page, output):
     expected, = re.findall(r"^```text\n(.*?)^```", page.read_text(), re.M | re.S)
     if output.splitlines() != expected.splitlines():
@@ -205,6 +214,7 @@ SHORT_PACKETS = {
 # A chapter can contain a short introduction and a second program that
 # covers more algorithms. Require both, regardless of their order.
 ADDITIONAL_CHECKS = {
+    "pbkdf2": ("sha1 ", check_pbkdf2_hashes),
     "x509-extensions": ("cn ", check_x509_lists),
     "mac": ("hmac-sha", check_hash_macs),
     "kdf": ("sskdf-sha", check_multiblock_kdf),
@@ -214,6 +224,9 @@ ADDITIONAL_CHECKS = {
 # Some bindings group several tasks in a single program. Require each
 # result exactly once per chapter, regardless of program boundaries.
 CHAPTER_RESULTS = {
+    "drbg": {"Generated 32 bytes", "Single request too large", "Filled 65537 bytes"},
+    "lds": {"LDS: group 1 matches, reversed parts differ, group 2 absent, group 16 empty"},
+    "cms": {"CMS: 1 signer, SHA-256 matches abc, changed content rejected"},
     "eac-cvc": {"EAC: DE00002, 94 signed bytes, 1 extension"},
     "der": {
         "SHA-256, absent and NULL, truncation rejected",
@@ -241,6 +254,8 @@ class ExampleRun:
         self.pending.update(prefix for prefix, _ in ADDITIONAL_CHECKS.values())
         self.pending.update(CHAPTER_RESULTS)
         self.remaining = {name: outputs.copy() for name, outputs in CHAPTER_RESULTS.items()}
+        if language == "python":
+            self.remaining["cms"].add("CMS signer and content verified")
         if language == "dotnet":
             self.remaining["piv-card"].add("Signature length: 1536 bytes")
 

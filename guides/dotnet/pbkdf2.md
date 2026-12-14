@@ -60,6 +60,53 @@ finally
 }
 ```
 
+## Compare the cost of a 33-byte key
+
+The file format tells you which hash to use. Changing it changes the key,
+even if you keep the password, salt and iteration count the same.
+For this exercise, hold those three inputs fixed and try each supported
+hash in a separate run of PBKDF2.
+
+| HMAC hash | Bytes per block | Blocks for 33 bytes | Calls at 10 iterations |
+| --- | ---: | ---: | ---: |
+| SHA-1 | 20 | 2 | 20 |
+| SHA-224 | 28 | 2 | 20 |
+| SHA-256 | 32 | 2 | 20 |
+| SHA-384 | 48 | 1 | 10 |
+| SHA-512 | 64 | 1 | 10 |
+
+Use the [full build](/dotnet/examples/) for this second program. The
+SHA-256 line should match the first example. For SHA-384 and SHA-512,
+one block already contains all 33 bytes, so a budget of 10 works.
+
+```csharp
+using System;
+using System.Security.Cryptography;
+using OpenPhysical.TinyCryptoNet;
+
+byte[] salt = new byte[16];
+Array.Fill(salt, (byte)0x51);
+byte[] key = new byte[33];
+DigestAlgorithm[] hashes = {
+    DigestAlgorithm.Sha1, DigestAlgorithm.Sha224, DigestAlgorithm.Sha256,
+    DigestAlgorithm.Sha384, DigestAlgorithm.Sha512
+};
+
+foreach (var hash in hashes)
+{
+    uint budget = Pbkdf2.GetSize(hash) < key.Length ? 20u : 10u;
+    try
+    {
+        Pbkdf2.Derive(hash, "example"u8, salt, 10, budget, key);
+        Console.WriteLine($"{hash.ToString().ToLowerInvariant()} {Convert.ToHexString(key).ToLowerInvariant()}");
+    }
+    finally
+    {
+        CryptographicOperations.ZeroMemory(key);
+    }
+}
+```
+
 ## Read a file safely
 
 Set a maximum HMAC budget in your application. Computing the budget from

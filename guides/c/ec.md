@@ -17,6 +17,10 @@ It hashes the six letters once. The ECDSA verifier takes that digest,
 the signer's public key and the signature. You can check the example
 without the private key.
 
+Call `TC_EC_coordinate_bytes` to get the width of one coordinate.
+A zero result means this build lacks the curve. For P-256, use the
+returned width of 32 bytes to check both input lengths.
+
 - The 65-byte public key begins with `04`, the marker for an uncompressed
   point. The next 32 bytes hold the X coordinate. The last 32 hold Y.
 - The 64-byte signature contains two 32-byte integers, `r` followed by
@@ -61,6 +65,9 @@ int main(void)
     const TC_bytes key = {public_key, sizeof public_key};
     const TC_bytes hash = {digest, sizeof digest};
     const TC_bytes proof = {signature, sizeof signature};
+    const size_t width = TC_EC_coordinate_bytes(TC_EC_P256);
+    if (!width || key.length != 1 + 2 * width || proof.length != 2 * width)
+        return 1;
     const uint32_t cost = TC_EC_operation_work(TC_EC_P256, TC_EC_OPERATION_VERIFY);
     TC_work_budget work = {cost};
 
