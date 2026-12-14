@@ -258,6 +258,7 @@ def material(lang, stem):
 
 # Match the runnable code so a paragraph mentioning a mode cannot replace it.
 EXAMPLE_TASKS = {
+    "eac-cvc": (r"check_?encoding\(", r"extension", r"DE00002"),
     "rsa": (r"modulus_?supported\(", r"exponent_?in_?fips_?range\(",
             r"raw_?public\(|apply_raw\(", r"verify_?(rsa_)?v15|V15::verify",
             r"verify_?(rsa_)?pss|Pss256::verify", r"encode_?(rsa_)?v15|V15::encode",
@@ -340,6 +341,18 @@ def supported(lang, stem):
         code = example_code(lang, path.read_text())
         if not code:
             raise ValueError(f"Missing {lang} program in {path}")
+        if stem == "eac-cvc":
+            readers = {
+                "c": ("TC_EAC_CVC_read", "TC_EAC_CVC_public_key_read", "TC_EAC_CVC_extensions_init",
+                      "TC_EAC_CVC_extension_next"),
+                "cpp": ("eac::read", "eac::read_public_key", ".init", ".next"),
+                "rust": ("Certificate::read", "PublicKey::read", "Extensions::new", ".next"),
+                "python": (".eac_cvc", ".eac_cvc_public_key", ".eac_cvc_extensions"),
+                "dotnet": ("EacCvc.Read", "EacCvcPublicKey.Read", "EacCvcExtensions.Read"),
+            }
+            for method in readers[lang]:
+                if method + "(" not in code:
+                    raise ValueError(f"Missing EAC reader {method} in {path}")
         if stem == "rsa":
             # Each guide must verify both schemes with a single prepared key.
             prepared = {

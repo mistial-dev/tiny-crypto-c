@@ -42,6 +42,7 @@ CHAPTERS = {
         "twic": ("TWIC", ["twic-barcode", "twic-ccl"]),
         "piv": ("PIV cards and identity checks", ["piv-card", "fascn", "piv-card-check"]),
         "piv-sm": ("PIV secure messaging", ["piv-cvc", "piv-sm"]),
+        "eac-cvc": ("EAC card verifiable certificates", ["eac-cvc"]),
         "lds": ("Travel document security objects", ["lds"]),
     },
     "Certificates and trust": {
@@ -222,6 +223,7 @@ CPP_SECTIONS = {
 
 # These chapters have executable examples in all five languages.
 TUTORIALS = {**CHAPTERS["Encryption and authentication"],
+             "eac-cvc": CHAPTERS["Readers and secure channels"]["eac-cvc"],
              "x509-checks": CHAPTERS["Certificates and trust"]["x509-checks"],
              "x509-extensions": CHAPTERS["Certificates and trust"]["x509-extensions"],
              "rsa": CHAPTERS["Keys and signatures"]["rsa"],

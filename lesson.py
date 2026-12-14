@@ -214,6 +214,7 @@ ADDITIONAL_CHECKS = {
 # Some bindings group several tasks in a single program. Require each
 # result exactly once per chapter, regardless of program boundaries.
 CHAPTER_RESULTS = {
+    "eac-cvc": {"EAC: DE00002, 94 signed bytes, 1 extension"},
     "der": {
         "SHA-256, absent and NULL, truncation rejected",
         "128, true, 1.2.3.4, 5 bits, r=128 s=3",
