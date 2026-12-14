@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-Use `x509::verify_certificate` with `NativeVerifier` to check the signature over the original TBSCertificate bytes. Pass the public key of the certificate's issuer. This operation establishes a signature relationship. The caller still needs a trusted path, a validation time, usage policy and revocation evidence.
+Use `x509::verify_certificate` with `NativeVerifier` to check the signature over the original `TBSCertificate` bytes, the part of the certificate that the issuer signed. Pass the issuer's public key. A matching signature ties the certificate to that key. To trust the certificate, also check its path, validity period, permitted uses and revocation status.
 
 ## Set up the certificates
 

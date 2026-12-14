@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-Enable `drbg-hmac-sha256` to generate bytes with HMAC_DRBG. Implement `Entropy` for a platform source able to supply the required strength. Return an error if the source cannot fill the entire requested buffer.
+Enable `drbg-hmac-sha256` to generate random bytes with HMAC_DRBG. The generator expands secret seed material into a stream of bytes. Its initial seed and later reseeds come from your platform. Implement `Entropy` for a platform source able to supply the required strength. Return an error if the source cannot fill the entire requested buffer.
 
 ## Generate a session key
 
@@ -14,7 +14,7 @@ fn fill_key(entropy: &mut impl Entropy, key: &mut [u8; 32]) -> Result<(), Error>
 }
 ```
 
-The default constructor draws the nonce from the entropy source. The generator borrows the source through reseeds. Dropping the generator clears its internal state and releases the borrow. The caller owns the key buffer.
+Here `&[]` means the request supplies no additional input. The default constructor draws the nonce from the entropy source. The generator borrows the source through reseeds. Dropping the generator clears its internal state and releases the borrow. The caller owns the key buffer.
 
 ## Keep state across calls
 

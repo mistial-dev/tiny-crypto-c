@@ -78,10 +78,12 @@ For this transcript the protected command data is
 response data is `98c298575bc31f53805af505dbe6404bf6e863aa20166927`.
 On a transport error, abandon uncertain session state. Start the next
 exchange with fresh challenges.""",
-    "x509-crypto": """Use a signature check to answer one question. Did the issuer key sign
-the exact bytes in this certificate? A successful verification still
-requires a path to an independently configured anchor before trusting
-the certificate. Check validity, permitted usage and revocation along that path.
+    "x509-crypto": """Start with a certificate and the public key of the issuer you think
+signed it. A valid signature tells you the certificate matches that key.
+An attacker can also create a key and sign a certificate. To decide whose
+signatures you accept, follow the chain of issuers back to a key your
+application already trusts. Check dates, allowed uses and revocation as
+you go.
 
 | Observation | Next step |
 | --- | --- |
@@ -96,29 +98,79 @@ exclude a string terminator. The public master key
 `00112233445566778899aabbccddeeff` produces
 `a8dd63a3b89d54b37ca802473fda9175`. If the value differs, inspect the
 application identifier byte order and avoid applying the padding twice.""",
-    "hkdf": """Check the derivation with RFC 5869 Appendix A.1. Use 22 bytes of `0b`,
+    "hkdf": """Suppose two parts of an application need keys derived from the same
+secret. Give each purpose a distinct label in the `info` field. Asking for
+a shorter key with the same label would give you the beginning of the
+longer key.
+
+Try the public example from RFC 5869 Appendix A.1. Use 22 bytes of `0b`,
 salt `000102030405060708090a0b0c` and context `f0f1f2f3f4f5f6f7f8f9`.
 Request 42 bytes. The result must be
 `3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865`.
-Check the exact requested length before using the result. Distinguish key
-purposes in the context bytes, since a shorter request alone gives a prefix
-of the longer key.""",
-    "tlv": """Encode tag `53` and the two bytes `01 02`. A definite-length writer
-produces `53 02 01 02`. Reserve four bytes and check the reported count.
-Repeat with three bytes of storage and handle the capacity error before
-sending the buffer. At 128 value bytes the length grows from one byte to
-two, so adding a fixed two-byte overhead to every value is unsafe.""",
-    "der": """To identify SHA-256, decode the entire AlgorithmIdentifier
-`30 0b 06 09 60 86 48 01 65 03 04 02 01`. The OID content is
-`608648016503040201`. Adding `05 00` and increasing the sequence length
-to `0d` supplies explicit NULL parameters. Preserve the distinction
-between absent and explicit parameters for the consuming profile. Retain
-the original signed bytes even when both encodings denote the same hash.""",
-    "apdu": """Split a response into payload and status before handing data to an object
-reader. For `53 00 90 00`, expect the two payload bytes `53 00` and success
-status `9000`. A one-byte response is incomplete. A complete response
-ending in `6c10` asks for a corrected expected length. Let the command
-policy decide whether a retry is safe.""",
+Compare all 42 bytes. If the result differs, check that you decoded the
+hexadecimal strings into bytes. The byte `0b` has the value 11. Typing
+the characters `0` and `b` would supply two different bytes.""",
+    "tlv": """A tag tells the reader what a field means. A length tells it how many
+bytes to read. The value is the data itself. Together these three parts
+make a tag-length-value (TLV) record.
+
+For a field with tag `53` and value `01 02`, expect `53 02 01 02`. The
+first `02` counts the two bytes that follow. The second belongs to the
+value. Try writing that record into a three-byte buffer. The writer
+should report insufficient space. Send the record only after a successful
+write, using the count the writer returns.
+
+For a larger record, ask the library for the encoded size first. A
+128-byte value needs two length bytes, `81 80`, so reserving one byte
+for the tag and one for the length would leave you a byte short.""",
+    "der": """Suppose two signed messages both say they use SHA-256. When you look at
+the bytes that name the hash, one message has two extra bytes. To find out
+what changed, read the two fields separately.
+
+The field to read is called `AlgorithmIdentifier`. It holds the name of
+the algorithm and, optionally, some settings called *parameters*. The name
+is a number called an object identifier (OID). For SHA-256 that number is
+`2.16.840.1.101.3.4.2.1`.
+
+## Read the two messages side by side
+
+DER (Distinguished Encoding Rules) specifies how to write these fields as
+bytes. Each pair of hexadecimal digits below represents one byte.
+
+```text
+Sequence   OID     SHA-256 identifier           Parameters
+30 0b      06 09   60 86 48 01 65 03 04 02 01
+30 0d      06 09   60 86 48 01 65 03 04 02 01   05 00
+```
+
+Read the first row from left to right. The `30` starts a sequence, a
+group of fields. The next byte, `0b`, says that 11 bytes follow. Count
+them. The first two, `06 09`, say “object identifier, nine bytes long.”
+The next nine identify SHA-256. That accounts for all 11 bytes.
+
+In the second row, the same nine bytes identify SHA-256. The extra
+`05 00` means “NULL, zero bytes of content.” Even an empty value needs
+a tag and a length. Those two bytes bring the sequence length to 13
+(`0d` in hexadecimal).
+
+## Decide what to accept
+
+When reading the SHA-256 digest field of a CMS signed message, accept both
+rows. When creating a new one, use the first row. Those are the rules for
+this field in [RFC 5754 §2](https://www.rfc-editor.org/rfc/rfc5754.html#section-2).
+Other algorithms can require different parameters.
+
+If the field is part of the data covered by a signature, keep the original
+bytes for verification. Replacing the second row with the first changes
+the signed data even though both rows name SHA-256.""",
+    "apdu": """A smart card returns a response packet called an APDU. The last two
+bytes tell you how the command went. Everything before them is data.
+
+For example, in `53 00 90 00`, the card returned `53 00` and reported
+success (`90 00`). Pass only `53 00` to the reader for that object.
+A single byte cannot hold a complete status. If you receive `6c 10`,
+the card expects a request for 16 bytes. Check the command's retry
+rules before sending it again.""",
     "examples": """A quick installation check is SHA-256 over the three bytes `61 62 63`.
 The digest is `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`.
 Compare a single update with updates over `61` and `62 63`. A trailing

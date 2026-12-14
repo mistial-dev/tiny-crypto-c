@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-Choose the RFC 5914 representation in the [application manifest](/rust-reference/#application-builds). Use `x509-trust-anchor-certificate` for complete certificates, `x509-trust-anchor-tbs-certificate` for TBSCertificate records or `x509-trust-anchor-info` for TrustAnchorInfo.
+A trust anchor is a starting point your application has approved for certificate validation. Choose the RFC 5914 representation in the [application manifest](/rust-reference/#application-builds). Use `x509-trust-anchor-certificate` for complete certificates, `x509-trust-anchor-tbs-certificate` for TBSCertificate records or `x509-trust-anchor-info` for TrustAnchorInfo.
 
 ## Read an anchor list
 
@@ -12,7 +12,7 @@ let anchors = tiny_crypto_rust::x509::trust_anchor::TrustAnchors::new(
 )?;
 ```
 
-Consume the iterator to the end and propagate every entry error before publishing the list. Parsed records continue to borrow the DER after the iterator releases its workspace.
+An early entry can decode successfully even when a later entry is malformed. Consume the iterator to the end and propagate every entry error before publishing the list. Parsed records continue to borrow the DER after the iterator releases its workspace.
 
 ## Authorize anchors
 

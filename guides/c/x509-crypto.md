@@ -2,6 +2,10 @@
 
 # Verify a certificate with its issuer key
 
+The program tries the same issuer key twice. It changes the last signature byte on the second
+attempt. A parser can still read the modified certificate, but the signature check must reject
+it.
+
 The issuer signs the encoded TBSCertificate. Keep both DER files alive
 and unchanged while their certificate views are in use. This test uses the
 synthetic RSA pair in `tests/vectors/twic/synthetic/nexgen`. The issuer

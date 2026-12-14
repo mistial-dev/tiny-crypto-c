@@ -1,8 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-Use `tiny_crypto_rust::der` for typed ASN.1 values. Each reader takes exactly one encoded value. Use the [TLV cursor](/rust/tlv/) first when several fields share an input buffer. The DER reader borrows the supplied bytes and needs no parsing arena.
+## Inspect the two results in Rust
 
-## Read a SHA-256 AlgorithmIdentifier
+The Rust reader borrows the input slice, so keep the array in scope while
+you use the result. If the array holds several fields, use a
+[TLV cursor](/rust/tlv/) to find the boundaries of the one you want.
 
 From the directory containing `tiny-crypto-c`, create a sibling application. The example uses `full`. To expose only this reader, select `der-algorithm-identifier` in your [application manifest](/rust-reference/#application-builds).
 
@@ -39,7 +41,12 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-The first two added bytes initially lie outside the SEQUENCE. Increasing the length from `0b` to `0d` brings them inside it. `oid` contains only the OID contents. `parameters` includes its own tag and length when present. Apply the parameter rules for the specific algorithm and preserve the original encoding for signature checks.
+The program exits silently when every assertion passes. Notice the order
+of the edits to `with_null`. Appending `05 00` leaves the old length in
+place. The reader sees two bytes after the end of the sequence and returns
+`Error::Invalid`. Once you change the length to `0x0d`, the same reader
+returns `Some(&[0x05, 0x00][..])` for the parameters. The first row gave
+you `None`.
 
 ## Choose the value reader
 

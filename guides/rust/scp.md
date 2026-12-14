@@ -16,7 +16,7 @@ cargo add --path ../tiny-crypto-c/bindings/rust/safe --features scp03
 
 Save the program as `src/main.rs` and run `cargo run`. This in-memory test uses public AES-128 keys and fixed eight-byte challenges for a reproducible S8 transcript. Provision the keys and generate fresh challenges for a live channel.
 
-The card returns `6e 3e 56 09 16 76 3f aa`. A separate host rejects a modified cryptogram. The valid host requests security level `33`, which protects commands and responses with encryption and a MAC.
+The card returns `6e 3e 56 09 16 76 3f aa`. A separate host rejects a modified cryptogram. The valid host requests security level `0x33`, which protects commands and responses with encryption and a message authentication code (MAC).
 
 ```rust
 use core::num::NonZeroU32;
@@ -105,11 +105,11 @@ fn main() -> Result<(), Error> {
 
 `encode_proprietary` preserves the class byte in the EXTERNAL AUTHENTICATE command. The card verifies the host cryptogram and MAC before the local example supplies `9000` to `finish`. A transport implementation must pass the actual card response.
 
-The clear command header is `c7 ca 00 00`. The host requests two clear response bytes. With S8 and level `33`, those bytes occupy a 16-byte encrypted block plus an eight-byte MAC. The card sees an expected length of 24. The assertion compares the complete recovered command, including the adjusted length. The status word travels separately.
+The clear command header is `c7 ca 00 00`. The host requests two clear response bytes. With S8 and level `0x33`, those bytes occupy a 16-byte encrypted block plus an eight-byte MAC. The card sees an expected length of 24. The assertion compares the complete recovered command, including the adjusted length. The status word travels separately.
 
 ## Manage storage and retries
 
-Use `storage_words(KeyWidth::Aes128)` to size the host and card arenas. Keep each role's storage separate. The session stages borrow their arenas and wipe them on drop. The protected and decoded message buffers can be reused after their borrowed views expire.
+Use `storage_words(KeyWidth::Aes128)` to size the host and card storage buffers. Keep each role's storage separate. The session stages borrow these buffers and wipe them on drop. The protected and decoded message buffers can be reused after their borrowed views expire.
 
 Query the current stage's capacity method before processing a message. `TransitionError::Buffer` returns the unchanged stage and required length. A caller that can resize its buffer can retry locally with that stage. `TransitionError::Failed` clears the session. After uncertain delivery, abandon the exchange instead of resending a command with stale state.
 

@@ -29,7 +29,7 @@ if (!encoded.AsSpan(0, written).SequenceEqual(expected))
     throw new InvalidOperationException("Unexpected tag 53 encoding.");
 Console.WriteLine(Convert.ToHexString(encoded));
 
-Span<byte> name = stackalloc byte[5];
+byte[] name = new byte[5];
 if (Tlv.Encode(profile, [0x5F, 0x20], "AB"u8, name) != 5 ||
     Convert.ToHexString(name) != "5F20024142")
     throw new InvalidOperationException("Unexpected two-byte tag encoding.");
@@ -69,8 +69,8 @@ Choose `TlvProfile.Der`, `Ber` or `Iso7816` to match the tag rules. The
 ISO 7816 padding profiles emit the same element without inter-object padding.
 An unavailable profile raises `NotSupportedException`.
 
-Keep both input spans
-separate from the destination and use the same profile for sizing and encoding.
+Keep the tag and value separate from the destination. Pass the same
+profile to both calls so the size calculation uses the encoder's tag rules.
 
 An invalid tag or overlap raises `ArgumentException`. A short destination
 or a profile limit raises `OverflowException`. A failure preserves the

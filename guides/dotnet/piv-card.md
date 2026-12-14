@@ -4,8 +4,9 @@
 
 # Read a PIV CHUID in .NET
 
-`Chuid.Read` parses the encoded card object and returns views of the original
-buffer. Select the profile that matches the object you requested. For a PIV
+The Cardholder Unique Identifier (CHUID) carries the card identifier and
+expiration date. `Chuid.Read` parses the encoded card object and returns
+views of the original buffer. Select the profile that matches the object you requested. For a PIV
 CHUID, `ChuidProfile.Piv` applies the SP 800-73-5 layout.
 
 ## Inspect a synthetic card object
@@ -32,7 +33,8 @@ Console.WriteLine($"Signature length: {chuid.Signature.Length} bytes");
 
 ## Handle the outer wrapper
 
-The default `wrapped: true` expects the outer container. Use `wrapped: false`
+The default `wrapped: true` expects tag `53`, its length and its value.
+Use `wrapped: false`
 when your transport has already removed it. Choose the mode from the transport
 contract. An invalid layout raises `ArgumentException`.
 

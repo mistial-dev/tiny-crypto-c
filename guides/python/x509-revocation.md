@@ -15,6 +15,7 @@ Use the [full Python build](/python/api/). From the repository root, run
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from tiny_crypto_constants import Host
 from tiny_crypto import Crypto, Trust, ValidationError
 
 crypto = Crypto(sys.argv[1])
@@ -31,8 +32,8 @@ issuer_crl = (base / "crls/GoodCACRL.crl").read_bytes()
 trust = Trust((root,), (issuer, root), (root_crl, issuer_crl))
 without_lists = Trust((root,), (issuer, root))
 cases = [
-    ("InvalidRevokedEETest3EE", trust, 16),
-    ("ValidCertificatePathTest1EE", without_lists, 17),
+    ("InvalidRevokedEETest3EE", trust, Host.REVOKED),
+    ("ValidCertificatePathTest1EE", without_lists, Host.UNAVAILABLE),
 ]
 for name, store, expected in cases:
     try:
@@ -47,7 +48,8 @@ for name, store, expected in cases:
 
 ## Keep the rejection reason
 
-Status 16 means revoked. Status 17 means required evidence was unavailable.
+The first line ends in `16` (`Host.REVOKED`). The second ends in `17`
+(`Host.UNAVAILABLE`) because the store lacks the required revocation lists.
 A missing CRL calls for fresh evidence. An explicit revocation rejects the
 certificate even when other evidence is optional.
 

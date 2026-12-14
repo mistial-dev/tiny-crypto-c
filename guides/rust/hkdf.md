@@ -59,7 +59,7 @@ fn main() -> Result<(), Error> {
 
 ## Choose inputs and outputs
 
-An empty salt selects the RFC's all-zero salt. For a single 32-byte session key, pass a `[0u8; 32]` destination and the protocol's context as `info`. For separate keys, extract once and call `expand_into` with a distinct label and context for each purpose.
+Extraction produces a pseudorandom key (PRK). Expansion uses that PRK and the context bytes in `info` to produce the requested key. An empty salt selects the RFC's all-zero salt. For a single 32-byte session key, pass a `[0u8; 32]` destination and the protocol's context as `info`. For separate keys, extract once and call `expand_into` with a distinct label and context for each purpose.
 
 `InputPart` borrows a slice. The library reads the parts in order as a concatenation. For SP 800-56C revision 2 hybrid input `Z || T`, provide `Z` and `T` separately and pass the protocol's encoded `FixedInfo` as `info`. The application controls this encoding.
 

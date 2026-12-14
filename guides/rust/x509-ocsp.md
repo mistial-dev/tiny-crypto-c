@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-Select `x509-ocsp-read` to inspect a DER response. Bound the input with `tlv::Limits`, nesting frames and a work budget. The fourth argument below permits at most one SingleResponse.
+An Online Certificate Status Protocol (OCSP) response reports certificate status at a particular time. Select `x509-ocsp-read` to inspect a DER response. Bound the input with `tlv::Limits`, nesting frames and a work budget. The fourth argument below permits at most one SingleResponse.
 
 ## Read and verify a response
 
@@ -14,4 +14,4 @@ For an authenticated status, select `x509-ocsp-verify` and call `ResponseToVerif
 
 ## Resolve a delegated responder
 
-`GoodPendingResponderRevocation` requires a separate revocation check for the delegate. Keep the responder certificate alive through that check. For nonce-free evidence on a held path, add `x509-revocation-ocsp` and the CRL resolver. Pass `HeldPath::check_revocation_with_ocsp` one response slot for each certificate in path order.
+`GoodPendingResponderRevocation` means the reported status is good but a separate check of the responder's own certificate is still required. Keep the responder certificate alive through that check. For nonce-free evidence on a held path, add `x509-revocation-ocsp` and the CRL resolver. Pass `HeldPath::check_revocation_with_ocsp` one response slot for each certificate in path order.

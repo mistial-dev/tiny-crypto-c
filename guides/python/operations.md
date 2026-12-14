@@ -4,7 +4,7 @@
 
 # Choose a Python operation
 
-Start with the result you need. Use `tiny_crypto.Crypto` for computations
+Use `tiny_crypto.Crypto` for computations
 on bytes and the protocol clients for stateful exchanges with a card or
 peripheral. The `tiny-crypto-python` distribution also provides native
 constants in `tiny_crypto_constants.Native`. For example, use
@@ -22,7 +22,8 @@ buffer. Pass the typed selectors in `tiny_crypto` to protocol methods.
 Follow the [full build instructions](/python/api/). Save this setup and
 the example blocks you want in `operations.py`, then run
 `python operations.py "$LIB"`. Each block uses the setup below. A failed
-check raises an exception. The example keys are for testing.
+check raises an exception. Successful checks finish silently. Use the
+fixed keys only for testing.
 
 ```python
 import hashlib
@@ -71,6 +72,8 @@ A second finalization raises `RuntimeError`.
 
 ## Authenticate a message
 
+A message authentication code (MAC) lets a receiver check that someone
+with the shared key authenticated the exact message bytes.
 For HMAC and CMAC, `mac_generate_size` and `mac_verify_size` report the
 available full tag lengths for each direction. `mac` generates a tag.
 Check the length your protocol requires before calling `verify_mac`.
@@ -208,6 +211,8 @@ For [AES key wrap](/python/aes-kw/), `wrap_key` returns protected bytes and
 
 ## Protect a packet
 
+Associated data, such as a record header, stays readable. Changing it
+invalidates the authentication tag even when the ciphertext is intact.
 Use `seal` to produce ciphertext and an authentication tag for AES-GCM,
 CCM, EAX or EAX-prime. Check `can_seal` and `can_open` with the mode and
 key length if your build selects individual operations. The receiver must

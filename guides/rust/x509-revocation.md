@@ -2,9 +2,11 @@
 
 Select `x509-crl-resolve`, `x509-crl-index` and the discovery operation for your certificate source. Use `revocation::discover` or `discover_from_source` to retain the accepted path in caller-owned `CertificateDer` slots. Reserve one slot per non-anchor certificate.
 
+The held path keeps the issuer order from the successful path check. Reuse it so the revocation decision covers exactly the certificates you validated.
+
 ## Check the held path
 
-Build a CRL index and set freshness, delta and signer policy in `revocation::Options`. Use the held path's time for signer validation. The scratch bundle borrows the validation and search arenas plus a `revocation::Workspace<CRLS, NODES, DEPTH, POLICIES>`.
+Build a CRL index and set freshness, delta and signer policy in `revocation::Options`. Use the held path's time for signer validation. The temporary storage for this check includes the validation and search buffers plus a `revocation::Workspace<CRLS, NODES, DEPTH, POLICIES>`.
 
 ```rust
 let decision = path.check_crls(&crls, &options, scratch, &mut budget, verify)?;

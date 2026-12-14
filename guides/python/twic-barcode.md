@@ -6,6 +6,8 @@
 
 Start with the decoded barcode bytes, including the control characters.
 The AAMVA directory gives the offset and length of each subfile.
+Here `ID00310015` locates the 15-byte ID subfile at byte offset 31.
+Converting line endings before parsing can shift that offset.
 This synthetic example distinguishes an empty field from a missing one.
 
 Use the [full Python build](/python/api/). From the repository root, run

@@ -61,7 +61,12 @@ c++ -std=c++11 -Ibuild-crc/install/include crc.cpp build-crc/install/lib/libtiny
 ./build-crc/crc
 ```
 
-Exit status zero checks both error paths and the little-endian trailer
-`05 bf`. A null pointer with a nonzero length or a span overlapping the
+The 11-byte array has room for nine data bytes and two checksum bytes.
+The first two calls test a reported length larger than the array and a
+length that leaves only one spare byte. Both must fail. The last call
+appends `0xbf05` low byte first, producing the trailer `05 bf`. Exit
+status zero confirms all three outcomes.
+
+A null pointer with a nonzero length or a span overlapping the
 register returns `TC_ERROR` and preserves the register. An empty chunk
 leaves the running value intact.

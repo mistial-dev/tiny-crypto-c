@@ -5,8 +5,10 @@
 # Match a TWIC certificate to a card identifier in Python
 
 The synthetic NEXGEN card has a card authentication certificate in slot 9E.
-Validate the certificate for that role, then compare its authenticated
-identifier with the UUID in the cardholder identifier (CHUID).
+Validate the certificate for that role. Compare its full 25-byte credential
+number (FASC-N) with the one in the Cardholder Unique Identifier (CHUID).
+Then check the three fields the card UUID encodes, the agency, system
+and credential numbers.
 
 Use the [full Python build](/python/api/). From the repository root, run
 `python credential-validation.py "$LIB"` with the following script.

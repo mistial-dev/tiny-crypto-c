@@ -6,7 +6,9 @@
 
 A Federal Agency Smart Credential Number (FASC-N) occupies 25 bytes.
 The `Fascn` named tuple represents its nine fields as decimal integers.
-The encoder restores the fixed widths and check bits.
+The encoder restores the fixed widths and check bits. Decoding the result
+should give you the original nine numbers, including the fields omitted
+from the printed prefix.
 
 Use the [full Python build](/python/api/). From the repository root, run
 `python fascn.py "$LIB"` with the following script.

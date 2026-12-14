@@ -45,8 +45,12 @@ Console.WriteLine($"Complete coverage: {diagnostic.RevocationChecked}");
 
 The example prints `Complete coverage: False`. Keep the original rejection
 for a decision that requires complete coverage. `WhenAvailable` still evaluates
-the evidence you supply. Status 16 indicates revocation, 17 unavailable evidence
-and 18 stale evidence.
+the evidence you supply. Use `ValidationException.Status` to distinguish
+three cases.
+
+- `HostConstants.Revoked` means the certificate was revoked.
+- `HostConstants.Unavailable` means the validator lacks required evidence.
+- `HostConstants.Stale` means the evidence falls outside its validity window.
 
 Supply [CRLs](/dotnet/x509-crl/) for the chain. For card certificates, the
 [OCSP option](/dotnet/x509-ocsp/) can supply leaf status.

@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-Use `apdu::Response::parse` when a transport gives you the raw response bytes, including the last two status bytes. Select `apdu-response` in the [application manifest](/rust-reference/#application-builds).
+A card's response APDU contains data followed by a two-byte status word. Pass the complete response to `apdu::Response::parse`. Select `apdu-response` in the [application manifest](/rust-reference/#application-builds).
 
 ## Split data from status
 
-This response contains one data byte followed by the status word `9000`. A successful parse means that the bytes could be split. Interpret the status according to the command you sent.
+Here `42` is the data and `90 00` signals normal completion. A card can also return just a status word. Even when parsing succeeds, check that status before using the data.
 
 ```rust
 fn main() -> Result<(), tiny_crypto_rust::Error> {
@@ -20,4 +20,4 @@ fn main() -> Result<(), tiny_crypto_rust::Error> {
 
 ## Bound an exchange
 
-For a multi-command exchange, select `apdu-channel` and implement `Transport`. Supply command scratch separately from the response buffer. The channel counts each GET RESPONSE against the transmission budget and clears its command scratch on drop. Use extended lengths only when the card supports them.
+For a multi-command exchange, select `apdu-channel` and implement `Transport`. Supply a temporary buffer for the command and a separate buffer for the response. The channel counts each GET RESPONSE against the transmission budget and clears its command scratch on drop. Use extended lengths only when the card supports them.

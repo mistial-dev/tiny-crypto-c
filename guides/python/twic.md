@@ -153,8 +153,8 @@ group coverage, see the [LDS guide](/python/lds/).
 ## Apply the reader's decision policy
 
 - For [slot 9A](/python/piv-card-check/), pass the authenticated card GUID
-  and leave the trust purpose empty. Check the PIV objects actually present
-  on the card. An application identifier alone says nothing about their contents.
+  and leave the trust purpose empty. Check which PIV objects the card returns.
+  A card can advertise the application and leave its data objects empty.
 - For [slot 9E](/python/credential-validation/), require separate live proof
   that the card holds the corresponding private key. The file replay checks
   retained data only.
@@ -226,7 +226,7 @@ every copy and keep the entire barcode out of logs.
 
 ## Decrypt and re-encrypt a TWIC object
 
-Pass just the encrypted `BC` value to `twic_object_decrypt_in_place`. It
+Pass only the encrypted `BC` value to `twic_object_decrypt_in_place`. It
 checks PKCS#7 padding and returns the plaintext length. The remaining bytes
 are zeroed. `twic_object_encrypt_in_place` accepts the plaintext length
 and returns the encrypted length. Reserve 1 to 16 extra bytes for padding.

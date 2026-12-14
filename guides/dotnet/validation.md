@@ -12,7 +12,9 @@ the trailing field. Re-encoding the fields can change the signed input.
 
 Use the [full .NET example project](/dotnet/examples/) in the source checkout.
 The synthetic TWIC file uses the PIV/TWIC attribute profile. Its signature
-covers the prefix and suffix in that order.
+covers the prefix and suffix in that order. The signature itself sits
+between them. Passing the whole record as detached content would include
+the signature in the bytes being verified.
 
 ```csharp
 using System;

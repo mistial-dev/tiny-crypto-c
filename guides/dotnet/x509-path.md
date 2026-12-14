@@ -12,7 +12,10 @@ OID value bytes without the DER tag and length.
 ## Validate a signing certificate
 
 The [console example](/dotnet/examples/) reads a valid NIST PKITS chain from
-the source checkout. The fixed time belongs to this test. Use a trusted
+the source checkout. The leaf key can sign data. The issuer key can
+sign certificates. The path
+ends at the single trusted root, so the expected anchor index is zero.
+The fixed time belongs to this test. Use a trusted
 evaluation time for a real request.
 
 ```csharp

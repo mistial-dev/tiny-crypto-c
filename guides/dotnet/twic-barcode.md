@@ -29,7 +29,8 @@ if (!Aamva.TryFindField(id, "DAA"u8, out var empty) || !empty.IsEmpty ||
 
 ## Keep borrowed spans valid
 
-The subfile includes its designator and final carriage return. The field value
+In `ID00310015`, the directory points to a 15-byte subfile at byte offset
+31. The subfile includes the two bytes `ID` and the final carriage return. The field value
 borrows the same buffer. Finish reading before returning the buffer to a pool.
 
 A missing field returns `false`. A malformed record or duplicate identifier

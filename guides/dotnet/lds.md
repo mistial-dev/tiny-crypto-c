@@ -35,8 +35,11 @@ if (lds.CheckHash(1, parts, limits) != false || lds.CheckHash(2, parts, limits) 
 
 ## Require the right evidence
 
-Check explicitly for `true` when a group is mandatory. An absent group returns
-`null`. An exhausted work budget raises `OverflowException`. Limit the number
+The first comparison joins `a` and `bc` in order. Reversing the parts hashes
+`bca`, so group 1 returns `false`. Group 2 returns `null` because the object
+has no hash for that group. Require `true` for every mandatory group.
+
+An exhausted work budget raises `OverflowException`. Limit the number
 of segments to the smaller of `MaxElements` and `LdsSecurityObject.MaxParts`
 (128).
 

@@ -12,7 +12,7 @@ cd card-object
 cargo add --path ../tiny-crypto-c/bindings/rust/safe --features full
 ```
 
-Save the program as `src/main.rs` and run `cargo run`. A three-byte destination is too short for the encoded object. The retry produces `53 02 01 02` and leaves the unused capacity untouched.
+Save the program as `src/main.rs` and run `cargo run`. A three-byte destination is too short for the encoded object. The retry produces `53 02 01 02`. The tag is `53`, the length is `02`, and `01 02` is the two-byte value. The encoder leaves the unused capacity untouched.
 
 ```rust
 use tiny_crypto_rust::{

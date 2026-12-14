@@ -4,10 +4,10 @@
 
 # Verify one certificate signature in Python
 
-`Crypto.x509_verify_signature` checks the signature over the original
-TBSCertificate bytes using a public key from an issuer certificate. Supply
-both complete DER files as `bytes`. A result of `True` answers one question,
-whether the signature verifies with that key.
+Pass two complete binary certificates in DER format to
+`Crypto.x509_verify_signature`, first the certificate to check and then
+its issuer. A result of `True` means the issuer's public key verifies the
+signature over the original certificate body (`TBSCertificate`).
 
 For a trust decision, call [`validate_certificate`](/python/x509-path/)
 with your anchors, intermediate certificates, evaluation time and

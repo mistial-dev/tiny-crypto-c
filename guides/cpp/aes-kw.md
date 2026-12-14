@@ -11,7 +11,9 @@ or RFC 5649 KWP. Enable `TINY_CRYPTO_ENABLE_AES` and
 ## Store and recover a 32-byte key
 
 Array references enforce the content key and recovery buffer sizes.
-Store the 40 wrapped bytes separately from the KEK.
+The 16-byte KEK in the runnable example selects AES-128. The content
+key can have a different length. For this 32-byte input, KW adds eight
+bytes of overhead. Store the resulting 40 bytes separately from the KEK.
 
 ```cpp
 #include <tiny_crypto/aes_kw.hpp>

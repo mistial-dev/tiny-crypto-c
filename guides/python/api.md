@@ -6,7 +6,8 @@
 
 The `tiny_crypto` module exposes the Python API. Your native build determines
 which operations are available. Load one `Crypto` object and reuse it across
-calls. It checks ABI 3 and the native workspace layout when it opens the library.
+calls. When it opens the library, it checks the binary interface version
+(ABI 3) and the layout of the temporary storage used by native operations.
 
 ## Build the full profile
 

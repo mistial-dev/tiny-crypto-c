@@ -27,9 +27,9 @@ using OpenPhysical.TinyCryptoNet;
 byte[] key = RandomNumberGenerator.GetBytes(16);
 byte[] controllerRandom = RandomNumberGenerator.GetBytes(8);
 byte[] peripheralRandom = RandomNumberGenerator.GetBytes(8);
-Span<byte> peripheralProof = stackalloc byte[16];
-Span<byte> controllerProof = stackalloc byte[16];
-Span<byte> initialRmac = stackalloc byte[16];
+byte[] peripheralProof = new byte[16];
+byte[] controllerProof = new byte[16];
+byte[] initialRmac = new byte[16];
 try
 {
     using var controller = OsdpSecureChannel.StartController(
@@ -43,9 +43,9 @@ try
     ReadOnlySpan<byte> command = [0x53, 1, 0x1D, 0, 9, 2, 0x17, 0x69];
     ReadOnlySpan<byte> reply = [0x53, 0x81, 0x0D, 0, 9, 2, 0x16, 0x40];
     ReadOnlySpan<byte> data = [1, 2, 3];
-    Span<byte> ciphertext = stackalloc byte[OsdpSecureChannel.CiphertextSize(data.Length)];
-    Span<byte> plaintext = stackalloc byte[ciphertext.Length];
-    Span<byte> tag = stackalloc byte[4];
+    byte[] ciphertext = new byte[OsdpSecureChannel.CiphertextSize(data.Length)];
+    Span<byte> plaintext = new byte[ciphertext.Length];
+    byte[] tag = new byte[4];
 
     controller.Seal(command, data, ciphertext, tag);
     int count = peripheral.Open(command, ciphertext, tag, plaintext);
@@ -89,7 +89,9 @@ or `Open`. Your transport owns frame sequencing and retransmission.
 ## Retry and teardown
 
 Keep a copy of the serialized bytes for a transport retry. Calling `Seal`
-again advances the MAC chain. Process one command and its reply before
+again advances the message authentication code (MAC) chain. The two peers
+would then compute different tags for the same payload.
+Process one command and its reply before
 starting the next pair.
 
 `OsdpAuthenticationException` signals failed verification. Discard the

@@ -4,7 +4,7 @@ Use `twic-ccl-csv-lookup` to validate and search a complete canceled card list. 
 
 ## Look up membership
 
-Replace `src/main.rs` in the `twic-check` project above and run `cargo run`. The synthetic publication has one canceled identifier. The last assertion shows why a match in the first row cannot excuse a malformed second row.
+Replace `src/main.rs` in the `twic-check` project above and run `cargo run`. The synthetic publication has one canceled identifier. The last assertion checks that a malformed second row invalidates the whole list, even if the first row matches.
 
 ```rust
 use tiny_crypto_rust::{
@@ -28,7 +28,7 @@ fn main() -> Result<(), CclError> {
 }
 ```
 
-A true result identifies a canceled credential. A false result establishes absence from this publication only. Propagate `CclError` separately. Authenticate the download and verify the publication floor and maximum age before accepting the list.
+`Ok(true)` identifies a canceled credential. `Ok(false)` establishes absence from this publication only. Propagate `CclError` separately. Authenticate the download before accepting the list. Reject a publication older than the latest one you accepted (the publication floor), or one that exceeds the maximum age.
 
 ## Reuse an authenticated publication
 

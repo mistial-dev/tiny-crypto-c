@@ -19,7 +19,9 @@ numeric values.
 
 ## Encrypt a record and authenticate its header
 
-Use `Aead.Seal` for an entire packet. For a message arriving in chunks,
+Authenticated encryption with associated data (AEAD) protects a message
+and checks a header that stays readable. Use `Aead.Seal` for an entire packet.
+For a message arriving in chunks,
 `GcmSealer` encrypts in place. Append all associated data before the first
 `Update`. On receipt, `Aead.TryOpen` checks the complete packet. A mismatch
 clears the affected output and returns `false`. Keep it private until success.
@@ -38,8 +40,8 @@ byte[] key = RandomNumberGenerator.GetBytes(16);
 byte[] nonce = RandomNumberGenerator.GetBytes(12);
 ReadOnlySpan<byte> header = "record/1"u8;
 byte[] packet = "payload"u8.ToArray();
-Span<byte> tag = stackalloc byte[16];
-Span<byte> clear = stackalloc byte[7];
+byte[] tag = new byte[16];
+Span<byte> clear = new byte[7];
 try
 {
     if (!GcmSealer.IsAvailable(key.Length) || !Aead.CanOpen(AeadMode.Gcm, key.Length))
@@ -88,9 +90,9 @@ using OpenPhysical.TinyCryptoNet;
 
 byte[] key = RandomNumberGenerator.GetBytes(32);
 ReadOnlyMemory<byte>[] fields = ["item"u8.ToArray(), "v1"u8.ToArray()];
-Span<byte> tag = stackalloc byte[AesSiv.TagSize];
-Span<byte> encrypted = stackalloc byte[4];
-Span<byte> clear = stackalloc byte[4];
+byte[] tag = new byte[AesSiv.TagSize];
+byte[] encrypted = new byte[4];
+Span<byte> clear = new byte[4];
 try
 {
     AesSiv.Seal(key, fields, "data"u8, encrypted, tag);
@@ -118,7 +120,8 @@ under the selected `KeyWrapMode`. Read only the returned count on success.
 ## Authenticate a message without encrypting it
 
 `Mac.GetGenerationSize` and `GetVerificationSize` return the full tag
-length for a `MacAlgorithm`. A zero indicates an unavailable direction.
+length for a `MacAlgorithm`. A zero means the build omits that
+operation for the selected algorithm.
 For one span, use `Mac.Compute`. For chunks, `IncrementalMac.GetSize`
 checks streaming support. Verify the message and its tag with `Mac.Verify`.
 
@@ -238,7 +241,7 @@ using System.Security.Cryptography;
 using OpenPhysical.TinyCryptoNet;
 
 byte[] key = RandomNumberGenerator.GetBytes(32);
-Span<byte> output = stackalloc byte[32];
+byte[] output = new byte[32];
 try
 {
     ReadOnlySpan<byte> label = "session"u8;
@@ -278,7 +281,8 @@ output span.
 
 For raw block modes, check `Cipher.IsAvailable` with the `BlockCipherMode`,
 `CipherDirection` and key size. Call `SetIv` before the first update in
-a mode requiring an IV. This AES-CTR test uses a public key and initial
+a mode requiring an initialization vector (IV). This AES-CTR test uses a
+published test key and initial
 counter from NIST SP 800-38A F.5.1. It checks that a split inside a block
 retains unused keystream bytes.
 

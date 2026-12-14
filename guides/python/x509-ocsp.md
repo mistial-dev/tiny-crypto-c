@@ -4,9 +4,10 @@
 
 # Check an OCSP response for a card certificate in Python
 
-For a card certificate, the Online Certificate Status Protocol (OCSP)
-response covers the leaf. The issuer still needs revocation evidence.
-This example checks two signed responses for the same synthetic NEXGEN card.
+The Online Certificate Status Protocol (OCSP) lets a reader check the
+status of a particular certificate. Here the issuer signs two test responses
+about the same NEXGEN card. The root's certificate revocation list covers
+the issuer in both checks.
 
 Use the [full Python build](/python/api/). From the repository root, run
 `python x509-ocsp.py "$LIB"` with the following script.
@@ -15,6 +16,7 @@ Use the [full Python build](/python/api/). From the repository root, run
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from tiny_crypto_constants import Host
 from tiny_crypto import Crypto, Trust, CardKey, CardProfile, ValidationError
 
 crypto = Crypto(sys.argv[1])
@@ -42,12 +44,16 @@ if not check("card-ocsp-good.der").validation.revocation_checked:
 try:
     check("card-ocsp-revoked.der")
 except ValidationError as error:
-    if error.status != 16:
+    if error.status != Host.REVOKED:
         raise
     print("Revoked card rejected")
 else:
     raise RuntimeError("Revoked card accepted")
 ```
+
+The program prints `Revoked card rejected` only after the first response
+passes and the second raises `ValidationError` with status `Host.REVOKED`.
+Any other error stops the test.
 
 ## Bound the response
 

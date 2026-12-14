@@ -37,7 +37,8 @@ print("Protected frame verified")
 
 ## Build the prefix before sealing
 
-The prefix includes the frame length, control byte, security block and
+Both sides use the same prefix to authenticate the frame. It includes
+the frame length, control byte, security block and
 command code. The example fixes those fields for a one-byte payload.
 Calculate the ciphertext size before assembling your own prefix. A 16-byte
 plaintext needs 32 bytes of ciphertext because padding adds a full block.

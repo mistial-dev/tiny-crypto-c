@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-Select `aamva-subfile` and `aamva-field` to look up fields in a decoded ANSI AAMVA barcode. The original ASCII payload includes delimiters and directory offsets. A TWIC Privacy Key occupies field `ZTA` of subfile `ZT`.
+Select `aamva-subfile` and `aamva-field` to look up fields in a decoded ANSI AAMVA barcode. Pass the original ASCII payload unchanged. Removing delimiters shifts the subfiles away from the offsets stored in the directory. A TWIC Privacy Key occupies field `ZTA` of subfile `ZT`.
 
 ## Read the synthetic barcode
 

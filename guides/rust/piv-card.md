@@ -8,7 +8,7 @@ Choose `piv-object-discovery` or `twic-object-discovery` to interpret a Discover
 let discovery = tiny_crypto_rust::piv::objects::Discovery::read(encoded, profile)?;
 ```
 
-Use the returned AID and PIN policy under the selected profile. For PIN reference selection from authenticated data, add `piv-object-discovery-pin-reference`. Reading the discovery bytes alone does not authenticate the card.
+Check the returned application identifier (AID) against the application you selected before interpreting its PIN policy. For PIN reference selection from authenticated data, add `piv-object-discovery-pin-reference`. Use [card validation](/rust/piv-card-check/) to authenticate the card.
 
 ## Read from a live card
 

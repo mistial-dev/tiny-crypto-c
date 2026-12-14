@@ -25,6 +25,7 @@ print(checksum.hex())
 
 ## Preserve the original bytes
 
+The program prints `900150983cd24fb0d6963f7d28e17f72` for `b"abc"`.
 The result contains 16 bytes. Use `.hex()` only when the other system expects
 32 hexadecimal characters. A trailing newline changes the checksum. Read
 files in binary mode to preserve line endings.

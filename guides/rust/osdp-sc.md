@@ -51,9 +51,9 @@ fn main() -> Result<(), Error> {
 
 ## Provision the key and start the session
 
-The example's key and random values are public test data. Provision each device with a unique 16-byte SCBK. Generate independent unpredictable eight-byte random values on the ACU and PD. Provisioned mode rejects an all-zero key and the default installation key. Use `Key::Installation` only for an explicitly authorized installation.
+The example's key and random values are public test data. Provision each device with a unique 16-byte Secure Channel Base Key (SCBK). Generate independent unpredictable eight-byte random values on the ACU and PD. Provisioned mode rejects an all-zero key and the default installation key. Use `Key::Installation` only for an explicitly authorized installation.
 
-Each endpoint exclusively borrows a `SessionStorage` until its session ends. The ACU verifies the PD cryptogram before sending its own. The PD verifies the ACU proof and returns the initial response MAC. The ACU verifies that MAC before sending protected commands.
+Each endpoint exclusively borrows a `SessionStorage` until its session ends. The ACU verifies the PD cryptogram before sending its own. The PD verifies the ACU proof and returns the initial response MAC. The ACU verifies that message authentication code (MAC) before sending protected commands.
 
 ## Authenticate the exact frame prefix
 

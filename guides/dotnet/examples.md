@@ -11,7 +11,9 @@ that use test data can find `tests/vectors`.
 
 ## Build the native library once
 
-These Linux and macOS commands select the full native profile for the examples.
+The project reference supplies the C# API. CMake builds the shared library
+that implements those calls. These Linux and macOS commands enable the full
+set of operations for the examples.
 For an application, choose the [operations you use](/configuration/).
 
 ```sh
@@ -19,7 +21,8 @@ dotnet new console -f net8.0 -o build-net/demo
 dotnet add build-net/demo reference bindings/dotnet/OpenPhysical.TinyCryptoNet.csproj
 cmake -S . -B build-net/native -DCMAKE_BUILD_TYPE=Release \
   -DTINY_CRYPTO_BUILD_TESTS=OFF -DTINY_CRYPTO_BUILD_FFI=ON \
-  -DTINY_CRYPTO_TARGET=full -DTINY_CRYPTO_TLV_ENCODE_PROFILES=all-enabled
+  -DTINY_CRYPTO_TARGET=full -DTINY_CRYPTO_AES_ENABLE_KW=ON \
+  -DTINY_CRYPTO_TLV_ENCODE_PROFILES=all-enabled
 cmake --build build-net/native --target tiny-crypto-c-ffi
 ```
 
@@ -35,7 +38,7 @@ using OpenPhysical.TinyCryptoNet;
 using var hash = new IncrementalDigest(DigestAlgorithm.Sha256);
 hash.AppendData("a"u8);
 hash.AppendData("bc"u8);
-Span<byte> digest = stackalloc byte[hash.HashLengthInBytes];
+Span<byte> digest = new byte[hash.HashLengthInBytes];
 int written = hash.Finish(digest);
 Console.WriteLine(Convert.ToHexString(digest[..written]));
 ```

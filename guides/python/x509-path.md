@@ -4,9 +4,10 @@
 
 # Validate an X.509 certificate path in Python
 
-Validate an end-entity certificate against an explicit trust store and
-evaluation time. This example checks NIST PKITS path test 1 and requires
-revocation coverage for the path.
+Start with the certificate you want to check (the leaf). The validator
+looks for a chain of issuers leading back to a root your application
+trusts. This example uses NIST PKITS path test 1 and checks revocation
+for both the leaf and the intermediate issuer.
 
 Use the [full Python build](/python/api/). From the repository root, run
 `python x509-path.py "$LIB"` with the following script.
@@ -35,6 +36,10 @@ if report.anchor_index != 0 or not report.revocation_checked:
     raise RuntimeError("Unexpected trust path")
 print("Certificate path verified")
 ```
+
+The example expects `anchor_index == 0` because the path ends at the first
+entry in `trust.anchors`. The separate `revocation_checked` flag confirms
+that the validator also checked revocation along the path.
 
 ## Supply the application policy
 

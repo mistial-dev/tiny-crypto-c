@@ -32,8 +32,9 @@ print("HKDF-SHA256 verified")
 
 ## Keep the inputs in order
 
-Pass the salt first, followed by the input key material and the context
-bytes. Use the exact context encoding your protocol specifies. Different
+Pass the salt first, followed by the input key material (`ikm`) and
+the context bytes (`info`).
+Use the exact context encoding your protocol specifies. Different
 contexts let the same input material yield keys for different purposes.
 
 The last argument counts bytes. HKDF-SHA256 can expand to 255 blocks of

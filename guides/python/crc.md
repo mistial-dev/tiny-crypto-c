@@ -6,8 +6,9 @@
 
 Use `Crypto.crc32_update` for IEEE and MIFARE DESFire CRC-32.
 Use `Crypto.crc16_update` for ISO/IEC 14443-3 CRC_A and CRC_B.
-Each method takes an integer register and a `bytes` chunk, then returns
-the updated register. The initial value and final XOR select the profile.
+The register is the running checksum. Pass it as an integer with each
+`bytes` chunk and keep the returned integer for the next chunk.
+The initial value and final XOR select the profile.
 
 ## Build both register widths
 

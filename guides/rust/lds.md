@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-Use `lds-read` for a DER Logical Data Structure Security Object. `SecurityObject::read_der` expects the object itself. If the input still includes a BER OCTET STRING, choose `lds-read-content` and provide scratch to join fragmented content.
+A Logical Data Structure (LDS) Security Object lists the expected digest for each covered data group. Use `lds-read` for an object encoded in DER. `SecurityObject::read_der` expects the object itself. If the input still includes a BER OCTET STRING, choose `lds-read-content` and provide scratch to join fragmented content.
 
 ## Inspect the object
 
@@ -14,4 +14,4 @@ let object = tiny_crypto_rust::lds::SecurityObject::read_der(
 
 ## Verify a group
 
-Authenticate the enclosing [CMS message](/rust/cms/) and bind each group number to the appropriate retained object. Select `lds-hash-find` to look up a digest or the matching `lds-hash-check-sha*` operation to hash ordered byte slices. Use the algorithm declared by the object under your policy. A matching group digest alone establishes neither the signer nor the origin of the message.
+Authenticate the enclosing [CMS message](/rust/cms/) and bind each group number to the appropriate retained object. Select `lds-hash-find` to look up a digest or the matching `lds-hash-check-sha*` operation to hash ordered byte slices. Use the algorithm declared by the object under your policy. A match means the group bytes agree with the digest in the Security Object. The enclosing signature identifies who vouched for that digest.

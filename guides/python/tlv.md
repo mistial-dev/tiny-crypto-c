@@ -69,8 +69,9 @@ their respective tag restrictions. Encoding adds no padding bytes.
 
 ## Test a short buffer
 
-The following block checks that a rejected write preserves a reused
-destination. Append it to the same file.
+The tag and length take two bytes. Adding the three-byte payload
+`b"abc"` requires five bytes, so the four-byte buffer must stay unchanged.
+Append this block to `tlv.py`.
 
 ```python
 output = bytearray(b"....")

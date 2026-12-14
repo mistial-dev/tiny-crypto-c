@@ -40,8 +40,9 @@ cmake --build build-kw/native --target tiny-crypto-c-ffi
 
 The configured KEK widths can differ between modes and directions. Use
 `CanWrap` and `CanUnwrap` to check the operation you need. Pass a KEK length
-in bytes (16, 24 or 32). A 32-byte content key works with a 16-byte KEK
-in the example. See [AES configuration](/configuration/) for build options.
+in bytes (16, 24 or 32). In this example, pass 16 to both checks. The 32-byte
+content key determines the record length, while the 16-byte KEK selects
+AES-128. See [AES configuration](/configuration/) for build options.
 
 ## Store and recover a 32-byte key
 
@@ -59,9 +60,9 @@ using System;
 using System.Security.Cryptography;
 using OpenPhysical.TinyCryptoNet;
 
-Span<byte> storageKey = stackalloc byte[16];
-Span<byte> content = stackalloc byte[32];
-Span<byte> recoveredKey = stackalloc byte[32];
+byte[] storageKey = new byte[16];
+byte[] content = new byte[32];
+Span<byte> recoveredKey = new byte[32];
 try
 {
     RandomNumberGenerator.Fill(storageKey);
@@ -97,12 +98,12 @@ static void Check(KeyWrapMode mode, ReadOnlySpan<byte> kek, ReadOnlySpan<byte> k
     if (!KeyWrap.CanWrap(mode, kek.Length) || !KeyWrap.CanUnwrap(mode, kek.Length))
         throw new NotSupportedException($"Enable {mode} for AES-128.");
 
-    Span<byte> wrapped = stackalloc byte[KeyWrap.GetWrappedSize(mode, key.Length)];
+    Span<byte> wrapped = new byte[KeyWrap.GetWrappedSize(mode, key.Length)];
     int size = KeyWrap.Wrap(mode, kek, key, wrapped);
     if (!wrapped[..size].SequenceEqual(Convert.FromHexString(expected)))
         throw new CryptographicException("Unexpected wrapped key.");
 
-    Span<byte> recovered = stackalloc byte[KeyWrap.GetUnwrappedCapacity(mode, size)];
+    Span<byte> recovered = new byte[KeyWrap.GetUnwrappedCapacity(mode, size)];
     try
     {
         if (!KeyWrap.TryUnwrap(mode, kek, wrapped, recovered, out int written) ||
@@ -146,8 +147,9 @@ encoding, failed recovery or accepted modification.
 `GetWrappedSize` and `GetUnwrappedCapacity` return zero for an invalid size,
 unknown mode or disabled module. Check the expected record size before
 allocating from input. C# spans use `int` lengths. A wrapped size beyond
-`int.MaxValue` raises `OverflowException`. Reserve `stackalloc` for small
-bounded buffers such as these test vectors.
+`int.MaxValue` raises `OverflowException`. Use a span over the array when
+slicing key material. A range on a byte array makes a separate copy,
+which would survive clearing the original array.
 
 The in-place check starts with key data eight bytes into the destination.
 It unwraps over the same span and wraps again from offset zero. Arbitrary

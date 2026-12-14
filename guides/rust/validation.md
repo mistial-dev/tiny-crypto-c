@@ -8,7 +8,7 @@ Select `cms-validation`, `validation-workspace`, `x509-certificate-read` and `x5
 
 ## Check signed content
 
-Construct a `SignedDataRequest` with the expected content type and attached or detached data. Provide a verifier for both original messages and prehashed digests. Pass the remaining signature budget through the entire operation.
+Construct a `SignedDataRequest` with the expected content type. For attached data, check the content carried in the message. For a detached signature, supply the exact bytes the signer used, preserving line endings. Provide a verifier for both original messages and prehashed digests. Pass the remaining signature budget through the entire operation.
 
 ```rust
 let report = context.validate_cms(request, &mut workspace, &mut budget, verify)?;
@@ -16,6 +16,6 @@ let report = context.validate_cms(request, &mut workspace, &mut budget, verify)?
 
 Inspect revocation coverage when policy allows optional evidence. Reuse the workspace after the call. For a certificate alone, use `context.validate_certificate` with the same policy.
 
-## Scope compatibility settings
+## Choose compatibility settings for each source
 
 `context.with_compatibility` replaces the compatibility settings as a group. Start from `ValidationCompatibility::default()` and change only the documented choice for the source you are processing. CMS envelope encoding and signed attribute ordering are independent settings.

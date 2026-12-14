@@ -8,12 +8,12 @@ import tempfile
 
 library, prefix = (Path(arg).resolve() for arg in sys.argv[1:])
 for lang, compiler, standard in [('c', 'cc', 'c99'), ('cpp', 'c++', 'c++11')]:
-    for topic in ('twic', 'crc', 'aes-kw', 'scp', 'x509-crypto', 'an10922'):
+    for topic in ('der', 'twic', 'crc', 'aes-kw', 'scp', 'x509-crypto', 'an10922'):
         path = Path(f'guides/{lang}/{topic}.md')
         if not path.exists():
             path = library / 'docs' / (topic + '.md')
         programs = re.findall(r'^```' + lang + r'\n(.*?)^```', path.read_text(), re.S | re.M)
-        if not programs or (topic in ('crc', 'twic', 'scp', 'x509-crypto') and
+        if not programs or (topic in ('der', 'crc', 'twic', 'scp', 'x509-crypto') and
                             not any('int main(' in code for code in programs)):
             raise ValueError(path)
         for i, code in enumerate(programs):

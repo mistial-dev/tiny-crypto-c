@@ -69,6 +69,11 @@ int main()
 }
 ```
 
+The `peer` view points into `proof`. Flipping a bit in that array
+changes what the test host receives. The second flip restores the
+original bytes for the real exchange in this test. The separate
+`rejected` session goes out of scope before the host reuses `hs`.
+
 ## Run the exchange
 
 Use the full target for this in-memory test. A host-only deployment can

@@ -6,7 +6,7 @@ checkout supplies its package READMEs and reference manuals.
 
 ## Build locally
 
-From the library checkout, use Node.js 24, Python 3.12, stable Rust, CMake, Clang and Chrome.
+From the library checkout, use Node.js 24, Python 3.12, stable Rust, CMake, Clang, the .NET 8 SDK and Chrome.
 
 ```sh
 git worktree add ../tiny-crypto-site gh-pages
@@ -19,6 +19,17 @@ python3 rust_reference.py "$library"
 python3 links.py
 npm run check
 npm run preview
+```
+
+## Check the .NET examples
+
+Build the native library using `guides/dotnet/examples.md`. Pass its path
+to the runner, which builds and runs each C# block independently.
+
+```sh
+ext=so
+if [ "$(uname -s)" = Darwin ]; then ext=dylib; fi
+python3 dotnet_examples.py "$library" "$library/build-net/native/libtiny-crypto-c-ffi.$ext"
 ```
 
 ## Add an operation

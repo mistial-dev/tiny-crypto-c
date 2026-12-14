@@ -64,6 +64,8 @@ fn main() -> Result<(), Error> {
 }
 ```
 
+The two `?` operators in `ok_or(Error::Invalid)??` handle different failures. The first rejects an empty list. The second propagates an error decoding the first anchor. The assertion checks that the fixture contains exactly one anchor.
+
 ## Size the workspace and set policy
 
 `PathCapacity::storage_len` counts aligned `PathStorage` slots. The example uses a vector to reserve them on the host. An embedded application can supply its own aligned arena. Size certificate, name and policy capacities for the paths your application accepts and propagate `Error::Limit` when a bound is exceeded.

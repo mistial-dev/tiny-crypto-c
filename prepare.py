@@ -100,6 +100,8 @@ def material(lang, stem):
         text = docs[source].split("\n## " + heading + "\n", 1)[1].split("\n## ", 1)[0]
     else:
         raise ValueError(f"Missing {path}")
+    if lang == "c" and stem == "der":
+        text += "\n\n## Select C readers at build time\n\n" + body(docs[stem]).split("## Read a SHA-256 algorithm identifier", 1)[0] + docs[stem].split("## Readers", 1)[1]
     if lang == "c" and stem in ("scp", "x509-crypto"):
         text += "\n\n## Native reference\n\n" + body(docs[stem])
     if lang == "cpp":

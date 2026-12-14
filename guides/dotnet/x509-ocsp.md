@@ -4,8 +4,10 @@
 
 # Check a card certificate with OCSP in .NET
 
-Supply a retained OCSP response to `Validation.ValidateCardCertificate` for
-the leaf certificate. The issuing CA still needs revocation evidence.
+An Online Certificate Status Protocol (OCSP) response carries a signed
+status for a certificate. Pass the response for the card certificate
+(the leaf) to `Validation.ValidateCardCertificate`. Supply separate evidence
+for the certificate authority (CA) that issued it.
 Set a bound on the response search with `maxResponses`.
 
 ## Combine leaf OCSP with an issuer CRL
@@ -43,5 +45,5 @@ the trust inputs and response stable through the call.
 A supplied response participates in validation even if the trust inputs also
 contain a CRL for the leaf. Replace the response with
 `card-ocsp-revoked.der` to exercise rejection. A revoked result raises
-`ValidationException` with status 16. Apply [the evidence policy](/dotnet/x509-revocation/)
-at the original decision point.
+`ValidationException` with status `HostConstants.Revoked`. Keep the same
+[evidence policy](/dotnet/x509-revocation/) for both runs.

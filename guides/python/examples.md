@@ -29,6 +29,10 @@ if result != reference.hexdigest():
 print(result)
 ```
 
+A successful run prints one 64-character hexadecimal string. Both hash
+implementations read the same bytes, so changing the chunk size should
+leave that string unchanged.
+
 ## Finish the stream once
 
 `digest()` returns raw bytes and `hexdigest()` returns hexadecimal text.

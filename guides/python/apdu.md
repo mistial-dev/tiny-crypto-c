@@ -4,6 +4,7 @@
 
 # Encode commands and read APDU responses in Python
 
+A command APDU is the byte sequence you send to a smart card.
 Use `ApduCommand` to hold the four header bytes and the command data.
 `Crypto.apdu_command_encode` returns a complete command as `bytes`. For a
 reader that reuses a transmit buffer, reserve `apdu_command_size` bytes and
@@ -51,8 +52,8 @@ else:
 ## Choose the length and class
 
 `ne` counts expected data bytes, excluding the two status bytes. The default
-`0` omits Le. In short form, `ne=256` writes one zero byte. Short commands
-accept up to 255 data bytes. Select `ApduFormat.EXTENDED` when the card
+`0` omits the expected-length field (Le). In short form, `ne=256` writes one zero byte.
+Short commands accept up to 255 data bytes. Select `ApduFormat.EXTENDED` when the card
 supports it and you need up to 65,535 data bytes or 65,536 reply bytes.
 The encoder keeps the short form whenever both lengths fit.
 

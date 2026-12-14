@@ -4,19 +4,16 @@
 
 # Read a DER AlgorithmIdentifier in .NET
 
-A DER AlgorithmIdentifier contains an object identifier and optional
-parameters. Use `Der.ReadAlgorithmIdentifier` to inspect both fields without
-copying the input.
+## Inspect the two results in .NET
 
-## Check SHA-256 and its parameter encoding
+The [.NET example](/dotnet/examples/) reads the first row into `first`
+and the second into `second`. For each row, check `Oid` against the nine
+bytes for SHA-256. An empty `Parameters` span means the sender left out
+the field. When the field is present, `Der.ValidateNull` checks that its
+two bytes really encode NULL.
 
-The object identifier for SHA-256, `2.16.840.1.101.3.4.2.1`, occupies nine
-content bytes. The first sequence below includes an explicit NULL parameter.
-The second omits the parameters. `Der.ReadAlgorithmIdentifier` exposes the
-difference so you can enforce the rule for the enclosing protocol.
-
-This [.NET example](/dotnet/examples/) also reads the integer 128. DER encodes it with a leading
-zero so the high bit of `80` does not make the integer negative.
+The last part reads a separate integer. DER uses the high bit to indicate
+the sign, so the positive number 128 needs a leading zero before `80`.
 
 ```csharp
 using System;
@@ -26,14 +23,14 @@ byte[] sha256 = Convert.FromHexString("608648016503040201");
 byte[] withNull = Convert.FromHexString("300D06096086480165030402010500");
 byte[] without = Convert.FromHexString("300B0609608648016503040201");
 
-var first = Der.ReadAlgorithmIdentifier(withNull);
-if (!first.Oid.SequenceEqual(sha256) || first.Parameters.Length != 2)
-    throw new InvalidOperationException("Expected SHA-256 with parameters.");
-Der.ValidateNull(first.Parameters);
-
-var second = Der.ReadAlgorithmIdentifier(without);
-if (!second.Oid.SequenceEqual(sha256) || !second.Parameters.IsEmpty)
+var first = Der.ReadAlgorithmIdentifier(without);
+if (!first.Oid.SequenceEqual(sha256) || !first.Parameters.IsEmpty)
     throw new InvalidOperationException("Expected SHA-256 without parameters.");
+
+var second = Der.ReadAlgorithmIdentifier(withNull);
+if (!second.Oid.SequenceEqual(sha256) || second.Parameters.Length != 2)
+    throw new InvalidOperationException("Expected SHA-256 with parameters.");
+Der.ValidateNull(second.Parameters);
 
 try
 {
@@ -54,7 +51,11 @@ if (integer.IsNegative || integer.TwosComplement.Length != 2 ||
 Console.WriteLine(Convert.ToHexString(magnitude));
 ```
 
-## Use the correct slices
+The program prints `Truncated sequence rejected.` because the call to
+`AsSpan` hides the last byte. The reader sees 12 bytes where the sequence
+promises 13. The next line, `80`, is the hexadecimal value of 128.
+
+## Choose the right slice
 
 `Oid` excludes the tag and length. `Parameters` includes both, so an
 explicit NULL occupies two bytes (`05 00`). A successful parse establishes

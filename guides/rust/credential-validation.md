@@ -4,7 +4,7 @@ Use `validation::Context` when the reader has retained certificate bytes and sep
 
 ## Identify the card key
 
-Build a `piv::card_certificate_validation::Request` for the selected application and slot. Slot 9E uses `Usage::CardAuthentication`. Slot 9A requires an authenticated CHUID GUID in `Usage::PivAuthentication`. For the PIV application on a TWIC card, choose `Request::twic_piv_authentication` explicitly.
+Build a `piv::card_certificate_validation::Request` for the selected application and slot. Slot 9E uses `Usage::CardAuthentication`. For slot 9A, verify the signed Cardholder Unique Identifier (CHUID) first. Pass its globally unique identifier (GUID) in `Usage::PivAuthentication`. For the PIV application on a TWIC card, choose `Request::twic_piv_authentication` explicitly.
 
 ```rust
 let report = context.validate_card_certificate(
@@ -14,6 +14,6 @@ let report = context.validate_card_certificate(
 
 The report borrows the certificate DER. Retain that storage while matching the card identifiers and verifying key possession. The scratch workspace can serve subsequent checks.
 
-## Compose the decision
+## Check that the card holds the private key
 
-Check a fresh proof against the accepted key. Validate the signed CHUID under content-signer trust and bind the Security Object to the accepted CHUID before comparing group digests. For TWIC, use the same authenticated [canceled card list](/rust/twic-ccl/) throughout the decision. Treat missing evidence for a required step as a failed check.
+A copied certificate can pass a path check. Ask the card to answer a fresh challenge and verify the response with the accepted public key. Validate the signed CHUID under content-signer trust and bind the Security Object to the accepted CHUID before comparing group digests. For TWIC, use the same authenticated [canceled card list](/rust/twic-ccl/) throughout the decision. Treat missing evidence for a required step as a failed check.

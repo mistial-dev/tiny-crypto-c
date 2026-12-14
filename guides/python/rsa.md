@@ -38,6 +38,9 @@ print("RSA signature verified")
 
 ## Choose the padding scheme
 
+The two calls differ only in the case of the first letter. Changing
+`T` to `t` changes the SHA-256 digest, so only the first call should pass.
+
 Supply the modulus and exponent as minimal unsigned big-endian integers.
 Keep the signature at its full modulus width. A bad signature returns
 `False`. A digest of the wrong length raises `ValueError`.

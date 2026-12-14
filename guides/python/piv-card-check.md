@@ -4,8 +4,10 @@
 
 # Validate a PIV authentication certificate in Python
 
-For PIV authentication in slot 9A, provide the CHUID card GUID along with
-the certificate. This synthetic TWIC fixture exercises the PIV application
+For PIV authentication in slot 9A, pass the card's unique identifier
+from the Cardholder Unique Identifier (CHUID) as `card_guid`. The validator
+uses it to check that the certificate belongs to the same card.
+This synthetic TWIC fixture exercises the PIV application
 under the explicit TWIC reader policy.
 
 Use the [full Python build](/python/api/). From the repository root, run

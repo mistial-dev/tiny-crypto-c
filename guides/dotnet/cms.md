@@ -5,8 +5,10 @@
 # Validate attached CMS content in .NET
 
 `Validation.ValidateCms` verifies the selected signer and its certificate path
-against your trust inputs. The expected content type is an OID value in bytes.
-Pass only the value, omitting its DER tag and length.
+against your trust inputs. In Cryptographic Message Syntax (CMS), the
+content type identifies the format of the signed data. Supply its object
+identifier (OID) as bytes. For the example below, the DER encoding is
+`06 05 2B 1B 01 01 01`. Remove the tag `06` and length `05` before calling.
 
 ## Verify a PIV Security Object
 

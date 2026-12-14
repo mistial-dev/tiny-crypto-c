@@ -43,6 +43,9 @@ A rejected certificate raises `ValidationException`. Empty identifier spans
 represent absent fields. Require the fields your profile needs before comparing
 them, and keep the certificate and CHUID arrays unchanged while reading them.
 
-These checks bind two retained objects. A live reader still needs proof that
+Compare all 25 bytes of the Federal Agency Smart Credential Number
+(FASC-N) first. The NEXGEN UUID repeats only its agency, system and
+credential numbers. Matching those three fields leaves the other six
+unchecked. A live reader still needs proof that
 the card holds the corresponding private key and any applicable
 [canceled card list check](/dotnet/twic-ccl/).

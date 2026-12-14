@@ -25,13 +25,13 @@ if (Hkdf.GetSize(hash, HkdfOperation.Derive) == 0)
     throw new NotSupportedException("Enable HKDF-SHA-256 derivation.");
 byte[] salt = Convert.FromHexString("000102030405060708090A0B0C");
 byte[] info = Convert.FromHexString("F0F1F2F3F4F5F6F7F8F9");
-Span<byte> ikm = stackalloc byte[22];
+Span<byte> ikm = new byte[22];
 ikm.Fill(0x0B);
-Span<byte> output = stackalloc byte[42];
+Span<byte> output = new byte[42];
 if (Hkdf.GetSize(hash, HkdfOperation.Extract) != 32 ||
     Hkdf.GetSize(hash, HkdfOperation.Expand) != 32)
     throw new NotSupportedException("Enable both HKDF-SHA-256 stages.");
-Span<byte> prk = stackalloc byte[32];
+Span<byte> prk = new byte[32];
 try
 {
     Hkdf.Derive(hash, salt, ikm, info, output);
@@ -76,7 +76,10 @@ unavailable operation raises `NotSupportedException`.
 ## Separate uses of the same secret
 
 Use the exact context encoding your protocol assigns to each key. Swapping
-salt and input material or adding a terminating zero changes every output byte.
+salt and input material or adding a terminating zero changes the derivation.
+With the same key and context, the first 16 bytes of a 32-byte expansion
+match the 16-byte expansion. Give keys with different purposes distinct
+context values.
 Keep the destination disjoint from all inputs. For separate extract and expand
 steps, [check each operation](/ffi/#keys-and-authenticated-packets) with
 `Hkdf.GetSize`, and clear the intermediate key when you finish.

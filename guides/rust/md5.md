@@ -15,6 +15,8 @@ fn main() -> Result<(), tiny_crypto_rust::Error> {
 }
 ```
 
+The assertion compares 16 bytes. If your reference checksum contains 32 hexadecimal characters, decode each pair into one byte before comparing it with `checksum`.
+
 ## Process a file in chunks
 
 Select `md5-stream` for a bounded input buffer. Create `Md5::new()?` once, pass the bytes actually read to each `update`, then call `finalize()?` at end of file. Finalization consumes the state and returns a 16-byte array. Propagate read failures before comparing a partial digest with a published value.

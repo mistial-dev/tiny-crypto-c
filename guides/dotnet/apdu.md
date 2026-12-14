@@ -4,8 +4,10 @@
 
 # Encode commands and read APDU responses in .NET
 
-Pass an `ApduCommandHeader` and a `ReadOnlySpan<byte>` of data to
-`Apdu.CommandSize`. `Apdu.EncodeCommand` writes one command to a separate
+An application protocol data unit (APDU) is one command to a card or one
+response from it. The command starts with four bytes for the class,
+instruction and two parameters. Pass an `ApduCommandHeader` and a
+`ReadOnlySpan<byte>` of data to `Apdu.CommandSize`. `Apdu.EncodeCommand` writes one command to a separate
 `Span<byte>`. Send only the returned byte count when reusing a larger buffer.
 
 ## Check the wire format without a reader
@@ -52,7 +54,8 @@ catch (ArgumentException)
 
 ## Choose the header and length fields
 
-`ne` is the expected payload length. The default `0` omits Le. In short form
+`ne` is the expected payload length. The default `0` omits the response
+length field (Le). In short form
 `256` writes a single zero byte. Short commands carry up to 255 data bytes.
 When the card supports extended lengths, `ApduFormat.Extended` allows up to
 65,535 command bytes of data and 65,536 response bytes of data. The encoder

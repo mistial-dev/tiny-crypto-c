@@ -32,9 +32,11 @@ else:
 
 ## Treat unavailable evidence separately
 
-Use trusted publication metadata in the same time units as the reader clock.
-The age limit is inclusive. Persist the newest accepted publication time as a
-floor to detect an older list.
+Supply trusted Unix timestamps in seconds. At time 105 the list is five
+seconds old, exactly the allowed age. At 106 the same list would be stale.
+The reader received it at 102, but age starts at publication. Save the
+newest accepted publication time as `minimum_publication` so a reader
+can detect a return to an older list.
 
 The final lookup argument limits the number of records. Exceeding it raises
 `OverflowError`. Malformed input raises `ValueError`. Only a completed lookup

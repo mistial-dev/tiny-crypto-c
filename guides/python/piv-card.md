@@ -29,13 +29,16 @@ if chuid.fascn != fascn or chuid.card_uuid != guid:
 print(bytes(chuid.expiration).decode("ascii"))
 ```
 
+The program prints `20360229`, the expiration date in year-month-day
+order. The parser extracts this field even with the placeholder signature.
+
 ## Keep the signed bytes
 
 The default input includes the outer `53` data object. Pass `wrapped=False`
 if your reader already removed that layer. The example's short-form length
 fits this fixture. For longer values use the [TLV encoder](/python/tlv/).
 
-The returned fields borrow the immutable input. Parsing alone accepts the
-placeholder signature here. For a signed card, preserve the order of
+The returned fields are views into the immutable input.
+For a signed card, preserve the order of
 `signed_content` and [validate the detached signature](/python/validation/)
 before using the identifier.

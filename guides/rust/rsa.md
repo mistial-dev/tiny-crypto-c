@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-Enable `rsa2048-pkcs1v15-verify-sha256` for RSA-2048 verification of a precomputed SHA-256 digest. Use a trusted public key, a 32-byte digest and a 256-byte signature. Preserve the signature's leading zero bytes.
+Enable `rsa2048-pkcs1v15-verify-sha256` for RSA-2048 verification of a precomputed SHA-256 digest. Use a trusted public key, a 32-byte digest and a 256-byte signature. The signature length follows the key width (2048 bits divided by eight). Preserve the signature's leading zero bytes.
 
 ## Verify one signature
 
-Allocate the caller-owned scratch words and work budget for this verification mode. The call propagates a verification error with `?`. Only a successful return permits the application to use the signed data.
+Compute the digest over the original signed bytes. Passing a second hash of that digest changes the input to the verifier. Allocate temporary storage and a work budget for PKCS #1 v1.5. The `?` operator returns any verification error to the caller.
 
 ```rust
 tiny_crypto_rust::rsa::rsa2048::pkcs1v15::Sha256::verify(

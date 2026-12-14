@@ -4,9 +4,10 @@
 
 # Validate attached CMS content in Python
 
-A PIV Security Object wraps a CMS SignedData message. Use the synthetic
-NEXGEN fixture to validate the attached content, the signer and revocation
-evidence at the fixture's evaluation time.
+The PIV Security Object carries a signed list of hashes. The list travels
+inside a Cryptographic Message Syntax (CMS) message, so the verifier can
+read it directly. This example checks the signature, the signer's
+certificate chain and revocation evidence for the NEXGEN test card.
 
 Use the [full Python build](/python/api/). From the repository root, run
 `python cms.py "$LIB"` with the following script.
@@ -44,8 +45,8 @@ print("CMS signer and content verified")
 
 ## Choose the expected content type independently
 
-Supply the OID value bytes required by the application, excluding the DER
-tag and length. Taking the expected type from the message would allow the
+Supply the object identifier (OID) value bytes required by the application,
+excluding the DER tag and length. Taking the expected type from the message would allow the
 message to choose the check. The PIV/TWIC attribute policy applies to this
 credential format. Ordinary CMS messages use the default CMS policy.
 

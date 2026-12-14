@@ -5,8 +5,10 @@
 Use the TWIC reader profile for the selected card application. Keep the signed
 object bytes intact when interpreting Legacy and NEXGEN identifiers. The
 [card inventory](/cpp/piv-card-check/) feeds the [credential checks](/cpp/credential-validation/).
-Check the signed CHUID and its signer, then compare the card identifiers and
-look up the full FASC-N in the current authenticated cancellation list.
+Verify the signature on the Cardholder Unique Identifier (CHUID) and
+validate its signer. Compare the identifiers and look up the complete
+Federal Agency Smart Credential Number (FASC-N) in the current
+authenticated cancellation list.
 
 ## Match a NEXGEN UUID
 
@@ -36,8 +38,10 @@ int main(void)
 }
 ```
 
-On an invalid namespace, length or number, discard prior output. A successful
-comparison can report a mismatch. Inspect both the status and match flag.
+On an invalid namespace, length or number, discard prior output. The final
+call compares the UUID for credential 42 with fields for credential 43.
+The comparison succeeds (`TC_TLV_OK`) and reports `match == false`.
+The program exits with zero only if it detects that difference.
 
 ## Check a card offline
 

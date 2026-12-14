@@ -56,7 +56,9 @@ else:
 
 Convert each borrowed view to `bytes` and retain the original order.
 Rebuilding TLVs from decoded field values can change the signed encoding.
-The detached input accepts up to 128 parts.
+The detached input accepts up to 128 parts. The second call replaces
+the first part while keeping the signature and the rest of the content
+unchanged. A rejection shows why the reader must preserve every part.
 
 The example catches `ValidationError` only for the deliberately changed
 message. Let a rejection of the original message stop processing. For

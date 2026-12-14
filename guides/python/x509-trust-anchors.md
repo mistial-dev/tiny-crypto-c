@@ -4,8 +4,10 @@
 
 # Build an X.509 trust store in Python
 
-`Trust` takes three sequences of DER bytes. Only the first sequence
-establishes trust. This example uses the NIST PKITS test root and checks
+Put the roots your application trusts in `anchors`, certificates to search
+for issuers in `candidates` and certificate revocation lists in `crls`.
+Pass each item as a complete DER-encoded `bytes` object.
+This example uses the NIST PKITS test root and checks
 that the store retains its own snapshot of the input list.
 
 Use the [full Python build](/python/api/). From the repository root, run

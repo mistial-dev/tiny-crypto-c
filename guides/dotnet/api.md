@@ -20,7 +20,7 @@ using OpenPhysical.TinyCryptoNet;
 
 ReadOnlySpan<byte> packet = [0x01, 0x03, 0x61, 0x62, 0x63];
 ReadOnlySpan<byte> payload = packet[2..];
-Span<byte> destination = stackalloc byte[64];
+Span<byte> destination = new byte[64];
 int size = Digest.GetSize(DigestAlgorithm.Sha256);
 if (size == 0)
     throw new NotSupportedException("Enable SHA-256.");
@@ -30,11 +30,19 @@ int written = Digest.Compute(DigestAlgorithm.Sha256, payload, destination);
 Console.WriteLine(Convert.ToHexString(destination[..written]));
 ```
 
-## Scope the storage
+## Check the slice and the result
 
-The returned digest occupies 32 bytes. The remaining 32 bytes belong to the
-caller. A short destination causes `ArgumentException`. Use a fixed bound for
-stack allocations and check caller-controlled lengths before allocating.
+The bytes `61 62 63` spell `abc`. Expect the same SHA-256 digest as in
+[the two-chunk example](/dotnet/examples/#hash-two-chunks). If the values
+differ, check whether you included either header byte.
+
+Only the first 32 bytes hold the digest. The remaining 32 bytes start at
+zero in this new array. Reused arrays may contain earlier data, so read
+only `destination[..written]`. With a `Span<byte>`, this range refers to
+the original storage. The same range on a `byte[]` copies the bytes.
+
+A short destination causes `ArgumentException`. Check caller-controlled
+lengths before allocating.
 
 For multi-part inputs, [IncrementalDigest](/dotnet/examples/#hash-two-chunks)
 holds state across calls. Dispose it with `using`. For sensitive output, use

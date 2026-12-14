@@ -40,8 +40,9 @@ catch (ValidationException error) when (error.Status == HostConstants.Revoked)
 
 ## Preserve the rejection reason
 
-Status 16 means revoked. Unavailable or stale evidence produces a different
-status. The catch filter handles only the expected test outcome, leaving
+Expect `Certificate revoked`. The exception carries `HostConstants.Revoked`
+(16). Unavailable or stale evidence produces a different status.
+The catch filter handles only the expected test outcome, leaving
 unrelated errors visible. See [revocation policy](/dotnet/x509-revocation/)
 for incomplete evidence.
 

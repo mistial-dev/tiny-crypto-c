@@ -44,7 +44,7 @@ if (ieee != 0xCBF43926u || desfire != 0x340BC6D9u ||
     crcA != 0xBF05 || crcB != 0x906E)
     throw new InvalidOperationException("Checksum mismatch.");
 
-Span<byte> frame = stackalloc byte[11];
+Span<byte> frame = new byte[11];
 message.CopyTo(frame);
 BinaryPrimitives.WriteUInt16LittleEndian(frame[message.Length..], crcA);
 Console.WriteLine(Convert.ToHexString(frame));
@@ -63,8 +63,9 @@ bytes of room for DESFire CRC-32.
 
 Check the frame length before slicing off the checksum. Feed only the
 bytes the protocol covers into the update calls. An empty chunk leaves
-the register unchanged. Apply the final complement once, after the last
-chunk. The XOR with `ushort.MaxValue` flips exactly 16 bits even in a
+the register unchanged. For IEEE CRC-32 and CRC_B, apply the final
+complement once after the last chunk. DESFire CRC-32 and CRC_A use the
+raw register. The XOR with `ushort.MaxValue` flips exactly 16 bits even in a
 checked C# build.
 
 A failed comparison is a frame error. The update methods return a number

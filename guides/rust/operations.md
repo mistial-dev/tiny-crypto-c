@@ -4,7 +4,7 @@
 
 # Rust operations by task
 
-Use [Tiny-Crypto-Rust](/rust/) when Cargo can compile the native sources into your application. Its `no_std` API uses borrowed slices, fixed-width arrays and caller-owned workspaces. Use the [Rust host ABI](/ffi/#rust-host-abi) when your process loads the installed shared library.
+Use [Tiny-Crypto-Rust](/rust/) when Cargo can compile the native sources into your application. Its `no_std` API uses borrowed slices, fixed-width arrays and caller-owned workspaces. Use the [Rust host binary interface (ABI)](/ffi/#rust-host-abi) when your process loads the installed shared library.
 
 ## Choose a build
 
@@ -161,12 +161,12 @@ Choose a fresh salt and an iteration policy for the deployed system. The caller 
 
 ## Link the installed host ABI
 
-Use the [host ABI instructions](/ffi/#rust-host-abi) for the library search path, ABI checks and raw `ffi.rs` declarations. Compile the helper modules you need beside `ffi.rs`. These names refer to files in `bindings/rust/`. The native archive selected by Cargo has a separate build configuration.
+Use the [host ABI instructions](/ffi/#rust-host-abi) for the library search path, ABI checks and raw `ffi.rs` declarations. Compile the helper modules you need beside `ffi.rs`. A raw declaration tells Rust how to call a symbol. The selected native build still determines whether that operation is available. These names refer to files in `bindings/rust/`. The native archive selected by Cargo has a separate build configuration.
 
 | Workflow | Host helper modules | Caller responsibilities |
 | --- | --- | --- |
 | Encrypt or authenticate data | `gcm`, `siv`, `stream_cipher` | Check operation availability, nonce and tag lengths and retain authenticated input order. |
-| Parse fields and signed objects | `parse`, `der`, `tlv`, `cms`, `lds` | Supply explicit limits and keep source bytes alive for borrowed offsets and views. |
+| Parse fields and signed objects | `parse`, `apdu`, `der`, `tlv`, `cms`, `lds`, `gzip` | Supply explicit limits and keep source bytes alive for borrowed offsets and views. |
 | Read identifiers and card objects | `aamva`, `identity`, `piv_security`, `twic_ccl` | Keep object framing and profile explicit. Check list freshness separately. |
 | Verify transcripts and trust | `scp11`, `validation` | Preserve the sent command bytes, trust sources and time. Require the documented successful decision. |
 

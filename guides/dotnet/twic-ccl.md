@@ -33,8 +33,9 @@ Console.WriteLine("Card cancelled");
 
 ## Interpret results
 
-A match means the identifier is listed. A negative result means it is absent
-from this list. Continue with the remaining credential checks.
+Expect `Card cancelled`. Stop on a match. A `false` result from `Contains`
+means this list has no entry for the identifier. Continue with the remaining
+credential checks only after confirming the list is current.
 
 A truncated line or malformed record raises `ArgumentException`, even after
 a matching row. Exceeding `maxRecords` raises `OverflowException`. Neither

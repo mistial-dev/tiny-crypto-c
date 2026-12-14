@@ -15,6 +15,7 @@ Use the [full Python build](/python/api/) or enable
 `TINY_CRYPTO_ENABLE_GZIP` in a custom host build. Save the program as
 `decode_members.py` and run `python decode_members.py "$LIB"`.
 
+A GZIP member is one compressed stream with its own header and trailer.
 The standard library creates two independent members. Tiny-Crypto decodes
 both, then rejects a change to the second member's CRC. The example checks
 that the rejection clears the first member's bytes too.

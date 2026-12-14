@@ -96,7 +96,6 @@ protocol's tag length before comparing the tag.
 CASES = {
     "apdu": ("apdu", "APDU encoding"),
     "cms": ("cms", "CMS views"),
-    "der": ("der", "DER algorithm parameters"),
     "drbg": ("drbg", "HMAC_DRBG"),
     "fascn": ("credentials", "FASC-N fields"),
     "gzip": ("gzip", "GZIP decoder reuse"),

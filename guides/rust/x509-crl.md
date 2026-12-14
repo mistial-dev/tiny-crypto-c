@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-Select `x509-crl-read` for DER certificate revocation lists. Supply `tlv::Limits`, a `Frames<N>` stack and a remaining work budget. The returned view borrows the original signed bytes and issuer fields.
+A certificate revocation list (CRL) identifies certificates by serial number within the scope of its issuer. Two issuers can assign the same serial number. Select `x509-crl-read` for DER-encoded lists. Supply `tlv::Limits`, a `Frames<N>` stack and a remaining work budget. The returned view borrows the original signed bytes and issuer fields.
 
 ## Read a list
 
@@ -16,4 +16,4 @@ To decode the extension sequence, add `x509-crl-extensions` and pass an `OidWork
 
 Enable `x509-crl-index` and supply one `RecordSlot` per CRL. `Index::push_der` takes certificate scratch and charges the work budget. `push_prepared` borrows a previously prepared list when that capability is enabled. Keep every backing record alive until the index is retired.
 
-Use [held-path revocation](/rust/x509-revocation/) to apply the index under an explicit freshness and signer policy.
+[Check the certificates in the accepted path](/rust/x509-revocation/) to apply the index under an explicit freshness and signer policy.

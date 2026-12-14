@@ -4,8 +4,9 @@
 
 # Verify an X.509 certificate signature in .NET
 
-`X509.VerifySignature` checks the signature over the original encoded
-TBSCertificate using a public key from a candidate issuer certificate.
+`X509.VerifySignature` uses a candidate issuer's public key to verify the
+signature over the exact bytes of `TBSCertificate`. This is the part that
+contains the subject, public key, validity dates and extensions.
 Supply both complete DER certificates as `ReadOnlySpan<byte>`. Keep the
 bytes unchanged for the duration of the call.
 

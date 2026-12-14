@@ -127,5 +127,5 @@ for its deliberately modified cryptogram. Let other errors stop the
 exchange. Use `with` so that both session workspaces are released on errors
 as well as success. The original Python key objects remain immutable.
 
-For TDEA-based cards, see the [Python secure channel guide](/python/).
+For TDEA-based cards, see the [SCP01 and SCP02 guide](/python/#scp01-and-scp02).
 The [host ABI](/ffi/) also covers SCP11 and its certificate requirements.

@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-Use `tiny_crypto_rust::checksum` to compute a frame checksum as bytes arrive. The Rust type selects the initial register and final transform. Choose `Crc32` for IEEE CRC-32 and `DesfireCrc32` for MIFARE DESFire. ISO/IEC 14443-3 uses `CrcA` for CRC_A and `CrcB` for CRC_B.
+Use `tiny_crypto_rust::checksum` to compute a frame checksum as bytes arrive. Each type selects the starting value and the final operation, such as flipping all the bits. Choose `Crc32` for IEEE CRC-32 and `DesfireCrc32` for MIFARE DESFire. ISO/IEC 14443-3 uses `CrcA` for CRC_A and `CrcB` for CRC_B.
 
 ## Enable the checksum types
 

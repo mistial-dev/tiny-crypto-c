@@ -51,7 +51,7 @@ if (!card.Validation.RevocationChecked || card.Fascn.IsEmpty ||
 
 _ = Fascn.Read(chuid.Fascn);
 ulong number = TwicUuid.Read(chuid.CardUuid);
-Span<byte> encodedUuid = stackalloc byte[TwicUuid.EncodedSize];
+Span<byte> encodedUuid = new byte[TwicUuid.EncodedSize];
 TwicUuid.Write(number, encodedUuid);
 if (!encodedUuid.SequenceEqual(chuid.CardUuid) ||
     !TwicUuid.Matches(encodedUuid, card.Fascn))
@@ -70,8 +70,10 @@ Console.WriteLine("Signed identity matched. Checked both CHUID mappings.");
 ```
 
 The example verifies a detached signature and a certificate before comparing
-the identifiers. Its last two checks inspect the Security Object mapping and
-the unsigned record. They establish the fixture's structure. To authenticate
+the identifiers. The last two checks locate the signed and unsigned CHUID
+entries in the test Security Object and confirm the unsigned record has no
+signature. Group numbers 2 and 9 refer to this test card. Read the mapping
+on each card before choosing a hash. To authenticate
 a mapped object, [validate the attached CMS](/dotnet/cms/), then [check the
 corresponding data-group hash](/dotnet/lds/) over the required original bytes.
 An absent group yields `null`. Require an explicit match for each mandatory group.
@@ -126,8 +128,8 @@ using OpenPhysical.TinyCryptoNet;
 ReadOnlySpan<byte> barcode =
     "@\n\u001e\rANSI 999999100001ZT00310062ZTZTADFC10118C010000102030405060708090A0B0C0D0E0FC10108C20100\r"u8;
 ReadOnlySpan<byte> message = "TWIC synthetic"u8;
-Span<byte> key = stackalloc byte[TwicPrivacy.KeySize];
-Span<byte> buffer = stackalloc byte[message.Length + 16];
+byte[] key = new byte[TwicPrivacy.KeySize];
+Span<byte> buffer = new byte[message.Length + 16];
 try
 {
     if (!Aamva.TryFindSubfile(barcode, "ZT"u8, out var zt) ||

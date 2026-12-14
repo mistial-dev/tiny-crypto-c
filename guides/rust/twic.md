@@ -4,7 +4,7 @@
 
 # TWIC credentials in Rust
 
-Choose the application and card profile first. The TWIC and PIV applications can return different objects on the same card. Keep the profile, original response bytes, trust sources and evaluation time together throughout an authentication decision.
+Choose the application and card profile first. A Transportation Worker Identification Credential (TWIC) can expose different objects through its TWIC and Personal Identity Verification (PIV) applications. Keep the profile, original response bytes, trust sources and evaluation time together throughout an authentication decision.
 
 ## Try the identifier and privacy operations
 
@@ -100,7 +100,7 @@ With `twic-nexgen-authenticate`, `Link::authenticate_retained_twic_nexgen` binds
 - `twic-nexgen-authenticate-live-embedded-biometric-signer` and `piv-biometric-embedded-signer` support a separately trusted embedded signer. Supply the object's `BiometricBuffers::embedded_signer_trust` under the same time policy.
 - Select the proof algorithm that matches the accepted key. `twic-nexgen-key-proof-ecdsa-p384`, `twic-nexgen-key-proof-rsa2048-pkcs1v15` and `twic-nexgen-key-proof-rsa2048-pss` expose the corresponding `Link::prove_twic_nexgen_key` choices. Use the PIV alternate route only after checking TWIC issuance and identifiers.
 
-See [NEXGEN build requirements](/rust-reference/#twic-nexgen-authentication) for the CMS, digest and evidence dependencies. Both live workflows check the held cancellation snapshot before and after proof. Leaf OCSP supplements the card trust context's CRLs. It serves a different purpose from the canceled card list.
+See [NEXGEN build requirements](/rust-reference/#twic-nexgen-authentication) for the CMS, digest and evidence dependencies. Both live workflows check the held cancellation snapshot before and after proof. Online Certificate Status Protocol (OCSP) responses and certificate revocation lists (CRLs) cover certificate status. Check the canceled card list separately for cancellation of the credential.
 
 ## Protect private objects
 

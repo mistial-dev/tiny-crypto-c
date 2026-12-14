@@ -36,8 +36,10 @@ if (report.AnchorIndex is not 0 || !report.RevocationChecked)
 
 ## Manage the backing storage
 
-The constructor copies the collections of `ReadOnlyMemory<byte>` descriptors.
-The DER bytes remain in their original arrays. Keep those arrays stable for
+`ValidationTrust` copies the lists of `ReadOnlyMemory<byte>` values. Each
+value still points to its original array. Returning that array to a pool
+would let a different request overwrite the certificate or CRL.
+Keep those arrays stable for
 the lifetime of the trust set. When rotating anchors, build a new set before
 retiring the old one.
 

@@ -7,7 +7,8 @@
 Use `Gzip.Decode` to unpack a complete compressed object into a caller-owned
 span. Choose an output limit from the object format and a work limit from
 your application's resource budget. The native decoder uses the destination
-as its DEFLATE history. It keeps scratch space on the native stack.
+to retrieve earlier bytes when the compressed data refers back to them.
+It keeps scratch space on the native stack.
 
 ## Decode two members with one allowance
 
@@ -23,7 +24,7 @@ using OpenPhysical.TinyCryptoNet;
 
 byte[] member = Convert.FromHexString("1F8B08000000000002FF4B4C4A0600C241243503000000");
 byte[] encoded = [.. member, .. member];
-Span<byte> output = stackalloc byte[7];
+Span<byte> output = new byte[7];
 output.Fill(0xA5);
 nuint remaining = 100_000;
 int written = Gzip.Decode(encoded, output, ref remaining);
@@ -43,6 +44,11 @@ catch (ArgumentException)
         throw new InvalidOperationException("Partial output survived.");
 }
 ```
+
+The first call returns six bytes. The seventh still holds `A5`. The second
+call flips one bit eight bytes from the end, where the final checksum
+starts. Even the first three bytes disappear on failure, so wait for the
+whole call to succeed before consuming any output.
 
 ## Bound the whole input
 

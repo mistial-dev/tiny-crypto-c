@@ -82,6 +82,8 @@ a key identifier or purpose, authenticate that association separately.
 
 ## Choose KW or KWP
 
+In the table, `n` counts the bytes in the content key before wrapping.
+
 | Python mode              | Key data                                          | Wrapped length           |
 | ------------------------ | ------------------------------------------------- | ------------------------ |
 | `KeyWrap.KW` (RFC 3394)  | At least 16 bytes in multiples of 8               | `n + 8`                  |

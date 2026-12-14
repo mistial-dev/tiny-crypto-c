@@ -15,6 +15,7 @@ Use the [full Python build](/python/api/). From the repository root, run
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from tiny_crypto_constants import Host
 from tiny_crypto import Crypto, Trust, ValidationError
 
 crypto = Crypto(sys.argv[1])
@@ -34,7 +35,7 @@ incomplete = Trust((root,), candidates, (root_crl,))
 try:
     crypto.validate_certificate(leaf, incomplete, at)
 except ValidationError as error:
-    if error.status != 17:
+    if error.status != Host.UNAVAILABLE:
         raise
 else:
     raise RuntimeError("Missing issuer CRL went undetected")
@@ -48,9 +49,10 @@ print("Both CRLs checked")
 
 ## Diagnose missing evidence
 
-Status 17 means that required evidence was unavailable. The example
-changes only the CRL set between checks. The same certificate, candidates
-and evaluation time are used throughout.
+The first check raises `Host.UNAVAILABLE` (17). The root's list covers
+the issuing authority. To check the end certificate, the validator also
+needs the list signed by that authority. Adding it lets the same certificate
+pass at the same evaluation time.
 
 Provide DER-encoded CRLs and include their signing certificates in
 `candidates`. Refresh the lists before they expire. See

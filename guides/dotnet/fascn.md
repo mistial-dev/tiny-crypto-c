@@ -6,7 +6,9 @@
 
 A Federal Agency Smart Credential Number occupies 25 bytes. `Fascn.Read`
 checks the delimiters, digits, parity and longitudinal redundancy check.
-It returns nine numeric fields in a value type.
+These checks catch errors in the encoded number. The nine numeric fields
+in the result let you compare individual parts without decoding the bits
+yourself.
 
 ## Round-trip a synthetic identifier
 
@@ -19,7 +21,7 @@ using System;
 using OpenPhysical.TinyCryptoNet;
 
 var original = new Fascn(1, 2, 3, 4, 5, 9_999_999_999, 6, 7, 8);
-Span<byte> encoded = stackalloc byte[Fascn.EncodedSize];
+byte[] encoded = new byte[Fascn.EncodedSize];
 original.Write(encoded);
 Fascn decoded = Fascn.Read(encoded);
 if (decoded != original)

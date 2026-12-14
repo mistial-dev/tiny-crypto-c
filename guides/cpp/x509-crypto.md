@@ -2,9 +2,10 @@
 
 # Verify a certificate with its issuer key
 
-The issuer signs the encoded TBSCertificate. Keep both DER files alive
-and unchanged while their certificate views are in use. This test uses the
-synthetic RSA pair in `tests/vectors/twic/synthetic/nexgen`. The issuer
+The issuer signs the encoded certificate body (`TBSCertificate`).
+Both certificate views point into the arrays loaded from disk. Keep
+both arrays alive and unchanged throughout verification. This test
+uses the synthetic RSA pair in `tests/vectors/twic/synthetic/nexgen`. The issuer
 file supplies a public key for this check. A trust decision also requires
 a [valid path](/cpp/x509-path/), acceptable usage and revocation evidence.
 
@@ -71,7 +72,12 @@ c++ -std=c++11 -Ibuild-cert/install/include verify.cpp build-cert/install/lib/li
 (cd tests/vectors/twic/synthetic/nexgen && ../../../../../build-cert/verify)
 ```
 
-Zero means the unmodified signature verified and the modified one parsed
-but failed verification. Treat `TC_X509_SIGNATURE_LIMIT` as an exhausted
-budget and `TC_X509_SIGNATURE_UNSUPPORTED` as a missing capability. Neither
-result establishes whether the key signed the certificate.
+Exit codes 1, 2 and 3 identify a file read error, an issuer parse error
+and a card parse error, respectively. Exit code 4 means a signature check
+returned an unexpected result. Zero confirms that both certificates
+parsed, the original signature verified and changing its last byte
+caused verification to fail.
+
+Treat `TC_X509_SIGNATURE_LIMIT` as an exhausted budget and
+`TC_X509_SIGNATURE_UNSUPPORTED` as a missing capability. Both leave
+the signature check incomplete.

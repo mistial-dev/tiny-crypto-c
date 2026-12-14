@@ -2,6 +2,10 @@
 
 # Exchange an encrypted command and response in C
 
+Run this example with both roles in one process. Follow the host's command through protection
+and recovery on the card, then follow the response back. The two roles need separate storage
+because each tracks its own progress through the exchange.
+
 ```c
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */

@@ -13,7 +13,9 @@ protocol before checking the signature.
 
 This [.NET console example](/dotnet/examples/) creates an ephemeral RSA key
 with the platform provider and verifies its signature with Tiny-Crypto. It
-uses SHA-256 for both the message hash and MGF1, with a 32-byte salt.
+uses SHA-256 twice in the PSS scheme. The first hash argument identifies
+the message digest. The second selects the hash for the mask generation
+function (MGF1). The next argument sets the expected salt length to 32 bytes.
 
 ```csharp
 using System;

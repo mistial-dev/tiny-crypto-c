@@ -2,6 +2,9 @@
 
 # TWIC
 
+A Transportation Worker Identification Credential (TWIC) can present different objects through
+the TWIC and PIV applications. Record which application supplied each object when you read it.
+
 Use the TWIC reader profile for the selected card application. Keep the signed
 object bytes intact when interpreting Legacy and NEXGEN identifiers. The
 [card inventory](/c/piv-card-check/) feeds the [credential checks](/c/credential-validation/).

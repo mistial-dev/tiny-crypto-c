@@ -33,9 +33,9 @@ byte[] enc = Convert.FromHexString("000102030405060708090A0B0C0D0E0F");
 byte[] mac = Convert.FromHexString("101112131415161718191A1B1C1D1E1F");
 byte[] hostChallenge = Convert.FromHexString("0001020304050607");
 byte[] cardChallenge = Convert.FromHexString("08090A0B0C0D0E0F");
-Span<byte> proof = stackalloc byte[8];
-Span<byte> wire = stackalloc byte[64];
-Span<byte> clear = stackalloc byte[64];
+Span<byte> proof = new byte[8];
+Span<byte> wire = new byte[64];
+Span<byte> clear = new byte[64];
 try
 {
     if (!Scp03Session.SupportsKeyLength(enc.Length))
@@ -83,6 +83,10 @@ finally
     CryptographicOperations.ZeroMemory(clear);
 }
 ```
+
+Expect one rejection message from the deliberately damaged proof. The
+second handshake uses the original proof. The final two comparisons check
+that both peers recovered the expected bytes in each direction.
 
 ## Connect a reader
 

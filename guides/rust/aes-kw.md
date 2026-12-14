@@ -96,7 +96,7 @@ Follow the format named by the protocol. KW (RFC 3394) accepts at least 16 bytes
 
 ## Select the KEK and operations
 
-The KEK type fixes the input array length at compile time. The content key can have a different size, as in the 32-byte example.
+The KEK type fixes the size of the key that protects the record. Rust checks its array length at compile time. The content key can have a different size, as in the 32-byte example.
 
 | KEK type | Constructor input | Feature prefix |
 | --- | --- | --- |

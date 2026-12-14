@@ -8,7 +8,7 @@
 the CHUID in its original byte order. Converting it through a platform GUID
 representation can reorder fields.
 
-## Check the 9A binding
+## Match slot 9A to the identifier on the card
 
 This [console example](/dotnet/examples/) uses the PIV authentication
 certificate and CHUID from the synthetic TWIC fixture. It explicitly selects

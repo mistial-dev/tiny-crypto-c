@@ -37,7 +37,9 @@ print("Group 1 matches")
 
 `lds_hash_check` returns `True` for a match, `False` for a mismatch and
 `None` for a group with no entry. Require `True` for every mandatory group.
-Preserve the original encoding and chunk order.
+The first check hashes `b"a"` and `b"bc"` in sequence, which gives the
+same result as hashing `b"abc"` once. Preserve the original encoding and
+chunk order.
 
 The example bounds each parse by size, element count, nesting and work.
 For a real document, authenticate the enclosing CMS signature and its signer

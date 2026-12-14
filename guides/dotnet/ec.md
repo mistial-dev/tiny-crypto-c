@@ -6,8 +6,9 @@
 
 `Ecdsa.VerifyDigest` takes an uncompressed SEC 1 public key and a fixed-width
 signature. For P-256, the 65-byte key starts with `04` and contains two 32-byte
-coordinates. The 64-byte signature contains `r` followed by `s`. Both values
-retain their leading zeros.
+coordinates. The 64-byte signature contains `r` followed by `s`. Keep each scalar
+exactly 32 bytes long, including leading zeros. Hash the message once
+before calling `VerifyDigest`.
 
 ## Check a signature and change the message
 
@@ -29,7 +30,7 @@ byte[] key = Convert.FromHexString(
 byte[] signature = Convert.FromHexString(
     "EFD48B2AACB6A8FD1140DD9CD45E81D69D2C877B56AAF991C34D0EA84EAF3716" +
     "F7CB1C942D657C41D436C7A1B6E29F65F3E900DBB9AFF4064DC4AB2F843ACDA8");
-Span<byte> digest = stackalloc byte[32];
+byte[] digest = new byte[32];
 Digest.Compute(DigestAlgorithm.Sha256, "sample"u8, digest);
 if (!Ecdsa.VerifyDigest(EcCurve.P256, key, digest, signature))
     throw new CryptographicException("Published signature rejected.");
@@ -43,16 +44,20 @@ uint multiply = EcPoint.GetWork(curve, EcPointOperation.Multiply);
 if (add == 0 || multiply == 0)
     throw new NotSupportedException("Enable both P-256 point operations.");
 uint remaining = checked(add + multiply);
-Span<byte> sum = stackalloc byte[EcPoint.GetSize(curve)];
-Span<byte> product = stackalloc byte[sum.Length];
-Span<byte> two = stackalloc byte[32];
-two.Clear();
+Span<byte> sum = new byte[EcPoint.GetSize(curve)];
+byte[] product = new byte[sum.Length];
+byte[] two = new byte[32];
 two[^1] = 2;
 if (!EcPoint.TryAdd(curve, key, key, sum, ref remaining) ||
     !EcPoint.TryMultiply(curve, two, key, product, ref remaining) ||
     !sum.SequenceEqual(product) || remaining != 0)
     throw new CryptographicException("Point doubling failed.");
 ```
+
+The program exits silently if all three checks pass. The first two checks
+use the same key and signature, so the rejection tests whether the digest
+matters. The last check uses the identity `P + P = 2P` and compares the
+complete encodings, including both coordinates.
 
 ## Match the input format
 

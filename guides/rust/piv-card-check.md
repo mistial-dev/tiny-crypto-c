@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-The Rust example covers the certificate step of a card check. Retain the card's encoded certificate, the application profile and its slot. Build a `piv::card_certificate_validation::Request` and a [trust context](/rust/validation/).
+A reader checks both the certificate and the card's ability to use its private key. Start with the certificate. Retain the card's encoded certificate, the application profile and its slot. Build a `piv::card_certificate_validation::Request` and a [trust context](/rust/validation/).
 
 ## Check a retained certificate
 
-Add `piv-card-certificate-validation` and either `piv-certificate-profile` or `twic-certificate-profile`. Choose `Usage::CardAuthentication` for slot 9E. Slot 9A needs the authenticated CHUID GUID.
+Add `piv-card-certificate-validation` and either `piv-certificate-profile` or `twic-certificate-profile`. Choose `Usage::CardAuthentication` for slot 9E. For slot 9A, use the GUID from the authenticated Cardholder Unique Identifier (CHUID).
 
 ```rust
 let report = context.validate_card_certificate(

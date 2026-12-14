@@ -34,7 +34,7 @@ print("P-256 signature verified")
 ## Check the byte formats
 
 The public key starts with `04`, followed by the 32-byte X and Y coordinates.
-The signature contains two 32-byte integers, `r` followed by `s`. Preserve
+The 64-byte signature contains two 32-byte integers, `r` followed by `s`. Preserve
 leading zero bytes in each fixed-width field.
 
 For a DER signature, decode its integers with `crypto.der_ecdsa_signature`

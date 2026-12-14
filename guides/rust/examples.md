@@ -25,6 +25,8 @@ fn main() -> Result<(), Error> {
 }
 ```
 
+A successful run exits quietly. The two updates hash `abc` because `update` adds no separator. If your input comes from a file, hash only the bytes returned by each read, especially the last short read.
+
 ## Try a protocol example
 
 The [AN10922 worked example](/rust/an10922/) derives an AES key and checks that invalid input preserves the output. The [P-256 verification example](/rust/ec/) tests a modified payload. For a device build, follow the [Pico instructions](/rust-testing/#run-aes-128-on-pico-or-pico-2).

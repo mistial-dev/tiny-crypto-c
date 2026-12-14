@@ -4,9 +4,12 @@
 
 # Read a DER AlgorithmIdentifier in Python
 
-An algorithm identifier carries an object identifier (OID) and optional
-parameters. Applications often need to distinguish an omitted parameter
-from an explicitly encoded ASN.1 NULL.
+## Inspect the two results in Python
+
+Pass the complete row to `der_algorithm_identifier`. Compare `oid` to
+identify the hash, then inspect `parameters`. Python represents an omitted
+field as `None`. An explicit NULL gives you a view of the two bytes
+`05 00`.
 
 Use the [full Python build](/python/api/). From the repository root, run
 `python der.py "$LIB"` with the following script.
@@ -16,25 +19,31 @@ import sys
 from tiny_crypto import Crypto
 
 crypto = Crypto(sys.argv[1])
-explicit = crypto.der_algorithm_identifier(bytes.fromhex("300d06096086480165030402010500"))
-absent = crypto.der_algorithm_identifier(bytes.fromhex("300b0609608648016503040201"))
+first = bytes.fromhex("30 0b 06 09 60 86 48 01 65 03 04 02 01")
+second = bytes.fromhex("30 0d 06 09 60 86 48 01 65 03 04 02 01 05 00")
+absent = crypto.der_algorithm_identifier(first)
+explicit = crypto.der_algorithm_identifier(second)
 
 if explicit.oid != absent.oid or explicit.oid != bytes.fromhex("608648016503040201"):
     raise RuntimeError("Unexpected object identifier")
 if explicit.parameters != b"\x05\x00" or absent.parameters is not None:
     raise RuntimeError("Parameter encoding changed")
-print(explicit.oid.hex())
+print(absent.parameters, explicit.parameters.hex())
+
+try:
+    crypto.der_algorithm_identifier(second[:-1])
+except ValueError:
+    print("Truncated sequence rejected.")
+else:
+    raise RuntimeError("Expected a decoding error")
 ```
 
-## Keep the original encoding
-
-The SHA-256 OID `2.16.840.1.101.3.4.2.1` has value bytes
-`608648016503040201`. `oid` excludes the tag and length. `parameters` contains the entire encoded parameter, including its tag
-and length, or `None` when omitted.
+Expect `None 0500` on the first line and `Truncated sequence rejected.`
+on the second. The slice `second[:-1]` removes the last byte. The length
+still says 13, so the reader knows a byte is missing.
 
 The result contains read-only `memoryview` objects. Copy a view with `bytes()`
-if you need to release its backing buffer. Parsing identifies the algorithm.
-Apply the parameter and key rules of your signature scheme before verification.
+if you need to release its backing buffer.
 
 ## Preserve integer sign and magnitude
 
