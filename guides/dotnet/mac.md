@@ -173,3 +173,114 @@ A verification mismatch returns `false`. An unavailable operation throws
 Invalid lengths can raise `ArgumentException`. Use `shortTag: true` only
 for a permitted short length required by the protocol, with limits on
 failed attempts.
+
+## Stream a CMAC and check an existing four-byte format
+
+Use [NIST AES-CMAC example 2](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_CMAC.pdf)
+for each AES key width. To verify all three dynamic tags, configure
+the full build with `-DTINY_CRYPTO_AES_DYNAMIC_CMAC_VERIFY_WIDTHS=128-192-256`.
+
+Suppose a reader returns the first seven bytes of an AES block, then the
+remaining nine. Pass each span to the same `IncrementalMac`. The fixed
+and dynamic AES-128 streams should agree. A 192- or 256-bit key changes
+the tag but keeps its length at 16 bytes.
+
+Run this separate [console program](/dotnet/examples/) with the full
+native build. The public test keys come from the [AES guide](/dotnet/aes/)
+and the legacy examples above. The four-byte checks apply only to
+existing formats that require short tags.
+
+```csharp
+using System;
+using System.Security.Cryptography;
+using OpenPhysical.TinyCryptoNet;
+
+static byte[] Cmac(MacAlgorithm algorithm, byte[] key, ReadOnlySpan<byte> message, int split)
+{
+    using var stream = new IncrementalMac(algorithm, key);
+    if (algorithm == MacAlgorithm.AesCmac)
+        stream.SetIv(new byte[16]);
+    stream.AppendData(message[..split]);
+    stream.AppendData(message[split..]);
+    byte[] tag = new byte[stream.TagLengthInBytes];
+    if (stream.Finish(tag) != tag.Length || !Mac.Verify(algorithm, key, message, tag))
+        throw new CryptographicException("CMAC verification failed.");
+    tag[0] ^= 1;
+    if (Mac.Verify(algorithm, key, message, tag))
+        throw new CryptographicException("Changed CMAC accepted.");
+    tag[0] ^= 1;
+    return tag;
+}
+
+static void CheckShort(MacAlgorithm algorithm, byte[] key, ReadOnlySpan<byte> message,
+                       ReadOnlySpan<byte> full)
+{
+    byte[] tag = new byte[4];
+    Mac.Compute(algorithm, key, message, tag, shortTag: true);
+    if (!tag.AsSpan().SequenceEqual(full[..4]) ||
+        !Mac.Verify(algorithm, key, message, tag, shortTag: true))
+        throw new CryptographicException("Four-byte CMAC failed.");
+    tag[0] ^= 1;
+    if (Mac.Verify(algorithm, key, message, tag, shortTag: true))
+        throw new CryptographicException("Changed four-byte CMAC accepted.");
+}
+
+byte[] block = Convert.FromHexString("6BC1BEE22E409F96E93D7E117393172A");
+byte[][] keys = [
+    Convert.FromHexString("2B7E151628AED2A6ABF7158809CF4F3C"),
+    Convert.FromHexString("8E73B0F7DA0E6452C810F32B809079E562F8EAD2522C6B7B"),
+    Convert.FromHexString("603DEB1015CA71BE2B73AEF0857D77811F352C073B6108D72D9810A30914DFF4")
+];
+byte[] fixedTag = Cmac(MacAlgorithm.AesCmac, keys[0], block, 7);
+if (Convert.ToHexString(fixedTag) != "070A16B46B4D4144F79BDD9DD04A287C")
+    throw new CryptographicException("RFC 4493 mismatch.");
+CheckShort(MacAlgorithm.AesCmac, keys[0], block, fixedTag);
+foreach (byte[] key in keys)
+{
+    byte[] tag = Cmac(MacAlgorithm.AesDynamicCmac, key, block, 7);
+    if (key.Length == 16 && !tag.AsSpan().SequenceEqual(fixedTag))
+        throw new CryptographicException("AES-128 streams disagree.");
+    Console.WriteLine($"aes{key.Length * 8} {Convert.ToHexString(tag)}");
+}
+
+ReadOnlySpan<byte> message = "payload"u8;
+byte[] tdeaKey = Convert.FromHexString("0123456789ABCDEF23456789ABCDEF01456789ABCDEF0123");
+byte[] tdea = Cmac(MacAlgorithm.DesCmac, tdeaKey, message, 3);
+CheckShort(MacAlgorithm.DesCmac, tdeaKey, message, tdea);
+Console.WriteLine($"tdea {Convert.ToHexString(tdea)}");
+
+const Iso9797Algorithm algorithm = Iso9797Algorithm.Algorithm3;
+const Iso9797Padding padding = Iso9797Padding.Method2;
+byte[] retailKey = Convert.FromHexString("0123456789ABCDEFFEDCBA9876543210");
+using var retail = new IncrementalMac(algorithm, padding, retailKey);
+retail.AppendData(message[..3]);
+retail.AppendData(message[3..]);
+byte[] full = new byte[retail.TagLengthInBytes];
+if (retail.Finish(full) != full.Length || !Iso9797.Verify(algorithm, padding, retailKey, message, full))
+    throw new CryptographicException("Retail MAC failed.");
+full[0] ^= 1;
+if (Iso9797.Verify(algorithm, padding, retailKey, message, full))
+    throw new CryptographicException("Changed retail MAC accepted.");
+full[0] ^= 1;
+byte[] shortTag = new byte[4];
+Iso9797.Compute(algorithm, padding, retailKey, message, shortTag, shortTag: true);
+if (!shortTag.AsSpan().SequenceEqual(full.AsSpan(0, 4)) ||
+    !Iso9797.Verify(algorithm, padding, retailKey, message, shortTag, shortTag: true))
+    throw new CryptographicException("Four-byte retail MAC failed.");
+shortTag[0] ^= 1;
+if (Iso9797.Verify(algorithm, padding, retailKey, message, shortTag, shortTag: true))
+    throw new CryptographicException("Changed four-byte retail MAC accepted.");
+Console.WriteLine($"retail {Convert.ToHexString(full)}");
+```
+
+The all-zero initial chaining value is the standard CMAC default.
+Call `SetIv` before the first nonempty append. Fixed AES-CMAC takes
+16 bytes and DES-CMAC takes eight. Dynamic AES-CMAC uses its standard
+initial value and requires the full tag. Enable streaming and verification
+for each key width in the native build.
+
+The legacy streams process `pay` followed by `load`. Retail MAC padding
+applies once to the complete message. `Finish` writes the full tag and
+consumes the stream. The one-shot calls use a four-byte destination and
+explicitly select the short-tag policy. Enforce the agreed length before
+verification and limit failed attempts. Use full tags for new formats.

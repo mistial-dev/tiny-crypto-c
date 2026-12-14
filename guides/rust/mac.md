@@ -27,14 +27,21 @@ cd mac-check
 cargo add --path ../tiny-crypto-c/bindings/rust/safe --features hmac-sha256-generate,hmac-sha256-verify,aes128-cmac-generate,aes128-cmac-verify,tdea3-cmac-generate,tdea3-cmac-verify,kmac256-generate,kmac256-verify
 ```
 
-ISO 9797-1 also needs the algorithm and padding method. Save these
-selectors in `crypto.toml` beside `Cargo.toml` for the retail MAC example.
+The retail MAC example selects its algorithm and padding method in
+`crypto.toml`. The streaming example also selects three AES key widths
+for use at runtime. Save this file beside `Cargo.toml`.
 
 ```toml
 schema = 1
 select = [
   "iso9797-alg3-tdea2-method2-generate",
   "iso9797-alg3-tdea2-method2-verify",
+  "aes128-dynamic-cmac-generate",
+  "aes128-dynamic-cmac-verify",
+  "aes192-dynamic-cmac-generate",
+  "aes192-dynamic-cmac-verify",
+  "aes256-dynamic-cmac-generate",
+  "aes256-dynamic-cmac-verify",
 ]
 ```
 
@@ -233,6 +240,150 @@ The regular methods require at least `kmac256::MIN_TAG_BYTES`. Use the
 explicit short-tag methods only for formats that specify a shorter tag
 and limit failed verification attempts per key.
 
+## Stream a record and verify a legacy four-byte tag
+
+Suppose the first read returns seven bytes of a 16-byte record. Pass
+those seven bytes to `update`, then pass the remaining nine. The stream
+keeps the last block until `finalize`. The AES-128 example explicitly sets
+the initial chaining value to zero to show how ordinary CMAC starts.
+Set a different value only when a protocol supplies one through trusted
+session state.
+
+When you know the key width at compile time, use `cmac::Aes128` for a
+16-byte key. When the width varies across records, `aes_dynamic::Cmac`
+selects it from the key length at runtime. The program uses the same
+three public keys as the [AES guide](/rust/aes/) and prints one full tag
+for each width, followed by the two legacy tags for `payload`. Compare
+the first three lines with example 2 for each key width in the
+[NIST AES-CMAC examples](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_CMAC.pdf).
+
+The four-byte checks are for existing formats that require exactly that
+length. A short tag gives a guess a higher chance of succeeding. Limit
+failed attempts per key, enforce the agreed length and prefer full tags
+for new formats.
+
+```rust
+use tiny_crypto_rust::{
+    aes_dynamic::{Cmac, Key},
+    mac::{cmac::Aes128, des_cmac::Tdea3Key, iso9797::alg3_tdea2::Method2},
+    Error,
+};
+
+fn show(name: &str, tag: &[u8]) {
+    print!("{name} ");
+    for byte in tag {
+        print!("{byte:02x}");
+    }
+    println!();
+}
+
+fn changed<const N: usize>(mut tag: [u8; N]) -> [u8; N] {
+    tag[0] ^= 1;
+    tag
+}
+
+fn check_short(
+    full: &[u8],
+    short: [u8; 4],
+    verify: impl Fn(&[u8]) -> Result<(), Error>,
+) -> Result<(), Error> {
+    assert_eq!(short, full[..4]);
+    verify(&short)?;
+    assert_eq!(verify(&changed(short)), Err(Error::Invalid));
+    Ok(())
+}
+
+fn main() -> Result<(), Error> {
+    let message = 0x6bc1bee22e409f96e93d7e117393172a_u128.to_be_bytes();
+    let k128 = 0x2b7e151628aed2a6abf7158809cf4f3c_u128.to_be_bytes();
+    let k192 = [
+        0x8e, 0x73, 0xb0, 0xf7, 0xda, 0x0e, 0x64, 0x52,
+        0xc8, 0x10, 0xf3, 0x2b, 0x80, 0x90, 0x79, 0xe5,
+        0x62, 0xf8, 0xea, 0xd2, 0x52, 0x2c, 0x6b, 0x7b,
+    ];
+    let k256 = [
+        0x60, 0x3d, 0xeb, 0x10, 0x15, 0xca, 0x71, 0xbe,
+        0x2b, 0x73, 0xae, 0xf0, 0x85, 0x7d, 0x77, 0x81,
+        0x1f, 0x35, 0x2c, 0x07, 0x3b, 0x61, 0x08, 0xd7,
+        0x2d, 0x98, 0x10, 0xa3, 0x09, 0x14, 0xdf, 0xf4,
+    ];
+
+    let fixed = Aes128::new(k128);
+    let mut stream = fixed.authenticator()?;
+    stream.set_chaining_value(&[0; 16])?;
+    stream.update(&message[..7])?;
+    stream.update(&message[7..])?;
+    let full = stream.finalize()?;
+    assert_eq!(full, fixed.authenticate(&message)?);
+    fixed.verify(&message, &full)?;
+    assert_eq!(fixed.verify(&message, &changed(full)), Err(Error::Invalid));
+    let mut short = [0; 4];
+    fixed.authenticate_short_into(&message, &mut short)?;
+    check_short(&full, short, |tag| fixed.verify_short(&message, tag))?;
+
+    for (name, bytes) in [
+        ("aes128", k128.as_slice()),
+        ("aes192", k192.as_slice()),
+        ("aes256", k256.as_slice()),
+    ] {
+        let mut stream = Cmac::new(bytes)?;
+        stream.update(&message[..7])?;
+        stream.update(&message[7..])?;
+        let tag = stream.finalize()?;
+        if bytes.len() == 16 {
+            assert_eq!(tag, full);
+        }
+        let verifier = Key::new(bytes)?;
+        verifier.verify_cmac(&message, &tag)?;
+        assert_eq!(verifier.verify_cmac(&message, &changed(tag)), Err(Error::Invalid));
+        show(name, &tag);
+    }
+
+    let tdea = Tdea3Key::new([
+        0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef,
+        0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01,
+        0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23,
+    ]);
+    let mut stream = tdea.authenticator()?;
+    stream.update(b"pay")?;
+    stream.update(b"load")?;
+    let tag = stream.finalize()?;
+    tdea.verify(b"payload", &tag)?;
+    assert_eq!(tdea.verify(b"payload", &changed(tag)), Err(Error::Invalid));
+    tdea.authenticate_short_into(b"payload", &mut short)?;
+    check_short(&tag, short, |s| tdea.verify_short(b"payload", s))?;
+    show("tdea", &tag);
+
+    let retail = 0x0123456789abcdeffedcba9876543210_u128.to_be_bytes();
+    let mut stream = Method2::authenticator(&retail)?;
+    stream.update(b"pay")?;
+    stream.update(b"load")?;
+    let tag = stream.finalize()?;
+    assert_eq!(tag, Method2::authenticate(&retail, b"payload")?);
+    Method2::verify(&retail, b"payload", &tag)?;
+    assert_eq!(
+        Method2::verify(&retail, b"payload", &changed(tag)),
+        Err(Error::Invalid)
+    );
+    Method2::authenticate_short_into(&retail, b"payload", &mut short)?;
+    check_short(&tag, short, |s| Method2::verify_short(&retail, b"payload", s))?;
+    show("retail", &tag);
+    Ok(())
+}
+```
+
+The dynamic AES verifier takes a full 16-byte CMAC. An invalid key
+length returns `Error::Argument`. A valid width missing from the selected
+build returns `Error::Unsupported`. Select the fixed-width API for a
+protocol that needs a chaining value or a short tag.
+
+The four-byte tags here are the leading bytes of the full results.
+The prefix assertions check local test values. For a received tag use
+`verify_short`, which checks the tag in constant time. Both CMAC types
+reserve their short methods for lengths below `MIN_TAG_BYTES`, eight
+in this build. The retail MAC short methods accept four through seven
+bytes.
+
 ## Decide which bytes to authenticate
 
 Specify the exact encoding of every field. A newline after `payload`
@@ -255,3 +406,9 @@ The [standalone Rust client](/rust/operations/) groups the operations in
 or the two- or three-key TDEA variant. Use `Kmac256` to set a customization
 string. For the retail example, configure `Iso9797` with
 `IsoAlgorithm::Algorithm3` and `Padding::Method2`.
+
+Start a host CMAC stream with `Algorithm::AesCmac.stream(&key_bytes)?`.
+Use `set_iv` before the first update when the protocol specifies a
+chaining value. Call `update` for each chunk and `finish` with room
+for the full tag. For the four-byte legacy examples, use `generate`
+and `verify` with `TagPolicy::Short`.

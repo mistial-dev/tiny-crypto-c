@@ -123,15 +123,45 @@ fn main() -> Result<(), Error> {
     assert_eq!(result, Err(Error::Invalid));
     assert_eq!(output, [0; 7]);
     println!("CCM cleared the rejected output");
+
+    number[0] = 0x23;
+    let second = Nonce::new(&number)?;
+    let length = TagLength::try_from(6)?;
+    let short = key.seal_into(second, b"v1", b"payload", &mut ciphertext, length)?;
+    key.open_into(second, b"v1", &ciphertext, &mut output, &short)?;
+    assert_eq!(&output, b"payload");
+
+    let mut altered = [0; 6];
+    altered.copy_from_slice(short.as_bytes());
+    altered[0] ^= 1;
+    let damaged = Tag::from_bytes(&altered)?;
+    assert_eq!(
+        key.open_into(second, b"v1", &ciphertext, &mut output, &damaged),
+        Err(Error::Invalid)
+    );
+    assert_eq!(output, [0; 7]);
+    print!("ccm-short");
+    for field in [ciphertext.as_slice(), short.as_bytes()] {
+        print!(" ");
+        for byte in field {
+            print!("{byte:02x}");
+        }
+    }
+    println!();
     Ok(())
 }
 ```
 
-CCM permits even tag lengths from 4 through 16 bytes. Use
-`TagLength::try_from(length)?` for a protocol with a fixed shorter tag.
-Check that the received length matches the negotiated length before
-constructing a `Tag`. Short tags require limits on data and verification
-attempts under each key.
+CCM permits even tag lengths from 4 through 16 bytes. The second packet
+uses a fresh nonce and selects six bytes before sealing. CCM encodes
+the tag length in the first block it authenticates, as shown in
+[RFC 3610, section 2.2](https://www.rfc-editor.org/rfc/rfc3610.html#section-2.2).
+Taking the first six bytes of a 16-byte tag gives the wrong result.
+
+Use short tags only for an existing protocol that specifies them.
+Enforce its limit on data and verification attempts per key. Check the
+received length against the agreed length before constructing a `Tag`.
+Reject any mismatch without retrying with a different length.
 
 ## EAX with a separate nonce and header
 
@@ -163,13 +193,44 @@ fn main() -> Result<(), Error> {
     assert_eq!(result, Err(Error::Invalid));
     assert_eq!(copy, [0; 7]);
     println!("EAX rejected the altered tag");
+
+    nonce[0] = 0x23;
+    let length = TagLength::try_from(4)?;
+    let mut second = *b"payload";
+    let short = key.seal_in_place(&nonce, b"v1", &mut second, length)?;
+    let ciphertext = second;
+    key.open_in_place(&nonce, b"v1", &mut second, &short)?;
+    assert_eq!(&second, b"payload");
+
+    let mut altered = [0; 4];
+    altered.copy_from_slice(short.as_bytes());
+    altered[0] ^= 1;
+    let damaged = Tag::from_bytes(&altered)?;
+    second = ciphertext;
+    assert_eq!(
+        key.open_in_place(&nonce, b"v1", &mut second, &damaged),
+        Err(Error::Invalid)
+    );
+    assert_eq!(second, [0; 7]);
+    print!("eax-short");
+    for field in [ciphertext.as_slice(), short.as_bytes()] {
+        print!(" ");
+        for byte in field {
+            print!("{byte:02x}");
+        }
+    }
+    println!();
     Ok(())
 }
 ```
 
 EAX accepts a nonce slice and a tag length of 1 to 16 bytes. Use the full
 16 bytes when the protocol permits it. The size of the nonce and the
-length of the tag are independent.
+length of the tag are independent. The second packet keeps the 12-byte
+nonce size, changes its value and selects a four-byte tag for a legacy
+format. A shorter tag makes a successful guess more likely. Enforce the
+format's exact tag length and failure limits. A failed full-tag check
+must end processing for that packet.
 
 ## EAX-prime for ANSI C12.22
 

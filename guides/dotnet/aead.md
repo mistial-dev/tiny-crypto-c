@@ -78,6 +78,24 @@ using System;
 using System.Security.Cryptography;
 using OpenPhysical.TinyCryptoNet;
 
+static (byte[] Packet, byte[] Tag) CheckPacket(AeadMode mode, byte[] key, byte[] nonce,
+    ReadOnlySpan<byte> header, int tagSize, bool shortTag)
+{
+    byte[] packet = new byte["payload"u8.Length];
+    byte[] clear = new byte[packet.Length];
+    byte[] tag = new byte[tagSize];
+    Aead.Seal(mode, key, nonce, header, "payload"u8, packet, tag, shortTag);
+    if (!Aead.TryOpen(mode, key, nonce, header, packet, tag, clear, shortTag) ||
+        !clear.AsSpan().SequenceEqual("payload"u8))
+        throw new CryptographicException("Authentic packet rejected.");
+
+    byte[] changed = (byte[])tag.Clone();
+    changed[0] ^= 1;
+    if (Aead.TryOpen(mode, key, nonce, header, packet, changed, clear, shortTag))
+        throw new CryptographicException("Changed tag accepted.");
+    return (packet, tag);
+}
+
 var cases = new[] { (AeadMode.Ccm, 0x42), (AeadMode.Eax, 0x43), (AeadMode.EaxPrime, 0x44) };
 foreach (var (mode, firstByte) in cases)
 {
@@ -85,22 +103,21 @@ foreach (var (mode, firstByte) in cases)
     key[0] = (byte)firstByte;
     if (!Aead.CanSeal(mode, key.Length) || !Aead.CanOpen(mode, key.Length))
         throw new NotSupportedException($"Build lacks {mode} with a 16-byte key.");
-    bool prime = mode == AeadMode.EaxPrime;
-    byte[] nonce = prime ? "v1"u8.ToArray() : new byte[12];
-    if (!prime)
+    if (mode == AeadMode.EaxPrime)
+    {
+        CheckPacket(mode, key, "v1"u8.ToArray(), default, 4, shortTag: true);
+    }
+    else
+    {
+        byte[] nonce = new byte[12];
         nonce[0] = 0x22;
-    ReadOnlySpan<byte> header = prime ? default : "v1"u8;
-    byte[] packet = new byte["payload"u8.Length];
-    byte[] clear = new byte[packet.Length];
-    byte[] tag = new byte[prime ? 4 : 16];
-    Aead.Seal(mode, key, nonce, header, "payload"u8, packet, tag, shortTag: prime);
-    if (!Aead.TryOpen(mode, key, nonce, header, packet, tag, clear, shortTag: prime) ||
-        !clear.AsSpan().SequenceEqual("payload"u8))
-        throw new CryptographicException("Authentic packet rejected.");
-
-    tag[0] ^= 1;
-    if (Aead.TryOpen(mode, key, nonce, header, packet, tag, clear, shortTag: prime))
-        throw new CryptographicException("Changed tag accepted.");
+        CheckPacket(mode, key, nonce, "v1"u8, 16, shortTag: false);
+        nonce[0] = 0x23;
+        int size = mode == AeadMode.Ccm ? 6 : 4;
+        var (packet, tag) = CheckPacket(mode, key, nonce, "v1"u8, size, shortTag: true);
+        string label = mode == AeadMode.Ccm ? "ccm-short" : "eax-short";
+        Console.WriteLine($"{label} {Convert.ToHexString(packet)} {Convert.ToHexString(tag)}");
+    }
     Console.WriteLine($"{mode} rejected the changed tag.");
 }
 ```
@@ -119,6 +136,19 @@ the tag check.
 - GCM normally takes 12 to 16 tag bytes. Use `shortTag: true` only for a
   supported short length required by the protocol, with limits on
   attempts per key. Probe both directions in your installed build.
+
+### Select the tag length before encryption
+
+The second CCM and EAX packets use a fresh test nonce beginning with
+`23` in hex. CCM includes the requested length in its authentication
+calculation. Ask for six bytes when sealing. Cutting a 16-byte CCM tag
+to six bytes gives the wrong value. EAX uses the leading bytes of its
+full tag. Here the sender requests four bytes.
+
+Use short tags only for existing formats that require them. Set a fixed
+length for each format, check it before opening the packet and limit
+failed attempts per key. Discard a packet that fails authentication.
+Never retry it with a shorter tag.
 
 ## Keep two header fields separate with AES-SIV
 

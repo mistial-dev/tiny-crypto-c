@@ -6,12 +6,14 @@ import subprocess
 import sys
 import tempfile
 
-from lesson import execute
+from lesson import ExampleRun
+from native import key_wrap_guide
 
 from catalog import TUTORIALS
 
 library, prefix = (Path(arg).resolve() for arg in sys.argv[1:])
 for lang, compiler, standard in [('c', 'cc', 'c99'), ('cpp', 'c++', 'c++11')]:
+    results = ExampleRun(lang)
     tutorials = (*TUTORIALS, "examples", "credential-validation", "x509-store")
     if lang == "c":
         tutorials += ("md5", "osdp-sc", "rsa")
@@ -19,8 +21,9 @@ for lang, compiler, standard in [('c', 'cc', 'c99'), ('cpp', 'c++', 'c++11')]:
         path = Path(f'guides/{lang}/{topic}.md')
         if not path.exists():
             path = library / 'docs' / (topic + '.md')
-        programs = re.findall(r'^```' + lang + r'\n(.*?)^```', path.read_text(), re.S | re.M)
-        if not programs or (topic in (*tutorials, 'der', 'crc', 'twic', 'scp', 'x509-crypto') and
+        text = key_wrap_guide(library) if lang == 'c' and topic == 'aes-kw' else path.read_text()
+        programs = re.findall(r'^```' + lang + r'\n(.*?)^```', text, re.S | re.M)
+        if not programs or (topic in (*tutorials, 'aes-kw', 'der', 'crc', 'twic', 'scp', 'x509-crypto') and
                             not any('int main(' in code for code in programs)):
             raise ValueError(path)
         for i, code in enumerate(programs):
@@ -33,6 +36,8 @@ for lang, compiler, standard in [('c', 'cc', 'c99'), ('cpp', 'c++', 'c++11')]:
                          '-Wall', '-Wextra', '-Wshadow', '-Werror', str(source), '-o', str(exe)]
                 if 'int main(' in code:
                     subprocess.run([*flags, prefix / 'lib/libtiny-crypto-c.a'], check=True)
-                    execute(path, [exe], program=code, cwd=library / 'tests/vectors/twic/synthetic/nexgen')
+                    results.execute(path, [exe], program=code, cwd=library / 'tests/vectors/twic/synthetic/nexgen')
                 else:
                     subprocess.run([*flags, '-c'], check=True)
+                    results.compiled_only += 1
+    results.finish()

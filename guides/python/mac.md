@@ -158,3 +158,107 @@ A verification mismatch returns `False`. An unavailable operation raises
 `NotImplementedError`. Check the protocol's tag length before verifying.
 Invalid lengths can raise `ValueError`. Use `short_tag=True` only if the
 protocol requires a permitted short tag and limits failed attempts.
+
+## Stream a CMAC and check an existing four-byte format
+
+Use [NIST AES-CMAC example 2](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_CMAC.pdf)
+for each AES key width. To verify all three dynamic tags, configure
+the full build with `-DTINY_CRYPTO_AES_DYNAMIC_CMAC_VERIFY_WIDTHS=128-192-256`.
+
+Suppose a reader returns the first seven bytes of an AES block, then
+the remaining nine. Feed both chunks to one stream. The fixed AES-128
+and dynamic AES-128 streams should give the same 16-byte tag. Changing
+to a 192- or 256-bit key changes the tag but keeps its length.
+
+Use the [full Python build](/python/api/) and run this separate program
+as `python stream_mac.py "$LIB"`. It uses the public keys from the
+[AES guide](/python/aes/) and the legacy keys above. The four-byte
+checks apply only to existing formats that require short tags.
+
+```python
+import sys
+from tiny_crypto import Crypto, Iso9797Algorithm, Iso9797Padding, Mac
+
+crypto = Crypto(sys.argv[1])
+block = bytes.fromhex("6bc1bee22e409f96e93d7e117393172a")
+keys = [
+    bytes.fromhex("2b7e151628aed2a6abf7158809cf4f3c"),
+    bytes.fromhex("8e73b0f7da0e6452c810f32b809079e562f8ead2522c6b7b"),
+    bytes.fromhex("603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4"),
+]
+
+
+def changed(tag):
+    return bytes([tag[0] ^ 1]) + tag[1:]
+
+
+def cmac(algorithm, key, message, split):
+    with crypto.mac_stream(algorithm, key) as stream:
+        if algorithm == Mac.AES_CMAC:
+            stream.set_iv(bytes(16))
+        stream.update(message[:split])
+        stream.update(message[split:])
+        tag = stream.digest()
+    if not crypto.verify_mac(algorithm, key, message, tag):
+        raise ValueError("CMAC verification failed")
+    if crypto.verify_mac(algorithm, key, message, changed(tag)):
+        raise ValueError("Changed CMAC accepted")
+    return tag
+
+
+def check_short(algorithm, key, message, full):
+    tag = crypto.mac(algorithm, key, message, 4, short_tag=True)
+    if tag != full[:4] or not crypto.verify_mac(algorithm, key, message, tag, short_tag=True):
+        raise ValueError("Four-byte CMAC failed")
+    if crypto.verify_mac(algorithm, key, message, changed(tag), short_tag=True):
+        raise ValueError("Changed four-byte CMAC accepted")
+
+
+fixed = cmac(Mac.AES_CMAC, keys[0], block, 7)
+if fixed.hex() != "070a16b46b4d4144f79bdd9dd04a287c":
+    raise ValueError("RFC 4493 mismatch")
+check_short(Mac.AES_CMAC, keys[0], block, fixed)
+for key in keys:
+    tag = cmac(Mac.AES_DYNAMIC_CMAC, key, block, 7)
+    if len(key) == 16 and tag != fixed:
+        raise ValueError("AES-128 streams disagree")
+    print(f"aes{len(key) * 8}", tag.hex())
+
+message = b"payload"
+tdea_key = bytes.fromhex("0123456789abcdef23456789abcdef01456789abcdef0123")
+tdea = cmac(Mac.DES_CMAC, tdea_key, message, 3)
+check_short(Mac.DES_CMAC, tdea_key, message, tdea)
+print("tdea", tdea.hex())
+
+algorithm = Iso9797Algorithm.ALG3
+padding = Iso9797Padding.PAD2
+key = bytes.fromhex("0123456789abcdeffedcba9876543210")
+with crypto.iso9797_stream(algorithm, padding, key) as stream:
+    stream.update(message[:3])
+    stream.update(message[3:])
+    retail = stream.digest()
+if not crypto.verify_iso9797(algorithm, padding, key, message, retail):
+    raise ValueError("Retail MAC failed")
+if crypto.verify_iso9797(algorithm, padding, key, message, changed(retail)):
+    raise ValueError("Changed retail MAC accepted")
+short = crypto.iso9797(algorithm, padding, key, message, 4, short_tag=True)
+if short != retail[:4] or not crypto.verify_iso9797(
+        algorithm, padding, key, message, short, short_tag=True):
+    raise ValueError("Four-byte retail MAC failed")
+if crypto.verify_iso9797(algorithm, padding, key, message, changed(short), short_tag=True):
+    raise ValueError("Changed four-byte retail MAC accepted")
+print("retail", retail.hex())
+```
+
+The all-zero initial chaining value is the standard CMAC default.
+Set it before the first nonempty update. Only fixed AES-CMAC and
+DES-CMAC accept `set_iv`. They require a full block, 16 and 8 bytes
+respectively. Dynamic AES-CMAC uses the key length to select the
+variant and requires a full tag. The native build must enable streaming
+and verification at each requested key width.
+
+For the legacy tests, `pay` and `load` form one seven-byte message.
+The retail MAC applies padding once at the end. Streaming always returns
+the full tag. The one-shot calls explicitly request its first four bytes.
+Enforce the agreed length before verification and limit failed attempts.
+Use full tags for new formats.

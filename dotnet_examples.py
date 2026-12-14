@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-from lesson import execute
+from lesson import ExampleRun
 
 library = Path(sys.argv[1]).resolve()
 native = Path(sys.argv[2]).absolute()
@@ -20,6 +20,7 @@ def run(*args):
     subprocess.run(args, check=True, cwd=library)
 
 
+results = ExampleRun("dotnet")
 with tempfile.TemporaryDirectory() as directory:
     work = Path(directory)
     output = work / "app"
@@ -41,7 +42,6 @@ with tempfile.TemporaryDirectory() as directory:
     run("dotnet", "restore", project, artifacts)
     output.mkdir()
     shutil.copy2(native, output / native.name)
-    count = 0
     for source in sources:
         blocks = re.findall(r"^```csharp\n(.*?)^```", source.read_text(), re.M | re.S)
         if not blocks:
@@ -53,6 +53,5 @@ with tempfile.TemporaryDirectory() as directory:
             (work / "Program.cs").write_text(block)
             run("dotnet", "build", project, artifacts, "--no-restore", "-c", "Release", "-o", output,
                 "--nologo", "-v", "quiet")
-            execute(source, ["dotnet", output / "Lesson.dll"], program=block, cwd=library)
-            count += 1
-    print(f"Ran {count} C# examples")
+            results.execute(source, ["dotnet", output / "Lesson.dll"], program=block, cwd=library)
+results.finish()

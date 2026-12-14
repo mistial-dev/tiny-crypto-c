@@ -166,7 +166,10 @@ temporary directory.
 ```sh
 demo=$(mktemp -d)
 cmake -S . -B "$demo/build" -DCMAKE_BUILD_TYPE=Release \
-  -DTINY_CRYPTO_BUILD_TESTS=OFF -DTINY_CRYPTO_BUILD_FFI=ON -DTINY_CRYPTO_TARGET=full
+  -DTINY_CRYPTO_AES_DYNAMIC_CMAC_VERIFY_WIDTHS=128-192-256 \
+  -DTINY_CRYPTO_BUILD_TESTS=OFF -DTINY_CRYPTO_BUILD_FFI=ON \
+  -DTINY_CRYPTO_TARGET=full -DTINY_CRYPTO_AES_ENABLE_KW=ON \
+  -DTINY_CRYPTO_TLV_ENCODE_PROFILES=all-enabled
 cmake --build "$demo/build" --target tiny-crypto-c-ffi
 cp bindings/rust/*.rs "$demo/"
 ```

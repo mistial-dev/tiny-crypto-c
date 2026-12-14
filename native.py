@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Native task index and examples from compiled C++ tests."""
 import re
+from pathlib import Path
 
 MODULES = {
     "api": ("Manage buffers, compare tags and erase secrets", "common key source snapshot"),
@@ -34,6 +35,29 @@ MODULES = {
     "revocation": ("Check CRL or OCSP evidence", "x509_crl x509_ocsp x509_revocation"),
     "credential-validation": ("Apply credential trust policy", "credential validation"),
 }
+
+
+def key_wrap_guide(lib):
+    """Publish the same KWP program that the library builds and tests."""
+    text = (lib / "docs/aes-kw.md").read_text()
+    program = (lib / "examples/aes_kw.c").read_text()
+    section = """## Check the recovered key length
+
+The next example wraps a 20-byte key with padding. The wrapped record
+takes 32 bytes. Unwrapping needs 24 bytes of working space. Use only the
+first `length` bytes after a successful return. The other four bytes are
+padding. Changing one byte of the record makes the integrity check fail.
+
+Use the [full build](/c/examples/). Save this program as `wrap.c` and run
+`cc -std=c99 -I"$prefix/include" wrap.c "$prefix/lib/libtiny-crypto-c.a" -o wrap`,
+then `./wrap`. It exits with status zero when both round trips and the
+rejection check pass. The key bytes in this program are public test data.
+
+```c
+""" + program + "```\n\n"
+    heading = "## Choosing KW or KWP"
+    offset = text.index(heading)
+    return text[:offset] + section + text[offset:]
 
 
 def operations(lib, lang):
@@ -135,6 +159,11 @@ def link_examples(directory):
         url = targets.get(match[1]) or references.get(match[1])
         return f"[{match[0]}]({url})" if url else match[0]
 
+    for header in ("aes.h", "aes_dynamic.h", "aes_kw.h", "des.h"):
+        section = text.split(f"### {header}\n", 1)[1].split("### ", 1)[0]
+        missing = set(re.findall(r"`(TC_\w+)`", section)) - references.keys()
+        if missing:
+            raise ValueError(f"{header} needs C examples for {sorted(missing)}")
     intro, title, functions = text.partition("## Functions by header")
     if not names or not targets:
         raise ValueError("Missing C function index or example calls")
@@ -193,16 +222,39 @@ includes its fixtures. Each `REQUIRE` stops the test on failure. Each
 ```
 """
 
-FULL_INSTALL = """## Install the full library
+FULL_INSTALL = r"""## Install the full library
 
 Run these commands from the library root in a POSIX shell. The guides use
 the same `prefix` for the installed headers and the static library.
 
 ```sh
 prefix="$PWD/build-guide/install"
-cmake -S . -B build-guide -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib -DTINY_CRYPTO_TARGET=full -DTINY_CRYPTO_BUILD_TESTS=OFF -DTINY_CRYPTO_AES_ENABLE_KW=ON -DTINY_CRYPTO_TLV_ENCODE_PROFILES=all-enabled
+cmake -S . -B build-guide -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib \
+  -DTINY_CRYPTO_TARGET=full -DTINY_CRYPTO_BUILD_TESTS=OFF \
+  -DTINY_CRYPTO_AES_DYNAMIC_CMAC_VERIFY_WIDTHS=128-192-256 \
+  -DTINY_CRYPTO_AES_ENABLE_KW=ON -DTINY_CRYPTO_TLV_ENCODE_PROFILES=all-enabled
 cmake --build build-guide --parallel
 cmake --install build-guide --prefix "$prefix"
 ```
 
 """
+
+
+def check_example_builds():
+    """Check the feature choices in each full-build recipe against Pages CI."""
+    def options(source):
+        commands = source.replace("\\\n", " ").splitlines()
+        command, = [line for line in commands if line.lstrip().startswith("cmake -S ")
+                    and "-DTINY_CRYPTO_TARGET=full" in line]
+        return set(re.findall(r"-DTINY_CRYPTO_\w+=[\w-]+", command))
+
+    shared = options(Path(".github/workflows/pages.yml").read_text())
+    static = shared - {"-DTINY_CRYPTO_BUILD_FFI=ON"}
+    if static == shared:
+        raise ValueError("Pages examples need the shared library")
+    for path in ("README.md", "guides/python/api.md", "guides/dotnet/examples.md",
+                 "guides/rust/operations.md", "C and C++"):
+        actual = options(FULL_INSTALL if path == "C and C++" else Path(path).read_text())
+        difference = actual ^ (static if path == "C and C++" else shared)
+        if difference:
+            raise ValueError(f"{path} differs from the Pages example build: {sorted(difference)}")

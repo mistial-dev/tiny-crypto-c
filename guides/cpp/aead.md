@@ -123,6 +123,16 @@ Choose a nonce of 7 to 13 bytes. The default tag lengths are 8, 10, 12,
 14 and 16 bytes. The explicit `_short_tag` calls support 4 or 6 bytes
 with the default settings. Use the length fixed by your protocol.
 
+The second packet uses a fresh nonce starting with `23` and a six-byte
+tag. CCM encodes the tag length in the first block of its authentication
+calculation. Request six bytes when sealing the packet. Cutting ten
+bytes off a 16-byte CCM tag would give the wrong result.
+
+The receiver checks the six-byte tag, then changes its last bit and
+checks that decryption rejects the packet and clears the output.
+These are independent test packets. Never retry a failed check with
+a shorter tag.
+
 ```cpp
 #include <tiny_crypto/aes.hpp>
 #include <cstdio>
@@ -154,10 +164,37 @@ int main()
         failed = tiny_crypto::ccm_decrypt(secret, nonce, aad, received, read_tag, output) != TC_MISMATCH ||
                  std::memcmp(clear, wiped, sizeof clear) != 0;
     }
+
+    const uint8_t next_iv[12] = {0x23};
+    const tiny_crypto::bytes next_nonce = {next_iv, sizeof next_iv};
+    uint8_t short_tag[6];
+    const tiny_crypto::buffer write_short = {short_tag, sizeof short_tag};
+    const tiny_crypto::bytes read_short = {short_tag, sizeof short_tag};
+    if (!failed) {
+        failed = tiny_crypto::ccm_encrypt_short_tag(
+                     secret, next_nonce, aad, message, sealed, write_short) != TC_OK ||
+                 tiny_crypto::ccm_decrypt_short_tag(
+                     secret, next_nonce, aad, received, read_short, output) != TC_OK ||
+                 std::memcmp(clear, input, sizeof input) != 0;
+    }
+    if (!failed) {
+        short_tag[sizeof short_tag - 1] ^= 1;
+        failed = tiny_crypto::ccm_decrypt_short_tag(
+                     secret, next_nonce, aad, received, read_short, output) != TC_MISMATCH ||
+                 std::memcmp(clear, wiped, sizeof clear) != 0;
+        short_tag[sizeof short_tag - 1] ^= 1;
+    }
     tiny_crypto::secure_zero({clear, sizeof clear});
     tiny_crypto::secure_zero({key, sizeof key});
     if (failed)
         return 1;
+    std::printf("ccm-short ");
+    for (auto byte : ciphertext)
+        std::printf("%02x", static_cast<unsigned>(byte));
+    std::putchar(' ');
+    for (auto byte : short_tag)
+        std::printf("%02x", static_cast<unsigned>(byte));
+    std::putchar('\n');
     std::puts("CCM passed");
     return 0;
 }
@@ -170,6 +207,12 @@ nonce. Allocate a unique nonce under the key for every packet. The library
 accepts any nonce length. Both sides must agree on the exact encoding.
 The normal calls accept tags from `TC_MIN_TAG_LEN` through 16 bytes.
 The `_short_tag` calls cover shorter, nonempty tags.
+
+The second packet uses a fresh nonce starting with `23` and a four-byte
+EAX tag. Use this length only for an existing protocol that requires
+it. A shorter tag is easier to guess. Limit verification attempts under
+each key, including failed checks. Reject an unexpected length before
+decryption and never fall back to a shorter tag after a mismatch.
 
 ```cpp
 #include <tiny_crypto/aes.hpp>
@@ -202,10 +245,37 @@ int main()
         failed = tiny_crypto::eax_decrypt(secret, nonce, aad, received, read_tag, output) != TC_MISMATCH ||
                  std::memcmp(clear, wiped, sizeof clear) != 0;
     }
+
+    const uint8_t next_iv[12] = {0x23};
+    const tiny_crypto::bytes next_nonce = {next_iv, sizeof next_iv};
+    uint8_t short_tag[4];
+    const tiny_crypto::buffer write_short = {short_tag, sizeof short_tag};
+    const tiny_crypto::bytes read_short = {short_tag, sizeof short_tag};
+    if (!failed) {
+        failed = tiny_crypto::eax_encrypt_short_tag(
+                     secret, next_nonce, aad, message, sealed, write_short) != TC_OK ||
+                 tiny_crypto::eax_decrypt_short_tag(
+                     secret, next_nonce, aad, received, read_short, output) != TC_OK ||
+                 std::memcmp(clear, input, sizeof input) != 0;
+    }
+    if (!failed) {
+        short_tag[sizeof short_tag - 1] ^= 1;
+        failed = tiny_crypto::eax_decrypt_short_tag(
+                     secret, next_nonce, aad, received, read_short, output) != TC_MISMATCH ||
+                 std::memcmp(clear, wiped, sizeof clear) != 0;
+        short_tag[sizeof short_tag - 1] ^= 1;
+    }
     tiny_crypto::secure_zero({clear, sizeof clear});
     tiny_crypto::secure_zero({key, sizeof key});
     if (failed)
         return 1;
+    std::printf("eax-short ");
+    for (auto byte : ciphertext)
+        std::printf("%02x", static_cast<unsigned>(byte));
+    std::putchar(' ');
+    for (auto byte : short_tag)
+        std::printf("%02x", static_cast<unsigned>(byte));
+    std::putchar('\n');
     std::puts("EAX passed");
     return 0;
 }

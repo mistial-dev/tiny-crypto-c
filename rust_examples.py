@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from lesson import execute
+from lesson import ExampleRun
 
 from catalog import TUTORIALS
 
@@ -17,7 +17,7 @@ binding = library / "bindings/rust/safe"
 native = Path(sys.argv[2]).resolve(strict=True)
 
 
-def run_host(page, root, program):
+def run_host(results, page, root, program):
     source = root / "host-check.rs"
     source.write_text(program)
     rlib = root / "libtiny_crypto_host.rlib"
@@ -28,13 +28,14 @@ def run_host(page, root, program):
                     "-o", rlib], check=True)
     subprocess.run([*rustc, source, "--extern", f"tiny_crypto_host={rlib}", "-o", exe], check=True)
     env = dict(os.environ, LD_LIBRARY_PATH=str(native), DYLD_LIBRARY_PATH=str(native))
-    execute(page, [exe], program=program, cwd=library, env=env)
+    results.execute(page, [exe], program=program, cwd=library, env=env)
 
+results = ExampleRun("rust")
 with tempfile.TemporaryDirectory() as directory:
     root = Path(directory) / "trust-check"
     (root / "src").mkdir(parents=True)
     (root.parent / "tiny-crypto-c").symlink_to(library, target_is_directory=True)
-    for topic in (*TUTORIALS, "x509-store"):
+    for topic in (*TUTORIALS, "aes-kw", "x509-store"):
         page = Path(f"guides/rust/{topic}.md")
         text = page.read_text()
         selections = re.findall(r"^\s*.*--features ([\w,-]+)$", text, re.M)
@@ -62,7 +63,7 @@ features = {json.dumps(features)}
             if len(programs) != 2 or not configs:
                 raise ValueError(f"{page} needs both safe and host programs and a manifest")
             safe, host = programs
-            run_host(page, root, host)
+            run_host(results, page, root, host)
             programs = [safe]
         if configs:
             config, = configs
@@ -72,4 +73,5 @@ features = {json.dumps(features)}
         for program in programs:
             print(page, features, flush=True)
             (root / "src/main.rs").write_text(program)
-            execute(page, ["cargo", "run", "--quiet"], program=program, cwd=root, env=env)
+            results.execute(page, ["cargo", "run", "--quiet"], program=program, cwd=root, env=env)
+results.finish()

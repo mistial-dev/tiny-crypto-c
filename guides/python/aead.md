@@ -70,28 +70,36 @@ import sys
 from tiny_crypto import Aead, Crypto
 
 crypto = Crypto(sys.argv[1])
-for mode, first_byte in [(Aead.CCM, 0x42), (Aead.EAX, 0x43), (Aead.EAX_PRIME, 0x44)]:
-    key = bytes([first_byte]) + bytes(15)
-    if not crypto.can_seal(mode, len(key)) or not crypto.can_open(mode, len(key)):
-        raise NotImplementedError(f"Build lacks {mode.name} with a 16-byte key")
-    prime = mode == Aead.EAX_PRIME
-    nonce = b"v1" if prime else b"\x22" + bytes(11)
-    header = b"" if prime else b"v1"
-    size = 4 if prime else 16
+
+
+def check_packet(mode, key, nonce, header, size, *, short_tag):
     packet, tag = crypto.seal(mode, key, nonce, header, b"payload",
-                              tag_length=size, short_tag=prime)
+                              tag_length=size, short_tag=short_tag)
     if len(tag) != size:
         raise ValueError("Unexpected tag length")
-    if crypto.open(mode, key, nonce, header, packet, tag, short_tag=prime) != b"payload":
+    if crypto.open(mode, key, nonce, header, packet, tag, short_tag=short_tag) != b"payload":
         raise ValueError("Packet did not round-trip")
 
     changed = bytes([tag[0] ^ 1]) + tag[1:]
     try:
-        crypto.open(mode, key, nonce, header, packet, changed, short_tag=prime)
+        crypto.open(mode, key, nonce, header, packet, changed, short_tag=short_tag)
     except ValueError:
-        print(mode.name, "rejected the changed tag")
+        return packet, tag
+    raise AssertionError("Changed tag accepted")
+
+
+for mode, first_byte in [(Aead.CCM, 0x42), (Aead.EAX, 0x43), (Aead.EAX_PRIME, 0x44)]:
+    key = bytes([first_byte]) + bytes(15)
+    if not crypto.can_seal(mode, len(key)) or not crypto.can_open(mode, len(key)):
+        raise NotImplementedError(f"Build lacks {mode.name} with a 16-byte key")
+    if mode == Aead.EAX_PRIME:
+        check_packet(mode, key, b"v1", b"", 4, short_tag=True)
     else:
-        raise AssertionError("Changed tag accepted")
+        check_packet(mode, key, b"\x22" + bytes(11), b"v1", 16, short_tag=False)
+        size = 6 if mode == Aead.CCM else 4
+        packet, tag = check_packet(mode, key, b"\x23" + bytes(11), b"v1", size, short_tag=True)
+        print(mode.name.lower() + "-short", packet.hex(), tag.hex())
+    print(mode.name, "rejected the changed tag")
 ```
 
 Each mode should reject the changed tag. Check the key, nonce and tag
@@ -107,6 +115,19 @@ before the receiver gets to the authentication step.
 - GCM normally takes 12 to 16 tag bytes. Use `short_tag=True` only when
   the protocol specifies a supported short length and limits attempts
   per key. Check the mode and both directions on your installed build.
+
+### Select the tag length before encryption
+
+The second CCM and EAX packets use a fresh test nonce beginning with
+`23` in hex. CCM includes the requested length in its authentication
+calculation. Ask for six bytes when sealing. Cutting a 16-byte CCM tag
+to six bytes gives the wrong value. EAX uses the leading bytes of its
+full tag. Here the sender requests four bytes.
+
+Use short tags only for existing formats that require them. Set a fixed
+length for each format, check it before opening the packet and limit
+failed attempts per key. Discard a packet that fails authentication.
+Never retry it with a shorter tag.
 
 ## Keep two header fields separate with AES-SIV
 

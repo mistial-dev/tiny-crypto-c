@@ -54,20 +54,81 @@ def check_gcm(page, output):
         raise ValueError(f"{page}: streaming GCM differs from NIST example 4: {output!r}")
 
 
-def execute(page, command, *, program, **options):
-    streaming = page.stem == "aead" and GCM_AAD.search(program)
-    if not streaming and page.stem not in ("hash", "hkdf", "kdf", "pbkdf2"):
-        subprocess.run(command, check=True, **options)
-        return
-    result = subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True, **options)
-    if streaming:
-        check_gcm(page, result.stdout)
-    elif page.stem == "hash":
-        check_hashes(page, result.stdout)
-    elif page.stem == "hkdf":
-        check_hkdf(page, result.stdout)
-    else:
-        expected, = re.findall(r"^```text\n(.*?)^```", page.read_text(), re.M | re.S)
-        if result.stdout.splitlines() != expected.splitlines():
-            raise ValueError(f"{page} produced {result.stdout!r}, expected {expected!r}")
-    print(result.stdout, end="")
+def check_mac(page, output):
+    # AES-CMAC example 2 for each NIST key size. Both legacy records
+    # authenticate the seven ASCII bytes of "payload" with the guide keys.
+    expected = [
+        "aes128 070a16b46b4d4144f79bdd9dd04a287c",
+        "aes192 9e99a7bf31e710900662f65e617c5184",
+        "aes256 28a7023f452e8f82bd4bf28d8c37c35c",
+        "tdea b15e40d9f4764737",
+        "retail 0cb43f9ec8d635ae",
+    ]
+    if output.lower().splitlines() != expected:
+        raise ValueError(f"{page}: unexpected streaming MAC results {output!r}")
+
+
+def check_printed_values(page, output):
+    expected, = re.findall(r"^```text\n(.*?)^```", page.read_text(), re.M | re.S)
+    if output.splitlines() != expected.splitlines():
+        raise ValueError(f"{page} produced {output!r}, expected {expected!r}")
+
+
+# Some chapters contain multiple independent programs. Identify the streaming
+# example by its API calls so the check follows it when sections move.
+STREAM_CALLS = {
+    "aead": GCM_AAD,
+    "mac": re.compile(r"(?:set_iv|SetIv|set_chaining_value)\s*\("),
+}
+CHECKS = {
+    "hash": check_hashes,
+    "hkdf": check_hkdf,
+    "kdf": check_printed_values,
+    "pbkdf2": check_printed_values,
+    "aead": check_gcm,
+    "mac": check_mac,
+}
+
+
+# Independent PyCryptodome 3.23.0 results for the second packet in each
+# guide. CCM authenticates the selected tag length as part of the input.
+SHORT_PACKETS = {
+    "ccm-short": "ccm-short 3022f709626f3b 066f83ce8e95",
+    "eax-short": "eax-short 8222b646f21af9 203c30ef",
+}
+
+
+class ExampleRun:
+    """Track results across programs, including guides that combine modes."""
+
+    def __init__(self, language):
+        self.language = language
+        self.executed = 0
+        self.compiled_only = 0
+        self.pending = set(CHECKS) | set(SHORT_PACKETS)
+
+    def execute(self, page, command, *, program, **options):
+        self.executed += 1
+        check = CHECKS.get(page.stem)
+        if not check:
+            subprocess.run(command, check=True, **options)
+            return
+        result = subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True, **options)
+        selector = STREAM_CALLS.get(page.stem)
+        if not selector or selector.search(program):
+            check(page, result.stdout)
+            self.pending.discard(page.stem)
+        if page.stem == "aead":
+            for line in result.stdout.lower().splitlines():
+                label = line.partition(" ")[0]
+                if label in SHORT_PACKETS:
+                    if line != SHORT_PACKETS[label] or label not in self.pending:
+                        raise ValueError(f"{page}: incorrect or duplicate result {line!r}")
+                    self.pending.remove(label)
+        print(result.stdout, end="")
+
+    def finish(self):
+        if self.pending:
+            raise ValueError(f"{self.language}: missing example results {sorted(self.pending)}")
+        print(f"{self.language}: ran {self.executed} programs, "
+              f"compiled {self.compiled_only} additional snippets")

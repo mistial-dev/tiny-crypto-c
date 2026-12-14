@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 
-from lesson import execute
+from lesson import ExampleRun
 
 
 def programs(source):
@@ -33,13 +33,12 @@ sources = sorted(Path("guides/python").glob("*.md"))
 sources.extend([binding / "README.md", library / "docs/ffi.md"])
 env = dict(os.environ, PYTHONPATH=str(binding), PYTHONNOUSERSITE="1")
 env.pop("PYTHONOPTIMIZE", None)
+results = ExampleRun("python")
 with tempfile.TemporaryDirectory() as directory:
     script = Path(directory) / "lesson.py"
-    count = 0
     for source in sources:
         for number, program in enumerate(programs(source), 1):
             print(source, number, flush=True)
             script.write_text(program)
-            execute(source, [sys.executable, "-B", script, native], program=program, cwd=library, env=env)
-            count += 1
-    print(f"Ran {count} Python examples")
+            results.execute(source, [sys.executable, "-B", script, native], program=program, cwd=library, env=env)
+results.finish()

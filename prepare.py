@@ -5,7 +5,7 @@ from functools import lru_cache
 
 import constants
 import native
-from lesson import GCM_AAD
+from lesson import STREAM_CALLS
 import json
 from pathlib import Path
 import posixpath
@@ -109,7 +109,7 @@ def material(lang, stem):
     if path.exists():
         text = body(path.read_text())
     elif lang == "c":
-        text = body(docs[stem])
+        text = body(native.key_wrap_guide(LIB) if stem == "aes-kw" else docs[stem])
     elif lang == "cpp":
         _, text = cpp_reference(stem)
     else:
@@ -175,8 +175,8 @@ def supported(lang, stem):
         code = example_code(lang, path.read_text())
         if not code:
             raise ValueError(f"Missing {lang} program in {path}")
-        if stem == "aead" and not GCM_AAD.search(code):
-            raise ValueError(f"Missing streaming GCM associated data in {path}")
+        if stem in STREAM_CALLS and not STREAM_CALLS[stem].search(code):
+            raise ValueError(f"Missing streaming {stem} example in {path}")
         for pattern in EXAMPLE_TASKS[stem]:
             if not re.search(pattern, code, re.I):
                 raise ValueError(f"Missing {pattern} example in {path}")
@@ -219,6 +219,7 @@ def group(label, items, collapsed=True):
     return dict(label=label, items=list(items), collapsed=collapsed)
 
 
+native.check_example_builds()
 for page in OUT.rglob("*.md"):
     page.unlink()
 sidebar = [group("Tiny-Crypto", ["guide", *LANG], False)]

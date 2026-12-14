@@ -41,6 +41,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /README.md
+            /examples/aes_kw.c
             /docs/
             /src/
             /LICENSE
@@ -68,9 +69,11 @@ jobs:
           package-manager-cache: false
       - name: Generate the guides and check links and browser interactions
         run: |
+          python3 prepare.py library --preview
           npm ci --ignore-scripts --no-audit --no-fund
           cmake -S library -B "$RUNNER_TEMP/native" -DTINY_CRYPTO_BUILD_TESTS=OFF \
             -DCMAKE_BUILD_TYPE=Release -DTINY_CRYPTO_BUILD_FFI=ON -DTINY_CRYPTO_TLV_ENCODE_PROFILES=all-enabled \
+            -DTINY_CRYPTO_AES_DYNAMIC_CMAC_VERIFY_WIDTHS=128-192-256 \
             -DTINY_CRYPTO_TARGET=full -DTINY_CRYPTO_AES_ENABLE_KW=ON -DCMAKE_INSTALL_LIBDIR=lib
           cmake --build "$RUNNER_TEMP/native" --parallel 4
           cmake --install "$RUNNER_TEMP/native" --prefix "$RUNNER_TEMP/install"
@@ -78,7 +81,6 @@ jobs:
           python3 python_examples.py library "$RUNNER_TEMP/native/libtiny-crypto-c-ffi.so"
           python3 dotnet_examples.py library "$RUNNER_TEMP/native/libtiny-crypto-c-ffi.so"
           python3 rust_examples.py library "$RUNNER_TEMP/native"
-          python3 prepare.py library --preview
           npm run build
           python3 rust_reference.py library
           python3 links.py

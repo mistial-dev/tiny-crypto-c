@@ -21,6 +21,7 @@ dotnet new console -f net8.0 -o build-net/demo
 dotnet add build-net/demo reference bindings/dotnet/OpenPhysical.TinyCryptoNet.csproj
 cmake -S . -B build-net/native -DCMAKE_BUILD_TYPE=Release \
   -DTINY_CRYPTO_BUILD_TESTS=OFF -DTINY_CRYPTO_BUILD_FFI=ON \
+  -DTINY_CRYPTO_AES_DYNAMIC_CMAC_VERIFY_WIDTHS=128-192-256 \
   -DTINY_CRYPTO_TARGET=full -DTINY_CRYPTO_AES_ENABLE_KW=ON \
   -DTINY_CRYPTO_TLV_ENCODE_PROFILES=all-enabled
 cmake --build build-net/native --target tiny-crypto-c-ffi
