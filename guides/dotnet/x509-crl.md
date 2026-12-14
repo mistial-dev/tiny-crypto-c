@@ -32,7 +32,7 @@ try
     Validation.ValidateCertificate(Cert("InvalidRevokedEETest3EE"), trust, at);
     throw new InvalidOperationException("Expected a revoked leaf.");
 }
-catch (ValidationException error) when (error.Status == 16)
+catch (ValidationException error) when (error.Status == HostConstants.Revoked)
 {
     Console.WriteLine("Certificate revoked");
 }

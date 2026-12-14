@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Build Starlight content from a library checkout and binding guides."""
 
+import constants
 import native
 import json
 from pathlib import Path
@@ -19,7 +20,7 @@ LANG = {"c": "C", "cpp": "C++", "rust": "Rust", "python": "Python", "dotnet": ".
 CHAPTER = {stem: slug for group in CHAPTERS.values()
            for slug, (_, stems) in group.items() for stem in stems}
 OPS = set(CHAPTER)
-NATIVE = {"apdu", "drbg", "gzip", "piv-cvc", "piv-sm", "x509-crypto", "x509-store"}
+missing = []
 docs = {p.stem: p.read_text() for p in (LIB / "docs").glob("*.md")}
 unknown = docs.keys() ^ (set(OPS) | FAMILY_TOPICS | LANGUAGE_TOPICS)
 if unknown:
@@ -52,7 +53,7 @@ def resolve(url, source, language):
             return f"{REPO}/{kind}/{REV}/{file}" + ("#" + fragment if fragment else "")
     if slug in OPS:
         target = language or "c"
-        if fragment or (slug in NATIVE and target in ("python", "dotnet")):
+        if fragment or not supported(target, slug):
             target = "c"
         slug = f"{target}/{slug}"
     prefix, _, stem = slug.partition("/")
@@ -86,6 +87,8 @@ def body(text):
 
 def material(lang, stem):
     path = Path(f"guides/{lang}/{stem}.md")
+    if stem == "constants":
+        return constants.constants(LIB, lang)
     if stem == "operations" and lang in ("c", "cpp"):
         return native.operations(LIB, lang)
     if path.exists():
@@ -118,11 +121,12 @@ def material(lang, stem):
 
 
 def supported(lang, stem):
-    return lang in ("c", "cpp", "rust") or stem not in NATIVE
+    return lang in ("c", "cpp") or Path(f"guides/{lang}/{stem}.md").is_file()
 
 
 def chapter(lang, slug, label, stems):
     available = [stem for stem in stems if supported(lang, stem)]
+    missing.extend(f"{lang}/{slug}: {stem}" for stem in stems if stem not in available)
     if stems and not available:
         return None
     route = f"{lang}/{slug}"
@@ -175,3 +179,10 @@ sidebar.append(group("Build and reference", sorted(k for k in titles
                                                    if "/" not in k and k not in LANG and k not in ("guide", "index"))))
 Path("navigation.json").write_text(json.dumps(sidebar, indent=2))
 print(f"{len(titles)} pages from {REV}")
+
+
+if missing:
+    message = "Missing binding guides:\n" + "\n".join(missing)
+    if "--preview" not in sys.argv:
+        raise SystemExit(message)
+    print(message, file=sys.stderr)

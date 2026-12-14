@@ -12,6 +12,11 @@ check fails. For a smaller native build, check the selected operation and
 direction before accepting work. An unavailable primitive can raise
 `NotSupportedException`.
 
+Use `HostConstants` for status values exposed by the managed exceptions,
+such as `HostConstants.Revoked`. `NativeConstants` lists the corresponding
+C library constants. The native and host result codes have different
+numeric values.
+
 ## Encrypt a record and authenticate its header
 
 Use `Aead.Seal` for an entire packet. For a message arriving in chunks,
@@ -304,6 +309,13 @@ ChaCha20 uses a 12-byte nonce and a 32-bit counter. Salsa20 uses eight bytes
 and a 64-bit counter. An `Update` past the final block raises
 `InvalidOperationException` and leaves the data and stream unchanged.
 
+## Decode compressed records
+
+Use [Gzip.Decode](/dotnet/gzip/) with complete members, a separate output
+span and a `nuint` work balance passed by reference. Read only the returned
+byte count. `OverflowException` means the work allowance or output capacity
+ran out. The same limits cover every member in the input.
+
 ## Encode a field or read an asymmetric key
 
 Use [TLV encoding](/dotnet/tlv/) for one element. Pass a complete tag to
@@ -363,6 +375,9 @@ Only success writes the point. A depleted budget raises `OverflowException`.
    and [attached](/dotnet/cms/) or [detached](/dotnet/validation/) content.
    Set `ValidationCompatibility` only for an explicitly selected policy.
 
+For a [single issuer signature](/dotnet/x509-crypto/), pass both DER
+certificates and parsing limits to `X509.VerifySignature`. It returns
+`false` for a malformed certificate or a signature mismatch.
 For a [certificate path](/dotnet/x509-path/), use
 `Validation.ValidateCertificate` with the required `CertificateKeyUsage`.
 `ValidationException.Status` reports the failed operation's native result.
@@ -398,6 +413,14 @@ before validation and check [CRL coverage](/dotnet/x509-crl/) and
   its contents or the ZTA field. `TwicPrivacy.ReadKey` writes a 16-byte
   key. `Encrypt` and `Decrypt` transform the object in place and return its
   new length. [Verify the recovered signed data](/dotnet/twic/) separately.
+
+## Exchange a smart card command
+
+For [APDU framing](/dotnet/apdu/), pass the same header, data,
+`ApduFormat` and `ApduKind` to `Apdu.CommandSize` and `EncodeCommand`.
+Send only the bytes written. `ReadResponse` borrows the returned payload
+and exposes the status word separately. Use `ClassifyStatus` to obtain the
+`ApduStatusClass`. A malformed frame raises `ArgumentException`.
 
 ## Open a secure channel
 

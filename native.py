@@ -33,6 +33,10 @@ MODULES = {
 def operations(lib, lang):
     extension = "h" if lang == "c" else "hpp"
     rows = {key: [] for key in MODULES}
+    inventory = lib / "tests/bindings/public-api.txt"
+    remaining = {line.split()[0] for line in inventory.read_text().splitlines()
+                 if line.startswith("TC_") and not line.startswith("TC_FFI_")}
+    index = []
     for path in sorted((lib / "src/tiny_crypto").glob("*." + extension)):
         stem = path.stem
         if stem.startswith(("config", "build_config", "resource_profile", "tiny_crypto")):
@@ -42,6 +46,22 @@ def operations(lib, lang):
         if not matches:
             raise ValueError(f"Choose a task for {path}")
         rows[max(matches)[1]].append(f"[`{path.name}`](../src/tiny_crypto/{path.name})")
+        if lang == "c":
+            source = re.sub(r"//[^\n]*|/\*.*?\*/", "", path.read_text(), flags=re.S)
+            names = set(re.findall(r"\b(TC_\w+)\s*\(", source))
+            for step, bits in re.findall(r"TC_HKDF_DECLARE_(\w+)\((\d+)\)", source):
+                names.add(f"TC_HKDF_SHA{bits}_{step.lower()}")
+            for bits in re.findall(r"TC_PBKDF2_DECLARE\((\d+)\)", source):
+                names.add(f"TC_PBKDF2_HMAC_SHA{bits}_derive_bounded")
+            names &= remaining
+            if names:
+                remaining -= names
+                task = max(matches)[1]
+                index.append(f"### {path.name}\n\n[{MODULES[task][0]}](/c/{task}/) · "
+                             f"[Declarations](../src/tiny_crypto/{path.name})\n\n"
+                             + " · ".join(f"`{name}`" for name in sorted(names)))
+    if lang == "c" and remaining:
+        raise ValueError(f"Public functions missing from the C reference: {sorted(remaining)}")
     text = """Choose the operation first, then enable its features in the
 [build configuration](/configuration/). The header links below point to the
 exact revision used to build this guide. Use the installed headers and
@@ -66,6 +86,8 @@ protocol's tag length before comparing the tag.
     for key, headers in rows.items():
         if headers:
             text += f"- [{MODULES[key][0]}](/{lang}/{key}/) · " + ", ".join(headers) + "\n"
+    if index:
+        text += "\n## Functions by header\n\n" + "\n\n".join(index)
     return text
 
 

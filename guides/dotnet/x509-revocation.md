@@ -32,7 +32,7 @@ try
     Validation.ValidateCertificate(leaf, trust, at);
     throw new InvalidOperationException("Expected missing evidence.");
 }
-catch (ValidationException error) when (error.Status == 17)
+catch (ValidationException error) when (error.Status == HostConstants.Unavailable)
 {
     Console.WriteLine("Revocation evidence unavailable");
 }

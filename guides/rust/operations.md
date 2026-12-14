@@ -14,6 +14,10 @@ Use [Tiny-Crypto-Rust](/rust/) when Cargo can compile the native sources into yo
 | `tiny-crypto-c-sys` | Cargo generates raw declarations for the selected native archive. | The C contracts for pointers, initialization, lifetimes, status values and wiping. |
 | `bindings/rust/ffi.rs` | Link `tiny-crypto-c-ffi` and check its ABI version and capabilities before use. | The installed library, compatible layouts, workspace alignment and callback lifetimes. |
 
+Use the [Rust API reference](/rustdoc/tiny_crypto_rust/) for feature requirements, borrowed lifetimes, error types and examples. It shows the crate with all features enabled.
+
+The [standalone Rust reference](/rustdoc/tiny_crypto_host/) groups the host clients by module. Its `ffi` module gives the raw declarations for the installed shared library.
+
 The safe crate starts with an empty default feature set. `tiny_crypto_rust::BUILD_REPORT` records the resolved operations and native settings. Check the [resource and implementation choices](/rust-reference/#tune-native-implementations) before measuring an embedded image.
 
 ## Protect a message

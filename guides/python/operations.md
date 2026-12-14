@@ -6,7 +6,10 @@
 
 Start with the result you need. Use `tiny_crypto.Crypto` for computations
 on bytes and the protocol clients for stateful exchanges with a card or
-peripheral. All five public modules ship in `tiny-crypto-python`.
+peripheral. The `tiny-crypto-python` distribution also provides native
+constants in `tiny_crypto_constants.Native`. For example, use
+`Native.APDU_SHORT_COMMAND_MAX_BYTES` to reserve a reusable short-command
+buffer. Pass the typed selectors in `tiny_crypto` to protocol methods.
 
 - [Hash a stream](#hash-a-stream) or [authenticate a message](#authenticate-a-message).
 - [Derive a key](#derive-a-key) or [wrap it for storage](/python/aes-kw/).
@@ -337,6 +340,13 @@ if crypto.ec_point_add(curve, generator, generator, work=budget) != output:
     raise RuntimeError("Point doubling mismatch")
 ```
 
+## Decode compressed records
+
+Use [`gzip_decode_into`](/python/gzip/) with complete GZIP members,
+a separate `bytearray` and a `GzipBudget`. Read only the returned byte
+count. `OverflowError` means the work allowance or output capacity ran out.
+Check `work.remaining` before processing the next record.
+
 ## Read an encoded object
 
 ### Build a TLV or read DER
@@ -383,6 +393,10 @@ to return `True`. A mismatch returns `False` and a missing group returns
 
 ## Check a credential
 
+For a single issuer key, [`x509_verify_signature`](/python/x509-crypto/)
+checks the signature on one DER certificate. To decide whether to trust
+a credential, follow these steps.
+
 1. Supply the application's [trust anchors](/python/x509-trust-anchors/),
    issuer candidates and [CRLs](/python/x509-crl/). Choose the evaluation
    time explicitly. [`validate_certificate`](/python/x509-path/) checks a
@@ -408,6 +422,13 @@ Check `twic_ccl_is_fresh` before `twic_ccl_contains`. The cancellation list
 and certificate revocation answer different questions. For barcode data,
 `aamva_find_subfile` and `aamva_find_field` return borrowed views or `None`.
 Neither a barcode nor a matching identifier proves live key possession.
+
+## Frame a card command
+
+Use [APDU framing](/python/apdu/) to encode an `ApduCommand` with
+`apdu_command_encode` or to reuse a transmit buffer with `apdu_command_size`
+and `apdu_command_encode_into`. `apdu_response_read` borrows the reply data.
+Inspect `apdu_status_classify` before using that data.
 
 ## Open a secure channel
 

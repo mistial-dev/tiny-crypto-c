@@ -6,6 +6,7 @@
 CHAPTERS = {
     "Getting started": {
         "operations": ("Choose an operation", []),
+        "constants": ("Protocol and ABI constants", []),
         "api": ("Buffers, errors and work limits", ["api"]),
         "examples": ("Build and run examples", ["examples"]),
     },

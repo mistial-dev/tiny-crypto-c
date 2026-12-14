@@ -52,7 +52,7 @@ try
             config, hostChallenge, cardChallenge, damaged);
         throw new CryptographicException("Damaged cryptogram accepted.");
     }
-    catch (Scp03Exception error) when (error.Status == 4) // TC_FFI_INVALID
+    catch (Scp03Exception error) when (error.Status == HostConstants.Invalid)
     {
         Console.WriteLine($"Rejected cryptogram with status {error.Status}.");
     }

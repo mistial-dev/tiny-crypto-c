@@ -29,7 +29,7 @@ jobs:
             # Use the signed preview until the family guides reach master.
             files=$(gh api "repos/$GITHUB_REPOSITORY/contents/docs?ref=$revision" --jq '.[].name')
             if ! grep -qxF README-C.md <<<"$files"; then
-              revision=427dc94722d6d6a7df6ec8b2db45a23c43cc7109
+              revision=6ad544d5aed83d836cd6074ce6bca7b95d063fc1
             fi
           fi
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
@@ -51,7 +51,12 @@ jobs:
             /tests/vectors/twic/synthetic/nexgen/issuer.der
             /tests/vectors/twic/synthetic/nexgen/card.der
             /bindings/dotnet/README.md
-            /bindings/rust/README.md
+            /bindings/rust/
+            /Cargo.toml
+            /Cargo.lock
+            /ffi/
+            /tests/bindings/public-api.txt
+            /bindings/python/tiny_crypto_constants.py
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
@@ -64,10 +69,14 @@ jobs:
           cmake --build "$RUNNER_TEMP/native" --parallel 4
           cmake --install "$RUNNER_TEMP/native" --prefix "$RUNNER_TEMP/install"
           python3 native_examples.py library "$RUNNER_TEMP/install"
-          python3 prepare.py library
+          python3 prepare.py library --preview
           npm run build
+          python3 rust_reference.py library
           python3 links.py
           npm run check
+      - name: Require every language section on library revisions
+        if: github.ref != 'refs/heads/gh-pages'
+        run: python3 prepare.py library
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist

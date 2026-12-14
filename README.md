@@ -6,7 +6,7 @@ checkout supplies its package READMEs and reference manuals.
 
 ## Build locally
 
-From the library checkout, use Node.js 24, Python 3.12 and Chrome.
+From the library checkout, use Node.js 24, Python 3.12, stable Rust, CMake, Clang and Chrome.
 
 ```sh
 git worktree add ../tiny-crypto-site gh-pages
@@ -15,6 +15,7 @@ cd ../tiny-crypto-site
 npm ci --ignore-scripts --no-audit --no-fund
 python3 prepare.py "$library"
 npm run build
+python3 rust_reference.py "$library"
 python3 links.py
 npm run check
 npm run preview
@@ -22,10 +23,9 @@ npm run preview
 
 ## Add an operation
 
-Group operations by task in `catalog.py` and write a guide per supported language.
+Group operations by task in `catalog.py` and write a guide for each language.
 C articles come from the library's `docs/`. The C++ pages reuse selected examples from the library test suite. Put
-standalone walkthroughs in `guides/<language>/<operation>.md`. Update the
-language coverage in `prepare.py` and run the browser and link checks.
+standalone walkthroughs in `guides/<language>/<operation>.md`. Run the browser and link checks. The default build rejects missing sections in any language. Use `--preview` to render a partial worktree with a list of gaps.
 
 ## Publish
 
