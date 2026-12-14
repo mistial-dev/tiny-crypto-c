@@ -91,3 +91,166 @@ encoded in bytes. If only feedback differs, compare the IV.
 
 For password input see [PBKDF2](/rust/pbkdf2/). For a protocol with
 separate extraction and expansion stages see [HKDF](/rust/hkdf/).
+
+## Derive a result that spans several blocks
+
+What happens when a format asks for one byte more than the hash can
+produce? Request 65 bytes. Even SHA-512 needs a second block. SHA-256
+produces two complete 32-byte blocks and one byte from the third.
+The library advances the counter and copies just the bytes you asked for.
+
+Keep the Cargo features from the first program. Save these additional
+selections as `crypto.toml` beside `Cargo.toml`. Three-key TDEA uses
+manifest selectors. Include TDEA and SHA-1 only for existing formats.
+
+```toml
+schema = 1
+select = [
+  "sskdf-sha1", "sskdf-sha224", "sskdf-sha384", "sskdf-sha512",
+  "kbkdf-hmac-sha1-counter", "kbkdf-hmac-sha1-feedback", "kbkdf-hmac-sha1-pipeline",
+  "kbkdf-hmac-sha224-counter", "kbkdf-hmac-sha224-feedback", "kbkdf-hmac-sha224-pipeline",
+  "kbkdf-hmac-sha384-counter", "kbkdf-hmac-sha384-feedback", "kbkdf-hmac-sha384-pipeline",
+  "kbkdf-hmac-sha512-counter", "kbkdf-hmac-sha512-feedback", "kbkdf-hmac-sha512-pipeline",
+  "kbkdf-cmac-aes256-counter", "kbkdf-cmac-aes256-feedback", "kbkdf-cmac-aes256-pipeline",
+  "kbkdf-cmac-tdea3-counter", "kbkdf-cmac-tdea3-feedback", "kbkdf-cmac-tdea3-pipeline",
+]
+```
+
+### Follow the first block
+
+For SSKDF, keep the same secret and `v1`. The first 32 bytes of
+`sskdf-sha256` will match the first line of the previous program.
+The example also passes `v`, an empty field and `1` separately.
+`FixedInfo` lets you borrow fields from different places in memory and
+process them in order.
+
+For KBKDF, the last four bytes of the fixed input now encode 520 bits
+(`00 00 02 08`). Even the first block changes. This time all three modes
+include a four-byte counter. Look at where the first value goes.
+
+- **Counter** starts with `00 00 00 01`, followed by the fixed input.
+- **Feedback** starts with the IV, then the counter, then the fixed
+  input. For HMAC the example uses one digest's worth of zero bytes.
+- **Double pipeline** starts with the MAC of the fixed input, then the
+  counter, then the fixed input. For the next block, the first field
+  becomes the MAC of the previous first field.
+
+### Prepare the CMAC inputs
+
+If a participant knows the derivation key and can choose part of the
+input, they may be able to influence the derived key. The CMAC examples
+follow [NIST SP 800-108 Rev. 1, sections 4.1–4.3 and 6.7](https://doi.org/10.6028/NIST.SP.800-108r1-upd1)
+to address this risk.
+
+Compute `K0`, the CMAC of the 13 fixed bytes, once per key. Calling
+feedback mode with an empty IV and no counter gives exactly that MAC
+in its first block. Ask for 16 bytes with AES and eight with TDEA.
+Keep the encoded length at 520 bits throughout.
+
+- In counter mode, append `K0` to the fixed input.
+- In feedback mode, use `K0` as the IV and keep the counter.
+- In double-pipeline mode, keep the counter and the original fixed input.
+
+### Run all 26 derivations
+
+Replace `src/main.rs` with this program. The macros repeat the same
+checks for each Rust type. The example prints public test results only.
+Keep real derived keys out of logs.
+
+```rust
+use tiny_crypto_rust::{
+    kdf::{
+        kbkdf::{
+            fixed_input_into, Aes256Cmac, Counter, CounterPosition, CounterWidth,
+            HmacSha1, HmacSha224, HmacSha256, HmacSha384, HmacSha512, Tdea3Cmac,
+        },
+        sskdf::{FixedInfo, Sha1, Sha224, Sha256, Sha384, Sha512},
+    },
+    Error,
+};
+
+fn show(label: &str, output: &[u8]) {
+    print!("{label} ");
+    for byte in output {
+        print!("{byte:02x}");
+    }
+    println!();
+}
+
+fn main() -> Result<(), Error> {
+    let secret: [u8; 32] = core::array::from_fn(|i| i as u8);
+    let mut output = [0; 65];
+    let parts = [FixedInfo::new(b"v"), FixedInfo::new(&[]), FixedInfo::new(b"1")];
+    macro_rules! single_step {
+        ($hash:ident, $name:literal) => {{
+            $hash::derive_into(&secret, b"v1", &mut output)?;
+            let mut split = [0; 65];
+            $hash::derive_parts_into(&secret, &parts, &mut split)?;
+            assert_eq!(split, output);
+            show($name, &output);
+        }};
+    }
+    single_step!(Sha1, "sskdf-sha1");
+    single_step!(Sha224, "sskdf-sha224");
+    single_step!(Sha256, "sskdf-sha256");
+    single_step!(Sha384, "sskdf-sha384");
+    single_step!(Sha512, "sskdf-sha512");
+
+    let mut storage = [0; 13];
+    let fixed = fixed_input_into(b"record", b"v1", output.len(), &mut storage)?;
+    assert_eq!(&fixed[9..], &[0, 0, 2, 8]);
+    let counter = Counter {
+        width: CounterWidth::Bits32,
+        position: CounterPosition::AfterChainingValue,
+    };
+    macro_rules! modes {
+        ($mac:ident, $name:literal, $key:expr, $after:expr, $iv:expr) => {{
+            $mac::counter_into($key, counter.width, &[], $after, &mut output)?;
+            show(concat!($name, "-counter"), &output);
+
+            $mac::feedback_into($key, $iv, fixed, Some(counter), &mut output)?;
+            show(concat!($name, "-feedback"), &output);
+
+            $mac::pipeline_into($key, fixed, Some(counter), &mut output)?;
+            show(concat!($name, "-pipeline"), &output);
+        }};
+    }
+    modes!(HmacSha1, "hmac-sha1", &secret, fixed, &[0; 20]);
+    modes!(HmacSha224, "hmac-sha224", &secret, fixed, &[0; 28]);
+    modes!(HmacSha256, "hmac-sha256", &secret, fixed, &[0; 32]);
+    modes!(HmacSha384, "hmac-sha384", &secret, fixed, &[0; 48]);
+    modes!(HmacSha512, "hmac-sha512", &secret, fixed, &[0; 64]);
+
+    macro_rules! cmac {
+        ($mac:ident, $name:literal, $key:expr, $block:literal) => {{
+            let mut after = [0; 13 + $block];
+            let (prefix, k0) = after.split_at_mut(fixed.len());
+            prefix.copy_from_slice(fixed);
+            $mac::feedback_into($key, &[], fixed, None, k0)?;
+            modes!($mac, $name, $key, &after, &after[fixed.len()..]);
+            after.fill(0);
+        }};
+    }
+    let tdea: [u8; 24] = core::array::from_fn(|i| i as u8);
+    cmac!(Aes256Cmac, "aes256", &secret, 16);
+    cmac!(Tdea3Cmac, "tdea3", &tdea, 8);
+    output.fill(0);
+    Ok(())
+}
+```
+
+```sh
+TINY_CRYPTO_CONFIG="$PWD/crypto.toml" cargo run
+```
+
+Each line has a name and 130 hexadecimal digits. Compare the first
+32 hex digits of `aes256-feedback` and `aes256-pipeline`. They match
+because both modes start with `K0`, the counter and the fixed input.
+Their second blocks differ. Feedback reuses the first output block,
+while double pipeline starts the second block with the MAC of `K0`.
+
+If only the CMAC
+counter results differ between implementations, check that the counter
+comes first and that `K0` follows the encoded length. If feedback and
+pipeline both differ, check that both sides put the counter immediately
+after the chaining value.

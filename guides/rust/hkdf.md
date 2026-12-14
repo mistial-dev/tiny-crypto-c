@@ -153,6 +153,6 @@ digest with `hashing::Algorithm` and call `kdf::hkdf_derive`, or pair
 the extraction buffer and clears it after the last expansion. For a
 secret in several buffers, pass a slice such as `&[&ikm[..11], &ikm[11..]]`
 to `kdf::hkdf_extract_parts` or `kdf::hkdf_derive_parts`. Both borrow up
-to `kdf::HKDF_MAX_PARTS` (128) slices and treat an empty list as empty
+to `kdf::KDF_MAX_PARTS` (128) slices and treat an empty list as empty
 input. The host binding copies the slice descriptors and reads the secret
 bytes directly from your buffers.

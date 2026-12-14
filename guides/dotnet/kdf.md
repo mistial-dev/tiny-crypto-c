@@ -88,3 +88,127 @@ encoded in bytes. If only feedback differs, compare the IV.
 
 For password input see [PBKDF2](/dotnet/pbkdf2/). For a protocol with
 separate extraction and expansion stages see [HKDF](/dotnet/hkdf/).
+
+## Derive more than one block
+
+A protocol asks for 65 bytes. Even SHA-512 produces only 64 per block.
+With SHA-256 the library computes three blocks and takes the first byte
+of the third. Pass one 65-byte destination. Two independent calls would
+both start at counter one.
+
+The test keeps the same public secret as above. SSKDF reads `v`, an
+empty fragment and `1` in order on every block. This encodes `v1` without
+a separator. KBKDF still uses label `record` and context `v1`, but its
+length field now ends in `00 00 02 08` (520 bits).
+
+Here every mode uses a 32-bit counter. Counter mode places it first.
+Feedback and double pipeline place it between the iteration value and
+the fixed input. For HMAC the initial feedback value is a zero-filled
+buffer the size of one digest.
+
+### Prepare the CMAC inputs
+
+A participant who knows the key and can choose enough input bytes
+could force a CMAC-derived block to a chosen value. The example follows
+[NIST SP 800-108 Rev. 1, sections 4.1–4.3 and 6.7](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-108r1-upd1.pdf).
+To get `K(0)`, request one CMAC block in feedback mode with an empty IV
+and no counter. Keep the 520-bit length field in the fixed input.
+
+- **Counter** appends `K(0)` to the fixed input.
+- **Feedback** starts with `K(0)` as the IV.
+- **Double pipeline** uses the original fixed input and a counter.
+
+The AES-256 example needs all three AES-CMAC derivation modes enabled
+for 256-bit keys. Add these options to the full native build.
+
+- `-DTINY_CRYPTO_AES_CMAC_KDF_COUNTER_WIDTHS=128-192-256`
+- `-DTINY_CRYPTO_AES_CMAC_KDF_FEEDBACK_WIDTHS=128-192-256`
+- `-DTINY_CRYPTO_AES_CMAC_KDF_PIPELINE_WIDTHS=128-192-256`
+
+### Check the block boundaries
+
+The three-key Triple DES example uses the first 24 key bytes and an
+eight-byte CMAC block. Reserve Triple DES and SHA-1 for existing
+protocols. The program prints only public test results.
+Run this as a separate console program.
+
+```csharp
+using System;
+using System.Security.Cryptography;
+using OpenPhysical.TinyCryptoNet;
+
+byte[] secret = new byte[32];
+for (int i = 0; i < secret.Length; ++i)
+    secret[i] = (byte)i;
+byte[] output = new byte[65];
+byte[] data = new byte[Kbkdf.GetFixedInputSize("record"u8.Length, "v1"u8.Length)];
+Kbkdf.WriteFixedInput("record"u8, "v1"u8, output.Length, data);
+
+(string Name, DigestAlgorithm Digest, MacAlgorithm Mac)[] hashes = [
+    ("sha1", DigestAlgorithm.Sha1, MacAlgorithm.HmacSha1),
+    ("sha224", DigestAlgorithm.Sha224, MacAlgorithm.HmacSha224),
+    ("sha256", DigestAlgorithm.Sha256, MacAlgorithm.HmacSha256),
+    ("sha384", DigestAlgorithm.Sha384, MacAlgorithm.HmacSha384),
+    ("sha512", DigestAlgorithm.Sha512, MacAlgorithm.HmacSha512)
+];
+ReadOnlyMemory<byte>[] info = ["v"u8.ToArray(), default, "1"u8.ToArray()];
+try
+{
+    foreach (var (name, digest, _) in hashes)
+    {
+        Sskdf.DeriveParts(digest, secret, info, output);
+        Console.WriteLine($"sskdf-{name} {Convert.ToHexString(output)}");
+    }
+    foreach (var (name, digest, mac) in hashes)
+    {
+        byte[] zeroIv = new byte[Sskdf.GetSize(digest)];
+        DeriveModes($"hmac-{name}", mac, secret, zeroIv, data);
+    }
+    DeriveCmac("aes256", MacAlgorithm.AesCmac, secret, 16);
+    DeriveCmac("tdea3", MacAlgorithm.DesCmac, secret.AsSpan(0, 24), 8);
+}
+finally
+{
+    CryptographicOperations.ZeroMemory(output);
+    CryptographicOperations.ZeroMemory(secret);
+}
+
+void DeriveModes(string label, MacAlgorithm algorithm, ReadOnlySpan<byte> key,
+    ReadOnlySpan<byte> iv, ReadOnlySpan<byte> counterInput)
+{
+    const KbkdfCounterWidth width = KbkdfCounterWidth.Bits32;
+    const KbkdfCounterLocation position = KbkdfCounterLocation.AfterIteration;
+    Kbkdf.DeriveCounter(algorithm, key, default, counterInput, output, width);
+    Console.WriteLine($"{label}-counter {Convert.ToHexString(output)}");
+    Kbkdf.DeriveFeedback(algorithm, key, iv, data, output, width, position);
+    Console.WriteLine($"{label}-feedback {Convert.ToHexString(output)}");
+    Kbkdf.DerivePipeline(algorithm, key, data, output, width, position);
+    Console.WriteLine($"{label}-pipeline {Convert.ToHexString(output)}");
+}
+
+void DeriveCmac(string label, MacAlgorithm algorithm, ReadOnlySpan<byte> key, int blockSize)
+{
+    byte[] counterInput = new byte[data.Length + blockSize];
+    data.CopyTo(counterInput, 0);
+    Span<byte> k0 = counterInput.AsSpan(data.Length);
+    try
+    {
+        // One block with an empty IV and no counter gives CMAC(key, data).
+        Kbkdf.DeriveFeedback(algorithm, key, default, data, k0);
+        DeriveModes(label, algorithm, key, k0, counterInput);
+    }
+    finally
+    {
+        CryptographicOperations.ZeroMemory(k0);
+    }
+}
+```
+
+Expect 26 lines, each with a label and 130 hex digits. If a SHA-256
+result first differs at byte 33, check the second counter value
+(`00 00 00 02`) and which bytes carry over from the first block.
+
+`Sskdf.DeriveParts` accepts up to `Sskdf.MaxParts` (128) fragments.
+Keep the input memory stable and separate from the output during the
+call. The `k0` span points into the counter input, so clearing it also
+clears the derived bytes appended to that array.

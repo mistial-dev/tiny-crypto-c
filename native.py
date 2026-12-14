@@ -173,9 +173,9 @@ def link_examples(directory):
     # Keep every completed header covered when operations move or are added.
     for header in (
         "aes.h", "aes_dynamic.h", "aes_kw.h", "an10922.h", "blake2.h", "common.h",
-        "crc.h", "des.h", "fascn.h", "gzip.h", "hash.h", "hkdf.h", "kmac.h", "md5.h", "osdp_sc.h",
+        "crc.h", "des.h", "fascn.h", "gzip.h", "hash.h", "hkdf.h", "kdf.h", "kmac.h", "md5.h", "osdp_sc.h",
         "piv_chuid.h", "piv_discovery.h", "piv_sm.h", "piv_sm_authenticate.h",
-        "piv_vci.h", "stream.h", "twic_ccl.h", "twic_uuid.h", "x509_crl.h", "x509_crypto.h",
+        "piv_vci.h", "sskdf.h", "stream.h", "twic_ccl.h", "twic_uuid.h", "x509_crl.h", "x509_crypto.h",
         "x509_store.h", "x509_trust_anchor.h",
     ):
         section = text.split(f"### {header}\n", 1)[1].split("### ", 1)[0]
@@ -247,6 +247,9 @@ prefix="$PWD/build-guide/install"
 cmake -S . -B build-guide -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib \
   -DTINY_CRYPTO_TARGET=full -DTINY_CRYPTO_BUILD_TESTS=OFF \
   -DTINY_CRYPTO_AES_DYNAMIC_CMAC_VERIFY_WIDTHS=128-192-256 \
+  -DTINY_CRYPTO_AES_CMAC_KDF_COUNTER_WIDTHS=128-192-256 \
+  -DTINY_CRYPTO_AES_CMAC_KDF_FEEDBACK_WIDTHS=128-192-256 \
+  -DTINY_CRYPTO_AES_CMAC_KDF_PIPELINE_WIDTHS=128-192-256 \
   -DTINY_CRYPTO_AES_ENABLE_KW=ON -DTINY_CRYPTO_TLV_ENCODE_PROFILES=all-enabled
 cmake --build build-guide --parallel
 cmake --install build-guide --prefix "$prefix"

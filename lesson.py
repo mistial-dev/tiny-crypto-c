@@ -91,6 +91,48 @@ def check_mac(page, output):
         raise ValueError(f"{page}: unexpected streaming MAC results {output!r}")
 
 
+# Independently computed with OpenSSL 3.6.3 CMAC, AES-256-CBC and
+# DES-EDE3-CBC. For these two PRFs, K(0) = CMAC(fixed) is appended
+# to counter-mode input and supplies the initial feedback block.
+CMAC_DERIVATIONS = """\
+aes256-counter 69facb5253488d6e636b46db957e4155e6bc7d355cc6e7e8d32a9e6956f38572b7ef9e153a6b3e7f844731c8b0f0619cd1f917eb28c998b060e337049c1301b279
+aes256-feedback 65892c2864e81b79af6aacd33a65b783c0923a0594e2de642cd68b40aeca0143be1ae25fd22af1c65eb0dd0cae03e0b7fcfde1ff5f2d8e81d9da6edbca3d87761a
+aes256-pipeline 65892c2864e81b79af6aacd33a65b783de10cf325ef0642c129a771963c088ca6fd7dbbab11edcb21c4f7ef278ad0920457c84165e88687155eb2fec62c8a6d65f
+tdea3-counter af58e114091a76e64070d346c4d064f7c4d63b2977b44efd174eb84dd251eecb1589e0ce7852a8437d68f3abfa241c50af16c045f34315a2a3abf6e2f2e40eacca
+tdea3-feedback b9b1004cde960f7f69aa79501170c6b09e837a0827cf8e608f0b5442d17fdbcb0d00cf745860612a8640e561291b0cf7a9a4342de30bd23ada2183d2dd45c424fb
+tdea3-pipeline b9b1004cde960f7f60ca4ac6f5de92c9530927cee01c3b99ee9f7f154773c22060fd9f6593ea37337a1d83b739fbc24351b3268877a58a512eed6e50fcc0c42cb8
+""".splitlines()
+
+
+def check_multiblock_kdf(page, output):
+    # At 65 bytes even SHA-512 has a partial final block.
+    key = bytes(range(32))
+    fixed = b"record\0v1" + (65 * 8).to_bytes(4, "big")
+    single_step, keyed = [], []
+    for name in ("sha1", "sha224", "sha256", "sha384", "sha512"):
+        width = hashlib.new(name).digest_size
+        info = counter = feedback = pipeline = b""
+        previous, chain = bytes(width), fixed
+        for i in range(1, 65 // width + 2):
+            index = i.to_bytes(4, "big")
+            info += hashlib.new(name, index + key + b"v1").digest()
+            counter += hmac.digest(key, index + fixed, name)
+            previous = hmac.digest(key, previous + index + fixed, name)
+            feedback += previous
+            chain = hmac.digest(key, chain, name)
+            pipeline += hmac.digest(key, chain + index + fixed, name)
+        single_step.append(f"sskdf-{name} {info[:65].hex()}")
+        for mode, material in (("counter", counter), ("feedback", feedback), ("pipeline", pipeline)):
+            keyed.append(f"hmac-{name}-{mode} {material[:65].hex()}")
+    expected = single_step + keyed + CMAC_DERIVATIONS
+    lines = output.lower().splitlines()
+    if len(lines) != len(expected):
+        raise ValueError(f"{page}: expected {len(expected)} derivations, got {len(lines)}")
+    for line, reference in zip(lines, expected):
+        if line != reference:
+            raise ValueError(f"{page}: expected {reference}, got {line!r}")
+
+
 def check_printed_values(page, output):
     expected, = re.findall(r"^```text\n(.*?)^```", page.read_text(), re.M | re.S)
     if output.splitlines() != expected.splitlines():
@@ -123,6 +165,14 @@ SHORT_PACKETS = {
 }
 
 
+# A chapter can contain a short introduction and a second program that
+# covers more algorithms. Require both, regardless of their order.
+ADDITIONAL_CHECKS = {
+    "mac": ("hmac-sha", check_hash_macs),
+    "kdf": ("sskdf-sha", check_multiblock_kdf),
+}
+
+
 class ExampleRun:
     """Track results across programs, including guides that combine modes."""
 
@@ -130,7 +180,7 @@ class ExampleRun:
         self.language = language
         self.executed = 0
         self.compiled_only = 0
-        self.pending = set(CHECKS) | set(SHORT_PACKETS) | {"hash-macs"}
+        self.pending = set(CHECKS) | set(SHORT_PACKETS) | {prefix for prefix, _ in ADDITIONAL_CHECKS.values()}
 
     def execute(self, page, command, *, program, **options):
         self.executed += 1
@@ -139,13 +189,15 @@ class ExampleRun:
             subprocess.run(command, check=True, **options)
             return
         result = subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True, **options)
+        extra = ADDITIONAL_CHECKS.get(page.stem)
         selector = STREAM_CALLS.get(page.stem)
-        if not selector or selector.search(program):
+        if extra and result.stdout.lower().startswith(extra[0]):
+            label, verify = extra
+            verify(page, result.stdout)
+            self.pending.remove(label)
+        elif not selector or selector.search(program):
             check(page, result.stdout)
             self.pending.discard(page.stem)
-        if page.stem == "mac" and re.search(r"^hmac-sha", result.stdout, re.I | re.M):
-            check_hash_macs(page, result.stdout)
-            self.pending.remove("hash-macs")
         if page.stem == "aead":
             for line in result.stdout.lower().splitlines():
                 label = line.partition(" ")[0]

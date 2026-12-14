@@ -203,6 +203,16 @@ def supported(lang, stem):
         code = example_code(lang, path.read_text())
         if not code:
             raise ValueError(f"Missing {lang} program in {path}")
+        if stem == "kdf":
+            fragments = {
+                "c": r"TC_SSKDF_SHA256\([^,]+,[^,]+,\s*3\s*,",
+                "cpp": r"sskdf_sha256\([^,]+,[^,]+,\s*3\s*,",
+                "rust": r"::derive_parts_into\(",
+                "python": r"\.sskdf_parts_into\(",
+                "dotnet": r"Sskdf\.DeriveParts\(",
+            }
+            if not re.search(fragments[lang], code):
+                raise ValueError(f"Missing multipart FixedInfo example in {path}")
         if stem in STREAM_CALLS and not STREAM_CALLS[stem].search(code):
             raise ValueError(f"Missing streaming {stem} example in {path}")
         for pattern in EXAMPLE_TASKS[stem]:

@@ -112,3 +112,160 @@ encoded in bytes. If only feedback differs, compare the IV.
 
 For password input see [PBKDF2](/c/pbkdf2/). For a protocol with
 separate extraction and expansion stages see [HKDF](/c/hkdf/).
+
+## Derive more than one block
+
+Request 65 bytes. SHA-256 produces two complete 32-byte blocks and
+one byte of a third. Even SHA-512 needs a second block. The library
+handles the counter and copies just the requested bytes into the output.
+
+For SSKDF, pass the three spans `v`, an empty span and `1`. They form
+the same `v1` as before. The first 32 bytes on the `sskdf-sha256` line
+should match the first example. Keep the spans and their contents
+stable throughout the call. Use a separate output buffer.
+
+For KBKDF, rebuild the fixed input. The length field now ends in
+`00 00 02 08` (520 bits). This changes the first block as well as
+the rest of the result. The example uses a 32-bit counter in every mode.
+
+- Counter mode takes an empty prefix, so the counter comes first.
+- Feedback places the counter after the IV or the previous output block.
+  The HMAC test IV contains one digest's worth of zero bytes.
+- Double pipeline places the counter after the current pipeline value.
+  Both modes use `TC_KBKDF_CTR_AFTER_ITER` for that position.
+
+### Prepare the CMAC inputs
+
+With CMAC, someone who knows the key and can choose some of the
+input may be able to influence the derived key. The example uses the
+precautions in [SP 800-108 Rev. 1, sections 4.1–4.3 and 6.7](https://doi.org/10.6028/NIST.SP.800-108r1-upd1).
+
+Compute one block called `K(0)` by running feedback with an empty IV
+and the counter disabled. This computes CMAC over the fixed input.
+Store the block immediately after those 13 bytes. Counter mode reads
+the combined bytes. Feedback uses the block as its IV and reads just
+the original 13 bytes as fixed input. Double pipeline also reads only
+the original fixed input. The first feedback and pipeline blocks
+therefore agree for CMAC. Compare the *second* blocks to see them
+diverge.
+
+### Run all 26 combinations
+
+Use the [full build](/c/examples/) with the five SHA variants and all
+three KBKDF modes enabled. Check that the CMake options
+`TINY_CRYPTO_AES_CMAC_KDF_COUNTER_WIDTHS`,
+`TINY_CRYPTO_AES_CMAC_KDF_FEEDBACK_WIDTHS` and
+`TINY_CRYPTO_AES_CMAC_KDF_PIPELINE_WIDTHS` each include 256.
+The value `128-192-256` enables all three AES key lengths.
+
+Replace `record.c` with the program below and run the same compile
+command. Each line contains a name and 130 hex digits. The AES-256
+example uses all 32 test bytes. The three-key Triple DES example uses
+the first 24 bytes (`00` through `17`). Reserve the SHA-1 and Triple DES
+cases for checking legacy data.
+
+```c
+#include <tiny_crypto/kdf.h>
+#include <tiny_crypto/sskdf.h>
+#include <stdio.h>
+
+static const uint8_t label[] = {'r', 'e', 'c', 'o', 'r', 'd'};
+static const uint8_t version[] = {'v', '1'};
+static const TC_bytes purpose = {label, sizeof label}, info = {version, sizeof version};
+
+static int show(const char *name, const char *mode, TC_status status, TC_buffer out)
+{
+    if (status != TC_OK) return 0;
+    printf("%s-%s ", name, mode);
+    for (size_t i = 0; i < out.capacity; ++i)
+        printf("%02x", (unsigned)out.data[i]);
+    putchar('\n');
+    return 1;
+}
+
+static int single_step(TC_bytes key, TC_buffer out)
+{
+    const TC_bytes parts[] = {{version, 1}, {NULL, 0}, {version + 1, 1}};
+    return show("sskdf", "sha1", TC_SSKDF_SHA1(key, parts, 3, out), out) &&
+           show("sskdf", "sha224", TC_SSKDF_SHA224(key, parts, 3, out), out) &&
+           show("sskdf", "sha256", TC_SSKDF_SHA256(key, parts, 3, out), out) &&
+           show("sskdf", "sha384", TC_SSKDF_SHA384(key, parts, 3, out), out) &&
+           show("sskdf", "sha512", TC_SSKDF_SHA512(key, parts, 3, out), out);
+}
+
+typedef TC_status Mode(TC_bytes, const struct TC_KBKDF_params *, TC_bytes, TC_bytes, TC_buffer);
+typedef TC_status Pipeline(TC_bytes, const struct TC_KBKDF_params *, TC_bytes, TC_buffer);
+enum Family { HMAC, CMAC };
+
+static int derive_modes(const char *name, TC_bytes key, enum Family family, size_t width,
+                        Mode *counter, Mode *feedback, Pipeline *pipeline, TC_buffer out)
+{
+    const struct TC_KBKDF_params params = {TC_KBKDF_COUNTER_32, TC_KBKDF_CTR_AFTER_ITER, 1};
+    const struct TC_KBKDF_params no_counter = {0, 0, 0};
+    const TC_bytes empty = {NULL, 0};
+    enum { fixed_size = TC_KBKDF_FIXED_INPUT_LEN(sizeof label, sizeof version) };
+    uint8_t encoded[fixed_size + TC_KBKDF_PRF_MAX] = {0};
+    const TC_bytes fixed = {encoded, fixed_size};
+    const TC_bytes iv = {encoded + fixed_size, width};
+    TC_bytes after = fixed;
+
+    if (width > TC_KBKDF_PRF_MAX ||
+        TC_KBKDF_fixed_input(purpose, info, out.capacity,
+                             (TC_buffer){encoded, fixed_size}) != TC_OK)
+        return 0;
+
+    if (family == CMAC) {
+        /* Store K(0) right after the fixed input so counter mode can use both. */
+        TC_buffer k0 = {encoded + fixed_size, width};
+        if (feedback(key, &no_counter, empty, fixed, k0) != TC_OK) {
+            TC_secure_zero(encoded, sizeof encoded);
+            return 0;
+        }
+        after.length += width;
+    }
+
+    int ok = show(name, "counter", counter(key, &params, empty, after, out), out) &&
+             show(name, "feedback", feedback(key, &params, iv, fixed, out), out) &&
+             show(name, "pipeline", pipeline(key, &params, fixed, out), out);
+    TC_secure_zero(encoded, sizeof encoded);
+    return ok;
+}
+
+int main(void)
+{
+#if TC_AES_SBOX_RUNTIME_TABLES
+    TC_AES_init_sbox();
+#endif
+    uint8_t key[32], result[65];
+    for (size_t i = 0; i < sizeof key; ++i)
+        key[i] = (uint8_t)i;
+    const TC_bytes secret = {key, sizeof key}, triple_des = {key, 24};
+    const TC_buffer out = {result, sizeof result};
+
+    int ok = single_step(secret, out) &&
+             derive_modes("hmac-sha1", secret, HMAC, 20,
+                          TC_KBKDF_HMAC_SHA1_counter, TC_KBKDF_HMAC_SHA1_feedback,
+                          TC_KBKDF_HMAC_SHA1_pipeline, out) &&
+             derive_modes("hmac-sha224", secret, HMAC, 28,
+                          TC_KBKDF_HMAC_SHA224_counter, TC_KBKDF_HMAC_SHA224_feedback,
+                          TC_KBKDF_HMAC_SHA224_pipeline, out) &&
+             derive_modes("hmac-sha256", secret, HMAC, 32,
+                          TC_KBKDF_HMAC_SHA256_counter, TC_KBKDF_HMAC_SHA256_feedback,
+                          TC_KBKDF_HMAC_SHA256_pipeline, out) &&
+             derive_modes("hmac-sha384", secret, HMAC, 48,
+                          TC_KBKDF_HMAC_SHA384_counter, TC_KBKDF_HMAC_SHA384_feedback,
+                          TC_KBKDF_HMAC_SHA384_pipeline, out) &&
+             derive_modes("hmac-sha512", secret, HMAC, 64,
+                          TC_KBKDF_HMAC_SHA512_counter, TC_KBKDF_HMAC_SHA512_feedback,
+                          TC_KBKDF_HMAC_SHA512_pipeline, out) &&
+             derive_modes("aes256", secret, CMAC, 16,
+                          TC_KBKDF_AES_CMAC_counter, TC_KBKDF_AES_CMAC_feedback,
+                          TC_KBKDF_AES_CMAC_pipeline, out) &&
+             derive_modes("tdea3", triple_des, CMAC, 8,
+                          TC_KBKDF_DES_CMAC_counter, TC_KBKDF_DES_CMAC_feedback,
+                          TC_KBKDF_DES_CMAC_pipeline, out);
+    TC_secure_zero(result, sizeof result);
+    TC_secure_zero(key, sizeof key);
+    return ok ? 0 : 1;
+}
+```
