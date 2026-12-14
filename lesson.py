@@ -6,6 +6,11 @@ import re
 import subprocess
 
 
+def check_piv_sm(page, output):
+    if output.splitlines() != ["PIV response"]:
+        raise ValueError(f"{page}: expected the authenticated second response")
+
+
 def check_hashes(page, output):
     # Each example hashes the same message. Compute the reference values
     # independently so a copied expected value cannot hide a wrong answer.
@@ -81,6 +86,7 @@ STREAM_CALLS = {
     "mac": re.compile(r"(?:set_iv|SetIv|set_chaining_value)\s*\("),
 }
 CHECKS = {
+    "piv-sm": check_piv_sm,
     "hash": check_hashes,
     "hkdf": check_hkdf,
     "kdf": check_printed_values,

@@ -159,7 +159,14 @@ def link_examples(directory):
         url = targets.get(match[1]) or references.get(match[1])
         return f"[{match[0]}]({url})" if url else match[0]
 
-    for header in ("aes.h", "aes_dynamic.h", "aes_kw.h", "des.h"):
+    # Keep every completed header covered when operations move or are added.
+    for header in (
+        "aes.h", "aes_dynamic.h", "aes_kw.h", "an10922.h", "blake2.h", "common.h",
+        "crc.h", "des.h", "fascn.h", "gzip.h", "hkdf.h", "md5.h", "osdp_sc.h",
+        "piv_chuid.h", "piv_discovery.h", "piv_sm.h", "piv_sm_authenticate.h",
+        "piv_vci.h", "stream.h", "twic_uuid.h", "x509_crl.h", "x509_crypto.h",
+        "x509_store.h", "x509_trust_anchor.h",
+    ):
         section = text.split(f"### {header}\n", 1)[1].split("### ", 1)[0]
         missing = set(re.findall(r"`(TC_\w+)`", section)) - references.keys()
         if missing:
@@ -186,7 +193,6 @@ CASES = {
     "osdp-sc": ("osdp_sc", "OSDP C++ sessions"),
     "piv-card": ("piv_objects", "PIV object readers"),
     "piv-card-check": ("piv_card_check", "PIV card report"),
-    "piv-sm": ("piv_sm", "PIV SM authenticated"),
     "rsa": ("rsa", "RSA workspace view"),
     "twic-barcode": ("credentials", "AAMVA lookup"),
     "twic-ccl": ("twic_ccl", "TWIC CCL parses"),

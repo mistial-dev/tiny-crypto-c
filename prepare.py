@@ -57,6 +57,8 @@ def resolve(url, source, language):
         else:
             kind = "tree" if path.endswith("/") else "blob"
             return f"{REPO}/{kind}/{REV}/{file}" + ("#" + fragment if fragment else "")
+    if slug == "piv-sm" and fragment == "rust-sessions":
+        return "/rust/piv-sm/#rust-sessions"
     if slug in OPS:
         target = language or "c"
         if fragment or not supported(target, slug):
@@ -114,6 +116,19 @@ def material(lang, stem):
         _, text = cpp_reference(stem)
     else:
         raise ValueError(f"Missing {path}")
+    if stem == "piv-sm":
+        code = example_code(lang, text)
+        for method in ("begin", "finish", "protect", "unprotect"):
+            if not re.search(rf"(?:TC_PIV_SM_|\.){method}\(", code, re.I):
+                raise ValueError(f"{lang}/{stem} needs a {method} example")
+        if lang == "rust":
+            sessions = docs[stem].split("## Rust sessions", 1)[1].split("## Objects and storage", 1)[0]
+            text += "\n\n## Rust sessions" + sessions
+        if lang == "c":
+            reference = body(docs[stem])
+            build = reference.split("## Rust sessions", 1)[0]
+            usage = reference.split("## Objects and storage", 1)[1].split("## C++", 1)[0]
+            text += "\n\n" + build + "## Objects and storage" + usage
     if stem == "tlv":
         readers = {
             "c": ("TC_TLV_header_read", "TC_TLV_read", "TC_TLV_read_tree", "TC_TLV_encoded_size", "TC_TLV_encode"),
@@ -264,6 +279,4 @@ print(f"{len(titles)} pages from {REV}")
 
 if missing:
     message = "Missing binding guides:\n" + "\n".join(missing)
-    if "--preview" not in sys.argv:
-        raise SystemExit(message)
-    print(message, file=sys.stderr)
+    raise SystemExit(message)

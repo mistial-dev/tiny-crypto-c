@@ -29,7 +29,7 @@ jobs:
             # Use the signed preview until the family guides reach master.
             files=$(gh api "repos/$GITHUB_REPOSITORY/contents/docs?ref=$revision" --jq '.[].name')
             if ! grep -qxF README-C.md <<<"$files"; then
-              revision=df333068307dd833622bb82ef9f7c13fa9216c29
+              revision=0963a4b1bd64ec15131407f8c8ac89f48a144b3d
             fi
           fi
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
@@ -53,6 +53,7 @@ jobs:
             /tests/vectors/twic/synthetic/legacy/
             /tests/vectors/wycheproof/testvectors_v1/rsa_signature_2048_sha256_test.json
             /tests/vectors/x509/nist/pkits/
+            /tests/vectors/piv/synthetic/sm/
             /tests/vectors/piv/vci_trust_anchors/card-2-direct/secure-messaging-cvc-7f21.bin
             /tests/vectors/piv/vci_trust_anchors/card-2-direct/content-signing-certificate.der
             /tests/vectors/x509/ocsp/sd33/card04_issuer.der
@@ -69,7 +70,7 @@ jobs:
           package-manager-cache: false
       - name: Generate the guides and check links and browser interactions
         run: |
-          python3 prepare.py library --preview
+          python3 prepare.py library
           npm ci --ignore-scripts --no-audit --no-fund
           cmake -S library -B "$RUNNER_TEMP/native" -DTINY_CRYPTO_BUILD_TESTS=OFF \
             -DCMAKE_BUILD_TYPE=Release -DTINY_CRYPTO_BUILD_FFI=ON -DTINY_CRYPTO_TLV_ENCODE_PROFILES=all-enabled \
@@ -85,9 +86,6 @@ jobs:
           python3 rust_reference.py library
           python3 links.py
           npm run check
-      - name: Require every language section on library revisions
-        if: github.ref != 'refs/heads/gh-pages'
-        run: python3 prepare.py library
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist

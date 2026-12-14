@@ -35,11 +35,11 @@ with tempfile.TemporaryDirectory() as directory:
     root = Path(directory) / "trust-check"
     (root / "src").mkdir(parents=True)
     (root.parent / "tiny-crypto-c").symlink_to(library, target_is_directory=True)
-    for topic in (*TUTORIALS, "aes-kw", "x509-store", "tlv"):
+    for topic in (*TUTORIALS, "aes-kw", "x509-store", "tlv", "piv-sm"):
         page = Path(f"guides/rust/{topic}.md")
         text = page.read_text()
         selections = re.findall(r"^\s*.*--features ([\w,-]+)$", text, re.M)
-        if topic == "x509-store":
+        if topic in ("x509-store", "piv-sm"):
             features = []
         else:
             selection, = selections

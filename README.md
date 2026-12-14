@@ -69,11 +69,14 @@ and its eight-byte prefix with [NIST example 4](https://csrc.nist.gov/CSRC/media
 The MAC examples check [NIST AES-CMAC example 2](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/AES_CMAC.pdf)
 at all three key widths, plus separate Triple DES CMAC and retail MAC results.
 Each language runner checks that the short-tag CCM and EAX cases ran exactly
-once. The C index requires examples for every operation in `aes.h`,
-`aes_dynamic.h`, `aes_kw.h` and `des.h`.
+once. The C index requires examples for every operation in the
+completed headers listed in `native.py`. Add each header there once the guides
+cover all its operations.
 
-Run the example, link and browser checks. The default build rejects missing sections. Use
-`python3 prepare.py "$library" --preview` to inspect a partial worktree.
+Run the example, link and browser checks. Every build requires all five
+language sections. The PIV secure messaging programs use the synthetic
+exchange in `tests/vectors/piv/synthetic/sm/` to check key confirmation
+and protected traffic.
 
 ## Publish
 
