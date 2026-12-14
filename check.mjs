@@ -65,7 +65,7 @@ try {
         ["mac", [/HMAC/i, /CMAC/i, /set_iv|SetIv|set_chaining_value/, /192/, /9797/, /KMAC/i, /reject/i, /32/]],
         ["hash", [/SHA.?1/i, /SHA.?224/i, /SHA.?256/i, /SHA.?384/i, /SHA.?512/i, /BLAKE2s/i, /BLAKE2b/i]],
         ["stream", [/ChaCha20/i, /Salsa20/i, /70/, /counter/i]],
-        ["rsa", [/RSA-2048/i, /PSS/i, /65537|0x01, 0x00, 0x01|1, 0, 1/i, /salt/i, /both encodings match/]],
+        ["rsa", [/RSA-2048/i, /PSS/i, /65537|0x01, 0x00, 0x01|1, 0, 1/i, /salt/i, /both encodings match/, /public work units/]],
         ["ec", [/P-?256/i, /ECDSA/i, /signature/i, /point/i]],
         ["kdf", [/SSKDF/i, /KBKDF/i, /feedback/i, /pipeline/i, /counter/i]],
         ["hkdf", [/extract/i, /expand/i, /salt/i, /255/, /42/, /info/i]],

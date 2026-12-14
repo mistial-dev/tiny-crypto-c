@@ -284,6 +284,22 @@ def supported(lang, stem):
         code = example_code(lang, path.read_text())
         if not code:
             raise ValueError(f"Missing {lang} program in {path}")
+        if stem == "rsa":
+            # Each guide must verify both schemes with a single prepared key.
+            prepared = {
+                "c": ("TC_RSA_prepare_public_key", "TC_RSA_verify_v15_prepared",
+                      "TC_RSA_verify_pss_prepared", "TC_RSA_prepared_public_key_clear"),
+                "cpp": ("tc::rsa_prepare_public_key", "tc::rsa_verify_v15_prepared",
+                        "tc::rsa_verify_pss_prepared", "tc::rsa_prepared_public_key_clear"),
+                "rust": ("PreparedPublicKey::prepare", "V15::verify_prepared",
+                         "Pss256::verify_prepared"),
+                "python": ("crypto.prepare_rsa_public_key", "prepared.verify_v15",
+                           "prepared.verify_pss"),
+                "dotnet": ("Rsa.PreparePublicKey", "key.VerifyV15Digest", "key.VerifyPssDigest"),
+            }
+            for method in prepared[lang]:
+                if method + "(" not in code:
+                    raise ValueError(f"Missing prepared RSA call {method} in {path}")
         if stem == "kdf":
             fragments = {
                 "c": r"TC_SSKDF_SHA256\([^,]+,[^,]+,\s*3\s*,",

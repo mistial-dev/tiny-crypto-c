@@ -51,8 +51,9 @@ if crypto.rsa_exponent_in_fips_range(b"\x01\x00\x00"):
     raise ValueError("Exponent 65536 should fail the range check")
 
 sha = Digest.SHA256
-for message, expected in ((b"Test", True), (b"test", False)):
-    digest = crypto.digest(sha, message)
+original = crypto.digest(sha, b"Test")
+changed = crypto.digest(sha, b"test")
+for digest, expected in ((original, True), (changed, False)):
     if crypto.verify_rsa_v15(sha, modulus, exponent, digest, v15) != expected:
         raise ValueError("Unexpected PKCS #1 v1.5 result")
     if crypto.verify_rsa_pss(sha, modulus, exponent, digest, pss,
@@ -60,7 +61,6 @@ for message, expected in ((b"Test", True), (b"test", False)):
         raise ValueError("Unexpected PSS result")
 
 # Reproduce the encoded blocks for this pair of test signatures.
-original = crypto.digest(sha, b"Test")
 salt = bytes.fromhex("9b0ed64f308ed97fc9f1456a17aacb2eedba98a6ff721b4e8d504b0d0ad49a52")
 encoded_v15 = crypto.encode_rsa_v15(sha, original, width)
 encoded_pss = crypto.encode_rsa_pss(sha, original, width, mgf_hash=sha, salt=salt)
@@ -69,6 +69,17 @@ if crypto.rsa_raw_public(modulus, exponent, v15) != encoded_v15:
 if crypto.rsa_raw_public(modulus, exponent, pss) != encoded_pss:
     raise ValueError("Unexpected PSS encoding")
 print("RSA-2048: both encodings match")
+
+with crypto.prepare_rsa_public_key(modulus, exponent) as prepared:
+    work = prepared.public_work
+    if work != 52:
+        raise ValueError("Unexpected public operation cost")
+    for digest, expected in ((original, True), (changed, False), (original, True)):
+        if prepared.verify_v15(sha, digest, v15) != expected:
+            raise ValueError("Unexpected prepared PKCS #1 v1.5 result")
+        if prepared.verify_pss(sha, digest, pss, mgf_hash=sha, salt_length=32) != expected:
+            raise ValueError("Unexpected prepared PSS result")
+print(f"Prepared key: {work} public work units")
 ```
 
 ## Interpret the results
@@ -87,7 +98,7 @@ Check the key's provenance separately.
 
 ## Inspect an encoded block
 
-Use the final part of the program to check the bytes exchanged with a
+Use the encoding checks to inspect the bytes exchanged with a
 hardware signer. `rsa_raw_public` applies the public RSA operation and
 returns a block the width of the modulus. The signature verifiers above
 also check the padding and [message digest](/python/hash/).
@@ -98,3 +109,19 @@ exact block, `encode_rsa_pss` needs the original 32 salt bytes. Use a
 fresh cryptographically random salt for a new PSS signature. For
 verification, supply the expected salt length and MGF1 hash. The
 verifier reads the salt from the signature.
+
+## Reuse one public key
+
+When many records share a signing key, prepare it once before the loop.
+`prepare_rsa_public_key` copies the key components and allocates space for
+the cached calculation and scratch. You can reuse your input buffers once
+the call returns. The prepared key serializes access to that space.
+
+The final loop checks the original message again after rejecting the
+changed one. A rejected signature leaves the key ready for the next
+record. Leaving the `with` block wipes the workspace and closes the key.
+Later calls on that key raise `RuntimeError`.
+
+The last line reads `Prepared key: 52 public work units`. This count
+covers the public arithmetic for exponent 65537. The verifier budgets
+the padding and digest checks separately.

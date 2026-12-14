@@ -157,7 +157,35 @@ int main()
   work.remaining = pss_cost;
   if (tc::rsa_verify_pss_digest(key, pss, digest, pss_sig, scratch, work) != TC_RSA_INVALID)
     return 1;
+  /* The preceding negative test changed hash[0]. Restore the original digest. */
+  hash[0] ^= 1;
+  TC_RSA_word cache_words[TC_RSA_PREPARE_CACHE_WORDS(2048)];
+  const auto cache = tc::rsa_workspace_for(cache_words);
+  tc::rsa_prepared_public_key prepared;
+  work.remaining = TC_RSA_PREPARE_WORK(2048);
+  if (tc::rsa_prepare_public_key(prepared, key, cache, scratch, work) != TC_RSA_OK)
+    return 1;
+  const uint32_t units = tc::rsa_prepared_public_work(prepared);
+  const uint32_t cached_v15 = tc::rsa_verify_v15_prepared_work(prepared, v15);
+  const uint32_t cached_pss = tc::rsa_verify_pss_prepared_work(prepared, pss);
+  bool passed = units == 52 && cached_v15 && cached_pss;
+  for (unsigned trial = 0; passed && trial < 3; ++trial) {
+    const tc::rsa_result expected = trial == 1 ? TC_RSA_INVALID : TC_RSA_OK;
+    work.remaining = cached_v15;
+    const tc::rsa_result first =
+        tc::rsa_verify_v15_prepared(prepared, v15, digest, v15_sig, scratch, work);
+    work.remaining = cached_pss;
+    const tc::rsa_result second =
+        tc::rsa_verify_pss_prepared(prepared, pss, digest, pss_sig, scratch, work);
+    passed = first == expected && second == expected;
+    if (trial < 2)
+      hash[0] ^= 1;
+  }
+  tc::rsa_prepared_public_key_clear(prepared);
+  if (!passed)
+    return 1;
   std::puts("RSA-2048: both encodings match");
+  std::printf("Prepared key: %lu public work units\n", static_cast<unsigned long>(units));
   return 0;
 }
 ```
@@ -190,6 +218,20 @@ modulus and exponent as minimal unsigned big-endian integers. If a
 that sign byte when converting it. Keep all 256 bytes of each RSA-2048
 signature, including any leading zeros.
 
-For repeated checks, prepare a key once with `tc::rsa_prepare_public_key`.
-Keep the key bytes and cache unchanged for the lifetime of the prepared
-key. See the [C++ examples](/cpp/examples/) for build instructions.
+If several records share a signer, prepare the key once. The last loop
+checks the original digest, changes one bit and then restores it. Both
+schemes must accept the first and third attempts and reject the second.
+A rejected signature leaves the cache usable.
+
+The prepared key borrows the modulus, exponent and cache. Keep all three
+alive and unchanged until you clear it. The example uses a separate array
+for scratch and reuses it across calls. The public exponent 65537 takes
+three bytes. Its cached exponentiation costs 52 work units. Use each
+scheme's prepared work query for the total cost, including padding checks.
+
+The program prints both lines after clearing the prepared key.
+
+```text
+RSA-2048: both encodings match
+Prepared key: 52 public work units
+```

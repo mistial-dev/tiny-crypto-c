@@ -156,7 +156,35 @@ int main(void)
   work.remaining = pss_cost;
   if (TC_RSA_verify_pss_digest(&key, &pss, digest, pss_sig, &scratch, &work) != TC_RSA_INVALID)
     return 1;
+  /* The preceding negative test changed hash[0]. Restore the original digest. */
+  hash[0] ^= 1;
+  TC_RSA_word cache_words[TC_RSA_PREPARE_CACHE_WORDS(2048)];
+  const TC_RSA_workspace cache = {cache_words, sizeof cache_words / sizeof cache_words[0]};
+  TC_RSA_prepared_public_key prepared;
+  work.remaining = TC_RSA_PREPARE_WORK(2048);
+  if (TC_RSA_prepare_public_key(&prepared, &key, &cache, &scratch, &work) != TC_RSA_OK)
+    return 1;
+  const uint32_t units = TC_RSA_prepared_public_work(&prepared);
+  const uint32_t cached_v15 = TC_RSA_verify_v15_prepared_work(&prepared, &v15);
+  const uint32_t cached_pss = TC_RSA_verify_pss_prepared_work(&prepared, &pss);
+  int passed = units == 52 && cached_v15 && cached_pss;
+  for (unsigned trial = 0; passed && trial < 3; ++trial) {
+    const TC_RSA_result expected = trial == 1 ? TC_RSA_INVALID : TC_RSA_OK;
+    work.remaining = cached_v15;
+    const TC_RSA_result first =
+        TC_RSA_verify_v15_prepared(&prepared, &v15, digest, v15_sig, &scratch, &work);
+    work.remaining = cached_pss;
+    const TC_RSA_result second =
+        TC_RSA_verify_pss_prepared(&prepared, &pss, digest, pss_sig, &scratch, &work);
+    passed = first == expected && second == expected;
+    if (trial < 2)
+      hash[0] ^= 1;
+  }
+  TC_RSA_prepared_public_key_clear(&prepared);
+  if (!passed)
+    return 1;
   puts("RSA-2048: both encodings match");
+  printf("Prepared key: %lu public work units\n", (unsigned long)units);
   return 0;
 }
 ```
@@ -189,9 +217,20 @@ modulus and exponent as minimal unsigned big-endian integers. If a
 that sign byte when converting it. Keep all 256 bytes of each RSA-2048
 signature, including any leading zeros.
 
-For repeated checks, call `TC_RSA_prepare_public_key` once with separate
-cache and scratch arrays. Size the cache with `TC_RSA_PREPARE_CACHE_WORDS(2048)`
-and budget `TC_RSA_PREPARE_WORK(2048)` for setup. Keep the key bytes and cache
-unchanged while you use the prepared key. Pair `TC_RSA_verify_v15_prepared`
-or `TC_RSA_verify_pss_prepared` with its corresponding `_work` query.
-Call `TC_RSA_prepared_public_key_clear` before releasing the borrowed storage.
+If several records share a signer, prepare the key once. The last loop
+checks the original digest, changes one bit and then restores it. Both
+schemes must accept the first and third attempts and reject the second.
+A rejected signature leaves the cache usable.
+
+The prepared key borrows the modulus, exponent and cache. Keep all three
+alive and unchanged until you clear it. The example uses a separate array
+for scratch and reuses it across calls. The public exponent 65537 takes
+three bytes. Its cached exponentiation costs 52 work units. Use each
+scheme's prepared work query for the total cost, including padding checks.
+
+The program prints both lines after clearing the prepared key.
+
+```text
+RSA-2048: both encodings match
+Prepared key: 52 public work units
+```

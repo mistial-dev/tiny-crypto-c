@@ -78,19 +78,36 @@ Rsa.RawPublic(modulus, exponent, pss, recovered);
 if (!recovered.AsSpan().SequenceEqual(encoded))
     throw new CryptographicException("Unexpected PSS encoding.");
 
+using var key = Rsa.PreparePublicKey(modulus, exponent);
+if (key.PublicWork != 52)
+    throw new InvalidOperationException("Unexpected public work for exponent 65537.");
+if (!key.VerifyV15Digest(hash, digest, v15) ||
+    !key.VerifyPssDigest(hash, hash, 32, digest, pss))
+    throw new CryptographicException("Prepared-key verification failed.");
+
 digest[0] ^= 1;
 if (Rsa.VerifyV15Digest(hash, modulus, exponent, digest, v15))
     throw new CryptographicException("v1.5 accepted the changed digest.");
 if (Rsa.VerifyPssDigest(hash, hash, 32, modulus, exponent, digest, pss))
     throw new CryptographicException("PSS accepted the changed digest.");
+if (key.VerifyV15Digest(hash, digest, v15) ||
+    key.VerifyPssDigest(hash, hash, 32, digest, pss))
+    throw new CryptographicException("Prepared key accepted a changed digest.");
+
+// Restore the original test digest and reuse the same key.
+digest[0] ^= 1;
+if (!key.VerifyV15Digest(hash, digest, v15) ||
+    !key.VerifyPssDigest(hash, hash, 32, digest, pss))
+    throw new CryptographicException("Prepared key failed after a rejected digest.");
 Console.WriteLine("RSA-2048: both encodings match");
+Console.WriteLine($"Prepared key: {key.PublicWork} public work units");
 ```
 
 ## Interpret the result
 
-Expect `RSA-2048: both encodings match`. The two verification methods check
-the signatures and return `false` on a mismatch. Reject the message in that
-case. An unavailable operation raises `NotSupportedException`.
+The first line confirms that the test encodings match. The verification
+methods return `false` on a mismatch. Reject the message in that case.
+An unavailable operation raises `NotSupportedException`.
 
 `RawPublic` computes the public operation on a full-width representative.
 It writes the recovered bytes into a separate buffer and returns the number
@@ -98,6 +115,20 @@ of bytes written. Inspecting those bytes helps when testing a hardware
 signer. The encoders each fill a buffer exactly as long as the modulus.
 Reproducing the PSS test encoding requires the original salt. Ordinary PSS
 verification needs only its length. Use fresh random salt for signing.
+
+## Reuse a public key
+
+If one issuer signs many records, call `Rsa.PreparePublicKey` once and use
+the returned key for each record. It copies the modulus and exponent, so
+the caller can reuse the original arrays immediately. Each verification
+reuses the same scratch space. Calls on a single key run one at a time.
+The `using` declaration clears and releases that storage at the end of
+the scope, including when an exception interrupts verification.
+
+The second line reads `Prepared key: 52 public work units`. For the
+three-byte exponent 65537, `PublicWork` counts the arithmetic for one
+public operation. The verifier budgets separately for the complete
+signature check. A failed signature leaves the key ready for the next record.
 
 ## Supply your own public key
 

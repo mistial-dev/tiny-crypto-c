@@ -44,7 +44,7 @@ use tiny_crypto_rust::{
     rsa::{
         self,
         pss::{Pss, Sha256 as PssHash},
-        rsa2048::{pkcs1v15::Sha256 as V15, PublicKey},
+        rsa2048::{pkcs1v15::Sha256 as V15, PreparedPublicKey, PublicKey},
         WorkBudget, WorkspaceWord,
     },
     Error,
@@ -62,7 +62,9 @@ fn main() -> Result<(), Error> {
 
     let words = V15::verify_workspace_words()
         .max(Pss256::verify_workspace_words())
-        .max(PublicKey::raw_workspace_words());
+        .max(PublicKey::raw_workspace_words())
+        .max(PreparedPublicKey::prepare_workspace_words())
+        .max(Pss256::verify_prepared_workspace_words());
     let mut scratch = vec![0; words];
     let verify_v15 = |hash: &[u8; 32], scratch: &mut [WorkspaceWord]| {
         let mut work = WorkBudget::new(V15::verify_work(&key));
@@ -105,6 +107,37 @@ fn main() -> Result<(), Error> {
     )?;
     assert_eq!(recovered, encoded);
     println!("RSA-2048: both encodings match");
+
+    // Prepare the key once. Keep the cache separate from temporary scratch.
+    let mut cache = vec![0; PreparedPublicKey::cache_words()];
+    let mut setup = WorkBudget::new(PreparedPublicKey::prepare_work());
+    let prepared = PreparedPublicKey::prepare(&key, &mut cache, &mut scratch, &mut setup)?;
+    let units = prepared.public_work();
+    assert_eq!(units, 52);
+
+    let cached_v15 = |hash: &[u8; 32], scratch: &mut [WorkspaceWord]| {
+        let mut work = WorkBudget::new(V15::verify_prepared_work(&prepared));
+        V15::verify_prepared(&prepared, hash, V15_SIGNATURE, scratch, &mut work)
+    };
+    let cached_pss = |hash: &[u8; 32], scratch: &mut [WorkspaceWord]| {
+        let mut work = WorkBudget::new(Pss256::verify_prepared_work(&prepared, SALT.len())?);
+        Pss256::verify_prepared(
+            &prepared,
+            hash,
+            PSS_SIGNATURE,
+            SALT.len(),
+            scratch,
+            &mut work,
+        )
+    };
+    cached_v15(&digest, &mut scratch)?;
+    cached_pss(&digest, &mut scratch)?;
+    assert_eq!(cached_v15(&changed, &mut scratch), Err(Error::Invalid));
+    assert_eq!(cached_pss(&changed, &mut scratch), Err(Error::Invalid));
+    cached_v15(&digest, &mut scratch)?;
+    cached_pss(&digest, &mut scratch)?;
+    drop(prepared);
+    println!("Prepared key: {units} public work units");
     Ok(())
 }
 
@@ -164,15 +197,21 @@ const SALT: &[u8; 32] = b"\
     \xed\xba\x98\xa6\xff\x72\x1b\x4e\x8d\x50\x4b\x0d\x0a\xd4\x9a\x52";
 ```
 
-Expect `RSA-2048: both encodings match`. Each verifier accepts the original
-digest and returns `Error::Invalid` after one bit changes. Each call gets
-a fresh work budget. The three operations run in sequence, so one scratch
-buffer sized for the largest request suffices. A short buffer or exhausted
-budget yields `Error::Limit`. Only `Ok(())` confirms a valid signature.
+Expect two lines.
+
+```text
+RSA-2048: both encodings match
+Prepared key: 52 public work units
+```
+
+Each verifier accepts the original digest and returns `Error::Invalid` after
+one bit changes. Each call gets a fresh work budget. The operations run
+in sequence, so one scratch buffer sized for the largest request suffices.
+A short buffer or exhausted budget yields `Error::Limit`. Only `Ok(())` confirms a valid signature.
 
 ## Inspect an encoding
 
-The last part of the program checks how the test signatures were built.
+The middle of the program checks how the test signatures were built.
 `apply_raw` raises each signature to the public exponent modulo the
 modulus. The result is a 256-byte block. The example compares that block
 with the one the encoder builds from the digest. For PSS this comparison
@@ -184,12 +223,25 @@ Use the scheme's `verify` method for a signature decision. A successful
 
 ## Reuse a public key
 
+If the same issuer signs many messages, prepare its public key once.
+The final part of the example verifies both signatures with one prepared
+key. It rejects the changed digest, then accepts both original signatures
+again without rebuilding the cache.
+
+`PreparedPublicKey::prepare` borrows the key bytes and a separate cache.
+Keep them alive while the prepared key is in use. The scratch buffer is
+available again as soon as each call returns. `drop(prepared)` clears the
+setup and releases the borrows. The caller still owns the cache, which
+contains public data.
+
+With exponent 65537, `public_work()` reports 52 units for the public
+arithmetic alone. Each verifier also checks the signature encoding.
+Use its `verify_prepared_work` result for the complete budget. The PSS
+query also takes the expected salt length.
+
 For a smaller build that verifies only precomputed SHA-256 digests with
-PKCS #1 v1.5, select `rsa2048-pkcs1v15-verify-sha256`. To check many
-signatures under the same key, select
-`rsa2048-pkcs1v15-verify-prepared-sha256`. `PreparedPublicKey::prepare`
-borrows your cache and key bytes through the last use of the prepared
-key. Reuse scratch after each call to `Sha256::verify_prepared`.
+PKCS #1 v1.5, select `rsa2048-pkcs1v15-verify-sha256` for single checks or
+`rsa2048-pkcs1v15-verify-prepared-sha256` for repeated checks.
 
 Run the prepared-key rejection example from the repository root.
 

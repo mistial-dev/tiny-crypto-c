@@ -7,8 +7,9 @@ import subprocess
 
 
 def check_rsa(page, output):
-    if output.splitlines() != ["RSA-2048: both encodings match"]:
-        raise ValueError(f"{page}: expected matching v1.5 and PSS blocks")
+    if output.splitlines() != ["RSA-2048: both encodings match",
+                              "Prepared key: 52 public work units"]:
+        raise ValueError(f"{page}: expected matching encodings and a reusable public key")
 
 
 def check_barcode(page, output):
