@@ -224,6 +224,7 @@ ADDITIONAL_CHECKS = {
 # Some bindings group several tasks in a single program. Require each
 # result exactly once per chapter, regardless of program boundaries.
 CHAPTER_RESULTS = {
+    "x509-crl": {"CRL: version 2, list 7, key ID 42"},
     "drbg": {"Generated 32 bytes", "Single request too large", "Filled 65537 bytes"},
     "lds": {"LDS: group 1 matches, reversed parts differ, group 2 absent, group 16 empty"},
     "cms": {"CMS: 1 signer, SHA-256 matches abc, changed content rejected"},
@@ -257,8 +258,10 @@ class ExampleRun:
         self.pending.update(CHAPTER_RESULTS)
         self.remaining = {name: outputs.copy() for name, outputs in CHAPTER_RESULTS.items()}
         if language == "python":
+            self.remaining["x509-crl"].add("Both CRLs checked")
             self.remaining["cms"].add("CMS signer and content verified")
         if language == "dotnet":
+            self.remaining["x509-crl"].add("Certificate revoked")
             self.remaining["piv-card"].add("Signature length: 1536 bytes")
 
     def execute(self, page, command, *, program, **options):

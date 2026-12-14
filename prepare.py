@@ -13,7 +13,7 @@ import re
 import subprocess
 import sys
 
-from catalog import CHAPTERS, TUTORIALS, CPP_SECTIONS, TASKS, FAMILY_TOPICS, LANGUAGE_TOPICS
+from catalog import CHAPTERS, TUTORIALS, TUTORIAL_SECTIONS, CPP_SECTIONS, TASKS, FAMILY_TOPICS, LANGUAGE_TOPICS
 
 LIB = Path(sys.argv[1]).resolve()
 REV = subprocess.check_output(["git", "-C", LIB, "rev-parse", "HEAD"], text=True).strip()
@@ -243,6 +243,13 @@ def material(lang, stem):
         text = native.FULL_INSTALL + text
         if lang == "c":
             text += "\n\n" + body(docs[stem])
+    if lang == "c" and stem == "x509-crl":
+        reference = docs[stem]
+        text += "\n\n## Configure the reader\n\n"
+        text += reference[reference.index("Include `<tiny_crypto/x509_crl.h>`"):reference.index("Pass the encoded CRL")]
+        text += reference[reference.index("The result keeps"):reference.index("For Rust, select")]
+        text += "## CRL extensions\n\n" + reference[reference.index("The OID array"):reference.index("Select `x509-crl-extensions`")]
+        text += reference[reference.index("## Indexing a collection"):]
     if lang == "c" and stem == "hkdf":
         text += "\n\n" + docs[stem][docs[stem].index("## Inputs and outputs"):]
     if lang == "c" and stem == "der":
@@ -251,7 +258,7 @@ def material(lang, stem):
         text += "\n\n## Native reference\n\n" + body(docs[stem])
     if lang == "cpp":
         text += native.example(LIB, stem)
-        if stem in ("cms", "drbg", "piv-card", "credential-validation", "x509-store"):
+        if stem in ("x509-crl", "cms", "drbg", "piv-card", "credential-validation", "x509-store"):
             heading, contract = cpp_reference(stem)
             text += "\n\n## " + heading + "\n\n" + contract
         if stem == "x509-crypto":
@@ -272,6 +279,7 @@ def material(lang, stem):
 
 # Match the runnable code so a paragraph mentioning a mode cannot replace it.
 EXAMPLE_TASKS = {
+    "x509-crl": ("truncat", "number"),
     "eac-cvc": (r"check_?encoding\(", r"extension", r"DE00002"),
     "rsa": (r"modulus_?supported\(", r"exponent_?in_?fips_?range\(",
             r"raw_?public\(|apply_raw\(", r"verify_?(rsa_)?v15|V15::verify",
@@ -352,6 +360,13 @@ def example_code(lang, text):
 
 
 GUIDE_CALLS = {
+    "x509-crl": {
+        "c": ("TC_X509_crl_read", "TC_X509_crl_extensions_read"),
+        "cpp": ("x509::read_crl", "x509::read_crl_extensions"),
+        "rust": ("read_revocation_list", "read_crl_extensions"),
+        "python": (".x509_crl", ".x509_crl_extensions"),
+        "dotnet": ("X509.ReadCrl", "X509.ReadCrlExtensions"),
+    },
     "eac-cvc": {
         "c": ("TC_EAC_CVC_read", "TC_EAC_CVC_public_key_read", "TC_EAC_CVC_extensions_init",
               "TC_EAC_CVC_extension_next"),
@@ -393,7 +408,7 @@ GUIDE_CALLS = {
 
 @lru_cache(maxsize=None)
 def supported(lang, stem):
-    if stem in tutorials:
+    if stem in tutorials or stem in TUTORIAL_SECTIONS:
         path = Path(f"guides/{lang}/{stem}.md")
         code = example_code(lang, path.read_text())
         if not code:

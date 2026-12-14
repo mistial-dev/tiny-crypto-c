@@ -221,6 +221,9 @@ CPP_SECTIONS = {
     "rsa": ("rsa", "C++11"),
 }
 
+# These sections have executable examples within a larger chapter.
+TUTORIAL_SECTIONS = ("x509-crl",)
+
 # These chapters have executable examples in all five languages.
 TUTORIALS = {**CHAPTERS["Encryption and authentication"],
              "drbg": CHAPTERS["Keys and signatures"]["drbg"],

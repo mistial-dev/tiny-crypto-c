@@ -9,12 +9,12 @@ import tempfile
 from lesson import ExampleRun
 from native import key_wrap_guide
 
-from catalog import TUTORIALS
+from catalog import TUTORIALS, TUTORIAL_SECTIONS
 
 library, prefix = (Path(arg).resolve() for arg in sys.argv[1:])
 for lang, compiler, standard in [('c', 'cc', 'c99'), ('cpp', 'c++', 'c++11')]:
     results = ExampleRun(lang)
-    tutorials = (*TUTORIALS, "examples", "credential-validation", "x509-store", "tlv", "piv-sm", "twic-ccl", "twic-barcode", "piv-card")
+    tutorials = (*TUTORIALS, *TUTORIAL_SECTIONS, "examples", "credential-validation", "x509-store", "tlv", "piv-sm", "twic-ccl", "twic-barcode", "piv-card")
     if lang == "c":
         tutorials += ("md5", "osdp-sc")
     for topic in (*tutorials, 'der', 'twic', 'crc', 'aes-kw', 'scp', 'x509-crypto', 'an10922'):
