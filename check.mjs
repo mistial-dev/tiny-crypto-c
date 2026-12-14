@@ -55,7 +55,7 @@ try {
         ["pbkdf2", [/33/, /HMAC/, /budget/i, /salt/i]],
         ["aes-kw", [/KWP/, /KW/, /unwrap/i, /length/i]],
         ["operations", [/key/i, /message/i]],
-        ["x509", [/issuer/i, /trust/i]],
+        ["x509", [/issuer/i, /trust/i, /publish/i, /acquire/i, /revision/i]],
       ]) {
         await go(`/${language}/${slug}/`);
         const text = await page.locator("main").innerText();

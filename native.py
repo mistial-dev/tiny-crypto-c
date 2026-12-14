@@ -120,7 +120,6 @@ CASES = {
     "x509-crl": ("x509_readers", "CRL parsing"),
     "x509-ocsp": ("x509_validation", "X.509 OCSP"),
     "x509-path": ("x509_validation", "X.509 path building"),
-    "x509-store": ("x509_validation", "X.509 trust anchors"),
     "x509-trust-anchors": ("trust_anchor", "Constrained trust anchor"),
 }
 

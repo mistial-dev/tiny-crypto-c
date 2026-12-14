@@ -29,7 +29,7 @@ jobs:
             # Use the signed preview until the family guides reach master.
             files=$(gh api "repos/$GITHUB_REPOSITORY/contents/docs?ref=$revision" --jq '.[].name')
             if ! grep -qxF README-C.md <<<"$files"; then
-              revision=3909a482c200fdd7f13c23eb1762157325008414
+              revision=ef8ea3eb87b470e725c0d93ad2350dd2b253b5f0
             fi
           fi
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
@@ -77,7 +77,7 @@ jobs:
           python3 native_examples.py library "$RUNNER_TEMP/install"
           python3 python_examples.py library "$RUNNER_TEMP/native/libtiny-crypto-c-ffi.so"
           python3 dotnet_examples.py library "$RUNNER_TEMP/native/libtiny-crypto-c-ffi.so"
-          python3 rust_examples.py library
+          python3 rust_examples.py library "$RUNNER_TEMP/native"
           python3 prepare.py library --preview
           npm run build
           python3 rust_reference.py library

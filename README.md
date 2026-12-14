@@ -40,13 +40,14 @@ if [ "$(uname -s)" = Darwin ]; then ext=dylib; fi
 python3 native_examples.py "$library" "$work/install"
 python3 python_examples.py "$library" "$work/native/libtiny-crypto-c-ffi.$ext"
 python3 dotnet_examples.py "$library" "$work/native/libtiny-crypto-c-ffi.$ext"
-python3 rust_examples.py "$library"
+python3 rust_examples.py "$library" "$work/native"
 ```
 
 Each C# block runs independently. In Python, a block that reads the library path
 from `sys.argv[1]` starts a program. Subsequent fragments run in order in that
-program. Each Rust tutorial uses one Cargo feature list and an optional
-`crypto.toml` block. Run each Rust program with those settings.
+program. The Rust runner uses each tutorial’s Cargo features and `crypto.toml`
+settings. The X.509 store chapter also runs a separate host client against
+the same native library as Python and .NET.
 
 ## Add an operation
 

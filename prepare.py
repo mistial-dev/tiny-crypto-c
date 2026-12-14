@@ -119,11 +119,11 @@ def material(lang, stem):
             text += "\n\n" + body(docs[stem])
     if lang == "c" and stem == "der":
         text += "\n\n## Select C readers at build time\n\n" + body(docs[stem]).split("## Read a SHA-256 algorithm identifier", 1)[0] + docs[stem].split("## Readers", 1)[1]
-    if lang == "c" and stem in ("scp", "x509-crypto", "ec", "md5", "rsa", "osdp-sc", "credential-validation"):
+    if lang == "c" and stem in ("scp", "x509-crypto", "x509-store", "ec", "md5", "rsa", "osdp-sc", "credential-validation"):
         text += "\n\n## Native reference\n\n" + body(docs[stem])
     if lang == "cpp":
         text += native.example(LIB, stem)
-        if stem == "credential-validation":
+        if stem in ("credential-validation", "x509-store"):
             heading, contract = cpp_reference(stem)
             text += "\n\n## " + heading + "\n\n" + contract
         if stem == "x509-crypto":
@@ -192,6 +192,11 @@ def chapter(lang, slug, label, stems):
         sections.append(material(lang, slug))
     for stem in available:
         content = material(lang, stem)
+        if stem == "x509-store":
+            code = example_code(lang, content)
+            for method in ("prepare", "publish", "acquire"):
+                if not re.search(rf"{method}\(", code, re.I):
+                    raise ValueError(f"{lang}/{stem} needs a {method} example")
         if stem != slug:
             heading = docs[stem].split("\n# ", 1)[1].splitlines()[0]
             content = re.sub(r"^##(?=#* )", "###", content, flags=re.M)

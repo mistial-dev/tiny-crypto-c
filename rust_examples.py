@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Run each standalone cipher tutorial with its documented Cargo features."""
+"""Run standalone Rust guides with the published Cargo and host settings."""
 import json
 import os
 from pathlib import Path
@@ -14,13 +14,35 @@ from catalog import TUTORIALS
 
 library = Path(sys.argv[1]).resolve()
 binding = library / "bindings/rust/safe"
+native = Path(sys.argv[2]).resolve(strict=True)
+
+
+def run_host(page, root, program):
+    source = root / "host-check.rs"
+    source.write_text(program)
+    rlib = root / "libtiny_crypto_host.rlib"
+    exe = root / "host-check"
+    rustc = ["rustc", "--edition=2021", "-L", f"native={native}"]
+    subprocess.run([*rustc, "--crate-type=rlib", "--crate-name", "tiny_crypto_host",
+                    library / "bindings/rust/host.rs", "-l", "dylib=tiny-crypto-c-ffi",
+                    "-o", rlib], check=True)
+    subprocess.run([*rustc, source, "--extern", f"tiny_crypto_host={rlib}", "-o", exe], check=True)
+    env = dict(os.environ, LD_LIBRARY_PATH=str(native), DYLD_LIBRARY_PATH=str(native))
+    execute(page, [exe], cwd=library, env=env)
+
 with tempfile.TemporaryDirectory() as directory:
-    root = Path(directory)
-    (root / "src").mkdir()
-    for topic in TUTORIALS:
+    root = Path(directory) / "trust-check"
+    (root / "src").mkdir(parents=True)
+    (root.parent / "tiny-crypto-c").symlink_to(library, target_is_directory=True)
+    for topic in (*TUTORIALS, "x509-store"):
         page = Path(f"guides/rust/{topic}.md")
         text = page.read_text()
-        features, = re.findall(r"^\s*.*--features ([\w,-]+)$", text, re.M)
+        selections = re.findall(r"^\s*.*--features ([\w,-]+)$", text, re.M)
+        if topic == "x509-store":
+            features = []
+        else:
+            selection, = selections
+            features = selection.split(",")
         programs = re.findall(r"^```rust\n(.*?)^```", text, re.M | re.S)
         if not programs:
             raise ValueError(f"Missing Rust program in {page}")
@@ -31,11 +53,17 @@ edition = "2021"
 
 [dependencies.tiny-crypto-rust]
 path = {json.dumps(str(binding))}
-features = {json.dumps(features.split(','))}
+features = {json.dumps(features)}
 """)
         env = os.environ.copy()
         env.pop("TINY_CRYPTO_CONFIG", None)
         configs = re.findall(r"^```toml\n(.*?)^```", text, re.M | re.S)
+        if topic == "x509-store":
+            if len(programs) != 2 or not configs:
+                raise ValueError(f"{page} needs both safe and host programs and a manifest")
+            safe, host = programs
+            run_host(page, root, host)
+            programs = [safe]
         if configs:
             config, = configs
             manifest = root / f"{topic}.toml"
