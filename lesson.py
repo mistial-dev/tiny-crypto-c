@@ -11,6 +11,11 @@ def check_tlv(page, output):
         raise ValueError(f"{page}: cursor, walk and stream must recover the complete record")
 
 
+def check_piv_objects(page, output):
+    if output.splitlines() != ["36 PIV, 5 Legacy, 12 NEXGEN, 2 on card"]:
+        raise ValueError(f"{page}: check the three catalogs and the on-card certificate count")
+
+
 def check_ccl(page, output):
     if output.splitlines() != ["2 records, revision 2"]:
         raise ValueError(f"{page}: expected two staged records and a published replacement")
@@ -147,6 +152,7 @@ def check_printed_values(page, output):
 # Some chapters contain multiple independent programs. Identify the streaming
 # example by its API calls so the check follows it when sections move.
 STREAM_CALLS = {
+    "piv-card": re.compile(r"(?i)catalog(?:_count|::|\()"),
     "aead": GCM_AAD,
     "tlv": re.compile(r"(?:TC_TLV_walk|tlv::walk|Der::walk|\.tlv_walk|Tlv\.Walk)\s*\("),
     "mac": re.compile(r"(?:set_iv|SetIv|set_chaining_value)\s*\("),
@@ -154,6 +160,7 @@ STREAM_CALLS = {
 CHECKS = {
     "tlv": check_tlv,
     "twic-ccl": check_ccl,
+    "piv-card": check_piv_objects,
     "piv-sm": check_piv_sm,
     "hash": check_hashes,
     "hkdf": check_hkdf,

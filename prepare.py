@@ -116,6 +116,21 @@ def material(lang, stem):
         _, text = cpp_reference(stem)
     else:
         raise ValueError(f"Missing {path}")
+    if stem == "piv-card":
+        code = example_code(lang, text)
+        calls = {
+            "c": ("TC_PIV_catalog_count", "TC_PIV_catalog_at", "TC_PIV_catalog_find",
+                  "TC_PIV_CCC_read", "TC_PIV_key_history_read", "TC_PIV_bit_group_read"),
+            "cpp": ("piv_catalog_count", "piv_catalog_at", "piv_catalog_find", "read_ccc",
+                    "read_key_history", "read_bit_group"),
+            "rust": (".entries", ".get", ".find", "CardCapabilityContainer::read",
+                     "KeyHistory::read", "BitGroup::read"),
+            "python": ("piv_catalog", ".find", "piv_ccc", "piv_key_history", "piv_bit_group"),
+            "dotnet": ("PivCatalog", ".Find", "PivCcc.Read", "PivKeyHistory.Read", "PivBitGroup.Read"),
+        }
+        for call in calls[lang]:
+            if call + "(" not in code:
+                raise ValueError(f"Missing {call} example in {path}")
     if stem == "piv-sm":
         code = example_code(lang, text)
         for method in ("begin", "finish", "protect", "unprotect"):
@@ -158,11 +173,11 @@ def material(lang, stem):
         text += "\n\n" + docs[stem][docs[stem].index("## Inputs and outputs"):]
     if lang == "c" and stem == "der":
         text += "\n\n## Select C readers at build time\n\n" + body(docs[stem]).split("## Read a SHA-256 algorithm identifier", 1)[0] + docs[stem].split("## Readers", 1)[1]
-    if lang == "c" and stem in ("twic-ccl", "tlv", "scp", "x509-crypto", "x509-store", "ec", "md5", "rsa", "osdp-sc", "credential-validation"):
+    if lang == "c" and stem in ("piv-card", "twic-ccl", "tlv", "scp", "x509-crypto", "x509-store", "ec", "md5", "rsa", "osdp-sc", "credential-validation"):
         text += "\n\n## Native reference\n\n" + body(docs[stem])
     if lang == "cpp":
         text += native.example(LIB, stem)
-        if stem in ("credential-validation", "x509-store"):
+        if stem in ("piv-card", "credential-validation", "x509-store"):
             heading, contract = cpp_reference(stem)
             text += "\n\n## " + heading + "\n\n" + contract
         if stem == "x509-crypto":

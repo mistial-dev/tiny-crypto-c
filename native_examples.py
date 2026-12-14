@@ -14,7 +14,7 @@ from catalog import TUTORIALS
 library, prefix = (Path(arg).resolve() for arg in sys.argv[1:])
 for lang, compiler, standard in [('c', 'cc', 'c99'), ('cpp', 'c++', 'c++11')]:
     results = ExampleRun(lang)
-    tutorials = (*TUTORIALS, "examples", "credential-validation", "x509-store", "tlv", "piv-sm", "twic-ccl")
+    tutorials = (*TUTORIALS, "examples", "credential-validation", "x509-store", "tlv", "piv-sm", "twic-ccl", "piv-card")
     if lang == "c":
         tutorials += ("md5", "osdp-sc", "rsa")
     for topic in (*tutorials, 'der', 'twic', 'crc', 'aes-kw', 'scp', 'x509-crypto', 'an10922'):
