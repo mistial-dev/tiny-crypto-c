@@ -15,7 +15,7 @@ for page in Path("dist").rglob("index.html"):
     pages[route] = set(re.findall(r'\bid="([^"]+)"', html))
     for href in set(re.findall(r'<a\s[^>]*?href="([^"]+)"', html)):
         url = urlsplit(urljoin(route, unescape(href)))
-        if not url.netloc and not url.scheme:
+        if (not url.netloc and not url.scheme) or url.netloc == "tiny-crypto.mistial.dev":
             links.setdefault((unquote(url.path), unquote(url.fragment)), route)
 if len(pages) != len(list(Path("src/content/docs").rglob("*.md"))):
     raise SystemExit("Rendered page count differs from source")

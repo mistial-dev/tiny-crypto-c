@@ -11,3 +11,6 @@
 }
 .site-title { font-weight: 750; letter-spacing: -.04em; }
 h1 { letter-spacing: -.035em; overflow-wrap: anywhere; }
+
+.trail { font-size: var(--sl-text-sm); overflow-wrap: anywhere; }
+.trail span { color: var(--sl-color-gray-2); }

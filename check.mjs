@@ -44,6 +44,14 @@ try {
       }
     }
 
+    for (const guide of ["standards", "embedded-cryptography", "smart-cards", "pki"]) {
+      await go(`/${guide}/`);
+      for (const language of languages) {
+        assert.ok(await page.locator(`main .sl-markdown-content a[href^="/${language}/"]`).count(),
+                  `Missing ${language} examples in ${guide}`);
+      }
+    }
+
     for (const language of languages) {
       const path = `/${language}/an10922/`;
       await go(`/${language}/`);

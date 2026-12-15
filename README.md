@@ -17,6 +17,8 @@ python3 prepare.py "$library"
 npm run build
 python3 rust_reference.py "$library"
 python3 links.py
+python3 -m unittest test_verify_site
+python3 verify_site.py
 npm run check
 npm run preview
 ```
@@ -81,10 +83,28 @@ language sections. The PIV secure messaging programs use the synthetic
 exchange in `tests/vectors/piv/synthetic/sm/` to check key confirmation
 and protected traffic.
 
+## Maintain the guide directory
+
+Write a task summary for each language in `descriptions.py`. Name the language,
+the API or input the reader will use, and the result they can check. The same
+summary introduces the chapter. Add a practical check and related chapter
+in `editorial.py`. Application guides and the standards index live in `articles/`.
+
+The build checks the generated routes against the rendered files and sitemap.
+Keep `baseline.json` as a record of published routes. Add new routes after
+publication. Review any intentional removal separately.
+
 ## Publish
 
-Pull requests build the proposed library revision. Pushes to master publish
-the merged revision. A push to gh-pages rebuilds the site against master
-or the pinned 3.0 preview while the family guides await merge. GitHub Pages
-serves the generated artifact. Keep the lockfile here and the build output
-in the artifact.
+A push to gh-pages builds against master. Master calls the workflow pinned
+in its own `.github/workflows/pages.yml`. Update that pin when changing the
+workflow. Pull requests build and verify the proposed revision.
+
+Only a current pair of branch tips can deploy. After deployment the workflow
+runs `python3 verify_site.py --live` with the matching `site-report.json`.
+To repeat that check, download the run's site-verification artifact and run
+the command inside the extracted directory.
+
+If verification fails, inspect the reported URL and source revisions. For a
+broken deployment revert the responsible change on its source branch, update
+the workflow pin if needed and confirm the recovery run passes the live check.

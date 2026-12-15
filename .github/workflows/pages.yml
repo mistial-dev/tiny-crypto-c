@@ -3,6 +3,8 @@ name: Documentation
 on:
   push:
     branches: [gh-pages]
+  pull_request:
+    branches: [gh-pages]
   workflow_call:
 
 permissions:
@@ -10,13 +12,16 @@ permissions:
 
 jobs:
   build:
+    outputs:
+      site: ${{ steps.library.outputs.site }}
+      library: ${{ steps.library.outputs.revision }}
     runs-on: ubuntu-latest
     env:
       ASTRO_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.ref == 'refs/heads/gh-pages' && github.sha || 'gh-pages' }}
+          ref: ${{ (github.ref == 'refs/heads/gh-pages' || github.base_ref == 'gh-pages') && github.sha || 'gh-pages' }}
           persist-credentials: false
       - name: Select the library revision
         id: library
@@ -24,14 +29,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           revision="$GITHUB_SHA"
-          if [[ "$GITHUB_REF" == refs/heads/gh-pages ]]; then
+          if [[ "$GITHUB_REF" == refs/heads/gh-pages || "$GITHUB_BASE_REF" == gh-pages ]]; then
             revision=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
-            # Use the signed preview until the family guides reach master.
-            files=$(gh api "repos/$GITHUB_REPOSITORY/contents/docs?ref=$revision" --jq '.[].name')
-            if ! grep -qxF README-C.md <<<"$files"; then
-              revision=dde091444338dce8a367510b526b82287a2cb101
-            fi
           fi
+          echo "site=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,7 +90,16 @@ jobs:
           npm run build
           python3 rust_reference.py library
           python3 links.py
+          python3 -m unittest test_verify_site
+          python3 verify_site.py
           npm run check
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: site-verification
+          path: |
+            verify_site.py
+            site-report.json
+          if-no-files-found: error
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist
@@ -99,6 +109,7 @@ jobs:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/gh-pages')
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
@@ -108,6 +119,27 @@ jobs:
       group: github-pages
       cancel-in-progress: false
     steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-verification
+      - name: Check that both source branches still match this build
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE: ${{ needs.build.outputs.site }}
+          LIBRARY: ${{ needs.build.outputs.library }}
+        run: |
+          site=$(gh api "repos/$GITHUB_REPOSITORY/commits/gh-pages" --jq .sha)
+          library=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
+          if [[ "$site" == "$SITE" && "$library" == "$LIBRARY" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Superseded by site $site and library $library"
+          fi
       - name: Publish documentation
+        if: steps.current.outputs.publish == 'true'
         id: publish
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Verify every published page and sitemap
+        if: steps.current.outputs.publish == 'true'
+        run: python3 verify_site.py --live

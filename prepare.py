@@ -4,6 +4,8 @@
 from functools import lru_cache
 
 import constants
+from descriptions import DESCRIPTIONS
+from editorial import ARTICLES, PACKAGES, PRACTICE, SHARED, TITLES, metadata, path as route_path
 import native
 from lesson import STREAM_CALLS
 import json
@@ -18,6 +20,7 @@ from catalog import CHAPTERS, TUTORIALS, TUTORIAL_SECTIONS, CPP_SECTIONS, TASKS,
 LIB = Path(sys.argv[1]).resolve()
 REV = subprocess.check_output(["git", "-C", LIB, "rev-parse", "HEAD"], text=True).strip()
 REPO = "https://github.com/mistial-dev/tiny-crypto-c"
+SITE_REV = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
 OUT = Path("src/content/docs")
 LANG = {"c": "C", "cpp": "C++", "rust": "Rust", "python": "Python", "dotnet": ".NET"}
 CHAPTER = {stem: slug for group in CHAPTERS.values()
@@ -78,15 +81,16 @@ def write(slug, text, source="", language="", links=""):
     title, body = text.split("\n", 1)
     if not title.startswith("# ") or slug in titles:
         raise ValueError((slug, title))
-    titles[slug] = title[2:].replace("`", "")
+    titles[slug] = TITLES.get(slug, title[2:].replace("`", ""))
     parts = re.split(r"(^```.*?^```[^\n]*)", body, flags=re.M | re.S)
     for i in range(0, len(parts), 2):
         parts[i] = re.sub(r"(\]\(|^\[[^\]]+\]: +)([^\s)]+)",
                           lambda m: m[1] + resolve(m[2], source, language), parts[i], flags=re.M)
     page = OUT / (slug + ".md")
     page.parent.mkdir(parents=True, exist_ok=True)
-    page.write_text(f"---\ntitle: {json.dumps(titles[slug])}\n---\n\n{links}\n\n"
-                    + "".join(parts).strip() + "\n")
+    description = DESCRIPTIONS[slug] if "/" in slug else SHARED[slug]
+    front = metadata(slug, titles[slug], description, LANG, f"{REV}:{SITE_REV}")
+    page.write_text(front + "\n\n" + links + "\n\n" + "".join(parts).strip() + "\n")
 
 
 def body(text):
@@ -283,7 +287,12 @@ def material(lang, stem):
         else:
             contract = contract.replace("## Length limits", "## Native length limits")
         text += "\n\n" + contract
-    return (TASKS.get(stem, "").replace("{lang}", lang) + "\n\n" + text).strip()
+    task = TASKS.get(stem, "").replace("{lang}", lang)
+    if lang == "c" and stem == "an10922":
+        task += ("\n\nThe C example below uses a different system identifier, "
+                 "`door`. To reproduce the NXP result, use all seven bytes of "
+                 "`NXP Abu` instead and size the input array for 17 bytes.")
+    return (task + "\n\n" + text).strip()
 
 
 # Match the runnable code so a paragraph mentioning a mode cannot replace it.
@@ -490,7 +499,9 @@ def chapter(lang, slug, label, stems):
     links = [f"[{LANG[lang]} guides](/{lang}/)"]
     links += [f"[{name}](/{other}/{slug}/)" for other, name in LANG.items()
               if other != lang and (not stems or any(supported(other, s) for s in stems))]
-    sections = [f"# {label} in {LANG[lang]}"]
+    if slug == "scp" and lang in ("cpp", "dotnet"):
+        label = "GlobalPlatform SCP03"
+    sections = [f"# {label} in {LANG[lang]}", DESCRIPTIONS[route]]
     if not stems or slug == "twic":
         sections.append(material(lang, slug))
     for stem in available:
@@ -505,6 +516,12 @@ def chapter(lang, slug, label, stems):
             content = re.sub(r"^##(?=#* )", "###", content, flags=re.M)
             sections.append(f'<span id="{stem}"></span>\n\n## {heading}')
         sections.append(content)
+    if route == "cpp/scp":
+        sections.append("For cards using Triple DES, see [SCP01 and SCP02 in C++](/cpp-scp-tdea/).")
+    exercise, advice, next_topic = PRACTICE[slug]
+    next_label = next(group[next_topic][0] for group in CHAPTERS.values() if next_topic in group)
+    sections.append(f"## {exercise}\n\n{advice}\n\n"
+                    f"Related guide: [{next_label} in {LANG[lang]}](/{lang}/{next_topic}/).")
     text = "\n\n".join(sections)
     if stems and not example_code(lang, text):
         raise ValueError(f"{route} needs an example in {LANG[lang]}")
@@ -532,10 +549,21 @@ def guide_directory():
 native.check_example_builds()
 for page in OUT.rglob("*.md"):
     page.unlink()
-sidebar = [group("Tiny-Crypto", ["guide", *LANG], False)]
+if set(PRACTICE) != {slug for group in CHAPTERS.values() for slug in group}:
+    raise ValueError("Every task needs a practical exercise")
+for article in ARTICLES:
+    text = Path(f"articles/{article}.md").read_text()
+    for line in text.splitlines():
+        if "[C](" in line:
+            for code, name in LANG.items():
+                if f"[{name}](/{code}/" not in line:
+                    raise ValueError(f"{article} needs a {name} link in {line}")
+    write(article, text)
+hubs = " · ".join(f"[{titles[key]}](/{key}/)" for key in ARTICLES)
+sidebar = [group("Tiny-Crypto", ["guide", *LANG], False), group("By application and standard", ARTICLES, False)]
 for lang, name in LANG.items():
     categories = []
-    index = ["## Operation guides"]
+    index = [PACKAGES[lang], hubs, "## Operation guides"]
     for category, chapters in CHAPTERS.items():
         items = [chapter(lang, slug, *entry) for slug, entry in chapters.items()]
         items = [item for item in items if item]
@@ -549,6 +577,9 @@ for lang, name in LANG.items():
     _, rest = text.split("\n# ", 1)
     heading, content = rest.split("\n", 1)
     intro, rest = content.strip().split("\n\n", 1)
+    if lang == "python":
+        rest = rest.replace("python -m pip install ./bindings/python",
+                            "# For a source install instead of the PyPI wheel:\n# python -m pip install ./bindings/python")
     write(lang, f"# {heading}\n\n{intro}\n\n" + "\n\n".join(index) + "\n\n" + rest, file, lang)
 for file, slug in routes.items():
     if slug not in OPS and slug not in LANG:
@@ -557,15 +588,15 @@ for file, slug in routes.items():
             before, marker, after = text.partition("## Features")
             if not marker:
                 raise ValueError("Missing location for the guide directory")
-            text = before + guide_directory() + "\n\n" + marker + after
+            text = before + hubs + "\n\n" + guide_directory() + "\n\n" + marker + after
         write(slug, text, file)
 sidebar.append(group("Build and reference", sorted(k for k in titles
-                                                   if "/" not in k and k not in LANG and k not in ("guide", "index"))))
+                                                   if "/" not in k and k not in LANG and k not in ARTICLES and k not in ("guide", "index"))))
+if set(titles) != set(SHARED) | set(DESCRIPTIONS):
+    raise ValueError("Metadata and published routes differ")
+if missing:
+    raise ValueError(f"Missing language material: {missing}")
 native.link_examples(OUT / "c")
+Path("routes.json").write_text(json.dumps(sorted(map(route_path, titles)), indent=2) + "\n")
 Path("navigation.json").write_text(json.dumps(sidebar, indent=2))
 print(f"{len(titles)} pages from {REV}")
-
-
-if missing:
-    message = "Missing binding guides:\n" + "\n".join(missing)
-    raise SystemExit(message)
