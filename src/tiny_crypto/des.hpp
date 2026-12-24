@@ -18,7 +18,7 @@ namespace tiny_crypto {
 
 #if TC_DES_PUBLIC
 /** DES or TDEA cipher. init selects single DES for an 8-byte key and TDEA for a
- * 16- or 24-byte bundle when TC_DES_ENABLE_TDES is set. A failed init leaves
+ * 16- or 24-byte bundle when enabled by the DES context profile. A failed init leaves
  * the object unkeyed, and later cipher calls return TC_ERROR. Keys and IVs are
  * borrowed spans that must stay disjoint from the object. Mode calls transform
  * data in place under the rules of des.h. The destructor clears the context. */

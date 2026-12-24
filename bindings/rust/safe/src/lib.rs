@@ -436,8 +436,6 @@ mod aes_key;
 pub mod apdu;
 #[cfg(tc_capability = "blake2")]
 pub mod blake2;
-#[cfg(any(tc_capability = "blowfish", tc_capability = "lrp"))]
-pub mod legacy_ciphers;
 #[cfg(any(tc_aes_block_encrypt, tc_aes_block_decrypt))]
 pub mod block;
 #[cfg(any(
@@ -494,6 +492,8 @@ mod der_algorithm;
     tc_x509_digest_input
 ))]
 mod digest_algorithm;
+#[cfg(any(tc_capability = "blowfish", tc_capability = "lrp"))]
+pub mod legacy_ciphers;
 #[cfg(tc_capability = "osdp-sc")]
 pub mod osdp_sc;
 #[cfg(any(
