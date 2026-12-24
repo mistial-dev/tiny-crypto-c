@@ -4,6 +4,30 @@
 
 # Changelog
 
+## 3.0.1
+
+### Added
+
+- Select the DES context size with `TINY_CRYPTO_DES_CONTEXT_MAX_KEYS`. The
+  `d40` profile accepts 8-byte DES and 16-byte two-key TDEA keys and stores
+  two schedules. Four contexts save 384 bytes with constant-time DES on AVR
+  and Cortex-M4. The `single` profile accepts 8-byte keys. The default
+  `full` profile retains the existing layout and key lengths. Build every
+  user of `TC_DES_ctx` with the same configuration.
+- Document DESFire D40 send and receive chaining with the existing CBC APIs.
+  Tests replay a dfc-core EV3 handshake and verify two-key chaining.
+- Add opt-in Blowfish ECB encryption and decryption and CBC decryption.
+- Add opt-in NXP AN12304 LRP evaluation, LRICB for complete blocks, and CMAC.
+  Callers supply padding, counter allocation, and protocol framing.
+
+Both new ciphers are available through C, C++, safe Rust, and the host ABI
+bindings. The host ABI major version remains 3.
+
+### Packaging
+
+- Registry publication requires successful tag CI and a full verification
+  run on the exact release commit.
+
 ## 3.0.0
 
 Version 3.0.0 changes public C layouts and C++ block cipher interfaces. Rebuild consumers

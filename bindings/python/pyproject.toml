@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tiny-crypto-python"
-version = "3.0.0"
+version = "3.0.1"
 readme = "README.md"
 description = "Tiny-Crypto-Python for hashing, signature verification and smart card protocols with Tiny-Crypto-C"
 requires-python = ">=3.9"
