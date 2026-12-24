@@ -17,6 +17,8 @@ internal static unsafe partial class Program
                 Mode.AesDynamicBlock or Mode.AesDynamicCbc => enabled && length is 16 or 24 or 32,
                 Mode.AesCtr => enabled && length == 16,
                 Mode.AesCbc or Mode.AesEcb or Mode.AesOfb => full && length == 16,
+                Mode.BlowfishEcb => full,
+                Mode.BlowfishCbc => full && direction == CipherDirection.Decrypt,
                 _ => full && length is 8 or 16 or 24,
             };
             Require(Cipher.IsAvailable(mode, direction, length) == available,
@@ -48,6 +50,22 @@ internal static unsafe partial class Program
         CheckCounterLimit(Convert.FromHexString(key), Convert.FromHexString(ctr));
         if (!full)
             return;
+
+        CheckCipher(Mode.BlowfishEcb, "0000000000000000", null, "0000000000000000",
+            "4ef997456198dd78");
+        var lrpKey = Convert.FromHexString("567826b8da8e768432a9548dbe4aa3a0");
+        var lrpOutput = new byte[16];
+        Lrp.Evaluate(lrpKey, 2, Convert.FromHexString("1359"), 4, true, lrpOutput);
+        Require(lrpOutput.AsSpan().SequenceEqual(Convert.FromHexString("1ba2c0c578996bc497dd181c6885a9dd")),
+            "LRP evaluation mismatch.");
+        Array.Clear(lrpOutput);
+        Lrp.Crypt(lrpKey, 0, 4, CipherDirection.Encrypt, lrpOutput);
+        Lrp.Crypt(lrpKey, 0, 4, CipherDirection.Decrypt, lrpOutput);
+        Require(lrpOutput.AsSpan().SequenceEqual(new byte[16]), "LRICB round trip mismatch.");
+        Lrp.Cmac(Convert.FromHexString("63a0169b4d9fe42c72b2784c806eac21"), 0,
+            ReadOnlySpan<byte>.Empty, lrpOutput);
+        Require(lrpOutput.AsSpan().SequenceEqual(Convert.FromHexString("0e07c601970814a4176fda633c6fc3de")),
+            "LRP-CMAC mismatch.");
 
         CheckCipher(Mode.AesEcb, key, null, block, ecb);
         CheckCipher(Mode.AesCbc, key, iv, message, cbc, split: 16);

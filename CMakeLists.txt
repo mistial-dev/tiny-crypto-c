@@ -142,7 +142,7 @@ if(TINY_CRYPTO_BUILD_FFI)
     ffi/gzip.c ffi/ec.c
     ffi/scp03.c ffi/scp11.c ffi/scp11_certificates.c ffi/scp_aes.c
     ffi/aead.c ffi/an10922.c ffi/hash.c ffi/hkdf.c ffi/kbkdf.c ffi/key_wrap.c ffi/key_challenge.c ffi/mac.c
-    ffi/osdp_sc.c ffi/rsa.c ffi/rsa_operations.c ffi/rsa_keygen.c ffi/scp_tdea.c ffi/siv.c ffi/cipher.c ffi/stream.c ffi/tlv.c ffi/apdu.c
+    ffi/osdp_sc.c ffi/rsa.c ffi/rsa_operations.c ffi/rsa_keygen.c ffi/scp_tdea.c ffi/siv.c ffi/cipher.c ffi/stream.c ffi/tlv.c ffi/apdu.c ffi/lrp.c
     ffi/cms.c ffi/der.c ffi/eac_cvc.c ffi/lds.c ffi/identity.c ffi/piv_objects.c ffi/piv_identifiers.c ffi/piv_report.c
     ffi/piv_biometric.c ffi/piv_security.c ffi/twic_ccl.c
     ffi/x509_extensions.c ffi/x509_lists.c ffi/x509_checks.c ffi/x509_crl.c ffi/x509_crl_prepare.c ffi/x509_path.c ffi/x509_ocsp.c ffi/x509_trust_anchor.c

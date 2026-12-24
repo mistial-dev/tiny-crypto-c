@@ -2033,6 +2033,16 @@ if(TINY_CRYPTO_BUILD_TESTS)
   target_compile_definitions(test_des_fast PRIVATE
     CAVP_VECTOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/des/cavp")
 
+  foreach(sbox 1 2)
+    tc_add_test_library(tiny-crypto-c-test-des-d40-${sbox}
+      src/common.c ${tc_des_sources})
+    target_compile_definitions(tiny-crypto-c-test-des-d40-${sbox} PUBLIC
+      TC_ENABLE_DES=1 TC_DES_ENABLE_ECB=1 TC_DES_ENABLE_CBC=1 TC_DES_ENABLE_TDES=1
+      TC_DES_CONTEXT_MAX_KEYS=2 TC_DES_SBOX_MODE=${sbox})
+    tc_add_c_test(test_des_context_d40_${sbox} tiny-crypto-c-test-des-d40-${sbox}
+      tests/des/context_width_test.c)
+  endforeach()
+
   if(TINY_CRYPTO_TEST_FULL)
     tc_add_test_library(tiny-crypto-c-test-des-cmac-cavp
       src/common.c ${tc_des_sources})
@@ -2118,6 +2128,18 @@ if(TINY_CRYPTO_BUILD_TESTS)
       TC_BLAKE2_KAT_DIR="${PROJECT_SOURCE_DIR}/tests/vectors/blake2")
   endif()
   tc_add_c_test(test_stream tiny-crypto-c-test tests/stream/test.c)
+  tc_add_test_library(tiny-crypto-c-test-blowfish src/common.c src/blowfish.c src/block_modes.c)
+  target_compile_definitions(tiny-crypto-c-test-blowfish PUBLIC TC_ENABLE_BLOWFISH=1)
+  tc_add_c_test(test_blowfish tiny-crypto-c-test-blowfish tests/blowfish_test.c)
+  tc_add_test_library(tiny-crypto-c-test-lrp src/common.c src/lrp.c src/aes.c src/mac_core.c)
+  target_compile_definitions(tiny-crypto-c-test-lrp PUBLIC TC_ENABLE_AES=1 TC_ENABLE_LRP=1)
+  tc_add_c_test(test_lrp tiny-crypto-c-test-lrp tests/lrp_test.c)
+  if(tc_build_cpp_tests)
+    tc_add_linked_test(test_cpp_legacy_ciphers tiny-crypto-c-test-lrp
+      tests/cpp/legacy_ciphers.cpp tests/cpp/main.cpp)
+    target_link_libraries(test_cpp_legacy_ciphers PRIVATE tiny-crypto-c-test-blowfish)
+    target_include_directories(test_cpp_legacy_ciphers PRIVATE tests/support)
+  endif()
   tc_add_c_test(test_hkdf tiny-crypto-c-test tests/kdf/hkdf_test.c)
   target_include_directories(test_hkdf PRIVATE tests/kdf)
   tc_add_linked_test(test_hkdf_example tiny-crypto-c-test examples/hkdf.c)

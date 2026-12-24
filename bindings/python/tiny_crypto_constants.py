@@ -1334,6 +1334,10 @@ class Host:
     """Select BLAKE2b as the digest algorithm."""
     BLAKE2S = 8
     """Select BLAKE2s as the digest algorithm."""
+    BLOWFISH_CBC = 16
+    """Decrypt whole blocks in legacy Blowfish CBC mode."""
+    BLOWFISH_ECB = 15
+    """Transform one eight-byte Blowfish block."""
     BRAINPOOL_P256 = 1256
     """Select the brainpoolP256r1 elliptic curve."""
     BRAINPOOL_P384 = 1384

@@ -1780,6 +1780,8 @@ enum {
   TC_FFI_DES_CFB1,
   TC_FFI_DES_CFB8,
   TC_FFI_DES_CFB64,
+  TC_FFI_BLOWFISH_ECB,
+  TC_FFI_BLOWFISH_CBC,
 };
 enum { TC_FFI_ENCRYPT = 1, TC_FFI_DECRYPT = 2 };
 
@@ -1812,6 +1814,18 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cipher_update_bits(const TC_FFI_workspace*
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cipher_clear(const TC_FFI_workspace* workspace);
 
 enum { TC_FFI_CHACHA20 = 1, TC_FFI_SALSA20 = 2 };
+
+/** Evaluate AN12304 LRP with a 16-byte key, packed nibbles, and 16 bytes of output. */
+TC_FFI_API int32_t TC_FFI_CALL TC_FFI_lrp_eval(TC_FFI_bytes key, uint32_t index, TC_FFI_bytes input,
+                                               size_t nibbles, uint32_t finalize, uint8_t* output,
+                                               size_t capacity);
+/** Transform complete LRICB blocks in place, starting at the supplied 32-bit counter. */
+TC_FFI_API int32_t TC_FFI_CALL TC_FFI_lrp_crypt(TC_FFI_bytes key, uint32_t index, uint32_t counter,
+                                                uint32_t direction, uint8_t* data, size_t length);
+/** Compute the full 16-byte AN12304 CMAC. */
+TC_FFI_API int32_t TC_FFI_CALL TC_FFI_lrp_cmac(TC_FFI_bytes key, uint32_t index,
+                                               TC_FFI_bytes message, uint8_t* output,
+                                               size_t capacity);
 
 /** Streaming GCM encryption (SP 800-38D sections 7.1 and 8). Use a unique
  * nonce for every message under a key. The size query takes key bytes and

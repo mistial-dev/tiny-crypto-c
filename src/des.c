@@ -528,7 +528,11 @@ void tc_des_encrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLE
 #if TC_DES_TDEA_PRIMITIVE
   if (triple) {
     tc_des_cipher_block(&sk[16], block, 1);
+#if TC_DES_CONTEXT_KEYS == 2
+    tc_des_cipher_block(&sk[triple == TC_DES_SCHEDULE_REUSE_FIRST ? 0 : 32], block, 0);
+#else
     tc_des_cipher_block(&sk[32], block, 0);
+#endif
   }
 #else
   (void)triple;
@@ -543,7 +547,11 @@ void tc_des_decrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLE
   const TC_DES_round_key* sk = (const TC_DES_round_key*)schedule;
 #if TC_DES_TDEA_PRIMITIVE
   if (triple) {
+#if TC_DES_CONTEXT_KEYS == 2
+    tc_des_cipher_block(&sk[triple == TC_DES_SCHEDULE_REUSE_FIRST ? 0 : 32], block, 1);
+#else
     tc_des_cipher_block(&sk[32], block, 1);
+#endif
     tc_des_cipher_block(&sk[16], block, 0);
   }
 #else

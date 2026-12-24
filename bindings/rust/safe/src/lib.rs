@@ -285,6 +285,8 @@ fn optional_span(bytes: Option<&[u8]>) -> tiny_crypto_c_sys::TC_bytes {
     tc_capability = "chacha20",
     tc_capability = "salsa20",
     tc_capability = "blake2",
+    tc_capability = "blowfish",
+    tc_capability = "lrp",
     tc_hkdf_output,
     tc_kbkdf,
     tc_rsa_raw_public,
@@ -490,6 +492,8 @@ mod der_algorithm;
     tc_x509_digest_input
 ))]
 mod digest_algorithm;
+#[cfg(any(tc_capability = "blowfish", tc_capability = "lrp"))]
+pub mod legacy_ciphers;
 #[cfg(tc_capability = "osdp-sc")]
 pub mod osdp_sc;
 #[cfg(any(

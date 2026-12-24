@@ -223,6 +223,8 @@ class CipherMode(IntEnum):
     """One-bit feedback. Pass bit_length for an incomplete final byte."""
     DES_CFB8 = 13
     DES_CFB64 = 14
+    BLOWFISH_ECB = 15
+    BLOWFISH_CBC = 16
 
 
 class CipherDirection(IntEnum):
@@ -757,6 +759,9 @@ _SIGNATURES = {
     "hkdf_extract_parts": (ffi.c_int32, (*_KDF_PARTS, *_OUTPUT)),
     "hkdf_derive_parts": (ffi.c_int32, (*_KDF_PARTS, *_INPUT, *_OUTPUT)),
     "hkdf_size": (ffi.c_size_t, (ffi.c_uint32, ffi.c_uint32)),
+    "lrp_eval": (ffi.c_int32, (_Span, ffi.c_uint32, _Span, ffi.c_size_t, ffi.c_uint32, *_OUTPUT)),
+    "lrp_crypt": (ffi.c_int32, (_Span, ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, *_OUTPUT)),
+    "lrp_cmac": (ffi.c_int32, (_Span, ffi.c_uint32, _Span, *_OUTPUT)),
     "hkdf_extract": (ffi.c_int32, (*_KDF_INPUT, *_OUTPUT)),
     "hkdf_expand": (ffi.c_int32, (*_KDF_INPUT, *_OUTPUT)),
     "hkdf_derive": (ffi.c_int32, (*_KDF_INPUT, *_INPUT, *_OUTPUT)),
@@ -6363,6 +6368,30 @@ class Crypto:
         status = self._ops["sskdf_derive_parts"](_digest_id(algorithm), *_span(secret),
                                                 parts, len(parts), buffer, ffi.sizeof(buffer))
         _check(status, "SSKDF")
+
+    def lrp_eval(self, key: bytes, index: int, packed: bytes, nibbles: int,
+                 *, finalize: bool = True) -> bytes:
+        """Evaluate up to 32 high-first nibbles and return the 16-byte result."""
+        if not 0 <= nibbles <= 32 or not isinstance(finalize, bool):
+            raise ValueError("invalid LRP evaluation parameters")
+        result = (ffi.c_uint8 * 16)()
+        _check(self._ops["lrp_eval"](_field_span(key), _uint32(index), _field_span(packed),
+                                     nibbles, finalize, result, len(result)), "LRP evaluation")
+        return bytes(result)
+
+    def lrp_crypt(self, key: bytes, index: int, counter: int, direction: CipherDirection,
+                  data: bytearray) -> None:
+        """Apply LRICB to whole blocks in place using the supplied starting counter."""
+        output = _destination(data, allow_empty=True)
+        _check(self._ops["lrp_crypt"](_field_span(key), _uint32(index), _uint32(counter),
+                                      _uint32(direction), output, ffi.sizeof(output)), "LRICB")
+
+    def lrp_cmac(self, key: bytes, index: int, data: bytes) -> bytes:
+        """Return a full 16-byte AN12304 CMAC."""
+        result = (ffi.c_uint8 * 16)()
+        _check(self._ops["lrp_cmac"](_field_span(key), _uint32(index), _field_span(data),
+                                     result, len(result)), "LRP-CMAC")
+        return bytes(result)
 
     def hkdf_size(self, algorithm: Digest, operation: HkdfOperation) -> int:
         """Return the digest length in bytes, or zero when the operation is unavailable."""

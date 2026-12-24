@@ -23,6 +23,7 @@ pub mod identity;
 pub mod kdf;
 pub mod key_challenge;
 pub mod lds;
+pub mod lrp;
 pub mod mac;
 pub mod osdp;
 pub mod parse;

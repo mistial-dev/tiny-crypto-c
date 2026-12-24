@@ -537,6 +537,19 @@ choose an enabled key width at initialization.
 1. Check each result. Counter exhaustion and a completed CFB64 message
    require a new IV. Clear the storage with `TC_FFI_cipher_clear` on every exit.
 
+When Blowfish is enabled, `TC_FFI_BLOWFISH_ECB` processes one 8-byte block.
+`TC_FFI_BLOWFISH_CBC` supports decryption and uses an 8-byte IV. Both use the
+same workspace interface as the other block ciphers.
+
+### NXP LRP
+
+The optional AN12304 host operations take a 16-byte AES key and an updated key
+index from 0 through 3. `TC_FFI_lrp_eval` accepts up to 32 packed nibbles, high
+nibble first. `TC_FFI_lrp_crypt` transforms complete blocks in place and rejects
+an exhausted 32-bit counter range. `TC_FFI_lrp_cmac` writes the full 16-byte tag.
+Each call clears its temporary key state. The caller supplies padding, protocol
+counters, framing and any tag truncation required by the protocol.
+
 ### PIV secure messaging
 
 #### Protect commands on a PIV link

@@ -1953,6 +1953,9 @@ def check_ciphers(crypto, enabled, full):
         else:
             widths = (16,) if full else ()
         for direction in Direction:
+            if mode == Mode.BLOWFISH_ECB or mode == Mode.BLOWFISH_CBC:
+                widths = ((8, 15, 16, 24, 32) if full and
+                          (mode == Mode.BLOWFISH_ECB or direction == Direction.DECRYPT) else ())
             for size in (8, 15, 16, 24, 32):
                 expect(f"{mode.name} {direction.name} {size} bytes",
                        query(mode, direction, size) > 0, size in widths)
@@ -5091,6 +5094,20 @@ def check_crypto_python(path, enabled, full):
     check_gcm_stream(crypto, full)
     check_stream_ciphers(crypto, full)
     check_ciphers(crypto, enabled, full)
+    if full:
+        from tiny_crypto import CipherDirection as Direction, CipherMode as Mode
+        check_cipher_vector(crypto, Mode.BLOWFISH_ECB, bytes(8), None, bytes(8),
+                            bytes.fromhex("4ef997456198dd78"))
+        key = bytes.fromhex("567826b8da8e768432a9548dbe4aa3a0")
+        expect("LRP evaluation", crypto.lrp_eval(key, 2, bytes.fromhex("1359"), 4),
+               bytes.fromhex("1ba2c0c578996bc497dd181c6885a9dd"))
+        data = bytearray(16)
+        crypto.lrp_crypt(key, 0, 4, Direction.ENCRYPT, data)
+        crypto.lrp_crypt(key, 0, 4, Direction.DECRYPT, data)
+        expect("LRICB round trip", data, bytes(16))
+        expect("LRP CMAC", crypto.lrp_cmac(bytes.fromhex("63a0169b4d9fe42c72b2784c806eac21"),
+                                           0, b""),
+               bytes.fromhex("0e07c601970814a4176fda633c6fc3de"))
     check_rsa_python(crypto, full)
     key = bytes.fromhex(PUBLIC_KEY)
     signature = bytes.fromhex(SIGNATURE)

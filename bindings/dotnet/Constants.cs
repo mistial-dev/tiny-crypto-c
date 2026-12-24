@@ -1334,6 +1334,10 @@ public static class HostConstants
     public const int Blake2B = 7;
     /// <summary>Select BLAKE2s as the digest algorithm. See <c>TC_FFI_BLAKE2S</c>.</summary>
     public const int Blake2S = 8;
+    /// <summary>Decrypt whole blocks in legacy Blowfish CBC mode. See <c>TC_FFI_BLOWFISH_CBC</c>.</summary>
+    public const int BlowfishCbc = 16;
+    /// <summary>Transform one eight-byte Blowfish block. See <c>TC_FFI_BLOWFISH_ECB</c>.</summary>
+    public const int BlowfishEcb = 15;
     /// <summary>Select the brainpoolP256r1 elliptic curve. See <c>TC_FFI_BRAINPOOL_P256</c>.</summary>
     public const int BrainpoolP256 = 1256;
     /// <summary>Select the brainpoolP384r1 elliptic curve. See <c>TC_FFI_BRAINPOOL_P384</c>.</summary>

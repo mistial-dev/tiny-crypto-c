@@ -52,6 +52,10 @@ pub enum Mode {
     DesCfb8 = ffi::TC_FFI_DES_CFB8,
     /// Feed back one full DES block per step.
     DesCfb64 = ffi::TC_FFI_DES_CFB64,
+    /// Process one eight-byte Blowfish block.
+    BlowfishEcb = ffi::TC_FFI_BLOWFISH_ECB,
+    /// Decrypt complete Blowfish CBC blocks using an eight-byte IV.
+    BlowfishCbc = ffi::TC_FFI_BLOWFISH_CBC,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

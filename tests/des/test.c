@@ -74,6 +74,40 @@ TC_TEST(test_des_cbc)
   return MUNIT_OK;
 }
 
+TC_TEST(test_desfire_d40_capture)
+{
+  /* dfc-core 65d1e412, hardware_genuine_ev3_4k_handshakes.vec, D40 exchange.
+   * The all-zero lab key lets single DES reproduce the default TDEA bundle. */
+  static const uint8_t key[8] = {0};
+  static const uint8_t iv[8] = {0};
+  static const uint8_t reader_input[16] = {0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7,
+                                           0x6d, 0x1a, 0x50, 0x78, 0x08, 0xdc, 0x3e, 0xd5};
+  static const uint8_t reader_token[16] = {0x05, 0xee, 0xc3, 0x1f, 0x1e, 0x6a, 0x0c, 0xc3,
+                                           0xbe, 0x18, 0xa2, 0x28, 0x4e, 0x3d, 0xb3, 0x64};
+  static const uint8_t card_token[8] = {0x26, 0xac, 0xed, 0x3c, 0x77, 0x1e, 0xf9, 0xa0};
+  static const uint8_t card_output[8] = {0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa0};
+  struct TC_DES_ctx ctx;
+  uint8_t buffer[16];
+
+  munit_assert_int(des_init_with_iv(&ctx, key, sizeof key, iv), ==, TC_OK);
+  memcpy(buffer, reader_input, sizeof buffer);
+  munit_assert_int(TC_DES_CBC_encrypt_inverse(&ctx, (TC_buffer){buffer, 8}), ==, TC_OK);
+  munit_assert_int(TC_DES_CBC_encrypt_inverse(&ctx, (TC_buffer){buffer + 8, 8}), ==, TC_OK);
+  munit_assert_memory_equal(sizeof buffer, buffer, reader_token);
+  munit_assert_memory_equal(sizeof iv, ctx.iv, reader_token + 8);
+
+  munit_assert_int(TC_DES_set_iv(&ctx, (TC_bytes){iv, sizeof iv}), ==, TC_OK);
+  munit_assert_int(TC_DES_CBC_decrypt_inverse(&ctx, (TC_buffer){buffer, sizeof buffer}), ==, TC_OK);
+  munit_assert_memory_equal(sizeof buffer, buffer, reader_input);
+
+  memcpy(buffer, card_token, sizeof card_token);
+  munit_assert_int(TC_DES_set_iv(&ctx, (TC_bytes){iv, sizeof iv}), ==, TC_OK);
+  munit_assert_int(TC_DES_CBC_decrypt(&ctx, (TC_buffer){buffer, sizeof card_token}), ==, TC_OK);
+  munit_assert_memory_equal(sizeof card_output, buffer, card_output);
+  TC_DES_ctx_clear(&ctx);
+  return MUNIT_OK;
+}
+
 /* CBC with the block primitive swapped: C_i = D_K(P_i XOR C_{i-1}). */
 TC_TEST(test_des_cbc_inverse)
 {
@@ -2038,6 +2072,7 @@ static MunitTest test_suite_tests[] = {
 #if TC_DES_ENABLE_CBC
     {"/des_cbc", test_des_cbc, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/des_cbc_inverse", test_des_cbc_inverse, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/desfire_d40_capture", test_desfire_d40_capture, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
 #endif
 #if TC_DES_ENABLE_CTR
     {"/des_ctr", test_des_ctr, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

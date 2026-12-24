@@ -182,6 +182,8 @@ dependency that `config.h` requires.
 | `TINY_CRYPTO_ENABLE_CHACHA20`          | OFF       | OFF       | OFF       | OFF       | ChaCha20 with a 96-bit nonce (RFC 8439)                            |
 | `TINY_CRYPTO_ENABLE_SALSA20`           | OFF       | OFF       | OFF       | OFF       | Salsa20/20 with a 64-bit nonce                                     |
 | `TINY_CRYPTO_ENABLE_BLAKE2`            | OFF       | OFF       | OFF       | OFF       | BLAKE2b and BLAKE2s, including keyed mode                          |
+| `TINY_CRYPTO_ENABLE_BLOWFISH`          | OFF       | OFF       | OFF       | OFF       | Blowfish block operations and CBC decryption                       |
+| `TINY_CRYPTO_ENABLE_LRP`               | OFF       | OFF       | OFF       | OFF       | NXP AN12304 evaluation, LRICB and CMAC                             |
 | `TINY_CRYPTO_ENABLE_HKDF`              | OFF       | OFF       | OFF       | ON        | RFC 5869 HKDF over the enabled HMAC-SHA algorithms                 |
 | `TINY_CRYPTO_HKDF_SHA1_EXTRACT`        | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Extract a pseudorandom key                                         |
 | `TINY_CRYPTO_HKDF_SHA1_EXPAND`         | SHA-1     | SHA-1     | SHA-1     | SHA-1     | Expand a pseudorandom key                                          |
@@ -622,6 +624,7 @@ are reserved for test builds.
 | `TINY_CRYPTO_AES_DYNAMIC_WIDTHS`                       | `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `128-192-256`   |
 | `TINY_CRYPTO_AES_SBOX_MODE`                            | `constant-time`, `runtime`, `fast`, `packed`, `runtime-words`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `constant-time` |
 | `TINY_CRYPTO_DES_SBOX_MODE`                            | `constant-time`, `fast`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `constant-time` |
+| `TINY_CRYPTO_DES_CONTEXT_MAX_KEYS`                     | `single`, `d40`, `full`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `full`          |
 | `TINY_CRYPTO_AES_GCM_SEAL_WIDTHS`                      | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `configured`    |
 | `TINY_CRYPTO_AES_GCM_SEAL_ONESHOT_WIDTHS`              | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `none`          |
 | `TINY_CRYPTO_AES_GCM_SEAL_STREAM_WIDTHS`               | `none`, `128`, `192`, `128-192`, `256`, `128-256`, `192-256`, `128-192-256`, `configured`                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `none`          |
@@ -792,6 +795,21 @@ flash use, while `fast` uses the eight combined S-box/permutation tables.
 Build the library and every consumer with the same `TC_DES_SBOX_MODE`. Each round key
 uses two 32-bit words in fast mode and six bytes in constant-time mode. A mismatch
 changes the context layout. See [Cortex-M4 instruction counts](benchmarks.md#speed-by-s-box-mode).
+
+`TINY_CRYPTO_DES_CONTEXT_MAX_KEYS=full` keeps the default `TC_DES_ctx` layout. Use
+`d40` to accept 8-byte DES and 16-byte TDEA keys, or `single` for 8-byte DES only.
+Disabling `TINY_CRYPTO_DES_ENABLE_TDES` also restricts the context to single DES.
+The `d40` context stores two schedules and uses the first schedule again for K3.
+Apply the same setting to the library and every consumer that uses `TC_DES_ctx`.
+Independent DES MAC and SCP key bundles and Rust per-operation key types retain
+their own configuration and layouts.
+
+`TINY_CRYPTO_ENABLE_BLOWFISH=ON` adds the legacy Blowfish block operations and
+CBC decryption. It uses a caller-owned schedule of about 4 KiB and table lookups.
+`TINY_CRYPTO_ENABLE_LRP=ON` adds NXP AN12304 evaluation, full CMAC, and LRICB over
+complete blocks with a 32-bit starting counter. Select the updated key at init.
+The calling protocol supplies padding, tag truncation, counters, and framing.
+Both features are disabled by default.
 
 `TINY_CRYPTO_KMAC_KECCAK_MODE=table` keeps the Keccak round constants and lane offsets in read-only
 tables, which costs flash and shortens every permutation. `compact` derives them in each round.

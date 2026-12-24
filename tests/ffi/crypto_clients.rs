@@ -11,6 +11,7 @@ use super::{
     cipher::{Cipher, Direction, Mode as CipherMode},
     decode_hex, ffi,
     hashing::Algorithm,
+    lrp,
     parse::Error,
     wrap::Mode as KeyWrap,
 };
@@ -178,6 +179,20 @@ fn cipher(enabled: bool, full: bool) {
     reverse.update(&mut data).unwrap();
     assert_eq!(data, msg);
     if full {
+        let mut blowfish = Cipher::new(BlowfishEcb, Encrypt, &[0; 8]).unwrap();
+        let mut blowfish_block = [0; 8];
+        blowfish.update(&mut blowfish_block).unwrap();
+        assert_eq!(blowfish_block.as_slice(), decode_hex("4ef997456198dd78"));
+        let lrp_key = decode_hex("567826b8da8e768432a9548dbe4aa3a0").try_into().unwrap();
+        assert_eq!(lrp::eval(&lrp_key, 2, &[0x13, 0x59], 4, true).unwrap().as_slice(),
+                   decode_hex("1ba2c0c578996bc497dd181c6885a9dd"));
+        let mut block = [0; 16];
+        lrp::crypt(&lrp_key, 0, 4, Encrypt, &mut block).unwrap();
+        lrp::crypt(&lrp_key, 0, 4, Decrypt, &mut block).unwrap();
+        assert_eq!(block, [0; 16]);
+        let mac_key = decode_hex("63a0169b4d9fe42c72b2784c806eac21").try_into().unwrap();
+        assert_eq!(lrp::cmac(&mac_key, 0, &[]).unwrap().as_slice(),
+                   decode_hex("0e07c601970814a4176fda633c6fc3de"));
         for mode in [
             AesEcb,
             AesCbc,

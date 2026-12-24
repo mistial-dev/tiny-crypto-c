@@ -90,6 +90,21 @@
 #if TC_ENABLE_SALSA20 != 0 && TC_ENABLE_SALSA20 != 1
 #error "TC_ENABLE_SALSA20 must be 0 or 1"
 #endif
+#ifndef TC_ENABLE_BLOWFISH
+#define TC_ENABLE_BLOWFISH TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_ENABLE_BLOWFISH != 0 && TC_ENABLE_BLOWFISH != 1
+#error "TC_ENABLE_BLOWFISH must be 0 or 1"
+#endif
+#ifndef TC_ENABLE_LRP
+#define TC_ENABLE_LRP TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_ENABLE_LRP != 0 && TC_ENABLE_LRP != 1
+#error "TC_ENABLE_LRP must be 0 or 1"
+#endif
+#if TC_ENABLE_LRP && !TC_ENABLE_AES
+#error "TC_ENABLE_LRP requires AES"
+#endif
 #ifndef TC_ENABLE_BLAKE2
 #define TC_ENABLE_BLAKE2 TC_PROFILE_VALUE(0, 0, 0, 0)
 #endif
