@@ -1,7 +1,14 @@
-/* SPDX-FileCopyrightText: Mistial Dev */
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+/* C++ context for lrp.h with automatic cleanup.
+ * Conventions: docs/cpp.md. Contracts: docs/api.md. */
 #ifndef TINY_CRYPTO_LRP_HPP_
 #define TINY_CRYPTO_LRP_HPP_
+
+#ifndef __cplusplus
+#error Do not include lrp.hpp in a C project, include lrp.h instead
+#endif
+
 #include <tiny_crypto/common.hpp>
 #include <tiny_crypto/lrp.h>
 

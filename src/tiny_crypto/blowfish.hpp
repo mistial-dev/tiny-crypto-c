@@ -1,7 +1,14 @@
-/* SPDX-FileCopyrightText: Mistial Dev */
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+/* C++ context for blowfish.h with automatic cleanup.
+ * Conventions: docs/cpp.md. Contracts: docs/api.md. */
 #ifndef TINY_CRYPTO_BLOWFISH_HPP_
 #define TINY_CRYPTO_BLOWFISH_HPP_
+
+#ifndef __cplusplus
+#error Do not include blowfish.hpp in a C project, include blowfish.h instead
+#endif
+
 #include <tiny_crypto/blowfish.h>
 #include <tiny_crypto/common.hpp>
 

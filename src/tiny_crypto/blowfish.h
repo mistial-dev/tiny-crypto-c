@@ -1,5 +1,7 @@
-/* SPDX-FileCopyrightText: Mistial Dev */
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+/* Legacy Blowfish block operations and CBC decryption.
+ * Configuration: TC_ENABLE_BLOWFISH. Contracts: docs/api.md. */
 #ifndef TINY_CRYPTO_BLOWFISH_H_
 #define TINY_CRYPTO_BLOWFISH_H_
 

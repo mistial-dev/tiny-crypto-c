@@ -1,5 +1,7 @@
-/* SPDX-FileCopyrightText: Mistial Dev */
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-FileCopyrightText: Mistial Dev
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+/* NXP AN12304 evaluation, LRICB and CMAC.
+ * Configuration: TC_ENABLE_LRP. Contracts: docs/api.md. */
 #ifndef TINY_CRYPTO_LRP_H_
 #define TINY_CRYPTO_LRP_H_
 
