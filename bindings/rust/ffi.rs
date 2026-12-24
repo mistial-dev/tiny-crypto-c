@@ -1166,7 +1166,7 @@ pub mod constants {
     /// The minor component of the native library version.
     pub const VERSION_MINOR: i32 = 0;
     /// The patch component of the native library version.
-    pub const VERSION_PATCH: i32 = 0;
+    pub const VERSION_PATCH: i32 = 1;
     /// CertPathControls overrides the anchor certificate name constraints.
     pub const X509_ANCHOR_REPLACED_NAMES: i32 = 4;
     /// CertPathControls overrides the path length in basicConstraints.

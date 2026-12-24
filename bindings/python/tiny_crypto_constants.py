@@ -1159,7 +1159,7 @@ class Native:
     """The major component of the native library version."""
     VERSION_MINOR = 0
     """The minor component of the native library version."""
-    VERSION_PATCH = 0
+    VERSION_PATCH = 1
     """The patch component of the native library version."""
     X509_ANCHOR_REPLACED_NAMES = 4
     """CertPathControls overrides the anchor certificate name constraints."""
