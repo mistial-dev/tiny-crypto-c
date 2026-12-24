@@ -37,6 +37,10 @@ public enum BlockCipherMode : uint
     DesCfb8,
     /// <summary>64-bit cipher feedback. A partial final segment ends the message.</summary>
     DesCfb64,
+    /// <summary>One Blowfish block for legacy interoperability.</summary>
+    BlowfishEcb,
+    /// <summary>Unpadded Blowfish CBC decryption.</summary>
+    BlowfishCbc,
 }
 
 /// <summary>Direction selected for the lifetime of a cipher.</summary>

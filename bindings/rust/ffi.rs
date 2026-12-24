@@ -2015,6 +2015,10 @@ pub const TC_FFI_DES_CFB1: u32 = 12;
 pub const TC_FFI_DES_CFB8: u32 = 13;
 /// Select 64-bit CFB with DES.
 pub const TC_FFI_DES_CFB64: u32 = 14;
+/// Transform one eight-byte Blowfish block.
+pub const TC_FFI_BLOWFISH_ECB: u32 = 15;
+/// Decrypt whole blocks in legacy Blowfish CBC mode.
+pub const TC_FFI_BLOWFISH_CBC: u32 = 16;
 
 /// Select the encryption direction for a cipher operation.
 pub const TC_FFI_ENCRYPT: u32 = 1;
@@ -4967,6 +4971,45 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_cipher_clear(workspace: *const TC_FFI_workspace) -> i32;
+    /// Evaluate AN12304 LRP with a 16-byte key, packed nibbles, and 16 bytes of output.
+    ///
+    /// # Safety
+    /// Keep pointers and nested spans valid for their declared sizes.
+    /// Give outputs exclusive access except where overlap is allowed.
+    pub fn TC_FFI_lrp_eval(
+        key: TC_FFI_bytes,
+        index: u32,
+        input: TC_FFI_bytes,
+        nibbles: usize,
+        finalize: u32,
+        output: *mut u8,
+        capacity: usize,
+    ) -> i32;
+    /// Transform complete LRICB blocks in place, starting at the supplied 32-bit counter.
+    ///
+    /// # Safety
+    /// Keep pointers and nested spans valid for their declared sizes.
+    /// Give outputs exclusive access except where overlap is allowed.
+    pub fn TC_FFI_lrp_crypt(
+        key: TC_FFI_bytes,
+        index: u32,
+        counter: u32,
+        direction: u32,
+        data: *mut u8,
+        length: usize,
+    ) -> i32;
+    /// Compute the full 16-byte AN12304 CMAC.
+    ///
+    /// # Safety
+    /// Keep pointers and nested spans valid for their declared sizes.
+    /// Give outputs exclusive access except where overlap is allowed.
+    pub fn TC_FFI_lrp_cmac(
+        key: TC_FFI_bytes,
+        index: u32,
+        message: TC_FFI_bytes,
+        output: *mut u8,
+        capacity: usize,
+    ) -> i32;
     /// Streaming GCM encryption (SP 800-38D sections 7.1 and 8). Use a unique
     /// nonce for every message under a key. The size query takes key bytes and
     /// returns zero for unsupported widths. Keep this byte-aligned workspace

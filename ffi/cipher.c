@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later */
 #include <tiny_crypto/aes_dynamic.h>
+#include <tiny_crypto/blowfish.h>
 #include <tiny_crypto/stream.h>
 #include "des_internal.h"
 #include "internal_ffi.h"
@@ -17,6 +18,13 @@ typedef union {
   struct TC_AES_ctx aes;
   dynamic_state dynamic;
   struct TC_DES_ctx des;
+#if TC_ENABLE_BLOWFISH
+  struct {
+    struct TC_Blowfish_ctx key;
+    uint8_t iv[8];
+    uint8_t loaded;
+  } blowfish;
+#endif
 #if TC_ENABLE_CHACHA20
   struct TC_ChaCha20_ctx chacha;
 #endif
@@ -27,7 +35,7 @@ typedef union {
 
 /* Each entry holds the native function for exactly one public operation.
  * Only the index, never a function pointer, travels through foreign storage. */
-typedef enum { AES_BLOCK, AES, DYNAMIC, DES_BLOCK, DES, DES_BITS } family;
+typedef enum { AES_BLOCK, AES, DYNAMIC, DES_BLOCK, DES, DES_BITS, BLOWFISH } family;
 typedef struct {
   uint32_t mode, direction;
   family kind;
@@ -132,6 +140,11 @@ static const cipher_entry ciphers[] = {
 #if TC_ENABLE_DES && TC_DES_ENABLE_CFB64_DECRYPT
     {TC_FFI_DES_CFB64, TC_FFI_DECRYPT, DES, 0, {.des = TC_DES_CFB64_decrypt}},
 #endif
+#if TC_ENABLE_BLOWFISH
+    {TC_FFI_BLOWFISH_ECB, TC_FFI_ENCRYPT, BLOWFISH, 0, {.block = NULL}},
+    {TC_FFI_BLOWFISH_ECB, TC_FFI_DECRYPT, BLOWFISH, 0, {.block = NULL}},
+    {TC_FFI_BLOWFISH_CBC, TC_FFI_DECRYPT, BLOWFISH, 0, {.block = NULL}},
+#endif
     {0, 0, AES_BLOCK, 0, {.block = NULL}},
 };
 
@@ -147,6 +160,10 @@ static size_t state_size(const cipher_entry* entry, size_t key_length)
     return key_length == TC_AES_KEYLEN ? sizeof(struct TC_AES_ctx) : 0;
   case DYNAMIC:
     return TC_AES_WIDTH_ALLOWED(entry->widths, key_length) ? sizeof(dynamic_state) : 0;
+#if TC_ENABLE_BLOWFISH
+  case BLOWFISH:
+    return key_length && key_length <= 56 ? sizeof(((cipher_state*)0)->blowfish) : 0;
+#endif
   default:
     return tc_des_ctx_keylen_supported(key_length) ? sizeof(struct TC_DES_ctx) : 0;
   }
@@ -174,6 +191,10 @@ static TC_status schedule(family kind, cipher_state* state, TC_bytes key)
   (void)state;
   (void)key;
   switch (kind) {
+#if TC_ENABLE_BLOWFISH
+  case BLOWFISH:
+    return TC_Blowfish_init(&state->blowfish.key, key);
+#endif
 #if TC_ENABLE_AES
   case AES_BLOCK:
     return TC_AES_key_init(&state->block, key);
@@ -298,6 +319,15 @@ static int32_t stream_update(uint32_t algorithm, cipher_state* state, TC_buffer 
 
 static int32_t load_iv(const cipher_entry* entry, cipher_state* state, TC_bytes iv)
 {
+#if TC_ENABLE_BLOWFISH
+  if (entry->kind == BLOWFISH) {
+    if (entry->mode != TC_FFI_BLOWFISH_CBC || iv.length != sizeof state->blowfish.iv)
+      return TC_FFI_ARGUMENT;
+    memcpy(state->blowfish.iv, iv.data, iv.length);
+    state->blowfish.loaded = 1;
+    return TC_FFI_OK;
+  }
+#endif
   if (entry->kind == AES_BLOCK || entry->kind == DES_BLOCK ||
       entry->mode == TC_FFI_AES_DYNAMIC_BLOCK)
     return TC_FFI_ARGUMENT;
@@ -366,6 +396,20 @@ static int32_t transform(const cipher_entry* entry, cipher_state* state, TC_buff
     if (partial ? bits / 8 + (bits % 8 != 0) > n : n > SIZE_MAX / 8)
       return TC_FFI_ARGUMENT;
     return ffi_result(entry->run.bits(&state->des, data, partial ? bits : n * 8));
+  case BLOWFISH:
+#if TC_ENABLE_BLOWFISH
+    if (entry->mode == TC_FFI_BLOWFISH_CBC) {
+      if (!state->blowfish.loaded)
+        return TC_FFI_ERROR;
+      return ffi_result(TC_Blowfish_CBC_decrypt(
+          &state->blowfish.key, (TC_buffer){state->blowfish.iv, sizeof state->blowfish.iv}, data));
+    }
+    return ffi_result(entry->direction == TC_FFI_ENCRYPT
+                          ? TC_Blowfish_encrypt(&state->blowfish.key, data)
+                          : TC_Blowfish_decrypt(&state->blowfish.key, data));
+#else
+    return TC_FFI_UNSUPPORTED;
+#endif
   }
   return TC_FFI_UNSUPPORTED;
 }
@@ -407,6 +451,13 @@ static int32_t apply(const TC_FFI_workspace* workspace, const TC_bytes* iv, TC_b
 #endif
     result = iv ? load_iv(entry, &state, *iv) : transform(entry, &state, data, partial, bits);
   memcpy(storage + HEADER, &state, size);
+#if TC_ENABLE_BLOWFISH
+  if (entry && entry->kind == BLOWFISH) {
+    TC_Blowfish_clear(&state.blowfish.key);
+    TC_secure_zero(state.blowfish.iv, sizeof state.blowfish.iv);
+    return result;
+  }
+#endif
   TC_secure_zero(&state, sizeof state);
   return result;
 }

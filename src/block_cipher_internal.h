@@ -47,9 +47,10 @@ static inline int tc_block_mode_args(const void* ctx, size_t ctx_size, const voi
    TC_DES_PUBLIC_CBC_ENCRYPT || TC_AES_CBC_ENCRYPT_MASK || TC_DES_BINDING_CBC_ENCRYPT_MASK ||      \
    TC_ENABLE_OSDP_SC || TC_SCP01_ENABLE_HOST || TC_SCP_ENABLE_02)
 #define TC_BLOCK_NEED_CBC_DECRYPT                                                                  \
-  (TC_AES_ENABLE_CBC_DECRYPT || TC_AES_DYNAMIC_CBC_DECRYPT_MASK || TC_PIV_SM_CORE ||               \
-   TC_DES_PUBLIC_CBC_DECRYPT || TC_AES_CBC_DECRYPT_MASK || TC_DES_BINDING_CBC_DECRYPT_MASK ||      \
-   TC_ENABLE_OSDP_SC || TC_SCP01_ENABLE_CARD || TC_SCP02_ENABLE_CARD)
+  (TC_ENABLE_BLOWFISH || TC_AES_ENABLE_CBC_DECRYPT || TC_AES_DYNAMIC_CBC_DECRYPT_MASK ||           \
+   TC_PIV_SM_CORE || TC_DES_PUBLIC_CBC_DECRYPT || TC_AES_CBC_DECRYPT_MASK ||                       \
+   TC_DES_BINDING_CBC_DECRYPT_MASK || TC_ENABLE_OSDP_SC || TC_SCP01_ENABLE_CARD ||                 \
+   TC_SCP02_ENABLE_CARD)
 #define TC_BLOCK_NEED_CTR                                                                          \
   (TC_AES_ENABLE_CTR || TC_DES_ENABLE_CTR || TC_AES_CTR_MASK || TC_DES_BINDING_MASK(CTR))
 #define TC_BLOCK_NEED_OFB                                                                          \

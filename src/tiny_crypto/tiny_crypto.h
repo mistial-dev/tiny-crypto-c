@@ -205,6 +205,12 @@
 #if TC_ENABLE_BLAKE2
 #include <tiny_crypto/blake2.h>
 #endif
+#if TC_ENABLE_BLOWFISH
+#include <tiny_crypto/blowfish.h>
+#endif
+#if TC_ENABLE_LRP
+#include <tiny_crypto/lrp.h>
+#endif
 #if TC_ENABLE_PBKDF2
 #include <tiny_crypto/pbkdf2.h>
 #endif

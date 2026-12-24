@@ -2457,6 +2457,12 @@ switches = ["TC_ENABLE_CHACHA20"]
 [capabilities.salsa20]
 switches = ["TC_ENABLE_SALSA20"]
 
+[capabilities.blowfish]
+switches = ["TC_ENABLE_BLOWFISH"]
+
+[capabilities.lrp]
+switches = ["TC_ENABLE_AES", "TC_ENABLE_LRP"]
+
 [capabilities.blake2]
 switches = ["TC_ENABLE_BLAKE2"]
 

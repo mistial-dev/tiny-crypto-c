@@ -81,6 +81,8 @@ DETAILS = {
     "HASH_MAC_MIN_TAG_LEN": "Minimum tag length in bytes for short hash-based MACs.",
     "DES_CMAC_TAG_MAX": "Maximum DES or TDEA CMAC tag length in bytes.",
     "DES_CBC_INVERSE": "Use CBC with the DES block cipher directions reversed.",
+    "BLOWFISH_ECB": "Transform one eight-byte Blowfish block.",
+    "BLOWFISH_CBC": "Decrypt whole blocks in legacy Blowfish CBC mode.",
     "AES_DYNAMIC_BLOCK": "Process one AES block with the key width chosen at runtime.",
     "AES_DYNAMIC_CBC": "Use AES-CBC with the key width chosen at runtime.",
     "AES_DYNAMIC_CMAC": "Use AES-CMAC with the key width chosen at runtime.",

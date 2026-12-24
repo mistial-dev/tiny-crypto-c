@@ -223,6 +223,9 @@ fn check_exports() {
     std::hint::black_box(TC_FFI_cipher_update as *const ());
     std::hint::black_box(TC_FFI_cipher_update_bits as *const ());
     std::hint::black_box(TC_FFI_cipher_clear as *const ());
+    std::hint::black_box(TC_FFI_lrp_eval as *const ());
+    std::hint::black_box(TC_FFI_lrp_crypt as *const ());
+    std::hint::black_box(TC_FFI_lrp_cmac as *const ());
     std::hint::black_box(TC_FFI_gcm_workspace_size as *const ());
     std::hint::black_box(TC_FFI_gcm_init as *const ());
     std::hint::black_box(TC_FFI_gcm_aad_update as *const ());

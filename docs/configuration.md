@@ -793,6 +793,21 @@ Build the library and every consumer with the same `TC_DES_SBOX_MODE`. Each roun
 uses two 32-bit words in fast mode and six bytes in constant-time mode. A mismatch
 changes the context layout. See [Cortex-M4 instruction counts](benchmarks.md#speed-by-s-box-mode).
 
+`TINY_CRYPTO_DES_CONTEXT_MAX_KEYS=full` keeps the default `TC_DES_ctx` layout. Use
+`d40` to accept 8-byte DES and 16-byte TDEA keys, or `single` for 8-byte DES only.
+Disabling `TINY_CRYPTO_DES_ENABLE_TDES` also restricts the context to single DES.
+The `d40` context stores two schedules and uses the first schedule again for K3.
+Apply the same setting to the library and every consumer that uses `TC_DES_ctx`.
+Independent DES MAC and SCP key bundles and Rust per-operation key types retain
+their own configuration and layouts.
+
+`TINY_CRYPTO_ENABLE_BLOWFISH=ON` adds the legacy Blowfish block operations and
+CBC decryption. It uses a caller-owned schedule of about 4 KiB and table lookups.
+`TINY_CRYPTO_ENABLE_LRP=ON` adds NXP AN12304 evaluation, full CMAC, and LRICB over
+complete blocks with a 32-bit starting counter. Select the updated key at init.
+The calling protocol supplies padding, tag truncation, counters, and framing.
+Both features are disabled by default.
+
 `TINY_CRYPTO_KMAC_KECCAK_MODE=table` keeps the Keccak round constants and lane offsets in read-only
 tables, which costs flash and shortens every permutation. `compact` derives them in each round.
 

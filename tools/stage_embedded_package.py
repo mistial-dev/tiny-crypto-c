@@ -21,6 +21,7 @@ PACKAGE_FILES = (
 COMMON_FILES = (
     "LICENSE", "LICENSES/BoundedContributionPolicy-MIT.txt", "LICENSES/Unicode-3.0.txt",
     "src/unicode_data.inc",
+    "src/blowfish_pi.inc",
 )
 FLIPPER_FILES = (
     "docs/flipper.md", "docs/flipper-resources.md",

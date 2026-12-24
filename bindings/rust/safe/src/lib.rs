@@ -285,6 +285,8 @@ fn optional_span(bytes: Option<&[u8]>) -> tiny_crypto_c_sys::TC_bytes {
     tc_capability = "chacha20",
     tc_capability = "salsa20",
     tc_capability = "blake2",
+    tc_capability = "blowfish",
+    tc_capability = "lrp",
     tc_hkdf_output,
     tc_kbkdf,
     tc_rsa_raw_public,
@@ -434,6 +436,8 @@ mod aes_key;
 pub mod apdu;
 #[cfg(tc_capability = "blake2")]
 pub mod blake2;
+#[cfg(any(tc_capability = "blowfish", tc_capability = "lrp"))]
+pub mod legacy_ciphers;
 #[cfg(any(tc_aes_block_encrypt, tc_aes_block_decrypt))]
 pub mod block;
 #[cfg(any(
