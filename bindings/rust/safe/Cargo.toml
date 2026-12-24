@@ -1,6 +1,6 @@
 [package]
 name = "tiny-crypto-rust"
-version = "3.0.0"
+version = "3.0.1"
 edition = "2021"
 rust-version = "1.85"
 license = "GPL-2.0-or-later"
@@ -278,7 +278,7 @@ rsa2048-oaep-decrypt-sha256-mgf1-sha256 = ["tiny-crypto-c-sys/rsa2048-oaep-decry
 rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256 = ["tiny-crypto-c-sys/rsa2048-oaep-decrypt-crt-sha256-mgf1-sha256"]
 
 [dependencies]
-tiny-crypto-c-sys = { path = "../../..", version = "=3.0.0", default-features = false }
+tiny-crypto-c-sys = { path = "../../..", version = "=3.0.1", default-features = false }
 
 # Vector replays use host files and JSON. Embedded examples need neither.
 [target.'cfg(not(target_os = "none"))'.dev-dependencies]

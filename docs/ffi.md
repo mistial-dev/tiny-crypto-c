@@ -16,7 +16,7 @@ See [calling conventions](#call-the-abi) for layout checks and ownership.
 
 | Library | Host ABI | Python distribution      | .NET package and assembly        |
 | ------- | -------- | ------------------------ | -------------------------------- |
-| 3.0.0   | 3        | tiny-crypto-python 3.0.0 | OpenPhysical.TinyCryptoNet 3.0.0 |
+| 3.0.1   | 3        | tiny-crypto-python 3.0.1 | OpenPhysical.TinyCryptoNet 3.0.1 |
 
 The shared library exposes the operations in the [host header](../ffi/tiny_crypto/ffi.h).
 The native build selects available operations. The [C API](api.md) and
