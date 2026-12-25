@@ -47,14 +47,6 @@ LIMBO_FAILURE_STATUS = {
     "pathological::pathological-chain-distinct-subject-same-key": LARGE_CHAIN_LIMIT,
     "pathological::pathological-chain-same-subject-distinct-key": LARGE_CHAIN_LIMIT,
     "pathological::pathological-chain-same-subject-same-key": LARGE_CHAIN_LIMIT,
-    "cve::cve-2025-61727": ("unsupported", "Wildcard dNSName checks under name constraints "
-                            "are unsupported."),
-    "cve::cve-2025-61727-nc-permits-variant":
-        ("unsupported", "Wildcard dNSName checks under name constraints are unsupported."),
-    "rfc5280::nc::nc-forbids-dnsname-wildcard-san":
-        ("unsupported", "Wildcard dNSName checks under name constraints are unsupported."),
-    "rfc5280::nc::invalid-dnsname-wildcard":
-        ("unsupported", "Wildcard dNSName constraints are unsupported."),
     "rfc5280::nc::invalid-email-address":
         ("unsupported", UNSUPPORTED_MAILBOX),
     "rfc5280::nc::nc-permits-email-literal-asterisk-rejects-user":
@@ -90,8 +82,6 @@ LIMBO_DEVIATIONS = {
         ("unsupported", UNSUPPORTED_MAILBOX),
     "rfc5280::nc::nc-permits-email-literal-double-asterisk": ("unsupported", UNSUPPORTED_MAILBOX),
     "rfc5280::nc::nc-permits-email-literal-mid-asterisk": ("unsupported", UNSUPPORTED_MAILBOX),
-    "webpki::nc::nc-permits-dns-san-pattern":
-        ("unsupported", "Wildcard dNSName checks under name constraints are unsupported."),
     "rfc9881::ml-dsa-44": ("unsupported", UNSUPPORTED_ML_DSA),
     "rfc9881::ml-dsa-65": ("unsupported", UNSUPPORTED_ML_DSA),
     "rfc9881::ml-dsa-87": ("unsupported", UNSUPPORTED_ML_DSA),

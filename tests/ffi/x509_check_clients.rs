@@ -61,6 +61,17 @@ pub fn check(mode: &str) {
         Ok(false)
     );
 
+    // "*.test.org" lies inside test.org and only partly inside a.test.org.
+    let wildcard = decode_hex("820a2a2e746573742e6f7267");
+    let partial = decode_hex("300c820a612e746573742e6f7267");
+    assert_eq!(
+        names.check_constraints(&wildcard, &permit, &mut limits),
+        Ok(true)
+    );
+    assert_eq!(
+        names.general_within(&wildcard, &partial, &mut limits),
+        Err(Error(TC_FFI_UNSUPPORTED))
+    );
     let invalid = Error(TC_FFI_INVALID);
     let two_names = [host.as_slice(), outside.as_slice()].concat();
     let two_rules = subtree.repeat(2);

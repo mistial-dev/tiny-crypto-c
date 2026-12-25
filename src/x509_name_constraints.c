@@ -52,6 +52,10 @@ static int domain_next(TC_bytes name, size_t* offset, int escaped)
 
 static int uri_ipv4(TC_bytes host, int escaped);
 
+/* RFC 1035 section 2.3.4 limits a name to 255 octets on the wire, which is 253
+ * characters in text form. */
+enum { DNS_NAME_MAX = 253 };
+
 static TC_TLV_result dns_syntax(TC_bytes name, size_t* work, int escaped, size_t* length)
 {
   size_t i = 0, label = 0, count = 0;
@@ -62,7 +66,7 @@ static TC_TLV_result dns_syntax(TC_bytes name, size_t* work, int escaped, size_t
     return TC_TLV_LIMIT;
   while (i < name.length) {
     const int c = domain_next(name, &i, escaped);
-    if (c < 0 || ++count > 253)
+    if (c < 0 || ++count > DNS_NAME_MAX)
       return TC_TLV_INVALID;
     if (c == '*')
       return TC_TLV_UNSUPPORTED;
@@ -98,9 +102,10 @@ static TC_TLV_result domain_within(TC_bytes name, TC_bytes base, size_t* work, i
   result = dns_syntax(name, work, escaped, &length);
   if (result != TC_TLV_OK)
     return result;
+  /* A constraint is a host name, so "*" makes it malformed. */
   result = dns_syntax(base, work, 0, &base_length);
   if (result != TC_TLV_OK)
-    return result;
+    return result == TC_TLV_UNSUPPORTED ? TC_TLV_INVALID : result;
   if (escaped && uri_ipv4(name, 1))
     return TC_TLV_INVALID;
   if (length < base_length || (strict && length == base_length) ||
@@ -129,13 +134,66 @@ static TC_TLV_result domain_within(TC_bytes name, TC_bytes base, size_t* work, i
 /* RFC 5280 section 4.2.1.10: a dNSName constraint is a host name, satisfied by
  * adding zero or more labels on its left. The leading-period form is defined for
  * URI and email constraints. profile_violations reads it as "proper subdomains
- * only", for TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS. */
+ * only", for TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS.
+ *
+ * RFC 5280 leaves wildcard names under constraints undefined. A name "*.parent"
+ * stands for every name one label below parent (RFC 9525 section 6.3), and the
+ * subtree is compared with that whole set:
+ *   every name inside  parent is the base or below it: *matched = 1.
+ *   some names inside  the base is one label below parent: *partly = 1 and
+ *                      *matched is unchanged.
+ *   no name inside     *matched = 0.
+ * A permitted subtree must hold every name and an excluded subtree none, so a
+ * wildcard cannot reach a name its issuer could not certify directly. "*" in any
+ * other place is UNSUPPORTED. partly starts at 0. */
 static TC_TLV_result dns_within(TC_bytes name, TC_bytes base, size_t* work, int profile_violations,
-                                int* matched)
+                                int* matched, int* partly)
 {
-  if (base.length && base.data[0] == '.' && !profile_violations)
+  const int subdomains_only = base.length && base.data[0] == '.';
+  TC_TLV_result result;
+  TC_bytes parent;
+  size_t label;
+  int within;
+  if (subdomains_only && !profile_violations)
     return TC_TLV_INVALID;
-  return domain_within(name, base, work, matched, 1, 0);
+  if (name.length < 2 || name.data[0] != '*' || name.data[1] != '.')
+    return domain_within(name, base, work, matched, 1, 0);
+  if (name.length > DNS_NAME_MAX)
+    return TC_TLV_INVALID;
+  parent.data = name.data + 2;
+  parent.length = name.length - 2;
+  /* Every expansion is a proper subdomain of parent, so parent may equal the
+   * domain of a leading-period subtree. */
+  if (subdomains_only) {
+    ++base.data;
+    --base.length;
+    if (base.length && base.data[0] == '.')
+      return TC_TLV_INVALID;
+  }
+  result = domain_within(parent, base, work, &within, 1, 0);
+  if (result != TC_TLV_OK)
+    return result;
+  if (within) {
+    *matched = 1;
+    return TC_TLV_OK;
+  }
+  if (!subdomains_only) {
+    result = domain_within(base, parent, work, &within, 1, 0);
+    if (result != TC_TLV_OK)
+      return result;
+    if (within) {
+      /* base ends in ".parent". One label remains in front when its first
+       * period starts that suffix. */
+      for (label = 0; base.data[label] != '.'; ++label) {
+      }
+      if (base.length - label - 1 == parent.length) {
+        *partly = 1;
+        return TC_TLV_OK;
+      }
+    }
+  }
+  *matched = 0;
+  return TC_TLV_OK;
 }
 
 static int mail_atom(uint8_t c)
@@ -474,7 +532,7 @@ static TC_TLV_result general_name_within(const TC_X509_general_name* name,
                                          const TC_X509_general_subtree* subtree,
                                          const TC_TLV_limits* limits,
                                          const TC_X509_name_workspace* workspace, size_t* work,
-                                         int profile_violations, int* matched)
+                                         int profile_violations, int* matched, int* partly)
 {
   TC_bytes inputs[4];
   size_t i;
@@ -501,6 +559,7 @@ static TC_TLV_result general_name_within(const TC_X509_general_name* name,
     return TC_TLV_LIMIT;
   if (tc_pki_work_charge(work, 1) != TC_TLV_OK)
     return TC_TLV_LIMIT;
+  *partly = 0;
   if (name->type == 0 && subtree->base.type == 1) {
     TC_bytes mailbox;
     TC_TLV_result result = smtp_utf8(name->value, limits, work, &mailbox);
@@ -524,7 +583,7 @@ static TC_TLV_result general_name_within(const TC_X509_general_name* name,
   case 1:
     return mail_within(name->value, subtree->base.value, work, matched, 0);
   case 2:
-    return dns_within(name->value, subtree->base.value, work, profile_violations, matched);
+    return dns_within(name->value, subtree->base.value, work, profile_violations, matched, partly);
   case 4:
     return tc_x509_name_within(name->value, subtree->base.value, limits, workspace, work, matched);
   case 6:
@@ -543,7 +602,11 @@ TC_TLV_result TC_X509_general_name_within(const TC_X509_general_name* name,
                                           const TC_X509_name_workspace* workspace, size_t* work,
                                           int* matched)
 {
-  return general_name_within(name, subtree, limits, workspace, work, 0, matched);
+  int partly;
+  const TC_TLV_result result =
+      general_name_within(name, subtree, limits, workspace, work, 0, matched, &partly);
+  /* One flag cannot say that only some of a wildcard's names are inside. */
+  return result == TC_TLV_OK && partly ? TC_TLV_UNSUPPORTED : result;
 }
 #endif
 #endif
@@ -716,20 +779,21 @@ static TC_TLV_result name_constraints_check(const TC_X509_general_name* name,
     if (result != TC_TLV_OK)
       return result;
     while ((result = tc_x509_general_subtree_next(&reader, &subtree)) == TC_TLV_OK) {
-      int matched;
+      int matched = 0, partly;
       if (tc_pki_work_charge(work, 1) != TC_TLV_OK)
         return TC_TLV_LIMIT;
       if (subtree.base.type != form && subtree.base.type != name->type)
         continue;
       result = general_name_within(name, &subtree, limits, workspace->names, work,
-                                   profile_violations, &matched);
+                                   profile_violations, &matched, &partly);
       if (result != TC_TLV_OK)
         return result;
       if (!list) {
         restricted = 1;
         included |= matched;
       } else
-        excluded |= matched;
+        /* One excluded name among a wildcard's expansions is enough. */
+        excluded |= matched | partly;
     }
     if (result != TC_TLV_END)
       return result;

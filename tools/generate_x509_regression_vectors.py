@@ -251,6 +251,26 @@ def dns_leading_period():
     constrained(102, "host name permits its subdomains", "valid", [apex, host], permitted=[apex])
 
 
+def dns_wildcards():
+    """A wildcard SAN stands for every name one label below its parent (RFC 9525 section 6.3)."""
+    wildcard = [dns("*.example.com")]
+    for label, path, lists in (
+            ("inside a permitted domain", "valid", {"permitted": [dns("example.com")]}),
+            ("wider than a permitted host", "invalid", {"permitted": [dns("a.example.com")]}),
+            ("excluded one label below", "invalid", {"excluded": [dns("a.example.com")]}),
+            ("excluded two labels below", "valid", {"excluded": [dns("a.b.example.com")]}),
+            ("under an excluded domain", "invalid", {"excluded": [dns("com")]})):
+        constrained(104, f"wildcard {label}", path, wildcard, **lists)
+    constrained(104, "partial wildcard", "unsupported", [dns("f*.example.com")],
+                permitted=[dns("example.com")])
+    constrained(104, "wildcard in a constraint", "invalid", [dns("a.example.com")],
+                permitted=[dns("*.example.com")])
+    constrained(104, "wildcard inside a relaxed leading period", "valid", wildcard,
+                permitted=[dns(".example.com")], settings=flags(ALLOW_PROFILE_VIOLATIONS))
+    constrained(104, "wildcard under a relaxed excluded leading period", "invalid", wildcard,
+                excluded=[dns(".example.com")], settings=flags(ALLOW_PROFILE_VIOLATIONS))
+
+
 def separate_crl_keys():
     """RFC 5280 section 6.3.3 selects CRLs by issuer name. Two keys can share a name."""
     second_key = key("ca second")
@@ -816,7 +836,8 @@ def main():
                   path_depth,
                   decoy_issuers,
                   several_keys,
-                  dns_leading_period):
+                  dns_leading_period,
+                  dns_wildcards):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")
