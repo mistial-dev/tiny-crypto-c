@@ -61,6 +61,8 @@ typedef struct {
   /* OpenSSL extension values, or NULL to omit the extension. */
   const char* subject_alt_name;
   const char* name_constraints;
+  /* Signature hash, or NULL for SHA-256. */
+  const EVP_MD* digest;
 } certificate_spec;
 
 static X509_EXTENSION* unknown_extension(int critical)
@@ -101,7 +103,8 @@ static X509* issue(const certificate_spec* spec)
     X509_EXTENSION_free(extension);
   }
   add_key_identifiers(certificate, spec->signer);
-  munit_assert_int(X509_sign(certificate, spec->signer, EVP_sha256()), >, 0);
+  munit_assert_int(X509_sign(certificate, spec->signer, spec->digest ? spec->digest : EVP_sha256()),
+                   >, 0);
   return certificate;
 }
 
@@ -1146,6 +1149,23 @@ TC_TEST(anchored_crl_signer)
   /* The same key bits under other curve parameters are a different key. */
   revocation.anchor.trust.public_key.algorithm.parameters = (TC_bytes){secp384r1, sizeof secp384r1};
   munit_assert_int(check_revocation(&pki.target_bytes, 1, &options, &result), ==, TC_TLV_INVALID);
+
+  /* An expired pinned signer signs CRLs only under
+   * TC_X509_PATH_ALLOW_EXPIRED_ANCHOR. */
+  certificate_spec expired = pinned;
+  expired.expired = 1;
+  X509* old_signer = issue(&expired);
+  const TC_bytes old_candidates[] = {certificate_der(old_signer, signer_der)};
+  const TC_X509_revocation_options old_options =
+      revocation_inputs(anchor_bytes, old_candidates, 1, EMPTY_CRL, NULL, 0);
+  revocation.anchor.usage = TC_X509_ANCHOR_USAGE_CRL_SIGN;
+  revocation.anchor.trust.public_key.curve = TC_EC_P384;
+  munit_assert_int(check_revocation(&pki.target_bytes, 1, &old_options, &result), ==,
+                   TC_TLV_INVALID);
+  revocation.signer.flags |= TC_X509_PATH_ALLOW_EXPIRED_ANCHOR;
+  munit_assert_int(check_revocation(&pki.target_bytes, 1, &old_options, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
+  X509_free(old_signer);
   X509_free(anchor);
   X509_free(signer);
   hierarchy_free();
@@ -1280,6 +1300,45 @@ TC_TEST(delegate_path_controls)
   return MUNIT_OK;
 }
 
+/* The CRL signer policy's exceptions also apply to the OCSP checks of a path
+ * (NIST SP 800-131A Rev. 2 Table 8 limits SHA-1 verification to legacy use). */
+TC_TEST(path_exceptions)
+{
+  TC_X509_revocation_report result;
+  hierarchy_init();
+  response_spec spec = response_by(pki.ca, pki.ca_key);
+  spec.flags = OCSP_NOCERTS;
+  spec.signature_hash = EVP_sha1();
+  const TC_bytes response = build_response(&spec, response_bytes);
+  const TC_X509_revocation_options options =
+      revocation_inputs(pki.ca_bytes, &pki.ca_bytes, 1, NO_CRL, &response, 1);
+  munit_assert_int(check_revocation(&pki.target_bytes, 1, &options, &result), !=, TC_TLV_OK);
+  revocation.signer.flags |= TC_X509_PATH_ALLOW_SHA1;
+  munit_assert_int(check_revocation(&pki.target_bytes, 1, &options, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
+/* path_flags reaches the delegated responder's certificate path: the response
+ * is signed with SHA-256 and only the delegate certificate uses SHA-1. */
+TC_TEST(delegate_exceptions)
+{
+  TC_X509_ocsp_report result;
+  hierarchy_init();
+  certificate_spec fields = delegate_spec();
+  fields.digest = EVP_sha1();
+  X509* delegate = issue(&fields);
+  const response_spec spec = response_by(delegate, pki.responder_key);
+  TC_X509_ocsp_verify_request request = target_request(build_response(&spec, response_bytes));
+  munit_assert_int(verify_with(&request, &result), ==, TC_TLV_INVALID);
+  request.path_flags = TC_X509_PATH_ALLOW_SHA1;
+  munit_assert_int(verify_with(&request, &result), ==, TC_TLV_OK);
+  X509_free(delegate);
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
@@ -1296,6 +1355,8 @@ int main(int argc, char** argv)
       {"/path-coverage", path_coverage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/anchored-crl-signer", anchored_crl_signer, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/delegate-path-controls", delegate_path_controls, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/path-exceptions", path_exceptions, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/delegate-exceptions", delegate_exceptions, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/x509/ocsp/openssl", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);
