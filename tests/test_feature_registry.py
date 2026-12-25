@@ -32,7 +32,8 @@ NON_FEATURE_OPTION = re.compile(
 INTERNAL_NAMES = {"TINY_CRYPTO_PUBLIC_DEFINITIONS", "TINY_CRYPTO_PUBLIC_MACROS",
                   "TINY_CRYPTO_VARIABLES", "TINY_CRYPTO_CACHE_ARGS"}
 # Runtime inputs used by the Rust build and test runners.
-RUNTIME_ENVIRONMENT = {"TINY_CRYPTO_CONFIG", "TINY_CRYPTO_VECTOR_ROOT"}
+# Downstream builds use TINY_CRYPTO_DIR to locate the checkout.
+RUNTIME_ENVIRONMENT = {"TINY_CRYPTO_CONFIG", "TINY_CRYPTO_DIR", "TINY_CRYPTO_VECTOR_ROOT"}
 # An option name, also directly after -D. A trailing underscore names a family.
 OPTION_TOKEN = re.compile(r"(?:(?<=-D)|(?<![A-Za-z0-9_]))(TINY_CRYPTO_[A-Za-z0-9_]*)")
 HEADER_GUARD = re.compile(r"_(H|HPP)_?$")
