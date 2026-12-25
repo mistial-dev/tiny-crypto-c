@@ -148,6 +148,10 @@ pub const CMS_RSA_PARAMETERS_ALLOW_ABSENT: i32 = 1;
 pub const CMS_RSA_PARAMETERS_NULL: i32 = 0;
 /// Minimum scratch buffer size in bytes for the CMS signed digest.
 pub const CMS_SIGNED_DIGEST_BYTES: usize = 64;
+/// Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own.
+pub const CMS_SIGNER_KEY_USAGE_ANY: i32 = 1;
+/// Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage.
+pub const CMS_SIGNER_KEY_USAGE_SIGNING: i32 = 0;
 /// Accept an omitted rsaEncryption signature parameter in CMS.
 pub const COMPAT_CMS_ABSENT_RSA_PARAMETERS: i32 = 8;
 /// Verify definite-length CMS signed attributes in their received order.

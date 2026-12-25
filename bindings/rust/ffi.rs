@@ -157,6 +157,10 @@ pub mod constants {
     pub const CMS_RSA_PARAMETERS_NULL: i32 = 0;
     /// Minimum scratch buffer size in bytes for the CMS signed digest.
     pub const CMS_SIGNED_DIGEST_BYTES: usize = 64;
+    /// Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own.
+    pub const CMS_SIGNER_KEY_USAGE_ANY: i32 = 1;
+    /// Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage.
+    pub const CMS_SIGNER_KEY_USAGE_SIGNING: i32 = 0;
     /// Accept an omitted rsaEncryption signature parameter in CMS.
     pub const COMPAT_CMS_ABSENT_RSA_PARAMETERS: i32 = 8;
     /// Verify definite-length CMS signed attributes in their received order.
@@ -1523,6 +1527,11 @@ pub const TC_FFI_CMS_OTHER_REJECT: u32 = 1;
 /// Skip other structurally valid attributes while retaining them in the signed bytes.
 pub const TC_FFI_CMS_OTHER_SKIP_ALL: u32 = 2;
 
+/// Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage.
+pub const TC_FFI_CMS_SIGNER_KEY_USAGE_SIGNING: u32 = 0;
+/// Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own.
+pub const TC_FFI_CMS_SIGNER_KEY_USAGE_ANY: u32 = 1;
+
 /// Number of output entries in the CMS attribute layout.
 pub const TC_FFI_CMS_ATTRIBUTE_ENTRIES: u32 = 24;
 /// Maximum digest length in bytes for CMS operations.
@@ -1955,6 +1964,8 @@ pub struct TC_FFI_cms_request {
     pub attribute_oids: u32,
     /// Treatment of attributes outside the selected profile.
     pub other_attributes: u32,
+    /// Signer keyUsage rule, with zero requiring a signing usage.
+    pub signer_key_usage: u32,
 }
 
 /// Hash the supplied content bytes directly.
@@ -7211,6 +7222,7 @@ pub fn layouts_match() -> bool {
                 offset_of!(TC_FFI_cms_request, signer_index),
                 offset_of!(TC_FFI_cms_request, attribute_oids),
                 offset_of!(TC_FFI_cms_request, other_attributes),
+                offset_of!(TC_FFI_cms_request, signer_key_usage),
             ],
         )
         && matches::<TC_FFI_scp03_configuration>(

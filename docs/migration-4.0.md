@@ -87,3 +87,19 @@ results change ([#113](https://github.com/mistial-dev/tiny-crypto-c/issues/113))
 - With several revocations, the reported reason and date are those of the earliest one.
 - Every applicable scope is read, so a check can need more work. Raise the work budget if a check
   that passed before now returns `TC_TLV_LIMIT`.
+
+## CMS signer keyUsage
+
+CMS path building and credential validation now reject a signer certificate whose keyUsage allows
+neither digitalSignature nor nonRepudiation. Earlier versions verified the signature with any key,
+so an encryption or CA certificate could sign messages (RFC 8550 section 4.4.2, RFC 5280 section
+4.2.1.3, [#114](https://github.com/mistial-dev/tiny-crypto-c/issues/114)). Certificates without
+keyUsage still pass.
+
+To keep the earlier behavior, set `signer_key_usage = TC_CMS_SIGNER_KEY_USAGE_ANY` in the
+verification policy, `allow_any_signer_key_usage` in Rust and Python, or `allowAnySignerKeyUsage`
+in .NET, and apply a usage rule of your own.
+
+`TC_CMS_verification_policy` and `TC_FFI_cms_request` gained the `signer_key_usage` field, and safe
+Rust's `VerificationPolicy` and Rust FFI's `CmsRequest` gained `allow_any_signer_key_usage`. Rust
+struct literals need the new field or `..Default::default()`.

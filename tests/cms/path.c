@@ -1892,6 +1892,89 @@ static MunitResult signed_attributes(const MunitParameter params[], void* user)
   return MUNIT_OK;
 }
 
+/* RFC 8550 section 4.4.2 and RFC 5280 section 4.2.1.3: a signer certificate
+ * with keyUsage needs digitalSignature or nonRepudiation, and a certificate
+ * without the extension is presumed to have both. */
+static MunitResult signer_key_usage(const MunitParameter params[], void* user)
+{
+  path_fixture* f = user;
+  static const uint8_t id_data[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 7, 1};
+  static const struct {
+    const char* usage;
+    int ca, signing;
+  } cases[] = {{NULL, 0, 1},
+               {"critical,digitalSignature", 0, 1},
+               {"critical,nonRepudiation", 0, 1},
+               {"critical,digitalSignature,nonRepudiation", 0, 1},
+               {"critical,keyEncipherment", 0, 0},
+               {"critical,dataEncipherment", 0, 0},
+               {"critical,keyAgreement", 0, 0},
+               {"critical,keyCertSign", 1, 0},
+               {"critical,cRLSign", 0, 0},
+               {"critical,encipherOnly", 0, 0},
+               {"critical,decipherOnly", 0, 0},
+               {"critical,keyCertSign,cRLSign", 1, 0}};
+  uint8_t signed_digest[TC_CMS_SIGNED_DIGEST_BYTES], leaf_der[CERT_CAPACITY];
+  const TC_CMS_path_workspace workspace = {
+      f->validation, f->search, f->index,      INDEX_CAPACITY,
+      NULL,          0,         signed_digest, sizeof signed_digest};
+  (void)params;
+  for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    X509* leaf = make_certificate(f->leaf_key, "Leaf", f->intermediate);
+    if (cases[i].usage)
+      add_extension(leaf, NID_key_usage, cases[i].usage);
+    if (cases[i].ca)
+      add_extension(leaf, NID_basic_constraints, "critical,CA:TRUE");
+    add_extension(leaf, NID_subject_key_identifier, "hash");
+    const size_t leaf_length =
+        encode_certificate(leaf, f->intermediate_key, EVP_sha256(), leaf_der, sizeof leaf_der);
+    munit_assert_size(leaf_length, >, 0);
+    BIO* content = BIO_new_mem_buf(message, (int)f->message_length);
+    munit_assert_not_null(content);
+    CMS_ContentInfo* cms = CMS_sign(leaf, f->leaf_key, NULL, content, f->cms_flags);
+    munit_assert_not_null(cms);
+    munit_assert_int(CMS_add1_cert(cms, f->intermediate), ==, 1);
+    const int length = i2d_CMS_ContentInfo(cms, NULL);
+    munit_assert_int(length, >, 0);
+    munit_assert_size((size_t)length, <=, sizeof f->encoded);
+    unsigned char* cursor = f->encoded;
+    munit_assert_int(i2d_CMS_ContentInfo(cms, &cursor), ==, length);
+    for (unsigned any = 0; any < 2; ++any) {
+      TC_CMS_path_options settings = {f->options, INDEX_CAPACITY, CMS_CAPACITY, {0}};
+      if (any)
+        settings.verification.signer_key_usage = TC_CMS_SIGNER_KEY_USAGE_ANY;
+      const TC_CMS_validation_request request = {{f->encoded, (size_t)length}, 0,
+                                                 {id_data, sizeof id_data},    &f->detached_input,
+                                                 f->detached ? 1u : 0u,        {NULL, 0}};
+      TC_X509_search_report found, saved;
+      memset(&saved, 0xa5, sizeof saved);
+      memcpy(&found, &saved, sizeof found);
+      size_t work = WORK_BUDGET;
+      const TC_X509_path_status expected =
+          any || cases[i].signing ? TC_X509_PATH_VALID : TC_X509_PATH_INVALID;
+      munit_assert_int(TC_CMS_signed_data_path_build(&request, &f->external, &settings, &workspace,
+                                                     &work, &found),
+                       ==, expected);
+      if (expected != TC_X509_PATH_VALID)
+        munit_assert_memory_equal(sizeof found, &found, &saved);
+    }
+    /* An unknown rule is an argument error. */
+    TC_CMS_path_options unknown = {f->options, INDEX_CAPACITY, CMS_CAPACITY, {0}};
+    unknown.verification.signer_key_usage = (TC_CMS_signer_key_usage)2;
+    const TC_CMS_validation_request request = {
+        {f->encoded, (size_t)length}, 0, {id_data, sizeof id_data}, NULL, 0, {NULL, 0}};
+    TC_X509_search_report found;
+    size_t work = WORK_BUDGET;
+    munit_assert_int(
+        TC_CMS_signed_data_path_build(&request, &f->external, &unknown, &workspace, &work, &found),
+        ==, TC_X509_PATH_ERROR);
+    CMS_ContentInfo_free(cms);
+    BIO_free(content);
+    X509_free(leaf);
+  }
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   static char* identifiers[] = {"issuer-serial", "key-id", NULL};
@@ -1912,6 +1995,8 @@ int main(int argc, char** argv)
                        {"/revocations", revocations, path_setup, path_teardown,
                         MUNIT_TEST_OPTION_NONE, identifier_params},
                        {"/signed-attributes", signed_attributes, path_setup, path_teardown,
+                        MUNIT_TEST_OPTION_NONE, identifier_params},
+                       {"/signer-key-usage", signer_key_usage, path_setup, path_teardown,
                         MUNIT_TEST_OPTION_NONE, identifier_params},
                        {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/cms/path", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};

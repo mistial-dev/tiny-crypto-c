@@ -29,7 +29,9 @@ static inline int tc_cms_verification_policy_valid(TC_CMS_verification_policy po
          tc_cms_attribute_oids_valid(policy.attribute_oids) &&
          (policy.other_attributes == TC_CMS_OTHER_ATTRIBUTES_SKIP_LISTED ||
           policy.other_attributes == TC_CMS_OTHER_ATTRIBUTES_REJECT ||
-          policy.other_attributes == TC_CMS_OTHER_ATTRIBUTES_SKIP_ALL);
+          policy.other_attributes == TC_CMS_OTHER_ATTRIBUTES_SKIP_ALL) &&
+         (policy.signer_key_usage == TC_CMS_SIGNER_KEY_USAGE_SIGNING ||
+          policy.signer_key_usage == TC_CMS_SIGNER_KEY_USAGE_ANY);
 }
 
 /* TLV profile of the SignedData and SignerInfo framing. */

@@ -151,6 +151,10 @@ public static class NativeConstants
     public const int CmsRsaParametersNull = 0;
     /// <summary>Minimum scratch buffer size in bytes for the CMS signed digest. See <c>TC_CMS_SIGNED_DIGEST_BYTES</c>.</summary>
     public const int CmsSignedDigestBytes = 64;
+    /// <summary>Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own. See <c>TC_CMS_SIGNER_KEY_USAGE_ANY</c>.</summary>
+    public const int CmsSignerKeyUsageAny = 1;
+    /// <summary>Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage. See <c>TC_CMS_SIGNER_KEY_USAGE_SIGNING</c>.</summary>
+    public const int CmsSignerKeyUsageSigning = 0;
     /// <summary>Accept an omitted rsaEncryption signature parameter in CMS. See <c>TC_COMPAT_CMS_ABSENT_RSA_PARAMETERS</c>.</summary>
     public const int CompatCmsAbsentRsaParameters = 8;
     /// <summary>Verify definite-length CMS signed attributes in their received order. See <c>TC_COMPAT_CMS_BER_ATTRIBUTES</c>.</summary>
@@ -1418,6 +1422,10 @@ public static class HostConstants
     public const int CmsSignedDataEntries = 14;
     /// <summary>Number of output entries in the CMS signer layout. See <c>TC_FFI_CMS_SIGNER_ENTRIES</c>.</summary>
     public const int CmsSignerEntries = 24;
+    /// <summary>Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own. See <c>TC_FFI_CMS_SIGNER_KEY_USAGE_ANY</c>.</summary>
+    public const int CmsSignerKeyUsageAny = 1;
+    /// <summary>Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage. See <c>TC_FFI_CMS_SIGNER_KEY_USAGE_SIGNING</c>.</summary>
+    public const int CmsSignerKeyUsageSigning = 0;
     /// <summary>Accept an omitted rsaEncryption signature parameter in CMS. See <c>TC_FFI_COMPAT_CMS_ABSENT_RSA_PARAMETERS</c>.</summary>
     public const int CompatCmsAbsentRsaParameters = 8;
     /// <summary>Verify definite-length CMS signed attributes in their received order. See <c>TC_FFI_COMPAT_CMS_BER_ATTRIBUTES</c>.</summary>

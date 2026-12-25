@@ -355,6 +355,11 @@ pub struct CmsRequest<'a> {
     pub attribute_oids: cms::AttributeOids,
     /// Treatment of attributes outside the selected profile.
     pub other_attributes: cms::OtherAttributes,
+    /// Accept a signer certificate whose keyUsage allows neither
+    /// digitalSignature nor nonRepudiation. `false` applies RFC 8550 section
+    /// 4.4.2. Set `true` only with a usage rule of your own, because an
+    /// encryption or CA certificate can then sign the message.
+    pub allow_any_signer_key_usage: bool,
 }
 
 impl<'a> CmsRequest<'a> {
@@ -367,6 +372,11 @@ impl<'a> CmsRequest<'a> {
             signer_index: self.signer_index,
             attribute_oids: self.attribute_oids as u32,
             other_attributes: self.other_attributes as u32,
+            signer_key_usage: if self.allow_any_signer_key_usage {
+                ffi::TC_FFI_CMS_SIGNER_KEY_USAGE_ANY
+            } else {
+                ffi::TC_FFI_CMS_SIGNER_KEY_USAGE_SIGNING
+            },
         }
     }
 
@@ -389,6 +399,7 @@ impl<'a> CmsRequest<'a> {
             detached: &[],
             attribute_oids: cms::AttributeOids::Cms,
             other_attributes: cms::OtherAttributes::SkipListed,
+            allow_any_signer_key_usage: false,
         }
     }
 }

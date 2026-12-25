@@ -3340,6 +3340,49 @@ fn check_validation(mode: &str) {
     );
 
     check_nexgen_validation(&base, true);
+    check_cms_signer_rules(&base);
+}
+
+/// Signer rules replayed from tests/vectors/cms/signer.
+fn check_cms_signer_rules(base: &Path) {
+    use validation::{CmsRequest, Trust, UtcTime};
+    let read = |name: &str| std::fs::read(base.join("cms/signer").join(name)).unwrap();
+    let root = read("root.cer");
+    let crl = read("root.crl");
+    let anchors: &[&[u8]] = &[&root];
+    let crls: &[&[u8]] = &[&crl];
+    let mut trust = Trust::new(
+        anchors,
+        UtcTime {
+            year: 2026,
+            month: 6,
+            day: 1,
+            hour: 0,
+            minute: 0,
+            second: 0,
+        },
+    );
+    // The CRL signer is found among the candidates, so the root is listed there too.
+    trust.candidates = anchors;
+    trust.crls = crls;
+    let signing = read("signing.p7s");
+    let encipherment = read("key-encipherment.p7s");
+    let mut request = CmsRequest::new(b"\x2a\x86\x48\x86\xf7\x0d\x01\x07\x01");
+    assert!(
+        trust
+            .validate_cms(&signing, &request)
+            .unwrap()
+            .revocation_checked
+    );
+    // RFC 8550 section 4.4.2: keyEncipherment alone cannot sign a message.
+    assert!(trust.validate_cms(&encipherment, &request).is_err());
+    request.allow_any_signer_key_usage = true;
+    assert!(
+        trust
+            .validate_cms(&encipherment, &request)
+            .unwrap()
+            .revocation_checked
+    );
 }
 
 fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
