@@ -13,10 +13,10 @@ use tiny_crypto_c_sys as sys;
 mod identifiers;
 pub use identifiers::{IdentifierRules, SubjectAltName};
 
-/// CertiPath `id-civContentSigning` OID contents for use as an initial policy.
+/// CertiPath `id-civContentSigning` OID contents.
 ///
-/// Supplying this policy for CIV validation requires the signer and its path
-/// to assert it explicitly.
+/// CIV credential validation requires this policy on the signer and its path
+/// when the initial policy set is empty. Caller initial policies replace it.
 pub fn civ_content_signing_policy_oid() -> &'static [u8] {
     // SAFETY: The policy accessor takes no arguments and returns static OID storage.
     let oid = unsafe { sys::TC_PIV_civ_content_signing_policy() };

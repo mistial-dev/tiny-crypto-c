@@ -464,8 +464,19 @@ TC_TEST(card2_contact)
   munit_assert_int(check_run(&earlier), ==, TC_PIV_OK);
   expect_passed(TC_PIV_CHECK_CHUID, 0x3000);
 
+  /* Card 2 is a federal PIV card, so its content signer lacks the CertiPath
+   * CIV policy. anyPolicy overrides that default to reach the CIV identifier
+   * rules. */
+  static const uint8_t any_policy[] = {0x55, 0x1d, 0x20, 0x00};
+  const TC_bytes any = {any_policy, sizeof any_policy};
   earlier.profile = TC_CIV_CARD;
   munit_assert_int(check_run(&earlier), ==, TC_PIV_OK);
+  munit_assert_uint(find(TC_PIV_CHECK_CHUID, 0x3000, 0)->outcome, ==, TC_PIV_CHECK_FAILED);
+  content_trust.options.certificate.initial_policies = &any;
+  content_trust.options.certificate.initial_policy_count = 1;
+  munit_assert_int(check_run(&earlier), ==, TC_PIV_OK);
+  content_trust.options.certificate.initial_policies = NULL;
+  content_trust.options.certificate.initial_policy_count = 0;
   expect_passed(TC_PIV_CHECK_CERTIFICATE_IDENTIFIERS, 0x0101);
   munit_assert_size(card.violations, ==, 0);
   TC_PIV_inventory_clear(&inventory);
