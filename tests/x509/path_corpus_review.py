@@ -37,6 +37,9 @@ LARGE_CHAIN_LIMIT = ("limit", "The full 100-candidate search reaches a validatio
 # FAILURE cases that end with a status other than TC_X509_PATH_INVALID:
 # (path status, reason).
 LIMBO_FAILURE_STATUS = {
+    **{f"rfc5280::unknown-critical-extension-{role}":
+       ("unsupported", "An unrecognized critical extension is unsupported.")
+       for role in ("ee", "intermediate", "root")},
     "pathlen::max-chain-depth-0-exhausted":
         ("limit", "The path exceeds max_certificates."),
     "pathlen::max-chain-depth-1-exhausted":

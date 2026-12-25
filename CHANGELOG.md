@@ -43,6 +43,10 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 
 ### Fixed
 
+- Certificate parsing accepts any bytes in an extension outside the id-ce and id-pe arcs, so YubiKey
+  attestation certificates can be read. An unrecognized critical extension is unsupported whatever
+  it holds. RFC 5280 section 4.2.
+  ([#119](https://github.com/mistial-dev/tiny-crypto-c/issues/119))
 - A CRL from one signing key no longer hides a revocation reported by another key that shares the
   issuer name. CRL numbers rank only the CRLs of one key. RFC 5280 sections 5.2.3 and 6.3.3.
   ([#113](https://github.com/mistial-dev/tiny-crypto-c/issues/113))

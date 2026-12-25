@@ -136,8 +136,9 @@ themselves, and validation applies these by default:
 | `keyUsage` suits the certificate's own key                                                                                                 | RFC 8813, RFC 9295, RFC 4055     |
 
 A violation returns `TC_X509_PATH_INVALID`. An unrecognized critical extension returns
-`TC_X509_PATH_UNSUPPORTED`. Section 4.1.2.2 suggests that software handle zero and negative serial
-numbers gracefully. The default is stricter.
+`TC_X509_PATH_UNSUPPORTED`. A non-critical one is ignored, whatever bytes it holds (section 4.2).
+Extensions under id-ce and id-pe must still hold DER. Section 4.1.2.2 suggests that software handle
+zero and negative serial numbers gracefully. The default is stricter.
 
 An anchor certificate follows the extension rules. Its serial number and `authorityKeyIdentifier`
 are ignored, because some widely deployed roots have serial number zero. An anchor given as a name

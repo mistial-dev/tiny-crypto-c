@@ -23,7 +23,7 @@ leading text (RFC 7468 §2 allows it).
 | `nist/pdts/` | 78 | NIST Path Discovery Test Suite (draft 0.1.1, 2005) |
 | `nist/x509tests_2001/` | 475 | NIST/NSA "Certificate Path Validation Testing" v1.07 (2000/2001), 76 tests |
 | `icam/` | 701 | GSA ICAM test-card PKI: roots, faulty bridge CAs, CRLs, signers, per-card certs |
-| `piv/` | 33 | Certificates read from real NIST SD 33 PIV test cards, YubiKey PIV material, PIV Auto demo chain |
+| `piv/` | 37 | Certificates read from real NIST SD 33 PIV test cards, YubiKey PIV material, PIV Auto demo chain |
 | `fpki/` | 6 | Federal Common Policy CA G2 and Federal Bridge CA G4 material from repo.fpki.gov |
 | `dod/` | 8 | DoD PKI root/intermediate PKCS#7 bundles (PKE v5.14, 2025-02) |
 | `letsencrypt/` | 43 | Every ISRG root, cross-sign and intermediate published at letsencrypt.org/certificates (2015 to gen-Y) |
@@ -111,6 +111,10 @@ spaces in card file names became `_`.
   in `../piv/sd33/`.
 * `yubikey/`: RSA-1024, RSA-3072 and P-384 certificates generated on a
   YubiKey for PIV slots 9a/9c/9d/9e (PIV Subcommittee `osdp-piv-latex`).
+* `yubikey_attestation/`: device and key certificates from two YubiKeys with
+  firmware 5.4.3 and 4.3.7, whose extensions hold raw bytes. Copied from
+  [`v2/piv/key_test.go`](https://github.com/go-piv/piv-go/blob/ed38a923b8bb140466c353f71aa9a0bb326a0fbe/v2/piv/key_test.go)
+  in go-piv, Apache-2.0.
 * `piv_auto_demo/`: root, RSA-2048 intermediate, P-256 CVC signer, card
   authentication and content-signing certificates used by the PIV Auto
   simulator (derived from GSA card-builder material).

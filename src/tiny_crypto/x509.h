@@ -95,8 +95,10 @@ typedef struct {
  * encoding that fits its algorithm, unique extension OIDs (section 4.2), a
  * critical subjectAltName for an empty subject (section 4.1.2.6), and the
  * syntax of the basicConstraints, keyUsage, subjectAltName and
- * issuerAltName values. Interpret other extension values according to
- * their OIDs. Validate signatures, paths, revocation and time before
+ * issuerAltName values. The value of an extension under id-ce (2.5.29) or
+ * id-pe (1.3.6.1.5.5.7.1) must be one complete DER element. Any other value
+ * is returned unread and may hold arbitrary bytes. Interpret other extension
+ * values according to their OIDs. Validate signatures, paths, revocation and time before
  * accepting the certificate.
  *
  * The serial span keeps the DER INTEGER content, including any sign octet.
@@ -356,7 +358,9 @@ TC_X509_issuer_check(const TC_X509_certificate* certificate, TC_bytes issuer_nam
                      const TC_X509_name_workspace* workspace, size_t* work);
 #endif
 
-/** Extension identifier, critical flag and encoded value borrowed from the certificate. */
+/** Extension identifier, critical flag and extnValue contents borrowed from the
+ * certificate. The value of an extension you do not recognize may be any
+ * bytes, so check its syntax before decoding it. */
 typedef struct {
   TC_bytes oid, value;
   int critical;

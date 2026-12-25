@@ -17,6 +17,7 @@ import json
 import math
 from pathlib import Path
 
+from cryptography.x509 import load_pem_x509_certificate
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import (ec, ed448, ed25519, padding, rsa, x448,
                                                        x25519)
@@ -569,12 +570,56 @@ def certificate_profile():
           relaxed="unsupported")
 
 
+def extension_values():
+    """RFC 5280 section 4.2 lets a reader ignore an unrecognized non-critical extension."""
+    private = "1.3.6.1.4.1.41482.3.3"
+    samples = {"raw bytes": b"\5\7\1", "no bytes": b"", "a truncated length": b"\4\x82",
+               "DER": b"\2\1\5", "trailing bytes": b"\5\0\0"}
+
+    def leaf(identifier, value, critical=False):
+        fields = [oid(identifier), *([tlv(1, b"\xff")] if critical else []), tlv(4, value)]
+        return certificate("leaf", LEAF_KEY, "Root", ROOT_KEY, serial=600, extra=[seq(*fields)])
+
+    for label, value in samples.items():
+        case(119, f"private extension holding {label}", leaf(private, value), anchors=[ANCHOR])
+        case(119, f"critical private extension holding {label}", leaf(private, value, True),
+             anchors=[ANCHOR], path="unsupported")
+        # The id-ce and id-pe arcs keep strict DER.
+        for name_, identifier in (("subjectInfoAccess", "1.3.6.1.5.5.7.1.11"),
+                                  ("an unassigned id-ce", "2.5.29.99")):
+            case(119, f"{name_} extension holding {label}", leaf(identifier, value),
+                 anchors=[ANCHOR], path="valid" if label == "DER" else "invalid")
+    # The extnValue OCTET STRING itself stays strict.
+    broken = seq(oid(private), tlv(5, b"\5\7\1"))
+    case(119, "private extension without an OCTET STRING",
+         certificate("leaf", LEAF_KEY, "Root", ROOT_KEY, serial=601, extra=[broken]),
+         anchors=[ANCHOR], path="invalid")
+
+    # YubiKey PIV attestation chains from the go-piv tests. Firmware versions are raw bytes, and the
+    # certificates have no key identifiers. The 4.3.7 device certificate has no basicConstraints.
+    def attestation(name_):
+        path = OUTPUT.parents[1] / "piv" / "yubikey_attestation" / f"{name_}.pem"
+        return load_pem_x509_certificate(path.read_bytes()).public_bytes(Encoding.DER)
+
+    profile, legacy = flags(ALLOW_PROFILE_VIOLATIONS), flags(
+        ALLOW_PROFILE_VIOLATIONS | ALLOW_NON_CA_ANCHOR)
+    for firmware, other, settings in (("5.4.3", "4.3.7", profile), ("4.3.7", "5.4.3", legacy)):
+        anchors = [attestation(f"{firmware}_device")]
+        key_certificate = attestation(f"{firmware}_key")
+        case(119, f"YubiKey {firmware} attestation", key_certificate, anchors=anchors,
+             settings=settings)
+        case(119, f"YubiKey {firmware} attestation without its exceptions", key_certificate,
+             anchors=anchors, path="invalid")
+        case(119, f"YubiKey {firmware} device with a {other} key certificate",
+             attestation(f"{other}_key"), anchors=anchors, settings=legacy, path="invalid")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT)
     output = parser.parse_args().output
     for build in (separate_crl_keys, anchor_certificates, key_and_hash_strength,
-                  key_usage_by_key, certificate_profile):
+                  key_usage_by_key, certificate_profile, extension_values):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")
