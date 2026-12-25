@@ -19,6 +19,7 @@ license and retained scope, and its `SHA256SUMS` lists every file's digest.
 | `drbg/` | NIST CAVP SP 800-90A Hash_DRBG, HMAC_DRBG and CTR_DRBG answers |
 | `ec/rfc6979/` | IETF RFC 6979 Appendix A deterministic ECDSA vectors |
 | `hash/` | NIST CAVP SHA and HMAC response files |
+| `keccak/` | NIST ACVP SHA-3 and SHAKE byte-aligned functional tests |
 | `kda/` | NIST KAS 2014 single-step KDF answers |
 | `kdf/acvp_hkdf/` | NIST ACVP HKDF revisions 1 and 2 |
 | `kdf/acvp_pbkdf/` | NIST ACVP PBKDF 1.0 SHA2-224 functional tests |

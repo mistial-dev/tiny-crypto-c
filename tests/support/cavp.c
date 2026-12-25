@@ -238,6 +238,22 @@ size_t tc_test_hex(const char* text, uint8_t* output, size_t capacity)
   return length;
 }
 
+size_t tc_test_hex_field(const char* text, uint8_t* output, size_t capacity)
+{
+  return strcmp(text, "-") == 0 ? 0 : tc_test_hex(text, output, capacity);
+}
+
+size_t tc_test_fields(char* line, char** fields, size_t count)
+{
+  size_t found = 0;
+  for (char* token = strtok(line, " \t\r\n"); token; token = strtok(NULL, " \t\r\n")) {
+    if (found < count)
+      fields[found] = token;
+    ++found;
+  }
+  return found;
+}
+
 const char* tc_cavp_field_value(const char* line, const char* name)
 {
   const size_t name_length = strlen(name);

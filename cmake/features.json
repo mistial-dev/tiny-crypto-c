@@ -327,7 +327,7 @@
     {"macro": "TC_HMAC_SHA512_GENERATE_ONESHOT", "parent": "TC_ENABLE_HMAC", "description": "Expose HMAC-SHA512 one-shot tag generation"},
     {"macro": "TC_HMAC_SHA512_GENERATE_STREAM", "parent": "TC_ENABLE_HMAC", "description": "Expose HMAC-SHA512 streaming tag generation"},
     {"macro": "TC_HMAC_SHA512_VERIFY", "parent": "TC_ENABLE_HMAC", "description": "Expose HMAC-SHA512 verify operations"},
-    {"macro": "TC_ENABLE_KMAC256", "description": "Build fixed-output KMAC256", "sources": ["src/kmac.c"]},
+    {"macro": "TC_ENABLE_KMAC256", "description": "Build fixed-output KMAC256", "sources": ["src/kmac.c", "src/keccak.c"]},
     {"macro": "TC_KMAC256_GENERATE", "parent": "TC_ENABLE_KMAC256", "description": "Expose KMAC256 generation"},
     {"macro": "TC_KMAC256_GENERATE_ONESHOT", "parent": "TC_ENABLE_KMAC256", "description": "Expose KMAC256 one-shot tag generation"},
     {"macro": "TC_KMAC256_GENERATE_STREAM", "parent": "TC_ENABLE_KMAC256", "description": "Expose KMAC256 streaming tag generation"},

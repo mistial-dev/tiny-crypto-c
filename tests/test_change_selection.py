@@ -259,7 +259,7 @@ class SelectionTests(unittest.TestCase):
             self.assertIn(target, build)
 
     def test_cipher_and_mac_consumers(self):
-        for path in ("src/kmac.c", "src/kmac_internal.h", "src/des_mac.c",
+        for path in ("src/kmac.c", "src/kmac_internal.h", "src/keccak.c", "src/des_mac.c",
                      "src/des_iso9797_internal.h", "src/tiny_crypto/kmac.h", "src/aes_modes.c",
                      "src/block_modes.c", "src/des_modes.c", "src/tiny_crypto/aes_dynamic.h"):
             with self.subTest(path=path):

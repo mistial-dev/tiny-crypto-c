@@ -23,6 +23,7 @@ REPLAYS = {
     "hash": "hash",
     "kda": "sskdf",
     "kdf": "kdf kdf_192 kdf_256 hkdf_acvp pbkdf2_acvp",
+    "keccak": "keccak_acvp keccak_acvp_table",
     "kmac": "kmac_acvp kmac_acvp_table",
     "nist_dss": ("nist_dss_ec_0 nist_dss_ec_1 nist_dss_ecdsa_signatures_0 "
                  "nist_dss_ecdsa_signatures_1 nist_dss_rsa_generation nist_dss_rsa_signatures "
