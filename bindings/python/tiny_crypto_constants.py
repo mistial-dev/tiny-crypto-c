@@ -111,6 +111,10 @@ class Native:
     """Maximum digest length in bytes for BLAKE2s."""
     BLAKE2S_MAX_KEYLEN = 32
     """Maximum key length in bytes for BLAKE2s."""
+    BLOWFISH_BLOCKLEN = 8
+    """Blowfish block and CBC IV length in bytes."""
+    BLOWFISH_MAX_KEYLEN = 56
+    """Longest Blowfish key in bytes, 448 bits."""
     CHUID_PROFILE_PIV = 0
     """Read the PIV cardholder unique identifier under SP 800-73-5 Part 1 Table 10."""
     CHUID_PROFILE_PIV_SP800_73_4 = 3

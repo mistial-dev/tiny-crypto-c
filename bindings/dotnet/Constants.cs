@@ -111,6 +111,10 @@ public static class NativeConstants
     public const int Blake2SMaxDigestlen = 32;
     /// <summary>Maximum key length in bytes for BLAKE2s. See <c>TC_BLAKE2S_MAX_KEYLEN</c>.</summary>
     public const int Blake2SMaxKeylen = 32;
+    /// <summary>Blowfish block and CBC IV length in bytes. See <c>TC_BLOWFISH_BLOCKLEN</c>.</summary>
+    public const int BlowfishBlocklen = 8;
+    /// <summary>Longest Blowfish key in bytes, 448 bits. See <c>TC_BLOWFISH_MAX_KEYLEN</c>.</summary>
+    public const int BlowfishMaxKeylen = 56;
     /// <summary>Read the PIV cardholder unique identifier under SP 800-73-5 Part 1 Table 10. See <c>TC_CHUID_PROFILE_PIV</c>.</summary>
     public const int ChuidProfilePiv = 0;
     /// <summary>Read the legacy PIV CHUID allowing Buffer Length, Organizational Identifier and DUNS. See <c>TC_CHUID_PROFILE_PIV_SP800_73_4</c>.</summary>
