@@ -163,6 +163,15 @@ TC_TLV_result tc_x509_crl_path_resolve(const TC_bytes* chain, size_t count,
   return TC_TLV_OK;
 }
 
+/* Nonzero when a node other than root still awaits its status. */
+static int crl_nodes_open(const TC_X509_revocation_node* nodes, size_t count, size_t root)
+{
+  for (size_t i = 0; i < count; ++i)
+    if (i != root && nodes[i].status == TC_X509_REVOCATION_UNDETERMINED)
+      return 1;
+  return 0;
+}
+
 TC_TLV_result tc_x509_crl_nodes_resolve(TC_X509_revocation_node* nodes, size_t capacity,
                                         size_t* count, size_t root, size_t* work,
                                         tc_x509_crl_node_evaluate evaluate, void* context,
@@ -171,6 +180,9 @@ TC_TLV_result tc_x509_crl_nodes_resolve(TC_X509_revocation_node* nodes, size_t c
   if (!nodes || !count || !work || !evaluate || !out || *count > capacity || root >= *count)
     return TC_TLV_ARGUMENT;
   TC_TLV_result root_result = TC_TLV_UNSUPPORTED;
+  /* A revoked root. Signers still open can add a revocation that is reported
+   * in its place, so their nodes are resolved before it is published. */
+  TC_X509_crl_evidence revoked = {0};
   for (;;) {
     const size_t previous_count = *count;
     size_t resolved = 0;
@@ -210,15 +222,26 @@ TC_TLV_result tc_x509_crl_nodes_resolve(TC_X509_revocation_node* nodes, size_t c
         return result;
       if (status == TC_X509_REVOCATION_UNDETERMINED)
         continue;
+      if (i == root) {
+        if (status != TC_X509_REVOCATION_REVOKED || !crl_nodes_open(nodes, *count, root)) {
+          nodes[i].status = status;
+          *out = evidence;
+          return TC_TLV_OK;
+        }
+        revoked = evidence;
+        continue;
+      }
       nodes[i].status = status;
       ++resolved;
-      if (i == root) {
-        *out = evidence;
+    }
+    if (!resolved && *count == previous_count) {
+      if (revoked.revocation.found) {
+        nodes[root].status = TC_X509_REVOCATION_REVOKED;
+        *out = revoked;
         return TC_TLV_OK;
       }
-    }
-    if (!resolved && *count == previous_count)
       return root_result == TC_TLV_INVALID ? TC_TLV_INVALID : TC_TLV_UNSUPPORTED;
+    }
   }
 }
 

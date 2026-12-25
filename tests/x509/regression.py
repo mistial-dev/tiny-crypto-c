@@ -8,6 +8,8 @@ before the test fails, so one result does not hide another.
 import argparse
 import base64
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from path_corpus import CaseFailure, run_values
@@ -35,14 +37,19 @@ def main():
              if args.issue in (None, case["issue"])]
     if not cases:
         raise SystemExit("No regression cases selected")
-    failures = []
-    for case in cases:
+
+    def failure(case):
         try:
             run_case(args.reader, case)
         except CaseFailure as error:
             detail = next((line for line in str(error).splitlines() if "assertion failed" in line),
                           str(error))
-            failures.append(f"#{case['issue']} {case['name']}: {detail}")
+            return f"#{case['issue']} {case['name']}: {detail}"
+        return None
+
+    # Each case is its own reader process, so threads are enough.
+    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+        failures = [text for text in pool.map(failure, cases) if text]
     if failures:
         raise SystemExit("\n".join(failures))
     print(f"{len(cases)} X.509 regression cases passed")

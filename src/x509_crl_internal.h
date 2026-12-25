@@ -266,6 +266,13 @@ TC_TLV_result tc_x509_crl_evidence_add(TC_X509_crl_evidence* evidence, uint16_t 
  * Input/output are disjoint. Output changes only on OK. */
 TC_TLV_result tc_x509_crl_evidence_status(const TC_X509_crl_evidence* evidence,
                                           TC_X509_revocation_status* out);
+/* Keep in *best the revocation that is reported when several apply, such as
+ * two signing keys of one issuer name (issue #113): the earlier revocation
+ * date, then a reason other than certificateHold, then the lower reason code,
+ * then a match with an invalidity date, then the earlier one. The choice is
+ * independent of the order of the calls. A candidate with found 0 changes
+ * nothing. Both are parsed matches. */
+TC_TLV_result tc_x509_crl_match_prefer(const TC_X509_crl_match* candidate, TC_X509_crl_match* best);
 /* Compare reason coverage and reported revocation fields, ignoring unused dates.
  * Inputs are parsed evidence. equal changes only on OK. */
 TC_TLV_result tc_x509_crl_evidence_equal(const TC_X509_crl_evidence* left,

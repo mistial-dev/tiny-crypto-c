@@ -133,6 +133,15 @@ typedef struct {
  * unavailable, or when GOOD lacks the required delegate proof. A build
  * without OCSP verification uses CRLs for every member.
  *
+ * Several signing keys can share a CRL issuer name (RFC 5280 sections 5.2.3
+ * and 6.3.3). CRL number and thisUpdate rank the CRLs of one key. A listing in
+ * the newest current CRL of any authenticated key, in any applicable scope,
+ * gives REVOKED. Among several the evidence holds the earliest revocation
+ * date, then a reason other than certificateHold, then the lower reason code,
+ * then an entry with an invalidity date, then the earlier one. Every
+ * applicable scope is read. Conflicting or unsupported CRLs from one key block
+ * GOOD whatever other keys publish.
+ *
  * states needs one byte per indexed CRL. nodes covers the path, OCSP
  * delegates without nocheck and distinct signer dependencies. Each node is
  * 2 size_t larger for lookup links. scopes needs one slot per indexed CRL.
@@ -158,7 +167,7 @@ typedef struct {
  * INVALID: a member has no accepted OCSP response, and its candidate CRLs
  *   failed as invalid data with none unsupported. Causes include a CRL
  *   signature that fails verification, no signer candidate with a valid path to
- *   the anchor, a revoked CRL signer, conflicting CRLs in one scope and
+ *   the anchor, a revoked CRL signer, conflicting CRLs from one key and
  *   malformed CRL entries.
  * LIMIT: signer_path or signer_policies below the required capacity, before
  *   any work, or exhausted work, storage or a parsing limit.

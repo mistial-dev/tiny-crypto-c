@@ -106,14 +106,30 @@ incomplete, RFC 5280 section 6.3.3 allows other CRLs from the certificate issuer
 uses the issuer DN and issuer alternative names for the distribution point name. Issuing
 distribution point and reason constraints still apply.
 
-CRLs for one issuer name and scope can come from several keys, for example after a CA key
-change. CRL numbers rank only the CRLs that one key signed. A certificate is revoked when the
-newest current CRL of any authenticated signing key lists it, and a newer CRL from another key
-leaves that result in place. RFC 5280 section 6.3.3 selects CRLs by issuer name and gives no rule
-for this case. A revocation whose CRL signer still lacks its own evidence returns
-`TC_TLV_UNSUPPORTED` unless another key's CRL also revokes the certificate. Once one scope covers
-every reason, the resolver stops as section 6.3.3 describes, so CRLs in another scope are left
-unread.
+### Several signing keys and scopes
+
+CRLs for one issuer name can come from several keys, for example after a CA key change. RFC 5280
+section 6.3.3 selects CRLs by issuer name and section 5.2.3 numbers the CRLs of one issuer. The
+standard gives no rule that relates two keys, so the resolver treats each key as its own series:
+
+- CRL numbers and `thisUpdate` rank only the CRLs that one key signed.
+- A certificate is revoked when the newest current CRL of any authenticated key, in any scope that
+  applies to the certificate, lists it. CRLs from other keys and other scopes leave that result in
+  place.
+- When several revocations apply, the result holds the earliest revocation date. Equal dates prefer
+  a reason other than `certificateHold`, then the lower reason code, then an entry with an
+  invalidity date, then the earlier invalidity date. The order of CRLs and signer candidates has no
+  effect.
+- A good result needs every authenticated CRL in scope to be usable. Conflicting CRLs from one key
+  give `TC_TLV_INVALID`. A CRL with an unknown critical entry extension gives
+  `TC_TLV_UNSUPPORTED`. Another key's clean CRL does not change either result.
+- A CRL signer whose own status lacks evidence gives `TC_TLV_UNSUPPORTED` when its CRL lists the
+  certificate and no authenticated CRL revokes it. A CRL from such a signer that does not list the
+  certificate adds no evidence.
+
+The resolver reads every applicable scope, also after complete reason coverage, so work grows with
+the number of scopes and signing keys. A revoked result resolves the open signer dependencies before
+it is reported.
 
 For each target, the resolver reuses scope groups across distribution point scans. It keeps the
 last validated signer path and its per-CRL signature results for repeat checks against that signer.
@@ -144,7 +160,7 @@ Other return codes leave the result unchanged. Work, cache arrays and node stora
   one with an unknown critical extension.
 - `TC_TLV_INVALID`: a member has no accepted OCSP response and all its candidate CRLs failed as
   invalid data. Causes include a failed CRL signature, no signer candidate with a valid path to the
-  anchor, a revoked CRL signer, conflicting CRLs in one scope and malformed CRL entries.
+  anchor, a revoked CRL signer, conflicting CRLs from one key and malformed CRL entries.
 - `TC_TLV_ARGUMENT`: an invalid `time.at`, a `time.at` that differs from `signer_policy->at`, an
   `ocsp.count` other than zero or the path length, or OCSP responses with a zero
   `ocsp.max_responses`.

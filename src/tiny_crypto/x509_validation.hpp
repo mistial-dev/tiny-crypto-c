@@ -530,7 +530,9 @@ typedef ::TC_X509_revocation_workspace revocation_workspace;
 typedef ::TC_X509_revocation_report revocation_report;
 
 /** Supply the validated chain outside search scratch. On TC_OK inspect
- * out.status for GOOD or REVOKED before relying on the result. */
+ * out.status for GOOD or REVOKED before relying on the result. A listing in the
+ * newest CRL of any key that shares the issuer name, in any applicable scope,
+ * gives REVOKED. TC_X509_path_check_revocation documents the full contract. */
 TC_CPP_NODISCARD inline result check_revocation(const bytes* chain, size_t count,
                                                 const revocation_options& options,
                                                 const revocation_workspace& scratch, size_t& work,

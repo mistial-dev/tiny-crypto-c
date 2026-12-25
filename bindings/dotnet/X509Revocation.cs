@@ -34,6 +34,9 @@ public static unsafe partial class Validation
     /// <summary>
     /// Check revocation on a validated path. Supply evidence for every member except the trust anchor.
     /// Missing evidence fails the operation.
+    /// CRL numbers rank the CRLs of one signing key. A listing in the newest CRL of any key
+    /// that shares the issuer name, in any applicable scope, reports the member as revoked,
+    /// with the earliest revocation when several apply.
     /// </summary>
     /// <param name="chain">
     /// Validated certificates from the first anchor-issued member through the target.

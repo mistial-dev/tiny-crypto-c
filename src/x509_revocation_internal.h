@@ -96,12 +96,6 @@ typedef struct {
   int pending_only;
 } tc_x509_crl_proposal;
 
-/* Merge authenticated scope proposals using the configured freshness order. */
-TC_TLV_result tc_x509_crl_proposal_merge(tc_x509_crl_proposal* chosen,
-                                         const tc_x509_crl_proposal* candidate,
-                                         TC_X509_crl_order_policy policy,
-                                         const tc_pki_tree_workspace* tree);
-
 /* Called after signature/path validation and scope selection, before publication.
  * selected borrows the effective base/delta pair, or is NULL when no pair could
  * be ranked. A ranked pair can still have failed scope/entry checks. Callback
@@ -166,8 +160,10 @@ TC_TLV_result tc_x509_crl_scopes_index(const TC_X509_crl_index* index, const TC_
                                        const tc_pki_tree_workspace* tree,
                                        const TC_X509_name_workspace* names,
                                        TC_X509_revocation_scope* slots, size_t capacity);
-/* Search each reference key before ranking authenticated scope proposals.
- * Inputs and storage are validated by the caller. Search preserves work limits. */
+/* Search each reference key and combine the authenticated proposals of the
+ * reference scope. Returns OK with out->result holding OK and out->evidence, or
+ * the INVALID or UNSUPPORTED that blocks a good result. Inputs and storage are
+ * validated by the caller. Search preserves work limits. */
 TC_TLV_result tc_x509_crl_group(const tc_x509_crl_searcher* searcher,
                                 const tc_x509_crl_scope_processing* processing,
                                 const tc_x509_crl_trust* trust, int* source_failed,
@@ -326,7 +322,9 @@ typedef TC_TLV_result (*tc_x509_crl_node_evaluate)(void* context, size_t index,
                                                    TC_X509_crl_evidence* evidence, int* stop);
 /* Retry pending nodes while evaluation discovers dependencies or resolves nodes.
  * Evaluators append within capacity and consume work. Nodes remain provisional.
- * OK publishes determined root evidence. stop marks an operation-wide failure.
+ * OK publishes determined root evidence. A revoked root is evaluated again
+ * until no signer node makes progress, so the reported revocation includes
+ * every signer that can be established. stop marks an operation-wide failure.
  * An evaluator result of END (no indexed CRL applies) marks the node
  * TC_X509_CRL_NODE_UNCOVERED, and returns END at once for the root. */
 TC_TLV_result tc_x509_crl_nodes_resolve(TC_X509_revocation_node* nodes, size_t capacity,

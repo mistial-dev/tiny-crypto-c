@@ -31,6 +31,44 @@ TC_TLV_result tc_x509_crl_evidence_status(const TC_X509_crl_evidence* evidence,
   return TC_TLV_OK;
 }
 
+/* Set *order below zero when left is reported in place of right: the earlier
+ * revocation date, then a reason other than certificateHold, which a later CRL
+ * can lift (RFC 5280 section 5.3.1), then the lower reason code, then a match
+ * with an invalidity date, then the earlier one. */
+static TC_TLV_result crl_match_order(const TC_X509_crl_match* left, const TC_X509_crl_match* right,
+                                     int* order)
+{
+  TC_TLV_result result = tc_x509_time_compare(&left->revoked_at, &right->revoked_at, order);
+  if (result != TC_TLV_OK || *order)
+    return result;
+  const int left_held = left->reason == TC_PKI_CRL_REASON_CERTIFICATE_HOLD;
+  const int right_held = right->reason == TC_PKI_CRL_REASON_CERTIFICATE_HOLD;
+  if (left_held != right_held)
+    *order = left_held - right_held;
+  else if (left->reason != right->reason)
+    *order = left->reason < right->reason ? -1 : 1;
+  else if (left->has_invalidity_date != right->has_invalidity_date)
+    *order = right->has_invalidity_date - left->has_invalidity_date;
+  else if (left->has_invalidity_date)
+    return tc_x509_time_compare(&left->invalidity_date, &right->invalidity_date, order);
+  return TC_TLV_OK;
+}
+
+TC_TLV_result tc_x509_crl_match_prefer(const TC_X509_crl_match* candidate, TC_X509_crl_match* best)
+{
+  if (!candidate->found)
+    return TC_TLV_OK;
+  int order = -1;
+  if (best->found) {
+    TC_TLV_result result = crl_match_order(candidate, best, &order);
+    if (result != TC_TLV_OK)
+      return result;
+  }
+  if (order < 0)
+    *best = *candidate;
+  return TC_TLV_OK;
+}
+
 TC_TLV_result tc_x509_crl_evidence_equal(const TC_X509_crl_evidence* left,
                                          const TC_X509_crl_evidence* right, int* equal)
 {

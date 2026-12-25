@@ -73,3 +73,17 @@ and `has_max_depth` ([#103](https://github.com/mistial-dev/tiny-crypto-c/issues/
 set no depth limit. Rebuild callers that allocate these structures. If you used `max_certificates`
 as a policy on depth, set `max_depth` instead: it leaves out the target and self-issued
 certificates, and a deeper path returns `INVALID` in place of `LIMIT`.
+
+## CRLs from several keys
+
+Each CRL signing key that shares an issuer name is its own series. A revocation in any key's newest
+CRL, in any applicable scope, gives `TC_X509_REVOCATION_REVOKED`. Earlier versions could report such
+a certificate as good when another key or another scope had already covered every reason. These
+results change ([#113](https://github.com/mistial-dev/tiny-crypto-c/issues/113)):
+
+- Conflicting or unsupported CRLs from one key now give `TC_TLV_INVALID` or `TC_TLV_UNSUPPORTED`
+  even when another key or scope reports the certificate good.
+- Two keys with equal CRL numbers no longer conflict with each other.
+- With several revocations, the reported reason and date are those of the earliest one.
+- Every applicable scope is read, so a check can need more work. Raise the work budget if a check
+  that passed before now returns `TC_TLV_LIMIT`.
