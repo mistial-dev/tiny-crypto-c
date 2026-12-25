@@ -249,8 +249,9 @@ static TC_TLV_result path_constraint_target(const tc_x509_path_input* input, siz
   }
   if (tc_x509_summary_has(extensions, TC_X509_SUMMARY_SUBJECT_ALT_NAME))
     san = extensions->values[TC_X509_SUMMARY_SUBJECT_ALT_NAME];
-  return tc_x509_certificate_names_check_san(certificate, san, constraints, input->limits,
-                                             workspace, work, accepted);
+  return tc_x509_certificate_names_check_san(
+      certificate, san, constraints, input->limits, workspace, work,
+      (input->flags & TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS) != 0, accepted);
 }
 
 TC_TLV_result tc_x509_path_names(const tc_x509_path_input* input,

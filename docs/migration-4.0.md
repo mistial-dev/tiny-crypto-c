@@ -8,6 +8,18 @@ Version 4.0 is under development. Each entry gives the change, the reason for it
 that restores the earlier behavior. Rebuild every C and C++ consumer, because public structures have
 new fields. Zero-initialized fields select the default checks.
 
+## dNSName constraints with a leading period
+
+A dNSName name constraint such as `.example.com` now gives `TC_X509_PATH_INVALID` when a dNSName
+is checked against it, in a permitted or an excluded list. RFC 5280 section 4.2.1.10 defines the
+leading period for URI and email constraints only. Earlier versions read it as "subdomains only"
+([#102](https://github.com/mistial-dev/tiny-crypto-c/issues/102)).
+
+Some deployed certificates use the form. To keep the earlier reading during path validation, set
+`TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS`. The direct checks, such as
+`TC_X509_name_constraints_check`, have no options and reject it. Write `example.com` to permit or
+exclude a domain and its subdomains.
+
 ## Trust anchor certificates
 
 An anchor record built from a certificate now fails path validation with `TC_X509_PATH_INVALID` when

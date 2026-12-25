@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 DNS_CASE("example.com", "example.com", TC_TLV_OK, 1)
 DNS_CASE("A.Example.COM", "example.com", TC_TLV_OK, 1)
-DNS_CASE("a.b.example.com", ".example.com", TC_TLV_OK, 1)
-DNS_CASE("example.com", ".example.com", TC_TLV_OK, 0)
+/* RFC 5280 section 4.2.1.10 gives the leading period to URI and email only. */
+DNS_CASE("a.b.example.com", ".example.com", TC_TLV_INVALID, 0)
+DNS_CASE("example.com", ".example.com", TC_TLV_INVALID, 0)
 DNS_CASE("badexample.com", "example.com", TC_TLV_OK, 0)
 DNS_CASE("example.com.evil", "example.com", TC_TLV_OK, 0)
 DNS_CASE("com", "example.com", TC_TLV_OK, 0)

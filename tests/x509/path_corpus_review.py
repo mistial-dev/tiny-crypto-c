@@ -104,9 +104,6 @@ LIMBO_DEVIATIONS = {
     "rfc5280::san::underscore-dns":
         ("valid", "RFC 5280 section 4.2.1.6. " + ISSUER_RULE +
                   " No name constraint applies to the name."),
-    "rfc5280::nc::invalid-dnsname-leading-period":
-        ("valid", "A leading period selects subdomains only, the RFC 5280 section 4.2.1.10 "
-                  "URI form that common verifiers also apply to dNSName constraints."),
 }
 
 HOSTNAME = ("valid", "The upstream rejection also requires service identity matching "
@@ -271,12 +268,14 @@ SYNTHETIC_CASES = {
     "path_violations/name_constraints_excluded/leaf.pem": {
         "openssl": "error 48 at 0 depth lookup: excluded subtree violation",
         "status": "invalid",
-        "reason": "The leaf dNSName is in an excluded subtree.",
+        "reason": "The excluded dNSName subtree has a leading period, which RFC 5280 section "
+                  "4.2.1.10 leaves to URI and email constraints.",
     },
     "path_violations/name_constraints_not_permitted/leaf.pem": {
         "openssl": "error 47 at 0 depth lookup: permitted subtree violation",
         "status": "invalid",
-        "reason": "The leaf dNSName is outside the permitted subtrees.",
+        "reason": "The permitted dNSName subtree has a leading period, which RFC 5280 section "
+                  "4.2.1.10 leaves to URI and email constraints.",
     },
     "path_violations/pathlen_exceeded/leaf.pem": {
         "openssl": "ok",

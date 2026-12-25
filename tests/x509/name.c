@@ -455,6 +455,30 @@ TC_TEST(dns_constraints)
   return MUNIT_OK;
 }
 
+/* A leading-period dNSName constraint is malformed in either list (RFC 5280
+ * section 4.2.1.10). The same bytes keep their meaning for rfc822Name. */
+TC_TEST(dns_leading_period_lists)
+{
+  /* GeneralSubtree { base dNSName ".example.com" }. */
+  static const uint8_t dns[] = {0x30, 14,  0x82, 12,  '.', 'e', 'x', 'a',
+                                'm',  'p', 'l',  'e', '.', 'c', 'o', 'm'};
+  static const uint8_t host[] = "a.example.com";
+  const TC_X509_general_name name = {2, {host, sizeof host - 1}, {NULL, 0}};
+  const TC_X509_name_constraints lists[] = {{{dns, sizeof dns}, {NULL, 0}},
+                                            {{NULL, 0}, {dns, sizeof dns}}};
+  TC_TLV_frame frames[4];
+  const TC_X509_constraint_workspace scratch = {{frames, 4}, NULL};
+  for (size_t i = 0; i < sizeof lists / sizeof *lists; ++i) {
+    size_t work = 10000;
+    int permitted = 99;
+    munit_assert_int(
+        TC_X509_name_constraints_check(&name, &lists[i], &bounds, &scratch, &work, &permitted), ==,
+        TC_TLV_INVALID);
+    munit_assert_int(permitted, ==, 99);
+  }
+  return MUNIT_OK;
+}
+
 TC_TEST(mail_constraints)
 {
   static const StringConstraint cases[] = {
@@ -1098,6 +1122,8 @@ int main(int argc, char** argv)
       {"/matching-rules", matching_rules, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/unicode-names", unicode_names, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/dns-constraints", dns_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/dns-leading-period-lists", dns_leading_period_lists, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
       {"/mail-constraints", mail_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/uri-constraints", uri_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/uri-host-lengths", uri_host_lengths, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

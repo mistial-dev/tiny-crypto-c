@@ -106,7 +106,10 @@ A present `keyUsage` must also suit the certificate's own key, in every certific
 The signature bits are `digitalSignature`, `contentCommitment`, `keyCertSign` and `cRLSign`. An
 `rsaEncryption` key may set any bit.
 
-Name constraints use `TC_X509_name_within`. The unimplemented forms listed in `x509.h` make the path
+Name constraints use `TC_X509_name_within` for directoryName and `TC_X509_general_name_within` for
+the other forms. A dNSName constraint names a domain and its subdomains. A leading period in one
+breaks the [profile](#certificate-profile). Under `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` it means
+"subdomains only". The unimplemented forms listed in `x509.h` make the path
 `TC_X509_PATH_UNSUPPORTED` when they apply to a name in the path. Examples are mailbox-specific
 constraints, DNS wildcards and subtrees with a nondefault minimum or maximum.
 
@@ -137,6 +140,7 @@ themselves, and validation applies these by default:
 | Issuer certificates have a `keyUsage`                                                                                                      | 4.2.1.3                          |
 | `basicConstraints` in a CA certificate, `nameConstraints`, `policyConstraints` and `inhibitAnyPolicy` are critical                         | 4.2.1.9 to 4.2.1.11, 4.2.1.14    |
 | Key identifiers, `subjectDirectoryAttributes`, `freshestCRL`, `authorityInfoAccess`, `subjectInfoAccess` and `noRevAvail` are non-critical | 4.2.1, 4.2.2, RFC 9608 section 2 |
+| A dNSName constraint has no leading period                                                                                                 | 4.2.1.10                         |
 | `keyUsage` suits the certificate's own key                                                                                                 | RFC 8813, RFC 9295, RFC 4055     |
 
 A violation returns `TC_X509_PATH_INVALID`. An unrecognized critical extension returns

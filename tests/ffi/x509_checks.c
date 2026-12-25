@@ -33,9 +33,11 @@ TC_TEST(names)
   const uint8_t name[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 12, 1, 'A'};
   const uint8_t lower[] = {0x30, 12, 0x31, 10, 0x30, 8, 6, 3, 0x55, 4, 3, 12, 1, 'a'};
   const uint8_t dns[] = {0x82, 12, 'w', 'w', 'w', '.', 't', 'e', 's', 't', '.', 'o', 'r', 'g'};
-  const uint8_t base[] = {0x82, 8, 't', 'e', 's', 't', '.', 'o', 'r', 'g'};
-  const uint8_t rule[] = {0x30, 15,  0xa0, 13,  0x30, 11,  0x82, 9,  '.',
+  const uint8_t outside[] = {0x82, 9, 'x', 't', 'e', 's', 't', '.', 'o', 'r', 'g'};
+  const uint8_t rule[] = {0x30, 14,  0xa0, 12,  0x30, 10,  0x82, 8,
                           't',  'e', 's',  't', '.',  'o', 'r',  'g'};
+  /* RFC 5280 section 4.2.1.10: a dNSName constraint has no leading period. */
+  const uint8_t dotted[] = {0x30, 11, 0x82, 9, '.', 't', 'e', 's', 't', '.', 'o', 'r', 'g'};
   const uint8_t pair[] = {0x82, 1, 'a', 0x82, 1, 'b'};
   const TC_FFI_bytes tree = {rule + 4, sizeof rule - 4};
   uint32_t data[520], ok = 7;
@@ -53,13 +55,16 @@ TC_TEST(names)
                                           &work, &scratch, 256, &ok),
                    ==, TC_FFI_OK);
   munit_assert_uint32(ok, ==, 1);
-  munit_assert_int(TC_FFI_x509_name_match(TC_FFI_X509_MATCH_CONSTRAINTS, SPAN(base), SPAN(rule),
+  munit_assert_int(TC_FFI_x509_name_match(TC_FFI_X509_MATCH_CONSTRAINTS, SPAN(outside), SPAN(rule),
                                           limits, &work, &scratch, 256, &ok),
                    ==, TC_FFI_OK);
   munit_assert_uint32(ok, ==, 0);
   munit_assert_size(work, <, 100000);
   ok = 7;
   munit_assert_int(TC_FFI_x509_name_match(TC_FFI_X509_MATCH_GENERAL_WITHIN, SPAN(pair), tree,
+                                          limits, &work, &scratch, 256, &ok),
+                   ==, TC_FFI_INVALID);
+  munit_assert_int(TC_FFI_x509_name_match(TC_FFI_X509_MATCH_GENERAL_WITHIN, SPAN(dns), SPAN(dotted),
                                           limits, &work, &scratch, 256, &ok),
                    ==, TC_FFI_INVALID);
   munit_assert_int(TC_FFI_x509_name_match(TC_FFI_X509_MATCH_EQUAL, SPAN(name), SPAN(lower), limits,

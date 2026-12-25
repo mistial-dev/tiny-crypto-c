@@ -53,7 +53,9 @@ public static unsafe partial class X509
     /// <param name="scalarCapacity">Workspace capacity in Unicode scalar values for name matching.</param>
     /// <param name="attributeCapacity">Workspace capacity in distinguished name attributes.</param>
     /// <returns>True when the name falls within this subtree.</returns>
-    /// <remarks>Capacity is in Unicode scalars per string and scratch bytes for attributes.
+    /// <exception cref="ArgumentException">The name or subtree is malformed, such as a dNSName
+    /// constraint with a leading period (RFC 5280 section 4.2.1.10).</exception>
+    /// <remarks>Matching follows TC_X509_general_name_within. Capacity is in Unicode scalars per string and scratch bytes for attributes.
     /// The call reports unspent work in remaining. Limit exhaustion throws OverflowException.</remarks>
     public static bool IsGeneralNameWithin(ReadOnlySpan<byte> name, ReadOnlySpan<byte> subtree,
         ParseLimits limits, out nuint remaining, int scalarCapacity = 256, int attributeCapacity = 32)

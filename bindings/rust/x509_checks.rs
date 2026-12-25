@@ -15,9 +15,9 @@
 //!     max_input: 1024, max_value: 1024, max_elements: 128, max_depth: 12, work: 4096,
 //! };
 //! let mut names = NameWorkspace::new()?;
-//! let subtree = b"\x30\x0b\x82\x09.test.org";
+//! let subtree = b"\x30\x0a\x82\x08test.org";
 //! assert!(names.general_within(b"\x82\x0cwww.test.org", subtree, &mut limits)?);
-//! assert!(!names.general_within(b"\x82\x08test.org", subtree, &mut limits)?);
+//! assert!(!names.general_within(b"\x82\x09xtest.org", subtree, &mut limits)?);
 //! # Ok(()) }
 //! ```
 
@@ -89,6 +89,14 @@ impl NameWorkspace {
     }
 
     /// Check one tagged GeneralName against one DER GeneralSubtree SEQUENCE.
+    ///
+    /// The matching rules are those of `TC_X509_general_name_within`.
+    ///
+    /// # Errors
+    ///
+    /// Returns invalid for a malformed name or constraint, such as a dNSName
+    /// constraint with a leading period (RFC 5280 section 4.2.1.10), unsupported
+    /// for a form the library cannot compare and limit when a bound runs out.
     pub fn general_within(
         &mut self,
         name: &[u8],
