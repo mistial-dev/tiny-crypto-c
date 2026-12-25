@@ -261,6 +261,13 @@ pub struct PathOptions<'a> {
     pub eku_target_only: bool,
     /// Certificate checks this path may skip. CRL signer policies carry their own.
     pub exceptions: PathExceptions,
+    /// The caller checks revocation of this path next, so a critical
+    /// cRLDistributionPoints (RFC 5280 section 4.2.1.13) is accepted after its
+    /// points are parsed. A path accepted with this set has not been checked
+    /// for revocation. Set it only when every revocation result but good
+    /// rejects the path. Validation through a [trust
+    /// context](crate::x509::trust::Context) sets it itself.
+    pub revocation_follows: bool,
     /// Check the SCP11 role policy and key usage throughout this path.
     #[cfg(all(
         tc_capability = "scp11-x509-certificates-core",
@@ -293,6 +300,7 @@ impl PathOptions<'_> {
             inhibit_any_eku: false,
             eku_target_only: false,
             exceptions: PathExceptions::NONE,
+            revocation_follows: false,
             #[cfg(all(
                 tc_capability = "scp11-x509-certificates-core",
                 any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core")
@@ -343,6 +351,7 @@ impl PathOptions<'_> {
             // PathOptions has no depth limit yet.
             max_depth: 0,
             has_max_depth: 0,
+            revocation_follows: i32::from(self.revocation_follows),
         }
     }
 }

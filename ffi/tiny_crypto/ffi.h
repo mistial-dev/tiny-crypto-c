@@ -1028,6 +1028,14 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_path_workspace_size(const size_t* cou
 /** Configure certificate path scratch storage from the requested record counts. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_path_workspace_init(const TC_FFI_workspace* job,
                                                                const size_t* counts, size_t count);
+/** Flag for TC_FFI_x509_path_check: the caller checks revocation of this path
+ * next, so a critical cRLDistributionPoints is accepted after its points are
+ * parsed (RFC 5280 section 4.2.1.13). Set it only when the same path then goes
+ * to TC_FFI_x509_path_check_revocation and every result but GOOD rejects it.
+ * A path accepted with this flag has not been checked for revocation. See
+ * TC_X509_path_options.revocation_follows. */
+enum { TC_FFI_X509_PATH_REVOCATION_FOLLOWS = 0x10000 };
+
 /** Path only. Check revocation separately. Supply UTC, EKU and key usage in
  * trust. Set crl_count, compatibility and revocation fields to zero.
  * build=1 searches DER anchors and candidates for a path to target.
@@ -1035,6 +1043,7 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_path_workspace_init(const TC_FFI_work
  * target against one configured anchor. A nonempty bare_spki selects a
  * DER Name in anchors[0] instead of a complete DER anchor certificate.
  * Supply initial policy OID contents, or zero policies for anyPolicy.
+ * flags takes TC_X509_PATH_* bits and TC_FFI_X509_PATH_REVOCATION_FOLLOWS.
  * Success writes cost, anchor index, accepted policy count, intermediate
  * count and candidate indices in chain order. Accepted OIDs borrow inputs
  * or static storage. Keep inputs and outputs separate from scratch. */

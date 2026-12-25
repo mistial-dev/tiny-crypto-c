@@ -2655,6 +2655,9 @@ class PathPolicy:
     """Required extended key usage OID contents, excluding tag and length."""
     key_usage: int = 0
     flags: int = 0
+    """TC_X509_PATH_* bits from Native. Add Host.X509_PATH_REVOCATION_FOLLOWS only
+    when check_path_revocation then checks the same path and every result but
+    GOOD rejects it. It accepts a critical cRLDistributionPoints extension."""
     skew_seconds: int = 0
     """Allowed clock difference in seconds. Zero uses the exact time."""
     initial_policies: Sequence[bytes] = ()

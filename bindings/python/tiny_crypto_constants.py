@@ -1928,6 +1928,8 @@ class Host:
     """GeneralName choice for X.400 address."""
     X509_OCSP_RESPONSE_ENTRIES = 25
     """Number of output entries in the X.509 OCSP response layout."""
+    X509_PATH_REVOCATION_FOLLOWS = 65536
+    """Accept a critical CRL distribution points extension because revocation of the path is checked next."""
     X509_POLICY_ENTRIES = 4
     """Number of output entries in the X.509 policy layout."""
     X509_ROW_ENTRIES = 8

@@ -10,6 +10,7 @@
 #include "x509_path_internal.h"
 #include "x509_profile_internal.h"
 #include "pki_extensions_internal.h"
+#include "pki_distribution_internal.h"
 #include "internal.h"
 
 #if TC_SCP_ENABLE_11
@@ -77,9 +78,16 @@ static TC_TLV_result summary_fill(const TC_X509_certificate* certificate,
   if (result != TC_TLV_OK)
     return result;
   while ((result = tc_pki_extension_next(&reader, work, &extension)) == TC_TLV_OK) {
-    const int slot = summary_slot(tc_pki_extension_id(&extension));
+    const unsigned id = tc_pki_extension_id(&extension);
+    const int slot = summary_slot(id);
     if (extension.critical && tc_x509_extension_never_critical(&extension))
       out->misplaced_critical = 1;
+    if (id == TC_PKI_EXT_CRL_DISTRIBUTION_POINTS && extension.critical) {
+      if (out->critical_distribution_points)
+        return TC_TLV_INVALID;
+      out->critical_distribution_points = 1;
+      continue;
+    }
     if (slot < 0) {
       if (extension.critical)
         out->unknown_critical = 1;
@@ -115,6 +123,25 @@ TC_TLV_result tc_x509_extensions_summarize(const TC_X509_certificate* certificat
   }
   out->ready = 1;
   return TC_TLV_OK;
+}
+
+/* Parse every point of the certificate's cRLDistributionPoints. The summary
+ * keeps only its presence, so the value is read again here. */
+static TC_TLV_result distribution_points_check(const TC_X509_certificate* certificate,
+                                               const TC_TLV_limits* limits,
+                                               const TC_TLV_frames* frames, size_t* work)
+{
+  TC_TLV_reader reader, points;
+  TC_X509_extension extension;
+  TC_TLV_result result = tc_pki_extensions_init(&reader, certificate, limits, work);
+  if (result != TC_TLV_OK)
+    return result;
+  while ((result = tc_pki_extension_next(&reader, work, &extension)) == TC_TLV_OK)
+    if (tc_pki_extension_id(&extension) == TC_PKI_EXT_CRL_DISTRIBUTION_POINTS) {
+      const tc_pki_tree_workspace tree = {frames->data, frames->capacity, work};
+      return tc_pki_distribution_points_check(extension.value, limits, &tree, &points);
+    }
+  return result == TC_TLV_END ? TC_TLV_INVALID : result;
 }
 
 /* An EKU permits the requested purpose, or anyExtendedKeyUsage unless inhibited. */
@@ -360,6 +387,18 @@ TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
                                               self_signed(input, i, certificate), input->flags))
       return TC_TLV_INVALID;
     int unhandled_critical = extensions->unknown_critical;
+    /* RFC 5280 4.2.1.13 allows a critical cRLDistributionPoints. Revocation
+     * checking processes it. */
+    if (extensions->critical_distribution_points) {
+      if (!usage->revocation_follows) {
+        unhandled_critical = 1;
+      } else {
+        result =
+            distribution_points_check(certificate, input->limits, &workspace->names.frames, work);
+        if (result != TC_TLV_OK)
+          return result;
+      }
+    }
 #if TC_SCP_ENABLE_11
     if (usage->scp11_peer && i + 1 == input->count) {
       result = scp11_leaf_extensions(certificate, input->limits, work, usage->scp11_peer);

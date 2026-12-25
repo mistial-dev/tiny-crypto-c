@@ -334,10 +334,23 @@ shared buffers, so keep those and the source snapshot alive.
 
 A certificate reader can decode an extension that the path validator cannot process.
 For example, the general path validator returns `TC_X509_PATH_UNSUPPORTED` for a critical
-CRL distribution points, authority information access, authority key identifier,
+CRL distribution points (see below), authority information access, authority key identifier,
 subject key identifier or issuer alternative name extension. A recognized OID alone
 cannot satisfy [RFC 5280 section 4.2](https://www.rfc-editor.org/rfc/rfc5280#section-4.2).
 SCP11 peer validation also checks its protocol-specific leaf extensions.
+
+### Critical CRL distribution points
+
+RFC 5280 section 4.2.1.13 allows a critical `cRLDistributionPoints`, which only revocation checking
+processes. `TC_X509_validate` and `TC_CMS_credential_validate` check revocation themselves and
+accept it. Without revocation evidence for that certificate they report it as unsupported, under
+every revocation policy.
+
+Path validation alone returns `TC_X509_PATH_UNSUPPORTED`. If you call
+`TC_X509_path_check_revocation` on the same path next and reject every result except good, set
+`revocation_follows` in `TC_X509_path_options`. The host interface takes
+`TC_FFI_X509_PATH_REVOCATION_FOLLOWS` in `flags`, and safe Rust has
+`PathOptions::revocation_follows`.
 
 Only `VALID` authorizes the returned key under the supplied settings. Other results leave `out`
 unchanged. Workspace and provider state may change on any result. Revocation needs a separate check.

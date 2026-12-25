@@ -254,6 +254,9 @@ typedef struct {
   tc_x509_crl_held_path* path;
   TC_bytes writes[CRL_SCOPE_WRITES];
   TC_X509_store_anchor anchor;
+  /* The signer policy with revocation_follows set: every signer path is
+   * resolved through the dependency table, which checks its revocation. */
+  TC_X509_path_options signer_options;
   /* Evidence and discarded signer path of the node being evaluated. */
   TC_X509_crl_evidence pending;
   TC_X509_search_report scratch;
@@ -304,6 +307,8 @@ static TC_TLV_result x509_crl_prepare(const TC_X509_certificate* target,
   prepared->path = path;
   prepared->pending = (TC_X509_crl_evidence){0};
   prepared->source_failed = 0;
+  prepared->signer_options = *resolution->options;
+  prepared->signer_options.revocation_follows = 1;
   const tc_x509_crl_scope_processing processing = {resolution->index,
                                                    0,
                                                    resolution->delta_policy,
@@ -373,7 +378,7 @@ static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
                                                    workspace->signer_cache};
   result = tc_x509_crl_scope_run(&resolution->candidates->candidates, &processing,
                                  &(tc_x509_crl_trust){resolution->source, resolution->anchor_index,
-                                                      resolution->options, workspace->tree,
+                                                      &prepared->signer_options, workspace->tree,
                                                       workspace->validation, workspace->search,
                                                       resolution->time},
                                  &(tc_x509_crl_scope_selection){NULL, 1, 1}, prepared->writes,
@@ -381,6 +386,15 @@ static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
   *stop = prepared->source_failed;
   if (result == TC_TLV_OK)
     *evidence = prepared->pending;
+  /* A certificate without evidence leaves its critical cRLDistributionPoints
+   * unprocessed, so no policy may accept it as merely uncovered. */
+  if (result == TC_TLV_END && !*stop) {
+    TC_X509_extension_summary extensions;
+    result = tc_x509_extensions_summarize(&certificate, &resolution->options->parsing,
+                                          workspace->tree->work, &extensions);
+    if (result == TC_TLV_OK)
+      result = extensions.critical_distribution_points ? TC_TLV_UNSUPPORTED : TC_TLV_END;
+  }
   return result;
 }
 

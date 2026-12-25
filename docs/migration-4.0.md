@@ -186,3 +186,10 @@ name and distribution point scope cover, even when another current CRL in the se
 Earlier versions returned good in that case. RFC 5280 section 5.2 forbids using the unusable CRL, so
 its revocations are unknown ([#121](https://github.com/mistial-dev/tiny-crypto-c/issues/121)).
 Remove the CRL from the index to get the earlier result.
+
+## Path options for revocation
+
+`TC_X509_path_options` and safe Rust's `PathOptions` gained `revocation_follows`, and
+`TC_X509_extension_summary` gained `critical_distribution_points`
+([#125](https://github.com/mistial-dev/tiny-crypto-c/issues/125)). Rust struct literals need the new
+field. Zero keeps the earlier behavior.

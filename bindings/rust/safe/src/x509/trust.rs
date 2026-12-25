@@ -407,12 +407,17 @@ impl<'input> Context<'input> {
         {
             return Err(Error::Limit);
         }
+        // The revocation check below processes a critical cRLDistributionPoints.
+        let options = PathOptions {
+            revocation_follows: true,
+            ..self.policy.certificate
+        };
         // SAFETY: The caller holds the target DER and supplies a target-only policy overlay.
         let (found, anchor) = unsafe {
             super::path::discover::discover_with_budget(
                 der,
                 self.source,
-                &self.policy.certificate,
+                &options,
                 scratch.validation,
                 scratch.search,
                 (budget, prepare),

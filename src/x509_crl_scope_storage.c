@@ -98,15 +98,9 @@ TC_TLV_result tc_x509_crl_points_init(tc_x509_crl_certificate_fields* fields,
       return result;
   }
   if (pending.points.length) {
-    result = tc_pki_distribution_points_init(pending.points, pending.limits, pending.tree, &next);
-    if (result != TC_TLV_OK)
-      return result;
     /* Reject malformed later points before revocation can stop the search. */
-    TC_TLV_reader check = next;
-    tc_pki_distribution_point point;
-    while ((result = tc_pki_distribution_point_next(&check, pending.tree, &point)) == TC_TLV_OK) {
-    }
-    if (result != TC_TLV_END)
+    result = tc_pki_distribution_points_check(pending.points, pending.limits, pending.tree, &next);
+    if (result != TC_TLV_OK)
       return result;
   }
   *fields = pending;
