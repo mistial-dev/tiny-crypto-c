@@ -15,7 +15,8 @@ static inline int tc_validation_compatibility_valid(uint32_t flags)
 static inline int tc_validation_revocation_valid(TC_validation_revocation revocation)
 {
   return revocation == TC_VALIDATION_REVOCATION_REQUIRED ||
-         revocation == TC_VALIDATION_REVOCATION_WHEN_AVAILABLE;
+         revocation == TC_VALIDATION_REVOCATION_WHEN_AVAILABLE ||
+         revocation == TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL;
 }
 
 /* Credential workspace writes plus work and the caller's result. */

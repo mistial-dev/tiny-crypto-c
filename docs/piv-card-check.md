@@ -169,7 +169,8 @@ the BIT group when the map names them (Part 1 sections 3.3.2 and 3.3.6).
 Without evidence, `TC_VALIDATION_REVOCATION_REQUIRED` makes the CHUID `NOT_CHECKABLE/NO_EVIDENCE`,
 and every signed object check depends on it. `TC_VALIDATION_REVOCATION_WHEN_AVAILABLE` lets the
 checks pass and reports each `REVOCATION` entry as `NOT_CHECKABLE/NO_EVIDENCE`, so an application
-that requires revocation lists `REVOCATION` among its requirements.
+that requires revocation lists `REVOCATION` among its requirements. A signer certificate with
+noRevAvail (RFC 9608) passes `REQUIRED` with the same `REVOCATION` entry.
 
 ## Requirements
 

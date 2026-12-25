@@ -111,6 +111,7 @@ fn options(at: UtcTime) -> Options<'static> {
         order_policy: OrderPolicy::ThisUpdate,
         clock_skew_seconds: 300,
         max_age_seconds: 0,
+        require_no_rev_avail_evidence: false,
     }
 }
 

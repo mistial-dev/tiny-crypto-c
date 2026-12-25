@@ -2442,9 +2442,12 @@ class Revocation(IntEnum):
     """Require status evidence or check it when available. Inspect revocation_checked on success."""
 
     REQUIRED = 0
-    """Require applicable revocation evidence for validation."""
+    """Require applicable revocation evidence for validation. A certificate with noRevAvail
+    (RFC 9608) has none, so it passes with revocation_checked false."""
     WHEN_AVAILABLE = 1
     """Check evidence when supplied and inspect revocation_checked in the report."""
+    REQUIRED_FOR_ALL = 2
+    """As REQUIRED, and a certificate with noRevAvail needs evidence too."""
 
 
 class ValidationCompatibility(IntFlag):
@@ -2632,13 +2635,18 @@ class DeltaPolicy(IntEnum):
 
 
 class RevocationReport(NamedTuple):
-    """A determined status for a previously validated path."""
+    """A determined status for a previously validated path.
+
+    not_available_index is set when no member is revoked and noRevAvail
+    exempted the member at that index from the revocation check.
+    """
 
     revoked: bool
     certificate_index: Optional[int]
     reasons: int
     match: Optional[CrlMatch]
     remaining: int
+    not_available_index: Optional[int] = None
 
 
 class PathCapacity(NamedTuple):
@@ -5750,19 +5758,24 @@ class Crypto:
         max_age_seconds: int = 0, signer_purpose: bytes = b"", signer_key_usage: int = 0,
         work: int = 200_000_000,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
+        require_no_rev_avail_evidence: bool = False,
     ) -> RevocationReport:
         """Resolve revocation on a validated path, root-issued member first, anchor excluded.
 
         CRL numbers rank the CRLs of one signing key. A listing in the newest CRL
         of any key that shares the issuer name, in any applicable scope, reports
         the member as revoked, with the earliest revocation when several apply.
+        A member with noRevAvail (RFC 9608) is skipped and reported in
+        not_available_index, unless require_no_rev_avail_evidence is true.
         """
         if not isinstance(delta, DeltaPolicy):
             raise TypeError("expected DeltaPolicy")
         members = _validation_spans(_validation_inputs(chain, VALIDATION_MAX_PARTS))
         evidence = _validation_spans(_validation_inputs(responses, VALIDATION_MAX_PARTS))
         records, budget, _storage, workspace = self._prepare_validation(
-            "x509_path_check_revocation", trust, at, Revocation.REQUIRED, signer_purpose,
+            "x509_path_check_revocation", trust, at,
+            Revocation.REQUIRED_FOR_ALL if require_no_rev_avail_evidence
+            else Revocation.REQUIRED, signer_purpose,
             signer_key_usage, work, compatibility)
         row = (ffi.c_size_t * 19)()
         status = self._ops["x509_path_check_revocation"](
@@ -5773,6 +5786,9 @@ class Crypto:
         _check_validation(status)
         if row[0] == _Native.X509_REVOCATION_GOOD and not row[18]:
             return RevocationReport(False, None, row[2], None, row[17])
+        if (row[0] == _Native.X509_REVOCATION_NOT_AVAILABLE and not row[18]
+                and row[1] < len(members)):
+            return RevocationReport(False, None, row[2], None, row[17], row[1])
         if row[0] != _Native.X509_REVOCATION_REVOKED or not row[18] or row[1] >= len(members):
             raise RuntimeError("invalid revocation report")
         match = CrlMatch(row[3], datetime(*row[5:11], tzinfo=timezone.utc),

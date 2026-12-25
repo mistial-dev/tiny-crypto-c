@@ -97,7 +97,7 @@ TC_TEST(boundaries)
   munit_assert_int(TC_FFI_x509_validate(encoded, &trust, 100, &workspace, &report), ==,
                    TC_FFI_ARGUMENT);
   workspace.data = scratch;
-  trust.revocation = 2;
+  trust.revocation = 3;
   munit_assert_int(TC_FFI_x509_validate(encoded, &trust, 100, &workspace, &report), ==,
                    TC_FFI_ARGUMENT);
   trust.revocation = 0;

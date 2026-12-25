@@ -333,17 +333,22 @@ static const char* validation_name(TC_credential_status status, uint8_t checked)
   }
 }
 
-/* expected is "required,when-available": the TC_X509_validate results under
- * the two revocation policies. */
+/* expected is "required,when-available[,required-for-all]": the
+ * TC_X509_validate results under those revocation policies. */
 static void assert_validation(TC_bytes target, const validation_fixture_trust* trust,
                               TC_X509_time at, const char* expected)
 {
   static validation_fixture fixture;
   const TC_validation_revocation policies[] = {TC_VALIDATION_REVOCATION_REQUIRED,
-                                               TC_VALIDATION_REVOCATION_WHEN_AVAILABLE};
-  char actual[32];
+                                               TC_VALIDATION_REVOCATION_WHEN_AVAILABLE,
+                                               TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL};
+  size_t count = 1;
+  for (const char* at_comma = expected; (at_comma = strchr(at_comma, ',')); ++at_comma)
+    ++count;
+  munit_assert_size(count, <=, sizeof policies / sizeof *policies);
+  char actual[48];
   size_t used = 0;
-  for (size_t i = 0; i < sizeof policies / sizeof *policies; ++i) {
+  for (size_t i = 0; i < count; ++i) {
     validation_fixture_init_trust(&fixture, trust, at, policies[i]);
     TC_X509_validation_report report = {0};
     size_t work = FIXTURE_WORK;
@@ -500,6 +505,7 @@ TC_TEST(corpus_case)
         delta ? TC_X509_CRL_DELTA_IF_AVAILABLE : TC_X509_CRL_COMPLETE_ONLY,
         getenv("TC_X509_ORDER_THIS_UPDATE") ? TC_X509_CRL_ORDER_THIS_UPDATE
                                             : TC_X509_CRL_ORDER_NUMBER,
+        getenv("TC_X509_REQUIRE_NO_REV_AVAIL") != NULL,
         {options.at, options.clock_skew_seconds, 0},
         {NULL, 0, 0, 0}};
     TC_X509_revocation_workspace workspace = {
@@ -514,7 +520,8 @@ TC_TEST(corpus_case)
       expected_checked = TC_TLV_INVALID;
     else {
       munit_assert_true(strcmp(expected_revocation, "revoked") == 0 ||
-                        strcmp(expected_revocation, "unrevoked") == 0);
+                        strcmp(expected_revocation, "unrevoked") == 0 ||
+                        strcmp(expected_revocation, "not-available") == 0);
       expected_checked = TC_TLV_OK;
     }
     memset(states, 0, sizeof states);
@@ -528,7 +535,9 @@ TC_TEST(corpus_case)
     if (checked == TC_TLV_OK) {
       munit_assert_int(evidence.status, ==,
                        strcmp(expected_revocation, "revoked") == 0 ? TC_X509_REVOCATION_REVOKED
-                                                                   : TC_X509_REVOCATION_GOOD);
+                       : strcmp(expected_revocation, "not-available") == 0
+                           ? TC_X509_REVOCATION_NOT_AVAILABLE
+                           : TC_X509_REVOCATION_GOOD);
       const char* reported = getenv("TC_X509_EXPECT_EVIDENCE");
       if (reported) {
         /* "reason,YYMMDD" of the reported revocation. */

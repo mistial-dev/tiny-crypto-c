@@ -133,6 +133,7 @@ fn resolves_der_and_prepared_crls_for_the_held_path() {
         order_policy: OrderPolicy::Number,
         clock_skew_seconds: 0,
         max_age_seconds: 0,
+        require_no_rev_avail_evidence: false,
     };
     let mut arena: Vec<_> = (0..CAPACITY.storage_len().unwrap())
         .map(|_| PathStorage::new())
@@ -364,6 +365,7 @@ fn delegated_signer_can_be_covered_by_its_own_crl() {
         order_policy: OrderPolicy::Number,
         clock_skew_seconds: 0,
         max_age_seconds: 0,
+        require_no_rev_avail_evidence: false,
     };
     let mut arena: Vec<_> = (0..CAPACITY.storage_len().unwrap())
         .map(|_| PathStorage::new())

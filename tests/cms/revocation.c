@@ -2112,6 +2112,7 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
                                                      sizeof issuer_der + ENCODED_CAPACITY,
                                                      TC_X509_CRL_COMPLETE_ONLY,
                                                      TC_X509_CRL_ORDER_NUMBER,
+                                                     0,
                                                      {options.at, 0, 0},
                                                      {NULL, 0, 0, 0}};
         if (!rejected) {

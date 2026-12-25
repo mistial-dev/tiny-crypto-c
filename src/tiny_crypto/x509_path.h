@@ -64,6 +64,8 @@ typedef struct {
   /* cRLDistributionPoints is critical. TC_X509_path_options.revocation_follows
    * decides whether it is accepted. */
   uint8_t critical_distribution_points;
+  /* noRevAvail is present in a permitted certificate (RFC 9608). */
+  uint8_t no_rev_avail;
   uint8_t self_issued; /* intermediate whose subject matches its issuer */
   uint8_t ready;       /* set once the walk completes */
   /* An extension marked critical where the RFC 5280 profile forbids it. */

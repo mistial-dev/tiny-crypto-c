@@ -1164,6 +1164,8 @@ pub const VALIDATION_MICRO: i32 = 0;
 pub const VALIDATION_MINI: i32 = 1;
 /// Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE.
 pub const VALIDATION_REVOCATION_REQUIRED: i32 = 0;
+/// Require evidence for every member, including one with noRevAvail.
+pub const VALIDATION_REVOCATION_REQUIRED_FOR_ALL: i32 = 2;
 /// Check available evidence and inspect revocation_checked for gaps before accepting a path.
 pub const VALIDATION_REVOCATION_WHEN_AVAILABLE: i32 = 1;
 /// The major component of the native library version.
@@ -1270,6 +1272,8 @@ pub const X509_PATH_UNSUPPORTED: i32 = -3;
 pub const X509_PATH_VALID: i32 = 0;
 /// Checked evidence reports the certificate as good.
 pub const X509_REVOCATION_GOOD: i32 = 1;
+/// noRevAvail exempted a certificate, so no revocation information was checked.
+pub const X509_REVOCATION_NOT_AVAILABLE: i32 = 3;
 /// Checked evidence identifies the certificate as revoked.
 pub const X509_REVOCATION_REVOKED: i32 = 2;
 /// Available evidence cannot establish revocation status.

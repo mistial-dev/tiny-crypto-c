@@ -531,6 +531,7 @@ TC_credential_status tc_cms_path_revocation_check(const TC_X509_search_report* p
                                              revocation->max_candidate_bytes,
                                              revocation->delta_policy,
                                              revocation->order_policy,
+                                             revocation->require_no_rev_avail_evidence,
                                              time,
                                              ocsp};
   const TC_X509_revocation_workspace scratch = tc_cms_revocation_workspace(workspace);
@@ -543,8 +544,10 @@ TC_credential_status tc_cms_path_revocation_check(const TC_X509_search_report* p
     return TC_CREDENTIAL_REVOKED;
   const int covered = checked.status == TC_X509_REVOCATION_GOOD;
   /* RFC 5280 6.3.3 leaves an uncovered member UNDETERMINED. The evidence
-   * rule decides whether that blocks acceptance. */
-  if (!covered && (!evidence || !evidence->evidence_optional))
+   * rule decides whether that blocks acceptance. A member that noRevAvail
+   * exempted is accepted and counts as unchecked. */
+  if (checked.status == TC_X509_REVOCATION_UNDETERMINED &&
+      (!evidence || !evidence->evidence_optional))
     return TC_CREDENTIAL_UNAVAILABLE;
   if (evidence && evidence->checked)
     *evidence->checked = (uint8_t)covered;

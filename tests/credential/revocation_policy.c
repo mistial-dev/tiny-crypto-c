@@ -208,7 +208,7 @@ TC_TEST(policy_value)
 {
   pkits_init(ROOT_CRL | CA_CRL, TC_VALIDATION_REVOCATION_REQUIRED);
   TC_validation_options options = fixture.options;
-  options.revocation = (TC_validation_revocation)2;
+  options.revocation = (TC_validation_revocation)3;
   const TC_validation_trust trust = {&fixture.source, &fixture.index};
   TC_validation_context context;
   memset(&context, 0x5a, sizeof context);

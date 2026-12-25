@@ -1557,6 +1557,9 @@ The default requires complete revocation evidence. Missing coverage returns
 `TC_FFI_UNAVAILABLE`. A revoked certificate returns `TC_FFI_REVOKED`.
 Selecting `TC_FFI_REVOCATION_WHEN_AVAILABLE` still checks available CRLs.
 Inspect `revocation_checked` on success before accepting incomplete coverage.
+A certificate with noRevAvail (RFC 9608) passes the default with
+`revocation_checked` 0. `TC_FFI_REVOCATION_REQUIRED_FOR_ALL` requires evidence
+for it too.
 
 For `TC_FFI_cms_validate`, specify the expected content type OID value, signer
 index and optional required signer certificate. Use an empty signer for

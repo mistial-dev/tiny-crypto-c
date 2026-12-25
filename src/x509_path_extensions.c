@@ -68,14 +68,66 @@ static TC_TLV_result summary_decode(TC_X509_extension_summary* summary, int slot
   }
 }
 
+/* Nonzero *present when authorityInfoAccess holds an id-ad-ocsp access
+ * method (RFC 5280 section 4.2.2.1). */
+static TC_TLV_result ocsp_access_present(TC_bytes value, const TC_TLV_limits* limits, size_t* work,
+                                         int* present)
+{
+  static const uint8_t ad_ocsp[] = {0x2b, 6, 1, 5, 5, 7, 48, 1};
+  TC_TLV_reader list, description;
+  TC_TLV_element item, method;
+  *present = 0;
+  if (tc_pki_work_charge(work, value.length) != TC_TLV_OK)
+    return TC_TLV_LIMIT;
+  TC_bytes contents;
+  TC_TLV_result result = tc_der_sequence(value, &contents);
+  if (result == TC_TLV_OK)
+    result = tc_pki_contents_reader(&list, contents, limits);
+  if (result != TC_TLV_OK)
+    return result;
+  while ((result = tc_tlv_next(&list, &item)) == TC_TLV_OK) {
+    if (!tc_tlv_tag_is(&item, TC_ASN1_SEQUENCE) ||
+        tc_pki_contents_reader(&description, item.value, limits) != TC_TLV_OK ||
+        tc_pki_field(&description, 0x06, &method) != TC_TLV_OK)
+      return TC_TLV_INVALID;
+    if (tc_pki_equal(method.value, (TC_bytes){ad_ocsp, sizeof ad_ocsp}))
+      *present = 1;
+  }
+  return result == TC_TLV_END ? TC_TLV_OK : result;
+}
+
+/* RFC 9608 section 3: a certificate with noRevAvail is invalid as a CA, or
+ * with cRLDistributionPoints, freshestCRL or an OCSP access location. */
+static TC_TLV_result no_rev_avail_permitted(const TC_X509_extension_summary* summary,
+                                            int revocation_pointers, TC_bytes access,
+                                            const TC_TLV_limits* limits, size_t* work)
+{
+  if (revocation_pointers ||
+      (tc_x509_summary_has(summary, TC_X509_SUMMARY_BASIC_CONSTRAINTS) && summary->basic.ca))
+    return TC_TLV_INVALID;
+  if (!access.data)
+    return TC_TLV_OK;
+  int ocsp;
+  const TC_TLV_result result = ocsp_access_present(access, limits, work, &ocsp);
+  return result != TC_TLV_OK ? result : ocsp ? TC_TLV_INVALID : TC_TLV_OK;
+}
+
 static TC_TLV_result summary_fill(TC_TLV_reader* reader, const TC_TLV_limits* limits, size_t* work,
                                   TC_X509_extension_summary* out)
 {
   TC_X509_extension extension;
+  /* Pointers to revocation information, which noRevAvail excludes. */
+  static const uint8_t info_access[] = {0x2b, 6, 1, 5, 5, 7, 1, 1};
+  TC_bytes access = {NULL, 0};
+  int revocation_pointers = 0;
   TC_TLV_result result;
   while ((result = tc_pki_extension_next(reader, work, &extension)) == TC_TLV_OK) {
     const unsigned id = tc_pki_extension_id(&extension);
     const int slot = summary_slot(id);
+    if (id == TC_PKI_EXT_CRL_DISTRIBUTION_POINTS || id == TC_PKI_EXT_FRESHEST_CRL)
+      revocation_pointers = 1;
+    if (tc_pki_equal(extension.oid, (TC_bytes){info_access, sizeof info_access}))
+      access = extension.value;
     if (extension.critical && tc_x509_extension_never_critical(&extension))
       out->misplaced_critical = 1;
     if (id == TC_PKI_EXT_CRL_DISTRIBUTION_POINTS && extension.critical) {
@@ -83,6 +135,13 @@ static TC_TLV_result summary_fill(TC_TLV_reader* reader, const TC_TLV_limits* li
         return TC_TLV_INVALID;
       out->critical_distribution_points = 1;
       continue;
+    }
+    if (id == TC_PKI_EXT_NO_REV_AVAIL) {
+      if (out->no_rev_avail || tc_der_null(extension.value) != TC_TLV_OK)
+        return TC_TLV_INVALID;
+      /* It has no summary slot, so a critical one also counts as unhandled
+       * below (RFC 9608 section 2). */
+      out->no_rev_avail = 1;
     }
     if (slot < 0) {
       if (extension.critical)
@@ -102,7 +161,10 @@ static TC_TLV_result summary_fill(TC_TLV_reader* reader, const TC_TLV_limits* li
     if (result != TC_TLV_OK)
       return result;
   }
-  return result == TC_TLV_END ? TC_TLV_OK : result;
+  if (result != TC_TLV_END)
+    return result;
+  return out->no_rev_avail ? no_rev_avail_permitted(out, revocation_pointers, access, limits, work)
+                           : TC_TLV_OK;
 }
 
 TC_TLV_result tc_x509_extensions_summarize_list(TC_TLV_reader* reader, const TC_TLV_limits* limits,
@@ -127,17 +189,16 @@ static TC_NOINLINE TC_TLV_result distribution_points_check(const TC_X509_certifi
                                                            const TC_TLV_frames* frames,
                                                            size_t* work)
 {
-  TC_TLV_reader reader, points;
-  TC_X509_extension extension;
-  TC_TLV_result result = tc_pki_extensions_init(&reader, certificate, limits, work);
+  TC_bytes value;
+  TC_TLV_reader points;
+  const TC_TLV_result result = tc_pki_extension_find_id(
+      certificate, TC_PKI_EXT_CRL_DISTRIBUTION_POINTS, limits, work, &value);
   if (result != TC_TLV_OK)
     return result;
-  while ((result = tc_pki_extension_next(&reader, work, &extension)) == TC_TLV_OK)
-    if (tc_pki_extension_id(&extension) == TC_PKI_EXT_CRL_DISTRIBUTION_POINTS) {
-      const tc_pki_tree_workspace tree = {frames->data, frames->capacity, work};
-      return tc_pki_distribution_points_check(extension.value, limits, &tree, &points);
-    }
-  return result == TC_TLV_END ? TC_TLV_INVALID : result;
+  if (!value.data)
+    return TC_TLV_INVALID;
+  const tc_pki_tree_workspace tree = {frames->data, frames->capacity, work};
+  return tc_pki_distribution_points_check(value, limits, &tree, &points);
 }
 
 TC_TLV_result tc_x509_extensions_summarize(const TC_X509_certificate* certificate,

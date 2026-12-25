@@ -1325,6 +1325,73 @@ def baseline_requirements():
     non_critical = constraint(30, permitted)
     check("root with non-critical nameConstraints", "valid", default="invalid",
           anchor=root([ca_bc, ca_ku, *root_ids, non_critical]))
+def no_revocation_available():
+    """noRevAvail (RFC 9608) says that no revocation information exists. The
+    certificate skips the revocation step unless the policy requires evidence
+    for it too, and is invalid with a CA basicConstraints, CRL distribution
+    points, freshestCRL or an OCSP access location (issue #116)."""
+    marker = constraint(56, tlv(5, b""))
+
+    def leaf(*extra, value=marker):
+        return certificate("leaf", LEAF_KEY, "CA", CA_KEY, serial=200, extra=[value, *extra])
+
+    def access(method):
+        location = tlv(0x86, b"http://ca.test/access")
+        return extension("2b06010505070101", seq(seq(oid(method), location)))
+
+    ocsp, issuers = "1.3.6.1.5.5.7.48.1", "1.3.6.1.5.5.7.48.2"
+    require = {"TC_X509_REQUIRE_NO_REV_AVAIL": "1"}
+    good, revoking = crl("CA", CA_KEY, 5), crl("CA", CA_KEY, 5, [200])
+    held = {"anchors": [ANCHOR], "candidates": [CA, ANCHOR]}
+
+    def check(label, target, crls, path="valid", revocation=None, **other):
+        case(116, label, target, **{**held, **other}, crls=crls, path=path,
+             revocation=revocation)
+
+    target = leaf()
+    for label, crls, default, required, results in (
+            ("without evidence", [ROOT_CRL], "not-available", "unsupported",
+             ("unchecked", "unchecked", "unavailable")),
+            ("with a good CRL", [ROOT_CRL, good], "not-available", "unrevoked",
+             ("unchecked", "unchecked", "checked")),
+            ("with a revoking CRL", [ROOT_CRL, revoking], "not-available", "revoked",
+             ("unchecked", "unchecked", "revoked"))):
+        check(f"skipped {label}", target, crls, revocation=default, validate=results)
+        check(f"required {label}", target, crls, revocation=required, settings=require)
+    # The CA above the target still needs evidence.
+    check("skipped with the CA uncovered", target, [], revocation="unsupported",
+          validate=("unavailable", "unchecked", "unavailable"))
+    check("with a CA issuers location", leaf(access(issuers)), [ROOT_CRL],
+          revocation="not-available")
+
+    invalid = ("invalid", "invalid", "invalid")
+    for label, forbidden in (
+            ("critical", leaf(value=constraint(56, tlv(5, b""), True))),
+            ("with a value", leaf(value=constraint(56, tlv(5, b"\x00")))),
+            ("that is no NULL", leaf(value=constraint(56, seq()))),
+            ("with trailing data", leaf(value=constraint(56, tlv(5, b"") * 2))),
+            ("twice", leaf(marker)),
+            ("with distribution points", leaf(distribution_points(critical=False))),
+            ("with critical distribution points", leaf(distribution_points())),
+            ("with freshestCRL", leaf(constraint(
+                46, seq(seq(tlv(0xa0, tlv(0xa0, tlv(0x86, b"http://ca.test/d.crl")))))))),
+            ("with an OCSP location", leaf(access(ocsp)))):
+        check(f"noRevAvail {label}", forbidden, [ROOT_CRL, good], path="invalid",
+              validate=invalid)
+    marked = certificate("CA", CA_KEY, "Root", ROOT_KEY, serial=100, ca=True, extra=[marker])
+    check("noRevAvail on a CA", LEAF, [ROOT_CRL, good], path="invalid",
+          candidates=[marked], validate=invalid)
+
+    # A CRL signer with noRevAvail needs no status of its own.
+    crl_key = key("ca crl only")
+    signer = certificate("CA", crl_key, "Root", ROOT_KEY, serial=110, extensions=[
+        basic_constraints(False), key_usage((0x02, 1)), subject_key(crl_key),
+        authority_key(ROOT_KEY), marker])
+    signed = [crl("CA", crl_key, 3)]
+    signers = {"candidates": [CA, signer, ANCHOR]}
+    check("on a CRL signer", LEAF, signed, revocation="unsupported", **signers)
+    check("on a CRL signer beside the root CRL", LEAF, [ROOT_CRL, *signed],
+          revocation="unrevoked", **signers, validate=("checked", "checked", "checked"))
 
 
 def main():
@@ -1335,7 +1402,7 @@ def main():
                   certificate_profile, extension_values, path_depth, decoy_issuers, several_keys,
                   dns_leading_period, dns_wildcards, mailbox_constraints, other_name_constraints,
                   dns_name_syntax, unusable_crls, critical_distribution_points,
-                  baseline_requirements, empty_constraints):
+                  baseline_requirements, empty_constraints, no_revocation_available):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

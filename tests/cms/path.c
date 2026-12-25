@@ -552,12 +552,12 @@ static MunitResult credential_workflow(const MunitParameter params[], void* user
       TC_X509_store_snapshot slot = {0}, *held = NULL;
       TC_X509_store store = {0};
       const TC_X509_crl_index no_crls = {NULL, 0, 0};
-      TC_CMS_revocation_policy revocation = {&no_crls, &options, CMS_CAPACITY,
-                                             TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER};
+      TC_CMS_revocation_policy revocation = {
+          &no_crls, &options, CMS_CAPACITY, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, 0};
       {
         const TC_CMS_revocation_policy cms_revocation = {
-            revocation.index, revocation.signer_policy, revocation.max_candidate_bytes,
-            revocation.delta_policy, revocation.order_policy};
+            revocation.index,        revocation.signer_policy, revocation.max_candidate_bytes,
+            revocation.delta_policy, revocation.order_policy,  0};
         union {
           TC_CMS_validation_request request;
           TC_bytes path[EXAMPLE_X509_PATH_CAPACITY];
@@ -2425,8 +2425,8 @@ static MunitResult distribution_points(const MunitParameter params[], void* user
   munit_assert_int(
       TC_X509_crl_index_init(crls, 2, &f->limits, &f->parser, &work, records, 2, &index), ==,
       TC_TLV_OK);
-  const TC_CMS_revocation_policy revocation = {&index, &f->options, CMS_CAPACITY,
-                                               TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER};
+  const TC_CMS_revocation_policy revocation = {
+      &index, &f->options, CMS_CAPACITY, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, 0};
   static ExampleCMSCredentialWorkspace credential;
   const TC_CMS_path_workspace workspace = example_cms_path_workspace(&credential.cms);
   TC_bytes path[EXAMPLE_X509_PATH_CAPACITY];
