@@ -7,8 +7,8 @@ use super::{
 use crate::{
     cms::VerificationPolicy,
     x509::{
-        revocation,
         path::PathOptions,
+        revocation,
         trust::{Authenticated, Context, OutcomeFor},
         PublicKey, SignatureBudget, SignatureInput,
     },
