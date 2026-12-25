@@ -8,6 +8,7 @@
 #if TC_X509_NEEDS_PATH
 #include "x509_path_internal.h"
 #include "x509_profile_internal.h"
+#include "pki_names_internal.h"
 
 int tc_x509_extension_never_critical(const TC_X509_extension* extension)
 {
@@ -42,6 +43,29 @@ static int constraints_critical(const TC_X509_extension_summary* extensions)
   return critical_when_present(extensions, TC_X509_SUMMARY_NAME_CONSTRAINTS) &&
          critical_when_present(extensions, TC_X509_SUMMARY_POLICY_CONSTRAINTS) &&
          critical_when_present(extensions, TC_X509_SUMMARY_INHIBIT_ANY);
+}
+
+TC_TLV_result tc_x509_profile_dns_names(TC_bytes san, const TC_TLV_limits* limits,
+                                        TC_TLV_frames frames, size_t* work, unsigned flags)
+{
+  TC_X509_general_names_reader names;
+  TC_X509_general_name name;
+  TC_TLV_result result;
+  if (flags & TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS)
+    return TC_TLV_OK;
+  if (tc_pki_work_charge(work, san.length) != TC_TLV_OK)
+    return TC_TLV_LIMIT;
+  result = tc_x509_general_names_init(&names, san, limits, frames);
+  if (result != TC_TLV_OK)
+    return result;
+  while ((result = tc_x509_general_name_next(&names, &name)) == TC_TLV_OK) {
+    if (name.type != 2)
+      continue;
+    result = tc_x509_dns_name_conforms(name.value, work);
+    if (result != TC_TLV_OK)
+      return result;
+  }
+  return result == TC_TLV_END ? TC_TLV_OK : result;
 }
 
 int tc_x509_profile_conforms(const TC_X509_certificate* certificate,

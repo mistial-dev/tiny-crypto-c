@@ -51,6 +51,20 @@ int tc_x509_profile_conforms(const TC_X509_certificate* certificate,
                              const TC_X509_extension_summary* extensions, int issuer,
                              int self_signed, unsigned flags);
 
+/* Check a dNSName against the preferred name syntax (RFC 5280 section 4.2.1.6,
+ * RFC 1034 section 3.5 and RFC 1123 section 2.1). A whole left-most "*" label
+ * before a name is allowed (RFC 9525 section 6.3). name is borrowed. Charges
+ * work for the name. Returns OK, INVALID or LIMIT. */
+TC_TLV_result tc_x509_dns_name_conforms(TC_bytes name, size_t* work);
+
+/* Apply tc_x509_dns_name_conforms to every dNSName of a subjectAltName value
+ * (issue #99). san is borrowed, and frames are scratch for the call. flags
+ * holds TC_X509_PATH_* exceptions, and ALLOW_PROFILE_VIOLATIONS skips the
+ * check. Returns OK, INVALID for a name outside the syntax or a malformed
+ * value, or LIMIT when work or a parsing bound is exhausted. */
+TC_TLV_result tc_x509_profile_dns_names(TC_bytes san, const TC_TLV_limits* limits,
+                                        TC_TLV_frames frames, size_t* work, unsigned flags);
+
 /* 1 when flags leave a non-critical nameConstraints, policyConstraints or
  * inhibitAnyPolicy extension acceptable. */
 static inline int tc_x509_noncritical_constraints_allowed(unsigned flags)

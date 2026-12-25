@@ -261,8 +261,11 @@ def dns_wildcards():
             ("excluded two labels below", "valid", {"excluded": [dns("a.b.example.com")]}),
             ("under an excluded domain", "invalid", {"excluded": [dns("com")]})):
         constrained(104, f"wildcard {label}", path, wildcard, **lists)
-    constrained(104, "partial wildcard", "unsupported", [dns("f*.example.com")],
+    constrained(104, "partial wildcard", "invalid", [dns("f*.example.com")],
                 permitted=[dns("example.com")])
+    constrained(104, "partial wildcard and the profile exception", "unsupported",
+                [dns("f*.example.com")], permitted=[dns("example.com")],
+                settings=flags(ALLOW_PROFILE_VIOLATIONS))
     constrained(104, "wildcard in a constraint", "invalid", [dns("a.example.com")],
                 permitted=[dns("*.example.com")])
     constrained(104, "wildcard inside a relaxed leading period", "valid", wildcard,
@@ -302,6 +305,40 @@ def other_name_constraints():
              {"permitted": [upn("@example.com")]}),
             ("FASC-N constraint", "unsupported", [fascn], {"excluded": [fascn]})):
         constrained(106, label, path, names, **lists)
+
+
+def dns_name_syntax():
+    """RFC 5280 section 4.2.1.6: a dNSName uses the preferred name syntax."""
+    for label, name, conforms in (
+            ("host name", "a-1.Example.com", True),
+            ("leading digit label", "1.example.com", True),
+            ("wildcard label", "*.example.com", True),
+            ("63 octet label", "a" * 63 + ".example", True),
+            ("64 octet label", "a" * 64 + ".example", False),
+            ("underscore", "a_b.example.com", False),
+            ("leading hyphen", "-a.example.com", False),
+            ("trailing hyphen", "a-.example.com", False),
+            ("trailing period", "example.com.", False),
+            ("empty label", "a..example.com", False),
+            ("space", "a b.example.com", False),
+            ("lone wildcard", "*", False),
+            ("partial wildcard", "f*.example.com", False),
+            ("inner wildcard", "a.*.com", False),
+            ("second wildcard", "*.*.com", False)):
+        target = certificate("leaf", LEAF_KEY, "CA", CA_KEY, serial=230,
+                             extra=[constraint(17, seq(dns("ok.example"), dns(name)))])
+        chain = {"anchors": [ANCHOR], "candidates": [CA]}
+        case(99, f"dNSName with a {label}", target, path="valid" if conforms else "invalid",
+             **chain)
+        # A space is outside the GeneralName reader's syntax, so no exception applies.
+        if not conforms and " " not in name:
+            case(99, f"dNSName with a {label} and the profile exception", target,
+                 settings=flags(ALLOW_PROFILE_VIOLATIONS), **chain)
+    # The rule covers intermediates as well as the target.
+    issuer = certificate("CA", CA_KEY, "Root", ROOT_KEY, serial=231, ca=True,
+                         extra=[constraint(17, seq(dns("a_b.example.com")))])
+    case(99, "intermediate dNSName with an underscore", LEAF, anchors=[ANCHOR],
+         candidates=[issuer], path="invalid")
 
 
 def separate_crl_keys():
@@ -872,7 +909,7 @@ def main():
                   dns_leading_period,
                   dns_wildcards,
                   mailbox_constraints,
-                  other_name_constraints):
+                  other_name_constraints, dns_name_syntax):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

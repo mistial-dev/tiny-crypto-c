@@ -38,6 +38,10 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   certificate, and the `signing_certificate` policy field or each binding's option skips the
   certificate comparison. RFC 5035 and RFC 6211.
   ([#115](https://github.com/mistial-dev/tiny-crypto-c/issues/115))
+- Path validation rejects a `subjectAltName` dNSName outside the preferred name syntax, such as one
+  with an underscore, a trailing period or a partial wildcard, unless
+  `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` is set. RFC 5280 section 4.2.1.6.
+  ([#99](https://github.com/mistial-dev/tiny-crypto-c/issues/99))
 - A dNSName name constraint with a leading period is invalid. Path validation reads it as
   "subdomains only" under `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS`. RFC 5280 section 4.2.1.10.
   ([#102](https://github.com/mistial-dev/tiny-crypto-c/issues/102))
