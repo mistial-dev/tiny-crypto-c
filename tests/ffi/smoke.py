@@ -3949,6 +3949,22 @@ def check_nexgen_validation(crypto, *, card_only):
                                               profile=CardProfile.TWIC_NEXGEN, schema=schema, **kwargs)
 
     expect("signed CHUID", credential().revocation_checked, True)
+    # This CHUID's signingCertificateV2 names another certificate.
+    other = (fixtures.parents[2] / "cms/credential/other-certificate-chuid.bin").read_bytes()
+    mismatched = (capture[0], PivResponse(0x3000, other))
+    for unchecked in (False, True):
+        options = dict(allow_unchecked_signing_certificate=unchecked)
+        checked = crypto.check_piv_card(app, profile, mismatched, rules, store, when, **options)
+        expect("signing-certificate card check", checked.accepted, unchecked)
+    def validate_other(**options):
+        return crypto.validate_piv_credential(card, other, store, when, profile=CardProfile.TWIC_NEXGEN,
+                                              schema=schema, **options)
+    rejects(ValidationError, validate_other)
+    expect("signing-certificate opt-out",
+           validate_other(allow_unchecked_signing_certificate=True).revocation_checked, True)
+    rejects(TypeError, lambda: validate_other(allow_unchecked_signing_certificate=1))
+    rejects(TypeError, lambda: crypto.check_piv_card(
+        app, profile, capture, rules, store, when, allow_unchecked_signing_certificate=1))
     security_bytes = read("piv-security")
     inventory = [(0x3000, read("piv-signed-chuid")[4:]), (0x6010, read("piv-fingerprint")[4:]),
                  (0xdb00, read("piv-discovery")[2:]), (0x6030, read("piv-face")[4:]),

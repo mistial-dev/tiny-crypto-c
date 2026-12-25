@@ -219,6 +219,11 @@ public sealed class ValidationException : CryptographicException
 /// Keep all buffers stable through the call. Exhausted limits raise OverflowException.</summary>
 public static unsafe partial class Validation
 {
+    private static uint SigningCertificateRule(bool allowUnchecked) =>
+        (uint)(allowUnchecked
+            ? HostConstants.CmsSigningCertificateUnchecked
+            : HostConstants.CmsSigningCertificateCheck);
+
     /// <summary>Validate a DER certificate and its path under RFC 5280 section 6.</summary>
     /// <param name="encoded">DER certificate to validate.</param>
     /// <param name="trust">Caller-selected trust anchors, candidate certificates and revocation lists.</param>
@@ -348,6 +353,10 @@ public static unsafe partial class Validation
     /// <param name="compatibility">
     /// Explicit encoding and validation allowances. The default selects strict checks.
     /// </param>
+    /// <param name="allowUncheckedSigningCertificate">
+    /// Skip the signing-certificate comparison of the CHUID, biometric and Security Object signers.
+    /// Another certificate for the same key is then accepted.
+    /// </param>
     /// <returns>Validated path details, revocation coverage and unused work units.</returns>
     /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
     /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
@@ -368,7 +377,8 @@ public static unsafe partial class Validation
         (ushort Container, ReadOnlyMemory<byte> Value)[] objects = null,
         bool singleDigest = false, bool unsignedChuid = false,
         RevocationPolicy revocation = RevocationPolicy.Required, nuint work = 200_000_000,
-        ValidationCompatibility compatibility = ValidationCompatibility.Strict)
+        ValidationCompatibility compatibility = ValidationCompatibility.Strict,
+        bool allowUncheckedSigningCertificate = false)
     {
         if (objects is { Length: 0 or > NativeConstants.LdsMaxGroups })
             throw new ArgumentOutOfRangeException(nameof(objects));
@@ -387,6 +397,7 @@ public static unsafe partial class Validation
             var signedMap = new NativeBytes(map, security.GetValueOrDefault().Length);
             var keys = containers;
             var parts = values;
+            uint certificateRule = SigningCertificateRule(allowUncheckedSigningCertificate);
             return WithTrust(card, trust, at, revocation, default, CertificateKeyUsage.None, work,
                 compatibility, (bytes, sources, budget, workspace) =>
                 {
@@ -395,7 +406,7 @@ public static unsafe partial class Validation
                         bytes, profile, chuid, schema, twicReaderPolicy ? 1u : 0u,
                         bc, format, signatureKind, requireCurrent ? 1u : 0u, signedMap,
                         keys, parts, (nuint)ids.Length, singleDigest ? 1u : 0u,
-                        unsignedChuid ? 1u : 0u, sources, budget, workspace, &report);
+                        unsignedChuid ? 1u : 0u, certificateRule, sources, budget, workspace, &report);
                     return Report(status, report);
                 }, cms: true);
         }
@@ -818,7 +829,7 @@ internal static unsafe partial class NativeCrypto
         NativeBytes chuid, ChuidProfile schema, uint twicReaderPolicy, NativeBytes biometric,
         PivCbeffFormat format, PivCmsKind signatureKind, uint requireCurrent, NativeBytes security,
         ushort* containers, NativeBytes* objects, nuint count, uint singleDigest, uint unsignedChuid,
-        NativeTrust* trust, nuint work, NativeWorkspace* workspace, NativeValidationReport* report);
+        uint signingCertificate, NativeTrust* trust, nuint work, NativeWorkspace* workspace, NativeValidationReport* report);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

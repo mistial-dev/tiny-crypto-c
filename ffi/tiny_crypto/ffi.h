@@ -1649,14 +1649,17 @@ TC_FFI_API size_t TC_FFI_CALL TC_FFI_piv_inventory_size(void);
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_piv_inventory_alignment(void);
 /** A complete report describes the checks. Only the acceptance bit is the
  * decision for the caller's kind/key/container requirements. Zero requirements
- * always return false. Layout: accepted, remaining work, check count, one
+ * always return false. signing_certificate takes
+ * TC_FFI_CMS_SIGNING_CERTIFICATE_* for the signed card objects, and zero
+ * compares. Under UNCHECKED another certificate for the same key is then
+ * accepted. Layout: accepted, remaining work, check count, one
  * first matching index (SIZE_MAX for none) per requirement, then checks as
  * kind, key reference, container, outcome, reason, status and card status. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_card_check(
     uint32_t application, uint32_t profile, uint32_t contactless, uint32_t piv_legacy,
     const uint16_t* responses, const TC_FFI_bytes* data, size_t count, const uint16_t* requirements,
-    size_t required, const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* validation,
-    TC_FFI_workspace scratch, size_t* layout, size_t capacity);
+    size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
+    const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity);
 /** Collect unique CRL targets before checking trust. Layout: count, remaining
  * work, then offset/length pairs for serial and issuer in output per target.
  * Provide at least one entry for count and one for remaining work. */
@@ -1680,14 +1683,17 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_card_chuid_profile(uint32_t applicatio
  * unsigned_chuid also validates the TWIC CHUID in container 3002 and requires
  * the complete inventory. report names the card anchor and records revocation
  * coverage across every selected check. No output changes on failure.
+ * signing_certificate takes TC_FFI_CMS_SIGNING_CERTIFICATE_* for the CHUID,
+ * biometric and security object signers, and zero compares. Under UNCHECKED
+ * another certificate for the same key is then accepted.
  * The same lifetime and separation rules as x509_validate apply. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
     TC_FFI_bytes card, uint32_t profile, TC_FFI_bytes chuid, uint32_t schema,
     uint32_t twic_reader_policy, TC_FFI_bytes biometric, uint32_t format, uint32_t signature_kind,
     uint32_t require_current, TC_FFI_bytes security, const uint16_t* containers,
     const TC_FFI_bytes* objects, size_t count, uint32_t single_digest, uint32_t unsigned_chuid,
-    const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* workspace,
-    TC_FFI_validation_report* report);
+    uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
+    const TC_FFI_workspace* workspace, TC_FFI_validation_report* report);
 
 /** Validate a DER content signer under the card profile, including path and
  * revocation policy. The workspace and report follow TC_FFI_x509_validate.
@@ -2891,13 +2897,14 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_inventory_read(const TC_FFI_workspace*
 /** Read, check, then request the selected TC_PIV_CARD_PROVE_* proofs on this
  * same link. Supply key policy as nine fields, with the same time as trust.
  * Scratch holds piv_inventory_size() bytes plus the requested pool bytes.
- * The final report follows piv_card_check. Include KEY_PROOF requirements
+ * signing_certificate and the final report follow piv_card_check. Include KEY_PROOF requirements
  * in the decision. The inventory and proof storage are wiped before return. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
     const TC_FFI_workspace* job, const uint32_t* policy, uint32_t keys,
     const TC_FFI_entropy* entropy, uint32_t proof_work, uint32_t piv_legacy,
-    const uint16_t* requirements, size_t required, const TC_FFI_trust* trust, size_t work,
-    const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity);
+    const uint16_t* requirements, size_t required, uint32_t signing_certificate,
+    const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* validation,
+    TC_FFI_workspace scratch, size_t* layout, size_t capacity);
 
 /** Policy is nine uint32_t values: UTC year, month, day, hour, minute,
  * second, TC_FFI_CARD_* profile, TC_PIV_rsa_padding and allow_rsa1024.

@@ -4736,7 +4736,10 @@ unsafe extern "C" {
     pub fn TC_FFI_piv_inventory_alignment() -> usize;
     /// A complete report describes the checks. Only the acceptance bit is the
     /// decision for the caller's kind/key/container requirements. Zero requirements
-    /// always return false. Layout: accepted, remaining work, check count, one
+    /// always return false. signing_certificate takes
+    /// TC_FFI_CMS_SIGNING_CERTIFICATE_* for the signed card objects, and zero
+    /// compares. Under UNCHECKED another certificate for the same key is then
+    /// accepted. Layout: accepted, remaining work, check count, one
     /// first matching index (SIZE_MAX for none) per requirement, then checks as
     /// kind, key reference, container, outcome, reason, status and card status.
     ///
@@ -4753,6 +4756,7 @@ unsafe extern "C" {
         count: usize,
         requirements: *const u16,
         required: usize,
+        signing_certificate: u32,
         trust: *const TC_FFI_trust,
         work: usize,
         validation: *const TC_FFI_workspace,
@@ -4802,6 +4806,9 @@ unsafe extern "C" {
     /// unsigned_chuid also validates the TWIC CHUID in container 3002 and requires
     /// the complete inventory. report names the card anchor and records revocation
     /// coverage across every selected check. No output changes on failure.
+    /// signing_certificate takes TC_FFI_CMS_SIGNING_CERTIFICATE_* for the CHUID,
+    /// biometric and security object signers, and zero compares. Under UNCHECKED
+    /// another certificate for the same key is then accepted.
     /// The same lifetime and separation rules as x509_validate apply.
     ///
     /// # Safety
@@ -4823,6 +4830,7 @@ unsafe extern "C" {
         count: usize,
         single_digest: u32,
         unsigned_chuid: u32,
+        signing_certificate: u32,
         trust: *const TC_FFI_trust,
         work: usize,
         workspace: *const TC_FFI_workspace,
@@ -6715,7 +6723,7 @@ unsafe extern "C" {
     /// Read, check, then request the selected TC_PIV_CARD_PROVE_* proofs on this
     /// same link. Supply key policy as nine fields, with the same time as trust.
     /// Scratch holds piv_inventory_size() bytes plus the requested pool bytes.
-    /// The final report follows piv_card_check. Include KEY_PROOF requirements
+    /// signing_certificate and the final report follow piv_card_check. Include KEY_PROOF requirements
     /// in the decision. The inventory and proof storage are wiped before return.
     ///
     /// # Safety
@@ -6730,6 +6738,7 @@ unsafe extern "C" {
         piv_legacy: u32,
         requirements: *const u16,
         required: usize,
+        signing_certificate: u32,
         trust: *const TC_FFI_trust,
         work: usize,
         validation: *const TC_FFI_workspace,

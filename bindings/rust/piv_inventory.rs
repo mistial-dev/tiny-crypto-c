@@ -165,6 +165,9 @@ pub struct ProofPlan<'a> {
     pub proof_work: u32,
     /// Whether to use the legacy PIV proof flow.
     pub piv_legacy: bool,
+    /// Skip the signing-certificate comparison of the signed card objects.
+    /// Another certificate for the same key is then accepted.
+    pub allow_unchecked_signing_certificate: bool,
     /// Capacity in bytes for retained object encodings.
     pub pool_bytes: usize,
 }
@@ -241,6 +244,7 @@ impl<F: FnMut(&[u8], &mut [u8]) -> Option<usize>> Link<F> {
                     plan.piv_legacy.into(),
                     rules.as_ptr(),
                     plan.requirements.len(),
+                    crate::cms::signing_certificate_rule(plan.allow_unchecked_signing_certificate),
                     inputs,
                     trust.work,
                     validation,

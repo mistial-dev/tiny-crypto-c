@@ -1521,6 +1521,12 @@ entry fails the complete check. To validate a TWIC unsigned CHUID, request
 that additional check and include the contents of container `3002` in the
 complete inventory. All inventory values exclude their outer tag and length.
 
+The credential check, the card check and the key proof compare each signing-certificate attribute
+with the signer certificate. Pass `TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED`,
+`allow_unchecked_signing_certificate` (Rust and Python) or `allowUncheckedSigningCertificate` (.NET)
+to skip the comparison. Another certificate for the same key is then accepted, so compare the
+attribute in your application when you select it.
+
 Use the full target for the installed validation clients. The shared library
 needs CMS validation, array-backed certificate paths, CRL indexing, certificate
 reading, calendar checks and the native signature provider. Certificate

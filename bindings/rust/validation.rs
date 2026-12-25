@@ -257,6 +257,10 @@ pub struct Credential<'a> {
     pub biometric: Option<Biometric<'a>>,
     /// Authentication requested for the Security Object.
     pub security: Option<(&'a [u8], SecurityCheck<'a>)>,
+    /// Skip the signing-certificate comparison of the CHUID, biometric and
+    /// Security Object signers. Another certificate for the same key is then
+    /// accepted.
+    pub allow_unchecked_signing_certificate: bool,
 }
 
 /// DER certificates in issuer-to-signer order, before revocation checks.
@@ -791,6 +795,9 @@ impl<'a> Trust<'a> {
                         parts.len(),
                         single.into(),
                         unsigned.into(),
+                        crate::cms::signing_certificate_rule(
+                            request.allow_unchecked_signing_certificate,
+                        ),
                         trust,
                         self.work,
                         scratch,
