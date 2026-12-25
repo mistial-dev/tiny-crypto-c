@@ -10,14 +10,7 @@
  * copies of the arithmetic. */
 #define TC_MP_LOCAL 1
 #include "mp_arith_internal.h"
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define EC_STORAGE PROGMEM
-#define EC_BYTE(p) pgm_read_byte(p)
-#else
-#define EC_STORAGE
-#define EC_BYTE(p) (*(p))
-#endif
+#include "progmem_internal.h"
 #define EC_ORDER_MASK (TC_EC_VERIFY_MASK | TC_EC_SIGN_MASK)
 #define EC_VERIFY_MASK (TC_EC_VERIFY_MASK | (TC_ECDSA_SIGN_VERIFY ? TC_EC_SIGN_MASK : 0))
 #define EC_SECRET_MASK (EC_KEY_MASK | TC_EC_SIGN_MASK | TC_EC_POINT_MASK)

@@ -6,20 +6,14 @@
 #include "pki_signature_oid_internal.h"
 #include <stddef.h>
 
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define TC_SIGNATURE_OID_STORAGE PROGMEM
-#if defined(__AVR_HAVE_RAMPZ__)
+#include "progmem_internal.h"
+/* Element addressing keeps 16-bit arithmetic where no far read is needed. */
+#ifdef TC_FLASH_HAS_FAR_READS
 #define TC_SIGNATURE_OID_READ(i, offset)                                                           \
-  pgm_read_byte_far(pgm_get_far_address(signature_oids) + (uint32_t)(i) * sizeof *signature_oids + \
-                    (offset))
+  TC_FLASH_FAR_BYTE(signature_oids, (uint32_t)(i) * sizeof *signature_oids + (offset))
 #else
 #define TC_SIGNATURE_OID_READ(i, offset)                                                           \
-  pgm_read_byte((const uint8_t*)&signature_oids[(i)] + (offset))
-#endif
-#else
-#define TC_SIGNATURE_OID_STORAGE
-#define TC_SIGNATURE_OID_READ(i, offset) (((const uint8_t*)&signature_oids[(i)])[(offset)])
+  TC_FLASH_BYTE((const uint8_t*)&signature_oids[(i)] + (offset))
 #endif
 
 typedef struct {
@@ -30,7 +24,7 @@ typedef struct {
 } tc_pki_signature_oid_entry;
 
 /* A zero hash marks algorithms without a built-in digest verifier. */
-static const tc_pki_signature_oid_entry signature_oids[] TC_SIGNATURE_OID_STORAGE = {
+static const tc_pki_signature_oid_entry signature_oids[] TC_FLASH_STORAGE = {
     {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 2}, 9, TC_PKI_SIGNATURE_RSA_V15, TC_HASH_UNKNOWN},
     {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 4}, 9, TC_PKI_SIGNATURE_RSA_V15, TC_HASH_UNKNOWN},
     {{0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 5}, 9, TC_PKI_SIGNATURE_RSA_V15, TC_HASH_SHA1},

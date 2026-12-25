@@ -7,20 +7,11 @@
 #include <string.h>
 
 #if TC_KMAC_KECCAK_MODE == TC_KMAC_KECCAK_MODE_TABLE
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define TC_KECCAK_STORAGE PROGMEM
-#define TC_KECCAK_BYTE(p) pgm_read_byte(p)
-#define TC_KECCAK_LANE(out, p) memcpy_P(&(out), (p), sizeof(out))
-#else
-#define TC_KECCAK_STORAGE
-#define TC_KECCAK_BYTE(p) (*(p))
-#define TC_KECCAK_LANE(out, p) memcpy(&(out), (p), sizeof(out))
-#endif
+#include "progmem_internal.h"
 
 /* Round constants, then the rotation offset and the destination lane of each
  * step in the rho and pi walk from lane 1. */
-static const uint64_t tc_keccak_round_constants[24] TC_KECCAK_STORAGE = {
+static const uint64_t tc_keccak_round_constants[24] TC_FLASH_STORAGE = {
     UINT64_C(0x0000000000000001), UINT64_C(0x0000000000008082), UINT64_C(0x800000000000808a),
     UINT64_C(0x8000000080008000), UINT64_C(0x000000000000808b), UINT64_C(0x0000000080000001),
     UINT64_C(0x8000000080008081), UINT64_C(0x8000000000008009), UINT64_C(0x000000000000008a),
@@ -29,9 +20,9 @@ static const uint64_t tc_keccak_round_constants[24] TC_KECCAK_STORAGE = {
     UINT64_C(0x8000000000008003), UINT64_C(0x8000000000008002), UINT64_C(0x8000000000000080),
     UINT64_C(0x000000000000800a), UINT64_C(0x800000008000000a), UINT64_C(0x8000000080008081),
     UINT64_C(0x8000000000008080), UINT64_C(0x0000000080000001), UINT64_C(0x8000000080008008)};
-static const uint8_t tc_keccak_rho[24] TC_KECCAK_STORAGE = {
+static const uint8_t tc_keccak_rho[24] TC_FLASH_STORAGE = {
     1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 2, 14, 27, 41, 56, 8, 25, 43, 62, 18, 39, 61, 20, 44};
-static const uint8_t tc_keccak_pi[24] TC_KECCAK_STORAGE = {
+static const uint8_t tc_keccak_pi[24] TC_FLASH_STORAGE = {
     10, 7, 11, 17, 18, 3, 5, 16, 8, 21, 24, 4, 15, 23, 19, 13, 12, 2, 20, 14, 22, 9, 6, 1};
 #endif
 
@@ -62,9 +53,9 @@ void tc_keccak_permute(uint64_t* a)
     t = a[1];
 #if TC_KMAC_KECCAK_MODE == TC_KMAC_KECCAK_MODE_TABLE
     for (i = 0; i < 24; ++i) {
-      j = TC_KECCAK_BYTE(tc_keccak_pi + i);
+      j = TC_FLASH_BYTE(tc_keccak_pi + i);
       d = a[j];
-      a[j] = tc_keccak_rotate(t, TC_KECCAK_BYTE(tc_keccak_rho + i));
+      a[j] = tc_keccak_rotate(t, TC_FLASH_BYTE(tc_keccak_rho + i));
       t = d;
     }
 #else
@@ -90,7 +81,7 @@ void tc_keccak_permute(uint64_t* a)
         a[y + x] = c[x] ^ ((~c[(x + 1) % 5]) & c[(x + 2) % 5]);
     }
 #if TC_KMAC_KECCAK_MODE == TC_KMAC_KECCAK_MODE_TABLE
-    TC_KECCAK_LANE(d, tc_keccak_round_constants + round);
+    TC_FLASH_COPY(&(d), tc_keccak_round_constants + round, sizeof(d));
     a[0] ^= d;
 #else
     for (j = 0; j < 7; ++j) {
