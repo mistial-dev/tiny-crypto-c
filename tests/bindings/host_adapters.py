@@ -144,6 +144,19 @@ def shims(exposed, definitions, load=functions):
                              "TC_secure_zero(&state, sizeof state);")):
                 verified.add(public)
 
+        # Blowfish stores its IV with the key in the shared workspace.
+        if (host("cipher", "cipher_workspace_size", "state_size")
+                and check("ffi/cipher.c", "state_size", None,
+                          "sizeof(((cipher_state*)0)->blowfish)")
+                and host("cipher", "cipher_init", "schedule",
+                         "memcpy(storage + HEADER, &state, size);",
+                         "TC_secure_zero(&state, sizeof state);")
+                and check("ffi/cipher.c", "schedule", "TC_Blowfish_init",
+                          "TC_Blowfish_init(&state->blowfish.key, key);")
+                and check("src/blowfish.c", "TC_Blowfish_clear", "TC_secure_zero",
+                          "TC_secure_zero(ctx, sizeof *ctx);")):
+            verified.add("TC_Blowfish_clear")
+
     # Both the session and its scratch must belong to the allocation wiped
     # by the common TDEA clear operation.
     for protocol in ("01", "02"):
