@@ -56,6 +56,16 @@ def signature_digest(hash_name, message):
     return hashlib.new(name, message).hexdigest()
 
 
+def ecdsa_fields(curve, point, digest, signature):
+    """Return the input fields of one ECDSA reader line, all values hexadecimal."""
+    return [curve, point, digest, signature or "-"]
+
+
+def rsa_signature_fields(scheme, modulus, exponent, sha, mgf_sha, salt, digest, signature):
+    """Return the input fields of one RSA signature reader line."""
+    return [scheme, modulus, exponent, sha, mgf_sha, str(salt), digest, signature or "-"]
+
+
 def ecdsa_records(document, curve, hash_name, encoding="p1363"):
     types = {"p1363": "EcdsaP1363Verify", "der": "EcdsaVerify"}
     if encoding not in types:
@@ -70,8 +80,9 @@ def ecdsa_records(document, curve, hash_name, encoding="p1363"):
             if case["result"] not in ("valid", "invalid"):
                 raise AssertionError("Unexpected ECDSA verdict")
             digest = signature_digest(hash_name, bytes.fromhex(case["msg"]))
-            records.append(f"{curve} {group['publicKey']['uncompressed']} {digest} "
-                           f"{case['sig'] or '-'} {case['result']} {case['tcId']}")
+            records.append(" ".join(
+                ecdsa_fields(curve, group["publicKey"]["uncompressed"], digest, case["sig"])
+                + [case["result"], str(case["tcId"])]))
             counts[case["result"]] += 1
     if sum(counts.values()) != document["numberOfTests"] or set(counts) != {"valid", "invalid"}:
         raise AssertionError("Incomplete ECDSA coverage")
@@ -272,9 +283,10 @@ def rsa_signature_records(document, exclusions=None):
                     raise AssertionError("Unreviewed acceptable RSA signature")
                 expected = "invalid"
             digest = hashlib.new(sha.lower().replace("-", ""), bytes.fromhex(case["msg"])).hexdigest()
-            signature = bytes.fromhex(case["sig"]).hex() or "-"
-            records.append(" ".join([scheme] + components + [sha, mgf_sha, str(salt),
-                digest, signature, expected, str(case["tcId"])]))
+            signature = bytes.fromhex(case["sig"]).hex()
+            records.append(" ".join(rsa_signature_fields(
+                scheme, *components, sha, mgf_sha, salt, digest, signature)
+                + [expected, str(case["tcId"])]))
             counts[verdict] += 1
     if sum(counts.values()) + excluded != document["numberOfTests"]:
         raise AssertionError("Incomplete RSA signature coverage")
