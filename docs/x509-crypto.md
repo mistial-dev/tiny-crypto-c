@@ -26,7 +26,8 @@ and serialize calls that share scratch. Overlap rules follow
 [Input stability and overlap](api.md#input-stability-and-overlap).
 
 The provider hashes message segments in order without copying them. It verifies DER ECDSA
-signatures on the enabled P-192, P-256 and P-384 curves and RSA PKCS#1 v1.5 and PSS. Algorithms
+signatures on the enabled curves (P-192, P-256, P-384, P-521 and the Brainpool P256r1, P384r1 and
+P512r1 curves) and RSA PKCS#1 v1.5 and PSS. Algorithms
 missing from the build, and keys on a disabled or unidentified curve, return
 `TC_X509_SIGNATURE_UNSUPPORTED`. A PSS-only key rejects v1.5
 signatures. When PSS key parameters are present, the signature and MGF hashes must match them and

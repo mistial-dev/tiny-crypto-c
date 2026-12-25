@@ -50,6 +50,10 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 
 - Program sizes for the RP2350 and the Flipper Zero's STM32WB55, the script that measures them and a
   Raspberry Pi Pico 2 example. See [embedded sizes](docs/embedded-sizes.md).
+- A guide to the checks a caller makes [after path validation](docs/x509-path.md#after-path-validation):
+  peer identity (RFC 9525 section 6), revocation, the leaf EC point and proof of possession. The
+  client example gains an exact host comparison, and `TC_X509_general_name_within` warns against use
+  as a hostname check (#127).
 - `max_depth` in `TC_X509_path_options` and `TC_validation_certificate_policy` limits the
   intermediates in a path. Self-issued certificates are free, as in RFC 5280 section 6.1.4(l), and
   `max_certificates` remains the resource bound.

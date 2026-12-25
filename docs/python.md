@@ -102,6 +102,8 @@ trust = replace(trust, exceptions=PathExceptions.ALLOW_EXPIRED_ANCHOR)
 ```
 
 Each flag accepts paths the defaults reject. [Exceptions](x509-path.md#exceptions) lists them.
+A valid result leaves the peer's identity to you. Finish the
+[checks that follow path validation](x509-path.md#after-path-validation).
 
 ## RSA verification
 

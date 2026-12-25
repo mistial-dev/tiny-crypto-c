@@ -49,7 +49,8 @@ Use the `store_anchor` overload to apply all configured controls. The
 `trust_anchor` overload accepts a bare name and public key. The caller
 establishes local trust in either case. Keep DER, the anchor, policy inputs
 and workspace policy slots alive while consuming a [path report](x509-path.md).
-Check revocation and application authorization separately.
+Then finish the [checks that follow path validation](x509-path.md#after-path-validation): the peer's
+identity, revocation, the leaf key and application authorization.
 
 ## Signatures and names
 

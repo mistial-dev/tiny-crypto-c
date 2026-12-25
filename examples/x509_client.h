@@ -37,6 +37,19 @@ TC_X509_path_status example_find_client_path(TC_bytes target, const TC_X509_stor
                                              size_t work_limit, TC_buffer arena,
                                              const TC_X509_search_workspace* search,
                                              TC_X509_search_report* result);
+/* Check that a certificate names the DNS host the application meant to reach.
+ * Path validation never compares names, so run this after it, on the target
+ * certificate. RFC 9525 section 6.3: labels compare as ASCII without case, and
+ * only subjectAltName counts. This example leaves out wildcards, IP addresses
+ * and URIs. Convert an internationalized host to A-labels first.
+ *
+ * certificate and frames as TC_X509_read produced and used them. host is an
+ * ASCII name without a trailing dot. *matched is written on OK only: 1 for an
+ * exact dNSName, 0 when no name matches or the extension is missing. Every
+ * name is parsed, so a malformed list returns INVALID even after a match. */
+TC_TLV_result example_certificate_names_host(const TC_X509_certificate* certificate, TC_bytes host,
+                                             const TC_TLV_limits* limits, TC_TLV_frames frames,
+                                             int* matched);
 #ifdef __cplusplus
 }
 #endif

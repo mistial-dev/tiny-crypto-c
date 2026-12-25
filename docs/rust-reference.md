@@ -1241,7 +1241,8 @@ certificates and locally trusted anchors. Wrap each anchor in an
 a `SearchWorkspace<N>` and validation arena to `x509::path::discover`.
 The verifier may see several candidate paths. The result borrows the source
 bytes and both workspaces and identifies which anchor accepted the path.
-[Path validation guide](x509-path.md)
+[Path validation guide](x509-path.md) and the
+[checks that follow it](x509-path.md#after-path-validation)
 
 Use `x509-path-discover-source` when lookup belongs to your application.
 Implement `CertificateSource` for a stable view of the candidate and anchor

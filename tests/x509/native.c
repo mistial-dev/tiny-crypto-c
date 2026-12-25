@@ -277,6 +277,39 @@ static void check_arena_matches_explicit(const TC_bytes* chain, size_t count,
   }
 }
 
+/* RFC 9525 section 6.3: only an exact dNSName matches, ignoring ASCII case. A
+ * suffix that satisfies a name constraint is a different host. */
+static void check_host_names(const TC_X509_certificate* leaf, const TC_X509_certificate* unnamed,
+                             const TC_TLV_limits* limits, TC_TLV_frames frames)
+{
+  static const struct {
+    const char* host;
+    int matched;
+  } hosts[] = {{"door.example.com", 1},      {"DOOR.example.COM", 1},
+               {"example.com", 0},           {"a.door.example.com", 0},
+               {"door.example.co", 0},       {"door@example.com", 0},
+               {"door.example.com.evil", 0}, {"", 0}};
+  for (size_t i = 0; i < sizeof hosts / sizeof *hosts; ++i) {
+    const TC_bytes host = {(const uint8_t*)hosts[i].host, strlen(hosts[i].host)};
+    int matched = 7;
+    munit_assert_int(example_certificate_names_host(leaf, host, limits, frames, &matched), ==,
+                     TC_TLV_OK);
+    munit_assert_int(matched, ==, hosts[i].matched);
+    munit_assert_int(example_certificate_names_host(unnamed, host, limits, frames, &matched), ==,
+                     TC_TLV_OK);
+    munit_assert_int(matched, ==, 0);
+  }
+  {
+    const TC_bytes host = {(const uint8_t*)"door.example.com", 16};
+    const TC_TLV_frames none = {NULL, 0};
+    const TC_TLV_limits tight = {8, 8, 1, 1};
+    int matched = 7;
+    munit_assert_int(example_certificate_names_host(leaf, host, &tight, none, &matched), !=,
+                     TC_TLV_OK);
+    munit_assert_int(matched, ==, 7);
+  }
+}
+
 TC_TEST(paths)
 {
   TC_ECDSA_workspace ec;
@@ -297,6 +330,7 @@ TC_TEST(paths)
     EVP_PKEY* leaf_key = EVP_EC_gen("prime256v1");
     X509* root = make_certificate(root_key, "Root", NULL);
     X509* leaf = make_certificate(leaf_key, "Leaf", root);
+    add_extension(leaf, NID_subject_alt_name, "email:door@example.com,DNS:Door.Example.com");
     size_t root_length =
         encode_certificate(root, root_key, EVP_sha256(), root_der, sizeof root_der);
     size_t leaf_length =
@@ -318,6 +352,7 @@ TC_TEST(paths)
                                                       arena, &result),
                      ==, TC_X509_PATH_VALID);
     munit_assert_ptr_equal(result.public_key.key.data, parsed_leaf.public_key.key.data);
+    check_host_names(&parsed_leaf, &parsed_root, &limits, (TC_TLV_frames){frames, 16});
     check_arena_matches_explicit(&chain, 1, &anchor, &at, &provider);
     munit_assert_int(example_client_workspace_size(&arena_bytes), ==, TC_RESULT_OK);
     munit_assert_int(example_check_client_certificate(&chain, 1, &anchor, &at, &provider, 1000000,

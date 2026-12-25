@@ -355,6 +355,25 @@ Path validation alone returns `TC_X509_PATH_UNSUPPORTED`. If you call
 Only `VALID` authorizes the returned key under the supplied settings. Other results leave `out`
 unchanged. Workspace and provider state may change on any result. Revocation needs a separate check.
 
+## After path validation
+
+`TC_X509_PATH_VALID` says that a trusted issuer vouches for this certificate at the given time.
+Finish these checks before you act on it:
+
+- **Who it names.** Compare the certificate with the peer you meant to reach, as [RFC 9525 section
+  6](https://www.rfc-editor.org/rfc/rfc9525#section-6) requires for services. A valid certificate
+  for another host passes path validation. `example_certificate_names_host` in
+  [examples/x509_client.c](../examples/x509_client.c) does an exact DNS comparison. Cards carry
+  identifiers instead, which [credential validation](credential-validation.md) compares.
+- **Revocation.** Check [CRLs or OCSP](x509-revocation.md) for the whole path.
+- **The leaf key.** Path validation uses each issuer's key and so rejects a bad one. The target's
+  key is returned unused. Call `TC_EC_validate_public_key` on an EC key before you store it or use
+  it in key agreement. Verification and ECDH in this library repeat that check.
+- **Possession.** Have the peer sign a fresh challenge. Anyone can copy a certificate.
+
+`TC_X509_general_name_within` answers a name constraint question, where `example.com` also covers
+`a.example.com`. Use a host comparison to identify a peer.
+
 ## Client-certificate example
 
 [examples/x509_client.c](../examples/x509_client.c) requires a client-authentication purpose and

@@ -487,7 +487,12 @@ TC_TLV_result TC_X509_general_subtree_next(TC_X509_general_subtrees_reader* read
                                            TC_X509_general_subtree* out);
 #endif
 #if TC_X509_NAME_SELECTED(GENERAL_WITHIN)
-/** Test a decoded name against one subtree. Different name forms do not match,
+/** Test a decoded name against one subtree of a name constraint.
+ * Warning: this is unsuitable as a hostname check. Under constraint rules
+ * example.com also covers a.example.com. To identify a peer, compare names
+ * exactly as RFC 9525 section 6 describes (see docs/x509-path.md).
+ *
+ * Different name forms do not match,
  * except SmtpUTF8Mailbox otherName follows rfc822Name constraints (RFC 9598).
  * Supports directoryName, dNSName, rfc822Name, URI, CIDR iPAddress ranges and
  * the SRVName otherName.
