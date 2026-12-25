@@ -244,24 +244,73 @@ static inline TC_status tc_probe(void) {
 
 static inline TC_status tc_probe_desfire_primitives(void) {
     /* NXP AN10922, section 2.2. */
-    static const uint8_t master[] = {0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
-                                     0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff};
-    static const uint8_t input[] = {0x04, 0x78, 0x2e, 0x21, 0x80, 0x1d, 0x80, 0x30, 0x42,
-                                    0xf5, 0x4e, 0x58, 0x50, 0x20, 0x41, 0x62, 0x75};
-    static const uint8_t expected[] = {0xa8, 0xdd, 0x63, 0xa3, 0xb8, 0x9d, 0x54, 0xb3,
-                                       0x7c, 0xa8, 0x02, 0x47, 0x3f, 0xda, 0x91, 0x75};
+    static const uint8_t master[] = {
+        0x00,
+        0x11,
+        0x22,
+        0x33,
+        0x44,
+        0x55,
+        0x66,
+        0x77,
+        0x88,
+        0x99,
+        0xaa,
+        0xbb,
+        0xcc,
+        0xdd,
+        0xee,
+        0xff};
+    static const uint8_t input[] = {
+        0x04,
+        0x78,
+        0x2e,
+        0x21,
+        0x80,
+        0x1d,
+        0x80,
+        0x30,
+        0x42,
+        0xf5,
+        0x4e,
+        0x58,
+        0x50,
+        0x20,
+        0x41,
+        0x62,
+        0x75};
+    static const uint8_t expected[] = {
+        0xa8,
+        0xdd,
+        0x63,
+        0xa3,
+        0xb8,
+        0x9d,
+        0x54,
+        0xb3,
+        0x7c,
+        0xa8,
+        0x02,
+        0x47,
+        0x3f,
+        0xda,
+        0x91,
+        0x75};
     static const uint8_t crc_input[] = "123456789";
     const TC_bytes message = {crc_input, sizeof crc_input - 1};
     uint8_t derived[16];
     uint16_t crc16 = TC_CRC16_ISO14443A_INIT;
     uint32_t crc32 = TC_CRC32_INIT;
     return TC_AN10922_diversify(
-               TC_AN10922_AES128, TC_PROBE_BYTES(master), TC_PROBE_BYTES(input),
+               TC_AN10922_AES128,
+               TC_PROBE_BYTES(master),
+               TC_PROBE_BYTES(input),
                TC_PROBE_BUFFER(derived)) == TC_OK &&
-           TC_ct_equal(TC_PROBE_BYTES(derived), TC_PROBE_BYTES(expected)) == TC_OK &&
-           TC_CRC16_update(&crc16, message) == TC_OK && crc16 == 0xbf05 &&
-           TC_CRC32_update(&crc32, message) == TC_OK && crc32 == UINT32_C(0x340bc6d9)
-               ? TC_OK : TC_ERROR;
+                   TC_ct_equal(TC_PROBE_BYTES(derived), TC_PROBE_BYTES(expected)) == TC_OK &&
+                   TC_CRC16_update(&crc16, message) == TC_OK && crc16 == 0xbf05 &&
+                   TC_CRC32_update(&crc32, message) == TC_OK && crc32 == UINT32_C(0x340bc6d9) ?
+               TC_OK :
+               TC_ERROR;
 }
 #endif
 
