@@ -138,10 +138,7 @@ fn signer_key_usage_must_allow_signing() {
         ..default
     };
     assert_eq!(validate("signing.p7s", default), Ok(()));
-    assert_eq!(
-        validate("key-agreement.p7s", default),
-        Err(Error::Invalid)
-    );
+    assert_eq!(validate("key-agreement.p7s", default), Err(Error::Invalid));
     assert_eq!(validate("key-agreement.p7s", opted_out), Ok(()));
 }
 
