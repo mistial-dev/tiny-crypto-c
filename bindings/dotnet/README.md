@@ -129,6 +129,11 @@ int written = hash.Finish(digest);
 Console.WriteLine(Convert.ToHexString(digest.AsSpan(0, written)));
 ```
 
+Certificate validation applies every default check. `PathExceptions` flags on
+`ValidationTrust.Exceptions`, `PathPolicy.Exceptions` or `VerifyOcsp` accept certificates the
+defaults reject, so set only what your certificates need. See
+[Exceptions](../../docs/x509-path.md#exceptions).
+
 ## Comparison
 
 | Library                                                                                                                | Typical uses                                                                    | Deployment footprint                                                                                            |

@@ -66,6 +66,9 @@ set `TC_X509_PATH_ALLOW_EXPIRED_ANCHOR`, `TC_X509_PATH_ALLOW_NON_CA_ANCHOR` or
 records by hand from certificates, set them too, or leave `certificate_version` zero for a name and
 key.
 
+Safe Rust `PathOptions` and OCSP `VerificationOptions`, and Rust FFI `Policy`, `Trust` and
+`OcspPolicy`, gained an `exceptions` field. Struct literals set it to `PathExceptions::NONE`.
+
 Safe Rust `TrustAnchor` gained `certificate: Option<AnchorCertificate>`. The readers and
 `from_certificate_der` fill it, and `TrustAnchor::new` leaves it `None`. Struct literals need the
 field. Host callers of `TC_FFI_x509_trust_anchors_read` reserve

@@ -1482,6 +1482,21 @@ if(TINY_CRYPTO_BUILD_TESTS)
     target_include_directories(test_cpp_trust_anchor PRIVATE tests/support)
     target_compile_definitions(test_cpp_trust_anchor PRIVATE
       TC_TWIC_SYNTHETIC_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/twic/synthetic")
+    if(Python3_Interpreter_FOUND)
+      # C++ has no JSON reader, so the regression cases are flattened first.
+      set(tc_anchor_cases ${CMAKE_CURRENT_BINARY_DIR}/x509-anchor-cases.txt)
+      add_custom_command(OUTPUT ${tc_anchor_cases}
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/flat_cases.py
+          --output ${tc_anchor_cases}
+        DEPENDS tests/x509/flat_cases.py tests/vectors/x509/regression/cases.json
+        VERBATIM)
+      tc_add_linked_test(test_cpp_x509_anchor_exceptions tiny-crypto-c-test-pki-native
+        tests/cpp/x509_anchor_exceptions.cpp tests/cpp/main.cpp)
+      target_sources(test_cpp_x509_anchor_exceptions PRIVATE ${tc_anchor_cases})
+      target_include_directories(test_cpp_x509_anchor_exceptions PRIVATE tests/support)
+      target_compile_definitions(test_cpp_x509_anchor_exceptions PRIVATE
+        TC_X509_ANCHOR_CASES="${tc_anchor_cases}")
+    endif()
   endif()
   tc_add_c_test(test_source_hash tiny-crypto-c-test-pki-native tests/x509/source_hash.c
     tests/support/x509_crl_harness.c)

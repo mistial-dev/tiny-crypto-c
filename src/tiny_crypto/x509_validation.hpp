@@ -333,6 +333,8 @@ public:
 typedef ::TC_X509_path_workspace path_workspace;
 typedef ::TC_X509_path_capacity path_capacity;
 typedef ::TC_X509_path_storage path_storage;
+/** C path options. flags takes the TC_X509_PATH_* bits. Zero applies every default check, and each
+ * TC_X509_PATH_ALLOW_* bit accepts paths the defaults reject. See x509_path.h. */
 typedef ::TC_X509_path_options path_options;
 typedef ::TC_X509_path_report path_report;
 typedef ::TC_X509_search_workspace search_workspace;

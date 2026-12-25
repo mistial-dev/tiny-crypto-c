@@ -11,8 +11,8 @@ use tiny_crypto_rust::{
     tlv::Limits,
     x509::{
         path::{
-            discover, AnchorRecord, CandidateSource, CertificateDer, PathCapacity, PathOptions,
-            PathStorage, PathWorkspace, SearchWorkspace,
+            discover, AnchorRecord, CandidateSource, CertificateDer, PathCapacity, PathExceptions,
+            PathOptions, PathStorage, PathWorkspace, SearchWorkspace,
         },
         trust_anchor::from_certificate_der,
         CertificateWorkspace, NativeVerifier, UtcTime,
@@ -93,9 +93,7 @@ fn anchor_certificates_keep_their_checks() {
                 .as_str()
                 .map_or(0, |value| value.parse::<u32>().unwrap())
         };
-        if setting("TC_X509_FLAGS") != 0 {
-            continue;
-        }
+        let flags = setting("TC_X509_FLAGS");
         let target = base64(case["target"].as_str().unwrap());
         let anchor_der = list(case, "anchors");
         let candidate_der = list(case, "candidates");
@@ -116,6 +114,17 @@ fn anchor_certificates_keep_their_checks() {
             1_000_000,
         );
         options.clock_skew_seconds = setting("TC_X509_SKEW");
+        options.exceptions = [
+            PathExceptions::ALLOW_PROFILE_VIOLATIONS,
+            PathExceptions::ALLOW_EXPIRED_ANCHOR,
+            PathExceptions::ALLOW_NON_CA_ANCHOR,
+            PathExceptions::ALLOW_SHA1,
+            PathExceptions::ALLOW_WEAK_KEYS,
+        ]
+        .into_iter()
+        .filter(|exception| flags & exception.bits() != 0)
+        .fold(PathExceptions::NONE, |all, exception| all | exception);
+        assert_eq!(options.exceptions.bits(), flags, "{name}");
         let capacity = PathCapacity {
             frames: 16,
             extension_oids: 16,

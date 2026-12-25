@@ -319,6 +319,49 @@ impl core::ops::BitOr for ValidationCompatibility {
     }
 }
 
+/// Exceptions to the default certificate checks. Each one accepts paths that the
+/// defaults reject, so set only what a deployment's certificates need and record
+/// why. The same value applies to CRL signer and OCSP responder paths.
+///
+/// Combine exceptions with `|`. The default is [PathExceptions::NONE].
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct PathExceptions(u32);
+
+impl PathExceptions {
+    /// Apply every default check.
+    pub const NONE: Self = Self(0);
+    /// Accept certificates that break the RFC 5280 section 4 profile, such as an
+    /// intermediate or anchor without a critical basicConstraints extension.
+    /// Signatures, validity, names, policies and cA are still checked.
+    pub const ALLOW_PROFILE_VIOLATIONS: Self = Self(ffi::constants::X509_PATH_ALLOW_PROFILE_VIOLATIONS as u32);
+    /// Ignore the validity period of an anchor certificate. A retired root then
+    /// stays trusted until its record is removed.
+    pub const ALLOW_EXPIRED_ANCHOR: Self = Self(ffi::constants::X509_PATH_ALLOW_EXPIRED_ANCHOR as u32);
+    /// Accept an anchor certificate whose basicConstraints says cA FALSE. Its key
+    /// was issued for another purpose, and whoever holds it can issue certificates
+    /// this path accepts.
+    pub const ALLOW_NON_CA_ANCHOR: Self = Self(ffi::constants::X509_PATH_ALLOW_NON_CA_ANCHOR as u32);
+    /// Accept signatures over SHA-1. Chosen-prefix collisions let an attacker
+    /// prepare two certificates that share one signature.
+    pub const ALLOW_SHA1: Self = Self(ffi::constants::X509_PATH_ALLOW_SHA1 as u32);
+    /// Accept keys below 112-bit strength: RSA under 2048 bits and curves under
+    /// 224 bits. The build must also support the size.
+    pub const ALLOW_WEAK_KEYS: Self = Self(ffi::constants::X509_PATH_ALLOW_WEAK_KEYS as u32);
+
+    /// The native `TC_X509_PATH_ALLOW_*` bits.
+    pub const fn bits(self) -> u32 {
+        self.0
+    }
+}
+
+impl core::ops::BitOr for PathExceptions {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
 /// Borrowed DER records. Include CRL signers in candidates even when trusted.
 pub struct Trust<'a> {
     /// Trust anchors explicitly selected by the caller.
@@ -333,6 +376,9 @@ pub struct Trust<'a> {
     pub revocation: Revocation,
     /// Explicit policy exceptions, with zero selecting strict verification.
     pub compatibility: ValidationCompatibility,
+    /// Certificate path exceptions for every path in the call, CRL signers and
+    /// OCSP responders included.
+    pub exceptions: PathExceptions,
     /// Optional extended key usage OID value.
     pub purpose: &'a [u8],
     /// Key usage required of the target certificate.
@@ -478,6 +524,7 @@ impl<'a> Trust<'a> {
             at,
             revocation: Revocation::Required,
             compatibility: ValidationCompatibility::STRICT,
+            exceptions: PathExceptions::NONE,
             purpose: &[],
             key_usage: 0,
             work: 200_000_000,
@@ -653,6 +700,7 @@ impl<'a> Trust<'a> {
             trust.second = self.at.second.into();
             trust.revocation = self.revocation as u32;
             trust.compatibility = self.compatibility.0;
+            trust.path_flags = self.exceptions.bits();
             check(invoke(trust, &scratch))
         })
     }

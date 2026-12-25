@@ -4,7 +4,7 @@
 use super::{
     ffi,
     parse::{check, span, spans, workspace, Error, ParseLimits, Storage, BAD_LAYOUT},
-    validation::{Records, UtcTime},
+    validation::{PathExceptions, Records, UtcTime},
 };
 
 /// Element capacities for one reusable arena.
@@ -61,6 +61,8 @@ pub struct Policy<'a> {
     pub key_usage: u16,
     /// Options controlling policy evaluation.
     pub flags: u32,
+    /// Certificate checks this path may skip.
+    pub exceptions: PathExceptions,
     /// Clock difference allowed by the time checks, in seconds.
     pub skew_seconds: u32,
     /// Policy identifiers accepted at the start of validation.
@@ -76,6 +78,7 @@ impl Policy<'_> {
             purpose: &[],
             key_usage: 0,
             flags: 0,
+            exceptions: PathExceptions::NONE,
             skew_seconds: 0,
             initial_policies: &[],
         }
@@ -209,6 +212,7 @@ impl Workspace {
             ] = policy.at.fields();
             trust.key_usage = policy.key_usage.into();
             trust.purpose = span(policy.purpose);
+            trust.path_flags = policy.exceptions.bits();
             // SAFETY: The workspace is exclusive. All DER inputs and policy
             // slices stay alive until their borrowed result fields are copied.
             check(unsafe {
@@ -267,6 +271,8 @@ pub struct OcspPolicy<'a> {
     pub skew_seconds: u32,
     /// Maximum accepted age of revocation evidence, in seconds.
     pub max_age_seconds: u32,
+    /// Exceptions for the response signature and the delegated responder's path.
+    pub exceptions: PathExceptions,
 }
 
 /// Authenticated certificate status. A delegated responder without nocheck
@@ -358,6 +364,7 @@ impl Workspace {
                 trust.minute,
                 trust.second,
             ] = policy.at.fields();
+            trust.path_flags = policy.exceptions.bits();
             // SAFETY: The job and both outputs are exclusive. All input DER stays
             // live while reading the borrowed delegate certificate below.
             check(unsafe {

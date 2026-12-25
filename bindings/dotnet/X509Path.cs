@@ -29,9 +29,11 @@ public sealed record PathCapacity(nuint Frames = 32, nuint Oids = 128, nuint Nam
 /// <param name="Flags">Native certificate path policy flags.</param>
 /// <param name="SkewSeconds">Permitted clock skew in seconds.</param>
 /// <param name="InitialPolicies">Initial policy OID values accepted by the caller.</param>
+/// <param name="Exceptions">Certificate checks this path may skip.</param>
 public sealed record PathPolicy(DateTimeOffset At, ParseLimits Limits,
     ReadOnlyMemory<byte> Purpose = default, CertificateKeyUsage KeyUsage = CertificateKeyUsage.None,
-    uint Flags = 0, uint SkewSeconds = 0, ReadOnlyMemory<ReadOnlyMemory<byte>> InitialPolicies = default);
+    uint Flags = 0, uint SkewSeconds = 0, ReadOnlyMemory<ReadOnlyMemory<byte>> InitialPolicies = default,
+    PathExceptions Exceptions = PathExceptions.None);
 
 /// <summary>Selected intermediates in anchor-to-target order and accepted policy OIDs.</summary>
 /// <param name="AnchorIndex">Selected position in the trust anchor array.</param>
@@ -170,7 +172,8 @@ public sealed unsafe class PathWorkspace : IDisposable
                 Candidates = c, CandidateCount = (nuint)candidates.Length,
                 Purpose = new(oid, policy.Purpose.Length), KeyUsage = (uint)policy.KeyUsage,
                 Year = (uint)at.Year, Month = (uint)at.Month, Day = (uint)at.Day,
-                Hour = (uint)at.Hour, Minute = (uint)at.Minute, Second = (uint)at.Second
+                Hour = (uint)at.Hour, Minute = (uint)at.Minute, Second = (uint)at.Second,
+                PathFlags = (uint)policy.Exceptions
             };
             Validation.Check(NativeCrypto.TC_FFI_x509_path_check(&job, build ? 1u : 0u,
                 new(leaf, target.Length), &trust, new(key, spki.Length), p, (nuint)policy.InitialPolicies.Length,
@@ -235,6 +238,8 @@ public sealed unsafe class PathWorkspace : IDisposable
     /// <param name="nonce">Expected nonce from the request, when used.</param>
     /// <param name="skewSeconds">Permitted clock skew in seconds.</param>
     /// <param name="maxAgeSeconds">Maximum acceptable status age in seconds.</param>
+    /// <param name="exceptions">Checks to skip for the response signature and the delegated
+    /// responder's path.</param>
     /// <returns>
     /// Authenticated status and responder details. Check Revoked before accepting the certificate.
     /// </returns>
@@ -246,7 +251,8 @@ public sealed unsafe class PathWorkspace : IDisposable
     public VerifiedOcsp VerifyOcsp(ReadOnlySpan<byte> response, ReadOnlySpan<byte> certificate,
         ReadOnlySpan<byte> issuer, DateTimeOffset at, ParseLimits limits, nuint maxResponses,
         nuint maxCertificates = 0, ReadOnlySpan<ReadOnlyMemory<byte>> candidates = default,
-        ReadOnlySpan<byte> nonce = default, uint skewSeconds = 0, uint maxAgeSeconds = 0)
+        ReadOnlySpan<byte> nonce = default, uint skewSeconds = 0, uint maxAgeSeconds = 0,
+        PathExceptions exceptions = PathExceptions.None)
     {
         if (at.Ticks % TimeSpan.TicksPerSecond != 0)
             throw new ArgumentException("Use whole seconds.", nameof(at));
@@ -266,7 +272,8 @@ public sealed unsafe class PathWorkspace : IDisposable
             {
                 Anchors = &anchor, AnchorCount = 1, Candidates = records, CandidateCount = (nuint)candidates.Length,
                 Year = (uint)utc.Year, Month = (uint)utc.Month, Day = (uint)utc.Day,
-                Hour = (uint)utc.Hour, Minute = (uint)utc.Minute, Second = (uint)utc.Second
+                Hour = (uint)utc.Hour, Minute = (uint)utc.Minute, Second = (uint)utc.Second,
+                PathFlags = (uint)exceptions
             };
             NativeBytes responder;
             Validation.Check(NativeCrypto.TC_FFI_x509_ocsp_response_verify(&job, new(reply, response.Length),
