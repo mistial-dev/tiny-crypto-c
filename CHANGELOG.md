@@ -8,6 +8,20 @@
 
 The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 
+### Changed
+
+- Trust anchor certificates must be current and must be CA certificates. Expired roots, `cA` FALSE
+  roots and version 3 roots without a critical `basicConstraints` make a path invalid unless an
+  exception flag allows them. RFC 5280 sections 4.2.1.9 and 6.2.
+  ([#100](https://github.com/mistial-dev/tiny-crypto-c/issues/100),
+  [#101](https://github.com/mistial-dev/tiny-crypto-c/issues/101))
+
+### Added
+
+- `TC_X509_PATH_ALLOW_*` flags name each exception to the default certificate checks. The path, CMS,
+  CRL signer, OCSP and host FFI interfaces carry them.
+  ([#99](https://github.com/mistial-dev/tiny-crypto-c/issues/99))
+
 ### Fixed
 
 - A CRL from one signing key no longer hides a revocation reported by another key that shares the

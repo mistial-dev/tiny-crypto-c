@@ -188,6 +188,31 @@ TC_result TC_X509_path_workspace_init(const TC_X509_path_capacity* capacity, TC_
 #define TC_X509_PATH_SCP11_OCE 128u
 #define TC_X509_PATH_SCP11_SD 256u
 #endif
+/* Exceptions to the default certificate checks. Each one accepts paths that
+ * the defaults reject, so set only what a deployment's certificates need and
+ * record why. Pass the same bits for CRL signers and OCSP responders when
+ * their certificates need them. */
+/* Accept certificates that break the RFC 5280 section 4 profile, such as an
+ * intermediate or anchor without a critical basicConstraints extension.
+ * Signatures, validity, names, policies and cA are still checked. */
+#define TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS 512u
+/* Ignore the validity period of an anchor certificate. A retired root then
+ * stays trusted until its record is removed. */
+#define TC_X509_PATH_ALLOW_EXPIRED_ANCHOR 1024u
+/* Accept an anchor certificate whose basicConstraints says cA FALSE. Its key
+ * was issued for another purpose, and whoever holds it can issue certificates
+ * this path accepts. */
+#define TC_X509_PATH_ALLOW_NON_CA_ANCHOR 2048u
+/* Accept signatures over SHA-1. Chosen-prefix collisions let an attacker
+ * prepare two certificates that share one signature. */
+#define TC_X509_PATH_ALLOW_SHA1 4096u
+/* Accept keys below 112-bit strength: RSA under 2048 bits and curves under
+ * 224 bits. The build must also support the size. */
+#define TC_X509_PATH_ALLOW_WEAK_KEYS 8192u
+/* Every exception bit above. */
+#define TC_X509_PATH_EXCEPTIONS                                                                    \
+  (TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS | TC_X509_PATH_ALLOW_EXPIRED_ANCHOR |                     \
+   TC_X509_PATH_ALLOW_NON_CA_ANCHOR | TC_X509_PATH_ALLOW_SHA1 | TC_X509_PATH_ALLOW_WEAK_KEYS)
 /** Selects the target purpose, policy requirements and limits for certificate path
  * validation. */
 typedef struct {
@@ -317,7 +342,10 @@ TC_X509_path_status TC_X509_path_validate(const TC_bytes* chain, size_t count,
  * stable throughout validation, and result policy spans may also borrow
  * anchor->policy_set. Other rules, work and statuses match
  * TC_X509_path_validate, with these additions. INVALID for an x509_unusable
- * anchor. certificatePolicies, policyConstraints, inhibitAnyPolicy and
+ * anchor, an anchor certificate outside its validity period at options.at, and
+ * a version 3 anchor certificate without a critical basicConstraints that sets
+ * cA. TC_X509_PATH_ALLOW_EXPIRED_ANCHOR, ALLOW_NON_CA_ANCHOR and
+ * ALLOW_PROFILE_VIOLATIONS relax those checks. certificatePolicies, policyConstraints, inhibitAnyPolicy and
  * nameConstraints in anchor->extensions are ignored (RFC 5914 section 2.6).
  * UNSUPPORTED for an unimplemented critical anchor extension, a missing
  * normalized path control, or a normalized path length above an unreplaced

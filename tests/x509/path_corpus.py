@@ -307,7 +307,7 @@ def main():
     checked = sum(counts.values())
     if checked != len(manifest):
         failures.append(f"Only {checked} of {len(manifest)} paths verified")
-    if outcomes != {"valid": 253, "invalid": 134, "unsupported": 24, "limit": 10}:
+    if outcomes != {"valid": 250, "invalid": 137, "unsupported": 24, "limit": 10}:
         failures.append(f"Changed x509-limbo path outcomes: {outcomes}")
     if pool_sizes != {0: 129, 1: 68, 2: 215, 3: 4, 9: 1, 100: 4}:
         failures.append(f"Changed x509-limbo candidate counts: {pool_sizes}")

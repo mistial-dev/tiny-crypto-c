@@ -20,63 +20,29 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
+from pki_fixtures import extension, integer, name, oid, seq, tlv
+
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "tests/vectors/x509/regression/cases.json"
 AT = "2026-06-01T00:00:00+00:00"
 START = datetime.datetime(2026, 1, 1)
 END = datetime.datetime(2027, 1, 1)
 UPDATE = datetime.datetime(2026, 5, 1)
-
-
-def tlv(tag, *contents):
-    body = b"".join(contents)
-    if len(body) < 0x80:
-        return bytes((tag, len(body))) + body
-    size = (len(body).bit_length() + 7) // 8
-    return bytes((tag, 0x80 | size)) + len(body).to_bytes(size, "big") + body
-
-
-def seq(*contents):
-    return tlv(0x30, *contents)
-
-
-def integer(value):
-    return tlv(2, value.to_bytes(value.bit_length() // 8 + 1, "big"))
-
-
-def octets(value):
-    return tlv(4, value)
+# TC_X509_PATH_* exception bits from src/tiny_crypto/x509_path.h.
+ALLOW_PROFILE_VIOLATIONS, ALLOW_EXPIRED_ANCHOR, ALLOW_NON_CA_ANCHOR = 512, 1024, 2048
 
 
 def bits(value, unused=0):
-    return tlv(3, bytes((unused,)), value)
-
-
-def boolean(value):
-    return tlv(1, b"\xff" if value else b"\x00")
-
-
-def oid(dotted):
-    first, second, *rest = map(int, dotted.split("."))
-    out = bytearray()
-    for arc in (first * 40 + second, *rest):
-        group = [arc & 0x7f]
-        while arc := arc >> 7:
-            group.append(0x80 | arc & 0x7f)
-        out += bytes(reversed(group))
-    return tlv(6, bytes(out))
-
-
-def name(common):
-    return seq(tlv(0x31, seq(oid("2.5.4.3"), tlv(12, common.encode()))))
+    return tlv(3, bytes((unused,)) + value)
 
 
 def utc(value):
     return tlv(0x17, value.strftime("%y%m%d%H%M%SZ").encode())
 
 
-def extension(dotted, value, critical=False):
-    return seq(oid(dotted), *([boolean(True)] if critical else []), octets(value))
+def constraint(arc, value, critical=False):
+    """One id-ce extension (RFC 5280 section 4.2.1), 2.5.29.arc."""
+    return extension(f"551d{arc:02x}", value, 255 if critical else None)
 
 
 ECDSA_SHA256 = seq(oid("1.2.840.10045.4.3.2"))
@@ -107,35 +73,37 @@ def sign(tbs, private):
 
 
 def basic_constraints(ca, path_length=None, critical=True):
-    contents = [boolean(True)] if ca else []
+    contents = [tlv(1, b"\xff")] if ca else []
     if path_length is not None:
         contents.append(integer(path_length))
-    return extension("2.5.29.19", seq(*contents), critical)
+    return constraint(19, seq(*contents), critical)
 
 
 def key_usage(usage, critical=True):
-    return extension("2.5.29.15", bits(bytes(usage[:1]), usage[1]), critical)
+    return constraint(15, bits(bytes(usage[:1]), usage[1]), critical)
 
 
 def authority_key(issuer_key):
-    return extension("2.5.29.35", seq(tlv(0x80, key_identifier(issuer_key))))
+    return constraint(35, seq(tlv(0x80, key_identifier(issuer_key))))
 
 
 def subject_key(private):
-    return extension("2.5.29.14", octets(key_identifier(private)))
+    return constraint(14, tlv(4, key_identifier(private)))
 
 
 def certificate(subject, private, issuer, issuer_key, *, serial, ca=False, extensions=None,
-                extra=(), start=START, end=END):
-    """Build a version 3 certificate. extensions replaces the usual CA or leaf set."""
+                extra=(), start=START, end=END, version=3):
+    """Build a certificate. Version 1 has no extensions. extensions replaces the usual CA or leaf set."""
     if extensions is None:
         extensions = [basic_constraints(ca),
                       key_usage(CERT_AND_CRL_SIGN if ca else DIGITAL_SIGNATURE),
                       subject_key(private), authority_key(issuer_key)]
     extensions = [*extensions, *extra]
-    fields = [tlv(0xa0, integer(2)), integer(serial), ECDSA_SHA256, name(issuer),
-              seq(utc(start), utc(end)), name(subject), spki(private)]
-    if extensions:
+    fields = [tlv(0xa0, integer(version - 1)), integer(serial), ECDSA_SHA256, name(issuer.encode()),
+              seq(utc(start), utc(end)), name(subject.encode()), spki(private)]
+    if version == 1:
+        del fields[0]
+    elif extensions:
         fields.append(tlv(0xa3, seq(*extensions)))
     return sign(seq(*fields), issuer_key)
 
@@ -143,13 +111,13 @@ def certificate(subject, private, issuer, issuer_key, *, serial, ca=False, exten
 def revoked_entry(serial, reason=None):
     fields = [integer(serial), utc(UPDATE)]
     if reason is not None:
-        fields.append(seq(extension("2.5.29.21", tlv(10, bytes((reason,))))))
+        fields.append(seq(constraint(21, tlv(10, bytes((reason,))))))
     return seq(*fields)
 
 
 def crl(issuer, issuer_key, number, revoked=(), extra=(), update=UPDATE):
-    extensions = [authority_key(issuer_key), extension("2.5.29.20", integer(number)), *extra]
-    fields = [integer(1), ECDSA_SHA256, name(issuer), utc(update), utc(END)]
+    extensions = [authority_key(issuer_key), constraint(20, integer(number)), *extra]
+    fields = [integer(1), ECDSA_SHA256, name(issuer.encode()), utc(update), utc(END)]
     if revoked:
         fields.append(seq(*(entry if isinstance(entry, bytes) else revoked_entry(entry)
                             for entry in revoked)))
@@ -161,9 +129,11 @@ CASES = []
 
 
 def case(issue, label, target, *, anchors, candidates=(), crls=(), path="valid", revocation=None,
-         settings=None, at=AT):
+         settings=None, skew=None, at=AT):
     """Record one case. path and revocation use the native reader's result names."""
     encode = lambda values: [base64.b64encode(value).decode() for value in values]
+    if skew is not None:
+        settings = {**(settings or {}), "TC_X509_SKEW": str(skew)}
     entry = {"issue": issue, "name": label, "at": at, "path": path}
     if revocation:
         entry["revocation"] = revocation
@@ -227,7 +197,7 @@ def separate_crl_keys():
 
     # removeFromCRL in a delta applies to the base from the same key.
     base = crl("CA", CA_KEY, 5, [revoked_entry(200, 6)])
-    indicator = extension("2.5.29.27", integer(5), True)
+    indicator = constraint(27, integer(5), True)
     delta = crl("CA", CA_KEY, 6, [revoked_entry(200, 8)], [indicator])
     delta_settings = {"TC_X509_DELTA": "1"}
     case(113, "removeFromCRL in the same series", LEAF, **held, crls=[ROOT_CRL, base, delta],
@@ -238,11 +208,60 @@ def separate_crl_keys():
          settings=delta_settings)
 
 
+def flags(value):
+    return {"TC_X509_FLAGS": str(value)}
+
+
+def anchor_certificates():
+    """RFC 5280 section 4.2.1.9 applied to the anchor, plus its validity period."""
+    def self_signed(**fields):
+        return certificate("Root", ROOT_KEY, "Root", ROOT_KEY, serial=1, **fields)
+
+    def check(issue, label, anchor, path, flag=0, **settings):
+        case(issue, label, CA, anchors=[anchor], path=path,
+             settings=flags(flag) if flag else None, **settings)
+
+    identifiers = [subject_key(ROOT_KEY), authority_key(ROOT_KEY)]
+    not_ca = self_signed(extensions=[basic_constraints(False), *identifiers])
+    check(101, "anchor with cA FALSE", not_ca, "invalid")
+    check(101, "anchor with cA FALSE and the profile exception", not_ca, "invalid",
+          ALLOW_PROFILE_VIOLATIONS)
+    check(101, "anchor with cA FALSE and its exception", not_ca, "valid", ALLOW_NON_CA_ANCHOR)
+    missing = self_signed(extensions=identifiers)
+    check(101, "version 3 anchor without basicConstraints", missing, "invalid")
+    check(101, "version 3 anchor without basicConstraints and the cA exception", missing,
+          "invalid", ALLOW_NON_CA_ANCHOR)
+    check(101, "version 3 anchor without basicConstraints and the profile exception", missing,
+          "valid", ALLOW_PROFILE_VIOLATIONS)
+    check(101, "version 3 anchor without extensions", self_signed(extensions=()), "invalid")
+    loose = self_signed(extensions=[basic_constraints(True, critical=False), *identifiers])
+    check(101, "anchor with non-critical basicConstraints", loose, "invalid")
+    check(101, "anchor with non-critical basicConstraints and the profile exception", loose,
+          "valid", ALLOW_PROFILE_VIOLATIONS)
+    check(101, "version 1 anchor", self_signed(version=1), "valid")
+
+    day = datetime.timedelta(days=1)
+    noon = datetime.datetime.fromisoformat(AT).replace(tzinfo=None)
+    second = datetime.timedelta(seconds=1)
+    for label, period, path in (
+            ("ends now", (START, noon), "valid"),
+            ("ended a second ago", (START, noon - second), "invalid"),
+            ("starts now", (noon, END), "valid"),
+            ("starts in a second", (noon + second, END), "invalid")):
+        check(100, f"anchor validity {label}", self_signed(ca=True, start=period[0],
+                                                          end=period[1]), path)
+    expired = self_signed(ca=True, end=noon - day)
+    check(100, "expired anchor and its exception", expired, "valid", ALLOW_EXPIRED_ANCHOR)
+    check(100, "expired anchor within the clock skew", expired, "valid", skew=86400)
+    check(100, "expired anchor outside the clock skew", expired, "invalid", skew=86399)
+    case(100, "current anchor after an expired one", CA, anchors=[expired, ANCHOR])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT)
     output = parser.parse_args().output
-    for build in (separate_crl_keys,):
+    for build in (separate_crl_keys, anchor_certificates):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

@@ -912,6 +912,9 @@ enum {
  * among the candidates even when they are anchors. The UTC time has whole
  * seconds. revocation is 0 for required evidence or 1 for when available.
  * purpose is an optional EKU OID value. key_usage selects X.509 usage bits.
+ * path_flags takes TC_X509_PATH_EXCEPTIONS bits for every path in the call,
+ * including CRL signers and OCSP responders. Zero applies the default checks,
+ * and other bits return TC_FFI_ARGUMENT.
  * See docs/ffi.md for path and parsing bounds. */
 typedef struct {
   const TC_FFI_bytes* anchors;
@@ -922,6 +925,7 @@ typedef struct {
   size_t crl_count;
   TC_FFI_bytes purpose;
   uint32_t key_usage, year, month, day, hour, minute, second, revocation, compatibility;
+  uint32_t path_flags;
 } TC_FFI_trust;
 
 /** A store owns a bounded copy of the DER in each slot. Size includes metadata

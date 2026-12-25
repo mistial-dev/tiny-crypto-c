@@ -71,6 +71,13 @@ typedef struct {
   uint8_t has_path_len;
   /* A TrustAnchorInfo without certPath is valid data with no X.509 name. */
   uint8_t x509_unusable;
+  /* X.509 version (1..3) of the certificate this record came from, or 0 for
+   * an anchor given as a name and key. Validation checks a certificate's
+   * validity period and, for version 3, that basicConstraints makes it a CA.
+   * Zero skips both checks, since a name and key have nothing to compare. */
+  uint8_t certificate_version;
+  /* The certificate's validity period, read when certificate_version is set. */
+  TC_X509_time not_before, not_after;
 } TC_X509_store_anchor;
 
 #if TC_ENABLE_X509_PATH || TC_ENABLE_X509_ANCHOR_CONVERSION
@@ -87,8 +94,9 @@ typedef struct {
  * return ARGUMENT with out unchanged. After those checks, failures zero out:
  * INVALID for an empty subject, a reversed validity period, a keyUsage
  * without keyCertSign, or malformed or duplicate extensions and policies.
- * LIMIT for exhausted limits or scratch. The anchor's validity period is
- * never compared with a time. */
+ * LIMIT for exhausted limits or scratch. The record keeps the validity period
+ * and the extensions. Path validation compares them with its options, so one
+ * record serves any evaluation time. */
 TC_TLV_result TC_X509_store_anchor_from_certificate(const TC_X509_certificate* certificate,
                                                     const TC_TLV_limits* limits,
                                                     const TC_X509_workspace* workspace,

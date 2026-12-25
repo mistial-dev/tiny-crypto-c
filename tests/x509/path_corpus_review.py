@@ -29,8 +29,6 @@ UNSUPPORTED_MAILBOX = ("Mailbox name constraints are unsupported (x509_name_cons
                        "so RFC 5280 section 4.2.1.10 mailbox matching fails closed.")
 ISSUER_RULE = ("RFC 5280 states this as a rule for conforming CAs. The section 6.1 "
                "path validation algorithm does not check it.")
-ANCHOR_RULE = ("RFC 5280 section 6.1.1(d) takes only the trust anchor name and key. "
-               "Fields of the anchor certificate are outside path validation.")
 UNSUPPORTED_ML_DSA = "ML-DSA (RFC 9881) signatures are unsupported."
 
 LARGE_CHAIN_LIMIT = ("limit", "The full 100-candidate search reaches a validation limit.")
@@ -125,9 +123,6 @@ LIMBO_DEVIATIONS = {
     "rfc5280::nc::invalid-dnsname-leading-period":
         ("valid", "A leading period selects subdomains only, the RFC 5280 section 4.2.1.10 "
                   "URI form that common verifiers also apply to dNSName constraints."),
-    "rfc5280::validity::expired-root": ("valid", ANCHOR_RULE),
-    "rfc5280::root-missing-basic-constraints": ("valid", ANCHOR_RULE),
-    "rfc5280::root-non-critical-basic-constraints": ("valid", ANCHOR_RULE),
 }
 
 HOSTNAME = ("valid", "The upstream rejection also requires service identity matching "

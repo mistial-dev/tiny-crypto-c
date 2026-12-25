@@ -115,6 +115,10 @@ typedef struct {
    * and each certificate. */
   const TC_TLV_limits* parsing;
   const TC_X509_signature_provider* signatures;
+  /* TC_X509_PATH_EXCEPTIONS bits for the response signature and the delegated
+   * responder's path. Zero keeps the default checks. Other bits return
+   * ARGUMENT. */
+  unsigned path_flags;
 } TC_X509_ocsp_verify_request;
 
 #if TC_X509_NEEDS_OCSP_VERIFY

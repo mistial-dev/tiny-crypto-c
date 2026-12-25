@@ -83,7 +83,11 @@ TC_result TC_validation_workspace_init(const TC_validation_capacity* capacity, T
                                        TC_validation_workspace* out);
 #endif
 
-/** Requirements for accepting a certificate for a particular use. */
+/** Requirements for accepting a certificate for a particular use. The fields
+ * match TC_X509_path_options. flags takes TC_X509_PATH_* bits, including the
+ * TC_X509_PATH_ALLOW_* exceptions, and zero applies every default check. The
+ * certificate and crl_signer policies carry their own flags, so an exception
+ * both need is set in both. */
 typedef struct {
   const TC_bytes* initial_policies;
   size_t initial_policy_count;

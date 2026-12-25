@@ -178,6 +178,10 @@ static TC_X509_path_options path_options(const TC_X509_signature_provider* signa
                                 (uint8_t)hour, (uint8_t)minute, (uint8_t)second};
     munit_assert_int(TC_X509_time_compare(&options.at, &options.at, &order), ==, TC_TLV_OK);
   }
+  /* Optional clock skew in seconds. */
+  const char* skew = getenv("TC_X509_SKEW");
+  if (skew)
+    options.clock_skew_seconds = (uint32_t)strtoul(skew, NULL, 10);
   options.parsing = (TC_TLV_limits){65536, 65536, 4096, 32};
   options.max_certificates = MAX_PATH_CERTIFICATES;
   /* Optional path length bound, counting the target and each intermediate. */

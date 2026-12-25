@@ -175,6 +175,9 @@ TC_TLV_result tc_x509_anchor_certificate(const TC_X509_certificate* certificate,
     return TC_TLV_INVALID;
   out->trust.name = certificate->subject;
   out->trust.public_key = certificate->public_key;
+  out->certificate_version = certificate->version;
+  out->not_before = certificate->not_before;
+  out->not_after = certificate->not_after;
   if (certificate->version < 3)
     out->usage |= TC_X509_ANCHOR_USAGE_CRL_SIGN;
   if (!certificate->extensions.data)

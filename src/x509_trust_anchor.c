@@ -139,6 +139,9 @@ static TC_TLV_result cert_path_controls(TC_bytes contents, const TC_TLV_limits* 
       out->has_path_len = embedded.has_path_len;
       out->usage = embedded.usage;
       out->certificate_extensions = embedded.certificate_extensions;
+      out->certificate_version = embedded.certificate_version;
+      out->not_before = embedded.not_before;
+      out->not_after = embedded.not_after;
       break;
     }
     case 1:

@@ -351,6 +351,8 @@ static TC_result prepare(validation_state* state, size_t capacity, const TC_FFI_
     options->certificate.flags |= TC_X509_PATH_REQUIRE_KEY_USAGE;
   if (trust->purpose.length)
     options->certificate.flags |= TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE;
+  options->certificate.flags |= trust->path_flags;
+  options->crl_signer.flags |= trust->path_flags;
   options->revocation = trust->revocation == TC_FFI_REVOCATION_REQUIRED
                             ? TC_VALIDATION_REVOCATION_REQUIRED
                             : TC_VALIDATION_REVOCATION_WHEN_AVAILABLE;
@@ -457,6 +459,7 @@ static int32_t validation_inputs(TC_FFI_bytes encoded, const TC_FFI_trust* trust
                      trust->second) ||
       trust->revocation > TC_FFI_REVOCATION_WHEN_AVAILABLE ||
       !tc_validation_compatibility_valid(trust->compatibility) ||
+      (trust->path_flags & ~(uint32_t)TC_X509_PATH_EXCEPTIONS) ||
       (!allow_cms && (trust->compatibility & ~(uint32_t)TC_FFI_COMPAT_CRL_THIS_UPDATE)))
     return TC_FFI_ARGUMENT;
   const size_t size = TC_FFI_validation_size();

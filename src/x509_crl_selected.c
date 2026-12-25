@@ -91,6 +91,9 @@ static TC_TLV_result crl_signer_is_anchor(const TC_X509_certificate* signer,
   if (result == TC_TLV_OK && equal && !self_issued)
     result = tc_x509_time_window(&options->at, options->clock_skew_seconds, &signer->not_before,
                                  &signer->not_after, &current);
+  /* An anchor accepted past its expiry still signs its own CRLs. */
+  if (options->flags & TC_X509_PATH_ALLOW_EXPIRED_ANCHOR)
+    current = 1;
   if (result == TC_TLV_OK)
     *anchored = equal && !self_issued && current;
   return result;

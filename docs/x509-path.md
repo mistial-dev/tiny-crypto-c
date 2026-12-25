@@ -88,8 +88,33 @@ standard exception, and the target receives none.
 Every intermediate must be version 3 with `basicConstraints` `cA` TRUE. A present `keyUsage` must
 set `keyCertSign`. RFC 5280 section 6.1.4(k) lets a relying party establish CA status for v1 and v2
 certificates by other means. The validator has no such input, so a v1 or v2 intermediate makes the
-path `TC_X509_PATH_INVALID`. A v1 root used as the anchor is accepted, because
-`TC_X509_store_anchor` supplies its trust.
+path `TC_X509_PATH_INVALID`.
+
+### Anchor certificates
+
+An anchor record built from a certificate keeps that certificate's version, validity period and
+extensions. Validation then requires:
+
+- a validity period that covers `at`, widened by `clock_skew_seconds`
+- a critical `basicConstraints` with `cA` TRUE when the certificate is version 3
+- `keyCertSign` when `keyUsage` is present, checked when the record is built
+
+RFC 5280 section 4.2.1.9 requires that extension in version 3 CA certificates. Section 6.1.1(d)
+uses only an anchor's name and key, and section 6.2 lets an application add conditions such as
+these. A v1 or v2 root has no extensions, so installing it as an anchor is what makes it a CA. An
+anchor given as a name and key has no certificate to check.
+
+### Exceptions
+
+These flags accept certificates the defaults reject. Each one widens what your application trusts,
+so set only what your certificates need. The CRL signer policy and OCSP requests take the same bits
+separately.
+
+| Flag                                    | Accepts                                                     |
+| --------------------------------------- | ----------------------------------------------------------- |
+| `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` | An anchor with a missing or non-critical `basicConstraints` |
+| `TC_X509_PATH_ALLOW_EXPIRED_ANCHOR`     | An anchor certificate outside its validity period           |
+| `TC_X509_PATH_ALLOW_NON_CA_ANCHOR`      | An anchor whose certificate says `cA` FALSE                 |
 
 Name constraints use `TC_X509_name_within`. The unimplemented forms listed in `x509.h` make the path
 `TC_X509_PATH_UNSUPPORTED` when they apply to a name in the path. Examples are mailbox-specific

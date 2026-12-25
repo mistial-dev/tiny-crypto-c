@@ -852,7 +852,7 @@ static TC_TLV_result delegate_path(TC_bytes encoded, const TC_X509_ocsp_verify_r
   options.purpose = (TC_bytes){ocsp_signing_oid, sizeof ocsp_signing_oid};
   options.key_usage = TC_KEY_USAGE_DIGITAL_SIGNATURE;
   options.flags = TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE | TC_X509_PATH_INHIBIT_ANY_PURPOSE |
-                  TC_X509_PATH_PURPOSE_TARGET_ONLY;
+                  TC_X509_PATH_PURPOSE_TARGET_ONLY | request->path_flags;
   TC_X509_path_status status = tc_x509_path_validate_anchor(chain, count, above->anchor, &options,
                                                             workspace, work, &validated);
   if (status == TC_X509_PATH_VALID)
@@ -1036,6 +1036,7 @@ TC_TLV_result tc_x509_ocsp_response_verify_path(const TC_X509_ocsp_verify_reques
       (request->expected_nonce.length &&
        (!request->expected_nonce.data || request->expected_nonce.length < 32 ||
         request->expected_nonce.length > 128)) ||
+      (request->path_flags & ~(unsigned)TC_X509_PATH_EXCEPTIONS) ||
       tc_x509_time_check(&request->time.at) != TC_TLV_OK)
     return TC_TLV_ARGUMENT;
   /* Every scratch array the delegate path may use is a write, so no input can

@@ -485,7 +485,9 @@ static TC_TLV_result x509_ocsp_member(const x509_crl_path_context* path, size_t 
                                                options->ocsp.max_responses,
                                                options->ocsp.max_certificates,
                                                &options->signer_policy->parsing,
-                                               &options->signer_policy->signatures};
+                                               &options->signer_policy->signatures,
+                                               options->signer_policy->flags &
+                                                   TC_X509_PATH_EXCEPTIONS};
   TC_X509_ocsp_report verified;
   result = tc_x509_ocsp_response_verify_path(&request, &above, validation, work, &verified);
   if (result != TC_TLV_OK)

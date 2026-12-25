@@ -14,6 +14,23 @@ def seq(*values):
     return tlv(0x30, b"".join(values))
 
 
+def integer(value):
+    """A non-negative INTEGER in its shortest form."""
+    return tlv(2, value.to_bytes(value.bit_length() // 8 + 1, "big"))
+
+
+def oid(dotted):
+    """An OBJECT IDENTIFIER from its dotted form (X.690 section 8.19)."""
+    first, second, *rest = map(int, dotted.split("."))
+    contents = bytearray()
+    for arc in (first * 40 + second, *rest):
+        group = [arc & 0x7f]
+        while arc := arc >> 7:
+            group.append(0x80 | arc & 0x7f)
+        contents += bytes(reversed(group))
+    return tlv(6, bytes(contents))
+
+
 def name(value=b"Example", tag=0x0c):
     return seq(tlv(0x31, seq(tlv(6, bytes.fromhex("550403")), tlv(tag, value))))
 

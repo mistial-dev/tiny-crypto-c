@@ -73,7 +73,8 @@ typedef enum { TC_X509_CRL_ORDER_NUMBER, TC_X509_CRL_ORDER_THIS_UPDATE } TC_X509
  * verified with TC_X509_ocsp_response_verify against the member's issuer
  * (the selected anchor for chain[0], chain[i - 1] otherwise), without a
  * nonce. Delegate candidates come from the options source. max_responses and
- * max_certificates bound each response as in TC_X509_ocsp_verify_request. */
+ * max_certificates bound each response as in TC_X509_ocsp_verify_request. The
+ * TC_X509_PATH_EXCEPTIONS bits of signer_policy.flags apply to responders. */
 typedef struct {
   const TC_bytes* responses;
   size_t count;

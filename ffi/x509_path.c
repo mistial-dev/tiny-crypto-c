@@ -191,6 +191,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check(const TC_FFI_workspace* job, uint32_t
       !trust->anchor_count || build > 1 || (build && bare_spki.length) ||
       (!build && trust->anchor_count != 1) || trust->crl_count || trust->compatibility ||
       trust->revocation || trust->key_usage > TC_KEY_USAGE_ALL ||
+      (trust->path_flags & ~(uint32_t)TC_X509_PATH_EXCEPTIONS) ||
       !ffi_time_fits(trust->year, trust->month, trust->day, trust->hour, trust->minute,
                      trust->second) ||
       capacity > SIZE_MAX / sizeof *row || accepted_capacity > SIZE_MAX / sizeof *accepted)
@@ -231,7 +232,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check(const TC_FFI_workspace* job, uint32_t
   options.initial_policy_count = initial_count;
   options.purpose = ffi_bytes(trust->purpose);
   options.key_usage = (uint16_t)trust->key_usage;
-  options.flags = flags;
+  options.flags = flags | trust->path_flags;
   if (options.purpose.length)
     options.flags |= TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE;
   if (options.key_usage)
@@ -401,8 +402,8 @@ int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
   const TC_X509_time at = {issuer->year,          (uint8_t)issuer->month,  (uint8_t)issuer->day,
                            (uint8_t)issuer->hour, (uint8_t)issuer->minute, (uint8_t)issuer->second};
   const TC_X509_ocsp_verify_request request = {
-      reads[2],      reads[3],         reads[4], &anchor,  &source, {at, skew, max_age},
-      max_responses, max_certificates, &bounds,  &provider};
+      reads[2],      reads[3],         reads[4], &anchor,   &source,           {at, skew, max_age},
+      max_responses, max_certificates, &bounds,  &provider, issuer->path_flags};
   TC_X509_ocsp_report report = {0};
   result = TC_X509_ocsp_response_verify(&request, &state->validation, &work, &report);
   if (result != TC_RESULT_OK)

@@ -575,7 +575,13 @@ static TC_TLV_result anchor_control_applied(const TC_X509_store_anchor* anchor, 
   }
 }
 
-/* Check one of the anchor's extension lists before path processing.
+/* The basicConstraints facts of one anchor extension list. */
+typedef struct {
+  uint8_t present, critical, ca;
+} anchor_ca;
+
+/* Check one of the anchor's extension lists before path processing. ca
+ * receives its basicConstraints and stays zero when the list has none.
  * certificatePolicies, policyConstraints, inhibitAnyPolicy and
  * nameConstraints in TrustAnchorInfo exts are ignored (RFC 5914 section
  * 2.6). The record fields from CertPathControls carry those controls. A
@@ -583,7 +589,7 @@ static TC_TLV_result anchor_control_applied(const TC_X509_store_anchor* anchor, 
  * is any other critical extension this validator does not implement. */
 static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor, TC_bytes contents,
                                              int trust_anchor_info, const TC_TLV_limits* limits,
-                                             size_t* work)
+                                             size_t* work, anchor_ca* ca)
 {
   TC_TLV_reader reader;
   TC_X509_extension extension;
@@ -607,6 +613,13 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
       return result;
     if (!applied)
       return TC_TLV_UNSUPPORTED;
+    if (id == TC_PKI_EXT_BASIC_CONSTRAINTS) {
+      TC_X509_basic_constraints basic;
+      result = tc_x509_basic_constraints_read(extension.value, limits, &basic);
+      if (result != TC_TLV_OK)
+        return result;
+      *ca = (anchor_ca){1, extension.critical != 0, basic.ca != 0};
+    }
   }
   return result == TC_TLV_END ? TC_TLV_OK : result;
 }
@@ -697,18 +710,47 @@ path_arguments_check(const path_validation* v, const TC_X509_path_report* out, s
   return TC_X509_PATH_VALID;
 }
 
-/* Check the stored anchor's extension lists, which supply the trust anchor
- * information of RFC 5280 section 6.1.1(d). TrustAnchorInfo exts come first,
- * then the anchor certificate's extensions. */
+/* Require an anchor certificate to be a CA (issue #101). RFC 5280 section
+ * 4.2.1.9 has a version 3 CA certificate carry a critical basicConstraints
+ * extension with cA set, and forbids verifying certificate signatures with
+ * its key otherwise. Section 6.1.1(d) takes only the name and key from an
+ * anchor, and section 6.2 lets an application add conditions like this one.
+ * Versions 1 and 2 have no extensions. Installing one as an anchor is the
+ * out-of-band CA decision that section 6.1.4(k) describes. */
+static int anchor_is_ca(const TC_X509_store_anchor* anchor, const anchor_ca* ca, unsigned flags)
+{
+  if (anchor->certificate_version < 3)
+    return 1;
+  if (ca->present && !ca->ca)
+    return (flags & TC_X509_PATH_ALLOW_NON_CA_ANCHOR) != 0;
+  return (ca->present && ca->critical) || (flags & TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS);
+}
+
+/* Check the stored anchor before path processing: its extension lists, which
+ * supply the trust anchor information of RFC 5280 section 6.1.1(d), then its
+ * CA status and validity period. TrustAnchorInfo exts come first, then the
+ * anchor certificate's extensions. The validity check is a condition added
+ * under section 6.2 with the path's own clock skew (issue #100). */
 static TC_X509_path_status path_anchor_check(const path_validation* v)
 {
-  const TC_TLV_limits* limits = &v->options->parsing;
+  const TC_X509_store_anchor* anchor = v->anchor;
+  const TC_X509_path_options* options = v->options;
+  const TC_TLV_limits* limits = &options->parsing;
+  anchor_ca information = {0}, certificate = {0};
   TC_TLV_result result =
-      anchor_extensions_check(v->anchor, v->anchor->extensions, 1, limits, v->work);
+      anchor_extensions_check(anchor, anchor->extensions, 1, limits, v->work, &information);
   if (result == TC_TLV_OK)
-    result =
-        anchor_extensions_check(v->anchor, v->anchor->certificate_extensions, 0, limits, v->work);
-  return tc_x509_path_status(result);
+    result = anchor_extensions_check(anchor, anchor->certificate_extensions, 0, limits, v->work,
+                                     &certificate);
+  if (result != TC_TLV_OK)
+    return tc_x509_path_status(result);
+  if (!anchor_is_ca(anchor, &certificate, options->flags))
+    return TC_X509_PATH_INVALID;
+  int current = 1;
+  if (anchor->certificate_version && !(options->flags & TC_X509_PATH_ALLOW_EXPIRED_ANCHOR))
+    result = tc_x509_time_window(&options->at, options->clock_skew_seconds, &anchor->not_before,
+                                 &anchor->not_after, &current);
+  return path_pass_status(result, current);
 }
 
 /* Charge one unit per chain entry and bound the total DER bytes by
