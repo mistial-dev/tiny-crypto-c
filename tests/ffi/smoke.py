@@ -5226,6 +5226,10 @@ def check_crypto_python(path, enabled, full):
             second = cbc.update(bytes.fromhex("05b156e274039793"))
             expect("Blowfish CBC split decrypt", first + second, b"7654321 Now is t")
         key = bytes.fromhex("567826b8da8e768432a9548dbe4aa3a0")
+        # TC_LRP_init rejects an updated key index above 3 for every host operation.
+        rejects(ValueError, crypto.lrp_eval, key, 4, b"", 0)
+        rejects(ValueError, crypto.lrp_cmac, key, 4, b"")
+        rejects(ValueError, crypto.lrp_crypt, key, 4, 0, Direction.ENCRYPT, bytearray(16))
         expect("LRP evaluation", crypto.lrp_eval(key, 2, bytes.fromhex("1359"), 4),
                bytes.fromhex("1ba2c0c578996bc497dd181c6885a9dd"))
         data = bytearray(32)
