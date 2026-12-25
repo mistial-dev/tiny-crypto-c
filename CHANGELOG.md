@@ -4,6 +4,16 @@
 
 # Changelog
 
+## Unreleased
+
+The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
+
+### Fixed
+
+- A CRL from one signing key no longer hides a revocation reported by another key that shares the
+  issuer name. CRL numbers rank only the CRLs of one key. RFC 5280 sections 5.2.3 and 6.3.3.
+  ([#113](https://github.com/mistial-dev/tiny-crypto-c/issues/113))
+
 ## 3.0.1
 
 ### Added

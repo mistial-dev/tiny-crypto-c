@@ -106,6 +106,15 @@ incomplete, RFC 5280 section 6.3.3 allows other CRLs from the certificate issuer
 uses the issuer DN and issuer alternative names for the distribution point name. Issuing
 distribution point and reason constraints still apply.
 
+CRLs for one issuer name and scope can come from several keys, for example after a CA key
+change. CRL numbers rank only the CRLs that one key signed. A certificate is revoked when the
+newest current CRL of any authenticated signing key lists it, and a newer CRL from another key
+leaves that result in place. RFC 5280 section 6.3.3 selects CRLs by issuer name and gives no rule
+for this case. A revocation whose CRL signer still lacks its own evidence returns
+`TC_TLV_UNSUPPORTED` unless another key's CRL also revokes the certificate. Once one scope covers
+every reason, the resolver stops as section 6.3.3 describes, so CRLs in another scope are left
+unread.
+
 For each target, the resolver reuses scope groups across distribution point scans. It keeps the
 last validated signer path and its per-CRL signature results for repeat checks against that signer.
 Path members share verified dependencies within the call. Each call starts with an empty trust

@@ -464,7 +464,18 @@ TC_TLV_result tc_x509_crl_same_scope(const tc_x509_crl_scope_processing* process
                                  same);
 }
 
-/* Authenticate proposals from every reference key before choosing this scope. */
+/* Combine the CRLs that share processing->reference's scope.
+ *
+ * Each proposal is the newest CRL its signing key issued for the scope, so two
+ * proposals over different records come from different keys. RFC 5280 section
+ * 6.3.3 selects a CRL by issuer name alone, and section 5.2.3 numbers the CRLs
+ * of one issuer. Neither relates the numbers of two keys that share a name, as
+ * after a key change. Each key is therefore its own series: a revocation stands
+ * until the key that reported it issues a newer CRL without the entry
+ * (issue #113). An unauthenticated CRL never contributes.
+ *
+ * Returns OK with out written. UNSUPPORTED when a revocation awaits its
+ * signer's own status and no other key settles it. */
 TC_TLV_result tc_x509_crl_group(const tc_x509_crl_searcher* searcher,
                                 const tc_x509_crl_scope_processing* processing,
                                 const tc_x509_crl_trust* trust, int* source_failed,
@@ -472,6 +483,8 @@ TC_TLV_result tc_x509_crl_group(const tc_x509_crl_searcher* searcher,
 {
   tc_x509_crl_proposal chosen = {0};
   TC_TLV_result failure = TC_TLV_END;
+  /* A revocation whose signer still lacks revocation evidence. */
+  int unsettled = 0;
   int unranked = 0;
   for (size_t i = 0; i < processing->index->count; ++i) {
     TC_TLV_result result = tc_pki_work_charge(trust->tree->work, 1);
@@ -504,6 +517,8 @@ TC_TLV_result tc_x509_crl_group(const tc_x509_crl_searcher* searcher,
     result = searcher->search(searcher->candidates, &query, trust, &path, source_failed);
     if (*source_failed || result == TC_TLV_ARGUMENT || result == TC_TLV_LIMIT)
       return result;
+    if (unresolved.selected.base && unresolved.pending_only && unresolved.evidence.revocation.found)
+      unsettled = 1;
     if (unresolved.selected.base && result != TC_TLV_OK) {
       TC_TLV_result merged =
           tc_x509_crl_proposal_merge(&chosen, &unresolved, processing->order_policy, trust->tree);
@@ -517,6 +532,10 @@ TC_TLV_result tc_x509_crl_group(const tc_x509_crl_searcher* searcher,
         failure = result;
       continue;
     }
+    if (candidate.result == TC_TLV_OK && candidate.evidence.revocation.found) {
+      *out = candidate;
+      return TC_TLV_OK;
+    }
     if (unresolved.selected.base) {
       result = tc_x509_crl_proposal_merge(&candidate, &unresolved, processing->order_policy,
                                           trust->tree);
@@ -528,7 +547,7 @@ TC_TLV_result tc_x509_crl_group(const tc_x509_crl_searcher* searcher,
       return result;
   }
   /* Resolving an unranked candidate is required before choosing a record. */
-  if (unranked)
+  if (unranked || unsettled)
     return TC_TLV_UNSUPPORTED;
   if (!chosen.selected.base)
     return failure;
@@ -643,7 +662,7 @@ TC_TLV_result tc_x509_crl_proposal_merge(tc_x509_crl_proposal* chosen,
                                          TC_X509_crl_order_policy policy,
                                          const tc_pki_tree_workspace* tree)
 {
-  int order, equal;
+  int order;
   if (!candidate->selected.base)
     return TC_TLV_ARGUMENT;
   if (!chosen->selected.base) {
@@ -677,20 +696,10 @@ TC_TLV_result tc_x509_crl_proposal_merge(tc_x509_crl_proposal* chosen,
                          : TC_TLV_INVALID;
     return TC_TLV_OK;
   }
-  const TC_X509_crl* a =
-      candidate->selected.delta ? candidate->selected.delta : candidate->selected.base;
-  const TC_X509_crl* b = chosen->selected.delta ? chosen->selected.delta : chosen->selected.base;
-  result = tc_pki_work_charge(tree->work, 1);
-  if (result != TC_TLV_OK)
-    return result;
-  result = tc_x509_time_compare(&a->this_update, &b->this_update, &order);
-  if (result != TC_TLV_OK)
-    return result;
-  result = tc_x509_crl_evidence_equal(&candidate->evidence, &chosen->evidence, &equal);
-  if (result != TC_TLV_OK)
-    return result;
-  if (order || !equal)
-    chosen->result = TC_TLV_INVALID;
+  /* tc_x509_crl_scope_evaluate already rejected conflicting records from one
+   * key, so equal ranks here belong to two keys and their dates may differ. */
+  if (candidate->evidence.revocation.found && !chosen->evidence.revocation.found)
+    *chosen = *candidate;
   return TC_TLV_OK;
 }
 

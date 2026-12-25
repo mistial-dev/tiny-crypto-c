@@ -1767,6 +1767,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
     add_test(NAME test_x509_path_corpus COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/path_corpus.py
       --reader $<TARGET_FILE:test_x509_path_corpus_reader> --corpus ${TINY_CRYPTO_TEST_TLV_CORPUS}/x509)
+    add_test(NAME test_x509_regression COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/regression.py
+      --reader $<TARGET_FILE:test_x509_path_corpus_reader>
+      --cases ${TINY_CRYPTO_TEST_TLV_CORPUS}/x509/regression/cases.json)
     add_test(NAME test_x509_pkits_corpus COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/pkits_corpus.py
       --reader $<TARGET_FILE:test_x509_path_corpus_reader>
