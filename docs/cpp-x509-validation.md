@@ -65,6 +65,12 @@ For `name_equal`, `name_within`, `general_name_within`, `check_name_constraints`
 and `check_certificate_names`, inspect the match or permission flag only
 after `TC_OK`. An unsupported comparison leaves that flag unusable.
 
+For Ed25519 and Ed448 keys, build with `TC_ENABLE_ED25519` or
+`TC_ENABLE_ED448` and set the `eddsa` member of `native_workspace` to a
+`TC_EdDSA_workspace`. `verify_signature`, `verify_message`, path validation and
+the CMS wrappers then accept them. See [EdDSA](x509-crypto.md#ed25519-and-ed448).
+[The C++ test](../tests/cpp/eddsa_validation.cpp) shows the setup.
+
 ## Stores and discovery
 
 Use `anchor_from_certificate` or initialize a `TrustAnchorReader` and call

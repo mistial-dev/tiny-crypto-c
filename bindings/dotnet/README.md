@@ -44,7 +44,9 @@ The native build selects which operations and key sizes are available.
   key wrap with or without padding.
 - **Legacy protocols** use `BlockCipherMode.BlowfishEcb` and `BlockCipherMode.BlowfishCbc`
   (decryption) through `Cipher`, and the NXP AN12304 operations through `Lrp`.
-- **Signature verification** covers ECDSA and RSA PKCS #1 v1.5 and PSS.
+- **Signature verification** covers ECDSA and RSA PKCS #1 v1.5 and PSS. A native library built
+  with `TINY_CRYPTO_ENABLE_ED25519` or `TINY_CRYPTO_ENABLE_ED448` also verifies Ed25519 and Ed448
+  through `X509.VerifyMessage`, `X509.VerifySignature`, certificate validation and CMS.
 
 ## Quick Start
 

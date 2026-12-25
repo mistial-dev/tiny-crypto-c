@@ -1331,6 +1331,11 @@ if(TINY_CRYPTO_BUILD_TESTS)
     tests/x509/message_signatures.c)
   tc_add_c_test(test_x509_message_signatures_off tiny-crypto-c-test-pki-native
     tests/x509/message_signatures.c)
+  if(tc_build_cpp_tests)
+    tc_add_linked_test(test_cpp_eddsa_validation tiny-crypto-c-test-pki-signatures
+      tests/cpp/eddsa_validation.cpp tests/cpp/main.cpp)
+    target_include_directories(test_cpp_eddsa_validation PRIVATE tests/support)
+  endif()
   tc_add_c_test(test_x509_scp11_critical tiny-crypto-c-test-pki-native tests/scp/x509_critical.c)
   tc_add_c_test(test_key_challenge_rsa tiny-crypto-c-test-pki-native
     tests/x509/key_challenge_rsa.c)
