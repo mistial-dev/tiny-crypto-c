@@ -19,7 +19,8 @@ endif
 
 # Forward every TINY_CRYPTO_* command-line variable to CMake. This keeps Make
 # as a convenient frontend without maintaining a second option system.
-TINY_CRYPTO_VARIABLES := $(filter TINY_CRYPTO_%,$(.VARIABLES))
+TINY_CRYPTO_VARIABLES := $(foreach name,$(filter TINY_CRYPTO_%,$(.VARIABLES)),\
+	$(if $(findstring command line,$(origin $(name))),$(name)))
 TINY_CRYPTO_CACHE_ARGS := $(foreach name,$(TINY_CRYPTO_VARIABLES),-D$(name)=$($(name)))
 
 .PHONY: all configure test test-compilers test-full test-sanitize test-sanitize-full test-msan test-msan-full test-cpp benchmark size regenerate-vectors install clean

@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 import fnmatch
 import json
+import os
 import re
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -118,6 +120,18 @@ class SecretWipeTests(unittest.TestCase):
 
 
 class PackageTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("make"), "Make is unavailable")
+    def test_make_forwards_only_explicit_cmake_options(self):
+        env = {**os.environ, "TINY_CRYPTO_DIR": "/tmp",
+               "TINY_CRYPTO_ENABLE_DES": "OFF"}
+        run = subprocess.run(
+            ["make", "-n", "configure", "TINY_CRYPTO_ENABLE_AES=OFF"],
+            cwd=ROOT, env=env, check=True, capture_output=True, text=True,
+        )
+        self.assertIn("-DTINY_CRYPTO_ENABLE_AES=OFF", run.stdout)
+        self.assertNotIn("-DTINY_CRYPTO_DIR=", run.stdout)
+        self.assertNotIn("-DTINY_CRYPTO_ENABLE_DES=", run.stdout)
+
     def test_platformio_exports(self):
         patterns = json.loads((ROOT / "library.json").read_text())["export"]["include"]
         expected = set(package_entries())
