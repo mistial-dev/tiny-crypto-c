@@ -108,7 +108,9 @@ The signature bits are `digitalSignature`, `contentCommitment`, `keyCertSign` an
 `rsaEncryption` key may set any bit.
 
 Name constraints use `TC_X509_name_within` for directoryName and `TC_X509_general_name_within` for
-the other forms. A dNSName constraint names a domain and its subdomains. A leading period in one
+the other forms. A dNSName constraint names a domain and its subdomains, and a
+zero-length one names every DNS name, the form the CA/Browser Forum TLS Baseline Requirements use to
+exclude all of them. A leading period in one
 breaks the [profile](#certificate-profile). Under `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` it means
 "subdomains only". The unimplemented forms listed in `x509.h` make the path
 `TC_X509_PATH_UNSUPPORTED` when they apply to a name in the path. Examples are mailbox
@@ -141,7 +143,7 @@ emailAddress attribute.
 A constraint that names one mailbox, such as `user@example.com`, is not supported and will stay
 that way. RFC 9549 section 2.2 removed the form. When such a constraint meets an email name, a
 well-formed mailbox gives `TC_X509_PATH_UNSUPPORTED` and a malformed one, such as
-`a@b@example.com`, gives `TC_X509_PATH_INVALID`.
+`a@b@example.com` or a zero-length constraint, gives `TC_X509_PATH_INVALID`.
 
 ### Wildcard names
 

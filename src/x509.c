@@ -294,7 +294,11 @@ static TC_TLV_result general_name(const TC_TLV_element* element, int constraint)
   case 0x81:
   case 0x82:
   case 0x86:
-    if (!element->value.length)
+    /* A constraint may hold a zero-length dNSName, which excludes or permits
+     * every DNS name (CA/Browser Forum TLS BR 2.3.2 section 7.1.2.5.2). A
+     * zero-length rfc822Name constraint is read so that it applies only to
+     * email names (RFC 5280 section 4.2.1.10), where it is malformed. */
+    if (!element->value.length && !(constraint && tag != 0x86))
       return TC_TLV_INVALID;
     for (i = 0; i < element->value.length; ++i)
       if (!element->value.data[i] || element->value.data[i] > 127 ||
