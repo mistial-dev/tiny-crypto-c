@@ -209,6 +209,7 @@ fn checks_cms_signer_and_crls_in_the_same_context() {
             order_policy: OrderPolicy::Number,
             clock_skew_seconds: 0,
             max_age_seconds: 0,
+            require_no_rev_avail_evidence: false,
         },
         evidence,
         max_candidates: 4,

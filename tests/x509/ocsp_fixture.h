@@ -208,6 +208,7 @@ static inline TC_X509_revocation_options ocsp_revocation_options(const ocsp_revo
                                               4 * OCSP_FILE_CAPACITY,
                                               TC_X509_CRL_COMPLETE_ONLY,
                                               TC_X509_CRL_ORDER_THIS_UPDATE,
+                                              0,
                                               {at, 300, 0},
                                               {responses, responses ? count : 0, 16, 4}};
   return options;

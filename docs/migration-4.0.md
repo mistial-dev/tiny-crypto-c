@@ -209,6 +209,20 @@ allocate it. Recompile code that uses either type.
 In the host interface, `TC_FFI_trust` gained `path_flags`, `max_depth` and `has_max_depth` at the
 end. Zero them for the default checks and no depth limit.
 
+## Certificates without revocation information
+
+A certificate with noRevAvail (RFC 9608) now skips the revocation step, and it is INVALID on a CA
+or beside CRL distribution points, freshestCRL or an OCSP address.
+
+- Handle `TC_X509_REVOCATION_NOT_AVAILABLE` from `TC_X509_path_check_revocation`. Treat it apart
+  from GOOD.
+- Under `TC_VALIDATION_REVOCATION_REQUIRED` a valid result can now report `revocation_checked` 0.
+  Select `TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL` to keep requiring evidence for every member.
+- Set `require_no_rev_avail_evidence` in `TC_X509_revocation_options` or
+  `TC_CMS_revocation_policy` to do the same there. Positional initializers gain one field.
+- Rust: `Decision` and `Evidence` gain `NotAvailable`, `EvidencePolicy` gains `RequiredForAll` and
+  revocation `Options` gains `require_no_rev_avail_evidence`.
+
 ## Path options for revocation
 
 `TC_X509_path_options` and safe Rust's `PathOptions` gained `revocation_follows`, and

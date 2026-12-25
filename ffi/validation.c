@@ -373,7 +373,9 @@ static TC_result prepare(validation_state* state, size_t capacity, const TC_FFI_
   options->crl_signer.flags |= trust->path_flags;
   options->revocation = trust->revocation == TC_FFI_REVOCATION_REQUIRED
                             ? TC_VALIDATION_REVOCATION_REQUIRED
-                            : TC_VALIDATION_REVOCATION_WHEN_AVAILABLE;
+                        : trust->revocation == TC_FFI_REVOCATION_WHEN_AVAILABLE
+                            ? TC_VALIDATION_REVOCATION_WHEN_AVAILABLE
+                            : TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL;
   options->signatures = signature_provider(&state->signatures);
   for (size_t i = 0; i < trust->anchor_count; i++) {
     TC_X509_certificate view;
@@ -475,7 +477,7 @@ static int32_t validation_inputs(TC_FFI_bytes encoded, const TC_FFI_trust* trust
       trust->key_usage > TC_KEY_USAGE_ALL ||
       !ffi_time_fits(trust->year, trust->month, trust->day, trust->hour, trust->minute,
                      trust->second) ||
-      trust->revocation > TC_FFI_REVOCATION_WHEN_AVAILABLE ||
+      trust->revocation > TC_FFI_REVOCATION_REQUIRED_FOR_ALL ||
       !tc_validation_compatibility_valid(trust->compatibility) ||
       (trust->path_flags & ~(uint32_t)TC_X509_PATH_EXCEPTIONS) || trust->has_max_depth > 1 ||
       (!allow_cms && (trust->compatibility & ~(uint32_t)TC_FFI_COMPAT_CRL_THIS_UPDATE)))
@@ -1199,6 +1201,7 @@ static TC_result resolve_chain(validation_state* state, const TC_FFI_bytes* chai
       policy.max_candidate_bytes,
       (TC_X509_crl_delta_policy)delta,
       policy.order_policy,
+      policy.require_no_rev_avail_evidence,
       {signer.at, skew, max_age},
       {response_count ? state->parts : NULL, response_count, max_responses, max_certificates}};
   const TC_X509_revocation_workspace scratch = tc_cms_revocation_workspace(storage);
@@ -1207,7 +1210,8 @@ static TC_result resolve_chain(validation_state* state, const TC_FFI_bytes* chai
       TC_X509_path_check_revocation(storage->held_path, count, &options, &scratch, work, &report);
   if (result != TC_RESULT_OK)
     return result;
-  if (report.status != TC_X509_REVOCATION_GOOD && report.status != TC_X509_REVOCATION_REVOKED)
+  if (report.status != TC_X509_REVOCATION_GOOD && report.status != TC_X509_REVOCATION_REVOKED &&
+      report.status != TC_X509_REVOCATION_NOT_AVAILABLE)
     return TC_RESULT_UNSUPPORTED;
   const TC_X509_crl_match* match = &report.evidence.revocation;
   row[0] = (size_t)report.status;
@@ -1231,7 +1235,8 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check_revocation(
 {
 #if HOST_VALIDATION && TC_X509_NEEDS_CRL_RESOLVE
   if (!count || !trust || anchor >= trust->anchor_count ||
-      trust->revocation != TC_FFI_REVOCATION_REQUIRED ||
+      (trust->revocation != TC_FFI_REVOCATION_REQUIRED &&
+       trust->revocation != TC_FFI_REVOCATION_REQUIRED_FOR_ALL) ||
       (response_count && (response_count != count || !max_responses)) ||
       delta > TC_X509_CRL_DELTA_REQUIRED || capacity > SIZE_MAX / sizeof *row)
     return TC_FFI_ARGUMENT;

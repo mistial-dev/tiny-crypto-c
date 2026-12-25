@@ -3,6 +3,7 @@
 """Check the installed C ABI from Python, Rust, and .NET."""
 
 import argparse
+import base64
 import ctypes
 import json
 import os
@@ -3718,6 +3719,30 @@ def check_x509_store(crypto, trust, certificate, at, full, *, card_only=False):
         expect("CRLs cannot grant trust", evidence.trust, None)
 
 
+def check_no_rev_avail(crypto):
+    """noRevAvail (RFC 9608) is reported apart from a checked result."""
+    from datetime import datetime
+    from tiny_crypto import Revocation, Trust, ValidationError
+
+    cases = json.loads((CLIENTS.parent / "vectors/x509/regression/cases.json").read_bytes())
+    case = next(entry for entry in cases["cases"]
+                if entry["name"] == "skipped without evidence")
+    decode = lambda name: [base64.b64decode(value) for value in case[name]]
+    at = datetime.fromisoformat(case["at"])
+    target = base64.b64decode(case["target"])
+    ca = decode("candidates")[0]
+    trust = Trust(decode("anchors"), decode("candidates"), decode("crls"))
+    report = crypto.check_path_revocation([ca, target], 0, trust, at)
+    expect("noRevAvail member", (report.revoked, report.not_available_index), (False, 1))
+    rejects(ValidationError, lambda: crypto.check_path_revocation(
+        [ca, target], 0, trust, at, require_no_rev_avail_evidence=True))
+    for revocation in (Revocation.REQUIRED, Revocation.WHEN_AVAILABLE):
+        accepted = crypto.validate_certificate(target, trust, at, revocation=revocation)
+        expect("noRevAvail accepted unchecked", accepted.revocation_checked, False)
+    rejects(ValidationError, lambda: crypto.validate_certificate(
+        target, trust, at, revocation=Revocation.REQUIRED_FOR_ALL))
+
+
 def check_validation(crypto, full):
     from datetime import datetime, timezone
     from tiny_crypto import CardProfile, CardKey, Revocation, Trust, ValidationError
@@ -3767,6 +3792,7 @@ def check_validation(crypto, full):
     rejects(OverflowError, lambda: crypto.check_path_revocation([issuer, good], 0, trust, at, work=0))
     rejects(ValidationError, lambda: crypto.check_path_revocation(
         [issuer, good], 0, Trust([root], [issuer, root]), at))
+    check_no_rev_avail(crypto)
     report = verify(good, trust, at)
     expect("trusted root", report.anchor_index, 0)
     expect("explicit CRL order", verify(good, trust, at, compatibility=Compat.CRL_THIS_UPDATE).anchor_index, 0)

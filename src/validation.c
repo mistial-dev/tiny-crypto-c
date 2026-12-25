@@ -257,6 +257,8 @@ static void revocation_policy(const TC_validation_context* context, TC_X509_path
   revocation->max_candidate_bytes = options->max_candidate_bytes;
   revocation->delta_policy = options->delta_policy;
   revocation->order_policy = options->order_policy;
+  revocation->require_no_rev_avail_evidence =
+      options->revocation == TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL;
 }
 
 int tc_validation_policies(const TC_validation_context* context, TC_CMS_path_options* cms,

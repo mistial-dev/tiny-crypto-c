@@ -1129,6 +1129,7 @@ int main(int argc, char** argv)
                                                      CERTIFICATE_BYTES * (ISSUERS + 1),
                                                      TC_X509_CRL_COMPLETE_ONLY,
                                                      TC_X509_CRL_ORDER_NUMBER,
+                                                     0,
                                                      {path.at, path.clock_skew_seconds, 0},
                                                      {NULL, 0, 0, 0}};
       TC_X509_revocation_report revocation_report;

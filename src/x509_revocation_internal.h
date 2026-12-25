@@ -240,7 +240,7 @@ typedef struct {
 /* Node status of a certificate that no indexed CRL covers. It is stable for
  * the operation, since the index and the evaluation time are fixed. The
  * value extends TC_X509_revocation_status inside the resolver only. */
-enum { TC_X509_CRL_NODE_UNCOVERED = TC_X509_REVOCATION_REVOKED + 1 };
+enum { TC_X509_CRL_NODE_UNCOVERED = TC_X509_REVOCATION_NOT_AVAILABLE + 1 };
 
 typedef struct {
   const tc_x509_crl_operation_source* candidates;
@@ -250,6 +250,8 @@ typedef struct {
   size_t anchor_index;
   TC_X509_crl_delta_policy delta_policy;
   TC_X509_crl_order_policy order_policy;
+  /* TC_X509_revocation_options.require_no_rev_avail_evidence. */
+  uint8_t require_no_rev_avail_evidence;
   /* CRL freshness time, checked by the public entry. */
   const TC_X509_revocation_time* time;
 } tc_x509_crl_resolution;
@@ -340,7 +342,8 @@ TC_TLV_result tc_x509_crl_resolve_dependencies(TC_bytes target,
                                                tc_x509_crl_held_path* path,
                                                TC_X509_crl_evidence* out);
 
-/* index is the member's position in the chain. */
+/* index is the member's position in the chain. MORE marks a member that
+ * noRevAvail exempts, without evidence. */
 typedef TC_TLV_result (*tc_x509_crl_certificate_resolve)(void* context, size_t index,
                                                          TC_bytes certificate,
                                                          TC_X509_crl_evidence* evidence);
@@ -350,7 +353,8 @@ typedef TC_TLV_result (*tc_x509_crl_certificate_resolve)(void* context, size_t i
  * zero such a member returns UNSUPPORTED at once. Otherwise the remaining
  * members are still resolved: a REVOKED member or a failure takes
  * precedence, and else out holds UNDETERMINED with the index of the first
- * uncovered member and zero evidence. out changes only on OK. */
+ * uncovered member and zero evidence. Otherwise an exempted member makes out
+ * NOT_AVAILABLE with the index of the first one. out changes only on OK. */
 TC_TLV_result tc_x509_crl_path_resolve(const TC_bytes* chain, size_t count,
                                        tc_x509_crl_certificate_resolve resolve, void* context,
                                        int report_uncovered, TC_X509_revocation_report* out);

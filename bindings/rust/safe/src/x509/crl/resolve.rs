@@ -195,6 +195,9 @@ pub struct Options<'a> {
     /// Maximum evidence age in seconds. Zero disables the age bound and
     /// requires OCSP responses to supply nextUpdate when OCSP is selected.
     pub max_age_seconds: u32,
+    /// Require evidence for a certificate with noRevAvail (RFC 9608) too. By
+    /// default it skips the revocation step.
+    pub require_no_rev_avail_evidence: bool,
 }
 
 /// Bounded storage used during revocation resolution.
@@ -262,6 +265,12 @@ pub struct Scratch<
 pub enum Decision {
     /// Every path member has complete reason coverage.
     Good,
+    /// No member is revoked and noRevAvail (RFC 9608) exempted this one from
+    /// the revocation check, so no evidence covers it.
+    NotAvailable {
+        /// Position in the held path, counting from the anchor-issued member.
+        certificate_index: usize,
+    },
     /// Evidence records this certificate as revoked.
     Revoked {
         /// Position in the held path, counting from the anchor-issued member.
@@ -469,6 +478,7 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
                     max_age_seconds: options.max_age_seconds,
                 },
                 ocsp,
+                require_no_rev_avail_evidence: options.require_no_rev_avail_evidence.into(),
             };
             let scratch = sys::TC_X509_revocation_workspace {
                 validation: &scratch.validation.native,
@@ -511,6 +521,13 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
         match report.status {
             sys::TC_X509_revocation_status_TC_X509_REVOCATION_GOOD => {
                 Ok(CoverageDecision::Resolved(Decision::Good))
+            }
+            sys::TC_X509_revocation_status_TC_X509_REVOCATION_NOT_AVAILABLE
+                if report.certificate_index < self.chain.len() =>
+            {
+                Ok(CoverageDecision::Resolved(Decision::NotAvailable {
+                    certificate_index: report.certificate_index,
+                }))
             }
             #[cfg(tc_capability = "x509-trust-validate")]
             sys::TC_X509_revocation_status_TC_X509_REVOCATION_UNDETERMINED

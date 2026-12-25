@@ -312,6 +312,7 @@ static TC_TLV_result cms_crl_resolution_init(const tc_cms_crl_resolution* input,
                                   input->anchor_index,
                                   input->delta_policy,
                                   input->order_policy,
+                                  0,
                                   time};
   return TC_TLV_OK;
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 using System;
 using System.IO;
+using System.Linq;
 using OpenPhysical.TinyCryptoNet;
 
 internal static unsafe partial class Program
@@ -34,6 +35,7 @@ internal static unsafe partial class Program
             var bad = Validation.CheckPathRevocation([issuer, Cert("InvalidRevokedEETest3EE")], 0, trust, at);
             Require(bad.Revoked && bad.CertificateIndex == 1 && bad.Match?.RevokedAt.Year == 2010,
                 "Expected PKITS leaf revocation.");
+            CheckNoRevocationAvailable();
         }
         CheckTrustStore(full || card, trust, good, at);
         if (card)
@@ -76,7 +78,7 @@ internal static unsafe partial class Program
         damaged[^1] ^= 1;
         RequireRejected(() => Validation.ValidateCertificate(damaged, trust, at), Invalid);
         RequireArgumentError(() => Validation.ValidateCertificate(good, trust, at.AddTicks(1)));
-        RequireArgumentError(() => Validation.ValidateCertificate(good, trust, at, (RevocationPolicy)2));
+        RequireArgumentError(() => Validation.ValidateCertificate(good, trust, at, (RevocationPolicy)3));
         RequireArgumentError(() => new ValidationTrust([]));
         RequireArgumentError(() => new ValidationTrust(new ReadOnlyMemory<byte>[33]));
         RequireArgumentError(() => new ValidationTrust([root], new ReadOnlyMemory<byte>[129]));
@@ -131,6 +133,26 @@ internal static unsafe partial class Program
             signerCertificate: Read("key-agreement.cer")), "Substituted certificate accepted.");
         Require(signer.Verify(data, key, content, CmsInput.Raw, limits,
             allowUncheckedSigningCertificate: true), "Unchecked signature rejected.");
+    }
+
+    // noRevAvail (RFC 9608) is reported apart from a checked result.
+    private static void CheckNoRevocationAvailable()
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(
+            Path.Combine(ValidationVectors, "x509", "regression", "cases.json")));
+        var entry = document.RootElement.GetProperty("cases").EnumerateArray()
+            .First(item => item.GetProperty("name").GetString() == "skipped without evidence");
+        ReadOnlyMemory<byte>[] Decode(string name) => entry.GetProperty(name).EnumerateArray()
+            .Select(value => (ReadOnlyMemory<byte>)value.GetBytesFromBase64()).ToArray();
+        var at = entry.GetProperty("at").GetDateTimeOffset();
+        var target = entry.GetProperty("target").GetBytesFromBase64();
+        var candidates = Decode("candidates");
+        var trust = new ValidationTrust(Decode("anchors"), candidates, Decode("crls"));
+        ReadOnlyMemory<byte>[] chain = [candidates[0], target];
+        var report = Validation.CheckPathRevocation(chain, 0, trust, at);
+        Require(!report.Revoked && report.NotAvailableIndex == 1, "noRevAvail member not reported.");
+        var accepted = Validation.ValidateCertificate(target, trust, at);
+        Require(!accepted.RevocationChecked, "noRevAvail certificate marked as checked.");
     }
 
     private static string ValidationVectors => Environment.GetEnvironmentVariable("TC_VALIDATION_VECTORS")

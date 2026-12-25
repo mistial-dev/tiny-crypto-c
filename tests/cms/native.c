@@ -1470,7 +1470,8 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
             TC_X509_crl_index_init(&crl, 1, &limits, &parser, &work, &record, 1, &index), ==,
             TC_TLV_OK);
         const TC_CMS_revocation_policy revocation = {
-            &index, &crl_policy, OBJECT_BYTES, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER};
+            &index, &crl_policy, OBJECT_BYTES, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER,
+            0};
         if (variant == WRONG_ROOT)
           anchor.trust.public_key = signer_certificate.public_key;
         if (variant == ALTERED_CONTENT)
@@ -2770,7 +2771,7 @@ TC_TEST(pivi_and_civ_chuid)
     crl_policy.key_usage = TC_KEY_USAGE_CRL_SIGN;
     crl_policy.flags = 0;
     const TC_CMS_revocation_policy revocation = {
-        &index, &crl_policy, OBJECT_BYTES, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER};
+        &index, &crl_policy, OBJECT_BYTES, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, 0};
     TC_validation_options object_options;
     munit_assert_int(example_validation_options(&path_options, &revocation, &object_options), ==,
                      TC_RESULT_OK);

@@ -1167,6 +1167,8 @@ class Native:
     """Use the mini preset to size the validation workspace."""
     VALIDATION_REVOCATION_REQUIRED = 0
     """Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE."""
+    VALIDATION_REVOCATION_REQUIRED_FOR_ALL = 2
+    """Require evidence for every member, including one with noRevAvail."""
     VALIDATION_REVOCATION_WHEN_AVAILABLE = 1
     """Check available evidence and inspect revocation_checked for gaps before accepting a path."""
     VERSION_MAJOR = 3
@@ -1273,6 +1275,8 @@ class Native:
     """The certificate path satisfied the supplied validation policy."""
     X509_REVOCATION_GOOD = 1
     """Checked evidence reports the certificate as good."""
+    X509_REVOCATION_NOT_AVAILABLE = 3
+    """noRevAvail exempted a certificate, so no revocation information was checked."""
     X509_REVOCATION_REVOKED = 2
     """Checked evidence identifies the certificate as revoked."""
     X509_REVOCATION_UNDETERMINED = 0
@@ -1740,6 +1744,8 @@ class Host:
     """Local policy or link state prevented the request."""
     REVOCATION_REQUIRED = 0
     """Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE."""
+    REVOCATION_REQUIRED_FOR_ALL = 2
+    """Require evidence for every member, including one with noRevAvail."""
     REVOCATION_WHEN_AVAILABLE = 1
     """Check available evidence and inspect revocation_checked for gaps before accepting a path."""
     REVOKED = 16

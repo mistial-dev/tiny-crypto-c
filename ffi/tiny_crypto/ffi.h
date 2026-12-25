@@ -898,7 +898,11 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_uuid_write(uint64_t number, TC_FFI_wo
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_uuid_match(TC_FFI_bytes encoded, TC_FFI_bytes fascn,
                                                       uint32_t* matched);
 
-enum { TC_FFI_REVOCATION_REQUIRED = 0, TC_FFI_REVOCATION_WHEN_AVAILABLE = 1 };
+enum {
+  TC_FFI_REVOCATION_REQUIRED = 0,
+  TC_FFI_REVOCATION_WHEN_AVAILABLE = 1,
+  TC_FFI_REVOCATION_REQUIRED_FOR_ALL = 2
+};
 
 /** Bit flags for one validation call. Certificate-only calls accept STRICT
  * or CRL_THIS_UPDATE. CMS validation accepts any combination. */
@@ -1086,7 +1090,10 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
  * snapshot. Purpose and usage govern CRL signers. Require complete coverage.
  * Supply zero or one OCSP response per path member in path order, leaving
  * unavailable responses empty. Delta selects TC_X509_CRL_* delta policy.
- * Use validation workspace. On OK, inspect row[0] for GOOD or REVOKED.
+ * Use validation workspace. On OK, inspect row[0] for GOOD, REVOKED or
+ * NOT_AVAILABLE. NOT_AVAILABLE means that no member is revoked and at least
+ * one carries noRevAvail (RFC 9608), with no evidence behind it. Trust
+ * revocation REQUIRED_FOR_ALL requires evidence for such a member instead.
  * Row holds 19 entries: status, certificate index (SIZE_MAX on GOOD),
  * reasons mask, reason, has_invalidity_date, revoked_at and invalidity_date
  * (six UTC fields each), remaining work and whether a revocation was found. */

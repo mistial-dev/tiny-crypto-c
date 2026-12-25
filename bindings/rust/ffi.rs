@@ -1173,6 +1173,8 @@ pub mod constants {
     pub const VALIDATION_MINI: i32 = 1;
     /// Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE.
     pub const VALIDATION_REVOCATION_REQUIRED: i32 = 0;
+    /// Require evidence for every member, including one with noRevAvail.
+    pub const VALIDATION_REVOCATION_REQUIRED_FOR_ALL: i32 = 2;
     /// Check available evidence and inspect revocation_checked for gaps before accepting a path.
     pub const VALIDATION_REVOCATION_WHEN_AVAILABLE: i32 = 1;
     /// The major component of the native library version.
@@ -1279,6 +1281,8 @@ pub mod constants {
     pub const X509_PATH_VALID: i32 = 0;
     /// Checked evidence reports the certificate as good.
     pub const X509_REVOCATION_GOOD: i32 = 1;
+    /// noRevAvail exempted a certificate, so no revocation information was checked.
+    pub const X509_REVOCATION_NOT_AVAILABLE: i32 = 3;
     /// Checked evidence identifies the certificate as revoked.
     pub const X509_REVOCATION_REVOKED: i32 = 2;
     /// Available evidence cannot establish revocation status.
@@ -1688,6 +1692,8 @@ pub const TC_FFI_TWIC_TPK_BYTES: u32 = 16;
 pub const TC_FFI_REVOCATION_REQUIRED: u32 = 0;
 /// Check available evidence and inspect revocation_checked for gaps before accepting a path.
 pub const TC_FFI_REVOCATION_WHEN_AVAILABLE: u32 = 1;
+/// Require evidence for every member, including one with noRevAvail.
+pub const TC_FFI_REVOCATION_REQUIRED_FOR_ALL: u32 = 2;
 
 /// Use strict validation defaults for all compatibility options.
 pub const TC_FFI_COMPAT_STRICT: u32 = 0;
@@ -3828,7 +3834,10 @@ unsafe extern "C" {
     /// snapshot. Purpose and usage govern CRL signers. Require complete coverage.
     /// Supply zero or one OCSP response per path member in path order, leaving
     /// unavailable responses empty. Delta selects TC_X509_CRL_* delta policy.
-    /// Use validation workspace. On OK, inspect row\[0\] for GOOD or REVOKED.
+    /// Use validation workspace. On OK, inspect row\[0\] for GOOD, REVOKED or
+    /// NOT_AVAILABLE. NOT_AVAILABLE means that no member is revoked and at least
+    /// one carries noRevAvail (RFC 9608), with no evidence behind it. Trust
+    /// revocation REQUIRED_FOR_ALL requires evidence for such a member instead.
     /// Row holds 19 entries: status, certificate index (SIZE_MAX on GOOD),
     /// reasons mask, reason, has_invalidity_date, revoked_at and invalidity_date
     /// (six UTC fields each), remaining work and whether a revocation was found.

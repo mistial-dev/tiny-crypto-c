@@ -122,9 +122,9 @@ TC_credential_status example_validate_cvc(const ExampleCVCRequest* request,
                                .attribute_oids = request->profile == TC_PIV_CARD
                                                      ? TC_CMS_ATTRIBUTE_OIDS_PIV
                                                      : TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC}};
-  const TC_CMS_revocation_policy crls = {revocation->index, revocation->signer_policy,
-                                         revocation->max_candidate_bytes, revocation->delta_policy,
-                                         revocation->order_policy};
+  const TC_CMS_revocation_policy crls = {
+      revocation->index,        revocation->signer_policy, revocation->max_candidate_bytes,
+      revocation->delta_policy, revocation->order_policy,  0};
   TC_validation_options validation;
   if (example_validation_options(&path, &crls, &validation) != TC_RESULT_OK)
     return TC_CREDENTIAL_ERROR;

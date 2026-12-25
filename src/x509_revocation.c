@@ -136,11 +136,20 @@ TC_TLV_result tc_x509_crl_path_resolve(const TC_bytes* chain, size_t count,
   TC_X509_revocation_report proposed = {TC_X509_REVOCATION_GOOD, SIZE_MAX, {0}};
   size_t uncovered = SIZE_MAX;
   for (size_t i = 0; i < count; ++i) {
-    TC_X509_crl_evidence evidence = {0};
+    /* The report holds each member's evidence, which spares a second copy. */
+    proposed.evidence = (TC_X509_crl_evidence){0};
     TC_X509_revocation_status status = TC_X509_REVOCATION_UNDETERMINED;
-    result = resolve(context, i, chain[i], &evidence);
+    result = resolve(context, i, chain[i], &proposed.evidence);
+    if (result == TC_TLV_MORE) {
+      /* The first exempt member. A later revoked member replaces it. */
+      if (proposed.status == TC_X509_REVOCATION_GOOD) {
+        proposed.status = TC_X509_REVOCATION_NOT_AVAILABLE;
+        proposed.certificate_index = i;
+      }
+      continue;
+    }
     if (result == TC_TLV_OK)
-      result = tc_x509_crl_evidence_status(&evidence, &status);
+      result = tc_x509_crl_evidence_status(&proposed.evidence, &status);
     else if (result == TC_TLV_END)
       result = TC_TLV_OK; /* No evidence: status stays UNDETERMINED. */
     if (result != TC_TLV_OK)
@@ -155,13 +164,16 @@ TC_TLV_result tc_x509_crl_path_resolve(const TC_bytes* chain, size_t count,
     if (status == TC_X509_REVOCATION_REVOKED) {
       proposed.status = status;
       proposed.certificate_index = i;
-      proposed.evidence = evidence;
       break;
     }
   }
-  /* A revoked member outranks an uncovered one (RFC 5280 section 6.3.3). */
-  if (proposed.status == TC_X509_REVOCATION_GOOD && uncovered != SIZE_MAX)
+  /* A revoked member outranks an uncovered one (RFC 5280 section 6.3.3), and
+   * an uncovered one outranks an exempt one. */
+  if (proposed.status != TC_X509_REVOCATION_REVOKED && uncovered != SIZE_MAX)
     proposed = (TC_X509_revocation_report){TC_X509_REVOCATION_UNDETERMINED, uncovered, {0}};
+  /* Only a revocation is reported with evidence. */
+  if (proposed.status != TC_X509_REVOCATION_REVOKED)
+    proposed.evidence = (TC_X509_crl_evidence){0};
   *out = proposed;
   return TC_TLV_OK;
 }
@@ -358,6 +370,27 @@ static TC_NOINLINE TC_TLV_result x509_crl_uncovered_result(const TC_X509_certifi
   return extensions.critical_distribution_points ? TC_TLV_UNSUPPORTED : TC_TLV_END;
 }
 
+/* MORE when certificate carries noRevAvail and the caller lets it skip the
+ * revocation step (RFC 9608 section 4), OK when it needs a status. A
+ * certificate that RFC 9608 section 3 forbids is INVALID. */
+static TC_NOINLINE TC_TLV_result x509_no_rev_avail(const x509_crl_prepared* prepared,
+                                                   const TC_X509_certificate* certificate)
+{
+  const tc_x509_crl_resolution* resolution = prepared->resolution;
+  const TC_TLV_limits* limits = &resolution->options->parsing;
+  size_t* work = prepared->workspace->tree->work;
+  TC_bytes value;
+  TC_TLV_result result =
+      tc_pki_extension_find_id(certificate, TC_PKI_EXT_NO_REV_AVAIL, limits, work, &value);
+  if (result != TC_TLV_OK || !value.data)
+    return result;
+  TC_X509_extension_summary extensions;
+  result = tc_x509_extensions_summarize(certificate, limits, work, &extensions);
+  if (result == TC_TLV_OK && !resolution->require_no_rev_avail_evidence)
+    return TC_TLV_MORE;
+  return result;
+}
+
 /* Evaluate one dependency node over every indexed scope. The prepared
  * resolution already validated and preflighted this operation. */
 static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
@@ -373,6 +406,14 @@ static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
     *stop = 1;
     return result;
   }
+  result = x509_no_rev_avail(prepared, &certificate);
+  if (result == TC_TLV_MORE) {
+    /* As a signer or delegate it needs no status of its own. */
+    *evidence = (TC_X509_crl_evidence){.reasons = TC_X509_CRL_ALL_REASONS};
+    return TC_TLV_OK;
+  }
+  if (result != TC_TLV_OK)
+    return result;
   const tc_pki_distribution_point fallback = {0};
   const tc_x509_crl_query query = {&certificate, &fallback, 0};
   node->dependencies->evaluating = index;
@@ -614,6 +655,26 @@ static TC_TLV_result x509_member_evidence(const x509_crl_path_context* path, siz
   return x509_crl_resolve_target(path->prepared, encoded, evidence);
 }
 
+/* Read one path member to decide whether noRevAvail exempts it. */
+static TC_NOINLINE TC_TLV_result x509_member_exempt(const x509_crl_path_context* path,
+                                                    TC_bytes encoded)
+{
+  const x509_crl_prepared* prepared = path->prepared;
+  const TC_X509_path_workspace* validation = prepared->workspace->validation;
+  TC_TLV_result result = tc_pki_storage_input(prepared->writes, CRL_SCOPE_WRITES, encoded,
+                                              prepared->workspace->tree->work);
+  if (result != TC_TLV_OK)
+    return result;
+  TC_X509_workspace parser = {validation->frames, validation->oids, validation->oid_capacity};
+  TC_X509_certificate certificate;
+  result = tc_pki_work_charge(prepared->workspace->tree->work, encoded.length);
+  if (result == TC_TLV_OK)
+    result = tc_x509_read(encoded, &prepared->resolution->options->parsing, &parser, &certificate);
+  if (result == TC_TLV_OK)
+    result = x509_no_rev_avail(prepared, &certificate);
+  return result;
+}
+
 /* Resolve one held path member. When uncovered members are reported, a
  * member whose evidence relied on a CRL signer without evidence counts as
  * uncovered too, unless that evidence shows it revoked. */
@@ -624,8 +685,11 @@ static TC_TLV_result x509_crl_path_certificate(void* context, size_t index, TC_b
   uint8_t* uncovered_used = path->prepared->workspace->uncovered_used;
   if (uncovered_used)
     *uncovered_used = 0;
+  TC_TLV_result result = x509_member_exempt(path, encoded);
+  if (result != TC_TLV_OK)
+    return result;
   TC_X509_crl_evidence found = {0};
-  TC_TLV_result result = x509_member_evidence(path, index, encoded, &found);
+  result = x509_member_evidence(path, index, encoded, &found);
   if (result == TC_TLV_OK && uncovered_used && *uncovered_used && !found.revocation.found)
     return TC_TLV_END;
   if (result == TC_TLV_OK)
@@ -718,8 +782,11 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
       candidate_metadata,
       sizeof candidate_metadata / sizeof *candidate_metadata};
   const tc_x509_crl_resolution resolution = {
-      &candidates,           options->index,        options->source,       options->signer_policy,
-      options->anchor_index, options->delta_policy, options->order_policy, &options->time};
+      &candidates,           options->index,
+      options->source,       options->signer_policy,
+      options->anchor_index, options->delta_policy,
+      options->order_policy, options->require_no_rev_avail_evidence,
+      &options->time};
   tc_x509_crl_signer_cache signer_cache = {{0},
                                            {0},
                                            workspace->signer_path,

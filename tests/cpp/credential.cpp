@@ -60,7 +60,7 @@ TEST_CASE("Validation context retains caller-owned views")
   CHECK(context.trust.crls == &index);
   CHECK(context.workspace == &workspace);
 
-  options.revocation = static_cast<TC_validation_revocation>(2);
+  options.revocation = static_cast<TC_validation_revocation>(3);
   TC_validation_context rejected{};
   CHECK(TC_validation_context_init(&trust, &options, &workspace, &rejected) == TC_RESULT_ARGUMENT);
   options.revocation = TC_VALIDATION_REVOCATION_WHEN_AVAILABLE;

@@ -110,15 +110,21 @@ typedef struct {
  * UNSUPPORTED. Validators that accept OCSP use an accepted response as
  * evidence for the certificate it covers.
  * - REQUIRED (zero): a member without evidence returns
- *   TC_CREDENTIAL_UNAVAILABLE.
+ *   TC_CREDENTIAL_UNAVAILABLE. A certificate with noRevAvail (RFC 9608) has
+ *   no revocation information, so it is accepted without evidence and the
+ *   result reports revocation_checked 0.
  * - WHEN_AVAILABLE: a member without evidence is accepted and the result
  *   reports revocation_checked 0. Covering CRLs are still checked, so a
- *   revoked member still returns TC_CREDENTIAL_REVOKED.
+ *   revoked member still returns TC_CREDENTIAL_REVOKED. A certificate with
+ *   noRevAvail skips that check.
+ * - REQUIRED_FOR_ALL: as REQUIRED, and a certificate with noRevAvail needs
+ *   evidence too.
  * Select WHEN_AVAILABLE explicitly and treat revocation_checked 0 as
  * missing evidence in the acceptance decision. */
 typedef enum {
   TC_VALIDATION_REVOCATION_REQUIRED,
-  TC_VALIDATION_REVOCATION_WHEN_AVAILABLE
+  TC_VALIDATION_REVOCATION_WHEN_AVAILABLE,
+  TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL
 } TC_validation_revocation;
 
 /** Combine only the exceptions required by this caller. The flags describe

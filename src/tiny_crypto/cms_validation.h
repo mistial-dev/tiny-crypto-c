@@ -155,6 +155,10 @@ typedef struct {
   size_t max_candidate_bytes;
   TC_X509_crl_delta_policy delta_policy;
   TC_X509_crl_order_policy order_policy;
+  /* As TC_X509_revocation_options.require_no_rev_avail_evidence. Zero, the
+   * default, accepts a certificate with noRevAvail without evidence, and
+   * the validation reports it unchecked. */
+  uint8_t require_no_rev_avail_evidence;
 } TC_CMS_revocation_policy;
 
 /** Caller storage for signer identification, certificate validation and signature checks. */

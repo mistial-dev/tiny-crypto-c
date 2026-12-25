@@ -1167,6 +1167,8 @@ public static class NativeConstants
     public const int ValidationMini = 1;
     /// <summary>Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE. See <c>TC_VALIDATION_REVOCATION_REQUIRED</c>.</summary>
     public const int ValidationRevocationRequired = 0;
+    /// <summary>Require evidence for every member, including one with noRevAvail. See <c>TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL</c>.</summary>
+    public const int ValidationRevocationRequiredForAll = 2;
     /// <summary>Check available evidence and inspect revocation_checked for gaps before accepting a path. See <c>TC_VALIDATION_REVOCATION_WHEN_AVAILABLE</c>.</summary>
     public const int ValidationRevocationWhenAvailable = 1;
     /// <summary>The major component of the native library version. See <c>TC_VERSION_MAJOR</c>.</summary>
@@ -1273,6 +1275,8 @@ public static class NativeConstants
     public const int X509PathValid = 0;
     /// <summary>Checked evidence reports the certificate as good. See <c>TC_X509_REVOCATION_GOOD</c>.</summary>
     public const int X509RevocationGood = 1;
+    /// <summary>noRevAvail exempted a certificate, so no revocation information was checked. See <c>TC_X509_REVOCATION_NOT_AVAILABLE</c>.</summary>
+    public const int X509RevocationNotAvailable = 3;
     /// <summary>Checked evidence identifies the certificate as revoked. See <c>TC_X509_REVOCATION_REVOKED</c>.</summary>
     public const int X509RevocationRevoked = 2;
     /// <summary>Available evidence cannot establish revocation status. See <c>TC_X509_REVOCATION_UNDETERMINED</c>.</summary>
@@ -1740,6 +1744,8 @@ public static class HostConstants
     public const int Refused = 14;
     /// <summary>Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE. See <c>TC_FFI_REVOCATION_REQUIRED</c>.</summary>
     public const int RevocationRequired = 0;
+    /// <summary>Require evidence for every member, including one with noRevAvail. See <c>TC_FFI_REVOCATION_REQUIRED_FOR_ALL</c>.</summary>
+    public const int RevocationRequiredForAll = 2;
     /// <summary>Check available evidence and inspect revocation_checked for gaps before accepting a path. See <c>TC_FFI_REVOCATION_WHEN_AVAILABLE</c>.</summary>
     public const int RevocationWhenAvailable = 1;
     /// <summary>Revocation evidence identifies the certificate as revoked. See <c>TC_FFI_REVOKED</c>.</summary>

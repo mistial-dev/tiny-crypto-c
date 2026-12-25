@@ -10,10 +10,13 @@ namespace OpenPhysical.TinyCryptoNet;
 /// <summary>Required CRL coverage for an otherwise valid path.</summary>
 public enum RevocationPolicy : uint
 {
-    /// <summary>Require complete revocation evidence.</summary>
+    /// <summary>Require complete revocation evidence. A certificate with noRevAvail
+    /// (RFC 9608) has none, so it passes with revocation unchecked.</summary>
     Required = 0,
     /// <summary>Check available evidence and report incomplete coverage.</summary>
-    WhenAvailable = 1
+    WhenAvailable = 1,
+    /// <summary>As Required, and a certificate with noRevAvail needs evidence too.</summary>
+    RequiredForAll = 2
 }
 
 /// <summary>Exceptions for one validation call. Certificate and card validation accept

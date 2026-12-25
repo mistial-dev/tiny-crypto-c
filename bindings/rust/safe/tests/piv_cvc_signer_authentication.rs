@@ -47,6 +47,7 @@ fn policy(at: UtcTime) -> Policy<'static> {
             order_policy: OrderPolicy::Number,
             clock_skew_seconds: 0,
             max_age_seconds: 0,
+            require_no_rev_avail_evidence: false,
         },
         evidence: EvidencePolicy::Required,
         max_candidates: 8,

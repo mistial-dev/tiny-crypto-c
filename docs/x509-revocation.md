@@ -160,6 +160,8 @@ Every non-anchor ancestor still requires revocation evidence. This handles NIST 
   reason and date. Read the invalidity date only when `has_invalidity_date` is set. For OCSP
   evidence, the date is the revocationTime and the reason is the CRLReason, or unspecified (0) when
   the response has none.
+- `TC_X509_REVOCATION_NOT_AVAILABLE`: no member is revoked, every other member has complete
+  coverage, and noRevAvail exempted the member at `certificate_index`. `evidence` is zero.
 
 Other return codes leave the result unchanged. Work, cache arrays and node storage are provisional.
 
@@ -177,6 +179,22 @@ Other return codes leave the result unchanged. Work, cache arrays and node stora
 Inputs, options, source records and workspace metadata stay stable for the whole call. The CMS and
 credential validators map these outcomes onto the
 [revocation evidence policy](validation.md#revocation-evidence-policy).
+
+### Certificates without revocation information
+
+The noRevAvail extension ([RFC 9608](https://www.rfc-editor.org/rfc/rfc9608)) says that the issuer
+publishes no revocation information for a certificate. Path validation and the revocation check
+return `TC_TLV_INVALID` when it appears on a CA, with cRLDistributionPoints or freshestCRL, or with
+an OCSP address in authorityInfoAccess (section 3), when its value is other than NULL, or when it
+is critical.
+
+By default such a certificate skips the revocation step (section 4), so no CRL is consulted for it:
+
+- A path member is reported `TC_X509_REVOCATION_NOT_AVAILABLE`. It differs from GOOD, which rests
+  on evidence. An authenticated OCSP REVOKED answer for it still wins.
+- A CRL signer or OCSP delegate with the extension needs no status of its own.
+
+Set `require_no_rev_avail_evidence` to require evidence for these certificates too.
 
 ## Rust certificate sources
 
@@ -275,7 +293,9 @@ be reused on return.
 `EvidencePolicy::Required` returns `Outcome::Rejected(Rejection::MissingEvidence { .. })`
 when a valid path lacks current applicable evidence. Choose `WhenAvailable` to accept
 that case with `Evidence::Missing`. Both policies reject a revoked member with
-`Rejection::Revoked`. The member index counts from the anchor-issued certificate.
+`Rejection::Revoked`. A certificate with noRevAvail is accepted with `Evidence::NotAvailable`,
+and `EvidencePolicy::RequiredForAll` requires evidence for it too. The member index
+counts from the anchor-issued certificate.
 Call `Outcome::into_result` to carry the rejection through a workflow with `?`.
 The [PKITS test](../bindings/rust/safe/tests/x509_trust.rs) exercises both
 policies with real certificates and CRLs.

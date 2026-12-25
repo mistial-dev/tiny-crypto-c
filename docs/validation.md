@@ -107,10 +107,18 @@ lacks evidence when no current CRL in the index covers it. A CRL past its nextUp
 evidence, so expired held CRLs leave members without evidence. A covering CRL with a failed
 signature returns `TC_CREDENTIAL_INVALID` under both values.
 
-| Policy                                     | Member without CRL evidence   | Covering CRL lists the member | Only unsupported CRLs cover |
-| :----------------------------------------- | :---------------------------- | :---------------------------- | :-------------------------- |
-| `TC_VALIDATION_REVOCATION_REQUIRED` (zero) | `TC_CREDENTIAL_UNAVAILABLE`   | `TC_CREDENTIAL_REVOKED`       | `TC_CREDENTIAL_UNSUPPORTED` |
-| `TC_VALIDATION_REVOCATION_WHEN_AVAILABLE`  | valid, `revocation_checked` 0 | `TC_CREDENTIAL_REVOKED`       | `TC_CREDENTIAL_UNSUPPORTED` |
+| Policy                                      | Member without CRL evidence   | Covering CRL lists the member | Only unsupported CRLs cover |
+| :------------------------------------------ | :---------------------------- | :---------------------------- | :-------------------------- |
+| `TC_VALIDATION_REVOCATION_REQUIRED` (zero)  | `TC_CREDENTIAL_UNAVAILABLE`   | `TC_CREDENTIAL_REVOKED`       | `TC_CREDENTIAL_UNSUPPORTED` |
+| `TC_VALIDATION_REVOCATION_WHEN_AVAILABLE`   | valid, `revocation_checked` 0 | `TC_CREDENTIAL_REVOKED`       | `TC_CREDENTIAL_UNSUPPORTED` |
+| `TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL` | `TC_CREDENTIAL_UNAVAILABLE`   | `TC_CREDENTIAL_REVOKED`       | `TC_CREDENTIAL_UNSUPPORTED` |
+
+A certificate with noRevAvail ([RFC 9608](https://www.rfc-editor.org/rfc/rfc9608)) has no
+revocation information. `REQUIRED` and `WHEN_AVAILABLE` accept it unchecked, without consulting
+CRLs, and report `revocation_checked` 0. Under `REQUIRED` a valid result with `revocation_checked`
+0 therefore always means such a certificate. `REQUIRED_FOR_ALL` requires evidence for it too.
+[Path revocation](x509-revocation.md#certificates-without-revocation-information) describes the
+rule.
 
 A revoked member outranks a member without evidence. An unsupported CRL, such as one with an unknown
 critical extension, is skipped when another current CRL covers the member. Under `WHEN_AVAILABLE`, a

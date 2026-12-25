@@ -123,6 +123,9 @@ pub enum Revocation {
     Required = ffi::TC_FFI_REVOCATION_REQUIRED as isize,
     /// Accept missing CRLs and expose the coverage gap in the report.
     WhenAvailable = ffi::TC_FFI_REVOCATION_WHEN_AVAILABLE as isize,
+    /// As `Required`, and a certificate with noRevAvail (RFC 9608) needs
+    /// evidence too. `Required` accepts it unchecked.
+    RequiredForAll = ffi::TC_FFI_REVOCATION_REQUIRED_FOR_ALL as isize,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -915,12 +918,17 @@ pub struct RevocationReport {
     pub reasons: u16,
     /// Work units left after the operation.
     pub remaining: usize,
+    /// Set when no member is revoked and noRevAvail (RFC 9608) exempted the
+    /// member at this position from the revocation check.
+    pub not_available: Option<usize>,
 }
 
 impl Trust<'_> {
     /// Resolve revocation for an already validated chain, anchor-issued first,
     /// with the anchor excluded. Purpose and key usage apply to CRL signers.
-    /// Requires Revocation::Required. Missing evidence returns an error.
+    /// Requires Revocation::Required or RequiredForAll. Missing evidence returns
+    /// an error. Required skips a member with noRevAvail and reports it in
+    /// `not_available`.
     /// A listing in the newest CRL of any key that shares the issuer name, in
     /// any applicable scope, reports the member as revoked, with the earliest
     /// revocation when several apply.
@@ -961,8 +969,13 @@ impl Trust<'_> {
                 )
             }
         })?;
+        let mut not_available = None;
         let revoked = match (narrow::<i32>(row[0])?, flag(row[18])?) {
             (ffi::constants::X509_REVOCATION_GOOD, false) => None,
+            (ffi::constants::X509_REVOCATION_NOT_AVAILABLE, false) if row[1] < chain.len() => {
+                not_available = Some(row[1]);
+                None
+            }
             (ffi::constants::X509_REVOCATION_REVOKED, true) if row[1] < chain.len() => {
                 Some(RevokedMember {
                     certificate_index: row[1],
@@ -979,6 +992,7 @@ impl Trust<'_> {
             revoked,
             reasons: narrow(row[2])?,
             remaining: row[17],
+            not_available,
         })
     }
 }

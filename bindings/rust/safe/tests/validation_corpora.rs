@@ -208,6 +208,7 @@ fn check_path(row: &Value, validation: &mut PathWorkspace<'_>) {
         order_policy: OrderPolicy::Number,
         clock_skew_seconds: 0,
         max_age_seconds: 0,
+        require_no_rev_avail_evidence: false,
     };
     let mut resource = revocation::Workspace::<16, 16, 16, 64>::new();
     let decision = path.check_crls(
@@ -227,6 +228,7 @@ fn check_path(row: &Value, validation: &mut PathWorkspace<'_>) {
     let actual = match decision {
         Ok(Decision::Good) => "unrevoked",
         Ok(Decision::Revoked { .. }) => "revoked",
+        Ok(Decision::NotAvailable { .. }) => "not-available",
         Err(error) => error_label(error),
     };
     assert_eq!(actual, rev, "{name}");
