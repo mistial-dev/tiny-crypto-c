@@ -4,21 +4,11 @@
 #if TC_ENABLE_BLAKE2
 #include "internal.h"
 #include "little_endian_internal.h"
-
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define TC_BLAKE2_STORAGE PROGMEM
-#define TC_BLAKE2_READ(p) pgm_read_byte(p)
-#define TC_BLAKE2_COPY_IV(dst, src) memcpy_P(dst, src, sizeof(src))
-#else
-#define TC_BLAKE2_STORAGE
-#define TC_BLAKE2_READ(p) (*(p))
-#define TC_BLAKE2_COPY_IV(dst, src) memcpy(dst, src, sizeof(src))
-#endif
+#include "progmem_internal.h"
 
 /* RFC 7693 section 2.7. One byte per G invocation, with the first
  * message word index in the high nibble and the second in the low. */
-static const uint8_t tc_blake2_sigma[10][8] TC_BLAKE2_STORAGE = {
+static const uint8_t tc_blake2_sigma[10][8] TC_FLASH_STORAGE = {
     {0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef},
     {0xea, 0x48, 0x9f, 0xd6, 0x1c, 0x02, 0xb7, 0x53},
     {0xb8, 0xc0, 0x52, 0xfd, 0xae, 0x36, 0x71, 0x94},
