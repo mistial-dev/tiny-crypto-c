@@ -15,6 +15,7 @@ license and retained scope, and its `SHA256SUMS` lists every file's digest.
 | `aes/eax/` | EAX paper vectors and EAX' worked examples |
 | `aes/kw/` | NIST CAVP KWVS AES KW and KWP files |
 | `blake2/` | Official BLAKE2b and BLAKE2s keyed known answers |
+| `cms/signer/` | Generated CMS signer keyUsage, signingCertificate and algorithm protection cases |
 | `des/` | NIST CAVP TDES KAT, MMT, MCT and CMAC files, and generated edge cases |
 | `drbg/` | NIST CAVP SP 800-90A Hash_DRBG, HMAC_DRBG and CTR_DRBG answers |
 | `ec/rfc6979/` | IETF RFC 6979 Appendix A deterministic ECDSA vectors |

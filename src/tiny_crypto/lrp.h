@@ -5,6 +5,7 @@
  * Specification: NXP AN12304, "Leakage Resilient Primitive (LRP) Specification",
  * algorithms 1 to 6.
  * Configuration: TC_ENABLE_LRP (requires TC_ENABLE_AES), off by default.
+ * Contracts: docs/api.md.
  * The caller owns message framing, padding, tag truncation and counters. */
 #ifndef TINY_CRYPTO_LRP_H_
 #define TINY_CRYPTO_LRP_H_
