@@ -585,6 +585,7 @@ static void make_chuid(X509* root, EVP_PKEY* root_key, X509* issuer, EVP_PKEY* i
   add_extension(signing, NID_key_usage, "critical,digitalSignature");
   add_extension(signing, NID_ext_key_usage,
                 scenario == CHUID_TWIC_PURPOSE ? "1.3.6.1.4.1.29138.6.7" : "2.16.840.1.101.3.6.7");
+  add_key_identifiers(signing, intermediate ? issuer_key : root_key);
   munit_assert_int(X509_sign(signing, intermediate ? issuer_key : root_key, EVP_sha256()), >, 0);
   X509* provisioned = X509_dup(root);
   munit_assert_not_null(provisioned);

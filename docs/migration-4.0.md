@@ -37,6 +37,24 @@ For older certificates, set `TC_X509_PATH_ALLOW_WEAK_KEYS` or `TC_X509_PATH_ALLO
 options, the CRL signer policy and `TC_X509_ocsp_verify_request.path_flags`. TWIC Legacy cards with
 RSA-1024 keys need the first flag along with `allow_rsa1024`.
 
+## Certificate profile
+
+Path validation now applies the certificate rules of RFC 5280 section 4 and returns
+`TC_X509_PATH_INVALID` for a violation. [Certificate profile](x509-path.md#certificate-profile)
+lists them. Earlier versions ran the section 6.1 algorithm alone, so certificates without key
+identifiers, with a zero serial number or with non-critical constraints passed
+([#99](https://github.com/mistial-dev/tiny-crypto-c/issues/99)).
+
+A critical `authorityKeyIdentifier`, `authorityInfoAccess` or similar extension changes from
+`TC_X509_PATH_UNSUPPORTED` to `TC_X509_PATH_INVALID`, because no build can make such a certificate
+conform ([#109](https://github.com/mistial-dev/tiny-crypto-c/issues/109)).
+
+Federal PKI chains often have non-critical policy constraints. The card validators accept them. For
+direct path validation, set `TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS`, which keeps every other
+rule. Private PKI and older cards may break more rules and need
+`TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS`. `TC_X509_extension_summary` grew by two slots and two
+bytes, so rebuild code that allocates it.
+
 ## Key usage and key type
 
 Every certificate in a path must have a `keyUsage`, when present, that suits its own key. EC keys

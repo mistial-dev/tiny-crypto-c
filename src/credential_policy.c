@@ -222,7 +222,7 @@ static TC_TLV_result check_signer_policy(const TC_X509_certificate* signer,
     policy->flags |= TC_X509_PATH_REQUIRE_EXPLICIT_POLICY;
   policy->key_usage |= TC_KEY_USAGE_DIGITAL_SIGNATURE;
   policy->flags |= TC_X509_PATH_REQUIRE_KEY_USAGE | TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE |
-                   TC_X509_PATH_INHIBIT_ANY_PURPOSE;
+                   TC_X509_PATH_INHIBIT_ANY_PURPOSE | TC_CREDENTIAL_PATH_EXCEPTIONS;
   return TC_TLV_OK;
 }
 

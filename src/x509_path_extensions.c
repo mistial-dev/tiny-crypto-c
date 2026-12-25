@@ -8,6 +8,7 @@
 #include "der_internal.h"
 #if TC_X509_NEEDS_PATH
 #include "x509_path_internal.h"
+#include "x509_profile_internal.h"
 #include "pki_extensions_internal.h"
 #include "internal.h"
 
@@ -39,6 +40,10 @@ static int summary_slot(unsigned id)
     return TC_X509_SUMMARY_EXTENDED_KEY_USAGE;
   case TC_PKI_EXT_INHIBIT_ANY_POLICY:
     return TC_X509_SUMMARY_INHIBIT_ANY;
+  case TC_PKI_EXT_AUTHORITY_KEY_IDENTIFIER:
+    return TC_X509_SUMMARY_AUTHORITY_KEY;
+  case TC_PKI_EXT_SUBJECT_KEY_IDENTIFIER:
+    return TC_X509_SUMMARY_SUBJECT_KEY;
   default:
     return -1;
   }
@@ -73,6 +78,8 @@ static TC_TLV_result summary_fill(const TC_X509_certificate* certificate,
     return result;
   while ((result = tc_pki_extension_next(&reader, work, &extension)) == TC_TLV_OK) {
     const int slot = summary_slot(tc_pki_extension_id(&extension));
+    if (extension.critical && tc_x509_extension_never_critical(&extension))
+      out->misplaced_critical = 1;
     if (slot < 0) {
       if (extension.critical)
         out->unknown_critical = 1;
@@ -80,6 +87,8 @@ static TC_TLV_result summary_fill(const TC_X509_certificate* certificate,
     }
     if (tc_x509_summary_has(out, (unsigned)slot))
       return TC_TLV_INVALID;
+    if (slot == TC_X509_SUMMARY_AUTHORITY_KEY)
+      out->authority_key_named = (uint8_t)tc_x509_names_authority_key(extension.value, limits);
     out->present |= (uint16_t)(1u << slot);
     if (extension.critical)
       out->critical |= (uint16_t)(1u << slot);
@@ -283,6 +292,20 @@ static int key_usage_suits_key(uint16_t usage, TC_key_type type)
   }
 }
 
+/* 1 when certificate index is self-signed (RFC 5280 section 3.2): its issuer
+ * shares its name and key. The names and signature were already chained, so
+ * equal encodings are enough. */
+static int self_signed(const tc_x509_path_input* input, size_t index,
+                       const TC_X509_certificate* certificate)
+{
+  const TC_X509_certificate* loaded = input->certificates ? input->certificates : input->cache;
+  const TC_X509_public_key* issuer = index           ? &loaded[index - 1].public_key
+                                     : input->anchor ? &input->anchor->public_key
+                                                     : NULL;
+  return issuer && tc_pki_equal(certificate->subject, certificate->issuer) &&
+         tc_pki_equal(certificate->public_key.key, issuer->key);
+}
+
 TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
                                       const tc_x509_path_usage* usage,
                                       const tc_x509_extension_workspace* workspace, size_t* work,
@@ -290,6 +313,9 @@ TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
 {
   const TC_X509_name_constraints unrestricted = {{NULL, 0}, {NULL, 0}};
   size_t i;
+  /* SCP11 certificates follow the GlobalPlatform profile that
+   * scp11_path_role checks. */
+  int profiled = 1;
   if (!tc_x509_path_source_valid(input) || !usage || !workspace || !work || !accepted ||
       !input->limits || !input->count || (usage->purpose.length && !usage->purpose.data) ||
       (usage->require_extended_key_usage && !usage->purpose.length) ||
@@ -300,6 +326,8 @@ TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
   if (usage->scp11_peer != 0 && usage->scp11_peer != TC_X509_PATH_SCP11_OCE &&
       usage->scp11_peer != TC_X509_PATH_SCP11_SD)
     return TC_TLV_ARGUMENT;
+  if (usage->scp11_peer)
+    profiled = 0;
 #endif
   if (input->count > input->max_certificates)
     return TC_TLV_LIMIT;
@@ -325,6 +353,9 @@ TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
       *accepted = 0;
       return TC_TLV_OK;
     }
+    if (profiled && !tc_x509_profile_conforms(certificate, extensions, i + 1 < input->count,
+                                              self_signed(input, i, certificate), input->flags))
+      return TC_TLV_INVALID;
     int unhandled_critical = extensions->unknown_critical;
 #if TC_SCP_ENABLE_11
     if (usage->scp11_peer && i + 1 == input->count) {

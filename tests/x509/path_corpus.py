@@ -20,7 +20,8 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from munit_runner import run_reader
 
-from path_corpus_review import (LIMBO_DEVIATIONS, LIMBO_FAILURE_STATUS, LIMBO_REVOCATION_CASES,
+from path_corpus_review import (LIMBO_DEVIATIONS, LIMBO_FAILURE_STATUS, LIMBO_FLAGS,
+                                LIMBO_REVOCATION_CASES,
                                 LIMBO_PATH_ONLY, PKITS_CASES, SYNTHETIC_CASES)
 
 
@@ -125,6 +126,8 @@ def limbo_settings(case):
         settings["TC_X509_KEY_USAGE"] = str(usage)
     if case["signature_algorithms"]:
         raise AssertionError(f"Unmapped x509-limbo control: {case['id']}")
+    if case["id"] in LIMBO_FLAGS:
+        settings["TC_X509_FLAGS"] = LIMBO_FLAGS[case["id"]]
     return settings
 
 
@@ -174,7 +177,7 @@ def check_limbo_tables(manifest):
     """Fail on table entries that name no case or overlap."""
     known = set(manifest)
     tables = {"LIMBO_PATH_ONLY": LIMBO_PATH_ONLY, "LIMBO_DEVIATIONS": LIMBO_DEVIATIONS,
-              "LIMBO_FAILURE_STATUS": LIMBO_FAILURE_STATUS,
+              "LIMBO_FAILURE_STATUS": LIMBO_FAILURE_STATUS, "LIMBO_FLAGS": LIMBO_FLAGS,
               "LIMBO_REVOCATION_CASES": LIMBO_REVOCATION_CASES}
     for name, table in tables.items():
         if not set(table) <= known:
@@ -307,7 +310,7 @@ def main():
     checked = sum(counts.values())
     if checked != len(manifest):
         failures.append(f"Only {checked} of {len(manifest)} paths verified")
-    if outcomes != {"valid": 246, "invalid": 141, "unsupported": 24, "limit": 10}:
+    if outcomes != {"valid": 235, "invalid": 154, "unsupported": 22, "limit": 10}:
         failures.append(f"Changed x509-limbo path outcomes: {outcomes}")
     if pool_sizes != {0: 129, 1: 68, 2: 215, 3: 4, 9: 1, 100: 4}:
         failures.append(f"Changed x509-limbo candidate counts: {pool_sizes}")

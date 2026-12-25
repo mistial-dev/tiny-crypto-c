@@ -435,6 +435,7 @@ static void* revocation_setup(const MunitParameter params[], void* user)
   f->certificate = make_certificate(f->generated, "CRL issuer", NULL);
   add_extension(f->certificate, NID_subject_key_identifier, "hash");
   add_extension(f->certificate, NID_key_usage, "critical,cRLSign");
+  add_key_identifiers(f->certificate, f->generated);
   munit_assert_int(X509_sign(f->certificate, f->generated, EVP_sha256()), >, 0);
   f->signer_length = i2d_X509(f->certificate, NULL);
   munit_assert_int(f->signer_length, >, 0);

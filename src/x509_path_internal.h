@@ -92,7 +92,8 @@ TC_TLV_result tc_x509_path_certificate(const tc_x509_path_input* input, size_t i
 
 /* TC_X509_extension_summary slots, one per path-relevant extension.
  * Slots 0..4 hold variable-length borrowed spans in summary->values[].
- * Slots 5..8 are decoded directly into the fixed summary fields. */
+ * Slots 5..8 are decoded directly into the fixed summary fields.
+ * Slots 9 and 10 record presence only. */
 enum {
   TC_X509_SUMMARY_SUBJECT_ALT_NAME,
   TC_X509_SUMMARY_NAME_CONSTRAINTS,
@@ -102,7 +103,9 @@ enum {
   TC_X509_SUMMARY_KEY_USAGE,
   TC_X509_SUMMARY_BASIC_CONSTRAINTS,
   TC_X509_SUMMARY_POLICY_CONSTRAINTS,
-  TC_X509_SUMMARY_INHIBIT_ANY
+  TC_X509_SUMMARY_INHIBIT_ANY,
+  TC_X509_SUMMARY_AUTHORITY_KEY,
+  TC_X509_SUMMARY_SUBJECT_KEY
 };
 static inline int tc_x509_summary_has(const TC_X509_extension_summary* summary, unsigned slot)
 {

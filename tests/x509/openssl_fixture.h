@@ -29,18 +29,6 @@ static inline X509* make_certificate(EVP_PKEY* key, const char* common_name, con
   return cert;
 }
 
-static inline size_t encode_certificate(X509* cert, EVP_PKEY* key, const EVP_MD* digest,
-                                        uint8_t* der, size_t capacity)
-{
-  unsigned char* output = der;
-  int length;
-  munit_assert_int(X509_sign(cert, key, digest), >, 0);
-  length = i2d_X509(cert, NULL);
-  munit_assert_int(length, >, 0);
-  munit_assert_size((size_t)length, <=, capacity);
-  munit_assert_int(i2d_X509(cert, &output), ==, length);
-  return (size_t)length;
-}
 static inline void add_extension(X509* cert, int nid, const char* value)
 {
   X509V3_CTX context;
@@ -57,6 +45,59 @@ static inline void add_extension(X509* cert, int nid, const char* value)
   munit_assert_not_null(extension);
   munit_assert_int(X509_add_ext(cert, extension, -1), ==, 1);
   X509_EXTENSION_free(extension);
+}
+
+/* SHA-1 of a public key's BIT STRING contents (RFC 5280 section 4.2.1.2
+ * method 1), as OpenSSL's subjectKeyIdentifier "hash" computes it. */
+static inline ASN1_OCTET_STRING* public_key_identifier(EVP_PKEY* key)
+{
+  X509_PUBKEY* spki = NULL;
+  const unsigned char* bits;
+  unsigned char digest[EVP_MAX_MD_SIZE];
+  unsigned length;
+  int bits_length;
+  ASN1_OCTET_STRING* identifier = ASN1_OCTET_STRING_new();
+  munit_assert_not_null(identifier);
+  munit_assert_int(X509_PUBKEY_set(&spki, key), ==, 1);
+  munit_assert_int(X509_PUBKEY_get0_param(NULL, &bits, &bits_length, NULL, spki), ==, 1);
+  munit_assert_int(EVP_Digest(bits, (size_t)bits_length, digest, &length, EVP_sha1(), NULL), ==, 1);
+  munit_assert_int(ASN1_OCTET_STRING_set(identifier, digest, (int)length), ==, 1);
+  X509_PUBKEY_free(spki);
+  return identifier;
+}
+
+/* Add the key identifiers that RFC 5280 sections 4.2.1.1 and 4.2.1.2 require,
+ * leaving any that the test set. Version 1 and 2 certificates have none, and
+ * a self-signed certificate needs no authorityKeyIdentifier. */
+static inline void add_key_identifiers(X509* cert, EVP_PKEY* signer)
+{
+  if (X509_get_version(cert) != 2)
+    return;
+  if (X509_get_ext_by_NID(cert, NID_subject_key_identifier, -1) < 0)
+    add_extension(cert, NID_subject_key_identifier, "hash");
+  if (EVP_PKEY_eq(X509_get0_pubkey(cert), signer) != 1 &&
+      X509_get_ext_by_NID(cert, NID_authority_key_identifier, -1) < 0) {
+    AUTHORITY_KEYID* authority = AUTHORITY_KEYID_new();
+    munit_assert_not_null(authority);
+    authority->keyid = public_key_identifier(signer);
+    munit_assert_int(X509_add1_ext_i2d(cert, NID_authority_key_identifier, authority, 0, 0), ==, 1);
+    AUTHORITY_KEYID_free(authority);
+  }
+}
+
+/* Add missing key identifiers, sign and encode. */
+static inline size_t encode_certificate(X509* cert, EVP_PKEY* key, const EVP_MD* digest,
+                                        uint8_t* der, size_t capacity)
+{
+  unsigned char* output = der;
+  int length;
+  add_key_identifiers(cert, key);
+  munit_assert_int(X509_sign(cert, key, digest), >, 0);
+  length = i2d_X509(cert, NULL);
+  munit_assert_int(length, >, 0);
+  munit_assert_size((size_t)length, <=, capacity);
+  munit_assert_int(i2d_X509(cert, &output), ==, length);
+  return (size_t)length;
 }
 static inline void add_card_identifiers(X509* card, TC_bytes fascn, const char* uuid_urn)
 {

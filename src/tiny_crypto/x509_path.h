@@ -44,11 +44,12 @@ typedef struct {
  * through TC_X509_path_workspace.summaries, and the validator owns every
  * field. The layout is public so applications can size and place the array.
  *
- * The nine slots cover subjectAltName, nameConstraints, certificatePolicies,
+ * The eleven slots cover subjectAltName, nameConstraints, certificatePolicies,
  * policyMappings, extendedKeyUsage (stored as borrowed spans in values[0..4]),
  * plus keyUsage, basicConstraints, policyConstraints and inhibitAnyPolicy
- * (decoded directly into the fixed fields below). */
-enum { TC_X509_EXTENSION_SUMMARY_VALUES = 5, TC_X509_EXTENSION_SUMMARY_SLOTS = 9 };
+ * (decoded directly into the fixed fields below), and the presence of
+ * authorityKeyIdentifier and subjectKeyIdentifier. */
+enum { TC_X509_EXTENSION_SUMMARY_VALUES = 5, TC_X509_EXTENSION_SUMMARY_SLOTS = 11 };
 /** Parsed extension information reused across certificate path checks. */
 typedef struct {
   /* extnValue contents for the five variable-length slots, borrowed from DER. */
@@ -62,6 +63,9 @@ typedef struct {
   uint8_t unknown_critical;   /* a critical extension outside the slots */
   uint8_t self_issued;        /* intermediate whose subject matches its issuer */
   uint8_t ready;              /* set once the walk completes */
+  /* An extension marked critical where the RFC 5280 profile forbids it. */
+  uint8_t misplaced_critical;
+  uint8_t authority_key_named; /* authorityKeyIdentifier has a keyIdentifier */
 } TC_X509_extension_summary;
 
 /** Caller-owned buffers for one path validation and its policy processing. */
@@ -192,9 +196,14 @@ TC_result TC_X509_path_workspace_init(const TC_X509_path_capacity* capacity, TC_
  * the defaults reject, so set only what a deployment's certificates need and
  * record why. Pass the same bits for CRL signers and OCSP responders when
  * their certificates need them. */
-/* Accept certificates that break the RFC 5280 section 4 profile, such as an
- * intermediate or anchor without a critical basicConstraints extension, or a
- * keyUsage that the certificate's own key cannot perform.
+/* Accept certificates that break the RFC 5280 section 4 profile:
+ * - a zero, negative or over 20 octet serial number
+ * - no authorityKeyIdentifier keyIdentifier outside self-signed certificates
+ * - no subjectKeyIdentifier in a CA certificate, or no keyUsage in an issuer
+ * - non-critical basicConstraints (CA), nameConstraints, policyConstraints or
+ *   inhibitAnyPolicy
+ * - a critical extension that the profile requires to be non-critical
+ * - a keyUsage that the certificate's own key cannot perform
  * Signatures, validity, names, policies and cA are still checked. */
 #define TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS 512u
 /* Ignore the validity period of an anchor certificate. A retired root then
@@ -212,10 +221,18 @@ TC_result TC_X509_path_workspace_init(const TC_X509_path_capacity* capacity, TC_
  * 224 bits (NIST SP 800-131A Rev. 2 Table 2). The build must also support the
  * size. This applies to every issuer in the path, along with the target. */
 #define TC_X509_PATH_ALLOW_WEAK_KEYS 8192u
+/* Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions
+ * marked non-critical. RFC 5280 sections 4.2.1.10, 4.2.1.11 and 4.2.1.14
+ * require them to be critical. Federal PKI CAs may leave the last two
+ * non-critical (FBCA CP v3.7 sections 7.1.7 and 7.1.10). Validation applies
+ * the constraints either way. The PIV, PIV-I, CIV and TWIC card validators set
+ * this bit themselves. ALLOW_PROFILE_VIOLATIONS includes it. */
+#define TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS 32768u
 /* Every exception bit above. */
 #define TC_X509_PATH_EXCEPTIONS                                                                    \
   (TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS | TC_X509_PATH_ALLOW_EXPIRED_ANCHOR |                     \
-   TC_X509_PATH_ALLOW_NON_CA_ANCHOR | TC_X509_PATH_ALLOW_SHA1 | TC_X509_PATH_ALLOW_WEAK_KEYS)
+   TC_X509_PATH_ALLOW_NON_CA_ANCHOR | TC_X509_PATH_ALLOW_SHA1 | TC_X509_PATH_ALLOW_WEAK_KEYS |     \
+   TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS)
 /** Selects the target purpose, policy requirements and limits for certificate path
  * validation. */
 typedef struct {

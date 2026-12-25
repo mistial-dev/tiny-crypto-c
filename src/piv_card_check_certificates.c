@@ -9,6 +9,7 @@
 #include "pki_internal.h"
 #include "internal.h"
 #include "piv_card_check_internal.h"
+#include "credential_policy_internal.h"
 #if TC_ENABLE_PIV_CARD_CHECK
 #include "piv_certificate_internal.h"
 #include "piv_identifiers_internal.h"
@@ -96,6 +97,8 @@ static TC_TLV_result key_policy(uint8_t key, TC_bytes encoded, TC_PIV_card_profi
                                 TC_validation_options* options)
 {
   *options = *context->options;
+  options->certificate.flags |= TC_CREDENTIAL_PATH_EXCEPTIONS;
+  options->crl_signer.flags |= TC_CREDENTIAL_PATH_EXCEPTIONS;
   if (key == KEY_CARD_AUTHENTICATION)
     return card_authentication_purpose(encoded, profile, context, work, options);
   options->certificate.purpose = (TC_bytes){NULL, 0};

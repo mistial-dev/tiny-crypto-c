@@ -100,6 +100,7 @@ static X509* issue(const certificate_spec* spec)
     munit_assert_int(X509_add_ext(certificate, extension, -1), ==, 1);
     X509_EXTENSION_free(extension);
   }
+  add_key_identifiers(certificate, spec->signer);
   munit_assert_int(X509_sign(certificate, spec->signer, EVP_sha256()), >, 0);
   return certificate;
 }

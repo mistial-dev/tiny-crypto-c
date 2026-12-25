@@ -32,7 +32,7 @@ END = datetime.datetime(2027, 1, 1)
 UPDATE = datetime.datetime(2026, 5, 1)
 # TC_X509_PATH_* exception bits from src/tiny_crypto/x509_path.h.
 ALLOW_PROFILE_VIOLATIONS, ALLOW_EXPIRED_ANCHOR, ALLOW_NON_CA_ANCHOR = 512, 1024, 2048
-ALLOW_SHA1, ALLOW_WEAK_KEYS = 4096, 8192
+ALLOW_SHA1, ALLOW_WEAK_KEYS, ALLOW_NONCRITICAL_CONSTRAINTS = 4096, 8192, 32768
 
 
 def bits(value, unused=0):
@@ -140,12 +140,12 @@ def key_usage(usage, critical=True):
     return constraint(15, bits(bytes(usage[:1]), usage[1]), critical)
 
 
-def authority_key(issuer_key):
-    return constraint(35, seq(tlv(0x80, key_identifier(issuer_key))))
+def authority_key(issuer_key, critical=False):
+    return constraint(35, seq(tlv(0x80, key_identifier(issuer_key))), critical)
 
 
-def subject_key(private):
-    return constraint(14, tlv(4, key_identifier(private)))
+def subject_key(private, critical=False):
+    return constraint(14, tlv(4, key_identifier(private)), critical)
 
 
 def certificate(subject, private, issuer, issuer_key, *, serial, ca=False, extensions=None,
@@ -418,12 +418,131 @@ def key_usage_by_key():
          anchors=[ANCHOR], candidates=[mixed], settings=flags(ALLOW_PROFILE_VIOLATIONS))
 
 
+def certificate_profile():
+    """RFC 5280 section 4 rules for the certificates in a path."""
+    ca_usage, leaf_usage = key_usage(CERT_AND_CRL_SIGN), key_usage(DIGITAL_SIGNATURE)
+    ca_ids = [subject_key(CA_KEY), authority_key(ROOT_KEY)]
+    leaf_ids = [subject_key(LEAF_KEY), authority_key(CA_KEY)]
+
+    def ca(*extensions, serial=500):
+        return certificate("CA", CA_KEY, "Root", ROOT_KEY, serial=serial, extensions=extensions)
+
+    def leaf(*extensions, serial=501):
+        return certificate("leaf", LEAF_KEY, "CA", CA_KEY, serial=serial, extensions=extensions)
+
+    def check(issue, label, path="invalid", *, target=LEAF, issuer=CA, relaxed="valid"):
+        chain = {"anchors": [ANCHOR], "candidates": [issuer]}
+        case(issue, label, target, path=path, **chain)
+        if path != "valid":
+            case(issue, f"{label} and the profile exception", target, path=relaxed,
+                 settings=flags(ALLOW_PROFILE_VIOLATIONS), **chain)
+
+    end_entity = [basic_constraints(False), leaf_usage, *leaf_ids]
+    authority = [basic_constraints(True), ca_usage, *ca_ids]
+    for label, serial, path in (("zero serial", 0, "invalid"), ("negative serial", -1, "invalid"),
+                                ("20 octet serial", (1 << 159) - 1, "valid"),
+                                ("20 octet serial with a sign octet", (1 << 160) - 1, "valid"),
+                                ("21 octet serial", 1 << 160, "invalid")):
+        check(99, f"target with a {label}", path, target=leaf(*end_entity, serial=serial))
+    check(99, "intermediate with a zero serial", issuer=ca(*authority, serial=0))
+
+    check(99, "target without authorityKeyIdentifier",
+          target=leaf(basic_constraints(False), leaf_usage, subject_key(LEAF_KEY)))
+    check(99, "target with an empty authorityKeyIdentifier",
+          target=leaf(basic_constraints(False), leaf_usage, constraint(35, seq())))
+    check(99, "target without subjectKeyIdentifier", "valid",
+          target=leaf(basic_constraints(False), leaf_usage, authority_key(CA_KEY)))
+    check(99, "target without keyUsage", "valid",
+          target=leaf(basic_constraints(False), *leaf_ids))
+    check(99, "target with non-critical basicConstraints", "valid",
+          target=leaf(basic_constraints(False, critical=False), leaf_usage, *leaf_ids))
+    check(99, "intermediate without authorityKeyIdentifier",
+          issuer=ca(basic_constraints(True), ca_usage, subject_key(CA_KEY)))
+    check(99, "intermediate without subjectKeyIdentifier",
+          issuer=ca(basic_constraints(True), ca_usage, authority_key(ROOT_KEY)))
+    check(99, "intermediate without keyUsage", issuer=ca(basic_constraints(True), *ca_ids))
+    check(99, "intermediate with non-critical basicConstraints",
+          issuer=ca(basic_constraints(True, critical=False), ca_usage, *ca_ids))
+    # The self-signed root as its own target. Section 4.2.1.1 lets it omit the identifier.
+    root = certificate("Root", ROOT_KEY, "Root", ROOT_KEY, serial=1,
+                       extensions=[basic_constraints(True), ca_usage, subject_key(ROOT_KEY)])
+    case(99, "self-signed target without authorityKeyIdentifier", root, anchors=[ANCHOR])
+
+    permitted = tlv(0xa0, seq(tlv(0x82, b"example.com")))
+    for label, arc, value in (("nameConstraints", 30, seq(permitted)),
+                              ("policyConstraints", 36, seq(tlv(0x81, b"\0"))),
+                              ("inhibitAnyPolicy", 54, integer(0))):
+        check(99, f"intermediate with critical {label}", "valid",
+              issuer=ca(*authority, constraint(arc, value, True)))
+        loose = ca(*authority, constraint(arc, value))
+        check(99, f"intermediate with non-critical {label}", issuer=loose)
+        case(99, f"intermediate with non-critical {label} and its exception", LEAF,
+             anchors=[ANCHOR], candidates=[loose], settings=flags(ALLOW_NONCRITICAL_CONSTRAINTS))
+    case(99, "intermediate without keyUsage and the constraint exception", LEAF, anchors=[ANCHOR],
+         candidates=[ca(basic_constraints(True), *ca_ids)], path="invalid",
+         settings=flags(ALLOW_NONCRITICAL_CONSTRAINTS))
+
+    for label, extensions in (
+            ("subjectKeyIdentifier", [ca_usage, authority_key(ROOT_KEY)]),
+            ("keyUsage", [subject_key(ROOT_KEY), authority_key(ROOT_KEY)])):
+        anchor = certificate("Root", ROOT_KEY, "Root", ROOT_KEY, serial=1,
+                             extensions=[basic_constraints(True), *extensions])
+        case(99, f"anchor without {label}", CA, anchors=[anchor], path="invalid")
+        case(99, f"anchor without {label} and the profile exception", CA, anchors=[anchor],
+             settings=flags(ALLOW_PROFILE_VIOLATIONS))
+
+    # Section 6.1.1(d) takes the anchor as a name and key, so its serial number and
+    # authorityKeyIdentifier are left unchecked.
+    cross = {"extensions": [basic_constraints(True), ca_usage, subject_key(ROOT_KEY)]}
+    for label, issuer, serial in (("cross-signed anchor without authorityKeyIdentifier",
+                                   "Other", 1),
+                                  ("self-signed anchor without authorityKeyIdentifier", "Root", 1),
+                                  ("anchor with a zero serial", "Root", 0)):
+        anchor = certificate("Root", ROOT_KEY, issuer, CA_KEY if issuer == "Other" else ROOT_KEY,
+                             serial=serial, **cross)
+        case(99, label, CA, anchors=[anchor])
+    loose = certificate("Root", ROOT_KEY, "Root", ROOT_KEY, serial=1, ca=True,
+                        extra=[constraint(54, integer(0))])
+    case(99, "anchor with non-critical inhibitAnyPolicy", CA, anchors=[loose], path="invalid")
+
+    # Extensions that must be non-critical. The exception still leaves the ones that path
+    # validation does not process as unsupported.
+    access = seq(seq(oid("1.3.6.1.5.5.7.48.1"), tlv(0x86, b"http://ocsp.example")))
+    point = seq(seq(tlv(0xa0, tlv(0xa0, tlv(0x86, b"http://crl.example/d.crl")))))
+    attributes = seq(seq(oid("1.3.6.1.5.5.7.9.4"), tlv(0x31, tlv(0x13, b"US"))))
+    for label, build, processed in (
+            ("subjectKeyIdentifier", lambda c: subject_key(LEAF_KEY, c), True),
+            ("authorityKeyIdentifier", lambda c: authority_key(CA_KEY, c), True),
+            ("authorityInfoAccess", lambda c: extension("2b06010505070101", access,
+                                                        255 if c else None), False),
+            ("subjectInfoAccess", lambda c: extension("2b0601050507010b", access,
+                                                      255 if c else None), False),
+            ("subjectDirectoryAttributes", lambda c: constraint(9, attributes, c), False),
+            ("freshestCRL", lambda c: constraint(46, point, c), False),
+            ("noRevAvail", lambda c: constraint(56, b"\x05\x00", c), False)):
+        rest = [value for name_, value in (("subjectKeyIdentifier", leaf_ids[0]),
+                                           ("authorityKeyIdentifier", leaf_ids[1]))
+                if name_ != label]
+        for critical in (False, True):
+            target = leaf(basic_constraints(False), leaf_usage, *rest, build(critical))
+            check(109, f"target with {'critical' if critical else 'non-critical'} {label}",
+                  "invalid" if critical else "valid", target=target,
+                  relaxed="valid" if processed else "unsupported")
+        anchor = certificate("Root", ROOT_KEY, "Root", ROOT_KEY, serial=1, extensions=[
+            basic_constraints(True), ca_usage, build(True),
+            *([] if label == "subjectKeyIdentifier" else [subject_key(ROOT_KEY)])])
+        case(109, f"anchor with critical {label}", CA, anchors=[anchor], path="invalid")
+    unknown = leaf(*end_entity, extension("2a0363", b"\x05\x00", 255))
+    check(109, "target with an unknown critical extension", "unsupported", target=unknown,
+          relaxed="unsupported")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT)
     output = parser.parse_args().output
     for build in (separate_crl_keys, anchor_certificates, key_and_hash_strength,
-                  key_usage_by_key):
+                  key_usage_by_key, certificate_profile):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

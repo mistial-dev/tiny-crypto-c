@@ -15,8 +15,9 @@ def seq(*values):
 
 
 def integer(value):
-    """A non-negative INTEGER in its shortest form."""
-    return tlv(2, value.to_bytes(value.bit_length() // 8 + 1, "big"))
+    """An INTEGER in its shortest form (X.690 section 8.3)."""
+    magnitude = value if value >= 0 else ~value
+    return tlv(2, value.to_bytes(magnitude.bit_length() // 8 + 1, "big", signed=True))
 
 
 def oid(dotted):

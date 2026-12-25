@@ -104,7 +104,8 @@ static TC_X509_path_options path_options(unsigned flags)
   options.max_certificates = 4;
   options.max_input = 2 * FILE_CAPACITY;
   options.max_work = 4000000;
-  options.flags = flags;
+  /* PKITS marks policyConstraints non-critical, as RFC 3280 allowed. */
+  options.flags = flags | TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS;
   options.signatures = TC_X509_native_provider(&native);
   return options;
 }

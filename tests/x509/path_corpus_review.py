@@ -9,6 +9,7 @@ SUCCESS expects TC_X509_PATH_VALID and FAILURE expects TC_X509_PATH_INVALID.
 SERVER_AUTH = "2b06010505070301"  # id-kp-serverAuth
 POLICY_TEST_1 = "2b06010401868d1f0101"  # 1.3.6.1.4.1.99999.1.1
 REQUIRE_EXPLICIT_POLICY = "1"  # TC_X509_PATH_REQUIRE_EXPLICIT_POLICY
+ALLOW_PROFILE_VIOLATIONS = "512"  # TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS
 
 # x509-limbo cases that also check CRL revocation:
 # (path status, revocation status, category).
@@ -65,16 +66,19 @@ LIMBO_FAILURE_STATUS = {
         ("unsupported", UNSUPPORTED_MAILBOX),
     "rfc5280::nc::nc-forbids-othername":
         ("unsupported", "otherName constraints are unsupported."),
-    "rfc5280::aki::critical-aki":
-        ("unsupported", "A critical authorityKeyIdentifier is an unsupported critical extension."),
-    "rfc5280::ee-critical-aia-invalid":
-        ("unsupported", "A critical authorityInfoAccess is an unsupported critical extension."),
     "rfc9881::ml-dsa-44-bad-signature": ("unsupported", UNSUPPORTED_ML_DSA),
     "rfc9881::ml-dsa-44-key-agreement": ("unsupported", UNSUPPORTED_ML_DSA),
     "rfc9881::ml-dsa-44-key-encipherment": ("unsupported", UNSUPPORTED_ML_DSA),
     "webpki::forbidden-dsa-root": ("unsupported", "DSA signatures are unsupported."),
     "webpki::forbidden-rsa-not-divisible-by-8-in-root":
         ("unsupported", "RSA signature verification requires a whole-byte modulus."),
+}
+
+# Reader flags for cases whose certificates break a profile rule that the case
+# does not test.
+LIMBO_FLAGS = {
+    # The anchor lacks keyUsage. The case tests the CRL signer check.
+    "crl::issuer-no-keyusage-extension": ALLOW_PROFILE_VIOLATIONS,
 }
 
 # Cases where this library deliberately disagrees with x509-limbo:
@@ -96,30 +100,15 @@ LIMBO_DEVIATIONS = {
     "rfc9881::ml-dsa-44": ("unsupported", UNSUPPORTED_ML_DSA),
     "rfc9881::ml-dsa-65": ("unsupported", UNSUPPORTED_ML_DSA),
     "rfc9881::ml-dsa-87": ("unsupported", UNSUPPORTED_ML_DSA),
-    "rfc5280::aki::leaf-missing-aki": ("valid", "RFC 5280 section 4.2.1.1. " + ISSUER_RULE),
-    "rfc5280::aki::intermediate-missing-aki":
-        ("valid", "RFC 5280 section 4.2.1.1. " + ISSUER_RULE),
     "rfc5280::aki::cross-signed-root-missing-aki":
-        ("valid", "RFC 5280 section 4.2.1.1. " + ISSUER_RULE),
-    "rfc5280::ski::critical-ski": ("valid", "RFC 5280 section 4.2.1.2. " + ISSUER_RULE),
-    "rfc5280::ski::root-missing-ski": ("valid", "RFC 5280 section 4.2.1.2. " + ISSUER_RULE),
-    "rfc5280::ski::intermediate-missing-ski":
-        ("valid", "RFC 5280 section 4.2.1.2. " + ISSUER_RULE),
-    "rfc5280::pc::ica-noncritical-pc":
-        ("valid", "RFC 5280 section 4.2.1.11. " + ISSUER_RULE +
-                  " Section 6.1.4(i) processes the constraints at either criticality."),
-    "rfc5280::nc::permitted-dns-match-noncritical":
-        ("valid", "RFC 5280 section 4.2.1.10. " + ISSUER_RULE +
-                  " Section 6.1.4(g) processes the constraints at either criticality."),
+        ("valid", "RFC 5280 section 6.1.1(d) takes a trust anchor as a name and key. "
+                  "cve::cve-2024-0567 accepts the same kind of anchor."),
+    "webpki::nc::permitted-dns-match-noncritical":
+        ("invalid", "RFC 5280 section 4.2.1.10 requires critical nameConstraints. The CA/Browser "
+                    "Forum exception needs its own profile (issue #111)."),
     "rfc5280::san::underscore-dns":
         ("valid", "RFC 5280 section 4.2.1.6. " + ISSUER_RULE +
                   " No name constraint applies to the name."),
-    "rfc5280::serial::too-long":
-        ("valid", "RFC 5280 section 4.1.2.2 asks certificate users to handle such serial "
-                  "numbers gracefully."),
-    "rfc5280::serial::zero":
-        ("valid", "RFC 5280 section 4.1.2.2 asks certificate users to handle such serial "
-                  "numbers gracefully."),
     "rfc5280::nc::invalid-dnsname-leading-period":
         ("valid", "A leading period selects subdomains only, the RFC 5280 section 4.2.1.10 "
                   "URI form that common verifiers also apply to dNSName constraints."),
@@ -176,7 +165,6 @@ LIMBO_PATH_ONLY = {
         "webpki::forbidden-dsa-leaf",
         "webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf",
         "webpki::san::san-critical-with-nonempty-subject",
-        "webpki::v1-cert",
     ), WEBPKI),
 }
 
@@ -271,8 +259,8 @@ SYNTHETIC_CASES = {
     },
     "path_violations/leaf_key_usage_no_digital_signature/leaf.pem": {
         "openssl": "ok",
-        "status": "valid",
-        "reason": "No key usage is requested. The TLS key usage rule is an application profile.",
+        "status": "invalid",
+        "reason": "An EC key cannot perform keyEncipherment (RFC 8813 section 3).",
     },
     "path_violations/leaf_outside_intermediate_validity/leaf.pem": {
         "openssl": "ok",

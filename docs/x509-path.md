@@ -120,19 +120,51 @@ uses only an anchor's name and key, and section 6.2 lets an application add cond
 these. A v1 or v2 root has no extensions, so installing it as an anchor is what makes it a CA. An
 anchor given as a name and key has no certificate to check.
 
+### Certificate profile
+
+RFC 5280 section 6.1 describes path processing. Section 4 adds rules for the certificates
+themselves, and validation applies these by default:
+
+| Rule                                                                                                                                       | RFC 5280                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| The serial number is positive and at most 20 octets                                                                                        | 4.1.2.2                          |
+| `authorityKeyIdentifier` has a `keyIdentifier`, except in a self-signed certificate                                                        | 4.2.1.1                          |
+| CA certificates have a `subjectKeyIdentifier`                                                                                              | 4.2.1.2                          |
+| Issuer certificates have a `keyUsage`                                                                                                      | 4.2.1.3                          |
+| `basicConstraints` in a CA certificate, `nameConstraints`, `policyConstraints` and `inhibitAnyPolicy` are critical                         | 4.2.1.9 to 4.2.1.11, 4.2.1.14    |
+| Key identifiers, `subjectDirectoryAttributes`, `freshestCRL`, `authorityInfoAccess`, `subjectInfoAccess` and `noRevAvail` are non-critical | 4.2.1, 4.2.2, RFC 9608 section 2 |
+| `keyUsage` suits the certificate's own key                                                                                                 | RFC 8813, RFC 9295, RFC 4055     |
+
+A violation returns `TC_X509_PATH_INVALID`. An unrecognized critical extension returns
+`TC_X509_PATH_UNSUPPORTED`. Section 4.1.2.2 suggests that software handle zero and negative serial
+numbers gracefully. The default is stricter.
+
+An anchor certificate follows the extension rules. Its serial number and `authorityKeyIdentifier`
+are ignored, because some widely deployed roots have serial number zero. An anchor given as a name
+and key has no certificate to check.
+
+Federal PKI CAs may leave `policyConstraints` and `inhibitAnyPolicy` non-critical (FBCA CP v3.7
+sections 7.1.7 and 7.1.10). The PIV, PIV-I, CIV and TWIC card validators accept that. Set
+`TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS` when you validate such a chain with the path API.
+
+`TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` turns off the whole table. Path processing still applies
+every constraint it finds, and an extension it cannot process still returns
+`TC_X509_PATH_UNSUPPORTED` when critical.
+
 ### Exceptions
 
 These flags accept certificates the defaults reject. Each one widens what your application trusts,
 so set only what your certificates need. The CRL signer policy and OCSP requests take the same bits
 separately.
 
-| Flag                                    | Accepts                                                                                                  |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` | An anchor with a missing or non-critical `basicConstraints`, and a `keyUsage` that does not suit its key |
-| `TC_X509_PATH_ALLOW_EXPIRED_ANCHOR`     | An anchor certificate outside its validity period                                                        |
-| `TC_X509_PATH_ALLOW_NON_CA_ANCHOR`      | An anchor whose certificate says `cA` FALSE                                                              |
-| `TC_X509_PATH_ALLOW_SHA1`               | Signatures over SHA-1                                                                                    |
-| `TC_X509_PATH_ALLOW_WEAK_KEYS`          | RSA keys below 2048 bits and curves below 224 bits                                                       |
+| Flag                                         | Accepts                                                                                                        |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS`      | Certificates that break the [RFC 5280 profile](#certificate-profile)                                           |
+| `TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS` | Non-critical `nameConstraints`, `policyConstraints` and `inhibitAnyPolicy` extensions, which are still applied |
+| `TC_X509_PATH_ALLOW_EXPIRED_ANCHOR`          | An anchor certificate outside its validity period                                                              |
+| `TC_X509_PATH_ALLOW_NON_CA_ANCHOR`           | An anchor whose certificate says `cA` FALSE                                                                    |
+| `TC_X509_PATH_ALLOW_SHA1`                    | Signatures over SHA-1                                                                                          |
+| `TC_X509_PATH_ALLOW_WEAK_KEYS`               | RSA keys below 2048 bits and curves below 224 bits                                                             |
 
 ### Key and signature strength
 
@@ -194,8 +226,8 @@ Capacity fields:
 For fixed array locations, set each `TC_X509_path_workspace` field directly with capacities as
 element counts. `TC_X509_PATH_WORKSPACE_INIT` fills the workspace from arrays, including array
 members of a storage structure, and infers their capacities. Pointers lose the array size. The
-smaller name array sets the scalar capacity. [examples/x509_workspace.h](../examples/x509_workspace.h)
-uses this form.
+smaller name array sets the scalar capacity.
+[examples/x509_workspace.h](../examples/x509_workspace.h) uses this form.
 
 The validator owns the node, edge, expected-policy and summary fields. Treat them as private.
 

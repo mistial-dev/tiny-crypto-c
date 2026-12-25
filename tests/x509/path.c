@@ -753,8 +753,10 @@ TC_TEST(usage)
   TC_X509_certificate certificates[2];
   const TC_TLV_limits limits = {1024, 1024, 64, 8};
   TC_X509_extension_summary summaries[3];
-  tc_x509_path_input input = {certificates, 1,    2,    2048,      NULL, NULL, NULL, &limits,
-                              NULL,         NULL, NULL, summaries, 0,    0,    0,    0};
+  /* These hand-built extension lists hold only what usage checks read. */
+  tc_x509_path_input input = {
+      certificates, 1,    2,    2048,      NULL, NULL, NULL, &limits,
+      NULL,         NULL, NULL, summaries, 0,    0,    0,    TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS};
   uint32_t left[32], right[32];
   uint8_t used[4];
   TC_TLV_frame frames[8];
@@ -1370,7 +1372,8 @@ TC_TEST(validation_phases)
     options.parsing = pkits_limits;
     options.max_certificates = 4;
     options.max_input = 2 * PKITS_FILE_CAPACITY;
-    options.flags = scenario->flags;
+    /* PKITS marks policyConstraints non-critical, as RFC 3280 allowed. */
+    options.flags = scenario->flags | TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS;
     options.signatures = (TC_X509_signature_provider){verify, &provider, NULL};
     if (scenario->initial_policy2) {
       options.initial_policies = &policy;

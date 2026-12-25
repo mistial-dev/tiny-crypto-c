@@ -5,6 +5,7 @@
 #include "tlv_internal.h"
 #if TC_X509_NEEDS_PATH
 #include "x509_path_internal.h"
+#include "x509_profile_internal.h"
 #include "x509_store_anchor_internal.h"
 #include "x509_strength_internal.h"
 #include "pki_status_internal.h"
@@ -578,21 +579,25 @@ static TC_TLV_result anchor_control_applied(const TC_X509_store_anchor* anchor, 
   }
 }
 
-/* The basicConstraints facts of one anchor extension list. */
+/* What one anchor extension list says about its key as a CA. */
 typedef struct {
+  /* basicConstraints: presence, criticality and cA. */
   uint8_t present, critical, ca;
+  uint8_t key_usage, subject_key; /* extension presence */
 } anchor_ca;
 
 /* Check one of the anchor's extension lists before path processing. ca
- * receives its basicConstraints and stays zero when the list has none.
+ * receives its CA facts and stays zero when the list has none. flags holds
+ * TC_X509_PATH_* exceptions.
  * certificatePolicies, policyConstraints, inhibitAnyPolicy and
  * nameConstraints in TrustAnchorInfo exts are ignored (RFC 5914 section
  * 2.6). The record fields from CertPathControls carry those controls. A
  * path control that the record fields do not reflect is UNSUPPORTED, and so
  * is any other critical extension this validator does not implement. */
 static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor, TC_bytes contents,
-                                             int trust_anchor_info, const TC_TLV_limits* limits,
-                                             size_t* work, anchor_ca* ca)
+                                             int trust_anchor_info, unsigned flags,
+                                             const TC_TLV_limits* limits, size_t* work,
+                                             anchor_ca* ca)
 {
   TC_TLV_reader reader;
   TC_X509_extension extension;
@@ -608,20 +613,36 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
     int applied;
     if (trust_anchor_info && path_control)
       continue;
+    if (extension.critical && !(flags & TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS) &&
+        tc_x509_extension_never_critical(&extension))
+      return TC_TLV_INVALID;
+    /* RFC 5280 sections 4.2.1.10, 4.2.1.11 and 4.2.1.14. */
+    if (!extension.critical && !tc_x509_noncritical_constraints_allowed(flags) &&
+        !trust_anchor_info &&
+        (id == TC_PKI_EXT_NAME_CONSTRAINTS || id == TC_PKI_EXT_POLICY_CONSTRAINTS ||
+         id == TC_PKI_EXT_INHIBIT_ANY_POLICY))
+      return TC_TLV_INVALID;
     if (extension.critical && id != TC_PKI_EXT_SUBJECT_KEY_IDENTIFIER &&
-        id != TC_PKI_EXT_KEY_USAGE && id != TC_PKI_EXT_BASIC_CONSTRAINTS && !path_control)
+        id != TC_PKI_EXT_AUTHORITY_KEY_IDENTIFIER && id != TC_PKI_EXT_KEY_USAGE &&
+        id != TC_PKI_EXT_BASIC_CONSTRAINTS && !path_control)
       return TC_TLV_UNSUPPORTED;
     result = anchor_control_applied(anchor, id, &extension, trust_anchor_info, limits, &applied);
     if (result != TC_TLV_OK)
       return result;
     if (!applied)
       return TC_TLV_UNSUPPORTED;
+    if (id == TC_PKI_EXT_KEY_USAGE)
+      ca->key_usage = 1;
+    if (id == TC_PKI_EXT_SUBJECT_KEY_IDENTIFIER)
+      ca->subject_key = 1;
     if (id == TC_PKI_EXT_BASIC_CONSTRAINTS) {
       TC_X509_basic_constraints basic;
       result = tc_x509_basic_constraints_read(extension.value, limits, &basic);
       if (result != TC_TLV_OK)
         return result;
-      *ca = (anchor_ca){1, extension.critical != 0, basic.ca != 0};
+      ca->present = 1;
+      ca->critical = extension.critical != 0;
+      ca->ca = basic.ca != 0;
     }
   }
   return result == TC_TLV_END ? TC_TLV_OK : result;
@@ -720,14 +741,21 @@ path_arguments_check(const path_validation* v, const TC_X509_path_report* out, s
  * its key otherwise. Section 6.1.1(d) takes only the name and key from an
  * anchor, and section 6.2 lets an application add conditions like this one.
  * Versions 1 and 2 have no extensions. Installing one as an anchor is the
- * out-of-band CA decision that section 6.1.4(k) describes. */
+ * out-of-band CA decision that section 6.1.4(k) describes.
+ *
+ * Sections 4.2.1.2 and 4.2.1.3 also require subjectKeyIdentifier and
+ * keyUsage in a CA certificate (issue #99). The serial number and
+ * authorityKeyIdentifier rules stay unchecked, because section 6.1.1(d) takes
+ * the anchor as a name and key. Deployed roots such as Starfield G2 have
+ * serial number zero. */
 static int anchor_is_ca(const TC_X509_store_anchor* anchor, const anchor_ca* ca, unsigned flags)
 {
   if (anchor->certificate_version < 3)
     return 1;
   if (ca->present && !ca->ca)
     return (flags & TC_X509_PATH_ALLOW_NON_CA_ANCHOR) != 0;
-  return (ca->present && ca->critical) || (flags & TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS);
+  return (flags & TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS) ||
+         (ca->present && ca->critical && ca->key_usage && ca->subject_key);
 }
 
 /* Check the stored anchor before path processing: its extension lists, which
@@ -741,11 +769,11 @@ static TC_X509_path_status path_anchor_check(const path_validation* v)
   const TC_X509_path_options* options = v->options;
   const TC_TLV_limits* limits = &options->parsing;
   anchor_ca information = {0}, certificate = {0};
-  TC_TLV_result result =
-      anchor_extensions_check(anchor, anchor->extensions, 1, limits, v->work, &information);
+  TC_TLV_result result = anchor_extensions_check(anchor, anchor->extensions, 1, options->flags,
+                                                 limits, v->work, &information);
   if (result == TC_TLV_OK)
-    result = anchor_extensions_check(anchor, anchor->certificate_extensions, 0, limits, v->work,
-                                     &certificate);
+    result = anchor_extensions_check(anchor, anchor->certificate_extensions, 0, options->flags,
+                                     limits, v->work, &certificate);
   if (result != TC_TLV_OK)
     return tc_x509_path_status(result);
   if (!anchor_is_ca(anchor, &certificate, options->flags))
