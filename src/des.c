@@ -293,17 +293,14 @@ void tc_des_key_schedule(TC_DES_round_key* sk, const uint8_t* key)
  * and K3, where two-key TDEA repeats K1 as K3. */
 void tc_des_schedule_key(TC_DES_round_key* sk, const uint8_t* key, size_t keylen)
 {
-  tc_des_key_schedule(&sk[0], key);
+  tc_des_schedule_stages(sk, key, keylen);
 #if TC_DES_TDEA_PRIMITIVE
   if (keylen == TC_DES_KEYLEN)
     return;
-  tc_des_key_schedule(&sk[16], key + TC_DES_KEYLEN);
   if (keylen == TC_DES_KEYLEN_2KEY)
     memcpy(&sk[32], &sk[0], 16u * sizeof(sk[0]));
   else
     tc_des_key_schedule(&sk[32], key + TC_DES_KEYLEN_2KEY);
-#else
-  (void)keylen;
 #endif
 }
 
