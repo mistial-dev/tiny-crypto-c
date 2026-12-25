@@ -66,6 +66,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
   if(Python3_Interpreter_FOUND)
     add_test(NAME test_benchmark_report
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_benchmark_report.py)
+    add_test(NAME test_embedded_sizes COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_embedded_sizes.py)
     add_test(NAME test_unicode_tables
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_unicode_tables.py)
     add_test(NAME test_package_boundaries
