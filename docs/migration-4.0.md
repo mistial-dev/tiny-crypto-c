@@ -192,6 +192,13 @@ attribute yourself. The example CMS and X.509 workspaces grew from 16 to 32 fram
 `example_verify_cms_digest` and `example_verify_cms_content` helpers gained a `signer_certificate`
 argument.
 
+## CIV content signer policy
+
+`TC_CIV_CARD` validation with an empty `initial_policies` accepted any content signer policy. The
+signer and its path must now carry CertiPath `id-civContentSigning` (1.3.6.1.4.1.24019.1.1.2.4). For
+cards from another CIV issuer, pass that issuer's content-signing policies in `initial_policies`.
+Pass `anyPolicy` to accept any signer policy, as before.
+
 ## Unusable CRLs in scope
 
 A CRL with a CRL profile error now withholds a good result for every certificate that its issuer
