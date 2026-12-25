@@ -308,6 +308,8 @@ pub const EC_SECP256K1: i32 = 5;
 pub const EC_UNKNOWN: i32 = 0;
 /// The implementation cannot process this algorithm or format.
 pub const EC_UNSUPPORTED: i32 = -3;
+/// Field elements in the Ed25519 and Ed448 verification workspace.
+pub const EDDSA_SLOTS: i32 = 26;
 /// The operation failed. Check the function's input and state requirements.
 pub const ERROR: i32 = -6;
 /// Byte count for FASC-N.

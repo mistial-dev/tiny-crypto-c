@@ -343,6 +343,7 @@ DETAILS = {
     "X509_ANCHOR_REPLACED_POLICY_FLAGS": "CertPathControls overrides policyConstraints and inhibitAnyPolicy.",
     "X509_ANCHOR_REPLACED_POLICY_SET": "CertPathControls overrides the anchor certificate policy set.",
     "X509_ANCHOR_USAGE_CRL_SIGN": "Authorize this trust anchor to sign CRLs.",
+    "EDDSA_SLOTS": "Field elements in the Ed25519 and Ed448 verification workspace.",
     "BLOWFISH_BLOCKLEN": "Blowfish block and CBC IV length in bytes.",
     "BLOWFISH_MAX_KEYLEN": "Longest Blowfish key in bytes, 448 bits.",
     "X509_PATH_ALLOW_PROFILE_VIOLATIONS": "Accept certificates that break the RFC 5280 section 4 profile, such as an intermediate or anchor without a critical basicConstraints extension. Signatures, validity, names, policies and cA are still checked.",
