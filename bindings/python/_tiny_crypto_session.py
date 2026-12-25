@@ -134,7 +134,8 @@ class _Trust(ffi.Structure):
                 ("crls", ffi.POINTER(_Span)), ("crl_count", ffi.c_size_t),
                 ("purpose", _Span)] + [
         (name, ffi.c_uint32) for name in
-        ("key_usage", "year", "month", "day", "hour", "minute", "second", "revocation", "compatibility")
+        ("key_usage", "year", "month", "day", "hour", "minute", "second", "revocation", "compatibility",
+         "path_flags")
     ]
 
 

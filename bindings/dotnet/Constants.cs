@@ -1213,8 +1213,20 @@ public static class NativeConstants
     public const int X509OcspTryLater = 3;
     /// <summary>The OCSP responder declined authorization for this request. See <c>TC_X509_OCSP_UNAUTHORIZED</c>.</summary>
     public const int X509OcspUnauthorized = 6;
+    /// <summary>Ignore the validity period of an anchor certificate. See <c>TC_X509_PATH_ALLOW_EXPIRED_ANCHOR</c>.</summary>
+    public const int X509PathAllowExpiredAnchor = 1024;
+    /// <summary>Accept an anchor certificate whose basicConstraints says cA FALSE. See <c>TC_X509_PATH_ALLOW_NON_CA_ANCHOR</c>.</summary>
+    public const int X509PathAllowNonCaAnchor = 2048;
+    /// <summary>Accept certificates that break the RFC 5280 section 4 profile. See <c>TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS</c>.</summary>
+    public const int X509PathAllowProfileViolations = 512;
+    /// <summary>Accept certificate signatures over SHA-1. See <c>TC_X509_PATH_ALLOW_SHA1</c>.</summary>
+    public const int X509PathAllowSha1 = 4096;
+    /// <summary>Accept keys below 112-bit strength. See <c>TC_X509_PATH_ALLOW_WEAK_KEYS</c>.</summary>
+    public const int X509PathAllowWeakKeys = 8192;
     /// <summary>The operation failed. Check the function's input and state requirements. See <c>TC_X509_PATH_ERROR</c>.</summary>
     public const int X509PathError = -6;
+    /// <summary>Every certificate check exception bit. See <c>TC_X509_PATH_EXCEPTIONS</c>.</summary>
+    public const int X509PathExceptions = 15872;
     /// <summary>Inhibit use of anyPolicy during certificate policy processing. See <c>TC_X509_PATH_INHIBIT_ANY_POLICY</c>.</summary>
     public const int X509PathInhibitAnyPolicy = 4;
     /// <summary>Require an explicit purpose match when extended key usage is present. See <c>TC_X509_PATH_INHIBIT_ANY_PURPOSE</c>.</summary>

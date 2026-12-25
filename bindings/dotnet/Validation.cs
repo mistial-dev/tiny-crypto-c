@@ -651,6 +651,8 @@ internal unsafe struct NativeTrust
     internal uint KeyUsage, Year, Month, Day, Hour, Minute, Second;
     internal RevocationPolicy Revocation;
     internal ValidationCompatibility Compatibility;
+    // Certificate check exceptions. Zero keeps every default check.
+    internal uint PathFlags;
 
     // Record pointers are borrowed for this call only. A static callback with explicit
     // state avoids allocating closures and keeps pin lifetimes identical for both APIs.
