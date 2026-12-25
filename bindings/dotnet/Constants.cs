@@ -1928,6 +1928,8 @@ public static class HostConstants
     public const int X509NameX400Address = 3;
     /// <summary>Number of output entries in the X.509 OCSP response layout. See <c>TC_FFI_X509_OCSP_RESPONSE_ENTRIES</c>.</summary>
     public const int X509OcspResponseEntries = 25;
+    /// <summary>Accept a critical CRL distribution points extension because revocation of the path is checked next. See <c>TC_FFI_X509_PATH_REVOCATION_FOLLOWS</c>.</summary>
+    public const int X509PathRevocationFollows = 65536;
     /// <summary>Number of output entries in the X.509 policy layout. See <c>TC_FFI_X509_POLICY_ENTRIES</c>.</summary>
     public const int X509PolicyEntries = 4;
     /// <summary>Number of output entries in the X.509 row layout. See <c>TC_FFI_X509_ROW_ENTRIES</c>.</summary>

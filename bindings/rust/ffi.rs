@@ -1777,6 +1777,9 @@ pub const TC_FFI_X509_NAME_REGISTERED_ID: u32 = 8;
 /// Number of output entries in the X.509 trust anchor layout.
 pub const TC_FFI_X509_TRUST_ANCHOR_ENTRIES: u32 = 52;
 
+/// Accept a critical CRL distribution points extension because revocation of the path is checked next.
+pub const TC_FFI_X509_PATH_REVOCATION_FOLLOWS: u32 = 65536;
+
 /// Read a range from a stable CRL source at an absolute byte offset.
 pub type TC_FFI_crl_read_at =
     Option<unsafe extern "C" fn(*mut core::ffi::c_void, u64, *mut u8, usize) -> i32>;
@@ -3742,6 +3745,7 @@ unsafe extern "C" {
     /// target against one configured anchor. A nonempty bare_spki selects a
     /// DER Name in anchors\[0\] instead of a complete DER anchor certificate.
     /// Supply initial policy OID contents, or zero policies for anyPolicy.
+    /// flags takes TC_X509_PATH_* bits and TC_FFI_X509_PATH_REVOCATION_FOLLOWS.
     /// Success writes cost, anchor index, accepted policy count, intermediate
     /// count and candidate indices in chain order. Accepted OIDs borrow inputs
     /// or static storage. Keep inputs and outputs separate from scratch.

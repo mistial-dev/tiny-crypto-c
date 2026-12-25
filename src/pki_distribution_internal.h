@@ -89,6 +89,27 @@ static inline TC_TLV_result tc_pki_distribution_point_next(TC_TLV_reader* reader
   *out = parsed;
   return TC_TLV_OK;
 }
+/* Parse every point of a CRLDistributionPoints value, so a malformed later
+ * point is reported before any point is used. out receives a reader at the
+ * first point and changes only on OK. */
+static inline TC_TLV_result tc_pki_distribution_points_check(TC_bytes encoded,
+                                                             const TC_TLV_limits* limits,
+                                                             const tc_pki_tree_workspace* tree,
+                                                             TC_TLV_reader* out)
+{
+  TC_TLV_reader first;
+  TC_TLV_result result = tc_pki_distribution_points_init(encoded, limits, tree, &first);
+  if (result != TC_TLV_OK)
+    return result;
+  TC_TLV_reader next = first;
+  tc_pki_distribution_point point;
+  while ((result = tc_pki_distribution_point_next(&next, tree, &point)) == TC_TLV_OK) {
+  }
+  if (result != TC_TLV_END)
+    return result;
+  *out = first;
+  return TC_TLV_OK;
+}
 /* RFC 5280 4.2.1.13 restricts cRLIssuer to the CRL's issuer DN.
  * Returns the encoded Name for exact comparison with the CRL issuer field. */
 static inline TC_TLV_result tc_pki_distribution_issuer_name(TC_bytes issuer,

@@ -623,8 +623,11 @@ TC_credential_status tc_cms_credential_validate_internal(
   tc_pki_source_guard guard = {source, writes, WRITE_COUNT};
   const TC_X509_store_source guarded = tc_pki_source_guard_bind(&guard);
   *work = budget;
+  /* The revocation check below processes a critical cRLDistributionPoints. */
+  TC_CMS_path_options checked_options = *options;
+  checked_options.path.revocation_follows = 1;
   const TC_credential_status status = tc_credential_path_status(cms_signed_data_path_build(
-      request, prepared, &guarded, options, workspace->path, work, &path, 0));
+      request, prepared, &guarded, &checked_options, workspace->path, work, &path, 0));
   if (status != TC_CREDENTIAL_VALID)
     return status;
   return tc_cms_path_revocation_check(&path, &guarded, revocation, workspace,

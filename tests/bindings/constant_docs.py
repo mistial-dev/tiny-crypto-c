@@ -352,6 +352,8 @@ DETAILS = {
     "X509_PATH_ALLOW_SHA1": "Accept signatures over SHA-1. Chosen-prefix collisions let an attacker prepare two certificates that share one signature.",
     "X509_PATH_ALLOW_WEAK_KEYS": "Accept keys below 112-bit strength: RSA under 2048 bits and curves under 224 bits. The build must also support the size.",
     "X509_PATH_EXCEPTIONS": "Every certificate path exception bit. Each one accepts paths that the default checks reject.",
+    "X509_PATH_REVOCATION_FOLLOWS": "Accept a critical CRL distribution points extension "
+    "because revocation of the path is checked next.",
     "X509_PATH_INHIBIT_ANY_PURPOSE": "Require an explicit purpose match when extended key usage is present.",
     "X509_PATH_INHIBIT_ANY_POLICY": "Inhibit use of anyPolicy during certificate policy processing.",
     "X509_PATH_INHIBIT_MAPPING": "Inhibit certificate policy mapping during path validation.",

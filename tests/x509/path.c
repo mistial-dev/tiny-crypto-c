@@ -777,7 +777,10 @@ TC_TEST(usage)
   TC_bytes oids[4];
   TC_X509_name_workspace names = {left, right, 32, used, 4};
   tc_x509_extension_workspace workspace = {oids, 4, {{frames, 8}, &names}};
-  tc_x509_path_usage purpose = {{oid, sizeof oid}, 1, 1, 1, 0, 0};
+  tc_x509_path_usage purpose = {.purpose = {oid, sizeof oid},
+                                .key_usage = 1,
+                                .require_key_usage = 1,
+                                .require_extended_key_usage = 1};
   size_t i, work = 100000, required;
   int accepted = 99;
   memset(certificates, 0, sizeof certificates);

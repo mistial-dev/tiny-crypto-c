@@ -61,8 +61,11 @@ typedef struct {
   uint16_t present, critical; /* one bit per slot */
   uint16_t key_usage;         /* TC_KEY_USAGE_* bits */
   uint8_t unknown_critical;   /* a critical extension outside the slots */
-  uint8_t self_issued;        /* intermediate whose subject matches its issuer */
-  uint8_t ready;              /* set once the walk completes */
+  /* cRLDistributionPoints is critical. TC_X509_path_options.revocation_follows
+   * decides whether it is accepted. */
+  uint8_t critical_distribution_points;
+  uint8_t self_issued; /* intermediate whose subject matches its issuer */
+  uint8_t ready;       /* set once the walk completes */
   /* An extension marked critical where the RFC 5280 profile forbids it. */
   uint8_t misplaced_critical;
   uint8_t authority_key_named; /* authorityKeyIdentifier has a keyIdentifier */
@@ -265,6 +268,15 @@ typedef struct {
    * and returns LIMIT. */
   size_t max_depth;
   uint8_t has_max_depth;
+  /* Nonzero states that revocation of this path is checked next, so a critical
+   * cRLDistributionPoints extension (RFC 5280 section 4.2.1.13) is accepted
+   * after its distribution points are parsed. Zero reports it as UNSUPPORTED.
+   * Set it only when the same path then goes to TC_X509_path_check_revocation
+   * and every result but GOOD rejects it. A VALID path with this set has not
+   * been checked for revocation. TC_X509_validate and
+   * TC_CMS_credential_validate set it themselves, and the revocation resolver
+   * sets it for the CRL signer paths it checks. */
+  int revocation_follows;
 } TC_X509_path_options;
 
 /** Outcome of checking a candidate path. Resource exhaustion leaves the path undecided. */

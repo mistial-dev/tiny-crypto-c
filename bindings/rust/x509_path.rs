@@ -59,7 +59,9 @@ pub struct Policy<'a> {
     pub purpose: &'a [u8],
     /// Key usage bits required in the target certificate. Zero disables this requirement.
     pub key_usage: u16,
-    /// Options controlling policy evaluation.
+    /// `TC_X509_PATH_*` bits. Add `TC_FFI_X509_PATH_REVOCATION_FOLLOWS` only when
+    /// revocation of the same path is checked next and every result but good
+    /// rejects it. It accepts a critical cRLDistributionPoints extension.
     pub flags: u32,
     /// Certificate checks this path may skip.
     pub exceptions: PathExceptions,

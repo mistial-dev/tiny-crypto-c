@@ -232,7 +232,8 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check(const TC_FFI_workspace* job, uint32_t
   options.initial_policy_count = initial_count;
   options.purpose = ffi_bytes(trust->purpose);
   options.key_usage = (uint16_t)trust->key_usage;
-  options.flags = flags | trust->path_flags;
+  options.revocation_follows = (flags & TC_FFI_X509_PATH_REVOCATION_FOLLOWS) != 0;
+  options.flags = (flags & ~(uint32_t)TC_FFI_X509_PATH_REVOCATION_FOLLOWS) | trust->path_flags;
   if (options.purpose.length)
     options.flags |= TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE;
   if (options.key_usage)

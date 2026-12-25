@@ -196,14 +196,17 @@ CASES = []
 
 
 def case(issue, label, target, *, anchors, candidates=(), crls=(), path="valid", revocation=None,
-         settings=None, skew=None, at=AT):
-    """Record one case. path and revocation use the native reader's result names."""
+         settings=None, skew=None, at=AT, validate=None):
+    """Record one case. path and revocation use the native reader's result names. validate is
+    the TC_X509_validate result under the required and when-available revocation policies."""
     encode = lambda values: [base64.b64encode(value).decode() for value in values]
     if skew is not None:
         settings = {**(settings or {}), "TC_X509_SKEW": str(skew)}
     entry = {"issue": issue, "name": label, "at": at, "path": path}
     if revocation:
         entry["revocation"] = revocation
+    if validate:
+        settings = {**(settings or {}), "TC_X509_EXPECT_VALIDATE": ",".join(validate)}
     if settings:
         entry["settings"] = settings
     entry.update(target=encode([target])[0], candidates=encode(candidates),
@@ -928,6 +931,67 @@ def unusable_crls():
         check(f"covering CRL with {label} after a revoking CRL", [revoking, broken], "revoked")
 
 
+def distribution_points(value=None, critical=True):
+    """cRLDistributionPoints with one URI fullName (RFC 5280 section 4.2.1.13)."""
+    if value is None:
+        value = seq(seq(tlv(0xa0, tlv(0xa0, tlv(0x86, b"http://ca.test/ca.crl")))))
+    return constraint(31, value, critical)
+
+
+def critical_distribution_points():
+    """A critical cRLDistributionPoints is allowed (RFC 5280 section 4.2.1.13). Path
+    validation alone leaves it unprocessed. With revocation_follows, or through
+    TC_X509_validate, revocation checking processes it (issue #125)."""
+    def leaf(extra):
+        return certificate("leaf", LEAF_KEY, "CA", CA_KEY, serial=200, extra=[extra])
+
+    follows = {"TC_X509_REVOCATION_FOLLOWS": "1"}
+    good, revoking = crl("CA", CA_KEY, 5), crl("CA", CA_KEY, 5, [200])
+    # CRL signer searches read the candidates, so the anchor is one too.
+    held = {"anchors": [ANCHOR], "candidates": [CA, ANCHOR]}
+
+    def check(label, target, crls, path="valid", revocation=None, settings=None, **other):
+        case(125, label, target, **{**held, **other}, crls=crls, path=path,
+             revocation=revocation, settings=settings)
+
+    critical, ordinary = leaf(distribution_points()), leaf(distribution_points(critical=False))
+    check("critical on the target, path only", critical, [], path="unsupported")
+    check("noncritical on the target, path only", ordinary, [])
+    for label, target in (("critical", critical), ("noncritical", ordinary)):
+        options = follows if target is critical else None
+        check(f"{label} with a good CRL", target, [ROOT_CRL, good], revocation="unrevoked",
+              settings=options, validate=("checked", "checked"))
+        check(f"{label} with a revoking CRL", target, [ROOT_CRL, revoking], revocation="revoked",
+              settings=options, validate=("revoked", "revoked"))
+    # Without evidence the extension stays unprocessed, whatever the policy.
+    check("critical without evidence", critical, [ROOT_CRL], revocation="unsupported",
+          settings=follows, validate=("unsupported", "unsupported"))
+    check("noncritical without evidence", ordinary, [ROOT_CRL], revocation="unsupported",
+          validate=("unavailable", "unchecked"))
+    check("critical and malformed", leaf(distribution_points(seq(seq()))), [ROOT_CRL, good],
+          path="invalid", settings=follows, validate=("invalid", "invalid"))
+
+    marked = certificate("CA", CA_KEY, "Root", ROOT_KEY, serial=100, ca=True,
+                         extra=[distribution_points()])
+    check("critical on the CA, path only", LEAF, [], path="unsupported", candidates=[marked])
+    check("critical on the CA with evidence", LEAF, [ROOT_CRL, good], revocation="unrevoked",
+          settings=follows, candidates=[marked, ANCHOR], validate=("checked", "checked"))
+    check("critical on the CA without evidence", LEAF, [good], revocation="unsupported",
+          settings=follows, candidates=[marked, ANCHOR],
+          validate=("unsupported", "unsupported"))
+
+    # A CRL signer is checked for revocation by the resolver itself.
+    crl_key = key("ca crl only")
+    for label, crls, revocation, results in (
+            ("with evidence", [ROOT_CRL], "unrevoked", ("checked", "checked")),
+            ("without evidence", [], "unsupported", ("unsupported", "unsupported"))):
+        signer = certificate("CA", crl_key, "Root", ROOT_KEY, serial=102, extensions=[
+            basic_constraints(False), key_usage((0x02, 1)), subject_key(crl_key),
+            authority_key(ROOT_KEY), distribution_points()])
+        check(f"critical on a CRL signer {label}", LEAF, [*crls, crl("CA", crl_key, 3)],
+              revocation=revocation, candidates=[CA, signer, ANCHOR], validate=results)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT)
@@ -935,7 +999,7 @@ def main():
     for build in (separate_crl_keys, anchor_certificates, key_and_hash_strength, key_usage_by_key,
                   certificate_profile, extension_values, path_depth, decoy_issuers, several_keys,
                   dns_leading_period, dns_wildcards, mailbox_constraints, other_name_constraints,
-                  dns_name_syntax, unusable_crls):
+                  dns_name_syntax, unusable_crls, critical_distribution_points):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

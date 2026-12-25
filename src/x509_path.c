@@ -983,6 +983,7 @@ static TC_X509_path_status path_usage_phase(const path_validation* v)
       (options->flags & TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE) != 0;
   usage.inhibit_any_purpose = (options->flags & TC_X509_PATH_INHIBIT_ANY_PURPOSE) != 0;
   usage.purpose_target_only = (options->flags & TC_X509_PATH_PURPOSE_TARGET_ONLY) != 0;
+  usage.revocation_follows = options->revocation_follows != 0;
 #if TC_SCP_ENABLE_11
   usage.scp11_peer = options->flags & (TC_X509_PATH_SCP11_OCE | TC_X509_PATH_SCP11_SD);
 #endif

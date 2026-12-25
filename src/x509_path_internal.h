@@ -202,6 +202,8 @@ typedef struct {
   uint16_t key_usage;
   int require_key_usage, require_extended_key_usage;
   int inhibit_any_purpose, purpose_target_only;
+  /* TC_X509_path_options.revocation_follows. */
+  int revocation_follows;
 #if TC_SCP_ENABLE_11
   unsigned scp11_peer;
 #endif

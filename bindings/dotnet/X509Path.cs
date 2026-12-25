@@ -26,7 +26,10 @@ public sealed record PathCapacity(nuint Frames = 32, nuint Oids = 128, nuint Nam
 /// <param name="Limits">Bounds on input, decoded values, nesting and parser work.</param>
 /// <param name="Purpose">Required extended key usage OID contents.</param>
 /// <param name="KeyUsage">Required key usage flags.</param>
-/// <param name="Flags">Native certificate path policy flags.</param>
+/// <param name="Flags">TC_X509_PATH_* bits. Add
+/// <see cref="HostConstants.X509PathRevocationFollows"/> only when revocation of the same path
+/// is checked next and every result but good rejects it. It accepts a critical
+/// cRLDistributionPoints extension.</param>
 /// <param name="SkewSeconds">Permitted clock skew in seconds.</param>
 /// <param name="InitialPolicies">Initial policy OID values accepted by the caller.</param>
 /// <param name="Exceptions">Certificate checks this path may skip.</param>

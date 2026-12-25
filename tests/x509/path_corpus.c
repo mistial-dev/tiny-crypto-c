@@ -5,6 +5,7 @@
 #include "../../src/pki_distribution_internal.h"
 #include "../../src/x509_revocation_internal.h"
 #include "../support/x509_crl_prepare.h"
+#include "../credential/validation_fixture.h"
 #include "munit.h"
 #include "test_util.h"
 #include <stdio.h>
@@ -219,6 +220,7 @@ static TC_X509_path_options path_options(const TC_X509_signature_provider* signa
   const char* flags = getenv("TC_X509_FLAGS");
   if (flags)
     options.flags = (unsigned)strtoul(flags, NULL, 10);
+  options.revocation_follows = getenv("TC_X509_REVOCATION_FOLLOWS") != NULL;
   options.max_input = 512 * 1024;
   options.max_work = WORK_BUDGET;
   options.signatures = *signatures;
@@ -309,6 +311,48 @@ static void prepare_index(const TC_bytes* crls, size_t crl_count, const TC_bytes
   }
   out->records = records;
   out->count = crl_count;
+}
+
+/* Name a TC_X509_validate result: "checked" or "unchecked" for a valid path
+ * with and without complete revocation evidence, otherwise the status. */
+static const char* validation_name(TC_credential_status status, uint8_t checked)
+{
+  switch (status) {
+  case TC_CREDENTIAL_VALID:
+    return checked ? "checked" : "unchecked";
+  case TC_CREDENTIAL_REVOKED:
+    return "revoked";
+  case TC_CREDENTIAL_UNAVAILABLE:
+    return "unavailable";
+  case TC_CREDENTIAL_UNSUPPORTED:
+    return "unsupported";
+  case TC_CREDENTIAL_INVALID:
+    return "invalid";
+  default:
+    return "error";
+  }
+}
+
+/* expected is "required,when-available": the TC_X509_validate results under
+ * the two revocation policies. */
+static void assert_validation(TC_bytes target, const validation_fixture_trust* trust,
+                              TC_X509_time at, const char* expected)
+{
+  static validation_fixture fixture;
+  const TC_validation_revocation policies[] = {TC_VALIDATION_REVOCATION_REQUIRED,
+                                               TC_VALIDATION_REVOCATION_WHEN_AVAILABLE};
+  char actual[32];
+  size_t used = 0;
+  for (size_t i = 0; i < sizeof policies / sizeof *policies; ++i) {
+    validation_fixture_init_trust(&fixture, trust, at, policies[i]);
+    TC_X509_validation_report report = {0};
+    size_t work = FIXTURE_WORK;
+    const TC_credential_status status = TC_X509_validate(target, &fixture.context, &work, &report);
+    used += (size_t)snprintf(actual + used, sizeof actual - used, "%s%s", i ? "," : "",
+                             validation_name(status, report.revocation_checked));
+    munit_assert_size(used, <, sizeof actual);
+  }
+  munit_assert_string_equal(actual, expected);
 }
 
 TC_TEST(corpus_case)
@@ -444,10 +488,13 @@ TC_TEST(corpus_case)
     if (expected_issuer)
       assert_crl_issuer(target, &crl_index, &options.parsing, &parser, expected_issuer);
     const char* delta = getenv("TC_X509_DELTA");
+    /* The resolver sets revocation_follows for CRL signers itself. */
+    TC_X509_path_options signer_options = options;
+    signer_options.revocation_follows = 0;
     TC_X509_revocation_options revocation = {
         &crl_index,
         &revocation_source,
-        &options,
+        &signer_options,
         result.anchor_index,
         512 * 1024,
         delta ? TC_X509_CRL_DELTA_IF_AVAILABLE : TC_X509_CRL_COMPLETE_ONLY,
@@ -516,6 +563,12 @@ TC_TEST(corpus_case)
     munit_assert_memory_equal(sizeof evidence, &evidence, &saved_evidence);
     munit_assert_size(revocation_records.candidate_calls, <=, WORK_BUDGET);
     munit_assert_size(revocation_records.anchor_calls, <=, WORK_BUDGET);
+  }
+  const char* expected_validation = getenv("TC_X509_EXPECT_VALIDATE");
+  if (expected_validation) {
+    const validation_fixture_trust trust = {
+        anchor_bytes, anchor_count, records.candidates, records.candidate_count, crls, crl_count};
+    assert_validation(target, &trust, options.at, expected_validation);
   }
   free((void*)target.data);
   free_bytes(records.candidates, records.candidate_count);

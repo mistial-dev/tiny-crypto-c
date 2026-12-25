@@ -392,6 +392,7 @@ TC_credential_status tc_x509_validate_evidence(TC_bytes encoded,
   TC_X509_search_report path;
   TC_X509_path_options policy;
   path_policy(&policy, context->options, &context->options->certificate);
+  policy.revocation_follows = 1;
   const TC_X509_path_status found =
       tc_x509_path_build_work(encoded, &source, &policy, &workspace->path->validation,
                               &workspace->path->search, work, &path);
