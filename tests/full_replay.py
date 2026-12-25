@@ -16,6 +16,7 @@ import xml.etree.ElementTree as ET
 REPLAYS = {
     "aes": "aes aes_192 aes_256 aes_acvp_ctr",
     "blake2": "blake2",
+    "cms": "cms_signer_rules",
     "des": "des_cmac_cavp des_cmac_cavp_fast",
     "drbg": "drbg_cavp",
     "eac": "eac_corpus",

@@ -5,6 +5,7 @@
  * Cipher (Blowfish)", Fast Software Encryption 1993. Words and blocks are
  * big-endian, as in the vectors published with it at schneier.com/academic/blowfish.
  * Configuration: TC_ENABLE_BLOWFISH, off by default.
+ * Contracts: docs/api.md.
  *
  * Limits of this cipher:
  * - S-box lookups are indexed by secret data, so run time can leak it through a

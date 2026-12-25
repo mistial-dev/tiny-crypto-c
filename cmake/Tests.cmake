@@ -1497,6 +1497,11 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_use_test_sanitizers(test_piv_cvc_corpus_reader)
   tc_add_c_test_executable(test_cms_corpus_reader tiny-crypto-c-test-pki-native tests/cms/corpus_reader.c
     tests/support/cms_crl_harness.c tests/support/x509_crl_harness.c)
+  add_executable(cms_check examples/cms_check.c examples/cms_reader.c
+    examples/cms_validate.c examples/pki_input.c)
+  target_link_libraries(cms_check PRIVATE tiny-crypto-c-test-pki-native)
+  tc_warnings(cms_check)
+  tc_use_test_sanitizers(cms_check)
   tc_add_c_test(test_cms_octets tiny-crypto-c-test-pki tests/cms/octets.c)
   tc_add_c_test(test_cms_verify tiny-crypto-c-test-pki tests/cms/verify.c)
   tc_add_c_test(test_hash_algorithm tiny-crypto-c-test-pki tests/hash/algorithm.c)
@@ -1594,11 +1599,6 @@ if(TINY_CRYPTO_BUILD_TESTS)
       target_link_libraries(test_cms_${cms_suite} PRIVATE OpenSSL::Crypto)
       set_property(TARGET test_cms_${cms_suite} PROPERTY NO_SYSTEM_FROM_IMPORTED TRUE)
     endforeach()
-    add_executable(cms_check examples/cms_check.c examples/cms_reader.c
-      examples/cms_validate.c examples/pki_input.c)
-    target_link_libraries(cms_check PRIVATE tiny-crypto-c-test-pki-native)
-    tc_warnings(cms_check)
-    tc_use_test_sanitizers(cms_check)
     if(TINY_CRYPTO_TEST_EC_ORACLE)
       add_test(NAME test_cms_command COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/cms/command.py $<TARGET_FILE:cms_check>)
@@ -1771,6 +1771,13 @@ if(TINY_CRYPTO_BUILD_TESTS)
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/regression.py
       --reader $<TARGET_FILE:test_x509_path_corpus_reader>
       --cases ${TINY_CRYPTO_TEST_TLV_CORPUS}/x509/regression/cases.json)
+    add_test(NAME test_x509_imported_corpus COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/imported_corpus.py
+      --reader $<TARGET_FILE:test_x509_path_corpus_reader>
+      --certificate-reader $<TARGET_FILE:test_x509_reader>
+      --rsa-signature-reader $<TARGET_FILE:test_rsa_signature_reader>
+      --ecdsa-reader $<TARGET_FILE:test_ecdsa_reader_0>
+      --corpus ${TINY_CRYPTO_TEST_TLV_CORPUS}/x509)
     add_test(NAME test_x509_pkits_corpus COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/pkits_corpus.py
       --reader $<TARGET_FILE:test_x509_path_corpus_reader>
@@ -1781,6 +1788,9 @@ if(TINY_CRYPTO_BUILD_TESTS)
     add_test(NAME test_cms_corpus COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/cms/corpus.py
       --reader $<TARGET_FILE:test_cms_corpus_reader> --corpus ${TINY_CRYPTO_TEST_TLV_CORPUS}/piv)
+    add_test(NAME test_cms_signer_rules COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/cms/signer_rules.py
+      --command $<TARGET_FILE:cms_check> --corpus ${TINY_CRYPTO_TEST_TLV_CORPUS}/cms/signer)
   endif()
   set(TINY_CRYPTO_TEST_TLV_MBEDTLS_SUITE
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/tlv/test_suite_asn1parse.data" CACHE FILEPATH
