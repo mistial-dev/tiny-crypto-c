@@ -6,6 +6,7 @@
 #include <tiny_crypto/x509.h>
 #if TC_X509_NEEDS_CRL_RESOLVE
 #include "pki_internal.h"
+#include "internal.h"
 #include "x509_time_internal.h"
 #include "x509_strength_internal.h"
 #include "x509_revocation_internal.h"
@@ -106,8 +107,10 @@ TC_X509_path_status tc_x509_crl_dependencies_check(void* context, const TC_X509_
    * marks the target without CRL evidence (RFC 5280 section 6.3.3 (a)). */
   if (!selected)
     return TC_X509_PATH_VALID;
+  tc_x509_strength_guard guard;
   TC_X509_signature_result signature = tc_x509_crl_selected_anchor_check(
-      selected, dependencies->anchor, &options->signatures, &options->parsing,
+      selected, dependencies->anchor,
+      tc_x509_strength_guard_bind(&guard, &options->signatures, options->flags), &options->parsing,
       &dependencies->workspace->validation->names, work);
   if (signature == TC_X509_SIGNATURE_LIMIT)
     return TC_X509_PATH_LIMIT;
@@ -181,7 +184,8 @@ TC_TLV_result tc_x509_crl_nodes_resolve(TC_X509_revocation_node* nodes, size_t c
     return TC_TLV_ARGUMENT;
   TC_TLV_result root_result = TC_TLV_UNSUPPORTED;
   /* A revoked root. Signers still open can add a revocation that is reported
-   * in its place, so their nodes are resolved before it is published. */
+   * in its place, so their nodes are resolved before it is published. The copy
+   * spares another evaluation, which could exhaust work and lose the answer. */
   TC_X509_crl_evidence revoked = {0};
   for (;;) {
     const size_t previous_count = *count;
@@ -254,9 +258,6 @@ typedef struct {
   tc_x509_crl_held_path* path;
   TC_bytes writes[CRL_SCOPE_WRITES];
   TC_X509_store_anchor anchor;
-  /* The signer policy with revocation_follows set: every signer path is
-   * resolved through the dependency table, which checks its revocation. */
-  TC_X509_path_options signer_options;
   /* Evidence and discarded signer path of the node being evaluated. */
   TC_X509_crl_evidence pending;
   TC_X509_search_report scratch;
@@ -266,11 +267,12 @@ typedef struct {
 /* Validate the resolution and preflight its storage once. target is the
  * single target to resolve, or NULL for the members of path. out is that
  * target's evidence, or NULL with a path, whose result is recorded instead. */
-static TC_TLV_result x509_crl_prepare(const TC_X509_certificate* target,
-                                      const tc_x509_crl_resolution* resolution,
-                                      const tc_x509_crl_resolution_workspace* workspace,
-                                      tc_x509_crl_held_path* path, TC_X509_crl_evidence* out,
-                                      x509_crl_prepared* prepared)
+static TC_NOINLINE TC_TLV_result x509_crl_prepare(const TC_X509_certificate* target,
+                                                  const tc_x509_crl_resolution* resolution,
+                                                  const tc_x509_crl_resolution_workspace* workspace,
+                                                  tc_x509_crl_held_path* path,
+                                                  TC_X509_crl_evidence* out,
+                                                  x509_crl_prepared* prepared)
 {
   static const TC_X509_certificate no_target = {0};
   if (!resolution || !workspace || !resolution->candidates || !!target == !!path ||
@@ -307,8 +309,6 @@ static TC_TLV_result x509_crl_prepare(const TC_X509_certificate* target,
   prepared->path = path;
   prepared->pending = (TC_X509_crl_evidence){0};
   prepared->source_failed = 0;
-  prepared->signer_options = *resolution->options;
-  prepared->signer_options.revocation_follows = 1;
   const tc_x509_crl_scope_processing processing = {resolution->index,
                                                    0,
                                                    resolution->delta_policy,
@@ -344,6 +344,20 @@ typedef struct {
   const tc_x509_crl_path_check* check;
 } x509_crl_node_context;
 
+/* The result for a certificate without evidence: END, or UNSUPPORTED when it has
+ * a critical cRLDistributionPoints. That extension is then unprocessed, so no
+ * policy may accept the certificate as merely uncovered. */
+static TC_NOINLINE TC_TLV_result x509_crl_uncovered_result(const TC_X509_certificate* certificate,
+                                                           const TC_TLV_limits* limits,
+                                                           size_t* work)
+{
+  TC_X509_extension_summary extensions;
+  const TC_TLV_result result = tc_x509_extensions_summarize(certificate, limits, work, &extensions);
+  if (result != TC_TLV_OK)
+    return result;
+  return extensions.critical_distribution_points ? TC_TLV_UNSUPPORTED : TC_TLV_END;
+}
+
 /* Evaluate one dependency node over every indexed scope. The prepared
  * resolution already validated and preflighted this operation. */
 static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
@@ -378,7 +392,7 @@ static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
                                                    workspace->signer_cache};
   result = tc_x509_crl_scope_run(&resolution->candidates->candidates, &processing,
                                  &(tc_x509_crl_trust){resolution->source, resolution->anchor_index,
-                                                      &prepared->signer_options, workspace->tree,
+                                                      resolution->options, workspace->tree,
                                                       workspace->validation, workspace->search,
                                                       resolution->time},
                                  &(tc_x509_crl_scope_selection){NULL, 1, 1}, prepared->writes,
@@ -386,15 +400,9 @@ static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
   *stop = prepared->source_failed;
   if (result == TC_TLV_OK)
     *evidence = prepared->pending;
-  /* A certificate without evidence leaves its critical cRLDistributionPoints
-   * unprocessed, so no policy may accept it as merely uncovered. */
-  if (result == TC_TLV_END && !*stop) {
-    TC_X509_extension_summary extensions;
-    result = tc_x509_extensions_summarize(&certificate, &resolution->options->parsing,
-                                          workspace->tree->work, &extensions);
-    if (result == TC_TLV_OK)
-      result = extensions.critical_distribution_points ? TC_TLV_UNSUPPORTED : TC_TLV_END;
-  }
+  if (result == TC_TLV_END && !*stop)
+    result = x509_crl_uncovered_result(&certificate, &resolution->options->parsing,
+                                       workspace->tree->work);
   return result;
 }
 
@@ -497,12 +505,11 @@ static TC_TLV_result x509_ocsp_delegate_status(const x509_crl_path_context* path
   return result;
 }
 
-/* Verify the member's OCSP response and convert an accepted result to CRL
- * evidence with complete reason coverage. Any result other than OK leaves
- * evidence unchanged, and the caller falls back to CRLs unless it is LIMIT or
- * ARGUMENT. */
-static TC_TLV_result x509_ocsp_member(const x509_crl_path_context* path, size_t index,
-                                      TC_bytes certificate, TC_X509_crl_evidence* evidence)
+/* Authenticate the member's OCSP response. The delegate's own revocation is
+ * checked by the caller, after this function's request is off the stack. */
+static TC_NOINLINE TC_TLV_result x509_ocsp_member_verify(const x509_crl_path_context* path,
+                                                         size_t index, TC_bytes certificate,
+                                                         TC_X509_ocsp_report* verified)
 {
   const TC_X509_revocation_options* options = path->ocsp->options;
   const TC_X509_path_workspace* validation = path->prepared->workspace->validation;
@@ -526,8 +533,18 @@ static TC_TLV_result x509_ocsp_member(const x509_crl_path_context* path, size_t 
                                                &options->signer_policy->signatures,
                                                options->signer_policy->flags &
                                                    TC_X509_PATH_EXCEPTIONS};
+  return tc_x509_ocsp_response_verify_path(&request, &above, validation, work, verified);
+}
+
+/* Verify the member's OCSP response and convert an accepted result to CRL
+ * evidence with complete reason coverage. Any result other than OK leaves
+ * evidence unchanged, and the caller falls back to CRLs unless it is LIMIT or
+ * ARGUMENT. */
+static TC_TLV_result x509_ocsp_member(const x509_crl_path_context* path, size_t index,
+                                      TC_bytes certificate, TC_X509_crl_evidence* evidence)
+{
   TC_X509_ocsp_report verified;
-  result = tc_x509_ocsp_response_verify_path(&request, &above, validation, work, &verified);
+  TC_TLV_result result = x509_ocsp_member_verify(path, index, certificate, &verified);
   if (result != TC_TLV_OK)
     return result;
   if (verified.responder_certificate.data && !verified.responder_nocheck) {
@@ -644,8 +661,9 @@ TC_TLV_result tc_x509_crl_path_operation(tc_x509_crl_held_path* held,
 /* Check the OCSP responses and the chain against the validation workspace
  * that OCSP verification writes. The CRL operation checks the other
  * workspace arrays against these inputs. */
-static TC_TLV_result x509_ocsp_preflight(x509_ocsp_members* ocsp, size_t count,
-                                         const TC_X509_path_workspace* validation, size_t* work)
+static TC_NOINLINE TC_TLV_result x509_ocsp_preflight(x509_ocsp_members* ocsp, size_t count,
+                                                     const TC_X509_path_workspace* validation,
+                                                     size_t* work)
 {
   const TC_X509_revocation_ocsp* responses = &ocsp->options->ocsp;
   tc_pki_storage_plan plan;
@@ -699,13 +717,8 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
       {&cursor, options->source, tc_x509_crl_store_source_search},
       candidate_metadata,
       sizeof candidate_metadata / sizeof *candidate_metadata};
-  /* CRL signatures meet the same strength rules as certificate signatures. */
-  TC_X509_path_options signer_policy = *options->signer_policy;
-  tc_x509_strength_guard signatures;
-  signer_policy.signatures = *tc_x509_strength_guard_bind(
-      &signatures, &options->signer_policy->signatures, signer_policy.flags);
   const tc_x509_crl_resolution resolution = {
-      &candidates,           options->index,        options->source,       &signer_policy,
+      &candidates,           options->index,        options->source,       options->signer_policy,
       options->anchor_index, options->delta_policy, options->order_policy, &options->time};
   tc_x509_crl_signer_cache signer_cache = {{0},
                                            {0},
@@ -732,8 +745,6 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
   held.count = count;
   held.out = out;
   held.metadata[CRL_PATH_OPTIONS] = (TC_bytes){(const uint8_t*)options, sizeof *options};
-  held.metadata[CRL_PATH_SIGNER_POLICY] =
-      (TC_bytes){(const uint8_t*)options->signer_policy, sizeof *options->signer_policy};
   held.metadata[CRL_PATH_WORKSPACE] = (TC_bytes){(const uint8_t*)workspace, sizeof *workspace};
   held.ocsp = options->ocsp.responses;
   held.ocsp_count = options->ocsp.count;

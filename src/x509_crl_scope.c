@@ -5,10 +5,12 @@
  * scope, signer checks and per-scope attempts. */
 #include <tiny_crypto/x509.h>
 #include "pki_internal.h"
+#include "internal.h"
 #include "x509_time_internal.h"
 #include "der_internal.h"
 #if TC_X509_NEEDS_CRL_RESOLVE
 #include "x509_revocation_internal.h"
+#include "x509_strength_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_spans_internal.h"
 #include "pki_status_internal.h"
@@ -189,6 +191,18 @@ typedef struct {
   tc_pki_distribution_point point;
 } crl_scope_points;
 
+/* Start at the certificate's first distribution point. issuer is the point used
+ * after the explicit ones. */
+static void crl_scope_points_begin(crl_scope_points* cursor,
+                                   const tc_x509_crl_certificate_fields* fields,
+                                   const tc_pki_distribution_point* issuer, TC_TLV_reader* points)
+{
+  cursor->points = fields->points.length ? points : NULL;
+  cursor->issuer = issuer;
+  cursor->alternative = fields->alternative.name.encoded.length ? &fields->alternative : NULL;
+  cursor->issuer_pending = 1;
+}
+
 /* RFC 5280 section 6.3.3. Once explicit points are exhausted, try the
  * issuer DN (a NULL point selects the default), then issuerAltName. */
 static TC_TLV_result crl_scope_point_next(crl_scope_points* cursor,
@@ -223,9 +237,9 @@ static TC_TLV_result crl_scope_point_next(crl_scope_points* cursor,
  * scope covers the certificate and END otherwise, so an unrelated CRL has no
  * effect (issue #121). RFC 5280 section 5.2 forbids using such a CRL to
  * determine status. */
-static TC_TLV_result crl_scope_candidate_for_record(const tc_x509_crl_scope_processing* processing,
-                                                    const tc_x509_crl_trust* trust,
-                                                    uint16_t* reasons)
+static TC_NOINLINE TC_TLV_result
+crl_scope_candidate_for_record(const tc_x509_crl_scope_processing* processing,
+                               const tc_x509_crl_trust* trust, uint16_t* reasons)
 {
   TC_TLV_result result = tc_pki_work_charge(trust->tree->work, 1);
   if (result != TC_TLV_OK)
@@ -322,11 +336,6 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
   tc_x509_crl_query current_query = *query;
   current_query.certificate_ca = fields->ca;
   crl_scope_points cursor;
-  cursor.points = fields->points.length ? point_reader : NULL;
-  cursor.issuer = query->point;
-  cursor.alternative = fields->alternative.name.encoded.length ? &fields->alternative : NULL;
-  cursor.issuer_pending = 1;
-  const crl_scope_points first_point = cursor;
   const TC_TLV_reader first_reader = *point_reader;
   TC_X509_crl_evidence pending = *evidence;
   /* A single reference publishes a path. Grouped searches keep only
@@ -357,7 +366,7 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
       if (result != TC_TLV_OK)
         return result;
     }
-    cursor = first_point;
+    crl_scope_points_begin(&cursor, fields, query->point, point_reader);
     *point_reader = first_reader;
     /* Reasons this scope's search has already reported. */
     uint16_t searched = 0;
@@ -607,6 +616,10 @@ TC_TLV_result tc_x509_crl_scope_attempt(const void* context, const TC_X509_certi
 {
   const tc_x509_crl_scope_processing* processing = context;
   tc_x509_crl_signature_cache cache;
+  /* CRL signatures meet the same strength rules as certificate signatures. */
+  tc_x509_strength_guard guard;
+  const TC_X509_signature_provider* signatures =
+      tc_x509_strength_guard_bind(&guard, &trust->options->signatures, trust->options->flags);
   TC_X509_search_report found = {0};
   tc_x509_crl_signer_cache* saved = processing->signer_cache;
   int reuse = 0;
@@ -617,10 +630,14 @@ TC_TLV_result tc_x509_crl_scope_attempt(const void* context, const TC_X509_certi
   }
   TC_TLV_result result;
   if (reuse) {
-    cache = (tc_x509_crl_signature_cache){processing->index,           signer,
-                                          &trust->options->signatures, &trust->options->parsing,
-                                          &trust->validation->names,   processing->states,
-                                          processing->capacity,        processing->scopes};
+    cache = (tc_x509_crl_signature_cache){processing->index,
+                                          signer,
+                                          signatures,
+                                          &trust->options->parsing,
+                                          &trust->validation->names,
+                                          processing->states,
+                                          processing->capacity,
+                                          processing->scopes};
     result = tc_x509_crl_signature_cached(&cache, processing->reference, trust->tree->work);
     if (result != TC_TLV_OK)
       return result;
@@ -630,9 +647,8 @@ TC_TLV_result tc_x509_crl_scope_attempt(const void* context, const TC_X509_certi
     if (saved)
       saved->valid = 0;
     result = tc_x509_crl_signature_cache_init(
-        processing->index, signer, &trust->options->signatures, &trust->options->parsing,
-        &trust->validation->names, (TC_buffer){processing->states, processing->capacity},
-        trust->tree->work, &cache);
+        processing->index, signer, signatures, &trust->options->parsing, &trust->validation->names,
+        (TC_buffer){processing->states, processing->capacity}, trust->tree->work, &cache);
     if (result != TC_TLV_OK)
       return result;
     result = tc_x509_path_result_status(tc_x509_crl_signer_validate(

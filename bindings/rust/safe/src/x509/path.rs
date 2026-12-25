@@ -356,7 +356,7 @@ impl PathOptions<'_> {
             flags,
             max_depth: self.max_depth.unwrap_or(0),
             has_max_depth: self.max_depth.is_some().into(),
-            revocation_follows: i32::from(self.revocation_follows),
+            revocation_follows: u8::from(self.revocation_follows),
         }
     }
 }

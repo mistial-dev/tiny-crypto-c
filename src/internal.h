@@ -19,6 +19,14 @@
 #define TC_TEST_DECLASSIFY(value) ((void)sizeof(value))
 #endif
 
+/* Keep a function's locals out of its caller's frame. Mark a helper that returns
+ * before the caller goes deeper, so its scratch adds nothing to the peak. */
+#if defined(__GNUC__)
+#define TC_NOINLINE __attribute__((noinline))
+#else
+#define TC_NOINLINE
+#endif
+
 /* Keep mask selection as arithmetic. Otherwise an optimizer may replace it
  * with a conditional pointer and load only the selected secret operand. */
 static inline uint32_t tc_internal_mask_barrier(uint32_t mask)

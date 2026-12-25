@@ -565,6 +565,43 @@ TC_TEST(resolution)
   return MUNIT_OK;
 }
 
+/* The root is revoked and the signer node never gets a status. Each call costs
+ * one unit of work. */
+static TC_TLV_result evaluate_revoked_root(void* context, size_t index,
+                                           TC_X509_crl_evidence* evidence, int* stop)
+{
+  resolution_fixture* state = context;
+  (void)stop;
+  ++state->calls;
+  if (!*state->work)
+    return TC_TLV_LIMIT;
+  --*state->work;
+  if (index)
+    return TC_TLV_UNSUPPORTED;
+  evidence->reasons = TC_X509_CRL_ALL_REASONS;
+  evidence->revocation.found = 1;
+  evidence->revocation.revoked_at = (TC_X509_time){2024, 1, 2, 3, 4, 5};
+  return TC_TLV_OK;
+}
+
+/* An unresolved signer costs one evaluation and leaves the revocation known.
+ * Another pass would exhaust this budget and report LIMIT. */
+TC_TEST(revoked_root_open_signer)
+{
+  TC_X509_revocation_node nodes[2] = {0};
+  size_t count = 2, work = 2;
+  resolution_fixture state = {nodes, &count, &work, 0, 0};
+  TC_X509_crl_evidence out = {0};
+  munit_assert_int(
+      tc_x509_crl_nodes_resolve(nodes, 2, &count, 0, &work, evaluate_revoked_root, &state, &out),
+      ==, TC_TLV_OK);
+  munit_assert_uint(state.calls, ==, 2);
+  munit_assert_int(out.revocation.found, ==, 1);
+  munit_assert_int(nodes[0].status, ==, TC_X509_REVOCATION_REVOKED);
+  munit_assert_int(nodes[1].status, ==, TC_X509_REVOCATION_UNDETERMINED);
+  return MUNIT_OK;
+}
+
 typedef struct {
   size_t calls, fail_at, revoked_at;
   TC_TLV_result result;
@@ -1687,6 +1724,8 @@ int main(int argc, char** argv)
        NULL},
       {"/dependency-failures", dependency_failures, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/resolution", resolution, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/revoked_root_open_signer", revoked_root_open_signer, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
       {"/held-path", held_path, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/held-path-uncovered", held_path_uncovered, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/storage-spans", storage_spans, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
