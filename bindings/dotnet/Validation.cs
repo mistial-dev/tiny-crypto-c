@@ -428,6 +428,7 @@ public static unsafe partial class Validation
     /// </param>
     /// <param name="allowUncheckedSigningCertificate">
     /// Skip the comparison of signingCertificate and signingCertificateV2 with the signer certificate.
+    /// Another certificate for the same key is then accepted.
     /// </param>
     /// <returns>Validated path details, revocation coverage and unused work units.</returns>
     /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
@@ -479,6 +480,7 @@ public static unsafe partial class Validation
     /// </param>
     /// <param name="allowUncheckedSigningCertificate">
     /// Skip the comparison of signingCertificate and signingCertificateV2 with the signer certificate.
+    /// Another certificate for the same key is then accepted.
     /// </param>
     /// <returns>Verified signer path. Check revocation before relying on it.</returns>
     /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>

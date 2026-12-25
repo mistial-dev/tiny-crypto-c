@@ -5873,7 +5873,7 @@ class Crypto:
 
         A signingCertificate or signingCertificateV2 attribute must match the
         signer certificate. allow_unchecked_signing_certificate=True skips
-        that comparison.
+        that comparison, so another certificate for the same key is accepted.
         """
         request = self._cms_request(expected_type, signer, detached, signer_index, attribute_oids, other,
                                     allow_any_signer_key_usage, allow_unchecked_signing_certificate)
@@ -5914,7 +5914,7 @@ class Crypto:
 
         A signingCertificate or signingCertificateV2 attribute must match the
         signer certificate. allow_unchecked_signing_certificate=True skips
-        that comparison.
+        that comparison, so another certificate for the same key is accepted.
         """
         request = self._cms_request(expected_type, signer, detached, signer_index, attribute_oids, other,
                                     allow_any_signer_key_usage, allow_unchecked_signing_certificate)
