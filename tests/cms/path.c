@@ -1945,8 +1945,12 @@ static MunitResult signer_key_usage(const MunitParameter params[], void* user)
     munit_assert_int(i2d_CMS_ContentInfo(cms, &cursor), ==, length);
     for (unsigned any = 0; any < 2; ++any) {
       TC_CMS_path_options settings = {f->options, INDEX_CAPACITY, CMS_CAPACITY, {0}};
-      if (any)
+      if (any) {
         settings.verification.signer_key_usage = TC_CMS_SIGNER_KEY_USAGE_ANY;
+        /* Some of these usages do not suit the key type (RFC 8813 section 3).
+         * Lift the profile so that only the signer rule is in question. */
+        settings.path.flags |= TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS;
+      }
       const TC_CMS_validation_request request = {{f->encoded, (size_t)length}, 0,
                                                  {id_data, sizeof id_data},    &f->detached_input,
                                                  f->detached ? 1u : 0u,        {NULL, 0}};

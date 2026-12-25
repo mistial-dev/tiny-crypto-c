@@ -3366,7 +3366,7 @@ fn check_cms_signer_rules(base: &Path) {
     trust.candidates = anchors;
     trust.crls = crls;
     let signing = read("signing.p7s");
-    let encipherment = read("key-encipherment.p7s");
+    let agreement = read("key-agreement.p7s");
     let mut request = CmsRequest::new(b"\x2a\x86\x48\x86\xf7\x0d\x01\x07\x01");
     assert!(
         trust
@@ -3374,12 +3374,12 @@ fn check_cms_signer_rules(base: &Path) {
             .unwrap()
             .revocation_checked
     );
-    // RFC 8550 section 4.4.2: keyEncipherment alone cannot sign a message.
-    assert!(trust.validate_cms(&encipherment, &request).is_err());
+    // RFC 8550 section 4.4.2: keyAgreement alone cannot sign a message.
+    assert!(trust.validate_cms(&agreement, &request).is_err());
     request.allow_any_signer_key_usage = true;
     assert!(
         trust
-            .validate_cms(&encipherment, &request)
+            .validate_cms(&agreement, &request)
             .unwrap()
             .revocation_checked
     );
@@ -3418,7 +3418,7 @@ fn check_cms_signer_rules(base: &Path) {
         .read_signer_info(&encoded, limits)
         .unwrap();
     let signing_certificate = read("signing.cer");
-    let other = read("key-encipherment.cer");
+    let other = read("key-agreement.cer");
     let verify = |certificate, unchecked| {
         signer.verify(
             &read("signer.spki"),
