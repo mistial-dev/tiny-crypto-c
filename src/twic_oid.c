@@ -8,7 +8,7 @@
 #include "piv_oid_rows_internal.h"
 
 /* 1.3.6.1.4.1.29138 */
-static const uint8_t twic_root[] = {0x2b, 6, 1, 4, 1, 0x81, 0xe3, 0x52};
+static const uint8_t twic_root[] = {TC_OID_TWIC_ROOT};
 
 static const oid_row twic_oids[] = {
     {TC_PIV_OID_POLICY_DIGITAL_SIGNATURE, 4, {2, 1, 3, 5}},

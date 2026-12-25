@@ -45,6 +45,9 @@ internal static unsafe partial class Program
             X509.IsCertificatePermitted(certificate, permitted, limits, out _) &&
             !X509.IsCertificatePermitted(certificate, excluded, limits, out _), "Name constraint decisions.");
         RequireArgumentError(() => X509.IsGeneralNameWithin(dns, dotted, limits, out _));
+        // RFC 4985 section 4: SRVName "_mail.test.org" under the domain "test.org".
+        Require(X509.IsGeneralNameWithin(Convert.FromHexString("A01C06082B06010505070807A010160E5F6D61696C2E746573742E6F7267"),
+            Convert.FromHexString("3018A01606082B06010505070807A00A1608746573742E6F7267"), limits, out _), "SRVName.");
         // "*.test.org" lies inside test.org and only partly inside a.test.org.
         var wildcard = Convert.FromHexString("820A2A2E746573742E6F7267");
         Require(X509.IsGeneralNamePermitted(wildcard, permitted, limits, out _), "Wildcard name.");

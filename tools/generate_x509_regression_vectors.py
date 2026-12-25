@@ -281,6 +281,29 @@ def mailbox_constraints():
         constrained(105, f"{label} mailbox constraint", path, names, permitted=[mail(base)])
 
 
+def other_name_constraints():
+    """otherName constraints (RFC 5280 section 4.2.1.10) apply to their own type-id."""
+    def other(type_id, value, tag=0x16):
+        return general_name(0xa0, oid(type_id) + tlv(0xa0, tlv(tag, value.encode())))
+
+    srv = lambda value: other("1.3.6.1.5.5.7.8.7", value)
+    upn = lambda value: other("1.3.6.1.4.1.311.20.2.3", value, 0x0c)
+    fascn = other("2.16.840.1.101.3.6.6", "0123456789012345678901234", 4)
+    for label, path, names, lists in (
+            ("permitted SRVName", "valid", [srv("_mail.a.example.com")],
+             {"permitted": [srv("example.com")]}),
+            ("SRVName outside the permitted service", "invalid", [srv("_ntp.example.com")],
+             {"permitted": [srv("_mail")]}),
+            ("excluded SRVName", "invalid", [srv("_mail.example.com")],
+             {"excluded": [srv("example.com")]}),
+            ("user principal name", "unsupported", [upn("user@example.com")],
+             {"permitted": [upn("@example.com")]}),
+            ("FASC-N beside a user principal name constraint", "valid", [fascn],
+             {"permitted": [upn("@example.com")]}),
+            ("FASC-N constraint", "unsupported", [fascn], {"excluded": [fascn]})):
+        constrained(106, label, path, names, **lists)
+
+
 def separate_crl_keys():
     """RFC 5280 section 6.3.3 selects CRLs by issuer name. Two keys can share a name."""
     second_key = key("ca second")
@@ -848,7 +871,8 @@ def main():
                   several_keys,
                   dns_leading_period,
                   dns_wildcards,
-                  mailbox_constraints):
+                  mailbox_constraints,
+                  other_name_constraints):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

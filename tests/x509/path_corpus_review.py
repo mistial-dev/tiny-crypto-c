@@ -54,7 +54,9 @@ LIMBO_FAILURE_STATUS = {
     "rfc5280::nc::nc-permits-email-literal-double-asterisk-rejects-single":
         ("unsupported", UNSUPPORTED_MAILBOX),
     "rfc5280::nc::nc-forbids-othername":
-        ("unsupported", "otherName constraints are unsupported."),
+        ("unsupported", "The excluded otherName type 1.3.6.1.4.1.55738.666.3 has no published "
+                        "comparison rule (RFC 5280 section 4.2.1.10), so a certificate with that "
+                        "type fails closed."),
     "rfc9881::ml-dsa-44-bad-signature": ("unsupported", UNSUPPORTED_ML_DSA),
     "rfc9881::ml-dsa-44-key-agreement": ("unsupported", UNSUPPORTED_ML_DSA),
     "rfc9881::ml-dsa-44-key-encipherment": ("unsupported", UNSUPPORTED_ML_DSA),
