@@ -419,7 +419,8 @@ pub struct CmsRequest<'a> {
     pub allow_any_signer_key_usage: bool,
     /// Skip the comparison of signingCertificate attributes with the signer
     /// certificate. `false` compares. Set `true` only when the application
-    /// compares the attribute itself.
+    /// compares the attribute itself, because another certificate for the same
+    /// key is then accepted.
     pub allow_unchecked_signing_certificate: bool,
 }
 
