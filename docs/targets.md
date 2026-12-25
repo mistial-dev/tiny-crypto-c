@@ -7,6 +7,7 @@
 Use `TINY_CRYPTO_TARGET` to select algorithms and formats for your application.
 Pair it with a `TINY_CRYPTO_RESOURCE_PROFILE` of `micro`, `mini` or `desktop` to
 tune byte-limb arithmetic, GHASH and other implementation choices.
+[Embedded sizes](embedded-sizes.md) shows what linked programs cost on RP2350 and STM32WB55.
 
 ```sh
 cmake -S . -B build -DTINY_CRYPTO_TARGET=piv -DTINY_CRYPTO_RESOURCE_PROFILE=mini

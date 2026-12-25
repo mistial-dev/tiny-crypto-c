@@ -48,6 +48,8 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 
 ### Added
 
+- Program sizes for the RP2350 and the Flipper Zero's STM32WB55, the script that measures them and a
+  Raspberry Pi Pico 2 example. See [embedded sizes](docs/embedded-sizes.md).
 - `max_depth` in `TC_X509_path_options` and `TC_validation_certificate_policy` limits the
   intermediates in a path. Self-issued certificates are free, as in RFC 5280 section 6.1.4(l), and
   `max_certificates` remains the resource bound.
