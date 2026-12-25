@@ -744,12 +744,15 @@ static MunitResult credential_workflow(const MunitParameter params[], void* user
             TC_CMS_revocation_policy prepared_policy = revocation;
             prepared_policy.index = &prepared_indexes[chosen];
             work = WORK_BUDGET;
-            /* Without the issuer CRL the leaf has no usable evidence. A root
-               * revocation of the intermediate is found first. */
+            /* Record 2 covers the leaf and cannot be processed, so it blocks
+               * a good result for the leaf even beside the issuer CRL (issue
+               * #121). A revocation still stands: the issuer CRL revokes the
+               * leaf, and a root revocation of the intermediate is found
+               * first. */
+            const int decided = chosen == 0 || revoked == 2 || (chosen == 1 && revoked);
             munit_assert_int(example_validate_cms_credential(&request, held, &credential_settings,
                                                              &prepared_policy, &work, &credential),
-                             ==,
-                             chosen == 2 && revoked != 2 ? TC_CREDENTIAL_UNSUPPORTED : expected);
+                             ==, decided ? expected : TC_CREDENTIAL_UNSUPPORTED);
           }
           for (size_t record = 0; record < 3; ++record)
             TC_X509_crl_prepare_clear(jobs[record]);

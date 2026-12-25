@@ -131,6 +131,14 @@ The resolver reads every applicable scope, also after complete reason coverage, 
 the number of scopes and signing keys. A revoked result resolves the open signer dependencies before
 it is reported.
 
+A CRL with a CRL profile error, such as an unknown critical extension or a critical cRLNumber,
+affects only certificates that its issuer name and distribution point scope cover. An unrelated one
+is skipped. A covering one returns its error, `TC_TLV_UNSUPPORTED` or `TC_TLV_INVALID`, even when
+another CRL covers every reason. A revocation from another CRL stands. RFC 5280 section 5.2 forbids
+using such a CRL to determine status, and it may hold a revocation the other CRLs lack. Supply only
+CRLs from a source you expect to be well formed, because anyone who can add a CRL under the issuer
+name can withhold a good result.
+
 For each target, the resolver reuses scope groups across distribution point scans. It keeps the
 last validated signer path and its per-CRL signature results for repeat checks against that signer.
 Path members share verified dependencies within the call. Each call starts with an empty trust

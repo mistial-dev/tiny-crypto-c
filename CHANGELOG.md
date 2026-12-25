@@ -88,6 +88,11 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   row grew to 52 slots.
   ([#100](https://github.com/mistial-dev/tiny-crypto-c/issues/100),
   [#101](https://github.com/mistial-dev/tiny-crypto-c/issues/101))
+- An unusable CRL, such as one with a critical cRLNumber, no longer changes the result for
+  certificates outside its issuer and distribution point scope. One that covers the certificate
+  now returns its error even when another CRL reports the certificate as good. RFC 5280
+  sections 5.2 and 6.3.3.
+  ([#121](https://github.com/mistial-dev/tiny-crypto-c/issues/121))
 - A CRL from one signing key no longer hides a revocation reported by another key that shares the
   issuer name. CRL numbers rank only the CRLs of one key. Every applicable CRL scope is read, a
   conflicting or unsupported CRL from one key blocks a good result, and the earliest of several

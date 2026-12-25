@@ -178,3 +178,11 @@ earlier signing-certificate behavior, set `TC_CMS_SIGNING_CERTIFICATE_UNCHECKED`
 attribute yourself. The example CMS and X.509 workspaces grew from 16 to 32 frames. The
 `example_verify_cms_digest` and `example_verify_cms_content` helpers gained a `signer_certificate`
 argument.
+
+## Unusable CRLs in scope
+
+A CRL with a CRL profile error now withholds a good result for every certificate that its issuer
+name and distribution point scope cover, even when another current CRL in the set is usable.
+Earlier versions returned good in that case. RFC 5280 section 5.2 forbids using the unusable CRL, so
+its revocations are unknown ([#121](https://github.com/mistial-dev/tiny-crypto-c/issues/121)).
+Remove the CRL from the index to get the earlier result.
