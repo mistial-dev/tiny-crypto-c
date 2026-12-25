@@ -91,9 +91,6 @@ LIMBO_DEVIATIONS = {
     "webpki::nc::permitted-dns-match-noncritical":
         ("invalid", "RFC 5280 section 4.2.1.10 requires critical nameConstraints. The CA/Browser "
                     "Forum exception needs its own profile (issue #111)."),
-    "rfc5280::san::underscore-dns":
-        ("valid", "RFC 5280 section 4.2.1.6. " + ISSUER_RULE +
-                  " No name constraint applies to the name."),
 }
 
 HOSTNAME = ("valid", "The upstream rejection also requires service identity matching "
@@ -113,12 +110,7 @@ LIMBO_PATH_ONLY = {
         "webpki::san::public-suffix-multi-label-wildcard-san",
         "webpki::san::public-suffix-private-namespace-wildcard-san",
         "webpki::san::public-suffix-wildcard-san",
-        "webpki::san::san-wildcard-only",
-        "webpki::san::san-wildcard-only-tld",
-        "webpki::san::wildcard-embedded-leftmost-san",
-        "webpki::san::wildcard-embedded-ulabel-san",
         "webpki::san::wildcard-match-across-labels-san",
-        "webpki::san::wildcard-not-in-leftmost-san",
     ) + tuple(f"bettertls::nameconstraints::tc{number}" for number in (
         90, 121, 202, 513, 577, 776, 826, 877, 1611, 2041, 2170, 2311, 2332, 2407, 3665, 3793,
         3801, 4142, 4926, 5114, 5170, 5600, 5601, 6335, 6614, 6623, 6640, 7587, 8030, 8525,

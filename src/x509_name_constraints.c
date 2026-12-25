@@ -13,6 +13,9 @@
 #include "internal.h"
 #include "pki_internal.h"
 #include "piv_oid_rows_internal.h"
+#if TC_X509_NEEDS_PATH
+#include "x509_profile_internal.h"
+#endif
 #include "pki_tree_internal.h"
 #include "pki_extensions_internal.h"
 #include "pki_names_internal.h"
@@ -96,6 +99,22 @@ static TC_TLV_result constraint_syntax(TC_bytes base, size_t* work, size_t* leng
   const TC_TLV_result result = dns_syntax(base, work, 0, length);
   return result == TC_TLV_UNSUPPORTED ? TC_TLV_INVALID : result;
 }
+
+#if TC_X509_NEEDS_PATH
+TC_TLV_result tc_x509_dns_name_conforms(TC_bytes name, size_t* work)
+{
+  size_t length;
+  if (name.length > DNS_NAME_MAX)
+    return TC_TLV_INVALID;
+  if (name.length > 2 && name.data[0] == '*' && name.data[1] == '.') {
+    name.data += 2;
+    name.length -= 2;
+  }
+  const TC_TLV_result result = dns_syntax(name, work, 0, &length);
+  /* A "*" anywhere else is outside the syntax. */
+  return result == TC_TLV_UNSUPPORTED ? TC_TLV_INVALID : result;
+}
+#endif
 
 static TC_TLV_result domain_within(TC_bytes name, TC_bytes base, size_t* work, int* matched,
                                    int descendants, int escaped)

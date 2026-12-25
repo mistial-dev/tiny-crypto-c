@@ -1301,7 +1301,7 @@ TC_TEST(validation_phases)
        .ee = "ValidCertificatePathTest1EE.crt",
        .anchor_excludes_pkits = 1,
        .status = TC_X509_PATH_INVALID,
-       .work = 9263},
+       .work = 9374},
       /* Policies: a mapping, a filtered initial set and inhibited mapping. */
       {.ca = "Mapping1to2CACert.crt",
        .ee = "ValidPolicyMappingTest1EE.crt",

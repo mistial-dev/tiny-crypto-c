@@ -884,13 +884,41 @@ static TC_X509_path_status path_initial_subtrees(const path_validation* v,
   return TC_X509_PATH_VALID;
 }
 
+/* RFC 5280 section 4.2.1.6 on every path certificate (issue #99). It runs ahead
+ * of name constraints, so a dNSName outside the syntax is INVALID whatever a
+ * constraint would say about it. SCP11 certificates follow the GlobalPlatform
+ * profile. */
+static TC_TLV_result path_dns_syntax(const path_validation* v)
+{
+  size_t i;
+#if TC_SCP_ENABLE_11
+  if (v->options->flags & (TC_X509_PATH_SCP11_OCE | TC_X509_PATH_SCP11_SD))
+    return TC_TLV_OK;
+#endif
+  for (i = 0; i < v->input.count; ++i) {
+    const TC_X509_extension_summary* extensions;
+    TC_TLV_result result = tc_x509_path_summary(&v->input, i, v->names.names, v->work, &extensions);
+    if (result != TC_TLV_OK)
+      return result;
+    if (!tc_x509_summary_has(extensions, TC_X509_SUMMARY_SUBJECT_ALT_NAME))
+      continue;
+    result = tc_x509_profile_dns_names(extensions->values[TC_X509_SUMMARY_SUBJECT_ALT_NAME],
+                                       v->input.limits, v->names.frames, v->work, v->input.flags);
+    if (result != TC_TLV_OK)
+      return result;
+  }
+  return TC_TLV_OK;
+}
+
 /* Name constraints (RFC 5280 section 6.1.3(b), (c) and 6.1.4(g)): each
  * intermediate's nameConstraints, then the application's and the stored
  * anchor's subtrees, each applied independently. */
 static TC_X509_path_status path_names_phase(const path_validation* v)
 {
   int accepted = 0;
-  const TC_TLV_result result = tc_x509_path_names(&v->input, &v->names, v->work, &accepted);
+  TC_TLV_result result = path_dns_syntax(v);
+  if (result == TC_TLV_OK)
+    result = tc_x509_path_names(&v->input, &v->names, v->work, &accepted);
   TC_X509_path_status status = path_pass_status(result, accepted);
   if (status == TC_X509_PATH_VALID)
     status = path_initial_subtrees(v, &v->options->anchor_names);

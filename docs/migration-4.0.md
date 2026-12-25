@@ -33,6 +33,13 @@ An email constraint with an `@` that is not a valid mailbox used to give
 `TC_X509_PATH_UNSUPPORTED` and now gives `TC_X509_PATH_INVALID`. A valid mailbox constraint is
 still unsupported ([#105](https://github.com/mistial-dev/tiny-crypto-c/issues/105)).
 
+## dNSName syntax
+
+A path certificate whose `subjectAltName` holds a dNSName outside the preferred name syntax is now
+invalid. Underscores, a trailing period, a lone `*` and partial or inner wildcards are examples. A
+whole left-most `*` label is allowed. Set `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` to accept such
+certificates ([#99](https://github.com/mistial-dev/tiny-crypto-c/issues/99)).
+
 ## otherName constraints
 
 An otherName constraint used to make any certificate with any otherName unsupported. It now applies

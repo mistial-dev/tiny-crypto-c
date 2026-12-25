@@ -154,10 +154,11 @@ whole set:
   rejects the certificate. Excluding `a.b.example.com` does not, because the wildcard spans one
   label.
 
-This keeps a constrained CA from reaching, through a wildcard, a name it could not certify
-directly (CVE-2025-61727 is this defect in another library). A partial or inner wildcard such as
-`f*.example.com` or `a.*.com` is unsupported when a dNSName constraint applies. A `*` in a
-constraint is malformed. URI and email hosts take no wildcard.
+This keeps a constrained CA from reaching, through a wildcard, a name it could not certify directly
+(CVE-2025-61727 is this defect in another library). A partial or inner wildcard such as
+`f*.example.com` or `a.*.com` breaks the [profile](#certificate-profile). Under
+`TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` it is unsupported when a dNSName constraint applies. A `*`
+in a constraint is malformed. URI and email hosts take no wildcard.
 
 ### Anchor certificates
 
@@ -187,6 +188,7 @@ themselves, and validation applies these by default:
 | `basicConstraints` in a CA certificate, `nameConstraints`, `policyConstraints` and `inhibitAnyPolicy` are critical                         | 4.2.1.9 to 4.2.1.11, 4.2.1.14    |
 | Key identifiers, `subjectDirectoryAttributes`, `freshestCRL`, `authorityInfoAccess`, `subjectInfoAccess` and `noRevAvail` are non-critical | 4.2.1, 4.2.2, RFC 9608 section 2 |
 | A dNSName constraint has no leading period                                                                                                 | 4.2.1.10                         |
+| Each `subjectAltName` dNSName is a host name in the preferred syntax, or `*.` before one                                                   | 4.2.1.6, RFC 9525 section 6.3    |
 | `keyUsage` suits the certificate's own key                                                                                                 | RFC 8813, RFC 9295, RFC 4055     |
 
 A violation returns `TC_X509_PATH_INVALID`. An unrecognized critical extension returns
