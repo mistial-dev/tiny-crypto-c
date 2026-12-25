@@ -100,8 +100,8 @@ conform ([#109](https://github.com/mistial-dev/tiny-crypto-c/issues/109)).
 Federal PKI chains often have non-critical policy constraints. The card validators accept them. For
 direct path validation, set `TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS`, which keeps every other
 rule. Private PKI and older cards may break more rules and need
-`TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS`. `TC_X509_extension_summary` grew by two slots and two
-bytes, so rebuild code that allocates it.
+`TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS`. `TC_X509_extension_summary` gained fields in
+bytes that were padding on 32-bit Arm, where it stays at 84 bytes. Rebuild code that allocates it.
 
 ## Native signature workspace
 
@@ -124,7 +124,7 @@ Set `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` to accept such certificates.
 
 ## Path depth
 
-`TC_X509_path_options` and `TC_validation_certificate_policy` end with two new fields, `max_depth`
+`TC_X509_path_options` and `TC_validation_certificate_policy` gained two fields, `max_depth`
 and `has_max_depth` ([#103](https://github.com/mistial-dev/tiny-crypto-c/issues/103)). Zeroed fields
 set no depth limit. Rebuild callers that allocate these structures. If you used `max_certificates`
 as a policy on depth, set `max_depth` instead: it leaves out the target and self-issued
@@ -194,6 +194,15 @@ name and distribution point scope cover, even when another current CRL in the se
 Earlier versions returned good in that case. RFC 5280 section 5.2 forbids using the unusable CRL, so
 its revocations are unknown ([#121](https://github.com/mistial-dev/tiny-crypto-c/issues/121)).
 Remove the CRL from the index to get the earlier result.
+
+## Other layout changes
+
+`TC_X509_ocsp_verify_request` gained `path_flags`. In `TC_X509_search_frame`, `verified` replaces
+`bytes`, and the size is unchanged. The search owns every field of that frame, so callers only
+allocate it. Recompile code that uses either type.
+
+In the host interface, `TC_FFI_trust` gained `path_flags`, `max_depth` and `has_max_depth` at the
+end. Zero them for the default checks and no depth limit.
 
 ## Path options for revocation
 
