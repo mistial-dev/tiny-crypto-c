@@ -243,8 +243,8 @@ def cases(corpus):
             if not accepted:
                 seen_rejected.add(rel)
             cert_count += 1
-    if cert_count != 3326:
-        raise AssertionError(f"Expected 3326 native certificate results, got {cert_count}")
+    if cert_count != 3330:
+        raise AssertionError(f"Expected 3330 native certificate results, got {cert_count}")
     if seen_pem_rejected != PEM_REJECT:
         raise AssertionError(f"Missing PEM rejections: {PEM_REJECT - seen_pem_rejected}")
     if seen_rejected != EXPECTED_REJECT:

@@ -55,8 +55,6 @@ CRITICAL_EXTENSION = (
     "A critical extension that the path validator does not process (RFC 5280 section 4.2).")
 MAILBOX_CONSTRAINT = (
     "A mailbox-specific rfc822Name constraint is not implemented (RFC 5280 section 4.2.1.10, docs/x509-path.md).")
-OTHERNAME_CONSTRAINT = (
-    "An otherName constraint is not implemented (RFC 5280 section 4.2.1.10).")
 SHA3 = (
     "SHA-3 certificate signatures are not implemented by the native provider.")
 DSA = (
@@ -295,8 +293,6 @@ DEVIATIONS = {
         ("invalid", CA_BIT_REQUIRED),
     "openssl/verify/accept-x25519-ee-cert-issued-by-trusted-ed25519-self-signed-ca-cert":
         ("invalid", EXPLICIT_DEFAULT),
-    "openssl/verify/cve-2022-4203-type-confusion-test":
-        ("unsupported", OTHERNAME_CONSTRAINT),
     "openssl/verify/fail-client-purpose":
         ("valid", ANCHOR_PURPOSE),
     "openssl/verify/fail-client-purpose-intermediate-trusted":
