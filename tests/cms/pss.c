@@ -451,11 +451,144 @@ TC_TEST(pss_sha1_content)
   return MUNIT_OK;
 }
 
+/* RFC 6211 section 3.1 with RSASSA-PSS: the protected MGF hash and salt length
+ * equal SignerInfo's (RFC 4055 section 3.1). The signature covers the attribute,
+ * so only the comparison can reject a difference. */
+TC_TEST(pss_protected_parameters)
+{
+  enum { SALT_BYTES = 32, OTHER_SALT_BYTES = 20, RSA_BITS = 2048, ATTRIBUTES_BYTES = 177 };
+  static const uint8_t attribute_prefix[] = {0x31,
+                                             0x81,
+                                             ATTRIBUTES_BYTES - 3,
+                                             0x30,
+                                             24,
+                                             6,
+                                             9,
+                                             0x2a,
+                                             0x86,
+                                             0x48,
+                                             0x86,
+                                             0xf7,
+                                             0x0d,
+                                             1,
+                                             9,
+                                             3,
+                                             0x31,
+                                             11,
+                                             6,
+                                             9,
+                                             0x2a,
+                                             0x86,
+                                             0x48,
+                                             0x86,
+                                             0xf7,
+                                             0x0d,
+                                             1,
+                                             7,
+                                             1,
+                                             0x30,
+                                             47,
+                                             6,
+                                             9,
+                                             0x2a,
+                                             0x86,
+                                             0x48,
+                                             0x86,
+                                             0xf7,
+                                             0x0d,
+                                             1,
+                                             9,
+                                             4,
+                                             0x31,
+                                             34,
+                                             4,
+                                             CONTENT_DIGEST_BYTES};
+  /* cmsAlgorithmProtection up to its RSASSA-PSS parameters. */
+  static const uint8_t protection_prefix[] = {
+      0x30, 97, 6,    9,  0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1,    9,    52, 0x31, 84,
+      0x30, 82, 0x30, 13, 6,    9,    0x60, 0x86, 0x48, 1,    0x65, 3,    4,  2,    1,
+      5,    0,  0xa1, 65, 6,    9,    0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1,  1,    10};
+  static const struct {
+    uint8_t mgf_hash, salt_length;
+    TC_X509_signature_result expected;
+  } cases[] = {{1, SALT_BYTES, TC_X509_SIGNATURE_VALID},
+               {2, SALT_BYTES, TC_X509_SIGNATURE_INVALID},
+               {1, OTHER_SALT_BYTES, TC_X509_SIGNATURE_INVALID}};
+  uint8_t attributes[ATTRIBUTES_BYTES], parameters[sizeof pss_parameters];
+  uint8_t encoded[ENCODED_CAPACITY], spki[ENCODED_CAPACITY], signature[RSA_BITS / 8];
+  uint8_t digest[CONTENT_DIGEST_BYTES];
+  TC_TLV_frame frames[FRAME_CAPACITY];
+  TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(RSA_BITS)];
+  TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
+  const TC_X509_native_workspace native = {NULL, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
+  const TC_CMS_signature_workspace workspace = {{frames, FRAME_CAPACITY}, NULL, 0};
+  const TC_TLV_limits limits = {ENCODED_CAPACITY, ENCODED_CAPACITY, 128, FRAME_CAPACITY};
+  const TC_bytes type = {data_type, sizeof data_type};
+  unsigned digest_length = 0;
+  EVP_PKEY* generated = EVP_RSA_gen(RSA_BITS);
+  unsigned char* cursor = spki;
+  TC_X509_public_key key;
+  munit_assert_not_null(generated);
+  const int spki_length = i2d_PUBKEY(generated, NULL);
+  munit_assert_int(spki_length, >, 0);
+  munit_assert_size((size_t)spki_length, <=, sizeof spki);
+  munit_assert_int(i2d_PUBKEY(generated, &cursor), ==, spki_length);
+  munit_assert_int(TC_X509_subject_public_key((TC_bytes){spki, (size_t)spki_length}, &key), ==,
+                   TC_TLV_OK);
+  munit_assert_int(EVP_Digest(message, sizeof message, digest, &digest_length, EVP_sha256(), NULL),
+                   ==, 1);
+  for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    size_t at = 0;
+    memcpy(parameters, pss_parameters, sizeof parameters);
+    parameters[PSS_HASH_OFFSET] = 1;
+    parameters[PSS_MGF_HASH_OFFSET] = cases[i].mgf_hash;
+    parameters[PSS_SALT_OFFSET] = cases[i].salt_length;
+    append(attributes, &at, (TC_bytes){attribute_prefix, sizeof attribute_prefix});
+    append(attributes, &at, (TC_bytes){digest, sizeof digest});
+    append(attributes, &at, (TC_bytes){protection_prefix, sizeof protection_prefix});
+    append(attributes, &at, (TC_bytes){parameters, sizeof parameters});
+    munit_assert_size(at, ==, sizeof attributes);
+    /* SignerInfo keeps MGF1 with SHA-256 and a 32-byte salt. */
+    parameters[PSS_MGF_HASH_OFFSET] = 1;
+    parameters[PSS_SALT_OFFSET] = SALT_BYTES;
+    EVP_MD_CTX* signing = EVP_MD_CTX_new();
+    EVP_PKEY_CTX* signing_key = NULL;
+    size_t signature_length = sizeof signature, work = WORK_BUDGET;
+    TC_CMS_signer_info signer;
+    munit_assert_not_null(signing);
+    munit_assert_int(EVP_DigestSignInit(signing, &signing_key, EVP_sha256(), NULL, generated), ==,
+                     1);
+    munit_assert_int(EVP_PKEY_CTX_set_rsa_padding(signing_key, RSA_PKCS1_PSS_PADDING), ==, 1);
+    munit_assert_int(EVP_PKEY_CTX_set_rsa_pss_saltlen(signing_key, SALT_BYTES), ==, 1);
+    munit_assert_int(
+        EVP_DigestSign(signing, signature, &signature_length, attributes, sizeof attributes), ==,
+        1);
+    const size_t length = encode_signer(
+        encoded, sha256_content.signer, (TC_bytes){attributes, sizeof attributes},
+        (TC_bytes){parameters, sizeof parameters}, (TC_bytes){signature, signature_length});
+    munit_assert_int(TC_CMS_signer_info_read((TC_bytes){encoded, length}, &cms_policy, &limits,
+                                             (TC_TLV_frames){frames, FRAME_CAPACITY}, &work,
+                                             &signer),
+                     ==, TC_TLV_OK);
+    work = WORK_BUDGET;
+    munit_assert_int(TC_CMS_signer_verify_digest(
+                         &(TC_CMS_signer_verify_request){
+                             &signer, type, cms_policy, &key, &provider, &limits, {NULL, 0}},
+                         (TC_bytes){digest, sizeof digest}, &workspace, &work),
+                     ==, cases[i].expected);
+    EVP_MD_CTX_free(signing);
+  }
+  EVP_PKEY_free(generated);
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
       {"/signers", pss_signers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/sha1-content", pss_sha1_content, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/protected-parameters", pss_protected_parameters, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/cms/pss", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

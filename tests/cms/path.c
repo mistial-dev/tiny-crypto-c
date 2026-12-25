@@ -2105,6 +2105,43 @@ static signed_attribute ess_attribute(X509* cert, const EVP_MD* md, int issuer_s
   return out;
 }
 
+/* SigningCertificateV2 for f->leaf whose issuerSerial repeats the issuer
+ * directoryName names times. */
+static signed_attribute ess_issuer_names(path_fixture* f, unsigned names)
+{
+  signed_attribute out = {ess_v2_oid, {0}, 0};
+  uint8_t hash[TC_SHA256_DIGESTLEN], inner[sizeof out.value], general[sizeof out.value];
+  uint8_t serial_fields[sizeof out.value], directory[sizeof out.value];
+  static const uint8_t serial[] = {2, 1, 1};
+  unsigned char* name = NULL;
+  unsigned hash_length = 0;
+  const int name_length = i2d_X509_NAME(X509_get_issuer_name(f->leaf), &name);
+  munit_assert_int(name_length, >, 0);
+  const size_t directory_length =
+      cms_fixture_field(directory, sizeof directory, 0xa4, name, (size_t)name_length);
+  OPENSSL_free(name);
+  size_t length = 0;
+  for (unsigned i = 0; i < names; ++i) {
+    munit_assert_size(directory_length, <=, sizeof general - length);
+    memcpy(general + length, directory, directory_length);
+    length += directory_length;
+  }
+  length = cms_fixture_field(serial_fields, sizeof serial_fields, 0x30, general, length);
+  munit_assert_size(sizeof serial, <=, sizeof serial_fields - length);
+  memcpy(serial_fields + length, serial, sizeof serial);
+  length += sizeof serial;
+  munit_assert_int(EVP_Digest(f->leaf_der, f->leaf_length, hash, &hash_length, EVP_sha256(), NULL),
+                   ==, 1);
+  size_t identifier = cms_fixture_field(inner, sizeof inner, 4, hash, hash_length);
+  identifier +=
+      cms_fixture_field(inner + identifier, sizeof inner - identifier, 0x30, serial_fields, length);
+  length = cms_fixture_field(general, sizeof general, 0x30, inner, identifier);
+  length = cms_fixture_field(inner, sizeof inner, 0x30, general, length);
+  length = cms_fixture_field(out.value, sizeof out.value, 0x30, inner, length);
+  out.length = (int)length;
+  return out;
+}
+
 /* RFC 2634 section 5.4 and RFC 5035 sections 3 and 4: the first certificate
  * identifier names the certificate that verified the signature. */
 static MunitResult signing_certificate(const MunitParameter params[], void* user)
@@ -2120,7 +2157,7 @@ static MunitResult signing_certificate(const MunitParameter params[], void* user
       encode_certificate(other, f->intermediate_key, EVP_sha256(), other_der, sizeof other_der);
   munit_assert_size(other_length, >, 0);
 
-  enum { COUNT = 16 };
+  enum { COUNT = 18 };
   signed_attribute cases[COUNT][2];
   size_t counts[COUNT];
   TC_X509_path_status expected[COUNT];
@@ -2152,6 +2189,9 @@ static MunitResult signing_certificate(const MunitParameter params[], void* user
   munit_assert_int(letter, >, 0);
   issuer.value[letter] ^= 1;
   ONE(issuer, TC_X509_PATH_INVALID);
+  /* RFC 5035 section 4: the issuer is one directoryName and nothing else. */
+  ONE(ess_issuer_names(f, 1), TC_X509_PATH_VALID);
+  ONE(ess_issuer_names(f, 2), TC_X509_PATH_INVALID);
   /* SigningCertificateV2 with no certificate identifier. */
   ONE(((signed_attribute){ess_v2_oid, {0x30, 0x02, 0x30, 0x00}, 4}), TC_X509_PATH_INVALID);
   /* A certHash of the wrong length. */
@@ -2206,6 +2246,68 @@ static MunitResult signing_certificate(const MunitParameter params[], void* user
   return MUNIT_OK;
 }
 
+/* Candidates that share a key reuse one signed-attribute digest. Each still has
+ * to match the signing-certificate attribute. The embedded certificate is tried
+ * first. In the second pass it is the one named, passes the comparison and fails
+ * path validation, and the valid certificate from the source does not match. */
+static MunitResult signing_certificate_retry(const MunitParameter params[], void* user)
+{
+  path_fixture* f = user;
+  (void)params;
+  static const uint8_t id_data[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 7, 1};
+  uint8_t signed_digest[TC_CMS_SIGNED_DIGEST_BYTES], expired_der[CERT_CAPACITY];
+  /* Two embedded certificates and one from the source. */
+  TC_bytes index[INDEX_CAPACITY + 1];
+  const TC_CMS_path_workspace workspace = {
+      f->validation, f->search, index,         INDEX_CAPACITY + 1,
+      NULL,          0,         signed_digest, sizeof signed_digest};
+  /* Same key, names, serial and key identifier as f->leaf, expired before the
+   * evaluation time. */
+  X509* expired = make_certificate(f->leaf_key, "Leaf", f->intermediate);
+  munit_assert_int(ASN1_TIME_set_string_X509(X509_getm_notAfter(expired), "20250101000000Z"), ==,
+                   1);
+  add_extension(expired, NID_key_usage, "critical,digitalSignature");
+  add_extension(expired, NID_subject_key_identifier, "hash");
+  munit_assert_size(encode_certificate(expired, f->intermediate_key, EVP_sha256(), expired_der,
+                                       sizeof expired_der),
+                    >, 0);
+  const TC_bytes supplied_der[] = {{f->leaf_der, f->leaf_length}};
+  candidate_source supplied = {supplied_der, 1, 0, TC_TLV_OK, 0};
+  const TC_X509_store_source certificates = {&supplied, 1, 0, read_candidate, NULL};
+  combined_store_source combined = {&certificates, &f->external};
+  const TC_X509_store_source source = {&combined, 1, 1, combined_candidate, combined_anchor};
+
+  for (unsigned names_expired = 0; names_expired < 2; ++names_expired) {
+    const signed_attribute named =
+        ess_attribute(names_expired ? expired : f->leaf, EVP_sha256(), 0);
+    BIO* content = BIO_new_mem_buf(message, (int)f->message_length);
+    munit_assert_not_null(content);
+    CMS_ContentInfo* cms = CMS_sign(expired, f->leaf_key, NULL, NULL, f->cms_flags | CMS_PARTIAL);
+    munit_assert_not_null(cms);
+    add_cms_sequence_attribute(cms, named.oid, named.value, named.length);
+    munit_assert_int(CMS_add1_cert(cms, f->intermediate), ==, 1);
+    munit_assert_int(CMS_final(cms, content, NULL, f->cms_flags), ==, 1);
+    const int length = i2d_CMS_ContentInfo(cms, NULL);
+    munit_assert_int(length, >, 0);
+    munit_assert_size((size_t)length, <=, sizeof f->encoded);
+    unsigned char* cursor = f->encoded;
+    munit_assert_int(i2d_CMS_ContentInfo(cms, &cursor), ==, length);
+    const TC_CMS_path_options settings = {f->options, INDEX_CAPACITY + 1, CMS_CAPACITY, {0}};
+    const TC_CMS_validation_request request = {{f->encoded, (size_t)length}, 0,
+                                               {id_data, sizeof id_data},    &f->detached_input,
+                                               f->detached ? 1u : 0u,        {NULL, 0}};
+    TC_X509_search_report found;
+    size_t work = WORK_BUDGET;
+    munit_assert_int(
+        TC_CMS_signed_data_path_build(&request, &source, &settings, &workspace, &work, &found), ==,
+        names_expired ? TC_X509_PATH_INVALID : TC_X509_PATH_VALID);
+    CMS_ContentInfo_free(cms);
+    BIO_free(content);
+  }
+  X509_free(expired);
+  return MUNIT_OK;
+}
+
 /* RFC 6211 sections 2 and 3: the protected algorithms equal SignerInfo's. */
 static MunitResult algorithm_protection(const MunitParameter params[], void* user)
 {
@@ -2218,6 +2320,7 @@ static MunitResult algorithm_protection(const MunitParameter params[], void* use
   static const uint8_t sha256[] = {0x06, 9, 0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2, 1};
   static const uint8_t sha256_null[] = {0x06, 9, 0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2, 1, 5, 0};
   static const uint8_t sha384[] = {0x06, 9, 0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2, 2};
+  static const uint8_t sha256_integer[] = {0x06, 9, 0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2, 1, 2, 1, 1};
   static const uint8_t rsa_null[] = {0x06, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1, 5, 0};
   static const uint8_t rsa_absent[] = {0x06, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1};
   static const uint8_t rsa_sha256[] = {0x06, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 11, 5, 0};
@@ -2237,6 +2340,8 @@ static MunitResult algorithm_protection(const MunitParameter params[], void* use
   } cases[] = {
       {digest, signature, none, 1},
       {ALGORITHM(sha256_null), signature, none, 1},
+      /* Digest parameters are absent or NULL (RFC 5754 section 2). */
+      {ALGORITHM(sha256_integer), signature, none, 0},
       /* rsaEncryption allows NULL and absent parameters. ECDSA requires
        * them absent (RFC 5758 section 3.2). */
       {digest, f->rsa_signer ? (TC_bytes)ALGORITHM(rsa_absent) : (TC_bytes)ALGORITHM(ecdsa_null),
@@ -2374,6 +2479,8 @@ int main(int argc, char** argv)
                         MUNIT_TEST_OPTION_NONE, identifier_params},
                        {"/signing-certificate", signing_certificate, path_setup, path_teardown,
                         MUNIT_TEST_OPTION_NONE, identifier_params},
+                       {"/signing-certificate-retry", signing_certificate_retry, path_setup,
+                        path_teardown, MUNIT_TEST_OPTION_NONE, identifier_params},
                        {"/algorithm-protection", algorithm_protection, path_setup, path_teardown,
                         MUNIT_TEST_OPTION_NONE, identifier_params},
                        {"/distribution-points", distribution_points, path_setup, path_teardown,
