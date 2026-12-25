@@ -28,6 +28,7 @@ fn exceptions(bits: u32) -> PathExceptions {
         PathExceptions::ALLOW_NON_CA_ANCHOR,
         PathExceptions::ALLOW_SHA1,
         PathExceptions::ALLOW_WEAK_KEYS,
+        PathExceptions::ALLOW_NONCRITICAL_CONSTRAINTS,
     ]
     .into_iter()
     .filter(|one| bits & one.bits() != 0)
@@ -36,7 +37,7 @@ fn exceptions(bits: u32) -> PathExceptions {
     selected
 }
 
-/// Replay the anchor certificate cases of issues 100 and 101, written by
+/// Replay the anchor certificate cases of issues 99, 100 and 101, written by
 /// tests/x509/flat_cases.py, through path building and certificate validation.
 fn check_anchor_cases(job: &mut Workspace) {
     let cases = std::env::var_os("TC_X509_ANCHOR_CASES").expect("anchor case file");

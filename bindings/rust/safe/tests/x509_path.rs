@@ -11,6 +11,8 @@ use tiny_crypto_rust::x509::path::validate;
     tc_capability = "x509-path-discover"
 ))]
 use tiny_crypto_rust::x509::path::CertificateDer;
+#[cfg(tc_capability = "x509-path-validate")]
+use tiny_crypto_rust::x509::path::PathExceptions;
 #[cfg(any(
     tc_capability = "x509-path-discover",
     tc_capability = "x509-path-discover-source"
@@ -80,6 +82,14 @@ fn der(tag: u8, value: &[u8]) -> Vec<u8> {
 
 const SIGNATURE_OID: &[u8] = b"\x2a\x86\x48\x86\xf7\x0d\x01\x01\x0b";
 
+/// Options for [`anchor_fixture`]. Its 12-bit RSA key and its certificate
+/// without the RFC 5280 profile extensions need two named exceptions.
+#[cfg(tc_capability = "x509-path-validate")]
+fn fixture_options(mut options: PathOptions<'_>) -> PathOptions<'_> {
+    options.exceptions = PathExceptions::ALLOW_WEAK_KEYS | PathExceptions::ALLOW_PROFILE_VIOLATIONS;
+    options
+}
+
 fn anchor_fixture() -> (Vec<u8>, Vec<u8>, TrustAnchor<'static>) {
     // Same placeholder RSA key and certificate shape as the native anchor fixture.
     let name = b"\x30\x0c\x31\x0a\x30\x08\x06\x03\x55\x04\x03\x0c\x01A";
@@ -137,13 +147,13 @@ fn explicit_path_checks_the_requested_chain_and_verifier() {
     let (target, tbs, anchor) = anchor_fixture();
     let issuer = anchor.public_key;
     let chain = [CertificateDer::new(&target)];
-    let mut options = PathOptions::new(
+    let mut options = fixture_options(PathOptions::new(
         UtcTime::new(2026, 1, 1, 0, 0, 0).unwrap(),
         LIMITS,
         2,
         8192,
         100_000,
-    );
+    ));
     let mut arena: Vec<_> = (0..CAPACITY.storage_len().unwrap())
         .map(|_| PathStorage::new())
         .collect();
@@ -381,13 +391,13 @@ fn discovers_an_anchor_after_a_failed_branch() {
         candidates: &candidates,
         anchors: &anchors,
     };
-    let mut options = PathOptions::new(
+    let mut options = fixture_options(PathOptions::new(
         UtcTime::new(2026, 1, 1, 0, 0, 0).unwrap(),
         LIMITS,
         2,
         8192,
         100_000,
-    );
+    ));
     let mut arena: Vec<_> = (0..CAPACITY.storage_len().unwrap())
         .map(|_| PathStorage::new())
         .collect();
@@ -497,13 +507,13 @@ fn discovers_from_bounded_source_callbacks() {
         cost: Cell::new(20),
         failure: Cell::new(None),
     };
-    let options = PathOptions::new(
+    let options = fixture_options(PathOptions::new(
         UtcTime::new(2026, 1, 1, 0, 0, 0).unwrap(),
         LIMITS,
         2,
         8192,
         100_000,
-    );
+    ));
     let mut arena: Vec<_> = (0..CAPACITY.storage_len().unwrap())
         .map(|_| PathStorage::new())
         .collect();

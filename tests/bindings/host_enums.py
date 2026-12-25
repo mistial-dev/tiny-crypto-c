@@ -38,7 +38,8 @@ def normalized(name):
 
 def path_exception_enum():
     """The TC_X509_PATH_ALLOW_* macros as an enum, so that Clang supplies their values."""
-    names = ("PROFILE_VIOLATIONS", "EXPIRED_ANCHOR", "NON_CA_ANCHOR", "SHA1", "WEAK_KEYS")
+    names = ("PROFILE_VIOLATIONS", "EXPIRED_ANCHOR", "NON_CA_ANCHOR", "SHA1", "WEAK_KEYS",
+             "NONCRITICAL_CONSTRAINTS")
     members = ", ".join(f"PATH_{name} = TC_X509_PATH_ALLOW_{name}" for name in names)
     return f"enum {{ PATH_NONE = 0, {members} }};\n"
 
@@ -138,7 +139,8 @@ def check_values(test, bindings):
 
     compare(crypto.PathExceptions, "PathExceptions", "PATH_NONE", "PATH_",
             aliases={name: f"ALLOW_{name}" for name in
-                     ("PROFILE_VIOLATIONS", "EXPIRED_ANCHOR", "NON_CA_ANCHOR", "SHA1", "WEAK_KEYS")})
+                     ("PROFILE_VIOLATIONS", "EXPIRED_ANCHOR", "NON_CA_ANCHOR", "SHA1", "WEAK_KEYS",
+                      "NONCRITICAL_CONSTRAINTS")})
     compare(crypto.ApduFormat, "ApduFormat", "APDU_SHORT", "APDU_")
     compare(crypto.ApduKind, "ApduKind", "APDU_STANDARD", "APDU_")
     compare(crypto.ApduStatusClass, "ApduStatusClass", "APDU_SW_SUCCESS", "APDU_SW_")

@@ -3190,7 +3190,7 @@ def check_piv_proofs(crypto, enabled):
 
 
 def check_x509_anchor_exceptions(crypto, enabled):
-    """Replay the anchor certificate cases of issues 100 and 101 with each exception.
+    """Replay the anchor certificate cases of issues 99, 100 and 101 with each exception.
 
     The case certificates use ECDSA, so only the full profile runs them.
     """
