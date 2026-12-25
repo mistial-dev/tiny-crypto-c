@@ -2680,6 +2680,12 @@ class PathPolicy:
     """Most intermediates the path may hold, or None for no limit. The target and
     self-issued intermediates are left out, so 0 means the anchor issued the
     target (RFC 5280 section 6.1.4(l))."""
+    baseline_requirements: bool = False
+    """Require a TLS server path that follows the CA/Browser Forum TLS Baseline
+    Requirements 2.3.2, with the target as the server certificate. validate_bare
+    then raises NotImplementedError, since the root certificate is needed.
+    exceptions leaves these rules in force. Public suffixes, internal names,
+    reserved addresses, revocation and host name matching are not covered."""
 
     def __post_init__(self):
         _max_depth(self.max_depth)
@@ -2693,6 +2699,13 @@ class PathReport(NamedTuple):
     """Indices into the provided candidates, ordered from the anchor toward the target."""
     policies: tuple[bytes, ...]
     work_used: int
+
+
+def _path_flags(policy):
+    flags = _unsigned(policy.flags, 0xffffffff)
+    if not isinstance(policy.baseline_requirements, bool):
+        raise TypeError("baseline_requirements must be a bool")
+    return flags | (_Native.X509_PATH_BASELINE_REQUIREMENTS if policy.baseline_requirements else 0)
 
 
 class VerifiedOcsp(NamedTuple):
@@ -2818,7 +2831,7 @@ class PathWorkspace:
         output = (ffi.c_size_t * (4 + len(records.candidates)))()
         accepted = (_Span * self._policies)()
         args = (ffi.byref(self._workspace), build, _Span.borrow(target), ffi.byref(trust),
-                _Span.borrow(spki), initial, len(initial), _unsigned(policy.flags, 0xffffffff),
+                _Span.borrow(spki), initial, len(initial), _path_flags(policy),
                 _unsigned(policy.skew_seconds, 0xffffffff), limits, work, output, len(output),
                 accepted, len(accepted))
         with self._lock:

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::host::{
-    ffi::{TC_FFI_LIMIT, TC_FFI_UNSUPPORTED},
+    ffi::{constants, TC_FFI_LIMIT, TC_FFI_UNSUPPORTED},
     parse::{Error, ParseLimits},
     validation::{PathExceptions, Revocation, Trust, UtcTime},
     x509_path::{Capacity, Policy, Workspace},
@@ -45,7 +45,9 @@ fn check_regression_cases(job: &mut Workspace) {
     assert!(cases.lines().count() > 0);
     for line in cases.lines() {
         let fields: Vec<_> = line.split('\t').collect();
-        let allowed = exceptions(fields[1].parse().unwrap());
+        let flags: u32 = fields[1].parse().unwrap();
+        let baseline = constants::X509_PATH_BASELINE_REQUIREMENTS as u32;
+        let allowed = exceptions(flags & !baseline);
         let skew: u32 = fields[2].parse().unwrap();
         let part = |from: usize, to: usize| fields[3][from..to].parse::<u16>().unwrap();
         let at = UtcTime {
@@ -78,6 +80,7 @@ fn check_regression_cases(job: &mut Workspace) {
             );
             policy.skew_seconds = skew;
             policy.exceptions = allowed;
+            policy.baseline_requirements = flags & baseline != 0;
             policy.max_depth = max_depth;
             let built = job.build(&target, &anchors, &candidates, &policy);
             assert_eq!(built.is_ok(), build == "valid", "{name}: {built:?}");

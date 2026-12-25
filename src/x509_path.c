@@ -5,6 +5,7 @@
 #include "tlv_internal.h"
 #if TC_X509_NEEDS_PATH
 #include "x509_path_internal.h"
+#include "x509_baseline_internal.h"
 #include "x509_profile_internal.h"
 #include "x509_store_anchor_internal.h"
 #include "x509_strength_internal.h"
@@ -621,10 +622,10 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
         tc_x509_extension_never_critical(&extension))
       return TC_TLV_INVALID;
     /* RFC 5280 sections 4.2.1.10, 4.2.1.11 and 4.2.1.14. */
-    if (!extension.critical && !tc_x509_noncritical_constraints_allowed(flags) &&
-        !trust_anchor_info &&
-        (id == TC_PKI_EXT_NAME_CONSTRAINTS || id == TC_PKI_EXT_POLICY_CONSTRAINTS ||
-         id == TC_PKI_EXT_INHIBIT_ANY_POLICY))
+    if (!extension.critical && !trust_anchor_info &&
+        ((id == TC_PKI_EXT_NAME_CONSTRAINTS && !tc_x509_noncritical_names_allowed(flags)) ||
+         ((id == TC_PKI_EXT_POLICY_CONSTRAINTS || id == TC_PKI_EXT_INHIBIT_ANY_POLICY) &&
+          !tc_x509_noncritical_constraints_allowed(flags))))
       return TC_TLV_INVALID;
     if (extension.critical && id != TC_PKI_EXT_SUBJECT_KEY_IDENTIFIER &&
         id != TC_PKI_EXT_AUTHORITY_KEY_IDENTIFIER && id != TC_PKI_EXT_KEY_USAGE &&
@@ -997,6 +998,24 @@ static TC_X509_path_status path_usage_phase(const path_validation* v)
   return path_pass_status(result, accepted);
 }
 
+/* TC_X509_PATH_BASELINE_REQUIREMENTS. It runs last, on a path that the other
+ * checks accept. A build without the profile cannot evaluate it. */
+static TC_NOINLINE TC_X509_path_status path_baseline_phase(const path_validation* v)
+{
+  if (!(v->options->flags & TC_X509_PATH_BASELINE_REQUIREMENTS))
+    return TC_X509_PATH_VALID;
+#if TC_ENABLE_X509_BASELINE_REQUIREMENTS
+  tc_x509_extension_workspace workspace;
+  workspace.oids = v->workspace->oids;
+  workspace.oid_capacity = v->workspace->oid_capacity;
+  workspace.names = v->names;
+  const TC_TLV_result result = tc_x509_baseline_check(&v->input, v->anchor, &workspace, v->work);
+  return result == TC_TLV_OK ? TC_X509_PATH_VALID : tc_x509_path_status(result);
+#else
+  return TC_X509_PATH_UNSUPPORTED;
+#endif
+}
+
 /* Write the outputs of RFC 5280 section 6.1.6: the target's public key and
  * the valid policy set. work_used counts the units spent since initial_work. */
 static TC_X509_path_status path_result_write(const path_validation* v, size_t initial_work,
@@ -1055,6 +1074,8 @@ TC_X509_path_status tc_x509_path_validate_anchor(const TC_bytes* chain, size_t c
     status = path_policy_phase(&v);
   if (status == TC_X509_PATH_VALID)
     status = path_usage_phase(&v);
+  if (status == TC_X509_PATH_VALID)
+    status = path_baseline_phase(&v);
   if (status == TC_X509_PATH_VALID)
     status = path_result_write(&v, initial_work, out);
   return status;

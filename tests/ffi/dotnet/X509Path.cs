@@ -47,7 +47,7 @@ internal static unsafe partial class Program
         RequireOverflow(() => job.Validate(card, root, [issuer], policy with { Limits = limits with { Work = 0 } }));
     }
 
-    /// <summary>Replay the exception and depth cases of issues 99 to 101, 103 and 118
+    /// <summary>Replay the exception and depth cases of issues 99 to 101, 103, 111 and 118
     /// through path building and certificate validation.</summary>
     private static void CheckAnchorExceptions(PathWorkspace job)
     {
@@ -57,14 +57,19 @@ internal static unsafe partial class Program
         int count = 0;
         foreach (var test in file.RootElement.GetProperty("cases").EnumerateArray())
         {
-            if (test.GetProperty("issue").GetInt32() is not (99 or 100 or 101 or 103 or 118))
+            if (test.GetProperty("issue").GetInt32() is not (99 or 100 or 101 or 103 or 111 or 118) ||
+                // The CRL cases of issue 111 are for the native reader.
+                test.GetProperty("issue").GetInt32() == 111 &&
+                test.GetProperty("crls").GetArrayLength() != 0)
                 continue;
             uint Setting(string key) => test.TryGetProperty("settings", out var settings) &&
                 settings.TryGetProperty(key, out var value)
                     ? uint.Parse(value.GetString()!, CultureInfo.InvariantCulture) : 0;
             ReadOnlyMemory<byte>[] List(string key) => test.GetProperty(key).EnumerateArray()
                 .Select(item => (ReadOnlyMemory<byte>)item.GetBytesFromBase64()).ToArray();
-            var exceptions = (PathExceptions)Setting("TC_X509_FLAGS");
+            uint flags = Setting("TC_X509_FLAGS");
+            uint baseline = flags & (uint)NativeConstants.X509PathBaselineRequirements;
+            var exceptions = (PathExceptions)(flags - baseline);
             uint skew = Setting("TC_X509_SKEW");
             // Zero is a depth limit, so only a missing setting leaves depth unlimited.
             int? depth = test.TryGetProperty("settings", out var settings) &&
@@ -81,14 +86,15 @@ internal static unsafe partial class Program
             bool valid = test.GetProperty("path").GetString() == "valid";
             string name = test.GetProperty("name").GetString()!;
             var policy = new PathPolicy(at, limits, SkewSeconds: skew, Exceptions: exceptions,
-                MaxDepth: depth);
+                MaxDepth: depth, BaselineRequirements: baseline != 0);
             // Path building takes no CRLs, and its certificate limit is fixed.
             bool bounded = Setting("TC_X509_MAX_CERTIFICATES") != 0;
             if (crls.Length == 0 && !bounded)
                 Require(Accepts(() => job.Build(target, anchors, candidates, policy)) == valid,
                     $"Path building: {name}");
             ++count;
-            if (skew != 0 || bounded)
+            // Certificate validation has no TLS server profile.
+            if (skew != 0 || bounded || baseline != 0)
                 continue;
             var trust = new ValidationTrust(anchors, candidates, crls)
             { Exceptions = exceptions, MaxDepth = depth };

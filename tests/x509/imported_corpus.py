@@ -29,6 +29,9 @@ from imported_corpus_review import DEVIATIONS, OMITTED
 from path_corpus import PATH_STATUSES, CaseFailure, run_values
 
 SUITES = ("boringssl", "openssl")
+BASELINE_REQUIREMENTS = 16384  # TC_X509_PATH_BASELINE_REQUIREMENTS
+BASELINE_VALID = "boringssl/verify/AllPaths"
+BASELINE_CASES = 24
 REVOCATION_STATUSES = ("unrevoked", "revoked", "invalid", "unsupported", "crl_invalid")
 ACCEPTED = ("valid", "valid/unrevoked", "accept")
 REJECTED_UPSTREAM = ("invalid", "reject", "valid/revoked", "unknown")
@@ -151,6 +154,37 @@ def check_review(cases, omitted):
         raise AssertionError(f"Omitted items changed: {changed}")
 
 
+def baseline_cases(cases):
+    """The path cases the Baseline Requirements profile decides: those the
+    default checks accept and upstream rejects, plus the one that stays valid."""
+    accepted = {identifier: "invalid" for identifier, (case, _) in cases.items()
+                if case["kind"] == "path" and case["upstream"] == "invalid"
+                and DEVIATIONS.get(identifier, ("",))[0] == "valid"}
+    return {**accepted, BASELINE_VALID: "valid"}
+
+
+def check_baseline(reader, cases):
+    """Run the cases of baseline_cases with TC_X509_PATH_BASELINE_REQUIREMENTS.
+    The fixtures predate the profile and often break several of its rules, so
+    the regression vectors test each rule on its own."""
+    selected = baseline_cases(cases)
+    if len(selected) != BASELINE_CASES:
+        raise AssertionError(f"Changed profile case count: {len(selected)}")
+
+    def failure(identifier):
+        case, objects = cases[identifier]
+        settings = dict(case.get("settings") or {})
+        flags = int(settings.get("TC_X509_FLAGS", 0)) | BASELINE_REQUIREMENTS
+        case = {**case, "settings": {**settings, "TC_X509_FLAGS": str(flags)}}
+        outcome = path_outcome(reader, case, objects, selected[identifier])
+        if outcome.partition("/")[0] != selected[identifier]:
+            return f"{identifier} under the profile: {outcome}"
+        return None
+
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        return [text for text in pool.map(failure, selected) if text]
+
+
 def report(cases, outcomes, omitted):
     print("case\tupstream\toutcome\trecorded\tflag")
     for identifier, (case, _) in cases.items():
@@ -196,6 +230,7 @@ def main():
                 f"recorded {DEVIATIONS.get(identifier, ('none',))[0]}"
                 for identifier, (case, _) in cases.items()
                 if not matches(case, outcomes[identifier])]
+    failures += check_baseline(args.reader, cases)
     if failures:
         raise SystemExit("Imported cases failed:\n" + "\n".join(failures))
     check_review(cases, omitted)

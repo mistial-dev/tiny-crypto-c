@@ -234,6 +234,61 @@ Every binding takes the same bits and defaults to none:
 | Python    | `Trust.exceptions`, `PathPolicy.exceptions`           | `verify_ocsp(..., exceptions=)`     |
 | .NET      | `ValidationTrust.Exceptions`, `PathPolicy.Exceptions` | the `exceptions` argument of verify |
 
+### TLS server profile
+
+`TC_X509_PATH_BASELINE_REQUIREMENTS` checks a TLS server path against the CA/Browser Forum
+[TLS Baseline Requirements](https://cabforum.org/working-groups/server/baseline-requirements/),
+version 2.3.2 of 3 December 2026. It is off by default, because PIV, TWIC and private PKI follow
+other rules. The rules run after the RFC 5280 checks, and the exception flags leave them in force.
+
+```c
+options.flags |= TC_X509_PATH_BASELINE_REQUIREMENTS;
+```
+
+C and C++ set the flag bit. Safe Rust, Rust FFI and Python set `baseline_requirements`, and .NET
+sets `PathPolicy.BaselineRequirements`. The anchor must be built from the root certificate, so an
+anchor given as a name and key returns `TC_X509_PATH_UNSUPPORTED`. So does a build without
+`TC_ENABLE_X509_BASELINE_REQUIREMENTS` (Cargo feature `x509-baseline-requirements`). That switch is
+on in the desktop profile and the `full` target. Certificate and card validation, CRL signer paths
+and OCSP responder paths are not TLS server paths and stay outside the profile.
+
+| Certificates   | Rules checked                                                                                                                                                               | Sections              |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| All            | Version 3. RSA of 2048 bits or more, divisible by 8, or P-256, P-384 or P-521, with the listed `AlgorithmIdentifier` encodings                                              | 6.1.5, 7.1.1, 7.1.3.1 |
+| Path           | Serial number above zero and below 2^159. The listed signature algorithms for the issuer's key                                                                              | 7.1.2, 7.1.3.2        |
+| Path           | `authorityKeyIdentifier` holds only a `keyIdentifier`, equal to the issuer's `subjectKeyIdentifier`                                                                         | 7.1.2.11.1            |
+| Path           | A non-critical `cRLDistributionPoints`, also when `revocation_follows` would accept a critical one                                                                          | 7.1.2                 |
+| Root           | Critical `basicConstraints` and `keyUsage` with `keyCertSign` and `cRLSign`, a `subjectKeyIdentifier`, no `extendedKeyUsage`, a matching `authorityKeyIdentifier` if any    | 7.1.2.1               |
+| Subordinate CA | The root's CA rules. `extendedKeyUsage`, when present, has `serverAuth` and none of the refused purposes, or is `anyExtendedKeyUsage` alone                                 | 7.1.2.2, 7.1.2.10     |
+| Server         | `cA` FALSE, no `pathLenConstraint`, no `nameConstraints`                                                                                                                    | 7.1.2.7, 7.1.2.7.8    |
+| Server         | Non-critical `extendedKeyUsage` with `serverAuth`, without `anyExtendedKeyUsage`, `codeSigning`, `emailProtection`, `timeStamping`, `OCSPSigning` or precertificate signing | 7.1.2.7.10            |
+| Server         | A critical `keyUsage`, if present, that suits an RSA or EC server key                                                                                                       | 7.1.2.7.11            |
+| Server         | Exactly one reserved certificate policy and no `anyPolicy`                                                                                                                  | 7.1.2.7.9, 7.1.6.1    |
+| Server         | `subjectAltName` with only dNSName and iPAddress entries, critical exactly when the subject is empty                                                                        | 7.1.2.7.12            |
+| Server         | dNSNames of two or more labels below any wildcard, a non-numeric top label, only `xn--` reserved labels, no reverse zone from 2026-03-15                                    | 3.2.2.6, 7.1.2.7.12   |
+| Server         | At most one common name, UTF8String or PrintableString, equal to a `subjectAltName` entry in its required text form                                                         | 7.1.4.2, 7.1.4.3      |
+| Server         | Validity of at most 398, 200, 100 or 47 days, by `notBefore`                                                                                                                | 6.3.2                 |
+
+The profile also accepts a non-critical `nameConstraints` extension in a CA certificate (sections
+7.1.2.5.2 and 7.1.2.10.8).
+
+Not checked:
+
+- Public suffixes. A wildcard directly under a two-label suffix such as `*.co.uk` passes, because
+  the library ships no suffix list (section 3.2.2.6).
+- Internal names under an unregistered top-level domain, and reserved IP addresses, which need the
+  IANA registries (sections 1.6.1 and 7.1.2.7.12).
+- The Punycode content of `xn--` labels.
+- Subject attributes other than the common name, name encoding and `certificatePolicies` of CA
+  certificates.
+- `authorityInformationAccess` and `cRLDistributionPoints`, certificate transparency timestamps and
+  serial number entropy.
+- The root's serial number, signature and validity period beyond the RFC 5280 checks. The anchor
+  record does not keep them.
+- A CA without `extendedKeyUsage` passes, since a cross-certificate may omit it.
+- OCSP responder certificates, CRL and OCSP contents and their issuance intervals.
+- Matching the requested host name against `subjectAltName` stays with the application.
+
 ### Key and signature strength
 
 The PKIX RFCs set no minimum strength. The defaults follow NIST SP 800-131A Rev. 2, which limits

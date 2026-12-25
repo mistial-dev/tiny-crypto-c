@@ -3197,6 +3197,7 @@ def check_x509_anchor_exceptions(crypto, enabled):
     from datetime import timedelta
     from tiny_crypto import (ParseLimits, PathExceptions, PathPolicy, Revocation, Trust,
                              ValidationError)
+    from tiny_crypto_constants import Native
 
     if not enabled:
         return
@@ -3207,12 +3208,13 @@ def check_x509_anchor_exceptions(crypto, enabled):
     limits = ParseLimits(4096, 4096, 512, 16, 1_000_000)
     job = crypto.path_workspace()
     for case in replay_cases():
-        exceptions = PathExceptions(case["flags"])
+        baseline = case["flags"] & Native.X509_PATH_BASELINE_REQUIREMENTS
+        exceptions = PathExceptions(case["flags"] - baseline)
         at, target, anchors, depth = case["at"], case["target"], case["anchors"], case["depth"]
         # The host path workspace fixes its certificate limit.
         if case["build"] and case["max_certificates"] is None:
             policy = PathPolicy(at, limits, skew_seconds=case["skew"], exceptions=exceptions,
-                                max_depth=depth)
+                                max_depth=depth, baseline_requirements=bool(baseline))
             build = (job.build, target, anchors, case["candidates"], policy)
             if case["build"] == "valid":
                 build[0](*build[1:])

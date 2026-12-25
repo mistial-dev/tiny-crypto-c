@@ -16,9 +16,10 @@ from datetime import datetime
 import json
 from pathlib import Path
 
-# 99 to 101 are the profile and anchor exceptions, 103 the depth limit, and 118
-# the weak key and SHA-1 exceptions.
-ISSUES = (99, 100, 101, 103, 118)
+# 99 to 101 are the profile and anchor exceptions, 103 the depth limit, 111 the
+# Baseline Requirements profile and 118 the weak key and SHA-1 exceptions.
+ISSUES = (99, 100, 101, 103, 111, 118)
+BASELINE_REQUIREMENTS = 16384  # TC_X509_PATH_BASELINE_REQUIREMENTS
 CASES = Path(__file__).resolve().parents[1] / "vectors/x509/regression/cases.json"
 
 
@@ -31,7 +32,9 @@ def replay_cases(cases=CASES):
     or certificate limit and requires revocation evidence for a CRL case."""
     selected = []
     for case in json.loads(Path(cases).read_text())["cases"]:
-        if case["issue"] not in ISSUES:
+        # The CRL cases of issue 111 combine the path profile with revocation,
+        # which these clients cannot do. The native reader replays them.
+        if case["issue"] not in ISSUES or (case["issue"] == 111 and case["crls"]):
             continue
         settings = dict(case.get("settings") or {})
         flags = int(settings.pop("TC_X509_FLAGS", 0))
@@ -43,7 +46,8 @@ def replay_cases(cases=CASES):
             raise ValueError("unsupported regression case: " + case["name"])
         decode = lambda values: [base64.b64decode(value, validate=True) for value in values]
         build = None if case["crls"] else case["path"]
-        validate = None if skew or maximum else case["path"]
+        # Certificate validation has no TLS server profile.
+        validate = None if skew or maximum or flags & BASELINE_REQUIREMENTS else case["path"]
         if case["crls"] and case.get("revocation") != "unrevoked":
             validate = "invalid"
         selected.append({**case, "flags": flags, "skew": skew, "build": build,

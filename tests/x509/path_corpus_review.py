@@ -90,7 +90,7 @@ LIMBO_DEVIATIONS = {
                   "cve::cve-2024-0567 accepts the same kind of anchor."),
     "webpki::nc::permitted-dns-match-noncritical":
         ("invalid", "RFC 5280 section 4.2.1.10 requires critical nameConstraints. The CA/Browser "
-                    "Forum exception needs its own profile (issue #111)."),
+                    "Forum exception is TC_X509_PATH_BASELINE_REQUIREMENTS."),
 }
 
 HOSTNAME = ("valid", "The upstream rejection also requires service identity matching "
@@ -140,6 +140,20 @@ LIMBO_PATH_ONLY = {
         "webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf",
         "webpki::san::san-critical-with-nonempty-subject",
     ), WEBPKI),
+}
+
+# Outcomes with TC_X509_PATH_BASELINE_REQUIREMENTS over the webpki cases. Cases
+# listed here end otherwise than "invalid". The
+# upstream fixtures predate the profile: nearly every server certificate lacks
+# certificatePolicies and is valid for centuries, and roots carry a non-critical
+# keyUsage. Cases that upstream accepts are therefore rejected too, and the
+# rules are tested one at a time in the regression vectors (issue 111).
+_UNSUPPORTED_ROOT_KEY = ("unsupported", "The root's key cannot verify signatures here, so path "
+                         "building stops before the profile.")
+LIMBO_BASELINE = {
+    "webpki::cryptographydotio-chain": ("valid", "A chain issued by a public CA."),
+    "webpki::forbidden-dsa-root": _UNSUPPORTED_ROOT_KEY,
+    "webpki::forbidden-rsa-not-divisible-by-8-in-root": _UNSUPPORTED_ROOT_KEY,
 }
 
 PKITS_CASES = {

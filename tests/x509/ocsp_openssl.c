@@ -468,6 +468,13 @@ TC_TEST(ca_signed)
   request = target_request(build_response(&spec, response_bytes));
   request.path_flags = TC_X509_PATH_ALLOW_SHA1;
   munit_assert_int(verify_with(&request, &result), ==, TC_TLV_OK);
+  /* A responder path is no TLS server path. */
+  request.path_flags |= TC_X509_PATH_BASELINE_REQUIREMENTS;
+  size_t work = 20000000;
+  memset(&result, 0x5a, sizeof result);
+  munit_assert_int(TC_X509_ocsp_response_verify(&request, &fixture.workspace, &work, &result), ==,
+                   TC_TLV_ARGUMENT);
+  ocsp_assert_untouched(&result);
   /* The unrelated CA signs byName with its own name: no authorized signer. */
   spec = response_by(pki.other_ca, pki.other_key);
   spec.flags = OCSP_NOCERTS;

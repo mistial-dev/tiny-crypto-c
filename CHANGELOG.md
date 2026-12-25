@@ -58,6 +58,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   peer identity (RFC 9525 section 6), revocation, the leaf EC point and proof of possession. The
   client example gains an exact host comparison, and `TC_X509_general_name_within` warns against use
   as a hostname check (#127).
+- `TC_X509_PATH_BASELINE_REQUIREMENTS` adds the CA/Browser Forum TLS Baseline Requirements 2.3.2 to
+  path validation. It is off by default. See [TLS server profile](docs/x509-path.md#tls-server-profile).
+  ([#111](https://github.com/mistial-dev/tiny-crypto-c/issues/111))
 - `max_depth` in `TC_X509_path_options` and `TC_validation_certificate_policy` limits the
   intermediates in a path. Self-issued certificates are free, as in RFC 5280 section 6.1.4(l), and
   `max_certificates` remains the resource bound.

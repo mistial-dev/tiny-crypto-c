@@ -65,8 +65,18 @@ TC_TLV_result tc_x509_dns_name_conforms(TC_bytes name, size_t* work);
 TC_TLV_result tc_x509_profile_dns_names(TC_bytes san, const TC_TLV_limits* limits,
                                         TC_TLV_frames frames, size_t* work, unsigned flags);
 
-/* 1 when flags leave a non-critical nameConstraints, policyConstraints or
- * inhibitAnyPolicy extension acceptable. */
+/* 1 when flags leave a non-critical nameConstraints extension acceptable. The
+ * Baseline Requirements profile allows one (BR 2.3.2 sections 7.1.2.5.2 and
+ * 7.1.2.10.8). */
+static inline int tc_x509_noncritical_names_allowed(unsigned flags)
+{
+  return (flags &
+          (TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS | TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS |
+           TC_X509_PATH_BASELINE_REQUIREMENTS)) != 0;
+}
+
+/* 1 when flags leave a non-critical policyConstraints or inhibitAnyPolicy
+ * extension acceptable. */
 static inline int tc_x509_noncritical_constraints_allowed(unsigned flags)
 {
   return (flags & (TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS |

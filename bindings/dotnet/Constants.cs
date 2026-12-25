@@ -1239,6 +1239,8 @@ public static class NativeConstants
     public const int X509PathAllowSha1 = 4096;
     /// <summary>Accept keys below 112-bit strength: RSA under 2048 bits and curves under 224 bits. The build must also support the size. See <c>TC_X509_PATH_ALLOW_WEAK_KEYS</c>.</summary>
     public const int X509PathAllowWeakKeys = 8192;
+    /// <summary>Require a TLS server path that follows the CA/Browser Forum TLS Baseline Requirements 2.3.2. Needs an anchor built from the root certificate. See <c>TC_X509_PATH_BASELINE_REQUIREMENTS</c>.</summary>
+    public const int X509PathBaselineRequirements = 16384;
     /// <summary>The operation failed. Check the function's input and state requirements. See <c>TC_X509_PATH_ERROR</c>.</summary>
     public const int X509PathError = -6;
     /// <summary>Every certificate path exception bit. Each one accepts paths that the default checks reject. See <c>TC_X509_PATH_EXCEPTIONS</c>.</summary>

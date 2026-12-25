@@ -1328,6 +1328,13 @@ TC_TEST(validation_phases)
        .initial_policy2 = 1,
        .status = TC_X509_PATH_INVALID,
        .work = 9460},
+      /* The Baseline Requirements profile runs last. An anchor given as a name
+       * and key leaves its root rules unchecked. */
+      {.ca = "GoodCACert.crt",
+       .ee = "ValidCertificatePathTest1EE.crt",
+       .flags = TC_X509_PATH_BASELINE_REQUIREMENTS,
+       .status = TC_X509_PATH_UNSUPPORTED,
+       .work = 9869},
       /* Usage: a required purpose that the target lacks, then an optional one. */
       {.ca = "GoodCACert.crt",
        .ee = "ValidCertificatePathTest1EE.crt",
