@@ -2,25 +2,41 @@
 
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-# Tiny-Crypto · Embedded cryptography and smart card validation
+# Tiny-Crypto · A full crypto library that builds tiny programs
 
 [![CI](https://github.com/mistial-dev/tiny-crypto-c/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mistial-dev/tiny-crypto-c/actions/workflows/ci.yml)
 [![License: GPL v2+](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
 [![CLA assistant](https://cla-assistant.io/readme/badge/mistial-dev/tiny-crypto-c)](https://cla-assistant.io/mistial-dev/tiny-crypto-c)
 
-Tiny-Crypto is a family of open-source cryptography libraries for C, C++, Rust, .NET
-and Python. A microcontroller and a desktop application can use the same C99 code to
-protect packets with AES-GCM, verify signed firmware or validate PIV and TWIC cards offline.
+Tiny-Crypto covers a lot: authenticated encryption, hashes, key derivation, RSA and elliptic curves,
+X.509 path validation with revocation, CMS, and the protocols that PIV, TWIC, DESFire and
+GlobalPlatform cards use. Your program carries only the parts it calls. You pick the operations at
+build time, the linker drops everything else, and nothing in the C library allocates memory.
 
-Choose the operations you need at build time. A sensor can link a single SHA-256
-operation. A card reader can build X.509 certificate paths and check revocation.
-The C API uses caller-owned buffers and workspaces in both builds.
+These are complete programs for a Raspberry Pi Pico 2 (RP2350), startup code included:
+
+| Program                                               |     Flash |
+| ----------------------------------------------------- | --------: |
+| Empty program                                         | 100 bytes |
+| SHA-256                                               |   1.7 KiB |
+| AES-128-GCM                                           |   3.2 KiB |
+| Verify an ECDSA P-256 signature                       |   4.2 KiB |
+| Verify an RSA-2048 signature                          |   5.5 KiB |
+| Validate an X.509 chain with P-256 keys, ASCII names  |  44.8 KiB |
+| Read a PIV card, validate it and check for revocation | 186.4 KiB |
+
+[Embedded sizes](docs/embedded-sizes.md) has 19 programs with their RAM and stack use, the same set
+on the Flipper Zero's STM32WB55, and the command that measures them. For an 8-bit AVR, see the
+[benchmarks](docs/benchmarks.md).
+
+The same C99 code runs on a desktop. Python, .NET and Rust call it too, so a server can apply the
+checks a card reader applies.
 
 ## Choose a language
 
 | Library                                                               | Language      | Packages                                                                                                                                                           | How you use it                                                                                      |
 | --------------------------------------------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
-| [Tiny-Crypto-C](https://tiny-crypto.mistial.dev/c/)                   | C99 and C++11 | [PlatformIO](https://registry.platformio.org/libraries/mistial/tiny-crypto-c) · [Flipper source](https://github.com/mistial-dev/tiny-crypto-c/tree/flipper-v3.0.0) | Select firmware features at compile time and budget [flash, RAM and stack](docs/benchmarks.md).     |
+| [Tiny-Crypto-C](https://tiny-crypto.mistial.dev/c/)                   | C99 and C++11 | [PlatformIO](https://registry.platformio.org/libraries/mistial/tiny-crypto-c) · [Flipper source](https://github.com/mistial-dev/tiny-crypto-c/tree/flipper-v3.0.1) | Select firmware features at compile time and budget [flash, RAM and stack](docs/benchmarks.md).     |
 | [Tiny-Crypto-Rust](https://tiny-crypto.mistial.dev/rust/)             | Rust          | crates.io · [Safe API](https://crates.io/crates/tiny-crypto-rust) · [Raw bindings](https://crates.io/crates/tiny-crypto-c-sys)                                     | Choose operations with Cargo features and use the safe `no_std` API or raw bindings.                |
 | [OpenPhysical.TinyCryptoNet](https://tiny-crypto.mistial.dev/dotnet/) | .NET 8        | [NuGet](https://www.nuget.org/packages/OpenPhysical.TinyCryptoNet)                                                                                                 | Pass spans to a managed assembly with no third-party managed dependencies.                          |
 | [Tiny-Crypto-Python](https://tiny-crypto.mistial.dev/python/)         | Python 3.9+   | [PyPI](https://pypi.org/project/tiny-crypto-python/)                                                                                                               | Import `tiny_crypto` and load a matching native library to verify signatures or run card protocols. |
@@ -30,37 +46,41 @@ operations each client exposes through the [host ABI](docs/ffi.md).
 
 ## Features
 
-- **Embedded firmware.** Start with [Arduino and PlatformIO](docs/building.md#platformio),
-  [ESP-IDF](docs/esp32-p4.md) or [Flipper Zero](docs/flipper.md). Compare
-  [flash, RAM and stack measurements](docs/benchmarks.md) before choosing a profile.
-- **Authenticated messages.** Protect packets with
-  [AES-GCM or AES-CCM](docs/api.md#authenticated-encryption), authenticate data with
-  [HMAC](docs/api.md#hashes-and-key-derivation) or [AES-CMAC](docs/api.md#tag-lengths),
-  and derive keys with [HKDF](docs/hkdf.md).
-- **Signed updates.** [Verify a firmware image](docs/ec.md#verify-a-signed-image-in-c) with
-  a provisioned ECDSA public key or check an [RSA signature](docs/rsa.md).
-- **Offline certificate validation.** Parse [CMS signed data](docs/cms.md), build
+- **Firmware that checks its own updates.** [Verify a signed image](docs/ec.md#verify-a-signed-image-in-c)
+  against a P-256 key you provision, or check an [RSA signature](docs/rsa.md).
+- **Devices that send protected messages.** Encrypt packets with
+  [AES-GCM or AES-CCM](docs/api.md#authenticated-encryption), authenticate them with
+  [HMAC](docs/api.md#hashes-and-key-derivation) or [AES-CMAC](docs/api.md#tag-lengths), and derive
+  keys with [HKDF](docs/hkdf.md).
+- **Smart card and door readers.** Exchange [APDUs](docs/apdu.md), open a
+  [GlobalPlatform secure channel](docs/scp.md), and check
+  [PIV and TWIC credentials](docs/credential-validation.md) and
+  [TWIC canceled card lists](docs/twic-ccl.md). [OSDP Secure Channel](docs/osdp-sc.md) covers the
+  link from the reader to the controller.
+- **Offline certificate checks.** Read [CMS signed data](docs/cms.md), build
   [X.509 paths](docs/x509-path.md), and check [CRLs](docs/x509-revocation.md) or
-  [OCSP responses](docs/x509-ocsp.md) against application-supplied trust anchors.
-- **Smart card readers.** Exchange [APDUs](docs/apdu.md), establish a
-  [GlobalPlatform secure channel](docs/scp.md), or check
-  [PIV and TWIC credentials](docs/credential-validation.md)
-  and [TWIC canceled card lists](docs/twic-ccl.md). See [OSDP Secure Channel](docs/osdp-sc.md)
-  for reader-to-controller communication.
+  [OCSP responses](docs/x509-ocsp.md) against the trust anchors you supply.
+
+It runs on [Arduino and PlatformIO](docs/building.md#platformio) boards,
+[ESP-IDF](docs/esp32-p4.md), the [Pico SDK](docs/embedded-sizes.md#use-it-with-the-pico-sdk) and
+[Flipper Zero](docs/flipper.md).
 
 ## Supported Algorithms
 
-| Operation                    | Algorithms and modes                   |
-| ---------------------------- | -------------------------------------- |
-| Authenticated encryption     | AES-GCM, AES-CCM, AES-EAX, AES-SIV     |
-| Digests                      | SHA-1, SHA-2, BLAKE2b, BLAKE2s         |
-| Message authentication       | HMAC, AES-CMAC, KMAC                   |
-| Key derivation               | HKDF, PBKDF2, KBKDF, SSKDF             |
-| Signatures and key agreement | RSA PKCS #1 v1.5, RSA-PSS, ECDSA, ECDH |
+| Operation                    | Algorithms and modes                            |
+| ---------------------------- | ----------------------------------------------- |
+| Authenticated encryption     | AES-GCM, AES-CCM, AES-EAX, AES-SIV              |
+| Key wrap                     | AES-KW, AES-KWP                                 |
+| Digests                      | SHA-1, SHA-2, BLAKE2b, BLAKE2s                  |
+| Message authentication       | HMAC, AES-CMAC, KMAC256                         |
+| Key derivation               | HKDF, PBKDF2, KBKDF, SSKDF                      |
+| Random generation            | Hash_DRBG, HMAC_DRBG, CTR_DRBG                  |
+| Signatures and key agreement | RSA PKCS #1 v1.5, RSA-PSS, ECDSA, ECDH          |
+| Existing cards and data      | DES and TDEA, Blowfish decryption, NXP LRP, MD5 |
 
-Check the [configuration reference](docs/configuration.md) and your language guide
-for supported combinations. Legacy protocols may require SHA-1 or DES.
-For new message formats, start with authenticated encryption.
+Defaults are strict. Certificate checks follow RFC 5280, and weak keys and SHA-1 signatures are
+refused unless you set the named exception. The default build leaves out DES, MD5, Blowfish and LRP.
+The [configuration reference](docs/configuration.md) lists every option.
 
 ## Quick Start
 
@@ -115,7 +135,8 @@ compile time. Check the [configuration](docs/configuration.md) for enabled opera
 the [host ABI](docs/ffi.md#scope) when loading a shared library. The C and C++ library, Rust crates,
 Python package and .NET assembly share one release version. The host ABI uses the major version.
 
-For 2.x upgrades, [rebuild consumers](docs/migration-3.0.md) and review
+Version 4.0.0 is in development. [Migrating to 4.0](docs/migration-4.0.md) lists each change that can
+affect your code. For 2.x upgrades, [rebuild consumers](docs/migration-3.0.md) and review
 [CMS envelope defaults](docs/migration-3.0.md#update-cms-envelope-settings) and
 [DES performance](docs/migration-3.0.md#check-des-and-triple-des-performance).
 Callers upgrading from 1.x follow
