@@ -7,7 +7,7 @@ keys only, and the evaluation time is 2026-06-01T00:00:00Z.
 | Files                    | Case                                                                  |
 | ------------------------ | --------------------------------------------------------------------- |
 | `signing.*`              | Signer certificate with digitalSignature                              |
-| `key-encipherment.*`     | Signer certificate with keyEncipherment only (RFC 8550 section 4.4.2) |
+| `key-agreement.*`     | Signer certificate with keyAgreement only (RFC 8550 section 4.4.2) |
 | `bound.*`                | Matching signingCertificateV2 and cmsAlgorithmProtection              |
 | `certificate-mismatch.*` | signingCertificateV2 naming another certificate of the same key       |
 | `algorithm-mismatch.*`   | cmsAlgorithmProtection naming another digest algorithm                |

@@ -102,9 +102,9 @@ internal static unsafe partial class Program
         var data = Convert.FromHexString("2a864886f70d010701");
         Require(Validation.ValidateCms(Read("signing.p7s"), data, trust, at).RevocationChecked,
             "Signing CMS signer rejected.");
-        // RFC 8550 section 4.4.2: keyEncipherment alone cannot sign a message.
-        RequireRejected(() => Validation.ValidateCms(Read("key-encipherment.p7s"), data, trust, at));
-        Require(Validation.ValidateCms(Read("key-encipherment.p7s"), data, trust, at,
+        // RFC 8550 section 4.4.2: keyAgreement alone cannot sign a message.
+        RequireRejected(() => Validation.ValidateCms(Read("key-agreement.p7s"), data, trust, at));
+        Require(Validation.ValidateCms(Read("key-agreement.p7s"), data, trust, at,
             allowAnySignerKeyUsage: true).RevocationChecked, "Signer keyUsage opt-out rejected.");
 
         // RFC 5035 and RFC 6211 attributes are compared with the signer.
@@ -128,7 +128,7 @@ internal static unsafe partial class Program
             signerCertificate: Read("signing.cer")), "Bound signature rejected.");
         // The other certificate holds the same key, so only the attribute rejects it.
         Require(!signer.Verify(data, key, content, CmsInput.Raw, limits,
-            signerCertificate: Read("key-encipherment.cer")), "Substituted certificate accepted.");
+            signerCertificate: Read("key-agreement.cer")), "Substituted certificate accepted.");
         Require(signer.Verify(data, key, content, CmsInput.Raw, limits,
             allowUncheckedSigningCertificate: true), "Unchecked signature rejected.");
     }

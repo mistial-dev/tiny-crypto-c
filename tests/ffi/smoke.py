@@ -4590,10 +4590,10 @@ def check_cms_signer_rules(crypto, full):
         return crypto.validate_cms(read(name), data, trust, at, **options)
 
     expect("signing CMS signer", validate("signing.p7s").revocation_checked, True)
-    # RFC 8550 section 4.4.2: keyEncipherment alone cannot sign a message.
-    rejects(ValidationError, validate, "key-encipherment.p7s")
+    # RFC 8550 section 4.4.2: keyAgreement alone cannot sign a message.
+    rejects(ValidationError, validate, "key-agreement.p7s")
     expect("signer keyUsage opt-out",
-           validate("key-encipherment.p7s", allow_any_signer_key_usage=True).revocation_checked, True)
+           validate("key-agreement.p7s", allow_any_signer_key_usage=True).revocation_checked, True)
     rejects(TypeError, lambda: validate("signing.p7s", allow_any_signer_key_usage=1))
 
     # RFC 5035 and RFC 6211 attributes are compared with the signer.
@@ -4618,7 +4618,7 @@ def check_cms_signer_rules(crypto, full):
         return crypto.cms_signer_verify(read(name), data, read("signer.spki"), b"signer rules",
                                         CmsInput.RAW, limits, **options)
 
-    signing, other = read("signing.cer"), read("key-encipherment.cer")
+    signing, other = read("signing.cer"), read("key-agreement.cer")
     expect("bound signature", verify("bound.signer", signer_certificate=signing), True)
     # The other certificate holds the same key, so only the attribute rejects it.
     expect("substituted certificate", verify("bound.signer", signer_certificate=other), False)

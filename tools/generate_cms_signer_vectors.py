@@ -22,7 +22,7 @@ CONTENT = b"signer rules"
 DATA = "1.2.840.113549.1.7.1"
 SHA256 = seq(oid("2.16.840.1.101.3.4.2.1"))
 # keyUsage bits as (value, unused bits).
-KEY_ENCIPHERMENT = (0x20, 5)
+KEY_AGREEMENT = (0x08, 3)
 
 ROOT_KEY, SIGNER_KEY = pki.key("cms root"), pki.key("cms signer")
 ROOT = pki.certificate("CMS Root", ROOT_KEY, "CMS Root", ROOT_KEY, serial=1, ca=True)
@@ -75,17 +75,17 @@ def vectors():
     files = {"root.cer": ROOT, "anchors.der": seq(ROOT), "root.crl": pki.crl("CMS Root", ROOT_KEY, 1),
              "signer.spki": spki}
     signing = signer_certificate(pki.DIGITAL_SIGNATURE, 2)
-    encipherment = signer_certificate(KEY_ENCIPHERMENT, 3)
+    agreement = signer_certificate(KEY_AGREEMENT, 3)
     sha384 = seq(oid("2.16.840.1.101.3.4.2.2"))
-    files["signing.cer"], files["key-encipherment.cer"] = signing, encipherment
+    files["signing.cer"], files["key-agreement.cer"] = signing, agreement
     for label, certificate, serial, extra in (
             ("signing", signing, 2, ()),
-            ("key-encipherment", encipherment, 3, ()),
+            ("key-agreement", agreement, 3, ()),
             # Matching RFC 5035 and RFC 6211 attributes.
             ("bound", signing, 2,
              (signing_certificate_v2(signing, 2), algorithm_protection(SHA256))),
             # The attribute names the other certificate of the same key.
-            ("certificate-mismatch", signing, 2, (signing_certificate_v2(encipherment, 3),)),
+            ("certificate-mismatch", signing, 2, (signing_certificate_v2(agreement, 3),)),
             ("algorithm-mismatch", signing, 2, (algorithm_protection(sha384),))):
         files[f"{label}.p7s"], files[f"{label}.signer"] = signed_data(certificate, serial, extra)
     return files
