@@ -727,10 +727,10 @@ static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target
   return matched ? keep_entry(request, &result, cert_status, parsed) : TC_TLV_OK;
 }
 
-static TC_TLV_result response_data(TC_bytes encoded, const ocsp_target* target,
-                                   const TC_X509_ocsp_verify_request* request,
-                                   const TC_X509_path_workspace* workspace, size_t* work,
-                                   ocsp_response* parsed)
+static TC_NOINLINE TC_TLV_result response_data(TC_bytes encoded, const ocsp_target* target,
+                                               const TC_X509_ocsp_verify_request* request,
+                                               const TC_X509_path_workspace* workspace,
+                                               size_t* work, ocsp_response* parsed)
 {
   TC_TLV_reader reader, responses;
   TC_TLV_element field;
@@ -853,8 +853,10 @@ static TC_TLV_result responder_matches(const ocsp_response* response, TC_bytes n
 }
 
 /* INVALID when the signature does not verify under key. */
-static TC_TLV_result verify_signature(const ocsp_response* response, const TC_X509_public_key* key,
-                                      const TC_X509_ocsp_verify_request* request, size_t* work)
+static TC_NOINLINE TC_TLV_result verify_signature(const ocsp_response* response,
+                                                  const TC_X509_public_key* key,
+                                                  const TC_X509_ocsp_verify_request* request,
+                                                  size_t* work)
 {
   const TC_bytes message = response->tbs;
   tc_x509_strength_guard guard;

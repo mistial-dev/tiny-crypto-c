@@ -4,6 +4,7 @@
 #include "tlv_internal.h"
 #if TC_X509_NEEDS_PATH_SEARCH
 #include "pki_internal.h"
+#include "internal.h"
 #include "pki_names_internal.h"
 #include "x509_path_internal.h"
 #include "x509_strength_internal.h"
@@ -19,8 +20,6 @@ typedef struct {
   size_t* work;
   size_t initial_work;
   TC_X509_path_status failure;
-  /* The caller's provider behind the key and hash strength rules. */
-  const TC_X509_signature_provider* signatures;
   /* Certificates per path in this round, and whether a longer path exists. */
   size_t bound;
   uint8_t deeper;
@@ -187,17 +186,22 @@ static TC_X509_path_status search_check_loop(path_search* search,
  * check, where following it would multiply the paths to try (issue #120).
  * Final validation skips the signatures checked here. frame->verified keeps
  * the last candidate that passed, so the next round skips it too. */
-static TC_X509_path_status search_check_signature(path_search* search, TC_bytes encoded,
-                                                  const TC_X509_public_key* key)
+static TC_NOINLINE TC_X509_path_status search_check_signature(path_search* search, TC_bytes encoded,
+                                                              const TC_X509_public_key* key)
 {
+  const TC_X509_path_options* options = search->options;
+  /* Apply the key and hash strength rules. */
+  tc_x509_strength_guard guard;
+  const TC_X509_signature_provider* signatures =
+      tc_x509_strength_guard_bind(&guard, &options->signatures, options->flags);
   /* Validation refills this entry, and it needs one for the target anyway. */
   TC_X509_certificate* below = search->validation->certificates;
   if (!below || !search->validation->certificate_capacity)
     return search_reject(search, TC_TLV_LIMIT);
   TC_TLV_result result = search_read(search, encoded, below);
   if (result == TC_TLV_OK)
-    result = tc_pki_signature_status(
-        tc_x509_signature_verify(below, key, search->signatures, search->work));
+    result =
+        tc_pki_signature_status(tc_x509_signature_verify(below, key, signatures, search->work));
   return result == TC_TLV_OK ? TC_X509_PATH_VALID : search_reject(search, result);
 }
 
@@ -311,16 +315,7 @@ TC_X509_path_status tc_x509_path_search_source(TC_bytes target, const TC_X509_st
     return TC_X509_PATH_INVALID;
   if (target.length > options->max_input)
     return TC_X509_PATH_LIMIT;
-  tc_x509_strength_guard guard;
-  path_search context = {source,
-                         options,
-                         validation,
-                         work,
-                         *work,
-                         TC_X509_PATH_INVALID,
-                         tc_x509_strength_guard_bind(&guard, &options->signatures, options->flags),
-                         0,
-                         1};
+  path_search context = {source, options, validation, work, *work, TC_X509_PATH_INVALID, 0, 1};
   {
     TC_X509_certificate certificate;
     TC_TLV_result parsed = search_read(&context, target, &certificate);

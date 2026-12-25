@@ -276,7 +276,7 @@ typedef struct {
    * been checked for revocation. TC_X509_validate and
    * TC_CMS_credential_validate set it themselves, and the revocation resolver
    * sets it for the CRL signer paths it checks. */
-  int revocation_follows;
+  uint8_t revocation_follows;
 } TC_X509_path_options;
 
 /** Outcome of checking a candidate path. Resource exhaustion leaves the path undecided. */

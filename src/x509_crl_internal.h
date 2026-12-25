@@ -91,7 +91,9 @@ tc_x509_crl_signer_check(const TC_X509_crl* crl, const TC_X509_certificate* sign
  * signer policy, including the signer's EKU/purpose. cRLSign is added to
  * required usage. A v3 signer certificate must carry keyUsage with cRLSign
  * (RFC 10007 section 4). v1 and v2 signers skip the keyUsage check.
- * CRL scope/freshness and signer revocation are separate. Parsed signer metadata
+ * CRL scope/freshness and signer revocation are separate. The caller must check
+ * signer revocation, because the path accepts a critical cRLDistributionPoints.
+ * The key and hash strength rules of options apply to the CRL signature. Parsed signer metadata
  * must match its unchanged encoded bytes. All inputs, scratch, work and output
  * are disjoint. Work is shared/consumed on failure. out changes only on VALID.
  * Result spans borrow inputs/path workspace. anchor_index uses source indexing. */

@@ -177,7 +177,7 @@ typedef struct {
   int ca;
 } tc_x509_crl_certificate_fields;
 
-enum { CRL_PATH_OPTIONS, CRL_PATH_SIGNER_POLICY, CRL_PATH_WORKSPACE, CRL_PATH_METADATA_COUNT };
+enum { CRL_PATH_OPTIONS, CRL_PATH_WORKSPACE, CRL_PATH_METADATA_COUNT };
 
 /* The chain, optional OCSP responses and operation metadata stay live across
  * dependency searches. ocsp is NULL with ocsp_count zero, or holds one span

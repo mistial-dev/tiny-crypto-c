@@ -9,6 +9,7 @@
 #include <tiny_crypto/piv_oid.h>
 #if TC_CMS_NEEDS_SIGNER_PATH
 #include "cms_internal.h"
+#include "internal.h"
 #include "credential_status_internal.h"
 #include "pki_extensions_internal.h"
 #include "pki_octets_internal.h"
@@ -16,7 +17,6 @@
 #include "x509_strength_internal.h"
 #include "pki_status_internal.h"
 #include "pki_hash_parts_internal.h"
-#include "cms_signature_internal.h"
 
 typedef struct {
   const TC_CMS_signer_info* signer;
@@ -51,10 +51,11 @@ static int cms_content_digest_rejected(const tc_cms_signer_search* trust)
          hash == TC_HASH_SHA1;
 }
 
-static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certificate* candidate,
-                                        TC_X509_search_report* out)
+/* Check that candidate may sign, that its key verifies the signature and that it
+ * has the name the signer's attributes give. */
+static TC_NOINLINE TC_TLV_result cms_signer_authenticate(const cms_signer_attempt_options* attempt,
+                                                         const TC_X509_certificate* candidate)
 {
-  const cms_signer_attempt_options* attempt = context;
   const tc_cms_signer_search* trust = attempt->search;
   TC_bytes signer_name = {NULL, 0};
   tc_x509_strength_guard guard;
@@ -88,6 +89,17 @@ static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certi
     if (!matched)
       return TC_TLV_INVALID;
   }
+  return TC_TLV_OK;
+}
+
+static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certificate* candidate,
+                                        TC_X509_search_report* out)
+{
+  const cms_signer_attempt_options* attempt = context;
+  const tc_cms_signer_search* trust = attempt->search;
+  const TC_TLV_result authentic = cms_signer_authenticate(attempt, candidate);
+  if (authentic != TC_TLV_OK)
+    return authentic;
   return tc_x509_path_result_status(tc_x509_path_build_work(candidate->encoded, trust->path_source,
                                                             trust->options, trust->validation,
                                                             trust->search, trust->tree->work, out));
@@ -539,6 +551,18 @@ TC_credential_status tc_cms_path_revocation_check(const TC_X509_search_report* p
   return TC_CREDENTIAL_VALID;
 }
 
+/* Build the signer path for a caller that checks its revocation next, which
+ * processes a critical cRLDistributionPoints. */
+static TC_NOINLINE TC_X509_path_status cms_path_before_revocation(
+    const TC_CMS_validation_request* request, const tc_cms_prepared_signed_data* prepared,
+    const TC_X509_store_source* source, const TC_CMS_path_options* options,
+    const TC_CMS_path_workspace* workspace, size_t* work, TC_X509_search_report* out)
+{
+  TC_CMS_path_options checked = *options;
+  checked.path.revocation_follows = 1;
+  return cms_signed_data_path_build(request, prepared, source, &checked, workspace, work, out, 0);
+}
+
 TC_credential_status tc_cms_credential_validate_internal(
     const TC_CMS_validation_request* request, const TC_X509_store_source* source,
     const TC_CMS_path_options* options, const TC_CMS_revocation_policy* revocation,
@@ -619,11 +643,8 @@ TC_credential_status tc_cms_credential_validate_internal(
   tc_pki_source_guard guard = {source, writes, WRITE_COUNT};
   const TC_X509_store_source guarded = tc_pki_source_guard_bind(&guard);
   *work = budget;
-  /* The revocation check below processes a critical cRLDistributionPoints. */
-  TC_CMS_path_options checked_options = *options;
-  checked_options.path.revocation_follows = 1;
-  const TC_credential_status status = tc_credential_path_status(cms_signed_data_path_build(
-      request, prepared, &guarded, &checked_options, workspace->path, work, &path, 0));
+  const TC_credential_status status = tc_credential_path_status(cms_path_before_revocation(
+      request, prepared, &guarded, options, workspace->path, work, &path));
   if (status != TC_CREDENTIAL_VALID)
     return status;
   return tc_cms_path_revocation_check(&path, &guarded, revocation, workspace,

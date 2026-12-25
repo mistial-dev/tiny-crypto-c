@@ -127,9 +127,10 @@ TC_TLV_result tc_x509_extensions_summarize(const TC_X509_certificate* certificat
 
 /* Parse every point of the certificate's cRLDistributionPoints. The summary
  * keeps only its presence, so the value is read again here. */
-static TC_TLV_result distribution_points_check(const TC_X509_certificate* certificate,
-                                               const TC_TLV_limits* limits,
-                                               const TC_TLV_frames* frames, size_t* work)
+static TC_NOINLINE TC_TLV_result distribution_points_check(const TC_X509_certificate* certificate,
+                                                           const TC_TLV_limits* limits,
+                                                           const TC_TLV_frames* frames,
+                                                           size_t* work)
 {
   TC_TLV_reader reader, points;
   TC_X509_extension extension;

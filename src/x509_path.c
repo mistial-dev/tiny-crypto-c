@@ -689,7 +689,6 @@ typedef struct {
   TC_X509_workspace parser;
   TC_X509_constraint_workspace names;
   tc_x509_path_input input;
-  tc_x509_strength_guard signatures;
   /* Valid policy count in workspace->policies after the policy phase. */
   size_t policy_count;
 } path_validation;
@@ -826,8 +825,6 @@ static void path_views_init(path_validation* v)
   input->at = &options->at;
   input->clock_skew_seconds = options->clock_skew_seconds;
   input->flags = options->flags;
-  input->signatures =
-      tc_x509_strength_guard_bind(&v->signatures, &options->signatures, options->flags);
   input->anchor_path_len = v->anchor->path_len;
   input->has_anchor_path_len = v->anchor->has_path_len;
   /* A caller depth limit counts like the anchor's path length (issue #103). */
@@ -849,14 +846,19 @@ static void path_views_init(path_validation* v)
  * (RFC 5280 section 6.1.3(a)), and CA status, keyCertSign and path length
  * for intermediates (6.1.4(k) to (n)). The pass parses every certificate into
  * the cache, so later phases read the cached views. */
-static TC_X509_path_status path_basic_phase(path_validation* v)
+static TC_NOINLINE TC_X509_path_status path_basic_phase(path_validation* v)
 {
   int accepted = 0;
+  /* Only this phase verifies signatures. */
+  tc_x509_strength_guard guard;
+  v->input.signatures =
+      tc_x509_strength_guard_bind(&guard, &v->options->signatures, v->options->flags);
   const TC_TLV_result result =
       tc_x509_path_basic(&v->input, &v->workspace->names, v->work, &accepted);
   const TC_X509_path_status status = path_pass_status(result, accepted);
   if (status == TC_X509_PATH_VALID)
     v->input.certificates = v->workspace->certificates;
+  v->input.signatures = NULL;
   return status;
 }
 
@@ -931,7 +933,7 @@ static TC_X509_path_status path_names_phase(const path_validation* v)
  * 6.1.4(a), (b), (h) to (j) and 6.1.5(a), (b), (g)). The caller's flags and
  * the anchor's policy flags both set the initial inhibit and explicit-policy
  * inputs. The valid policy set lands in workspace->policies. */
-static TC_X509_path_status path_policy_phase(path_validation* v)
+static TC_NOINLINE TC_X509_path_status path_policy_phase(path_validation* v)
 {
   const TC_X509_path_workspace* workspace = v->workspace;
   const TC_X509_path_options* options = v->options;
