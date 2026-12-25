@@ -15,6 +15,8 @@ TEST_CASE("Blowfish published block")
   CHECK(block[0] == 0x4e);
   CHECK(cipher.decrypt({block, sizeof block}) == TC_OK);
   CHECK(block[0] == 0);
+  cipher.clear();
+  CHECK(cipher.encrypt({block, sizeof block}) == TC_RESULT_ARGUMENT);
 }
 
 TEST_CASE("Blowfish published CBC blocks")
@@ -45,5 +47,7 @@ TEST_CASE("LRP AN12304 empty CMAC")
   CHECK(lrp.init({key, sizeof key}, 0) == TC_OK);
   CHECK(lrp.cmac({nullptr, 0}, {tag, sizeof tag}) == TC_OK);
   CHECK(tag[0] == 0x0e);
+  lrp.clear();
+  CHECK(lrp.cmac({nullptr, 0}, {tag, sizeof tag}) == TC_RESULT_ARGUMENT);
 }
 #endif

@@ -30,6 +30,7 @@ struct Manifest {
 struct Tuning {
     aes_sbox: Option<AesSbox>,
     des_sbox: Option<DesSbox>,
+    des_context_max_keys: Option<DesContextKeys>,
     gcm_ghash: Option<GcmGhash>,
     ec_limbs: Option<EcLimbs>,
 }
@@ -51,6 +52,15 @@ enum DesSbox {
     Fast,
 }
 
+/// Distinct keys held by the C `TC_DES_ctx`, named as in the feature registry.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum DesContextKeys {
+    Single,
+    D40,
+    Full,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum GcmGhash {
@@ -70,7 +80,12 @@ enum EcLimbs {
 }
 
 impl Tuning {
-    fn configure(self, native: &BTreeSet<&str>, options: &mut BTreeMap<String, String>) {
+    fn configure(
+        self,
+        selected: &BTreeSet<String>,
+        native: &BTreeSet<&str>,
+        options: &mut BTreeMap<String, String>,
+    ) {
         if let Some(sbox) = self.aes_sbox {
             assert!(
                 native.contains("TC_ENABLE_AES"),
@@ -95,6 +110,33 @@ impl Tuning {
                 DesSbox::Fast => "fast",
             };
             options.insert("TINY_CRYPTO_DES_SBOX_MODE".to_owned(), mode.to_owned());
+        }
+        if let Some(keys) = self.des_context_max_keys {
+            assert!(
+                native.contains("TC_ENABLE_DES"),
+                "tuning.des_context_max_keys requires DES"
+            );
+            let (name, count) = match keys {
+                DesContextKeys::Single => ("single", 1),
+                DesContextKeys::D40 => ("d40", 2),
+                DesContextKeys::Full => ("full", 3),
+            };
+            // A smaller context would reject the longer key at run time.
+            let needed = if selected.iter().any(|id| id.contains("tdea3")) {
+                3
+            } else if selected.iter().any(|id| id.contains("tdea2")) {
+                2
+            } else {
+                1
+            };
+            assert!(
+                count >= needed,
+                "tuning.des_context_max_keys is smaller than a selected TDEA key"
+            );
+            options.insert(
+                "TINY_CRYPTO_DES_CONTEXT_MAX_KEYS".to_owned(),
+                name.to_owned(),
+            );
         }
         if let Some(ghash) = self.gcm_ghash {
             assert!(
@@ -368,6 +410,7 @@ impl bindgen::callbacks::ParseCallbacks for NativeTuning {
         let field = match name {
             "TC_RUST_TUNING_SBOX" => "aes_sbox",
             "TC_RUST_TUNING_DES_SBOX" => "des_sbox",
+            "TC_RUST_TUNING_DES_KEYS" => "des_context_max_keys",
             "TC_RUST_TUNING_GHASH" => "gcm_ghash",
             "TC_RUST_TUNING_EC_BITS" => "ec_limb_bits",
             _ => return None,
@@ -384,6 +427,7 @@ impl NativeTuning {
         for (field, expression) in [
             ("aes_sbox", "TC_AES_SBOX_MODE"),
             ("des_sbox", "TC_DES_SBOX_MODE"),
+            ("des_context_max_keys", "TC_DES_CONTEXT_MAX_KEYS"),
             ("gcm_ghash", "TC_AES_GCM_GHASH_EFFECTIVE_MODE"),
             ("ec_limb_bits", "TC_EC_WORD_BITS"),
         ] {
@@ -405,6 +449,7 @@ impl NativeTuning {
                 let option = match field {
                     "aes_sbox" => "TC_AES_SBOX_MODE",
                     "des_sbox" => "TC_DES_SBOX_MODE",
+                    "des_context_max_keys" => "TC_DES_CONTEXT_MAX_KEYS",
                     "gcm_ghash" => "TC_AES_GCM_GHASH_MODE",
                     "ec_limb_bits" => return (field, value.into()),
                     _ => unreachable!("unknown tuning field"),
@@ -1192,7 +1237,7 @@ fn main() {
         "TINY_CRYPTO_PIV_CITE_TEST_OIDS".to_owned(),
         if piv_cite_test_oids { "ON" } else { "OFF" }.to_owned(),
     );
-    tuning.configure(&native, &mut options);
+    tuning.configure(&selected, &native, &mut options);
     for (operation, widths) in &aes_modes {
         let mask = if widths.is_empty() {
             "none".to_owned()
@@ -1576,6 +1621,7 @@ enum tc_rust_x509_sizes {
 #endif
 #if TC_ENABLE_DES
 #define TC_RUST_TUNING_DES_SBOX TC_DES_SBOX_MODE
+#define TC_RUST_TUNING_DES_KEYS TC_DES_CONTEXT_MAX_KEYS
 #endif
 #if TC_AES_ENABLE_GCM
 #include <aes_ghash_internal.h>

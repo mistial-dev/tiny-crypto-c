@@ -252,6 +252,16 @@ most significant first and preserves the remaining bits and bytes. A short
 after a short segment or counter exhaustion. On a cipher backend failure,
 discard the message and start a new context.
 
+## Blowfish and LRP
+
+`CipherMode.BLOWFISH_ECB` encrypts or decrypts one 8-byte block and `CipherMode.BLOWFISH_CBC`
+decrypts whole blocks with an 8-byte IV. Use them like the modes above, for existing data only.
+
+`crypto.lrp_eval`, `crypto.lrp_crypt` and `crypto.lrp_cmac` run the NXP AN12304 operations with a
+16-byte AES key and an updated key index from 0 to 3. You allocate the counters, pad and truncate
+tags. Each method's docstring lists its exceptions. A build without the algorithm raises
+`NotImplementedError`.
+
 ## Message authentication and packet encryption
 
 Use the [full host build](ffi.md) and import `Aead` and `Mac` from `tiny_crypto`.

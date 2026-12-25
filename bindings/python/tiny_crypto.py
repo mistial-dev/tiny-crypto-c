@@ -6516,7 +6516,13 @@ class Crypto:
 
     def lrp_eval(self, key: bytes, index: int, packed: bytes, nibbles: int,
                  *, finalize: bool = True) -> bytes:
-        """Evaluate up to 32 high-first nibbles and return the 16-byte result."""
+        """Evaluate up to 32 high-first nibbles and return the 16-byte result.
+
+        Raises:
+            ValueError: The key, index, nibble count or packed length is invalid.
+            NotImplementedError: This build lacks LRP.
+            RuntimeError: AES failed.
+        """
         if not 0 <= nibbles <= 32 or not isinstance(finalize, bool):
             raise ValueError("invalid LRP evaluation parameters")
         result = (ffi.c_uint8 * 16)()
@@ -6526,13 +6532,26 @@ class Crypto:
 
     def lrp_crypt(self, key: bytes, index: int, counter: int, direction: CipherDirection,
                   data: bytearray) -> None:
-        """Apply LRICB to whole blocks in place using the supplied starting counter."""
+        """Apply LRICB to whole blocks in place using the supplied starting counter.
+
+        Raises:
+            ValueError: The key, index, direction or data length is invalid. data is unchanged.
+            OverflowError: A block would need a counter above 2**32 - 1. data is unchanged.
+            NotImplementedError: This build lacks LRP.
+            RuntimeError: AES failed. data is wiped.
+        """
         output = _destination(data, allow_empty=True)
         _check(self._ops["lrp_crypt"](_field_span(key), _uint32(index), _uint32(counter),
                                       _uint32(direction), output, ffi.sizeof(output)), "LRICB")
 
     def lrp_cmac(self, key: bytes, index: int, data: bytes) -> bytes:
-        """Return a full 16-byte AN12304 CMAC."""
+        """Return a full 16-byte AN12304 CMAC.
+
+        Raises:
+            ValueError: The key or index is invalid.
+            NotImplementedError: This build lacks LRP.
+            RuntimeError: AES failed.
+        """
         result = (ffi.c_uint8 * 16)()
         _check(self._ops["lrp_cmac"](_field_span(key), _uint32(index), _field_span(data),
                                      result, len(result)), "LRP-CMAC")

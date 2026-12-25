@@ -7,6 +7,10 @@ use super::{
 };
 
 /// Evaluate high-first packed nibbles into a 16-byte result.
+///
+/// # Errors
+/// `TC_FFI_ARGUMENT` for an index above 3, more than 32 nibbles or an `input` length other than
+/// `(nibbles + 1) / 2`. `TC_FFI_UNSUPPORTED` if the library lacks LRP, `TC_FFI_ERROR` if AES fails.
 pub fn eval(
     key: &[u8; 16],
     index: u32,
@@ -31,6 +35,12 @@ pub fn eval(
 }
 
 /// Transform complete blocks starting at the caller's counter.
+///
+/// # Errors
+/// `TC_FFI_ARGUMENT` for an index above 3 or a length that is no multiple of 16, and
+/// `TC_FFI_LIMIT` when a block would need a counter above `u32::MAX`. Both leave `data`
+/// unchanged. `TC_FFI_UNSUPPORTED` if the library lacks LRP. `TC_FFI_ERROR` if AES fails, with
+/// `data` wiped.
 pub fn crypt(
     key: &[u8; 16],
     index: u32,
@@ -52,6 +62,10 @@ pub fn crypt(
 }
 
 /// Compute a full 16-byte LRP-CMAC.
+///
+/// # Errors
+/// `TC_FFI_ARGUMENT` for an index above 3, `TC_FFI_UNSUPPORTED` if the library lacks LRP,
+/// `TC_FFI_ERROR` if AES fails.
 pub fn cmac(key: &[u8; 16], index: u32, data: &[u8]) -> Result<[u8; 16], Error> {
     let mut output = [0; 16];
     // SAFETY: borrowed input and writable output live through this call.

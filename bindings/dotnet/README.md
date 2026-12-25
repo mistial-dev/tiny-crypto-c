@@ -41,6 +41,8 @@ The native build selects which operations and key sizes are available.
   Salsa20. The stream ciphers require separate authentication.
 - **Key handling** includes HKDF, PBKDF2, KBKDF, SSKDF, AN10922 and AES
   key wrap with or without padding.
+- **Legacy protocols** use `BlockCipherMode.BlowfishEcb` and `BlockCipherMode.BlowfishCbc`
+  (decryption) through `Cipher`, and the NXP AN12304 operations through `Lrp`.
 - **Signature verification** covers ECDSA and RSA PKCS #1 v1.5 and PSS.
 
 ## Quick Start

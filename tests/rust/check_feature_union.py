@@ -98,7 +98,7 @@ fn main() {
 
     baseline_bytes, baseline = run(default)
     assert baseline["native_tuning"] == {
-        "aes_sbox": "constant-time", "des_sbox": "constant-time",
+        "aes_sbox": "constant-time", "des_sbox": "constant-time", "des_context_max_keys": "full",
         "gcm_ghash": "bitwise", "ec_limb_bits": 32,
     }, baseline
 
@@ -111,7 +111,8 @@ fn main() {
         'gcm_ghash = "fast-table"\nec_limbs = "byte"\n'
     )
     assert tuned["native_tuning"] == {
-        "aes_sbox": "packed", "des_sbox": "fast", "gcm_ghash": "fast-table", "ec_limb_bits": 8,
+        "aes_sbox": "packed", "des_sbox": "fast", "des_context_max_keys": "full",
+        "gcm_ghash": "fast-table", "ec_limb_bits": 8,
     }, tuned
     # Each DES key stores sixteen round keys, a width byte and any alignment padding.
     assert baseline_bytes == 16 * 6 + 1 and tuned_bytes == 16 * 8 + 4
@@ -121,6 +122,11 @@ fn main() {
     baseline_size = baseline["native_layouts"]["TC_AES_GCM_ctx"]["size"]
     assert tuned["native_layouts"]["TC_AES_GCM_ctx"]["size"] == baseline_size + 256, tuned
 
+    # Fewer context keys shrink the C DES schedule. DES alone still works.
+    _, single = run(default + '[tuning]\ndes_context_max_keys = "single"\n')
+    assert single["native_tuning"]["des_context_max_keys"] == "single", single
+    assert single["capabilities"] == baseline["capabilities"], single
+
     # The same Cargo target directory must drop its previous CMake options.
     assert run(default) == (baseline_bytes, baseline)
 
@@ -128,6 +134,11 @@ fn main() {
         ('[tuning]\naes_sbox = "packed"\n', "tuning.aes_sbox requires AES"),
         ('[tuning]\ndes_sbox = "fast"\n', "tuning.des_sbox requires DES"),
         ('[tuning]\ndes_sbox = "packed"\n', "unknown variant `packed`"),
+        ('[tuning]\ndes_context_max_keys = "d40"\n', "tuning.des_context_max_keys requires DES"),
+        ('select = ["tdea3-block-encrypt"]\n[tuning]\ndes_context_max_keys = "d40"\n',
+         "tuning.des_context_max_keys is smaller than a selected TDEA key"),
+        ('select = ["tdea2-block-encrypt"]\n[tuning]\ndes_context_max_keys = "single"\n',
+         "tuning.des_context_max_keys is smaller than a selected TDEA key"),
         ('[tuning]\ngcm_ghash = "wide"\n', "tuning.gcm_ghash requires AES-GCM"),
         ('[tuning]\nec_limbs = "byte"\n', "tuning.ec_limbs requires elliptic curves"),
         ('[tuning]\ngcm_ghash = "hardware"\n', "tuning.gcm_ghash requires AES-GCM"),
