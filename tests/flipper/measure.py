@@ -33,7 +33,7 @@ LIMITS = {
     "aes128-cmac": (2560, 4, 304, 2240),
     "3des-cbc": (3072, 4, 432, 1152),
     "p256-verify": (4608, 4, 1216, 2048),
-    "desfire": (5504, 4, 560, 1856),
+    "desfire": (7680, 4, 576, 3328),
 }
 METRICS = ("flash", "static RAM", "largest frame", "frame sum")
 

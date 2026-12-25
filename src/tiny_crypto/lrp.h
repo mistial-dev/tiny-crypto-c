@@ -24,7 +24,8 @@ TC_result TC_LRP_init(struct TC_LRP_ctx* ctx, TC_bytes key, unsigned updated_key
 /** Clear the prepared key. NULL is allowed. */
 void TC_LRP_clear(struct TC_LRP_ctx* ctx);
 /** Evaluate packed nibbles, high nibble first, up to 32 nibbles. Finalize
- * selects the final whitening step. Output is exactly 16 bytes. Input and
+ * selects the final whitening step. For an odd count, the unused low nibble
+ * of the final byte is ignored. Output is exactly 16 bytes. Input and
  * output must be disjoint from each other and from ctx. */
 TC_result TC_LRP_eval(const struct TC_LRP_ctx* ctx, TC_bytes input, size_t nibbles, int finalize,
                       TC_buffer output);

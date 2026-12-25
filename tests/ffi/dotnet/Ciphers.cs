@@ -53,15 +53,23 @@ internal static unsafe partial class Program
 
         CheckCipher(Mode.BlowfishEcb, "0000000000000000", null, "0000000000000000",
             "4ef997456198dd78");
+        using (var blowfish = new Cipher(Mode.BlowfishCbc, CipherDirection.Decrypt,
+                   Convert.FromHexString("0123456789abcdeff0e1d2c3b4a59687")))
+        {
+            blowfish.SetIv(Convert.FromHexString("fedcba9876543210"));
+            var blocks = Convert.FromHexString("6b77b4d63006dee605b156e274039793");
+            blowfish.Update(blocks);
+            Require(blocks.AsSpan().SequenceEqual("7654321 Now is t"u8), "Blowfish CBC mismatch.");
+        }
         var lrpKey = Convert.FromHexString("567826b8da8e768432a9548dbe4aa3a0");
         var lrpOutput = new byte[16];
         Lrp.Evaluate(lrpKey, 2, Convert.FromHexString("1359"), 4, true, lrpOutput);
         Require(lrpOutput.AsSpan().SequenceEqual(Convert.FromHexString("1ba2c0c578996bc497dd181c6885a9dd")),
             "LRP evaluation mismatch.");
-        Array.Clear(lrpOutput);
-        Lrp.Crypt(lrpKey, 0, 4, CipherDirection.Encrypt, lrpOutput);
-        Lrp.Crypt(lrpKey, 0, 4, CipherDirection.Decrypt, lrpOutput);
-        Require(lrpOutput.AsSpan().SequenceEqual(new byte[16]), "LRICB round trip mismatch.");
+        var lrpBlocks = new byte[32];
+        Lrp.Crypt(lrpKey, 0, 0x9036ffff, CipherDirection.Encrypt, lrpBlocks);
+        Lrp.Crypt(lrpKey, 0, 0x9036ffff, CipherDirection.Decrypt, lrpBlocks);
+        Require(lrpBlocks.AsSpan().SequenceEqual(new byte[32]), "LRICB round trip mismatch.");
         Lrp.Cmac(Convert.FromHexString("63a0169b4d9fe42c72b2784c806eac21"), 0,
             ReadOnlySpan<byte>.Empty, lrpOutput);
         Require(lrpOutput.AsSpan().SequenceEqual(Convert.FromHexString("0e07c601970814a4176fda633c6fc3de")),

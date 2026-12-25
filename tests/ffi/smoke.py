@@ -5098,13 +5098,21 @@ def check_crypto_python(path, enabled, full):
         from tiny_crypto import CipherDirection as Direction, CipherMode as Mode
         check_cipher_vector(crypto, Mode.BLOWFISH_ECB, bytes(8), None, bytes(8),
                             bytes.fromhex("4ef997456198dd78"))
+        # Eric Young's published Blowfish CBC vector.
+        with crypto.cipher(Mode.BLOWFISH_CBC, Direction.DECRYPT,
+                           bytes.fromhex("0123456789abcdeff0e1d2c3b4a59687")) as cbc:
+            rejects(ValueError, cbc.update, b"unaligned")
+            cbc.set_iv(bytes.fromhex("fedcba9876543210"))
+            first = cbc.update(bytes.fromhex("6b77b4d63006dee6"))
+            second = cbc.update(bytes.fromhex("05b156e274039793"))
+            expect("Blowfish CBC split decrypt", first + second, b"7654321 Now is t")
         key = bytes.fromhex("567826b8da8e768432a9548dbe4aa3a0")
         expect("LRP evaluation", crypto.lrp_eval(key, 2, bytes.fromhex("1359"), 4),
                bytes.fromhex("1ba2c0c578996bc497dd181c6885a9dd"))
-        data = bytearray(16)
-        crypto.lrp_crypt(key, 0, 4, Direction.ENCRYPT, data)
-        crypto.lrp_crypt(key, 0, 4, Direction.DECRYPT, data)
-        expect("LRICB round trip", data, bytes(16))
+        data = bytearray(32)
+        crypto.lrp_crypt(key, 0, 0x9036ffff, Direction.ENCRYPT, data)
+        crypto.lrp_crypt(key, 0, 0x9036ffff, Direction.DECRYPT, data)
+        expect("LRICB round trip", data, bytes(32))
         expect("LRP CMAC", crypto.lrp_cmac(bytes.fromhex("63a0169b4d9fe42c72b2784c806eac21"),
                                            0, b""),
                bytes.fromhex("0e07c601970814a4176fda633c6fc3de"))

@@ -399,6 +399,8 @@ static int32_t transform(const cipher_entry* entry, cipher_state* state, TC_buff
   case BLOWFISH:
 #if TC_ENABLE_BLOWFISH
     if (entry->mode == TC_FFI_BLOWFISH_CBC) {
+      if (n % 8)
+        return TC_FFI_ARGUMENT;
       if (!state->blowfish.loaded)
         return TC_FFI_ERROR;
       return ffi_result(TC_Blowfish_CBC_decrypt(
@@ -451,13 +453,6 @@ static int32_t apply(const TC_FFI_workspace* workspace, const TC_bytes* iv, TC_b
 #endif
     result = iv ? load_iv(entry, &state, *iv) : transform(entry, &state, data, partial, bits);
   memcpy(storage + HEADER, &state, size);
-#if TC_ENABLE_BLOWFISH
-  if (entry && entry->kind == BLOWFISH) {
-    TC_Blowfish_clear(&state.blowfish.key);
-    TC_secure_zero(state.blowfish.iv, sizeof state.blowfish.iv);
-    return result;
-  }
-#endif
   TC_secure_zero(&state, sizeof state);
   return result;
 }

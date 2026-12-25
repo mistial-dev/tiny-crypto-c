@@ -2034,13 +2034,19 @@ if(TINY_CRYPTO_BUILD_TESTS)
     CAVP_VECTOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/des/cavp")
 
   foreach(sbox 1 2)
-    tc_add_test_library(tiny-crypto-c-test-des-d40-${sbox}
-      src/common.c ${tc_des_sources})
-    target_compile_definitions(tiny-crypto-c-test-des-d40-${sbox} PUBLIC
-      TC_ENABLE_DES=1 TC_DES_ENABLE_ECB=1 TC_DES_ENABLE_CBC=1 TC_DES_ENABLE_TDES=1
-      TC_DES_CONTEXT_MAX_KEYS=2 TC_DES_SBOX_MODE=${sbox})
-    tc_add_c_test(test_des_context_d40_${sbox} tiny-crypto-c-test-des-d40-${sbox}
-      tests/des/context_width_test.c)
+    foreach(profile IN ITEMS single d40)
+      set(keys 1)
+      if(profile STREQUAL "d40")
+        set(keys 2)
+      endif()
+      set(context_library tiny-crypto-c-test-des-${profile}-${sbox})
+      tc_add_test_library(${context_library} src/common.c ${tc_des_sources})
+      target_compile_definitions(${context_library} PUBLIC
+        TC_ENABLE_DES=1 TC_DES_ENABLE_ECB=1 TC_DES_ENABLE_CBC=1 TC_DES_ENABLE_TDES=1
+        TC_DES_CONTEXT_MAX_KEYS=${keys} TC_DES_SBOX_MODE=${sbox})
+      tc_add_c_test(test_des_context_${profile}_${sbox} ${context_library}
+        tests/des/context_width_test.c)
+    endforeach()
   endforeach()
 
   if(TINY_CRYPTO_TEST_FULL)

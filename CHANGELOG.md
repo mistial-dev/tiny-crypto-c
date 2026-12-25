@@ -23,6 +23,13 @@
 Both new ciphers are available through C, C++, safe Rust, and the host ABI
 bindings. The host ABI major version remains 3.
 
+### Fixed
+
+- Include AN10922 diversification and both DESFire CRC widths in the Flipper
+  `desfire` preset.
+- Report invalid Blowfish CBC block lengths before checking for a loaded IV.
+- Document the ignored low nibble in odd-length LRP inputs.
+
 ### Packaging
 
 - Registry publication requires successful tag CI and a full verification

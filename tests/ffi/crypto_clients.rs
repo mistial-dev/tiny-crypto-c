@@ -183,13 +183,19 @@ fn cipher(enabled: bool, full: bool) {
         let mut blowfish_block = [0; 8];
         blowfish.update(&mut blowfish_block).unwrap();
         assert_eq!(blowfish_block.as_slice(), decode_hex("4ef997456198dd78"));
+        let key = decode_hex("0123456789abcdeff0e1d2c3b4a59687");
+        let mut cbc = Cipher::new(BlowfishCbc, Decrypt, &key).unwrap();
+        cbc.set_iv(&decode_hex("fedcba9876543210")).unwrap();
+        let mut data = decode_hex("6b77b4d63006dee605b156e274039793");
+        cbc.update(&mut data).unwrap();
+        assert_eq!(data, b"7654321 Now is t");
         let lrp_key = decode_hex("567826b8da8e768432a9548dbe4aa3a0").try_into().unwrap();
         assert_eq!(lrp::eval(&lrp_key, 2, &[0x13, 0x59], 4, true).unwrap().as_slice(),
                    decode_hex("1ba2c0c578996bc497dd181c6885a9dd"));
-        let mut block = [0; 16];
-        lrp::crypt(&lrp_key, 0, 4, Encrypt, &mut block).unwrap();
-        lrp::crypt(&lrp_key, 0, 4, Decrypt, &mut block).unwrap();
-        assert_eq!(block, [0; 16]);
+        let mut blocks = [0; 32];
+        lrp::crypt(&lrp_key, 0, 0x9036ffff, Encrypt, &mut blocks).unwrap();
+        lrp::crypt(&lrp_key, 0, 0x9036ffff, Decrypt, &mut blocks).unwrap();
+        assert_eq!(blocks, [0; 32]);
         let mac_key = decode_hex("63a0169b4d9fe42c72b2784c806eac21").try_into().unwrap();
         assert_eq!(lrp::cmac(&mac_key, 0, &[]).unwrap().as_slice(),
                    decode_hex("0e07c601970814a4176fda633c6fc3de"));

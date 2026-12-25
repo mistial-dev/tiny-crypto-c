@@ -38,6 +38,13 @@ static MunitResult test_an12304(const MunitParameter params[], void* data)
   munit_assert_int(TC_LRP_eval(&ctx, (TC_bytes){iv, sizeof iv}, 5, 1, block), ==,
                    TC_RESULT_ARGUMENT);
   munit_assert_memory_equal(16, output, unfinalized);
+  const uint8_t odd_padded[] = {0x13, 0x50}, odd_unpadded[] = {0x13, 0x5f};
+  uint8_t odd_expected[16];
+  munit_assert_int(TC_LRP_eval(&ctx, (TC_bytes){odd_padded, 2}, 3, 1,
+                               (TC_buffer){odd_expected, sizeof odd_expected}),
+                   ==, TC_OK);
+  munit_assert_int(TC_LRP_eval(&ctx, (TC_bytes){odd_unpadded, 2}, 3, 1, block), ==, TC_OK);
+  munit_assert_memory_equal(16, output, odd_expected);
 
   munit_assert_int(TC_LRP_init(&ctx, (TC_bytes){crypt_key, sizeof crypt_key}, 0), ==, TC_OK);
   memcpy(output, plaintext, sizeof plaintext);
@@ -48,6 +55,23 @@ static MunitResult test_an12304(const MunitParameter params[], void* data)
   munit_assert_memory_equal(16, output, ciphertext);
   munit_assert_int(TC_LRP_LRICB_crypt(&ctx, 0x9036ffffu, 1, block), ==, TC_OK);
   munit_assert_memory_equal(16, output, plaintext);
+
+  /* Compare the two-block call to explicit counters across a byte carry. */
+  uint8_t split[32];
+  memcpy(split, plaintext, 16);
+  memset(split + 16, 0xa5, 16);
+  memcpy(output, split, sizeof split);
+  munit_assert_int(TC_LRP_LRICB_crypt(&ctx, 0x9036ffffu, 0, (TC_buffer){split, 16}), ==, TC_OK);
+  munit_assert_int(TC_LRP_LRICB_crypt(&ctx, 0x90370000u, 0, (TC_buffer){split + 16, 16}), ==,
+                   TC_OK);
+  munit_assert_int(TC_LRP_LRICB_crypt(&ctx, 0x9036ffffu, 0, (TC_buffer){output, sizeof output}), ==,
+                   TC_OK);
+  munit_assert_memory_equal(sizeof output, output, split);
+  munit_assert_int(TC_LRP_LRICB_crypt(&ctx, 0x9036ffffu, 1, (TC_buffer){output, sizeof output}), ==,
+                   TC_OK);
+  munit_assert_memory_equal(16, output, plaintext);
+  memset(split + 16, 0xa5, 16);
+  munit_assert_memory_equal(16, output + 16, split + 16);
 
   munit_assert_int(TC_LRP_init(&ctx, (TC_bytes){mac_key, sizeof mac_key}, 0), ==, TC_OK);
   munit_assert_int(TC_LRP_CMAC(&ctx, (TC_bytes){message, sizeof message}, block), ==, TC_OK);
