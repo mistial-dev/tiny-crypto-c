@@ -67,6 +67,17 @@ TC_TEST(names)
   munit_assert_int(TC_FFI_x509_name_match(TC_FFI_X509_MATCH_GENERAL_WITHIN, SPAN(dns), SPAN(dotted),
                                           limits, &work, &scratch, 256, &ok),
                    ==, TC_FFI_INVALID);
+  /* "*.test.org" lies inside test.org and only partly inside a.test.org. */
+  const uint8_t wildcard[] = {0x82, 10, '*', '.', 't', 'e', 's', 't', '.', 'o', 'r', 'g'};
+  const uint8_t partial[] = {0x30, 12, 0x82, 10, 'a', '.', 't', 'e', 's', 't', '.', 'o', 'r', 'g'};
+  munit_assert_int(TC_FFI_x509_name_match(TC_FFI_X509_MATCH_CONSTRAINTS, SPAN(wildcard), SPAN(rule),
+                                          limits, &work, &scratch, 256, &ok),
+                   ==, TC_FFI_OK);
+  munit_assert_uint32(ok, ==, 1);
+  munit_assert_int(TC_FFI_x509_name_match(TC_FFI_X509_MATCH_GENERAL_WITHIN, SPAN(wildcard),
+                                          SPAN(partial), limits, &work, &scratch, 256, &ok),
+                   ==, TC_FFI_UNSUPPORTED);
+  ok = 7;
   munit_assert_int(TC_FFI_x509_name_match(TC_FFI_X509_MATCH_EQUAL, SPAN(name), SPAN(lower), limits,
                                           &work, &scratch, SIZE_MAX, &ok),
                    ==, TC_FFI_LIMIT);

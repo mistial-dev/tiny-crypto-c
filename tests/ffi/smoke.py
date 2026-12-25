@@ -2900,6 +2900,11 @@ def check_x509_checks(crypto, enabled):
     expect("same prefix", crypto.x509_name_within(name, longer, limits), False)
     expect("distinct CN", crypto.x509_name_equal(name, lower[:-1] + b"b", limits), False)
     rejects(ValueError, crypto.x509_general_name_within, www, dotted, limits)
+    # "*.test.org" lies inside test.org and only partly inside a.test.org.
+    wildcard = der("820a2a2e746573742e6f7267")
+    expect("wildcard SAN", crypto.x509_name_permitted(wildcard, permit, limits), True)
+    rejects(NotImplementedError, crypto.x509_general_name_within, wildcard,
+            der("300c820a612e746573742e6f7267"), limits)
     rejects(ValueError, crypto.x509_name_permitted, www, der("3010a00e") + subtree + der("3000"), limits)
     local = last.astimezone(timezone(timedelta(hours=-7)))
     expect("time order", (compare(last, later), compare(last, local), compare(later, last)), (-1, 0, 1))

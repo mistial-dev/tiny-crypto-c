@@ -492,9 +492,20 @@ TC_TLV_result TC_X509_general_subtree_next(TC_X509_general_subtrees_reader* read
  * Supports directoryName, dNSName, rfc822Name, URI and CIDR iPAddress ranges.
  * DNS constraints include the base domain and its subdomains. A dNSName
  * constraint with a leading dot is INVALID, because RFC 5280 section 4.2.1.10
- * gives that form to URI and email constraints only. Email constraints match an exact host, or proper
+ * gives that form to URI and email constraints only.
+ *
+ * A dNSName "*.parent" stands for every name one label below parent (RFC 9525
+ * section 6.3). RFC 5280 leaves wildcards under constraints undefined, so the
+ * library takes the defensive reading: *matched is 1 when parent is the base or
+ * below it, 0 when no such name is inside, and the result is UNSUPPORTED when
+ * the base is one label below parent, which holds only some of them.
+ * TC_X509_name_constraints_check resolves that case by list: it fails a
+ * permitted list and counts as a match in an excluded list. "*" anywhere else
+ * in a name is UNSUPPORTED, and "*" in a constraint is INVALID.
+ *
+ * Email constraints match an exact host, or proper
  * subdomains with a leading dot (RFC 9549). Mailbox-specific constraints and
- * address literals return UNSUPPORTED, as do DNS wildcards, other forms and
+ * address literals return UNSUPPORTED, as do other wildcards, other forms and
  * non-default distances. URI constraints use the email host/domain rules.
  * Missing authority hosts and IP-literal hosts return INVALID.
  * Percent-encoded unreserved host characters are decoded for matching, and
@@ -527,7 +538,8 @@ typedef struct {
 #if TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
 /** Check one decoded name against one certificate's constraint lists. A name
  * must match at least one permitted subtree of its form, if any, and no
- * excluded subtree. Both lists are fully parsed. Empty spans mean no
+ * excluded subtree. A wildcard dNSName needs one permitted subtree holding all
+ * of its names and no excluded subtree holding any of them. Both lists are fully parsed. Empty spans mean no
  * constraints. Apply each issuer's lists separately to intersect their
  * permitted sets. names is needed only for directoryName. Input, scratch,
  * work and permitted must be disjoint. *permitted receives 1 or 0 (RFC 5280

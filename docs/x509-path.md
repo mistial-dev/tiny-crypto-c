@@ -111,7 +111,24 @@ the other forms. A dNSName constraint names a domain and its subdomains. A leadi
 breaks the [profile](#certificate-profile). Under `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` it means
 "subdomains only". The unimplemented forms listed in `x509.h` make the path
 `TC_X509_PATH_UNSUPPORTED` when they apply to a name in the path. Examples are mailbox-specific
-constraints, DNS wildcards and subtrees with a nondefault minimum or maximum.
+constraints, partial wildcards and subtrees with a nondefault minimum or maximum.
+
+### Wildcard names
+
+RFC 5280 does not say how a wildcard dNSName meets a name constraint. The library reads
+`*.example.com` as every name one label below `example.com` (RFC 9525 section 6.3) and checks that
+whole set:
+
+- One permitted subtree must hold all of the names. `example.com` and `com` do.
+  `a.example.com` does not.
+- No excluded subtree may hold any of them. Excluding `a.example.com`, `example.com` or `com`
+  rejects the certificate. Excluding `a.b.example.com` does not, because the wildcard spans one
+  label.
+
+This keeps a constrained CA from reaching, through a wildcard, a name it could not certify
+directly (CVE-2025-61727 is this defect in another library). A partial or inner wildcard such as
+`f*.example.com` or `a.*.com` is unsupported when a dNSName constraint applies. A `*` in a
+constraint is malformed. URI and email hosts take no wildcard.
 
 ### Anchor certificates
 

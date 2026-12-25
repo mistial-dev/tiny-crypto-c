@@ -45,6 +45,11 @@ internal static unsafe partial class Program
             X509.IsCertificatePermitted(certificate, permitted, limits, out _) &&
             !X509.IsCertificatePermitted(certificate, excluded, limits, out _), "Name constraint decisions.");
         RequireArgumentError(() => X509.IsGeneralNameWithin(dns, dotted, limits, out _));
+        // "*.test.org" lies inside test.org and only partly inside a.test.org.
+        var wildcard = Convert.FromHexString("820A2A2E746573742E6F7267");
+        Require(X509.IsGeneralNamePermitted(wildcard, permitted, limits, out _), "Wildcard name.");
+        RequireUnsupported(() => X509.IsGeneralNameWithin(wildcard,
+            Convert.FromHexString("300C820A612E746573742E6F7267"), limits, out _));
         RequireArgumentError(() => X509.NamesEqual(upper, [..lower, 0], limits, out _));
         RequireArgumentError(() => X509.IsGeneralNameWithin(dns, [..subtree, 0], limits, out _));
         RequireArgumentError(() => X509.IsGeneralNamePermitted([..dns, 0], permitted, limits, out _));

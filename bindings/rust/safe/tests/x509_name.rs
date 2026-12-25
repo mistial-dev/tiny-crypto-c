@@ -250,6 +250,9 @@ fn permitted_and_excluded_lists_fail_closed() {
         ("bad.example.com", false),
         ("a.bad.example.com", false),
         ("unlisted.com", false),
+        // Every name of the wildcard is permitted, and one of them is excluded.
+        ("*.example.com", false),
+        ("*.other.com", true),
     ] {
         let mut work = 10000;
         assert_eq!(

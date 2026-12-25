@@ -20,6 +20,13 @@ Some deployed certificates use the form. To keep the earlier reading during path
 `TC_X509_name_constraints_check`, have no options and reject it. Write `example.com` to permit or
 exclude a domain and its subdomains.
 
+## Wildcard names under name constraints
+
+A certificate with a wildcard dNSName, such as `*.example.com`, under a dNSName constraint used to
+give `TC_X509_PATH_UNSUPPORTED`. The path is now valid or invalid. A `*` in a domain constraint
+used to be unsupported and is now invalid. No option restores the earlier results
+([#104](https://github.com/mistial-dev/tiny-crypto-c/issues/104)).
+
 ## Trust anchor certificates
 
 An anchor record built from a certificate now fails path validation with `TC_X509_PATH_INVALID` when

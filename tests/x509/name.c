@@ -463,7 +463,7 @@ TC_TEST(dns_leading_period_lists)
   static const uint8_t dns[] = {0x30, 14,  0x82, 12,  '.', 'e', 'x', 'a',
                                 'm',  'p', 'l',  'e', '.', 'c', 'o', 'm'};
   static const uint8_t host[] = "a.example.com";
-  const TC_X509_general_name name = {2, {host, sizeof host - 1}, {NULL, 0}};
+  const TC_X509_general_name name = {2, {NULL, 0}, {host, sizeof host - 1}};
   const TC_X509_name_constraints lists[] = {{{dns, sizeof dns}, {NULL, 0}},
                                             {{NULL, 0}, {dns, sizeof dns}}};
   TC_TLV_frame frames[4];
@@ -475,6 +475,53 @@ TC_TEST(dns_leading_period_lists)
         TC_X509_name_constraints_check(&name, &lists[i], &bounds, &scratch, &work, &permitted), ==,
         TC_TLV_INVALID);
     munit_assert_int(permitted, ==, 99);
+  }
+  return MUNIT_OK;
+}
+
+/* A list of one GeneralSubtree { base dNSName text } written to out, or the
+ * absent list {NULL, 0} for an empty text. */
+static TC_bytes dns_list(uint8_t* out, const char* text)
+{
+  const size_t length = strlen(text);
+  if (!length)
+    return (TC_bytes){NULL, 0};
+  out[0] = 0x30;
+  out[1] = (uint8_t)(length + 2);
+  out[2] = 0x82;
+  out[3] = (uint8_t)length;
+  memcpy(out + 4, text, length);
+  return (TC_bytes){out, length + 4};
+}
+
+/* A wildcard SAN passes only when every name it stands for is permitted and
+ * none of them is excluded. */
+TC_TEST(dns_wildcard_lists)
+{
+  static const struct {
+    const char *permitted, *excluded;
+    int allowed;
+  } cases[] = {
+      {"example.com", "", 1},     {"com", "", 1},
+      {"foo.example.com", "", 0}, {"other.com", "", 0},
+      {"", "example.com", 0},     {"", "com", 0},
+      {"", "bar.example.com", 0}, {"", "a.b.example.com", 1},
+      {"", "other.com", 1},       {"example.com", "bar.example.com", 0},
+  };
+  static const uint8_t wildcard[] = "*.example.com";
+  const TC_X509_general_name name = {2, {NULL, 0}, {wildcard, sizeof wildcard - 1}};
+  TC_TLV_frame frames[4];
+  const TC_X509_constraint_workspace scratch = {{frames, 4}, NULL};
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    uint8_t permitted[64], excluded[64];
+    const TC_X509_name_constraints constraints = {dns_list(permitted, cases[i].permitted),
+                                                  dns_list(excluded, cases[i].excluded)};
+    size_t work = 10000;
+    int allowed = 99;
+    munit_assert_int(
+        TC_X509_name_constraints_check(&name, &constraints, &bounds, &scratch, &work, &allowed), ==,
+        TC_TLV_OK);
+    munit_assert_int(allowed, ==, cases[i].allowed);
   }
   return MUNIT_OK;
 }
@@ -518,7 +565,9 @@ TC_TEST(mail_constraints)
        "cher.example",
        "example", TC_TLV_INVALID, 0},
       {"<user@example.com>", "example.com", TC_TLV_INVALID, 0},
-      {"user@example.com (name)", "example.com", TC_TLV_INVALID, 0}};
+      {"user@example.com (name)", "example.com", TC_TLV_INVALID, 0},
+      {"user@*.example.com", "example.com", TC_TLV_UNSUPPORTED, 0},
+      {"user@a.example.com", "*.example.com", TC_TLV_INVALID, 0}};
   string_constraints(1, cases, sizeof cases / sizeof cases[0]);
   return MUNIT_OK;
 }
@@ -578,7 +627,10 @@ TC_TEST(uri_constraints)
       {"https://%31%39%32%2e0%2e2%2e1/", "192.0.2.1", TC_TLV_INVALID, 0},
       {"https://example%2/", "example.com", TC_TLV_INVALID, 0},
       {"https://example%gg/", "example.com", TC_TLV_INVALID, 0},
-      {"https://example%/", "example.com", TC_TLV_INVALID, 0}};
+      {"https://example%/", "example.com", TC_TLV_INVALID, 0},
+      /* URI hosts take no wildcard, in the name or the constraint. */
+      {"https://*.example.com/", "example.com", TC_TLV_UNSUPPORTED, 0},
+      {"https://a.example.com/", "*.example.com", TC_TLV_INVALID, 0}};
   string_constraints(6, cases, sizeof cases / sizeof cases[0]);
   return MUNIT_OK;
 }
@@ -1124,6 +1176,7 @@ int main(int argc, char** argv)
       {"/dns-constraints", dns_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/dns-leading-period-lists", dns_leading_period_lists, NULL, NULL, MUNIT_TEST_OPTION_NONE,
        NULL},
+      {"/dns-wildcard-lists", dns_wildcard_lists, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/mail-constraints", mail_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/uri-constraints", uri_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/uri-host-lengths", uri_host_lengths, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
