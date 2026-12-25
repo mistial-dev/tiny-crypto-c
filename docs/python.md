@@ -122,6 +122,16 @@ For a PSS profile using MGF1-SHA-256 and a 32-byte salt, call
 `False` for invalid keys or signatures. An unavailable operation raises
 `NotImplementedError`. A wrong digest length raises `ValueError`.
 
+## Ed25519 and Ed448 verification
+
+Build the [host library](ffi.md#ed25519-and-ed448) with
+`TINY_CRYPTO_ENABLE_ED25519=ON` or `TINY_CRYPTO_ENABLE_ED448=ON`. Pass the DER
+AlgorithmIdentifier and SubjectPublicKeyInfo to `crypto.x509_verify_message`
+with the signed message. `x509_verify_signature`, `PathWorkspace.validate` and
+the CMS calls take Ed25519 and Ed448 certificates with no further setup. A
+library built without the algorithm raises `NotImplementedError` or rejects
+the signature as unsupported.
+
 ## Generate a P-256 key and sign a digest
 
 Use a separate writable buffer for each key. A P-256 scalar occupies 32

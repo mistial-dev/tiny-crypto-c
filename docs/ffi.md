@@ -1411,6 +1411,17 @@ or .NET `X509.CheckIssuer`. Supply the complete DER Name and
 SubjectPublicKeyInfo. This checks the name even when two candidates share
 the same key. Use certificate validation to establish trust in the issuer.
 
+### Ed25519 and Ed448
+
+Configure the shared library with `TINY_CRYPTO_ENABLE_ED25519=ON`,
+`TINY_CRYPTO_ENABLE_ED448=ON` or both. Both are off in every target, `full`
+included. The message signature, certificate signature, path, credential and
+CMS calls then accept Ed25519 and Ed448 keys through the same functions, in C,
+Python, .NET and the Rust host module. The library owns the scratch for each
+call. `TC_FFI_x509_verify_digest` returns `TC_FFI_UNSUPPORTED` for these keys,
+because EdDSA signs the message. [EdDSA](x509-crypto.md#ed25519-and-ed448)
+lists the work units and the CMS rules.
+
 ### Verify a message with a public key
 
 Use `TC_FFI_x509_subject_public_key` to inspect a DER SubjectPublicKeyInfo

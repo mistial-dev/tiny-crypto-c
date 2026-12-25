@@ -3576,6 +3576,46 @@ def check_x509_signature(crypto, enabled, *, digest_enabled=False):
     rejects(OverflowError, verify, card, issuer, limits._replace(max_input=128))
 
 
+def check_eddsa(crypto):
+    """Verify Ed25519 and Ed448 through message, certificate and path calls."""
+    from datetime import datetime, timezone
+    from tiny_crypto import ParseLimits, PathPolicy, PathWorkspace
+
+    algorithms = {"ed25519": bytes.fromhex("300506032b6570"), "ed448": bytes.fromhex("300506032b6571")}
+    keys = {"ed25519": bytes.fromhex("302a300506032b6570032100"),
+            "ed448": bytes.fromhex("3043300506032b6571033a00")}
+    vectors = (CLIENTS.parent / "vectors" / "eddsa" / "rfc8032.vectors").read_text()
+    seen = set()
+    for line in vectors.splitlines():
+        fields = line.split()
+        if len(fields) != 7 or fields[0] not in algorithms or fields[0] in seen or fields[4] != "-":
+            continue
+        name, key, message, signature = fields[:4]
+        message = b"" if message == "-" else bytes.fromhex(message)
+        if not message:
+            continue
+        seen.add(name)
+        arguments = (algorithms[name], bytes.fromhex(signature), keys[name] + bytes.fromhex(key))
+        expect(name + " message", crypto.x509_verify_message((message,), *arguments), True)
+        expect(name + " altered message", crypto.x509_verify_message((message + b"!",), *arguments), False)
+        rejects(OverflowError, crypto.x509_verify_message, (message,), *arguments, work=0)
+    expect("EdDSA vectors found", sorted(seen), sorted(algorithms))
+
+    # DER certificate chains stored as C arrays for the native tests.
+    header = (CLIENTS.parent / "support" / "eddsa_x509_fixtures.h").read_text()
+    arrays = {match[1]: bytes(int(value, 16) for value in re.findall("0x[0-9a-f]{2}", match[2]))
+              for match in re.finditer(r"uint8_t (\w+)\[\] = \{(.*?)\};", header, re.S)}
+    limits = ParseLimits(8192, 8192, 4096, 32, 200_000_000)
+    policy = PathPolicy(datetime(2026, 6, 15, 12, tzinfo=timezone.utc), limits)
+    workspace = PathWorkspace(crypto)
+    for name in algorithms:
+        leaf, issuer = arrays[name + "_leaf"], arrays[name + "_ca"]
+        changed = leaf[:-1] + bytes([leaf[-1] ^ 1])
+        expect(name + " certificate", crypto.x509_verify_signature(leaf, issuer, limits), True)
+        expect(name + " altered certificate", crypto.x509_verify_signature(changed, issuer, limits), False)
+        expect(name + " path", workspace.validate(leaf, issuer, (), policy).work_used > 0, True)
+
+
 def check_x509_store(crypto, trust, certificate, at, full, *, card_only=False):
     from copy import copy
     from tiny_crypto import StaleRevisionError, Trust, TrustRecords
@@ -6021,6 +6061,9 @@ def main():
         check_tdea_python(path, args.mode == "full")
         check_scp03_python(path, enabled)
         check_python_buffers()
+        if args.mode == "full":
+            from tiny_crypto import Crypto
+            check_eddsa(Crypto(path))
         check_scp11_python(path, enabled)
     check_external_clients(path, link_dir, args.mode, loader_variable, args.dotnet_output)
     print(f"Python, Rust, and .NET passed the {args.mode} installed ABI smoke test")
