@@ -143,6 +143,7 @@ impl<'a> ResponseToVerify<'a> {
             max_certificates: options.max_certificates,
             parsing: &parsing,
             signatures: &signatures,
+            path_flags: 0,
         };
         // SAFETY: The native call lends its immutable inputs to the verifier and uses
         // the workspace synchronously. The report borrows only response bytes

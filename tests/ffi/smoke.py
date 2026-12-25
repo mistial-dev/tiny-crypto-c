@@ -3008,6 +3008,7 @@ def check_x509_lists(crypto, enabled):
 
 
 def check_x509_trust_anchors(crypto, full):
+    from datetime import datetime, timezone
     from tiny_crypto import ParseLimits, VALIDATION_MAX_ANCHORS
     from tiny_crypto_constants import Native
 
@@ -3038,6 +3039,8 @@ def check_x509_trust_anchors(crypto, full):
                                     anchor.extensions, anchor.certificate_extensions), (None,) * 5)
     expect("absent anchor constraints", anchor.names, (None, None))
     expect("anchor flags", (anchor.policy_flags, anchor.usage, anchor.replaced_controls), (0, 0, 0))
+    expect("anchor without a certificate",
+           (anchor.certificate_version, anchor.not_before, anchor.not_after), (None,) * 3)
     pair = b"\x30\x2a" + encoded[2:] * 2
     # A list can supply more roots than one validation operation accepts.
     large = bytes.fromhex("308202b5") + encoded[2:] * 33
@@ -3066,6 +3069,9 @@ def check_x509_trust_anchors(crypto, full):
         expect("anchor name", record.name.obj is data and
                bytes(record.name).endswith(b"Synthetic NEXGEN root"), True)
         expect("anchor CRL signing", record.usage, Native.X509_ANCHOR_USAGE_CRL_SIGN)
+        expect("anchor certificate period",
+               (record.certificate_version, record.not_before, record.not_after),
+               (3, datetime(2024, 1, 1, tzinfo=timezone.utc), datetime(2028, 1, 1, tzinfo=timezone.utc)))
         expect("anchor certificate extensions borrowed", record.certificate_extensions.obj is data, True)
         public = record.public_key
         expect("anchor RSA key", (public.type, public.bits), (Native.KEY_RSA, 2048))

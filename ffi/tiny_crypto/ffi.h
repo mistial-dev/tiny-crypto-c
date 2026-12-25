@@ -996,7 +996,7 @@ enum {
   TC_FFI_X509_NAME_REGISTERED_ID
 };
 
-/** Read a complete RFC 5914 TrustAnchorList. Reserve 39 size_t slots per
+/** Read a complete RFC 5914 TrustAnchorList. Reserve 52 size_t slots per
  * record. Keep encoded, layout and count disjoint. LIMIT for short storage.
  * Only OK publishes count. Discard all layout slots on failure.
  * Each record starts with 15 borrowed offset/length pairs (SIZE_MAX/0 for
@@ -1004,9 +1004,13 @@ enum {
  * modulus, exponent, curve OID, permitted and excluded names, key ID, title,
  * title language, policies, anchor extensions and certificate extensions.
  * Then key type, curve, key size in bits, policy flags, usage, replaced
- * controls, path length, has_path_len and x509_unusable. Keep the original
+ * controls, path length, has_path_len and x509_unusable. Slot 39 holds the
+ * version (1 to 3) of the certificate the record came from, or 0 for none.
+ * Slots 40 to 45 and 46 to 51 hold that certificate's notBefore and notAfter
+ * as UTC year, month, day, hour, minute and second (RFC 5280 section
+ * 4.1.2.5), all zero without a certificate. Keep the original
  * DER unchanged through use. The caller decides which anchors to trust. */
-enum { TC_FFI_X509_TRUST_ANCHOR_ENTRIES = 39 };
+enum { TC_FFI_X509_TRUST_ANCHOR_ENTRIES = 52 };
 /** Decode trust anchor records into the caller's layout array. Choose which anchors to trust
  * separately. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_trust_anchors_read(TC_FFI_bytes encoded,

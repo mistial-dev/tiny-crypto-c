@@ -11,6 +11,7 @@ use super::cursor::Cursor;
 #[cfg(tc_x509_anchor_read)]
 use super::CertificateWorkspace;
 use super::PublicKey;
+use super::UtcTime;
 #[cfg(tc_x509_anchor_read)]
 use crate::optional_borrowed_span;
 use crate::span;
@@ -18,6 +19,7 @@ use crate::span;
 use crate::tlv::Limits;
 #[cfg(tc_x509_anchor_read)]
 use crate::Error;
+use core::num::NonZeroU8;
 #[cfg(tc_x509_anchor_list)]
 use core::{iter::FusedIterator, marker::PhantomData};
 use tiny_crypto_c_sys as sys;
@@ -44,6 +46,22 @@ pub struct ReplacedControls {
     pub name_constraints: bool,
     /// The anchor's path length replaces the certificate value.
     pub path_length: bool,
+}
+
+/// The version and validity period of the certificate an anchor came from.
+///
+/// Path validation rejects an anchor certificate outside this period at its
+/// evaluation time. A version 3 certificate also needs a critical
+/// basicConstraints extension with cA set, taken from
+/// [TrustAnchor::certificate_extensions] (RFC 5280 section 4.2.1.9).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AnchorCertificate {
+    /// X.509 version, 1 through 3.
+    pub version: NonZeroU8,
+    /// Start of the certificate's validity period.
+    pub not_before: UtcTime,
+    /// End of the certificate's validity period.
+    pub not_after: UtcTime,
 }
 
 /// A borrowed trust anchor and its normalized path rules.
@@ -78,6 +96,10 @@ pub struct TrustAnchor<'a> {
     pub extensions: Option<&'a [u8]>,
     /// Extensions from the certificate used to define this anchor, if present.
     pub certificate_extensions: Option<&'a [u8]>,
+    /// The certificate this anchor came from. `None` for a name and key, which
+    /// validation cannot compare with a validity period or a CA constraint.
+    /// Keep the value the readers return, so validation applies both checks.
+    pub certificate: Option<AnchorCertificate>,
 }
 
 #[cfg(tc_x509_anchor_read)]
@@ -88,9 +110,23 @@ fn text(input: &[u8], raw: sys::TC_bytes) -> Result<Option<&str>, Error> {
 }
 
 #[cfg(tc_x509_anchor_read)]
+fn certificate(raw: &sys::TC_X509_store_anchor) -> Result<Option<AnchorCertificate>, Error> {
+    NonZeroU8::new(raw.certificate_version)
+        .map(|version| {
+            Ok(AnchorCertificate {
+                version,
+                not_before: UtcTime::from_native_ref(&raw.not_before)?,
+                not_after: UtcTime::from_native_ref(&raw.not_after)?,
+            })
+        })
+        .transpose()
+}
+
+#[cfg(tc_x509_anchor_read)]
 fn anchor(input: &[u8], raw: sys::TC_X509_store_anchor) -> Result<TrustAnchor<'_>, Error> {
     let flags = raw.policy_flags;
     let replaced = raw.replaced_controls;
+    let certificate = certificate(&raw)?;
     Ok(TrustAnchor {
         subject: optional_borrowed_span(input, raw.trust.name)?,
         public_key: PublicKey::from_native(input, raw.trust.public_key)?,
@@ -115,12 +151,16 @@ fn anchor(input: &[u8], raw: sys::TC_X509_store_anchor) -> Result<TrustAnchor<'_
         },
         extensions: optional_borrowed_span(input, raw.extensions)?,
         certificate_extensions: optional_borrowed_span(input, raw.certificate_extensions)?,
+        certificate,
     })
 }
 
 #[cfg(any(tc_x509_path, tc_x509_store_snapshot))]
 impl<'a> TrustAnchor<'a> {
     /// Configure an anchor subject Name and its public key.
+    ///
+    /// The record has no certificate, so validation applies no validity period
+    /// or CA constraint to it. Use `from_certificate_der` for a certificate.
     ///
     /// `subject` must be a complete DER Name. The application decides whether
     /// this name and key belong in its trust store.
@@ -140,6 +180,7 @@ impl<'a> TrustAnchor<'a> {
             replaced_controls: ReplacedControls::default(),
             extensions: None,
             certificate_extensions: None,
+            certificate: None,
         }
     }
 
@@ -153,7 +194,20 @@ impl<'a> TrustAnchor<'a> {
                 span,
             )
         };
+        // Version zero marks a name and key. C ignores the period then.
+        let unused = || sys::TC_X509_time {
+            year: 0,
+            month: 0,
+            day: 0,
+            hour: 0,
+            minute: 0,
+            second: 0,
+        };
+        let certificate = self.certificate;
         sys::TC_X509_store_anchor {
+            certificate_version: certificate.map_or(0, |value| value.version.get()),
+            not_before: certificate.map_or_else(unused, |value| value.not_before.native()),
+            not_after: certificate.map_or_else(unused, |value| value.not_after.native()),
             trust: sys::TC_X509_trust_anchor {
                 name: optional(self.subject),
                 public_key: self.public_key.native(),

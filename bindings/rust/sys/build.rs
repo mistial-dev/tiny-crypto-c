@@ -1713,6 +1713,7 @@ enum tc_rust_rsa_oaep_words {
         .opaque_type("TC_validation_storage")
         .allowlist_var("TC_X509_(ANCHOR_(REPLACED_[A-Z_]+|USAGE_CRL_SIGN)|PATH_(REQUIRE_EXPLICIT_POLICY|INHIBIT_MAPPING|INHIBIT_ANY_POLICY))")
         .allowlist_var("TC_X509_PATH_(REQUIRE_KEY_USAGE|REQUIRE_EXTENDED_KEY_USAGE|INHIBIT_ANY_PURPOSE|PURPOSE_TARGET_ONLY|SCP11_OCE|SCP11_SD)")
+        .allowlist_var("TC_X509_PATH_(ALLOW_[A-Z0-9_]+|EXCEPTIONS)")
         .allowlist_function("TC_X509_(name_(init|equal|within|constraints_check)|rdn_(next|attributes_init)|attribute_next|general_name(_next|_within)|general_names(_contents)?_init|general_subtrees_init|general_subtree_next)")
         .allowlist_type("tc_rust_x509_sizes")
         .allowlist_var("TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK")

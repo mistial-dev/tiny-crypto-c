@@ -2267,14 +2267,28 @@ class X509TrustAnchor(NamedTuple):
     path_len: Optional[int]
     x509_unusable: bool
     """A parsed key can lack the information required to anchor an X.509 path."""
+    certificate_version: Optional[int]
+    """X.509 version of the certificate this record came from, or None without one."""
+    not_before: Optional[datetime]
+    """Start of that certificate's validity period (UTC), or None."""
+    not_after: Optional[datetime]
+    """End of that certificate's validity period (UTC), or None.
+
+    Path validation compares the period and, for version 3, the CA constraint.
+    Pass the certificate DER as the trust anchor so both checks apply.
+    """
 
     @classmethod
     def _from_layout(cls, encoded, row):
+        version = row[39] or None
+        period = tuple(datetime(*row[at:at + 6], tzinfo=timezone.utc) if version else None
+                       for at in (40, 46))
         fields = _borrowed_fields(encoded, row[:30])
         name = next(fields)
         key = X509PublicKey._from_fields(fields, row[30:33])
         names = X509NameConstraints(*islice(fields, 2))
-        return cls(name, key, names, *fields, *row[33:36], row[36] if row[37] else None, bool(row[38]))
+        return cls(name, key, names, *fields, *row[33:36], row[36] if row[37] else None, bool(row[38]),
+                   version, *period)
 
 
 class X509NameAttribute(NamedTuple):

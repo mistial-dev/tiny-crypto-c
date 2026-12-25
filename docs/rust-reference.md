@@ -1209,6 +1209,9 @@ Choose `x509-trust-anchor-certificate`, `x509-trust-anchor-tbs-certificate`
 or `x509-trust-anchor-info` for the matching RFC 5914 representation.
 `x509-trust-anchor-from-certificate` derives an anchor from a certificate.
 Configure trust in the resulting anchor before using it to validate certificates.
+An anchor read from a certificate keeps its version and validity period in
+`TrustAnchor::certificate`, and path validation checks both. `TrustAnchor::new` takes a name and key
+alone, so validation has no certificate to check.
 
 Use `x509-path-validate` when you already have the ordered chain and a
 trusted anchor. Supply the anchor-issued certificate first and the target

@@ -71,6 +71,14 @@ public readonly ref struct X509TrustAnchor
     public nuint? PathLength { get; }
     /// <summary>True when a missing certPath prevents using this record for X.509 path validation.</summary>
     public bool X509Unusable { get; }
+    /// <summary>X.509 version of the certificate this record came from, or null without one.</summary>
+    public uint? CertificateVersion { get; }
+    /// <summary>Start of that certificate's validity period (UTC), or null.</summary>
+    public DateTimeOffset? NotBefore { get; }
+    /// <summary>End of that certificate's validity period (UTC), or null. Path validation compares
+    /// the period and, for version 3, the CA constraint. Pass the certificate DER as the trust
+    /// anchor so both checks apply.</summary>
+    public DateTimeOffset? NotAfter { get; }
 
     internal X509TrustAnchor(ReadOnlySpan<byte> input, scoped ReadOnlySpan<nuint> row)
     {
@@ -88,6 +96,12 @@ public readonly ref struct X509TrustAnchor
         ReplacedControls = checked((uint)row[35]);
         PathLength = row[37] == 0 ? null : row[36];
         X509Unusable = row[38] != 0;
+        if (row[39] != 0)
+        {
+            CertificateVersion = checked((uint)row[39]);
+            NotBefore = ParsedFields.Utc(row[40..]);
+            NotAfter = ParsedFields.Utc(row[46..]);
+        }
     }
 }
 

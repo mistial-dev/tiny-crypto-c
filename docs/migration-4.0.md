@@ -66,6 +66,11 @@ set `TC_X509_PATH_ALLOW_EXPIRED_ANCHOR`, `TC_X509_PATH_ALLOW_NON_CA_ANCHOR` or
 records by hand from certificates, set them too, or leave `certificate_version` zero for a name and
 key.
 
+Safe Rust `TrustAnchor` gained `certificate: Option<AnchorCertificate>`. The readers and
+`from_certificate_der` fill it, and `TrustAnchor::new` leaves it `None`. Struct literals need the
+field. Host callers of `TC_FFI_x509_trust_anchors_read` reserve
+`TC_FFI_X509_TRUST_ANCHOR_ENTRIES` slots per record, now 52.
+
 ## Weak keys and SHA-1 signatures
 
 Path, CRL, OCSP and CMS validation now reject RSA keys below 2048 bits, curves below 224 bits and

@@ -1210,7 +1210,7 @@ pub mod constants {
     /// Use thisUpdate as the ordering field even when CRL numbers are present.
     pub const X509_CRL_ORDER_THIS_UPDATE: i32 = 1;
     /// Number of extension bits tracked per certificate in each path summary mask.
-    pub const X509_EXTENSION_SUMMARY_SLOTS: i32 = 9;
+    pub const X509_EXTENSION_SUMMARY_SLOTS: i32 = 11;
     /// Number of borrowed extension values per certificate in the path workspace.
     pub const X509_EXTENSION_SUMMARY_VALUES: i32 = 5;
     /// Default work budget in units for native signature verification.
@@ -1227,20 +1227,22 @@ pub mod constants {
     pub const X509_OCSP_TRY_LATER: i32 = 3;
     /// The OCSP responder declined authorization for this request.
     pub const X509_OCSP_UNAUTHORIZED: i32 = 6;
-    /// Ignore the validity period of an anchor certificate.
+    /// Ignore the validity period of an anchor certificate. A retired root then stays trusted until its record is removed.
     pub const X509_PATH_ALLOW_EXPIRED_ANCHOR: i32 = 1024;
-    /// Accept an anchor certificate whose basicConstraints says cA FALSE.
+    /// Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions marked non-critical. The constraints still apply. The PIV, PIV-I, CIV and TWIC card validators set this themselves.
+    pub const X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS: i32 = 32768;
+    /// Accept an anchor certificate whose basicConstraints says cA FALSE. Its key was issued for another purpose, and whoever holds it can issue certificates this path accepts.
     pub const X509_PATH_ALLOW_NON_CA_ANCHOR: i32 = 2048;
-    /// Accept certificates that break the RFC 5280 section 4 profile.
+    /// Accept certificates that break the RFC 5280 section 4 profile, such as an intermediate or anchor without a critical basicConstraints extension. Signatures, validity, names, policies and cA are still checked.
     pub const X509_PATH_ALLOW_PROFILE_VIOLATIONS: i32 = 512;
-    /// Accept certificate signatures over SHA-1.
+    /// Accept signatures over SHA-1. Chosen-prefix collisions let an attacker prepare two certificates that share one signature.
     pub const X509_PATH_ALLOW_SHA1: i32 = 4096;
-    /// Accept keys below 112-bit strength.
+    /// Accept keys below 112-bit strength: RSA under 2048 bits and curves under 224 bits. The build must also support the size.
     pub const X509_PATH_ALLOW_WEAK_KEYS: i32 = 8192;
     /// The operation failed. Check the function's input and state requirements.
     pub const X509_PATH_ERROR: i32 = -6;
-    /// Every certificate check exception bit.
-    pub const X509_PATH_EXCEPTIONS: i32 = 15872;
+    /// Every certificate path exception bit. Each one accepts paths that the default checks reject.
+    pub const X509_PATH_EXCEPTIONS: i32 = 48640;
     /// Inhibit use of anyPolicy during certificate policy processing.
     pub const X509_PATH_INHIBIT_ANY_POLICY: i32 = 4;
     /// Require an explicit purpose match when extended key usage is present.
@@ -1769,7 +1771,7 @@ pub const TC_FFI_X509_NAME_IP_ADDRESS: u32 = 7;
 pub const TC_FFI_X509_NAME_REGISTERED_ID: u32 = 8;
 
 /// Number of output entries in the X.509 trust anchor layout.
-pub const TC_FFI_X509_TRUST_ANCHOR_ENTRIES: u32 = 39;
+pub const TC_FFI_X509_TRUST_ANCHOR_ENTRIES: u32 = 52;
 
 /// Read a range from a stable CRL source at an absolute byte offset.
 pub type TC_FFI_crl_read_at =
