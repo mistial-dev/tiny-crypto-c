@@ -34,7 +34,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, rsa
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / name) for name in ("bindings/python", "tests", "tests/x509")]
 
-from pki_fixtures import oid
+from pki_fixtures import certificate, extension, oid, seq, tlv
 from path_corpus import MAX_PATH_CERTIFICATES, PURPOSES, der
 from piv.corpus import elements_of
 from tiny_crypto_constants import Native as constants
@@ -201,6 +201,13 @@ class Suite:
     def parse_case(self, identifier, source, upstream, data):
         self.add(identifier, {"kind": "parse", "source": source, "upstream": upstream,
                               "target": self.store(data)})
+
+    def name_case(self, identifier, source, upstream, kind, left, right, note=None):
+        case = {"kind": kind, "source": source, "upstream": upstream,
+                "inputs": [self.store(left), self.store(right)]}
+        if note:
+            case["note"] = note
+        self.add(identifier, case)
 
     def document(self):
         info = SUITES[self.name]
@@ -671,9 +678,260 @@ def evp_cases(suite, relative, prefix):
             suite.omit(item, "unreadable stanza")
 
 
+# pki/name_constraints_unittest.cc and pki/verify_name_match_unittest.cc ----
+
+SAN_OID = "551d11"
+# GeneralName CHOICE tags (RFC 5280 section 4.2.1.6).
+DNS_NAME, DIRECTORY_NAME, IP_ADDRESS = 0x82, 0xa4, 0x87
+
+
+def names_certificate(subject, san=None):
+    """An unsigned certificate that carries one subject and subjectAltName value.
+    TC_X509_certificate_names_check reads names and checks no signature. The
+    subjectAltName of an empty subject is critical (RFC 5280 section 4.2.1.6)."""
+    critical = 0xff if subject == seq() else None
+    extensions = None if san is None else [extension(SAN_OID, san, critical)]
+    return certificate(subject=subject, extensions=extensions, key_kind="ec", bits=256)
+
+
+def upstream_pem(suite, relative, label):
+    """One PEM block whose text may follow a description, possibly empty."""
+    body = re.search(rf"-----BEGIN {label}-----(.*?)-----END {label}-----",
+                     suite.text(relative), re.S)
+    if not body:
+        raise AssertionError(f"Missing {label}: {relative}")
+    return base64.b64decode(body[1])
+
+
+def cxx_tests(program):
+    """Yield (test name, body) for each gtest case, with comments removed."""
+    program = re.sub(r"(?m)^\s*//.*$|\s//[^\"\n]*$|/\*.*?\*/", "", program)
+    heads = list(re.finditer(r"(?m)^TEST(?:_P|_F)?\(\s*\w+,\s*(\w+)\)\s*\{", program))
+    for head in heads:
+        yield head[1], program[head.end():program.index("\n}\n", head.end())]
+
+
+QUERY = re.compile(
+    r"LoadTest(?P<load>NameConstraint|Name|SubjectAltName)\(\s*\"(?P<file>[^\"]+)\",\s*&(?P<var>\w+)"
+    r"|EXPECT_(?P<expect>TRUE|FALSE|EQ)\((?P<call>.*)\)$"
+    r"|constraints_der = (?P<empty>\"\")", re.S)
+NC_DIR = "pki/testdata/name_constraints_unittest"
+
+
+def name_constraint_query(call, names, san):
+    """Return the certificate that asks the question of one upstream call."""
+    if match := re.fullmatch(r'name_constraints->IsPermittedDNSName\(\s*"([^"]*)"\s*\)', call):
+        return match[1] or "empty", names_certificate(seq(), seq(tlv(DNS_NAME, match[1].encode())))
+    if match := re.fullmatch(r"name_constraints->IsPermittedDirectoryName\(\s*"
+                             r"SequenceValueFromString\((\w+)\)\)", call):
+        file, data = names[match[1]]
+        return file, names_certificate(seq(), seq(tlv(DIRECTORY_NAME, data)))
+    if match := re.fullmatch(r"name_constraints->IsPermittedIP\(\s*der::Input\(\s*"
+                             r"IPAddress\(([0-9A-Fa-fx,\s]+)\)\)\)", call):
+        address = bytes(int(value, 0) for value in match[1].split(","))
+        return address.hex(), names_certificate(seq(), seq(tlv(IP_ADDRESS, address)))
+    if match := re.fullmatch(r"IsPermittedCert\(name_constraints\.get\(\),\s*"
+                             r"(?:der::Input\(\)|SequenceValueFromString\((\w+)\)),\s*"
+                             r"(san\.get\(\)|nullptr)[^)]*\)", call, re.S):
+        file, subject = names[match[1]] if match[1] else (None, seq())
+        label = "+".join(filter(None, (file, san[0] if match[2] == "san.get()" else None)))
+        return label, names_certificate(subject, san[1] if match[2] == "san.get()" else None)
+    return None
+
+
+# dnsname.pem holds one base with a trailing period, which makes the whole
+# extension invalid here. A copy without it reaches the other DNS rules.
+TRAILING_DOT_BASE = b"permitted.example3.com."
+
+
+def without_bases(constraints, drop):
+    """The NameConstraints value without the subtrees whose base drop(tag, value) selects."""
+    return seq(*(tlv(tag, b"".join(subtree for _, subtree, value in elements_of(subtrees)
+                                   if not drop(*elements_of(value)[0][::2])))
+                 for tag, _, subtrees in elements_of(elements_of(constraints)[0][2])))
+
+
+def boring_name_constraint_cases(suite):
+    source = "pki/name_constraints_unittest.cc"
+    used = set()
+
+    def data(file, label):
+        used.add(file)
+        return upstream_pem(suite, f"{NC_DIR}/{file}", label)
+
+    for test, body in cxx_tests(suite.text(source)):
+        # These tests build or edit their input in C++.
+        if "CBB" in body or ".replace(" in body:
+            suite.omit(f"{source}#{test}", "input built in the test")
+            continue
+        constraints, names, san, seen = None, {}, None, {}
+
+        def add(label, verdict, leaf):
+            label = f"{test}/{label.replace('.pem', '')}"
+            seen[label] = seen.get(label, 0) + 1
+            suffix = f"-{seen[label]}" if seen[label] > 1 else ""
+            identifier = f"boringssl/name_constraints/{label}{suffix}"
+            suite.name_case(identifier, source, verdict, "names", constraints[1], leaf)
+            if constraints[0] == "dnsname.pem" and "example3" not in label:
+                trimmed = without_bases(constraints[1],
+                                        lambda _, value: value == TRAILING_DOT_BASE)
+                suite.name_case(f"{identifier}/without-trailing-period-base", source, verdict,
+                                "names", trimmed, leaf, note="Derived constraint list")
+
+        for statement in body.split(";"):
+            match = QUERY.search(statement.strip())
+            if not match:
+                if re.search(r"EXPECT|IsPermitted", statement):
+                    raise AssertionError(f"Unread statement in {test}: {statement.strip()}")
+                continue
+            if match["load"] == "NameConstraint":
+                constraints = match["file"], data(match["file"], "NAME CONSTRAINTS")
+            elif match["load"] == "Name":
+                names[match["var"]] = match["file"], data(match["file"], "NAME")
+            elif match["load"]:
+                san = match["file"], data(match["file"], "SUBJECT ALTERNATIVE NAME")
+            elif match["empty"]:
+                constraints = "empty", b""
+            elif match["expect"] == "EQ" and "constrained_name_types" in match["call"]:
+                continue
+            else:
+                expect, call = match["expect"], " ".join(match["call"].split())
+                # EXPECT_EQ(!is_critical(), ...) is false for a critical extension, and
+                # the name check applies each list whatever its criticality.
+                if expect == "EQ":
+                    if not call.startswith("!is_critical(), "):
+                        raise AssertionError(f"Unread statement in {test}: {statement.strip()}")
+                    expect, call = "FALSE", call[len("!is_critical(), "):]
+                if call.startswith("NameConstraints::Create("):
+                    if expect != "FALSE":
+                        raise AssertionError(f"Unread creation in {test}")
+                    add(constraints[0], "invalid", names_certificate(seq()))
+                    continue
+                query = name_constraint_query(call, names, san)
+                if not query:
+                    raise AssertionError(f"Unread query in {test}: {call}")
+                add(query[0], "permitted" if expect == "TRUE" else "denied", query[1])
+    for path in sorted((suite.root / NC_DIR).iterdir()):
+        if path.name not in used:
+            suite.omit(f"{NC_DIR}/{path.name}",
+                       "generator script" if path.suffix == ".py" else "unreferenced file")
+
+
+MATCH_DIR = "pki/testdata/verify_name_match_unittest"
+VALUE_TYPES = ("PRINTABLESTRING", "T61STRING", "UTF8", "BMPSTRING", "UNIVERSALSTRING")
+UNICODE_TYPES = ("PRINTABLESTRING", "UTF8", "BMPSTRING", "UNIVERSALSTRING")
+MANGLES = ("unmangled", "case_swap", "extra_whitespace")
+
+
+def boring_name_match_cases(suite):
+    """Transcription of pki/verify_name_match_unittest.cc."""
+    source = "pki/verify_name_match_unittest.cc"
+    program = suite.text(source)
+    used = set()
+
+    def load(prefix, value_type, suffix):
+        file = f"{prefix}-{value_type}-{suffix}"
+        used.add(f"{file}.pem")
+        return file, upstream_pem(suite, f"{MATCH_DIR}/names/{file}.pem", "NAME")
+
+    def add(test, kind, left, right, verdict):
+        identifier = f"boringssl/name_match/{test}/{left[0]}~{right[0]}"
+        if identifier not in suite.cases:
+            suite.name_case(identifier, source, verdict, kind, left[1], right[1])
+
+    def both(test, left, right, verdict):
+        add(test, "equal", left, right, verdict)
+        add(test, "equal", right, left, verdict)
+
+    def verdict_of(matched):
+        return "match" if matched else "mismatch"
+
+    for value_type in VALUE_TYPES:
+        for mangle in MANGLES:
+            plain = load("ascii", value_type, mangle)
+            attr = load("ascii", value_type, f"{mangle}-extra_attr")
+            rdn = load("ascii", value_type, f"{mangle}-extra_rdn")
+            dupe = load("ascii", value_type, f"{mangle}-dupe_attr")
+            for name in (plain, attr, rdn, dupe):
+                add("ExactEquality", "equal", name, name, "match")
+            both("ExtraAttr", plain, attr, "mismatch")
+            both("DupeAttr", dupe, attr, "mismatch")
+            both("ExtraRdn", plain, rdn, "mismatch")
+        normal = load("ascii", value_type, "unmangled")
+        for mangle, test in (("case_swap", "CaseInsensitivity"),
+                             ("extra_whitespace", "CollapseWhitespace")):
+            both(test, normal, load("ascii", value_type, mangle),
+                 verdict_of(value_type != "T61STRING"))
+    for first in VALUE_TYPES:
+        for second in VALUE_TYPES:
+            comparable = first == second or {first, second} <= set(UNICODE_TYPES)
+            names = {(kind, suffix): load("ascii", kind, f"unmangled{suffix}")
+                     for kind in (first, second) for suffix in ("", "-extra_rdn", "-extra_attr")}
+            add("DifferingTypes", "equal", names[first, ""], names[second, ""],
+                verdict_of(comparable))
+            for one, two in ((first, second), (second, first)):
+                add("Subtree", "within", names[one, ""], names[two, ""], verdict_of(comparable))
+                add("Subtree", "within", names[one, "-extra_rdn"], names[two, ""],
+                    verdict_of(comparable))
+                add("Subtree", "within", names[one, ""], names[two, "-extra_rdn"], "mismatch")
+                add("Subtree", "within", names[one, "-extra_attr"], names[two, ""], "mismatch")
+                add("Subtree", "within", names[one, ""], names[two, "-extra_attr"], "mismatch")
+    for prefix, types in (("unicode_bmp", ("UTF8", "BMPSTRING", "UNIVERSALSTRING")),
+                          ("unicode_supplementary", ("UTF8", "UNIVERSALSTRING"))):
+        for first in types:
+            for second in types:
+                add("UnicodeConversion", "equal", load(prefix, first, "unmangled"),
+                    load(prefix, second, "unmangled"), "match")
+    # FailOnInvalid*StringChars sweeps every byte value. These are the samples.
+    for test, value_type, suffix, marker, samples in (
+            ("PrintableStringChars", "PRINTABLESTRING", "unmangled", b"0123456789",
+             (0x00, 0x21, 0x22, 0x23, 0x40, 0x5f, 0x7f, 0x80, 0xff)),
+            ("IA5StringChars", "mixed", "rdn_dupetype_sorting_1", b"eXaMple",
+             (0x00, 0x7f, 0x80, 0xff))):
+        file, data = load("ascii", value_type, suffix)
+        at = data.index(marker)
+        for value in samples:
+            changed = f"{file}-{value:02x}", data[:at] + bytes([value]) + data[at + 1:]
+            valid = value_type == "mixed" and value < 0x80
+            add(test, "equal", changed, changed, "match" if valid else "invalid")
+    suite.omit(f"{source}#FailOnInvalidStringCharsSweep", "remaining byte sweep")
+    file, data = load("unicode_bmp", "BMPSTRING", "unmangled")
+    surrogates = f"{file}-surrogates", data.replace(b"\x67\x71\x4e\xac", b"\xd8\x35\xdc\x00", 1)
+    add("BmpStringSurrogates", "equal", surrogates, surrogates, "invalid")
+    for kind, suffix in (("AttributeTypeAndValue", "extradata"),
+                         ("AttributeTypeAndValue", "onlyOneElement"),
+                         ("AttributeTypeAndValue", "empty"),
+                         ("AttributeTypeAndValue", "badAttributeType"),
+                         ("AttributeTypeAndValue", "setNotSequence"),
+                         ("RDN", "sequenceInsteadOfSet"), ("RDN", "empty")):
+        bad = load("invalid", kind, suffix)
+        add("InvalidData", "equal", bad, bad, "invalid")
+    plain = load("ascii", "PRINTABLESTRING", "unmangled")
+    empty = load("valid", "Name", "empty")
+    add("EmptyName", "equal", empty, empty, "match")
+    both("EmptyName", empty, plain, "mismatch")
+    add("EmptyName", "within", empty, empty, "match")
+    add("EmptyName", "within", plain, empty, "match")
+    add("EmptyName", "within", empty, plain, "mismatch")
+    bad = load("invalid", "RDN", "empty")
+    for left, right in ((plain, bad), (bad, plain), (bad, bad)):
+        add("SubtreeInvalid", "within", left, right, "invalid")
+    both("RDNSorting", load("ascii", "PRINTABLESTRING", "rdn_sorting_1"),
+         load("ascii", "PRINTABLESTRING", "rdn_sorting_2"), "match")
+    both("RDNSortingDuplicateTypes", load("ascii", "mixed", "rdn_dupetype_sorting_1"),
+         load("ascii", "mixed", "rdn_dupetype_sorting_2"), "match")
+    for test in ("TestEverything", "NormalizeCustom"):
+        if test not in program:
+            raise AssertionError(f"Missing upstream test: {test}")
+        suite.omit(f"{source}#{test}", "normalized output")
+    for path in sorted((suite.root / MATCH_DIR).rglob("*")):
+        relative = path.relative_to(suite.root / MATCH_DIR).as_posix()
+        if path.is_file() and path.name not in used:
+            suite.omit(f"{MATCH_DIR}/{relative}",
+                       "generator script" if "scripts/" in relative else "unreferenced file")
+
+
 BORING_OMITTED_DIRECTORIES = {
-    "name_constraints_unittest": "name matching reader",
-    "verify_name_match_unittest": "name matching reader",
     "ocsp_unittest": "OCSP reader",
     "certificate_policies_unittest": "extension value reader",
     "cert_issuer_source_static_unittest": "path builder internals",
@@ -694,6 +952,8 @@ def convert_boringssl(suite):
     boring_verify_cases(suite)
     boring_parse_cases(suite)
     boring_signed_data_cases(suite)
+    boring_name_constraint_cases(suite)
+    boring_name_match_cases(suite)
     for path in sorted((suite.root / "crypto/evp/test").glob("*.txt")):
         relative = path.relative_to(suite.root).as_posix()
         if path.name in ("rsa_tests.txt", "ec_tests.txt", "evp_tests.txt"):
@@ -863,7 +1123,33 @@ def openssl_case(suite, identifier, negated, text, description, used):
                     note=description)
 
 
+# Every 25-test_verify.t case with an ncca1 or ncca2 constraint meets a mailbox
+# constraint and ends there. These check one leaf against one CA's lists
+# without the rfc822Name subtrees, for the hostname and IP address rules.
+# badalt1, badalt3 and badalt4 break only a mail rule and have no entry.
+OPENSSL_HOST_AND_IP = (
+    ("alt1", "ncca1", "permitted"), ("alt2", "ncca2", "permitted"),
+    ("alt3", "ncca1", "permitted"), ("alt3", "ncca3", "permitted"),
+    ("badalt2", "ncca2", "denied"), ("badalt5", "ncca1", "denied"),
+    ("badalt6", "ncca1", "permitted"), ("badalt7", "ncca1", "permitted"),
+    ("badalt8", "ncca1", "denied"), ("badalt9", "ncca1", "permitted"),
+    ("badalt9", "ncca3", "denied"), ("badalt10", "ncca3", "denied"),
+)
+
+
+def openssl_host_and_ip_cases(suite):
+    for leaf, issuer, verdict in OPENSSL_HOST_AND_IP:
+        source = f"test/certs/{leaf}-cert.pem"
+        authority = x509.load_der_x509_certificate(
+            suite.certificates(f"test/certs/{issuer}-cert.pem")[0])
+        constraints = authority.extensions.get_extension_for_class(x509.NameConstraints).value
+        suite.name_case(f"openssl/name_constraints/{leaf}-{issuer}", source, verdict, "names",
+                        without_bases(constraints.public_bytes(), lambda tag, _: tag == 0x81),
+                        suite.certificates(source)[0], note="Derived constraint list")
+
+
 def convert_openssl(suite):
+    openssl_host_and_ip_cases(suite)
     used, seen = set(), {}
     for negated, text, description, line in perl_calls(suite.text(RECIPE)):
         slug = re.sub(r"[^A-Za-z0-9]+", "-", description).strip("-").lower() or f"line-{line}"
