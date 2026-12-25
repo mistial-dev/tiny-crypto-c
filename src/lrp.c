@@ -8,18 +8,16 @@
 #include "byte_order_internal.h"
 #include "mac_core_internal.h"
 
-enum { BLOCK_SIZE = 16, AES128_SCHEDULE_SIZE = 176, AES128_ROUNDS = 10 };
+enum { BLOCK_SIZE = 16 };
 
-/* One AES-128 block in place under a key used for this block only. */
+/* One AES-128 block in place. The wrapper fixes the key length, so the round
+ * count is a constant. Kept out of line so callers stay small on AVR. */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
 static TC_result aes_block(const uint8_t* key, uint8_t* block, int decrypt)
 {
-  uint8_t schedule[AES128_SCHEDULE_SIZE];
-  TC_result status = tc_aes_expand_variable(schedule, (TC_bytes){key, BLOCK_SIZE});
-  if (status == TC_OK)
-    status = decrypt ? tc_aes_inverse_rounds((state_t*)block, schedule, AES128_ROUNDS)
-                     : tc_aes_cipher_rounds((state_t*)block, schedule, AES128_ROUNDS);
-  TC_secure_zero(schedule, sizeof schedule);
-  return status;
+  return tc_aes_single_block((TC_bytes){key, BLOCK_SIZE}, block, decrypt);
 }
 
 /* AES-128 of the constant block fill..fill, the step AN12304 algorithms 1 to 3
