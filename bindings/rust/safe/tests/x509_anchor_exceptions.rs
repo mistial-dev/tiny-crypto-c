@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! The anchor certificate regression cases (issues 100 and 101) through the
+//! The anchor certificate regression cases (issues 99, 100 and 101) through the
 //! safe anchor conversion and path search.
 #![cfg(all(
     tc_capability = "x509-path-discover",
@@ -84,7 +84,7 @@ fn anchor_certificates_keep_their_checks() {
     let file: serde_json::Value = serde_json::from_str(&text).unwrap();
     let mut count = 0;
     for case in file["cases"].as_array().unwrap() {
-        if !matches!(case["issue"].as_u64(), Some(100 | 101)) {
+        if !matches!(case["issue"].as_u64(), Some(99..=101)) {
             continue;
         }
         let name = case["name"].as_str().unwrap();
@@ -120,6 +120,7 @@ fn anchor_certificates_keep_their_checks() {
             PathExceptions::ALLOW_NON_CA_ANCHOR,
             PathExceptions::ALLOW_SHA1,
             PathExceptions::ALLOW_WEAK_KEYS,
+            PathExceptions::ALLOW_NONCRITICAL_CONSTRAINTS,
         ]
         .into_iter()
         .filter(|exception| flags & exception.bits() != 0)

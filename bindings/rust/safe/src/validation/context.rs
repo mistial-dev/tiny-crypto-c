@@ -392,6 +392,8 @@ fn constraints(
         purpose: crate::optional_span(policy.required_eku),
         key_usage: path.key_usage,
         flags: path.flags,
+        max_depth: path.max_depth,
+        has_max_depth: path.has_max_depth,
     }
 }
 

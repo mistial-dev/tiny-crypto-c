@@ -57,7 +57,12 @@ public enum PathExceptions : uint
     AllowSha1 = NativeConstants.X509PathAllowSha1,
     /// <summary>Accept keys below 112-bit strength: RSA under 2048 bits and curves under
     /// 224 bits. The build must also support the size.</summary>
-    AllowWeakKeys = NativeConstants.X509PathAllowWeakKeys
+    AllowWeakKeys = NativeConstants.X509PathAllowWeakKeys,
+    /// <summary>Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions
+    /// marked non-critical (RFC 5280 sections 4.2.1.10, 4.2.1.11 and 4.2.1.14 require
+    /// them to be critical). The constraints still apply. The PIV, PIV-I, CIV and TWIC
+    /// card validators set this themselves.</summary>
+    AllowNoncriticalConstraints = NativeConstants.X509PathAllowNoncriticalConstraints
 }
 
 /// <summary>Required key usage bits, in RFC 5280 section 4.2.1.3 order.</summary>

@@ -209,6 +209,12 @@ impl PathExceptions {
     /// Accept keys below 112-bit strength: RSA under 2048 bits and curves under
     /// 224 bits. The build must also support the size.
     pub const ALLOW_WEAK_KEYS: Self = Self(sys::TC_X509_PATH_ALLOW_WEAK_KEYS);
+    /// Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions
+    /// marked non-critical (RFC 5280 sections 4.2.1.10, 4.2.1.11 and 4.2.1.14
+    /// require them to be critical). The constraints still apply. The PIV, PIV-I,
+    /// CIV and TWIC card validators set this themselves.
+    pub const ALLOW_NONCRITICAL_CONSTRAINTS: Self =
+        Self(sys::TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS);
 
     /// The native `TC_X509_PATH_ALLOW_*` bits.
     pub const fn bits(self) -> u32 {
@@ -334,6 +340,9 @@ impl PathOptions<'_> {
             purpose: span(self.required_eku.unwrap_or_default()),
             key_usage: self.required_key_usage.unwrap_or_default(),
             flags,
+            // PathOptions has no depth limit yet.
+            max_depth: 0,
+            has_max_depth: 0,
         }
     }
 }

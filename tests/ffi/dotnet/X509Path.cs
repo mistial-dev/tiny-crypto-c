@@ -47,7 +47,7 @@ internal static unsafe partial class Program
         RequireOverflow(() => job.Validate(card, root, [issuer], policy with { Limits = limits with { Work = 0 } }));
     }
 
-    /// <summary>Replay the anchor certificate cases of issues 100 and 101 through path
+    /// <summary>Replay the anchor certificate cases of issues 99, 100 and 101 through path
     /// building and certificate validation.</summary>
     private static void CheckAnchorExceptions(PathWorkspace job)
     {
@@ -57,7 +57,7 @@ internal static unsafe partial class Program
         int count = 0;
         foreach (var test in file.RootElement.GetProperty("cases").EnumerateArray())
         {
-            if (test.GetProperty("issue").GetInt32() is not (100 or 101))
+            if (test.GetProperty("issue").GetInt32() is not (99 or 100 or 101))
                 continue;
             uint Setting(string key) => test.TryGetProperty("settings", out var settings) &&
                 settings.TryGetProperty(key, out var value)

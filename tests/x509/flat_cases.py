@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Write the anchor cases of the X.509 regression set as tab-separated lines.
+"""Write the profile and anchor cases of the X.509 regression set as tab-separated lines.
 
 The C++ and Rust host clients have no JSON reader. Each line holds: issue,
 exception bits, clock skew, evaluation time (YYYYMMDDhhmmss), expected path
@@ -13,7 +13,7 @@ from datetime import datetime
 import json
 from pathlib import Path
 
-ISSUES = (100, 101)
+ISSUES = (99, 100, 101)
 CASES = Path(__file__).resolve().parents[1] / "vectors/x509/regression/cases.json"
 
 
@@ -36,7 +36,7 @@ def anchor_cases(cases=CASES):
                          "anchors": decode(case["anchors"]),
                          "candidates": decode(case["candidates"])})
     if {case["issue"] for case in selected} != set(ISSUES):
-        raise ValueError("missing anchor regression cases")
+        raise ValueError("missing exception regression cases")
     return selected
 
 
