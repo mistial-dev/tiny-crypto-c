@@ -827,6 +827,12 @@ static void path_views_init(path_validation* v)
       tc_x509_strength_guard_bind(&v->signatures, &options->signatures, options->flags);
   input->anchor_path_len = v->anchor->path_len;
   input->has_anchor_path_len = v->anchor->has_path_len;
+  /* A caller depth limit counts like the anchor's path length (issue #103). */
+  if (options->has_max_depth &&
+      (!input->has_anchor_path_len || options->max_depth < input->anchor_path_len)) {
+    input->anchor_path_len = options->max_depth;
+    input->has_anchor_path_len = 1;
+  }
   input->limits = &options->parsing;
   input->encoded = v->chain;
   input->parser = &v->parser;

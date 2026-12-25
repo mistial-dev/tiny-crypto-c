@@ -236,6 +236,8 @@ static void path_policy(TC_X509_path_options* path, const TC_validation_options*
   path->purpose = policy->purpose;
   path->key_usage = policy->key_usage;
   path->flags = policy->flags;
+  path->max_depth = policy->max_depth;
+  path->has_max_depth = policy->has_max_depth;
 }
 
 static int validation_context_valid(const TC_validation_context* context)

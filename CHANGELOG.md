@@ -33,6 +33,10 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 
 ### Added
 
+- `max_depth` in `TC_X509_path_options` and `TC_validation_certificate_policy` limits the
+  intermediates in a path. Self-issued certificates are free, as in RFC 5280 section 6.1.4(l), and
+  `max_certificates` remains the resource bound.
+  ([#103](https://github.com/mistial-dev/tiny-crypto-c/issues/103))
 - `TC_X509_PATH_ALLOW_*` flags name each exception to the default certificate checks. The path, CMS,
   CRL signer, OCSP and host FFI interfaces carry them.
   ([#99](https://github.com/mistial-dev/tiny-crypto-c/issues/99))

@@ -614,12 +614,41 @@ def extension_values():
              attestation(f"{other}_key"), anchors=anchors, settings=legacy, path="invalid")
 
 
+def path_depth():
+    """max_depth skips self-issued intermediates (RFC 5280 section 6.1.4(l))."""
+    rolled_key, second_key = key("rolled ca"), key("second ca")
+    rolled = certificate("CA", rolled_key, "CA", CA_KEY, serial=700, ca=True)
+    second = certificate("Second", second_key, "CA", CA_KEY, serial=701, ca=True)
+    paths = (("no intermediates", certificate("leaf", LEAF_KEY, "Root", ROOT_KEY, serial=702), [], 0),
+             ("one intermediate", LEAF, [CA], 1),
+             ("one intermediate and its key rollover",
+              certificate("leaf", LEAF_KEY, "CA", rolled_key, serial=703), [CA, rolled], 1),
+             ("two intermediates",
+              certificate("leaf", LEAF_KEY, "Second", second_key, serial=704), [CA, second], 2))
+    for label, target, candidates, needed in paths:
+        for depth in range(3):
+            case(103, f"{label} at depth {depth}", target, anchors=[ANCHOR], candidates=candidates,
+                 settings={"TC_X509_MAX_DEPTH": str(depth)},
+                 path="valid" if depth >= needed else "invalid")
+    # The smaller of the caller's depth and the anchor's pathLenConstraint applies.
+    limited = certificate("Root", ROOT_KEY, "Root", ROOT_KEY, serial=2, extensions=[
+        constraint(19, seq(tlv(1, b"\xff"), integer(0))), key_usage(CERT_AND_CRL_SIGN),
+        subject_key(ROOT_KEY)])
+    case(103, "anchor pathLenConstraint below the depth", LEAF, anchors=[limited], candidates=[CA],
+         settings={"TC_X509_MAX_DEPTH": "2"}, path="invalid")
+    # max_certificates still counts every certificate.
+    case(103, "key rollover over max_certificates",
+         certificate("leaf", LEAF_KEY, "CA", rolled_key, serial=703), anchors=[ANCHOR],
+         candidates=[CA, rolled], path="limit",
+         settings={"TC_X509_MAX_DEPTH": "1", "TC_X509_MAX_CERTIFICATES": "2"})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT)
     output = parser.parse_args().output
     for build in (separate_crl_keys, anchor_certificates, key_and_hash_strength,
-                  key_usage_by_key, certificate_profile, extension_values):
+                  key_usage_by_key, certificate_profile, extension_values, path_depth):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

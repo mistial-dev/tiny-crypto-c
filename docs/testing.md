@@ -264,7 +264,7 @@ Each case checks the candidate, anchor, CRL and initial policy counts before val
 
 The runner pins the corpus digests. A changed corpus or upstream verdict, a table entry for an
 unknown case, or an unreviewed synthetic scenario fails the test. x509-limbo `max_chain_depth`,
-`extended_key_usage` and `key_usage` map onto `max_certificates`, `purpose` and `key_usage`.
+`extended_key_usage` and `key_usage` map onto `max_depth`, `purpose` and `key_usage`.
 
 ## AVR builds and budgets
 

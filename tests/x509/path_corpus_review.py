@@ -40,10 +40,6 @@ LIMBO_FAILURE_STATUS = {
     **{f"rfc5280::unknown-critical-extension-{role}":
        ("unsupported", "An unrecognized critical extension is unsupported.")
        for role in ("ee", "intermediate", "root")},
-    "pathlen::max-chain-depth-0-exhausted":
-        ("limit", "The path exceeds max_certificates."),
-    "pathlen::max-chain-depth-1-exhausted":
-        ("limit", "The path exceeds max_certificates."),
     "pathological::nc-dos-1": ("limit", "Name constraint processing exhausts its limits."),
     "pathological::nc-dos-2": ("limit", "Name constraint processing exhausts its limits."),
     "pathological::nc-dos-3": ("limit", "Name constraint processing exhausts its limits."),
@@ -89,10 +85,6 @@ LIMBO_FLAGS = {
 LIMBO_DEVIATIONS = {
     "crl::issuer-no-keyusage-extension":
         ("invalid", "RFC 10007 requires keyUsage with cRLSign on a v3 CRL issuer certificate."),
-    "pathlen::max-chain-depth-1-self-issued":
-        ("limit", "max_certificates bounds every path certificate. The x509-limbo depth skips "
-                  "self-issued intermediates, as pathLenConstraint does in RFC 5280 "
-                  "section 6.1.4(l)."),
     "rfc5280::nc::nc-permits-email-exact": ("unsupported", UNSUPPORTED_MAILBOX),
     "rfc5280::nc::nc-permits-email-literal-asterisk-exact-match":
         ("unsupported", UNSUPPORTED_MAILBOX),

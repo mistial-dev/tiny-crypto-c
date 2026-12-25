@@ -766,7 +766,8 @@ static int signed_objects_check(TC_PIV_link* link, const Options* options, TC_by
   validation.certificate = (TC_validation_certificate_policy){
       card_policy->initial_policies, card_policy->initial_policy_count,
       card_policy->anchor_names,     {NULL, 0},
-      card_policy->key_usage,        card_policy->flags};
+      card_policy->key_usage,        card_policy->flags,
+      card_policy->max_depth,        card_policy->has_max_depth};
   validation.crl_signer.key_usage = TC_KEY_USAGE_CRL_SIGN;
   const TC_validation_trust trust = {&content_trust.held->source, &content_trust.index};
   const TC_PIV_CHUID_validation_request request = {

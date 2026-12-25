@@ -65,3 +65,11 @@ section 3 and RFC 4055 section 1.2
 ([#117](https://github.com/mistial-dev/tiny-crypto-c/issues/117)).
 
 Set `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` to accept such certificates.
+
+## Path depth
+
+`TC_X509_path_options` and `TC_validation_certificate_policy` end with two new fields, `max_depth`
+and `has_max_depth` ([#103](https://github.com/mistial-dev/tiny-crypto-c/issues/103)). Zeroed fields
+set no depth limit. Rebuild callers that allocate these structures. If you used `max_certificates`
+as a policy on depth, set `max_depth` instead: it leaves out the target and self-issued
+certificates, and a deeper path returns `INVALID` in place of `LIMIT`.

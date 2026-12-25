@@ -110,10 +110,7 @@ def limbo_settings(case):
     """Map x509-limbo validation controls onto reader settings."""
     settings = {}
     if case["max_chain_depth"] is not None:
-        # The library bound counts the target and every intermediate, up to
-        # the reader capacity.
-        settings["TC_X509_MAX_CERTIFICATES"] = str(
-            min(case["max_chain_depth"] + 1, MAX_PATH_CERTIFICATES))
+        settings["TC_X509_MAX_DEPTH"] = str(case["max_chain_depth"])
     purposes = case["extended_key_usage"]
     if len(purposes) > 1:
         raise AssertionError(f"Several extended key usages: {case['id']}")
@@ -310,7 +307,7 @@ def main():
     checked = sum(counts.values())
     if checked != len(manifest):
         failures.append(f"Only {checked} of {len(manifest)} paths verified")
-    if outcomes != {"valid": 235, "invalid": 151, "unsupported": 25, "limit": 10}:
+    if outcomes != {"valid": 236, "invalid": 153, "unsupported": 25, "limit": 7}:
         failures.append(f"Changed x509-limbo path outcomes: {outcomes}")
     if pool_sizes != {0: 129, 1: 68, 2: 215, 3: 4, 9: 1, 100: 4}:
         failures.append(f"Changed x509-limbo candidate counts: {pool_sizes}")

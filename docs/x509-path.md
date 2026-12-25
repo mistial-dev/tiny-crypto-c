@@ -51,7 +51,11 @@ Initialize `TC_X509_path_options` to zero, then set:
 - `clock_skew_seconds`: widens each validity period by this amount on both sides. Zero requires
   `notBefore <= at <= notAfter`. `TC_X509_time_check` validates a caller-built time.
 - `parsing`: per-certificate input, value, element and nesting limits.
-- `max_certificates`, `max_input`: chain length and total DER bytes.
+- `max_certificates`, `max_input`: resource bounds on the chain length and total DER bytes. Every
+  certificate counts. A longer chain returns `TC_X509_PATH_LIMIT`.
+- `max_depth`, with `has_max_depth` set: the most intermediates your policy allows. Self-issued
+  intermediates, such as key rollover certificates, are free, as in RFC 5280 section 6.1.4(l). Zero
+  requires the anchor to issue the target. A deeper chain returns `TC_X509_PATH_INVALID`.
 - `max_work`: a shared [work budget](api.md#work-budgets) that includes the signature provider.
 - `signatures`: the verifier callback and its context.
 

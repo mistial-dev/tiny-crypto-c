@@ -27,11 +27,13 @@ TC_result example_validation_options(const TC_CMS_path_options* path,
   converted.certificate = (TC_validation_certificate_policy){
       path->path.initial_policies, path->path.initial_policy_count,
       path->path.anchor_names,     path->path.purpose,
-      path->path.key_usage,        path->path.flags};
+      path->path.key_usage,        path->path.flags,
+      path->path.max_depth,        path->path.has_max_depth};
   converted.crl_signer = (TC_validation_certificate_policy){
       revocation->signer_policy->initial_policies, revocation->signer_policy->initial_policy_count,
       revocation->signer_policy->anchor_names,     revocation->signer_policy->purpose,
-      revocation->signer_policy->key_usage,        revocation->signer_policy->flags};
+      revocation->signer_policy->key_usage,        revocation->signer_policy->flags,
+      revocation->signer_policy->max_depth,        revocation->signer_policy->has_max_depth};
   converted.verification = path->verification;
   converted.delta_policy = revocation->delta_policy;
   converted.order_policy = revocation->order_policy;

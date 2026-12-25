@@ -191,6 +191,12 @@ static TC_X509_path_options path_options(const TC_X509_signature_provider* signa
     munit_assert_size(options.max_certificates, >, 0);
     munit_assert_size(options.max_certificates, <=, MAX_PATH_CERTIFICATES);
   }
+  /* Optional bound on intermediates that are not self-issued. */
+  const char* depth = getenv("TC_X509_MAX_DEPTH");
+  if (depth) {
+    options.max_depth = strtoul(depth, NULL, 10);
+    options.has_max_depth = 1;
+  }
   /* Optional extendedKeyUsage purpose as hexadecimal OID contents. */
   options.purpose = hex_variable("TC_X509_PURPOSE", purpose, OID_CAPACITY);
   /* User-initial-policy-set as consecutive hexadecimal OID contents. */

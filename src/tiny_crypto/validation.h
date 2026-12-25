@@ -95,6 +95,9 @@ typedef struct {
   TC_bytes purpose;
   uint16_t key_usage;
   unsigned flags;
+  /* As in TC_X509_path_options. */
+  size_t max_depth;
+  uint8_t has_max_depth;
 } TC_validation_certificate_policy;
 
 /** Revocation evidence policy (RFC 5280 section 6.3.3). A path member lacks

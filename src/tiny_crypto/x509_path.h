@@ -253,6 +253,13 @@ typedef struct {
   TC_bytes purpose;
   uint16_t key_usage;
   unsigned flags;
+  /* With has_max_depth nonzero, a path holds at most max_depth intermediates.
+   * The target and self-issued intermediates are left out of the count, as in
+   * RFC 5280 section 6.1.4(l), so 0 means the anchor issued the target. A
+   * deeper path is INVALID. max_certificates still bounds every certificate
+   * and returns LIMIT. */
+  size_t max_depth;
+  uint8_t has_max_depth;
 } TC_X509_path_options;
 
 /** Outcome of checking a candidate path. Resource exhaustion leaves the path undecided. */
