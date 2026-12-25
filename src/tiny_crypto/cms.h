@@ -103,9 +103,10 @@ typedef enum {
    * that certificate's hash, and its issuerSerial, when present, that
    * certificate's issuer and serial number. A mismatch is INVALID. A hash
    * algorithm this build lacks is UNSUPPORTED, as is a signature-only
-   * verification that was given no certificate. ESSCertID's SHA-1 names a
+   * verification that was given no certificate. A SHA-1 identifier, from
+   * ESSCertID or an ESSCertIDv2 naming SHA-1, is accepted: it names a
    * certificate the signer already chose, so the signature hash rules do not
-   * apply to it: replacing that certificate needs a second preimage. */
+   * apply to it and replacing that certificate needs a second preimage. */
   TC_CMS_SIGNING_CERTIFICATE_CHECK = 0,
   /* Opt-out. The attributes are accepted without comparison, and
    * nothing binds the signature to one certificate of the signing key. Use it

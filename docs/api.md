@@ -799,7 +799,8 @@ the 64-bit block limits how much data one key can protect. Use AES for new data.
 Enable `TINY_CRYPTO_ENABLE_LRP=ON` and include `<tiny_crypto/lrp.h>` for NTAG 424 DNA and DESFire
 EV3 secure messaging. `TC_LRP_init` selects an updated key, `TC_LRP_LRICB_crypt` encrypts or
 decrypts whole blocks and `TC_LRP_CMAC` computes the full 16-byte tag. The caller supplies padding,
-message framing, tag truncation and the counter. Never reuse a counter value under one key.
+message framing, tag truncation and the counter. Never reuse a counter value under one key. Wipe
+the context with `TC_LRP_clear` when you finish.
 
 ## Complete workflows
 
