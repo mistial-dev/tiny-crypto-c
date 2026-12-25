@@ -1213,8 +1213,20 @@ class Native:
     """The OCSP responder is temporarily unavailable."""
     X509_OCSP_UNAUTHORIZED = 6
     """The OCSP responder declined authorization for this request."""
+    X509_PATH_ALLOW_EXPIRED_ANCHOR = 1024
+    """Ignore the validity period of an anchor certificate."""
+    X509_PATH_ALLOW_NON_CA_ANCHOR = 2048
+    """Accept an anchor certificate whose basicConstraints says cA FALSE."""
+    X509_PATH_ALLOW_PROFILE_VIOLATIONS = 512
+    """Accept certificates that break the RFC 5280 section 4 profile."""
+    X509_PATH_ALLOW_SHA1 = 4096
+    """Accept certificate signatures over SHA-1."""
+    X509_PATH_ALLOW_WEAK_KEYS = 8192
+    """Accept keys below 112-bit strength."""
     X509_PATH_ERROR = -6
     """The operation failed. Check the function's input and state requirements."""
+    X509_PATH_EXCEPTIONS = 15872
+    """Every certificate check exception bit."""
     X509_PATH_INHIBIT_ANY_POLICY = 4
     """Inhibit use of anyPolicy during certificate policy processing."""
     X509_PATH_INHIBIT_ANY_PURPOSE = 32

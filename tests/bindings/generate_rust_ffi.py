@@ -137,6 +137,7 @@ FIELD_DOCS = {
     "mode": "Secure messaging MAC width, S8 or S16.",
     "month": "Month number, starting with January as 1.",
     "ocsp": "Encoded OCSP response for the certificate.",
+    "path_flags": "Certificate check exceptions as TC_X509_PATH_EXCEPTIONS bits, with zero selecting strict checks.",
     "other_attributes": "Treatment of attributes outside the selected profile.",
     "p1": "First command parameter.",
     "p2": "Second command parameter.",

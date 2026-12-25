@@ -435,6 +435,7 @@ impl Records<'_> {
             second: 0,
             revocation: 0,
             compatibility: 0,
+            path_flags: 0,
         })
     }
 }

@@ -1210,8 +1210,20 @@ pub const X509_OCSP_SUCCESSFUL: i32 = 0;
 pub const X509_OCSP_TRY_LATER: i32 = 3;
 /// The OCSP responder declined authorization for this request.
 pub const X509_OCSP_UNAUTHORIZED: i32 = 6;
+/// Ignore the validity period of an anchor certificate.
+pub const X509_PATH_ALLOW_EXPIRED_ANCHOR: i32 = 1024;
+/// Accept an anchor certificate whose basicConstraints says cA FALSE.
+pub const X509_PATH_ALLOW_NON_CA_ANCHOR: i32 = 2048;
+/// Accept certificates that break the RFC 5280 section 4 profile.
+pub const X509_PATH_ALLOW_PROFILE_VIOLATIONS: i32 = 512;
+/// Accept certificate signatures over SHA-1.
+pub const X509_PATH_ALLOW_SHA1: i32 = 4096;
+/// Accept keys below 112-bit strength.
+pub const X509_PATH_ALLOW_WEAK_KEYS: i32 = 8192;
 /// The operation failed. Check the function's input and state requirements.
 pub const X509_PATH_ERROR: i32 = -6;
+/// Every certificate check exception bit.
+pub const X509_PATH_EXCEPTIONS: i32 = 15872;
 /// Inhibit use of anyPolicy during certificate policy processing.
 pub const X509_PATH_INHIBIT_ANY_POLICY: i32 = 4;
 /// Require an explicit purpose match when extended key usage is present.
