@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 # BoringSSL certificate tests
 
-`cases.json` holds cases converted from the certificate chain, CRL, path builder, certificate parsing, signed data, name constraint, name matching and EVP signature tests of BoringSSL.
+`cases.json` holds cases converted from the certificate chain, CRL, path builder, certificate parsing, signed data, name constraint, name matching, OCSP and EVP signature tests of BoringSSL.
 Name cases carry unsigned certificates built around the upstream names.
 
 - Source: <https://github.com/google/boringssl>

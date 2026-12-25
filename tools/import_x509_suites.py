@@ -16,7 +16,7 @@ directory. The conversion needs the Python "cryptography" package.
 """
 import argparse
 import base64
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -30,6 +30,7 @@ from cryptography import x509
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from cryptography.x509 import ocsp
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / name) for name in ("bindings/python", "tests", "tests/x509")]
@@ -205,6 +206,15 @@ class Suite:
     def name_case(self, identifier, source, upstream, kind, left, right, note=None):
         case = {"kind": kind, "source": source, "upstream": upstream,
                 "inputs": [self.store(left), self.store(right)]}
+        if note:
+            case["note"] = note
+        self.add(identifier, case)
+
+    def message_case(self, identifier, source, upstream, kind, inputs, arguments=(), note=None):
+        case = {"kind": kind, "source": source, "upstream": upstream,
+                "inputs": [self.store(value) for value in inputs]}
+        if arguments:
+            case["arguments"] = list(arguments)
         if note:
             case["note"] = note
         self.add(identifier, case)
@@ -931,8 +941,39 @@ def boring_name_match_cases(suite):
                        "generator script" if "scripts/" in relative else "unreferenced file")
 
 
+# pki/ocsp_unittest.cc ----------------------------------------------------
+
+OCSP_DIR = "pki/testdata/ocsp_unittest"
+BORING_OCSP_AT = "20170305000000"  # kVerifyTime
+BORING_OCSP_MAX_AGE = "604800"  # kOCSPAgeOneWeek
+# Both suites sign most responses with SHA-1, and their delegated responder
+# certificates break profile rules such as authorityKeyIdentifier (RFC 5280
+# section 4.2.1.1). Every OCSP case allows both, so a rejection upstream expects
+# is not reached for either reason.
+OCSP_FLAGS = str(ALLOW_SHA1 | ALLOW_PROFILE_VIOLATIONS)
+
+
+def boring_ocsp_cases(suite):
+    source = "pki/ocsp_unittest.cc"
+    table = re.findall(r'\{"([\w.]+\.pem)",\s*OCSPRevocationStatus::(\w+),', suite.text(source))
+    used = set()
+    for file, status in table:
+        used.add(file)
+        relative = f"{OCSP_DIR}/{file}"
+        inputs = [upstream_pem(suite, relative, label)
+                  for label in ("OCSP RESPONSE", "CERTIFICATE", "CA CERTIFICATE")]
+        suite.message_case(f"boringssl/ocsp/{file[:-4]}", relative,
+                           {"GOOD": "good", "REVOKED": "revoked", "UNKNOWN": "rejected"}[status],
+                           "ocsp", inputs,
+                           (BORING_OCSP_AT, BORING_OCSP_MAX_AGE, OCSP_FLAGS))
+    for path in sorted((suite.root / OCSP_DIR).iterdir()):
+        if path.name not in used:
+            reason = ("generator script" if path.suffix in (".go", ".py") else
+                      "private key" if path.suffix == ".key" else "unreferenced file")
+            suite.omit(f"{OCSP_DIR}/{path.name}", reason)
+
+
 BORING_OMITTED_DIRECTORIES = {
-    "ocsp_unittest": "OCSP reader",
     "certificate_policies_unittest": "extension value reader",
     "cert_issuer_source_static_unittest": "path builder internals",
     "nist-pkits": "vendored PKITS",
@@ -954,6 +995,7 @@ def convert_boringssl(suite):
     boring_signed_data_cases(suite)
     boring_name_constraint_cases(suite)
     boring_name_match_cases(suite)
+    boring_ocsp_cases(suite)
     for path in sorted((suite.root / "crypto/evp/test").glob("*.txt")):
         relative = path.relative_to(suite.root).as_posix()
         if path.name in ("rsa_tests.txt", "ec_tests.txt", "evp_tests.txt"):
@@ -1148,6 +1190,84 @@ def openssl_host_and_ip_cases(suite):
                         suite.certificates(source)[0], note="Derived constraint list")
 
 
+# test/recipes/80-test_ocsp.t ---------------------------------------------
+
+OCSP_RECIPE = "test/recipes/80-test_ocsp.t"
+OCSP_DIRECTORY = "test/ocsp-tests"
+OPENSSL_OCSP_TIME = "20121219000000"  # -attime 1355875200
+# One hour after the later of producedAt and the first thisUpdate, every
+# response is current.
+OPENSSL_OCSP_AGE = str(400 * 86400)
+
+
+def openssl_ocsp_cases(suite):
+    """Convert each test_ocsp call that names one issuer certificate. The recipe
+    checks no target certificate in most calls, so the case adds the one the
+    response family was made for."""
+    program = re.sub(r"(?m)^\s*#.*$", "", suite.text(OCSP_RECIPE))
+    used, seen = set(), {}
+    for match in re.finditer(r'(?<!sub )\btest_ocsp\(((?:"[^"]*"|[^";])*)\);', program):
+        arguments = perl_arguments(match[1].replace("undef", '""'))
+        title, response, issuer, untrusted = arguments[:4]
+        expected, no_checks = arguments[4], arguments[5]
+        key = f"{response[:-4]}-{issuer[:-4]}"
+        seen[key] = seen.get(key, 0) + 1
+        item = f"{OCSP_RECIPE}#{key}-{seen[key]}"
+        if no_checks != "0":
+            suite.omit(item, "option -no_cert_checks")
+            continue
+        if untrusted not in ("", issuer):
+            suite.omit(item, "OCSP path building")
+            continue
+        family = response[:-4].split("_")[-1]
+        certificate_file = next((suite.root / OCSP_DIRECTORY).glob(f"{family}_Cert_*.pem")).name
+        paths = [f"{OCSP_DIRECTORY}/{name}" for name in (response, certificate_file, issuer)]
+        used.update(paths)
+        encoded = base64.b64decode(b"".join(suite.read(paths[0]).split()))
+        certificates = [suite.certificates(path)[0] for path in paths[1:]]
+        if len(arguments) > 7:
+            at = OPENSSL_OCSP_TIME
+        else:
+            original = base64.b64decode(b"".join(
+                suite.read(f"{OCSP_DIRECTORY}/{family}.ors").split()))
+            answer = ocsp.load_der_ocsp_response(original)
+            latest = max(answer.produced_at_utc, next(iter(answer.responses)).this_update_utc)
+            at = f"{latest + timedelta(hours=1):%Y%m%d%H%M%S}"
+        suite.message_case(f"openssl/ocsp/{key}" + (f"-{seen[key]}" if seen[key] > 1 else ""),
+                           OCSP_RECIPE, "rejected" if expected != "0" else "good", "ocsp",
+                           [encoded, *certificates], (at, OPENSSL_OCSP_AGE, OCSP_FLAGS), title)
+    for path in sorted((suite.root / OCSP_DIRECTORY).iterdir()):
+        relative = f"{OCSP_DIRECTORY}/{path.name}"
+        if relative not in used:
+            suite.omit(relative, "private key" if path.stem.endswith("-key") else
+                       "unreferenced file")
+    # The remaining subtests answer requests that they generate.
+    suite.omit(f"{OCSP_RECIPE}#generated-responses", "generated at run time")
+    for path in sorted((suite.root / "test/recipes/80-test_ocsp_data").iterdir()):
+        suite.omit(path.relative_to(suite.root).as_posix(), "OCSP API test input")
+
+
+# test/recipes/80-test_cms.t ----------------------------------------------
+
+CMS_DIRECTORY = "test/recipes/80-test_cms_data"
+CMS_SIGNER = "test/smime-certs/smrsa1.pem"
+
+
+def openssl_cms_cases(suite):
+    """@incorrect_attribute_cms_test lists signed messages that must not verify."""
+    listed = re.search(r"@incorrect_attribute_cms_test = \((.*?)\);",
+                       suite.text("test/recipes/80-test_cms.t"), re.S)
+    names = re.findall(r'"([\w.]+)"', listed[1])
+    signer = suite.certificates(CMS_SIGNER)[0]
+    suite.omit("test/recipes/80-test_cms.t#generated-messages", "generated at run time")
+    for name in names:
+        suite.message_case(f"openssl/cms/{name[:-4]}", f"{CMS_DIRECTORY}/{name}", "rejected",
+                           "cms", [suite.read(f"{CMS_DIRECTORY}/{name}"), signer])
+    for path in sorted((suite.root / CMS_DIRECTORY).iterdir()):
+        if path.name not in names:
+            suite.omit(f"{CMS_DIRECTORY}/{path.name}", "CMS decryption or attribute printing")
+
+
 def convert_openssl(suite):
     openssl_host_and_ip_cases(suite)
     used, seen = set(), {}
@@ -1180,10 +1300,8 @@ def convert_openssl(suite):
             suite.parse_case("openssl/d2i/bad_cert", relative, "reject", suite.read(relative))
         else:
             suite.omit(relative, "ASN.1 type fixture")
-    for directory, reason in (("test/ocsp-tests", "OCSP reader"),
-                              ("test/recipes/80-test_ocsp_data", "OCSP reader"),
-                              ("test/recipes/80-test_cms_data", "CMS reader")):
-        suite.omit(directory, reason)
+    openssl_ocsp_cases(suite)
+    openssl_cms_cases(suite)
     for path in sorted((suite.root / "test/recipes/30-test_evp_data").glob("*.txt")):
         relative = path.relative_to(suite.root).as_posix()
         if (re.match(r"evppkey_(rsa|rsa_common|rsa_sigalg|ecdsa|ecdsa_sigalg|ecc)\.txt$",

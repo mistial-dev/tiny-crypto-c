@@ -38,8 +38,9 @@ REJECTED_UPSTREAM = ("invalid", "reject", "valid/revoked", "unknown")
 # crl_unittest.cc expects UNKNOWN: the CRL gives no verdict on the certificate.
 DETERMINED = ("valid/unrevoked", "valid/revoked")
 VECTOR_OPTIONS = {"rsa": "--signature-vectors", "ecdsa": "--der-vectors"}
-# Cases of the name reader, by the operation they call.
+# Cases of the name and message readers, by the operation they call.
 NAME_KINDS = ("names", "equal", "within")
+MESSAGE_KINDS = ("ocsp", "cms")
 
 
 def load(corpus):
@@ -116,20 +117,23 @@ def signature_outcome(reader, case, expected):
         return first_passing(first + ("valid", "invalid"), run)
 
 
-def name_outcome(reader, case, objects):
-    """The name reader prints one verdict for two DER inputs."""
+def object_outcome(reader, case, objects):
+    """The name and message readers print one verdict for their input files."""
     with tempfile.TemporaryDirectory(prefix="tiny-crypto-imported-") as temporary:
-        paths = [Path(temporary) / f"{index}.der" for index in range(2)]
+        paths = [Path(temporary) / f"{index}.der" for index in range(len(case["inputs"]))]
         for path, key in zip(paths, case["inputs"]):
             path.write_bytes(objects[key])
-        completed = subprocess.run([str(reader), case["kind"], *map(str, paths)],
-                                   capture_output=True, text=True)
+        completed = subprocess.run(
+            [str(reader), case["kind"], *map(str, paths), *case.get("arguments", [])],
+            capture_output=True, text=True)
     return "error" if completed.returncode else completed.stdout.strip()
 
 
 def outcome_of(readers, case, objects, expected):
     if case["kind"] in NAME_KINDS:
-        return name_outcome(readers["name"], case, objects)
+        return object_outcome(readers["name"], case, objects)
+    if case["kind"] in MESSAGE_KINDS:
+        return object_outcome(readers["message"], case, objects)
     if case["kind"] == "path":
         return path_outcome(readers["path"], case, objects, expected)
     if case["kind"] == "parse":
@@ -143,6 +147,9 @@ def matches_upstream(upstream, outcome):
     OpenSSL rejects a revoked certificate as an invalid chain."""
     if upstream == "unknown":
         return outcome.startswith("valid/") and outcome not in DETERMINED
+    if upstream == "rejected":
+        # A message upstream gives no positive answer for.
+        return outcome in ("invalid", "unsupported")
     return outcome == upstream or (upstream == "invalid" and outcome == "valid/revoked")
 
 
@@ -223,13 +230,14 @@ def main():
     parser.add_argument("--reader", type=Path, required=True, help="path corpus reader")
     parser.add_argument("--certificate-reader", type=Path, required=True)
     parser.add_argument("--name-reader", type=Path, required=True)
+    parser.add_argument("--message-reader", type=Path, required=True)
     parser.add_argument("--rsa-signature-reader", type=Path, required=True)
     parser.add_argument("--ecdsa-reader", type=Path, required=True)
     parser.add_argument("--corpus", type=Path, required=True, help="tests/vectors/x509")
     parser.add_argument("--report", action="store_true")
     args = parser.parse_args()
     readers = {"path": args.reader, "parse": args.certificate_reader,
-               "name": args.name_reader,
+               "name": args.name_reader, "message": args.message_reader,
                "rsa": args.rsa_signature_reader, "ecdsa": args.ecdsa_reader}
     cases, omitted = load(args.corpus)
 
