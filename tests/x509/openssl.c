@@ -850,7 +850,7 @@ TC_TEST(paths)
   TC_X509_extension_summary summaries[3];
   tc_x509_path_input input = {
       parsed + 1,       3,          3,         6144, &anchor, &at, &provider, &limits, encoded_path,
-      &parse_workspace, parsed + 1, summaries, 0,    0,       0,   0};
+      &parse_workspace, parsed + 1, summaries, 0,    0,       0,   0,         0};
   for (group = 0; group < 2; ++group) {
     EVP_PKEY* keys[4];
     for (i = 0; i < 4; ++i) {

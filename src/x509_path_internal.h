@@ -17,12 +17,16 @@ TC_X509_path_status tc_x509_path_validate_budget(const TC_bytes* chain, size_t c
                                                  const TC_X509_path_options* options,
                                                  const TC_X509_path_workspace* workspace,
                                                  size_t* work, TC_X509_path_report* out);
-/* Additional borrowed constraints are disjoint from scratch and all outputs. */
+/* Additional borrowed constraints are disjoint from scratch and all outputs.
+ * links_verified is nonzero when the caller already matched each certificate
+ * after the first to the one before it, by issuer name and by signature under
+ * the same options. Only the signature by the anchor is checked then. */
 TC_X509_path_status tc_x509_path_validate_anchor(const TC_bytes* chain, size_t count,
                                                  const TC_X509_store_anchor* anchor,
                                                  const TC_X509_path_options* options,
                                                  const TC_X509_path_workspace* workspace,
-                                                 size_t* work, TC_X509_path_report* out);
+                                                 int links_verified, size_t* work,
+                                                 TC_X509_path_report* out);
 
 enum {
   TC_X509_PATH_STORAGE_FRAMES,
@@ -83,6 +87,8 @@ typedef struct {
   int has_anchor_path_len;
   uint32_t clock_skew_seconds;
   unsigned flags; /* TC_X509_PATH_* exceptions */
+  /* See tc_x509_path_validate_anchor. */
+  int links_verified;
 } tc_x509_path_input;
 
 int tc_x509_path_source_valid(const tc_x509_path_input* input);

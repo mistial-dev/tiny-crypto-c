@@ -857,7 +857,7 @@ static TC_TLV_result delegate_path(TC_bytes encoded, const TC_X509_ocsp_verify_r
   options.flags = TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE | TC_X509_PATH_INHIBIT_ANY_PURPOSE |
                   TC_X509_PATH_PURPOSE_TARGET_ONLY | request->path_flags;
   TC_X509_path_status status = tc_x509_path_validate_anchor(chain, count, above->anchor, &options,
-                                                            workspace, work, &validated);
+                                                            workspace, 0, work, &validated);
   if (status == TC_X509_PATH_VALID)
     *key = validated.public_key;
   return tc_x509_path_result_status(status);

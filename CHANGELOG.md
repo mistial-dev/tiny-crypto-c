@@ -47,6 +47,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 
 ### Fixed
 
+- Path building finds the path in any candidate order when other certificates share the issuer's
+  name. It verifies each signature before following a candidate and never repeats a name and key.
+  RFC 4158 section 5.2. ([#120](https://github.com/mistial-dev/tiny-crypto-c/issues/120))
 - Certificate parsing accepts any bytes in an extension outside the id-ce and id-pe arcs, so YubiKey
   attestation certificates can be read. An unrecognized critical extension is unsupported whatever
   it holds. RFC 5280 section 4.2.

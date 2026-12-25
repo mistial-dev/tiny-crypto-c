@@ -643,12 +643,51 @@ def path_depth():
          settings={"TC_X509_MAX_DEPTH": "1", "TC_X509_MAX_CERTIFICATES": "2"})
 
 
+def decoy_issuers():
+    """Certificates that share an issuer's name must not hide the path (RFC 4158 sections 2.4.2, 5.2)."""
+    for copied in (False, True):
+        def decoy(index, copied=copied):
+            private = key(f"decoy {index}")
+            named = subject_key(CA_KEY) if copied else subject_key(private)
+            return certificate("CA", private, "CA", private, serial=800 + index, extensions=[
+                basic_constraints(True), key_usage(CERT_AND_CRL_SIGN), named,
+                authority_key(CA_KEY if copied else private)])
+
+        kind = "decoys with the real key identifier" if copied else "decoys"
+        for count in (2, 8, 40):
+            decoys = [decoy(index) for index in range(count)]
+            half = count // 2
+            for place, candidates in (("before", [*decoys, CA]), ("after", [CA, *decoys]),
+                                      ("around", [*decoys[:half], CA, *decoys[half:]])):
+                case(120, f"{count} {kind} {place} the issuer", LEAF, anchors=[ANCHOR],
+                     candidates=candidates)
+        case(120, f"8 {kind} without the issuer", LEAF, anchors=[ANCHOR],
+             candidates=[decoy(index) for index in range(8)], path="invalid")
+
+    # Two CAs certify each other, and every certificate was renewed. The paths between them multiply
+    # unless a name and key appear once.
+    other_key = key("other ca")
+    mesh = [certificate("CA", CA_KEY, "Other", other_key, serial=850 + index, ca=True)
+            for index in range(6)]
+    mesh += [certificate("Other", other_key, "CA", CA_KEY, serial=860 + index, ca=True)
+             for index in range(6)]
+    case(120, "renewed cross-certificates before the issuer", LEAF, anchors=[ANCHOR],
+         candidates=[*mesh, CA])
+    case(120, "renewed cross-certificates without the issuer", LEAF, anchors=[ANCHOR],
+         candidates=mesh, path="invalid")
+    # A cross-certificate as the target shares its name and key with an issuer in its own path.
+    case(120, "cross-certificate target below its own CA",
+         certificate("CA", CA_KEY, "Other", other_key, serial=870, ca=True), anchors=[ANCHOR],
+         candidates=[mesh[6], CA])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT)
     output = parser.parse_args().output
     for build in (separate_crl_keys, anchor_certificates, key_and_hash_strength,
-                  key_usage_by_key, certificate_profile, extension_values, path_depth):
+                  key_usage_by_key, certificate_profile, extension_values, path_depth,
+                  decoy_issuers):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

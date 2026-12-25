@@ -145,8 +145,10 @@ TC_TLV_result tc_x509_path_basic(const tc_x509_path_input* input,
       *accepted = 0;
       return TC_TLV_OK;
     }
-    signature = tc_x509_issuer_check(certificate, issuer_name, &issuer_key, input->signatures,
-                                     input->limits, workspace, work);
+    signature = i && input->links_verified
+                    ? TC_X509_SIGNATURE_VALID
+                    : tc_x509_issuer_check(certificate, issuer_name, &issuer_key, input->signatures,
+                                           input->limits, workspace, work);
     if (signature == TC_X509_SIGNATURE_INVALID) {
       *accepted = 0;
       return TC_TLV_OK;
@@ -988,7 +990,8 @@ TC_X509_path_status tc_x509_path_validate_anchor(const TC_bytes* chain, size_t c
                                                  const TC_X509_store_anchor* anchor,
                                                  const TC_X509_path_options* options,
                                                  const TC_X509_path_workspace* workspace,
-                                                 size_t* work, TC_X509_path_report* out)
+                                                 int links_verified, size_t* work,
+                                                 TC_X509_path_report* out)
 {
   path_validation v;
   size_t initial_work, option_bytes = 0;
@@ -1012,6 +1015,7 @@ TC_X509_path_status tc_x509_path_validate_anchor(const TC_bytes* chain, size_t c
   if (status != TC_X509_PATH_VALID)
     return status;
   path_views_init(&v);
+  v.input.links_verified = links_verified;
   status = path_basic_phase(&v);
   if (status == TC_X509_PATH_VALID)
     status = path_names_phase(&v);
@@ -1035,7 +1039,7 @@ TC_X509_path_status tc_x509_path_validate_budget(const TC_bytes* chain, size_t c
   if (!anchor)
     return TC_X509_PATH_ERROR;
   stored.trust = *anchor;
-  return tc_x509_path_validate_anchor(chain, count, &stored, options, workspace, work, out);
+  return tc_x509_path_validate_anchor(chain, count, &stored, options, workspace, 0, work, out);
 }
 
 TC_X509_path_status TC_X509_path_validate_with_anchor(const TC_bytes* chain, size_t count,
@@ -1048,7 +1052,7 @@ TC_X509_path_status TC_X509_path_validate_with_anchor(const TC_bytes* chain, siz
   if (!options)
     return TC_X509_PATH_ERROR;
   work = options->max_work;
-  return tc_x509_path_validate_anchor(chain, count, anchor, options, workspace, &work, out);
+  return tc_x509_path_validate_anchor(chain, count, anchor, options, workspace, 0, &work, out);
 }
 
 TC_X509_path_status TC_X509_path_validate(const TC_bytes* chain, size_t count,

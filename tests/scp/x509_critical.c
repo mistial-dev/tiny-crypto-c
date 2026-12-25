@@ -19,9 +19,23 @@ static MunitResult scp11_leaf_extensions(const MunitParameter params[], void* da
   TC_X509_certificate certificates[2] = {0};
   const TC_TLV_limits limits = {1024, 1024, 64, 8};
   TC_X509_extension_summary summaries[3] = {0};
-  tc_x509_path_input input = {
-      certificates, 1,    2,    2048,      NULL, NULL, NULL, &limits,
-      NULL,         NULL, NULL, summaries, 0,    0,    0,    TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS};
+  tc_x509_path_input input = {certificates,
+                              1,
+                              2,
+                              2048,
+                              NULL,
+                              NULL,
+                              NULL,
+                              &limits,
+                              NULL,
+                              NULL,
+                              NULL,
+                              summaries,
+                              0,
+                              0,
+                              0,
+                              TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS,
+                              0};
   uint32_t left[32], right[32];
   uint8_t used[4];
   TC_TLV_frame frames[8];
