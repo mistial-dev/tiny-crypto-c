@@ -343,7 +343,9 @@ BLOCK_DESCRIPTOR_SITES = {"tc_mac_cbc_block", "tc_mac_derive_subkeys",
                           "TC_AES_KWP_wrap", "TC_AES_KWP_unwrap"}
 SOURCE = """
 #include <tiny_crypto/tiny_crypto.h>
-static uint8_t key[32], iv[16], out[32];
+static uint8_t key[32], out[32];
+/* Some probes use no IV. */
+static __attribute__((unused)) uint8_t iv[16];
 static volatile uint8_t sink;
 static TC_status entropy(void* user, uint8_t* output, size_t length)
 { (void)user; while (length--) output[length] = key[length %% sizeof(key)]; return TC_OK; }
