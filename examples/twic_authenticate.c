@@ -1040,6 +1040,10 @@ int main(int argc, char** argv)
   if (!card_certificate(link, &options, &profile, &certificate, &work) ||
       !purpose_read(certificate, TC_PIV_OID_CARD_AUTHENTICATION, &limits, &work, &path.purpose))
     goto cleanup;
+  /* The key proof alone cannot admit an RSA-1024 card. Its certificate and
+   * issuers also need the weak-key exception, which weakens the whole path. */
+  if (options.allow_rsa1024)
+    path.flags |= TC_X509_PATH_ALLOW_WEAK_KEYS;
   const ExampleTWICRequest request = {certificate,
                                       &trust,
                                       &path,

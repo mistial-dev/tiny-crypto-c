@@ -240,6 +240,12 @@ static void validated_key(EVP_PKEY* card_key, const TC_X509_signature_provider* 
                   TC_X509_PATH_INHIBIT_ANY_PURPOSE;
   const TC_bytes leaf = {encoded, card_length};
   TC_X509_path_report result;
+  if (EVP_PKEY_get_bits(card_key) == 1024) {
+    /* TWIC Legacy cards with RSA-1024 keys need the weak key exception. */
+    munit_assert_int(TC_X509_path_validate(&leaf, 1, &anchor, &options, &workspace, &result), ==,
+                     TC_X509_PATH_INVALID);
+    options.flags |= TC_X509_PATH_ALLOW_WEAK_KEYS;
+  }
   munit_assert_int(TC_X509_path_validate(&leaf, 1, &anchor, &options, &workspace, &result), ==,
                    TC_X509_PATH_VALID);
   *key = result.public_key;

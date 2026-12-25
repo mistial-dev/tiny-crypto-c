@@ -20,7 +20,7 @@ static MunitResult scp11_leaf_extensions(const MunitParameter params[], void* da
   const TC_TLV_limits limits = {1024, 1024, 64, 8};
   TC_X509_extension_summary summaries[3] = {0};
   tc_x509_path_input input = {certificates, 1,    2,    2048,      NULL, NULL, NULL, &limits,
-                              NULL,         NULL, NULL, summaries, 0,    0,    0};
+                              NULL,         NULL, NULL, summaries, 0,    0,    0,    0};
   uint32_t left[32], right[32];
   uint8_t used[4];
   TC_TLV_frame frames[8];
@@ -251,15 +251,17 @@ static MunitResult scp11_x509_store_path(const MunitParameter params[], void* da
   options.max_input = 4096;
   options.max_work = 1000000;
   options.signatures = TC_X509_native_provider(&native);
+  /* The fixture is signed with ecdsa-with-SHA1. */
+  options.flags = TC_X509_PATH_ALLOW_SHA1;
   munit_assert_int(
       TC_SCP11_certificate_store_chain((TC_bytes){fixture, sizeof fixture}, chain, 1, &count), ==,
       TC_SCP_OK);
   munit_assert_int(TC_X509_path_validate(chain, count, &anchor, &options, &workspace, &report), ==,
                    TC_X509_PATH_UNSUPPORTED);
-  options.flags = TC_X509_PATH_SCP11_SD;
+  options.flags = TC_X509_PATH_ALLOW_SHA1 | TC_X509_PATH_SCP11_SD;
   munit_assert_int(TC_X509_path_validate(chain, count, &anchor, &options, &workspace, &report), ==,
                    TC_X509_PATH_INVALID);
-  options.flags = TC_X509_PATH_SCP11_OCE;
+  options.flags = TC_X509_PATH_ALLOW_SHA1 | TC_X509_PATH_SCP11_OCE;
   munit_assert_int(TC_X509_path_validate(chain, count, &anchor, &options, &workspace, &report), ==,
                    TC_X509_PATH_VALID);
   munit_assert_int(report.public_key.type, ==, TC_KEY_EC);

@@ -47,8 +47,10 @@ check and only decrease `work`.
 hashing charge work too. `TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK` covers the supported curves and
 RSA sizes with ordinary public exponents. See [Work budgets](api.md#work-budgets).
 
-A valid signature authenticates bytes under a key. Path validation and application rules decide
-trusted issuers, permitted uses, validity and accepted algorithms.
+A valid signature authenticates bytes under a key. The provider and the single-signature functions
+accept every algorithm the build enables, including RSA-1024 and SHA-1.
+[Path validation](x509-path.md#key-and-signature-strength) rejects those by default. Path options and
+application rules decide trusted issuers, permitted uses, validity and accepted algorithms.
 
 Configure with `-DTINY_CRYPTO_TEST_OPENSSL=ON` to build the OpenSSL comparison test
 `test_x509_native`, then run the provider tests:

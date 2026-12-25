@@ -7,6 +7,7 @@
 #if TC_X509_NEEDS_CRL_RESOLVE
 #include "pki_internal.h"
 #include "x509_time_internal.h"
+#include "x509_strength_internal.h"
 #include "x509_revocation_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_spans_internal.h"
@@ -661,8 +662,13 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
       {&cursor, options->source, tc_x509_crl_store_source_search},
       candidate_metadata,
       sizeof candidate_metadata / sizeof *candidate_metadata};
+  /* CRL signatures meet the same strength rules as certificate signatures. */
+  TC_X509_path_options signer_policy = *options->signer_policy;
+  tc_x509_strength_guard signatures;
+  signer_policy.signatures = *tc_x509_strength_guard_bind(
+      &signatures, &options->signer_policy->signatures, signer_policy.flags);
   const tc_x509_crl_resolution resolution = {
-      &candidates,           options->index,        options->source,       options->signer_policy,
+      &candidates,           options->index,        options->source,       &signer_policy,
       options->anchor_index, options->delta_policy, options->order_policy, &options->time};
   tc_x509_crl_signer_cache signer_cache = {{0},
                                            {0},
@@ -689,6 +695,8 @@ static TC_TLV_result x509_path_check_revocation(const TC_bytes* chain, size_t co
   held.count = count;
   held.out = out;
   held.metadata[CRL_PATH_OPTIONS] = (TC_bytes){(const uint8_t*)options, sizeof *options};
+  held.metadata[CRL_PATH_SIGNER_POLICY] =
+      (TC_bytes){(const uint8_t*)options->signer_policy, sizeof *options->signer_policy};
   held.metadata[CRL_PATH_WORKSPACE] = (TC_bytes){(const uint8_t*)workspace, sizeof *workspace};
   held.ocsp = options->ocsp.responses;
   held.ocsp_count = options->ocsp.count;

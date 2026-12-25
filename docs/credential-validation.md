@@ -82,7 +82,9 @@ purpose match. Slot 9A requires digital-signature key usage.
 The proof callback owns the transport and challenge exchange. It receives the profile, the key
 reference, the accepted public key, and the signature scheme, hash, MGF hash and salt length. The
 request chooses RSA v1.5 or PSS. NEXGEN accepts RSA-2048 with SHA-256 or P-384 with SHA-384.
-TWIC Legacy accepts RSA-1024 only with `allow_rsa1024`.
+TWIC Legacy accepts RSA-1024 only with `allow_rsa1024`. The card certificate needs
+`TC_X509_PATH_ALLOW_WEAK_KEYS` in its path options as well, because path validation rejects RSA keys
+below 2048 bits.
 
 The two `TC_validation_context` values run in sequence, so they may share one initialized
 validation arena. Both use the same evaluation time, which TWIC also requires to equal

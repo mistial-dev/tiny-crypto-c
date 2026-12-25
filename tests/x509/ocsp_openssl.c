@@ -193,6 +193,8 @@ typedef struct {
   EVP_PKEY* key;
   unsigned long flags;
   const EVP_MD* cert_id_hash;
+  /* The response signature hash, by default SHA-256. */
+  const EVP_MD* signature_hash;
   /* CertID subject and issuer, by default the target and the CA. */
   X509* cert_id_subject;
   X509* cert_id_issuer;
@@ -293,9 +295,10 @@ static TC_bytes build_response(const response_spec* spec, uint8_t out[OCSP_FILE_
   if (spec->request)
     munit_assert_int(OCSP_copy_nonce(basic, spec->request), ==, 1);
   add_extensions(spec->response_extension, basic, NULL);
-  munit_assert_int(OCSP_basic_sign(basic, spec->signer, spec->key, EVP_sha256(), NULL, spec->flags),
-                   ==, 1);
-  tc_test_ocsp_set_produced_at(basic, epoch, spec->key);
+  const EVP_MD* signature_hash = spec->signature_hash ? spec->signature_hash : EVP_sha256();
+  munit_assert_int(
+      OCSP_basic_sign(basic, spec->signer, spec->key, signature_hash, NULL, spec->flags), ==, 1);
+  tc_test_ocsp_set_produced_at(basic, epoch, spec->key, signature_hash);
   OCSP_RESPONSE* response = OCSP_response_create(OCSP_RESPONSE_STATUS_SUCCESSFUL, basic);
   munit_assert_not_null(response);
   OCSP_BASICRESP_free(basic);
@@ -421,6 +424,14 @@ TC_TEST(ca_signed)
   munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_INVALID);
   spec.flags = OCSP_NOCERTS | OCSP_RESPID_KEY;
   munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_INVALID);
+  /* SHA-1 signatures are legacy use in SP 800-131A Rev. 2 Table 8. */
+  spec = response_by(pki.ca, pki.ca_key);
+  spec.flags = OCSP_NOCERTS;
+  spec.signature_hash = EVP_sha1();
+  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_INVALID);
+  request = target_request(build_response(&spec, response_bytes));
+  request.path_flags = TC_X509_PATH_ALLOW_SHA1;
+  munit_assert_int(verify_with(&request, &result), ==, TC_TLV_OK);
   /* The unrelated CA signs byName with its own name: no authorized signer. */
   spec = response_by(pki.other_ca, pki.other_key);
   spec.flags = OCSP_NOCERTS;

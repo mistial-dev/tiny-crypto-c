@@ -25,3 +25,14 @@ set `TC_X509_PATH_ALLOW_EXPIRED_ANCHOR`, `TC_X509_PATH_ALLOW_NON_CA_ANCHOR` or
 `TC_X509_store_anchor_from_certificate` and `TC_X509_trust_anchor_next` fill them. If you build
 records by hand from certificates, set them too, or leave `certificate_version` zero for a name and
 key.
+
+## Weak keys and SHA-1 signatures
+
+Path, CRL, OCSP and CMS validation now reject RSA keys below 2048 bits, curves below 224 bits and
+signatures over SHA-1. The key rule covers the anchor and the target. NIST SP 800-131A Rev. 2 Tables
+2 and 8 limit both to legacy use for verification
+([#118](https://github.com/mistial-dev/tiny-crypto-c/issues/118)).
+
+For older certificates, set `TC_X509_PATH_ALLOW_WEAK_KEYS` or `TC_X509_PATH_ALLOW_SHA1` in the path
+options, the CRL signer policy and `TC_X509_ocsp_verify_request.path_flags`. TWIC Legacy cards with
+RSA-1024 keys need the first flag along with `allow_rsa1024`.

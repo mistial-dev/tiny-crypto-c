@@ -176,6 +176,7 @@ TC_TLV_result TC_X509_ocsp_request_write(const TC_X509_ocsp_cert_id* id, TC_byte
 #include "pki_crl_reason_internal.h"
 #include "hash_dispatch_internal.h"
 #include "x509_ocsp_internal.h"
+#include "x509_strength_internal.h"
 #include "x509_path_internal.h"
 #include "x509_time_internal.h"
 #include "tlv_internal.h"
@@ -812,8 +813,10 @@ static TC_TLV_result verify_signature(const ocsp_response* response, const TC_X5
                                       const TC_X509_ocsp_verify_request* request, size_t* work)
 {
   const TC_bytes message = response->tbs;
+  tc_x509_strength_guard guard;
   return tc_pki_signature_status(tc_x509_signature_verify_message(
-      &message, 1, &response->algorithm, response->signature, key, request->signatures, work));
+      &message, 1, &response->algorithm, response->signature, key,
+      tc_x509_strength_guard_bind(&guard, request->signatures, request->path_flags), work));
 }
 
 /* RFC 6960 4.2.2.2: the delegate is issued directly by the CA that issued

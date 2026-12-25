@@ -90,6 +90,10 @@ set `keyCertSign`. RFC 5280 section 6.1.4(k) lets a relying party establish CA s
 certificates by other means. The validator has no such input, so a v1 or v2 intermediate makes the
 path `TC_X509_PATH_INVALID`.
 
+Name constraints use `TC_X509_name_within`. The unimplemented forms listed in `x509.h` make the path
+`TC_X509_PATH_UNSUPPORTED` when they apply to a name in the path. Examples are mailbox-specific
+constraints, DNS wildcards and subtrees with a nondefault minimum or maximum.
+
 ### Anchor certificates
 
 An anchor record built from a certificate keeps that certificate's version, validity period and
@@ -115,10 +119,21 @@ separately.
 | `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` | An anchor with a missing or non-critical `basicConstraints` |
 | `TC_X509_PATH_ALLOW_EXPIRED_ANCHOR`     | An anchor certificate outside its validity period           |
 | `TC_X509_PATH_ALLOW_NON_CA_ANCHOR`      | An anchor whose certificate says `cA` FALSE                 |
+| `TC_X509_PATH_ALLOW_SHA1`               | Signatures over SHA-1                                       |
+| `TC_X509_PATH_ALLOW_WEAK_KEYS`          | RSA keys below 2048 bits and curves below 224 bits          |
 
-Name constraints use `TC_X509_name_within`. The unimplemented forms listed in `x509.h` make the path
-`TC_X509_PATH_UNSUPPORTED` when they apply to a name in the path. Examples are mailbox-specific
-constraints, DNS wildcards and subtrees with a nondefault minimum or maximum.
+### Key and signature strength
+
+The PKIX RFCs set no minimum strength. The defaults follow NIST SP 800-131A Rev. 2, which limits
+verification with these to legacy use: RSA keys below 2048 bits and curves below 224 bits (Table 2),
+and SHA-1 signatures (Table 8). They apply to:
+
+- the anchor key and every subject key in the path, including the target's
+- every signature in the path, and CRL, OCSP and CMS signatures
+
+A rejected key or signature gives the same `INVALID` result as a bad signature. The anchor
+certificate's own signature is never checked, so its hash has no effect. Keys of unknown size and
+hashes other than SHA-1 are left to the signature provider.
 
 ## Workspace
 

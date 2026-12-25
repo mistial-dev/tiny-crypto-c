@@ -13,6 +13,7 @@
 #include "pki_extensions_internal.h"
 #include "pki_octets_internal.h"
 #include "cms_signature_internal.h"
+#include "x509_strength_internal.h"
 #include "pki_status_internal.h"
 #include "pki_hash_parts_internal.h"
 
@@ -41,9 +42,12 @@ static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certi
   const cms_signer_attempt_options* attempt = context;
   const tc_cms_signer_search* trust = attempt->search;
   TC_bytes signer_name = {NULL, 0};
-  const TC_CMS_signer_verify_request verify = {
-      trust->signer,          trust->content_type,         trust->policy,
-      &candidate->public_key, &trust->options->signatures, &trust->options->parsing};
+  tc_x509_strength_guard guard;
+  const TC_X509_signature_provider* signatures =
+      tc_x509_strength_guard_bind(&guard, &trust->options->signatures, trust->options->flags);
+  const TC_CMS_signer_verify_request verify = {trust->signer, trust->content_type,
+                                               trust->policy, &candidate->public_key,
+                                               signatures,    &trust->options->parsing};
   TC_X509_signature_result signature = tc_cms_signer_verify_hashes(
       &verify, trust->digest, TC_CMS_VERIFY_DIGEST, attempt->hashes, trust->signature,
       trust->tree->work, &signer_name, trust->signed_attrs);

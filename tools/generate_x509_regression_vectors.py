@@ -14,10 +14,11 @@ import base64
 import datetime
 import hashlib
 import json
+import math
 from pathlib import Path
 
 from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from pki_fixtures import extension, integer, name, oid, seq, tlv
@@ -30,6 +31,7 @@ END = datetime.datetime(2027, 1, 1)
 UPDATE = datetime.datetime(2026, 5, 1)
 # TC_X509_PATH_* exception bits from src/tiny_crypto/x509_path.h.
 ALLOW_PROFILE_VIOLATIONS, ALLOW_EXPIRED_ANCHOR, ALLOW_NON_CA_ANCHOR = 512, 1024, 2048
+ALLOW_SHA1, ALLOW_WEAK_KEYS = 4096, 8192
 
 
 def bits(value, unused=0):
@@ -46,16 +48,52 @@ def constraint(arc, value, critical=False):
 
 
 ECDSA_SHA256 = seq(oid("1.2.840.10045.4.3.2"))
+# Signature algorithms by (key class, hash).
+SIGNATURE_ALGORITHMS = {
+    (ec.EllipticCurvePrivateKey, "sha256"): ECDSA_SHA256,
+    (ec.EllipticCurvePrivateKey, "sha1"): seq(oid("1.2.840.10045.4.1")),
+    (rsa.RSAPrivateKey, "sha256"): seq(oid("1.2.840.113549.1.1.11"), b"\x05\x00"),
+    (rsa.RSAPrivateKey, "sha1"): seq(oid("1.2.840.113549.1.1.5"), b"\x05\x00"),
+}
+HASHES = {"sha1": hashes.SHA1(), "sha256": hashes.SHA256()}
 # keyUsage bits as (value, unused bits).
 DIGITAL_SIGNATURE = (0x80, 7)
 CERT_AND_CRL_SIGN = (0x06, 1)
 
 
-def key(label):
-    """A P-256 key fixed by its label. These keys protect nothing."""
+def stream(label, size):
+    """Bytes fixed by a label. Keys made from them protect nothing."""
+    return hashlib.shake_256(b"tiny-crypto-c regression " + label.encode()).digest(size)
+
+
+def key(label, curve=ec.SECP256R1()):
+    """An EC key fixed by its label."""
     seed = hashlib.sha512(b"tiny-crypto-c regression " + label.encode()).digest()
-    order = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551
-    return ec.derive_private_key(int.from_bytes(seed, "big") % (order - 1) + 1, ec.SECP256R1())
+    # A scalar below 2^(size - 1) is below the order of every curve used here.
+    limit = {"secp256r1": 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551 - 1}
+    scalar = int.from_bytes(seed, "big") % limit.get(curve.name, 1 << (curve.key_size - 1)) + 1
+    return ec.derive_private_key(scalar, curve)
+
+
+SMALL_PRIMES = [value for value in range(3, 2000, 2)
+                if all(value % factor for factor in range(3, math.isqrt(value) + 1, 2))]
+
+
+def rsa_key(label, size):
+    """An RSA key of exactly size bits fixed by its label."""
+    primes = []
+    for half, part in ((size + 1) // 2, "p"), (size // 2, "q"):
+        # Two leading one bits in each factor give the product its full length.
+        value = int.from_bytes(stream(f"{label} {part}", half // 8 + 1), "big") % (1 << half)
+        value |= 3 << (half - 2) | 1
+        while any(value % prime == 0 for prime in SMALL_PRIMES) or \
+                pow(2, value - 1, value) != 1 or math.gcd(value - 1, 65537) != 1:
+            value += 2
+        primes.append(value)
+    p, q = primes
+    d = pow(65537, -1, (p - 1) * (q - 1))
+    return rsa.RSAPrivateNumbers(p, q, d, d % (p - 1), d % (q - 1), pow(q, -1, p),
+                                 rsa.RSAPublicNumbers(65537, p * q)).private_key()
 
 
 def spki(private):
@@ -63,13 +101,24 @@ def spki(private):
 
 
 def key_identifier(private):
-    point = private.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
-    return hashlib.sha1(point).digest()
+    if isinstance(private, rsa.RSAPrivateKey):
+        value = private.public_key().public_bytes(Encoding.DER, PublicFormat.PKCS1)
+    else:
+        value = private.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    return hashlib.sha1(value).digest()
 
 
-def sign(tbs, private):
-    signature = private.sign(tbs, ec.ECDSA(hashes.SHA256(), deterministic_signing=True))
-    return seq(tbs, ECDSA_SHA256, bits(signature))
+def signature_algorithm(private, digest):
+    return next(value for (kind, name), value in SIGNATURE_ALGORITHMS.items()
+                if isinstance(private, kind) and name == digest)
+
+
+def sign(tbs, private, digest="sha256"):
+    if isinstance(private, rsa.RSAPrivateKey):
+        signature = private.sign(tbs, padding.PKCS1v15(), HASHES[digest])
+    else:
+        signature = private.sign(tbs, ec.ECDSA(HASHES[digest], deterministic_signing=True))
+    return seq(tbs, signature_algorithm(private, digest), bits(signature))
 
 
 def basic_constraints(ca, path_length=None, critical=True):
@@ -92,20 +141,21 @@ def subject_key(private):
 
 
 def certificate(subject, private, issuer, issuer_key, *, serial, ca=False, extensions=None,
-                extra=(), start=START, end=END, version=3):
+                extra=(), start=START, end=END, version=3, digest="sha256"):
     """Build a certificate. Version 1 has no extensions. extensions replaces the usual CA or leaf set."""
     if extensions is None:
         extensions = [basic_constraints(ca),
                       key_usage(CERT_AND_CRL_SIGN if ca else DIGITAL_SIGNATURE),
                       subject_key(private), authority_key(issuer_key)]
     extensions = [*extensions, *extra]
-    fields = [tlv(0xa0, integer(version - 1)), integer(serial), ECDSA_SHA256, name(issuer.encode()),
+    fields = [tlv(0xa0, integer(version - 1)), integer(serial),
+              signature_algorithm(issuer_key, digest), name(issuer.encode()),
               seq(utc(start), utc(end)), name(subject.encode()), spki(private)]
     if version == 1:
         del fields[0]
     elif extensions:
         fields.append(tlv(0xa3, seq(*extensions)))
-    return sign(seq(*fields), issuer_key)
+    return sign(seq(*fields), issuer_key, digest)
 
 
 def revoked_entry(serial, reason=None):
@@ -115,14 +165,15 @@ def revoked_entry(serial, reason=None):
     return seq(*fields)
 
 
-def crl(issuer, issuer_key, number, revoked=(), extra=(), update=UPDATE):
+def crl(issuer, issuer_key, number, revoked=(), extra=(), update=UPDATE, digest="sha256"):
     extensions = [authority_key(issuer_key), constraint(20, integer(number)), *extra]
-    fields = [integer(1), ECDSA_SHA256, name(issuer.encode()), utc(update), utc(END)]
+    fields = [integer(1), signature_algorithm(issuer_key, digest), name(issuer.encode()),
+              utc(update), utc(END)]
     if revoked:
         fields.append(seq(*(entry if isinstance(entry, bytes) else revoked_entry(entry)
                             for entry in revoked)))
     fields.append(tlv(0xa0, seq(*extensions)))
-    return sign(seq(*fields), issuer_key)
+    return sign(seq(*fields), issuer_key, digest)
 
 
 CASES = []
@@ -257,11 +308,61 @@ def anchor_certificates():
     case(100, "current anchor after an expired one", CA, anchors=[expired, ANCHOR])
 
 
+def key_and_hash_strength():
+    """NIST SP 800-131A Rev. 2 Tables 2 and 8: legacy key sizes and SHA-1 need an exception."""
+    def check(label, target, path, flag=0, anchor=ANCHOR, **settings):
+        case(118, label, target, anchors=[anchor], path=path,
+             settings=flags(flag) if flag else None, **settings)
+
+    def root(private):
+        return certificate("Root", private, "Root", private, serial=1, ca=True)
+
+    rsa_keys = {size: rsa_key(f"rsa {size}", size) for size in (1024, 2047, 2048)}
+    for label, private, path in (
+            ("RSA-2048", rsa_keys[2048], "valid"), ("RSA-2047", rsa_keys[2047], "invalid"),
+            ("P-224", key("p224", ec.SECP224R1()), "valid"),
+            ("P-192", key("p192", ec.SECP192R1()), "invalid")):
+        leaf = certificate("leaf", private, "Root", ROOT_KEY, serial=300)
+        check(f"{label} target key", leaf, path)
+        if path == "invalid":
+            check(f"{label} target key and the SHA-1 exception", leaf, "invalid", ALLOW_SHA1)
+            check(f"{label} target key and its exception", leaf, "valid", ALLOW_WEAK_KEYS)
+
+    weak = rsa_keys[1024]
+    weak_ca = certificate("CA", weak, "Root", ROOT_KEY, serial=301, ca=True)
+    below = certificate("leaf", LEAF_KEY, "CA", weak, serial=302)
+    check("RSA-1024 intermediate", below, "invalid", candidates=[weak_ca])
+    check("RSA-1024 intermediate and its exception", below, "valid", ALLOW_WEAK_KEYS,
+          candidates=[weak_ca])
+    issued = certificate("leaf", LEAF_KEY, "Root", weak, serial=303)
+    check("RSA-1024 anchor", issued, "invalid", anchor=root(weak))
+    check("RSA-1024 anchor and its exception", issued, "valid", ALLOW_WEAK_KEYS, root(weak))
+    strong = rsa_keys[2048]
+    check("RSA-2048 anchor", certificate("leaf", LEAF_KEY, "Root", strong, serial=304), "valid",
+          anchor=root(strong))
+
+    for label, private in (("ECDSA", ROOT_KEY), ("RSA", strong)):
+        old = certificate("leaf", LEAF_KEY, "Root", private, serial=305, digest="sha1")
+        check(f"{label} signature over SHA-1", old, "invalid", anchor=root(private))
+        check(f"{label} signature over SHA-1 and the key exception", old, "invalid",
+              ALLOW_WEAK_KEYS, root(private))
+        check(f"{label} signature over SHA-1 and its exception", old, "valid", ALLOW_SHA1,
+              root(private))
+    # The anchor's own signature is never checked, so its hash has no effect.
+    check("anchor signed over SHA-1", CA, "valid",
+          anchor=certificate("Root", ROOT_KEY, "Root", ROOT_KEY, serial=1, ca=True, digest="sha1"))
+
+    held = {"anchors": [ANCHOR], "crls": [crl("Root", ROOT_KEY, 1, digest="sha1")]}
+    case(118, "CRL signed over SHA-1", CA, revocation="invalid", **held)
+    case(118, "CRL signed over SHA-1 and its exception", CA, revocation="unrevoked",
+         settings=flags(ALLOW_SHA1), **held)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT)
     output = parser.parse_args().output
-    for build in (separate_crl_keys, anchor_certificates):
+    for build in (separate_crl_keys, anchor_certificates, key_and_hash_strength):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

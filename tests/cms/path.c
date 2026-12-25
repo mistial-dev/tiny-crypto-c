@@ -1845,6 +1845,8 @@ static MunitResult signed_attributes(const MunitParameter params[], void* user)
       LISTED_REJECTED, /* The same attributes under TC_CMS_OTHER_ATTRIBUTES_REJECT. */
       GENERIC_NAME,    /* pivSigner-DN outside the CMS identifiers. */
       GENERIC_SKIPPED, /* The wrong pivSigner-DN skipped by SKIP_ALL under CMS identifiers. */
+      SHA1_SIGNATURE,  /* Legacy use in SP 800-131A Rev. 2 Table 8. */
+      SHA1_ALLOWED,    /* The same signature under TC_X509_PATH_ALLOW_SHA1. */
       CASE_COUNT
     };
     uint8_t signed_digest[TC_CMS_SIGNED_DIGEST_BYTES];
@@ -1861,9 +1863,15 @@ static MunitResult signed_attributes(const MunitParameter params[], void* user)
         settings.verification.attribute_oids = TC_CMS_ATTRIBUTE_OIDS_CMS;
       if (scenario == GENERIC_SKIPPED)
         settings.verification.other_attributes = TC_CMS_OTHER_ATTRIBUTES_SKIP_ALL;
-      CMS_ContentInfo* named = CMS_sign(leaf, leaf_key, NULL, NULL, cms_flags | CMS_PARTIAL);
+      if (scenario == SHA1_ALLOWED)
+        settings.path.flags |= TC_X509_PATH_ALLOW_SHA1;
+      const EVP_MD* signature_hash =
+          scenario == SHA1_SIGNATURE || scenario == SHA1_ALLOWED ? EVP_sha1() : EVP_sha256();
+      CMS_ContentInfo* named = CMS_sign(NULL, NULL, NULL, NULL, cms_flags | CMS_PARTIAL);
       BIO* named_content = BIO_new_mem_buf(message, (int)message_length);
       munit_assert_not_null(named);
+      munit_assert_not_null(
+          CMS_add1_signer(named, leaf, leaf_key, signature_hash, cms_flags | CMS_PARTIAL));
       munit_assert_not_null(named_content);
       set_cms_signer_name(named, X509_get_subject_name(wrong_name ? root : leaf));
       if (scenario == LISTED || scenario == LISTED_REJECTED) {
@@ -1885,10 +1893,10 @@ static MunitResult signed_attributes(const MunitParameter params[], void* user)
       TC_X509_search_report saved;
       memset(&saved, 0xa5, sizeof saved);
       memcpy(&found, &saved, sizeof found);
-      const TC_X509_path_status expected = scenario == WRONG_NAME ? TC_X509_PATH_INVALID
-                                           : scenario == LISTED_REJECTED || scenario == GENERIC_NAME
-                                               ? TC_X509_PATH_UNSUPPORTED
-                                               : TC_X509_PATH_VALID;
+      const TC_X509_path_status expected =
+          scenario == WRONG_NAME || scenario == SHA1_SIGNATURE      ? TC_X509_PATH_INVALID
+          : scenario == LISTED_REJECTED || scenario == GENERIC_NAME ? TC_X509_PATH_UNSUPPORTED
+                                                                    : TC_X509_PATH_VALID;
       munit_assert_int(TC_CMS_signed_data_path_build(
                            &(TC_CMS_validation_request){(TC_bytes){encoded, (size_t)length},
                                                         0,

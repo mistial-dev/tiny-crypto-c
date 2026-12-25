@@ -15,6 +15,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   exception flag allows them. RFC 5280 sections 4.2.1.9 and 6.2.
   ([#100](https://github.com/mistial-dev/tiny-crypto-c/issues/100),
   [#101](https://github.com/mistial-dev/tiny-crypto-c/issues/101))
+- Path, CRL, OCSP and CMS validation reject RSA keys below 2048 bits, curves below 224 bits and SHA-1
+  signatures unless an exception flag allows them. NIST SP 800-131A Rev. 2 Tables 2 and 8.
+  ([#118](https://github.com/mistial-dev/tiny-crypto-c/issues/118))
 
 ### Added
 

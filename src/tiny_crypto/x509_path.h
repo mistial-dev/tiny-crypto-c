@@ -203,11 +203,12 @@ TC_result TC_X509_path_workspace_init(const TC_X509_path_capacity* capacity, TC_
  * was issued for another purpose, and whoever holds it can issue certificates
  * this path accepts. */
 #define TC_X509_PATH_ALLOW_NON_CA_ANCHOR 2048u
-/* Accept signatures over SHA-1. Chosen-prefix collisions let an attacker
+/* Accept signatures over SHA-1 (NIST SP 800-131A Rev. 2 Table 8). Chosen-prefix collisions let an attacker
  * prepare two certificates that share one signature. */
 #define TC_X509_PATH_ALLOW_SHA1 4096u
 /* Accept keys below 112-bit strength: RSA under 2048 bits and curves under
- * 224 bits. The build must also support the size. */
+ * 224 bits (NIST SP 800-131A Rev. 2 Table 2). The build must also support the
+ * size. This applies to every issuer in the path, along with the target. */
 #define TC_X509_PATH_ALLOW_WEAK_KEYS 8192u
 /* Every exception bit above. */
 #define TC_X509_PATH_EXCEPTIONS                                                                    \

@@ -6,6 +6,7 @@
 #if TC_X509_NEEDS_PATH
 #include "x509_path_internal.h"
 #include "x509_store_anchor_internal.h"
+#include "x509_strength_internal.h"
 #include "pki_status_internal.h"
 #include "pki_internal.h"
 #include "pki_names_internal.h"
@@ -137,7 +138,9 @@ TC_TLV_result tc_x509_path_basic(const tc_x509_path_input* input,
                                  &certificate->not_after, &valid);
     if (result != TC_TLV_OK)
       return result;
-    if (!valid) {
+    /* The strength check here covers the target key, which signs no certificate.
+     * input->signatures checks every issuer key and signature hash. */
+    if (!valid || !tc_x509_key_strength_accepted(&certificate->public_key, input->flags)) {
       *accepted = 0;
       return TC_TLV_OK;
     }
@@ -664,6 +667,7 @@ typedef struct {
   TC_X509_workspace parser;
   TC_X509_constraint_workspace names;
   tc_x509_path_input input;
+  tc_x509_strength_guard signatures;
   /* Valid policy count in workspace->policies after the policy phase. */
   size_t policy_count;
 } path_validation;
@@ -792,7 +796,9 @@ static void path_views_init(path_validation* v)
   input->anchor = &v->anchor->trust;
   input->at = &options->at;
   input->clock_skew_seconds = options->clock_skew_seconds;
-  input->signatures = &options->signatures;
+  input->flags = options->flags;
+  input->signatures =
+      tc_x509_strength_guard_bind(&v->signatures, &options->signatures, options->flags);
   input->anchor_path_len = v->anchor->path_len;
   input->has_anchor_path_len = v->anchor->has_path_len;
   input->limits = &options->parsing;

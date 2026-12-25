@@ -132,6 +132,13 @@ static void check_envelope_path(TC_bytes signer, EVP_PKEY* key, const TC_RSA_wor
       TC_CMS_signed_data_path_build(&request, &source, &options, &workspace, &work, &found), ==,
       TC_X509_PATH_INVALID);
   options.verification = cms_policy;
+  if (EVP_PKEY_get_bits(key) == 1024) {
+    work = PATH_WORK;
+    munit_assert_int(
+        TC_CMS_signed_data_path_build(&request, &source, &options, &workspace, &work, &found), ==,
+        TC_X509_PATH_INVALID);
+    options.path.flags = TC_X509_PATH_ALLOW_WEAK_KEYS;
+  }
   work = PATH_WORK;
   munit_assert_int(
       TC_CMS_signed_data_path_build(&request, &source, &options, &workspace, &work, &found), ==,

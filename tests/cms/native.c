@@ -2059,14 +2059,23 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
             biometric_request.encoded.length =
                 encode_biometric(biometric_leaf, rsa_key, 1, chuid.fascn, chuid.card_uuid,
                                  biometric, sizeof biometric);
+            TC_CMS_path_options sized = options;
+            if (rsa_sizes[size] == 1024) {
+              work = TRUST_WORK;
+              munit_assert_int(example_validate_biometric(&biometric_request, held, &sized,
+                                                          &revocation, &work, &storage,
+                                                          &biometric_result),
+                               ==, TC_CREDENTIAL_INVALID);
+              sized.path.flags |= TC_X509_PATH_ALLOW_WEAK_KEYS;
+            }
             work = TRUST_WORK;
-            munit_assert_int(example_validate_biometric(&biometric_request, held, &options,
+            munit_assert_int(example_validate_biometric(&biometric_request, held, &sized,
                                                         &revocation, &work, &storage,
                                                         &biometric_result),
                              ==, TC_CREDENTIAL_VALID);
             bound_chuid.signer = rsa_certificate;
             work = TRUST_WORK;
-            munit_assert_int(example_validate_biometric(&biometric_request, held, &options,
+            munit_assert_int(example_validate_biometric(&biometric_request, held, &sized,
                                                         &revocation, &work, &storage,
                                                         &biometric_result),
                              ==, TC_CREDENTIAL_INVALID);
@@ -2074,7 +2083,7 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
                 encode_biometric(biometric_leaf, rsa_key, 0, chuid.fascn, chuid.card_uuid,
                                  biometric, sizeof biometric);
             work = TRUST_WORK;
-            munit_assert_int(example_validate_biometric(&biometric_request, held, &options,
+            munit_assert_int(example_validate_biometric(&biometric_request, held, &sized,
                                                         &revocation, &work, &storage,
                                                         &biometric_result),
                              ==, TC_CREDENTIAL_VALID);

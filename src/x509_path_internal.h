@@ -82,6 +82,7 @@ typedef struct {
   size_t anchor_path_len;
   int has_anchor_path_len;
   uint32_t clock_skew_seconds;
+  unsigned flags; /* TC_X509_PATH_* exceptions */
 } tc_x509_path_input;
 
 int tc_x509_path_source_valid(const tc_x509_path_input* input);
