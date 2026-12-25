@@ -7,7 +7,7 @@ static const TC_TLV_limits limits = {MAX_INPUT, MAX_INPUT, MAX_ELEMENTS,
                                      EXAMPLE_CMS_FRAME_CAPACITY};
 /* RFC 5652 defaults: BER envelope, DER signed attributes and NULL rsaEncryption
  * parameters. Generic CMS attribute identifiers are interpreted, and the
- * RFC 6211 and RFC 5035 attributes are skipped. */
+ * RFC 6211 and RFC 5035 attributes are compared. */
 static const TC_CMS_verification_policy cms_policy = {.envelope = TC_CMS_ENVELOPE_BER,
                                                       .attributes = TC_CMS_ATTRIBUTES_DER,
                                                       .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL,
@@ -23,13 +23,15 @@ static TC_CMS_signature_workspace signature_workspace(ExampleCMSVerifyWorkspace*
   return view;
 }
 
-TC_X509_signature_result
-example_verify_cms_digest(const TC_CMS_signer_info* signer, TC_bytes content_type, TC_bytes digest,
-                          const TC_X509_public_key* key, const TC_X509_signature_provider* provider,
-                          size_t work_limit, ExampleCMSVerifyWorkspace* workspace)
+TC_X509_signature_result example_verify_cms_digest(const TC_CMS_signer_info* signer,
+                                                   TC_bytes content_type, TC_bytes digest,
+                                                   const TC_X509_public_key* key,
+                                                   const TC_X509_signature_provider* provider,
+                                                   TC_bytes signer_certificate, size_t work_limit,
+                                                   ExampleCMSVerifyWorkspace* workspace)
 {
-  const TC_CMS_signer_verify_request request = {signer, content_type, cms_policy,
-                                                key,    provider,     &limits};
+  const TC_CMS_signer_verify_request request = {signer,   content_type, cms_policy,        key,
+                                                provider, &limits,      signer_certificate};
   TC_CMS_signature_workspace verification;
   if (!workspace)
     return TC_X509_SIGNATURE_ERROR;
@@ -42,11 +44,11 @@ TC_X509_signature_result example_verify_cms_content(const TC_CMS_signer_info* si
                                                     TC_CMS_content_encoding content_encoding,
                                                     const TC_X509_public_key* key,
                                                     const TC_X509_signature_provider* provider,
-                                                    size_t work_limit,
+                                                    TC_bytes signer_certificate, size_t work_limit,
                                                     ExampleCMSVerifyWorkspace* workspace)
 {
-  const TC_CMS_signer_verify_request request = {signer, content_type, cms_policy,
-                                                key,    provider,     &limits};
+  const TC_CMS_signer_verify_request request = {signer,   content_type, cms_policy,        key,
+                                                provider, &limits,      signer_certificate};
   TC_CMS_signature_workspace verification;
   if (!workspace)
     return TC_X509_SIGNATURE_ERROR;

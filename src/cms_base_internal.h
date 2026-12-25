@@ -31,7 +31,9 @@ static inline int tc_cms_verification_policy_valid(TC_CMS_verification_policy po
           policy.other_attributes == TC_CMS_OTHER_ATTRIBUTES_REJECT ||
           policy.other_attributes == TC_CMS_OTHER_ATTRIBUTES_SKIP_ALL) &&
          (policy.signer_key_usage == TC_CMS_SIGNER_KEY_USAGE_SIGNING ||
-          policy.signer_key_usage == TC_CMS_SIGNER_KEY_USAGE_ANY);
+          policy.signer_key_usage == TC_CMS_SIGNER_KEY_USAGE_ANY) &&
+         (policy.signing_certificate == TC_CMS_SIGNING_CERTIFICATE_CHECK ||
+          policy.signing_certificate == TC_CMS_SIGNING_CERTIFICATE_UNCHECKED);
 }
 
 /* TLV profile of the SignedData and SignerInfo framing. */
@@ -78,13 +80,19 @@ TC_TLV_result tc_cms_signed_attributes_read(TC_bytes encoded, TC_CMS_verificatio
 
 typedef enum { TC_CMS_VERIFY_DIGEST, TC_CMS_VERIFY_RAW, TC_CMS_VERIFY_BER } tc_cms_verify_input;
 
-/* During one signer search, signer_name borrows the signed input. */
+/* Signed values compared with each candidate certificate and key. All spans
+ * borrow the signed input. */
+typedef struct {
+  TC_bytes signer_name, signing_certificate, signing_certificate_v2, algorithm_protection;
+} tc_cms_bound_attributes;
+
+/* During one signer search, bound borrows the signed input. */
 typedef struct {
   uint8_t* digest;
   size_t capacity;
   size_t digest_length;
   TC_hash_algorithm hash;
-  TC_bytes signer_name;
+  tc_cms_bound_attributes bound;
   int valid;
 } tc_cms_signed_attrs_cache;
 

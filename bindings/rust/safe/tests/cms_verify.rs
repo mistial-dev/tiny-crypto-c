@@ -43,6 +43,7 @@ fn fixture_request() -> SignerVerification<'static> {
         signer_info: SIGNER,
         content_type_oid: DATA,
         key: key(),
+        signer_certificate: None,
         policy: VerificationPolicy::default(),
         limits: LIMITS,
     }
@@ -271,11 +272,11 @@ fn sd33_chuid_and_attached_security_object_authenticate() {
     let certificates = Der::read_tree(detached.certificates.unwrap(), LIMITS, &mut frames)
         .unwrap()
         .value();
-    let certificate = Der::read_tree(certificates, LIMITS, &mut frames)
+    let certificate_der = Der::read_tree(certificates, LIMITS, &mut frames)
         .unwrap()
         .encoded();
     let mut certificate_scratch = CertificateWorkspace::<24, 24>::new();
-    let certificate = read_certificate(certificate, LIMITS, &mut certificate_scratch).unwrap();
+    let certificate = read_certificate(certificate_der, LIMITS, &mut certificate_scratch).unwrap();
     let mut verifier = NativeVerifier::default();
     let mut policy = VerificationPolicy {
         signer: SignerEncoding::Ber,
@@ -297,6 +298,7 @@ fn sd33_chuid_and_attached_security_object_authenticate() {
             signer_info: signer.encoded,
             content_type_oid: envelope.content_type_oid,
             key: certificate.public_key(),
+            signer_certificate: Some(certificate_der),
             policy,
             limits: LIMITS,
         };

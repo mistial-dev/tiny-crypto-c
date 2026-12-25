@@ -84,9 +84,9 @@ static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certi
     return TC_TLV_INVALID;
   const TC_X509_signature_provider* signatures =
       tc_x509_strength_guard_bind(&guard, &trust->options->signatures, trust->options->flags);
-  const TC_CMS_signer_verify_request verify = {trust->signer, trust->content_type,
-                                               trust->policy, &candidate->public_key,
-                                               signatures,    &trust->options->parsing};
+  const TC_CMS_signer_verify_request verify = {
+      trust->signer, trust->content_type,      trust->policy,     &candidate->public_key,
+      signatures,    &trust->options->parsing, candidate->encoded};
   /* A certificate that may not sign is rejected before its signature costs work. */
   if (trust->policy.signer_key_usage == TC_CMS_SIGNER_KEY_USAGE_SIGNING) {
     const TC_TLV_result allowed =

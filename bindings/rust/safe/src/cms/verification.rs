@@ -39,8 +39,10 @@ enum VerificationInput<'a> {
 ///
 /// Use the enclosing SignedData's content type, and check signer identity,
 /// trust, digestAlgorithms and application algorithm policy separately.
-/// The operation checks the signed attributes when present. Unsigned
-/// attributes stay unauthenticated.
+/// The operation checks the signed attributes when present, including
+/// cmsAlgorithmProtection (RFC 6211) and signingCertificate (RFC 5035).
+/// A mismatch in either returns [Error::Invalid]. Unsigned attributes stay
+/// unauthenticated.
 pub struct SignerVerification<'a> {
     /// Encoded CMS SignerInfo to verify.
     pub signer_info: &'a [u8],
@@ -48,6 +50,11 @@ pub struct SignerVerification<'a> {
     pub content_type_oid: &'a [u8],
     /// Public key used to verify the selected signer.
     pub key: PublicKey<'a>,
+    /// DER certificate holding the key, or `None`. A signingCertificate or
+    /// signingCertificateV2 attribute must match it. With `None`, such a signer
+    /// returns [Error::Unsupported] unless the policy sets
+    /// `allow_unchecked_signing_certificate`.
+    pub signer_certificate: Option<&'a [u8]>,
     /// Policy applied to this operation.
     pub policy: VerificationPolicy,
     /// Resource limits for CMS parsing and verification.
@@ -128,6 +135,7 @@ impl SignerVerification<'_> {
             key: &key,
             provider: &provider,
             limits: &limits,
+            signer_certificate: span(self.signer_certificate.unwrap_or_default()),
         };
         let native_workspace = sys::TC_CMS_signature_workspace {
             frames: workspace.frames.native(),

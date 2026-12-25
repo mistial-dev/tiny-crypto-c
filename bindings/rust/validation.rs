@@ -360,6 +360,10 @@ pub struct CmsRequest<'a> {
     /// 4.4.2. Set `true` only with a usage rule of your own, because an
     /// encryption or CA certificate can then sign the message.
     pub allow_any_signer_key_usage: bool,
+    /// Skip the comparison of signingCertificate attributes with the signer
+    /// certificate. `false` compares. Set `true` only when the application
+    /// compares the attribute itself.
+    pub allow_unchecked_signing_certificate: bool,
 }
 
 impl<'a> CmsRequest<'a> {
@@ -377,6 +381,9 @@ impl<'a> CmsRequest<'a> {
             } else {
                 ffi::TC_FFI_CMS_SIGNER_KEY_USAGE_SIGNING
             },
+            signing_certificate: cms::signing_certificate_rule(
+                self.allow_unchecked_signing_certificate,
+            ),
         }
     }
 
@@ -400,6 +407,7 @@ impl<'a> CmsRequest<'a> {
             attribute_oids: cms::AttributeOids::Cms,
             other_attributes: cms::OtherAttributes::SkipListed,
             allow_any_signer_key_usage: false,
+            allow_unchecked_signing_certificate: false,
         }
     }
 }

@@ -89,7 +89,8 @@ static void check_signed_object(const TC_PIV_CMS_object* object, const TC_X509_p
   verification observed = {0};
   const TC_X509_signature_provider provider = {NULL, &observed, verify_digest};
   TC_CMS_signer_verify_request request = {
-      &object->signer, object->envelope.content_type, cms_policy, key, &provider, &limits};
+      &object->signer, object->envelope.content_type, cms_policy, key, &provider, &limits,
+      {NULL, 0}};
   TC_TLV_frame frames[32];
   const TC_CMS_signature_workspace scratch = {{frames, 32}, NULL, 0};
   size_t work = 2000000;

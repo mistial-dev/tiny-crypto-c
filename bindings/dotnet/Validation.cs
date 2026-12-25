@@ -382,6 +382,9 @@ public static unsafe partial class Validation
     /// The default applies RFC 8550 section 4.4.2. Opt out only with a usage rule of your own, because
     /// an encryption or CA certificate can then sign.
     /// </param>
+    /// <param name="allowUncheckedSigningCertificate">
+    /// Skip the comparison of signingCertificate and signingCertificateV2 with the signer certificate.
+    /// </param>
     /// <returns>Validated path details, revocation coverage and unused work units.</returns>
     /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
     /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
@@ -396,10 +399,10 @@ public static unsafe partial class Validation
         RevocationPolicy revocation = RevocationPolicy.Required, ReadOnlySpan<byte> purpose = default,
         CertificateKeyUsage keyUsage = CertificateKeyUsage.None, nuint work = 200_000_000,
         ValidationCompatibility compatibility = ValidationCompatibility.Strict,
-        bool allowAnySignerKeyUsage = false)
+        bool allowAnySignerKeyUsage = false, bool allowUncheckedSigningCertificate = false)
         => WithCms(encoded, expectedType, trust, at, signer, detached, signerIndex, attributeOids,
             otherAttributes, revocation, purpose, keyUsage, work, compatibility, allowAnySignerKeyUsage,
-            static (bytes, request, sources, budget, workspace) =>
+            allowUncheckedSigningCertificate, static (bytes, request, sources, budget, workspace) =>
             {
                 NativeValidationReport report;
                 int status = NativeCrypto.TC_FFI_cms_validate(bytes, request, sources, budget, workspace, &report);
@@ -430,6 +433,9 @@ public static unsafe partial class Validation
     /// The default applies RFC 8550 section 4.4.2. Opt out only with a usage rule of your own, because
     /// an encryption or CA certificate can then sign.
     /// </param>
+    /// <param name="allowUncheckedSigningCertificate">
+    /// Skip the comparison of signingCertificate and signingCertificateV2 with the signer certificate.
+    /// </param>
     /// <returns>Verified signer path. Check revocation before relying on it.</returns>
     /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
     /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
@@ -444,14 +450,14 @@ public static unsafe partial class Validation
         ReadOnlySpan<byte> digest = default, ReadOnlySpan<byte> certificates = default,
         ReadOnlySpan<byte> purpose = default, CertificateKeyUsage keyUsage = CertificateKeyUsage.None,
         nuint work = 200_000_000, ValidationCompatibility compatibility = ValidationCompatibility.Strict,
-        bool allowAnySignerKeyUsage = false)
+        bool allowAnySignerKeyUsage = false, bool allowUncheckedSigningCertificate = false)
     {
         fixed (byte* hash = digest, extra = certificates)
         {
             NativeBytes value = new(hash, digest.Length), embedded = new(extra, certificates.Length);
             return WithCms(encoded, expectedType, trust, at, signer, detached, signerIndex, attributeOids,
                 otherAttributes, RevocationPolicy.Required, purpose, keyUsage, work, compatibility,
-                allowAnySignerKeyUsage,
+                allowAnySignerKeyUsage, allowUncheckedSigningCertificate,
                 (bytes, request, sources, budget, workspace) =>
                 {
                     NativeValidationReport report;
@@ -478,7 +484,7 @@ public static unsafe partial class Validation
         ReadOnlySpan<ReadOnlyMemory<byte>> detached, nuint signerIndex, CmsAttributeOids attributeOids,
         CmsOtherAttributes otherAttributes, RevocationPolicy revocation, ReadOnlySpan<byte> purpose,
         CertificateKeyUsage keyUsage, nuint work, ValidationCompatibility compatibility,
-        bool allowAnySignerKeyUsage, CmsOperation<TResult> operation)
+        bool allowAnySignerKeyUsage, bool allowUncheckedSigningCertificate, CmsOperation<TResult> operation)
     {
         if (detached.Length > ValidationTrust.MaxParts)
             throw new ArgumentOutOfRangeException(nameof(detached));
@@ -497,7 +503,10 @@ public static unsafe partial class Validation
                 OtherAttributes = otherAttributes,
                 SignerKeyUsage = allowAnySignerKeyUsage
                     ? (uint)HostConstants.CmsSignerKeyUsageAny
-                    : (uint)HostConstants.CmsSignerKeyUsageSigning
+                    : (uint)HostConstants.CmsSignerKeyUsageSigning,
+                SigningCertificate = allowUncheckedSigningCertificate
+                    ? (uint)HostConstants.CmsSigningCertificateUnchecked
+                    : (uint)HostConstants.CmsSigningCertificateCheck
             };
             return WithTrust(encoded, trust, at, revocation, purpose, keyUsage, work, compatibility,
                 (bytes, sources, budget, workspace) =>
@@ -715,7 +724,7 @@ internal unsafe struct CmsRequest
     internal nuint DetachedCount, SignerIndex;
     internal CmsAttributeOids AttributeOids;
     internal CmsOtherAttributes OtherAttributes;
-    internal uint SignerKeyUsage;
+    internal uint SignerKeyUsage, SigningCertificate;
 }
 
 [StructLayout(LayoutKind.Sequential)]

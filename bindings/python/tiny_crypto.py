@@ -407,7 +407,7 @@ _DER_LAYOUT_ENTRIES = 17
 _CMS_INPUT = (*_INPUT, ffi.c_uint32, *_PARSE_LIMITS, *_PARSE_LAYOUT)
 _CMS_SIGNED_DATA_ENTRIES = 14
 _CMS_SIGNER_ENTRIES = 24
-_CMS_ATTRIBUTE_ENTRIES = 24
+_CMS_ATTRIBUTE_ENTRIES = 30
 _CMS_MAX_DIGEST = 64
 _SIV_INPUT = (*_INPUT, ffi.POINTER(_Span), ffi.c_size_t, *_INPUT)
 _SIV_TAG_LENGTH = 16
@@ -545,7 +545,8 @@ _SIGNATURES = {
                                      ffi.c_size_t, ffi.POINTER(_Workspace), ffi.POINTER(_ValidationReport),
                                      ffi.POINTER(_Span), ffi.c_size_t)),
     "cms_signer_verify": (ffi.c_int32, (_Span, _Span, _Span, _Span, ffi.c_uint32, ffi.c_uint32,
-                                        ffi.c_uint32, ffi.c_uint32, _Limits, ffi.POINTER(ffi.c_size_t))),
+                                        ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, _Span, _Limits,
+                                        ffi.POINTER(ffi.c_size_t))),
     "cms_validate": (ffi.c_int32, (_Span, ffi.POINTER(_CmsRequest), ffi.POINTER(_Trust), ffi.c_size_t,
                                     ffi.POINTER(_Workspace), ffi.POINTER(_ValidationReport))),
     "piv_card_certificate_validate": (ffi.c_int32, (
@@ -1782,7 +1783,11 @@ class CmsAttributeOids(IntEnum):
 
 
 class CmsOtherAttributes(IntEnum):
-    """Reject additional attributes, skip a listed subset or skip all unhandled attributes."""
+    """Reject additional attributes, skip a listed subset or skip all unhandled attributes.
+
+    The listed attributes are cmsAlgorithmProtection, signingCertificate and
+    signingCertificateV2. Signature verification compares them.
+    """
 
     SKIP_LISTED = 0
     REJECT = 1
@@ -1806,6 +1811,19 @@ class CmsSignedAttributes(NamedTuple):
     fascn_oid: Optional[memoryview] = None
     fascn_octets: Optional[memoryview] = None
     entry_uuid_octets: Optional[memoryview] = None
+    signing_certificate: Optional[memoryview] = None
+    """SigningCertificate value (RFC 2634). Verification compares it."""
+    signing_certificate_v2: Optional[memoryview] = None
+    """SigningCertificateV2 value (RFC 5035). Verification compares it."""
+    algorithm_protection: Optional[memoryview] = None
+    """CMSAlgorithmProtection value (RFC 6211). Verification compares it."""
+
+
+def _cms_signing_certificate_rule(allow_unchecked):
+    if not isinstance(allow_unchecked, bool):
+        raise TypeError("expected a boolean signing-certificate opt-out")
+    return (_Host.CMS_SIGNING_CERTIFICATE_UNCHECKED if allow_unchecked
+            else _Host.CMS_SIGNING_CERTIFICATE_CHECK)
 
 
 def _cms_status(status):
@@ -5689,24 +5707,35 @@ class Crypto:
 
     @staticmethod
     def _cms_request(expected_type, signer, detached, signer_index, attribute_oids, other,
-                     allow_any_signer_key_usage):
+                     allow_any_signer_key_usage, allow_unchecked_signing_certificate):
         if not isinstance(attribute_oids, CmsAttributeOids) or not isinstance(other, CmsOtherAttributes):
             raise TypeError("invalid CMS verification policy")
         if not isinstance(allow_any_signer_key_usage, bool):
             raise TypeError("expected a boolean signer keyUsage opt-out")
         key_usage_rule = (_Host.CMS_SIGNER_KEY_USAGE_ANY if allow_any_signer_key_usage
                           else _Host.CMS_SIGNER_KEY_USAGE_SIGNING)
+        certificate_rule = _cms_signing_certificate_rule(allow_unchecked_signing_certificate)
         parts = _validation_spans(_validation_inputs(detached, VALIDATION_MAX_PARTS))
         return _CmsRequest(_Span.borrow(expected_type), _Span.borrow(signer), parts, len(parts),
                            _unsigned(signer_index, ffi.c_size_t(-1).value), attribute_oids, other,
-                           key_usage_rule)
+                           key_usage_rule, certificate_rule)
 
     def cms_signer_verify(self, encoded: bytes, content_type: bytes, spki: bytes, data: bytes,
                           kind: CmsInput, limits: ParseLimits, *,
                           compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
                           attribute_oids: CmsAttributeOids = CmsAttributeOids.CMS,
-                          other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED) -> bool:
-        """Verify one SignerInfo under a supplied key. Check signer trust separately."""
+                          other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED,
+                          signer_certificate: bytes = b"",
+                          allow_unchecked_signing_certificate: bool = False) -> bool:
+        """Verify one SignerInfo under a supplied key. Check signer trust separately.
+
+        signer_certificate is the DER certificate holding spki. A
+        signingCertificate or signingCertificateV2 attribute must match it, and
+        without it such a signer raises NotImplementedError.
+        allow_unchecked_signing_certificate=True skips that comparison, so
+        another certificate for the same key is accepted. A
+        cmsAlgorithmProtection attribute is always compared.
+        """
         if (not isinstance(kind, CmsInput) or not isinstance(compatibility, ValidationCompatibility)
                 or not isinstance(attribute_oids, CmsAttributeOids) or not isinstance(other, CmsOtherAttributes)):
             raise TypeError("invalid CMS input or policy")
@@ -5714,7 +5743,9 @@ class Crypto:
         flags = _unsigned(int(compatibility), 0xffffffff)
         status = self._ops["cms_signer_verify"](
             _field_span(encoded), _field_span(content_type), _field_span(spki), _field_span(data),
-            kind, flags, attribute_oids, other, bounds, ffi.byref(work))
+            kind, flags, attribute_oids, other,
+            _cms_signing_certificate_rule(allow_unchecked_signing_certificate),
+            _field_span(signer_certificate), bounds, ffi.byref(work))
         return _verified(status, "CMS signer verification")
 
     def build_cms_path(self, encoded: bytes, expected_type: bytes, trust: Trust, at: datetime, *,
@@ -5724,16 +5755,21 @@ class Crypto:
                        compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
                        attribute_oids: CmsAttributeOids = CmsAttributeOids.CMS,
                        other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED,
-                       allow_any_signer_key_usage: bool = False) -> CmsPath:
+                       allow_any_signer_key_usage: bool = False,
+                       allow_unchecked_signing_certificate: bool = False) -> CmsPath:
         """Build the path before revocation checks. Pass ContentInfo, or SignerInfo with its digest.
 
         A signer certificate with keyUsage needs digitalSignature or
         nonRepudiation (RFC 8550 section 4.4.2). allow_any_signer_key_usage=True
         removes that rule, so an encryption or CA certificate can sign. Use it
         only with a usage rule of your own.
+
+        A signingCertificate or signingCertificateV2 attribute must match the
+        signer certificate. allow_unchecked_signing_certificate=True skips
+        that comparison.
         """
         request = self._cms_request(expected_type, signer, detached, signer_index, attribute_oids, other,
-                                    allow_any_signer_key_usage)
+                                    allow_any_signer_key_usage, allow_unchecked_signing_certificate)
         sources, budget, _storage, workspace = self._prepare_validation(
             "cms_path_build", trust, at, Revocation.REQUIRED, purpose, key_usage, work, compatibility)
         message = _field_span(encoded)
@@ -5753,7 +5789,8 @@ class Crypto:
                      compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
                      attribute_oids: CmsAttributeOids = CmsAttributeOids.CMS,
                      other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED,
-                     allow_any_signer_key_usage: bool = False) -> CmsReport:
+                     allow_any_signer_key_usage: bool = False,
+                     allow_unchecked_signing_certificate: bool = False) -> CmsReport:
         """Verify a CMS signer, its certificate path and the expected content type.
 
         Pass only OID value bytes for expected_type. Supply detached content as
@@ -5767,9 +5804,13 @@ class Crypto:
         nonRepudiation (RFC 8550 section 4.4.2). allow_any_signer_key_usage=True
         removes that rule, so an encryption or CA certificate can sign. Use it
         only with a usage rule of your own.
+
+        A signingCertificate or signingCertificateV2 attribute must match the
+        signer certificate. allow_unchecked_signing_certificate=True skips
+        that comparison.
         """
         request = self._cms_request(expected_type, signer, detached, signer_index, attribute_oids, other,
-                                    allow_any_signer_key_usage)
+                                    allow_any_signer_key_usage, allow_unchecked_signing_certificate)
         report = self._validate("cms_validate", (_Span.borrow(encoded), ffi.byref(request)),
                                 trust, at, revocation, purpose, key_usage, work, compatibility)
         return CmsReport(bool(report.revocation_checked), report.remaining)

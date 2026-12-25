@@ -178,10 +178,14 @@ TC_TEST(biometric_signatures)
           .attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = (TC_CMS_rsa_parameters)2};
       work = WORK;
       munit_assert_int(
-          TC_CMS_signer_verify_content(
-              &(TC_CMS_signer_verify_request){&signer, envelope.content_type, invalid_policy,
-                                              &certificate.public_key, &provider, &limits},
-              inputs[1], TC_CMS_CONTENT_RAW, &verification, &work),
+          TC_CMS_signer_verify_content(&(TC_CMS_signer_verify_request){&signer,
+                                                                       envelope.content_type,
+                                                                       invalid_policy,
+                                                                       &certificate.public_key,
+                                                                       &provider,
+                                                                       &limits,
+                                                                       {NULL, 0}},
+                                       inputs[1], TC_CMS_CONTENT_RAW, &verification, &work),
           ==, TC_X509_SIGNATURE_ERROR);
       munit_assert_size(work, ==, WORK);
       for (unsigned mode = 0; mode < 4; ++mode) {
@@ -203,41 +207,59 @@ TC_TEST(biometric_signatures)
                                                    .attribute_oids = TC_CMS_ATTRIBUTE_OIDS_PIV},
                                                   &certificate.public_key,
                                                   &provider,
-                                                  &limits},
+                                                  &limits,
+                                                  {NULL, 0}},
                   inputs[1], TC_CMS_CONTENT_RAW, &verification, &work),
               ==, accepted ? TC_X509_SIGNATURE_VALID : TC_X509_SIGNATURE_INVALID);
           work = WORK;
         }
-        TC_X509_signature_result result = TC_CMS_signer_verify_content(
-            &(TC_CMS_signer_verify_request){&signer, envelope.content_type, policy,
-                                            &certificate.public_key, &provider, &limits},
-            inputs[1], TC_CMS_CONTENT_RAW, &verification, &work);
+        TC_X509_signature_result result =
+            TC_CMS_signer_verify_content(&(TC_CMS_signer_verify_request){&signer,
+                                                                         envelope.content_type,
+                                                                         policy,
+                                                                         &certificate.public_key,
+                                                                         &provider,
+                                                                         &limits,
+                                                                         {NULL, 0}},
+                                         inputs[1], TC_CMS_CONTENT_RAW, &verification, &work);
         if (result != (accepted ? TC_X509_SIGNATURE_VALID : TC_X509_SIGNATURE_INVALID))
           munit_errorf("biometric record %zu mode %u: signature returned %d", count, mode, result);
         work = WORK;
         munit_assert_int(
-            TC_CMS_signer_verify_digest(
-                &(TC_CMS_signer_verify_request){&signer, envelope.content_type, policy,
-                                                &certificate.public_key, &provider, &limits},
-                content_digest, &verification, &work),
+            TC_CMS_signer_verify_digest(&(TC_CMS_signer_verify_request){&signer,
+                                                                        envelope.content_type,
+                                                                        policy,
+                                                                        &certificate.public_key,
+                                                                        &provider,
+                                                                        &limits,
+                                                                        {NULL, 0}},
+                                        content_digest, &verification, &work),
             ==, result);
         if (accepted) {
           digest[0] ^= 1;
           work = WORK;
           munit_assert_int(
-              TC_CMS_signer_verify_digest(
-                  &(TC_CMS_signer_verify_request){&signer, envelope.content_type, policy,
-                                                  &certificate.public_key, &provider, &limits},
-                  content_digest, &verification, &work),
+              TC_CMS_signer_verify_digest(&(TC_CMS_signer_verify_request){&signer,
+                                                                          envelope.content_type,
+                                                                          policy,
+                                                                          &certificate.public_key,
+                                                                          &provider,
+                                                                          &limits,
+                                                                          {NULL, 0}},
+                                          content_digest, &verification, &work),
               ==, TC_X509_SIGNATURE_INVALID);
           digest[0] ^= 1;
           bytes[1][inputs[1].length - 1] ^= 1;
           work = WORK;
           munit_assert_int(
-              TC_CMS_signer_verify_content(
-                  &(TC_CMS_signer_verify_request){&signer, envelope.content_type, policy,
-                                                  &certificate.public_key, &provider, &limits},
-                  inputs[1], TC_CMS_CONTENT_RAW, &verification, &work),
+              TC_CMS_signer_verify_content(&(TC_CMS_signer_verify_request){&signer,
+                                                                           envelope.content_type,
+                                                                           policy,
+                                                                           &certificate.public_key,
+                                                                           &provider,
+                                                                           &limits,
+                                                                           {NULL, 0}},
+                                           inputs[1], TC_CMS_CONTENT_RAW, &verification, &work),
               ==, TC_X509_SIGNATURE_INVALID);
           bytes[1][inputs[1].length - 1] ^= 1;
         }

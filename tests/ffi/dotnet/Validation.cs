@@ -106,6 +106,31 @@ internal static unsafe partial class Program
         RequireRejected(() => Validation.ValidateCms(Read("key-encipherment.p7s"), data, trust, at));
         Require(Validation.ValidateCms(Read("key-encipherment.p7s"), data, trust, at,
             allowAnySignerKeyUsage: true).RevocationChecked, "Signer keyUsage opt-out rejected.");
+
+        // RFC 5035 and RFC 6211 attributes are compared with the signer.
+        Require(Validation.ValidateCms(Read("bound.p7s"), data, trust, at).RevocationChecked,
+            "Bound CMS signer rejected.");
+        RequireRejected(() => Validation.ValidateCms(Read("certificate-mismatch.p7s"), data, trust, at));
+        Require(Validation.ValidateCms(Read("certificate-mismatch.p7s"), data, trust, at,
+            allowUncheckedSigningCertificate: true).RevocationChecked, "Signing-certificate opt-out rejected.");
+        RequireRejected(() => Validation.ValidateCms(Read("algorithm-mismatch.p7s"), data, trust, at,
+            allowUncheckedSigningCertificate: true));
+
+        var limits = new ParseLimits(8192, 8192, 256, 24, 1_000_000);
+        var signer = CmsSignerInfo.Read(Read("bound.signer"), limits);
+        var attributes = CmsSignedAttributes.Read(signer.SignedAttributes, limits, CmsAttributeEncoding.Der,
+            CmsAttributeOids.Cms, CmsOtherAttributes.SkipListed);
+        Require(attributes.SigningCertificate.IsEmpty && !attributes.SigningCertificateV2.IsEmpty &&
+            !attributes.AlgorithmProtection.IsEmpty, "Bound CMS attributes missing.");
+        var key = Read("signer.spki");
+        var content = "signer rules"u8;
+        Require(signer.Verify(data, key, content, CmsInput.Raw, limits,
+            signerCertificate: Read("signing.cer")), "Bound signature rejected.");
+        // The other certificate holds the same key, so only the attribute rejects it.
+        Require(!signer.Verify(data, key, content, CmsInput.Raw, limits,
+            signerCertificate: Read("key-encipherment.cer")), "Substituted certificate accepted.");
+        Require(signer.Verify(data, key, content, CmsInput.Raw, limits,
+            allowUncheckedSigningCertificate: true), "Unchecked signature rejected.");
     }
 
     private static string ValidationVectors => Environment.GetEnvironmentVariable("TC_VALIDATION_VECTORS")

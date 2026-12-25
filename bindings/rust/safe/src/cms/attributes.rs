@@ -33,6 +33,12 @@ pub struct SignedAttributes<'input> {
     pub fascn: Option<FascnAttribute<'input>>,
     /// Encoded entryUUID OCTET STRING, including any BER chunks.
     pub entry_uuid_octets: Option<&'input [u8]>,
+    /// Encoded SigningCertificate value (RFC 2634). Verification compares it.
+    pub signing_certificate: Option<&'input [u8]>,
+    /// Encoded SigningCertificateV2 value (RFC 5035). Verification compares it.
+    pub signing_certificate_v2: Option<&'input [u8]>,
+    /// Encoded CMSAlgorithmProtection value (RFC 6211).
+    pub algorithm_protection: Option<&'input [u8]>,
     /// Signature input in order: a universal SET OF tag and the original
     /// length and contents. Feed both slices to the verifier without re-encoding.
     pub signature_input: [&'input [u8]; 2],
@@ -127,6 +133,9 @@ pub fn read_signed_attributes<'input, const DEPTH: usize>(
         signer_name: optional_span(encoded, raw.signer_name)?,
         fascn,
         entry_uuid_octets: optional_span(encoded, raw.entry_uuid_octets)?,
+        signing_certificate: optional_span(encoded, raw.signing_certificate)?,
+        signing_certificate_v2: optional_span(encoded, raw.signing_certificate_v2)?,
+        algorithm_protection: optional_span(encoded, raw.algorithm_protection)?,
         signature_input: [b"\x31", borrowed_span(encoded, signed_tail)?],
     })
 }

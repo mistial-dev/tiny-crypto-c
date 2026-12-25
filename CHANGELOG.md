@@ -33,6 +33,11 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 - A CMS signer certificate with keyUsage must allow digitalSignature or nonRepudiation. The
   `signer_key_usage` verification policy field and each binding's option remove the rule. RFC 8550
   section 4.4.2. ([#114](https://github.com/mistial-dev/tiny-crypto-c/issues/114))
+- CMS verification compares `signingCertificate`, `signingCertificateV2` and
+  `cmsAlgorithmProtection`. A mismatch is invalid. Signature-only verification takes the signer
+  certificate, and the `signing_certificate` policy field or each binding's option skips the
+  certificate comparison. RFC 5035 and RFC 6211.
+  ([#115](https://github.com/mistial-dev/tiny-crypto-c/issues/115))
 
 ### Added
 

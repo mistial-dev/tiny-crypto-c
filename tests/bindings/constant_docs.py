@@ -169,6 +169,8 @@ DETAILS = {
     "CMS_OTHER_SKIP_ALL": "Skip other structurally valid attributes while retaining them in the signed bytes.",
     "CMS_SIGNER_KEY_USAGE_SIGNING": "Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage.",
 "CMS_SIGNER_KEY_USAGE_ANY": "Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own.",
+"CMS_SIGNING_CERTIFICATE_CHECK": "Compare signing-certificate attributes with the certificate that verified the signature.",
+"CMS_SIGNING_CERTIFICATE_UNCHECKED": "Opt out of the signing-certificate comparison. Compare the attribute yourself.",
 "CMS_OTHER_REJECT": "Report any attribute outside the selected identifier set as unsupported.",
     "CMS_INPUT_RAW": "Hash the supplied content bytes directly.",
     "CMS_INPUT_OCTETS": "Hash the value bytes of a BER OCTET STRING, joining fragments in order.",

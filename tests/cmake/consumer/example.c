@@ -185,7 +185,8 @@ int main(void)
                         &piv_object) != TC_TLV_ARGUMENT ||
         work != 100)
       return 1;
-    const TC_CMS_signer_verify_request no_signer = {NULL, empty, cms_policy, NULL, NULL, NULL};
+    const TC_CMS_signer_verify_request no_signer = {NULL, empty, cms_policy, NULL,
+                                                    NULL, NULL,  {NULL, 0}};
     if (TC_CMS_signer_verify_content(&no_signer, empty, TC_CMS_CONTENT_RAW, NULL, &work) !=
             TC_X509_SIGNATURE_ERROR ||
         work != 100)
@@ -499,24 +500,25 @@ int main(void)
     static ExampleCMSVerifyWorkspace verification;
     memset(&signer, 0, sizeof signer);
     if (example_verify_cms_digest(&signer, content_type, computed, &anchor.public_key, &verifier,
-                                  4096, &verification) != TC_X509_SIGNATURE_UNSUPPORTED)
+                                  (TC_bytes){NULL, 0}, 4096,
+                                  &verification) != TC_X509_SIGNATURE_UNSUPPORTED)
       return 29;
-    if (example_verify_cms_digest(&signer, content_type, computed, &anchor.public_key, &verifier, 0,
-                                  &verification) != TC_X509_SIGNATURE_LIMIT)
+    if (example_verify_cms_digest(&signer, content_type, computed, &anchor.public_key, &verifier,
+                                  (TC_bytes){NULL, 0}, 0, &verification) != TC_X509_SIGNATURE_LIMIT)
       return 30;
     if (example_verify_cms_digest(&signer, content_type, computed, &anchor.public_key, &verifier,
-                                  4096, NULL) != TC_X509_SIGNATURE_ERROR)
+                                  (TC_bytes){NULL, 0}, 4096, NULL) != TC_X509_SIGNATURE_ERROR)
       return 31;
     if (example_verify_cms_content(&signer, content_type, empty, TC_CMS_CONTENT_RAW,
-                                   &anchor.public_key, &verifier, 4096,
+                                   &anchor.public_key, &verifier, (TC_bytes){NULL, 0}, 4096,
                                    &verification) != TC_X509_SIGNATURE_UNSUPPORTED)
       return 32;
     if (example_verify_cms_content(&signer, content_type, empty, TC_CMS_CONTENT_RAW,
-                                   &anchor.public_key, &verifier, 0,
+                                   &anchor.public_key, &verifier, (TC_bytes){NULL, 0}, 0,
                                    &verification) != TC_X509_SIGNATURE_LIMIT)
       return 33;
     if (example_verify_cms_content(&signer, content_type, empty, TC_CMS_CONTENT_RAW,
-                                   &anchor.public_key, &verifier, 4096,
+                                   &anchor.public_key, &verifier, (TC_bytes){NULL, 0}, 4096,
                                    NULL) != TC_X509_SIGNATURE_ERROR)
       return 34;
     static ExampleCMSPathWorkspace path_storage;

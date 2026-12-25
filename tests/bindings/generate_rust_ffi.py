@@ -138,6 +138,8 @@ FIELD_DOCS = {
     "month": "Month number, starting with January as 1.",
     "ocsp": "Encoded OCSP response for the certificate.",
     "path_flags": "Certificate check exceptions as TC_X509_PATH_EXCEPTIONS bits, with zero selecting strict checks.",
+    "signing_certificate": "Signing-certificate rule, with zero comparing the attribute.",
+    "signer_certificate": "DER certificate holding the verification key, or empty.",
     "signer_key_usage": "Signer keyUsage rule, with zero requiring a signing usage.",
     "other_attributes": "Treatment of attributes outside the selected profile.",
     "p1": "First command parameter.",

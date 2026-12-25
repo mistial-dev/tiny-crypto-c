@@ -152,6 +152,10 @@ pub const CMS_SIGNED_DIGEST_BYTES: usize = 64;
 pub const CMS_SIGNER_KEY_USAGE_ANY: i32 = 1;
 /// Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage.
 pub const CMS_SIGNER_KEY_USAGE_SIGNING: i32 = 0;
+/// Compare signing-certificate attributes with the certificate that verified the signature.
+pub const CMS_SIGNING_CERTIFICATE_CHECK: i32 = 0;
+/// Opt out of the signing-certificate comparison. Compare the attribute yourself.
+pub const CMS_SIGNING_CERTIFICATE_UNCHECKED: i32 = 1;
 /// Accept an omitted rsaEncryption signature parameter in CMS.
 pub const COMPAT_CMS_ABSENT_RSA_PARAMETERS: i32 = 8;
 /// Verify definite-length CMS signed attributes in their received order.

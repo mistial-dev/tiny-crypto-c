@@ -79,7 +79,10 @@ typedef struct {
  * identifier for version 3. A pivSigner-DN attribute must equal the
  * certificate subject. Under options->verification.signer_key_usage, a
  * candidate with keyUsage needs digitalSignature or nonRepudiation (RFC 8550
- * section 4.4.2). Trust comes from source anchors alone. Unsigned
+ * section 4.4.2). A signingCertificate or signingCertificateV2 attribute
+ * must name the candidate under options->verification.signing_certificate,
+ * and a cmsAlgorithmProtection attribute must name SignerInfo's algorithms.
+ * Trust comes from source anchors alone. Unsigned
  * attributes, including countersignatures, stay unauthenticated.
  * A certificate parsing error encountered during signer discovery stops
  * the search. Signature and path failures can allow another candidate.

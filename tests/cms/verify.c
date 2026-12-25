@@ -91,7 +91,8 @@ TC_TEST(verification)
               {.attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
               &key,
               &provider,
-              &limits},
+              &limits,
+              {NULL, 0}},
           digest, &workspace, &work),
       ==, TC_X509_SIGNATURE_VALID);
   const size_t required = verification_budget - work;
@@ -106,7 +107,8 @@ TC_TEST(verification)
                 {.attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                 &key,
                 &provider,
-                &limits},
+                &limits,
+                {NULL, 0}},
             digest, &workspace, &work),
         ==, TC_X509_SIGNATURE_LIMIT);
     munit_assert_uint(state.calls, ==, budget == required - 1 ? 1 : 0);
@@ -120,7 +122,8 @@ TC_TEST(verification)
               {.attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
               &key,
               &provider,
-              &limits},
+              &limits,
+              {NULL, 0}},
           digest, &workspace, &work),
       ==, TC_X509_SIGNATURE_VALID);
   munit_assert_size(work, ==, 0);
@@ -134,7 +137,8 @@ TC_TEST(verification)
               {.attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
               &key,
               &provider,
-              &limits},
+              &limits,
+              {NULL, 0}},
           digest, &workspace, &work),
       ==, TC_X509_SIGNATURE_INVALID);
   munit_assert_uint(state.calls, ==, 0);
@@ -147,7 +151,8 @@ TC_TEST(verification)
               {.attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
               &key,
               &provider,
-              &limits},
+              &limits,
+              {NULL, 0}},
           (TC_bytes){digest_bytes, DIGEST_BYTES - 1}, &workspace, &work),
       ==, TC_X509_SIGNATURE_ERROR);
   munit_assert_uint(state.calls, ==, 0);
@@ -160,7 +165,8 @@ TC_TEST(verification)
                                            .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                                           &key,
                                           &provider,
-                                          &limits},
+                                          &limits,
+                                          {NULL, 0}},
           digest, &workspace, &work),
       ==, TC_X509_SIGNATURE_ERROR);
   munit_assert_size(work, ==, WORK_BUDGET);
@@ -174,7 +180,8 @@ TC_TEST(verification)
               {.attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
               &key,
               &provider,
-              &limits},
+              &limits,
+              {NULL, 0}},
           digest, &workspace, &work),
       ==, TC_X509_SIGNATURE_ERROR);
   munit_assert_size(work, ==, 0);
@@ -188,7 +195,8 @@ TC_TEST(verification)
               {.attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
               &key,
               &provider,
-              &limits},
+              &limits,
+              {NULL, 0}},
           digest, &workspace, &work),
       ==, TC_X509_SIGNATURE_UNSUPPORTED);
   return MUNIT_OK;
@@ -218,7 +226,8 @@ TC_TEST(unsigned_attributes)
       {.attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
       &key,
       &provider,
-      &limits};
+      &limits,
+      {NULL, 0}};
   const TC_bytes digest = {digest_bytes, sizeof digest_bytes};
   size_t work = WORK_BUDGET;
   munit_assert_int(TC_CMS_signer_info_read((TC_bytes){countersigned, sizeof countersigned},
@@ -289,7 +298,8 @@ TC_TEST(storage)
                                                .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                                               pointers[KEY],
                                               pointers[PROVIDER],
-                                              pointers[LIMITS]},
+                                              pointers[LIMITS],
+                                              {NULL, 0}},
               (TC_bytes){digest_bytes, sizeof digest_bytes}, pointers[WORKSPACE], pointers[WORK]);
         else
           result = TC_CMS_signer_verify_content(
@@ -299,7 +309,8 @@ TC_TEST(storage)
                                                .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                                               pointers[KEY],
                                               pointers[PROVIDER],
-                                              pointers[LIMITS]},
+                                              pointers[LIMITS],
+                                              {NULL, 0}},
               (TC_bytes){digest_bytes, sizeof digest_bytes},
               operation == 1 ? TC_CMS_CONTENT_RAW : TC_CMS_CONTENT_BER_OCTETS, pointers[WORKSPACE],
               pointers[WORK]);
@@ -356,7 +367,8 @@ TC_TEST(content)
                 {.attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                 &key,
                 &provider,
-                &limits},
+                &limits,
+                {NULL, 0}},
             inputs[i], format, &workspace, &work),
         ==, TC_X509_SIGNATURE_VALID);
     const size_t required = WORK_BUDGET - work;
@@ -370,7 +382,8 @@ TC_TEST(content)
                                                .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                                               &key,
                                               &provider,
-                                              &limits},
+                                              &limits,
+                                              {NULL, 0}},
               inputs[i], format, &workspace, &work),
           ==, TC_X509_SIGNATURE_LIMIT);
     }
@@ -383,7 +396,8 @@ TC_TEST(content)
                 {.attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                 &key,
                 &provider,
-                &limits},
+                &limits,
+                {NULL, 0}},
             inputs[i], format, &workspace, &work),
         ==, TC_X509_SIGNATURE_VALID);
     munit_assert_size(work, ==, 0);
@@ -399,7 +413,8 @@ TC_TEST(content)
                                                  .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                                                 &key,
                                                 &provider,
-                                                &limits},
+                                                &limits,
+                                                {NULL, 0}},
                 (TC_bytes){inputs[i].data, length}, format, &workspace, &work),
             ==, TC_X509_SIGNATURE_INVALID);
         munit_assert_uint(state.calls, ==, 0);
@@ -415,7 +430,8 @@ TC_TEST(content)
               {.attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
               &key,
               &provider,
-              &limits},
+              &limits,
+              {NULL, 0}},
           (TC_bytes){wrong, sizeof wrong}, TC_CMS_CONTENT_BER_OCTETS, &workspace, &work),
       ==, TC_X509_SIGNATURE_INVALID);
   munit_assert_uint(state.calls, ==, 0);
@@ -435,7 +451,8 @@ TC_TEST(content)
                 {.attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                 &key,
                 &provider,
-                &bounded},
+                &bounded,
+                {NULL, 0}},
             (TC_bytes){message, sizeof message}, TC_CMS_CONTENT_RAW, &workspace, &work),
         ==, TC_X509_SIGNATURE_LIMIT);
   }
@@ -449,7 +466,8 @@ TC_TEST(content)
               {.attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
               &key,
               &provider,
-              &limits},
+              &limits,
+              {NULL, 0}},
           (TC_bytes){message, sizeof message}, TC_CMS_CONTENT_RAW, &workspace, &work),
       ==, TC_X509_SIGNATURE_UNSUPPORTED);
   munit_assert_uint(state.calls, ==, 0);
@@ -463,7 +481,8 @@ TC_TEST(content)
               {.attributes = TC_CMS_ATTRIBUTES_DER, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
               &key,
               &provider,
-              &limits},
+              &limits,
+              {NULL, 0}},
           (TC_bytes){message, sizeof message}, (TC_CMS_content_encoding)99, &workspace, &work),
       ==, TC_X509_SIGNATURE_ERROR);
   munit_assert_size(work, ==, WORK_BUDGET);
