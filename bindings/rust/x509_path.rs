@@ -4,7 +4,7 @@
 use super::{
     ffi,
     parse::{check, span, spans, workspace, Error, ParseLimits, Storage, BAD_LAYOUT},
-    validation::{PathExceptions, Records, UtcTime},
+    validation::{set_max_depth, PathExceptions, Records, UtcTime},
 };
 
 /// Element capacities for one reusable arena.
@@ -65,6 +65,10 @@ pub struct Policy<'a> {
     pub flags: u32,
     /// Certificate checks this path may skip.
     pub exceptions: PathExceptions,
+    /// Most intermediates the path may hold, or `None` for no limit. The target
+    /// and self-issued intermediates are left out, so `Some(0)` means the anchor
+    /// issued the target (RFC 5280 section 6.1.4(l)).
+    pub max_depth: Option<usize>,
     /// Clock difference allowed by the time checks, in seconds.
     pub skew_seconds: u32,
     /// Policy identifiers accepted at the start of validation.
@@ -81,6 +85,7 @@ impl Policy<'_> {
             key_usage: 0,
             flags: 0,
             exceptions: PathExceptions::NONE,
+            max_depth: None,
             skew_seconds: 0,
             initial_policies: &[],
         }
@@ -215,6 +220,7 @@ impl Workspace {
             trust.key_usage = policy.key_usage.into();
             trust.purpose = span(policy.purpose);
             trust.path_flags = policy.exceptions.bits();
+            set_max_depth(trust, policy.max_depth);
             // SAFETY: The workspace is exclusive. All DER inputs and policy
             // slices stay alive until their borrowed result fields are copied.
             check(unsafe {

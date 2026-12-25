@@ -138,6 +138,8 @@ FIELD_DOCS = {
     "month": "Month number, starting with January as 1.",
     "ocsp": "Encoded OCSP response for the certificate.",
     "path_flags": "Certificate check exceptions as TC_X509_PATH_EXCEPTIONS bits, with zero selecting strict checks.",
+    "max_depth": "Largest count of intermediates below the anchor, read when has_max_depth is 1.",
+    "has_max_depth": "1 applies max_depth to the target path, 0 leaves depth unlimited.",
     "signing_certificate": "Signing-certificate rule, with zero comparing the attribute.",
     "signer_certificate": "DER certificate holding the verification key, or empty.",
     "signer_key_usage": "Signer keyUsage rule, with zero requiring a signing usage.",

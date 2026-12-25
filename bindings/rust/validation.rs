@@ -385,6 +385,11 @@ pub struct Trust<'a> {
     /// Certificate path exceptions for every path in the call, CRL signers and
     /// OCSP responders included.
     pub exceptions: PathExceptions,
+    /// Most intermediates the target path may hold, or `None` for no limit. The
+    /// target and self-issued intermediates are left out, so `Some(0)` means the
+    /// anchor issued the target (RFC 5280 section 6.1.4(l)). CRL signer paths
+    /// are unlimited.
+    pub max_depth: Option<usize>,
     /// Optional extended key usage OID value.
     pub purpose: &'a [u8],
     /// Key usage required of the target certificate.
@@ -507,8 +512,16 @@ impl Records<'_> {
             revocation: 0,
             compatibility: 0,
             path_flags: 0,
+            max_depth: 0,
+            has_max_depth: 0,
         })
     }
+}
+
+/// Write an optional depth limit. Zero is a limit, so presence has its own flag.
+pub(crate) fn set_max_depth(trust: &mut ffi::TC_FFI_trust, max_depth: Option<usize>) {
+    trust.max_depth = max_depth.unwrap_or(0);
+    trust.has_max_depth = max_depth.is_some().into();
 }
 
 impl<'a> Trust<'a> {
@@ -531,6 +544,7 @@ impl<'a> Trust<'a> {
             revocation: Revocation::Required,
             compatibility: ValidationCompatibility::STRICT,
             exceptions: PathExceptions::NONE,
+            max_depth: None,
             purpose: &[],
             key_usage: 0,
             work: 200_000_000,
@@ -707,6 +721,7 @@ impl<'a> Trust<'a> {
             trust.revocation = self.revocation as u32;
             trust.compatibility = self.compatibility.0;
             trust.path_flags = self.exceptions.bits();
+            set_max_depth(trust, self.max_depth);
             check(invoke(trust, &scratch))
         })
     }

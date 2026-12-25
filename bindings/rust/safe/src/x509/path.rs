@@ -268,6 +268,11 @@ pub struct PathOptions<'a> {
     /// rejects the path. Validation through a [trust
     /// context](crate::x509::trust::Context) sets it itself.
     pub revocation_follows: bool,
+    /// Most intermediates the path may hold, or `None` for no limit. The target
+    /// and self-issued intermediates are left out, so `Some(0)` means the anchor
+    /// issued the target (RFC 5280 section 6.1.4(l)). A deeper path is invalid,
+    /// while `max_certificates` still bounds every certificate with a limit error.
+    pub max_depth: Option<usize>,
     /// Check the SCP11 role policy and key usage throughout this path.
     #[cfg(all(
         tc_capability = "scp11-x509-certificates-core",
@@ -301,6 +306,7 @@ impl PathOptions<'_> {
             eku_target_only: false,
             exceptions: PathExceptions::NONE,
             revocation_follows: false,
+            max_depth: None,
             #[cfg(all(
                 tc_capability = "scp11-x509-certificates-core",
                 any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core")
@@ -348,9 +354,8 @@ impl PathOptions<'_> {
             purpose: span(self.required_eku.unwrap_or_default()),
             key_usage: self.required_key_usage.unwrap_or_default(),
             flags,
-            // PathOptions has no depth limit yet.
-            max_depth: 0,
-            has_max_depth: 0,
+            max_depth: self.max_depth.unwrap_or(0),
+            has_max_depth: self.max_depth.is_some().into(),
             revocation_follows: i32::from(self.revocation_follows),
         }
     }

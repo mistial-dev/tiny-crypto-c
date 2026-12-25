@@ -926,6 +926,12 @@ enum {
  * path_flags takes TC_X509_PATH_EXCEPTIONS bits for every path in the call,
  * including CRL signers and OCSP responders. Zero applies the default checks,
  * and other bits return TC_FFI_ARGUMENT.
+ * With has_max_depth 1, the target and card certificate paths hold at most
+ * max_depth intermediates, counted as in RFC 5280 section 6.1.4(l): the target
+ * and self-issued intermediates are left out, so 0 means the anchor issued the
+ * target. A deeper path is invalid. CRL signer paths are unlimited. With
+ * has_max_depth 0 max_depth is ignored. Other values return TC_FFI_ARGUMENT, as
+ * does a depth in an operation that builds no target path (OCSP verification).
  * See docs/ffi.md for path and parsing bounds. */
 typedef struct {
   const TC_FFI_bytes* anchors;
@@ -937,6 +943,8 @@ typedef struct {
   TC_FFI_bytes purpose;
   uint32_t key_usage, year, month, day, hour, minute, second, revocation, compatibility;
   uint32_t path_flags;
+  size_t max_depth;
+  uint32_t has_max_depth;
 } TC_FFI_trust;
 
 /** A store owns a bounded copy of the DER in each slot. Size includes metadata

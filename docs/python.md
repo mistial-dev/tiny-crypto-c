@@ -89,6 +89,12 @@ Combine the required flags with `|`. The default requires DER framing, DER
 attributes and explicit NULL parameters. Select revocation coverage and
 attribute OIDs separately with `revocation` and `attribute_oids`.
 
+## Path depth
+
+`Trust.max_depth` and `PathPolicy.max_depth` limit the intermediates below the anchor. The default
+`None` sets no limit and `0` requires the anchor to issue the target. See
+[x509-path.md](x509-path.md).
+
 ## Certificate path exceptions
 
 The default checks apply unless you name an exception. `PathExceptions` flags go in

@@ -191,7 +191,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check(const TC_FFI_workspace* job, uint32_t
       !trust->anchor_count || build > 1 || (build && bare_spki.length) ||
       (!build && trust->anchor_count != 1) || trust->crl_count || trust->compatibility ||
       trust->revocation || trust->key_usage > TC_KEY_USAGE_ALL ||
-      (trust->path_flags & ~(uint32_t)TC_X509_PATH_EXCEPTIONS) ||
+      (trust->path_flags & ~(uint32_t)TC_X509_PATH_EXCEPTIONS) || trust->has_max_depth > 1 ||
       !ffi_time_fits(trust->year, trust->month, trust->day, trust->hour, trust->minute,
                      trust->second) ||
       capacity > SIZE_MAX / sizeof *row || accepted_capacity > SIZE_MAX / sizeof *accepted)
@@ -234,6 +234,8 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check(const TC_FFI_workspace* job, uint32_t
   options.key_usage = (uint16_t)trust->key_usage;
   options.revocation_follows = (flags & TC_FFI_X509_PATH_REVOCATION_FOLLOWS) != 0;
   options.flags = (flags & ~(uint32_t)TC_FFI_X509_PATH_REVOCATION_FOLLOWS) | trust->path_flags;
+  options.max_depth = trust->max_depth;
+  options.has_max_depth = (uint8_t)trust->has_max_depth;
   if (options.purpose.length)
     options.flags |= TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE;
   if (options.key_usage)
@@ -366,7 +368,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
 #if HOST_OCSP_VERIFIER
   if (!ffi_workspace_valid(job, TC_FFI_x509_path_workspace_alignment()) || !issuer ||
       issuer->anchor_count != 1 || issuer->crl_count || issuer->purpose.length ||
-      issuer->key_usage || issuer->revocation || issuer->compatibility ||
+      issuer->key_usage || issuer->revocation || issuer->compatibility || issuer->has_max_depth ||
       capacity > SIZE_MAX / sizeof *row ||
       !ffi_time_fits(issuer->year, issuer->month, issuer->day, issuer->hour, issuer->minute,
                      issuer->second))

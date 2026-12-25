@@ -55,7 +55,8 @@ Initialize `TC_X509_path_options` to zero, then set:
   certificate counts. A longer chain returns `TC_X509_PATH_LIMIT`.
 - `max_depth`, with `has_max_depth` set: the most intermediates your policy allows. Self-issued
   intermediates, such as key rollover certificates, are free, as in RFC 5280 section 6.1.4(l). Zero
-  requires the anchor to issue the target. A deeper chain returns `TC_X509_PATH_INVALID`.
+  requires the anchor to issue the target. A deeper chain returns `TC_X509_PATH_INVALID`. Safe
+  Rust, Rust FFI and Python call it `max_depth` and .NET `MaxDepth`, with no value for no limit.
 - `max_work`: a shared [work budget](api.md#work-budgets) that includes the signature provider.
 - `signatures`: the verifier callback and its context.
 

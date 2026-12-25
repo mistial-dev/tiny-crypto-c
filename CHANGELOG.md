@@ -72,6 +72,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 - `TC_X509_PATH_ALLOW_*` flags name each exception to the default certificate checks. The path, CMS,
   CRL signer, OCSP and host FFI interfaces carry them.
 - C++, safe Rust, Rust FFI, Python and .NET expose the path exceptions as typed flags.
+- The bindings take an optional path depth: `PathOptions::max_depth` in safe Rust, `max_depth` on
+  `Trust` and the path policy in Rust FFI and Python, and `MaxDepth` in .NET. `TC_FFI_trust` ends
+  with `max_depth` and `has_max_depth`.
   ([#99](https://github.com/mistial-dev/tiny-crypto-c/issues/99))
 - Published Blowfish vectors, NXP AN12304 LRP vectors and split CBC receive tests, with documented
   limits and measured flash and context sizes for Flipper builds.

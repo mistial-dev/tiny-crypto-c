@@ -1410,7 +1410,7 @@ pub struct TC_FFI_limits {
     pub max_value: usize,
     /// Maximum number of elements the parser may visit.
     pub max_elements: usize,
-    /// Maximum permitted nesting depth.
+    /// Largest count of intermediates below the anchor, read when has_max_depth is 1.
     pub max_depth: usize,
 }
 
@@ -1744,6 +1744,10 @@ pub struct TC_FFI_trust {
     pub compatibility: u32,
     /// Certificate check exceptions as TC_X509_PATH_EXCEPTIONS bits, with zero selecting strict checks.
     pub path_flags: u32,
+    /// Largest count of intermediates below the anchor, read when has_max_depth is 1.
+    pub max_depth: usize,
+    /// 1 applies max_depth to the target path, 0 leaves depth unlimited.
+    pub has_max_depth: u32,
 }
 
 /// Selected anchor and revocation outcome after successful validation.
@@ -7245,6 +7249,8 @@ pub fn layouts_match() -> bool {
                 offset_of!(TC_FFI_trust, revocation),
                 offset_of!(TC_FFI_trust, compatibility),
                 offset_of!(TC_FFI_trust, path_flags),
+                offset_of!(TC_FFI_trust, max_depth),
+                offset_of!(TC_FFI_trust, has_max_depth),
             ],
         )
         && matches::<TC_FFI_validation_report>(

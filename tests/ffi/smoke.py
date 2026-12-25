@@ -3201,30 +3201,40 @@ def check_x509_anchor_exceptions(crypto, enabled):
     if not enabled:
         return
     sys.path.insert(0, str(CLIENTS.parent / "x509"))
-    from flat_cases import anchor_cases
+    from flat_cases import replay_cases
 
     rejects(ValueError, PathExceptions, -1)
     limits = ParseLimits(4096, 4096, 512, 16, 1_000_000)
     job = crypto.path_workspace()
-    for case in anchor_cases():
+    for case in replay_cases():
         exceptions = PathExceptions(case["flags"])
-        at, target, anchors = case["at"], case["target"], case["anchors"]
-        policy = PathPolicy(at, limits, skew_seconds=case["skew"], exceptions=exceptions)
-        build = (job.build, target, anchors, case["candidates"], policy)
-        if case["path"] == "valid":
-            build[0](*build[1:])
-        else:
-            rejects(ValidationError, *build)
-        if case["skew"]:
+        at, target, anchors, depth = case["at"], case["target"], case["anchors"], case["depth"]
+        # The host path workspace fixes its certificate limit.
+        if case["build"] and case["max_certificates"] is None:
+            policy = PathPolicy(at, limits, skew_seconds=case["skew"], exceptions=exceptions,
+                                max_depth=depth)
+            build = (job.build, target, anchors, case["candidates"], policy)
+            if case["build"] == "valid":
+                build[0](*build[1:])
+            else:
+                rejects(ValidationError, *build)
+        if not case["validate"]:
             continue
-        # Credential validation reads the exceptions from its trust inputs.
-        trust = Trust(anchors, case["candidates"], exceptions=exceptions)
-        check = lambda: crypto.validate_certificate(target, trust, at,
-                                                    revocation=Revocation.WHEN_AVAILABLE)
-        if case["path"] == "valid":
+        # Credential validation reads the exceptions and depth from its trust inputs.
+        trust = Trust(anchors, case["candidates"], case["crls"], exceptions=exceptions,
+                      max_depth=depth)
+        revocation = Revocation.REQUIRED if case["crls"] else Revocation.WHEN_AVAILABLE
+        check = lambda: crypto.validate_certificate(target, trust, at, revocation=revocation)
+        if case["validate"] == "valid":
             check()
         else:
             rejects(ValidationError, check)
+    # Zero is a depth limit, so only None leaves depth unlimited.
+    anchor, candidate = case["anchors"], case["candidates"]
+    for bad in (-1, True, 1.5):
+        rejects((TypeError, ValueError, OverflowError), PathPolicy, case["at"], limits,
+                max_depth=bad)
+        rejects((TypeError, ValueError, OverflowError), Trust, anchor, candidate, max_depth=bad)
 
 
 def check_path_workspace(crypto, enabled, full):

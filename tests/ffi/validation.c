@@ -105,6 +105,11 @@ TC_TEST(boundaries)
   munit_assert_int(TC_FFI_x509_validate(encoded, &trust, 100, &workspace, &report), ==,
                    TC_FFI_ARGUMENT);
   trust.key_usage = 0;
+  /* has_max_depth is a flag. A nonzero max_depth without it is ignored. */
+  trust.has_max_depth = 2;
+  munit_assert_int(TC_FFI_x509_validate(encoded, &trust, 100, &workspace, &report), ==,
+                   TC_FFI_ARGUMENT);
+  trust.has_max_depth = 0;
   trust.crl_count = SIZE_MAX;
   munit_assert_int(TC_FFI_x509_validate(encoded, &trust, 100, &workspace, &report), ==,
                    TC_FFI_LIMIT);
