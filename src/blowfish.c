@@ -18,12 +18,16 @@ static const uint32_t initial_words[] TC_BLOWFISH_CONSTANT_STORAGE = {
 #include "blowfish_pi.inc"
 };
 
+/* F from the paper: the four bytes of word, high first, index the four
+ * S-boxes, combined by add, XOR, add modulo 2^32. */
 static uint32_t round_function(const uint32_t* s, uint32_t word)
 {
   return ((s[word >> 24] + s[256 + ((word >> 16) & 255u)]) ^ s[512 + ((word >> 8) & 255u)]) +
          s[768 + (word & 255u)];
 }
 
+/* Sixteen Feistel rounds and the final two subkeys. Decryption is encryption
+ * with the subkeys P in reverse order. */
 static void transform(const struct TC_Blowfish_ctx* ctx, uint32_t block[2], int decrypt)
 {
   uint32_t left = block[0], right = block[1];
@@ -59,6 +63,7 @@ TC_result TC_Blowfish_init(struct TC_Blowfish_ctx* ctx, TC_bytes key)
 #else
   memcpy(ctx->words, initial_words, sizeof ctx->words);
 #endif
+  /* XOR the key, repeated as often as needed, into the 18 subkeys. */
   size_t offset = 0;
   for (unsigned i = 0; i < P_WORDS; ++i) {
     uint32_t word = 0;
