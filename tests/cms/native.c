@@ -2693,6 +2693,10 @@ TC_TEST(pivi_and_civ_chuid)
       /* An explicit caller flag has the same result. */
       {"2.16.840.1.101.3.6.7", "1.3.6.1.4.1.24019.1.1.2.4", TC_CIV_CARD,
        "1.3.6.1.4.1.24019.1.1.2.4", EXPLICIT_POLICY, TC_CREDENTIAL_VALID},
+      /* Without caller policies, CIV requires CertiPath id-civContentSigning. */
+      {"2.16.840.1.101.3.6.7", "1.2.3.4", TC_CIV_CARD, NULL, 0, TC_CREDENTIAL_INVALID},
+      /* Caller initial policies replace the CertiPath default. */
+      {"2.16.840.1.101.3.6.7", "1.2.3.4", TC_CIV_CARD, "1.2.3.4", 0, TC_CREDENTIAL_VALID},
       /* PIV-I 3.8.7 has no CIV source and is rejected under the CIV profile. */
       {"2.16.840.1.101.3.8.7", "1.3.6.1.4.1.24019.1.1.2.4", TC_CIV_CARD, NULL, 0,
        TC_CREDENTIAL_INVALID},

@@ -641,8 +641,9 @@ evaluation time and counts through 23:59:59 UTC on that date. Unsigned CHUIDs fa
 provisional and caller-owned, so clear it when its lifetime ends.
 
 PIV and PIV-I require an explicit policy path. The caller's initial set narrows the
-registered content-signing policies used to check both the signer and path. CIV applies
-the caller's initial policy set during PKIX path validation. For these three
+registered content-signing policies used to check both the signer and path. CIV requires
+CertiPath `id-civContentSigning` on the signer and path by default. A caller initial policy set
+replaces that default and applies during PKIX path validation. For these three
 profiles the content signer must stay valid through the card certificate's expiration. With an
 empty `purpose`, the verifier uses the first compatible content-signing EKU in the signer
 certificate. With an explicit `purpose`, the path must support that exact OID.

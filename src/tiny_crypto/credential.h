@@ -71,8 +71,10 @@ typedef struct {
  * - The signer certificate needs a content-signing EKU for the profile. PIV
  *   requires id-fpki-common-piv-contentSigning. PIV-I always requires an
  *   approved PIV-I content-signing policy and supplies those initial policies
- *   when unspecified. Caller policies narrow the path further. CIV caller
- *   initial policies become explicit signer and path requirements.
+ *   when unspecified. Caller policies narrow the path further. CIV requires
+ *   CertiPath id-civContentSigning when initial policies are empty. Caller
+ *   CIV initial policies replace that default and become explicit path
+ *   requirements.
  *   For PIV, PIV-I and CIV, the signer must be valid through card_expiration.
  *   Path and CRL checks use the context and the selected profile's policy.
  * - Request, card, context objects and their bytes stay stable and disjoint

@@ -1274,8 +1274,9 @@ rules. For PIV Authentication (9A), pass the card GUID from the
 authenticated CHUID. For Card Authentication (9E), the result supplies
 the exact card-authentication EKU to require in path validation.
 The result also retains the encoded FASC-N OID when present.
-Use `piv::certificate_profile::civ_content_signing_policy_oid` when a CIV path
-must require the CertiPath `id-civContentSigning` policy.
+CIV credential validation requires the CertiPath `id-civContentSigning` policy
+by default. `piv::certificate_profile::civ_content_signing_policy_oid` returns
+those bytes for path options built outside credential validation.
 
 For a standalone subjectAltName, pass the inner DER GeneralNames sequence,
 `IdentifierRules`, limits, `tlv::Frames` and a work budget to
