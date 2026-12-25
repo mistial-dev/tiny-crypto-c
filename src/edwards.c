@@ -47,11 +47,7 @@ static tc_mp_word* temporary(const edwards_state* s, unsigned number)
 /* Copy a TC_EDWARDS_STORAGE constant into RAM, from flash on AVR. */
 static void load_constant(uint8_t* out, const uint8_t* constant, size_t length)
 {
-#if defined(__AVR__) && TC_AVR_PROGMEM
-  memcpy_P(out, constant, length);
-#else
-  memcpy(out, constant, length);
-#endif
+  TC_FLASH_COPY(out, constant, length);
 }
 
 /* Import a little-endian byte constant of at most field_bytes into an element.
