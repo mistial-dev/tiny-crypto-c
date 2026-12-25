@@ -210,7 +210,7 @@ def cases(corpus):
     if len(chains) != 239 or len(web) != len(chains) or web.keys() != web_files:
         raise AssertionError("Web chain inventory differs from manifest")
     files = sorted(collect_files(corpus) | stores.keys())
-    if len(files) != 2606 + len(PEM_REJECT):
+    if len(files) != 2610 + len(PEM_REJECT):
         raise AssertionError(f"Unexpected certificate inventory: {len(files)} files")
     unaligned_signatures = {"BadSignedCACert.crt": 645, "InvalidDSASignatureTest6EE.crt": 789}
     seen_rejected = set()

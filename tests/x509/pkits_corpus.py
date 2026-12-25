@@ -120,11 +120,16 @@ def check_indirect_crl_fixtures(corpus):
 # PKITS follows RFC 3280, which let CAs mark policyConstraints non-critical.
 ALLOW_NONCRITICAL_CONSTRAINTS = 32768  # TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS
 ALLOW_PROFILE_VIOLATIONS = 512  # TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS
+ALLOW_WEAK_KEYS = 8192  # TC_X509_PATH_ALLOW_WEAK_KEYS
 PKITS_FLAGS = {
     # The CA's basicConstraints is non-critical (RFC 5280 section 4.2.1.9).
     "ValidbasicConstraintsNotCriticalTest4EE.crt": ALLOW_PROFILE_VIOLATIONS,
     # The serial number is negative (section 4.1.2.2). The case tests its revocation.
     "InvalidNegativeSerialNumberTest15EE.crt": ALLOW_PROFILE_VIOLATIONS,
+    # The CA key is 1024-bit DSA. The exception leads to the unsupported algorithm.
+    "ValidDSASignaturesTest4EE.crt": ALLOW_WEAK_KEYS,
+    "ValidDSAParameterInheritanceTest5EE.crt": ALLOW_WEAK_KEYS,
+    "InvalidDSASignatureTest6EE.crt": ALLOW_WEAK_KEYS,
 }
 
 
