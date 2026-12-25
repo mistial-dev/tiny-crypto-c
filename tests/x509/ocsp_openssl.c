@@ -189,6 +189,14 @@ static certificate_spec delegate_spec(void)
   return spec;
 }
 
+/* A further SingleResponse for the target, with its own CertID hash, status
+ * and thisUpdate age in seconds. */
+typedef struct {
+  const EVP_MD* hash;
+  int status;
+  long age;
+} extra_entry;
+
 /* The target SingleResponse and its surroundings. The default is a GOOD
  * status with a SHA-1 CertID, thisUpdate one hour ago and nextUpdate a day
  * ahead, signed by signer and key with the signer certificate embedded. */
@@ -211,6 +219,9 @@ typedef struct {
    * other_first adds. */
   int response_extension, single_extension, other_extension;
   int corrupt_signature;
+  /* Entries placed before the target's own when extra_first is set, else after. */
+  extra_entry extra[2];
+  int extra_count, extra_first;
 } response_spec;
 
 static response_spec response_by(X509* signer, EVP_PKEY* key)
@@ -252,19 +263,36 @@ static void add_extensions(int kind, OCSP_BASICRESP* basic, OCSP_SINGLERESP* sin
   X509_EXTENSION_free(extension);
 }
 
-static OCSP_SINGLERESP* add_status(OCSP_BASICRESP* basic, OCSP_CERTID* id,
-                                   const response_spec* spec)
+static OCSP_SINGLERESP* add_status_at(OCSP_BASICRESP* basic, OCSP_CERTID* id,
+                                      const response_spec* spec, int status, long age)
 {
-  ASN1_TIME* this_update = epoch_offset(NULL, -3600);
+  ASN1_TIME* this_update = epoch_offset(NULL, -age);
   ASN1_TIME* next_update = spec->no_next_update ? NULL : epoch_offset(NULL, DAY);
   ASN1_TIME* revoked = epoch_offset(NULL, -7L * DAY);
-  OCSP_SINGLERESP* single = OCSP_basic_add1_status(basic, id, spec->status, spec->reason, revoked,
-                                                   this_update, next_update);
+  OCSP_SINGLERESP* single =
+      OCSP_basic_add1_status(basic, id, status, spec->reason, revoked, this_update, next_update);
   munit_assert_not_null(single);
   ASN1_TIME_free(this_update);
   ASN1_TIME_free(next_update);
   ASN1_TIME_free(revoked);
   return single;
+}
+
+static OCSP_SINGLERESP* add_status(OCSP_BASICRESP* basic, OCSP_CERTID* id,
+                                   const response_spec* spec)
+{
+  return add_status_at(basic, id, spec, spec->status, 3600);
+}
+
+static void add_extra_entries(OCSP_BASICRESP* basic, const response_spec* spec)
+{
+  for (int i = 0; i < spec->extra_count; ++i) {
+    const extra_entry* extra = &spec->extra[i];
+    OCSP_CERTID* id = OCSP_cert_to_id(extra->hash, pki.target, pki.ca);
+    munit_assert_not_null(id);
+    add_status_at(basic, id, spec, extra->status, extra->age);
+    OCSP_CERTID_free(id);
+  }
 }
 
 static TC_bytes build_response(const response_spec* spec, uint8_t out[OCSP_FILE_CAPACITY])
@@ -283,6 +311,8 @@ static TC_bytes build_response(const response_spec* spec, uint8_t out[OCSP_FILE_
     OCSP_CERTID_free(other);
     ASN1_INTEGER_free(serial);
   }
+  if (spec->extra_first)
+    add_extra_entries(basic, spec);
   OCSP_CERTID* id =
       OCSP_cert_to_id(hash, spec->cert_id_subject ? spec->cert_id_subject : pki.target,
                       spec->cert_id_issuer ? spec->cert_id_issuer : pki.ca);
@@ -292,6 +322,8 @@ static TC_bytes build_response(const response_spec* spec, uint8_t out[OCSP_FILE_
     single = add_status(basic, id, spec);
   OCSP_CERTID_free(id);
   add_extensions(spec->single_extension, basic, single);
+  if (!spec->extra_first)
+    add_extra_entries(basic, spec);
   if (spec->nonce_length)
     munit_assert_int(OCSP_basic_add1_nonce(basic, (unsigned char*)(uintptr_t)spec->nonce,
                                            (int)spec->nonce_length),
@@ -618,11 +650,68 @@ TC_TEST(single_responses)
   munit_assert_int(verify_with(&request, &result), ==, TC_TLV_LIMIT);
 
   spec.other_first = 0;
+  /* Repeated entries that agree are one answer. */
   spec.copies = 2;
-  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_INVALID);
+  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
   spec.copies = 3;
   spec.status = V_OCSP_CERTSTATUS_REVOKED;
-  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_INVALID);
+  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_REVOKED);
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
+/* RFC 9919 section 3.2.1 lets a responder put a SHA-1 and a SHA-256 entry for
+ * one certificate in a response. Revoked outranks every other status, any
+ * other disagreement gives no decision, and freshness applies to the entry
+ * used. Each case runs with the second entry before and after the first. */
+TC_TEST(matching_entries)
+{
+  enum { GOOD = V_OCSP_CERTSTATUS_GOOD, REVOKED = V_OCSP_CERTSTATUS_REVOKED };
+  enum { UNKNOWN = V_OCSP_CERTSTATUS_UNKNOWN, STALE = 2 * DAY, AGE_BOUND = DAY, FRESH = 60 };
+  static const struct {
+    int first, second;
+    long second_age;
+    TC_TLV_result expected;
+    TC_X509_revocation_status status;
+  } cases[] = {
+      {GOOD, GOOD, FRESH, TC_TLV_OK, TC_X509_REVOCATION_GOOD},
+      {GOOD, REVOKED, FRESH, TC_TLV_OK, TC_X509_REVOCATION_REVOKED},
+      {UNKNOWN, REVOKED, FRESH, TC_TLV_OK, TC_X509_REVOCATION_REVOKED},
+      {GOOD, UNKNOWN, FRESH, TC_TLV_UNSUPPORTED, TC_X509_REVOCATION_UNDETERMINED},
+      {GOOD, GOOD, STALE, TC_TLV_OK, TC_X509_REVOCATION_GOOD},
+      /* A stale revocation still wins, and a stale entry is not accepted. */
+      {GOOD, REVOKED, STALE, TC_TLV_INVALID, TC_X509_REVOCATION_UNDETERMINED},
+  };
+  TC_X509_ocsp_report result;
+  hierarchy_init();
+  for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i)
+    for (int first = 0; first < 2; ++first) {
+      munit_logf(MUNIT_LOG_DEBUG, "matching entries case %u order %d", i, first);
+      response_spec spec = response_by(pki.ca, pki.ca_key);
+      spec.flags = OCSP_NOCERTS;
+      spec.status = cases[i].first;
+      spec.extra[0] = (extra_entry){EVP_sha256(), cases[i].second, cases[i].second_age};
+      spec.extra_count = 1;
+      spec.extra_first = first;
+      TC_X509_ocsp_verify_request request = target_request(build_response(&spec, response_bytes));
+      request.time.max_age_seconds = AGE_BOUND;
+      munit_assert_int(verify_with(&request, &result), ==, cases[i].expected);
+      if (cases[i].expected == TC_TLV_OK)
+        munit_assert_int(result.status, ==, cases[i].status);
+    }
+  /* An entry with an unsupported CertID hash is skipped beside a supported
+   * one, and alone leaves the response unsupported. */
+  for (int first = 0; first < 2; ++first) {
+    response_spec spec = response_by(pki.ca, pki.ca_key);
+    spec.flags = OCSP_NOCERTS;
+    spec.extra[0] = (extra_entry){EVP_sha384(), REVOKED, FRESH};
+    spec.extra_count = 1;
+    spec.extra_first = first;
+    munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
+    munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
+  }
   hierarchy_free();
   return MUNIT_OK;
 }
@@ -1347,6 +1436,7 @@ int main(int argc, char** argv)
       {"/delegates", delegates, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/delegate-rejections", delegate_rejections, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/single-responses", single_responses, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/matching-entries", matching_entries, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/extensions", extensions, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/nonce", nonce, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/work-limits", work_limits, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

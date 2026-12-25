@@ -156,13 +156,20 @@ typedef struct {
  *   before any parsing, with out unchanged. Later, a store callback failure
  *   other than LIMIT or UNSUPPORTED, or a signature provider error, is
  *   ARGUMENT.
- * UNSUPPORTED: an authenticated unknown status, an unsuccessful
+ * Several SingleResponses can name the certificate, such as one under a SHA-1
+ * CertID and one under SHA-256 (RFC 9919 section 3.2.1). REVOKED in any of
+ * them wins. Otherwise entries that disagree give no decision. Among entries
+ * with one status, a current one is used before a stale one, and the freshness
+ * rule applies to the entry used. An entry with the serial number and an
+ * unsupported CertID hash is skipped when another entry matches.
+ * UNSUPPORTED: an authenticated unknown status, entries that disagree without
+ *   a revocation, an unsuccessful
  *   responseStatus other than malformedRequest (internalError, tryLater,
  *   sigRequired, unauthorized), or an unknown response type, CertID hash,
  *   version, critical extension or signature algorithm.
  * INVALID: malformed DER, a malformedRequest responseStatus, an empty or
  *   duplicate extension list entry, no SingleResponse for the certificate,
- *   a duplicate one, a wrong issuer, a nonce mismatch, stale or future
+ *   a wrong issuer, a nonce mismatch, stale or future
  *   times, a removeFromCRL reason, or no authorized signer.
  * LIMIT: work, a parsing limit, workspace capacity, max_responses or
  *   max_certificates is exceeded.
