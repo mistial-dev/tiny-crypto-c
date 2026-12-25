@@ -18,6 +18,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 - Path, CRL, OCSP and CMS validation reject RSA keys below 2048 bits, curves below 224 bits and SHA-1
   signatures unless an exception flag allows them. NIST SP 800-131A Rev. 2 Tables 2 and 8.
   ([#118](https://github.com/mistial-dev/tiny-crypto-c/issues/118))
+- Path validation rejects a `keyUsage` that the certificate's own key cannot perform, such as
+  `keyEncipherment` on an EC key. RFC 8813 section 3, RFC 9295 section 3 and RFC 4055 section 1.2.
+  ([#117](https://github.com/mistial-dev/tiny-crypto-c/issues/117))
 
 ### Added
 

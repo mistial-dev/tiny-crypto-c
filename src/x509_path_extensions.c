@@ -251,6 +251,38 @@ static TC_TLV_result scp11_leaf_extensions(const TC_X509_certificate* certificat
 }
 #endif
 
+/* 1 when a present keyUsage suits the subject key. The rules bind issuers:
+ *
+ * - EC keys cannot encipher (RFC 8813 section 3).
+ * - X25519 and X448 keys only agree on keys (RFC 9295 section 3).
+ * - Ed25519 and Ed448 keys only sign (RFC 9295 section 3).
+ * - RSASSA-PSS keys must allow some signature use (RFC 4055 section 1.2).
+ *
+ * An rsaEncryption key supports every use, and an unknown key has no rule. */
+static int key_usage_suits_key(uint16_t usage, TC_key_type type)
+{
+  enum {
+    ENCIPHERS = TC_KEY_USAGE_KEY_ENCIPHERMENT | TC_KEY_USAGE_DATA_ENCIPHERMENT,
+    AGREES = TC_KEY_USAGE_KEY_AGREEMENT | TC_KEY_USAGE_ENCIPHER_ONLY | TC_KEY_USAGE_DECIPHER_ONLY,
+    SIGNS = TC_KEY_USAGE_DIGITAL_SIGNATURE | TC_KEY_USAGE_CONTENT_COMMITMENT |
+            TC_KEY_USAGE_CERT_SIGN | TC_KEY_USAGE_CRL_SIGN
+  };
+  switch (type) {
+  case TC_KEY_EC:
+    return !(usage & ENCIPHERS);
+  case TC_KEY_X25519:
+  case TC_KEY_X448:
+    return (usage & TC_KEY_USAGE_KEY_AGREEMENT) && !(usage & (ENCIPHERS | SIGNS));
+  case TC_KEY_ED25519:
+  case TC_KEY_ED448:
+    return (usage & SIGNS) && !(usage & (ENCIPHERS | AGREES));
+  case TC_KEY_RSA_PSS:
+    return (usage & SIGNS) != 0;
+  default:
+    return 1;
+  }
+}
+
 TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
                                       const tc_x509_path_usage* usage,
                                       const tc_x509_extension_workspace* workspace, size_t* work,
@@ -344,6 +376,9 @@ TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
     /* nameConstraints and keyCertSign are CA-only (RFC 5280 4.2.1.9, 4.2.1.3). */
     if ((has_constraints || (has_usage && (extensions->key_usage & TC_KEY_USAGE_CERT_SIGN))) &&
         !extensions->basic.ca)
+      return TC_TLV_INVALID;
+    if (has_usage && !(input->flags & TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS) &&
+        !key_usage_suits_key(extensions->key_usage, certificate->public_key.type))
       return TC_TLV_INVALID;
     if (i + 1 == input->count &&
         ((usage->require_key_usage && !has_usage) ||

@@ -36,3 +36,14 @@ signatures over SHA-1. The key rule covers the anchor and the target. NIST SP 80
 For older certificates, set `TC_X509_PATH_ALLOW_WEAK_KEYS` or `TC_X509_PATH_ALLOW_SHA1` in the path
 options, the CRL signer policy and `TC_X509_ocsp_verify_request.path_flags`. TWIC Legacy cards with
 RSA-1024 keys need the first flag along with `allow_rsa1024`.
+
+## Key usage and key type
+
+Every certificate in a path must have a `keyUsage`, when present, that suits its own key. EC keys
+fail with an encipherment bit. X25519 and X448 keys need `keyAgreement` without signature or
+encipherment bits. Ed25519 and Ed448 keys need a signature bit without encipherment or agreement
+bits, and RSASSA-PSS keys need a signature bit. The rules come from RFC 8813 section 3, RFC 9295
+section 3 and RFC 4055 section 1.2
+([#117](https://github.com/mistial-dev/tiny-crypto-c/issues/117)).
+
+Set `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` to accept such certificates.

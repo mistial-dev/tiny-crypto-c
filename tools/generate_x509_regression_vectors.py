@@ -18,7 +18,8 @@ import math
 from pathlib import Path
 
 from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
+from cryptography.hazmat.primitives.asymmetric import (ec, ed448, ed25519, padding, rsa, x448,
+                                                       x25519)
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from pki_fixtures import extension, integer, name, oid, seq, tlv
@@ -96,6 +97,11 @@ def rsa_key(label, size):
                                  rsa.RSAPublicNumbers(65537, p * q)).private_key()
 
 
+def raw_key(kind, label, size):
+    """An RFC 8410 key fixed by its label."""
+    return kind.from_private_bytes(stream(label, size))
+
+
 def spki(private):
     return private.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
 
@@ -103,8 +109,10 @@ def spki(private):
 def key_identifier(private):
     if isinstance(private, rsa.RSAPrivateKey):
         value = private.public_key().public_bytes(Encoding.DER, PublicFormat.PKCS1)
-    else:
+    elif isinstance(private, ec.EllipticCurvePrivateKey):
         value = private.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    else:
+        value = private.public_key().public_bytes_raw()
     return hashlib.sha1(value).digest()
 
 
@@ -141,8 +149,9 @@ def subject_key(private):
 
 
 def certificate(subject, private, issuer, issuer_key, *, serial, ca=False, extensions=None,
-                extra=(), start=START, end=END, version=3, digest="sha256"):
-    """Build a certificate. Version 1 has no extensions. extensions replaces the usual CA or leaf set."""
+                extra=(), start=START, end=END, version=3, digest="sha256", subject_spki=None):
+    """Build a certificate. Version 1 has no extensions. extensions replaces the usual CA or leaf set.
+    subject_spki replaces the encoding of the subject's public key."""
     if extensions is None:
         extensions = [basic_constraints(ca),
                       key_usage(CERT_AND_CRL_SIGN if ca else DIGITAL_SIGNATURE),
@@ -150,7 +159,8 @@ def certificate(subject, private, issuer, issuer_key, *, serial, ca=False, exten
     extensions = [*extensions, *extra]
     fields = [tlv(0xa0, integer(version - 1)), integer(serial),
               signature_algorithm(issuer_key, digest), name(issuer.encode()),
-              seq(utc(start), utc(end)), name(subject.encode()), spki(private)]
+              seq(utc(start), utc(end)), name(subject.encode()),
+              subject_spki or spki(private)]
     if version == 1:
         del fields[0]
     elif extensions:
@@ -358,11 +368,62 @@ def key_and_hash_strength():
          settings=flags(ALLOW_SHA1), **held)
 
 
+def key_usage_by_key():
+    """keyUsage bits that the subject key cannot perform.
+
+    RFC 8813 section 3 (EC), RFC 9295 section 3 (X25519, X448, Ed25519, Ed448) and RFC 4055
+    section 1.2 (RSASSA-PSS). An rsaEncryption key may set any bit.
+    """
+    bit_names = ("digitalSignature", "contentCommitment", "keyEncipherment", "dataEncipherment",
+                 "keyAgreement")
+    modulus = rsa_key("rsa 2048", 2048)
+    pss = seq(seq(oid("1.2.840.113549.1.1.10")), bits(modulus.public_key().public_bytes(
+        Encoding.DER, PublicFormat.PKCS1)))
+    signs, agrees = {"digitalSignature", "contentCommitment"}, {"keyAgreement"}
+    for label, private, encoded, accepted in (
+            ("EC", LEAF_KEY, None, signs | agrees),
+            ("RSA", modulus, None, set(bit_names)),
+            ("RSASSA-PSS", modulus, pss, signs),
+            ("X25519", raw_key(x25519.X25519PrivateKey, "x25519", 32), None, agrees),
+            ("X448", raw_key(x448.X448PrivateKey, "x448", 56), None, agrees),
+            ("Ed25519", raw_key(ed25519.Ed25519PrivateKey, "ed25519", 32), None, signs),
+            ("Ed448", raw_key(ed448.Ed448PrivateKey, "ed448", 57), None, signs)):
+        def leaf(value):
+            return certificate("leaf", private, "Root", ROOT_KEY, serial=400, subject_spki=encoded,
+                               extensions=[basic_constraints(False), key_usage(value),
+                                           subject_key(private), authority_key(ROOT_KEY)])
+
+        def check(text, value):
+            path = "valid" if set(text.split(" and ")) <= accepted else "invalid"
+            # Signature bits satisfy RSASSA-PSS whatever else is set.
+            if label == "RSASSA-PSS" and set(text.split(" and ")) & signs:
+                path = "valid"
+            case(117, f"{label} key with {text}", leaf(value), anchors=[ANCHOR], path=path)
+            if path == "invalid":
+                case(117, f"{label} key with {text} and the profile exception", leaf(value),
+                     anchors=[ANCHOR], settings=flags(ALLOW_PROFILE_VIOLATIONS))
+
+        for index, text in enumerate(bit_names):
+            check(text, (0x80 >> index, 7 - index))
+        check("digitalSignature and keyEncipherment", (0xa0, 5))
+        check("digitalSignature and keyAgreement", (0x88, 3))
+
+    # The rule also covers CA certificates in the path.
+    mixed = certificate("CA", CA_KEY, "Root", ROOT_KEY, serial=401,
+                        extensions=[basic_constraints(True), key_usage((0x24, 2)),
+                                    subject_key(CA_KEY), authority_key(ROOT_KEY)])
+    case(117, "EC intermediate with keyEncipherment", LEAF, anchors=[ANCHOR], candidates=[mixed],
+         path="invalid")
+    case(117, "EC intermediate with keyEncipherment and the profile exception", LEAF,
+         anchors=[ANCHOR], candidates=[mixed], settings=flags(ALLOW_PROFILE_VIOLATIONS))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT)
     output = parser.parse_args().output
-    for build in (separate_crl_keys, anchor_certificates, key_and_hash_strength):
+    for build in (separate_crl_keys, anchor_certificates, key_and_hash_strength,
+                  key_usage_by_key):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

@@ -90,6 +90,18 @@ set `keyCertSign`. RFC 5280 section 6.1.4(k) lets a relying party establish CA s
 certificates by other means. The validator has no such input, so a v1 or v2 intermediate makes the
 path `TC_X509_PATH_INVALID`.
 
+A present `keyUsage` must also suit the certificate's own key, in every certificate of the path:
+
+| Key               | Requires        | Rejects                         | Source               |
+| ----------------- | --------------- | ------------------------------- | -------------------- |
+| EC                |                 | Encipherment bits               | RFC 8813 section 3   |
+| X25519 and X448   | `keyAgreement`  | Signature and encipherment bits | RFC 9295 section 3   |
+| Ed25519 and Ed448 | A signature bit | Encipherment and agreement bits | RFC 9295 section 3   |
+| RSASSA-PSS        | A signature bit |                                 | RFC 4055 section 1.2 |
+
+The signature bits are `digitalSignature`, `contentCommitment`, `keyCertSign` and `cRLSign`. An
+`rsaEncryption` key may set any bit.
+
 Name constraints use `TC_X509_name_within`. The unimplemented forms listed in `x509.h` make the path
 `TC_X509_PATH_UNSUPPORTED` when they apply to a name in the path. Examples are mailbox-specific
 constraints, DNS wildcards and subtrees with a nondefault minimum or maximum.
@@ -114,13 +126,13 @@ These flags accept certificates the defaults reject. Each one widens what your a
 so set only what your certificates need. The CRL signer policy and OCSP requests take the same bits
 separately.
 
-| Flag                                    | Accepts                                                     |
-| --------------------------------------- | ----------------------------------------------------------- |
-| `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` | An anchor with a missing or non-critical `basicConstraints` |
-| `TC_X509_PATH_ALLOW_EXPIRED_ANCHOR`     | An anchor certificate outside its validity period           |
-| `TC_X509_PATH_ALLOW_NON_CA_ANCHOR`      | An anchor whose certificate says `cA` FALSE                 |
-| `TC_X509_PATH_ALLOW_SHA1`               | Signatures over SHA-1                                       |
-| `TC_X509_PATH_ALLOW_WEAK_KEYS`          | RSA keys below 2048 bits and curves below 224 bits          |
+| Flag                                    | Accepts                                                                                                  |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` | An anchor with a missing or non-critical `basicConstraints`, and a `keyUsage` that does not suit its key |
+| `TC_X509_PATH_ALLOW_EXPIRED_ANCHOR`     | An anchor certificate outside its validity period                                                        |
+| `TC_X509_PATH_ALLOW_NON_CA_ANCHOR`      | An anchor whose certificate says `cA` FALSE                                                              |
+| `TC_X509_PATH_ALLOW_SHA1`               | Signatures over SHA-1                                                                                    |
+| `TC_X509_PATH_ALLOW_WEAK_KEYS`          | RSA keys below 2048 bits and curves below 224 bits                                                       |
 
 ### Key and signature strength
 
