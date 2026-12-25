@@ -128,6 +128,31 @@ static inline TC_TLV_result tc_pki_extension_find_id(const TC_X509_certificate* 
   return tc_pki_extension_find(certificate, (TC_bytes){oid, sizeof oid}, limits, work, out);
 }
 
+/* RFC 5280 section 4.2.1.3: a key may sign data other than certificates and
+ * CRLs when keyUsage sets digitalSignature or nonRepudiation
+ * (contentCommitment). Without the extension both are presumed. Used for CMS
+ * signers (RFC 8550 section 4.4.2) and OCSP delegates. INVALID for a keyUsage
+ * with neither bit or a malformed extension. Work covers the extension walk
+ * and the keyUsage bytes. */
+static inline TC_TLV_result tc_pki_signing_usage_check(const TC_X509_certificate* certificate,
+                                                       const TC_TLV_limits* limits, size_t* work)
+{
+  TC_bytes value;
+  uint16_t usage;
+  TC_TLV_result result =
+      tc_pki_extension_find_id(certificate, TC_PKI_EXT_KEY_USAGE, limits, work, &value);
+  if (result != TC_TLV_OK || !value.data)
+    return result;
+  if (tc_pki_work_charge(work, value.length) != TC_TLV_OK)
+    return TC_TLV_LIMIT;
+  result = tc_x509_key_usage_read(value, limits, &usage);
+  if (result != TC_TLV_OK)
+    return result;
+  return usage & (TC_KEY_USAGE_DIGITAL_SIGNATURE | TC_KEY_USAGE_CONTENT_COMMITMENT)
+             ? TC_TLV_OK
+             : TC_TLV_INVALID;
+}
+
 /* Borrow the certificate's SKI. A NULL span means absent. An empty OCTET
  * STRING remains distinguishable. Output changes only on OK. Work is
  * provisional. Parsed inputs and output/work are disjoint. */

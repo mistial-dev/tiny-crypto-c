@@ -72,6 +72,10 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 
 ### Fixed
 
+- OCSP returns UNSUPPORTED, previously INVALID, when no delegate verifies and one needed an
+  unsupported algorithm. A delegate may have nonRepudiation instead of digitalSignature.
+  RFC 6960 section 4.2.2.2, RFC 5280 section 4.2.1.3.
+  ([#123](https://github.com/mistial-dev/tiny-crypto-c/issues/123))
 - An OCSP response may hold several entries for the certificate, such as SHA-1 and SHA-256
   CertIDs. Revoked wins, other disagreements give no decision, and an unsupported CertID hash is
   skipped when another entry matches. RFC 9919 section 3.2.1.
