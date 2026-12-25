@@ -311,6 +311,8 @@ class Native:
     """No recognized elliptic curve identifier was found."""
     EC_UNSUPPORTED = -3
     """The implementation cannot process this algorithm or format."""
+    EDDSA_SLOTS = 26
+    """Field elements in the Ed25519 and Ed448 verification workspace."""
     ERROR = -6
     """The operation failed. Check the function's input and state requirements."""
     FASCN_BYTES = 25

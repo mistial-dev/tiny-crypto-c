@@ -76,7 +76,7 @@ TEST_CASE("Anchor certificate checks and their exceptions from C++")
   bytes oids[16];
   x509::workspace parser = x509::make_workspace(frames, oids);
   static TC_ECDSA_workspace ec;
-  x509::native_workspace native{&ec, nullptr, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  x509::native_workspace native{&ec, nullptr, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, nullptr};
 
   std::ifstream input(TC_X509_ANCHOR_CASES);
   REQUIRE(input.is_open());

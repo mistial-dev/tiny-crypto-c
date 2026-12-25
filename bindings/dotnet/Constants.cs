@@ -311,6 +311,8 @@ public static class NativeConstants
     public const int EcUnknown = 0;
     /// <summary>The implementation cannot process this algorithm or format. See <c>TC_EC_UNSUPPORTED</c>.</summary>
     public const int EcUnsupported = -3;
+    /// <summary>Field elements in the Ed25519 and Ed448 verification workspace. See <c>TC_EDDSA_SLOTS</c>.</summary>
+    public const int EddsaSlots = 26;
     /// <summary>The operation failed. Check the function's input and state requirements. See <c>TC_ERROR</c>.</summary>
     public const int Error = -6;
     /// <summary>Byte count for FASC-N. See <c>TC_FASCN_BYTES</c>.</summary>
