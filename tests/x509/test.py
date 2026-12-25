@@ -130,15 +130,20 @@ class Schema(unittest.TestCase):
 
     def test_embedded_der_limits(self):
         value = seq(*[tlv(5, b"") for _ in range(1000)])
-        extensions = [extension(f"2a03{i:02x}", value) for i in range(9)]
+        # id-ce values are DER, whether or not the arc is assigned.
+        extensions = [extension(f"551d{0x60 + i:02x}", value) for i in range(9)]
         self.assertEqual(self.read(certificate(extensions=extensions[:8]))["result"], "0")
         self.assertEqual(self.read(certificate(extensions=extensions))["result"], "-2")
         deep = tlv(5, b"")
         for _ in range(40):
             deep = seq(deep)
-        self.assertEqual(self.read(certificate(extensions=[extension("2a0301", deep)]))["result"], "-2")
+        self.assertEqual(self.read(certificate(extensions=[extension("551d60", deep)]))["result"], "-2")
         for malformed in (b"", b"\x05\x00\x05\x00", b"\x30\x02\x04\x01"):
-            self.assertEqual(self.read(certificate(extensions=[extension("2a0301", malformed)]))["result"], "-1")
+            for oid in ("551d60", "2b0601050507010b"):
+                self.assertEqual(self.read(certificate(extensions=[extension(oid, malformed)]))["result"], "-1")
+            # Values outside the id-ce and id-pe arcs may hold any bytes (RFC 5280 section 4.2).
+            self.assertEqual(self.read(certificate(extensions=[extension("2a0301", malformed)]))["result"], "0")
+        self.assertEqual(self.read(certificate(extensions=[extension("2a0301", deep)]))["result"], "0")
 
     def test_subject_alt_names(self):
         san = seq(tlv(0x82, b"example.com"), tlv(0x87, bytes([192,0,2,1])))
