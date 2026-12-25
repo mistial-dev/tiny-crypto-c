@@ -84,7 +84,7 @@ uint32_t TC_FFI_CALL TC_FFI_layout_matches(uint32_t record, size_t size, size_t 
   case TC_FFI_LAYOUT_CMS_REQUEST:
     CHECK_LAYOUT(TC_FFI_cms_request, FIELD(expected_type), FIELD(signer), FIELD(detached),
                  FIELD(detached_count), FIELD(signer_index), FIELD(attribute_oids),
-                 FIELD(other_attributes))
+                 FIELD(other_attributes), FIELD(signer_key_usage))
   default:
     return 0;
   }

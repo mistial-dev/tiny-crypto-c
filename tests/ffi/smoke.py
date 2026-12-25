@@ -4567,6 +4567,35 @@ def check_der(crypto, full):
     rejects(TypeError, crypto.der_sequence, bytearray(sequence))
 
 
+def check_cms_signer_rules(crypto, full):
+    """Signer rules replayed from tests/vectors/cms/signer."""
+    from datetime import datetime, timezone
+
+    from tiny_crypto import Trust, ValidationError
+
+    if not full:
+        return
+    directory = CLIENTS.parent / "vectors/cms/signer"
+
+    def read(name):
+        return (directory / name).read_bytes()
+
+    # The CRL signer is found among the candidates, so the root is listed there too.
+    trust = Trust((read("root.cer"),), (read("root.cer"),), (read("root.crl"),))
+    at = datetime(2026, 6, 1, tzinfo=timezone.utc)
+    data = bytes.fromhex("2a864886f70d010701")
+
+    def validate(name, **options):
+        return crypto.validate_cms(read(name), data, trust, at, **options)
+
+    expect("signing CMS signer", validate("signing.p7s").revocation_checked, True)
+    # RFC 8550 section 4.4.2: keyEncipherment alone cannot sign a message.
+    rejects(ValidationError, validate, "key-encipherment.p7s")
+    expect("signer keyUsage opt-out",
+           validate("key-encipherment.p7s", allow_any_signer_key_usage=True).revocation_checked, True)
+    rejects(TypeError, lambda: validate("signing.p7s", allow_any_signer_key_usage=1))
+
+
 def check_cms_attributes(crypto, full):
     import hashlib
     from datetime import datetime, timezone
@@ -5080,6 +5109,7 @@ def check_crypto_python(path, enabled, full):
     check_piv_security(crypto, full)
     check_der(crypto, full)
     check_cms(crypto, full)
+    check_cms_signer_rules(crypto, full)
     check_cms_attributes(crypto, full)
     check_ccl_storage(crypto, full)
     check_twic_ccl(crypto, full)

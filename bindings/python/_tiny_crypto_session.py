@@ -124,7 +124,7 @@ class _CmsRequest(ffi.Structure):
                 ("detached", ffi.POINTER(_Span)), ("detached_count", ffi.c_size_t),
                 ("signer_index", ffi.c_size_t)] + [
         (name, ffi.c_uint32) for name in
-        ("attribute_oids", "other_attributes")
+        ("attribute_oids", "other_attributes", "signer_key_usage")
     ]
 
 

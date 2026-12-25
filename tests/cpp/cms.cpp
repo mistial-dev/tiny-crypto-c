@@ -78,6 +78,7 @@ TEST_CASE("Validation compatibility replaces the requested exceptions and preser
   TC_validation_options options{};
   options.verification.attribute_oids = TC_CMS_ATTRIBUTE_OIDS_PIV;
   options.verification.other_attributes = TC_CMS_OTHER_ATTRIBUTES_REJECT;
+  options.verification.signer_key_usage = TC_CMS_SIGNER_KEY_USAGE_ANY;
   options.delta_policy = TC_X509_CRL_DELTA_REQUIRED;
   options.revocation = TC_VALIDATION_REVOCATION_WHEN_AVAILABLE;
 
@@ -104,6 +105,7 @@ TEST_CASE("Validation compatibility replaces the requested exceptions and preser
   CHECK(options.verification.rsa_parameters == TC_CMS_RSA_PARAMETERS_NULL);
   CHECK(options.verification.attribute_oids == TC_CMS_ATTRIBUTE_OIDS_PIV);
   CHECK(options.verification.other_attributes == TC_CMS_OTHER_ATTRIBUTES_REJECT);
+  CHECK(options.verification.signer_key_usage == TC_CMS_SIGNER_KEY_USAGE_ANY);
   CHECK(options.delta_policy == TC_X509_CRL_DELTA_REQUIRED);
   CHECK(options.revocation == TC_VALIDATION_REVOCATION_WHEN_AVAILABLE);
 }

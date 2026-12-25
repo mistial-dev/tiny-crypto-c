@@ -5688,12 +5688,18 @@ class Crypto:
         return CardCertificateReport(path, *_borrowed_fields(encoded, row))
 
     @staticmethod
-    def _cms_request(expected_type, signer, detached, signer_index, attribute_oids, other):
+    def _cms_request(expected_type, signer, detached, signer_index, attribute_oids, other,
+                     allow_any_signer_key_usage):
         if not isinstance(attribute_oids, CmsAttributeOids) or not isinstance(other, CmsOtherAttributes):
             raise TypeError("invalid CMS verification policy")
+        if not isinstance(allow_any_signer_key_usage, bool):
+            raise TypeError("expected a boolean signer keyUsage opt-out")
+        key_usage_rule = (_Host.CMS_SIGNER_KEY_USAGE_ANY if allow_any_signer_key_usage
+                          else _Host.CMS_SIGNER_KEY_USAGE_SIGNING)
         parts = _validation_spans(_validation_inputs(detached, VALIDATION_MAX_PARTS))
         return _CmsRequest(_Span.borrow(expected_type), _Span.borrow(signer), parts, len(parts),
-                           _unsigned(signer_index, ffi.c_size_t(-1).value), attribute_oids, other)
+                           _unsigned(signer_index, ffi.c_size_t(-1).value), attribute_oids, other,
+                           key_usage_rule)
 
     def cms_signer_verify(self, encoded: bytes, content_type: bytes, spki: bytes, data: bytes,
                           kind: CmsInput, limits: ParseLimits, *,
@@ -5717,9 +5723,17 @@ class Crypto:
                        key_usage: int = 0, work: int = 200_000_000,
                        compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
                        attribute_oids: CmsAttributeOids = CmsAttributeOids.CMS,
-                       other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED) -> CmsPath:
-        """Build the path before revocation checks. Pass ContentInfo, or SignerInfo with its digest."""
-        request = self._cms_request(expected_type, signer, detached, signer_index, attribute_oids, other)
+                       other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED,
+                       allow_any_signer_key_usage: bool = False) -> CmsPath:
+        """Build the path before revocation checks. Pass ContentInfo, or SignerInfo with its digest.
+
+        A signer certificate with keyUsage needs digitalSignature or
+        nonRepudiation (RFC 8550 section 4.4.2). allow_any_signer_key_usage=True
+        removes that rule, so an encryption or CA certificate can sign. Use it
+        only with a usage rule of your own.
+        """
+        request = self._cms_request(expected_type, signer, detached, signer_index, attribute_oids, other,
+                                    allow_any_signer_key_usage)
         sources, budget, _storage, workspace = self._prepare_validation(
             "cms_path_build", trust, at, Revocation.REQUIRED, purpose, key_usage, work, compatibility)
         message = _field_span(encoded)
@@ -5738,7 +5752,8 @@ class Crypto:
                      purpose: bytes = b"", key_usage: int = 0, work: int = 200_000_000,
                      compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
                      attribute_oids: CmsAttributeOids = CmsAttributeOids.CMS,
-                     other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED) -> CmsReport:
+                     other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED,
+                     allow_any_signer_key_usage: bool = False) -> CmsReport:
         """Verify a CMS signer, its certificate path and the expected content type.
 
         Pass only OID value bytes for expected_type. Supply detached content as
@@ -5747,8 +5762,14 @@ class Crypto:
 
         A rejected validation raises ValidationError. If revocation is optional,
         check the returned CmsReport.revocation_checked before relying on it.
+
+        A signer certificate with keyUsage needs digitalSignature or
+        nonRepudiation (RFC 8550 section 4.4.2). allow_any_signer_key_usage=True
+        removes that rule, so an encryption or CA certificate can sign. Use it
+        only with a usage rule of your own.
         """
-        request = self._cms_request(expected_type, signer, detached, signer_index, attribute_oids, other)
+        request = self._cms_request(expected_type, signer, detached, signer_index, attribute_oids, other,
+                                    allow_any_signer_key_usage)
         report = self._validate("cms_validate", (_Span.borrow(encoded), ffi.byref(request)),
                                 trust, at, revocation, purpose, key_usage, work, compatibility)
         return CmsReport(bool(report.revocation_checked), report.remaining)

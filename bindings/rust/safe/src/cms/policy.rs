@@ -128,6 +128,13 @@ pub struct VerificationPolicy {
     pub attributes: AttributePolicy,
     /// Accept absent parameters on the rsaEncryption algorithm identifier.
     pub allow_absent_rsa_parameters: bool,
+    /// Accept a signer certificate whose keyUsage allows neither
+    /// digitalSignature nor nonRepudiation, in path building and credential
+    /// validation. `false` applies RFC 8550 section 4.4.2. Set `true` only
+    /// with a usage rule of your own, because an encryption or CA certificate
+    /// can then sign. Signature-only verification takes a key and reads no
+    /// certificate usage.
+    pub allow_any_signer_key_usage: bool,
 }
 
 #[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
@@ -137,6 +144,7 @@ impl Default for VerificationPolicy {
             signer: SignerEncoding::Der,
             attributes: AttributePolicy::new(AttributeEncoding::Der),
             allow_absent_rsa_parameters: false,
+            allow_any_signer_key_usage: false,
         }
     }
 }
@@ -157,6 +165,9 @@ impl VerificationPolicy {
         let mut policy = self.attributes.native(envelope);
         if self.allow_absent_rsa_parameters {
             policy.rsa_parameters = sys::TC_CMS_rsa_parameters_TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT;
+        }
+        if self.allow_any_signer_key_usage {
+            policy.signer_key_usage = sys::TC_CMS_signer_key_usage_TC_CMS_SIGNER_KEY_USAGE_ANY;
         }
         Ok(policy)
     }

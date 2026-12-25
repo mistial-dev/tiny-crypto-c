@@ -89,6 +89,23 @@ internal static unsafe partial class Program
         catch (OverflowException) { }
 
         CheckNexgenValidation(cardOnly: false);
+        CheckCmsSignerRules();
+    }
+
+    // Signer rules replayed from tests/vectors/cms/signer.
+    private static void CheckCmsSignerRules()
+    {
+        byte[] Read(string name) => File.ReadAllBytes(Path.Combine(ValidationVectors, "cms", "signer", name));
+        // The CRL signer is found among the candidates, so the root is listed there too.
+        var trust = new ValidationTrust([Read("root.cer")], [Read("root.cer")], [Read("root.crl")]);
+        var at = new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);
+        var data = Convert.FromHexString("2a864886f70d010701");
+        Require(Validation.ValidateCms(Read("signing.p7s"), data, trust, at).RevocationChecked,
+            "Signing CMS signer rejected.");
+        // RFC 8550 section 4.4.2: keyEncipherment alone cannot sign a message.
+        RequireRejected(() => Validation.ValidateCms(Read("key-encipherment.p7s"), data, trust, at));
+        Require(Validation.ValidateCms(Read("key-encipherment.p7s"), data, trust, at,
+            allowAnySignerKeyUsage: true).RevocationChecked, "Signer keyUsage opt-out rejected.");
     }
 
     private static string ValidationVectors => Environment.GetEnvironmentVariable("TC_VALIDATION_VECTORS")

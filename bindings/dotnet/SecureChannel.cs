@@ -83,7 +83,8 @@ internal static unsafe partial class NativeAbi
             nameof(CardCertificateRequest.KeyReference), nameof(CardCertificateRequest.TwicReaderPolicy)) &&
         CheckLayout<CmsRequest>(17, nameof(CmsRequest.ExpectedType), nameof(CmsRequest.Signer),
             nameof(CmsRequest.Detached), nameof(CmsRequest.DetachedCount), nameof(CmsRequest.SignerIndex),
-            nameof(CmsRequest.AttributeOids), nameof(CmsRequest.OtherAttributes)) &&
+            nameof(CmsRequest.AttributeOids), nameof(CmsRequest.OtherAttributes),
+            nameof(CmsRequest.SignerKeyUsage)) &&
         CheckLayout<Entropy>(18, nameof(Entropy.Fill), nameof(Entropy.Context)));
 
     internal static void CheckAbi()

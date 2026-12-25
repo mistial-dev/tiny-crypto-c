@@ -78,10 +78,26 @@ typedef enum {
   TC_CMS_OTHER_ATTRIBUTES_SKIP_ALL = 2
 } TC_CMS_other_attributes;
 
+/** keyUsage rule for the certificate that verified a SignerInfo. Path building
+ * and credential validation apply it. Signature-only verification takes a key
+ * and leaves certificate usage to the application. */
+typedef enum {
+  /* RFC 8550 section 4.4.2 and RFC 5280 section 4.2.1.3: a certificate with
+   * keyUsage sets digitalSignature or nonRepudiation (contentCommitment).
+   * A certificate without keyUsage is accepted, as RFC 8550 presumes both. */
+  TC_CMS_SIGNER_KEY_USAGE_SIGNING = 0,
+  /* Opt-out. Accepts a signature from a certificate whose keyUsage allows
+   * neither signing bit, such as an encryption or CA certificate. Use it only
+   * when the application applies its own usage rule. TC_X509_path_options
+   * key_usage and the credential profiles still apply their required bits. */
+  TC_CMS_SIGNER_KEY_USAGE_ANY = 1
+} TC_CMS_signer_key_usage;
+
 /** CMS encoding and attribute policy shared by readers and verifiers.
  * A zero-initialized policy selects a DER envelope, DER signed attributes,
  * NULL rsaEncryption parameters (RFC 3370 section 3.2), CMS attribute
- * identifiers and skipping of the listed attributes. Readers and verifiers
+ * identifiers, skipping of the listed attributes and a signing keyUsage on the
+ * signer certificate. Readers and verifiers
  * copy the policy at entry, so it may overlap any input. An unknown enum
  * value returns ARGUMENT. */
 typedef struct {
@@ -90,6 +106,7 @@ typedef struct {
   TC_CMS_rsa_parameters rsa_parameters;
   TC_CMS_attribute_oids attribute_oids;
   TC_CMS_other_attributes other_attributes;
+  TC_CMS_signer_key_usage signer_key_usage;
 } TC_CMS_verification_policy;
 
 /** Borrowed CMS SignedData fields. Verify the signer and content binding before relying on

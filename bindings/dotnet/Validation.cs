@@ -377,6 +377,11 @@ public static unsafe partial class Validation
     /// <param name="compatibility">
     /// Explicit encoding and validation allowances. The default selects strict checks.
     /// </param>
+    /// <param name="allowAnySignerKeyUsage">
+    /// Accept a signer certificate whose keyUsage allows neither digitalSignature nor nonRepudiation.
+    /// The default applies RFC 8550 section 4.4.2. Opt out only with a usage rule of your own, because
+    /// an encryption or CA certificate can then sign.
+    /// </param>
     /// <returns>Validated path details, revocation coverage and unused work units.</returns>
     /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
     /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
@@ -390,9 +395,10 @@ public static unsafe partial class Validation
         CmsOtherAttributes otherAttributes = CmsOtherAttributes.SkipListed,
         RevocationPolicy revocation = RevocationPolicy.Required, ReadOnlySpan<byte> purpose = default,
         CertificateKeyUsage keyUsage = CertificateKeyUsage.None, nuint work = 200_000_000,
-        ValidationCompatibility compatibility = ValidationCompatibility.Strict)
+        ValidationCompatibility compatibility = ValidationCompatibility.Strict,
+        bool allowAnySignerKeyUsage = false)
         => WithCms(encoded, expectedType, trust, at, signer, detached, signerIndex, attributeOids,
-            otherAttributes, revocation, purpose, keyUsage, work, compatibility,
+            otherAttributes, revocation, purpose, keyUsage, work, compatibility, allowAnySignerKeyUsage,
             static (bytes, request, sources, budget, workspace) =>
             {
                 NativeValidationReport report;
@@ -419,6 +425,11 @@ public static unsafe partial class Validation
     /// <param name="compatibility">
     /// Explicit encoding and validation allowances. The default selects strict checks.
     /// </param>
+    /// <param name="allowAnySignerKeyUsage">
+    /// Accept a signer certificate whose keyUsage allows neither digitalSignature nor nonRepudiation.
+    /// The default applies RFC 8550 section 4.4.2. Opt out only with a usage rule of your own, because
+    /// an encryption or CA certificate can then sign.
+    /// </param>
     /// <returns>Verified signer path. Check revocation before relying on it.</returns>
     /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
     /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
@@ -432,13 +443,15 @@ public static unsafe partial class Validation
         CmsOtherAttributes otherAttributes = CmsOtherAttributes.SkipListed,
         ReadOnlySpan<byte> digest = default, ReadOnlySpan<byte> certificates = default,
         ReadOnlySpan<byte> purpose = default, CertificateKeyUsage keyUsage = CertificateKeyUsage.None,
-        nuint work = 200_000_000, ValidationCompatibility compatibility = ValidationCompatibility.Strict)
+        nuint work = 200_000_000, ValidationCompatibility compatibility = ValidationCompatibility.Strict,
+        bool allowAnySignerKeyUsage = false)
     {
         fixed (byte* hash = digest, extra = certificates)
         {
             NativeBytes value = new(hash, digest.Length), embedded = new(extra, certificates.Length);
             return WithCms(encoded, expectedType, trust, at, signer, detached, signerIndex, attributeOids,
                 otherAttributes, RevocationPolicy.Required, purpose, keyUsage, work, compatibility,
+                allowAnySignerKeyUsage,
                 (bytes, request, sources, budget, workspace) =>
                 {
                     NativeValidationReport report;
@@ -464,7 +477,8 @@ public static unsafe partial class Validation
         ValidationTrust trust, DateTimeOffset at, ReadOnlySpan<byte> signer,
         ReadOnlySpan<ReadOnlyMemory<byte>> detached, nuint signerIndex, CmsAttributeOids attributeOids,
         CmsOtherAttributes otherAttributes, RevocationPolicy revocation, ReadOnlySpan<byte> purpose,
-        CertificateKeyUsage keyUsage, nuint work, ValidationCompatibility compatibility, CmsOperation<TResult> operation)
+        CertificateKeyUsage keyUsage, nuint work, ValidationCompatibility compatibility,
+        bool allowAnySignerKeyUsage, CmsOperation<TResult> operation)
     {
         if (detached.Length > ValidationTrust.MaxParts)
             throw new ArgumentOutOfRangeException(nameof(detached));
@@ -480,7 +494,10 @@ public static unsafe partial class Validation
                 DetachedCount = (nuint)detached.Length,
                 SignerIndex = signerIndex,
                 AttributeOids = attributeOids,
-                OtherAttributes = otherAttributes
+                OtherAttributes = otherAttributes,
+                SignerKeyUsage = allowAnySignerKeyUsage
+                    ? (uint)HostConstants.CmsSignerKeyUsageAny
+                    : (uint)HostConstants.CmsSignerKeyUsageSigning
             };
             return WithTrust(encoded, trust, at, revocation, purpose, keyUsage, work, compatibility,
                 (bytes, sources, budget, workspace) =>
@@ -698,6 +715,7 @@ internal unsafe struct CmsRequest
     internal nuint DetachedCount, SignerIndex;
     internal CmsAttributeOids AttributeOids;
     internal CmsOtherAttributes OtherAttributes;
+    internal uint SignerKeyUsage;
 }
 
 [StructLayout(LayoutKind.Sequential)]

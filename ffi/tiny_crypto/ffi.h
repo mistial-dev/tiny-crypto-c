@@ -464,6 +464,11 @@ enum {
   TC_FFI_CMS_OTHER_REJECT = 1,
   TC_FFI_CMS_OTHER_SKIP_ALL = 2
 };
+/** keyUsage rule for a CMS signer certificate. SIGNING requires
+ * digitalSignature or nonRepudiation when the certificate has keyUsage
+ * (RFC 8550 section 4.4.2). ANY opts out of that rule, so an encryption or CA
+ * certificate can sign. Use ANY only with a usage rule of your own. */
+enum { TC_FFI_CMS_SIGNER_KEY_USAGE_SIGNING = 0, TC_FFI_CMS_SIGNER_KEY_USAGE_ANY = 1 };
 enum { TC_FFI_CMS_ATTRIBUTE_ENTRIES = 24, TC_FFI_CMS_MAX_DIGEST = 64 };
 
 /** Check the selected digest OID contents and optional encoded parameters
@@ -1698,13 +1703,15 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_cvc_validate(
  * Detached spans are hashed in order. For attached content pass zero spans.
  * trust->compatibility selects CRL order and CMS encoding. The OID and
  * other-attribute policies follow TC_FFI_cms_signed_attributes_read.
- * Same scratch and evidence rules as X.509 validation.
+ * signer_key_usage takes TC_FFI_CMS_SIGNER_KEY_USAGE_*, and zero applies the
+ * signing rule. Same scratch and evidence rules as X.509 validation.
  * On success anchor_index is SIZE_MAX. */
 typedef struct {
   TC_FFI_bytes expected_type, signer;
   const TC_FFI_bytes* detached;
   size_t detached_count, signer_index;
   uint32_t attribute_oids, other_attributes;
+  uint32_t signer_key_usage;
 } TC_FFI_cms_request;
 /** Evaluate the signed message against the supplied trust configuration and requested checks.
  * Inspect the report for the outcome. */

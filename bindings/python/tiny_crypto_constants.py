@@ -151,6 +151,10 @@ class Native:
     """Require explicit NULL parameters for rsaEncryption signatures."""
     CMS_SIGNED_DIGEST_BYTES = 64
     """Minimum scratch buffer size in bytes for the CMS signed digest."""
+    CMS_SIGNER_KEY_USAGE_ANY = 1
+    """Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own."""
+    CMS_SIGNER_KEY_USAGE_SIGNING = 0
+    """Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage."""
     COMPAT_CMS_ABSENT_RSA_PARAMETERS = 8
     """Accept an omitted rsaEncryption signature parameter in CMS."""
     COMPAT_CMS_BER_ATTRIBUTES = 4
@@ -1418,6 +1422,10 @@ class Host:
     """Number of output entries in the CMS signed data layout."""
     CMS_SIGNER_ENTRIES = 24
     """Number of output entries in the CMS signer layout."""
+    CMS_SIGNER_KEY_USAGE_ANY = 1
+    """Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own."""
+    CMS_SIGNER_KEY_USAGE_SIGNING = 0
+    """Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage."""
     COMPAT_CMS_ABSENT_RSA_PARAMETERS = 8
     """Accept an omitted rsaEncryption signature parameter in CMS."""
     COMPAT_CMS_BER_ATTRIBUTES = 4

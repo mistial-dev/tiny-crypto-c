@@ -124,9 +124,23 @@ return an argument error.
 | `rsa_parameters`   | `TC_CMS_RSA_PARAMETERS_NULL`          | `TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT`                                           |
 | `attribute_oids`   | `TC_CMS_ATTRIBUTE_OIDS_CMS`           | `TC_CMS_ATTRIBUTE_OIDS_PIV`, `TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC`                  |
 | `other_attributes` | `TC_CMS_OTHER_ATTRIBUTES_SKIP_LISTED` | `TC_CMS_OTHER_ATTRIBUTES_REJECT`, `TC_CMS_OTHER_ATTRIBUTES_SKIP_ALL`           |
+| `signer_key_usage` | `TC_CMS_SIGNER_KEY_USAGE_SIGNING`     | `TC_CMS_SIGNER_KEY_USAGE_ANY`                                                  |
 
 `TC_CMS_path_options.verification` and `TC_validation_options.verification` embed the same policy.
 The PIV and TWIC credential validators set `attribute_oids` from the card profile.
+
+### Signer keyUsage
+
+Path building and credential validation require digitalSignature or nonRepudiation from a signer
+certificate that has keyUsage (RFC 8550 section 4.4.2, RFC 5280 section 4.2.1.3). A certificate
+without the extension is accepted. A certificate that allows neither bit is skipped, and the result
+is `TC_X509_PATH_INVALID` when no other candidate validates.
+
+`TC_CMS_SIGNER_KEY_USAGE_ANY` removes the rule. An encryption or CA certificate can then sign, so
+select it only with a usage rule of your own. The other bindings name the opt-out
+`allow_any_signer_key_usage` (safe Rust, Rust FFI and Python) and `allowAnySignerKeyUsage` (.NET).
+PIV and credential profiles require digitalSignature under either value. The signature-only
+verifiers take a public key and read no certificate usage.
 
 ### RSA parameters
 

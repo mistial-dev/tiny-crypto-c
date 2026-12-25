@@ -30,6 +30,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   `keyEncipherment` on an EC key. An Ed25519 or Ed448 CA certificate must set `keyCertSign`. RFC 8813
   section 3, RFC 9295 section 3 and RFC 4055 section 1.2.
   ([#117](https://github.com/mistial-dev/tiny-crypto-c/issues/117))
+- A CMS signer certificate with keyUsage must allow digitalSignature or nonRepudiation. The
+  `signer_key_usage` verification policy field and each binding's option remove the rule. RFC 8550
+  section 4.4.2. ([#114](https://github.com/mistial-dev/tiny-crypto-c/issues/114))
 
 ### Added
 

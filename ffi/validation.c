@@ -589,9 +589,13 @@ static int32_t validate(TC_FFI_bytes encoded, const TC_FFI_cms_request* cms,
     if (!cms->expected_type.length ||
         !ffi_cms_attributes(TC_FFI_CMS_ATTRIBUTES_DER, cms->attribute_oids, cms->other_attributes,
                             &policy) ||
+        cms->signer_key_usage > TC_FFI_CMS_SIGNER_KEY_USAGE_ANY ||
         !tc_internal_writes_disjoint(writes, VALIDATION_WRITES, message, 3) ||
         !inputs_valid(writes, cms->detached, cms->detached_count, 1))
       return TC_FFI_ARGUMENT;
+    policy.signer_key_usage = cms->signer_key_usage == TC_FFI_CMS_SIGNER_KEY_USAGE_ANY
+                                  ? TC_CMS_SIGNER_KEY_USAGE_ANY
+                                  : TC_CMS_SIGNER_KEY_USAGE_SIGNING;
   }
   validation_state* state = workspace->data;
   TC_result result = prepare(state, size, trust, policy, &work);
