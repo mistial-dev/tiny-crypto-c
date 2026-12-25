@@ -184,11 +184,15 @@ int32_t TC_FFI_CALL TC_FFI_x509_verify_signature(TC_FFI_bytes certificate, TC_FF
 #endif
 }
 
+/* Both users are compiled out of builds with neither operation. */
+#if HOST_VALIDATION || (TC_CMS_EXPOSE_SIGNERS && HOST_DIGEST &&                                    \
+                        (TC_CMS_NEEDS_VERIFY_DIGEST || TC_CMS_NEEDS_VERIFY_CONTENT))
 static TC_CMS_signing_certificate ffi_signing_certificate(uint32_t value)
 {
   return value == TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED ? TC_CMS_SIGNING_CERTIFICATE_UNCHECKED
                                                            : TC_CMS_SIGNING_CERTIFICATE_CHECK;
 }
+#endif
 
 int32_t TC_FFI_CALL TC_FFI_cms_signer_verify(TC_FFI_bytes encoded, TC_FFI_bytes content_type,
                                              TC_FFI_bytes spki, TC_FFI_bytes input, uint32_t kind,
