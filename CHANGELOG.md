@@ -68,6 +68,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   attestation certificates can be read. An unrecognized critical extension is unsupported whatever
   it holds. RFC 5280 section 4.2.
   ([#119](https://github.com/mistial-dev/tiny-crypto-c/issues/119))
+- A malformed mailbox name constraint, such as `a@b@example.com`, is invalid. A well-formed one
+  stays unsupported, following RFC 9549 section 2.2.
+  ([#105](https://github.com/mistial-dev/tiny-crypto-c/issues/105))
 - A CRL from one signing key no longer hides a revocation reported by another key that shares the
   issuer name. CRL numbers rank only the CRLs of one key. Every applicable CRL scope is read, a
   conflicting or unsupported CRL from one key blocks a good result, and the earliest of several
