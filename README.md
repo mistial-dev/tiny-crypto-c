@@ -13,7 +13,7 @@ X.509 path validation with revocation, CMS, and the protocols that PIV, TWIC, DE
 GlobalPlatform cards use. Your program carries only the parts it calls. You pick the operations at
 build time, the linker drops everything else, and nothing in the C library allocates memory.
 
-These are complete programs for a Raspberry Pi Pico 2 (RP2350), startup code included:
+These are linked programs for a Raspberry Pi Pico 2 (RP2350), startup code included:
 
 | Program                                               |     Flash |
 | ----------------------------------------------------- | --------: |
@@ -24,6 +24,9 @@ These are complete programs for a Raspberry Pi Pico 2 (RP2350), startup code inc
 | Verify an RSA-2048 signature                          |   5.5 KiB |
 | Validate an X.509 chain with P-256 keys, ASCII names  |  44.8 KiB |
 | Read a PIV card, validate it and check for revocation | 186.4 KiB |
+
+The PIV program is linked with a placeholder card reader and trust store to measure its size. The
+others also run and check their results in an emulator.
 
 [Embedded sizes](docs/embedded-sizes.md) has 19 programs with their RAM and stack use, the same set
 on the Flipper Zero's STM32WB55, and the command that measures them. For an 8-bit AVR, see the
