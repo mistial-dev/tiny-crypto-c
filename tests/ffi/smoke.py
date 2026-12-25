@@ -2901,6 +2901,10 @@ def check_x509_checks(crypto, enabled):
     expect("distinct CN", crypto.x509_name_equal(name, lower[:-1] + b"b", limits), False)
     rejects(ValueError, crypto.x509_general_name_within, www, dotted, limits)
     # "*.test.org" lies inside test.org and only partly inside a.test.org.
+    # RFC 4985 section 4: SRVName "_mail.test.org" under the domain "test.org".
+    expect("SRVName", crypto.x509_general_name_within(
+        der("a01c06082b06010505070807a010160e5f6d61696c2e746573742e6f7267"),
+        der("3018a01606082b06010505070807a00a1608746573742e6f7267"), limits), True)
     wildcard = der("820a2a2e746573742e6f7267")
     expect("wildcard SAN", crypto.x509_name_permitted(wildcard, permit, limits), True)
     rejects(NotImplementedError, crypto.x509_general_name_within, wildcard,

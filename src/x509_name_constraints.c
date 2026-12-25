@@ -12,6 +12,7 @@
 #if TC_X509_NAME_NEEDS_MATCH || TC_X509_EXPOSE_ISSUER_CHECK
 #include "internal.h"
 #include "pki_internal.h"
+#include "piv_oid_rows_internal.h"
 #include "pki_tree_internal.h"
 #include "pki_extensions_internal.h"
 #include "pki_names_internal.h"
@@ -351,12 +352,14 @@ static TC_TLV_result mail_within(TC_bytes name, TC_bytes base, size_t* work, int
   return domain_within(domain, base, work, matched, 0, 0);
 }
 
-static TC_TLV_result smtp_utf8(TC_bytes contents, const TC_TLV_limits* limits, size_t* work,
-                               TC_bytes* mailbox)
+/* The fields of OtherName contents, { type-id, value [0] EXPLICIT ANY } (RFC
+ * 5280 section 4.2.1.6). type_id receives the OID contents and value the
+ * element inside [0]. */
+static TC_TLV_result other_name(TC_bytes contents, const TC_TLV_limits* limits, size_t* work,
+                                TC_bytes* type_id, TC_TLV_element* value)
 {
-  static const uint8_t smtp_oid[] = {0x2b, 6, 1, 5, 5, 7, 8, 9};
   TC_TLV_reader reader;
-  TC_TLV_element oid, wrapper, value;
+  TC_TLV_element oid, wrapper;
   TC_TLV_result result;
   if (limits->max_elements < 3 || limits->max_depth < 2)
     return TC_TLV_LIMIT;
@@ -375,17 +378,155 @@ static TC_TLV_result smtp_utf8(TC_bytes contents, const TC_TLV_limits* limits, s
     return result == TC_TLV_END ? TC_TLV_INVALID : result;
   if (!tc_pki_end(&reader))
     return TC_TLV_INVALID;
-  result = tc_tlv_read_definite(wrapper.value, TC_TLV_DER, limits, &value);
+  result = tc_tlv_read_definite(wrapper.value, TC_TLV_DER, limits, value);
   if (result != TC_TLV_OK)
     return result;
-  if (value.encoded.length != wrapper.value.length)
+  if (value->encoded.length != wrapper.value.length)
     return TC_TLV_INVALID;
-  if (oid.value.length != sizeof smtp_oid || memcmp(oid.value.data, smtp_oid, sizeof smtp_oid))
+  *type_id = oid.value;
+  return TC_TLV_OK;
+}
+
+/* Whether oid is id-on arc, 1.3.6.1.5.5.7.8.arc, the PKIX otherName arc (RFC
+ * 4985 section 2, RFC 9598 section 3). */
+static int is_other_name(TC_bytes oid, uint8_t arc)
+{
+  static const uint8_t id_on[] = {0x2b, 6, 1, 5, 5, 7, 8};
+  return oid.length == sizeof id_on + 1 && !memcmp(oid.data, id_on, sizeof id_on) &&
+         oid.data[sizeof id_on] == arc;
+}
+
+enum { ID_ON_SRV_NAME = 7, ID_ON_SMTP_UTF8_MAILBOX = 9 };
+
+/* The mailbox of a SmtpUTF8Mailbox otherName (RFC 9598 section 3), or END for
+ * another type-id. */
+static TC_TLV_result smtp_utf8(TC_bytes contents, const TC_TLV_limits* limits, size_t* work,
+                               TC_bytes* mailbox)
+{
+  TC_bytes type_id;
+  TC_TLV_element value;
+  const TC_TLV_result result = other_name(contents, limits, work, &type_id, &value);
+  if (result != TC_TLV_OK)
+    return result;
+  if (!is_other_name(type_id, ID_ON_SMTP_UTF8_MAILBOX))
     return TC_TLV_END;
   if (!tc_tlv_tag_is(&value, 0x0c))
     return TC_TLV_INVALID;
   *mailbox = value.value;
   return TC_TLV_OK;
+}
+
+/* Split "_Service.Name" (RFC 4985 section 2). A constraint may give either part
+ * alone (section 4), so a part that is absent comes back empty. INVALID for an
+ * empty text, an empty part that was announced, or a service name with other
+ * than letters, digits and hyphens. */
+static TC_TLV_result srv_split(TC_bytes text, TC_bytes* service, TC_bytes* domain)
+{
+  size_t i;
+  service->data = NULL;
+  service->length = 0;
+  *domain = text;
+  if (!text.length)
+    return TC_TLV_INVALID;
+  if (text.data[0] != '_')
+    return TC_TLV_OK;
+  for (i = 1; i < text.length && text.data[i] != '.'; ++i) {
+    const uint8_t c = tc_ascii_fold(text.data[i]);
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'))
+      return TC_TLV_INVALID;
+  }
+  service->data = text.data + 1;
+  service->length = i - 1;
+  domain->data = text.data + i;
+  domain->length = text.length - i;
+  if (!service->length)
+    return TC_TLV_INVALID;
+  if (domain->length) {
+    ++domain->data;
+    if (!--domain->length)
+      return TC_TLV_INVALID;
+  }
+  return TC_TLV_OK;
+}
+
+/* SRVName constraints (RFC 4985 section 4). The service and the domain are
+ * matched separately: a service in the constraint must be equal ignoring case,
+ * and a domain in it holds itself and its subdomains. */
+static TC_TLV_result srv_within(TC_bytes name, TC_bytes base, size_t* work, int* matched)
+{
+  TC_bytes service, domain, base_service, base_domain;
+  TC_TLV_result result;
+  size_t i, length;
+  int within = 1;
+  if (tc_pki_work_charge(work, name.length) != TC_TLV_OK ||
+      tc_pki_work_charge(work, base.length) != TC_TLV_OK)
+    return TC_TLV_LIMIT;
+  result = srv_split(name, &service, &domain);
+  if (result != TC_TLV_OK)
+    return result;
+  if (!service.length || !domain.length)
+    return TC_TLV_INVALID;
+  result = srv_split(base, &base_service, &base_domain);
+  if (result != TC_TLV_OK)
+    return result;
+  if (base_domain.length) {
+    /* RFC 4985 gives no leading-period form. */
+    if (base_domain.data[0] == '.')
+      return TC_TLV_INVALID;
+    result = domain_within(domain, base_domain, work, &within, 1, 0);
+  } else
+    result = dns_syntax(domain, work, 0, &length);
+  if (result != TC_TLV_OK)
+    return result;
+  if (base_service.length) {
+    within &= service.length == base_service.length;
+    for (i = 0; within && i < service.length; ++i)
+      within = tc_ascii_fold(service.data[i]) == tc_ascii_fold(base_service.data[i]);
+  }
+  *matched = within;
+  return TC_TLV_OK;
+}
+
+/* How general_name_within answered. */
+typedef enum {
+  SUBTREE_DECIDES, /* matched holds the answer */
+  SUBTREE_PARTLY,  /* some names of a wildcard are inside, matched is unchanged */
+  SUBTREE_APART    /* another otherName type-id: the subtree does not apply */
+} subtree_scope;
+
+/* An otherName against an otherName subtree. RFC 5280 section 4.2.1.10 defines
+ * no comparison for otherName, so each type-id needs its own published rule:
+ * SRVName has one (RFC 4985 section 4). SmtpUTF8Mailbox addresses are
+ * constrained through rfc822Name (RFC 9598 section 6). Every other type-id,
+ * including a user principal name and a FASC-N, is UNSUPPORTED under a subtree
+ * of its own type. The PIV and TWIC FASC-N type-ids count as one type.
+ * Subtrees of other types do not apply to it. */
+static TC_TLV_result other_name_within(TC_bytes name, const TC_X509_general_subtree* subtree,
+                                       const TC_TLV_limits* limits, size_t* work, int* matched,
+                                       subtree_scope* scope)
+{
+  TC_bytes type_id, base_type_id;
+  TC_TLV_element value, base_value;
+  TC_TLV_result result = other_name(name, limits, work, &type_id, &value);
+  if (result != TC_TLV_OK)
+    return result;
+  result = other_name(subtree->base.value, limits, work, &base_type_id, &base_value);
+  if (result != TC_TLV_OK)
+    return result;
+  /* The PIV and TWIC FASC-N type-ids are one form (TWIC Part 2 v5 section 6).
+   * Skipping a subtree of the other alias would let a name past it. */
+  if (!tc_pki_equal(type_id, base_type_id) &&
+      !(tc_piv_oid_is_fascn(type_id.data, type_id.length) &&
+        tc_piv_oid_is_fascn(base_type_id.data, base_type_id.length))) {
+    *scope = SUBTREE_APART;
+    *matched = 0;
+    return TC_TLV_OK;
+  }
+  if (subtree->minimum || subtree->has_maximum || !is_other_name(type_id, ID_ON_SRV_NAME))
+    return TC_TLV_UNSUPPORTED;
+  if (!tc_tlv_tag_is(&value, 0x16) || !tc_tlv_tag_is(&base_value, 0x16))
+    return TC_TLV_INVALID;
+  return srv_within(value.value, base_value.value, work, matched);
 }
 
 static int uri_char(uint8_t c)
@@ -553,10 +694,12 @@ static TC_TLV_result general_name_within(const TC_X509_general_name* name,
                                          const TC_X509_general_subtree* subtree,
                                          const TC_TLV_limits* limits,
                                          const TC_X509_name_workspace* workspace, size_t* work,
-                                         int profile_violations, int* matched, int* partly)
+                                         int profile_violations, int* matched, subtree_scope* scope)
 {
   TC_bytes inputs[4];
+  TC_TLV_result result;
   size_t i;
+  int partly = 0;
   if (!name || !subtree || !limits || !work || !matched || name->type > 8 ||
       subtree->base.type > 8 || (!name->value.data && name->value.length) ||
       (!subtree->base.value.data && subtree->base.value.length))
@@ -580,10 +723,10 @@ static TC_TLV_result general_name_within(const TC_X509_general_name* name,
     return TC_TLV_LIMIT;
   if (tc_pki_work_charge(work, 1) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  *partly = 0;
+  *scope = SUBTREE_DECIDES;
   if (name->type == 0 && subtree->base.type == 1) {
     TC_bytes mailbox;
-    TC_TLV_result result = smtp_utf8(name->value, limits, work, &mailbox);
+    result = smtp_utf8(name->value, limits, work, &mailbox);
     if (result == TC_TLV_END) {
       *matched = 0;
       return TC_TLV_OK;
@@ -598,13 +741,19 @@ static TC_TLV_result general_name_within(const TC_X509_general_name* name,
     *matched = 0;
     return TC_TLV_OK;
   }
+  if (!name->type)
+    return other_name_within(name->value, subtree, limits, work, matched, scope);
   if (subtree->minimum || subtree->has_maximum)
     return TC_TLV_UNSUPPORTED;
   switch (name->type) {
   case 1:
     return mail_within(name->value, subtree->base.value, work, matched, 0);
   case 2:
-    return dns_within(name->value, subtree->base.value, work, profile_violations, matched, partly);
+    result =
+        dns_within(name->value, subtree->base.value, work, profile_violations, matched, &partly);
+    if (partly)
+      *scope = SUBTREE_PARTLY;
+    return result;
   case 4:
     return tc_x509_name_within(name->value, subtree->base.value, limits, workspace, work, matched);
   case 6:
@@ -623,11 +772,11 @@ TC_TLV_result TC_X509_general_name_within(const TC_X509_general_name* name,
                                           const TC_X509_name_workspace* workspace, size_t* work,
                                           int* matched)
 {
-  int partly;
+  subtree_scope scope;
   const TC_TLV_result result =
-      general_name_within(name, subtree, limits, workspace, work, 0, matched, &partly);
+      general_name_within(name, subtree, limits, workspace, work, 0, matched, &scope);
   /* One flag cannot say that only some of a wildcard's names are inside. */
-  return result == TC_TLV_OK && partly ? TC_TLV_UNSUPPORTED : result;
+  return result == TC_TLV_OK && scope == SUBTREE_PARTLY ? TC_TLV_UNSUPPORTED : result;
 }
 #endif
 #endif
@@ -800,21 +949,23 @@ static TC_TLV_result name_constraints_check(const TC_X509_general_name* name,
     if (result != TC_TLV_OK)
       return result;
     while ((result = tc_x509_general_subtree_next(&reader, &subtree)) == TC_TLV_OK) {
-      int matched = 0, partly;
+      subtree_scope scope;
+      int matched = 0;
       if (tc_pki_work_charge(work, 1) != TC_TLV_OK)
         return TC_TLV_LIMIT;
       if (subtree.base.type != form && subtree.base.type != name->type)
         continue;
       result = general_name_within(name, &subtree, limits, workspace->names, work,
-                                   profile_violations, &matched, &partly);
+                                   profile_violations, &matched, &scope);
       if (result != TC_TLV_OK)
         return result;
       if (!list) {
-        restricted = 1;
+        /* A permitted otherName of another type-id restricts nothing here. */
+        restricted |= scope != SUBTREE_APART;
         included |= matched;
       } else
         /* One excluded name among a wildcard's expansions is enough. */
-        excluded |= matched | partly;
+        excluded |= matched || scope == SUBTREE_PARTLY;
     }
     if (result != TC_TLV_END)
       return result;

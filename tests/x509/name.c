@@ -713,6 +713,169 @@ TC_TEST(utf8_mail_constraints)
   return MUNIT_OK;
 }
 
+/* id-on-dnsSRV (RFC 4985 section 2), the Microsoft user principal name and the
+ * PIV FASC-N (FIPS 201-3) type identifiers. */
+static const uint8_t srv_type[] = {0x2b, 6, 1, 5, 5, 7, 8, 7};
+static const uint8_t upn_type[] = {0x2b, 6, 1, 4, 1, 0x82, 0x37, 20, 2, 3};
+static const uint8_t fascn_type[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 6, 6};
+/* twicFASC-N, 1.3.6.1.4.1.29138.6.6 (TWIC Part 2 v5 section 6). */
+static const uint8_t twic_fascn_type[] = {0x2b, 6, 1, 4, 1, 0x81, 0xe3, 0x52, 6, 6};
+/* twicCardAuth, the TWIC arc beside it, has no otherName pair here. */
+static const uint8_t twic_card_auth_type[] = {0x2b, 6, 1, 4, 1, 0x81, 0xe3, 0x52, 6, 8};
+
+/* Write OtherName contents { type-id, value [0] EXPLICIT tag text }. */
+static TC_bytes other_name_contents(uint8_t* out, const uint8_t* type, size_t type_length,
+                                    uint8_t tag, const char* text)
+{
+  const size_t length = strlen(text);
+  size_t used = 0;
+  out[used++] = 6;
+  out[used++] = (uint8_t)type_length;
+  memcpy(out + used, type, type_length);
+  used += type_length;
+  out[used++] = 0xa0;
+  out[used++] = (uint8_t)(length + 2);
+  out[used++] = tag;
+  out[used++] = (uint8_t)length;
+  memcpy(out + used, text, length);
+  return (TC_bytes){out, used + length};
+}
+
+typedef struct {
+  const char *name, *base;
+  TC_TLV_result status;
+  int match;
+} OtherConstraint;
+
+static void srv_constraints(uint8_t tag, const OtherConstraint* cases, size_t count)
+{
+  for (size_t i = 0; i < count; ++i) {
+    uint8_t name_bytes[128], base_bytes[128];
+    TC_X509_general_name name = {0};
+    TC_X509_general_subtree base = {0};
+    size_t work = 10000, required, budget;
+    int matched = 99;
+    name.value = other_name_contents(name_bytes, srv_type, sizeof srv_type, 0x16, cases[i].name);
+    base.base.value =
+        other_name_contents(base_bytes, srv_type, sizeof srv_type, tag, cases[i].base);
+    munit_assert_int(TC_X509_general_name_within(&name, &base, &bounds, NULL, &work, &matched), ==,
+                     cases[i].status);
+    munit_assert_int(matched, ==, cases[i].status == TC_TLV_OK ? cases[i].match : 99);
+    if (cases[i].status != TC_TLV_OK)
+      continue;
+    required = 10000 - work;
+    for (budget = 0; budget < required; ++budget) {
+      work = budget;
+      matched = 99;
+      munit_assert_int(TC_X509_general_name_within(&name, &base, &bounds, NULL, &work, &matched),
+                       ==, TC_TLV_LIMIT);
+      munit_assert_int(matched, ==, 99);
+    }
+  }
+}
+
+/* The table of RFC 4985 section 4, then its syntax rules. */
+TC_TEST(srv_name_constraints)
+{
+  static const OtherConstraint cases[] = {
+      {"_mail.example.com", "example.com", TC_TLV_OK, 1},
+      {"_ntp.example.com", "example.com", TC_TLV_OK, 1},
+      {"_mail.1.example.com", "example.com", TC_TLV_OK, 1},
+      {"_mail.1example.com", "example.com", TC_TLV_OK, 0},
+      {"_mail.example.com", "_mail", TC_TLV_OK, 1},
+      {"_mail.1example.com", "_mail", TC_TLV_OK, 1},
+      {"_ntp.example.com", "_mail", TC_TLV_OK, 0},
+      {"_mail.example.com", "_mail.example.com", TC_TLV_OK, 1},
+      {"_mail.1.example.com", "_mail.example.com", TC_TLV_OK, 1},
+      {"_mail.1example.com", "_mail.example.com", TC_TLV_OK, 0},
+      {"_ntp.example.com", "_mail.example.com", TC_TLV_OK, 0},
+      {"_MAIL.Example.COM", "_mail.example.com", TC_TLV_OK, 1},
+      {"_mai.example.com", "_mail", TC_TLV_OK, 0},
+      {"mail.example.com", "example.com", TC_TLV_INVALID, 0},
+      {"_mail", "_mail", TC_TLV_INVALID, 0},
+      {"_.example.com", "example.com", TC_TLV_INVALID, 0},
+      {"_mail.", "_mail", TC_TLV_INVALID, 0},
+      {"_mail.example.com", "", TC_TLV_INVALID, 0},
+      {"_mail.example.com", "_", TC_TLV_INVALID, 0},
+      {"_mail.example.com", "_mail.", TC_TLV_INVALID, 0},
+      {"_mail.example.com", "_ma il", TC_TLV_INVALID, 0},
+      {"_mail.example.com", ".example.com", TC_TLV_INVALID, 0},
+      {"_mail.example.com", "_mail..example.com", TC_TLV_INVALID, 0},
+      {"_mail.example.com", "*.example.com", TC_TLV_INVALID, 0},
+      {"_mail.*.example.com", "example.com", TC_TLV_UNSUPPORTED, 0},
+      {"_mail.*.example.com", "_mail", TC_TLV_UNSUPPORTED, 0}};
+  static const OtherConstraint wrong_tag[] = {
+      {"_mail.example.com", "example.com", TC_TLV_INVALID, 0}};
+  srv_constraints(0x16, cases, sizeof cases / sizeof *cases);
+  /* SRVName is an IA5String. A UTF8String base is malformed. */
+  srv_constraints(0x0c, wrong_tag, sizeof wrong_tag / sizeof *wrong_tag);
+  return MUNIT_OK;
+}
+
+/* A subtree speaks only about its own type-id. Types without a comparison
+ * rule fail closed. */
+TC_TEST(other_name_types)
+{
+  static const struct {
+    const uint8_t *name_type, *base_type;
+    size_t name_length, base_length;
+    int excluded;
+    TC_TLV_result status;
+    int permitted;
+  } cases[] = {
+      /* The same type without a rule, in either list. */
+      {upn_type, upn_type, sizeof upn_type, sizeof upn_type, 0, TC_TLV_UNSUPPORTED, 99},
+      {upn_type, upn_type, sizeof upn_type, sizeof upn_type, 1, TC_TLV_UNSUPPORTED, 99},
+      {fascn_type, fascn_type, sizeof fascn_type, sizeof fascn_type, 0, TC_TLV_UNSUPPORTED, 99},
+      {fascn_type, fascn_type, sizeof fascn_type, sizeof fascn_type, 1, TC_TLV_UNSUPPORTED, 99},
+      /* The PIV and TWIC FASC-N type-ids name the same form (TWIC Part 2 v5
+       * section 6), so a subtree of either applies to both. */
+      {fascn_type, twic_fascn_type, sizeof fascn_type, sizeof twic_fascn_type, 0,
+       TC_TLV_UNSUPPORTED, 99},
+      {fascn_type, twic_fascn_type, sizeof fascn_type, sizeof twic_fascn_type, 1,
+       TC_TLV_UNSUPPORTED, 99},
+      {twic_fascn_type, fascn_type, sizeof twic_fascn_type, sizeof fascn_type, 0,
+       TC_TLV_UNSUPPORTED, 99},
+      {twic_fascn_type, fascn_type, sizeof twic_fascn_type, sizeof fascn_type, 1,
+       TC_TLV_UNSUPPORTED, 99},
+      {twic_fascn_type, twic_fascn_type, sizeof twic_fascn_type, sizeof twic_fascn_type, 1,
+       TC_TLV_UNSUPPORTED, 99},
+      {twic_card_auth_type, fascn_type, sizeof twic_card_auth_type, sizeof fascn_type, 1, TC_TLV_OK,
+       1},
+      /* Another type leaves the name alone, so it restricts nothing. */
+      {fascn_type, upn_type, sizeof fascn_type, sizeof upn_type, 0, TC_TLV_OK, 1},
+      {fascn_type, upn_type, sizeof fascn_type, sizeof upn_type, 1, TC_TLV_OK, 1},
+      {upn_type, srv_type, sizeof upn_type, sizeof srv_type, 0, TC_TLV_OK, 1},
+  };
+  TC_TLV_frame frames[8];
+  const TC_X509_constraint_workspace scratch = {{frames, 8}, NULL};
+  const TC_TLV_limits deep = {1024, 1024, 32, 8};
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    uint8_t name_bytes[64], list[64];
+    TC_X509_general_name name = {0};
+    name.value =
+        other_name_contents(name_bytes, cases[i].name_type, cases[i].name_length, 0x0c, "value");
+    /* GeneralSubtree { base [0] otherName } */
+    const TC_bytes base =
+        other_name_contents(list + 4, cases[i].base_type, cases[i].base_length, 0x0c, "value");
+    list[0] = 0x30;
+    list[1] = (uint8_t)(base.length + 2);
+    list[2] = 0xa0;
+    list[3] = (uint8_t)base.length;
+    const TC_bytes subtrees = {list, base.length + 4};
+    const TC_X509_name_constraints constraints = {
+        cases[i].excluded ? (TC_bytes){NULL, 0} : subtrees,
+        cases[i].excluded ? subtrees : (TC_bytes){NULL, 0}};
+    size_t work = 10000;
+    int permitted = 99;
+    munit_assert_int(
+        TC_X509_name_constraints_check(&name, &constraints, &deep, &scratch, &work, &permitted), ==,
+        cases[i].status);
+    munit_assert_int(permitted, ==, cases[i].permitted);
+  }
+  return MUNIT_OK;
+}
+
 /* Reader init binds input and frames. A reader struct aliasing either would
  * be overwritten while next reads through it, so init rejects the overlap. */
 typedef enum { INIT_NAMES, INIT_CONTENTS, INIT_SUBTREES } reader_init_kind;
@@ -1191,6 +1354,8 @@ int main(int argc, char** argv)
       {"/dns-constraints", dns_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/dns-leading-period-lists", dns_leading_period_lists, NULL, NULL, MUNIT_TEST_OPTION_NONE,
        NULL},
+      {"/srv-name-constraints", srv_name_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/other-name-types", other_name_types, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/dns-wildcard-lists", dns_wildcard_lists, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/mail-constraints", mail_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/uri-constraints", uri_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

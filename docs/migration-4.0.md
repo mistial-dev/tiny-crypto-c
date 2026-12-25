@@ -33,6 +33,14 @@ An email constraint with an `@` that is not a valid mailbox used to give
 `TC_X509_PATH_UNSUPPORTED` and now gives `TC_X509_PATH_INVALID`. A valid mailbox constraint is
 still unsupported ([#105](https://github.com/mistial-dev/tiny-crypto-c/issues/105)).
 
+## otherName constraints
+
+An otherName constraint used to make any certificate with any otherName unsupported. It now applies
+only to names with the same type-id, where the PIV and TWIC FASC-N count as one, and SRVName
+constraints are evaluated. A certificate with
+another type of otherName can now be valid, or invalid under its other constraints. No option
+restores the earlier result ([#106](https://github.com/mistial-dev/tiny-crypto-c/issues/106)).
+
 ## Trust anchor certificates
 
 An anchor record built from a certificate now fails path validation with `TC_X509_PATH_INVALID` when

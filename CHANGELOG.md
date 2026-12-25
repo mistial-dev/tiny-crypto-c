@@ -48,6 +48,10 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   intermediates in a path. Self-issued certificates are free, as in RFC 5280 section 6.1.4(l), and
   `max_certificates` remains the resource bound.
   ([#103](https://github.com/mistial-dev/tiny-crypto-c/issues/103))
+- SRVName otherName constraints (RFC 4985 section 4). An otherName constraint now applies only to
+  names with its type-id. The PIV and TWIC FASC-N type-ids count as one. Types without a published
+  comparison rule stay unsupported.
+  ([#106](https://github.com/mistial-dev/tiny-crypto-c/issues/106))
 - Wildcard dNSName SANs are evaluated under name constraints. Every name a wildcard stands for must
   be permitted and none may be excluded. A `*` in a constraint is now invalid.
   ([#104](https://github.com/mistial-dev/tiny-crypto-c/issues/104))

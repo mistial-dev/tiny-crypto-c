@@ -77,6 +77,16 @@ TC_TEST(names)
   munit_assert_int(TC_FFI_x509_name_match(TC_FFI_X509_MATCH_GENERAL_WITHIN, SPAN(wildcard),
                                           SPAN(partial), limits, &work, &scratch, 256, &ok),
                    ==, TC_FFI_UNSUPPORTED);
+  /* RFC 4985 section 4: SRVName "_mail.test.org" under the domain "test.org". */
+  const uint8_t srv[] = {0xa0, 28,  6,    8,   0x2b, 6,   1,   5,   5,   7,
+                         8,    7,   0xa0, 16,  0x16, 14,  '_', 'm', 'a', 'i',
+                         'l',  '.', 't',  'e', 's',  't', '.', 'o', 'r', 'g'};
+  const uint8_t srv_base[] = {0x30, 24,   0xa0, 22,   6, 8,   0x2b, 6,   1,   5,   5,   7,   8,
+                              7,    0xa0, 10,   0x16, 8, 't', 'e',  's', 't', '.', 'o', 'r', 'g'};
+  munit_assert_int(TC_FFI_x509_name_match(TC_FFI_X509_MATCH_GENERAL_WITHIN, SPAN(srv),
+                                          SPAN(srv_base), limits, &work, &scratch, 256, &ok),
+                   ==, TC_FFI_OK);
+  munit_assert_uint32(ok, ==, 1);
   ok = 7;
   munit_assert_int(TC_FFI_x509_name_match(TC_FFI_X509_MATCH_EQUAL, SPAN(name), SPAN(lower), limits,
                                           &work, &scratch, SIZE_MAX, &ok),

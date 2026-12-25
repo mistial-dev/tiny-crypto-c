@@ -77,7 +77,8 @@ TC_CPP_NODISCARD inline result name_within(bytes name, bytes subtree, const limi
 
 #if TC_X509_NAME_SELECTED(GENERAL_WITHIN)
 /** Test a decoded name against one subtree. Different name forms do not match, except
- * SmtpUTF8Mailbox otherName follows rfc822Name constraints (RFC 9598). */
+ * SmtpUTF8Mailbox otherName follows rfc822Name constraints (RFC 9598). Wildcard, otherName,
+ * leading-period and failure rules are those of TC_X509_general_name_within. */
 TC_CPP_NODISCARD inline result general_name_within(const ::TC_X509_general_name& name,
                                                    const ::TC_X509_general_subtree& subtree,
                                                    const limits& bounds,
@@ -90,7 +91,8 @@ TC_CPP_NODISCARD inline result general_name_within(const ::TC_X509_general_name&
 
 #if TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
 /** Check one decoded name against one certificate's constraint lists. A name must match at
- * least one permitted subtree of its form, if any, and no excluded subtree. */
+ * least one permitted subtree of its form, if any, and no excluded subtree. A wildcard dNSName
+ * needs one permitted subtree holding all of its names and no excluded one holding any. */
 TC_CPP_NODISCARD inline result check_name_constraints(const ::TC_X509_general_name& name,
                                                       const ::TC_X509_name_constraints& constraints,
                                                       const limits& bounds,

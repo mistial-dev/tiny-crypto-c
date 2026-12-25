@@ -113,6 +113,24 @@ breaks the [profile](#certificate-profile). Under `TC_X509_PATH_ALLOW_PROFILE_VI
 `TC_X509_PATH_UNSUPPORTED` when they apply to a name in the path. Examples are mailbox
 constraints, partial wildcards and subtrees with a nondefault minimum or maximum.
 
+### otherName constraints
+
+A constraint on an otherName applies to names with the same type-id and to no others. A permitted
+user principal name subtree therefore says nothing about a FASC-N in the same certificate.
+
+| Type-id | Name                                  | Result under a constraint of its type   |
+| ------- | ------------------------------------- | --------------------------------------- |
+| SRVName | `1.3.6.1.5.5.7.8.7` (RFC 4985)        | Matched by RFC 4985 section 4           |
+| Other   | User principal name, FASC-N and so on | `TC_X509_PATH_UNSUPPORTED`, fail closed |
+
+An SRVName constraint is `_service.domain`, `_service` or `domain`. The service compares ignoring
+case and the domain holds its subdomains. RFC 5280 leaves otherName constraints undefined, and no
+published rule covers the Microsoft user principal name or the PIV and TWIC FASC-N, so the library
+does not guess one. The PIV and TWIC FASC-N type-ids, `2.16.840.1.101.3.6.6` and
+`1.3.6.1.4.1.29138.6.6`, count as one type (TWIC Part 2 v5 section 6). A subtree of either applies
+to a name of the other, with or without TWIC support, and gives `TC_X509_PATH_UNSUPPORTED`.
+SmtpUTF8Mailbox names are constrained through rfc822Name (RFC 9598).
+
 ### Email constraints
 
 An email constraint names a host (`example.com`) or a domain (`.example.com`). It applies to

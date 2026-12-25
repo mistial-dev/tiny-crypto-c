@@ -11,7 +11,7 @@
 #include "piv_oid_rows_internal.h"
 
 /* 2.16.840.1.101.3 */
-static const uint8_t piv_root[] = {0x60, 0x86, 0x48, 1, 0x65, 3};
+static const uint8_t piv_root[] = {TC_OID_PIV_ROOT};
 
 /* SP 800-73 CMS, SAN, and CardAuth EKU OIDs shared across PIV, PIV-I, and CIV. */
 static const oid_row shared_piv_oids[] = {

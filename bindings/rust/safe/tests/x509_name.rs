@@ -195,7 +195,13 @@ fn dns_subtrees_match_the_native_vectors_and_bound_work() {
     let Some(cases) = c_byte_fixture::read_text("x509/name_dns_vectors.inc") else {
         return;
     };
-    for line in cases.lines().skip(1) {
+    // The vector file holds C comments between the cases.
+    let cases: Vec<_> = cases
+        .lines()
+        .filter(|line| line.starts_with("DNS_CASE("))
+        .collect();
+    assert!(!cases.is_empty());
+    for line in cases {
         let case = line
             .strip_prefix("DNS_CASE(")
             .unwrap()
@@ -229,6 +235,29 @@ fn dns_subtrees_match_the_native_vectors_and_bound_work() {
             }
         }
     }
+}
+
+#[cfg(tc_capability = "x509-name-general-within")]
+#[test]
+fn srv_name_subtrees_follow_rfc_4985() {
+    use tiny_crypto_rust::x509::name::{
+        general_within, GeneralNameKind, GeneralNameValue, SubtreeValue,
+    };
+    let other = |contents| GeneralNameValue {
+        kind: GeneralNameKind::OtherName,
+        contents,
+    };
+    // OtherName { id-on-dnsSRV, "_mail.test.org" } under the domain "test.org".
+    let name = other(b"\x06\x08+\x06\x01\x05\x05\x07\x08\x07\xa0\x10\x16\x0e_mail.test.org");
+    let subtree = SubtreeValue {
+        base: other(b"\x06\x08+\x06\x01\x05\x05\x07\x08\x07\xa0\x0a\x16\x08test.org"),
+        minimum: 0,
+        maximum: None,
+    };
+    assert_eq!(
+        general_within(name, subtree, LIMITS, None, &mut 10000),
+        Ok(true)
+    );
 }
 
 #[cfg(tc_capability = "x509-name-constraints-check")]

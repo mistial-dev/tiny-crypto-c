@@ -72,6 +72,10 @@ pub fn check(mode: &str) {
         names.general_within(&wildcard, &partial, &mut limits),
         Err(Error(TC_FFI_UNSUPPORTED))
     );
+    // RFC 4985 section 4: SRVName "_mail.test.org" under the domain "test.org".
+    let srv = decode_hex("a01c06082b06010505070807a010160e5f6d61696c2e746573742e6f7267");
+    let srv_base = decode_hex("3018a01606082b06010505070807a00a1608746573742e6f7267");
+    assert_eq!(names.general_within(&srv, &srv_base, &mut limits), Ok(true));
     let invalid = Error(TC_FFI_INVALID);
     let two_names = [host.as_slice(), outside.as_slice()].concat();
     let two_rules = subtree.repeat(2);

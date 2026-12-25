@@ -1228,6 +1228,17 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_add_c_test(test_x509_name tiny-crypto-c-test-pki tests/x509/name.c)
   tc_add_c_test(test_x509_name_ascii tiny-crypto-c-test-pki tests/x509/name.c src/unicode.c)
   target_compile_definitions(test_x509_name_ascii PRIVATE TC_X509_NAME_UNICODE=0)
+  # Name constraints apply the PIV and TWIC identifier pairs without TWIC support.
+  tc_add_test_library(tiny-crypto-c-test-x509-no-twic src/common.c src/tlv.c src/tlv_walk.c
+    src/der.c src/x509.c src/x509_time.c src/x509_ext.c src/x509_name.c
+    src/x509_name_constraints.c src/pki_tree.c src/pki_octets.c src/pki_spans.c src/asn1_string.c
+    src/pki_signature_oid.c src/pki_storage.c src/pki_key.c src/x509_signature.c src/x509_key.c
+    src/hash_info.c
+    src/unicode.c)
+  target_compile_definitions(tiny-crypto-c-test-x509-no-twic PUBLIC
+    TC_ENABLE_TLV=1 TC_ENABLE_DER=1 TC_TLV_ENABLE_BER=1 TC_ENABLE_X509=1 TC_ENABLE_X509_PATH=1
+    TC_ENABLE_TWIC=0 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
+  tc_add_c_test(test_x509_name_no_twic tiny-crypto-c-test-x509-no-twic tests/x509/name.c)
   tc_add_c_test(test_x509_signature tiny-crypto-c-test-pki tests/x509/signature.c)
   tc_add_c_test(test_x509_time tiny-crypto-c-test-pki tests/x509/time.c)
   if(UNIX)

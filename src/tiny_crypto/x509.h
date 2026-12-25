@@ -489,7 +489,19 @@ TC_TLV_result TC_X509_general_subtree_next(TC_X509_general_subtrees_reader* read
 #if TC_X509_NAME_SELECTED(GENERAL_WITHIN)
 /** Test a decoded name against one subtree. Different name forms do not match,
  * except SmtpUTF8Mailbox otherName follows rfc822Name constraints (RFC 9598).
- * Supports directoryName, dNSName, rfc822Name, URI and CIDR iPAddress ranges.
+ * Supports directoryName, dNSName, rfc822Name, URI, CIDR iPAddress ranges and
+ * the SRVName otherName.
+ *
+ * otherName compares the type-id first. A subtree of another type-id does not
+ * apply: *matched is 0, and name_constraints_check does not count it as a
+ * permitted subtree for the name. SRVName (1.3.6.1.5.5.7.8.7) follows RFC 4985
+ * section 4: a constraint gives "_service.domain", "_service" or "domain". The
+ * service compares ignoring case and the domain holds its subdomains. No other
+ * type-id has a published comparison rule, so a name under a subtree of its own
+ * type returns UNSUPPORTED. This includes the user principal name and the
+ * FASC-N. The PIV and TWIC FASC-N type-ids (TWIC Part 2 v5 section 6) count as
+ * one type in every build.
+ *
  * DNS constraints include the base domain and its subdomains. A dNSName
  * constraint with a leading dot is INVALID, because RFC 5280 section 4.2.1.10
  * gives that form to URI and email constraints only.
