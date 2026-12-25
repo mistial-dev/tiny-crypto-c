@@ -6,7 +6,7 @@
     ],
     [
       "TC_EXPECTED_CONFIG_FINGERPRINT",
-      "0x95438f7b5e580185ULL"
+      "0x9451624d3e8e5d2eULL"
     ]
   ],
   "defines": {
@@ -75,9 +75,9 @@
     "TC_AES_SIV_SEAL_WIDTHS": 8,
     "TC_AES_TINY": 0,
     "TC_AES_WIDE_OPS": 0,
-    "TC_AN10922_ENABLE_AES128": 0,
-    "TC_AN10922_ENABLE_TDEA2": 0,
-    "TC_AN10922_ENABLE_TDEA3": 0,
+    "TC_AN10922_ENABLE_AES128": 1,
+    "TC_AN10922_ENABLE_TDEA2": 1,
+    "TC_AN10922_ENABLE_TDEA3": 1,
     "TC_APDU_ENABLE_CHANNEL": 0,
     "TC_APDU_ENABLE_COMMAND": 0,
     "TC_APDU_ENABLE_RESPONSE": 0,
@@ -87,8 +87,8 @@
     "TC_CMS_SIGNER_PATH_HASH_ALGORITHMS": 32,
     "TC_CMS_VERIFY_CONTENT_HASH_ALGORITHMS": 32,
     "TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS": 32,
-    "TC_CRC_ENABLE_16": 0,
-    "TC_CRC_ENABLE_32": 0,
+    "TC_CRC_ENABLE_16": 1,
+    "TC_CRC_ENABLE_32": 1,
     "TC_CREDENTIAL_FORMAT_OPERATIONS": 1024,
     "TC_DER_OPERATIONS": 1048575,
     "TC_DES_BINDING_BLOCK_DECRYPT_WIDTHS": 0,
@@ -127,6 +127,7 @@
     "TC_DES_CMAC_TDEA3_GENERATE_ONESHOT": 0,
     "TC_DES_CMAC_TDEA3_GENERATE_STREAM": 0,
     "TC_DES_CMAC_TDEA3_VERIFY": 0,
+    "TC_DES_CONTEXT_MAX_KEYS": 3,
     "TC_DES_ENABLE_CBC": 1,
     "TC_DES_ENABLE_CBC_DECRYPT": 1,
     "TC_DES_ENABLE_CBC_DECRYPT_INVERSE": 1,
@@ -210,9 +211,10 @@
     "TC_EC_WORD_MODE": 1,
     "TC_ENABLE_AAMVA": 0,
     "TC_ENABLE_AES": 1,
-    "TC_ENABLE_AN10922": 0,
+    "TC_ENABLE_AN10922": 1,
     "TC_ENABLE_APDU": 0,
     "TC_ENABLE_BLAKE2": 0,
+    "TC_ENABLE_BLOWFISH": 0,
     "TC_ENABLE_CHACHA20": 0,
     "TC_ENABLE_CMS": 0,
     "TC_ENABLE_CMS_ATTRIBUTES_BER": 0,
@@ -226,7 +228,7 @@
     "TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT": 0,
     "TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST": 0,
     "TC_ENABLE_CMS_VALIDATION": 0,
-    "TC_ENABLE_CRC": 0,
+    "TC_ENABLE_CRC": 1,
     "TC_ENABLE_CREDENTIAL": 0,
     "TC_ENABLE_DER": 0,
     "TC_ENABLE_DES": 1,
@@ -245,6 +247,7 @@
     "TC_ENABLE_KEY_CHALLENGE": 0,
     "TC_ENABLE_KMAC256": 0,
     "TC_ENABLE_LDS": 0,
+    "TC_ENABLE_LRP": 0,
     "TC_ENABLE_MD5": 0,
     "TC_ENABLE_OSDP_SC": 0,
     "TC_ENABLE_PBKDF2": 0,
@@ -582,8 +585,11 @@
     "src/des_modes.c",
     "src/des_mac.c",
     "src/des_bindings.c",
+    "src/an10922.c",
     "src/des.c",
     "src/aes_modes.c",
-    "src/block_modes.c"
+    "src/block_modes.c",
+    "src/crc.c",
+    "src/mac_core.c"
   ]
 }

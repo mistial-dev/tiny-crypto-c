@@ -9,11 +9,16 @@
 #include <tiny_crypto/des.h>
 #include "block_cipher_internal.h"
 
-/* 8 bytes selects single DES. 16 and 24 bytes select TDEA when it is built. */
+enum { TC_DES_SCHEDULE_SINGLE, TC_DES_SCHEDULE_FULL, TC_DES_SCHEDULE_REUSE_FIRST };
+
 static inline int tc_des_ctx_keylen_supported(size_t keylen)
 {
-#if TC_DES_ENABLE_TDES
-  if (keylen == TC_DES_KEYLEN_2KEY || keylen == TC_DES_KEYLEN_3KEY)
+#if TC_DES_CONTEXT_KEYS >= 2
+  if (keylen == TC_DES_KEYLEN_2KEY)
+    return 1;
+#endif
+#if TC_DES_CONTEXT_KEYS >= 3
+  if (keylen == TC_DES_KEYLEN_3KEY)
     return 1;
 #endif
   return keylen == TC_DES_KEYLEN;
@@ -86,7 +91,7 @@ void tc_des_cmac_kdf_clear(struct TC_DES_CMAC_ctx* ctx);
 TC_status tc_des_cmac_final_keep(struct TC_DES_CMAC_ctx* ctx, uint8_t* tag);
 #endif
 
-/* A DES schedule, or a TDEA bundle when triple, borrowed by a descriptor. */
+/* The descriptor borrows subkeys and carries their layout. */
 typedef struct {
   const void* schedule;
   int triple;

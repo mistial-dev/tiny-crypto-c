@@ -60,7 +60,7 @@ The table shows bytes with the uFBT Arm GCC 12.3.1 toolchain.
 | aes128-cmac   |  2312 |          0 |           272 |      2012 |
 | 3des-cbc      |  2784 |          0 |           392 |      1008 |
 | p256-verify   |  4193 |          3 |          1160 |      1852 |
-| desfire       |  5040 |          0 |           496 |      1608 |
+| desfire       |  7184 |          0 |           512 |      3080 |
 
 GCC `-fstack-usage` reports individual function frames. The sum includes
 every compiled probe and library frame, even mutually exclusive functions and

@@ -68,8 +68,22 @@ The PBKDF2 probe uses two iterations to exercise the test vector. Choose the
 application's work factor separately and bound the iteration count before calling.
 
 The Flipper `desfire` preset selects the primitives dfc-core calls directly.
-It includes AES-128 CBC, DES and TDEA ECB and CBC, and inverse CBC. The CMake
-`desfire` target also enables AES ECB, CMAC, AN10922 and CRC.
+It includes AES-128 CBC, DES and TDEA ECB, CBC and inverse CBC, AN10922 key
+diversification, and CRC-16 and CRC-32. The CMake `desfire` target also enables
+standalone AES ECB and AES/DES CMAC.
+
+For D40 chaining, the reader uses `TC_DES_CBC_encrypt_inverse` on send and
+`TC_DES_CBC_decrypt` on receive. The card uses `TC_DES_CBC_encrypt` on send and
+`TC_DES_CBC_decrypt_inverse` on receive. Each call transforms whole blocks in
+place. The caller selects the IV and handles session state, framing, padding,
+and checksums. The native DES tests replay cryptograms from the `dfc-core`
+EV3 handshake capture.
+
+Firmware that only uses D40 can generate its configuration with the `desfire`
+preset and `TC_DES_CONTEXT_MAX_KEYS=d40` as a selector override. The setting
+accepts both D40 key lengths and saves one schedule per context. Use that same
+generated configuration across the library and application. The stock preset
+keeps three-key support.
 
 ```sh
 port=lib/tiny-crypto-c/ports/flipper

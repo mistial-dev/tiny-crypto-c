@@ -57,26 +57,22 @@ typedef struct TC_DES_key_bundle {
   TC_DES_round_key schedule[48];
 } TC_DES_key_bundle;
 
-/* Round subkeys held by TC_DES_ctx: one schedule for single DES, three for
- * TDEA when TC_DES_ENABLE_TDES is set. */
-#if TC_DES_ENABLE_TDES
-#define TC_DES_CTX_SUBKEYS 48
-#else
-#define TC_DES_CTX_SUBKEYS 16
-#endif
+/* Sixteen round subkeys for each stored DES schedule. */
+#define TC_DES_CTX_SUBKEYS (16 * TC_DES_CONTEXT_KEYS)
 
 /**
  * @brief DES and TDEA context.
  *
  * TC_DES_init selects the cipher from the key length: 8 bytes for single
- * DES, or 16 and 24 bytes for two- and three-key TDEA when TC_DES_ENABLE_TDES
- * is set. TDEA encrypts as E(K1), D(K2), E(K3) (SP 800-67 Rev. 2 section
+ * DES, or 16 and 24 bytes for two- and three-key TDEA when allowed by
+ * TC_DES_ENABLE_TDES and TC_DES_CONTEXT_MAX_KEYS. TDEA encrypts as
+ * E(K1), D(K2), E(K3) (SP 800-67 Rev. 2 section
  * 3). A two-key bundle uses K3 = K1. The context is caller-owned.
  * Fields are private. Clear it with TC_DES_ctx_clear when its lifetime ends.
  */
 struct TC_DES_ctx {
   TC_DES_round_key schedule[TC_DES_CTX_SUBKEYS];
-  uint8_t triple; /* 1 when schedule holds a K1, K2, K3 TDEA bundle. */
+  uint8_t triple; /* Schedule layout, defined by des_internal.h. */
   uint8_t active;
 #if TC_DES_NEEDS_IV
   uint8_t iv[TC_DES_BLOCKLEN];
@@ -126,7 +122,7 @@ void TC_DES_ctx_clear(struct TC_DES_ctx* ctx);
  * @param ctx Caller-owned context.
  * @param key Key bytes. They must not overlap ctx.
  * @param keylen TC_DES_KEYLEN, or TC_DES_KEYLEN_2KEY or TC_DES_KEYLEN_3KEY
- *        when TC_DES_ENABLE_TDES is set.
+ *        when permitted by TC_DES_ENABLE_TDES and TC_DES_CONTEXT_MAX_KEYS.
  * @return TC_OK, or TC_ERROR for a NULL argument, another key length, a key
  *         that overlaps ctx, or a key refused under TC_DES_REJECT_WEAK_KEYS.
  *         A NULL ctx, or a key inside ctx, leaves ctx unchanged. Every other

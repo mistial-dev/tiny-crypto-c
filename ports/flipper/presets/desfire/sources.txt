@@ -3,6 +3,9 @@ src/aes.c
 src/des_modes.c
 src/des_mac.c
 src/des_bindings.c
+src/an10922.c
 src/des.c
 src/aes_modes.c
 src/block_modes.c
+src/crc.c
+src/mac_core.c

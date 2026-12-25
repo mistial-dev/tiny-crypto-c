@@ -168,15 +168,6 @@
 #if !defined(TC_AES_WIDE_OPS) || TC_AES_WIDE_OPS != 0
 #error "TC_AES_WIDE_OPS mismatch"
 #endif
-#if !defined(TC_AN10922_ENABLE_AES128) || TC_AN10922_ENABLE_AES128 != 0
-#error "TC_AN10922_ENABLE_AES128 mismatch"
-#endif
-#if !defined(TC_AN10922_ENABLE_TDEA2) || TC_AN10922_ENABLE_TDEA2 != 0
-#error "TC_AN10922_ENABLE_TDEA2 mismatch"
-#endif
-#if !defined(TC_AN10922_ENABLE_TDEA3) || TC_AN10922_ENABLE_TDEA3 != 0
-#error "TC_AN10922_ENABLE_TDEA3 mismatch"
-#endif
 #if !defined(TC_APDU_ENABLE_CHANNEL) || TC_APDU_ENABLE_CHANNEL != 0
 #error "TC_APDU_ENABLE_CHANNEL mismatch"
 #endif
@@ -203,12 +194,6 @@
 #endif
 #if !defined(TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS) || TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS != 32
 #error "TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS mismatch"
-#endif
-#if !defined(TC_CRC_ENABLE_16) || TC_CRC_ENABLE_16 != 0
-#error "TC_CRC_ENABLE_16 mismatch"
-#endif
-#if !defined(TC_CRC_ENABLE_32) || TC_CRC_ENABLE_32 != 0
-#error "TC_CRC_ENABLE_32 mismatch"
 #endif
 #if !defined(TC_CREDENTIAL_FORMAT_OPERATIONS) || TC_CREDENTIAL_FORMAT_OPERATIONS != 1024
 #error "TC_CREDENTIAL_FORMAT_OPERATIONS mismatch"
@@ -323,6 +308,9 @@
 #endif
 #if !defined(TC_DES_CMAC_TDEA3_VERIFY) || TC_DES_CMAC_TDEA3_VERIFY != 0
 #error "TC_DES_CMAC_TDEA3_VERIFY mismatch"
+#endif
+#if !defined(TC_DES_CONTEXT_MAX_KEYS) || TC_DES_CONTEXT_MAX_KEYS != 3
+#error "TC_DES_CONTEXT_MAX_KEYS mismatch"
 #endif
 #if !defined(TC_DES_ENABLE_CFB1) || TC_DES_ENABLE_CFB1 != 0
 #error "TC_DES_ENABLE_CFB1 mismatch"
@@ -519,11 +507,11 @@
 #if !defined(TC_ENABLE_AAMVA) || TC_ENABLE_AAMVA != 0
 #error "TC_ENABLE_AAMVA mismatch"
 #endif
-#if !defined(TC_ENABLE_AN10922) || TC_ENABLE_AN10922 != 0
-#error "TC_ENABLE_AN10922 mismatch"
-#endif
 #if !defined(TC_ENABLE_APDU) || TC_ENABLE_APDU != 0
 #error "TC_ENABLE_APDU mismatch"
+#endif
+#if !defined(TC_ENABLE_BLOWFISH) || TC_ENABLE_BLOWFISH != 0
+#error "TC_ENABLE_BLOWFISH mismatch"
 #endif
 #if !defined(TC_ENABLE_CMS) || TC_ENABLE_CMS != 0
 #error "TC_ENABLE_CMS mismatch"
@@ -560,9 +548,6 @@
 #endif
 #if !defined(TC_ENABLE_CMS_VALIDATION) || TC_ENABLE_CMS_VALIDATION != 0
 #error "TC_ENABLE_CMS_VALIDATION mismatch"
-#endif
-#if !defined(TC_ENABLE_CRC) || TC_ENABLE_CRC != 0
-#error "TC_ENABLE_CRC mismatch"
 #endif
 #if !defined(TC_ENABLE_CREDENTIAL) || TC_ENABLE_CREDENTIAL != 0
 #error "TC_ENABLE_CREDENTIAL mismatch"
@@ -605,6 +590,9 @@
 #endif
 #if !defined(TC_ENABLE_LDS) || TC_ENABLE_LDS != 0
 #error "TC_ENABLE_LDS mismatch"
+#endif
+#if !defined(TC_ENABLE_LRP) || TC_ENABLE_LRP != 0
+#error "TC_ENABLE_LRP mismatch"
 #endif
 #if !defined(TC_ENABLE_MD5) || TC_ENABLE_MD5 != 0
 #error "TC_ENABLE_MD5 mismatch"

@@ -8,11 +8,11 @@
 
 #define TC_USER_CONFIG_CHECK "tc_user_config_check.h"
 
-#define TC_CONFIG_FINGERPRINT 0x95438f7b5e580185ULL
+#define TC_CONFIG_FINGERPRINT 0x9451624d3e8e5d2eULL
 
 #define TC_PRESET_DESFIRE 1
 
-#include <tiny_crypto/tc_presets_a6010b811ac4428a_defaults.h>
+#include <tiny_crypto/tc_presets_19c99008230a5d7d_defaults.h>
 #ifndef TC_AES_CMAC_GENERATE_ONESHOT_WIDTHS
 #define TC_AES_CMAC_GENERATE_ONESHOT_WIDTHS 0
 #endif
@@ -42,6 +42,21 @@
 #endif
 #ifndef TC_AES_ENABLE_ECB_ENCRYPT
 #define TC_AES_ENABLE_ECB_ENCRYPT 0
+#endif
+#ifndef TC_AN10922_ENABLE_AES128
+#define TC_AN10922_ENABLE_AES128 1
+#endif
+#ifndef TC_AN10922_ENABLE_TDEA2
+#define TC_AN10922_ENABLE_TDEA2 1
+#endif
+#ifndef TC_AN10922_ENABLE_TDEA3
+#define TC_AN10922_ENABLE_TDEA3 1
+#endif
+#ifndef TC_CRC_ENABLE_16
+#define TC_CRC_ENABLE_16 1
+#endif
+#ifndef TC_CRC_ENABLE_32
+#define TC_CRC_ENABLE_32 1
 #endif
 #ifndef TC_DES_ENABLE_CBC
 #define TC_DES_ENABLE_CBC 1
@@ -97,11 +112,17 @@
 #ifndef TC_ENABLE_AES
 #define TC_ENABLE_AES 1
 #endif
+#ifndef TC_ENABLE_AN10922
+#define TC_ENABLE_AN10922 1
+#endif
 #ifndef TC_ENABLE_BLAKE2
 #define TC_ENABLE_BLAKE2 0
 #endif
 #ifndef TC_ENABLE_CHACHA20
 #define TC_ENABLE_CHACHA20 0
+#endif
+#ifndef TC_ENABLE_CRC
+#define TC_ENABLE_CRC 1
 #endif
 #ifndef TC_ENABLE_DES
 #define TC_ENABLE_DES 1
@@ -178,6 +199,6 @@
 #ifndef TC_SHA512_PUBLIC_ONESHOT
 #define TC_SHA512_PUBLIC_ONESHOT 0
 #endif
-#define TC_MANIFEST_SHA256 "77081ea98b88989e3c56f494d3efeb081f6361921e109f2867e68f22cb1e2bb1"
+#define TC_MANIFEST_SHA256 "b73d033e24629bea3e2ff68231c7da73537b63f015a410ad3098c331489c1304"
 #endif
 // clang-format on

@@ -168,15 +168,6 @@
 #ifndef TC_AES_WIDE_OPS
 #define TC_AES_WIDE_OPS 0
 #endif
-#ifndef TC_AN10922_ENABLE_AES128
-#define TC_AN10922_ENABLE_AES128 0
-#endif
-#ifndef TC_AN10922_ENABLE_TDEA2
-#define TC_AN10922_ENABLE_TDEA2 0
-#endif
-#ifndef TC_AN10922_ENABLE_TDEA3
-#define TC_AN10922_ENABLE_TDEA3 0
-#endif
 #ifndef TC_APDU_ENABLE_CHANNEL
 #define TC_APDU_ENABLE_CHANNEL 0
 #endif
@@ -203,12 +194,6 @@
 #endif
 #ifndef TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS
 #define TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS 32
-#endif
-#ifndef TC_CRC_ENABLE_16
-#define TC_CRC_ENABLE_16 0
-#endif
-#ifndef TC_CRC_ENABLE_32
-#define TC_CRC_ENABLE_32 0
 #endif
 #ifndef TC_CREDENTIAL_FORMAT_OPERATIONS
 #define TC_CREDENTIAL_FORMAT_OPERATIONS 1024
@@ -323,6 +308,9 @@
 #endif
 #ifndef TC_DES_CMAC_TDEA3_VERIFY
 #define TC_DES_CMAC_TDEA3_VERIFY 0
+#endif
+#ifndef TC_DES_CONTEXT_MAX_KEYS
+#define TC_DES_CONTEXT_MAX_KEYS 3
 #endif
 #ifndef TC_DES_ENABLE_CFB1
 #define TC_DES_ENABLE_CFB1 0
@@ -519,11 +507,11 @@
 #ifndef TC_ENABLE_AAMVA
 #define TC_ENABLE_AAMVA 0
 #endif
-#ifndef TC_ENABLE_AN10922
-#define TC_ENABLE_AN10922 0
-#endif
 #ifndef TC_ENABLE_APDU
 #define TC_ENABLE_APDU 0
+#endif
+#ifndef TC_ENABLE_BLOWFISH
+#define TC_ENABLE_BLOWFISH 0
 #endif
 #ifndef TC_ENABLE_CMS
 #define TC_ENABLE_CMS 0
@@ -560,9 +548,6 @@
 #endif
 #ifndef TC_ENABLE_CMS_VALIDATION
 #define TC_ENABLE_CMS_VALIDATION 0
-#endif
-#ifndef TC_ENABLE_CRC
-#define TC_ENABLE_CRC 0
 #endif
 #ifndef TC_ENABLE_CREDENTIAL
 #define TC_ENABLE_CREDENTIAL 0
@@ -605,6 +590,9 @@
 #endif
 #ifndef TC_ENABLE_LDS
 #define TC_ENABLE_LDS 0
+#endif
+#ifndef TC_ENABLE_LRP
+#define TC_ENABLE_LRP 0
 #endif
 #ifndef TC_ENABLE_MD5
 #define TC_ENABLE_MD5 0
