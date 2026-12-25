@@ -106,6 +106,36 @@ BOOLEAN_DEFAULT = (
 NEGATIVE_SERIAL = (
     "The serial number is negative (RFC 5280 section 4.1.2.2).")
 
+# Name matching and name constraint queries.
+TRAILING_DOT_BASE = (
+    "A constraint base with a trailing period is not in preferred name syntax, so the extension is invalid (RFC 5280 sections 4.2.1.6 and 4.2.1.10).")
+DOT_BASE = (
+    "A dNSName constraint with a leading period or an empty label is not a host name (RFC 5280 section 4.2.1.10).")
+DNS_SAN_SYNTAX = (
+    "The queried dNSName is not in preferred name syntax (RFC 5280 section 4.2.1.6).")
+PARTIAL_WILDCARD = (
+    "Only a whole leftmost wildcard label is evaluated. Other uses of '*' are unsupported (docs/x509-path.md).")
+EMPTY_QUERY = (
+    "The query is carried in a subjectAltName, where an empty name is invalid (RFC 5280 section 4.2.1.6).")
+NAME_FORM = (
+    "Constraints on x400Address, ediPartyName and registeredID are not implemented (RFC 5280 section 4.2.1.10, docs/x509-path.md).")
+MAILBOX_SYNTAX = (
+    "The mail name is not a mailbox, and a malformed name is invalid (RFC 5280 section 4.2.1.6).")
+MAIL_BASE = (
+    "The constraint base is empty, an address literal or has an empty local part, so it names no mailbox, host or domain (RFC 5280 section 4.2.1.10).")
+QUOTED_MAILBOX = (
+    "A quoted local part is a Mailbox, and its host is inside the permitted host (RFC 5280 sections 4.2.1.6 and 4.2.1.10). Upstream does not support the form.")
+EMAIL_STRING = (
+    "The subject emailAddress is not an IA5String (RFC 5280 section 4.1.2.6).")
+OTHER_NAME_VALUE = (
+    "The upstream otherName omits the [0] EXPLICIT wrapper (RFC 5280 section 4.2.1.6).")
+URI_BASE = (
+    "A URI constraint names a host or domain. The upstream base is a whole URI (RFC 5280 section 4.2.1.10).")
+UNPREPARED_VALUES = (
+    "Differing TeletexString values have no comparison rule, so the result is unsupported (RFC 5280 section 7.1, TC_X509_name_equal).")
+DC_SPACES = (
+    "domainComponent compares as a domain label, ignoring ASCII case only, so the padding spaces are significant (RFC 5280 section 7.3).")
+
 DEVIATIONS = {
     "boringssl/chain/expired-root/not-after":
         ("invalid", ANCHOR_EXPIRED),
@@ -371,6 +401,338 @@ DEVIATIONS = {
         ("limit", NAME_WORK),
     "openssl/verify/too-many-names-and-constraints-to-check-3":
         ("limit", NAME_WORK),
+    "boringssl/name_constraints/DNSNames/*":
+        ("unsupported", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/*.":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/*.*":
+        ("unsupported", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/*.*/without-trailing-period-base":
+        ("unsupported", PARTIAL_WILDCARD),
+    "boringssl/name_constraints/DNSNames/*./without-trailing-period-base":
+        ("invalid", DNS_SAN_SYNTAX),
+    "boringssl/name_constraints/DNSNames/*.alsopermitted.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/*.example2.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/*.excluded.permitted.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/*.foo.permitted.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/*.permitted.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/*/without-trailing-period-base":
+        ("unsupported", PARTIAL_WILDCARD),
+    "boringssl/name_constraints/DNSNames/*xcluded.permitted.example.com":
+        ("unsupported", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/*xcluded.permitted.example.com/without-trailing-period-base":
+        ("unsupported", PARTIAL_WILDCARD),
+    "boringssl/name_constraints/DNSNames/.*":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/.*/without-trailing-period-base":
+        ("invalid", DNS_SAN_SYNTAX),
+    "boringssl/name_constraints/DNSNames/a.excluded.permitted.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/a.extraneousexclusion.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/a.permitted.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/a.permitted.example3.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/a.permitted.example3.com.":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/a.stillnotpermitted.excluded.permitted.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/alsopermitted.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/apermitted.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/apermitted.example.com.":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/apermitted.example.com./without-trailing-period-base":
+        ("invalid", DNS_SAN_SYNTAX),
+    "boringssl/name_constraints/DNSNames/excl*ded.permitted.example.com":
+        ("unsupported", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/excl*ded.permitted.example.com/without-trailing-period-base":
+        ("unsupported", PARTIAL_WILDCARD),
+    "boringssl/name_constraints/DNSNames/exclude*.permitted.example.com":
+        ("unsupported", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/exclude*.permitted.example.com/without-trailing-period-base":
+        ("unsupported", PARTIAL_WILDCARD),
+    "boringssl/name_constraints/DNSNames/excluded.permitted.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/extraneousexclusion.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/other.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/other.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/permitted.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/permitted.example.com.":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/permitted.example.com./without-trailing-period-base":
+        ("invalid", DNS_SAN_SYNTAX),
+    "boringssl/name_constraints/DNSNames/permitted.example3.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/permitted.example3.com.":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/san-excluded-directoryname":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/san-excluded-dnsname":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/san-excluded-ipaddress":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/san-permitted":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNames/stillnotpermitted.excluded.permitted.example.com":
+        ("invalid", TRAILING_DOT_BASE),
+    "boringssl/name_constraints/DNSNamesExcludeAll/empty":
+        ("invalid", EMPTY_QUERY),
+    "boringssl/name_constraints/DNSNamesExcludeDot/foo.com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesExcludeDot/foo.permitted.example.com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesExcludeDot/permitted.example.com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesExcludeOnly/empty":
+        ("invalid", EMPTY_QUERY),
+    "boringssl/name_constraints/DNSNamesExcludedWithLeadingDot/*.bar.com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesExcludedWithLeadingDot/bar.com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesExcludedWithLeadingDot/com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesExcludedWithLeadingDot/foo.bar.com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesExcludedWithLeadingDot/foobar.com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesPermittedTwoDot/*.com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesPermittedTwoDot/com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesPermittedTwoDot/com.":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesPermittedTwoDot/foo.com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesPermittedWithLeadingDot/*.bar.com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesPermittedWithLeadingDot/bar.com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesPermittedWithLeadingDot/com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesPermittedWithLeadingDot/foo.bar.com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DNSNamesPermittedWithLeadingDot/foobar.com":
+        ("invalid", DOT_BASE),
+    "boringssl/name_constraints/DirectoryNamesExcludeAll/name-empty":
+        ("invalid", EMPTY_QUERY),
+    "boringssl/name_constraints/DirectoryNamesExcludeOnly/name-empty":
+        ("invalid", EMPTY_QUERY),
+    "boringssl/name_constraints/EdiPartyNamesInExcluded/san-edipartyname":
+        ("unsupported", NAME_FORM),
+    "boringssl/name_constraints/EdiPartyNamesInPermitted/san-edipartyname":
+        ("unsupported", NAME_FORM),
+    "boringssl/name_constraints/IsPermittedCertSubjectEmailAddressExcluded/name-us-arizona-email":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/IsPermittedCertSubjectEmailAddressExcluded/name-us-arizona-email-localpartcase":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/IsPermittedCertSubjectEmailAddressExcluded/name-us-arizona-email-multiple":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/IsPermittedCertSubjectEmailAddressIsNotOk/name-us-arizona-email":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/IsPermittedCertSubjectEmailAddressIsNotOk/name-us-arizona-email-localpartcase":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/IsPermittedCertSubjectEmailAddressIsNotOk/name-us-arizona-email-multiple":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/IsPermittedCertSubjectEmailAddressIsOk/name-us-arizona-email-invalidstring":
+        ("invalid", EMAIL_STRING),
+    "boringssl/name_constraints/IsPermittedCertSubjectEmailAddressNoEmailConstraint/name-us-arizona-email-invalidstring":
+        ("invalid", EMAIL_STRING),
+    "boringssl/name_constraints/OtherNamesInExcluded/san-othername":
+        ("invalid", OTHER_NAME_VALUE),
+    "boringssl/name_constraints/OtherNamesInPermitted/san-othername":
+        ("invalid", OTHER_NAME_VALUE),
+    "boringssl/name_constraints/QuotedRfc822SanMatchesQuotedPermitted/san-rfc822name-quoted":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/QuotedRfc822SanWithNoRfc822Constraints/san-rfc822name-quoted":
+        ("invalid", OTHER_NAME_VALUE),
+    "boringssl/name_constraints/RegisteredIDsInExcluded/san-registeredid":
+        ("unsupported", NAME_FORM),
+    "boringssl/name_constraints/RegisteredIDsInPermitted/san-registeredid":
+        ("unsupported", NAME_FORM),
+    "boringssl/name_constraints/Rfc822NameEmptyExcluded/san-rfc822name":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameEmptyExcluded/san-rfc822name-empty":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameEmptyPermitted/san-rfc822name":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameEmptyPermitted/san-rfc822name-empty":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameHostnameInExcluded/san-rfc822name-empty-localpart":
+        ("invalid", MAILBOX_SYNTAX),
+    "boringssl/name_constraints/Rfc822NameHostnameInExcluded/san-rfc822name-no-at":
+        ("invalid", MAILBOX_SYNTAX),
+    "boringssl/name_constraints/Rfc822NameHostnameInExcluded/san-rfc822name-two-ats":
+        ("invalid", MAILBOX_SYNTAX),
+    "boringssl/name_constraints/Rfc822NameHostnameInPermitted/san-rfc822name-empty-localpart":
+        ("invalid", MAILBOX_SYNTAX),
+    "boringssl/name_constraints/Rfc822NameHostnameInPermitted/san-rfc822name-no-at":
+        ("invalid", MAILBOX_SYNTAX),
+    "boringssl/name_constraints/Rfc822NameHostnameInPermitted/san-rfc822name-quoted":
+        ("permitted", QUOTED_MAILBOX),
+    "boringssl/name_constraints/Rfc822NameHostnameInPermitted/san-rfc822name-two-ats":
+        ("invalid", MAILBOX_SYNTAX),
+    "boringssl/name_constraints/Rfc822NameHostnameWithAtInExcluded/san-rfc822name":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameHostnameWithAtInExcluded/san-rfc822name-domaincase":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameHostnameWithAtInExcluded/san-rfc822name-empty-localpart":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameHostnameWithAtInExcluded/san-rfc822name-localpartcase":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameHostnameWithAtInExcluded/san-rfc822name-no-at":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameHostnameWithAtInExcluded/san-rfc822name-subdomain":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameHostnameWithAtInExcluded/san-rfc822name-two-ats":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameHostnameWithAtInPermitted/san-rfc822name":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameHostnameWithAtInPermitted/san-rfc822name-domaincase":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameHostnameWithAtInPermitted/san-rfc822name-empty-localpart":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameHostnameWithAtInPermitted/san-rfc822name-localpartcase":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameHostnameWithAtInPermitted/san-rfc822name-no-at":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameHostnameWithAtInPermitted/san-rfc822name-subdomain":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameHostnameWithAtInPermitted/san-rfc822name-two-ats":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameIPv4Excluded/san-rfc822name":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameIPv4Excluded/san-rfc822name-empty":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameIPv4Excluded/san-rfc822name-ipv4":
+        ("unsupported", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameIPv4Permitted/san-rfc822name":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameIPv4Permitted/san-rfc822name-empty":
+        ("invalid", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameIPv4Permitted/san-rfc822name-ipv4":
+        ("unsupported", MAIL_BASE),
+    "boringssl/name_constraints/Rfc822NameSubdomainInExcluded/san-rfc822name-subdomain-no-at":
+        ("invalid", MAILBOX_SYNTAX),
+    "boringssl/name_constraints/Rfc822NameSubdomainInExcluded/san-rfc822name-subdomain-two-ats":
+        ("invalid", MAILBOX_SYNTAX),
+    "boringssl/name_constraints/Rfc822NameSubdomainInPermitted/san-rfc822name-subdomain-no-at":
+        ("invalid", MAILBOX_SYNTAX),
+    "boringssl/name_constraints/Rfc822NameSubdomainInPermitted/san-rfc822name-subdomain-two-ats":
+        ("invalid", MAILBOX_SYNTAX),
+    "boringssl/name_constraints/Rfc822NamesInExcluded/san-rfc822name":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInExcluded/san-rfc822name-domaincase":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInExcluded/san-rfc822name-ipv4":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInExcluded/san-rfc822name-localpartcase":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInExcluded/san-rfc822name-no-at":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInExcluded/san-rfc822name-subdomain":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInExcluded/san-rfc822name-two-ats":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInPermitted/san-rfc822name":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInPermitted/san-rfc822name-domaincase":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInPermitted/san-rfc822name-ipv4":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInPermitted/san-rfc822name-localpartcase":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInPermitted/san-rfc822name-multiple":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInPermitted/san-rfc822name-no-at":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInPermitted/san-rfc822name-quoted":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInPermitted/san-rfc822name-subdomain":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/Rfc822NamesInPermitted/san-rfc822name-two-ats":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/URIsInExcluded/san-uri":
+        ("invalid", URI_BASE),
+    "boringssl/name_constraints/URIsInPermitted/san-uri":
+        ("invalid", URI_BASE),
+    "boringssl/name_constraints/UnquotedRfc822SanNotMatchingQuotedExcluded/san-rfc822name-subdomain":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "boringssl/name_constraints/X400AddresssInExcluded/san-x400address":
+        ("unsupported", NAME_FORM),
+    "boringssl/name_constraints/X400AddresssInPermitted/san-x400address":
+        ("unsupported", NAME_FORM),
+    "boringssl/name_match/CaseInsensitivity/ascii-T61STRING-case_swap~ascii-T61STRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/CaseInsensitivity/ascii-T61STRING-unmangled~ascii-T61STRING-case_swap":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/CollapseWhitespace/ascii-T61STRING-extra_whitespace~ascii-T61STRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/CollapseWhitespace/ascii-T61STRING-unmangled~ascii-T61STRING-extra_whitespace":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/DifferingTypes/ascii-BMPSTRING-unmangled~ascii-T61STRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/DifferingTypes/ascii-PRINTABLESTRING-unmangled~ascii-T61STRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/DifferingTypes/ascii-T61STRING-unmangled~ascii-BMPSTRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/DifferingTypes/ascii-T61STRING-unmangled~ascii-PRINTABLESTRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/DifferingTypes/ascii-T61STRING-unmangled~ascii-UNIVERSALSTRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/DifferingTypes/ascii-T61STRING-unmangled~ascii-UTF8-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/DifferingTypes/ascii-UNIVERSALSTRING-unmangled~ascii-T61STRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/DifferingTypes/ascii-UTF8-unmangled~ascii-T61STRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/RDNSortingDuplicateTypes/ascii-mixed-rdn_dupetype_sorting_1~ascii-mixed-rdn_dupetype_sorting_2":
+        ("mismatch", DC_SPACES),
+    "boringssl/name_match/RDNSortingDuplicateTypes/ascii-mixed-rdn_dupetype_sorting_2~ascii-mixed-rdn_dupetype_sorting_1":
+        ("mismatch", DC_SPACES),
+    "boringssl/name_match/Subtree/ascii-BMPSTRING-unmangled-extra_rdn~ascii-T61STRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-BMPSTRING-unmangled~ascii-T61STRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-PRINTABLESTRING-unmangled-extra_rdn~ascii-T61STRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-PRINTABLESTRING-unmangled~ascii-T61STRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-T61STRING-unmangled-extra_rdn~ascii-BMPSTRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-T61STRING-unmangled-extra_rdn~ascii-PRINTABLESTRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-T61STRING-unmangled-extra_rdn~ascii-UNIVERSALSTRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-T61STRING-unmangled-extra_rdn~ascii-UTF8-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-T61STRING-unmangled~ascii-BMPSTRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-T61STRING-unmangled~ascii-PRINTABLESTRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-T61STRING-unmangled~ascii-UNIVERSALSTRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-T61STRING-unmangled~ascii-UTF8-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-UNIVERSALSTRING-unmangled-extra_rdn~ascii-T61STRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-UNIVERSALSTRING-unmangled~ascii-T61STRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-UTF8-unmangled-extra_rdn~ascii-T61STRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
+    "boringssl/name_match/Subtree/ascii-UTF8-unmangled~ascii-T61STRING-unmangled":
+        ("unsupported", UNPREPARED_VALUES),
 }
 
 # Omission code: (upstream items, reason). A changed count needs review.
@@ -397,10 +759,14 @@ OMITTED = {
         "The recipe generates the certificate or names a file that is absent."),
     "digest length": (10,
         "The digest is shorter or longer than the hash, an argument error before verification."),
+    "generator script": (2,
+        "Script that generates the upstream fixtures."),
     "extension value reader": (1,
         "Extension decoding tables need an extension reader."),
     "generated CRL": (1,
         "The recipe generates the CRL at run time."),
+    "input built in the test": (2,
+        "The test builds or edits its input in C++."),
     "key": (5,
         "The key is absent or not convertible."),
     "key and algorithm differ": (4,
@@ -409,8 +775,8 @@ OMITTED = {
         "The public key cannot be converted to the signature reader's form."),
     "key size fixtures": (1,
         "RSA key fixtures without verification expectations."),
-    "name matching reader": (2,
-        "Name constraint and name matching tables need a reader that calls TC_X509_name_equal and name constraint checks."),
+    "normalized output": (2,
+        "No API returns a normalized Name to compare."),
     "no certificate": (2,
         "The file holds no certificate."),
     "no digest": (8,
@@ -435,6 +801,8 @@ OMITTED = {
         "The public key is not in canonical DER, which the reader form cannot carry."),
     "purpose": (5,
         "The purpose or name type has no EKU mapping in the reader."),
+    "remaining byte sweep": (1,
+        "The test sweeps every byte value. Cases hold boundary samples."),
     "repeats NIST vectors": (1,
         "FIPS module copies of NIST vectors."),
     "security level": (5,
@@ -445,8 +813,8 @@ OMITTED = {
         "Cipher vectors have no file-driven reader here."),
     "trust setting": (21,
         "BoringSSL trust settings for distrust or a trusted leaf have no anchor equivalent."),
-    "unreferenced file": (219,
-        "Certificate or key that 25-test_verify.t does not name. Other recipes use it."),
+    "unreferenced file": (230,
+        "Certificate, key or name file that the converted test does not name."),
     "variable argument": (9,
         "The recipe passes Perl variables."),
     "vendored PKITS": (1,

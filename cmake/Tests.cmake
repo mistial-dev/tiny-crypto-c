@@ -1277,6 +1277,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
   target_include_directories(test_x509_path_corpus_reader PRIVATE tests/support)
   target_link_libraries(test_x509_path_corpus_reader PRIVATE tiny-crypto-c-test-pki-native)
   set_target_properties(test_x509_path_corpus_reader PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+  tc_add_test_executable(test_x509_name_corpus_reader tests/x509/name_corpus.c)
+  target_link_libraries(test_x509_name_corpus_reader PRIVATE tiny-crypto-c-test-pki-native)
   tc_add_c_test(test_rsa_encoding tiny-crypto-c-test-pki tests/rsa/encoding.c)
   tc_add_c_test(test_cms_attributes tiny-crypto-c-test-pki tests/cms/attributes.c)
   tc_add_c_test(test_cms_algorithm tiny-crypto-c-test-pki tests/cms/algorithm.c)
@@ -1823,6 +1825,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/imported_corpus.py
       --reader $<TARGET_FILE:test_x509_path_corpus_reader>
       --certificate-reader $<TARGET_FILE:test_x509_reader>
+      --name-reader $<TARGET_FILE:test_x509_name_corpus_reader>
       --rsa-signature-reader $<TARGET_FILE:test_rsa_signature_reader>
       --ecdsa-reader $<TARGET_FILE:test_ecdsa_reader_0>
       --corpus ${TINY_CRYPTO_TEST_TLV_CORPUS}/x509)
