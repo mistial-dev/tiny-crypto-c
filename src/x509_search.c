@@ -7,6 +7,7 @@
 #include "internal.h"
 #include "pki_names_internal.h"
 #include "x509_path_internal.h"
+#include "x509_prefix_internal.h"
 #include "x509_strength_internal.h"
 #include "x509_signature_internal.h"
 #include "pki_status_internal.h"
@@ -33,43 +34,6 @@ static TC_TLV_result search_read(const path_search* search, TC_bytes encoded,
   if (tc_pki_work_charge(search->work, encoded.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
   return tc_x509_read(encoded, &search->options->parsing, &parser, certificate);
-}
-
-/* Read only the fixed TBSCertificate prefix up to the subject and its key, so
- * name matching can skip a full parse. Any framing error falls back to
- * tc_x509_read, which owns error status. */
-static TC_TLV_result search_subject(TC_bytes encoded, const TC_TLV_limits* limits,
-                                    TC_bytes* subject, TC_bytes* spki)
-{
-  TC_TLV_element element;
-  TC_TLV_reader outer, tbs;
-  TC_TLV_result result;
-  if (limits->max_depth < 3 || limits->max_elements < 9)
-    return TC_TLV_LIMIT;
-  result = tc_tlv_read_definite(encoded, TC_TLV_DER, limits, &element);
-  if (result != TC_TLV_OK)
-    return result;
-  if (!tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE) || element.encoded.length != encoded.length)
-    return TC_TLV_INVALID;
-  if ((result = tc_tlv_reader_init(&outer, element.value, TC_TLV_DER, limits)) != TC_TLV_OK ||
-      (result = tc_pki_field(&outer, TC_ASN1_SEQUENCE, &element)) != TC_TLV_OK ||
-      (result = tc_tlv_reader_init(&tbs, element.value, TC_TLV_DER, limits)) != TC_TLV_OK ||
-      (result = tc_tlv_next(&tbs, &element)) != TC_TLV_OK)
-    return result;
-  /* Skip the optional version, then serialNumber. */
-  if (tc_tlv_tag_is(&element, 0xa0) && (result = tc_tlv_next(&tbs, &element)) != TC_TLV_OK)
-    return result;
-  if (!tc_tlv_tag_is(&element, 2))
-    return TC_TLV_INVALID;
-  /* signature, issuer, validity, subject. */
-  for (unsigned field = 0; field < 4; ++field)
-    if ((result = tc_pki_field(&tbs, TC_ASN1_SEQUENCE, &element)) != TC_TLV_OK)
-      return result;
-  *subject = element.encoded;
-  if ((result = tc_pki_field(&tbs, TC_ASN1_SEQUENCE, &element)) != TC_TLV_OK)
-    return result;
-  *spki = element.encoded;
-  return TC_TLV_OK;
 }
 
 /* Map a caller-supplied source's result. A source must not add work, and
@@ -158,11 +122,13 @@ static TC_X509_path_status search_check_loop(path_search* search,
                                              const TC_bytes* path, size_t depth)
 {
   for (size_t i = 0; i < depth; ++i) {
-    TC_bytes compared = candidate->encoded, held = path[i], subject = {NULL, 0}, spki;
+    TC_bytes compared = candidate->encoded, held = path[i];
+    /* A failed read leaves the empty spans, and name matching needs a full parse. */
+    tc_x509_prefix below = {{NULL, 0}, {NULL, 0}, {NULL, 0}, {NULL, 0}};
     if (i + 1 < depth &&
-        search_subject(path[i], &search->options->parsing, &subject, &spki) == TC_TLV_OK) {
+        tc_x509_prefix_read(path[i], &search->options->parsing, &below) == TC_TLV_OK) {
       compared = candidate->spki;
-      held = spki;
+      held = below.spki;
     }
     if (tc_pki_work_charge(search->work, 1) != TC_TLV_OK)
       return TC_X509_PATH_LIMIT;
@@ -172,9 +138,9 @@ static TC_X509_path_status search_check_loop(path_search* search,
       return TC_X509_PATH_LIMIT;
     if (!tc_pki_equal(compared, held))
       continue;
-    if (!subject.data)
+    if (!below.subject.data)
       return TC_X509_PATH_INVALID;
-    const TC_X509_path_status same = search_match(search, candidate->subject, subject);
+    const TC_X509_path_status same = search_match(search, candidate->subject, below.subject);
     if (same != TC_X509_PATH_INVALID)
       return same == TC_X509_PATH_VALID ? TC_X509_PATH_INVALID : same;
   }
@@ -226,11 +192,13 @@ static TC_X509_path_status search_try_candidate(path_search* search, TC_X509_sea
     return status;
   if (!candidate.data || !candidate.length)
     return TC_X509_PATH_ERROR;
-  TC_bytes subject, spki;
+  /* Name matching reads the prefix, so most candidates skip a full parse. Any
+   * framing error falls back to search_read, which owns error status. */
+  tc_x509_prefix prefix;
   const int have_subject =
-      search_subject(candidate, &search->options->parsing, &subject, &spki) == TC_TLV_OK;
+      tc_x509_prefix_read(candidate, &search->options->parsing, &prefix) == TC_TLV_OK;
   if (have_subject) {
-    status = search_match(search, frame->issuer, subject);
+    status = search_match(search, frame->issuer, prefix.subject);
     if (status != TC_X509_PATH_VALID)
       return status;
   }

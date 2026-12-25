@@ -407,7 +407,6 @@ _DER_LAYOUT_ENTRIES = 17
 _CMS_INPUT = (*_INPUT, ffi.c_uint32, *_PARSE_LIMITS, *_PARSE_LAYOUT)
 _CMS_SIGNED_DATA_ENTRIES = 14
 _CMS_SIGNER_ENTRIES = 24
-_CMS_ATTRIBUTE_ENTRIES = 30
 _CMS_MAX_DIGEST = 64
 _SIV_INPUT = (*_INPUT, ffi.POINTER(_Span), ffi.c_size_t, *_INPUT)
 _SIV_TAG_LENGTH = 16
@@ -6319,7 +6318,7 @@ class Crypto:
             if not isinstance(value, kind):
                 raise TypeError(f"expected a {kind.__name__}")
         bounds, work = _parse_limits(limits)
-        row = (ffi.c_size_t * _CMS_ATTRIBUTE_ENTRIES)()
+        row = (ffi.c_size_t * _Host.CMS_ATTRIBUTE_ENTRIES)()
         _cms_status(self._ops["cms_signed_attributes_read"](
             _Span.borrow(encoded), encoding, oids, other, bounds, ffi.byref(work), row, len(row)))
         return _cms_attributes(encoded, row)
@@ -6348,7 +6347,7 @@ class Crypto:
         envelope = CmsSignedData(row[0], *_borrowed_fields(encoded, row[:end], 2))
         signer = _cms_signer(encoded, row[end:end + _CMS_SIGNER_ENTRIES])
         end += _CMS_SIGNER_ENTRIES
-        attrs = _cms_attributes(signer.signed_attributes, row[end:end + _CMS_ATTRIBUTE_ENTRIES])
+        attrs = _cms_attributes(signer.signed_attributes, row[end:end + _Host.CMS_ATTRIBUTE_ENTRIES])
         certificate, = _borrowed_fields(encoded, row[-3:-1])
         match = None if row[-1] == ffi.c_size_t(-1).value else bool(row[-1])
         return PivCms(envelope, signer, attrs, certificate, match)

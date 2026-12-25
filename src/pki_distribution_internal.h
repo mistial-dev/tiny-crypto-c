@@ -117,20 +117,19 @@ static inline TC_TLV_result tc_pki_distribution_issuer_name(TC_bytes issuer,
                                                             const tc_pki_tree_workspace* tree,
                                                             TC_bytes* out)
 {
-  enum { DIRECTORY_NAME = 0xa4 };
-  TC_TLV_element element;
+  TC_bytes name;
   TC_TLV_result result;
   if (!out)
     return TC_TLV_ARGUMENT;
   result = tc_pki_general_names_contents_check(issuer, limits, tree);
   if (result != TC_TLV_OK)
     return result;
-  result = tc_pki_tree_read(issuer, TC_TLV_DER, limits, tree, &element);
+  result = tc_pki_directory_name(issuer, TC_TLV_DER, limits, tree, &name);
   if (result != TC_TLV_OK)
     return result;
-  if (!tc_tlv_tag_is(&element, DIRECTORY_NAME) || element.encoded.length != issuer.length)
+  if (!name.data)
     return TC_TLV_INVALID;
-  *out = element.value;
+  *out = name;
   return TC_TLV_OK;
 }
 #endif
