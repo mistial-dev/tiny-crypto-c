@@ -195,7 +195,7 @@ def test(files, build_dir):
         "src/tiny_crypto/tlv.h", "src/aes.c", "src/aes_modes.c", "src/des.c",
         "src/des_internal.h", "src/des_modes.c", "src/block_modes.c",
         "src/tiny_crypto/aes.h", "src/tiny_crypto/aes_dynamic.h", "src/aes_eax.c",
-        "src/kmac.c", "src/kmac_internal.h", "src/des_mac.c", "src/des_iso9797_internal.h",
+        "src/kmac.c", "src/kmac_internal.h", "src/keccak.c", "src/keccak_internal.h", "src/des_mac.c", "src/des_iso9797_internal.h",
         "src/tiny_crypto/kmac.h", "src/tiny_crypto/des.h", "src/aes_cmac.c", "src/hash.c",
         "src/hash_core.c", "src/sha512.c", "src/tiny_crypto/hash.h"}.intersection(files):
         families.add("ffi")

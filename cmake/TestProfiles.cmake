@@ -90,7 +90,7 @@ endfunction()
 
 set(tc_test_sources src/common.c src/ec.c ${tc_aes_sources} ${tc_des_sources} ${tc_hash_sources}
     src/pbkdf2.c src/stream.c src/blake2.c
-    src/kdf.c src/hkdf.c src/kmac.c src/an10922.c src/scp.c src/scp_tdea.c src/scp01.c
+    src/kdf.c src/hkdf.c src/kmac.c src/keccak.c src/an10922.c src/scp.c src/scp_tdea.c src/scp01.c
     src/scp02.c src/scp03.c src/scp_aes_message.c src/scp11.c src/osdp_sc.c
     src/tlv.c src/tlv_walk.c src/tlv_write.c src/der.c src/hash_info.c)
 tc_add_test_library(tiny-crypto-c-test ${tc_test_sources})

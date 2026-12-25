@@ -16,6 +16,8 @@ import json
 import sys
 from pathlib import Path
 
+from acvp_results import answers as expected_answers
+
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "tests/vectors/kda/acvp_onestep.inc"
 HASHES = {"SHA2-224": (224, "sha224"), "SHA2-512": (512, "sha512")}
@@ -48,7 +50,7 @@ def fixed_parts(test):
 def cases(root):
     prompt = load(root / "prompt.json")
     expected = load(root / "expectedResults.json")
-    answers = {(g["tgId"], t["tcId"]): t for g in expected["testGroups"] for t in g["tests"]}
+    answers = expected_answers(expected)
     revision = prompt["revision"]
     for aux, (bits, hash_name) in HASHES.items():
         for test_type in ("AFT", "VAL"):

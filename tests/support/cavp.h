@@ -100,6 +100,11 @@ int tc_test_hex_decode(const char* text, tc_test_hex_format format, uint8_t* out
  * current munit test. Readers of external files that must report malformed
  * values call tc_test_hex_decode instead. */
 size_t tc_test_hex(const char* text, uint8_t* output, size_t capacity);
+/* tc_test_hex for record files, where "-" is an empty value. */
+size_t tc_test_hex_field(const char* text, uint8_t* output, size_t capacity);
+/* Split a record line in place at spaces, tabs and line ends. Stores up to
+ * count fields and returns how many the line holds. */
+size_t tc_test_fields(char* line, char** fields, size_t count);
 /* Match "NAME = value" in a raw line and return the value, or NULL. */
 const char* tc_cavp_field_value(const char* line, const char* name);
 void tc_cavp_print_bytes(const char* label, const uint8_t* data, size_t length);

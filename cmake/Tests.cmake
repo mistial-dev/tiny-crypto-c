@@ -1967,11 +1967,11 @@ if(TINY_CRYPTO_BUILD_TESTS)
   tc_add_c_test(test_kmac tiny-crypto-c-test tests/kmac/test.c)
   tc_add_c_test(test_kmac_acvp tiny-crypto-c-test tests/kmac/acvp.c)
   # KMAC alone, without the SHA and AES cores of the full test library.
-  tc_add_test_library(tiny-crypto-c-test-kmac-only src/common.c src/kmac.c)
+  tc_add_test_library(tiny-crypto-c-test-kmac-only src/common.c src/kmac.c src/keccak.c)
   target_compile_definitions(tiny-crypto-c-test-kmac-only PUBLIC
     TC_ENABLE_KMAC256=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
   tc_add_c_test(test_kmac_only tiny-crypto-c-test-kmac-only tests/kmac/test.c)
-  tc_add_test_library(tiny-crypto-c-test-kmac-table src/common.c src/kmac.c)
+  tc_add_test_library(tiny-crypto-c-test-kmac-table src/common.c src/kmac.c src/keccak.c)
   target_compile_definitions(tiny-crypto-c-test-kmac-table PUBLIC
     TC_ENABLE_KMAC256=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0
     TC_KMAC_KECCAK_MODE=TC_KMAC_KECCAK_MODE_TABLE)
@@ -1980,6 +1980,13 @@ if(TINY_CRYPTO_BUILD_TESTS)
   foreach(target test_kmac_acvp test_kmac_acvp_table)
     target_compile_definitions(${target} PRIVATE
       KMAC_ACVP_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/kmac/kmac256.tsv")
+  endforeach()
+  # FIPS 202 answers on the shared sponge, in both round schedule modes.
+  tc_add_c_test(test_keccak_acvp tiny-crypto-c-test tests/keccak/test.c)
+  tc_add_c_test(test_keccak_acvp_table tiny-crypto-c-test-kmac-table tests/keccak/test.c)
+  foreach(target test_keccak_acvp test_keccak_acvp_table)
+    target_compile_definitions(${target} PRIVATE
+      KECCAK_ACVP_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/keccak/fips202.vectors")
   endforeach()
   if(TINY_CRYPTO_TEST_WYCHEPROOF_DIR)
     add_test(NAME test_wycheproof_kmac
