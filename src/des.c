@@ -516,6 +516,20 @@ void tc_des_cipher_block(const TC_DES_round_key* sk, uint8_t* buf, int decrypt)
 #endif
 }
 
+#if TC_DES_TDEA_PRIMITIVE
+/* Rows of the third TDEA stage. A two-key context stores no K3 rows and reuses
+ * the K1 rows. */
+static inline const TC_DES_round_key* tc_des_third_stage(const TC_DES_round_key* sk, int triple)
+{
+#if TC_DES_CONTEXT_KEYS == 2
+  return &sk[triple == TC_DES_SCHEDULE_REUSE_FIRST ? 0 : 32];
+#else
+  (void)triple;
+  return &sk[32];
+#endif
+}
+#endif
+
 #if TC_DES_NEED_FORWARD
 /* Run one DES stage or the EDE bundle selected by the key length. */
 void tc_des_encrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLEN], int triple)
@@ -525,11 +539,7 @@ void tc_des_encrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLE
 #if TC_DES_TDEA_PRIMITIVE
   if (triple) {
     tc_des_cipher_block(&sk[16], block, 1);
-#if TC_DES_CONTEXT_KEYS == 2
-    tc_des_cipher_block(&sk[triple == TC_DES_SCHEDULE_REUSE_FIRST ? 0 : 32], block, 0);
-#else
-    tc_des_cipher_block(&sk[32], block, 0);
-#endif
+    tc_des_cipher_block(tc_des_third_stage(sk, triple), block, 0);
   }
 #else
   (void)triple;
@@ -544,11 +554,7 @@ void tc_des_decrypt_scheduled(const void* schedule, uint8_t block[TC_DES_BLOCKLE
   const TC_DES_round_key* sk = (const TC_DES_round_key*)schedule;
 #if TC_DES_TDEA_PRIMITIVE
   if (triple) {
-#if TC_DES_CONTEXT_KEYS == 2
-    tc_des_cipher_block(&sk[triple == TC_DES_SCHEDULE_REUSE_FIRST ? 0 : 32], block, 1);
-#else
-    tc_des_cipher_block(&sk[32], block, 1);
-#endif
+    tc_des_cipher_block(tc_des_third_stage(sk, triple), block, 1);
     tc_des_cipher_block(&sk[16], block, 0);
   }
 #else
