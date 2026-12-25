@@ -7,7 +7,7 @@
 #ifndef TC_KECCAK_INTERNAL_H_
 #define TC_KECCAK_INTERNAL_H_
 
-#include <tiny_crypto/common.h>
+#include <tiny_crypto/keccak.h>
 
 /* Nonzero when an enabled algorithm needs the permutation. Undefined feature
  * macros count as disabled. */
@@ -34,15 +34,10 @@
 #define TC_KECCAK_DOMAIN_SHAKE 0x1fu
 #define TC_KECCAK_DOMAIN_SHA3 0x06u
 
-/* Sponge state. state is the lane array of FIPS 202 section 3.1.2, lane
- * (x, y) at index x + 5y, little-endian bytes within a lane. rate is the
- * block size in bytes. position is the next byte within the block, below
- * rate while absorbing and at most rate while squeezing. */
-typedef struct {
-  uint64_t state[25];
-  uint8_t rate;
-  uint8_t position;
-} tc_keccak;
+/* Sponge state. rate is the block size in bytes. position is the next byte
+ * within the block, below rate while absorbing and at most rate while
+ * squeezing. */
+typedef TC_Keccak_state tc_keccak;
 
 /* Apply Keccak-f[1600] (FIPS 202 section 3.3 with 24 rounds) to the 25 lanes
  * at state. */

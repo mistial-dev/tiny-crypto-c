@@ -62,7 +62,7 @@ TEST_CASE("Constrained trust anchor from C++")
                                        TC_buffer{reinterpret_cast<uint8_t*>(arena), sizeof arena},
                                        &storage) == TC_RESULT_OK);
   TC_RSA_workspace rsa = {rsa_words, sizeof rsa_words / sizeof *rsa_words};
-  TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, nullptr};
   TC_X509_path_options options = {};
   options.at = TC_X509_time{2026, 1, 1, 0, 0, 0};
   options.parsing = limits;

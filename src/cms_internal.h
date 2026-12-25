@@ -231,6 +231,8 @@ typedef struct {
   const TC_X509_search_workspace* search;
   /* Optional signed-attribute digest cache shared across candidates. */
   tc_cms_signed_attrs_cache* signed_attrs;
+  /* The signed content, or NULL when only its digest is available. */
+  const tc_cms_message* message;
 } tc_cms_signer_search;
 TC_X509_path_status tc_cms_signer_find(const tc_cms_candidates* candidates,
                                        const tc_cms_signer_search* search,

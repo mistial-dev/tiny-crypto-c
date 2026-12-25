@@ -10,15 +10,21 @@ use tiny_crypto_c_sys as sys;
 
 const RSA_WORDS: usize = sys::tc_rust_x509_sizes_TC_RUST_X509_RSA_WORKSPACE_WORDS as usize;
 
-/// Native verification scratch sized for the compiled EC and RSA operations.
+/// Native verification scratch sized for the compiled EC, RSA and EdDSA
+/// operations.
 ///
 /// Enable the signature algorithms, key sizes and hashes this verifier needs
-/// in the build profile. The default reserves the native signature work
+/// in the build profile. Ed25519 and Ed448 come from the `ed25519` and `ed448`
+/// features. Both are off by default. Their schemes sign the message, so
+/// [`Self::verify_message`] serves them and [`Self::verify_digest`] returns
+/// [`Error::Unsupported`]. The default reserves the native signature work
 /// allowance per verification attempt. Reuse the verifier between calls.
 pub struct NativeVerifier {
     rsa: [MaybeUninit<sys::TC_RSA_word>; RSA_WORDS],
     #[cfg(tc_ec_verify)]
     ec: crate::ec::VerificationWorkspace,
+    #[cfg(any(tc_capability = "ed25519", tc_capability = "ed448"))]
+    eddsa: MaybeUninit<sys::TC_EdDSA_workspace>,
     signature_work: usize,
 }
 
@@ -29,6 +35,8 @@ impl NativeVerifier {
             rsa: [const { MaybeUninit::uninit() }; RSA_WORDS],
             #[cfg(tc_ec_verify)]
             ec: crate::ec::VerificationWorkspace::new(),
+            #[cfg(any(tc_capability = "ed25519", tc_capability = "ed448"))]
+            eddsa: MaybeUninit::uninit(),
             signature_work,
         }
     }
@@ -42,10 +50,15 @@ impl NativeVerifier {
         let ec = self.ec.native_ptr();
         #[cfg(not(tc_ec_verify))]
         let ec = ptr::null_mut();
+        #[cfg(any(tc_capability = "ed25519", tc_capability = "ed448"))]
+        let eddsa = self.eddsa.as_mut_ptr();
+        #[cfg(not(any(tc_capability = "ed25519", tc_capability = "ed448")))]
+        let eddsa = ptr::null_mut();
         let workspace = sys::TC_X509_native_workspace {
             ec,
             rsa: if RSA_WORDS == 0 { ptr::null() } else { &rsa },
             signature_work: self.signature_work,
+            eddsa,
         };
         // SAFETY: The provider borrows the descriptor, which outlives the call.
         invoke(unsafe { sys::TC_X509_native_provider(&workspace) })

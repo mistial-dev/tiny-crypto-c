@@ -16,6 +16,7 @@
 #include "x509_strength_internal.h"
 #include "pki_status_internal.h"
 #include "pki_hash_parts_internal.h"
+#include "cms_signature_internal.h"
 
 typedef struct {
   const TC_CMS_signer_info* signer;
@@ -73,7 +74,7 @@ static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certi
   }
   TC_X509_signature_result signature = tc_cms_signer_verify_hashes(
       &verify, trust->digest, TC_CMS_VERIFY_DIGEST, attempt->hashes, trust->signature,
-      trust->tree->work, &signer_name, trust->signed_attrs);
+      trust->tree->work, &signer_name, trust->signed_attrs, trust->message);
   if (signature != TC_X509_SIGNATURE_VALID)
     return tc_pki_signature_status(signature);
   if (signer_name.data) {
@@ -245,11 +246,13 @@ static TC_TLV_result cms_selected_certificate(void* context, size_t index, size_
 }
 
 /* All inputs and source records are covered by the caller's storage preflight. */
-static TC_X509_path_status
-cms_signer_path_build(const TC_CMS_signer_path_request* request, const TC_X509_store_source* source,
-                      const TC_CMS_path_options* options, const TC_CMS_path_workspace* workspace,
-                      size_t* work, TC_X509_search_report* out,
-                      const TC_bytes writes[CMS_PATH_WRITE_COUNT], unsigned hashes)
+static TC_X509_path_status cms_signer_path_build(const TC_CMS_signer_path_request* request,
+                                                 const TC_X509_store_source* source,
+                                                 const TC_CMS_path_options* options,
+                                                 const TC_CMS_path_workspace* workspace,
+                                                 size_t* work, TC_X509_search_report* out,
+                                                 const TC_bytes writes[CMS_PATH_WRITE_COUNT],
+                                                 unsigned hashes, const tc_cms_message* message)
 {
   /* The single-record source borrows this copy as its context. */
   TC_bytes selected = request->signer_certificate;
@@ -297,7 +300,8 @@ cms_signer_path_build(const TC_CMS_signer_path_request* request, const TC_X509_s
                                        &signature,
                                        &workspace->validation,
                                        &workspace->search,
-                                       &signed_attrs};
+                                       &signed_attrs,
+                                       message};
   const TC_X509_path_status status = cms_signer_find(&candidates, &search, hashes, out);
   TC_secure_zero(workspace->signed_digest, TC_CMS_SIGNED_DIGEST_BYTES);
   return status;
@@ -329,7 +333,8 @@ TC_X509_path_status TC_CMS_signer_path_build(const TC_CMS_signer_path_request* r
     return tc_x509_path_status(result);
   const unsigned hashes = TC_ENABLE_CMS_SIGNER_PATH ? TC_CMS_SIGNER_PATH_HASH_ALGORITHMS
                                                     : TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS;
-  status = cms_signer_path_build(request, source, options, workspace, work, out, writes, hashes);
+  status =
+      cms_signer_path_build(request, source, options, workspace, work, out, writes, hashes, NULL);
   if (status == TC_X509_PATH_VALID)
     out->validation.work_used = initial_work - *work;
   return status;
@@ -375,7 +380,6 @@ static TC_X509_path_status cms_signed_data_path_build(const TC_CMS_validation_re
   TC_CMS_signed_data data;
   TC_CMS_signer_info signer;
   TC_hash_algorithm algorithm;
-  tc_hash_info hash;
   uint8_t digest[MAX_DIGEST_BYTES];
   TC_TLV_result result;
   TC_X509_path_status status;
@@ -436,16 +440,31 @@ static TC_X509_path_status cms_signed_data_path_build(const TC_CMS_validation_re
     return tc_x509_path_status(result);
   const unsigned hashes =
       select_hashes ? TC_CMS_SIGNED_DATA_PATH_HASH_ALGORITHMS : TC_CMS_VERIFY_ALL_HASHES;
+  const size_t digest_bytes = tc_cms_digest_length(algorithm);
   if (!tc_cms_verify_hash_selected(algorithm, hashes) || !tc_hash_available(algorithm) ||
-      !tc_hash_info_get(algorithm, &hash))
+      !digest_bytes)
     return TC_X509_PATH_UNSUPPORTED;
   result = cms_signed_content_digest(&data, detached_content, detached_count, algorithm, envelope,
                                      limits, &tree, digest);
   const TC_CMS_signer_path_request signer_request = {
-      &signer, data.content_type, {digest, hash.digest_length}, data.certificates, selected};
+      &signer, data.content_type, {digest, digest_bytes}, data.certificates, selected};
+  /* A signature over the content needs it in whole parts (RFC 8419 section
+   * 3.2). Constructed attached content stays unavailable, and such a signer
+   * returns UNSUPPORTED. */
+  const tc_cms_message* message = NULL;
+#if TC_CMS_HAS_MESSAGE_SIGNATURES
+  TC_bytes part;
+  tc_cms_message content = {detached_content, detached_count};
+  if (data.has_content)
+    content = (tc_cms_message){&part, 1};
+  if (!data.has_content ||
+      tc_cms_primitive_octets(data.content, envelope, limits, &part) == TC_TLV_OK)
+    message = &content;
+#endif
   if (result == TC_TLV_OK)
     status = cms_signer_path_build(&signer_request, source, options, workspace, work, out, writes,
-                                   select_hashes ? hashes : TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS);
+                                   select_hashes ? hashes : TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS,
+                                   message);
   else
     status = tc_x509_path_status(result);
   TC_secure_zero(digest, sizeof digest);

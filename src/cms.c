@@ -147,7 +147,7 @@ TC_TLV_result tc_cms_digest_algorithms_profile(TC_bytes encoded, TC_TLV_profile 
     if (tc_pki_work_charge(tree->work, required->oid.length) != TC_TLV_OK ||
         tc_pki_work_charge(tree->work, required->parameters.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-    result = tc_pki_hash_algorithm_profile(required, profile, &hash);
+    result = tc_cms_hash_algorithm_profile(required, profile, &hash);
     if (result != TC_TLV_OK)
       return result;
   }
@@ -176,7 +176,15 @@ TC_TLV_result tc_cms_digest_algorithms_profile(TC_bytes encoded, TC_TLV_profile 
       continue;
     if (tc_pki_work_charge(tree->work, algorithm.parameters.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
+#if TC_ENABLE_ED448
+    TC_hash_algorithm entry;
+    result = tc_cms_hash_algorithm_profile(&algorithm, profile, &entry);
+    /* An identifier this build does not name keeps its parameter check. */
+    if (result == TC_TLV_UNSUPPORTED)
+      result = tc_pki_hash_parameters_profile(&algorithm, profile);
+#else
     result = tc_pki_hash_parameters_profile(&algorithm, profile);
+#endif
     if (result != TC_TLV_OK)
       return result;
     listed = 1;
@@ -309,16 +317,20 @@ static TC_X509_signature_result cms_bound_attributes_check(
 }
 
 /* Check the signed-attribute binding of digest and verify the signature with
- * the resolved algorithm. signer_name and cache follow tc_cms_signer_verify. */
-static TC_X509_signature_result cms_verify_digest(const TC_CMS_signer_verify_request* request,
-                                                  TC_bytes digest,
-                                                  const tc_cms_signature_algorithm* algorithm,
-                                                  const TC_CMS_signature_workspace* workspace,
-                                                  size_t* work, const cms_hash_scratch* scratch,
-                                                  TC_bytes* signer_name,
-                                                  tc_cms_signed_attrs_cache* cache)
+ * the resolved algorithm. signer_name and cache follow tc_cms_signer_verify.
+ * message is the signed content of a message signature without signed
+ * attributes, or NULL when the caller has only its digest. */
+static TC_X509_signature_result
+cms_verify_digest(const TC_CMS_signer_verify_request* request, TC_bytes digest,
+                  const tc_cms_signature_algorithm* algorithm,
+                  const TC_CMS_signature_workspace* workspace, size_t* work,
+                  const cms_hash_scratch* scratch, TC_bytes* signer_name,
+                  tc_cms_signed_attrs_cache* cache, const tc_cms_message* message)
 {
   const TC_CMS_signer_info* signer = request->signer;
+  /* The bytes a message signature covers. */
+  const TC_bytes* parts = message ? message->parts : NULL;
+  size_t part_count = message ? message->count : 0;
   const TC_TLV_limits* limits = request->limits;
   TC_hash_context* hash_workspace = scratch->hash;
   uint8_t* digest_scratch = scratch->digest;
@@ -359,6 +371,15 @@ static TC_X509_signature_result cms_verify_digest(const TC_CMS_signer_verify_req
     if (bindings != TC_X509_SIGNATURE_VALID)
       return bindings;
     if (!cached) {
+#if TC_CMS_HAS_MESSAGE_SIGNATURES
+      /* RFC 5652 section 5.4: the signed message is the DER of the attributes
+       * with a SET OF tag. */
+      if (algorithm->message_signature) {
+        parts = attributes.signature_input;
+        part_count = sizeof attributes.signature_input / sizeof *attributes.signature_input;
+        goto verify;
+      }
+#endif
       if (!tc_hash_available(algorithm->signature.hash) ||
           !tc_hash_info_get(algorithm->signature.hash, &hash))
         return TC_X509_SIGNATURE_UNSUPPORTED;
@@ -387,14 +408,25 @@ static TC_X509_signature_result cms_verify_digest(const TC_CMS_signer_verify_req
     if (!tc_pki_equal(request->content_type, (TC_bytes){cms_data_oid, sizeof cms_data_oid}))
       return TC_X509_SIGNATURE_INVALID;
   }
+#if TC_CMS_HAS_MESSAGE_SIGNATURES
+verify:
+#endif
   checked = tc_pki_octets_contiguous(
       signer->signature, 4, tc_cms_envelope_profile(request->policy), limits,
       &(tc_pki_tree_workspace){workspace->frames.data, workspace->frames.capacity, work},
       (TC_buffer){workspace->signature, workspace->signature_capacity}, &signature);
-  return checked == TC_TLV_OK
-             ? tc_x509_signature_verify_digest(signed_digest, &algorithm->signature, signature,
-                                               request->key, request->provider, work)
-             : tc_pki_signature_error(checked);
+  if (checked != TC_TLV_OK)
+    return tc_pki_signature_error(checked);
+#if TC_CMS_HAS_MESSAGE_SIGNATURES
+  if (algorithm->message_signature)
+    return tc_x509_signature_verify_message(parts, part_count, &signer->signature_algorithm,
+                                            signature, request->key, request->provider, work);
+#else
+  (void)parts;
+  (void)part_count;
+#endif
+  return tc_x509_signature_verify_digest(signed_digest, &algorithm->signature, signature,
+                                         request->key, request->provider, work);
 }
 
 #if TC_CMS_NEEDS_VERIFY_CONTENT
@@ -414,12 +446,29 @@ TC_TLV_result tc_cms_hash_content(TC_bytes input, TC_CMS_content_encoding encodi
 }
 #endif
 
-TC_X509_signature_result tc_cms_signer_verify_hashes(const TC_CMS_signer_verify_request* request,
-                                                     TC_bytes input, tc_cms_verify_input kind,
-                                                     unsigned hashes,
-                                                     const TC_CMS_signature_workspace* workspace,
-                                                     size_t* work, TC_bytes* signer_name,
-                                                     tc_cms_signed_attrs_cache* cache)
+#if TC_CMS_HAS_MESSAGE_SIGNATURES
+TC_TLV_result tc_cms_primitive_octets(TC_bytes encoded, TC_TLV_profile profile,
+                                      const TC_TLV_limits* limits, TC_bytes* part)
+{
+  TC_TLV_element root;
+  const TC_TLV_result result = tc_tlv_read_header(encoded, profile, limits, &root.header);
+  if (result != TC_TLV_OK)
+    return result;
+  if (root.header.constructed)
+    return TC_TLV_UNSUPPORTED;
+  /* 4 is the universal OCTET STRING tag (X.690 section 8.7). */
+  if (!tc_tlv_tag_is(&root, 4) || root.header.header_length > encoded.length ||
+      root.header.length != encoded.length - root.header.header_length)
+    return TC_TLV_INVALID;
+  *part = (TC_bytes){encoded.data + root.header.header_length, root.header.length};
+  return TC_TLV_OK;
+}
+#endif
+
+TC_X509_signature_result tc_cms_signer_verify_hashes(
+    const TC_CMS_signer_verify_request* request, TC_bytes input, tc_cms_verify_input kind,
+    unsigned hashes, const TC_CMS_signature_workspace* workspace, size_t* work,
+    TC_bytes* signer_name, tc_cms_signed_attrs_cache* cache, const tc_cms_message* message)
 {
   enum { MAX_DIGEST_BYTES = 64 };
   tc_cms_signature_algorithm algorithm;
@@ -433,7 +482,8 @@ TC_X509_signature_result tc_cms_signer_verify_hashes(const TC_CMS_signer_verify_
   checked = cms_signature_storage(request, input, workspace, work);
   if (checked != TC_TLV_OK)
     return tc_pki_signature_error(checked);
-  if (!request->provider->verify_digest)
+  if (!request->provider->verify_digest &&
+      !(TC_CMS_HAS_MESSAGE_SIGNATURES && request->provider->verify))
     return TC_X509_SIGNATURE_UNSUPPORTED;
   if (!request->content_type.data || !request->content_type.length ||
       (kind == TC_CMS_VERIFY_DIGEST && !input.data))
@@ -444,15 +494,38 @@ TC_X509_signature_result tc_cms_signer_verify_hashes(const TC_CMS_signer_verify_
       &tree, request->policy.rsa_parameters, &algorithm);
   if (checked != TC_TLV_OK)
     return tc_pki_signature_error(checked);
-  if ((request->signer->signed_attributes.length &&
+  if (!(algorithm.message_signature ? request->provider->verify != NULL
+                                    : request->provider->verify_digest != NULL))
+    return TC_X509_SIGNATURE_UNSUPPORTED;
+  if ((request->signer->signed_attributes.length && !algorithm.message_signature &&
        !tc_cms_verify_hash_selected(algorithm.signature.hash, hashes)) ||
       (kind != TC_CMS_VERIFY_DIGEST &&
        !tc_cms_verify_hash_selected(algorithm.content_hash, hashes)))
     return TC_X509_SIGNATURE_UNSUPPORTED;
+#if TC_CMS_HAS_MESSAGE_SIGNATURES
+  /* RFC 8419 section 3.2: without signed attributes the message is the
+   * content, so a digest cannot replace it. */
+  TC_bytes content_part;
+  tc_cms_message content = {&content_part, 1};
+  if (algorithm.message_signature && !request->signer->signed_attributes.length) {
+    if (kind == TC_CMS_VERIFY_RAW) {
+      content_part = input;
+      message = &content;
+    } else if (kind == TC_CMS_VERIFY_BER) {
+      checked = tc_cms_primitive_octets(input, TC_TLV_ENABLE_BER ? TC_TLV_BER : TC_TLV_DER,
+                                        request->limits, &content_part);
+      if (checked != TC_TLV_OK)
+        return tc_pki_signature_error(checked);
+      message = &content;
+    }
+    if (!message)
+      return TC_X509_SIGNATURE_UNSUPPORTED;
+  }
+#endif
 #if TC_CMS_NEEDS_VERIFY_CONTENT
   if (kind != TC_CMS_VERIFY_DIGEST) {
-    tc_hash_info hash;
-    if (!tc_hash_info_get(algorithm.content_hash, &hash))
+    const size_t digest_bytes = tc_cms_digest_length(algorithm.content_hash);
+    if (!digest_bytes)
       return TC_X509_SIGNATURE_UNSUPPORTED;
     checked = tc_cms_hash_content(
         input, kind == TC_CMS_VERIFY_BER ? TC_CMS_CONTENT_BER_OCTETS : TC_CMS_CONTENT_RAW,
@@ -461,7 +534,7 @@ TC_X509_signature_result tc_cms_signer_verify_hashes(const TC_CMS_signer_verify_
       result = tc_pki_signature_error(checked);
       goto done;
     }
-    digest = (TC_bytes){digest_scratch, hash.digest_length};
+    digest = (TC_bytes){digest_scratch, digest_bytes};
   } else
 #endif
   {
@@ -472,8 +545,8 @@ TC_X509_signature_result tc_cms_signer_verify_hashes(const TC_CMS_signer_verify_
   /* RFC 5652 sections 5.3 and 11.4: the signature excludes unsignedAttrs, so
    * countersignatures and other unsigned attributes stay unread here. */
   const cms_hash_scratch scratch = {&hash_workspace, digest_scratch};
-  result =
-      cms_verify_digest(request, digest, &algorithm, workspace, work, &scratch, signer_name, cache);
+  result = cms_verify_digest(request, digest, &algorithm, workspace, work, &scratch, signer_name,
+                             cache, message);
 #if TC_CMS_NEEDS_VERIFY_CONTENT
 done:
 #endif
@@ -492,7 +565,7 @@ TC_X509_signature_result tc_cms_signer_verify(const TC_CMS_signer_verify_request
   const unsigned hashes = kind == TC_CMS_VERIFY_DIGEST ? TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS
                                                        : TC_CMS_VERIFY_CONTENT_HASH_ALGORITHMS;
   return tc_cms_signer_verify_hashes(request, input, kind, hashes, workspace, work, signer_name,
-                                     cache);
+                                     cache, NULL);
 }
 #endif
 #endif
@@ -770,6 +843,9 @@ TC_TLV_result TC_CMS_digest_algorithms_check(const TC_CMS_signed_data* signed_da
                                &(tc_pki_tree_workspace){frames.data, frames.capacity, work}, &hash);
   if (result != TC_TLV_OK)
     return result;
+  /* SHAKE256 has no TC_hash_algorithm value. */
+  if (tc_hash_is_shake(hash))
+    return TC_TLV_UNSUPPORTED;
   *out = hash;
   return TC_TLV_OK;
 }

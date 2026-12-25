@@ -21,6 +21,8 @@ REPLAYS = {
     "drbg": "drbg_cavp",
     "eac": "eac_corpus",
     "ec": "ec_rfc6979_corpus",
+    "eddsa": ("eddsa_rfc8032_small eddsa_rfc8032_word eddsa_edge_cases_small "
+              "eddsa_edge_cases_word"),
     "hash": "hash",
     "kda": "sskdf",
     "kdf": "kdf kdf_192 kdf_256 hkdf_acvp pbkdf2_acvp",
@@ -39,6 +41,7 @@ REPLAYS = {
                    "wycheproof_ecdsa_extended wycheproof_rsa_signatures wycheproof_rsa_generation "
                    "wycheproof_rsa_pss_spki wycheproof_primality wycheproof_aead "
                    "wycheproof_keywrap wycheproof_hmac wycheproof_dynamic_cmac wycheproof_kmac "
+                   "wycheproof_eddsa "
                    "hkdf_wycheproof wycheproof_rsa_oaep_0_1024_2048 wycheproof_rsa_oaep_0_3072 "
                    "wycheproof_rsa_oaep_0_4096"),
     "x509": "x509_corpus x509_crl_corpus x509_path_corpus x509_pkits_corpus "

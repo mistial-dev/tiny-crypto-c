@@ -129,6 +129,24 @@ tc_cms_signing_certificate_check(TC_bytes encoded, int version2, TC_bytes certif
   return TC_TLV_OK;
 }
 
+/* RFC 6211 section 3: the protected digestAlgorithm must match SignerInfo. Hash
+ * identifiers take absent or NULL parameters. RFC 8419 section 3.1 gives
+ * id-shake256-len a length, which must be the SignerInfo one. */
+static inline int tc_cms_protected_parameters(const TC_DER_algorithm* digest,
+                                              const TC_CMS_signer_info* signer,
+                                              const tc_cms_signature_algorithm* resolved,
+                                              TC_TLV_profile profile)
+{
+#if TC_CMS_HAS_MESSAGE_SIGNATURES
+  if (resolved->message_signature)
+    return tc_pki_equal(digest->parameters, signer->digest_algorithm.parameters);
+#else
+  (void)signer;
+  (void)resolved;
+#endif
+  return tc_pki_hash_parameters_profile(digest, profile) == TC_TLV_OK;
+}
+
 /* RFC 6211 section 3.1: the attribute names SignerInfo's digest and signature
  * algorithms. Digest parameters may be absent or NULL. Signature parameters
  * follow the rules of their algorithm, so rsaEncryption takes either form and
@@ -156,7 +174,7 @@ static inline TC_TLV_result tc_cms_algorithm_protection_check(
     return TC_TLV_OK;
   TC_CMS_BIND_TRY(tc_pki_tree_oid_value(element.encoded, 0xa1, profile, limits, tree, &signature));
   if (!tc_pki_equal(digest.oid, signer->digest_algorithm.oid) ||
-      tc_pki_hash_parameters_profile(&digest, profile) != TC_TLV_OK ||
+      !tc_cms_protected_parameters(&digest, signer, resolved, profile) ||
       !tc_pki_equal(signature.oid, signer->signature_algorithm.oid))
     return TC_TLV_OK;
   TC_CMS_signer_info protected_signer = *signer;

@@ -185,6 +185,23 @@
 #if TC_ENABLE_KMAC256 && !(TC_KMAC256_CAN_GENERATE || TC_KMAC256_CAN_VERIFY)
 #error "KMAC256 requires generation or verification"
 #endif
+/* EdDSA signature verification (RFC 8032, FIPS 186-5 section 7). Both curves
+ * are off in every resource profile and application target. */
+#ifndef TC_ENABLE_ED25519
+#define TC_ENABLE_ED25519 TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_ENABLE_ED448
+#define TC_ENABLE_ED448 TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_ENABLE_ED25519 != 0 && TC_ENABLE_ED25519 != 1
+#error "TC_ENABLE_ED25519 must be 0 or 1"
+#endif
+#if TC_ENABLE_ED448 != 0 && TC_ENABLE_ED448 != 1
+#error "TC_ENABLE_ED448 must be 0 or 1"
+#endif
+#if TC_ENABLE_ED25519 && !TC_ENABLE_SHA512
+#error "Ed25519 requires TC_ENABLE_SHA512"
+#endif
 /* Keccak-f[1600] round schedule:
  *   TC_KMAC_KECCAK_MODE_COMPACT - LFSR round constants and computed rho and
  *     pi offsets (default)

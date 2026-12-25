@@ -106,6 +106,24 @@ TC_TLV_result tc_cms_hash_octets(TC_bytes encoded, TC_TLV_profile profile,
                                  const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
                                  TC_hash_algorithm algorithm, TC_hash_context* workspace,
                                  uint8_t* digest);
+/* 1 when the build verifies a scheme that signs the message itself. */
+#define TC_CMS_HAS_MESSAGE_SIGNATURES (TC_ENABLE_ED25519 || TC_ENABLE_ED448)
+
+/* Signed content held as borrowed parts, for signatures over the message
+ * (RFC 8419 section 3.2). */
+typedef struct {
+  const TC_bytes* parts;
+  size_t count;
+} tc_cms_message;
+
+#if TC_CMS_HAS_MESSAGE_SIGNATURES
+/* Set *part to the value of encoded, a complete primitive OCTET STRING.
+ * Returns UNSUPPORTED for a constructed encoding, whose segments a message
+ * signature cannot take without a copy. */
+TC_TLV_result tc_cms_primitive_octets(TC_bytes encoded, TC_TLV_profile profile,
+                                      const TC_TLV_limits* limits, TC_bytes* part);
+#endif
+
 /* Verify request->signer over input, which is a digest or content per kind.
  * signer_name, when set, receives the signed signerName attribute or an empty
  * span. cache, when set, reuses and records the signed-attribute digest. */
@@ -114,12 +132,10 @@ TC_X509_signature_result tc_cms_signer_verify(const TC_CMS_signer_verify_request
                                               const TC_CMS_signature_workspace* workspace,
                                               size_t* work, TC_bytes* signer_name,
                                               tc_cms_signed_attrs_cache* cache);
-TC_X509_signature_result tc_cms_signer_verify_hashes(const TC_CMS_signer_verify_request* request,
-                                                     TC_bytes input, tc_cms_verify_input kind,
-                                                     unsigned hashes,
-                                                     const TC_CMS_signature_workspace* workspace,
-                                                     size_t* work, TC_bytes* signer_name,
-                                                     tc_cms_signed_attrs_cache* cache);
+TC_X509_signature_result tc_cms_signer_verify_hashes(
+    const TC_CMS_signer_verify_request* request, TC_bytes input, tc_cms_verify_input kind,
+    unsigned hashes, const TC_CMS_signature_workspace* workspace, size_t* work,
+    TC_bytes* signer_name, tc_cms_signed_attrs_cache* cache, const tc_cms_message* message);
 TC_TLV_result tc_cms_signed_data_check(const TC_CMS_signed_data* input, TC_TLV_profile profile,
                                        const TC_TLV_limits* limits,
                                        const tc_pki_tree_workspace* tree, size_t signer_index,

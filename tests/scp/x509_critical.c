@@ -242,7 +242,7 @@ static MunitResult scp11_x509_store_path(const MunitParameter params[], void* da
       TC_X509_PATH_WORKSPACE_INIT(frames, oids, left, right, matched, nodes, edges, expected,
                                   mappings, policies, certificates, summaries);
   TC_ECDSA_workspace ec;
-  TC_X509_native_workspace native = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  TC_X509_native_workspace native = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
   TC_X509_path_options options = {0};
   TC_X509_trust_anchor anchor = {0};
   TC_X509_path_report report;

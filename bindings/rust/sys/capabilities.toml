@@ -58,6 +58,13 @@ switches = ["TC_ENABLE_SHA384", "TC_SHA384_PUBLIC", "TC_SHA384_PUBLIC_STREAM"]
 [capabilities.sha512]
 includes = ["sha512-oneshot", "sha512-stream"]
 
+# EdDSA verification through the native X.509 provider. Off unless selected.
+[capabilities.ed25519]
+switches = ["TC_ENABLE_ED25519", "TC_ENABLE_SHA512"]
+
+[capabilities.ed448]
+switches = ["TC_ENABLE_ED448"]
+
 [capabilities.sha512-oneshot]
 cargo = false
 switches = ["TC_ENABLE_SHA512", "TC_SHA512_PUBLIC", "TC_SHA512_PUBLIC_ONESHOT"]

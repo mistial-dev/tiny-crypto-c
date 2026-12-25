@@ -89,6 +89,38 @@ def ecdsa_records(document, curve, hash_name, encoding="p1363"):
     return "\n".join(records) + "\n", counts
 
 
+def signature_records(document, algorithm, name, public_key):
+    """Records in the format of tests/support/signature_vectors.h, one per case.
+
+    public_key(group) returns the key in hex and rejects an unexpected group."""
+    counts, records = Counter(), []
+    for group in document["testGroups"]:
+        key = public_key(group)
+        for case in group["tests"]:
+            if case["result"] not in ("valid", "invalid"):
+                raise AssertionError(f"Unexpected {name} verdict")
+            records.append(f"{algorithm} {key} {case['msg'] or '-'} {case['sig'] or '-'} "
+                           f"{case.get('ctx') or '-'} {case['result']} {case['tcId']}")
+            counts[case["result"]] += 1
+    if sum(counts.values()) != document["numberOfTests"] or set(counts) != {"valid", "invalid"}:
+        raise AssertionError(f"Incomplete {name} coverage")
+    return "\n".join(records) + "\n", counts
+
+
+def eddsa_records(document, algorithm):
+    """Records for tests/eddsa/test.c: every case, with an empty Ed448 context."""
+    if document["algorithm"] != "EDDSA":
+        raise AssertionError("Unexpected EdDSA algorithm")
+
+    def public_key(group):
+        key = group["publicKey"]
+        if group["type"] != "EddsaVerify" or key["curve"] != "edwards" + algorithm[2:]:
+            raise AssertionError("Unexpected EdDSA group")
+        return key["pk"]
+
+    return signature_records(document, algorithm, "EdDSA", public_key)
+
+
 AEAD_SIZE_ERRORS = {"InvalidNonceSize", "InvalidTagSize", "InsecureTagSize", "ZeroLengthIv"}
 
 OAEP_VERDICTS = {
@@ -465,6 +497,8 @@ def main():
     parser.add_argument("--rsa-oaep-key-size", type=int, action="append", default=[],
                         choices=OAEP_KEY_SIZES,
                         help="Run only OAEP groups of this modulus size (repeatable)")
+    parser.add_argument("--ed25519-reader", type=Path, action="append", default=[])
+    parser.add_argument("--ed448-reader", type=Path, action="append", default=[])
     parser.add_argument("--kmac-reader", type=Path, action="append", default=[])
     parser.add_argument("--cmac-reader", type=Path, action="append", default=[])
     parser.add_argument("--hmac-reader", type=Path, action="append", default=[])
@@ -480,7 +514,8 @@ def main():
                 args.rsa_signature_reader,
                 args.rsa_pss_spki_reader, args.rsa_generation_reader, args.primality_reader,
                 args.rsa_oaep_reader, args.kmac_reader, args.cmac_reader, args.hmac_reader,
-                args.aead_reader, args.keywrap_reader, args.keywrap_dynamic_reader)):
+                args.aead_reader, args.keywrap_reader, args.keywrap_dynamic_reader,
+                args.ed25519_reader, args.ed448_reader)):
         parser.error("At least one reader is required")
     vectors = args.vectors / "testvectors_v1"
     available_names = {path.name for path in vectors.glob("*.json")}
@@ -733,6 +768,17 @@ def main():
                            expected_records=sum(counts.values()))
             print(f"{name}: {counts['valid']} valid, {counts['invalid']} invalid, "
                   f"{counts['acceptable']} acceptable rejected by encoding policy", flush=True)
+        for name, readers, convert, argument in (
+                ("ed25519_test.json", args.ed25519_reader, eddsa_records, "ed25519"),
+                ("ed448_test.json", args.ed448_reader, eddsa_records, "ed448")):
+            if not readers:
+                continue
+            records, counts = convert(json.loads(read(name)), argument)
+            fixture = Path(temporary) / "signatures.txt"
+            fixture.write_text(records)
+            for reader in readers:
+                run_reader([reader, "--vectors", fixture], expected_records=sum(counts.values()))
+            print(f"{name}: {counts['valid']} valid, {counts['invalid']} invalid", flush=True)
         for name, readers in (("kmac256_no_customization_test.json", args.kmac_reader),
                               ("aes_cmac_test.json", args.cmac_reader)):
             if not readers:

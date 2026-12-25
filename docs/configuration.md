@@ -154,6 +154,8 @@ dependency that `config.h` requires.
 | `TINY_CRYPTO_HMAC_SHA384_VERIFY`       | SHA-384   | SHA-384   | SHA-384   | SHA-384   | Tag verification                                                   |
 | `TINY_CRYPTO_HMAC_SHA512_GENERATE`     | SHA-512   | SHA-512   | SHA-512   | SHA-512   | Tag generation and streaming                                       |
 | `TINY_CRYPTO_HMAC_SHA512_VERIFY`       | SHA-512   | SHA-512   | SHA-512   | SHA-512   | Tag verification                                                   |
+| `TINY_CRYPTO_ENABLE_ED25519`           | OFF       | OFF       | OFF       | OFF       | Verify Ed25519 signatures (needs SHA-512)                          |
+| `TINY_CRYPTO_ENABLE_ED448`             | OFF       | OFF       | OFF       | OFF       | Verify Ed448 signatures                                            |
 | `TINY_CRYPTO_ENABLE_KMAC256`           | OFF       | OFF       | OFF       | ON        | Fixed-output KMAC256 with customization                            |
 | `TINY_CRYPTO_KMAC256_GENERATE`         | KMAC256   | KMAC256   | KMAC256   | KMAC256   | Whole-message and streaming tag generation                         |
 | `TINY_CRYPTO_KMAC256_VERIFY`           | KMAC256   | KMAC256   | KMAC256   | KMAC256   | Tag verification                                                   |
