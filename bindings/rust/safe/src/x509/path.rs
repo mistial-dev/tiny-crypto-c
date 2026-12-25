@@ -273,6 +273,14 @@ pub struct PathOptions<'a> {
     /// issued the target (RFC 5280 section 6.1.4(l)). A deeper path is invalid,
     /// while `max_certificates` still bounds every certificate with a limit error.
     pub max_depth: Option<usize>,
+    /// Require a TLS server path that follows the CA/Browser Forum TLS Baseline
+    /// Requirements 2.3.2, with the target as the server certificate. The anchor
+    /// must come from the root certificate, since a name and key returns
+    /// [crate::Error::Unsupported]. So does a build without the
+    /// `x509-baseline-requirements` feature. Exceptions leave these rules in
+    /// force. Public suffixes, internal names, reserved addresses, revocation and
+    /// host name matching are not covered.
+    pub baseline_requirements: bool,
     /// Check the SCP11 role policy and key usage throughout this path.
     #[cfg(all(
         tc_capability = "scp11-x509-certificates-core",
@@ -307,6 +315,7 @@ impl PathOptions<'_> {
             exceptions: PathExceptions::NONE,
             revocation_follows: false,
             max_depth: None,
+            baseline_requirements: false,
             #[cfg(all(
                 tc_capability = "scp11-x509-certificates-core",
                 any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core")
@@ -326,6 +335,7 @@ impl PathOptions<'_> {
                 * sys::TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE)
             | (u32::from(self.inhibit_any_eku) * sys::TC_X509_PATH_INHIBIT_ANY_PURPOSE)
             | (u32::from(self.eku_target_only) * sys::TC_X509_PATH_PURPOSE_TARGET_ONLY)
+            | (u32::from(self.baseline_requirements) * sys::TC_X509_PATH_BASELINE_REQUIREMENTS)
             | self.exceptions.bits();
         #[cfg(all(
             tc_capability = "scp11-x509-certificates-core",

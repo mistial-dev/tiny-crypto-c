@@ -69,6 +69,12 @@ pub struct Policy<'a> {
     /// and self-issued intermediates are left out, so `Some(0)` means the anchor
     /// issued the target (RFC 5280 section 6.1.4(l)).
     pub max_depth: Option<usize>,
+    /// Require a TLS server path that follows the CA/Browser Forum TLS Baseline
+    /// Requirements 2.3.2 (`TC_X509_PATH_BASELINE_REQUIREMENTS` in x509_path.h).
+    /// A bare name and key anchor is unsupported. Exceptions leave these rules in
+    /// force. Public suffixes, internal names, reserved addresses, revocation and
+    /// host name matching are not covered.
+    pub baseline_requirements: bool,
     /// Clock difference allowed by the time checks, in seconds.
     pub skew_seconds: u32,
     /// Policy identifiers accepted at the start of validation.
@@ -86,6 +92,7 @@ impl Policy<'_> {
             flags: 0,
             exceptions: PathExceptions::NONE,
             max_depth: None,
+            baseline_requirements: false,
             skew_seconds: 0,
             initial_policies: &[],
         }
@@ -232,7 +239,9 @@ impl Workspace {
                     span(spki),
                     initial.as_ptr(),
                     initial.len(),
-                    policy.flags,
+                    policy.flags
+                        | (u32::from(policy.baseline_requirements)
+                            * ffi::constants::X509_PATH_BASELINE_REQUIREMENTS as u32),
                     policy.skew_seconds,
                     policy.limits.native(),
                     policy.limits.work,

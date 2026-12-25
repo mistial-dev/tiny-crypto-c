@@ -34,6 +34,7 @@ UPDATE = datetime.datetime(2026, 5, 1)
 # TC_X509_PATH_* exception bits from src/tiny_crypto/x509_path.h.
 ALLOW_PROFILE_VIOLATIONS, ALLOW_EXPIRED_ANCHOR, ALLOW_NON_CA_ANCHOR = 512, 1024, 2048
 ALLOW_SHA1, ALLOW_WEAK_KEYS, ALLOW_NONCRITICAL_CONSTRAINTS = 4096, 8192, 32768
+BASELINE_REQUIREMENTS = 16384
 
 
 def bits(value, unused=0):
@@ -54,10 +55,11 @@ ECDSA_SHA256 = seq(oid("1.2.840.10045.4.3.2"))
 SIGNATURE_ALGORITHMS = {
     (ec.EllipticCurvePrivateKey, "sha256"): ECDSA_SHA256,
     (ec.EllipticCurvePrivateKey, "sha1"): seq(oid("1.2.840.10045.4.1")),
+    (ec.EllipticCurvePrivateKey, "sha384"): seq(oid("1.2.840.10045.4.3.3")),
     (rsa.RSAPrivateKey, "sha256"): seq(oid("1.2.840.113549.1.1.11"), b"\x05\x00"),
     (rsa.RSAPrivateKey, "sha1"): seq(oid("1.2.840.113549.1.1.5"), b"\x05\x00"),
 }
-HASHES = {"sha1": hashes.SHA1(), "sha256": hashes.SHA256()}
+HASHES = {"sha1": hashes.SHA1(), "sha256": hashes.SHA256(), "sha384": hashes.SHA384()}
 # keyUsage bits as (value, unused bits).
 DIGITAL_SIGNATURE = (0x80, 7)
 CERT_AND_CRL_SIGN = (0x06, 1)
@@ -1011,6 +1013,295 @@ def critical_distribution_points():
               revocation=revocation, candidates=[CA, signer, ANCHOR], validate=results)
 
 
+def baseline_requirements():
+    """CA/Browser Forum TLS Baseline Requirements 2.3.2 under TC_X509_PATH_BASELINE_REQUIREMENTS
+    (issue #111). Each case runs with the flag and, unless default is None, without it."""
+    host = "host.example.com"
+    server_auth, client_auth = "1.3.6.1.5.5.7.3.1", "1.3.6.1.5.5.7.3.2"
+    any_purpose = "2.5.29.37.0"
+    forbidden = (("codeSigning", "1.3.6.1.5.5.7.3.3"), ("emailProtection", "1.3.6.1.5.5.7.3.4"),
+                 ("timeStamping", "1.3.6.1.5.5.7.3.8"), ("OCSPSigning", "1.3.6.1.5.5.7.3.9"),
+                 ("precertificate signing", "1.3.6.1.4.1.11129.2.4.4"),
+                 ("anyExtendedKeyUsage", any_purpose))
+    reserved = "2.23.140.1.2.1"
+
+    def eku(*purposes, critical=False):
+        return constraint(37, seq(*(oid(value) for value in purposes)), critical)
+
+    def policies(*identifiers):
+        return constraint(32, seq(*(seq(oid(value)) for value in identifiers)))
+
+    def san(*names, critical=False):
+        return constraint(17, seq(*names), critical)
+
+    def ip(*octets):
+        return general_name(0x87, bytes(octets))
+
+    def common_names(*values, tag=0x0c):
+        return seq(*(tlv(0x31, seq(tlv(6, bytes.fromhex("550403")), tlv(tag, value.encode())))
+                     for value in values))
+
+    def make(subject, private, issuer, issuer_key, serial, extensions, *, subject_name=None,
+             start=START, end=END, version=3, digest="sha256"):
+        fields = [tlv(0xa0, integer(version - 1)), integer(serial),
+                  signature_algorithm(issuer_key, digest), name(issuer.encode()),
+                  seq(utc(start), utc(end)),
+                  name(subject.encode()) if subject_name is None else subject_name, spki(private)]
+        if version == 1:
+            del fields[0]
+        elif extensions:
+            fields.append(tlv(0xa3, seq(*extensions)))
+        return sign(seq(*fields), issuer_key, digest)
+
+    ca_bc, ca_ku = basic_constraints(True), key_usage(CERT_AND_CRL_SIGN)
+
+    def root(extensions=None, *, private=ROOT_KEY, **fields):
+        if extensions is None:
+            extensions = [ca_bc, ca_ku, subject_key(private), authority_key(private)]
+        return make("Root", private, "Root", private, 1, extensions, **fields)
+
+    def intermediate(extensions=None, *, private=CA_KEY, issuer_key=ROOT_KEY, extra=(),
+                     without=(), **fields):
+        parts = {"bc": ca_bc, "ku": ca_ku, "ski": subject_key(private),
+                 "aki": authority_key(issuer_key), "eku": eku(server_auth, client_auth)}
+        if extensions is None:
+            extensions = [value for part, value in parts.items() if part not in without]
+        return make("CA", private, "Root", issuer_key, 2, [*extensions, *extra], **fields)
+
+    def leaf(private=LEAF_KEY, *, issuer_key=CA_KEY, serial=3, extra=(), **replaced):
+        fields = {name: replaced.pop(name) for name in tuple(replaced)
+                  if name in ("subject_name", "start", "end", "version", "digest")}
+        parts = {"bc": basic_constraints(False), "ku": key_usage(DIGITAL_SIGNATURE),
+                 "aki": authority_key(issuer_key), "eku": eku(server_auth),
+                 "policies": policies(reserved), "san": san(dns(host))}
+        parts.update(replaced)
+        fields.setdefault("subject_name", common_names(host))
+        return make(host, private, "CA", issuer_key, serial,
+                    [*(value for value in parts.values() if value is not None), *extra], **fields)
+
+    def check(label, path="invalid", *, anchor=None, issuer=None, target=None, default="valid",
+              extra_flags=0, **case_fields):
+        chain = {"anchors": [anchor or root()], "candidates": [issuer or intermediate()]}
+        case(111, label, target or leaf(), path=path,
+             settings=flags(BASELINE_REQUIREMENTS | extra_flags), **chain, **case_fields)
+        if default is not None:
+            case(111, f"{label} without the profile", target or leaf(), path=default,
+                 settings=flags(extra_flags) if extra_flags else None, **chain, **case_fields)
+
+    check("a chain that follows the profile", "valid", default=None)
+    # Root certificate (section 7.1.2.1).
+    root_ids = [subject_key(ROOT_KEY), authority_key(ROOT_KEY)]
+    check("root of version 1", anchor=root([], version=1))
+    check("root with an extendedKeyUsage",
+          anchor=root([ca_bc, ca_ku, *root_ids, eku(server_auth)]))
+    check("root without subjectKeyIdentifier", default="invalid",
+          anchor=root([ca_bc, ca_ku, authority_key(ROOT_KEY)]))
+    check("root without authorityKeyIdentifier", "valid",
+          anchor=root([ca_bc, ca_ku, subject_key(ROOT_KEY)]), default=None)
+    check("root authorityKeyIdentifier that differs from its key",
+          anchor=root([ca_bc, ca_ku, subject_key(ROOT_KEY), authority_key(CA_KEY)]))
+    check("root authorityKeyIdentifier with an issuer and serial",
+          anchor=root([ca_bc, ca_ku, subject_key(ROOT_KEY), constraint(35, seq(
+              tlv(0x80, key_identifier(ROOT_KEY)), tlv(0xa1, tlv(0xa4, name(b"Root"))),
+              tlv(0x82, b"\x01")))]))
+    check("root without keyUsage", default="invalid", anchor=root([ca_bc, *root_ids]))
+    check("root without cRLSign", anchor=root([ca_bc, key_usage((0x04, 2)), *root_ids]))
+    check("root with a non-critical keyUsage",
+          anchor=root([ca_bc, key_usage(CERT_AND_CRL_SIGN, critical=False), *root_ids]))
+    # Technically constrained and TLS subordinate CAs (sections 7.1.2.6 and 7.1.2.10).
+    check("cross-certificate shape without extendedKeyUsage", "valid",
+          issuer=intermediate(without=("eku",)), default=None)
+    check("CA with anyExtendedKeyUsage alone", "valid",
+          issuer=intermediate(without=("eku",), extra=[eku(any_purpose)]), default=None)
+    check("CA extendedKeyUsage without serverAuth",
+          issuer=intermediate(without=("eku",), extra=[eku(client_auth)]))
+    check("CA extendedKeyUsage with emailProtection",
+          issuer=intermediate(without=("eku",), extra=[eku(server_auth, forbidden[1][1])]))
+    check("CA with a critical extendedKeyUsage",
+          issuer=intermediate(without=("eku",), extra=[eku(server_auth, critical=True)]))
+    check("CA without cRLSign",
+          issuer=intermediate(without=("ku",), extra=[key_usage((0x04, 2))]))
+    check("CA keyUsage with keyEncipherment", default="invalid",
+          issuer=intermediate(without=("ku",), extra=[key_usage((0x26, 1))]))
+    check("CA without authorityKeyIdentifier", default="invalid",
+          issuer=intermediate(without=("aki",)))
+    check("CA authorityKeyIdentifier that differs from its issuer",
+          issuer=intermediate(without=("aki",), extra=[authority_key(CA_KEY)]))
+    # Sections 7.1.2.5.2 and 7.1.2.10.8 let nameConstraints be non-critical.
+    permitted = seq(tlv(0xa0, seq(dns("example.com"))))
+    check("CA with non-critical nameConstraints", "valid", default="invalid",
+          issuer=intermediate(extra=[constraint(30, permitted)]))
+    check("CA with non-critical policyConstraints", default="invalid",
+          issuer=intermediate(extra=[constraint(36, seq(tlv(0x80, b"\x05")))]))
+    # Subscriber basicConstraints, nameConstraints and keys (section 7.1.2.7).
+    check("subscriber without basicConstraints", "valid", target=leaf(bc=None), default=None)
+    check("subscriber with non-critical basicConstraints",
+          target=leaf(bc=basic_constraints(False, critical=False)))
+    check("CA certificate as the subscriber",
+          target=leaf(bc=ca_bc, extra=[subject_key(LEAF_KEY)]))
+    check("subscriber of version 1", target=leaf(version=1), default="invalid")
+    check("subscriber with a zero serial under the profile exception",
+          target=leaf(serial=0), default="valid", extra_flags=ALLOW_PROFILE_VIOLATIONS)
+    check("subscriber without authorityKeyIdentifier under the profile exception",
+          target=leaf(aki=None), extra_flags=ALLOW_PROFILE_VIOLATIONS)
+    check("subscriber authorityKeyIdentifier that differs from its issuer",
+          target=leaf(aki=authority_key(ROOT_KEY)))
+    # extendedKeyUsage (section 7.1.2.7.10).
+    check("subscriber without extendedKeyUsage", target=leaf(eku=None))
+    check("subscriber with a critical extendedKeyUsage",
+          target=leaf(eku=eku(server_auth, critical=True)))
+    check("subscriber extendedKeyUsage without serverAuth", target=leaf(eku=eku(client_auth)))
+    check("subscriber with serverAuth and clientAuth", "valid",
+          target=leaf(eku=eku(server_auth, client_auth)), default=None)
+    for label, purpose in forbidden:
+        check(f"subscriber with serverAuth and {label}",
+              target=leaf(eku=eku(server_auth, purpose)))
+    # keyUsage (section 7.1.2.7.11).
+    check("subscriber without keyUsage", "valid", target=leaf(ku=None), default=None)
+    check("subscriber with a non-critical keyUsage",
+          target=leaf(ku=key_usage(DIGITAL_SIGNATURE, critical=False)))
+    check("EC subscriber with digitalSignature and keyAgreement", "valid",
+          target=leaf(ku=key_usage((0x88, 3))), default=None)
+    check("EC subscriber without digitalSignature", target=leaf(ku=key_usage((0x08, 3))))
+    check("subscriber with nonRepudiation", target=leaf(ku=key_usage((0xc0, 6))))
+    # Certificate policies (section 7.1.2.7.9).
+    check("subscriber without certificatePolicies", target=leaf(policies=None))
+    check("subscriber without a reserved policy", target=leaf(policies=policies("1.3.6.1.4.1.1")))
+    check("subscriber with two reserved policies",
+          target=leaf(policies=policies(reserved, "2.23.140.1.2.2")))
+    check("subscriber with anyPolicy", target=leaf(policies=policies(reserved, "2.5.29.32.0")))
+    check("subscriber with a reserved and a private policy", "valid",
+          target=leaf(policies=policies("1.3.6.1.4.1.1", "2.23.140.1.1")), default=None)
+    # subjectAltName (sections 7.1.2.7.12 and 3.2.2.6).
+    none = common_names()
+    check("subscriber without subjectAltName", target=leaf(san=None, subject_name=none),
+          default="invalid")
+    check("subscriber without subjectAltName and with a common name",
+          target=leaf(san=None))
+    check("critical subjectAltName beside a subject",
+          target=leaf(san=san(dns(host), critical=True)))
+    check("critical subjectAltName with an empty subject", "valid",
+          target=leaf(san=san(dns(host), critical=True), subject_name=none), default=None)
+    check("subjectAltName with an email address",
+          target=leaf(san=san(dns(host), general_name(0x81, b"a@example.com"))))
+    accepted_names = (("a wildcard name", "*.example.com"), ("a P-label", "xn--bcher-kva.example"),
+                      ("digits in a label", "123.example.com"))
+    rejected_names = (("a single label", "localhost"), ("a wildcard of a single label", "*.com"),
+                      ("a numeric top label", "192.0.2.1"),
+                      ("a reserved LDH label", "ab--cd.example.com"),
+                      ("a reverse zone name", "1.2.0.192.in-addr.arpa"),
+                      ("an IPv6 reverse zone name", "1.0.ip6.arpa"))
+    for label, value in accepted_names:
+        check(f"dNSName with {label}", "valid", default=None,
+              target=leaf(san=san(dns(value)), subject_name=common_names(value)))
+    for label, value in rejected_names:
+        # A reverse zone name is refused for certificates issued from 2026-03-15.
+        check(f"dNSName with {label}", default="valid",
+              target=leaf(san=san(dns(value)), subject_name=common_names(value),
+                          start=datetime.datetime(2026, 4, 1), end=datetime.datetime(2026, 8, 1)))
+    for label, value in (("an underscore", "a_b.example.com"),
+                         ("a partial wildcard", "a*.example.com")):
+        check(f"dNSName with {label} under the profile exception",
+              target=leaf(san=san(dns(value)), subject_name=common_names(value)),
+              extra_flags=ALLOW_PROFILE_VIOLATIONS)
+    # Common name (section 7.1.4.3).
+    check("subscriber without a common name", "valid",
+          target=leaf(subject_name=none,
+                      san=san(dns(host), critical=True)), default=None)
+    check("common name outside subjectAltName",
+          target=leaf(subject_name=common_names("other.example.com")))
+    check("common name that differs in case",
+          target=leaf(subject_name=common_names("Host.example.com")))
+    check("two common names", target=leaf(subject_name=common_names(host, host)))
+    check("common name of another string type", default="invalid",
+          target=leaf(subject_name=common_names(host, tag=0x16)))
+    check("printable common name", "valid",
+          target=leaf(subject_name=common_names(host, tag=0x13)), default=None)
+    addresses = (
+        ("IPv4", "192.0.2.1", (192, 0, 2, 1), "valid"),
+        ("IPv4 with a leading zero", "192.0.2.01", (192, 0, 2, 1), "invalid"),
+        ("IPv6", "2001:db8::1", (0x20, 1, 0x0d, 0xb8, *[0] * 11, 1), "valid"),
+        ("uppercase IPv6", "2001:DB8::1", (0x20, 1, 0x0d, 0xb8, *[0] * 11, 1), "invalid"),
+        ("uncompressed IPv6", "2001:db8:0:0:0:0:0:1", (0x20, 1, 0x0d, 0xb8, *[0] * 11, 1), "invalid"),
+        ("IPv6 with one zero group", "2001:db8:0:1:1:1:1:1",
+         (0x20, 1, 0x0d, 0xb8, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1), "valid"),
+        ("IPv6 with two equal zero runs", "2001:db8::1:0:0:1",
+         (0x20, 1, 0x0d, 0xb8, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1), "valid"),
+        ("IPv6 ending in zeros", "2001:db8::", (0x20, 1, 0x0d, 0xb8, *[0] * 12), "valid"),
+        ("IPv4-mapped IPv6", "::ffff:192.0.2.1", (*[0] * 10, 0xff, 0xff, 192, 0, 2, 1), "valid"),
+    )
+    for label, text, octets, path in addresses:
+        check(f"{label} common name", path, default=None if path == "valid" else "valid",
+              target=leaf(san=san(ip(*octets)), subject_name=common_names(text)))
+    # Validity periods (section 6.3.2), inclusive of both ends (section 1.6.1).
+    second = datetime.timedelta(seconds=1)
+    for start, days, at in ((datetime.datetime(2026, 1, 1), 398, AT),
+                            (datetime.datetime(2026, 3, 15), 200, AT),
+                            (datetime.datetime(2027, 3, 15), 100, "2027-04-01T00:00:00+00:00"),
+                            (datetime.datetime(2029, 3, 15), 47, "2029-04-01T00:00:00+00:00")):
+        end = start + datetime.timedelta(days=days) - second
+        ca_dates = {"end": datetime.datetime(2031, 1, 1)}
+        for label, last, path in ((f"{days} days", end, "valid"),
+                                  (f"{days} days and one second", end + second, "invalid")):
+            check(f"subscriber issued {start.date()} for {label}", path, at=at,
+                  anchor=root(**ca_dates), issuer=intermediate(**ca_dates),
+                  target=leaf(start=start, end=last), default=None)
+    # Keys and signatures (sections 6.1.5, 6.1.6, 7.1.3.1 and 7.1.3.2).
+    rsa_leaf = rsa_key("baseline leaf", 2048)
+    encipher = key_usage((0x20, 5))
+    check("RSA subscriber with keyEncipherment", "valid",
+          target=leaf(rsa_leaf, ku=encipher), default=None)
+    check("RSA subscriber with keyAgreement", target=leaf(rsa_leaf, ku=key_usage((0x88, 3))))
+    for label, private in (("a 2052 bit RSA key", rsa_key("baseline odd", 2052)),
+                           ("a secp256k1 key", key("baseline k1", ec.SECP256K1()))):
+        check(f"subscriber with {label}", target=leaf(private))
+    for label, private in (("a 1024 bit RSA key", rsa_key("baseline small", 1024)),
+                           ("a P-192 key", key("baseline p192", ec.SECP192R1()))):
+        check(f"subscriber with {label} under the weak key exception",
+              target=leaf(private), extra_flags=ALLOW_WEAK_KEYS)
+    for label, private in (("P-384", key("baseline p384", ec.SECP384R1())),
+                           ("P-521", key("baseline p521", ec.SECP521R1()))):
+        check(f"subscriber with a {label} key", "valid", target=leaf(private), default=None)
+    weak_root = rsa_key("baseline weak root", 1024)
+    check("root with a 1024 bit RSA key under the weak key exception",
+          anchor=root(private=weak_root),
+          issuer=intermediate(issuer_key=weak_root), extra_flags=ALLOW_WEAK_KEYS)
+    rsa_ca = rsa_key("baseline ca", 2048)
+    check("RSA issuing CA", "valid", issuer=intermediate(private=rsa_ca),
+          target=leaf(issuer_key=rsa_ca), default=None)
+    check("SHA-1 signature under the SHA-1 exception",
+          target=leaf(digest="sha1"), extra_flags=ALLOW_SHA1)
+    check("P-256 issuer signing with SHA-384", target=leaf(digest="sha384"))
+    p384 = key("baseline p384 ca", ec.SECP384R1())
+    check("P-384 issuer signing with SHA-384", "valid", default=None,
+          issuer=intermediate(private=p384), target=leaf(issuer_key=p384, digest="sha384"))
+    # A CRL signer is no TLS server, so the profile leaves its path alone. This
+    # CRL-only certificate breaks several subscriber rules and still revokes.
+    crl_key = key("baseline crl only")
+    crl_only = certificate("CA", crl_key, "Root", ROOT_KEY, serial=4, extensions=[
+        basic_constraints(False), key_usage((0x02, 1)), subject_key(crl_key),
+        authority_key(ROOT_KEY)])
+    for label, listed, revocation in (("lists the server certificate", [3], "revoked"),
+                                      ("is empty", [], "unrevoked")):
+        case(111, f"separate CRL signer whose CRL {label}", leaf(), anchors=[root()],
+             candidates=[intermediate(), crl_only], revocation=revocation,
+             crls=[crl("Root", ROOT_KEY, 1), crl("CA", crl_key, 3, listed)],
+             settings=flags(BASELINE_REQUIREMENTS))
+    # cRLDistributionPoints is non-critical (section 7.1.2), also when revocation
+    # checking follows and would process a critical one.
+    for label, critical, path, revocation in (("a critical", True, "invalid", None),
+                                              ("a non-critical", False, "valid", "unrevoked")):
+        case(111, f"subscriber with {label} cRLDistributionPoints",
+             leaf(extra=[distribution_points(critical=critical)]), anchors=[root()],
+             candidates=[intermediate(), root()], crls=[crl("Root", ROOT_KEY, 1),
+                                                      crl("CA", CA_KEY, 3)],
+             path=path, revocation=revocation,
+             settings={**flags(BASELINE_REQUIREMENTS), "TC_X509_REVOCATION_FOLLOWS": "1"})
+    non_critical = constraint(30, permitted)
+    check("root with non-critical nameConstraints", "valid", default="invalid",
+          anchor=root([ca_bc, ca_ku, *root_ids, non_critical]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT)
@@ -1018,7 +1309,8 @@ def main():
     for build in (separate_crl_keys, anchor_certificates, key_and_hash_strength, key_usage_by_key,
                   certificate_profile, extension_values, path_depth, decoy_issuers, several_keys,
                   dns_leading_period, dns_wildcards, mailbox_constraints, other_name_constraints,
-                  dns_name_syntax, unusable_crls, critical_distribution_points):
+                  dns_name_syntax, unusable_crls, critical_distribution_points,
+                  baseline_requirements):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

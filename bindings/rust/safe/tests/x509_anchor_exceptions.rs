@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! The anchor certificate regression cases (issues 99 to 101, 103 and 118) through the
+//! The anchor certificate regression cases (issues 99 to 101, 103, 111 and 118) through the
 //! safe anchor conversion and path search.
 #![cfg(all(
     tc_capability = "x509-path-discover",
@@ -84,7 +84,7 @@ fn anchor_certificates_keep_their_checks() {
     let file: serde_json::Value = serde_json::from_str(&text).unwrap();
     let mut count = 0;
     for case in file["cases"].as_array().unwrap() {
-        if !matches!(case["issue"].as_u64(), Some(99..=101 | 103 | 118)) {
+        if !matches!(case["issue"].as_u64(), Some(99..=101 | 103 | 111 | 118)) {
             continue;
         }
         let name = case["name"].as_str().unwrap();
@@ -98,6 +98,12 @@ fn anchor_certificates_keep_their_checks() {
             continue;
         }
         let flags = setting("TC_X509_FLAGS");
+        let baseline = tiny_crypto_rust::constants::X509_PATH_BASELINE_REQUIREMENTS as u32;
+        let supported = cfg!(tc_capability = "x509-baseline-requirements");
+        // Path discovery leaves CRLs out. The native reader covers those cases.
+        if case["issue"] == 111 && (!supported || !list(case, "crls").is_empty()) {
+            continue;
+        }
         let optional = |key: &str| {
             case["settings"][key]
                 .as_str()
@@ -135,7 +141,8 @@ fn anchor_certificates_keep_their_checks() {
         .into_iter()
         .filter(|exception| flags & exception.bits() != 0)
         .fold(PathExceptions::NONE, |all, exception| all | exception);
-        assert_eq!(options.exceptions.bits(), flags, "{name}");
+        options.baseline_requirements = flags & baseline != 0;
+        assert_eq!(options.exceptions.bits(), flags & !baseline, "{name}");
         let capacity = PathCapacity {
             frames: 16,
             extension_oids: 16,

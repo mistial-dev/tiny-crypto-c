@@ -36,10 +36,15 @@ public sealed record PathCapacity(nuint Frames = 32, nuint Oids = 128, nuint Nam
 /// <param name="MaxDepth">Most intermediates the path may hold, or null for no limit. The target
 /// and self-issued intermediates are left out, so 0 means the anchor issued the target (RFC 5280
 /// section 6.1.4(l)).</param>
+/// <param name="BaselineRequirements">Require a TLS server path that follows the CA/Browser Forum
+/// TLS Baseline Requirements 2.3.2, with the target as the server certificate. A bare name and key
+/// anchor is unsupported. Exceptions leave these rules in force. Public suffixes, internal names,
+/// reserved addresses, revocation and host name matching are not covered.</param>
 public sealed record PathPolicy(DateTimeOffset At, ParseLimits Limits,
     ReadOnlyMemory<byte> Purpose = default, CertificateKeyUsage KeyUsage = CertificateKeyUsage.None,
     uint Flags = 0, uint SkewSeconds = 0, ReadOnlyMemory<ReadOnlyMemory<byte>> InitialPolicies = default,
-    PathExceptions Exceptions = PathExceptions.None, int? MaxDepth = null);
+    PathExceptions Exceptions = PathExceptions.None, int? MaxDepth = null,
+    bool BaselineRequirements = false);
 
 /// <summary>Selected intermediates in anchor-to-target order and accepted policy OIDs.</summary>
 /// <param name="AnchorIndex">Selected position in the trust anchor array.</param>
@@ -184,7 +189,9 @@ public sealed unsafe class PathWorkspace : IDisposable
             trust.SetMaxDepth(policy.MaxDepth);
             Validation.Check(NativeCrypto.TC_FFI_x509_path_check(&job, build ? 1u : 0u,
                 new(leaf, target.Length), &trust, new(key, spki.Length), p, (nuint)policy.InitialPolicies.Length,
-                policy.Flags, policy.SkewSeconds, policy.Limits.Native, policy.Limits.Work, output,
+                policy.Flags | (policy.BaselineRequirements
+                    ? (uint)NativeConstants.X509PathBaselineRequirements : 0),
+                policy.SkewSeconds, policy.Limits.Native, policy.Limits.Work, output,
                 (nuint)row.Length, results, (nuint)accepted.Length));
             if (row[2] > (nuint)accepted.Length || row[3] > (nuint)candidates.Length)
                 throw new InvalidOperationException("Invalid path report.");

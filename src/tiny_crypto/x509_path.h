@@ -195,6 +195,22 @@ TC_result TC_X509_path_workspace_init(const TC_X509_path_capacity* capacity, TC_
 #define TC_X509_PATH_SCP11_OCE 128u
 #define TC_X509_PATH_SCP11_SD 256u
 #endif
+/* Require a TLS server path that follows the CA/Browser Forum TLS Baseline
+ * Requirements, version 2.3.2, after the RFC 5280 checks. The target is the
+ * server certificate. Off by default, since PIV, TWIC and private PKI follow
+ * other rules.
+ * - The anchor must be a record built from the root certificate
+ *   (TC_X509_store_anchor_from_certificate or a TrustAnchorList certificate).
+ *   An anchor given as a name and key returns UNSUPPORTED.
+ * - A build without TC_ENABLE_X509_BASELINE_REQUIREMENTS returns UNSUPPORTED.
+ * - TC_X509_PATH_ALLOW_* bits leave these rules in force. nameConstraints in a
+ *   CA certificate may be non-critical (BR sections 7.1.2.5.2 and 7.1.2.10.8).
+ * - Public suffixes, internal names, reserved addresses and the rules that only
+ *   a CA can check are not covered. docs/x509-path.md lists them. Comparing
+ *   the requested host with subjectAltName stays with the application.
+ * - CRL signer and OCSP responder paths are not TLS server paths. The library
+ *   drops the bit for CRL signers, and OCSP path_flags rejects it. */
+#define TC_X509_PATH_BASELINE_REQUIREMENTS 16384u
 /* Exceptions to the default certificate checks. Each one accepts paths that
  * the defaults reject, so set only what a deployment's certificates need and
  * record why. Pass the same bits for CRL signers and OCSP responders when

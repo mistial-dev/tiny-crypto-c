@@ -967,6 +967,7 @@
     {"macro": "TC_ENABLE_X509_PATH_VALIDATE", "description": "Validate an explicitly ordered X.509 certificate path"},
     {"macro": "TC_ENABLE_X509_PATH_DISCOVER", "description": "Find and validate an X.509 path from a caller-owned source"},
     {"macro": "TC_ENABLE_X509_PATH_DISCOVER_SOURCE", "description": "Find and validate an X.509 path using caller-supplied record callbacks"},
+    {"macro": "TC_ENABLE_X509_BASELINE_REQUIREMENTS", "description": "Check TLS server paths against the CA/Browser Forum Baseline Requirements", "sources": ["src/x509_baseline.c"]},
     {"macro": "TC_ENABLE_X509_STORE_SNAPSHOT", "description": "Publish and read X.509 certificate and trust-anchor snapshots"},
     {"macro": "TC_ENABLE_X509_ANCHOR_CONVERSION", "description": "Build conversion from a certificate to a trust anchor"},
     {"macro": "TC_ENABLE_TRUST_ANCHOR_FORMAT", "description": "Build RFC 5914 trust-anchor format reader",

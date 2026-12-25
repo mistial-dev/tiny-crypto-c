@@ -359,6 +359,7 @@ its `_GENERATE_ONESHOT` or `_GENERATE_STREAM` switch to `ON`.
 | `TINY_CRYPTO_ENABLE_X509_PATH_VALIDATE`                 | OFF         | OFF         | OFF         | OFF         | Validate an explicitly ordered X.509 certificate path           |
 | `TINY_CRYPTO_ENABLE_X509_PATH_DISCOVER`                 | OFF         | OFF         | OFF         | OFF         | Discover and validate a path from a caller-owned source         |
 | `TINY_CRYPTO_ENABLE_X509_PATH_DISCOVER_SOURCE`          | OFF         | OFF         | OFF         | OFF         | Discover and validate a path using record callbacks             |
+| `TINY_CRYPTO_ENABLE_X509_BASELINE_REQUIREMENTS`         | OFF         | OFF         | OFF         | ON          | CA/Browser Forum TLS server profile behind the path flag        |
 | `TINY_CRYPTO_ENABLE_X509_STORE_SNAPSHOT`                | OFF         | OFF         | OFF         | OFF         | Publish and acquire caller-owned X.509 snapshots                |
 | `TINY_CRYPTO_ENABLE_TRUST_ANCHOR_FORMAT`                | OFF         | OFF         | OFF         | ON          | RFC 5914 trust-anchor lists                                     |
 | `TINY_CRYPTO_ENABLE_X509_ANCHOR_CONVERSION`             | OFF         | OFF         | OFF         | OFF         | Standalone certificate-to-anchor conversion, requires DER       |

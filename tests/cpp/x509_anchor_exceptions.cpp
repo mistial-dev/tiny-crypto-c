@@ -1,7 +1,7 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * The exception and depth regression cases (issues 99 to 101, 103 and 118) through
+ * The exception and depth regression cases (issues 99 to 101, 103, 111 and 118) through
  * the C++ anchor conversion and path builder. tests/x509/flat_cases.py writes the input. */
 #include "doctest.h"
 #include <tiny_crypto/x509_crypto.h>

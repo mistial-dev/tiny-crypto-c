@@ -37,12 +37,14 @@ static int critical_when_present(const TC_X509_extension_summary* extensions, un
   return !tc_x509_summary_has(extensions, slot) || tc_x509_summary_critical(extensions, slot);
 }
 
-/* Sections 4.2.1.10, 4.2.1.11 and 4.2.1.14. */
-static int constraints_critical(const TC_X509_extension_summary* extensions)
+/* Sections 4.2.1.10, 4.2.1.11 and 4.2.1.14, with the exceptions in flags. */
+static int constraints_critical(const TC_X509_extension_summary* extensions, unsigned flags)
 {
-  return critical_when_present(extensions, TC_X509_SUMMARY_NAME_CONSTRAINTS) &&
-         critical_when_present(extensions, TC_X509_SUMMARY_POLICY_CONSTRAINTS) &&
-         critical_when_present(extensions, TC_X509_SUMMARY_INHIBIT_ANY);
+  return (tc_x509_noncritical_names_allowed(flags) ||
+          critical_when_present(extensions, TC_X509_SUMMARY_NAME_CONSTRAINTS)) &&
+         (tc_x509_noncritical_constraints_allowed(flags) ||
+          (critical_when_present(extensions, TC_X509_SUMMARY_POLICY_CONSTRAINTS) &&
+           critical_when_present(extensions, TC_X509_SUMMARY_INHIBIT_ANY)));
 }
 
 TC_TLV_result tc_x509_profile_dns_names(TC_bytes san, const TC_TLV_limits* limits,
@@ -75,7 +77,7 @@ int tc_x509_profile_conforms(const TC_X509_certificate* certificate,
   if (flags & TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS)
     return 1;
   if (!tc_x509_serial_conforms(certificate) || extensions->misplaced_critical ||
-      (!tc_x509_noncritical_constraints_allowed(flags) && !constraints_critical(extensions)))
+      !constraints_critical(extensions, flags))
     return 0;
   /* 4.2.1.1: only a self-signed certificate may omit the identifier. */
   if (!self_signed && !extensions->authority_key_named)

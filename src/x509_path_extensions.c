@@ -68,16 +68,12 @@ static TC_TLV_result summary_decode(TC_X509_extension_summary* summary, int slot
   }
 }
 
-static TC_TLV_result summary_fill(const TC_X509_certificate* certificate,
-                                  const TC_TLV_limits* limits, size_t* work,
+static TC_TLV_result summary_fill(TC_TLV_reader* reader, const TC_TLV_limits* limits, size_t* work,
                                   TC_X509_extension_summary* out)
 {
-  TC_TLV_reader reader;
   TC_X509_extension extension;
-  TC_TLV_result result = tc_pki_extensions_init(&reader, certificate, limits, work);
-  if (result != TC_TLV_OK)
-    return result;
-  while ((result = tc_pki_extension_next(&reader, work, &extension)) == TC_TLV_OK) {
+  TC_TLV_result result;
+  while ((result = tc_pki_extension_next(reader, work, &extension)) == TC_TLV_OK) {
     const unsigned id = tc_pki_extension_id(&extension);
     const int slot = summary_slot(id);
     if (extension.critical && tc_x509_extension_never_critical(&extension))
@@ -109,14 +105,13 @@ static TC_TLV_result summary_fill(const TC_X509_certificate* certificate,
   return result == TC_TLV_END ? TC_TLV_OK : result;
 }
 
-TC_TLV_result tc_x509_extensions_summarize(const TC_X509_certificate* certificate,
-                                           const TC_TLV_limits* limits, size_t* work,
-                                           TC_X509_extension_summary* out)
+TC_TLV_result tc_x509_extensions_summarize_list(TC_TLV_reader* reader, const TC_TLV_limits* limits,
+                                                size_t* work, TC_X509_extension_summary* out)
 {
   /* The summary is filled in place to keep it off the stack, so a failure
    * wipes the partial result. */
   memset(out, 0, sizeof *out);
-  const TC_TLV_result result = summary_fill(certificate, limits, work, out);
+  const TC_TLV_result result = summary_fill(reader, limits, work, out);
   if (result != TC_TLV_OK) {
     memset(out, 0, sizeof *out);
     return result;
@@ -143,6 +138,19 @@ static TC_NOINLINE TC_TLV_result distribution_points_check(const TC_X509_certifi
       return tc_pki_distribution_points_check(extension.value, limits, &tree, &points);
     }
   return result == TC_TLV_END ? TC_TLV_INVALID : result;
+}
+
+TC_TLV_result tc_x509_extensions_summarize(const TC_X509_certificate* certificate,
+                                           const TC_TLV_limits* limits, size_t* work,
+                                           TC_X509_extension_summary* out)
+{
+  TC_TLV_reader reader;
+  const TC_TLV_result result = tc_pki_extensions_init(&reader, certificate, limits, work);
+  if (result != TC_TLV_OK) {
+    memset(out, 0, sizeof *out);
+    return result;
+  }
+  return tc_x509_extensions_summarize_list(&reader, limits, work, out);
 }
 
 /* An EKU permits the requested purpose, or anyExtendedKeyUsage unless inhibited. */

@@ -352,6 +352,7 @@ DETAILS = {
     "X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS": "Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions marked non-critical. The constraints still apply. The PIV, PIV-I, CIV and TWIC card validators set this themselves.",
     "X509_PATH_ALLOW_SHA1": "Accept signatures over SHA-1. Chosen-prefix collisions let an attacker prepare two certificates that share one signature.",
     "X509_PATH_ALLOW_WEAK_KEYS": "Accept keys below 112-bit strength: RSA under 2048 bits and curves under 224 bits. The build must also support the size.",
+    "X509_PATH_BASELINE_REQUIREMENTS": "Require a TLS server path that follows the CA/Browser Forum TLS Baseline Requirements 2.3.2. Needs an anchor built from the root certificate.",
     "X509_PATH_EXCEPTIONS": "Every certificate path exception bit. Each one accepts paths that the default checks reject.",
     "X509_PATH_REVOCATION_FOLLOWS": "Accept a critical CRL distribution points extension "
     "because revocation of the path is checked next.",

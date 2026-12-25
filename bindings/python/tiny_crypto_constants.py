@@ -1239,6 +1239,8 @@ class Native:
     """Accept signatures over SHA-1. Chosen-prefix collisions let an attacker prepare two certificates that share one signature."""
     X509_PATH_ALLOW_WEAK_KEYS = 8192
     """Accept keys below 112-bit strength: RSA under 2048 bits and curves under 224 bits. The build must also support the size."""
+    X509_PATH_BASELINE_REQUIREMENTS = 16384
+    """Require a TLS server path that follows the CA/Browser Forum TLS Baseline Requirements 2.3.2. Needs an anchor built from the root certificate."""
     X509_PATH_ERROR = -6
     """The operation failed. Check the function's input and state requirements."""
     X509_PATH_EXCEPTIONS = 48640

@@ -28,6 +28,9 @@ static TC_X509_path_status crl_signer_path(const TC_X509_certificate* signer,
 {
   TC_X509_path_options signer_options = *trust->options;
   signer_options.key_usage |= TC_KEY_USAGE_CRL_SIGN;
+  /* A CRL signer is no TLS server, and applying that profile to it would
+   * discard its revocations. */
+  signer_options.flags &= ~(unsigned)TC_X509_PATH_BASELINE_REQUIREMENTS;
   /* The caller checks the revocation of every signer path. */
   signer_options.revocation_follows = 1;
   TC_X509_path_status status =

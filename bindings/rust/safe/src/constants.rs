@@ -1236,6 +1236,8 @@ pub const X509_PATH_ALLOW_PROFILE_VIOLATIONS: i32 = 512;
 pub const X509_PATH_ALLOW_SHA1: i32 = 4096;
 /// Accept keys below 112-bit strength: RSA under 2048 bits and curves under 224 bits. The build must also support the size.
 pub const X509_PATH_ALLOW_WEAK_KEYS: i32 = 8192;
+/// Require a TLS server path that follows the CA/Browser Forum TLS Baseline Requirements 2.3.2. Needs an anchor built from the root certificate.
+pub const X509_PATH_BASELINE_REQUIREMENTS: i32 = 16384;
 /// The operation failed. Check the function's input and state requirements.
 pub const X509_PATH_ERROR: i32 = -6;
 /// Every certificate path exception bit. Each one accepts paths that the default checks reject.

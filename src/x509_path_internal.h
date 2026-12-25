@@ -130,6 +130,10 @@ static inline int tc_x509_summary_critical(const TC_X509_extension_summary* summ
 TC_TLV_result tc_x509_extensions_summarize(const TC_X509_certificate* certificate,
                                            const TC_TLV_limits* limits, size_t* work,
                                            TC_X509_extension_summary* out);
+/* tc_x509_extensions_summarize over a reader of Extension elements, such as
+ * the certificate_extensions contents of an anchor record. */
+TC_TLV_result tc_x509_extensions_summarize_list(TC_TLV_reader* reader, const TC_TLV_limits* limits,
+                                                size_t* work, TC_X509_extension_summary* out);
 /* Summary of path entry index, filled on first use together with the
  * self-issued flag of an intermediate. */
 TC_TLV_result tc_x509_path_summary(const tc_x509_path_input* input, size_t index,
@@ -214,7 +218,8 @@ enum {
       TC_X509_PATH_REQUIRE_EXPLICIT_POLICY | TC_X509_PATH_INHIBIT_MAPPING |
       TC_X509_PATH_INHIBIT_ANY_POLICY | TC_X509_PATH_REQUIRE_KEY_USAGE |
       TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE | TC_X509_PATH_INHIBIT_ANY_PURPOSE |
-      TC_X509_PATH_PURPOSE_TARGET_ONLY | TC_X509_PATH_EXCEPTIONS
+      TC_X509_PATH_PURPOSE_TARGET_ONLY | TC_X509_PATH_BASELINE_REQUIREMENTS |
+      TC_X509_PATH_EXCEPTIONS
 #if TC_SCP_ENABLE_11
       | TC_X509_PATH_SCP11_OCE | TC_X509_PATH_SCP11_SD
 #endif
