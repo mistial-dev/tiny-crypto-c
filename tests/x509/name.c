@@ -526,6 +526,54 @@ TC_TEST(dns_wildcard_lists)
   return MUNIT_OK;
 }
 
+/* A zero-length dNSName base holds every DNS name (RFC 5280 section 4.2.1.10,
+ * CA/Browser Forum TLS BR 2.3.2 section 7.1.2.5.2). A zero-length rfc822Name
+ * base is no mailbox, host or domain, so it is malformed for an email name.
+ * Neither applies to a name of another form. */
+TC_TEST(empty_constraints)
+{
+  /* GeneralSubtree { base dNSName "" } and { base rfc822Name "" }. */
+  static const uint8_t dns[] = {0x30, 2, 0x82, 0}, mail[] = {0x30, 2, 0x81, 0};
+  static const uint8_t host[] = "a.example.com", wildcard[] = "*.example.com";
+  static const uint8_t malformed[] = "a..example.com", mailbox[] = "a@example.com";
+  static const uint8_t address[] = {192, 0, 2, 1};
+  static const struct {
+    const uint8_t* base;
+    unsigned type;
+    TC_bytes name;
+    TC_TLV_result status;
+    int permitted, excluded; /* whether each list alone allows the name */
+  } cases[] = {
+      {dns, 2, {host, sizeof host - 1}, TC_TLV_OK, 1, 0},
+      {dns, 2, {wildcard, sizeof wildcard - 1}, TC_TLV_OK, 1, 0},
+      {dns, 2, {malformed, sizeof malformed - 1}, TC_TLV_INVALID, 0, 0},
+      {dns, 7, {address, sizeof address}, TC_TLV_OK, 1, 1},
+      {dns, 1, {mailbox, sizeof mailbox - 1}, TC_TLV_OK, 1, 1},
+      {mail, 1, {mailbox, sizeof mailbox - 1}, TC_TLV_INVALID, 0, 0},
+      {mail, 2, {host, sizeof host - 1}, TC_TLV_OK, 1, 1},
+      {mail, 7, {address, sizeof address}, TC_TLV_OK, 1, 1},
+  };
+  TC_TLV_frame frames[4];
+  const TC_X509_constraint_workspace scratch = {{frames, 4}, NULL};
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i)
+    for (int excluded = 0; excluded < 2; ++excluded) {
+      TC_X509_name_constraints constraints = {{NULL, 0}, {NULL, 0}};
+      const TC_X509_general_name name = {cases[i].type, {NULL, 0}, cases[i].name};
+      size_t work = 10000;
+      int allowed = 99;
+      *(excluded ? &constraints.excluded : &constraints.permitted) =
+          (TC_bytes){cases[i].base, sizeof dns};
+      munit_assert_int(
+          TC_X509_name_constraints_check(&name, &constraints, &bounds, &scratch, &work, &allowed),
+          ==, cases[i].status);
+      if (cases[i].status == TC_TLV_OK)
+        munit_assert_int(allowed, ==, excluded ? cases[i].excluded : cases[i].permitted);
+      else
+        munit_assert_int(allowed, ==, 99);
+    }
+  return MUNIT_OK;
+}
+
 TC_TEST(mail_constraints)
 {
   static const StringConstraint cases[] = {
@@ -1357,6 +1405,7 @@ int main(int argc, char** argv)
       {"/srv-name-constraints", srv_name_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/other-name-types", other_name_types, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/dns-wildcard-lists", dns_wildcard_lists, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/empty-constraints", empty_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/mail-constraints", mail_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/uri-constraints", uri_constraints, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/uri-host-lengths", uri_host_lengths, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

@@ -470,7 +470,9 @@ typedef struct {
  * and mask (8 or 32 bytes). Distances above UINT32_MAX return LIMIT, and an
  * explicit minimum of zero returns INVALID because DER omits the DEFAULT. RFC
  * 5280 path validation requires minimum zero and maximum absent. This decoder
- * retains other encoded values. limits cover contents alone. frames need one
+ * retains other encoded values. A base may be a zero-length dNSName, which
+ * holds every DNS name, or a zero-length rfc822Name, which name checks report
+ * as INVALID against an email name. limits cover contents alone. frames need one
  * entry per constructed level inside one GeneralSubtree. Binding, budget,
  * borrowing and failure rules match the GeneralNames reader. */
 typedef struct {

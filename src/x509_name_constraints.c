@@ -130,6 +130,12 @@ static TC_TLV_result domain_within(TC_bytes name, TC_bytes base, size_t* work, i
   result = dns_syntax(name, work, escaped, &length);
   if (result != TC_TLV_OK)
     return result;
+  /* A zero-length dNSName base holds every DNS name (CA/Browser Forum TLS BR
+   * 2.3.2 section 7.1.2.5.2). Only dNSName reaches here with one. */
+  if (!base.length && !strict && descendants && !escaped) {
+    *matched = 1;
+    return TC_TLV_OK;
+  }
   result = constraint_syntax(base, work, &base_length);
   if (result != TC_TLV_OK)
     return result;
@@ -159,8 +165,8 @@ static TC_TLV_result domain_within(TC_bytes name, TC_bytes base, size_t* work, i
 }
 
 /* RFC 5280 section 4.2.1.10: a dNSName constraint is a host name, satisfied by
- * adding zero or more labels on its left. The leading-period form is defined for
- * URI and email constraints. profile_violations reads it as "proper subdomains
+ * adding zero or more labels on its left, so a zero-length one holds every DNS
+ * name. The leading-period form is defined for URI and email constraints. profile_violations reads it as "proper subdomains
  * only", for TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS.
  *
  * RFC 5280 leaves wildcard names under constraints undefined. A name "*.parent"

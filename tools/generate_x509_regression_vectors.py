@@ -291,6 +291,31 @@ def mailbox_constraints():
         constrained(105, f"{label} mailbox constraint", path, names, permitted=[mail(base)])
 
 
+def empty_constraints():
+    """A zero-length dNSName holds every DNS name (CA/Browser Forum TLS BR 2.3.2 section
+    7.1.2.5.2). A zero-length rfc822Name is malformed for an email name. Each applies to its
+    own name form (RFC 5280 section 4.2.1.10)."""
+    mail = general_name(0x81, b"a@example.com")
+    address = general_name(0x87, bytes((192, 0, 2, 1)))
+    no_dns, no_mail = [dns("")], [general_name(0x81, b"")]
+    for label, path, names, lists in (
+            ("DNS name under an excluded empty dNSName", "invalid", [dns("a.example.com")],
+             {"excluded": no_dns}),
+            ("wildcard under an excluded empty dNSName", "invalid", [dns("*.example.com")],
+             {"excluded": no_dns}),
+            ("DNS name under a permitted empty dNSName", "valid", [dns("a.example.com")],
+             {"permitted": no_dns}),
+            ("IP address beside an excluded empty dNSName", "valid", [address],
+             {"excluded": no_dns}),
+            ("email name beside an excluded empty dNSName", "valid", [mail],
+             {"excluded": no_dns}),
+            ("email name under an excluded empty rfc822Name", "invalid", [mail],
+             {"excluded": no_mail}),
+            ("DNS name beside an excluded empty rfc822Name", "valid", [dns("a.example.com")],
+             {"excluded": no_mail})):
+        constrained(111, label, path, names, **lists)
+
+
 def other_name_constraints():
     """otherName constraints (RFC 5280 section 4.2.1.10) apply to their own type-id."""
     def other(type_id, value, tag=0x16):
@@ -1310,7 +1335,7 @@ def main():
                   certificate_profile, extension_values, path_depth, decoy_issuers, several_keys,
                   dns_leading_period, dns_wildcards, mailbox_constraints, other_name_constraints,
                   dns_name_syntax, unusable_crls, critical_distribution_points,
-                  baseline_requirements):
+                  baseline_requirements, empty_constraints):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

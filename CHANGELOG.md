@@ -90,6 +90,11 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 
 ### Fixed
 
+- A zero-length dNSName name constraint now holds every DNS name, so a CA that excludes it can
+  issue IP and email certificates. Such a CA used to make every certificate below it invalid. A
+  zero-length rfc822Name constraint is invalid only against an email name. CA/Browser Forum TLS BR
+  section 7.1.2.5.2 and RFC 5280 section 4.2.1.10.
+  ([#111](https://github.com/mistial-dev/tiny-crypto-c/issues/111))
 - OCSP returns UNSUPPORTED, previously INVALID, when no delegate verifies and one needed an
   unsupported algorithm. A delegate may have nonRepudiation instead of digitalSignature.
   RFC 6960 section 4.2.2.2, RFC 5280 section 4.2.1.3.
