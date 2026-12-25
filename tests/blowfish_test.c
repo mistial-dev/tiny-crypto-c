@@ -27,6 +27,12 @@ static MunitResult test_blowfish(const MunitParameter params[], void* data)
   munit_assert_int(TC_Blowfish_init(&ctx, (TC_bytes){NULL, 0}), ==, TC_RESULT_ARGUMENT);
   munit_assert_int(TC_Blowfish_encrypt(&ctx, (TC_buffer){block, sizeof block}), ==,
                    TC_RESULT_ARGUMENT);
+  /* One byte past the longest key is rejected. */
+  static const uint8_t long_key[TC_BLOWFISH_MAX_KEYLEN + 1] = {0};
+  munit_assert_int(TC_Blowfish_init(&ctx, (TC_bytes){long_key, TC_BLOWFISH_MAX_KEYLEN}), ==, TC_OK);
+  munit_assert_int(TC_Blowfish_init(&ctx, (TC_bytes){long_key, sizeof long_key}), ==,
+                   TC_RESULT_ARGUMENT);
+  munit_assert_size(sizeof block, ==, TC_BLOWFISH_BLOCKLEN);
   TC_Blowfish_clear(&ctx);
   return MUNIT_OK;
 }

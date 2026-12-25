@@ -21,6 +21,10 @@
 #include <tiny_crypto/common.h>
 
 #if TC_ENABLE_BLOWFISH
+/** Block and CBC IV length in bytes. */
+#define TC_BLOWFISH_BLOCKLEN 8
+/** Longest key in bytes, 448 bits. */
+#define TC_BLOWFISH_MAX_KEYLEN 56
 /** Caller-owned Blowfish schedule, about 4 KiB. Keep the fields private and wipe
  * the object with TC_Blowfish_clear when its lifetime ends. */
 struct TC_Blowfish_ctx {

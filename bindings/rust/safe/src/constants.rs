@@ -108,6 +108,10 @@ pub const BLAKE2S_BLOCKLEN: usize = 64;
 pub const BLAKE2S_MAX_DIGESTLEN: usize = 32;
 /// Maximum key length in bytes for BLAKE2s.
 pub const BLAKE2S_MAX_KEYLEN: usize = 32;
+/// Blowfish block and CBC IV length in bytes.
+pub const BLOWFISH_BLOCKLEN: usize = 8;
+/// Longest Blowfish key in bytes, 448 bits.
+pub const BLOWFISH_MAX_KEYLEN: usize = 56;
 /// Read the PIV cardholder unique identifier under SP 800-73-5 Part 1 Table 10.
 pub const CHUID_PROFILE_PIV: i32 = 0;
 /// Read the legacy PIV CHUID allowing Buffer Length, Organizational Identifier and DUNS.
