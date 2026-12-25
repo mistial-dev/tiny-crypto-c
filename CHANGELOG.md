@@ -53,7 +53,8 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 ### Added
 
 - The imported BoringSSL corpus now covers its name constraint and name matching tests, and the
-  OpenSSL corpus checks hostname and IP address constraints on their own.
+  OpenSSL corpus checks hostname and IP address constraints on their own. Both add OCSP responses,
+  and OpenSSL adds CMS signed attribute failures.
   ([#112](https://github.com/mistial-dev/tiny-crypto-c/issues/112))
 - Program sizes for the RP2350 and the Flipper Zero's STM32WB55, the script that measures them and a
   Raspberry Pi Pico 2 example. See [embedded sizes](docs/embedded-sizes.md).

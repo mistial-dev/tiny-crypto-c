@@ -136,6 +136,18 @@ UNPREPARED_VALUES = (
 DC_SPACES = (
     "domainComponent compares as a domain label, ignoring ASCII case only, so the padding spaces are significant (RFC 5280 section 7.3).")
 
+# OCSP responses.
+EXTENSION_NOT_DER = (
+    "The extension value is the text DEADBEEF, which is not a DER value (RFC 5280 section 4.2).")
+OCSP_SERIAL = (
+    "The serial number is negative (RFC 5280 section 4.1.2.2).")
+OCSP_TRUNCATED = (
+    "The response holds a truncated DER value.")
+EMPTY_SAN = (
+    "The delegated responder certificate holds an empty subjectAltName, so it is invalid (RFC 5280 section 4.2.1.6). The rejected D3 cases meet the same certificate.")
+PRODUCED_AT = (
+    "producedAt precedes the target certificate. The OCSP acceptance requirements set no such rule (RFC 6960 section 3.2), and this library checks producedAt only against the evaluation time.")
+
 DEVIATIONS = {
     "boringssl/chain/expired-root/not-after":
         ("invalid", ANCHOR_EXPIRED),
@@ -733,6 +745,20 @@ DEVIATIONS = {
         ("unsupported", UNPREPARED_VALUES),
     "boringssl/name_match/Subtree/ascii-UTF8-unmangled~ascii-T61STRING-unmangled":
         ("unsupported", UNPREPARED_VALUES),
+    "boringssl/ocsp/good_response_invalid_serial":
+        ("invalid", OCSP_SERIAL),
+    "boringssl/ocsp/has_critical_ct_extension":
+        ("invalid", OCSP_TRUNCATED),
+    "boringssl/ocsp/has_extension":
+        ("invalid", EXTENSION_NOT_DER),
+    "boringssl/ocsp/has_single_extension":
+        ("invalid", EXTENSION_NOT_DER),
+    "boringssl/ocsp/produced_early_response":
+        ("good", PRODUCED_AT),
+    "openssl/ocsp/D3-D3_Issuer_Root":
+        ("invalid", EMPTY_SAN),
+    "openssl/ocsp/D3-ISIC_D3_Issuer_Root":
+        ("invalid", EMPTY_SAN),
 }
 
 # Omission code: (upstream items, reason). A changed count needs review.
@@ -741,10 +767,6 @@ OMITTED = {
         "Expects a library API error, not a verification result."),
     "ASN.1 type fixture": (9,
         "An ASN.1 decoder fixture that is not a certificate."),
-    "CMS reader": (1,
-        "CMS vectors need a CMS reader."),
-    "OCSP reader": (3,
-        "OCSP vectors need an OCSP reader."),
     "PKITS expectations": (94,
         "Expected errors for NIST PKITS, which tests/x509 already replays."),
     "RSA size": (54,
@@ -759,7 +781,7 @@ OMITTED = {
         "The recipe generates the certificate or names a file that is absent."),
     "digest length": (10,
         "The digest is shorter or longer than the hash, an argument error before verification."),
-    "generator script": (2,
+    "generator script": (4,
         "Script that generates the upstream fixtures."),
     "extension value reader": (1,
         "Extension decoding tables need an extension reader."),
@@ -813,10 +835,22 @@ OMITTED = {
         "Cipher vectors have no file-driven reader here."),
     "trust setting": (21,
         "BoringSSL trust settings for distrust or a trusted leaf have no anchor equivalent."),
-    "unreferenced file": (230,
+    "unreferenced file": (243,
         "Certificate, key or name file that the converted test does not name."),
     "variable argument": (9,
         "The recipe passes Perl variables."),
     "vendored PKITS": (1,
         "A copy of NIST PKITS, which tests/x509 already replays."),
+    "private key": (9,
+        "A private key. Cases hold public data only."),
+    "option -no_cert_checks": (3,
+        "openssl ocsp -no_cert_checks has no verification setting."),
+    "OCSP path building": (2,
+        "The call chains the signer to another certificate. OCSP verification takes a validated issuer."),
+    "OCSP API test input": (2,
+        "Keys and certificates of the OCSP API tests."),
+    "CMS decryption or attribute printing": (13,
+        "Decryption inputs and attribute printing samples, not signature verification."),
+    "generated at run time": (2,
+        "The recipe generates the message at run time."),
 }

@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 # OpenSSL certificate tests
 
-`cases.json` holds cases converted from test/recipes/25-test_verify.t, the S/MIME certificates, one DER decoding fixture and the EVP RSA and ECDSA tests of OpenSSL, plus
+`cases.json` holds cases converted from test/recipes/25-test_verify.t, the S/MIME certificates, one DER decoding fixture and the EVP RSA and ECDSA tests of OpenSSL, the OCSP response and CMS attribute tests, plus
 hostname and IP address checks of its name constraint certificates.
 
 - Source: <https://github.com/openssl/openssl>
