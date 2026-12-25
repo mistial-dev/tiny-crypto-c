@@ -61,8 +61,8 @@ TC_TEST(basic)
   TC_X509_signature_provider signatures = {verify, &state, NULL};
   TC_X509_extension_summary summaries[3];
   tc_x509_path_input input = {
-      certificates, 3,    3,    3,         &anchor, &at, &signatures, &limits,
-      NULL,         NULL, NULL, summaries, 0,       0,   0,           0};
+      certificates, 3,    3,         3, &anchor, &at, &signatures, &limits, NULL,
+      NULL,         NULL, summaries, 0, 0,       0,   0,           0};
   size_t i, work = 100000, required;
   int accepted = 99;
   memset(certificates, 0, sizeof certificates);
@@ -201,8 +201,8 @@ TC_TEST(names)
   TC_X509_name_workspace name_workspace = {left, right, 32, used, 4};
   TC_X509_constraint_workspace workspace = {{frames, 8}, &name_workspace};
   TC_X509_extension_summary summaries[3];
-  tc_x509_path_input input = {certificates, 3,    3,    3,         NULL, NULL, NULL, &limits,
-                              NULL,         NULL, NULL, summaries, 0,    0,    0,    0};
+  tc_x509_path_input input = {certificates, 3,    3,         3, NULL, NULL, NULL, &limits, NULL,
+                              NULL,         NULL, summaries, 0, 0,    0,    0,    0};
   size_t i, work = 100000, required;
   int accepted = 99;
   memset(certificates, 0, sizeof certificates);
@@ -522,8 +522,8 @@ TC_TEST(policies)
   TC_X509_certificate certificates[2];
   const TC_TLV_limits limits = {1024, 1024, 64, 8};
   TC_X509_extension_summary summaries[3];
-  tc_x509_path_input input = {certificates, 2,    2,    2048,      NULL, NULL, NULL, &limits,
-                              NULL,         NULL, NULL, summaries, 0,    0,    0,    0};
+  tc_x509_path_input input = {certificates, 2,    2,         2048, NULL, NULL, NULL, &limits, NULL,
+                              NULL,         NULL, summaries, 0,    0,    0,    0,    0};
   uint32_t left[32], right[32];
   uint8_t used[4];
   TC_X509_name_workspace names = {left, right, 32, used, 4};
@@ -754,9 +754,23 @@ TC_TEST(usage)
   const TC_TLV_limits limits = {1024, 1024, 64, 8};
   TC_X509_extension_summary summaries[3];
   /* These hand-built extension lists hold only what usage checks read. */
-  tc_x509_path_input input = {
-      certificates, 1,    2,    2048,      NULL, NULL, NULL, &limits,
-      NULL,         NULL, NULL, summaries, 0,    0,    0,    TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS};
+  tc_x509_path_input input = {certificates,
+                              1,
+                              2,
+                              2048,
+                              NULL,
+                              NULL,
+                              NULL,
+                              &limits,
+                              NULL,
+                              NULL,
+                              NULL,
+                              summaries,
+                              0,
+                              0,
+                              0,
+                              TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS,
+                              0};
   uint32_t left[32], right[32];
   uint8_t used[4];
   TC_TLV_frame frames[8];
@@ -1389,7 +1403,7 @@ TC_TEST(validation_phases)
       chain[1].length = 0;
     memset(&out, 0xa5, sizeof out);
     munit_assert_int(
-        tc_x509_path_validate_anchor(chain, 2, &anchor, &options, &workspace, &work, &out), ==,
+        tc_x509_path_validate_anchor(chain, 2, &anchor, &options, &workspace, 0, &work, &out), ==,
         scenario->status);
     spent = 1000000 - work;
     munit_assert_size(spent, ==, scenario->work);
@@ -1409,7 +1423,7 @@ TC_TEST(validation_phases)
     if (spent) {
       work = spent - 1;
       munit_assert_int(
-          tc_x509_path_validate_anchor(chain, 2, &anchor, &options, &workspace, &work, &out), ==,
+          tc_x509_path_validate_anchor(chain, 2, &anchor, &options, &workspace, 0, &work, &out), ==,
           TC_X509_PATH_LIMIT);
       munit_assert_true(tc_test_all_value(&out, sizeof out, 0xa5));
     }

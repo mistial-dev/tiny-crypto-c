@@ -312,10 +312,15 @@ typedef struct {
  *   policy lifetimes match TC_X509_path_validate. Copy the path and policy
  *   span arrays before reusing their workspaces. DER bytes stay in place.
  *
+ * Search: a candidate joins a path once its name matches and its key verifies
+ * the certificate below it. One that only shares the issuer's name therefore
+ * costs one signature check, in any source order. A subject name and key pair
+ * appears once above the target (RFC 4158 section 5.2).
+ *
  * Work: options.max_work bounds one units counter across all branches. It
- * covers the storage comparisons, candidate reads, Name comparisons, cycle
- * checks and each validation. out->validation.work_used reports the units
- * spent.
+ * covers the storage comparisons, candidate reads, Name comparisons, loop
+ * checks, signatures and each validation. out->validation.work_used reports
+ * the units spent.
  * Returns VALID with out written. ERROR for NULL arguments, unknown flags, a
  * source with a NULL candidate or anchor callback and a nonzero count, overlap,
  * a callback that returns an empty candidate or a usable anchor without a
