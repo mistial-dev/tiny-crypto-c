@@ -21,7 +21,8 @@ library with only the operations and key sizes your application uses.
 
 - Pass input and output as spans. Hash a message in one call or in chunks.
 - Parse PIV and TWIC objects. Validate certificates and CMS signatures with
-  explicit trust anchors and work limits.
+  explicit trust anchors and work limits. Then
+  [check the peer's identity](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-path.md#after-path-validation).
 - Read a [TWIC Privacy Key](https://tiny-crypto.mistial.dev/dotnet/twic/)
   from a card or barcode and encrypt or decrypt private objects in place.
 - Manage GlobalPlatform SCP01, SCP02, SCP03, SCP11 and OSDP Secure Channel

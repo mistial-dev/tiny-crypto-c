@@ -128,7 +128,9 @@ checks.
 
 `TC_X509_validate` takes certificate DER and returns the validated certificate, evaluation time and
 selected anchor index. The certificate fields borrow the DER and stay usable after another operation
-reuses the arena.
+reuses the arena. Before acting on it, finish the
+[checks that follow path validation](x509-path.md#after-path-validation), starting with whom the
+certificate names.
 
 `TC_CMS_validate` checks one selected signer, attached or detached content, its certificate path and
 revocation. Application-specific object checks follow it. See
