@@ -360,7 +360,7 @@ public readonly unsafe ref struct CmsSignedAttributes
         CmsAttributeEncoding encoding, CmsAttributeOids oids, CmsOtherAttributes other)
     {
         NativeAbi.CheckAbi();
-        Span<nuint> layout = stackalloc nuint[CmsLayout.AttributeEntries];
+        Span<nuint> layout = stackalloc nuint[HostConstants.CmsAttributeEntries];
         nuint work = limits.Work;
         fixed (byte* data = encoded)
         fixed (nuint* row = layout)
@@ -457,7 +457,7 @@ public readonly unsafe ref struct PivCms
         Signer = new CmsSignerInfo(input, row);
         row = row[CmsLayout.SignerEntries..];
         Attributes = new CmsSignedAttributes(Signer.SignedAttributes, row);
-        row = row[CmsLayout.AttributeEntries..];
+        row = row[HostConstants.CmsAttributeEntries..];
         Certificate = ParsedFields.Field(input, row, 0);
         IdentifiersMatch = row[2] == nuint.MaxValue ? null : row[2] == 1;
     }
@@ -496,7 +496,6 @@ internal static class CmsLayout
 {
     internal const int SignedDataEntries = 14;
     internal const int SignerEntries = 24;
-    internal const int AttributeEntries = 30;
 
     internal static void Check(int status) =>
         FfiStatus.CheckEncoding(status, "CMS");

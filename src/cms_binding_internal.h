@@ -10,6 +10,7 @@
 #include "pki_octets_internal.h"
 #include "pki_tree_internal.h"
 #include "string_internal.h"
+#include "x509_prefix_internal.h"
 
 /* A missing member of a required SEQUENCE is malformed input. */
 #define TC_CMS_BIND_TRY(call)                                                                      \
@@ -19,32 +20,6 @@
       return step == TC_TLV_END ? TC_TLV_INVALID : step;                                           \
   } while (0)
 
-/* The encoded issuer Name and serialNumber contents of a DER Certificate
- * (RFC 5280 section 4.1). */
-static inline TC_TLV_result tc_cms_certificate_issuer_serial(TC_bytes certificate,
-                                                             const TC_TLV_limits* limits,
-                                                             const tc_pki_tree_workspace* tree,
-                                                             TC_bytes* issuer, TC_bytes* serial)
-{
-  TC_TLV_reader outer, fields;
-  TC_TLV_element element;
-  TC_CMS_BIND_TRY(
-      tc_pki_tree_open(certificate, TC_ASN1_SEQUENCE, TC_TLV_DER, limits, tree, &outer));
-  TC_CMS_BIND_TRY(tc_pki_tree_field(&outer, TC_ASN1_SEQUENCE, tree, &element));
-  TC_CMS_BIND_TRY(
-      tc_pki_tree_open(element.encoded, TC_ASN1_SEQUENCE, TC_TLV_DER, limits, tree, &fields));
-  TC_CMS_BIND_TRY(tc_pki_tree_next(&fields, tree, &element));
-  if (tc_tlv_tag_is(&element, 0xa0))
-    TC_CMS_BIND_TRY(tc_pki_tree_next(&fields, tree, &element));
-  if (!tc_tlv_tag_is(&element, 2))
-    return TC_TLV_INVALID;
-  *serial = element.value;
-  TC_CMS_BIND_TRY(tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, tree, &element));
-  TC_CMS_BIND_TRY(tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, tree, &element));
-  *issuer = element.encoded;
-  return TC_TLV_OK;
-}
-
 /* IssuerSerial (RFC 5035 section 3): one directoryName holding the issuer and
  * the serial number, compared byte for byte with the certificate. */
 static inline TC_TLV_result tc_cms_issuer_serial_check(TC_bytes encoded, TC_bytes certificate,
@@ -53,28 +28,29 @@ static inline TC_TLV_result tc_cms_issuer_serial_check(TC_bytes encoded, TC_byte
                                                        const tc_pki_tree_workspace* tree,
                                                        int* matched)
 {
-  TC_TLV_reader fields, names, directory;
-  TC_TLV_element general_names, element, name, serial;
-  TC_bytes issuer, number;
+  TC_TLV_reader fields;
+  TC_TLV_element general_names, name, serial;
+  TC_bytes directory;
+  tc_x509_prefix named;
   TC_CMS_BIND_TRY(tc_pki_tree_open(encoded, TC_ASN1_SEQUENCE, profile, limits, tree, &fields));
   TC_CMS_BIND_TRY(tc_pki_tree_field(&fields, TC_ASN1_SEQUENCE, tree, &general_names));
   TC_CMS_BIND_TRY(tc_pki_tree_field(&fields, 2, tree, &serial));
   if (!tc_pki_end(&fields))
     return TC_TLV_INVALID;
-  TC_CMS_BIND_TRY(
-      tc_pki_tree_open(general_names.encoded, TC_ASN1_SEQUENCE, profile, limits, tree, &names));
-  TC_CMS_BIND_TRY(tc_pki_tree_next(&names, tree, &element));
   /* A second GeneralName, or another choice, cannot name the certificate. */
-  if (!tc_pki_end(&names) || !tc_tlv_tag_is(&element, 0xa4)) {
+  TC_CMS_BIND_TRY(tc_pki_directory_name(general_names.value, profile, limits, tree, &directory));
+  if (!directory.data) {
     *matched = 0;
     return TC_TLV_OK;
   }
-  TC_CMS_BIND_TRY(tc_pki_tree_open(element.encoded, 0xa4, profile, limits, tree, &directory));
-  TC_CMS_BIND_TRY(tc_pki_tree_field(&directory, TC_ASN1_SEQUENCE, tree, &name));
-  if (!tc_pki_end(&directory))
+  if (!directory.length)
     return TC_TLV_INVALID;
-  TC_CMS_BIND_TRY(tc_cms_certificate_issuer_serial(certificate, limits, tree, &issuer, &number));
-  *matched = tc_pki_equal(name.encoded, issuer) && tc_pki_equal(serial.value, number);
+  TC_CMS_BIND_TRY(tc_pki_tree_read(directory, profile, limits, tree, &name));
+  if (!tc_tlv_tag_is(&name, TC_ASN1_SEQUENCE) || name.encoded.length != directory.length)
+    return TC_TLV_INVALID;
+  TC_CMS_BIND_TRY(tc_pki_work_charge(tree->work, certificate.length));
+  TC_CMS_BIND_TRY(tc_x509_prefix_read(certificate, limits, &named));
+  *matched = tc_pki_equal(name.encoded, named.issuer) && tc_pki_equal(serial.value, named.serial);
   return TC_TLV_OK;
 }
 

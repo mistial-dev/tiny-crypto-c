@@ -251,9 +251,7 @@ def check_values(test, bindings):
     test.assertEqual(constants["SignedDataEntries"], cms["CMS_SIGNED_DATA_ENTRIES"])
     test.assertEqual(constants["SignerEntries"], cms["CMS_SIGNER_ENTRIES"])
     attributes = groups["CMS_ATTRIBUTE_ENTRIES"]
-    test.assertEqual(crypto._CMS_ATTRIBUTE_ENTRIES, attributes["CMS_ATTRIBUTE_ENTRIES"])
     test.assertEqual(crypto._CMS_MAX_DIGEST, attributes["CMS_MAX_DIGEST"])
-    test.assertEqual(constants["AttributeEntries"], attributes["CMS_ATTRIBUTE_ENTRIES"])
     test.assertEqual(constants["MaxDigest"], attributes["CMS_MAX_DIGEST"])
     compare(crypto.TwicTpkEncoding, "TwicKeyEncoding", "TWIC_TPK_CARD", "TWIC_TPK_",
             omit=("TWIC_TPK_BYTES",))
