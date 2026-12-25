@@ -128,7 +128,9 @@ TC_TEST(unsupported_crl)
     const TC_bytes ca = pkits("certs/UnknownCRLExtensionCACert.crt", ca_bytes);
     const TC_bytes crls[] = {pkits("crls/TrustAnchorRootCRL.crl", crl_bytes[0]),
                              pkits("crls/UnknownCRLExtensionCACRL.crl", crl_bytes[1])};
-    validation_fixture_init(&fixture, anchor, &ca, 1, crls, 2, at, policies[i]);
+    /* CRL signer searches read candidates, so the anchor is one too. */
+    const TC_bytes candidates[] = {ca, anchor};
+    validation_fixture_init(&fixture, anchor, candidates, 2, crls, 2, at, policies[i]);
     const TC_bytes encoded = pkits("certs/InvalidUnknownCRLExtensionTest10EE.crt", good_bytes);
     TC_X509_validation_report result;
     size_t work = FIXTURE_WORK;

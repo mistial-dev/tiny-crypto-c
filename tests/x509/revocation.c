@@ -865,10 +865,14 @@ TC_TEST(scope_traversal)
     NO_WORK,
     CASE_COUNT
   };
-  const TC_X509_path_options options = {0};
-  const TC_X509_path_workspace validation = {0};
+  const TC_X509_path_options options = {.parsing = {64, 64, 16, 4}};
+  uint32_t left[4], right[4];
+  uint8_t matched[4];
+  TC_TLV_frame frames[4];
+  TC_X509_path_workspace validation = {0};
+  validation.names = (TC_X509_name_workspace){left, right, 4, matched, 4};
   const TC_X509_search_workspace search = {0};
-  const TC_X509_certificate certificate = {0};
+  TC_X509_certificate certificate = {0};
   const tc_pki_distribution_point point = {0};
   tc_x509_crl_query query = {0};
   query.certificate = &certificate;
@@ -877,7 +881,7 @@ TC_TEST(scope_traversal)
   memset(&saved, 0xa5, sizeof saved);
   for (unsigned scenario = EMPTY; scenario < CASE_COUNT; ++scenario) {
     size_t work = scenario == NO_WORK ? 0 : 100;
-    const tc_pki_tree_workspace tree = {NULL, 0, &work};
+    const tc_pki_tree_workspace tree = {frames, 4, &work};
     const TC_X509_store_source source = {NULL, 0, 1, NULL, tc_pki_source_guard_anchor};
     const tc_x509_crl_trust trust = {&source,
                                      0,
@@ -886,7 +890,12 @@ TC_TEST(scope_traversal)
                                      &validation,
                                      &search,
                                      &(TC_X509_revocation_time){(&options)->at, 0, 0}};
+    /* The rejected record covers the certificate: both carry the same empty
+     * Name, so its profile error is reported. */
+    static const uint8_t empty_name[] = {0x30, 0x00};
+    certificate.issuer = (TC_bytes){empty_name, sizeof empty_name};
     TC_X509_crl_record record = {0};
+    record.crl.issuer = certificate.issuer;
     record.policy = TC_TLV_INVALID;
     TC_X509_crl_index index = {0};
     index.records = &record;
@@ -900,6 +909,8 @@ TC_TEST(scope_traversal)
     tc_x509_crl_certificate_fields fields = {0};
     TC_TLV_reader reader = {0};
     int failed = 0;
+    /* One unit for the record, then both Names are charged while compared. */
+    const size_t covered_work = 91;
     TC_TLV_result expected = TC_TLV_ARGUMENT;
     switch (scenario) {
     case EMPTY:
@@ -933,7 +944,7 @@ TC_TEST(scope_traversal)
         work, ==,
         scenario == NO_WORK
             ? 0
-            : (scenario == INVALID_RECORD || scenario == UNSUPPORTED_RECORD ? 99 : 100));
+            : (scenario == INVALID_RECORD || scenario == UNSUPPORTED_RECORD ? covered_work : 100));
   }
   return MUNIT_OK;
 }

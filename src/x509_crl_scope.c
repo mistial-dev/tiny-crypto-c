@@ -215,8 +215,14 @@ static TC_TLV_result crl_scope_point_next(crl_scope_points* cursor,
   return TC_TLV_OK;
 }
 
-/* Write to *reasons the reason codes the current record covers for the
- * current distribution point. */
+/* Match processing->reference against the current distribution point and write
+ * to *reasons the reason codes the record covers for it.
+ *
+ * Returns OK for a usable record, and END when its issuer or scope excludes the
+ * certificate. A record with a CRL profile error returns that error when its
+ * scope covers the certificate and END otherwise, so an unrelated CRL has no
+ * effect (issue #121). RFC 5280 section 5.2 forbids using such a CRL to
+ * determine status. */
 static TC_TLV_result crl_scope_candidate_for_record(const tc_x509_crl_scope_processing* processing,
                                                     const tc_x509_crl_trust* trust,
                                                     uint16_t* reasons)
@@ -225,8 +231,6 @@ static TC_TLV_result crl_scope_candidate_for_record(const tc_x509_crl_scope_proc
   if (result != TC_TLV_OK)
     return result;
   const TC_X509_crl_record* record = &processing->index->records[processing->reference];
-  if (record->policy != TC_TLV_OK)
-    return record->policy;
   const TC_X509_crl_distribution* distribution =
       record->extensions.present & TC_X509_CRL_EXT_DISTRIBUTION ? &record->extensions.distribution
                                                                 : NULL;
@@ -234,9 +238,12 @@ static TC_TLV_result crl_scope_candidate_for_record(const tc_x509_crl_scope_proc
   const tc_x509_crl_decode decode = {&trust->options->parsing, trust->tree,
                                      &trust->validation->names, NULL, 0};
   /* Defer freshness checks until a delta has been selected. */
-  return tc_x509_crl_scope_reasons(&record->crl, distribution, query->point,
-                                   query->certificate->issuer, query->certificate_ca, &decode,
-                                   reasons);
+  result = tc_x509_crl_scope_reasons(&record->crl, distribution, query->point,
+                                     query->certificate->issuer, query->certificate_ca, &decode,
+                                     reasons);
+  if (result == TC_TLV_OK && record->policy != TC_TLV_OK)
+    return *reasons ? record->policy : TC_TLV_END;
+  return result;
 }
 
 static TC_TLV_result crl_scope_representative(const tc_x509_crl_scope_processing* processing,
@@ -329,7 +336,8 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
     tc_x509_crl_proposal group;
   } found = {0};
   TC_TLV_result failure = TC_TLV_END;
-  /* An authenticated CRL that no result can ignore. */
+  /* A covering CRL that no result can ignore: authenticated and conflicting or
+   * unsupported, or with a CRL profile error. */
   TC_TLV_result blocked = TC_TLV_OK;
   int contributed = 0;
   processing.evidence = &pending;
@@ -339,6 +347,9 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
    * scope is found after others have covered every reason (issue #113). */
   for (size_t i = reference; i < end; ++i) {
     processing.reference = i;
+    /* A record without an issuer name covers no certificate. */
+    if (!index->records[i].crl.issuer.length)
+      continue;
     if (all_scopes && index->records[i].policy == TC_TLV_OK) {
       result = crl_scope_representative(&processing, trust);
       if (result == TC_TLV_END)
@@ -369,7 +380,10 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
       if (result != TC_TLV_OK) {
         if (!all_scopes || *source_failed || result == TC_TLV_ARGUMENT || result == TC_TLV_LIMIT)
           return result;
-        if (result == TC_TLV_UNSUPPORTED || (result != TC_TLV_END && failure == TC_TLV_END))
+        if (index->records[i].policy != TC_TLV_OK) {
+          if (result != TC_TLV_END)
+            crl_scope_block(&blocked, result);
+        } else if (result == TC_TLV_UNSUPPORTED || (result != TC_TLV_END && failure == TC_TLV_END))
           failure = result;
         continue;
       }

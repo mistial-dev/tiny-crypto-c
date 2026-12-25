@@ -2253,20 +2253,26 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
           munit_assert_uint(path_evidence.evidence.reasons, ==, path_sentinel.evidence.reasons);
           munit_assert_int(path_evidence.evidence.revocation.found, ==,
                            path_sentinel.evidence.revocation.found);
-          /* An unsupported candidate takes precedence over invalid ones. */
-          TC_X509_crl_record unsupported_rows[DEPENDENCIES + 1] = {0};
+          /* An unsupported candidate that covers a member takes precedence
+                   * over invalid ones. It needs a real CRL, since a record is
+                   * matched by issuer and scope before its policy (issue #121). */
+          enum { UNSUPPORTED_COUNT = 2 * DEPENDENCIES };
+          TC_X509_crl_record unsupported_rows[UNSUPPORTED_COUNT] = {0};
           memcpy(unsupported_rows, rows, sizeof rows);
-          unsupported_rows[DEPENDENCIES].policy = TC_TLV_UNSUPPORTED;
-          const TC_X509_crl_index unsupported_index = {unsupported_rows, DEPENDENCIES + 1, 0};
-          uint8_t unsupported_states[DEPENDENCIES + 1];
-          TC_X509_revocation_scope unsupported_scopes[DEPENDENCIES + 1];
+          for (size_t row = 0; row < DEPENDENCIES; ++row) {
+            unsupported_rows[DEPENDENCIES + row] = rows[row];
+            unsupported_rows[DEPENDENCIES + row].policy = TC_TLV_UNSUPPORTED;
+          }
+          const TC_X509_crl_index unsupported_index = {unsupported_rows, UNSUPPORTED_COUNT, 0};
+          uint8_t unsupported_states[UNSUPPORTED_COUNT];
+          TC_X509_revocation_scope unsupported_scopes[UNSUPPORTED_COUNT];
           TC_X509_revocation_options unsupported_options = public_options;
           unsupported_options.index = &unsupported_index;
           TC_X509_revocation_workspace unsupported_workspace = public_workspace;
           unsupported_workspace.states = unsupported_states;
-          unsupported_workspace.state_capacity = DEPENDENCIES + 1;
+          unsupported_workspace.state_capacity = UNSUPPORTED_COUNT;
           unsupported_workspace.scopes = unsupported_scopes;
-          unsupported_workspace.scope_capacity = DEPENDENCIES + 1;
+          unsupported_workspace.scope_capacity = UNSUPPORTED_COUNT;
           path_evidence = path_sentinel;
           work = TRUST_WORK_BUDGET;
           munit_assert_int(TC_X509_path_check_revocation(chain, DEPENDENCIES, &unsupported_options,

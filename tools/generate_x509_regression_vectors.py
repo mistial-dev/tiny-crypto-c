@@ -179,8 +179,10 @@ def revoked_entry(serial, reason=None, date=UPDATE, extra=()):
     return seq(*fields)
 
 
-def crl(issuer, issuer_key, number, revoked=(), extra=(), update=UPDATE, digest="sha256"):
-    extensions = [authority_key(issuer_key), constraint(20, integer(number)), *extra]
+def crl(issuer, issuer_key, number, revoked=(), extra=(), update=UPDATE, digest="sha256",
+        critical_number=False):
+    extensions = [authority_key(issuer_key),
+                  constraint(20, integer(number), critical_number), *extra]
     fields = [integer(1), signature_algorithm(issuer_key, digest), name(issuer.encode()),
               utc(update), utc(END)]
     if revoked:
@@ -893,23 +895,47 @@ def decoy_issuers():
          candidates=[mesh[6], CA])
 
 
+def unusable_crls():
+    """RFC 5280 section 5.2 forbids using a CRL with an unprocessed critical extension, and
+    section 5.2.3 requires a noncritical cRLNumber. Such a CRL affects only certificates
+    in its scope (issue #121)."""
+    def unknown(*, extra=(), issuer="CA"):
+        return crl(issuer, CA_KEY, 7, extra=[extension("2a0304", tlv(5, b""), 255), *extra])
+
+    def check(label, crls, revocation):
+        case(121, label, LEAF, anchors=[ANCHOR], candidates=[CA], crls=[ROOT_CRL, *crls],
+             revocation=revocation)
+
+    good, revoking = crl("CA", CA_KEY, 5), crl("CA", CA_KEY, 5, [200])
+    foreign = crl("Other", CA_KEY, 5, critical_number=True)
+    covering = crl("CA", CA_KEY, 7, critical_number=True)
+    # onlyContainsCACerts (RFC 5280 section 5.2.5) puts an end entity outside the scope.
+    ca_only = constraint(28, seq(tlv(0x82, b"\xff")), True)
+
+    check("no CRL from the issuer", [], "unsupported")
+    for label, other in (("critical cRLNumber", foreign),
+                         ("unknown critical extension", unknown(issuer="Other")),
+                         ("CA-only scope", unknown(extra=[ca_only]))):
+        check(f"unrelated CRL with {label} and no evidence", [other], "unsupported")
+        check(f"unrelated CRL with {label} before a good CRL", [other, good], "unrevoked")
+        check(f"unrelated CRL with {label} after a good CRL", [good, other], "unrevoked")
+    for label, broken, status in (("critical cRLNumber", covering, "invalid"),
+                                  ("unknown critical extension", unknown(), "unsupported")):
+        check(f"covering CRL with {label} alone", [broken], status)
+        check(f"covering CRL with {label} before a good CRL", [broken, good], status)
+        check(f"covering CRL with {label} after a good CRL", [good, broken], status)
+        check(f"covering CRL with {label} before a revoking CRL", [broken, revoking], "revoked")
+        check(f"covering CRL with {label} after a revoking CRL", [revoking, broken], "revoked")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT)
     output = parser.parse_args().output
-    for build in (separate_crl_keys,
-                  anchor_certificates,
-                  key_and_hash_strength,
-                  key_usage_by_key,
-                  certificate_profile,
-                  extension_values,
-                  path_depth,
-                  decoy_issuers,
-                  several_keys,
-                  dns_leading_period,
-                  dns_wildcards,
-                  mailbox_constraints,
-                  other_name_constraints, dns_name_syntax):
+    for build in (separate_crl_keys, anchor_certificates, key_and_hash_strength, key_usage_by_key,
+                  certificate_profile, extension_values, path_depth, decoy_issuers, several_keys,
+                  dns_leading_period, dns_wildcards, mailbox_constraints, other_name_constraints,
+                  dns_name_syntax, unusable_crls):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")
