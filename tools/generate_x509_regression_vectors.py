@@ -849,8 +849,11 @@ def path_depth():
                  path="valid" if depth >= needed else "invalid")
     # The smaller of the caller's depth and the anchor's pathLenConstraint applies.
     limited = certificate("Root", ROOT_KEY, "Root", ROOT_KEY, serial=2, extensions=[
-        constraint(19, seq(tlv(1, b"\xff"), integer(0))), key_usage(CERT_AND_CRL_SIGN),
+        constraint(19, seq(tlv(1, b"\xff"), integer(0)), critical=True), key_usage(CERT_AND_CRL_SIGN),
         subject_key(ROOT_KEY)])
+    case(103, "anchor pathLenConstraint of zero above the target",
+         certificate("leaf", LEAF_KEY, "Root", ROOT_KEY, serial=702), anchors=[limited],
+         settings={"TC_X509_MAX_DEPTH": "2"})
     case(103, "anchor pathLenConstraint below the depth", LEAF, anchors=[limited], candidates=[CA],
          settings={"TC_X509_MAX_DEPTH": "2"}, path="invalid")
     # max_certificates still counts every certificate.
@@ -896,6 +899,22 @@ def decoy_issuers():
     case(120, "cross-certificate target below its own CA",
          certificate("CA", CA_KEY, "Other", other_key, serial=870, ca=True), anchors=[ANCHOR],
          candidates=[mesh[6], CA])
+    # One key under two names is two CAs, so the loop rule must compare both.
+    case(120, "issuers that share a key under different names", LEAF, anchors=[ANCHOR],
+         candidates=[certificate("CA", CA_KEY, "Second", CA_KEY, serial=871, ca=True),
+                     certificate("Second", CA_KEY, "Root", ROOT_KEY, serial=872, ca=True)])
+    # Anyone can certify the CA's public name and key, so these certificates verify the target. Their
+    # own issuers multiply the longer paths, and the shorter path must be found first.
+    for levels, width in ((1, 2), (3, 3), (5, 3), (6, 4), (10, 2)):
+        keys = [key(f"mesh {level}") for level in range(levels + 1)]
+        copies = [certificate("CA", CA_KEY, "M0", keys[0], serial=2000 + index, ca=True)
+                  for index in range(width)]
+        copies += [certificate(f"M{level}", keys[level], f"M{level + 1}", keys[level + 1],
+                               serial=3000 + 20 * level + index, ca=True)
+                   for level in range(levels) for index in range(width)]
+        for place, candidates in (("before", [*copies, CA]), ("after", [CA, *copies])):
+            case(120, f"{width} copies of the issuer's key below {levels} levels, {place} the issuer",
+                 LEAF, anchors=[ANCHOR], candidates=candidates)
 
 
 def unusable_crls():

@@ -295,7 +295,7 @@ typedef struct {
 
 /** Search scratch fields are managed by the library. */
 typedef struct {
-  size_t candidate, anchor, bytes;
+  size_t candidate, anchor, verified;
   TC_bytes issuer;
 } TC_X509_search_frame;
 /** Storage for traversing issuer candidates within the configured search bounds. */
@@ -314,8 +314,8 @@ typedef struct {
 #if TC_X509_EXPOSE_PATH_SEARCH
 /** Construct and validate a path from target to an explicit source anchor
  * (RFC 5280 section 6.1, with discovery as in RFC 4158). Candidates come only
- * from source. The depth-first search compares issuer and subject Names,
- * skips repeated encodings and validates each complete candidate path with
+ * from source. The search tries shorter paths first, compares issuer and
+ * subject Names and validates each complete candidate path with
  * TC_X509_path_validate_with_anchor. Check revocation separately.
  * - Source callbacks keep returned records stable and separate from both
  *   workspaces and out. Hold the source snapshot until all result use
@@ -332,7 +332,10 @@ typedef struct {
  * Search: a candidate joins a path once its name matches and its key verifies
  * the certificate below it. One that only shares the issuer's name therefore
  * costs one signature check, in any source order. A subject name and key pair
- * appears once above the target (RFC 4158 section 5.2).
+ * appears once above the target (RFC 4158 section 5.2). Certificates that copy
+ * a CA's name and public key do verify it, and their own issuers can add many
+ * longer paths. Those are tried after every shorter path. A pool built to
+ * hold many paths no longer than the valid one can still use up max_work.
  *
  * Work: options.max_work bounds one units counter across all branches. It
  * covers the storage comparisons, candidate reads, Name comparisons, loop
