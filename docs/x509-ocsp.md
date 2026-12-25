@@ -179,8 +179,10 @@ RFC 6960 section 4.2.2.2 allows two signers:
   `issuer->public_key`.
 - A delegate the issuer certified directly. It must match the ResponderID and validate as a
   one-certificate path below the issuer at `time.at` with `time.clock_skew_seconds`. It needs
-  `id-kp-OCSPSigning` in extendedKeyUsage and digitalSignature in a present keyUsage.
-  anyExtendedKeyUsage alone is rejected, and path validation rejects unknown critical extensions.
+  `id-kp-OCSPSigning` in extendedKeyUsage, and digitalSignature or nonRepudiation in a present
+  keyUsage.
+  anyExtendedKeyUsage alone is rejected. An unknown critical extension gives
+  `TC_TLV_UNSUPPORTED`.
 
 `TC_X509_ocsp_response_verify` holds only the issuer name and key and treats the issuer as a bare
 trust anchor, so a delegate is checked without the anchor's CertPathControls or constraints from
@@ -196,13 +198,13 @@ response, `responder_certificate` is empty and `responder_nocheck` is zero.
 
 ## Results
 
-| Result               | Meaning                                                                                                                                                                                                              |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TC_TLV_OK`          | Authenticated and fresh. `status` is `TC_X509_REVOCATION_GOOD` or `TC_X509_REVOCATION_REVOKED`.                                                                                                                      |
-| `TC_TLV_UNSUPPORTED` | No decision: an authenticated unknown status, disagreeing entries, internalError, tryLater, sigRequired, unauthorized, or an unknown response type, CertID hash, version, critical extension or signature algorithm. |
-| `TC_TLV_INVALID`     | Malformed DER, malformedRequest, no SingleResponse for the certificate, a wrong issuer, a nonce mismatch, stale or future times, removeFromCRL, or no authorized signer.                                             |
-| `TC_TLV_LIMIT`       | Work, a parsing limit, workspace capacity, `max_responses` or `max_certificates` ran out.                                                                                                                            |
-| `TC_TLV_ARGUMENT`    | A required pointer is NULL, the nonce length is outside 32 to 128, `max_responses` is zero or `time.at` is invalid. A store callback or signature provider failure is also ARGUMENT.                                 |
+| Result               | Meaning                                                                                                                                                                                                                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `TC_TLV_OK`          | Authenticated and fresh. `status` is `TC_X509_REVOCATION_GOOD` or `TC_X509_REVOCATION_REVOKED`.                                                                                                                                                                                |
+| `TC_TLV_UNSUPPORTED` | No decision: an authenticated unknown status, disagreeing entries, internalError, tryLater, sigRequired, unauthorized, or an unknown response type, CertID hash, version, critical extension or signature algorithm, including one a delegate needs when no delegate verifies. |
+| `TC_TLV_INVALID`     | Malformed DER, malformedRequest, no SingleResponse for the certificate, a wrong issuer, a nonce mismatch, stale or future times, removeFromCRL, or no authorized signer.                                                                                                       |
+| `TC_TLV_LIMIT`       | Work, a parsing limit, workspace capacity, `max_responses` or `max_certificates` ran out.                                                                                                                                                                                      |
+| `TC_TLV_ARGUMENT`    | A required pointer is NULL, the nonce length is outside 32 to 128, `max_responses` is zero or `time.at` is invalid. A store callback or signature provider failure is also ARGUMENT.                                                                                           |
 
 REVOKED fills `revocation_time` and, when `has_reason` is set, `reason` with the CRLReason. Read
 `next_update` only when `has_next_update` is set. Argument errors found at entry leave the result

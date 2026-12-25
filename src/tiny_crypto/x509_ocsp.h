@@ -139,8 +139,8 @@ typedef struct {
  * A response is accepted when the issuer signed it, or when a delegate
  * signed it that matches the ResponderID and validates as a path below the
  * issuer at time.at with time.clock_skew_seconds, with id-kp-OCSPSigning in
- * its extended key usage and digitalSignature in a present key usage
- * (RFC 6960 4.2.2.2). The issuer acts as a bare trust anchor: the delegate
+ * its extended key usage and, in a present key usage, digitalSignature or
+ * nonRepudiation (RFC 5280 section 4.2.1.3, RFC 6960 4.2.2.2). The issuer acts as a bare trust anchor: the delegate
  * check omits the anchor's CertPathControls and the constraints of
  * certificates above the issuer. TC_X509_path_check_revocation applies them
  * (RFC 5937 section 3.1). The result names that delegate and reports
@@ -166,7 +166,9 @@ typedef struct {
  *   a revocation, an unsuccessful
  *   responseStatus other than malformedRequest (internalError, tryLater,
  *   sigRequired, unauthorized), or an unknown response type, CertID hash,
- *   version, critical extension or signature algorithm.
+ *   version, critical extension or signature algorithm. Also when no delegate
+ *   verifies and one named by the ResponderID needed an unsupported algorithm
+ *   or critical extension.
  * INVALID: malformed DER, a malformedRequest responseStatus, an empty or
  *   duplicate extension list entry, no SingleResponse for the certificate,
  *   a wrong issuer, a nonce mismatch, stale or future

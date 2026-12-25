@@ -867,8 +867,7 @@ static TC_TLV_result verify_signature(const ocsp_response* response, const TC_X5
  * the certificate and carries id-kp-OCSPSigning. Validate it with that
  * purpose as the last certificate of the path above its issuer, under the
  * anchor's path controls (RFC 5937 section 3.1). That also checks its
- * signature, validity with skew, digitalSignature in a present key usage,
- * critical extensions and the constraints of the anchor and every issuer.
+ * signature, validity with skew, critical extensions and the constraints of the anchor and every issuer.
  * anyExtendedKeyUsage does not authorize it. */
 static TC_TLV_result delegate_path(TC_bytes encoded, const TC_X509_ocsp_verify_request* request,
                                    const tc_x509_ocsp_issuer_path* above,
@@ -897,7 +896,6 @@ static TC_TLV_result delegate_path(TC_bytes encoded, const TC_X509_ocsp_verify_r
                           : request->parsing->max_input * count;
   options.signatures = *request->signatures;
   options.purpose = (TC_bytes){ocsp_signing_oid, sizeof ocsp_signing_oid};
-  options.key_usage = TC_KEY_USAGE_DIGITAL_SIGNATURE;
   options.flags = TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE | TC_X509_PATH_INHIBIT_ANY_PURPOSE |
                   TC_X509_PATH_PURPOSE_TARGET_ONLY | request->path_flags;
   TC_X509_path_status status = tc_x509_path_validate_anchor(chain, count, above->anchor, &options,
@@ -923,10 +921,12 @@ static TC_TLV_result delegate_nocheck(const TC_X509_certificate* signer,
 }
 
 /* Delegate candidates come from the response certs field, then the store.
- * max_certificates bounds the candidates examined across both sources. */
+ * max_certificates bounds the candidates examined across both sources.
+ * unsupported records that a candidate named by the ResponderID needed an
+ * unsupported algorithm or feature. */
 typedef struct {
   size_t examined;
-  int nocheck;
+  int nocheck, unsupported;
   TC_bytes certificate;
 } delegate_search;
 
@@ -952,6 +952,9 @@ static TC_TLV_result try_candidate(TC_bytes encoded, const ocsp_response* respon
                                work, &matches);
   if (status == TC_TLV_OK && !matches)
     return TC_TLV_OK;
+  const int named = status == TC_TLV_OK;
+  if (status == TC_TLV_OK)
+    status = tc_pki_signing_usage_check(&signer, request->parsing, work);
   if (status == TC_TLV_OK)
     status = delegate_path(encoded, request, above, workspace, work, &key);
   if (status == TC_TLV_OK)
@@ -962,6 +965,8 @@ static TC_TLV_result try_candidate(TC_bytes encoded, const ocsp_response* respon
     search->certificate = encoded;
     search->nocheck = nocheck;
   }
+  if (named && status == TC_TLV_UNSUPPORTED)
+    search->unsupported = 1;
   return status == TC_TLV_LIMIT || status == TC_TLV_ARGUMENT ? status : TC_TLV_OK;
 }
 
@@ -984,7 +989,7 @@ static TC_TLV_result authorize_response(ocsp_response* response,
     if (status != TC_TLV_INVALID)
       return status;
   }
-  delegate_search search = {0, 0, {NULL, 0}};
+  delegate_search search = {0, 0, 0, {NULL, 0}};
   if (response->embedded.data) {
     TC_TLV_reader embedded;
     TC_TLV_element element;
@@ -1011,7 +1016,7 @@ static TC_TLV_result authorize_response(ocsp_response* response,
       return status;
   }
   if (!search.certificate.data)
-    return TC_TLV_INVALID;
+    return search.unsupported ? TC_TLV_UNSUPPORTED : TC_TLV_INVALID;
   response->result.responder_certificate = search.certificate;
   response->result.responder_nocheck = search.nocheck;
   return TC_TLV_OK;

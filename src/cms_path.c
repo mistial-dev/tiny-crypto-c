@@ -50,29 +50,6 @@ static int cms_content_digest_rejected(const tc_cms_signer_search* trust)
          hash == TC_HASH_SHA1;
 }
 
-/* RFC 8550 section 4.4.2: a certificate with keyUsage allows signing through
- * digitalSignature or nonRepudiation (RFC 5280 section 4.2.1.3). Without the
- * extension both are presumed. INVALID for a keyUsage with neither bit or a
- * malformed extension. */
-static TC_TLV_result cms_signer_usage_check(const TC_X509_certificate* certificate,
-                                            const TC_TLV_limits* limits, size_t* work)
-{
-  TC_bytes value;
-  uint16_t usage;
-  TC_TLV_result result =
-      tc_pki_extension_find_id(certificate, TC_PKI_EXT_KEY_USAGE, limits, work, &value);
-  if (result != TC_TLV_OK || !value.data)
-    return result;
-  if (tc_pki_work_charge(work, value.length) != TC_TLV_OK)
-    return TC_TLV_LIMIT;
-  result = tc_x509_key_usage_read(value, limits, &usage);
-  if (result != TC_TLV_OK)
-    return result;
-  return usage & (TC_KEY_USAGE_DIGITAL_SIGNATURE | TC_KEY_USAGE_CONTENT_COMMITMENT)
-             ? TC_TLV_OK
-             : TC_TLV_INVALID;
-}
-
 static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certificate* candidate,
                                         TC_X509_search_report* out)
 {
@@ -90,7 +67,7 @@ static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certi
   /* A certificate that may not sign is rejected before its signature costs work. */
   if (trust->policy.signer_key_usage == TC_CMS_SIGNER_KEY_USAGE_SIGNING) {
     const TC_TLV_result allowed =
-        cms_signer_usage_check(candidate, &trust->options->parsing, trust->tree->work);
+        tc_pki_signing_usage_check(candidate, &trust->options->parsing, trust->tree->work);
     if (allowed != TC_TLV_OK)
       return allowed;
   }

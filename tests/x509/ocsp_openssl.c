@@ -624,9 +624,11 @@ TC_TEST(delegate_rejections)
     TC_X509_store_source store;
     munit_assert_int(TC_X509_store_array_source(&array, &store), ==, TC_TLV_OK);
     response_spec spec = response_by(delegate, pki.responder_key);
-    munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_INVALID);
+    /* An unknown critical extension leaves the delegate unprocessed. */
+    const TC_TLV_result expected = rejected.unknown_critical ? TC_TLV_UNSUPPORTED : TC_TLV_INVALID;
+    munit_assert_int(verify(&spec, NULL, &result), ==, expected);
     spec.flags = OCSP_NOCERTS | OCSP_RESPID_KEY;
-    munit_assert_int(verify(&spec, &store, &result), ==, TC_TLV_INVALID);
+    munit_assert_int(verify(&spec, &store, &result), ==, expected);
     X509_free(delegate);
   }
   hierarchy_free();
@@ -712,6 +714,74 @@ TC_TEST(matching_entries)
     munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
     munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
   }
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
+/* RFC 5280 section 4.2.1.3: digitalSignature or nonRepudiation lets a key
+ * sign responses, and a certificate without keyUsage is unrestricted. */
+TC_TEST(delegate_key_usage)
+{
+  static const char* const accepted[] = {"critical,nonRepudiation",
+                                         "critical,digitalSignature,nonRepudiation", NULL};
+  TC_X509_ocsp_report result;
+  hierarchy_init();
+  for (unsigned i = 0; i < sizeof accepted / sizeof *accepted; ++i) {
+    certificate_spec allowed = delegate_spec();
+    allowed.key_usage = accepted[i];
+    X509* delegate = issue(&allowed);
+    response_spec spec = response_by(delegate, pki.responder_key);
+    munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
+    X509_free(delegate);
+  }
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
+/* A delegate that needs an unsupported algorithm leaves the response
+ * UNSUPPORTED when no other delegate verifies it. A supported delegate still
+ * authorizes, and a bad signature under supported algorithms is INVALID. */
+TC_TEST(delegate_unsupported)
+{
+  TC_X509_ocsp_report result;
+  hierarchy_init();
+  certificate_spec base = delegate_spec();
+  certificate_spec unsupported_spec = base, expired_spec = base;
+  unsupported_spec.digest = EVP_sha3_256();
+  expired_spec.expired = 1;
+  X509* good = issue(&base);
+  X509* unsupported = issue(&unsupported_spec);
+  X509* expired = issue(&expired_spec);
+  const TC_bytes good_der = certificate_der(good, delegate_bytes);
+  uint8_t unsupported_bytes[sizeof delegate_bytes], expired_bytes[sizeof delegate_bytes];
+  const TC_bytes unsupported_der = certificate_der(unsupported, unsupported_bytes);
+  const TC_bytes expired_der = certificate_der(expired, expired_bytes);
+  const struct {
+    TC_bytes delegates[2];
+    TC_TLV_result expected;
+  } cases[] = {
+      {{unsupported_der, unsupported_der}, TC_TLV_UNSUPPORTED},
+      {{unsupported_der, expired_der}, TC_TLV_UNSUPPORTED},
+      {{expired_der, unsupported_der}, TC_TLV_UNSUPPORTED},
+      {{unsupported_der, good_der}, TC_TLV_OK},
+      {{expired_der, expired_der}, TC_TLV_INVALID},
+  };
+  for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    munit_logf(MUNIT_LOG_DEBUG, "unsupported delegate case %u", i);
+    const TC_X509_store_array array = {cases[i].delegates, 2, NULL, 0};
+    TC_X509_store_source store;
+    munit_assert_int(TC_X509_store_array_source(&array, &store), ==, TC_TLV_OK);
+    response_spec spec = response_by(good, pki.responder_key);
+    spec.flags = OCSP_NOCERTS | OCSP_RESPID_KEY;
+    munit_assert_int(verify(&spec, &store, &result), ==, cases[i].expected);
+    if (cases[i].expected == TC_TLV_OK) {
+      spec.corrupt_signature = 1;
+      munit_assert_int(verify(&spec, &store, &result), ==, TC_TLV_UNSUPPORTED);
+    }
+  }
+  X509_free(good);
+  X509_free(unsupported);
+  X509_free(expired);
   hierarchy_free();
   return MUNIT_OK;
 }
@@ -1436,6 +1506,8 @@ int main(int argc, char** argv)
       {"/delegates", delegates, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/delegate-rejections", delegate_rejections, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/single-responses", single_responses, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/delegate-key-usage", delegate_key_usage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/delegate-unsupported", delegate_unsupported, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/matching-entries", matching_entries, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/extensions", extensions, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/nonce", nonce, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
