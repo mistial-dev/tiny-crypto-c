@@ -393,8 +393,11 @@ TC_TEST(corpus_case)
     TC_X509_path_workspace short_cache = validation;
     TC_X509_search_report limited;
     short_cache.summary_capacity = result.count - 1;
-    munit_assert_int(TC_X509_path_build(target, &source, &options, &short_cache, &search, &limited),
-                     ==, TC_X509_PATH_LIMIT);
+    const TC_X509_path_status shorter =
+        TC_X509_path_build(target, &source, &options, &short_cache, &search, &limited);
+    /* A shorter path through other certificates may still fit. */
+    munit_assert_true(shorter == TC_X509_PATH_LIMIT ||
+                      (shorter == TC_X509_PATH_VALID && limited.count < result.count));
     short_cache.summaries = NULL;
     short_cache.summary_capacity = 0;
     munit_assert_int(TC_X509_path_build(target, &source, &options, &short_cache, &search, &limited),

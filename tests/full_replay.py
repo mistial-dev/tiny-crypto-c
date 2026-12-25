@@ -41,7 +41,8 @@ REPLAYS = {
                    "wycheproof_keywrap wycheproof_hmac wycheproof_dynamic_cmac wycheproof_kmac "
                    "hkdf_wycheproof wycheproof_rsa_oaep_0_1024_2048 wycheproof_rsa_oaep_0_3072 "
                    "wycheproof_rsa_oaep_0_4096"),
-    "x509": "x509_corpus x509_crl_corpus x509_path_corpus x509_pkits_corpus",
+    "x509": "x509_corpus x509_crl_corpus x509_path_corpus x509_pkits_corpus "
+            "x509_regression x509_imported_corpus",
 }
 RSA_KEYGEN = "test_nist_dss_rsa_keygen_validation"
 SHARDS = {

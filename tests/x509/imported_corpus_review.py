@@ -1,0 +1,456 @@
+# SPDX-FileCopyrightText: Mistial Dev
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Expected results of the imported BoringSSL and OpenSSL cases that differ
+from upstream, and the reasons upstream items have no case.
+
+DEVIATIONS maps a case to (outcome, reason). imported_corpus.py --report
+prints every case for re-review."""
+
+# Current default.
+ANCHOR_EXPIRED = (
+    "An anchor outside its validity period is rejected (RFC 5280 section 6.2 condition, TC_X509_PATH_ALLOW_EXPIRED_ANCHOR).")
+ANCHOR_NOT_CA = (
+    "An anchor with cA=FALSE is rejected (RFC 5280 section 4.2.1.9, TC_X509_PATH_ALLOW_NON_CA_ANCHOR).")
+ANCHOR_NO_BASIC_CONSTRAINTS = (
+    "A version 3 anchor without critical basicConstraints is rejected (RFC 5280 section 4.2.1.9, TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS).")
+
+# Anchor constraints.
+ANCHOR_POLICY = (
+    "Anchor certificate policy constraints apply at once, without SkipCerts counts (RFC 5937 section 3.2).")
+ANCHOR_PATH_LENGTH = (
+    "The anchor pathLenConstraint bounds the path (RFC 5937 section 3.2).")
+ANCHOR_MAPPINGS = (
+    "A critical anchor policyMappings extension has no anchor control to apply it, so the anchor is unsupported (RFC 5937 section 3.2).")
+ANCHOR_KEY_USAGE = (
+    "An anchor keyUsage without keyCertSign cannot issue certificates (RFC 5280 section 4.2.1.3).")
+ANCHOR_PURPOSE = (
+    "The requested purpose is not checked against the anchor certificate, which supplies a name, a key and path controls (RFC 5280 section 6.1.1(d), RFC 5937 section 3.2).")
+ANCHOR_NEED_NOT_BE_ROOT = (
+    "Any trusted name and key may be the anchor, self-signed or not (RFC 5280 section 6.1.1(d)).")
+TARGET_AS_ANCHOR = (
+    "The anchor must issue the first path certificate. Trusting the target itself is not a path (RFC 5280 section 6.1).")
+
+# Certificate profile.
+CA_BIT_REQUIRED = (
+    "keyCertSign or pathLenConstraint without cA=TRUE violates the profile (RFC 5280 sections 4.2.1.3 and 4.2.1.9).")
+CA_NOT_CRITICAL = (
+    "A CA certificate marks basicConstraints non-critical (RFC 5280 section 4.2.1.9).")
+EC_KEY_ENCIPHERMENT = (
+    "An EC key cannot encipher keys (RFC 8813 section 3).")
+YEAR_ZERO = (
+    "The validity uses GeneralizedTime for the year 0000, where UTCTime is required through 2049 (RFC 5280 section 4.1.2.5).")
+DNS_SYNTAX = (
+    "The leaf dNSName contains spaces and is not in preferred name syntax (RFC 5280 section 4.2.1.6).")
+EXPLICIT_DEFAULT = (
+    "The target encodes a DEFAULT FALSE value, which DER forbids (X.690 section 11.5).")
+EMPTY_SUBTREES = (
+    "The anchor has an empty excludedSubtrees list (RFC 5280 section 4.2.1.10).")
+KEY_ALGORITHM = (
+    "The subject key algorithm is id-ea-rsa (2.5.8.1.1), while rsaEncryption identifies RSA keys (RFC 3279 section 2.3.1).")
+ODD_MODULUS = (
+    "The signing keys have 2047-bit moduli. RSA keys need the top bit of a supported byte width (src/rsa_internal.h, RFC 8017 section 3.1 allows other sizes).")
+
+# Fail closed.
+CRITICAL_EXTENSION = (
+    "A critical extension that the path validator does not process (RFC 5280 section 4.2).")
+MAILBOX_CONSTRAINT = (
+    "A mailbox-specific rfc822Name constraint is not implemented (RFC 5280 section 4.2.1.10, docs/x509-path.md).")
+OTHERNAME_CONSTRAINT = (
+    "An otherName constraint is not implemented (RFC 5280 section 4.2.1.10).")
+SHA3 = (
+    "SHA-3 certificate signatures are not implemented by the native provider.")
+DSA = (
+    "DSA certificate signatures are not implemented.")
+MD5 = (
+    "MD5 certificate signatures are not implemented.")
+SMALL_RSA = (
+    "RSA moduli below the supported widths are not implemented.")
+
+# Resource limit.
+NAME_WORK = (
+    "The name constraint checks exceed the reader's work budget.")
+DEPTH = (
+    "The path is longer than max_certificates, reported as a limit.")
+
+# Accepted where upstream rejects. Each needs review.
+PURPOSE_PROFILE = (
+    "Purpose checks cover extendedKeyUsage (RFC 5280 section 4.2.1.12). The extra leaf rules of the upstream browser, code signing and time stamping profiles are not checked.")
+
+# Purpose mapping.
+LEAF_ONLY_STRICT = (
+    "SERVER_AUTH_STRICT_LEAF is strict for the leaf only. TC_X509_PATH_INHIBIT_ANY_PURPOSE applies to the whole path.")
+
+# CRL.
+CRL_EXTENSION_DER = (
+    "The unknown extension value is not DER, so the CRL index rejects the CRL (RFC 5280 section 4.1, X.690).")
+CRL_NEXT_UPDATE = (
+    "A CRL without nextUpdate gives no current status (RFC 5280 section 5.1.2.5).")
+CRL_SIGN_USAGE = (
+    "A version 3 CRL issuer without keyUsage cannot sign CRLs (RFC 10007 section 4).")
+INTERMEDIATE_NOT_CA = (
+    "The path holds a version 3 intermediate without basicConstraints (RFC 5280 section 6.1.4 (k)).")
+ISSUER_CRL_FALLBACK = (
+    "The certificate issuer's CRL still counts when the distribution point names another CRL issuer (RFC 5280 section 6.3.3, final paragraph).")
+OWN_INDIRECT_CRL = (
+    "An indirectCRL from the certificate issuer covers the issuer's own certificates (RFC 5280 section 6.3.3 (b)(1)).")
+CRL_AGE = (
+    "Freshness comes from thisUpdate and nextUpdate. The reader sets no maximum age (RFC 5280 section 6.3.3 (a)).")
+V1_USER_CERTS = (
+    "A version 1 leaf has no cA assertion, so onlyContainsUserCerts covers it (RFC 5280 section 6.3.3 (b)(2)(ii)).")
+
+# Certificate reader.
+SHALLOW_PARSE = (
+    "Upstream splits the outer structure only. TC_X509_read parses every field, and this skeleton is not a certificate (RFC 5280 section 4.1).")
+BOOLEAN_DEFAULT = (
+    "basicConstraints encodes cA FALSE, a DEFAULT value that DER omits (X.690 section 11.5).")
+NEGATIVE_SERIAL = (
+    "The serial number is negative (RFC 5280 section 4.1.2.2).")
+
+DEVIATIONS = {
+    "boringssl/chain/expired-root/not-after":
+        ("invalid", ANCHOR_EXPIRED),
+    "boringssl/chain/expired-root/not-after-ta-with-constraints":
+        ("invalid", ANCHOR_EXPIRED),
+    "boringssl/chain/expired-root/not-before":
+        ("invalid", ANCHOR_EXPIRED),
+    "boringssl/chain/intermediate-basic-constraints-not-critical/main":
+        ("invalid", CA_NOT_CRITICAL),
+    "boringssl/chain/intermediate-eku-any-and-clientauth/serverauth-strict-leaf":
+        ("invalid", LEAF_ONLY_STRICT),
+    "boringssl/chain/intermediate-eku-c2pamanifest/any":
+        ("invalid", YEAR_ZERO),
+    "boringssl/chain/intermediate-eku-c2patimestamping/any":
+        ("invalid", YEAR_ZERO),
+    "boringssl/chain/intermediate-eku-mlsclientauth/mlsclientauth":
+        ("invalid", YEAR_ZERO),
+    "boringssl/chain/intermediate-unknown-critical-extension/main":
+        ("unsupported", CRITICAL_EXTENSION),
+    "boringssl/chain/issuer-and-subject-not-byte-for-byte-equal/anchor":
+        ("invalid", ODD_MODULUS),
+    "boringssl/chain/many-names/ok-all-types":
+        ("limit", NAME_WORK),
+    "boringssl/chain/many-names/toomany-all-types":
+        ("limit", NAME_WORK),
+    "boringssl/chain/many-names/toomany-dirnames-excluded":
+        ("limit", NAME_WORK),
+    "boringssl/chain/many-names/toomany-dirnames-permitted":
+        ("limit", NAME_WORK),
+    "boringssl/chain/many-names/toomany-dns-excluded":
+        ("limit", NAME_WORK),
+    "boringssl/chain/many-names/toomany-dns-permitted":
+        ("limit", NAME_WORK),
+    "boringssl/chain/many-names/toomany-ips-excluded":
+        ("limit", NAME_WORK),
+    "boringssl/chain/many-names/toomany-ips-permitted":
+        ("limit", NAME_WORK),
+    "boringssl/chain/policies-inhibit-anypolicy-by-root-fail/main":
+        ("invalid", ANCHOR_POLICY),
+    "boringssl/chain/policies-inhibit-anypolicy-by-root-ok/main":
+        ("invalid", ANCHOR_POLICY),
+    "boringssl/chain/policies-inhibit-anypolicy-by-root-ok/ta-with-constraints":
+        ("invalid", ANCHOR_POLICY),
+    "boringssl/chain/policies-inhibit-mapping-by-root-fail/main":
+        ("invalid", ANCHOR_POLICY),
+    "boringssl/chain/policies-inhibit-mapping-by-root-ok/main":
+        ("invalid", ANCHOR_POLICY),
+    "boringssl/chain/policies-inhibit-mapping-by-root-ok/ta-with-constraints":
+        ("invalid", ANCHOR_POLICY),
+    "boringssl/chain/policies-on-root-wrong/main":
+        ("invalid", ANCHOR_POLICY),
+    "boringssl/chain/policies-required-by-root-fail/main":
+        ("invalid", ANCHOR_POLICY),
+    "boringssl/chain/policies-required-by-root-ok/main":
+        ("invalid", ANCHOR_POLICY),
+    "boringssl/chain/policies-required-by-root-ok/ta-with-constraints":
+        ("invalid", ANCHOR_POLICY),
+    "boringssl/chain/policy-mappings-on-root-fail/main":
+        ("unsupported", ANCHOR_MAPPINGS),
+    "boringssl/chain/policy-mappings-on-root-fail/ta-with-constraints":
+        ("unsupported", ANCHOR_MAPPINGS),
+    "boringssl/chain/policy-mappings-on-root-ok/main":
+        ("unsupported", ANCHOR_MAPPINGS),
+    "boringssl/chain/policy-mappings-on-root-ok/ta-with-constraints":
+        ("unsupported", ANCHOR_MAPPINGS),
+    "boringssl/chain/root-basic-constraints-ca-false/main":
+        ("invalid", ANCHOR_NOT_CA),
+    "boringssl/chain/root-eku-clientauth/serverauth-ta-with-constraints":
+        ("valid", ANCHOR_PURPOSE),
+    "boringssl/chain/root-eku-clientauth/serverauth-ta-with-constraints-strict":
+        ("valid", ANCHOR_PURPOSE),
+    "boringssl/chain/root-eku-clientauth/serverauth-ta-with-expiration-and-constraints":
+        ("valid", ANCHOR_PURPOSE),
+    "boringssl/chain/root-lacks-basic-constraints/main":
+        ("invalid", ANCHOR_NO_BASIC_CONSTRAINTS),
+    "boringssl/chain/root-lacks-basic-constraints/ta-with-constraints":
+        ("invalid", ANCHOR_NO_BASIC_CONSTRAINTS),
+    "boringssl/chain/root-lacks-basic-constraints/ta-with-require-basic-constraints":
+        ("invalid", ANCHOR_NO_BASIC_CONSTRAINTS),
+    "boringssl/chain/root-lacks-keycertsign-key-usage/main":
+        ("invalid", ANCHOR_KEY_USAGE),
+    "boringssl/chain/target-eku-clientauth/clientauth-strict":
+        ("valid", PURPOSE_PROFILE),
+    "boringssl/chain/target-eku-many/clientauth-strict":
+        ("valid", PURPOSE_PROFILE),
+    "boringssl/chain/target-eku-many/clientauth-strict-leaf":
+        ("valid", PURPOSE_PROFILE),
+    "boringssl/chain/target-eku-many/serverauth-strict":
+        ("valid", PURPOSE_PROFILE),
+    "boringssl/chain/target-eku-many/serverauth-strict-leaf":
+        ("valid", PURPOSE_PROFILE),
+    "boringssl/chain/target-has-ca-basic-constraints/strict":
+        ("valid", PURPOSE_PROFILE),
+    "boringssl/chain/target-has-keycertsign-but-not-ca/main":
+        ("invalid", CA_BIT_REQUIRED),
+    "boringssl/chain/target-has-pathlen-but-not-ca/main":
+        ("invalid", CA_BIT_REQUIRED),
+    "boringssl/chain/target-msapplicationpolicies-and-eku/main":
+        ("unsupported", CRITICAL_EXTENSION),
+    "boringssl/chain/target-msapplicationpolicies-no-eku/main":
+        ("unsupported", CRITICAL_EXTENSION),
+    "boringssl/chain/target-serverauth-various-keyusages/ec-keyEncipherment":
+        ("invalid", EC_KEY_ENCIPHERMENT),
+    "boringssl/chain/target-unknown-critical-extension/main":
+        ("unsupported", CRITICAL_EXTENSION),
+    "boringssl/chain/unknown-critical-policy-qualifier/main":
+        ("unsupported", CRITICAL_EXTENSION),
+    "boringssl/chain/violates-pathlen-1-from-root/main":
+        ("invalid", ANCHOR_PATH_LENGTH),
+    "boringssl/crl/bad_crldp_has_crlissuer":
+        ("valid/unrevoked", ISSUER_CRL_FALLBACK),
+    "boringssl/crl/bad_idp_indirectcrl":
+        ("valid/unrevoked", OWN_INDIRECT_CRL),
+    "boringssl/crl/bad_key_rollover_signature":
+        ("invalid", INTERMEDIATE_NOT_CA),
+    "boringssl/crl/bad_thisupdate_too_old":
+        ("valid/unrevoked", CRL_AGE),
+    "boringssl/crl/good_fake_extension":
+        ("valid/crl_invalid", CRL_EXTENSION_DER),
+    "boringssl/crl/good_fake_extension_no_nextupdate":
+        ("valid/crl_invalid", CRL_EXTENSION_DER),
+    "boringssl/crl/good_issuer_no_keyusage":
+        ("valid/invalid", CRL_SIGN_USAGE),
+    "boringssl/crl/good_key_rollover":
+        ("invalid", INTERMEDIATE_NOT_CA),
+    "boringssl/crl/good_no_nextupdate":
+        ("valid/unsupported", CRL_NEXT_UPDATE),
+    "boringssl/crl/invalid_idp_onlycontainsusercerts_v1_leaf":
+        ("valid/unrevoked", V1_USER_CERTS),
+    "boringssl/crl/invalid_key_rollover_issuer_keyusage_no_crlsign":
+        ("invalid", INTERMEDIATE_NOT_CA),
+    "boringssl/crl/revoked_fake_crlentryextension":
+        ("valid/invalid", CRL_EXTENSION_DER),
+    "boringssl/crl/revoked_key_rollover":
+        ("invalid", INTERMEDIATE_NOT_CA),
+    "boringssl/crl/revoked_no_nextupdate":
+        ("valid/unsupported", CRL_NEXT_UPDATE),
+    "boringssl/parse/cert_skeleton":
+        ("reject", SHALLOW_PARSE),
+    "boringssl/parse/cert_version3":
+        ("reject", BOOLEAN_DEFAULT),
+    "boringssl/path_builder/TestDepthLimit-2":
+        ("limit", DEPTH),
+    "boringssl/path_builder/TestEndEntityHasSameNameAndSpkiAsIntermediate":
+        ("valid", ANCHOR_NEED_NOT_BE_ROOT),
+    "boringssl/verify/DepthLimit-2":
+        ("limit", DEPTH),
+    "openssl/smime/badrsa-0":
+        ("reject", NEGATIVE_SERIAL),
+    "openssl/verify/accept-cert-generated-with-ec-and-sha3-224":
+        ("unsupported", SHA3),
+    "openssl/verify/accept-cert-generated-with-ec-and-sha3-256":
+        ("unsupported", SHA3),
+    "openssl/verify/accept-cert-generated-with-ec-and-sha3-384":
+        ("unsupported", SHA3),
+    "openssl/verify/accept-cert-generated-with-ec-and-sha3-512":
+        ("unsupported", SHA3),
+    "openssl/verify/accept-critical-ocsp-no-check":
+        ("unsupported", CRITICAL_EXTENSION),
+    "openssl/verify/accept-dsa-cert-chain-with-sha-384-signatures":
+        ("unsupported", DSA),
+    "openssl/verify/accept-dsa-cert-chain-with-sha-512-signatures":
+        ("unsupported", DSA),
+    "openssl/verify/accept-last-resort-direct-leaf-match":
+        ("invalid", TARGET_AS_ANCHOR),
+    "openssl/verify/accept-last-resort-direct-leaf-match-2":
+        ("invalid", TARGET_AS_ANCHOR),
+    "openssl/verify/accept-last-resort-direct-leaf-match-ed25519-signed-self-issued-cert":
+        ("invalid", TARGET_AS_ANCHOR),
+    "openssl/verify/accept-md5-intermediate-at-auth-level-0":
+        ("unsupported", MD5),
+    "openssl/verify/accept-md5-leaf-at-auth-level-0":
+        ("unsupported", MD5),
+    "openssl/verify/accept-mixed-rsa-ecc-chain":
+        ("invalid", DNS_SYNTAX),
+    "openssl/verify/accept-non-ca-with-pathlen-0-by-default":
+        ("invalid", CA_BIT_REQUIRED),
+    "openssl/verify/accept-rsa-768-intermediate-at-auth-level-0":
+        ("unsupported", SMALL_RSA),
+    "openssl/verify/accept-rsa-768-root-at-auth-level-0":
+        ("unsupported", SMALL_RSA),
+    "openssl/verify/accept-trusted-ed25519-self-signed-ca-cert":
+        ("invalid", ANCHOR_NO_BASIC_CONSTRAINTS),
+    "openssl/verify/accept-trusted-self-signed-ee-cert-excluding-key-usage-keycertsign":
+        ("invalid", ANCHOR_KEY_USAGE),
+    "openssl/verify/accept-trusted-self-signed-ee-cert-with-key-usage-keycertsign-also-when-strict":
+        ("invalid", CA_BIT_REQUIRED),
+    "openssl/verify/accept-x25519-ee-cert-issued-by-trusted-ed25519-self-signed-ca-cert":
+        ("invalid", EXPLICIT_DEFAULT),
+    "openssl/verify/cve-2022-4203-type-confusion-test":
+        ("unsupported", OTHERNAME_CONSTRAINT),
+    "openssl/verify/fail-client-purpose":
+        ("valid", ANCHOR_PURPOSE),
+    "openssl/verify/fail-client-purpose-intermediate-trusted":
+        ("valid", ANCHOR_PURPOSE),
+    "openssl/verify/fail-codesign-with-additional-anyextendedkeyusage":
+        ("valid", PURPOSE_PROFILE),
+    "openssl/verify/fail-codesign-with-additional-crlsign":
+        ("valid", PURPOSE_PROFILE),
+    "openssl/verify/fail-codesign-with-additional-serverauth":
+        ("valid", PURPOSE_PROFILE),
+    "openssl/verify/fail-codesign-without-critical-ku":
+        ("valid", PURPOSE_PROFILE),
+    "openssl/verify/fail-partial-chain-with-client-purpose":
+        ("valid", ANCHOR_PURPOSE),
+    "openssl/verify/fail-timestampsign-according-to-cab-forum-with-anyextendedkeyusage":
+        ("valid", PURPOSE_PROFILE),
+    "openssl/verify/fail-timestampsign-according-to-cab-forum-with-crlsign":
+        ("valid", PURPOSE_PROFILE),
+    "openssl/verify/fail-timestampsign-according-to-cab-forum-with-extendedkeyusage-not-critical":
+        ("valid", PURPOSE_PROFILE),
+    "openssl/verify/fail-timestampsign-according-to-cab-forum-with-serverauth":
+        ("valid", PURPOSE_PROFILE),
+    "openssl/verify/fail-timestampsign-according-to-rfc-3161-with-extendedkeyusage-not-critical":
+        ("valid", PURPOSE_PROFILE),
+    "openssl/verify/name-constraints-bad-othername-name-constraint-2":
+        ("invalid", EMPTY_SUBTREES),
+    "openssl/verify/name-constraints-cn-bmpstring-hostname-not-checked-by-default":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "openssl/verify/name-constraints-cn-hostname-not-checked-by-default":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "openssl/verify/name-constraints-email-address-not-permitted":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "openssl/verify/name-constraints-everything-permitted":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "openssl/verify/name-constraints-hostname-excluded":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "openssl/verify/name-constraints-hostname-not-permitted":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "openssl/verify/name-constraints-ip-address-not-permitted":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "openssl/verify/name-constraints-nested-dns-name-excluded":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "openssl/verify/name-constraints-nested-dns-name-not-permitted-1":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "openssl/verify/name-constraints-nested-dns-name-not-permitted-2":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "openssl/verify/name-constraints-nested-test-all-permitted":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "openssl/verify/name-constraints-nothing-excluded":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "openssl/verify/name-constraints-subject-email-address-not-permitted":
+        ("unsupported", MAILBOX_CONSTRAINT),
+    "openssl/verify/not-too-many-names-and-constraints-to-check-1":
+        ("limit", NAME_WORK),
+    "openssl/verify/not-too-many-names-and-constraints-to-check-2":
+        ("limit", NAME_WORK),
+    "openssl/verify/not-too-many-names-and-constraints-to-check-3":
+        ("limit", NAME_WORK),
+    "openssl/verify/public-key-algorithm-rsa-instead-of-rsaencryption":
+        ("invalid", KEY_ALGORITHM),
+    "openssl/verify/reject-chain-with-verify-depth-0":
+        ("limit", DEPTH),
+    "openssl/verify/reject-critical-unknown-extension":
+        ("unsupported", CRITICAL_EXTENSION),
+    "openssl/verify/reject-md5-intermediate-at-auth-level-1":
+        ("unsupported", MD5),
+    "openssl/verify/reject-md5-leaf-at-auth-level-1":
+        ("unsupported", MD5),
+    "openssl/verify/reject-rollover-chain-when-only-transition-cert-is-trusted":
+        ("valid", ANCHOR_NEED_NOT_BE_ROOT),
+    "openssl/verify/too-many-names-and-constraints-to-check-1":
+        ("limit", NAME_WORK),
+    "openssl/verify/too-many-names-and-constraints-to-check-2":
+        ("limit", NAME_WORK),
+    "openssl/verify/too-many-names-and-constraints-to-check-3":
+        ("limit", NAME_WORK),
+}
+
+# Omission code: (upstream items, reason). A changed count needs review.
+OMITTED = {
+    "API error result": (7,
+        "Expects a library API error, not a verification result."),
+    "ASN.1 type fixture": (9,
+        "An ASN.1 decoder fixture that is not a certificate."),
+    "CMS reader": (1,
+        "CMS vectors need a CMS reader."),
+    "OCSP reader": (3,
+        "OCSP vectors need an OCSP reader."),
+    "PKITS expectations": (94,
+        "Expected errors for NIST PKITS, which tests/x509 already replays."),
+    "RSA size": (54,
+        "The RSA modulus is not 1024, 2048, 3072 or 4096 bits."),
+    "algorithm identifier": (6,
+        "The signature algorithm identifier has no signature reader form."),
+    "automatic salt length": (3,
+        "PSS salt length recovery, which this library does not do."),
+    "auxiliary trust": (56,
+        "OpenSSL TRUSTED CERTIFICATE trust and reject settings have no anchor equivalent."),
+    "certificate file absent": (2,
+        "The recipe generates the certificate or names a file that is absent."),
+    "digest length": (10,
+        "The digest is shorter or longer than the hash, an argument error before verification."),
+    "extension value reader": (1,
+        "Extension decoding tables need an extension reader."),
+    "generated CRL": (1,
+        "The recipe generates the CRL at run time."),
+    "key": (5,
+        "The key is absent or not convertible."),
+    "key and algorithm differ": (4,
+        "The signature algorithm does not fit the key type, which the reader form cannot carry."),
+    "key encoding": (8,
+        "The public key cannot be converted to the signature reader's form."),
+    "key size fixtures": (1,
+        "RSA key fixtures without verification expectations."),
+    "name matching reader": (2,
+        "Name constraint and name matching tables need a reader that calls TC_X509_name_equal and name constraint checks."),
+    "no certificate": (2,
+        "The file holds no certificate."),
+    "no digest": (8,
+        "The stanza signs without a digest."),
+    "no trust anchor": (1,
+        "The case trusts no certificate, and the reader needs an anchor."),
+    "option -allow_proxy_certs": (6,
+        "verify option -allow_proxy_certs has no reader setting."),
+    "option -crl_check_all": (1,
+        "verify option -crl_check_all has no reader setting."),
+    "option -vfyopt": (2,
+        "verify option -vfyopt has no reader setting."),
+    "other algorithm": (122,
+        "Not certificate path or signature verification: decryption, key agreement, MAC, KDF, digest, cipher or post-quantum vectors."),
+    "other verifier feature": (12,
+        "Merkle tree certificates or another verifier feature the library lacks."),
+    "partial structure": (95,
+        "A fragment of a certificate. The certificate reader takes whole certificates."),
+    "path builder internals": (38,
+        "Tests builder callbacks, iteration counts, deadlines or distrust, not a validity verdict."),
+    "public key encoding": (3,
+        "The public key is not in canonical DER, which the reader form cannot carry."),
+    "purpose": (5,
+        "The purpose or name type has no EKU mapping in the reader."),
+    "repeats NIST vectors": (1,
+        "FIPS module copies of NIST vectors."),
+    "security level": (5,
+        "OpenSSL security levels above 1 have no equivalent option."),
+    "signature BIT STRING": (1,
+        "The signature BIT STRING is malformed, which the reader form cannot carry."),
+    "symmetric vectors": (1,
+        "Cipher vectors have no file-driven reader here."),
+    "trust setting": (21,
+        "BoringSSL trust settings for distrust or a trusted leaf have no anchor equivalent."),
+    "unreferenced file": (219,
+        "Certificate or key that 25-test_verify.t does not name. Other recipes use it."),
+    "variable argument": (9,
+        "The recipe passes Perl variables."),
+    "vendored PKITS": (1,
+        "A copy of NIST PKITS, which tests/x509 already replays."),
+}
