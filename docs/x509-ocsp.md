@@ -151,10 +151,19 @@ Set `TC_X509_ocsp_verify_request`:
   delegate candidate.
 - `signatures`: the signature provider.
 
-The response must hold exactly one SingleResponse for the certificate, with a SHA-1 or SHA-256
-CertID that matches the issuer name hash, issuer key hash and serial number. The verifier checks
-all entries against `max_responses`. A second match returns `TC_TLV_INVALID`, even
-when the two statuses agree. Other certificates may appear in the same response
+The response needs a SingleResponse for the certificate, with a SHA-1 or SHA-256 CertID that
+matches the issuer name hash, issuer key hash and serial number. The verifier checks all entries
+against `max_responses`. A responder can send more than one, such as a SHA-1 and a SHA-256 entry
+([RFC 9919 section 3.2.1](https://www.rfc-editor.org/rfc/rfc9919#section-3.2.1)):
+
+- A revoked entry wins over every other status.
+- Other disagreements give `TC_TLV_UNSUPPORTED`.
+- Among entries with one status, a current one is used before a stale one. The freshness rule
+  applies to the entry used.
+- An entry with the serial number and an unsupported CertID hash is skipped when another entry
+  matches.
+
+Other certificates may appear in the same response
 ([RFC 6960 section 4.2.1](https://www.rfc-editor.org/rfc/rfc6960#section-4.2.1)).
 The verifier checks the structure of other CertIDs and ignores their hash algorithm when
 their serial number differs.
@@ -187,13 +196,13 @@ response, `responder_certificate` is empty and `responder_nocheck` is zero.
 
 ## Results
 
-| Result               | Meaning                                                                                                                                                                                         |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TC_TLV_OK`          | Authenticated and fresh. `status` is `TC_X509_REVOCATION_GOOD` or `TC_X509_REVOCATION_REVOKED`.                                                                                                 |
-| `TC_TLV_UNSUPPORTED` | No decision: an authenticated unknown status, internalError, tryLater, sigRequired, unauthorized, or an unknown response type, CertID hash, version, critical extension or signature algorithm. |
-| `TC_TLV_INVALID`     | Malformed DER, malformedRequest, no or a duplicate SingleResponse for the certificate, a wrong issuer, a nonce mismatch, stale or future times, removeFromCRL, or no authorized signer.         |
-| `TC_TLV_LIMIT`       | Work, a parsing limit, workspace capacity, `max_responses` or `max_certificates` ran out.                                                                                                       |
-| `TC_TLV_ARGUMENT`    | A required pointer is NULL, the nonce length is outside 32 to 128, `max_responses` is zero or `time.at` is invalid. A store callback or signature provider failure is also ARGUMENT.            |
+| Result               | Meaning                                                                                                                                                                                                              |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TC_TLV_OK`          | Authenticated and fresh. `status` is `TC_X509_REVOCATION_GOOD` or `TC_X509_REVOCATION_REVOKED`.                                                                                                                      |
+| `TC_TLV_UNSUPPORTED` | No decision: an authenticated unknown status, disagreeing entries, internalError, tryLater, sigRequired, unauthorized, or an unknown response type, CertID hash, version, critical extension or signature algorithm. |
+| `TC_TLV_INVALID`     | Malformed DER, malformedRequest, no SingleResponse for the certificate, a wrong issuer, a nonce mismatch, stale or future times, removeFromCRL, or no authorized signer.                                             |
+| `TC_TLV_LIMIT`       | Work, a parsing limit, workspace capacity, `max_responses` or `max_certificates` ran out.                                                                                                                            |
+| `TC_TLV_ARGUMENT`    | A required pointer is NULL, the nonce length is outside 32 to 128, `max_responses` is zero or `time.at` is invalid. A store callback or signature provider failure is also ARGUMENT.                                 |
 
 REVOKED fills `revocation_time` and, when `has_reason` is set, `reason` with the CRLReason. Read
 `next_update` only when `has_next_update` is set. Argument errors found at entry leave the result
@@ -237,6 +246,6 @@ Keep the response, certificate, store records and issuer bytes unchanged during 
 OpenSSL-generated requests and runs the example. `test_x509_ocsp_icam` covers the ICAM delegates
 with and without nocheck, store-supplied delegates and the composed path check. With
 `TINY_CRYPTO_TEST_OPENSSL=ON`, `test_x509_ocsp_openssl` generates issuer-signed and delegated
-responses and covers rejected delegates, CertID hashes, duplicate SingleResponses, critical
+responses and covers rejected delegates, CertID hashes, repeated SingleResponses, critical
 extensions, nonces, work limits and CRL fallback. `fuzz_ocsp` fuzzes both operations. See
 [Running the tests](testing.md).

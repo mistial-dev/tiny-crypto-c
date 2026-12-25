@@ -554,6 +554,9 @@ typedef struct {
   TC_X509_ocsp_report result;
   ocsp_cert_status status;
   int responder_by_key, matched, nonce_present;
+  /* Entries for the target disagree without a revocation, and an entry with
+   * the target's serial uses an unsupported CertID hash. */
+  int conflict, unsupported_id;
 } ocsp_response;
 
 /* CertID needs only these spans of the target DER. The full certificate
@@ -641,6 +644,53 @@ static TC_TLV_result extensions(TC_bytes wrapper, const TC_X509_ocsp_verify_requ
                                  workspace->oid_capacity, ocsp_extension, state);
 }
 
+static TC_TLV_result time_check(const TC_X509_ocsp_verify_request* request,
+                                const TC_X509_ocsp_report* result);
+
+/* Keep one of the entries that name the target. RFC 9919 section 3.2.1 lets a
+ * responder send one under a SHA-1 CertID and one under SHA-256. Revoked
+ * outranks every other status, and any other disagreement gives no decision.
+ * Among equal statuses a current entry outranks a stale one, then the earlier
+ * revocation, then the newer thisUpdate, so entry order has no effect. */
+static TC_TLV_result keep_entry(const TC_X509_ocsp_verify_request* request,
+                                const ocsp_single_times* times, ocsp_cert_status status,
+                                ocsp_response* parsed)
+{
+  TC_X509_ocsp_report entry = parsed->result;
+  entry.this_update = times->this_update;
+  entry.next_update = times->next_update;
+  entry.has_next_update = times->has_next_update;
+  entry.revocation_time = times->revocation_time;
+  entry.reason = times->reason;
+  entry.has_reason = times->has_reason;
+  if (parsed->matched && status != parsed->status) {
+    parsed->conflict = 1;
+    if (status != OCSP_REVOKED)
+      return TC_TLV_OK;
+  } else if (parsed->matched) {
+    const int current = time_check(request, &entry) == TC_TLV_OK;
+    const int held_current = time_check(request, &parsed->result) == TC_TLV_OK;
+    int64_t revoked, held_revoked, updated, held_updated;
+    if (tc_x509_time_to_unix(&entry.this_update, &updated) != TC_TLV_OK ||
+        tc_x509_time_to_unix(&parsed->result.this_update, &held_updated) != TC_TLV_OK ||
+        (status == OCSP_REVOKED &&
+         (tc_x509_time_to_unix(&entry.revocation_time, &revoked) != TC_TLV_OK ||
+          tc_x509_time_to_unix(&parsed->result.revocation_time, &held_revoked) != TC_TLV_OK)))
+      return TC_TLV_INVALID;
+    int order = current - held_current;
+    if (!order && status == OCSP_REVOKED)
+      order = (held_revoked > revoked) - (held_revoked < revoked);
+    if (!order)
+      order = (updated > held_updated) - (updated < held_updated);
+    if (order <= 0)
+      return TC_TLV_OK;
+  }
+  parsed->matched = 1;
+  parsed->status = status;
+  parsed->result = entry;
+  return TC_TLV_OK;
+}
+
 static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target,
                                      const TC_X509_ocsp_verify_request* request,
                                      const TC_X509_path_workspace* workspace, size_t* work,
@@ -655,7 +705,11 @@ static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target
   if (status != TC_TLV_OK || tc_pki_field(&reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK)
     return TC_TLV_INVALID;
   status = cert_id_matches(field.encoded, target, request, work, &matched);
-  if (status != TC_TLV_OK)
+  if (status == TC_TLV_UNSUPPORTED) {
+    /* Another entry can name the target under a supported hash. */
+    parsed->unsupported_id = 1;
+    matched = 0;
+  } else if (status != TC_TLV_OK)
     return status;
   status = read_single_status(&reader, request->parsing, &result, &cert_status);
   if (status != TC_TLV_OK)
@@ -670,19 +724,7 @@ static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target
   }
   if (!tc_pki_end(&reader))
     return TC_TLV_INVALID;
-  if (matched) {
-    if (parsed->matched)
-      return TC_TLV_INVALID;
-    parsed->matched = 1;
-    parsed->status = cert_status;
-    parsed->result.this_update = result.this_update;
-    parsed->result.next_update = result.next_update;
-    parsed->result.has_next_update = result.has_next_update;
-    parsed->result.revocation_time = result.revocation_time;
-    parsed->result.reason = result.reason;
-    parsed->result.has_reason = result.has_reason;
-  }
-  return TC_TLV_OK;
+  return matched ? keep_entry(request, &result, cert_status, parsed) : TC_TLV_OK;
 }
 
 static TC_TLV_result response_data(TC_bytes encoded, const ocsp_target* target,
@@ -710,8 +752,10 @@ static TC_TLV_result response_data(TC_bytes encoded, const ocsp_target* target,
     if (status != TC_TLV_OK)
       return status;
   }
-  if (status != TC_TLV_END || !count || !parsed->matched)
+  if (status != TC_TLV_END || !count)
     return TC_TLV_INVALID;
+  if (!parsed->matched)
+    return parsed->unsupported_id ? TC_TLV_UNSUPPORTED : TC_TLV_INVALID;
   if (!tc_pki_end(&reader)) {
     if (tc_pki_field(&reader, 0xa1, &field) != TC_TLV_OK)
       return TC_TLV_INVALID;
@@ -1015,8 +1059,9 @@ static TC_TLV_result verify_response(const TC_X509_ocsp_verify_request* request,
     status = authorize_response(&parsed, request, above, delegates, workspace, work);
   if (status != TC_TLV_OK)
     return status;
-  /* An authenticated unknown status gives no revocation decision. */
-  if (parsed.status == OCSP_UNKNOWN)
+  /* An authenticated unknown status, or entries that disagree without a
+   * revocation, give no revocation decision. */
+  if (parsed.status == OCSP_UNKNOWN || (parsed.conflict && parsed.status != OCSP_REVOKED))
     return TC_TLV_UNSUPPORTED;
   parsed.result.status =
       parsed.status == OCSP_REVOKED ? TC_X509_REVOCATION_REVOKED : TC_X509_REVOCATION_GOOD;

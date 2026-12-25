@@ -72,6 +72,10 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 
 ### Fixed
 
+- An OCSP response may hold several entries for the certificate, such as SHA-1 and SHA-256
+  CertIDs. Revoked wins, other disagreements give no decision, and an unsupported CertID hash is
+  skipped when another entry matches. RFC 9919 section 3.2.1.
+  ([#122](https://github.com/mistial-dev/tiny-crypto-c/issues/122))
 - A certificate with a critical `cRLDistributionPoints` passes validation that checks its
   revocation. Path validation alone accepts it with the new `revocation_follows` option. RFC 5280
   section 4.2.1.13. ([#125](https://github.com/mistial-dev/tiny-crypto-c/issues/125))
