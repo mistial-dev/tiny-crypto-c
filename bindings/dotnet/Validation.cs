@@ -33,6 +33,33 @@ public enum ValidationCompatibility : uint
     CmsAbsentRsaParameters = 8
 }
 
+/// <summary>Exceptions to the default certificate checks. Each one accepts paths that the defaults
+/// reject, so set only what a deployment's certificates need and record why. CRL signer and OCSP
+/// responder paths receive the same value.</summary>
+[Flags]
+public enum PathExceptions : uint
+{
+    /// <summary>Apply every default check.</summary>
+    None = 0,
+    /// <summary>Accept certificates that break the RFC 5280 section 4 profile, such as an
+    /// intermediate or anchor without a critical basicConstraints extension.
+    /// Signatures, validity, names, policies and cA are still checked.</summary>
+    AllowProfileViolations = NativeConstants.X509PathAllowProfileViolations,
+    /// <summary>Ignore the validity period of an anchor certificate. A retired root then
+    /// stays trusted until its record is removed.</summary>
+    AllowExpiredAnchor = NativeConstants.X509PathAllowExpiredAnchor,
+    /// <summary>Accept an anchor certificate whose basicConstraints says cA FALSE. Its key
+    /// was issued for another purpose, and whoever holds it can issue certificates
+    /// this path accepts.</summary>
+    AllowNonCaAnchor = NativeConstants.X509PathAllowNonCaAnchor,
+    /// <summary>Accept signatures over SHA-1. Chosen-prefix collisions let an attacker
+    /// prepare two certificates that share one signature.</summary>
+    AllowSha1 = NativeConstants.X509PathAllowSha1,
+    /// <summary>Accept keys below 112-bit strength: RSA under 2048 bits and curves under
+    /// 224 bits. The build must also support the size.</summary>
+    AllowWeakKeys = NativeConstants.X509PathAllowWeakKeys
+}
+
 /// <summary>Required key usage bits, in RFC 5280 section 4.2.1.3 order.</summary>
 [Flags]
 public enum CertificateKeyUsage : ushort
@@ -71,6 +98,11 @@ public sealed class ValidationTrust
     internal const int MaxCrls = 128;
     internal const int MaxParts = 128;
     internal readonly ReadOnlyMemory<byte>[] Anchors, Candidates, Crls;
+
+    /// <summary>Certificate checks to skip in every path validated with these records, CRL signers
+    /// and OCSP responders included. A trust store keeps records only, so set this on the trust it
+    /// returns.</summary>
+    public PathExceptions Exceptions { get; init; }
 
     /// <summary>Supply 1–32 anchors, up to 128 candidates and up to 128 CRLs.</summary>
     /// <param name="anchors">One to 32 explicitly trusted certificates.</param>
@@ -655,7 +687,7 @@ public static unsafe partial class Validation
                 Purpose = new(oid, purpose.Length), KeyUsage = (uint)keyUsage,
                 Year = (uint)utc.Year, Month = (uint)utc.Month, Day = (uint)utc.Day,
                 Hour = (uint)utc.Hour, Minute = (uint)utc.Minute, Second = (uint)utc.Second,
-                Revocation = revocation, Compatibility = compatibility
+                Revocation = revocation, Compatibility = compatibility, PathFlags = (uint)trust.Exceptions
             };
             return NativeTrust.WithRecords(trust.Anchors, trust.Candidates, trust.Crls, sources,
                 (input: new NativeBytes(input, encoded.Length), work, workspace, operation),

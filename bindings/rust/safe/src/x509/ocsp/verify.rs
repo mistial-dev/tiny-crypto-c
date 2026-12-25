@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 use super::Issuer;
+use crate::x509::path::PathExceptions;
 use crate::{
     borrowed_span, span,
     tlv::Limits,
@@ -28,6 +29,9 @@ pub struct VerificationOptions {
     pub max_responses: usize,
     /// Combined limit for embedded certificates and supplied candidates.
     pub max_certificates: usize,
+    /// Exceptions for the response signature and the delegated responder's path.
+    /// [PathExceptions::NONE] applies every default check.
+    pub exceptions: PathExceptions,
 }
 
 /// A responder whose certificate was authorized by the issuer.
@@ -143,7 +147,7 @@ impl<'a> ResponseToVerify<'a> {
             max_certificates: options.max_certificates,
             parsing: &parsing,
             signatures: &signatures,
-            path_flags: 0,
+            path_flags: options.exceptions.bits(),
         };
         // SAFETY: The native call lends its immutable inputs to the verifier and uses
         // the workspace synchronously. The report borrows only response bytes

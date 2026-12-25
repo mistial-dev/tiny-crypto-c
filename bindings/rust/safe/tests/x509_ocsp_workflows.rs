@@ -96,6 +96,7 @@ fn verify_rejects_bad_input_before_invoking_the_provider() {
         parsing: LIMITS,
         max_responses: 2,
         max_certificates: 0,
+        exceptions: tiny_crypto_rust::x509::path::PathExceptions::NONE,
     };
     fn unexpected(
         _: &tiny_crypto_rust::x509::SignedMessage<'_>,
@@ -247,6 +248,7 @@ fn issuer_signed_status_and_freshness() {
         parsing: LIMITS,
         max_responses: 2,
         max_certificates: 0,
+        exceptions: tiny_crypto_rust::x509::path::PathExceptions::NONE,
     };
     let mut verifier = NativeVerifier::default();
     let mut request = ResponseToVerify {
@@ -319,6 +321,7 @@ fn delegate_provenance_and_nocheck() {
         parsing: LIMITS,
         max_responses: 4,
         max_certificates: 4,
+        exceptions: tiny_crypto_rust::x509::path::PathExceptions::NONE,
     };
     let mut verifier = NativeVerifier::default();
     for (card, reply, nocheck, expected) in [

@@ -89,6 +89,20 @@ Combine the required flags with `|`. The default requires DER framing, DER
 attributes and explicit NULL parameters. Select revocation coverage and
 attribute OIDs separately with `revocation` and `attribute_oids`.
 
+## Certificate path exceptions
+
+The default checks apply unless you name an exception. `PathExceptions` flags go in
+`Trust.exceptions`, `PathPolicy.exceptions` or the `exceptions` argument of `verify_ocsp`:
+
+```python
+from dataclasses import replace
+from tiny_crypto import PathExceptions
+
+trust = replace(trust, exceptions=PathExceptions.ALLOW_EXPIRED_ANCHOR)
+```
+
+Each flag accepts paths the defaults reject. [Exceptions](x509-path.md#exceptions) lists them.
+
 ## RSA verification
 
 Use the [full host build](ffi.md#net) and import `Crypto` and `Digest` from `tiny_crypto`.

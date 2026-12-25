@@ -36,6 +36,13 @@ def normalized(name):
     return name.replace("_", "").lower()
 
 
+def path_exception_enum():
+    """The TC_X509_PATH_ALLOW_* macros as an enum, so that Clang supplies their values."""
+    names = ("PROFILE_VIOLATIONS", "EXPIRED_ANCHOR", "NON_CA_ANCHOR", "SHA1", "WEAK_KEYS")
+    members = ", ".join(f"PATH_{name} = TC_X509_PATH_ALLOW_{name}" for name in names)
+    return f"enum {{ PATH_NONE = 0, {members} }};\n"
+
+
 def check_values(test, bindings):
     import _tiny_crypto_session as session
     import tiny_crypto as crypto
@@ -72,6 +79,8 @@ def check_values(test, bindings):
                                     "#include <tiny_crypto/piv_card_check.h>\n"
                                     "#include <tiny_crypto/eac_cvc.h>\n"
                                     "#include <tiny_crypto/scp.h>\n"
+                                    "#include <tiny_crypto/x509_path.h>\n"
+                                    + path_exception_enum() +
                                     "enum { CHECK_PIV_PIN = TC_PIV_POLICY_PIV_PIN, "
                                     "CHECK_GLOBAL_PIN = TC_PIV_POLICY_GLOBAL_PIN, "
                                     "CHECK_OCC = TC_PIV_POLICY_OCC, CHECK_VCI = TC_PIV_POLICY_VCI, "
@@ -95,7 +104,7 @@ def check_values(test, bindings):
                 "TC_PIV_CBEFF_FORMAT_UNKNOWN", "CHECK_PIV_PIN", "TC_PIV_DISCOVERY_PIV", "TC_PIV_PREFERENCE_NONE",
                 "TC_PIV_REFERENCE_GLOBAL", "TC_PIV_CVC_CARD_APPLICATION", "TC_PIV_APPLICATION_NONE", "TC_PIV_KIND_CCC",
                 "TC_PIV_OBJECT_PRESENT", "TC_PIV_CARD_PROVE_DIGITAL_SIGNATURE", "TC_PIV_VCI_PAIRED",
-                "TC_PIV_CHECK_MANDATORY_OBJECT", "TC_PIV_CHECK_PASSED", "TC_PIV_REASON_NONE",
+                "PATH_NONE", "TC_PIV_CHECK_MANDATORY_OBJECT", "TC_PIV_CHECK_PASSED", "TC_PIV_REASON_NONE",
                 "TC_PIV_COMMAND_SELECT", "TC_PIV_SW_SUCCESS", "TC_PIV_CMS_CHUID",
                 "TC_PIV_ACCESS_ALWAYS", "TC_PIV_MANDATORY", "TC_KEY_USAGE_DIGITAL_SIGNATURE"}:
             group = {name.removeprefix("TC_"): value for name, _, value in enum_items(node)}
@@ -127,6 +136,9 @@ def check_values(test, bindings):
     channel = (bindings / "dotnet/SecureChannel.cs").read_text()
     test.assertEqual(int(re.search(r"const uint AbiVersion = (\d+);", channel).group(1)), version)
 
+    compare(crypto.PathExceptions, "PathExceptions", "PATH_NONE", "PATH_",
+            aliases={name: f"ALLOW_{name}" for name in
+                     ("PROFILE_VIOLATIONS", "EXPIRED_ANCHOR", "NON_CA_ANCHOR", "SHA1", "WEAK_KEYS")})
     compare(crypto.ApduFormat, "ApduFormat", "APDU_SHORT", "APDU_")
     compare(crypto.ApduKind, "ApduKind", "APDU_STANDARD", "APDU_")
     compare(crypto.ApduStatusClass, "ApduStatusClass", "APDU_SW_SUCCESS", "APDU_SW_")

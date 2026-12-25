@@ -179,6 +179,52 @@ pub enum Scp11PeerRole {
     SecurityDomain,
 }
 
+/// Exceptions to the default certificate checks. Each one accepts paths that the
+/// defaults reject, so set only what a deployment's certificates need and record
+/// why. The same value applies to CRL signer and OCSP responder paths.
+///
+/// Combine exceptions with `|`. The default is [PathExceptions::NONE].
+#[cfg(tc_x509_path)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct PathExceptions(u32);
+
+#[cfg(tc_x509_path)]
+impl PathExceptions {
+    /// Apply every default check.
+    pub const NONE: Self = Self(0);
+    /// Accept certificates that break the RFC 5280 section 4 profile, such as an
+    /// intermediate or anchor without a critical basicConstraints extension.
+    /// Signatures, validity, names, policies and cA are still checked.
+    pub const ALLOW_PROFILE_VIOLATIONS: Self = Self(sys::TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS);
+    /// Ignore the validity period of an anchor certificate. A retired root then
+    /// stays trusted until its record is removed.
+    pub const ALLOW_EXPIRED_ANCHOR: Self = Self(sys::TC_X509_PATH_ALLOW_EXPIRED_ANCHOR);
+    /// Accept an anchor certificate whose basicConstraints says cA FALSE. Its key
+    /// was issued for another purpose, and whoever holds it can issue certificates
+    /// this path accepts.
+    pub const ALLOW_NON_CA_ANCHOR: Self = Self(sys::TC_X509_PATH_ALLOW_NON_CA_ANCHOR);
+    /// Accept signatures over SHA-1. Chosen-prefix collisions let an attacker
+    /// prepare two certificates that share one signature.
+    pub const ALLOW_SHA1: Self = Self(sys::TC_X509_PATH_ALLOW_SHA1);
+    /// Accept keys below 112-bit strength: RSA under 2048 bits and curves under
+    /// 224 bits. The build must also support the size.
+    pub const ALLOW_WEAK_KEYS: Self = Self(sys::TC_X509_PATH_ALLOW_WEAK_KEYS);
+
+    /// The native `TC_X509_PATH_ALLOW_*` bits.
+    pub const fn bits(self) -> u32 {
+        self.0
+    }
+}
+
+#[cfg(tc_x509_path)]
+impl core::ops::BitOr for PathExceptions {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
 /// Limits and application requirements for one path validation.
 #[cfg(tc_x509_path)]
 #[derive(Clone, Copy)]
@@ -207,6 +253,8 @@ pub struct PathOptions<'a> {
     pub inhibit_any_eku: bool,
     /// Apply the purpose match only to the target certificate.
     pub eku_target_only: bool,
+    /// Certificate checks this path may skip. CRL signer policies carry their own.
+    pub exceptions: PathExceptions,
     /// Check the SCP11 role policy and key usage throughout this path.
     #[cfg(all(
         tc_capability = "scp11-x509-certificates-core",
@@ -238,6 +286,7 @@ impl PathOptions<'_> {
             required_eku: None,
             inhibit_any_eku: false,
             eku_target_only: false,
+            exceptions: PathExceptions::NONE,
             #[cfg(all(
                 tc_capability = "scp11-x509-certificates-core",
                 any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core")
@@ -256,7 +305,8 @@ impl PathOptions<'_> {
             | (u32::from(self.required_eku.is_some())
                 * sys::TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE)
             | (u32::from(self.inhibit_any_eku) * sys::TC_X509_PATH_INHIBIT_ANY_PURPOSE)
-            | (u32::from(self.eku_target_only) * sys::TC_X509_PATH_PURPOSE_TARGET_ONLY);
+            | (u32::from(self.eku_target_only) * sys::TC_X509_PATH_PURPOSE_TARGET_ONLY)
+            | self.exceptions.bits();
         #[cfg(all(
             tc_capability = "scp11-x509-certificates-core",
             any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core")

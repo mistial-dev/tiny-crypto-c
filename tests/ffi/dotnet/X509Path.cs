@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
 using System;
+using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Text.Json;
 using OpenPhysical.TinyCryptoNet;
 
 internal static unsafe partial class Program
@@ -14,6 +17,8 @@ internal static unsafe partial class Program
             return;
         }
         using var job = new PathWorkspace();
+        // The anchor case certificates use ECDSA, which the card profile omits.
+        if (full) CheckAnchorExceptions(job);
         string directory = Path.Combine(ValidationVectors, "twic", "synthetic", "nexgen");
         byte[] Read(string file) => File.ReadAllBytes(Path.Combine(directory, file));
         byte[] root = Read("root.der"), issuer = Read("issuer.der"), card = Read("card.der");
@@ -40,5 +45,57 @@ internal static unsafe partial class Program
         }
         else RequireUnsupported(() => job.OcspRequest(card, issuer, limits));
         RequireOverflow(() => job.Validate(card, root, [issuer], policy with { Limits = limits with { Work = 0 } }));
+    }
+
+    /// <summary>Replay the anchor certificate cases of issues 100 and 101 through path
+    /// building and certificate validation.</summary>
+    private static void CheckAnchorExceptions(PathWorkspace job)
+    {
+        string path = Path.Combine(ValidationVectors, "x509", "regression", "cases.json");
+        using var file = JsonDocument.Parse(File.ReadAllBytes(path));
+        var limits = new ParseLimits(4096, 4096, 512, 16, 1_000_000);
+        int count = 0;
+        foreach (var test in file.RootElement.GetProperty("cases").EnumerateArray())
+        {
+            if (test.GetProperty("issue").GetInt32() is not (100 or 101))
+                continue;
+            uint Setting(string key) => test.TryGetProperty("settings", out var settings) &&
+                settings.TryGetProperty(key, out var value)
+                    ? uint.Parse(value.GetString()!, CultureInfo.InvariantCulture) : 0;
+            ReadOnlyMemory<byte>[] List(string key) => test.GetProperty(key).EnumerateArray()
+                .Select(item => (ReadOnlyMemory<byte>)item.GetBytesFromBase64()).ToArray();
+            var exceptions = (PathExceptions)Setting("TC_X509_FLAGS");
+            uint skew = Setting("TC_X509_SKEW");
+            var at = DateTimeOffset.Parse(test.GetProperty("at").GetString()!,
+                CultureInfo.InvariantCulture);
+            byte[] target = test.GetProperty("target").GetBytesFromBase64();
+            var anchors = List("anchors");
+            var candidates = List("candidates");
+            bool valid = test.GetProperty("path").GetString() == "valid";
+            string name = test.GetProperty("name").GetString()!;
+            var policy = new PathPolicy(at, limits, SkewSeconds: skew, Exceptions: exceptions);
+            Require(Accepts(() => job.Build(target, anchors, candidates, policy)) == valid,
+                $"Path building: {name}");
+            ++count;
+            if (skew != 0)
+                continue;
+            var trust = new ValidationTrust(anchors, candidates) { Exceptions = exceptions };
+            Require(Accepts(() => Validation.ValidateCertificate(target, trust, at,
+                RevocationPolicy.WhenAvailable)) == valid, $"Certificate validation: {name}");
+        }
+        Require(count > 0, "Missing anchor regression cases.");
+    }
+
+    private static bool Accepts(Action operation)
+    {
+        try
+        {
+            operation();
+            return true;
+        }
+        catch (ValidationException)
+        {
+            return false;
+        }
     }
 }

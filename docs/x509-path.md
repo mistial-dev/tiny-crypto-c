@@ -223,6 +223,16 @@ separately.
 | `TC_X509_PATH_ALLOW_SHA1`                    | Signatures over SHA-1                                                                                          |
 | `TC_X509_PATH_ALLOW_WEAK_KEYS`               | RSA keys below 2048 bits and curves below 224 bits                                                             |
 
+Every binding takes the same bits and defaults to none:
+
+| Binding   | Path, CMS and CRL signer                              | OCSP                                |
+| --------- | ----------------------------------------------------- | ----------------------------------- |
+| C++       | `path_options.flags`                                  | `TC_X509_ocsp_verify_request`       |
+| Safe Rust | `PathOptions::exceptions`                             | `VerificationOptions::exceptions`   |
+| Rust FFI  | `Trust::exceptions`, `Policy::exceptions`             | `OcspPolicy::exceptions`            |
+| Python    | `Trust.exceptions`, `PathPolicy.exceptions`           | `verify_ocsp(..., exceptions=)`     |
+| .NET      | `ValidationTrust.Exceptions`, `PathPolicy.Exceptions` | the `exceptions` argument of verify |
+
 ### Key and signature strength
 
 The PKIX RFCs set no minimum strength. The defaults follow NIST SP 800-131A Rev. 2, which limits

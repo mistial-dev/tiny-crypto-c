@@ -3,9 +3,88 @@
 use super::host::{
     ffi::{TC_FFI_LIMIT, TC_FFI_UNSUPPORTED},
     parse::{Error, ParseLimits},
-    validation::UtcTime,
+    validation::{PathExceptions, Revocation, Trust, UtcTime},
     x509_path::{Capacity, Policy, Workspace},
 };
+
+fn decode(hex: &str) -> Vec<u8> {
+    hex.as_bytes()
+        .chunks(2)
+        .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+        .collect()
+}
+
+fn decode_list(text: &str) -> Vec<Vec<u8>> {
+    text.split(',')
+        .filter(|item| *item != "-")
+        .map(decode)
+        .collect()
+}
+
+fn exceptions(bits: u32) -> PathExceptions {
+    let selected = [
+        PathExceptions::ALLOW_PROFILE_VIOLATIONS,
+        PathExceptions::ALLOW_EXPIRED_ANCHOR,
+        PathExceptions::ALLOW_NON_CA_ANCHOR,
+        PathExceptions::ALLOW_SHA1,
+        PathExceptions::ALLOW_WEAK_KEYS,
+    ]
+    .into_iter()
+    .filter(|one| bits & one.bits() != 0)
+    .fold(PathExceptions::NONE, |all, one| all | one);
+    assert_eq!(selected.bits(), bits);
+    selected
+}
+
+/// Replay the anchor certificate cases of issues 100 and 101, written by
+/// tests/x509/flat_cases.py, through path building and certificate validation.
+fn check_anchor_cases(job: &mut Workspace) {
+    let cases = std::env::var_os("TC_X509_ANCHOR_CASES").expect("anchor case file");
+    let cases = std::fs::read_to_string(cases).unwrap();
+    assert!(cases.lines().count() > 0);
+    for line in cases.lines() {
+        let fields: Vec<_> = line.split('\t').collect();
+        let allowed = exceptions(fields[1].parse().unwrap());
+        let skew: u32 = fields[2].parse().unwrap();
+        let part = |from: usize, to: usize| fields[3][from..to].parse::<u16>().unwrap();
+        let at = UtcTime {
+            year: part(0, 4),
+            month: part(4, 6) as u8,
+            day: part(6, 8) as u8,
+            hour: part(8, 10) as u8,
+            minute: part(10, 12) as u8,
+            second: part(12, 14) as u8,
+        };
+        let valid = fields[4] == "valid";
+        let target = decode(fields[5]);
+        let (anchors, candidates) = (decode_list(fields[6]), decode_list(fields[7]));
+        let anchors: Vec<&[u8]> = anchors.iter().map(Vec::as_slice).collect();
+        let candidates: Vec<&[u8]> = candidates.iter().map(Vec::as_slice).collect();
+        let mut policy = Policy::new(
+            at,
+            ParseLimits {
+                max_input: 4096,
+                max_value: 4096,
+                max_elements: 512,
+                max_depth: 16,
+                work: 1_000_000,
+            },
+        );
+        policy.skew_seconds = skew;
+        policy.exceptions = allowed;
+        let built = job.build(&target, &anchors, &candidates, &policy);
+        assert_eq!(built.is_ok(), valid, "{}: {built:?}", fields[8]);
+        if skew != 0 {
+            continue;
+        }
+        let mut trust = Trust::new(&anchors, at);
+        trust.candidates = &candidates;
+        trust.revocation = Revocation::WhenAvailable;
+        trust.exceptions = allowed;
+        let report = trust.validate_certificate(&target);
+        assert_eq!(report.is_ok(), valid, "{}: {report:?}", fields[8]);
+    }
+}
 
 pub fn check(base: &std::path::Path, mode: &str) {
     let workspace = Workspace::new(Capacity::default());
@@ -14,6 +93,10 @@ pub fn check(base: &std::path::Path, mode: &str) {
         return;
     }
     let mut job = workspace.unwrap();
+    // The anchor case certificates use ECDSA, which the card profile omits.
+    if mode == "full" {
+        check_anchor_cases(&mut job);
+    }
     let read = |name: &str| std::fs::read(base.join("twic/synthetic/nexgen").join(name)).unwrap();
     let root = read("root.der");
     let issuer = read("issuer.der");
@@ -71,6 +154,7 @@ pub fn check(base: &std::path::Path, mode: &str) {
             nonce: &[],
             skew_seconds: 0,
             max_age_seconds: 0,
+            exceptions: PathExceptions::NONE,
         };
         for (file, revoked) in [
             ("card-ocsp-good.der", false),

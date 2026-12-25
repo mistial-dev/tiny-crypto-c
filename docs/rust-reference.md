@@ -1219,6 +1219,11 @@ last. Use `PathCapacity::storage_len` to size the caller-owned arena, then
 pass a signature verifier to `x509::path::validate`. Check revocation
 separately.
 
+Path validation applies every default check. To accept a certificate the defaults reject, set
+`PathOptions::exceptions` to the `PathExceptions` flags it needs, for example
+`PathExceptions::ALLOW_EXPIRED_ANCHOR`. CRL signer policies carry their own value, and OCSP takes
+`VerificationOptions::exceptions`. [Exceptions](x509-path.md#exceptions) lists them.
+
 Use `x509-path-discover` when the caller has an unordered pool of candidate
 certificates and locally trusted anchors. Wrap each anchor in an
 `AnchorRecord`, pass the two slices as a `CandidateSource`, and provide

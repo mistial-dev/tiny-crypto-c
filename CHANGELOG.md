@@ -63,6 +63,7 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   ([#104](https://github.com/mistial-dev/tiny-crypto-c/issues/104))
 - `TC_X509_PATH_ALLOW_*` flags name each exception to the default certificate checks. The path, CMS,
   CRL signer, OCSP and host FFI interfaces carry them.
+- C++, safe Rust, Rust FFI, Python and .NET expose the path exceptions as typed flags.
   ([#99](https://github.com/mistial-dev/tiny-crypto-c/issues/99))
 - Published Blowfish vectors, NXP AN12304 LRP vectors and split CBC receive tests, with documented
   limits and measured flash and context sizes for Flipper builds.

@@ -17,7 +17,7 @@ import os
 import sys
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 from enum import IntEnum, IntFlag
 from itertools import islice
@@ -2476,6 +2476,51 @@ class ValidationCompatibility(IntFlag):
         return super()._missing_(value)
 
 
+class PathExceptions(IntFlag):
+    """Exceptions to the default certificate checks.
+
+    Each one accepts paths that the defaults reject, so set only what a
+    deployment's certificates need and record why. NONE is zero. Combine flags
+    with |. Trust.exceptions, PathPolicy.exceptions and the exceptions argument
+    of verify_ocsp apply to CRL signer and OCSP responder paths too.
+    """
+
+    NONE = 0
+    """Apply every default check."""
+    ALLOW_PROFILE_VIOLATIONS = _Native.X509_PATH_ALLOW_PROFILE_VIOLATIONS
+    """Accept certificates that break the RFC 5280 section 4 profile, such as an
+    intermediate or anchor without a critical basicConstraints extension.
+    Signatures, validity, names, policies and cA are still checked."""
+    ALLOW_EXPIRED_ANCHOR = _Native.X509_PATH_ALLOW_EXPIRED_ANCHOR
+    """Ignore the validity period of an anchor certificate. A retired root then
+    stays trusted until its record is removed."""
+    ALLOW_NON_CA_ANCHOR = _Native.X509_PATH_ALLOW_NON_CA_ANCHOR
+    """Accept an anchor certificate whose basicConstraints says cA FALSE. Its key
+    was issued for another purpose, and whoever holds it can issue certificates
+    this path accepts."""
+    ALLOW_SHA1 = _Native.X509_PATH_ALLOW_SHA1
+    """Accept signatures over SHA-1. Chosen-prefix collisions let an attacker
+    prepare two certificates that share one signature."""
+    ALLOW_WEAK_KEYS = _Native.X509_PATH_ALLOW_WEAK_KEYS
+    """Accept keys below 112-bit strength: RSA under 2048 bits and curves under
+    224 bits. The build must also support the size."""
+
+    @classmethod
+    def _missing_(cls, value):
+        # IntFlag normally maps -1 to every exception.
+        if isinstance(value, int) and value < 0:
+            raise ValueError("negative exception mask")
+        return super()._missing_(value)
+
+
+def _path_exceptions(value):
+    if not isinstance(value, PathExceptions):
+        raise TypeError("expected PathExceptions flags")
+    if int(value) & ~_Native.X509_PATH_EXCEPTIONS:
+        raise ValueError("unsupported path exception flags")
+    return int(value)
+
+
 _CMS_COMPATIBILITY = (ValidationCompatibility.CRL_THIS_UPDATE
                       | ValidationCompatibility.CMS_BER_ENVELOPE
                       | ValidationCompatibility.CMS_BER_ATTRIBUTES
@@ -2535,11 +2580,16 @@ class Trust(TrustRecords):
     """
 
     anchors: Sequence[bytes] = field()
+    exceptions: PathExceptions = PathExceptions.NONE
+    """Certificate checks to skip in every path, CRL signers and OCSP responders
+    included. A trust store keeps records only, so set this on the Trust it
+    returns, for example with dataclasses.replace."""
 
     def __post_init__(self):
         super().__post_init__()
         if not self.anchors:
             raise ValueError("at least one trust anchor is required")
+        _path_exceptions(self.exceptions)
 
     def _native(self, at, revocation, purpose, key_usage, compatibility):
         fields = _utc_fields(at)
@@ -2552,6 +2602,7 @@ class Trust(TrustRecords):
         (records.year, records.month, records.day,
          records.hour, records.minute, records.second) = fields
         records.revocation, records.compatibility = revocation, compatibility
+        records.path_flags = _path_exceptions(self.exceptions)
         return records
 
 
@@ -2602,6 +2653,8 @@ class PathPolicy:
     skew_seconds: int = 0
     """Allowed clock difference in seconds. Zero uses the exact time."""
     initial_policies: Sequence[bytes] = ()
+    exceptions: PathExceptions = PathExceptions.NONE
+    """Certificate checks this path may skip."""
 
 
 class PathReport(NamedTuple):
@@ -2696,9 +2749,14 @@ class PathWorkspace:
     def verify_ocsp(self, response: bytes, certificate: bytes, issuer: bytes, at: datetime,
                     limits: ParseLimits, *, max_responses: int, max_certificates: int = 0,
                     candidates: Sequence[bytes] = (), nonce: bytes = b"",
-                    skew_seconds: int = 0, max_age_seconds: int = 0) -> VerifiedOcsp:
-        """Verify identity, signature and freshness using the issuer from the validated path."""
-        trust = Trust([issuer], candidates)._native(at, Revocation.REQUIRED, b"", 0,
+                    skew_seconds: int = 0, max_age_seconds: int = 0,
+                    exceptions: PathExceptions = PathExceptions.NONE) -> VerifiedOcsp:
+        """Verify identity, signature and freshness using the issuer from the validated path.
+
+        exceptions applies to the response signature and the delegated
+        responder's path.
+        """
+        trust = Trust([issuer], candidates, exceptions=exceptions)._native(at, Revocation.REQUIRED, b"", 0,
                                                     ValidationCompatibility.STRICT)
         bounds, work = _parse_limits(limits)
         row = (ffi.c_size_t * 30)()
@@ -2722,8 +2780,9 @@ class PathWorkspace:
     def _check(self, build, target, records, spki, policy):
         if not isinstance(policy, PathPolicy):
             raise TypeError("expected PathPolicy")
-        trust = records._native(policy.at, Revocation.REQUIRED, policy.purpose,
-                                policy.key_usage, ValidationCompatibility.STRICT)
+        trust = replace(records, exceptions=policy.exceptions)._native(
+            policy.at, Revocation.REQUIRED, policy.purpose, policy.key_usage,
+            ValidationCompatibility.STRICT)
         limits, work = _parse_limits(policy.limits)
         oids = _validation_inputs(policy.initial_policies, VALIDATION_MAX_PARTS)
         initial = _validation_spans(oids)

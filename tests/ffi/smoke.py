@@ -3189,6 +3189,44 @@ def check_piv_proofs(crypto, enabled):
             assert not transcript and not random
 
 
+def check_x509_anchor_exceptions(crypto, enabled):
+    """Replay the anchor certificate cases of issues 100 and 101 with each exception.
+
+    The case certificates use ECDSA, so only the full profile runs them.
+    """
+    from datetime import timedelta
+    from tiny_crypto import (ParseLimits, PathExceptions, PathPolicy, Revocation, Trust,
+                             ValidationError)
+
+    if not enabled:
+        return
+    sys.path.insert(0, str(CLIENTS.parent / "x509"))
+    from flat_cases import anchor_cases
+
+    rejects(ValueError, PathExceptions, -1)
+    limits = ParseLimits(4096, 4096, 512, 16, 1_000_000)
+    job = crypto.path_workspace()
+    for case in anchor_cases():
+        exceptions = PathExceptions(case["flags"])
+        at, target, anchors = case["at"], case["target"], case["anchors"]
+        policy = PathPolicy(at, limits, skew_seconds=case["skew"], exceptions=exceptions)
+        build = (job.build, target, anchors, case["candidates"], policy)
+        if case["path"] == "valid":
+            build[0](*build[1:])
+        else:
+            rejects(ValidationError, *build)
+        if case["skew"]:
+            continue
+        # Credential validation reads the exceptions from its trust inputs.
+        trust = Trust(anchors, case["candidates"], exceptions=exceptions)
+        check = lambda: crypto.validate_certificate(target, trust, at,
+                                                    revocation=Revocation.WHEN_AVAILABLE)
+        if case["path"] == "valid":
+            check()
+        else:
+            rejects(ValidationError, check)
+
+
 def check_path_workspace(crypto, enabled, full):
     from dataclasses import replace
     from datetime import datetime, timezone
@@ -5134,6 +5172,7 @@ def check_crypto_python(path, enabled, full):
     check_x509_lists(crypto, full)
     check_piv_proofs(crypto, full)
     check_path_workspace(crypto, full, full)
+    check_x509_anchor_exceptions(crypto, full)
     check_prepared_crl(crypto, full, full)
     check_x509_crl(crypto, full)
     check_x509_ocsp(crypto, full)
@@ -5827,6 +5866,11 @@ def check_external_clients(path, link_dir, mode, loader_variable, dotnet_output)
 
     with tempfile.TemporaryDirectory(prefix="tc-ffi-smoke-") as directory:
         scratch = Path(directory)
+        sys.path.insert(0, str(CLIENTS.parent / "x509"))
+        import flat_cases
+        anchor_file = scratch / "x509-anchor-cases.txt"
+        anchor_file.write_text(flat_cases.lines())
+        environment["TC_X509_ANCHOR_CASES"] = str(anchor_file)
         rust = scratch / ("rust-smoke.exe" if sys.platform == "win32" else "rust-smoke")
         subprocess.run(
             ["rustc", "--edition=2021", "-D", "warnings", "-L", f"native={link_dir}",
