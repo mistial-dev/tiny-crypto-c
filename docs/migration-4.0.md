@@ -27,6 +27,12 @@ give `TC_X509_PATH_UNSUPPORTED`. The path is now valid or invalid. A `*` in a do
 used to be unsupported and is now invalid. No option restores the earlier results
 ([#104](https://github.com/mistial-dev/tiny-crypto-c/issues/104)).
 
+## Malformed mailbox constraints
+
+An email constraint with an `@` that is not a valid mailbox used to give
+`TC_X509_PATH_UNSUPPORTED` and now gives `TC_X509_PATH_INVALID`. A valid mailbox constraint is
+still unsupported ([#105](https://github.com/mistial-dev/tiny-crypto-c/issues/105)).
+
 ## Trust anchor certificates
 
 An anchor record built from a certificate now fails path validation with `TC_X509_PATH_INVALID` when

@@ -567,7 +567,22 @@ TC_TEST(mail_constraints)
       {"<user@example.com>", "example.com", TC_TLV_INVALID, 0},
       {"user@example.com (name)", "example.com", TC_TLV_INVALID, 0},
       {"user@*.example.com", "example.com", TC_TLV_UNSUPPORTED, 0},
-      {"user@a.example.com", "*.example.com", TC_TLV_INVALID, 0}};
+      {"user@a.example.com", "*.example.com", TC_TLV_INVALID, 0},
+      /* RFC 9549 section 2.2 removed mailbox constraints. A well-formed one is
+       * unsupported, and one that no RFC allows is malformed. */
+      {"user@example.com", "other@example.org", TC_TLV_UNSUPPORTED, 0},
+      {"user@example.com", "user*@example.com", TC_TLV_UNSUPPORTED, 0},
+      {"user@example.com", "*@example.com", TC_TLV_UNSUPPORTED, 0},
+      {"user@example.com", "\"a@b\"@example.com", TC_TLV_UNSUPPORTED, 0},
+      {"user@example.com", "user@[192.0.2.1]", TC_TLV_UNSUPPORTED, 0},
+      {"user@example.com", "invalid@invalid@example.com", TC_TLV_INVALID, 0},
+      {"user@example.com", "@example.com", TC_TLV_INVALID, 0},
+      {"user@example.com", "user@", TC_TLV_INVALID, 0},
+      {"user@example.com", ".a@example.com", TC_TLV_INVALID, 0},
+      {"user@example.com", "a b@example.com", TC_TLV_INVALID, 0},
+      {"user@example.com", "user@.example.com", TC_TLV_INVALID, 0},
+      {"user@example.com", "user@*.example.com", TC_TLV_INVALID, 0},
+      {"user@example.com", "\xc3\xa9@example.com", TC_TLV_INVALID, 0}};
   string_constraints(1, cases, sizeof cases / sizeof cases[0]);
   return MUNIT_OK;
 }

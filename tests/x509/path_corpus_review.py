@@ -26,8 +26,8 @@ LIMBO_REVOCATION_CASES = {
         ("valid", "unrevoked", "valid-crl-sign-usage"),
 }
 
-UNSUPPORTED_MAILBOX = ("Mailbox name constraints are unsupported (x509_name_constraints.c), "
-                       "so RFC 5280 section 4.2.1.10 mailbox matching fails closed.")
+UNSUPPORTED_MAILBOX = ("RFC 9549 section 2.2 removed name constraints that name one mailbox. "
+                       "They are deprecated and stay unsupported, so the path fails closed.")
 ISSUER_RULE = ("RFC 5280 states this as a rule for conforming CAs. The section 6.1 "
                "path validation algorithm does not check it.")
 UNSUPPORTED_ML_DSA = "ML-DSA (RFC 9881) signatures are unsupported."
@@ -47,8 +47,6 @@ LIMBO_FAILURE_STATUS = {
     "pathological::pathological-chain-distinct-subject-same-key": LARGE_CHAIN_LIMIT,
     "pathological::pathological-chain-same-subject-distinct-key": LARGE_CHAIN_LIMIT,
     "pathological::pathological-chain-same-subject-same-key": LARGE_CHAIN_LIMIT,
-    "rfc5280::nc::invalid-email-address":
-        ("unsupported", UNSUPPORTED_MAILBOX),
     "rfc5280::nc::nc-permits-email-literal-asterisk-rejects-user":
         ("unsupported", UNSUPPORTED_MAILBOX),
     "rfc5280::nc::nc-permits-email-literal-asterisk-rejects-subdomain":

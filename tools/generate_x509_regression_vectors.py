@@ -271,6 +271,16 @@ def dns_wildcards():
                 excluded=[dns(".example.com")], settings=flags(ALLOW_PROFILE_VIOLATIONS))
 
 
+def mailbox_constraints():
+    """RFC 9549 section 2.2 removed constraints that name one mailbox."""
+    mail = lambda value: general_name(0x81, value.encode())
+    for label, path, base, names in (
+            ("well-formed", "unsupported", "user@example.com", [mail("user@example.com")]),
+            ("malformed", "invalid", "invalid@invalid@example.com", [mail("user@example.com")]),
+            ("without an email name", "valid", "user@example.com", [dns("example.com")])):
+        constrained(105, f"{label} mailbox constraint", path, names, permitted=[mail(base)])
+
+
 def separate_crl_keys():
     """RFC 5280 section 6.3.3 selects CRLs by issuer name. Two keys can share a name."""
     second_key = key("ca second")
@@ -837,7 +847,8 @@ def main():
                   decoy_issuers,
                   several_keys,
                   dns_leading_period,
-                  dns_wildcards):
+                  dns_wildcards,
+                  mailbox_constraints):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

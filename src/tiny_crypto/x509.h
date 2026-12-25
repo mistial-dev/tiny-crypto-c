@@ -504,8 +504,10 @@ TC_TLV_result TC_X509_general_subtree_next(TC_X509_general_subtrees_reader* read
  * in a name is UNSUPPORTED, and "*" in a constraint is INVALID.
  *
  * Email constraints match an exact host, or proper
- * subdomains with a leading dot (RFC 9549). Mailbox-specific constraints and
- * address literals return UNSUPPORTED, as do other wildcards, other forms and
+ * subdomains with a leading dot (RFC 9549). Constraints that name one mailbox,
+ * such as user@example.com, are deprecated by RFC 9549 section 2.2 and are not
+ * supported: a well-formed one returns UNSUPPORTED for every email name, and a
+ * malformed one INVALID. Address literals return UNSUPPORTED, as do other wildcards, other forms and
  * non-default distances. URI constraints use the email host/domain rules.
  * Missing authority hosts and IP-literal hosts return INVALID.
  * Percent-encoded unreserved host characters are decoded for matching, and

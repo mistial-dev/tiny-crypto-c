@@ -88,6 +88,14 @@ static TC_TLV_result dns_syntax(TC_bytes name, size_t* work, int escaped, size_t
   return TC_TLV_OK;
 }
 
+/* Check the host or domain of a constraint. It is a DNS name, so "*" makes it
+ * malformed. */
+static TC_TLV_result constraint_syntax(TC_bytes base, size_t* work, size_t* length)
+{
+  const TC_TLV_result result = dns_syntax(base, work, 0, length);
+  return result == TC_TLV_UNSUPPORTED ? TC_TLV_INVALID : result;
+}
+
 static TC_TLV_result domain_within(TC_bytes name, TC_bytes base, size_t* work, int* matched,
                                    int descendants, int escaped)
 {
@@ -102,10 +110,9 @@ static TC_TLV_result domain_within(TC_bytes name, TC_bytes base, size_t* work, i
   result = dns_syntax(name, work, escaped, &length);
   if (result != TC_TLV_OK)
     return result;
-  /* A constraint is a host name, so "*" makes it malformed. */
-  result = dns_syntax(base, work, 0, &base_length);
+  result = constraint_syntax(base, work, &base_length);
   if (result != TC_TLV_OK)
-    return result == TC_TLV_UNSUPPORTED ? TC_TLV_INVALID : result;
+    return result;
   if (escaped && uri_ipv4(name, 1))
     return TC_TLV_INVALID;
   if (length < base_length || (strict && length == base_length) ||
@@ -313,6 +320,20 @@ static TC_TLV_result mail_domain(TC_bytes name, TC_bytes* domain, size_t* work, 
   return TC_TLV_OK;
 }
 
+/* A constraint naming one mailbox. RFC 5280 section 4.2.1.10 allowed it and
+ * RFC 9549 section 2.2 removed it, so it stays unsupported and the path fails
+ * closed. UNSUPPORTED for a well-formed mailbox, INVALID for text that neither
+ * document allows. */
+static TC_TLV_result mailbox_constraint(TC_bytes base, size_t* work)
+{
+  TC_bytes host;
+  size_t length;
+  TC_TLV_result result = mail_domain(base, &host, work, 0);
+  if (result == TC_TLV_OK)
+    result = constraint_syntax(host, work, &length);
+  return result == TC_TLV_OK ? TC_TLV_UNSUPPORTED : result;
+}
+
 static TC_TLV_result mail_within(TC_bytes name, TC_bytes base, size_t* work, int* matched, int utf8)
 {
   TC_bytes domain;
@@ -320,10 +341,10 @@ static TC_TLV_result mail_within(TC_bytes name, TC_bytes base, size_t* work, int
   size_t i;
   if (tc_pki_work_charge(work, base.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
-  /* RFC 9549 removed mailbox-specific constraints. Do not widen them to hosts. */
+  /* Keep a mailbox constraint from widening to its host. */
   for (i = 0; i < base.length; ++i)
     if (base.data[i] == '@')
-      return TC_TLV_UNSUPPORTED;
+      return mailbox_constraint(base, work);
   result = mail_domain(name, &domain, work, utf8);
   if (result != TC_TLV_OK)
     return result;
