@@ -9,14 +9,15 @@ public key for this check. A successful signature check still leaves the issuer'
 the certificate's intended use to [path validation](x509-path.md) and application policy.
 
 `<tiny_crypto/x509_crypto.h>` supplies a native signature provider for the X.509 message, digest,
-certificate and path APIs. Enable X.509, the EC and RSA algorithms you need, and the hashes your
+certificate and path APIs. Enable X.509, the EC, RSA and EdDSA algorithms
+you need, and the hashes your
 certificates use.
 
 ```c
 TC_ECDSA_workspace ec;
 TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
 const TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-const TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+const TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
 TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
 ```
 
@@ -37,6 +38,53 @@ For content already hashed, call `TC_X509_signature_verify_digest` with a `TC_si
 that names the scheme, the digest hash and, for PSS, the MGF hash and salt length in bytes. The
 digest is used as supplied. PSS still needs its signature and MGF hash implementations to check the
 encoding. ECDSA and v1.5 accept external digests without the matching hash implementation.
+
+## Ed25519 and Ed448
+
+`TC_ENABLE_ED25519` (with `TC_ENABLE_SHA512`) and `TC_ENABLE_ED448` add EdDSA verification. Both
+are off by default in every resource profile and application target, `full` included. NSA
+PP-26-4956 (December 2026) action 1 lists EdDSA as an example of an algorithm not approved in
+CNSA 2.0 or CNSA 1.0. NIST IR 8547 Table 2 lists EdDSA as deprecated after 2030 and disallowed
+after 2035.
+
+```sh
+cmake -S . -B build -DTINY_CRYPTO_TARGET=full -DTINY_CRYPTO_ENABLE_ED25519=ON -DTINY_CRYPTO_ENABLE_ED448=ON
+```
+
+Point the provider at a scratch for the keys it will see:
+
+```c
+static TC_EdDSA_workspace eddsa;
+TC_X509_native_workspace scratch = {NULL, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, &eddsa};
+```
+
+Certificates, CRLs, OCSP responses and CMS signers then verify through the same calls as the other
+algorithms. The AlgorithmIdentifier parameters must be absent (RFC 8410 section 3). A NULL scratch
+is a provider error, as a missing EC scratch is. Each attempt reserves `signature_work`, which must
+be at least 1276 for Ed25519 and 2241 for Ed448.
+
+EdDSA signs the message, so `provider.verify` serves it and `verify_digest` returns `UNSUPPORTED`.
+Prepared CRLs keep a digest alone, so their EdDSA signatures are `UNSUPPORTED`.
+
+CMS follows RFC 8419:
+
+| SignerInfo                | Ed25519 digestAlgorithm | Ed448 digestAlgorithm      | Signed message               |
+| ------------------------- | ----------------------- | -------------------------- | ---------------------------- |
+| With signed attributes    | `id-sha512`             | `id-shake256-len`, 512     | DER of the signed attributes |
+| Without signed attributes | `id-sha512`             | `id-shake256`, no argument | The content (section 3.2)    |
+
+Ed448 signers with signed attributes that name `id-shake256`, as OpenSSL 3.6 writes them, are
+`INVALID`. `TC_CMS_signer_verify_digest` verifies a signer with signed attributes from the content
+digest, and returns `UNSUPPORTED` without them. Without signed attributes the content must be
+available as whole parts: application bytes, detached parts or a primitive OCTET STRING.
+Constructed BER content is `UNSUPPORTED`, because the signature cannot take its segments without a
+copy. The message passes to the provider as ordered parts, so its size is bounded by the work budget
+and parsing limits.
+
+The host FFI, Python and .NET libraries verify these signatures when built with the options. In
+Rust, select the `ed25519` or `ed448` feature.
+
+## Custom providers
 
 A custom provider supplies `verify`, `verify_digest` or both, with unused callbacks set to NULL. A
 missing operation returns `UNSUPPORTED`, and digest verification never falls back to the message

@@ -1316,6 +1316,19 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_PIV_SM_ENABLE_CS2=1 TC_PIV_SM_ENABLE_CS7=1 TC_EC_ENABLE_P192=1 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1
     TC_ENABLE_EC=1 TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_ENABLE_SHA1=1 TC_ENABLE_SHA224=1
     TC_ENABLE_SHA256=1 TC_ENABLE_SHA384=1 TC_ENABLE_SHA512=1)
+  # EdDSA is off in the shared libraries. One copy of the native library adds
+  # it, and the same cases run against both.
+  get_target_property(tc_message_signature_sources tiny-crypto-c-test-pki-native SOURCES)
+  get_target_property(tc_message_signature_definitions tiny-crypto-c-test-pki-native
+    INTERFACE_COMPILE_DEFINITIONS)
+  tc_add_test_library(tiny-crypto-c-test-pki-signatures ${tc_message_signature_sources}
+    src/edwards.c src/ed25519.c src/ed448.c src/keccak.c)
+  target_compile_definitions(tiny-crypto-c-test-pki-signatures PUBLIC
+    ${tc_message_signature_definitions} TC_ENABLE_ED25519=1 TC_ENABLE_ED448=1)
+  tc_add_c_test(test_x509_message_signatures tiny-crypto-c-test-pki-signatures
+    tests/x509/message_signatures.c)
+  tc_add_c_test(test_x509_message_signatures_off tiny-crypto-c-test-pki-native
+    tests/x509/message_signatures.c)
   tc_add_c_test(test_x509_scp11_critical tiny-crypto-c-test-pki-native tests/scp/x509_critical.c)
   tc_add_c_test(test_key_challenge_rsa tiny-crypto-c-test-pki-native
     tests/x509/key_challenge_rsa.c)
@@ -2026,6 +2039,36 @@ if(TINY_CRYPTO_BUILD_TESTS)
     target_compile_definitions(${target} PRIVATE
       KECCAK_ACVP_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/keccak/fips202.vectors")
   endforeach()
+  # Ed25519 and Ed448 verification at each limb width.
+  set(tc_eddsa_widths small word)
+  set(tc_eddsa_width_small TC_EC_SMALL=1)
+  set(tc_eddsa_width_word TC_EC_SMALL=0)
+  if(TC_HAVE_INT128)
+    list(APPEND tc_eddsa_widths wide)
+    set(tc_eddsa_width_wide TC_EC_WORD_MODE=TC_EC_WORD_MODE_WIDE)
+  endif()
+  set(tc_eddsa_readers)
+  foreach(width IN LISTS tc_eddsa_widths)
+    tc_add_test_library(tiny-crypto-c-test-eddsa-${width} src/common.c src/hash_core.c
+      src/sha512.c src/keccak.c src/edwards.c src/ed25519.c src/ed448.c)
+    target_compile_definitions(tiny-crypto-c-test-eddsa-${width} PUBLIC
+      TC_ENABLE_ED25519=1 TC_ENABLE_ED448=1 TC_ENABLE_SHA512=1 TC_ENABLE_AES=0 TC_ENABLE_SHA1=0
+      TC_ENABLE_SHA256=0 ${tc_eddsa_width_${width}})
+    tc_add_c_test_executable(test_eddsa_reader_${width} tiny-crypto-c-test-eddsa-${width}
+      tests/eddsa/test.c)
+    foreach(vectors rfc8032 edge_cases)
+      add_test(NAME test_eddsa_${vectors}_${width}
+        COMMAND test_eddsa_reader_${width}
+          --vectors ${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/eddsa/${vectors}.vectors)
+    endforeach()
+    list(APPEND tc_eddsa_readers --ed25519-reader $<TARGET_FILE:test_eddsa_reader_${width}>
+      --ed448-reader $<TARGET_FILE:test_eddsa_reader_${width}>)
+  endforeach()
+  if(TINY_CRYPTO_TEST_WYCHEPROOF_DIR)
+    add_test(NAME test_wycheproof_eddsa
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
+        --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR} ${tc_eddsa_readers})
+  endif()
   if(TINY_CRYPTO_TEST_WYCHEPROOF_DIR)
     add_test(NAME test_wycheproof_kmac
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py

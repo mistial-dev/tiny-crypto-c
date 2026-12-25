@@ -343,7 +343,7 @@ static void check_profile(const char* profile)
   munit_assert_int(
       TC_validation_workspace_init(&capacity, (TC_buffer){(uint8_t*)arena, sizeof arena}, &storage),
       ==, TC_RESULT_OK);
-  native = (TC_X509_native_workspace){&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  native = (TC_X509_native_workspace){&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
   options.at = (TC_X509_time){2026, 1, 1, 0, 0, 0};
   options.parsing = limits;
   options.max_certificates = 4;

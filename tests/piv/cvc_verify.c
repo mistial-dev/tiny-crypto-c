@@ -244,7 +244,7 @@ static MunitResult chains(const MunitParameter params[], void* context)
   TC_EC_workspace points;
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(2048)];
   const TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   enum {
     VALID,

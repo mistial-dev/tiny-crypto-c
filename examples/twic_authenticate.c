@@ -997,7 +997,7 @@ int main(int argc, char** argv)
     goto cleanup;
   const TC_RSA_workspace rsa = {sensitive.rsa, sizeof sensitive.rsa / sizeof *sensitive.rsa};
   const TC_X509_native_workspace native = {&sensitive.ec, &rsa,
-                                           TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+                                           TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
   TC_TWIC_CCL_freshness_policy freshness = {(uint64_t)started, options.max_age,
                                             options.minimum_publication};
   failure = "CCL publication metadata is stale or invalid";

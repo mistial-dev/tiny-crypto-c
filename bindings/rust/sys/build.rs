@@ -2046,6 +2046,7 @@ fn verify_native_layout(out: &Path, config: &mut cmake::Config, tuning: &NativeT
             | "TC_AES_dynamic_CMAC"
             | "TC_EC_workspace"
             | "TC_ECDSA_workspace"
+            | "TC_EdDSA_workspace"
             | "TC_execution"
             | "TC_random_source"
             | "TC_work_budget"
@@ -2295,7 +2296,9 @@ fn verify_native_layout(out: &Path, config: &mut cmake::Config, tuning: &NativeT
             | "tc_piv_sm_key_call"
             | "tc_piv_sm_key_exchange"
             | "tc_piv_key_proof_call"
-            | "tc_piv_wire_command" => ty.to_owned(),
+            | "tc_piv_wire_command"
+            | "TC_Keccak_state"
+            | "TC_EdDSA_hash" => ty.to_owned(),
             _ if ty.starts_with("TC_SHA")
                 || ty.starts_with("TC_HMAC_SHA")
                 || matches!(

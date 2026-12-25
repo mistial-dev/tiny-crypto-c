@@ -103,6 +103,14 @@ rule. Private PKI and older cards may break more rules and need
 `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS`. `TC_X509_extension_summary` grew by two slots and two
 bytes, so rebuild code that allocates it.
 
+## Native signature workspace
+
+`TC_X509_native_workspace` has a new last member, `eddsa`, for the Ed25519 and Ed448 scratch.
+Positional initializers add `NULL` for it, or the address of a `TC_EdDSA_workspace`. A C
+initializer that omits it sets NULL and draws `-Wmissing-field-initializers`. The layout changes in
+every build, so recompile callers. In Rust, `sys::TC_X509_native_workspace` literals name the
+member.
+
 ## Key usage and key type
 
 Every certificate in a path must have a `keyUsage`, when present, that suits its own key. EC keys

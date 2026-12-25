@@ -89,7 +89,7 @@ static void check_envelope_path(TC_bytes signer, const ContentDigest* content_di
   TC_bytes index[1];
   TC_ECDSA_workspace ec;
   uint8_t signed_digest[TC_CMS_SIGNED_DIGEST_BYTES];
-  TC_X509_native_workspace native = {&ec, rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  TC_X509_native_workspace native = {&ec, rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
   TC_CMS_path_workspace workspace = {example_x509_workspace(&storage.validation),
                                      example_x509_search_workspace(&storage),
                                      index,
@@ -238,7 +238,7 @@ TC_TEST(pss_signers)
   TC_TLV_frame frames[FRAME_CAPACITY];
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(MAX_RSA_BITS)];
   TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  const TC_X509_native_workspace native = {NULL, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  const TC_X509_native_workspace native = {NULL, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   const TC_CMS_signature_workspace workspace = {{frames, FRAME_CAPACITY}, NULL, 0};
   const TC_TLV_limits limits = {ENCODED_CAPACITY, ENCODED_CAPACITY, 128, FRAME_CAPACITY};

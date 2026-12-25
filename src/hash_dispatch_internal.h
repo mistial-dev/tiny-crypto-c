@@ -9,22 +9,58 @@
 #include "hash_info_internal.h"
 #include "hash_core_internal.h"
 #include "internal.h"
+#if TC_ENABLE_ED448
+#include "keccak_internal.h"
+#endif
+
+/* SHAKE256 with a 512-bit output, the CMS content digest of Ed448 (RFC 8419
+ * section 2.3). Only the CMS readers produce this value. It stays outside
+ * TC_hash_algorithm, so no signature or KDF API accepts it. */
+#define TC_HASH_SHAKE256_512 ((TC_hash_algorithm)(TC_HASH_SHA512 + 1))
+enum { TC_HASH_SHAKE256_512_BYTES = 64 };
 
 #define TC_HASH_DISPATCH_ENABLED                                                                   \
-  (TC_ENABLE_SHA1 || TC_ENABLE_SHA224 || TC_ENABLE_SHA256 || TC_ENABLE_SHA384 || TC_ENABLE_SHA512)
+  (TC_ENABLE_SHA1 || TC_ENABLE_SHA224 || TC_ENABLE_SHA256 || TC_ENABLE_SHA384 ||                   \
+   TC_ENABLE_SHA512 || TC_ENABLE_ED448)
+
+/* 1 when algorithm is SHAKE256 and this build hashes it. */
+static inline int tc_hash_is_shake(TC_hash_algorithm algorithm)
+{
+  return TC_ENABLE_ED448 && algorithm == TC_HASH_SHAKE256_512;
+}
 
 #if TC_HASH_DISPATCH_ENABLED
 #include <tiny_crypto/hash.h>
 
+#if TC_ENABLE_ED448
+/* The SHAKE256 operations on the sponge member of a context. */
+static inline void tc_hash_shake_init(TC_hash_context* context)
+{
+  tc_keccak_init(&context->shake, TC_KECCAK_SHAKE256_RATE);
+}
+
+static inline void tc_hash_shake_final(TC_hash_context* context, uint8_t* digest)
+{
+  tc_keccak_finish(&context->shake, TC_KECCAK_DOMAIN_SHAKE);
+  tc_keccak_squeeze(&context->shake, digest, TC_HASH_SHAKE256_512_BYTES);
+}
+#endif
+
 static inline int tc_hash_available(TC_hash_algorithm algorithm)
 {
-  return tc_hash_core_lookup(algorithm) != NULL;
+  return tc_hash_is_shake(algorithm) || tc_hash_core_lookup(algorithm) != NULL;
 }
 
 /* Keep the algorithm fixed between init and final. Scratch and input/output
  * storage are disjoint. Callers wipe scratch when a stream is abandoned. */
 static inline TC_status tc_hash_init(TC_hash_algorithm algorithm, TC_hash_context* context)
 {
+#if TC_ENABLE_ED448
+  if (tc_hash_is_shake(algorithm) && context != NULL) {
+    tc_hash_shake_init(context);
+    return TC_OK;
+  }
+#endif
   const tc_hash_algorithm_info* info = tc_hash_core_lookup(algorithm);
   return info != NULL && context != NULL ? tc_hash_core_init(info, context) : TC_ERROR;
 }
@@ -32,6 +68,12 @@ static inline TC_status tc_hash_init(TC_hash_algorithm algorithm, TC_hash_contex
 static inline TC_status tc_hash_update(TC_hash_algorithm algorithm, TC_hash_context* context,
                                        TC_bytes bytes)
 {
+#if TC_ENABLE_ED448
+  if (tc_hash_is_shake(algorithm) && context != NULL) {
+    tc_keccak_absorb(&context->shake, bytes.data, bytes.length);
+    return TC_OK;
+  }
+#endif
   const tc_hash_algorithm_info* info = tc_hash_core_lookup(algorithm);
   return info != NULL && context != NULL
              ? tc_hash_core_update(info, context, bytes.data, bytes.length)
@@ -41,6 +83,13 @@ static inline TC_status tc_hash_update(TC_hash_algorithm algorithm, TC_hash_cont
 static inline TC_status tc_hash_update_parts(TC_hash_algorithm algorithm, TC_hash_context* context,
                                              const TC_bytes* parts, size_t count)
 {
+#if TC_ENABLE_ED448
+  if (tc_hash_is_shake(algorithm) && context != NULL && (parts != NULL || !count)) {
+    for (size_t i = 0; i < count; ++i)
+      tc_keccak_absorb(&context->shake, parts[i].data, parts[i].length);
+    return TC_OK;
+  }
+#endif
   const tc_hash_algorithm_info* info = tc_hash_core_lookup(algorithm);
   return info != NULL && context != NULL ? tc_hash_core_update_parts(info, context, parts, count)
                                          : TC_ERROR;
@@ -53,6 +102,12 @@ static inline TC_status tc_hash_final(TC_hash_algorithm algorithm, TC_hash_conte
   const tc_hash_algorithm_info* info = tc_hash_core_lookup(algorithm);
   TC_status status =
       info != NULL && context != NULL ? tc_hash_core_final(info, context, digest) : TC_ERROR;
+#if TC_ENABLE_ED448
+  if (tc_hash_is_shake(algorithm) && context != NULL && digest != NULL) {
+    tc_hash_shake_final(context, digest);
+    status = TC_OK;
+  }
+#endif
   if (context != NULL)
     TC_secure_zero(context, sizeof *context);
   return status;
@@ -68,6 +123,16 @@ static inline TC_status tc_hash_digest_parts_with_scratch(TC_hash_algorithm algo
 {
   const tc_hash_algorithm_info* info = tc_hash_core_lookup(algorithm);
   TC_status status;
+#if TC_ENABLE_ED448
+  if (tc_hash_is_shake(algorithm) && scratch && digest && (parts || !count) &&
+      scratch_bytes >= sizeof(TC_hash_context)) {
+    tc_hash_shake_init(scratch);
+    status = tc_hash_update_parts(algorithm, scratch, parts, count);
+    tc_hash_shake_final(scratch, digest);
+    TC_secure_zero(scratch, scratch_bytes);
+    return status;
+  }
+#endif
   if (!scratch || !digest || (count && !parts) || !info)
     return TC_ERROR;
   status = tc_hash_core_init(info, scratch);

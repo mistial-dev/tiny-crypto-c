@@ -65,6 +65,10 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 - Wildcard dNSName SANs are evaluated under name constraints. Every name a wildcard stands for must
   be permitted and none may be excluded. A `*` in a constraint is now invalid.
   ([#104](https://github.com/mistial-dev/tiny-crypto-c/issues/104))
+- Ed25519 and Ed448 verification for certificates, CRLs, OCSP responses and CMS signers through the
+  native X.509 provider (RFC 8032, RFC 8410, RFC 8419). Build with `TC_ENABLE_ED25519` or
+  `TC_ENABLE_ED448`, both off by default.
+  ([#126](https://github.com/mistial-dev/tiny-crypto-c/issues/126))
 - `TC_X509_PATH_ALLOW_*` flags name each exception to the default certificate checks. The path, CMS,
   CRL signer, OCSP and host FFI interfaces carry them.
 - C++, safe Rust, Rust FFI, Python and .NET expose the path exceptions as typed flags.

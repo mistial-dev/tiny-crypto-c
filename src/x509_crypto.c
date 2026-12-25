@@ -10,6 +10,7 @@
 #include "pki_storage_internal.h"
 #include "hash_dispatch_internal.h"
 #include "pki_budget_internal.h"
+#include "eddsa_internal.h"
 #include <string.h>
 
 /* Abstract work units for two scalar multiplies and inversions. */
@@ -176,7 +177,9 @@ static TC_X509_signature_result native_storage(const TC_X509_native_workspace* w
   const TC_bytes* algorithm_fields = in->fields;
   const size_t field_count = in->field_count;
   const TC_X509_public_key* key = in->key;
-  TC_bytes writes[3];
+  /* The EC, RSA and work writes, and the EdDSA scratch where enabled. */
+  enum { NATIVE_WRITES = 3 + (TC_ENABLE_ED25519 || TC_ENABLE_ED448) };
+  TC_bytes writes[NATIVE_WRITES];
   tc_pki_storage_plan plan;
   size_t budget;
   if (!workspace || !key || !work || (count && !message))
@@ -185,10 +188,13 @@ static TC_X509_signature_result native_storage(const TC_X509_native_workspace* w
                              key->key,           key->modulus,
                              key->exponent,      key->curve_oid,
                              in->signature};
-  tc_pki_storage_plan_begin(&plan, writes, 3, *work);
+  tc_pki_storage_plan_begin(&plan, writes, NATIVE_WRITES, *work);
   TC_PKI_PLAN_WRITE(&plan, workspace->ec, workspace->ec ? 1 : 0);
   tc_pki_storage_plan_write(&plan, workspace->rsa ? workspace->rsa->words : NULL,
                             workspace->rsa ? workspace->rsa->capacity : 0, sizeof(TC_RSA_word));
+#if TC_ENABLE_ED25519 || TC_ENABLE_ED448
+  TC_PKI_PLAN_WRITE(&plan, workspace->eddsa, workspace->eddsa ? 1 : 0);
+#endif
   TC_PKI_PLAN_WRITE(&plan, work, 1);
   tc_pki_storage_plan_seal(&plan);
   TC_PKI_PLAN_INPUT(&plan, message, count);
@@ -254,6 +260,65 @@ static TC_status native_hash_message(TC_hash_algorithm hash, const TC_bytes* mes
   return status;
 }
 
+#if TC_ENABLE_ED25519 || TC_ENABLE_ED448
+/* Verify an Ed25519 or Ed448 signature over the message parts (RFC 8410
+ * sections 3 and 6). Storage and input work are already checked and charged. */
+static TC_X509_signature_result native_verify_eddsa(const TC_X509_native_workspace* workspace,
+                                                    tc_pki_signature_kind kind,
+                                                    const native_inputs* in,
+                                                    const TC_DER_algorithm* algorithm, size_t* work)
+{
+  const TC_key_type type = kind == TC_PKI_SIGNATURE_ED25519 ? TC_KEY_ED25519 : TC_KEY_ED448;
+  uint32_t cost = 0;
+  TC_result verified = TC_RESULT_ERROR;
+  /* RFC 8410 section 3: the parameters MUST be absent. */
+  if (algorithm->parameters.length || in->key->type != type)
+    return TC_X509_SIGNATURE_INVALID;
+  if (!workspace->eddsa)
+    return TC_X509_SIGNATURE_ERROR;
+#if TC_ENABLE_ED25519
+  if (kind == TC_PKI_SIGNATURE_ED25519)
+    cost = TC_ED25519_VERIFY_WORK;
+#endif
+#if TC_ENABLE_ED448
+  if (kind == TC_PKI_SIGNATURE_ED448)
+    cost = TC_ED448_VERIFY_WORK;
+#endif
+  if (workspace->signature_work < cost ||
+      tc_pki_work_charge(work, workspace->signature_work) != TC_TLV_OK)
+    return TC_X509_SIGNATURE_LIMIT;
+  /* The PKI budget above covers the operation's own units. */
+  TC_work_budget budget = {cost};
+#if TC_ENABLE_ED25519
+  if (kind == TC_PKI_SIGNATURE_ED25519)
+    verified = tc_ed25519_verify(in->key->key, in->message, in->count, in->signature,
+                                 workspace->eddsa, &budget);
+#endif
+#if TC_ENABLE_ED448
+  if (kind == TC_PKI_SIGNATURE_ED448)
+    verified = tc_ed448_verify(in->key->key, in->message, in->count, in->signature,
+                               (TC_bytes){NULL, 0}, workspace->eddsa, &budget);
+#endif
+  switch (verified) {
+  case TC_RESULT_OK:
+    return TC_X509_SIGNATURE_VALID;
+  case TC_RESULT_INVALID:
+    return TC_X509_SIGNATURE_INVALID;
+  case TC_RESULT_LIMIT:
+    return TC_X509_SIGNATURE_LIMIT;
+  default:
+    return TC_X509_SIGNATURE_ERROR;
+  }
+}
+
+/* Schemes that sign the message and have a verifier in this build. */
+static int native_signs_message(tc_pki_signature_kind kind)
+{
+  return (TC_ENABLE_ED25519 && kind == TC_PKI_SIGNATURE_ED25519) ||
+         (TC_ENABLE_ED448 && kind == TC_PKI_SIGNATURE_ED448);
+}
+#endif
+
 static TC_X509_signature_result native_verify(void* context, const TC_bytes* message, size_t count,
                                               const TC_DER_algorithm* algorithm, TC_bytes signature,
                                               const TC_X509_public_key* key, size_t* work)
@@ -278,6 +343,11 @@ static TC_X509_signature_result native_verify(void* context, const TC_bytes* mes
   result = native_storage(workspace, &inputs, work);
   if (result != TC_X509_SIGNATURE_VALID)
     return result;
+#if TC_ENABLE_ED25519 || TC_ENABLE_ED448
+  const tc_pki_signature_kind kind = tc_pki_signature_oid_classify(algorithm->oid).kind;
+  if (native_signs_message(kind))
+    return native_verify_eddsa(workspace, kind, &inputs, algorithm, work);
+#endif
   checked = tc_pki_signature_resolve(algorithm, key, &selected);
   if (checked != TC_TLV_OK)
     return tc_pki_signature_error(checked);

@@ -65,7 +65,8 @@ static TC_X509_signature_provider native_provider(void)
   static TC_ECDSA_workspace ec;
   static TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(4096)];
   static const TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  static const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  static const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK,
+                                                  NULL};
   return TC_X509_native_provider(&native);
 }
 

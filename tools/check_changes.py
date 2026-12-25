@@ -197,7 +197,9 @@ def test(files, build_dir):
         "src/tiny_crypto/aes.h", "src/tiny_crypto/aes_dynamic.h", "src/aes_eax.c",
         "src/kmac.c", "src/kmac_internal.h", "src/keccak.c", "src/keccak_internal.h", "src/des_mac.c", "src/des_iso9797_internal.h",
         "src/tiny_crypto/kmac.h", "src/tiny_crypto/des.h", "src/aes_cmac.c", "src/hash.c",
-        "src/hash_core.c", "src/sha512.c", "src/tiny_crypto/hash.h"}.intersection(files):
+        "src/hash_core.c", "src/sha512.c", "src/tiny_crypto/hash.h", "src/edwards.c", "src/edwards_internal.h",
+        "src/ed25519.c", "src/ed448.c", "src/eddsa_internal.h", "src/curve25519_internal.h", "src/field_internal.h",
+        "src/tiny_crypto/eddsa.h", "src/tiny_crypto/keccak.h"}.intersection(files):
         families.add("ffi")
     # Changes to native SCP code also affect the installed session clients.
     if "scp" in families and any(path.startswith("src/") and path.endswith((".c", ".h"))

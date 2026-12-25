@@ -19,6 +19,7 @@ license and retained scope, and its `SHA256SUMS` lists every file's digest.
 | `des/` | NIST CAVP TDES KAT, MMT, MCT and CMAC files, and generated edge cases |
 | `drbg/` | NIST CAVP SP 800-90A Hash_DRBG, HMAC_DRBG and CTR_DRBG answers |
 | `ec/rfc6979/` | IETF RFC 6979 Appendix A deterministic ECDSA vectors |
+| `eddsa/` | RFC 8032 and generated Ed25519 and Ed448 vectors |
 | `hash/` | NIST CAVP SHA and HMAC response files |
 | `keccak/` | NIST ACVP SHA-3 and SHAKE byte-aligned functional tests |
 | `kda/` | NIST KAS 2014 single-step KDF answers |

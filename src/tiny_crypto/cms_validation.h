@@ -135,8 +135,10 @@ TC_X509_path_status TC_CMS_signer_path_build(const TC_CMS_signer_path_request* r
  * detached spans with a count, an expected type with malformed OID
  * contents, or detached spans for attached content. The last two are found
  * after the storage check charges work. LIMIT as in TC_CMS_signer_path_build.
- * UNSUPPORTED for a digest outside SHA-1 and SHA-2 or one disabled in this
- * build. INVALID for a malformed envelope, a missing signer, a content type
+ * UNSUPPORTED for a digest outside SHA-1 and SHA-2 (and SHAKE256 for Ed448)
+ * or one disabled in this build. An EdDSA signer without signed attributes
+ * signs the content, so constructed attached content is UNSUPPORTED for it
+ * (RFC 8419 section 3.2). INVALID for a malformed envelope, a missing signer, a content type
  * other than expected_type, an unlisted digest and the path failures of
  * TC_CMS_signer_path_build. out changes only on VALID. */
 TC_X509_path_status TC_CMS_signed_data_path_build(const TC_CMS_validation_request* request,

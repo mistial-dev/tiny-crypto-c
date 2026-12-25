@@ -415,7 +415,7 @@ static void* revocation_setup(const MunitParameter params[], void* user)
   f->search = (TC_X509_search_workspace){f->path, f->search_frames, PATH_CAPACITY};
   f->parser = (TC_X509_workspace){{f->frames, FRAME_CAPACITY}, f->oids, EXTENSION_CAPACITY};
   f->limits = (TC_TLV_limits){ENCODED_CAPACITY, ENCODED_CAPACITY, 256, FRAME_CAPACITY};
-  f->native = (TC_X509_native_workspace){&f->ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  f->native = (TC_X509_native_workspace){&f->ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
   f->provider = TC_X509_native_provider(&f->native);
   f->generated = EVP_EC_gen("prime256v1");
   f->other_key = EVP_EC_gen("prime256v1");

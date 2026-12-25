@@ -110,7 +110,7 @@ and [examples](docs/examples.md). For a card reader,
 
 ## Test coverage
 
-The full native suite checks **116,662 NIST vector cases** and **32,681 Wycheproof cases**.
+The full native suite checks **116,662 NIST vector cases** and **32,919 Wycheproof cases**.
 For example, AES-GCM tests cover 23,625 encryption records and 23,625 decryption
 records from NIST. The credential tests include 421 certificate path cases from
 Limbo and BetterTLS, 55 ICAM card inventories and 32 recorded TWIC test cards.

@@ -240,8 +240,8 @@ static void prepare(const char* profile)
                    ==, TC_TLV_OK);
   state->rsa =
       (TC_RSA_workspace){state->rsa_words, sizeof state->rsa_words / sizeof *state->rsa_words};
-  state->native =
-      (TC_X509_native_workspace){&state->ec, &state->rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  state->native = (TC_X509_native_workspace){&state->ec, &state->rsa,
+                                             TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
   state->options.signatures = TC_X509_native_provider(&state->native);
   TC_validation_capacity capacities;
   size_t bytes = 0;

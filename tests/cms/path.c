@@ -144,7 +144,8 @@ static void* path_setup(const MunitParameter params[], void* user)
   f->parser = (TC_X509_workspace){{f->frames, FRAME_CAPACITY}, f->oids, POLICY_CAPACITY};
   f->limits = (TC_TLV_limits){CMS_CAPACITY, CMS_CAPACITY, 256, FRAME_CAPACITY};
   f->rsa = (TC_RSA_workspace){f->rsa_words, sizeof f->rsa_words / sizeof *f->rsa_words};
-  f->native = (TC_X509_native_workspace){&f->ec, &f->rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  f->native =
+      (TC_X509_native_workspace){&f->ec, &f->rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
   f->root_key = EVP_EC_gen("prime256v1");
   f->intermediate_key = EVP_EC_gen("prime256v1");
   f->rsa_signer = !strcmp(munit_parameters_get(params, "key"), "rsa");
@@ -312,7 +313,7 @@ static MunitResult signer_find(const MunitParameter params[], void* user)
                 &signer, container.content_type, content_digest,
                 (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                              .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
-                &indexed, &options, &tree, &signature, &validation, &search, NULL},
+                &indexed, &options, &tree, &signature, &validation, &search, NULL, NULL},
             &found),
         ==, TC_X509_PATH_VALID);
     munit_assert_size(found.count, ==, 2);
@@ -329,7 +330,7 @@ static MunitResult signer_find(const MunitParameter params[], void* user)
                 &signer, container.content_type, content_digest,
                 (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                              .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
-                &indexed, &options, &tree, &signature, &validation, &search, NULL},
+                &indexed, &options, &tree, &signature, &validation, &search, NULL, NULL},
             &found),
         ==, TC_X509_PATH_VALID);
     munit_assert_size(work, ==, 0);
@@ -1533,7 +1534,7 @@ static MunitResult signer_path_failures(const MunitParameter params[], void* use
                 &signer, container.content_type, content_digest,
                 (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                              .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
-                &indexed, &options, &tree, &signature, &validation, &search, NULL},
+                &indexed, &options, &tree, &signature, &validation, &search, NULL, NULL},
             &found),
         ==, TC_X509_PATH_VALID);
     munit_assert_size(found.count, ==, 2);
@@ -1612,7 +1613,7 @@ static MunitResult signer_path_failures(const MunitParameter params[], void* use
                   &proposed, container.content_type, content_digest,
                   (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                                .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
-                  &source, &checked, &tree, &signature, &validation, &search, NULL},
+                  &source, &checked, &tree, &signature, &validation, &search, NULL, NULL},
               &found),
           ==, failures[i].status);
       munit_assert_memory_equal(sizeof found, &found, &saved);
@@ -1680,7 +1681,7 @@ static MunitResult signer_retries(const MunitParameter params[], void* user)
                     &signer, container.content_type, content_digest,
                     (TC_CMS_verification_policy){.attributes = TC_CMS_ATTRIBUTES_DER,
                                                  .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
-                    &indexed, &checked, &tree, &signature, &validation, &search, NULL},
+                    &indexed, &checked, &tree, &signature, &validation, &search, NULL, NULL},
                 &found),
             ==,
             retry_results[i] == TC_X509_SIGNATURE_ERROR ? TC_X509_PATH_ERROR : TC_X509_PATH_VALID);
