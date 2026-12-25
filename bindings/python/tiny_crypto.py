@@ -2518,6 +2518,11 @@ class PathExceptions(IntFlag):
         return super()._missing_(value)
 
 
+def _max_depth(value):
+    """Check an optional depth limit and return it."""
+    return None if value is None else _unsigned(value, ffi.c_size_t(-1).value)
+
+
 def _path_exceptions(value):
     if not isinstance(value, PathExceptions):
         raise TypeError("expected PathExceptions flags")
@@ -2589,12 +2594,18 @@ class Trust(TrustRecords):
     """Certificate checks to skip in every path, CRL signers and OCSP responders
     included. A trust store keeps records only, so set this on the Trust it
     returns, for example with dataclasses.replace."""
+    max_depth: int | None = None
+    """Most intermediates the target path may hold, or None for no limit. The
+    target and self-issued intermediates are left out, so 0 means the anchor
+    issued the target (RFC 5280 section 6.1.4(l)). CRL signer paths are
+    unlimited. A trust store keeps records only, so set this like exceptions."""
 
     def __post_init__(self):
         super().__post_init__()
         if not self.anchors:
             raise ValueError("at least one trust anchor is required")
         _path_exceptions(self.exceptions)
+        _max_depth(self.max_depth)
 
     def _native(self, at, revocation, purpose, key_usage, compatibility):
         fields = _utc_fields(at)
@@ -2608,6 +2619,8 @@ class Trust(TrustRecords):
          records.hour, records.minute, records.second) = fields
         records.revocation, records.compatibility = revocation, compatibility
         records.path_flags = _path_exceptions(self.exceptions)
+        if self.max_depth is not None:
+            records.max_depth, records.has_max_depth = _max_depth(self.max_depth), 1
         return records
 
 
@@ -2663,6 +2676,13 @@ class PathPolicy:
     initial_policies: Sequence[bytes] = ()
     exceptions: PathExceptions = PathExceptions.NONE
     """Certificate checks this path may skip."""
+    max_depth: int | None = None
+    """Most intermediates the path may hold, or None for no limit. The target and
+    self-issued intermediates are left out, so 0 means the anchor issued the
+    target (RFC 5280 section 6.1.4(l))."""
+
+    def __post_init__(self):
+        _max_depth(self.max_depth)
 
 
 class PathReport(NamedTuple):
@@ -2788,7 +2808,8 @@ class PathWorkspace:
     def _check(self, build, target, records, spki, policy):
         if not isinstance(policy, PathPolicy):
             raise TypeError("expected PathPolicy")
-        trust = replace(records, exceptions=policy.exceptions)._native(
+        trust = replace(records, exceptions=policy.exceptions,
+                        max_depth=policy.max_depth)._native(
             policy.at, Revocation.REQUIRED, policy.purpose, policy.key_usage,
             ValidationCompatibility.STRICT)
         limits, work = _parse_limits(policy.limits)

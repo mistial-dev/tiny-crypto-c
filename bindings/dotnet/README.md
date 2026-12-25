@@ -132,6 +132,9 @@ int written = hash.Finish(digest);
 Console.WriteLine(Convert.ToHexString(digest.AsSpan(0, written)));
 ```
 
+`ValidationTrust.MaxDepth` and `PathPolicy.MaxDepth` limit the intermediates below the anchor.
+The default null sets no limit and 0 requires the anchor to issue the target.
+
 Certificate validation applies every default check. `PathExceptions` flags on
 `ValidationTrust.Exceptions`, `PathPolicy.Exceptions` or `VerifyOcsp` accept certificates the
 defaults reject, so set only what your certificates need. See

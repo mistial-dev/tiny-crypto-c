@@ -47,8 +47,8 @@ internal static unsafe partial class Program
         RequireOverflow(() => job.Validate(card, root, [issuer], policy with { Limits = limits with { Work = 0 } }));
     }
 
-    /// <summary>Replay the anchor certificate cases of issues 99, 100 and 101 through path
-    /// building and certificate validation.</summary>
+    /// <summary>Replay the exception and depth cases of issues 99 to 101, 103 and 118
+    /// through path building and certificate validation.</summary>
     private static void CheckAnchorExceptions(PathWorkspace job)
     {
         string path = Path.Combine(ValidationVectors, "x509", "regression", "cases.json");
@@ -57,7 +57,7 @@ internal static unsafe partial class Program
         int count = 0;
         foreach (var test in file.RootElement.GetProperty("cases").EnumerateArray())
         {
-            if (test.GetProperty("issue").GetInt32() is not (99 or 100 or 101))
+            if (test.GetProperty("issue").GetInt32() is not (99 or 100 or 101 or 103 or 118))
                 continue;
             uint Setting(string key) => test.TryGetProperty("settings", out var settings) &&
                 settings.TryGetProperty(key, out var value)
@@ -66,24 +66,56 @@ internal static unsafe partial class Program
                 .Select(item => (ReadOnlyMemory<byte>)item.GetBytesFromBase64()).ToArray();
             var exceptions = (PathExceptions)Setting("TC_X509_FLAGS");
             uint skew = Setting("TC_X509_SKEW");
+            // Zero is a depth limit, so only a missing setting leaves depth unlimited.
+            int? depth = test.TryGetProperty("settings", out var settings) &&
+                settings.TryGetProperty("TC_X509_MAX_DEPTH", out _)
+                    ? (int)Setting("TC_X509_MAX_DEPTH") : null;
             var at = DateTimeOffset.Parse(test.GetProperty("at").GetString()!,
                 CultureInfo.InvariantCulture);
             byte[] target = test.GetProperty("target").GetBytesFromBase64();
             var anchors = List("anchors");
-            var candidates = List("candidates");
+            var crls = List("crls");
+            // Credential validation takes CRL issuers as candidates, anchors included.
+            var candidates = crls.Length == 0 ? List("candidates")
+                : [.. List("candidates"), .. anchors];
             bool valid = test.GetProperty("path").GetString() == "valid";
             string name = test.GetProperty("name").GetString()!;
-            var policy = new PathPolicy(at, limits, SkewSeconds: skew, Exceptions: exceptions);
-            Require(Accepts(() => job.Build(target, anchors, candidates, policy)) == valid,
-                $"Path building: {name}");
+            var policy = new PathPolicy(at, limits, SkewSeconds: skew, Exceptions: exceptions,
+                MaxDepth: depth);
+            // Path building takes no CRLs, and its certificate limit is fixed.
+            bool bounded = Setting("TC_X509_MAX_CERTIFICATES") != 0;
+            if (crls.Length == 0 && !bounded)
+                Require(Accepts(() => job.Build(target, anchors, candidates, policy)) == valid,
+                    $"Path building: {name}");
             ++count;
-            if (skew != 0)
+            if (skew != 0 || bounded)
                 continue;
-            var trust = new ValidationTrust(anchors, candidates) { Exceptions = exceptions };
+            var trust = new ValidationTrust(anchors, candidates, crls)
+            { Exceptions = exceptions, MaxDepth = depth };
+            // A CRL case passes only when its revocation status is established.
+            bool accepted = crls.Length == 0
+                ? valid
+                : test.TryGetProperty("revocation", out var status) &&
+                    status.GetString() == "unrevoked";
             Require(Accepts(() => Validation.ValidateCertificate(target, trust, at,
-                RevocationPolicy.WhenAvailable)) == valid, $"Certificate validation: {name}");
+                crls.Length == 0 ? RevocationPolicy.WhenAvailable : RevocationPolicy.Required))
+                == accepted, $"Certificate validation: {name}");
         }
-        Require(count > 0, "Missing anchor regression cases.");
+        Require(count > 0, "Missing regression cases.");
+        // Zero is a depth limit, so a negative value has no meaning.
+        var root = (ReadOnlyMemory<byte>)new byte[] { 0x30, 0 };
+        foreach (Action operation in new Action[]
+        {
+            () => job.Build(root.Span, [root], [], new PathPolicy(default, limits, MaxDepth: -1)),
+            () => Validation.ValidateCertificate(root.Span, new ValidationTrust([root]) { MaxDepth = -1 },
+                DateTimeOffset.UnixEpoch),
+        })
+        {
+            bool rejected = false;
+            try { operation(); }
+            catch (ArgumentOutOfRangeException) { rejected = true; }
+            Require(rejected, "A negative depth limit was accepted.");
+        }
     }
 
     private static bool Accepts(Action operation)

@@ -37,10 +37,10 @@ fn exceptions(bits: u32) -> PathExceptions {
     selected
 }
 
-/// Replay the anchor certificate cases of issues 99, 100 and 101, written by
+/// Replay the exception and depth regression cases, written by
 /// tests/x509/flat_cases.py, through path building and certificate validation.
-fn check_anchor_cases(job: &mut Workspace) {
-    let cases = std::env::var_os("TC_X509_ANCHOR_CASES").expect("anchor case file");
+fn check_regression_cases(job: &mut Workspace) {
+    let cases = std::env::var_os("TC_X509_ANCHOR_CASES").expect("regression case file");
     let cases = std::fs::read_to_string(cases).unwrap();
     assert!(cases.lines().count() > 0);
     for line in cases.lines() {
@@ -56,34 +56,46 @@ fn check_anchor_cases(job: &mut Workspace) {
             minute: part(10, 12) as u8,
             second: part(12, 14) as u8,
         };
-        let valid = fields[4] == "valid";
-        let target = decode(fields[5]);
-        let (anchors, candidates) = (decode_list(fields[6]), decode_list(fields[7]));
+        let (build, validate, name) = (fields[4], fields[5], fields[12]);
+        let target = decode(fields[6]);
+        let (anchors, candidates) = (decode_list(fields[7]), decode_list(fields[8]));
+        let crls = decode_list(fields[11]);
         let anchors: Vec<&[u8]> = anchors.iter().map(Vec::as_slice).collect();
         let candidates: Vec<&[u8]> = candidates.iter().map(Vec::as_slice).collect();
-        let mut policy = Policy::new(
-            at,
-            ParseLimits {
-                max_input: 4096,
-                max_value: 4096,
-                max_elements: 512,
-                max_depth: 16,
-                work: 1_000_000,
-            },
-        );
-        policy.skew_seconds = skew;
-        policy.exceptions = allowed;
-        let built = job.build(&target, &anchors, &candidates, &policy);
-        assert_eq!(built.is_ok(), valid, "{}: {built:?}", fields[8]);
-        if skew != 0 {
-            continue;
+        let crls: Vec<&[u8]> = crls.iter().map(Vec::as_slice).collect();
+        let max_depth = (fields[9] != "-").then(|| fields[9].parse().unwrap());
+        // The host path workspace fixes its certificate limit.
+        if build != "-" && fields[10] == "-" {
+            let mut policy = Policy::new(
+                at,
+                ParseLimits {
+                    max_input: 4096,
+                    max_value: 4096,
+                    max_elements: 512,
+                    max_depth: 16,
+                    work: 1_000_000,
+                },
+            );
+            policy.skew_seconds = skew;
+            policy.exceptions = allowed;
+            policy.max_depth = max_depth;
+            let built = job.build(&target, &anchors, &candidates, &policy);
+            assert_eq!(built.is_ok(), build == "valid", "{name}: {built:?}");
         }
-        let mut trust = Trust::new(&anchors, at);
-        trust.candidates = &candidates;
-        trust.revocation = Revocation::WhenAvailable;
-        trust.exceptions = allowed;
-        let report = trust.validate_certificate(&target);
-        assert_eq!(report.is_ok(), valid, "{}: {report:?}", fields[8]);
+        if validate != "-" {
+            let mut trust = Trust::new(&anchors, at);
+            trust.candidates = &candidates;
+            trust.crls = &crls;
+            trust.revocation = if crls.is_empty() {
+                Revocation::WhenAvailable
+            } else {
+                Revocation::Required
+            };
+            trust.exceptions = allowed;
+            trust.max_depth = max_depth;
+            let report = trust.validate_certificate(&target);
+            assert_eq!(report.is_ok(), validate == "valid", "{name}: {report:?}");
+        }
     }
 }
 
@@ -94,9 +106,9 @@ pub fn check(base: &std::path::Path, mode: &str) {
         return;
     }
     let mut job = workspace.unwrap();
-    // The anchor case certificates use ECDSA, which the card profile omits.
+    // The regression certificates use ECDSA, which the card profile omits.
     if mode == "full" {
-        check_anchor_cases(&mut job);
+        check_regression_cases(&mut job);
     }
     let read = |name: &str| std::fs::read(base.join("twic/synthetic/nexgen").join(name)).unwrap();
     let root = read("root.der");

@@ -109,6 +109,13 @@ public sealed class ValidationTrust
     /// returns.</summary>
     public PathExceptions Exceptions { get; init; }
 
+    /// <summary>Most intermediates the target path may hold, or null for no limit. The target and
+    /// self-issued intermediates are left out, so 0 means the anchor issued the target (RFC 5280
+    /// section 6.1.4(l)). CRL signer paths are unlimited. A trust store keeps records only, so set
+    /// this like <see cref="Exceptions"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown by validation for a negative value.</exception>
+    public int? MaxDepth { get; init; }
+
     /// <summary>Supply 1–32 anchors, up to 128 candidates and up to 128 CRLs.</summary>
     /// <param name="anchors">One to 32 explicitly trusted certificates.</param>
     /// <param name="candidates">Up to 128 untrusted certificates for path building.</param>
@@ -694,6 +701,7 @@ public static unsafe partial class Validation
                 Hour = (uint)utc.Hour, Minute = (uint)utc.Minute, Second = (uint)utc.Second,
                 Revocation = revocation, Compatibility = compatibility, PathFlags = (uint)trust.Exceptions
             };
+            sources.SetMaxDepth(trust.MaxDepth);
             return NativeTrust.WithRecords(trust.Anchors, trust.Candidates, trust.Crls, sources,
                 (input: new NativeBytes(input, encoded.Length), work, workspace, operation),
                 static (state, records) => state.operation(state.input, records, state.work, &state.workspace));
@@ -716,6 +724,17 @@ internal unsafe struct NativeTrust
     internal ValidationCompatibility Compatibility;
     // Certificate check exceptions. Zero keeps every default check.
     internal uint PathFlags;
+    internal nuint MaxDepth;
+    internal uint HasMaxDepth;
+
+    // Zero is a depth limit, so presence has its own field.
+    internal void SetMaxDepth(int? maxDepth)
+    {
+        if (maxDepth < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxDepth), "The depth limit is negative.");
+        MaxDepth = (nuint)maxDepth.GetValueOrDefault();
+        HasMaxDepth = maxDepth.HasValue ? 1u : 0u;
+    }
 
     // Record pointers are borrowed for this call only. A static callback with explicit
     // state avoids allocating closures and keeps pin lifetimes identical for both APIs.

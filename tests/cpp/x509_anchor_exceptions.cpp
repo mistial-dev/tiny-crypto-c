@@ -1,8 +1,8 @@
 /* SPDX-FileCopyrightText: Mistial Dev
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * The anchor certificate regression cases (issues 99, 100 and 101) through the C++
- * anchor conversion and path builder. tests/x509/flat_cases.py writes the input. */
+ * The exception and depth regression cases (issues 99 to 101, 103 and 118) through
+ * the C++ anchor conversion and path builder. tests/x509/flat_cases.py writes the input. */
 #include "doctest.h"
 #include <tiny_crypto/x509_crypto.h>
 #include <tiny_crypto/x509_validation.hpp>
@@ -67,7 +67,7 @@ TC_X509_time instant(const std::string& text)
 }
 } // namespace
 
-TEST_CASE("Anchor certificate checks and their exceptions from C++")
+TEST_CASE("Certificate check exceptions and path depth from C++")
 {
   const x509::limits bounds{4096, 4096, 512, 16};
   static x509::path_storage arena[4096];
@@ -76,18 +76,23 @@ TEST_CASE("Anchor certificate checks and their exceptions from C++")
   bytes oids[16];
   x509::workspace parser = x509::make_workspace(frames, oids);
   static TC_ECDSA_workspace ec;
-  x509::native_workspace native{&ec, nullptr, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, nullptr};
+  static TC_RSA_workspace rsa;
+  static TC_RSA_word words[4096];
+  rsa = {words, sizeof words / sizeof *words};
+  x509::native_workspace native{&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, nullptr};
 
   std::ifstream input(TC_X509_ANCHOR_CASES);
   REQUIRE(input.is_open());
   size_t count = 0;
   for (std::string line; std::getline(input, line); ++count) {
     const std::vector<std::string> fields = split(line, '\t');
-    REQUIRE(fields.size() == 9);
+    REQUIRE(fields.size() == 13);
     CAPTURE(fields[0]);
-    CAPTURE(fields[8]);
-    const der target = decode(fields[5]);
-    const std::vector<der> anchors = decode_list(fields[6]), candidates = decode_list(fields[7]);
+    CAPTURE(fields[12]);
+    if (fields[4] == "-")
+      continue; // Path building takes no CRLs.
+    const der target = decode(fields[6]);
+    const std::vector<der> anchors = decode_list(fields[7]), candidates = decode_list(fields[8]);
     std::vector<x509::store_anchor> records(anchors.size());
     for (size_t i = 0; i < anchors.size(); ++i) {
       x509::certificate parsed{};
@@ -107,16 +112,22 @@ TEST_CASE("Anchor certificate checks and their exceptions from C++")
     options.flags = static_cast<unsigned>(std::stoul(fields[1]));
     options.clock_skew_seconds = static_cast<uint32_t>(std::stoul(fields[2]));
     options.parsing = bounds;
-    options.max_certificates = 4;
+    options.max_certificates = fields[10] == "-" ? 4 : static_cast<size_t>(std::stoul(fields[10]));
+    if (fields[9] != "-") {
+      options.max_depth = static_cast<size_t>(std::stoul(fields[9]));
+      options.has_max_depth = 1;
+    }
     options.max_input = 4096;
-    options.max_work = 1000000;
+    options.max_work = 100000000;
     options.signatures = x509::native_provider(native);
     bytes path[4];
     TC_X509_search_frame search_frames[4];
     x509::search_workspace search{path, search_frames, 4};
     x509::search_report report{};
     CHECK(x509::build_path(borrow(target), source, options, validation, search, report) ==
-          (fields[4] == "valid" ? TC_X509_PATH_VALID : TC_X509_PATH_INVALID));
+          (fields[4] == "valid"   ? TC_X509_PATH_VALID
+           : fields[4] == "limit" ? TC_X509_PATH_LIMIT
+                                  : TC_X509_PATH_INVALID));
   }
   CHECK(count > 0);
 }

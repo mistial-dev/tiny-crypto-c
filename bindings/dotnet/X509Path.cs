@@ -33,10 +33,13 @@ public sealed record PathCapacity(nuint Frames = 32, nuint Oids = 128, nuint Nam
 /// <param name="SkewSeconds">Permitted clock skew in seconds.</param>
 /// <param name="InitialPolicies">Initial policy OID values accepted by the caller.</param>
 /// <param name="Exceptions">Certificate checks this path may skip.</param>
+/// <param name="MaxDepth">Most intermediates the path may hold, or null for no limit. The target
+/// and self-issued intermediates are left out, so 0 means the anchor issued the target (RFC 5280
+/// section 6.1.4(l)).</param>
 public sealed record PathPolicy(DateTimeOffset At, ParseLimits Limits,
     ReadOnlyMemory<byte> Purpose = default, CertificateKeyUsage KeyUsage = CertificateKeyUsage.None,
     uint Flags = 0, uint SkewSeconds = 0, ReadOnlyMemory<ReadOnlyMemory<byte>> InitialPolicies = default,
-    PathExceptions Exceptions = PathExceptions.None);
+    PathExceptions Exceptions = PathExceptions.None, int? MaxDepth = null);
 
 /// <summary>Selected intermediates in anchor-to-target order and accepted policy OIDs.</summary>
 /// <param name="AnchorIndex">Selected position in the trust anchor array.</param>
@@ -178,6 +181,7 @@ public sealed unsafe class PathWorkspace : IDisposable
                 Hour = (uint)at.Hour, Minute = (uint)at.Minute, Second = (uint)at.Second,
                 PathFlags = (uint)policy.Exceptions
             };
+            trust.SetMaxDepth(policy.MaxDepth);
             Validation.Check(NativeCrypto.TC_FFI_x509_path_check(&job, build ? 1u : 0u,
                 new(leaf, target.Length), &trust, new(key, spki.Length), p, (nuint)policy.InitialPolicies.Length,
                 policy.Flags, policy.SkewSeconds, policy.Limits.Native, policy.Limits.Work, output,

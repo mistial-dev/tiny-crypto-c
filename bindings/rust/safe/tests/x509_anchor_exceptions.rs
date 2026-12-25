@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: Mistial Dev
 // SPDX-License-Identifier: GPL-2.0-or-later
-//! The anchor certificate regression cases (issues 99, 100 and 101) through the
+//! The anchor certificate regression cases (issues 99 to 101, 103 and 118) through the
 //! safe anchor conversion and path search.
 #![cfg(all(
     tc_capability = "x509-path-discover",
@@ -84,7 +84,7 @@ fn anchor_certificates_keep_their_checks() {
     let file: serde_json::Value = serde_json::from_str(&text).unwrap();
     let mut count = 0;
     for case in file["cases"].as_array().unwrap() {
-        if !matches!(case["issue"].as_u64(), Some(99..=101)) {
+        if !matches!(case["issue"].as_u64(), Some(99..=101 | 103 | 118)) {
             continue;
         }
         let name = case["name"].as_str().unwrap();
@@ -93,7 +93,16 @@ fn anchor_certificates_keep_their_checks() {
                 .as_str()
                 .map_or(0, |value| value.parse::<u32>().unwrap())
         };
+        // Path building takes no CRLs.
+        if !case["crls"].as_array().unwrap().is_empty() {
+            continue;
+        }
         let flags = setting("TC_X509_FLAGS");
+        let optional = |key: &str| {
+            case["settings"][key]
+                .as_str()
+                .map(|value| value.parse::<usize>().unwrap())
+        };
         let target = base64(case["target"].as_str().unwrap());
         let anchor_der = list(case, "anchors");
         let candidate_der = list(case, "candidates");
@@ -109,11 +118,12 @@ fn anchor_certificates_keep_their_checks() {
         let mut options = PathOptions::new(
             instant(case["at"].as_str().unwrap()),
             LIMITS,
-            4,
+            optional("TC_X509_MAX_CERTIFICATES").unwrap_or(4),
             4096,
             1_000_000,
         );
         options.clock_skew_seconds = setting("TC_X509_SKEW");
+        options.max_depth = optional("TC_X509_MAX_DEPTH");
         options.exceptions = [
             PathExceptions::ALLOW_PROFILE_VIOLATIONS,
             PathExceptions::ALLOW_EXPIRED_ANCHOR,
@@ -158,6 +168,7 @@ fn anchor_certificates_keep_their_checks() {
         .map(|_| ());
         let expected = match case["path"].as_str().unwrap() {
             "valid" => Ok(()),
+            "limit" => Err(Error::Limit),
             _ => Err(Error::Invalid),
         };
         assert_eq!(found, expected, "{name}");

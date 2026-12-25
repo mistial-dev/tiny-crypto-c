@@ -1233,7 +1233,12 @@ separately.
 Path validation applies every default check. To accept a certificate the defaults reject, set
 `PathOptions::exceptions` to the `PathExceptions` flags it needs, for example
 `PathExceptions::ALLOW_EXPIRED_ANCHOR`. CRL signer policies carry their own value, and OCSP takes
-`VerificationOptions::exceptions`. [Exceptions](x509-path.md#exceptions) lists them.
+`VerificationOptions::exceptions`.
+
+`PathOptions::max_depth` limits the intermediates below the anchor. `None` sets no limit and
+`Some(0)` requires the anchor to issue the target.
+
+[Exceptions](x509-path.md#exceptions) lists them.
 
 Use `x509-path-discover` when the caller has an unordered pool of candidate
 certificates and locally trusted anchors. Wrap each anchor in an
