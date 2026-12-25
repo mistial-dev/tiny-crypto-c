@@ -7,16 +7,32 @@
 
 enum { MINIMUM_MODULUS_BITS = 2048, MINIMUM_CURVE_BITS = 224 };
 
+/* The size of an EC key's curve. A curve this library cannot name is sized
+ * from its encoded coordinates (SEC 1 section 2.3.3), rounded up to a byte. */
+static size_t curve_bits(const TC_X509_public_key* key)
+{
+  enum { UNCOMPRESSED = 4 };
+  size_t coordinates;
+  if (key->bits || !key->key.length)
+    return key->bits;
+  coordinates = key->key.length - 1;
+  return (key->key.data[0] == UNCOMPRESSED ? coordinates / 2 : coordinates) * 8;
+}
+
 int tc_x509_key_strength_accepted(const TC_X509_public_key* key, unsigned flags)
 {
-  if ((flags & TC_X509_PATH_ALLOW_WEAK_KEYS) || !key->bits)
+  if (flags & TC_X509_PATH_ALLOW_WEAK_KEYS)
     return 1;
   switch (key->type) {
   case TC_KEY_RSA:
   case TC_KEY_RSA_PSS:
     return key->bits >= MINIMUM_MODULUS_BITS;
   case TC_KEY_EC:
-    return key->bits >= MINIMUM_CURVE_BITS;
+    return curve_bits(key) >= MINIMUM_CURVE_BITS;
+  case TC_KEY_DSA:
+    /* Inherited parameters leave the size unknown (RFC 3279 section 2.3.2),
+     * and no DSA signature is supported here. */
+    return !key->bits || key->bits >= MINIMUM_MODULUS_BITS;
   default:
     return 1;
   }

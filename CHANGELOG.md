@@ -16,7 +16,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   ([#100](https://github.com/mistial-dev/tiny-crypto-c/issues/100),
   [#101](https://github.com/mistial-dev/tiny-crypto-c/issues/101))
 - Path, CRL, OCSP and CMS validation reject RSA keys below 2048 bits, curves below 224 bits and SHA-1
-  signatures unless an exception flag allows them. NIST SP 800-131A Rev. 2 Tables 2 and 8.
+  signatures unless an exception flag allows them. This covers target keys on curves the library
+  cannot name, DSA target keys, and a SHA-1 content digest under an RSASSA-PSS CMS signature. NIST SP
+  800-131A Rev. 2 Tables 2 and 8.
   ([#118](https://github.com/mistial-dev/tiny-crypto-c/issues/118))
 - Path validation applies the RFC 5280 section 4 certificate profile: serial numbers, key
   identifiers, issuer `keyUsage` and the criticality of constraint extensions. A critical extension
@@ -25,7 +27,8 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   ([#99](https://github.com/mistial-dev/tiny-crypto-c/issues/99),
   [#109](https://github.com/mistial-dev/tiny-crypto-c/issues/109))
 - Path validation rejects a `keyUsage` that the certificate's own key cannot perform, such as
-  `keyEncipherment` on an EC key. RFC 8813 section 3, RFC 9295 section 3 and RFC 4055 section 1.2.
+  `keyEncipherment` on an EC key. An Ed25519 or Ed448 CA certificate must set `keyCertSign`. RFC 8813
+  section 3, RFC 9295 section 3 and RFC 4055 section 1.2.
   ([#117](https://github.com/mistial-dev/tiny-crypto-c/issues/117))
 
 ### Added

@@ -36,6 +36,20 @@ typedef struct {
   unsigned hashes;
 } cms_signer_attempt_options;
 
+/* 1 when the signer digests its content with SHA-1 and options do not allow it
+ * (NIST SP 800-131A Rev. 2 Table 8). RFC 4056 section 3 lets RSASSA-PSS sign
+ * the attributes with a different hash, which hides the content hash from the
+ * signature provider. An algorithm this reader rejects fails verification. */
+static int cms_content_digest_rejected(const tc_cms_signer_search* trust)
+{
+  TC_hash_algorithm hash;
+  return !(trust->options->flags & TC_X509_PATH_ALLOW_SHA1) &&
+         tc_pki_hash_algorithm_profile(&trust->signer->digest_algorithm,
+                                       tc_cms_envelope_profile(trust->policy),
+                                       &hash) == TC_TLV_OK &&
+         hash == TC_HASH_SHA1;
+}
+
 static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certificate* candidate,
                                         TC_X509_search_report* out)
 {
@@ -43,6 +57,8 @@ static TC_TLV_result cms_signer_attempt(const void* context, const TC_X509_certi
   const tc_cms_signer_search* trust = attempt->search;
   TC_bytes signer_name = {NULL, 0};
   tc_x509_strength_guard guard;
+  if (cms_content_digest_rejected(trust))
+    return TC_TLV_INVALID;
   const TC_X509_signature_provider* signatures =
       tc_x509_strength_guard_bind(&guard, &trust->options->signatures, trust->options->flags);
   const TC_CMS_signer_verify_request verify = {trust->signer, trust->content_type,

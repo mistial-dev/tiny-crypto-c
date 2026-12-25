@@ -264,11 +264,14 @@ static TC_TLV_result scp11_leaf_extensions(const TC_X509_certificate* certificat
  *
  * - EC keys cannot encipher (RFC 8813 section 3).
  * - X25519 and X448 keys only agree on keys (RFC 9295 section 3).
- * - Ed25519 and Ed448 keys only sign (RFC 9295 section 3).
+ * - Ed25519 and Ed448 keys only sign, and a CA's must sign certificates
+ *   (RFC 9295 section 3).
  * - RSASSA-PSS keys must allow some signature use (RFC 4055 section 1.2).
+ *   keyCertSign needs cA TRUE, which the caller checks. cRLSign alone is
+ *   accepted for a CRL issuer, which RFC 4055 leaves out.
  *
  * An rsaEncryption key supports every use, and an unknown key has no rule. */
-static int key_usage_suits_key(uint16_t usage, TC_key_type type)
+static int key_usage_suits_key(uint16_t usage, TC_key_type type, int ca)
 {
   enum {
     ENCIPHERS = TC_KEY_USAGE_KEY_ENCIPHERMENT | TC_KEY_USAGE_DATA_ENCIPHERMENT,
@@ -284,7 +287,7 @@ static int key_usage_suits_key(uint16_t usage, TC_key_type type)
     return (usage & TC_KEY_USAGE_KEY_AGREEMENT) && !(usage & (ENCIPHERS | SIGNS));
   case TC_KEY_ED25519:
   case TC_KEY_ED448:
-    return (usage & SIGNS) && !(usage & (ENCIPHERS | AGREES));
+    return (usage & (ca ? TC_KEY_USAGE_CERT_SIGN : SIGNS)) && !(usage & (ENCIPHERS | AGREES));
   case TC_KEY_RSA_PSS:
     return (usage & SIGNS) != 0;
   default:
@@ -409,7 +412,8 @@ TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
         !extensions->basic.ca)
       return TC_TLV_INVALID;
     if (has_usage && !(input->flags & TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS) &&
-        !key_usage_suits_key(extensions->key_usage, certificate->public_key.type))
+        !key_usage_suits_key(extensions->key_usage, certificate->public_key.type,
+                             extensions->basic.ca))
       return TC_TLV_INVALID;
     if (i + 1 == input->count &&
         ((usage->require_key_usage && !has_usage) ||

@@ -33,6 +33,23 @@ static const uint8_t pss_parameters[] = {
     0xa1, 28,   0x30, 26, 6,    9,  0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1,    1, 8, 0x30, 13, 6, 9,
     0x60, 0x86, 0x48, 1,  0x65, 3,  4,    2,    1,    5,    0,    0xa2, 3,    2, 1, 48};
 
+/* A content digest as the envelope's digestAlgorithms SET and the signer's
+ * digestAlgorithm encode it. */
+typedef struct {
+  TC_bytes set, signer;
+  unsigned flags; /* TC_X509_PATH_* exceptions the digest needs. */
+} ContentDigest;
+static const uint8_t sha256_set[] = {0x31, 13, 0x30, 11, 6, 9, 0x60, 0x86,
+                                     0x48, 1,  0x65, 3,  4, 2, 1};
+static const uint8_t sha256_signer[] = {0x30, 13, 6, 9, 0x60, 0x86, 0x48, 1,
+                                        0x65, 3,  4, 2, 1,    5,    0};
+static const uint8_t sha1_set[] = {0x31, 9, 0x30, 7, 6, 5, 0x2b, 0x0e, 3, 2, 0x1a};
+static const uint8_t sha1_signer[] = {0x30, 9, 6, 5, 0x2b, 0x0e, 3, 2, 0x1a, 5, 0};
+static const ContentDigest sha256_content = {
+    {sha256_set, sizeof sha256_set}, {sha256_signer, sizeof sha256_signer}, 0};
+static const ContentDigest sha1_content = {
+    {sha1_set, sizeof sha1_set}, {sha1_signer, sizeof sha1_signer}, TC_X509_PATH_ALLOW_SHA1};
+
 typedef struct {
   TC_bytes certificate;
   TC_X509_store_anchor anchor;
@@ -61,11 +78,10 @@ static TC_TLV_result pss_anchor(void* context, size_t index, size_t* work,
   return TC_TLV_OK;
 }
 
-static void check_envelope_path(TC_bytes signer, EVP_PKEY* key, const TC_RSA_workspace* rsa)
+static void check_envelope_path(TC_bytes signer, const ContentDigest* content_digest, EVP_PKEY* key,
+                                const TC_RSA_workspace* rsa)
 {
   enum { CERT_CAPACITY = 2 * ENCODED_CAPACITY, PATH_WORK = 10 * WORK_BUDGET };
-  static const uint8_t algorithms[] = {0x31, 13, 0x30, 11, 6, 9, 0x60, 0x86,
-                                       0x48, 1,  0x65, 3,  4, 2, 1};
   static const uint8_t content[] = {4, 3, 'a', 'b', 'c'};
   uint8_t root_der[CERT_CAPACITY], leaf_der[CERT_CAPACITY], encoded[CERT_CAPACITY];
   uint8_t signers[ENCODED_CAPACITY + 4];
@@ -121,9 +137,8 @@ static void check_envelope_path(TC_bytes signer, EVP_PKEY* key, const TC_RSA_wor
   data.has_content = 1;
   data.content_type = (TC_bytes){data_type, sizeof data_type};
   data.content = (TC_bytes){content, sizeof content};
-  const size_t length =
-      test_cms_encode_envelope(&data, (TC_bytes){algorithms, sizeof algorithms},
-                               (TC_bytes){signers, signer.length + 4}, encoded, sizeof encoded);
+  const size_t length = test_cms_encode_envelope(
+      &data, content_digest->set, (TC_bytes){signers, signer.length + 4}, encoded, sizeof encoded);
   size_t work = PATH_WORK;
   const TC_CMS_validation_request request = {
       (TC_bytes){encoded, length}, 0, data.content_type, NULL, 0, {NULL, 0}};
@@ -138,6 +153,13 @@ static void check_envelope_path(TC_bytes signer, EVP_PKEY* key, const TC_RSA_wor
         TC_CMS_signed_data_path_build(&request, &source, &options, &workspace, &work, &found), ==,
         TC_X509_PATH_INVALID);
     options.path.flags = TC_X509_PATH_ALLOW_WEAK_KEYS;
+  }
+  if (content_digest->flags) {
+    work = PATH_WORK;
+    munit_assert_int(
+        TC_CMS_signed_data_path_build(&request, &source, &options, &workspace, &work, &found), ==,
+        TC_X509_PATH_INVALID);
+    options.path.flags |= content_digest->flags;
   }
   work = PATH_WORK;
   munit_assert_int(
@@ -172,17 +194,17 @@ static void append(uint8_t* buffer, size_t* length, TC_bytes part)
   *length += part.length;
 }
 
-static size_t encode_signer(uint8_t* encoded, TC_bytes attributes, TC_bytes parameters,
-                            TC_bytes signature)
+static size_t encode_signer(uint8_t* encoded, TC_bytes digest_algorithm, TC_bytes attributes,
+                            TC_bytes parameters, TC_bytes signature)
 {
-  static const uint8_t prefix[] = {0x30, 0x82, 0,    0,    2, 1,    3, 0x80, 1, 0xaa, 0x30, 13, 6,
-                                   9,    0x60, 0x86, 0x48, 1, 0x65, 3, 4,    2, 1,    5,    0};
+  static const uint8_t prefix[] = {0x30, 0x82, 0, 0, 2, 1, 3, 0x80, 1, 0xaa};
   static const uint8_t signature_algorithm[] = {0x30, 65,   6,    9, 0x2a, 0x86, 0x48,
                                                 0x86, 0xf7, 0x0d, 1, 1,    10};
   uint8_t signature_header[] = {4, 0x82, (uint8_t)(signature.length >> 8),
                                 (uint8_t)signature.length};
   size_t length = 0;
   append(encoded, &length, (TC_bytes){prefix, sizeof prefix});
+  append(encoded, &length, digest_algorithm);
   if (attributes.length) {
     const size_t start = length;
     append(encoded, &length, attributes);
@@ -279,7 +301,8 @@ TC_TEST(pss_signers)
         munit_assert_int(EVP_DigestSign(signing, signature, &signature_length, signed_message.data,
                                         signed_message.length),
                          ==, 1);
-        size_t length = encode_signer(encoded, attrs, (TC_bytes){parameters, sizeof parameters},
+        size_t length = encode_signer(encoded, sha256_content.signer, attrs,
+                                      (TC_bytes){parameters, sizeof parameters},
                                       (TC_bytes){signature, signature_length});
         munit_assert_int(TC_CMS_signer_info_read((TC_bytes){encoded, length}, &cms_policy, &limits,
                                                  (TC_TLV_frames){frames, FRAME_CAPACITY}, &work,
@@ -291,7 +314,7 @@ TC_TEST(pss_signers)
                                                                         &key, &provider, &limits},
                                         computed, &workspace, &work),
             ==, TC_X509_SIGNATURE_VALID);
-        check_envelope_path((TC_bytes){encoded, length}, generated, &rsa);
+        check_envelope_path((TC_bytes){encoded, length}, &sha256_content, generated, &rsa);
         {
           static const uint8_t chunked[] = {0x24, 0x80, 4, 1, 'a', 4, 2, 'b', 'c', 0, 0};
           uint8_t changed_message[] = {'a', 'b', 'd'};
@@ -382,10 +405,55 @@ TC_TEST(pss_signers)
   return MUNIT_OK;
 }
 
+/* RFC 4056 section 3 lets the content and attributes use different hashes, so a
+ * SHA-256 signature can cover a SHA-1 content digest. The path options reject
+ * that digest unless TC_X509_PATH_ALLOW_SHA1 is set. */
+TC_TEST(pss_sha1_content)
+{
+  enum { SHA1_BYTES = 20, SALT_BYTES = 32, RSA_BITS = 2048 };
+  static const uint8_t attribute_prefix[] = {
+      0x31, 63, 0x30, 24,   6,    9,    0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1,  9,    3,
+      0x31, 11, 6,    9,    0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1,    7,    1,  0x30, 35,
+      6,    9,  0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1,    9,    4,    0x31, 22, 4,    SHA1_BYTES};
+  uint8_t attributes[sizeof attribute_prefix + SHA1_BYTES], parameters[sizeof pss_parameters];
+  uint8_t encoded[ENCODED_CAPACITY], signature[RSA_BITS / 8];
+  TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(MAX_RSA_BITS)];
+  const TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
+  unsigned digest_length = 0;
+  size_t signature_length = sizeof signature;
+  EVP_PKEY* generated = EVP_RSA_gen(RSA_BITS);
+  EVP_MD_CTX* signing = EVP_MD_CTX_new();
+  EVP_PKEY_CTX* signing_key = NULL;
+  munit_assert_not_null(generated);
+  munit_assert_not_null(signing);
+  memcpy(attributes, attribute_prefix, sizeof attribute_prefix);
+  munit_assert_int(EVP_Digest(message, sizeof message, attributes + sizeof attribute_prefix,
+                              &digest_length, EVP_sha1(), NULL),
+                   ==, 1);
+  munit_assert_uint(digest_length, ==, SHA1_BYTES);
+  memcpy(parameters, pss_parameters, sizeof parameters);
+  parameters[PSS_HASH_OFFSET] = 1;
+  parameters[PSS_SALT_OFFSET] = SALT_BYTES;
+  munit_assert_int(EVP_DigestSignInit(signing, &signing_key, EVP_sha256(), NULL, generated), ==, 1);
+  munit_assert_int(EVP_PKEY_CTX_set_rsa_padding(signing_key, RSA_PKCS1_PSS_PADDING), ==, 1);
+  munit_assert_int(EVP_PKEY_CTX_set_rsa_pss_saltlen(signing_key, SALT_BYTES), ==, 1);
+  munit_assert_int(
+      EVP_DigestSign(signing, signature, &signature_length, attributes, sizeof attributes), ==, 1);
+  const size_t length = encode_signer(
+      encoded, sha1_content.signer, (TC_bytes){attributes, sizeof attributes},
+      (TC_bytes){parameters, sizeof parameters}, (TC_bytes){signature, signature_length});
+  check_envelope_path((TC_bytes){encoded, length}, &sha1_content, generated, &rsa);
+  EVP_MD_CTX_free(signing);
+  EVP_PKEY_free(generated);
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
-  MunitTest tests[] = {{"/signers", pss_signers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
+  MunitTest tests[] = {
+      {"/signers", pss_signers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/sha1-content", pss_sha1_content, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/cms/pss", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);
 }

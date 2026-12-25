@@ -92,12 +92,12 @@ path `TC_X509_PATH_INVALID`.
 
 A present `keyUsage` must also suit the certificate's own key, in every certificate of the path:
 
-| Key               | Requires        | Rejects                         | Source               |
-| ----------------- | --------------- | ------------------------------- | -------------------- |
-| EC                |                 | Encipherment bits               | RFC 8813 section 3   |
-| X25519 and X448   | `keyAgreement`  | Signature and encipherment bits | RFC 9295 section 3   |
-| Ed25519 and Ed448 | A signature bit | Encipherment and agreement bits | RFC 9295 section 3   |
-| RSASSA-PSS        | A signature bit |                                 | RFC 4055 section 1.2 |
+| Key               | Requires                               | Rejects                         | Source               |
+| ----------------- | -------------------------------------- | ------------------------------- | -------------------- |
+| EC                |                                        | Encipherment bits               | RFC 8813 section 3   |
+| X25519 and X448   | `keyAgreement`                         | Signature and encipherment bits | RFC 9295 section 3   |
+| Ed25519 and Ed448 | A signature bit, `keyCertSign` in a CA | Encipherment and agreement bits | RFC 9295 section 3   |
+| RSASSA-PSS        | A signature bit                        |                                 | RFC 4055 section 1.2 |
 
 The signature bits are `digitalSignature`, `contentCommitment`, `keyCertSign` and `cRLSign`. An
 `rsaEncryption` key may set any bit.
@@ -174,10 +174,13 @@ and SHA-1 signatures (Table 8). They apply to:
 
 - the anchor key and every subject key in the path, including the target's
 - every signature in the path, and CRL, OCSP and CMS signatures
+- the content digest of a CMS signature, which RSASSA-PSS lets differ from the signature hash
 
 A rejected key or signature gives the same `INVALID` result as a bad signature. The anchor
-certificate's own signature is never checked, so its hash has no effect. Keys of unknown size and
-hashes other than SHA-1 are left to the signature provider.
+certificate's own signature is never checked, so its hash has no effect. A curve without a
+`TC_EC_curve` value is sized from its encoded point. A DSA key follows the RSA limit, and one with
+inherited parameters has no known size and is accepted as a target. Hashes other than SHA-1 are left
+to the signature provider.
 
 ## Workspace
 

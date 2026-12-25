@@ -338,6 +338,28 @@ def key_and_hash_strength():
             check(f"{label} target key and the SHA-1 exception", leaf, "invalid", ALLOW_SHA1)
             check(f"{label} target key and its exception", leaf, "valid", ALLOW_WEAK_KEYS)
 
+    # Curves the key reader cannot name, sized from a made-up point. A path never uses the target key.
+    for label, curve, coordinate, path in (
+            ("secp160r1", "1.3.132.0.8", 20, "invalid"),
+            ("prime192v2", "1.2.840.10045.3.1.2", 24, "invalid"),
+            ("brainpoolP224r1", "1.3.36.3.3.2.8.1.1.5", 28, "valid")):
+        for form, encoded in (("uncompressed", b"\4" + b"\1" * 2 * coordinate),
+                              ("compressed", b"\2" + b"\1" * coordinate)):
+            spki = seq(seq(oid("1.2.840.10045.2.1"), oid(curve)), bits(encoded))
+            leaf = certificate("leaf", LEAF_KEY, "Root", ROOT_KEY, serial=306, subject_spki=spki)
+            check(f"{form} {label} target key", leaf, path)
+            if path == "invalid":
+                check(f"{form} {label} target key and its exception", leaf, "valid",
+                      ALLOW_WEAK_KEYS)
+    for size, path in ((1024, "invalid"), (2048, "valid")):
+        prime = integer((1 << size) - 1)
+        spki = seq(seq(oid("1.2.840.10040.4.1"), seq(prime, integer(3), integer(2))),
+                   bits(integer(5)))
+        leaf = certificate("leaf", LEAF_KEY, "Root", ROOT_KEY, serial=307, subject_spki=spki)
+        check(f"DSA-{size} target key", leaf, path)
+        if path == "invalid":
+            check(f"DSA-{size} target key and its exception", leaf, "valid", ALLOW_WEAK_KEYS)
+
     weak = rsa_keys[1024]
     weak_ca = certificate("CA", weak, "Root", ROOT_KEY, serial=301, ca=True)
     below = certificate("leaf", LEAF_KEY, "CA", weak, serial=302)
@@ -407,6 +429,16 @@ def key_usage_by_key():
             check(text, (0x80 >> index, 7 - index))
         check("digitalSignature and keyEncipherment", (0xa0, 5))
         check("digitalSignature and keyAgreement", (0x88, 3))
+
+    # RFC 9295 section 3: an Ed25519 or Ed448 CA must be able to sign certificates.
+    for label, private in (("Ed25519", raw_key(ed25519.Ed25519PrivateKey, "ed25519", 32)),
+                           ("Ed448", raw_key(ed448.Ed448PrivateKey, "ed448", 57))):
+        for text, value, path in (("digitalSignature", (0x80, 7), "invalid"),
+                                  ("keyCertSign", (0x04, 2), "valid")):
+            target = certificate("CA", private, "Root", ROOT_KEY, serial=402,
+                                 extensions=[basic_constraints(True), key_usage(value),
+                                             subject_key(private), authority_key(ROOT_KEY)])
+            case(117, f"{label} CA key with only {text}", target, anchors=[ANCHOR], path=path)
 
     # The rule also covers CA certificates in the path.
     mixed = certificate("CA", CA_KEY, "Root", ROOT_KEY, serial=401,

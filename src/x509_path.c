@@ -532,15 +532,20 @@ static TC_TLV_result path_storage(const TC_bytes* chain, size_t count,
  * so a control those fields miss would be dropped. A certificate control
  * marked in replaced_controls is superseded by its field. trust_anchor_info
  * selects exts, where only a basicConstraints pathLen can occur and it may
- * only lower path_len. */
+ * only lower path_len. basic receives a decoded basicConstraints. */
 static TC_TLV_result anchor_control_applied(const TC_X509_store_anchor* anchor, unsigned id,
                                             const TC_X509_extension* extension,
                                             int trust_anchor_info, const TC_TLV_limits* limits,
-                                            int* applied)
+                                            int* applied, TC_X509_basic_constraints* basic)
 {
   const TC_bytes value = extension->value;
   TC_TLV_result result;
   *applied = 1;
+  if (id == TC_PKI_EXT_BASIC_CONSTRAINTS) {
+    result = tc_x509_basic_constraints_read(value, limits, basic);
+    if (result != TC_TLV_OK)
+      return result;
+  }
   if (!trust_anchor_info && (anchor->replaced_controls & tc_x509_anchor_path_control(id)))
     return TC_TLV_OK;
   switch (id) {
@@ -565,15 +570,10 @@ static TC_TLV_result anchor_control_applied(const TC_X509_store_anchor* anchor, 
   case TC_PKI_EXT_INHIBIT_ANY_POLICY:
     *applied = (anchor->policy_flags & TC_X509_PATH_INHIBIT_ANY_POLICY) != 0;
     return TC_TLV_OK;
-  case TC_PKI_EXT_BASIC_CONSTRAINTS: {
-    TC_X509_basic_constraints basic;
-    result = tc_x509_basic_constraints_read(value, limits, &basic);
-    if (result != TC_TLV_OK)
-      return result;
-    if (basic.has_path_length && (!anchor->has_path_len || anchor->path_len > basic.path_length))
+  case TC_PKI_EXT_BASIC_CONSTRAINTS:
+    if (basic->has_path_length && (!anchor->has_path_len || anchor->path_len > basic->path_length))
       *applied = 0;
     return TC_TLV_OK;
-  }
   default:
     return TC_TLV_OK;
   }
@@ -610,6 +610,7 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
   while ((result = tc_pki_extension_next(&reader, work, &extension)) == TC_TLV_OK) {
     const unsigned id = tc_pki_extension_id(&extension);
     const int path_control = tc_x509_anchor_exts_ignored(id);
+    TC_X509_basic_constraints basic = {0};
     int applied;
     if (trust_anchor_info && path_control)
       continue;
@@ -626,7 +627,8 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
         id != TC_PKI_EXT_AUTHORITY_KEY_IDENTIFIER && id != TC_PKI_EXT_KEY_USAGE &&
         id != TC_PKI_EXT_BASIC_CONSTRAINTS && !path_control)
       return TC_TLV_UNSUPPORTED;
-    result = anchor_control_applied(anchor, id, &extension, trust_anchor_info, limits, &applied);
+    result =
+        anchor_control_applied(anchor, id, &extension, trust_anchor_info, limits, &applied, &basic);
     if (result != TC_TLV_OK)
       return result;
     if (!applied)
@@ -636,10 +638,6 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
     if (id == TC_PKI_EXT_SUBJECT_KEY_IDENTIFIER)
       ca->subject_key = 1;
     if (id == TC_PKI_EXT_BASIC_CONSTRAINTS) {
-      TC_X509_basic_constraints basic;
-      result = tc_x509_basic_constraints_read(extension.value, limits, &basic);
-      if (result != TC_TLV_OK)
-        return result;
       ca->present = 1;
       ca->critical = extension.critical != 0;
       ca->ca = basic.ca != 0;
