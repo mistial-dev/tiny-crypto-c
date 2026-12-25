@@ -355,6 +355,9 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
 
     /// Resolve revocation using CRLs and responses for the exact held path.
     ///
+    /// CRL numbers rank the CRLs of one signing key. A listing in the newest
+    /// CRL of any key that shares the issuer name, in any applicable scope,
+    /// revokes the member, and the earliest of several revocations is reported.
     /// Supply one response slot for each member returned by [Self::certificates].
     /// The member's issuer and any authorized responder are checked under the
     /// held source and anchor. This operation consumes nonce-free evidence.

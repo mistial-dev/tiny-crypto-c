@@ -169,10 +169,13 @@ def certificate(subject, private, issuer, issuer_key, *, serial, ca=False, exten
     return sign(seq(*fields), issuer_key, digest)
 
 
-def revoked_entry(serial, reason=None):
-    fields = [integer(serial), utc(UPDATE)]
+def revoked_entry(serial, reason=None, date=UPDATE, extra=()):
+    fields = [integer(serial), utc(date)]
+    extensions = list(extra)
     if reason is not None:
-        fields.append(seq(constraint(21, tlv(10, bytes((reason,))))))
+        extensions.insert(0, constraint(21, tlv(10, bytes((reason,)))))
+    if extensions:
+        fields.append(seq(*extensions))
     return seq(*fields)
 
 
@@ -268,6 +271,90 @@ def separate_crl_keys():
     case(113, "removeFromCRL from another key", LEAF, **held,
          crls=[ROOT_CRL, base, crl("CA", second_key, 5), foreign], revocation="revoked",
          settings=delta_settings)
+
+
+def several_keys():
+    """Revocations from one key stand whatever other keys and other scopes publish, in any
+    CRL or candidate order (issue #113)."""
+    second_key, sibling_key, impostor_key = key("ca second"), key("sibling"), key("impostor")
+    second = certificate("CA", second_key, "Root", ROOT_KEY, serial=101, ca=True)
+    sibling = certificate("Sibling", sibling_key, "Root", ROOT_KEY, serial=110, ca=True)
+    impostor = certificate("CA", impostor_key, "Sibling", sibling_key, serial=111, ca=True)
+    sibling_crl = crl("Sibling", sibling_key, 1)
+    # onlyContainsUserCerts (RFC 5280 section 5.2.5) makes a second scope for the leaf.
+    users = constraint(28, seq(tlv(0x81, b"\xff")), True)
+    revoking = crl("CA", CA_KEY, 5, [200])
+
+    def check(label, candidates, crls, revocation="revoked", prepared=True, **settings):
+        """Run the CRLs and candidates forwards and backwards, under both CRL orders and,
+        when prepared, through prepared records."""
+        variants = [("", {}), (" by thisUpdate", {"TC_X509_ORDER_THIS_UPDATE": "1"})]
+        if prepared:
+            variants.append((" prepared", {"TC_X509_CRL_PREPARED": "1"}))
+        for order, certificates, lists in (
+                ("", candidates, crls), (", CRLs reversed", candidates, crls[::-1]),
+                (", candidates reversed", candidates[::-1], crls),
+                (", both reversed", candidates[::-1], crls[::-1])):
+            for variant, extra in variants:
+                case(113, label + order + variant, LEAF, anchors=[ANCHOR],
+                     candidates=certificates, crls=lists, revocation=revocation,
+                     settings={**settings, **extra} or None)
+
+    two, three = [CA, second], [CA, sibling, impostor]
+    for name, scoped_key, candidates, more in (
+            ("a second key's scoped CRL", second_key, two, []),
+            ("the same key's scoped CRL", CA_KEY, [CA], []),
+            ("a sibling CA's key's scoped CRL", impostor_key, three, [sibling_crl])):
+        scoped = crl("CA", scoped_key, 9, extra=[users])
+        check(f"revocation beside {name}", candidates,
+              [ROOT_CRL, *more, scoped, revoking])
+
+    # RFC 5280 section 5.2.3 numbers the CRLs of one issuer key. A higher number from
+    # another key leaves a conflicting or unprocessable CRL in place.
+    newer = crl("CA", second_key, 9, update=datetime.datetime(2026, 5, 2))
+    check("conflicting CRLs from one key", two,
+          [ROOT_CRL, revoking, crl("CA", CA_KEY, 5)], "invalid")
+    check("conflicting CRLs from one key beside a newer CRL", two,
+          [ROOT_CRL, revoking, crl("CA", CA_KEY, 5), newer], "invalid")
+    critical = extension("2a0304", tlv(5, b""), 255)
+    unprocessed = crl("CA", CA_KEY, 5, [revoked_entry(200, extra=[critical])])
+    # TC_X509_crl_prepare_step rejects such an entry, so no prepared record exists.
+    check("unknown critical entry extension", two, [ROOT_CRL, unprocessed], "unsupported", False)
+    check("unknown critical entry extension beside a newer CRL", two,
+          [ROOT_CRL, unprocessed, newer], "unsupported", False)
+    check("another key's revocation beside a CRL that cannot be processed", two,
+          [ROOT_CRL, unprocessed, crl("CA", second_key, 9, [200])], prepared=False)
+
+    # The second key's certificate comes from a CA with no CRL, so that signer's own
+    # status stays open. Its CRL blocks a good result only when it lists the certificate.
+    open_second = certificate("CA", second_key, "Sibling", sibling_key, serial=112, ca=True)
+    held = [CA, sibling, open_second]
+    clean, listing = crl("CA", CA_KEY, 5), crl("CA", second_key, 9, [200])
+    check("clean CRL from a signer with open status", held,
+          [ROOT_CRL, clean, crl("CA", second_key, 9)], "unrevoked")
+    check("revocation from a signer with open status", held,
+          [ROOT_CRL, clean, listing], "unsupported")
+    check("revocation beside a signer with open status", held,
+          [ROOT_CRL, revoking, listing])
+
+    # Two keys both revoke. The earliest revocation is reported.
+    early, late = datetime.datetime(2026, 3, 1), datetime.datetime(2026, 4, 1)
+
+    def both(label, first, other, reported, scoped=False):
+        check(label, two,
+              [ROOT_CRL, crl("CA", CA_KEY, 5, [revoked_entry(200, *first)]),
+               crl("CA", second_key, 9, [revoked_entry(200, *other)],
+                   [users] if scoped else [])],
+              TC_X509_EXPECT_EVIDENCE=reported)
+
+    for scoped in (False, True):
+        scope = " in two scopes" if scoped else ""
+        both(f"two revocations report the earlier date{scope}", (1, late), (4, early),
+             "4,260301", scoped)
+        both(f"equal dates report the permanent reason{scope}", (6, early), (5, early),
+             "5,260301", scoped)
+        both(f"equal dates report the lower reason code{scope}", (4, early), (1, early),
+             "1,260301", scoped)
 
 
 def flags(value):
@@ -687,7 +774,7 @@ def main():
     output = parser.parse_args().output
     for build in (separate_crl_keys, anchor_certificates, key_and_hash_strength,
                   key_usage_by_key, certificate_profile, extension_values, path_depth,
-                  decoy_issuers):
+                  decoy_issuers, several_keys):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

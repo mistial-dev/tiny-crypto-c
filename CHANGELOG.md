@@ -55,7 +55,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   it holds. RFC 5280 section 4.2.
   ([#119](https://github.com/mistial-dev/tiny-crypto-c/issues/119))
 - A CRL from one signing key no longer hides a revocation reported by another key that shares the
-  issuer name. CRL numbers rank only the CRLs of one key. RFC 5280 sections 5.2.3 and 6.3.3.
+  issuer name. CRL numbers rank only the CRLs of one key. Every applicable CRL scope is read, a
+  conflicting or unsupported CRL from one key blocks a good result, and the earliest of several
+  revocations is reported. RFC 5280 sections 5.2.3 and 6.3.3.
   ([#113](https://github.com/mistial-dev/tiny-crypto-c/issues/113))
 
 ## 3.0.1

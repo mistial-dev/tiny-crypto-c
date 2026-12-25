@@ -5608,7 +5608,12 @@ class Crypto:
         work: int = 200_000_000,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
     ) -> RevocationReport:
-        """Resolve revocation on a validated path, root-issued member first, anchor excluded."""
+        """Resolve revocation on a validated path, root-issued member first, anchor excluded.
+
+        CRL numbers rank the CRLs of one signing key. A listing in the newest CRL
+        of any key that shares the issuer name, in any applicable scope, reports
+        the member as revoked, with the earliest revocation when several apply.
+        """
         if not isinstance(delta, DeltaPolicy):
             raise TypeError("expected DeltaPolicy")
         members = _validation_spans(_validation_inputs(chain, VALIDATION_MAX_PARTS))

@@ -824,6 +824,9 @@ impl Trust<'_> {
     /// Resolve revocation for an already validated chain, anchor-issued first,
     /// with the anchor excluded. Purpose and key usage apply to CRL signers.
     /// Requires Revocation::Required. Missing evidence returns an error.
+    /// A listing in the newest CRL of any key that shares the issuer name, in
+    /// any applicable scope, reports the member as revoked, with the earliest
+    /// revocation when several apply.
     pub fn check_path_revocation(
         &self,
         chain: &[&[u8]],

@@ -215,8 +215,11 @@ static TC_TLV_result crl_scope_point_next(crl_scope_points* cursor,
   return TC_TLV_OK;
 }
 
+/* Write to *reasons the reason codes the current record covers for the
+ * current distribution point. */
 static TC_TLV_result crl_scope_candidate_for_record(const tc_x509_crl_scope_processing* processing,
-                                                    const tc_x509_crl_trust* trust)
+                                                    const tc_x509_crl_trust* trust,
+                                                    uint16_t* reasons)
 {
   TC_TLV_result result = tc_pki_work_charge(trust->tree->work, 1);
   if (result != TC_TLV_OK)
@@ -231,13 +234,9 @@ static TC_TLV_result crl_scope_candidate_for_record(const tc_x509_crl_scope_proc
   const tc_x509_crl_decode decode = {&trust->options->parsing, trust->tree,
                                      &trust->validation->names, NULL, 0};
   /* Defer freshness checks until a delta has been selected. */
-  uint16_t reasons;
-  result = tc_x509_crl_scope_reasons(&record->crl, distribution, query->point,
-                                     query->certificate->issuer, query->certificate_ca, &decode,
-                                     &reasons);
-  if (result == TC_TLV_OK && !(reasons & ~processing->evidence->reasons))
-    return TC_TLV_END;
-  return result;
+  return tc_x509_crl_scope_reasons(&record->crl, distribution, query->point,
+                                   query->certificate->issuer, query->certificate_ca, &decode,
+                                   reasons);
 }
 
 static TC_TLV_result crl_scope_representative(const tc_x509_crl_scope_processing* processing,
@@ -270,21 +269,24 @@ static TC_TLV_result crl_scope_search_one(const tc_x509_crl_searcher* searcher,
   return searcher->search(searcher->candidates, &query, trust, found, source_failed);
 }
 
-static TC_TLV_result crl_scope_search_group(const tc_x509_crl_searcher* searcher,
-                                            const tc_x509_crl_scope_processing* processing,
-                                            const tc_x509_crl_trust* trust, int* source_failed,
-                                            tc_x509_crl_proposal* chosen)
+/* UNSUPPORTED outranks INVALID when several CRLs block a result. */
+static void crl_scope_block(TC_TLV_result* blocked, TC_TLV_result result)
 {
-  TC_TLV_result result = crl_scope_representative(processing, trust);
-  if (result != TC_TLV_OK)
-    return result;
-  result = tc_x509_crl_group(searcher, processing, trust, source_failed, chosen);
-  if (result != TC_TLV_OK)
-    return result;
-  if (chosen->result != TC_TLV_OK)
-    return chosen->result;
-  return tc_x509_crl_evidence_add(processing->evidence, chosen->evidence.reasons,
-                                  &chosen->evidence.revocation);
+  if (*blocked != TC_TLV_UNSUPPORTED)
+    *blocked = result;
+}
+
+/* Add one scope's proposal to the evidence, or record why it blocks a good
+ * result. */
+static TC_TLV_result crl_scope_add_group(const tc_x509_crl_proposal* group,
+                                         TC_X509_crl_evidence* pending, TC_TLV_result* blocked)
+{
+  if (group->result != TC_TLV_OK) {
+    crl_scope_block(blocked, group->result);
+    return TC_TLV_OK;
+  }
+  pending->reasons |= group->evidence.reasons;
+  return tc_x509_crl_match_prefer(&group->evidence.revocation, &pending->revocation);
 }
 
 TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
@@ -317,6 +319,8 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
   cursor.issuer = query->point;
   cursor.alternative = fields->alternative.name.encoded.length ? &fields->alternative : NULL;
   cursor.issuer_pending = 1;
+  const crl_scope_points first_point = cursor;
+  const TC_TLV_reader first_reader = *point_reader;
   TC_X509_crl_evidence pending = *evidence;
   /* A single reference publishes a path. Grouped searches keep only
    * the chosen evidence and reuse that storage for the next group. */
@@ -325,23 +329,41 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
     tc_x509_crl_proposal group;
   } found = {0};
   TC_TLV_result failure = TC_TLV_END;
+  /* An authenticated CRL that no result can ignore. */
+  TC_TLV_result blocked = TC_TLV_OK;
   int contributed = 0;
   processing.evidence = &pending;
   processing.query = &current_query;
   const size_t end = all_scopes ? index->count : reference + 1;
-  while (status == TC_X509_REVOCATION_UNDETERMINED) {
-    result = crl_scope_point_next(&cursor, trust->tree, &current_query);
-    if (result == TC_TLV_END)
-      break;
-    if (result != TC_TLV_OK)
-      return result;
-    for (size_t i = reference; i < end; ++i) {
-      processing.reference = i;
-      result = crl_scope_candidate_for_record(&processing, trust);
+  /* Grouped searches visit every scope that applies, so a revocation in one
+   * scope is found after others have covered every reason (issue #113). */
+  for (size_t i = reference; i < end; ++i) {
+    processing.reference = i;
+    if (all_scopes && index->records[i].policy == TC_TLV_OK) {
+      result = crl_scope_representative(&processing, trust);
+      if (result == TC_TLV_END)
+        continue;
+      if (result != TC_TLV_OK)
+        return result;
+    }
+    cursor = first_point;
+    *point_reader = first_reader;
+    /* Reasons this scope's search has already reported. */
+    uint16_t searched = 0;
+    while (all_scopes || status == TC_X509_REVOCATION_UNDETERMINED) {
+      result = crl_scope_point_next(&cursor, trust->tree, &current_query);
+      if (result == TC_TLV_END)
+        break;
+      if (result != TC_TLV_OK)
+        return result;
+      uint16_t reasons = 0;
+      result = crl_scope_candidate_for_record(&processing, trust, &reasons);
       if (result == TC_TLV_OK) {
+        if (!(reasons & ~(all_scopes ? searched : pending.reasons)))
+          continue;
         result =
             all_scopes
-                ? crl_scope_search_group(searcher, &processing, trust, source_failed, &found.group)
+                ? tc_x509_crl_group(searcher, &processing, trust, source_failed, &found.group)
                 : crl_scope_search_one(searcher, &processing, trust, source_failed, &found.path);
       }
       if (result != TC_TLV_OK) {
@@ -351,14 +373,20 @@ TC_TLV_result tc_x509_crl_scopes(const tc_x509_crl_searcher* searcher,
           failure = result;
         continue;
       }
+      searched |= reasons;
+      if (all_scopes) {
+        result = crl_scope_add_group(&found.group, &pending, &blocked);
+        if (result != TC_TLV_OK)
+          return result;
+      }
       contributed = 1;
       result = tc_x509_crl_evidence_status(&pending, &status);
       if (result != TC_TLV_OK)
         return result;
-      if (status != TC_X509_REVOCATION_UNDETERMINED)
-        break;
     }
   }
+  if (status != TC_X509_REVOCATION_REVOKED && blocked != TC_TLV_OK)
+    return blocked;
   if (status == TC_X509_REVOCATION_UNDETERMINED && failure != TC_TLV_END)
     return failure;
   if (!contributed)
@@ -466,16 +494,21 @@ TC_TLV_result tc_x509_crl_same_scope(const tc_x509_crl_scope_processing* process
 
 /* Combine the CRLs that share processing->reference's scope.
  *
- * Each proposal is the newest CRL its signing key issued for the scope, so two
- * proposals over different records come from different keys. RFC 5280 section
- * 6.3.3 selects a CRL by issuer name alone, and section 5.2.3 numbers the CRLs
- * of one issuer. Neither relates the numbers of two keys that share a name, as
- * after a key change. Each key is therefore its own series: a revocation stands
- * until the key that reported it issues a newer CRL without the entry
- * (issue #113). An unauthenticated CRL never contributes.
+ * Each signing key proposes the newest CRL it issued for the scope. RFC 5280
+ * section 6.3.3 selects a CRL by issuer name alone, and section 5.2.3 numbers
+ * the CRLs of one issuer. Neither relates the numbers of two keys that share a
+ * name, as after a key change. Each key is therefore its own series and every
+ * key's proposal counts (issue #113):
+ * - a revocation from any key is reported, chosen among several by
+ *   tc_x509_crl_match_prefer;
+ * - otherwise a key whose CRLs conflict or cannot be processed, or a listed
+ *   revocation whose signer still lacks its own status, blocks a good result;
+ * - otherwise the scope is good.
+ * An unauthenticated CRL never contributes.
  *
- * Returns OK with out written. UNSUPPORTED when a revocation awaits its
- * signer's own status and no other key settles it. */
+ * Returns OK with out written, out->result holding OK or the blocking
+ * INVALID or UNSUPPORTED. UNSUPPORTED when a signer search could not rank a
+ * CRL. */
 TC_TLV_result tc_x509_crl_group(const tc_x509_crl_searcher* searcher,
                                 const tc_x509_crl_scope_processing* processing,
                                 const tc_x509_crl_trust* trust, int* source_failed,
@@ -483,8 +516,7 @@ TC_TLV_result tc_x509_crl_group(const tc_x509_crl_searcher* searcher,
 {
   tc_x509_crl_proposal chosen = {0};
   TC_TLV_result failure = TC_TLV_END;
-  /* A revocation whose signer still lacks revocation evidence. */
-  int unsettled = 0;
+  TC_TLV_result blocked = TC_TLV_OK;
   int unranked = 0;
   for (size_t i = 0; i < processing->index->count; ++i) {
     TC_TLV_result result = tc_pki_work_charge(trust->tree->work, 1);
@@ -517,14 +549,11 @@ TC_TLV_result tc_x509_crl_group(const tc_x509_crl_searcher* searcher,
     result = searcher->search(searcher->candidates, &query, trust, &path, source_failed);
     if (*source_failed || result == TC_TLV_ARGUMENT || result == TC_TLV_LIMIT)
       return result;
-    if (unresolved.selected.base && unresolved.pending_only && unresolved.evidence.revocation.found)
-      unsettled = 1;
-    if (unresolved.selected.base && result != TC_TLV_OK) {
-      TC_TLV_result merged =
-          tc_x509_crl_proposal_merge(&chosen, &unresolved, processing->order_policy, trust->tree);
-      if (merged != TC_TLV_OK)
-        return merged;
-    }
+    /* A signer whose own status is open: its CRL blocks when it lists the
+     * certificate or cannot be processed. */
+    if (unresolved.selected.base &&
+        (!unresolved.pending_only || unresolved.evidence.revocation.found))
+      crl_scope_block(&blocked, unresolved.result);
     if (result != TC_TLV_OK) {
       if (result == TC_TLV_UNSUPPORTED && !unresolved.selected.base)
         unranked = 1;
@@ -532,25 +561,29 @@ TC_TLV_result tc_x509_crl_group(const tc_x509_crl_searcher* searcher,
         failure = result;
       continue;
     }
-    if (candidate.result == TC_TLV_OK && candidate.evidence.revocation.found) {
-      *out = candidate;
-      return TC_TLV_OK;
+    if (candidate.result != TC_TLV_OK) {
+      crl_scope_block(&blocked, candidate.result);
+      continue;
     }
-    if (unresolved.selected.base) {
-      result = tc_x509_crl_proposal_merge(&candidate, &unresolved, processing->order_policy,
-                                          trust->tree);
-      if (result != TC_TLV_OK)
-        return result;
-    }
-    result = tc_x509_crl_proposal_merge(&chosen, &candidate, processing->order_policy, trust->tree);
+    chosen.selected = candidate.selected;
+    chosen.evidence.reasons |= candidate.evidence.reasons;
+    result = tc_x509_crl_match_prefer(&candidate.evidence.revocation, &chosen.evidence.revocation);
     if (result != TC_TLV_OK)
       return result;
   }
-  /* Resolving an unranked candidate is required before choosing a record. */
-  if (unranked || unsettled)
-    return TC_TLV_UNSUPPORTED;
-  if (!chosen.selected.base)
-    return failure;
+  if (!chosen.evidence.revocation.found) {
+    if (blocked != TC_TLV_OK) {
+      *out = (tc_x509_crl_proposal){0};
+      out->result = blocked;
+      return TC_TLV_OK;
+    }
+    /* Resolving an unranked candidate is required before a good result. */
+    if (unranked)
+      return TC_TLV_UNSUPPORTED;
+    if (!chosen.selected.base)
+      return failure;
+  }
+  chosen.result = TC_TLV_OK;
   *out = chosen;
   return TC_TLV_OK;
 }
@@ -634,12 +667,11 @@ TC_TLV_result tc_x509_crl_scope_attempt(const void* context, const TC_X509_certi
     TC_TLV_result check_result = tc_x509_path_result_status(checked);
     if (check_result == TC_TLV_UNSUPPORTED && processing->unresolved && selected.base &&
         result != TC_TLV_END) {
-      const tc_x509_crl_proposal pending_check = {selected, pending, TC_TLV_UNSUPPORTED,
-                                                  result == TC_TLV_OK};
-      TC_TLV_result merged = tc_x509_crl_proposal_merge(processing->unresolved, &pending_check,
-                                                        processing->order_policy, trust->tree);
-      if (merged != TC_TLV_OK)
-        return merged;
+      /* Every signer that reaches this check signs the reference record, so
+       * the proposals differ only in whether scope checks passed. */
+      if (!processing->unresolved->selected.base || result != TC_TLV_OK)
+        *processing->unresolved =
+            (tc_x509_crl_proposal){selected, pending, TC_TLV_UNSUPPORTED, result == TC_TLV_OK};
     }
     if (check_result != TC_TLV_OK)
       return check_result;
@@ -654,52 +686,6 @@ TC_TLV_result tc_x509_crl_scope_attempt(const void* context, const TC_X509_certi
     return result;
   *processing->evidence = pending;
   *out = found;
-  return TC_TLV_OK;
-}
-
-TC_TLV_result tc_x509_crl_proposal_merge(tc_x509_crl_proposal* chosen,
-                                         const tc_x509_crl_proposal* candidate,
-                                         TC_X509_crl_order_policy policy,
-                                         const tc_pki_tree_workspace* tree)
-{
-  int order;
-  if (!candidate->selected.base)
-    return TC_TLV_ARGUMENT;
-  if (!chosen->selected.base) {
-    *chosen = *candidate;
-    return TC_TLV_OK;
-  }
-  TC_TLV_result result =
-      x509_crl_order(&candidate->selected, &chosen->selected, policy, tree->work, &order);
-  if (result != TC_TLV_OK || order < 0)
-    return result;
-  if (order > 0) {
-    *chosen = *candidate;
-    return TC_TLV_OK;
-  }
-  /* Another valid signer certificate can establish the same selected records. */
-  if (candidate->selected.base == chosen->selected.base &&
-      candidate->selected.delta == chosen->selected.delta) {
-    if (candidate->result == TC_TLV_OK && chosen->pending_only) {
-      *chosen = *candidate;
-      return TC_TLV_OK;
-    }
-    if (chosen->result == TC_TLV_OK && candidate->pending_only)
-      return TC_TLV_OK;
-  }
-  if (candidate->result != TC_TLV_OK || chosen->result != TC_TLV_OK) {
-    chosen->pending_only = chosen->pending_only && candidate->pending_only &&
-                           candidate->selected.base == chosen->selected.base &&
-                           candidate->selected.delta == chosen->selected.delta;
-    chosen->result = candidate->result == TC_TLV_UNSUPPORTED || chosen->result == TC_TLV_UNSUPPORTED
-                         ? TC_TLV_UNSUPPORTED
-                         : TC_TLV_INVALID;
-    return TC_TLV_OK;
-  }
-  /* tc_x509_crl_scope_evaluate already rejected conflicting records from one
-   * key, so equal ranks here belong to two keys and their dates may differ. */
-  if (candidate->evidence.revocation.found && !chosen->evidence.revocation.found)
-    *chosen = *candidate;
   return TC_TLV_OK;
 }
 
