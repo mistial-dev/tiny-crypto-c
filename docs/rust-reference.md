@@ -104,16 +104,19 @@ gcm_ghash = "bitwise"
 ec_limbs = "byte"
 ```
 
-| Setting     | Values                                                        |
-| ----------- | ------------------------------------------------------------- |
-| `aes_sbox`  | `constant-time`, `packed`, `fast`, `runtime`, `runtime-words` |
-| `des_sbox`  | `constant-time`, `fast`                                       |
-| `gcm_ghash` | `auto`, `bitwise`, `wide`, `fast-table`, `hardware`           |
-| `ec_limbs`  | `auto`, `byte`, `wide`                                        |
+| Setting                | Values                                                        |
+| ---------------------- | ------------------------------------------------------------- |
+| `aes_sbox`             | `constant-time`, `packed`, `fast`, `runtime`, `runtime-words` |
+| `des_sbox`             | `constant-time`, `fast`                                       |
+| `des_context_max_keys` | `single`, `d40`, `full`                                       |
+| `gcm_ghash`            | `auto`, `bitwise`, `wide`, `fast-table`, `hardware`           |
+| `ec_limbs`             | `auto`, `byte`, `wide`                                        |
 
 An omitted entry uses the native default. AES and DES/TDEA default to
 `constant-time`. The `des_sbox` setting applies to all selected DES and TDEA
-operations. Check the key type's `SCHEDULE_BYTES` for its storage cost,
+operations. `des_context_max_keys` sets how many keys the C `TC_DES_ctx` holds: 1, 2 or 3.
+The default is `full`. A value smaller than a selected TDEA operation needs stops the build.
+Check the key type's `SCHEDULE_BYTES` for its storage cost,
 including alignment. AES and DES `fast` and GHASH `fast-table` use key-dependent
 lookups. The GHASH table adds 256 bytes to the GCM context,
 including the temporary context used by one-shot calls. EC `wide` needs a
@@ -347,6 +350,14 @@ fn wrap_key(kek: [u8; 16], key: &[u8; 16]) -> Result<[u8; 24], Error> {
     Ok(wrapped)
 }
 ```
+
+### Blowfish and LRP
+
+The `blowfish` and `lrp` features expose `Blowfish` and `Lrp` for existing protocols. Both wipe
+their key material on drop. `Blowfish` decrypts CBC and processes single blocks. `Lrp` runs the
+NXP AN12304 evaluation, LRICB and CMAC operations. Each method lists its errors. The installed host
+library offers the same LRP operations as `lrp::{eval, crypt, cmac}` and Blowfish as
+`cipher::Mode::BlowfishEcb` and `BlowfishCbc`.
 
 ### Stream ciphers and BLAKE2
 

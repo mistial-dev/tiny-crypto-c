@@ -10,6 +10,16 @@ namespace OpenPhysical.TinyCryptoNet;
 public static unsafe class Lrp
 {
     /// <summary>Evaluate packed high-first nibbles into a 16-byte output.</summary>
+    /// <param name="key">16-byte AES key.</param>
+    /// <param name="index">Updated key index, 0 to 3.</param>
+    /// <param name="input">(nibbles + 1) / 2 bytes, high nibble first.</param>
+    /// <param name="nibbles">0 to 32.</param>
+    /// <param name="finalize">Apply the final step.</param>
+    /// <param name="output">Exactly 16 bytes, disjoint from key and input. Unchanged on failure.</param>
+    /// <exception cref="ArgumentOutOfRangeException">nibbles is negative.</exception>
+    /// <exception cref="ArgumentException">A length or index is invalid.</exception>
+    /// <exception cref="NotSupportedException">The native library lacks LRP.</exception>
+    /// <exception cref="InvalidOperationException">AES failed.</exception>
     public static void Evaluate(ReadOnlySpan<byte> key, uint index, ReadOnlySpan<byte> input,
         int nibbles, bool finalize, Span<byte> output)
     {
@@ -22,6 +32,15 @@ public static unsafe class Lrp
     }
 
     /// <summary>Transform whole blocks in place, starting at the supplied counter.</summary>
+    /// <param name="key">16-byte AES key.</param>
+    /// <param name="index">Updated key index, 0 to 3.</param>
+    /// <param name="counter">Counter of the first block. Never reuse a value under one key.</param>
+    /// <param name="direction">Encrypt or decrypt.</param>
+    /// <param name="data">A multiple of 16 bytes, disjoint from key.</param>
+    /// <exception cref="ArgumentException">A length, index or direction is invalid. data is unchanged.</exception>
+    /// <exception cref="OverflowException">A block would need a counter above 2^32 - 1. data is unchanged.</exception>
+    /// <exception cref="NotSupportedException">The native library lacks LRP.</exception>
+    /// <exception cref="InvalidOperationException">AES failed. data is wiped.</exception>
     public static void Crypt(ReadOnlySpan<byte> key, uint index, uint counter,
         CipherDirection direction, Span<byte> data)
     {
@@ -32,6 +51,13 @@ public static unsafe class Lrp
     }
 
     /// <summary>Write a full 16-byte LRP-CMAC.</summary>
+    /// <param name="key">16-byte AES key.</param>
+    /// <param name="index">Updated key index, 0 to 3.</param>
+    /// <param name="data">Message of any length.</param>
+    /// <param name="output">Exactly 16 bytes, disjoint from key and data. Unchanged on failure.</param>
+    /// <exception cref="ArgumentException">A length or index is invalid.</exception>
+    /// <exception cref="NotSupportedException">The native library lacks LRP.</exception>
+    /// <exception cref="InvalidOperationException">AES failed.</exception>
     public static void Cmac(ReadOnlySpan<byte> key, uint index, ReadOnlySpan<byte> data,
         Span<byte> output)
     {

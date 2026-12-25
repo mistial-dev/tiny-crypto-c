@@ -1840,14 +1840,45 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cipher_clear(const TC_FFI_workspace* works
 
 enum { TC_FFI_CHACHA20 = 1, TC_FFI_SALSA20 = 2 };
 
-/** Evaluate AN12304 LRP with a 16-byte key, packed nibbles, and 16 bytes of output. */
+/**
+ * @brief Evaluate AN12304 LRP (algorithm 3) over packed nibbles.
+ * @param key AES-128 key of exactly 16 bytes.
+ * @param index Updated key index, 0 to 3.
+ * @param input (nibbles + 1) / 2 bytes, high nibble first.
+ * @param nibbles 0 to 32.
+ * @param finalize 1 applies the final step, 0 omits it. Other values are rejected.
+ * @param output Exactly 16 bytes, disjoint from key and input.
+ * @param capacity Size of output, 16.
+ * @return TC_FFI_OK. TC_FFI_ARGUMENT for invalid arguments, TC_FFI_UNSUPPORTED without
+ *         TC_ENABLE_LRP, or TC_FFI_ERROR if AES fails. A failure leaves output unchanged.
+ */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_lrp_eval(TC_FFI_bytes key, uint32_t index, TC_FFI_bytes input,
                                                size_t nibbles, uint32_t finalize, uint8_t* output,
                                                size_t capacity);
-/** Transform complete LRICB blocks in place, starting at the supplied 32-bit counter. */
+/**
+ * @brief LRICB over complete blocks in place (AN12304 algorithms 4 and 5).
+ * @param key AES-128 key of exactly 16 bytes, disjoint from data.
+ * @param index Updated key index, 0 to 3.
+ * @param counter Counter of the first block. Never reuse a value under one key.
+ * @param direction TC_FFI_ENCRYPT or TC_FFI_DECRYPT.
+ * @param data A multiple of 16 bytes. May be empty.
+ * @param length Size of data.
+ * @return TC_FFI_OK. TC_FFI_ARGUMENT for invalid arguments, TC_FFI_LIMIT when a block would
+ *         need a counter above 2^32 - 1, or TC_FFI_UNSUPPORTED without TC_ENABLE_LRP. These
+ *         leave data unchanged. TC_FFI_ERROR if AES fails, with data wiped.
+ */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_lrp_crypt(TC_FFI_bytes key, uint32_t index, uint32_t counter,
                                                 uint32_t direction, uint8_t* data, size_t length);
-/** Compute the full 16-byte AN12304 CMAC. */
+/**
+ * @brief Full 16-byte LRP-CMAC (AN12304 algorithm 6).
+ * @param key AES-128 key of exactly 16 bytes.
+ * @param index Updated key index, 0 to 3.
+ * @param message Bytes to authenticate, any length.
+ * @param output Exactly 16 bytes, disjoint from key and message.
+ * @param capacity Size of output, 16.
+ * @return TC_FFI_OK. TC_FFI_ARGUMENT for invalid arguments, TC_FFI_UNSUPPORTED without
+ *         TC_ENABLE_LRP, or TC_FFI_ERROR if AES fails. A failure leaves output unchanged.
+ */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_lrp_cmac(TC_FFI_bytes key, uint32_t index,
                                                TC_FFI_bytes message, uint8_t* output,
                                                size_t capacity);

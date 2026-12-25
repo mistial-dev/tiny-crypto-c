@@ -678,6 +678,20 @@ the block primitive swapped, so `C_i = D_K(P_i XOR C_{i-1})` and `P_i = E_K(C_i)
 Some card protocols send data this way. The IV, chaining, length and failure rules match
 `TC_DES_CBC_encrypt` and `TC_DES_CBC_decrypt`.
 
+## Blowfish and LRP
+
+Both are off by default. `TINY_CRYPTO_ENABLE_BLOWFISH=ON` adds `<tiny_crypto/blowfish.h>` for
+reading existing data: single blocks and unpadded CBC decryption with a 1 to 56 byte key. Its
+`struct TC_Blowfish_ctx` takes about 4 KiB. S-box lookups depend on secret data, so run time can
+leak it through a data cache.
+
+`TINY_CRYPTO_ENABLE_LRP=ON` (with AES) adds `<tiny_crypto/lrp.h>`, the NXP AN12304 primitives of
+NTAG 424 DNA and DESFire EV3: evaluation, LRICB over whole blocks and a 16-byte CMAC. The caller
+allocates counters, pads and truncates tags. `TC_LRP_LRICB_crypt` returns `TC_RESULT_LIMIT` before
+a counter passes 2^32 - 1.
+
+Wipe each context with `TC_Blowfish_clear` or `TC_LRP_clear`. The headers give each failure state.
+
 ## DES and TDEA
 
 Enable `TINY_CRYPTO_ENABLE_DES=ON` and include `<tiny_crypto/des.h>`. One `struct TC_DES_ctx` serves
