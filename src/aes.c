@@ -660,19 +660,13 @@ TC_status tc_aes_inverse_rounds(state_t* state, const uint8_t* round_key, uint8_
 #endif
 
 #if TC_AES_CAVP
-/* One block in place with a freshly scheduled key. */
+/* Check the AESAVS key and block sizes before the single block operation. */
 static TC_status tc_aes_cavp_block(TC_bytes key, TC_buffer block, int decrypt)
 {
-  struct TC_AES_key_ctx schedule;
-  TC_status status;
-  if (block.data == NULL || block.capacity != TC_AES_BLOCKLEN)
+  if (block.data == NULL || block.capacity != TC_AES_BLOCKLEN || key.length != TC_AES_KEYLEN ||
+      !tc_internal_span_valid(key.data, key.length))
     return TC_ERROR;
-  status = TC_AES_key_init(&schedule, key);
-  if (status == TC_OK)
-    status = decrypt ? tc_aes_inverse_rounds((state_t*)block.data, schedule.round_key, Nr)
-                     : tc_aes_cipher((state_t*)block.data, schedule.round_key);
-  TC_AES_key_ctx_clear(&schedule);
-  return status;
+  return tc_aes_single_block(key, block.data, decrypt);
 }
 
 TC_status TC_AES_CAVP_encrypt_block(TC_bytes key, TC_buffer block)
