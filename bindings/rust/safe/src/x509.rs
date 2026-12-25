@@ -154,7 +154,9 @@ pub use signature::*;
     tc_capability = "x509-ocsp-verify",
     tc_capability = "x509-crl-read",
     tc_capability = "x509-crl-index",
-    tc_capability = "x509-ocsp-read"
+    tc_capability = "x509-ocsp-read",
+    tc_x509_anchor,
+    tc_x509_store_snapshot
 ))]
 mod time;
 #[cfg(any(
@@ -167,7 +169,9 @@ mod time;
     tc_capability = "x509-ocsp-verify",
     tc_capability = "x509-crl-read",
     tc_capability = "x509-crl-index",
-    tc_capability = "x509-ocsp-read"
+    tc_capability = "x509-ocsp-read",
+    tc_x509_anchor,
+    tc_x509_store_snapshot
 ))]
 pub use time::UtcTime;
 #[cfg(any(

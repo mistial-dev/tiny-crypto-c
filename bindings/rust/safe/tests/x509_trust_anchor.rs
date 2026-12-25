@@ -139,6 +139,10 @@ fn certificate_conversion_rejects_reversed_validity() {
     let anchor = trust_anchor::from_certificate_der(&der, LIMITS, &mut workspace).unwrap();
     assert!(anchor.subject.unwrap().ends_with(b"\x0c\x01A"));
     assert!(matches!(anchor.public_key.kind, PublicKeyKind::Rsa { .. }));
+    // Path validation needs the version and period to check the anchor.
+    let certificate = anchor.certificate.unwrap();
+    assert_eq!(certificate.version.get(), 3);
+    assert!(certificate.not_before.date() < certificate.not_after.date());
     assert_eq!(
         trust_anchor::from_certificate_der(&reversed, LIMITS, &mut workspace),
         Err(Error::Invalid)

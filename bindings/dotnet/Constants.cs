@@ -1204,7 +1204,7 @@ public static class NativeConstants
     /// <summary>Use thisUpdate as the ordering field even when CRL numbers are present. See <c>TC_X509_CRL_ORDER_THIS_UPDATE</c>.</summary>
     public const int X509CrlOrderThisUpdate = 1;
     /// <summary>Number of extension bits tracked per certificate in each path summary mask. See <c>TC_X509_EXTENSION_SUMMARY_SLOTS</c>.</summary>
-    public const int X509ExtensionSummarySlots = 9;
+    public const int X509ExtensionSummarySlots = 11;
     /// <summary>Number of borrowed extension values per certificate in the path workspace. See <c>TC_X509_EXTENSION_SUMMARY_VALUES</c>.</summary>
     public const int X509ExtensionSummaryValues = 5;
     /// <summary>Default work budget in units for native signature verification. See <c>TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK</c>.</summary>
@@ -1221,20 +1221,22 @@ public static class NativeConstants
     public const int X509OcspTryLater = 3;
     /// <summary>The OCSP responder declined authorization for this request. See <c>TC_X509_OCSP_UNAUTHORIZED</c>.</summary>
     public const int X509OcspUnauthorized = 6;
-    /// <summary>Ignore the validity period of an anchor certificate. See <c>TC_X509_PATH_ALLOW_EXPIRED_ANCHOR</c>.</summary>
+    /// <summary>Ignore the validity period of an anchor certificate. A retired root then stays trusted until its record is removed. See <c>TC_X509_PATH_ALLOW_EXPIRED_ANCHOR</c>.</summary>
     public const int X509PathAllowExpiredAnchor = 1024;
-    /// <summary>Accept an anchor certificate whose basicConstraints says cA FALSE. See <c>TC_X509_PATH_ALLOW_NON_CA_ANCHOR</c>.</summary>
+    /// <summary>Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions marked non-critical. The constraints still apply. The PIV, PIV-I, CIV and TWIC card validators set this themselves. See <c>TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS</c>.</summary>
+    public const int X509PathAllowNoncriticalConstraints = 32768;
+    /// <summary>Accept an anchor certificate whose basicConstraints says cA FALSE. Its key was issued for another purpose, and whoever holds it can issue certificates this path accepts. See <c>TC_X509_PATH_ALLOW_NON_CA_ANCHOR</c>.</summary>
     public const int X509PathAllowNonCaAnchor = 2048;
-    /// <summary>Accept certificates that break the RFC 5280 section 4 profile. See <c>TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS</c>.</summary>
+    /// <summary>Accept certificates that break the RFC 5280 section 4 profile, such as an intermediate or anchor without a critical basicConstraints extension. Signatures, validity, names, policies and cA are still checked. See <c>TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS</c>.</summary>
     public const int X509PathAllowProfileViolations = 512;
-    /// <summary>Accept certificate signatures over SHA-1. See <c>TC_X509_PATH_ALLOW_SHA1</c>.</summary>
+    /// <summary>Accept signatures over SHA-1. Chosen-prefix collisions let an attacker prepare two certificates that share one signature. See <c>TC_X509_PATH_ALLOW_SHA1</c>.</summary>
     public const int X509PathAllowSha1 = 4096;
-    /// <summary>Accept keys below 112-bit strength. See <c>TC_X509_PATH_ALLOW_WEAK_KEYS</c>.</summary>
+    /// <summary>Accept keys below 112-bit strength: RSA under 2048 bits and curves under 224 bits. The build must also support the size. See <c>TC_X509_PATH_ALLOW_WEAK_KEYS</c>.</summary>
     public const int X509PathAllowWeakKeys = 8192;
     /// <summary>The operation failed. Check the function's input and state requirements. See <c>TC_X509_PATH_ERROR</c>.</summary>
     public const int X509PathError = -6;
-    /// <summary>Every certificate check exception bit. See <c>TC_X509_PATH_EXCEPTIONS</c>.</summary>
-    public const int X509PathExceptions = 15872;
+    /// <summary>Every certificate path exception bit. Each one accepts paths that the default checks reject. See <c>TC_X509_PATH_EXCEPTIONS</c>.</summary>
+    public const int X509PathExceptions = 48640;
     /// <summary>Inhibit use of anyPolicy during certificate policy processing. See <c>TC_X509_PATH_INHIBIT_ANY_POLICY</c>.</summary>
     public const int X509PathInhibitAnyPolicy = 4;
     /// <summary>Require an explicit purpose match when extended key usage is present. See <c>TC_X509_PATH_INHIBIT_ANY_PURPOSE</c>.</summary>
@@ -1931,7 +1933,7 @@ public static class HostConstants
     /// <summary>Number of fields in X.509 time. See <c>TC_FFI_X509_TIME_FIELDS</c>.</summary>
     public const int X509TimeFields = 6;
     /// <summary>Number of output entries in the X.509 trust anchor layout. See <c>TC_FFI_X509_TRUST_ANCHOR_ENTRIES</c>.</summary>
-    public const int X509TrustAnchorEntries = 39;
+    public const int X509TrustAnchorEntries = 52;
     /// <summary>Number of output entries in the X.509 usage layout. See <c>TC_FFI_X509_USAGE_ENTRIES</c>.</summary>
     public const int X509UsageEntries = 1;
 }

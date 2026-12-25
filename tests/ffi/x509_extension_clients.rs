@@ -523,6 +523,7 @@ fn check_ocsp(mode: &str) {
 fn check_trust_anchors(mode: &str) {
     use super::{
         ffi::{TC_FFI_ARGUMENT, TC_FFI_VALIDATION_MAX_ANCHORS},
+        validation::UtcTime,
         x509_trust_anchor::{read_trust_anchors, NamedCurve, PublicKeyKind},
     };
     let input = decode_hex("3015a2133011300c300506032a03040303000102040101");
@@ -559,6 +560,7 @@ fn check_trust_anchors(mode: &str) {
     assert!(info.path_length.is_none());
     assert!(info.extensions.is_none());
     assert!(info.certificate_extensions.is_none());
+    assert!(info.certificate.is_none());
     let pair = [&[0x30, 42][..], &input[2..], &input[2..]].concat();
     let two = read_trust_anchors(&pair, limits, 2).unwrap();
     assert_eq!(two.len(), 2);
@@ -618,6 +620,19 @@ fn check_trust_anchors(mode: &str) {
     assert!(anchor.subject.is_some());
     assert!(anchor.allows_crl_signing);
     assert!(anchor.certificate_extensions.is_some());
+    // RFC 5280 certificate fields that path validation compares for an anchor.
+    let certificate = anchor.certificate.unwrap();
+    assert_eq!(certificate.version.get(), 3);
+    let at = |year, month, day| UtcTime {
+        year,
+        month,
+        day,
+        hour: 8,
+        minute: 30,
+        second: 0,
+    };
+    assert_eq!(certificate.not_before, at(2010, 1, 1));
+    assert_eq!(certificate.not_after, at(2030, 12, 31));
     assert_eq!(anchor.public_key.bits.unwrap().get(), 2048);
     let PublicKeyKind::Rsa {
         modulus,

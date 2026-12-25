@@ -1203,7 +1203,7 @@ class Native:
     """Order CRLs by CRL number."""
     X509_CRL_ORDER_THIS_UPDATE = 1
     """Use thisUpdate as the ordering field even when CRL numbers are present."""
-    X509_EXTENSION_SUMMARY_SLOTS = 9
+    X509_EXTENSION_SUMMARY_SLOTS = 11
     """Number of extension bits tracked per certificate in each path summary mask."""
     X509_EXTENSION_SUMMARY_VALUES = 5
     """Number of borrowed extension values per certificate in the path workspace."""
@@ -1222,19 +1222,21 @@ class Native:
     X509_OCSP_UNAUTHORIZED = 6
     """The OCSP responder declined authorization for this request."""
     X509_PATH_ALLOW_EXPIRED_ANCHOR = 1024
-    """Ignore the validity period of an anchor certificate."""
+    """Ignore the validity period of an anchor certificate. A retired root then stays trusted until its record is removed."""
+    X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS = 32768
+    """Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions marked non-critical. The constraints still apply. The PIV, PIV-I, CIV and TWIC card validators set this themselves."""
     X509_PATH_ALLOW_NON_CA_ANCHOR = 2048
-    """Accept an anchor certificate whose basicConstraints says cA FALSE."""
+    """Accept an anchor certificate whose basicConstraints says cA FALSE. Its key was issued for another purpose, and whoever holds it can issue certificates this path accepts."""
     X509_PATH_ALLOW_PROFILE_VIOLATIONS = 512
-    """Accept certificates that break the RFC 5280 section 4 profile."""
+    """Accept certificates that break the RFC 5280 section 4 profile, such as an intermediate or anchor without a critical basicConstraints extension. Signatures, validity, names, policies and cA are still checked."""
     X509_PATH_ALLOW_SHA1 = 4096
-    """Accept certificate signatures over SHA-1."""
+    """Accept signatures over SHA-1. Chosen-prefix collisions let an attacker prepare two certificates that share one signature."""
     X509_PATH_ALLOW_WEAK_KEYS = 8192
-    """Accept keys below 112-bit strength."""
+    """Accept keys below 112-bit strength: RSA under 2048 bits and curves under 224 bits. The build must also support the size."""
     X509_PATH_ERROR = -6
     """The operation failed. Check the function's input and state requirements."""
-    X509_PATH_EXCEPTIONS = 15872
-    """Every certificate check exception bit."""
+    X509_PATH_EXCEPTIONS = 48640
+    """Every certificate path exception bit. Each one accepts paths that the default checks reject."""
     X509_PATH_INHIBIT_ANY_POLICY = 4
     """Inhibit use of anyPolicy during certificate policy processing."""
     X509_PATH_INHIBIT_ANY_PURPOSE = 32
@@ -1930,7 +1932,7 @@ class Host:
     """Number of output entries in the X.509 SKI layout."""
     X509_TIME_FIELDS = 6
     """Number of fields in X.509 time."""
-    X509_TRUST_ANCHOR_ENTRIES = 39
+    X509_TRUST_ANCHOR_ENTRIES = 52
     """Number of output entries in the X.509 trust anchor layout."""
     X509_USAGE_ENTRIES = 1
     """Number of output entries in the X.509 usage layout."""

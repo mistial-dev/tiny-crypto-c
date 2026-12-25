@@ -100,7 +100,7 @@ pub fn verify_signature(
 }
 
 /// Trusted evaluation time in whole seconds. Native validation checks calendar bounds.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct UtcTime {
     /// Calendar year.
     pub year: u16,
