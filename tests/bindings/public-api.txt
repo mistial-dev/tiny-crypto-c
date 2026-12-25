@@ -219,7 +219,7 @@ TC_FFI_cms_path_build int32_t (TC_FFI_bytes, const TC_FFI_cms_request *, TC_FFI_
 TC_FFI_cms_signed_attributes_read int32_t (TC_FFI_bytes, uint32_t, uint32_t, uint32_t, TC_FFI_limits, size_t *, size_t *, size_t) [Python, .NET, Rust raw ABI]
 TC_FFI_cms_signed_data_read int32_t (const uint8_t *, size_t, uint32_t, TC_FFI_limits, size_t *, size_t *, size_t) [Python, .NET, Rust raw ABI]
 TC_FFI_cms_signer_info_read int32_t (const uint8_t *, size_t, uint32_t, TC_FFI_limits, size_t *, size_t *, size_t) [Python, .NET, Rust raw ABI]
-TC_FFI_cms_signer_verify int32_t (TC_FFI_bytes, TC_FFI_bytes, TC_FFI_bytes, TC_FFI_bytes, uint32_t, uint32_t, uint32_t, uint32_t, TC_FFI_limits, size_t *) [Python, .NET, Rust raw ABI]
+TC_FFI_cms_signer_verify int32_t (TC_FFI_bytes, TC_FFI_bytes, TC_FFI_bytes, TC_FFI_bytes, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, TC_FFI_bytes, TC_FFI_limits, size_t *) [Python, .NET, Rust raw ABI]
 TC_FFI_cms_signers_read int32_t (const uint8_t *, size_t, uint32_t, TC_FFI_limits, size_t *, size_t *, size_t, size_t *) [Python, .NET, Rust raw ABI]
 TC_FFI_cms_validate int32_t (TC_FFI_bytes, const TC_FFI_cms_request *, const TC_FFI_trust *, size_t, const TC_FFI_workspace *, TC_FFI_validation_report *) [Python, .NET, Rust raw ABI]
 TC_FFI_crc16_update int32_t (uint16_t *, const uint8_t *, size_t) [Python, .NET, Rust raw ABI]

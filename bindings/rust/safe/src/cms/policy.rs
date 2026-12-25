@@ -39,8 +39,9 @@ pub enum AttributeOids {
 pub enum OtherAttributes {
     /// Reject unrecognized attributes.
     Reject,
-    /// Skip cmsAlgorithmProtection, signingCertificate and signingCertificateV2
-    /// when each has a single SEQUENCE value.
+    /// Accept cmsAlgorithmProtection, signingCertificate and signingCertificateV2
+    /// when each has a single SEQUENCE value. Signature verification compares
+    /// them with the SignerInfo and the signer certificate.
     SkipListed,
     /// Also skip unknown types with nonempty value sets. Repeated types and
     /// unsupported card aliases still fail.
@@ -135,6 +136,11 @@ pub struct VerificationPolicy {
     /// can then sign. Signature-only verification takes a key and reads no
     /// certificate usage.
     pub allow_any_signer_key_usage: bool,
+    /// Skip the comparison of signingCertificate and signingCertificateV2
+    /// (RFC 5035) with the certificate that verified the signature. `false`
+    /// compares. Set `true` only when the application compares the attribute
+    /// itself, because another certificate for the same key is then accepted.
+    pub allow_unchecked_signing_certificate: bool,
 }
 
 #[cfg(any(tc_cms_verify, tc_cms_signer_path, tc_piv_cms))]
@@ -145,6 +151,7 @@ impl Default for VerificationPolicy {
             attributes: AttributePolicy::new(AttributeEncoding::Der),
             allow_absent_rsa_parameters: false,
             allow_any_signer_key_usage: false,
+            allow_unchecked_signing_certificate: false,
         }
     }
 }
@@ -168,6 +175,10 @@ impl VerificationPolicy {
         }
         if self.allow_any_signer_key_usage {
             policy.signer_key_usage = sys::TC_CMS_signer_key_usage_TC_CMS_SIGNER_KEY_USAGE_ANY;
+        }
+        if self.allow_unchecked_signing_certificate {
+            policy.signing_certificate =
+                sys::TC_CMS_signing_certificate_TC_CMS_SIGNING_CERTIFICATE_UNCHECKED;
         }
         Ok(policy)
     }

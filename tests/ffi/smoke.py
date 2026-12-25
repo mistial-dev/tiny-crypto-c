@@ -4571,7 +4571,8 @@ def check_cms_signer_rules(crypto, full):
     """Signer rules replayed from tests/vectors/cms/signer."""
     from datetime import datetime, timezone
 
-    from tiny_crypto import Trust, ValidationError
+    from tiny_crypto import (CmsAttributeEncoding, CmsAttributeOids, CmsInput,
+                             CmsOtherAttributes, ParseLimits, Trust, ValidationError)
 
     if not full:
         return
@@ -4594,6 +4595,37 @@ def check_cms_signer_rules(crypto, full):
     expect("signer keyUsage opt-out",
            validate("key-encipherment.p7s", allow_any_signer_key_usage=True).revocation_checked, True)
     rejects(TypeError, lambda: validate("signing.p7s", allow_any_signer_key_usage=1))
+
+    # RFC 5035 and RFC 6211 attributes are compared with the signer.
+    unchecked = {"allow_unchecked_signing_certificate": True}
+    expect("bound CMS signer", validate("bound.p7s").revocation_checked, True)
+    rejects(ValidationError, validate, "certificate-mismatch.p7s")
+    expect("signing-certificate opt-out",
+           validate("certificate-mismatch.p7s", **unchecked).revocation_checked, True)
+    rejects(ValidationError, lambda: validate("algorithm-mismatch.p7s", **unchecked))
+    rejects(TypeError, lambda: validate("bound.p7s", allow_unchecked_signing_certificate=1))
+
+    limits = ParseLimits(8192, 8192, 256, 24, 1_000_000)
+    attributes = crypto.cms_signed_attributes(
+        bytes(crypto.cms_signer_info(read("bound.signer"), limits).signed_attributes), limits,
+        encoding=CmsAttributeEncoding.DER, oids=CmsAttributeOids.CMS,
+        other=CmsOtherAttributes.SKIP_LISTED)
+    expect("bound CMS attributes",
+           (attributes.signing_certificate, attributes.signing_certificate_v2 is not None,
+            attributes.algorithm_protection is not None), (None, True, True))
+
+    def verify(name, **options):
+        return crypto.cms_signer_verify(read(name), data, read("signer.spki"), b"signer rules",
+                                        CmsInput.RAW, limits, **options)
+
+    signing, other = read("signing.cer"), read("key-encipherment.cer")
+    expect("bound signature", verify("bound.signer", signer_certificate=signing), True)
+    # The other certificate holds the same key, so only the attribute rejects it.
+    expect("substituted certificate", verify("bound.signer", signer_certificate=other), False)
+    rejects(NotImplementedError, verify, "bound.signer")
+    expect("unchecked signature", verify("bound.signer", **unchecked), True)
+    expect("algorithm protection",
+           verify("algorithm-mismatch.signer", signer_certificate=signing), False)
 
 
 def check_cms_attributes(crypto, full):

@@ -469,7 +469,12 @@ enum {
  * (RFC 8550 section 4.4.2). ANY opts out of that rule, so an encryption or CA
  * certificate can sign. Use ANY only with a usage rule of your own. */
 enum { TC_FFI_CMS_SIGNER_KEY_USAGE_SIGNING = 0, TC_FFI_CMS_SIGNER_KEY_USAGE_ANY = 1 };
-enum { TC_FFI_CMS_ATTRIBUTE_ENTRIES = 24, TC_FFI_CMS_MAX_DIGEST = 64 };
+/** Comparison of signingCertificate and signingCertificateV2 (RFC 5035) with
+ * the certificate that verified the signature. CHECK rejects a mismatch.
+ * UNCHECKED opts out, so nothing binds the signature to one certificate of the
+ * signing key. */
+enum { TC_FFI_CMS_SIGNING_CERTIFICATE_CHECK = 0, TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED = 1 };
+enum { TC_FFI_CMS_ATTRIBUTE_ENTRIES = 30, TC_FFI_CMS_MAX_DIGEST = 64 };
 
 /** Check the selected digest OID contents and optional encoded parameters
  * against the original digestAlgorithms SET. Only OK writes a TC_FFI_SHA*
@@ -482,7 +487,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_digest_algorithms_check(
  * has_signing_time, year, month, day, hour, minute, second, SET tag, then
  * offset/length pairs for content type OID contents, message digest value,
  * original signature input after the tag, S/MIME capabilities, signer Name,
- * FASC-N OID, FASC-N OCTET STRING and entryUUID OCTET STRING. SIZE_MAX marks
+ * FASC-N OID, FASC-N OCTET STRING, entryUUID OCTET STRING, SigningCertificate,
+ * SigningCertificateV2 and CMSAlgorithmProtection. SIZE_MAX marks
  * an absent field. The signature covers the returned tag and suffix in order.
  * Signing time is a signer assertion. Keep the original input stable. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_signed_attributes_read(TC_FFI_bytes encoded,
@@ -498,7 +504,7 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_signed_attributes_read(TC_FFI_bytes en
  * layouts, then the certificate offset/length and match (SIZE_MAX if omitted).
  * Attribute offsets refer to the SignerInfo signedAttrs field. All other
  * offsets refer to encoded. Verify signature and trust separately. */
-enum { TC_FFI_PIV_CMS_ENTRIES = 65 };
+enum { TC_FFI_PIV_CMS_ENTRIES = 71 };
 /** Decode the signed object's fields under the selected profile and OID policy. Verify the
  * signature separately. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_cms_read(TC_FFI_bytes encoded, uint32_t kind,
@@ -1704,14 +1710,15 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_cvc_validate(
  * trust->compatibility selects CRL order and CMS encoding. The OID and
  * other-attribute policies follow TC_FFI_cms_signed_attributes_read.
  * signer_key_usage takes TC_FFI_CMS_SIGNER_KEY_USAGE_*, and zero applies the
- * signing rule. Same scratch and evidence rules as X.509 validation.
+ * signing rule. signing_certificate takes TC_FFI_CMS_SIGNING_CERTIFICATE_*,
+ * and zero compares. Same scratch and evidence rules as X.509 validation.
  * On success anchor_index is SIZE_MAX. */
 typedef struct {
   TC_FFI_bytes expected_type, signer;
   const TC_FFI_bytes* detached;
   size_t detached_count, signer_index;
   uint32_t attribute_oids, other_attributes;
-  uint32_t signer_key_usage;
+  uint32_t signer_key_usage, signing_certificate;
 } TC_FFI_cms_request;
 /** Evaluate the signed message against the supplied trust configuration and requested checks.
  * Inspect the report for the outcome. */
@@ -1724,13 +1731,16 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_validate(TC_FFI_bytes encoded,
 enum { TC_FFI_CMS_INPUT_RAW = 0, TC_FFI_CMS_INPUT_OCTETS = 1, TC_FFI_CMS_INPUT_DIGEST = 2 };
 /** Verify one encoded SignerInfo with the supplied DER SubjectPublicKeyInfo.
  * Pass raw bytes, a complete OCTET STRING or a precomputed digest. The caller
- * checks the signer identity, digest listing, key trust and revocation. */
-TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_signer_verify(TC_FFI_bytes encoded,
-                                                        TC_FFI_bytes content_type,
-                                                        TC_FFI_bytes spki, TC_FFI_bytes input,
-                                                        uint32_t kind, uint32_t compatibility,
-                                                        uint32_t oids, uint32_t other,
-                                                        TC_FFI_limits limits, size_t* work);
+ * checks the signer identity, digest listing, key trust and revocation.
+ * signer_certificate is the DER certificate holding spki, or empty. Under
+ * TC_FFI_CMS_SIGNING_CERTIFICATE_CHECK a signing-certificate attribute must
+ * match it, and with no certificate such a signer returns UNSUPPORTED. A
+ * cmsAlgorithmProtection attribute is compared under either value. */
+TC_FFI_API int32_t TC_FFI_CALL
+TC_FFI_cms_signer_verify(TC_FFI_bytes encoded, TC_FFI_bytes content_type, TC_FFI_bytes spki,
+                         TC_FFI_bytes input, uint32_t kind, uint32_t compatibility, uint32_t oids,
+                         uint32_t other, uint32_t signing_certificate,
+                         TC_FFI_bytes signer_certificate, TC_FFI_limits limits, size_t* work);
 
 /** Build a signer path without checking revocation. An empty digest selects
  * ContentInfo. A nonempty digest selects SignerInfo and optional embedded

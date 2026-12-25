@@ -176,6 +176,7 @@ fn read_policy(envelope: sys::TC_CMS_envelope_encoding) -> sys::TC_CMS_verificat
         attribute_oids: sys::TC_CMS_attribute_oids_TC_CMS_ATTRIBUTE_OIDS_CMS,
         other_attributes: sys::TC_CMS_other_attributes_TC_CMS_OTHER_ATTRIBUTES_SKIP_LISTED,
         signer_key_usage: sys::TC_CMS_signer_key_usage_TC_CMS_SIGNER_KEY_USAGE_SIGNING,
+        signing_certificate: sys::TC_CMS_signing_certificate_TC_CMS_SIGNING_CERTIFICATE_CHECK,
     }
 }
 

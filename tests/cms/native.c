@@ -174,7 +174,8 @@ TC_TEST(content_signature)
                                {.attributes = mode, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                                &key,
                                &provider,
-                               &limits},
+                               &limits,
+                               {NULL, 0}},
                            (TC_bytes){digest, sizeof digest}, &verification, &verification_work),
                        ==, TC_X509_SIGNATURE_VALID);
       {
@@ -191,10 +192,14 @@ TC_TEST(content_signature)
         munit_assert_int(
             tc_cms_signer_verify(
                 &(TC_CMS_signer_verify_request){
-                    &info, (TC_bytes){content_type, sizeof content_type},
+                    &info,
+                    (TC_bytes){content_type, sizeof content_type},
                     (TC_CMS_verification_policy){.attributes = mode,
                                                  .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
-                    &key, &retry_provider, &limits},
+                    &key,
+                    &retry_provider,
+                    &limits,
+                    {NULL, 0}},
                 (TC_bytes){digest, sizeof digest}, TC_CMS_VERIFY_DIGEST, &verification,
                 &verification_work, NULL, &cache),
             ==, TC_X509_SIGNATURE_INVALID);
@@ -203,10 +208,14 @@ TC_TEST(content_signature)
         munit_assert_int(
             tc_cms_signer_verify(
                 &(TC_CMS_signer_verify_request){
-                    &info, (TC_bytes){content_type, sizeof content_type},
+                    &info,
+                    (TC_bytes){content_type, sizeof content_type},
                     (TC_CMS_verification_policy){.attributes = mode,
                                                  .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
-                    &key, &retry_provider, &limits},
+                    &key,
+                    &retry_provider,
+                    &limits,
+                    {NULL, 0}},
                 (TC_bytes){digest, sizeof digest}, TC_CMS_VERIFY_DIGEST, &verification,
                 &verification_work, NULL, &cache),
             ==, TC_X509_SIGNATURE_VALID);
@@ -216,10 +225,14 @@ TC_TEST(content_signature)
         munit_assert_int(
             tc_cms_signer_verify(
                 &(TC_CMS_signer_verify_request){
-                    &info, (TC_bytes){content_type, sizeof content_type},
+                    &info,
+                    (TC_bytes){content_type, sizeof content_type},
                     (TC_CMS_verification_policy){.attributes = mode,
                                                  .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
-                    &key, &provider, &limits},
+                    &key,
+                    &provider,
+                    &limits,
+                    {NULL, 0}},
                 (TC_bytes){digest, sizeof digest}, TC_CMS_VERIFY_DIGEST, &verification,
                 &verification_work, NULL, NULL),
             ==, TC_X509_SIGNATURE_VALID);
@@ -236,7 +249,8 @@ TC_TEST(content_signature)
                                                  .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                                                 &key,
                                                 &provider,
-                                                &limits},
+                                                &limits,
+                                                {NULL, 0}},
                 (TC_bytes){digest, sizeof digest}, &verification, &verification_work),
             ==, TC_X509_SIGNATURE_INVALID);
       }
@@ -249,7 +263,8 @@ TC_TEST(content_signature)
                                {.attributes = mode, .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                                &key,
                                &provider,
-                               &limits},
+                               &limits,
+                               {NULL, 0}},
                            (TC_bytes){digest, sizeof digest}, &verification, &verification_work),
                        ==, TC_X509_SIGNATURE_INVALID);
     }
@@ -360,20 +375,28 @@ TC_TEST(rsa_signature)
       memcpy(encoded_signature + HEADER_BYTES, signature, signature_length);
       info.signature = (TC_bytes){encoded_signature, signature_length + HEADER_BYTES};
       size_t work = WORK_BUDGET;
-      munit_assert_int(
-          TC_CMS_signer_verify_digest(
-              &(TC_CMS_signer_verify_request){&info, (TC_bytes){data_type, sizeof data_type},
-                                              cms_policy, &key, &provider, &limits},
-              (TC_bytes){digest, sizeof digest}, &verification, &work),
-          ==, TC_X509_SIGNATURE_VALID);
+      munit_assert_int(TC_CMS_signer_verify_digest(
+                           &(TC_CMS_signer_verify_request){&info,
+                                                           (TC_bytes){data_type, sizeof data_type},
+                                                           cms_policy,
+                                                           &key,
+                                                           &provider,
+                                                           &limits,
+                                                           {NULL, 0}},
+                           (TC_bytes){digest, sizeof digest}, &verification, &work),
+                       ==, TC_X509_SIGNATURE_VALID);
       digest[0] ^= 1;
       work = WORK_BUDGET;
-      munit_assert_int(
-          TC_CMS_signer_verify_digest(
-              &(TC_CMS_signer_verify_request){&info, (TC_bytes){data_type, sizeof data_type},
-                                              cms_policy, &key, &provider, &limits},
-              (TC_bytes){digest, sizeof digest}, &verification, &work),
-          ==, TC_X509_SIGNATURE_INVALID);
+      munit_assert_int(TC_CMS_signer_verify_digest(
+                           &(TC_CMS_signer_verify_request){&info,
+                                                           (TC_bytes){data_type, sizeof data_type},
+                                                           cms_policy,
+                                                           &key,
+                                                           &provider,
+                                                           &limits,
+                                                           {NULL, 0}},
+                           (TC_bytes){digest, sizeof digest}, &verification, &work),
+                       ==, TC_X509_SIGNATURE_INVALID);
       digest[0] ^= 1;
       info.signature = (TC_bytes){NULL, 0};
     }
@@ -587,23 +610,27 @@ TC_TEST(signed_data)
                                                .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                                               &key,
                                               &provider,
-                                              &limits},
+                                              &limits,
+                                              {NULL, 0}},
               content_digest, &verification, &verification_work),
           ==, TC_X509_SIGNATURE_VALID);
       ExampleCMSVerifyWorkspace example;
       munit_assert_int(example_verify_cms_digest(&signer, container.content_type, content_digest,
-                                                 &key, &provider, WORK_BUDGET, &example),
+                                                 &key, &provider, (TC_bytes){NULL, 0}, WORK_BUDGET,
+                                                 &example),
                        ==, TC_X509_SIGNATURE_VALID);
       munit_assert_int(example_verify_cms_digest(&signer, container.content_type, content_digest,
-                                                 &key, &provider, 0, &example),
+                                                 &key, &provider, (TC_bytes){NULL, 0}, 0, &example),
                        ==, TC_X509_SIGNATURE_LIMIT);
       munit_assert_int(example_verify_cms_content(&signer, container.content_type,
                                                   container.content, TC_CMS_CONTENT_BER_OCTETS,
-                                                  &key, &provider, WORK_BUDGET, &example),
+                                                  &key, &provider, (TC_bytes){NULL, 0}, WORK_BUDGET,
+                                                  &example),
                        ==, TC_X509_SIGNATURE_VALID);
       munit_assert_int(example_verify_cms_content(&signer, container.content_type,
                                                   container.content, TC_CMS_CONTENT_BER_OCTETS,
-                                                  &key, &provider, 0, &example),
+                                                  &key, &provider, (TC_bytes){NULL, 0}, 0,
+                                                  &example),
                        ==, TC_X509_SIGNATURE_LIMIT);
       const size_t required = WORK_BUDGET - verification_work;
       verification_work = required;
@@ -615,7 +642,8 @@ TC_TEST(signed_data)
                                                .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                                               &key,
                                               &provider,
-                                              &limits},
+                                              &limits,
+                                              {NULL, 0}},
               content_digest, &verification, &verification_work),
           ==, TC_X509_SIGNATURE_VALID);
       munit_assert_size(verification_work, ==, 0);
@@ -628,7 +656,8 @@ TC_TEST(signed_data)
                                                .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                                               &key,
                                               &provider,
-                                              &limits},
+                                              &limits,
+                                              {NULL, 0}},
               content_digest, &verification, &verification_work),
           ==, TC_X509_SIGNATURE_LIMIT);
       digest[0] ^= 1;
@@ -641,7 +670,8 @@ TC_TEST(signed_data)
                                                .rsa_parameters = TC_CMS_RSA_PARAMETERS_NULL},
                                               &key,
                                               &provider,
-                                              &limits},
+                                              &limits,
+                                              {NULL, 0}},
               content_digest, &verification, &verification_work),
           ==, TC_X509_SIGNATURE_INVALID);
       digest[0] ^= 1;
@@ -721,20 +751,29 @@ TC_TEST(signed_data)
         const TC_CMS_signature_workspace verification = {
             {frames, FRAME_CAPACITY}, scratch, sizeof scratch};
         size_t verification_work = WORK_BUDGET;
-        munit_assert_int(TC_CMS_signer_verify_digest(
-                             &(TC_CMS_signer_verify_request){&parsed_chunks, container.content_type,
-                                                             cms_policy, &key, &provider, &limits},
-                             computed_content, &verification, &verification_work),
-                         ==, TC_X509_SIGNATURE_VALID);
+        munit_assert_int(
+            TC_CMS_signer_verify_digest(&(TC_CMS_signer_verify_request){&parsed_chunks,
+                                                                        container.content_type,
+                                                                        cms_policy,
+                                                                        &key,
+                                                                        &provider,
+                                                                        &limits,
+                                                                        {NULL, 0}},
+                                        computed_content, &verification, &verification_work),
+            ==, TC_X509_SIGNATURE_VALID);
         if (split && split < signature.length) {
           TC_CMS_signature_workspace short_workspace = verification;
           short_workspace.signature_capacity = signature.length - 1;
           verification_work = WORK_BUDGET;
           munit_assert_int(
-              TC_CMS_signer_verify_digest(
-                  &(TC_CMS_signer_verify_request){&parsed_chunks, container.content_type,
-                                                  cms_policy, &key, &provider, &limits},
-                  computed_content, &short_workspace, &verification_work),
+              TC_CMS_signer_verify_digest(&(TC_CMS_signer_verify_request){&parsed_chunks,
+                                                                          container.content_type,
+                                                                          cms_policy,
+                                                                          &key,
+                                                                          &provider,
+                                                                          &limits,
+                                                                          {NULL, 0}},
+                                          computed_content, &short_workspace, &verification_work),
               ==, TC_X509_SIGNATURE_LIMIT);
           munit_assert_ptr_equal(joined.data, scratch);
           scratch[joined.length - 1] ^= 1;
@@ -2219,7 +2258,8 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
                                               {.attribute_oids = TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC},
                                               &signer_certificate.public_key,
                                               &provider,
-                                              &limits},
+                                              &limits,
+                                              {NULL, 0}},
               (TC_bytes){digest, sizeof digest}, &verification, &work),
           ==, variant ? TC_X509_SIGNATURE_INVALID : TC_X509_SIGNATURE_VALID);
       if (variant == CHANGED_UUID)
@@ -2332,7 +2372,8 @@ TC_TEST(sp800_73_4_chuid_key_map_signature)
                                             {.attribute_oids = TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC},
                                             &parsed_certificate.public_key,
                                             &provider,
-                                            &limits},
+                                            &limits,
+                                            {NULL, 0}},
             (TC_bytes){digest, sizeof digest}, &signature, &work),
         ==, changed ? TC_X509_SIGNATURE_INVALID : TC_X509_SIGNATURE_VALID);
   }
@@ -2429,7 +2470,8 @@ TC_TEST(security_profile)
                                                 {.attribute_oids = TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC},
                                                 &parsed_certificate.public_key,
                                                 &provider,
-                                                &limits},
+                                                &limits,
+                                                {NULL, 0}},
                 object.envelope.content, TC_CMS_CONTENT_BER_OCTETS, &signature, &work),
             ==, TC_X509_SIGNATURE_VALID);
         const size_t changed =
@@ -2443,7 +2485,8 @@ TC_TEST(security_profile)
                                                 {.attribute_oids = TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC},
                                                 &parsed_certificate.public_key,
                                                 &provider,
-                                                &limits},
+                                                &limits,
+                                                {NULL, 0}},
                 object.envelope.content, TC_CMS_CONTENT_BER_OCTETS, &signature, &work),
             ==, TC_X509_SIGNATURE_INVALID);
         encoded[changed] ^= 1;

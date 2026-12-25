@@ -184,15 +184,23 @@ int32_t TC_FFI_CALL TC_FFI_x509_verify_signature(TC_FFI_bytes certificate, TC_FF
 #endif
 }
 
+static TC_CMS_signing_certificate ffi_signing_certificate(uint32_t value)
+{
+  return value == TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED ? TC_CMS_SIGNING_CERTIFICATE_UNCHECKED
+                                                           : TC_CMS_SIGNING_CERTIFICATE_CHECK;
+}
+
 int32_t TC_FFI_CALL TC_FFI_cms_signer_verify(TC_FFI_bytes encoded, TC_FFI_bytes content_type,
                                              TC_FFI_bytes spki, TC_FFI_bytes input, uint32_t kind,
                                              uint32_t compatibility, uint32_t oids, uint32_t other,
-                                             TC_FFI_limits limits, size_t* work)
+                                             uint32_t signing_certificate,
+                                             TC_FFI_bytes signer_certificate, TC_FFI_limits limits,
+                                             size_t* work)
 {
 #if TC_CMS_EXPOSE_SIGNERS && HOST_DIGEST &&                                                        \
     (TC_CMS_NEEDS_VERIFY_DIGEST || TC_CMS_NEEDS_VERIFY_CONTENT)
   const TC_bytes reads[] = {ffi_bytes(encoded), ffi_bytes(content_type), ffi_bytes(spki),
-                            ffi_bytes(input)};
+                            ffi_bytes(input), ffi_bytes(signer_certificate)};
   const TC_bytes write = {(const uint8_t*)work, sizeof *work};
   const uint32_t allowed = TC_FFI_COMPAT_CMS_BER_ENVELOPE | TC_FFI_COMPAT_CMS_BER_ATTRIBUTES |
                            TC_FFI_COMPAT_CMS_ABSENT_RSA_PARAMETERS;
@@ -202,7 +210,8 @@ int32_t TC_FFI_CALL TC_FFI_cms_signer_verify(TC_FFI_bytes encoded, TC_FFI_bytes 
                                 : TC_FFI_CMS_ATTRIBUTES_DER;
   if (!work || !content_type.length || kind > TC_FFI_CMS_INPUT_DIGEST ||
       (compatibility & ~allowed) || !ffi_cms_attributes(encoding, oids, other, &policy) ||
-      !tc_internal_writes_disjoint(&write, 1, reads, 4))
+      signing_certificate > TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED ||
+      !tc_internal_writes_disjoint(&write, 1, reads, 5))
     return TC_FFI_ARGUMENT;
   if ((kind == TC_FFI_CMS_INPUT_DIGEST && !TC_CMS_NEEDS_VERIFY_DIGEST) ||
       (kind != TC_FFI_CMS_INPUT_DIGEST && !TC_CMS_NEEDS_VERIFY_CONTENT))
@@ -212,6 +221,7 @@ int32_t TC_FFI_CALL TC_FFI_cms_signer_verify(TC_FFI_bytes encoded, TC_FFI_bytes 
   policy.rsa_parameters = compatibility & TC_FFI_COMPAT_CMS_ABSENT_RSA_PARAMETERS
                               ? TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT
                               : TC_CMS_RSA_PARAMETERS_NULL;
+  policy.signing_certificate = ffi_signing_certificate(signing_certificate);
   const TC_TLV_limits bounds = ffi_limits(limits);
   if (spki.length > bounds.max_input || tc_pki_work_charge(work, spki.length) != TC_TLV_OK)
     return TC_FFI_LIMIT;
@@ -232,8 +242,8 @@ int32_t TC_FFI_CALL TC_FFI_cms_signer_verify(TC_FFI_bytes encoded, TC_FFI_bytes 
     return ffi_result(status);
   signature_scratch scratch;
   const TC_X509_signature_provider provider = signature_provider(&scratch);
-  const TC_CMS_signer_verify_request request = {&signer, reads[1],  policy,
-                                                &key,    &provider, &bounds};
+  const TC_CMS_signer_verify_request request = {&signer,   reads[1], policy,  &key,
+                                                &provider, &bounds,  reads[4]};
 #if TC_CMS_NEEDS_VERIFY_DIGEST
   if (kind == TC_FFI_CMS_INPUT_DIGEST)
     return ffi_result(TC_CMS_signer_verify_digest(&request, reads[3], &workspace, work));
@@ -254,6 +264,8 @@ int32_t TC_FFI_CALL TC_FFI_cms_signer_verify(TC_FFI_bytes encoded, TC_FFI_bytes 
   (void)compatibility;
   (void)oids;
   (void)other;
+  (void)signing_certificate;
+  (void)signer_certificate;
   (void)limits;
   (void)work;
   return TC_FFI_UNSUPPORTED;
@@ -590,12 +602,14 @@ static int32_t validate(TC_FFI_bytes encoded, const TC_FFI_cms_request* cms,
         !ffi_cms_attributes(TC_FFI_CMS_ATTRIBUTES_DER, cms->attribute_oids, cms->other_attributes,
                             &policy) ||
         cms->signer_key_usage > TC_FFI_CMS_SIGNER_KEY_USAGE_ANY ||
+        cms->signing_certificate > TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED ||
         !tc_internal_writes_disjoint(writes, VALIDATION_WRITES, message, 3) ||
         !inputs_valid(writes, cms->detached, cms->detached_count, 1))
       return TC_FFI_ARGUMENT;
     policy.signer_key_usage = cms->signer_key_usage == TC_FFI_CMS_SIGNER_KEY_USAGE_ANY
                                   ? TC_CMS_SIGNER_KEY_USAGE_ANY
                                   : TC_CMS_SIGNER_KEY_USAGE_SIGNING;
+    policy.signing_certificate = ffi_signing_certificate(cms->signing_certificate);
   }
   validation_state* state = workspace->data;
   TC_result result = prepare(state, size, trust, policy, &work);

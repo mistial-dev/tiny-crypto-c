@@ -211,10 +211,11 @@ static void attributes_layout(const uint8_t* input, const TC_CMS_signed_attribut
   ffi_write_time(layout + 1, &time);
   /* RFC 5652 section 5.4 supplies the SET tag separately from the borrowed bytes. */
   layout[7] = attrs->signature_input[0].data[0];
-  const TC_bytes fields[] = {attrs->content_type,       attrs->message_digest,
-                             attrs->signature_input[1], attrs->smime_capabilities,
-                             attrs->signer_name,        attrs->fascn_oid,
-                             attrs->fascn_octets,       attrs->entry_uuid_octets};
+  const TC_bytes fields[] = {
+      attrs->content_type,           attrs->message_digest,      attrs->signature_input[1],
+      attrs->smime_capabilities,     attrs->signer_name,         attrs->fascn_oid,
+      attrs->fascn_octets,           attrs->entry_uuid_octets,   attrs->signing_certificate,
+      attrs->signing_certificate_v2, attrs->algorithm_protection};
   ffi_fields(input, fields, sizeof fields / sizeof *fields, layout + 8);
 }
 #endif

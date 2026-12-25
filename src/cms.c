@@ -20,6 +20,7 @@
 #include "cms_digest_internal.h"
 #include "hash_dispatch_internal.h"
 #include "cms_signature_internal.h"
+#include "cms_binding_internal.h"
 #include "pki_status_internal.h"
 #include "pki_hash_parts_internal.h"
 
@@ -230,9 +231,17 @@ static TC_TLV_result cms_signature_storage(const TC_CMS_signer_verify_request* r
   const TC_X509_public_key* key = request->key;
   TC_bytes signer_fields[TC_CMS_SIGNER_SPAN_COUNT];
   tc_cms_signer_spans(request->signer, signer_fields);
-  const TC_bytes fields[] = {
-      key->algorithm.oid, key->algorithm.parameters, key->key, key->modulus, key->exponent,
-      key->curve_oid,     request->content_type,     input};
+  if (!request->signer_certificate.data && request->signer_certificate.length)
+    return TC_TLV_ARGUMENT;
+  const TC_bytes fields[] = {key->algorithm.oid,
+                             key->algorithm.parameters,
+                             key->key,
+                             key->modulus,
+                             key->exponent,
+                             key->curve_oid,
+                             request->content_type,
+                             request->signer_certificate,
+                             input};
   tc_pki_storage_plan_begin(&plan, writes, 3, SIZE_MAX);
   TC_PKI_PLAN_WRITE(&plan, workspace->frames.data, workspace->frames.capacity);
   TC_PKI_PLAN_WRITE(&plan, workspace->signature, workspace->signature_capacity);
@@ -258,6 +267,47 @@ typedef struct {
   uint8_t* digest;
 } cms_hash_scratch;
 
+/* Compare the signed certificate identifiers and algorithm names with this
+ * candidate. digest is scratch for the certificate hash. */
+static TC_X509_signature_result cms_bound_attributes_check(
+    const TC_CMS_signer_verify_request* request, const tc_cms_bound_attributes* bound,
+    const tc_cms_signature_algorithm* algorithm, const TC_CMS_signature_workspace* workspace,
+    size_t* work, const cms_hash_scratch* scratch)
+{
+  const tc_pki_tree_workspace tree = {workspace->frames.data, workspace->frames.capacity, work};
+  const TC_TLV_profile profile =
+      request->policy.attributes == TC_CMS_ATTRIBUTES_DER ? TC_TLV_DER : TC_TLV_BER;
+  const TC_bytes identifiers[] = {bound->signing_certificate, bound->signing_certificate_v2};
+  TC_TLV_result checked;
+  int matched;
+  if (bound->algorithm_protection.data) {
+    checked = tc_cms_algorithm_protection_check(
+        bound->algorithm_protection, request->signer, request->key, algorithm, profile,
+        tc_cms_envelope_profile(request->policy), request->limits, &tree, &matched);
+    if (checked != TC_TLV_OK)
+      return tc_pki_signature_error(checked);
+    if (!matched)
+      return TC_X509_SIGNATURE_INVALID;
+  }
+  if (request->policy.signing_certificate == TC_CMS_SIGNING_CERTIFICATE_UNCHECKED)
+    return TC_X509_SIGNATURE_VALID;
+  for (size_t version = 0; version < sizeof identifiers / sizeof *identifiers; ++version) {
+    if (!identifiers[version].data)
+      continue;
+    /* Without the certificate the binding cannot be reported as checked. */
+    if (!request->signer_certificate.length)
+      return TC_X509_SIGNATURE_UNSUPPORTED;
+    checked = tc_cms_signing_certificate_check(
+        identifiers[version], version != 0, request->signer_certificate, profile, request->limits,
+        &tree, scratch->hash, scratch->digest, &matched);
+    if (checked != TC_TLV_OK)
+      return tc_pki_signature_error(checked);
+    if (!matched)
+      return TC_X509_SIGNATURE_INVALID;
+  }
+  return TC_X509_SIGNATURE_VALID;
+}
+
 /* Check the signed-attribute binding of digest and verify the signature with
  * the resolved algorithm. signer_name and cache follow tc_cms_signer_verify. */
 static TC_X509_signature_result cms_verify_digest(const TC_CMS_signer_verify_request* request,
@@ -280,17 +330,19 @@ static TC_X509_signature_result cms_verify_digest(const TC_CMS_signer_verify_req
   if (signer_name)
     *signer_name = (TC_bytes){NULL, 0};
   if (signer->signed_attributes.length) {
-    if (cache && cache->valid && cache->hash == algorithm->signature.hash) {
-      if (signer_name)
-        *signer_name = cache->signer_name;
+    const int cached = cache && cache->valid && cache->hash == algorithm->signature.hash;
+    tc_cms_bound_attributes bound;
+    if (cached) {
+      bound = cache->bound;
       signed_digest = (TC_bytes){cache->digest, cache->digest_length};
     } else {
       checked = tc_cms_signed_attributes_read(signer->signed_attributes, request->policy, limits,
                                               workspace->frames, work, &attributes);
       if (checked != TC_TLV_OK)
         return tc_pki_signature_error(checked);
-      if (signer_name)
-        *signer_name = attributes.signer_name;
+      bound = (tc_cms_bound_attributes){attributes.signer_name, attributes.signing_certificate,
+                                        attributes.signing_certificate_v2,
+                                        attributes.algorithm_protection};
       /* The entry checked the digest length against the content hash. */
       checked =
           tc_cms_content_digest_compare(&attributes, request->content_type, digest, work, &matched);
@@ -298,6 +350,15 @@ static TC_X509_signature_result cms_verify_digest(const TC_CMS_signer_verify_req
         return tc_pki_signature_error(checked);
       if (!matched)
         return TC_X509_SIGNATURE_INVALID;
+    }
+    if (signer_name)
+      *signer_name = bound.signer_name;
+    /* The content digest is compared, so its buffer is free for this check. */
+    const TC_X509_signature_result bindings =
+        cms_bound_attributes_check(request, &bound, algorithm, workspace, work, scratch);
+    if (bindings != TC_X509_SIGNATURE_VALID)
+      return bindings;
+    if (!cached) {
       if (!tc_hash_available(algorithm->signature.hash) ||
           !tc_hash_info_get(algorithm->signature.hash, &hash))
         return TC_X509_SIGNATURE_UNSUPPORTED;
@@ -305,7 +366,6 @@ static TC_X509_signature_result cms_verify_digest(const TC_CMS_signer_verify_req
            ++i)
         if (tc_pki_work_charge(work, attributes.signature_input[i].length) != TC_TLV_OK)
           return TC_X509_SIGNATURE_LIMIT;
-      /* Binding is complete, so the content digest buffer can be reused. */
       if (tc_hash_digest_parts(algorithm->signature.hash, attributes.signature_input,
                                sizeof attributes.signature_input /
                                    sizeof *attributes.signature_input,
@@ -316,7 +376,7 @@ static TC_X509_signature_result cms_verify_digest(const TC_CMS_signer_verify_req
         memcpy(cache->digest, digest_scratch, hash.digest_length);
         cache->digest_length = hash.digest_length;
         cache->hash = algorithm->signature.hash;
-        cache->signer_name = attributes.signer_name;
+        cache->bound = bound;
         cache->valid = 1;
       }
     }
@@ -1064,7 +1124,9 @@ typedef enum {
   CMS_ATTRIBUTE_SIGNER_NAME,
   CMS_ATTRIBUTE_FASCN,
   /* Recognized and skipped unless the policy rejects other attributes. */
-  CMS_ATTRIBUTE_LISTED,
+  CMS_ATTRIBUTE_ALGORITHM_PROTECTION,
+  CMS_ATTRIBUTE_SIGNING_CERTIFICATE,
+  CMS_ATTRIBUTE_SIGNING_CERTIFICATE_V2,
   /* twicFASC-N under the PIV set. Always UNSUPPORTED, so the alias of an
    * interpreted identifier is never skipped past the card binding. */
   CMS_ATTRIBUTE_EXCLUDED,
@@ -1115,14 +1177,17 @@ static cms_attribute_kind cms_attribute_classify(TC_bytes oid, TC_CMS_attribute_
     case SMIME_CAPABILITIES:
       return CMS_ATTRIBUTE_SMIME_CAPABILITIES;
     case ALGORITHM_PROTECTION:
-      return CMS_ATTRIBUTE_LISTED;
+      return CMS_ATTRIBUTE_ALGORITHM_PROTECTION;
     default:
       return CMS_ATTRIBUTE_OTHER;
     }
   }
-  if (oid.length == sizeof pkcs9 + 3 && arcs[0] == ID_AA && arcs[1] == 2 &&
-      (arcs[2] == SIGNING_CERTIFICATE || arcs[2] == SIGNING_CERTIFICATE_V2))
-    return CMS_ATTRIBUTE_LISTED;
+  if (oid.length == sizeof pkcs9 + 3 && arcs[0] == ID_AA && arcs[1] == 2) {
+    if (arcs[2] == SIGNING_CERTIFICATE)
+      return CMS_ATTRIBUTE_SIGNING_CERTIFICATE;
+    if (arcs[2] == SIGNING_CERTIFICATE_V2)
+      return CMS_ATTRIBUTE_SIGNING_CERTIFICATE_V2;
+  }
   return CMS_ATTRIBUTE_OTHER;
 }
 
@@ -1275,6 +1340,22 @@ static TC_TLV_result cms_attribute_store_identifier(cms_attribute_reader* reader
   return TC_TLV_OK;
 }
 
+/* The field holding a listed attribute, which TC_CMS_OTHER_ATTRIBUTES_REJECT
+ * refuses, or NULL for any other kind. */
+static TC_bytes* cms_attribute_listed(TC_CMS_signed_attributes* parsed, cms_attribute_kind kind)
+{
+  switch (kind) {
+  case CMS_ATTRIBUTE_ALGORITHM_PROTECTION:
+    return &parsed->algorithm_protection;
+  case CMS_ATTRIBUTE_SIGNING_CERTIFICATE:
+    return &parsed->signing_certificate;
+  case CMS_ATTRIBUTE_SIGNING_CERTIFICATE_V2:
+    return &parsed->signing_certificate_v2;
+  default:
+    return NULL;
+  }
+}
+
 static TC_TLV_result cms_attribute_apply_policy(cms_attribute_reader* reader,
                                                 const TC_CMS_verification_policy* policy,
                                                 const TC_TLV_element* attribute)
@@ -1285,8 +1366,9 @@ static TC_TLV_result cms_attribute_apply_policy(cms_attribute_reader* reader,
     return result;
   const cms_attribute_kind kind = cms_attribute_classify(oid, policy->attribute_oids);
   const TC_CMS_other_attributes other = policy->other_attributes;
-  if (kind == CMS_ATTRIBUTE_EXCLUDED ||
-      (kind == CMS_ATTRIBUTE_LISTED && other == TC_CMS_OTHER_ATTRIBUTES_REJECT) ||
+  TC_CMS_signed_attributes* parsed = &reader->parsed;
+  TC_bytes* const listed = cms_attribute_listed(parsed, kind);
+  if (kind == CMS_ATTRIBUTE_EXCLUDED || (listed && other == TC_CMS_OTHER_ATTRIBUTES_REJECT) ||
       (kind == CMS_ATTRIBUTE_OTHER && other != TC_CMS_OTHER_ATTRIBUTES_SKIP_ALL))
     return TC_TLV_UNSUPPORTED;
   if (kind == CMS_ATTRIBUTE_OTHER) {
@@ -1299,13 +1381,14 @@ static TC_TLV_result cms_attribute_apply_policy(cms_attribute_reader* reader,
   result = cms_attribute_single_value(values, reader, &value);
   if (result != TC_TLV_OK)
     return result;
-  TC_CMS_signed_attributes* parsed = &reader->parsed;
-  switch (kind) {
-  case CMS_ATTRIBUTE_LISTED:
+  if (listed) {
     /* RFC 6211 section 2 and RFC 5035 sections 3 and 5 require one SEQUENCE. */
-    if (!tc_tlv_tag_is(&value, TC_ASN1_SEQUENCE))
+    if (listed->data || !tc_tlv_tag_is(&value, TC_ASN1_SEQUENCE))
       return TC_TLV_INVALID;
-    return cms_attribute_repeated(reader, attribute->encoded.data, oid);
+    *listed = value.encoded;
+    return TC_TLV_OK;
+  }
+  switch (kind) {
   case CMS_ATTRIBUTE_CONTENT_TYPE:
     if (parsed->content_type.data || !tc_tlv_tag_is(&value, 6) ||
         tc_der_oid_contents(value.value) != TC_TLV_OK)

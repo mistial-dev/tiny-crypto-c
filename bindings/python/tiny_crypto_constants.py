@@ -155,6 +155,10 @@ class Native:
     """Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own."""
     CMS_SIGNER_KEY_USAGE_SIGNING = 0
     """Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage."""
+    CMS_SIGNING_CERTIFICATE_CHECK = 0
+    """Compare signing-certificate attributes with the certificate that verified the signature."""
+    CMS_SIGNING_CERTIFICATE_UNCHECKED = 1
+    """Opt out of the signing-certificate comparison. Compare the attribute yourself."""
     COMPAT_CMS_ABSENT_RSA_PARAMETERS = 8
     """Accept an omitted rsaEncryption signature parameter in CMS."""
     COMPAT_CMS_BER_ATTRIBUTES = 4
@@ -1396,7 +1400,7 @@ class Host:
     """Preserve received length octets and member order for definite-length signed attributes."""
     CMS_ATTRIBUTES_DER = 0
     """Require DER signed attributes including canonical SET OF order."""
-    CMS_ATTRIBUTE_ENTRIES = 24
+    CMS_ATTRIBUTE_ENTRIES = 30
     """Number of output entries in the CMS attribute layout."""
     CMS_INPUT_DIGEST = 2
     """Supply the precomputed content digest for CMS verification."""
@@ -1426,6 +1430,10 @@ class Host:
     """Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own."""
     CMS_SIGNER_KEY_USAGE_SIGNING = 0
     """Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage."""
+    CMS_SIGNING_CERTIFICATE_CHECK = 0
+    """Compare signing-certificate attributes with the certificate that verified the signature."""
+    CMS_SIGNING_CERTIFICATE_UNCHECKED = 1
+    """Opt out of the signing-certificate comparison. Compare the attribute yourself."""
     COMPAT_CMS_ABSENT_RSA_PARAMETERS = 8
     """Accept an omitted rsaEncryption signature parameter in CMS."""
     COMPAT_CMS_BER_ATTRIBUTES = 4
@@ -1676,7 +1684,7 @@ class Host:
     """Number of output fields per check in the card validation report."""
     PIV_CIV_POLICY_BYTES = 12
     """Byte length of the CIV content-signing policy OID contents."""
-    PIV_CMS_ENTRIES = 65
+    PIV_CMS_ENTRIES = 71
     """Number of output entries in the PIV CMS layout."""
     PIV_DISCOVERY_ENTRIES = 5
     """Number of output entries in the PIV discovery layout."""

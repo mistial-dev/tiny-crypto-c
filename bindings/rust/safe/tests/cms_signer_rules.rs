@@ -144,3 +144,23 @@ fn signer_key_usage_must_allow_signing() {
     );
     assert_eq!(validate("key-encipherment.p7s", opted_out), Ok(()));
 }
+
+#[test]
+fn signed_attributes_must_match_the_signer() {
+    let default = VerificationPolicy::default();
+    let unchecked = VerificationPolicy {
+        allow_unchecked_signing_certificate: true,
+        ..default
+    };
+    assert_eq!(validate("bound.p7s", default), Ok(()));
+    assert_eq!(
+        validate("certificate-mismatch.p7s", default),
+        Err(Error::Invalid)
+    );
+    assert_eq!(validate("certificate-mismatch.p7s", unchecked), Ok(()));
+    // RFC 6211 is compared under either policy.
+    assert_eq!(
+        validate("algorithm-mismatch.p7s", unchecked),
+        Err(Error::Invalid)
+    );
+}

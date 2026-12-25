@@ -3383,6 +3383,62 @@ fn check_cms_signer_rules(base: &Path) {
             .unwrap()
             .revocation_checked
     );
+
+    // RFC 5035 and RFC 6211 attributes are compared with the signer.
+    request.allow_any_signer_key_usage = false;
+    assert!(
+        trust
+            .validate_cms(&read("bound.p7s"), &request)
+            .unwrap()
+            .revocation_checked
+    );
+    assert!(trust
+        .validate_cms(&read("certificate-mismatch.p7s"), &request)
+        .is_err());
+    request.allow_unchecked_signing_certificate = true;
+    assert!(
+        trust
+            .validate_cms(&read("certificate-mismatch.p7s"), &request)
+            .unwrap()
+            .revocation_checked
+    );
+    assert!(trust
+        .validate_cms(&read("algorithm-mismatch.p7s"), &request)
+        .is_err());
+
+    let limits = parse::ParseLimits {
+        max_input: 8192,
+        max_value: 8192,
+        max_elements: 256,
+        max_depth: 24,
+        work: 1_000_000,
+    };
+    let encoded = read("bound.signer");
+    let signer = cms::Encoding::Der
+        .read_signer_info(&encoded, limits)
+        .unwrap();
+    let signing_certificate = read("signing.cer");
+    let other = read("key-encipherment.cer");
+    let verify = |certificate, unchecked| {
+        signer.verify(
+            &read("signer.spki"),
+            cms::Input::Raw(b"signer rules"),
+            &cms::Verification {
+                content_type: b"\x2a\x86\x48\x86\xf7\x0d\x01\x07\x01",
+                oids: cms::AttributeOids::Cms,
+                other: cms::OtherAttributes::SkipListed,
+                compatibility: validation::ValidationCompatibility::STRICT,
+                signer_certificate: certificate,
+                allow_unchecked_signing_certificate: unchecked,
+            },
+            limits,
+        )
+    };
+    assert!(verify(Some(&signing_certificate[..]), false).is_ok());
+    // The other certificate holds the same key, so only the attribute rejects it.
+    assert!(verify(Some(&other[..]), false).is_err());
+    assert!(verify(None, false).is_err());
+    assert!(verify(None, true).is_ok());
 }
 
 fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
@@ -3770,6 +3826,8 @@ fn check_nexgen_validation(base: &Path, full: bool) {
         content_type: request.expected_type,
         oids: policy.oids,
         other: policy.other_attributes,
+        signer_certificate: None,
+        allow_unchecked_signing_certificate: false,
         compatibility: ValidationCompatibility::STRICT,
     };
     let spki = &signer[143..437];

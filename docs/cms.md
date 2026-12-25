@@ -117,14 +117,15 @@ These checks resolve SHA identifiers without requiring a hash implementation.
 copy it at entry. A zero-initialized policy selects DER framing, and unknown enum values
 return an argument error.
 
-| Field              | Default                               | Other values                                                                   |
-| ------------------ | ------------------------------------- | ------------------------------------------------------------------------------ |
-| `envelope`         | `TC_CMS_ENVELOPE_DER`                 | `TC_CMS_ENVELOPE_BER` permits BER framing for SignedData and SignerInfo        |
-| `attributes`       | `TC_CMS_ATTRIBUTES_DER`               | `TC_CMS_ATTRIBUTES_BER_DEFINITE_ORDER` for signatures over unsorted attributes |
-| `rsa_parameters`   | `TC_CMS_RSA_PARAMETERS_NULL`          | `TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT`                                           |
-| `attribute_oids`   | `TC_CMS_ATTRIBUTE_OIDS_CMS`           | `TC_CMS_ATTRIBUTE_OIDS_PIV`, `TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC`                  |
-| `other_attributes` | `TC_CMS_OTHER_ATTRIBUTES_SKIP_LISTED` | `TC_CMS_OTHER_ATTRIBUTES_REJECT`, `TC_CMS_OTHER_ATTRIBUTES_SKIP_ALL`           |
-| `signer_key_usage` | `TC_CMS_SIGNER_KEY_USAGE_SIGNING`     | `TC_CMS_SIGNER_KEY_USAGE_ANY`                                                  |
+| Field                 | Default                               | Other values                                                                   |
+| --------------------- | ------------------------------------- | ------------------------------------------------------------------------------ |
+| `envelope`            | `TC_CMS_ENVELOPE_DER`                 | `TC_CMS_ENVELOPE_BER` permits BER framing for SignedData and SignerInfo        |
+| `attributes`          | `TC_CMS_ATTRIBUTES_DER`               | `TC_CMS_ATTRIBUTES_BER_DEFINITE_ORDER` for signatures over unsorted attributes |
+| `rsa_parameters`      | `TC_CMS_RSA_PARAMETERS_NULL`          | `TC_CMS_RSA_PARAMETERS_ALLOW_ABSENT`                                           |
+| `attribute_oids`      | `TC_CMS_ATTRIBUTE_OIDS_CMS`           | `TC_CMS_ATTRIBUTE_OIDS_PIV`, `TC_CMS_ATTRIBUTE_OIDS_PIV_TWIC`                  |
+| `other_attributes`    | `TC_CMS_OTHER_ATTRIBUTES_SKIP_LISTED` | `TC_CMS_OTHER_ATTRIBUTES_REJECT`, `TC_CMS_OTHER_ATTRIBUTES_SKIP_ALL`           |
+| `signer_key_usage`    | `TC_CMS_SIGNER_KEY_USAGE_SIGNING`     | `TC_CMS_SIGNER_KEY_USAGE_ANY`                                                  |
+| `signing_certificate` | `TC_CMS_SIGNING_CERTIFICATE_CHECK`    | `TC_CMS_SIGNING_CERTIFICATE_UNCHECKED`                                         |
 
 `TC_CMS_path_options.verification` and `TC_validation_options.verification` embed the same policy.
 The PIV and TWIC credential validators set `attribute_oids` from the card profile.
@@ -141,6 +142,39 @@ select it only with a usage rule of your own. The other bindings name the opt-ou
 `allow_any_signer_key_usage` (safe Rust, Rust FFI and Python) and `allowAnySignerKeyUsage` (.NET).
 PIV and credential profiles require digitalSignature under either value. The signature-only
 verifiers take a public key and read no certificate usage.
+
+### Signing certificate and algorithm protection
+
+The signature verifiers, path builders and credential validators compare two signed attributes.
+
+A `cmsAlgorithmProtection` attribute (RFC 6211) must name SignerInfo's digest algorithm and
+signature algorithm. Absent and NULL digest parameters are equal. A difference makes the signature
+invalid.
+
+A `signingCertificate` (RFC 2634 section 5.4) or `signingCertificateV2` (RFC 5035 section 3)
+attribute names the signer certificate. The first identifier of each attribute present must carry
+the hash of the certificate that verified the signature, and its `issuerSerial`, when present, must
+hold that certificate's issuer and serial number. The issuer Name is compared byte for byte. Path
+building skips a candidate that fails, so a second certificate for the same key is rejected. Later
+identifiers and the `policies` field are ignored.
+
+`TC_CMS_signer_verify_digest` and `TC_CMS_signer_verify_content` take the certificate in
+`request.signer_certificate`. With `{NULL, 0}`, a signer that carries a signing-certificate
+attribute returns `TC_X509_SIGNATURE_UNSUPPORTED`.
+
+RFC 2634 `ESSCertID` identifies the certificate with SHA-1. The signer chose that certificate before
+signing, so replacing it needs a second preimage, and the signature hash rules do not apply to this
+identifier. The comparison needs SHA-1 in the build, and a build without the identifier's hash
+returns unsupported.
+
+`TC_CMS_SIGNING_CERTIFICATE_UNCHECKED` skips the signing-certificate comparison. Another certificate
+for the same key, with another subject or usage, is then accepted, so select it only when the
+application compares the attribute. The other bindings name the opt-out
+`allow_unchecked_signing_certificate` (safe Rust, Rust FFI and Python) and
+`allowUncheckedSigningCertificate` (.NET). Algorithm protection is compared under either value.
+
+Allow 32 parser frames for signed attributes of this kind. The certificate issuer Name inside
+`issuerSerial` nests past 16 levels.
 
 ### RSA parameters
 
@@ -176,17 +210,15 @@ alias when TWIC support or either standalone reader is enabled.
 
 `other_attributes` handles every attribute outside the selected set:
 
-- `TC_CMS_OTHER_ATTRIBUTES_SKIP_LISTED` skips cmsAlgorithmProtection (RFC 6211) and
+- `TC_CMS_OTHER_ATTRIBUTES_SKIP_LISTED` accepts cmsAlgorithmProtection (RFC 6211) and
   signingCertificate and signingCertificateV2 (RFC 5035). Each must carry one SEQUENCE value. Other
   attributes return `TC_TLV_UNSUPPORTED`.
 - `TC_CMS_OTHER_ATTRIBUTES_REJECT` returns `TC_TLV_UNSUPPORTED` for all of them.
 - `TC_CMS_OTHER_ATTRIBUTES_SKIP_ALL` also skips any other attribute with a nonempty value set. DER
   attributes also need their values in SET OF order.
 
-RFC 6211 section 3.1 applies its algorithm comparison to validators that support the attribute, and
-RFC 5035 section 2 recommends recognizing the signing-certificate attributes. An application that
-relies on them compares the signer certificate hash after validation, or selects
-`TC_CMS_OTHER_ATTRIBUTES_REJECT`. A skipped attribute stays covered by the signature. A repeated
+Verification [compares the listed attributes](#signing-certificate-and-algorithm-protection). A
+skipped attribute stays covered by the signature. A repeated
 attribute type returns `TC_TLV_INVALID`. Under the CMS set, a PIV signer name or FASC-N is an
 outside attribute, so `SKIP_ALL` skips it and path building performs no signer-name binding.
 
@@ -278,11 +310,12 @@ A match still requires signature and signer trust validation.
 
 `TC_CMS_signer_verify_content` hashes content and verifies one parsed SignerInfo under a supplied
 public key. A `TC_CMS_signer_verify_request` names the signer, the envelope's content type, the
-verification policy, the key, the signature provider and the parsing limits:
+verification policy, the key, the signature provider, the parsing limits and the DER signer
+certificate:
 
 ```c
 const TC_CMS_signer_verify_request request = {
-    &signer, signed_data.content_type, policy, &key, &provider, &limits};
+    &signer, signed_data.content_type, policy, &key, &provider, &limits, signer_certificate};
 TC_X509_signature_result result = TC_CMS_signer_verify_content(
     &request, signed_data.content, TC_CMS_CONTENT_BER_OCTETS, &workspace, &work);
 ```
@@ -305,7 +338,7 @@ application relies on separately.
 signature is borrowed directly, and a fragmented BER signature is joined in the storage, so size it
 for the largest signature. Insufficient capacity returns `TC_X509_SIGNATURE_LIMIT`.
 
-`example_verify_cms_content` and `example_verify_cms_digest` use 16 frames and a 384-byte signature
+`example_verify_cms_content` and `example_verify_cms_digest` use 32 frames and a 384-byte signature
 buffer, enough for RSA through 3072 bits and the supported ECDSA signatures. Give the native
 provider its own workspace, as in [signature verification](x509-crypto.md).
 

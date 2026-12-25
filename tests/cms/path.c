@@ -22,6 +22,7 @@
 #include <openssl/cms.h>
 #include <openssl/core_names.h>
 #include <openssl/ec.h>
+#include <openssl/ess.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
 #include <openssl/rsa.h>
@@ -34,7 +35,7 @@
 enum {
   CERT_CAPACITY = 1024,
   CMS_CAPACITY = 4096,
-  FRAME_CAPACITY = 16,
+  FRAME_CAPACITY = 32, /* CAdES issuerSerial names need more than 16. */
   POLICY_CAPACITY = 16,
   NAME_SCALARS = 128,
   PATH_CAPACITY = 3,
@@ -1807,7 +1808,9 @@ static MunitResult signed_attributes(const MunitParameter params[], void* user)
     /* Signed attributes beyond the interpreted set. RFC 6211 section 3.1
      * applies its checks to validators that support the attribute, and
      * RFC 5035 section 2 recommends recognizing the signing-certificate
-     * attributes. The default policy skips both. */
+     * attributes. The default policy compares both, so these made-up values
+     * are rejected. /signing-certificate and /algorithm-protection cover
+     * matching values. */
     static const uint8_t algorithm_protection[] = {
         0x30, 0x19, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02,
         0x01, 0xa1, 0x0a, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02};
@@ -1871,7 +1874,8 @@ static MunitResult signed_attributes(const MunitParameter params[], void* user)
       memset(&saved, 0xa5, sizeof saved);
       memcpy(&found, &saved, sizeof found);
       const TC_X509_path_status expected =
-          scenario == WRONG_NAME || scenario == SHA1_SIGNATURE      ? TC_X509_PATH_INVALID
+          scenario == WRONG_NAME || scenario == SHA1_SIGNATURE || scenario == LISTED
+              ? TC_X509_PATH_INVALID
           : scenario == LISTED_REJECTED || scenario == GENERIC_NAME ? TC_X509_PATH_UNSUPPORTED
                                                                     : TC_X509_PATH_VALID;
       munit_assert_int(TC_CMS_signed_data_path_build(
@@ -1975,6 +1979,290 @@ static MunitResult signer_key_usage(const MunitParameter params[], void* user)
   return MUNIT_OK;
 }
 
+/* One signed attribute added to a fresh message, then the path build and, for
+ * the signature-only API, the verification with a chosen certificate. */
+typedef struct {
+  const char* oid;
+  uint8_t value[512];
+  int length;
+} signed_attribute;
+
+static TC_X509_path_status binding_path_build(path_fixture* f, const signed_attribute* attributes,
+                                              size_t count, TC_CMS_signing_certificate rule,
+                                              size_t* length)
+{
+  static const uint8_t id_data[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 7, 1};
+  uint8_t signed_digest[TC_CMS_SIGNED_DIGEST_BYTES];
+  const TC_CMS_path_workspace workspace = {
+      f->validation, f->search, f->index,      INDEX_CAPACITY,
+      NULL,          0,         signed_digest, sizeof signed_digest};
+  BIO* content = BIO_new_mem_buf(message, (int)f->message_length);
+  munit_assert_not_null(content);
+  CMS_ContentInfo* cms = CMS_sign(f->leaf, f->leaf_key, NULL, NULL, f->cms_flags | CMS_PARTIAL);
+  munit_assert_not_null(cms);
+  for (size_t i = 0; i < count; ++i)
+    add_cms_sequence_attribute(cms, attributes[i].oid, attributes[i].value, attributes[i].length);
+  munit_assert_int(CMS_add1_cert(cms, f->intermediate), ==, 1);
+  munit_assert_int(CMS_final(cms, content, NULL, f->cms_flags), ==, 1);
+  const int encoded = i2d_CMS_ContentInfo(cms, NULL);
+  munit_assert_int(encoded, >, 0);
+  munit_assert_size((size_t)encoded, <=, sizeof f->encoded);
+  unsigned char* cursor = f->encoded;
+  munit_assert_int(i2d_CMS_ContentInfo(cms, &cursor), ==, encoded);
+  *length = (size_t)encoded;
+  TC_CMS_path_options settings = {f->options, INDEX_CAPACITY, CMS_CAPACITY, {0}};
+  settings.verification.signing_certificate = rule;
+  const TC_CMS_validation_request request = {{f->encoded, (size_t)encoded}, 0,
+                                             {id_data, sizeof id_data},     &f->detached_input,
+                                             f->detached ? 1u : 0u,         {NULL, 0}};
+  TC_X509_search_report found, saved;
+  memset(&saved, 0xa5, sizeof saved);
+  memcpy(&found, &saved, sizeof found);
+  size_t work = WORK_BUDGET;
+  const TC_X509_path_status status =
+      TC_CMS_signed_data_path_build(&request, &f->external, &settings, &workspace, &work, &found);
+  if (status != TC_X509_PATH_VALID)
+    munit_assert_memory_equal(sizeof found, &found, &saved);
+  CMS_ContentInfo_free(cms);
+  BIO_free(content);
+  return status;
+}
+
+/* Verify the SignerInfo left in f->encoded by binding_path_build with the
+ * leaf key, checking attributes against certificate. */
+static TC_X509_signature_result binding_signer_verify(path_fixture* f, size_t length,
+                                                      TC_bytes certificate,
+                                                      TC_CMS_signing_certificate rule)
+{
+  TC_CMS_signed_data container;
+  TC_CMS_signer_info signer;
+  TC_TLV_reader signers;
+  TC_X509_certificate leaf;
+  uint8_t digest[TC_SHA256_DIGESTLEN];
+  unsigned digest_length;
+  size_t work = WORK_BUDGET;
+  const TC_TLV_frames frames = {f->frames, FRAME_CAPACITY};
+  munit_assert_int(TC_CMS_signed_data_read((TC_bytes){f->encoded, length}, &cms_policy, &f->limits,
+                                           frames, &work, &container),
+                   ==, TC_TLV_OK);
+  munit_assert_int(
+      TC_CMS_signers_init(container.signers, &cms_policy, &f->limits, frames, &work, &signers), ==,
+      TC_TLV_OK);
+  munit_assert_int(TC_CMS_signer_next(&signers, frames, &work, &signer), ==, TC_TLV_OK);
+  const TC_X509_workspace parser = {frames, f->oids, POLICY_CAPACITY};
+  munit_assert_int(
+      TC_X509_read((TC_bytes){f->leaf_der, f->leaf_length}, &f->limits, &parser, &leaf), ==,
+      TC_TLV_OK);
+  munit_assert_int(
+      EVP_Digest(message, f->message_length, digest, &digest_length, EVP_sha256(), NULL), ==, 1);
+  TC_CMS_signer_verify_request request = {&signer,          container.content_type, {0},
+                                          &leaf.public_key, &f->options.signatures, &f->limits,
+                                          certificate};
+  request.policy.signing_certificate = rule;
+  const TC_CMS_signature_workspace workspace = {frames, NULL, 0};
+  return TC_CMS_signer_verify_digest(&request, (TC_bytes){digest, sizeof digest}, &workspace,
+                                     &work);
+}
+
+static const char ess_v1_oid[] = "1.2.840.113549.1.9.16.2.12";
+static const char ess_v2_oid[] = "1.2.840.113549.1.9.16.2.47";
+
+/* The signing-certificate attribute OpenSSL builds for cert. md selects v2,
+ * and NULL selects the SHA-1 form of RFC 2634. */
+static signed_attribute ess_attribute(X509* cert, const EVP_MD* md, int issuer_serial)
+{
+  signed_attribute out = {md ? ess_v2_oid : ess_v1_oid, {0}, 0};
+  unsigned char* cursor = out.value;
+  if (md) {
+    ESS_SIGNING_CERT_V2* value = OSSL_ESS_signing_cert_v2_new_init(md, cert, NULL, issuer_serial);
+    munit_assert_not_null(value);
+    out.length = i2d_ESS_SIGNING_CERT_V2(value, &cursor);
+    ESS_SIGNING_CERT_V2_free(value);
+  } else {
+    ESS_SIGNING_CERT* value = OSSL_ESS_signing_cert_new_init(cert, NULL, issuer_serial);
+    munit_assert_not_null(value);
+    out.length = i2d_ESS_SIGNING_CERT(value, &cursor);
+    ESS_SIGNING_CERT_free(value);
+  }
+  munit_assert_int(out.length, >, 0);
+  munit_assert_size((size_t)out.length, <=, sizeof out.value);
+  return out;
+}
+
+/* RFC 2634 section 5.4 and RFC 5035 sections 3 and 4: the first certificate
+ * identifier names the certificate that verified the signature. */
+static MunitResult signing_certificate(const MunitParameter params[], void* user)
+{
+  path_fixture* f = user;
+  (void)params;
+  /* A second certificate for the same key and names, the substitution the
+   * attribute prevents. Only the certificate hash tells them apart. */
+  X509* other = make_certificate(f->leaf_key, "Leaf", f->intermediate);
+  add_extension(other, NID_key_usage, "critical,digitalSignature");
+  uint8_t other_der[CERT_CAPACITY];
+  const size_t other_length =
+      encode_certificate(other, f->intermediate_key, EVP_sha256(), other_der, sizeof other_der);
+  munit_assert_size(other_length, >, 0);
+
+  enum { COUNT = 16 };
+  signed_attribute cases[COUNT][2];
+  size_t counts[COUNT];
+  TC_X509_path_status expected[COUNT];
+  unsigned n = 0;
+#define ONE(value, status)                                                                         \
+  do {                                                                                             \
+    cases[n][0] = (value);                                                                         \
+    counts[n] = 1;                                                                                 \
+    expected[n++] = (status);                                                                      \
+  } while (0)
+  ONE(ess_attribute(f->leaf, EVP_sha256(), 0), TC_X509_PATH_VALID);
+  ONE(ess_attribute(f->leaf, EVP_sha256(), 1), TC_X509_PATH_VALID);
+  ONE(ess_attribute(f->leaf, EVP_sha384(), 1), TC_X509_PATH_VALID);
+  ONE(ess_attribute(f->leaf, NULL, 0), TC_X509_PATH_VALID);
+  ONE(ess_attribute(f->leaf, NULL, 1), TC_X509_PATH_VALID);
+  ONE(ess_attribute(other, EVP_sha256(), 0), TC_X509_PATH_INVALID);
+  ONE(ess_attribute(other, NULL, 0), TC_X509_PATH_INVALID);
+  ONE(ess_attribute(f->leaf, EVP_md5(), 0), TC_X509_PATH_UNSUPPORTED);
+  /* issuerSerial is last, so the final octet belongs to serialNumber. */
+  signed_attribute serial = ess_attribute(f->leaf, EVP_sha256(), 1);
+  serial.value[serial.length - 1] ^= 1;
+  ONE(serial, TC_X509_PATH_INVALID);
+  /* Change one letter of the issuer Name. */
+  signed_attribute issuer = ess_attribute(f->leaf, EVP_sha256(), 1);
+  int letter = 0;
+  for (int i = 0; i + 12 <= issuer.length; ++i)
+    if (!memcmp(issuer.value + i, "Intermediate", 12))
+      letter = i;
+  munit_assert_int(letter, >, 0);
+  issuer.value[letter] ^= 1;
+  ONE(issuer, TC_X509_PATH_INVALID);
+  /* SigningCertificateV2 with no certificate identifier. */
+  ONE(((signed_attribute){ess_v2_oid, {0x30, 0x02, 0x30, 0x00}, 4}), TC_X509_PATH_INVALID);
+  /* A certHash of the wrong length. */
+  ONE(((signed_attribute){ess_v2_oid, {0x30, 0x07, 0x30, 0x05, 0x30, 0x03, 0x04, 0x01, 1}, 9}),
+      TC_X509_PATH_INVALID);
+  /* A certHash that is not an OCTET STRING. */
+  ONE(((signed_attribute){ess_v2_oid, {0x30, 0x07, 0x30, 0x05, 0x30, 0x03, 0x02, 0x01, 1}, 9}),
+      TC_X509_PATH_INVALID);
+  /* Both versions present: each is checked. */
+  cases[n][0] = ess_attribute(f->leaf, NULL, 0);
+  cases[n][1] = ess_attribute(other, EVP_sha256(), 0);
+  counts[n] = 2;
+  expected[n++] = TC_X509_PATH_INVALID;
+  cases[n][0] = ess_attribute(other, NULL, 0);
+  cases[n][1] = ess_attribute(f->leaf, EVP_sha256(), 0);
+  counts[n] = 2;
+  expected[n++] = TC_X509_PATH_INVALID;
+#undef ONE
+  munit_assert_uint(n, <=, COUNT);
+
+  size_t length;
+  for (unsigned i = 0; i < n; ++i) {
+    munit_logf(MUNIT_LOG_DEBUG, "signing certificate case %u", i);
+    munit_assert_int(
+        binding_path_build(f, cases[i], counts[i], TC_CMS_SIGNING_CERTIFICATE_CHECK, &length), ==,
+        expected[i]);
+  }
+  /* The opt-out leaves the comparison to the application. */
+  const signed_attribute mismatch = ess_attribute(other, EVP_sha256(), 0);
+  munit_assert_int(
+      binding_path_build(f, &mismatch, 1, TC_CMS_SIGNING_CERTIFICATE_UNCHECKED, &length), ==,
+      TC_X509_PATH_VALID);
+  munit_assert_int(binding_path_build(f, &mismatch, 1, (TC_CMS_signing_certificate)2, &length), ==,
+                   TC_X509_PATH_ERROR);
+
+  /* Signature-only verification needs the certificate to report the binding
+   * as checked. */
+  const TC_bytes leaf = {f->leaf_der, f->leaf_length}, wrong = {other_der, other_length};
+  const TC_bytes absent = {NULL, 0};
+  const signed_attribute bound = ess_attribute(f->leaf, EVP_sha256(), 1);
+  munit_assert_int(binding_path_build(f, &bound, 1, TC_CMS_SIGNING_CERTIFICATE_CHECK, &length), ==,
+                   TC_X509_PATH_VALID);
+  munit_assert_int(binding_signer_verify(f, length, leaf, TC_CMS_SIGNING_CERTIFICATE_CHECK), ==,
+                   TC_X509_SIGNATURE_VALID);
+  munit_assert_int(binding_signer_verify(f, length, wrong, TC_CMS_SIGNING_CERTIFICATE_CHECK), ==,
+                   TC_X509_SIGNATURE_INVALID);
+  munit_assert_int(binding_signer_verify(f, length, absent, TC_CMS_SIGNING_CERTIFICATE_CHECK), ==,
+                   TC_X509_SIGNATURE_UNSUPPORTED);
+  munit_assert_int(binding_signer_verify(f, length, absent, TC_CMS_SIGNING_CERTIFICATE_UNCHECKED),
+                   ==, TC_X509_SIGNATURE_VALID);
+  X509_free(other);
+  return MUNIT_OK;
+}
+
+/* RFC 6211 sections 2 and 3: the protected algorithms equal SignerInfo's. */
+static MunitResult algorithm_protection(const MunitParameter params[], void* user)
+{
+  path_fixture* f = user;
+  (void)params;
+  static const char oid[] = "1.2.840.113549.1.9.52";
+  /* AlgorithmIdentifier contents: sha256, sha384, rsaEncryption with NULL and
+   * without parameters, sha256WithRSAEncryption, ecdsa-with-SHA256 and
+   * ecdsa-with-SHA384. */
+  static const uint8_t sha256[] = {0x06, 9, 0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2, 1};
+  static const uint8_t sha256_null[] = {0x06, 9, 0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2, 1, 5, 0};
+  static const uint8_t sha384[] = {0x06, 9, 0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2, 2};
+  static const uint8_t rsa_null[] = {0x06, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1, 5, 0};
+  static const uint8_t rsa_absent[] = {0x06, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1};
+  static const uint8_t rsa_sha256[] = {0x06, 9, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 11, 5, 0};
+  static const uint8_t ecdsa[] = {0x06, 8, 0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 2};
+  static const uint8_t ecdsa_null[] = {0x06, 8, 0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 2, 5, 0};
+  static const uint8_t ecdsa384[] = {0x06, 8, 0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 3};
+#define ALGORITHM(value)                                                                           \
+  {                                                                                                \
+    value, sizeof value                                                                            \
+  }
+  const TC_bytes signature =
+      f->rsa_signer ? (TC_bytes)ALGORITHM(rsa_null) : (TC_bytes)ALGORITHM(ecdsa);
+  const TC_bytes digest = ALGORITHM(sha256), none = {NULL, 0};
+  const struct {
+    TC_bytes digest, signature, mac;
+    int ok;
+  } cases[] = {
+      {digest, signature, none, 1},
+      {ALGORITHM(sha256_null), signature, none, 1},
+      /* rsaEncryption allows NULL and absent parameters. ECDSA requires
+       * them absent (RFC 5758 section 3.2). */
+      {digest, f->rsa_signer ? (TC_bytes)ALGORITHM(rsa_absent) : (TC_bytes)ALGORITHM(ecdsa_null),
+       none, f->rsa_signer},
+      {ALGORITHM(sha384), signature, none, 0},
+      {digest, f->rsa_signer ? (TC_bytes)ALGORITHM(rsa_sha256) : (TC_bytes)ALGORITHM(ecdsa384),
+       none, 0},
+      {digest, none, none, 0},
+      {digest, none, signature, 0},
+      {digest, signature, signature, 0},
+  };
+#undef ALGORITHM
+  for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    signed_attribute attribute = {oid, {0}, 0};
+    uint8_t* out = attribute.value + 2;
+    const TC_bytes parts[] = {cases[i].digest, cases[i].signature, cases[i].mac};
+    /* SEQUENCE, then the implicit [1] and [2] tags of the RFC 6211 module. */
+    static const uint8_t tags[] = {0x30, 0xa1, 0xa2};
+    for (unsigned part = 0; part < 3; ++part) {
+      if (!parts[part].data)
+        continue;
+      *out++ = tags[part];
+      *out++ = (uint8_t)parts[part].length;
+      memcpy(out, parts[part].data, parts[part].length);
+      out += parts[part].length;
+    }
+    attribute.length = (int)(out - attribute.value);
+    attribute.value[0] = 0x30;
+    attribute.value[1] = (uint8_t)(attribute.length - 2);
+    munit_logf(MUNIT_LOG_DEBUG, "algorithm protection case %u", i);
+    size_t length;
+    /* No policy field turns this check off. */
+    munit_assert_int(
+        binding_path_build(f, &attribute, 1, TC_CMS_SIGNING_CERTIFICATE_UNCHECKED, &length), ==,
+        cases[i].ok ? TC_X509_PATH_VALID : TC_X509_PATH_INVALID);
+    munit_assert_int(
+        binding_signer_verify(f, length, (TC_bytes){NULL, 0}, TC_CMS_SIGNING_CERTIFICATE_CHECK), ==,
+        cases[i].ok ? TC_X509_SIGNATURE_VALID : TC_X509_SIGNATURE_INVALID);
+  }
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   static char* identifiers[] = {"issuer-serial", "key-id", NULL};
@@ -1997,6 +2285,10 @@ int main(int argc, char** argv)
                        {"/signed-attributes", signed_attributes, path_setup, path_teardown,
                         MUNIT_TEST_OPTION_NONE, identifier_params},
                        {"/signer-key-usage", signer_key_usage, path_setup, path_teardown,
+                        MUNIT_TEST_OPTION_NONE, identifier_params},
+                       {"/signing-certificate", signing_certificate, path_setup, path_teardown,
+                        MUNIT_TEST_OPTION_NONE, identifier_params},
+                       {"/algorithm-protection", algorithm_protection, path_setup, path_teardown,
                         MUNIT_TEST_OPTION_NONE, identifier_params},
                        {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/cms/path", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};

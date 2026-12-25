@@ -103,3 +103,30 @@ in .NET, and apply a usage rule of your own.
 `TC_CMS_verification_policy` and `TC_FFI_cms_request` gained the `signer_key_usage` field, and safe
 Rust's `VerificationPolicy` and Rust FFI's `CmsRequest` gained `allow_any_signer_key_usage`. Rust
 struct literals need the new field or `..Default::default()`.
+
+## CMS signing certificate and algorithm protection
+
+Signature verification now compares `signingCertificate`, `signingCertificateV2` (RFC 5035) and
+`cmsAlgorithmProtection` (RFC 6211). Earlier versions skipped them, so a signature verified under
+another certificate of the same key or under other algorithm identifiers
+([#115](https://github.com/mistial-dev/tiny-crypto-c/issues/115)).
+
+Signature-only verification needs the signer certificate for a signer with a signing-certificate
+attribute:
+
+- C and C++: set `TC_CMS_signer_verify_request.signer_certificate`. Without it the result is
+  `TC_X509_SIGNATURE_UNSUPPORTED`.
+- Host ABI: `TC_FFI_cms_signer_verify` gained `signing_certificate` and `signer_certificate`
+  arguments after `other`.
+- Safe Rust and Rust FFI: `SignerVerification` and `cms::Verification` gained `signer_certificate`
+  and, for `Verification`, `allow_unchecked_signing_certificate`.
+- Python and .NET: pass `signer_certificate` or `signerCertificate`.
+
+`TC_CMS_verification_policy` and `TC_FFI_cms_request` gained `signing_certificate`, and safe Rust's
+`VerificationPolicy` and Rust FFI's `CmsRequest` gained `allow_unchecked_signing_certificate`.
+`TC_CMS_signed_attributes` and the bindings' signed-attribute views gained the three encoded values,
+and `TC_FFI_CMS_ATTRIBUTE_ENTRIES` and `TC_FFI_PIV_CMS_ENTRIES` grew to 30 and 71. To keep the
+earlier signing-certificate behavior, set `TC_CMS_SIGNING_CERTIFICATE_UNCHECKED` and compare the
+attribute yourself. The example CMS and X.509 workspaces grew from 16 to 32 frames. The
+`example_verify_cms_digest` and `example_verify_cms_content` helpers gained a `signer_certificate`
+argument.

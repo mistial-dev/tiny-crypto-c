@@ -309,11 +309,11 @@ TC_TEST(pss_signers)
                                                  &signer),
                          ==, TC_TLV_OK);
         work = WORK_BUDGET;
-        munit_assert_int(
-            TC_CMS_signer_verify_digest(&(TC_CMS_signer_verify_request){&signer, type, cms_policy,
-                                                                        &key, &provider, &limits},
-                                        computed, &workspace, &work),
-            ==, TC_X509_SIGNATURE_VALID);
+        munit_assert_int(TC_CMS_signer_verify_digest(
+                             &(TC_CMS_signer_verify_request){
+                                 &signer, type, cms_policy, &key, &provider, &limits, {NULL, 0}},
+                             computed, &workspace, &work),
+                         ==, TC_X509_SIGNATURE_VALID);
         check_envelope_path((TC_bytes){encoded, length}, &sha256_content, generated, &rsa);
         {
           static const uint8_t chunked[] = {0x24, 0x80, 4, 1, 'a', 4, 2, 'b', 'c', 0, 0};
@@ -323,55 +323,58 @@ TC_TEST(pss_signers)
             size_t content_work = WORK_BUDGET;
             const TC_CMS_content_encoding format =
                 form ? TC_CMS_CONTENT_BER_OCTETS : TC_CMS_CONTENT_RAW;
-            munit_assert_int(TC_CMS_signer_verify_content(
-                                 &(TC_CMS_signer_verify_request){&signer, type, cms_policy, &key,
-                                                                 &provider, &limits},
-                                 inputs[form], format, &workspace, &content_work),
-                             ==, TC_X509_SIGNATURE_VALID);
+            munit_assert_int(
+                TC_CMS_signer_verify_content(
+                    &(TC_CMS_signer_verify_request){
+                        &signer, type, cms_policy, &key, &provider, &limits, {NULL, 0}},
+                    inputs[form], format, &workspace, &content_work),
+                ==, TC_X509_SIGNATURE_VALID);
             const size_t content_required = WORK_BUDGET - content_work;
             content_work = content_required;
-            munit_assert_int(TC_CMS_signer_verify_content(
-                                 &(TC_CMS_signer_verify_request){&signer, type, cms_policy, &key,
-                                                                 &provider, &limits},
-                                 inputs[form], format, &workspace, &content_work),
-                             ==, TC_X509_SIGNATURE_VALID);
+            munit_assert_int(
+                TC_CMS_signer_verify_content(
+                    &(TC_CMS_signer_verify_request){
+                        &signer, type, cms_policy, &key, &provider, &limits, {NULL, 0}},
+                    inputs[form], format, &workspace, &content_work),
+                ==, TC_X509_SIGNATURE_VALID);
             munit_assert_size(content_work, ==, 0);
             content_work = content_required - 1;
-            munit_assert_int(TC_CMS_signer_verify_content(
-                                 &(TC_CMS_signer_verify_request){&signer, type, cms_policy, &key,
-                                                                 &provider, &limits},
-                                 inputs[form], format, &workspace, &content_work),
-                             ==, TC_X509_SIGNATURE_LIMIT);
+            munit_assert_int(
+                TC_CMS_signer_verify_content(
+                    &(TC_CMS_signer_verify_request){
+                        &signer, type, cms_policy, &key, &provider, &limits, {NULL, 0}},
+                    inputs[form], format, &workspace, &content_work),
+                ==, TC_X509_SIGNATURE_LIMIT);
           }
           size_t content_work = WORK_BUDGET;
           munit_assert_int(TC_CMS_signer_verify_content(
-                               &(TC_CMS_signer_verify_request){&signer, type, cms_policy, &key,
-                                                               &provider, &limits},
+                               &(TC_CMS_signer_verify_request){
+                                   &signer, type, cms_policy, &key, &provider, &limits, {NULL, 0}},
                                (TC_bytes){changed_message, sizeof changed_message},
                                TC_CMS_CONTENT_RAW, &workspace, &content_work),
                            ==, TC_X509_SIGNATURE_INVALID);
         }
         const size_t required = WORK_BUDGET - work;
         work = required;
-        munit_assert_int(
-            TC_CMS_signer_verify_digest(&(TC_CMS_signer_verify_request){&signer, type, cms_policy,
-                                                                        &key, &provider, &limits},
-                                        computed, &workspace, &work),
-            ==, TC_X509_SIGNATURE_VALID);
+        munit_assert_int(TC_CMS_signer_verify_digest(
+                             &(TC_CMS_signer_verify_request){
+                                 &signer, type, cms_policy, &key, &provider, &limits, {NULL, 0}},
+                             computed, &workspace, &work),
+                         ==, TC_X509_SIGNATURE_VALID);
         munit_assert_size(work, ==, 0);
         work = required - 1;
-        munit_assert_int(
-            TC_CMS_signer_verify_digest(&(TC_CMS_signer_verify_request){&signer, type, cms_policy,
-                                                                        &key, &provider, &limits},
-                                        computed, &workspace, &work),
-            ==, TC_X509_SIGNATURE_LIMIT);
+        munit_assert_int(TC_CMS_signer_verify_digest(
+                             &(TC_CMS_signer_verify_request){
+                                 &signer, type, cms_policy, &key, &provider, &limits, {NULL, 0}},
+                             computed, &workspace, &work),
+                         ==, TC_X509_SIGNATURE_LIMIT);
         digest[0] ^= 1;
         work = WORK_BUDGET;
-        munit_assert_int(
-            TC_CMS_signer_verify_digest(&(TC_CMS_signer_verify_request){&signer, type, cms_policy,
-                                                                        &key, &provider, &limits},
-                                        computed, &workspace, &work),
-            ==, TC_X509_SIGNATURE_INVALID);
+        munit_assert_int(TC_CMS_signer_verify_digest(
+                             &(TC_CMS_signer_verify_request){
+                                 &signer, type, cms_policy, &key, &provider, &limits, {NULL, 0}},
+                             computed, &workspace, &work),
+                         ==, TC_X509_SIGNATURE_INVALID);
         digest[0] ^= 1;
         /* Change each parameter in the encoded SignerInfo, then parse it again. */
         const size_t parameter_start =
@@ -391,11 +394,11 @@ TC_TEST(pss_signers)
                                                    &limits, (TC_TLV_frames){frames, FRAME_CAPACITY},
                                                    &work, &signer),
                            ==, TC_TLV_OK);
-          munit_assert_int(
-              TC_CMS_signer_verify_digest(&(TC_CMS_signer_verify_request){&signer, type, cms_policy,
-                                                                          &key, &provider, &limits},
-                                          computed, &workspace, &work),
-              ==, TC_X509_SIGNATURE_INVALID);
+          munit_assert_int(TC_CMS_signer_verify_digest(
+                               &(TC_CMS_signer_verify_request){
+                                   &signer, type, cms_policy, &key, &provider, &limits, {NULL, 0}},
+                               computed, &workspace, &work),
+                           ==, TC_X509_SIGNATURE_INVALID);
           encoded[offset] = saved;
         }
         EVP_MD_CTX_free(signing);

@@ -7,7 +7,8 @@
 extern "C" {
 #endif
 
-enum { EXAMPLE_CMS_FRAME_CAPACITY = 16 };
+/* CAdES signing-certificate attributes nest deeper than 16 levels. */
+enum { EXAMPLE_CMS_FRAME_CAPACITY = 32 };
 typedef struct {
   TC_TLV_frame frames[EXAMPLE_CMS_FRAME_CAPACITY];
 } ExampleCMSWorkspace;
@@ -34,11 +35,16 @@ TC_TLV_result example_parse_cms_signers(TC_bytes encoded_set, size_t work_limit,
 /* Verify a parsed signer with a digest computed by the application, using DER
  * signed attributes and the RFC 3370 rsaEncryption parameter rule. The key
  * must already be selected for that signer. Key trust is validated separately.
- * Scratch accommodates fragmented RSA signatures through 3072 bits and ECDSA. */
-TC_X509_signature_result
-example_verify_cms_digest(const TC_CMS_signer_info* signer, TC_bytes content_type, TC_bytes digest,
-                          const TC_X509_public_key* key, const TC_X509_signature_provider* provider,
-                          size_t work_limit, ExampleCMSVerifyWorkspace* workspace);
+ * Scratch accommodates fragmented RSA signatures through 3072 bits and ECDSA.
+ * signer_certificate is the DER certificate holding key, or {NULL, 0}. A
+ * signingCertificate attribute is compared with it, and without it such a
+ * signer returns UNSUPPORTED. */
+TC_X509_signature_result example_verify_cms_digest(const TC_CMS_signer_info* signer,
+                                                   TC_bytes content_type, TC_bytes digest,
+                                                   const TC_X509_public_key* key,
+                                                   const TC_X509_signature_provider* provider,
+                                                   TC_bytes signer_certificate, size_t work_limit,
+                                                   ExampleCMSVerifyWorkspace* workspace);
 
 /* Hash raw content or a complete BER OCTET STRING, then verify the signer.
  * Same policy, key-selection, trust and storage rules as the prehashed example. */
@@ -47,7 +53,7 @@ TC_X509_signature_result example_verify_cms_content(const TC_CMS_signer_info* si
                                                     TC_CMS_content_encoding content_encoding,
                                                     const TC_X509_public_key* key,
                                                     const TC_X509_signature_provider* provider,
-                                                    size_t work_limit,
+                                                    TC_bytes signer_certificate, size_t work_limit,
                                                     ExampleCMSVerifyWorkspace* workspace);
 
 #ifdef __cplusplus

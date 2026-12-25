@@ -155,6 +155,10 @@ public static class NativeConstants
     public const int CmsSignerKeyUsageAny = 1;
     /// <summary>Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage. See <c>TC_CMS_SIGNER_KEY_USAGE_SIGNING</c>.</summary>
     public const int CmsSignerKeyUsageSigning = 0;
+    /// <summary>Compare signing-certificate attributes with the certificate that verified the signature. See <c>TC_CMS_SIGNING_CERTIFICATE_CHECK</c>.</summary>
+    public const int CmsSigningCertificateCheck = 0;
+    /// <summary>Opt out of the signing-certificate comparison. Compare the attribute yourself. See <c>TC_CMS_SIGNING_CERTIFICATE_UNCHECKED</c>.</summary>
+    public const int CmsSigningCertificateUnchecked = 1;
     /// <summary>Accept an omitted rsaEncryption signature parameter in CMS. See <c>TC_COMPAT_CMS_ABSENT_RSA_PARAMETERS</c>.</summary>
     public const int CompatCmsAbsentRsaParameters = 8;
     /// <summary>Verify definite-length CMS signed attributes in their received order. See <c>TC_COMPAT_CMS_BER_ATTRIBUTES</c>.</summary>
@@ -1397,7 +1401,7 @@ public static class HostConstants
     /// <summary>Require DER signed attributes including canonical SET OF order. See <c>TC_FFI_CMS_ATTRIBUTES_DER</c>.</summary>
     public const int CmsAttributesDer = 0;
     /// <summary>Number of output entries in the CMS attribute layout. See <c>TC_FFI_CMS_ATTRIBUTE_ENTRIES</c>.</summary>
-    public const int CmsAttributeEntries = 24;
+    public const int CmsAttributeEntries = 30;
     /// <summary>Supply the precomputed content digest for CMS verification. See <c>TC_FFI_CMS_INPUT_DIGEST</c>.</summary>
     public const int CmsInputDigest = 2;
     /// <summary>Hash the value bytes of a BER OCTET STRING, joining fragments in order. See <c>TC_FFI_CMS_INPUT_OCTETS</c>.</summary>
@@ -1426,6 +1430,10 @@ public static class HostConstants
     public const int CmsSignerKeyUsageAny = 1;
     /// <summary>Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage. See <c>TC_FFI_CMS_SIGNER_KEY_USAGE_SIGNING</c>.</summary>
     public const int CmsSignerKeyUsageSigning = 0;
+    /// <summary>Compare signing-certificate attributes with the certificate that verified the signature. See <c>TC_FFI_CMS_SIGNING_CERTIFICATE_CHECK</c>.</summary>
+    public const int CmsSigningCertificateCheck = 0;
+    /// <summary>Opt out of the signing-certificate comparison. Compare the attribute yourself. See <c>TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED</c>.</summary>
+    public const int CmsSigningCertificateUnchecked = 1;
     /// <summary>Accept an omitted rsaEncryption signature parameter in CMS. See <c>TC_FFI_COMPAT_CMS_ABSENT_RSA_PARAMETERS</c>.</summary>
     public const int CompatCmsAbsentRsaParameters = 8;
     /// <summary>Verify definite-length CMS signed attributes in their received order. See <c>TC_FFI_COMPAT_CMS_BER_ATTRIBUTES</c>.</summary>
@@ -1677,7 +1685,7 @@ public static class HostConstants
     /// <summary>Byte length of the CIV content-signing policy OID contents. See <c>TC_FFI_PIV_CIV_POLICY_BYTES</c>.</summary>
     public const int PivCivPolicyBytes = 12;
     /// <summary>Number of output entries in the PIV CMS layout. See <c>TC_FFI_PIV_CMS_ENTRIES</c>.</summary>
-    public const int PivCmsEntries = 65;
+    public const int PivCmsEntries = 71;
     /// <summary>Number of output entries in the PIV discovery layout. See <c>TC_FFI_PIV_DISCOVERY_ENTRIES</c>.</summary>
     public const int PivDiscoveryEntries = 5;
     /// <summary>Number of output entries in the PIV face layout. See <c>TC_FFI_PIV_FACE_ENTRIES</c>.</summary>

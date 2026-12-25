@@ -161,6 +161,10 @@ pub mod constants {
     pub const CMS_SIGNER_KEY_USAGE_ANY: i32 = 1;
     /// Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage.
     pub const CMS_SIGNER_KEY_USAGE_SIGNING: i32 = 0;
+    /// Compare signing-certificate attributes with the certificate that verified the signature.
+    pub const CMS_SIGNING_CERTIFICATE_CHECK: i32 = 0;
+    /// Opt out of the signing-certificate comparison. Compare the attribute yourself.
+    pub const CMS_SIGNING_CERTIFICATE_UNCHECKED: i32 = 1;
     /// Accept an omitted rsaEncryption signature parameter in CMS.
     pub const COMPAT_CMS_ABSENT_RSA_PARAMETERS: i32 = 8;
     /// Verify definite-length CMS signed attributes in their received order.
@@ -1532,13 +1536,18 @@ pub const TC_FFI_CMS_SIGNER_KEY_USAGE_SIGNING: u32 = 0;
 /// Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own.
 pub const TC_FFI_CMS_SIGNER_KEY_USAGE_ANY: u32 = 1;
 
+/// Compare signing-certificate attributes with the certificate that verified the signature.
+pub const TC_FFI_CMS_SIGNING_CERTIFICATE_CHECK: u32 = 0;
+/// Opt out of the signing-certificate comparison. Compare the attribute yourself.
+pub const TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED: u32 = 1;
+
 /// Number of output entries in the CMS attribute layout.
-pub const TC_FFI_CMS_ATTRIBUTE_ENTRIES: u32 = 24;
+pub const TC_FFI_CMS_ATTRIBUTE_ENTRIES: u32 = 30;
 /// Maximum digest length in bytes for CMS operations.
 pub const TC_FFI_CMS_MAX_DIGEST: u32 = 64;
 
 /// Number of output entries in the PIV CMS layout.
-pub const TC_FFI_PIV_CMS_ENTRIES: u32 = 65;
+pub const TC_FFI_PIV_CMS_ENTRIES: u32 = 71;
 
 /// Number of output entries in the LDS Security Object layout.
 pub const TC_FFI_LDS_LAYOUT: u32 = 10;
@@ -1966,6 +1975,8 @@ pub struct TC_FFI_cms_request {
     pub other_attributes: u32,
     /// Signer keyUsage rule, with zero requiring a signing usage.
     pub signer_key_usage: u32,
+    /// Signing-certificate rule, with zero comparing the attribute.
+    pub signing_certificate: u32,
 }
 
 /// Hash the supplied content bytes directly.
@@ -2926,7 +2937,8 @@ unsafe extern "C" {
     /// has_signing_time, year, month, day, hour, minute, second, SET tag, then
     /// offset/length pairs for content type OID contents, message digest value,
     /// original signature input after the tag, S/MIME capabilities, signer Name,
-    /// FASC-N OID, FASC-N OCTET STRING and entryUUID OCTET STRING. SIZE_MAX marks
+    /// FASC-N OID, FASC-N OCTET STRING, entryUUID OCTET STRING, SigningCertificate,
+    /// SigningCertificateV2 and CMSAlgorithmProtection. SIZE_MAX marks
     /// an absent field. The signature covers the returned tag and suffix in order.
     /// Signing time is a signer assertion. Keep the original input stable.
     ///
@@ -4884,6 +4896,10 @@ unsafe extern "C" {
     /// Verify one encoded SignerInfo with the supplied DER SubjectPublicKeyInfo.
     /// Pass raw bytes, a complete OCTET STRING or a precomputed digest. The caller
     /// checks the signer identity, digest listing, key trust and revocation.
+    /// signer_certificate is the DER certificate holding spki, or empty. Under
+    /// TC_FFI_CMS_SIGNING_CERTIFICATE_CHECK a signing-certificate attribute must
+    /// match it, and with no certificate such a signer returns UNSUPPORTED. A
+    /// cmsAlgorithmProtection attribute is compared under either value.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -4897,6 +4913,8 @@ unsafe extern "C" {
         compatibility: u32,
         oids: u32,
         other: u32,
+        signing_certificate: u32,
+        signer_certificate: TC_FFI_bytes,
         limits: TC_FFI_limits,
         work: *mut usize,
     ) -> i32;
@@ -7223,6 +7241,7 @@ pub fn layouts_match() -> bool {
                 offset_of!(TC_FFI_cms_request, attribute_oids),
                 offset_of!(TC_FFI_cms_request, other_attributes),
                 offset_of!(TC_FFI_cms_request, signer_key_usage),
+                offset_of!(TC_FFI_cms_request, signing_certificate),
             ],
         )
         && matches::<TC_FFI_scp03_configuration>(

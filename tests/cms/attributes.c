@@ -627,6 +627,14 @@ TC_TEST(other_attributes)
           munit_assert_null(parsed.smime_capabilities.data);
           munit_assert_null(parsed.signer_name.data);
           munit_assert_null(parsed.fascn_oid.data);
+          /* Each listed value is kept for the verifier, in its own field. */
+          const TC_bytes kept[] = {parsed.algorithm_protection, parsed.signing_certificate,
+                                   parsed.signing_certificate_v2};
+          for (size_t listed = 0; listed < sizeof kept / sizeof *kept; ++listed) {
+            munit_assert_size(kept[listed].length, ==, listed == i ? sizeof sequence : 0);
+            if (listed == i)
+              munit_assert_memory_equal(sizeof sequence, kept[listed].data, sequence);
+          }
         }
       }
     }

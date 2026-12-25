@@ -85,10 +85,25 @@ pub struct Verification<'a> {
     pub other: OtherAttributes,
     /// Explicit policy exceptions, with zero selecting strict verification.
     pub compatibility: super::validation::ValidationCompatibility,
+    /// DER certificate holding the verification key. A signingCertificate or
+    /// signingCertificateV2 attribute is compared with it, and `None` returns
+    /// an unsupported status for such a signer.
+    pub signer_certificate: Option<&'a [u8]>,
+    /// Skip the signing-certificate comparison. `false` compares. Set `true`
+    /// only when the application compares the attribute itself, because
+    /// another certificate for the same key is then accepted.
+    pub allow_unchecked_signing_certificate: bool,
 }
 
 impl SignerInfo<'_> {
     /// Verify under a supplied DER SubjectPublicKeyInfo. Check identity and trust separately.
+    ///
+    /// # Errors
+    ///
+    /// Invalid for a failed signature, content binding, cmsAlgorithmProtection
+    /// or signing-certificate comparison. Unsupported for an unsupported
+    /// algorithm, or a signing-certificate attribute with no certificate to
+    /// compare.
     pub fn verify(
         &self,
         spki: &[u8],
@@ -113,10 +128,20 @@ impl SignerInfo<'_> {
                 policy.compatibility.0,
                 policy.oids as u32,
                 policy.other as u32,
+                signing_certificate_rule(policy.allow_unchecked_signing_certificate),
+                span(policy.signer_certificate.unwrap_or_default()),
                 limits.native(),
                 &mut work,
             )
         })
+    }
+}
+
+pub(crate) fn signing_certificate_rule(unchecked: bool) -> u32 {
+    if unchecked {
+        ffi::TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED
+    } else {
+        ffi::TC_FFI_CMS_SIGNING_CERTIFICATE_CHECK
     }
 }
 
@@ -353,6 +378,12 @@ pub struct SignedAttributes<'a> {
     pub fascn: Option<FascnAttribute<'a>>,
     /// UUID value carried by the entryUUID attribute.
     pub entry_uuid_octets: Option<&'a [u8]>,
+    /// Encoded SigningCertificate value (RFC 2634). Verification compares it.
+    pub signing_certificate: Option<&'a [u8]>,
+    /// Encoded SigningCertificateV2 value (RFC 5035). Verification compares it.
+    pub signing_certificate_v2: Option<&'a [u8]>,
+    /// Encoded CMSAlgorithmProtection value (RFC 6211).
+    pub algorithm_protection: Option<&'a [u8]>,
 }
 
 impl SignedData<'_> {
@@ -450,6 +481,9 @@ fn decode_attributes<'a>(encoded: &'a [u8], row: &[usize]) -> Result<SignedAttri
         signer_name: fields.optional(16)?,
         fascn,
         entry_uuid_octets: fields.optional(22)?,
+        signing_certificate: fields.optional(24)?,
+        signing_certificate_v2: fields.optional(26)?,
+        algorithm_protection: fields.optional(28)?,
     })
 }
 
