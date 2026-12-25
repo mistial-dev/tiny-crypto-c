@@ -34,24 +34,12 @@ static size_t map_ascii(uint32_t point, uint32_t* mapped)
 }
 
 #if TC_X509_NAME_UNICODE
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define TC_UNICODE_STORAGE PROGMEM
-#if defined(__AVR_HAVE_RAMPZ__)
-#define U32(t, i) pgm_read_dword_far(pgm_get_far_address(t) + (uint32_t)(i) * 4u)
-#define U16(t, i) pgm_read_word_far(pgm_get_far_address(t) + (uint32_t)(i) * 2u)
-#define U8(t, i) pgm_read_byte_far(pgm_get_far_address(t) + (uint32_t)(i))
-#else
-#define U32(t, i) pgm_read_dword(&(t)[i])
-#define U16(t, i) pgm_read_word(&(t)[i])
-#define U8(t, i) pgm_read_byte(&(t)[i])
-#endif
-#else
-#define TC_UNICODE_STORAGE
-#define U32(t, i) ((t)[i])
-#define U16(t, i) ((t)[i])
-#define U8(t, i) ((t)[i])
-#endif
+#include "progmem_internal.h"
+/* unicode_data.inc names its tables' storage class. */
+#define TC_UNICODE_STORAGE TC_FLASH_STORAGE
+#define U32(t, i) TC_FLASH_FAR_DWORD(t, i)
+#define U16(t, i) TC_FLASH_FAR_WORD(t, i)
+#define U8(t, i) TC_FLASH_FAR_BYTE(t, i)
 #include "unicode_data.inc"
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
 

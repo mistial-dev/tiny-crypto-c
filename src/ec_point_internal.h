@@ -269,13 +269,13 @@ static void import_parameter(ec_state* s, word* out, const uint8_t* row)
   const uint8_t* end = row + s->bytes;
   while (end != row) {
     --end;
-    *out++ = EC_BYTE(end);
+    *out++ = TC_FLASH_BYTE(end);
   }
 #else
   memset(out, 0, s->storage_bytes);
   for (size_t i = 0; i < s->bytes; ++i)
     out[i / sizeof(word)] |=
-        (word)((word)EC_BYTE(row + s->bytes - 1 - i) << (8 * (i % sizeof(word))));
+        (word)((word)TC_FLASH_BYTE(row + s->bytes - 1 - i) << (8 * (i % sizeof(word))));
 #endif
 }
 

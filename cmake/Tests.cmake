@@ -82,6 +82,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
     endif()
     add_test(NAME test_vector_manifests
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_vector_manifests.py)
+    add_test(NAME test_flash_tables
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_flash_tables.py)
     add_test(NAME test_cavp_rsp
       COMMAND ${Python3_EXECUTABLE} -m unittest tests.test_cavp_rsp)
     set_tests_properties(test_cavp_rsp PROPERTIES WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})

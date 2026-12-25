@@ -20,28 +20,13 @@
 #define SHA512_MAX_MESSAGE_BYTES UINT64_MAX
 #define SHA512_LENGTH_BYTES 16u
 
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define HASH_K512_STORAGE PROGMEM
-#ifdef pgm_read_qword
-#define HASH_K512_READ(i) pgm_read_qword(&K512[(i)])
-#else
-/* avr-libc < 2.0 has no 64-bit flash read. Assemble two little-endian
-       dwords the way the compiler laid the constant out. */
-#define HASH_K512_READ(i)                                                                          \
-  (((uint64_t)pgm_read_dword((const uint32_t*)&K512[(i)] + 1) << 32) |                             \
-   (uint64_t)pgm_read_dword((const uint32_t*)&K512[(i)]))
-#endif
-#else
-#define HASH_K512_STORAGE
-#define HASH_K512_READ(i) K512[(i)]
-#endif
+#include "progmem_internal.h"
 
 /* Rotation with compile-time constant counts in 1..63 only. */
 #define ROTR64(x, n) (((x) >> (n)) | ((x) << (64 - (n))))
 
 /* Round constants (ROM/Flash, 640 bytes) */
-static const uint64_t K512[80] HASH_K512_STORAGE = {
+static const uint64_t K512[80] TC_FLASH_STORAGE = {
     0x428A2F98D728AE22ULL, 0x7137449123EF65CDULL, 0xB5C0FBCFEC4D3B2FULL, 0xE9B5DBA58189DBBCULL,
     0x3956C25BF348B538ULL, 0x59F111F1B605D019ULL, 0x923F82A4AF194F9BULL, 0xAB1C5ED5DA6D8118ULL,
     0xD807AA98A3030242ULL, 0x12835B0145706FBEULL, 0x243185BE4EE4B28CULL, 0x550C7DC3D5FFB4E2ULL,
@@ -108,7 +93,7 @@ static void sha512_compress(void* chaining, const uint8_t* block)
 
   /* Rounds 0..15 */
   for (t = 0; t < 16; ++t) {
-    TC_SHA512_STEP(a, b, c, d, e, f, g, h, HASH_K512_READ(t), W[t]);
+    TC_SHA512_STEP(a, b, c, d, e, f, g, h, TC_FLASH_QWORD(&K512[t]), W[t]);
   }
 
   /* Rounds 16..79 */
@@ -116,7 +101,7 @@ static void sha512_compress(void* chaining, const uint8_t* block)
     uint64_t w = TC_SHA512_SSIG1(W[(t - 2U) & 15U]) + W[(t - 7U) & 15U] +
                  TC_SHA512_SSIG0(W[(t - 15U) & 15U]) + W[t & 15U];
     W[t & 15U] = w;
-    TC_SHA512_STEP(a, b, c, d, e, f, g, h, HASH_K512_READ(t), w);
+    TC_SHA512_STEP(a, b, c, d, e, f, g, h, TC_FLASH_QWORD(&K512[t]), w);
   }
 
   state[0] += a;

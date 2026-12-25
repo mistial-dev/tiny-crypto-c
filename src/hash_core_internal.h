@@ -102,12 +102,8 @@ typedef struct {
 
 /* AVR builds keep descriptors in program memory, and the core copies one out
  * per public call. Define descriptors with this storage class. */
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define TC_HASH_INFO_STORAGE PROGMEM
-#else
-#define TC_HASH_INFO_STORAGE
-#endif
+#include "progmem_internal.h"
+#define TC_HASH_INFO_STORAGE TC_FLASH_STORAGE
 
 /* Descriptors for the enabled SHA algorithms, defined in hash.c and sha512.c. */
 #if TC_ENABLE_SHA1
