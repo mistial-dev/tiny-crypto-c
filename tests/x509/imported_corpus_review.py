@@ -75,6 +75,8 @@ PURPOSE_PROFILE = (
     "Purpose checks cover extendedKeyUsage (RFC 5280 section 4.2.1.12). The extra leaf rules of the upstream browser, code signing and time stamping profiles are not checked.")
 
 # Purpose mapping.
+CA_EKU_ABSENT = (
+    "The upstream strict clientAuth rule requires the purpose in the intermediate. A CA certificate without extendedKeyUsage is unrestricted, and TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE applies to the target (RFC 5280 section 4.2.1.12).")
 LEAF_ONLY_STRICT = (
     "SERVER_AUTH_STRICT_LEAF is strict for the leaf only. TC_X509_PATH_INHIBIT_ANY_PURPOSE applies to the whole path.")
 
@@ -186,9 +188,9 @@ DEVIATIONS = {
     "boringssl/chain/root-lacks-keycertsign-key-usage/main":
         ("invalid", ANCHOR_KEY_USAGE),
     "boringssl/chain/target-eku-clientauth/clientauth-strict":
-        ("valid", PURPOSE_PROFILE),
+        ("valid", CA_EKU_ABSENT),
     "boringssl/chain/target-eku-many/clientauth-strict":
-        ("valid", PURPOSE_PROFILE),
+        ("valid", CA_EKU_ABSENT + " " + PURPOSE_PROFILE),
     "boringssl/chain/target-eku-many/clientauth-strict-leaf":
         ("valid", PURPOSE_PROFILE),
     "boringssl/chain/target-eku-many/serverauth-strict":
