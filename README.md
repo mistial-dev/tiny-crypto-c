@@ -121,6 +121,10 @@ For 2.x upgrades, [rebuild consumers](docs/migration-3.0.md) and review
 Callers upgrading from 1.x follow
 [Migrating to 2.0](docs/migration-2.0.md).
 
+## Security
+
+Report vulnerabilities as described in the [security policy](SECURITY.md).
+
 ## License
 
 Project code is licensed under [GPL-2.0-or-later](LICENSE), with an additional permission to link
