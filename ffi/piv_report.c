@@ -189,16 +189,15 @@ static TC_result write_report(inventory_storage* storage, size_t remaining, cons
 }
 #endif
 
-int32_t TC_FFI_CALL TC_FFI_piv_card_check(uint32_t application, uint32_t profile,
-                                          uint32_t contactless, uint32_t piv_legacy,
-                                          const uint16_t* responses, const TC_FFI_bytes* data,
-                                          size_t count, const uint16_t* requirements,
-                                          size_t required, const TC_FFI_trust* trust, size_t work,
-                                          const TC_FFI_workspace* validation,
-                                          TC_FFI_workspace scratch, size_t* layout, size_t capacity)
+int32_t TC_FFI_CALL TC_FFI_piv_card_check(
+    uint32_t application, uint32_t profile, uint32_t contactless, uint32_t piv_legacy,
+    const uint16_t* responses, const TC_FFI_bytes* data, size_t count, const uint16_t* requirements,
+    size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
+    const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity)
 {
 #if TC_ENABLE_PIV_CARD_CHECK
-  if (!validation || contactless > 1 || piv_legacy > 1)
+  if (!validation || contactless > 1 || piv_legacy > 1 ||
+      signing_certificate > TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED)
     return TC_FFI_ARGUMENT;
   if (required > TC_FFI_PIV_REQUIREMENTS_MAX)
     return TC_FFI_LIMIT;
@@ -214,7 +213,8 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_check(uint32_t application, uint32_t profile
     return TC_FFI_ARGUMENT;
   const TC_validation_context* context = NULL;
   const TC_FFI_bytes descriptors = {(const uint8_t*)data, count * sizeof *data};
-  status = ffi_piv_report_context(descriptors, trust, validation, writes, NULL, &work, &context);
+  status = ffi_piv_report_context(descriptors, trust, validation, writes, NULL, signing_certificate,
+                                  &work, &context);
   if (status != TC_FFI_OK)
     return status;
   inventory_storage* storage = scratch.data;
@@ -242,6 +242,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_check(uint32_t application, uint32_t profile
   (void)count;
   (void)requirements;
   (void)required;
+  (void)signing_certificate;
   (void)trust;
   (void)work;
   (void)validation;
@@ -390,8 +391,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_read(const TC_FFI_workspace* job, uint3
 int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
     const TC_FFI_workspace* job, const uint32_t* policy, uint32_t keys,
     const TC_FFI_entropy* entropy, uint32_t proof_work, uint32_t piv_legacy,
-    const uint16_t* requirements, size_t required, const TC_FFI_trust* trust, size_t work,
-    const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity)
+    const uint16_t* requirements, size_t required, uint32_t signing_certificate,
+    const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* validation,
+    TC_FFI_workspace scratch, size_t* layout, size_t capacity)
 {
 #if TC_ENABLE_PIV_CARD_CHECK && TC_ENABLE_PIV_KEY_PROOF && TC_PIV_COMMAND_NEEDS_LINK
   const uint32_t known = TC_PIV_CARD_PROVE_DIGITAL_SIGNATURE |
@@ -400,6 +402,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
   TC_PIV_link* link = ffi_piv_link(job);
   if (!link || !policy || !trust || !validation || !entropy || !entropy->fill || !layout ||
       capacity > SIZE_MAX / sizeof *layout || piv_legacy > 1 || !keys || (keys & ~known) ||
+      signing_certificate > TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED ||
       !ffi_workspace_valid(&scratch, TC_FFI_piv_inventory_alignment()))
     return TC_FFI_ARGUMENT;
   if (required > TC_FFI_PIV_REQUIREMENTS_MAX || scratch.capacity <= sizeof(inventory_storage) ||
@@ -428,8 +431,8 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
     return TC_FFI_ARGUMENT;
   const TC_validation_context* context = NULL;
   const TC_FFI_bytes fields = {reads[0].data, reads[0].length};
-  const int32_t status =
-      ffi_piv_report_context(fields, trust, validation, writes, job, &work, &context);
+  const int32_t status = ffi_piv_report_context(fields, trust, validation, writes, job,
+                                                signing_certificate, &work, &context);
   if (status != TC_FFI_OK)
     return status;
   inventory_storage* storage = scratch.data;
@@ -467,6 +470,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
   (void)piv_legacy;
   (void)requirements;
   (void)required;
+  (void)signing_certificate;
   (void)trust;
   (void)work;
   (void)validation;

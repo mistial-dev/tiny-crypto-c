@@ -669,13 +669,13 @@ _SIGNATURES = {
                                            ffi.c_size_t, _Workspace, *_PARSE_LAYOUT)),
     "piv_inventory_prove": (ffi.c_int32, (
         ffi.POINTER(_Workspace), ffi.POINTER(ffi.c_uint32), ffi.c_uint32, ffi.POINTER(_Entropy),
-        ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16), ffi.c_size_t, ffi.POINTER(_Trust),
-        ffi.c_size_t, ffi.POINTER(_Workspace), _Workspace, *_PARSE_LAYOUT)),
+        ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16), ffi.c_size_t, ffi.c_uint32,
+        ffi.POINTER(_Trust), ffi.c_size_t, ffi.POINTER(_Workspace), _Workspace, *_PARSE_LAYOUT)),
     "piv_inventory_size": (ffi.c_size_t, ()),
     "piv_inventory_alignment": (ffi.c_size_t, ()),
     "piv_card_check": (ffi.c_int32, (
         ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16),
-        ffi.POINTER(_Span), ffi.c_size_t, ffi.POINTER(ffi.c_uint16), ffi.c_size_t,
+        ffi.POINTER(_Span), ffi.c_size_t, ffi.POINTER(ffi.c_uint16), ffi.c_size_t, ffi.c_uint32,
         ffi.POINTER(_Trust), ffi.c_size_t, ffi.POINTER(_Workspace), _Workspace, *_PARSE_LAYOUT)),
     "piv_card_crl_targets": (ffi.c_int32, (
         ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16), ffi.POINTER(_Span),
@@ -685,8 +685,8 @@ _SIGNATURES = {
     "piv_credential_validate": (ffi.c_int32, (
         _Span, ffi.c_uint32, _Span, ffi.c_uint32, ffi.c_uint32, _Span, ffi.c_uint32, ffi.c_uint32,
         ffi.c_uint32, _Span, ffi.POINTER(ffi.c_uint16), ffi.POINTER(_Span), ffi.c_size_t,
-        ffi.c_uint32, ffi.c_uint32, ffi.POINTER(_Trust), ffi.c_size_t, ffi.POINTER(_Workspace),
-        ffi.POINTER(_ValidationReport))),
+        ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.POINTER(_Trust), ffi.c_size_t,
+        ffi.POINTER(_Workspace), ffi.POINTER(_ValidationReport))),
     "piv_content_signer_validate": (ffi.c_int32, (_Span, ffi.c_uint32, ffi.POINTER(_Trust), ffi.c_size_t,
                                                    ffi.POINTER(_Workspace), ffi.POINTER(_ValidationReport))),
     "piv_security_read": (ffi.c_int32, (*_INPUT, ffi.c_uint32, ffi.POINTER(ffi.c_size_t), ffi.c_size_t)),
@@ -4120,12 +4120,18 @@ class _PivInventoryMixin:
         revocation: Revocation = Revocation.REQUIRED, work: int = 200_000_000,
         proof_work: int = 0xffffffff, entropy=os.urandom,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
+        allow_unchecked_signing_certificate: bool = False,
     ) -> PivCardReport:
-        """Read, validate and prove the selected keys on this link. Inspect accepted."""
+        """Read, validate and prove the selected keys on this link. Inspect accepted.
+
+        allow_unchecked_signing_certificate=True skips the signing-certificate
+        comparison, so another certificate for the same key is then accepted.
+        """
         if not isinstance(keys, PivProofKeys) or not isinstance(policy, PivKeyPolicy):
             raise TypeError("expected PivProofKeys and PivKeyPolicy")
         if type(piv_legacy) is not bool:
             raise TypeError("expected a boolean legacy selection")
+        certificate_rule = _cms_signing_certificate_rule(allow_unchecked_signing_certificate)
         rules, count, row = _piv_requirements(required)
         crypto = self._crypto
         inputs, budget, _state, workspace = crypto._prepare_validation(
@@ -4138,7 +4144,7 @@ class _PivInventoryMixin:
         source = _entropy_source(entropy)
         self._call("piv_inventory_prove", policy._fields(), _unsigned(int(keys), 0xffffffff),
                    ffi.byref(source), _unsigned(proof_work, 0xffffffff), piv_legacy, rules, count,
-                   ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row))
+                   certificate_rule, ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row))
         return _piv_report(row, count)
 
 
@@ -6041,6 +6047,7 @@ class Crypto:
         contactless: bool = False, piv_legacy: bool = False,
         revocation: Revocation = Revocation.REQUIRED, work: int = 200_000_000,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
+        allow_unchecked_signing_certificate: bool = False,
     ) -> PivCardReport:
         """Check a captured inventory against explicit card requirements.
 
@@ -6048,16 +6055,19 @@ class Crypto:
         with its status word separate from the payload. Inspect the report's
         accepted flag before relying on the card. Its first_matches tuple follows
         the order of required and can contain None for unmatched requirements.
+        allow_unchecked_signing_certificate=True skips the signing-certificate
+        comparison, so another certificate for the same key is then accepted.
         """
         if type(contactless) is not bool or type(piv_legacy) is not bool:
             raise TypeError("expected boolean interface and legacy selections")
+        certificate_rule = _cms_signing_certificate_rule(allow_unchecked_signing_certificate)
         policy, count, row = _piv_requirements(required)
         pairs, data, _storage, scratch = self._piv_inventory(application, profile, responses)
         inputs, budget, _state, workspace = self._prepare_validation(
             "piv_card_check", trust, at, revocation, b"", 0, work, compatibility)
         _check_validation(self._ops["piv_card_check"](
             application, profile, contactless, piv_legacy, pairs, data, len(data), policy, count,
-            ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row)))
+            certificate_rule, ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row)))
         return _piv_report(row, count)
 
     def piv_card_chuid_profile(self, application: PivApplication, profile: CardProfile, *,
@@ -6081,6 +6091,7 @@ class Crypto:
         single_digest: bool = False, unsigned_chuid: bool = False,
         revocation: Revocation = Revocation.REQUIRED, work: int = 200_000_000,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
+        allow_unchecked_signing_certificate: bool = False,
     ) -> CertificateReport:
         """Validate the 9E certificate and signed CHUID before dependent objects.
 
@@ -6088,6 +6099,9 @@ class Crypto:
         biometric. Each inventory pair holds a container ID and its hash input.
         Omitting objects authenticates only the map. single_digest selects one
         entry. unsigned_chuid checks TWIC container 3002 after the whole inventory.
+        allow_unchecked_signing_certificate=True skips the signing-certificate
+        comparison of the CHUID, biometric and security object signers, so
+        another certificate for the same key is then accepted.
         """
         for value, expected in ((profile, CardProfile), (schema, ChuidProfile),
                                 (biometric_format, PivCbeffFormat), (signature_kind, PivCmsKind),
@@ -6105,7 +6119,8 @@ class Crypto:
                 _twic_reader_flag(twic_reader_policy), _Span.borrow(b"" if biometric is None else biometric),
                 biometric_format, signature_kind, require_current,
                 _Span.borrow(b"" if security is None else security), ids, values, len(entries),
-                single_digest, unsigned_chuid)
+                single_digest, unsigned_chuid,
+                _cms_signing_certificate_rule(allow_unchecked_signing_certificate))
         report = self._validate("piv_credential_validate", args, trust, at, revocation,
                                 b"", 0, work, compatibility)
         return CertificateReport(report.anchor_index, bool(report.revocation_checked), report.remaining)

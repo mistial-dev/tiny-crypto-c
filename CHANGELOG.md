@@ -36,7 +36,8 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 - CMS verification compares `signingCertificate`, `signingCertificateV2` and
   `cmsAlgorithmProtection`. A mismatch is invalid. Signature-only verification takes the signer
   certificate, and the `signing_certificate` policy field or each binding's option skips the
-  certificate comparison. RFC 5035 and RFC 6211.
+  certificate comparison. The host ABI credential, card and key-proof checks take the same option.
+  RFC 5035 and RFC 6211.
   ([#115](https://github.com/mistial-dev/tiny-crypto-c/issues/115))
 - Path validation rejects a `subjectAltName` dNSName outside the preferred name syntax, such as one
   with an underscore, a trailing period or a partial wildcard, unless

@@ -184,7 +184,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_verify_signature(TC_FFI_bytes certificate, TC_FF
 #endif
 }
 
-/* Both users are compiled out of builds with neither operation. */
+/* Every user is compiled out of builds with neither operation. */
 #if HOST_VALIDATION || (TC_CMS_EXPOSE_SIGNERS && HOST_DIGEST &&                                    \
                         (TC_CMS_NEEDS_VERIFY_DIGEST || TC_CMS_NEEDS_VERIFY_CONTENT))
 static TC_CMS_signing_certificate ffi_signing_certificate(uint32_t value)
@@ -722,8 +722,8 @@ int32_t TC_FFI_CALL TC_FFI_piv_card_certificate_validate(
 #include "piv_report_internal.h"
 int32_t ffi_piv_report_context(TC_FFI_bytes input, const TC_FFI_trust* trust,
                                const TC_FFI_workspace* validation, TC_bytes writes[3],
-                               const TC_FFI_workspace* job, size_t* work,
-                               const TC_validation_context** context)
+                               const TC_FFI_workspace* job, uint32_t signing_certificate,
+                               size_t* work, const TC_validation_context** context)
 {
 #if HOST_VALIDATION && TC_X509_NATIVE_SELECTED(DIGEST)
   size_t size;
@@ -739,7 +739,9 @@ int32_t ffi_piv_report_context(TC_FFI_bytes input, const TC_FFI_trust* trust,
       return separate;
   }
   validation_state* state = validation->data;
-  const TC_result result = prepare(state, size, trust, (TC_CMS_verification_policy){0}, work);
+  TC_CMS_verification_policy policy = {0};
+  policy.signing_certificate = ffi_signing_certificate(signing_certificate);
+  const TC_result result = prepare(state, size, trust, policy, work);
   if (result == TC_RESULT_OK)
     *context = &state->context;
   else
@@ -751,6 +753,7 @@ int32_t ffi_piv_report_context(TC_FFI_bytes input, const TC_FFI_trust* trust,
   (void)validation;
   (void)writes;
   (void)job;
+  (void)signing_certificate;
   (void)work;
   (void)context;
   return TC_FFI_UNSUPPORTED;
@@ -849,8 +852,8 @@ int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
     uint32_t twic_reader_policy, TC_FFI_bytes biometric, uint32_t format, uint32_t signature_kind,
     uint32_t require_current, TC_FFI_bytes security, const uint16_t* containers,
     const TC_FFI_bytes* objects, size_t count, uint32_t single_digest, uint32_t unsigned_chuid,
-    const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* workspace,
-    TC_FFI_validation_report* report)
+    uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
+    const TC_FFI_workspace* workspace, TC_FFI_validation_report* report)
 {
 #if HOST_CREDENTIAL
   if (count > TC_LDS_MAX_GROUPS)
@@ -862,7 +865,8 @@ int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
       (signature_kind != TC_PIV_CMS_BIOMETRIC &&
        signature_kind != TC_PIV_CMS_BIOMETRIC_FIPS201_1) ||
       single_digest > 1 || unsigned_chuid > 1 || (count && !security.length) ||
-      (single_digest && count != 1) || (unsigned_chuid && (single_digest || !count)))
+      (single_digest && count != 1) || (unsigned_chuid && (single_digest || !count)) ||
+      signing_certificate > TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED)
     return TC_FFI_ARGUMENT;
   if (!TC_ENABLE_TWIC && (unsigned_chuid || twic_reader_policy ||
                           profile == TC_FFI_CARD_TWIC_LEGACY || profile == TC_FFI_CARD_TWIC_NEXGEN))
@@ -880,7 +884,9 @@ int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
       !inputs_valid(writes, objects, count, 0) || trust->purpose.length || trust->key_usage)
     return TC_FFI_ARGUMENT;
   validation_state* state = workspace->data;
-  TC_result result = prepare(state, size, trust, (TC_CMS_verification_policy){0}, &work);
+  TC_CMS_verification_policy policy = {0};
+  policy.signing_certificate = ffi_signing_certificate(signing_certificate);
+  TC_result result = prepare(state, size, trust, policy, &work);
   const TC_PIV_card_profile selected = ffi_card_profile(profile);
   const TC_PIV_card_certificate_request certificate = {ffi_bytes(card),
                                                        selected,
@@ -946,6 +952,7 @@ int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
   (void)count;
   (void)single_digest;
   (void)unsigned_chuid;
+  (void)signing_certificate;
   (void)trust;
   (void)work;
   (void)workspace;

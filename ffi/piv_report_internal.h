@@ -7,6 +7,6 @@
 
 int32_t ffi_piv_report_context(TC_FFI_bytes input, const TC_FFI_trust* trust,
                                const TC_FFI_workspace* validation, TC_bytes writes[3],
-                               const TC_FFI_workspace* job, size_t* work,
-                               const TC_validation_context** context);
+                               const TC_FFI_workspace* job, uint32_t signing_certificate,
+                               size_t* work, const TC_validation_context** context);
 #endif

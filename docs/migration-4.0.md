@@ -178,6 +178,11 @@ attribute:
   and, for `Verification`, `allow_unchecked_signing_certificate`.
 - Python and .NET: pass `signer_certificate` or `signerCertificate`.
 
+`TC_FFI_piv_card_check`, `TC_FFI_piv_inventory_prove` and `TC_FFI_piv_credential_validate` gained a
+`signing_certificate` argument before `trust`, and zero compares. Rust FFI's `Inventory::check`
+gained `allow_unchecked_signing_certificate`, and its `Credential` and `ProofPlan` gained a field of
+that name.
+
 `TC_CMS_verification_policy` and `TC_FFI_cms_request` gained `signing_certificate`, and safe Rust's
 `VerificationPolicy` and Rust FFI's `CmsRequest` gained `allow_unchecked_signing_certificate`.
 `TC_CMS_signed_attributes` and the bindings' signed-attribute views gained the three encoded values,

@@ -3493,6 +3493,7 @@ fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
             }],
             proof_work: u32::MAX,
             piv_legacy: false,
+            allow_unchecked_signing_certificate: false,
             pool_bytes: Plan::default().pool_bytes,
         };
         let report = link
@@ -3750,10 +3751,36 @@ fn check_nexgen_validation(base: &Path, full: bool) {
             key_reference: 0,
             container: 0,
         }];
-        let report = inventory.check(&trust, &required, false, false).unwrap();
+        let report = inventory
+            .check(&trust, &required, false, false, false)
+            .unwrap();
         assert!(report.accepted);
         assert_eq!(report.first_matches[0].unwrap().container, 0x3000);
-        assert!(!inventory.check(&trust, &[], false, false).unwrap().accepted);
+        assert!(
+            !inventory
+                .check(&trust, &[], false, false, false)
+                .unwrap()
+                .accepted
+        );
+        // This CHUID's signingCertificateV2 names another certificate.
+        let other = read("../../../cms/credential/other-certificate-chuid.bin");
+        let mismatched = [
+            responses[0],
+            Response {
+                data: &other,
+                ..responses[1]
+            },
+        ];
+        let inventory = Inventory {
+            responses: &mismatched,
+            ..inventory
+        };
+        for unchecked in [false, true] {
+            let report = inventory
+                .check(&trust, &required, false, false, unchecked)
+                .unwrap();
+            assert_eq!(report.accepted, unchecked);
+        }
         let mut request = Credential {
             profile,
             schema,
@@ -3766,7 +3793,14 @@ fn check_nexgen_validation(base: &Path, full: bool) {
                 require_current: true,
             }),
             security: None,
+            allow_unchecked_signing_certificate: false,
         };
+        request.signed_chuid = &other;
+        assert!(trust.validate_credential(&card, &request).is_err());
+        request.allow_unchecked_signing_certificate = true;
+        assert!(trust.validate_credential(&card, &request).is_ok());
+        request.allow_unchecked_signing_certificate = false;
+        request.signed_chuid = &signed_chuid;
         assert!(
             trust
                 .validate_credential(&card, &request)

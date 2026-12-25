@@ -237,6 +237,19 @@ internal static unsafe partial class Program
             "CHUID check.");
         Require(!Validation.CheckPivCard(PivApplication.Twic, CardProfile.TwicNexgen,
             responses, [], trust, at).Accepted, "An empty policy accepted a card.");
+        // This CHUID's signingCertificateV2 names another certificate.
+        var other = Read("../../../cms/credential/other-certificate-chuid.bin");
+        PivResponse[] mismatched = [responses[0], new(0x3000, other)];
+        foreach (bool allow in new[] { false, true })
+            Require(Validation.CheckPivCard(PivApplication.Twic, CardProfile.TwicNexgen, mismatched,
+                [new(PivCheckKind.Chuid)], trust, at,
+                allowUncheckedSigningCertificate: allow).Accepted == allow,
+                "Signing-certificate card check.");
+        RequireRejected(() => Validation.ValidatePivCredential(card, other, trust, at,
+            CardProfile.TwicNexgen, schema));
+        Require(Validation.ValidatePivCredential(card, other, trust, at, CardProfile.TwicNexgen, schema,
+            allowUncheckedSigningCertificate: true).RevocationChecked,
+            "Signing-certificate opt-out rejected.");
         var securityBytes = Read("piv-security.bin");
         var template = Read("piv-fingerprint.bin");
         var credential = Validation.ValidatePivCredential(card, signedChuid, trust, at, CardProfile.TwicNexgen,
