@@ -7,12 +7,15 @@
     tc_capability = "x509-trust-anchor-from-certificate",
     tc_capability = "x509-signature-native-message"
 ))]
+#[path = "support/path_exceptions.rs"]
+mod path_exceptions;
+
 use tiny_crypto_rust::{
     tlv::Limits,
     x509::{
         path::{
-            discover, AnchorRecord, CandidateSource, CertificateDer, PathCapacity, PathExceptions,
-            PathOptions, PathStorage, PathWorkspace, SearchWorkspace,
+            discover, AnchorRecord, CandidateSource, CertificateDer, PathCapacity, PathOptions,
+            PathStorage, PathWorkspace, SearchWorkspace,
         },
         trust_anchor::from_certificate_der,
         CertificateWorkspace, NativeVerifier, UtcTime,
@@ -130,17 +133,7 @@ fn anchor_certificates_keep_their_checks() {
         );
         options.clock_skew_seconds = setting("TC_X509_SKEW");
         options.max_depth = optional("TC_X509_MAX_DEPTH");
-        options.exceptions = [
-            PathExceptions::ALLOW_PROFILE_VIOLATIONS,
-            PathExceptions::ALLOW_EXPIRED_ANCHOR,
-            PathExceptions::ALLOW_NON_CA_ANCHOR,
-            PathExceptions::ALLOW_SHA1,
-            PathExceptions::ALLOW_WEAK_KEYS,
-            PathExceptions::ALLOW_NONCRITICAL_CONSTRAINTS,
-        ]
-        .into_iter()
-        .filter(|exception| flags & exception.bits() != 0)
-        .fold(PathExceptions::NONE, |all, exception| all | exception);
+        options.exceptions = path_exceptions::from_flags(flags);
         options.baseline_requirements = flags & baseline != 0;
         assert_eq!(options.exceptions.bits(), flags & !baseline, "{name}");
         let capacity = PathCapacity {

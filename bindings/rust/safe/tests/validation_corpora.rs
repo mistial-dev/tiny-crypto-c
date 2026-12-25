@@ -6,6 +6,8 @@
 mod cavp;
 #[path = "support/icam.rs"]
 mod icam;
+#[path = "support/path_exceptions.rs"]
+mod path_exceptions;
 
 use serde_json::Value;
 use std::{env, path::Path, process::Command};
@@ -109,8 +111,9 @@ fn check_path(row: &Value, validation: &mut PathWorkspace<'_>) {
     let crls = records(&row["crls"]);
     let policy_bytes = records(&row["policies"]);
     let policies: Vec<_> = policy_bytes.iter().map(|v| PolicyOid::new(v)).collect();
-    let flags = row["flags"].as_u64().unwrap();
-    assert_eq!(flags & !7, 0, "{name}");
+    let flags = u32::try_from(row["flags"].as_u64().unwrap()).unwrap();
+    let exceptions = path_exceptions::from_flags(flags);
+    assert_eq!(flags & !(7 | exceptions.bits()), 0, "{name}");
     let settings = &row["settings"];
     let depth = settings["TC_X509_MAX_CERTIFICATES"]
         .as_str()
@@ -128,6 +131,10 @@ fn check_path(row: &Value, validation: &mut PathWorkspace<'_>) {
         .as_str()
         .map(|n| n.parse().unwrap());
     options.initial_policies = &policies;
+    options.exceptions = exceptions;
+    options.max_depth = settings["TC_X509_MAX_DEPTH"]
+        .as_str()
+        .map(|n| n.parse().unwrap());
     if flags & 1 != 0 {
         options.policy_requirement = PolicyRequirement::Explicit;
     }

@@ -27,7 +27,7 @@ def pkits(root):
                     crls=[(base / "crls" / name).read_bytes().hex() for name in crls],
                     at=p.PKITS_VALIDATION_TIME, delta=delta, path=path, revocation=revocation,
                     policies=[f"{p.POLICY_OID_PREFIX}{policy:02x}" for policy in policies],
-                    flags=flags, settings={})
+                    flags=p.reader_flags(ee, flags), settings={})
 
     for row in p.PKITS_EE_CASES:
         yield case(*row)
@@ -51,13 +51,15 @@ def limbo(root):
         at = datetime.fromisoformat(item["validation_time"] or p.DEFAULT_VALIDATION_TIME)
         if at.utcoffset() != timezone.utc.utcoffset(at):
             raise ValueError(name)
+        settings = p.limbo_settings(item)
+        flags = int(settings.pop("TC_X509_FLAGS", 0))
         yield dict(name=name, target=p.der(item["peer_certificate"], "CERTIFICATE").hex(),
                    anchors=[p.der(pem, "CERTIFICATE").hex() for pem in item["trusted_certs"]],
                    candidates=[p.der(pem, "CERTIFICATE").hex()
                                for pem in item["untrusted_intermediates"]],
                    crls=[p.der(pem, "X509 CRL").hex() for pem in item["crls"]],
                    at=at.strftime("%Y%m%d%H%M%S"), path=path, revocation=revocation,
-                   delta=False, policies=[], flags=0, settings=p.limbo_settings(item))
+                   delta=False, policies=[], flags=flags, settings=settings)
 
 
 def names(root):

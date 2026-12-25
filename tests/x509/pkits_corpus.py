@@ -133,6 +133,11 @@ PKITS_FLAGS = {
 }
 
 
+def reader_flags(ee, flags=0):
+    """The case's policy flags with the profile exceptions its certificates need."""
+    return flags | PKITS_FLAGS.get(ee, ALLOW_NONCRITICAL_CONSTRAINTS)
+
+
 def run_case(reader, pkits, ee, candidates, crls, delta, path_status, rev_status, *, flags=0, policies=()):
     environment = {name: value for name, value in os.environ.items()
                    if not name.startswith("TC_X509_")}
@@ -153,7 +158,7 @@ def run_case(reader, pkits, ee, candidates, crls, delta, path_status, rev_status
     environment["TC_X509_EXPECT_PATH"] = path_status
     if rev_status is not None:
         environment["TC_X509_EXPECT_REVOCATION"] = rev_status
-    environment["TC_X509_FLAGS"] = str(flags | PKITS_FLAGS.get(ee, ALLOW_NONCRITICAL_CONSTRAINTS))
+    environment["TC_X509_FLAGS"] = str(reader_flags(ee, flags))
     for index, policy in enumerate(policies):
         environment[f"TC_X509_POLICY_{index}"] = f"{POLICY_OID_PREFIX}{policy:02x}"
     if delta:
