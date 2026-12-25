@@ -807,7 +807,7 @@ static MunitResult command_workflow(const MunitParameter params[], void* context
       add_extension(provisioned, NID_key_usage, "critical,digitalSignature");
     }
     if (scenario == ROOT_NAME_ALLOWED || scenario == ROOT_NAME_DENIED)
-      add_extension(provisioned, NID_name_constraints, "critical,permitted;DNS:.allowed.invalid");
+      add_extension(provisioned, NID_name_constraints, "critical,permitted;DNS:allowed.invalid");
     if (scenario == ROOT_UNKNOWN_CRITICAL)
       add_extension(provisioned, NID_ext_key_usage, "critical,clientAuth");
     /* Matching issuer names alone cannot establish a certificate path. */

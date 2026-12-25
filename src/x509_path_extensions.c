@@ -349,7 +349,7 @@ TC_TLV_result tc_x509_path_extensions(const tc_x509_path_input* input,
     if (tc_x509_summary_has(extensions, TC_X509_SUMMARY_SUBJECT_ALT_NAME))
       san = extensions->values[TC_X509_SUMMARY_SUBJECT_ALT_NAME];
     result = tc_x509_certificate_names_check_san(certificate, san, &unrestricted, input->limits,
-                                                 &workspace->names, work, &valid);
+                                                 &workspace->names, work, 0, &valid);
     if (result != TC_TLV_OK)
       return result;
     if (!valid) {

@@ -5526,7 +5526,12 @@ class Crypto:
         self, name: Union[bytes, memoryview], subtree: Union[bytes, memoryview],
         limits: ParseLimits, *, scalar_capacity: int = 256, attribute_capacity: int = 32,
     ) -> bool:
-        """Check a tagged GeneralName against one complete GeneralSubtree sequence."""
+        """Check a tagged GeneralName against one complete GeneralSubtree sequence.
+
+        Matching follows TC_X509_general_name_within. A malformed name or
+        constraint raises ValueError, such as a dNSName constraint with a leading
+        period (RFC 5280 section 4.2.1.10).
+        """
         return self._x509_match(_X509Match.GENERAL_WITHIN, name, subtree, limits,
                                 scalar_capacity, attribute_capacity)
 

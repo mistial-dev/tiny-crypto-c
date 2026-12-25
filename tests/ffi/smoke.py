@@ -2848,9 +2848,11 @@ def check_x509_checks(crypto, enabled):
     lower = der("300c310a300806035504030c0161")
     longer = der("3018310a300806035504030c0141310a300806035504030c0142")
     www = der("820c7777772e746573742e6f7267")
-    domain = der("8208746573742e6f7267")
-    subtree = der("300b82092e746573742e6f7267")
-    permit = der("300fa00d300b82092e746573742e6f7267")
+    domain = der("820978746573742e6f7267")
+    subtree = der("300a8208746573742e6f7267")
+    permit = der("300ea00c300a8208746573742e6f7267")
+    # RFC 5280 section 4.2.1.10: a dNSName constraint has no leading period.
+    dotted = der("300b82092e746573742e6f7267")
     exclude = der("3028a1263024a4223020311e301c06035504030c1553796e746865746963204e455847454e2063617264")
     cases = (
         (crypto.x509_name_equal, name, lower, longer),
@@ -2893,11 +2895,12 @@ def check_x509_checks(crypto, enabled):
         return
     rejects(OverflowError, crypto.x509_name_equal, name, lower, limits, scalar_capacity=0)
     rejects(OverflowError, crypto.x509_name_equal, name, lower, limits, attribute_capacity=0)
-    expect("bare domain", crypto.x509_general_name_within(domain, subtree, limits), False)
+    expect("label boundary", crypto.x509_general_name_within(domain, subtree, limits), False)
     expect("permitted DNS", crypto.x509_name_permitted(domain, permit, limits), False)
     expect("same prefix", crypto.x509_name_within(name, longer, limits), False)
     expect("distinct CN", crypto.x509_name_equal(name, lower[:-1] + b"b", limits), False)
-    rejects(ValueError, crypto.x509_name_permitted, www, der("3011a00f") + subtree + der("3000"), limits)
+    rejects(ValueError, crypto.x509_general_name_within, www, dotted, limits)
+    rejects(ValueError, crypto.x509_name_permitted, www, der("3010a00e") + subtree + der("3000"), limits)
     local = last.astimezone(timezone(timedelta(hours=-7)))
     expect("time order", (compare(last, later), compare(last, local), compare(later, last)), (-1, 0, 1))
     expect("signed seconds", unix(datetime(1969, 12, 31, 23, 59, 59, tzinfo=timezone.utc)), -1)

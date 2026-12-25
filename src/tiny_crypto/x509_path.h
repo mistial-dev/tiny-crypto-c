@@ -204,6 +204,9 @@ TC_result TC_X509_path_workspace_init(const TC_X509_path_capacity* capacity, TC_
  *   inhibitAnyPolicy
  * - a critical extension that the profile requires to be non-critical
  * - a keyUsage that the certificate's own key cannot perform
+ * - a dNSName name constraint with a leading period (section 4.2.1.10), which
+ *   then matches proper subdomains only. An excluded ".example.com" leaves
+ *   example.com itself allowed.
  * Signatures, validity, names, policies and cA are still checked. */
 #define TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS 512u
 /* Ignore the validity period of an anchor certificate. A retired root then

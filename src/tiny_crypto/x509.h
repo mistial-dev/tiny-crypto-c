@@ -490,8 +490,9 @@ TC_TLV_result TC_X509_general_subtree_next(TC_X509_general_subtrees_reader* read
 /** Test a decoded name against one subtree. Different name forms do not match,
  * except SmtpUTF8Mailbox otherName follows rfc822Name constraints (RFC 9598).
  * Supports directoryName, dNSName, rfc822Name, URI and CIDR iPAddress ranges.
- * DNS constraints include the base domain. A leading dot restricts them to
- * proper subdomains. Email constraints match an exact host, or proper
+ * DNS constraints include the base domain and its subdomains. A dNSName
+ * constraint with a leading dot is INVALID, because RFC 5280 section 4.2.1.10
+ * gives that form to URI and email constraints only. Email constraints match an exact host, or proper
  * subdomains with a leading dot (RFC 9549). Mailbox-specific constraints and
  * address literals return UNSUPPORTED, as do DNS wildcards, other forms and
  * non-default distances. URI constraints use the email host/domain rules.

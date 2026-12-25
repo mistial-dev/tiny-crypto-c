@@ -208,13 +208,16 @@ TC_TLV_result tc_x509_basic_constraints_read(TC_bytes value, const TC_TLV_limits
 TC_TLV_result tc_x509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits, uint16_t* out);
 
 /* TC_X509_certificate_names_check with the subjectAltName value supplied.
- * san.data is NULL when the certificate has no subjectAltName. */
+ * san.data is NULL when the certificate has no subjectAltName.
+ * profile_violations reads a leading-period dNSName constraint as "proper
+ * subdomains only" and is otherwise 0. */
 TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* certificate,
                                                   TC_bytes san,
                                                   const TC_X509_name_constraints* constraints,
                                                   const TC_TLV_limits* limits,
                                                   const TC_X509_constraint_workspace* workspace,
-                                                  size_t* work, int* permitted);
+                                                  size_t* work, int profile_violations,
+                                                  int* permitted);
 /* Read the next RFC 5280 PolicyInformation from reader and charge its
  * fields to the reader's budget. qualifiers keeps the complete SEQUENCE
  * encoding and is {NULL, 0} when absent. reader and out change only on OK. */

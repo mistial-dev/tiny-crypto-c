@@ -216,6 +216,41 @@ LEAF = certificate("leaf", LEAF_KEY, "CA", CA_KEY, serial=200)
 ROOT_CRL = crl("Root", ROOT_KEY, 1)
 
 
+def general_name(tag, value):
+    """One GeneralName choice (RFC 5280 section 4.2.1.6)."""
+    return tlv(tag, value)
+
+
+def dns(value):
+    return general_name(0x82, value.encode())
+
+
+def constrained(issue, label, path, names, permitted=(), excluded=(), **case_fields):
+    """One leaf with these SANs under a CA with these subtrees (section 4.2.1.10)."""
+    lists = [tlv(tag, b"".join(seq(base) for base in bases))
+             for tag, bases in ((0xa0, permitted), (0xa1, excluded)) if bases]
+    ca = certificate("CA", CA_KEY, "Root", ROOT_KEY, serial=120, ca=True,
+                     extra=[constraint(30, seq(*lists), True)])
+    leaf = certificate("leaf", LEAF_KEY, "CA", CA_KEY, serial=220,
+                       extra=[constraint(17, seq(*names))])
+    case(issue, label, leaf, anchors=[ANCHOR], candidates=[ca], path=path, **case_fields)
+
+
+def dns_leading_period():
+    """RFC 5280 section 4.2.1.10: a dNSName constraint has no leading-period form."""
+    relaxed = flags(ALLOW_PROFILE_VIOLATIONS)
+    base, apex, host = dns(".example.com"), dns("example.com"), dns("a.example.com")
+    constrained(102, "permitted leading period", "invalid", [host], permitted=[base])
+    constrained(102, "excluded leading period", "invalid", [host], excluded=[base])
+    constrained(102, "permitted leading period and the profile exception", "valid", [host],
+                permitted=[base], settings=relaxed)
+    constrained(102, "apex outside a relaxed leading period", "invalid", [apex],
+                permitted=[base], settings=relaxed)
+    constrained(102, "apex not excluded by a relaxed leading period", "valid", [apex],
+                excluded=[base], settings=relaxed)
+    constrained(102, "host name permits its subdomains", "valid", [apex, host], permitted=[apex])
+
+
 def separate_crl_keys():
     """RFC 5280 section 6.3.3 selects CRLs by issuer name. Two keys can share a name."""
     second_key = key("ca second")
@@ -772,9 +807,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=OUTPUT)
     output = parser.parse_args().output
-    for build in (separate_crl_keys, anchor_certificates, key_and_hash_strength,
-                  key_usage_by_key, certificate_profile, extension_values, path_depth,
-                  decoy_issuers, several_keys):
+    for build in (separate_crl_keys,
+                  anchor_certificates,
+                  key_and_hash_strength,
+                  key_usage_by_key,
+                  certificate_profile,
+                  extension_values,
+                  path_depth,
+                  decoy_issuers,
+                  several_keys,
+                  dns_leading_period):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")
