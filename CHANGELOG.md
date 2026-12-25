@@ -50,6 +50,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   Cortex-M4. The CHUID check in `docs/flipper-resources.md` now needs 10,468 bytes
   in place of 10,692. Entry frames of four validators grew by 16 to 40 bytes for
   the new option and report fields.
+- CIV content signers and their paths must carry CertiPath `id-civContentSigning`
+  (1.3.6.1.4.1.24019.1.1.2.4) when the initial policy set is empty. Caller initial policies replace
+  that default. CertiPath OID Arc v4.0.
 
 ### Added
 
