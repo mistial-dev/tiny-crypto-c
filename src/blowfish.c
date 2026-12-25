@@ -6,15 +6,10 @@
 #if TC_ENABLE_BLOWFISH
 #include "block_cipher_internal.h"
 #include "byte_order_internal.h"
+#include "progmem_internal.h"
 
 enum { BLOCK_SIZE = 8, P_WORDS = 18 };
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define TC_BLOWFISH_CONSTANT_STORAGE PROGMEM
-#else
-#define TC_BLOWFISH_CONSTANT_STORAGE
-#endif
-static const uint32_t initial_words[] TC_BLOWFISH_CONSTANT_STORAGE = {
+static const uint32_t initial_words[] TC_FLASH_STORAGE = {
 #include "blowfish_pi.inc"
 };
 
@@ -56,13 +51,7 @@ TC_result TC_Blowfish_init(struct TC_Blowfish_ctx* ctx, TC_bytes key)
   if (key.length == 0 || key.length > 56 || !tc_internal_span_valid(key.data, key.length))
     return TC_RESULT_ARGUMENT;
 
-#if defined(__AVR__) && TC_AVR_PROGMEM
-  /* Read the constant schedule from flash without reserving a second RAM copy. */
-  for (size_t i = 0; i < sizeof initial_words / sizeof *initial_words; ++i)
-    ctx->words[i] = pgm_read_dword(&initial_words[i]);
-#else
-  memcpy(ctx->words, initial_words, sizeof ctx->words);
-#endif
+  TC_FLASH_COPY(ctx->words, initial_words, sizeof ctx->words);
   /* XOR the key, repeated as often as needed, into the 18 subkeys. */
   size_t offset = 0;
   for (unsigned i = 0; i < P_WORDS; ++i) {

@@ -5,6 +5,7 @@
     TC_ENABLE_TWIC_TPK || TC_PIV_ENABLE_KEY_HISTORY || TC_ENABLE_AAMVA || TC_ENABLE_LDS ||         \
     TC_PIV_NEEDS_PRINTED || TC_ENABLE_PIV_SECURITY_AUTHENTICATION
 #include "credential_text_internal.h"
+#include "progmem_internal.h"
 #include "calendar_internal.h"
 #if TC_PIV_NEEDS_CARD_IDENTIFIERS || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK ||                     \
     TC_PIV_ENABLE_KEY_HISTORY
@@ -51,14 +52,6 @@ int tc_credential_digits(const uint8_t* value, size_t length)
 #if TC_ENABLE_PIV_OBJECTS || TC_ENABLE_PIV_CHUID || TC_CCL_NEEDS_ROW || TC_ENABLE_TWIC_TPK ||      \
     TC_ENABLE_AAMVA || TC_ENABLE_LDS || TC_PIV_NEEDS_PRINTED
 #include "internal.h"
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define TC_TEXT_STORAGE PROGMEM
-#define TC_TEXT_READ(value) pgm_read_byte(value)
-#else
-#define TC_TEXT_STORAGE
-#define TC_TEXT_READ(value) (*(value))
-#endif
 
 int tc_credential_decimal(const uint8_t* value, size_t length, size_t maximum, size_t* out)
 {
@@ -77,11 +70,11 @@ int tc_credential_decimal(const uint8_t* value, size_t length, size_t maximum, s
 
 unsigned tc_credential_month3(const uint8_t value[3], int title_case)
 {
-  static const uint8_t names[] TC_TEXT_STORAGE = "JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC";
+  static const uint8_t names[] TC_FLASH_STORAGE = "JANFEBMARAPRMAYJUNJULAUGSEPOCTNOVDEC";
   for (unsigned month = 0; month < 12; ++month) {
     unsigned character;
     for (character = 0; character < 3; ++character) {
-      uint8_t expected = TC_TEXT_READ(names + 3 * month + character);
+      uint8_t expected = TC_FLASH_BYTE(names + 3 * month + character);
       if (title_case && character != 0)
         expected += 'a' - 'A';
       if (value[character] != expected)
