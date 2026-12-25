@@ -164,8 +164,8 @@ attribute returns `TC_X509_SIGNATURE_UNSUPPORTED`.
 
 RFC 2634 `ESSCertID` identifies the certificate with SHA-1. The signer chose that certificate before
 signing, so replacing it needs a second preimage, and the signature hash rules do not apply to this
-identifier. The comparison needs SHA-1 in the build, and a build without the identifier's hash
-returns unsupported.
+identifier. The same holds for an `ESSCertIDv2` whose `hashAlgorithm` names SHA-1. The comparison
+needs SHA-1 in the build, and a build without the identifier's hash returns unsupported.
 
 `TC_CMS_SIGNING_CERTIFICATE_UNCHECKED` skips the signing-certificate comparison. Another certificate
 for the same key, with another subject or usage, is then accepted, so select it only when the
