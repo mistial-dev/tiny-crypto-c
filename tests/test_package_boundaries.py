@@ -124,6 +124,10 @@ class PackageTests(unittest.TestCase):
     def test_make_forwards_only_explicit_cmake_options(self):
         env = {**os.environ, "TINY_CRYPTO_DIR": "/tmp",
                "TINY_CRYPTO_ENABLE_DES": "OFF"}
+        # This starts a separate Make invocation. An outer build may have
+        # passed feature options on its command line through MAKEFLAGS.
+        for name in ("MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "GNUMAKEFLAGS"):
+            env.pop(name, None)
         run = subprocess.run(
             ["make", "-n", "configure", "TINY_CRYPTO_ENABLE_AES=OFF"],
             cwd=ROOT, env=env, check=True, capture_output=True, text=True,
