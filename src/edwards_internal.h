@@ -10,12 +10,8 @@
 
 #if TC_ENABLE_ED25519 || TC_ENABLE_ED448
 
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define TC_EDWARDS_STORAGE PROGMEM
-#else
-#define TC_EDWARDS_STORAGE
-#endif
+#include "progmem_internal.h"
+#define TC_EDWARDS_STORAGE TC_FLASH_STORAGE
 
 /* a x^2 + y^2 = 1 + d x^2 y^2 (FIPS 186-5 section 7, SP 800-186 section 3).
  * The byte constants are little-endian and live in TC_EDWARDS_STORAGE. */
