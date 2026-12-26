@@ -477,6 +477,11 @@ if(TINY_CRYPTO_BUILD_TESTS)
     tc_add_c_test(test_rsa_prime_${small} tiny-crypto-c-test-rsa-${small} tests/rsa/prime.c)
     tc_add_c_test(test_hash_dispatch_disabled_${small} tiny-crypto-c-test-rsa-${small} tests/hash/dispatch.c)
   endforeach()
+  # Verification-only 8192-bit moduli.
+  tc_add_test_library(tiny-crypto-c-test-rsa-8192 src/common.c ${tc_rsa_sources})
+  target_compile_definitions(tiny-crypto-c-test-rsa-8192 PUBLIC
+    TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_RSA_ENABLE_VERIFY_8192=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
+  tc_add_c_test(test_rsa_public_8192 tiny-crypto-c-test-rsa-8192 tests/rsa/public.c)
   tc_add_c_test(test_rsa_oaep_disabled tiny-crypto-c-test-rsa-0 tests/rsa/oaep_arguments.c)
   # The opt-in arithmetic modes rerun the EC and RSA suites and feed the
   # Wycheproof runners. Wide limbs need unsigned __int128.
@@ -604,6 +609,14 @@ if(TINY_CRYPTO_BUILD_TESTS)
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
         ${tc_rsa_signature_readers})
+    add_test(NAME test_wycheproof_rsa_signatures_8192
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
+        --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
+        --rsa-signature-8192-reader $<TARGET_FILE:test_rsa_signature_reader_8192>)
+    # Wycheproof has no 8192-bit PSS file. This one holds a signature and a
+    # copy with one bit changed, under a key generated for it.
+    add_test(NAME test_rsa_pss_8192 COMMAND test_rsa_signature_reader_8192
+      --signature-vectors ${CMAKE_CURRENT_SOURCE_DIR}/tests/rsa/pss8192.txt)
     add_test(NAME test_wycheproof_rsa_generation
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
@@ -846,6 +859,8 @@ if(TINY_CRYPTO_BUILD_TESTS)
   target_compile_definitions(test_rsa_signature_reader PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1)
   tc_add_c_test_executable(test_rsa_signature_reader_small tiny-crypto-c-test tests/rsa/signature_reader.c ${tc_rsa_sources})
   target_compile_definitions(test_rsa_signature_reader_small PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_RSA_SMALL=1)
+  tc_add_c_test_executable(test_rsa_signature_reader_8192 tiny-crypto-c-test tests/rsa/signature_reader.c ${tc_rsa_sources})
+  target_compile_definitions(test_rsa_signature_reader_8192 PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_VERIFY_8192=1)
   tc_add_c_test_executable(test_rsa_generation_reader tiny-crypto-c-test tests/rsa/generation_reader.c ${tc_rsa_sources})
   target_compile_definitions(test_rsa_generation_reader PRIVATE TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1)
   tc_add_c_test_executable(test_rsa_keygen_reader tiny-crypto-c-test tests/rsa/keygen_reader.c ${tc_rsa_sources})
@@ -1324,6 +1339,18 @@ if(TINY_CRYPTO_BUILD_TESTS)
     TC_PIV_SM_ENABLE_CS2=1 TC_PIV_SM_ENABLE_CS7=1 TC_EC_ENABLE_P192=1 TC_EC_ENABLE_P256=1 TC_EC_ENABLE_P384=1
     TC_ENABLE_EC=1 TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_ENABLE_SHA1=1 TC_ENABLE_SHA224=1
     TC_ENABLE_SHA256=1 TC_ENABLE_SHA384=1 TC_ENABLE_SHA512=1)
+  # Verification-only 8192-bit moduli are off in the shared libraries. One path
+  # reader adds them for the RSA-8192 certificate.
+  get_target_property(tc_rsa8192_sources tiny-crypto-c-test-pki-native SOURCES)
+  get_target_property(tc_rsa8192_definitions tiny-crypto-c-test-pki-native
+    INTERFACE_COMPILE_DEFINITIONS)
+  tc_add_test_library(tiny-crypto-c-test-pki-rsa8192 ${tc_rsa8192_sources})
+  target_compile_definitions(tiny-crypto-c-test-pki-rsa8192 PUBLIC
+    ${tc_rsa8192_definitions} TC_RSA_ENABLE_VERIFY_8192=1)
+  tc_add_test_executable(test_x509_path_reader_rsa8192 tests/x509/path_corpus.c tests/support/munit.c)
+  target_include_directories(test_x509_path_reader_rsa8192 PRIVATE tests/support)
+  target_link_libraries(test_x509_path_reader_rsa8192 PRIVATE tiny-crypto-c-test-pki-rsa8192)
+  set_target_properties(test_x509_path_reader_rsa8192 PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
   # EdDSA is off in the shared libraries. One copy of the native library adds
   # it, and the same cases run against both.
   get_target_property(tc_message_signature_sources tiny-crypto-c-test-pki-native SOURCES)
@@ -1825,6 +1852,11 @@ if(TINY_CRYPTO_BUILD_TESTS)
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/regression.py
       --reader $<TARGET_FILE:test_x509_path_corpus_reader>
       --cases ${TINY_CRYPTO_TEST_TLV_CORPUS}/x509/regression/cases.json)
+    add_test(NAME test_x509_rsa_8192 COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/rsa8192.py
+      --reader $<TARGET_FILE:test_x509_path_corpus_reader>
+      --reader-8192 $<TARGET_FILE:test_x509_path_reader_rsa8192>
+      --corpus ${TINY_CRYPTO_TEST_TLV_CORPUS}/x509)
     add_test(NAME test_x509_imported_corpus COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/imported_corpus.py
       --reader $<TARGET_FILE:test_x509_path_corpus_reader>
@@ -2814,6 +2846,7 @@ if(TINY_CRYPTO_BUILD_TESTS)
     test_wycheproof_ec
     test_wycheproof_ec_extended
     test_wycheproof_rsa_signatures
+    test_wycheproof_rsa_signatures_8192
     test_wycheproof_rsa_generation
     test_wycheproof_primality
     test_wycheproof_ecdsa

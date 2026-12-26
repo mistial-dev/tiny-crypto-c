@@ -124,6 +124,8 @@ public static unsafe class Rsa
     /// <param name="digest">Complete message digest for the selected hash.</param>
     /// <param name="signature">Modulus-width signature, big-endian.</param>
     /// <returns>True when the signature verifies against this key and digest.</returns>
+    /// <exception cref="NotSupportedException">The library build lacks the scheme or modulus size,
+    /// such as 8192 bits without TC_RSA_ENABLE_VERIFY_8192.</exception>
     public static bool VerifyV15Digest(DigestAlgorithm hash, ReadOnlySpan<byte> modulus,
         ReadOnlySpan<byte> exponent, ReadOnlySpan<byte> digest, ReadOnlySpan<byte> signature) =>
         VerifyDigest(V15, hash, 0, 0, modulus, exponent, digest, signature);
@@ -138,6 +140,8 @@ public static unsafe class Rsa
     /// <param name="signature">Modulus-width signature, big-endian.</param>
     /// <returns>True when the signature verifies against this key and digest.</returns>
     /// <exception cref="ArgumentOutOfRangeException">The PSS salt length is negative.</exception>
+    /// <exception cref="NotSupportedException">The library build lacks the scheme or modulus size,
+    /// such as 8192 bits without TC_RSA_ENABLE_VERIFY_8192.</exception>
     public static bool VerifyPssDigest(DigestAlgorithm hash, DigestAlgorithm mgfHash, int saltLength,
         ReadOnlySpan<byte> modulus, ReadOnlySpan<byte> exponent, ReadOnlySpan<byte> digest,
         ReadOnlySpan<byte> signature)

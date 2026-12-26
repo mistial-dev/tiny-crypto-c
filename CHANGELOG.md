@@ -65,6 +65,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   OpenSSL corpus checks hostname and IP address constraints on their own. Both add OCSP responses,
   and OpenSSL adds CMS signed attribute failures.
   ([#112](https://github.com/mistial-dev/tiny-crypto-c/issues/112))
+- `TINY_CRYPTO_RSA_ENABLE_VERIFY_8192`, off in every profile, adds 8192-bit moduli to RSA signature
+  verification. Signing, decryption and key generation keep their sizes. Safe Rust gains
+  `rsa::rsa8192`. ([#110](https://github.com/mistial-dev/tiny-crypto-c/issues/110))
 - Program sizes for the RP2350 and the Flipper Zero's STM32WB55, the script that measures them and a
   Raspberry Pi Pico 2 example. See [embedded sizes](docs/embedded-sizes.md).
 - A guide to the checks a caller makes [after path validation](docs/x509-path.md#after-path-validation):

@@ -32,13 +32,18 @@
 #ifndef TC_RSA_ENABLE_4096
 #define TC_RSA_ENABLE_4096 TC_PROFILE_VALUE(1, 1, 1, 1)
 #endif
+/* 8192-bit moduli in signature verification only, off in every profile. */
+#ifndef TC_RSA_ENABLE_VERIFY_8192
+#define TC_RSA_ENABLE_VERIFY_8192 TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
 #if (TC_ENABLE_RSA != 0 && TC_ENABLE_RSA != 1) || (TC_RSA_SMALL != 0 && TC_RSA_SMALL != 1) ||      \
     (TC_RSA_ENABLE_KEYGEN != 0 && TC_RSA_ENABLE_KEYGEN != 1) ||                                    \
     (TC_RSA_ENABLE_USE != 0 && TC_RSA_ENABLE_USE != 1) ||                                          \
     (TC_RSA_ENABLE_1024 != 0 && TC_RSA_ENABLE_1024 != 1) ||                                        \
     (TC_RSA_ENABLE_2048 != 0 && TC_RSA_ENABLE_2048 != 1) ||                                        \
     (TC_RSA_ENABLE_3072 != 0 && TC_RSA_ENABLE_3072 != 1) ||                                        \
-    (TC_RSA_ENABLE_4096 != 0 && TC_RSA_ENABLE_4096 != 1)
+    (TC_RSA_ENABLE_4096 != 0 && TC_RSA_ENABLE_4096 != 1) ||                                        \
+    (TC_RSA_ENABLE_VERIFY_8192 != 0 && TC_RSA_ENABLE_VERIFY_8192 != 1)
 #error "RSA options must be 0 or 1"
 #endif
 #if TC_ENABLE_RSA &&                                                                               \
@@ -49,6 +54,10 @@
 #define TC_RSA_ENABLED_WIDTHS                                                                      \
   (TC_RSA_ENABLE_1024 | (TC_RSA_ENABLE_2048 << 1) | (TC_RSA_ENABLE_3072 << 2) |                    \
    (TC_RSA_ENABLE_4096 << 3))
+/* Widths that verification accepts and every other operation rejects. Bit 16
+ * stays the "all enabled widths" value of the operation masks. */
+#define TC_RSA_VERIFY_ONLY_WIDTHS (TC_RSA_ENABLE_VERIFY_8192 << 5)
+#define TC_RSA_VERIFY_WIDTHS (TC_RSA_ENABLED_WIDTHS | TC_RSA_VERIFY_ONLY_WIDTHS)
 #ifndef TC_RSA_GENERATE_BITS
 #define TC_RSA_GENERATE_BITS 16
 #endif
@@ -72,6 +81,12 @@
  * full-use build. */
 #define TC_RSA_USE_BITS(bits)                                                                      \
   (TC_ENABLE_RSA ? ((bits) == 16 && !TC_RSA_ENABLE_USE ? 0 : TC_RSA_WIDTH_SELECTION(bits)) : 0)
+/* The same selection for a verification operation. An explicit mask may also
+ * name a verification-only width. */
+#define TC_RSA_VERIFY_BITS(bits)                                                                   \
+  ((bits) == 16 ? (TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_VERIFY_WIDTHS : 0)                  \
+                : TC_RSA_USE_BITS(bits))
+#define TC_RSA_BAD_VERIFY_BITS(bits) ((bits) != 16 && ((bits) < 0 || ((bits) & ~(15 | 32))))
 #define TC_RSA_RAW_PUBLIC_MASK TC_RSA_USE_BITS(TC_RSA_RAW_PUBLIC_BITS)
 #if TC_RSA_RAW_PUBLIC_MASK & ~TC_RSA_ENABLED_WIDTHS
 #error "TC_RSA_RAW_PUBLIC_BITS selects a disabled modulus width"
@@ -114,12 +129,12 @@
                    (TC_ENABLE_SHA256 ? 0 : 0x0427c84UL) | (TC_ENABLE_SHA384 ? 0 : 0x08fa108UL) |   \
                    (TC_ENABLE_SHA512 ? 0 : 0x1f84210UL)))
 #define TC_RSA_USE_HASH_PAIRS(pairs, width)                                                        \
-  (TC_ENABLE_RSA ? ((pairs) == TC_RSA_HASH_PAIR_ALL                                                \
-                        ? (TC_RSA_ENABLE_USE && (TC_RSA_ENABLED_WIDTHS & (width))                  \
-                               ? TC_RSA_HASH_PAIRS_AVAILABLE                                       \
-                               : 0)                                                                \
-                        : (pairs))                                                                 \
-                 : 0)
+  (TC_ENABLE_RSA                                                                                   \
+       ? ((pairs) == TC_RSA_HASH_PAIR_ALL ? (TC_RSA_ENABLE_USE && (TC_RSA_VERIFY_WIDTHS & (width)) \
+                                                 ? TC_RSA_HASH_PAIRS_AVAILABLE                     \
+                                                 : 0)                                              \
+                                          : (pairs))                                               \
+       : 0)
 #define TC_RSA_HASH_PAIRS_FOR(operation, width, flag)                                              \
   TC_RSA_USE_HASH_PAIRS(TC_RSA_##operation##_##width##_PAIRS, flag)
 #define TC_RSA_HASH_PAIR_WIDTHS(operation)                                                         \
@@ -130,6 +145,11 @@
 #define TC_RSA_HASH_PAIRS_ALL_WIDTHS(operation)                                                    \
   (TC_RSA_HASH_PAIRS_FOR(operation, 1024, 1) | TC_RSA_HASH_PAIRS_FOR(operation, 2048, 2) |         \
    TC_RSA_HASH_PAIRS_FOR(operation, 3072, 4) | TC_RSA_HASH_PAIRS_FOR(operation, 4096, 8))
+/* Verification operations also have a verification-only width. */
+#define TC_RSA_VERIFY_HASH_PAIR_WIDTHS(operation)                                                  \
+  (TC_RSA_HASH_PAIR_WIDTHS(operation) | (TC_RSA_HASH_PAIRS_FOR(operation, 8192, 32) ? 32 : 0))
+#define TC_RSA_VERIFY_HASH_PAIRS_ALL_WIDTHS(operation)                                             \
+  (TC_RSA_HASH_PAIRS_ALL_WIDTHS(operation) | TC_RSA_HASH_PAIRS_FOR(operation, 8192, 32))
 
 /* RSA-1024 has no room for the two SHA-512 digests and framing bytes.
  * Preserve the unrestricted profile's runtime parameter validation. */
@@ -275,17 +295,21 @@
 #ifndef TC_RSA_PSS_VERIFY_4096_PAIRS
 #define TC_RSA_PSS_VERIFY_4096_PAIRS TC_RSA_HASH_PAIR_ALL
 #endif
+#ifndef TC_RSA_PSS_VERIFY_8192_PAIRS
+#define TC_RSA_PSS_VERIFY_8192_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
 #if TC_RSA_PSS_VERIFY_1024_PAIRS < 0 || TC_RSA_PSS_VERIFY_1024_PAIRS > TC_RSA_HASH_PAIR_ALL ||     \
     TC_RSA_PSS_VERIFY_2048_PAIRS < 0 || TC_RSA_PSS_VERIFY_2048_PAIRS > TC_RSA_HASH_PAIR_ALL ||     \
     TC_RSA_PSS_VERIFY_3072_PAIRS < 0 || TC_RSA_PSS_VERIFY_3072_PAIRS > TC_RSA_HASH_PAIR_ALL ||     \
-    TC_RSA_PSS_VERIFY_4096_PAIRS < 0 || TC_RSA_PSS_VERIFY_4096_PAIRS > TC_RSA_HASH_PAIR_ALL
+    TC_RSA_PSS_VERIFY_4096_PAIRS < 0 || TC_RSA_PSS_VERIFY_4096_PAIRS > TC_RSA_HASH_PAIR_ALL ||     \
+    TC_RSA_PSS_VERIFY_8192_PAIRS < 0 || TC_RSA_PSS_VERIFY_8192_PAIRS > TC_RSA_HASH_PAIR_ALL
 #error "Invalid PSS VERIFY hash-pair mask"
 #endif
-#define TC_RSA_PSS_VERIFY_MASK TC_RSA_HASH_PAIR_WIDTHS(PSS_VERIFY)
-#if TC_RSA_PSS_VERIFY_MASK & ~TC_RSA_ENABLED_WIDTHS
+#define TC_RSA_PSS_VERIFY_MASK TC_RSA_VERIFY_HASH_PAIR_WIDTHS(PSS_VERIFY)
+#if TC_RSA_PSS_VERIFY_MASK & ~TC_RSA_VERIFY_WIDTHS
 #error "RSA PSS VERIFY selects a disabled modulus width"
 #endif
-#if TC_RSA_HASH_PAIRS_ALL_WIDTHS(PSS_VERIFY) & ~TC_RSA_HASH_PAIRS_AVAILABLE
+#if TC_RSA_VERIFY_HASH_PAIRS_ALL_WIDTHS(PSS_VERIFY) & ~TC_RSA_HASH_PAIRS_AVAILABLE
 #error "RSA PSS VERIFY selects a disabled hash"
 #endif
 
@@ -301,6 +325,9 @@
 #ifndef TC_RSA_PSS_VERIFY_PREPARED_4096_PAIRS
 #define TC_RSA_PSS_VERIFY_PREPARED_4096_PAIRS TC_RSA_HASH_PAIR_ALL
 #endif
+#ifndef TC_RSA_PSS_VERIFY_PREPARED_8192_PAIRS
+#define TC_RSA_PSS_VERIFY_PREPARED_8192_PAIRS TC_RSA_HASH_PAIR_ALL
+#endif
 #if TC_RSA_PSS_VERIFY_PREPARED_1024_PAIRS < 0 ||                                                   \
     TC_RSA_PSS_VERIFY_PREPARED_1024_PAIRS > TC_RSA_HASH_PAIR_ALL ||                                \
     TC_RSA_PSS_VERIFY_PREPARED_2048_PAIRS < 0 ||                                                   \
@@ -308,14 +335,16 @@
     TC_RSA_PSS_VERIFY_PREPARED_3072_PAIRS < 0 ||                                                   \
     TC_RSA_PSS_VERIFY_PREPARED_3072_PAIRS > TC_RSA_HASH_PAIR_ALL ||                                \
     TC_RSA_PSS_VERIFY_PREPARED_4096_PAIRS < 0 ||                                                   \
-    TC_RSA_PSS_VERIFY_PREPARED_4096_PAIRS > TC_RSA_HASH_PAIR_ALL
+    TC_RSA_PSS_VERIFY_PREPARED_4096_PAIRS > TC_RSA_HASH_PAIR_ALL ||                                \
+    TC_RSA_PSS_VERIFY_PREPARED_8192_PAIRS < 0 ||                                                   \
+    TC_RSA_PSS_VERIFY_PREPARED_8192_PAIRS > TC_RSA_HASH_PAIR_ALL
 #error "Invalid PSS VERIFY PREPARED hash-pair mask"
 #endif
-#define TC_RSA_PSS_VERIFY_PREPARED_MASK TC_RSA_HASH_PAIR_WIDTHS(PSS_VERIFY_PREPARED)
-#if TC_RSA_PSS_VERIFY_PREPARED_MASK & ~TC_RSA_ENABLED_WIDTHS
+#define TC_RSA_PSS_VERIFY_PREPARED_MASK TC_RSA_VERIFY_HASH_PAIR_WIDTHS(PSS_VERIFY_PREPARED)
+#if TC_RSA_PSS_VERIFY_PREPARED_MASK & ~TC_RSA_VERIFY_WIDTHS
 #error "RSA PSS VERIFY PREPARED selects a disabled modulus width"
 #endif
-#if TC_RSA_HASH_PAIRS_ALL_WIDTHS(PSS_VERIFY_PREPARED) & ~TC_RSA_HASH_PAIRS_AVAILABLE
+#if TC_RSA_VERIFY_HASH_PAIRS_ALL_WIDTHS(PSS_VERIFY_PREPARED) & ~TC_RSA_HASH_PAIRS_AVAILABLE
 #error "RSA PSS VERIFY PREPARED selects a disabled hash"
 #endif
 
@@ -394,18 +423,18 @@
 #ifndef TC_RSA_VERIFY_V15_SHA512_BITS
 #define TC_RSA_VERIFY_V15_SHA512_BITS 16
 #endif
-#if TC_RSA_VERIFY_V15_SHA1_BITS < 0 || TC_RSA_VERIFY_V15_SHA1_BITS > 16 ||                         \
-    TC_RSA_VERIFY_V15_SHA224_BITS < 0 || TC_RSA_VERIFY_V15_SHA224_BITS > 16 ||                     \
-    TC_RSA_VERIFY_V15_SHA256_BITS < 0 || TC_RSA_VERIFY_V15_SHA256_BITS > 16 ||                     \
-    TC_RSA_VERIFY_V15_SHA384_BITS < 0 || TC_RSA_VERIFY_V15_SHA384_BITS > 16 ||                     \
-    TC_RSA_VERIFY_V15_SHA512_BITS < 0 || TC_RSA_VERIFY_V15_SHA512_BITS > 16
+#if TC_RSA_BAD_VERIFY_BITS(TC_RSA_VERIFY_V15_SHA1_BITS) ||                                         \
+    TC_RSA_BAD_VERIFY_BITS(TC_RSA_VERIFY_V15_SHA224_BITS) ||                                       \
+    TC_RSA_BAD_VERIFY_BITS(TC_RSA_VERIFY_V15_SHA256_BITS) ||                                       \
+    TC_RSA_BAD_VERIFY_BITS(TC_RSA_VERIFY_V15_SHA384_BITS) ||                                       \
+    TC_RSA_BAD_VERIFY_BITS(TC_RSA_VERIFY_V15_SHA512_BITS)
 #error "Invalid RSA VERIFY_V15 modulus mask"
 #endif
-#define TC_RSA_VERIFY_V15_FOR(hash) TC_RSA_USE_BITS(TC_RSA_VERIFY_V15_##hash##_BITS)
+#define TC_RSA_VERIFY_V15_FOR(hash) TC_RSA_VERIFY_BITS(TC_RSA_VERIFY_V15_##hash##_BITS)
 #define TC_RSA_VERIFY_V15_MASK                                                                     \
   (TC_RSA_VERIFY_V15_FOR(SHA1) | TC_RSA_VERIFY_V15_FOR(SHA224) | TC_RSA_VERIFY_V15_FOR(SHA256) |   \
    TC_RSA_VERIFY_V15_FOR(SHA384) | TC_RSA_VERIFY_V15_FOR(SHA512))
-#if TC_RSA_VERIFY_V15_MASK & ~TC_RSA_ENABLED_WIDTHS
+#if TC_RSA_VERIFY_V15_MASK & ~TC_RSA_VERIFY_WIDTHS
 #error "RSA VERIFY_V15 selects a disabled modulus width"
 #endif
 #ifndef TC_RSA_VERIFY_V15_PREPARED_SHA1_BITS
@@ -423,20 +452,20 @@
 #ifndef TC_RSA_VERIFY_V15_PREPARED_SHA512_BITS
 #define TC_RSA_VERIFY_V15_PREPARED_SHA512_BITS 16
 #endif
-#if TC_RSA_VERIFY_V15_PREPARED_SHA1_BITS < 0 || TC_RSA_VERIFY_V15_PREPARED_SHA1_BITS > 16 ||       \
-    TC_RSA_VERIFY_V15_PREPARED_SHA224_BITS < 0 || TC_RSA_VERIFY_V15_PREPARED_SHA224_BITS > 16 ||   \
-    TC_RSA_VERIFY_V15_PREPARED_SHA256_BITS < 0 || TC_RSA_VERIFY_V15_PREPARED_SHA256_BITS > 16 ||   \
-    TC_RSA_VERIFY_V15_PREPARED_SHA384_BITS < 0 || TC_RSA_VERIFY_V15_PREPARED_SHA384_BITS > 16 ||   \
-    TC_RSA_VERIFY_V15_PREPARED_SHA512_BITS < 0 || TC_RSA_VERIFY_V15_PREPARED_SHA512_BITS > 16
+#if TC_RSA_BAD_VERIFY_BITS(TC_RSA_VERIFY_V15_PREPARED_SHA1_BITS) ||                                \
+    TC_RSA_BAD_VERIFY_BITS(TC_RSA_VERIFY_V15_PREPARED_SHA224_BITS) ||                              \
+    TC_RSA_BAD_VERIFY_BITS(TC_RSA_VERIFY_V15_PREPARED_SHA256_BITS) ||                              \
+    TC_RSA_BAD_VERIFY_BITS(TC_RSA_VERIFY_V15_PREPARED_SHA384_BITS) ||                              \
+    TC_RSA_BAD_VERIFY_BITS(TC_RSA_VERIFY_V15_PREPARED_SHA512_BITS)
 #error "Invalid RSA VERIFY_V15_PREPARED modulus mask"
 #endif
 #define TC_RSA_VERIFY_V15_PREPARED_FOR(hash)                                                       \
-  TC_RSA_USE_BITS(TC_RSA_VERIFY_V15_PREPARED_##hash##_BITS)
+  TC_RSA_VERIFY_BITS(TC_RSA_VERIFY_V15_PREPARED_##hash##_BITS)
 #define TC_RSA_VERIFY_V15_PREPARED_MASK                                                            \
   (TC_RSA_VERIFY_V15_PREPARED_FOR(SHA1) | TC_RSA_VERIFY_V15_PREPARED_FOR(SHA224) |                 \
    TC_RSA_VERIFY_V15_PREPARED_FOR(SHA256) | TC_RSA_VERIFY_V15_PREPARED_FOR(SHA384) |               \
    TC_RSA_VERIFY_V15_PREPARED_FOR(SHA512))
-#if TC_RSA_VERIFY_V15_PREPARED_MASK & ~TC_RSA_ENABLED_WIDTHS
+#if TC_RSA_VERIFY_V15_PREPARED_MASK & ~TC_RSA_VERIFY_WIDTHS
 #error "RSA VERIFY_V15_PREPARED selects a disabled modulus width"
 #endif
 #ifndef TC_RSA_RAW_PRIVATE_BITS
@@ -553,14 +582,14 @@
 #define TC_RSA_CRT_MASK (TC_RSA_VALIDATE_CRT_MASK | TC_RSA_DERIVE_CRT_MASK)
 #define TC_RSA_KEY_INSPECTION_MASK (TC_RSA_VALIDATE_KEY_MASK | TC_RSA_CRT_MASK)
 #define TC_RSA_PUBLIC_EXP_MASK                                                                     \
-  ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_RAW_PUBLIC_MASK |     \
+  ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_VERIFY_WIDTHS : 0) | TC_RSA_RAW_PUBLIC_MASK |      \
    TC_RSA_OAEP_ENCRYPT_MASK | TC_RSA_VERIFY_V15_MASK | TC_RSA_VERIFY_V15_PREPARED_MASK |           \
    TC_RSA_PSS_VERIFICATION_MASK)
 #define TC_RSA_PREPARE_PUBLIC_MASK                                                                 \
-  ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) |                              \
+  ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_VERIFY_WIDTHS : 0) |                               \
    TC_RSA_VERIFY_V15_PREPARED_MASK | TC_RSA_PSS_VERIFY_PREPARED_MASK)
 #define TC_RSA_VERIFY_MASK                                                                         \
-  ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0) | TC_RSA_VERIFY_V15_MASK |     \
+  ((TC_ENABLE_RSA && TC_RSA_ENABLE_USE ? TC_RSA_VERIFY_WIDTHS : 0) | TC_RSA_VERIFY_V15_MASK |      \
    TC_RSA_VERIFY_V15_PREPARED_MASK | TC_RSA_PSS_VERIFICATION_MASK)
 #if TC_ENABLE_RSA && !TC_RSA_GENERATE_MASK && !TC_RSA_ENABLE_USE && !TC_RSA_PUBLIC_EXP_MASK &&     \
     !TC_RSA_ENCODE_V15_MASK && !TC_RSA_PSS_ENCODE_MASK && !TC_RSA_PRIVATE_EXP_MASK &&              \

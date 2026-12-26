@@ -11,8 +11,9 @@ static const char* path;
 TC_TEST(vectors)
 {
   char line[32768];
-  uint8_t modulus[512], exponent[512], digest[64], signature[8192];
-  TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(4096)];
+  uint8_t modulus[TC_RSA_MAX_MODULUS_BYTES], exponent[TC_RSA_MAX_MODULUS_BYTES], digest[64],
+      signature[8192];
+  TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(TC_RSA_MAX_MODULUS_BITS)];
   TC_RSA_workspace workspace = {words, sizeof words / sizeof words[0]};
   size_t count = 0;
   FILE* file;

@@ -51,6 +51,20 @@ returns `TC_RSA_UNSUPPORTED`, the size and work helpers return zero for it, and
 `TC_RSA_modulus_supported(bits)` reports it. `TC_RSA_MAX_MODULUS_BYTES`, the largest enabled
 modulus in bytes, sizes one modulus-length value, such as a signature or encoded message.
 
+### Verification-only 8192 bits
+
+`TINY_CRYPTO_RSA_ENABLE_VERIFY_8192`, off in every profile, adds 8192-bit moduli to signature
+verification: PKCS #1 v1.5 and PSS, one-shot and prepared, and the X.509, CRL, OCSP and CMS checks
+that use the native provider. Signing, decryption, encryption, raw operations, key validation and
+key generation return `TC_RSA_UNSUPPORTED` for these keys. The option raises
+`TC_RSA_MAX_MODULUS_BYTES` to 1024, so buffers sized from it grow. Size a verification workspace
+with `TC_RSA_VERIFY_WORKSPACE_WORDS(8192)`. At least one ordinary width must stay enabled.
+
+The modulus mask value of this width is `r8192`. The v1.5 verification width options accept it, and
+`TINY_CRYPTO_RSA_PSS_VERIFY_8192_PAIRS` and `TINY_CRYPTO_RSA_PSS_VERIFY_PREPARED_8192_PAIRS` select
+the PSS hash pairs. In Rust, select capabilities such as `rsa8192-pkcs1v15-verify-sha256` in a
+configuration file. The `full` feature includes them.
+
 A modulus length in bits must be a multiple of 8. [RFC 8017 section 3.1](https://www.rfc-editor.org/rfc/rfc8017#section-3.1)
 allows any length, so a well-formed key whose top byte is partly used, such as RSA-2047 or
 RSA-3070, returns `TC_RSA_UNSUPPORTED`. A leading zero byte, an even modulus or a bad exponent

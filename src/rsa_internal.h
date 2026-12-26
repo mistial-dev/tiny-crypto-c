@@ -102,9 +102,11 @@ static inline TC_status tc_rsa_v15_check(const uint8_t* encoded, size_t length,
   return difference ? TC_MISMATCH : TC_OK;
 }
 
+/* Sizes that some operation accepts. Each operation then applies its own width
+ * mask, which keeps a verification-only width out of the others. */
 static inline int tc_rsa_supported_modulus_size(size_t length)
 {
-  return (TC_RSA_ENABLED_WIDTHS & tc_rsa_modulus_mask(length)) != 0;
+  return (TC_RSA_VERIFY_WIDTHS & tc_rsa_modulus_mask(length)) != 0;
 }
 
 static inline int tc_rsa_supported_bits(size_t bits)
@@ -138,7 +140,7 @@ static inline TC_RSA_result tc_rsa_public_key_check(const TC_RSA_public_key* key
 /* Work units of one public operation on a checked key of length bytes and a
  * minimal exponent of exponent_length bytes: 16 * length for the R^2 setup,
  * skipped with a prepared R^2, then 16 * exponent_length + 4 for the
- * exponentiation. Supported sizes keep the total below 2^15. */
+ * exponentiation. Supported sizes keep the total below 2^16. */
 static inline uint32_t tc_rsa_public_cost(size_t length, size_t exponent_length, int prepared)
 {
   const uint32_t setup = prepared ? 0u : UINT32_C(16) * (uint32_t)length;

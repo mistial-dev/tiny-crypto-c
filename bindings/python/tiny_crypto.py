@@ -7361,11 +7361,19 @@ class Crypto:
 
     def verify_rsa_v15(self, algorithm: Digest, modulus: bytes, exponent: bytes,
                        digest: bytes, signature: bytes) -> bool:
-        """Verify a PKCS #1 v1.5 digest using minimal unsigned big-endian key components."""
+        """Verify a PKCS #1 v1.5 digest using minimal unsigned big-endian key components.
+
+        Raises NotImplementedError for a modulus size the library build lacks,
+        such as 8192 bits without TC_RSA_ENABLE_VERIFY_8192.
+        """
         return self._verify_rsa(_Host.RSA_V15, algorithm, modulus, exponent, digest, signature, 0, 0)
 
     def verify_rsa_pss(self, algorithm: Digest, modulus: bytes, exponent: bytes, digest: bytes,
                        signature: bytes, *, mgf_hash: Digest, salt_length: int) -> bool:
-        """Verify a PSS digest with the protocol's MGF1 hash and exact salt length in bytes."""
+        """Verify a PSS digest with the protocol's MGF1 hash and exact salt length in bytes.
+
+        Raises NotImplementedError for a modulus size the library build lacks,
+        such as 8192 bits without TC_RSA_ENABLE_VERIFY_8192.
+        """
         return self._verify_rsa(_Host.RSA_PSS, algorithm, modulus, exponent, digest, signature,
                                 *_pss_options(mgf_hash, salt_length))

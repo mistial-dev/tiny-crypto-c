@@ -145,10 +145,27 @@ fn main() {
         );
     }
     let supported = metadata("SUPPORTED");
-    let values = supported
+    let mut values = supported
         .split(',')
         .map(|name| format!("\"{name}\""))
         .collect::<Vec<_>>();
+    // RSA-8192 is verification only. rsa.rs declares every modulus alike, so its
+    // other selector names must be known and are never enabled.
+    for operation in [
+        "keygen",
+        "raw-public",
+        "raw-private",
+        "validate-key",
+        "validate-crt",
+        "derive-crt",
+    ] {
+        values.push(format!("\"rsa8192-{operation}\""));
+    }
+    for operation in ["encode", "sign", "sign-crt"] {
+        for hash in [1, 224, 256, 384, 512] {
+            values.push(format!("\"rsa8192-pkcs1v15-{operation}-sha{hash}\""));
+        }
+    }
     declare_cfg_values("tc_capability", &values.join(", "));
     declare_cfg("tc_has_status_result");
     for condition in [

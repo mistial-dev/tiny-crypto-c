@@ -22,8 +22,7 @@ extern "C" {
 #define TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK 32768u
 /* Unprepared RSA verification widths accepted by the provider. */
 #define TC_X509_NATIVE_RSA_VERIFY_WIDTHS                                                           \
-  (TC_RSA_VERIFY_V15_MASK | TC_RSA_PSS_VERIFY_MASK |                                               \
-   (TC_RSA_ENABLE_USE ? TC_RSA_ENABLED_WIDTHS : 0))
+  (TC_RSA_VERIFY_V15_MASK | TC_RSA_PSS_VERIFY_MASK | (TC_RSA_ENABLE_USE ? TC_RSA_VERIFY_WIDTHS : 0))
 
 /** Scratch and work reservation for the native provider. ec, rsa and eddsa are
  * caller-owned. Each may be NULL when its algorithm is unused. eddsa serves
