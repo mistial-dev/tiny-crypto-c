@@ -290,7 +290,8 @@ TC_X509_path_status tc_x509_path_search_source(TC_bytes target, const TC_X509_st
     if (parsed != TC_TLV_OK)
       return tc_x509_path_status(parsed);
     search->path[capacity - 1] = target;
-    search->frames[0] = (TC_X509_search_frame){0, 0, target.length, certificate.issuer};
+    /* Zero marks no candidate as verified, since verified counts from 1. */
+    search->frames[0] = (TC_X509_search_frame){0, 0, 0, certificate.issuer};
   }
   /* Shorter paths first. Anyone can certify a CA's public key again, and the
    * certificates above such a copy multiply the longer paths (issue #120). */

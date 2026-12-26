@@ -187,16 +187,21 @@ TC_TEST(signatures)
 typedef struct {
   TC_bytes candidate;
   TC_X509_store_anchor anchor;
+  /* Index of candidate. Every other index gives filler, or END without one. */
+  size_t position;
+  TC_bytes filler;
 } certificate_source;
 
 static TC_TLV_result source_candidate(void* context, size_t index, size_t* work, TC_bytes* out)
 {
-  if (index)
+  const certificate_source* source = context;
+  const TC_bytes found = index == source->position ? source->candidate : source->filler;
+  if (!found.data)
     return TC_TLV_END;
   if (!*work)
     return TC_TLV_LIMIT;
   --*work;
-  *out = ((certificate_source*)context)->candidate;
+  *out = found;
   return TC_TLV_OK;
 }
 
@@ -406,6 +411,27 @@ TC_TEST(paths)
       munit_assert_size(found.anchor_index, ==, 0);
       munit_assert_ptr_equal(found.path[0].data, intermediate_der);
       munit_assert_ptr_equal(found.path[1].data, leaf_der);
+      if (!kind) {
+        /* A target with a forged signature stays invalid wherever its issuer is
+         * among the candidates. The first search frame once took the target's
+         * length for the candidate whose signature had passed. */
+        source.candidate_count = leaf_length + 2;
+        records.filler = (TC_bytes){root_der, root_length};
+        for (records.position = 0; records.position < source.candidate_count; ++records.position) {
+          leaf_der[leaf_length - 1] ^= 1;
+          munit_assert_int(example_find_client_path(chain, &source, &at, &provider, 10000000, arena,
+                                                    &search, &found),
+                           ==, TC_X509_PATH_INVALID);
+          leaf_der[leaf_length - 1] ^= 1;
+        }
+        records.position = leaf_length - 1;
+        munit_assert_int(example_find_client_path(chain, &source, &at, &provider, 10000000, arena,
+                                                  &search, &found),
+                         ==, TC_X509_PATH_VALID);
+        records.position = 0;
+        records.filler = (TC_bytes){NULL, 0};
+        source.candidate_count = 1;
+      }
       intermediate_der[intermediate_length - 1] ^= 1;
       munit_assert_int(
           example_find_client_path(chain, &source, &at, &provider, 1000000, arena, &search, &found),
