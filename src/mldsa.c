@@ -387,17 +387,6 @@ uint32_t tc_mldsa_verify_work(unsigned parameter_set)
   return tc_mldsa_select(parameter_set, &p) ? TC_MLDSA_VERIFY_WORK((uint32_t)p.k, p.l) : 0;
 }
 
-/* The written object is valid and disjoint from every input. */
-static int tc_mldsa_disjoint(const void* output, size_t length, TC_bytes public_key,
-                             const TC_bytes* message, size_t message_parts, TC_bytes context,
-                             TC_bytes signature)
-{
-  return tc_internal_ranges_disjoint(output, length, public_key.data, public_key.length) &&
-         tc_internal_ranges_disjoint(output, length, context.data, context.length) &&
-         tc_internal_ranges_disjoint(output, length, signature.data, signature.length) &&
-         tc_internal_parts_valid(message, message_parts, output, length);
-}
-
 TC_result tc_mldsa_verify(unsigned parameter_set, TC_bytes public_key, const TC_bytes* message,
                           size_t message_parts, TC_bytes context, TC_bytes signature,
                           TC_MLDSA_workspace* workspace, TC_work_budget* work)
@@ -406,19 +395,22 @@ TC_result tc_mldsa_verify(unsigned parameter_set, TC_bytes public_key, const TC_
   if (!workspace || !work || !tc_internal_span_valid(public_key.data, public_key.length) ||
       !tc_internal_span_valid(context.data, context.length) ||
       !tc_internal_span_valid(signature.data, signature.length) ||
-      context.length > TC_MLDSA_MAX_CONTEXT_BYTES ||
-      !tc_internal_ranges_disjoint(workspace, sizeof *workspace, work, sizeof *work) ||
-      !tc_mldsa_disjoint(workspace, sizeof *workspace, public_key, message, message_parts, context,
-                         signature) ||
-      !tc_mldsa_disjoint(work, sizeof *work, public_key, message, message_parts, context,
-                         signature))
+      context.length > TC_MLDSA_MAX_CONTEXT_BYTES)
     return TC_RESULT_ARGUMENT;
+  /* The written objects are disjoint from each other and from every input. */
+  const TC_bytes writes[] = {{(const uint8_t*)workspace, sizeof *workspace},
+                             {(const uint8_t*)work, sizeof *work}};
+  const TC_bytes inputs[] = {public_key, context, signature};
+  if (!tc_internal_writes_disjoint(writes, 2, inputs, 3))
+    return TC_RESULT_ARGUMENT;
+  for (size_t i = 0; i < 2; ++i)
+    if (!tc_internal_parts_valid(message, message_parts, writes[i].data, writes[i].length))
+      return TC_RESULT_ARGUMENT;
   if (!tc_mldsa_select(parameter_set, &p))
     return TC_RESULT_UNSUPPORTED;
   /* pkDecode and sigDecode lengths (FIPS 204 section 3.6.2). */
-  if (public_key.length != TC_MLDSA_SEED_BYTES + (size_t)p.k * TC_MLDSA_T1_BYTES ||
-      signature.length !=
-          p.commitment_bytes + (size_t)p.l * 32u * (p.gamma1_log2 + 1u) + p.omega + p.k)
+  const tc_mldsa_sizes sizes = tc_mldsa_encoded_sizes(parameter_set);
+  if (public_key.length != sizes.public_key || signature.length != sizes.signature)
     return TC_RESULT_INVALID;
   const uint32_t cost = TC_MLDSA_VERIFY_WORK((uint32_t)p.k, p.l);
   if (work->remaining < cost)

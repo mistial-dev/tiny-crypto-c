@@ -281,6 +281,17 @@ static TC_X509_signature_result native_message_result(TC_result verified)
 }
 #endif
 
+#if TC_HAS_MESSAGE_SIGNATURES
+/* A message verifier costs cost of the signature_work units and charges all of
+ * them to work. Returns 0 when either is too small. */
+static int reserve_signature_work(const TC_X509_native_workspace* workspace, size_t cost,
+                                  size_t* work)
+{
+  return workspace->signature_work >= cost &&
+         tc_pki_work_charge(work, workspace->signature_work) == TC_TLV_OK;
+}
+#endif
+
 #if TC_ENABLE_ED25519 || TC_ENABLE_ED448
 /* Verify an Ed25519 or Ed448 signature over the message parts (RFC 8410
  * sections 3 and 6). Storage and input work are already checked and charged. */
@@ -305,8 +316,7 @@ static TC_X509_signature_result native_verify_eddsa(const TC_X509_native_workspa
   if (kind == TC_PKI_SIGNATURE_ED448)
     cost = TC_ED448_VERIFY_WORK;
 #endif
-  if (workspace->signature_work < cost ||
-      tc_pki_work_charge(work, workspace->signature_work) != TC_TLV_OK)
+  if (!reserve_signature_work(workspace, cost, work))
     return TC_X509_SIGNATURE_LIMIT;
   /* The PKI budget above covers the operation's own units. */
   TC_work_budget budget = {cost};
@@ -342,8 +352,7 @@ static TC_X509_signature_result native_verify_mldsa(const TC_X509_native_workspa
     return TC_X509_SIGNATURE_UNSUPPORTED;
   if (!workspace->mldsa)
     return TC_X509_SIGNATURE_ERROR;
-  if (workspace->signature_work < cost ||
-      tc_pki_work_charge(work, workspace->signature_work) != TC_TLV_OK)
+  if (!reserve_signature_work(workspace, cost, work))
     return TC_X509_SIGNATURE_LIMIT;
   /* The PKI budget above covers the operation's own units. */
   TC_work_budget budget = {cost};

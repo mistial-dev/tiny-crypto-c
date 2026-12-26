@@ -215,10 +215,7 @@ static TC_TLV_result check_key(unsigned format, TC_X509_public_key* key)
   case TC_X509_KEY_TYPE_ML_DSA: {
     /* RFC 9881 sections 2 and 4: absent parameters and the FIPS 204 public key
      * encoding of the parameter set. */
-    const unsigned set = tc_mldsa_key_parameter_set(key->type);
-    const size_t bytes = set == 44   ? TC_MLDSA44_PUBLIC_KEY_BYTES
-                         : set == 65 ? TC_MLDSA65_PUBLIC_KEY_BYTES
-                                     : TC_MLDSA87_PUBLIC_KEY_BYTES;
+    const size_t bytes = tc_mldsa_encoded_sizes(tc_mldsa_key_parameter_set(key->type)).public_key;
     return key->algorithm.parameters.length || key->key.length != bytes ? TC_TLV_INVALID
                                                                         : TC_TLV_OK;
   }
