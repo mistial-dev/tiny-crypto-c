@@ -1985,7 +1985,7 @@ public static class HostConstants
     /// <summary>Number of fields in X.509 time. See <c>TC_FFI_X509_TIME_FIELDS</c>.</summary>
     public const int X509TimeFields = 6;
     /// <summary>Number of output entries in the X.509 trust anchor layout. See <c>TC_FFI_X509_TRUST_ANCHOR_ENTRIES</c>.</summary>
-    public const int X509TrustAnchorEntries = 52;
+    public const int X509TrustAnchorEntries = 54;
     /// <summary>Number of output entries in the X.509 usage layout. See <c>TC_FFI_X509_USAGE_ENTRIES</c>.</summary>
     public const int X509UsageEntries = 1;
 }

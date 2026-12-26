@@ -1984,7 +1984,7 @@ class Host:
     """Number of output entries in the X.509 SKI layout."""
     X509_TIME_FIELDS = 6
     """Number of fields in X.509 time."""
-    X509_TRUST_ANCHOR_ENTRIES = 52
+    X509_TRUST_ANCHOR_ENTRIES = 54
     """Number of output entries in the X.509 trust anchor layout."""
     X509_USAGE_ENTRIES = 1
     """Number of output entries in the X.509 usage layout."""

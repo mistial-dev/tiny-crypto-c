@@ -61,10 +61,10 @@ Some older roots fail, including YubiKey attestation roots without `basicConstra
 set `TC_X509_PATH_ALLOW_EXPIRED_ANCHOR`, `TC_X509_PATH_ALLOW_NON_CA_ANCHOR` or
 `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` in the path options and in the CRL signer policy.
 
-`TC_X509_store_anchor` gained `certificate_version`, `not_before` and `not_after`. Records built by
-`TC_X509_store_anchor_from_certificate` and `TC_X509_trust_anchor_next` fill them. If you build
-records by hand from certificates, set them too, or leave `certificate_version` zero for a name and
-key.
+`TC_X509_store_anchor` gained `certificate_version`, `not_before`, `not_after` and
+`certificate_serial`. Records built by `TC_X509_store_anchor_from_certificate` and
+`TC_X509_trust_anchor_next` fill them. If you build records by hand from certificates, set them too,
+or leave `certificate_version` zero for a name and key.
 
 Safe Rust `PathOptions` and OCSP `VerificationOptions`, and Rust FFI `Policy`, `Trust` and
 `OcspPolicy`, gained an `exceptions` field. Struct literals set it to `PathExceptions::NONE`.
@@ -72,7 +72,7 @@ Safe Rust `PathOptions` and OCSP `VerificationOptions`, and Rust FFI `Policy`, `
 Safe Rust `TrustAnchor` gained `certificate: Option<AnchorCertificate>`. The readers and
 `from_certificate_der` fill it, and `TrustAnchor::new` leaves it `None`. Struct literals need the
 field. Host callers of `TC_FFI_x509_trust_anchors_read` reserve
-`TC_FFI_X509_TRUST_ANCHOR_ENTRIES` slots per record, now 52.
+`TC_FFI_X509_TRUST_ANCHOR_ENTRIES` slots per record, now 54.
 
 ## Weak keys and SHA-1 signatures
 

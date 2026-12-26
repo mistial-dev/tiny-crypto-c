@@ -36,9 +36,12 @@ TC_TEST(records)
     munit_assert_size(row[30], ==, TC_KEY_UNKNOWN);
     munit_assert_size(row[37], ==, 0);
     munit_assert_size(row[38], ==, 1);
-    /* No certificate, so the version and both validity times stay zero. */
-    for (size_t j = 39; j < width; ++j)
+    /* No certificate, so the version and both validity times stay zero and
+     * the serial number is absent. */
+    for (size_t j = 39; j < 52; ++j)
       munit_assert_size(row[j], ==, 0);
+    munit_assert_size(row[52], ==, SIZE_MAX);
+    munit_assert_size(row[53], ==, 0);
   }
   return MUNIT_OK;
 }

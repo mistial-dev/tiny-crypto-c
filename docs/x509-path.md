@@ -259,7 +259,8 @@ reject the flag.
 | Certificates   | Rules checked                                                                                                                                                               | Sections              |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | All            | Version 3. RSA of 2048 bits or more, divisible by 8, or P-256, P-384 or P-521, with the listed `AlgorithmIdentifier` encodings                                              | 6.1.5, 7.1.1, 7.1.3.1 |
-| Path           | Serial number above zero and below 2^159, no `issuerUniqueID` or `subjectUniqueID`. The listed signature algorithms for the issuer's key                                    | 7.1.2, 7.1.3.2        |
+| Root and path  | Serial number above zero and below 2^159                                                                                                                                    | 7.1.2                 |
+| Path           | No `issuerUniqueID` or `subjectUniqueID`. The listed signature algorithms for the issuer's key                                                                              | 7.1.2, 7.1.3.2        |
 | Path           | `issuer` repeats the issuing CA's encoded `subject` octet for octet                                                                                                         | 7.1.4.1               |
 | Path           | `authorityKeyIdentifier` holds only a `keyIdentifier`, equal to the issuer's `subjectKeyIdentifier`                                                                         | 7.1.2.11.1            |
 | Path           | A non-critical `cRLDistributionPoints`, also when `revocation_follows` would accept a critical one                                                                          | 7.1.2                 |
@@ -291,8 +292,8 @@ Not checked:
   certificate, and `certificatePolicies` of CA certificates.
 - `authorityInformationAccess` and `cRLDistributionPoints`, certificate transparency timestamps and
   serial number entropy.
-- The root's serial number, signature, issuer name and unique identifiers, and its validity period
-  beyond the RFC 5280 checks. The anchor record keeps only the validity period.
+- The root's signature, issuer name and unique identifiers, and its validity period beyond the
+  RFC 5280 checks. The anchor record keeps only the validity period and serial number.
 - A CA without `extendedKeyUsage` passes, since a cross-certificate may omit it.
 - OCSP responder certificates, CRL and OCSP contents and their issuance intervals.
 - Matching the requested host name against `subjectAltName` stays with the application.

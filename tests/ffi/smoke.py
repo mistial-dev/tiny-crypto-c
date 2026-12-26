@@ -3041,7 +3041,8 @@ def check_x509_trust_anchors(crypto, full):
     expect("absent anchor constraints", anchor.names, (None, None))
     expect("anchor flags", (anchor.policy_flags, anchor.usage, anchor.replaced_controls), (0, 0, 0))
     expect("anchor without a certificate",
-           (anchor.certificate_version, anchor.not_before, anchor.not_after), (None,) * 3)
+           (anchor.certificate_version, anchor.not_before, anchor.not_after, anchor.certificate_serial),
+           (None,) * 4)
     pair = b"\x30\x2a" + encoded[2:] * 2
     # A list can supply more roots than one validation operation accepts.
     large = bytes.fromhex("308202b5") + encoded[2:] * 33
@@ -3074,6 +3075,8 @@ def check_x509_trust_anchors(crypto, full):
                (record.certificate_version, record.not_before, record.not_after),
                (3, datetime(2024, 1, 1, tzinfo=timezone.utc), datetime(2028, 1, 1, tzinfo=timezone.utc)))
         expect("anchor certificate extensions borrowed", record.certificate_extensions.obj is data, True)
+        expect("anchor certificate serial", (bytes(record.certificate_serial), record.certificate_serial.obj is data),
+               (b"\x01", True))
         public = record.public_key
         expect("anchor RSA key", (public.type, public.bits), (Native.KEY_RSA, 2048))
         expect("anchor RSA exponent", public.exponent, b"\x01\x00\x01")

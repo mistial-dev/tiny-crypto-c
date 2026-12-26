@@ -143,6 +143,7 @@ fn certificate_conversion_rejects_reversed_validity() {
     let certificate = anchor.certificate.unwrap();
     assert_eq!(certificate.version.get(), 3);
     assert!(certificate.not_before.date() < certificate.not_after.date());
+    assert_eq!(certificate.serial, [1]);
     assert_eq!(
         trust_anchor::from_certificate_der(&reversed, LIMITS, &mut workspace),
         Err(Error::Invalid)
