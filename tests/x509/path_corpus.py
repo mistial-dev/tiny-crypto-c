@@ -175,6 +175,15 @@ def limbo_expectation(case):
     return expected
 
 
+def expect_ml_dsa():
+    """Give the ML-DSA cases their upstream verdict, for a reader that verifies ML-DSA."""
+    for table in (LIMBO_DEVIATIONS, LIMBO_FAILURE_STATUS):
+        verified = [case_id for case_id, (_, reason) in table.items()
+                    if reason == UNSUPPORTED_ML_DSA]
+        for case_id in verified:
+            del table[case_id]
+
+
 def check_limbo_tables(manifest):
     """Fail on table entries that name no case or overlap."""
     known = set(manifest)
@@ -291,12 +300,7 @@ def main():
     failures = []
     expected_outcomes = {"valid": 230, "invalid": 165, "unsupported": 19, "limit": 7}
     if args.ml_dsa:
-        # These cases take their upstream verdict once the signatures verify.
-        for table in (LIMBO_DEVIATIONS, LIMBO_FAILURE_STATUS):
-            verified = [case_id for case_id, (_, reason) in table.items()
-                        if reason == UNSUPPORTED_ML_DSA]
-            for case_id in verified:
-                del table[case_id]
+        expect_ml_dsa()
         expected_outcomes.update(valid=233, invalid=168, unsupported=13)
 
     manifest = load_limbo(args.corpus)
