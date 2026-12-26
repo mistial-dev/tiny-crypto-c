@@ -12,10 +12,8 @@
 
 int tc_x509_extension_never_critical(const TC_X509_extension* extension)
 {
-  /* id-pe is 1.3.6.1.5.5.7.1 (RFC 5280 section 4.2.2). */
-  static const uint8_t private_extensions[] = {0x2b, 6, 1, 5, 5, 7, 1};
   enum { AUTHORITY_INFO_ACCESS = 1, SUBJECT_INFO_ACCESS = 11 };
-  const TC_bytes oid = extension->oid;
+  const TC_bytes tail = tc_pki_private_extension_tail(extension->oid);
   switch (tc_pki_extension_id(extension)) {
   case TC_PKI_EXT_SUBJECT_DIRECTORY_ATTRIBUTES:
   case TC_PKI_EXT_SUBJECT_KEY_IDENTIFIER:
@@ -24,10 +22,8 @@ int tc_x509_extension_never_critical(const TC_X509_extension* extension)
   case TC_PKI_EXT_NO_REV_AVAIL:
     return 1;
   default:
-    return oid.length == sizeof private_extensions + 1 &&
-           !memcmp(oid.data, private_extensions, sizeof private_extensions) &&
-           (oid.data[sizeof private_extensions] == AUTHORITY_INFO_ACCESS ||
-            oid.data[sizeof private_extensions] == SUBJECT_INFO_ACCESS);
+    return tail.length == 1 &&
+           (tail.data[0] == AUTHORITY_INFO_ACCESS || tail.data[0] == SUBJECT_INFO_ACCESS);
   }
 }
 

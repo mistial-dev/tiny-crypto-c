@@ -93,7 +93,7 @@ TC_TLV_result tc_x509_crl_points_init(tc_x509_crl_certificate_fields* fields,
     pending.limits = fields->limits;
     pending.tree = fields->tree;
     result = tc_pki_extensions_visit(certificate->extensions, pending.limits, pending.tree, oids,
-                                     oid_capacity, tc_x509_crl_certificate_extension, &pending);
+                                     oid_capacity, 1, tc_x509_crl_certificate_extension, &pending);
     if (result != TC_TLV_OK)
       return result;
   }

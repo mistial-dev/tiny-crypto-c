@@ -641,7 +641,7 @@ static TC_TLV_result extensions(TC_bytes wrapper, const TC_X509_ocsp_verify_requ
   if (status != TC_TLV_OK)
     return status;
   return tc_pki_extensions_visit(list.encoded, request->parsing, &tree, workspace->oids,
-                                 workspace->oid_capacity, ocsp_extension, state);
+                                 workspace->oid_capacity, 0, ocsp_extension, state);
 }
 
 static TC_TLV_result time_check(const TC_X509_ocsp_verify_request* request,

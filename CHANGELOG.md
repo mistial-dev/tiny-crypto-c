@@ -154,6 +154,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   row grew to 52 slots.
   ([#100](https://github.com/mistial-dev/tiny-crypto-c/issues/100),
   [#101](https://github.com/mistial-dev/tiny-crypto-c/issues/101))
+- The revocation check accepts an unrecognized extension whose value is not DER, as path validation
+  does. RFC 5280 section 4.2.
+  ([#119](https://github.com/mistial-dev/tiny-crypto-c/issues/119))
 - An unusable CRL, such as one with a critical cRLNumber, no longer changes the result for
   certificates outside its issuer and distribution point scope. One that covers the certificate
   now returns its error even when another CRL reports the certificate as good. RFC 5280

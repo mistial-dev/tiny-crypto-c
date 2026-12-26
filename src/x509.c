@@ -615,21 +615,6 @@ TC_TLV_result TC_X509_general_subtree_next(TC_X509_general_subtrees_reader* read
 #endif
 
 #if TC_X509_NEEDS_CERTIFICATE
-/* 1 when RFC 5280 or another PKIX document defines the value's ASN.1 type: the
- * id-ce arc (2.5.29) and the id-pe arc (1.3.6.1.5.5.7.1). Other extnValue
- * octets may hold anything, because section 4.2 lets a reader ignore an
- * extension it does not recognize. YubiKey attestation certificates store raw
- * bytes there (issue #119). */
-static int extension_value_is_der(TC_bytes oid)
-{
-  static const uint8_t certificate_extensions[] = {0x55, 0x1d};
-  static const uint8_t private_extensions[] = {0x2b, 6, 1, 5, 5, 7, 1};
-  return (oid.length > sizeof certificate_extensions &&
-          !memcmp(oid.data, certificate_extensions, sizeof certificate_extensions)) ||
-         (oid.length > sizeof private_extensions &&
-          !memcmp(oid.data, private_extensions, sizeof private_extensions));
-}
-
 static TC_TLV_result extensions(TC_bytes encoded, const TC_X509_workspace* workspace,
                                 TC_TLV_limits* budget, int* critical_san)
 {
@@ -650,7 +635,7 @@ static TC_TLV_result extensions(TC_bytes encoded, const TC_X509_workspace* works
     if (result != TC_TLV_OK)
       return result;
     workspace->extension_oids[count++] = extension.oid;
-    if (!extension_value_is_der(extension.oid))
+    if (!tc_pki_extension_value_is_der(extension.oid))
       continue;
     result = tc_tlv_read_definite(extension.value, TC_TLV_DER, budget, &embedded);
     if (result != TC_TLV_OK)
