@@ -47,7 +47,7 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   "subdomains only" under `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS`. RFC 5280 section 4.2.1.10.
   ([#102](https://github.com/mistial-dev/tiny-crypto-c/issues/102))
 - Credential, certificate and OCSP validation use less stack than 3.0.1 on
-  Cortex-M4. The CHUID check in `docs/flipper-resources.md` now needs 10,468 bytes
+  Cortex-M4. The CHUID check in `docs/flipper-resources.md` now needs 9,956 bytes
   in place of 10,692. Entry frames of four validators grew by 16 to 40 bytes for
   the new option and report fields.
 - CIV content signers and their paths must carry CertiPath `id-civContentSigning`

@@ -505,9 +505,9 @@ TC_TEST(corpus_case)
         delta ? TC_X509_CRL_DELTA_IF_AVAILABLE : TC_X509_CRL_COMPLETE_ONLY,
         getenv("TC_X509_ORDER_THIS_UPDATE") ? TC_X509_CRL_ORDER_THIS_UPDATE
                                             : TC_X509_CRL_ORDER_NUMBER,
-        getenv("TC_X509_REQUIRE_NO_REV_AVAIL") != NULL,
         {options.at, options.clock_skew_seconds, 0},
-        {NULL, 0, 0, 0}};
+        {NULL, 0, 0, 0},
+        getenv("TC_X509_REQUIRE_NO_REV_AVAIL") != NULL};
     TC_X509_revocation_workspace workspace = {
         &validation,           &search, states,   sizeof states, dependencies,
         MAX_PATH_CERTIFICATES, scopes,  MAX_CRLS, signer_path,   MAX_PATH_CERTIFICATES,

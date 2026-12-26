@@ -139,8 +139,9 @@ TC_TLV_result tc_x509_crl_path_resolve(const TC_bytes* chain, size_t count,
     /* The report holds each member's evidence, which spares a second copy. */
     proposed.evidence = (TC_X509_crl_evidence){0};
     TC_X509_revocation_status status = TC_X509_REVOCATION_UNDETERMINED;
-    result = resolve(context, i, chain[i], &proposed.evidence);
-    if (result == TC_TLV_MORE) {
+    int exempt = 0;
+    result = resolve(context, i, chain[i], &proposed.evidence, &exempt);
+    if (result == TC_TLV_OK && exempt) {
       /* The first exempt member. A later revoked member replaces it. */
       if (proposed.status == TC_X509_REVOCATION_GOOD) {
         proposed.status = TC_X509_REVOCATION_NOT_AVAILABLE;
@@ -370,12 +371,15 @@ static TC_NOINLINE TC_TLV_result x509_crl_uncovered_result(const TC_X509_certifi
   return extensions.critical_distribution_points ? TC_TLV_UNSUPPORTED : TC_TLV_END;
 }
 
-/* MORE when certificate carries noRevAvail and the caller lets it skip the
- * revocation step (RFC 9608 section 4), OK when it needs a status. A
- * certificate that RFC 9608 section 3 forbids is INVALID. */
+/* Set exempt when certificate carries noRevAvail and the caller lets it skip
+ * the revocation step (RFC 9608 section 4). exempt is zero on every failure,
+ * so no parser status can pass for an exemption. A certificate that RFC 9608
+ * section 2 or 3 forbids is INVALID. */
 static TC_NOINLINE TC_TLV_result x509_no_rev_avail(const x509_crl_prepared* prepared,
-                                                   const TC_X509_certificate* certificate)
+                                                   const TC_X509_certificate* certificate,
+                                                   int* exempt)
 {
+  *exempt = 0;
   const tc_x509_crl_resolution* resolution = prepared->resolution;
   const TC_TLV_limits* limits = &resolution->options->parsing;
   size_t* work = prepared->workspace->tree->work;
@@ -386,9 +390,14 @@ static TC_NOINLINE TC_TLV_result x509_no_rev_avail(const x509_crl_prepared* prep
     return result;
   TC_X509_extension_summary extensions;
   result = tc_x509_extensions_summarize(certificate, limits, work, &extensions);
-  if (result == TC_TLV_OK && !resolution->require_no_rev_avail_evidence)
-    return TC_TLV_MORE;
-  return result;
+  if (result != TC_TLV_OK)
+    return result;
+  /* The summary counts a critical noRevAvail as an unhandled critical
+   * extension. No exemption may rest on a certificate with one. */
+  if (extensions.unknown_critical)
+    return TC_TLV_INVALID;
+  *exempt = !resolution->require_no_rev_avail_evidence;
+  return TC_TLV_OK;
 }
 
 /* Evaluate one dependency node over every indexed scope. The prepared
@@ -406,14 +415,15 @@ static TC_TLV_result x509_crl_node_evaluate(void* context, size_t index,
     *stop = 1;
     return result;
   }
-  result = x509_no_rev_avail(prepared, &certificate);
-  if (result == TC_TLV_MORE) {
+  int exempt;
+  result = x509_no_rev_avail(prepared, &certificate, &exempt);
+  if (result != TC_TLV_OK)
+    return result;
+  if (exempt) {
     /* As a signer or delegate it needs no status of its own. */
     *evidence = (TC_X509_crl_evidence){.reasons = TC_X509_CRL_ALL_REASONS};
     return TC_TLV_OK;
   }
-  if (result != TC_TLV_OK)
-    return result;
   const tc_pki_distribution_point fallback = {0};
   const tc_x509_crl_query query = {&certificate, &fallback, 0};
   node->dependencies->evaluating = index;
@@ -577,6 +587,13 @@ static TC_NOINLINE TC_TLV_result x509_ocsp_member_verify(const x509_crl_path_con
   return tc_x509_ocsp_response_verify_path(&request, &above, validation, work, verified);
 }
 
+/* Nonzero when the caller supplied an OCSP response for the member. */
+static int x509_ocsp_supplied(const x509_crl_path_context* path, size_t index)
+{
+  return path->ocsp && path->ocsp->options->ocsp.count &&
+         path->ocsp->options->ocsp.responses[index].length;
+}
+
 /* Verify the member's OCSP response and convert an accepted result to CRL
  * evidence with complete reason coverage. Any result other than OK leaves
  * evidence unchanged, and the caller falls back to CRLs unless it is LIMIT or
@@ -621,8 +638,7 @@ static TC_TLV_result x509_member_evidence(const x509_crl_path_context* path, siz
 #else
   /* Authenticated revocation is terminal. GOOD still consults CRLs so a
    * revocation from either source wins independent of evaluation order. */
-  if (path->ocsp && path->ocsp->options->ocsp.count &&
-      path->ocsp->options->ocsp.responses[index].length) {
+  if (x509_ocsp_supplied(path, index)) {
     uint8_t* uncovered_used = path->prepared->workspace->uncovered_used;
     TC_X509_crl_evidence ocsp = {0};
     TC_TLV_result result = x509_ocsp_member(path, index, encoded, &ocsp);
@@ -657,7 +673,7 @@ static TC_TLV_result x509_member_evidence(const x509_crl_path_context* path, siz
 
 /* Read one path member to decide whether noRevAvail exempts it. */
 static TC_NOINLINE TC_TLV_result x509_member_exempt(const x509_crl_path_context* path,
-                                                    TC_bytes encoded)
+                                                    TC_bytes encoded, int* exempt)
 {
   const x509_crl_prepared* prepared = path->prepared;
   const TC_X509_path_workspace* validation = prepared->workspace->validation;
@@ -671,23 +687,53 @@ static TC_NOINLINE TC_TLV_result x509_member_exempt(const x509_crl_path_context*
   if (result == TC_TLV_OK)
     result = tc_x509_read(encoded, &prepared->resolution->options->parsing, &parser, &certificate);
   if (result == TC_TLV_OK)
-    result = x509_no_rev_avail(prepared, &certificate);
+    result = x509_no_rev_avail(prepared, &certificate, exempt);
   return result;
+}
+
+/* An exempt member needs no evidence, so an unusable or GOOD response leaves
+ * it exempt. An authenticated REVOKED answer still decides. */
+static TC_TLV_result x509_exempt_member(const x509_crl_path_context* path, size_t index,
+                                        TC_bytes encoded, TC_X509_crl_evidence* evidence,
+                                        int* exempt)
+{
+#if TC_X509_NEEDS_OCSP_VERIFY
+  if (x509_ocsp_supplied(path, index)) {
+    TC_X509_crl_evidence found = {0};
+    const TC_TLV_result result = x509_ocsp_member(path, index, encoded, &found);
+    if (result == TC_TLV_LIMIT || result == TC_TLV_ARGUMENT)
+      return result;
+    if (result == TC_TLV_OK && found.revocation.found) {
+      *evidence = found;
+      return TC_TLV_OK;
+    }
+  }
+#else
+  (void)path;
+  (void)index;
+  (void)encoded;
+  (void)evidence;
+#endif
+  *exempt = 1;
+  return TC_TLV_OK;
 }
 
 /* Resolve one held path member. When uncovered members are reported, a
  * member whose evidence relied on a CRL signer without evidence counts as
  * uncovered too, unless that evidence shows it revoked. */
 static TC_TLV_result x509_crl_path_certificate(void* context, size_t index, TC_bytes encoded,
-                                               TC_X509_crl_evidence* evidence)
+                                               TC_X509_crl_evidence* evidence, int* exempt)
 {
   const x509_crl_path_context* path = context;
   uint8_t* uncovered_used = path->prepared->workspace->uncovered_used;
   if (uncovered_used)
     *uncovered_used = 0;
-  TC_TLV_result result = x509_member_exempt(path, encoded);
+  int unlisted = 0;
+  TC_TLV_result result = x509_member_exempt(path, encoded, &unlisted);
   if (result != TC_TLV_OK)
     return result;
+  if (unlisted)
+    return x509_exempt_member(path, index, encoded, evidence, exempt);
   TC_X509_crl_evidence found = {0};
   result = x509_member_evidence(path, index, encoded, &found);
   if (result == TC_TLV_OK && uncovered_used && *uncovered_used && !found.revocation.found)
