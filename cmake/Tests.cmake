@@ -1367,6 +1367,13 @@ if(TINY_CRYPTO_BUILD_TESTS)
     tests/x509/message_signatures.c)
   tc_add_c_test(test_x509_message_signatures_off tiny-crypto-c-test-pki-native
     tests/x509/message_signatures.c)
+  # ML-DSA alone: SHAKE256 and the message signature paths without Ed448.
+  tc_add_test_library(tiny-crypto-c-test-pki-mldsa ${tc_message_signature_sources}
+    src/keccak.c src/mldsa.c)
+  target_compile_definitions(tiny-crypto-c-test-pki-mldsa PUBLIC
+    ${tc_message_signature_definitions} TC_ENABLE_ML_DSA=1)
+  tc_add_c_test(test_x509_message_signatures_mldsa tiny-crypto-c-test-pki-mldsa
+    tests/x509/message_signatures.c)
   tc_add_test_executable(test_x509_path_corpus_reader_ml_dsa
     tests/x509/path_corpus.c tests/support/munit.c)
   target_include_directories(test_x509_path_corpus_reader_ml_dsa PRIVATE tests/support)
