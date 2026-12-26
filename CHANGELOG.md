@@ -4,9 +4,10 @@
 
 # Changelog
 
-## Unreleased
+## 4.0.0
 
-The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
+This release changes the C API and the host ABI, which is now version 4. Rebuild every client. See
+[Migrating to 4.0](docs/migration-4.0.md).
 
 ### Changed
 
@@ -52,7 +53,7 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   "subdomains only" under `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS`. RFC 5280 section 4.2.1.10.
   ([#102](https://github.com/mistial-dev/tiny-crypto-c/issues/102))
 - Credential, certificate and OCSP validation use less stack than 3.0.1 on
-  Cortex-M4. The CHUID check in `docs/flipper-resources.md` now needs 9,956 bytes
+  Cortex-M4. The CHUID check in `docs/flipper-resources.md` now needs 9,876 bytes
   in place of 10,692. Entry frames of four validators grew by 16 to 40 bytes for
   the new option and report fields.
 - CIV content signers and their paths must carry CertiPath `id-civContentSigning`
@@ -157,7 +158,8 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   ([#122](https://github.com/mistial-dev/tiny-crypto-c/issues/122))
 - A certificate with a critical `cRLDistributionPoints` passes validation that checks its
   revocation. Path validation alone accepts it with the new `revocation_follows` option. A delegated
-  OCSP responder may carry one too, since its own revocation is checked next. RFC 5280
+  OCSP responder may carry one too, since its own revocation is checked next,
+  unless it also has `ocsp-nocheck`. RFC 5280
   section 4.2.1.13. ([#125](https://github.com/mistial-dev/tiny-crypto-c/issues/125))
 - Path building finds the path in any candidate order when other certificates share the issuer's
   name. It tries shorter paths first, verifies each signature before following a candidate and never

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Use Tiny-Crypto-Python with a separately installed ABI 3 native library.
+"""Use Tiny-Crypto-Python with a separately installed ABI 4 native library.
 
 Start with Crypto and the path to the trusted library. Algorithms are selected
 when building that library. Check the appropriate size or capability method

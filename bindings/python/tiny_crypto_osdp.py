@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Manage OSDP Secure Channel handshakes and message protection.
 
-Create Osdp with the path to a trusted ABI 3 library. The application
+Create Osdp with the path to a trusted ABI 4 library. The application
 constructs frame headers, checks transport framing and exchanges messages.
 Use a separate controller or peripheral context for each connection.
 """
@@ -55,7 +55,7 @@ _SIGNATURES = {
 
 
 class Osdp:
-    """Load one trusted ABI 3 library. The application owns framing and transport."""
+    """Load one trusted ABI 4 library. The application owns framing and transport."""
 
     def __init__(self, path):
         bind = _bind_library(path)

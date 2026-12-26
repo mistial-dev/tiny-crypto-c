@@ -4,9 +4,10 @@
 
 # Migrating to 4.0
 
-Version 4.0 is under development. Each entry gives the change, the reason for it and the option
-that restores the earlier behavior. Rebuild every C and C++ consumer, because public structures have
-new fields. Zero-initialized fields select the default checks.
+Each entry gives the change, the reason for it and the option that restores the earlier behavior.
+Rebuild every C and C++ consumer, because public structures have new fields. Zero-initialized fields
+select the default checks. The host ABI is now version 4, so install matching Python, .NET and Rust
+FFI clients with the shared library.
 
 ## dNSName constraints with a leading period
 

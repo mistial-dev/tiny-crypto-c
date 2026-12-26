@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Run GlobalPlatform SCP03 through a trusted ABI 3 library.
+"""Run GlobalPlatform SCP03 through a trusted ABI 4 library.
 
 Use Scp03.begin_host() or begin_card() for a stateful exchange. The
 application transports each command and response. For protocols that
