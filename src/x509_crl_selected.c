@@ -66,10 +66,11 @@ static TC_TLV_result public_key_equal(const TC_X509_public_key* a, const TC_X509
  * one-certificate path. The anchor key signs CRLs only with
  * TC_X509_ANCHOR_USAGE_CRL_SIGN. tc_x509_crl_signer_check has already required
  * cRLSign in the certificate (RFC 5280 section 6.3.3 (f), RFC 10007 section 4).
- * Charges the key bytes and the name comparisons. */
-static TC_TLV_result crl_signer_is_anchor(const TC_X509_certificate* signer,
-                                          const TC_X509_store_source* restricted,
-                                          const tc_x509_crl_trust* trust, int* anchored)
+ * Charges the key bytes and the name comparisons. Out of line, so the anchor
+ * copy stays off the stack during the signer path search. */
+static TC_NOINLINE TC_TLV_result crl_signer_is_anchor(const TC_X509_certificate* signer,
+                                                      const TC_X509_store_source* restricted,
+                                                      const tc_x509_crl_trust* trust, int* anchored)
 {
   TC_X509_store_anchor anchor;
   memset(&anchor, 0, sizeof anchor);
