@@ -37,6 +37,14 @@ set(no_sha TC_ENABLE_SHA1=0 TC_ENABLE_SHA224=0 TC_ENABLE_SHA256=0 TC_ENABLE_SHA3
 # hash.h declares nothing in a profile without SHA and stays includable.
 tc_header_probe(hash_without_sha hash.h "${no_sha}" "")
 
+# SHAKE256 is the only CMS content digest of a build with Ed448 or ML-DSA and
+# no SHA, with or without the MD5 core.
+set(dispatch "../hash_dispatch_internal.h")
+tc_header_probe(shake_without_sha_ed448 ${dispatch} "${no_sha};TC_ENABLE_ED448=1" "")
+tc_header_probe(shake_without_sha_mldsa ${dispatch} "${no_sha};TC_ENABLE_ML_DSA=1" "")
+tc_header_probe(shake_without_sha_md5 ${dispatch}
+  "${no_sha};TC_ENABLE_ML_DSA=1;TC_ENABLE_MD5=1" "")
+
 # SSKDF accepts any Table 1 hash and needs at least one.
 tc_header_probe(sskdf_sha1_only sskdf.h
   "TC_ENABLE_SSKDF=1;TC_ENABLE_SHA256=0;TC_ENABLE_SHA1=1" "")
