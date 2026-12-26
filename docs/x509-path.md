@@ -387,12 +387,22 @@ shared buffers, so keep those and the source snapshot alive.
 
 - `TC_X509_PATH_VALID`: the ordered-path checks succeeded and `out` is populated.
 - `TC_X509_PATH_INVALID`: the certificate encoding or path requirements failed.
-- `TC_X509_PATH_UNSUPPORTED`: a required algorithm, name rule or critical extension is missing from
-  the build.
+- `TC_X509_PATH_UNSUPPORTED`: a required algorithm, key size, name rule or critical extension is
+  missing from the build.
 - `TC_X509_PATH_LIMIT`: an input, workspace or processing limit was reached.
 - `TC_X509_PATH_ERROR`: invalid arguments or options, overlapping storage, a provider error or a
   storage source that failed to supply bytes. Invalid options, such as `options.at` or a malformed
   initial-policy OID, are reported before any work is charged.
+
+A signature whose signer key cannot be used here is `UNSUPPORTED`, for certificates, CRLs, OCSP
+and CMS:
+
+- an RSA modulus of a size the build lacks, including a length in bits that is no multiple of 8.
+  With the default [strength rule](#key-and-signature-strength), a modulus below 2048 bits is
+  `INVALID` first.
+- a key under an algorithm identifier the library does not implement, such as id-ea-rsa (2.5.8.1.1).
+  [RFC 3279 section 2.3.1](https://www.rfc-editor.org/rfc/rfc3279#section-2.3.1) assigns
+  rsaEncryption to RSA keys.
 
 A certificate reader can decode an extension that the path validator cannot process.
 For example, the general path validator returns `TC_X509_PATH_UNSUPPORTED` for a critical

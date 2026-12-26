@@ -10,6 +10,11 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 
 ### Changed
 
+- An RSA modulus that fills an enabled byte length with its top bit clear, such as RSA-2047 or
+  RSA-3070, returns `TC_RSA_UNSUPPORTED`, and a signature by such a key gives `UNSUPPORTED` where it
+  gave `INVALID`. RFC 8017 section 3.1 allows the length. A signature under a key with an
+  unimplemented algorithm identifier, such as id-ea-rsa (2.5.8.1.1), is also `UNSUPPORTED`. RFC 3279
+  section 2.3.1. ([#110](https://github.com/mistial-dev/tiny-crypto-c/issues/110))
 - Trust anchor certificates must be current and must be CA certificates. Expired roots, `cA` FALSE
   roots and version 3 roots without a critical `basicConstraints` make a path invalid unless an
   exception flag allows them. RFC 5280 sections 4.2.1.9 and 6.2.

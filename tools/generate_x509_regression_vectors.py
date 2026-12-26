@@ -1413,6 +1413,44 @@ def no_revocation_available():
     check("on a CRL signer", LEAF, signed, revocation="unsupported", **signers)
     check("on a CRL signer beside the root CRL", LEAF, [ROOT_CRL, *signed],
           revocation="unrevoked", **signers, validate=("checked", "checked", "checked"))
+def rsa_modulus_widths():
+    """Signer keys that this library cannot verify with are unsupported (issue #110).
+
+    RFC 8017 section 3.1 allows any modulus length, so a signature by such a key says nothing
+    about whether it is forged. Keys below 2048 bits stay invalid by the SP 800-131A rule of
+    issue #118 and reach the RSA check only with its exception."""
+    def signer(private, spki_value=None):
+        return certificate("Root", private, "Root", private, serial=1, ca=True,
+                           subject_spki=spki_value)
+
+    def check(label, private, path, flag=0, anchor=None):
+        issued = certificate("leaf", LEAF_KEY, "Root", private, serial=400)
+        case(110, label, issued, anchors=[anchor or signer(private)], path=path,
+             settings=flags(flag) if flag else None)
+
+    keys = {size: rsa_key(f"rsa {size}", size) for size in (2047, 2560, 3070, 3071)}
+    for size in (2560, 3070, 3071):
+        check(f"RSA-{size} anchor", keys[size], "unsupported")
+    check("RSA-2047 anchor", keys[2047], "invalid")
+    check("RSA-2047 anchor and the weak key exception", keys[2047], "unsupported", ALLOW_WEAK_KEYS)
+
+    partial = certificate("CA", keys[3071], "Root", ROOT_KEY, serial=401, ca=True)
+    below = certificate("leaf", LEAF_KEY, "CA", keys[3071], serial=402)
+    case(110, "RSA-3071 intermediate", below, anchors=[ANCHOR], candidates=[partial],
+         path="unsupported")
+    holder = certificate("Root", keys[3071], "Root", ROOT_KEY, serial=403, extensions=[
+        basic_constraints(False), key_usage((0x02, 1)), subject_key(keys[3071]),
+        authority_key(ROOT_KEY)])
+    case(110, "CRL signed by RSA-3071",
+         certificate("leaf", LEAF_KEY, "Root", ROOT_KEY, serial=404), anchors=[ANCHOR],
+         candidates=[holder], crls=[crl("Root", keys[3071], 1)], revocation="unsupported")
+
+    # id-ea-rsa (2.5.8.1.1) is not the rsaEncryption identifier of RFC 3279 section 2.3.1.
+    private = rsa_key("rsa 2048", 2048)
+    numbers = private.public_key().public_bytes(Encoding.DER, PublicFormat.PKCS1)
+    other = seq(seq(oid("2.5.8.1.1"), b"\x05\x00"), bits(numbers))
+    check("signer key identified as id-ea-rsa", private, "unsupported",
+          anchor=signer(private, other))
 
 
 def main():
@@ -1423,7 +1461,8 @@ def main():
                   certificate_profile, extension_values, path_depth, decoy_issuers, several_keys,
                   dns_leading_period, dns_wildcards, mailbox_constraints, other_name_constraints,
                   dns_name_syntax, unusable_crls, critical_distribution_points,
-                  baseline_requirements, empty_constraints, no_revocation_available):
+                  baseline_requirements, empty_constraints, no_revocation_available,
+                  rsa_modulus_widths):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

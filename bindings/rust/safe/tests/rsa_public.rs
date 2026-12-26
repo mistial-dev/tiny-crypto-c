@@ -63,6 +63,18 @@ macro_rules! raw_public {
                 PublicKey::from_components(&modulus, &[0, 3]),
                 Err(Error::Invalid)
             ));
+            // RFC 8017 section 3.1 allows a modulus with a clear top bit.
+            let mut partial = modulus;
+            partial[0] = 0x7f;
+            assert!(matches!(
+                PublicKey::from_components(&partial, &[1, 0, 1]),
+                Err(Error::Unsupported)
+            ));
+            partial[0] = 0;
+            assert!(matches!(
+                PublicKey::from_components(&partial, &[1, 0, 1]),
+                Err(Error::Invalid)
+            ));
         }
     };
 }
