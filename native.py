@@ -5,7 +5,7 @@ from pathlib import Path
 
 MODULES = {
     "api": ("Manage buffers, compare tags and erase secrets", "common key source snapshot"),
-    "hash": ("Hash a byte stream", "hash blake2"),
+    "hash": ("Hash a byte stream", "hash blake2 keccak"),
     "stream": ("Process a stream with ChaCha20 or Salsa20", "stream"),
     "aes": ("Use AES block ciphers and NXP LRP", "aes aes_dynamic lrp"),
     "des": ("Read legacy DES, TDEA and Blowfish records", "des blowfish"),
@@ -18,7 +18,7 @@ MODULES = {
     "md5": ("Check a legacy file digest", "md5"),
     "crc": ("Check a transmission", "crc"),
     "drbg": ("Generate random bytes", "drbg"),
-    "ec": ("Perform elliptic-curve operations", "ec"),
+    "ec": ("Perform elliptic-curve operations", "ec eddsa"),
     "rsa": ("Verify and sign with RSA", "rsa"),
     "gzip": ("Decompress a bounded object", "gzip"),
     "der": ("Read ASN.1 values", "der"),
@@ -32,7 +32,7 @@ MODULES = {
     "lds": ("Read travel document security objects", "lds"),
     "eac-cvc": ("Inspect an EAC card verifiable certificate", "eac_cvc"),
     "cms": ("Validate signed messages", "cms"),
-    "x509": ("Select issuers and verify a certification path", "x509"),
+    "x509": ("Select issuers and verify a certification path", "x509 mldsa"),
     "revocation": ("Check CRL or OCSP evidence", "x509_crl x509_ocsp x509_revocation"),
     "credential-validation": ("Apply credential trust policy", "credential validation"),
 }

@@ -4,10 +4,10 @@
 
 # Check X.509 names and validity dates in .NET
 
-Suppose an issuer can certify DNS names below `test.org`. Does that
-include `www.test.org`? What about `test.org` itself? With the subtree
-`.test.org`, the leading dot requires a label to its left. The first
-name qualifies and the second falls outside the subtree.
+Suppose an issuer can certify DNS names under `test.org`. Does that
+include `www.test.org`? What about `nottest.org`? A match starts at a
+label boundary, so the first name qualifies and the second falls outside
+the subtree. The domain `test.org` qualifies too.
 
 ## Choose the inputs for each check
 
@@ -50,13 +50,13 @@ if (!X509.NamesEqual(upper, lower, limits, out _) ||
     throw new InvalidOperationException("Expected CN=A to match CN=a and prefix the longer name.");
 
 var host = Hex("820C7777772E746573742E6F7267");
-var domain = Hex("8208746573742E6F7267");
-var subtree = Hex("300B82092E746573742E6F7267");
-var permitted = Hex("300FA00D300B82092E746573742E6F7267");
+var outside = Hex("820B6E6F74746573742E6F7267");
+var subtree = Hex("300A8208746573742E6F7267");
+var permitted = Hex("300EA00C300A8208746573742E6F7267");
 if (!X509.IsGeneralNameWithin(host, subtree, limits, out _) ||
-    X509.IsGeneralNameWithin(domain, subtree, limits, out _) ||
+    X509.IsGeneralNameWithin(outside, subtree, limits, out _) ||
     !X509.IsGeneralNamePermitted(host, permitted, limits, out _))
-    throw new InvalidOperationException("Only the subdomain should match.");
+    throw new InvalidOperationException("Only www.test.org should match.");
 
 var card = File.ReadAllBytes("tests/vectors/twic/synthetic/nexgen/card.der");
 var excluded = Hex("3028A1263024A4223020311E301C06035504030C15" +

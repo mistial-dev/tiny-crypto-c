@@ -95,7 +95,10 @@ static int check(const TC_validation_capacity *sizes, TC_buffer arena)
     TC_ECDSA_workspace ec;
     TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(TC_RSA_MAX_MODULUS_BITS)];
     TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-    const TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+    const TC_X509_native_workspace scratch = {
+        .ec = &ec,
+        .rsa = &rsa,
+        .signature_work = TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
     TC_validation_options options = {0};
     options.signatures = TC_X509_native_provider(&scratch);
     options.at = (TC_X509_time){2026, 1, 1, 0, 0, 0};

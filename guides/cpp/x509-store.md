@@ -68,7 +68,10 @@ bool validate(const tc::x509::StoreReader& reader, tc::bytes leaf,
     TC_ECDSA_workspace ec;
     TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(TC_RSA_MAX_MODULUS_BITS)];
     TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-    const tc::x509::native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+    tc::x509::native_workspace scratch{};
+    scratch.ec = &ec;
+    scratch.rsa = &rsa;
+    scratch.signature_work = TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK;
     TC_validation_options options{};
     options.signatures = tc::x509::native_provider(scratch);
     options.at = {2026, 9, 29, 18, 0, 0};

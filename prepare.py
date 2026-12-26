@@ -15,7 +15,7 @@ import re
 import subprocess
 import sys
 
-from catalog import CHAPTERS, TUTORIALS, TUTORIAL_SECTIONS, CPP_SECTIONS, TASKS, FAMILY_TOPICS, LANGUAGE_TOPICS
+from catalog import CHAPTERS, TUTORIALS, TUTORIAL_SECTIONS, CPP_SECTIONS, TASKS, FAMILY_TOPICS, LANGUAGE_TOPICS, UPCOMING_TOPICS
 
 LIB = Path(sys.argv[1]).resolve()
 REV = subprocess.check_output(["git", "-C", LIB, "rev-parse", "HEAD"], text=True).strip()
@@ -31,7 +31,7 @@ docs = {p.stem: p.read_text() for p in (LIB / "docs").glob("*.md")}
 # Keep the native reference sections alongside executable tutorials.
 tutorials = set(TUTORIALS)
 library_guides = (OPS - tutorials) | {"ec", "rsa", "hkdf", "cms", "drbg", "lds"} | FAMILY_TOPICS | LANGUAGE_TOPICS
-unknown = docs.keys() ^ library_guides
+unknown = docs.keys() ^ (library_guides | (UPCOMING_TOPICS & docs.keys()))
 if unknown:
     raise ValueError(f"Classify missing or new guides: {unknown}")
 
@@ -592,7 +592,8 @@ for file, slug in routes.items():
         write(slug, text, file)
 sidebar.append(group("Build and reference", sorted(k for k in titles
                                                    if "/" not in k and k not in LANG and k not in ARTICLES and k not in ("guide", "index"))))
-if set(titles) != set(SHARED) | set(DESCRIPTIONS):
+upcoming = {topic.replace(".", "-") for topic in UPCOMING_TOPICS - docs.keys()}
+if set(titles) != (set(SHARED) | set(DESCRIPTIONS)) - upcoming:
     raise ValueError("Metadata and published routes differ")
 if missing:
     raise ValueError(f"Missing language material: {missing}")

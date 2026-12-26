@@ -114,7 +114,7 @@ fn main() -> Result<(), Error> {
     assert_eq!(identifiers.next().transpose()?, Some(&encoded[14..]));
     assert!(identifiers.next().is_none());
 
-    let subtrees = b"\x30\x0f\xa0\x0d\x30\x0b\x82\x09.test.org";
+    let subtrees = b"\x30\x0e\xa0\x0c\x30\x0a\x82\x08test.org";
     let names = extension::name_constraints(subtrees, limits)?;
     assert_eq!(names.permitted, Some(&subtrees[4..]));
     assert_eq!(names.excluded, None);
@@ -160,7 +160,7 @@ input. Try changing `OidWorkspace::<2>` to `OidWorkspace::<1>`. The
 reader returns `Error::Limit` because both purposes must fit.
 
 **Name and policy constraints.** The permitted list includes a DNS
-subtree for `.test.org`. Its slice still contains the subtree's DER
+subtree for `test.org`. Its slice still contains the subtree's DER
 structure. A path validator applies the restriction to certificate names.
 For policy constraints, `Some(0)` calls for explicit policy immediately.
 `None` means this extension supplied no counter for policy mapping.
@@ -264,10 +264,10 @@ fn main() -> Result<(), Error> {
     let bare = only(GeneralNames::from_contents(&names[2..], limits, &mut frames)?)?;
     assert_eq!(bare, dns);
 
-    let permitted = b"\x30\x0b\x82\x09.test.org";
+    let permitted = b"\x30\x0a\x82\x08test.org";
     let subtree = only(GeneralSubtrees::from_contents(permitted, limits, &mut frames)?)?;
     assert_eq!(subtree.value.base.kind, GeneralNameKind::DnsName);
-    assert_eq!(subtree.value.base.contents, b".test.org");
+    assert_eq!(subtree.value.base.contents, b"test.org");
     assert_eq!(subtree.value.minimum, 0);
     assert_eq!(subtree.value.maximum, None);
 

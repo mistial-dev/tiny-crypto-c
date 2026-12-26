@@ -197,6 +197,11 @@ FAMILY_TOPICS = frozenset({
     "twic-replay", "verification", "configuration", "building", "testing", "ffi",
 })
 
+# Guides of the next release. The build accepts a library with or without them,
+# so master and the pull request that adds them both pass. Move each name to
+# FAMILY_TOPICS once master has it.
+UPCOMING_TOPICS = frozenset({"embedded-sizes", "migration-4.0"})
+
 # These are the binding-specific guides linked from shared articles.
 LANGUAGE_TOPICS = frozenset({
     "README-C", "cpp", "cpp-cms", "cpp-piv-objects", "cpp-scp-tdea", "cpp-scp03",

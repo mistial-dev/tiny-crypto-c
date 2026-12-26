@@ -61,9 +61,9 @@ server_auth = der("2b06010505070301")
 if purposes != (server_auth, der("2a0304")):
     raise ValueError("Expected server authentication followed by 1.2.3.4")
 
-names = crypto.x509_name_constraints(der("300fa00d300b82092e746573742e6f7267"), limits)
-if names.permitted != der("300b82092e746573742e6f7267") or names.excluded is not None:
-    raise ValueError("Expected one permitted subtree for .test.org")
+names = crypto.x509_name_constraints(der("300ea00c300a8208746573742e6f7267"), limits)
+if names.permitted != der("300a8208746573742e6f7267") or names.excluded is not None:
+    raise ValueError("Expected one permitted subtree for test.org")
 
 policy = crypto.x509_policy_constraints(der("3003800100"), limits)
 if policy.require_explicit_policy != 0 or policy.inhibit_policy_mapping is not None:
@@ -161,8 +161,8 @@ if dns.type != X509GeneralNameType.DNS_NAME or dns.value != b"a.test":
 if crypto.x509_general_names_contents(names[2:], limits) != (dns,):
     raise ValueError("The two readers disagree")
 
-subtree, = crypto.x509_general_subtrees(der("300b82092e746573742e6f7267"), limits)
-if subtree.base.type != X509GeneralNameType.DNS_NAME or subtree.base.value != b".test.org":
+subtree, = crypto.x509_general_subtrees(der("300a8208746573742e6f7267"), limits)
+if subtree.base.type != X509GeneralNameType.DNS_NAME or subtree.base.value != b"test.org":
     raise ValueError("Expected a DNS subtree under test.org")
 if subtree.minimum != 0 or subtree.maximum is not None:
     raise ValueError("Expected the default subtree distances")
@@ -195,7 +195,7 @@ Expect `CN A, critical CA, 1 policy, DNS a.test`.
   short samples. Use a [DER reader](/python/der/) for variable lengths.
   Pass the permitted or excluded field from `x509_name_constraints`
   directly to `x509_general_subtrees`. The sample name `a.test` falls
-  outside the separate sample subtree `.test.org`.
+  outside the separate sample subtree `test.org`.
 
 Each list reader checks the entire list before returning a tuple.
 A duplicate policy or a malformed final name raises `ValueError` even

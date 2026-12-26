@@ -42,6 +42,8 @@ SHARED = {
     "flipper-resources": "Compare flash, static RAM and measured stack frames for Flipper Zero presets. Reproduce Cortex-M4 probes with the Arm toolchain.",
     "migration-2-0": "Update applications for Tiny-Crypto 2.0. Review changes to configuration and existing calls before rebuilding consumers.",
     "migration-3-0": "Move C and C++ consumers to Tiny-Crypto 3.0. Rebuild matching layouts, update ECB calls and review cipher performance settings.",
+    "migration-4-0": "Review the stricter certificate, CRL and OCSP checks in Tiny-Crypto 4.0. Each entry gives the reason and the option that restores the earlier behavior.",
+    "embedded-sizes": "Compare flash, RAM and stack for complete programs on the RP2350 and STM32WB55, from a SHA-256 digest to a PIV card check.",
     "rust-guide": "Configure Tiny-Crypto-Rust with Cargo and crypto.toml. Select native operations and compile the C code for the Rust target.",
     "rust-reference": "Match Rust APIs to their Cargo selectors and native operations. Look up the features needed for a specific algorithm or protocol.",
     "rust-scp03": "Derive and use SCP03 session material in Rust. Verify a card cryptogram and track the inputs to GlobalPlatform authentication.",

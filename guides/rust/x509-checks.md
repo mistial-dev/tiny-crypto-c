@@ -4,9 +4,9 @@
 
 # Check X.509 names and validity dates in Rust
 
-Suppose an issuer permits DNS names under `.test.org`. The name
-`www.test.org` passes that rule. The bare domain `test.org` fails because
-the leading dot requires a label before `test.org`. What happens if the
+Suppose an issuer permits DNS names under `test.org`. The names
+`test.org` and `www.test.org` pass that rule. The name `nottest.org` fails
+because a match starts at a label boundary. What happens if the
 certificate contains **no DNS name**? The rule passes. It only restricts
 names of that type.
 
@@ -84,17 +84,17 @@ fn main() -> Result<(), Error> {
     let host = only(GeneralNames::from_contents(
         b"\x82\x0cwww.test.org", limits, &mut frames,
     )?)?.value;
-    let domain = only(GeneralNames::from_contents(
-        b"\x82\x08test.org", limits, &mut frames,
+    let outside = only(GeneralNames::from_contents(
+        b"\x82\x0bnottest.org", limits, &mut frames,
     )?)?.value;
     let subtree = only(GeneralSubtrees::from_contents(
-        b"\x30\x0b\x82\x09.test.org", limits, &mut frames,
+        b"\x30\x0a\x82\x08test.org", limits, &mut frames,
     )?)?.value;
     assert!(name::general_within(host, subtree, limits, None, &mut work)?);
-    assert!(!name::general_within(domain, subtree, limits, None, &mut work)?);
+    assert!(!name::general_within(outside, subtree, limits, None, &mut work)?);
 
     let permit = name_constraints(
-        b"\x30\x0f\xa0\x0d\x30\x0b\x82\x09.test.org", limits,
+        b"\x30\x0e\xa0\x0c\x30\x0a\x82\x08test.org", limits,
     )?.into();
     assert!(name::check_constraints(
         host, permit, limits, &mut frames, None, &mut work,

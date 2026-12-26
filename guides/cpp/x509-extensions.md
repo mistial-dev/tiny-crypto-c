@@ -44,7 +44,7 @@ int main()
   const uint8_t subject[] = {4, 3, 0xaa, 0xbb, 0xcc};
   const uint8_t authority[] = {0x30, 5, 0x80, 3, 0xaa, 0xbb, 0xcc};
   const uint8_t policy[] = {0x30, 3, 0x80, 1, 0};
-  const uint8_t names[] = {0x30, 15,  0xa0, 13,  0x30, 11,  0x82, 9,  '.',
+  const uint8_t names[] = {0x30, 14,  0xa0, 12,  0x30, 10,  0x82, 8,
                            't',  'e', 's',  't', '.',  'o', 'r',  'g'};
   const uint8_t purposes[] = {0x30, 15, 6, 8, 0x2b, 6, 1, 5, 5, 7, 3, 1, 6, 3, 0x2a, 3, 4};
   const x::limits limits = {64, 64, 16, 4};
@@ -78,7 +78,7 @@ int main()
       counters.has_inhibit_policy_mapping)
     return 1;
   if (x::read_name_constraints(view(names), limits, subtrees) != TC_RESULT_OK ||
-      subtrees.permitted.length != 13 || subtrees.excluded.data != nullptr)
+      subtrees.permitted.length != 12 || subtrees.excluded.data != nullptr)
     return 1;
   if (x::read_extended_key_usage(view(purposes), limits, oids, count) != TC_RESULT_OK ||
       count != 2 || oids[0].length != 8 || oids[1].length != 3 ||
@@ -102,7 +102,7 @@ Expect `CA path 0, usage 96, 2 purposes`.
 - **Key identifiers** help select a candidate issuer. Compare the child's
   authority key identifier with the issuer's subject key identifier, then
   [verify the signature](/cpp/x509/).
-- **Name Constraints** returns the permitted subtree bytes for `.test.org`.
+- **Name Constraints** returns the permitted subtree bytes for `test.org`.
   A path validator must still compare each applicable name to the constraints.
 - **Policy Constraints** requires explicit policy immediately. The separate
   counter for inhibiting policy mapping is absent.
@@ -153,7 +153,7 @@ int main()
   const uint8_t duplicate[] = {0x30, 12, 0x30, 4, 6, 2, 42, 3, 0x30, 4, 6, 2, 42, 3};
   const uint8_t mappings[] = {0x30, 10, 0x30, 8, 6, 2, 42, 3, 6, 2, 42, 4};
   const uint8_t dns[] = {0x30, 8, 0x82, 6, 'a', '.', 't', 'e', 's', 't'};
-  const uint8_t bases[] = {0x30, 11, 0x82, 9, '.', 't', 'e', 's', 't', '.', 'o', 'r', 'g'};
+  const uint8_t bases[] = {0x30, 10, 0x82, 8, 't', 'e', 's', 't', '.', 'o', 'r', 'g'};
   const uint8_t common_name[] = {0x55, 4, 3}, basic_oid[] = {0x55, 0x1d, 19};
   const x::limits limits = {64, 64, 32, 8};
   TC_TLV_frame storage[8];
@@ -221,7 +221,7 @@ int main()
   x::general_subtree subtree;
   if (permitted.init(view(bases), limits, frames) != TC_RESULT_OK ||
       permitted.next(subtree) != TC_RESULT_OK || subtree.base.type != 2 ||
-      !same(subtree.base.value, bases + 4, 9) || subtree.minimum != 0 || subtree.has_maximum ||
+      !same(subtree.base.value, bases + 4, 8) || subtree.minimum != 0 || subtree.has_maximum ||
       permitted.next(subtree) != TC_RESULT_END)
     return 1;
 
@@ -250,5 +250,5 @@ The two DNS reads demonstrate different starting points. A subject
 alternative name extension supplies the outer SEQUENCE. An issuer field
 inside an authority key identifier supplies only its contents. Here the
 single encoded name is the entire contents. The separate subtree uses
-`.test.org` as a base. Parsing a subtree leaves the name comparison to
+`test.org` as a base. Parsing a subtree leaves the name comparison to
 the [path validator](/cpp/x509/).

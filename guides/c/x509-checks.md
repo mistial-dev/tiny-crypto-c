@@ -2,8 +2,8 @@
 
 # Check certificate names and expiration
 
-A rule that permits `.test.org` accepts `www.test.org` and rejects the
-bare domain `test.org`. What happens when a certificate has no DNS names?
+A rule that permits `test.org` accepts `test.org` and `www.test.org`, and
+rejects `nottest.org`. What happens when a certificate has no DNS names?
 The DNS rule passes. To restrict the subject printed on the synthetic
 card, use a directory name rule.
 
@@ -14,7 +14,7 @@ names. The common names `A` and `a` compare equal. The longer name adds
 a second component after `A`, so it falls within the `A` subtree.
 
 The next two arrays are [Name Constraints extension values](/c/x509-extensions/).
-The first permits the DNS suffix. The second excludes the exact subject
+The first permits the DNS domain. The second excludes the exact subject
 `CN=Synthetic NEXGEN card`. The stand-alone DNS tests use type 2 and
 point directly at the name characters. Keep the certificate and extension
 bytes alive while their parsed views are in use.
@@ -44,17 +44,17 @@ int main(void)
   const uint8_t child[] = {0x30, 0x18, 0x31, 0x0a, 0x30, 0x08, 0x06, 0x03, 0x55,
                            0x04, 0x03, 0x0c, 0x01, 0x41, 0x31, 0x0a, 0x30, 0x08,
                            0x06, 0x03, 0x55, 0x04, 0x03, 0x0c, 0x01, 0x42};
-  const uint8_t permit[] = {0x30, 0x0f, 0xa0, 0x0d, 0x30, 0x0b, 0x82, 0x09, 0x2e,
+  const uint8_t permit[] = {0x30, 0x0e, 0xa0, 0x0c, 0x30, 0x0a, 0x82, 0x08,
                             0x74, 0x65, 0x73, 0x74, 0x2e, 0x6f, 0x72, 0x67};
   const uint8_t exclude[] = {0x30, 0x28, 0xa1, 0x26, 0x30, 0x24, 0xa4, 0x22, 0x30, 0x20, 0x31,
                              0x1e, 0x30, 0x1c, 0x06, 0x03, 0x55, 0x04, 0x03, 0x0c, 0x15, 0x53,
                              0x79, 0x6e, 0x74, 0x68, 0x65, 0x74, 0x69, 0x63, 0x20, 0x4e, 0x45,
                              0x58, 0x47, 0x45, 0x4e, 0x20, 0x63, 0x61, 0x72, 0x64};
 
-  const uint8_t dns[] = "www.test.org", suffix[] = ".test.org";
+  const uint8_t dns[] = "www.test.org", other[] = "nottest.org";
   const TC_X509_general_name host = {2, {NULL, 0}, {dns, sizeof dns - 1}};
-  const TC_X509_general_name bare = {2, {NULL, 0}, {suffix + 1, sizeof suffix - 2}};
-  const TC_X509_general_subtree tree = {{2, {NULL, 0}, {suffix, sizeof suffix - 1}}, 0, 0, 0};
+  const TC_X509_general_name outside = {2, {NULL, 0}, {other, sizeof other - 1}};
+  const TC_X509_general_subtree tree = {{2, {NULL, 0}, {dns + 4, sizeof dns - 5}}, 0, 0, 0};
 
   uint8_t card[4096], flags[32];
   const size_t n = load("card.der", card);
@@ -84,7 +84,7 @@ int main(void)
   if (TC_X509_general_name_within(&host, &tree, &limits, &names, &work, &match) != TC_RESULT_OK ||
       !match)
     return 4;
-  if (TC_X509_general_name_within(&bare, &tree, &limits, &names, &work, &match) != TC_RESULT_OK ||
+  if (TC_X509_general_name_within(&outside, &tree, &limits, &names, &work, &match) != TC_RESULT_OK ||
       match)
     return 4;
   if (TC_X509_name_constraints_read((TC_bytes){permit, sizeof permit}, &limits, &rules) !=

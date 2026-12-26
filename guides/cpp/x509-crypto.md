@@ -45,7 +45,9 @@ int main()
     x::certificate issuer{}, card{};
     TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
     TC_RSA_workspace rsa{words, sizeof words / sizeof *words};
-    x::native_workspace scratch{nullptr, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+    x::native_workspace scratch{};
+    scratch.rsa = &rsa;
+    scratch.signature_work = TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK;
     const auto provider = x::native_provider(scratch);
     if (x::read_certificate({root,r}, bounds, parser, issuer) != TC_OK) return 2;
     for (int changed = 0; changed <= 1; ++changed) {

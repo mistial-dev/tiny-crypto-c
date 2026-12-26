@@ -19,9 +19,9 @@ Adding a second RDN makes the name longer while keeping it inside
 the original directory subtree.
 
 A **GeneralName** includes a tag that tells the reader which kind of
-name follows. For example, `82` introduces a DNS name. A DNS subtree
-starting with a dot, such as `.test.org`, covers `www.test.org` but
-excludes the bare domain `test.org`.
+name follows. For example, `82` introduces a DNS name. The DNS subtree
+`test.org` covers `test.org` and `www.test.org` but excludes
+`nottest.org`.
 
 Use [the extension readers](/python/x509-extensions/) to obtain these
 values from a certificate. Pass a GeneralName's `encoded` field to
@@ -54,15 +54,15 @@ if not crypto.x509_name_within(child, upper, limits):
     raise ValueError("Expected the first RDN to match the directory subtree")
 
 host = der("820c7777772e746573742e6f7267")
-domain = der("8208746573742e6f7267")
-subtree = der("300b82092e746573742e6f7267")
+outside = der("820b6e6f74746573742e6f7267")
+subtree = der("300a8208746573742e6f7267")
 if not crypto.x509_general_name_within(host, subtree, limits):
-    raise ValueError("Expected www.test.org inside .test.org")
-if crypto.x509_general_name_within(domain, subtree, limits):
-    raise ValueError("The rule requires a label before test.org")
+    raise ValueError("Expected www.test.org inside test.org")
+if crypto.x509_general_name_within(outside, subtree, limits):
+    raise ValueError("Expected nottest.org outside test.org")
 
 # Wrap the same subtree in a NameConstraints permitted list.
-permit_dns = der("300fa00d300b82092e746573742e6f7267")
+permit_dns = der("300ea00c300a8208746573742e6f7267")
 if not crypto.x509_name_permitted(host, permit_dns, limits):
     raise ValueError("Expected the host to satisfy the DNS rule")
 if not crypto.x509_certificate_names_permitted(card, permit_dns, limits):

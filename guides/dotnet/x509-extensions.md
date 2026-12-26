@@ -47,8 +47,8 @@ if (purposes.Count != 2 || !purposes[0].SequenceEqual(Hex("2B06010505070301")) |
     !purposes[1].SequenceEqual(Hex("2A0304")))
     throw new InvalidOperationException("Unexpected key purpose identifiers.");
 
-var names = X509.ReadNameConstraints(Hex("300FA00D300B82092E746573742E6F7267"), limits);
-if (!names.Permitted.SequenceEqual(Hex("300B82092E746573742E6F7267")) || !names.Excluded.IsEmpty)
+var names = X509.ReadNameConstraints(Hex("300EA00C300A8208746573742E6F7267"), limits);
+if (!names.Permitted.SequenceEqual(Hex("300A8208746573742E6F7267")) || !names.Excluded.IsEmpty)
     throw new InvalidOperationException("Unexpected name subtrees.");
 
 var policy = X509.ReadPolicyConstraints(Hex("3003800100"), limits);
@@ -93,7 +93,7 @@ policy mapping.
   on the candidate. Verify the signature and [validate the certificate
   path](/dotnet/x509-path/) before trusting that relationship.
 - **Name constraints** return the original subtree encodings. Here
-  `Permitted` contains one DNS subtree for `.test.org`. Use path
+  `Permitted` contains one DNS subtree for `test.org`. Use path
   validation to apply constraints to the certificates in a chain.
 
 Keep the input unchanged while using borrowed identifiers or subtrees.
@@ -158,9 +158,9 @@ var bare = X509.ReadGeneralNamesContents(Hex("8206612E74657374"), limits);
 if (names.Count != 1 || bare.Count != 1 || names[0].Type != X509GeneralNameType.DnsName ||
     !names[0].Value.SequenceEqual("a.test"u8) || !bare[0].Encoded.SequenceEqual(names[0].Encoded))
     throw new InvalidOperationException("Expected DNS name a.test.");
-var subtrees = X509.ReadSubtrees(Hex("300B82092E746573742E6F7267"), limits);
+var subtrees = X509.ReadSubtrees(Hex("300A8208746573742E6F7267"), limits);
 if (subtrees.Count != 1 || subtrees[0].Base.Type != X509GeneralNameType.DnsName ||
-    !subtrees[0].Base.Value.SequenceEqual(".test.org"u8) ||
+    !subtrees[0].Base.Value.SequenceEqual("test.org"u8) ||
     subtrees[0].Minimum != 0 || subtrees[0].Maximum is not null)
     throw new InvalidOperationException("Unexpected DNS subtree or distance.");
 

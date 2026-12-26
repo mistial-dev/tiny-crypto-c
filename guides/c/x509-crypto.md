@@ -48,7 +48,9 @@ int main(void)
     TC_X509_certificate issuer, card;
     TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
     TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-    TC_X509_native_workspace scratch = {NULL, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+    const TC_X509_native_workspace scratch = {
+        .rsa = &rsa,
+        .signature_work = TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
     const TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
     if (TC_X509_read((TC_bytes){root,r}, &bounds, &parser, &issuer) != TC_OK) return 2;
     for (int changed = 0; changed <= 1; ++changed) {
