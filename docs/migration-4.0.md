@@ -111,13 +111,17 @@ initializer that omits it sets NULL and draws `-Wmissing-field-initializers`. Th
 every build, so recompile callers. In Rust, `sys::TC_X509_native_workspace` literals name the
 member.
 
+`TC_X509_native_workspace` also gains `mldsa` after `eddsa`. Positional initializers add `NULL`,
+or the address of a `TC_MLDSA_workspace`. `TC_key_type` gains `TC_KEY_ML_DSA_44`, `_65` and `_87`,
+and `TC_X509_KEY_TYPE_ALL` now includes the ML-DSA bit.
+
 ## Key usage and key type
 
 Every certificate in a path must have a `keyUsage`, when present, that suits its own key. EC keys
 fail with an encipherment bit. X25519 and X448 keys need `keyAgreement` without signature or
-encipherment bits. Ed25519 and Ed448 keys need a signature bit without encipherment or agreement
-bits, and RSASSA-PSS keys need a signature bit. The rules come from RFC 8813 section 3, RFC 9295
-section 3 and RFC 4055 section 1.2
+encipherment bits. Ed25519, Ed448 and ML-DSA keys need a signature bit without encipherment or
+agreement bits, and RSASSA-PSS keys need a signature bit. The rules come from RFC 8813 section 3,
+RFC 9295 section 3 and RFC 4055 section 1.2
 ([#117](https://github.com/mistial-dev/tiny-crypto-c/issues/117)).
 
 Set `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` to accept such certificates.

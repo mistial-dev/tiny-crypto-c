@@ -45,7 +45,7 @@ static TC_X509_signature_result verify_digest_native(const TC_signature_algorith
                                                      TC_bytes signature, TC_ECDSA_workspace* ec,
                                                      const TC_RSA_workspace* rsa, size_t max_work)
 {
-  const TC_X509_native_workspace native = {ec, rsa, max_work, NULL};
+  const TC_X509_native_workspace native = {ec, rsa, max_work, NULL, NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   size_t work = SIZE_MAX;
   return provider.verify_digest(provider.context, digest, algorithm, signature, key, &work);
@@ -82,7 +82,8 @@ TC_TEST(content_signature)
   TC_TLV_limits limits = {WORK_BUDGET, WORK_BUDGET, 32, FRAME_CAPACITY};
   TC_TLV_frame frames[FRAME_CAPACITY];
   TC_ECDSA_workspace ec;
-  TC_X509_native_workspace workspace = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  TC_X509_native_workspace workspace = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                        NULL};
   TC_X509_signature_provider provider = TC_X509_native_provider(&workspace);
   const TC_DER_algorithm algorithm = {{signature_oid, sizeof signature_oid}, {NULL, 0}};
   TC_X509_public_key key;
@@ -366,7 +367,7 @@ TC_TEST(rsa_signature)
                                     FRAME_CAPACITY};
       const TC_CMS_signature_workspace verification = {{frames, FRAME_CAPACITY}, NULL, 0};
       const TC_X509_native_workspace native = {NULL, &workspace,
-                                               TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+                                               TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
       const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
       encoded_signature[0] = 4;
       encoded_signature[1] = 0x82;
@@ -443,7 +444,8 @@ TC_TEST(signed_data)
   const TC_TLV_limits limits = {ENCODED_CAPACITY, ENCODED_CAPACITY, ELEMENT_LIMIT, FRAME_CAPACITY};
   TC_hash_context hash_workspace;
   TC_ECDSA_workspace ec;
-  const TC_X509_native_workspace native = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  const TC_X509_native_workspace native = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   TC_X509_public_key key;
   EVP_PKEY* generated = EVP_EC_gen("prime256v1");
@@ -1320,7 +1322,8 @@ static MunitResult chuid_signature(const MunitParameter params[], void* user)
   TC_ECDSA_workspace ec;
   TC_RSA_word rsa_words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
   const TC_RSA_workspace rsa = {rsa_words, sizeof rsa_words / sizeof *rsa_words};
-  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   const TC_CMS_signature_workspace verification = {{frames, FRAME_COUNT}, NULL, 0};
   EVP_PKEY* key = EVP_EC_gen("prime256v1");
@@ -2353,7 +2356,8 @@ TC_TEST(sp800_73_4_chuid_key_map_signature)
                                 &parsed_certificate),
                    ==, TC_TLV_OK);
   TC_ECDSA_workspace ec;
-  const TC_X509_native_workspace native = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  const TC_X509_native_workspace native = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   const TC_CMS_signature_workspace signature = {{frames, FRAMES}, NULL, 0};
   for (unsigned changed = 0; changed < 2; ++changed) {
@@ -2406,7 +2410,8 @@ TC_TEST(security_profile)
                                 &parsed_certificate),
                    ==, TC_TLV_OK);
   TC_ECDSA_workspace ec;
-  const TC_X509_native_workspace native = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  const TC_X509_native_workspace native = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   const TC_CMS_signature_workspace signature = {{frames, FRAMES}, NULL, 0};
   enum { VALID, DETACHED, EMBEDDED_CERTIFICATE, WRONG_TYPE, MRTD_TYPE, NO_ATTRIBUTES, VARIANTS };
@@ -2560,7 +2565,8 @@ TC_TEST(pivi_and_civ_chuid)
   TC_ECDSA_workspace ec;
   TC_RSA_word rsa_words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
   const TC_RSA_workspace rsa = {rsa_words, sizeof rsa_words / sizeof *rsa_words};
-  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
 
   EVP_PKEY* root_key = EVP_EC_gen("prime256v1");

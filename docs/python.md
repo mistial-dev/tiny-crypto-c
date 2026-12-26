@@ -132,6 +132,12 @@ the CMS calls take Ed25519 and Ed448 certificates with no further setup. A
 library built without the algorithm raises `NotImplementedError` or rejects
 the signature as unsupported.
 
+## ML-DSA verification
+
+The [full host build](ffi.md#ml-dsa) verifies ML-DSA. Use the same calls as for
+EdDSA, with the ML-DSA AlgorithmIdentifier and SubjectPublicKeyInfo of
+RFC 9881. `X509PublicKey.type` reports `Native.KEY_ML_DSA_44`, `_65` or `_87`.
+
 ## Generate a P-256 key and sign a digest
 
 Use a separate writable buffer for each key. A P-256 scalar occupies 32

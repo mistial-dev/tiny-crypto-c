@@ -50,9 +50,9 @@ Use `ctest --test-dir BUILD -N` to list registrations in your build. Add
 
 ### NIST vectors
 
-The following suites check **116,662 NIST vector cases**. The count includes
+The following suites check **116,707 NIST vector cases**. The count includes
 115,238 cases from the Cryptographic Algorithm Validation Program (CAVP) and
-1,424 from the Automated Cryptographic Validation Protocol (ACVP).
+1,469 from the Automated Cryptographic Validation Protocol (ACVP).
 
 | CAVP suite                                                  |  Cases | What the tests check                                                                                 |
 | ----------------------------------------------------------- | -----: | ---------------------------------------------------------------------------------------------------- |
@@ -75,6 +75,7 @@ The following suites check **116,662 NIST vector cases**. The count includes
 | [PBKDF2](../tests/vectors/kdf/acvp_pbkdf/README.md)      |    50 | HMAC-SHA-224 derivations                                                   |
 | [Single-step derivation](../tests/vectors/kda/README.md) |    24 | SHA-224 and SHA-512 functional and validation cases across two revisions   |
 | [KMAC256](../tests/vectors/kmac/README.md)               |    52 | Two direct MAC cases and 50 KDF-KMAC examples                              |
+| [ML-DSA](../tests/vectors/ml_dsa/README.md)              |    45 | External, pure verification for all three parameter sets                   |
 
 A Monte Carlo checkpoint counts once regardless of how many cipher or hash
 operations it takes to produce the answer. The RSA key count measures records.
@@ -82,7 +83,7 @@ Some records reuse a key.
 
 ### Wycheproof
 
-The full native suite checks **32,919 Wycheproof cases** from **53,386 source records**.
+The full native suite checks **33,550 Wycheproof cases** from **54,017 source records**.
 The [native adapter](../tests/wycheproof.py) and [HKDF runner](../tests/kdf/hkdf_wycheproof.py)
 select the following cases across all workers.
 
@@ -97,6 +98,8 @@ select the following cases across all workers.
 | AES authenticated encryption and GMAC |         2,864 | 316 GCM, 552 CCM, 240 EAX, 414 GMAC and 1,342 SIV        |
 | AES-CMAC and key wrap                 |           730 | 311 CMAC and 419 KW/KWP                                  |
 | HMAC, HKDF and KMAC256                |         1,464 | 864 HMAC, 339 HKDF and 261 KMAC256                       |
+| Ed25519 and Ed448                     |           238 | RFC 8032 verification                                    |
+| ML-DSA signature verification         |           631 | ML-DSA-44, 65 and 87 external pure verification          |
 
 The remaining **20,467** records fall outside the native replay. Nine other
 curves account for 15,565 ECDSA cases. RSA accounts for 4,609 verification,

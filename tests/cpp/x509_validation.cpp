@@ -31,7 +31,8 @@ struct Chain {
   x509::certificate root{}, ca{};
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(2048)];
   TC_RSA_workspace rsa{words, sizeof words / sizeof *words};
-  x509::native_workspace native{nullptr, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, nullptr};
+  x509::native_workspace native{nullptr, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, nullptr,
+                                nullptr};
   x509::signature_provider provider = x509::native_provider(native);
   size_t work = 2000000;
 

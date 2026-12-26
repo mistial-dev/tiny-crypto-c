@@ -121,7 +121,8 @@ int main(int argc, char** argv)
     return 2;
 
   const TC_RSA_workspace rsa = {rsa_words, sizeof rsa_words / sizeof rsa_words[0]};
-  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   TC_CMS_path_options options = {0};
   options.path.at = at;
   options.path.parsing = limits;

@@ -45,7 +45,8 @@ TC_TEST(biometric_signatures)
   TC_ECDSA_workspace ec;
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(4096)];
   const TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   const TC_CMS_signature_workspace verification = {{frames, FRAME_COUNT}, NULL, 0};
   size_t count = 0;

@@ -397,7 +397,8 @@ static TC_X509_signature_provider native_provider(void)
   static TC_RSA_workspace rsa;
   static TC_X509_native_workspace native;
   rsa = (TC_RSA_workspace){proof_words, sizeof proof_words / sizeof *proof_words};
-  native = (TC_X509_native_workspace){&proof_ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  native = (TC_X509_native_workspace){&proof_ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                      NULL};
   return TC_X509_native_provider(&native);
 }
 

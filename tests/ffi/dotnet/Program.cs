@@ -72,7 +72,7 @@ internal static unsafe partial class Program
         CheckGzip(args[1] == "full");
         CheckX509Signature(args[1] is "card" or "full", args[1] == "full");
         if (args[1] == "full")
-            CheckEdDsa();
+            CheckMessageSignatures();
         CheckX509Extensions(args[1] is "card" or "full");
         CheckPreparedCrl(args[1]);
         CheckPivProofs(args[1] == "full");

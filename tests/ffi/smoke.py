@@ -3608,8 +3608,8 @@ def check_x509_signature(crypto, enabled, *, digest_enabled=False):
     rejects(OverflowError, verify, card, issuer, limits._replace(max_input=128))
 
 
-def check_eddsa(crypto):
-    """Verify Ed25519 and Ed448 through message, certificate and path calls."""
+def check_message_signatures(crypto):
+    """Verify Ed25519, Ed448 and ML-DSA through message, certificate and path calls."""
     from datetime import datetime, timezone
     from tiny_crypto import ParseLimits, PathPolicy, PathWorkspace
 
@@ -3634,13 +3634,14 @@ def check_eddsa(crypto):
     expect("EdDSA vectors found", sorted(seen), sorted(algorithms))
 
     # DER certificate chains stored as C arrays for the native tests.
-    header = (CLIENTS.parent / "support" / "eddsa_x509_fixtures.h").read_text()
+    header = "".join((CLIENTS.parent / "support" / f"{family}_x509_fixtures.h").read_text()
+                     for family in ("eddsa", "mldsa"))
     arrays = {match[1]: bytes(int(value, 16) for value in re.findall("0x[0-9a-f]{2}", match[2]))
               for match in re.finditer(r"uint8_t (\w+)\[\] = \{(.*?)\};", header, re.S)}
     limits = ParseLimits(8192, 8192, 4096, 32, 200_000_000)
     policy = PathPolicy(datetime(2026, 6, 15, 12, tzinfo=timezone.utc), limits)
     workspace = PathWorkspace(crypto)
-    for name in algorithms:
+    for name in (*algorithms, "mldsa44", "mldsa65", "mldsa87"):
         leaf, issuer = arrays[name + "_leaf"], arrays[name + "_ca"]
         changed = leaf[:-1] + bytes([leaf[-1] ^ 1])
         expect(name + " certificate", crypto.x509_verify_signature(leaf, issuer, limits), True)
@@ -6156,7 +6157,7 @@ def main():
         check_python_buffers()
         if args.mode == "full":
             from tiny_crypto import Crypto
-            check_eddsa(Crypto(path))
+            check_message_signatures(Crypto(path))
         check_scp11_python(path, enabled)
     check_external_clients(path, link_dir, args.mode, loader_variable, args.dotnet_output)
     print(f"Python, Rust, and .NET passed the {args.mode} installed ABI smoke test")

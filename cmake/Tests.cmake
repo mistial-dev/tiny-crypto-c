@@ -1354,23 +1354,30 @@ if(TINY_CRYPTO_BUILD_TESTS)
   target_include_directories(test_x509_path_reader_rsa8192 PRIVATE tests/support)
   target_link_libraries(test_x509_path_reader_rsa8192 PRIVATE tiny-crypto-c-test-pki-rsa8192)
   set_target_properties(test_x509_path_reader_rsa8192 PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
-  # EdDSA is off in the shared libraries. One copy of the native library adds
-  # it, and the same cases run against both.
+  # EdDSA and ML-DSA are off in the shared libraries. One copy of the native
+  # library adds them, and the same cases run against both.
   get_target_property(tc_message_signature_sources tiny-crypto-c-test-pki-native SOURCES)
   get_target_property(tc_message_signature_definitions tiny-crypto-c-test-pki-native
     INTERFACE_COMPILE_DEFINITIONS)
   tc_add_test_library(tiny-crypto-c-test-pki-signatures ${tc_message_signature_sources}
-    src/edwards.c src/ed25519.c src/ed448.c src/keccak.c)
+    src/edwards.c src/ed25519.c src/ed448.c src/keccak.c src/mldsa.c)
   target_compile_definitions(tiny-crypto-c-test-pki-signatures PUBLIC
-    ${tc_message_signature_definitions} TC_ENABLE_ED25519=1 TC_ENABLE_ED448=1)
+    ${tc_message_signature_definitions} TC_ENABLE_ED25519=1 TC_ENABLE_ED448=1 TC_ENABLE_ML_DSA=1)
   tc_add_c_test(test_x509_message_signatures tiny-crypto-c-test-pki-signatures
     tests/x509/message_signatures.c)
   tc_add_c_test(test_x509_message_signatures_off tiny-crypto-c-test-pki-native
     tests/x509/message_signatures.c)
+  tc_add_test_executable(test_x509_path_corpus_reader_ml_dsa
+    tests/x509/path_corpus.c tests/support/munit.c)
+  target_include_directories(test_x509_path_corpus_reader_ml_dsa PRIVATE tests/support)
+  target_link_libraries(test_x509_path_corpus_reader_ml_dsa PRIVATE
+    tiny-crypto-c-test-pki-signatures)
+  set_target_properties(test_x509_path_corpus_reader_ml_dsa PROPERTIES
+    C_STANDARD 99 C_STANDARD_REQUIRED ON)
   if(tc_build_cpp_tests)
-    tc_add_linked_test(test_cpp_eddsa_validation tiny-crypto-c-test-pki-signatures
-      tests/cpp/eddsa_validation.cpp tests/cpp/main.cpp)
-    target_include_directories(test_cpp_eddsa_validation PRIVATE tests/support)
+    tc_add_linked_test(test_cpp_message_signatures tiny-crypto-c-test-pki-signatures
+      tests/cpp/message_signatures.cpp tests/cpp/main.cpp)
+    target_include_directories(test_cpp_message_signatures PRIVATE tests/support)
   endif()
   tc_add_c_test(test_x509_scp11_critical tiny-crypto-c-test-pki-native tests/scp/x509_critical.c)
   tc_add_c_test(test_key_challenge_rsa tiny-crypto-c-test-pki-native
@@ -1851,6 +1858,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
     add_test(NAME test_x509_path_corpus COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/path_corpus.py
       --reader $<TARGET_FILE:test_x509_path_corpus_reader> --corpus ${TINY_CRYPTO_TEST_TLV_CORPUS}/x509)
+    add_test(NAME test_x509_path_corpus_ml_dsa COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/path_corpus.py --ml-dsa
+      --reader $<TARGET_FILE:test_x509_path_corpus_reader_ml_dsa>
+      --corpus ${TINY_CRYPTO_TEST_TLV_CORPUS}/x509)
     add_test(NAME test_x509_regression COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/regression.py
       --reader $<TARGET_FILE:test_x509_path_corpus_reader>
@@ -2118,6 +2129,23 @@ if(TINY_CRYPTO_BUILD_TESTS)
     add_test(NAME test_wycheproof_eddsa
       COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
         --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR} ${tc_eddsa_readers})
+  endif()
+
+  # ML-DSA verification against the NIST ACVP and Wycheproof cases.
+  tc_add_test_library(tiny-crypto-c-test-mldsa src/common.c src/keccak.c src/mldsa.c)
+  target_compile_definitions(tiny-crypto-c-test-mldsa PUBLIC
+    TC_ENABLE_ML_DSA=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
+  tc_add_c_test_executable(test_mldsa_reader tiny-crypto-c-test-mldsa tests/mldsa/verify.c)
+  add_test(NAME test_mldsa_acvp
+    COMMAND test_mldsa_reader
+      --vectors ${CMAKE_CURRENT_SOURCE_DIR}/tests/vectors/ml_dsa/sigver.vectors)
+  if(TINY_CRYPTO_TEST_WYCHEPROOF_DIR)
+    add_test(NAME test_wycheproof_mldsa
+      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/wycheproof.py
+        --vectors ${TINY_CRYPTO_TEST_WYCHEPROOF_DIR}
+        --mldsa44-reader $<TARGET_FILE:test_mldsa_reader>
+        --mldsa65-reader $<TARGET_FILE:test_mldsa_reader>
+        --mldsa87-reader $<TARGET_FILE:test_mldsa_reader>)
   endif()
   if(TINY_CRYPTO_TEST_WYCHEPROOF_DIR)
     add_test(NAME test_wycheproof_kmac

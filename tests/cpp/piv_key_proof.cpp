@@ -66,7 +66,7 @@ TEST_CASE("PIV key proof on a PIVLink")
   static tiny_crypto::piv_key_proof_workspace workspace;
   static TC_ECDSA_workspace ec;
   const TC_X509_native_workspace native = {&ec, nullptr, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK,
-                                           nullptr};
+                                           nullptr, nullptr};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   const tiny_crypto::piv_link_options options = {{TC_APDU_SHORT, 0, 16, 0, 0}, TC_PIV_CONTACT, 0};
   tiny_crypto::PIVLink link;

@@ -10,10 +10,11 @@
 typedef struct {
   TC_hash_algorithm content_hash;
   TC_signature_algorithm signature; /* unused when message_signature is set */
-  int message_signature;            /* EdDSA: the provider takes the message */
+  int message_signature;            /* EdDSA and ML-DSA: the provider takes the message */
 } tc_cms_signature_algorithm;
 
 #if TC_CMS_HAS_MESSAGE_SIGNATURES
+#if TC_ENABLE_ED25519 || TC_ENABLE_ED448
 /* RFC 8419: check an EdDSA SignerInfo. Section 2.4: the signature parameters
  * are absent. Sections 2.3, 3.1 and 3.2: Ed25519 uses id-sha512 with absent
  * parameters. Ed448 uses id-shake256-len with 512 beside signed attributes
@@ -41,6 +42,39 @@ static inline TC_TLV_result tc_cms_eddsa_resolve(const TC_CMS_signer_info* signe
   return TC_TLV_OK;
 }
 #endif
+#if TC_ENABLE_ML_DSA
+/* RFC 9882 section 3.3: check an ML-DSA SignerInfo. The signature parameters
+ * are absent. Beside signed attributes the digest is one that Table 1 lists
+ * for the parameter set and this library hashes: SHA-256 (ML-DSA-44), SHA-384
+ * (44 and 65), SHA-512 or id-shake256 (all). Without them the digestAlgorithm
+ * content is ignored, and content_hash names a digest that is always built. */
+static inline TC_TLV_result tc_cms_mldsa_resolve(const TC_CMS_signer_info* signer,
+                                                 const TC_X509_public_key* key,
+                                                 TC_TLV_profile profile, tc_pki_signature_kind kind,
+                                                 tc_cms_signature_algorithm* out)
+{
+  const unsigned set = (unsigned)kind - TC_PKI_SIGNATURE_ML_DSA_44;
+  TC_hash_algorithm hash = TC_HASH_SHAKE256_512;
+  if (signer->signature_algorithm.parameters.length ||
+      (unsigned)key->type - TC_KEY_ML_DSA_44 != set)
+    return TC_TLV_INVALID;
+  if (signer->signed_attributes.length) {
+    const TC_TLV_result result =
+        tc_cms_hash_algorithm_profile(&signer->digest_algorithm, profile, &hash);
+    if (result != TC_TLV_OK)
+      return result;
+    /* The smallest digest of the set, by size. id-shake256-len is Ed448's. */
+    static const uint8_t digest_bytes[] = {32, 48, 64};
+    if (tc_cms_digest_length(hash) < digest_bytes[set] ||
+        (hash == TC_HASH_SHAKE256_512 && signer->digest_algorithm.parameters.length))
+      return TC_TLV_INVALID;
+  }
+  out->content_hash = hash;
+  out->message_signature = 1;
+  return TC_TLV_OK;
+}
+#endif
+#endif
 
 /* Resolve parsed SignerInfo algorithms. Hashing and signature validation follow.
  * Input spans are valid and disjoint from out. out changes only on success. */
@@ -67,6 +101,7 @@ static inline TC_TLV_result tc_cms_signature_resolve_policy(
 #if TC_CMS_HAS_MESSAGE_SIGNATURES
   const tc_pki_signature_kind kind =
       tc_pki_signature_oid_classify(signer->signature_algorithm.oid).kind;
+#if TC_ENABLE_ED25519 || TC_ENABLE_ED448
   if ((TC_ENABLE_ED25519 && kind == TC_PKI_SIGNATURE_ED25519) ||
       (TC_ENABLE_ED448 && kind == TC_PKI_SIGNATURE_ED448)) {
     result = tc_cms_eddsa_resolve(signer, key, profile, kind, &parsed);
@@ -74,6 +109,15 @@ static inline TC_TLV_result tc_cms_signature_resolve_policy(
       *out = parsed;
     return result;
   }
+#endif
+#if TC_ENABLE_ML_DSA
+  if (kind >= TC_PKI_SIGNATURE_ML_DSA_44 && kind <= TC_PKI_SIGNATURE_ML_DSA_87) {
+    result = tc_cms_mldsa_resolve(signer, key, profile, kind, &parsed);
+    if (result == TC_TLV_OK)
+      *out = parsed;
+    return result;
+  }
+#endif
 #endif
   result = tc_pki_hash_algorithm_profile(&signer->digest_algorithm, profile, &parsed.content_hash);
   if (result != TC_TLV_OK)

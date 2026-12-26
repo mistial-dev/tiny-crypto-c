@@ -345,6 +345,11 @@ DETAILS = {
     "X509_ANCHOR_REPLACED_POLICY_FLAGS": "CertPathControls overrides policyConstraints and inhibitAnyPolicy.",
     "X509_ANCHOR_REPLACED_POLICY_SET": "CertPathControls overrides the anchor certificate policy set.",
     "X509_ANCHOR_USAGE_CRL_SIGN": "Authorize this trust anchor to sign CRLs.",
+    "MLDSA_MAX_CONTEXT_BYTES": "Longest ML-DSA context string in bytes.",
+    "MLDSA_N": "Coefficients in an ML-DSA polynomial.",
+    **{f"MLDSA{set_}_{kind}_BYTES": f"Bytes in an ML-DSA-{set_} {word}."
+       for set_ in (44, 65, 87)
+       for kind, word in (("PUBLIC_KEY", "public key"), ("SIGNATURE", "signature"))},
     "EDDSA_SLOTS": "Field elements in the Ed25519 and Ed448 verification workspace.",
     "BLOWFISH_BLOCKLEN": "Blowfish block and CBC IV length in bytes.",
     "BLOWFISH_MAX_KEYLEN": "Longest Blowfish key in bytes, 448 bits.",
@@ -646,4 +651,6 @@ def describe(name):
         return "Identify a public key of type DSA. Deprecated: DSA signatures are never verified."
     if domain == "KEY" and value in ("EC", "ED25519", "ED448", "RSA", "RSA_PSS", "X25519", "X448"):
         return f"Identify a public key of type {label(value)}."
+    if domain == "KEY" and value.startswith("ML_DSA_"):
+        return f"Identify a public key of type ML-DSA-{value[7:]}."
     raise ValueError(f"Missing public constant documentation for {name}")

@@ -362,6 +362,8 @@ static TC_TLV_result scp11_leaf_extensions(const TC_X509_certificate* certificat
  * - X25519 and X448 keys only agree on keys (RFC 9295 section 3).
  * - Ed25519 and Ed448 keys only sign, and a CA's must sign certificates
  *   (RFC 9295 section 3).
+ * - ML-DSA keys need a signature bit and no encipherment or agreement bit
+ *   (RFC 9881 section 5).
  * - RSASSA-PSS keys must allow some signature use (RFC 4055 section 1.2).
  *   keyCertSign needs cA TRUE, which the caller checks. cRLSign alone is
  *   accepted for a CRL issuer, which RFC 4055 leaves out.
@@ -384,6 +386,10 @@ static int key_usage_suits_key(uint16_t usage, TC_key_type type, int ca)
   case TC_KEY_ED25519:
   case TC_KEY_ED448:
     return (usage & (ca ? TC_KEY_USAGE_CERT_SIGN : SIGNS)) && !(usage & (ENCIPHERS | AGREES));
+  case TC_KEY_ML_DSA_44:
+  case TC_KEY_ML_DSA_65:
+  case TC_KEY_ML_DSA_87:
+    return (usage & SIGNS) && !(usage & (ENCIPHERS | AGREES));
   case TC_KEY_RSA_PSS:
     return (usage & SIGNS) != 0;
   default:

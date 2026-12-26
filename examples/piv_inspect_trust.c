@@ -14,7 +14,7 @@ int example_piv_inspect_trust_init(ExamplePIVInspectTrust* trust,
       {trust->frames, EXAMPLE_PIV_TRUST_FRAMES}, trust->oids, EXAMPLE_PIV_TRUST_OIDS};
   trust->rsa = (TC_RSA_workspace){trust->words, sizeof trust->words / sizeof *trust->words};
   trust->native = (TC_X509_native_workspace){&trust->ec, &trust->rsa,
-                                             TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+                                             TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   TC_validation_capacity capacity;
   if (TC_validation_capacity_init(TC_VALIDATION_DESKTOP, &capacity) != TC_RESULT_OK ||
       TC_validation_workspace_init(&capacity,

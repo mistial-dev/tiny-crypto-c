@@ -27,7 +27,7 @@ TC_TEST(signatures)
   TC_ECDSA_workspace ec;
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
   TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
   for (unsigned kind = 0; kind < 3; ++kind) {
     EVP_PKEY* generated = kind == 0 ? EVP_EC_gen("prime256v1") : EVP_RSA_gen(2048);
@@ -320,7 +320,7 @@ TC_TEST(paths)
   TC_ECDSA_workspace ec;
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
   TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
   const TC_buffer arena = {(uint8_t*)client_arena, sizeof client_arena};
   size_t arena_bytes = 0;
@@ -454,7 +454,7 @@ TC_TEST(p192_signature)
   static const uint8_t ecdsa_sha256[] = {0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 2};
   uint8_t message[] = {'a', 'b', 'c'}, spki[128], signature[64];
   TC_ECDSA_workspace ec;
-  TC_X509_native_workspace scratch = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  TC_X509_native_workspace scratch = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
   const TC_DER_algorithm algorithm = {{ecdsa_sha256, sizeof ecdsa_sha256}, {NULL, 0}};
   EVP_PKEY* generated = EVP_EC_gen("prime192v1");

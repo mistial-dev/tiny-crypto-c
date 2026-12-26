@@ -19,8 +19,8 @@ from pathlib import Path
 
 from cryptography.x509 import load_pem_x509_certificate
 from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import (ec, ed448, ed25519, padding, rsa, x448,
-                                                       x25519)
+from cryptography.hazmat.primitives.asymmetric import (ec, ed448, ed25519, mldsa, padding, rsa,
+                                                       x448, x25519)
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from pki_fixtures import extension, integer, name, oid, seq, tlv
@@ -707,7 +707,7 @@ def key_usage_by_key():
     """keyUsage bits that the subject key cannot perform.
 
     RFC 8813 section 3 (EC), RFC 9295 section 3 (X25519, X448, Ed25519, Ed448) and RFC 4055
-    section 1.2 (RSASSA-PSS). An rsaEncryption key may set any bit.
+    section 1.2 (RSASSA-PSS), and RFC 9881 section 5 (ML-DSA). An rsaEncryption key may set any bit.
     """
     bit_names = ("digitalSignature", "contentCommitment", "keyEncipherment", "dataEncipherment",
                  "keyAgreement")
@@ -722,7 +722,9 @@ def key_usage_by_key():
             ("X25519", raw_key(x25519.X25519PrivateKey, "x25519", 32), None, agrees),
             ("X448", raw_key(x448.X448PrivateKey, "x448", 56), None, agrees),
             ("Ed25519", raw_key(ed25519.Ed25519PrivateKey, "ed25519", 32), None, signs),
-            ("Ed448", raw_key(ed448.Ed448PrivateKey, "ed448", 57), None, signs)):
+            ("Ed448", raw_key(ed448.Ed448PrivateKey, "ed448", 57), None, signs),
+            *((f"ML-DSA-{level}", getattr(mldsa, f"MLDSA{level}PrivateKey").from_seed_bytes(
+                stream(f"ml-dsa-{level}", 32)), None, signs) for level in (44, 65, 87))):
         def leaf(value):
             return certificate("leaf", private, "Root", ROOT_KEY, serial=400, subject_spki=encoded,
                                extensions=[basic_constraints(False), key_usage(value),

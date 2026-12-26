@@ -22,14 +22,14 @@ static inline size_t tc_cms_digest_length(TC_hash_algorithm algorithm)
 
 /* Resolve a CMS digest AlgorithmIdentifier and check its parameters. Extends
  * tc_pki_hash_algorithm_profile, with its statuses, by the two SHAKE256
- * identifiers of RFC 8419 section 2.3 in builds with Ed448: id-shake256 with
+ * identifiers of RFC 8419 section 2.3 in builds with Ed448 or ML-DSA: id-shake256 with
  * absent parameters and id-shake256-len with the INTEGER 512. */
 static inline TC_TLV_result tc_cms_hash_algorithm_profile(const TC_DER_algorithm* algorithm,
                                                           TC_TLV_profile profile,
                                                           TC_hash_algorithm* out)
 {
   TC_TLV_result result = tc_pki_hash_algorithm_profile(algorithm, profile, out);
-#if TC_ENABLE_ED448
+#if TC_HAS_SHAKE256_DIGEST
   /* 2.16.840.1.101.3.4.2.12 and .18 */
   static const uint8_t arc[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2};
   static const uint8_t bits_512[] = {2, 2, 2, 0};

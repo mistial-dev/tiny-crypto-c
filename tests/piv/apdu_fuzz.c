@@ -858,7 +858,7 @@ static void key_proof_check(TC_APDU_length_format format, answer_mode mode, TC_b
   static TC_PIV_key_proof_workspace workspace;
   const TC_RSA_workspace rsa = {rsa_words, sizeof rsa_words / sizeof *rsa_words};
   const TC_X509_native_workspace native = {&ec_workspace, &rsa,
-                                           TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+                                           TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   TC_PIV_key_proof_request request;
   TC_work_budget work = {WORK};

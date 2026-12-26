@@ -8,9 +8,11 @@ directory and are not written out, so each run makes new signatures. Every
 time is fixed around the evaluation time 2026-06-15T12:00:00Z.
 
     python3 tools/generate_signature_x509_fixtures.py --openssl PATH eddsa
+    python3 tools/generate_signature_x509_fixtures.py --openssl PATH mldsa
 """
 
 import argparse
+import base64
 import hashlib
 import pathlib
 import subprocess
@@ -19,8 +21,10 @@ import tempfile
 from pki_fixtures import integer, oid, seq, tlv
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-FAMILIES = {"eddsa": ("Ed25519", "Ed448")}
-ALGORITHM_OIDS = {"Ed25519": "1.3.101.112", "Ed448": "1.3.101.113"}
+FAMILIES = {"eddsa": ("Ed25519", "Ed448"), "mldsa": ("ML-DSA-44", "ML-DSA-65", "ML-DSA-87")}
+ALGORITHM_OIDS = {"Ed25519": "1.3.101.112", "Ed448": "1.3.101.113",
+                  "ML-DSA-44": "2.16.840.1.101.3.4.3.17", "ML-DSA-65": "2.16.840.1.101.3.4.3.18",
+                  "ML-DSA-87": "2.16.840.1.101.3.4.3.19"}
 
 DATA = "1.2.840.113549.1.7.1"
 SIGNED_DATA = "1.2.840.113549.1.7.2"
@@ -28,11 +32,18 @@ CONTENT_TYPE = "1.2.840.113549.1.9.3"
 ALGORITHM_PROTECTION = "1.2.840.113549.1.9.52"
 MESSAGE_DIGEST = "1.2.840.113549.1.9.4"
 SHA1 = "1.3.14.3.2.26"
+SHA224 = "2.16.840.1.101.3.4.2.4"
+SHA256 = "2.16.840.1.101.3.4.2.1"
+SHA384 = "2.16.840.1.101.3.4.2.2"
 SHA512 = "2.16.840.1.101.3.4.2.3"
 SHAKE256 = "2.16.840.1.101.3.4.2.12"
 SHAKE256_LEN = "2.16.840.1.101.3.4.2.18"
 OCSP_BASIC = "1.3.6.1.5.5.7.48.1.1"
 CONTENT = b"abc\n"
+# The longer ML-DSA signatures keep one of each structure. ML-DSA-44 covers
+# the CMS forms that do not depend on the parameter set.
+SHORT = ("ca", "leaf", "other_key", "crl", "ocsp", "cms_attributes", "cms_wrong_digest")
+SHORT_ALGORITHMS = ("ML-DSA-65", "ML-DSA-87")
 
 
 def run(openssl, *arguments):
@@ -137,8 +148,9 @@ def ocsp_response(authority, leaf):
 
 
 def content_digest(algorithm):
-    """The digest identifiers and value of RFC 8419 sections 2.3 and 3."""
-    if algorithm == "Ed25519":
+    """The digest identifiers and value of RFC 8419 sections 2.3 and 3, and of
+    RFC 9882 section 3.3, which has every ML-DSA signer support SHA-512."""
+    if algorithm == "Ed25519" or algorithm.startswith("ML-DSA"):
         identifier = seq(oid(SHA512))
         return identifier, identifier, hashlib.sha512(CONTENT).digest()
     return (seq(oid(SHAKE256_LEN), integer(512)), seq(oid(SHAKE256)),
@@ -146,10 +158,11 @@ def content_digest(algorithm):
 
 
 def cms(leaf, attributes, attached=True, constructed=False, parameters=(), digest_identifier=None,
-        protected=None):
+        protected=None, digest_value=None):
     """protected is the digestAlgorithm a CMSAlgorithmProtection attribute names (RFC 6211)."""
     with_attributes, without_attributes, digest = content_digest(leaf.algorithm)
     identifier = digest_identifier or (with_attributes if attributes else without_attributes)
+    digest = digest_value or digest
     signed_attributes = b""
     message = CONTENT
     if attributes:
@@ -175,8 +188,20 @@ def cms(leaf, attributes, attached=True, constructed=False, parameters=(), diges
 
 
 def c_array(name, data):
-    rows = [", ".join(f"0x{byte:02x}" for byte in data[i:i + 16]) for i in range(0, len(data), 16)]
-    return f"static const uint8_t {name}[] = {{\n    " + ",\n    ".join(rows) + "};\n"
+    rows = ["".join(f"0x{byte:02x}," for byte in data[i:i + 20]) for i in range(0, len(data), 20)]
+    return f"static const uint8_t {name}[] = {{\n" + "\n".join(rows) + "};\n"
+
+
+def wrong_digest(leaf):
+    """Signed attributes under a digest the algorithm does not allow."""
+    if leaf.algorithm.startswith("ML-DSA"):
+        # The longest SHA-2 digest RFC 9882 table 1 leaves out for the set.
+        name, identifier = {"ML-DSA-44": ("sha224", SHA224), "ML-DSA-65": ("sha256", SHA256),
+                            "ML-DSA-87": ("sha384", SHA384)}[leaf.algorithm]
+        return cms(leaf, True, digest_identifier=seq(oid(identifier)),
+                   digest_value=hashlib.new(name, CONTENT).digest())
+    other = SHA512 if leaf.algorithm == "Ed448" else SHAKE256
+    return cms(leaf, True, digest_identifier=seq(oid(other)))
 
 
 def fixtures(openssl, algorithm):
@@ -200,11 +225,21 @@ def fixtures(openssl, algorithm):
             "cms_protected_other": cms(leaf, True, protected=content_digest(algorithm)[1]
                                        if algorithm == "Ed448" else seq(oid(SHAKE256))),
             "cms_parameters": cms(leaf, True, parameters=(tlv(5, b""),)),
-            "cms_wrong_digest": cms(leaf, True, digest_identifier=seq(oid(SHA512))
-                                    if algorithm == "Ed448" else seq(oid(SHAKE256))),
+            "cms_wrong_digest": wrong_digest(leaf),
         }
     prefix = algorithm.lower().replace("-", "")
-    return "".join(c_array(f"{prefix}_{name}", value) for name, value in values.items())
+    return "".join(c_array(f"{prefix}_{name}", value) for name, value in values.items()
+                   if algorithm not in SHORT_ALGORITHMS or name in SHORT)
+
+
+def rfc_certificates():
+    """The self-signed ML-DSA certificates of RFC 9881 appendix C.3."""
+    text = ""
+    for number, set_ in ((13, 44), (14, 65), (15, 87)):
+        pem = (ROOT / "tests" / "vectors" / "x509" / "rfc" / f"rfc9881_{number}.crt.pem").read_text()
+        body = "".join(line for line in pem.splitlines() if line and not line.startswith("-----"))
+        text += c_array(f"rfc9881_mldsa{set_}", base64.b64decode(body))
+    return text
 
 
 def main():
@@ -219,6 +254,8 @@ def main():
             " * The private keys are discarded. Do not edit. */\n"
             "#include <stdint.h>\n\n/* clang-format off */\n")
     text += "".join(fixtures(arguments.openssl, item) for item in FAMILIES[arguments.family])
+    if arguments.family == "mldsa":
+        text += rfc_certificates()
     text += "/* clang-format on */\n"
     (ROOT / "tests" / "support" / f"{arguments.family}_x509_fixtures.h").write_text(text)
 

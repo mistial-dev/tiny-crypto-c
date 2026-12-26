@@ -45,7 +45,8 @@ MAX_PROSE_COLUMNS = 100
 # it leaves off.
 SNIPPET_DEFINITIONS = ("-DTC_RESOURCE_PROFILE=3", "-DTC_DES_ENABLE_ISO9797=1")
 # README.md cell text for an AUTO value that follows another feature.
-FOLLOWED_LABELS = {"TC_ENABLE_SCP": "SCP",
+FOLLOWED_LABELS = {
+    "TC_ENABLE_ML_DSA": "ML-DSA","TC_ENABLE_SCP": "SCP",
                    **{f"TC_SCP_ENABLE_{protocol}": f"SCP{protocol}"
                       for protocol in ("01", "02", "03", "11")},
                    "TC_ENABLE_TRUST_ANCHOR_FORMAT": "format", "TC_ENABLE_EC": "EC",

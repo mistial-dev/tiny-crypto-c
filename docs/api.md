@@ -208,8 +208,8 @@ authentication and GZIP take it.
 - Signature verification first charges one unit plus the signed bytes, signature and key encoding,
   and the provider then consumes its own work without increasing it. The native provider reserves
   `TC_X509_native_workspace.signature_work` for each attempt, and
-  `TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK` covers the supported curves, Ed25519, Ed448 and RSA sizes
-  with ordinary exponents.
+  `TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK` covers the supported curves, Ed25519, Ed448, ML-DSA and
+  RSA sizes with ordinary exponents.
 - Share one counter across related calls, such as the init and next calls of a reader or the steps
   of one credential decision, so the whole operation has one bound.
 

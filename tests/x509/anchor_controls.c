@@ -138,7 +138,7 @@ static void setup_workspace(void)
   TC_validation_capacity capacity;
   size_t bytes;
   rsa = (TC_RSA_workspace){rsa_words, sizeof rsa_words / sizeof *rsa_words};
-  native = (TC_X509_native_workspace){&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  native = (TC_X509_native_workspace){&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   munit_assert_int(TC_validation_capacity_init(TC_VALIDATION_DESKTOP, &capacity), ==, TC_RESULT_OK);
   munit_assert_int(TC_validation_workspace_size(&capacity, &bytes), ==, TC_RESULT_OK);
   munit_assert_size(bytes, <=, sizeof arena);

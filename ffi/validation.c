@@ -236,8 +236,16 @@ int32_t TC_FFI_CALL TC_FFI_cms_signer_verify(TC_FFI_bytes encoded, TC_FFI_bytes 
   TC_TLV_frame frames[TC_FFI_FRAME_COUNT];
   /* DER SEQUENCE header plus two positive INTEGERs with optional sign octets. */
   enum { MAX_ECDSA_BYTES = 2 * TC_EC_MAX_BYTES + 9 };
+#if TC_ENABLE_ML_DSA
+  /* The ML-DSA-87 signature is the longest one (FIPS 204 Table 2). */
+  uint8_t signature[TC_MLDSA87_SIGNATURE_BYTES > TC_RSA_MAX_MODULUS_BYTES
+                        ? TC_MLDSA87_SIGNATURE_BYTES
+                        : TC_RSA_MAX_MODULUS_BYTES];
+  (void)MAX_ECDSA_BYTES;
+#else
   uint8_t signature[TC_RSA_MAX_MODULUS_BYTES > MAX_ECDSA_BYTES ? TC_RSA_MAX_MODULUS_BYTES
                                                                : MAX_ECDSA_BYTES];
+#endif
   const TC_CMS_signature_workspace workspace = {
       {frames, TC_FFI_FRAME_COUNT}, signature, sizeof signature};
   TC_CMS_signer_info signer;

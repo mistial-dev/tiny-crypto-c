@@ -66,7 +66,8 @@
       {"name": "x25519", "value": 64},
       {"name": "x448", "value": 128},
       {"name": "unknown", "value": 256},
-      {"name": "all-enabled", "value": 511}
+      {"name": "ml-dsa", "value": 512},
+      {"name": "all-enabled", "value": 1023}
     ],
     "x509_time_operations": [
       {"name": "none", "value": 0},
@@ -371,6 +372,10 @@
      "values": [{"name": "compact", "value": 1}, {"name": "table", "value": 2}], "default": "compact"},
     {"macro": "TC_ENABLE_ED25519", "description": "Verify Ed25519 signatures (needs SHA-512)", "sources": ["src/ed25519.c"]},
     {"macro": "TC_ENABLE_ED448", "description": "Verify Ed448 signatures", "sources": ["src/ed448.c"]},
+    {"macro": "TC_ENABLE_ML_DSA", "description": "Verify ML-DSA signatures", "sources": ["src/mldsa.c"]},
+    {"macro": "TC_MLDSA_ENABLE_44", "parent": "TC_ENABLE_ML_DSA", "description": "Accept ML-DSA-44"},
+    {"macro": "TC_MLDSA_ENABLE_65", "parent": "TC_ENABLE_ML_DSA", "description": "Accept ML-DSA-65"},
+    {"macro": "TC_MLDSA_ENABLE_87", "parent": "TC_ENABLE_ML_DSA", "description": "Accept ML-DSA-87"},
 
     {"macro": "TC_ENABLE_AES", "description": "Build AES", "sources": ["src/aes.c"]},
     {"macro": "TC_AES_KEY_BITS", "parent": "TC_ENABLE_AES", "description": "AES key size",
@@ -1203,7 +1208,7 @@
                   "TC_ENABLE_SHA512"]},
     {"sources": ["src/hash.c"], "features": ["TC_ENABLE_SHA1", "TC_ENABLE_SHA224", "TC_ENABLE_SHA256"]},
     {"sources": ["src/sha512.c"], "features": ["TC_ENABLE_SHA384", "TC_ENABLE_SHA512"]},
-    {"sources": ["src/keccak.c"], "features": ["TC_ENABLE_KMAC256", "TC_ENABLE_ED448"]},
+    {"sources": ["src/keccak.c"], "features": ["TC_ENABLE_KMAC256", "TC_ENABLE_ED448", "TC_ENABLE_ML_DSA"]},
     {"sources": ["src/edwards.c"], "features": ["TC_ENABLE_ED25519", "TC_ENABLE_ED448"]},
     {"sources": ["src/kdf.c"], "features": ["TC_ENABLE_KDF", "TC_KBKDF_FIXED_INPUT_PUBLIC"]},
     {"sources": ["src/aes_modes.c"], "features": ["TC_AES_ENABLE_ECB_ENCRYPT", "TC_AES_ENABLE_ECB_DECRYPT",

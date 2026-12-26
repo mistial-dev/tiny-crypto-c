@@ -282,7 +282,8 @@ static TC_PIV_result authenticate(TC_PIV_link* link, const char* profile)
                    ==, TC_TLV_OK);
   munit_assert_int(TC_X509_read(stored.certificate, &limits, &parser, &certificate), ==, TC_TLV_OK);
   const TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   const TC_PIV_key_proof_request request = {
       &certificate,

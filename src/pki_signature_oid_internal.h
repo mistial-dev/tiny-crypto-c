@@ -12,7 +12,10 @@ typedef enum {
   TC_PKI_SIGNATURE_ECDSA,
   TC_PKI_SIGNATURE_DSA,
   TC_PKI_SIGNATURE_ED25519,
-  TC_PKI_SIGNATURE_ED448
+  TC_PKI_SIGNATURE_ED448,
+  TC_PKI_SIGNATURE_ML_DSA_44,
+  TC_PKI_SIGNATURE_ML_DSA_65,
+  TC_PKI_SIGNATURE_ML_DSA_87
 } tc_pki_signature_kind;
 
 typedef struct {
@@ -39,7 +42,11 @@ static inline TC_TLV_result tc_pki_signature_parameters_check(tc_pki_signature_k
   case TC_PKI_SIGNATURE_DSA:
   case TC_PKI_SIGNATURE_ED25519:
   case TC_PKI_SIGNATURE_ED448:
-    /* RFC 5758 section 3, RFC 3279 section 2.2.2, RFC 8410 section 3: absent. */
+  case TC_PKI_SIGNATURE_ML_DSA_44:
+  case TC_PKI_SIGNATURE_ML_DSA_65:
+  case TC_PKI_SIGNATURE_ML_DSA_87:
+    /* RFC 5758 section 3, RFC 3279 section 2.2.2, RFC 8410 section 3, RFC 9881
+     * section 2: absent. */
     return parameters.length ? TC_TLV_INVALID : TC_TLV_OK;
   default:
     return TC_TLV_OK;

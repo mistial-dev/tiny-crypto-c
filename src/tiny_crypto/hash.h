@@ -7,7 +7,7 @@
 #define TINY_CRYPTO_HASH_H_
 
 #include <tiny_crypto/common.h>
-#if TC_ENABLE_ED448
+#if TC_HAS_SHAKE256_DIGEST
 #include <tiny_crypto/keccak.h>
 #endif
 
@@ -237,8 +237,8 @@ typedef union {
 #if TC_ENABLE_SHA512
   struct TC_SHA512_ctx sha512;
 #endif
-#if TC_ENABLE_ED448
-  TC_Keccak_state shake; /* SHAKE256 content digests of Ed448 CMS signers */
+#if TC_HAS_SHAKE256_DIGEST
+  TC_Keccak_state shake; /* SHAKE256 content digests of CMS signers */
 #endif
 } TC_hash_context;
 

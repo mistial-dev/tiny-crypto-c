@@ -9,21 +9,22 @@ using OpenPhysical.TinyCryptoNet;
 
 internal static partial class Program
 {
-    // Ed25519 and Ed448 through the message and certificate signature calls.
-    private static void CheckEdDsa()
+    // Ed25519, Ed448 and ML-DSA through the message and certificate signature calls.
+    private static void CheckMessageSignatures()
     {
         var algorithms = new Dictionary<string, (string Algorithm, string KeyPrefix)>
         {
             ["ed25519"] = ("300506032b6570", "302a300506032b6570032100"),
             ["ed448"] = ("300506032b6571", "3043300506032b6571033a00"),
         };
-        string header = File.ReadAllText(
-            Path.Combine(ValidationVectors, "..", "support", "eddsa_x509_fixtures.h"));
+        string support = Path.Combine(ValidationVectors, "..", "support");
+        string header = File.ReadAllText(Path.Combine(support, "eddsa_x509_fixtures.h")) +
+            File.ReadAllText(Path.Combine(support, "mldsa_x509_fixtures.h"));
         byte[] Fixture(string name)
         {
             Match array = Regex.Match(header, @"uint8_t " + name + @"\[\] = \{(.*?)\};",
                 RegexOptions.Singleline);
-            Require(array.Success, "Missing EdDSA fixture " + name + ".");
+            Require(array.Success, "Missing signature fixture " + name + ".");
             MatchCollection octets = Regex.Matches(array.Groups[1].Value, "0x([0-9a-f]{2})");
             var data = new byte[octets.Count];
             for (int i = 0; i < data.Length; ++i)
@@ -51,7 +52,7 @@ internal static partial class Program
         Require(seen.Count == algorithms.Count, "Missing EdDSA message vectors.");
 
         var limits = new ParseLimits(8192, 8192, 4096, 32, 200_000_000);
-        foreach (string name in algorithms.Keys)
+        foreach (string name in new[] { "ed25519", "ed448", "mldsa44", "mldsa65", "mldsa87" })
         {
             byte[] leaf = Fixture(name + "_leaf"), issuer = Fixture(name + "_ca");
             Require(X509.VerifySignature(leaf, issuer, limits, out _),

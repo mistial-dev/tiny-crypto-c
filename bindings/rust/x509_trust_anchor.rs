@@ -62,6 +62,12 @@ pub enum PublicKeyKind<'a> {
     Ed25519,
     /// EdDSA key on Ed448.
     Ed448,
+    /// ML-DSA-44 key (FIPS 204).
+    MlDsa44,
+    /// ML-DSA-65 key (FIPS 204).
+    MlDsa65,
+    /// ML-DSA-87 key (FIPS 204).
+    MlDsa87,
     /// X25519 key agreement key.
     X25519,
     /// X448 key agreement key.
@@ -115,6 +121,9 @@ impl<'a> PublicKey<'a> {
             constants::KEY_DSA => PublicKeyKind::Dsa,
             constants::KEY_ED25519 => PublicKeyKind::Ed25519,
             constants::KEY_ED448 => PublicKeyKind::Ed448,
+            constants::KEY_ML_DSA_44 => PublicKeyKind::MlDsa44,
+            constants::KEY_ML_DSA_65 => PublicKeyKind::MlDsa65,
+            constants::KEY_ML_DSA_87 => PublicKeyKind::MlDsa87,
             constants::KEY_X25519 => PublicKeyKind::X25519,
             constants::KEY_X448 => PublicKeyKind::X448,
             constants::KEY_UNKNOWN => PublicKeyKind::Unknown,

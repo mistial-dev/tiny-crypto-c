@@ -2067,6 +2067,7 @@ fn verify_native_layout(out: &Path, config: &mut cmake::Config, tuning: &NativeT
             | "TC_EC_workspace"
             | "TC_ECDSA_workspace"
             | "TC_EdDSA_workspace"
+            | "TC_MLDSA_workspace"
             | "TC_execution"
             | "TC_random_source"
             | "TC_work_budget"

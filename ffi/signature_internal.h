@@ -11,6 +11,9 @@ typedef struct {
 #if TC_ENABLE_ED25519 || TC_ENABLE_ED448
   TC_EdDSA_workspace eddsa;
 #endif
+#if TC_ENABLE_ML_DSA
+  TC_MLDSA_workspace mldsa;
+#endif
   TC_X509_native_workspace native;
 } signature_scratch;
 
@@ -18,9 +21,12 @@ static inline TC_X509_signature_provider signature_provider(signature_scratch* s
 {
   scratch->rsa = (TC_RSA_workspace){scratch->words, sizeof scratch->words / sizeof *scratch->words};
   scratch->native = (TC_X509_native_workspace){&scratch->ec, &scratch->rsa,
-                                               TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+                                               TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
 #if TC_ENABLE_ED25519 || TC_ENABLE_ED448
   scratch->native.eddsa = &scratch->eddsa;
+#endif
+#if TC_ENABLE_ML_DSA
+  scratch->native.mldsa = &scratch->mldsa;
 #endif
   return TC_X509_native_provider(&scratch->native);
 }

@@ -57,7 +57,7 @@ static inline void ocsp_fixture_init(ocsp_fixture* fixture)
       fixture->certificates, fixture->summaries);
   fixture->rsa = (TC_RSA_workspace){fixture->words, sizeof fixture->words / sizeof *fixture->words};
   fixture->native = (TC_X509_native_workspace){&fixture->ec, &fixture->rsa,
-                                               TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+                                               TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   fixture->signatures = TC_X509_native_provider(&fixture->native);
 }
 

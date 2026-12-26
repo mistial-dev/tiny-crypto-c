@@ -121,6 +121,19 @@ def eddsa_records(document, algorithm):
     return signature_records(document, algorithm, "EdDSA", public_key)
 
 
+def mldsa_records(document, parameter_set):
+    """Records for tests/mldsa/verify.c: every case with its context."""
+    if document["algorithm"] != f"ML-DSA-{parameter_set}":
+        raise AssertionError("Unexpected ML-DSA algorithm")
+
+    def public_key(group):
+        if group["type"] != "MlDsaVerify":
+            raise AssertionError("Unexpected ML-DSA group")
+        return group["publicKey"]
+
+    return signature_records(document, f"ml-dsa-{parameter_set}", "ML-DSA", public_key)
+
+
 AEAD_SIZE_ERRORS = {"InvalidNonceSize", "InvalidTagSize", "InsecureTagSize", "ZeroLengthIv"}
 
 OAEP_VERDICTS = {
@@ -499,6 +512,9 @@ def main():
                         help="Run only OAEP groups of this modulus size (repeatable)")
     parser.add_argument("--ed25519-reader", type=Path, action="append", default=[])
     parser.add_argument("--ed448-reader", type=Path, action="append", default=[])
+    parser.add_argument("--mldsa44-reader", type=Path, action="append", default=[])
+    parser.add_argument("--mldsa65-reader", type=Path, action="append", default=[])
+    parser.add_argument("--mldsa87-reader", type=Path, action="append", default=[])
     parser.add_argument("--kmac-reader", type=Path, action="append", default=[])
     parser.add_argument("--cmac-reader", type=Path, action="append", default=[])
     parser.add_argument("--hmac-reader", type=Path, action="append", default=[])
@@ -516,7 +532,8 @@ def main():
                 args.rsa_signature_8192_reader, args.rsa_pss_spki_reader, args.rsa_generation_reader, args.primality_reader,
                 args.rsa_oaep_reader, args.kmac_reader, args.cmac_reader, args.hmac_reader,
                 args.aead_reader, args.keywrap_reader, args.keywrap_dynamic_reader,
-                args.ed25519_reader, args.ed448_reader)):
+                args.ed25519_reader, args.ed448_reader,
+                args.mldsa44_reader, args.mldsa65_reader, args.mldsa87_reader)):
         parser.error("At least one reader is required")
     vectors = args.vectors / "testvectors_v1"
     available_names = {path.name for path in vectors.glob("*.json")}
@@ -788,7 +805,10 @@ def main():
                   f"{counts['acceptable']} acceptable rejected by encoding policy", flush=True)
         for name, readers, convert, argument in (
                 ("ed25519_test.json", args.ed25519_reader, eddsa_records, "ed25519"),
-                ("ed448_test.json", args.ed448_reader, eddsa_records, "ed448")):
+                ("ed448_test.json", args.ed448_reader, eddsa_records, "ed448"),
+                ("mldsa_44_verify_test.json", args.mldsa44_reader, mldsa_records, 44),
+                ("mldsa_65_verify_test.json", args.mldsa65_reader, mldsa_records, 65),
+                ("mldsa_87_verify_test.json", args.mldsa87_reader, mldsa_records, 87)):
             if not readers:
                 continue
             records, counts = convert(json.loads(read(name)), argument)
