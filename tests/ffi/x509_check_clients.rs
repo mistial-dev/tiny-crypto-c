@@ -23,9 +23,11 @@ pub fn check(mode: &str) {
     let lowercase = decode_hex("300c310a300806035504030c0161");
     let longer = decode_hex("3018310a300806035504030c0141310a300806035504030c0142");
     let host = decode_hex("820c7777772e746573742e6f7267");
-    let domain = decode_hex("8208746573742e6f7267");
-    let subtree = decode_hex("300b82092e746573742e6f7267");
-    let permit = decode_hex("300fa00d300b82092e746573742e6f7267");
+    let outside = decode_hex("820978746573742e6f7267");
+    let subtree = decode_hex("300a8208746573742e6f7267");
+    let permit = decode_hex("300ea00c300a8208746573742e6f7267");
+    // RFC 5280 section 4.2.1.10: a dNSName constraint has no leading period.
+    let dotted = decode_hex("300b82092e746573742e6f7267");
     let exclude = decode_hex(
         "3028a1263024a4223020311e301c06035504030c1553796e746865746963204e455847454e2063617264",
     );
@@ -47,11 +49,11 @@ pub fn check(mode: &str) {
     assert_eq!(names.equal(&uppercase, &longer, &mut limits), Ok(false));
     assert_eq!(names.within(&uppercase, &longer, &mut limits), Ok(false));
     assert_eq!(
-        names.general_within(&domain, &subtree, &mut limits),
+        names.general_within(&outside, &subtree, &mut limits),
         Ok(false)
     );
     assert_eq!(
-        names.check_constraints(&domain, &permit, &mut limits),
+        names.check_constraints(&outside, &permit, &mut limits),
         Ok(false)
     );
     assert_eq!(
@@ -59,9 +61,28 @@ pub fn check(mode: &str) {
         Ok(false)
     );
 
+    // "*.test.org" lies inside test.org and only partly inside a.test.org.
+    let wildcard = decode_hex("820a2a2e746573742e6f7267");
+    let partial = decode_hex("300c820a612e746573742e6f7267");
+    assert_eq!(
+        names.check_constraints(&wildcard, &permit, &mut limits),
+        Ok(true)
+    );
+    assert_eq!(
+        names.general_within(&wildcard, &partial, &mut limits),
+        Err(Error(TC_FFI_UNSUPPORTED))
+    );
+    // RFC 4985 section 4: SRVName "_mail.test.org" under the domain "test.org".
+    let srv = decode_hex("a01c06082b06010505070807a010160e5f6d61696c2e746573742e6f7267");
+    let srv_base = decode_hex("3018a01606082b06010505070807a00a1608746573742e6f7267");
+    assert_eq!(names.general_within(&srv, &srv_base, &mut limits), Ok(true));
     let invalid = Error(TC_FFI_INVALID);
-    let two_names = [host.as_slice(), domain.as_slice()].concat();
+    let two_names = [host.as_slice(), outside.as_slice()].concat();
     let two_rules = subtree.repeat(2);
+    assert_eq!(
+        names.general_within(&host, &dotted, &mut limits),
+        Err(invalid)
+    );
     assert_eq!(
         names.general_within(&two_names, &subtree, &mut limits),
         Err(invalid)

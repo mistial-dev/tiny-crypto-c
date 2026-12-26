@@ -9,6 +9,8 @@
 #include "x509_key_internal.h"
 #include "x509_crl_internal.h"
 #include "x509_path_internal.h"
+#include "x509_strength_internal.h"
+#include "internal.h"
 #include "pki_status_internal.h"
 #include "pki_source_internal.h"
 #include "pki_internal.h"
@@ -25,16 +27,18 @@ static TC_X509_path_status crl_signer_path(const TC_X509_certificate* signer,
                                            TC_X509_search_report* out)
 {
   TC_X509_path_options signer_options = *trust->options;
-  TC_X509_search_report found;
   signer_options.key_usage |= TC_KEY_USAGE_CRL_SIGN;
+  /* A CRL signer is no TLS server, and applying that profile to it would
+   * discard its revocations. */
+  signer_options.flags &= ~(unsigned)TC_X509_PATH_BASELINE_REQUIREMENTS;
+  /* The caller checks the revocation of every signer path. */
+  signer_options.revocation_follows = 1;
   TC_X509_path_status status =
       tc_x509_path_build_work(signer->encoded, restricted, &signer_options, trust->validation,
-                              trust->search, trust->tree->work, &found);
-  if (status != TC_X509_PATH_VALID)
-    return status;
-  found.anchor_index = trust->anchor_index;
-  *out = found;
-  return TC_X509_PATH_VALID;
+                              trust->search, trust->tree->work, out);
+  if (status == TC_X509_PATH_VALID)
+    out->anchor_index = trust->anchor_index;
+  return status;
 }
 
 /* Set *equal when both keys carry the same SubjectPublicKeyInfo: algorithm
@@ -91,9 +95,24 @@ static TC_TLV_result crl_signer_is_anchor(const TC_X509_certificate* signer,
   if (result == TC_TLV_OK && equal && !self_issued)
     result = tc_x509_time_window(&options->at, options->clock_skew_seconds, &signer->not_before,
                                  &signer->not_after, &current);
+  /* An anchor accepted past its expiry still signs its own CRLs. */
+  if (options->flags & TC_X509_PATH_ALLOW_EXPIRED_ANCHOR)
+    current = 1;
   if (result == TC_TLV_OK)
     *anchored = equal && !self_issued && current;
   return result;
+}
+
+/* Verify the CRL under signer with the strength rules of trust->options. */
+static TC_NOINLINE TC_X509_signature_result crl_signer_signature(const TC_X509_crl* crl,
+                                                                 const TC_X509_certificate* signer,
+                                                                 const tc_x509_crl_trust* trust)
+{
+  tc_x509_strength_guard guard;
+  const TC_X509_path_options* options = trust->options;
+  return tc_x509_crl_signer_check(
+      crl, signer, tc_x509_strength_guard_bind(&guard, &options->signatures, options->flags),
+      &options->parsing, &trust->validation->names, trust->tree->work);
 }
 
 TC_X509_path_status tc_x509_crl_signer_validate(const TC_X509_crl* crl,
@@ -116,8 +135,7 @@ TC_X509_path_status tc_x509_crl_signer_validate(const TC_X509_crl* crl,
   if (result != TC_TLV_OK)
     return tc_x509_path_status(result);
   initial_work = *work;
-  signature = tc_x509_crl_signer_check(crl, signer, &trust->options->signatures,
-                                       &trust->options->parsing, &trust->validation->names, work);
+  signature = crl_signer_signature(crl, signer, trust);
   if (signature != TC_X509_SIGNATURE_VALID)
     return tc_x509_path_status(tc_pki_signature_status(signature));
   status = crl_signer_path(signer, &restricted, trust, &found);
@@ -319,7 +337,7 @@ TC_TLV_result tc_x509_crl_selected_authenticate(const tc_x509_crl_selected* sele
                                           selected->delta_info, decode, &compatible);
     if (result != TC_TLV_OK)
       return result;
-    if (!compatible)
+    if (!compatible || !(selected->delta_info->present & TC_X509_CRL_EXT_NUMBER))
       return TC_TLV_INVALID;
   } else {
     result = tc_x509_crl_extension_policy(selected->base_info);

@@ -20,7 +20,7 @@ TC_TEST(unsupported_rsa_sizes)
   uint8_t digest[32] = {0};
   TC_ECDSA_workspace ec;
   TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
   TC_signature_algorithm algorithm;
   memset(modulus, 0xff, sizeof modulus);
@@ -55,7 +55,8 @@ TC_TEST(missing_workspace)
   static const uint8_t exponent[] = {1, 0, 1};
   static const uint8_t rsa_encryption[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1};
   uint8_t digest[32] = {0};
-  const TC_X509_native_workspace scratch = {NULL, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  const TC_X509_native_workspace scratch = {NULL, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                            NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
   TC_signature_algorithm algorithm;
   TC_X509_public_key key;
@@ -94,7 +95,7 @@ TC_TEST(compressed_ec_key)
   algorithm.scheme = TC_SIGNATURE_ECDSA;
   algorithm.hash = TC_HASH_SHA256;
   TC_ECDSA_workspace ec;
-  TC_X509_native_workspace scratch = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  TC_X509_native_workspace scratch = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
   for (uint8_t prefix = 2; prefix <= 4; ++prefix) {
     point[0] = prefix;

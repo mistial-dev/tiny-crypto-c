@@ -195,6 +195,9 @@ pub struct Options<'a> {
     /// Maximum evidence age in seconds. Zero disables the age bound and
     /// requires OCSP responses to supply nextUpdate when OCSP is selected.
     pub max_age_seconds: u32,
+    /// Require evidence for a certificate with noRevAvail (RFC 9608) too. By
+    /// default it skips the revocation step.
+    pub require_no_rev_avail_evidence: bool,
 }
 
 /// Bounded storage used during revocation resolution.
@@ -262,6 +265,12 @@ pub struct Scratch<
 pub enum Decision {
     /// Every path member has complete reason coverage.
     Good,
+    /// No member is revoked and noRevAvail (RFC 9608) exempted this one from
+    /// the revocation check, so no evidence covers it.
+    NotAvailable {
+        /// Position in the held path, counting from the anchor-issued member.
+        certificate_index: usize,
+    },
     /// Evidence records this certificate as revoked.
     Revoked {
         /// Position in the held path, counting from the anchor-issued member.
@@ -355,6 +364,9 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
 
     /// Resolve revocation using CRLs and responses for the exact held path.
     ///
+    /// CRL numbers rank the CRLs of one signing key. A listing in the newest
+    /// CRL of any key that shares the issuer name, in any applicable scope,
+    /// revokes the member, and the earliest of several revocations is reported.
     /// Supply one response slot for each member returned by [Self::certificates].
     /// The member's issuer and any authorized responder are checked under the
     /// held source and anchor. This operation consumes nonce-free evidence.
@@ -466,6 +478,7 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
                     max_age_seconds: options.max_age_seconds,
                 },
                 ocsp,
+                require_no_rev_avail_evidence: options.require_no_rev_avail_evidence.into(),
             };
             let scratch = sys::TC_X509_revocation_workspace {
                 validation: &scratch.validation.native,
@@ -506,8 +519,19 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
             })
         })?;
         match report.status {
+            // An error of its own, so no decision can be read as acceptance.
+            sys::TC_X509_revocation_status_TC_X509_REVOCATION_UNKNOWN => {
+                Err(Error::RevocationUnknown)
+            }
             sys::TC_X509_revocation_status_TC_X509_REVOCATION_GOOD => {
                 Ok(CoverageDecision::Resolved(Decision::Good))
+            }
+            sys::TC_X509_revocation_status_TC_X509_REVOCATION_NOT_AVAILABLE
+                if report.certificate_index < self.chain.len() =>
+            {
+                Ok(CoverageDecision::Resolved(Decision::NotAvailable {
+                    certificate_index: report.certificate_index,
+                }))
             }
             #[cfg(tc_capability = "x509-trust-validate")]
             sys::TC_X509_revocation_status_TC_X509_REVOCATION_UNDETERMINED

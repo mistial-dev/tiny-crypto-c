@@ -26,12 +26,25 @@ public sealed record PathCapacity(nuint Frames = 32, nuint Oids = 128, nuint Nam
 /// <param name="Limits">Bounds on input, decoded values, nesting and parser work.</param>
 /// <param name="Purpose">Required extended key usage OID contents.</param>
 /// <param name="KeyUsage">Required key usage flags.</param>
-/// <param name="Flags">Native certificate path policy flags.</param>
+/// <param name="Flags">TC_X509_PATH_* bits. Add
+/// <see cref="HostConstants.X509PathRevocationFollows"/> only when revocation of the same path
+/// is checked next and every result but good rejects it. It accepts a critical
+/// cRLDistributionPoints extension.</param>
 /// <param name="SkewSeconds">Permitted clock skew in seconds.</param>
 /// <param name="InitialPolicies">Initial policy OID values accepted by the caller.</param>
+/// <param name="Exceptions">Certificate checks this path may skip.</param>
+/// <param name="MaxDepth">Most intermediates the path may hold, or null for no limit. The target
+/// and self-issued intermediates are left out, so 0 means the anchor issued the target (RFC 5280
+/// section 6.1.4(l)).</param>
+/// <param name="BaselineRequirements">Require a TLS server path that follows the CA/Browser Forum
+/// TLS Baseline Requirements 2.3.2, with the target as the server certificate. A bare name and key
+/// anchor is unsupported. Exceptions leave these rules in force. Public suffixes, internal names,
+/// reserved addresses, revocation and host name matching are not covered.</param>
 public sealed record PathPolicy(DateTimeOffset At, ParseLimits Limits,
     ReadOnlyMemory<byte> Purpose = default, CertificateKeyUsage KeyUsage = CertificateKeyUsage.None,
-    uint Flags = 0, uint SkewSeconds = 0, ReadOnlyMemory<ReadOnlyMemory<byte>> InitialPolicies = default);
+    uint Flags = 0, uint SkewSeconds = 0, ReadOnlyMemory<ReadOnlyMemory<byte>> InitialPolicies = default,
+    PathExceptions Exceptions = PathExceptions.None, int? MaxDepth = null,
+    bool BaselineRequirements = false);
 
 /// <summary>Selected intermediates in anchor-to-target order and accepted policy OIDs.</summary>
 /// <param name="AnchorIndex">Selected position in the trust anchor array.</param>
@@ -40,8 +53,30 @@ public sealed record PathPolicy(DateTimeOffset At, ParseLimits Limits,
 /// <param name="WorkUsed">Work units charged during path processing.</param>
 public sealed record PathReport(nuint AnchorIndex, nuint[] IntermediateIndices, byte[][] Policies, nuint WorkUsed);
 
-/// <summary>Authenticated certificate status. Check revocation of delegates without nocheck.</summary>
-/// <param name="Revoked">Whether the responder reports this certificate as revoked.</param>
+/// <summary>Certificate status an authenticated responder asserted.</summary>
+public enum OcspStatus : uint
+{
+    /// <summary>The responder asserts good status.</summary>
+    Good = NativeConstants.X509RevocationGood,
+    /// <summary>The responder reports the certificate revoked.</summary>
+    Revoked = NativeConstants.X509RevocationRevoked,
+    /// <summary>The responder does not know the certificate (RFC 6960 section 2.2).</summary>
+    Unknown = NativeConstants.X509RevocationUnknown,
+}
+
+/// <summary>How a response without the expected nonce is treated.</summary>
+public enum OcspNonceMode : uint
+{
+    /// <summary>An expected nonce must be echoed by the response.</summary>
+    Required = NativeConstants.X509OcspNonceRequired,
+    /// <summary>Accept a missing nonce and reject a wrong one (RFC 9919 section 5). An older
+    /// response without a nonce can be replayed until the time checks reject it.</summary>
+    Optional = NativeConstants.X509OcspNonceOptional,
+}
+
+/// <summary>Authenticated certificate status. Accept only Good, and check revocation of
+/// delegates without nocheck.</summary>
+/// <param name="Status">Status the responder asserts.</param>
 /// <param name="ProducedAt">Signing time of the OCSP response.</param>
 /// <param name="ThisUpdate">Time at which the status was known correct.</param>
 /// <param name="NextUpdate">Next scheduled update, when present.</param>
@@ -50,7 +85,7 @@ public sealed record PathReport(nuint AnchorIndex, nuint[] IntermediateIndices, 
 /// <param name="Responder">Responder certificate information for follow-up checks.</param>
 /// <param name="ResponderNoCheck">Whether the responder advertises the OCSP no-check extension.</param>
 /// <param name="RemainingWork">Work units left after verification.</param>
-public sealed record VerifiedOcsp(bool Revoked, DateTimeOffset ProducedAt, DateTimeOffset ThisUpdate,
+public sealed record VerifiedOcsp(OcspStatus Status, DateTimeOffset ProducedAt, DateTimeOffset ThisUpdate,
     DateTimeOffset? NextUpdate, DateTimeOffset? RevokedAt, uint? Reason, byte[] Responder,
     bool ResponderNoCheck, nuint RemainingWork);
 
@@ -170,11 +205,15 @@ public sealed unsafe class PathWorkspace : IDisposable
                 Candidates = c, CandidateCount = (nuint)candidates.Length,
                 Purpose = new(oid, policy.Purpose.Length), KeyUsage = (uint)policy.KeyUsage,
                 Year = (uint)at.Year, Month = (uint)at.Month, Day = (uint)at.Day,
-                Hour = (uint)at.Hour, Minute = (uint)at.Minute, Second = (uint)at.Second
+                Hour = (uint)at.Hour, Minute = (uint)at.Minute, Second = (uint)at.Second,
+                PathFlags = (uint)policy.Exceptions
             };
+            trust.SetMaxDepth(policy.MaxDepth);
             Validation.Check(NativeCrypto.TC_FFI_x509_path_check(&job, build ? 1u : 0u,
                 new(leaf, target.Length), &trust, new(key, spki.Length), p, (nuint)policy.InitialPolicies.Length,
-                policy.Flags, policy.SkewSeconds, policy.Limits.Native, policy.Limits.Work, output,
+                policy.Flags | (policy.BaselineRequirements
+                    ? (uint)NativeConstants.X509PathBaselineRequirements : 0),
+                policy.SkewSeconds, policy.Limits.Native, policy.Limits.Work, output,
                 (nuint)row.Length, results, (nuint)accepted.Length));
             if (row[2] > (nuint)accepted.Length || row[3] > (nuint)candidates.Length)
                 throw new InvalidOperationException("Invalid path report.");
@@ -235,8 +274,11 @@ public sealed unsafe class PathWorkspace : IDisposable
     /// <param name="nonce">Expected nonce from the request, when used.</param>
     /// <param name="skewSeconds">Permitted clock skew in seconds.</param>
     /// <param name="maxAgeSeconds">Maximum acceptable status age in seconds.</param>
+    /// <param name="exceptions">Checks to skip for the response signature and the delegated
+    /// responder's path.</param>
+    /// <param name="nonceMode">Treatment of a response without the expected nonce.</param>
     /// <returns>
-    /// Authenticated status and responder details. Check Revoked before accepting the certificate.
+    /// Authenticated status and responder details. Accept the certificate only for Good.
     /// </returns>
     /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
     /// <exception cref="ValidationException">
@@ -246,7 +288,9 @@ public sealed unsafe class PathWorkspace : IDisposable
     public VerifiedOcsp VerifyOcsp(ReadOnlySpan<byte> response, ReadOnlySpan<byte> certificate,
         ReadOnlySpan<byte> issuer, DateTimeOffset at, ParseLimits limits, nuint maxResponses,
         nuint maxCertificates = 0, ReadOnlySpan<ReadOnlyMemory<byte>> candidates = default,
-        ReadOnlySpan<byte> nonce = default, uint skewSeconds = 0, uint maxAgeSeconds = 0)
+        ReadOnlySpan<byte> nonce = default, uint skewSeconds = 0, uint maxAgeSeconds = 0,
+        PathExceptions exceptions = PathExceptions.None,
+        OcspNonceMode nonceMode = OcspNonceMode.Required)
     {
         if (at.Ticks % TimeSpan.TicksPerSecond != 0)
             throw new ArgumentException("Use whole seconds.", nameof(at));
@@ -266,20 +310,19 @@ public sealed unsafe class PathWorkspace : IDisposable
             {
                 Anchors = &anchor, AnchorCount = 1, Candidates = records, CandidateCount = (nuint)candidates.Length,
                 Year = (uint)utc.Year, Month = (uint)utc.Month, Day = (uint)utc.Day,
-                Hour = (uint)utc.Hour, Minute = (uint)utc.Minute, Second = (uint)utc.Second
+                Hour = (uint)utc.Hour, Minute = (uint)utc.Minute, Second = (uint)utc.Second,
+                PathFlags = (uint)exceptions
             };
             NativeBytes responder;
             Validation.Check(NativeCrypto.TC_FFI_x509_ocsp_response_verify(&job, new(reply, response.Length),
-                new(target, certificate.Length), &trust, new(random, nonce.Length), skewSeconds,
+                new(target, certificate.Length), &trust, new(random, nonce.Length), nonceMode, skewSeconds,
                 maxAgeSeconds, maxResponses, maxCertificates, limits.Native, limits.Work,
                 fields, (nuint)row.Length, &responder));
-            bool revoked = row[0] switch
-            {
-                NativeConstants.X509RevocationGood => false,
-                NativeConstants.X509RevocationRevoked => true,
-                _ => throw new InvalidOperationException("Invalid OCSP status.")
-            };
-            return new VerifiedOcsp(revoked, ParsedFields.Utc(row.AsSpan(1)), ParsedFields.Utc(row.AsSpan(7)),
+            var status = (OcspStatus)checked((uint)row[0]);
+            if (!Enum.IsDefined(status))
+                throw new InvalidOperationException("Invalid OCSP status.");
+            bool revoked = status == OcspStatus.Revoked;
+            return new VerifiedOcsp(status, ParsedFields.Utc(row.AsSpan(1)), ParsedFields.Utc(row.AsSpan(7)),
                 row[25] == 0 ? null : ParsedFields.Utc(row.AsSpan(13)),
                 revoked ? ParsedFields.Utc(row.AsSpan(19)) : null, row[27] == 0 ? null : checked((uint)row[26]),
                 new ReadOnlySpan<byte>(responder.Data, checked((int)responder.Length)).ToArray(),
@@ -306,7 +349,8 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_x509_ocsp_response_verify(NativeWorkspace* job, NativeBytes response,
-        NativeBytes certificate, NativeTrust* issuer, NativeBytes nonce, uint skew, uint maxAge,
+        NativeBytes certificate, NativeTrust* issuer, NativeBytes nonce, OcspNonceMode nonceMode, uint skew,
+        uint maxAge,
         nuint maxResponses, nuint maxCertificates, Limits limits, nuint work, nuint* row,
         nuint capacity, NativeBytes* responder);
 

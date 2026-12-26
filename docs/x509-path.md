@@ -51,7 +51,12 @@ Initialize `TC_X509_path_options` to zero, then set:
 - `clock_skew_seconds`: widens each validity period by this amount on both sides. Zero requires
   `notBefore <= at <= notAfter`. `TC_X509_time_check` validates a caller-built time.
 - `parsing`: per-certificate input, value, element and nesting limits.
-- `max_certificates`, `max_input`: chain length and total DER bytes.
+- `max_certificates`, `max_input`: resource bounds on the chain length and total DER bytes. Every
+  certificate counts. A longer chain returns `TC_X509_PATH_LIMIT`.
+- `max_depth`, with `has_max_depth` set: the most intermediates your policy allows. Self-issued
+  intermediates, such as key rollover certificates, are free, as in RFC 5280 section 6.1.4(l). Zero
+  requires the anchor to issue the target. A deeper chain returns `TC_X509_PATH_INVALID`. Safe
+  Rust, Rust FFI and Python call it `max_depth` and .NET `MaxDepth`, with no value for no limit.
 - `max_work`: a shared [work budget](api.md#work-budgets) that includes the signature provider.
 - `signatures`: the verifier callback and its context.
 
@@ -88,12 +93,230 @@ standard exception, and the target receives none.
 Every intermediate must be version 3 with `basicConstraints` `cA` TRUE. A present `keyUsage` must
 set `keyCertSign`. RFC 5280 section 6.1.4(k) lets a relying party establish CA status for v1 and v2
 certificates by other means. The validator has no such input, so a v1 or v2 intermediate makes the
-path `TC_X509_PATH_INVALID`. A v1 root used as the anchor is accepted, because
-`TC_X509_store_anchor` supplies its trust.
+path `TC_X509_PATH_INVALID`.
 
-Name constraints use `TC_X509_name_within`. The unimplemented forms listed in `x509.h` make the path
-`TC_X509_PATH_UNSUPPORTED` when they apply to a name in the path. Examples are mailbox-specific
-constraints, DNS wildcards and subtrees with a nondefault minimum or maximum.
+A present `keyUsage` must also suit the certificate's own key, in every certificate of the path:
+
+| Key               | Requires                               | Rejects                         | Source               |
+| ----------------- | -------------------------------------- | ------------------------------- | -------------------- |
+| EC                |                                        | Encipherment bits               | RFC 8813 section 3   |
+| X25519 and X448   | `keyAgreement`                         | Signature and encipherment bits | RFC 9295 section 3   |
+| Ed25519 and Ed448 | A signature bit, `keyCertSign` in a CA | Encipherment and agreement bits | RFC 9295 section 3   |
+| RSASSA-PSS        | A signature bit                        |                                 | RFC 4055 section 1.2 |
+
+The signature bits are `digitalSignature`, `contentCommitment`, `keyCertSign` and `cRLSign`. An
+`rsaEncryption` key may set any bit.
+
+Name constraints use `TC_X509_name_within` for directoryName and `TC_X509_general_name_within` for
+the other forms. A dNSName constraint names a domain and its subdomains, and a
+zero-length one names every DNS name, the form the CA/Browser Forum TLS Baseline Requirements use to
+exclude all of them. A leading period in one
+breaks the [profile](#certificate-profile). Under `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` it means
+"subdomains only". The unimplemented forms listed in `x509.h` make the path
+`TC_X509_PATH_UNSUPPORTED` when they apply to a name in the path. Examples are mailbox
+constraints, partial wildcards and subtrees with a nondefault minimum or maximum.
+
+### otherName constraints
+
+A constraint on an otherName applies to names with the same type-id and to no others. A permitted
+user principal name subtree therefore says nothing about a FASC-N in the same certificate.
+
+| Type-id | Name                                  | Result under a constraint of its type   |
+| ------- | ------------------------------------- | --------------------------------------- |
+| SRVName | `1.3.6.1.5.5.7.8.7` (RFC 4985)        | Matched by RFC 4985 section 4           |
+| Other   | User principal name, FASC-N and so on | `TC_X509_PATH_UNSUPPORTED`, fail closed |
+
+An SRVName constraint is `_service.domain`, `_service` or `domain`. The service compares ignoring
+case and the domain holds its subdomains. RFC 5280 leaves otherName constraints undefined, and no
+published rule covers the Microsoft user principal name or the PIV and TWIC FASC-N, so the library
+does not guess one. The PIV and TWIC FASC-N type-ids, `2.16.840.1.101.3.6.6` and
+`1.3.6.1.4.1.29138.6.6`, count as one type (TWIC Part 2 v5 section 6). A subtree of either applies
+to a name of the other, with or without TWIC support, and gives `TC_X509_PATH_UNSUPPORTED`.
+SmtpUTF8Mailbox names are constrained through rfc822Name (RFC 9598).
+
+### Email constraints
+
+An email constraint names a host (`example.com`) or a domain (`.example.com`). It applies to
+rfc822Name, to SmtpUTF8Mailbox (RFC 9598) and, without a subjectAltName, to the subject
+emailAddress attribute.
+
+A constraint that names one mailbox, such as `user@example.com`, is not supported and will stay
+that way. RFC 9549 section 2.2 removed the form. When such a constraint meets an email name, a
+well-formed mailbox gives `TC_X509_PATH_UNSUPPORTED` and a malformed one, such as
+`a@b@example.com` or a zero-length constraint, gives `TC_X509_PATH_INVALID`.
+
+### Wildcard names
+
+RFC 5280 does not say how a wildcard dNSName meets a name constraint. The library reads
+`*.example.com` as every name one label below `example.com` (RFC 9525 section 6.3) and checks that
+whole set:
+
+- One permitted subtree must hold all of the names. `example.com` and `com` do.
+  `a.example.com` does not.
+- No excluded subtree may hold any of them. Excluding `a.example.com`, `example.com` or `com`
+  rejects the certificate. Excluding `a.b.example.com` does not, because the wildcard spans one
+  label.
+
+This keeps a constrained CA from reaching, through a wildcard, a name it could not certify directly
+(CVE-2025-61727 is this defect in another library). A partial or inner wildcard such as
+`f*.example.com` or `a.*.com` breaks the [profile](#certificate-profile). Under
+`TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` it is unsupported when a dNSName constraint applies. A `*`
+in a constraint is malformed. URI and email hosts take no wildcard.
+
+### Anchor certificates
+
+An anchor record built from a certificate keeps that certificate's version, validity period and
+extensions. Validation then requires:
+
+- a validity period that covers `at`, widened by `clock_skew_seconds`
+- a critical `basicConstraints` with `cA` TRUE when the certificate is version 3
+- `keyCertSign` when `keyUsage` is present, checked when the record is built
+
+RFC 5280 section 4.2.1.9 requires that extension in version 3 CA certificates. Section 6.1.1(d)
+uses only an anchor's name and key, and section 6.2 lets an application add conditions such as
+these. A v1 or v2 root has no extensions, so installing it as an anchor is what makes it a CA. An
+anchor given as a name and key has no certificate to check.
+
+### Certificate profile
+
+RFC 5280 section 6.1 describes path processing. Section 4 adds rules for the certificates
+themselves, and validation applies these by default:
+
+| Rule                                                                                                                                       | RFC 5280                         |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------- |
+| The serial number is positive and at most 20 octets                                                                                        | 4.1.2.2                          |
+| `authorityKeyIdentifier` has a `keyIdentifier`, except in a self-signed certificate                                                        | 4.2.1.1                          |
+| CA certificates have a `subjectKeyIdentifier`                                                                                              | 4.2.1.2                          |
+| Issuer certificates have a `keyUsage`                                                                                                      | 4.2.1.3                          |
+| `basicConstraints` in a CA certificate, `nameConstraints`, `policyConstraints` and `inhibitAnyPolicy` are critical                         | 4.2.1.9 to 4.2.1.11, 4.2.1.14    |
+| Key identifiers, `subjectDirectoryAttributes`, `freshestCRL`, `authorityInfoAccess`, `subjectInfoAccess` and `noRevAvail` are non-critical | 4.2.1, 4.2.2, RFC 9608 section 2 |
+| A dNSName constraint has no leading period                                                                                                 | 4.2.1.10                         |
+| Each `subjectAltName` dNSName is a host name in the preferred syntax, or `*.` before one                                                   | 4.2.1.6, RFC 9525 section 6.3    |
+| `keyUsage` suits the certificate's own key                                                                                                 | RFC 8813, RFC 9295, RFC 4055     |
+
+A violation returns `TC_X509_PATH_INVALID`. An unrecognized critical extension returns
+`TC_X509_PATH_UNSUPPORTED`. A non-critical one is ignored, whatever bytes it holds (section 4.2).
+Extensions under id-ce and id-pe must still hold DER. Section 4.1.2.2 suggests that software handle
+zero and negative serial numbers gracefully. The default is stricter.
+
+An anchor certificate follows the extension rules. Its serial number and `authorityKeyIdentifier`
+are ignored, because some widely deployed roots have serial number zero. An anchor given as a name
+and key has no certificate to check.
+
+Federal PKI CAs may leave `policyConstraints` and `inhibitAnyPolicy` non-critical (FBCA CP v3.7
+sections 7.1.7 and 7.1.10). The PIV, PIV-I, CIV and TWIC card validators accept that. Set
+`TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS` when you validate such a chain with the path API.
+
+`TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` turns off the whole table. Path processing still applies
+every constraint it finds, and an extension it cannot process still returns
+`TC_X509_PATH_UNSUPPORTED` when critical.
+
+### Exceptions
+
+These flags accept certificates the defaults reject. Each one widens what your application trusts,
+so set only what your certificates need. The CRL signer policy and OCSP requests take the same bits
+separately.
+
+| Flag                                         | Accepts                                                                                                        |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS`      | Certificates that break the [RFC 5280 profile](#certificate-profile)                                           |
+| `TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS` | Non-critical `nameConstraints`, `policyConstraints` and `inhibitAnyPolicy` extensions, which are still applied |
+| `TC_X509_PATH_ALLOW_EXPIRED_ANCHOR`          | An anchor certificate outside its validity period                                                              |
+| `TC_X509_PATH_ALLOW_NON_CA_ANCHOR`           | An anchor whose certificate says `cA` FALSE                                                                    |
+| `TC_X509_PATH_ALLOW_SHA1`                    | Signatures over SHA-1                                                                                          |
+| `TC_X509_PATH_ALLOW_WEAK_KEYS`               | RSA keys below 2048 bits and curves below 224 bits                                                             |
+
+Every binding takes the same bits and defaults to none:
+
+| Binding   | Path, CMS and CRL signer                              | OCSP                                |
+| --------- | ----------------------------------------------------- | ----------------------------------- |
+| C++       | `path_options.flags`                                  | `TC_X509_ocsp_verify_request`       |
+| Safe Rust | `PathOptions::exceptions`                             | `VerificationOptions::exceptions`   |
+| Rust FFI  | `Trust::exceptions`, `Policy::exceptions`             | `OcspPolicy::exceptions`            |
+| Python    | `Trust.exceptions`, `PathPolicy.exceptions`           | `verify_ocsp(..., exceptions=)`     |
+| .NET      | `ValidationTrust.Exceptions`, `PathPolicy.Exceptions` | the `exceptions` argument of verify |
+
+### TLS server profile
+
+`TC_X509_PATH_BASELINE_REQUIREMENTS` checks a TLS server path against the CA/Browser Forum
+[TLS Baseline Requirements](https://cabforum.org/working-groups/server/baseline-requirements/),
+version 2.3.2 of 3 December 2026. It is off by default, because PIV, TWIC and private PKI follow
+other rules. The rules run after the RFC 5280 checks, and the exception flags leave them in force.
+
+```c
+options.flags |= TC_X509_PATH_BASELINE_REQUIREMENTS;
+```
+
+C and C++ set the flag bit. Safe Rust, Rust FFI and Python set `baseline_requirements`, and .NET
+sets `BaselineRequirements`. In the host clients it is a setting of the path policy, and of the
+trust for plain certificate validation. The anchor must be built from the root certificate, so an
+anchor given as a name and key returns `TC_X509_PATH_UNSUPPORTED`. So does a build without
+`TC_ENABLE_X509_BASELINE_REQUIREMENTS` (Cargo feature `x509-baseline-requirements`). That switch is
+on in the desktop profile and the `full` target. CRL signer paths and OCSP responder paths are not
+TLS server paths and stay outside the profile. CMS, card and credential validation in the host ABI
+reject the flag.
+
+| Certificates   | Rules checked                                                                                                                                                               | Sections              |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| All            | Version 3. RSA of 2048 bits or more, divisible by 8, or P-256, P-384 or P-521, with the listed `AlgorithmIdentifier` encodings                                              | 6.1.5, 7.1.1, 7.1.3.1 |
+| Path           | Serial number above zero and below 2^159, no `issuerUniqueID` or `subjectUniqueID`. The listed signature algorithms for the issuer's key                                    | 7.1.2, 7.1.3.2        |
+| Path           | `issuer` repeats the issuing CA's encoded `subject` octet for octet                                                                                                         | 7.1.4.1               |
+| Path           | `authorityKeyIdentifier` holds only a `keyIdentifier`, equal to the issuer's `subjectKeyIdentifier`                                                                         | 7.1.2.11.1            |
+| Path           | A non-critical `cRLDistributionPoints`, also when `revocation_follows` would accept a critical one                                                                          | 7.1.2                 |
+| Root           | Critical `basicConstraints` and `keyUsage` with `keyCertSign` and `cRLSign`, a `subjectKeyIdentifier`, no `extendedKeyUsage`, a matching `authorityKeyIdentifier` if any    | 7.1.2.1               |
+| Subordinate CA | The root's CA rules. `extendedKeyUsage`, when present, has `serverAuth` and none of the refused purposes, or is `anyExtendedKeyUsage` alone                                 | 7.1.2.2, 7.1.2.10     |
+| Server         | `cA` FALSE, no `pathLenConstraint`, no `nameConstraints`                                                                                                                    | 7.1.2.7, 7.1.2.7.8    |
+| Server         | Non-critical `extendedKeyUsage` with `serverAuth`, without `anyExtendedKeyUsage`, `codeSigning`, `emailProtection`, `timeStamping`, `OCSPSigning` or precertificate signing | 7.1.2.7.10            |
+| Server         | A critical `keyUsage`, if present, that suits an RSA or EC server key                                                                                                       | 7.1.2.7.11            |
+| Server         | Exactly one reserved certificate policy and no `anyPolicy`                                                                                                                  | 7.1.2.7.9, 7.1.6.1    |
+| Server         | `subjectAltName` with only dNSName and iPAddress entries, critical exactly when the subject is empty                                                                        | 7.1.2.7.12            |
+| Server         | dNSNames of two or more labels below any wildcard, a non-numeric top label, only `xn--` reserved labels, no reverse zone or name below one from 2026-03-15                  | 3.2.2.6, 7.1.2.7.12   |
+| Server         | At most one common name of up to 64 characters, UTF8String or PrintableString, equal to a `subjectAltName` entry in its required text form                                  | 7.1.4.2, 7.1.4.3      |
+| Server         | Validity of at most 398, 200, 100 or 47 days, by `notBefore`                                                                                                                | 6.3.2                 |
+
+The profile also accepts a non-critical `nameConstraints` extension in a CA certificate (sections
+7.1.2.5.2 and 7.1.2.10.8). CRL signer and OCSP responder paths apply the default rule instead, so
+revocation checking of such a chain fails until you set
+`TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS` in the signer policy flags or OCSP `path_flags`. The
+constraints still apply.
+
+Not checked:
+
+- Public suffixes. A wildcard directly under a two-label suffix such as `*.co.uk` passes, because
+  the library ships no suffix list (section 3.2.2.6).
+- Internal names under an unregistered top-level domain, and reserved IP addresses, which need the
+  IANA registries (sections 1.6.1 and 7.1.2.7.12).
+- The Punycode content of `xn--` labels.
+- Subject names of CA certificates, subject attributes other than the common name in the server
+  certificate, and `certificatePolicies` of CA certificates.
+- `authorityInformationAccess` and `cRLDistributionPoints`, certificate transparency timestamps and
+  serial number entropy.
+- The root's serial number, signature, issuer name and unique identifiers, and its validity period
+  beyond the RFC 5280 checks. The anchor record keeps only the validity period.
+- A CA without `extendedKeyUsage` passes, since a cross-certificate may omit it.
+- OCSP responder certificates, CRL and OCSP contents and their issuance intervals.
+- Matching the requested host name against `subjectAltName` stays with the application.
+
+### Key and signature strength
+
+The PKIX RFCs set no minimum strength. The defaults follow NIST SP 800-131A Rev. 2, which limits
+verification with these to legacy use: RSA keys below 2048 bits and curves below 224 bits (Table 2),
+and SHA-1 signatures (Table 8). They apply to:
+
+- the anchor key and every subject key in the path, including the target's
+- every signature in the path, and CRL, OCSP and CMS signatures
+- the content digest of a CMS signature, which RSASSA-PSS lets differ from the signature hash
+
+DSA is deprecated here. FIPS 186-5 section 4 no longer approves it for generating signatures, and no
+build verifies a DSA signature. A certificate, CRL or OCSP response signed with DSA returns
+`UNSUPPORTED`. Key parsing still reports a DSA key as `TC_KEY_DSA`, so a caller can name it in a
+diagnostic. A DSA key below the strength limit gives `INVALID` by default.
+
+A rejected key or signature gives the same `INVALID` result as a bad signature. The anchor
+certificate's own signature is never checked, so its hash has no effect. A curve without a
+`TC_EC_curve` value is sized from its encoded point. A DSA key follows the RSA limit, and one with
+inherited parameters has no known size and is accepted as a target. Hashes other than SHA-1 are left
+to the signature provider.
 
 ## Workspace
 
@@ -142,8 +365,8 @@ Capacity fields:
 For fixed array locations, set each `TC_X509_path_workspace` field directly with capacities as
 element counts. `TC_X509_PATH_WORKSPACE_INIT` fills the workspace from arrays, including array
 members of a storage structure, and infers their capacities. Pointers lose the array size. The
-smaller name array sets the scalar capacity. [examples/x509_workspace.h](../examples/x509_workspace.h)
-uses this form.
+smaller name array sets the scalar capacity.
+[examples/x509_workspace.h](../examples/x509_workspace.h) uses this form.
 
 The validator owns the node, edge, expected-policy and summary fields. Treat them as private.
 
@@ -171,22 +394,64 @@ shared buffers, so keep those and the source snapshot alive.
 
 - `TC_X509_PATH_VALID`: the ordered-path checks succeeded and `out` is populated.
 - `TC_X509_PATH_INVALID`: the certificate encoding or path requirements failed.
-- `TC_X509_PATH_UNSUPPORTED`: a required algorithm, name rule or critical extension is missing from
-  the build.
+- `TC_X509_PATH_UNSUPPORTED`: a required algorithm, key size, name rule or critical extension is
+  missing from the build.
 - `TC_X509_PATH_LIMIT`: an input, workspace or processing limit was reached.
 - `TC_X509_PATH_ERROR`: invalid arguments or options, overlapping storage, a provider error or a
   storage source that failed to supply bytes. Invalid options, such as `options.at` or a malformed
   initial-policy OID, are reported before any work is charged.
 
+A signature whose signer key cannot be used here is `UNSUPPORTED`, for certificates, CRLs, OCSP
+and CMS:
+
+- an RSA modulus of a size the build lacks, including a length in bits that is no multiple of 8.
+  With the default [strength rule](#key-and-signature-strength), a modulus below 2048 bits is
+  `INVALID` first.
+- a key under an algorithm identifier the library does not implement, such as id-ea-rsa (2.5.8.1.1).
+  [RFC 3279 section 2.3.1](https://www.rfc-editor.org/rfc/rfc3279#section-2.3.1) assigns
+  rsaEncryption to RSA keys.
+
 A certificate reader can decode an extension that the path validator cannot process.
 For example, the general path validator returns `TC_X509_PATH_UNSUPPORTED` for a critical
-CRL distribution points, authority information access, authority key identifier,
+CRL distribution points (see below), authority information access, authority key identifier,
 subject key identifier or issuer alternative name extension. A recognized OID alone
 cannot satisfy [RFC 5280 section 4.2](https://www.rfc-editor.org/rfc/rfc5280#section-4.2).
 SCP11 peer validation also checks its protocol-specific leaf extensions.
 
+### Critical CRL distribution points
+
+RFC 5280 section 4.2.1.13 allows a critical `cRLDistributionPoints`, which only revocation checking
+processes. `TC_X509_validate` and `TC_CMS_credential_validate` check revocation themselves and
+accept it. Without revocation evidence for that certificate they report it as unsupported, under
+every revocation policy.
+
+Path validation alone returns `TC_X509_PATH_UNSUPPORTED`. If you call
+`TC_X509_path_check_revocation` on the same path next and reject every result except good, set
+`revocation_follows` in `TC_X509_path_options`. The host interface takes
+`TC_FFI_X509_PATH_REVOCATION_FOLLOWS` in `flags`, and safe Rust has
+`PathOptions::revocation_follows`.
+
 Only `VALID` authorizes the returned key under the supplied settings. Other results leave `out`
 unchanged. Workspace and provider state may change on any result. Revocation needs a separate check.
+
+## After path validation
+
+`TC_X509_PATH_VALID` says that a trusted issuer vouches for this certificate at the given time.
+Finish these checks before you act on it:
+
+- **Who it names.** Compare the certificate with the peer you meant to reach, as [RFC 9525 section
+  6](https://www.rfc-editor.org/rfc/rfc9525#section-6) requires for services. A valid certificate
+  for another host passes path validation. `example_certificate_names_host` in
+  [examples/x509_client.c](../examples/x509_client.c) does an exact DNS comparison. Cards carry
+  identifiers instead, which [credential validation](credential-validation.md) compares.
+- **Revocation.** Check [CRLs or OCSP](x509-revocation.md) for the whole path.
+- **The leaf key.** Path validation uses each issuer's key and so rejects a bad one. The target's
+  key is returned unused. Call `TC_EC_validate_public_key` on an EC key before you store it or use
+  it in key agreement. Verification and ECDH in this library repeat that check.
+- **Possession.** Have the peer sign a fresh challenge. Anyone can copy a certificate.
+
+`TC_X509_general_name_within` answers a name constraint question, where `example.com` also covers
+`a.example.com`. Use a host comparison to identify a peer.
 
 ## Client-certificate example
 

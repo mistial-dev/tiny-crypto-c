@@ -3,6 +3,7 @@
 """Check the installed C ABI from Python, Rust, and .NET."""
 
 import argparse
+import base64
 import ctypes
 import json
 import os
@@ -2848,9 +2849,11 @@ def check_x509_checks(crypto, enabled):
     lower = der("300c310a300806035504030c0161")
     longer = der("3018310a300806035504030c0141310a300806035504030c0142")
     www = der("820c7777772e746573742e6f7267")
-    domain = der("8208746573742e6f7267")
-    subtree = der("300b82092e746573742e6f7267")
-    permit = der("300fa00d300b82092e746573742e6f7267")
+    domain = der("820978746573742e6f7267")
+    subtree = der("300a8208746573742e6f7267")
+    permit = der("300ea00c300a8208746573742e6f7267")
+    # RFC 5280 section 4.2.1.10: a dNSName constraint has no leading period.
+    dotted = der("300b82092e746573742e6f7267")
     exclude = der("3028a1263024a4223020311e301c06035504030c1553796e746865746963204e455847454e2063617264")
     cases = (
         (crypto.x509_name_equal, name, lower, longer),
@@ -2893,11 +2896,21 @@ def check_x509_checks(crypto, enabled):
         return
     rejects(OverflowError, crypto.x509_name_equal, name, lower, limits, scalar_capacity=0)
     rejects(OverflowError, crypto.x509_name_equal, name, lower, limits, attribute_capacity=0)
-    expect("bare domain", crypto.x509_general_name_within(domain, subtree, limits), False)
+    expect("label boundary", crypto.x509_general_name_within(domain, subtree, limits), False)
     expect("permitted DNS", crypto.x509_name_permitted(domain, permit, limits), False)
     expect("same prefix", crypto.x509_name_within(name, longer, limits), False)
     expect("distinct CN", crypto.x509_name_equal(name, lower[:-1] + b"b", limits), False)
-    rejects(ValueError, crypto.x509_name_permitted, www, der("3011a00f") + subtree + der("3000"), limits)
+    rejects(ValueError, crypto.x509_general_name_within, www, dotted, limits)
+    # "*.test.org" lies inside test.org and only partly inside a.test.org.
+    # RFC 4985 section 4: SRVName "_mail.test.org" under the domain "test.org".
+    expect("SRVName", crypto.x509_general_name_within(
+        der("a01c06082b06010505070807a010160e5f6d61696c2e746573742e6f7267"),
+        der("3018a01606082b06010505070807a00a1608746573742e6f7267"), limits), True)
+    wildcard = der("820a2a2e746573742e6f7267")
+    expect("wildcard SAN", crypto.x509_name_permitted(wildcard, permit, limits), True)
+    rejects(NotImplementedError, crypto.x509_general_name_within, wildcard,
+            der("300c820a612e746573742e6f7267"), limits)
+    rejects(ValueError, crypto.x509_name_permitted, www, der("3010a00e") + subtree + der("3000"), limits)
     local = last.astimezone(timezone(timedelta(hours=-7)))
     expect("time order", (compare(last, later), compare(last, local), compare(later, last)), (-1, 0, 1))
     expect("signed seconds", unix(datetime(1969, 12, 31, 23, 59, 59, tzinfo=timezone.utc)), -1)
@@ -2996,6 +3009,7 @@ def check_x509_lists(crypto, enabled):
 
 
 def check_x509_trust_anchors(crypto, full):
+    from datetime import datetime, timezone
     from tiny_crypto import ParseLimits, VALIDATION_MAX_ANCHORS
     from tiny_crypto_constants import Native
 
@@ -3026,6 +3040,8 @@ def check_x509_trust_anchors(crypto, full):
                                     anchor.extensions, anchor.certificate_extensions), (None,) * 5)
     expect("absent anchor constraints", anchor.names, (None, None))
     expect("anchor flags", (anchor.policy_flags, anchor.usage, anchor.replaced_controls), (0, 0, 0))
+    expect("anchor without a certificate",
+           (anchor.certificate_version, anchor.not_before, anchor.not_after), (None,) * 3)
     pair = b"\x30\x2a" + encoded[2:] * 2
     # A list can supply more roots than one validation operation accepts.
     large = bytes.fromhex("308202b5") + encoded[2:] * 33
@@ -3054,6 +3070,9 @@ def check_x509_trust_anchors(crypto, full):
         expect("anchor name", record.name.obj is data and
                bytes(record.name).endswith(b"Synthetic NEXGEN root"), True)
         expect("anchor CRL signing", record.usage, Native.X509_ANCHOR_USAGE_CRL_SIGN)
+        expect("anchor certificate period",
+               (record.certificate_version, record.not_before, record.not_after),
+               (3, datetime(2024, 1, 1, tzinfo=timezone.utc), datetime(2028, 1, 1, tzinfo=timezone.utc)))
         expect("anchor certificate extensions borrowed", record.certificate_extensions.obj is data, True)
         public = record.public_key
         expect("anchor RSA key", (public.type, public.bits), (Native.KEY_RSA, 2048))
@@ -3171,7 +3190,59 @@ def check_piv_proofs(crypto, enabled):
             assert not transcript and not random
 
 
+def check_x509_anchor_exceptions(crypto, enabled):
+    """Replay the anchor certificate cases of issues 99, 100 and 101 with each exception.
+
+    The case certificates use ECDSA, so only the full profile runs them.
+    """
+    from datetime import timedelta
+    from tiny_crypto import (ParseLimits, PathExceptions, PathPolicy, Revocation, Trust,
+                             ValidationError)
+    from tiny_crypto_constants import Native
+
+    if not enabled:
+        return
+    sys.path.insert(0, str(CLIENTS.parent / "x509"))
+    from flat_cases import replay_cases
+
+    rejects(ValueError, PathExceptions, -1)
+    limits = ParseLimits(4096, 4096, 512, 16, 1_000_000)
+    job = crypto.path_workspace()
+    for case in replay_cases():
+        baseline = case["flags"] & Native.X509_PATH_BASELINE_REQUIREMENTS
+        exceptions = PathExceptions(case["flags"] - baseline)
+        at, target, anchors, depth = case["at"], case["target"], case["anchors"], case["depth"]
+        # The host path workspace fixes its certificate limit.
+        if case["build"] and case["max_certificates"] is None:
+            policy = PathPolicy(at, limits, skew_seconds=case["skew"], exceptions=exceptions,
+                                max_depth=depth, baseline_requirements=bool(baseline))
+            build = (job.build, target, anchors, case["candidates"], policy)
+            if case["build"] == "valid":
+                build[0](*build[1:])
+            else:
+                rejects(ValidationError, *build)
+        if not case["validate"]:
+            continue
+        # Credential validation reads these path settings from its trust inputs.
+        trust = Trust(anchors, case["candidates"], case["crls"], exceptions=exceptions,
+                      max_depth=depth, baseline_requirements=bool(baseline))
+        revocation = Revocation.REQUIRED if case["crls"] else Revocation.WHEN_AVAILABLE
+        check = lambda: crypto.validate_certificate(target, trust, at, revocation=revocation)
+        if case["validate"] == "valid":
+            check()
+        else:
+            rejects(ValidationError, check)
+    # Zero is a depth limit, so only None leaves depth unlimited.
+    anchor, candidate = case["anchors"], case["candidates"]
+    for bad in (-1, True, 1.5):
+        rejects((TypeError, ValueError, OverflowError), PathPolicy, case["at"], limits,
+                max_depth=bad)
+        rejects((TypeError, ValueError, OverflowError), Trust, anchor, candidate, max_depth=bad)
+    rejects(TypeError, Trust, anchor, candidate, baseline_requirements=1)
+
+
 def check_path_workspace(crypto, enabled, full):
+    from tiny_crypto import OcspNonceMode, OcspStatus
     from dataclasses import replace
     from datetime import datetime, timezone
     from tiny_crypto import PathCapacity, PathPolicy, ParseLimits, ValidationError
@@ -3203,10 +3274,16 @@ def check_path_workspace(crypto, enabled, full):
             Digest.SHA256, sha256(issuer[97:133]).digest(), sha256(issuer[157:427]).digest(), bytes([1]))
         assert job.ocsp_request(card, issuer, limits) == expected
         result = job.verify_ocsp(reply, card, issuer, at, limits, max_responses=1)
-        assert not result.revoked and result.produced_at == at and result.responder is None
+        assert result.status is OcspStatus.GOOD
+        assert result.produced_at == at and result.responder is None
+        # The optional mode tolerates the missing nonce of a pre-produced response.
+        assert job.verify_ocsp(reply, card, issuer, at, limits, max_responses=1, nonce=bytes(32),
+                               nonce_mode=OcspNonceMode.OPTIONAL).status is OcspStatus.GOOD
         revoked = (directory / "card-ocsp-revoked.der").read_bytes()
         status = job.verify_ocsp(revoked, card, issuer, at, limits, max_responses=1)
-        assert status.revoked and status.revoked_at.year == 2025 and status.reason == 0
+        assert status.status is OcspStatus.REVOKED
+        assert status.revoked_at.year == 2025 and status.reason == 0
+        check_ocsp_unknown(crypto, job, limits)
         rejects(ValidationError, lambda: job.verify_ocsp(
             reply, card, issuer, at, limits, max_responses=1, nonce=bytes(32)))
         rejects(ValidationError, lambda: job.verify_ocsp(
@@ -3217,6 +3294,28 @@ def check_path_workspace(crypto, enabled, full):
         rejects(ValidationError, lambda: job.verify_ocsp(reply, card, issuer, at, limits, max_responses=1))
     small = crypto.path_workspace(PathCapacity(path=1))
     rejects(OverflowError, small.validate, card, root, [issuer], policy)
+
+
+def check_ocsp_unknown(crypto, job, limits):
+    """An authenticated "unknown" is its own outcome, never good."""
+    from datetime import datetime, timezone
+    from tiny_crypto import OcspStatus, Status, Trust, ValidationError
+
+    icam = CLIENTS.parent / "vectors/x509/ocsp/icam"
+    issuer, target, unknown = ((icam / name).read_bytes() for name in
+                               ("issuer.der", "target.der", "content_signer_unknown.der"))
+    at = datetime(2026, 9, 28, 9, tzinfo=timezone.utc)
+    result = job.verify_ocsp(unknown, target, issuer, at, limits, max_responses=1,
+                             max_certificates=4, skew_seconds=300, max_age_seconds=172800)
+    assert result.status is OcspStatus.UNKNOWN and result.revoked_at is None
+    try:
+        crypto.check_path_revocation([target], 0, Trust([issuer], [issuer]), at,
+                                     responses=[unknown], max_responses=1, max_certificates=4,
+                                     skew_seconds=300, max_age_seconds=172800)
+    except ValidationError as error:
+        expect("unknown path status", error.status, Status.REVOCATION_UNKNOWN)
+    else:
+        raise AssertionError("an unknown certificate was accepted")
 
 
 def check_prepared_crl(crypto, enabled, full):
@@ -3510,6 +3609,47 @@ def check_x509_signature(crypto, enabled, *, digest_enabled=False):
     rejects(OverflowError, verify, card, issuer, limits._replace(max_input=128))
 
 
+def check_message_signatures(crypto):
+    """Verify Ed25519, Ed448 and ML-DSA through message, certificate and path calls."""
+    from datetime import datetime, timezone
+    from tiny_crypto import ParseLimits, PathPolicy, PathWorkspace
+
+    algorithms = {"ed25519": bytes.fromhex("300506032b6570"), "ed448": bytes.fromhex("300506032b6571")}
+    keys = {"ed25519": bytes.fromhex("302a300506032b6570032100"),
+            "ed448": bytes.fromhex("3043300506032b6571033a00")}
+    vectors = (CLIENTS.parent / "vectors" / "eddsa" / "rfc8032.vectors").read_text()
+    seen = set()
+    for line in vectors.splitlines():
+        fields = line.split()
+        if len(fields) != 7 or fields[0] not in algorithms or fields[0] in seen or fields[4] != "-":
+            continue
+        name, key, message, signature = fields[:4]
+        message = b"" if message == "-" else bytes.fromhex(message)
+        if not message:
+            continue
+        seen.add(name)
+        arguments = (algorithms[name], bytes.fromhex(signature), keys[name] + bytes.fromhex(key))
+        expect(name + " message", crypto.x509_verify_message((message,), *arguments), True)
+        expect(name + " altered message", crypto.x509_verify_message((message + b"!",), *arguments), False)
+        rejects(OverflowError, crypto.x509_verify_message, (message,), *arguments, work=0)
+    expect("EdDSA vectors found", sorted(seen), sorted(algorithms))
+
+    # DER certificate chains stored as C arrays for the native tests.
+    header = "".join((CLIENTS.parent / "support" / f"{family}_x509_fixtures.h").read_text()
+                     for family in ("eddsa", "mldsa"))
+    arrays = {match[1]: bytes(int(value, 16) for value in re.findall("0x[0-9a-f]{2}", match[2]))
+              for match in re.finditer(r"uint8_t (\w+)\[\] = \{(.*?)\};", header, re.S)}
+    limits = ParseLimits(8192, 8192, 4096, 32, 200_000_000)
+    policy = PathPolicy(datetime(2026, 6, 15, 12, tzinfo=timezone.utc), limits)
+    workspace = PathWorkspace(crypto)
+    for name in (*algorithms, "mldsa44", "mldsa65", "mldsa87"):
+        leaf, issuer = arrays[name + "_leaf"], arrays[name + "_ca"]
+        changed = leaf[:-1] + bytes([leaf[-1] ^ 1])
+        expect(name + " certificate", crypto.x509_verify_signature(leaf, issuer, limits), True)
+        expect(name + " altered certificate", crypto.x509_verify_signature(changed, issuer, limits), False)
+        expect(name + " path", workspace.validate(leaf, issuer, (), policy).work_used > 0, True)
+
+
 def check_x509_store(crypto, trust, certificate, at, full, *, card_only=False):
     from copy import copy
     from tiny_crypto import StaleRevisionError, Trust, TrustRecords
@@ -3610,6 +3750,84 @@ def check_x509_store(crypto, trust, certificate, at, full, *, card_only=False):
         expect("CRLs cannot grant trust", evidence.trust, None)
 
 
+def check_no_rev_avail(crypto):
+    """noRevAvail (RFC 9608) is reported apart from a checked result."""
+    from datetime import datetime
+    from tiny_crypto import Revocation, Trust, ValidationError
+
+    cases = json.loads((CLIENTS.parent / "vectors/x509/regression/cases.json").read_bytes())
+    case = next(entry for entry in cases["cases"]
+                if entry["name"] == "skipped without evidence")
+    decode = lambda name: [base64.b64decode(value) for value in case[name]]
+    at = datetime.fromisoformat(case["at"])
+    target = base64.b64decode(case["target"])
+    ca = decode("candidates")[0]
+    trust = Trust(decode("anchors"), decode("candidates"), decode("crls"))
+    report = crypto.check_path_revocation([ca, target], 0, trust, at)
+    expect("noRevAvail member", (report.revoked, report.not_available_index), (False, 1))
+    rejects(ValidationError, lambda: crypto.check_path_revocation(
+        [ca, target], 0, trust, at, require_no_rev_avail_evidence=True))
+    for revocation in (Revocation.REQUIRED, Revocation.WHEN_AVAILABLE):
+        accepted = crypto.validate_certificate(target, trust, at, revocation=revocation)
+        expect("noRevAvail accepted unchecked", accepted.revocation_checked, False)
+    rejects(ValidationError, lambda: crypto.validate_certificate(
+        target, trust, at, revocation=Revocation.REQUIRED_FOR_ALL))
+
+
+def check_civ_initial_policies(crypto):
+    """A CIV signer under another issuer's policy needs that policy in the trust.
+
+    RFC 5280 section 6.1.1 (c). The default set is id-civContentSigning."""
+    from dataclasses import replace
+    from datetime import datetime, timezone
+    from tiny_crypto import CardProfile, Revocation, Status, Trust, ValidationError
+
+    directory = CLIENTS.parent / "vectors/cms/credential"
+    root, signer, other = ((directory / name).read_bytes() for name in
+                           ("civ-root.der", "civ-signer.der", "civ-other-signer.der"))
+    at = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    civ, mine, unrelated, any_policy = map(bytes.fromhex, (
+        "2b0601040181bb5301010204", "2a0304", "2a0305", "551d2000"))
+    trust = Trust([root])
+
+    def check(certificate, *policies):
+        return crypto.validate_piv_content_signer(
+            certificate, replace(trust, initial_policies=policies), at, profile=CardProfile.CIV,
+            revocation=Revocation.WHEN_AVAILABLE)
+
+    def rejected(certificate, *policies):
+        try:
+            check(certificate, *policies)
+        except ValidationError as error:
+            expect("CIV signer policy status", error.status, Status.INVALID)
+        else:
+            raise AssertionError("a signer outside the initial policy set was accepted")
+
+    check(signer)
+    rejected(other)
+    check(other, mine)
+    check(other, any_policy)
+    check(signer, mine, civ)
+    check(other, *[mine] * 128)
+    rejected(other, unrelated)
+    rejected(signer, mine)
+    expect("initial policy snapshot", replace(trust, initial_policies=[mine]).initial_policies, (mine,))
+    rejects(OverflowError, replace, trust, initial_policies=[mine] * 129)
+    rejects(TypeError, replace, trust, initial_policies=[bytearray(mine)])
+    for malformed in (b"", bytes.fromhex("2a81")):
+        rejects(ValueError, check, other, malformed)
+    rejects(ValueError, crypto.check_path_revocation, [other], 0,
+            replace(trust, initial_policies=[mine]), at)
+    # Only plain certificate validation applies the TLS server profile.
+    bounded = replace(trust, baseline_requirements=True)
+    rejects(ValueError, crypto.validate_piv_content_signer, signer, bounded, at,
+            profile=CardProfile.CIV, revocation=Revocation.WHEN_AVAILABLE)
+    rejects(ValueError, crypto.check_path_revocation, [other], 0, bounded, at)
+    # Path revocation takes a validated path, so a depth limit has no use.
+    rejects(ValueError, crypto.check_path_revocation, [other], 0,
+            replace(trust, max_depth=0), at)
+
+
 def check_validation(crypto, full):
     from datetime import datetime, timezone
     from tiny_crypto import CardProfile, CardKey, Revocation, Trust, ValidationError
@@ -3643,6 +3861,8 @@ def check_validation(crypto, full):
         rejects(ValueError, crypto.validate_card_certificate, good, trust, at,
                 profile=CardProfile.PIV, key_reference=CardKey.CARD_AUTHENTICATION, compatibility=invalid)
     rejects(ValueError, crypto.validate_cms, good, b"*", trust, at, compatibility=Compat(16))
+    if full:
+        check_civ_initial_policies(crypto)
     if not full:
         rejects(NotImplementedError, crypto.validate_cms, good, b"*", trust, at)
         rejects(NotImplementedError, verify, good, trust, at)
@@ -3659,6 +3879,7 @@ def check_validation(crypto, full):
     rejects(OverflowError, lambda: crypto.check_path_revocation([issuer, good], 0, trust, at, work=0))
     rejects(ValidationError, lambda: crypto.check_path_revocation(
         [issuer, good], 0, Trust([root], [issuer, root]), at))
+    check_no_rev_avail(crypto)
     report = verify(good, trust, at)
     expect("trusted root", report.anchor_index, 0)
     expect("explicit CRL order", verify(good, trust, at, compatibility=Compat.CRL_THIS_UPDATE).anchor_index, 0)
@@ -3726,6 +3947,26 @@ def check_piv_inventory(crypto, fixtures, trust, at):
             expect("9E proof accepted", report.accepted, not changed)
             expect("9E proof outcome", report.first_matches[0].outcome,
                    PivCheckOutcome.FAILED if changed else PivCheckOutcome.PASSED)
+            assert next(pairs, None) is None
+
+    # Rows 11 to 17 return the signed CHUID. This one's signingCertificateV2 names another certificate.
+    other = (fixtures.parents[2] / "cms/credential/other-certificate-chuid.bin").read_bytes()
+    parts = [other[start:start + 256] for start in range(0, len(other), 256)]
+    left = [f"{len(part) % 256:02x}" for part in parts]
+    rows = lines[3:77] + lines[106:109]
+    rows[8:15] = [f"00c00000{size} {part.hex()}{status}" for part, size, status in
+                  zip(parts, left, ["61" + size for size in left[1:]] + ["9000"])]
+    for unchecked in (False, True):
+        pairs, transport = replay(rows)
+        with crypto.piv_link(transport, exchanges=100) as link:
+            link.select(PivApplication.TWIC)
+            report = link.prove_keys(
+                PivProofKeys.CARD_AUTHENTICATION, PivKeyPolicy(at, CardProfile.TWIC_NEXGEN),
+                [PivRequirementCheck(PivCheckKind.KEY_PROOF, 0x9e),
+                 PivRequirementCheck(PivCheckKind.CHUID)], trust,
+                entropy=lambda n: bytes(0x5a ^ i for i in range(n)),
+                allow_unchecked_signing_certificate=unchecked)
+            expect("signing-certificate key proof", report.accepted, unchecked)
             assert next(pairs, None) is None
 
 
@@ -3841,6 +4082,22 @@ def check_nexgen_validation(crypto, *, card_only):
                                               profile=CardProfile.TWIC_NEXGEN, schema=schema, **kwargs)
 
     expect("signed CHUID", credential().revocation_checked, True)
+    # This CHUID's signingCertificateV2 names another certificate.
+    other = (fixtures.parents[2] / "cms/credential/other-certificate-chuid.bin").read_bytes()
+    mismatched = (capture[0], PivResponse(0x3000, other))
+    for unchecked in (False, True):
+        options = dict(allow_unchecked_signing_certificate=unchecked)
+        checked = crypto.check_piv_card(app, profile, mismatched, rules, store, when, **options)
+        expect("signing-certificate card check", checked.accepted, unchecked)
+    def validate_other(**options):
+        return crypto.validate_piv_credential(card, other, store, when, profile=CardProfile.TWIC_NEXGEN,
+                                              schema=schema, **options)
+    rejects(ValidationError, validate_other)
+    expect("signing-certificate opt-out",
+           validate_other(allow_unchecked_signing_certificate=True).revocation_checked, True)
+    rejects(TypeError, lambda: validate_other(allow_unchecked_signing_certificate=1))
+    rejects(TypeError, lambda: crypto.check_piv_card(
+        app, profile, capture, rules, store, when, allow_unchecked_signing_certificate=1))
     security_bytes = read("piv-security")
     inventory = [(0x3000, read("piv-signed-chuid")[4:]), (0x6010, read("piv-fingerprint")[4:]),
                  (0xdb00, read("piv-discovery")[2:]), (0x6030, read("piv-face")[4:]),
@@ -4567,6 +4824,67 @@ def check_der(crypto, full):
     rejects(TypeError, crypto.der_sequence, bytearray(sequence))
 
 
+def check_cms_signer_rules(crypto, full):
+    """Signer rules replayed from tests/vectors/cms/signer."""
+    from datetime import datetime, timezone
+
+    from tiny_crypto import (CmsAttributeEncoding, CmsAttributeOids, CmsInput,
+                             CmsOtherAttributes, ParseLimits, Trust, ValidationError)
+
+    if not full:
+        return
+    directory = CLIENTS.parent / "vectors/cms/signer"
+
+    def read(name):
+        return (directory / name).read_bytes()
+
+    # The CRL signer is found among the candidates, so the root is listed there too.
+    trust = Trust((read("root.cer"),), (read("root.cer"),), (read("root.crl"),))
+    at = datetime(2026, 6, 1, tzinfo=timezone.utc)
+    data = bytes.fromhex("2a864886f70d010701")
+
+    def validate(name, **options):
+        return crypto.validate_cms(read(name), data, trust, at, **options)
+
+    expect("signing CMS signer", validate("signing.p7s").revocation_checked, True)
+    # RFC 8550 section 4.4.2: keyAgreement alone cannot sign a message.
+    rejects(ValidationError, validate, "key-agreement.p7s")
+    expect("signer keyUsage opt-out",
+           validate("key-agreement.p7s", allow_any_signer_key_usage=True).revocation_checked, True)
+    rejects(TypeError, lambda: validate("signing.p7s", allow_any_signer_key_usage=1))
+
+    # RFC 5035 and RFC 6211 attributes are compared with the signer.
+    unchecked = {"allow_unchecked_signing_certificate": True}
+    expect("bound CMS signer", validate("bound.p7s").revocation_checked, True)
+    rejects(ValidationError, validate, "certificate-mismatch.p7s")
+    expect("signing-certificate opt-out",
+           validate("certificate-mismatch.p7s", **unchecked).revocation_checked, True)
+    rejects(ValidationError, lambda: validate("algorithm-mismatch.p7s", **unchecked))
+    rejects(TypeError, lambda: validate("bound.p7s", allow_unchecked_signing_certificate=1))
+
+    limits = ParseLimits(8192, 8192, 256, 24, 1_000_000)
+    attributes = crypto.cms_signed_attributes(
+        bytes(crypto.cms_signer_info(read("bound.signer"), limits).signed_attributes), limits,
+        encoding=CmsAttributeEncoding.DER, oids=CmsAttributeOids.CMS,
+        other=CmsOtherAttributes.SKIP_LISTED)
+    expect("bound CMS attributes",
+           (attributes.signing_certificate, attributes.signing_certificate_v2 is not None,
+            attributes.algorithm_protection is not None), (None, True, True))
+
+    def verify(name, **options):
+        return crypto.cms_signer_verify(read(name), data, read("signer.spki"), b"signer rules",
+                                        CmsInput.RAW, limits, **options)
+
+    signing, other = read("signing.cer"), read("key-agreement.cer")
+    expect("bound signature", verify("bound.signer", signer_certificate=signing), True)
+    # The other certificate holds the same key, so only the attribute rejects it.
+    expect("substituted certificate", verify("bound.signer", signer_certificate=other), False)
+    rejects(NotImplementedError, verify, "bound.signer")
+    expect("unchecked signature", verify("bound.signer", **unchecked), True)
+    expect("algorithm protection",
+           verify("algorithm-mismatch.signer", signer_certificate=signing), False)
+
+
 def check_cms_attributes(crypto, full):
     import hashlib
     from datetime import datetime, timezone
@@ -5055,6 +5373,7 @@ def check_crypto_python(path, enabled, full):
     check_x509_lists(crypto, full)
     check_piv_proofs(crypto, full)
     check_path_workspace(crypto, full, full)
+    check_x509_anchor_exceptions(crypto, full)
     check_prepared_crl(crypto, full, full)
     check_x509_crl(crypto, full)
     check_x509_ocsp(crypto, full)
@@ -5080,6 +5399,7 @@ def check_crypto_python(path, enabled, full):
     check_piv_security(crypto, full)
     check_der(crypto, full)
     check_cms(crypto, full)
+    check_cms_signer_rules(crypto, full)
     check_cms_attributes(crypto, full)
     check_ccl_storage(crypto, full)
     check_twic_ccl(crypto, full)
@@ -5107,6 +5427,10 @@ def check_crypto_python(path, enabled, full):
             second = cbc.update(bytes.fromhex("05b156e274039793"))
             expect("Blowfish CBC split decrypt", first + second, b"7654321 Now is t")
         key = bytes.fromhex("567826b8da8e768432a9548dbe4aa3a0")
+        # TC_LRP_init rejects an updated key index above 3 for every host operation.
+        rejects(ValueError, crypto.lrp_eval, key, 4, b"", 0)
+        rejects(ValueError, crypto.lrp_cmac, key, 4, b"")
+        rejects(ValueError, crypto.lrp_crypt, key, 4, 0, Direction.ENCRYPT, bytearray(16))
         expect("LRP evaluation", crypto.lrp_eval(key, 2, bytes.fromhex("1359"), 4),
                bytes.fromhex("1ba2c0c578996bc497dd181c6885a9dd"))
         data = bytearray(32)
@@ -5747,6 +6071,11 @@ def check_external_clients(path, link_dir, mode, loader_variable, dotnet_output)
 
     with tempfile.TemporaryDirectory(prefix="tc-ffi-smoke-") as directory:
         scratch = Path(directory)
+        sys.path.insert(0, str(CLIENTS.parent / "x509"))
+        import flat_cases
+        anchor_file = scratch / "x509-anchor-cases.txt"
+        anchor_file.write_text(flat_cases.lines())
+        environment["TC_X509_ANCHOR_CASES"] = str(anchor_file)
         rust = scratch / ("rust-smoke.exe" if sys.platform == "win32" else "rust-smoke")
         subprocess.run(
             ["rustc", "--edition=2021", "-D", "warnings", "-L", f"native={link_dir}",
@@ -5883,6 +6212,9 @@ def main():
         check_tdea_python(path, args.mode == "full")
         check_scp03_python(path, enabled)
         check_python_buffers()
+        if args.mode == "full":
+            from tiny_crypto import Crypto
+            check_message_signatures(Crypto(path))
         check_scp11_python(path, enabled)
     check_external_clients(path, link_dir, args.mode, loader_variable, args.dotnet_output)
     print(f"Python, Rust, and .NET passed the {args.mode} installed ABI smoke test")

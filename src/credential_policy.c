@@ -124,7 +124,9 @@ static int credential_twic_profile(TC_PIV_card_profile profile)
 }
 
 /* For PIV and PIV-I, the same effective policy set must constrain the
- * signer and its PKIX path. The registered sets contain at most two OIDs. */
+ * signer and its PKIX path. The registered sets contain at most two OIDs.
+ * CIV defaults to CertiPath id-civContentSigning. Caller initial policies
+ * replace that default and constrain the PKIX path alone. */
 static TC_TLV_result prepare_signer_policy(TC_PIV_card_profile profile,
                                            TC_PIV_oid_profile purpose_oids,
                                            const TC_X509_path_options* path,
@@ -144,7 +146,11 @@ static TC_TLV_result prepare_signer_policy(TC_PIV_card_profile profile,
   } else if (profile == TC_PIVI_CARD) {
     /* FBCA (.20) or Common Policy (.47) content-signing policy. */
     required = tc_pivi_content_signing_policy_oids(&required_count);
-  } else if (profile != TC_CIV_CARD) {
+  } else if (profile == TC_CIV_CARD) {
+    if (!path->initial_policy_count)
+      required = tc_civ_content_signing_policy_oid();
+    required_count = required != NULL;
+  } else {
     return TC_TLV_OK;
   }
 
@@ -176,7 +182,8 @@ static TC_TLV_result prepare_signer_policy(TC_PIV_card_profile profile,
   }
 
   if (!required_count) {
-    /* CIV policy mappings and anyPolicy are processed by PKIX validation. */
+    /* Caller CIV policies, mappings and anyPolicy are processed by PKIX
+     * validation. */
     scan->explicit_policy = !unrestricted;
   } else {
     if (unrestricted) {
@@ -222,7 +229,7 @@ static TC_TLV_result check_signer_policy(const TC_X509_certificate* signer,
     policy->flags |= TC_X509_PATH_REQUIRE_EXPLICIT_POLICY;
   policy->key_usage |= TC_KEY_USAGE_DIGITAL_SIGNATURE;
   policy->flags |= TC_X509_PATH_REQUIRE_KEY_USAGE | TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE |
-                   TC_X509_PATH_INHIBIT_ANY_PURPOSE;
+                   TC_X509_PATH_INHIBIT_ANY_PURPOSE | TC_CREDENTIAL_PATH_EXCEPTIONS;
   return TC_TLV_OK;
 }
 

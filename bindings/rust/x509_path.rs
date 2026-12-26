@@ -4,7 +4,7 @@
 use super::{
     ffi,
     parse::{check, span, spans, workspace, Error, ParseLimits, Storage, BAD_LAYOUT},
-    validation::{Records, UtcTime},
+    validation::{set_max_depth, PathExceptions, Records, UtcTime},
 };
 
 /// Element capacities for one reusable arena.
@@ -59,8 +59,22 @@ pub struct Policy<'a> {
     pub purpose: &'a [u8],
     /// Key usage bits required in the target certificate. Zero disables this requirement.
     pub key_usage: u16,
-    /// Options controlling policy evaluation.
+    /// `TC_X509_PATH_*` bits. Add `TC_FFI_X509_PATH_REVOCATION_FOLLOWS` only when
+    /// revocation of the same path is checked next and every result but good
+    /// rejects it. It accepts a critical cRLDistributionPoints extension.
     pub flags: u32,
+    /// Certificate checks this path may skip.
+    pub exceptions: PathExceptions,
+    /// Most intermediates the path may hold, or `None` for no limit. The target
+    /// and self-issued intermediates are left out, so `Some(0)` means the anchor
+    /// issued the target (RFC 5280 section 6.1.4(l)).
+    pub max_depth: Option<usize>,
+    /// Require a TLS server path that follows the CA/Browser Forum TLS Baseline
+    /// Requirements 2.3.2 (`TC_X509_PATH_BASELINE_REQUIREMENTS` in x509_path.h).
+    /// A bare name and key anchor is unsupported. Exceptions leave these rules in
+    /// force. Public suffixes, internal names, reserved addresses, revocation and
+    /// host name matching are not covered.
+    pub baseline_requirements: bool,
     /// Clock difference allowed by the time checks, in seconds.
     pub skew_seconds: u32,
     /// Policy identifiers accepted at the start of validation.
@@ -76,6 +90,9 @@ impl Policy<'_> {
             purpose: &[],
             key_usage: 0,
             flags: 0,
+            exceptions: PathExceptions::NONE,
+            max_depth: None,
+            baseline_requirements: false,
             skew_seconds: 0,
             initial_policies: &[],
         }
@@ -209,6 +226,8 @@ impl Workspace {
             ] = policy.at.fields();
             trust.key_usage = policy.key_usage.into();
             trust.purpose = span(policy.purpose);
+            trust.path_flags = policy.exceptions.bits();
+            set_max_depth(trust, policy.max_depth);
             // SAFETY: The workspace is exclusive. All DER inputs and policy
             // slices stay alive until their borrowed result fields are copied.
             check(unsafe {
@@ -220,7 +239,9 @@ impl Workspace {
                     span(spki),
                     initial.as_ptr(),
                     initial.len(),
-                    policy.flags,
+                    policy.flags
+                        | (u32::from(policy.baseline_requirements)
+                            * ffi::constants::X509_PATH_BASELINE_REQUIREMENTS as u32),
                     policy.skew_seconds,
                     policy.limits.native(),
                     policy.limits.work,
@@ -249,6 +270,29 @@ impl Workspace {
     }
 }
 
+/// Certificate status an authenticated responder asserted.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OcspStatus {
+    /// The responder asserts good status.
+    Good,
+    /// The responder reports the certificate revoked.
+    Revoked,
+    /// The responder does not know the certificate (RFC 6960 section 2.2).
+    Unknown,
+}
+
+/// How a response without the expected nonce is treated.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum OcspNonceMode {
+    /// An expected nonce must be echoed by the response.
+    #[default]
+    Required,
+    /// Accept a missing nonce and reject a wrong one (RFC 9919 section 5). An
+    /// older response without a nonce can be replayed until the time checks
+    /// reject it.
+    Optional,
+}
+
 /// Bound responder search and freshness for one OCSP response.
 pub struct OcspPolicy<'a> {
     /// Time at which to evaluate the supplied evidence.
@@ -263,18 +307,23 @@ pub struct OcspPolicy<'a> {
     pub candidates: &'a [&'a [u8]],
     /// Nonce carried in this exchange.
     pub nonce: &'a [u8],
+    /// Treatment of a response without the nonce. Applies when nonce is not empty.
+    pub nonce_mode: OcspNonceMode,
     /// Clock difference allowed by the time checks, in seconds.
     pub skew_seconds: u32,
     /// Maximum accepted age of revocation evidence, in seconds.
     pub max_age_seconds: u32,
+    /// Exceptions for the response signature and the delegated responder's path.
+    pub exceptions: PathExceptions,
 }
 
-/// Authenticated certificate status. A delegated responder without nocheck
-/// needs a separate revocation check before relying on a good result.
+/// Authenticated certificate status. Accept a certificate only for
+/// [OcspStatus::Good]. A delegated responder without nocheck needs a separate
+/// revocation check before relying on it.
 #[derive(Debug)]
 pub struct VerifiedOcsp {
-    /// Whether the verified response marks the certificate revoked.
-    pub revoked: bool,
+    /// Status the responder asserts.
+    pub status: OcspStatus,
     /// Time the responder signed the OCSP response.
     pub produced_at: UtcTime,
     /// Time for which the issuer asserted this status.
@@ -358,6 +407,7 @@ impl Workspace {
                 trust.minute,
                 trust.second,
             ] = policy.at.fields();
+            trust.path_flags = policy.exceptions.bits();
             // SAFETY: The job and both outputs are exclusive. All input DER stays
             // live while reading the borrowed delegate certificate below.
             check(unsafe {
@@ -367,6 +417,10 @@ impl Workspace {
                     span(certificate),
                     trust,
                     span(policy.nonce),
+                    match policy.nonce_mode {
+                        OcspNonceMode::Required => ffi::constants::X509_OCSP_NONCE_REQUIRED,
+                        OcspNonceMode::Optional => ffi::constants::X509_OCSP_NONCE_OPTIONAL,
+                    } as u32,
                     policy.skew_seconds,
                     policy.max_age_seconds,
                     policy.max_responses,
@@ -379,11 +433,13 @@ impl Workspace {
                 )
             })
         })?;
-        let revoked = match narrow::<i32>(row[0])? {
-            ffi::constants::X509_REVOCATION_GOOD => false,
-            ffi::constants::X509_REVOCATION_REVOKED => true,
+        let status = match narrow::<i32>(row[0])? {
+            ffi::constants::X509_REVOCATION_GOOD => OcspStatus::Good,
+            ffi::constants::X509_REVOCATION_REVOKED => OcspStatus::Revoked,
+            ffi::constants::X509_REVOCATION_UNKNOWN => OcspStatus::Unknown,
             _ => return Err(BAD_LAYOUT),
         };
+        let revoked = status == OcspStatus::Revoked;
         let responder = if delegate.length == 0 {
             None
         } else {
@@ -394,7 +450,7 @@ impl Workspace {
             Some(unsafe { std::slice::from_raw_parts(delegate.data, delegate.length) }.to_vec())
         };
         Ok(VerifiedOcsp {
-            revoked,
+            status,
             produced_at: UtcTime::from_fields(&row[1..7])?,
             this_update: UtcTime::from_fields(&row[7..13])?,
             next_update: flag(row[25])?

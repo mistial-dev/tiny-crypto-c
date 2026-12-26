@@ -14,6 +14,37 @@ def seq(*values):
     return tlv(0x30, b"".join(values))
 
 
+def integer(value):
+    """An INTEGER in its shortest form (X.690 section 8.3)."""
+    magnitude = value if value >= 0 else ~value
+    return tlv(2, value.to_bytes(magnitude.bit_length() // 8 + 1, "big", signed=True))
+
+
+def oid(dotted):
+    """An OBJECT IDENTIFIER from its dotted form (X.690 section 8.19)."""
+    first, second, *rest = map(int, dotted.split("."))
+    contents = bytearray()
+    for arc in (first * 40 + second, *rest):
+        group = [arc & 0x7f]
+        while arc := arc >> 7:
+            group.append(0x80 | arc & 0x7f)
+        contents += bytes(reversed(group))
+    return tlv(6, bytes(contents))
+
+
+def elements(data):
+    """Split DER contents into (tag, encoded, value) triples. One-byte tags."""
+    result = []
+    while data:
+        tag, length, header = data[0], data[1], 2
+        if length & 0x80:
+            header += length & 0x7f
+            length = int.from_bytes(data[2:header], "big")
+        result.append((tag, data[:header + length], data[header:header + length]))
+        data = data[header + length:]
+    return result
+
+
 def name(value=b"Example", tag=0x0c):
     return seq(tlv(0x31, seq(tlv(6, bytes.fromhex("550403")), tlv(tag, value))))
 

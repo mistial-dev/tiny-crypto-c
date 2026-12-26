@@ -91,7 +91,9 @@ tc_x509_crl_signer_check(const TC_X509_crl* crl, const TC_X509_certificate* sign
  * signer policy, including the signer's EKU/purpose. cRLSign is added to
  * required usage. A v3 signer certificate must carry keyUsage with cRLSign
  * (RFC 10007 section 4). v1 and v2 signers skip the keyUsage check.
- * CRL scope/freshness and signer revocation are separate. Parsed signer metadata
+ * CRL scope/freshness and signer revocation are separate. The caller must check
+ * signer revocation, because the path accepts a critical cRLDistributionPoints.
+ * The key and hash strength rules of options apply to the CRL signature. Parsed signer metadata
  * must match its unchanged encoded bytes. All inputs, scratch, work and output
  * are disjoint. Work is shared/consumed on failure. out changes only on VALID.
  * Result spans borrow inputs/path workspace. anchor_index uses source indexing. */
@@ -176,7 +178,8 @@ TC_TLV_result tc_x509_crl_find(const TC_X509_crl* crl, const TC_X509_crl_extensi
                                const tc_x509_crl_decode* decode, TC_X509_crl_match* out);
 /* Base/delta pairing (5.2.4, 6.3.3(c)): issuer, IDP, AKID and number range.
  * AKIDs may be absent on both sides. Signatures must still bind both CRLs to
- * the same validated key. Freshness is checked separately. Parsed/disjoint input
+ * the same validated key. Freshness is checked separately. A delta without
+ * cRLNumber passes, and the caller must refuse to combine it. Parsed/disjoint input
  * contract. compatible changes only on OK. Scratch/work are provisional. */
 TC_TLV_result tc_x509_crl_delta_compatible(const TC_X509_crl* base,
                                            const TC_X509_crl_extensions* base_info,
@@ -266,6 +269,13 @@ TC_TLV_result tc_x509_crl_evidence_add(TC_X509_crl_evidence* evidence, uint16_t 
  * Input/output are disjoint. Output changes only on OK. */
 TC_TLV_result tc_x509_crl_evidence_status(const TC_X509_crl_evidence* evidence,
                                           TC_X509_revocation_status* out);
+/* Keep in *best the revocation that is reported when several apply, such as
+ * two signing keys of one issuer name (issue #113): the earlier revocation
+ * date, then a reason other than certificateHold, then the lower reason code,
+ * then a match with an invalidity date, then the earlier one. The choice is
+ * independent of the order of the calls. A candidate with found 0 changes
+ * nothing. Both are parsed matches. */
+TC_TLV_result tc_x509_crl_match_prefer(const TC_X509_crl_match* candidate, TC_X509_crl_match* best);
 /* Compare reason coverage and reported revocation fields, ignoring unused dates.
  * Inputs are parsed evidence. equal changes only on OK. */
 TC_TLV_result tc_x509_crl_evidence_equal(const TC_X509_crl_evidence* left,
@@ -316,7 +326,8 @@ TC_TLV_result tc_x509_crl_query_matches(const tc_x509_crl_revoked_entry* entry,
                                         const TC_TLV_limits* limits,
                                         const tc_pki_tree_workspace* tree,
                                         const TC_X509_name_workspace* names, int* matched);
-/* Verify a selected CRL pair's signatures under signer. */
+/* Verify a selected CRL pair's signatures under signer. INVALID for a pair that
+ * cannot be combined, including a delta without cRLNumber. */
 TC_TLV_result tc_x509_crl_selected_authenticate(const tc_x509_crl_selected* selected,
                                                 const TC_X509_certificate* signer,
                                                 const TC_X509_signature_provider* provider,

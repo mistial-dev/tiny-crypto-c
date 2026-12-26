@@ -18,6 +18,7 @@ static inline TC_TLV_result tc_pki_contents_reader(TC_TLV_reader* reader, TC_byt
 /* Final arc of the RFC 5280 id-ce extensions (2.5.29.n), as returned by
  * tc_pki_extension_id. Encoded OIDs are 55 1D n. */
 enum {
+  TC_PKI_EXT_SUBJECT_DIRECTORY_ATTRIBUTES = 9,
   TC_PKI_EXT_SUBJECT_KEY_IDENTIFIER = 14,
   TC_PKI_EXT_KEY_USAGE = 15,
   TC_PKI_EXT_SUBJECT_ALT_NAME = 17,
@@ -37,7 +38,8 @@ enum {
   TC_PKI_EXT_POLICY_CONSTRAINTS = 36,
   TC_PKI_EXT_EXTENDED_KEY_USAGE = 37,
   TC_PKI_EXT_FRESHEST_CRL = 46,
-  TC_PKI_EXT_INHIBIT_ANY_POLICY = 54
+  TC_PKI_EXT_INHIBIT_ANY_POLICY = 54,
+  TC_PKI_EXT_NO_REV_AVAIL = 56 /* RFC 9608 section 2 */
 };
 
 static inline TC_TLV_result tc_pki_next(TC_TLV_reader* reader, unsigned tag,
@@ -206,13 +208,16 @@ TC_TLV_result tc_x509_basic_constraints_read(TC_bytes value, const TC_TLV_limits
 TC_TLV_result tc_x509_key_usage_read(TC_bytes value, const TC_TLV_limits* limits, uint16_t* out);
 
 /* TC_X509_certificate_names_check with the subjectAltName value supplied.
- * san.data is NULL when the certificate has no subjectAltName. */
+ * san.data is NULL when the certificate has no subjectAltName.
+ * profile_violations reads a leading-period dNSName constraint as "proper
+ * subdomains only" and is otherwise 0. */
 TC_TLV_result tc_x509_certificate_names_check_san(const TC_X509_certificate* certificate,
                                                   TC_bytes san,
                                                   const TC_X509_name_constraints* constraints,
                                                   const TC_TLV_limits* limits,
                                                   const TC_X509_constraint_workspace* workspace,
-                                                  size_t* work, int* permitted);
+                                                  size_t* work, int profile_violations,
+                                                  int* permitted);
 /* Read the next RFC 5280 PolicyInformation from reader and charge its
  * fields to the reader's budget. qualifiers keeps the complete SEQUENCE
  * encoding and is {NULL, 0} when absent. reader and out change only on OK. */

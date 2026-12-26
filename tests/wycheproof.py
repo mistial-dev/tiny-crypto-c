@@ -56,6 +56,16 @@ def signature_digest(hash_name, message):
     return hashlib.new(name, message).hexdigest()
 
 
+def ecdsa_fields(curve, point, digest, signature):
+    """Return the input fields of one ECDSA reader line, all values hexadecimal."""
+    return [curve, point, digest, signature or "-"]
+
+
+def rsa_signature_fields(scheme, modulus, exponent, sha, mgf_sha, salt, digest, signature):
+    """Return the input fields of one RSA signature reader line."""
+    return [scheme, modulus, exponent, sha, mgf_sha, str(salt), digest, signature or "-"]
+
+
 def ecdsa_records(document, curve, hash_name, encoding="p1363"):
     types = {"p1363": "EcdsaP1363Verify", "der": "EcdsaVerify"}
     if encoding not in types:
@@ -70,12 +80,58 @@ def ecdsa_records(document, curve, hash_name, encoding="p1363"):
             if case["result"] not in ("valid", "invalid"):
                 raise AssertionError("Unexpected ECDSA verdict")
             digest = signature_digest(hash_name, bytes.fromhex(case["msg"]))
-            records.append(f"{curve} {group['publicKey']['uncompressed']} {digest} "
-                           f"{case['sig'] or '-'} {case['result']} {case['tcId']}")
+            records.append(" ".join(
+                ecdsa_fields(curve, group["publicKey"]["uncompressed"], digest, case["sig"])
+                + [case["result"], str(case["tcId"])]))
             counts[case["result"]] += 1
     if sum(counts.values()) != document["numberOfTests"] or set(counts) != {"valid", "invalid"}:
         raise AssertionError("Incomplete ECDSA coverage")
     return "\n".join(records) + "\n", counts
+
+
+def signature_records(document, algorithm, name, public_key):
+    """Records in the format of tests/support/signature_vectors.h, one per case.
+
+    public_key(group) returns the key in hex and rejects an unexpected group."""
+    counts, records = Counter(), []
+    for group in document["testGroups"]:
+        key = public_key(group)
+        for case in group["tests"]:
+            if case["result"] not in ("valid", "invalid"):
+                raise AssertionError(f"Unexpected {name} verdict")
+            records.append(f"{algorithm} {key} {case['msg'] or '-'} {case['sig'] or '-'} "
+                           f"{case.get('ctx') or '-'} {case['result']} {case['tcId']}")
+            counts[case["result"]] += 1
+    if sum(counts.values()) != document["numberOfTests"] or set(counts) != {"valid", "invalid"}:
+        raise AssertionError(f"Incomplete {name} coverage")
+    return "\n".join(records) + "\n", counts
+
+
+def eddsa_records(document, algorithm):
+    """Records for tests/eddsa/test.c: every case, with an empty Ed448 context."""
+    if document["algorithm"] != "EDDSA":
+        raise AssertionError("Unexpected EdDSA algorithm")
+
+    def public_key(group):
+        key = group["publicKey"]
+        if group["type"] != "EddsaVerify" or key["curve"] != "edwards" + algorithm[2:]:
+            raise AssertionError("Unexpected EdDSA group")
+        return key["pk"]
+
+    return signature_records(document, algorithm, "EdDSA", public_key)
+
+
+def mldsa_records(document, parameter_set):
+    """Records for tests/mldsa/verify.c: every case with its context."""
+    if document["algorithm"] != f"ML-DSA-{parameter_set}":
+        raise AssertionError("Unexpected ML-DSA algorithm")
+
+    def public_key(group):
+        if group["type"] != "MlDsaVerify":
+            raise AssertionError("Unexpected ML-DSA group")
+        return group["publicKey"]
+
+    return signature_records(document, f"ml-dsa-{parameter_set}", "ML-DSA", public_key)
 
 
 AEAD_SIZE_ERRORS = {"InvalidNonceSize", "InvalidTagSize", "InsecureTagSize", "ZeroLengthIv"}
@@ -230,7 +286,7 @@ ECDSA_EXCLUSIONS = {
 }
 
 
-def rsa_signature_records(document, exclusions=None):
+def rsa_signature_records(document, exclusions=None, widths=(1024, 2048, 3072, 4096)):
     schemes = {"RSASSA-PSS": ("pss", "RsassaPssVerify"),
                "RSASSA-PKCS1-v1_5": ("v15", "RsassaPkcs1Verify")}
     if document["algorithm"] not in schemes:
@@ -246,7 +302,7 @@ def rsa_signature_records(document, exclusions=None):
         for case in group["tests"]:
             if case["result"] not in ("valid", "invalid", "acceptable"):
                 raise AssertionError("Unexpected RSA signature verdict")
-        if bits not in (1024, 2048, 3072, 4096) or sha not in hashes or mgf != "MGF1" or mgf_sha not in hashes:
+        if bits not in widths or sha not in hashes or mgf != "MGF1" or mgf_sha not in hashes:
             if exclusions is None:
                 raise AssertionError("Unsupported RSA signature parameters")
             amount = len(group["tests"])
@@ -272,9 +328,10 @@ def rsa_signature_records(document, exclusions=None):
                     raise AssertionError("Unreviewed acceptable RSA signature")
                 expected = "invalid"
             digest = hashlib.new(sha.lower().replace("-", ""), bytes.fromhex(case["msg"])).hexdigest()
-            signature = bytes.fromhex(case["sig"]).hex() or "-"
-            records.append(" ".join([scheme] + components + [sha, mgf_sha, str(salt),
-                digest, signature, expected, str(case["tcId"])]))
+            signature = bytes.fromhex(case["sig"]).hex()
+            records.append(" ".join(rsa_signature_fields(
+                scheme, *components, sha, mgf_sha, salt, digest, signature)
+                + [expected, str(case["tcId"])]))
             counts[verdict] += 1
     if sum(counts.values()) + excluded != document["numberOfTests"]:
         raise AssertionError("Incomplete RSA signature coverage")
@@ -453,6 +510,11 @@ def main():
     parser.add_argument("--rsa-oaep-key-size", type=int, action="append", default=[],
                         choices=OAEP_KEY_SIZES,
                         help="Run only OAEP groups of this modulus size (repeatable)")
+    parser.add_argument("--ed25519-reader", type=Path, action="append", default=[])
+    parser.add_argument("--ed448-reader", type=Path, action="append", default=[])
+    parser.add_argument("--mldsa44-reader", type=Path, action="append", default=[])
+    parser.add_argument("--mldsa65-reader", type=Path, action="append", default=[])
+    parser.add_argument("--mldsa87-reader", type=Path, action="append", default=[])
     parser.add_argument("--kmac-reader", type=Path, action="append", default=[])
     parser.add_argument("--cmac-reader", type=Path, action="append", default=[])
     parser.add_argument("--hmac-reader", type=Path, action="append", default=[])
@@ -461,14 +523,17 @@ def main():
                         help="AES-KW/KWP reader for one KEK size (one each for 128, 192, 256)")
     parser.add_argument("--keywrap-dynamic-reader", type=Path, action="append", default=[],
                         help="AES-KW/KWP reader that receives every KEK size")
+    parser.add_argument("--rsa-signature-8192-reader", type=Path)
     args = parser.parse_args()
     if args.shard and not (args.rsa_oaep_reader or args.primality_reader):
         parser.error("--shard requires an OAEP or primality reader")
     if not any((args.ec_reader, args.ec_extended_reader, args.ecdsa_reader, args.ecdsa_extended_reader,
                 args.rsa_signature_reader,
-                args.rsa_pss_spki_reader, args.rsa_generation_reader, args.primality_reader,
+                args.rsa_signature_8192_reader, args.rsa_pss_spki_reader, args.rsa_generation_reader, args.primality_reader,
                 args.rsa_oaep_reader, args.kmac_reader, args.cmac_reader, args.hmac_reader,
-                args.aead_reader, args.keywrap_reader, args.keywrap_dynamic_reader)):
+                args.aead_reader, args.keywrap_reader, args.keywrap_dynamic_reader,
+                args.ed25519_reader, args.ed448_reader,
+                args.mldsa44_reader, args.mldsa65_reader, args.mldsa87_reader)):
         parser.error("At least one reader is required")
     vectors = args.vectors / "testvectors_v1"
     available_names = {path.name for path in vectors.glob("*.json")}
@@ -554,6 +619,23 @@ def main():
             if totals != {"valid": 1809, "invalid": 3271, "acceptable": 10}:
                 raise AssertionError(f"RSA signature verdicts changed: {totals}")
             print(f"RSA signatures tested: {dict(totals)}; out-of-scope parameters: {dict(exclusions)}", flush=True)
+        if args.rsa_signature_8192_reader:
+            # A reader built with TC_RSA_ENABLE_VERIFY_8192. The default readers
+            # count these groups among RSA_SIGNATURE_EXCLUSIONS.
+            totals = Counter()
+            for name in names_all:
+                if not name.startswith("rsa_signature_8192_") or not name.endswith("_test.json"):
+                    continue
+                records, counts = rsa_signature_records(json.loads(read(name)), widths=(8192,))
+                fixture = Path(temporary) / "rsa-signatures-8192.txt"
+                fixture.write_text(records)
+                run_reader([args.rsa_signature_8192_reader, "--signature-vectors", fixture],
+                           expected_records=sum(counts.values()))
+                totals.update(counts)
+                print(f"{name}: {dict(counts)}", flush=True)
+            if sum(totals.values()) != 776:
+                raise AssertionError(f"RSA-8192 signature verdicts changed: {totals}")
+            print(f"RSA-8192 signatures tested: {dict(totals)}", flush=True)
         if args.rsa_oaep_reader:
             totals, exclusions = Counter(), Counter()
             documents = {n: json.loads(read(n)) for n in names_all if n.startswith("rsa_oaep_")}
@@ -721,6 +803,20 @@ def main():
                            expected_records=sum(counts.values()))
             print(f"{name}: {counts['valid']} valid, {counts['invalid']} invalid, "
                   f"{counts['acceptable']} acceptable rejected by encoding policy", flush=True)
+        for name, readers, convert, argument in (
+                ("ed25519_test.json", args.ed25519_reader, eddsa_records, "ed25519"),
+                ("ed448_test.json", args.ed448_reader, eddsa_records, "ed448"),
+                ("mldsa_44_verify_test.json", args.mldsa44_reader, mldsa_records, 44),
+                ("mldsa_65_verify_test.json", args.mldsa65_reader, mldsa_records, 65),
+                ("mldsa_87_verify_test.json", args.mldsa87_reader, mldsa_records, 87)):
+            if not readers:
+                continue
+            records, counts = convert(json.loads(read(name)), argument)
+            fixture = Path(temporary) / "signatures.txt"
+            fixture.write_text(records)
+            for reader in readers:
+                run_reader([reader, "--vectors", fixture], expected_records=sum(counts.values()))
+            print(f"{name}: {counts['valid']} valid, {counts['invalid']} invalid", flush=True)
         for name, readers in (("kmac256_no_customization_test.json", args.kmac_reader),
                               ("aes_cmac_test.json", args.cmac_reader)):
             if not readers:

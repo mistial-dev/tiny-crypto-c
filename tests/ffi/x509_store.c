@@ -62,11 +62,18 @@ TC_TEST(republish)
   TC_FFI_workspace store = new_store();
   const uint8_t der[] = {1, 2};
   const TC_FFI_bytes issuer = {der, sizeof der};
-  TC_FFI_trust records = {.candidates = &issuer, .candidate_count = 1}, held, copy;
+  /* A publication keeps the record lists. Policy inputs are left out. */
+  TC_FFI_trust records = {.candidates = &issuer,
+                          .candidate_count = 1,
+                          .initial_policies = &issuer,
+                          .initial_policy_count = 1},
+               held, copy;
   size_t slot, reader, revision;
   munit_assert_int(TC_FFI_x509_store_prepare(&store, &records, &slot), ==, TC_FFI_OK);
   munit_assert_int(TC_FFI_x509_store_publish(&store, slot, 0), ==, TC_FFI_OK);
   munit_assert_int(TC_FFI_x509_store_acquire(&store, &reader, &revision, &held), ==, TC_FFI_OK);
+  munit_assert_null(held.initial_policies);
+  munit_assert_size(held.initial_policy_count, ==, 0);
   records = held;
   records.candidate_count++;
   munit_assert_int(TC_FFI_x509_store_prepare(&store, &records, &slot), ==, TC_FFI_ARGUMENT);

@@ -69,7 +69,8 @@ pub struct CertificateReport<'der> {
     pub at: UtcTime,
     /// Zero-based index of the selected trust anchor.
     pub anchor_index: usize,
-    /// False when optional evidence was missing for a path member.
+    /// False when a path member was accepted without evidence: a gap under
+    /// `WhenAvailable`, or a certificate with noRevAvail (RFC 9608).
     pub revocation_checked: bool,
 }
 
@@ -90,7 +91,8 @@ impl<'der> CertificateReport<'der> {
 /// Evidence coverage for the accepted SignedData signer path.
 #[derive(Debug, Eq, PartialEq)]
 pub struct CmsReport {
-    /// False when optional evidence was missing for a path member.
+    /// False when a path member was accepted without evidence: a gap under
+    /// `WhenAvailable`, or a certificate with noRevAvail (RFC 9608).
     pub revocation_checked: bool,
 }
 
@@ -351,6 +353,9 @@ impl<'input> Context<'input> {
                     EvidencePolicy::WhenAvailable => {
                         sys::TC_validation_revocation_TC_VALIDATION_REVOCATION_WHEN_AVAILABLE
                     }
+                    EvidencePolicy::RequiredForAll => {
+                        sys::TC_validation_revocation_TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL
+                    }
                 },
             };
             // SAFETY: The native policy setter only writes the compatibility fields
@@ -392,6 +397,8 @@ fn constraints(
         purpose: crate::optional_span(policy.required_eku),
         key_usage: path.key_usage,
         flags: path.flags,
+        max_depth: path.max_depth,
+        has_max_depth: path.has_max_depth,
     }
 }
 

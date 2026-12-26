@@ -49,7 +49,8 @@ Use the `store_anchor` overload to apply all configured controls. The
 `trust_anchor` overload accepts a bare name and public key. The caller
 establishes local trust in either case. Keep DER, the anchor, policy inputs
 and workspace policy slots alive while consuming a [path report](x509-path.md).
-Check revocation and application authorization separately.
+Then finish the [checks that follow path validation](x509-path.md#after-path-validation): the peer's
+identity, revocation, the leaf key and application authorization.
 
 ## Signatures and names
 
@@ -63,6 +64,14 @@ local trust nor revocation status.
 For `name_equal`, `name_within`, `general_name_within`, `check_name_constraints`
 and `check_certificate_names`, inspect the match or permission flag only
 after `TC_OK`. An unsupported comparison leaves that flag unusable.
+
+For Ed25519 and Ed448 keys, build with `TC_ENABLE_ED25519` or
+`TC_ENABLE_ED448` and set the `eddsa` member of `native_workspace` to a
+`TC_EdDSA_workspace`. `verify_signature`, `verify_message`, path validation and
+the CMS wrappers then accept them. See [EdDSA](x509-crypto.md#ed25519-and-ed448).
+[The C++ test](../tests/cpp/message_signatures.cpp) shows the setup. ML-DSA
+works the same way with `TC_ENABLE_ML_DSA`, a `TC_MLDSA_workspace` and the
+`mldsa` member.
 
 ## Stores and discovery
 

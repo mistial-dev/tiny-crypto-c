@@ -65,23 +65,60 @@ typedef enum {
 
 /** Handling of signed attributes outside the selected identifiers. Skipped
  * attributes stay covered by the signature and are left to the application.
+ * The listed attributes are compared by the signature verifiers, see
+ * TC_CMS_signing_certificate and TC_CMS_signer_verify_digest.
  * A repeated attribute type returns INVALID. */
 typedef enum {
-  /* Skip cmsAlgorithmProtection (RFC 6211), signingCertificate and
+  /* Accept cmsAlgorithmProtection (RFC 6211), signingCertificate and
    * signingCertificateV2 (RFC 5035). Each needs one SEQUENCE value. Other
    * attributes return UNSUPPORTED. */
   TC_CMS_OTHER_ATTRIBUTES_SKIP_LISTED = 0,
   /* Every attribute outside the selected identifiers returns UNSUPPORTED. */
   TC_CMS_OTHER_ATTRIBUTES_REJECT = 1,
-  /* Skip listed attributes as above and any other attribute with a nonempty
+  /* Accept listed attributes as above and any other attribute with a nonempty
    * value SET. DER attributes also need that SET in DER order. */
   TC_CMS_OTHER_ATTRIBUTES_SKIP_ALL = 2
 } TC_CMS_other_attributes;
 
+/** keyUsage rule for the certificate that verified a SignerInfo. Path building
+ * and credential validation apply it. Signature-only verification takes a key
+ * and leaves certificate usage to the application. */
+typedef enum {
+  /* RFC 8550 section 4.4.2 and RFC 5280 section 4.2.1.3: a certificate with
+   * keyUsage sets digitalSignature or nonRepudiation (contentCommitment).
+   * A certificate without keyUsage is accepted, as RFC 8550 presumes both. */
+  TC_CMS_SIGNER_KEY_USAGE_SIGNING = 0,
+  /* Opt-out. Accepts a signature from a certificate whose keyUsage allows
+   * neither signing bit, such as an encryption or CA certificate. Use it only
+   * when the application applies its own usage rule. TC_X509_path_options
+   * key_usage and the credential profiles still apply their required bits. */
+  TC_CMS_SIGNER_KEY_USAGE_ANY = 1
+} TC_CMS_signer_key_usage;
+
+/** Comparison of signingCertificate (RFC 2634 section 5.4) and
+ * signingCertificateV2 (RFC 5035 section 3) with the certificate that
+ * verified the signature. */
+typedef enum {
+  /* The first certificate identifier of each attribute present must carry
+   * that certificate's hash, and its issuerSerial, when present, that
+   * certificate's issuer and serial number. A mismatch is INVALID. A hash
+   * algorithm this build lacks is UNSUPPORTED, as is a signature-only
+   * verification that was given no certificate. A SHA-1 identifier, from
+   * ESSCertID or an ESSCertIDv2 naming SHA-1, is accepted: it names a
+   * certificate the signer already chose, so the signature hash rules do not
+   * apply to it and replacing that certificate needs a second preimage. */
+  TC_CMS_SIGNING_CERTIFICATE_CHECK = 0,
+  /* Opt-out. The attributes are accepted without comparison, and
+   * nothing binds the signature to one certificate of the signing key. Use it
+   * only when the application compares the attribute itself. */
+  TC_CMS_SIGNING_CERTIFICATE_UNCHECKED = 1
+} TC_CMS_signing_certificate;
+
 /** CMS encoding and attribute policy shared by readers and verifiers.
  * A zero-initialized policy selects a DER envelope, DER signed attributes,
  * NULL rsaEncryption parameters (RFC 3370 section 3.2), CMS attribute
- * identifiers and skipping of the listed attributes. Readers and verifiers
+ * identifiers, the listed attributes, a signing keyUsage on the signer
+ * certificate and the signing-certificate comparison. Readers and verifiers
  * copy the policy at entry, so it may overlap any input. An unknown enum
  * value returns ARGUMENT. */
 typedef struct {
@@ -90,6 +127,8 @@ typedef struct {
   TC_CMS_rsa_parameters rsa_parameters;
   TC_CMS_attribute_oids attribute_oids;
   TC_CMS_other_attributes other_attributes;
+  TC_CMS_signer_key_usage signer_key_usage;
+  TC_CMS_signing_certificate signing_certificate;
 } TC_CMS_verification_policy;
 
 /** Borrowed CMS SignedData fields. Verify the signer and content binding before relying on
@@ -230,6 +269,11 @@ typedef struct {
   TC_bytes fascn_oid, fascn_octets;
   /* Encoded entryUUID OCTET STRING (16 value bytes). */
   TC_bytes entry_uuid_octets;
+  /* Encoded SigningCertificate (RFC 2634), SigningCertificateV2 (RFC 5035)
+   * and CMSAlgorithmProtection (RFC 6211) values. The reader checks that each
+   * is one SEQUENCE. The verifiers compare them. */
+  TC_bytes signing_certificate, signing_certificate_v2;
+  TC_bytes algorithm_protection;
 } TC_CMS_signed_attributes;
 
 #if TC_CMS_EXPOSE_ATTRIBUTES
@@ -334,7 +378,10 @@ typedef struct {
  *   The zero-initialized policy is the RFC 5652 / RFC 3370 section 3.2
  *   default. ALLOW_ABSENT applies only to rsaEncryption in SignerInfo. Present
  *   parameters must encode NULL.
- * - provider verifies the signature. limits bound every decode. */
+ * - provider verifies the signature. limits bound every decode.
+ * - signer_certificate is the DER certificate that holds key, or {NULL, 0}.
+ *   Signing-certificate attributes are compared with it. The caller asserts
+ *   that key is its public key. */
 typedef struct {
   const TC_CMS_signer_info* signer;
   TC_bytes content_type;
@@ -342,6 +389,7 @@ typedef struct {
   const TC_X509_public_key* key;
   const TC_X509_signature_provider* provider;
   const TC_TLV_limits* limits;
+  TC_bytes signer_certificate;
 } TC_CMS_signer_verify_request;
 
 #if TC_CMS_NEEDS_VERIFY_DIGEST
@@ -353,6 +401,11 @@ typedef struct {
  * content type must be id-data (RFC 5652 section 5.3). Verification ignores
  * unsigned attributes, including countersignatures. RFC 5652 sections 5.3
  * and 11.4 exclude them from the signature, so they stay unauthenticated.
+ * A cmsAlgorithmProtection attribute must name SignerInfo's digest and
+ * signature algorithms (RFC 6211 section 3.1), else INVALID. Under
+ * TC_CMS_SIGNING_CERTIFICATE_CHECK a signing-certificate attribute must match
+ * request->signer_certificate, else INVALID, and with no certificate the
+ * result is UNSUPPORTED.
  * - The request, its bytes and the digest may overlap each other. Frames,
  *   workspace->signature and work must be disjoint from them and each other.
  *   The provider context and its scratch stay separate from all CMS storage.
@@ -372,6 +425,11 @@ typedef struct {
  * unsupported algorithm or key, or a disabled hash. LIMIT for exhausted
  * limits, frames, work or signature capacity. INVALID for malformed fields,
  * a content type or digest mismatch, or a failed signature.
+ *
+ * Ed25519, Ed448 (RFC 8419) and ML-DSA (RFC 9882) sign the message. A signer
+ * with signed attributes verifies from the digest through provider->verify over the
+ * attributes. Without signed attributes the message is the content, so the
+ * result is UNSUPPORTED.
  *
  * The caller checks signer and certificate identity, trust, application
  * algorithm policy and the envelope's digestAlgorithms with
@@ -396,7 +454,9 @@ typedef enum { TC_CMS_CONTENT_RAW, TC_CMS_CONTENT_BER_OCTETS } TC_CMS_content_en
  *
  * Storage, workspace, provider, trust and unsigned-attribute rules and
  * statuses match TC_CMS_signer_verify_digest. An unknown encoding returns
- * ERROR before any work. A disabled content hash returns UNSUPPORTED. Work
+ * ERROR before any work. A disabled content hash returns UNSUPPORTED. An
+ * EdDSA or ML-DSA signer without signed attributes signs the content, which then passes
+ * to provider->verify. Constructed content is UNSUPPORTED for it. Work
  * also covers the hashed content bytes. For cached or external digests, use
  * TC_CMS_signer_verify_digest. */
 TC_X509_signature_result TC_CMS_signer_verify_content(const TC_CMS_signer_verify_request* request,

@@ -91,7 +91,8 @@ TC_status tc_aes_cipher_rounds(state_t* state, const uint8_t* round_key, uint8_t
    TC_AES_CMAC_ONESHOT_MASK || (TC_AES_CMAC_STREAM_MASK && !TC_AES_CMAC_FIXED_STREAM) ||           \
    TC_AES_CCM_WIDTH_MASK || TC_AES_EAX_WIDTH_MASK || TC_AES_EAX_PRIME_WIDTH_MASK ||                \
    TC_AES_SIV_WIDTH_MASK || TC_AES_BINDING_KEY_MASK || TC_AN10922_HAVE_AES || TC_DRBG_HAVE_CTR ||  \
-   TC_TWIC_OBJECT_ENCRYPT || TC_TWIC_OBJECT_DECRYPT || TC_ENABLE_OSDP_SC || TC_ENABLE_LRP)
+   TC_TWIC_OBJECT_ENCRYPT || TC_TWIC_OBJECT_DECRYPT || TC_ENABLE_OSDP_SC || TC_ENABLE_LRP ||       \
+   TC_AES_CAVP)
 #if TC_AES_NEED_VARIABLE_EXPANSION
 /* Expand a key whose length and storage the mode has already checked. */
 TC_status tc_aes_expand_variable(uint8_t* schedule, TC_bytes key);
@@ -99,6 +100,25 @@ TC_status tc_aes_expand_variable(uint8_t* schedule, TC_bytes key);
 /* Inverse cipher rounds for the enabled decryption and unwrap operations. */
 TC_status tc_aes_inverse_rounds(state_t* state, const uint8_t* round_key, uint8_t rounds);
 #define TC_AES_FIXED_ROUNDS (TC_AES_KEY_BITS / 32 + 6)
+
+#define TC_AES_NEED_SINGLE_BLOCK (TC_AES_CAVP || TC_ENABLE_LRP)
+#if TC_AES_NEED_SINGLE_BLOCK
+/* Encrypt or decrypt one block in place under a key scheduled for this call and
+ * wiped before returning. The caller checks that key is 16 bytes or the width
+ * TC_AES_KEYLEN and that block holds TC_AES_BLOCKLEN bytes. A key setup failure
+ * returns TC_ERROR before writing. */
+static inline TC_status tc_aes_single_block(TC_bytes key, uint8_t* block, int decrypt)
+{
+  uint8_t schedule[sizeof((struct TC_AES_key_ctx*)0)->round_key];
+  const uint8_t rounds = tc_aes_round_count(key.length);
+  TC_status status = tc_aes_expand_variable(schedule, key);
+  if (status == TC_OK)
+    status = decrypt ? tc_aes_inverse_rounds((state_t*)block, schedule, rounds)
+                     : tc_aes_cipher_rounds((state_t*)block, schedule, rounds);
+  TC_secure_zero(schedule, sizeof schedule);
+  return status;
+}
+#endif
 
 #if TC_AES_NEED_FORWARD || TC_AES_NEED_INVERSE
 /* An expanded key schedule and its round count, borrowed by a descriptor. */

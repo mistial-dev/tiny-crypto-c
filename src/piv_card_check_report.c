@@ -59,6 +59,9 @@ int tc_piv_check_status(tc_piv_check_run* run, TC_PIV_check* check, TC_credentia
   case TC_CREDENTIAL_UNAVAILABLE:
     tc_piv_check_not_checkable(check, TC_PIV_REASON_NO_EVIDENCE);
     return 1;
+  case TC_CREDENTIAL_REVOCATION_UNKNOWN:
+    tc_piv_check_not_checkable(check, TC_PIV_REASON_REVOCATION_UNKNOWN);
+    return 1;
   case TC_CREDENTIAL_UNSUPPORTED:
     tc_piv_check_not_checkable(check, TC_PIV_REASON_UNSUPPORTED);
     return 1;

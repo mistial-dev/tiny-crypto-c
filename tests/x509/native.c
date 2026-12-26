@@ -27,7 +27,7 @@ TC_TEST(signatures)
   TC_ECDSA_workspace ec;
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
   TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
   for (unsigned kind = 0; kind < 3; ++kind) {
     EVP_PKEY* generated = kind == 0 ? EVP_EC_gen("prime256v1") : EVP_RSA_gen(2048);
@@ -187,16 +187,21 @@ TC_TEST(signatures)
 typedef struct {
   TC_bytes candidate;
   TC_X509_store_anchor anchor;
+  /* Index of candidate. Every other index gives filler, or END without one. */
+  size_t position;
+  TC_bytes filler;
 } certificate_source;
 
 static TC_TLV_result source_candidate(void* context, size_t index, size_t* work, TC_bytes* out)
 {
-  if (index)
+  const certificate_source* source = context;
+  const TC_bytes found = index == source->position ? source->candidate : source->filler;
+  if (!found.data)
     return TC_TLV_END;
   if (!*work)
     return TC_TLV_LIMIT;
   --*work;
-  *out = ((certificate_source*)context)->candidate;
+  *out = found;
   return TC_TLV_OK;
 }
 
@@ -277,12 +282,45 @@ static void check_arena_matches_explicit(const TC_bytes* chain, size_t count,
   }
 }
 
+/* RFC 9525 section 6.3: only an exact dNSName matches, ignoring ASCII case. A
+ * suffix that satisfies a name constraint is a different host. */
+static void check_host_names(const TC_X509_certificate* leaf, const TC_X509_certificate* unnamed,
+                             const TC_TLV_limits* limits, TC_TLV_frames frames)
+{
+  static const struct {
+    const char* host;
+    int matched;
+  } hosts[] = {{"door.example.com", 1},      {"DOOR.example.COM", 1},
+               {"example.com", 0},           {"a.door.example.com", 0},
+               {"door.example.co", 0},       {"door@example.com", 0},
+               {"door.example.com.evil", 0}, {"", 0}};
+  for (size_t i = 0; i < sizeof hosts / sizeof *hosts; ++i) {
+    const TC_bytes host = {(const uint8_t*)hosts[i].host, strlen(hosts[i].host)};
+    int matched = 7;
+    munit_assert_int(example_certificate_names_host(leaf, host, limits, frames, &matched), ==,
+                     TC_TLV_OK);
+    munit_assert_int(matched, ==, hosts[i].matched);
+    munit_assert_int(example_certificate_names_host(unnamed, host, limits, frames, &matched), ==,
+                     TC_TLV_OK);
+    munit_assert_int(matched, ==, 0);
+  }
+  {
+    const TC_bytes host = {(const uint8_t*)"door.example.com", 16};
+    const TC_TLV_frames none = {NULL, 0};
+    const TC_TLV_limits tight = {8, 8, 1, 1};
+    int matched = 7;
+    munit_assert_int(example_certificate_names_host(leaf, host, &tight, none, &matched), !=,
+                     TC_TLV_OK);
+    munit_assert_int(matched, ==, 7);
+  }
+}
+
 TC_TEST(paths)
 {
   TC_ECDSA_workspace ec;
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
   TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
   const TC_buffer arena = {(uint8_t*)client_arena, sizeof client_arena};
   size_t arena_bytes = 0;
@@ -297,6 +335,7 @@ TC_TEST(paths)
     EVP_PKEY* leaf_key = EVP_EC_gen("prime256v1");
     X509* root = make_certificate(root_key, "Root", NULL);
     X509* leaf = make_certificate(leaf_key, "Leaf", root);
+    add_extension(leaf, NID_subject_alt_name, "email:door@example.com,DNS:Door.Example.com");
     size_t root_length =
         encode_certificate(root, root_key, EVP_sha256(), root_der, sizeof root_der);
     size_t leaf_length =
@@ -318,6 +357,7 @@ TC_TEST(paths)
                                                       arena, &result),
                      ==, TC_X509_PATH_VALID);
     munit_assert_ptr_equal(result.public_key.key.data, parsed_leaf.public_key.key.data);
+    check_host_names(&parsed_leaf, &parsed_root, &limits, (TC_TLV_frames){frames, 16});
     check_arena_matches_explicit(&chain, 1, &anchor, &at, &provider);
     munit_assert_int(example_client_workspace_size(&arena_bytes), ==, TC_RESULT_OK);
     munit_assert_int(example_check_client_certificate(&chain, 1, &anchor, &at, &provider, 1000000,
@@ -371,6 +411,27 @@ TC_TEST(paths)
       munit_assert_size(found.anchor_index, ==, 0);
       munit_assert_ptr_equal(found.path[0].data, intermediate_der);
       munit_assert_ptr_equal(found.path[1].data, leaf_der);
+      if (!kind) {
+        /* A target with a forged signature stays invalid wherever its issuer is
+         * among the candidates. The first search frame once took the target's
+         * length for the candidate whose signature had passed. */
+        source.candidate_count = leaf_length + 2;
+        records.filler = (TC_bytes){root_der, root_length};
+        for (records.position = 0; records.position < source.candidate_count; ++records.position) {
+          leaf_der[leaf_length - 1] ^= 1;
+          munit_assert_int(example_find_client_path(chain, &source, &at, &provider, 10000000, arena,
+                                                    &search, &found),
+                           ==, TC_X509_PATH_INVALID);
+          leaf_der[leaf_length - 1] ^= 1;
+        }
+        records.position = leaf_length - 1;
+        munit_assert_int(example_find_client_path(chain, &source, &at, &provider, 10000000, arena,
+                                                  &search, &found),
+                         ==, TC_X509_PATH_VALID);
+        records.position = 0;
+        records.filler = (TC_bytes){NULL, 0};
+        source.candidate_count = 1;
+      }
       intermediate_der[intermediate_length - 1] ^= 1;
       munit_assert_int(
           example_find_client_path(chain, &source, &at, &provider, 1000000, arena, &search, &found),
@@ -393,7 +454,7 @@ TC_TEST(p192_signature)
   static const uint8_t ecdsa_sha256[] = {0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 2};
   uint8_t message[] = {'a', 'b', 'c'}, spki[128], signature[64];
   TC_ECDSA_workspace ec;
-  TC_X509_native_workspace scratch = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  TC_X509_native_workspace scratch = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
   const TC_DER_algorithm algorithm = {{ecdsa_sha256, sizeof ecdsa_sha256}, {NULL, 0}};
   EVP_PKEY* generated = EVP_EC_gen("prime192v1");
@@ -433,10 +494,61 @@ TC_TEST(p192_signature)
   return MUNIT_OK;
 }
 
+/* A correct DSA signature stays unverified: the provider has no DSA. */
+TC_TEST(dsa_signature)
+{
+  static const uint8_t oid[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 4, 3, 2}; /* dsa-with-sha256 */
+  uint8_t message[] = {'a', 'b', 'c'}, spki[1200], signature[80];
+  unsigned char* cursor = spki;
+  size_t signature_length = sizeof signature;
+  TC_X509_native_workspace scratch = {NULL, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                      NULL};
+  TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
+  TC_X509_public_key key;
+  size_t work = 100000;
+  EVP_PKEY_CTX* parameters_context = EVP_PKEY_CTX_new_from_name(NULL, "DSA", NULL);
+  EVP_PKEY_CTX* key_context = NULL;
+  EVP_PKEY *parameters = NULL, *generated = NULL;
+  EVP_MD_CTX* signer = EVP_MD_CTX_new();
+  munit_assert_not_null(parameters_context);
+  munit_assert_not_null(signer);
+  munit_assert_int(EVP_PKEY_paramgen_init(parameters_context), ==, 1);
+  munit_assert_int(EVP_PKEY_CTX_set_dsa_paramgen_bits(parameters_context, 2048), ==, 1);
+  munit_assert_int(EVP_PKEY_paramgen(parameters_context, &parameters), ==, 1);
+  key_context = EVP_PKEY_CTX_new_from_pkey(NULL, parameters, NULL);
+  munit_assert_not_null(key_context);
+  munit_assert_int(EVP_PKEY_keygen_init(key_context), ==, 1);
+  munit_assert_int(EVP_PKEY_keygen(key_context, &generated), ==, 1);
+  const int spki_length = i2d_PUBKEY(generated, NULL);
+  munit_assert_int(spki_length, >, 0);
+  munit_assert_size((size_t)spki_length, <=, sizeof spki);
+  munit_assert_int(i2d_PUBKEY(generated, &cursor), ==, spki_length);
+  munit_assert_int(TC_X509_subject_public_key((TC_bytes){spki, (size_t)spki_length}, &key), ==,
+                   TC_TLV_OK);
+  munit_assert_int(key.type, ==, TC_KEY_DSA);
+  munit_assert_uint(key.bits, ==, 2048);
+  munit_assert_int(EVP_DigestSignInit(signer, NULL, EVP_sha256(), NULL, generated), ==, 1);
+  munit_assert_int(EVP_DigestSign(signer, signature, &signature_length, message, sizeof message),
+                   ==, 1);
+  const TC_bytes parts[] = {{message, sizeof message}};
+  const TC_DER_algorithm algorithm = {{oid, sizeof oid}, {NULL, 0}};
+  munit_assert_int(TC_X509_signature_verify_message(parts, 1, &algorithm,
+                                                    (TC_bytes){signature, signature_length}, &key,
+                                                    &provider, &work),
+                   ==, TC_X509_SIGNATURE_UNSUPPORTED);
+  EVP_MD_CTX_free(signer);
+  EVP_PKEY_free(generated);
+  EVP_PKEY_free(parameters);
+  EVP_PKEY_CTX_free(key_context);
+  EVP_PKEY_CTX_free(parameters_context);
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
       {"/signatures", signatures, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/dsa-signature", dsa_signature, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/p192-signature", p192_signature, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/paths", paths, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};

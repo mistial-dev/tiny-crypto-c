@@ -3340,6 +3340,179 @@ fn check_validation(mode: &str) {
     );
 
     check_nexgen_validation(&base, true);
+    check_cms_signer_rules(&base);
+    check_civ_initial_policies(&base);
+}
+
+/// A CIV signer under another issuer's policy needs that policy in the trust.
+/// The default initial policy set is id-civContentSigning (RFC 5280 section
+/// 6.1.1 (c)).
+fn check_civ_initial_policies(base: &std::path::Path) {
+    use validation::{CardProfile, Revocation, RevocationOptions, Trust, UtcTime};
+    let read = |name: &str| std::fs::read(base.join("cms/credential").join(name)).unwrap();
+    let root = read("civ-root.der");
+    let signer = read("civ-signer.der");
+    let other = read("civ-other-signer.der");
+    let civ: &[u8] = &[0x2b, 6, 1, 4, 1, 0x81, 0xbb, 0x53, 1, 1, 2, 4];
+    let mine: &[u8] = &[0x2a, 3, 4];
+    let unrelated: &[u8] = &[0x2a, 3, 5];
+    let any_policy: &[u8] = &[0x55, 0x1d, 0x20, 0];
+    let roots: &[&[u8]] = &[&root];
+    let at = UtcTime {
+        year: 2027,
+        month: 1,
+        day: 1,
+        hour: 0,
+        minute: 0,
+        second: 0,
+    };
+    let check = |certificate: &[u8], policies: &[&[u8]]| {
+        let mut trust = Trust::new(roots, at);
+        trust.revocation = Revocation::WhenAvailable;
+        trust.initial_policies = policies;
+        trust
+            .validate_content_signer(certificate, CardProfile::Civ)
+            .map(|_| ())
+    };
+    let invalid = Err(parse::Error(TC_FFI_INVALID));
+    let argument = Err(parse::Error(TC_FFI_ARGUMENT));
+    assert_eq!(check(&signer, &[]), Ok(()));
+    assert_eq!(check(&other, &[]), invalid);
+    assert_eq!(check(&other, &[mine]), Ok(()));
+    assert_eq!(check(&other, &[any_policy]), Ok(()));
+    assert_eq!(check(&signer, &[mine, civ]), Ok(()));
+    assert_eq!(check(&other, &[mine; 128]), Ok(()));
+    assert_eq!(check(&other, &[unrelated]), invalid);
+    assert_eq!(check(&signer, &[mine]), invalid);
+    assert_eq!(check(&other, &[mine; 129]), Err(parse::Error(TC_FFI_LIMIT)));
+    assert_eq!(check(&other, &[&[]]), argument);
+    assert_eq!(check(&other, &[&[0x2a, 0x81]]), argument);
+    let mut trust = Trust::new(roots, at);
+    let policies: &[&[u8]] = &[mine];
+    trust.initial_policies = policies;
+    assert_eq!(
+        trust
+            .check_path_revocation(&[&other], 0, &RevocationOptions::default())
+            .map(|_| ()),
+        argument
+    );
+    // Only plain certificate validation applies the TLS server profile.
+    let mut server = Trust::new(roots, at);
+    server.revocation = Revocation::WhenAvailable;
+    server.baseline_requirements = true;
+    assert_eq!(
+        server
+            .validate_content_signer(&signer, CardProfile::Civ)
+            .map(|_| ()),
+        argument
+    );
+    // Path revocation takes a validated path, so a depth limit has no use.
+    let mut bounded = Trust::new(roots, at);
+    bounded.max_depth = Some(0);
+    assert_eq!(
+        bounded
+            .check_path_revocation(&[&other], 0, &RevocationOptions::default())
+            .map(|_| ()),
+        argument
+    );
+}
+
+/// Signer rules replayed from tests/vectors/cms/signer.
+fn check_cms_signer_rules(base: &Path) {
+    use validation::{CmsRequest, Trust, UtcTime};
+    let read = |name: &str| std::fs::read(base.join("cms/signer").join(name)).unwrap();
+    let root = read("root.cer");
+    let crl = read("root.crl");
+    let anchors: &[&[u8]] = &[&root];
+    let crls: &[&[u8]] = &[&crl];
+    let mut trust = Trust::new(
+        anchors,
+        UtcTime {
+            year: 2026,
+            month: 6,
+            day: 1,
+            hour: 0,
+            minute: 0,
+            second: 0,
+        },
+    );
+    // The CRL signer is found among the candidates, so the root is listed there too.
+    trust.candidates = anchors;
+    trust.crls = crls;
+    let signing = read("signing.p7s");
+    let agreement = read("key-agreement.p7s");
+    let mut request = CmsRequest::new(b"\x2a\x86\x48\x86\xf7\x0d\x01\x07\x01");
+    assert!(
+        trust
+            .validate_cms(&signing, &request)
+            .unwrap()
+            .revocation_checked
+    );
+    // RFC 8550 section 4.4.2: keyAgreement alone cannot sign a message.
+    assert!(trust.validate_cms(&agreement, &request).is_err());
+    request.allow_any_signer_key_usage = true;
+    assert!(
+        trust
+            .validate_cms(&agreement, &request)
+            .unwrap()
+            .revocation_checked
+    );
+
+    // RFC 5035 and RFC 6211 attributes are compared with the signer.
+    request.allow_any_signer_key_usage = false;
+    assert!(
+        trust
+            .validate_cms(&read("bound.p7s"), &request)
+            .unwrap()
+            .revocation_checked
+    );
+    assert!(trust
+        .validate_cms(&read("certificate-mismatch.p7s"), &request)
+        .is_err());
+    request.allow_unchecked_signing_certificate = true;
+    assert!(
+        trust
+            .validate_cms(&read("certificate-mismatch.p7s"), &request)
+            .unwrap()
+            .revocation_checked
+    );
+    assert!(trust
+        .validate_cms(&read("algorithm-mismatch.p7s"), &request)
+        .is_err());
+
+    let limits = parse::ParseLimits {
+        max_input: 8192,
+        max_value: 8192,
+        max_elements: 256,
+        max_depth: 24,
+        work: 1_000_000,
+    };
+    let encoded = read("bound.signer");
+    let signer = cms::Encoding::Der
+        .read_signer_info(&encoded, limits)
+        .unwrap();
+    let signing_certificate = read("signing.cer");
+    let other = read("key-agreement.cer");
+    let verify = |certificate, unchecked| {
+        signer.verify(
+            &read("signer.spki"),
+            cms::Input::Raw(b"signer rules"),
+            &cms::Verification {
+                content_type: b"\x2a\x86\x48\x86\xf7\x0d\x01\x07\x01",
+                oids: cms::AttributeOids::Cms,
+                other: cms::OtherAttributes::SkipListed,
+                compatibility: validation::ValidationCompatibility::STRICT,
+                signer_certificate: certificate,
+                allow_unchecked_signing_certificate: unchecked,
+            },
+            limits,
+        )
+    };
+    assert!(verify(Some(&signing_certificate[..]), false).is_ok());
+    // The other certificate holds the same key, so only the attribute rejects it.
+    assert!(verify(Some(&other[..]), false).is_err());
+    assert!(verify(None, false).is_err());
+    assert!(verify(None, true).is_ok());
 }
 
 fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
@@ -3353,10 +3526,34 @@ fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
     let capture =
         std::fs::read_to_string(base.join("twic/synthetic/nexgen/apdu-contact.txt")).unwrap();
     let lines: Vec<_> = capture.lines().collect();
+    // Rows 11 to 17 return the signed CHUID. This one's signingCertificateV2
+    // names another certificate.
+    let other = std::fs::read(base.join("cms/credential/other-certificate-chuid.bin")).unwrap();
+    let parts: Vec<_> = other.chunks(256).collect();
+    let swapped: Vec<_> = parts
+        .iter()
+        .enumerate()
+        .map(|(i, part)| {
+            let hex: String = part.iter().map(|byte| format!("{byte:02x}")).collect();
+            let status = parts
+                .get(i + 1)
+                .map_or("9000".into(), |next| format!("61{:02x}", next.len() % 256));
+            format!("00c00000{:02x} {hex}{status}", part.len() % 256)
+        })
+        .collect();
+    let mismatched: Vec<_> = lines[3..11]
+        .iter()
+        .copied()
+        .chain(swapped.iter().map(String::as_str))
+        .chain(lines[18..77].iter().copied())
+        .chain(lines[106..109].iter().copied())
+        .collect();
     let mut pairs = lines[3..77]
         .iter()
         .chain(&lines[3..77])
-        .chain(&lines[106..109]);
+        .chain(&lines[106..109])
+        .chain(&mismatched)
+        .chain(&mismatched);
     let mut transport = |command: &[u8], output: &mut [u8]| {
         let (request, response) = pairs.next()?.split_once(' ')?;
         assert_eq!(command, decode_hex(request));
@@ -3379,7 +3576,7 @@ fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
         let mut link = Link::new(&mut transport, Options::new(100)).unwrap();
         link.select(PivApplication::Twic, false, &mut scratch)
             .unwrap();
-        let plan = ProofPlan {
+        let plan = |requirements, unchecked| ProofPlan {
             keys: ProofKeys::CARD_AUTHENTICATION,
             policy: KeyPolicy {
                 at: trust.at,
@@ -3387,28 +3584,48 @@ fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
                 rsa_padding: RsaPadding::Pkcs1V15,
                 allow_rsa1024: false,
             },
-            requirements: &[Requirement {
+            requirements,
+            proof_work: u32::MAX,
+            piv_legacy: false,
+            allow_unchecked_signing_certificate: unchecked,
+            pool_bytes: Plan::default().pool_bytes,
+        };
+        let mut entropy = |out: &mut [u8]| {
+            for (i, byte) in out.iter_mut().enumerate() {
+                *byte = 0x5a ^ i as u8;
+            }
+            true
+        };
+        let key_proof_and_chuid = [
+            Requirement {
                 kind: CheckKind::KeyProof,
                 key_reference: 0x9e,
                 container: 0,
-            }],
-            proof_work: u32::MAX,
-            piv_legacy: false,
-            pool_bytes: Plan::default().pool_bytes,
-        };
+            },
+            Requirement {
+                kind: CheckKind::Chuid,
+                key_reference: 0,
+                container: 0,
+            },
+        ];
         let report = link
-            .prove_keys(plan, trust, &mut |out| {
-                for (i, byte) in out.iter_mut().enumerate() {
-                    *byte = 0x5a ^ i as u8;
-                }
-                true
-            })
+            .prove_keys(plan(&key_proof_and_chuid[..1], false), trust, &mut entropy)
             .unwrap();
         assert!(report.accepted);
         assert_eq!(
             report.first_matches[0].unwrap().outcome,
             CheckOutcome::Passed
         );
+        drop(link);
+        for unchecked in [false, true] {
+            let mut link = Link::new(&mut transport, Options::new(100)).unwrap();
+            link.select(PivApplication::Twic, false, &mut scratch)
+                .unwrap();
+            let report = link
+                .prove_keys(plan(&key_proof_and_chuid, unchecked), trust, &mut entropy)
+                .unwrap();
+            assert_eq!(report.accepted, unchecked);
+        }
     }
     assert!(pairs.next().is_none());
 }
@@ -3651,10 +3868,36 @@ fn check_nexgen_validation(base: &Path, full: bool) {
             key_reference: 0,
             container: 0,
         }];
-        let report = inventory.check(&trust, &required, false, false).unwrap();
+        let report = inventory
+            .check(&trust, &required, false, false, false)
+            .unwrap();
         assert!(report.accepted);
         assert_eq!(report.first_matches[0].unwrap().container, 0x3000);
-        assert!(!inventory.check(&trust, &[], false, false).unwrap().accepted);
+        assert!(
+            !inventory
+                .check(&trust, &[], false, false, false)
+                .unwrap()
+                .accepted
+        );
+        // This CHUID's signingCertificateV2 names another certificate.
+        let other = read("../../../cms/credential/other-certificate-chuid.bin");
+        let mismatched = [
+            responses[0],
+            Response {
+                data: &other,
+                ..responses[1]
+            },
+        ];
+        let inventory = Inventory {
+            responses: &mismatched,
+            ..inventory
+        };
+        for unchecked in [false, true] {
+            let report = inventory
+                .check(&trust, &required, false, false, unchecked)
+                .unwrap();
+            assert_eq!(report.accepted, unchecked);
+        }
         let mut request = Credential {
             profile,
             schema,
@@ -3667,7 +3910,14 @@ fn check_nexgen_validation(base: &Path, full: bool) {
                 require_current: true,
             }),
             security: None,
+            allow_unchecked_signing_certificate: false,
         };
+        request.signed_chuid = &other;
+        assert!(trust.validate_credential(&card, &request).is_err());
+        request.allow_unchecked_signing_certificate = true;
+        assert!(trust.validate_credential(&card, &request).is_ok());
+        request.allow_unchecked_signing_certificate = false;
+        request.signed_chuid = &signed_chuid;
         assert!(
             trust
                 .validate_credential(&card, &request)
@@ -3727,6 +3977,8 @@ fn check_nexgen_validation(base: &Path, full: bool) {
         content_type: request.expected_type,
         oids: policy.oids,
         other: policy.other_attributes,
+        signer_certificate: None,
+        allow_unchecked_signing_certificate: false,
         compatibility: ValidationCompatibility::STRICT,
     };
     let spki = &signer[143..437];

@@ -213,7 +213,7 @@ class Manifests(unittest.TestCase):
         total = sum(path.stat().st_size for path in covered)
         folders = {path.relative_to(VECTORS).parts[0] for path in covered}
         self.assertEqual(folders, set(full_replay.REPLAYS))
-        self.assertEqual((len(covered), total), (6158, 193480340))
+        self.assertEqual((len(covered), total), (6198, 205547241))
 
     def test_manifest_directories_have_readmes(self):
         missing = [str(manifest.parent.relative_to(VECTORS))
@@ -240,7 +240,7 @@ class Manifests(unittest.TestCase):
     def test_wycheproof_contains_only_exercised_documents(self):
         root = VECTORS / "wycheproof"
         documents = {path.name for path in (root / "testvectors_v1").glob("*.json")}
-        self.assertEqual(len(documents), 179)
+        self.assertEqual(len(documents), 184)
         self.assertEqual(documents, supported_vector_names(documents))
         referenced = set()
         outcomes = Counter()
@@ -252,7 +252,7 @@ class Manifests(unittest.TestCase):
             self.assertEqual(len(cases), data["numberOfTests"], name)
             outcomes.update(case["result"] for case in cases)
             selected += native_case_count(name, data)
-        self.assertEqual(outcomes, {"valid": 24489, "invalid": 27164, "acceptable": 1495})
+        self.assertEqual(outcomes, {"valid": 24821, "invalid": 27701, "acceptable": 1495})
         for document in ("README.md", "docs/verification.md"):
             self.check_documented(document, f"{selected:,} Wycheproof cases")
         self.check_documented("docs/verification.md", f"{sum(outcomes.values()):,} source records")

@@ -165,7 +165,7 @@ fn verify_omitted_pairs(
         &mut sys::TC_work_budget,
     ) -> sys::TC_RSA_result,
 ) {
-    let signature = [0; 512];
+    let signature = [0; 1024];
     for (hash_name, hash, digest_bytes) in fixture::HASHES {
         for (mgf_name, mgf_hash, _) in fixture::HASHES {
             if SELECTED.iter().any(|&(size, message, mgf, operations)| {
@@ -275,6 +275,7 @@ fn rejects_omitted_verification_pairs() {
         rejects_unselected_one_shot::<256>();
         rejects_unselected_one_shot::<384>();
         rejects_unselected_one_shot::<512>();
+        rejects_unselected_one_shot::<1024>();
     }
 
     #[cfg(tc_rsa_pss_prepared = "1024")]
@@ -285,4 +286,6 @@ fn rejects_omitted_verification_pairs() {
     rejects_unselected_prepared::<384>();
     #[cfg(tc_rsa_pss_prepared = "4096")]
     rejects_unselected_prepared::<512>();
+    #[cfg(tc_rsa_pss_prepared = "8192")]
+    rejects_unselected_prepared::<1024>();
 }

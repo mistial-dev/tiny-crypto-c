@@ -108,6 +108,10 @@ pub const BLAKE2S_BLOCKLEN: usize = 64;
 pub const BLAKE2S_MAX_DIGESTLEN: usize = 32;
 /// Maximum key length in bytes for BLAKE2s.
 pub const BLAKE2S_MAX_KEYLEN: usize = 32;
+/// Blowfish block and CBC IV length in bytes.
+pub const BLOWFISH_BLOCKLEN: usize = 8;
+/// Longest Blowfish key in bytes, 448 bits.
+pub const BLOWFISH_MAX_KEYLEN: usize = 56;
 /// Read the PIV cardholder unique identifier under SP 800-73-5 Part 1 Table 10.
 pub const CHUID_PROFILE_PIV: i32 = 0;
 /// Read the legacy PIV CHUID allowing Buffer Length, Organizational Identifier and DUNS.
@@ -148,6 +152,14 @@ pub const CMS_RSA_PARAMETERS_ALLOW_ABSENT: i32 = 1;
 pub const CMS_RSA_PARAMETERS_NULL: i32 = 0;
 /// Minimum scratch buffer size in bytes for the CMS signed digest.
 pub const CMS_SIGNED_DIGEST_BYTES: usize = 64;
+/// Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own.
+pub const CMS_SIGNER_KEY_USAGE_ANY: i32 = 1;
+/// Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage.
+pub const CMS_SIGNER_KEY_USAGE_SIGNING: i32 = 0;
+/// Compare signing-certificate attributes with the certificate that verified the signature.
+pub const CMS_SIGNING_CERTIFICATE_CHECK: i32 = 0;
+/// Opt out of the signing-certificate comparison. Compare the attribute yourself.
+pub const CMS_SIGNING_CERTIFICATE_UNCHECKED: i32 = 1;
 /// Accept an omitted rsaEncryption signature parameter in CMS.
 pub const COMPAT_CMS_ABSENT_RSA_PARAMETERS: i32 = 8;
 /// Verify definite-length CMS signed attributes in their received order.
@@ -170,6 +182,8 @@ pub const CREDENTIAL_ERROR: i32 = -6;
 pub const CREDENTIAL_INVALID: i32 = -1;
 /// A resource limit was reached. Check capacities and the remaining work budget.
 pub const CREDENTIAL_LIMIT: i32 = -2;
+/// An authenticated OCSP responder does not know the certificate.
+pub const CREDENTIAL_REVOCATION_UNKNOWN: i32 = 14;
 /// Revocation evidence identifies the certificate as revoked.
 pub const CREDENTIAL_REVOKED: i32 = 8;
 /// A required source of data, trust or evidence is unavailable.
@@ -296,6 +310,8 @@ pub const EC_SECP256K1: i32 = 5;
 pub const EC_UNKNOWN: i32 = 0;
 /// The implementation cannot process this algorithm or format.
 pub const EC_UNSUPPORTED: i32 = -3;
+/// Field elements in the Ed25519 and Ed448 verification workspace.
+pub const EDDSA_SLOTS: i32 = 26;
 /// The operation failed. Check the function's input and state requirements.
 pub const ERROR: i32 = -6;
 /// Byte count for FASC-N.
@@ -360,7 +376,7 @@ pub const KEY_CHALLENGE_MAX_SALT_BYTES: usize = 64;
 pub const KEY_CHALLENGE_OK: i32 = 0;
 /// The implementation cannot process this algorithm or format.
 pub const KEY_CHALLENGE_UNSUPPORTED: i32 = -3;
-/// Identify a public key of type DSA.
+/// Identify a public key of type DSA. Deprecated: DSA signatures are never verified.
 pub const KEY_DSA: i32 = 4;
 /// Identify a public key of type EC.
 pub const KEY_EC: i32 = 3;
@@ -368,6 +384,12 @@ pub const KEY_EC: i32 = 3;
 pub const KEY_ED25519: i32 = 5;
 /// Identify a public key of type Ed448.
 pub const KEY_ED448: i32 = 6;
+/// Identify a public key of type ML-DSA-44.
+pub const KEY_ML_DSA_44: i32 = 9;
+/// Identify a public key of type ML-DSA-65.
+pub const KEY_ML_DSA_65: i32 = 10;
+/// Identify a public key of type ML-DSA-87.
+pub const KEY_ML_DSA_87: i32 = 11;
 /// Identify a public key of type RSA.
 pub const KEY_RSA: i32 = 1;
 /// Identify a public key of type RSA PSS.
@@ -406,6 +428,22 @@ pub const MD5_BLOCKLEN: usize = 64;
 pub const MD5_DIGESTLEN: usize = 16;
 /// The computed value differs from the expected value.
 pub const MISMATCH: i32 = -1;
+/// Bytes in an ML-DSA-44 public key.
+pub const MLDSA44_PUBLIC_KEY_BYTES: usize = 1312;
+/// Bytes in an ML-DSA-44 signature.
+pub const MLDSA44_SIGNATURE_BYTES: usize = 2420;
+/// Bytes in an ML-DSA-65 public key.
+pub const MLDSA65_PUBLIC_KEY_BYTES: usize = 1952;
+/// Bytes in an ML-DSA-65 signature.
+pub const MLDSA65_SIGNATURE_BYTES: usize = 3309;
+/// Bytes in an ML-DSA-87 public key.
+pub const MLDSA87_PUBLIC_KEY_BYTES: usize = 2592;
+/// Bytes in an ML-DSA-87 signature.
+pub const MLDSA87_SIGNATURE_BYTES: usize = 4627;
+/// Longest ML-DSA context string in bytes.
+pub const MLDSA_MAX_CONTEXT_BYTES: usize = 255;
+/// Coefficients in an ML-DSA polynomial.
+pub const MLDSA_N: i32 = 256;
 /// The operation completed successfully.
 pub const OK: i32 = 0;
 /// An argument violates the operation's input contract.
@@ -750,6 +788,8 @@ pub const PIV_REASON_NO_EVIDENCE: i32 = 5;
 pub const PIV_REASON_OVERSIZED: i32 = 11;
 /// The link lacked the access or secure messaging state required by the check.
 pub const PIV_REASON_RESTRICTED: i32 = 3;
+/// The OCSP responder does not know the certificate.
+pub const PIV_REASON_REVOCATION_UNKNOWN: i32 = 12;
 /// This build cannot check the algorithm, format or object.
 pub const PIV_REASON_UNSUPPORTED: i32 = 6;
 /// Verify the global PIN.
@@ -854,6 +894,8 @@ pub const RESULT_MORE: i32 = 2;
 pub const RESULT_OK: i32 = 0;
 /// Local policy or link state prevented the request.
 pub const RESULT_REFUSED: i32 = 6;
+/// An authenticated OCSP responder does not know the certificate.
+pub const RESULT_REVOCATION_UNKNOWN: i32 = 14;
 /// Revocation evidence identifies the certificate as revoked.
 pub const RESULT_REVOKED: i32 = 8;
 /// The output callback reported an error.
@@ -1150,6 +1192,8 @@ pub const VALIDATION_MICRO: i32 = 0;
 pub const VALIDATION_MINI: i32 = 1;
 /// Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE.
 pub const VALIDATION_REVOCATION_REQUIRED: i32 = 0;
+/// Require evidence for every member, including one with noRevAvail.
+pub const VALIDATION_REVOCATION_REQUIRED_FOR_ALL: i32 = 2;
 /// Check available evidence and inspect revocation_checked for gaps before accepting a path.
 pub const VALIDATION_REVOCATION_WHEN_AVAILABLE: i32 = 1;
 /// The major component of the native library version.
@@ -1193,7 +1237,7 @@ pub const X509_CRL_ORDER_NUMBER: i32 = 0;
 /// Use thisUpdate as the ordering field even when CRL numbers are present.
 pub const X509_CRL_ORDER_THIS_UPDATE: i32 = 1;
 /// Number of extension bits tracked per certificate in each path summary mask.
-pub const X509_EXTENSION_SUMMARY_SLOTS: i32 = 9;
+pub const X509_EXTENSION_SUMMARY_SLOTS: i32 = 11;
 /// Number of borrowed extension values per certificate in the path workspace.
 pub const X509_EXTENSION_SUMMARY_VALUES: i32 = 5;
 /// Default work budget in units for native signature verification.
@@ -1202,6 +1246,10 @@ pub const X509_NATIVE_DEFAULT_SIGNATURE_WORK: i32 = 32768;
 pub const X509_OCSP_INTERNAL_ERROR: i32 = 2;
 /// The OCSP responder rejected a malformed request.
 pub const X509_OCSP_MALFORMED_REQUEST: i32 = 1;
+/// A response without a nonce is accepted and a wrong one is rejected.
+pub const X509_OCSP_NONCE_OPTIONAL: i32 = 1;
+/// An expected nonce must be echoed by the response.
+pub const X509_OCSP_NONCE_REQUIRED: i32 = 0;
 /// The OCSP responder requires a signed request.
 pub const X509_OCSP_SIG_REQUIRED: i32 = 5;
 /// The responder returned a successful OCSP envelope. Verify the response and certificate status separately.
@@ -1210,8 +1258,24 @@ pub const X509_OCSP_SUCCESSFUL: i32 = 0;
 pub const X509_OCSP_TRY_LATER: i32 = 3;
 /// The OCSP responder declined authorization for this request.
 pub const X509_OCSP_UNAUTHORIZED: i32 = 6;
+/// Ignore the validity period of an anchor certificate. A retired root then stays trusted until its record is removed.
+pub const X509_PATH_ALLOW_EXPIRED_ANCHOR: i32 = 1024;
+/// Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions marked non-critical. The constraints still apply. The PIV, PIV-I, CIV and TWIC card validators set this themselves.
+pub const X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS: i32 = 32768;
+/// Accept an anchor certificate whose basicConstraints says cA FALSE. Its key was issued for another purpose, and whoever holds it can issue certificates this path accepts.
+pub const X509_PATH_ALLOW_NON_CA_ANCHOR: i32 = 2048;
+/// Accept certificates that break the RFC 5280 section 4 profile, such as an intermediate or anchor without a critical basicConstraints extension. Signatures, validity, names, policies and cA are still checked.
+pub const X509_PATH_ALLOW_PROFILE_VIOLATIONS: i32 = 512;
+/// Accept signatures over SHA-1. Chosen-prefix collisions let an attacker prepare two certificates that share one signature.
+pub const X509_PATH_ALLOW_SHA1: i32 = 4096;
+/// Accept keys below 112-bit strength: RSA under 2048 bits and curves under 224 bits. The build must also support the size.
+pub const X509_PATH_ALLOW_WEAK_KEYS: i32 = 8192;
+/// Require a TLS server path that follows the CA/Browser Forum TLS Baseline Requirements 2.3.2. Needs an anchor built from the root certificate.
+pub const X509_PATH_BASELINE_REQUIREMENTS: i32 = 16384;
 /// The operation failed. Check the function's input and state requirements.
 pub const X509_PATH_ERROR: i32 = -6;
+/// Every certificate path exception bit. Each one accepts paths that the default checks reject.
+pub const X509_PATH_EXCEPTIONS: i32 = 48640;
 /// Inhibit use of anyPolicy during certificate policy processing.
 pub const X509_PATH_INHIBIT_ANY_POLICY: i32 = 4;
 /// Require an explicit purpose match when extended key usage is present.
@@ -1240,10 +1304,14 @@ pub const X509_PATH_UNSUPPORTED: i32 = -3;
 pub const X509_PATH_VALID: i32 = 0;
 /// Checked evidence reports the certificate as good.
 pub const X509_REVOCATION_GOOD: i32 = 1;
+/// noRevAvail exempted a certificate, so no revocation information was checked.
+pub const X509_REVOCATION_NOT_AVAILABLE: i32 = 3;
 /// Checked evidence identifies the certificate as revoked.
 pub const X509_REVOCATION_REVOKED: i32 = 2;
 /// Available evidence cannot establish revocation status.
 pub const X509_REVOCATION_UNDETERMINED: i32 = 0;
+/// An authenticated OCSP responder does not know the certificate. It is never good.
+pub const X509_REVOCATION_UNKNOWN: i32 = 4;
 /// The operation failed. Check the function's input and state requirements.
 pub const X509_SIGNATURE_ERROR: i32 = -6;
 /// The input failed validation under the selected rules.

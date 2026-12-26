@@ -10,12 +10,6 @@
 typedef TC_status (*tc_test_mac_fn)(const uint8_t*, size_t, const uint8_t*, size_t, uint8_t*,
                                     size_t);
 
-static size_t tc_test_mac_hex(const char* text, uint8_t* output, size_t capacity)
-{
-  /* "-" marks an empty value. */
-  return strcmp(text, "-") == 0 ? 0 : tc_test_hex(text, output, capacity);
-}
-
 static MunitResult tc_test_mac_vectors(const char* path, tc_test_mac_fn digest)
 {
   FILE* file;
@@ -29,9 +23,9 @@ static MunitResult tc_test_mac_vectors(const char* path, tc_test_mac_fn digest)
   munit_assert_not_null(file);
   while ((fields = fscanf(file, "%u %2048s %16384s %2048s %15s", &id, key_hex, msg_hex, tag_hex,
                           verdict)) == 5) {
-    size_t key_length = tc_test_mac_hex(key_hex, key, sizeof key);
-    size_t msg_length = tc_test_mac_hex(msg_hex, msg, sizeof msg);
-    size_t tag_length = tc_test_mac_hex(tag_hex, tag, sizeof tag);
+    size_t key_length = tc_test_hex_field(key_hex, key, sizeof key);
+    size_t msg_length = tc_test_hex_field(msg_hex, msg, sizeof msg);
+    size_t tag_length = tc_test_hex_field(tag_hex, tag, sizeof tag);
     TC_status status;
     memset(output, 0xa5, sizeof output);
     status = digest(key, key_length, msg, msg_length, output, tag_length);

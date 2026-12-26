@@ -117,6 +117,10 @@ pub mod constants {
     pub const BLAKE2S_MAX_DIGESTLEN: usize = 32;
     /// Maximum key length in bytes for BLAKE2s.
     pub const BLAKE2S_MAX_KEYLEN: usize = 32;
+    /// Blowfish block and CBC IV length in bytes.
+    pub const BLOWFISH_BLOCKLEN: usize = 8;
+    /// Longest Blowfish key in bytes, 448 bits.
+    pub const BLOWFISH_MAX_KEYLEN: usize = 56;
     /// Read the PIV cardholder unique identifier under SP 800-73-5 Part 1 Table 10.
     pub const CHUID_PROFILE_PIV: i32 = 0;
     /// Read the legacy PIV CHUID allowing Buffer Length, Organizational Identifier and DUNS.
@@ -157,6 +161,14 @@ pub mod constants {
     pub const CMS_RSA_PARAMETERS_NULL: i32 = 0;
     /// Minimum scratch buffer size in bytes for the CMS signed digest.
     pub const CMS_SIGNED_DIGEST_BYTES: usize = 64;
+    /// Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own.
+    pub const CMS_SIGNER_KEY_USAGE_ANY: i32 = 1;
+    /// Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage.
+    pub const CMS_SIGNER_KEY_USAGE_SIGNING: i32 = 0;
+    /// Compare signing-certificate attributes with the certificate that verified the signature.
+    pub const CMS_SIGNING_CERTIFICATE_CHECK: i32 = 0;
+    /// Opt out of the signing-certificate comparison. Compare the attribute yourself.
+    pub const CMS_SIGNING_CERTIFICATE_UNCHECKED: i32 = 1;
     /// Accept an omitted rsaEncryption signature parameter in CMS.
     pub const COMPAT_CMS_ABSENT_RSA_PARAMETERS: i32 = 8;
     /// Verify definite-length CMS signed attributes in their received order.
@@ -179,6 +191,8 @@ pub mod constants {
     pub const CREDENTIAL_INVALID: i32 = -1;
     /// A resource limit was reached. Check capacities and the remaining work budget.
     pub const CREDENTIAL_LIMIT: i32 = -2;
+    /// An authenticated OCSP responder does not know the certificate.
+    pub const CREDENTIAL_REVOCATION_UNKNOWN: i32 = 14;
     /// Revocation evidence identifies the certificate as revoked.
     pub const CREDENTIAL_REVOKED: i32 = 8;
     /// A required source of data, trust or evidence is unavailable.
@@ -305,6 +319,8 @@ pub mod constants {
     pub const EC_UNKNOWN: i32 = 0;
     /// The implementation cannot process this algorithm or format.
     pub const EC_UNSUPPORTED: i32 = -3;
+    /// Field elements in the Ed25519 and Ed448 verification workspace.
+    pub const EDDSA_SLOTS: i32 = 26;
     /// The operation failed. Check the function's input and state requirements.
     pub const ERROR: i32 = -6;
     /// Byte count for FASC-N.
@@ -369,7 +385,7 @@ pub mod constants {
     pub const KEY_CHALLENGE_OK: i32 = 0;
     /// The implementation cannot process this algorithm or format.
     pub const KEY_CHALLENGE_UNSUPPORTED: i32 = -3;
-    /// Identify a public key of type DSA.
+    /// Identify a public key of type DSA. Deprecated: DSA signatures are never verified.
     pub const KEY_DSA: i32 = 4;
     /// Identify a public key of type EC.
     pub const KEY_EC: i32 = 3;
@@ -377,6 +393,12 @@ pub mod constants {
     pub const KEY_ED25519: i32 = 5;
     /// Identify a public key of type Ed448.
     pub const KEY_ED448: i32 = 6;
+    /// Identify a public key of type ML-DSA-44.
+    pub const KEY_ML_DSA_44: i32 = 9;
+    /// Identify a public key of type ML-DSA-65.
+    pub const KEY_ML_DSA_65: i32 = 10;
+    /// Identify a public key of type ML-DSA-87.
+    pub const KEY_ML_DSA_87: i32 = 11;
     /// Identify a public key of type RSA.
     pub const KEY_RSA: i32 = 1;
     /// Identify a public key of type RSA PSS.
@@ -415,6 +437,22 @@ pub mod constants {
     pub const MD5_DIGESTLEN: usize = 16;
     /// The computed value differs from the expected value.
     pub const MISMATCH: i32 = -1;
+    /// Bytes in an ML-DSA-44 public key.
+    pub const MLDSA44_PUBLIC_KEY_BYTES: usize = 1312;
+    /// Bytes in an ML-DSA-44 signature.
+    pub const MLDSA44_SIGNATURE_BYTES: usize = 2420;
+    /// Bytes in an ML-DSA-65 public key.
+    pub const MLDSA65_PUBLIC_KEY_BYTES: usize = 1952;
+    /// Bytes in an ML-DSA-65 signature.
+    pub const MLDSA65_SIGNATURE_BYTES: usize = 3309;
+    /// Bytes in an ML-DSA-87 public key.
+    pub const MLDSA87_PUBLIC_KEY_BYTES: usize = 2592;
+    /// Bytes in an ML-DSA-87 signature.
+    pub const MLDSA87_SIGNATURE_BYTES: usize = 4627;
+    /// Longest ML-DSA context string in bytes.
+    pub const MLDSA_MAX_CONTEXT_BYTES: usize = 255;
+    /// Coefficients in an ML-DSA polynomial.
+    pub const MLDSA_N: i32 = 256;
     /// The operation completed successfully.
     pub const OK: i32 = 0;
     /// An argument violates the operation's input contract.
@@ -759,6 +797,8 @@ pub mod constants {
     pub const PIV_REASON_OVERSIZED: i32 = 11;
     /// The link lacked the access or secure messaging state required by the check.
     pub const PIV_REASON_RESTRICTED: i32 = 3;
+    /// The OCSP responder does not know the certificate.
+    pub const PIV_REASON_REVOCATION_UNKNOWN: i32 = 12;
     /// This build cannot check the algorithm, format or object.
     pub const PIV_REASON_UNSUPPORTED: i32 = 6;
     /// Verify the global PIN.
@@ -863,6 +903,8 @@ pub mod constants {
     pub const RESULT_OK: i32 = 0;
     /// Local policy or link state prevented the request.
     pub const RESULT_REFUSED: i32 = 6;
+    /// An authenticated OCSP responder does not know the certificate.
+    pub const RESULT_REVOCATION_UNKNOWN: i32 = 14;
     /// Revocation evidence identifies the certificate as revoked.
     pub const RESULT_REVOKED: i32 = 8;
     /// The output callback reported an error.
@@ -1159,6 +1201,8 @@ pub mod constants {
     pub const VALIDATION_MINI: i32 = 1;
     /// Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE.
     pub const VALIDATION_REVOCATION_REQUIRED: i32 = 0;
+    /// Require evidence for every member, including one with noRevAvail.
+    pub const VALIDATION_REVOCATION_REQUIRED_FOR_ALL: i32 = 2;
     /// Check available evidence and inspect revocation_checked for gaps before accepting a path.
     pub const VALIDATION_REVOCATION_WHEN_AVAILABLE: i32 = 1;
     /// The major component of the native library version.
@@ -1202,7 +1246,7 @@ pub mod constants {
     /// Use thisUpdate as the ordering field even when CRL numbers are present.
     pub const X509_CRL_ORDER_THIS_UPDATE: i32 = 1;
     /// Number of extension bits tracked per certificate in each path summary mask.
-    pub const X509_EXTENSION_SUMMARY_SLOTS: i32 = 9;
+    pub const X509_EXTENSION_SUMMARY_SLOTS: i32 = 11;
     /// Number of borrowed extension values per certificate in the path workspace.
     pub const X509_EXTENSION_SUMMARY_VALUES: i32 = 5;
     /// Default work budget in units for native signature verification.
@@ -1211,6 +1255,10 @@ pub mod constants {
     pub const X509_OCSP_INTERNAL_ERROR: i32 = 2;
     /// The OCSP responder rejected a malformed request.
     pub const X509_OCSP_MALFORMED_REQUEST: i32 = 1;
+    /// A response without a nonce is accepted and a wrong one is rejected.
+    pub const X509_OCSP_NONCE_OPTIONAL: i32 = 1;
+    /// An expected nonce must be echoed by the response.
+    pub const X509_OCSP_NONCE_REQUIRED: i32 = 0;
     /// The OCSP responder requires a signed request.
     pub const X509_OCSP_SIG_REQUIRED: i32 = 5;
     /// The responder returned a successful OCSP envelope. Verify the response and certificate status separately.
@@ -1219,8 +1267,24 @@ pub mod constants {
     pub const X509_OCSP_TRY_LATER: i32 = 3;
     /// The OCSP responder declined authorization for this request.
     pub const X509_OCSP_UNAUTHORIZED: i32 = 6;
+    /// Ignore the validity period of an anchor certificate. A retired root then stays trusted until its record is removed.
+    pub const X509_PATH_ALLOW_EXPIRED_ANCHOR: i32 = 1024;
+    /// Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions marked non-critical. The constraints still apply. The PIV, PIV-I, CIV and TWIC card validators set this themselves.
+    pub const X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS: i32 = 32768;
+    /// Accept an anchor certificate whose basicConstraints says cA FALSE. Its key was issued for another purpose, and whoever holds it can issue certificates this path accepts.
+    pub const X509_PATH_ALLOW_NON_CA_ANCHOR: i32 = 2048;
+    /// Accept certificates that break the RFC 5280 section 4 profile, such as an intermediate or anchor without a critical basicConstraints extension. Signatures, validity, names, policies and cA are still checked.
+    pub const X509_PATH_ALLOW_PROFILE_VIOLATIONS: i32 = 512;
+    /// Accept signatures over SHA-1. Chosen-prefix collisions let an attacker prepare two certificates that share one signature.
+    pub const X509_PATH_ALLOW_SHA1: i32 = 4096;
+    /// Accept keys below 112-bit strength: RSA under 2048 bits and curves under 224 bits. The build must also support the size.
+    pub const X509_PATH_ALLOW_WEAK_KEYS: i32 = 8192;
+    /// Require a TLS server path that follows the CA/Browser Forum TLS Baseline Requirements 2.3.2. Needs an anchor built from the root certificate.
+    pub const X509_PATH_BASELINE_REQUIREMENTS: i32 = 16384;
     /// The operation failed. Check the function's input and state requirements.
     pub const X509_PATH_ERROR: i32 = -6;
+    /// Every certificate path exception bit. Each one accepts paths that the default checks reject.
+    pub const X509_PATH_EXCEPTIONS: i32 = 48640;
     /// Inhibit use of anyPolicy during certificate policy processing.
     pub const X509_PATH_INHIBIT_ANY_POLICY: i32 = 4;
     /// Require an explicit purpose match when extended key usage is present.
@@ -1249,10 +1313,14 @@ pub mod constants {
     pub const X509_PATH_VALID: i32 = 0;
     /// Checked evidence reports the certificate as good.
     pub const X509_REVOCATION_GOOD: i32 = 1;
+    /// noRevAvail exempted a certificate, so no revocation information was checked.
+    pub const X509_REVOCATION_NOT_AVAILABLE: i32 = 3;
     /// Checked evidence identifies the certificate as revoked.
     pub const X509_REVOCATION_REVOKED: i32 = 2;
     /// Available evidence cannot establish revocation status.
     pub const X509_REVOCATION_UNDETERMINED: i32 = 0;
+    /// An authenticated OCSP responder does not know the certificate. It is never good.
+    pub const X509_REVOCATION_UNKNOWN: i32 = 4;
     /// The operation failed. Check the function's input and state requirements.
     pub const X509_SIGNATURE_ERROR: i32 = -6;
     /// The input failed validation under the selected rules.
@@ -1309,6 +1377,8 @@ pub const TC_FFI_CHECKSUM_MISMATCH: i32 = 19;
 pub const TC_FFI_SINK_ERROR: i32 = 20;
 /// The input callback reported an error.
 pub const TC_FFI_SOURCE_ERROR: i32 = 21;
+/// An authenticated OCSP responder does not know the certificate.
+pub const TC_FFI_REVOCATION_UNKNOWN: i32 = 22;
 
 /// Select SHA-1 as the digest algorithm.
 pub const TC_FFI_SHA1: u32 = 1;
@@ -1382,7 +1452,7 @@ pub struct TC_FFI_limits {
     pub max_value: usize,
     /// Maximum number of elements the parser may visit.
     pub max_elements: usize,
-    /// Maximum permitted nesting depth.
+    /// Largest count of intermediates below the anchor, read when has_max_depth is 1.
     pub max_depth: usize,
 }
 
@@ -1511,13 +1581,23 @@ pub const TC_FFI_CMS_OTHER_REJECT: u32 = 1;
 /// Skip other structurally valid attributes while retaining them in the signed bytes.
 pub const TC_FFI_CMS_OTHER_SKIP_ALL: u32 = 2;
 
+/// Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage.
+pub const TC_FFI_CMS_SIGNER_KEY_USAGE_SIGNING: u32 = 0;
+/// Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own.
+pub const TC_FFI_CMS_SIGNER_KEY_USAGE_ANY: u32 = 1;
+
+/// Compare signing-certificate attributes with the certificate that verified the signature.
+pub const TC_FFI_CMS_SIGNING_CERTIFICATE_CHECK: u32 = 0;
+/// Opt out of the signing-certificate comparison. Compare the attribute yourself.
+pub const TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED: u32 = 1;
+
 /// Number of output entries in the CMS attribute layout.
-pub const TC_FFI_CMS_ATTRIBUTE_ENTRIES: u32 = 24;
+pub const TC_FFI_CMS_ATTRIBUTE_ENTRIES: u32 = 30;
 /// Maximum digest length in bytes for CMS operations.
 pub const TC_FFI_CMS_MAX_DIGEST: u32 = 64;
 
 /// Number of output entries in the PIV CMS layout.
-pub const TC_FFI_PIV_CMS_ENTRIES: u32 = 65;
+pub const TC_FFI_PIV_CMS_ENTRIES: u32 = 71;
 
 /// Number of output entries in the LDS Security Object layout.
 pub const TC_FFI_LDS_LAYOUT: u32 = 10;
@@ -1648,6 +1728,8 @@ pub const TC_FFI_TWIC_TPK_BYTES: u32 = 16;
 pub const TC_FFI_REVOCATION_REQUIRED: u32 = 0;
 /// Check available evidence and inspect revocation_checked for gaps before accepting a path.
 pub const TC_FFI_REVOCATION_WHEN_AVAILABLE: u32 = 1;
+/// Require evidence for every member, including one with noRevAvail.
+pub const TC_FFI_REVOCATION_REQUIRED_FOR_ALL: u32 = 2;
 
 /// Use strict validation defaults for all compatibility options.
 pub const TC_FFI_COMPAT_STRICT: u32 = 0;
@@ -1700,10 +1782,20 @@ pub struct TC_FFI_trust {
     pub minute: u32,
     /// Seconds past the minute.
     pub second: u32,
-    /// Evidence policy, 0 for required and 1 for when available.
+    /// Evidence policy, 0 for required, 1 for when available and 2 for required for all.
     pub revocation: u32,
     /// Explicit policy exceptions, with zero selecting strict verification.
     pub compatibility: u32,
+    /// Certificate check exceptions as TC_X509_PATH_EXCEPTIONS bits, with zero selecting strict checks.
+    pub path_flags: u32,
+    /// Largest count of intermediates below the anchor, read when has_max_depth is 1.
+    pub max_depth: usize,
+    /// 1 applies max_depth to the target path, 0 leaves depth unlimited.
+    pub has_max_depth: u32,
+    /// Initial policy OID contents for the target path, read for initial_policy_count entries.
+    pub initial_policies: *const TC_FFI_bytes,
+    /// Number of initial policies. Zero selects the default set.
+    pub initial_policy_count: usize,
 }
 
 /// Selected anchor and revocation outcome after successful validation.
@@ -1737,7 +1829,10 @@ pub const TC_FFI_X509_NAME_IP_ADDRESS: u32 = 7;
 pub const TC_FFI_X509_NAME_REGISTERED_ID: u32 = 8;
 
 /// Number of output entries in the X.509 trust anchor layout.
-pub const TC_FFI_X509_TRUST_ANCHOR_ENTRIES: u32 = 39;
+pub const TC_FFI_X509_TRUST_ANCHOR_ENTRIES: u32 = 52;
+
+/// Accept a critical CRL distribution points extension because revocation of the path is checked next.
+pub const TC_FFI_X509_PATH_REVOCATION_FOLLOWS: u32 = 65536;
 
 /// Read a range from a stable CRL source at an absolute byte offset.
 pub type TC_FFI_crl_read_at =
@@ -1941,6 +2036,10 @@ pub struct TC_FFI_cms_request {
     pub attribute_oids: u32,
     /// Treatment of attributes outside the selected profile.
     pub other_attributes: u32,
+    /// Signer keyUsage rule, with zero requiring a signing usage.
+    pub signer_key_usage: u32,
+    /// Signing-certificate rule, with zero comparing the attribute.
+    pub signing_certificate: u32,
 }
 
 /// Hash the supplied content bytes directly.
@@ -2901,7 +3000,8 @@ unsafe extern "C" {
     /// has_signing_time, year, month, day, hour, minute, second, SET tag, then
     /// offset/length pairs for content type OID contents, message digest value,
     /// original signature input after the tag, S/MIME capabilities, signer Name,
-    /// FASC-N OID, FASC-N OCTET STRING and entryUUID OCTET STRING. SIZE_MAX marks
+    /// FASC-N OID, FASC-N OCTET STRING, entryUUID OCTET STRING, SigningCertificate,
+    /// SigningCertificateV2 and CMSAlgorithmProtection. SIZE_MAX marks
     /// an absent field. The signature covers the returned tag and suffix in order.
     /// Signing time is a signer assertion. Keep the original input stable.
     ///
@@ -3699,6 +3799,7 @@ unsafe extern "C" {
     /// target against one configured anchor. A nonempty bare_spki selects a
     /// DER Name in anchors\[0\] instead of a complete DER anchor certificate.
     /// Supply initial policy OID contents, or zero policies for anyPolicy.
+    /// flags takes TC_X509_PATH_* bits and TC_FFI_X509_PATH_REVOCATION_FOLLOWS.
     /// Success writes cost, anchor index, accepted policy count, intermediate
     /// count and candidate indices in chain order. Accepted OIDs borrow inputs
     /// or static storage. Keep inputs and outputs separate from scratch.
@@ -3743,7 +3844,8 @@ unsafe extern "C" {
     ) -> i32;
     /// Supply one validated issuer certificate in anchors, optional responders
     /// in candidates and evaluation time in UTC. Other trust fields must be zero.
-    /// A successful call reports authenticated GOOD or REVOKED. Check the
+    /// A successful call reports authenticated GOOD, REVOKED or UNKNOWN. Only GOOD
+    /// accepts the certificate. nonce_mode takes TC_X509_ocsp_nonce_mode. Check the
     /// responder certificate for revocation when present and nocheck is clear.
     /// It borrows response or candidate bytes. Row has 30 entries: status,
     /// producedAt, thisUpdate, nextUpdate and revocationTime (six UTC fields
@@ -3758,6 +3860,7 @@ unsafe extern "C" {
         certificate: TC_FFI_bytes,
         issuer: *const TC_FFI_trust,
         nonce: TC_FFI_bytes,
+        nonce_mode: u32,
         skew: u32,
         max_age: u32,
         max_responses: usize,
@@ -3773,7 +3876,13 @@ unsafe extern "C" {
     /// snapshot. Purpose and usage govern CRL signers. Require complete coverage.
     /// Supply zero or one OCSP response per path member in path order, leaving
     /// unavailable responses empty. Delta selects TC_X509_CRL_* delta policy.
-    /// Use validation workspace. On OK, inspect row\[0\] for GOOD or REVOKED.
+    /// Use validation workspace. On OK, inspect row\[0\] for GOOD, REVOKED or
+    /// NOT_AVAILABLE. NOT_AVAILABLE means that no member is revoked and at least
+    /// one carries noRevAvail (RFC 9608), with no evidence behind it. Trust
+    /// revocation REQUIRED_FOR_ALL requires evidence for such a member instead.
+    /// A member that its OCSP responder reports unknown, with no covering CRL,
+    /// returns status TC_FFI_REVOCATION_UNKNOWN and leaves row unwritten. A revoked
+    /// member outranks it.
     /// Row holds 19 entries: status, certificate index (SIZE_MAX on GOOD),
     /// reasons mask, reason, has_invalidity_date, revoked_at and invalidity_date
     /// (six UTC fields each), remaining work and whether a revocation was found.
@@ -4681,7 +4790,10 @@ unsafe extern "C" {
     pub fn TC_FFI_piv_inventory_alignment() -> usize;
     /// A complete report describes the checks. Only the acceptance bit is the
     /// decision for the caller's kind/key/container requirements. Zero requirements
-    /// always return false. Layout: accepted, remaining work, check count, one
+    /// always return false. signing_certificate takes
+    /// TC_FFI_CMS_SIGNING_CERTIFICATE_* for the signed card objects, and zero
+    /// compares. Under UNCHECKED another certificate for the same key is then
+    /// accepted. Layout: accepted, remaining work, check count, one
     /// first matching index (SIZE_MAX for none) per requirement, then checks as
     /// kind, key reference, container, outcome, reason, status and card status.
     ///
@@ -4698,6 +4810,7 @@ unsafe extern "C" {
         count: usize,
         requirements: *const u16,
         required: usize,
+        signing_certificate: u32,
         trust: *const TC_FFI_trust,
         work: usize,
         validation: *const TC_FFI_workspace,
@@ -4747,6 +4860,9 @@ unsafe extern "C" {
     /// unsigned_chuid also validates the TWIC CHUID in container 3002 and requires
     /// the complete inventory. report names the card anchor and records revocation
     /// coverage across every selected check. No output changes on failure.
+    /// signing_certificate takes TC_FFI_CMS_SIGNING_CERTIFICATE_* for the CHUID,
+    /// biometric and security object signers, and zero compares. Under UNCHECKED
+    /// another certificate for the same key is then accepted.
     /// The same lifetime and separation rules as x509_validate apply.
     ///
     /// # Safety
@@ -4768,6 +4884,7 @@ unsafe extern "C" {
         count: usize,
         single_digest: u32,
         unsigned_chuid: u32,
+        signing_certificate: u32,
         trust: *const TC_FFI_trust,
         work: usize,
         workspace: *const TC_FFI_workspace,
@@ -4859,6 +4976,10 @@ unsafe extern "C" {
     /// Verify one encoded SignerInfo with the supplied DER SubjectPublicKeyInfo.
     /// Pass raw bytes, a complete OCTET STRING or a precomputed digest. The caller
     /// checks the signer identity, digest listing, key trust and revocation.
+    /// signer_certificate is the DER certificate holding spki, or empty. Under
+    /// TC_FFI_CMS_SIGNING_CERTIFICATE_CHECK a signing-certificate attribute must
+    /// match it, and with no certificate such a signer returns UNSUPPORTED. A
+    /// cmsAlgorithmProtection attribute is compared under either value.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -4872,6 +4993,8 @@ unsafe extern "C" {
         compatibility: u32,
         oids: u32,
         other: u32,
+        signing_certificate: u32,
+        signer_certificate: TC_FFI_bytes,
         limits: TC_FFI_limits,
         work: *mut usize,
     ) -> i32;
@@ -4971,7 +5094,16 @@ unsafe extern "C" {
     /// Keep pointers and nested spans valid for their declared sizes.
     /// Give outputs exclusive access except where overlap is allowed.
     pub fn TC_FFI_cipher_clear(workspace: *const TC_FFI_workspace) -> i32;
-    /// Evaluate AN12304 LRP with a 16-byte key, packed nibbles, and 16 bytes of output.
+    /// @brief Evaluate AN12304 LRP (algorithm 3) over packed nibbles.
+    /// @param key AES-128 key of exactly 16 bytes.
+    /// @param index Updated key index, 0 to 3.
+    /// @param input (nibbles + 1) / 2 bytes, high nibble first.
+    /// @param nibbles 0 to 32.
+    /// @param finalize 1 applies the final step, 0 omits it. Other values are rejected.
+    /// @param output Exactly 16 bytes, disjoint from key and input.
+    /// @param capacity Size of output, 16.
+    /// @return TC_FFI_OK. TC_FFI_ARGUMENT for invalid arguments, TC_FFI_UNSUPPORTED without
+    /// TC_ENABLE_LRP, or TC_FFI_ERROR if AES fails. A failure leaves output unchanged.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -4985,7 +5117,16 @@ unsafe extern "C" {
         output: *mut u8,
         capacity: usize,
     ) -> i32;
-    /// Transform complete LRICB blocks in place, starting at the supplied 32-bit counter.
+    /// @brief LRICB over complete blocks in place (AN12304 algorithms 4 and 5).
+    /// @param key AES-128 key of exactly 16 bytes, disjoint from data.
+    /// @param index Updated key index, 0 to 3.
+    /// @param counter Counter of the first block. Never reuse a value under one key.
+    /// @param direction TC_FFI_ENCRYPT or TC_FFI_DECRYPT.
+    /// @param data A multiple of 16 bytes. May be empty.
+    /// @param length Size of data.
+    /// @return TC_FFI_OK. TC_FFI_ARGUMENT for invalid arguments, TC_FFI_LIMIT when a block would
+    /// need a counter above 2^32 - 1, or TC_FFI_UNSUPPORTED without TC_ENABLE_LRP. These
+    /// leave data unchanged. TC_FFI_ERROR if AES fails, with data wiped.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -4998,7 +5139,14 @@ unsafe extern "C" {
         data: *mut u8,
         length: usize,
     ) -> i32;
-    /// Compute the full 16-byte AN12304 CMAC.
+    /// @brief Full 16-byte LRP-CMAC (AN12304 algorithm 6).
+    /// @param key AES-128 key of exactly 16 bytes.
+    /// @param index Updated key index, 0 to 3.
+    /// @param message Bytes to authenticate, any length.
+    /// @param output Exactly 16 bytes, disjoint from key and message.
+    /// @param capacity Size of output, 16.
+    /// @return TC_FFI_OK. TC_FFI_ARGUMENT for invalid arguments, TC_FFI_UNSUPPORTED without
+    /// TC_ENABLE_LRP, or TC_FFI_ERROR if AES fails. A failure leaves output unchanged.
     ///
     /// # Safety
     /// Keep pointers and nested spans valid for their declared sizes.
@@ -6629,7 +6777,7 @@ unsafe extern "C" {
     /// Read, check, then request the selected TC_PIV_CARD_PROVE_* proofs on this
     /// same link. Supply key policy as nine fields, with the same time as trust.
     /// Scratch holds piv_inventory_size() bytes plus the requested pool bytes.
-    /// The final report follows piv_card_check. Include KEY_PROOF requirements
+    /// signing_certificate and the final report follow piv_card_check. Include KEY_PROOF requirements
     /// in the decision. The inventory and proof storage are wiped before return.
     ///
     /// # Safety
@@ -6644,6 +6792,7 @@ unsafe extern "C" {
         piv_legacy: u32,
         requirements: *const u16,
         required: usize,
+        signing_certificate: u32,
         trust: *const TC_FFI_trust,
         work: usize,
         validation: *const TC_FFI_workspace,
@@ -7164,6 +7313,11 @@ pub fn layouts_match() -> bool {
                 offset_of!(TC_FFI_trust, second),
                 offset_of!(TC_FFI_trust, revocation),
                 offset_of!(TC_FFI_trust, compatibility),
+                offset_of!(TC_FFI_trust, path_flags),
+                offset_of!(TC_FFI_trust, max_depth),
+                offset_of!(TC_FFI_trust, has_max_depth),
+                offset_of!(TC_FFI_trust, initial_policies),
+                offset_of!(TC_FFI_trust, initial_policy_count),
             ],
         )
         && matches::<TC_FFI_validation_report>(
@@ -7196,6 +7350,8 @@ pub fn layouts_match() -> bool {
                 offset_of!(TC_FFI_cms_request, signer_index),
                 offset_of!(TC_FFI_cms_request, attribute_oids),
                 offset_of!(TC_FFI_cms_request, other_attributes),
+                offset_of!(TC_FFI_cms_request, signer_key_usage),
+                offset_of!(TC_FFI_cms_request, signing_certificate),
             ],
         )
         && matches::<TC_FFI_scp03_configuration>(

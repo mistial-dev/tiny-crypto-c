@@ -100,7 +100,7 @@ pub fn verify_signature(
 }
 
 /// Trusted evaluation time in whole seconds. Native validation checks calendar bounds.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct UtcTime {
     /// Calendar year.
     pub year: u16,
@@ -123,6 +123,9 @@ pub enum Revocation {
     Required = ffi::TC_FFI_REVOCATION_REQUIRED as isize,
     /// Accept missing CRLs and expose the coverage gap in the report.
     WhenAvailable = ffi::TC_FFI_REVOCATION_WHEN_AVAILABLE as isize,
+    /// As `Required`, and a certificate with noRevAvail (RFC 9608) needs
+    /// evidence too. `Required` accepts it unchecked.
+    RequiredForAll = ffi::TC_FFI_REVOCATION_REQUIRED_FOR_ALL as isize,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -257,6 +260,10 @@ pub struct Credential<'a> {
     pub biometric: Option<Biometric<'a>>,
     /// Authentication requested for the Security Object.
     pub security: Option<(&'a [u8], SecurityCheck<'a>)>,
+    /// Skip the signing-certificate comparison of the CHUID, biometric and
+    /// Security Object signers. Another certificate for the same key is then
+    /// accepted.
+    pub allow_unchecked_signing_certificate: bool,
 }
 
 /// DER certificates in issuer-to-signer order, before revocation checks.
@@ -319,6 +326,71 @@ impl core::ops::BitOr for ValidationCompatibility {
     }
 }
 
+/// Exceptions to the default certificate checks. Each one accepts paths that the
+/// defaults reject, so set only what a deployment's certificates need and record
+/// why. The same value applies to CRL signer and OCSP responder paths.
+///
+/// Combine exceptions with `|`. The default is [PathExceptions::NONE].
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct PathExceptions(u32);
+
+impl PathExceptions {
+    /// Apply every default check.
+    pub const NONE: Self = Self(0);
+    /// Accept certificates that break the RFC 5280 section 4 profile:
+    ///
+    /// - a zero, negative or over 20 octet serial number
+    /// - no authorityKeyIdentifier keyIdentifier outside self-signed certificates
+    /// - no subjectKeyIdentifier in a CA certificate, or no keyUsage in an issuer
+    /// - non-critical basicConstraints (CA), nameConstraints, policyConstraints or
+    ///   inhibitAnyPolicy
+    /// - a critical extension that the profile requires to be non-critical
+    /// - a keyUsage that the certificate's own key cannot perform
+    /// - a subjectAltName dNSName outside the preferred name syntax (section
+    ///   4.2.1.6), where a whole left-most "*" label is allowed
+    /// - a dNSName name constraint with a leading period (section 4.2.1.10), which
+    ///   then matches proper subdomains only
+    ///
+    /// An excluded `.example.com` constraint leaves `example.com` itself
+    /// allowed. Signatures, validity, names, policies and cA are still checked.
+    pub const ALLOW_PROFILE_VIOLATIONS: Self =
+        Self(ffi::constants::X509_PATH_ALLOW_PROFILE_VIOLATIONS as u32);
+    /// Ignore the validity period of an anchor certificate. A retired root then
+    /// stays trusted until its record is removed.
+    pub const ALLOW_EXPIRED_ANCHOR: Self =
+        Self(ffi::constants::X509_PATH_ALLOW_EXPIRED_ANCHOR as u32);
+    /// Accept an anchor certificate whose basicConstraints says cA FALSE. Its key
+    /// was issued for another purpose, and whoever holds it can issue certificates
+    /// this path accepts.
+    pub const ALLOW_NON_CA_ANCHOR: Self =
+        Self(ffi::constants::X509_PATH_ALLOW_NON_CA_ANCHOR as u32);
+    /// Accept signatures over SHA-1. Chosen-prefix collisions let an attacker
+    /// prepare two certificates that share one signature.
+    pub const ALLOW_SHA1: Self = Self(ffi::constants::X509_PATH_ALLOW_SHA1 as u32);
+    /// Accept keys below 112-bit strength: RSA under 2048 bits and curves under
+    /// 224 bits. The build must also support the size.
+    pub const ALLOW_WEAK_KEYS: Self = Self(ffi::constants::X509_PATH_ALLOW_WEAK_KEYS as u32);
+    /// Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions
+    /// marked non-critical (RFC 5280 sections 4.2.1.10, 4.2.1.11 and 4.2.1.14
+    /// require them to be critical). The constraints still apply. The PIV, PIV-I,
+    /// CIV and TWIC card validators set this themselves.
+    pub const ALLOW_NONCRITICAL_CONSTRAINTS: Self =
+        Self(ffi::constants::X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS as u32);
+
+    /// The native `TC_X509_PATH_ALLOW_*` bits.
+    pub const fn bits(self) -> u32 {
+        self.0
+    }
+}
+
+impl core::ops::BitOr for PathExceptions {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
 /// Borrowed DER records. Include CRL signers in candidates even when trusted.
 pub struct Trust<'a> {
     /// Trust anchors explicitly selected by the caller.
@@ -333,6 +405,31 @@ pub struct Trust<'a> {
     pub revocation: Revocation,
     /// Explicit policy exceptions, with zero selecting strict verification.
     pub compatibility: ValidationCompatibility,
+    /// Certificate path exceptions for every path in the call, CRL signers and
+    /// OCSP responders included.
+    pub exceptions: PathExceptions,
+    /// Most intermediates the target path may hold, or `None` for no limit. The
+    /// target and self-issued intermediates are left out, so `Some(0)` means the
+    /// anchor issued the target (RFC 5280 section 6.1.4(l)). CRL signer paths
+    /// are unlimited.
+    pub max_depth: Option<usize>,
+    /// Require a TLS server path that follows the CA/Browser Forum TLS Baseline
+    /// Requirements 2.3.2 in [Trust::validate_certificate], with the target as
+    /// the server certificate. CRL signer paths stay outside the profile. Every
+    /// other operation returns `TC_FFI_ARGUMENT` for it, and a build without
+    /// the profile returns `TC_FFI_UNSUPPORTED`.
+    pub baseline_requirements: bool,
+    /// Initial policy set of the target path (RFC 5280 section 6.1.1 (c)): DER
+    /// OID contents without tag and length. Empty selects the default, which is
+    /// anyPolicy except for CIV content signers: they and their paths need
+    /// CertiPath id-civContentSigning, so name another CIV issuer's
+    /// content-signing policies here. anyPolicy (`55 1d 20 00`) accepts every
+    /// signer policy. PIV and PIV-I signers are rejected under a set without a
+    /// content-signing policy of their profile. CRL signer paths keep anyPolicy.
+    /// More than 128 entries give `TC_FFI_LIMIT`. An empty or malformed OID
+    /// gives `TC_FFI_ARGUMENT`, as does a set passed to
+    /// [Trust::check_path_revocation].
+    pub initial_policies: &'a [&'a [u8]],
     /// Optional extended key usage OID value.
     pub purpose: &'a [u8],
     /// Key usage required of the target certificate.
@@ -355,6 +452,16 @@ pub struct CmsRequest<'a> {
     pub attribute_oids: cms::AttributeOids,
     /// Treatment of attributes outside the selected profile.
     pub other_attributes: cms::OtherAttributes,
+    /// Accept a signer certificate whose keyUsage allows neither
+    /// digitalSignature nor nonRepudiation. `false` applies RFC 8550 section
+    /// 4.4.2. Set `true` only with a usage rule of your own, because an
+    /// encryption or CA certificate can then sign the message.
+    pub allow_any_signer_key_usage: bool,
+    /// Skip the comparison of signingCertificate attributes with the signer
+    /// certificate. `false` compares. Set `true` only when the application
+    /// compares the attribute itself, because another certificate for the same
+    /// key is then accepted.
+    pub allow_unchecked_signing_certificate: bool,
 }
 
 impl<'a> CmsRequest<'a> {
@@ -367,6 +474,14 @@ impl<'a> CmsRequest<'a> {
             signer_index: self.signer_index,
             attribute_oids: self.attribute_oids as u32,
             other_attributes: self.other_attributes as u32,
+            signer_key_usage: if self.allow_any_signer_key_usage {
+                ffi::TC_FFI_CMS_SIGNER_KEY_USAGE_ANY
+            } else {
+                ffi::TC_FFI_CMS_SIGNER_KEY_USAGE_SIGNING
+            },
+            signing_certificate: cms::signing_certificate_rule(
+                self.allow_unchecked_signing_certificate,
+            ),
         }
     }
 
@@ -389,6 +504,8 @@ impl<'a> CmsRequest<'a> {
             detached: &[],
             attribute_oids: cms::AttributeOids::Cms,
             other_attributes: cms::OtherAttributes::SkipListed,
+            allow_any_signer_key_usage: false,
+            allow_unchecked_signing_certificate: false,
         }
     }
 }
@@ -435,8 +552,19 @@ impl Records<'_> {
             second: 0,
             revocation: 0,
             compatibility: 0,
+            path_flags: 0,
+            max_depth: 0,
+            has_max_depth: 0,
+            initial_policies: core::ptr::null(),
+            initial_policy_count: 0,
         })
     }
+}
+
+/// Write an optional depth limit. Zero is a limit, so presence has its own flag.
+pub(crate) fn set_max_depth(trust: &mut ffi::TC_FFI_trust, max_depth: Option<usize>) {
+    trust.max_depth = max_depth.unwrap_or(0);
+    trust.has_max_depth = max_depth.is_some().into();
 }
 
 impl<'a> Trust<'a> {
@@ -458,6 +586,10 @@ impl<'a> Trust<'a> {
             at,
             revocation: Revocation::Required,
             compatibility: ValidationCompatibility::STRICT,
+            exceptions: PathExceptions::NONE,
+            max_depth: None,
+            baseline_requirements: false,
+            initial_policies: &[],
             purpose: &[],
             key_usage: 0,
             work: 200_000_000,
@@ -613,6 +745,10 @@ impl<'a> Trust<'a> {
         if self.anchors.is_empty() {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
+        if self.initial_policies.len() > ffi::TC_FFI_VALIDATION_MAX_PARTS as usize {
+            return Err(Error(ffi::TC_FFI_LIMIT));
+        }
+        let policies = spans(self.initial_policies);
         self.records().with_native(|trust| {
             // SAFETY: constant queries with no pointer arguments.
             let (size, alignment) = unsafe {
@@ -633,6 +769,12 @@ impl<'a> Trust<'a> {
             trust.second = self.at.second.into();
             trust.revocation = self.revocation as u32;
             trust.compatibility = self.compatibility.0;
+            trust.path_flags = self.exceptions.bits()
+                | (u32::from(self.baseline_requirements)
+                    * ffi::constants::X509_PATH_BASELINE_REQUIREMENTS as u32);
+            set_max_depth(trust, self.max_depth);
+            trust.initial_policies = policies.as_ptr();
+            trust.initial_policy_count = policies.len();
             check(invoke(trust, &scratch))
         })
     }
@@ -701,6 +843,9 @@ impl<'a> Trust<'a> {
                         parts.len(),
                         single.into(),
                         unsigned.into(),
+                        crate::cms::signing_certificate_rule(
+                            request.allow_unchecked_signing_certificate,
+                        ),
                         trust,
                         self.work,
                         scratch,
@@ -818,12 +963,26 @@ pub struct RevocationReport {
     pub reasons: u16,
     /// Work units left after the operation.
     pub remaining: usize,
+    /// Set when no member is revoked and noRevAvail (RFC 9608) exempted the
+    /// member at this position from the revocation check.
+    pub not_available: Option<usize>,
 }
 
 impl Trust<'_> {
     /// Resolve revocation for an already validated chain, anchor-issued first,
     /// with the anchor excluded. Purpose and key usage apply to CRL signers.
-    /// Requires Revocation::Required. Missing evidence returns an error.
+    /// Requires Revocation::Required or RequiredForAll. Missing evidence returns
+    /// an error. Required skips a member with noRevAvail and reports it in
+    /// `not_available`.
+    /// A listing in the newest CRL of any key that shares the issuer name, in
+    /// any applicable scope, reports the member as revoked, with the earliest
+    /// revocation when several apply.
+    ///
+    /// # Errors
+    /// A member that its OCSP responder reports unknown, with no covering CRL,
+    /// gives `TC_FFI_REVOCATION_UNKNOWN`. A revoked member outranks it.
+    /// A set [Trust::max_depth] or [Trust::initial_policies] gives
+    /// `TC_FFI_ARGUMENT`.
     pub fn check_path_revocation(
         &self,
         chain: &[&[u8]],
@@ -861,8 +1020,13 @@ impl Trust<'_> {
                 )
             }
         })?;
+        let mut not_available = None;
         let revoked = match (narrow::<i32>(row[0])?, flag(row[18])?) {
             (ffi::constants::X509_REVOCATION_GOOD, false) => None,
+            (ffi::constants::X509_REVOCATION_NOT_AVAILABLE, false) if row[1] < chain.len() => {
+                not_available = Some(row[1]);
+                None
+            }
             (ffi::constants::X509_REVOCATION_REVOKED, true) if row[1] < chain.len() => {
                 Some(RevokedMember {
                     certificate_index: row[1],
@@ -879,6 +1043,7 @@ impl Trust<'_> {
             revoked,
             reasons: narrow(row[2])?,
             remaining: row[17],
+            not_available,
         })
     }
 }

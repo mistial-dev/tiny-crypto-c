@@ -57,7 +57,7 @@ static inline void ocsp_fixture_init(ocsp_fixture* fixture)
       fixture->certificates, fixture->summaries);
   fixture->rsa = (TC_RSA_workspace){fixture->words, sizeof fixture->words / sizeof *fixture->words};
   fixture->native = (TC_X509_native_workspace){&fixture->ec, &fixture->rsa,
-                                               TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+                                               TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   fixture->signatures = TC_X509_native_provider(&fixture->native);
 }
 
@@ -209,7 +209,8 @@ static inline TC_X509_revocation_options ocsp_revocation_options(const ocsp_revo
                                               TC_X509_CRL_COMPLETE_ONLY,
                                               TC_X509_CRL_ORDER_THIS_UPDATE,
                                               {at, 300, 0},
-                                              {responses, responses ? count : 0, 16, 4}};
+                                              {responses, responses ? count : 0, 16, 4},
+                                              0};
   return options;
 }
 

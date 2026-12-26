@@ -123,9 +123,15 @@ fn general_value(value: GeneralNameValue<'_>) -> sys::TC_X509_general_name {
 
 /// Check whether a GeneralName value is within one subtree.
 ///
-/// Supply name scratch for a directoryName. The matcher returns
-/// `Error::Unsupported` for unsupported name forms or non-default
-/// distances. `work` may decrease on failure.
+/// Supply name scratch for a directoryName. The matching rules are those of
+/// `TC_X509_general_name_within`. `work` may decrease on failure.
+///
+/// # Errors
+///
+/// `Error::Invalid` reports a malformed name or constraint, such as a dNSName
+/// constraint with a leading period (RFC 5280 section 4.2.1.10).
+/// `Error::Unsupported` reports a name form or distance the library cannot
+/// compare, and `Error::Limit` an exhausted bound.
 #[cfg(tc_capability = "x509-name-general-within")]
 pub fn general_within(
     name: GeneralNameValue<'_>,

@@ -1319,6 +1319,32 @@ TC_TEST(evidence_equality)
   return MUNIT_OK;
 }
 
+/* Of two matches alike in date and reason, the one with an invalidity date is reported, and of two
+ * invalidity dates the earlier one. */
+TC_TEST(match_preference)
+{
+  TC_X509_crl_match plain = {0};
+  plain.found = 1;
+  plain.reason = 1;
+  plain.revoked_at = (TC_X509_time){2026, 1, 1, 0, 0, 0};
+  TC_X509_crl_match early = plain, late;
+  early.has_invalidity_date = 1;
+  early.invalidity_date = (TC_X509_time){2025, 1, 1, 0, 0, 0};
+  late = early;
+  ++late.invalidity_date.day;
+  const TC_X509_crl_match* ranked[] = {&early, &late, &plain};
+  for (size_t better = 0; better < 3; ++better)
+    for (size_t worse = better + 1; worse < 3; ++worse) {
+      TC_X509_crl_match best = *ranked[worse];
+      munit_assert_int(tc_x509_crl_match_prefer(ranked[better], &best), ==, TC_TLV_OK);
+      munit_assert_memory_equal(sizeof best, &best, ranked[better]);
+      best = *ranked[better];
+      munit_assert_int(tc_x509_crl_match_prefer(ranked[worse], &best), ==, TC_TLV_OK);
+      munit_assert_memory_equal(sizeof best, &best, ranked[better]);
+    }
+  return MUNIT_OK;
+}
+
 TC_TEST(combine_status)
 {
   TC_X509_crl_match base = {0}, delta = {0}, combined, saved;
@@ -1485,9 +1511,10 @@ TC_TEST(delta_pairing)
     AKID_MISSING,
     AKID_SAME,
     AKID_DIFFERENT,
+    NUMBER_MISSING,
     UNKNOWN_CRITICAL
   };
-  const int expected[] = {0, 1, 0, 0, 0, 1, 0, 0, 1, 0};
+  const int expected[] = {0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1};
   const uint8_t idp[] = {0x30, 3, 0x84, 1, 0xff}, other_idp[] = {0x30, 3, 0x81, 1, 0xff};
   const uint8_t key[] = {1}, other_key[] = {2}, unknown[] = {0x55, 0x1d, 127};
   for (unsigned change = ISSUER_DIFFERENT; change <= UNKNOWN_CRITICAL; ++change) {
@@ -1533,6 +1560,10 @@ TC_TEST(delta_pairing)
         b.authority.key_identifier = change == AKID_SAME ? a.authority.key_identifier
                                                          : (TC_bytes){other_key, sizeof other_key};
       }
+      break;
+    /* The caller decides what a delta without cRLNumber means. */
+    case NUMBER_MISSING:
+      b.present &= ~TC_X509_CRL_EXT_NUMBER;
       break;
     case UNKNOWN_CRITICAL:
       b.unknown_critical_oid = (TC_bytes){unknown, sizeof unknown};
@@ -3510,6 +3541,7 @@ int main(int argc, char** argv)
       {"/combine-status", combine_status, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/evidence-status", evidence_status, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/evidence-equality", evidence_equality, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/match-preference", match_preference, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/signer-usage", signer_usage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/candidate-arguments", candidate_arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/certificate-fields", certificate_fields, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

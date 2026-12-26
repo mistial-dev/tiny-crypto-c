@@ -7,6 +7,7 @@
 Use `TINY_CRYPTO_TARGET` to select algorithms and formats for your application.
 Pair it with a `TINY_CRYPTO_RESOURCE_PROFILE` of `micro`, `mini` or `desktop` to
 tune byte-limb arithmetic, GHASH and other implementation choices.
+[Embedded sizes](embedded-sizes.md) shows what linked programs cost on RP2350 and STM32WB55.
 
 ```sh
 cmake -S . -B build -DTINY_CRYPTO_TARGET=piv -DTINY_CRYPTO_RESOURCE_PROFILE=mini
@@ -91,17 +92,22 @@ PIV object readers, FASC-N, CHUID, TWIC, DESFire, GZIP, and MD5 stay off.
 ## Standards status
 
 Targets enable algorithms and formats. Each operation enforces its own inputs and policies.
-Use the status below to decide which legacy algorithms your application needs.
+Use the status below to decide which algorithms your application needs. No target selects EdDSA.
+Set `TINY_CRYPTO_ENABLE_ED25519` or `TINY_CRYPTO_ENABLE_ED448` to add it. The `full` target
+selects ML-DSA, and `TINY_CRYPTO_ENABLE_ML_DSA` adds it to any other build.
 
-| Algorithm           | Status                                                                                          |
-| ------------------- | ----------------------------------------------------------------------------------------------- |
-| RSA-1024            | SP 800-131A Rev. 2 Table 2: disallowed for signature generation, legacy use for verification    |
-| P-192               | SP 800-186 section 3.2.1.1: legacy use, which section 3.1.2 limits to processing protected data |
-| Two-key TDEA        | SP 800-131A Rev. 2 Table 1: disallowed for encryption, legacy use for decryption                |
-| Three-key TDEA      | SP 800-131A Rev. 2 Table 1: encryption disallowed after 2023, legacy use for decryption         |
-| TDEA-CMAC KBKDF PRF | SP 800-131A Rev. 2 Table 7: disallowed with two-key TDEA, and with three-key TDEA after 2023    |
-| SHA-1 signatures    | SP 800-131A Rev. 2 Table 8: disallowed for signature generation                                 |
-| MD5                 | RFC 6151: broken collision resistance                                                           |
+| Algorithm               | Status                                                                                          | CNSA 2.0 or 1.0                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------- |
+| RSA-1024                | SP 800-131A Rev. 2 Table 2: disallowed for signature generation, legacy use for verification    | Not approved                           |
+| P-192                   | SP 800-186 section 3.2.1.1: legacy use, which section 3.1.2 limits to processing protected data | Not approved                           |
+| Two-key TDEA            | SP 800-131A Rev. 2 Table 1: disallowed for encryption, legacy use for decryption                | Not approved                           |
+| Three-key TDEA          | SP 800-131A Rev. 2 Table 1: encryption disallowed after 2023, legacy use for decryption         | Not approved                           |
+| TDEA-CMAC KBKDF PRF     | SP 800-131A Rev. 2 Table 7: disallowed with two-key TDEA, and with three-key TDEA after 2023    | Not approved                           |
+| SHA-1 signatures        | SP 800-131A Rev. 2 Table 8: disallowed for signature generation                                 | Not approved                           |
+| MD5                     | RFC 6151: broken collision resistance                                                           | Not approved                           |
+| EdDSA (Ed25519, Ed448)  | NIST IR 8547 Table 2: deprecated after 2030, disallowed after 2035                              | Not approved (NSA PP-26-4956 action 1) |
+| ML-DSA-44 and ML-DSA-65 | FIPS 204: approved                                                                              | Not approved by CNSA 2.0               |
+| ML-DSA-87               | FIPS 204: approved                                                                              | CNSA 2.0 approved                      |
 
 ## Testing
 

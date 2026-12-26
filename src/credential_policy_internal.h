@@ -10,6 +10,13 @@
 #include <tiny_crypto/credential.h>
 #include <tiny_crypto/x509_path.h>
 
+/* Path exceptions that every card profile needs. Federal PKI CAs may leave
+ * policyConstraints and inhibitAnyPolicy non-critical (FBCA CP v3.7 and
+ * Common Policy CP v2.13, sections 7.1.7 and 7.1.10), and the PIV-I profile
+ * v1.3 recommends it. The validators set these for the card certificate or
+ * content signer path and for the CRL signer path. */
+#define TC_CREDENTIAL_PATH_EXCEPTIONS TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS
+
 /* Resolve the card profile. Sets *oids to the OID profile the card accepts:
  * PIV OIDs only for PIV, PIV-I OIDs for PIV-I, CIV OIDs for CIV, or PIV/TWIC
  * OIDs for TWIC Legacy and NEXGEN when TC_ENABLE_TWIC is set. Returns 1 when

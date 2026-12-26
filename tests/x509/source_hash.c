@@ -514,7 +514,8 @@ TC_TEST(public_crl)
   munit_assert_true(tc_hash_info_get(algorithm.hash, &info));
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(RSA_BITS)];
   TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  const TC_X509_native_workspace native = {NULL, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  const TC_X509_native_workspace native = {NULL, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   uint32_t left[128], right[128];
   uint8_t matched_names[32];

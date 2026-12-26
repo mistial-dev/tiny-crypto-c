@@ -223,12 +223,15 @@ impl Inventory<'_> {
     }
 
     /// An Ok report can contain failed or unavailable checks. Inspect accepted.
+    /// allow_unchecked_signing_certificate skips the signing-certificate
+    /// comparison, so another certificate for the same key is then accepted.
     pub fn check(
         &self,
         trust: &Trust<'_>,
         required: &[Requirement],
         contactless: bool,
         piv_legacy: bool,
+        allow_unchecked_signing_certificate: bool,
     ) -> Result<Report, Error> {
         let mut inputs = self.inputs()?;
         let (rules, mut row) = Report::buffers(required)?;
@@ -246,6 +249,7 @@ impl Inventory<'_> {
                     inputs.data.len(),
                     rules.as_ptr(),
                     required.len(),
+                    crate::cms::signing_certificate_rule(allow_unchecked_signing_certificate),
                     sources,
                     trust.work,
                     validation,

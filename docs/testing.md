@@ -260,11 +260,16 @@ scenarios. `tests/x509/path_corpus_review.py` holds one reviewed classification 
 
 The runner passes all 919 untrusted intermediate entries to the reader, including four
 cases with 100 candidates each. The 16-certificate bound applies to a single path.
+
+`test_x509_pkits_corpus` runs `tests/x509/pkits_corpus.py` over all 223 NIST PKITS end-entity
+certificates. `tests/x509/pkits_cases.py` lists each case's candidate issuers, indexed CRLs, and
+expected path and revocation status. A fixture without an entry, or an entry without a fixture,
+fails the run.
 Each case checks the candidate, anchor, CRL and initial policy counts before validation.
 
 The runner pins the corpus digests. A changed corpus or upstream verdict, a table entry for an
 unknown case, or an unreviewed synthetic scenario fails the test. x509-limbo `max_chain_depth`,
-`extended_key_usage` and `key_usage` map onto `max_certificates`, `purpose` and `key_usage`.
+`extended_key_usage` and `key_usage` map onto `max_depth`, `purpose` and `key_usage`.
 
 ## AVR builds and budgets
 

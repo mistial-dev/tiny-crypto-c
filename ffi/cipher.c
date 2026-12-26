@@ -21,7 +21,7 @@ typedef union {
 #if TC_ENABLE_BLOWFISH
   struct {
     struct TC_Blowfish_ctx key;
-    uint8_t iv[8];
+    uint8_t iv[TC_BLOWFISH_BLOCKLEN];
     uint8_t loaded;
   } blowfish;
 #endif
@@ -162,7 +162,8 @@ static size_t state_size(const cipher_entry* entry, size_t key_length)
     return TC_AES_WIDTH_ALLOWED(entry->widths, key_length) ? sizeof(dynamic_state) : 0;
 #if TC_ENABLE_BLOWFISH
   case BLOWFISH:
-    return key_length && key_length <= 56 ? sizeof(((cipher_state*)0)->blowfish) : 0;
+    return key_length && key_length <= TC_BLOWFISH_MAX_KEYLEN ? sizeof(((cipher_state*)0)->blowfish)
+                                                              : 0;
 #endif
   default:
     return tc_des_ctx_keylen_supported(key_length) ? sizeof(struct TC_DES_ctx) : 0;
@@ -399,7 +400,7 @@ static int32_t transform(const cipher_entry* entry, cipher_state* state, TC_buff
   case BLOWFISH:
 #if TC_ENABLE_BLOWFISH
     if (entry->mode == TC_FFI_BLOWFISH_CBC) {
-      if (n % 8)
+      if (n % TC_BLOWFISH_BLOCKLEN)
         return TC_FFI_ARGUMENT;
       if (!state->blowfish.loaded)
         return TC_FFI_ERROR;

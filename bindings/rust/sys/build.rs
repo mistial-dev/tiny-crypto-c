@@ -30,6 +30,7 @@ struct Manifest {
 struct Tuning {
     aes_sbox: Option<AesSbox>,
     des_sbox: Option<DesSbox>,
+    des_context_max_keys: Option<DesContextKeys>,
     gcm_ghash: Option<GcmGhash>,
     ec_limbs: Option<EcLimbs>,
 }
@@ -51,6 +52,15 @@ enum DesSbox {
     Fast,
 }
 
+/// Distinct keys held by the C `TC_DES_ctx`, named as in the feature registry.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum DesContextKeys {
+    Single,
+    D40,
+    Full,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum GcmGhash {
@@ -70,7 +80,12 @@ enum EcLimbs {
 }
 
 impl Tuning {
-    fn configure(self, native: &BTreeSet<&str>, options: &mut BTreeMap<String, String>) {
+    fn configure(
+        self,
+        selected: &BTreeSet<String>,
+        native: &BTreeSet<&str>,
+        options: &mut BTreeMap<String, String>,
+    ) {
         if let Some(sbox) = self.aes_sbox {
             assert!(
                 native.contains("TC_ENABLE_AES"),
@@ -95,6 +110,33 @@ impl Tuning {
                 DesSbox::Fast => "fast",
             };
             options.insert("TINY_CRYPTO_DES_SBOX_MODE".to_owned(), mode.to_owned());
+        }
+        if let Some(keys) = self.des_context_max_keys {
+            assert!(
+                native.contains("TC_ENABLE_DES"),
+                "tuning.des_context_max_keys requires DES"
+            );
+            let (name, count) = match keys {
+                DesContextKeys::Single => ("single", 1),
+                DesContextKeys::D40 => ("d40", 2),
+                DesContextKeys::Full => ("full", 3),
+            };
+            // A smaller context would reject the longer key at run time.
+            let needed = if selected.iter().any(|id| id.contains("tdea3")) {
+                3
+            } else if selected.iter().any(|id| id.contains("tdea2")) {
+                2
+            } else {
+                1
+            };
+            assert!(
+                count >= needed,
+                "tuning.des_context_max_keys is smaller than a selected TDEA key"
+            );
+            options.insert(
+                "TINY_CRYPTO_DES_CONTEXT_MAX_KEYS".to_owned(),
+                name.to_owned(),
+            );
         }
         if let Some(ghash) = self.gcm_ghash {
             assert!(
@@ -167,6 +209,7 @@ struct Capability {
 struct RsaPadding {
     oaep_excluded: Vec<[u16; 2]>,
     widths: Vec<u16>,
+    verify_only_widths: Vec<u16>,
     hashes: Vec<u16>,
     operations: Vec<RsaPaddingOperation>,
 }
@@ -188,7 +231,12 @@ impl RsaPadding {
     fn insert_selectors(&self, capabilities: &mut BTreeMap<String, Capability>) {
         for operation in &self.operations {
             let mut exposed = operation.cargo.clone();
-            for width in &self.widths {
+            let verify_only: &[u16] = if operation.selector.starts_with("pss-verify") {
+                &self.verify_only_widths
+            } else {
+                &[]
+            };
+            for width in self.widths.iter().chain(verify_only) {
                 for hash in &self.hashes {
                     if operation.selector.starts_with("oaep-")
                         && self.oaep_excluded.contains(&[*width, *hash])
@@ -200,12 +248,21 @@ impl RsaPadding {
                         let selector = format!("rsa{width}-{}-{pair}", operation.selector);
                         let capability = Capability {
                             cargo: Some(exposed.remove(&selector)),
-                            switches: vec![
-                                "TC_ENABLE_RSA".to_owned(),
-                                format!("TC_RSA_ENABLE_{width}"),
-                                format!("TC_ENABLE_SHA{hash}"),
-                                format!("TC_ENABLE_SHA{mgf}"),
-                            ],
+                            switches: {
+                                let mut switches = vec![
+                                    "TC_ENABLE_RSA".to_owned(),
+                                    format!("TC_ENABLE_SHA{hash}"),
+                                    format!("TC_ENABLE_SHA{mgf}"),
+                                ];
+                                if verify_only.contains(width) {
+                                    // It needs an ordinary width beside it.
+                                    switches.push(format!("TC_RSA_ENABLE_VERIFY_{width}"));
+                                    switches.push("TC_RSA_ENABLE_2048".to_owned());
+                                } else {
+                                    switches.push(format!("TC_RSA_ENABLE_{width}"));
+                                }
+                                switches
+                            },
                             rsa_padding: Some(RsaPaddingPair {
                                 option: format!("{}_{width}_PAIRS", operation.native),
                                 pair,
@@ -368,6 +425,7 @@ impl bindgen::callbacks::ParseCallbacks for NativeTuning {
         let field = match name {
             "TC_RUST_TUNING_SBOX" => "aes_sbox",
             "TC_RUST_TUNING_DES_SBOX" => "des_sbox",
+            "TC_RUST_TUNING_DES_KEYS" => "des_context_max_keys",
             "TC_RUST_TUNING_GHASH" => "gcm_ghash",
             "TC_RUST_TUNING_EC_BITS" => "ec_limb_bits",
             _ => return None,
@@ -384,6 +442,7 @@ impl NativeTuning {
         for (field, expression) in [
             ("aes_sbox", "TC_AES_SBOX_MODE"),
             ("des_sbox", "TC_DES_SBOX_MODE"),
+            ("des_context_max_keys", "TC_DES_CONTEXT_MAX_KEYS"),
             ("gcm_ghash", "TC_AES_GCM_GHASH_EFFECTIVE_MODE"),
             ("ec_limb_bits", "TC_EC_WORD_BITS"),
         ] {
@@ -405,6 +464,7 @@ impl NativeTuning {
                 let option = match field {
                     "aes_sbox" => "TC_AES_SBOX_MODE",
                     "des_sbox" => "TC_DES_SBOX_MODE",
+                    "des_context_max_keys" => "TC_DES_CONTEXT_MAX_KEYS",
                     "gcm_ghash" => "TC_AES_GCM_GHASH_MODE",
                     "ec_limb_bits" => return (field, value.into()),
                     _ => unreachable!("unknown tuning field"),
@@ -547,7 +607,9 @@ fn main() {
         rsa_padding,
     } = toml::from_str(include_str!("capabilities.toml")).expect("invalid capability registry");
     // The registry drives both the native workspace constants and safe cfg values.
-    let rsa_widths = &rsa_padding.widths;
+    let verify_only_widths = rsa_padding.verify_only_widths.clone();
+    // Every width gets the native sizing constants and safe cfg values.
+    let rsa_widths = &[&rsa_padding.widths[..], &verify_only_widths[..]].concat();
     assert!(!rsa_widths.is_empty() && rsa_widths.iter().all(|width| *width > 0 && width % 8 == 0));
     rsa_padding.insert_selectors(&mut capabilities);
     let registry: Registry = serde_json::from_str(include_str!("../../../cmake/features.json"))
@@ -1126,7 +1188,9 @@ fn main() {
     for id in &selected {
         if let Some(selection) = &capabilities[id].rsa_use {
             assert!(
-                rsa_widths.contains(&selection.width),
+                rsa_widths.contains(&selection.width)
+                    && (!verify_only_widths.contains(&selection.width)
+                        || selection.operation.starts_with("VERIFY_")),
                 "invalid RSA width in {id}"
             );
             rsa_use
@@ -1192,7 +1256,7 @@ fn main() {
         "TINY_CRYPTO_PIV_CITE_TEST_OIDS".to_owned(),
         if piv_cite_test_oids { "ON" } else { "OFF" }.to_owned(),
     );
-    tuning.configure(&native, &mut options);
+    tuning.configure(&selected, &native, &mut options);
     for (operation, widths) in &aes_modes {
         let mask = if widths.is_empty() {
             "none".to_owned()
@@ -1564,7 +1628,8 @@ enum tc_rust_piv_vci_sizes { TC_RUST_PIV_VCI_DISCOVERY_RESPONSE = TC_PIV_DISCOVE
 #endif
 #if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
 enum tc_rust_x509_sizes {
-    TC_RUST_X509_RSA_WORKSPACE_WORDS = (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 8) ? TC_RSA_VERIFY_WORKSPACE_WORDS(4096)
+    TC_RUST_X509_RSA_WORKSPACE_WORDS = (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 32) ? TC_RSA_VERIFY_WORKSPACE_WORDS(8192)
+        : (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 8) ? TC_RSA_VERIFY_WORKSPACE_WORDS(4096)
         : (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 4) ? TC_RSA_VERIFY_WORKSPACE_WORDS(3072)
         : (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 2) ? TC_RSA_VERIFY_WORKSPACE_WORDS(2048)
         : (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 1) ? TC_RSA_VERIFY_WORKSPACE_WORDS(1024) : 0,
@@ -1576,6 +1641,7 @@ enum tc_rust_x509_sizes {
 #endif
 #if TC_ENABLE_DES
 #define TC_RUST_TUNING_DES_SBOX TC_DES_SBOX_MODE
+#define TC_RUST_TUNING_DES_KEYS TC_DES_CONTEXT_MAX_KEYS
 #endif
 #if TC_AES_ENABLE_GCM
 #include <aes_ghash_internal.h>
@@ -1713,6 +1779,7 @@ enum tc_rust_rsa_oaep_words {
         .opaque_type("TC_validation_storage")
         .allowlist_var("TC_X509_(ANCHOR_(REPLACED_[A-Z_]+|USAGE_CRL_SIGN)|PATH_(REQUIRE_EXPLICIT_POLICY|INHIBIT_MAPPING|INHIBIT_ANY_POLICY))")
         .allowlist_var("TC_X509_PATH_(REQUIRE_KEY_USAGE|REQUIRE_EXTENDED_KEY_USAGE|INHIBIT_ANY_PURPOSE|PURPOSE_TARGET_ONLY|SCP11_OCE|SCP11_SD)")
+        .allowlist_var("TC_X509_PATH_(ALLOW_[A-Z0-9_]+|EXCEPTIONS|BASELINE_REQUIREMENTS)")
         .allowlist_function("TC_X509_(name_(init|equal|within|constraints_check)|rdn_(next|attributes_init)|attribute_next|general_name(_next|_within)|general_names(_contents)?_init|general_subtrees_init|general_subtree_next)")
         .allowlist_type("tc_rust_x509_sizes")
         .allowlist_var("TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK")
@@ -1785,6 +1852,10 @@ enum tc_rust_rsa_oaep_words {
         .opaque_type("TC_APDU_channel|TC_APDU_exchange")
         .allowlist_type("TC_GZIP_workspace")
         .opaque_type("TC_GZIP_workspace")
+        // Caller-owned verification scratch. The hash union inside has no Rust form.
+        .allowlist_type("TC_EdDSA_workspace")
+        .opaque_type("TC_EdDSA_workspace")
+        .blocklist_type("TC_EdDSA_hash")
         .allowlist_type("tc_rust_rsa_(raw_public|raw_private|verify|sign|oaep)_words|tc_rust_rsa_(inspection|prepare)_values|tc_rust_rsa_oaep_overhead")
         .allowlist_type("tc_rust_rsa_modulus_bytes")
         .allowlist_var("TC_SHA(1|224|256|384|512)_DIGESTLEN")
@@ -1999,6 +2070,8 @@ fn verify_native_layout(out: &Path, config: &mut cmake::Config, tuning: &NativeT
             | "TC_AES_dynamic_CMAC"
             | "TC_EC_workspace"
             | "TC_ECDSA_workspace"
+            | "TC_EdDSA_workspace"
+            | "TC_MLDSA_workspace"
             | "TC_execution"
             | "TC_random_source"
             | "TC_work_budget"
@@ -2248,7 +2321,9 @@ fn verify_native_layout(out: &Path, config: &mut cmake::Config, tuning: &NativeT
             | "tc_piv_sm_key_call"
             | "tc_piv_sm_key_exchange"
             | "tc_piv_key_proof_call"
-            | "tc_piv_wire_command" => ty.to_owned(),
+            | "tc_piv_wire_command"
+            | "TC_Keccak_state"
+            | "TC_EdDSA_hash" => ty.to_owned(),
             _ if ty.starts_with("TC_SHA")
                 || ty.starts_with("TC_HMAC_SHA")
                 || matches!(

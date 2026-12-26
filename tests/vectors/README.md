@@ -15,10 +15,14 @@ license and retained scope, and its `SHA256SUMS` lists every file's digest.
 | `aes/eax/` | EAX paper vectors and EAX' worked examples |
 | `aes/kw/` | NIST CAVP KWVS AES KW and KWP files |
 | `blake2/` | Official BLAKE2b and BLAKE2s keyed known answers |
+| `cms/signer/` | Generated CMS signer keyUsage, signingCertificate and algorithm protection cases |
 | `des/` | NIST CAVP TDES KAT, MMT, MCT and CMAC files, and generated edge cases |
 | `drbg/` | NIST CAVP SP 800-90A Hash_DRBG, HMAC_DRBG and CTR_DRBG answers |
 | `ec/rfc6979/` | IETF RFC 6979 Appendix A deterministic ECDSA vectors |
+| `ml_dsa/` | NIST ACVP ML-DSA sigVer external pure cases |
+| `eddsa/` | RFC 8032 and generated Ed25519 and Ed448 vectors |
 | `hash/` | NIST CAVP SHA and HMAC response files |
+| `keccak/` | NIST ACVP SHA-3 and SHAKE byte-aligned functional tests |
 | `kda/` | NIST KAS 2014 single-step KDF answers |
 | `kdf/acvp_hkdf/` | NIST ACVP HKDF revisions 1 and 2 |
 | `kdf/acvp_pbkdf/` | NIST ACVP PBKDF 1.0 SHA2-224 functional tests |

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 using System;
 using System.IO;
+using System.Linq;
 using OpenPhysical.TinyCryptoNet;
 
 internal static unsafe partial class Program
@@ -14,6 +15,47 @@ internal static unsafe partial class Program
             throw new InvalidOperationException("Expected validation to fail.");
         }
         catch (ValidationException error) when (status is null || error.Status == status) { }
+    }
+
+    // A CIV signer under another issuer's policy needs that policy in the trust. The default
+    // initial policy set is id-civContentSigning (RFC 5280 section 6.1.1 (c)).
+    private static void CheckCivInitialPolicies()
+    {
+        byte[] Read(string name) =>
+            File.ReadAllBytes(Path.Combine(ValidationVectors, "cms", "credential", name));
+        byte[] root = Read("civ-root.der"), signer = Read("civ-signer.der"),
+            other = Read("civ-other-signer.der");
+        byte[] civ = Convert.FromHexString("2b0601040181bb5301010204"), mine = [0x2a, 3, 4],
+            unrelated = [0x2a, 3, 5], anyPolicy = [0x55, 0x1d, 0x20, 0];
+        var at = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        ValidationTrust Trust(params byte[][] policies) => new([root])
+        {
+            InitialPolicies = policies.Select(policy => (ReadOnlyMemory<byte>)policy).ToArray()
+        };
+        void Check(byte[] certificate, params byte[][] policies) =>
+            Validation.ValidateContentSigner(certificate, Trust(policies), at, CardProfile.Civ,
+                revocation: RevocationPolicy.WhenAvailable);
+
+        Check(signer);
+        RequireRejected(() => Check(other), Invalid);
+        Check(other, mine);
+        Check(other, anyPolicy);
+        Check(signer, mine, civ);
+        Check(other, Enumerable.Repeat(mine, 128).ToArray());
+        RequireRejected(() => Check(other, unrelated), Invalid);
+        RequireRejected(() => Check(signer, mine), Invalid);
+        RequireArgumentError(() => Trust(Enumerable.Repeat(mine, 129).ToArray()));
+        RequireArgumentError(() => Check(other, Array.Empty<byte>()));
+        RequireArgumentError(() => Check(other, [0x2a, 0x81]));
+        RequireArgumentError(() => Validation.CheckPathRevocation([other], 0, Trust(mine), at));
+        // Only plain certificate validation applies the TLS server profile.
+        var server = new ValidationTrust([root]) { BaselineRequirements = true };
+        RequireArgumentError(() => Validation.ValidateContentSigner(signer, server, at,
+            CardProfile.Civ, revocation: RevocationPolicy.WhenAvailable));
+        // Path revocation takes a validated path, so a depth limit has no use.
+        RequireArgumentError(() => Validation.CheckPathRevocation([other], 0,
+            new ValidationTrust([root]) { MaxDepth = 0 }, at));
     }
 
     private static void CheckValidation(bool full, bool card)
@@ -34,6 +76,8 @@ internal static unsafe partial class Program
             var bad = Validation.CheckPathRevocation([issuer, Cert("InvalidRevokedEETest3EE")], 0, trust, at);
             Require(bad.Revoked && bad.CertificateIndex == 1 && bad.Match?.RevokedAt.Year == 2010,
                 "Expected PKITS leaf revocation.");
+            CheckNoRevocationAvailable();
+            CheckCivInitialPolicies();
         }
         CheckTrustStore(full || card, trust, good, at);
         if (card)
@@ -76,7 +120,7 @@ internal static unsafe partial class Program
         damaged[^1] ^= 1;
         RequireRejected(() => Validation.ValidateCertificate(damaged, trust, at), Invalid);
         RequireArgumentError(() => Validation.ValidateCertificate(good, trust, at.AddTicks(1)));
-        RequireArgumentError(() => Validation.ValidateCertificate(good, trust, at, (RevocationPolicy)2));
+        RequireArgumentError(() => Validation.ValidateCertificate(good, trust, at, (RevocationPolicy)3));
         RequireArgumentError(() => new ValidationTrust([]));
         RequireArgumentError(() => new ValidationTrust(new ReadOnlyMemory<byte>[33]));
         RequireArgumentError(() => new ValidationTrust([root], new ReadOnlyMemory<byte>[129]));
@@ -89,6 +133,68 @@ internal static unsafe partial class Program
         catch (OverflowException) { }
 
         CheckNexgenValidation(cardOnly: false);
+        CheckCmsSignerRules();
+    }
+
+    // Signer rules replayed from tests/vectors/cms/signer.
+    private static void CheckCmsSignerRules()
+    {
+        byte[] Read(string name) => File.ReadAllBytes(Path.Combine(ValidationVectors, "cms", "signer", name));
+        // The CRL signer is found among the candidates, so the root is listed there too.
+        var trust = new ValidationTrust([Read("root.cer")], [Read("root.cer")], [Read("root.crl")]);
+        var at = new DateTimeOffset(2026, 6, 1, 0, 0, 0, TimeSpan.Zero);
+        var data = Convert.FromHexString("2a864886f70d010701");
+        Require(Validation.ValidateCms(Read("signing.p7s"), data, trust, at).RevocationChecked,
+            "Signing CMS signer rejected.");
+        // RFC 8550 section 4.4.2: keyAgreement alone cannot sign a message.
+        RequireRejected(() => Validation.ValidateCms(Read("key-agreement.p7s"), data, trust, at));
+        Require(Validation.ValidateCms(Read("key-agreement.p7s"), data, trust, at,
+            allowAnySignerKeyUsage: true).RevocationChecked, "Signer keyUsage opt-out rejected.");
+
+        // RFC 5035 and RFC 6211 attributes are compared with the signer.
+        Require(Validation.ValidateCms(Read("bound.p7s"), data, trust, at).RevocationChecked,
+            "Bound CMS signer rejected.");
+        RequireRejected(() => Validation.ValidateCms(Read("certificate-mismatch.p7s"), data, trust, at));
+        Require(Validation.ValidateCms(Read("certificate-mismatch.p7s"), data, trust, at,
+            allowUncheckedSigningCertificate: true).RevocationChecked, "Signing-certificate opt-out rejected.");
+        RequireRejected(() => Validation.ValidateCms(Read("algorithm-mismatch.p7s"), data, trust, at,
+            allowUncheckedSigningCertificate: true));
+
+        var limits = new ParseLimits(8192, 8192, 256, 24, 1_000_000);
+        var signer = CmsSignerInfo.Read(Read("bound.signer"), limits);
+        var attributes = CmsSignedAttributes.Read(signer.SignedAttributes, limits, CmsAttributeEncoding.Der,
+            CmsAttributeOids.Cms, CmsOtherAttributes.SkipListed);
+        Require(attributes.SigningCertificate.IsEmpty && !attributes.SigningCertificateV2.IsEmpty &&
+            !attributes.AlgorithmProtection.IsEmpty, "Bound CMS attributes missing.");
+        var key = Read("signer.spki");
+        var content = "signer rules"u8;
+        Require(signer.Verify(data, key, content, CmsInput.Raw, limits,
+            signerCertificate: Read("signing.cer")), "Bound signature rejected.");
+        // The other certificate holds the same key, so only the attribute rejects it.
+        Require(!signer.Verify(data, key, content, CmsInput.Raw, limits,
+            signerCertificate: Read("key-agreement.cer")), "Substituted certificate accepted.");
+        Require(signer.Verify(data, key, content, CmsInput.Raw, limits,
+            allowUncheckedSigningCertificate: true), "Unchecked signature rejected.");
+    }
+
+    // noRevAvail (RFC 9608) is reported apart from a checked result.
+    private static void CheckNoRevocationAvailable()
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(
+            Path.Combine(ValidationVectors, "x509", "regression", "cases.json")));
+        var entry = document.RootElement.GetProperty("cases").EnumerateArray()
+            .First(item => item.GetProperty("name").GetString() == "skipped without evidence");
+        ReadOnlyMemory<byte>[] Decode(string name) => entry.GetProperty(name).EnumerateArray()
+            .Select(value => (ReadOnlyMemory<byte>)value.GetBytesFromBase64()).ToArray();
+        var at = entry.GetProperty("at").GetDateTimeOffset();
+        var target = entry.GetProperty("target").GetBytesFromBase64();
+        var candidates = Decode("candidates");
+        var trust = new ValidationTrust(Decode("anchors"), candidates, Decode("crls"));
+        ReadOnlyMemory<byte>[] chain = [candidates[0], target];
+        var report = Validation.CheckPathRevocation(chain, 0, trust, at);
+        Require(!report.Revoked && report.NotAvailableIndex == 1, "noRevAvail member not reported.");
+        var accepted = Validation.ValidateCertificate(target, trust, at);
+        Require(!accepted.RevocationChecked, "noRevAvail certificate marked as checked.");
     }
 
     private static string ValidationVectors => Environment.GetEnvironmentVariable("TC_VALIDATION_VECTORS")
@@ -99,6 +205,11 @@ internal static unsafe partial class Program
         string path = Path.Combine(Environment.GetEnvironmentVariable("TC_VALIDATION_VECTORS"),
             "twic", "synthetic", "nexgen", "apdu-contact.txt");
         string[] lines = File.ReadAllLines(path);
+        static int Entropy(Span<byte> output)
+        {
+            for (int i = 0; i < output.Length; i++) output[i] = (byte)(0x5a ^ i);
+            return output.Length;
+        }
         int cursor = 3;
         int Replay(ReadOnlySpan<byte> command, Span<byte> output)
         {
@@ -129,13 +240,28 @@ internal static unsafe partial class Program
             link.Select(PivApplication.Twic, scratch);
             var report = link.ProveKeys(PivProofKeys.CardAuthentication,
                 new PivKeyPolicy(at, CardProfile.TwicNexgen), [new(PivCheckKind.KeyProof, 0x9e)], trust,
-                entropy: output =>
-                {
-                    for (int i = 0; i < output.Length; i++) output[i] = (byte)(0x5a ^ i);
-                    return output.Length;
-                });
+                entropy: Entropy);
             Require(cursor == 109 && report.Accepted && report.FirstMatches[0]?.Outcome == PivCheckOutcome.Passed,
                 "Synthetic 9E proof.");
+        }
+        // Rows 11 to 17 return the signed CHUID. This one's signingCertificateV2 names another certificate.
+        byte[][] parts = [.. File.ReadAllBytes(Path.Combine(Environment.GetEnvironmentVariable("TC_VALIDATION_VECTORS"),
+            "cms", "credential", "other-certificate-chuid.bin")).Chunk(256)];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            string status = i + 1 < parts.Length ? $"61{parts[i + 1].Length % 256:x2}" : "9000";
+            lines[11 + i] = $"00c00000{parts[i].Length % 256:x2} {Convert.ToHexString(parts[i])}{status}";
+        }
+        foreach (bool allow in new[] { false, true })
+        {
+            cursor = 3;
+            using var link = new PivLink(Replay, 100);
+            link.Select(PivApplication.Twic, scratch);
+            var report = link.ProveKeys(PivProofKeys.CardAuthentication,
+                new PivKeyPolicy(at, CardProfile.TwicNexgen),
+                [new(PivCheckKind.KeyProof, 0x9e), new(PivCheckKind.Chuid)], trust,
+                entropy: Entropy, allowUncheckedSigningCertificate: allow);
+            Require(cursor == 109 && report.Accepted == allow, "Signing-certificate key proof.");
         }
     }
 
@@ -195,6 +321,19 @@ internal static unsafe partial class Program
             "CHUID check.");
         Require(!Validation.CheckPivCard(PivApplication.Twic, CardProfile.TwicNexgen,
             responses, [], trust, at).Accepted, "An empty policy accepted a card.");
+        // This CHUID's signingCertificateV2 names another certificate.
+        var other = Read("../../../cms/credential/other-certificate-chuid.bin");
+        PivResponse[] mismatched = [responses[0], new(0x3000, other)];
+        foreach (bool allow in new[] { false, true })
+            Require(Validation.CheckPivCard(PivApplication.Twic, CardProfile.TwicNexgen, mismatched,
+                [new(PivCheckKind.Chuid)], trust, at,
+                allowUncheckedSigningCertificate: allow).Accepted == allow,
+                "Signing-certificate card check.");
+        RequireRejected(() => Validation.ValidatePivCredential(card, other, trust, at,
+            CardProfile.TwicNexgen, schema));
+        Require(Validation.ValidatePivCredential(card, other, trust, at, CardProfile.TwicNexgen, schema,
+            allowUncheckedSigningCertificate: true).RevocationChecked,
+            "Signing-certificate opt-out rejected.");
         var securityBytes = Read("piv-security.bin");
         var template = Read("piv-fingerprint.bin");
         var credential = Validation.ValidatePivCredential(card, signedChuid, trust, at, CardProfile.TwicNexgen,

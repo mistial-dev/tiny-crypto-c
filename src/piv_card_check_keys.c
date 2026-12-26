@@ -102,7 +102,8 @@ void tc_piv_check_secure_messaging(tc_piv_check_run* run)
         tc_piv_check_status(run, &revocation,
                             validated.revocation_checked ? TC_CREDENTIAL_VALID
                                                          : TC_CREDENTIAL_UNAVAILABLE);
-      } else if (status == TC_CREDENTIAL_UNAVAILABLE || status == TC_CREDENTIAL_REVOKED)
+      } else if (status == TC_CREDENTIAL_UNAVAILABLE || status == TC_CREDENTIAL_REVOKED ||
+                 status == TC_CREDENTIAL_REVOCATION_UNKNOWN)
         tc_piv_check_status(run, &revocation, status);
       else
         tc_piv_check_not_checkable(&revocation, TC_PIV_REASON_DEPENDENCY);

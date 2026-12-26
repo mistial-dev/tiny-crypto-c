@@ -24,6 +24,15 @@ The DES test checks the same block under the default, `constant-time` and
 `fast` S-box settings. It checks the build report and expanded key size
 when switching settings in one Cargo target directory.
 
+The algorithm features `ed25519`, `ed448`, `ml-dsa-44`, `ml-dsa-65` and
+`ml-dsa-87` build no verification API by themselves. Their signature tests need
+the native provider as well, which only a configuration file selects:
+
+```sh
+TINY_CRYPTO_CONFIG="$PWD/tests/rust/native-provider.toml" \
+  cargo +stable test --locked -p tiny-crypto-rust --features ml-dsa-87 --test ml_dsa
+```
+
 ### Review binding coverage
 
 Run `python3 tests/test_binding_parity.py --report` to compare the all-enabled C

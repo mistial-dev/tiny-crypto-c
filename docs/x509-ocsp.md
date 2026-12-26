@@ -137,9 +137,10 @@ Set `TC_X509_ocsp_verify_request`:
 
 - `response`: one complete DER OCSPResponse.
 - `certificate` and `issuer`: the certificate and its issuer from a validated path.
-- `expected_nonce`: the nonce sent in the request, or empty. A present nonce must be echoed byte for
-  byte in responseExtensions. Leave it empty for a stapled or pre-produced response and rely on
-  freshness.
+- `expected_nonce`: the nonce sent in the request, or empty. A nonce in the response must then match
+  it byte for byte. With an empty `expected_nonce` a response nonce is ignored.
+- `nonce_mode`: applies to a response without a nonce when `expected_nonce` is set.
+  [Nonces and replay](#nonces-and-replay) describes the two modes.
 - `certificates`: an optional `TC_X509_store_source` of delegate candidates, searched after the
   response's certs field.
 - `time`: a `TC_X509_revocation_time`. The response must meet the shared
@@ -151,16 +152,47 @@ Set `TC_X509_ocsp_verify_request`:
   delegate candidate.
 - `signatures`: the signature provider.
 
-The response must hold exactly one SingleResponse for the certificate, with a SHA-1 or SHA-256
-CertID that matches the issuer name hash, issuer key hash and serial number. The verifier checks
-all entries against `max_responses`. A second match returns `TC_TLV_INVALID`, even
-when the two statuses agree. Other certificates may appear in the same response
+The response needs a SingleResponse for the certificate, with a SHA-1 or SHA-256 CertID that
+matches the issuer name hash, issuer key hash and serial number. The verifier checks all entries
+against `max_responses`. A responder can send more than one, such as a SHA-1 and a SHA-256 entry
+([RFC 9919 section 3.2.1](https://www.rfc-editor.org/rfc/rfc9919#section-3.2.1)):
+
+- A revoked entry wins over every other status.
+- Other disagreements give `TC_TLV_UNSUPPORTED`.
+- Among entries with one status, a current one is used before a stale one. The freshness rule
+  applies to the entry used.
+- Current revoked entries with different times report the earlier revocation, and otherwise the
+  newer thisUpdate is used.
+- Entries still alike report the earlier nextUpdate, then a reason over none, with certificateHold
+  after the other reasons, then the lower reason code.
+- An entry with the serial number and an unsupported CertID hash is skipped when another entry
+  matches.
+
+Other certificates may appear in the same response
 ([RFC 6960 section 4.2.1](https://www.rfc-editor.org/rfc/rfc6960#section-4.2.1)).
 The verifier checks the structure of other CertIDs and ignores their hash algorithm when
 their serial number differs.
 An unsupported hash for the requested serial number returns `TC_TLV_UNSUPPORTED`. An unknown
 critical extension in responseExtensions or singleExtensions returns the same status (RFC 5280
 section 4.2). A nonce must be a noncritical responseExtension of 1 to 128 bytes.
+
+## Nonces and replay
+
+| `nonce_mode`                         | Response nonce matches | Response nonce differs | Response has none |
+| ------------------------------------ | ---------------------- | ---------------------- | ----------------- |
+| `TC_X509_OCSP_NONCE_REQUIRED` (zero) | accepted               | `TC_TLV_INVALID`       | `TC_TLV_INVALID`  |
+| `TC_X509_OCSP_NONCE_OPTIONAL`        | accepted               | `TC_TLV_INVALID`       | accepted          |
+
+A matching nonce ties the response to this request. A responder that serves pre-produced responses
+omits it, and [RFC 9919 section 5](https://www.rfc-editor.org/rfc/rfc9919#section-5) says a client
+SHOULD NOT reject a response for that alone unless it knows the responder supports nonces. Select
+`OPTIONAL` for such a responder. An attacker can then replay an older response, including a GOOD one
+signed before a revocation, until the time checks reject it. Bound that window with a small
+`time.max_age_seconds` and `time.clock_skew_seconds`. Keep `REQUIRED` for a responder known to echo
+nonces.
+
+With an empty `expected_nonce` a response carrying the wrong nonce is accepted, so pass the nonce
+whenever the request had one.
 
 ## Responder authorization
 
@@ -170,8 +202,10 @@ RFC 6960 section 4.2.2.2 allows two signers:
   `issuer->public_key`.
 - A delegate the issuer certified directly. It must match the ResponderID and validate as a
   one-certificate path below the issuer at `time.at` with `time.clock_skew_seconds`. It needs
-  `id-kp-OCSPSigning` in extendedKeyUsage and digitalSignature in a present keyUsage.
-  anyExtendedKeyUsage alone is rejected, and path validation rejects unknown critical extensions.
+  `id-kp-OCSPSigning` in extendedKeyUsage, and digitalSignature or nonRepudiation in a present
+  keyUsage.
+  anyExtendedKeyUsage alone is rejected. An unknown critical extension gives
+  `TC_TLV_UNSUPPORTED`.
 
 `TC_X509_ocsp_response_verify` holds only the issuer name and key and treats the issuer as a bare
 trust anchor, so a delegate is checked without the anchor's CertPathControls or constraints from
@@ -187,13 +221,17 @@ response, `responder_certificate` is empty and `responder_nocheck` is zero.
 
 ## Results
 
-| Result               | Meaning                                                                                                                                                                                         |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TC_TLV_OK`          | Authenticated and fresh. `status` is `TC_X509_REVOCATION_GOOD` or `TC_X509_REVOCATION_REVOKED`.                                                                                                 |
-| `TC_TLV_UNSUPPORTED` | No decision: an authenticated unknown status, internalError, tryLater, sigRequired, unauthorized, or an unknown response type, CertID hash, version, critical extension or signature algorithm. |
-| `TC_TLV_INVALID`     | Malformed DER, malformedRequest, no or a duplicate SingleResponse for the certificate, a wrong issuer, a nonce mismatch, stale or future times, removeFromCRL, or no authorized signer.         |
-| `TC_TLV_LIMIT`       | Work, a parsing limit, workspace capacity, `max_responses` or `max_certificates` ran out.                                                                                                       |
-| `TC_TLV_ARGUMENT`    | A required pointer is NULL, the nonce length is outside 32 to 128, `max_responses` is zero or `time.at` is invalid. A store callback or signature provider failure is also ARGUMENT.            |
+| Result               | Meaning                                                                                                                                                                                                                                       |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TC_TLV_OK`          | Authenticated and fresh. `status` is `TC_X509_REVOCATION_GOOD`, `TC_X509_REVOCATION_REVOKED` or `TC_X509_REVOCATION_UNKNOWN`. Accept the certificate only for GOOD.                                                                           |
+| `TC_TLV_UNSUPPORTED` | No decision: disagreeing entries, internalError, tryLater, sigRequired, unauthorized, or an unknown response type, CertID hash, version, critical extension or signature algorithm, including one a delegate needs when no delegate verifies. |
+| `TC_TLV_INVALID`     | Malformed DER, malformedRequest, no SingleResponse for the certificate, a wrong issuer, a nonce mismatch, stale or future times, removeFromCRL, or no authorized signer.                                                                      |
+| `TC_TLV_LIMIT`       | Work, a parsing limit, workspace capacity, `max_responses` or `max_certificates` ran out.                                                                                                                                                     |
+| `TC_TLV_ARGUMENT`    | A required pointer is NULL, the nonce length is outside 32 to 128, `max_responses` is zero or `time.at` is invalid. A store callback or signature provider failure is also ARGUMENT.                                                          |
+
+UNKNOWN means the responder does not know the certificate
+([RFC 6960 section 2.2](https://www.rfc-editor.org/rfc/rfc6960#section-2.2)). It is never GOOD.
+Consult a CRL or reject.
 
 REVOKED fills `revocation_time` and, when `has_reason` is set, `reason` with the CRLReason. Read
 `next_update` only when `has_next_update` is set. Argument errors found at entry leave the result
@@ -237,6 +275,6 @@ Keep the response, certificate, store records and issuer bytes unchanged during 
 OpenSSL-generated requests and runs the example. `test_x509_ocsp_icam` covers the ICAM delegates
 with and without nocheck, store-supplied delegates and the composed path check. With
 `TINY_CRYPTO_TEST_OPENSSL=ON`, `test_x509_ocsp_openssl` generates issuer-signed and delegated
-responses and covers rejected delegates, CertID hashes, duplicate SingleResponses, critical
+responses and covers rejected delegates, CertID hashes, repeated SingleResponses, critical
 extensions, nonces, work limits and CRL fallback. `fuzz_ocsp` fuzzes both operations. See
 [Running the tests](testing.md).

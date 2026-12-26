@@ -69,19 +69,21 @@ CRLs only. To use responses, enable `TINY_CRYPTO_ENABLE_X509_OCSP_VERIFY` or
 
 Each response is verified as by `TC_X509_ocsp_response_verify` against the member's issuer: the
 selected anchor for the first member and the previous member otherwise. The composed check verifies
-responses without a nonce. Delegate candidates come from the response's certs, then from `source`.
+responses without a nonce, in `TC_X509_OCSP_NONCE_REQUIRED` mode, so no nonce is expected.
+Delegate candidates come from the response's certs, then from `source`.
 Each delegate is validated as the last certificate of the path above its issuer, under the selected
 anchor's path controls (RFC 5937 section 3.1). That delegate path uses `search.path` as scratch, and
 a search capacity below the member's index plus one returns `TC_TLV_LIMIT`.
 
-| OCSP outcome for a member                                       | Effect                                                          |
-| --------------------------------------------------------------- | --------------------------------------------------------------- |
-| Accepted REVOKED                                                | The member is revoked.                                          |
-| Accepted GOOD                                                   | CRLs are still consulted, and a CRL listing the member wins.    |
-| GOOD from a delegate without `id-pkix-ocsp-nocheck`             | Accepted only when the CRL index proves the delegate unrevoked. |
-| REVOKED from a delegate without nocheck                         | Accepted unless the CRL index shows the delegate revoked.       |
-| Missing, malformed, unauthorized, stale, UNKNOWN or unavailable | Falls back to CRLs.                                             |
-| Delegate without nocheck and without CRL proof                  | Falls back to CRLs.                                             |
+| OCSP outcome for a member                              | Effect                                                          |
+| ------------------------------------------------------ | --------------------------------------------------------------- |
+| Accepted REVOKED                                       | The member is revoked.                                          |
+| Accepted GOOD                                          | CRLs are still consulted, and a CRL listing the member wins.    |
+| GOOD from a delegate without `id-pkix-ocsp-nocheck`    | Accepted only when the CRL index proves the delegate unrevoked. |
+| REVOKED from a delegate without nocheck                | Accepted unless the CRL index shows the delegate revoked.       |
+| Accepted UNKNOWN                                       | A CRL covering the member decides. Without one it is UNKNOWN.   |
+| Missing, malformed, unauthorized, stale or unavailable | Falls back to CRLs.                                             |
+| Delegate without nocheck and without CRL proof         | Falls back to CRLs.                                             |
 
 The nocheck rule follows RFC 6960 section 4.2.2.2.1, and a checked delegate takes one dependency
 node. Exhausted limits and argument errors stop the call. Responses must stay unchanged during the
@@ -106,6 +108,52 @@ incomplete, RFC 5280 section 6.3.3 allows other CRLs from the certificate issuer
 uses the issuer DN and issuer alternative names for the distribution point name. Issuing
 distribution point and reason constraints still apply.
 
+### Several signing keys and scopes
+
+CRLs for one issuer name can come from several keys, for example after a CA key change. RFC 5280
+section 6.3.3 selects CRLs by issuer name and section 5.2.3 numbers the CRLs of one issuer. The
+standard gives no rule that relates two keys, so the resolver treats each key as its own series:
+
+- CRL numbers and `thisUpdate` rank only the CRLs that one key signed.
+- A certificate is revoked when the newest current CRL of any authenticated key, in any scope that
+  applies to the certificate, lists it. CRLs from other keys and other scopes leave that result in
+  place.
+- When several revocations apply, the result holds the earliest revocation date. Equal dates prefer
+  a reason other than `certificateHold`, then the lower reason code, then an entry with an
+  invalidity date, then the earlier invalidity date. The order of CRLs and signer candidates has no
+  effect.
+- A good result needs every authenticated CRL in scope to be usable. Conflicting CRLs from one key
+  give `TC_TLV_INVALID`. A CRL with an unknown critical entry extension gives
+  `TC_TLV_UNSUPPORTED`. Another key's clean CRL does not change either result.
+- A CRL signer whose own status lacks evidence gives `TC_TLV_UNSUPPORTED` when its CRL lists the
+  certificate and no authenticated CRL revokes it. A CRL from such a signer that does not list the
+  certificate adds no evidence.
+
+The resolver reads every applicable scope, also after complete reason coverage, so work grows with
+the number of scopes and signing keys. A revoked result resolves the open signer dependencies before
+it is reported.
+
+A CRL with a CRL profile error, such as an unknown critical extension or a critical cRLNumber,
+affects only certificates that its issuer name and distribution point scope cover. An unrelated one
+is skipped. A covering one returns its error, `TC_TLV_UNSUPPORTED` or `TC_TLV_INVALID`, even when
+another CRL covers every reason. A revocation from another CRL stands. RFC 5280 section 5.2 forbids
+using such a CRL to determine status, and it may hold a revocation the other CRLs lack. Supply only
+CRLs from a source you expect to be well formed, because anyone who can add a CRL under the issuer
+name can withhold a good result.
+
+Such a CRL is never read for entries, so a certificate it lists is not reported revoked. The result
+is `TC_TLV_UNSUPPORTED` or `TC_TLV_INVALID` whether or not it lists the certificate, unless another
+CRL revokes.
+
+Under `TC_X509_CRL_ORDER_NUMBER` an authenticated CRL without cRLNumber cannot be ranked against the
+other CRLs of its key and scope. A revocation listed only there is not reported either. It blocks a
+good result with `TC_TLV_UNSUPPORTED`, whether or not it lists the certificate and even when another
+key or scope covers every reason. A revocation from another key or scope stands. When `delta_policy`
+allows deltas, a current delta CRL without cRLNumber blocks in the same way under either order
+policy when a base of its key and scope is present. That key and scope then give no verdict, so a
+revocation in the base or in a numbered delta is not reported either. A CRL whose signer is revoked
+has no effect.
+
 For each target, the resolver reuses scope groups across distribution point scans. It keeps the
 last validated signer path and its per-CRL signature results for repeat checks against that signer.
 Path members share verified dependencies within the call. Each call starts with an empty trust
@@ -127,6 +175,12 @@ Every non-anchor ancestor still requires revocation evidence. This handles NIST 
   reason and date. Read the invalidity date only when `has_invalidity_date` is set. For OCSP
   evidence, the date is the revocationTime and the reason is the CRLReason, or unspecified (0) when
   the response has none.
+- `TC_X509_REVOCATION_UNKNOWN`: no member is revoked, and the responder of the member at
+  `certificate_index` does not know it while no CRL covers it. `evidence` is zero. Reject the path.
+  RFC 6960 section 2.2 lets a client consult another status source, so a CRL covering the member
+  still decides.
+- `TC_X509_REVOCATION_NOT_AVAILABLE`: no member is revoked, every other member has complete
+  coverage, and noRevAvail exempted the member at `certificate_index`. `evidence` is zero.
 
 Other return codes leave the result unchanged. Work, cache arrays and node storage are provisional.
 
@@ -135,7 +189,7 @@ Other return codes leave the result unchanged. Work, cache arrays and node stora
   one with an unknown critical extension.
 - `TC_TLV_INVALID`: a member has no accepted OCSP response and all its candidate CRLs failed as
   invalid data. Causes include a failed CRL signature, no signer candidate with a valid path to the
-  anchor, a revoked CRL signer, conflicting CRLs in one scope and malformed CRL entries.
+  anchor, a revoked CRL signer, conflicting CRLs from one key and malformed CRL entries.
 - `TC_TLV_ARGUMENT`: an invalid `time.at`, a `time.at` that differs from `signer_policy->at`, an
   `ocsp.count` other than zero or the path length, or OCSP responses with a zero
   `ocsp.max_responses`.
@@ -144,6 +198,22 @@ Other return codes leave the result unchanged. Work, cache arrays and node stora
 Inputs, options, source records and workspace metadata stay stable for the whole call. The CMS and
 credential validators map these outcomes onto the
 [revocation evidence policy](validation.md#revocation-evidence-policy).
+
+### Certificates without revocation information
+
+The noRevAvail extension ([RFC 9608](https://www.rfc-editor.org/rfc/rfc9608)) says that the issuer
+publishes no revocation information for a certificate. Path validation and the revocation check
+return `TC_TLV_INVALID` when it appears on a CA, with cRLDistributionPoints or freshestCRL, or with
+an OCSP address in authorityInfoAccess (section 3), when its value is other than NULL, or when it
+is critical.
+
+By default such a certificate skips the revocation step (section 4), so no CRL is consulted for it:
+
+- A path member is reported `TC_X509_REVOCATION_NOT_AVAILABLE`. It differs from GOOD, which rests
+  on evidence. A supplied OCSP response is still read, and an authenticated REVOKED answer decides.
+- A CRL signer or OCSP delegate with the extension needs no status of its own.
+
+Set `require_no_rev_avail_evidence` to require evidence for these certificates too.
 
 ## Rust certificate sources
 
@@ -242,7 +312,9 @@ be reused on return.
 `EvidencePolicy::Required` returns `Outcome::Rejected(Rejection::MissingEvidence { .. })`
 when a valid path lacks current applicable evidence. Choose `WhenAvailable` to accept
 that case with `Evidence::Missing`. Both policies reject a revoked member with
-`Rejection::Revoked`. The member index counts from the anchor-issued certificate.
+`Rejection::Revoked`. A certificate with noRevAvail is accepted with `Evidence::NotAvailable`,
+and `EvidencePolicy::RequiredForAll` requires evidence for it too. The member index
+counts from the anchor-issued certificate.
 Call `Outcome::into_result` to carry the rejection through a workflow with `?`.
 The [PKITS test](../bindings/rust/safe/tests/x509_trust.rs) exercises both
 policies with real certificates and CRLs.

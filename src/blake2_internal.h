@@ -11,7 +11,7 @@
 #define B2_R2 24u
 #define B2_R3 16u
 #define B2_R4 63u
-static const uint64_t tc_blake2b_iv[8] TC_BLAKE2_STORAGE = {
+static const uint64_t tc_blake2b_iv[8] TC_FLASH_STORAGE = {
     UINT64_C(0x6a09e667f3bcc908), UINT64_C(0xbb67ae8584caa73b), UINT64_C(0x3c6ef372fe94f82b),
     UINT64_C(0xa54ff53a5f1d36f1), UINT64_C(0x510e527fade682d1), UINT64_C(0x9b05688c2b3e6c1f),
     UINT64_C(0x1f83d9abfb41bd6b), UINT64_C(0x5be0cd19137e2179)};
@@ -25,9 +25,9 @@ static const uint64_t tc_blake2b_iv[8] TC_BLAKE2_STORAGE = {
 #define B2_R2 12u
 #define B2_R3 8u
 #define B2_R4 7u
-static const uint32_t tc_blake2s_iv[8] TC_BLAKE2_STORAGE = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u,
-                                                            0xa54ff53au, 0x510e527fu, 0x9b05688cu,
-                                                            0x1f83d9abu, 0x5be0cd19u};
+static const uint32_t tc_blake2s_iv[8] TC_FLASH_STORAGE = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u,
+                                                           0xa54ff53au, 0x510e527fu, 0x9b05688cu,
+                                                           0x1f83d9abu, 0x5be0cd19u};
 #endif
 
 static inline B2_WORD B2_LOCAL(rotate)(B2_WORD word, unsigned n)
@@ -42,7 +42,7 @@ static void B2_LOCAL(compress)(struct B2_API(ctx) * ctx, const uint8_t* block, i
   B2_WORD v[16];
   unsigned round, i;
   memcpy(v, ctx->state, sizeof(ctx->state));
-  TC_BLAKE2_COPY_IV(v + 8, B2_LOCAL(iv));
+  TC_FLASH_COPY(v + 8, B2_LOCAL(iv), sizeof(B2_LOCAL(iv)));
   v[12] ^= (B2_WORD)ctx->count;
 #if TC_BLAKE2_WIDE
   v[13] ^= ctx->count_high;
@@ -60,7 +60,7 @@ static void B2_LOCAL(compress)(struct B2_API(ctx) * ctx, const uint8_t* block, i
       unsigned b = 4 + ((a + step) & 3u);
       unsigned c = 8 + ((a + 2 * step) & 3u);
       unsigned d = 12 + ((a + 3 * step) & 3u);
-      uint8_t pair = TC_BLAKE2_READ(schedule + i);
+      uint8_t pair = TC_FLASH_BYTE(schedule + i);
       v[a] += v[b] + B2_LOAD(block + sizeof(B2_WORD) * (pair >> 4));
       v[d] = B2_LOCAL(rotate)(v[d] ^ v[a], B2_R1);
       v[c] += v[d];
@@ -92,7 +92,7 @@ TC_status B2_API(init)(struct B2_API(ctx) * ctx, size_t digest_length, TC_bytes 
 
   /* RFC 7693 sections 2.5 and 3.3. In keyed mode the zero-padded key may
    * itself be the last block, so defer compression until data arrives. */
-  TC_BLAKE2_COPY_IV(ctx->state, B2_LOCAL(iv));
+  TC_FLASH_COPY(ctx->state, B2_LOCAL(iv), sizeof(B2_LOCAL(iv)));
   ctx->state[0] ^= UINT32_C(0x01010000) | ((uint32_t)key.length << 8) | (uint32_t)digest_length;
   ctx->digest_length = (uint8_t)digest_length;
   if (key.length) {

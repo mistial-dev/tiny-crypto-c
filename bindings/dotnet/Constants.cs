@@ -111,6 +111,10 @@ public static class NativeConstants
     public const int Blake2SMaxDigestlen = 32;
     /// <summary>Maximum key length in bytes for BLAKE2s. See <c>TC_BLAKE2S_MAX_KEYLEN</c>.</summary>
     public const int Blake2SMaxKeylen = 32;
+    /// <summary>Blowfish block and CBC IV length in bytes. See <c>TC_BLOWFISH_BLOCKLEN</c>.</summary>
+    public const int BlowfishBlocklen = 8;
+    /// <summary>Longest Blowfish key in bytes, 448 bits. See <c>TC_BLOWFISH_MAX_KEYLEN</c>.</summary>
+    public const int BlowfishMaxKeylen = 56;
     /// <summary>Read the PIV cardholder unique identifier under SP 800-73-5 Part 1 Table 10. See <c>TC_CHUID_PROFILE_PIV</c>.</summary>
     public const int ChuidProfilePiv = 0;
     /// <summary>Read the legacy PIV CHUID allowing Buffer Length, Organizational Identifier and DUNS. See <c>TC_CHUID_PROFILE_PIV_SP800_73_4</c>.</summary>
@@ -151,6 +155,14 @@ public static class NativeConstants
     public const int CmsRsaParametersNull = 0;
     /// <summary>Minimum scratch buffer size in bytes for the CMS signed digest. See <c>TC_CMS_SIGNED_DIGEST_BYTES</c>.</summary>
     public const int CmsSignedDigestBytes = 64;
+    /// <summary>Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own. See <c>TC_CMS_SIGNER_KEY_USAGE_ANY</c>.</summary>
+    public const int CmsSignerKeyUsageAny = 1;
+    /// <summary>Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage. See <c>TC_CMS_SIGNER_KEY_USAGE_SIGNING</c>.</summary>
+    public const int CmsSignerKeyUsageSigning = 0;
+    /// <summary>Compare signing-certificate attributes with the certificate that verified the signature. See <c>TC_CMS_SIGNING_CERTIFICATE_CHECK</c>.</summary>
+    public const int CmsSigningCertificateCheck = 0;
+    /// <summary>Opt out of the signing-certificate comparison. Compare the attribute yourself. See <c>TC_CMS_SIGNING_CERTIFICATE_UNCHECKED</c>.</summary>
+    public const int CmsSigningCertificateUnchecked = 1;
     /// <summary>Accept an omitted rsaEncryption signature parameter in CMS. See <c>TC_COMPAT_CMS_ABSENT_RSA_PARAMETERS</c>.</summary>
     public const int CompatCmsAbsentRsaParameters = 8;
     /// <summary>Verify definite-length CMS signed attributes in their received order. See <c>TC_COMPAT_CMS_BER_ATTRIBUTES</c>.</summary>
@@ -173,6 +185,8 @@ public static class NativeConstants
     public const int CredentialInvalid = -1;
     /// <summary>A resource limit was reached. Check capacities and the remaining work budget. See <c>TC_CREDENTIAL_LIMIT</c>.</summary>
     public const int CredentialLimit = -2;
+    /// <summary>An authenticated OCSP responder does not know the certificate. See <c>TC_CREDENTIAL_REVOCATION_UNKNOWN</c>.</summary>
+    public const int CredentialRevocationUnknown = 14;
     /// <summary>Revocation evidence identifies the certificate as revoked. See <c>TC_CREDENTIAL_REVOKED</c>.</summary>
     public const int CredentialRevoked = 8;
     /// <summary>A required source of data, trust or evidence is unavailable. See <c>TC_CREDENTIAL_UNAVAILABLE</c>.</summary>
@@ -299,6 +313,8 @@ public static class NativeConstants
     public const int EcUnknown = 0;
     /// <summary>The implementation cannot process this algorithm or format. See <c>TC_EC_UNSUPPORTED</c>.</summary>
     public const int EcUnsupported = -3;
+    /// <summary>Field elements in the Ed25519 and Ed448 verification workspace. See <c>TC_EDDSA_SLOTS</c>.</summary>
+    public const int EddsaSlots = 26;
     /// <summary>The operation failed. Check the function's input and state requirements. See <c>TC_ERROR</c>.</summary>
     public const int Error = -6;
     /// <summary>Byte count for FASC-N. See <c>TC_FASCN_BYTES</c>.</summary>
@@ -363,7 +379,7 @@ public static class NativeConstants
     public const int KeyChallengeOk = 0;
     /// <summary>The implementation cannot process this algorithm or format. See <c>TC_KEY_CHALLENGE_UNSUPPORTED</c>.</summary>
     public const int KeyChallengeUnsupported = -3;
-    /// <summary>Identify a public key of type DSA. See <c>TC_KEY_DSA</c>.</summary>
+    /// <summary>Identify a public key of type DSA. Deprecated: DSA signatures are never verified. See <c>TC_KEY_DSA</c>.</summary>
     public const int KeyDsa = 4;
     /// <summary>Identify a public key of type EC. See <c>TC_KEY_EC</c>.</summary>
     public const int KeyEc = 3;
@@ -371,6 +387,12 @@ public static class NativeConstants
     public const int KeyEd25519 = 5;
     /// <summary>Identify a public key of type Ed448. See <c>TC_KEY_ED448</c>.</summary>
     public const int KeyEd448 = 6;
+    /// <summary>Identify a public key of type ML-DSA-44. See <c>TC_KEY_ML_DSA_44</c>.</summary>
+    public const int KeyMlDsa44 = 9;
+    /// <summary>Identify a public key of type ML-DSA-65. See <c>TC_KEY_ML_DSA_65</c>.</summary>
+    public const int KeyMlDsa65 = 10;
+    /// <summary>Identify a public key of type ML-DSA-87. See <c>TC_KEY_ML_DSA_87</c>.</summary>
+    public const int KeyMlDsa87 = 11;
     /// <summary>Identify a public key of type RSA. See <c>TC_KEY_RSA</c>.</summary>
     public const int KeyRsa = 1;
     /// <summary>Identify a public key of type RSA PSS. See <c>TC_KEY_RSA_PSS</c>.</summary>
@@ -409,6 +431,22 @@ public static class NativeConstants
     public const int Md5Digestlen = 16;
     /// <summary>The computed value differs from the expected value. See <c>TC_MISMATCH</c>.</summary>
     public const int Mismatch = -1;
+    /// <summary>Bytes in an ML-DSA-44 public key. See <c>TC_MLDSA44_PUBLIC_KEY_BYTES</c>.</summary>
+    public const int Mldsa44PublicKeyBytes = 1312;
+    /// <summary>Bytes in an ML-DSA-44 signature. See <c>TC_MLDSA44_SIGNATURE_BYTES</c>.</summary>
+    public const int Mldsa44SignatureBytes = 2420;
+    /// <summary>Bytes in an ML-DSA-65 public key. See <c>TC_MLDSA65_PUBLIC_KEY_BYTES</c>.</summary>
+    public const int Mldsa65PublicKeyBytes = 1952;
+    /// <summary>Bytes in an ML-DSA-65 signature. See <c>TC_MLDSA65_SIGNATURE_BYTES</c>.</summary>
+    public const int Mldsa65SignatureBytes = 3309;
+    /// <summary>Bytes in an ML-DSA-87 public key. See <c>TC_MLDSA87_PUBLIC_KEY_BYTES</c>.</summary>
+    public const int Mldsa87PublicKeyBytes = 2592;
+    /// <summary>Bytes in an ML-DSA-87 signature. See <c>TC_MLDSA87_SIGNATURE_BYTES</c>.</summary>
+    public const int Mldsa87SignatureBytes = 4627;
+    /// <summary>Longest ML-DSA context string in bytes. See <c>TC_MLDSA_MAX_CONTEXT_BYTES</c>.</summary>
+    public const int MldsaMaxContextBytes = 255;
+    /// <summary>Coefficients in an ML-DSA polynomial. See <c>TC_MLDSA_N</c>.</summary>
+    public const int MldsaN = 256;
     /// <summary>The operation completed successfully. See <c>TC_OK</c>.</summary>
     public const int Ok = 0;
     /// <summary>An argument violates the operation's input contract. See <c>TC_OSDP_SC_ARGUMENT</c>.</summary>
@@ -753,6 +791,8 @@ public static class NativeConstants
     public const int PivReasonOversized = 11;
     /// <summary>The link lacked the access or secure messaging state required by the check. See <c>TC_PIV_REASON_RESTRICTED</c>.</summary>
     public const int PivReasonRestricted = 3;
+    /// <summary>The OCSP responder does not know the certificate. See <c>TC_PIV_REASON_REVOCATION_UNKNOWN</c>.</summary>
+    public const int PivReasonRevocationUnknown = 12;
     /// <summary>This build cannot check the algorithm, format or object. See <c>TC_PIV_REASON_UNSUPPORTED</c>.</summary>
     public const int PivReasonUnsupported = 6;
     /// <summary>Verify the global PIN. See <c>TC_PIV_REFERENCE_GLOBAL</c>.</summary>
@@ -857,6 +897,8 @@ public static class NativeConstants
     public const int ResultOk = 0;
     /// <summary>Local policy or link state prevented the request. See <c>TC_RESULT_REFUSED</c>.</summary>
     public const int ResultRefused = 6;
+    /// <summary>An authenticated OCSP responder does not know the certificate. See <c>TC_RESULT_REVOCATION_UNKNOWN</c>.</summary>
+    public const int ResultRevocationUnknown = 14;
     /// <summary>Revocation evidence identifies the certificate as revoked. See <c>TC_RESULT_REVOKED</c>.</summary>
     public const int ResultRevoked = 8;
     /// <summary>The output callback reported an error. See <c>TC_RESULT_SINK_ERROR</c>.</summary>
@@ -1153,6 +1195,8 @@ public static class NativeConstants
     public const int ValidationMini = 1;
     /// <summary>Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE. See <c>TC_VALIDATION_REVOCATION_REQUIRED</c>.</summary>
     public const int ValidationRevocationRequired = 0;
+    /// <summary>Require evidence for every member, including one with noRevAvail. See <c>TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL</c>.</summary>
+    public const int ValidationRevocationRequiredForAll = 2;
     /// <summary>Check available evidence and inspect revocation_checked for gaps before accepting a path. See <c>TC_VALIDATION_REVOCATION_WHEN_AVAILABLE</c>.</summary>
     public const int ValidationRevocationWhenAvailable = 1;
     /// <summary>The major component of the native library version. See <c>TC_VERSION_MAJOR</c>.</summary>
@@ -1196,7 +1240,7 @@ public static class NativeConstants
     /// <summary>Use thisUpdate as the ordering field even when CRL numbers are present. See <c>TC_X509_CRL_ORDER_THIS_UPDATE</c>.</summary>
     public const int X509CrlOrderThisUpdate = 1;
     /// <summary>Number of extension bits tracked per certificate in each path summary mask. See <c>TC_X509_EXTENSION_SUMMARY_SLOTS</c>.</summary>
-    public const int X509ExtensionSummarySlots = 9;
+    public const int X509ExtensionSummarySlots = 11;
     /// <summary>Number of borrowed extension values per certificate in the path workspace. See <c>TC_X509_EXTENSION_SUMMARY_VALUES</c>.</summary>
     public const int X509ExtensionSummaryValues = 5;
     /// <summary>Default work budget in units for native signature verification. See <c>TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK</c>.</summary>
@@ -1205,6 +1249,10 @@ public static class NativeConstants
     public const int X509OcspInternalError = 2;
     /// <summary>The OCSP responder rejected a malformed request. See <c>TC_X509_OCSP_MALFORMED_REQUEST</c>.</summary>
     public const int X509OcspMalformedRequest = 1;
+    /// <summary>A response without a nonce is accepted and a wrong one is rejected. See <c>TC_X509_OCSP_NONCE_OPTIONAL</c>.</summary>
+    public const int X509OcspNonceOptional = 1;
+    /// <summary>An expected nonce must be echoed by the response. See <c>TC_X509_OCSP_NONCE_REQUIRED</c>.</summary>
+    public const int X509OcspNonceRequired = 0;
     /// <summary>The OCSP responder requires a signed request. See <c>TC_X509_OCSP_SIG_REQUIRED</c>.</summary>
     public const int X509OcspSigRequired = 5;
     /// <summary>The responder returned a successful OCSP envelope. Verify the response and certificate status separately. See <c>TC_X509_OCSP_SUCCESSFUL</c>.</summary>
@@ -1213,8 +1261,24 @@ public static class NativeConstants
     public const int X509OcspTryLater = 3;
     /// <summary>The OCSP responder declined authorization for this request. See <c>TC_X509_OCSP_UNAUTHORIZED</c>.</summary>
     public const int X509OcspUnauthorized = 6;
+    /// <summary>Ignore the validity period of an anchor certificate. A retired root then stays trusted until its record is removed. See <c>TC_X509_PATH_ALLOW_EXPIRED_ANCHOR</c>.</summary>
+    public const int X509PathAllowExpiredAnchor = 1024;
+    /// <summary>Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions marked non-critical. The constraints still apply. The PIV, PIV-I, CIV and TWIC card validators set this themselves. See <c>TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS</c>.</summary>
+    public const int X509PathAllowNoncriticalConstraints = 32768;
+    /// <summary>Accept an anchor certificate whose basicConstraints says cA FALSE. Its key was issued for another purpose, and whoever holds it can issue certificates this path accepts. See <c>TC_X509_PATH_ALLOW_NON_CA_ANCHOR</c>.</summary>
+    public const int X509PathAllowNonCaAnchor = 2048;
+    /// <summary>Accept certificates that break the RFC 5280 section 4 profile, such as an intermediate or anchor without a critical basicConstraints extension. Signatures, validity, names, policies and cA are still checked. See <c>TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS</c>.</summary>
+    public const int X509PathAllowProfileViolations = 512;
+    /// <summary>Accept signatures over SHA-1. Chosen-prefix collisions let an attacker prepare two certificates that share one signature. See <c>TC_X509_PATH_ALLOW_SHA1</c>.</summary>
+    public const int X509PathAllowSha1 = 4096;
+    /// <summary>Accept keys below 112-bit strength: RSA under 2048 bits and curves under 224 bits. The build must also support the size. See <c>TC_X509_PATH_ALLOW_WEAK_KEYS</c>.</summary>
+    public const int X509PathAllowWeakKeys = 8192;
+    /// <summary>Require a TLS server path that follows the CA/Browser Forum TLS Baseline Requirements 2.3.2. Needs an anchor built from the root certificate. See <c>TC_X509_PATH_BASELINE_REQUIREMENTS</c>.</summary>
+    public const int X509PathBaselineRequirements = 16384;
     /// <summary>The operation failed. Check the function's input and state requirements. See <c>TC_X509_PATH_ERROR</c>.</summary>
     public const int X509PathError = -6;
+    /// <summary>Every certificate path exception bit. Each one accepts paths that the default checks reject. See <c>TC_X509_PATH_EXCEPTIONS</c>.</summary>
+    public const int X509PathExceptions = 48640;
     /// <summary>Inhibit use of anyPolicy during certificate policy processing. See <c>TC_X509_PATH_INHIBIT_ANY_POLICY</c>.</summary>
     public const int X509PathInhibitAnyPolicy = 4;
     /// <summary>Require an explicit purpose match when extended key usage is present. See <c>TC_X509_PATH_INHIBIT_ANY_PURPOSE</c>.</summary>
@@ -1243,10 +1307,14 @@ public static class NativeConstants
     public const int X509PathValid = 0;
     /// <summary>Checked evidence reports the certificate as good. See <c>TC_X509_REVOCATION_GOOD</c>.</summary>
     public const int X509RevocationGood = 1;
+    /// <summary>noRevAvail exempted a certificate, so no revocation information was checked. See <c>TC_X509_REVOCATION_NOT_AVAILABLE</c>.</summary>
+    public const int X509RevocationNotAvailable = 3;
     /// <summary>Checked evidence identifies the certificate as revoked. See <c>TC_X509_REVOCATION_REVOKED</c>.</summary>
     public const int X509RevocationRevoked = 2;
     /// <summary>Available evidence cannot establish revocation status. See <c>TC_X509_REVOCATION_UNDETERMINED</c>.</summary>
     public const int X509RevocationUndetermined = 0;
+    /// <summary>An authenticated OCSP responder does not know the certificate. It is never good. See <c>TC_X509_REVOCATION_UNKNOWN</c>.</summary>
+    public const int X509RevocationUnknown = 4;
     /// <summary>The operation failed. Check the function's input and state requirements. See <c>TC_X509_SIGNATURE_ERROR</c>.</summary>
     public const int X509SignatureError = -6;
     /// <summary>The input failed validation under the selected rules. See <c>TC_X509_SIGNATURE_INVALID</c>.</summary>
@@ -1381,7 +1449,7 @@ public static class HostConstants
     /// <summary>Require DER signed attributes including canonical SET OF order. See <c>TC_FFI_CMS_ATTRIBUTES_DER</c>.</summary>
     public const int CmsAttributesDer = 0;
     /// <summary>Number of output entries in the CMS attribute layout. See <c>TC_FFI_CMS_ATTRIBUTE_ENTRIES</c>.</summary>
-    public const int CmsAttributeEntries = 24;
+    public const int CmsAttributeEntries = 30;
     /// <summary>Supply the precomputed content digest for CMS verification. See <c>TC_FFI_CMS_INPUT_DIGEST</c>.</summary>
     public const int CmsInputDigest = 2;
     /// <summary>Hash the value bytes of a BER OCTET STRING, joining fragments in order. See <c>TC_FFI_CMS_INPUT_OCTETS</c>.</summary>
@@ -1406,6 +1474,14 @@ public static class HostConstants
     public const int CmsSignedDataEntries = 14;
     /// <summary>Number of output entries in the CMS signer layout. See <c>TC_FFI_CMS_SIGNER_ENTRIES</c>.</summary>
     public const int CmsSignerEntries = 24;
+    /// <summary>Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own. See <c>TC_FFI_CMS_SIGNER_KEY_USAGE_ANY</c>.</summary>
+    public const int CmsSignerKeyUsageAny = 1;
+    /// <summary>Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage. See <c>TC_FFI_CMS_SIGNER_KEY_USAGE_SIGNING</c>.</summary>
+    public const int CmsSignerKeyUsageSigning = 0;
+    /// <summary>Compare signing-certificate attributes with the certificate that verified the signature. See <c>TC_FFI_CMS_SIGNING_CERTIFICATE_CHECK</c>.</summary>
+    public const int CmsSigningCertificateCheck = 0;
+    /// <summary>Opt out of the signing-certificate comparison. Compare the attribute yourself. See <c>TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED</c>.</summary>
+    public const int CmsSigningCertificateUnchecked = 1;
     /// <summary>Accept an omitted rsaEncryption signature parameter in CMS. See <c>TC_FFI_COMPAT_CMS_ABSENT_RSA_PARAMETERS</c>.</summary>
     public const int CompatCmsAbsentRsaParameters = 8;
     /// <summary>Verify definite-length CMS signed attributes in their received order. See <c>TC_FFI_COMPAT_CMS_BER_ATTRIBUTES</c>.</summary>
@@ -1657,7 +1733,7 @@ public static class HostConstants
     /// <summary>Byte length of the CIV content-signing policy OID contents. See <c>TC_FFI_PIV_CIV_POLICY_BYTES</c>.</summary>
     public const int PivCivPolicyBytes = 12;
     /// <summary>Number of output entries in the PIV CMS layout. See <c>TC_FFI_PIV_CMS_ENTRIES</c>.</summary>
-    public const int PivCmsEntries = 65;
+    public const int PivCmsEntries = 71;
     /// <summary>Number of output entries in the PIV discovery layout. See <c>TC_FFI_PIV_DISCOVERY_ENTRIES</c>.</summary>
     public const int PivDiscoveryEntries = 5;
     /// <summary>Number of output entries in the PIV face layout. See <c>TC_FFI_PIV_FACE_ENTRIES</c>.</summary>
@@ -1702,6 +1778,10 @@ public static class HostConstants
     public const int Refused = 14;
     /// <summary>Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE. See <c>TC_FFI_REVOCATION_REQUIRED</c>.</summary>
     public const int RevocationRequired = 0;
+    /// <summary>Require evidence for every member, including one with noRevAvail. See <c>TC_FFI_REVOCATION_REQUIRED_FOR_ALL</c>.</summary>
+    public const int RevocationRequiredForAll = 2;
+    /// <summary>An authenticated OCSP responder does not know the certificate. See <c>TC_FFI_REVOCATION_UNKNOWN</c>.</summary>
+    public const int RevocationUnknown = 22;
     /// <summary>Check available evidence and inspect revocation_checked for gaps before accepting a path. See <c>TC_FFI_REVOCATION_WHEN_AVAILABLE</c>.</summary>
     public const int RevocationWhenAvailable = 1;
     /// <summary>Revocation evidence identifies the certificate as revoked. See <c>TC_FFI_REVOKED</c>.</summary>
@@ -1894,6 +1974,8 @@ public static class HostConstants
     public const int X509NameX400Address = 3;
     /// <summary>Number of output entries in the X.509 OCSP response layout. See <c>TC_FFI_X509_OCSP_RESPONSE_ENTRIES</c>.</summary>
     public const int X509OcspResponseEntries = 25;
+    /// <summary>Accept a critical CRL distribution points extension because revocation of the path is checked next. See <c>TC_FFI_X509_PATH_REVOCATION_FOLLOWS</c>.</summary>
+    public const int X509PathRevocationFollows = 65536;
     /// <summary>Number of output entries in the X.509 policy layout. See <c>TC_FFI_X509_POLICY_ENTRIES</c>.</summary>
     public const int X509PolicyEntries = 4;
     /// <summary>Number of output entries in the X.509 row layout. See <c>TC_FFI_X509_ROW_ENTRIES</c>.</summary>
@@ -1903,7 +1985,7 @@ public static class HostConstants
     /// <summary>Number of fields in X.509 time. See <c>TC_FFI_X509_TIME_FIELDS</c>.</summary>
     public const int X509TimeFields = 6;
     /// <summary>Number of output entries in the X.509 trust anchor layout. See <c>TC_FFI_X509_TRUST_ANCHOR_ENTRIES</c>.</summary>
-    public const int X509TrustAnchorEntries = 39;
+    public const int X509TrustAnchorEntries = 52;
     /// <summary>Number of output entries in the X.509 usage layout. See <c>TC_FFI_X509_USAGE_ENTRIES</c>.</summary>
     public const int X509UsageEntries = 1;
 }

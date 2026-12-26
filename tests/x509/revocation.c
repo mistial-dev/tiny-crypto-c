@@ -565,6 +565,43 @@ TC_TEST(resolution)
   return MUNIT_OK;
 }
 
+/* The root is revoked and the signer node never gets a status. Each call costs
+ * one unit of work. */
+static TC_TLV_result evaluate_revoked_root(void* context, size_t index,
+                                           TC_X509_crl_evidence* evidence, int* stop)
+{
+  resolution_fixture* state = context;
+  (void)stop;
+  ++state->calls;
+  if (!*state->work)
+    return TC_TLV_LIMIT;
+  --*state->work;
+  if (index)
+    return TC_TLV_UNSUPPORTED;
+  evidence->reasons = TC_X509_CRL_ALL_REASONS;
+  evidence->revocation.found = 1;
+  evidence->revocation.revoked_at = (TC_X509_time){2024, 1, 2, 3, 4, 5};
+  return TC_TLV_OK;
+}
+
+/* An unresolved signer costs one evaluation and leaves the revocation known.
+ * Another pass would exhaust this budget and report LIMIT. */
+TC_TEST(revoked_root_open_signer)
+{
+  TC_X509_revocation_node nodes[2] = {0};
+  size_t count = 2, work = 2;
+  resolution_fixture state = {nodes, &count, &work, 0, 0};
+  TC_X509_crl_evidence out = {0};
+  munit_assert_int(
+      tc_x509_crl_nodes_resolve(nodes, 2, &count, 0, &work, evaluate_revoked_root, &state, &out),
+      ==, TC_TLV_OK);
+  munit_assert_uint(state.calls, ==, 2);
+  munit_assert_int(out.revocation.found, ==, 1);
+  munit_assert_int(nodes[0].status, ==, TC_X509_REVOCATION_REVOKED);
+  munit_assert_int(nodes[1].status, ==, TC_X509_REVOCATION_UNDETERMINED);
+  return MUNIT_OK;
+}
+
 typedef struct {
   size_t calls, fail_at, revoked_at;
   TC_TLV_result result;
@@ -573,9 +610,10 @@ typedef struct {
 } path_fixture;
 
 static TC_TLV_result resolve_certificate(void* context, size_t index, TC_bytes certificate,
-                                         TC_X509_crl_evidence* evidence)
+                                         TC_X509_crl_evidence* evidence, int* exempt)
 {
   path_fixture* state = context;
+  munit_assert_int(*exempt, ==, 0);
   munit_assert_size(certificate.length, ==, 1);
   munit_assert_size(index, ==, state->calls);
   munit_assert_size(certificate.data[0], ==, state->calls);
@@ -865,10 +903,14 @@ TC_TEST(scope_traversal)
     NO_WORK,
     CASE_COUNT
   };
-  const TC_X509_path_options options = {0};
-  const TC_X509_path_workspace validation = {0};
+  const TC_X509_path_options options = {.parsing = {64, 64, 16, 4}};
+  uint32_t left[4], right[4];
+  uint8_t matched[4];
+  TC_TLV_frame frames[4];
+  TC_X509_path_workspace validation = {0};
+  validation.names = (TC_X509_name_workspace){left, right, 4, matched, 4};
   const TC_X509_search_workspace search = {0};
-  const TC_X509_certificate certificate = {0};
+  TC_X509_certificate certificate = {0};
   const tc_pki_distribution_point point = {0};
   tc_x509_crl_query query = {0};
   query.certificate = &certificate;
@@ -877,7 +919,7 @@ TC_TEST(scope_traversal)
   memset(&saved, 0xa5, sizeof saved);
   for (unsigned scenario = EMPTY; scenario < CASE_COUNT; ++scenario) {
     size_t work = scenario == NO_WORK ? 0 : 100;
-    const tc_pki_tree_workspace tree = {NULL, 0, &work};
+    const tc_pki_tree_workspace tree = {frames, 4, &work};
     const TC_X509_store_source source = {NULL, 0, 1, NULL, tc_pki_source_guard_anchor};
     const tc_x509_crl_trust trust = {&source,
                                      0,
@@ -886,7 +928,12 @@ TC_TEST(scope_traversal)
                                      &validation,
                                      &search,
                                      &(TC_X509_revocation_time){(&options)->at, 0, 0}};
+    /* The rejected record covers the certificate: both carry the same empty
+     * Name, so its profile error is reported. */
+    static const uint8_t empty_name[] = {0x30, 0x00};
+    certificate.issuer = (TC_bytes){empty_name, sizeof empty_name};
     TC_X509_crl_record record = {0};
+    record.crl.issuer = certificate.issuer;
     record.policy = TC_TLV_INVALID;
     TC_X509_crl_index index = {0};
     index.records = &record;
@@ -900,6 +947,8 @@ TC_TEST(scope_traversal)
     tc_x509_crl_certificate_fields fields = {0};
     TC_TLV_reader reader = {0};
     int failed = 0;
+    /* One unit for the record, then both Names are charged while compared. */
+    const size_t covered_work = 91;
     TC_TLV_result expected = TC_TLV_ARGUMENT;
     switch (scenario) {
     case EMPTY:
@@ -933,7 +982,7 @@ TC_TEST(scope_traversal)
         work, ==,
         scenario == NO_WORK
             ? 0
-            : (scenario == INVALID_RECORD || scenario == UNSUPPORTED_RECORD ? 99 : 100));
+            : (scenario == INVALID_RECORD || scenario == UNSUPPORTED_RECORD ? covered_work : 100));
   }
   return MUNIT_OK;
 }
@@ -1676,6 +1725,8 @@ int main(int argc, char** argv)
        NULL},
       {"/dependency-failures", dependency_failures, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/resolution", resolution, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/revoked_root_open_signer", revoked_root_open_signer, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
       {"/held-path", held_path, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/held-path-uncovered", held_path_uncovered, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/storage-spans", storage_spans, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

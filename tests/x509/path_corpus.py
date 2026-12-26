@@ -20,7 +20,9 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from munit_runner import run_reader
 
-from path_corpus_review import (LIMBO_DEVIATIONS, LIMBO_FAILURE_STATUS, LIMBO_REVOCATION_CASES,
+from path_corpus_review import (LIMBO_BASELINE, LIMBO_DEVIATIONS, LIMBO_FAILURE_STATUS, LIMBO_FLAGS,
+                                UNSUPPORTED_ML_DSA,
+                                LIMBO_REVOCATION_CASES,
                                 LIMBO_PATH_ONLY, PKITS_CASES, SYNTHETIC_CASES)
 
 
@@ -29,7 +31,7 @@ LIMBO_SHA256 = {
     "limbo-bettertls-sample.json":
         "4738b8d467c721cc8d348d8146e6220c574641bf9dff4139c9caefa7102f6806",
 }
-SYNTHETIC_MANIFEST_SHA256 = "6fe86074f175f636b264c9beba629cb688b2c428f2d98366cf43943708eefec5"
+SYNTHETIC_MANIFEST_SHA256 = "8cf1b9edb96ae27005b9adce2e0de657dd435a68e5413cad97fe6aa9f71a2e6c"
 MAX_PATH_CERTIFICATES = 16
 DEFAULT_VALIDATION_TIME = "2024-01-01T00:00:00+00:00"
 # extendedKeyUsage purposes as DER OID contents.
@@ -37,6 +39,8 @@ PURPOSES = {"serverAuth": "2b06010505070301", "clientAuth": "2b06010505070302"}
 # TC_KEY_USAGE_* bits for x509-limbo key usage names.
 KEY_USAGES = {"digitalSignature": 1}
 PATH_STATUSES = ("valid", "invalid", "unsupported", "limit")
+BASELINE_REQUIREMENTS = 16384  # TC_X509_PATH_BASELINE_REQUIREMENTS
+BASELINE_CASES = 56
 
 
 class CaseFailure(Exception):
@@ -105,14 +109,11 @@ def run_values(reader, values, expected, validation_time, settings=None):
             raise CaseFailure(str(error)) from error
 
 
-def limbo_settings(case):
+def limbo_settings(case, flags=0):
     """Map x509-limbo validation controls onto reader settings."""
     settings = {}
     if case["max_chain_depth"] is not None:
-        # The library bound counts the target and every intermediate, up to
-        # the reader capacity.
-        settings["TC_X509_MAX_CERTIFICATES"] = str(
-            min(case["max_chain_depth"] + 1, MAX_PATH_CERTIFICATES))
+        settings["TC_X509_MAX_DEPTH"] = str(case["max_chain_depth"])
     purposes = case["extended_key_usage"]
     if len(purposes) > 1:
         raise AssertionError(f"Several extended key usages: {case['id']}")
@@ -125,10 +126,14 @@ def limbo_settings(case):
         settings["TC_X509_KEY_USAGE"] = str(usage)
     if case["signature_algorithms"]:
         raise AssertionError(f"Unmapped x509-limbo control: {case['id']}")
+    if case["id"] in LIMBO_FLAGS:
+        flags |= int(LIMBO_FLAGS[case["id"]])
+    if flags:
+        settings["TC_X509_FLAGS"] = str(flags)
     return settings
 
 
-def run_limbo_case(reader, case, expected):
+def run_limbo_case(reader, case, expected, flags=0):
     values = [("TC_X509_TARGET", der(case["peer_certificate"], "CERTIFICATE"))]
     for prefix, key, label in (
             ("TC_X509_CANDIDATE", "untrusted_intermediates", "CERTIFICATE"),
@@ -137,7 +142,7 @@ def run_limbo_case(reader, case, expected):
         for index, pem in enumerate(case[key]):
             values.append((f"{prefix}_{index}", der(pem, label)))
     run_values(reader, values, expected, case["validation_time"] or DEFAULT_VALIDATION_TIME,
-               limbo_settings(case))
+               limbo_settings(case, flags))
 
 
 def combined_verdict(expected):
@@ -170,12 +175,21 @@ def limbo_expectation(case):
     return expected
 
 
+def expect_ml_dsa():
+    """Give the ML-DSA cases their upstream verdict, for a reader that verifies ML-DSA."""
+    for table in (LIMBO_DEVIATIONS, LIMBO_FAILURE_STATUS):
+        verified = [case_id for case_id, (_, reason) in table.items()
+                    if reason == UNSUPPORTED_ML_DSA]
+        for case_id in verified:
+            del table[case_id]
+
+
 def check_limbo_tables(manifest):
     """Fail on table entries that name no case or overlap."""
     known = set(manifest)
     tables = {"LIMBO_PATH_ONLY": LIMBO_PATH_ONLY, "LIMBO_DEVIATIONS": LIMBO_DEVIATIONS,
-              "LIMBO_FAILURE_STATUS": LIMBO_FAILURE_STATUS,
-              "LIMBO_REVOCATION_CASES": LIMBO_REVOCATION_CASES}
+              "LIMBO_FAILURE_STATUS": LIMBO_FAILURE_STATUS, "LIMBO_FLAGS": LIMBO_FLAGS,
+              "LIMBO_REVOCATION_CASES": LIMBO_REVOCATION_CASES, "LIMBO_BASELINE": LIMBO_BASELINE}
     for name, table in tables.items():
         if not set(table) <= known:
             raise AssertionError(f"{name} names unknown cases: {sorted(set(table) - known)}")
@@ -185,6 +199,7 @@ def check_limbo_tables(manifest):
     if set(LIMBO_FAILURE_STATUS) & set(LIMBO_DEVIATIONS):
         raise AssertionError("A deviation also has a failure status")
     reviewed = {**LIMBO_DEVIATIONS, **LIMBO_FAILURE_STATUS, **LIMBO_PATH_ONLY}
+    reviewed.update(LIMBO_BASELINE)
     for case_id, (status, reason) in reviewed.items():
         if status not in PATH_STATUSES or not reason:
             raise AssertionError(f"Incomplete review entry: {case_id}")
@@ -259,12 +274,34 @@ def run_synthetic_case(reader, root, entries, name, entry, review, validation_ti
                review.get("settings"))
 
 
+def check_baseline_cases(reader, manifest):
+    """Run the webpki cases again under the Baseline Requirements profile."""
+    failures, checked = [], 0
+    for case_id, case in manifest.items():
+        if not case_id.startswith("webpki::"):
+            continue
+        checked += 1
+        status = LIMBO_BASELINE.get(case_id, ("invalid",))[0]
+        try:
+            run_limbo_case(reader, case, (status, None), BASELINE_REQUIREMENTS)
+        except CaseFailure as error:
+            failures.append(f"x509-limbo {case_id} under the profile expected {status}: {error}")
+    if checked != BASELINE_CASES:
+        failures.append(f"Changed x509-limbo webpki case count: {checked}")
+    return failures
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reader", type=Path, required=True)
     parser.add_argument("--corpus", type=Path, required=True)
+    parser.add_argument("--ml-dsa", action="store_true", help="the reader verifies ML-DSA")
     args = parser.parse_args()
     failures = []
+    expected_outcomes = {"valid": 230, "invalid": 165, "unsupported": 19, "limit": 7}
+    if args.ml_dsa:
+        expect_ml_dsa()
+        expected_outcomes.update(valid=233, invalid=168, unsupported=13)
 
     manifest = load_limbo(args.corpus)
     check_limbo_tables(manifest)
@@ -289,6 +326,8 @@ def main():
         except CaseFailure as error:
             failures.append(f"x509-limbo {case_id} expected {expected}: {error}")
 
+    failures += check_baseline_cases(args.reader, manifest)
+
     pkits_root = args.corpus / "nist" / "pkits"
     for case_id, case in PKITS_CASES.items():
         try:
@@ -307,7 +346,7 @@ def main():
     checked = sum(counts.values())
     if checked != len(manifest):
         failures.append(f"Only {checked} of {len(manifest)} paths verified")
-    if outcomes != {"valid": 253, "invalid": 134, "unsupported": 24, "limit": 10}:
+    if outcomes != expected_outcomes:
         failures.append(f"Changed x509-limbo path outcomes: {outcomes}")
     if pool_sizes != {0: 129, 1: 68, 2: 215, 3: 4, 9: 1, 100: 4}:
         failures.append(f"Changed x509-limbo candidate counts: {pool_sizes}")
@@ -318,6 +357,7 @@ def main():
     print(f"Checked {checked} x509-limbo paths: {counts['upstream']} definitive matches, "
           f"{counts['fail_closed']} unsupported or resource-limited rejections, "
           f"{counts['deviation']} reviewed deviations, {counts['path_only']} path-only checks")
+    print(f"Checked {BASELINE_CASES} webpki cases under the Baseline Requirements profile")
     print(f"Checked {len(PKITS_CASES)} NIST PKITS cases and {len(scenarios)} synthetic "
           f"path_violations scenarios")
 

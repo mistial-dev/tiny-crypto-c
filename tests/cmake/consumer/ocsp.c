@@ -49,7 +49,8 @@ int main(void)
     return 3;
 
   static TC_ECDSA_workspace ec;
-  const TC_X509_native_workspace native = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  const TC_X509_native_workspace native = {&ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   const TC_X509_signature_provider verifier = TC_X509_native_provider(&native);
   ExampleOcspCheck check = {
       {target, target_length}, &anchor,   {NULL, 0}, {response, response_length},

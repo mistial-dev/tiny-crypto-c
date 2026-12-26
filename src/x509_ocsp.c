@@ -176,6 +176,7 @@ TC_TLV_result TC_X509_ocsp_request_write(const TC_X509_ocsp_cert_id* id, TC_byte
 #include "pki_crl_reason_internal.h"
 #include "hash_dispatch_internal.h"
 #include "x509_ocsp_internal.h"
+#include "x509_strength_internal.h"
 #include "x509_path_internal.h"
 #include "x509_time_internal.h"
 #include "tlv_internal.h"
@@ -553,6 +554,9 @@ typedef struct {
   TC_X509_ocsp_report result;
   ocsp_cert_status status;
   int responder_by_key, matched, nonce_present;
+  /* Entries for the target disagree without a revocation, and an entry with
+   * the target's serial uses an unsupported CertID hash. */
+  int conflict, unsupported_id;
 } ocsp_response;
 
 /* CertID needs only these spans of the target DER. The full certificate
@@ -637,7 +641,86 @@ static TC_TLV_result extensions(TC_bytes wrapper, const TC_X509_ocsp_verify_requ
   if (status != TC_TLV_OK)
     return status;
   return tc_pki_extensions_visit(list.encoded, request->parsing, &tree, workspace->oids,
-                                 workspace->oid_capacity, ocsp_extension, state);
+                                 workspace->oid_capacity, 0, ocsp_extension, state);
+}
+
+static TC_TLV_result time_check(const TC_X509_ocsp_verify_request* request,
+                                const TC_X509_ocsp_report* result);
+
+/* Lower ranks report first, a reason before none. */
+static int reason_rank(const TC_X509_ocsp_report* entry)
+{
+  enum { ABSENT = TC_PKI_CRL_REASON_LAST + 2 };
+  return entry->has_reason ? tc_pki_crl_reason_rank(entry->reason) : ABSENT;
+}
+
+/* Set *order above zero when entry replaces held, for entries alike in status,
+ * currency and times used so far: an earlier nextUpdate, with any before none,
+ * then the lower reason_rank. */
+static TC_TLV_result entry_tie(const TC_X509_ocsp_report* entry, const TC_X509_ocsp_report* held,
+                               int* order)
+{
+  *order = entry->has_next_update - held->has_next_update;
+  if (!*order && entry->has_next_update) {
+    const TC_TLV_result result =
+        tc_x509_time_compare(&held->next_update, &entry->next_update, order);
+    if (result != TC_TLV_OK)
+      return result;
+  }
+  if (!*order)
+    *order = reason_rank(held) - reason_rank(entry);
+  return TC_TLV_OK;
+}
+
+/* Keep one of the entries that name the target. RFC 9919 section 3.2.1 lets a
+ * responder send one under a SHA-1 CertID and one under SHA-256. Revoked
+ * outranks every other status, and any other disagreement gives no decision.
+ * Among equal statuses a current entry outranks a stale one, then the earlier
+ * revocation, then the newer thisUpdate, then entry_tie, so the order of
+ * entries with one status has no effect. */
+static TC_TLV_result keep_entry(const TC_X509_ocsp_verify_request* request,
+                                const ocsp_single_times* times, ocsp_cert_status status,
+                                ocsp_response* parsed)
+{
+  TC_X509_ocsp_report entry = parsed->result;
+  entry.this_update = times->this_update;
+  entry.next_update = times->next_update;
+  entry.has_next_update = times->has_next_update;
+  entry.revocation_time = times->revocation_time;
+  entry.reason = times->reason;
+  entry.has_reason = times->has_reason;
+  if (parsed->matched && status != parsed->status) {
+    parsed->conflict = 1;
+    if (status != OCSP_REVOKED)
+      return TC_TLV_OK;
+  } else if (parsed->matched) {
+    const int current = time_check(request, &entry) == TC_TLV_OK;
+    const int held_current = time_check(request, &parsed->result) == TC_TLV_OK;
+    /* The revocation times stay zero, and unread, for other statuses. */
+    int64_t revoked = 0, held_revoked = 0, updated, held_updated;
+    if (tc_x509_time_to_unix(&entry.this_update, &updated) != TC_TLV_OK ||
+        tc_x509_time_to_unix(&parsed->result.this_update, &held_updated) != TC_TLV_OK ||
+        (status == OCSP_REVOKED &&
+         (tc_x509_time_to_unix(&entry.revocation_time, &revoked) != TC_TLV_OK ||
+          tc_x509_time_to_unix(&parsed->result.revocation_time, &held_revoked) != TC_TLV_OK)))
+      return TC_TLV_INVALID;
+    int order = current - held_current;
+    if (!order && status == OCSP_REVOKED)
+      order = (held_revoked > revoked) - (held_revoked < revoked);
+    if (!order)
+      order = (updated > held_updated) - (updated < held_updated);
+    if (!order) {
+      const TC_TLV_result result = entry_tie(&entry, &parsed->result, &order);
+      if (result != TC_TLV_OK)
+        return result;
+    }
+    if (order <= 0)
+      return TC_TLV_OK;
+  }
+  parsed->matched = 1;
+  parsed->status = status;
+  parsed->result = entry;
+  return TC_TLV_OK;
 }
 
 static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target,
@@ -654,7 +737,11 @@ static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target
   if (status != TC_TLV_OK || tc_pki_field(&reader, TC_ASN1_SEQUENCE, &field) != TC_TLV_OK)
     return TC_TLV_INVALID;
   status = cert_id_matches(field.encoded, target, request, work, &matched);
-  if (status != TC_TLV_OK)
+  if (status == TC_TLV_UNSUPPORTED) {
+    /* Another entry can name the target under a supported hash. */
+    parsed->unsupported_id = 1;
+    matched = 0;
+  } else if (status != TC_TLV_OK)
     return status;
   status = read_single_status(&reader, request->parsing, &result, &cert_status);
   if (status != TC_TLV_OK)
@@ -669,25 +756,13 @@ static TC_TLV_result single_response(TC_bytes encoded, const ocsp_target* target
   }
   if (!tc_pki_end(&reader))
     return TC_TLV_INVALID;
-  if (matched) {
-    if (parsed->matched)
-      return TC_TLV_INVALID;
-    parsed->matched = 1;
-    parsed->status = cert_status;
-    parsed->result.this_update = result.this_update;
-    parsed->result.next_update = result.next_update;
-    parsed->result.has_next_update = result.has_next_update;
-    parsed->result.revocation_time = result.revocation_time;
-    parsed->result.reason = result.reason;
-    parsed->result.has_reason = result.has_reason;
-  }
-  return TC_TLV_OK;
+  return matched ? keep_entry(request, &result, cert_status, parsed) : TC_TLV_OK;
 }
 
-static TC_TLV_result response_data(TC_bytes encoded, const ocsp_target* target,
-                                   const TC_X509_ocsp_verify_request* request,
-                                   const TC_X509_path_workspace* workspace, size_t* work,
-                                   ocsp_response* parsed)
+static TC_NOINLINE TC_TLV_result response_data(TC_bytes encoded, const ocsp_target* target,
+                                               const TC_X509_ocsp_verify_request* request,
+                                               const TC_X509_path_workspace* workspace,
+                                               size_t* work, ocsp_response* parsed)
 {
   TC_TLV_reader reader, responses;
   TC_TLV_element field;
@@ -709,8 +784,10 @@ static TC_TLV_result response_data(TC_bytes encoded, const ocsp_target* target,
     if (status != TC_TLV_OK)
       return status;
   }
-  if (status != TC_TLV_END || !count || !parsed->matched)
+  if (status != TC_TLV_END || !count)
     return TC_TLV_INVALID;
+  if (!parsed->matched)
+    return parsed->unsupported_id ? TC_TLV_UNSUPPORTED : TC_TLV_INVALID;
   if (!tc_pki_end(&reader)) {
     if (tc_pki_field(&reader, 0xa1, &field) != TC_TLV_OK)
       return TC_TLV_INVALID;
@@ -808,20 +885,23 @@ static TC_TLV_result responder_matches(const ocsp_response* response, TC_bytes n
 }
 
 /* INVALID when the signature does not verify under key. */
-static TC_TLV_result verify_signature(const ocsp_response* response, const TC_X509_public_key* key,
-                                      const TC_X509_ocsp_verify_request* request, size_t* work)
+static TC_NOINLINE TC_TLV_result verify_signature(const ocsp_response* response,
+                                                  const TC_X509_public_key* key,
+                                                  const TC_X509_ocsp_verify_request* request,
+                                                  size_t* work)
 {
   const TC_bytes message = response->tbs;
+  tc_x509_strength_guard guard;
   return tc_pki_signature_status(tc_x509_signature_verify_message(
-      &message, 1, &response->algorithm, response->signature, key, request->signatures, work));
+      &message, 1, &response->algorithm, response->signature, key,
+      tc_x509_strength_guard_bind(&guard, request->signatures, request->path_flags), work));
 }
 
 /* RFC 6960 4.2.2.2: the delegate is issued directly by the CA that issued
  * the certificate and carries id-kp-OCSPSigning. Validate it with that
  * purpose as the last certificate of the path above its issuer, under the
  * anchor's path controls (RFC 5937 section 3.1). That also checks its
- * signature, validity with skew, digitalSignature in a present key usage,
- * critical extensions and the constraints of the anchor and every issuer.
+ * signature, validity with skew, critical extensions and the constraints of the anchor and every issuer.
  * anyExtendedKeyUsage does not authorize it. */
 static TC_TLV_result delegate_path(TC_bytes encoded, const TC_X509_ocsp_verify_request* request,
                                    const tc_x509_ocsp_issuer_path* above,
@@ -850,11 +930,10 @@ static TC_TLV_result delegate_path(TC_bytes encoded, const TC_X509_ocsp_verify_r
                           : request->parsing->max_input * count;
   options.signatures = *request->signatures;
   options.purpose = (TC_bytes){ocsp_signing_oid, sizeof ocsp_signing_oid};
-  options.key_usage = TC_KEY_USAGE_DIGITAL_SIGNATURE;
   options.flags = TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE | TC_X509_PATH_INHIBIT_ANY_PURPOSE |
-                  TC_X509_PATH_PURPOSE_TARGET_ONLY;
+                  TC_X509_PATH_PURPOSE_TARGET_ONLY | request->path_flags;
   TC_X509_path_status status = tc_x509_path_validate_anchor(chain, count, above->anchor, &options,
-                                                            workspace, work, &validated);
+                                                            workspace, 0, work, &validated);
   if (status == TC_X509_PATH_VALID)
     *key = validated.public_key;
   return tc_x509_path_result_status(status);
@@ -876,10 +955,12 @@ static TC_TLV_result delegate_nocheck(const TC_X509_certificate* signer,
 }
 
 /* Delegate candidates come from the response certs field, then the store.
- * max_certificates bounds the candidates examined across both sources. */
+ * max_certificates bounds the candidates examined across both sources.
+ * unsupported records that a candidate named by the ResponderID needed an
+ * unsupported algorithm or feature. */
 typedef struct {
   size_t examined;
-  int nocheck;
+  int nocheck, unsupported;
   TC_bytes certificate;
 } delegate_search;
 
@@ -905,6 +986,9 @@ static TC_TLV_result try_candidate(TC_bytes encoded, const ocsp_response* respon
                                work, &matches);
   if (status == TC_TLV_OK && !matches)
     return TC_TLV_OK;
+  const int named = status == TC_TLV_OK;
+  if (status == TC_TLV_OK)
+    status = tc_pki_signing_usage_check(&signer, request->parsing, work);
   if (status == TC_TLV_OK)
     status = delegate_path(encoded, request, above, workspace, work, &key);
   if (status == TC_TLV_OK)
@@ -915,6 +999,8 @@ static TC_TLV_result try_candidate(TC_bytes encoded, const ocsp_response* respon
     search->certificate = encoded;
     search->nocheck = nocheck;
   }
+  if (named && status == TC_TLV_UNSUPPORTED)
+    search->unsupported = 1;
   return status == TC_TLV_LIMIT || status == TC_TLV_ARGUMENT ? status : TC_TLV_OK;
 }
 
@@ -937,7 +1023,7 @@ static TC_TLV_result authorize_response(ocsp_response* response,
     if (status != TC_TLV_INVALID)
       return status;
   }
-  delegate_search search = {0, 0, {NULL, 0}};
+  delegate_search search = {0, 0, 0, {NULL, 0}};
   if (response->embedded.data) {
     TC_TLV_reader embedded;
     TC_TLV_element element;
@@ -964,7 +1050,7 @@ static TC_TLV_result authorize_response(ocsp_response* response,
       return status;
   }
   if (!search.certificate.data)
-    return TC_TLV_INVALID;
+    return search.unsupported ? TC_TLV_UNSUPPORTED : TC_TLV_INVALID;
   response->result.responder_certificate = search.certificate;
   response->result.responder_nocheck = search.nocheck;
   return TC_TLV_OK;
@@ -1005,18 +1091,20 @@ static TC_TLV_result verify_response(const TC_X509_ocsp_verify_request* request,
   if (status != TC_TLV_OK)
     return status;
   if (request->expected_nonce.length &&
-      (!parsed.nonce_present || !tc_pki_equal(request->expected_nonce, parsed.nonce)))
+      (parsed.nonce_present ? !tc_pki_equal(request->expected_nonce, parsed.nonce)
+                            : request->nonce_mode == TC_X509_OCSP_NONCE_REQUIRED))
     return TC_TLV_INVALID;
   status = time_check(request, &parsed.result);
   if (status == TC_TLV_OK)
     status = authorize_response(&parsed, request, above, delegates, workspace, work);
   if (status != TC_TLV_OK)
     return status;
-  /* An authenticated unknown status gives no revocation decision. */
-  if (parsed.status == OCSP_UNKNOWN)
+  /* Entries that disagree without a revocation give no decision. */
+  if (parsed.conflict && parsed.status != OCSP_REVOKED)
     return TC_TLV_UNSUPPORTED;
-  parsed.result.status =
-      parsed.status == OCSP_REVOKED ? TC_X509_REVOCATION_REVOKED : TC_X509_REVOCATION_GOOD;
+  parsed.result.status = parsed.status == OCSP_REVOKED   ? TC_X509_REVOCATION_REVOKED
+                         : parsed.status == OCSP_UNKNOWN ? TC_X509_REVOCATION_UNKNOWN
+                                                         : TC_X509_REVOCATION_GOOD;
   *out = parsed.result;
   return TC_TLV_OK;
 }
@@ -1036,6 +1124,9 @@ TC_TLV_result tc_x509_ocsp_response_verify_path(const TC_X509_ocsp_verify_reques
       (request->expected_nonce.length &&
        (!request->expected_nonce.data || request->expected_nonce.length < 32 ||
         request->expected_nonce.length > 128)) ||
+      (request->path_flags & ~(unsigned)TC_X509_PATH_EXCEPTIONS) ||
+      (request->nonce_mode != TC_X509_OCSP_NONCE_REQUIRED &&
+       request->nonce_mode != TC_X509_OCSP_NONCE_OPTIONAL) ||
       tc_x509_time_check(&request->time.at) != TC_TLV_OK)
     return TC_TLV_ARGUMENT;
   /* Every scratch array the delegate path may use is a write, so no input can

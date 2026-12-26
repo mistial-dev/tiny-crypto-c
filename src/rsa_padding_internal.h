@@ -36,6 +36,11 @@ static inline uint32_t tc_rsa_hash_pairs_at_width(size_t modulus_bytes, uint32_t
       bytes, TC_RSA_HASH_PAIRS_FOR(operation, 1024, 1), TC_RSA_HASH_PAIRS_FOR(operation, 2048, 2), \
       TC_RSA_HASH_PAIRS_FOR(operation, 3072, 4), TC_RSA_HASH_PAIRS_FOR(operation, 4096, 8))
 
+/* A verification operation also has the verification-only width. */
+#define TC_RSA_VERIFY_HASH_PAIRS_AT(operation, bytes)                                              \
+  (tc_rsa_verify_only_size(bytes) ? TC_RSA_HASH_PAIRS_FOR(operation, 8192, 32)                     \
+                                  : TC_RSA_HASH_PAIRS_AT(operation, bytes))
+
 static inline int tc_rsa_hash_pair_enabled(uint32_t pairs, TC_hash_algorithm hash,
                                            TC_hash_algorithm mgf_hash)
 {

@@ -73,7 +73,9 @@ internal static unsafe partial class NativeAbi
             nameof(NativeTrust.Crls), nameof(NativeTrust.CrlCount), nameof(NativeTrust.Purpose),
             nameof(NativeTrust.KeyUsage), nameof(NativeTrust.Year), nameof(NativeTrust.Month),
             nameof(NativeTrust.Day), nameof(NativeTrust.Hour), nameof(NativeTrust.Minute),
-            nameof(NativeTrust.Second), nameof(NativeTrust.Revocation), nameof(NativeTrust.Compatibility)) &&
+            nameof(NativeTrust.Second), nameof(NativeTrust.Revocation), nameof(NativeTrust.Compatibility),
+            nameof(NativeTrust.PathFlags), nameof(NativeTrust.MaxDepth), nameof(NativeTrust.HasMaxDepth),
+            nameof(NativeTrust.InitialPolicies), nameof(NativeTrust.InitialPolicyCount)) &&
         CheckLayout<NativeValidationReport>(15, nameof(NativeValidationReport.AnchorIndex),
             nameof(NativeValidationReport.Remaining), nameof(NativeValidationReport.RevocationChecked)) &&
         CheckLayout<CardCertificateRequest>(16, nameof(CardCertificateRequest.CardGuid),
@@ -82,7 +84,8 @@ internal static unsafe partial class NativeAbi
             nameof(CardCertificateRequest.KeyReference), nameof(CardCertificateRequest.TwicReaderPolicy)) &&
         CheckLayout<CmsRequest>(17, nameof(CmsRequest.ExpectedType), nameof(CmsRequest.Signer),
             nameof(CmsRequest.Detached), nameof(CmsRequest.DetachedCount), nameof(CmsRequest.SignerIndex),
-            nameof(CmsRequest.AttributeOids), nameof(CmsRequest.OtherAttributes)) &&
+            nameof(CmsRequest.AttributeOids), nameof(CmsRequest.OtherAttributes),
+            nameof(CmsRequest.SignerKeyUsage), nameof(CmsRequest.SigningCertificate)) &&
         CheckLayout<Entropy>(18, nameof(Entropy.Fill), nameof(Entropy.Context)));
 
     internal static void CheckAbi()

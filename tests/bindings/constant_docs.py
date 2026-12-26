@@ -25,6 +25,7 @@ RESULTS = {
     "STALE": "The supplied data or revision is no longer current.",
     "STATE": "The operation cannot run in the current state.",
     "UNAVAILABLE": "A required source of data, trust or evidence is unavailable.",
+    "REVOCATION_UNKNOWN": "An authenticated OCSP responder does not know the certificate.",
     "UNSUPPORTED": "The implementation cannot process this algorithm or format.",
 }
 
@@ -167,12 +168,17 @@ DETAILS = {
     "CMS_OIDS_PIV_TWIC": "Interpret CMS and PIV signed attributes plus twicFASC-N.",
     "CMS_OTHER_SKIP_LISTED": "Skip only cmsAlgorithmProtection, signingCertificate and signingCertificateV2 beyond the selected identifiers.",
     "CMS_OTHER_SKIP_ALL": "Skip other structurally valid attributes while retaining them in the signed bytes.",
-    "CMS_OTHER_REJECT": "Report any attribute outside the selected identifier set as unsupported.",
+    "CMS_SIGNER_KEY_USAGE_SIGNING": "Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage.",
+"CMS_SIGNER_KEY_USAGE_ANY": "Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own.",
+"CMS_SIGNING_CERTIFICATE_CHECK": "Compare signing-certificate attributes with the certificate that verified the signature.",
+"CMS_SIGNING_CERTIFICATE_UNCHECKED": "Opt out of the signing-certificate comparison. Compare the attribute yourself.",
+"CMS_OTHER_REJECT": "Report any attribute outside the selected identifier set as unsupported.",
     "CMS_INPUT_RAW": "Hash the supplied content bytes directly.",
     "CMS_INPUT_OCTETS": "Hash the value bytes of a BER OCTET STRING, joining fragments in order.",
     "CMS_INPUT_DIGEST": "Supply the precomputed content digest for CMS verification.",
     "CREDENTIAL_VALID": "The credential passed validation under the supplied policy.",
     "REVOCATION_REQUIRED": "Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE.",
+    "REVOCATION_REQUIRED_FOR_ALL": "Require evidence for every member, including one with noRevAvail.",
     "REVOCATION_WHEN_AVAILABLE": "Check available evidence and inspect revocation_checked for gaps before accepting a path.",
     "SNAPSHOT_FREE": "The slot can be reused for a new snapshot.",
     "SNAPSHOT_PREPARED": "The snapshot is staged for publication.",
@@ -339,11 +345,29 @@ DETAILS = {
     "X509_ANCHOR_REPLACED_POLICY_FLAGS": "CertPathControls overrides policyConstraints and inhibitAnyPolicy.",
     "X509_ANCHOR_REPLACED_POLICY_SET": "CertPathControls overrides the anchor certificate policy set.",
     "X509_ANCHOR_USAGE_CRL_SIGN": "Authorize this trust anchor to sign CRLs.",
+    "MLDSA_MAX_CONTEXT_BYTES": "Longest ML-DSA context string in bytes.",
+    "MLDSA_N": "Coefficients in an ML-DSA polynomial.",
+    **{f"MLDSA{set_}_{kind}_BYTES": f"Bytes in an ML-DSA-{set_} {word}."
+       for set_ in (44, 65, 87)
+       for kind, word in (("PUBLIC_KEY", "public key"), ("SIGNATURE", "signature"))},
+    "EDDSA_SLOTS": "Field elements in the Ed25519 and Ed448 verification workspace.",
+    "BLOWFISH_BLOCKLEN": "Blowfish block and CBC IV length in bytes.",
+    "BLOWFISH_MAX_KEYLEN": "Longest Blowfish key in bytes, 448 bits.",
+    "X509_PATH_ALLOW_PROFILE_VIOLATIONS": "Accept certificates that break the RFC 5280 section 4 profile, such as an intermediate or anchor without a critical basicConstraints extension. Signatures, validity, names, policies and cA are still checked.",
+    "X509_PATH_ALLOW_EXPIRED_ANCHOR": "Ignore the validity period of an anchor certificate. A retired root then stays trusted until its record is removed.",
+    "X509_PATH_ALLOW_NON_CA_ANCHOR": "Accept an anchor certificate whose basicConstraints says cA FALSE. Its key was issued for another purpose, and whoever holds it can issue certificates this path accepts.",
+    "X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS": "Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions marked non-critical. The constraints still apply. The PIV, PIV-I, CIV and TWIC card validators set this themselves.",
+    "X509_PATH_ALLOW_SHA1": "Accept signatures over SHA-1. Chosen-prefix collisions let an attacker prepare two certificates that share one signature.",
+    "X509_PATH_ALLOW_WEAK_KEYS": "Accept keys below 112-bit strength: RSA under 2048 bits and curves under 224 bits. The build must also support the size.",
+    "X509_PATH_BASELINE_REQUIREMENTS": "Require a TLS server path that follows the CA/Browser Forum TLS Baseline Requirements 2.3.2. Needs an anchor built from the root certificate.",
+    "X509_PATH_EXCEPTIONS": "Every certificate path exception bit. Each one accepts paths that the default checks reject.",
+    "X509_PATH_REVOCATION_FOLLOWS": "Accept a critical CRL distribution points extension "
+    "because revocation of the path is checked next.",
     "X509_PATH_INHIBIT_ANY_PURPOSE": "Require an explicit purpose match when extended key usage is present.",
     "X509_PATH_INHIBIT_ANY_POLICY": "Inhibit use of anyPolicy during certificate policy processing.",
     "X509_PATH_INHIBIT_MAPPING": "Inhibit certificate policy mapping during path validation.",
     "X509_PATH_REQUIRE_EXPLICIT_POLICY": "Require an acceptable explicit certificate policy on the path.",
-    "X509_PATH_REQUIRE_KEY_USAGE": "Require the keyUsage extension for the target certificate.",
+"X509_PATH_REQUIRE_KEY_USAGE": "Require the keyUsage extension for the target certificate.",
     "X509_PATH_REQUIRE_EXTENDED_KEY_USAGE": "Require the extendedKeyUsage extension for the target certificate.",
     "X509_PATH_SCP11_OCE": "Validate the SCP11 path for an off-card entity and inspect the decoded restrictions.",
     "X509_PATH_SCP11_SD": "Validate the SCP11 path for a security domain and inspect the decoded restrictions.",
@@ -362,6 +386,12 @@ DETAILS = {
     "X509_CRL_EXT_ISSUER_ALT": "The CRL includes issuer alternative names.",
     "X509_CRL_EXT_NUMBER": "The CRL includes a CRL number.",
     "X509_REVOCATION_GOOD": "Checked evidence reports the certificate as good.",
+    "X509_REVOCATION_NOT_AVAILABLE": "noRevAvail exempted a certificate, so no revocation information was checked.",
+    "X509_REVOCATION_UNKNOWN": "An authenticated OCSP responder does not know the certificate. It is never good.",
+    "X509_OCSP_NONCE_REQUIRED": "An expected nonce must be echoed by the response.",
+    "X509_OCSP_NONCE_OPTIONAL": "A response without a nonce is accepted and a wrong one is rejected.",
+    "PIV_REASON_REVOCATION_UNKNOWN": "The OCSP responder does not know the certificate.",
+    "RESULT_REVOCATION_UNKNOWN": "An authenticated OCSP responder does not know the certificate.",
     "X509_REVOCATION_REVOKED": "Checked evidence identifies the certificate as revoked.",
     "X509_REVOCATION_UNDETERMINED": "Available evidence cannot establish revocation status.",
     "X509_OCSP_SUCCESSFUL": "The responder returned a successful OCSP envelope. Verify the response and certificate status separately.",
@@ -617,6 +647,10 @@ def describe(name):
         return f"Select {label(value.replace('PKCS1_', ''))} as the signature scheme."
     if domain in ("AES", "DES") and value in ("CBC", "CCM", "CMAC", "CTR", "EAX", "ECB", "GCM", "OFB", "CFB1", "CFB8", "CFB64"):
         return f"Select {label(value)} with {domain}."
-    if domain == "KEY" and value in ("DSA", "EC", "ED25519", "ED448", "RSA", "RSA_PSS", "X25519", "X448"):
+    if domain == "KEY" and value == "DSA":
+        return "Identify a public key of type DSA. Deprecated: DSA signatures are never verified."
+    if domain == "KEY" and value in ("EC", "ED25519", "ED448", "RSA", "RSA_PSS", "X25519", "X448"):
         return f"Identify a public key of type {label(value)}."
+    if domain == "KEY" and value.startswith("ML_DSA_"):
+        return f"Identify a public key of type ML-DSA-{value[7:]}."
     raise ValueError(f"Missing public constant documentation for {name}")

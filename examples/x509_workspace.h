@@ -5,9 +5,12 @@
 #include <tiny_crypto/x509_path.h>
 
 enum { EXAMPLE_X509_PATH_CAPACITY = 4, EXAMPLE_X509_POLICY_CAPACITY = 16 };
+/* One frame per nesting level. A CAdES signing-certificate attribute puts a
+ * certificate issuer Name below the signed attributes, past 16 levels. */
+enum { EXAMPLE_X509_FRAME_CAPACITY = 32 };
 /* Keep this outside a small task stack. One validation at a time per workspace. */
 typedef struct {
-  TC_TLV_frame frames[16];
+  TC_TLV_frame frames[EXAMPLE_X509_FRAME_CAPACITY];
   TC_bytes oids[16];
   uint32_t left[64], right[64];
   uint8_t matched[8];

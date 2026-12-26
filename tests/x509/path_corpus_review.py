@@ -9,6 +9,7 @@ SUCCESS expects TC_X509_PATH_VALID and FAILURE expects TC_X509_PATH_INVALID.
 SERVER_AUTH = "2b06010505070301"  # id-kp-serverAuth
 POLICY_TEST_1 = "2b06010401868d1f0101"  # 1.3.6.1.4.1.99999.1.1
 REQUIRE_EXPLICIT_POLICY = "1"  # TC_X509_PATH_REQUIRE_EXPLICIT_POLICY
+ALLOW_PROFILE_VIOLATIONS = "512"  # TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS
 
 # x509-limbo cases that also check CRL revocation:
 # (path status, revocation status, category).
@@ -25,12 +26,10 @@ LIMBO_REVOCATION_CASES = {
         ("valid", "unrevoked", "valid-crl-sign-usage"),
 }
 
-UNSUPPORTED_MAILBOX = ("Mailbox name constraints are unsupported (x509_name_constraints.c), "
-                       "so RFC 5280 section 4.2.1.10 mailbox matching fails closed.")
+UNSUPPORTED_MAILBOX = ("RFC 9549 section 2.2 removed name constraints that name one mailbox. "
+                       "They are deprecated and stay unsupported, so the path fails closed.")
 ISSUER_RULE = ("RFC 5280 states this as a rule for conforming CAs. The section 6.1 "
                "path validation algorithm does not check it.")
-ANCHOR_RULE = ("RFC 5280 section 6.1.1(d) takes only the trust anchor name and key. "
-               "Fields of the anchor certificate are outside path validation.")
 UNSUPPORTED_ML_DSA = "ML-DSA (RFC 9881) signatures are unsupported."
 
 LARGE_CHAIN_LIMIT = ("limit", "The full 100-candidate search reaches a validation limit.")
@@ -38,10 +37,9 @@ LARGE_CHAIN_LIMIT = ("limit", "The full 100-candidate search reaches a validatio
 # FAILURE cases that end with a status other than TC_X509_PATH_INVALID:
 # (path status, reason).
 LIMBO_FAILURE_STATUS = {
-    "pathlen::max-chain-depth-0-exhausted":
-        ("limit", "The path exceeds max_certificates."),
-    "pathlen::max-chain-depth-1-exhausted":
-        ("limit", "The path exceeds max_certificates."),
+    **{f"rfc5280::unknown-critical-extension-{role}":
+       ("unsupported", "An unrecognized critical extension is unsupported.")
+       for role in ("ee", "intermediate", "root")},
     "pathological::nc-dos-1": ("limit", "Name constraint processing exhausts its limits."),
     "pathological::nc-dos-2": ("limit", "Name constraint processing exhausts its limits."),
     "pathological::nc-dos-3": ("limit", "Name constraint processing exhausts its limits."),
@@ -49,16 +47,6 @@ LIMBO_FAILURE_STATUS = {
     "pathological::pathological-chain-distinct-subject-same-key": LARGE_CHAIN_LIMIT,
     "pathological::pathological-chain-same-subject-distinct-key": LARGE_CHAIN_LIMIT,
     "pathological::pathological-chain-same-subject-same-key": LARGE_CHAIN_LIMIT,
-    "cve::cve-2025-61727": ("unsupported", "Wildcard dNSName checks under name constraints "
-                            "are unsupported."),
-    "cve::cve-2025-61727-nc-permits-variant":
-        ("unsupported", "Wildcard dNSName checks under name constraints are unsupported."),
-    "rfc5280::nc::nc-forbids-dnsname-wildcard-san":
-        ("unsupported", "Wildcard dNSName checks under name constraints are unsupported."),
-    "rfc5280::nc::invalid-dnsname-wildcard":
-        ("unsupported", "Wildcard dNSName constraints are unsupported."),
-    "rfc5280::nc::invalid-email-address":
-        ("unsupported", UNSUPPORTED_MAILBOX),
     "rfc5280::nc::nc-permits-email-literal-asterisk-rejects-user":
         ("unsupported", UNSUPPORTED_MAILBOX),
     "rfc5280::nc::nc-permits-email-literal-asterisk-rejects-subdomain":
@@ -66,17 +54,25 @@ LIMBO_FAILURE_STATUS = {
     "rfc5280::nc::nc-permits-email-literal-double-asterisk-rejects-single":
         ("unsupported", UNSUPPORTED_MAILBOX),
     "rfc5280::nc::nc-forbids-othername":
-        ("unsupported", "otherName constraints are unsupported."),
-    "rfc5280::aki::critical-aki":
-        ("unsupported", "A critical authorityKeyIdentifier is an unsupported critical extension."),
-    "rfc5280::ee-critical-aia-invalid":
-        ("unsupported", "A critical authorityInfoAccess is an unsupported critical extension."),
+        ("unsupported", "The excluded otherName type 1.3.6.1.4.1.55738.666.3 has no published "
+                        "comparison rule (RFC 5280 section 4.2.1.10), so a certificate with that "
+                        "type fails closed."),
     "rfc9881::ml-dsa-44-bad-signature": ("unsupported", UNSUPPORTED_ML_DSA),
     "rfc9881::ml-dsa-44-key-agreement": ("unsupported", UNSUPPORTED_ML_DSA),
     "rfc9881::ml-dsa-44-key-encipherment": ("unsupported", UNSUPPORTED_ML_DSA),
-    "webpki::forbidden-dsa-root": ("unsupported", "DSA signatures are unsupported."),
+    "webpki::forbidden-dsa-root":
+        ("unsupported", "DSA is deprecated and its signatures are never verified. FIPS 186-5 "
+                        "section 4 no longer approves DSA for signature generation."),
     "webpki::forbidden-rsa-not-divisible-by-8-in-root":
-        ("unsupported", "RSA signature verification requires a whole-byte modulus."),
+        ("unsupported", "The modulus length in bits is no multiple of 8, which the library cannot "
+                        "verify (RFC 8017 section 3.1 allows the length)."),
+}
+
+# Reader flags for cases whose certificates break a profile rule that the case
+# does not test.
+LIMBO_FLAGS = {
+    # The anchor lacks keyUsage. The case tests the CRL signer check.
+    "crl::issuer-no-keyusage-extension": ALLOW_PROFILE_VIOLATIONS,
 }
 
 # Cases where this library deliberately disagrees with x509-limbo:
@@ -84,50 +80,20 @@ LIMBO_FAILURE_STATUS = {
 LIMBO_DEVIATIONS = {
     "crl::issuer-no-keyusage-extension":
         ("invalid", "RFC 10007 requires keyUsage with cRLSign on a v3 CRL issuer certificate."),
-    "pathlen::max-chain-depth-1-self-issued":
-        ("limit", "max_certificates bounds every path certificate. The x509-limbo depth skips "
-                  "self-issued intermediates, as pathLenConstraint does in RFC 5280 "
-                  "section 6.1.4(l)."),
     "rfc5280::nc::nc-permits-email-exact": ("unsupported", UNSUPPORTED_MAILBOX),
     "rfc5280::nc::nc-permits-email-literal-asterisk-exact-match":
         ("unsupported", UNSUPPORTED_MAILBOX),
     "rfc5280::nc::nc-permits-email-literal-double-asterisk": ("unsupported", UNSUPPORTED_MAILBOX),
     "rfc5280::nc::nc-permits-email-literal-mid-asterisk": ("unsupported", UNSUPPORTED_MAILBOX),
-    "webpki::nc::nc-permits-dns-san-pattern":
-        ("unsupported", "Wildcard dNSName checks under name constraints are unsupported."),
     "rfc9881::ml-dsa-44": ("unsupported", UNSUPPORTED_ML_DSA),
     "rfc9881::ml-dsa-65": ("unsupported", UNSUPPORTED_ML_DSA),
     "rfc9881::ml-dsa-87": ("unsupported", UNSUPPORTED_ML_DSA),
-    "rfc5280::aki::leaf-missing-aki": ("valid", "RFC 5280 section 4.2.1.1. " + ISSUER_RULE),
-    "rfc5280::aki::intermediate-missing-aki":
-        ("valid", "RFC 5280 section 4.2.1.1. " + ISSUER_RULE),
     "rfc5280::aki::cross-signed-root-missing-aki":
-        ("valid", "RFC 5280 section 4.2.1.1. " + ISSUER_RULE),
-    "rfc5280::ski::critical-ski": ("valid", "RFC 5280 section 4.2.1.2. " + ISSUER_RULE),
-    "rfc5280::ski::root-missing-ski": ("valid", "RFC 5280 section 4.2.1.2. " + ISSUER_RULE),
-    "rfc5280::ski::intermediate-missing-ski":
-        ("valid", "RFC 5280 section 4.2.1.2. " + ISSUER_RULE),
-    "rfc5280::pc::ica-noncritical-pc":
-        ("valid", "RFC 5280 section 4.2.1.11. " + ISSUER_RULE +
-                  " Section 6.1.4(i) processes the constraints at either criticality."),
-    "rfc5280::nc::permitted-dns-match-noncritical":
-        ("valid", "RFC 5280 section 4.2.1.10. " + ISSUER_RULE +
-                  " Section 6.1.4(g) processes the constraints at either criticality."),
-    "rfc5280::san::underscore-dns":
-        ("valid", "RFC 5280 section 4.2.1.6. " + ISSUER_RULE +
-                  " No name constraint applies to the name."),
-    "rfc5280::serial::too-long":
-        ("valid", "RFC 5280 section 4.1.2.2 asks certificate users to handle such serial "
-                  "numbers gracefully."),
-    "rfc5280::serial::zero":
-        ("valid", "RFC 5280 section 4.1.2.2 asks certificate users to handle such serial "
-                  "numbers gracefully."),
-    "rfc5280::nc::invalid-dnsname-leading-period":
-        ("valid", "A leading period selects subdomains only, the RFC 5280 section 4.2.1.10 "
-                  "URI form that common verifiers also apply to dNSName constraints."),
-    "rfc5280::validity::expired-root": ("valid", ANCHOR_RULE),
-    "rfc5280::root-missing-basic-constraints": ("valid", ANCHOR_RULE),
-    "rfc5280::root-non-critical-basic-constraints": ("valid", ANCHOR_RULE),
+        ("valid", "RFC 5280 section 6.1.1(d) takes a trust anchor as a name and key. "
+                  "cve::cve-2024-0567 accepts the same kind of anchor."),
+    "webpki::nc::permitted-dns-match-noncritical":
+        ("invalid", "RFC 5280 section 4.2.1.10 requires critical nameConstraints. The CA/Browser "
+                    "Forum exception is TC_X509_PATH_BASELINE_REQUIREMENTS."),
 }
 
 HOSTNAME = ("valid", "The upstream rejection also requires service identity matching "
@@ -147,12 +113,7 @@ LIMBO_PATH_ONLY = {
         "webpki::san::public-suffix-multi-label-wildcard-san",
         "webpki::san::public-suffix-private-namespace-wildcard-san",
         "webpki::san::public-suffix-wildcard-san",
-        "webpki::san::san-wildcard-only",
-        "webpki::san::san-wildcard-only-tld",
-        "webpki::san::wildcard-embedded-leftmost-san",
-        "webpki::san::wildcard-embedded-ulabel-san",
         "webpki::san::wildcard-match-across-labels-san",
-        "webpki::san::wildcard-not-in-leftmost-san",
     ) + tuple(f"bettertls::nameconstraints::tc{number}" for number in (
         90, 121, 202, 513, 577, 776, 826, 877, 1611, 2041, 2170, 2311, 2332, 2407, 3665, 3793,
         3801, 4142, 4926, 5114, 5170, 5600, 5601, 6335, 6614, 6623, 6640, 7587, 8030, 8525,
@@ -179,14 +140,23 @@ LIMBO_PATH_ONLY = {
         "webpki::eku::ee-without-eku",
         "webpki::eku::root-has-eku",
         "webpki::forbidden-dsa-leaf",
-        "webpki::forbidden-p192-leaf",
-        "webpki::forbidden-p192-root",
         "webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf",
-        "webpki::forbidden-weak-rsa-in-leaf",
-        "webpki::forbidden-weak-rsa-key-in-root",
         "webpki::san::san-critical-with-nonempty-subject",
-        "webpki::v1-cert",
     ), WEBPKI),
+}
+
+# Outcomes with TC_X509_PATH_BASELINE_REQUIREMENTS over the webpki cases. Cases
+# listed here end otherwise than "invalid". The
+# upstream fixtures predate the profile: nearly every server certificate lacks
+# certificatePolicies and is valid for centuries, and roots carry a non-critical
+# keyUsage. Cases that upstream accepts are therefore rejected too, and the
+# rules are tested one at a time in the regression vectors (issue 111).
+_UNSUPPORTED_ROOT_KEY = ("unsupported", "The root's key cannot verify signatures here, so path "
+                         "building stops before the profile.")
+LIMBO_BASELINE = {
+    "webpki::cryptographydotio-chain": ("valid", "A chain issued by a public CA."),
+    "webpki::forbidden-dsa-root": _UNSUPPORTED_ROOT_KEY,
+    "webpki::forbidden-rsa-not-divisible-by-8-in-root": _UNSUPPORTED_ROOT_KEY,
 }
 
 PKITS_CASES = {
@@ -280,8 +250,8 @@ SYNTHETIC_CASES = {
     },
     "path_violations/leaf_key_usage_no_digital_signature/leaf.pem": {
         "openssl": "ok",
-        "status": "valid",
-        "reason": "No key usage is requested. The TLS key usage rule is an application profile.",
+        "status": "invalid",
+        "reason": "An EC key cannot perform keyEncipherment (RFC 8813 section 3).",
     },
     "path_violations/leaf_outside_intermediate_validity/leaf.pem": {
         "openssl": "ok",
@@ -297,12 +267,14 @@ SYNTHETIC_CASES = {
     "path_violations/name_constraints_excluded/leaf.pem": {
         "openssl": "error 48 at 0 depth lookup: excluded subtree violation",
         "status": "invalid",
-        "reason": "The leaf dNSName is in an excluded subtree.",
+        "reason": "The excluded dNSName subtree has a leading period, which RFC 5280 section "
+                  "4.2.1.10 leaves to URI and email constraints.",
     },
     "path_violations/name_constraints_not_permitted/leaf.pem": {
         "openssl": "error 47 at 0 depth lookup: permitted subtree violation",
         "status": "invalid",
-        "reason": "The leaf dNSName is outside the permitted subtrees.",
+        "reason": "The permitted dNSName subtree has a leading period, which RFC 5280 section "
+                  "4.2.1.10 leaves to URI and email constraints.",
     },
     "path_violations/pathlen_exceeded/leaf.pem": {
         "openssl": "ok",

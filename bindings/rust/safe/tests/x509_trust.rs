@@ -78,6 +78,7 @@ fn optional_evidence_accepts_a_gap_and_rejects_bad_evidence() {
             order_policy: OrderPolicy::Number,
             clock_skew_seconds: 0,
             max_age_seconds: 0,
+            require_no_rev_avail_evidence: false,
         },
         evidence,
         max_candidates: 2,

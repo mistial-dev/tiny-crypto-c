@@ -40,7 +40,8 @@ static const char* reason_text(uint8_t reason)
                                       "not requested",
                                       "limit",
                                       "card status",
-                                      "oversized"};
+                                      "oversized",
+                                      "revocation unknown"};
   return reason < sizeof names / sizeof *names ? names[reason] : "unknown";
 }
 

@@ -5,7 +5,10 @@
 #include "tlv_internal.h"
 #if TC_X509_NEEDS_PATH
 #include "x509_path_internal.h"
+#include "x509_baseline_internal.h"
+#include "x509_profile_internal.h"
 #include "x509_store_anchor_internal.h"
+#include "x509_strength_internal.h"
 #include "pki_status_internal.h"
 #include "pki_internal.h"
 #include "pki_names_internal.h"
@@ -137,12 +140,16 @@ TC_TLV_result tc_x509_path_basic(const tc_x509_path_input* input,
                                  &certificate->not_after, &valid);
     if (result != TC_TLV_OK)
       return result;
-    if (!valid) {
+    /* The strength check here covers the target key, which signs no certificate.
+     * input->signatures checks every issuer key and signature hash. */
+    if (!valid || !tc_x509_key_strength_accepted(&certificate->public_key, input->flags)) {
       *accepted = 0;
       return TC_TLV_OK;
     }
-    signature = tc_x509_issuer_check(certificate, issuer_name, &issuer_key, input->signatures,
-                                     input->limits, workspace, work);
+    signature = i && input->links_verified
+                    ? TC_X509_SIGNATURE_VALID
+                    : tc_x509_issuer_check(certificate, issuer_name, &issuer_key, input->signatures,
+                                           input->limits, workspace, work);
     if (signature == TC_X509_SIGNATURE_INVALID) {
       *accepted = 0;
       return TC_TLV_OK;
@@ -243,8 +250,9 @@ static TC_TLV_result path_constraint_target(const tc_x509_path_input* input, siz
   }
   if (tc_x509_summary_has(extensions, TC_X509_SUMMARY_SUBJECT_ALT_NAME))
     san = extensions->values[TC_X509_SUMMARY_SUBJECT_ALT_NAME];
-  return tc_x509_certificate_names_check_san(certificate, san, constraints, input->limits,
-                                             workspace, work, accepted);
+  return tc_x509_certificate_names_check_san(
+      certificate, san, constraints, input->limits, workspace, work,
+      (input->flags & TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS) != 0, accepted);
 }
 
 TC_TLV_result tc_x509_path_names(const tc_x509_path_input* input,
@@ -528,15 +536,20 @@ static TC_TLV_result path_storage(const TC_bytes* chain, size_t count,
  * so a control those fields miss would be dropped. A certificate control
  * marked in replaced_controls is superseded by its field. trust_anchor_info
  * selects exts, where only a basicConstraints pathLen can occur and it may
- * only lower path_len. */
+ * only lower path_len. basic receives a decoded basicConstraints. */
 static TC_TLV_result anchor_control_applied(const TC_X509_store_anchor* anchor, unsigned id,
                                             const TC_X509_extension* extension,
                                             int trust_anchor_info, const TC_TLV_limits* limits,
-                                            int* applied)
+                                            int* applied, TC_X509_basic_constraints* basic)
 {
   const TC_bytes value = extension->value;
   TC_TLV_result result;
   *applied = 1;
+  if (id == TC_PKI_EXT_BASIC_CONSTRAINTS) {
+    result = tc_x509_basic_constraints_read(value, limits, basic);
+    if (result != TC_TLV_OK)
+      return result;
+  }
   if (!trust_anchor_info && (anchor->replaced_controls & tc_x509_anchor_path_control(id)))
     return TC_TLV_OK;
   switch (id) {
@@ -561,29 +574,34 @@ static TC_TLV_result anchor_control_applied(const TC_X509_store_anchor* anchor, 
   case TC_PKI_EXT_INHIBIT_ANY_POLICY:
     *applied = (anchor->policy_flags & TC_X509_PATH_INHIBIT_ANY_POLICY) != 0;
     return TC_TLV_OK;
-  case TC_PKI_EXT_BASIC_CONSTRAINTS: {
-    TC_X509_basic_constraints basic;
-    result = tc_x509_basic_constraints_read(value, limits, &basic);
-    if (result != TC_TLV_OK)
-      return result;
-    if (basic.has_path_length && (!anchor->has_path_len || anchor->path_len > basic.path_length))
+  case TC_PKI_EXT_BASIC_CONSTRAINTS:
+    if (basic->has_path_length && (!anchor->has_path_len || anchor->path_len > basic->path_length))
       *applied = 0;
     return TC_TLV_OK;
-  }
   default:
     return TC_TLV_OK;
   }
 }
 
-/* Check one of the anchor's extension lists before path processing.
+/* What one anchor extension list says about its key as a CA. */
+typedef struct {
+  /* basicConstraints: presence, criticality and cA. */
+  uint8_t present, critical, ca;
+  uint8_t key_usage, subject_key; /* extension presence */
+} anchor_ca;
+
+/* Check one of the anchor's extension lists before path processing. ca
+ * receives its CA facts and stays zero when the list has none. flags holds
+ * TC_X509_PATH_* exceptions.
  * certificatePolicies, policyConstraints, inhibitAnyPolicy and
  * nameConstraints in TrustAnchorInfo exts are ignored (RFC 5914 section
  * 2.6). The record fields from CertPathControls carry those controls. A
  * path control that the record fields do not reflect is UNSUPPORTED, and so
  * is any other critical extension this validator does not implement. */
 static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor, TC_bytes contents,
-                                             int trust_anchor_info, const TC_TLV_limits* limits,
-                                             size_t* work)
+                                             int trust_anchor_info, unsigned flags,
+                                             const TC_TLV_limits* limits, size_t* work,
+                                             anchor_ca* ca)
 {
   TC_TLV_reader reader;
   TC_X509_extension extension;
@@ -596,17 +614,38 @@ static TC_TLV_result anchor_extensions_check(const TC_X509_store_anchor* anchor,
   while ((result = tc_pki_extension_next(&reader, work, &extension)) == TC_TLV_OK) {
     const unsigned id = tc_pki_extension_id(&extension);
     const int path_control = tc_x509_anchor_exts_ignored(id);
+    TC_X509_basic_constraints basic = {0};
     int applied;
     if (trust_anchor_info && path_control)
       continue;
+    if (extension.critical && !(flags & TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS) &&
+        tc_x509_extension_never_critical(&extension))
+      return TC_TLV_INVALID;
+    /* RFC 5280 sections 4.2.1.10, 4.2.1.11 and 4.2.1.14. */
+    if (!extension.critical && !trust_anchor_info &&
+        ((id == TC_PKI_EXT_NAME_CONSTRAINTS && !tc_x509_noncritical_names_allowed(flags)) ||
+         ((id == TC_PKI_EXT_POLICY_CONSTRAINTS || id == TC_PKI_EXT_INHIBIT_ANY_POLICY) &&
+          !tc_x509_noncritical_constraints_allowed(flags))))
+      return TC_TLV_INVALID;
     if (extension.critical && id != TC_PKI_EXT_SUBJECT_KEY_IDENTIFIER &&
-        id != TC_PKI_EXT_KEY_USAGE && id != TC_PKI_EXT_BASIC_CONSTRAINTS && !path_control)
+        id != TC_PKI_EXT_AUTHORITY_KEY_IDENTIFIER && id != TC_PKI_EXT_KEY_USAGE &&
+        id != TC_PKI_EXT_BASIC_CONSTRAINTS && !path_control)
       return TC_TLV_UNSUPPORTED;
-    result = anchor_control_applied(anchor, id, &extension, trust_anchor_info, limits, &applied);
+    result =
+        anchor_control_applied(anchor, id, &extension, trust_anchor_info, limits, &applied, &basic);
     if (result != TC_TLV_OK)
       return result;
     if (!applied)
       return TC_TLV_UNSUPPORTED;
+    if (id == TC_PKI_EXT_KEY_USAGE)
+      ca->key_usage = 1;
+    if (id == TC_PKI_EXT_SUBJECT_KEY_IDENTIFIER)
+      ca->subject_key = 1;
+    if (id == TC_PKI_EXT_BASIC_CONSTRAINTS) {
+      ca->present = 1;
+      ca->critical = extension.critical != 0;
+      ca->ca = basic.ca != 0;
+    }
   }
   return result == TC_TLV_END ? TC_TLV_OK : result;
 }
@@ -697,18 +736,54 @@ path_arguments_check(const path_validation* v, const TC_X509_path_report* out, s
   return TC_X509_PATH_VALID;
 }
 
-/* Check the stored anchor's extension lists, which supply the trust anchor
- * information of RFC 5280 section 6.1.1(d). TrustAnchorInfo exts come first,
- * then the anchor certificate's extensions. */
+/* Require an anchor certificate to be a CA (issue #101). RFC 5280 section
+ * 4.2.1.9 has a version 3 CA certificate carry a critical basicConstraints
+ * extension with cA set, and forbids verifying certificate signatures with
+ * its key otherwise. Section 6.1.1(d) takes only the name and key from an
+ * anchor, and section 6.2 lets an application add conditions like this one.
+ * Versions 1 and 2 have no extensions. Installing one as an anchor is the
+ * out-of-band CA decision that section 6.1.4(k) describes.
+ *
+ * Sections 4.2.1.2 and 4.2.1.3 also require subjectKeyIdentifier and
+ * keyUsage in a CA certificate (issue #99). The serial number and
+ * authorityKeyIdentifier rules stay unchecked, because section 6.1.1(d) takes
+ * the anchor as a name and key. Deployed roots such as Starfield G2 have
+ * serial number zero. */
+static int anchor_is_ca(const TC_X509_store_anchor* anchor, const anchor_ca* ca, unsigned flags)
+{
+  if (anchor->certificate_version < 3)
+    return 1;
+  if (ca->present && !ca->ca)
+    return (flags & TC_X509_PATH_ALLOW_NON_CA_ANCHOR) != 0;
+  return (flags & TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS) ||
+         (ca->present && ca->critical && ca->key_usage && ca->subject_key);
+}
+
+/* Check the stored anchor before path processing: its extension lists, which
+ * supply the trust anchor information of RFC 5280 section 6.1.1(d), then its
+ * CA status and validity period. TrustAnchorInfo exts come first, then the
+ * anchor certificate's extensions. The validity check is a condition added
+ * under section 6.2 with the path's own clock skew (issue #100). */
 static TC_X509_path_status path_anchor_check(const path_validation* v)
 {
-  const TC_TLV_limits* limits = &v->options->parsing;
-  TC_TLV_result result =
-      anchor_extensions_check(v->anchor, v->anchor->extensions, 1, limits, v->work);
+  const TC_X509_store_anchor* anchor = v->anchor;
+  const TC_X509_path_options* options = v->options;
+  const TC_TLV_limits* limits = &options->parsing;
+  anchor_ca information = {0}, certificate = {0};
+  TC_TLV_result result = anchor_extensions_check(anchor, anchor->extensions, 1, options->flags,
+                                                 limits, v->work, &information);
   if (result == TC_TLV_OK)
-    result =
-        anchor_extensions_check(v->anchor, v->anchor->certificate_extensions, 0, limits, v->work);
-  return tc_x509_path_status(result);
+    result = anchor_extensions_check(anchor, anchor->certificate_extensions, 0, options->flags,
+                                     limits, v->work, &certificate);
+  if (result != TC_TLV_OK)
+    return tc_x509_path_status(result);
+  if (!anchor_is_ca(anchor, &certificate, options->flags))
+    return TC_X509_PATH_INVALID;
+  int current = 1;
+  if (anchor->certificate_version && !(options->flags & TC_X509_PATH_ALLOW_EXPIRED_ANCHOR))
+    result = tc_x509_time_window(&options->at, options->clock_skew_seconds, &anchor->not_before,
+                                 &anchor->not_after, &current);
+  return path_pass_status(result, current);
 }
 
 /* Charge one unit per chain entry and bound the total DER bytes by
@@ -750,9 +825,15 @@ static void path_views_init(path_validation* v)
   input->anchor = &v->anchor->trust;
   input->at = &options->at;
   input->clock_skew_seconds = options->clock_skew_seconds;
-  input->signatures = &options->signatures;
+  input->flags = options->flags;
   input->anchor_path_len = v->anchor->path_len;
   input->has_anchor_path_len = v->anchor->has_path_len;
+  /* A caller depth limit counts like the anchor's path length (issue #103). */
+  if (options->has_max_depth &&
+      (!input->has_anchor_path_len || options->max_depth < input->anchor_path_len)) {
+    input->anchor_path_len = options->max_depth;
+    input->has_anchor_path_len = 1;
+  }
   input->limits = &options->parsing;
   input->encoded = v->chain;
   input->parser = &v->parser;
@@ -766,14 +847,19 @@ static void path_views_init(path_validation* v)
  * (RFC 5280 section 6.1.3(a)), and CA status, keyCertSign and path length
  * for intermediates (6.1.4(k) to (n)). The pass parses every certificate into
  * the cache, so later phases read the cached views. */
-static TC_X509_path_status path_basic_phase(path_validation* v)
+static TC_NOINLINE TC_X509_path_status path_basic_phase(path_validation* v)
 {
   int accepted = 0;
+  /* Only this phase verifies signatures. */
+  tc_x509_strength_guard guard;
+  v->input.signatures =
+      tc_x509_strength_guard_bind(&guard, &v->options->signatures, v->options->flags);
   const TC_TLV_result result =
       tc_x509_path_basic(&v->input, &v->workspace->names, v->work, &accepted);
   const TC_X509_path_status status = path_pass_status(result, accepted);
   if (status == TC_X509_PATH_VALID)
     v->input.certificates = v->workspace->certificates;
+  v->input.signatures = NULL;
   return status;
 }
 
@@ -801,13 +887,41 @@ static TC_X509_path_status path_initial_subtrees(const path_validation* v,
   return TC_X509_PATH_VALID;
 }
 
+/* RFC 5280 section 4.2.1.6 on every path certificate (issue #99). It runs ahead
+ * of name constraints, so a dNSName outside the syntax is INVALID whatever a
+ * constraint would say about it. SCP11 certificates follow the GlobalPlatform
+ * profile. */
+static TC_TLV_result path_dns_syntax(const path_validation* v)
+{
+  size_t i;
+#if TC_SCP_ENABLE_11
+  if (v->options->flags & (TC_X509_PATH_SCP11_OCE | TC_X509_PATH_SCP11_SD))
+    return TC_TLV_OK;
+#endif
+  for (i = 0; i < v->input.count; ++i) {
+    const TC_X509_extension_summary* extensions;
+    TC_TLV_result result = tc_x509_path_summary(&v->input, i, v->names.names, v->work, &extensions);
+    if (result != TC_TLV_OK)
+      return result;
+    if (!tc_x509_summary_has(extensions, TC_X509_SUMMARY_SUBJECT_ALT_NAME))
+      continue;
+    result = tc_x509_profile_dns_names(extensions->values[TC_X509_SUMMARY_SUBJECT_ALT_NAME],
+                                       v->input.limits, v->names.frames, v->work, v->input.flags);
+    if (result != TC_TLV_OK)
+      return result;
+  }
+  return TC_TLV_OK;
+}
+
 /* Name constraints (RFC 5280 section 6.1.3(b), (c) and 6.1.4(g)): each
  * intermediate's nameConstraints, then the application's and the stored
  * anchor's subtrees, each applied independently. */
 static TC_X509_path_status path_names_phase(const path_validation* v)
 {
   int accepted = 0;
-  const TC_TLV_result result = tc_x509_path_names(&v->input, &v->names, v->work, &accepted);
+  TC_TLV_result result = path_dns_syntax(v);
+  if (result == TC_TLV_OK)
+    result = tc_x509_path_names(&v->input, &v->names, v->work, &accepted);
   TC_X509_path_status status = path_pass_status(result, accepted);
   if (status == TC_X509_PATH_VALID)
     status = path_initial_subtrees(v, &v->options->anchor_names);
@@ -820,7 +934,7 @@ static TC_X509_path_status path_names_phase(const path_validation* v)
  * 6.1.4(a), (b), (h) to (j) and 6.1.5(a), (b), (g)). The caller's flags and
  * the anchor's policy flags both set the initial inhibit and explicit-policy
  * inputs. The valid policy set lands in workspace->policies. */
-static TC_X509_path_status path_policy_phase(path_validation* v)
+static TC_NOINLINE TC_X509_path_status path_policy_phase(path_validation* v)
 {
   const TC_X509_path_workspace* workspace = v->workspace;
   const TC_X509_path_options* options = v->options;
@@ -872,6 +986,7 @@ static TC_X509_path_status path_usage_phase(const path_validation* v)
       (options->flags & TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE) != 0;
   usage.inhibit_any_purpose = (options->flags & TC_X509_PATH_INHIBIT_ANY_PURPOSE) != 0;
   usage.purpose_target_only = (options->flags & TC_X509_PATH_PURPOSE_TARGET_ONLY) != 0;
+  usage.revocation_follows = options->revocation_follows != 0;
 #if TC_SCP_ENABLE_11
   usage.scp11_peer = options->flags & (TC_X509_PATH_SCP11_OCE | TC_X509_PATH_SCP11_SD);
 #endif
@@ -881,6 +996,24 @@ static TC_X509_path_status path_usage_phase(const path_validation* v)
   const TC_TLV_result result =
       tc_x509_path_extensions(&v->input, &usage, &extension_workspace, v->work, &accepted);
   return path_pass_status(result, accepted);
+}
+
+/* TC_X509_PATH_BASELINE_REQUIREMENTS. It runs last, on a path that the other
+ * checks accept. A build without the profile cannot evaluate it. */
+static TC_NOINLINE TC_X509_path_status path_baseline_phase(const path_validation* v)
+{
+  if (!(v->options->flags & TC_X509_PATH_BASELINE_REQUIREMENTS))
+    return TC_X509_PATH_VALID;
+#if TC_ENABLE_X509_BASELINE_REQUIREMENTS
+  tc_x509_extension_workspace workspace;
+  workspace.oids = v->workspace->oids;
+  workspace.oid_capacity = v->workspace->oid_capacity;
+  workspace.names = v->names;
+  const TC_TLV_result result = tc_x509_baseline_check(&v->input, v->anchor, &workspace, v->work);
+  return result == TC_TLV_OK ? TC_X509_PATH_VALID : tc_x509_path_status(result);
+#else
+  return TC_X509_PATH_UNSUPPORTED;
+#endif
 }
 
 /* Write the outputs of RFC 5280 section 6.1.6: the target's public key and
@@ -908,7 +1041,8 @@ TC_X509_path_status tc_x509_path_validate_anchor(const TC_bytes* chain, size_t c
                                                  const TC_X509_store_anchor* anchor,
                                                  const TC_X509_path_options* options,
                                                  const TC_X509_path_workspace* workspace,
-                                                 size_t* work, TC_X509_path_report* out)
+                                                 int links_verified, size_t* work,
+                                                 TC_X509_path_report* out)
 {
   path_validation v;
   size_t initial_work, option_bytes = 0;
@@ -932,6 +1066,7 @@ TC_X509_path_status tc_x509_path_validate_anchor(const TC_bytes* chain, size_t c
   if (status != TC_X509_PATH_VALID)
     return status;
   path_views_init(&v);
+  v.input.links_verified = links_verified;
   status = path_basic_phase(&v);
   if (status == TC_X509_PATH_VALID)
     status = path_names_phase(&v);
@@ -939,6 +1074,8 @@ TC_X509_path_status tc_x509_path_validate_anchor(const TC_bytes* chain, size_t c
     status = path_policy_phase(&v);
   if (status == TC_X509_PATH_VALID)
     status = path_usage_phase(&v);
+  if (status == TC_X509_PATH_VALID)
+    status = path_baseline_phase(&v);
   if (status == TC_X509_PATH_VALID)
     status = path_result_write(&v, initial_work, out);
   return status;
@@ -955,7 +1092,7 @@ TC_X509_path_status tc_x509_path_validate_budget(const TC_bytes* chain, size_t c
   if (!anchor)
     return TC_X509_PATH_ERROR;
   stored.trust = *anchor;
-  return tc_x509_path_validate_anchor(chain, count, &stored, options, workspace, work, out);
+  return tc_x509_path_validate_anchor(chain, count, &stored, options, workspace, 0, work, out);
 }
 
 TC_X509_path_status TC_X509_path_validate_with_anchor(const TC_bytes* chain, size_t count,
@@ -968,7 +1105,7 @@ TC_X509_path_status TC_X509_path_validate_with_anchor(const TC_bytes* chain, siz
   if (!options)
     return TC_X509_PATH_ERROR;
   work = options->max_work;
-  return tc_x509_path_validate_anchor(chain, count, anchor, options, workspace, &work, out);
+  return tc_x509_path_validate_anchor(chain, count, anchor, options, workspace, 0, &work, out);
 }
 
 TC_X509_path_status TC_X509_path_validate(const TC_bytes* chain, size_t count,

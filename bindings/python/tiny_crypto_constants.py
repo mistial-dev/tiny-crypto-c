@@ -111,6 +111,10 @@ class Native:
     """Maximum digest length in bytes for BLAKE2s."""
     BLAKE2S_MAX_KEYLEN = 32
     """Maximum key length in bytes for BLAKE2s."""
+    BLOWFISH_BLOCKLEN = 8
+    """Blowfish block and CBC IV length in bytes."""
+    BLOWFISH_MAX_KEYLEN = 56
+    """Longest Blowfish key in bytes, 448 bits."""
     CHUID_PROFILE_PIV = 0
     """Read the PIV cardholder unique identifier under SP 800-73-5 Part 1 Table 10."""
     CHUID_PROFILE_PIV_SP800_73_4 = 3
@@ -151,6 +155,14 @@ class Native:
     """Require explicit NULL parameters for rsaEncryption signatures."""
     CMS_SIGNED_DIGEST_BYTES = 64
     """Minimum scratch buffer size in bytes for the CMS signed digest."""
+    CMS_SIGNER_KEY_USAGE_ANY = 1
+    """Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own."""
+    CMS_SIGNER_KEY_USAGE_SIGNING = 0
+    """Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage."""
+    CMS_SIGNING_CERTIFICATE_CHECK = 0
+    """Compare signing-certificate attributes with the certificate that verified the signature."""
+    CMS_SIGNING_CERTIFICATE_UNCHECKED = 1
+    """Opt out of the signing-certificate comparison. Compare the attribute yourself."""
     COMPAT_CMS_ABSENT_RSA_PARAMETERS = 8
     """Accept an omitted rsaEncryption signature parameter in CMS."""
     COMPAT_CMS_BER_ATTRIBUTES = 4
@@ -173,6 +185,8 @@ class Native:
     """The input failed validation under the selected rules."""
     CREDENTIAL_LIMIT = -2
     """A resource limit was reached. Check capacities and the remaining work budget."""
+    CREDENTIAL_REVOCATION_UNKNOWN = 14
+    """An authenticated OCSP responder does not know the certificate."""
     CREDENTIAL_REVOKED = 8
     """Revocation evidence identifies the certificate as revoked."""
     CREDENTIAL_UNAVAILABLE = 9
@@ -299,6 +313,8 @@ class Native:
     """No recognized elliptic curve identifier was found."""
     EC_UNSUPPORTED = -3
     """The implementation cannot process this algorithm or format."""
+    EDDSA_SLOTS = 26
+    """Field elements in the Ed25519 and Ed448 verification workspace."""
     ERROR = -6
     """The operation failed. Check the function's input and state requirements."""
     FASCN_BYTES = 25
@@ -364,13 +380,19 @@ class Native:
     KEY_CHALLENGE_UNSUPPORTED = -3
     """The implementation cannot process this algorithm or format."""
     KEY_DSA = 4
-    """Identify a public key of type DSA."""
+    """Identify a public key of type DSA. Deprecated: DSA signatures are never verified."""
     KEY_EC = 3
     """Identify a public key of type EC."""
     KEY_ED25519 = 5
     """Identify a public key of type Ed25519."""
     KEY_ED448 = 6
     """Identify a public key of type Ed448."""
+    KEY_ML_DSA_44 = 9
+    """Identify a public key of type ML-DSA-44."""
+    KEY_ML_DSA_65 = 10
+    """Identify a public key of type ML-DSA-65."""
+    KEY_ML_DSA_87 = 11
+    """Identify a public key of type ML-DSA-87."""
     KEY_RSA = 1
     """Identify a public key of type RSA."""
     KEY_RSA_PSS = 2
@@ -409,6 +431,22 @@ class Native:
     """Digest length in bytes for MD5."""
     MISMATCH = -1
     """The computed value differs from the expected value."""
+    MLDSA44_PUBLIC_KEY_BYTES = 1312
+    """Bytes in an ML-DSA-44 public key."""
+    MLDSA44_SIGNATURE_BYTES = 2420
+    """Bytes in an ML-DSA-44 signature."""
+    MLDSA65_PUBLIC_KEY_BYTES = 1952
+    """Bytes in an ML-DSA-65 public key."""
+    MLDSA65_SIGNATURE_BYTES = 3309
+    """Bytes in an ML-DSA-65 signature."""
+    MLDSA87_PUBLIC_KEY_BYTES = 2592
+    """Bytes in an ML-DSA-87 public key."""
+    MLDSA87_SIGNATURE_BYTES = 4627
+    """Bytes in an ML-DSA-87 signature."""
+    MLDSA_MAX_CONTEXT_BYTES = 255
+    """Longest ML-DSA context string in bytes."""
+    MLDSA_N = 256
+    """Coefficients in an ML-DSA polynomial."""
     OK = 0
     """The operation completed successfully."""
     OSDP_SC_ARGUMENT = -4
@@ -753,6 +791,8 @@ class Native:
     """The object exceeded available inventory storage."""
     PIV_REASON_RESTRICTED = 3
     """The link lacked the access or secure messaging state required by the check."""
+    PIV_REASON_REVOCATION_UNKNOWN = 12
+    """The OCSP responder does not know the certificate."""
     PIV_REASON_UNSUPPORTED = 6
     """This build cannot check the algorithm, format or object."""
     PIV_REFERENCE_GLOBAL = 0
@@ -857,6 +897,8 @@ class Native:
     """The operation completed successfully."""
     RESULT_REFUSED = 6
     """Local policy or link state prevented the request."""
+    RESULT_REVOCATION_UNKNOWN = 14
+    """An authenticated OCSP responder does not know the certificate."""
     RESULT_REVOKED = 8
     """Revocation evidence identifies the certificate as revoked."""
     RESULT_SINK_ERROR = 12
@@ -1153,6 +1195,8 @@ class Native:
     """Use the mini preset to size the validation workspace."""
     VALIDATION_REVOCATION_REQUIRED = 0
     """Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE."""
+    VALIDATION_REVOCATION_REQUIRED_FOR_ALL = 2
+    """Require evidence for every member, including one with noRevAvail."""
     VALIDATION_REVOCATION_WHEN_AVAILABLE = 1
     """Check available evidence and inspect revocation_checked for gaps before accepting a path."""
     VERSION_MAJOR = 3
@@ -1195,7 +1239,7 @@ class Native:
     """Order CRLs by CRL number."""
     X509_CRL_ORDER_THIS_UPDATE = 1
     """Use thisUpdate as the ordering field even when CRL numbers are present."""
-    X509_EXTENSION_SUMMARY_SLOTS = 9
+    X509_EXTENSION_SUMMARY_SLOTS = 11
     """Number of extension bits tracked per certificate in each path summary mask."""
     X509_EXTENSION_SUMMARY_VALUES = 5
     """Number of borrowed extension values per certificate in the path workspace."""
@@ -1205,6 +1249,10 @@ class Native:
     """The OCSP responder reported an internal error."""
     X509_OCSP_MALFORMED_REQUEST = 1
     """The OCSP responder rejected a malformed request."""
+    X509_OCSP_NONCE_OPTIONAL = 1
+    """A response without a nonce is accepted and a wrong one is rejected."""
+    X509_OCSP_NONCE_REQUIRED = 0
+    """An expected nonce must be echoed by the response."""
     X509_OCSP_SIG_REQUIRED = 5
     """The OCSP responder requires a signed request."""
     X509_OCSP_SUCCESSFUL = 0
@@ -1213,8 +1261,24 @@ class Native:
     """The OCSP responder is temporarily unavailable."""
     X509_OCSP_UNAUTHORIZED = 6
     """The OCSP responder declined authorization for this request."""
+    X509_PATH_ALLOW_EXPIRED_ANCHOR = 1024
+    """Ignore the validity period of an anchor certificate. A retired root then stays trusted until its record is removed."""
+    X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS = 32768
+    """Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions marked non-critical. The constraints still apply. The PIV, PIV-I, CIV and TWIC card validators set this themselves."""
+    X509_PATH_ALLOW_NON_CA_ANCHOR = 2048
+    """Accept an anchor certificate whose basicConstraints says cA FALSE. Its key was issued for another purpose, and whoever holds it can issue certificates this path accepts."""
+    X509_PATH_ALLOW_PROFILE_VIOLATIONS = 512
+    """Accept certificates that break the RFC 5280 section 4 profile, such as an intermediate or anchor without a critical basicConstraints extension. Signatures, validity, names, policies and cA are still checked."""
+    X509_PATH_ALLOW_SHA1 = 4096
+    """Accept signatures over SHA-1. Chosen-prefix collisions let an attacker prepare two certificates that share one signature."""
+    X509_PATH_ALLOW_WEAK_KEYS = 8192
+    """Accept keys below 112-bit strength: RSA under 2048 bits and curves under 224 bits. The build must also support the size."""
+    X509_PATH_BASELINE_REQUIREMENTS = 16384
+    """Require a TLS server path that follows the CA/Browser Forum TLS Baseline Requirements 2.3.2. Needs an anchor built from the root certificate."""
     X509_PATH_ERROR = -6
     """The operation failed. Check the function's input and state requirements."""
+    X509_PATH_EXCEPTIONS = 48640
+    """Every certificate path exception bit. Each one accepts paths that the default checks reject."""
     X509_PATH_INHIBIT_ANY_POLICY = 4
     """Inhibit use of anyPolicy during certificate policy processing."""
     X509_PATH_INHIBIT_ANY_PURPOSE = 32
@@ -1243,10 +1307,14 @@ class Native:
     """The certificate path satisfied the supplied validation policy."""
     X509_REVOCATION_GOOD = 1
     """Checked evidence reports the certificate as good."""
+    X509_REVOCATION_NOT_AVAILABLE = 3
+    """noRevAvail exempted a certificate, so no revocation information was checked."""
     X509_REVOCATION_REVOKED = 2
     """Checked evidence identifies the certificate as revoked."""
     X509_REVOCATION_UNDETERMINED = 0
     """Available evidence cannot establish revocation status."""
+    X509_REVOCATION_UNKNOWN = 4
+    """An authenticated OCSP responder does not know the certificate. It is never good."""
     X509_SIGNATURE_ERROR = -6
     """The operation failed. Check the function's input and state requirements."""
     X509_SIGNATURE_INVALID = -1
@@ -1380,7 +1448,7 @@ class Host:
     """Preserve received length octets and member order for definite-length signed attributes."""
     CMS_ATTRIBUTES_DER = 0
     """Require DER signed attributes including canonical SET OF order."""
-    CMS_ATTRIBUTE_ENTRIES = 24
+    CMS_ATTRIBUTE_ENTRIES = 30
     """Number of output entries in the CMS attribute layout."""
     CMS_INPUT_DIGEST = 2
     """Supply the precomputed content digest for CMS verification."""
@@ -1406,6 +1474,14 @@ class Host:
     """Number of output entries in the CMS signed data layout."""
     CMS_SIGNER_ENTRIES = 24
     """Number of output entries in the CMS signer layout."""
+    CMS_SIGNER_KEY_USAGE_ANY = 1
+    """Opt out of the CMS signer keyUsage rule. Apply a usage rule of your own."""
+    CMS_SIGNER_KEY_USAGE_SIGNING = 0
+    """Require digitalSignature or nonRepudiation when a CMS signer certificate has keyUsage."""
+    CMS_SIGNING_CERTIFICATE_CHECK = 0
+    """Compare signing-certificate attributes with the certificate that verified the signature."""
+    CMS_SIGNING_CERTIFICATE_UNCHECKED = 1
+    """Opt out of the signing-certificate comparison. Compare the attribute yourself."""
     COMPAT_CMS_ABSENT_RSA_PARAMETERS = 8
     """Accept an omitted rsaEncryption signature parameter in CMS."""
     COMPAT_CMS_BER_ATTRIBUTES = 4
@@ -1656,7 +1732,7 @@ class Host:
     """Number of output fields per check in the card validation report."""
     PIV_CIV_POLICY_BYTES = 12
     """Byte length of the CIV content-signing policy OID contents."""
-    PIV_CMS_ENTRIES = 65
+    PIV_CMS_ENTRIES = 71
     """Number of output entries in the PIV CMS layout."""
     PIV_DISCOVERY_ENTRIES = 5
     """Number of output entries in the PIV discovery layout."""
@@ -1702,6 +1778,10 @@ class Host:
     """Local policy or link state prevented the request."""
     REVOCATION_REQUIRED = 0
     """Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE."""
+    REVOCATION_REQUIRED_FOR_ALL = 2
+    """Require evidence for every member, including one with noRevAvail."""
+    REVOCATION_UNKNOWN = 22
+    """An authenticated OCSP responder does not know the certificate."""
     REVOCATION_WHEN_AVAILABLE = 1
     """Check available evidence and inspect revocation_checked for gaps before accepting a path."""
     REVOKED = 16
@@ -1894,6 +1974,8 @@ class Host:
     """GeneralName choice for X.400 address."""
     X509_OCSP_RESPONSE_ENTRIES = 25
     """Number of output entries in the X.509 OCSP response layout."""
+    X509_PATH_REVOCATION_FOLLOWS = 65536
+    """Accept a critical CRL distribution points extension because revocation of the path is checked next."""
     X509_POLICY_ENTRIES = 4
     """Number of output entries in the X.509 policy layout."""
     X509_ROW_ENTRIES = 8
@@ -1902,7 +1984,7 @@ class Host:
     """Number of output entries in the X.509 SKI layout."""
     X509_TIME_FIELDS = 6
     """Number of fields in X.509 time."""
-    X509_TRUST_ANCHOR_ENTRIES = 39
+    X509_TRUST_ANCHOR_ENTRIES = 52
     """Number of output entries in the X.509 trust anchor layout."""
     X509_USAGE_ENTRIES = 1
     """Number of output entries in the X.509 usage layout."""

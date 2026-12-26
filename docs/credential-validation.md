@@ -50,16 +50,16 @@ profiles for a TWIC card's PIV application, where NEXGEN sends an empty `3D`.
   Both the signer and path must satisfy the registered set as narrowed by the caller's
   `initial_policies`. An empty initial set or `anyPolicy` permits both registered policies.
 - **CIV (`TC_CIV_CARD`)** follows the Smart Card Alliance CIV specification and CertiPath OID Arc
-  v4.0 (`TC_PIV_OIDS_CIV`). The Smart Card Alliance profile uses a UUID as the credential number
-  and says CIV cards should not use a FASC-N. This library requires an RFC 4122 v1/v4/v5 Card UUID
-  so a credential cannot omit both UUID and the optional FASC-N. Enterprise SAN entries remain
-  optional. The GUID and any present FASC-N bind the certificate to the CHUID. Content signers
-  require `id-PIV-content-signing`
-  (`2.16.840.1.101.3.6.7`). The issuing organization chooses certificate policies. Concrete
-  `initial_policies` require an explicit policy path. PKIX validation applies the initial
-  set, anyPolicy and permitted issuer policy mappings. Use
-  `TC_PIV_civ_content_signing_policy()` for CertiPath `id-civContentSigning`
-  (`1.3.6.1.4.1.24019.1.1.2.4`).
+  v4.0 (`TC_PIV_OIDS_CIV`). This library requires an RFC 4122 v1/v4/v5 Card UUID as the
+  credential number. A non-federal FASC-N begins with fourteen 9 digits for its agency, system
+  and credential codes, so it may not identify the card. Enterprise SAN entries remain optional.
+  The GUID and any present FASC-N bind the certificate to the CHUID. Content signers require
+  `id-PIV-content-signing` (`2.16.840.1.101.3.6.7`). With empty `initial_policies`, the signer
+  and its path must carry CertiPath `id-civContentSigning` (`1.3.6.1.4.1.24019.1.1.2.4`,
+  `TC_PIV_civ_content_signing_policy()`) under an explicit policy path. Caller
+  `initial_policies` replace that default for other CIV issuers. Concrete policies require an
+  explicit policy path, and `anyPolicy` accepts any signer policy. PKIX validation applies the
+  initial set, anyPolicy and permitted issuer policy mappings.
 - **TWIC (`TC_TWIC_LEGACY_CARD`, `TC_TWIC_NEXGEN_CARD`)** follows Part 3 section 4.4.4
   (`TC_TWIC_card_identifiers_read`, `TC_TWIC_card_identifiers_match`,
   `TC_PIV_OIDS_TWIC_COMPATIBLE`). The full certificate FASC-N identifies the credential and must
@@ -82,7 +82,9 @@ purpose match. Slot 9A requires digital-signature key usage.
 The proof callback owns the transport and challenge exchange. It receives the profile, the key
 reference, the accepted public key, and the signature scheme, hash, MGF hash and salt length. The
 request chooses RSA v1.5 or PSS. NEXGEN accepts RSA-2048 with SHA-256 or P-384 with SHA-384.
-TWIC Legacy accepts RSA-1024 only with `allow_rsa1024`.
+TWIC Legacy accepts RSA-1024 only with `allow_rsa1024`. The card certificate needs
+`TC_X509_PATH_ALLOW_WEAK_KEYS` in its path options as well, because path validation rejects RSA keys
+below 2048 bits.
 
 The two `TC_validation_context` values run in sequence, so they may share one initialized
 validation arena. Both use the same evaluation time, which TWIC also requires to equal

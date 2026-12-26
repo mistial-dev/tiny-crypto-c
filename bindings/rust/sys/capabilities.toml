@@ -58,6 +58,27 @@ switches = ["TC_ENABLE_SHA384", "TC_SHA384_PUBLIC", "TC_SHA384_PUBLIC_STREAM"]
 [capabilities.sha512]
 includes = ["sha512-oneshot", "sha512-stream"]
 
+# EdDSA verification through the native X.509 provider. Off unless selected.
+[capabilities.ed25519]
+switches = ["TC_ENABLE_ED25519", "TC_ENABLE_SHA512"]
+
+[capabilities.ed448]
+switches = ["TC_ENABLE_ED448"]
+
+# ML-DSA verification through the native X.509 provider. Off unless selected.
+# `ml-dsa` selects all three parameter sets. CNSA 2.0 approves only ML-DSA-87.
+[capabilities.ml-dsa]
+includes = ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87"]
+
+[capabilities.ml-dsa-44]
+switches = ["TC_ENABLE_ML_DSA", "TC_MLDSA_ENABLE_44"]
+
+[capabilities.ml-dsa-65]
+switches = ["TC_ENABLE_ML_DSA", "TC_MLDSA_ENABLE_65"]
+
+[capabilities.ml-dsa-87]
+switches = ["TC_ENABLE_ML_DSA", "TC_MLDSA_ENABLE_87"]
+
 [capabilities.sha512-oneshot]
 cargo = false
 switches = ["TC_ENABLE_SHA512", "TC_SHA512_PUBLIC", "TC_SHA512_PUBLIC_ONESHOT"]
@@ -1358,6 +1379,9 @@ switches = ["TC_ENABLE_VALIDATION_WORKSPACE"]
 cargo = false
 switches = ["TC_ENABLE_X509_PATH_VALIDATE", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
+[capabilities.x509-baseline-requirements]
+switches = ["TC_ENABLE_X509_BASELINE_REQUIREMENTS", "TC_ENABLE_X509_PATH_VALIDATE", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
 [capabilities.x509-path-discover]
 cargo = false
 switches = ["TC_ENABLE_X509_PATH_DISCOVER", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
@@ -1423,6 +1447,10 @@ cargo = false
 switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
 [capabilities.x509-public-key-ed448]
+cargo = false
+switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-public-key-ml-dsa]
 cargo = false
 switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
@@ -3572,6 +3600,57 @@ cargo = false
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_4096"]
 rsa_use = { width = 4096, operation = "DERIVE_CRT" }
 
+# TC_RSA_ENABLE_VERIFY_8192 needs an ordinary width beside it.
+[capabilities.rsa8192-pkcs1v15-verify-sha1]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_VERIFY_8192", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 8192, operation = "VERIFY_V15_SHA1" }
+
+[capabilities.rsa8192-pkcs1v15-verify-sha224]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_VERIFY_8192", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 8192, operation = "VERIFY_V15_SHA224" }
+
+[capabilities.rsa8192-pkcs1v15-verify-sha256]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_VERIFY_8192", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 8192, operation = "VERIFY_V15_SHA256" }
+
+[capabilities.rsa8192-pkcs1v15-verify-sha384]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_VERIFY_8192", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 8192, operation = "VERIFY_V15_SHA384" }
+
+[capabilities.rsa8192-pkcs1v15-verify-sha512]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_VERIFY_8192", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 8192, operation = "VERIFY_V15_SHA512" }
+
+[capabilities.rsa8192-pkcs1v15-verify-prepared-sha1]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_VERIFY_8192", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 8192, operation = "VERIFY_V15_PREPARED_SHA1" }
+
+[capabilities.rsa8192-pkcs1v15-verify-prepared-sha224]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_VERIFY_8192", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 8192, operation = "VERIFY_V15_PREPARED_SHA224" }
+
+[capabilities.rsa8192-pkcs1v15-verify-prepared-sha256]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_VERIFY_8192", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 8192, operation = "VERIFY_V15_PREPARED_SHA256" }
+
+[capabilities.rsa8192-pkcs1v15-verify-prepared-sha384]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_VERIFY_8192", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 8192, operation = "VERIFY_V15_PREPARED_SHA384" }
+
+[capabilities.rsa8192-pkcs1v15-verify-prepared-sha512]
+cargo = false
+switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_VERIFY_8192", "TC_RSA_ENABLE_2048"]
+rsa_use = { width = 8192, operation = "VERIFY_V15_PREPARED_SHA512" }
+
 [capabilities.rsa1024-pkcs1v15-sign-sha1]
 cargo = false
 switches = ["TC_ENABLE_RSA", "TC_RSA_ENABLE_1024"]
@@ -3799,6 +3878,8 @@ all = true
 # RFC 8017 section 7.1.1: k must accommodate 2*hLen + 2 octets.
 oaep_excluded = [[1024, 512]]
 widths = [1024, 2048, 3072, 4096]
+# Widths that only the verification operations accept (TC_RSA_ENABLE_VERIFY_8192).
+verify_only_widths = [8192]
 hashes = [1, 224, 256, 384, 512]
 
 [[rsa_padding.operations]]

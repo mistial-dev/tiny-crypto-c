@@ -89,6 +89,43 @@ Combine the required flags with `|`. The default requires DER framing, DER
 attributes and explicit NULL parameters. Select revocation coverage and
 attribute OIDs separately with `revocation` and `attribute_oids`.
 
+## Path depth
+
+`Trust.max_depth` and `PathPolicy.max_depth` limit the intermediates below the anchor. The default
+`None` sets no limit and `0` requires the anchor to issue the target. See
+[x509-path.md](x509-path.md).
+
+## Initial policies
+
+`Trust.initial_policies` is the initial policy set of the target path (RFC 5280 section 6.1.1 (c)),
+as DER OID contents. The default empty set accepts any policy, except that CIV content signers need
+CertiPath `id-civContentSigning`. For another CIV issuer, name its content-signing policy.
+Here 1.2.3.4 stands for that OID:
+
+```python
+from dataclasses import replace
+
+trust = replace(trust, initial_policies=(bytes.fromhex("2a0304"),))
+```
+
+See [the host interface](ffi.md) for the limits and the operations that reject a set.
+
+## Certificate path exceptions
+
+The default checks apply unless you name an exception. `PathExceptions` flags go in
+`Trust.exceptions`, `PathPolicy.exceptions` or the `exceptions` argument of `verify_ocsp`:
+
+```python
+from dataclasses import replace
+from tiny_crypto import PathExceptions
+
+trust = replace(trust, exceptions=PathExceptions.ALLOW_EXPIRED_ANCHOR)
+```
+
+Each flag accepts paths the defaults reject. [Exceptions](x509-path.md#exceptions) lists them.
+A valid result leaves the peer's identity to you. Finish the
+[checks that follow path validation](x509-path.md#after-path-validation).
+
 ## RSA verification
 
 Use the [full host build](ffi.md#net) and import `Crypto` and `Digest` from `tiny_crypto`.
@@ -99,6 +136,22 @@ For a PSS profile using MGF1-SHA-256 and a 32-byte salt, call
 `signature` as `bytes`. Both methods manage scratch storage and return
 `False` for invalid keys or signatures. An unavailable operation raises
 `NotImplementedError`. A wrong digest length raises `ValueError`.
+
+## Ed25519 and Ed448 verification
+
+Build the [host library](ffi.md#ed25519-and-ed448) with
+`TINY_CRYPTO_ENABLE_ED25519=ON` or `TINY_CRYPTO_ENABLE_ED448=ON`. Pass the DER
+AlgorithmIdentifier and SubjectPublicKeyInfo to `crypto.x509_verify_message`
+with the signed message. `x509_verify_signature`, `PathWorkspace.validate` and
+the CMS calls take Ed25519 and Ed448 certificates with no further setup. A
+library built without the algorithm raises `NotImplementedError` or rejects
+the signature as unsupported.
+
+## ML-DSA verification
+
+The [full host build](ffi.md#ml-dsa) verifies ML-DSA. Use the same calls as for
+EdDSA, with the ML-DSA AlgorithmIdentifier and SubjectPublicKeyInfo of
+RFC 9881. `X509PublicKey.type` reports `Native.KEY_ML_DSA_44`, `_65` or `_87`.
 
 ## Generate a P-256 key and sign a digest
 
@@ -237,6 +290,16 @@ most significant first and preserves the remaining bits and bytes. A short
 `DES_CFB64` segment ends the message. Set a fresh IV before continuing
 after a short segment or counter exhaustion. On a cipher backend failure,
 discard the message and start a new context.
+
+## Blowfish and LRP
+
+`CipherMode.BLOWFISH_ECB` encrypts or decrypts one 8-byte block and `CipherMode.BLOWFISH_CBC`
+decrypts whole blocks with an 8-byte IV. Use them like the modes above, for existing data only.
+
+`crypto.lrp_eval`, `crypto.lrp_crypt` and `crypto.lrp_cmac` run the NXP AN12304 operations with a
+16-byte AES key and an updated key index from 0 to 3. You allocate the counters, pad and truncate
+tags. Each method's docstring lists its exceptions. A build without the algorithm raises
+`NotImplementedError`.
 
 ## Message authentication and packet encryption
 

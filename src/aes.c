@@ -13,17 +13,10 @@
 #include <tiny_crypto/aes.h>
 #if TC_ENABLE_AES
 #include "aes_internal.h"
+#include "progmem_internal.h"
 
-/* Keep fixed S-boxes in AVR flash. Runtime S-box mode keeps a writable SRAM
- * table and bypasses these accessors. */
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define TC_AES_TABLE_STORAGE PROGMEM
-#define TC_AES_READ_TABLE(table, index) pgm_read_byte(&(table)[(index)])
-#else
-#define TC_AES_TABLE_STORAGE
-#define TC_AES_READ_TABLE(table, index) ((table)[(index)])
-#endif
+/* Fixed S-boxes stay in AVR flash. Runtime S-box mode keeps a writable SRAM
+ * table and bypasses the flash reads. */
 
 /*****************************************************************************/
 /* Integer width note (MCU / AVR-oriented):                                  */
@@ -62,7 +55,7 @@ static uint8_t sbox[256];
 #elif TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME_WORDS
 static uint32_t sbox[64];
 #elif TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_FAST
-static const uint8_t sbox[256] TC_AES_TABLE_STORAGE = {
+static const uint8_t sbox[256] TC_FLASH_STORAGE = {
     0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76,
     0xca, 0x82, 0xc9, 0x7d, 0xfa, 0x59, 0x47, 0xf0, 0xad, 0xd4, 0xa2, 0xaf, 0x9c, 0xa4, 0x72, 0xc0,
     0xb7, 0xfd, 0x93, 0x26, 0x36, 0x3f, 0xf7, 0xcc, 0x34, 0xa5, 0xe5, 0xf1, 0x71, 0xd8, 0x31, 0x15,
@@ -87,7 +80,7 @@ static uint8_t rsbox[256];
 #elif TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_RUNTIME_WORDS
 static uint32_t rsbox[64];
 #elif TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_FAST
-static const uint8_t rsbox[256] TC_AES_TABLE_STORAGE = {
+static const uint8_t rsbox[256] TC_FLASH_STORAGE = {
     0x52, 0x09, 0x6a, 0xd5, 0x30, 0x36, 0xa5, 0x38, 0xbf, 0x40, 0xa3, 0x9e, 0x81, 0xf3, 0xd7, 0xfb,
     0x7c, 0xe3, 0x39, 0x82, 0x9b, 0x2f, 0xff, 0x87, 0x34, 0x8e, 0x43, 0x44, 0xc4, 0xde, 0xe9, 0xcb,
     0x54, 0x7b, 0x94, 0x32, 0xa6, 0xc2, 0x23, 0x3d, 0xee, 0x4c, 0x95, 0x0b, 0x42, 0xfa, 0xc3, 0x4e,
@@ -326,7 +319,7 @@ static uint8_t tc_aes_xtime(uint8_t x)
 static uint8_t tc_aes_sbox_value(uint8_t num)
 {
 #if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_FAST
-  return TC_AES_READ_TABLE(sbox, num);
+  return TC_FLASH_BYTE(&sbox[num]);
 #elif TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_CONSTANT_TIME
   const uint8_t inverse = tc_aes_sbox_inverse(num);
   return (uint8_t)(inverse ^ tc_aes_sbox_rotate_left(inverse, 1) ^
@@ -564,7 +557,7 @@ TC_status tc_aes_cipher(state_t* state, const uint8_t* round_key)
 static uint8_t tc_aes_inverse_sbox_value(uint8_t num)
 {
 #if TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_FAST
-  return TC_AES_READ_TABLE(rsbox, num);
+  return TC_FLASH_BYTE(&rsbox[num]);
 #elif TC_AES_SBOX_MODE == TC_AES_SBOX_MODE_CONSTANT_TIME
   const uint8_t affine_inverse =
       (uint8_t)(tc_aes_sbox_rotate_left(num, 1) ^ tc_aes_sbox_rotate_left(num, 3) ^
@@ -660,19 +653,13 @@ TC_status tc_aes_inverse_rounds(state_t* state, const uint8_t* round_key, uint8_
 #endif
 
 #if TC_AES_CAVP
-/* One block in place with a freshly scheduled key. */
+/* Check the AESAVS key and block sizes before the single block operation. */
 static TC_status tc_aes_cavp_block(TC_bytes key, TC_buffer block, int decrypt)
 {
-  struct TC_AES_key_ctx schedule;
-  TC_status status;
-  if (block.data == NULL || block.capacity != TC_AES_BLOCKLEN)
+  if (block.data == NULL || block.capacity != TC_AES_BLOCKLEN || key.length != TC_AES_KEYLEN ||
+      !tc_internal_span_valid(key.data, key.length))
     return TC_ERROR;
-  status = TC_AES_key_init(&schedule, key);
-  if (status == TC_OK)
-    status = decrypt ? tc_aes_inverse_rounds((state_t*)block.data, schedule.round_key, Nr)
-                     : tc_aes_cipher((state_t*)block.data, schedule.round_key);
-  TC_AES_key_ctx_clear(&schedule);
-  return status;
+  return tc_aes_single_block(key, block.data, decrypt);
 }
 
 TC_status TC_AES_CAVP_encrypt_block(TC_bytes key, TC_buffer block)

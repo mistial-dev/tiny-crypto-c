@@ -6,24 +6,23 @@
 #if TC_ENABLE_BLOWFISH
 #include "block_cipher_internal.h"
 #include "byte_order_internal.h"
+#include "progmem_internal.h"
 
-enum { BLOCK_SIZE = 8, P_WORDS = 18 };
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define TC_BLOWFISH_CONSTANT_STORAGE PROGMEM
-#else
-#define TC_BLOWFISH_CONSTANT_STORAGE
-#endif
-static const uint32_t initial_words[] TC_BLOWFISH_CONSTANT_STORAGE = {
+enum { P_WORDS = 18 };
+static const uint32_t initial_words[] TC_FLASH_STORAGE = {
 #include "blowfish_pi.inc"
 };
 
+/* F from the paper: the four bytes of word, high first, index the four
+ * S-boxes, combined by add, XOR, add modulo 2^32. */
 static uint32_t round_function(const uint32_t* s, uint32_t word)
 {
   return ((s[word >> 24] + s[256 + ((word >> 16) & 255u)]) ^ s[512 + ((word >> 8) & 255u)]) +
          s[768 + (word & 255u)];
 }
 
+/* Sixteen Feistel rounds and the final two subkeys. Decryption is encryption
+ * with the subkeys P in reverse order. */
 static void transform(const struct TC_Blowfish_ctx* ctx, uint32_t block[2], int decrypt)
 {
   uint32_t left = block[0], right = block[1];
@@ -49,16 +48,12 @@ TC_result TC_Blowfish_init(struct TC_Blowfish_ctx* ctx, TC_bytes key)
   if (!ctx || tc_internal_init_input_inside(ctx, sizeof *ctx, key.data, key.length))
     return TC_RESULT_ARGUMENT;
   TC_Blowfish_clear(ctx);
-  if (key.length == 0 || key.length > 56 || !tc_internal_span_valid(key.data, key.length))
+  if (key.length == 0 || key.length > TC_BLOWFISH_MAX_KEYLEN ||
+      !tc_internal_span_valid(key.data, key.length))
     return TC_RESULT_ARGUMENT;
 
-#if defined(__AVR__) && TC_AVR_PROGMEM
-  /* Read the constant schedule from flash without reserving a second RAM copy. */
-  for (size_t i = 0; i < sizeof initial_words / sizeof *initial_words; ++i)
-    ctx->words[i] = pgm_read_dword(&initial_words[i]);
-#else
-  memcpy(ctx->words, initial_words, sizeof ctx->words);
-#endif
+  TC_FLASH_COPY(ctx->words, initial_words, sizeof ctx->words);
+  /* XOR the key, repeated as often as needed, into the 18 subkeys. */
   size_t offset = 0;
   for (unsigned i = 0; i < P_WORDS; ++i) {
     uint32_t word = 0;
@@ -92,8 +87,8 @@ static void crypt(const struct TC_Blowfish_ctx* ctx, uint8_t* bytes, int decrypt
 
 static TC_result block_mode(const struct TC_Blowfish_ctx* ctx, TC_buffer block, int decrypt)
 {
-  if (block.capacity != BLOCK_SIZE ||
-      !tc_block_mode_args(ctx, sizeof *ctx, block.data, block.capacity, BLOCK_SIZE) ||
+  if (block.capacity != TC_BLOWFISH_BLOCKLEN ||
+      !tc_block_mode_args(ctx, sizeof *ctx, block.data, block.capacity, TC_BLOWFISH_BLOCKLEN) ||
       ctx->active != 1)
     return TC_RESULT_ARGUMENT;
   crypt(ctx, block.data, decrypt);
@@ -118,13 +113,13 @@ static TC_status decipher(const void* ctx, uint8_t* block)
 
 TC_result TC_Blowfish_CBC_decrypt(const struct TC_Blowfish_ctx* ctx, TC_buffer iv, TC_buffer data)
 {
-  if (iv.capacity != BLOCK_SIZE ||
-      !tc_block_mode_args(ctx, sizeof *ctx, iv.data, iv.capacity, BLOCK_SIZE) ||
-      !tc_block_mode_args(ctx, sizeof *ctx, data.data, data.capacity, BLOCK_SIZE) ||
+  if (iv.capacity != TC_BLOWFISH_BLOCKLEN ||
+      !tc_block_mode_args(ctx, sizeof *ctx, iv.data, iv.capacity, TC_BLOWFISH_BLOCKLEN) ||
+      !tc_block_mode_args(ctx, sizeof *ctx, data.data, data.capacity, TC_BLOWFISH_BLOCKLEN) ||
       !tc_internal_ranges_disjoint(iv.data, iv.capacity, data.data, data.capacity) ||
       ctx->active != 1)
     return TC_RESULT_ARGUMENT;
-  const tc_block_cipher cipher = {BLOCK_SIZE, ctx, NULL, decipher};
+  const tc_block_cipher cipher = {TC_BLOWFISH_BLOCKLEN, ctx, NULL, decipher};
   return tc_block_cbc_decrypt(&cipher, iv.data, data.data, data.capacity);
 }
 #endif

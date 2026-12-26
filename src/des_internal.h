@@ -62,6 +62,18 @@ int tc_des_bundle_is_rejected(const uint8_t* key, size_t keylen);
 int tc_des_keys_equal(const uint8_t* left, const uint8_t* right);
 /* Expand one 8-byte key into 16 round subkeys. */
 void tc_des_key_schedule(TC_DES_round_key* sk, const uint8_t* key);
+/* Expand K1 into the first 16 rows, and K2 of a 16- or 24-byte bundle into the
+ * next 16. A two-key context stops here and reuses the K1 rows as K3. */
+static inline void tc_des_schedule_stages(TC_DES_round_key* sk, const uint8_t* key, size_t keylen)
+{
+  tc_des_key_schedule(&sk[0], key);
+#if TC_DES_TDEA_PRIMITIVE
+  if (keylen != TC_DES_KEYLEN)
+    tc_des_key_schedule(&sk[16], key + TC_DES_KEYLEN);
+#else
+  (void)keylen;
+#endif
+}
 /* Expand an 8-byte key into 16 subkeys, or a 16- or 24-byte TDEA bundle into
  * 48 subkeys (K1, K2, K3). keylen is 8, 16 or 24 and sk holds enough rows. */
 void tc_des_schedule_key(TC_DES_round_key* sk, const uint8_t* key, size_t keylen);

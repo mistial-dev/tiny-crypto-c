@@ -7,6 +7,7 @@ use super::{
 use crate::{
     cms::VerificationPolicy,
     x509::{
+        path::PathOptions,
         revocation,
         trust::{Authenticated, Context, OutcomeFor},
         PublicKey, SignatureBudget, SignatureInput,
@@ -173,7 +174,11 @@ fn authenticate<
     }
     let (source, path, max_candidates) = context.cms_path_inputs();
     let options = SignerPathOptions {
-        path,
+        // The revocation check below processes a critical cRLDistributionPoints.
+        path: PathOptions {
+            revocation_follows: true,
+            ..path
+        },
         verification: options.verification,
         max_candidates,
         max_candidate_bytes: options.max_candidate_bytes,

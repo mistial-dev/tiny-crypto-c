@@ -75,7 +75,7 @@ fn minimal_issuer() -> Issuer<'static> {
 #[test]
 fn verify_rejects_bad_input_before_invoking_the_provider() {
     use tiny_crypto_rust::x509::{
-        ocsp::{ResponseToVerify, VerificationOptions},
+        ocsp::{NonceMode, ResponseToVerify, VerificationOptions},
         UtcTime,
     };
     let capacity = scratch_capacity();
@@ -87,6 +87,7 @@ fn verify_rejects_bad_input_before_invoking_the_provider() {
         certificate: b"\x30\x00",
         issuer: minimal_issuer(),
         expected_nonce: b"short",
+        nonce_mode: NonceMode::Required,
         candidates: &[],
     };
     let options = VerificationOptions {
@@ -96,6 +97,7 @@ fn verify_rejects_bad_input_before_invoking_the_provider() {
         parsing: LIMITS,
         max_responses: 2,
         max_certificates: 0,
+        exceptions: tiny_crypto_rust::x509::path::PathExceptions::NONE,
     };
     fn unexpected(
         _: &tiny_crypto_rust::x509::SignedMessage<'_>,
@@ -230,7 +232,7 @@ fn derived_requests_match_both_selected_sd33_encodings() {
 #[ignore = "requires the checked-out signed OCSP vectors"]
 fn issuer_signed_status_and_freshness() {
     use tiny_crypto_rust::x509::{
-        ocsp::{CertificateStatus, ResponseToVerify, VerificationOptions},
+        ocsp::{CertificateStatus, NonceMode, ResponseToVerify, VerificationOptions},
         NativeVerifier, UtcTime,
     };
     let target = fixture("local/target.der");
@@ -247,6 +249,7 @@ fn issuer_signed_status_and_freshness() {
         parsing: LIMITS,
         max_responses: 2,
         max_certificates: 0,
+        exceptions: tiny_crypto_rust::x509::path::PathExceptions::NONE,
     };
     let mut verifier = NativeVerifier::default();
     let mut request = ResponseToVerify {
@@ -254,6 +257,7 @@ fn issuer_signed_status_and_freshness() {
         certificate: &target,
         issuer: read_issuer(&issuer),
         expected_nonce: &[],
+        nonce_mode: NonceMode::Required,
         candidates: &[],
     };
     let result = verify_fixture(&request, &options, &mut workspace, &mut verifier).unwrap();
@@ -281,6 +285,10 @@ fn issuer_signed_status_and_freshness() {
         verify_fixture(&request, &options, &mut workspace, &mut verifier),
         Err(Error::Invalid)
     );
+    // The optional mode tolerates the missing nonce of a pre-produced response.
+    request.nonce_mode = NonceMode::Optional;
+    assert!(verify_fixture(&request, &options, &mut workspace, &mut verifier).is_ok());
+    request.nonce_mode = NonceMode::Required;
     let mut wrong_signature = good.clone();
     *wrong_signature.last_mut().unwrap() ^= 1;
     request.response = &wrong_signature;
@@ -303,7 +311,7 @@ fn issuer_signed_status_and_freshness() {
 #[ignore = "requires the checked-out ICAM responder certificates"]
 fn delegate_provenance_and_nocheck() {
     use tiny_crypto_rust::x509::{
-        ocsp::{CertificateStatus, ResponseToVerify, VerificationOptions},
+        ocsp::{CertificateStatus, NonceMode, ResponseToVerify, VerificationOptions},
         path::CertificateDer,
         NativeVerifier, UtcTime,
     };
@@ -319,6 +327,7 @@ fn delegate_provenance_and_nocheck() {
         parsing: LIMITS,
         max_responses: 4,
         max_certificates: 4,
+        exceptions: tiny_crypto_rust::x509::path::PathExceptions::NONE,
     };
     let mut verifier = NativeVerifier::default();
     for (card, reply, nocheck, expected) in [
@@ -344,6 +353,7 @@ fn delegate_provenance_and_nocheck() {
             certificate: &target,
             issuer: read_issuer(&issuer),
             expected_nonce: &[],
+            nonce_mode: NonceMode::Required,
             candidates: if external_signer { &candidates } else { &[] },
         };
         let result = verify_fixture(&request, &options, &mut workspace, &mut verifier).unwrap();
@@ -354,6 +364,48 @@ fn delegate_provenance_and_nocheck() {
             assert_eq!(delegate.certificate.as_ptr(), signer.as_ptr());
         }
     }
+}
+
+#[cfg(all(
+    tc_capability = "x509-ocsp-verify",
+    tc_capability = "x509-certificate-read",
+    tc_capability = "x509-signature-native-message",
+    tc_capability = "rsa2048-pkcs1v15-verify-sha256",
+    tc_capability = "rsa3072-pkcs1v15-verify-sha256",
+    tc_capability = "sha256"
+))]
+#[test]
+#[ignore = "requires the checked-out ICAM responder certificates"]
+fn unknown_certificate_is_its_own_status() {
+    use tiny_crypto_rust::x509::{
+        ocsp::{CertificateStatus, NonceMode, ResponseToVerify, VerificationOptions},
+        NativeVerifier, UtcTime,
+    };
+    let issuer = fixture("icam/issuer.der");
+    let target = fixture("icam/target.der");
+    let response = fixture("icam/content_signer_unknown.der");
+    let mut storage = arena(capacity());
+    let mut workspace = PathWorkspace::new(capacity(), &mut storage).unwrap();
+    let options = VerificationOptions {
+        at: UtcTime::new(2026, 9, 28, 9, 0, 0).unwrap(),
+        clock_skew_seconds: 300,
+        max_age_seconds: 172_800,
+        parsing: LIMITS,
+        max_responses: 4,
+        max_certificates: 4,
+        exceptions: tiny_crypto_rust::x509::path::PathExceptions::NONE,
+    };
+    let request = ResponseToVerify {
+        response: &response,
+        certificate: &target,
+        issuer: read_issuer(&issuer),
+        expected_nonce: &[],
+        nonce_mode: NonceMode::Required,
+        candidates: &[],
+    };
+    let mut verifier = NativeVerifier::default();
+    let result = verify_fixture(&request, &options, &mut workspace, &mut verifier).unwrap();
+    assert_eq!(result.status, CertificateStatus::Unknown);
 }
 
 #[cfg(all(

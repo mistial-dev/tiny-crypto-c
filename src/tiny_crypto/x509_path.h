@@ -44,11 +44,12 @@ typedef struct {
  * through TC_X509_path_workspace.summaries, and the validator owns every
  * field. The layout is public so applications can size and place the array.
  *
- * The nine slots cover subjectAltName, nameConstraints, certificatePolicies,
+ * The eleven slots cover subjectAltName, nameConstraints, certificatePolicies,
  * policyMappings, extendedKeyUsage (stored as borrowed spans in values[0..4]),
  * plus keyUsage, basicConstraints, policyConstraints and inhibitAnyPolicy
- * (decoded directly into the fixed fields below). */
-enum { TC_X509_EXTENSION_SUMMARY_VALUES = 5, TC_X509_EXTENSION_SUMMARY_SLOTS = 9 };
+ * (decoded directly into the fixed fields below), and the presence of
+ * authorityKeyIdentifier and subjectKeyIdentifier. */
+enum { TC_X509_EXTENSION_SUMMARY_VALUES = 5, TC_X509_EXTENSION_SUMMARY_SLOTS = 11 };
 /** Parsed extension information reused across certificate path checks. */
 typedef struct {
   /* extnValue contents for the five variable-length slots, borrowed from DER. */
@@ -60,8 +61,16 @@ typedef struct {
   uint16_t present, critical; /* one bit per slot */
   uint16_t key_usage;         /* TC_KEY_USAGE_* bits */
   uint8_t unknown_critical;   /* a critical extension outside the slots */
-  uint8_t self_issued;        /* intermediate whose subject matches its issuer */
-  uint8_t ready;              /* set once the walk completes */
+  /* cRLDistributionPoints is critical. TC_X509_path_options.revocation_follows
+   * decides whether it is accepted. */
+  uint8_t critical_distribution_points;
+  /* noRevAvail is present in a permitted certificate (RFC 9608). */
+  uint8_t no_rev_avail;
+  uint8_t self_issued; /* intermediate whose subject matches its issuer */
+  uint8_t ready;       /* set once the walk completes */
+  /* An extension marked critical where the RFC 5280 profile forbids it. */
+  uint8_t misplaced_critical;
+  uint8_t authority_key_named; /* authorityKeyIdentifier has a keyIdentifier */
 } TC_X509_extension_summary;
 
 /** Caller-owned buffers for one path validation and its policy processing. */
@@ -188,6 +197,72 @@ TC_result TC_X509_path_workspace_init(const TC_X509_path_capacity* capacity, TC_
 #define TC_X509_PATH_SCP11_OCE 128u
 #define TC_X509_PATH_SCP11_SD 256u
 #endif
+/* Require a TLS server path that follows the CA/Browser Forum TLS Baseline
+ * Requirements, version 2.3.2, after the RFC 5280 checks. The target is the
+ * server certificate. Off by default, since PIV, TWIC and private PKI follow
+ * other rules.
+ * - The anchor must be a record built from the root certificate
+ *   (TC_X509_store_anchor_from_certificate or a TrustAnchorList certificate).
+ *   An anchor given as a name and key returns UNSUPPORTED.
+ * - A build without TC_ENABLE_X509_BASELINE_REQUIREMENTS returns UNSUPPORTED.
+ * - TC_X509_PATH_ALLOW_* bits leave these rules in force. nameConstraints in a
+ *   CA certificate may be non-critical (BR sections 7.1.2.5.2 and 7.1.2.10.8).
+ * - Public suffixes, internal names, reserved addresses and the rules that only
+ *   a CA can check are not covered. docs/x509-path.md lists them. Comparing
+ *   the requested host with subjectAltName stays with the application.
+ * - CRL signer and OCSP responder paths are not TLS server paths. The library
+ *   drops the bit for CRL signers, and OCSP path_flags rejects it. Those paths
+ *   need TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS when a CA certificate has
+ *   non-critical nameConstraints. */
+#define TC_X509_PATH_BASELINE_REQUIREMENTS 16384u
+/* Exceptions to the default certificate checks. Each one accepts paths that
+ * the defaults reject, so set only what a deployment's certificates need and
+ * record why. Pass the same bits for CRL signers and OCSP responders when
+ * their certificates need them. */
+/* Accept certificates that break the RFC 5280 section 4 profile:
+ * - a zero, negative or over 20 octet serial number
+ * - no authorityKeyIdentifier keyIdentifier outside self-signed certificates
+ * - no subjectKeyIdentifier in a CA certificate, or no keyUsage in an issuer
+ * - non-critical basicConstraints (CA), nameConstraints, policyConstraints or
+ *   inhibitAnyPolicy
+ * - a critical extension that the profile requires to be non-critical
+ * - a keyUsage that the certificate's own key cannot perform
+ * - a subjectAltName dNSName outside the preferred name syntax (section
+ *   4.2.1.6), where a whole left-most "*" label is allowed
+ * - a dNSName name constraint with a leading period (section 4.2.1.10), which
+ *   then matches proper subdomains only. An excluded ".example.com" leaves
+ *   example.com itself allowed.
+ * Signatures, validity, names, policies and cA are still checked. */
+#define TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS 512u
+/* Ignore the validity period of an anchor certificate. A retired root then
+ * stays trusted until its record is removed. */
+#define TC_X509_PATH_ALLOW_EXPIRED_ANCHOR 1024u
+/* Accept an anchor certificate whose basicConstraints says cA FALSE. Its key
+ * was issued for another purpose, and whoever holds it can issue certificates
+ * this path accepts. */
+#define TC_X509_PATH_ALLOW_NON_CA_ANCHOR 2048u
+/* Accept signatures over SHA-1, including CMS signatures whose content digest
+ * uses it (NIST SP 800-131A Rev. 2 Table 8).
+ * Chosen-prefix collisions let an attacker prepare two certificates that share
+ * one signature. */
+#define TC_X509_PATH_ALLOW_SHA1 4096u
+/* Accept keys below 112-bit strength: RSA under 2048 bits and curves under
+ * 224 bits (NIST SP 800-131A Rev. 2 Table 2). A curve without a TC_EC_curve
+ * value is sized from its encoded point. A DSA target key follows the RSA
+ * limit. The build must also support the size. This applies to every issuer in the path, along with the target. */
+#define TC_X509_PATH_ALLOW_WEAK_KEYS 8192u
+/* Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions
+ * marked non-critical. RFC 5280 sections 4.2.1.10, 4.2.1.11 and 4.2.1.14
+ * require them to be critical. Federal PKI CAs may leave the last two
+ * non-critical (FBCA CP v3.7 sections 7.1.7 and 7.1.10). Validation applies
+ * the constraints either way. The PIV, PIV-I, CIV and TWIC card validators set
+ * this bit themselves. ALLOW_PROFILE_VIOLATIONS includes it. */
+#define TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS 32768u
+/* Every exception bit above. */
+#define TC_X509_PATH_EXCEPTIONS                                                                    \
+  (TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS | TC_X509_PATH_ALLOW_EXPIRED_ANCHOR |                     \
+   TC_X509_PATH_ALLOW_NON_CA_ANCHOR | TC_X509_PATH_ALLOW_SHA1 | TC_X509_PATH_ALLOW_WEAK_KEYS |     \
+   TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS)
 /** Selects the target purpose, policy requirements and limits for certificate path
  * validation. */
 typedef struct {
@@ -206,6 +281,22 @@ typedef struct {
   TC_bytes purpose;
   uint16_t key_usage;
   unsigned flags;
+  /* With has_max_depth nonzero, a path holds at most max_depth intermediates.
+   * The target and self-issued intermediates are left out of the count, as in
+   * RFC 5280 section 6.1.4(l), so 0 means the anchor issued the target. A
+   * deeper path is INVALID. max_certificates still bounds every certificate
+   * and returns LIMIT. */
+  size_t max_depth;
+  uint8_t has_max_depth;
+  /* Nonzero states that revocation of this path is checked next, so a critical
+   * cRLDistributionPoints extension (RFC 5280 section 4.2.1.13) is accepted
+   * after its distribution points are parsed. Zero reports it as UNSUPPORTED.
+   * Set it only when the same path then goes to TC_X509_path_check_revocation
+   * and every result but GOOD rejects it. A VALID path with this set has not
+   * been checked for revocation. TC_X509_validate and
+   * TC_CMS_credential_validate set it themselves, and the revocation resolver
+   * sets it for the CRL signer paths it checks. */
+  uint8_t revocation_follows;
 } TC_X509_path_options;
 
 /** Outcome of checking a candidate path. Resource exhaustion leaves the path undecided. */
@@ -224,7 +315,7 @@ typedef struct {
 
 /** Search scratch fields are managed by the library. */
 typedef struct {
-  size_t candidate, anchor, bytes;
+  size_t candidate, anchor, verified;
   TC_bytes issuer;
 } TC_X509_search_frame;
 /** Storage for traversing issuer candidates within the configured search bounds. */
@@ -243,8 +334,8 @@ typedef struct {
 #if TC_X509_EXPOSE_PATH_SEARCH
 /** Construct and validate a path from target to an explicit source anchor
  * (RFC 5280 section 6.1, with discovery as in RFC 4158). Candidates come only
- * from source. The depth-first search compares issuer and subject Names,
- * skips repeated encodings and validates each complete candidate path with
+ * from source. The search tries shorter paths first, compares issuer and
+ * subject Names and validates each complete candidate path with
  * TC_X509_path_validate_with_anchor. Check revocation separately.
  * - Source callbacks keep returned records stable and separate from both
  *   workspaces and out. Hold the source snapshot until all result use
@@ -258,10 +349,18 @@ typedef struct {
  *   policy lifetimes match TC_X509_path_validate. Copy the path and policy
  *   span arrays before reusing their workspaces. DER bytes stay in place.
  *
+ * Search: a candidate joins a path once its name matches and its key verifies
+ * the certificate below it. One that only shares the issuer's name therefore
+ * costs one signature check, in any source order. A subject name and key pair
+ * appears once above the target (RFC 4158 section 5.2). Certificates that copy
+ * a CA's name and public key do verify it, and their own issuers can add many
+ * longer paths. Those are tried after every shorter path. A pool built to
+ * hold many paths no longer than the valid one can still use up max_work.
+ *
  * Work: options.max_work bounds one units counter across all branches. It
- * covers the storage comparisons, candidate reads, Name comparisons, cycle
- * checks and each validation. out->validation.work_used reports the units
- * spent.
+ * covers the storage comparisons, candidate reads, Name comparisons, loop
+ * checks, signatures and each validation. out->validation.work_used reports
+ * the units spent.
  * Returns VALID with out written. ERROR for NULL arguments, unknown flags, a
  * source with a NULL candidate or anchor callback and a nonzero count, overlap,
  * a callback that returns an empty candidate or a usable anchor without a
@@ -317,7 +416,10 @@ TC_X509_path_status TC_X509_path_validate(const TC_bytes* chain, size_t count,
  * stable throughout validation, and result policy spans may also borrow
  * anchor->policy_set. Other rules, work and statuses match
  * TC_X509_path_validate, with these additions. INVALID for an x509_unusable
- * anchor. certificatePolicies, policyConstraints, inhibitAnyPolicy and
+ * anchor, an anchor certificate outside its validity period at options.at, and
+ * a version 3 anchor certificate without a critical basicConstraints that sets
+ * cA. TC_X509_PATH_ALLOW_EXPIRED_ANCHOR, ALLOW_NON_CA_ANCHOR and
+ * ALLOW_PROFILE_VIOLATIONS relax those checks. certificatePolicies, policyConstraints, inhibitAnyPolicy and
  * nameConstraints in anchor->extensions are ignored (RFC 5914 section 2.6).
  * UNSUPPORTED for an unimplemented critical anchor extension, a missing
  * normalized path control, or a normalized path length above an unreplaced

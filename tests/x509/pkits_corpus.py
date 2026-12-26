@@ -117,6 +117,27 @@ def check_indirect_crl_fixtures(corpus):
             raise AssertionError(f"PKITS {ee}: update the intentional missing-CRL case")
 
 
+# PKITS follows RFC 3280, which let CAs mark policyConstraints non-critical.
+ALLOW_NONCRITICAL_CONSTRAINTS = 32768  # TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS
+ALLOW_PROFILE_VIOLATIONS = 512  # TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS
+ALLOW_WEAK_KEYS = 8192  # TC_X509_PATH_ALLOW_WEAK_KEYS
+PKITS_FLAGS = {
+    # The CA's basicConstraints is non-critical (RFC 5280 section 4.2.1.9).
+    "ValidbasicConstraintsNotCriticalTest4EE.crt": ALLOW_PROFILE_VIOLATIONS,
+    # The serial number is negative (section 4.1.2.2). The case tests its revocation.
+    "InvalidNegativeSerialNumberTest15EE.crt": ALLOW_PROFILE_VIOLATIONS,
+    # The CA key is 1024-bit DSA. The exception leads to the unsupported algorithm.
+    "ValidDSASignaturesTest4EE.crt": ALLOW_WEAK_KEYS,
+    "ValidDSAParameterInheritanceTest5EE.crt": ALLOW_WEAK_KEYS,
+    "InvalidDSASignatureTest6EE.crt": ALLOW_WEAK_KEYS,
+}
+
+
+def reader_flags(ee, flags=0):
+    """The case's policy flags with the profile exceptions its certificates need."""
+    return flags | PKITS_FLAGS.get(ee, ALLOW_NONCRITICAL_CONSTRAINTS)
+
+
 def run_case(reader, pkits, ee, candidates, crls, delta, path_status, rev_status, *, flags=0, policies=()):
     environment = {name: value for name, value in os.environ.items()
                    if not name.startswith("TC_X509_")}
@@ -137,8 +158,7 @@ def run_case(reader, pkits, ee, candidates, crls, delta, path_status, rev_status
     environment["TC_X509_EXPECT_PATH"] = path_status
     if rev_status is not None:
         environment["TC_X509_EXPECT_REVOCATION"] = rev_status
-    if flags:
-        environment["TC_X509_FLAGS"] = str(flags)
+    environment["TC_X509_FLAGS"] = str(reader_flags(ee, flags))
     for index, policy in enumerate(policies):
         environment[f"TC_X509_POLICY_{index}"] = f"{POLICY_OID_PREFIX}{policy:02x}"
     if delta:

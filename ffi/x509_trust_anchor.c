@@ -53,6 +53,12 @@ static void anchor_fields(const uint8_t* base, const TC_X509_store_anchor* ancho
   row[36] = anchor->path_len;
   row[37] = anchor->has_path_len;
   row[38] = anchor->x509_unusable;
+  row[39] = anchor->certificate_version;
+  /* The period is meaningful only with a certificate. */
+  const TC_X509_time none = {0};
+  const int present = anchor->certificate_version != 0;
+  ffi_write_time(row + 40, present ? &anchor->not_before : &none);
+  ffi_write_time(row + 46, present ? &anchor->not_after : &none);
 }
 #endif
 

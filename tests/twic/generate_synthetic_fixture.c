@@ -100,7 +100,7 @@ static void write_card_ocsp(const char* directory, const char* name, X509* card,
   munit_assert_not_null(OCSP_basic_add1_status(basic, id, status, OCSP_REVOKED_STATUS_UNSPECIFIED,
                                                revoked, current, next));
   munit_assert_int(OCSP_basic_sign(basic, issuer, key, EVP_sha256(), NULL, OCSP_NOCERTS), ==, 1);
-  tc_test_ocsp_set_produced_at(basic, at, key);
+  tc_test_ocsp_set_produced_at(basic, at, key, EVP_sha256());
   OCSP_RESPONSE* response = OCSP_response_create(OCSP_RESPONSE_STATUS_SUCCESSFUL, basic);
   munit_assert_not_null(response);
   unsigned char* der = NULL;

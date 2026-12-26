@@ -4,6 +4,8 @@
 #include <tiny_crypto/x509_revocation.h>
 #include "../../src/pki_distribution_internal.h"
 #include "../../src/x509_revocation_internal.h"
+#include "../support/x509_crl_prepare.h"
+#include "../credential/validation_fixture.h"
 #include "munit.h"
 #include "test_util.h"
 #include <stdio.h>
@@ -178,6 +180,10 @@ static TC_X509_path_options path_options(const TC_X509_signature_provider* signa
                                 (uint8_t)hour, (uint8_t)minute, (uint8_t)second};
     munit_assert_int(TC_X509_time_compare(&options.at, &options.at, &order), ==, TC_TLV_OK);
   }
+  /* Optional clock skew in seconds. */
+  const char* skew = getenv("TC_X509_SKEW");
+  if (skew)
+    options.clock_skew_seconds = (uint32_t)strtoul(skew, NULL, 10);
   options.parsing = (TC_TLV_limits){65536, 65536, 4096, 32};
   options.max_certificates = MAX_PATH_CERTIFICATES;
   /* Optional path length bound, counting the target and each intermediate. */
@@ -186,6 +192,12 @@ static TC_X509_path_options path_options(const TC_X509_signature_provider* signa
     options.max_certificates = strtoul(maximum, NULL, 10);
     munit_assert_size(options.max_certificates, >, 0);
     munit_assert_size(options.max_certificates, <=, MAX_PATH_CERTIFICATES);
+  }
+  /* Optional bound on intermediates that are not self-issued. */
+  const char* depth = getenv("TC_X509_MAX_DEPTH");
+  if (depth) {
+    options.max_depth = strtoul(depth, NULL, 10);
+    options.has_max_depth = 1;
   }
   /* Optional extendedKeyUsage purpose as hexadecimal OID contents. */
   options.purpose = hex_variable("TC_X509_PURPOSE", purpose, OID_CAPACITY);
@@ -208,6 +220,7 @@ static TC_X509_path_options path_options(const TC_X509_signature_provider* signa
   const char* flags = getenv("TC_X509_FLAGS");
   if (flags)
     options.flags = (unsigned)strtoul(flags, NULL, 10);
+  options.revocation_follows = getenv("TC_X509_REVOCATION_FOLLOWS") != NULL;
   options.max_input = 512 * 1024;
   options.max_work = WORK_BUDGET;
   options.signatures = *signatures;
@@ -261,6 +274,92 @@ static void assert_crl_issuer(TC_bytes target, const TC_X509_crl_index* index,
   munit_assert_int(indirect, ==, getenv("TC_X509_EXPECT_DIRECT_CRL") == NULL);
 }
 
+enum { MAX_PREPARED_TARGETS = 32, PREPARED_BYTES = 4096 };
+
+/* Build records through the source path: each CRL is read from its bytes by
+ * TC_X509_crl_prepare_begin and step, with targets for every certificate the
+ * resolver may look up. Storage is static and lives until the process exits. */
+static void prepare_index(const TC_bytes* crls, size_t crl_count, const TC_bytes* certificates,
+                          size_t certificate_count, const TC_TLV_limits* limits,
+                          const TC_X509_workspace* parser, const TC_X509_name_workspace* names,
+                          TC_X509_crl_record* records, TC_X509_crl_index* out)
+{
+  static TC_X509_crl_storage state[MAX_CRLS][1024];
+  static uint8_t window[PREPARED_BYTES], metadata[MAX_CRLS][PREPARED_BYTES], entry[PREPARED_BYTES],
+      issuer[PREPARED_BYTES];
+  static TC_X509_crl_match matches[MAX_CRLS][MAX_PREPARED_TARGETS];
+  static TC_X509_crl_target targets[MAX_PREPARED_TARGETS];
+  munit_assert_size(certificate_count, <=, MAX_PREPARED_TARGETS);
+  for (size_t i = 0; i < certificate_count; ++i) {
+    TC_X509_certificate certificate;
+    munit_assert_int(TC_X509_read(certificates[i], limits, parser, &certificate), ==, TC_TLV_OK);
+    targets[i] = (TC_X509_crl_target){certificate.serial, certificate.issuer};
+  }
+  for (size_t i = 0; i < crl_count; ++i) {
+    const TC_X509_crl_prepare_options options = {*limits, crls[i].length, crls[i].length * 4 + 1024,
+                                                 4096, 128};
+    const TC_X509_crl_prepare_workspace workspace = {{(uint8_t*)state[i], sizeof state[i]},
+                                                     {window, sizeof window},
+                                                     {metadata[i], sizeof metadata[i]},
+                                                     {entry, sizeof entry},
+                                                     {issuer, sizeof issuer},
+                                                     *parser,
+                                                     *names,
+                                                     matches[i],
+                                                     MAX_PREPARED_TARGETS};
+    prepare_crl_record(&crls[i], targets, certificate_count, &options, &workspace, &records[i]);
+  }
+  out->records = records;
+  out->count = crl_count;
+}
+
+/* Name a TC_X509_validate result: "checked" or "unchecked" for a valid path
+ * with and without complete revocation evidence, otherwise the status. */
+static const char* validation_name(TC_credential_status status, uint8_t checked)
+{
+  switch (status) {
+  case TC_CREDENTIAL_VALID:
+    return checked ? "checked" : "unchecked";
+  case TC_CREDENTIAL_REVOKED:
+    return "revoked";
+  case TC_CREDENTIAL_UNAVAILABLE:
+    return "unavailable";
+  case TC_CREDENTIAL_UNSUPPORTED:
+    return "unsupported";
+  case TC_CREDENTIAL_INVALID:
+    return "invalid";
+  default:
+    return "error";
+  }
+}
+
+/* expected is "required,when-available[,required-for-all]": the
+ * TC_X509_validate results under those revocation policies. */
+static void assert_validation(TC_bytes target, const validation_fixture_trust* trust,
+                              TC_X509_time at, const char* expected)
+{
+  static validation_fixture fixture;
+  const TC_validation_revocation policies[] = {TC_VALIDATION_REVOCATION_REQUIRED,
+                                               TC_VALIDATION_REVOCATION_WHEN_AVAILABLE,
+                                               TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL};
+  size_t count = 1;
+  for (const char* at_comma = expected; (at_comma = strchr(at_comma, ',')); ++at_comma)
+    ++count;
+  munit_assert_size(count, <=, sizeof policies / sizeof *policies);
+  char actual[48];
+  size_t used = 0;
+  for (size_t i = 0; i < count; ++i) {
+    validation_fixture_init_trust(&fixture, trust, at, policies[i]);
+    TC_X509_validation_report report = {0};
+    size_t work = FIXTURE_WORK;
+    const TC_credential_status status = TC_X509_validate(target, &fixture.context, &work, &report);
+    used += (size_t)snprintf(actual + used, sizeof actual - used, "%s%s", i ? "," : "",
+                             validation_name(status, report.revocation_checked));
+    munit_assert_size(used, <, sizeof actual);
+  }
+  munit_assert_string_equal(actual, expected);
+}
+
 TC_TEST(corpus_case)
 {
   const char* target_path = getenv("TC_X509_TARGET");
@@ -293,9 +392,13 @@ TC_TEST(corpus_case)
   TC_X509_crl_record crl_records[MAX_CRLS];
   TC_X509_crl_index crl_index;
   TC_ECDSA_workspace ec;
-  TC_RSA_word rsa_words[TC_RSA_VERIFY_WORKSPACE_WORDS(4096)];
+  TC_RSA_word rsa_words[TC_RSA_VERIFY_WORKSPACE_WORDS(TC_RSA_MAX_MODULUS_BITS)];
   TC_RSA_workspace rsa = {rsa_words, sizeof rsa_words / sizeof *rsa_words};
-  TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
+#if TC_ENABLE_ML_DSA
+  static TC_MLDSA_workspace mldsa;
+  native.mldsa = &mldsa;
+#endif
   TC_X509_signature_provider signatures = TC_X509_native_provider(&native);
   uint8_t purpose[OID_CAPACITY], policy[MAX_INITIAL_POLICIES][OID_CAPACITY];
   TC_bytes initial_policies[MAX_INITIAL_POLICIES];
@@ -337,11 +440,17 @@ TC_TEST(corpus_case)
 
   /* Validation needs one extension summary per path certificate. */
   if (path_status == TC_X509_PATH_VALID) {
+    /* The builds below reuse the search storage that result.path borrows. */
+    munit_assert_size(result.count, <=, MAX_PATH_CERTIFICATES);
+    memcpy(held, result.path, result.count * sizeof *held);
     TC_X509_path_workspace short_cache = validation;
     TC_X509_search_report limited;
     short_cache.summary_capacity = result.count - 1;
-    munit_assert_int(TC_X509_path_build(target, &source, &options, &short_cache, &search, &limited),
-                     ==, TC_X509_PATH_LIMIT);
+    const TC_X509_path_status shorter =
+        TC_X509_path_build(target, &source, &options, &short_cache, &search, &limited);
+    /* A shorter path through other certificates may still fit. */
+    munit_assert_true(shorter == TC_X509_PATH_LIMIT ||
+                      (shorter == TC_X509_PATH_VALID && limited.count < result.count));
     short_cache.summaries = NULL;
     short_cache.summary_capacity = 0;
     munit_assert_int(TC_X509_path_build(target, &source, &options, &short_cache, &search, &limited),
@@ -361,10 +470,20 @@ TC_TEST(corpus_case)
       revocation_records.anchors[i] = records.anchors[i];
     revocation_records.anchor_count = revocation_source.anchor_count = records.anchor_count;
     revocation_source.candidate_count = revocation_records.candidate_count;
-    memcpy(held, result.path, result.count * sizeof *held);
     work = WORK_BUDGET;
-    TC_TLV_result index_status = TC_X509_crl_index_init(crls, crl_count, &options.parsing, &parser,
-                                                        &work, crl_records, MAX_CRLS, &crl_index);
+    TC_TLV_result index_status = TC_TLV_OK;
+    if (getenv("TC_X509_CRL_PREPARED")) {
+      /* The target and every possible CRL signer are lookup targets. */
+      TC_bytes subjects[MAX_PREPARED_TARGETS];
+      size_t subject_count = revocation_records.candidate_count;
+      munit_assert_size(subject_count, <, MAX_PREPARED_TARGETS);
+      memcpy(subjects, revocation_records.candidates, subject_count * sizeof *subjects);
+      subjects[subject_count++] = target;
+      prepare_index(crls, crl_count, subjects, subject_count, &options.parsing, &parser,
+                    &validation.names, crl_records, &crl_index);
+    } else
+      index_status = TC_X509_crl_index_init(crls, crl_count, &options.parsing, &parser, &work,
+                                            crl_records, MAX_CRLS, &crl_index);
     if (strcmp(expected_revocation, "crl_invalid") == 0) {
       munit_assert_int(index_status, ==, TC_TLV_INVALID);
       free((void*)target.data);
@@ -378,16 +497,21 @@ TC_TEST(corpus_case)
     if (expected_issuer)
       assert_crl_issuer(target, &crl_index, &options.parsing, &parser, expected_issuer);
     const char* delta = getenv("TC_X509_DELTA");
-    TC_X509_revocation_options revocation = {&crl_index,
-                                             &revocation_source,
-                                             &options,
-                                             result.anchor_index,
-                                             512 * 1024,
-                                             delta ? TC_X509_CRL_DELTA_IF_AVAILABLE
-                                                   : TC_X509_CRL_COMPLETE_ONLY,
-                                             TC_X509_CRL_ORDER_NUMBER,
-                                             {options.at, options.clock_skew_seconds, 0},
-                                             {NULL, 0, 0, 0}};
+    /* The resolver sets revocation_follows for CRL signers itself. */
+    TC_X509_path_options signer_options = options;
+    signer_options.revocation_follows = 0;
+    TC_X509_revocation_options revocation = {
+        &crl_index,
+        &revocation_source,
+        &signer_options,
+        result.anchor_index,
+        512 * 1024,
+        delta ? TC_X509_CRL_DELTA_IF_AVAILABLE : TC_X509_CRL_COMPLETE_ONLY,
+        getenv("TC_X509_ORDER_THIS_UPDATE") ? TC_X509_CRL_ORDER_THIS_UPDATE
+                                            : TC_X509_CRL_ORDER_NUMBER,
+        {options.at, options.clock_skew_seconds, 0},
+        {NULL, 0, 0, 0},
+        getenv("TC_X509_REQUIRE_NO_REV_AVAIL") != NULL};
     TC_X509_revocation_workspace workspace = {
         &validation,           &search, states,   sizeof states, dependencies,
         MAX_PATH_CERTIFICATES, scopes,  MAX_CRLS, signer_path,   MAX_PATH_CERTIFICATES,
@@ -400,7 +524,8 @@ TC_TEST(corpus_case)
       expected_checked = TC_TLV_INVALID;
     else {
       munit_assert_true(strcmp(expected_revocation, "revoked") == 0 ||
-                        strcmp(expected_revocation, "unrevoked") == 0);
+                        strcmp(expected_revocation, "unrevoked") == 0 ||
+                        strcmp(expected_revocation, "not-available") == 0);
       expected_checked = TC_TLV_OK;
     }
     memset(states, 0, sizeof states);
@@ -414,7 +539,19 @@ TC_TEST(corpus_case)
     if (checked == TC_TLV_OK) {
       munit_assert_int(evidence.status, ==,
                        strcmp(expected_revocation, "revoked") == 0 ? TC_X509_REVOCATION_REVOKED
-                                                                   : TC_X509_REVOCATION_GOOD);
+                       : strcmp(expected_revocation, "not-available") == 0
+                           ? TC_X509_REVOCATION_NOT_AVAILABLE
+                           : TC_X509_REVOCATION_GOOD);
+      const char* reported = getenv("TC_X509_EXPECT_EVIDENCE");
+      if (reported) {
+        /* "reason,YYMMDD" of the reported revocation. */
+        char actual[32];
+        const TC_X509_crl_match* match = &evidence.evidence.revocation;
+        snprintf(actual, sizeof actual, "%u,%02u%02u%02u", (unsigned)match->reason,
+                 (unsigned)(match->revoked_at.year % 100), (unsigned)match->revoked_at.month,
+                 (unsigned)match->revoked_at.day);
+        munit_assert_string_equal(actual, reported);
+      }
     } else
       munit_assert_memory_equal(sizeof evidence, &evidence, &saved_evidence);
     const size_t required = WORK_BUDGET - work;
@@ -439,6 +576,12 @@ TC_TEST(corpus_case)
     munit_assert_memory_equal(sizeof evidence, &evidence, &saved_evidence);
     munit_assert_size(revocation_records.candidate_calls, <=, WORK_BUDGET);
     munit_assert_size(revocation_records.anchor_calls, <=, WORK_BUDGET);
+  }
+  const char* expected_validation = getenv("TC_X509_EXPECT_VALIDATE");
+  if (expected_validation) {
+    const validation_fixture_trust trust = {
+        anchor_bytes, anchor_count, records.candidates, records.candidate_count, crls, crl_count};
+    assert_validation(target, &trust, options.at, expected_validation);
   }
   free((void*)target.data);
   free_bytes(records.candidates, records.candidate_count);

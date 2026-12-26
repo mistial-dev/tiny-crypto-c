@@ -17,7 +17,7 @@ import os
 import sys
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 from enum import IntEnum, IntFlag
 from itertools import islice
@@ -407,7 +407,6 @@ _DER_LAYOUT_ENTRIES = 17
 _CMS_INPUT = (*_INPUT, ffi.c_uint32, *_PARSE_LIMITS, *_PARSE_LAYOUT)
 _CMS_SIGNED_DATA_ENTRIES = 14
 _CMS_SIGNER_ENTRIES = 24
-_CMS_ATTRIBUTE_ENTRIES = 24
 _CMS_MAX_DIGEST = 64
 _SIV_INPUT = (*_INPUT, ffi.POINTER(_Span), ffi.c_size_t, *_INPUT)
 _SIV_TAG_LENGTH = 16
@@ -545,7 +544,8 @@ _SIGNATURES = {
                                      ffi.c_size_t, ffi.POINTER(_Workspace), ffi.POINTER(_ValidationReport),
                                      ffi.POINTER(_Span), ffi.c_size_t)),
     "cms_signer_verify": (ffi.c_int32, (_Span, _Span, _Span, _Span, ffi.c_uint32, ffi.c_uint32,
-                                        ffi.c_uint32, ffi.c_uint32, _Limits, ffi.POINTER(ffi.c_size_t))),
+                                        ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, _Span, _Limits,
+                                        ffi.POINTER(ffi.c_size_t))),
     "cms_validate": (ffi.c_int32, (_Span, ffi.POINTER(_CmsRequest), ffi.POINTER(_Trust), ffi.c_size_t,
                                     ffi.POINTER(_Workspace), ffi.POINTER(_ValidationReport))),
     "piv_card_certificate_validate": (ffi.c_int32, (
@@ -554,8 +554,8 @@ _SIGNATURES = {
     "x509_ocsp_request_encode": (ffi.c_int32, (_STORE, ffi.c_uint32, _Span, _Span, _Span,
                                                 _Limits, ffi.c_size_t, _Workspace, _SIZE_OUT)),
     "x509_ocsp_response_verify": (ffi.c_int32, (_STORE, _Span, _Span, ffi.POINTER(_Trust),
-                                                 _Span, ffi.c_uint32, ffi.c_uint32, ffi.c_size_t,
-                                                 ffi.c_size_t, _Limits, ffi.c_size_t, _SIZE_OUT,
+                                                 _Span, ffi.c_uint32, ffi.c_uint32, ffi.c_uint32,
+                                                 ffi.c_size_t, ffi.c_size_t, _Limits, ffi.c_size_t, _SIZE_OUT,
                                                  ffi.c_size_t, ffi.POINTER(_Span))),
     "x509_path_check_revocation": (ffi.c_int32, (ffi.POINTER(_Span), ffi.c_size_t, ffi.c_size_t,
                                                 ffi.POINTER(_Trust), ffi.POINTER(_Span), ffi.c_size_t,
@@ -669,13 +669,13 @@ _SIGNATURES = {
                                            ffi.c_size_t, _Workspace, *_PARSE_LAYOUT)),
     "piv_inventory_prove": (ffi.c_int32, (
         ffi.POINTER(_Workspace), ffi.POINTER(ffi.c_uint32), ffi.c_uint32, ffi.POINTER(_Entropy),
-        ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16), ffi.c_size_t, ffi.POINTER(_Trust),
-        ffi.c_size_t, ffi.POINTER(_Workspace), _Workspace, *_PARSE_LAYOUT)),
+        ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16), ffi.c_size_t, ffi.c_uint32,
+        ffi.POINTER(_Trust), ffi.c_size_t, ffi.POINTER(_Workspace), _Workspace, *_PARSE_LAYOUT)),
     "piv_inventory_size": (ffi.c_size_t, ()),
     "piv_inventory_alignment": (ffi.c_size_t, ()),
     "piv_card_check": (ffi.c_int32, (
         ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16),
-        ffi.POINTER(_Span), ffi.c_size_t, ffi.POINTER(ffi.c_uint16), ffi.c_size_t,
+        ffi.POINTER(_Span), ffi.c_size_t, ffi.POINTER(ffi.c_uint16), ffi.c_size_t, ffi.c_uint32,
         ffi.POINTER(_Trust), ffi.c_size_t, ffi.POINTER(_Workspace), _Workspace, *_PARSE_LAYOUT)),
     "piv_card_crl_targets": (ffi.c_int32, (
         ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.POINTER(ffi.c_uint16), ffi.POINTER(_Span),
@@ -685,8 +685,8 @@ _SIGNATURES = {
     "piv_credential_validate": (ffi.c_int32, (
         _Span, ffi.c_uint32, _Span, ffi.c_uint32, ffi.c_uint32, _Span, ffi.c_uint32, ffi.c_uint32,
         ffi.c_uint32, _Span, ffi.POINTER(ffi.c_uint16), ffi.POINTER(_Span), ffi.c_size_t,
-        ffi.c_uint32, ffi.c_uint32, ffi.POINTER(_Trust), ffi.c_size_t, ffi.POINTER(_Workspace),
-        ffi.POINTER(_ValidationReport))),
+        ffi.c_uint32, ffi.c_uint32, ffi.c_uint32, ffi.POINTER(_Trust), ffi.c_size_t,
+        ffi.POINTER(_Workspace), ffi.POINTER(_ValidationReport))),
     "piv_content_signer_validate": (ffi.c_int32, (_Span, ffi.c_uint32, ffi.POINTER(_Trust), ffi.c_size_t,
                                                    ffi.POINTER(_Workspace), ffi.POINTER(_ValidationReport))),
     "piv_security_read": (ffi.c_int32, (*_INPUT, ffi.c_uint32, ffi.POINTER(ffi.c_size_t), ffi.c_size_t)),
@@ -1782,7 +1782,11 @@ class CmsAttributeOids(IntEnum):
 
 
 class CmsOtherAttributes(IntEnum):
-    """Reject additional attributes, skip a listed subset or skip all unhandled attributes."""
+    """Reject additional attributes, skip a listed subset or skip all unhandled attributes.
+
+    The listed attributes are cmsAlgorithmProtection, signingCertificate and
+    signingCertificateV2. Signature verification compares them.
+    """
 
     SKIP_LISTED = 0
     REJECT = 1
@@ -1806,6 +1810,19 @@ class CmsSignedAttributes(NamedTuple):
     fascn_oid: Optional[memoryview] = None
     fascn_octets: Optional[memoryview] = None
     entry_uuid_octets: Optional[memoryview] = None
+    signing_certificate: Optional[memoryview] = None
+    """SigningCertificate value (RFC 2634). Verification compares it."""
+    signing_certificate_v2: Optional[memoryview] = None
+    """SigningCertificateV2 value (RFC 5035). Verification compares it."""
+    algorithm_protection: Optional[memoryview] = None
+    """CMSAlgorithmProtection value (RFC 6211). Verification compares it."""
+
+
+def _cms_signing_certificate_rule(allow_unchecked):
+    if not isinstance(allow_unchecked, bool):
+        raise TypeError("expected a boolean signing-certificate opt-out")
+    return (_Host.CMS_SIGNING_CERTIFICATE_UNCHECKED if allow_unchecked
+            else _Host.CMS_SIGNING_CERTIFICATE_CHECK)
 
 
 def _cms_status(status):
@@ -2249,14 +2266,28 @@ class X509TrustAnchor(NamedTuple):
     path_len: Optional[int]
     x509_unusable: bool
     """A parsed key can lack the information required to anchor an X.509 path."""
+    certificate_version: Optional[int]
+    """X.509 version of the certificate this record came from, or None without one."""
+    not_before: Optional[datetime]
+    """Start of that certificate's validity period (UTC), or None."""
+    not_after: Optional[datetime]
+    """End of that certificate's validity period (UTC), or None.
+
+    Path validation compares the period and, for version 3, the CA constraint.
+    Pass the certificate DER as the trust anchor so both checks apply.
+    """
 
     @classmethod
     def _from_layout(cls, encoded, row):
+        version = row[39] or None
+        period = tuple(datetime(*row[at:at + 6], tzinfo=timezone.utc) if version else None
+                       for at in (40, 46))
         fields = _borrowed_fields(encoded, row[:30])
         name = next(fields)
         key = X509PublicKey._from_fields(fields, row[30:33])
         names = X509NameConstraints(*islice(fields, 2))
-        return cls(name, key, names, *fields, *row[33:36], row[36] if row[37] else None, bool(row[38]))
+        return cls(name, key, names, *fields, *row[33:36], row[36] if row[37] else None, bool(row[38]),
+                   version, *period)
 
 
 class X509NameAttribute(NamedTuple):
@@ -2411,9 +2442,12 @@ class Revocation(IntEnum):
     """Require status evidence or check it when available. Inspect revocation_checked on success."""
 
     REQUIRED = 0
-    """Require applicable revocation evidence for validation."""
+    """Require applicable revocation evidence for validation. A certificate with noRevAvail
+    (RFC 9608) has none, so it passes with revocation_checked false."""
     WHEN_AVAILABLE = 1
     """Check evidence when supplied and inspect revocation_checked in the report."""
+    REQUIRED_FOR_ALL = 2
+    """As REQUIRED, and a certificate with noRevAvail needs evidence too."""
 
 
 class ValidationCompatibility(IntFlag):
@@ -2444,6 +2478,75 @@ class ValidationCompatibility(IntFlag):
         return super()._missing_(value)
 
 
+class PathExceptions(IntFlag):
+    """Exceptions to the default certificate checks.
+
+    Each one accepts paths that the defaults reject, so set only what a
+    deployment's certificates need and record why. NONE is zero. Combine flags
+    with |. Trust.exceptions, PathPolicy.exceptions and the exceptions argument
+    of verify_ocsp apply to CRL signer and OCSP responder paths too.
+    """
+
+    NONE = 0
+    """Apply every default check."""
+    ALLOW_PROFILE_VIOLATIONS = _Native.X509_PATH_ALLOW_PROFILE_VIOLATIONS
+    """Accept certificates that break the RFC 5280 section 4 profile:
+
+    - a zero, negative or over 20 octet serial number
+    - no authorityKeyIdentifier keyIdentifier outside self-signed certificates
+    - no subjectKeyIdentifier in a CA certificate, or no keyUsage in an issuer
+    - non-critical basicConstraints (CA), nameConstraints, policyConstraints or
+      inhibitAnyPolicy
+    - a critical extension that the profile requires to be non-critical
+    - a keyUsage that the certificate's own key cannot perform
+    - a subjectAltName dNSName outside the preferred name syntax (section
+      4.2.1.6), where a whole left-most "*" label is allowed
+    - a dNSName name constraint with a leading period (section 4.2.1.10), which
+      then matches proper subdomains only
+
+    An excluded ``.example.com`` constraint leaves ``example.com`` itself
+    allowed. Signatures, validity, names, policies and cA are still checked.
+    """
+    ALLOW_EXPIRED_ANCHOR = _Native.X509_PATH_ALLOW_EXPIRED_ANCHOR
+    """Ignore the validity period of an anchor certificate. A retired root then
+    stays trusted until its record is removed."""
+    ALLOW_NON_CA_ANCHOR = _Native.X509_PATH_ALLOW_NON_CA_ANCHOR
+    """Accept an anchor certificate whose basicConstraints says cA FALSE. Its key
+    was issued for another purpose, and whoever holds it can issue certificates
+    this path accepts."""
+    ALLOW_SHA1 = _Native.X509_PATH_ALLOW_SHA1
+    """Accept signatures over SHA-1. Chosen-prefix collisions let an attacker
+    prepare two certificates that share one signature."""
+    ALLOW_WEAK_KEYS = _Native.X509_PATH_ALLOW_WEAK_KEYS
+    """Accept keys below 112-bit strength: RSA under 2048 bits and curves under
+    224 bits. The build must also support the size."""
+    ALLOW_NONCRITICAL_CONSTRAINTS = _Native.X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS
+    """Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions
+    marked non-critical (RFC 5280 sections 4.2.1.10, 4.2.1.11 and 4.2.1.14
+    require them to be critical). The constraints still apply. The PIV, PIV-I,
+    CIV and TWIC card validators set this themselves."""
+
+    @classmethod
+    def _missing_(cls, value):
+        # IntFlag normally maps -1 to every exception.
+        if isinstance(value, int) and value < 0:
+            raise ValueError("negative exception mask")
+        return super()._missing_(value)
+
+
+def _max_depth(value):
+    """Check an optional depth limit and return it."""
+    return None if value is None else _unsigned(value, ffi.c_size_t(-1).value)
+
+
+def _path_exceptions(value):
+    if not isinstance(value, PathExceptions):
+        raise TypeError("expected PathExceptions flags")
+    if int(value) & ~_Native.X509_PATH_EXCEPTIONS:
+        raise ValueError("unsupported path exception flags")
+    return int(value)
+
+
 _CMS_COMPATIBILITY = (ValidationCompatibility.CRL_THIS_UPDATE
                       | ValidationCompatibility.CMS_BER_ENVELOPE
                       | ValidationCompatibility.CMS_BER_ATTRIBUTES
@@ -2453,7 +2556,8 @@ _CMS_COMPATIBILITY = (ValidationCompatibility.CRL_THIS_UPDATE
 class ValidationError(ValueError):
     """Validation failed. Inspect status to distinguish rejection from missing evidence.
 
-    Compare the numeric result with Status.REVOKED or Status.UNAVAILABLE.
+    Compare the numeric result with Status.REVOKED, Status.UNAVAILABLE or
+    Status.REVOCATION_UNKNOWN, an OCSP responder that does not know the certificate.
     A lack of evidence cannot establish that a certificate is unrevoked.
     """
 
@@ -2503,11 +2607,46 @@ class Trust(TrustRecords):
     """
 
     anchors: Sequence[bytes] = field()
+    exceptions: PathExceptions = PathExceptions.NONE
+    """Certificate checks to skip in every path, CRL signers and OCSP responders
+    included. A trust store keeps records only, so set this on the Trust it
+    returns, for example with dataclasses.replace."""
+    max_depth: int | None = None
+    """Most intermediates the target path may hold, or None for no limit. The
+    target and self-issued intermediates are left out, so 0 means the anchor
+    issued the target (RFC 5280 section 6.1.4(l)). CRL signer paths are
+    unlimited. A trust store keeps records only, so set this like exceptions."""
+    initial_policies: Sequence[bytes] = ()
+    """Initial policy set of the target path (RFC 5280 section 6.1.1 (c)): DER OID
+    contents without tag and length, copied into a tuple. Empty selects the
+    default, which is anyPolicy except for CIV content signers: they and their
+    paths need CertiPath id-civContentSigning, so name another CIV issuer's
+    content-signing policies here. anyPolicy (55 1d 20 00) accepts every signer
+    policy. PIV and PIV-I signers are rejected under a set without a
+    content-signing policy of their profile. CRL signer paths keep anyPolicy.
+    More than 128 entries raise OverflowError when the Trust is built. An empty
+    or malformed OID raises ValueError on validation, as does a set passed to
+    check_path_revocation. A trust store keeps records only, so set this like
+    exceptions."""
+    baseline_requirements: bool = False
+    """Require a TLS server path that follows the CA/Browser Forum TLS Baseline
+    Requirements 2.3.2 in validate_certificate, with the target as the server
+    certificate. CRL signer paths stay outside the profile. Every other
+    operation raises ValueError for it, and a build without the profile raises
+    NotImplementedError. A trust store keeps records only, so set this like
+    exceptions."""
 
     def __post_init__(self):
         super().__post_init__()
+        policies = _validation_inputs(self.initial_policies, VALIDATION_MAX_PARTS)
+        for policy in policies:
+            _bytes(policy)
+        object.__setattr__(self, "initial_policies", policies)
         if not self.anchors:
             raise ValueError("at least one trust anchor is required")
+        _path_exceptions(self.exceptions)
+        _max_depth(self.max_depth)
+        _baseline_flag(self.baseline_requirements)
 
     def _native(self, at, revocation, purpose, key_usage, compatibility):
         fields = _utc_fields(at)
@@ -2520,6 +2659,12 @@ class Trust(TrustRecords):
         (records.year, records.month, records.day,
          records.hour, records.minute, records.second) = fields
         records.revocation, records.compatibility = revocation, compatibility
+        records.path_flags = (_path_exceptions(self.exceptions)
+                              | _baseline_flag(self.baseline_requirements))
+        if self.max_depth is not None:
+            records.max_depth, records.has_max_depth = _max_depth(self.max_depth), 1
+        policies = _validation_spans(self.initial_policies)
+        records.initial_policies, records.initial_policy_count = policies, len(policies)
         return records
 
 
@@ -2532,13 +2677,18 @@ class DeltaPolicy(IntEnum):
 
 
 class RevocationReport(NamedTuple):
-    """A determined status for a previously validated path."""
+    """A determined status for a previously validated path.
+
+    not_available_index is set when no member is revoked and noRevAvail
+    exempted the member at that index from the revocation check.
+    """
 
     revoked: bool
     certificate_index: Optional[int]
     reasons: int
     match: Optional[CrlMatch]
     remaining: int
+    not_available_index: Optional[int] = None
 
 
 class PathCapacity(NamedTuple):
@@ -2567,9 +2717,27 @@ class PathPolicy:
     """Required extended key usage OID contents, excluding tag and length."""
     key_usage: int = 0
     flags: int = 0
+    """TC_X509_PATH_* bits from Native. Add Host.X509_PATH_REVOCATION_FOLLOWS only
+    when check_path_revocation then checks the same path and every result but
+    GOOD rejects it. It accepts a critical cRLDistributionPoints extension."""
     skew_seconds: int = 0
     """Allowed clock difference in seconds. Zero uses the exact time."""
     initial_policies: Sequence[bytes] = ()
+    exceptions: PathExceptions = PathExceptions.NONE
+    """Certificate checks this path may skip."""
+    max_depth: int | None = None
+    """Most intermediates the path may hold, or None for no limit. The target and
+    self-issued intermediates are left out, so 0 means the anchor issued the
+    target (RFC 5280 section 6.1.4(l))."""
+    baseline_requirements: bool = False
+    """Require a TLS server path that follows the CA/Browser Forum TLS Baseline
+    Requirements 2.3.2, with the target as the server certificate. validate_bare
+    then raises NotImplementedError, since the root certificate is needed.
+    exceptions leaves these rules in force. Public suffixes, internal names,
+    reserved addresses, revocation and host name matching are not covered."""
+
+    def __post_init__(self):
+        _max_depth(self.max_depth)
 
 
 class PathReport(NamedTuple):
@@ -2582,10 +2750,40 @@ class PathReport(NamedTuple):
     work_used: int
 
 
-class VerifiedOcsp(NamedTuple):
-    """Authenticated status. Check responder revocation for delegates without nocheck."""
+def _baseline_flag(selected):
+    if not isinstance(selected, bool):
+        raise TypeError("baseline_requirements must be a bool")
+    return _Native.X509_PATH_BASELINE_REQUIREMENTS if selected else 0
 
-    revoked: bool
+
+def _path_flags(policy):
+    return _unsigned(policy.flags, 0xffffffff) | _baseline_flag(policy.baseline_requirements)
+
+
+class OcspStatus(IntEnum):
+    """Certificate status an authenticated responder asserted."""
+
+    GOOD = _Native.X509_REVOCATION_GOOD
+    REVOKED = _Native.X509_REVOCATION_REVOKED
+    UNKNOWN = _Native.X509_REVOCATION_UNKNOWN
+    """The responder does not know the certificate (RFC 6960 section 2.2)."""
+
+
+class OcspNonceMode(IntEnum):
+    """How a response without the expected nonce is treated."""
+
+    REQUIRED = _Native.X509_OCSP_NONCE_REQUIRED
+    OPTIONAL = _Native.X509_OCSP_NONCE_OPTIONAL
+    """Accept a missing nonce and reject a wrong one (RFC 9919 section 5). An older
+    response without a nonce can be replayed until the time checks reject it."""
+
+
+class VerifiedOcsp(NamedTuple):
+    """Authenticated status. Accept a certificate only for OcspStatus.GOOD, and check
+    responder revocation for delegates without nocheck.
+    """
+
+    status: OcspStatus
     produced_at: datetime
     this_update: datetime
     next_update: Optional[datetime]
@@ -2664,24 +2862,34 @@ class PathWorkspace:
     def verify_ocsp(self, response: bytes, certificate: bytes, issuer: bytes, at: datetime,
                     limits: ParseLimits, *, max_responses: int, max_certificates: int = 0,
                     candidates: Sequence[bytes] = (), nonce: bytes = b"",
-                    skew_seconds: int = 0, max_age_seconds: int = 0) -> VerifiedOcsp:
-        """Verify identity, signature and freshness using the issuer from the validated path."""
-        trust = Trust([issuer], candidates)._native(at, Revocation.REQUIRED, b"", 0,
+                    skew_seconds: int = 0, max_age_seconds: int = 0,
+                    exceptions: PathExceptions = PathExceptions.NONE,
+                    nonce_mode: OcspNonceMode = OcspNonceMode.REQUIRED) -> VerifiedOcsp:
+        """Verify identity, signature and freshness using the issuer from the validated path.
+
+        exceptions applies to the response signature and the delegated
+        responder's path. nonce_mode applies when nonce is not empty.
+        """
+        if not isinstance(nonce_mode, OcspNonceMode):
+            raise TypeError("expected OcspNonceMode")
+        trust = Trust([issuer], candidates, exceptions=exceptions)._native(at, Revocation.REQUIRED, b"", 0,
                                                     ValidationCompatibility.STRICT)
         bounds, work = _parse_limits(limits)
         row = (ffi.c_size_t * 30)()
         delegate = _Span()
         args = (ffi.byref(self._workspace), _Span.borrow(response), _Span.borrow(certificate),
-                ffi.byref(trust), _Span.borrow(nonce), _unsigned(skew_seconds, 0xffffffff),
+                ffi.byref(trust), _Span.borrow(nonce), nonce_mode, _unsigned(skew_seconds, 0xffffffff),
                 _unsigned(max_age_seconds, 0xffffffff), _unsigned(max_responses, sys.maxsize),
                 _unsigned(max_certificates, sys.maxsize), bounds, work, row, len(row), ffi.byref(delegate))
         with self._lock:
             _check_validation(self._ops["x509_ocsp_response_verify"](*args))
             signer = ffi.string_at(delegate.data, delegate.length) if delegate.length else None
-        if row[0] not in (_Native.X509_REVOCATION_REVOKED, _Native.X509_REVOCATION_GOOD):
-            raise RuntimeError("invalid OCSP status")
-        revoked = row[0] == _Native.X509_REVOCATION_REVOKED
-        return VerifiedOcsp(revoked, datetime(*row[1:7], tzinfo=timezone.utc),
+        try:
+            status = OcspStatus(row[0])
+        except ValueError:
+            raise RuntimeError("invalid OCSP status") from None
+        revoked = status is OcspStatus.REVOKED
+        return VerifiedOcsp(status, datetime(*row[1:7], tzinfo=timezone.utc),
                             datetime(*row[7:13], tzinfo=timezone.utc),
                             datetime(*row[13:19], tzinfo=timezone.utc) if row[25] else None,
                             datetime(*row[19:25], tzinfo=timezone.utc) if revoked else None,
@@ -2690,15 +2898,17 @@ class PathWorkspace:
     def _check(self, build, target, records, spki, policy):
         if not isinstance(policy, PathPolicy):
             raise TypeError("expected PathPolicy")
-        trust = records._native(policy.at, Revocation.REQUIRED, policy.purpose,
-                                policy.key_usage, ValidationCompatibility.STRICT)
+        trust = replace(records, exceptions=policy.exceptions,
+                        max_depth=policy.max_depth)._native(
+            policy.at, Revocation.REQUIRED, policy.purpose, policy.key_usage,
+            ValidationCompatibility.STRICT)
         limits, work = _parse_limits(policy.limits)
         oids = _validation_inputs(policy.initial_policies, VALIDATION_MAX_PARTS)
         initial = _validation_spans(oids)
         output = (ffi.c_size_t * (4 + len(records.candidates)))()
         accepted = (_Span * self._policies)()
         args = (ffi.byref(self._workspace), build, _Span.borrow(target), ffi.byref(trust),
-                _Span.borrow(spki), initial, len(initial), _unsigned(policy.flags, 0xffffffff),
+                _Span.borrow(spki), initial, len(initial), _path_flags(policy),
                 _unsigned(policy.skew_seconds, 0xffffffff), limits, work, output, len(output),
                 accepted, len(accepted))
         with self._lock:
@@ -3242,6 +3452,7 @@ class PivCheckReason(IntEnum):
     LIMIT = _Native.PIV_REASON_LIMIT
     CARD_STATUS = _Native.PIV_REASON_CARD_STATUS
     OVERSIZED = _Native.PIV_REASON_OVERSIZED
+    REVOCATION_UNKNOWN = _Native.PIV_REASON_REVOCATION_UNKNOWN
 
 
 class PivResponse(NamedTuple):
@@ -3988,12 +4199,18 @@ class _PivInventoryMixin:
         revocation: Revocation = Revocation.REQUIRED, work: int = 200_000_000,
         proof_work: int = 0xffffffff, entropy=os.urandom,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
+        allow_unchecked_signing_certificate: bool = False,
     ) -> PivCardReport:
-        """Read, validate and prove the selected keys on this link. Inspect accepted."""
+        """Read, validate and prove the selected keys on this link. Inspect accepted.
+
+        allow_unchecked_signing_certificate=True skips the signing-certificate
+        comparison, so another certificate for the same key is then accepted.
+        """
         if not isinstance(keys, PivProofKeys) or not isinstance(policy, PivKeyPolicy):
             raise TypeError("expected PivProofKeys and PivKeyPolicy")
         if type(piv_legacy) is not bool:
             raise TypeError("expected a boolean legacy selection")
+        certificate_rule = _cms_signing_certificate_rule(allow_unchecked_signing_certificate)
         rules, count, row = _piv_requirements(required)
         crypto = self._crypto
         inputs, budget, _state, workspace = crypto._prepare_validation(
@@ -4006,7 +4223,7 @@ class _PivInventoryMixin:
         source = _entropy_source(entropy)
         self._call("piv_inventory_prove", policy._fields(), _unsigned(int(keys), 0xffffffff),
                    ffi.byref(source), _unsigned(proof_work, 0xffffffff), piv_legacy, rules, count,
-                   ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row))
+                   certificate_rule, ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row))
         return _piv_report(row, count)
 
 
@@ -5508,7 +5725,12 @@ class Crypto:
         self, name: Union[bytes, memoryview], subtree: Union[bytes, memoryview],
         limits: ParseLimits, *, scalar_capacity: int = 256, attribute_capacity: int = 32,
     ) -> bool:
-        """Check a tagged GeneralName against one complete GeneralSubtree sequence."""
+        """Check a tagged GeneralName against one complete GeneralSubtree sequence.
+
+        Matching follows TC_X509_general_name_within. A malformed name or
+        constraint raises ValueError, such as a dNSName constraint with a leading
+        period (RFC 5280 section 4.2.1.10).
+        """
         return self._x509_match(_X509Match.GENERAL_WITHIN, name, subtree, limits,
                                 scalar_capacity, attribute_capacity)
 
@@ -5607,14 +5829,29 @@ class Crypto:
         max_age_seconds: int = 0, signer_purpose: bytes = b"", signer_key_usage: int = 0,
         work: int = 200_000_000,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
+        require_no_rev_avail_evidence: bool = False,
     ) -> RevocationReport:
-        """Resolve revocation on a validated path, root-issued member first, anchor excluded."""
+        """Resolve revocation on a validated path, root-issued member first, anchor excluded.
+
+        CRL numbers rank the CRLs of one signing key. A listing in the newest CRL
+        of any key that shares the issuer name, in any applicable scope, reports
+        the member as revoked, with the earliest revocation when several apply.
+        A member with noRevAvail (RFC 9608) is skipped and reported in
+        not_available_index, unless require_no_rev_avail_evidence is true.
+
+        A member that its OCSP responder reports unknown, with no covering CRL,
+        raises ValidationError with Status.REVOCATION_UNKNOWN. A revoked member
+        outranks it. trust.max_depth and trust.initial_policies must be unset,
+        else ValueError.
+        """
         if not isinstance(delta, DeltaPolicy):
             raise TypeError("expected DeltaPolicy")
         members = _validation_spans(_validation_inputs(chain, VALIDATION_MAX_PARTS))
         evidence = _validation_spans(_validation_inputs(responses, VALIDATION_MAX_PARTS))
         records, budget, _storage, workspace = self._prepare_validation(
-            "x509_path_check_revocation", trust, at, Revocation.REQUIRED, signer_purpose,
+            "x509_path_check_revocation", trust, at,
+            Revocation.REQUIRED_FOR_ALL if require_no_rev_avail_evidence
+            else Revocation.REQUIRED, signer_purpose,
             signer_key_usage, work, compatibility)
         row = (ffi.c_size_t * 19)()
         status = self._ops["x509_path_check_revocation"](
@@ -5625,6 +5862,9 @@ class Crypto:
         _check_validation(status)
         if row[0] == _Native.X509_REVOCATION_GOOD and not row[18]:
             return RevocationReport(False, None, row[2], None, row[17])
+        if (row[0] == _Native.X509_REVOCATION_NOT_AVAILABLE and not row[18]
+                and row[1] < len(members)):
+            return RevocationReport(False, None, row[2], None, row[17], row[1])
         if row[0] != _Native.X509_REVOCATION_REVOKED or not row[18] or row[1] >= len(members):
             raise RuntimeError("invalid revocation report")
         match = CrlMatch(row[3], datetime(*row[5:11], tzinfo=timezone.utc),
@@ -5683,19 +5923,36 @@ class Crypto:
         return CardCertificateReport(path, *_borrowed_fields(encoded, row))
 
     @staticmethod
-    def _cms_request(expected_type, signer, detached, signer_index, attribute_oids, other):
+    def _cms_request(expected_type, signer, detached, signer_index, attribute_oids, other,
+                     allow_any_signer_key_usage, allow_unchecked_signing_certificate):
         if not isinstance(attribute_oids, CmsAttributeOids) or not isinstance(other, CmsOtherAttributes):
             raise TypeError("invalid CMS verification policy")
+        if not isinstance(allow_any_signer_key_usage, bool):
+            raise TypeError("expected a boolean signer keyUsage opt-out")
+        key_usage_rule = (_Host.CMS_SIGNER_KEY_USAGE_ANY if allow_any_signer_key_usage
+                          else _Host.CMS_SIGNER_KEY_USAGE_SIGNING)
+        certificate_rule = _cms_signing_certificate_rule(allow_unchecked_signing_certificate)
         parts = _validation_spans(_validation_inputs(detached, VALIDATION_MAX_PARTS))
         return _CmsRequest(_Span.borrow(expected_type), _Span.borrow(signer), parts, len(parts),
-                           _unsigned(signer_index, ffi.c_size_t(-1).value), attribute_oids, other)
+                           _unsigned(signer_index, ffi.c_size_t(-1).value), attribute_oids, other,
+                           key_usage_rule, certificate_rule)
 
     def cms_signer_verify(self, encoded: bytes, content_type: bytes, spki: bytes, data: bytes,
                           kind: CmsInput, limits: ParseLimits, *,
                           compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
                           attribute_oids: CmsAttributeOids = CmsAttributeOids.CMS,
-                          other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED) -> bool:
-        """Verify one SignerInfo under a supplied key. Check signer trust separately."""
+                          other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED,
+                          signer_certificate: bytes = b"",
+                          allow_unchecked_signing_certificate: bool = False) -> bool:
+        """Verify one SignerInfo under a supplied key. Check signer trust separately.
+
+        signer_certificate is the DER certificate holding spki. A
+        signingCertificate or signingCertificateV2 attribute must match it, and
+        without it such a signer raises NotImplementedError.
+        allow_unchecked_signing_certificate=True skips that comparison, so
+        another certificate for the same key is accepted. A
+        cmsAlgorithmProtection attribute is always compared.
+        """
         if (not isinstance(kind, CmsInput) or not isinstance(compatibility, ValidationCompatibility)
                 or not isinstance(attribute_oids, CmsAttributeOids) or not isinstance(other, CmsOtherAttributes)):
             raise TypeError("invalid CMS input or policy")
@@ -5703,7 +5960,9 @@ class Crypto:
         flags = _unsigned(int(compatibility), 0xffffffff)
         status = self._ops["cms_signer_verify"](
             _field_span(encoded), _field_span(content_type), _field_span(spki), _field_span(data),
-            kind, flags, attribute_oids, other, bounds, ffi.byref(work))
+            kind, flags, attribute_oids, other,
+            _cms_signing_certificate_rule(allow_unchecked_signing_certificate),
+            _field_span(signer_certificate), bounds, ffi.byref(work))
         return _verified(status, "CMS signer verification")
 
     def build_cms_path(self, encoded: bytes, expected_type: bytes, trust: Trust, at: datetime, *,
@@ -5712,9 +5971,22 @@ class Crypto:
                        key_usage: int = 0, work: int = 200_000_000,
                        compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
                        attribute_oids: CmsAttributeOids = CmsAttributeOids.CMS,
-                       other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED) -> CmsPath:
-        """Build the path before revocation checks. Pass ContentInfo, or SignerInfo with its digest."""
-        request = self._cms_request(expected_type, signer, detached, signer_index, attribute_oids, other)
+                       other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED,
+                       allow_any_signer_key_usage: bool = False,
+                       allow_unchecked_signing_certificate: bool = False) -> CmsPath:
+        """Build the path before revocation checks. Pass ContentInfo, or SignerInfo with its digest.
+
+        A signer certificate with keyUsage needs digitalSignature or
+        nonRepudiation (RFC 8550 section 4.4.2). allow_any_signer_key_usage=True
+        removes that rule, so an encryption or CA certificate can sign. Use it
+        only with a usage rule of your own.
+
+        A signingCertificate or signingCertificateV2 attribute must match the
+        signer certificate. allow_unchecked_signing_certificate=True skips
+        that comparison, so another certificate for the same key is accepted.
+        """
+        request = self._cms_request(expected_type, signer, detached, signer_index, attribute_oids, other,
+                                    allow_any_signer_key_usage, allow_unchecked_signing_certificate)
         sources, budget, _storage, workspace = self._prepare_validation(
             "cms_path_build", trust, at, Revocation.REQUIRED, purpose, key_usage, work, compatibility)
         message = _field_span(encoded)
@@ -5733,7 +6005,9 @@ class Crypto:
                      purpose: bytes = b"", key_usage: int = 0, work: int = 200_000_000,
                      compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
                      attribute_oids: CmsAttributeOids = CmsAttributeOids.CMS,
-                     other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED) -> CmsReport:
+                     other: CmsOtherAttributes = CmsOtherAttributes.SKIP_LISTED,
+                     allow_any_signer_key_usage: bool = False,
+                     allow_unchecked_signing_certificate: bool = False) -> CmsReport:
         """Verify a CMS signer, its certificate path and the expected content type.
 
         Pass only OID value bytes for expected_type. Supply detached content as
@@ -5742,8 +6016,18 @@ class Crypto:
 
         A rejected validation raises ValidationError. If revocation is optional,
         check the returned CmsReport.revocation_checked before relying on it.
+
+        A signer certificate with keyUsage needs digitalSignature or
+        nonRepudiation (RFC 8550 section 4.4.2). allow_any_signer_key_usage=True
+        removes that rule, so an encryption or CA certificate can sign. Use it
+        only with a usage rule of your own.
+
+        A signingCertificate or signingCertificateV2 attribute must match the
+        signer certificate. allow_unchecked_signing_certificate=True skips
+        that comparison, so another certificate for the same key is accepted.
         """
-        request = self._cms_request(expected_type, signer, detached, signer_index, attribute_oids, other)
+        request = self._cms_request(expected_type, signer, detached, signer_index, attribute_oids, other,
+                                    allow_any_signer_key_usage, allow_unchecked_signing_certificate)
         report = self._validate("cms_validate", (_Span.borrow(encoded), ffi.byref(request)),
                                 trust, at, revocation, purpose, key_usage, work, compatibility)
         return CmsReport(bool(report.revocation_checked), report.remaining)
@@ -5855,6 +6139,7 @@ class Crypto:
         contactless: bool = False, piv_legacy: bool = False,
         revocation: Revocation = Revocation.REQUIRED, work: int = 200_000_000,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
+        allow_unchecked_signing_certificate: bool = False,
     ) -> PivCardReport:
         """Check a captured inventory against explicit card requirements.
 
@@ -5862,16 +6147,19 @@ class Crypto:
         with its status word separate from the payload. Inspect the report's
         accepted flag before relying on the card. Its first_matches tuple follows
         the order of required and can contain None for unmatched requirements.
+        allow_unchecked_signing_certificate=True skips the signing-certificate
+        comparison, so another certificate for the same key is then accepted.
         """
         if type(contactless) is not bool or type(piv_legacy) is not bool:
             raise TypeError("expected boolean interface and legacy selections")
+        certificate_rule = _cms_signing_certificate_rule(allow_unchecked_signing_certificate)
         policy, count, row = _piv_requirements(required)
         pairs, data, _storage, scratch = self._piv_inventory(application, profile, responses)
         inputs, budget, _state, workspace = self._prepare_validation(
             "piv_card_check", trust, at, revocation, b"", 0, work, compatibility)
         _check_validation(self._ops["piv_card_check"](
             application, profile, contactless, piv_legacy, pairs, data, len(data), policy, count,
-            ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row)))
+            certificate_rule, ffi.byref(inputs), budget, ffi.byref(workspace), scratch, row, len(row)))
         return _piv_report(row, count)
 
     def piv_card_chuid_profile(self, application: PivApplication, profile: CardProfile, *,
@@ -5895,6 +6183,7 @@ class Crypto:
         single_digest: bool = False, unsigned_chuid: bool = False,
         revocation: Revocation = Revocation.REQUIRED, work: int = 200_000_000,
         compatibility: ValidationCompatibility = ValidationCompatibility.STRICT,
+        allow_unchecked_signing_certificate: bool = False,
     ) -> CertificateReport:
         """Validate the 9E certificate and signed CHUID before dependent objects.
 
@@ -5902,6 +6191,9 @@ class Crypto:
         biometric. Each inventory pair holds a container ID and its hash input.
         Omitting objects authenticates only the map. single_digest selects one
         entry. unsigned_chuid checks TWIC container 3002 after the whole inventory.
+        allow_unchecked_signing_certificate=True skips the signing-certificate
+        comparison of the CHUID, biometric and security object signers, so
+        another certificate for the same key is then accepted.
         """
         for value, expected in ((profile, CardProfile), (schema, ChuidProfile),
                                 (biometric_format, PivCbeffFormat), (signature_kind, PivCmsKind),
@@ -5919,7 +6211,8 @@ class Crypto:
                 _twic_reader_flag(twic_reader_policy), _Span.borrow(b"" if biometric is None else biometric),
                 biometric_format, signature_kind, require_current,
                 _Span.borrow(b"" if security is None else security), ids, values, len(entries),
-                single_digest, unsigned_chuid)
+                single_digest, unsigned_chuid,
+                _cms_signing_certificate_rule(allow_unchecked_signing_certificate))
         report = self._validate("piv_credential_validate", args, trust, at, revocation,
                                 b"", 0, work, compatibility)
         return CertificateReport(report.anchor_index, bool(report.revocation_checked), report.remaining)
@@ -6132,7 +6425,7 @@ class Crypto:
             if not isinstance(value, kind):
                 raise TypeError(f"expected a {kind.__name__}")
         bounds, work = _parse_limits(limits)
-        row = (ffi.c_size_t * _CMS_ATTRIBUTE_ENTRIES)()
+        row = (ffi.c_size_t * _Host.CMS_ATTRIBUTE_ENTRIES)()
         _cms_status(self._ops["cms_signed_attributes_read"](
             _Span.borrow(encoded), encoding, oids, other, bounds, ffi.byref(work), row, len(row)))
         return _cms_attributes(encoded, row)
@@ -6161,7 +6454,7 @@ class Crypto:
         envelope = CmsSignedData(row[0], *_borrowed_fields(encoded, row[:end], 2))
         signer = _cms_signer(encoded, row[end:end + _CMS_SIGNER_ENTRIES])
         end += _CMS_SIGNER_ENTRIES
-        attrs = _cms_attributes(signer.signed_attributes, row[end:end + _CMS_ATTRIBUTE_ENTRIES])
+        attrs = _cms_attributes(signer.signed_attributes, row[end:end + _Host.CMS_ATTRIBUTE_ENTRIES])
         certificate, = _borrowed_fields(encoded, row[-3:-1])
         match = None if row[-1] == ffi.c_size_t(-1).value else bool(row[-1])
         return PivCms(envelope, signer, attrs, certificate, match)
@@ -6371,7 +6664,13 @@ class Crypto:
 
     def lrp_eval(self, key: bytes, index: int, packed: bytes, nibbles: int,
                  *, finalize: bool = True) -> bytes:
-        """Evaluate up to 32 high-first nibbles and return the 16-byte result."""
+        """Evaluate up to 32 high-first nibbles and return the 16-byte result.
+
+        Raises:
+            ValueError: The key, index, nibble count or packed length is invalid.
+            NotImplementedError: This build lacks LRP.
+            RuntimeError: AES failed.
+        """
         if not 0 <= nibbles <= 32 or not isinstance(finalize, bool):
             raise ValueError("invalid LRP evaluation parameters")
         result = (ffi.c_uint8 * 16)()
@@ -6381,13 +6680,26 @@ class Crypto:
 
     def lrp_crypt(self, key: bytes, index: int, counter: int, direction: CipherDirection,
                   data: bytearray) -> None:
-        """Apply LRICB to whole blocks in place using the supplied starting counter."""
+        """Apply LRICB to whole blocks in place using the supplied starting counter.
+
+        Raises:
+            ValueError: The key, index, direction or data length is invalid. data is unchanged.
+            OverflowError: A block would need a counter above 2**32 - 1. data is unchanged.
+            NotImplementedError: This build lacks LRP.
+            RuntimeError: AES failed. data is wiped.
+        """
         output = _destination(data, allow_empty=True)
         _check(self._ops["lrp_crypt"](_field_span(key), _uint32(index), _uint32(counter),
                                       _uint32(direction), output, ffi.sizeof(output)), "LRICB")
 
     def lrp_cmac(self, key: bytes, index: int, data: bytes) -> bytes:
-        """Return a full 16-byte AN12304 CMAC."""
+        """Return a full 16-byte AN12304 CMAC.
+
+        Raises:
+            ValueError: The key or index is invalid.
+            NotImplementedError: This build lacks LRP.
+            RuntimeError: AES failed.
+        """
         result = (ffi.c_uint8 * 16)()
         _check(self._ops["lrp_cmac"](_field_span(key), _uint32(index), _field_span(data),
                                      result, len(result)), "LRP-CMAC")
@@ -7125,11 +7437,19 @@ class Crypto:
 
     def verify_rsa_v15(self, algorithm: Digest, modulus: bytes, exponent: bytes,
                        digest: bytes, signature: bytes) -> bool:
-        """Verify a PKCS #1 v1.5 digest using minimal unsigned big-endian key components."""
+        """Verify a PKCS #1 v1.5 digest using minimal unsigned big-endian key components.
+
+        Raises NotImplementedError for a modulus size the library build lacks,
+        such as 8192 bits without TC_RSA_ENABLE_VERIFY_8192.
+        """
         return self._verify_rsa(_Host.RSA_V15, algorithm, modulus, exponent, digest, signature, 0, 0)
 
     def verify_rsa_pss(self, algorithm: Digest, modulus: bytes, exponent: bytes, digest: bytes,
                        signature: bytes, *, mgf_hash: Digest, salt_length: int) -> bool:
-        """Verify a PSS digest with the protocol's MGF1 hash and exact salt length in bytes."""
+        """Verify a PSS digest with the protocol's MGF1 hash and exact salt length in bytes.
+
+        Raises NotImplementedError for a modulus size the library build lacks,
+        such as 8192 bits without TC_RSA_ENABLE_VERIFY_8192.
+        """
         return self._verify_rsa(_Host.RSA_PSS, algorithm, modulus, exponent, digest, signature,
                                 *_pss_options(mgf_hash, salt_length))

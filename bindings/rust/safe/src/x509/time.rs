@@ -81,7 +81,8 @@ impl UtcTime {
         tc_capability = "x509-crl-read",
         tc_capability = "x509-crl-index",
         tc_capability = "x509-ocsp-read",
-        tc_capability = "x509-ocsp-verify"
+        tc_capability = "x509-ocsp-verify",
+        tc_x509_anchor_read
     ))]
     pub(crate) fn from_native_ref(time: &sys::TC_X509_time) -> Result<Self, Error> {
         Ok(Self {
@@ -98,7 +99,8 @@ impl UtcTime {
         tc_x509_time,
         tc_x509_path,
         tc_x509_certificate_native,
-        tc_capability = "x509-ocsp-verify"
+        tc_capability = "x509-ocsp-verify",
+        tc_x509_store_snapshot
     ))]
     pub(crate) fn native(self) -> sys::TC_X509_time {
         sys::TC_X509_time {

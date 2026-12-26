@@ -6,7 +6,8 @@
  * Standards: RFC 8017, FIPS 186-5 appendices A.1 and C.
  * Configuration: TC_ENABLE_RSA, TC_RSA_ENABLE_1024/2048/3072/4096 and
  * TC_RSA_SMALL. RSA-1024 is disabled by default.
- * Limitations: two-prime keys of 1024, 2048, 3072 or 4096 bits.
+ * Limitations: two-prime keys of 1024, 2048, 3072 or 4096 bits. Signature
+ * verification can add 8192 bits (TC_RSA_ENABLE_VERIFY_8192).
  * Contracts: docs/api.md, including its TC_work_budget units.
  * Guide: docs/rsa.md. */
 #ifndef TINY_CRYPTO_RSA_H_
@@ -26,8 +27,15 @@ typedef uint32_t TC_RSA_word;
 
 /* Individually enabled moduli are 1024, 2048, 3072 and 4096 bits. Size caller
  * storage that holds a modulus-length value, such as an encoded message or a
- * signature, from TC_RSA_MAX_MODULUS_BYTES. */
-#if TC_RSA_ENABLE_4096
+ * signature, from TC_RSA_MAX_MODULUS_BYTES.
+ *
+ * TC_RSA_ENABLE_VERIFY_8192, off by default, adds 8192-bit moduli to signature
+ * verification: TC_RSA_verify_v15_digest, TC_RSA_verify_pss_digest, their
+ * prepared forms and TC_RSA_prepare_public_key. Every other operation returns
+ * TC_RSA_UNSUPPORTED for them. The maximum below then becomes 8192 bits. */
+#if TC_RSA_ENABLE_VERIFY_8192
+#define TC_RSA_MAX_MODULUS_BITS 8192u
+#elif TC_RSA_ENABLE_4096
 #define TC_RSA_MAX_MODULUS_BITS 4096u
 #elif TC_RSA_ENABLE_3072
 #define TC_RSA_MAX_MODULUS_BITS 3072u
@@ -51,7 +59,8 @@ typedef uint32_t TC_RSA_word;
  *   TC_RSA_LIMIT        a caller output buffer shorter than required, then
  *                       too little workspace, RNG attempts or work.
  *   TC_RSA_UNSUPPORTED  a modulus size, hash or option the build does not
- *                       implement.
+ *                       implement, including a modulus length in bits that
+ *                       is no multiple of 8.
  *
  * The arithmetic finds a representative at or above the modulus and returns
  * TC_RSA_INVALID after the limit checks pass. Output buffers larger than
@@ -196,9 +205,12 @@ typedef enum {
 } TC_RSA_operation;
 /* Shared conventions for the functions below. modulus_bytes is k, the key's
  * modulus length. Keys use unsigned, minimal big-endian magnitudes without a
- * DER sign octet. A modulus other than 1024, 2048, 3072 or 4096 bits returns
- * UNSUPPORTED. An even modulus, a modulus without its top bit, or an
- * exponent that is even, below 3 or at least the modulus returns INVALID.
+ * DER sign octet. A modulus other than 1024, 2048, 3072 or 4096 bits (and
+ * 8192 in verification with TC_RSA_ENABLE_VERIFY_8192) returns UNSUPPORTED.
+ * That includes one whose length in bytes is enabled with the top bit clear,
+ * such as a 2047-bit modulus. An even modulus, a modulus with a leading zero
+ * byte, or an exponent that is even, below 3 or at least the modulus returns
+ * INVALID.
  * Workspaces are aligned TC_RSA_word arrays sized with TC_RSA_workspace_words
  * or the *_WORKSPACE_WORDS macros, exclusive to one call and disjoint from
  * every input, output and metadata object. Used scratch is wiped before

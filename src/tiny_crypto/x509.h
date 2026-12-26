@@ -95,8 +95,10 @@ typedef struct {
  * encoding that fits its algorithm, unique extension OIDs (section 4.2), a
  * critical subjectAltName for an empty subject (section 4.1.2.6), and the
  * syntax of the basicConstraints, keyUsage, subjectAltName and
- * issuerAltName values. Interpret other extension values according to
- * their OIDs. Validate signatures, paths, revocation and time before
+ * issuerAltName values. The value of an extension under id-ce (2.5.29) or
+ * id-pe (1.3.6.1.5.5.7.1) must be one complete DER element. Any other value
+ * is returned unread and may hold arbitrary bytes. Interpret other extension
+ * values according to their OIDs. Validate signatures, paths, revocation and time before
  * accepting the certificate.
  *
  * The serial span keeps the DER INTEGER content, including any sign octet.
@@ -356,7 +358,9 @@ TC_X509_issuer_check(const TC_X509_certificate* certificate, TC_bytes issuer_nam
                      const TC_X509_name_workspace* workspace, size_t* work);
 #endif
 
-/** Extension identifier, critical flag and encoded value borrowed from the certificate. */
+/** Extension identifier, critical flag and extnValue contents borrowed from the
+ * certificate. The value of an extension you do not recognize may be any
+ * bytes, so check its syntax before decoding it. */
 typedef struct {
   TC_bytes oid, value;
   int critical;
@@ -466,7 +470,9 @@ typedef struct {
  * and mask (8 or 32 bytes). Distances above UINT32_MAX return LIMIT, and an
  * explicit minimum of zero returns INVALID because DER omits the DEFAULT. RFC
  * 5280 path validation requires minimum zero and maximum absent. This decoder
- * retains other encoded values. limits cover contents alone. frames need one
+ * retains other encoded values. A base may be a zero-length dNSName, which
+ * holds every DNS name, or a zero-length rfc822Name, which name checks report
+ * as INVALID against an email name. limits cover contents alone. frames need one
  * entry per constructed level inside one GeneralSubtree. Binding, budget,
  * borrowing and failure rules match the GeneralNames reader. */
 typedef struct {
@@ -483,13 +489,44 @@ TC_TLV_result TC_X509_general_subtree_next(TC_X509_general_subtrees_reader* read
                                            TC_X509_general_subtree* out);
 #endif
 #if TC_X509_NAME_SELECTED(GENERAL_WITHIN)
-/** Test a decoded name against one subtree. Different name forms do not match,
+/** Test a decoded name against one subtree of a name constraint.
+ * Warning: this is unsuitable as a hostname check. Under constraint rules
+ * example.com also covers a.example.com. To identify a peer, compare names
+ * exactly as RFC 9525 section 6 describes (see docs/x509-path.md).
+ *
+ * Different name forms do not match,
  * except SmtpUTF8Mailbox otherName follows rfc822Name constraints (RFC 9598).
- * Supports directoryName, dNSName, rfc822Name, URI and CIDR iPAddress ranges.
- * DNS constraints include the base domain. A leading dot restricts them to
- * proper subdomains. Email constraints match an exact host, or proper
- * subdomains with a leading dot (RFC 9549). Mailbox-specific constraints and
- * address literals return UNSUPPORTED, as do DNS wildcards, other forms and
+ * Supports directoryName, dNSName, rfc822Name, URI, CIDR iPAddress ranges and
+ * the SRVName otherName.
+ *
+ * otherName compares the type-id first. A subtree of another type-id does not
+ * apply: *matched is 0, and name_constraints_check does not count it as a
+ * permitted subtree for the name. SRVName (1.3.6.1.5.5.7.8.7) follows RFC 4985
+ * section 4: a constraint gives "_service.domain", "_service" or "domain". The
+ * service compares ignoring case and the domain holds its subdomains. No other
+ * type-id has a published comparison rule, so a name under a subtree of its own
+ * type returns UNSUPPORTED. This includes the user principal name and the
+ * FASC-N. The PIV and TWIC FASC-N type-ids (TWIC Part 2 v5 section 6) count as
+ * one type in every build.
+ *
+ * DNS constraints include the base domain and its subdomains. A dNSName
+ * constraint with a leading dot is INVALID, because RFC 5280 section 4.2.1.10
+ * gives that form to URI and email constraints only.
+ *
+ * A dNSName "*.parent" stands for every name one label below parent (RFC 9525
+ * section 6.3). RFC 5280 leaves wildcards under constraints undefined, so the
+ * library takes the defensive reading: *matched is 1 when parent is the base or
+ * below it, 0 when no such name is inside, and the result is UNSUPPORTED when
+ * the base is one label below parent, which holds only some of them.
+ * TC_X509_name_constraints_check resolves that case by list: it fails a
+ * permitted list and counts as a match in an excluded list. "*" anywhere else
+ * in a name is UNSUPPORTED, and "*" in a constraint is INVALID.
+ *
+ * Email constraints match an exact host, or proper
+ * subdomains with a leading dot (RFC 9549). Constraints that name one mailbox,
+ * such as user@example.com, are deprecated by RFC 9549 section 2.2 and are not
+ * supported: a well-formed one returns UNSUPPORTED for every email name, and a
+ * malformed one INVALID. Address literals return UNSUPPORTED, as do other wildcards, other forms and
  * non-default distances. URI constraints use the email host/domain rules.
  * Missing authority hosts and IP-literal hosts return INVALID.
  * Percent-encoded unreserved host characters are decoded for matching, and
@@ -522,7 +559,8 @@ typedef struct {
 #if TC_X509_NAME_SELECTED(CONSTRAINTS_CHECK)
 /** Check one decoded name against one certificate's constraint lists. A name
  * must match at least one permitted subtree of its form, if any, and no
- * excluded subtree. Both lists are fully parsed. Empty spans mean no
+ * excluded subtree. A wildcard dNSName needs one permitted subtree holding all
+ * of its names and no excluded subtree holding any of them. Both lists are fully parsed. Empty spans mean no
  * constraints. Apply each issuer's lists separately to intersect their
  * permitted sets. names is needed only for directoryName. Input, scratch,
  * work and permitted must be disjoint. *permitted receives 1 or 0 (RFC 5280

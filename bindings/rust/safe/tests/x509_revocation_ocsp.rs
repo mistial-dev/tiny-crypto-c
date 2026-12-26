@@ -111,6 +111,7 @@ fn options(at: UtcTime) -> Options<'static> {
         order_policy: OrderPolicy::ThisUpdate,
         clock_skew_seconds: 300,
         max_age_seconds: 0,
+        require_no_rev_avail_evidence: false,
     }
 }
 
@@ -367,6 +368,15 @@ fn resolves_per_member_coverage_and_delegate_revocation() {
             true,
             false,
             Ok(Decision::Good),
+        ),
+        // Without a CRL for the certificate, "unknown" is its own outcome.
+        (
+            "target",
+            "content_signer_unknown",
+            content_at,
+            false,
+            false,
+            Err(Error::RevocationUnknown),
         ),
     ] {
         let der = fixture(&format!("ocsp/icam/{target}.der"));

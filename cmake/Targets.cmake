@@ -83,6 +83,10 @@ set(tc_target_mrtd
 
 set(tc_target_features ${tc_target_${TINY_CRYPTO_TARGET}} ${tc_platform_features})
 
+# Features that no target selects, full included. AUTO leaves them off and an
+# explicit ON is accepted under full.
+set(tc_opt_in_features TC_ENABLE_ED25519 TC_ENABLE_ED448)
+
 # Switches an application target decides. Tuning options such as
 # TC_AES_SBOX_MODE, TC_EC_SMALL and TC_RSA_SMALL stay with the resource
 # profile.
@@ -109,6 +113,8 @@ function(tc_target_default macro output)
          ((TINY_CRYPTO_TARGET STREQUAL "twic" OR TINY_CRYPTO_TARGET STREQUAL "full") AND
           macro IN_LIST tc_twic_required_selectors))
     set(${output} 1 PARENT_SCOPE)
+  elseif(TINY_CRYPTO_TARGET STREQUAL "full" AND macro IN_LIST tc_opt_in_features)
+    set(${output} "" PARENT_SCOPE)
   elseif(NOT macro MATCHES "${tc_target_switch_pattern}")
     set(${output} "" PARENT_SCOPE)
   elseif(TINY_CRYPTO_TARGET STREQUAL "full" OR macro IN_LIST tc_target_features)

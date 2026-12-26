@@ -121,7 +121,8 @@ int main(int argc, char** argv)
     return 2;
 
   const TC_RSA_workspace rsa = {rsa_words, sizeof rsa_words / sizeof rsa_words[0]};
-  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   TC_CMS_path_options options = {0};
   options.path.at = at;
   options.path.parsing = limits;
@@ -137,8 +138,8 @@ int main(int argc, char** argv)
   TC_X509_path_options crl_policy = options.path;
   crl_policy.key_usage = TC_KEY_USAGE_CRL_SIGN;
   crl_policy.flags = 0;
-  const TC_CMS_revocation_policy revocation = {&index, &crl_policy, OBJECT_BYTES,
-                                               TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER};
+  const TC_CMS_revocation_policy revocation = {
+      &index, &crl_policy, OBJECT_BYTES, TC_X509_CRL_COMPLETE_ONLY, TC_X509_CRL_ORDER_NUMBER, 0};
   static const uint8_t id_data[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 7, 1};
   const TC_CMS_validation_request request = {encoded, 0, {id_data, sizeof id_data},
                                              NULL,    0, {NULL, 0}};

@@ -625,6 +625,21 @@ jobs:
             fi
           done
 
+      - name: Measure the embedded programs and link the Pico example
+        if: env.TC_PRE_RELEASE == 'true'
+        env:
+          PICO_SDK_PATH: ${{ github.workspace }}/build-tools/pico-sdk
+        run: |
+          riscv_gcc=$(find "$RUNNER_TEMP/pico-riscv" -name riscv32-pico-elf-gcc -type f -print -quit)
+          test -x "$riscv_gcc"
+          python3 tools/measure_embedded_sizes.py --run --riscv-cc "$riscv_gcc" \
+            --target rp2350-arm --target stm32wb55 --target rp2350-riscv
+          cmake -S examples/pico -B build/pico2-arm -DPICO_NO_PICOTOOL=1
+          cmake --build build/pico2-arm
+          cmake -S examples/pico -B build/pico2-riscv -DPICO_NO_PICOTOOL=1 \
+            -DPICO_PLATFORM=rp2350-riscv -DPICO_TOOLCHAIN_PATH="$(dirname "$riscv_gcc")"
+          cmake --build build/pico2-riscv
+
   rust-archives:
     if: github.event_name == 'workflow_dispatch' && inputs.pre_release
     runs-on: ubuntu-latest

@@ -4,8 +4,13 @@
 #include "tlv_internal.h"
 #if TC_X509_NEEDS_PATH_SEARCH
 #include "pki_internal.h"
+#include "internal.h"
 #include "pki_names_internal.h"
 #include "x509_path_internal.h"
+#include "x509_prefix_internal.h"
+#include "x509_strength_internal.h"
+#include "x509_signature_internal.h"
+#include "pki_status_internal.h"
 #include "pki_storage_internal.h"
 #include "pki_source_internal.h"
 
@@ -16,6 +21,9 @@ typedef struct {
   size_t* work;
   size_t initial_work;
   TC_X509_path_status failure;
+  /* Certificates per path in this round, and whether a longer path exists. */
+  size_t bound;
+  uint8_t deeper;
 } path_search;
 
 static TC_TLV_result search_read(const path_search* search, TC_bytes encoded,
@@ -26,40 +34,6 @@ static TC_TLV_result search_read(const path_search* search, TC_bytes encoded,
   if (tc_pki_work_charge(search->work, encoded.length) != TC_TLV_OK)
     return TC_TLV_LIMIT;
   return tc_x509_read(encoded, &search->options->parsing, &parser, certificate);
-}
-
-/* Read only the fixed TBSCertificate prefix needed to locate the subject,
- * so name matching can skip a full parse. Any framing error falls back to
- * tc_x509_read, which owns error status. */
-static TC_TLV_result search_subject(TC_bytes encoded, const TC_TLV_limits* limits,
-                                    TC_bytes* subject)
-{
-  TC_TLV_element element;
-  TC_TLV_reader outer, tbs;
-  TC_TLV_result result;
-  if (limits->max_depth < 3 || limits->max_elements < 8)
-    return TC_TLV_LIMIT;
-  result = tc_tlv_read_definite(encoded, TC_TLV_DER, limits, &element);
-  if (result != TC_TLV_OK)
-    return result;
-  if (!tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE) || element.encoded.length != encoded.length)
-    return TC_TLV_INVALID;
-  if ((result = tc_tlv_reader_init(&outer, element.value, TC_TLV_DER, limits)) != TC_TLV_OK ||
-      (result = tc_pki_field(&outer, TC_ASN1_SEQUENCE, &element)) != TC_TLV_OK ||
-      (result = tc_tlv_reader_init(&tbs, element.value, TC_TLV_DER, limits)) != TC_TLV_OK ||
-      (result = tc_tlv_next(&tbs, &element)) != TC_TLV_OK)
-    return result;
-  /* Skip the optional version, then serialNumber. */
-  if (tc_tlv_tag_is(&element, 0xa0) && (result = tc_tlv_next(&tbs, &element)) != TC_TLV_OK)
-    return result;
-  if (!tc_tlv_tag_is(&element, 2))
-    return TC_TLV_INVALID;
-  /* signature, issuer, validity, subject. */
-  for (unsigned field = 0; field < 4; ++field)
-    if ((result = tc_pki_field(&tbs, TC_ASN1_SEQUENCE, &element)) != TC_TLV_OK)
-      return result;
-  *subject = element.encoded;
-  return TC_TLV_OK;
 }
 
 /* Map a caller-supplied source's result. A source must not add work, and
@@ -121,7 +95,7 @@ static TC_X509_path_status search_try_anchor(path_search* search, TC_X509_search
   if (status != TC_X509_PATH_VALID)
     return status;
   TC_X509_search_report found;
-  status = tc_x509_path_validate_anchor(path, depth, &trust, search->options, search->validation,
+  status = tc_x509_path_validate_anchor(path, depth, &trust, search->options, search->validation, 1,
                                         search->work, &found.validation);
   if (status == TC_X509_PATH_ERROR)
     return status;
@@ -137,21 +111,72 @@ static TC_X509_path_status search_try_anchor(path_search* search, TC_X509_search
   return TC_X509_PATH_VALID;
 }
 
-/* Compare encodings so duplicate records under distinct entry IDs cannot form cycles. */
-static TC_X509_path_status search_check_cycle(TC_bytes candidate, const TC_bytes* path,
-                                              size_t depth, size_t* work)
+/* Reject a candidate that would form a loop. RFC 4158 section 5.2 has a
+ * subject name and key pair appear once in a path, because cutting the part
+ * between two of them leaves a shorter path. Renewed cross-certificates
+ * otherwise multiply the paths to try. The target may share its name and key
+ * with an issuer, as a cross-certificate does, so only a copy of it is a loop.
+ * path[depth - 1] is the target. */
+static TC_X509_path_status search_check_loop(path_search* search,
+                                             const TC_X509_certificate* candidate,
+                                             const TC_bytes* path, size_t depth)
 {
   for (size_t i = 0; i < depth; ++i) {
-    if (tc_pki_work_charge(work, 1) != TC_TLV_OK)
+    TC_bytes compared = candidate->encoded, held = path[i];
+    /* A failed read leaves the empty spans, and name matching needs a full parse. */
+    tc_x509_prefix below = {{NULL, 0}, {NULL, 0}, {NULL, 0}, {NULL, 0}};
+    if (i + 1 < depth &&
+        tc_x509_prefix_read(path[i], &search->options->parsing, &below) == TC_TLV_OK) {
+      compared = candidate->spki;
+      held = below.spki;
+    }
+    if (tc_pki_work_charge(search->work, 1) != TC_TLV_OK)
       return TC_X509_PATH_LIMIT;
-    if (candidate.length != path[i].length)
+    if (compared.length != held.length)
       continue;
-    if (tc_pki_work_charge(work, candidate.length) != TC_TLV_OK)
+    if (tc_pki_work_charge(search->work, held.length) != TC_TLV_OK)
       return TC_X509_PATH_LIMIT;
-    if (tc_pki_equal(candidate, path[i]))
+    if (!tc_pki_equal(compared, held))
+      continue;
+    if (!below.subject.data)
       return TC_X509_PATH_INVALID;
+    const TC_X509_path_status same = search_match(search, candidate->subject, below.subject);
+    if (same != TC_X509_PATH_INVALID)
+      return same == TC_X509_PATH_VALID ? TC_X509_PATH_INVALID : same;
   }
   return TC_X509_PATH_VALID;
+}
+
+/* Verify the certificate below with a candidate's key before going deeper.
+ * A certificate that only shares the issuer's name then costs one signature
+ * check, where following it would multiply the paths to try (issue #120).
+ * Final validation skips the signatures checked here. frame->verified keeps
+ * the last candidate that passed, so the next round skips it too. */
+static TC_NOINLINE TC_X509_path_status search_check_signature(path_search* search, TC_bytes encoded,
+                                                              const TC_X509_public_key* key)
+{
+  const TC_X509_path_options* options = search->options;
+  /* Apply the key and hash strength rules. */
+  tc_x509_strength_guard guard;
+  const TC_X509_signature_provider* signatures =
+      tc_x509_strength_guard_bind(&guard, &options->signatures, options->flags);
+  /* Validation refills this entry, and it needs one for the target anyway. */
+  TC_X509_certificate* below = search->validation->certificates;
+  if (!below || !search->validation->certificate_capacity)
+    return search_reject(search, TC_TLV_LIMIT);
+  TC_TLV_result result = search_read(search, encoded, below);
+  if (result == TC_TLV_OK)
+    result =
+        tc_pki_signature_status(tc_x509_signature_verify(below, key, signatures, search->work));
+  return result == TC_TLV_OK ? TC_X509_PATH_VALID : search_reject(search, result);
+}
+
+static size_t search_path_bytes(const TC_bytes* path, size_t depth)
+{
+  size_t bytes = 0;
+  while (depth--)
+    bytes += path[depth].length; /* At most max_input, checked on each addition. */
+  return bytes;
 }
 
 static TC_X509_path_status search_try_candidate(path_search* search, TC_X509_search_frame* frame,
@@ -167,16 +192,19 @@ static TC_X509_path_status search_try_candidate(path_search* search, TC_X509_sea
     return status;
   if (!candidate.data || !candidate.length)
     return TC_X509_PATH_ERROR;
-  status = search_check_cycle(candidate, path, depth, search->work);
-  if (status != TC_X509_PATH_VALID)
-    return status;
-  TC_bytes subject;
+  /* Name matching reads the prefix, so most candidates skip a full parse. Any
+   * framing error falls back to search_read, which owns error status. */
+  tc_x509_prefix prefix;
   const int have_subject =
-      search_subject(candidate, &search->options->parsing, &subject) == TC_TLV_OK;
+      tc_x509_prefix_read(candidate, &search->options->parsing, &prefix) == TC_TLV_OK;
   if (have_subject) {
-    status = search_match(search, frame->issuer, subject);
+    status = search_match(search, frame->issuer, prefix.subject);
     if (status != TC_X509_PATH_VALID)
       return status;
+  }
+  if (depth == search->bound && depth < capacity) {
+    search->deeper = 1; /* The next round reads and verifies this candidate. */
+    return TC_X509_PATH_INVALID;
   }
   TC_X509_certificate certificate;
   result = search_read(search, candidate, &certificate);
@@ -187,12 +215,53 @@ static TC_X509_path_status search_try_candidate(path_search* search, TC_X509_sea
     if (status != TC_X509_PATH_VALID)
       return status;
   }
-  if (depth == capacity || candidate.length > search->options->max_input - frame->bytes)
+  status = search_check_loop(search, &certificate, path, depth);
+  const int verified = frame->verified == frame->candidate; /* Both count from 1 here. */
+  if (status == TC_X509_PATH_VALID && !verified)
+    status = search_check_signature(search, path[0], &certificate.public_key);
+  if (status != TC_X509_PATH_VALID)
+    return status;
+  if (depth == capacity ||
+      candidate.length > search->options->max_input - search_path_bytes(path, depth))
     return search_reject(search, TC_TLV_LIMIT);
-  /* The path grows toward the start of its array, frames toward the end. */
+  frame->verified = frame->candidate;
+  /* The path grows toward the start of its array, frames toward the end. The
+   * next frame keeps its verified candidate while the path below is the same. */
   path[-1] = candidate;
-  frame[1] = (TC_X509_search_frame){0, 0, frame->bytes + candidate.length, certificate.issuer};
+  frame[1] = (TC_X509_search_frame){0, 0, verified ? frame[1].verified : 0, certificate.issuer};
   return TC_X509_PATH_VALID;
+}
+
+/* Try every path of search->bound certificates, target included. INVALID when
+ * none is valid. */
+static TC_X509_path_status search_round(path_search* search,
+                                        const TC_X509_search_workspace* storage, size_t capacity,
+                                        TC_X509_search_report* out)
+{
+  const TC_X509_store_source* source = search->source;
+  size_t depth = 1;
+  while (depth) {
+    TC_X509_search_frame* frame = &storage->frames[depth - 1];
+    TC_bytes* path = storage->path + capacity - depth;
+    TC_X509_path_status status = TC_X509_PATH_INVALID;
+    if (tc_pki_work_charge(search->work, 1) != TC_TLV_OK)
+      return TC_X509_PATH_LIMIT;
+    if (depth == search->bound && frame->anchor < source->anchor_count) {
+      status = search_try_anchor(search, frame, path, depth, out);
+      if (status == TC_X509_PATH_VALID)
+        return status;
+    } else if (frame->candidate < source->candidate_count &&
+               !(depth == search->bound && search->deeper)) {
+      status = search_try_candidate(search, frame, path, depth, capacity);
+      if (status == TC_X509_PATH_VALID)
+        ++depth;
+    } else {
+      --depth;
+    }
+    if (status != TC_X509_PATH_VALID && status != TC_X509_PATH_INVALID)
+      return status;
+  }
+  return TC_X509_PATH_INVALID;
 }
 
 TC_X509_path_status tc_x509_path_search_source(TC_bytes target, const TC_X509_store_source* source,
@@ -214,34 +283,26 @@ TC_X509_path_status tc_x509_path_search_source(TC_bytes target, const TC_X509_st
     return TC_X509_PATH_INVALID;
   if (target.length > options->max_input)
     return TC_X509_PATH_LIMIT;
-  path_search context = {source, options, validation, work, *work, TC_X509_PATH_INVALID};
+  path_search context = {source, options, validation, work, *work, TC_X509_PATH_INVALID, 0, 1};
   {
     TC_X509_certificate certificate;
     TC_TLV_result parsed = search_read(&context, target, &certificate);
     if (parsed != TC_TLV_OK)
       return tc_x509_path_status(parsed);
     search->path[capacity - 1] = target;
-    search->frames[0] = (TC_X509_search_frame){0, 0, target.length, certificate.issuer};
+    /* Zero marks no candidate as verified, since verified counts from 1. */
+    search->frames[0] = (TC_X509_search_frame){0, 0, 0, certificate.issuer};
   }
-  size_t depth = 1;
-  while (depth) {
-    TC_X509_search_frame* frame = &search->frames[depth - 1];
-    TC_bytes* path = search->path + capacity - depth;
-    if (tc_pki_work_charge(work, 1) != TC_TLV_OK)
-      return TC_X509_PATH_LIMIT;
-    if (frame->anchor < source->anchor_count) {
-      TC_X509_path_status status = search_try_anchor(&context, frame, path, depth, out);
-      if (status != TC_X509_PATH_INVALID)
-        return status;
-    } else if (frame->candidate < source->candidate_count) {
-      TC_X509_path_status status = search_try_candidate(&context, frame, path, depth, capacity);
-      if (status == TC_X509_PATH_VALID)
-        ++depth;
-      else if (status != TC_X509_PATH_INVALID)
-        return status;
-    } else {
-      --depth;
-    }
+  /* Shorter paths first. Anyone can certify a CA's public key again, and the
+   * certificates above such a copy multiply the longer paths (issue #120). */
+  while (context.deeper && context.bound < capacity) {
+    TC_X509_path_status status;
+    ++context.bound;
+    context.deeper = 0;
+    search->frames[0].anchor = search->frames[0].candidate = 0;
+    status = search_round(&context, search, capacity, out);
+    if (status != TC_X509_PATH_INVALID)
+      return status;
   }
   return context.failure;
 }

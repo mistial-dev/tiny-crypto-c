@@ -45,7 +45,8 @@ MAX_PROSE_COLUMNS = 100
 # it leaves off.
 SNIPPET_DEFINITIONS = ("-DTC_RESOURCE_PROFILE=3", "-DTC_DES_ENABLE_ISO9797=1")
 # README.md cell text for an AUTO value that follows another feature.
-FOLLOWED_LABELS = {"TC_ENABLE_SCP": "SCP",
+FOLLOWED_LABELS = {
+    "TC_ENABLE_ML_DSA": "ML-DSA","TC_ENABLE_SCP": "SCP",
                    **{f"TC_SCP_ENABLE_{protocol}": f"SCP{protocol}"
                       for protocol in ("01", "02", "03", "11")},
                    "TC_ENABLE_TRUST_ANCHOR_FORMAT": "format", "TC_ENABLE_EC": "EC",
@@ -464,6 +465,16 @@ class DocumentationTests(unittest.TestCase):
                             header.name + " lacks a module block linking docs/api.md")
             for guide in re.findall(r"docs/[\w.-]+\.md", text):
                 self.assertTrue((ROOT / guide).exists(), header.name + " names missing " + guide)
+
+    def test_documented_mldsa_work(self):
+        """The documented signature_work minimums match tc_mldsa_verify_work."""
+        asserted = re.search(r"expected_units = set == 44 \? (\d+) : set == 65 \? (\d+) : (\d+);",
+                             (ROOT / "tests/mldsa/verify.c").read_text())
+        self.assertIsNotNone(asserted)
+        minimums = "%s, %s and %s" % asserted.groups()
+        for name in ("src/tiny_crypto/x509_crypto.h", "docs/x509-crypto.md"):
+            text = " ".join((ROOT / name).read_text().replace("\n *", "\n").split())
+            self.assertIn("at least " + minimums, text, name)
 
     def test_configuration_lists_every_option(self):
         rows = configuration_option_rows()

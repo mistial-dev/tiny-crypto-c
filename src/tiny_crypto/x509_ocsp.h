@@ -69,7 +69,8 @@ TC_TLV_result TC_X509_ocsp_response_read(TC_bytes encoded, const TC_TLV_limits* 
 
 /** Findings from checking the responder, target certificate and freshness of the reply. */
 typedef struct {
-  /* TC_X509_REVOCATION_GOOD or TC_X509_REVOCATION_REVOKED. */
+  /* TC_X509_REVOCATION_GOOD, TC_X509_REVOCATION_REVOKED or
+   * TC_X509_REVOCATION_UNKNOWN. Accept a certificate only for GOOD. */
   TC_X509_revocation_status status;
   TC_X509_time produced_at, this_update, next_update;
   int has_next_update;
@@ -88,13 +89,25 @@ typedef struct {
   int responder_nocheck;
 } TC_X509_ocsp_report;
 
+/** How a response without the expected nonce is treated. */
+typedef enum {
+  /* The response must echo expected_nonce. The default. */
+  TC_X509_OCSP_NONCE_REQUIRED,
+  /* A response without a nonce is accepted, and a different nonce is still
+   * INVALID. For responders that send pre-produced responses (RFC 9919
+   * section 5). An older response without a nonce can then be replayed for as
+   * long as the time checks accept it, so bound that with max_age_seconds. */
+  TC_X509_OCSP_NONCE_OPTIONAL
+} TC_X509_ocsp_nonce_mode;
+
 /** Target identity, response and trust inputs for verifying an OCSP reply. */
 typedef struct {
   /* A complete DER OCSPResponse and the certificate it should cover. */
   TC_bytes response;
   TC_bytes certificate;
   /* Empty, or the 32..128 byte nonce sent in the request (RFC 9654 2.1).
-   * When present, the response must echo it. */
+   * When present, the response is checked against it as nonce_mode says.
+   * When empty, any nonce in the response is ignored. */
   TC_bytes expected_nonce;
   /* The issuer name and key must come from the already validated path. */
   const TC_X509_trust_anchor* issuer;
@@ -115,6 +128,11 @@ typedef struct {
    * and each certificate. */
   const TC_TLV_limits* parsing;
   const TC_X509_signature_provider* signatures;
+  /* TC_X509_PATH_EXCEPTIONS bits for the response signature and the delegated
+   * responder's path. Zero keeps the default checks. Other bits return
+   * ARGUMENT. */
+  unsigned path_flags;
+  TC_X509_ocsp_nonce_mode nonce_mode;
 } TC_X509_ocsp_verify_request;
 
 #if TC_X509_NEEDS_OCSP_VERIFY
@@ -135,8 +153,8 @@ typedef struct {
  * A response is accepted when the issuer signed it, or when a delegate
  * signed it that matches the ResponderID and validates as a path below the
  * issuer at time.at with time.clock_skew_seconds, with id-kp-OCSPSigning in
- * its extended key usage and digitalSignature in a present key usage
- * (RFC 6960 4.2.2.2). The issuer acts as a bare trust anchor: the delegate
+ * its extended key usage and, in a present key usage, digitalSignature or
+ * nonRepudiation (RFC 5280 section 4.2.1.3, RFC 6960 4.2.2.2). The issuer acts as a bare trust anchor: the delegate
  * check omits the anchor's CertPathControls and the constraints of
  * certificates above the issuer. TC_X509_path_check_revocation applies them
  * (RFC 5937 section 3.1). The result names that delegate and reports
@@ -144,21 +162,31 @@ typedef struct {
  * delegate's own revocation status, using responder_nocheck for RFC 6960
  * 4.2.2.2.1. An authenticated REVOKED status remains revocation evidence.
  *
- * OK: the response is authenticated, fresh and echoes a present nonce, and
- *   out->status is GOOD or REVOKED.
+ * OK: the response is authenticated, fresh and satisfies nonce_mode, and
+ *   out->status is GOOD, REVOKED or UNKNOWN. Only GOOD accepts the
+ *   certificate.
  * ARGUMENT: a required pointer or issuer span is NULL, a store with
  *   candidates has no candidate callback, max_responses is zero, the nonce
- *   length is outside 32..128, or time.at fails TC_X509_time_check. Checked
+ *   length is outside 32..128, nonce_mode is not a listed value, or time.at
+ *   fails TC_X509_time_check. Checked
  *   before any parsing, with out unchanged. Later, a store callback failure
  *   other than LIMIT or UNSUPPORTED, or a signature provider error, is
  *   ARGUMENT.
- * UNSUPPORTED: an authenticated unknown status, an unsuccessful
+ * Several SingleResponses can name the certificate, such as one under a SHA-1
+ * CertID and one under SHA-256 (RFC 9919 section 3.2.1). REVOKED in any of
+ * them wins. Otherwise entries that disagree give no decision. Among entries
+ * with one status, a current one is used before a stale one, and the freshness
+ * rule applies to the entry used. An entry with the serial number and an
+ * unsupported CertID hash is skipped when another entry matches.
+ * UNSUPPORTED: entries that disagree without a revocation, an unsuccessful
  *   responseStatus other than malformedRequest (internalError, tryLater,
  *   sigRequired, unauthorized), or an unknown response type, CertID hash,
- *   version, critical extension or signature algorithm.
+ *   version, critical extension or signature algorithm. Also when no delegate
+ *   verifies and one named by the ResponderID needed an unsupported algorithm
+ *   or critical extension.
  * INVALID: malformed DER, a malformedRequest responseStatus, an empty or
  *   duplicate extension list entry, no SingleResponse for the certificate,
- *   a duplicate one, a wrong issuer, a nonce mismatch, stale or future
+ *   a wrong issuer, a nonce mismatch, stale or future
  *   times, a removeFromCRL reason, or no authorized signer.
  * LIMIT: work, a parsing limit, workspace capacity, max_responses or
  *   max_certificates is exceeded.

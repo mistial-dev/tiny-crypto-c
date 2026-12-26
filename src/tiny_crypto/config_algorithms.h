@@ -185,6 +185,56 @@
 #if TC_ENABLE_KMAC256 && !(TC_KMAC256_CAN_GENERATE || TC_KMAC256_CAN_VERIFY)
 #error "KMAC256 requires generation or verification"
 #endif
+/* EdDSA signature verification (RFC 8032, FIPS 186-5 section 7). Both curves
+ * are off in every resource profile and application target. */
+#ifndef TC_ENABLE_ED25519
+#define TC_ENABLE_ED25519 TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_ENABLE_ED448
+#define TC_ENABLE_ED448 TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#if TC_ENABLE_ED25519 != 0 && TC_ENABLE_ED25519 != 1
+#error "TC_ENABLE_ED25519 must be 0 or 1"
+#endif
+#if TC_ENABLE_ED448 != 0 && TC_ENABLE_ED448 != 1
+#error "TC_ENABLE_ED448 must be 0 or 1"
+#endif
+#if TC_ENABLE_ED25519 && !TC_ENABLE_SHA512
+#error "Ed25519 requires TC_ENABLE_SHA512"
+#endif
+/* ML-DSA signature verification (FIPS 204). The full target turns it on. The
+ * three parameter sets follow TC_ENABLE_ML_DSA unless set one by one. */
+#ifndef TC_ENABLE_ML_DSA
+#define TC_ENABLE_ML_DSA TC_PROFILE_VALUE(0, 0, 0, 0)
+#endif
+#ifndef TC_MLDSA_ENABLE_44
+#define TC_MLDSA_ENABLE_44 TC_ENABLE_ML_DSA
+#endif
+#ifndef TC_MLDSA_ENABLE_65
+#define TC_MLDSA_ENABLE_65 TC_ENABLE_ML_DSA
+#endif
+#ifndef TC_MLDSA_ENABLE_87
+#define TC_MLDSA_ENABLE_87 TC_ENABLE_ML_DSA
+#endif
+#if TC_ENABLE_ML_DSA != 0 && TC_ENABLE_ML_DSA != 1
+#error "TC_ENABLE_ML_DSA must be 0 or 1"
+#endif
+#if TC_MLDSA_ENABLE_44 != 0 && TC_MLDSA_ENABLE_44 != 1
+#error "TC_MLDSA_ENABLE_44 must be 0 or 1"
+#endif
+#if TC_MLDSA_ENABLE_65 != 0 && TC_MLDSA_ENABLE_65 != 1
+#error "TC_MLDSA_ENABLE_65 must be 0 or 1"
+#endif
+#if TC_MLDSA_ENABLE_87 != 0 && TC_MLDSA_ENABLE_87 != 1
+#error "TC_MLDSA_ENABLE_87 must be 0 or 1"
+#endif
+#if TC_ENABLE_ML_DSA && !(TC_MLDSA_ENABLE_44 || TC_MLDSA_ENABLE_65 || TC_MLDSA_ENABLE_87)
+#error "ML-DSA requires a parameter set"
+#endif
+/* Schemes that sign the message itself, and the SHAKE256 content digest that
+ * CMS signers of Ed448 and ML-DSA keys name. */
+#define TC_HAS_MESSAGE_SIGNATURES (TC_ENABLE_ED25519 || TC_ENABLE_ED448 || TC_ENABLE_ML_DSA)
+#define TC_HAS_SHAKE256_DIGEST (TC_ENABLE_ED448 || TC_ENABLE_ML_DSA)
 /* Keccak-f[1600] round schedule:
  *   TC_KMAC_KECCAK_MODE_COMPACT - LFSR round constants and computed rho and
  *     pi offsets (default)

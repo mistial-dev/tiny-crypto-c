@@ -82,17 +82,21 @@ Both use uFBT Arm GCC 12.3.1 for Cortex-M4 with Thumb, hard float and `-Os`.
 
 | Function                            | Frame ceiling (bytes) | Chain ceiling (bytes) |
 | ----------------------------------- | --------------------: | --------------------: |
-| `TC_PIV_biometric_validate`         |                   984 |                10,748 |
-| `TC_PIV_CHUID_validate`             |                   928 |                10,692 |
-| `TC_PIV_CVC_validate`               |                   784 |                10,948 |
-| `tc_x509_validate_evidence`         |                   720 |                 9,884 |
-| `tc_x509_ocsp_response_verify_path` |                   880 |                 4,620 |
+| `TC_PIV_biometric_validate`         |                 1,024 |                10,012 |
+| `TC_PIV_CHUID_validate`             |                   968 |                 9,956 |
+| `TC_PIV_CVC_validate`               |                   800 |                10,236 |
+| `tc_x509_validate_evidence`         |                   736 |                 9,124 |
+| `tc_x509_ocsp_response_verify_path` |                   544 |                 4,212 |
 
 The first four chains follow revocation checking through CRL dependencies,
 scope selection and signer path building. The OCSP chain starts with a responder
 candidate. All five continue through anchor validation and parsing an RSA-PSS
 public key down to the ASN.1 tag reader. The sums conservatively count caller
 frames even across tail calls.
+
+Work that finishes before a deeper call belongs in a `TC_NOINLINE` function
+(`src/internal.h`), so its locals leave the stack first. Keep copied options and
+strength guards in the function that uses them.
 
 These are regression ceilings for selected paths. Other paths, caller-owned
 workspaces, external callbacks, runtime functions and interrupts can change peak

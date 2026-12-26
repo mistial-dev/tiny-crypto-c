@@ -11,6 +11,11 @@ typedef struct {
   uint8_t suffix[4];
 } oid_row;
 
+/* The PIV arc 2.16.840.1.101.3 and the TWIC arc 1.3.6.1.4.1.29138, as OID
+ * contents. */
+#define TC_OID_PIV_ROOT 0x60, 0x86, 0x48, 1, 0x65, 3
+#define TC_OID_TWIC_ROOT 0x2b, 6, 1, 4, 1, 0x81, 0xe3, 0x52
+
 /* TWIC Part 2 v5/v11 section 6. Only these suffixes are shared.
  * CITE replaces Federal policy values and leaves the TWIC arc unchanged. */
 #define TC_OID_FASCN_ROW {TC_PIV_OID_FASCN, 2, {6, 6}}
@@ -32,6 +37,21 @@ static inline TC_PIV_oid tc_piv_match_rows(const uint8_t* suffix, size_t suffix_
     if (suffix_len == rows[i].length && !memcmp(suffix, rows[i].suffix, suffix_len))
       return (TC_PIV_oid)rows[i].id;
   return TC_PIV_OID_UNKNOWN;
+}
+
+/* 1 when oid is pivFASC-N or twicFASC-N, the two type-ids of one name form
+ * (TWIC Part 2 v5 section 6). For rules that must treat them alike in every
+ * build, such as otherName constraints: it grants no acceptance. */
+static inline int tc_piv_oid_is_fascn(const uint8_t* oid, size_t length)
+{
+  static const uint8_t piv_root[] = {TC_OID_PIV_ROOT}, twic_root[] = {TC_OID_TWIC_ROOT};
+  static const oid_row fascn = TC_OID_FASCN_ROW;
+  if (length > sizeof piv_root && !memcmp(oid, piv_root, sizeof piv_root))
+    return tc_piv_match_rows(oid + sizeof piv_root, length - sizeof piv_root, &fascn, 1) ==
+           TC_PIV_OID_FASCN;
+  return length > sizeof twic_root && !memcmp(oid, twic_root, sizeof twic_root) &&
+         tc_piv_match_rows(oid + sizeof twic_root, length - sizeof twic_root, &fascn, 1) ==
+             TC_PIV_OID_FASCN;
 }
 
 #endif

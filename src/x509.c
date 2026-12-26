@@ -13,12 +13,14 @@
 #include "pki_names_internal.h"
 #include "string_internal.h"
 #include "x509_time_internal.h"
+#include "x509_prefix_internal.h"
 #include "internal.h"
 #include "pki_storage_internal.h"
 #include "pki_reader_internal.h"
 #include "hash_info_internal.h"
 #include "pki_signature_oid_internal.h"
 #include "der_bits_internal.h"
+#include "mldsa_internal.h"
 #include <string.h>
 
 #if TC_X509_NEEDS_GENERAL_READER
@@ -294,7 +296,11 @@ static TC_TLV_result general_name(const TC_TLV_element* element, int constraint)
   case 0x81:
   case 0x82:
   case 0x86:
-    if (!element->value.length)
+    /* A constraint may hold a zero-length dNSName, which excludes or permits
+     * every DNS name (CA/Browser Forum TLS BR 2.3.2 section 7.1.2.5.2). A
+     * zero-length rfc822Name constraint is read so that it applies only to
+     * email names (RFC 5280 section 4.2.1.10), where it is malformed. */
+    if (!element->value.length && !(constraint && tag != 0x86))
       return TC_TLV_INVALID;
     for (i = 0; i < element->value.length; ++i)
       if (!element->value.data[i] || element->value.data[i] > 127 ||
@@ -490,6 +496,34 @@ TC_TLV_result tc_x509_general_name_next(TC_X509_general_names_reader* reader,
   reader->reader = next;
   return TC_TLV_OK;
 }
+
+TC_TLV_result tc_pki_general_names_contents_check(TC_bytes contents, const TC_TLV_limits* limits,
+                                                  const tc_pki_tree_workspace* tree)
+{
+  TC_X509_general_names_reader reader;
+  TC_X509_general_name name;
+  TC_TLV_result result;
+  if (!tree || !tree->work)
+    return TC_TLV_ARGUMENT;
+  if (!contents.length)
+    return TC_TLV_INVALID;
+  /* The reader scans framing and then the name's value. */
+  if (tc_pki_work_charge(tree->work, contents.length) != TC_TLV_OK ||
+      tc_pki_work_charge(tree->work, contents.length) != TC_TLV_OK)
+    return TC_TLV_LIMIT;
+  result = tc_x509_general_names_contents_init(&reader, contents, limits,
+                                               (TC_TLV_frames){tree->frames, tree->capacity});
+  if (result != TC_TLV_OK)
+    return result;
+  while (!tc_pki_end(&reader.reader)) {
+    if (tc_pki_work_charge(tree->work, 1) != TC_TLV_OK)
+      return TC_TLV_LIMIT;
+    result = tc_x509_general_name_next(&reader, &name);
+    if (result != TC_TLV_OK)
+      return result;
+  }
+  return TC_TLV_OK;
+}
 #endif
 
 #if TC_X509_NAME_SELECTED(GENERAL_READ) || TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
@@ -601,6 +635,9 @@ static TC_TLV_result extensions(TC_bytes encoded, const TC_X509_workspace* works
     result = tc_x509_extension_next(&reader, &extension);
     if (result != TC_TLV_OK)
       return result;
+    workspace->extension_oids[count++] = extension.oid;
+    if (!tc_pki_extension_value_is_der(extension.oid))
+      continue;
     result = tc_tlv_read_definite(extension.value, TC_TLV_DER, budget, &embedded);
     if (result != TC_TLV_OK)
       return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
@@ -632,7 +669,6 @@ static TC_TLV_result extensions(TC_bytes encoded, const TC_X509_workspace* works
           *critical_san = 1;
       }
     }
-    workspace->extension_oids[count++] = extension.oid;
   }
   return tc_pki_spans_unique(workspace->extension_oids, count, NULL);
 }
@@ -667,6 +703,15 @@ static TC_TLV_result signature_format(const TC_X509_certificate* certificate)
     return certificate->signature.length == 64 ? TC_TLV_OK : TC_TLV_INVALID;
   case TC_PKI_SIGNATURE_ED448:
     return certificate->signature.length == 114 ? TC_TLV_OK : TC_TLV_INVALID;
+#if TC_ENABLE_ML_DSA
+  /* Signature sizes of FIPS 204 section 4, Table 2. */
+  case TC_PKI_SIGNATURE_ML_DSA_44:
+  case TC_PKI_SIGNATURE_ML_DSA_65:
+  case TC_PKI_SIGNATURE_ML_DSA_87: {
+    const size_t bytes = tc_mldsa_encoded_sizes(tc_pki_signature_mldsa_set(info.kind)).signature;
+    return certificate->signature.length == bytes ? TC_TLV_OK : TC_TLV_INVALID;
+  }
+#endif
   default:
     return TC_TLV_OK;
   }
@@ -772,6 +817,45 @@ static TC_TLV_result read_bounded(TC_bytes encoded, unsigned tag, const TC_TLV_l
   *budget = *limits;
   return tc_tlv_walk(encoded, TC_TLV_DER, limits, workspace->frames, count_node,
                      &budget->max_elements);
+}
+
+TC_TLV_result tc_x509_prefix_read(TC_bytes encoded, const TC_TLV_limits* limits,
+                                  tc_x509_prefix* out)
+{
+  TC_TLV_element element;
+  TC_TLV_reader outer, tbs;
+  tc_x509_prefix prefix;
+  TC_TLV_result result;
+  if (limits->max_depth < 3 || limits->max_elements < 9)
+    return TC_TLV_LIMIT;
+  result = tc_tlv_read_definite(encoded, TC_TLV_DER, limits, &element);
+  if (result != TC_TLV_OK)
+    return result;
+  if (!tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE) || element.encoded.length != encoded.length)
+    return TC_TLV_INVALID;
+  if ((result = tc_tlv_reader_init(&outer, element.value, TC_TLV_DER, limits)) != TC_TLV_OK ||
+      (result = tc_pki_field(&outer, TC_ASN1_SEQUENCE, &element)) != TC_TLV_OK ||
+      (result = tc_tlv_reader_init(&tbs, element.value, TC_TLV_DER, limits)) != TC_TLV_OK ||
+      (result = tc_tlv_next(&tbs, &element)) != TC_TLV_OK)
+    return result == TC_TLV_END ? TC_TLV_INVALID : result;
+  /* The version is optional. serialNumber follows it. */
+  if (tc_tlv_tag_is(&element, 0xa0) && (result = tc_tlv_next(&tbs, &element)) != TC_TLV_OK)
+    return result == TC_TLV_END ? TC_TLV_INVALID : result;
+  if (!tc_tlv_tag_is(&element, 2))
+    return TC_TLV_INVALID;
+  prefix.serial = element.value;
+  /* signature, issuer, validity, subject and subjectPublicKeyInfo. */
+  for (unsigned field = 0; field < 5; ++field) {
+    if ((result = tc_pki_field(&tbs, TC_ASN1_SEQUENCE, &element)) != TC_TLV_OK)
+      return result;
+    if (field == 1)
+      prefix.issuer = element.encoded;
+    else if (field == 3)
+      prefix.subject = element.encoded;
+  }
+  prefix.spki = element.encoded;
+  *out = prefix;
+  return TC_TLV_OK;
 }
 
 #if TC_ENABLE_X509 || (TC_ENABLE_TRUST_ANCHOR_FORMAT && TC_TAF_ENABLE_TBS_CERTIFICATE)

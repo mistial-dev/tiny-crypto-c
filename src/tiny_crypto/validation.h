@@ -27,7 +27,9 @@ typedef enum {
 } TC_validation_profile;
 
 /** Element counts, except signature_bytes. Adjust these to the held trust set
- * and expected credentials. Exhausted capacities return a limit result. */
+ * and expected credentials. Exhausted capacities return a limit result.
+ * signature_bytes holds a signature whose BER encoding is constructed, so it
+ * needs the largest modulus length, 1024 for RSA-8192. */
 typedef struct {
   size_t frames, oids, name_scalars, name_attributes;
   size_t policy_nodes, policy_edges, policy_expected, policy_mappings, policies;
@@ -83,7 +85,11 @@ TC_result TC_validation_workspace_init(const TC_validation_capacity* capacity, T
                                        TC_validation_workspace* out);
 #endif
 
-/** Requirements for accepting a certificate for a particular use. */
+/** Requirements for accepting a certificate for a particular use. The fields
+ * match TC_X509_path_options. flags takes TC_X509_PATH_* bits, including the
+ * TC_X509_PATH_ALLOW_* exceptions, and zero applies every default check. The
+ * certificate and crl_signer policies carry their own flags, so an exception
+ * both need is set in both. */
 typedef struct {
   const TC_bytes* initial_policies;
   size_t initial_policy_count;
@@ -91,6 +97,9 @@ typedef struct {
   TC_bytes purpose;
   uint16_t key_usage;
   unsigned flags;
+  /* As in TC_X509_path_options. */
+  size_t max_depth;
+  uint8_t has_max_depth;
 } TC_validation_certificate_policy;
 
 /** Revocation evidence policy (RFC 5280 section 6.3.3). A path member lacks
@@ -103,15 +112,21 @@ typedef struct {
  * UNSUPPORTED. Validators that accept OCSP use an accepted response as
  * evidence for the certificate it covers.
  * - REQUIRED (zero): a member without evidence returns
- *   TC_CREDENTIAL_UNAVAILABLE.
+ *   TC_CREDENTIAL_UNAVAILABLE. A certificate with noRevAvail (RFC 9608) has
+ *   no revocation information, so it is accepted without evidence and the
+ *   result reports revocation_checked 0.
  * - WHEN_AVAILABLE: a member without evidence is accepted and the result
  *   reports revocation_checked 0. Covering CRLs are still checked, so a
- *   revoked member still returns TC_CREDENTIAL_REVOKED.
+ *   revoked member still returns TC_CREDENTIAL_REVOKED. A certificate with
+ *   noRevAvail skips that check.
+ * - REQUIRED_FOR_ALL: as REQUIRED, and a certificate with noRevAvail needs
+ *   evidence too.
  * Select WHEN_AVAILABLE explicitly and treat revocation_checked 0 as
  * missing evidence in the acceptance decision. */
 typedef enum {
   TC_VALIDATION_REVOCATION_REQUIRED,
-  TC_VALIDATION_REVOCATION_WHEN_AVAILABLE
+  TC_VALIDATION_REVOCATION_WHEN_AVAILABLE,
+  TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL
 } TC_validation_revocation;
 
 /** Combine only the exceptions required by this caller. The flags describe

@@ -21,7 +21,8 @@ library with only the operations and key sizes your application uses.
 
 - Pass input and output as spans. Hash a message in one call or in chunks.
 - Parse PIV and TWIC objects. Validate certificates and CMS signatures with
-  explicit trust anchors and work limits.
+  explicit trust anchors and work limits. Then
+  [check the peer's identity](https://github.com/mistial-dev/tiny-crypto-c/blob/master/docs/x509-path.md#after-path-validation).
 - Read a [TWIC Privacy Key](https://tiny-crypto.mistial.dev/dotnet/twic/)
   from a card or barcode and encrypt or decrypt private objects in place.
 - Manage GlobalPlatform SCP01, SCP02, SCP03, SCP11 and OSDP Secure Channel
@@ -41,7 +42,12 @@ The native build selects which operations and key sizes are available.
   Salsa20. The stream ciphers require separate authentication.
 - **Key handling** includes HKDF, PBKDF2, KBKDF, SSKDF, AN10922 and AES
   key wrap with or without padding.
-- **Signature verification** covers ECDSA and RSA PKCS #1 v1.5 and PSS.
+- **Legacy protocols** use `BlockCipherMode.BlowfishEcb` and `BlockCipherMode.BlowfishCbc`
+  (decryption) through `Cipher`, and the NXP AN12304 operations through `Lrp`.
+- **Signature verification** covers ECDSA and RSA PKCS #1 v1.5 and PSS. A native library built
+  with `TINY_CRYPTO_ENABLE_ED25519` or `TINY_CRYPTO_ENABLE_ED448` also verifies Ed25519 and Ed448
+  through `X509.VerifyMessage`, `X509.VerifySignature`, certificate validation and CMS. The `full`
+  native build does the same for ML-DSA-44, ML-DSA-65 and ML-DSA-87.
 
 ## Quick Start
 
@@ -128,6 +134,14 @@ byte[] digest = new byte[hash.HashLengthInBytes];
 int written = hash.Finish(digest);
 Console.WriteLine(Convert.ToHexString(digest.AsSpan(0, written)));
 ```
+
+`ValidationTrust.MaxDepth` and `PathPolicy.MaxDepth` limit the intermediates below the anchor.
+The default null sets no limit and 0 requires the anchor to issue the target.
+
+Certificate validation applies every default check. `PathExceptions` flags on
+`ValidationTrust.Exceptions`, `PathPolicy.Exceptions` or `VerifyOcsp` accept certificates the
+defaults reject, so set only what your certificates need. See
+[Exceptions](../../docs/x509-path.md#exceptions).
 
 ## Comparison
 

@@ -240,6 +240,12 @@ static void validated_key(EVP_PKEY* card_key, const TC_X509_signature_provider* 
                   TC_X509_PATH_INHIBIT_ANY_PURPOSE;
   const TC_bytes leaf = {encoded, card_length};
   TC_X509_path_report result;
+  if (EVP_PKEY_get_bits(card_key) == 1024) {
+    /* TWIC Legacy cards with RSA-1024 keys need the weak key exception. */
+    munit_assert_int(TC_X509_path_validate(&leaf, 1, &anchor, &options, &workspace, &result), ==,
+                     TC_X509_PATH_INVALID);
+    options.flags |= TC_X509_PATH_ALLOW_WEAK_KEYS;
+  }
   munit_assert_int(TC_X509_path_validate(&leaf, 1, &anchor, &options, &workspace, &result), ==,
                    TC_X509_PATH_VALID);
   *key = result.public_key;
@@ -391,7 +397,8 @@ static MunitResult possession(const MunitParameter params[], void* context)
   TC_ECDSA_workspace ec;
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
   const TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   uint8_t certificate_bytes[BUFFER_CAPACITY];
   TC_X509_public_key key;

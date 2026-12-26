@@ -17,12 +17,16 @@ TC_X509_path_status tc_x509_path_validate_budget(const TC_bytes* chain, size_t c
                                                  const TC_X509_path_options* options,
                                                  const TC_X509_path_workspace* workspace,
                                                  size_t* work, TC_X509_path_report* out);
-/* Additional borrowed constraints are disjoint from scratch and all outputs. */
+/* Additional borrowed constraints are disjoint from scratch and all outputs.
+ * links_verified is nonzero when the caller already matched each certificate
+ * after the first to the one before it, by issuer name and by signature under
+ * the same options. Only the signature by the anchor is checked then. */
 TC_X509_path_status tc_x509_path_validate_anchor(const TC_bytes* chain, size_t count,
                                                  const TC_X509_store_anchor* anchor,
                                                  const TC_X509_path_options* options,
                                                  const TC_X509_path_workspace* workspace,
-                                                 size_t* work, TC_X509_path_report* out);
+                                                 int links_verified, size_t* work,
+                                                 TC_X509_path_report* out);
 
 enum {
   TC_X509_PATH_STORAGE_FRAMES,
@@ -82,6 +86,9 @@ typedef struct {
   size_t anchor_path_len;
   int has_anchor_path_len;
   uint32_t clock_skew_seconds;
+  unsigned flags; /* TC_X509_PATH_* exceptions */
+  /* See tc_x509_path_validate_anchor. */
+  int links_verified;
 } tc_x509_path_input;
 
 int tc_x509_path_source_valid(const tc_x509_path_input* input);
@@ -91,7 +98,8 @@ TC_TLV_result tc_x509_path_certificate(const tc_x509_path_input* input, size_t i
 
 /* TC_X509_extension_summary slots, one per path-relevant extension.
  * Slots 0..4 hold variable-length borrowed spans in summary->values[].
- * Slots 5..8 are decoded directly into the fixed summary fields. */
+ * Slots 5..8 are decoded directly into the fixed summary fields.
+ * Slots 9 and 10 record presence only. */
 enum {
   TC_X509_SUMMARY_SUBJECT_ALT_NAME,
   TC_X509_SUMMARY_NAME_CONSTRAINTS,
@@ -101,7 +109,9 @@ enum {
   TC_X509_SUMMARY_KEY_USAGE,
   TC_X509_SUMMARY_BASIC_CONSTRAINTS,
   TC_X509_SUMMARY_POLICY_CONSTRAINTS,
-  TC_X509_SUMMARY_INHIBIT_ANY
+  TC_X509_SUMMARY_INHIBIT_ANY,
+  TC_X509_SUMMARY_AUTHORITY_KEY,
+  TC_X509_SUMMARY_SUBJECT_KEY
 };
 static inline int tc_x509_summary_has(const TC_X509_extension_summary* summary, unsigned slot)
 {
@@ -120,6 +130,10 @@ static inline int tc_x509_summary_critical(const TC_X509_extension_summary* summ
 TC_TLV_result tc_x509_extensions_summarize(const TC_X509_certificate* certificate,
                                            const TC_TLV_limits* limits, size_t* work,
                                            TC_X509_extension_summary* out);
+/* tc_x509_extensions_summarize over a reader of Extension elements, such as
+ * the certificate_extensions contents of an anchor record. */
+TC_TLV_result tc_x509_extensions_summarize_list(TC_TLV_reader* reader, const TC_TLV_limits* limits,
+                                                size_t* work, TC_X509_extension_summary* out);
 /* Summary of path entry index, filled on first use together with the
  * self-issued flag of an intermediate. */
 TC_TLV_result tc_x509_path_summary(const tc_x509_path_input* input, size_t index,
@@ -192,19 +206,22 @@ typedef struct {
   uint16_t key_usage;
   int require_key_usage, require_extended_key_usage;
   int inhibit_any_purpose, purpose_target_only;
+  /* TC_X509_path_options.revocation_follows. */
+  int revocation_follows;
 #if TC_SCP_ENABLE_11
   unsigned scp11_peer;
 #endif
 } tc_x509_path_usage;
 
 enum {
-  TC_X509_PATH_SUPPORTED_FLAGS = TC_X509_PATH_REQUIRE_EXPLICIT_POLICY |
-                                 TC_X509_PATH_INHIBIT_MAPPING | TC_X509_PATH_INHIBIT_ANY_POLICY |
-                                 TC_X509_PATH_REQUIRE_KEY_USAGE |
-                                 TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE |
-                                 TC_X509_PATH_INHIBIT_ANY_PURPOSE | TC_X509_PATH_PURPOSE_TARGET_ONLY
+  TC_X509_PATH_SUPPORTED_FLAGS =
+      TC_X509_PATH_REQUIRE_EXPLICIT_POLICY | TC_X509_PATH_INHIBIT_MAPPING |
+      TC_X509_PATH_INHIBIT_ANY_POLICY | TC_X509_PATH_REQUIRE_KEY_USAGE |
+      TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE | TC_X509_PATH_INHIBIT_ANY_PURPOSE |
+      TC_X509_PATH_PURPOSE_TARGET_ONLY | TC_X509_PATH_BASELINE_REQUIREMENTS |
+      TC_X509_PATH_EXCEPTIONS
 #if TC_SCP_ENABLE_11
-                                 | TC_X509_PATH_SCP11_OCE | TC_X509_PATH_SCP11_SD
+      | TC_X509_PATH_SCP11_OCE | TC_X509_PATH_SCP11_SD
 #endif
 };
 typedef struct {

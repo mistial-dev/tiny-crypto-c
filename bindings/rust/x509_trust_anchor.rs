@@ -7,9 +7,10 @@ pub use super::parse::{Error, ParseLimits};
 use super::{
     ffi::{self, constants},
     parse::{check, flag, layout_enum, narrow, span, Algorithm, Layout, BAD_LAYOUT},
+    validation::UtcTime,
     x509_extensions::NameConstraints,
 };
-use core::num::NonZeroU32;
+use core::num::{NonZeroU32, NonZeroU8};
 
 layout_enum!(
     /// X.509 key metadata uses native curve identifiers, including curves
@@ -61,6 +62,12 @@ pub enum PublicKeyKind<'a> {
     Ed25519,
     /// EdDSA key on Ed448.
     Ed448,
+    /// ML-DSA-44 key (FIPS 204).
+    MlDsa44,
+    /// ML-DSA-65 key (FIPS 204).
+    MlDsa65,
+    /// ML-DSA-87 key (FIPS 204).
+    MlDsa87,
     /// X25519 key agreement key.
     X25519,
     /// X448 key agreement key.
@@ -114,6 +121,9 @@ impl<'a> PublicKey<'a> {
             constants::KEY_DSA => PublicKeyKind::Dsa,
             constants::KEY_ED25519 => PublicKeyKind::Ed25519,
             constants::KEY_ED448 => PublicKeyKind::Ed448,
+            constants::KEY_ML_DSA_44 => PublicKeyKind::MlDsa44,
+            constants::KEY_ML_DSA_65 => PublicKeyKind::MlDsa65,
+            constants::KEY_ML_DSA_87 => PublicKeyKind::MlDsa87,
             constants::KEY_X25519 => PublicKeyKind::X25519,
             constants::KEY_X448 => PublicKeyKind::X448,
             constants::KEY_UNKNOWN => PublicKeyKind::Unknown,
@@ -152,6 +162,18 @@ pub struct ReplacedControls {
     pub path_length: bool,
 }
 
+/// The version and validity period of the certificate an anchor came from.
+/// Path validation compares both with its evaluation time and CA rules.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AnchorCertificate {
+    /// X.509 version, 1 through 3.
+    pub version: NonZeroU8,
+    /// Start of the certificate's validity period.
+    pub not_before: UtcTime,
+    /// End of the certificate's validity period.
+    pub not_after: UtcTime,
+}
+
 /// A candidate anchor. All byte and text fields borrow the original list.
 #[derive(Debug)]
 pub struct TrustAnchor<'a> {
@@ -183,6 +205,9 @@ pub struct TrustAnchor<'a> {
     pub extensions: Option<&'a [u8]>,
     /// Extensions inherited from the anchor certificate.
     pub certificate_extensions: Option<&'a [u8]>,
+    /// The certificate this record came from, or `None` for a key without one.
+    /// Pass the certificate DER to validation so it applies these checks.
+    pub certificate: Option<AnchorCertificate>,
 }
 
 impl<'a> TrustAnchor<'a> {
@@ -207,7 +232,17 @@ impl<'a> TrustAnchor<'a> {
         {
             return Err(BAD_LAYOUT);
         }
+        let certificate = NonZeroU8::new(narrow(row[39])?)
+            .map(|version| {
+                Ok::<_, Error>(AnchorCertificate {
+                    version,
+                    not_before: UtcTime::from_fields(&row[40..46])?,
+                    not_after: UtcTime::from_fields(&row[46..52])?,
+                })
+            })
+            .transpose()?;
         Ok(Self {
+            certificate,
             subject: layout.optional(0)?,
             public_key: PublicKey::from_layout(input, &row[2..14], &row[30..33])?,
             names: NameConstraints {

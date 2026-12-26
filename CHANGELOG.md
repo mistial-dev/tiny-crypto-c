@@ -4,6 +4,191 @@
 
 # Changelog
 
+## Unreleased
+
+The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
+
+### Changed
+
+- An RSA modulus that fills an enabled byte length with its top bit clear, such as RSA-2047 or
+  RSA-3070, returns `TC_RSA_UNSUPPORTED`, and a signature by such a key gives `UNSUPPORTED` where it
+  gave `INVALID`. RFC 8017 section 3.1 allows the length. A signature under a key with an
+  unimplemented algorithm identifier, such as id-ea-rsa (2.5.8.1.1), is also `UNSUPPORTED`. RFC 3279
+  section 2.3.1. ([#110](https://github.com/mistial-dev/tiny-crypto-c/issues/110))
+- Trust anchor certificates must be current and must be CA certificates. Expired roots, `cA` FALSE
+  roots and version 3 roots without a critical `basicConstraints` make a path invalid unless an
+  exception flag allows them. RFC 5280 sections 4.2.1.9 and 6.2.
+  ([#100](https://github.com/mistial-dev/tiny-crypto-c/issues/100),
+  [#101](https://github.com/mistial-dev/tiny-crypto-c/issues/101))
+- Path, CRL, OCSP and CMS validation reject RSA keys below 2048 bits, curves below 224 bits and SHA-1
+  signatures unless an exception flag allows them. This covers target keys on curves the library
+  cannot name, DSA target keys, and a SHA-1 content digest under an RSASSA-PSS CMS signature. NIST SP
+  800-131A Rev. 2 Tables 2 and 8.
+  ([#118](https://github.com/mistial-dev/tiny-crypto-c/issues/118))
+- Path validation applies the RFC 5280 section 4 certificate profile: serial numbers, key
+  identifiers, issuer `keyUsage` and the criticality of constraint extensions. A critical extension
+  that must be non-critical, such as `authorityKeyIdentifier`, is now invalid. The card validators
+  accept the non-critical policy constraints that Federal PKI allows.
+  ([#99](https://github.com/mistial-dev/tiny-crypto-c/issues/99),
+  [#109](https://github.com/mistial-dev/tiny-crypto-c/issues/109))
+- Path validation rejects a `keyUsage` that the certificate's own key cannot perform, such as
+  `keyEncipherment` on an EC key. An Ed25519 or Ed448 CA certificate must set `keyCertSign`. RFC 8813
+  section 3, RFC 9295 section 3 and RFC 4055 section 1.2.
+  ([#117](https://github.com/mistial-dev/tiny-crypto-c/issues/117))
+- A CMS signer certificate with keyUsage must allow digitalSignature or nonRepudiation. The
+  `signer_key_usage` verification policy field and each binding's option remove the rule. RFC 8550
+  section 4.4.2. ([#114](https://github.com/mistial-dev/tiny-crypto-c/issues/114))
+- CMS verification compares `signingCertificate`, `signingCertificateV2` and
+  `cmsAlgorithmProtection`. A mismatch is invalid. Signature-only verification takes the signer
+  certificate, and the `signing_certificate` policy field or each binding's option skips the
+  certificate comparison. The host ABI credential, card and key-proof checks take the same option.
+  RFC 5035 and RFC 6211.
+  ([#115](https://github.com/mistial-dev/tiny-crypto-c/issues/115))
+- Path validation rejects a `subjectAltName` dNSName outside the preferred name syntax, such as one
+  with an underscore, a trailing period or a partial wildcard, unless
+  `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS` is set. RFC 5280 section 4.2.1.6.
+  ([#99](https://github.com/mistial-dev/tiny-crypto-c/issues/99))
+- A dNSName name constraint with a leading period is invalid. Path validation reads it as
+  "subdomains only" under `TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS`. RFC 5280 section 4.2.1.10.
+  ([#102](https://github.com/mistial-dev/tiny-crypto-c/issues/102))
+- Credential, certificate and OCSP validation use less stack than 3.0.1 on
+  Cortex-M4. The CHUID check in `docs/flipper-resources.md` now needs 9,956 bytes
+  in place of 10,692. Entry frames of four validators grew by 16 to 40 bytes for
+  the new option and report fields.
+- CIV content signers and their paths must carry CertiPath `id-civContentSigning`
+  (1.3.6.1.4.1.24019.1.1.2.4) when the initial policy set is empty. Caller initial policies replace
+  that default. CertiPath OID Arc v4.0.
+
+### Deprecated
+
+- DSA. `TC_KEY_DSA` still identifies a DSA key in every language. No build verifies DSA signatures,
+  and a DSA-signed certificate, CRL or OCSP response returns `UNSUPPORTED` as before (FIPS 186-5
+  section 4).
+
+### Added
+
+- Plain certificate validation in the host ABI takes the TLS Baseline Requirements profile, as
+  `Trust.baseline_requirements` in Python and Rust FFI and `ValidationTrust.BaselineRequirements`
+  in .NET.
+- `TC_FFI_trust` carries the initial policy set of the target path, exposed as
+  `Trust.initial_policies` in Python, `ValidationTrust.InitialPolicies` in .NET and
+  `Trust::initial_policies` in Rust FFI. Host callers can now validate CIV cards of an issuer other
+  than CertiPath. RFC 5280 section 6.1.1 (c).
+  ([#99](https://github.com/mistial-dev/tiny-crypto-c/issues/99))
+- The imported BoringSSL corpus now covers its name constraint and name matching tests, and the
+  OpenSSL corpus checks hostname and IP address constraints on their own. Both add OCSP responses,
+  and OpenSSL adds CMS signed attribute failures.
+  ([#112](https://github.com/mistial-dev/tiny-crypto-c/issues/112))
+- `TINY_CRYPTO_RSA_ENABLE_VERIFY_8192`, off in every profile, adds 8192-bit moduli to RSA signature
+  verification. Signing, decryption and key generation keep their sizes. Safe Rust gains
+  `rsa::rsa8192`. ([#110](https://github.com/mistial-dev/tiny-crypto-c/issues/110))
+- Program sizes for the RP2350 and the Flipper Zero's STM32WB55, the script that measures them and a
+  Raspberry Pi Pico 2 example. See [embedded sizes](docs/embedded-sizes.md).
+- A guide to the checks a caller makes [after path validation](docs/x509-path.md#after-path-validation):
+  peer identity (RFC 9525 section 6), revocation, the leaf EC point and proof of possession. The
+  client example gains an exact host comparison, and `TC_X509_general_name_within` warns against use
+  as a hostname check (#127).
+- `TC_X509_PATH_BASELINE_REQUIREMENTS` adds the CA/Browser Forum TLS Baseline Requirements 2.3.2 to
+  path validation. It is off by default. See [TLS server profile](docs/x509-path.md#tls-server-profile).
+  ([#111](https://github.com/mistial-dev/tiny-crypto-c/issues/111))
+- An authenticated OCSP "unknown" answer is reported as its own outcome by OCSP verification, path
+  revocation and credential validation, and is never good. An optional nonce mode accepts a response
+  without a nonce and rejects a wrong one (RFC 9919 section 5). See
+  [Migrating to 4.0](docs/migration-4.0.md#ocsp-unknown-status-and-nonces).
+  ([#124](https://github.com/mistial-dev/tiny-crypto-c/issues/124))
+- noRevAvail (RFC 9608). A certificate with it skips the revocation step and is reported
+  `TC_X509_REVOCATION_NOT_AVAILABLE`, or unchecked in credential results.
+  `TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL` and `require_no_rev_avail_evidence` require evidence
+  for it. A forbidden combination or a malformed value is INVALID.
+  ([#116](https://github.com/mistial-dev/tiny-crypto-c/issues/116))
+- `max_depth` in `TC_X509_path_options` and `TC_validation_certificate_policy` limits the
+  intermediates in a path. Self-issued certificates are free, as in RFC 5280 section 6.1.4(l), and
+  `max_certificates` remains the resource bound.
+  ([#103](https://github.com/mistial-dev/tiny-crypto-c/issues/103))
+- SRVName otherName constraints (RFC 4985 section 4). An otherName constraint now applies only to
+  names with its type-id. The PIV and TWIC FASC-N type-ids count as one. Types without a published
+  comparison rule stay unsupported.
+  ([#106](https://github.com/mistial-dev/tiny-crypto-c/issues/106))
+- Wildcard dNSName SANs are evaluated under name constraints. Every name a wildcard stands for must
+  be permitted and none may be excluded. A `*` in a constraint is now invalid.
+  ([#104](https://github.com/mistial-dev/tiny-crypto-c/issues/104))
+- Ed25519 and Ed448 verification for certificates, CRLs, OCSP responses and CMS signers through the
+  native X.509 provider (RFC 8032, RFC 8410, RFC 8419). Build with `TC_ENABLE_ED25519` or
+  `TC_ENABLE_ED448`, both off by default.
+  ([#126](https://github.com/mistial-dev/tiny-crypto-c/issues/126))
+- ML-DSA-44, ML-DSA-65 and ML-DSA-87 verification for certificates, CRLs, OCSP responses and CMS
+  signers through the native X.509 provider (FIPS 204, RFC 9881, RFC 9882), with C++, host FFI,
+  Python, .NET and Rust support. Build with `TC_ENABLE_ML_DSA`, which the `full` target sets.
+  CNSA 2.0 approves only ML-DSA-87.
+  ([#107](https://github.com/mistial-dev/tiny-crypto-c/issues/107))
+- `TC_X509_PATH_ALLOW_*` flags name each exception to the default certificate checks. The path, CMS,
+  CRL signer, OCSP and host FFI interfaces carry them.
+- C++, safe Rust, Rust FFI, Python and .NET expose the path exceptions as typed flags.
+- The bindings take an optional path depth: `PathOptions::max_depth` in safe Rust, `max_depth` on
+  `Trust` and the path policy in Rust FFI and Python, and `MaxDepth` in .NET. `TC_FFI_trust` ends
+  with `max_depth` and `has_max_depth`.
+  ([#99](https://github.com/mistial-dev/tiny-crypto-c/issues/99))
+- Published Blowfish vectors, NXP AN12304 LRP vectors and split CBC receive tests, with documented
+  limits and measured flash and context sizes for Flipper builds.
+  ([#84](https://github.com/mistial-dev/tiny-crypto-c/issues/84),
+  [#86](https://github.com/mistial-dev/tiny-crypto-c/issues/86))
+
+### Fixed
+
+- `TC_FFI_x509_path_check_revocation` returns `TC_FFI_ARGUMENT` for `has_max_depth`, which it
+  ignored before. The host docs now describe `TC_FFI_REVOCATION_UNKNOWN` for this operation and
+  revocation value 2.
+- A zero-length dNSName name constraint now holds every DNS name, so a CA that excludes it can
+  issue IP and email certificates. Such a CA used to make every certificate below it invalid. A
+  zero-length rfc822Name constraint is invalid only against an email name. CA/Browser Forum TLS BR
+  section 7.1.2.5.2 and RFC 5280 section 4.2.1.10.
+  ([#111](https://github.com/mistial-dev/tiny-crypto-c/issues/111))
+- OCSP returns UNSUPPORTED, previously INVALID, when no delegate verifies and one needed an
+  unsupported algorithm. A delegate may have nonRepudiation instead of digitalSignature.
+  RFC 6960 section 4.2.2.2, RFC 5280 section 4.2.1.3.
+  ([#123](https://github.com/mistial-dev/tiny-crypto-c/issues/123))
+- An OCSP response may hold several entries for the certificate, such as SHA-1 and SHA-256
+  CertIDs. Revoked wins, other disagreements give no decision, and an unsupported CertID hash is
+  skipped when another entry matches. RFC 9919 section 3.2.1.
+  ([#122](https://github.com/mistial-dev/tiny-crypto-c/issues/122))
+- A certificate with a critical `cRLDistributionPoints` passes validation that checks its
+  revocation. Path validation alone accepts it with the new `revocation_follows` option. RFC 5280
+  section 4.2.1.13. ([#125](https://github.com/mistial-dev/tiny-crypto-c/issues/125))
+- Path building finds the path in any candidate order when other certificates share the issuer's
+  name. It tries shorter paths first, verifies each signature before following a candidate and never
+  repeats a name and key. RFC 4158 section 5.2. ([#120](https://github.com/mistial-dev/tiny-crypto-c/issues/120))
+- Certificate parsing accepts any bytes in an extension outside the id-ce and id-pe arcs, so YubiKey
+  attestation certificates can be read. An unrecognized critical extension is unsupported whatever
+  it holds. RFC 5280 section 4.2.
+  ([#119](https://github.com/mistial-dev/tiny-crypto-c/issues/119))
+- A malformed mailbox name constraint, such as `a@b@example.com`, is invalid. A well-formed one
+  stays unsupported, following RFC 9549 section 2.2.
+  ([#105](https://github.com/mistial-dev/tiny-crypto-c/issues/105))
+- Safe Rust trust anchors built from certificates keep the certificate version and validity period,
+  so path validation checks them as C does. Before, an expired or `cA` FALSE root passed.
+  `TrustAnchorList` records in Rust FFI, Python and .NET report the same three values, and the host
+  row grew to 52 slots.
+  ([#100](https://github.com/mistial-dev/tiny-crypto-c/issues/100),
+  [#101](https://github.com/mistial-dev/tiny-crypto-c/issues/101))
+- An authenticated CRL without cRLNumber now blocks a good result with `TC_TLV_UNSUPPORTED`, even
+  from another key or scope, so a revocation listed only there cannot pass as GOOD. A current delta
+  CRL without it does the same beside a base of its key and scope. That key and scope report no
+  revocation, and the CRL has no effect when its signer is revoked. RFC 5280 sections 5.2 to 5.2.4.
+  ([#113](https://github.com/mistial-dev/tiny-crypto-c/issues/113))
+- The revocation check accepts an unrecognized extension whose value is not DER, as path validation
+  does. RFC 5280 section 4.2.
+  ([#119](https://github.com/mistial-dev/tiny-crypto-c/issues/119))
+- An unusable CRL, such as one with a critical cRLNumber, no longer changes the result for
+  certificates outside its issuer and distribution point scope. One that covers the certificate
+  now returns its error even when another CRL reports the certificate as good. RFC 5280
+  sections 5.2 and 6.3.3.
+  ([#121](https://github.com/mistial-dev/tiny-crypto-c/issues/121))
+- A CRL from one signing key no longer hides a revocation reported by another key that shares the
+  issuer name. CRL numbers rank only the CRLs of one key. Every applicable CRL scope is read, a
+  conflicting or unsupported CRL from one key blocks a good result, and the earliest of several
+  revocations is reported. RFC 5280 sections 5.2.3 and 6.3.3.
+  ([#113](https://github.com/mistial-dev/tiny-crypto-c/issues/113))
+
 ## 3.0.1
 
 ### Added

@@ -46,7 +46,8 @@ public enum CmsAttributeOids : uint
 /// <summary>Handling of attributes outside the selected identifiers.</summary>
 public enum CmsOtherAttributes : uint
 {
-    /// <summary>Skip only cmsAlgorithmProtection, signingCertificate and signingCertificateV2.</summary>
+    /// <summary>Accept cmsAlgorithmProtection, signingCertificate and signingCertificateV2.
+    /// Signature verification compares them.</summary>
     SkipListed = 0,
     /// <summary>Reject every other attribute.</summary>
     Reject = 1,
@@ -178,18 +179,32 @@ public readonly unsafe ref struct CmsSignerInfo
     /// <param name="compatibility">
     /// Explicit encoding and validation allowances. The default selects strict checks.
     /// </param>
+    /// <param name="signerCertificate">
+    /// DER certificate holding spki, or empty. A signingCertificate or signingCertificateV2 attribute
+    /// must match it, and without it such a signer is unsupported.
+    /// </param>
+    /// <param name="allowUncheckedSigningCertificate">
+    /// Skip the signing-certificate comparison, so another certificate for the same key is accepted.
+    /// A cmsAlgorithmProtection attribute is always compared.
+    /// </param>
     /// <returns>True when the signature verifies for this content and public key.</returns>
     public bool Verify(ReadOnlySpan<byte> contentType, ReadOnlySpan<byte> spki, ReadOnlySpan<byte> input,
         CmsInput kind, ParseLimits limits, CmsAttributeOids oids = CmsAttributeOids.Cms,
         CmsOtherAttributes other = CmsOtherAttributes.SkipListed,
-        ValidationCompatibility compatibility = ValidationCompatibility.Strict)
+        ValidationCompatibility compatibility = ValidationCompatibility.Strict,
+        ReadOnlySpan<byte> signerCertificate = default, bool allowUncheckedSigningCertificate = false)
     {
         NativeAbi.CheckAbi();
         nuint work = limits.Work;
-        fixed (byte* signer = Encoded, oid = contentType, key = spki, data = input)
+        uint certificateRule = (uint)(allowUncheckedSigningCertificate
+            ? HostConstants.CmsSigningCertificateUnchecked
+            : HostConstants.CmsSigningCertificateCheck);
+        fixed (byte* signer = Encoded, oid = contentType, key = spki, data = input,
+            certificate = signerCertificate)
             return FfiStatus.TryResult(NativeCrypto.TC_FFI_cms_signer_verify(
                 new(signer, Encoded.Length), new(oid, contentType.Length), new(key, spki.Length),
-                new(data, input.Length), kind, compatibility, oids, other, limits.Native, &work),
+                new(data, input.Length), kind, compatibility, oids, other, certificateRule,
+                new(certificate, signerCertificate.Length), limits.Native, &work),
                 "CMS signer verification");
     }
 
@@ -306,6 +321,12 @@ public readonly unsafe ref struct CmsSignedAttributes
     public ReadOnlySpan<byte> FascnOctets { get; }
     /// <summary>Complete entryUUID OCTET STRING, or empty when absent.</summary>
     public ReadOnlySpan<byte> EntryUuidOctets { get; }
+    /// <summary>SigningCertificate value (RFC 2634), or empty when absent. Verification compares it.</summary>
+    public ReadOnlySpan<byte> SigningCertificate { get; }
+    /// <summary>SigningCertificateV2 value (RFC 5035), or empty when absent. Verification compares it.</summary>
+    public ReadOnlySpan<byte> SigningCertificateV2 { get; }
+    /// <summary>CMSAlgorithmProtection value (RFC 6211), or empty when absent. Verification compares it.</summary>
+    public ReadOnlySpan<byte> AlgorithmProtection { get; }
 
     internal CmsSignedAttributes(ReadOnlySpan<byte> input, scoped ReadOnlySpan<nuint> row)
     {
@@ -322,6 +343,9 @@ public readonly unsafe ref struct CmsSignedAttributes
         FascnOid = ParsedFields.Field(input, row, 18);
         FascnOctets = ParsedFields.Field(input, row, 20);
         EntryUuidOctets = ParsedFields.Field(input, row, 22);
+        SigningCertificate = ParsedFields.Field(input, row, 24);
+        SigningCertificateV2 = ParsedFields.Field(input, row, 26);
+        AlgorithmProtection = ParsedFields.Field(input, row, 28);
     }
 
     /// <summary>Parse one complete implicit [0] signedAttrs field under explicit framing and OID policies.</summary>
@@ -336,7 +360,7 @@ public readonly unsafe ref struct CmsSignedAttributes
         CmsAttributeEncoding encoding, CmsAttributeOids oids, CmsOtherAttributes other)
     {
         NativeAbi.CheckAbi();
-        Span<nuint> layout = stackalloc nuint[CmsLayout.AttributeEntries];
+        Span<nuint> layout = new nuint[HostConstants.CmsAttributeEntries];
         nuint work = limits.Work;
         fixed (byte* data = encoded)
         fixed (nuint* row = layout)
@@ -433,7 +457,7 @@ public readonly unsafe ref struct PivCms
         Signer = new CmsSignerInfo(input, row);
         row = row[CmsLayout.SignerEntries..];
         Attributes = new CmsSignedAttributes(Signer.SignedAttributes, row);
-        row = row[CmsLayout.AttributeEntries..];
+        row = row[HostConstants.CmsAttributeEntries..];
         Certificate = ParsedFields.Field(input, row, 0);
         IdentifiersMatch = row[2] == nuint.MaxValue ? null : row[2] == 1;
     }
@@ -472,7 +496,6 @@ internal static class CmsLayout
 {
     internal const int SignedDataEntries = 14;
     internal const int SignerEntries = 24;
-    internal const int AttributeEntries = 24;
 
     internal static void Check(int status) =>
         FfiStatus.CheckEncoding(status, "CMS");
@@ -484,7 +507,8 @@ internal static unsafe partial class NativeCrypto
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_cms_signer_verify(NativeBytes encoded, NativeBytes contentType,
         NativeBytes spki, NativeBytes input, CmsInput kind, ValidationCompatibility compatibility,
-        CmsAttributeOids oids, CmsOtherAttributes other, Limits limits, nuint* work);
+        CmsAttributeOids oids, CmsOtherAttributes other, uint signingCertificate,
+        NativeBytes signerCertificate, Limits limits, nuint* work);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

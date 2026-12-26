@@ -155,12 +155,17 @@ public sealed unsafe partial class PivLink
     /// <param name="compatibility">
     /// Explicit encoding and validation allowances. The default selects strict checks.
     /// </param>
+    /// <param name="allowUncheckedSigningCertificate">
+    /// Skip the signing-certificate comparison of the signed card objects. Another certificate
+    /// for the same key is then accepted.
+    /// </param>
     /// <returns>Report containing the policy decision and individual checks. Require Accepted.</returns>
     public PivCardReport ProveKeys(PivProofKeys keys, PivKeyPolicy policy,
         ReadOnlySpan<PivRequirementCheck> required, ValidationTrust trust, bool pivLegacy = false,
         int poolBytes = NativeConstants.PivInventoryPoolBytes, RevocationPolicy revocation = RevocationPolicy.Required,
         nuint work = 200_000_000, uint proofWork = uint.MaxValue, DrbgEntropy? entropy = null,
-        ValidationCompatibility compatibility = ValidationCompatibility.Strict)
+        ValidationCompatibility compatibility = ValidationCompatibility.Strict,
+        bool allowUncheckedSigningCertificate = false)
     {
         lock (storage)
         {
@@ -168,7 +173,8 @@ public sealed unsafe partial class PivLink
             try
             {
                 return Validation.ProveInventory(job, keys, policy, required, trust, pivLegacy,
-                    poolBytes, revocation, work, proofWork, entropy, compatibility);
+                    poolBytes, revocation, work, proofWork, entropy, compatibility,
+                    allowUncheckedSigningCertificate);
             }
             finally { Exit(); }
         }
@@ -180,8 +186,9 @@ public static unsafe partial class Validation
     internal static PivCardReport ProveInventory(NativeWorkspace job, PivProofKeys keys, PivKeyPolicy policy,
         ReadOnlySpan<PivRequirementCheck> required, ValidationTrust trust, bool pivLegacy, int poolBytes,
         RevocationPolicy revocation, nuint work, uint proofWork, DrbgEntropy? entropy,
-        ValidationCompatibility compatibility)
+        ValidationCompatibility compatibility, bool allowUncheckedSigningCertificate)
     {
+        uint certificateRule = SigningCertificateRule(allowUncheckedSigningCertificate);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(poolBytes);
         var (rules, row) = ReportBuffers(required);
         int length = required.Length;
@@ -201,7 +208,7 @@ public static unsafe partial class Validation
                 fixed (ushort* requirements = rules)
                 fixed (nuint* layout = row)
                     Check(NativeCrypto.TC_FFI_piv_inventory_prove(&link, fields, keys, &random,
-                        proofWork, pivLegacy ? 1u : 0u, requirements, (nuint)length, sources,
+                        proofWork, pivLegacy ? 1u : 0u, requirements, (nuint)length, certificateRule, sources,
                         budget, validation, scratch.View(), layout, (nuint)row.Length));
                 return true;
             }, cms: true);
@@ -220,6 +227,6 @@ internal static unsafe partial class NativeCrypto
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_piv_inventory_prove(NativeWorkspace* job, uint* policy,
         PivProofKeys keys, Entropy* entropy, uint proofWork, uint pivLegacy, ushort* requirements,
-        nuint required, NativeTrust* trust, nuint work, NativeWorkspace* validation,
+        nuint required, uint signingCertificate, NativeTrust* trust, nuint work, NativeWorkspace* validation,
         NativeWorkspace scratch, nuint* layout, nuint capacity);
 }

@@ -76,6 +76,8 @@ public enum PivCheckReason : ushort
     CardStatus = NativeConstants.PivReasonCardStatus,
     /// <summary>The object exceeded the remaining inventory pool capacity.</summary>
     Oversized = NativeConstants.PivReasonOversized,
+    /// <summary>The OCSP responder does not know the certificate.</summary>
+    RevocationUnknown = NativeConstants.PivReasonRevocationUnknown,
 }
 
 /// <summary>One captured GET DATA result. Data excludes the status word.</summary>
@@ -185,13 +187,19 @@ public static unsafe partial class Validation
     /// <param name="compatibility">
     /// Explicit encoding and validation allowances. The default selects strict checks.
     /// </param>
+    /// <param name="allowUncheckedSigningCertificate">
+    /// Skip the signing-certificate comparison of the signed card objects. Another certificate
+    /// for the same key is then accepted.
+    /// </param>
     /// <returns>Individual check results and the policy decision in Accepted.</returns>
     public static PivCardReport CheckPivCard(PivApplication application, CardProfile profile,
         ReadOnlySpan<PivResponse> records, ReadOnlySpan<PivRequirementCheck> required,
         ValidationTrust trust, DateTimeOffset at, bool contactless = false, bool pivLegacy = false,
         RevocationPolicy revocation = RevocationPolicy.Required, nuint work = 200_000_000,
-        ValidationCompatibility compatibility = ValidationCompatibility.Strict)
+        ValidationCompatibility compatibility = ValidationCompatibility.Strict,
+        bool allowUncheckedSigningCertificate = false)
     {
+        uint certificateRule = SigningCertificateRule(allowUncheckedSigningCertificate);
         var (policy, row) = ReportBuffers(required);
         int length = required.Length;
         WithInventory(records, (responses, data, count, scratch) =>
@@ -202,7 +210,7 @@ public static unsafe partial class Validation
                     fixed (nuint* layout = row)
                         Check(NativeCrypto.TC_FFI_piv_card_check(
                             application, profile, contactless ? 1u : 0u, pivLegacy ? 1u : 0u, responses,
-                            data, count, requirements, (nuint)length, sources, budget, validation, scratch,
+                            data, count, requirements, (nuint)length, certificateRule, sources, budget, validation, scratch,
                             layout, (nuint)row.Length));
                     return true;
                 }, cms: true));
@@ -266,7 +274,8 @@ internal static unsafe partial class NativeCrypto
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_piv_card_check(PivApplication application, CardProfile profile,
         uint contactless, uint pivLegacy, ushort* responses, NativeBytes* data, nuint count,
-        ushort* requirements, nuint required, NativeTrust* trust, nuint work, NativeWorkspace* validation,
+        ushort* requirements, nuint required, uint signingCertificate, NativeTrust* trust, nuint work,
+        NativeWorkspace* validation,
         NativeWorkspace scratch, nuint* layout, nuint capacity);
 
     [LibraryImport(NativeAbi.Library)]

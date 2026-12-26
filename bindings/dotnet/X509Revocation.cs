@@ -22,8 +22,10 @@ public enum DeltaPolicy : uint
 /// <param name="Reasons">Mask of revocation reasons covered.</param>
 /// <param name="Match">Matching CRL entry when present.</param>
 /// <param name="RemainingWork">Work units left after the revocation checks.</param>
+/// <param name="NotAvailableIndex">Set when no member is revoked and noRevAvail (RFC 9608)
+/// exempted the member at this position from the revocation check.</param>
 public readonly record struct RevocationReport(nuint? CertificateIndex, ushort Reasons,
-    CrlMatch? Match, nuint RemainingWork)
+    CrlMatch? Match, nuint RemainingWork, nuint? NotAvailableIndex = null)
 {
     /// <summary>True when a path member was revoked.</summary>
     public bool Revoked => CertificateIndex.HasValue;
@@ -34,6 +36,9 @@ public static unsafe partial class Validation
     /// <summary>
     /// Check revocation on a validated path. Supply evidence for every member except the trust anchor.
     /// Missing evidence fails the operation.
+    /// CRL numbers rank the CRLs of one signing key. A listing in the newest CRL of any key
+    /// that shares the issuer name, in any applicable scope, reports the member as revoked,
+    /// with the earliest revocation when several apply.
     /// </summary>
     /// <param name="chain">
     /// Validated certificates from the first anchor-issued member through the target.
@@ -55,12 +60,17 @@ public static unsafe partial class Validation
     /// <param name="compatibility">
     /// Explicit encoding and validation allowances. The default selects strict checks.
     /// </param>
+    /// <param name="requireNoRevAvailEvidence">Require evidence for a member with noRevAvail
+    /// too. By default it is skipped and reported in NotAvailableIndex.</param>
     /// <returns>Revocation decision and matching evidence for the validated chain.</returns>
     /// <exception cref="ArgumentException">
-    /// The evaluation time includes fractional seconds or the response count does not match the chain.
+    /// The evaluation time includes fractional seconds, the response count does not match the
+    /// chain or the trust sets MaxDepth or InitialPolicies.
     /// </exception>
     /// <exception cref="ValidationException">
-    /// The supplied evidence failed a required validation check.
+    /// The supplied evidence failed a required validation check. A member that its OCSP responder
+    /// reports unknown, with no covering CRL, gives TC_FFI_REVOCATION_UNKNOWN. A revoked member
+    /// outranks it.
     /// </exception>
     public static RevocationReport CheckPathRevocation(ReadOnlySpan<ReadOnlyMemory<byte>> chain,
         nuint anchorIndex, ValidationTrust trust, DateTimeOffset at,
@@ -68,7 +78,8 @@ public static unsafe partial class Validation
         nuint maxCertificates = 0, DeltaPolicy delta = DeltaPolicy.CompleteOnly, uint skewSeconds = 0,
         uint maxAgeSeconds = 0, ReadOnlySpan<byte> signerPurpose = default,
         CertificateKeyUsage signerKeyUsage = CertificateKeyUsage.None, nuint work = 200_000_000,
-        ValidationCompatibility compatibility = ValidationCompatibility.Strict)
+        ValidationCompatibility compatibility = ValidationCompatibility.Strict,
+        bool requireNoRevAvailEvidence = false)
     {
         if (chain.IsEmpty || chain.Length > ValidationTrust.MaxParts)
             throw new ArgumentOutOfRangeException(nameof(chain));
@@ -78,7 +89,9 @@ public static unsafe partial class Validation
         using var evidence = new PinnedParts(responses);
         var certificates = members.Descriptors;
         var replies = evidence.Descriptors;
-        return WithTrust(default, trust, at, RevocationPolicy.Required, signerPurpose, signerKeyUsage,
+        var policy = requireNoRevAvailEvidence
+            ? RevocationPolicy.RequiredForAll : RevocationPolicy.Required;
+        return WithTrust(default, trust, at, policy, signerPurpose, signerKeyUsage,
             work, compatibility, (_, records, budget, workspace) =>
             {
                 var row = new nuint[19];
@@ -90,6 +103,9 @@ public static unsafe partial class Validation
                 ushort reasons = checked((ushort)row[2]);
                 if (row[0] == NativeConstants.X509RevocationGood && row[18] == 0)
                     return new RevocationReport(null, reasons, null, row[17]);
+                if (row[0] == NativeConstants.X509RevocationNotAvailable && row[18] == 0 &&
+                    row[1] < (nuint)certificates.Length)
+                    return new RevocationReport(null, reasons, null, row[17], row[1]);
                 if (row[0] != NativeConstants.X509RevocationRevoked || row[18] != 1 ||
                     row[1] >= (nuint)certificates.Length)
                     throw new InvalidOperationException("Invalid revocation report.");

@@ -14,8 +14,10 @@ internal static unsafe partial class Program
         var lower = Convert.FromHexString("300C310A300806035504030C0161");
         var longer = Convert.FromHexString("3018310A300806035504030C0141310A300806035504030C0142");
         var dns = Convert.FromHexString("820C7777772E746573742E6F7267");
-        var subtree = Convert.FromHexString("300B82092E746573742E6F7267");
-        var permitted = Convert.FromHexString("300FA00D300B82092E746573742E6F7267");
+        var subtree = Convert.FromHexString("300A8208746573742E6F7267");
+        var permitted = Convert.FromHexString("300EA00C300A8208746573742E6F7267");
+        // RFC 5280 section 4.2.1.10: a dNSName constraint has no leading period.
+        var dotted = Convert.FromHexString("300B82092E746573742E6F7267");
         var excluded = Convert.FromHexString("3028A1263024A4223020311E301C06035504030C1553796E746865746963204E455847454E2063617264");
         var last = new DateTimeOffset(2028, 1, 1, 0, 0, 0, TimeSpan.Zero);
         var after = last.AddSeconds(1);
@@ -37,11 +39,20 @@ internal static unsafe partial class Program
         Require(X509.IsNameWithin(longer, lower, limits, out _) &&
             !X509.IsNameWithin(upper, longer, limits, out _), "Directory prefix direction.");
         Require(X509.IsGeneralNameWithin(dns, subtree, limits, out _) &&
-            !X509.IsGeneralNameWithin(Convert.FromHexString("8208746573742E6F7267"), subtree, limits, out _),
+            !X509.IsGeneralNameWithin(Convert.FromHexString("820978746573742E6F7267"), subtree, limits, out _),
             "DNS subtree boundary.");
         Require(X509.IsGeneralNamePermitted(dns, permitted, limits, out _) &&
             X509.IsCertificatePermitted(certificate, permitted, limits, out _) &&
             !X509.IsCertificatePermitted(certificate, excluded, limits, out _), "Name constraint decisions.");
+        RequireArgumentError(() => X509.IsGeneralNameWithin(dns, dotted, limits, out _));
+        // RFC 4985 section 4: SRVName "_mail.test.org" under the domain "test.org".
+        Require(X509.IsGeneralNameWithin(Convert.FromHexString("A01C06082B06010505070807A010160E5F6D61696C2E746573742E6F7267"),
+            Convert.FromHexString("3018A01606082B06010505070807A00A1608746573742E6F7267"), limits, out _), "SRVName.");
+        // "*.test.org" lies inside test.org and only partly inside a.test.org.
+        var wildcard = Convert.FromHexString("820A2A2E746573742E6F7267");
+        Require(X509.IsGeneralNamePermitted(wildcard, permitted, limits, out _), "Wildcard name.");
+        RequireUnsupported(() => X509.IsGeneralNameWithin(wildcard,
+            Convert.FromHexString("300C820A612E746573742E6F7267"), limits, out _));
         RequireArgumentError(() => X509.NamesEqual(upper, [..lower, 0], limits, out _));
         RequireArgumentError(() => X509.IsGeneralNameWithin(dns, [..subtree, 0], limits, out _));
         RequireArgumentError(() => X509.IsGeneralNamePermitted([..dns, 0], permitted, limits, out _));

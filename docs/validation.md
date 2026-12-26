@@ -107,15 +107,26 @@ lacks evidence when no current CRL in the index covers it. A CRL past its nextUp
 evidence, so expired held CRLs leave members without evidence. A covering CRL with a failed
 signature returns `TC_CREDENTIAL_INVALID` under both values.
 
-| Policy                                     | Member without CRL evidence   | Covering CRL lists the member | Only unsupported CRLs cover |
-| :----------------------------------------- | :---------------------------- | :---------------------------- | :-------------------------- |
-| `TC_VALIDATION_REVOCATION_REQUIRED` (zero) | `TC_CREDENTIAL_UNAVAILABLE`   | `TC_CREDENTIAL_REVOKED`       | `TC_CREDENTIAL_UNSUPPORTED` |
-| `TC_VALIDATION_REVOCATION_WHEN_AVAILABLE`  | valid, `revocation_checked` 0 | `TC_CREDENTIAL_REVOKED`       | `TC_CREDENTIAL_UNSUPPORTED` |
+| Policy                                      | Member without CRL evidence   | Covering CRL lists the member | Only unsupported CRLs cover |
+| :------------------------------------------ | :---------------------------- | :---------------------------- | :-------------------------- |
+| `TC_VALIDATION_REVOCATION_REQUIRED` (zero)  | `TC_CREDENTIAL_UNAVAILABLE`   | `TC_CREDENTIAL_REVOKED`       | `TC_CREDENTIAL_UNSUPPORTED` |
+| `TC_VALIDATION_REVOCATION_WHEN_AVAILABLE`   | valid, `revocation_checked` 0 | `TC_CREDENTIAL_REVOKED`       | `TC_CREDENTIAL_UNSUPPORTED` |
+| `TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL` | `TC_CREDENTIAL_UNAVAILABLE`   | `TC_CREDENTIAL_REVOKED`       | `TC_CREDENTIAL_UNSUPPORTED` |
+
+A certificate with noRevAvail ([RFC 9608](https://www.rfc-editor.org/rfc/rfc9608)) has no
+revocation information. `REQUIRED` and `WHEN_AVAILABLE` accept it unchecked, without consulting
+CRLs, and report `revocation_checked` 0. Under `REQUIRED` a valid result with `revocation_checked`
+0 therefore always means such a certificate. `REQUIRED_FOR_ALL` requires evidence for it too.
+[Path revocation](x509-revocation.md#certificates-without-revocation-information) describes the
+rule.
+
+A member whose OCSP responder answers "unknown" and that no CRL covers returns
+`TC_CREDENTIAL_REVOCATION_UNKNOWN` under every policy.
 
 A revoked member outranks a member without evidence. An unsupported CRL, such as one with an unknown
-critical extension, is skipped when another current CRL covers the member. Under `WHEN_AVAILABLE`, a
-CRL whose signer has no evidence still applies, and the members it covers report
-`revocation_checked` 0.
+critical extension, gives `TC_CREDENTIAL_UNSUPPORTED` when its scope covers a member, even when
+another CRL covers that member. Under `WHEN_AVAILABLE`, a CRL whose signer has no evidence still
+applies, and the members it covers report `revocation_checked` 0.
 
 `TC_X509_validation_report`, `TC_PIV_CHUID_report`, `TC_PIV_biometric_report`,
 `TC_PIV_security_map` and `TC_PIV_security_report` carry `revocation_checked`, and
@@ -128,7 +139,9 @@ checks.
 
 `TC_X509_validate` takes certificate DER and returns the validated certificate, evaluation time and
 selected anchor index. The certificate fields borrow the DER and stay usable after another operation
-reuses the arena.
+reuses the arena. Before acting on it, finish the
+[checks that follow path validation](x509-path.md#after-path-validation), starting with whom the
+certificate names.
 
 `TC_CMS_validate` checks one selected signer, attached or detached content, its certificate path and
 revocation. Application-specific object checks follow it. See

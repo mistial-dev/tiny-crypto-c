@@ -137,7 +137,8 @@ TC_TEST(records)
       TC_EC_workspace point;
       TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(2048)];
       const TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-      const TC_X509_native_workspace native = {&ecdsa, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+      const TC_X509_native_workspace native = {&ecdsa, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK,
+                                               NULL, NULL};
       const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
       const TC_EC_curve curve = curve_code == 1 ? TC_EC_P256 : TC_EC_P384;
       if (intermediate_length)

@@ -10,10 +10,13 @@ namespace OpenPhysical.TinyCryptoNet;
 /// <summary>Required CRL coverage for an otherwise valid path.</summary>
 public enum RevocationPolicy : uint
 {
-    /// <summary>Require complete revocation evidence.</summary>
+    /// <summary>Require complete revocation evidence. A certificate with noRevAvail
+    /// (RFC 9608) has none, so it passes with revocation unchecked.</summary>
     Required = 0,
     /// <summary>Check available evidence and report incomplete coverage.</summary>
-    WhenAvailable = 1
+    WhenAvailable = 1,
+    /// <summary>As Required, and a certificate with noRevAvail needs evidence too.</summary>
+    RequiredForAll = 2
 }
 
 /// <summary>Exceptions for one validation call. Certificate and card validation accept
@@ -31,6 +34,49 @@ public enum ValidationCompatibility : uint
     CmsBerAttributes = 4,
     /// <summary>Allow omitted rsaEncryption parameters in CMS.</summary>
     CmsAbsentRsaParameters = 8
+}
+
+/// <summary>Exceptions to the default certificate checks. Each one accepts paths that the defaults
+/// reject, so set only what a deployment's certificates need and record why. CRL signer and OCSP
+/// responder paths receive the same value.</summary>
+[Flags]
+public enum PathExceptions : uint
+{
+    /// <summary>Apply every default check.</summary>
+    None = 0,
+    /// <summary>Accept certificates that break the RFC 5280 section 4 profile. An excluded
+    /// <c>.example.com</c> constraint leaves <c>example.com</c> itself allowed. Signatures,
+    /// validity, names, policies and cA are still checked.</summary>
+    /// <remarks>Relaxed checks:
+    /// <list type="bullet">
+    /// <item><description>a zero, negative or over 20 octet serial number</description></item>
+    /// <item><description>no authorityKeyIdentifier keyIdentifier outside self-signed certificates</description></item>
+    /// <item><description>no subjectKeyIdentifier in a CA certificate, or no keyUsage in an issuer</description></item>
+    /// <item><description>non-critical basicConstraints (CA), nameConstraints, policyConstraints or inhibitAnyPolicy</description></item>
+    /// <item><description>a critical extension that the profile requires to be non-critical</description></item>
+    /// <item><description>a keyUsage that the certificate's own key cannot perform</description></item>
+    /// <item><description>a subjectAltName dNSName outside the preferred name syntax (section 4.2.1.6), where a whole left-most * label is allowed</description></item>
+    /// <item><description>a dNSName name constraint with a leading period (section 4.2.1.10), which then matches proper subdomains only</description></item>
+    /// </list></remarks>
+    AllowProfileViolations = NativeConstants.X509PathAllowProfileViolations,
+    /// <summary>Ignore the validity period of an anchor certificate. A retired root then
+    /// stays trusted until its record is removed.</summary>
+    AllowExpiredAnchor = NativeConstants.X509PathAllowExpiredAnchor,
+    /// <summary>Accept an anchor certificate whose basicConstraints says cA FALSE. Its key
+    /// was issued for another purpose, and whoever holds it can issue certificates
+    /// this path accepts.</summary>
+    AllowNonCaAnchor = NativeConstants.X509PathAllowNonCaAnchor,
+    /// <summary>Accept signatures over SHA-1. Chosen-prefix collisions let an attacker
+    /// prepare two certificates that share one signature.</summary>
+    AllowSha1 = NativeConstants.X509PathAllowSha1,
+    /// <summary>Accept keys below 112-bit strength: RSA under 2048 bits and curves under
+    /// 224 bits. The build must also support the size.</summary>
+    AllowWeakKeys = NativeConstants.X509PathAllowWeakKeys,
+    /// <summary>Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions
+    /// marked non-critical (RFC 5280 sections 4.2.1.10, 4.2.1.11 and 4.2.1.14 require
+    /// them to be critical). The constraints still apply. The PIV, PIV-I, CIV and TWIC
+    /// card validators set this themselves.</summary>
+    AllowNoncriticalConstraints = NativeConstants.X509PathAllowNoncriticalConstraints
 }
 
 /// <summary>Required key usage bits, in RFC 5280 section 4.2.1.3 order.</summary>
@@ -71,6 +117,47 @@ public sealed class ValidationTrust
     internal const int MaxCrls = 128;
     internal const int MaxParts = 128;
     internal readonly ReadOnlyMemory<byte>[] Anchors, Candidates, Crls;
+
+    /// <summary>Certificate checks to skip in every path validated with these records, CRL signers
+    /// and OCSP responders included. A trust store keeps records only, so set this on the trust it
+    /// returns.</summary>
+    public PathExceptions Exceptions { get; init; }
+
+    /// <summary>Most intermediates the target path may hold, or null for no limit. The target and
+    /// self-issued intermediates are left out, so 0 means the anchor issued the target (RFC 5280
+    /// section 6.1.4(l)). CRL signer paths are unlimited. A trust store keeps records only, so set
+    /// this like <see cref="Exceptions"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown by validation for a negative value.</exception>
+    public int? MaxDepth { get; init; }
+
+    /// <summary>Require a TLS server path that follows the CA/Browser Forum TLS Baseline
+    /// Requirements 2.3.2 in <see cref="Validation.ValidateCertificate"/>, with the target as the
+    /// server certificate. CRL signer paths stay outside the profile. A build without the profile
+    /// reports it as unsupported. A trust store keeps records only, so set this like
+    /// <see cref="Exceptions"/>.</summary>
+    /// <exception cref="ArgumentException">Thrown by every other validation operation.</exception>
+    public bool BaselineRequirements { get; init; }
+
+    /// <summary>Initial policy set of the target path (RFC 5280 section 6.1.1 (c)): DER OID
+    /// contents without tag and length. The list is copied. Keep the underlying bytes unchanged.
+    /// Empty selects the default, which is anyPolicy except for CIV content signers: they and their
+    /// paths need CertiPath id-civContentSigning, so name another CIV issuer's content-signing
+    /// policies here. anyPolicy (55 1D 20 00) accepts every signer policy. PIV and PIV-I signers
+    /// are rejected under a set without a content-signing policy of their profile. CRL signer paths
+    /// keep anyPolicy. A trust store keeps records only, so set this like
+    /// <see cref="Exceptions"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The set holds more than 128 entries.</exception>
+    /// <exception cref="ArgumentException">Thrown by validation for an empty or malformed OID, and
+    /// by path revocation for any set.</exception>
+    public ReadOnlyMemory<ReadOnlyMemory<byte>> InitialPolicies
+    {
+        get => initialPolicies;
+        init => initialPolicies = value.Length <= MaxParts
+            ? value.ToArray()
+            : throw new ArgumentOutOfRangeException(nameof(InitialPolicies));
+    }
+
+    private readonly ReadOnlyMemory<byte>[] initialPolicies = [];
 
     /// <summary>Supply 1–32 anchors, up to 128 candidates and up to 128 CRLs.</summary>
     /// <param name="anchors">One to 32 explicitly trusted certificates.</param>
@@ -163,7 +250,8 @@ public readonly ref struct CardCertificateReport
 public sealed class ValidationException : CryptographicException
 {
     /// <summary>Native status, including 4 for invalid, 16 for revoked, 17 for unavailable
-    /// evidence and 18 for stale evidence.</summary>
+    /// evidence, 18 for stale evidence and 22 when an OCSP responder does not know the
+    /// certificate.</summary>
     public int Status { get; }
 
     internal ValidationException(int status) : base($"Validation failed with status {status}.") =>
@@ -175,6 +263,11 @@ public sealed class ValidationException : CryptographicException
 /// Keep all buffers stable through the call. Exhausted limits raise OverflowException.</summary>
 public static unsafe partial class Validation
 {
+    private static uint SigningCertificateRule(bool allowUnchecked) =>
+        (uint)(allowUnchecked
+            ? HostConstants.CmsSigningCertificateUnchecked
+            : HostConstants.CmsSigningCertificateCheck);
+
     /// <summary>Validate a DER certificate and its path under RFC 5280 section 6.</summary>
     /// <param name="encoded">DER certificate to validate.</param>
     /// <param name="trust">Caller-selected trust anchors, candidate certificates and revocation lists.</param>
@@ -304,6 +397,10 @@ public static unsafe partial class Validation
     /// <param name="compatibility">
     /// Explicit encoding and validation allowances. The default selects strict checks.
     /// </param>
+    /// <param name="allowUncheckedSigningCertificate">
+    /// Skip the signing-certificate comparison of the CHUID, biometric and Security Object signers.
+    /// Another certificate for the same key is then accepted.
+    /// </param>
     /// <returns>Validated path details, revocation coverage and unused work units.</returns>
     /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
     /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
@@ -324,7 +421,8 @@ public static unsafe partial class Validation
         (ushort Container, ReadOnlyMemory<byte> Value)[] objects = null,
         bool singleDigest = false, bool unsignedChuid = false,
         RevocationPolicy revocation = RevocationPolicy.Required, nuint work = 200_000_000,
-        ValidationCompatibility compatibility = ValidationCompatibility.Strict)
+        ValidationCompatibility compatibility = ValidationCompatibility.Strict,
+        bool allowUncheckedSigningCertificate = false)
     {
         if (objects is { Length: 0 or > NativeConstants.LdsMaxGroups })
             throw new ArgumentOutOfRangeException(nameof(objects));
@@ -343,6 +441,7 @@ public static unsafe partial class Validation
             var signedMap = new NativeBytes(map, security.GetValueOrDefault().Length);
             var keys = containers;
             var parts = values;
+            uint certificateRule = SigningCertificateRule(allowUncheckedSigningCertificate);
             return WithTrust(card, trust, at, revocation, default, CertificateKeyUsage.None, work,
                 compatibility, (bytes, sources, budget, workspace) =>
                 {
@@ -351,7 +450,7 @@ public static unsafe partial class Validation
                         bytes, profile, chuid, schema, twicReaderPolicy ? 1u : 0u,
                         bc, format, signatureKind, requireCurrent ? 1u : 0u, signedMap,
                         keys, parts, (nuint)ids.Length, singleDigest ? 1u : 0u,
-                        unsignedChuid ? 1u : 0u, sources, budget, workspace, &report);
+                        unsignedChuid ? 1u : 0u, certificateRule, sources, budget, workspace, &report);
                     return Report(status, report);
                 }, cms: true);
         }
@@ -377,6 +476,15 @@ public static unsafe partial class Validation
     /// <param name="compatibility">
     /// Explicit encoding and validation allowances. The default selects strict checks.
     /// </param>
+    /// <param name="allowAnySignerKeyUsage">
+    /// Accept a signer certificate whose keyUsage allows neither digitalSignature nor nonRepudiation.
+    /// The default applies RFC 8550 section 4.4.2. Opt out only with a usage rule of your own, because
+    /// an encryption or CA certificate can then sign.
+    /// </param>
+    /// <param name="allowUncheckedSigningCertificate">
+    /// Skip the comparison of signingCertificate and signingCertificateV2 with the signer certificate.
+    /// Another certificate for the same key is then accepted.
+    /// </param>
     /// <returns>Validated path details, revocation coverage and unused work units.</returns>
     /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
     /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
@@ -390,10 +498,11 @@ public static unsafe partial class Validation
         CmsOtherAttributes otherAttributes = CmsOtherAttributes.SkipListed,
         RevocationPolicy revocation = RevocationPolicy.Required, ReadOnlySpan<byte> purpose = default,
         CertificateKeyUsage keyUsage = CertificateKeyUsage.None, nuint work = 200_000_000,
-        ValidationCompatibility compatibility = ValidationCompatibility.Strict)
+        ValidationCompatibility compatibility = ValidationCompatibility.Strict,
+        bool allowAnySignerKeyUsage = false, bool allowUncheckedSigningCertificate = false)
         => WithCms(encoded, expectedType, trust, at, signer, detached, signerIndex, attributeOids,
-            otherAttributes, revocation, purpose, keyUsage, work, compatibility,
-            static (bytes, request, sources, budget, workspace) =>
+            otherAttributes, revocation, purpose, keyUsage, work, compatibility, allowAnySignerKeyUsage,
+            allowUncheckedSigningCertificate, static (bytes, request, sources, budget, workspace) =>
             {
                 NativeValidationReport report;
                 int status = NativeCrypto.TC_FFI_cms_validate(bytes, request, sources, budget, workspace, &report);
@@ -419,6 +528,15 @@ public static unsafe partial class Validation
     /// <param name="compatibility">
     /// Explicit encoding and validation allowances. The default selects strict checks.
     /// </param>
+    /// <param name="allowAnySignerKeyUsage">
+    /// Accept a signer certificate whose keyUsage allows neither digitalSignature nor nonRepudiation.
+    /// The default applies RFC 8550 section 4.4.2. Opt out only with a usage rule of your own, because
+    /// an encryption or CA certificate can then sign.
+    /// </param>
+    /// <param name="allowUncheckedSigningCertificate">
+    /// Skip the comparison of signingCertificate and signingCertificateV2 with the signer certificate.
+    /// Another certificate for the same key is then accepted.
+    /// </param>
     /// <returns>Verified signer path. Check revocation before relying on it.</returns>
     /// <exception cref="ValidationException">A required trust, signature or policy check failed.</exception>
     /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
@@ -432,13 +550,15 @@ public static unsafe partial class Validation
         CmsOtherAttributes otherAttributes = CmsOtherAttributes.SkipListed,
         ReadOnlySpan<byte> digest = default, ReadOnlySpan<byte> certificates = default,
         ReadOnlySpan<byte> purpose = default, CertificateKeyUsage keyUsage = CertificateKeyUsage.None,
-        nuint work = 200_000_000, ValidationCompatibility compatibility = ValidationCompatibility.Strict)
+        nuint work = 200_000_000, ValidationCompatibility compatibility = ValidationCompatibility.Strict,
+        bool allowAnySignerKeyUsage = false, bool allowUncheckedSigningCertificate = false)
     {
         fixed (byte* hash = digest, extra = certificates)
         {
             NativeBytes value = new(hash, digest.Length), embedded = new(extra, certificates.Length);
             return WithCms(encoded, expectedType, trust, at, signer, detached, signerIndex, attributeOids,
                 otherAttributes, RevocationPolicy.Required, purpose, keyUsage, work, compatibility,
+                allowAnySignerKeyUsage, allowUncheckedSigningCertificate,
                 (bytes, request, sources, budget, workspace) =>
                 {
                     NativeValidationReport report;
@@ -464,7 +584,8 @@ public static unsafe partial class Validation
         ValidationTrust trust, DateTimeOffset at, ReadOnlySpan<byte> signer,
         ReadOnlySpan<ReadOnlyMemory<byte>> detached, nuint signerIndex, CmsAttributeOids attributeOids,
         CmsOtherAttributes otherAttributes, RevocationPolicy revocation, ReadOnlySpan<byte> purpose,
-        CertificateKeyUsage keyUsage, nuint work, ValidationCompatibility compatibility, CmsOperation<TResult> operation)
+        CertificateKeyUsage keyUsage, nuint work, ValidationCompatibility compatibility,
+        bool allowAnySignerKeyUsage, bool allowUncheckedSigningCertificate, CmsOperation<TResult> operation)
     {
         if (detached.Length > ValidationTrust.MaxParts)
             throw new ArgumentOutOfRangeException(nameof(detached));
@@ -480,7 +601,13 @@ public static unsafe partial class Validation
                 DetachedCount = (nuint)detached.Length,
                 SignerIndex = signerIndex,
                 AttributeOids = attributeOids,
-                OtherAttributes = otherAttributes
+                OtherAttributes = otherAttributes,
+                SignerKeyUsage = allowAnySignerKeyUsage
+                    ? (uint)HostConstants.CmsSignerKeyUsageAny
+                    : (uint)HostConstants.CmsSignerKeyUsageSigning,
+                SigningCertificate = allowUncheckedSigningCertificate
+                    ? (uint)HostConstants.CmsSigningCertificateUnchecked
+                    : (uint)HostConstants.CmsSigningCertificateCheck
             };
             return WithTrust(encoded, trust, at, revocation, purpose, keyUsage, work, compatibility,
                 (bytes, sources, budget, workspace) =>
@@ -622,6 +749,8 @@ public static unsafe partial class Validation
         using var storage = new NativeWorkspaceStorage(size, alignment);
         var workspace = storage.View();
         var utc = at.UtcDateTime;
+        using var policies = new PinnedParts(trust.InitialPolicies.Span);
+        fixed (NativeBytes* initial = policies.Descriptors)
         fixed (byte* input = encoded, oid = purpose)
         {
             var sources = new NativeTrust
@@ -629,8 +758,12 @@ public static unsafe partial class Validation
                 Purpose = new(oid, purpose.Length), KeyUsage = (uint)keyUsage,
                 Year = (uint)utc.Year, Month = (uint)utc.Month, Day = (uint)utc.Day,
                 Hour = (uint)utc.Hour, Minute = (uint)utc.Minute, Second = (uint)utc.Second,
-                Revocation = revocation, Compatibility = compatibility
+                Revocation = revocation, Compatibility = compatibility, PathFlags = (uint)trust.Exceptions
+                    | (trust.BaselineRequirements
+                        ? (uint)NativeConstants.X509PathBaselineRequirements : 0),
+                InitialPolicies = initial, InitialPolicyCount = (nuint)trust.InitialPolicies.Length
             };
+            sources.SetMaxDepth(trust.MaxDepth);
             return NativeTrust.WithRecords(trust.Anchors, trust.Candidates, trust.Crls, sources,
                 (input: new NativeBytes(input, encoded.Length), work, workspace, operation),
                 static (state, records) => state.operation(state.input, records, state.work, &state.workspace));
@@ -651,6 +784,22 @@ internal unsafe struct NativeTrust
     internal uint KeyUsage, Year, Month, Day, Hour, Minute, Second;
     internal RevocationPolicy Revocation;
     internal ValidationCompatibility Compatibility;
+    // Certificate check exceptions. Zero keeps every default check.
+    internal uint PathFlags;
+    internal nuint MaxDepth;
+    internal uint HasMaxDepth;
+    // Initial policy set of the target path. A zero count selects the default.
+    internal NativeBytes* InitialPolicies;
+    internal nuint InitialPolicyCount;
+
+    // Zero is a depth limit, so presence has its own field.
+    internal void SetMaxDepth(int? maxDepth)
+    {
+        if (maxDepth < 0)
+            throw new ArgumentOutOfRangeException(nameof(maxDepth), "The depth limit is negative.");
+        MaxDepth = (nuint)maxDepth.GetValueOrDefault();
+        HasMaxDepth = maxDepth.HasValue ? 1u : 0u;
+    }
 
     // Record pointers are borrowed for this call only. A static callback with explicit
     // state avoids allocating closures and keeps pin lifetimes identical for both APIs.
@@ -696,6 +845,7 @@ internal unsafe struct CmsRequest
     internal nuint DetachedCount, SignerIndex;
     internal CmsAttributeOids AttributeOids;
     internal CmsOtherAttributes OtherAttributes;
+    internal uint SignerKeyUsage, SigningCertificate;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -731,7 +881,7 @@ internal static unsafe partial class NativeCrypto
         NativeBytes chuid, ChuidProfile schema, uint twicReaderPolicy, NativeBytes biometric,
         PivCbeffFormat format, PivCmsKind signatureKind, uint requireCurrent, NativeBytes security,
         ushort* containers, NativeBytes* objects, nuint count, uint singleDigest, uint unsignedChuid,
-        NativeTrust* trust, nuint work, NativeWorkspace* workspace, NativeValidationReport* report);
+        uint signingCertificate, NativeTrust* trust, nuint work, NativeWorkspace* workspace, NativeValidationReport* report);
 
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]

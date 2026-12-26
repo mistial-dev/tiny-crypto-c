@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Mistial Dev
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Accounting, fixtures and report text of tools/measure_embedded_sizes.py.
+
+The host tests need no cross compiler. The link tests need arm-none-eabi-gcc
+and qemu-system-arm and are skipped without them."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import embedded_size_cases as cases  # noqa: E402
+import measure_embedded_sizes as sizes  # noqa: E402
+
+
+def section(name, size, vma, *flags):
+    return {"name": name, "size": size, "vma": vma, "lma": 0, "flags": set(flags)}
+
+
+class AccountingTests(unittest.TestCase):
+    def test_flash_counts_loaded_sections_and_ram_counts_data_and_bss(self):
+        sections = [section(".text", 100, 0, "CONTENTS", "ALLOC", "LOAD"),
+                    section(".data", 8, 0x20000000, "CONTENTS", "ALLOC", "LOAD"),
+                    section(".bss", 32, 0x20000008, "ALLOC"),
+                    section(".comment", 50, 0, "CONTENTS")]
+        self.assertEqual(sizes.memory(sections, 0x20000000), (108, 40))
+
+    def test_document_table_is_replaced_between_its_markers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "page.md"
+            path.write_text("a\n<!-- sizes:x -->\nold\n<!-- /sizes:x -->\nb\n")
+            sizes.update_document(path, "x", "new\n")
+            self.assertEqual(path.read_text(),
+                             "a\n<!-- sizes:x -->\n\nnew\n\n<!-- /sizes:x -->\nb\n")
+            with self.assertRaises(SystemExit):
+                sizes.update_document(path, "absent", "new\n")
+
+    def test_link_only_rows_report_no_ram_or_stack(self):
+        report = {"label": "L", "compiler": "c", "flags": ["-mx"], "rows": [
+            {"label": "p", "flash": 1234, "input_data": 5, "static_ram": 9, "stack": None,
+             "linked_only": True}]}
+        lines = sizes.table(report).strip().splitlines()[-3:]
+        # Padded as mdformat writes GFM tables, so --update-doc output stays unchanged.
+        self.assertEqual(lines, [
+            "| Program | Flash | Program constants | Static RAM | Stack |",
+            "| ------- | ----: | ----------------: | ---------: | ----: |",
+            "| p       | 1,234 |                 5 |          - |     - |"])
+
+
+class FixtureTests(unittest.TestCase):
+    def test_rsa_fixture_is_a_2048_bit_key_and_signature(self):
+        tbs, modulus, exponent, signature = cases.rsa_certificate(
+            "algorithms/root_rsa2048_sha256.pem")
+        self.assertEqual((len(modulus), len(signature)), (256, 256))
+        self.assertEqual(exponent, b"\x01\x00\x01")
+        self.assertEqual(tbs[0], 0x30)
+        # The certificate's own signature proves the three parts belong together.
+        encoded = pow(int.from_bytes(signature, "big"), 65537, int.from_bytes(modulus, "big"))
+        import hashlib
+        self.assertTrue(encoded.to_bytes(256, "big").endswith(hashlib.sha256(tbs).digest()))
+
+
+ARM = shutil.which("arm-none-eabi-gcc") and shutil.which("qemu-system-arm")
+
+
+@unittest.skipUnless(ARM, "needs arm-none-eabi-gcc and qemu-system-arm")
+class LinkTests(unittest.TestCase):
+    def measure(self, *arguments):
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "report.json"
+            result = subprocess.run(
+                [sys.executable, ROOT / "tools/measure_embedded_sizes.py", "--run",
+                 "--json", report, *arguments], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(report.read_text())
+
+    def test_selecting_one_function_links_a_smaller_image_that_answers(self):
+        report = self.measure("--target", "stm32wb55", "--case", "empty", "--case", "sha256")
+        empty, sha256 = report["stm32wb55"]["rows"]
+        self.assertLess(empty["flash"], 512)
+        self.assertLess(empty["flash"], sha256["flash"])
+        self.assertTrue(sha256["verified"])
+        self.assertGreater(sha256["stack"], empty["stack"])
+
+    def test_a_wrong_answer_fails_the_run(self):
+        """The emulator run must reject a program whose check fails."""
+        with tempfile.TemporaryDirectory() as directory:
+            target = sizes.TARGETS["stm32wb55"]
+            entry = Path(directory) / "wrong.c"
+            entry.write_text("int main(void) { return 1; }\n")
+            image = sizes.link(target, shutil.which("arm-none-eabi-gcc"), Path(directory),
+                               [], entry, watermark=True)
+            with self.assertRaises(SystemExit):
+                sizes.stack_watermark(target, image)
+
+
+if __name__ == "__main__":
+    unittest.main()

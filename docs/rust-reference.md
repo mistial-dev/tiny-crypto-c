@@ -104,16 +104,19 @@ gcm_ghash = "bitwise"
 ec_limbs = "byte"
 ```
 
-| Setting     | Values                                                        |
-| ----------- | ------------------------------------------------------------- |
-| `aes_sbox`  | `constant-time`, `packed`, `fast`, `runtime`, `runtime-words` |
-| `des_sbox`  | `constant-time`, `fast`                                       |
-| `gcm_ghash` | `auto`, `bitwise`, `wide`, `fast-table`, `hardware`           |
-| `ec_limbs`  | `auto`, `byte`, `wide`                                        |
+| Setting                | Values                                                        |
+| ---------------------- | ------------------------------------------------------------- |
+| `aes_sbox`             | `constant-time`, `packed`, `fast`, `runtime`, `runtime-words` |
+| `des_sbox`             | `constant-time`, `fast`                                       |
+| `des_context_max_keys` | `single`, `d40`, `full`                                       |
+| `gcm_ghash`            | `auto`, `bitwise`, `wide`, `fast-table`, `hardware`           |
+| `ec_limbs`             | `auto`, `byte`, `wide`                                        |
 
 An omitted entry uses the native default. AES and DES/TDEA default to
 `constant-time`. The `des_sbox` setting applies to all selected DES and TDEA
-operations. Check the key type's `SCHEDULE_BYTES` for its storage cost,
+operations. `des_context_max_keys` sets how many keys the C `TC_DES_ctx` holds: 1, 2 or 3.
+The default is `full`. A value smaller than a selected TDEA operation needs stops the build.
+Check the key type's `SCHEDULE_BYTES` for its storage cost,
 including alignment. AES and DES `fast` and GHASH `fast-table` use key-dependent
 lookups. The GHASH table adds 256 bytes to the GCM context,
 including the temporary context used by one-shot calls. EC `wide` needs a
@@ -347,6 +350,14 @@ fn wrap_key(kek: [u8; 16], key: &[u8; 16]) -> Result<[u8; 24], Error> {
     Ok(wrapped)
 }
 ```
+
+### Blowfish and LRP
+
+The `blowfish` and `lrp` features expose `Blowfish` and `Lrp` for existing protocols. Both wipe
+their key material on drop. `Blowfish` decrypts CBC and processes single blocks. `Lrp` runs the
+NXP AN12304 evaluation, LRICB and CMAC operations. Each method lists its errors. The installed host
+library offers the same LRP operations as `lrp::{eval, crypt, cmac}` and Blowfish as
+`cipher::Mode::BlowfishEcb` and `BlowfishCbc`.
 
 ### Stream ciphers and BLAKE2
 
@@ -1209,6 +1220,9 @@ Choose `x509-trust-anchor-certificate`, `x509-trust-anchor-tbs-certificate`
 or `x509-trust-anchor-info` for the matching RFC 5914 representation.
 `x509-trust-anchor-from-certificate` derives an anchor from a certificate.
 Configure trust in the resulting anchor before using it to validate certificates.
+An anchor read from a certificate keeps its version and validity period in
+`TrustAnchor::certificate`, and path validation checks both. `TrustAnchor::new` takes a name and key
+alone, so validation has no certificate to check.
 
 Use `x509-path-validate` when you already have the ordered chain and a
 trusted anchor. Supply the anchor-issued certificate first and the target
@@ -1216,13 +1230,24 @@ last. Use `PathCapacity::storage_len` to size the caller-owned arena, then
 pass a signature verifier to `x509::path::validate`. Check revocation
 separately.
 
+Path validation applies every default check. To accept a certificate the defaults reject, set
+`PathOptions::exceptions` to the `PathExceptions` flags it needs, for example
+`PathExceptions::ALLOW_EXPIRED_ANCHOR`. CRL signer policies carry their own value, and OCSP takes
+`VerificationOptions::exceptions`.
+
+`PathOptions::max_depth` limits the intermediates below the anchor. `None` sets no limit and
+`Some(0)` requires the anchor to issue the target.
+
+[Exceptions](x509-path.md#exceptions) lists them.
+
 Use `x509-path-discover` when the caller has an unordered pool of candidate
 certificates and locally trusted anchors. Wrap each anchor in an
 `AnchorRecord`, pass the two slices as a `CandidateSource`, and provide
 a `SearchWorkspace<N>` and validation arena to `x509::path::discover`.
 The verifier may see several candidate paths. The result borrows the source
 bytes and both workspaces and identifies which anchor accepted the path.
-[Path validation guide](x509-path.md)
+[Path validation guide](x509-path.md) and the
+[checks that follow it](x509-path.md#after-path-validation)
 
 Use `x509-path-discover-source` when lookup belongs to your application.
 Implement `CertificateSource` for a stable view of the candidate and anchor
@@ -1249,8 +1274,9 @@ rules. For PIV Authentication (9A), pass the card GUID from the
 authenticated CHUID. For Card Authentication (9E), the result supplies
 the exact card-authentication EKU to require in path validation.
 The result also retains the encoded FASC-N OID when present.
-Use `piv::certificate_profile::civ_content_signing_policy_oid` when a CIV path
-must require the CertiPath `id-civContentSigning` policy.
+CIV credential validation requires the CertiPath `id-civContentSigning` policy
+by default. `piv::certificate_profile::civ_content_signing_policy_oid` returns
+those bytes for path options built outside credential validation.
 
 For a standalone subjectAltName, pass the inner DER GeneralNames sequence,
 `IdentifierRules`, limits, `tlv::Frames` and a work budget to

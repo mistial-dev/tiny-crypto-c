@@ -12,8 +12,8 @@ int main()
   if (!tiny_crypto::rsa_workspace_words(TC_RSA_OPERATION_VERIFY, 3072) ||
       !tiny_crypto::rsa_modulus_supported(3072))
     return 1;
-  TC_X509_native_workspace native_scratch = {nullptr, nullptr,
-                                             TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  TC_X509_native_workspace native_scratch = {
+      nullptr, nullptr, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, nullptr, nullptr};
   auto native_provider = TC_X509_native_provider(&native_scratch);
   if (!native_provider.verify || !native_provider.verify_digest ||
       native_provider.context != &native_scratch)

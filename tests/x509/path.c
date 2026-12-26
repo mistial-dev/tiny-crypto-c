@@ -60,9 +60,9 @@ TC_TEST(basic)
   Provider state = {0, TC_X509_SIGNATURE_VALID};
   TC_X509_signature_provider signatures = {verify, &state, NULL};
   TC_X509_extension_summary summaries[3];
-  tc_x509_path_input input = {certificates, 3,           3,       3,    &anchor,
-                              &at,          &signatures, &limits, NULL, NULL,
-                              NULL,         summaries,   0,       0,    0};
+  tc_x509_path_input input = {
+      certificates, 3,    3,         3, &anchor, &at, &signatures, &limits, NULL,
+      NULL,         NULL, summaries, 0, 0,       0,   0,           0};
   size_t i, work = 100000, required;
   int accepted = 99;
   memset(certificates, 0, sizeof certificates);
@@ -201,8 +201,8 @@ TC_TEST(names)
   TC_X509_name_workspace name_workspace = {left, right, 32, used, 4};
   TC_X509_constraint_workspace workspace = {{frames, 8}, &name_workspace};
   TC_X509_extension_summary summaries[3];
-  tc_x509_path_input input = {certificates, 3,    3,    3,         NULL, NULL, NULL, &limits,
-                              NULL,         NULL, NULL, summaries, 0,    0,    0};
+  tc_x509_path_input input = {certificates, 3,    3,         3, NULL, NULL, NULL, &limits, NULL,
+                              NULL,         NULL, summaries, 0, 0,    0,    0,    0};
   size_t i, work = 100000, required;
   int accepted = 99;
   memset(certificates, 0, sizeof certificates);
@@ -522,8 +522,8 @@ TC_TEST(policies)
   TC_X509_certificate certificates[2];
   const TC_TLV_limits limits = {1024, 1024, 64, 8};
   TC_X509_extension_summary summaries[3];
-  tc_x509_path_input input = {certificates, 2,    2,    2048,      NULL, NULL, NULL, &limits,
-                              NULL,         NULL, NULL, summaries, 0,    0,    0};
+  tc_x509_path_input input = {certificates, 2,    2,         2048, NULL, NULL, NULL, &limits, NULL,
+                              NULL,         NULL, summaries, 0,    0,    0,    0,    0};
   uint32_t left[32], right[32];
   uint8_t used[4];
   TC_X509_name_workspace names = {left, right, 32, used, 4};
@@ -753,15 +753,34 @@ TC_TEST(usage)
   TC_X509_certificate certificates[2];
   const TC_TLV_limits limits = {1024, 1024, 64, 8};
   TC_X509_extension_summary summaries[3];
-  tc_x509_path_input input = {certificates, 1,    2,    2048,      NULL, NULL, NULL, &limits,
-                              NULL,         NULL, NULL, summaries, 0,    0,    0};
+  /* These hand-built extension lists hold only what usage checks read. */
+  tc_x509_path_input input = {certificates,
+                              1,
+                              2,
+                              2048,
+                              NULL,
+                              NULL,
+                              NULL,
+                              &limits,
+                              NULL,
+                              NULL,
+                              NULL,
+                              summaries,
+                              0,
+                              0,
+                              0,
+                              TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS,
+                              0};
   uint32_t left[32], right[32];
   uint8_t used[4];
   TC_TLV_frame frames[8];
   TC_bytes oids[4];
   TC_X509_name_workspace names = {left, right, 32, used, 4};
   tc_x509_extension_workspace workspace = {oids, 4, {{frames, 8}, &names}};
-  tc_x509_path_usage purpose = {{oid, sizeof oid}, 1, 1, 1, 0, 0};
+  tc_x509_path_usage purpose = {.purpose = {oid, sizeof oid},
+                                .key_usage = 1,
+                                .require_key_usage = 1,
+                                .require_extended_key_usage = 1};
   size_t i, work = 100000, required;
   int accepted = 99;
   memset(certificates, 0, sizeof certificates);
@@ -1285,7 +1304,7 @@ TC_TEST(validation_phases)
        .ee = "ValidCertificatePathTest1EE.crt",
        .anchor_excludes_pkits = 1,
        .status = TC_X509_PATH_INVALID,
-       .work = 9263},
+       .work = 9374},
       /* Policies: a mapping, a filtered initial set and inhibited mapping. */
       {.ca = "Mapping1to2CACert.crt",
        .ee = "ValidPolicyMappingTest1EE.crt",
@@ -1309,6 +1328,13 @@ TC_TEST(validation_phases)
        .initial_policy2 = 1,
        .status = TC_X509_PATH_INVALID,
        .work = 9460},
+      /* The Baseline Requirements profile runs last. An anchor given as a name
+       * and key leaves its root rules unchecked. */
+      {.ca = "GoodCACert.crt",
+       .ee = "ValidCertificatePathTest1EE.crt",
+       .flags = TC_X509_PATH_BASELINE_REQUIREMENTS,
+       .status = TC_X509_PATH_UNSUPPORTED,
+       .work = 9869},
       /* Usage: a required purpose that the target lacks, then an optional one. */
       {.ca = "GoodCACert.crt",
        .ee = "ValidCertificatePathTest1EE.crt",
@@ -1370,7 +1396,8 @@ TC_TEST(validation_phases)
     options.parsing = pkits_limits;
     options.max_certificates = 4;
     options.max_input = 2 * PKITS_FILE_CAPACITY;
-    options.flags = scenario->flags;
+    /* PKITS marks policyConstraints non-critical, as RFC 3280 allowed. */
+    options.flags = scenario->flags | TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS;
     options.signatures = (TC_X509_signature_provider){verify, &provider, NULL};
     if (scenario->initial_policy2) {
       options.initial_policies = &policy;
@@ -1386,7 +1413,7 @@ TC_TEST(validation_phases)
       chain[1].length = 0;
     memset(&out, 0xa5, sizeof out);
     munit_assert_int(
-        tc_x509_path_validate_anchor(chain, 2, &anchor, &options, &workspace, &work, &out), ==,
+        tc_x509_path_validate_anchor(chain, 2, &anchor, &options, &workspace, 0, &work, &out), ==,
         scenario->status);
     spent = 1000000 - work;
     munit_assert_size(spent, ==, scenario->work);
@@ -1406,7 +1433,7 @@ TC_TEST(validation_phases)
     if (spent) {
       work = spent - 1;
       munit_assert_int(
-          tc_x509_path_validate_anchor(chain, 2, &anchor, &options, &workspace, &work, &out), ==,
+          tc_x509_path_validate_anchor(chain, 2, &anchor, &options, &workspace, 0, &work, &out), ==,
           TC_X509_PATH_LIMIT);
       munit_assert_true(tc_test_all_value(&out, sizeof out, 0xa5));
     }

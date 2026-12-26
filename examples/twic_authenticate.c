@@ -766,7 +766,8 @@ static int signed_objects_check(TC_PIV_link* link, const Options* options, TC_by
   validation.certificate = (TC_validation_certificate_policy){
       card_policy->initial_policies, card_policy->initial_policy_count,
       card_policy->anchor_names,     {NULL, 0},
-      card_policy->key_usage,        card_policy->flags};
+      card_policy->key_usage,        card_policy->flags,
+      card_policy->max_depth,        card_policy->has_max_depth};
   validation.crl_signer.key_usage = TC_KEY_USAGE_CRL_SIGN;
   const TC_validation_trust trust = {&content_trust.held->source, &content_trust.index};
   const TC_PIV_CHUID_validation_request request = {
@@ -996,7 +997,7 @@ int main(int argc, char** argv)
     goto cleanup;
   const TC_RSA_workspace rsa = {sensitive.rsa, sizeof sensitive.rsa / sizeof *sensitive.rsa};
   const TC_X509_native_workspace native = {&sensitive.ec, &rsa,
-                                           TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+                                           TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   TC_TWIC_CCL_freshness_policy freshness = {(uint64_t)started, options.max_age,
                                             options.minimum_publication};
   failure = "CCL publication metadata is stale or invalid";
@@ -1040,6 +1041,10 @@ int main(int argc, char** argv)
   if (!card_certificate(link, &options, &profile, &certificate, &work) ||
       !purpose_read(certificate, TC_PIV_OID_CARD_AUTHENTICATION, &limits, &work, &path.purpose))
     goto cleanup;
+  /* The key proof alone cannot admit an RSA-1024 card. Its certificate and
+   * issuers also need the weak-key exception, which weakens the whole path. */
+  if (options.allow_rsa1024)
+    path.flags |= TC_X509_PATH_ALLOW_WEAK_KEYS;
   const ExampleTWICRequest request = {certificate,
                                       &trust,
                                       &path,
@@ -1125,7 +1130,8 @@ int main(int argc, char** argv)
                                                      TC_X509_CRL_COMPLETE_ONLY,
                                                      TC_X509_CRL_ORDER_NUMBER,
                                                      {path.at, path.clock_skew_seconds, 0},
-                                                     {NULL, 0, 0, 0}};
+                                                     {NULL, 0, 0, 0},
+                                                     0};
       TC_X509_revocation_report revocation_report;
       failure = "Card certificate revocation check failed";
       const TC_TLV_result checked =

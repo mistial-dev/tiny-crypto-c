@@ -4,19 +4,10 @@
 #if TC_ENABLE_MD5 && (TC_MD5_PUBLIC_STREAM || TC_MD5_PUBLIC_ONESHOT)
 #include "hash_core_internal.h"
 
-#if defined(__AVR__) && TC_AVR_PROGMEM
-#include <avr/pgmspace.h>
-#define MD5_TABLE_STORAGE PROGMEM
-#define MD5_TABLE_READ(i) pgm_read_dword(&constants[(i)])
-#define MD5_SHIFT_READ(i) pgm_read_byte(&shifts[(i) / 16][(i) % 4])
-#else
-#define MD5_TABLE_STORAGE
-#define MD5_TABLE_READ(i) constants[(i)]
-#define MD5_SHIFT_READ(i) shifts[(i) / 16][(i) % 4]
-#endif
+#include "progmem_internal.h"
 
 /* RFC 1321 section 3.4: floor(2^32 * abs(sin(i + 1))). */
-static const uint32_t constants[64] MD5_TABLE_STORAGE = {
+static const uint32_t constants[64] TC_FLASH_STORAGE = {
     0xd76aa478u, 0xe8c7b756u, 0x242070dbu, 0xc1bdceeeu, 0xf57c0fafu, 0x4787c62au, 0xa8304613u,
     0xfd469501u, 0x698098d8u, 0x8b44f7afu, 0xffff5bb1u, 0x895cd7beu, 0x6b901122u, 0xfd987193u,
     0xa679438eu, 0x49b40821u, 0xf61e2562u, 0xc040b340u, 0x265e5a51u, 0xe9b6c7aau, 0xd62f105du,
@@ -37,12 +28,12 @@ static uint32_t load_word(const uint8_t* data)
 static void compress(void* chaining, const uint8_t* block)
 {
   uint32_t* state = (uint32_t*)chaining;
-  static const uint8_t shifts[4][4] MD5_TABLE_STORAGE = {
+  static const uint8_t shifts[4][4] TC_FLASH_STORAGE = {
       {7, 12, 17, 22}, {5, 9, 14, 20}, {4, 11, 16, 23}, {6, 10, 15, 21}};
   uint32_t a = state[0], b = state[1], c = state[2], d = state[3];
   for (unsigned round = 0; round < 64; ++round) {
     uint32_t function, sum;
-    unsigned word, shift = MD5_SHIFT_READ(round);
+    unsigned word, shift = TC_FLASH_BYTE(&shifts[round / 16][round % 4]);
     if (round < 16) {
       function = (b & c) | (~b & d);
       word = round;
@@ -57,7 +48,7 @@ static void compress(void* chaining, const uint8_t* block)
       word = (7 * round) % 16;
     }
     /* Read each message word directly from the shared block. */
-    sum = a + function + MD5_TABLE_READ(round) + load_word(block + 4 * word);
+    sum = a + function + TC_FLASH_DWORD(&constants[round]) + load_word(block + 4 * word);
     a = d;
     d = c;
     c = b;

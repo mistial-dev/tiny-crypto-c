@@ -22,6 +22,13 @@ static inline TC_bytes ffi_bytes(TC_FFI_bytes bytes)
   return (TC_bytes){bytes.data, bytes.length};
 }
 
+/* View count host spans as native spans. output holds count entries. */
+static inline void ffi_bytes_list(const TC_FFI_bytes* input, size_t count, TC_bytes* output)
+{
+  for (size_t i = 0; i < count; ++i)
+    output[i] = ffi_bytes(input[i]);
+}
+
 static inline TC_buffer ffi_buffer(TC_FFI_workspace workspace)
 {
   return (TC_buffer){workspace.data, workspace.capacity};
@@ -134,6 +141,8 @@ static inline int32_t ffi_result(TC_result result)
     return TC_FFI_SINK_ERROR;
   case TC_RESULT_SOURCE_ERROR:
     return TC_FFI_SOURCE_ERROR;
+  case TC_RESULT_REVOCATION_UNKNOWN:
+    return TC_FFI_REVOCATION_UNKNOWN;
   }
   return TC_FFI_ERROR;
 }

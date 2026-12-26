@@ -779,6 +779,9 @@ static void cross_signed_issuer(X509* const certs[4], const char* group, const E
   const TC_X509_store_anchor array_anchor = anchor_record(*anchor),
                              array_foreign = anchor_record(foreign_anchor);
   munit_assert_int(X509_set_issuer_name(cross, X509_get_subject_name(foreign_root)), ==, 1);
+  /* The copied identifier names the original issuer's key. */
+  X509_EXTENSION_free(
+      X509_delete_ext(cross, X509_get_ext_by_NID(cross, NID_authority_key_identifier, -1)));
   candidates[0].data = cross_der;
   candidates[0].length =
       encode_certificate(cross, foreign_key, digest, cross_der, sizeof cross_der);
@@ -847,7 +850,7 @@ TC_TEST(paths)
   TC_X509_extension_summary summaries[3];
   tc_x509_path_input input = {
       parsed + 1,       3,          3,         6144, &anchor, &at, &provider, &limits, encoded_path,
-      &parse_workspace, parsed + 1, summaries, 0,    0,       0};
+      &parse_workspace, parsed + 1, summaries, 0,    0,       0,   0,         0};
   for (group = 0; group < 2; ++group) {
     EVP_PKEY* keys[4];
     for (i = 0; i < 4; ++i) {
@@ -987,7 +990,7 @@ TC_TEST(paths)
           munit_assert_size(count, ==, wanted ? 1 : 0);
           if (wanted) {
             static const uint8_t server_auth[] = {0x2b, 6, 1, 5, 5, 7, 3, 1};
-            tc_x509_path_usage usage = {{NULL, 0}, 0, 0, 0, 0, 0};
+            tc_x509_path_usage usage = {{NULL, 0}, 0, 0, 0, 0, 0, 0};
             tc_x509_extension_workspace extension_workspace = {policies, 8, {{frames, 16}, &names}};
             TC_TLV_result result;
             int usage_valid = scenario < USAGE_VALID || scenario == USAGE_VALID ||

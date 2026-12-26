@@ -59,12 +59,12 @@ EVIDENCE = (*frames("validation", "tc_x509_validate_evidence"), *REVOCATION)
 
 # Entry frame ceiling, cumulative ceiling in bytes, and representative chain.
 LIMITS = (
-    (984, 10748, (*frames("credential", "TC_PIV_biometric_validate"), *CREDENTIAL)),
-    (928, 10692, (*frames("credential", "TC_PIV_CHUID_validate"), *CREDENTIAL)),
-    (784, 10948, (*frames("credential_signer", "TC_PIV_CVC_validate", "signer_validate"),
+    (1024, 10012, (*frames("credential", "TC_PIV_biometric_validate"), *CREDENTIAL)),
+    (968, 9956, (*frames("credential", "TC_PIV_CHUID_validate"), *CREDENTIAL)),
+    (800, 10236, (*frames("credential_signer", "TC_PIV_CVC_validate", "signer_validate"),
                   *frames("validation", "TC_X509_validate"), *EVIDENCE)),
-    (720, 9884, EVIDENCE),
-    (880, 4620, (*frames("x509_ocsp", "tc_x509_ocsp_response_verify_path", "try_candidate"),
+    (736, 9124, EVIDENCE),
+    (544, 4212, (*frames("x509_ocsp", "tc_x509_ocsp_response_verify_path", "try_candidate"),
                  *ANCHOR)),
 )
 SOURCES = {source for _, _, chain in LIMITS for source, _ in chain}

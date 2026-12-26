@@ -20,6 +20,9 @@ pub enum EvidencePolicy {
     Required,
     /// Accept a path with missing current evidence and report the first gap.
     WhenAvailable,
+    /// As `Required`, which accepts a certificate with noRevAvail (RFC 9608)
+    /// without evidence, and require evidence for that certificate too.
+    RequiredForAll,
 }
 
 /// Rules for the target path and the distinct paths of CRL signers.
@@ -76,6 +79,12 @@ pub enum Evidence {
     Covered,
     /// No applicable current evidence covered this path member.
     Missing {
+        /// Zero-based position in the certificate path.
+        certificate_index: usize,
+    },
+    /// noRevAvail (RFC 9608) exempted this member, so no revocation
+    /// information exists for it. Every other member was covered.
+    NotAvailable {
         /// Zero-based position in the certificate path.
         certificate_index: usize,
     },
@@ -407,12 +416,17 @@ impl<'input> Context<'input> {
         {
             return Err(Error::Limit);
         }
+        // The revocation check below processes a critical cRLDistributionPoints.
+        let options = PathOptions {
+            revocation_follows: true,
+            ..self.policy.certificate
+        };
         // SAFETY: The caller holds the target DER and supplies a target-only policy overlay.
         let (found, anchor) = unsafe {
             super::path::discover::discover_with_budget(
                 der,
                 self.source,
-                &self.policy.certificate,
+                &options,
                 scratch.validation,
                 scratch.search,
                 (budget, prepare),
@@ -497,9 +511,12 @@ impl<'input> Context<'input> {
             .ok_or(Error::NativeFailure)?
             .as_bytes();
         let at = path.evaluation_time();
+        let mut revocation = self.policy.revocation;
+        revocation.require_no_rev_avail_evidence |=
+            self.policy.evidence == EvidencePolicy::RequiredForAll;
         let evidence = match path.check_coverage(
             self.crls,
-            &self.policy.revocation,
+            &revocation,
             scratch,
             budget,
             #[cfg(tc_capability = "x509-revocation-ocsp")]
@@ -507,8 +524,11 @@ impl<'input> Context<'input> {
             verify,
         )? {
             CoverageDecision::Resolved(Decision::Good) => Evidence::Covered,
+            CoverageDecision::Resolved(Decision::NotAvailable { certificate_index }) => {
+                Evidence::NotAvailable { certificate_index }
+            }
             CoverageDecision::Uncovered { certificate_index } => {
-                if self.policy.evidence == EvidencePolicy::Required {
+                if self.policy.evidence != EvidencePolicy::WhenAvailable {
                     return Ok(Outcome::Rejected(Rejection::MissingEvidence {
                         certificate_index,
                     }));

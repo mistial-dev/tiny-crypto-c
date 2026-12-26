@@ -36,7 +36,7 @@ static const tc_hash_algorithm_info* load_info(const tc_hash_algorithm_info* sto
                                                tc_hash_algorithm_info* local)
 {
 #if defined(__AVR__) && TC_AVR_PROGMEM
-  memcpy_P(local, stored, sizeof *local);
+  TC_FLASH_COPY(local, stored, sizeof *local);
   return local;
 #else
   /* Descriptors are addressable in place, so local is unused. */

@@ -60,6 +60,43 @@ TC_TEST(private_limits)
   return MUNIT_OK;
 }
 
+/* A width that only verification accepts has no cost for these operations. */
+TC_TEST(verification_only_width)
+{
+  static const struct {
+    uint32_t operation;
+    size_t parts;
+  } cases[] = {
+      {TC_FFI_RSA_ENCRYPT, 2},      {TC_FFI_RSA_PADDING, 2},    {TC_FFI_RSA_PRIVATE, 3},
+      {TC_FFI_RSA_VALIDATE, 5},     {TC_FFI_RSA_DERIVE_CRT, 5}, {TC_FFI_RSA_SIGN_V15, 5},
+      {TC_FFI_RSA_SIGN_PSS, 5},     {TC_FFI_RSA_DECRYPT, 5},    {TC_FFI_RSA_DECRYPT, 8},
+      {TC_FFI_RSA_VALIDATE_CRT, 8},
+  };
+  static uint8_t modulus[1024];
+  memset(modulus, 0xff, sizeof modulus);
+  TC_FFI_bytes key[8];
+  for (size_t i = 0; i < sizeof key / sizeof *key; ++i)
+    key[i] = SPAN(modulus);
+  const TC_FFI_bytes empty = {NULL, 0};
+  uint32_t supported = 2;
+  munit_assert_int(TC_FFI_rsa_modulus_supported(8192, &supported), ==, TC_FFI_OK);
+  munit_assert_uint(supported, ==, TC_RSA_ENABLE_VERIFY_8192);
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    const uint32_t operation = cases[i].operation;
+    const int oaep = operation == TC_FFI_RSA_ENCRYPT || operation == TC_FFI_RSA_DECRYPT ||
+                     operation == TC_FFI_RSA_PADDING;
+    const int pss = operation == TC_FFI_RSA_SIGN_PSS;
+    const uint32_t hash = oaep || pss || operation == TC_FFI_RSA_SIGN_V15 ? TC_FFI_SHA256 : 0;
+    uint32_t cost = 77;
+    munit_logf(MUNIT_LOG_DEBUG, "operation %u", (unsigned)operation);
+    munit_assert_int(TC_FFI_rsa_cost(operation, key, cases[i].parts, hash,
+                                     oaep || pss ? TC_FFI_SHA256 : 0, 0, empty, 1, &cost),
+                     ==, TC_FFI_UNSUPPORTED);
+    munit_assert_uint(cost, ==, 77);
+  }
+  return MUNIT_OK;
+}
+
 TC_TEST(public_operation)
 {
   uint8_t modulus[256], input[256] = {0}, output[257] = {0};
@@ -183,6 +220,8 @@ int main(int argc, char** argv)
       {"/public", public_operation, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/generation-limits", generation_limits, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/private-limits", private_limits, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/verification-only-width", verification_only_width, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
       {"/prepared", prepared, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/encode", encode, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};

@@ -128,7 +128,9 @@ TC_TEST(unsupported_crl)
     const TC_bytes ca = pkits("certs/UnknownCRLExtensionCACert.crt", ca_bytes);
     const TC_bytes crls[] = {pkits("crls/TrustAnchorRootCRL.crl", crl_bytes[0]),
                              pkits("crls/UnknownCRLExtensionCACRL.crl", crl_bytes[1])};
-    validation_fixture_init(&fixture, anchor, &ca, 1, crls, 2, at, policies[i]);
+    /* CRL signer searches read candidates, so the anchor is one too. */
+    const TC_bytes candidates[] = {ca, anchor};
+    validation_fixture_init(&fixture, anchor, candidates, 2, crls, 2, at, policies[i]);
     const TC_bytes encoded = pkits("certs/InvalidUnknownCRLExtensionTest10EE.crt", good_bytes);
     TC_X509_validation_report result;
     size_t work = FIXTURE_WORK;
@@ -206,7 +208,7 @@ TC_TEST(policy_value)
 {
   pkits_init(ROOT_CRL | CA_CRL, TC_VALIDATION_REVOCATION_REQUIRED);
   TC_validation_options options = fixture.options;
-  options.revocation = (TC_validation_revocation)2;
+  options.revocation = (TC_validation_revocation)3;
   const TC_validation_trust trust = {&fixture.source, &fixture.index};
   TC_validation_context context;
   memset(&context, 0x5a, sizeof context);

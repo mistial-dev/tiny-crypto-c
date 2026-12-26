@@ -415,7 +415,8 @@ static void* revocation_setup(const MunitParameter params[], void* user)
   f->search = (TC_X509_search_workspace){f->path, f->search_frames, PATH_CAPACITY};
   f->parser = (TC_X509_workspace){{f->frames, FRAME_CAPACITY}, f->oids, EXTENSION_CAPACITY};
   f->limits = (TC_TLV_limits){ENCODED_CAPACITY, ENCODED_CAPACITY, 256, FRAME_CAPACITY};
-  f->native = (TC_X509_native_workspace){&f->ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  f->native =
+      (TC_X509_native_workspace){&f->ec, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   f->provider = TC_X509_native_provider(&f->native);
   f->generated = EVP_EC_gen("prime256v1");
   f->other_key = EVP_EC_gen("prime256v1");
@@ -435,6 +436,7 @@ static void* revocation_setup(const MunitParameter params[], void* user)
   f->certificate = make_certificate(f->generated, "CRL issuer", NULL);
   add_extension(f->certificate, NID_subject_key_identifier, "hash");
   add_extension(f->certificate, NID_key_usage, "critical,cRLSign");
+  add_key_identifiers(f->certificate, f->generated);
   munit_assert_int(X509_sign(f->certificate, f->generated, EVP_sha256()), >, 0);
   f->signer_length = i2d_X509(f->certificate, NULL);
   munit_assert_int(f->signer_length, >, 0);
@@ -547,6 +549,21 @@ static void crl_selection_init(revocation_fixture* f, const tc_pki_tree_workspac
                        &selection->selected, &f->signer, &f->provider,
                        &(tc_x509_crl_decode){&f->limits, tree, &f->names, NULL, 0}),
                    ==, TC_TLV_OK);
+  /* A delta without cRLNumber cannot be combined with its base. */
+  if ((f->crl_info.present & TC_X509_CRL_EXT_NUMBER) &&
+      !(f->crl_info.present & TC_X509_CRL_EXT_DELTA)) {
+    TC_X509_crl_extensions unnumbered = f->crl_info;
+    unnumbered.present |= TC_X509_CRL_EXT_DELTA;
+    unnumbered.present &= ~(unsigned)TC_X509_CRL_EXT_NUMBER;
+    unnumbered.critical |= TC_X509_CRL_EXT_DELTA;
+    unnumbered.base_number = f->crl_info.number;
+    const tc_x509_crl_selected pair = {&f->parsed, &f->crl_info, &f->parsed, &unnumbered};
+    munit_assert_int(tc_x509_crl_selected_authenticate(
+                         &pair, &f->signer, &f->provider,
+                         &(tc_x509_crl_decode){&f->limits, tree, &f->names, NULL, 0}),
+                     ==, TC_TLV_INVALID);
+    *tree->work = WORK_BUDGET;
+  }
   TC_bytes oids[EXTENSION_CAPACITY];
   munit_assert_int(tc_x509_crl_selected_lookup(
                        &selection->selected, &selection->target,
@@ -1457,8 +1474,8 @@ static MunitResult discovery_scope(const MunitParameter params[], void* user)
   return MUNIT_OK;
 }
 
-/* CRLs from a replacement issuer key and alternative signers, with CRL
- * number rollover across partitions. */
+/* CRLs from a replacement issuer key and alternative signers: each key's CRLs
+ * are ranked among themselves and a revocation from either key stands. */
 static MunitResult discovery_issuer_rollover(const MunitParameter params[], void* user)
 {
   revocation_fixture* f = user;
@@ -1616,9 +1633,14 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
           evidence = (TC_X509_crl_evidence){0};
           work = TRUST_WORK_BUDGET;
           const TC_X509_crl_evidence empty = {0};
-          const TC_TLV_result expected_result = kind == TIED         ? TC_TLV_INVALID
-                                                : kind == UNNUMBERED ? TC_TLV_UNSUPPORTED
-                                                                     : TC_TLV_OK;
+          /* Each key is its own series, and the second key's CRL lists the
+           * certificate (RFC 5280 sections 5.2.3 and 6.3.3, issue #113).
+           * NEWER and TIED: its revocation stands, whatever its number and
+           * thisUpdate are beside the first key's. BAD_SIGNATURE: it is
+           * unauthenticated, so the first key's CRL gives a good result.
+           * UNNUMBERED: it cannot be ranked under CRL number order, which
+           * blocks the first key's good result. */
+          const TC_TLV_result expected_result = kind == UNNUMBERED ? TC_TLV_UNSUPPORTED : TC_TLV_OK;
           munit_assert_int(
               tc_cms_crl_point_process(
                   &rollover_candidates,
@@ -1687,8 +1709,13 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
                     rejected ? TC_X509_PATH_INVALID : TC_X509_PATH_UNSUPPORTED};
                 const tc_x509_crl_path_check pending_check = {&unresolved,
                                                               check_unresolved_crl_path};
+                /* One signer's own status is open or rejected. An open signer
+                 * whose CRL lists the certificate (the second key) blocks a
+                 * result. An open signer with a clean CRL adds nothing, and
+                 * the second key's revocation stands. A rejected signer's CRL
+                 * is ignored, which leaves the other key's answer. */
                 const TC_TLV_result pending_result =
-                    !rejected && (generation || kind == TIED) ? TC_TLV_UNSUPPORTED : TC_TLV_OK;
+                    !rejected && generation ? TC_TLV_UNSUPPORTED : TC_TLV_OK;
                 evidence = empty;
                 work = TRUST_WORK_BUDGET;
                 munit_assert_int(
@@ -1760,14 +1787,13 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
                     &(tc_x509_crl_trust){
                         &source, 1, &rollover_options, &tree, &validation, &search,
                         &(TC_X509_revocation_time){(&rollover_options)->at, 0, 0}}),
-                ==, kind == TIED ? TC_TLV_INVALID : TC_TLV_OK);
+                ==, TC_TLV_OK);
+            /* The second key's other certificate settles its CRL, and that
+             * revocation stands whether its number ties the first key's
+             * (issue #113). */
             munit_assert_size(unresolved.path.calls, >=, retry_count);
-            if (kind == TIED)
-              munit_assert_memory_equal(sizeof evidence, &evidence, &empty);
-            else {
-              munit_assert_int(tc_x509_crl_evidence_status(&evidence, &status), ==, TC_TLV_OK);
-              munit_assert_int(status, ==, TC_X509_REVOCATION_REVOKED);
-            }
+            munit_assert_int(tc_x509_crl_evidence_status(&evidence, &status), ==, TC_TLV_OK);
+            munit_assert_int(status, ==, TC_X509_REVOCATION_REVOKED);
           }
           if (kind == UNNUMBERED) {
             work = TRUST_WORK_BUDGET;
@@ -1921,8 +1947,11 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
             }
             pair_der[1][signature_end] ^= 1;
           }
-          /* The newer complete CRL supersedes the old key's conflict.
-                   */
+          /* The first key now has two CRLs of equal rank, one listing the
+           * certificate and one without it. RFC 5280 section 5.2.3 numbers the
+           * CRLs of one key, so the second key's newer CRL does not replace
+           * them and the conflict blocks a result (issue #113). That holds
+           * with the second key's CRL intact or damaged. */
           for (unsigned i = 0; i < RECORDS; ++i) {
             if (orders[order][i] == NEW_DELTA)
               ordered[i] = (TC_bytes){conflict_der, (size_t)conflict_length};
@@ -1946,14 +1975,10 @@ static MunitResult discovery_issuer_rollover(const MunitParameter params[], void
                     &(tc_x509_crl_trust){
                         &source, 1, &rollover_options, &tree, &validation, &search,
                         &(TC_X509_revocation_time){(&rollover_options)->at, 0, 0}}),
-                ==, damaged ? TC_TLV_INVALID : TC_TLV_OK);
-            if (damaged) {
-              munit_assert_memory_equal(sizeof evidence, &evidence, &empty);
+                ==, TC_TLV_INVALID);
+            munit_assert_memory_equal(sizeof evidence, &evidence, &empty);
+            if (damaged)
               pair_der[0][inputs[NEW_COMPLETE].length - 1] ^= 1;
-            } else {
-              munit_assert_int(tc_x509_crl_evidence_status(&evidence, &status), ==, TC_TLV_OK);
-              munit_assert_int(status, ==, TC_X509_REVOCATION_GOOD);
-            }
           }
         }
       }
@@ -2104,7 +2129,8 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
                                                      TC_X509_CRL_COMPLETE_ONLY,
                                                      TC_X509_CRL_ORDER_NUMBER,
                                                      {options.at, 0, 0},
-                                                     {NULL, 0, 0, 0}};
+                                                     {NULL, 0, 0, 0},
+                                                     0};
         if (!rejected) {
           TC_X509_certificate issuer_view;
           munit_assert_int(
@@ -2244,20 +2270,26 @@ static MunitResult discovery_dependencies(const MunitParameter params[], void* u
           munit_assert_uint(path_evidence.evidence.reasons, ==, path_sentinel.evidence.reasons);
           munit_assert_int(path_evidence.evidence.revocation.found, ==,
                            path_sentinel.evidence.revocation.found);
-          /* An unsupported candidate takes precedence over invalid ones. */
-          TC_X509_crl_record unsupported_rows[DEPENDENCIES + 1] = {0};
+          /* An unsupported candidate that covers a member takes precedence
+                   * over invalid ones. It needs a real CRL, since a record is
+                   * matched by issuer and scope before its policy (issue #121). */
+          enum { UNSUPPORTED_COUNT = 2 * DEPENDENCIES };
+          TC_X509_crl_record unsupported_rows[UNSUPPORTED_COUNT] = {0};
           memcpy(unsupported_rows, rows, sizeof rows);
-          unsupported_rows[DEPENDENCIES].policy = TC_TLV_UNSUPPORTED;
-          const TC_X509_crl_index unsupported_index = {unsupported_rows, DEPENDENCIES + 1, 0};
-          uint8_t unsupported_states[DEPENDENCIES + 1];
-          TC_X509_revocation_scope unsupported_scopes[DEPENDENCIES + 1];
+          for (size_t row = 0; row < DEPENDENCIES; ++row) {
+            unsupported_rows[DEPENDENCIES + row] = rows[row];
+            unsupported_rows[DEPENDENCIES + row].policy = TC_TLV_UNSUPPORTED;
+          }
+          const TC_X509_crl_index unsupported_index = {unsupported_rows, UNSUPPORTED_COUNT, 0};
+          uint8_t unsupported_states[UNSUPPORTED_COUNT];
+          TC_X509_revocation_scope unsupported_scopes[UNSUPPORTED_COUNT];
           TC_X509_revocation_options unsupported_options = public_options;
           unsupported_options.index = &unsupported_index;
           TC_X509_revocation_workspace unsupported_workspace = public_workspace;
           unsupported_workspace.states = unsupported_states;
-          unsupported_workspace.state_capacity = DEPENDENCIES + 1;
+          unsupported_workspace.state_capacity = UNSUPPORTED_COUNT;
           unsupported_workspace.scopes = unsupported_scopes;
-          unsupported_workspace.scope_capacity = DEPENDENCIES + 1;
+          unsupported_workspace.scope_capacity = UNSUPPORTED_COUNT;
           path_evidence = path_sentinel;
           work = TRUST_WORK_BUDGET;
           munit_assert_int(TC_X509_path_check_revocation(chain, DEPENDENCIES, &unsupported_options,
@@ -2806,7 +2838,11 @@ static MunitResult discovery_partitions(const MunitParameter params[], void* use
                   &(tc_x509_crl_trust){&source, 1, &options, &tree, &validation, &search,
                                        &(TC_X509_revocation_time){(&options)->at, 0, 0}}),
               ==, run_result);
-          munit_assert_size(probe.calls, ==, (listed && !order) || bad_signature ? 1 : PARTITIONS);
+          /* Every authenticated partition is read, also after one of them lists
+           * the certificate, because another scope or key can hold an earlier
+           * revocation (issue #113). A bad signature never reaches the path
+           * check. */
+          munit_assert_size(probe.calls, ==, bad_signature ? 1 : PARTITIONS);
           if (run_result == TC_TLV_OK) {
             munit_assert_int(tc_x509_crl_evidence_status(&evidence, &status), ==, TC_TLV_OK);
             munit_assert_int(status, ==,

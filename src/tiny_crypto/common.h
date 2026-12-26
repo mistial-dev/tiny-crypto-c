@@ -47,7 +47,9 @@ typedef enum {
   TC_RESULT_STALE,
   TC_RESULT_CHECKSUM_MISMATCH,
   TC_RESULT_SINK_ERROR,
-  TC_RESULT_SOURCE_ERROR
+  TC_RESULT_SOURCE_ERROR,
+  /* An authenticated OCSP responder does not know the certificate. */
+  TC_RESULT_REVOCATION_UNKNOWN
 } TC_result;
 
 /* C99 and C++ clients must match the library's enum ABI. A direct-source
@@ -112,6 +114,8 @@ typedef TC_result TC_credential_status;
 #define TC_CREDENTIAL_ERROR TC_RESULT_ERROR
 /* A required trust or evidence source is unavailable. */
 #define TC_CREDENTIAL_UNAVAILABLE TC_RESULT_UNAVAILABLE
+/* The OCSP responder answered "unknown" (RFC 6960 section 2.2). */
+#define TC_CREDENTIAL_REVOCATION_UNKNOWN TC_RESULT_REVOCATION_UNKNOWN
 
 /** Each identifier exists whether or not its hash is enabled. */
 typedef enum {

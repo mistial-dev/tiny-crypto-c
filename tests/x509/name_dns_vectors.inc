@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 DNS_CASE("example.com", "example.com", TC_TLV_OK, 1)
 DNS_CASE("A.Example.COM", "example.com", TC_TLV_OK, 1)
-DNS_CASE("a.b.example.com", ".example.com", TC_TLV_OK, 1)
-DNS_CASE("example.com", ".example.com", TC_TLV_OK, 0)
+/* RFC 5280 section 4.2.1.10 gives the leading period to URI and email only. */
+DNS_CASE("a.b.example.com", ".example.com", TC_TLV_INVALID, 0)
+DNS_CASE("example.com", ".example.com", TC_TLV_INVALID, 0)
 DNS_CASE("badexample.com", "example.com", TC_TLV_OK, 0)
 DNS_CASE("example.com.evil", "example.com", TC_TLV_OK, 0)
 DNS_CASE("com", "example.com", TC_TLV_OK, 0)
@@ -13,5 +14,28 @@ DNS_CASE("-a.example.com", "example.com", TC_TLV_INVALID, 0)
 DNS_CASE("a-.example.com", "example.com", TC_TLV_INVALID, 0)
 DNS_CASE("example.com.", "example.com", TC_TLV_INVALID, 0)
 DNS_CASE("a_b.example.com", "example.com", TC_TLV_INVALID, 0)
-DNS_CASE("*.example.com", "example.com", TC_TLV_UNSUPPORTED, 0)
-DNS_CASE("example.com", "*.com", TC_TLV_UNSUPPORTED, 0)
+/* A wildcard SAN stands for every name one label below its parent (RFC 9525
+ * section 6.3). Wholly inside, wholly outside, or UNSUPPORTED for one subtree
+ * that holds only some of those names. */
+DNS_CASE("*.example.com", "example.com", TC_TLV_OK, 1)
+DNS_CASE("*.Example.COM", "com", TC_TLV_OK, 1)
+DNS_CASE("*.a.example.com", "example.com", TC_TLV_OK, 1)
+DNS_CASE("*.example.com", "a.b.example.com", TC_TLV_OK, 0)
+DNS_CASE("*.example.com", "other.com", TC_TLV_OK, 0)
+DNS_CASE("*.example.com", "ample.com", TC_TLV_OK, 0)
+DNS_CASE("*.badexample.com", "example.com", TC_TLV_OK, 0)
+DNS_CASE("*.example.com", "bar.example.com", TC_TLV_UNSUPPORTED, 0)
+DNS_CASE("*.com", "example.com", TC_TLV_UNSUPPORTED, 0)
+/* Only a whole leftmost label is a wildcard. */
+DNS_CASE("f*.example.com", "example.com", TC_TLV_UNSUPPORTED, 0)
+DNS_CASE("*o.example.com", "example.com", TC_TLV_UNSUPPORTED, 0)
+DNS_CASE("a.*.com", "com", TC_TLV_UNSUPPORTED, 0)
+DNS_CASE("*.*.com", "com", TC_TLV_UNSUPPORTED, 0)
+DNS_CASE("*", "com", TC_TLV_UNSUPPORTED, 0)
+DNS_CASE("*.", "com", TC_TLV_INVALID, 0)
+DNS_CASE("*..com", "com", TC_TLV_INVALID, 0)
+/* A constraint is a host name, so "*" in one is malformed. */
+DNS_CASE("example.com", "*.com", TC_TLV_INVALID, 0)
+DNS_CASE("a.example.com", "*.example.com", TC_TLV_INVALID, 0)
+DNS_CASE("*.example.com", "*.example.com", TC_TLV_INVALID, 0)
+DNS_CASE("*.example.com", ".example.com", TC_TLV_INVALID, 0)

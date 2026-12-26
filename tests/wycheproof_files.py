@@ -22,6 +22,8 @@ FIXED_VECTOR_NAMES = frozenset({
     "hkdf_sha512_test.json", "hmac_sha1_test.json", "hmac_sha224_test.json",
     "hmac_sha256_test.json", "hmac_sha384_test.json", "hmac_sha512_test.json",
     "kmac256_no_customization_test.json", "primality_test.json",
+    "ed25519_test.json", "ed448_test.json",
+    "mldsa_44_verify_test.json", "mldsa_65_verify_test.json", "mldsa_87_verify_test.json",
 })
 
 

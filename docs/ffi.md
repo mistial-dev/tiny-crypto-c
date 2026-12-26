@@ -922,10 +922,17 @@ it and pass that same nonce to the verification call.
 Use `verify_ocsp` or .NET `VerifyOcsp` to verify the response. Provide a
 trusted evaluation time, a positive response count limit and an explicit
 delegate count limit if the issuer uses a delegated responder.
-`TC_FFI_x509_ocsp_response_verify` authenticates both good and revoked
-responses. Inspect the revocation flag before proceeding. If the result
-contains a delegate certificate without the OCSP nocheck extension, check
-that certificate's revocation status before relying on a good response.
+`TC_FFI_x509_ocsp_response_verify` authenticates good, revoked and unknown
+answers. Inspect the status (`OcspStatus` in Python, .NET and Rust) and accept
+only good. If the result contains a delegate certificate without the OCSP
+nocheck extension, check that certificate's revocation status before relying
+on a good response.
+
+The nonce mode (`TC_X509_OCSP_NONCE_REQUIRED` or
+`TC_X509_OCSP_NONCE_OPTIONAL`, `OcspNonceMode` in the bindings) selects what
+happens to a response without the expected nonce.
+[Nonces and replay](x509-ocsp.md#nonces-and-replay) gives the exposure of the
+optional mode.
 
 ### Read a certificate revocation list
 
@@ -1350,8 +1357,11 @@ certificates the verifier should inspect.
 
 A complete check can report **revoked**. Inspect the returned status and
 the zero-based index of the affected certificate. The report includes the
-revocation time and reason. Missing evidence raises an error. Repeat the
-path and revocation checks together when the trust snapshot changes.
+revocation time and reason. Missing evidence raises an error. A certificate that its OCSP
+responder reports unknown, with no covering CRL, gives `TC_FFI_REVOCATION_UNKNOWN`
+(`Status.REVOCATION_UNKNOWN` in Python). A revoked certificate outranks it. The path is already
+validated, so a depth limit or an initial policy set in the trust gives `TC_FFI_ARGUMENT`. Repeat
+the path and revocation checks together when the trust snapshot changes.
 
 ### Verify one proof of possession
 
@@ -1410,6 +1420,26 @@ If you have a candidate issuer Name and public key, use
 or .NET `X509.CheckIssuer`. Supply the complete DER Name and
 SubjectPublicKeyInfo. This checks the name even when two candidates share
 the same key. Use certificate validation to establish trust in the issuer.
+
+### Ed25519 and Ed448
+
+Configure the shared library with `TINY_CRYPTO_ENABLE_ED25519=ON`,
+`TINY_CRYPTO_ENABLE_ED448=ON` or both. Both are off in every target, `full`
+included. The message signature, certificate signature, path, credential and
+CMS calls then accept Ed25519 and Ed448 keys through the same functions, in C,
+Python, .NET and the Rust host module. The library owns the scratch for each
+call. `TC_FFI_x509_verify_digest` returns `TC_FFI_UNSUPPORTED` for these keys,
+because EdDSA signs the message. [EdDSA](x509-crypto.md#ed25519-and-ed448)
+lists the work units and the CMS rules.
+
+### ML-DSA
+
+Configure the shared library with `TINY_CRYPTO_ENABLE_ML_DSA=ON`, or use the
+`full` target, which selects it. The same message, certificate, path,
+credential and CMS calls then accept ML-DSA keys and signatures from C, Python,
+.NET and the Rust host module. The library owns the scratch for each call.
+`TC_FFI_x509_verify_digest` returns `TC_FFI_UNSUPPORTED` for these keys.
+CNSA 2.0 approves only ML-DSA-87. See [ML-DSA](x509-crypto.md#ml-dsa).
 
 ### Verify a message with a public key
 
@@ -1510,6 +1540,12 @@ entry fails the complete check. To validate a TWIC unsigned CHUID, request
 that additional check and include the contents of container `3002` in the
 complete inventory. All inventory values exclude their outer tag and length.
 
+The credential check, the card check and the key proof compare each signing-certificate attribute
+with the signer certificate. Pass `TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED`,
+`allow_unchecked_signing_certificate` (Rust and Python) or `allowUncheckedSigningCertificate` (.NET)
+to skip the comparison. Another certificate for the same key is then accepted, so compare the
+attribute in your application when you select it.
+
 Use the full target for the installed validation clients. The shared library
 needs CMS validation, array-backed certificate paths, CRL indexing, certificate
 reading, calendar checks and the native signature provider. Certificate
@@ -1537,9 +1573,34 @@ Trust decisions retain their native validation status.
   pass the encoded bytes to `validate_certificate` or `validate_cms`.
 
 The default requires complete revocation evidence. Missing coverage returns
-`TC_FFI_UNAVAILABLE`. A revoked certificate returns `TC_FFI_REVOKED`.
+`TC_FFI_UNAVAILABLE`. A revoked certificate returns `TC_FFI_REVOKED`, and one
+an OCSP responder does not know, with no covering CRL, returns
+`TC_FFI_REVOCATION_UNKNOWN`.
 Selecting `TC_FFI_REVOCATION_WHEN_AVAILABLE` still checks available CRLs.
 Inspect `revocation_checked` on success before accepting incomplete coverage.
+A certificate with noRevAvail (RFC 9608) passes the default with
+`revocation_checked` 0. `TC_FFI_REVOCATION_REQUIRED_FOR_ALL` requires evidence
+for it too.
+
+`TC_FFI_trust.initial_policies` is the initial policy set of the target path, the
+user-initial-policy-set of RFC 5280 section 6.1.1 (c). Each entry holds DER OID contents without
+tag and length, up to `TC_FFI_VALIDATION_MAX_PARTS` entries. A zero count selects the default,
+which is anyPolicy except for CIV content signers. They and their paths need CertiPath
+`id-civContentSigning` (1.3.6.1.4.1.24019.1.1.2.4), so name another CIV issuer's content-signing
+policies here, or anyPolicy to accept every signer policy. PIV and PIV-I signers are rejected
+under a set without a content-signing policy of their profile. A set restricts a plain
+certificate, CMS or card certificate path only when that path requires an explicit policy (RFC
+5280 section 6.1.5). CRL signer paths keep anyPolicy. Path build and check take their initial
+policies as arguments. They, OCSP verification and path revocation return `TC_FFI_ARGUMENT` for a
+set in the trust. A trust store ignores it. Python and .NET expose `Trust.initial_policies` and
+`ValidationTrust.InitialPolicies`, and Rust FFI exposes `Trust::initial_policies`.
+
+For a TLS server certificate, add `TC_X509_PATH_BASELINE_REQUIREMENTS` to
+`TC_FFI_trust.path_flags` in `TC_FFI_x509_validate`. Python and Rust FFI call it
+`Trust.baseline_requirements` and .NET `ValidationTrust.BaselineRequirements`. It applies the
+[TLS server profile](x509-path.md#tls-server-profile) to the target path. Other operations on the
+trust return `TC_FFI_ARGUMENT` for it, and a build without the profile returns
+`TC_FFI_UNSUPPORTED`.
 
 For `TC_FFI_cms_validate`, specify the expected content type OID value, signer
 index and optional required signer certificate. Use an empty signer for

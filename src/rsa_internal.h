@@ -102,9 +102,11 @@ static inline TC_status tc_rsa_v15_check(const uint8_t* encoded, size_t length,
   return difference ? TC_MISMATCH : TC_OK;
 }
 
+/* Sizes that some operation accepts. Each operation then applies its own width
+ * mask, which keeps a verification-only width out of the others. */
 static inline int tc_rsa_supported_modulus_size(size_t length)
 {
-  return (TC_RSA_ENABLED_WIDTHS & tc_rsa_modulus_mask(length)) != 0;
+  return (TC_RSA_VERIFY_WIDTHS & tc_rsa_modulus_mask(length)) != 0;
 }
 
 static inline int tc_rsa_supported_bits(size_t bits)
@@ -112,9 +114,12 @@ static inline int tc_rsa_supported_bits(size_t bits)
   return bits % 8 == 0 && tc_rsa_supported_modulus_size(bits / 8);
 }
 
-/* Structural public-key checks: a supported modulus size with the top bit
- * set, a minimal exponent, and the shared RFC 8017 section 3.1 shape. Public
- * entries call this once, after their storage checks. */
+/* Structural public-key checks: a supported modulus size, a minimal modulus
+ * and exponent, and the shared RFC 8017 section 3.1 shape. A well-formed key
+ * whose modulus leaves the top bit of its first byte clear, such as RSA-2047,
+ * is UNSUPPORTED: RFC 8017 section 3.1 allows that length and the arithmetic
+ * here works on whole bytes. Public entries call this once, after their
+ * storage checks. */
 static inline TC_RSA_result tc_rsa_public_key_check(const TC_RSA_public_key* key)
 {
   if (!key || !key->modulus.data || !key->exponent.data)
@@ -125,16 +130,17 @@ static inline TC_RSA_result tc_rsa_public_key_check(const TC_RSA_public_key* key
   /* A size outside the supported set is well formed but not implemented. */
   if (!tc_rsa_supported_modulus_size(length))
     return TC_RSA_UNSUPPORTED;
-  if (!exponent_length || !exponent[0] || !(modulus[0] & 0x80) ||
+  /* A leading zero byte is a malformed magnitude. */
+  if (!exponent_length || !exponent[0] || !modulus[0] ||
       !tc_rsa_public_shape_valid(key->modulus, key->exponent))
     return TC_RSA_INVALID;
-  return TC_RSA_OK;
+  return modulus[0] & 0x80 ? TC_RSA_OK : TC_RSA_UNSUPPORTED;
 }
 
 /* Work units of one public operation on a checked key of length bytes and a
  * minimal exponent of exponent_length bytes: 16 * length for the R^2 setup,
  * skipped with a prepared R^2, then 16 * exponent_length + 4 for the
- * exponentiation. Supported sizes keep the total below 2^15. */
+ * exponentiation. Supported sizes keep the total below 2^16. */
 static inline uint32_t tc_rsa_public_cost(size_t length, size_t exponent_length, int prepared)
 {
   const uint32_t setup = prepared ? 0u : UINT32_C(16) * (uint32_t)length;

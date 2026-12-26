@@ -2399,7 +2399,7 @@
    "size": 2466,
    "openssl": "parsed",
    "derived_from": "chains/ec/leaf.pem",
-   "tiny_crypto_parse": false
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/ext_duplicate.der",
@@ -2896,7 +2896,7 @@
    "size": 2467,
    "openssl": "parsed",
    "derived_from": "chains/ec/leaf.pem",
-   "tiny_crypto_parse": false
+   "tiny_crypto_parse": true
   },
   {
    "file": "malformed/resigned_duplicate_extension.der",

@@ -208,8 +208,8 @@ authentication and GZIP take it.
 - Signature verification first charges one unit plus the signed bytes, signature and key encoding,
   and the provider then consumes its own work without increasing it. The native provider reserves
   `TC_X509_native_workspace.signature_work` for each attempt, and
-  `TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK` covers the supported curves and RSA sizes with ordinary
-  exponents.
+  `TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK` covers the supported curves, Ed25519, Ed448, ML-DSA and
+  RSA sizes with ordinary exponents.
 - Share one counter across related calls, such as the init and next calls of a reader or the steps
   of one credential decision, so the whole operation has one bound.
 
@@ -678,6 +678,20 @@ the block primitive swapped, so `C_i = D_K(P_i XOR C_{i-1})` and `P_i = E_K(C_i)
 Some card protocols send data this way. The IV, chaining, length and failure rules match
 `TC_DES_CBC_encrypt` and `TC_DES_CBC_decrypt`.
 
+## Blowfish and LRP
+
+Both are off by default. `TINY_CRYPTO_ENABLE_BLOWFISH=ON` adds `<tiny_crypto/blowfish.h>` for
+reading existing data: single blocks and unpadded CBC decryption with a 1 to 56 byte key. Its
+`struct TC_Blowfish_ctx` takes about 4 KiB. S-box lookups depend on secret data, so run time can
+leak it through a data cache.
+
+`TINY_CRYPTO_ENABLE_LRP=ON` (with AES) adds `<tiny_crypto/lrp.h>`, the NXP AN12304 primitives of
+NTAG 424 DNA and DESFire EV3: evaluation, LRICB over whole blocks and a 16-byte CMAC. The caller
+allocates counters, pads and truncates tags. `TC_LRP_LRICB_crypt` returns `TC_RESULT_LIMIT` before
+a counter passes 2^32 - 1.
+
+Wipe each context with `TC_Blowfish_clear` or `TC_LRP_clear`. The headers give each failure state.
+
 ## DES and TDEA
 
 Enable `TINY_CRYPTO_ENABLE_DES=ON` and include `<tiny_crypto/des.h>`. One `struct TC_DES_ctx` serves
@@ -771,6 +785,22 @@ int main(void)
     return 0;
 }
 ```
+
+## Blowfish
+
+Enable `TINY_CRYPTO_ENABLE_BLOWFISH=ON` and include `<tiny_crypto/blowfish.h>` to read existing
+data. Set the key with `TC_Blowfish_init`, decrypt whole blocks with `TC_Blowfish_CBC_decrypt`, then
+wipe the context with `TC_Blowfish_clear`. Padding stays in the output. Check a MAC over the
+ciphertext before you use the plaintext. The S-box lookups can leak key data through a cache, and
+the 64-bit block limits how much data one key can protect. Use AES for new data.
+
+## NXP LRP
+
+Enable `TINY_CRYPTO_ENABLE_LRP=ON` and include `<tiny_crypto/lrp.h>` for NTAG 424 DNA and DESFire
+EV3 secure messaging. `TC_LRP_init` selects an updated key, `TC_LRP_LRICB_crypt` encrypts or
+decrypts whole blocks and `TC_LRP_CMAC` computes the full 16-byte tag. The caller supplies padding,
+message framing, tag truncation and the counter. Never reuse a counter value under one key. Wipe
+the context with `TC_LRP_clear` when you finish.
 
 ## Complete workflows
 

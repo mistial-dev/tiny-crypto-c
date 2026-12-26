@@ -104,7 +104,8 @@ static TC_X509_path_options path_options(unsigned flags)
   options.max_certificates = 4;
   options.max_input = 2 * FILE_CAPACITY;
   options.max_work = 4000000;
-  options.flags = flags;
+  /* PKITS marks policyConstraints non-critical, as RFC 3280 allowed. */
+  options.flags = flags | TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS;
   options.signatures = TC_X509_native_provider(&native);
   return options;
 }
@@ -137,7 +138,7 @@ static void setup_workspace(void)
   TC_validation_capacity capacity;
   size_t bytes;
   rsa = (TC_RSA_workspace){rsa_words, sizeof rsa_words / sizeof *rsa_words};
-  native = (TC_X509_native_workspace){&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  native = (TC_X509_native_workspace){&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   munit_assert_int(TC_validation_capacity_init(TC_VALIDATION_DESKTOP, &capacity), ==, TC_RESULT_OK);
   munit_assert_int(TC_validation_workspace_size(&capacity, &bytes), ==, TC_RESULT_OK);
   munit_assert_size(bytes, <=, sizeof arena);

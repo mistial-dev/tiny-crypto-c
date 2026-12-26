@@ -7,7 +7,7 @@
 static TC_result prepare(struct TC_LRP_ctx* ctx, TC_FFI_bytes key, uint32_t index,
                          const uint8_t* output, size_t length)
 {
-  if (index > 3 || !tc_internal_ranges_disjoint(key.data, key.length, output, length))
+  if (!tc_internal_ranges_disjoint(key.data, key.length, output, length))
     return TC_RESULT_ARGUMENT;
   return TC_LRP_init(ctx, (TC_bytes){key.data, key.length}, (unsigned)index);
 }

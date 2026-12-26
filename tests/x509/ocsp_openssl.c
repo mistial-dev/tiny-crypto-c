@@ -11,6 +11,7 @@
 #include "test_util.h"
 #include "openssl_fixture.h"
 #include "../../src/x509_revocation_coverage_internal.h"
+#include "../../src/x509_time_internal.h"
 #include <openssl/evp.h>
 #include <openssl/ocsp.h>
 #include <time.h>
@@ -58,14 +59,18 @@ typedef struct {
   const char* extended_key_usage;
   int nocheck;
   int unknown_critical;
+  int no_rev_avail, no_rev_avail_critical;
   /* OpenSSL extension values, or NULL to omit the extension. */
   const char* subject_alt_name;
   const char* name_constraints;
+  /* Signature hash, or NULL for SHA-256. */
+  const EVP_MD* digest;
 } certificate_spec;
 
-static X509_EXTENSION* unknown_extension(int critical)
+/* An extension that holds NULL. */
+static X509_EXTENSION* null_extension(const char* name, int critical)
 {
-  ASN1_OBJECT* oid = OBJ_txt2obj("1.3.6.1.4.1.55555.1", 1);
+  ASN1_OBJECT* oid = OBJ_txt2obj(name, 1);
   ASN1_OCTET_STRING* value = ASN1_OCTET_STRING_new();
   munit_assert_not_null(oid);
   munit_assert_not_null(value);
@@ -75,6 +80,11 @@ static X509_EXTENSION* unknown_extension(int critical)
   ASN1_OBJECT_free(oid);
   ASN1_OCTET_STRING_free(value);
   return extension;
+}
+
+static X509_EXTENSION* unknown_extension(int critical)
+{
+  return null_extension("1.3.6.1.4.1.55555.1", critical);
 }
 
 static X509* issue(const certificate_spec* spec)
@@ -100,7 +110,14 @@ static X509* issue(const certificate_spec* spec)
     munit_assert_int(X509_add_ext(certificate, extension, -1), ==, 1);
     X509_EXTENSION_free(extension);
   }
-  munit_assert_int(X509_sign(certificate, spec->signer, EVP_sha256()), >, 0);
+  if (spec->no_rev_avail) {
+    X509_EXTENSION* extension = null_extension("2.5.29.56", spec->no_rev_avail_critical);
+    munit_assert_int(X509_add_ext(certificate, extension, -1), ==, 1);
+    X509_EXTENSION_free(extension);
+  }
+  add_key_identifiers(certificate, spec->signer);
+  munit_assert_int(X509_sign(certificate, spec->signer, spec->digest ? spec->digest : EVP_sha256()),
+                   >, 0);
   return certificate;
 }
 
@@ -185,6 +202,17 @@ static certificate_spec delegate_spec(void)
   return spec;
 }
 
+/* A further SingleResponse for the target, with its own CertID hash, status
+ * and thisUpdate age in seconds. */
+typedef struct {
+  const EVP_MD* hash;
+  int status;
+  long age;
+  /* nextUpdate ahead of the epoch, 0 for a day, or NEVER, and the revocation reason. */
+  long next_update;
+  int reason;
+} extra_entry;
+
 /* The target SingleResponse and its surroundings. The default is a GOOD
  * status with a SHA-1 CertID, thisUpdate one hour ago and nextUpdate a day
  * ahead, signed by signer and key with the signer certificate embedded. */
@@ -193,6 +221,8 @@ typedef struct {
   EVP_PKEY* key;
   unsigned long flags;
   const EVP_MD* cert_id_hash;
+  /* The response signature hash, by default SHA-256. */
+  const EVP_MD* signature_hash;
   /* CertID subject and issuer, by default the target and the CA. */
   X509* cert_id_subject;
   X509* cert_id_issuer;
@@ -205,6 +235,9 @@ typedef struct {
    * other_first adds. */
   int response_extension, single_extension, other_extension;
   int corrupt_signature;
+  /* Entries placed before the target's own when extra_first is set, else after. */
+  extra_entry extra[2];
+  int extra_count, extra_first;
 } response_spec;
 
 static response_spec response_by(X509* signer, EVP_PKEY* key)
@@ -246,19 +279,40 @@ static void add_extensions(int kind, OCSP_BASICRESP* basic, OCSP_SINGLERESP* sin
   X509_EXTENSION_free(extension);
 }
 
-static OCSP_SINGLERESP* add_status(OCSP_BASICRESP* basic, OCSP_CERTID* id,
-                                   const response_spec* spec)
+enum { NEVER = -1 }; /* An entry without nextUpdate. */
+
+static OCSP_SINGLERESP* add_status_at(OCSP_BASICRESP* basic, OCSP_CERTID* id,
+                                      const response_spec* spec, int status, long age, long next,
+                                      int reason)
 {
-  ASN1_TIME* this_update = epoch_offset(NULL, -3600);
-  ASN1_TIME* next_update = spec->no_next_update ? NULL : epoch_offset(NULL, DAY);
+  ASN1_TIME* this_update = epoch_offset(NULL, -age);
+  ASN1_TIME* next_update =
+      spec->no_next_update || next == NEVER ? NULL : epoch_offset(NULL, next ? next : DAY);
   ASN1_TIME* revoked = epoch_offset(NULL, -7L * DAY);
-  OCSP_SINGLERESP* single = OCSP_basic_add1_status(basic, id, spec->status, spec->reason, revoked,
-                                                   this_update, next_update);
+  OCSP_SINGLERESP* single =
+      OCSP_basic_add1_status(basic, id, status, reason, revoked, this_update, next_update);
   munit_assert_not_null(single);
   ASN1_TIME_free(this_update);
   ASN1_TIME_free(next_update);
   ASN1_TIME_free(revoked);
   return single;
+}
+
+static OCSP_SINGLERESP* add_status(OCSP_BASICRESP* basic, OCSP_CERTID* id,
+                                   const response_spec* spec)
+{
+  return add_status_at(basic, id, spec, spec->status, 3600, 0, spec->reason);
+}
+
+static void add_extra_entries(OCSP_BASICRESP* basic, const response_spec* spec)
+{
+  for (int i = 0; i < spec->extra_count; ++i) {
+    const extra_entry* extra = &spec->extra[i];
+    OCSP_CERTID* id = OCSP_cert_to_id(extra->hash, pki.target, pki.ca);
+    munit_assert_not_null(id);
+    add_status_at(basic, id, spec, extra->status, extra->age, extra->next_update, extra->reason);
+    OCSP_CERTID_free(id);
+  }
 }
 
 static TC_bytes build_response(const response_spec* spec, uint8_t out[OCSP_FILE_CAPACITY])
@@ -277,6 +331,8 @@ static TC_bytes build_response(const response_spec* spec, uint8_t out[OCSP_FILE_
     OCSP_CERTID_free(other);
     ASN1_INTEGER_free(serial);
   }
+  if (spec->extra_first)
+    add_extra_entries(basic, spec);
   OCSP_CERTID* id =
       OCSP_cert_to_id(hash, spec->cert_id_subject ? spec->cert_id_subject : pki.target,
                       spec->cert_id_issuer ? spec->cert_id_issuer : pki.ca);
@@ -286,6 +342,8 @@ static TC_bytes build_response(const response_spec* spec, uint8_t out[OCSP_FILE_
     single = add_status(basic, id, spec);
   OCSP_CERTID_free(id);
   add_extensions(spec->single_extension, basic, single);
+  if (!spec->extra_first)
+    add_extra_entries(basic, spec);
   if (spec->nonce_length)
     munit_assert_int(OCSP_basic_add1_nonce(basic, (unsigned char*)(uintptr_t)spec->nonce,
                                            (int)spec->nonce_length),
@@ -293,9 +351,10 @@ static TC_bytes build_response(const response_spec* spec, uint8_t out[OCSP_FILE_
   if (spec->request)
     munit_assert_int(OCSP_copy_nonce(basic, spec->request), ==, 1);
   add_extensions(spec->response_extension, basic, NULL);
-  munit_assert_int(OCSP_basic_sign(basic, spec->signer, spec->key, EVP_sha256(), NULL, spec->flags),
-                   ==, 1);
-  tc_test_ocsp_set_produced_at(basic, epoch, spec->key);
+  const EVP_MD* signature_hash = spec->signature_hash ? spec->signature_hash : EVP_sha256();
+  munit_assert_int(
+      OCSP_basic_sign(basic, spec->signer, spec->key, signature_hash, NULL, spec->flags), ==, 1);
+  tc_test_ocsp_set_produced_at(basic, epoch, spec->key, signature_hash);
   OCSP_RESPONSE* response = OCSP_response_create(OCSP_RESPONSE_STATUS_SUCCESSFUL, basic);
   munit_assert_not_null(response);
   OCSP_BASICRESP_free(basic);
@@ -392,10 +451,11 @@ TC_TEST(ca_signed)
   /* removeFromCRL belongs to delta CRLs only (RFC 5280 5.3.1). */
   spec.reason = OCSP_REVOKED_STATUS_REMOVEFROMCRL;
   munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_INVALID);
-  /* An authenticated unknown status gives no decision. */
+  /* An authenticated unknown status is its own outcome (RFC 6960 2.2). */
   spec.status = V_OCSP_CERTSTATUS_UNKNOWN;
   spec.reason = OCSP_REVOKED_STATUS_NOSTATUS;
-  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_UNSUPPORTED);
+  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_UNKNOWN);
 
   /* Without nextUpdate the response needs a max_age_seconds bound. */
   spec = response_by(pki.ca, pki.ca_key);
@@ -421,6 +481,21 @@ TC_TEST(ca_signed)
   munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_INVALID);
   spec.flags = OCSP_NOCERTS | OCSP_RESPID_KEY;
   munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_INVALID);
+  /* SHA-1 signatures are legacy use in SP 800-131A Rev. 2 Table 8. */
+  spec = response_by(pki.ca, pki.ca_key);
+  spec.flags = OCSP_NOCERTS;
+  spec.signature_hash = EVP_sha1();
+  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_INVALID);
+  request = target_request(build_response(&spec, response_bytes));
+  request.path_flags = TC_X509_PATH_ALLOW_SHA1;
+  munit_assert_int(verify_with(&request, &result), ==, TC_TLV_OK);
+  /* A responder path is no TLS server path. */
+  request.path_flags |= TC_X509_PATH_BASELINE_REQUIREMENTS;
+  size_t work = 20000000;
+  memset(&result, 0x5a, sizeof result);
+  munit_assert_int(TC_X509_ocsp_response_verify(&request, &fixture.workspace, &work, &result), ==,
+                   TC_TLV_ARGUMENT);
+  ocsp_assert_untouched(&result);
   /* The unrelated CA signs byName with its own name: no authorized signer. */
   spec = response_by(pki.other_ca, pki.other_key);
   spec.flags = OCSP_NOCERTS;
@@ -577,9 +652,11 @@ TC_TEST(delegate_rejections)
     TC_X509_store_source store;
     munit_assert_int(TC_X509_store_array_source(&array, &store), ==, TC_TLV_OK);
     response_spec spec = response_by(delegate, pki.responder_key);
-    munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_INVALID);
+    /* An unknown critical extension leaves the delegate unprocessed. */
+    const TC_TLV_result expected = rejected.unknown_critical ? TC_TLV_UNSUPPORTED : TC_TLV_INVALID;
+    munit_assert_int(verify(&spec, NULL, &result), ==, expected);
     spec.flags = OCSP_NOCERTS | OCSP_RESPID_KEY;
-    munit_assert_int(verify(&spec, &store, &result), ==, TC_TLV_INVALID);
+    munit_assert_int(verify(&spec, &store, &result), ==, expected);
     X509_free(delegate);
   }
   hierarchy_free();
@@ -603,11 +680,165 @@ TC_TEST(single_responses)
   munit_assert_int(verify_with(&request, &result), ==, TC_TLV_LIMIT);
 
   spec.other_first = 0;
+  /* Repeated entries that agree are one answer. */
   spec.copies = 2;
-  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_INVALID);
+  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
   spec.copies = 3;
   spec.status = V_OCSP_CERTSTATUS_REVOKED;
-  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_INVALID);
+  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_REVOKED);
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
+/* RFC 9919 section 3.2.1 lets a responder put a SHA-1 and a SHA-256 entry for
+ * one certificate in a response. Revoked outranks every other status, any
+ * other disagreement gives no decision, and freshness applies to the entry
+ * used. Each case runs with the second entry before and after the first. */
+TC_TEST(matching_entries)
+{
+  enum { GOOD = V_OCSP_CERTSTATUS_GOOD, REVOKED = V_OCSP_CERTSTATUS_REVOKED };
+  enum { UNKNOWN = V_OCSP_CERTSTATUS_UNKNOWN, STALE = 2 * DAY, AGE_BOUND = DAY, FRESH = 60 };
+  static const struct {
+    int first, second;
+    long second_age;
+    TC_TLV_result expected;
+    TC_X509_revocation_status status;
+  } cases[] = {
+      {GOOD, GOOD, FRESH, TC_TLV_OK, TC_X509_REVOCATION_GOOD},
+      {GOOD, REVOKED, FRESH, TC_TLV_OK, TC_X509_REVOCATION_REVOKED},
+      {UNKNOWN, REVOKED, FRESH, TC_TLV_OK, TC_X509_REVOCATION_REVOKED},
+      {GOOD, UNKNOWN, FRESH, TC_TLV_UNSUPPORTED, TC_X509_REVOCATION_UNDETERMINED},
+      {GOOD, GOOD, STALE, TC_TLV_OK, TC_X509_REVOCATION_GOOD},
+      /* A stale revocation still wins, and a stale entry is not accepted. */
+      {GOOD, REVOKED, STALE, TC_TLV_INVALID, TC_X509_REVOCATION_UNDETERMINED},
+  };
+  TC_X509_ocsp_report result;
+  hierarchy_init();
+  for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i)
+    for (int first = 0; first < 2; ++first) {
+      munit_logf(MUNIT_LOG_DEBUG, "matching entries case %u order %d", i, first);
+      response_spec spec = response_by(pki.ca, pki.ca_key);
+      spec.flags = OCSP_NOCERTS;
+      spec.status = cases[i].first;
+      spec.extra[0] = (extra_entry){EVP_sha256(), cases[i].second, cases[i].second_age, 0, 0};
+      spec.extra_count = 1;
+      spec.extra_first = first;
+      TC_X509_ocsp_verify_request request = target_request(build_response(&spec, response_bytes));
+      request.time.max_age_seconds = AGE_BOUND;
+      munit_assert_int(verify_with(&request, &result), ==, cases[i].expected);
+      if (cases[i].expected == TC_TLV_OK)
+        munit_assert_int(result.status, ==, cases[i].status);
+    }
+  /* Entries alike in status and times still differ in nextUpdate or reason. The
+   * earlier nextUpdate wins, then the reason CRL evidence would prefer, in
+   * either order. The target's own entry is an hour old. */
+  static const struct {
+    int reason, other;
+    long other_next;
+    int has_reason, expected;
+  } ties[] = {
+      {1, 1, 2 * DAY, 1, 1}, {4, 1, 0, 1, 1},  {6, 4, 0, 1, 4},     {6, 9, 0, 1, 9},
+      {-1, 6, 0, 1, 6},      {4, -1, 0, 1, 4}, {4, 1, NEVER, 1, 4},
+  };
+  for (unsigned i = 0; i < sizeof ties / sizeof *ties; ++i)
+    for (int first = 0; first < 2; ++first) {
+      munit_logf(MUNIT_LOG_DEBUG, "tied entries case %u order %d", i, first);
+      response_spec spec = response_by(pki.ca, pki.ca_key);
+      spec.flags = OCSP_NOCERTS;
+      spec.status = REVOKED;
+      spec.reason = ties[i].reason;
+      spec.extra[0] = (extra_entry){EVP_sha256(), REVOKED, 3600, ties[i].other_next, ties[i].other};
+      spec.extra_count = 1;
+      spec.extra_first = first;
+      munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
+      munit_assert_int(result.has_reason, ==, ties[i].has_reason);
+      munit_assert_int(result.reason, ==, ties[i].expected);
+      int64_t updated, next;
+      munit_assert_int(tc_x509_time_to_unix(&result.this_update, &updated), ==, TC_TLV_OK);
+      munit_assert_int(tc_x509_time_to_unix(&result.next_update, &next), ==, TC_TLV_OK);
+      munit_assert_int64(next - updated, ==, DAY + 3600);
+    }
+  /* An entry with an unsupported CertID hash is skipped beside a supported
+   * one, and alone leaves the response unsupported. */
+  for (int first = 0; first < 2; ++first) {
+    response_spec spec = response_by(pki.ca, pki.ca_key);
+    spec.flags = OCSP_NOCERTS;
+    spec.extra[0] = (extra_entry){EVP_sha384(), REVOKED, FRESH, 0, 0};
+    spec.extra_count = 1;
+    spec.extra_first = first;
+    munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
+    munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
+  }
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
+/* RFC 5280 section 4.2.1.3: digitalSignature or nonRepudiation lets a key
+ * sign responses, and a certificate without keyUsage is unrestricted. */
+TC_TEST(delegate_key_usage)
+{
+  static const char* const accepted[] = {"critical,nonRepudiation",
+                                         "critical,digitalSignature,nonRepudiation", NULL};
+  TC_X509_ocsp_report result;
+  hierarchy_init();
+  for (unsigned i = 0; i < sizeof accepted / sizeof *accepted; ++i) {
+    certificate_spec allowed = delegate_spec();
+    allowed.key_usage = accepted[i];
+    X509* delegate = issue(&allowed);
+    response_spec spec = response_by(delegate, pki.responder_key);
+    munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
+    X509_free(delegate);
+  }
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
+/* A delegate that needs an unsupported algorithm leaves the response
+ * UNSUPPORTED when no other delegate verifies it. A supported delegate still
+ * authorizes, and a bad signature under supported algorithms is INVALID. */
+TC_TEST(delegate_unsupported)
+{
+  TC_X509_ocsp_report result;
+  hierarchy_init();
+  certificate_spec base = delegate_spec();
+  certificate_spec unsupported_spec = base, expired_spec = base;
+  unsupported_spec.digest = EVP_sha3_256();
+  expired_spec.expired = 1;
+  X509* good = issue(&base);
+  X509* unsupported = issue(&unsupported_spec);
+  X509* expired = issue(&expired_spec);
+  const TC_bytes good_der = certificate_der(good, delegate_bytes);
+  uint8_t unsupported_bytes[sizeof delegate_bytes], expired_bytes[sizeof delegate_bytes];
+  const TC_bytes unsupported_der = certificate_der(unsupported, unsupported_bytes);
+  const TC_bytes expired_der = certificate_der(expired, expired_bytes);
+  const struct {
+    TC_bytes delegates[2];
+    TC_TLV_result expected;
+  } cases[] = {
+      {{unsupported_der, unsupported_der}, TC_TLV_UNSUPPORTED},
+      {{unsupported_der, expired_der}, TC_TLV_UNSUPPORTED},
+      {{expired_der, unsupported_der}, TC_TLV_UNSUPPORTED},
+      {{unsupported_der, good_der}, TC_TLV_OK},
+      {{expired_der, expired_der}, TC_TLV_INVALID},
+  };
+  for (unsigned i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    munit_logf(MUNIT_LOG_DEBUG, "unsupported delegate case %u", i);
+    const TC_X509_store_array array = {cases[i].delegates, 2, NULL, 0};
+    TC_X509_store_source store;
+    munit_assert_int(TC_X509_store_array_source(&array, &store), ==, TC_TLV_OK);
+    response_spec spec = response_by(good, pki.responder_key);
+    spec.flags = OCSP_NOCERTS | OCSP_RESPID_KEY;
+    munit_assert_int(verify(&spec, &store, &result), ==, cases[i].expected);
+    if (cases[i].expected == TC_TLV_OK) {
+      spec.corrupt_signature = 1;
+      munit_assert_int(verify(&spec, &store, &result), ==, TC_TLV_UNSUPPORTED);
+    }
+  }
+  X509_free(good);
+  X509_free(unsupported);
+  X509_free(expired);
   hierarchy_free();
   return MUNIT_OK;
 }
@@ -693,6 +924,12 @@ TC_TEST(nonce)
     changed[lengths[i] - 1] ^= 1;
     request.expected_nonce = (TC_bytes){changed, lengths[i]};
     munit_assert_int(verify_with(&request, &result), ==, TC_TLV_INVALID);
+    /* The optional mode tolerates a missing nonce and still rejects a wrong
+     * one. */
+    request.nonce_mode = TC_X509_OCSP_NONCE_OPTIONAL;
+    munit_assert_int(verify_with(&request, &result), ==, TC_TLV_INVALID);
+    request.expected_nonce = sent;
+    munit_assert_int(verify_with(&request, &result), ==, TC_TLV_OK);
     OCSP_REQUEST_free(parsed);
   }
 
@@ -702,6 +939,17 @@ TC_TEST(nonce)
   TC_X509_ocsp_verify_request request = target_request(build_response(&spec, response_bytes));
   request.expected_nonce = (TC_bytes){nonce_bytes, 32};
   munit_assert_int(verify_with(&request, &result), ==, TC_TLV_INVALID);
+  /* RFC 9919 section 5: a responder without nonce support sends none. */
+  request.nonce_mode = TC_X509_OCSP_NONCE_OPTIONAL;
+  munit_assert_int(verify_with(&request, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
+  request.nonce_mode = (TC_X509_ocsp_nonce_mode)2;
+  {
+    size_t work = 20000000;
+    munit_assert_int(TC_X509_ocsp_response_verify(&request, &fixture.workspace, &work, &result), ==,
+                     TC_TLV_ARGUMENT);
+  }
+  request.nonce_mode = TC_X509_OCSP_NONCE_REQUIRED;
   spec.nonce = nonce_bytes;
   spec.nonce_length = 16;
   request = target_request(build_response(&spec, response_bytes));
@@ -954,6 +1202,63 @@ static TC_TLV_result check_path(TC_bytes response, int crl, const TC_bytes* dele
   return check_revocation(&pki.target_bytes, 1, &options, result);
 }
 
+/* The status a two-member path reports: unknown outranks a member without
+ * evidence and an exempt one, whichever comes first. */
+TC_TEST(path_unknown_order)
+{
+  static uint8_t intermediate_der[OCSP_FILE_CAPACITY], leaf_der[OCSP_FILE_CAPACITY];
+  static uint8_t responses_der[2][OCSP_FILE_CAPACITY];
+  hierarchy_init();
+  const certificate_spec intermediate_fields = {.key = pki.other_key,
+                                                .name = "tiny-crypto-c intermediate",
+                                                .issuer = pki.ca,
+                                                .signer = pki.ca_key,
+                                                .serial = OTHER_SERIAL,
+                                                .ca = 1,
+                                                .key_usage = "critical,keyCertSign,cRLSign"};
+  X509* intermediate = issue(&intermediate_fields);
+  for (int exempt = 0; exempt <= 1; ++exempt)
+    for (unsigned unknown = 0; unknown < 4; ++unknown) {
+      const certificate_spec leaf_fields = {.key = pki.responder_key,
+                                            .name = "tiny-crypto-c OCSP leaf",
+                                            .issuer = intermediate,
+                                            .signer = pki.other_key,
+                                            .serial = 4,
+                                            .key_usage = "critical,digitalSignature",
+                                            .no_rev_avail = exempt};
+      X509* leaf = issue(&leaf_fields);
+      const TC_bytes chain[] = {certificate_der(intermediate, intermediate_der),
+                                certificate_der(leaf, leaf_der)};
+      TC_bytes responses[] = {{NULL, 0}, {NULL, 0}};
+      for (unsigned i = 0; i < 2; ++i) {
+        if (!(unknown & 1u << i))
+          continue;
+        response_spec spec = response_by(i ? intermediate : pki.ca, i ? pki.other_key : pki.ca_key);
+        spec.flags = OCSP_NOCERTS;
+        spec.cert_id_subject = i ? leaf : intermediate;
+        spec.cert_id_issuer = i ? intermediate : pki.ca;
+        spec.status = V_OCSP_CERTSTATUS_UNKNOWN;
+        responses[i] = build_response(&spec, responses_der[i]);
+      }
+      const TC_X509_revocation_options options =
+          revocation_inputs(pki.ca_bytes, &pki.ca_bytes, 1, NO_CRL, responses, 2);
+      TC_X509_revocation_report result;
+      size_t work = 20000000;
+      munit_logf(MUNIT_LOG_DEBUG, "exempt %d unknown members %u", exempt, unknown);
+      munit_assert_int(tc_x509_path_revocation_coverage(chain, 2, &options, &revocation.workspace,
+                                                        &work, &result),
+                       ==, TC_TLV_OK);
+      const int reported = unknown & 1 || (unknown && !exempt);
+      munit_assert_int(result.status, ==,
+                       reported ? TC_X509_REVOCATION_UNKNOWN : TC_X509_REVOCATION_UNDETERMINED);
+      munit_assert_size(result.certificate_index, ==, unknown == 2 && !exempt);
+      X509_free(leaf);
+    }
+  X509_free(intermediate);
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
 /* Authenticated revocation from either source wins. An unchecked delegate may
  * report REVOKED, while GOOD requires proof that the delegate is unrevoked. */
 TC_TEST(path_fallback)
@@ -1026,6 +1331,117 @@ TC_TEST(path_fallback)
   return MUNIT_OK;
 }
 
+/* noRevAvail excuses missing evidence (RFC 9608 section 4). An authenticated
+ * REVOKED answer still decides, "unknown" leaves the member exempt, a critical
+ * extension is invalid (section 2), and a member that cannot be read is a failure. */
+TC_TEST(path_no_rev_avail)
+{
+  TC_X509_revocation_report result, saved;
+  uint8_t der[OCSP_FILE_CAPACITY];
+  memset(&saved, 0xa5, sizeof saved);
+  hierarchy_init();
+  enum { ACCEPTED, MARKED_CRITICAL, OTHER_CRITICAL };
+  for (int kind = ACCEPTED; kind <= OTHER_CRITICAL; ++kind) {
+    const certificate_spec fields = {.key = pki.responder_key,
+                                     .name = "tiny-crypto-c exempt target",
+                                     .issuer = pki.ca,
+                                     .signer = pki.ca_key,
+                                     .serial = OTHER_SERIAL,
+                                     .key_usage = "critical,digitalSignature",
+                                     .no_rev_avail = 1,
+                                     .no_rev_avail_critical = kind == MARKED_CRITICAL,
+                                     .unknown_critical = kind == OTHER_CRITICAL};
+    X509* target = issue(&fields);
+    const TC_bytes chain = certificate_der(target, der);
+    static const int statuses[] = {V_OCSP_CERTSTATUS_GOOD, V_OCSP_CERTSTATUS_REVOKED,
+                                   V_OCSP_CERTSTATUS_UNKNOWN};
+    for (size_t i = 0; i <= sizeof statuses / sizeof *statuses; ++i) {
+      TC_bytes response = {NULL, 0};
+      if (i < sizeof statuses / sizeof *statuses) {
+        response_spec spec = response_by(pki.ca, pki.ca_key);
+        spec.flags = OCSP_NOCERTS;
+        spec.cert_id_subject = target;
+        spec.status = statuses[i];
+        spec.reason = OCSP_REVOKED_STATUS_KEYCOMPROMISE;
+        response = build_response(&spec, response_bytes);
+      }
+      const int revoked = i == 1;
+      const TC_X509_revocation_options options =
+          revocation_inputs(pki.ca_bytes, &pki.ca_bytes, 1, NO_CRL, &response, 1);
+      const TC_TLV_result checked = check_revocation(&chain, 1, &options, &result);
+      if (kind != ACCEPTED) {
+        munit_assert_int(checked, ==,
+                         kind == MARKED_CRITICAL ? TC_TLV_INVALID : TC_TLV_UNSUPPORTED);
+        munit_assert_memory_equal(sizeof result, &result, &saved);
+        continue;
+      }
+      munit_assert_int(checked, ==, TC_TLV_OK);
+      munit_assert_int(result.status, ==,
+                       revoked ? TC_X509_REVOCATION_REVOKED : TC_X509_REVOCATION_NOT_AVAILABLE);
+      munit_assert_size(result.certificate_index, ==, 0);
+      munit_assert_int(result.evidence.revocation.found, ==, revoked);
+    }
+    X509_free(target);
+  }
+
+  /* Too little work for the response must not hide its REVOKED answer behind
+   * the exemption. */
+  {
+    const certificate_spec fields = {.key = pki.responder_key,
+                                     .name = "tiny-crypto-c exempt target",
+                                     .issuer = pki.ca,
+                                     .signer = pki.ca_key,
+                                     .serial = OTHER_SERIAL,
+                                     .key_usage = "critical,digitalSignature",
+                                     .no_rev_avail = 1};
+    X509* target = issue(&fields);
+    const TC_bytes chain = certificate_der(target, der);
+    response_spec spec = response_by(pki.ca, pki.ca_key);
+    spec.flags = OCSP_NOCERTS;
+    spec.cert_id_subject = target;
+    spec.status = V_OCSP_CERTSTATUS_REVOKED;
+    const TC_bytes response = build_response(&spec, response_bytes);
+    const TC_X509_revocation_options options =
+        revocation_inputs(pki.ca_bytes, &pki.ca_bytes, 1, NO_CRL, &response, 1);
+    enum { ENOUGH = 20000000, STEPS = 400 };
+    size_t work = ENOUGH;
+    munit_assert_int(
+        TC_X509_path_check_revocation(&chain, 1, &options, &revocation.workspace, &work, &result),
+        ==, TC_TLV_OK);
+    munit_assert_int(result.status, ==, TC_X509_REVOCATION_REVOKED);
+    const size_t required = ENOUGH - work;
+    for (size_t step = 0; step < STEPS; ++step) {
+      work = required / STEPS * step;
+      memset(&result, 0xa5, sizeof result);
+      munit_assert_int(
+          TC_X509_path_check_revocation(&chain, 1, &options, &revocation.workspace, &work, &result),
+          ==, TC_TLV_LIMIT);
+      munit_assert_memory_equal(sizeof result, &result, &saved);
+    }
+    X509_free(target);
+  }
+
+  /* A CRL revokes the ordinary target. Cutting its bytes short must not turn
+   * that answer into an exemption. */
+  for (int strict = 0; strict <= 1; ++strict)
+    for (size_t removed = 0; removed < pki.target_bytes.length; ++removed) {
+      const TC_bytes chain = {pki.target_bytes.data, pki.target_bytes.length - removed};
+      TC_X509_revocation_options options =
+          revocation_inputs(pki.ca_bytes, &pki.ca_bytes, 1, CRL_REVOKES_TARGET, NULL, 0);
+      options.require_no_rev_avail_evidence = (uint8_t)strict;
+      const TC_TLV_result checked = check_revocation(&chain, 1, &options, &result);
+      if (!removed) {
+        munit_assert_int(checked, ==, TC_TLV_OK);
+        munit_assert_int(result.status, ==, TC_X509_REVOCATION_REVOKED);
+        continue;
+      }
+      munit_assert_int(checked, !=, TC_TLV_OK);
+      munit_assert_memory_equal(sizeof result, &result, &saved);
+    }
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
 static TC_X509_revocation_status target_coverage(const TC_X509_revocation_options* options)
 {
   TC_X509_revocation_report result;
@@ -1034,6 +1450,75 @@ static TC_X509_revocation_status target_coverage(const TC_X509_revocation_option
                                                     &revocation.workspace, &work, &result),
                    ==, TC_TLV_OK);
   return result.status;
+}
+
+/* "unknown" leaves the CRL to decide. Without CRL evidence the path reports it,
+ * also from a delegate whose own status is unestablished. */
+TC_TEST(path_unknown)
+{
+  TC_X509_revocation_report result;
+  hierarchy_init();
+  response_spec spec = response_by(pki.ca, pki.ca_key);
+  spec.flags = OCSP_NOCERTS;
+  spec.status = V_OCSP_CERTSTATUS_UNKNOWN;
+  const TC_bytes unknown = build_response(&spec, response_bytes);
+  munit_assert_int(check_path(unknown, NO_CRL, NULL, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_UNKNOWN);
+  munit_assert_size(result.certificate_index, ==, 0);
+  munit_assert_int(result.evidence.revocation.found, ==, 0);
+  munit_assert_int(check_path(unknown, EMPTY_CRL, NULL, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
+  munit_assert_int(check_path(unknown, CRL_REVOKES_TARGET, NULL, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_REVOKED);
+  {
+    const TC_bytes candidates[] = {pki.ca_bytes};
+    const TC_X509_revocation_options options =
+        revocation_inputs(pki.ca_bytes, candidates, 1, NO_CRL, &unknown, 1);
+    munit_assert_int(target_coverage(&options), ==, TC_X509_REVOCATION_UNKNOWN);
+  }
+
+  const certificate_spec authorized = delegate_spec();
+  X509* delegate = issue(&authorized);
+  const TC_bytes delegate_der = certificate_der(delegate, delegate_bytes);
+  spec = response_by(delegate, pki.responder_key);
+  spec.flags = OCSP_NOCERTS;
+  spec.status = V_OCSP_CERTSTATUS_UNKNOWN;
+  const TC_bytes delegated = build_response(&spec, response_bytes);
+  munit_assert_int(check_path(delegated, NO_CRL, &delegate_der, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_UNKNOWN);
+  X509_free(delegate);
+
+  /* A clean CRL whose signer has no revocation evidence cannot settle an
+   * unknown member. The signer has the CA's name and another key. */
+  {
+    static uint8_t signer_der[OCSP_FILE_CAPACITY], signed_crl[OCSP_FILE_CAPACITY];
+    const certificate_spec signer_fields = {.key = pki.other_key,
+                                            .name = "tiny-crypto-c OCSP CA",
+                                            .issuer = pki.ca,
+                                            .signer = pki.ca_key,
+                                            .serial = OTHER_SERIAL,
+                                            .ca = 1,
+                                            .key_usage = "critical,keyCertSign,cRLSign"};
+    X509* signer = issue(&signer_fields);
+    const TC_bytes candidates[] = {pki.ca_bytes, certificate_der(signer, signer_der)};
+    /* The user-only scope leaves the signer itself uncovered. */
+    const TC_bytes crls[] = {crl_der(pki.other_key, 0, 1, signed_crl)};
+    for (int answered = 0; answered <= 1; ++answered) {
+      const TC_bytes none = {NULL, 0};
+      spec = response_by(pki.ca, pki.ca_key);
+      spec.flags = OCSP_NOCERTS;
+      spec.status = V_OCSP_CERTSTATUS_UNKNOWN;
+      const TC_bytes response = answered ? build_response(&spec, response_bytes) : none;
+      ocsp_revocation_init(&revocation, &fixture, pki.ca_bytes, candidates, 2, crls, 1, pki.at);
+      const TC_X509_revocation_options options =
+          ocsp_revocation_options(&revocation, pki.at, &response, 1);
+      munit_assert_int(target_coverage(&options), ==,
+                       answered ? TC_X509_REVOCATION_UNKNOWN : TC_X509_REVOCATION_UNDETERMINED);
+    }
+    X509_free(signer);
+  }
+  hierarchy_free();
+  return MUNIT_OK;
 }
 
 /* A scoped CRL's signer can lack its own revocation evidence. Issuer-signed
@@ -1134,6 +1619,23 @@ TC_TEST(anchored_crl_signer)
   /* The same key bits under other curve parameters are a different key. */
   revocation.anchor.trust.public_key.algorithm.parameters = (TC_bytes){secp384r1, sizeof secp384r1};
   munit_assert_int(check_revocation(&pki.target_bytes, 1, &options, &result), ==, TC_TLV_INVALID);
+
+  /* An expired pinned signer signs CRLs only under
+   * TC_X509_PATH_ALLOW_EXPIRED_ANCHOR. */
+  certificate_spec expired = pinned;
+  expired.expired = 1;
+  X509* old_signer = issue(&expired);
+  const TC_bytes old_candidates[] = {certificate_der(old_signer, signer_der)};
+  const TC_X509_revocation_options old_options =
+      revocation_inputs(anchor_bytes, old_candidates, 1, EMPTY_CRL, NULL, 0);
+  revocation.anchor.usage = TC_X509_ANCHOR_USAGE_CRL_SIGN;
+  revocation.anchor.trust.public_key.curve = TC_EC_P384;
+  munit_assert_int(check_revocation(&pki.target_bytes, 1, &old_options, &result), ==,
+                   TC_TLV_INVALID);
+  revocation.signer.flags |= TC_X509_PATH_ALLOW_EXPIRED_ANCHOR;
+  munit_assert_int(check_revocation(&pki.target_bytes, 1, &old_options, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
+  X509_free(old_signer);
   X509_free(anchor);
   X509_free(signer);
   hierarchy_free();
@@ -1268,6 +1770,45 @@ TC_TEST(delegate_path_controls)
   return MUNIT_OK;
 }
 
+/* The CRL signer policy's exceptions also apply to the OCSP checks of a path
+ * (NIST SP 800-131A Rev. 2 Table 8 limits SHA-1 verification to legacy use). */
+TC_TEST(path_exceptions)
+{
+  TC_X509_revocation_report result;
+  hierarchy_init();
+  response_spec spec = response_by(pki.ca, pki.ca_key);
+  spec.flags = OCSP_NOCERTS;
+  spec.signature_hash = EVP_sha1();
+  const TC_bytes response = build_response(&spec, response_bytes);
+  const TC_X509_revocation_options options =
+      revocation_inputs(pki.ca_bytes, &pki.ca_bytes, 1, NO_CRL, &response, 1);
+  munit_assert_int(check_revocation(&pki.target_bytes, 1, &options, &result), !=, TC_TLV_OK);
+  revocation.signer.flags |= TC_X509_PATH_ALLOW_SHA1;
+  munit_assert_int(check_revocation(&pki.target_bytes, 1, &options, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
+/* path_flags reaches the delegated responder's certificate path: the response
+ * is signed with SHA-256 and only the delegate certificate uses SHA-1. */
+TC_TEST(delegate_exceptions)
+{
+  TC_X509_ocsp_report result;
+  hierarchy_init();
+  certificate_spec fields = delegate_spec();
+  fields.digest = EVP_sha1();
+  X509* delegate = issue(&fields);
+  const response_spec spec = response_by(delegate, pki.responder_key);
+  TC_X509_ocsp_verify_request request = target_request(build_response(&spec, response_bytes));
+  munit_assert_int(verify_with(&request, &result), ==, TC_TLV_INVALID);
+  request.path_flags = TC_X509_PATH_ALLOW_SHA1;
+  munit_assert_int(verify_with(&request, &result), ==, TC_TLV_OK);
+  X509_free(delegate);
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
@@ -1276,14 +1817,22 @@ int main(int argc, char** argv)
       {"/delegates", delegates, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/delegate-rejections", delegate_rejections, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/single-responses", single_responses, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/delegate-key-usage", delegate_key_usage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/delegate-unsupported", delegate_unsupported, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/matching-entries", matching_entries, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/extensions", extensions, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/path_unknown", path_unknown, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/nonce", nonce, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/work-limits", work_limits, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/unsuccessful", unsuccessful, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/path-fallback", path_fallback, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/path-unknown-order", path_unknown_order, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/path-no-rev-avail", path_no_rev_avail, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/path-coverage", path_coverage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/anchored-crl-signer", anchored_crl_signer, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/delegate-path-controls", delegate_path_controls, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/path-exceptions", path_exceptions, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/delegate-exceptions", delegate_exceptions, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/x509/ocsp/openssl", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);

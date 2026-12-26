@@ -48,7 +48,11 @@ static void check_path_failure(TC_bytes der, const path_checks* checks, path_exp
 
 static void check_path(TC_bytes der, path_checks* checks, path_expectation expected, size_t root)
 {
+  /* The test root and CA for the older cards sign with sha1WithRSAEncryption.
+   * The card certificates use text serial numbers over 20 octets. */
   const TC_X509_path_options options = {.at = replay_at,
+                                        .flags = TC_X509_PATH_ALLOW_SHA1 |
+                                                 TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS,
                                         .parsing = limits,
                                         .max_certificates = 3,
                                         .max_input = 16384,

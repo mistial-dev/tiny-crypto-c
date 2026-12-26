@@ -92,7 +92,7 @@ static inline void validation_fixture_init_trust(validation_fixture* fixture,
       (TC_X509_workspace){{fixture->frames, FIXTURE_FRAMES}, fixture->oids, FIXTURE_OIDS};
   fixture->rsa = (TC_RSA_workspace){fixture->words, sizeof fixture->words / sizeof *fixture->words};
   fixture->native = (TC_X509_native_workspace){&fixture->ec, &fixture->rsa,
-                                               TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+                                               TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
 
   TC_validation_capacity capacity;
   munit_assert_int(TC_validation_capacity_init(TC_VALIDATION_DESKTOP, &capacity), ==, TC_RESULT_OK);

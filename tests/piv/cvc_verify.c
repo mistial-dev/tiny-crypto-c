@@ -160,7 +160,8 @@ static void trusted_chain(const ExampleCVCRequest* request, X509* root, EVP_PKEY
                                                    TC_X509_CRL_COMPLETE_ONLY,
                                                    TC_X509_CRL_ORDER_NUMBER,
                                                    {crl_policy.at, 0, 0},
-                                                   {NULL, 0, 0, 0}};
+                                                   {NULL, 0, 0, 0},
+                                                   0};
     if (test == WRONG_ANCHOR)
       anchor.trust.public_key = parsed_signer.public_key;
     ExampleCVCCredentialWorkspace workspace;
@@ -244,7 +245,8 @@ static MunitResult chains(const MunitParameter params[], void* context)
   TC_EC_workspace points;
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(2048)];
   const TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK};
+  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   enum {
     VALID,

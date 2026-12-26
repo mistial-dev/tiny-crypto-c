@@ -145,21 +145,23 @@ TWIC profile and `FAILED` under `TC_PIV_CARD`.
 
 `TC_PIV_check.status` holds the validator status behind the outcome. `VALID` passes, `INVALID`
 and `REVOKED` fail, and `UNAVAILABLE`, `UNSUPPORTED` and `LIMIT` are `NOT_CHECKABLE` with reason
-`NO_EVIDENCE`, `UNSUPPORTED` or `LIMIT`. `ERROR` makes `TC_PIV_card_check` return `ERROR`.
+`NO_EVIDENCE`, `UNSUPPORTED` or `LIMIT`. `REVOCATION_UNKNOWN` is `NOT_CHECKABLE` with the reason of
+the same name. `ERROR` makes `TC_PIV_card_check` return `ERROR`.
 
-| Reason          | Meaning                                                           |
-| --------------- | ----------------------------------------------------------------- |
-| `ABSENT`        | the card reported the object missing (`card_status` holds the SW) |
-| `EMPTY`         | the object is `53 00`                                             |
-| `RESTRICTED`    | the access rule was unmet, or the link is unsecured for `SM_CVC`  |
-| `DENIED`        | the card refused a read whose rule was met                        |
-| `NO_EVIDENCE`   | no current OCSP response or CRL covers a path member              |
-| `UNSUPPORTED`   | an algorithm, format or object outside this build's support       |
-| `DEPENDENCY`    | a prerequisite check has another outcome than `PASSED`            |
-| `NOT_REQUESTED` | the input was missing, such as an empty `sm_card_cvc`             |
-| `LIMIT`         | a capacity, parsing limit or work budget ran out                  |
-| `CARD_STATUS`   | the card answered a key proof with `card_status`                  |
-| `OVERSIZED`     | the object exceeded the inventory pool                            |
+| Reason               | Meaning                                                           |
+| -------------------- | ----------------------------------------------------------------- |
+| `ABSENT`             | the card reported the object missing (`card_status` holds the SW) |
+| `EMPTY`              | the object is `53 00`                                             |
+| `RESTRICTED`         | the access rule was unmet, or the link is unsecured for `SM_CVC`  |
+| `DENIED`             | the card refused a read whose rule was met                        |
+| `NO_EVIDENCE`        | no current OCSP response or CRL covers a path member              |
+| `REVOCATION_UNKNOWN` | the OCSP responder does not know a path member                    |
+| `UNSUPPORTED`        | an algorithm, format or object outside this build's support       |
+| `DEPENDENCY`         | a prerequisite check has another outcome than `PASSED`            |
+| `NOT_REQUESTED`      | the input was missing, such as an empty `sm_card_cvc`             |
+| `LIMIT`              | a capacity, parsing limit or work budget ran out                  |
+| `CARD_STATUS`        | the card answered a key proof with `card_status`                  |
+| `OVERSIZED`          | the object exceeded the inventory pool                            |
 
 Prerequisites: the CHUID needs a usable `9E` certificate. The signed objects and the `9A`
 identifiers need an accepted CHUID. The printed expiration needs a passed `3001` digest. Discovery
@@ -169,7 +171,8 @@ the BIT group when the map names them (Part 1 sections 3.3.2 and 3.3.6).
 Without evidence, `TC_VALIDATION_REVOCATION_REQUIRED` makes the CHUID `NOT_CHECKABLE/NO_EVIDENCE`,
 and every signed object check depends on it. `TC_VALIDATION_REVOCATION_WHEN_AVAILABLE` lets the
 checks pass and reports each `REVOCATION` entry as `NOT_CHECKABLE/NO_EVIDENCE`, so an application
-that requires revocation lists `REVOCATION` among its requirements.
+that requires revocation lists `REVOCATION` among its requirements. A signer certificate with
+noRevAvail (RFC 9608) passes `REQUIRED` with the same `REVOCATION` entry.
 
 ## Requirements
 

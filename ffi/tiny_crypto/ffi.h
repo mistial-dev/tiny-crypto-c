@@ -53,7 +53,9 @@ enum {
   TC_FFI_STALE = 18,
   TC_FFI_CHECKSUM_MISMATCH = 19,
   TC_FFI_SINK_ERROR = 20,
-  TC_FFI_SOURCE_ERROR = 21
+  TC_FFI_SOURCE_ERROR = 21,
+  /* An authenticated OCSP responder does not know the certificate. */
+  TC_FFI_REVOCATION_UNKNOWN = 22
 };
 
 enum {
@@ -464,7 +466,17 @@ enum {
   TC_FFI_CMS_OTHER_REJECT = 1,
   TC_FFI_CMS_OTHER_SKIP_ALL = 2
 };
-enum { TC_FFI_CMS_ATTRIBUTE_ENTRIES = 24, TC_FFI_CMS_MAX_DIGEST = 64 };
+/** keyUsage rule for a CMS signer certificate. SIGNING requires
+ * digitalSignature or nonRepudiation when the certificate has keyUsage
+ * (RFC 8550 section 4.4.2). ANY opts out of that rule, so an encryption or CA
+ * certificate can sign. Use ANY only with a usage rule of your own. */
+enum { TC_FFI_CMS_SIGNER_KEY_USAGE_SIGNING = 0, TC_FFI_CMS_SIGNER_KEY_USAGE_ANY = 1 };
+/** Comparison of signingCertificate and signingCertificateV2 (RFC 5035) with
+ * the certificate that verified the signature. CHECK rejects a mismatch.
+ * UNCHECKED opts out, so nothing binds the signature to one certificate of the
+ * signing key. */
+enum { TC_FFI_CMS_SIGNING_CERTIFICATE_CHECK = 0, TC_FFI_CMS_SIGNING_CERTIFICATE_UNCHECKED = 1 };
+enum { TC_FFI_CMS_ATTRIBUTE_ENTRIES = 30, TC_FFI_CMS_MAX_DIGEST = 64 };
 
 /** Check the selected digest OID contents and optional encoded parameters
  * against the original digestAlgorithms SET. Only OK writes a TC_FFI_SHA*
@@ -477,7 +489,8 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_digest_algorithms_check(
  * has_signing_time, year, month, day, hour, minute, second, SET tag, then
  * offset/length pairs for content type OID contents, message digest value,
  * original signature input after the tag, S/MIME capabilities, signer Name,
- * FASC-N OID, FASC-N OCTET STRING and entryUUID OCTET STRING. SIZE_MAX marks
+ * FASC-N OID, FASC-N OCTET STRING, entryUUID OCTET STRING, SigningCertificate,
+ * SigningCertificateV2 and CMSAlgorithmProtection. SIZE_MAX marks
  * an absent field. The signature covers the returned tag and suffix in order.
  * Signing time is a signer assertion. Keep the original input stable. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_signed_attributes_read(TC_FFI_bytes encoded,
@@ -493,7 +506,7 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_signed_attributes_read(TC_FFI_bytes en
  * layouts, then the certificate offset/length and match (SIZE_MAX if omitted).
  * Attribute offsets refer to the SignerInfo signedAttrs field. All other
  * offsets refer to encoded. Verify signature and trust separately. */
-enum { TC_FFI_PIV_CMS_ENTRIES = 65 };
+enum { TC_FFI_PIV_CMS_ENTRIES = 71 };
 /** Decode the signed object's fields under the selected profile and OID policy. Verify the
  * signature separately. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_cms_read(TC_FFI_bytes encoded, uint32_t kind,
@@ -887,7 +900,11 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_uuid_write(uint64_t number, TC_FFI_wo
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_twic_uuid_match(TC_FFI_bytes encoded, TC_FFI_bytes fascn,
                                                       uint32_t* matched);
 
-enum { TC_FFI_REVOCATION_REQUIRED = 0, TC_FFI_REVOCATION_WHEN_AVAILABLE = 1 };
+enum {
+  TC_FFI_REVOCATION_REQUIRED = 0,
+  TC_FFI_REVOCATION_WHEN_AVAILABLE = 1,
+  TC_FFI_REVOCATION_REQUIRED_FOR_ALL = 2
+};
 
 /** Bit flags for one validation call. Certificate-only calls accept STRICT
  * or CRL_THIS_UPDATE. CMS validation accepts any combination. */
@@ -910,8 +927,35 @@ enum {
 /** Explicit certificate trust for one validation call. Each array holds
  * complete DER values and stays stable through the call. List CRL issuers
  * among the candidates even when they are anchors. The UTC time has whole
- * seconds. revocation is 0 for required evidence or 1 for when available.
+ * seconds. revocation takes a TC_FFI_REVOCATION_* value: 0 requires evidence, 1 checks
+ * it when available and 2 also requires it for a certificate with noRevAvail.
  * purpose is an optional EKU OID value. key_usage selects X.509 usage bits.
+ * path_flags takes TC_X509_PATH_EXCEPTIONS bits for every path in the call,
+ * including CRL signers and OCSP responders. Zero applies the default checks,
+ * and other bits return TC_FFI_ARGUMENT. TC_FFI_x509_validate also takes
+ * TC_X509_PATH_BASELINE_REQUIREMENTS, which applies the TLS server profile of
+ * x509_path.h to the target path. CRL signer paths stay outside it. A build
+ * without the profile returns TC_FFI_UNSUPPORTED for it.
+ * With has_max_depth 1, the target and card certificate paths hold at most
+ * max_depth intermediates, counted as in RFC 5280 section 6.1.4(l): the target
+ * and self-issued intermediates are left out, so 0 means the anchor issued the
+ * target. A deeper path is invalid. CRL signer paths are unlimited. With
+ * has_max_depth 0 max_depth is ignored. Other values return TC_FFI_ARGUMENT, as
+ * does a depth in an operation that builds no target path (OCSP verification,
+ * path revocation).
+ * initial_policies is the user-initial-policy-set for the target path (RFC 5280
+ * section 6.1.1 (c)): DER OBJECT IDENTIFIER contents without tag and length,
+ * borrowed through the call. A zero count selects the default, which is
+ * anyPolicy except for CIV content signers: they and their paths need CertiPath
+ * id-civContentSigning, so name another CIV issuer's content-signing policies
+ * here. anyPolicy (2.5.29.32.0) accepts every signer policy. PIV and PIV-I
+ * signers return TC_FFI_INVALID for a set without a content-signing policy of
+ * their profile. CRL signer paths keep anyPolicy. More than
+ * TC_FFI_VALIDATION_MAX_PARTS entries return TC_FFI_LIMIT. An empty or
+ * malformed OID returns TC_FFI_ARGUMENT, as does a set in an operation that
+ * builds no target path (OCSP verification, path revocation) or takes its own
+ * initial policies (path build and check). A trust store keeps records only and
+ * ignores the set.
  * See docs/ffi.md for path and parsing bounds. */
 typedef struct {
   const TC_FFI_bytes* anchors;
@@ -922,6 +966,11 @@ typedef struct {
   size_t crl_count;
   TC_FFI_bytes purpose;
   uint32_t key_usage, year, month, day, hour, minute, second, revocation, compatibility;
+  uint32_t path_flags;
+  size_t max_depth;
+  uint32_t has_max_depth;
+  const TC_FFI_bytes* initial_policies;
+  size_t initial_policy_count;
 } TC_FFI_trust;
 
 /** A store owns a bounded copy of the DER in each slot. Size includes metadata
@@ -981,7 +1030,7 @@ enum {
   TC_FFI_X509_NAME_REGISTERED_ID
 };
 
-/** Read a complete RFC 5914 TrustAnchorList. Reserve 39 size_t slots per
+/** Read a complete RFC 5914 TrustAnchorList. Reserve 52 size_t slots per
  * record. Keep encoded, layout and count disjoint. LIMIT for short storage.
  * Only OK publishes count. Discard all layout slots on failure.
  * Each record starts with 15 borrowed offset/length pairs (SIZE_MAX/0 for
@@ -989,9 +1038,13 @@ enum {
  * modulus, exponent, curve OID, permitted and excluded names, key ID, title,
  * title language, policies, anchor extensions and certificate extensions.
  * Then key type, curve, key size in bits, policy flags, usage, replaced
- * controls, path length, has_path_len and x509_unusable. Keep the original
+ * controls, path length, has_path_len and x509_unusable. Slot 39 holds the
+ * version (1 to 3) of the certificate the record came from, or 0 for none.
+ * Slots 40 to 45 and 46 to 51 hold that certificate's notBefore and notAfter
+ * as UTC year, month, day, hour, minute and second (RFC 5280 section
+ * 4.1.2.5), all zero without a certificate. Keep the original
  * DER unchanged through use. The caller decides which anchors to trust. */
-enum { TC_FFI_X509_TRUST_ANCHOR_ENTRIES = 39 };
+enum { TC_FFI_X509_TRUST_ANCHOR_ENTRIES = 52 };
 /** Decode trust anchor records into the caller's layout array. Choose which anchors to trust
  * separately. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_trust_anchors_read(TC_FFI_bytes encoded,
@@ -1009,6 +1062,14 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_path_workspace_size(const size_t* cou
 /** Configure certificate path scratch storage from the requested record counts. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_path_workspace_init(const TC_FFI_workspace* job,
                                                                const size_t* counts, size_t count);
+/** Flag for TC_FFI_x509_path_check: the caller checks revocation of this path
+ * next, so a critical cRLDistributionPoints is accepted after its points are
+ * parsed (RFC 5280 section 4.2.1.13). Set it only when the same path then goes
+ * to TC_FFI_x509_path_check_revocation and every result but GOOD rejects it.
+ * A path accepted with this flag has not been checked for revocation. See
+ * TC_X509_path_options.revocation_follows. */
+enum { TC_FFI_X509_PATH_REVOCATION_FOLLOWS = 0x10000 };
+
 /** Path only. Check revocation separately. Supply UTC, EKU and key usage in
  * trust. Set crl_count, compatibility and revocation fields to zero.
  * build=1 searches DER anchors and candidates for a path to target.
@@ -1016,6 +1077,7 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_path_workspace_init(const TC_FFI_work
  * target against one configured anchor. A nonempty bare_spki selects a
  * DER Name in anchors[0] instead of a complete DER anchor certificate.
  * Supply initial policy OID contents, or zero policies for anyPolicy.
+ * flags takes TC_X509_PATH_* bits and TC_FFI_X509_PATH_REVOCATION_FOLLOWS.
  * Success writes cost, anchor index, accepted policy count, intermediate
  * count and candidate indices in chain order. Accepted OIDs borrow inputs
  * or static storage. Keep inputs and outputs separate from scratch. */
@@ -1034,23 +1096,30 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_ocsp_request_encode(
     size_t* length);
 /** Supply one validated issuer certificate in anchors, optional responders
  * in candidates and evaluation time in UTC. Other trust fields must be zero.
- * A successful call reports authenticated GOOD or REVOKED. Check the
+ * A successful call reports authenticated GOOD, REVOKED or UNKNOWN. Only GOOD
+ * accepts the certificate. nonce_mode takes TC_X509_ocsp_nonce_mode. Check the
  * responder certificate for revocation when present and nocheck is clear.
  * It borrows response or candidate bytes. Row has 30 entries: status,
  * producedAt, thisUpdate, nextUpdate and revocationTime (six UTC fields
  * each), has_next_update, reason, has_reason, responder_nocheck, work left. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
     const TC_FFI_workspace* job, TC_FFI_bytes response, TC_FFI_bytes certificate,
-    const TC_FFI_trust* issuer, TC_FFI_bytes nonce, uint32_t skew, uint32_t max_age,
-    size_t max_responses, size_t max_certificates, TC_FFI_limits limits, size_t work, size_t* row,
-    size_t capacity, TC_FFI_bytes* responder);
+    const TC_FFI_trust* issuer, TC_FFI_bytes nonce, uint32_t nonce_mode, uint32_t skew,
+    uint32_t max_age, size_t max_responses, size_t max_certificates, TC_FFI_limits limits,
+    size_t work, size_t* row, size_t capacity, TC_FFI_bytes* responder);
 
 /** Resolve revocation for a previously validated path, anchor-issued first
  * and target last. Supply the selected anchor index and a stable trust
  * snapshot. Purpose and usage govern CRL signers. Require complete coverage.
  * Supply zero or one OCSP response per path member in path order, leaving
  * unavailable responses empty. Delta selects TC_X509_CRL_* delta policy.
- * Use validation workspace. On OK, inspect row[0] for GOOD or REVOKED.
+ * Use validation workspace. On OK, inspect row[0] for GOOD, REVOKED or
+ * NOT_AVAILABLE. NOT_AVAILABLE means that no member is revoked and at least
+ * one carries noRevAvail (RFC 9608), with no evidence behind it. Trust
+ * revocation REQUIRED_FOR_ALL requires evidence for such a member instead.
+ * A member that its OCSP responder reports unknown, with no covering CRL,
+ * returns status TC_FFI_REVOCATION_UNKNOWN and leaves row unwritten. A revoked
+ * member outranks it.
  * Row holds 19 entries: status, certificate index (SIZE_MAX on GOOD),
  * reasons mask, reason, has_invalidity_date, revoked_at and invalidity_date
  * (six UTC fields each), remaining work and whether a revocation was found. */
@@ -1613,14 +1682,17 @@ TC_FFI_API size_t TC_FFI_CALL TC_FFI_piv_inventory_size(void);
 TC_FFI_API size_t TC_FFI_CALL TC_FFI_piv_inventory_alignment(void);
 /** A complete report describes the checks. Only the acceptance bit is the
  * decision for the caller's kind/key/container requirements. Zero requirements
- * always return false. Layout: accepted, remaining work, check count, one
+ * always return false. signing_certificate takes
+ * TC_FFI_CMS_SIGNING_CERTIFICATE_* for the signed card objects, and zero
+ * compares. Under UNCHECKED another certificate for the same key is then
+ * accepted. Layout: accepted, remaining work, check count, one
  * first matching index (SIZE_MAX for none) per requirement, then checks as
  * kind, key reference, container, outcome, reason, status and card status. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_card_check(
     uint32_t application, uint32_t profile, uint32_t contactless, uint32_t piv_legacy,
     const uint16_t* responses, const TC_FFI_bytes* data, size_t count, const uint16_t* requirements,
-    size_t required, const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* validation,
-    TC_FFI_workspace scratch, size_t* layout, size_t capacity);
+    size_t required, uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
+    const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity);
 /** Collect unique CRL targets before checking trust. Layout: count, remaining
  * work, then offset/length pairs for serial and issuer in output per target.
  * Provide at least one entry for count and one for remaining work. */
@@ -1644,14 +1716,17 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_card_chuid_profile(uint32_t applicatio
  * unsigned_chuid also validates the TWIC CHUID in container 3002 and requires
  * the complete inventory. report names the card anchor and records revocation
  * coverage across every selected check. No output changes on failure.
+ * signing_certificate takes TC_FFI_CMS_SIGNING_CERTIFICATE_* for the CHUID,
+ * biometric and security object signers, and zero compares. Under UNCHECKED
+ * another certificate for the same key is then accepted.
  * The same lifetime and separation rules as x509_validate apply. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
     TC_FFI_bytes card, uint32_t profile, TC_FFI_bytes chuid, uint32_t schema,
     uint32_t twic_reader_policy, TC_FFI_bytes biometric, uint32_t format, uint32_t signature_kind,
     uint32_t require_current, TC_FFI_bytes security, const uint16_t* containers,
     const TC_FFI_bytes* objects, size_t count, uint32_t single_digest, uint32_t unsigned_chuid,
-    const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* workspace,
-    TC_FFI_validation_report* report);
+    uint32_t signing_certificate, const TC_FFI_trust* trust, size_t work,
+    const TC_FFI_workspace* workspace, TC_FFI_validation_report* report);
 
 /** Validate a DER content signer under the card profile, including path and
  * revocation policy. The workspace and report follow TC_FFI_x509_validate.
@@ -1694,13 +1769,16 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_cvc_validate(
  * Detached spans are hashed in order. For attached content pass zero spans.
  * trust->compatibility selects CRL order and CMS encoding. The OID and
  * other-attribute policies follow TC_FFI_cms_signed_attributes_read.
- * Same scratch and evidence rules as X.509 validation.
+ * signer_key_usage takes TC_FFI_CMS_SIGNER_KEY_USAGE_*, and zero applies the
+ * signing rule. signing_certificate takes TC_FFI_CMS_SIGNING_CERTIFICATE_*,
+ * and zero compares. Same scratch and evidence rules as X.509 validation.
  * On success anchor_index is SIZE_MAX. */
 typedef struct {
   TC_FFI_bytes expected_type, signer;
   const TC_FFI_bytes* detached;
   size_t detached_count, signer_index;
   uint32_t attribute_oids, other_attributes;
+  uint32_t signer_key_usage, signing_certificate;
 } TC_FFI_cms_request;
 /** Evaluate the signed message against the supplied trust configuration and requested checks.
  * Inspect the report for the outcome. */
@@ -1713,13 +1791,16 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_validate(TC_FFI_bytes encoded,
 enum { TC_FFI_CMS_INPUT_RAW = 0, TC_FFI_CMS_INPUT_OCTETS = 1, TC_FFI_CMS_INPUT_DIGEST = 2 };
 /** Verify one encoded SignerInfo with the supplied DER SubjectPublicKeyInfo.
  * Pass raw bytes, a complete OCTET STRING or a precomputed digest. The caller
- * checks the signer identity, digest listing, key trust and revocation. */
-TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cms_signer_verify(TC_FFI_bytes encoded,
-                                                        TC_FFI_bytes content_type,
-                                                        TC_FFI_bytes spki, TC_FFI_bytes input,
-                                                        uint32_t kind, uint32_t compatibility,
-                                                        uint32_t oids, uint32_t other,
-                                                        TC_FFI_limits limits, size_t* work);
+ * checks the signer identity, digest listing, key trust and revocation.
+ * signer_certificate is the DER certificate holding spki, or empty. Under
+ * TC_FFI_CMS_SIGNING_CERTIFICATE_CHECK a signing-certificate attribute must
+ * match it, and with no certificate such a signer returns UNSUPPORTED. A
+ * cmsAlgorithmProtection attribute is compared under either value. */
+TC_FFI_API int32_t TC_FFI_CALL
+TC_FFI_cms_signer_verify(TC_FFI_bytes encoded, TC_FFI_bytes content_type, TC_FFI_bytes spki,
+                         TC_FFI_bytes input, uint32_t kind, uint32_t compatibility, uint32_t oids,
+                         uint32_t other, uint32_t signing_certificate,
+                         TC_FFI_bytes signer_certificate, TC_FFI_limits limits, size_t* work);
 
 /** Build a signer path without checking revocation. An empty digest selects
  * ContentInfo. A nonempty digest selects SignerInfo and optional embedded
@@ -1815,14 +1896,45 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_cipher_clear(const TC_FFI_workspace* works
 
 enum { TC_FFI_CHACHA20 = 1, TC_FFI_SALSA20 = 2 };
 
-/** Evaluate AN12304 LRP with a 16-byte key, packed nibbles, and 16 bytes of output. */
+/**
+ * @brief Evaluate AN12304 LRP (algorithm 3) over packed nibbles.
+ * @param key AES-128 key of exactly 16 bytes.
+ * @param index Updated key index, 0 to 3.
+ * @param input (nibbles + 1) / 2 bytes, high nibble first.
+ * @param nibbles 0 to 32.
+ * @param finalize 1 applies the final step, 0 omits it. Other values are rejected.
+ * @param output Exactly 16 bytes, disjoint from key and input.
+ * @param capacity Size of output, 16.
+ * @return TC_FFI_OK. TC_FFI_ARGUMENT for invalid arguments, TC_FFI_UNSUPPORTED without
+ *         TC_ENABLE_LRP, or TC_FFI_ERROR if AES fails. A failure leaves output unchanged.
+ */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_lrp_eval(TC_FFI_bytes key, uint32_t index, TC_FFI_bytes input,
                                                size_t nibbles, uint32_t finalize, uint8_t* output,
                                                size_t capacity);
-/** Transform complete LRICB blocks in place, starting at the supplied 32-bit counter. */
+/**
+ * @brief LRICB over complete blocks in place (AN12304 algorithms 4 and 5).
+ * @param key AES-128 key of exactly 16 bytes, disjoint from data.
+ * @param index Updated key index, 0 to 3.
+ * @param counter Counter of the first block. Never reuse a value under one key.
+ * @param direction TC_FFI_ENCRYPT or TC_FFI_DECRYPT.
+ * @param data A multiple of 16 bytes. May be empty.
+ * @param length Size of data.
+ * @return TC_FFI_OK. TC_FFI_ARGUMENT for invalid arguments, TC_FFI_LIMIT when a block would
+ *         need a counter above 2^32 - 1, or TC_FFI_UNSUPPORTED without TC_ENABLE_LRP. These
+ *         leave data unchanged. TC_FFI_ERROR if AES fails, with data wiped.
+ */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_lrp_crypt(TC_FFI_bytes key, uint32_t index, uint32_t counter,
                                                 uint32_t direction, uint8_t* data, size_t length);
-/** Compute the full 16-byte AN12304 CMAC. */
+/**
+ * @brief Full 16-byte LRP-CMAC (AN12304 algorithm 6).
+ * @param key AES-128 key of exactly 16 bytes.
+ * @param index Updated key index, 0 to 3.
+ * @param message Bytes to authenticate, any length.
+ * @param output Exactly 16 bytes, disjoint from key and message.
+ * @param capacity Size of output, 16.
+ * @return TC_FFI_OK. TC_FFI_ARGUMENT for invalid arguments, TC_FFI_UNSUPPORTED without
+ *         TC_ENABLE_LRP, or TC_FFI_ERROR if AES fails. A failure leaves output unchanged.
+ */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_lrp_cmac(TC_FFI_bytes key, uint32_t index,
                                                TC_FFI_bytes message, uint8_t* output,
                                                size_t capacity);
@@ -2818,13 +2930,14 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_inventory_read(const TC_FFI_workspace*
 /** Read, check, then request the selected TC_PIV_CARD_PROVE_* proofs on this
  * same link. Supply key policy as nine fields, with the same time as trust.
  * Scratch holds piv_inventory_size() bytes plus the requested pool bytes.
- * The final report follows piv_card_check. Include KEY_PROOF requirements
+ * signing_certificate and the final report follow piv_card_check. Include KEY_PROOF requirements
  * in the decision. The inventory and proof storage are wiped before return. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_piv_inventory_prove(
     const TC_FFI_workspace* job, const uint32_t* policy, uint32_t keys,
     const TC_FFI_entropy* entropy, uint32_t proof_work, uint32_t piv_legacy,
-    const uint16_t* requirements, size_t required, const TC_FFI_trust* trust, size_t work,
-    const TC_FFI_workspace* validation, TC_FFI_workspace scratch, size_t* layout, size_t capacity);
+    const uint16_t* requirements, size_t required, uint32_t signing_certificate,
+    const TC_FFI_trust* trust, size_t work, const TC_FFI_workspace* validation,
+    TC_FFI_workspace scratch, size_t* layout, size_t capacity);
 
 /** Policy is nine uint32_t values: UTC year, month, day, hour, minute,
  * second, TC_FFI_CARD_* profile, TC_PIV_rsa_padding and allow_rsa1024.

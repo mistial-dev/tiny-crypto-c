@@ -179,6 +179,71 @@ pub enum Scp11PeerRole {
     SecurityDomain,
 }
 
+/// Exceptions to the default certificate checks. Each one accepts paths that the
+/// defaults reject, so set only what a deployment's certificates need and record
+/// why. The same value applies to CRL signer and OCSP responder paths.
+///
+/// Combine exceptions with `|`. The default is [PathExceptions::NONE].
+#[cfg(tc_x509_path)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct PathExceptions(u32);
+
+#[cfg(tc_x509_path)]
+impl PathExceptions {
+    /// Apply every default check.
+    pub const NONE: Self = Self(0);
+    /// Accept certificates that break the RFC 5280 section 4 profile:
+    ///
+    /// - a zero, negative or over 20 octet serial number
+    /// - no authorityKeyIdentifier keyIdentifier outside self-signed certificates
+    /// - no subjectKeyIdentifier in a CA certificate, or no keyUsage in an issuer
+    /// - non-critical basicConstraints (CA), nameConstraints, policyConstraints or
+    ///   inhibitAnyPolicy
+    /// - a critical extension that the profile requires to be non-critical
+    /// - a keyUsage that the certificate's own key cannot perform
+    /// - a subjectAltName dNSName outside the preferred name syntax (section
+    ///   4.2.1.6), where a whole left-most "*" label is allowed
+    /// - a dNSName name constraint with a leading period (section 4.2.1.10), which
+    ///   then matches proper subdomains only
+    ///
+    /// An excluded `.example.com` constraint leaves `example.com` itself
+    /// allowed. Signatures, validity, names, policies and cA are still checked.
+    pub const ALLOW_PROFILE_VIOLATIONS: Self = Self(sys::TC_X509_PATH_ALLOW_PROFILE_VIOLATIONS);
+    /// Ignore the validity period of an anchor certificate. A retired root then
+    /// stays trusted until its record is removed.
+    pub const ALLOW_EXPIRED_ANCHOR: Self = Self(sys::TC_X509_PATH_ALLOW_EXPIRED_ANCHOR);
+    /// Accept an anchor certificate whose basicConstraints says cA FALSE. Its key
+    /// was issued for another purpose, and whoever holds it can issue certificates
+    /// this path accepts.
+    pub const ALLOW_NON_CA_ANCHOR: Self = Self(sys::TC_X509_PATH_ALLOW_NON_CA_ANCHOR);
+    /// Accept signatures over SHA-1. Chosen-prefix collisions let an attacker
+    /// prepare two certificates that share one signature.
+    pub const ALLOW_SHA1: Self = Self(sys::TC_X509_PATH_ALLOW_SHA1);
+    /// Accept keys below 112-bit strength: RSA under 2048 bits and curves under
+    /// 224 bits. The build must also support the size.
+    pub const ALLOW_WEAK_KEYS: Self = Self(sys::TC_X509_PATH_ALLOW_WEAK_KEYS);
+    /// Accept nameConstraints, policyConstraints and inhibitAnyPolicy extensions
+    /// marked non-critical (RFC 5280 sections 4.2.1.10, 4.2.1.11 and 4.2.1.14
+    /// require them to be critical). The constraints still apply. The PIV, PIV-I,
+    /// CIV and TWIC card validators set this themselves.
+    pub const ALLOW_NONCRITICAL_CONSTRAINTS: Self =
+        Self(sys::TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS);
+
+    /// The native `TC_X509_PATH_ALLOW_*` bits.
+    pub const fn bits(self) -> u32 {
+        self.0
+    }
+}
+
+#[cfg(tc_x509_path)]
+impl core::ops::BitOr for PathExceptions {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
 /// Limits and application requirements for one path validation.
 #[cfg(tc_x509_path)]
 #[derive(Clone, Copy)]
@@ -207,6 +272,28 @@ pub struct PathOptions<'a> {
     pub inhibit_any_eku: bool,
     /// Apply the purpose match only to the target certificate.
     pub eku_target_only: bool,
+    /// Certificate checks this path may skip. CRL signer policies carry their own.
+    pub exceptions: PathExceptions,
+    /// The caller checks revocation of this path next, so a critical
+    /// cRLDistributionPoints (RFC 5280 section 4.2.1.13) is accepted after its
+    /// points are parsed. A path accepted with this set has not been checked
+    /// for revocation. Set it only when every revocation result but good
+    /// rejects the path. Validation through a [trust
+    /// context](crate::x509::trust::Context) sets it itself.
+    pub revocation_follows: bool,
+    /// Most intermediates the path may hold, or `None` for no limit. The target
+    /// and self-issued intermediates are left out, so `Some(0)` means the anchor
+    /// issued the target (RFC 5280 section 6.1.4(l)). A deeper path is invalid,
+    /// while `max_certificates` still bounds every certificate with a limit error.
+    pub max_depth: Option<usize>,
+    /// Require a TLS server path that follows the CA/Browser Forum TLS Baseline
+    /// Requirements 2.3.2, with the target as the server certificate. The anchor
+    /// must come from the root certificate, since a name and key returns
+    /// [crate::Error::Unsupported]. So does a build without the
+    /// `x509-baseline-requirements` feature. Exceptions leave these rules in
+    /// force. Public suffixes, internal names, reserved addresses, revocation and
+    /// host name matching are not covered.
+    pub baseline_requirements: bool,
     /// Check the SCP11 role policy and key usage throughout this path.
     #[cfg(all(
         tc_capability = "scp11-x509-certificates-core",
@@ -238,6 +325,10 @@ impl PathOptions<'_> {
             required_eku: None,
             inhibit_any_eku: false,
             eku_target_only: false,
+            exceptions: PathExceptions::NONE,
+            revocation_follows: false,
+            max_depth: None,
+            baseline_requirements: false,
             #[cfg(all(
                 tc_capability = "scp11-x509-certificates-core",
                 any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core")
@@ -256,7 +347,9 @@ impl PathOptions<'_> {
             | (u32::from(self.required_eku.is_some())
                 * sys::TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE)
             | (u32::from(self.inhibit_any_eku) * sys::TC_X509_PATH_INHIBIT_ANY_PURPOSE)
-            | (u32::from(self.eku_target_only) * sys::TC_X509_PATH_PURPOSE_TARGET_ONLY);
+            | (u32::from(self.eku_target_only) * sys::TC_X509_PATH_PURPOSE_TARGET_ONLY)
+            | (u32::from(self.baseline_requirements) * sys::TC_X509_PATH_BASELINE_REQUIREMENTS)
+            | self.exceptions.bits();
         #[cfg(all(
             tc_capability = "scp11-x509-certificates-core",
             any(tc_capability = "scp11-host-core", tc_capability = "scp11-card-core")
@@ -284,6 +377,9 @@ impl PathOptions<'_> {
             purpose: span(self.required_eku.unwrap_or_default()),
             key_usage: self.required_key_usage.unwrap_or_default(),
             flags,
+            max_depth: self.max_depth.unwrap_or(0),
+            has_max_depth: self.max_depth.is_some().into(),
+            revocation_follows: u8::from(self.revocation_follows),
         }
     }
 }

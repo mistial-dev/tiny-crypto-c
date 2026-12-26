@@ -12,11 +12,6 @@
 #error "KMAC_ACVP_FILE is required"
 #endif
 
-static size_t read_hex(const char* field, uint8_t* output, size_t capacity)
-{
-  return strcmp(field, "-") == 0 ? 0 : tc_test_hex(field, output, capacity);
-}
-
 TC_TEST(fixed_output)
 {
   char line[4096];
@@ -27,20 +22,13 @@ TC_TEST(fixed_output)
   munit_assert_not_null(file);
   while (fgets(line, sizeof line, file)) {
     char* fields[6];
-    char* token;
     size_t key_length, message_length, custom_length, tag_length;
     munit_assert_not_null(strchr(line, '\n'));
-    token = strtok(line, "\t\r\n");
-    for (size_t i = 0; i < 6; ++i) {
-      munit_assert_not_null(token);
-      fields[i] = token;
-      token = strtok(NULL, "\t\r\n");
-    }
-    munit_assert_null(token);
-    key_length = read_hex(fields[0], key, sizeof key);
-    message_length = read_hex(fields[1], message, sizeof message);
-    custom_length = read_hex(fields[2], custom, sizeof custom);
-    tag_length = read_hex(fields[3], supplied, sizeof supplied);
+    munit_assert_size(tc_test_fields(line, fields, 6), ==, 6);
+    key_length = tc_test_hex_field(fields[0], key, sizeof key);
+    message_length = tc_test_hex_field(fields[1], message, sizeof message);
+    custom_length = tc_test_hex_field(fields[2], custom, sizeof custom);
+    tag_length = tc_test_hex_field(fields[3], supplied, sizeof supplied);
     munit_assert_size(key_length, >, 0);
     munit_assert_size(tag_length, >, 0);
     const TC_bytes key_bytes = {key, key_length}, input = {message, message_length};

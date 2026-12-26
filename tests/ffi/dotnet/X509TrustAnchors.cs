@@ -22,7 +22,9 @@ internal static unsafe partial class Program
             anchor.KeyId.SequenceEqual(new byte[] { 1 }) && anchor.Title.IsEmpty && anchor.TitleLanguage.IsEmpty &&
             anchor.Names.Permitted.IsEmpty && anchor.Names.Excluded.IsEmpty && anchor.PathLength == null &&
             anchor.PolicySet.IsEmpty && anchor.Extensions.IsEmpty && anchor.CertificateExtensions.IsEmpty &&
-            anchor.PolicyFlags == 0 && anchor.Usage == 0 && anchor.ReplacedControls == 0, "TrustAnchorInfo fields.");
+            anchor.PolicyFlags == 0 && anchor.Usage == 0 && anchor.ReplacedControls == 0 &&
+            anchor.CertificateVersion == null && anchor.NotBefore == null && anchor.NotAfter == null,
+            "TrustAnchorInfo fields.");
         var key = anchor.PublicKey;
         Require(key.Algorithm.Oid.SequenceEqual(new byte[] { 42, 3, 4 }) && key.Algorithm.Parameters.IsEmpty &&
             key.Key.SequenceEqual(new byte[] { 1, 2 }) && key.Type == NativeConstants.KeyUnknown &&
@@ -53,5 +55,9 @@ internal static unsafe partial class Program
             !parsed.CertificateExtensions.IsEmpty && parsed.PublicKey.Type == NativeConstants.KeyRsa &&
             parsed.PublicKey.Bits == 2048 && parsed.PublicKey.Modulus.Length == 256 &&
             parsed.PublicKey.Exponent.SequenceEqual(new byte[] { 1, 0, 1 }), "Certificate anchor conversion.");
+        Require(parsed.CertificateVersion == 3 &&
+            parsed.NotBefore == new DateTimeOffset(2024, 1, 1, 0, 0, 0, TimeSpan.Zero) &&
+            parsed.NotAfter == new DateTimeOffset(2028, 1, 1, 0, 0, 0, TimeSpan.Zero),
+            "Anchor certificate version and validity.");
     }
 }
