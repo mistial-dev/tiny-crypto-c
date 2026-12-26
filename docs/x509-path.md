@@ -257,7 +257,8 @@ and OCSP responder paths are not TLS server paths and stay outside the profile.
 | Certificates   | Rules checked                                                                                                                                                               | Sections              |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | All            | Version 3. RSA of 2048 bits or more, divisible by 8, or P-256, P-384 or P-521, with the listed `AlgorithmIdentifier` encodings                                              | 6.1.5, 7.1.1, 7.1.3.1 |
-| Path           | Serial number above zero and below 2^159. The listed signature algorithms for the issuer's key                                                                              | 7.1.2, 7.1.3.2        |
+| Path           | Serial number above zero and below 2^159, no `issuerUniqueID` or `subjectUniqueID`. The listed signature algorithms for the issuer's key                                    | 7.1.2, 7.1.3.2        |
+| Path           | `issuer` repeats the issuing CA's encoded `subject` octet for octet                                                                                                         | 7.1.4.1               |
 | Path           | `authorityKeyIdentifier` holds only a `keyIdentifier`, equal to the issuer's `subjectKeyIdentifier`                                                                         | 7.1.2.11.1            |
 | Path           | A non-critical `cRLDistributionPoints`, also when `revocation_follows` would accept a critical one                                                                          | 7.1.2                 |
 | Root           | Critical `basicConstraints` and `keyUsage` with `keyCertSign` and `cRLSign`, a `subjectKeyIdentifier`, no `extendedKeyUsage`, a matching `authorityKeyIdentifier` if any    | 7.1.2.1               |
@@ -267,12 +268,15 @@ and OCSP responder paths are not TLS server paths and stay outside the profile.
 | Server         | A critical `keyUsage`, if present, that suits an RSA or EC server key                                                                                                       | 7.1.2.7.11            |
 | Server         | Exactly one reserved certificate policy and no `anyPolicy`                                                                                                                  | 7.1.2.7.9, 7.1.6.1    |
 | Server         | `subjectAltName` with only dNSName and iPAddress entries, critical exactly when the subject is empty                                                                        | 7.1.2.7.12            |
-| Server         | dNSNames of two or more labels below any wildcard, a non-numeric top label, only `xn--` reserved labels, no reverse zone from 2026-03-15                                    | 3.2.2.6, 7.1.2.7.12   |
-| Server         | At most one common name, UTF8String or PrintableString, equal to a `subjectAltName` entry in its required text form                                                         | 7.1.4.2, 7.1.4.3      |
+| Server         | dNSNames of two or more labels below any wildcard, a non-numeric top label, only `xn--` reserved labels, no reverse zone or name below one from 2026-03-15                  | 3.2.2.6, 7.1.2.7.12   |
+| Server         | At most one common name of up to 64 characters, UTF8String or PrintableString, equal to a `subjectAltName` entry in its required text form                                  | 7.1.4.2, 7.1.4.3      |
 | Server         | Validity of at most 398, 200, 100 or 47 days, by `notBefore`                                                                                                                | 6.3.2                 |
 
 The profile also accepts a non-critical `nameConstraints` extension in a CA certificate (sections
-7.1.2.5.2 and 7.1.2.10.8).
+7.1.2.5.2 and 7.1.2.10.8). CRL signer and OCSP responder paths apply the default rule instead, so
+revocation checking of such a chain fails until you set
+`TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS` in the signer policy flags or OCSP `path_flags`. The
+constraints still apply.
 
 Not checked:
 
@@ -281,7 +285,7 @@ Not checked:
 - Internal names under an unregistered top-level domain, and reserved IP addresses, which need the
   IANA registries (sections 1.6.1 and 7.1.2.7.12).
 - The Punycode content of `xn--` labels.
-- Subject attributes other than the common name, name encoding and `certificatePolicies` of CA
+- Subject attributes other than the common name, their encoding, and `certificatePolicies` of CA
   certificates.
 - `authorityInformationAccess` and `cRLDistributionPoints`, certificate transparency timestamps and
   serial number entropy.

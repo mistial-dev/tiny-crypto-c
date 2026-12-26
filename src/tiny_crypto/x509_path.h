@@ -211,7 +211,9 @@ TC_result TC_X509_path_workspace_init(const TC_X509_path_capacity* capacity, TC_
  *   a CA can check are not covered. docs/x509-path.md lists them. Comparing
  *   the requested host with subjectAltName stays with the application.
  * - CRL signer and OCSP responder paths are not TLS server paths. The library
- *   drops the bit for CRL signers, and OCSP path_flags rejects it. */
+ *   drops the bit for CRL signers, and OCSP path_flags rejects it. Those paths
+ *   need TC_X509_PATH_ALLOW_NONCRITICAL_CONSTRAINTS when a CA certificate has
+ *   non-critical nameConstraints. */
 #define TC_X509_PATH_BASELINE_REQUIREMENTS 16384u
 /* Exceptions to the default certificate checks. Each one accepts paths that
  * the defaults reject, so set only what a deployment's certificates need and

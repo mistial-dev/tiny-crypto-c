@@ -8,6 +8,13 @@
 #include "pki_tree_internal.h"
 #include "pki_spans_internal.h"
 
+/* anyExtendedKeyUsage (RFC 5280 section 4.2.1.12). */
+static inline TC_bytes tc_x509_any_purpose_oid(void)
+{
+  static const uint8_t oid[] = {0x55, 0x1d, TC_PKI_EXT_EXTENDED_KEY_USAGE, 0};
+  return (TC_bytes){oid, sizeof oid};
+}
+
 #if TC_X509_EXPOSE_CERTIFICATE_NAMES_CHECK || TC_X509_NEEDS_CRL_EXTENSIONS ||                      \
     TC_X509_NEEDS_PATH || TC_PIV_CVC_NEEDS_VERIFY
 static inline TC_TLV_result tc_pki_extensions_init(TC_TLV_reader* reader,

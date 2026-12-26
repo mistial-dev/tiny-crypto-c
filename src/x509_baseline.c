@@ -17,6 +17,8 @@
 #include "x509_time_internal.h"
 #include "der_internal.h"
 #include "pki_internal.h"
+#include "pki_extensions_internal.h"
+#include "pki_key_internal.h"
 #include "pki_names_internal.h"
 #include "pki_signature_internal.h"
 
@@ -76,18 +78,14 @@ static TC_TLV_result key_identifiers(const baseline_context* c, TC_TLV_reader* r
  * one below 3. */
 static TC_TLV_result key_permitted(const TC_X509_public_key* key)
 {
-  static const uint8_t rsa[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1};
-  static const uint8_t ec[] = {0x2a, 0x86, 0x48, 0xce, 0x3d, 2, 1};
-  static const uint8_t null[] = {5, 0};
-  static const uint8_t p256[] = {6, 8, 0x2a, 0x86, 0x48, 0xce, 0x3d, 3, 1, 7};
-  static const uint8_t p384[] = {6, 5, 0x2b, 0x81, 4, 0, 34};
-  static const uint8_t p521[] = {6, 5, 0x2b, 0x81, 4, 0, 35};
-  const TC_bytes oid = key->algorithm.oid, parameters = key->algorithm.parameters;
-  if (tc_pki_equal(oid, OID(rsa)))
-    return require(tc_pki_equal(parameters, OID(null)) && key->bits >= 2048 && !(key->bits % 8));
-  return require(tc_pki_equal(oid, OID(ec)) &&
-                 (tc_pki_equal(parameters, OID(p256)) || tc_pki_equal(parameters, OID(p384)) ||
-                  tc_pki_equal(parameters, OID(p521))));
+  const TC_bytes oid = key->algorithm.oid;
+  if (tc_pki_equal(oid, tc_pki_rsa_encryption_oid()))
+    return require(tc_der_null(key->algorithm.parameters) == TC_TLV_OK && key->bits >= 2048 &&
+                   !(key->bits % 8));
+  /* The key reader sets curve only from a namedCurve OID. */
+  return require(
+      tc_pki_equal(oid, tc_pki_ec_public_key_oid()) &&
+      (key->curve == TC_EC_P256 || key->curve == TC_EC_P384 || key->curve == TC_EC_P521));
 }
 
 /* Section 7.1.3.2: the signature AlgorithmIdentifier by signing key. RSA takes
@@ -161,7 +159,6 @@ static TC_TLV_result purposes_permitted(const baseline_context* c,
 {
   /* id-kp is 1.3.6.1.5.5.7.3 (RFC 5280 section 4.2.1.12). */
   static const uint8_t id_kp[] = {0x2b, 6, 1, 5, 5, 7, 3};
-  static const uint8_t any[] = {0x55, 0x1d, TC_PKI_EXT_EXTENDED_KEY_USAGE, 0};
   static const uint8_t precertificate[] = {0x2b, 6, 1, 4, 1, 0xd6, 0x79, 2, 4, 4};
   enum {
     SERVER_AUTH = 1,
@@ -186,7 +183,7 @@ static TC_TLV_result purposes_permitted(const baseline_context* c,
     return result;
   for (i = 0; i < count; ++i) {
     const TC_bytes oid = c->workspace->oids[i];
-    if (tc_pki_equal(oid, OID(any)))
+    if (tc_pki_equal(oid, tc_x509_any_purpose_oid()))
       return require(role == SUBORDINATE_CA && count == 1);
     if (tc_pki_equal(oid, OID(precertificate)))
       return TC_TLV_INVALID;
@@ -301,14 +298,14 @@ static uint8_t lower(uint8_t c)
   return c >= 'A' && c <= 'Z' ? (uint8_t)(c - 'A' + 'a') : c;
 }
 
-/* 1 when text ends with suffix, ignoring ASCII case. */
-static int ends_with(TC_bytes text, const char* suffix, size_t length)
+/* 1 when name is zone or lies below it, ignoring ASCII case. */
+static int within_zone(TC_bytes name, const char* zone, size_t length)
 {
   size_t i;
-  if (text.length < length)
+  if (name.length < length || (name.length > length && name.data[name.length - length - 1] != '.'))
     return 0;
   for (i = 0; i < length; ++i)
-    if (lower(text.data[text.length - length + i]) != (uint8_t)suffix[i])
+    if (lower(name.data[name.length - length + i]) != (uint8_t)zone[i])
       return 0;
   return 1;
 }
@@ -316,8 +313,8 @@ static int ends_with(TC_bytes text, const char* suffix, size_t length)
 /* Section 7.1.2.7.12: a Fully-Qualified Domain Name or Wildcard Domain Name of
  * P-Labels and Non-Reserved LDH Labels. A single label, also below "*.", and a
  * numeric top-level label name no public domain (Internal Name, section 1.6.1,
- * and section 3.2.2.6). Names under a reverse zone are refused for certificates
- * issued from 2026-03-15. */
+ * and section 3.2.2.6). The reverse zones "in-addr.arpa" and "ip6.arpa" and the
+ * names below them are refused for certificates issued from 2026-03-15. */
 static TC_TLV_result dns_name_permitted(const baseline_context* c, TC_bytes name,
                                         int64_t not_before)
 {
@@ -346,7 +343,7 @@ static TC_TLV_result dns_name_permitted(const baseline_context* c, TC_bytes name
   if (labels < 2 || numeric)
     return TC_TLV_INVALID;
   return require(not_before < date_seconds(2026, 3, 15) ||
-                 (!ends_with(name, ".in-addr.arpa", 13) && !ends_with(name, ".ip6.arpa", 9)));
+                 (!within_zone(name, "in-addr.arpa", 12) && !within_zone(name, "ip6.arpa", 8)));
 }
 
 static size_t write_decimal(uint8_t* out, unsigned value)
@@ -384,18 +381,24 @@ static size_t write_group(uint8_t* out, unsigned group)
   return length;
 }
 
-/* RFC 5952 section 4: "::" replaces the first longest run of two or more zero
- * groups, and an IPv4-mapped address ends in dotted decimal (section 5). */
-static size_t write_ipv6(uint8_t* out, const uint8_t* address)
+/* RFC 5952 section 5: an IPv4-mapped address may end in dotted decimal. Returns
+ * zero for any other address. */
+static size_t write_mapped(uint8_t* out, const uint8_t* address)
 {
   static const uint8_t mapped[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
+  if (memcmp(address, mapped, sizeof mapped))
+    return 0;
+  memcpy(out, "::ffff:", 7);
+  return 7 + write_ipv4(out + 7, address + sizeof mapped);
+}
+
+/* RFC 5952 section 4: "::" replaces the first longest run of two or more zero
+ * groups. */
+static size_t write_ipv6(uint8_t* out, const uint8_t* address)
+{
   enum { GROUPS = 8 };
   unsigned groups[GROUPS];
   size_t i, length = 0, run = 0, best = 0, best_start = GROUPS;
-  if (!memcmp(address, mapped, sizeof mapped)) {
-    memcpy(out, "::ffff:", 7);
-    return 7 + write_ipv4(out + 7, address + sizeof mapped);
-  }
   for (i = 0; i < GROUPS; ++i) {
     groups[i] = ((unsigned)address[2 * i] << 8) | address[2 * i + 1];
     run = groups[i] ? 0 : run + 1;
@@ -420,25 +423,34 @@ static size_t write_ipv6(uint8_t* out, const uint8_t* address)
 
 /* 1 when the common name text is the subjectAltName entry in the form section
  * 7.1.4.3 requires: a dNSName character for character, an IPv4 address in
- * dotted decimal (RFC 3986 section 3.2.2) or an IPv6 address as in RFC 5952. */
+ * dotted decimal (RFC 3986 section 3.2.2) or an IPv6 address as in RFC 5952
+ * section 4. The dotted form that section 5 recommends for IPv4-mapped
+ * addresses also matches. */
 static int common_name_matches(TC_bytes text, const TC_X509_general_name* entry)
 {
   uint8_t address[IP_TEXT_BYTES];
   size_t length;
   if (entry->type == NAME_DNS)
     return tc_pki_equal(text, entry->value);
-  length = entry->value.length == IPV4_BYTES ? write_ipv4(address, entry->value.data)
-                                             : write_ipv6(address, entry->value.data);
+  if (entry->value.length == IPV4_BYTES)
+    length = write_ipv4(address, entry->value.data);
+  else {
+    length = write_mapped(address, entry->value.data);
+    if (length && tc_pki_equal(text, (TC_bytes){address, length}))
+      return 1;
+    length = write_ipv6(address, entry->value.data);
+  }
   return tc_pki_equal(text, (TC_bytes){address, length});
 }
 
 /* Read the subject's commonName. Section 7.1.4.3 allows one, and section
- * 7.1.4.2 encodes it as UTF8String or PrintableString. text stays NULL when
- * there is none. */
+ * 7.1.4.2 encodes it as UTF8String or PrintableString of at most 64 characters.
+ * It has to equal an ASCII subjectAltName entry, so octets count characters.
+ * text stays NULL when there is none. */
 static TC_TLV_result common_name(const baseline_context* c, TC_bytes subject, TC_bytes* text)
 {
   static const uint8_t common_name_oid[] = {0x55, 4, 3};
-  enum { UTF8_STRING = 0x0c, PRINTABLE_STRING = 0x13 };
+  enum { UTF8_STRING = 0x0c, PRINTABLE_STRING = 0x13, COMMON_NAME_CHARACTERS = 64 };
   TC_TLV_reader name, attributes;
   TC_X509_name_attribute attribute;
   TC_TLV_element value;
@@ -461,7 +473,7 @@ static TC_TLV_result common_name(const baseline_context* c, TC_bytes subject, TC
       result = tc_tlv_read_definite(attribute.value, TC_TLV_DER, c->input->limits, &value);
       if (result != TC_TLV_OK)
         return result;
-      if (text->data || !value.value.length ||
+      if (text->data || !value.value.length || value.value.length > COMMON_NAME_CHARACTERS ||
           (!tc_tlv_tag_is(&value, UTF8_STRING) && !tc_tlv_tag_is(&value, PRINTABLE_STRING)))
         return TC_TLV_INVALID;
       *text = value.value;
@@ -560,6 +572,16 @@ static TC_TLV_result policies_permitted(const baseline_context* c,
   return require(reserved == 1);
 }
 
+/* 1 when issuerUniqueID [1] or subjectUniqueID [2] follows the
+ * SubjectPublicKeyInfo in the TBSCertificate (RFC 5280 section 4.1). */
+static int unique_identifier_present(const TC_X509_certificate* certificate)
+{
+  enum { ISSUER_UNIQUE_ID = 0x81, SUBJECT_UNIQUE_ID = 0x82 };
+  const uint8_t* next = certificate->spki.data + certificate->spki.length;
+  return next < certificate->tbs.data + certificate->tbs.length &&
+         (*next == ISSUER_UNIQUE_ID || *next == SUBJECT_UNIQUE_ID);
+}
+
 /* Section 7.1.2.1 applied to the certificate the anchor record came from. */
 static TC_NOINLINE TC_TLV_result root_permitted(const baseline_context* c,
                                                 const TC_X509_store_anchor* anchor,
@@ -597,7 +619,7 @@ TC_TLV_result tc_x509_baseline_check(const tc_x509_path_input* input,
 {
   const baseline_context c = {input, workspace, work};
   const TC_X509_public_key* issuer_key = &anchor->trust.public_key;
-  TC_bytes issuer_identifier = {NULL, 0};
+  TC_bytes issuer_identifier = {NULL, 0}, issuer_name = anchor->trust.name;
   size_t i;
   TC_TLV_result result = root_permitted(&c, anchor, &issuer_identifier);
   if (result != TC_TLV_OK)
@@ -614,9 +636,14 @@ TC_TLV_result tc_x509_baseline_check(const tc_x509_path_input* input,
     if (result != TC_TLV_OK)
       return result;
     subject.key = &certificate->public_key;
-    /* Sections 7.1.1 and 7.1.2: version 3, and a serial number above zero and
-     * below 2^159. The issuer's key decides the signature algorithm. */
-    if (certificate->version != 3 || !tc_x509_serial_conforms(certificate))
+    /* Sections 7.1.1 and 7.1.2: version 3, a serial number above zero and
+     * below 2^159, and no unique identifiers. Section 7.1.4.1: the issuer
+     * repeats the issuing CA's encoded subject. The issuer's key decides the
+     * signature algorithm. */
+    if (tc_pki_work_charge(work, issuer_name.length) != TC_TLV_OK)
+      return TC_TLV_LIMIT;
+    if (certificate->version != 3 || !tc_x509_serial_conforms(certificate) ||
+        unique_identifier_present(certificate) || !tc_pki_equal(certificate->issuer, issuer_name))
       return TC_TLV_INVALID;
     result = signature_permitted(&certificate->signature_algorithm, issuer_key);
     if (result == TC_TLV_OK)
@@ -636,6 +663,7 @@ TC_TLV_result tc_x509_baseline_check(const tc_x509_path_input* input,
       return result;
     issuer_key = subject.key;
     issuer_identifier = subject.identifier;
+    issuer_name = certificate->subject;
   }
   return TC_TLV_OK;
 }
