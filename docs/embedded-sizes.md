@@ -7,7 +7,7 @@
 tiny-crypto-c is a full cryptography library that links only the functions your program
 calls. These tables show what that costs on the RP2350 (Raspberry Pi Pico 2) and the
 STM32WB55 (Flipper Zero). A SHA-256 digest takes under 2 KiB of flash. The PIV card
-check, which pulls in certificates, CMS and revocation, takes about 186 KiB.
+check, which pulls in certificates, CMS and revocation, takes about 192 KiB.
 
 The numbers are link-time sizes. The programs' checks and the stack figures come from QEMU.
 Nothing here ran on a board, and nothing measures speed.
@@ -40,9 +40,9 @@ Nothing here ran on a board, and nothing measures speed.
 | SCP03 host and card (`examples/scp03_exchange.c`)               |   9,976 |               100 |      1,024 | 1,168 |
 | OSDP Secure Channel (`examples/osdp_sc_exchange.c`)             |   5,188 |               601 |          0 | 1,880 |
 | PIV secure messaging CS2, handshake and message                 |  23,636 |               388 |      2,004 | 1,696 |
-| X.509 path validation, P-256 (`examples/x509_client.c`)         | 101,200 |             1,311 |      9,912 | 3,136 |
-| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  45,840 |             1,311 |      9,912 | 3,136 |
-| PIV card read and check (`piv` target)                          | 190,908 |                44 |          - |     - |
+| X.509 path validation, P-256 (`examples/x509_client.c`)         | 105,716 |             1,299 |      9,912 | 3,072 |
+| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  50,356 |             1,299 |      9,912 | 3,072 |
+| PIV card read and check (`piv` target)                          | 196,760 |                44 |          - |     - |
 
 <!-- /sizes:rp2350-arm -->
 
@@ -72,14 +72,14 @@ The RP2350 also has two Hazard3 RISC-V cores. The script supports them with
 | ECDSA P-256 verify (`p256-verify`)                              |   4,272 |               161 |          0 | 1,564 |
 | ECDH P-256, public key and shared secret                        |   4,344 |                 0 |      1,052 |   668 |
 | Signed image check, P-256 (`examples/signed_image.c`)           |   5,932 |                97 |      1,168 |   592 |
-| RSA-2048 PKCS #1 v1.5 verify                                    |   5,636 |             1,125 |      2,344 |   544 |
+| RSA-2048 PKCS #1 v1.5 verify                                    |   5,640 |             1,125 |      2,344 |   544 |
 | DESFire primitives (`desfire`)                                  |   7,272 |               212 |          0 | 1,200 |
 | SCP03 host and card (`examples/scp03_exchange.c`)               |   9,972 |               100 |      1,024 | 1,168 |
 | OSDP Secure Channel (`examples/osdp_sc_exchange.c`)             |   5,200 |               601 |          0 | 1,880 |
 | PIV secure messaging CS2, handshake and message                 |  23,632 |               388 |      2,004 | 1,696 |
-| X.509 path validation, P-256 (`examples/x509_client.c`)         | 101,212 |             1,311 |      9,912 | 3,136 |
-| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  45,856 |             1,311 |      9,912 | 3,136 |
-| PIV card read and check (`piv` target)                          | 190,916 |                44 |          - |     - |
+| X.509 path validation, P-256 (`examples/x509_client.c`)         | 105,720 |             1,299 |      9,912 | 3,072 |
+| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  50,364 |             1,299 |      9,912 | 3,072 |
+| PIV card read and check (`piv` target)                          | 196,760 |                44 |          - |     - |
 
 <!-- /sizes:stm32wb55 -->
 
