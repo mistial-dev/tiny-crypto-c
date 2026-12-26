@@ -276,7 +276,7 @@ static MunitResult test_limits(const MunitParameter params[], void* data)
   (void)params;
   (void)data;
   static const uint8_t key[17] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17};
-  static const struct TC_LRP_ctx zero;
+  static const struct TC_LRP_ctx zero = {0};
   struct TC_LRP_ctx ctx, saved;
   uint8_t output[32], before[32];
   const TC_buffer block = {output, 16};

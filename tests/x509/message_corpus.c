@@ -86,8 +86,8 @@ static const char* cms(TC_bytes message, TC_bytes signer_certificate)
   static ExampleCMSWorkspace parsing;
   static ExampleCMSVerifyWorkspace verifying;
   TC_X509_certificate certificate;
-  TC_CMS_signed_data signed_data;
-  TC_CMS_signer_info signer;
+  TC_CMS_signed_data signed_data = {0};
+  TC_CMS_signer_info signer = {0};
   TC_TLV_reader signers;
   const TC_CMS_verification_policy policy = {.envelope = TC_CMS_ENVELOPE_BER};
   const TC_TLV_frames frames = {fixture.frames, OCSP_FRAME_CAPACITY};
