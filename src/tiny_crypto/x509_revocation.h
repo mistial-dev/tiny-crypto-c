@@ -168,7 +168,8 @@ typedef struct {
  * OK means a determined result: callers must inspect status. REVOKED includes
  * the member index and evidence. For OCSP evidence, revocation.revoked_at is
  * the revocationTime and reason the CRLReason, or unspecified when absent.
- * GOOD uses SIZE_MAX and zero evidence.
+ * GOOD uses SIZE_MAX and zero evidence. UNKNOWN names the first member whose OCSP
+ * responder does not know it, with zero evidence, and is never good.
  * ARGUMENT: a required pointer is NULL, options->time.at fails
  *   TC_X509_time_check or differs from signer_policy->at, ocsp.count is
  *   neither zero nor count, or OCSP responses are supplied with a zero

@@ -210,7 +210,8 @@ public readonly ref struct CardCertificateReport
 public sealed class ValidationException : CryptographicException
 {
     /// <summary>Native status, including 4 for invalid, 16 for revoked, 17 for unavailable
-    /// evidence and 18 for stale evidence.</summary>
+    /// evidence, 18 for stale evidence and 22 when an OCSP responder does not know the
+    /// certificate.</summary>
     public int Status { get; }
 
     internal ValidationException(int status) : base($"Validation failed with status {status}.") =>
