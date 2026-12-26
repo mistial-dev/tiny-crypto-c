@@ -203,7 +203,8 @@ def edge_records(curve):
     if curve.name == "ed448":
         # RFC 8032 section 5.2.3: bits 448 to 454 of an encoding belong to y.
         padded = key[:-1] + bytes([key[-1] | 1])
-        add("key-padding-bit", padded, message, good, "invalid")
+        # Signed over the padded key, so only the encoding check rejects it.
+        add("key-padding-bit", padded, message, sign(r, padded, message), "invalid")
         padded_r = r[:-1] + bytes([r[-1] | 1])
         add("r-padding-bit", key, message, sign(padded_r, key, message), "invalid")
         long_context = bytes(range(255))
