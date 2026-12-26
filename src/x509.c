@@ -495,6 +495,34 @@ TC_TLV_result tc_x509_general_name_next(TC_X509_general_names_reader* reader,
   reader->reader = next;
   return TC_TLV_OK;
 }
+
+TC_TLV_result tc_pki_general_names_contents_check(TC_bytes contents, const TC_TLV_limits* limits,
+                                                  const tc_pki_tree_workspace* tree)
+{
+  TC_X509_general_names_reader reader;
+  TC_X509_general_name name;
+  TC_TLV_result result;
+  if (!tree || !tree->work)
+    return TC_TLV_ARGUMENT;
+  if (!contents.length)
+    return TC_TLV_INVALID;
+  /* The reader scans framing and then the name's value. */
+  if (tc_pki_work_charge(tree->work, contents.length) != TC_TLV_OK ||
+      tc_pki_work_charge(tree->work, contents.length) != TC_TLV_OK)
+    return TC_TLV_LIMIT;
+  result = tc_x509_general_names_contents_init(&reader, contents, limits,
+                                               (TC_TLV_frames){tree->frames, tree->capacity});
+  if (result != TC_TLV_OK)
+    return result;
+  while (!tc_pki_end(&reader.reader)) {
+    if (tc_pki_work_charge(tree->work, 1) != TC_TLV_OK)
+      return TC_TLV_LIMIT;
+    result = tc_x509_general_name_next(&reader, &name);
+    if (result != TC_TLV_OK)
+      return result;
+  }
+  return TC_TLV_OK;
+}
 #endif
 
 #if TC_X509_NAME_SELECTED(GENERAL_READ) || TC_X509_NAME_SELECTED(GENERAL_CONTENTS_READ)
