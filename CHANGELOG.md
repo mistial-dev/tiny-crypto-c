@@ -59,6 +59,12 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   (1.3.6.1.4.1.24019.1.1.2.4) when the initial policy set is empty. Caller initial policies replace
   that default. CertiPath OID Arc v4.0.
 
+### Deprecated
+
+- DSA. `TC_KEY_DSA` still identifies a DSA key in every language. No build verifies DSA signatures,
+  and a DSA-signed certificate, CRL or OCSP response returns `UNSUPPORTED` as before (FIPS 186-5
+  section 4).
+
 ### Added
 
 - The imported BoringSSL corpus now covers its name constraint and name matching tests, and the

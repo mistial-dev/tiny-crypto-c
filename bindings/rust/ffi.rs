@@ -383,7 +383,7 @@ pub mod constants {
     pub const KEY_CHALLENGE_OK: i32 = 0;
     /// The implementation cannot process this algorithm or format.
     pub const KEY_CHALLENGE_UNSUPPORTED: i32 = -3;
-    /// Identify a public key of type DSA.
+    /// Identify a public key of type DSA. Deprecated: DSA signatures are never verified.
     pub const KEY_DSA: i32 = 4;
     /// Identify a public key of type EC.
     pub const KEY_EC: i32 = 3;

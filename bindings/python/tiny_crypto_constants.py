@@ -378,7 +378,7 @@ class Native:
     KEY_CHALLENGE_UNSUPPORTED = -3
     """The implementation cannot process this algorithm or format."""
     KEY_DSA = 4
-    """Identify a public key of type DSA."""
+    """Identify a public key of type DSA. Deprecated: DSA signatures are never verified."""
     KEY_EC = 3
     """Identify a public key of type EC."""
     KEY_ED25519 = 5
