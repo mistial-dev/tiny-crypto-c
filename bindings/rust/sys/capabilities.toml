@@ -1303,6 +1303,11 @@ switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST", "TC_ENABLE_DER", "TC_ENABLE_TL
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA512"]
 
+# SHAKE256 comes with the `ed448` or `ml-dsa` capabilities.
+[capabilities.cms-verify-digest-shake256]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_DIGEST", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
 [capabilities.cms-signer-path]
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNER_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
@@ -1327,6 +1332,11 @@ switches = ["TC_ENABLE_CMS_SIGNER_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_E
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNER_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA512"]
 
+# SHAKE256 comes with the `ed448` or `ml-dsa` capabilities.
+[capabilities.cms-signer-path-shake256]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
 [capabilities.cms-signed-data-path-sha1]
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNED_DATA_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA1"]
@@ -1347,6 +1357,11 @@ switches = ["TC_ENABLE_CMS_SIGNED_DATA_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", 
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNED_DATA_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA512"]
 
+# SHAKE256 comes with the `ed448` or `ml-dsa` capabilities.
+[capabilities.cms-signed-data-path-shake256]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNED_DATA_PATH", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
 [capabilities.cms-verify-content-sha1]
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA1"]
@@ -1366,6 +1381,11 @@ switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT", "TC_ENABLE_DER", "TC_ENABLE_T
 [capabilities.cms-verify-content-sha512]
 cargo = false
 switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT", "TC_ENABLE_DER", "TC_ENABLE_TLV", "TC_ENABLE_SHA512"]
+
+# SHAKE256 comes with the `ed448` or `ml-dsa` capabilities.
+[capabilities.cms-verify-content-shake256]
+cargo = false
+switches = ["TC_ENABLE_CMS_SIGNER_VERIFY_CONTENT", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
 [capabilities.cms-validation]
 cargo = false

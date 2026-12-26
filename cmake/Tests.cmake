@@ -1367,6 +1367,27 @@ if(TINY_CRYPTO_BUILD_TESTS)
     tests/x509/message_signatures.c)
   tc_add_c_test(test_x509_message_signatures_off tiny-crypto-c-test-pki-native
     tests/x509/message_signatures.c)
+  # Explicit CMS hash selections: every SHA (31), then SHAKE256 (64) alone.
+  foreach(tc_cms_hashes 31 64)
+    tc_add_test_library(tiny-crypto-c-test-pki-hashes-${tc_cms_hashes}
+      ${tc_message_signature_sources} src/edwards.c src/ed25519.c src/ed448.c src/keccak.c)
+    target_compile_definitions(tiny-crypto-c-test-pki-hashes-${tc_cms_hashes} PUBLIC
+      ${tc_message_signature_definitions} TC_ENABLE_ED25519=1 TC_ENABLE_ED448=1
+      TC_ENABLE_CMS_SIGNED_DATA_PATH=1
+      TC_CMS_VERIFY_DIGEST_HASH_ALGORITHMS=${tc_cms_hashes}
+      TC_CMS_VERIFY_CONTENT_HASH_ALGORITHMS=${tc_cms_hashes}
+      TC_CMS_SIGNER_PATH_HASH_ALGORITHMS=${tc_cms_hashes}
+      TC_CMS_SIGNED_DATA_PATH_HASH_ALGORITHMS=${tc_cms_hashes})
+    tc_add_test_executable(test_cms_hash_selection_${tc_cms_hashes}
+      tests/x509/message_signatures.c tests/support/munit.c)
+    target_include_directories(test_cms_hash_selection_${tc_cms_hashes} PRIVATE tests/support)
+    target_link_libraries(test_cms_hash_selection_${tc_cms_hashes} PRIVATE
+      tiny-crypto-c-test-pki-hashes-${tc_cms_hashes})
+    set_target_properties(test_cms_hash_selection_${tc_cms_hashes} PROPERTIES
+      C_STANDARD 99 C_STANDARD_REQUIRED ON)
+    add_test(NAME test_cms_hash_selection_${tc_cms_hashes}
+      COMMAND test_cms_hash_selection_${tc_cms_hashes} /x509/message-signatures/cms-hash-selection)
+  endforeach()
   # ML-DSA-44 alone: SHAKE256 and the message signature paths without Ed448, and
   # the other parameter sets disabled.
   tc_add_test_library(tiny-crypto-c-test-pki-mldsa ${tc_message_signature_sources}
