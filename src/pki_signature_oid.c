@@ -43,9 +43,9 @@ static const tc_pki_signature_oid_entry signature_oids[] TC_FLASH_STORAGE = {
     {{0x2a, 0x86, 0x48, 0xce, 0x3d, 4, 3, 4}, 8, TC_PKI_SIGNATURE_ECDSA, TC_HASH_SHA512},
     {{0x2b, 0x65, 112}, 3, TC_PKI_SIGNATURE_ED25519, TC_HASH_UNKNOWN},
     {{0x2b, 0x65, 113}, 3, TC_PKI_SIGNATURE_ED448, TC_HASH_UNKNOWN},
-    {{0x60, 0x86, 0x48, 1, 0x65, 3, 4, 3, 17}, 9, TC_PKI_SIGNATURE_ML_DSA_44, TC_HASH_UNKNOWN},
-    {{0x60, 0x86, 0x48, 1, 0x65, 3, 4, 3, 18}, 9, TC_PKI_SIGNATURE_ML_DSA_65, TC_HASH_UNKNOWN},
-    {{0x60, 0x86, 0x48, 1, 0x65, 3, 4, 3, 19}, 9, TC_PKI_SIGNATURE_ML_DSA_87, TC_HASH_UNKNOWN}};
+    {{TC_PKI_SIGALGS_OID, 17}, 9, TC_PKI_SIGNATURE_ML_DSA_44, TC_HASH_UNKNOWN},
+    {{TC_PKI_SIGALGS_OID, 18}, 9, TC_PKI_SIGNATURE_ML_DSA_65, TC_HASH_UNKNOWN},
+    {{TC_PKI_SIGALGS_OID, 19}, 9, TC_PKI_SIGNATURE_ML_DSA_87, TC_HASH_UNKNOWN}};
 
 tc_pki_signature_oid_info tc_pki_signature_oid_classify(TC_bytes oid)
 {

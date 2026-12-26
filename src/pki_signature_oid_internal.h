@@ -5,6 +5,10 @@
 #include <tiny_crypto/x509.h>
 #include "pki_internal.h"
 
+/* Content octets of 2.16.840.1.101.3.4.3, which id-ml-dsa-44, -65 and -87
+ * extend with 17, 18 and 19 (RFC 9881 section 2). */
+#define TC_PKI_SIGALGS_OID 0x60, 0x86, 0x48, 1, 0x65, 3, 4, 3
+
 typedef enum {
   TC_PKI_SIGNATURE_UNKNOWN,
   TC_PKI_SIGNATURE_RSA_V15,
@@ -22,6 +26,16 @@ typedef struct {
   tc_pki_signature_kind kind;
   TC_hash_algorithm hash;
 } tc_pki_signature_oid_info;
+
+/* Parameter set an ML-DSA signature kind names, 0 for other kinds. */
+static inline unsigned tc_pki_signature_mldsa_set(tc_pki_signature_kind kind)
+{
+  if (kind == TC_PKI_SIGNATURE_ML_DSA_44)
+    return 44;
+  if (kind == TC_PKI_SIGNATURE_ML_DSA_65)
+    return 65;
+  return kind == TC_PKI_SIGNATURE_ML_DSA_87 ? 87 : 0;
+}
 
 /* Unknown OIDs remain available to external signature providers. */
 tc_pki_signature_oid_info tc_pki_signature_oid_classify(TC_bytes oid);

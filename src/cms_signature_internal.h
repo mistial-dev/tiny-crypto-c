@@ -6,6 +6,7 @@
 #include "pki_signature_internal.h"
 #include "pki_key_internal.h"
 #include "cms_digest_internal.h"
+#include "mldsa_internal.h"
 
 typedef struct {
   /* TC_HASH_UNKNOWN when the signature needs no content digest. */
@@ -70,10 +71,9 @@ static inline TC_TLV_result tc_cms_mldsa_resolve(const TC_CMS_signer_info* signe
                                                  TC_TLV_profile profile, tc_pki_signature_kind kind,
                                                  tc_cms_signature_algorithm* out)
 {
-  const unsigned set = (unsigned)kind - TC_PKI_SIGNATURE_ML_DSA_44;
+  const unsigned set = tc_pki_signature_mldsa_set(kind);
   TC_hash_algorithm hash = TC_HASH_UNKNOWN;
-  if (signer->signature_algorithm.parameters.length ||
-      (unsigned)key->type - TC_KEY_ML_DSA_44 != set)
+  if (signer->signature_algorithm.parameters.length || tc_mldsa_key_parameter_set(key->type) != set)
     return TC_TLV_INVALID;
   if (signer->signed_attributes.length) {
     const TC_TLV_result result =
@@ -81,8 +81,8 @@ static inline TC_TLV_result tc_cms_mldsa_resolve(const TC_CMS_signer_info* signe
     if (result != TC_TLV_OK)
       return result;
     /* The smallest digest of the set, by size. id-shake256-len is Ed448's. */
-    static const uint8_t digest_bytes[] = {32, 48, 64};
-    if (tc_cms_digest_length(hash) < digest_bytes[set] ||
+    const size_t smallest = set == 44 ? 32 : set == 65 ? 48 : 64;
+    if (tc_cms_digest_length(hash) < smallest ||
         (hash == TC_HASH_SHAKE256_512 && signer->digest_algorithm.parameters.length))
       return TC_TLV_INVALID;
   }
