@@ -28,7 +28,11 @@ pub struct NativeVerifier {
     ec: crate::ec::VerificationWorkspace,
     #[cfg(any(tc_capability = "ed25519", tc_capability = "ed448"))]
     eddsa: MaybeUninit<sys::TC_EdDSA_workspace>,
-    #[cfg(any(tc_capability = "ml-dsa-44", tc_capability = "ml-dsa-65", tc_capability = "ml-dsa-87"))]
+    #[cfg(any(
+        tc_capability = "ml-dsa-44",
+        tc_capability = "ml-dsa-65",
+        tc_capability = "ml-dsa-87"
+    ))]
     mldsa: MaybeUninit<sys::TC_MLDSA_workspace>,
     signature_work: usize,
 }
@@ -42,7 +46,11 @@ impl NativeVerifier {
             ec: crate::ec::VerificationWorkspace::new(),
             #[cfg(any(tc_capability = "ed25519", tc_capability = "ed448"))]
             eddsa: MaybeUninit::uninit(),
-            #[cfg(any(tc_capability = "ml-dsa-44", tc_capability = "ml-dsa-65", tc_capability = "ml-dsa-87"))]
+            #[cfg(any(
+                tc_capability = "ml-dsa-44",
+                tc_capability = "ml-dsa-65",
+                tc_capability = "ml-dsa-87"
+            ))]
             mldsa: MaybeUninit::uninit(),
             signature_work,
         }
@@ -61,9 +69,17 @@ impl NativeVerifier {
         let eddsa = self.eddsa.as_mut_ptr();
         #[cfg(not(any(tc_capability = "ed25519", tc_capability = "ed448")))]
         let eddsa = ptr::null_mut();
-        #[cfg(any(tc_capability = "ml-dsa-44", tc_capability = "ml-dsa-65", tc_capability = "ml-dsa-87"))]
+        #[cfg(any(
+            tc_capability = "ml-dsa-44",
+            tc_capability = "ml-dsa-65",
+            tc_capability = "ml-dsa-87"
+        ))]
         let mldsa = self.mldsa.as_mut_ptr();
-        #[cfg(not(any(tc_capability = "ml-dsa-44", tc_capability = "ml-dsa-65", tc_capability = "ml-dsa-87")))]
+        #[cfg(not(any(
+            tc_capability = "ml-dsa-44",
+            tc_capability = "ml-dsa-65",
+            tc_capability = "ml-dsa-87"
+        )))]
         let mldsa = ptr::null_mut();
         let workspace = sys::TC_X509_native_workspace {
             ec,
