@@ -26,7 +26,12 @@ enum { TC_HASH_SHAKE256_512_BYTES = 64 };
 /* 1 when algorithm is SHAKE256 and this build hashes it. */
 static inline int tc_hash_is_shake(TC_hash_algorithm algorithm)
 {
-  return TC_HAS_SHAKE256_DIGEST && algorithm == TC_HASH_SHAKE256_512;
+#if TC_HAS_SHAKE256_DIGEST
+  return algorithm == TC_HASH_SHAKE256_512;
+#else
+  (void)algorithm;
+  return 0;
+#endif
 }
 
 #if TC_HASH_DISPATCH_ENABLED

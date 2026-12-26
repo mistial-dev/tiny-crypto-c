@@ -175,7 +175,8 @@ TC_TLV_result tc_x509_anchor_certificate(const TC_X509_certificate* certificate,
     return TC_TLV_INVALID;
   out->trust.name = certificate->subject;
   out->trust.public_key = certificate->public_key;
-  out->certificate_version = certificate->version;
+  /* The certificate reader accepts versions 1 to 3 only. */
+  out->certificate_version = (uint8_t)certificate->version;
   out->not_before = certificate->not_before;
   out->not_after = certificate->not_after;
   if (certificate->version < 3)
