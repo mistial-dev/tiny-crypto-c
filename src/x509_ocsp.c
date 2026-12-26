@@ -647,11 +647,41 @@ static TC_TLV_result extensions(TC_bytes wrapper, const TC_X509_ocsp_verify_requ
 static TC_TLV_result time_check(const TC_X509_ocsp_verify_request* request,
                                 const TC_X509_ocsp_report* result);
 
+/* Lower ranks report first: a reason before none, and certificateHold, which a
+ * later answer can lift, after the other reasons (RFC 5280 section 5.3.1). */
+static int reason_rank(const TC_X509_ocsp_report* entry)
+{
+  /* CRLReason codes end at 10, aACompromise. */
+  enum { HELD = 11, ABSENT = 12 };
+  if (!entry->has_reason)
+    return ABSENT;
+  return entry->reason == TC_PKI_CRL_REASON_CERTIFICATE_HOLD ? HELD : entry->reason;
+}
+
+/* Set *order above zero when entry replaces held, for entries alike in status,
+ * currency and times used so far: an earlier nextUpdate, with any before none,
+ * then the lower reason_rank. */
+static TC_TLV_result entry_tie(const TC_X509_ocsp_report* entry, const TC_X509_ocsp_report* held,
+                               int* order)
+{
+  *order = entry->has_next_update - held->has_next_update;
+  if (!*order && entry->has_next_update) {
+    const TC_TLV_result result =
+        tc_x509_time_compare(&held->next_update, &entry->next_update, order);
+    if (result != TC_TLV_OK)
+      return result;
+  }
+  if (!*order)
+    *order = reason_rank(held) - reason_rank(entry);
+  return TC_TLV_OK;
+}
+
 /* Keep one of the entries that name the target. RFC 9919 section 3.2.1 lets a
  * responder send one under a SHA-1 CertID and one under SHA-256. Revoked
  * outranks every other status, and any other disagreement gives no decision.
  * Among equal statuses a current entry outranks a stale one, then the earlier
- * revocation, then the newer thisUpdate, so entry order has no effect. */
+ * revocation, then the newer thisUpdate, then entry_tie, so the order of
+ * entries with one status has no effect. */
 static TC_TLV_result keep_entry(const TC_X509_ocsp_verify_request* request,
                                 const ocsp_single_times* times, ocsp_cert_status status,
                                 ocsp_response* parsed)
@@ -682,6 +712,11 @@ static TC_TLV_result keep_entry(const TC_X509_ocsp_verify_request* request,
       order = (held_revoked > revoked) - (held_revoked < revoked);
     if (!order)
       order = (updated > held_updated) - (updated < held_updated);
+    if (!order) {
+      const TC_TLV_result result = entry_tie(&entry, &parsed->result, &order);
+      if (result != TC_TLV_OK)
+        return result;
+    }
     if (order <= 0)
       return TC_TLV_OK;
   }
