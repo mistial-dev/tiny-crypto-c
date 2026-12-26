@@ -3452,10 +3452,34 @@ fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
     let capture =
         std::fs::read_to_string(base.join("twic/synthetic/nexgen/apdu-contact.txt")).unwrap();
     let lines: Vec<_> = capture.lines().collect();
+    // Rows 11 to 17 return the signed CHUID. This one's signingCertificateV2
+    // names another certificate.
+    let other = std::fs::read(base.join("cms/credential/other-certificate-chuid.bin")).unwrap();
+    let parts: Vec<_> = other.chunks(256).collect();
+    let swapped: Vec<_> = parts
+        .iter()
+        .enumerate()
+        .map(|(i, part)| {
+            let hex: String = part.iter().map(|byte| format!("{byte:02x}")).collect();
+            let status = parts
+                .get(i + 1)
+                .map_or("9000".into(), |next| format!("61{:02x}", next.len() % 256));
+            format!("00c00000{:02x} {hex}{status}", part.len() % 256)
+        })
+        .collect();
+    let mismatched: Vec<_> = lines[3..11]
+        .iter()
+        .copied()
+        .chain(swapped.iter().map(String::as_str))
+        .chain(lines[18..77].iter().copied())
+        .chain(lines[106..109].iter().copied())
+        .collect();
     let mut pairs = lines[3..77]
         .iter()
         .chain(&lines[3..77])
-        .chain(&lines[106..109]);
+        .chain(&lines[106..109])
+        .chain(&mismatched)
+        .chain(&mismatched);
     let mut transport = |command: &[u8], output: &mut [u8]| {
         let (request, response) = pairs.next()?.split_once(' ')?;
         assert_eq!(command, decode_hex(request));
@@ -3478,7 +3502,7 @@ fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
         let mut link = Link::new(&mut transport, Options::new(100)).unwrap();
         link.select(PivApplication::Twic, false, &mut scratch)
             .unwrap();
-        let plan = ProofPlan {
+        let plan = |requirements, unchecked| ProofPlan {
             keys: ProofKeys::CARD_AUTHENTICATION,
             policy: KeyPolicy {
                 at: trust.at,
@@ -3486,29 +3510,48 @@ fn check_piv_inventory(base: &Path, trust: &validation::Trust<'_>) {
                 rsa_padding: RsaPadding::Pkcs1V15,
                 allow_rsa1024: false,
             },
-            requirements: &[Requirement {
+            requirements,
+            proof_work: u32::MAX,
+            piv_legacy: false,
+            allow_unchecked_signing_certificate: unchecked,
+            pool_bytes: Plan::default().pool_bytes,
+        };
+        let mut entropy = |out: &mut [u8]| {
+            for (i, byte) in out.iter_mut().enumerate() {
+                *byte = 0x5a ^ i as u8;
+            }
+            true
+        };
+        let key_proof_and_chuid = [
+            Requirement {
                 kind: CheckKind::KeyProof,
                 key_reference: 0x9e,
                 container: 0,
-            }],
-            proof_work: u32::MAX,
-            piv_legacy: false,
-            allow_unchecked_signing_certificate: false,
-            pool_bytes: Plan::default().pool_bytes,
-        };
+            },
+            Requirement {
+                kind: CheckKind::Chuid,
+                key_reference: 0,
+                container: 0,
+            },
+        ];
         let report = link
-            .prove_keys(plan, trust, &mut |out| {
-                for (i, byte) in out.iter_mut().enumerate() {
-                    *byte = 0x5a ^ i as u8;
-                }
-                true
-            })
+            .prove_keys(plan(&key_proof_and_chuid[..1], false), trust, &mut entropy)
             .unwrap();
         assert!(report.accepted);
         assert_eq!(
             report.first_matches[0].unwrap().outcome,
             CheckOutcome::Passed
         );
+        drop(link);
+        for unchecked in [false, true] {
+            let mut link = Link::new(&mut transport, Options::new(100)).unwrap();
+            link.select(PivApplication::Twic, false, &mut scratch)
+                .unwrap();
+            let report = link
+                .prove_keys(plan(&key_proof_and_chuid, unchecked), trust, &mut entropy)
+                .unwrap();
+            assert_eq!(report.accepted, unchecked);
+        }
     }
     assert!(pairs.next().is_none());
 }
