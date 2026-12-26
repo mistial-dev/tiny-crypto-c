@@ -1846,6 +1846,17 @@ TC_TEST(delegate_critical_distribution)
   munit_assert_int(path.status, ==, TC_X509_REVOCATION_GOOD);
   X509_free(delegate);
 
+  /* ocsp-nocheck skips the revocation check that would process the critical
+   * extension, so the pair stays unsupported. */
+  fields.nocheck = 1;
+  delegate = issue(&fields);
+  spec = response_by(delegate, pki.responder_key);
+  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_UNSUPPORTED);
+  munit_assert_int(check_path(build_response(&spec, response_bytes), NO_CRL, NULL, &path), ==,
+                   TC_TLV_UNSUPPORTED);
+  X509_free(delegate);
+  fields.nocheck = 0;
+
   /* Any other critical extension the library cannot process still refuses it. */
   fields.unknown_critical = 1;
   delegate = issue(&fields);

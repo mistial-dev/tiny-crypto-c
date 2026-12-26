@@ -161,7 +161,8 @@ typedef struct {
  * id-pkix-ocsp-nocheck. Before trusting GOOD, the caller establishes the
  * delegate's own revocation status, using responder_nocheck for RFC 6960
  * 4.2.2.2.1. A delegate with a critical cRLDistributionPoints (RFC 5280
- * section 4.2.1.13) is accepted for that reason. An authenticated REVOKED status remains revocation evidence.
+ * section 4.2.1.13) is accepted for that reason, and is UNSUPPORTED together
+ * with id-pkix-ocsp-nocheck, which skips that check. An authenticated REVOKED status remains revocation evidence.
  *
  * OK: the response is authenticated, fresh and satisfies nonce_mode, and
  *   out->status is GOOD, REVOKED or UNKNOWN. Only GOOD accepts the
