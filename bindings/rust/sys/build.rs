@@ -1852,6 +1852,10 @@ enum tc_rust_rsa_oaep_words {
         .opaque_type("TC_APDU_channel|TC_APDU_exchange")
         .allowlist_type("TC_GZIP_workspace")
         .opaque_type("TC_GZIP_workspace")
+        // Caller-owned verification scratch. The hash union inside has no Rust form.
+        .allowlist_type("TC_EdDSA_workspace")
+        .opaque_type("TC_EdDSA_workspace")
+        .blocklist_type("TC_EdDSA_hash")
         .allowlist_type("tc_rust_rsa_(raw_public|raw_private|verify|sign|oaep)_words|tc_rust_rsa_(inspection|prepare)_values|tc_rust_rsa_oaep_overhead")
         .allowlist_type("tc_rust_rsa_modulus_bytes")
         .allowlist_var("TC_SHA(1|224|256|384|512)_DIGESTLEN")
