@@ -9,6 +9,8 @@
 #include "pki_internal.h"
 #include "pki_key_internal.h"
 #include "rsa_key_internal.h"
+#include "mldsa_internal.h"
+#include "pki_signature_oid_internal.h"
 #include <limits.h>
 #include <string.h>
 
@@ -142,7 +144,7 @@ static unsigned key_type(TC_bytes oid, TC_key_type* type)
   }
   /* id-ml-dsa-44, -65 and -87, 2.16.840.1.101.3.4.3.17 to .19 (RFC 9881
    * section 2). */
-  static const uint8_t ml_dsa[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 4, 3};
+  static const uint8_t ml_dsa[] = {TC_PKI_SIGALGS_OID};
   if (oid.length == sizeof ml_dsa + 1 && !memcmp(oid.data, ml_dsa, sizeof ml_dsa)) {
     const uint8_t last = oid.data[sizeof ml_dsa];
     if (last >= 17 && last <= 19) {
@@ -211,9 +213,10 @@ static TC_TLV_result check_key(unsigned format, TC_X509_public_key* key)
   case TC_X509_KEY_TYPE_ML_DSA: {
     /* RFC 9881 sections 2 and 4: absent parameters and the FIPS 204 public key
      * encoding of the parameter set. */
-    const size_t bytes = key->type == TC_KEY_ML_DSA_44   ? 1312
-                         : key->type == TC_KEY_ML_DSA_65 ? 1952
-                                                         : 2592;
+    const unsigned set = tc_mldsa_key_parameter_set(key->type);
+    const size_t bytes = set == 44   ? TC_MLDSA44_PUBLIC_KEY_BYTES
+                         : set == 65 ? TC_MLDSA65_PUBLIC_KEY_BYTES
+                                     : TC_MLDSA87_PUBLIC_KEY_BYTES;
     return key->algorithm.parameters.length || key->key.length != bytes ? TC_TLV_INVALID
                                                                         : TC_TLV_OK;
   }

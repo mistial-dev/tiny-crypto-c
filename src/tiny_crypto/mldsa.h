@@ -13,7 +13,6 @@
 /** Verification scratch. Its members exist in builds with ML-DSA. */
 typedef struct TC_MLDSA_workspace TC_MLDSA_workspace;
 
-#if TC_ENABLE_ML_DSA
 /* Encoded sizes in bytes (FIPS 204 section 4, Table 2). */
 #define TC_MLDSA44_PUBLIC_KEY_BYTES 1312u
 #define TC_MLDSA65_PUBLIC_KEY_BYTES 1952u
@@ -21,6 +20,8 @@ typedef struct TC_MLDSA_workspace TC_MLDSA_workspace;
 #define TC_MLDSA44_SIGNATURE_BYTES 2420u
 #define TC_MLDSA65_SIGNATURE_BYTES 3309u
 #define TC_MLDSA87_SIGNATURE_BYTES 4627u
+
+#if TC_ENABLE_ML_DSA
 /* Longest context string (FIPS 204 Algorithm 3). */
 #define TC_MLDSA_MAX_CONTEXT_BYTES 255u
 /* Coefficients of one polynomial (FIPS 204 section 2.3). */

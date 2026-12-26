@@ -333,11 +333,10 @@ static TC_X509_signature_result native_verify_mldsa(const TC_X509_native_workspa
                                                     const native_inputs* in,
                                                     const TC_DER_algorithm* algorithm, size_t* work)
 {
-  static const uint8_t parameter_sets[] = {44, 65, 87};
-  const unsigned set = (unsigned)kind - TC_PKI_SIGNATURE_ML_DSA_44;
-  const uint32_t cost = tc_mldsa_verify_work(parameter_sets[set]);
+  const unsigned set = tc_pki_signature_mldsa_set(kind);
+  const uint32_t cost = tc_mldsa_verify_work(set);
   /* RFC 9881 section 2: the parameters MUST be omitted. */
-  if (algorithm->parameters.length || (unsigned)in->key->type - TC_KEY_ML_DSA_44 != set)
+  if (algorithm->parameters.length || tc_mldsa_key_parameter_set(in->key->type) != set)
     return TC_X509_SIGNATURE_INVALID;
   if (!cost)
     return TC_X509_SIGNATURE_UNSUPPORTED;
@@ -348,9 +347,9 @@ static TC_X509_signature_result native_verify_mldsa(const TC_X509_native_workspa
     return TC_X509_SIGNATURE_LIMIT;
   /* The PKI budget above covers the operation's own units. */
   TC_work_budget budget = {cost};
-  return native_message_result(tc_mldsa_verify(parameter_sets[set], in->key->key, in->message,
-                                               in->count, (TC_bytes){NULL, 0}, in->signature,
-                                               workspace->mldsa, &budget));
+  return native_message_result(tc_mldsa_verify(set, in->key->key, in->message, in->count,
+                                               (TC_bytes){NULL, 0}, in->signature, workspace->mldsa,
+                                               &budget));
 }
 #endif
 

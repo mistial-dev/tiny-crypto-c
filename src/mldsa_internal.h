@@ -9,7 +9,19 @@
 #ifndef TC_MLDSA_INTERNAL_H_
 #define TC_MLDSA_INTERNAL_H_
 
+#include <tiny_crypto/key.h>
 #include <tiny_crypto/mldsa.h>
+
+/* FIPS 204 parameter set of an ML-DSA key type: 44, 65, 87, or 0 for any other
+ * type. */
+static inline unsigned tc_mldsa_key_parameter_set(TC_key_type type)
+{
+  if (type == TC_KEY_ML_DSA_44)
+    return 44;
+  if (type == TC_KEY_ML_DSA_65)
+    return 65;
+  return type == TC_KEY_ML_DSA_87 ? 87 : 0;
+}
 
 #if TC_ENABLE_ML_DSA
 #include "keccak_internal.h"
