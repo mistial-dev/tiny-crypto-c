@@ -2542,7 +2542,8 @@ _CMS_COMPATIBILITY = (ValidationCompatibility.CRL_THIS_UPDATE
 class ValidationError(ValueError):
     """Validation failed. Inspect status to distinguish rejection from missing evidence.
 
-    Compare the numeric result with Status.REVOKED or Status.UNAVAILABLE.
+    Compare the numeric result with Status.REVOKED, Status.UNAVAILABLE or
+    Status.REVOCATION_UNKNOWN, an OCSP responder that does not know the certificate.
     A lack of evidence cannot establish that a certificate is unrevoked.
     """
 

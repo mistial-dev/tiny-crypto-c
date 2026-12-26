@@ -1247,6 +1247,68 @@ TC_TEST(card_certificate)
   return MUNIT_OK;
 }
 
+static TC_X509_signature_result accept_signature(void* context, const TC_bytes* message,
+                                                 size_t count, const TC_DER_algorithm* algorithm,
+                                                 TC_bytes signature,
+                                                 const TC_X509_public_key* issuer_key, size_t* work)
+{
+  (void)context;
+  (void)message;
+  (void)count;
+  (void)algorithm;
+  (void)signature;
+  (void)issuer_key;
+  (void)work;
+  return TC_X509_SIGNATURE_VALID;
+}
+
+/* An OCSP "unknown" is never good, even where evidence is optional. The captured
+ * response is changed to report unknown for every certificate, so this test
+ * accepts all card certificate signatures. */
+TC_TEST(ocsp_unknown)
+{
+  static uint8_t der[FIXTURE_FILE_BYTES];
+  static const TC_validation_revocation policies[] = {TC_VALIDATION_REVOCATION_REQUIRED,
+                                                      TC_VALIDATION_REVOCATION_WHEN_AVAILABLE};
+  const TC_bytes card_auth = vector("x509/piv/sd33/card01_card_auth_cert.der", der);
+  const TC_PIV_card_certificate_request request = {card_auth, TC_PIV_CARD, 0x9e, 0, {NULL, 0}};
+  load("sd33_card2");
+  link_open(TC_PIV_CONTACT);
+  pin_verify();
+  inventory_read();
+  for (size_t i = 0; i < sizeof policies / sizeof *policies; ++i) {
+    card2_trust(EVIDENCE_OCSP, policies[i]);
+    card_trust.options.signatures.verify = accept_signature;
+    /* certStatus is good [0] IMPLICIT NULL or unknown [2] IMPLICIT NULL. */
+    const TC_bytes response = ocsp.responses[TC_PIV_CARD_SLOT_CARD_AUTHENTICATION];
+    size_t changed = 0;
+    for (size_t at_byte = 0; at_byte + 1 < response.length; ++at_byte)
+      if (ocsp_bytes[at_byte] == 0x80 && !ocsp_bytes[at_byte + 1]) {
+        ocsp_bytes[at_byte] = 0x82;
+        ++changed;
+      }
+    munit_assert_size(changed, ==, 5);
+    const TC_PIV_card_certificate_ocsp evidence = {response, ocsp.max_responses,
+                                                   ocsp.max_certificates};
+    TC_PIV_card_certificate_report result;
+    memset(&result, 0xa5, sizeof result);
+    size_t work = CHECK_WORK;
+    munit_assert_int(TC_PIV_card_certificate_validate_with_ocsp(&request, &card_trust.context,
+                                                                &evidence, &work, &result),
+                     ==, TC_CREDENTIAL_REVOCATION_UNKNOWN);
+    munit_assert_true(tc_test_all_value(&result, sizeof result, 0xa5));
+
+    const TC_PIV_card_check_request run = check_request();
+    munit_assert_int(check_run(&run), ==, TC_PIV_OK);
+    expect(TC_PIV_CHECK_REVOCATION, 0x0500, TC_PIV_CHECK_NOT_CHECKABLE,
+           TC_PIV_REASON_REVOCATION_UNKNOWN);
+    munit_assert_uint8(report.certificate_valid[TC_PIV_CARD_SLOT_CARD_AUTHENTICATION], ==, 0);
+  }
+  TC_PIV_inventory_clear(&inventory);
+  TC_PIV_link_clear(&link);
+  return MUNIT_OK;
+}
+
 TC_TEST(card_certificate_leaf_ocsp)
 {
   static uint8_t der[FIXTURE_FILE_BYTES], other_response[FIXTURE_FILE_BYTES];
@@ -1491,6 +1553,7 @@ int main(int argc, char** argv)
       {"/arguments", arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/accepts", accepts, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/card-certificate", card_certificate, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/ocsp-unknown", ocsp_unknown, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/card-certificate-leaf-ocsp", card_certificate_leaf_ocsp, NULL, NULL,
        MUNIT_TEST_OPTION_NONE, NULL},
       {"/pivi-civ-profiles", pivi_civ_profiles, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
