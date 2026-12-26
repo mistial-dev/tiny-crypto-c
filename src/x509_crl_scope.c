@@ -527,7 +527,9 @@ TC_TLV_result tc_x509_crl_same_scope(const tc_x509_crl_scope_processing* process
  * - otherwise a key whose CRLs conflict or cannot be processed, or a listed
  *   revocation whose signer still lacks its own status, blocks a good result;
  * - otherwise the scope is good.
- * An unauthenticated CRL never contributes.
+ * An unauthenticated CRL never contributes. A CRL that cannot be ranked, such as
+ * one without cRLNumber, is never read for entries. It blocks with UNSUPPORTED
+ * here and across scopes, so a revocation listed there cannot pass as good.
  *
  * Returns OK with out written, out->result holding OK or the blocking
  * INVALID or UNSUPPORTED. UNSUPPORTED when a signer search could not rank a
@@ -706,8 +708,11 @@ TC_TLV_result tc_x509_crl_scope_attempt(const void* context, const TC_X509_certi
     if (check_result != TC_TLV_OK)
       return check_result;
   }
-  if (processing->proposal && selected.base &&
-      (result == TC_TLV_OK || result == TC_TLV_INVALID || result == TC_TLV_UNSUPPORTED)) {
+  /* The signer is authenticated here. UNSUPPORTED without a selected CRL means the scope's CRLs
+   * cannot be ranked, such as one without cRLNumber, and the proposal carries that verdict. */
+  if (processing->proposal &&
+      (result == TC_TLV_UNSUPPORTED ||
+       (selected.base && (result == TC_TLV_OK || result == TC_TLV_INVALID)))) {
     *processing->proposal = (tc_x509_crl_proposal){selected, pending, result, 0};
     *out = found;
     return TC_TLV_OK;

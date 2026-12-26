@@ -124,9 +124,9 @@ A member whose OCSP responder answers "unknown" and that no CRL covers returns
 `TC_CREDENTIAL_REVOCATION_UNKNOWN` under every policy.
 
 A revoked member outranks a member without evidence. An unsupported CRL, such as one with an unknown
-critical extension, is skipped when another current CRL covers the member. Under `WHEN_AVAILABLE`, a
-CRL whose signer has no evidence still applies, and the members it covers report
-`revocation_checked` 0.
+critical extension, gives `TC_CREDENTIAL_UNSUPPORTED` when its scope covers a member, even when
+another CRL covers that member. Under `WHEN_AVAILABLE`, a CRL whose signer has no evidence still
+applies, and the members it covers report `revocation_checked` 0.
 
 `TC_X509_validation_report`, `TC_PIV_CHUID_report`, `TC_PIV_biometric_report`,
 `TC_PIV_security_map` and `TC_PIV_security_report` carry `revocation_checked`, and

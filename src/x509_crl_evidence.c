@@ -86,31 +86,13 @@ TC_TLV_result tc_x509_crl_evidence_equal(const TC_X509_crl_evidence* left,
     *equal = 0;
     return TC_TLV_OK;
   }
+  order = 0;
   if (a == TC_X509_REVOCATION_REVOKED) {
-    const TC_X509_crl_match* x = &left->revocation;
-    const TC_X509_crl_match* y = &right->revocation;
-    if (x->reason != y->reason || x->has_invalidity_date != y->has_invalidity_date) {
-      *equal = 0;
-      return TC_TLV_OK;
-    }
-    result = tc_x509_time_compare(&x->revoked_at, &y->revoked_at, &order);
+    result = crl_match_order(&left->revocation, &right->revocation, &order);
     if (result != TC_TLV_OK)
       return result;
-    if (order) {
-      *equal = 0;
-      return TC_TLV_OK;
-    }
-    if (x->has_invalidity_date) {
-      result = tc_x509_time_compare(&x->invalidity_date, &y->invalidity_date, &order);
-      if (result != TC_TLV_OK)
-        return result;
-      if (order) {
-        *equal = 0;
-        return TC_TLV_OK;
-      }
-    }
   }
-  *equal = 1;
+  *equal = !order;
   return TC_TLV_OK;
 }
 
