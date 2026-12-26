@@ -11,7 +11,8 @@
 uint32_t TC_RSA_oaep_work(const TC_RSA_oaep_options* options, size_t modulus_bytes)
 {
   size_t cost = 0;
-  if (!options || !tc_rsa_supported_modulus_size(modulus_bytes))
+  if (!options || !tc_rsa_supported_modulus_size(modulus_bytes) ||
+      tc_rsa_verify_only_size(modulus_bytes))
     return 0;
 #if !TC_RSA_ENABLE_USE
   const uint32_t pairs = TC_RSA_HASH_PAIRS_AT(OAEP_ENCRYPT, modulus_bytes) |

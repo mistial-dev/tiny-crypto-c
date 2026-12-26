@@ -218,6 +218,14 @@ TC_TEST(verification_only_width)
       TC_RSA_raw_public(&key, signature, (TC_buffer){out, sizeof out}, &workspace, &work), ==,
       TC_RSA_UNSUPPORTED);
   munit_assert_uint32(work.remaining, ==, 100000);
+#if TC_RSA_ENABLE_USE || TC_RSA_OAEP_MASK
+  static const TC_hash_algorithm hashes[] = {TC_HASH_SHA1, TC_HASH_SHA224, TC_HASH_SHA256,
+                                             TC_HASH_SHA384, TC_HASH_SHA512};
+  for (size_t i = 0; i < sizeof hashes / sizeof *hashes; ++i) {
+    const TC_RSA_oaep_options oaep = {hashes[i], hashes[i], {NULL, 0}};
+    munit_assert_uint32(TC_RSA_oaep_work(&oaep, sizeof modulus), ==, 0);
+  }
+#endif
   return MUNIT_OK;
 }
 

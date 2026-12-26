@@ -478,9 +478,9 @@ if(TINY_CRYPTO_BUILD_TESTS)
     tc_add_c_test(test_hash_dispatch_disabled_${small} tiny-crypto-c-test-rsa-${small} tests/hash/dispatch.c)
   endforeach()
   # Verification-only 8192-bit moduli.
-  tc_add_test_library(tiny-crypto-c-test-rsa-8192 src/common.c ${tc_rsa_sources})
+  tc_add_test_library(tiny-crypto-c-test-rsa-8192 src/common.c ${tc_hash_sources} ${tc_rsa_sources})
   target_compile_definitions(tiny-crypto-c-test-rsa-8192 PUBLIC
-    TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_RSA_ENABLE_VERIFY_8192=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=0)
+    TC_ENABLE_RSA=1 TC_RSA_ENABLE_1024=1 TC_RSA_ENABLE_VERIFY_8192=1 TC_ENABLE_AES=0 TC_ENABLE_SHA256=1)
   tc_add_c_test(test_rsa_public_8192 tiny-crypto-c-test-rsa-8192 tests/rsa/public.c)
   tc_add_c_test(test_rsa_oaep_disabled tiny-crypto-c-test-rsa-0 tests/rsa/oaep_arguments.c)
   # The opt-in arithmetic modes rerun the EC and RSA suites and feed the
