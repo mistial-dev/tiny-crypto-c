@@ -37,7 +37,8 @@ pub enum PublicKeyKind<'a> {
         /// Encoded OID contents, excluding the ASN.1 tag and length.
         curve_oid: &'a [u8],
     },
-    /// Digital Signature Algorithm key.
+    /// DSA public key, identified so a caller can report it. Deprecated: DSA
+    /// signatures are never verified (FIPS 186-5 section 4).
     Dsa,
     /// EdDSA key on Ed25519.
     Ed25519,

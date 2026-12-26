@@ -293,6 +293,20 @@ TC_TEST(test_key_encodings)
   return MUNIT_OK;
 }
 
+/* A DSA key is identified, with the size of p (RFC 3279 section 2.3.2). */
+TC_TEST(dsa_key)
+{
+  /* id-dsa with p = 0x0ca1, q = 11, g = 4 and y = 17. */
+  static const uint8_t dsa[] = {0x30, 29, 0x30, 21, 6, 7, 0x2a, 0x86, 0x48, 0xce, 0x38,
+                                4,    1,  0x30, 10, 2, 2, 0x0c, 0xa1, 2,    1,    11,
+                                2,    1,  4,    3,  4, 0, 2,    1,    17};
+  TC_X509_public_key key;
+  munit_assert_int(TC_X509_subject_public_key((TC_bytes){dsa, sizeof dsa}, &key), ==, TC_TLV_OK);
+  munit_assert_int(key.type, ==, TC_KEY_DSA);
+  munit_assert_uint(key.bits, ==, 12);
+  return MUNIT_OK;
+}
+
 TC_TEST(rsa_algorithm)
 {
   uint8_t oid[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 1, 1};
@@ -453,6 +467,7 @@ static MunitTest tests[] = {
     {"/key-challenge-unknown-curve", key_challenge_unknown_curve, NULL, NULL,
      MUNIT_TEST_OPTION_NONE, NULL},
     {"/key-challenge-argument", key_challenge_argument, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+    {"/dsa-key", dsa_key, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/rsa-algorithm", rsa_algorithm, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/signature-restrictions", signature_restrictions, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
     {"/signature-oid-classification", signature_oid_classification, NULL, NULL,

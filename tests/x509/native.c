@@ -494,10 +494,60 @@ TC_TEST(p192_signature)
   return MUNIT_OK;
 }
 
+/* A correct DSA signature stays unverified: the provider has no DSA. */
+TC_TEST(dsa_signature)
+{
+  static const uint8_t oid[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 4, 3, 2}; /* dsa-with-sha256 */
+  uint8_t message[] = {'a', 'b', 'c'}, spki[1200], signature[80];
+  unsigned char* cursor = spki;
+  size_t signature_length = sizeof signature;
+  TC_X509_native_workspace scratch = {NULL, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
+  TC_X509_public_key key;
+  size_t work = 100000;
+  EVP_PKEY_CTX* parameters_context = EVP_PKEY_CTX_new_from_name(NULL, "DSA", NULL);
+  EVP_PKEY_CTX* key_context = NULL;
+  EVP_PKEY *parameters = NULL, *generated = NULL;
+  EVP_MD_CTX* signer = EVP_MD_CTX_new();
+  munit_assert_not_null(parameters_context);
+  munit_assert_not_null(signer);
+  munit_assert_int(EVP_PKEY_paramgen_init(parameters_context), ==, 1);
+  munit_assert_int(EVP_PKEY_CTX_set_dsa_paramgen_bits(parameters_context, 2048), ==, 1);
+  munit_assert_int(EVP_PKEY_paramgen(parameters_context, &parameters), ==, 1);
+  key_context = EVP_PKEY_CTX_new_from_pkey(NULL, parameters, NULL);
+  munit_assert_not_null(key_context);
+  munit_assert_int(EVP_PKEY_keygen_init(key_context), ==, 1);
+  munit_assert_int(EVP_PKEY_keygen(key_context, &generated), ==, 1);
+  const int spki_length = i2d_PUBKEY(generated, NULL);
+  munit_assert_int(spki_length, >, 0);
+  munit_assert_size((size_t)spki_length, <=, sizeof spki);
+  munit_assert_int(i2d_PUBKEY(generated, &cursor), ==, spki_length);
+  munit_assert_int(TC_X509_subject_public_key((TC_bytes){spki, (size_t)spki_length}, &key), ==,
+                   TC_TLV_OK);
+  munit_assert_int(key.type, ==, TC_KEY_DSA);
+  munit_assert_uint(key.bits, ==, 2048);
+  munit_assert_int(EVP_DigestSignInit(signer, NULL, EVP_sha256(), NULL, generated), ==, 1);
+  munit_assert_int(EVP_DigestSign(signer, signature, &signature_length, message, sizeof message),
+                   ==, 1);
+  const TC_bytes parts[] = {{message, sizeof message}};
+  const TC_DER_algorithm algorithm = {{oid, sizeof oid}, {NULL, 0}};
+  munit_assert_int(TC_X509_signature_verify_message(parts, 1, &algorithm,
+                                                    (TC_bytes){signature, signature_length}, &key,
+                                                    &provider, &work),
+                   ==, TC_X509_SIGNATURE_UNSUPPORTED);
+  EVP_MD_CTX_free(signer);
+  EVP_PKEY_free(generated);
+  EVP_PKEY_free(parameters);
+  EVP_PKEY_CTX_free(key_context);
+  EVP_PKEY_CTX_free(parameters_context);
+  return MUNIT_OK;
+}
+
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
       {"/signatures", signatures, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/dsa-signature", dsa_signature, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/p192-signature", p192_signature, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/paths", paths, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};

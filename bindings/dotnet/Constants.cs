@@ -377,7 +377,7 @@ public static class NativeConstants
     public const int KeyChallengeOk = 0;
     /// <summary>The implementation cannot process this algorithm or format. See <c>TC_KEY_CHALLENGE_UNSUPPORTED</c>.</summary>
     public const int KeyChallengeUnsupported = -3;
-    /// <summary>Identify a public key of type DSA. See <c>TC_KEY_DSA</c>.</summary>
+    /// <summary>Identify a public key of type DSA. Deprecated: DSA signatures are never verified. See <c>TC_KEY_DSA</c>.</summary>
     public const int KeyDsa = 4;
     /// <summary>Identify a public key of type EC. See <c>TC_KEY_EC</c>.</summary>
     public const int KeyEc = 3;

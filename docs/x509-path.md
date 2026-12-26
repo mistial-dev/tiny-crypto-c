@@ -305,6 +305,11 @@ and SHA-1 signatures (Table 8). They apply to:
 - every signature in the path, and CRL, OCSP and CMS signatures
 - the content digest of a CMS signature, which RSASSA-PSS lets differ from the signature hash
 
+DSA is deprecated here. FIPS 186-5 section 4 no longer approves it for generating signatures, and no
+build verifies a DSA signature. A certificate, CRL or OCSP response signed with DSA returns
+`UNSUPPORTED`. Key parsing still reports a DSA key as `TC_KEY_DSA`, so a caller can name it in a
+diagnostic. A DSA key below the strength limit gives `INVALID` by default.
+
 A rejected key or signature gives the same `INVALID` result as a bad signature. The anchor
 certificate's own signature is never checked, so its hash has no effect. A curve without a
 `TC_EC_curve` value is sized from its encoded point. A DSA key follows the RSA limit, and one with

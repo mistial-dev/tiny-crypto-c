@@ -636,6 +636,8 @@ def describe(name):
         return f"Select {label(value.replace('PKCS1_', ''))} as the signature scheme."
     if domain in ("AES", "DES") and value in ("CBC", "CCM", "CMAC", "CTR", "EAX", "ECB", "GCM", "OFB", "CFB1", "CFB8", "CFB64"):
         return f"Select {label(value)} with {domain}."
-    if domain == "KEY" and value in ("DSA", "EC", "ED25519", "ED448", "RSA", "RSA_PSS", "X25519", "X448"):
+    if domain == "KEY" and value == "DSA":
+        return "Identify a public key of type DSA. Deprecated: DSA signatures are never verified."
+    if domain == "KEY" and value in ("EC", "ED25519", "ED448", "RSA", "RSA_PSS", "X25519", "X448"):
         return f"Identify a public key of type {label(value)}."
     raise ValueError(f"Missing public constant documentation for {name}")
