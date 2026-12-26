@@ -115,13 +115,13 @@ and [examples](docs/examples.md). For a card reader,
 
 ## Test coverage
 
-The full native suite checks **116,707 NIST vector cases** and **33,550 Wycheproof cases**.
+The full native suite checks **116,707 NIST vector cases** and **34,326 Wycheproof cases**.
 For example, AES-GCM tests cover 23,625 encryption records and 23,625 decryption
 records from NIST. The credential tests include 421 certificate path cases from
 Limbo and BetterTLS, 55 ICAM card inventories and 32 recorded TWIC test cards.
 
-In version 3.0.0 the full build selects **2,630 C cases** across build configurations.
-The C++ suite runs **244 test cases**. Rust runs **1,667 tests** with all features
+In version 4.0.0 the full build selects **2,855 C cases** across build configurations.
+The C++ suite runs **250 test cases**. Rust runs **1,727 tests** with all features
 and extended tests enabled. The installed Python client replays **10,133** of
 the Wycheproof cases. Python, .NET and Rust also test the native library under
 four build profiles each.
