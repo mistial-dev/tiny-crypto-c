@@ -44,6 +44,8 @@ def pkits(root):
 def limbo(root):
     import path_corpus as p
 
+    # The Rust replay needs the full target, which verifies ML-DSA.
+    p.expect_ml_dsa()
     cases = p.load_limbo(root / "x509")
     p.check_limbo_tables(cases)
     for name, item in cases.items():

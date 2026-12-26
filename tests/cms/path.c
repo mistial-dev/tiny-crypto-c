@@ -2132,7 +2132,8 @@ static signed_attribute ess_issuer_names(path_fixture* f, unsigned names)
   length += sizeof serial;
   munit_assert_int(EVP_Digest(f->leaf_der, f->leaf_length, hash, &hash_length, EVP_sha256(), NULL),
                    ==, 1);
-  size_t identifier = cms_fixture_field(inner, sizeof inner, 4, hash, hash_length);
+  munit_assert_uint(hash_length, ==, sizeof hash);
+  size_t identifier = cms_fixture_field(inner, sizeof inner, 4, hash, sizeof hash);
   identifier +=
       cms_fixture_field(inner + identifier, sizeof inner - identifier, 0x30, serial_fields, length);
   length = cms_fixture_field(general, sizeof general, 0x30, inner, identifier);
