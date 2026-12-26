@@ -161,6 +161,10 @@ against `max_responses`. A responder can send more than one, such as a SHA-1 and
 - Other disagreements give `TC_TLV_UNSUPPORTED`.
 - Among entries with one status, a current one is used before a stale one. The freshness rule
   applies to the entry used.
+- Current revoked entries with different times report the earlier revocation, and otherwise the
+  newer thisUpdate is used.
+- Entries still alike report the earlier nextUpdate, then a reason over none, with certificateHold
+  after the other reasons, then the lower reason code.
 - An entry with the serial number and an unsupported CertID hash is skipped when another entry
   matches.
 

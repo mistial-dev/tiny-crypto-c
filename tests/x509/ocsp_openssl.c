@@ -11,6 +11,7 @@
 #include "test_util.h"
 #include "openssl_fixture.h"
 #include "../../src/x509_revocation_coverage_internal.h"
+#include "../../src/x509_time_internal.h"
 #include <openssl/evp.h>
 #include <openssl/ocsp.h>
 #include <time.h>
@@ -207,6 +208,9 @@ typedef struct {
   const EVP_MD* hash;
   int status;
   long age;
+  /* nextUpdate ahead of the epoch, 0 for a day, and the revocation reason. */
+  long next_update;
+  int reason;
 } extra_entry;
 
 /* The target SingleResponse and its surroundings. The default is a GOOD
@@ -276,13 +280,14 @@ static void add_extensions(int kind, OCSP_BASICRESP* basic, OCSP_SINGLERESP* sin
 }
 
 static OCSP_SINGLERESP* add_status_at(OCSP_BASICRESP* basic, OCSP_CERTID* id,
-                                      const response_spec* spec, int status, long age)
+                                      const response_spec* spec, int status, long age, long next,
+                                      int reason)
 {
   ASN1_TIME* this_update = epoch_offset(NULL, -age);
-  ASN1_TIME* next_update = spec->no_next_update ? NULL : epoch_offset(NULL, DAY);
+  ASN1_TIME* next_update = spec->no_next_update ? NULL : epoch_offset(NULL, next ? next : DAY);
   ASN1_TIME* revoked = epoch_offset(NULL, -7L * DAY);
   OCSP_SINGLERESP* single =
-      OCSP_basic_add1_status(basic, id, status, spec->reason, revoked, this_update, next_update);
+      OCSP_basic_add1_status(basic, id, status, reason, revoked, this_update, next_update);
   munit_assert_not_null(single);
   ASN1_TIME_free(this_update);
   ASN1_TIME_free(next_update);
@@ -293,7 +298,7 @@ static OCSP_SINGLERESP* add_status_at(OCSP_BASICRESP* basic, OCSP_CERTID* id,
 static OCSP_SINGLERESP* add_status(OCSP_BASICRESP* basic, OCSP_CERTID* id,
                                    const response_spec* spec)
 {
-  return add_status_at(basic, id, spec, spec->status, 3600);
+  return add_status_at(basic, id, spec, spec->status, 3600, 0, spec->reason);
 }
 
 static void add_extra_entries(OCSP_BASICRESP* basic, const response_spec* spec)
@@ -302,7 +307,7 @@ static void add_extra_entries(OCSP_BASICRESP* basic, const response_spec* spec)
     const extra_entry* extra = &spec->extra[i];
     OCSP_CERTID* id = OCSP_cert_to_id(extra->hash, pki.target, pki.ca);
     munit_assert_not_null(id);
-    add_status_at(basic, id, spec, extra->status, extra->age);
+    add_status_at(basic, id, spec, extra->status, extra->age, extra->next_update, extra->reason);
     OCSP_CERTID_free(id);
   }
 }
@@ -714,7 +719,7 @@ TC_TEST(matching_entries)
       response_spec spec = response_by(pki.ca, pki.ca_key);
       spec.flags = OCSP_NOCERTS;
       spec.status = cases[i].first;
-      spec.extra[0] = (extra_entry){EVP_sha256(), cases[i].second, cases[i].second_age};
+      spec.extra[0] = (extra_entry){EVP_sha256(), cases[i].second, cases[i].second_age, 0, 0};
       spec.extra_count = 1;
       spec.extra_first = first;
       TC_X509_ocsp_verify_request request = target_request(build_response(&spec, response_bytes));
@@ -723,12 +728,40 @@ TC_TEST(matching_entries)
       if (cases[i].expected == TC_TLV_OK)
         munit_assert_int(result.status, ==, cases[i].status);
     }
+  /* Entries alike in status and times still differ in nextUpdate or reason. The
+   * earlier nextUpdate wins, then the reason CRL evidence would prefer, in
+   * either order. The target's own entry is an hour old. */
+  static const struct {
+    int reason, other;
+    long other_next;
+    int has_reason, expected;
+  } ties[] = {
+      {1, 1, 2 * DAY, 1, 1}, {4, 1, 0, 1, 1}, {6, 4, 0, 1, 4}, {-1, 6, 0, 1, 6}, {4, -1, 0, 1, 4},
+  };
+  for (unsigned i = 0; i < sizeof ties / sizeof *ties; ++i)
+    for (int first = 0; first < 2; ++first) {
+      munit_logf(MUNIT_LOG_DEBUG, "tied entries case %u order %d", i, first);
+      response_spec spec = response_by(pki.ca, pki.ca_key);
+      spec.flags = OCSP_NOCERTS;
+      spec.status = REVOKED;
+      spec.reason = ties[i].reason;
+      spec.extra[0] = (extra_entry){EVP_sha256(), REVOKED, 3600, ties[i].other_next, ties[i].other};
+      spec.extra_count = 1;
+      spec.extra_first = first;
+      munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
+      munit_assert_int(result.has_reason, ==, ties[i].has_reason);
+      munit_assert_int(result.reason, ==, ties[i].expected);
+      int64_t updated, next;
+      munit_assert_int(tc_x509_time_to_unix(&result.this_update, &updated), ==, TC_TLV_OK);
+      munit_assert_int(tc_x509_time_to_unix(&result.next_update, &next), ==, TC_TLV_OK);
+      munit_assert_int64(next - updated, ==, DAY + 3600);
+    }
   /* An entry with an unsupported CertID hash is skipped beside a supported
    * one, and alone leaves the response unsupported. */
   for (int first = 0; first < 2; ++first) {
     response_spec spec = response_by(pki.ca, pki.ca_key);
     spec.flags = OCSP_NOCERTS;
-    spec.extra[0] = (extra_entry){EVP_sha384(), REVOKED, FRESH};
+    spec.extra[0] = (extra_entry){EVP_sha384(), REVOKED, FRESH, 0, 0};
     spec.extra_count = 1;
     spec.extra_first = first;
     munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
