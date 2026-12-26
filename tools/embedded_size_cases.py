@@ -153,7 +153,7 @@ int main(void)
       example_client_workspace_size(&bytes) != TC_OK || bytes > sizeof arena)
     return 1;
   const TC_X509_trust_anchor anchor = {issuer.subject, issuer.public_key};
-  const TC_X509_native_workspace native = {&ec, 0, 1000000};
+  const TC_X509_native_workspace native = {.ec = &ec, .signature_work = 1000000};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   const TC_bytes chain[] = {{intermediate_5, sizeof intermediate_5}, {leaf, sizeof leaf}};
   return example_check_client_certificate(chain, 2, &anchor, &at, &provider, 10000000,

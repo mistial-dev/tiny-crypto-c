@@ -521,7 +521,8 @@ TC_TEST(pss_protected_parameters)
   TC_TLV_frame frames[FRAME_CAPACITY];
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(RSA_BITS)];
   TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  const TC_X509_native_workspace native = {NULL, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  const TC_X509_native_workspace native = {NULL, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   const TC_CMS_signature_workspace workspace = {{frames, FRAME_CAPACITY}, NULL, 0};
   const TC_TLV_limits limits = {ENCODED_CAPACITY, ENCODED_CAPACITY, 128, FRAME_CAPACITY};
