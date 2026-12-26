@@ -81,6 +81,7 @@ def check_values(test, bindings):
                                     "#include <tiny_crypto/eac_cvc.h>\n"
                                     "#include <tiny_crypto/scp.h>\n"
                                     "#include <tiny_crypto/x509_path.h>\n"
+                                    "#include <tiny_crypto/x509_revocation.h>\n"
                                     + path_exception_enum() +
                                     "enum { CHECK_PIV_PIN = TC_PIV_POLICY_PIV_PIN, "
                                     "CHECK_GLOBAL_PIN = TC_PIV_POLICY_GLOBAL_PIN, "
@@ -95,7 +96,8 @@ def check_values(test, bindings):
                 "TC_PIV_RSA_PKCS1_V15", "TC_PIV_KEY_PIV_AUTHENTICATION",
                 "TC_TWIC_NEXGEN_PROOF_TWIC_APPLICATION", "TC_TWIC_NEXGEN_PROOF_ECDSA_P384",
                 "TC_SIGNATURE_ECDSA", "TC_X509_CRL_COMPLETE_ONLY",
-                "TC_X509_OCSP_SUCCESSFUL", "TC_PIV_OIDS_ONLY", "TC_PIV_OID_UNKNOWN",
+                "TC_X509_OCSP_SUCCESSFUL", "TC_X509_OCSP_NONCE_REQUIRED",
+                "TC_X509_REVOCATION_UNDETERMINED", "TC_PIV_OIDS_ONLY", "TC_PIV_OID_UNKNOWN",
                 "TC_PIV_CERTIFICATE_SLOT", "TC_PIV_CERTIFICATE_PLAIN",
                 "TC_EAC_RSA_V15", "TC_EAC_TERMINAL", "TC_EAC_IS",
                 "TC_SCP11_AID_LEGACY_INSTALL", "TC_SCP11_MEMORY_VOLATILE", "TC_SCP11_STORE_DATA_DGI",
@@ -154,6 +156,10 @@ def check_values(test, bindings):
     compare(crypto.DeltaPolicy, "DeltaPolicy", "X509_CRL_COMPLETE_ONLY", "X509_CRL_",
             aliases={"DELTA_IF_AVAILABLE": "IF_AVAILABLE", "DELTA_REQUIRED": "REQUIRED"})
     compare(crypto.X509OcspResponseCode, "X509OcspResponseCode", "X509_OCSP_SUCCESSFUL", "X509_OCSP_")
+    compare(crypto.OcspNonceMode, "OcspNonceMode", "X509_OCSP_NONCE_REQUIRED", "X509_OCSP_NONCE_")
+    # A responder asserts one of the three statuses of RFC 6960 section 2.2.
+    compare(crypto.OcspStatus, "OcspStatus", "X509_REVOCATION_UNDETERMINED", "X509_REVOCATION_",
+            omit=("X509_REVOCATION_UNDETERMINED", "X509_REVOCATION_NOT_AVAILABLE"))
     compare(crypto.X509GeneralNameType, "X509GeneralNameType", "X509_NAME_OTHER_NAME",
             "X509_NAME_", managed_names={"UniformResourceIdentifier": "Uri"})
     compare(crypto._X509Match, "X509Match", "X509_MATCH_EQUAL", "X509_MATCH_")

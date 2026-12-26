@@ -584,7 +584,7 @@ TC_FFI_x509_name_match int32_t (uint32_t, TC_FFI_bytes, TC_FFI_bytes, TC_FFI_lim
 TC_FFI_x509_ocsp_request_encode int32_t (const TC_FFI_workspace *, uint32_t, TC_FFI_bytes, TC_FFI_bytes, TC_FFI_bytes, TC_FFI_limits, size_t, TC_FFI_workspace, size_t *) [Python, .NET, Rust raw ABI]
 TC_FFI_x509_ocsp_request_write int32_t (uint32_t, TC_FFI_bytes, TC_FFI_bytes, TC_FFI_bytes, TC_FFI_bytes, TC_FFI_workspace, size_t *) [Python, .NET, Rust raw ABI]
 TC_FFI_x509_ocsp_response_read int32_t (TC_FFI_bytes, TC_FFI_limits, size_t, size_t *, size_t *, size_t) [Python, .NET, Rust raw ABI]
-TC_FFI_x509_ocsp_response_verify int32_t (const TC_FFI_workspace *, TC_FFI_bytes, TC_FFI_bytes, const TC_FFI_trust *, TC_FFI_bytes, uint32_t, uint32_t, size_t, size_t, TC_FFI_limits, size_t, size_t *, size_t, TC_FFI_bytes *) [Python, .NET, Rust raw ABI]
+TC_FFI_x509_ocsp_response_verify int32_t (const TC_FFI_workspace *, TC_FFI_bytes, TC_FFI_bytes, const TC_FFI_trust *, TC_FFI_bytes, uint32_t, uint32_t, uint32_t, size_t, size_t, TC_FFI_limits, size_t, size_t *, size_t, TC_FFI_bytes *) [Python, .NET, Rust raw ABI]
 TC_FFI_x509_path_check int32_t (const TC_FFI_workspace *, uint32_t, TC_FFI_bytes, const TC_FFI_trust *, TC_FFI_bytes, const TC_FFI_bytes *, size_t, uint32_t, uint32_t, TC_FFI_limits, size_t, size_t *, size_t, TC_FFI_bytes *, size_t) [Python, .NET, Rust raw ABI]
 TC_FFI_x509_path_check_revocation int32_t (const TC_FFI_bytes *, size_t, size_t, const TC_FFI_trust *, const TC_FFI_bytes *, size_t, size_t, size_t, uint32_t, uint32_t, uint32_t, size_t, const TC_FFI_workspace *, size_t *, size_t) [Python, .NET, Rust raw ABI]
 TC_FFI_x509_path_workspace_alignment size_t (void) [Python, .NET, Rust raw ABI]
