@@ -284,6 +284,22 @@ TC_TEST(civ_initial_policies)
   munit_assert_int(civ_validate(&civ, civ.other), ==, TC_FFI_ARGUMENT);
   munit_assert_true(tc_test_all_value(&civ.report, sizeof civ.report, 0xa5));
 
+  /* TC_X509_PATH_BASELINE_REQUIREMENTS applies to a plain certificate
+   * validation. This signer is no TLS server, and credential checks reject the
+   * bit. */
+  civ.trust.initial_policy_count = 0;
+  civ.trust.path_flags = TC_X509_PATH_BASELINE_REQUIREMENTS;
+  munit_assert_int(civ_validate(&civ, civ.signer), ==, TC_FFI_ARGUMENT);
+  munit_assert_int(
+      TC_FFI_x509_validate(civ.signer, &civ.trust, FIXTURE_WORK, &civ.workspace, &civ.report), ==,
+      TC_ENABLE_X509_BASELINE_REQUIREMENTS ? TC_FFI_INVALID : TC_FFI_UNSUPPORTED);
+  civ.trust.path_flags = 0;
+  munit_assert_int(
+      TC_FFI_x509_validate(civ.signer, &civ.trust, FIXTURE_WORK, &civ.workspace, &civ.report), ==,
+      TC_FFI_OK);
+  memset(&civ.report, 0xa5, sizeof civ.report);
+  civ.trust.initial_policy_count = 1;
+
   /* Operations without a use for the field. Path checks take their initial
    * policies as arguments. */
   policies[0] = (TC_FFI_bytes){other_oid, sizeof other_oid};

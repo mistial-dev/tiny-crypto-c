@@ -96,6 +96,7 @@ fn check_regression_cases(job: &mut Workspace) {
             };
             trust.exceptions = allowed;
             trust.max_depth = max_depth;
+            trust.baseline_requirements = flags & baseline != 0;
             let report = trust.validate_certificate(&target);
             assert_eq!(report.is_ok(), validate == "valid", "{name}: {report:?}");
         }

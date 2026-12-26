@@ -2628,6 +2628,13 @@ class Trust(TrustRecords):
     or malformed OID raises ValueError on validation, as does a set passed to
     check_path_revocation. A trust store keeps records only, so set this like
     exceptions."""
+    baseline_requirements: bool = False
+    """Require a TLS server path that follows the CA/Browser Forum TLS Baseline
+    Requirements 2.3.2 in validate_certificate, with the target as the server
+    certificate. CRL signer paths stay outside the profile. Every other
+    operation raises ValueError for it, and a build without the profile raises
+    NotImplementedError. A trust store keeps records only, so set this like
+    exceptions."""
 
     def __post_init__(self):
         super().__post_init__()
@@ -2639,6 +2646,7 @@ class Trust(TrustRecords):
             raise ValueError("at least one trust anchor is required")
         _path_exceptions(self.exceptions)
         _max_depth(self.max_depth)
+        _baseline_flag(self.baseline_requirements)
 
     def _native(self, at, revocation, purpose, key_usage, compatibility):
         fields = _utc_fields(at)
@@ -2651,7 +2659,8 @@ class Trust(TrustRecords):
         (records.year, records.month, records.day,
          records.hour, records.minute, records.second) = fields
         records.revocation, records.compatibility = revocation, compatibility
-        records.path_flags = _path_exceptions(self.exceptions)
+        records.path_flags = (_path_exceptions(self.exceptions)
+                              | _baseline_flag(self.baseline_requirements))
         if self.max_depth is not None:
             records.max_depth, records.has_max_depth = _max_depth(self.max_depth), 1
         policies = _validation_spans(self.initial_policies)
@@ -2741,11 +2750,14 @@ class PathReport(NamedTuple):
     work_used: int
 
 
-def _path_flags(policy):
-    flags = _unsigned(policy.flags, 0xffffffff)
-    if not isinstance(policy.baseline_requirements, bool):
+def _baseline_flag(selected):
+    if not isinstance(selected, bool):
         raise TypeError("baseline_requirements must be a bool")
-    return flags | (_Native.X509_PATH_BASELINE_REQUIREMENTS if policy.baseline_requirements else 0)
+    return _Native.X509_PATH_BASELINE_REQUIREMENTS if selected else 0
+
+
+def _path_flags(policy):
+    return _unsigned(policy.flags, 0xffffffff) | _baseline_flag(policy.baseline_requirements)
 
 
 class OcspStatus(IntEnum):

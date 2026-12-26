@@ -67,6 +67,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 
 ### Added
 
+- Plain certificate validation in the host ABI takes the TLS Baseline Requirements profile, as
+  `Trust.baseline_requirements` in Python and Rust FFI and `ValidationTrust.BaselineRequirements`
+  in .NET.
 - `TC_FFI_trust` carries the initial policy set of the target path, exposed as
   `Trust.initial_policies` in Python, `ValidationTrust.InitialPolicies` in .NET and
   `Trust::initial_policies` in Rust FFI. Host callers can now validate CIV cards of an issuer other

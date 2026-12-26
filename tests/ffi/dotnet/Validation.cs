@@ -49,6 +49,10 @@ internal static unsafe partial class Program
         RequireArgumentError(() => Check(other, Array.Empty<byte>()));
         RequireArgumentError(() => Check(other, [0x2a, 0x81]));
         RequireArgumentError(() => Validation.CheckPathRevocation([other], 0, Trust(mine), at));
+        // Only plain certificate validation applies the TLS server profile.
+        var server = new ValidationTrust([root]) { BaselineRequirements = true };
+        RequireArgumentError(() => Validation.ValidateContentSigner(signer, server, at,
+            CardProfile.Civ, revocation: RevocationPolicy.WhenAvailable));
         // Path revocation takes a validated path, so a depth limit has no use.
         RequireArgumentError(() => Validation.CheckPathRevocation([other], 0,
             new ValidationTrust([root]) { MaxDepth = 0 }, at));

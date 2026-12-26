@@ -1595,6 +1595,13 @@ policies as arguments. They, OCSP verification and path revocation return `TC_FF
 set in the trust. A trust store ignores it. Python and .NET expose `Trust.initial_policies` and
 `ValidationTrust.InitialPolicies`, and Rust FFI exposes `Trust::initial_policies`.
 
+For a TLS server certificate, add `TC_X509_PATH_BASELINE_REQUIREMENTS` to
+`TC_FFI_trust.path_flags` in `TC_FFI_x509_validate`. Python and Rust FFI call it
+`Trust.baseline_requirements` and .NET `ValidationTrust.BaselineRequirements`. It applies the
+[TLS server profile](x509-path.md#tls-server-profile) to the target path. Other operations on the
+trust return `TC_FFI_ARGUMENT` for it, and a build without the profile returns
+`TC_FFI_UNSUPPORTED`.
+
 For `TC_FFI_cms_validate`, specify the expected content type OID value, signer
 index and optional required signer certificate. Use an empty signer for
 discovery. Attached content takes zero detached parts. For detached content

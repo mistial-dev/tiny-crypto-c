@@ -111,11 +111,11 @@ internal static unsafe partial class Program
                 Require(Accepts(() => job.Build(target, anchors, candidates, policy)) == valid,
                     $"Path building: {name}");
             ++count;
-            // Certificate validation has no TLS server profile.
-            if (skew != 0 || bounded || baseline != 0)
+            // Certificate validation takes no clock skew or certificate limit.
+            if (skew != 0 || bounded)
                 continue;
             var trust = new ValidationTrust(anchors, candidates, crls)
-            { Exceptions = exceptions, MaxDepth = depth };
+            { Exceptions = exceptions, MaxDepth = depth, BaselineRequirements = baseline != 0 };
             // A CRL case passes only when its revocation status is established.
             bool accepted = crls.Length == 0
                 ? valid
