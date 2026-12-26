@@ -1829,7 +1829,7 @@ pub const TC_FFI_X509_NAME_IP_ADDRESS: u32 = 7;
 pub const TC_FFI_X509_NAME_REGISTERED_ID: u32 = 8;
 
 /// Number of output entries in the X.509 trust anchor layout.
-pub const TC_FFI_X509_TRUST_ANCHOR_ENTRIES: u32 = 52;
+pub const TC_FFI_X509_TRUST_ANCHOR_ENTRIES: u32 = 54;
 
 /// Accept a critical CRL distribution points extension because revocation of the path is checked next.
 pub const TC_FFI_X509_PATH_REVOCATION_FOLLOWS: u32 = 65536;

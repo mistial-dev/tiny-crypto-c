@@ -162,16 +162,19 @@ pub struct ReplacedControls {
     pub path_length: bool,
 }
 
-/// The version and validity period of the certificate an anchor came from.
-/// Path validation compares both with its evaluation time and CA rules.
+/// The version, validity period and serial number of the certificate an anchor
+/// came from. Path validation applies its evaluation time and CA rules to them,
+/// and the TLS Baseline Requirements profile checks the serial number.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct AnchorCertificate {
+pub struct AnchorCertificate<'a> {
     /// X.509 version, 1 through 3.
     pub version: NonZeroU8,
     /// Start of the certificate's validity period.
     pub not_before: UtcTime,
     /// End of the certificate's validity period.
     pub not_after: UtcTime,
+    /// INTEGER contents of the certificate's serialNumber.
+    pub serial: &'a [u8],
 }
 
 /// A candidate anchor. All byte and text fields borrow the original list.
@@ -207,7 +210,7 @@ pub struct TrustAnchor<'a> {
     pub certificate_extensions: Option<&'a [u8]>,
     /// The certificate this record came from, or `None` for a key without one.
     /// Pass the certificate DER to validation so it applies these checks.
-    pub certificate: Option<AnchorCertificate>,
+    pub certificate: Option<AnchorCertificate<'a>>,
 }
 
 impl<'a> TrustAnchor<'a> {
@@ -238,6 +241,7 @@ impl<'a> TrustAnchor<'a> {
                     version,
                     not_before: UtcTime::from_fields(&row[40..46])?,
                     not_after: UtcTime::from_fields(&row[46..52])?,
+                    serial: layout.optional(52)?.ok_or(BAD_LAYOUT)?,
                 })
             })
             .transpose()?;

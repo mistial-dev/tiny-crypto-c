@@ -78,6 +78,10 @@ typedef struct {
   uint8_t certificate_version;
   /* The certificate's validity period, read when certificate_version is set. */
   TC_X509_time not_before, not_after;
+  /* The INTEGER contents of that certificate's serialNumber, borrowed.
+   * TC_X509_PATH_BASELINE_REQUIREMENTS checks it, and returns UNSUPPORTED for
+   * a record with a certificate_version and no serial. */
+  TC_bytes certificate_serial;
 } TC_X509_store_anchor;
 
 #if TC_ENABLE_X509_PATH || TC_ENABLE_X509_ANCHOR_CONVERSION

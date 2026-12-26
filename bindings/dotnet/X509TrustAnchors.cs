@@ -79,6 +79,8 @@ public readonly ref struct X509TrustAnchor
     /// the period and, for version 3, the CA constraint. Pass the certificate DER as the trust
     /// anchor so both checks apply.</summary>
     public DateTimeOffset? NotAfter { get; }
+    /// <summary>INTEGER contents of that certificate's serialNumber, or empty without one.</summary>
+    public ReadOnlySpan<byte> CertificateSerial { get; }
 
     internal X509TrustAnchor(ReadOnlySpan<byte> input, scoped ReadOnlySpan<nuint> row)
     {
@@ -96,6 +98,7 @@ public readonly ref struct X509TrustAnchor
         ReplacedControls = checked((uint)row[35]);
         PathLength = row[37] == 0 ? null : row[36];
         X509Unusable = row[38] != 0;
+        CertificateSerial = ParsedFields.Field(input, row, 52);
         if (row[39] != 0)
         {
             CertificateVersion = checked((uint)row[39]);

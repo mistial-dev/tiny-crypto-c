@@ -2276,6 +2276,8 @@ class X509TrustAnchor(NamedTuple):
     Path validation compares the period and, for version 3, the CA constraint.
     Pass the certificate DER as the trust anchor so both checks apply.
     """
+    certificate_serial: Optional[memoryview]
+    """INTEGER contents of that certificate's serialNumber, or None."""
 
     @classmethod
     def _from_layout(cls, encoded, row):
@@ -2287,7 +2289,7 @@ class X509TrustAnchor(NamedTuple):
         key = X509PublicKey._from_fields(fields, row[30:33])
         names = X509NameConstraints(*islice(fields, 2))
         return cls(name, key, names, *fields, *row[33:36], row[36] if row[37] else None, bool(row[38]),
-                   version, *period)
+                   version, *period, *_borrowed_fields(encoded, row[52:54]))
 
 
 class X509NameAttribute(NamedTuple):

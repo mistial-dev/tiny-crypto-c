@@ -48,20 +48,23 @@ pub struct ReplacedControls {
     pub path_length: bool,
 }
 
-/// The version and validity period of the certificate an anchor came from.
+/// The version, validity period and serial number of the certificate an anchor came from.
 ///
 /// Path validation rejects an anchor certificate outside this period at its
 /// evaluation time. A version 3 certificate also needs a critical
 /// basicConstraints extension with cA set, taken from
-/// [TrustAnchor::certificate_extensions] (RFC 5280 section 4.2.1.9).
+/// [TrustAnchor::certificate_extensions] (RFC 5280 section 4.2.1.9). The TLS
+/// Baseline Requirements profile also checks the serial number.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct AnchorCertificate {
+pub struct AnchorCertificate<'a> {
     /// X.509 version, 1 through 3.
     pub version: NonZeroU8,
     /// Start of the certificate's validity period.
     pub not_before: UtcTime,
     /// End of the certificate's validity period.
     pub not_after: UtcTime,
+    /// INTEGER contents of the certificate's serialNumber.
+    pub serial: &'a [u8],
 }
 
 /// A borrowed trust anchor and its normalized path rules.
@@ -99,7 +102,7 @@ pub struct TrustAnchor<'a> {
     /// The certificate this anchor came from. `None` for a name and key, which
     /// validation cannot compare with a validity period or a CA constraint.
     /// Keep the value the readers return, so validation applies both checks.
-    pub certificate: Option<AnchorCertificate>,
+    pub certificate: Option<AnchorCertificate<'a>>,
 }
 
 #[cfg(tc_x509_anchor_read)]
@@ -110,13 +113,19 @@ fn text(input: &[u8], raw: sys::TC_bytes) -> Result<Option<&str>, Error> {
 }
 
 #[cfg(tc_x509_anchor_read)]
-fn certificate(raw: &sys::TC_X509_store_anchor) -> Result<Option<AnchorCertificate>, Error> {
-    NonZeroU8::new(raw.certificate_version)
+fn certificate<'a>(
+    version: u8,
+    not_before: &sys::TC_X509_time,
+    not_after: &sys::TC_X509_time,
+    serial: Option<&'a [u8]>,
+) -> Result<Option<AnchorCertificate<'a>>, Error> {
+    NonZeroU8::new(version)
         .map(|version| {
             Ok(AnchorCertificate {
                 version,
-                not_before: UtcTime::from_native_ref(&raw.not_before)?,
-                not_after: UtcTime::from_native_ref(&raw.not_after)?,
+                not_before: UtcTime::from_native_ref(not_before)?,
+                not_after: UtcTime::from_native_ref(not_after)?,
+                serial: serial.ok_or(Error::NativeFailure)?,
             })
         })
         .transpose()
@@ -126,7 +135,12 @@ fn certificate(raw: &sys::TC_X509_store_anchor) -> Result<Option<AnchorCertifica
 fn anchor(input: &[u8], raw: sys::TC_X509_store_anchor) -> Result<TrustAnchor<'_>, Error> {
     let flags = raw.policy_flags;
     let replaced = raw.replaced_controls;
-    let certificate = certificate(&raw)?;
+    let certificate = certificate(
+        raw.certificate_version,
+        &raw.not_before,
+        &raw.not_after,
+        optional_borrowed_span(input, raw.certificate_serial)?,
+    )?;
     Ok(TrustAnchor {
         subject: optional_borrowed_span(input, raw.trust.name)?,
         public_key: PublicKey::from_native(input, raw.trust.public_key)?,
@@ -208,6 +222,7 @@ impl<'a> TrustAnchor<'a> {
             certificate_version: certificate.map_or(0, |value| value.version.get()),
             not_before: certificate.map_or_else(unused, |value| value.not_before.native()),
             not_after: certificate.map_or_else(unused, |value| value.not_after.native()),
+            certificate_serial: optional(certificate.map(|value| value.serial)),
             trust: sys::TC_X509_trust_anchor {
                 name: optional(self.subject),
                 public_key: self.public_key.native(),

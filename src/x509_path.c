@@ -478,9 +478,10 @@ void tc_x509_trust_anchor_plan_inputs(tc_pki_storage_plan* plan, const TC_X509_t
 
 void tc_x509_store_anchor_plan_inputs(tc_pki_storage_plan* plan, const TC_X509_store_anchor* anchor)
 {
-  const TC_bytes fields[] = {anchor->names.permitted, anchor->names.excluded,
-                             anchor->key_id,          anchor->policy_set,
-                             anchor->extensions,      anchor->certificate_extensions};
+  const TC_bytes fields[] = {
+      anchor->names.permitted,   anchor->names.excluded, anchor->key_id,
+      anchor->policy_set,        anchor->extensions,     anchor->certificate_extensions,
+      anchor->certificate_serial};
   tc_x509_trust_anchor_plan_inputs(plan, &anchor->trust);
   tc_pki_storage_plan_input_spans(plan, fields, sizeof fields / sizeof *fields);
 }

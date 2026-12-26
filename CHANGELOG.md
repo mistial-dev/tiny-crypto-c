@@ -90,6 +90,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   as a hostname check (#127).
 - `TC_X509_PATH_BASELINE_REQUIREMENTS` adds the CA/Browser Forum TLS Baseline Requirements 2.3.2 to
   path validation. It is off by default. See [TLS server profile](docs/x509-path.md#tls-server-profile).
+  It holds the root and every path certificate to a serial number below 2^159, one bit less than
+  RFC 5280 allows. `TC_X509_store_anchor` and the trust anchor records of every binding carry the
+  root's serial number for this check (section 7.1.2).
   ([#111](https://github.com/mistial-dev/tiny-crypto-c/issues/111))
 - An authenticated OCSP "unknown" answer is reported as its own outcome by OCSP verification, path
   revocation and credential validation, and is never good. An optional nonce mode accepts a response
