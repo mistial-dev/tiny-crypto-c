@@ -927,7 +927,8 @@ enum {
 /** Explicit certificate trust for one validation call. Each array holds
  * complete DER values and stays stable through the call. List CRL issuers
  * among the candidates even when they are anchors. The UTC time has whole
- * seconds. revocation is 0 for required evidence or 1 for when available.
+ * seconds. revocation takes a TC_FFI_REVOCATION_* value: 0 requires evidence, 1 checks
+ * it when available and 2 also requires it for a certificate with noRevAvail.
  * purpose is an optional EKU OID value. key_usage selects X.509 usage bits.
  * path_flags takes TC_X509_PATH_EXCEPTIONS bits for every path in the call,
  * including CRL signers and OCSP responders. Zero applies the default checks,
@@ -937,7 +938,8 @@ enum {
  * and self-issued intermediates are left out, so 0 means the anchor issued the
  * target. A deeper path is invalid. CRL signer paths are unlimited. With
  * has_max_depth 0 max_depth is ignored. Other values return TC_FFI_ARGUMENT, as
- * does a depth in an operation that builds no target path (OCSP verification).
+ * does a depth in an operation that builds no target path (OCSP verification,
+ * path revocation).
  * initial_policies is the user-initial-policy-set for the target path (RFC 5280
  * section 6.1.1 (c)): DER OBJECT IDENTIFIER contents without tag and length,
  * borrowed through the call. A zero count selects the default, which is
@@ -1112,6 +1114,9 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
  * NOT_AVAILABLE. NOT_AVAILABLE means that no member is revoked and at least
  * one carries noRevAvail (RFC 9608), with no evidence behind it. Trust
  * revocation REQUIRED_FOR_ALL requires evidence for such a member instead.
+ * A member that its OCSP responder reports unknown, with no covering CRL,
+ * returns status TC_FFI_REVOCATION_UNKNOWN and leaves row unwritten. A revoked
+ * member outranks it.
  * Row holds 19 entries: status, certificate index (SIZE_MAX on GOOD),
  * reasons mask, reason, has_invalidity_date, revoked_at and invalidity_date
  * (six UTC fields each), remaining work and whether a revocation was found. */

@@ -1258,7 +1258,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check_revocation(
   if (!count || !trust || anchor >= trust->anchor_count ||
       (trust->revocation != TC_FFI_REVOCATION_REQUIRED &&
        trust->revocation != TC_FFI_REVOCATION_REQUIRED_FOR_ALL) ||
-      trust->initial_policy_count ||
+      trust->initial_policy_count || trust->has_max_depth ||
       (response_count && (response_count != count || !max_responses)) ||
       delta > TC_X509_CRL_DELTA_REQUIRED || capacity > SIZE_MAX / sizeof *row)
     return TC_FFI_ARGUMENT;

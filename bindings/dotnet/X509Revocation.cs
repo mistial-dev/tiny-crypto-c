@@ -64,10 +64,13 @@ public static unsafe partial class Validation
     /// too. By default it is skipped and reported in NotAvailableIndex.</param>
     /// <returns>Revocation decision and matching evidence for the validated chain.</returns>
     /// <exception cref="ArgumentException">
-    /// The evaluation time includes fractional seconds or the response count does not match the chain.
+    /// The evaluation time includes fractional seconds, the response count does not match the
+    /// chain or the trust sets MaxDepth or InitialPolicies.
     /// </exception>
     /// <exception cref="ValidationException">
-    /// The supplied evidence failed a required validation check.
+    /// The supplied evidence failed a required validation check. A member that its OCSP responder
+    /// reports unknown, with no covering CRL, gives TC_FFI_REVOCATION_UNKNOWN. A revoked member
+    /// outranks it.
     /// </exception>
     public static RevocationReport CheckPathRevocation(ReadOnlySpan<ReadOnlyMemory<byte>> chain,
         nuint anchorIndex, ValidationTrust trust, DateTimeOffset at,

@@ -132,6 +132,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 
 ### Fixed
 
+- `TC_FFI_x509_path_check_revocation` returns `TC_FFI_ARGUMENT` for `has_max_depth`, which it
+  ignored before. The host docs now describe `TC_FFI_REVOCATION_UNKNOWN` for this operation and
+  revocation value 2.
 - A zero-length dNSName name constraint now holds every DNS name, so a CA that excludes it can
   issue IP and email certificates. Such a CA used to make every certificate below it invalid. A
   zero-length rfc822Name constraint is invalid only against an email name. CA/Browser Forum TLS BR
