@@ -833,6 +833,13 @@ def extension_values():
                                   ("an unassigned id-ce", "2.5.29.99")):
             case(119, f"{name_} extension holding {label}", leaf(identifier, value),
                  anchors=[ANCHOR], path="valid" if label == "DER" else "invalid")
+    # The revocation check reads the same extensions.
+    attested = certificate("leaf", LEAF_KEY, "CA", CA_KEY, serial=200,
+                           extra=[seq(oid(private), tlv(4, samples["raw bytes"]))])
+    for label, revoked, status in (("unlisted", [], "unrevoked"), ("listed", [200], "revoked")):
+        case(119, f"private extension holding raw bytes, {label}", attested, anchors=[ANCHOR],
+             candidates=[CA], crls=[ROOT_CRL, crl("CA", CA_KEY, 5, revoked)], revocation=status)
+
     # The extnValue OCTET STRING itself stays strict.
     broken = seq(oid(private), tlv(5, b"\5\7\1"))
     case(119, "private extension without an OCTET STRING",

@@ -15,6 +15,35 @@ static inline TC_bytes tc_x509_any_purpose_oid(void)
   return (TC_bytes){oid, sizeof oid};
 }
 
+/* The standard certificate extensions use the 2.5.29 arc. */
+static inline unsigned tc_pki_extension_id(const TC_X509_extension* extension)
+{
+  if (extension->oid.length != 3 || extension->oid.data[0] != 0x55 ||
+      extension->oid.data[1] != 0x1d)
+    return 0;
+  return extension->oid.data[2];
+}
+
+/* The octets of oid after the id-pe arc 1.3.6.1.5.5.7.1 (RFC 5280 section 4.2.2), or an empty
+ * span for an OID outside it. */
+static inline TC_bytes tc_pki_private_extension_tail(TC_bytes oid)
+{
+  static const uint8_t arc[] = {0x2b, 6, 1, 5, 5, 7, 1};
+  if (oid.length <= sizeof arc || memcmp(oid.data, arc, sizeof arc))
+    return (TC_bytes){NULL, 0};
+  return (TC_bytes){oid.data + sizeof arc, oid.length - sizeof arc};
+}
+
+/* 1 when RFC 5280 or another PKIX document defines the value's ASN.1 type: the id-ce arc (2.5.29)
+ * and the id-pe arc. Other extnValue octets may hold anything, because section 4.2 lets a reader
+ * ignore an extension it does not recognize. YubiKey attestation certificates store raw bytes
+ * there (issue #119). */
+static inline int tc_pki_extension_value_is_der(TC_bytes oid)
+{
+  return (oid.length > 2 && oid.data[0] == 0x55 && oid.data[1] == 0x1d) ||
+         tc_pki_private_extension_tail(oid).length;
+}
+
 #if TC_X509_EXPOSE_CERTIFICATE_NAMES_CHECK || TC_X509_NEEDS_CRL_EXTENSIONS ||                      \
     TC_X509_NEEDS_PATH || TC_PIV_CVC_NEEDS_VERIFY
 static inline TC_TLV_result tc_pki_extensions_init(TC_TLV_reader* reader,
@@ -36,7 +65,9 @@ static inline TC_TLV_result tc_pki_extension_next(TC_TLV_reader* reader, size_t*
   return tc_x509_extension_next(reader, extension);
 }
 
-/* Validate extension wrappers, embedded DER framing, and unique OIDs.
+/* Validate extension wrappers, embedded DER framing, and unique OIDs. certificate selects the
+ * certificate rule, under which only the values tc_pki_extension_value_is_der names must be DER.
+ * CRL and OCSP extension values must all be DER.
  * Per-extension semantics belong to the certificate/CRL policy layer.
  * OID scratch and all writable ranges must be disjoint from encoded data. */
 typedef TC_TLV_result (*tc_pki_extension_check)(void* context, const TC_X509_extension* extension);
@@ -44,7 +75,8 @@ typedef TC_TLV_result (*tc_pki_extension_check)(void* context, const TC_X509_ext
 static inline TC_TLV_result tc_pki_extensions_visit(TC_bytes encoded, const TC_TLV_limits* limits,
                                                     const tc_pki_tree_workspace* tree,
                                                     TC_bytes* oids, size_t capacity,
-                                                    tc_pki_extension_check check, void* context)
+                                                    int certificate, tc_pki_extension_check check,
+                                                    void* context)
 {
   TC_TLV_reader reader;
   TC_TLV_result result;
@@ -60,17 +92,19 @@ static inline TC_TLV_result tc_pki_extensions_visit(TC_bytes encoded, const TC_T
     return TC_TLV_INVALID;
   while (!tc_pki_end(&reader)) {
     TC_X509_extension extension;
-    TC_TLV_element value;
     if (count == capacity)
       return TC_TLV_LIMIT;
     result = tc_pki_extension_next(&reader, tree->work, &extension);
     if (result != TC_TLV_OK)
       return result;
-    result = tc_pki_tree_read(extension.value, TC_TLV_DER, limits, tree, &value);
-    if (result != TC_TLV_OK)
-      return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
-    if (value.encoded.length != extension.value.length)
-      return TC_TLV_INVALID;
+    if (!certificate || tc_pki_extension_value_is_der(extension.oid)) {
+      TC_TLV_element value;
+      result = tc_pki_tree_read(extension.value, TC_TLV_DER, limits, tree, &value);
+      if (result != TC_TLV_OK)
+        return result == TC_TLV_MORE ? TC_TLV_INVALID : result;
+      if (value.encoded.length != extension.value.length)
+        return TC_TLV_INVALID;
+    }
     if (check) {
       result = check(context, &extension);
       if (result != TC_TLV_OK)
@@ -85,19 +119,10 @@ static inline TC_TLV_result tc_pki_extensions_check(TC_bytes encoded, const TC_T
                                                     const tc_pki_tree_workspace* tree,
                                                     TC_bytes* oids, size_t capacity)
 {
-  return tc_pki_extensions_visit(encoded, limits, tree, oids, capacity, NULL, NULL);
+  return tc_pki_extensions_visit(encoded, limits, tree, oids, capacity, 0, NULL, NULL);
 }
 
 #endif
-
-/* The standard certificate extensions use the 2.5.29 arc. */
-static inline unsigned tc_pki_extension_id(const TC_X509_extension* extension)
-{
-  if (extension->oid.length != 3 || extension->oid.data[0] != 0x55 ||
-      extension->oid.data[1] != 0x1d)
-    return 0;
-  return extension->oid.data[2];
-}
 
 #if TC_X509_EXPOSE_CERTIFICATE_NAMES_CHECK || TC_X509_NEEDS_PATH || TC_PIV_CVC_NEEDS_VERIFY
 /* Borrow the extnValue of the one extension whose OID is oid. A NULL span
