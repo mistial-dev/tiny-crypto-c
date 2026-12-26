@@ -191,7 +191,7 @@ is critical.
 By default such a certificate skips the revocation step (section 4), so no CRL is consulted for it:
 
 - A path member is reported `TC_X509_REVOCATION_NOT_AVAILABLE`. It differs from GOOD, which rests
-  on evidence. An authenticated OCSP REVOKED answer for it still wins.
+  on evidence. A supplied OCSP response is still read, and an authenticated REVOKED answer decides.
 - A CRL signer or OCSP delegate with the extension needs no status of its own.
 
 Set `require_no_rev_avail_evidence` to require evidence for these certificates too.

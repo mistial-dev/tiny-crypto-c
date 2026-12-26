@@ -93,14 +93,14 @@ typedef struct {
   size_t anchor_index, max_candidate_bytes;
   TC_X509_crl_delta_policy delta_policy;
   TC_X509_crl_order_policy order_policy;
-  /* A certificate with the noRevAvail extension (RFC 9608) skips the
-   * revocation step by default, zero: a path member is then reported
-   * NOT_AVAILABLE, and a CRL signer or OCSP delegate needs no status of its
-   * own. Nonzero requires evidence for it as for any other certificate. */
-  uint8_t require_no_rev_avail_evidence;
   /* Evaluation time and freshness limits for CRLs and OCSP responses. */
   TC_X509_revocation_time time;
   TC_X509_revocation_ocsp ocsp;
+  /* A certificate with the noRevAvail extension (RFC 9608) skips the
+   * revocation step by default, zero: a path member is then reported
+   * NOT_AVAILABLE unless an OCSP response says REVOKED, and a CRL signer or OCSP delegate needs no status of its
+   * own. Nonzero requires evidence for it as for any other certificate. */
+  uint8_t require_no_rev_avail_evidence;
 } TC_X509_revocation_options;
 /** Temporary storage for matching, authenticating and evaluating revocation evidence. */
 typedef struct {

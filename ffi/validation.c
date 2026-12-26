@@ -1201,9 +1201,9 @@ static TC_result resolve_chain(validation_state* state, const TC_FFI_bytes* chai
       policy.max_candidate_bytes,
       (TC_X509_crl_delta_policy)delta,
       policy.order_policy,
-      policy.require_no_rev_avail_evidence,
       {signer.at, skew, max_age},
-      {response_count ? state->parts : NULL, response_count, max_responses, max_certificates}};
+      {response_count ? state->parts : NULL, response_count, max_responses, max_certificates},
+      policy.require_no_rev_avail_evidence};
   const TC_X509_revocation_workspace scratch = tc_cms_revocation_workspace(storage);
   TC_X509_revocation_report report = {0};
   TC_result result =

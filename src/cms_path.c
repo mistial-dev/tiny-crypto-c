@@ -531,9 +531,9 @@ TC_credential_status tc_cms_path_revocation_check(const TC_X509_search_report* p
                                              revocation->max_candidate_bytes,
                                              revocation->delta_policy,
                                              revocation->order_policy,
-                                             revocation->require_no_rev_avail_evidence,
                                              time,
-                                             ocsp};
+                                             ocsp,
+                                             revocation->require_no_rev_avail_evidence};
   const TC_X509_revocation_workspace scratch = tc_cms_revocation_workspace(workspace);
   TC_X509_revocation_report checked;
   TC_TLV_result result = tc_x509_path_revocation_coverage(workspace->held_path, path->count,

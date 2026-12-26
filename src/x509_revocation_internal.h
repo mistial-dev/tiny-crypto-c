@@ -342,11 +342,12 @@ TC_TLV_result tc_x509_crl_resolve_dependencies(TC_bytes target,
                                                tc_x509_crl_held_path* path,
                                                TC_X509_crl_evidence* out);
 
-/* index is the member's position in the chain. MORE marks a member that
- * noRevAvail exempts, without evidence. */
+/* index is the member's position in the chain. OK with exempt set marks a
+ * member that noRevAvail exempts, without evidence. exempt starts at zero. */
 typedef TC_TLV_result (*tc_x509_crl_certificate_resolve)(void* context, size_t index,
                                                          TC_bytes certificate,
-                                                         TC_X509_crl_evidence* evidence);
+                                                         TC_X509_crl_evidence* evidence,
+                                                         int* exempt);
 /* Resolve an anchor-issued-first chain. resolve guards the whole held chain
  * before reading bytes or using scratch. It returns END, or OK with
  * incomplete evidence, for a member without evidence. With report_uncovered

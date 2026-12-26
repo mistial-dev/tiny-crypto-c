@@ -58,6 +58,7 @@ typedef struct {
   const char* extended_key_usage;
   int nocheck;
   int unknown_critical;
+  int no_rev_avail, no_rev_avail_critical;
   /* OpenSSL extension values, or NULL to omit the extension. */
   const char* subject_alt_name;
   const char* name_constraints;
@@ -65,9 +66,10 @@ typedef struct {
   const EVP_MD* digest;
 } certificate_spec;
 
-static X509_EXTENSION* unknown_extension(int critical)
+/* An extension that holds NULL. */
+static X509_EXTENSION* null_extension(const char* name, int critical)
 {
-  ASN1_OBJECT* oid = OBJ_txt2obj("1.3.6.1.4.1.55555.1", 1);
+  ASN1_OBJECT* oid = OBJ_txt2obj(name, 1);
   ASN1_OCTET_STRING* value = ASN1_OCTET_STRING_new();
   munit_assert_not_null(oid);
   munit_assert_not_null(value);
@@ -77,6 +79,11 @@ static X509_EXTENSION* unknown_extension(int critical)
   ASN1_OBJECT_free(oid);
   ASN1_OCTET_STRING_free(value);
   return extension;
+}
+
+static X509_EXTENSION* unknown_extension(int critical)
+{
+  return null_extension("1.3.6.1.4.1.55555.1", critical);
 }
 
 static X509* issue(const certificate_spec* spec)
@@ -99,6 +106,11 @@ static X509* issue(const certificate_spec* spec)
     add_extension(certificate, NID_name_constraints, spec->name_constraints);
   if (spec->unknown_critical) {
     X509_EXTENSION* extension = unknown_extension(1);
+    munit_assert_int(X509_add_ext(certificate, extension, -1), ==, 1);
+    X509_EXTENSION_free(extension);
+  }
+  if (spec->no_rev_avail) {
+    X509_EXTENSION* extension = null_extension("2.5.29.56", spec->no_rev_avail_critical);
     munit_assert_int(X509_add_ext(certificate, extension, -1), ==, 1);
     X509_EXTENSION_free(extension);
   }
@@ -1207,6 +1219,76 @@ TC_TEST(path_fallback)
   return MUNIT_OK;
 }
 
+/* noRevAvail excuses missing evidence (RFC 9608 section 4). An authenticated
+ * REVOKED answer still decides, a critical extension is invalid (section 2),
+ * and a member that cannot be read is a failure. */
+TC_TEST(path_no_rev_avail)
+{
+  TC_X509_revocation_report result, saved;
+  uint8_t der[OCSP_FILE_CAPACITY];
+  memset(&saved, 0xa5, sizeof saved);
+  hierarchy_init();
+  for (int critical = 0; critical <= 1; ++critical) {
+    const certificate_spec fields = {.key = pki.responder_key,
+                                     .name = "tiny-crypto-c exempt target",
+                                     .issuer = pki.ca,
+                                     .signer = pki.ca_key,
+                                     .serial = OTHER_SERIAL,
+                                     .key_usage = "critical,digitalSignature",
+                                     .no_rev_avail = 1,
+                                     .no_rev_avail_critical = critical};
+    X509* target = issue(&fields);
+    const TC_bytes chain = certificate_der(target, der);
+    static const int statuses[] = {V_OCSP_CERTSTATUS_GOOD, V_OCSP_CERTSTATUS_REVOKED};
+    for (size_t i = 0; i <= sizeof statuses / sizeof *statuses; ++i) {
+      TC_bytes response = {NULL, 0};
+      if (i < sizeof statuses / sizeof *statuses) {
+        response_spec spec = response_by(pki.ca, pki.ca_key);
+        spec.flags = OCSP_NOCERTS;
+        spec.cert_id_subject = target;
+        spec.status = statuses[i];
+        spec.reason = OCSP_REVOKED_STATUS_KEYCOMPROMISE;
+        response = build_response(&spec, response_bytes);
+      }
+      const int revoked = i == 1;
+      const TC_X509_revocation_options options =
+          revocation_inputs(pki.ca_bytes, &pki.ca_bytes, 1, NO_CRL, &response, 1);
+      const TC_TLV_result checked = check_revocation(&chain, 1, &options, &result);
+      if (critical) {
+        munit_assert_int(checked, ==, TC_TLV_INVALID);
+        munit_assert_memory_equal(sizeof result, &result, &saved);
+        continue;
+      }
+      munit_assert_int(checked, ==, TC_TLV_OK);
+      munit_assert_int(result.status, ==,
+                       revoked ? TC_X509_REVOCATION_REVOKED : TC_X509_REVOCATION_NOT_AVAILABLE);
+      munit_assert_size(result.certificate_index, ==, 0);
+      munit_assert_int(result.evidence.revocation.found, ==, revoked);
+    }
+    X509_free(target);
+  }
+
+  /* A CRL revokes the ordinary target. Cutting its bytes short must not turn
+   * that answer into an exemption. */
+  for (int strict = 0; strict <= 1; ++strict)
+    for (size_t removed = 0; removed < pki.target_bytes.length; ++removed) {
+      const TC_bytes chain = {pki.target_bytes.data, pki.target_bytes.length - removed};
+      TC_X509_revocation_options options =
+          revocation_inputs(pki.ca_bytes, &pki.ca_bytes, 1, CRL_REVOKES_TARGET, NULL, 0);
+      options.require_no_rev_avail_evidence = (uint8_t)strict;
+      const TC_TLV_result checked = check_revocation(&chain, 1, &options, &result);
+      if (!removed) {
+        munit_assert_int(checked, ==, TC_TLV_OK);
+        munit_assert_int(result.status, ==, TC_X509_REVOCATION_REVOKED);
+        continue;
+      }
+      munit_assert_int(checked, !=, TC_TLV_OK);
+      munit_assert_memory_equal(sizeof result, &result, &saved);
+    }
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
 static TC_X509_revocation_status target_coverage(const TC_X509_revocation_options* options)
 {
   TC_X509_revocation_report result;
@@ -1521,6 +1603,7 @@ int main(int argc, char** argv)
       {"/work-limits", work_limits, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/unsuccessful", unsuccessful, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/path-fallback", path_fallback, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/path-no-rev-avail", path_no_rev_avail, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/path-coverage", path_coverage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/anchored-crl-signer", anchored_crl_signer, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/delegate-path-controls", delegate_path_controls, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

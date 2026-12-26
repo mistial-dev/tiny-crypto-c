@@ -610,9 +610,10 @@ typedef struct {
 } path_fixture;
 
 static TC_TLV_result resolve_certificate(void* context, size_t index, TC_bytes certificate,
-                                         TC_X509_crl_evidence* evidence)
+                                         TC_X509_crl_evidence* evidence, int* exempt)
 {
   path_fixture* state = context;
+  munit_assert_int(*exempt, ==, 0);
   munit_assert_size(certificate.length, ==, 1);
   munit_assert_size(index, ==, state->calls);
   munit_assert_size(certificate.data[0], ==, state->calls);
