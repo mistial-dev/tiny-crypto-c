@@ -199,15 +199,18 @@ CASES = []
 
 
 def case(issue, label, target, *, anchors, candidates=(), crls=(), path="valid", revocation=None,
-         settings=None, skew=None, at=AT, validate=None):
+         settings=None, skew=None, at=AT, validate=None, feature=None):
     """Record one case. path and revocation use the native reader's result names. validate is
-    the TC_X509_validate result under the required and when-available revocation policies."""
+    the TC_X509_validate result under the required and when-available revocation policies. feature
+    names an algorithm the reader must be built with to reach that result."""
     encode = lambda values: [base64.b64encode(value).decode() for value in values]
     if skew is not None:
         settings = {**(settings or {}), "TC_X509_SKEW": str(skew)}
     entry = {"issue": issue, "name": label, "at": at, "path": path}
     if revocation:
         entry["revocation"] = revocation
+    if feature:
+        entry["feature"] = feature
     if validate:
         settings = {**(settings or {}), "TC_X509_EXPECT_VALIDATE": ",".join(validate)}
     if settings:
@@ -749,6 +752,9 @@ def key_usage_by_key():
             ("Ed448", raw_key(ed448.Ed448PrivateKey, "ed448", 57), None, signs),
             *((f"ML-DSA-{level}", getattr(mldsa, f"MLDSA{level}PrivateKey").from_seed_bytes(
                 stream(f"ml-dsa-{level}", 32)), None, signs) for level in (44, 65, 87))):
+        # A build without ML-DSA reads an unknown key, which has no usage rule.
+        feature = "ml-dsa" if label.startswith("ML-DSA") else None
+
         def leaf(value):
             return certificate("leaf", private, "Root", ROOT_KEY, serial=400, subject_spki=encoded,
                                extensions=[basic_constraints(False), key_usage(value),
@@ -759,10 +765,11 @@ def key_usage_by_key():
             # Signature bits satisfy RSASSA-PSS whatever else is set.
             if label == "RSASSA-PSS" and set(text.split(" and ")) & signs:
                 path = "valid"
-            case(117, f"{label} key with {text}", leaf(value), anchors=[ANCHOR], path=path)
+            case(117, f"{label} key with {text}", leaf(value), anchors=[ANCHOR], path=path,
+                 feature=feature)
             if path == "invalid":
                 case(117, f"{label} key with {text} and the profile exception", leaf(value),
-                     anchors=[ANCHOR], settings=flags(ALLOW_PROFILE_VIOLATIONS))
+                     anchors=[ANCHOR], settings=flags(ALLOW_PROFILE_VIOLATIONS), feature=feature)
 
         for index, text in enumerate(bit_names):
             check(text, (0x80 >> index, 7 - index))

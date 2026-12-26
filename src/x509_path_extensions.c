@@ -386,10 +386,12 @@ static int key_usage_suits_key(uint16_t usage, TC_key_type type, int ca)
   case TC_KEY_ED25519:
   case TC_KEY_ED448:
     return (usage & (ca ? TC_KEY_USAGE_CERT_SIGN : SIGNS)) && !(usage & (ENCIPHERS | AGREES));
+#if TC_ENABLE_ML_DSA
   case TC_KEY_ML_DSA_44:
   case TC_KEY_ML_DSA_65:
   case TC_KEY_ML_DSA_87:
     return (usage & SIGNS) && !(usage & (ENCIPHERS | AGREES));
+#endif
   case TC_KEY_RSA_PSS:
     return (usage & SIGNS) != 0;
   default:

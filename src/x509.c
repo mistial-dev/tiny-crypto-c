@@ -703,6 +703,7 @@ static TC_TLV_result signature_format(const TC_X509_certificate* certificate)
     return certificate->signature.length == 64 ? TC_TLV_OK : TC_TLV_INVALID;
   case TC_PKI_SIGNATURE_ED448:
     return certificate->signature.length == 114 ? TC_TLV_OK : TC_TLV_INVALID;
+#if TC_ENABLE_ML_DSA
   /* Signature sizes of FIPS 204 section 4, Table 2. */
   case TC_PKI_SIGNATURE_ML_DSA_44:
     return certificate->signature.length == TC_MLDSA44_SIGNATURE_BYTES ? TC_TLV_OK : TC_TLV_INVALID;
@@ -710,6 +711,7 @@ static TC_TLV_result signature_format(const TC_X509_certificate* certificate)
     return certificate->signature.length == TC_MLDSA65_SIGNATURE_BYTES ? TC_TLV_OK : TC_TLV_INVALID;
   case TC_PKI_SIGNATURE_ML_DSA_87:
     return certificate->signature.length == TC_MLDSA87_SIGNATURE_BYTES ? TC_TLV_OK : TC_TLV_INVALID;
+#endif
   default:
     return TC_TLV_OK;
   }

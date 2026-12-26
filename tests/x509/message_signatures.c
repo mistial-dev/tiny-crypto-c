@@ -243,6 +243,11 @@ TC_TEST(mldsa_encodings)
     setup();
     const TC_bytes der = examples[i];
     const TC_X509_certificate certificate = read_certificate(der);
+    /* A build without ML-DSA reads an unknown key and applies none of its rules. */
+    if (!TC_ENABLE_ML_DSA) {
+      munit_assert_int(certificate.public_key.type, ==, TC_KEY_UNKNOWN);
+      continue;
+    }
     /* The OID names the TBS signature, the subject key and the outer signature,
      * in that order. */
     const TC_bytes oid = certificate.signature_algorithm.oid;
@@ -279,8 +284,6 @@ TC_TEST(mldsa_encodings)
     const uint8_t same[] = {der.data[outer - 1]};
     munit_assert_int(read_result(der_splice(der, outer - 1, 1, same, 1)), ==, TC_TLV_OK);
     /* A signature OID takes a key of its own parameter set. */
-    if (!TC_ENABLE_ML_DSA)
-      continue;
     TC_X509_public_key key = certificate.public_key;
     const TC_key_type others[] = {TC_KEY_RSA, TC_KEY_EC, i ? TC_KEY_ML_DSA_44 : TC_KEY_ML_DSA_65};
     for (size_t j = 0; j < sizeof others / sizeof *others; ++j) {

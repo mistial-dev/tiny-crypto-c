@@ -32,9 +32,12 @@ def main():
     parser.add_argument("--reader", required=True)
     parser.add_argument("--cases", required=True, type=Path)
     parser.add_argument("--issue", type=int, help="run the cases of one issue")
+    parser.add_argument("--ml-dsa", action="store_true",
+                        help="the reader verifies ML-DSA: run the cases that need it")
     args = parser.parse_args()
     cases = [case for case in json.loads(args.cases.read_text())["cases"]
-             if args.issue in (None, case["issue"])]
+             if args.issue in (None, case["issue"])
+             and case.get("feature") == ("ml-dsa" if args.ml_dsa else None)]
     if not cases:
         raise SystemExit("No regression cases selected")
 
