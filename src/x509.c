@@ -5,7 +5,7 @@
 #include "der_internal.h"
 #include "tlv_internal.h"
 #if TC_X509_NEEDS_CERTIFICATE || (TC_ENABLE_X509_NAMES && TC_X509_NAME_OPERATIONS) ||              \
-    TC_X509_NEEDS_TREE_NAME
+    TC_X509_NEEDS_TREE_NAME || TC_X509_NEEDS_PREFIX
 #include <tiny_crypto/x509.h>
 #include "pki_internal.h"
 #include "pki_spans_internal.h"
@@ -819,45 +819,6 @@ static TC_TLV_result read_bounded(TC_bytes encoded, unsigned tag, const TC_TLV_l
                      &budget->max_elements);
 }
 
-TC_TLV_result tc_x509_prefix_read(TC_bytes encoded, const TC_TLV_limits* limits,
-                                  tc_x509_prefix* out)
-{
-  TC_TLV_element element;
-  TC_TLV_reader outer, tbs;
-  tc_x509_prefix prefix;
-  TC_TLV_result result;
-  if (limits->max_depth < 3 || limits->max_elements < 9)
-    return TC_TLV_LIMIT;
-  result = tc_tlv_read_definite(encoded, TC_TLV_DER, limits, &element);
-  if (result != TC_TLV_OK)
-    return result;
-  if (!tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE) || element.encoded.length != encoded.length)
-    return TC_TLV_INVALID;
-  if ((result = tc_tlv_reader_init(&outer, element.value, TC_TLV_DER, limits)) != TC_TLV_OK ||
-      (result = tc_pki_field(&outer, TC_ASN1_SEQUENCE, &element)) != TC_TLV_OK ||
-      (result = tc_tlv_reader_init(&tbs, element.value, TC_TLV_DER, limits)) != TC_TLV_OK ||
-      (result = tc_tlv_next(&tbs, &element)) != TC_TLV_OK)
-    return result == TC_TLV_END ? TC_TLV_INVALID : result;
-  /* The version is optional. serialNumber follows it. */
-  if (tc_tlv_tag_is(&element, 0xa0) && (result = tc_tlv_next(&tbs, &element)) != TC_TLV_OK)
-    return result == TC_TLV_END ? TC_TLV_INVALID : result;
-  if (!tc_tlv_tag_is(&element, 2))
-    return TC_TLV_INVALID;
-  prefix.serial = element.value;
-  /* signature, issuer, validity, subject and subjectPublicKeyInfo. */
-  for (unsigned field = 0; field < 5; ++field) {
-    if ((result = tc_pki_field(&tbs, TC_ASN1_SEQUENCE, &element)) != TC_TLV_OK)
-      return result;
-    if (field == 1)
-      prefix.issuer = element.encoded;
-    else if (field == 3)
-      prefix.subject = element.encoded;
-  }
-  prefix.spki = element.encoded;
-  *out = prefix;
-  return TC_TLV_OK;
-}
-
 #if TC_ENABLE_X509 || (TC_ENABLE_TRUST_ANCHOR_FORMAT && TC_TAF_ENABLE_TBS_CERTIFICATE)
 TC_TLV_result tc_x509_tbs_read(TC_bytes encoded, const TC_TLV_limits* limits,
                                const TC_X509_workspace* workspace, TC_X509_certificate* out)
@@ -937,5 +898,46 @@ TC_TLV_result TC_X509_read(TC_bytes encoded, const TC_TLV_limits* limits,
 }
 #endif
 
+#endif
+
+#if TC_X509_NEEDS_PREFIX
+TC_TLV_result tc_x509_prefix_read(TC_bytes encoded, const TC_TLV_limits* limits,
+                                  tc_x509_prefix* out)
+{
+  TC_TLV_element element;
+  TC_TLV_reader outer, tbs;
+  tc_x509_prefix prefix;
+  TC_TLV_result result;
+  if (limits->max_depth < 3 || limits->max_elements < 9)
+    return TC_TLV_LIMIT;
+  result = tc_tlv_read_definite(encoded, TC_TLV_DER, limits, &element);
+  if (result != TC_TLV_OK)
+    return result;
+  if (!tc_tlv_tag_is(&element, TC_ASN1_SEQUENCE) || element.encoded.length != encoded.length)
+    return TC_TLV_INVALID;
+  if ((result = tc_tlv_reader_init(&outer, element.value, TC_TLV_DER, limits)) != TC_TLV_OK ||
+      (result = tc_pki_field(&outer, TC_ASN1_SEQUENCE, &element)) != TC_TLV_OK ||
+      (result = tc_tlv_reader_init(&tbs, element.value, TC_TLV_DER, limits)) != TC_TLV_OK ||
+      (result = tc_tlv_next(&tbs, &element)) != TC_TLV_OK)
+    return result == TC_TLV_END ? TC_TLV_INVALID : result;
+  /* The version is optional. serialNumber follows it. */
+  if (tc_tlv_tag_is(&element, 0xa0) && (result = tc_tlv_next(&tbs, &element)) != TC_TLV_OK)
+    return result == TC_TLV_END ? TC_TLV_INVALID : result;
+  if (!tc_tlv_tag_is(&element, 2))
+    return TC_TLV_INVALID;
+  prefix.serial = element.value;
+  /* signature, issuer, validity, subject and subjectPublicKeyInfo. */
+  for (unsigned field = 0; field < 5; ++field) {
+    if ((result = tc_pki_field(&tbs, TC_ASN1_SEQUENCE, &element)) != TC_TLV_OK)
+      return result;
+    if (field == 1)
+      prefix.issuer = element.encoded;
+    else if (field == 3)
+      prefix.subject = element.encoded;
+  }
+  prefix.spki = element.encoded;
+  *out = prefix;
+  return TC_TLV_OK;
+}
 #endif
 #endif
