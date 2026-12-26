@@ -106,9 +106,6 @@ TC_TLV_result tc_cms_hash_octets(TC_bytes encoded, TC_TLV_profile profile,
                                  const TC_TLV_limits* limits, const tc_pki_tree_workspace* tree,
                                  TC_hash_algorithm algorithm, TC_hash_context* workspace,
                                  uint8_t* digest);
-/* 1 when the build verifies a scheme that signs the message itself. */
-#define TC_CMS_HAS_MESSAGE_SIGNATURES TC_HAS_MESSAGE_SIGNATURES
-
 /* Signed content held as borrowed parts, for signatures over the message
  * (RFC 8419 section 3.2). */
 typedef struct {
@@ -116,7 +113,7 @@ typedef struct {
   size_t count;
 } tc_cms_message;
 
-#if TC_CMS_HAS_MESSAGE_SIGNATURES
+#if TC_HAS_MESSAGE_SIGNATURES
 /* Set *part to the value of encoded, a complete primitive OCTET STRING.
  * Returns UNSUPPORTED for a constructed encoding, whose segments a message
  * signature cannot take without a copy. */

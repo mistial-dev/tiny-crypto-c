@@ -371,7 +371,7 @@ cms_verify_digest(const TC_CMS_signer_verify_request* request, TC_bytes digest,
     if (bindings != TC_X509_SIGNATURE_VALID)
       return bindings;
     if (!cached) {
-#if TC_CMS_HAS_MESSAGE_SIGNATURES
+#if TC_HAS_MESSAGE_SIGNATURES
       /* RFC 5652 section 5.4: the signed message is the DER of the attributes
        * with a SET OF tag. */
       if (algorithm->message_signature) {
@@ -408,7 +408,7 @@ cms_verify_digest(const TC_CMS_signer_verify_request* request, TC_bytes digest,
     if (!tc_pki_equal(request->content_type, (TC_bytes){cms_data_oid, sizeof cms_data_oid}))
       return TC_X509_SIGNATURE_INVALID;
   }
-#if TC_CMS_HAS_MESSAGE_SIGNATURES
+#if TC_HAS_MESSAGE_SIGNATURES
 verify:
 #endif
   checked = tc_pki_octets_contiguous(
@@ -417,7 +417,7 @@ verify:
       (TC_buffer){workspace->signature, workspace->signature_capacity}, &signature);
   if (checked != TC_TLV_OK)
     return tc_pki_signature_error(checked);
-#if TC_CMS_HAS_MESSAGE_SIGNATURES
+#if TC_HAS_MESSAGE_SIGNATURES
   if (algorithm->message_signature)
     return tc_x509_signature_verify_message(parts, part_count, &signer->signature_algorithm,
                                             signature, request->key, request->provider, work);
@@ -446,7 +446,7 @@ TC_TLV_result tc_cms_hash_content(TC_bytes input, TC_CMS_content_encoding encodi
 }
 #endif
 
-#if TC_CMS_HAS_MESSAGE_SIGNATURES
+#if TC_HAS_MESSAGE_SIGNATURES
 TC_TLV_result tc_cms_primitive_octets(TC_bytes encoded, TC_TLV_profile profile,
                                       const TC_TLV_limits* limits, TC_bytes* part)
 {
@@ -483,7 +483,7 @@ TC_X509_signature_result tc_cms_signer_verify_hashes(
   if (checked != TC_TLV_OK)
     return tc_pki_signature_error(checked);
   if (!request->provider->verify_digest &&
-      !(TC_CMS_HAS_MESSAGE_SIGNATURES && request->provider->verify))
+      !(TC_HAS_MESSAGE_SIGNATURES && request->provider->verify))
     return TC_X509_SIGNATURE_UNSUPPORTED;
   if (!request->content_type.data || !request->content_type.length ||
       (kind == TC_CMS_VERIFY_DIGEST && !input.data))
@@ -503,7 +503,7 @@ TC_X509_signature_result tc_cms_signer_verify_hashes(
       (needs_digest && kind != TC_CMS_VERIFY_DIGEST &&
        !tc_cms_verify_hash_selected(algorithm.content_hash, hashes)))
     return TC_X509_SIGNATURE_UNSUPPORTED;
-#if TC_CMS_HAS_MESSAGE_SIGNATURES
+#if TC_HAS_MESSAGE_SIGNATURES
   /* RFC 8419 section 3.2: without signed attributes the message is the
    * content, so a digest cannot replace it. */
   TC_bytes content_part;

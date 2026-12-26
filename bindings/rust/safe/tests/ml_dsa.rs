@@ -10,6 +10,10 @@
     )
 ))]
 
+#[path = "support/base64.rs"]
+mod base64;
+
+use base64::base64;
 use core::num::NonZeroU32;
 use tiny_crypto_rust::{
     x509::{
@@ -21,28 +25,8 @@ use tiny_crypto_rust::{
 
 /// The DER bytes of one PEM block.
 fn der(pem: &str) -> Vec<u8> {
-    let (mut out, mut bits, mut held) = (Vec::new(), 0u32, 0u32);
-    for symbol in pem
-        .lines()
-        .filter(|line| !line.starts_with('-'))
-        .flat_map(str::bytes)
-    {
-        let value = match symbol {
-            b'A'..=b'Z' => symbol - b'A',
-            b'a'..=b'z' => symbol - b'a' + 26,
-            b'0'..=b'9' => symbol - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => continue,
-        };
-        bits = (bits << 6) | u32::from(value);
-        held += 6;
-        if held >= 8 {
-            held -= 8;
-            out.push((bits >> held) as u8);
-        }
-    }
-    out
+    let body: String = pem.lines().filter(|line| !line.starts_with('-')).collect();
+    base64(&body)
 }
 
 /// The first DER element of data with its one-byte tag: the encoding, the

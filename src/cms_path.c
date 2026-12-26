@@ -472,7 +472,7 @@ static TC_X509_path_status cms_signed_data_path_build(const TC_CMS_validation_re
    * 3.2). Constructed attached content stays unavailable, and such a signer
    * returns UNSUPPORTED. */
   const tc_cms_message* message = NULL;
-#if TC_CMS_HAS_MESSAGE_SIGNATURES
+#if TC_HAS_MESSAGE_SIGNATURES
   TC_bytes part;
   tc_cms_message content = {detached_content, detached_count};
   if (data.has_content)

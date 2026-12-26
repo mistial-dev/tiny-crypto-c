@@ -31,7 +31,7 @@ static inline int tc_cms_signer_digest_ignored(const TC_CMS_signer_info* signer)
 #endif
 }
 
-#if TC_CMS_HAS_MESSAGE_SIGNATURES
+#if TC_HAS_MESSAGE_SIGNATURES
 #if TC_ENABLE_ED25519 || TC_ENABLE_ED448
 /* RFC 8419: check an EdDSA SignerInfo. Section 2.4: the signature parameters
  * are absent. Sections 2.3, 3.1 and 3.2: Ed25519 uses id-sha512 with absent
@@ -115,7 +115,7 @@ static inline TC_TLV_result tc_cms_signature_resolve_policy(
       if (tc_pki_work_charge(tree->work, fields[i].length) != TC_TLV_OK)
         return TC_TLV_LIMIT;
   }
-#if TC_CMS_HAS_MESSAGE_SIGNATURES
+#if TC_HAS_MESSAGE_SIGNATURES
   const tc_pki_signature_kind kind =
       tc_pki_signature_oid_classify(signer->signature_algorithm.oid).kind;
 #if TC_ENABLE_ED25519 || TC_ENABLE_ED448

@@ -113,7 +113,7 @@ static inline int tc_cms_protected_parameters(const TC_DER_algorithm* digest,
                                               const tc_cms_signature_algorithm* resolved,
                                               TC_TLV_profile profile)
 {
-#if TC_CMS_HAS_MESSAGE_SIGNATURES
+#if TC_HAS_MESSAGE_SIGNATURES
   if (resolved->message_signature)
     return tc_pki_equal(digest->parameters, signer->digest_algorithm.parameters);
 #else

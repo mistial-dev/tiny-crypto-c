@@ -40,52 +40,6 @@ typedef union {
   TC_Keccak_state shake;
 } TC_hash_context;
 
-#if !TC_HASH_CORE_ENABLED
-/* Without the hash core every lookup finds nothing. */
-typedef struct tc_hash_algorithm_info tc_hash_algorithm_info;
-
-static inline const tc_hash_algorithm_info* tc_hash_core_lookup(TC_hash_algorithm algorithm)
-{
-  (void)algorithm;
-  return NULL;
-}
-
-static inline TC_status tc_hash_core_init(const tc_hash_algorithm_info* info, void* context)
-{
-  (void)info;
-  (void)context;
-  return TC_ERROR;
-}
-
-static inline TC_status tc_hash_core_update(const tc_hash_algorithm_info* info, void* context,
-                                            const uint8_t* data, size_t length)
-{
-  (void)info;
-  (void)context;
-  (void)data;
-  (void)length;
-  return TC_ERROR;
-}
-
-static inline TC_status tc_hash_core_update_parts(const tc_hash_algorithm_info* info, void* context,
-                                                  const TC_bytes* parts, size_t count)
-{
-  (void)info;
-  (void)context;
-  (void)parts;
-  (void)count;
-  return TC_ERROR;
-}
-
-static inline TC_status tc_hash_core_final(const tc_hash_algorithm_info* info, void* context,
-                                           uint8_t* digest)
-{
-  (void)info;
-  (void)context;
-  (void)digest;
-  return TC_ERROR;
-}
-#endif
 #endif
 
 #if TC_HAS_SHAKE256_DIGEST

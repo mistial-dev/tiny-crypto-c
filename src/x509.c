@@ -20,7 +20,7 @@
 #include "hash_info_internal.h"
 #include "pki_signature_oid_internal.h"
 #include "der_bits_internal.h"
-#include <tiny_crypto/mldsa.h>
+#include "mldsa_internal.h"
 #include <string.h>
 
 #if TC_X509_NEEDS_GENERAL_READER
@@ -706,11 +706,11 @@ static TC_TLV_result signature_format(const TC_X509_certificate* certificate)
 #if TC_ENABLE_ML_DSA
   /* Signature sizes of FIPS 204 section 4, Table 2. */
   case TC_PKI_SIGNATURE_ML_DSA_44:
-    return certificate->signature.length == TC_MLDSA44_SIGNATURE_BYTES ? TC_TLV_OK : TC_TLV_INVALID;
   case TC_PKI_SIGNATURE_ML_DSA_65:
-    return certificate->signature.length == TC_MLDSA65_SIGNATURE_BYTES ? TC_TLV_OK : TC_TLV_INVALID;
-  case TC_PKI_SIGNATURE_ML_DSA_87:
-    return certificate->signature.length == TC_MLDSA87_SIGNATURE_BYTES ? TC_TLV_OK : TC_TLV_INVALID;
+  case TC_PKI_SIGNATURE_ML_DSA_87: {
+    const size_t bytes = tc_mldsa_encoded_sizes(tc_pki_signature_mldsa_set(info.kind)).signature;
+    return certificate->signature.length == bytes ? TC_TLV_OK : TC_TLV_INVALID;
+  }
 #endif
   default:
     return TC_TLV_OK;

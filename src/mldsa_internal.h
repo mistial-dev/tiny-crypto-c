@@ -23,6 +23,24 @@ static inline unsigned tc_mldsa_key_parameter_set(TC_key_type type)
   return type == TC_KEY_ML_DSA_87 ? 87 : 0;
 }
 
+/* Encoded sizes of a parameter set in bytes (FIPS 204 section 4, Table 2), zero
+ * for an unknown set. */
+typedef struct {
+  uint16_t public_key;
+  uint16_t signature;
+} tc_mldsa_sizes;
+
+static inline tc_mldsa_sizes tc_mldsa_encoded_sizes(unsigned parameter_set)
+{
+  if (parameter_set == 44)
+    return (tc_mldsa_sizes){TC_MLDSA44_PUBLIC_KEY_BYTES, TC_MLDSA44_SIGNATURE_BYTES};
+  if (parameter_set == 65)
+    return (tc_mldsa_sizes){TC_MLDSA65_PUBLIC_KEY_BYTES, TC_MLDSA65_SIGNATURE_BYTES};
+  if (parameter_set == 87)
+    return (tc_mldsa_sizes){TC_MLDSA87_PUBLIC_KEY_BYTES, TC_MLDSA87_SIGNATURE_BYTES};
+  return (tc_mldsa_sizes){0, 0};
+}
+
 #if TC_ENABLE_ML_DSA
 #include "keccak_internal.h"
 
