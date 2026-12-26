@@ -30,7 +30,7 @@ HMAC, HKDF, GlobalPlatform secure channels and OSDP Secure Channel.
 ## Quick Start
 
 Save this as `hash.py`. Run `python hash.py /absolute/path/to/libtiny-crypto-c-ffi.so`
-with the path to your trusted ABI 3 shared library built with SHA-256 enabled.
+with the path to your trusted ABI 4 shared library built with SHA-256 enabled.
 
 ```python
 import sys

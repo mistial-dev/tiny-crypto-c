@@ -28,7 +28,7 @@ extern "C" {
 #endif
 
 /** The host ABI follows the release major. Check it before passing records. */
-#define TC_FFI_ABI_VERSION UINT32_C(3)
+#define TC_FFI_ABI_VERSION UINT32_C(4)
 
 /** Function results use int32_t. The enum only names the numeric values. */
 enum {

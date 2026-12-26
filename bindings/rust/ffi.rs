@@ -1206,11 +1206,11 @@ pub mod constants {
     /// Check available evidence and inspect revocation_checked for gaps before accepting a path.
     pub const VALIDATION_REVOCATION_WHEN_AVAILABLE: i32 = 1;
     /// The major component of the native library version.
-    pub const VERSION_MAJOR: i32 = 3;
+    pub const VERSION_MAJOR: i32 = 4;
     /// The minor component of the native library version.
     pub const VERSION_MINOR: i32 = 0;
     /// The patch component of the native library version.
-    pub const VERSION_PATCH: i32 = 1;
+    pub const VERSION_PATCH: i32 = 0;
     /// CertPathControls overrides the anchor certificate name constraints.
     pub const X509_ANCHOR_REPLACED_NAMES: i32 = 4;
     /// CertPathControls overrides the path length in basicConstraints.
@@ -2424,7 +2424,7 @@ pub const TC_FFI_PIV_PEER_BYTES: u32 = 316;
 pub const TC_FFI_PIV_POLICY_BYTES: u32 = 14;
 
 /// Expected host ABI major version. Check it before sharing records.
-pub const TC_FFI_ABI_VERSION: u32 = 3;
+pub const TC_FFI_ABI_VERSION: u32 = 4;
 
 unsafe extern "C" {
     /// Update a raw CRC register. Keep it disjoint from input. A failed call

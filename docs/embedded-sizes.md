@@ -40,9 +40,9 @@ Nothing here ran on a board, and nothing measures speed.
 | SCP03 host and card (`examples/scp03_exchange.c`)               |   9,976 |               100 |      1,024 | 1,168 |
 | OSDP Secure Channel (`examples/osdp_sc_exchange.c`)             |   5,188 |               601 |          0 | 1,880 |
 | PIV secure messaging CS2, handshake and message                 |  23,636 |               388 |      2,004 | 1,696 |
-| X.509 path validation, P-256 (`examples/x509_client.c`)         | 105,716 |             1,299 |      9,912 | 3,072 |
-| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  50,356 |             1,299 |      9,912 | 3,072 |
-| PIV card read and check (`piv` target)                          | 196,760 |                44 |          - |     - |
+| X.509 path validation, P-256 (`examples/x509_client.c`)         | 105,724 |             1,299 |      9,912 | 3,080 |
+| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  50,364 |             1,299 |      9,912 | 3,080 |
+| PIV card read and check (`piv` target)                          | 196,772 |                44 |          - |     - |
 
 <!-- /sizes:rp2350-arm -->
 
@@ -77,9 +77,9 @@ The RP2350 also has two Hazard3 RISC-V cores. The script supports them with
 | SCP03 host and card (`examples/scp03_exchange.c`)               |   9,972 |               100 |      1,024 | 1,168 |
 | OSDP Secure Channel (`examples/osdp_sc_exchange.c`)             |   5,200 |               601 |          0 | 1,880 |
 | PIV secure messaging CS2, handshake and message                 |  23,632 |               388 |      2,004 | 1,696 |
-| X.509 path validation, P-256 (`examples/x509_client.c`)         | 105,720 |             1,299 |      9,912 | 3,072 |
-| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  50,364 |             1,299 |      9,912 | 3,072 |
-| PIV card read and check (`piv` target)                          | 196,760 |                44 |          - |     - |
+| X.509 path validation, P-256 (`examples/x509_client.c`)         | 105,732 |             1,299 |      9,912 | 3,080 |
+| The same, comparing ASCII names only (`TC_X509_NAME_UNICODE=0`) |  50,376 |             1,299 |      9,912 | 3,080 |
+| PIV card read and check (`piv` target)                          | 196,780 |                44 |          - |     - |
 
 <!-- /sizes:stm32wb55 -->
 

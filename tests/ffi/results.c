@@ -548,7 +548,7 @@ TC_TEST(result_codes)
       {TC_RESULT_SOURCE_ERROR, 21},
       {TC_RESULT_REVOCATION_UNKNOWN, 22},
   };
-  munit_assert_uint32(TC_FFI_ABI_VERSION, ==, 3);
+  munit_assert_uint32(TC_FFI_ABI_VERSION, ==, 4);
   munit_assert_int(TC_FFI_STATE, ==, 6);
   munit_assert_int(TC_FFI_AUTH, ==, 7);
   for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i)

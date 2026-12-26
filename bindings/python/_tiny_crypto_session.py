@@ -10,7 +10,7 @@ from os import fspath
 from threading import RLock
 
 
-ABI_VERSION = 3
+ABI_VERSION = 4
 """Native ABI version checked before resolving protocol operations."""
 
 
