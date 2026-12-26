@@ -548,6 +548,21 @@ static void crl_selection_init(revocation_fixture* f, const tc_pki_tree_workspac
                        &selection->selected, &f->signer, &f->provider,
                        &(tc_x509_crl_decode){&f->limits, tree, &f->names, NULL, 0}),
                    ==, TC_TLV_OK);
+  /* A delta without cRLNumber cannot be combined with its base. */
+  if ((f->crl_info.present & TC_X509_CRL_EXT_NUMBER) &&
+      !(f->crl_info.present & TC_X509_CRL_EXT_DELTA)) {
+    TC_X509_crl_extensions unnumbered = f->crl_info;
+    unnumbered.present |= TC_X509_CRL_EXT_DELTA;
+    unnumbered.present &= ~(unsigned)TC_X509_CRL_EXT_NUMBER;
+    unnumbered.critical |= TC_X509_CRL_EXT_DELTA;
+    unnumbered.base_number = f->crl_info.number;
+    const tc_x509_crl_selected pair = {&f->parsed, &f->crl_info, &f->parsed, &unnumbered};
+    munit_assert_int(tc_x509_crl_selected_authenticate(
+                         &pair, &f->signer, &f->provider,
+                         &(tc_x509_crl_decode){&f->limits, tree, &f->names, NULL, 0}),
+                     ==, TC_TLV_INVALID);
+    *tree->work = WORK_BUDGET;
+  }
   TC_bytes oids[EXTENSION_CAPACITY];
   munit_assert_int(tc_x509_crl_selected_lookup(
                        &selection->selected, &selection->target,

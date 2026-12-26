@@ -1511,9 +1511,10 @@ TC_TEST(delta_pairing)
     AKID_MISSING,
     AKID_SAME,
     AKID_DIFFERENT,
+    NUMBER_MISSING,
     UNKNOWN_CRITICAL
   };
-  const int expected[] = {0, 1, 0, 0, 0, 1, 0, 0, 1, 0};
+  const int expected[] = {0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 1};
   const uint8_t idp[] = {0x30, 3, 0x84, 1, 0xff}, other_idp[] = {0x30, 3, 0x81, 1, 0xff};
   const uint8_t key[] = {1}, other_key[] = {2}, unknown[] = {0x55, 0x1d, 127};
   for (unsigned change = ISSUER_DIFFERENT; change <= UNKNOWN_CRITICAL; ++change) {
@@ -1559,6 +1560,10 @@ TC_TEST(delta_pairing)
         b.authority.key_identifier = change == AKID_SAME ? a.authority.key_identifier
                                                          : (TC_bytes){other_key, sizeof other_key};
       }
+      break;
+    /* The caller decides what a delta without cRLNumber means. */
+    case NUMBER_MISSING:
+      b.present &= ~TC_X509_CRL_EXT_NUMBER;
       break;
     case UNKNOWN_CRITICAL:
       b.unknown_critical_oid = (TC_bytes){unknown, sizeof unknown};

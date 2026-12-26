@@ -285,12 +285,12 @@ Not checked:
 - Internal names under an unregistered top-level domain, and reserved IP addresses, which need the
   IANA registries (sections 1.6.1 and 7.1.2.7.12).
 - The Punycode content of `xn--` labels.
-- Subject attributes other than the common name, their encoding, and `certificatePolicies` of CA
-  certificates.
+- Subject names of CA certificates, subject attributes other than the common name in the server
+  certificate, and `certificatePolicies` of CA certificates.
 - `authorityInformationAccess` and `cRLDistributionPoints`, certificate transparency timestamps and
   serial number entropy.
-- The root's serial number, signature and validity period beyond the RFC 5280 checks. The anchor
-  record does not keep them.
+- The root's serial number, signature, issuer name and unique identifiers, and its validity period
+  beyond the RFC 5280 checks. The anchor record keeps only the validity period.
 - A CA without `extendedKeyUsage` passes, since a cross-certificate may omit it.
 - OCSP responder certificates, CRL and OCSP contents and their issuance intervals.
 - Matching the requested host name against `subjectAltName` stays with the application.
