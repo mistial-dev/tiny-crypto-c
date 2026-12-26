@@ -3862,6 +3862,26 @@ def check_piv_inventory(crypto, fixtures, trust, at):
                    PivCheckOutcome.FAILED if changed else PivCheckOutcome.PASSED)
             assert next(pairs, None) is None
 
+    # Rows 11 to 17 return the signed CHUID. This one's signingCertificateV2 names another certificate.
+    other = (fixtures.parents[2] / "cms/credential/other-certificate-chuid.bin").read_bytes()
+    parts = [other[start:start + 256] for start in range(0, len(other), 256)]
+    left = [f"{len(part) % 256:02x}" for part in parts]
+    rows = lines[3:77] + lines[106:109]
+    rows[8:15] = [f"00c00000{size} {part.hex()}{status}" for part, size, status in
+                  zip(parts, left, ["61" + size for size in left[1:]] + ["9000"])]
+    for unchecked in (False, True):
+        pairs, transport = replay(rows)
+        with crypto.piv_link(transport, exchanges=100) as link:
+            link.select(PivApplication.TWIC)
+            report = link.prove_keys(
+                PivProofKeys.CARD_AUTHENTICATION, PivKeyPolicy(at, CardProfile.TWIC_NEXGEN),
+                [PivRequirementCheck(PivCheckKind.KEY_PROOF, 0x9e),
+                 PivRequirementCheck(PivCheckKind.CHUID)], trust,
+                entropy=lambda n: bytes(0x5a ^ i for i in range(n)),
+                allow_unchecked_signing_certificate=unchecked)
+            expect("signing-certificate key proof", report.accepted, unchecked)
+            assert next(pairs, None) is None
+
 
 def check_nexgen_validation(crypto, *, card_only):
     from datetime import datetime, timezone

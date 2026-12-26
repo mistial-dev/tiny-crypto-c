@@ -163,6 +163,11 @@ internal static unsafe partial class Program
         string path = Path.Combine(Environment.GetEnvironmentVariable("TC_VALIDATION_VECTORS"),
             "twic", "synthetic", "nexgen", "apdu-contact.txt");
         string[] lines = File.ReadAllLines(path);
+        static int Entropy(Span<byte> output)
+        {
+            for (int i = 0; i < output.Length; i++) output[i] = (byte)(0x5a ^ i);
+            return output.Length;
+        }
         int cursor = 3;
         int Replay(ReadOnlySpan<byte> command, Span<byte> output)
         {
@@ -193,13 +198,28 @@ internal static unsafe partial class Program
             link.Select(PivApplication.Twic, scratch);
             var report = link.ProveKeys(PivProofKeys.CardAuthentication,
                 new PivKeyPolicy(at, CardProfile.TwicNexgen), [new(PivCheckKind.KeyProof, 0x9e)], trust,
-                entropy: output =>
-                {
-                    for (int i = 0; i < output.Length; i++) output[i] = (byte)(0x5a ^ i);
-                    return output.Length;
-                });
+                entropy: Entropy);
             Require(cursor == 109 && report.Accepted && report.FirstMatches[0]?.Outcome == PivCheckOutcome.Passed,
                 "Synthetic 9E proof.");
+        }
+        // Rows 11 to 17 return the signed CHUID. This one's signingCertificateV2 names another certificate.
+        byte[][] parts = [.. File.ReadAllBytes(Path.Combine(Environment.GetEnvironmentVariable("TC_VALIDATION_VECTORS"),
+            "cms", "credential", "other-certificate-chuid.bin")).Chunk(256)];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            string status = i + 1 < parts.Length ? $"61{parts[i + 1].Length % 256:x2}" : "9000";
+            lines[11 + i] = $"00c00000{parts[i].Length % 256:x2} {Convert.ToHexString(parts[i])}{status}";
+        }
+        foreach (bool allow in new[] { false, true })
+        {
+            cursor = 3;
+            using var link = new PivLink(Replay, 100);
+            link.Select(PivApplication.Twic, scratch);
+            var report = link.ProveKeys(PivProofKeys.CardAuthentication,
+                new PivKeyPolicy(at, CardProfile.TwicNexgen),
+                [new(PivCheckKind.KeyProof, 0x9e), new(PivCheckKind.Chuid)], trust,
+                entropy: Entropy, allowUncheckedSigningCertificate: allow);
+            Require(cursor == 109 && report.Accepted == allow, "Signing-certificate key proof.");
         }
     }
 
