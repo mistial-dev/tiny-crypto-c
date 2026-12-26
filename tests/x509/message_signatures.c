@@ -11,6 +11,7 @@
 #include "test_util.h"
 #include "../support/eddsa_x509_fixtures.h"
 #include "../support/mldsa_x509_fixtures.h"
+#include "../support/mldsa_cms_x509_fixtures.h"
 #include <tiny_crypto/cms.h>
 #include <tiny_crypto/hash.h>
 #include <tiny_crypto/cms_validation.h>
@@ -431,26 +432,95 @@ TC_TEST(cms_signers)
   return MUNIT_OK;
 }
 
+static const uint8_t data_oid[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 7, 1};
+
+/* Build the signer's path for encoded under item's anchor. */
+static TC_X509_path_status cms_path_status(const algorithm_case* item, TC_bytes encoded,
+                                           const TC_bytes* parts, size_t count)
+{
+  setup();
+  static ocsp_revocation trust;
+  ocsp_revocation_init(&trust, &fixture, item->ca, &item->ca, 1, NULL, 0, evaluated_at);
+  TC_CMS_path_options options = {0};
+  options.path = trust.signer;
+  options.max_candidates = 4;
+  options.max_candidate_bytes = 4 * OCSP_FILE_CAPACITY;
+  options.verification = policy;
+  TC_bytes indexed[4];
+  uint8_t signature[128], signed_digest[TC_CMS_SIGNED_DIGEST_BYTES];
+  const TC_CMS_path_workspace workspace = {
+      fixture.workspace, trust.search,     indexed,       4,
+      signature,         sizeof signature, signed_digest, sizeof signed_digest};
+  const TC_CMS_validation_request request = {encoded, 0,     {data_oid, sizeof data_oid},
+                                             parts,   count, {NULL, 0}};
+  TC_X509_search_report report;
+  size_t work = WORK;
+  return TC_CMS_signed_data_path_build(&request, &trust.source, &options, &workspace, &work,
+                                       &report);
+}
+
+/* RFC 9882 section 3.3 for ML-DSA and RFC 8419 section 3.2 for EdDSA. */
+TC_TEST(cms_digests)
+{
+  const TC_bytes raw = {content, sizeof content};
+  algorithm_case item = cases[2];
+  item.ca = (TC_bytes){mldsa44_digest_ca, sizeof mldsa44_digest_ca};
+  item.leaf = (TC_bytes){mldsa44_digest_leaf, sizeof mldsa44_digest_leaf};
+  const struct {
+    TC_bytes encoded;
+    TC_X509_signature_result signer;
+    TC_X509_path_status path;
+  } runs[] = {
+      /* Without signed attributes the digestAlgorithm has no meaning. */
+      {SPAN(mldsa44_digest_cms_direct_sha1), TC_X509_SIGNATURE_VALID, TC_X509_PATH_VALID},
+      {SPAN(mldsa44_digest_cms_direct_sha256), TC_X509_SIGNATURE_VALID, TC_X509_PATH_VALID},
+      {SPAN(mldsa44_digest_cms_direct_sha3), TC_X509_SIGNATURE_VALID, TC_X509_PATH_VALID},
+      /* id-shake256 takes absent parameters, and id-shake256-len is Ed448's. */
+      {SPAN(mldsa44_digest_cms_shake), TC_X509_SIGNATURE_VALID, TC_X509_PATH_VALID},
+      {SPAN(mldsa44_digest_cms_shake_parameters), TC_X509_SIGNATURE_INVALID, TC_X509_PATH_INVALID},
+      {SPAN(mldsa44_digest_cms_shake_length), TC_X509_SIGNATURE_INVALID, TC_X509_PATH_INVALID}};
+  for (size_t i = 0; i < sizeof runs / sizeof *runs; ++i) {
+    setup();
+    const message_view view = read_message(&item, runs[i].encoded);
+    munit_assert_int(
+        verify_signer(&view, &view.certificate.public_key, raw, 0, TC_CMS_CONTENT_RAW, WORK), ==,
+        item.enabled ? runs[i].signer : TC_X509_SIGNATURE_UNSUPPORTED);
+    /* Without ML-DSA the SHA-1 rule rejects the first run before its algorithm. */
+    const TC_X509_path_status disabled = i ? TC_X509_PATH_UNSUPPORTED : TC_X509_PATH_INVALID;
+    munit_assert_int(cms_path_status(&item, runs[i].encoded, NULL, 0), ==,
+                     item.enabled ? runs[i].path : disabled);
+  }
+  /* RFC 8419 keeps the digestAlgorithm of an EdDSA signer without signed
+   * attributes. The signature covers the content alone, so only the two
+   * digestAlgorithm fields change here. */
+  const algorithm_case* ed25519 = &cases[0];
+  if (ed25519->enabled) {
+    setup();
+    static uint8_t renamed[2048];
+    static const uint8_t sha512[] = {0x60, 0x86, 0x48, 1, 0x65, 3, 4, 2, 3};
+    unsigned changed = 0;
+    munit_assert_size(ed25519->direct.length, <=, sizeof renamed);
+    memcpy(renamed, ed25519->direct.data, ed25519->direct.length);
+    for (size_t i = 0; i + sizeof sha512 <= ed25519->direct.length; ++i)
+      if (!memcmp(renamed + i, sha512, sizeof sha512)) {
+        renamed[i + sizeof sha512 - 1] = 1; /* id-sha256 */
+        ++changed;
+      }
+    munit_assert_uint(changed, ==, 2);
+    const message_view view = read_message(ed25519, (TC_bytes){renamed, ed25519->direct.length});
+    munit_assert_int(
+        verify_signer(&view, &view.certificate.public_key, raw, 0, TC_CMS_CONTENT_RAW, WORK), ==,
+        TC_X509_SIGNATURE_INVALID);
+  }
+  return MUNIT_OK;
+}
+
 TC_TEST(cms_paths)
 {
   const TC_bytes detached[] = {{content, 2}, {content + 2, sizeof content - 2}};
   const TC_bytes short_content[] = {{content, 2}};
-  static const uint8_t data_oid[] = {0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 1, 7, 1};
   for (size_t i = 0; i < CASE_COUNT; ++i) {
     const algorithm_case* item = &cases[i];
-    setup();
-    static ocsp_revocation trust;
-    ocsp_revocation_init(&trust, &fixture, item->ca, &item->ca, 1, NULL, 0, evaluated_at);
-    TC_CMS_path_options options = {0};
-    options.path = trust.signer;
-    options.max_candidates = 4;
-    options.max_candidate_bytes = 4 * OCSP_FILE_CAPACITY;
-    options.verification = policy;
-    TC_bytes indexed[4];
-    uint8_t signature[128], signed_digest[TC_CMS_SIGNED_DIGEST_BYTES];
-    const TC_CMS_path_workspace workspace = {
-        fixture.workspace, trust.search,     indexed,       4,
-        signature,         sizeof signature, signed_digest, sizeof signed_digest};
     const struct {
       TC_bytes encoded;
       const TC_bytes* parts;
@@ -464,13 +534,8 @@ TC_TEST(cms_paths)
     for (size_t j = 0; j < sizeof runs / sizeof *runs; ++j) {
       if (!runs[j].encoded.length)
         continue;
-      const TC_CMS_validation_request request = {
-          runs[j].encoded, 0, {data_oid, sizeof data_oid}, runs[j].parts, runs[j].count, {NULL, 0}};
-      TC_X509_search_report report;
-      size_t work = WORK;
-      const TC_X509_path_status status = TC_CMS_signed_data_path_build(
-          &request, &trust.source, &options, &workspace, &work, &report);
-      munit_assert_int(status, ==, item->enabled ? runs[j].expected : TC_X509_PATH_UNSUPPORTED);
+      munit_assert_int(cms_path_status(item, runs[j].encoded, runs[j].parts, runs[j].count), ==,
+                       item->enabled ? runs[j].expected : TC_X509_PATH_UNSUPPORTED);
     }
   }
   return MUNIT_OK;
@@ -485,6 +550,7 @@ int main(int argc, char** argv)
                        {"/ocsp", ocsp, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                        {"/cms-signers", cms_signers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                        {"/cms-paths", cms_paths, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+                       {"/cms-digests", cms_digests, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                        {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/x509/message-signatures", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);
