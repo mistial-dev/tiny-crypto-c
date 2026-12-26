@@ -43,6 +43,7 @@ foreach(target consumer_cpp consumer_example_cpp)
   set_target_properties(${target} PROPERTIES CXX_STANDARD 11
     CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
   if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(${target} PRIVATE -fno-exceptions -fno-rtti)
+    # Reject C-only syntax that MSVC does not accept in C++.
+    target_compile_options(${target} PRIVATE -fno-exceptions -fno-rtti -pedantic-errors)
   endif()
 endforeach()
