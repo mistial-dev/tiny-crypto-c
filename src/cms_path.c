@@ -45,6 +45,7 @@ static int cms_content_digest_rejected(const tc_cms_signer_search* trust)
 {
   TC_hash_algorithm hash;
   return !(trust->options->flags & TC_X509_PATH_ALLOW_SHA1) &&
+         !tc_cms_signer_digest_ignored(trust->signer) &&
          tc_pki_hash_algorithm_profile(&trust->signer->digest_algorithm,
                                        tc_cms_envelope_profile(trust->policy),
                                        &hash) == TC_TLV_OK &&
@@ -111,7 +112,8 @@ static TC_X509_path_status cms_signer_find(const tc_cms_candidates* candidates,
 {
   if (!search || !search->signer || !search->path_source || !search->options ||
       !search->signature || !search->validation || !search->search || !search->content_type.data ||
-      !search->content_type.length || !search->digest.data || !search->digest.length ||
+      !search->content_type.length || !search->digest.data ||
+      (!search->digest.length && !tc_cms_signer_digest_ignored(search->signer)) ||
       !tc_cms_verification_policy_valid(search->policy))
     return TC_X509_PATH_ERROR;
   const cms_signer_filter filter = {search->signer, tc_cms_envelope_profile(search->policy),
@@ -446,18 +448,24 @@ static TC_X509_path_status cms_signed_data_path_build(const TC_CMS_validation_re
     if (result != TC_TLV_OK)
       return tc_x509_path_status(result);
   }
+  /* An ignored digestAlgorithm leaves only the set to parse. */
+  const int needs_digest = !tc_cms_signer_digest_ignored(&signer);
   result = tc_cms_digest_algorithms_profile(data.digest_algorithms, envelope,
-                                            &signer.digest_algorithm, limits, &tree, &algorithm);
+                                            needs_digest ? &signer.digest_algorithm : NULL, limits,
+                                            &tree, &algorithm);
   if (result != TC_TLV_OK)
     return tc_x509_path_status(result);
   const unsigned hashes =
       select_hashes ? TC_CMS_SIGNED_DATA_PATH_HASH_ALGORITHMS : TC_CMS_VERIFY_ALL_HASHES;
-  const size_t digest_bytes = tc_cms_digest_length(algorithm);
-  if (!tc_cms_verify_hash_selected(algorithm, hashes) || !tc_hash_available(algorithm) ||
-      !digest_bytes)
-    return TC_X509_PATH_UNSUPPORTED;
-  result = cms_signed_content_digest(&data, detached_content, detached_count, algorithm, envelope,
-                                     limits, &tree, digest);
+  size_t digest_bytes = 0;
+  if (needs_digest) {
+    digest_bytes = tc_cms_digest_length(algorithm);
+    if (!tc_cms_verify_hash_selected(algorithm, hashes) || !tc_hash_available(algorithm) ||
+        !digest_bytes)
+      return TC_X509_PATH_UNSUPPORTED;
+    result = cms_signed_content_digest(&data, detached_content, detached_count, algorithm, envelope,
+                                       limits, &tree, digest);
+  }
   const TC_CMS_signer_path_request signer_request = {
       &signer, data.content_type, {digest, digest_bytes}, data.certificates, selected};
   /* A signature over the content needs it in whole parts (RFC 8419 section

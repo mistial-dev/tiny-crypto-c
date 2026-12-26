@@ -8,10 +8,27 @@
 #include "cms_digest_internal.h"
 
 typedef struct {
+  /* TC_HASH_UNKNOWN when the signature needs no content digest. */
   TC_hash_algorithm content_hash;
   TC_signature_algorithm signature; /* unused when message_signature is set */
   int message_signature;            /* EdDSA and ML-DSA: the provider takes the message */
 } tc_cms_signature_algorithm;
+
+/* 1 when the digestAlgorithm of signer has no meaning: ML-DSA without signed
+ * attributes, where RFC 9882 section 3.3 has verifiers ignore it. RFC 8419
+ * section 3.2 keeps it for EdDSA. */
+static inline int tc_cms_signer_digest_ignored(const TC_CMS_signer_info* signer)
+{
+#if TC_ENABLE_ML_DSA
+  const tc_pki_signature_kind kind =
+      tc_pki_signature_oid_classify(signer->signature_algorithm.oid).kind;
+  return !signer->signed_attributes.length && kind >= TC_PKI_SIGNATURE_ML_DSA_44 &&
+         kind <= TC_PKI_SIGNATURE_ML_DSA_87;
+#else
+  (void)signer;
+  return 0;
+#endif
+}
 
 #if TC_CMS_HAS_MESSAGE_SIGNATURES
 #if TC_ENABLE_ED25519 || TC_ENABLE_ED448
@@ -47,14 +64,14 @@ static inline TC_TLV_result tc_cms_eddsa_resolve(const TC_CMS_signer_info* signe
  * are absent. Beside signed attributes the digest is one that Table 1 lists
  * for the parameter set and this library hashes: SHA-256 (ML-DSA-44), SHA-384
  * (44 and 65), SHA-512 or id-shake256 (all). Without them the digestAlgorithm
- * content is ignored, and content_hash names a digest that is always built. */
+ * is ignored and no content digest is needed. */
 static inline TC_TLV_result tc_cms_mldsa_resolve(const TC_CMS_signer_info* signer,
                                                  const TC_X509_public_key* key,
                                                  TC_TLV_profile profile, tc_pki_signature_kind kind,
                                                  tc_cms_signature_algorithm* out)
 {
   const unsigned set = (unsigned)kind - TC_PKI_SIGNATURE_ML_DSA_44;
-  TC_hash_algorithm hash = TC_HASH_SHAKE256_512;
+  TC_hash_algorithm hash = TC_HASH_UNKNOWN;
   if (signer->signature_algorithm.parameters.length ||
       (unsigned)key->type - TC_KEY_ML_DSA_44 != set)
     return TC_TLV_INVALID;

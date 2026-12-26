@@ -497,9 +497,10 @@ TC_X509_signature_result tc_cms_signer_verify_hashes(
   if (!(algorithm.message_signature ? request->provider->verify != NULL
                                     : request->provider->verify_digest != NULL))
     return TC_X509_SIGNATURE_UNSUPPORTED;
+  const int needs_digest = !tc_cms_signer_digest_ignored(request->signer);
   if ((request->signer->signed_attributes.length && !algorithm.message_signature &&
        !tc_cms_verify_hash_selected(algorithm.signature.hash, hashes)) ||
-      (kind != TC_CMS_VERIFY_DIGEST &&
+      (needs_digest && kind != TC_CMS_VERIFY_DIGEST &&
        !tc_cms_verify_hash_selected(algorithm.content_hash, hashes)))
     return TC_X509_SIGNATURE_UNSUPPORTED;
 #if TC_CMS_HAS_MESSAGE_SIGNATURES
@@ -523,7 +524,7 @@ TC_X509_signature_result tc_cms_signer_verify_hashes(
   }
 #endif
 #if TC_CMS_NEEDS_VERIFY_CONTENT
-  if (kind != TC_CMS_VERIFY_DIGEST) {
+  if (needs_digest && kind != TC_CMS_VERIFY_DIGEST) {
     const size_t digest_bytes = tc_cms_digest_length(algorithm.content_hash);
     if (!digest_bytes)
       return TC_X509_SIGNATURE_UNSUPPORTED;
@@ -537,7 +538,7 @@ TC_X509_signature_result tc_cms_signer_verify_hashes(
     digest = (TC_bytes){digest_scratch, digest_bytes};
   } else
 #endif
-  {
+      if (needs_digest) {
     checked = tc_cms_content_digest_length_check(algorithm.content_hash, digest);
     if (checked != TC_TLV_OK)
       return tc_pki_signature_error(checked);
