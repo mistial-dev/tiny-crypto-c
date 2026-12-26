@@ -5812,6 +5812,11 @@ class Crypto:
         the member as revoked, with the earliest revocation when several apply.
         A member with noRevAvail (RFC 9608) is skipped and reported in
         not_available_index, unless require_no_rev_avail_evidence is true.
+
+        A member that its OCSP responder reports unknown, with no covering CRL,
+        raises ValidationError with Status.REVOCATION_UNKNOWN. A revoked member
+        outranks it. trust.max_depth and trust.initial_policies must be unset,
+        else ValueError.
         """
         if not isinstance(delta, DeltaPolicy):
             raise TypeError("expected DeltaPolicy")

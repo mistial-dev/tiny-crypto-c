@@ -3817,6 +3817,9 @@ def check_civ_initial_policies(crypto):
         rejects(ValueError, check, other, malformed)
     rejects(ValueError, crypto.check_path_revocation, [other], 0,
             replace(trust, initial_policies=[mine]), at)
+    # Path revocation takes a validated path, so a depth limit has no use.
+    rejects(ValueError, crypto.check_path_revocation, [other], 0,
+            replace(trust, max_depth=0), at)
 
 
 def check_validation(crypto, full):

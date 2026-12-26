@@ -153,7 +153,7 @@ FIELD_DOCS = {
     "purpose": "Intended use of the target certificate.",
     "remaining": "Work units left after the operation.",
     "response": "Card reply data, excluding the status word.",
-    "revocation": "Evidence policy, 0 for required and 1 for when available.",
+    "revocation": "Evidence policy, 0 for required, 1 for when available and 2 for required for all.",
     "revocation_checked": "Whether revocation evidence was checked during validation.",
     "role": "Local endpoint, host or card.",
     "sdin": "Security domain identification number.",

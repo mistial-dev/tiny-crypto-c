@@ -955,6 +955,12 @@ impl Trust<'_> {
     /// A listing in the newest CRL of any key that shares the issuer name, in
     /// any applicable scope, reports the member as revoked, with the earliest
     /// revocation when several apply.
+    ///
+    /// # Errors
+    /// A member that its OCSP responder reports unknown, with no covering CRL,
+    /// gives `TC_FFI_REVOCATION_UNKNOWN`. A revoked member outranks it.
+    /// A set [Trust::max_depth] or [Trust::initial_policies] gives
+    /// `TC_FFI_ARGUMENT`.
     pub fn check_path_revocation(
         &self,
         chain: &[&[u8]],

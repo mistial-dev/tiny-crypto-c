@@ -1782,7 +1782,7 @@ pub struct TC_FFI_trust {
     pub minute: u32,
     /// Seconds past the minute.
     pub second: u32,
-    /// Evidence policy, 0 for required and 1 for when available.
+    /// Evidence policy, 0 for required, 1 for when available and 2 for required for all.
     pub revocation: u32,
     /// Explicit policy exceptions, with zero selecting strict verification.
     pub compatibility: u32,
@@ -3880,6 +3880,9 @@ unsafe extern "C" {
     /// NOT_AVAILABLE. NOT_AVAILABLE means that no member is revoked and at least
     /// one carries noRevAvail (RFC 9608), with no evidence behind it. Trust
     /// revocation REQUIRED_FOR_ALL requires evidence for such a member instead.
+    /// A member that its OCSP responder reports unknown, with no covering CRL,
+    /// returns status TC_FFI_REVOCATION_UNKNOWN and leaves row unwritten. A revoked
+    /// member outranks it.
     /// Row holds 19 entries: status, certificate index (SIZE_MAX on GOOD),
     /// reasons mask, reason, has_invalidity_date, revoked_at and invalidity_date
     /// (six UTC fields each), remaining work and whether a revocation was found.

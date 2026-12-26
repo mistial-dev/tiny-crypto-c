@@ -3396,6 +3396,15 @@ fn check_civ_initial_policies(base: &std::path::Path) {
             .map(|_| ()),
         argument
     );
+    // Path revocation takes a validated path, so a depth limit has no use.
+    let mut bounded = Trust::new(roots, at);
+    bounded.max_depth = Some(0);
+    assert_eq!(
+        bounded
+            .check_path_revocation(&[&other], 0, &RevocationOptions::default())
+            .map(|_| ()),
+        argument
+    );
 }
 
 /// Signer rules replayed from tests/vectors/cms/signer.

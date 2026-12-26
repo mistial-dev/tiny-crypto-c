@@ -1357,8 +1357,11 @@ certificates the verifier should inspect.
 
 A complete check can report **revoked**. Inspect the returned status and
 the zero-based index of the affected certificate. The report includes the
-revocation time and reason. Missing evidence raises an error. Repeat the
-path and revocation checks together when the trust snapshot changes.
+revocation time and reason. Missing evidence raises an error. A certificate that its OCSP
+responder reports unknown, with no covering CRL, gives `TC_FFI_REVOCATION_UNKNOWN`
+(`Status.REVOCATION_UNKNOWN` in Python). A revoked certificate outranks it. The path is already
+validated, so a depth limit or an initial policy set in the trust gives `TC_FFI_ARGUMENT`. Repeat
+the path and revocation checks together when the trust snapshot changes.
 
 ### Verify one proof of possession
 

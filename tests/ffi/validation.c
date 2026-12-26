@@ -294,6 +294,14 @@ TC_TEST(civ_initial_policies)
   munit_assert_int(TC_FFI_x509_path_check_revocation(&civ.other, 1, 0, &civ.trust, NULL, 0, 0, 0, 0,
                                                      0, 0, FIXTURE_WORK, &civ.workspace, row, 30),
                    ==, TC_FFI_ARGUMENT);
+  /* Path revocation takes a validated path, so a depth limit has no use. */
+  civ.trust.initial_policy_count = 0;
+  civ.trust.has_max_depth = 1;
+  munit_assert_int(TC_FFI_x509_path_check_revocation(&civ.other, 1, 0, &civ.trust, NULL, 0, 0, 0, 0,
+                                                     0, 0, FIXTURE_WORK, &civ.workspace, row, 30),
+                   ==, TC_FFI_ARGUMENT);
+  civ.trust.has_max_depth = 0;
+  civ.trust.initial_policy_count = 1;
   civ.trust.revocation = 0;
   const TC_FFI_limits limits = {4096, 4096, 512, 16};
   munit_assert_int(TC_FFI_x509_path_check(&civ.workspace, 0, civ.other, &civ.trust,
