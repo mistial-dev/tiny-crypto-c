@@ -185,6 +185,8 @@ public static class NativeConstants
     public const int CredentialInvalid = -1;
     /// <summary>A resource limit was reached. Check capacities and the remaining work budget. See <c>TC_CREDENTIAL_LIMIT</c>.</summary>
     public const int CredentialLimit = -2;
+    /// <summary>An authenticated OCSP responder does not know the certificate. See <c>TC_CREDENTIAL_REVOCATION_UNKNOWN</c>.</summary>
+    public const int CredentialRevocationUnknown = 14;
     /// <summary>Revocation evidence identifies the certificate as revoked. See <c>TC_CREDENTIAL_REVOKED</c>.</summary>
     public const int CredentialRevoked = 8;
     /// <summary>A required source of data, trust or evidence is unavailable. See <c>TC_CREDENTIAL_UNAVAILABLE</c>.</summary>
@@ -767,6 +769,8 @@ public static class NativeConstants
     public const int PivReasonOversized = 11;
     /// <summary>The link lacked the access or secure messaging state required by the check. See <c>TC_PIV_REASON_RESTRICTED</c>.</summary>
     public const int PivReasonRestricted = 3;
+    /// <summary>The OCSP responder does not know the certificate. See <c>TC_PIV_REASON_REVOCATION_UNKNOWN</c>.</summary>
+    public const int PivReasonRevocationUnknown = 12;
     /// <summary>This build cannot check the algorithm, format or object. See <c>TC_PIV_REASON_UNSUPPORTED</c>.</summary>
     public const int PivReasonUnsupported = 6;
     /// <summary>Verify the global PIN. See <c>TC_PIV_REFERENCE_GLOBAL</c>.</summary>
@@ -871,6 +875,8 @@ public static class NativeConstants
     public const int ResultOk = 0;
     /// <summary>Local policy or link state prevented the request. See <c>TC_RESULT_REFUSED</c>.</summary>
     public const int ResultRefused = 6;
+    /// <summary>An authenticated OCSP responder does not know the certificate. See <c>TC_RESULT_REVOCATION_UNKNOWN</c>.</summary>
+    public const int ResultRevocationUnknown = 14;
     /// <summary>Revocation evidence identifies the certificate as revoked. See <c>TC_RESULT_REVOKED</c>.</summary>
     public const int ResultRevoked = 8;
     /// <summary>The output callback reported an error. See <c>TC_RESULT_SINK_ERROR</c>.</summary>
@@ -1221,6 +1227,10 @@ public static class NativeConstants
     public const int X509OcspInternalError = 2;
     /// <summary>The OCSP responder rejected a malformed request. See <c>TC_X509_OCSP_MALFORMED_REQUEST</c>.</summary>
     public const int X509OcspMalformedRequest = 1;
+    /// <summary>A response without a nonce is accepted and a wrong one is rejected. See <c>TC_X509_OCSP_NONCE_OPTIONAL</c>.</summary>
+    public const int X509OcspNonceOptional = 1;
+    /// <summary>An expected nonce must be echoed by the response. See <c>TC_X509_OCSP_NONCE_REQUIRED</c>.</summary>
+    public const int X509OcspNonceRequired = 0;
     /// <summary>The OCSP responder requires a signed request. See <c>TC_X509_OCSP_SIG_REQUIRED</c>.</summary>
     public const int X509OcspSigRequired = 5;
     /// <summary>The responder returned a successful OCSP envelope. Verify the response and certificate status separately. See <c>TC_X509_OCSP_SUCCESSFUL</c>.</summary>
@@ -1281,6 +1291,8 @@ public static class NativeConstants
     public const int X509RevocationRevoked = 2;
     /// <summary>Available evidence cannot establish revocation status. See <c>TC_X509_REVOCATION_UNDETERMINED</c>.</summary>
     public const int X509RevocationUndetermined = 0;
+    /// <summary>An authenticated OCSP responder does not know the certificate. It is never good. See <c>TC_X509_REVOCATION_UNKNOWN</c>.</summary>
+    public const int X509RevocationUnknown = 4;
     /// <summary>The operation failed. Check the function's input and state requirements. See <c>TC_X509_SIGNATURE_ERROR</c>.</summary>
     public const int X509SignatureError = -6;
     /// <summary>The input failed validation under the selected rules. See <c>TC_X509_SIGNATURE_INVALID</c>.</summary>
@@ -1746,6 +1758,8 @@ public static class HostConstants
     public const int RevocationRequired = 0;
     /// <summary>Require evidence for every member, including one with noRevAvail. See <c>TC_FFI_REVOCATION_REQUIRED_FOR_ALL</c>.</summary>
     public const int RevocationRequiredForAll = 2;
+    /// <summary>An authenticated OCSP responder does not know the certificate. See <c>TC_FFI_REVOCATION_UNKNOWN</c>.</summary>
+    public const int RevocationUnknown = 22;
     /// <summary>Check available evidence and inspect revocation_checked for gaps before accepting a path. See <c>TC_FFI_REVOCATION_WHEN_AVAILABLE</c>.</summary>
     public const int RevocationWhenAvailable = 1;
     /// <summary>Revocation evidence identifies the certificate as revoked. See <c>TC_FFI_REVOKED</c>.</summary>

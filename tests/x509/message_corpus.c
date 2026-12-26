@@ -68,7 +68,16 @@ static const char* ocsp(TC_bytes response, TC_bytes certificate, TC_bytes issuer
   result = TC_X509_ocsp_response_verify(&request, &fixture.workspace, &work, &report);
   if (result != TC_TLV_OK)
     return failure(result);
-  return report.status == TC_X509_REVOCATION_REVOKED ? "revoked" : "good";
+  switch (report.status) {
+  case TC_X509_REVOCATION_GOOD:
+    return "good";
+  case TC_X509_REVOCATION_REVOKED:
+    return "revoked";
+  case TC_X509_REVOCATION_UNKNOWN:
+    return "unknown";
+  default:
+    return "error";
+  }
 }
 
 /* The message carries its content, and it has one signer. */

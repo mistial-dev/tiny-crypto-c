@@ -53,8 +53,30 @@ public sealed record PathPolicy(DateTimeOffset At, ParseLimits Limits,
 /// <param name="WorkUsed">Work units charged during path processing.</param>
 public sealed record PathReport(nuint AnchorIndex, nuint[] IntermediateIndices, byte[][] Policies, nuint WorkUsed);
 
-/// <summary>Authenticated certificate status. Check revocation of delegates without nocheck.</summary>
-/// <param name="Revoked">Whether the responder reports this certificate as revoked.</param>
+/// <summary>Certificate status an authenticated responder asserted.</summary>
+public enum OcspStatus : uint
+{
+    /// <summary>The responder asserts good status.</summary>
+    Good = NativeConstants.X509RevocationGood,
+    /// <summary>The responder reports the certificate revoked.</summary>
+    Revoked = NativeConstants.X509RevocationRevoked,
+    /// <summary>The responder does not know the certificate (RFC 6960 section 2.2).</summary>
+    Unknown = NativeConstants.X509RevocationUnknown,
+}
+
+/// <summary>How a response without the expected nonce is treated.</summary>
+public enum OcspNonceMode : uint
+{
+    /// <summary>An expected nonce must be echoed by the response.</summary>
+    Required = NativeConstants.X509OcspNonceRequired,
+    /// <summary>Accept a missing nonce and reject a wrong one (RFC 9919 section 5). An older
+    /// response without a nonce can be replayed until the time checks reject it.</summary>
+    Optional = NativeConstants.X509OcspNonceOptional,
+}
+
+/// <summary>Authenticated certificate status. Accept only Good, and check revocation of
+/// delegates without nocheck.</summary>
+/// <param name="Status">Status the responder asserts.</param>
 /// <param name="ProducedAt">Signing time of the OCSP response.</param>
 /// <param name="ThisUpdate">Time at which the status was known correct.</param>
 /// <param name="NextUpdate">Next scheduled update, when present.</param>
@@ -63,7 +85,7 @@ public sealed record PathReport(nuint AnchorIndex, nuint[] IntermediateIndices, 
 /// <param name="Responder">Responder certificate information for follow-up checks.</param>
 /// <param name="ResponderNoCheck">Whether the responder advertises the OCSP no-check extension.</param>
 /// <param name="RemainingWork">Work units left after verification.</param>
-public sealed record VerifiedOcsp(bool Revoked, DateTimeOffset ProducedAt, DateTimeOffset ThisUpdate,
+public sealed record VerifiedOcsp(OcspStatus Status, DateTimeOffset ProducedAt, DateTimeOffset ThisUpdate,
     DateTimeOffset? NextUpdate, DateTimeOffset? RevokedAt, uint? Reason, byte[] Responder,
     bool ResponderNoCheck, nuint RemainingWork);
 
@@ -254,8 +276,9 @@ public sealed unsafe class PathWorkspace : IDisposable
     /// <param name="maxAgeSeconds">Maximum acceptable status age in seconds.</param>
     /// <param name="exceptions">Checks to skip for the response signature and the delegated
     /// responder's path.</param>
+    /// <param name="nonceMode">Treatment of a response without the expected nonce.</param>
     /// <returns>
-    /// Authenticated status and responder details. Check Revoked before accepting the certificate.
+    /// Authenticated status and responder details. Accept the certificate only for Good.
     /// </returns>
     /// <exception cref="ArgumentException">The evaluation time includes fractional seconds.</exception>
     /// <exception cref="ValidationException">
@@ -266,7 +289,8 @@ public sealed unsafe class PathWorkspace : IDisposable
         ReadOnlySpan<byte> issuer, DateTimeOffset at, ParseLimits limits, nuint maxResponses,
         nuint maxCertificates = 0, ReadOnlySpan<ReadOnlyMemory<byte>> candidates = default,
         ReadOnlySpan<byte> nonce = default, uint skewSeconds = 0, uint maxAgeSeconds = 0,
-        PathExceptions exceptions = PathExceptions.None)
+        PathExceptions exceptions = PathExceptions.None,
+        OcspNonceMode nonceMode = OcspNonceMode.Required)
     {
         if (at.Ticks % TimeSpan.TicksPerSecond != 0)
             throw new ArgumentException("Use whole seconds.", nameof(at));
@@ -291,16 +315,14 @@ public sealed unsafe class PathWorkspace : IDisposable
             };
             NativeBytes responder;
             Validation.Check(NativeCrypto.TC_FFI_x509_ocsp_response_verify(&job, new(reply, response.Length),
-                new(target, certificate.Length), &trust, new(random, nonce.Length), skewSeconds,
+                new(target, certificate.Length), &trust, new(random, nonce.Length), nonceMode, skewSeconds,
                 maxAgeSeconds, maxResponses, maxCertificates, limits.Native, limits.Work,
                 fields, (nuint)row.Length, &responder));
-            bool revoked = row[0] switch
-            {
-                NativeConstants.X509RevocationGood => false,
-                NativeConstants.X509RevocationRevoked => true,
-                _ => throw new InvalidOperationException("Invalid OCSP status.")
-            };
-            return new VerifiedOcsp(revoked, ParsedFields.Utc(row.AsSpan(1)), ParsedFields.Utc(row.AsSpan(7)),
+            var status = (OcspStatus)checked((uint)row[0]);
+            if (!Enum.IsDefined(status))
+                throw new InvalidOperationException("Invalid OCSP status.");
+            bool revoked = status == OcspStatus.Revoked;
+            return new VerifiedOcsp(status, ParsedFields.Utc(row.AsSpan(1)), ParsedFields.Utc(row.AsSpan(7)),
                 row[25] == 0 ? null : ParsedFields.Utc(row.AsSpan(13)),
                 revoked ? ParsedFields.Utc(row.AsSpan(19)) : null, row[27] == 0 ? null : checked((uint)row[26]),
                 new ReadOnlySpan<byte>(responder.Data, checked((int)responder.Length)).ToArray(),
@@ -327,7 +349,8 @@ internal static unsafe partial class NativeCrypto
     [LibraryImport(NativeAbi.Library)]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
     internal static partial int TC_FFI_x509_ocsp_response_verify(NativeWorkspace* job, NativeBytes response,
-        NativeBytes certificate, NativeTrust* issuer, NativeBytes nonce, uint skew, uint maxAge,
+        NativeBytes certificate, NativeTrust* issuer, NativeBytes nonce, OcspNonceMode nonceMode, uint skew,
+        uint maxAge,
         nuint maxResponses, nuint maxCertificates, Limits limits, nuint work, nuint* row,
         nuint capacity, NativeBytes* responder);
 

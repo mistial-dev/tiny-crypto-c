@@ -251,3 +251,25 @@ These results changed from `INVALID` to `UNSUPPORTED`
 
 Code that treated only `INVALID` as a rejection must reject `UNSUPPORTED` too. Neither result is a
 success. A key below 2048 bits stays `INVALID` under the default strength rule.
+
+## OCSP unknown status and nonces
+
+An authenticated OCSP "unknown" answer used to be `TC_TLV_UNSUPPORTED`, the same as an unsupported
+algorithm or missing evidence. It is now its own outcome
+([#124](https://github.com/mistial-dev/tiny-crypto-c/issues/124)):
+
+- `TC_X509_ocsp_response_verify` returns `TC_TLV_OK` with `status`
+  `TC_X509_REVOCATION_UNKNOWN`. Code that treated every `TC_TLV_OK` result other than REVOKED as
+  good must compare with `TC_X509_REVOCATION_GOOD`.
+- `TC_X509_path_check_revocation` can report `TC_X509_REVOCATION_UNKNOWN`. A covering CRL still
+  decides.
+- Credential and CMS results gain `TC_CREDENTIAL_REVOCATION_UNKNOWN` (`TC_FFI_REVOCATION_UNKNOWN`),
+  returned under every evidence policy. PIV card checks report it with
+  `TC_PIV_REASON_REVOCATION_UNKNOWN`.
+- `TC_X509_ocsp_verify_request` gained `nonce_mode`. Zero keeps a required nonce. Positional
+  initializers gain one field.
+- `TC_FFI_x509_ocsp_response_verify` takes `nonce_mode` after `nonce`.
+- Python `VerifiedOcsp.revoked` and .NET `VerifiedOcsp.Revoked` are replaced by `status`. Rust
+  `VerifiedOcsp.revoked` is replaced by `status`, and `OcspPolicy` gains `nonce_mode`.
+- Safe Rust: `CertificateStatus` gains `Unknown`, `Error` gains `RevocationUnknown` and
+  `ResponseToVerify` gains `nonce_mode`.

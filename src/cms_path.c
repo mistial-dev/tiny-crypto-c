@@ -542,6 +542,9 @@ TC_credential_status tc_cms_path_revocation_check(const TC_X509_search_report* p
     return cms_credential_error(result);
   if (checked.status == TC_X509_REVOCATION_REVOKED)
     return TC_CREDENTIAL_REVOKED;
+  /* Under every evidence rule an OCSP "unknown" is withheld acceptance. */
+  if (checked.status == TC_X509_REVOCATION_UNKNOWN)
+    return TC_CREDENTIAL_REVOCATION_UNKNOWN;
   const int covered = checked.status == TC_X509_REVOCATION_GOOD;
   /* RFC 5280 6.3.3 leaves an uncovered member UNDETERMINED. The evidence
    * rule decides whether that blocks acceptance. A member that noRevAvail

@@ -23,7 +23,7 @@ pub use derive_request::{CertIdHash, CertificateRequest};
 mod verify;
 #[cfg(tc_capability = "x509-ocsp-verify")]
 pub use verify::{
-    CertificateStatus, Delegate, ResponseToVerify, VerificationOptions, VerifiedResponse,
+    CertificateStatus, Delegate, NonceMode, ResponseToVerify, VerificationOptions, VerifiedResponse,
 };
 
 /// The name and public key of the certificate's issuer.

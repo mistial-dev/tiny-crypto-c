@@ -25,6 +25,7 @@ RESULTS = {
     "STALE": "The supplied data or revision is no longer current.",
     "STATE": "The operation cannot run in the current state.",
     "UNAVAILABLE": "A required source of data, trust or evidence is unavailable.",
+    "REVOCATION_UNKNOWN": "An authenticated OCSP responder does not know the certificate.",
     "UNSUPPORTED": "The implementation cannot process this algorithm or format.",
 }
 
@@ -381,6 +382,11 @@ DETAILS = {
     "X509_CRL_EXT_NUMBER": "The CRL includes a CRL number.",
     "X509_REVOCATION_GOOD": "Checked evidence reports the certificate as good.",
     "X509_REVOCATION_NOT_AVAILABLE": "noRevAvail exempted a certificate, so no revocation information was checked.",
+    "X509_REVOCATION_UNKNOWN": "An authenticated OCSP responder does not know the certificate. It is never good.",
+    "X509_OCSP_NONCE_REQUIRED": "An expected nonce must be echoed by the response.",
+    "X509_OCSP_NONCE_OPTIONAL": "A response without a nonce is accepted and a wrong one is rejected.",
+    "PIV_REASON_REVOCATION_UNKNOWN": "The OCSP responder does not know the certificate.",
+    "RESULT_REVOCATION_UNKNOWN": "An authenticated OCSP responder does not know the certificate.",
     "X509_REVOCATION_REVOKED": "Checked evidence identifies the certificate as revoked.",
     "X509_REVOCATION_UNDETERMINED": "Available evidence cannot establish revocation status.",
     "X509_OCSP_SUCCESSFUL": "The responder returned a successful OCSP envelope. Verify the response and certificate status separately.",

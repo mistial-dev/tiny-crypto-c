@@ -28,8 +28,8 @@ static TC_X509_trust_anchor read_issuer(void)
 }
 
 /* The embedded OCSP Valid Signer gen3 signs every content signer response.
- * An authenticated unknown status gives no decision and is UNSUPPORTED, as
- * is an unsigned tryLater response (RFC 6960 4.2.1). */
+ * An authenticated unknown status is reported as UNKNOWN. An unsigned tryLater
+ * response gives no decision and is UNSUPPORTED (RFC 6960 4.2.1). */
 TC_TEST(content_signer)
 {
   const char* suffixes[] = {"good", "revoked", "unknown"};
@@ -47,16 +47,11 @@ TC_TEST(content_signer)
     size_t work = 20000000;
     TC_X509_ocsp_report result;
     memset(&result, 0x5a, sizeof result);
-    if (i == 2) {
-      munit_assert_int(TC_X509_ocsp_response_verify(&request, &fixture.workspace, &work, &result),
-                       ==, TC_TLV_UNSUPPORTED);
-      ocsp_assert_wiped(&result);
-      continue;
-    }
     munit_assert_int(TC_X509_ocsp_response_verify(&request, &fixture.workspace, &work, &result), ==,
                      TC_TLV_OK);
-    munit_assert_int(result.status, ==,
-                     i == 1 ? TC_X509_REVOCATION_REVOKED : TC_X509_REVOCATION_GOOD);
+    const TC_X509_revocation_status expected[] = {
+        TC_X509_REVOCATION_GOOD, TC_X509_REVOCATION_REVOKED, TC_X509_REVOCATION_UNKNOWN};
+    munit_assert_int(result.status, ==, expected[i]);
     /* The OpenSSL index recorded no reason for the revoked serial. */
     munit_assert_false(result.has_reason);
     if (i == 1) {
@@ -444,12 +439,14 @@ TC_TEST(path_ocsp)
                    ==, TC_TLV_OK);
   munit_assert_int(result.status, ==, TC_X509_REVOCATION_REVOKED);
 
-  /* An authenticated unknown status and a stale response fall back to CRLs. */
+  /* A CRL decides an authenticated unknown status. Without one it is reported.
+   * A stale response falls back to CRLs. */
   munit_assert_int(check_member("target", "content_signer_unknown", 1, content_signer_at, &result),
                    ==, TC_TLV_OK);
   munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
   munit_assert_int(check_member("target", "content_signer_unknown", 0, content_signer_at, &result),
-                   ==, TC_TLV_UNSUPPORTED);
+                   ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_UNKNOWN);
   const TC_X509_time later = {2026, 10, 5, 0, 0, 0};
   munit_assert_int(check_member("target", "content_signer_revoked", 1, later, &result), ==,
                    TC_TLV_OK);

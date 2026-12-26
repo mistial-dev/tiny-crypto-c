@@ -149,7 +149,7 @@ def matches_upstream(upstream, outcome):
         return outcome.startswith("valid/") and outcome not in DETERMINED
     if upstream == "rejected":
         # A message upstream gives no positive answer for.
-        return outcome in ("invalid", "unsupported")
+        return outcome in ("invalid", "unsupported", "unknown")
     return outcome == upstream or (upstream == "invalid" and outcome == "valid/revoked")
 
 

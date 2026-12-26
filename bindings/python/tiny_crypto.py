@@ -554,8 +554,8 @@ _SIGNATURES = {
     "x509_ocsp_request_encode": (ffi.c_int32, (_STORE, ffi.c_uint32, _Span, _Span, _Span,
                                                 _Limits, ffi.c_size_t, _Workspace, _SIZE_OUT)),
     "x509_ocsp_response_verify": (ffi.c_int32, (_STORE, _Span, _Span, ffi.POINTER(_Trust),
-                                                 _Span, ffi.c_uint32, ffi.c_uint32, ffi.c_size_t,
-                                                 ffi.c_size_t, _Limits, ffi.c_size_t, _SIZE_OUT,
+                                                 _Span, ffi.c_uint32, ffi.c_uint32, ffi.c_uint32,
+                                                 ffi.c_size_t, ffi.c_size_t, _Limits, ffi.c_size_t, _SIZE_OUT,
                                                  ffi.c_size_t, ffi.POINTER(_Span))),
     "x509_path_check_revocation": (ffi.c_int32, (ffi.POINTER(_Span), ffi.c_size_t, ffi.c_size_t,
                                                 ffi.POINTER(_Trust), ffi.POINTER(_Span), ffi.c_size_t,
@@ -2715,10 +2715,30 @@ def _path_flags(policy):
     return flags | (_Native.X509_PATH_BASELINE_REQUIREMENTS if policy.baseline_requirements else 0)
 
 
-class VerifiedOcsp(NamedTuple):
-    """Authenticated status. Check responder revocation for delegates without nocheck."""
+class OcspStatus(IntEnum):
+    """Certificate status an authenticated responder asserted."""
 
-    revoked: bool
+    GOOD = _Native.X509_REVOCATION_GOOD
+    REVOKED = _Native.X509_REVOCATION_REVOKED
+    UNKNOWN = _Native.X509_REVOCATION_UNKNOWN
+    """The responder does not know the certificate (RFC 6960 section 2.2)."""
+
+
+class OcspNonceMode(IntEnum):
+    """How a response without the expected nonce is treated."""
+
+    REQUIRED = _Native.X509_OCSP_NONCE_REQUIRED
+    OPTIONAL = _Native.X509_OCSP_NONCE_OPTIONAL
+    """Accept a missing nonce and reject a wrong one (RFC 9919 section 5). An older
+    response without a nonce can be replayed until the time checks reject it."""
+
+
+class VerifiedOcsp(NamedTuple):
+    """Authenticated status. Accept a certificate only for OcspStatus.GOOD, and check
+    responder revocation for delegates without nocheck.
+    """
+
+    status: OcspStatus
     produced_at: datetime
     this_update: datetime
     next_update: Optional[datetime]
@@ -2798,28 +2818,33 @@ class PathWorkspace:
                     limits: ParseLimits, *, max_responses: int, max_certificates: int = 0,
                     candidates: Sequence[bytes] = (), nonce: bytes = b"",
                     skew_seconds: int = 0, max_age_seconds: int = 0,
-                    exceptions: PathExceptions = PathExceptions.NONE) -> VerifiedOcsp:
+                    exceptions: PathExceptions = PathExceptions.NONE,
+                    nonce_mode: OcspNonceMode = OcspNonceMode.REQUIRED) -> VerifiedOcsp:
         """Verify identity, signature and freshness using the issuer from the validated path.
 
         exceptions applies to the response signature and the delegated
-        responder's path.
+        responder's path. nonce_mode applies when nonce is not empty.
         """
+        if not isinstance(nonce_mode, OcspNonceMode):
+            raise TypeError("expected OcspNonceMode")
         trust = Trust([issuer], candidates, exceptions=exceptions)._native(at, Revocation.REQUIRED, b"", 0,
                                                     ValidationCompatibility.STRICT)
         bounds, work = _parse_limits(limits)
         row = (ffi.c_size_t * 30)()
         delegate = _Span()
         args = (ffi.byref(self._workspace), _Span.borrow(response), _Span.borrow(certificate),
-                ffi.byref(trust), _Span.borrow(nonce), _unsigned(skew_seconds, 0xffffffff),
+                ffi.byref(trust), _Span.borrow(nonce), nonce_mode, _unsigned(skew_seconds, 0xffffffff),
                 _unsigned(max_age_seconds, 0xffffffff), _unsigned(max_responses, sys.maxsize),
                 _unsigned(max_certificates, sys.maxsize), bounds, work, row, len(row), ffi.byref(delegate))
         with self._lock:
             _check_validation(self._ops["x509_ocsp_response_verify"](*args))
             signer = ffi.string_at(delegate.data, delegate.length) if delegate.length else None
-        if row[0] not in (_Native.X509_REVOCATION_REVOKED, _Native.X509_REVOCATION_GOOD):
-            raise RuntimeError("invalid OCSP status")
-        revoked = row[0] == _Native.X509_REVOCATION_REVOKED
-        return VerifiedOcsp(revoked, datetime(*row[1:7], tzinfo=timezone.utc),
+        try:
+            status = OcspStatus(row[0])
+        except ValueError:
+            raise RuntimeError("invalid OCSP status") from None
+        revoked = status is OcspStatus.REVOKED
+        return VerifiedOcsp(status, datetime(*row[1:7], tzinfo=timezone.utc),
                             datetime(*row[7:13], tzinfo=timezone.utc),
                             datetime(*row[13:19], tzinfo=timezone.utc) if row[25] else None,
                             datetime(*row[19:25], tzinfo=timezone.utc) if revoked else None,
@@ -3382,6 +3407,7 @@ class PivCheckReason(IntEnum):
     LIMIT = _Native.PIV_REASON_LIMIT
     CARD_STATUS = _Native.PIV_REASON_CARD_STATUS
     OVERSIZED = _Native.PIV_REASON_OVERSIZED
+    REVOCATION_UNKNOWN = _Native.PIV_REASON_REVOCATION_UNKNOWN
 
 
 class PivResponse(NamedTuple):

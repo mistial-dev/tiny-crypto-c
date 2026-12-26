@@ -29,6 +29,7 @@ internal static class FfiStatus
     internal const int ChecksumMismatch = 19;
     internal const int SinkError = 20;
     internal const int SourceError = 21;
+    internal const int RevocationUnknown = 22;
 
     internal static Exception Failure(int status, string operation, bool outputLimit = false) => status switch
     {

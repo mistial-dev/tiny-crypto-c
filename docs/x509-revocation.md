@@ -69,19 +69,21 @@ CRLs only. To use responses, enable `TINY_CRYPTO_ENABLE_X509_OCSP_VERIFY` or
 
 Each response is verified as by `TC_X509_ocsp_response_verify` against the member's issuer: the
 selected anchor for the first member and the previous member otherwise. The composed check verifies
-responses without a nonce. Delegate candidates come from the response's certs, then from `source`.
+responses without a nonce, in `TC_X509_OCSP_NONCE_REQUIRED` mode, so no nonce is expected.
+Delegate candidates come from the response's certs, then from `source`.
 Each delegate is validated as the last certificate of the path above its issuer, under the selected
 anchor's path controls (RFC 5937 section 3.1). That delegate path uses `search.path` as scratch, and
 a search capacity below the member's index plus one returns `TC_TLV_LIMIT`.
 
-| OCSP outcome for a member                                       | Effect                                                          |
-| --------------------------------------------------------------- | --------------------------------------------------------------- |
-| Accepted REVOKED                                                | The member is revoked.                                          |
-| Accepted GOOD                                                   | CRLs are still consulted, and a CRL listing the member wins.    |
-| GOOD from a delegate without `id-pkix-ocsp-nocheck`             | Accepted only when the CRL index proves the delegate unrevoked. |
-| REVOKED from a delegate without nocheck                         | Accepted unless the CRL index shows the delegate revoked.       |
-| Missing, malformed, unauthorized, stale, UNKNOWN or unavailable | Falls back to CRLs.                                             |
-| Delegate without nocheck and without CRL proof                  | Falls back to CRLs.                                             |
+| OCSP outcome for a member                              | Effect                                                          |
+| ------------------------------------------------------ | --------------------------------------------------------------- |
+| Accepted REVOKED                                       | The member is revoked.                                          |
+| Accepted GOOD                                          | CRLs are still consulted, and a CRL listing the member wins.    |
+| GOOD from a delegate without `id-pkix-ocsp-nocheck`    | Accepted only when the CRL index proves the delegate unrevoked. |
+| REVOKED from a delegate without nocheck                | Accepted unless the CRL index shows the delegate revoked.       |
+| Accepted UNKNOWN                                       | A CRL covering the member decides. Without one it is UNKNOWN.   |
+| Missing, malformed, unauthorized, stale or unavailable | Falls back to CRLs.                                             |
+| Delegate without nocheck and without CRL proof         | Falls back to CRLs.                                             |
 
 The nocheck rule follows RFC 6960 section 4.2.2.2.1, and a checked delegate takes one dependency
 node. Exhausted limits and argument errors stop the call. Responses must stay unchanged during the
@@ -160,6 +162,10 @@ Every non-anchor ancestor still requires revocation evidence. This handles NIST 
   reason and date. Read the invalidity date only when `has_invalidity_date` is set. For OCSP
   evidence, the date is the revocationTime and the reason is the CRLReason, or unspecified (0) when
   the response has none.
+- `TC_X509_REVOCATION_UNKNOWN`: no member is revoked, and the responder of the member at
+  `certificate_index` does not know it while no CRL covers it. `evidence` is zero. Reject the path.
+  RFC 6960 section 2.2 lets a client consult another status source, so a CRL covering the member
+  still decides.
 - `TC_X509_REVOCATION_NOT_AVAILABLE`: no member is revoked, every other member has complete
   coverage, and noRevAvail exempted the member at `certificate_index`. `evidence` is zero.
 

@@ -114,6 +114,8 @@ report_field!(
     CardStatus = TC_PIV_check_reason_TC_PIV_REASON_CARD_STATUS,
     /// The object exceeded the configured size bound.
     Oversized = TC_PIV_check_reason_TC_PIV_REASON_OVERSIZED,
+    /// The OCSP responder does not know the certificate.
+    RevocationUnknown = TC_PIV_check_reason_TC_PIV_REASON_REVOCATION_UNKNOWN,
 );
 
 report_field!(
@@ -126,6 +128,8 @@ report_field!(
     Invalid = TC_result_TC_RESULT_INVALID,
     /// Evidence records this certificate as revoked.
     Revoked = TC_result_TC_RESULT_REVOKED,
+    /// The OCSP responder does not know the certificate.
+    RevocationUnknown = TC_result_TC_RESULT_REVOCATION_UNKNOWN,
     /// Required evidence was unavailable.
     Unavailable = TC_result_TC_RESULT_UNAVAILABLE,
     /// The source or algorithm cannot support this request.

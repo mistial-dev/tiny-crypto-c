@@ -191,6 +191,8 @@ pub mod constants {
     pub const CREDENTIAL_INVALID: i32 = -1;
     /// A resource limit was reached. Check capacities and the remaining work budget.
     pub const CREDENTIAL_LIMIT: i32 = -2;
+    /// An authenticated OCSP responder does not know the certificate.
+    pub const CREDENTIAL_REVOCATION_UNKNOWN: i32 = 14;
     /// Revocation evidence identifies the certificate as revoked.
     pub const CREDENTIAL_REVOKED: i32 = 8;
     /// A required source of data, trust or evidence is unavailable.
@@ -773,6 +775,8 @@ pub mod constants {
     pub const PIV_REASON_OVERSIZED: i32 = 11;
     /// The link lacked the access or secure messaging state required by the check.
     pub const PIV_REASON_RESTRICTED: i32 = 3;
+    /// The OCSP responder does not know the certificate.
+    pub const PIV_REASON_REVOCATION_UNKNOWN: i32 = 12;
     /// This build cannot check the algorithm, format or object.
     pub const PIV_REASON_UNSUPPORTED: i32 = 6;
     /// Verify the global PIN.
@@ -877,6 +881,8 @@ pub mod constants {
     pub const RESULT_OK: i32 = 0;
     /// Local policy or link state prevented the request.
     pub const RESULT_REFUSED: i32 = 6;
+    /// An authenticated OCSP responder does not know the certificate.
+    pub const RESULT_REVOCATION_UNKNOWN: i32 = 14;
     /// Revocation evidence identifies the certificate as revoked.
     pub const RESULT_REVOKED: i32 = 8;
     /// The output callback reported an error.
@@ -1227,6 +1233,10 @@ pub mod constants {
     pub const X509_OCSP_INTERNAL_ERROR: i32 = 2;
     /// The OCSP responder rejected a malformed request.
     pub const X509_OCSP_MALFORMED_REQUEST: i32 = 1;
+    /// A response without a nonce is accepted and a wrong one is rejected.
+    pub const X509_OCSP_NONCE_OPTIONAL: i32 = 1;
+    /// An expected nonce must be echoed by the response.
+    pub const X509_OCSP_NONCE_REQUIRED: i32 = 0;
     /// The OCSP responder requires a signed request.
     pub const X509_OCSP_SIG_REQUIRED: i32 = 5;
     /// The responder returned a successful OCSP envelope. Verify the response and certificate status separately.
@@ -1287,6 +1297,8 @@ pub mod constants {
     pub const X509_REVOCATION_REVOKED: i32 = 2;
     /// Available evidence cannot establish revocation status.
     pub const X509_REVOCATION_UNDETERMINED: i32 = 0;
+    /// An authenticated OCSP responder does not know the certificate. It is never good.
+    pub const X509_REVOCATION_UNKNOWN: i32 = 4;
     /// The operation failed. Check the function's input and state requirements.
     pub const X509_SIGNATURE_ERROR: i32 = -6;
     /// The input failed validation under the selected rules.
@@ -1343,6 +1355,8 @@ pub const TC_FFI_CHECKSUM_MISMATCH: i32 = 19;
 pub const TC_FFI_SINK_ERROR: i32 = 20;
 /// The input callback reported an error.
 pub const TC_FFI_SOURCE_ERROR: i32 = 21;
+/// An authenticated OCSP responder does not know the certificate.
+pub const TC_FFI_REVOCATION_UNKNOWN: i32 = 22;
 
 /// Select SHA-1 as the digest algorithm.
 pub const TC_FFI_SHA1: u32 = 1;
@@ -3804,7 +3818,8 @@ unsafe extern "C" {
     ) -> i32;
     /// Supply one validated issuer certificate in anchors, optional responders
     /// in candidates and evaluation time in UTC. Other trust fields must be zero.
-    /// A successful call reports authenticated GOOD or REVOKED. Check the
+    /// A successful call reports authenticated GOOD, REVOKED or UNKNOWN. Only GOOD
+    /// accepts the certificate. nonce_mode takes TC_X509_ocsp_nonce_mode. Check the
     /// responder certificate for revocation when present and nocheck is clear.
     /// It borrows response or candidate bytes. Row has 30 entries: status,
     /// producedAt, thisUpdate, nextUpdate and revocationTime (six UTC fields
@@ -3819,6 +3834,7 @@ unsafe extern "C" {
         certificate: TC_FFI_bytes,
         issuer: *const TC_FFI_trust,
         nonce: TC_FFI_bytes,
+        nonce_mode: u32,
         skew: u32,
         max_age: u32,
         max_responses: usize,

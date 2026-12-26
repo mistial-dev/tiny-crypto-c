@@ -134,6 +134,8 @@ static inline int32_t ffi_result(TC_result result)
     return TC_FFI_SINK_ERROR;
   case TC_RESULT_SOURCE_ERROR:
     return TC_FFI_SOURCE_ERROR;
+  case TC_RESULT_REVOCATION_UNKNOWN:
+    return TC_FFI_REVOCATION_UNKNOWN;
   }
   return TC_FFI_ERROR;
 }

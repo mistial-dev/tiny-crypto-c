@@ -149,6 +149,14 @@ TC_TLV_result tc_x509_crl_path_resolve(const TC_bytes* chain, size_t count,
       }
       continue;
     }
+    if (result == TC_RESULT_REVOCATION_UNKNOWN) {
+      /* The first unknown member. It outranks an exempt one. */
+      if (proposed.status != TC_X509_REVOCATION_UNKNOWN) {
+        proposed.status = TC_X509_REVOCATION_UNKNOWN;
+        proposed.certificate_index = i;
+      }
+      continue;
+    }
     if (result == TC_TLV_OK)
       result = tc_x509_crl_evidence_status(&proposed.evidence, &status);
     else if (result == TC_TLV_END)
@@ -168,9 +176,10 @@ TC_TLV_result tc_x509_crl_path_resolve(const TC_bytes* chain, size_t count,
       break;
     }
   }
-  /* A revoked member outranks an uncovered one (RFC 5280 section 6.3.3), and
-   * an uncovered one outranks an exempt one. */
-  if (proposed.status != TC_X509_REVOCATION_REVOKED && uncovered != SIZE_MAX)
+  /* A revoked member outranks an unknown one, which outranks an uncovered one
+   * (RFC 5280 section 6.3.3). An uncovered one outranks an exempt one. */
+  if (proposed.status != TC_X509_REVOCATION_REVOKED &&
+      proposed.status != TC_X509_REVOCATION_UNKNOWN && uncovered != SIZE_MAX)
     proposed = (TC_X509_revocation_report){TC_X509_REVOCATION_UNDETERMINED, uncovered, {0}};
   /* Only a revocation is reported with evidence. */
   if (proposed.status != TC_X509_REVOCATION_REVOKED)
@@ -583,7 +592,8 @@ static TC_NOINLINE TC_TLV_result x509_ocsp_member_verify(const x509_crl_path_con
                                                &options->signer_policy->parsing,
                                                &options->signer_policy->signatures,
                                                options->signer_policy->flags &
-                                                   TC_X509_PATH_EXCEPTIONS};
+                                                   TC_X509_PATH_EXCEPTIONS,
+                                               TC_X509_OCSP_NONCE_REQUIRED};
   return tc_x509_ocsp_response_verify_path(&request, &above, validation, work, verified);
 }
 
@@ -597,7 +607,7 @@ static int x509_ocsp_supplied(const x509_crl_path_context* path, size_t index)
 /* Verify the member's OCSP response and convert an accepted result to CRL
  * evidence with complete reason coverage. Any result other than OK leaves
  * evidence unchanged, and the caller falls back to CRLs unless it is LIMIT or
- * ARGUMENT. */
+ * ARGUMENT. REVOCATION_UNKNOWN reports an authenticated "unknown". */
 static TC_TLV_result x509_ocsp_member(const x509_crl_path_context* path, size_t index,
                                       TC_bytes certificate, TC_X509_crl_evidence* evidence)
 {
@@ -612,10 +622,14 @@ static TC_TLV_result x509_ocsp_member(const x509_crl_path_context* path, size_t 
       return result;
     if (result == TC_TLV_OK && delegate == TC_X509_REVOCATION_REVOKED)
       return TC_TLV_UNSUPPORTED;
-    if (verified.status != TC_X509_REVOCATION_REVOKED &&
+    /* REVOKED and UNKNOWN withhold acceptance, so they stand without the
+     * delegate's status. GOOD needs it. */
+    if (verified.status == TC_X509_REVOCATION_GOOD &&
         (result != TC_TLV_OK || delegate != TC_X509_REVOCATION_GOOD))
       return TC_TLV_UNSUPPORTED;
   }
+  if (verified.status == TC_X509_REVOCATION_UNKNOWN)
+    return TC_RESULT_REVOCATION_UNKNOWN;
   TC_X509_crl_evidence accepted = {0};
   accepted.reasons = TC_X509_CRL_ALL_REASONS;
   if (verified.status == TC_X509_REVOCATION_REVOKED) {
@@ -626,6 +640,30 @@ static TC_TLV_result x509_ocsp_member(const x509_crl_path_context* path, size_t 
   }
   *evidence = accepted;
   return TC_TLV_OK;
+}
+#endif
+
+#if TC_X509_NEEDS_OCSP_VERIFY
+/* Let the CRLs decide a member that OCSP reports unknown. Evidence that does
+ * not settle it, including evidence through an uncovered signer, keeps
+ * REVOCATION_UNKNOWN. Failures keep their own result. */
+static TC_TLV_result x509_unknown_member(const x509_crl_path_context* path, TC_bytes encoded,
+                                         TC_X509_crl_evidence* evidence)
+{
+  uint8_t* uncovered_used = path->prepared->workspace->uncovered_used;
+  if (uncovered_used)
+    *uncovered_used = 0;
+  TC_TLV_result result = x509_crl_resolve_target(path->prepared, encoded, evidence);
+  if (result == TC_TLV_OK) {
+    TC_X509_revocation_status status;
+    result = tc_x509_crl_evidence_status(evidence, &status);
+    if (result == TC_TLV_OK && status != TC_X509_REVOCATION_REVOKED &&
+        (status != TC_X509_REVOCATION_GOOD || (uncovered_used && *uncovered_used)))
+      return TC_RESULT_REVOCATION_UNKNOWN;
+    return result;
+  }
+  return result == TC_TLV_END || result == TC_TLV_UNSUPPORTED ? TC_RESULT_REVOCATION_UNKNOWN
+                                                              : result;
 }
 #endif
 
@@ -644,6 +682,8 @@ static TC_TLV_result x509_member_evidence(const x509_crl_path_context* path, siz
     TC_TLV_result result = x509_ocsp_member(path, index, encoded, &ocsp);
     if (result == TC_TLV_LIMIT || result == TC_TLV_ARGUMENT)
       return result;
+    if (result == TC_RESULT_REVOCATION_UNKNOWN)
+      return x509_unknown_member(path, encoded, evidence);
     if (result == TC_TLV_OK) {
       if (ocsp.revocation.found) {
         *evidence = ocsp;
@@ -691,8 +731,8 @@ static TC_NOINLINE TC_TLV_result x509_member_exempt(const x509_crl_path_context*
   return result;
 }
 
-/* An exempt member needs no evidence, so an unusable or GOOD response leaves
- * it exempt. An authenticated REVOKED answer still decides. */
+/* An exempt member needs no evidence, so an unusable, GOOD or "unknown"
+ * response leaves it exempt. An authenticated REVOKED answer still decides. */
 static TC_TLV_result x509_exempt_member(const x509_crl_path_context* path, size_t index,
                                         TC_bytes encoded, TC_X509_crl_evidence* evidence,
                                         int* exempt)

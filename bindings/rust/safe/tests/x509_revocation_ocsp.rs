@@ -369,6 +369,15 @@ fn resolves_per_member_coverage_and_delegate_revocation() {
             false,
             Ok(Decision::Good),
         ),
+        // Without a CRL for the certificate, "unknown" is its own outcome.
+        (
+            "target",
+            "content_signer_unknown",
+            content_at,
+            false,
+            false,
+            Err(Error::RevocationUnknown),
+        ),
     ] {
         let der = fixture(&format!("ocsp/icam/{target}.der"));
         let response = fixture(&format!("ocsp/icam/{evidence}.der"));

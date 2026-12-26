@@ -3241,6 +3241,7 @@ def check_x509_anchor_exceptions(crypto, enabled):
 
 
 def check_path_workspace(crypto, enabled, full):
+    from tiny_crypto import OcspNonceMode, OcspStatus
     from dataclasses import replace
     from datetime import datetime, timezone
     from tiny_crypto import PathCapacity, PathPolicy, ParseLimits, ValidationError
@@ -3272,10 +3273,16 @@ def check_path_workspace(crypto, enabled, full):
             Digest.SHA256, sha256(issuer[97:133]).digest(), sha256(issuer[157:427]).digest(), bytes([1]))
         assert job.ocsp_request(card, issuer, limits) == expected
         result = job.verify_ocsp(reply, card, issuer, at, limits, max_responses=1)
-        assert not result.revoked and result.produced_at == at and result.responder is None
+        assert result.status is OcspStatus.GOOD
+        assert result.produced_at == at and result.responder is None
+        # The optional mode tolerates the missing nonce of a pre-produced response.
+        assert job.verify_ocsp(reply, card, issuer, at, limits, max_responses=1, nonce=bytes(32),
+                               nonce_mode=OcspNonceMode.OPTIONAL).status is OcspStatus.GOOD
         revoked = (directory / "card-ocsp-revoked.der").read_bytes()
         status = job.verify_ocsp(revoked, card, issuer, at, limits, max_responses=1)
-        assert status.revoked and status.revoked_at.year == 2025 and status.reason == 0
+        assert status.status is OcspStatus.REVOKED
+        assert status.revoked_at.year == 2025 and status.reason == 0
+        check_ocsp_unknown(crypto, job, limits)
         rejects(ValidationError, lambda: job.verify_ocsp(
             reply, card, issuer, at, limits, max_responses=1, nonce=bytes(32)))
         rejects(ValidationError, lambda: job.verify_ocsp(
@@ -3286,6 +3293,28 @@ def check_path_workspace(crypto, enabled, full):
         rejects(ValidationError, lambda: job.verify_ocsp(reply, card, issuer, at, limits, max_responses=1))
     small = crypto.path_workspace(PathCapacity(path=1))
     rejects(OverflowError, small.validate, card, root, [issuer], policy)
+
+
+def check_ocsp_unknown(crypto, job, limits):
+    """An authenticated "unknown" is its own outcome, never good."""
+    from datetime import datetime, timezone
+    from tiny_crypto import OcspStatus, Status, Trust, ValidationError
+
+    icam = CLIENTS.parent / "vectors/x509/ocsp/icam"
+    issuer, target, unknown = ((icam / name).read_bytes() for name in
+                               ("issuer.der", "target.der", "content_signer_unknown.der"))
+    at = datetime(2026, 9, 28, 9, tzinfo=timezone.utc)
+    result = job.verify_ocsp(unknown, target, issuer, at, limits, max_responses=1,
+                             max_certificates=4, skew_seconds=300, max_age_seconds=172800)
+    assert result.status is OcspStatus.UNKNOWN and result.revoked_at is None
+    try:
+        crypto.check_path_revocation([target], 0, Trust([issuer], [issuer]), at,
+                                     responses=[unknown], max_responses=1, max_certificates=4,
+                                     skew_seconds=300, max_age_seconds=172800)
+    except ValidationError as error:
+        expect("unknown path status", error.status, Status.REVOCATION_UNKNOWN)
+    else:
+        raise AssertionError("an unknown certificate was accepted")
 
 
 def check_prepared_crl(crypto, enabled, full):

@@ -120,6 +120,9 @@ CRLs, and report `revocation_checked` 0. Under `REQUIRED` a valid result with `r
 [Path revocation](x509-revocation.md#certificates-without-revocation-information) describes the
 rule.
 
+A member whose OCSP responder answers "unknown" and that no CRL covers returns
+`TC_CREDENTIAL_REVOCATION_UNKNOWN` under every policy.
+
 A revoked member outranks a member without evidence. An unsupported CRL, such as one with an unknown
 critical extension, is skipped when another current CRL covers the member. Under `WHEN_AVAILABLE`, a
 CRL whose signer has no evidence still applies, and the members it covers report

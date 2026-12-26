@@ -43,6 +43,18 @@ pub struct Delegate<'a> {
     pub nocheck: bool,
 }
 
+/// How a response without the expected nonce is treated.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum NonceMode {
+    /// An expected nonce must be echoed by the response.
+    #[default]
+    Required,
+    /// Accept a missing nonce and reject a wrong one (RFC 9919 section 5). An
+    /// older response without a nonce can be replayed until the time checks
+    /// reject it.
+    Optional,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 /// Status asserted for the queried certificate by the verified responder.
 pub enum CertificateStatus {
@@ -58,6 +70,9 @@ pub enum CertificateStatus {
         /// Revocation reason when the response supplies one.
         reason: Option<u32>,
     },
+    /// The responder does not know the certificate (RFC 6960 section 2.2).
+    /// Never accept it on this answer.
+    Unknown,
 }
 
 /// An authenticated and fresh OCSP answer for the requested certificate.
@@ -85,6 +100,8 @@ pub struct ResponseToVerify<'a> {
     pub issuer: Issuer<'a>,
     /// Empty, or the original 32 to 128 byte nonce sent in the request.
     pub expected_nonce: &'a [u8],
+    /// Applies when expected_nonce is not empty.
+    pub nonce_mode: NonceMode,
     /// Extra untrusted delegate certificates, tried after embedded certificates.
     pub candidates: &'a [CertificateDer<'a>],
 }
@@ -148,6 +165,10 @@ impl<'a> ResponseToVerify<'a> {
             parsing: &parsing,
             signatures: &signatures,
             path_flags: options.exceptions.bits(),
+            nonce_mode: match self.nonce_mode {
+                NonceMode::Required => sys::TC_X509_ocsp_nonce_mode_TC_X509_OCSP_NONCE_REQUIRED,
+                NonceMode::Optional => sys::TC_X509_ocsp_nonce_mode_TC_X509_OCSP_NONCE_OPTIONAL,
+            },
         };
         // SAFETY: The native call lends its immutable inputs to the verifier and uses
         // the workspace synchronously. The report borrows only response bytes
@@ -196,6 +217,7 @@ impl<'a> ResponseToVerify<'a> {
                     reason: (raw.has_reason != 0).then_some(raw.reason),
                 }
             }
+            sys::TC_X509_revocation_status_TC_X509_REVOCATION_UNKNOWN => CertificateStatus::Unknown,
             _ => return Err(Error::NativeFailure),
         };
         Ok(VerifiedResponse {

@@ -28,7 +28,8 @@ static int signer_result(tc_piv_check_run* run, TC_credential_status status, uin
   if (status == TC_CREDENTIAL_VALID)
     return tc_piv_check_status(run, revocation,
                                checked ? TC_CREDENTIAL_VALID : TC_CREDENTIAL_UNAVAILABLE);
-  if (status == TC_CREDENTIAL_UNAVAILABLE || status == TC_CREDENTIAL_REVOKED)
+  if (status == TC_CREDENTIAL_UNAVAILABLE || status == TC_CREDENTIAL_REVOKED ||
+      status == TC_CREDENTIAL_REVOCATION_UNKNOWN)
     return tc_piv_check_status(run, revocation, status);
   tc_piv_check_not_checkable(revocation, TC_PIV_REASON_DEPENDENCY);
   return 1;

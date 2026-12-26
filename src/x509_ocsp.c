@@ -1059,19 +1059,20 @@ static TC_TLV_result verify_response(const TC_X509_ocsp_verify_request* request,
   if (status != TC_TLV_OK)
     return status;
   if (request->expected_nonce.length &&
-      (!parsed.nonce_present || !tc_pki_equal(request->expected_nonce, parsed.nonce)))
+      (parsed.nonce_present ? !tc_pki_equal(request->expected_nonce, parsed.nonce)
+                            : request->nonce_mode == TC_X509_OCSP_NONCE_REQUIRED))
     return TC_TLV_INVALID;
   status = time_check(request, &parsed.result);
   if (status == TC_TLV_OK)
     status = authorize_response(&parsed, request, above, delegates, workspace, work);
   if (status != TC_TLV_OK)
     return status;
-  /* An authenticated unknown status, or entries that disagree without a
-   * revocation, give no revocation decision. */
-  if (parsed.status == OCSP_UNKNOWN || (parsed.conflict && parsed.status != OCSP_REVOKED))
+  /* Entries that disagree without a revocation give no decision. */
+  if (parsed.conflict && parsed.status != OCSP_REVOKED)
     return TC_TLV_UNSUPPORTED;
-  parsed.result.status =
-      parsed.status == OCSP_REVOKED ? TC_X509_REVOCATION_REVOKED : TC_X509_REVOCATION_GOOD;
+  parsed.result.status = parsed.status == OCSP_REVOKED   ? TC_X509_REVOCATION_REVOKED
+                         : parsed.status == OCSP_UNKNOWN ? TC_X509_REVOCATION_UNKNOWN
+                                                         : TC_X509_REVOCATION_GOOD;
   *out = parsed.result;
   return TC_TLV_OK;
 }
@@ -1092,6 +1093,8 @@ TC_TLV_result tc_x509_ocsp_response_verify_path(const TC_X509_ocsp_verify_reques
        (!request->expected_nonce.data || request->expected_nonce.length < 32 ||
         request->expected_nonce.length > 128)) ||
       (request->path_flags & ~(unsigned)TC_X509_PATH_EXCEPTIONS) ||
+      (request->nonce_mode != TC_X509_OCSP_NONCE_REQUIRED &&
+       request->nonce_mode != TC_X509_OCSP_NONCE_OPTIONAL) ||
       tc_x509_time_check(&request->time.at) != TC_TLV_OK)
     return TC_TLV_ARGUMENT;
   /* Every scratch array the delegate path may use is a write, so no input can
