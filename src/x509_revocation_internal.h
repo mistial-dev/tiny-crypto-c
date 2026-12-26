@@ -289,8 +289,10 @@ TC_TLV_result tc_x509_crl_dependency_add(tc_x509_crl_dependencies* dependencies,
                                          TC_bytes certificate, size_t* work, size_t* index);
 
 /* Anchor signatures establish a root. Other signer paths need resolved
- * dependencies. A NULL selected (no current pair in scope) returns VALID, since
- * the attempt keeps its END or failure result and publishes nothing. */
+ * dependencies. selected may hold a CRL that cannot be ranked, whose signer
+ * needs the same status before the CRL blocks a result. A NULL selected (no
+ * current pair in scope) returns VALID, since the attempt keeps its END or
+ * INVALID result and publishes nothing. */
 TC_X509_path_status tc_x509_crl_dependencies_check(void* context, const TC_X509_search_report* path,
                                                    const tc_x509_crl_selected* selected,
                                                    size_t* work);
@@ -562,7 +564,8 @@ TC_TLV_result tc_x509_crl_latest(const tc_x509_crl_scope_context* scope, size_t 
 /* Select the highest-numbered current delta signed by the validated base's
  * signer. Caller has authenticated the base and established signer trust.
  * Bad signatures are skipped. Provider failures and limits stop selection.
- * Conflicting TBS bytes at the highest authenticated number are INVALID.
+ * Conflicting TBS bytes at the highest authenticated number are INVALID. A
+ * current authenticated delta without cRLNumber is UNSUPPORTED.
  * END means no usable delta. A non-NULL cache reuses verified signatures, and
  * a non-NULL conflict reports a conflict in place of returning INVALID. Scope,
  * entries and signer revocation are separate. Stable/disjoint inputs and

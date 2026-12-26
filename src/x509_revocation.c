@@ -102,8 +102,8 @@ TC_X509_path_status tc_x509_crl_dependencies_check(void* context, const TC_X509_
   const TC_X509_path_options* options = dependencies->options;
   if (path->anchor_index != dependencies->anchor_index)
     return TC_X509_PATH_ERROR;
-  /* No current base/delta pair in scope: the scope result is END or a
-   * failure, and this CRL has no signer dependencies to establish. END then
+  /* No current base/delta pair in scope: the scope result is END or INVALID,
+   * and this CRL has no signer dependencies to establish. END then
    * marks the target without CRL evidence (RFC 5280 section 6.3.3 (a)). */
   if (!selected)
     return TC_X509_PATH_VALID;
@@ -401,10 +401,11 @@ static TC_NOINLINE TC_TLV_result x509_no_rev_avail(const x509_crl_prepared* prep
   result = tc_x509_extensions_summarize(certificate, limits, work, &extensions);
   if (result != TC_TLV_OK)
     return result;
-  /* The summary counts a critical noRevAvail as an unhandled critical
-   * extension. No exemption may rest on a certificate with one. */
+  /* No exemption may rest on a certificate with an unhandled critical extension.
+   * The summary counts a critical noRevAvail as one and also as misplaced, which
+   * RFC 9608 section 2 forbids. */
   if (extensions.unknown_critical)
-    return TC_TLV_INVALID;
+    return extensions.misplaced_critical ? TC_TLV_INVALID : TC_TLV_UNSUPPORTED;
   *exempt = !resolution->require_no_rev_avail_evidence;
   return TC_TLV_OK;
 }

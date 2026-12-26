@@ -688,32 +688,37 @@ TC_TLV_result tc_x509_crl_scope_attempt(const void* context, const TC_X509_certi
                                       processing->proposal || processing->check ? &selected : NULL);
   if (result == TC_TLV_ARGUMENT || result == TC_TLV_LIMIT)
     return result;
+  /* UNSUPPORTED without a selected CRL means the scope's CRLs cannot be ranked,
+   * such as one without cRLNumber. The verdict counts only from a signer whose own
+   * status holds, so check it against the reference CRL that led here. */
+  const TC_X509_crl_record* record = &processing->index->records[processing->reference];
+  const tc_x509_crl_selected unranked = {&record->crl, &record->extensions, NULL, NULL};
+  const tc_x509_crl_selected* judged = selected.base                  ? &selected
+                                       : result == TC_TLV_UNSUPPORTED ? &unranked
+                                                                      : NULL;
   if (processing->check) {
     const size_t before = *trust->tree->work;
-    TC_X509_path_status checked = processing->check->verify(
-        processing->check->context, &found, selected.base ? &selected : NULL, trust->tree->work);
+    TC_X509_path_status checked =
+        processing->check->verify(processing->check->context, &found, judged, trust->tree->work);
     if (*trust->tree->work > before) {
       *trust->tree->work = 0;
       return TC_TLV_ARGUMENT;
     }
     TC_TLV_result check_result = tc_x509_path_result_status(checked);
-    if (check_result == TC_TLV_UNSUPPORTED && processing->unresolved && selected.base &&
+    if (check_result == TC_TLV_UNSUPPORTED && processing->unresolved && judged &&
         result != TC_TLV_END) {
       /* Every signer that reaches this check signs the reference record, so
        * the proposals differ only in whether scope checks passed. */
       if (!processing->unresolved->selected.base || result != TC_TLV_OK)
         *processing->unresolved =
-            (tc_x509_crl_proposal){selected, pending, TC_TLV_UNSUPPORTED, result == TC_TLV_OK};
+            (tc_x509_crl_proposal){*judged, pending, TC_TLV_UNSUPPORTED, result == TC_TLV_OK};
     }
     if (check_result != TC_TLV_OK)
       return check_result;
   }
-  /* The signer is authenticated here. UNSUPPORTED without a selected CRL means the scope's CRLs
-   * cannot be ranked, such as one without cRLNumber, and the proposal carries that verdict. */
-  if (processing->proposal &&
-      (result == TC_TLV_UNSUPPORTED ||
-       (selected.base && (result == TC_TLV_OK || result == TC_TLV_INVALID)))) {
-    *processing->proposal = (tc_x509_crl_proposal){selected, pending, result, 0};
+  if (processing->proposal && judged &&
+      (result == TC_TLV_OK || result == TC_TLV_INVALID || result == TC_TLV_UNSUPPORTED)) {
+    *processing->proposal = (tc_x509_crl_proposal){*judged, pending, result, 0};
     *out = found;
     return TC_TLV_OK;
   }

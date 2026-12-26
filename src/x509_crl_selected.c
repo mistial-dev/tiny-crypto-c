@@ -337,7 +337,7 @@ TC_TLV_result tc_x509_crl_selected_authenticate(const tc_x509_crl_selected* sele
                                           selected->delta_info, decode, &compatible);
     if (result != TC_TLV_OK)
       return result;
-    if (!compatible)
+    if (!compatible || !(selected->delta_info->present & TC_X509_CRL_EXT_NUMBER))
       return TC_TLV_INVALID;
   } else {
     result = tc_x509_crl_extension_policy(selected->base_info);

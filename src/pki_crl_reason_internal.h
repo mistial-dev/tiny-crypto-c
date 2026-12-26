@@ -22,6 +22,14 @@ static inline int tc_pki_crl_reason_known(unsigned reason)
   return reason <= TC_PKI_CRL_REASON_LAST && reason != TC_PKI_CRL_REASON_UNUSED;
 }
 
+/* Order the reasons to report, the lowest first: certificateHold after the others,
+ * because a later CRL or response can lift it (RFC 5280 section 5.3.1), and then
+ * by code. The result is at most TC_PKI_CRL_REASON_LAST + 1. */
+static inline int tc_pki_crl_reason_rank(unsigned reason)
+{
+  return reason == TC_PKI_CRL_REASON_CERTIFICATE_HOLD ? TC_PKI_CRL_REASON_LAST + 1 : (int)reason;
+}
+
 /* Read one complete DER CRLReason ENUMERATED element. INVALID for another
  * tag, trailing bytes, a non-minimal or multi-octet value, or an unassigned
  * reason. out changes only on OK. */

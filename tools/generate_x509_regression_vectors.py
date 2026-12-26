@@ -539,6 +539,41 @@ def unusable_listings():
                     case(113, f"listing in a {kind} {label}{order}{variant}", LEAF,
                          anchors=[ANCHOR], candidates=[CA, second], crls=[ROOT_CRL, *crls],
                          revocation="unsupported", settings=settings)
+    # RFC 5280 section 5.2.3 requires the number in a delta CRL too.
+    indicator = constraint(27, integer(5), True)
+    for label, number, status in (("numberless delta CRL", None, "unsupported"),
+                                  ("numbered delta CRL", 6, "revoked")):
+        delta = crl("CA", CA_KEY, number, [200], extra=[indicator])
+        forged = crl("CA", second_key, number, [200], extra=[indicator])
+        for beside, base in (("its base", [full]), ("its base and a clean scoped CRL",
+                                                    [full, scoped])):
+            for order, crls in (("", [*base, delta]), (", reversed", [delta, *base[::-1]])):
+                for variant, extra in (("", {}), (" prepared", {"TC_X509_CRL_PREPARED": "1"}),
+                                       (" by thisUpdate", {"TC_X509_ORDER_THIS_UPDATE": "1"})):
+                    case(113, f"listing in a {label} beside {beside}{order}{variant}", LEAF,
+                         anchors=[ANCHOR], candidates=[CA], crls=[ROOT_CRL, *crls],
+                         revocation=status, settings={"TC_X509_DELTA": "1", **extra})
+        case(113, f"listing in a {label} signed by another key", LEAF, anchors=[ANCHOR],
+             candidates=[CA], crls=[ROOT_CRL, full, forged], revocation="unrevoked",
+             settings={"TC_X509_DELTA": "1"})
+    # A CRL counts only while its signer is unrevoked, whether or not it can be ranked.
+    signer_revoked = crl("Root", ROOT_KEY, 2, [101])
+    for kind, number in (("numbered", 9), ("numberless", None)):
+        withdrawn = crl("CA", second_key, number, [200])
+        for beside, clean in (("clean", full), ("clean scoped", scoped)):
+            for order, crls in (("", [withdrawn, clean]), (", reversed", [clean, withdrawn])):
+                case(113, f"{kind} CRL from a revoked signer beside a {beside} CRL{order}", LEAF,
+                     anchors=[ANCHOR], candidates=[CA, second], crls=[signer_revoked, *crls],
+                     revocation="unrevoked")
+    # A signer without revocation evidence cannot clear its own unranked CRL either.
+    sibling_key, open_key = key("sibling"), key("impostor")
+    sibling = certificate("Sibling", sibling_key, "Root", ROOT_KEY, serial=110, ca=True)
+    undecided = certificate("CA", open_key, "Sibling", sibling_key, serial=111, ca=True)
+    for order, crls in (("", [crl("CA", open_key, None, [200]), scoped]),
+                        (", reversed", [scoped, crl("CA", open_key, None, [200])])):
+        case(113, f"numberless CRL from a signer of open status beside a clean scoped CRL{order}",
+             LEAF, anchors=[ANCHOR], candidates=[CA, sibling, undecided], crls=[ROOT_CRL, *crls],
+             revocation="unsupported")
     # With several unusable scopes, UNSUPPORTED outranks INVALID in either order.
     conflict = [crl("CA", CA_KEY, 5, [200]), full]
     unprocessed = crl("CA", CA_KEY, 6, [200], extra=[users, critical])
@@ -950,6 +985,22 @@ def decoy_issuers():
                      candidates=candidates)
         case(120, f"8 {kind} without the issuer", LEAF, anchors=[ANCHOR],
              candidates=[decoy(index) for index in range(8)], path="invalid")
+
+    # A signature checked under one issuer certificate says nothing about another one with the same
+    # name and key. The expired copy is signed by Inter and the current one is forged.
+    inter_key = key("inter")
+    inter = certificate("Inter", inter_key, "Root", ROOT_KEY, serial=870, ca=True)
+    expired = certificate("CA", CA_KEY, "Inter", inter_key, serial=871, ca=True,
+                          end=UPDATE)
+    renewed = certificate("CA", CA_KEY, "Inter", inter_key, serial=872, ca=True)
+    forged = certificate("CA", CA_KEY, "Inter", key("impostor"), serial=872, ca=True)
+    for label, current, path in (("genuine", renewed, "valid"), ("forged", forged, "invalid")):
+        for order, candidates in (("inter first", [inter, expired, current]),
+                                  ("inter last", [expired, current, inter]),
+                                  ("inter between", [expired, inter, current]),
+                                  ("expired last", [inter, current, expired])):
+            case(120, f"expired issuer certificate and a {label} current one, {order}", LEAF,
+                 anchors=[ANCHOR], candidates=candidates, path=path)
 
     # Two CAs certify each other, and every certificate was renewed. The paths between them multiply
     # unless a name and key appear once.

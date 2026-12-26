@@ -154,9 +154,9 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   row grew to 52 slots.
   ([#100](https://github.com/mistial-dev/tiny-crypto-c/issues/100),
   [#101](https://github.com/mistial-dev/tiny-crypto-c/issues/101))
-- An authenticated CRL without cRLNumber now blocks a good result from another key or scope with
-  `TC_TLV_UNSUPPORTED`, so a revocation listed only there cannot pass as GOOD. It is not reported
-  REVOKED. RFC 5280 sections 5.2 and 5.2.3.
+- An authenticated CRL or delta CRL without cRLNumber now blocks a good result from another key or
+  scope with `TC_TLV_UNSUPPORTED`, so a revocation listed only there cannot pass as GOOD. It is not
+  reported REVOKED, and it has no effect when its signer is revoked. RFC 5280 sections 5.2 and 5.2.3.
   ([#113](https://github.com/mistial-dev/tiny-crypto-c/issues/113))
 - The revocation check accepts an unrecognized extension whose value is not DER, as path validation
   does. RFC 5280 section 4.2.

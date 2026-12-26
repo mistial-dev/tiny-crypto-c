@@ -647,15 +647,11 @@ static TC_TLV_result extensions(TC_bytes wrapper, const TC_X509_ocsp_verify_requ
 static TC_TLV_result time_check(const TC_X509_ocsp_verify_request* request,
                                 const TC_X509_ocsp_report* result);
 
-/* Lower ranks report first: a reason before none, and certificateHold, which a
- * later answer can lift, after the other reasons (RFC 5280 section 5.3.1). */
+/* Lower ranks report first, a reason before none. */
 static int reason_rank(const TC_X509_ocsp_report* entry)
 {
-  /* CRLReason codes end at 10, aACompromise. */
-  enum { HELD = 11, ABSENT = 12 };
-  if (!entry->has_reason)
-    return ABSENT;
-  return entry->reason == TC_PKI_CRL_REASON_CERTIFICATE_HOLD ? HELD : entry->reason;
+  enum { ABSENT = TC_PKI_CRL_REASON_LAST + 2 };
+  return entry->has_reason ? tc_pki_crl_reason_rank(entry->reason) : ABSENT;
 }
 
 /* Set *order above zero when entry replaces held, for entries alike in status,

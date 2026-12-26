@@ -208,7 +208,7 @@ typedef struct {
   const EVP_MD* hash;
   int status;
   long age;
-  /* nextUpdate ahead of the epoch, 0 for a day, and the revocation reason. */
+  /* nextUpdate ahead of the epoch, 0 for a day, or NEVER, and the revocation reason. */
   long next_update;
   int reason;
 } extra_entry;
@@ -279,12 +279,15 @@ static void add_extensions(int kind, OCSP_BASICRESP* basic, OCSP_SINGLERESP* sin
   X509_EXTENSION_free(extension);
 }
 
+enum { NEVER = -1 }; /* An entry without nextUpdate. */
+
 static OCSP_SINGLERESP* add_status_at(OCSP_BASICRESP* basic, OCSP_CERTID* id,
                                       const response_spec* spec, int status, long age, long next,
                                       int reason)
 {
   ASN1_TIME* this_update = epoch_offset(NULL, -age);
-  ASN1_TIME* next_update = spec->no_next_update ? NULL : epoch_offset(NULL, next ? next : DAY);
+  ASN1_TIME* next_update =
+      spec->no_next_update || next == NEVER ? NULL : epoch_offset(NULL, next ? next : DAY);
   ASN1_TIME* revoked = epoch_offset(NULL, -7L * DAY);
   OCSP_SINGLERESP* single =
       OCSP_basic_add1_status(basic, id, status, reason, revoked, this_update, next_update);
@@ -736,7 +739,8 @@ TC_TEST(matching_entries)
     long other_next;
     int has_reason, expected;
   } ties[] = {
-      {1, 1, 2 * DAY, 1, 1}, {4, 1, 0, 1, 1}, {6, 4, 0, 1, 4}, {-1, 6, 0, 1, 6}, {4, -1, 0, 1, 4},
+      {1, 1, 2 * DAY, 1, 1}, {4, 1, 0, 1, 1},  {6, 4, 0, 1, 4},     {6, 9, 0, 1, 9},
+      {-1, 6, 0, 1, 6},      {4, -1, 0, 1, 4}, {4, 1, NEVER, 1, 4},
   };
   for (unsigned i = 0; i < sizeof ties / sizeof *ties; ++i)
     for (int first = 0; first < 2; ++first) {
@@ -1198,6 +1202,63 @@ static TC_TLV_result check_path(TC_bytes response, int crl, const TC_bytes* dele
   return check_revocation(&pki.target_bytes, 1, &options, result);
 }
 
+/* The status a two-member path reports: unknown outranks a member without
+ * evidence and an exempt one, whichever comes first. */
+TC_TEST(path_unknown_order)
+{
+  static uint8_t intermediate_der[OCSP_FILE_CAPACITY], leaf_der[OCSP_FILE_CAPACITY];
+  static uint8_t responses_der[2][OCSP_FILE_CAPACITY];
+  hierarchy_init();
+  const certificate_spec intermediate_fields = {.key = pki.other_key,
+                                                .name = "tiny-crypto-c intermediate",
+                                                .issuer = pki.ca,
+                                                .signer = pki.ca_key,
+                                                .serial = OTHER_SERIAL,
+                                                .ca = 1,
+                                                .key_usage = "critical,keyCertSign,cRLSign"};
+  X509* intermediate = issue(&intermediate_fields);
+  for (int exempt = 0; exempt <= 1; ++exempt)
+    for (unsigned unknown = 0; unknown < 4; ++unknown) {
+      const certificate_spec leaf_fields = {.key = pki.responder_key,
+                                            .name = "tiny-crypto-c OCSP leaf",
+                                            .issuer = intermediate,
+                                            .signer = pki.other_key,
+                                            .serial = 4,
+                                            .key_usage = "critical,digitalSignature",
+                                            .no_rev_avail = exempt};
+      X509* leaf = issue(&leaf_fields);
+      const TC_bytes chain[] = {certificate_der(intermediate, intermediate_der),
+                                certificate_der(leaf, leaf_der)};
+      TC_bytes responses[] = {{NULL, 0}, {NULL, 0}};
+      for (unsigned i = 0; i < 2; ++i) {
+        if (!(unknown & 1u << i))
+          continue;
+        response_spec spec = response_by(i ? intermediate : pki.ca, i ? pki.other_key : pki.ca_key);
+        spec.flags = OCSP_NOCERTS;
+        spec.cert_id_subject = i ? leaf : intermediate;
+        spec.cert_id_issuer = i ? intermediate : pki.ca;
+        spec.status = V_OCSP_CERTSTATUS_UNKNOWN;
+        responses[i] = build_response(&spec, responses_der[i]);
+      }
+      const TC_X509_revocation_options options =
+          revocation_inputs(pki.ca_bytes, &pki.ca_bytes, 1, NO_CRL, responses, 2);
+      TC_X509_revocation_report result;
+      size_t work = 20000000;
+      munit_logf(MUNIT_LOG_DEBUG, "exempt %d unknown members %u", exempt, unknown);
+      munit_assert_int(tc_x509_path_revocation_coverage(chain, 2, &options, &revocation.workspace,
+                                                        &work, &result),
+                       ==, TC_TLV_OK);
+      const int reported = unknown & 1 || (unknown && !exempt);
+      munit_assert_int(result.status, ==,
+                       reported ? TC_X509_REVOCATION_UNKNOWN : TC_X509_REVOCATION_UNDETERMINED);
+      munit_assert_size(result.certificate_index, ==, unknown == 2 && !exempt);
+      X509_free(leaf);
+    }
+  X509_free(intermediate);
+  hierarchy_free();
+  return MUNIT_OK;
+}
+
 /* Authenticated revocation from either source wins. An unchecked delegate may
  * report REVOKED, while GOOD requires proof that the delegate is unrevoked. */
 TC_TEST(path_fallback)
@@ -1279,7 +1340,8 @@ TC_TEST(path_no_rev_avail)
   uint8_t der[OCSP_FILE_CAPACITY];
   memset(&saved, 0xa5, sizeof saved);
   hierarchy_init();
-  for (int critical = 0; critical <= 1; ++critical) {
+  enum { ACCEPTED, MARKED_CRITICAL, OTHER_CRITICAL };
+  for (int kind = ACCEPTED; kind <= OTHER_CRITICAL; ++kind) {
     const certificate_spec fields = {.key = pki.responder_key,
                                      .name = "tiny-crypto-c exempt target",
                                      .issuer = pki.ca,
@@ -1287,7 +1349,8 @@ TC_TEST(path_no_rev_avail)
                                      .serial = OTHER_SERIAL,
                                      .key_usage = "critical,digitalSignature",
                                      .no_rev_avail = 1,
-                                     .no_rev_avail_critical = critical};
+                                     .no_rev_avail_critical = kind == MARKED_CRITICAL,
+                                     .unknown_critical = kind == OTHER_CRITICAL};
     X509* target = issue(&fields);
     const TC_bytes chain = certificate_der(target, der);
     static const int statuses[] = {V_OCSP_CERTSTATUS_GOOD, V_OCSP_CERTSTATUS_REVOKED,
@@ -1306,8 +1369,9 @@ TC_TEST(path_no_rev_avail)
       const TC_X509_revocation_options options =
           revocation_inputs(pki.ca_bytes, &pki.ca_bytes, 1, NO_CRL, &response, 1);
       const TC_TLV_result checked = check_revocation(&chain, 1, &options, &result);
-      if (critical) {
-        munit_assert_int(checked, ==, TC_TLV_INVALID);
+      if (kind != ACCEPTED) {
+        munit_assert_int(checked, ==,
+                         kind == MARKED_CRITICAL ? TC_TLV_INVALID : TC_TLV_UNSUPPORTED);
         munit_assert_memory_equal(sizeof result, &result, &saved);
         continue;
       }
@@ -1316,6 +1380,43 @@ TC_TEST(path_no_rev_avail)
                        revoked ? TC_X509_REVOCATION_REVOKED : TC_X509_REVOCATION_NOT_AVAILABLE);
       munit_assert_size(result.certificate_index, ==, 0);
       munit_assert_int(result.evidence.revocation.found, ==, revoked);
+    }
+    X509_free(target);
+  }
+
+  /* Too little work for the response must not hide its REVOKED answer behind
+   * the exemption. */
+  {
+    const certificate_spec fields = {.key = pki.responder_key,
+                                     .name = "tiny-crypto-c exempt target",
+                                     .issuer = pki.ca,
+                                     .signer = pki.ca_key,
+                                     .serial = OTHER_SERIAL,
+                                     .key_usage = "critical,digitalSignature",
+                                     .no_rev_avail = 1};
+    X509* target = issue(&fields);
+    const TC_bytes chain = certificate_der(target, der);
+    response_spec spec = response_by(pki.ca, pki.ca_key);
+    spec.flags = OCSP_NOCERTS;
+    spec.cert_id_subject = target;
+    spec.status = V_OCSP_CERTSTATUS_REVOKED;
+    const TC_bytes response = build_response(&spec, response_bytes);
+    const TC_X509_revocation_options options =
+        revocation_inputs(pki.ca_bytes, &pki.ca_bytes, 1, NO_CRL, &response, 1);
+    enum { ENOUGH = 20000000, STEPS = 400 };
+    size_t work = ENOUGH;
+    munit_assert_int(
+        TC_X509_path_check_revocation(&chain, 1, &options, &revocation.workspace, &work, &result),
+        ==, TC_TLV_OK);
+    munit_assert_int(result.status, ==, TC_X509_REVOCATION_REVOKED);
+    const size_t required = ENOUGH - work;
+    for (size_t step = 0; step < STEPS; ++step) {
+      work = required / STEPS * step;
+      memset(&result, 0xa5, sizeof result);
+      munit_assert_int(
+          TC_X509_path_check_revocation(&chain, 1, &options, &revocation.workspace, &work, &result),
+          ==, TC_TLV_LIMIT);
+      munit_assert_memory_equal(sizeof result, &result, &saved);
     }
     X509_free(target);
   }
@@ -1386,6 +1487,36 @@ TC_TEST(path_unknown)
   munit_assert_int(check_path(delegated, NO_CRL, &delegate_der, &result), ==, TC_TLV_OK);
   munit_assert_int(result.status, ==, TC_X509_REVOCATION_UNKNOWN);
   X509_free(delegate);
+
+  /* A clean CRL whose signer has no revocation evidence cannot settle an
+   * unknown member. The signer has the CA's name and another key. */
+  {
+    static uint8_t signer_der[OCSP_FILE_CAPACITY], signed_crl[OCSP_FILE_CAPACITY];
+    const certificate_spec signer_fields = {.key = pki.other_key,
+                                            .name = "tiny-crypto-c OCSP CA",
+                                            .issuer = pki.ca,
+                                            .signer = pki.ca_key,
+                                            .serial = OTHER_SERIAL,
+                                            .ca = 1,
+                                            .key_usage = "critical,keyCertSign,cRLSign"};
+    X509* signer = issue(&signer_fields);
+    const TC_bytes candidates[] = {pki.ca_bytes, certificate_der(signer, signer_der)};
+    /* The user-only scope leaves the signer itself uncovered. */
+    const TC_bytes crls[] = {crl_der(pki.other_key, 0, 1, signed_crl)};
+    for (int answered = 0; answered <= 1; ++answered) {
+      const TC_bytes none = {NULL, 0};
+      spec = response_by(pki.ca, pki.ca_key);
+      spec.flags = OCSP_NOCERTS;
+      spec.status = V_OCSP_CERTSTATUS_UNKNOWN;
+      const TC_bytes response = answered ? build_response(&spec, response_bytes) : none;
+      ocsp_revocation_init(&revocation, &fixture, pki.ca_bytes, candidates, 2, crls, 1, pki.at);
+      const TC_X509_revocation_options options =
+          ocsp_revocation_options(&revocation, pki.at, &response, 1);
+      munit_assert_int(target_coverage(&options), ==,
+                       answered ? TC_X509_REVOCATION_UNKNOWN : TC_X509_REVOCATION_UNDETERMINED);
+    }
+    X509_free(signer);
+  }
   hierarchy_free();
   return MUNIT_OK;
 }
@@ -1695,6 +1826,7 @@ int main(int argc, char** argv)
       {"/work-limits", work_limits, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/unsuccessful", unsuccessful, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/path-fallback", path_fallback, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/path-unknown-order", path_unknown_order, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/path-no-rev-avail", path_no_rev_avail, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/path-coverage", path_coverage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/anchored-crl-signer", anchored_crl_signer, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

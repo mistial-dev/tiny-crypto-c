@@ -41,13 +41,10 @@ static TC_TLV_result crl_match_order(const TC_X509_crl_match* left, const TC_X50
   TC_TLV_result result = tc_x509_time_compare(&left->revoked_at, &right->revoked_at, order);
   if (result != TC_TLV_OK || *order)
     return result;
-  const int left_held = left->reason == TC_PKI_CRL_REASON_CERTIFICATE_HOLD;
-  const int right_held = right->reason == TC_PKI_CRL_REASON_CERTIFICATE_HOLD;
-  if (left_held != right_held)
-    *order = left_held - right_held;
-  else if (left->reason != right->reason)
-    *order = left->reason < right->reason ? -1 : 1;
-  else if (left->has_invalidity_date != right->has_invalidity_date)
+  *order = tc_pki_crl_reason_rank(left->reason) - tc_pki_crl_reason_rank(right->reason);
+  if (*order)
+    return TC_TLV_OK;
+  if (left->has_invalidity_date != right->has_invalidity_date)
     *order = right->has_invalidity_date - left->has_invalidity_date;
   else if (left->has_invalidity_date)
     return tc_x509_time_compare(&left->invalidity_date, &right->invalidity_date, order);
@@ -201,7 +198,6 @@ TC_TLV_result tc_x509_crl_delta_compatible(const TC_X509_crl* base,
   const tc_pki_tree_workspace* tree = decode->tree;
   const TC_X509_name_workspace* names = decode->names;
   const unsigned shared = TC_X509_CRL_EXT_DISTRIBUTION | TC_X509_CRL_EXT_AUTHORITY;
-  const unsigned delta_required = TC_X509_CRL_EXT_NUMBER | TC_X509_CRL_EXT_DELTA;
   TC_TLV_result result;
   int order, equal;
   if (!base || !delta || !base_info || !delta_info || !tree || !tree->work || !compatible)
@@ -214,7 +210,7 @@ TC_TLV_result tc_x509_crl_delta_compatible(const TC_X509_crl* base,
     return result;
   if ((base_info->present & TC_X509_CRL_EXT_DELTA) ||
       !(base_info->present & TC_X509_CRL_EXT_NUMBER) ||
-      (delta_info->present & delta_required) != delta_required ||
+      !(delta_info->present & TC_X509_CRL_EXT_DELTA) ||
       (base_info->present & shared) != (delta_info->present & shared)) {
     *compatible = 0;
     return TC_TLV_OK;
@@ -227,12 +223,14 @@ TC_TLV_result tc_x509_crl_delta_compatible(const TC_X509_crl* base,
     *compatible = 0;
     return TC_TLV_OK;
   }
-  result = tc_x509_crl_number_compare(base_info->number, delta_info->number, tree->work, &order);
-  if (result != TC_TLV_OK)
-    return result;
-  if (order >= 0) {
-    *compatible = 0;
-    return TC_TLV_OK;
+  if (delta_info->present & TC_X509_CRL_EXT_NUMBER) {
+    result = tc_x509_crl_number_compare(base_info->number, delta_info->number, tree->work, &order);
+    if (result != TC_TLV_OK)
+      return result;
+    if (order >= 0) {
+      *compatible = 0;
+      return TC_TLV_OK;
+    }
   }
   result = tc_x509_crl_scope_equal(base, base_info, delta, delta_info, limits, tree, names, &equal);
   if (result != TC_TLV_OK)

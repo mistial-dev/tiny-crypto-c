@@ -178,7 +178,8 @@ TC_TLV_result tc_x509_crl_find(const TC_X509_crl* crl, const TC_X509_crl_extensi
                                const tc_x509_crl_decode* decode, TC_X509_crl_match* out);
 /* Base/delta pairing (5.2.4, 6.3.3(c)): issuer, IDP, AKID and number range.
  * AKIDs may be absent on both sides. Signatures must still bind both CRLs to
- * the same validated key. Freshness is checked separately. Parsed/disjoint input
+ * the same validated key. Freshness is checked separately. A delta without
+ * cRLNumber passes, and the caller must refuse to combine it. Parsed/disjoint input
  * contract. compatible changes only on OK. Scratch/work are provisional. */
 TC_TLV_result tc_x509_crl_delta_compatible(const TC_X509_crl* base,
                                            const TC_X509_crl_extensions* base_info,
@@ -325,7 +326,8 @@ TC_TLV_result tc_x509_crl_query_matches(const tc_x509_crl_revoked_entry* entry,
                                         const TC_TLV_limits* limits,
                                         const tc_pki_tree_workspace* tree,
                                         const TC_X509_name_workspace* names, int* matched);
-/* Verify a selected CRL pair's signatures under signer. */
+/* Verify a selected CRL pair's signatures under signer. INVALID for a pair that
+ * cannot be combined, including a delta without cRLNumber. */
 TC_TLV_result tc_x509_crl_selected_authenticate(const tc_x509_crl_selected* selected,
                                                 const TC_X509_certificate* signer,
                                                 const TC_X509_signature_provider* provider,
