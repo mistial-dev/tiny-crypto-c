@@ -2490,9 +2490,23 @@ class PathExceptions(IntFlag):
     NONE = 0
     """Apply every default check."""
     ALLOW_PROFILE_VIOLATIONS = _Native.X509_PATH_ALLOW_PROFILE_VIOLATIONS
-    """Accept certificates that break the RFC 5280 section 4 profile, such as an
-    intermediate or anchor without a critical basicConstraints extension.
-    Signatures, validity, names, policies and cA are still checked."""
+    """Accept certificates that break the RFC 5280 section 4 profile:
+
+    - a zero, negative or over 20 octet serial number
+    - no authorityKeyIdentifier keyIdentifier outside self-signed certificates
+    - no subjectKeyIdentifier in a CA certificate, or no keyUsage in an issuer
+    - non-critical basicConstraints (CA), nameConstraints, policyConstraints or
+      inhibitAnyPolicy
+    - a critical extension that the profile requires to be non-critical
+    - a keyUsage that the certificate's own key cannot perform
+    - a subjectAltName dNSName outside the preferred name syntax (section
+      4.2.1.6), where a whole left-most "*" label is allowed
+    - a dNSName name constraint with a leading period (section 4.2.1.10), which
+      then matches proper subdomains only
+
+    An excluded ``.example.com`` constraint leaves ``example.com`` itself
+    allowed. Signatures, validity, names, policies and cA are still checked.
+    """
     ALLOW_EXPIRED_ANCHOR = _Native.X509_PATH_ALLOW_EXPIRED_ANCHOR
     """Ignore the validity period of an anchor certificate. A retired root then
     stays trusted until its record is removed."""

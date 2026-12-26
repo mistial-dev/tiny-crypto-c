@@ -44,9 +44,20 @@ public enum PathExceptions : uint
 {
     /// <summary>Apply every default check.</summary>
     None = 0,
-    /// <summary>Accept certificates that break the RFC 5280 section 4 profile, such as an
-    /// intermediate or anchor without a critical basicConstraints extension.
-    /// Signatures, validity, names, policies and cA are still checked.</summary>
+    /// <summary>Accept certificates that break the RFC 5280 section 4 profile. An excluded
+    /// <c>.example.com</c> constraint leaves <c>example.com</c> itself allowed. Signatures,
+    /// validity, names, policies and cA are still checked.</summary>
+    /// <remarks>Relaxed checks:
+    /// <list type="bullet">
+    /// <item><description>a zero, negative or over 20 octet serial number</description></item>
+    /// <item><description>no authorityKeyIdentifier keyIdentifier outside self-signed certificates</description></item>
+    /// <item><description>no subjectKeyIdentifier in a CA certificate, or no keyUsage in an issuer</description></item>
+    /// <item><description>non-critical basicConstraints (CA), nameConstraints, policyConstraints or inhibitAnyPolicy</description></item>
+    /// <item><description>a critical extension that the profile requires to be non-critical</description></item>
+    /// <item><description>a keyUsage that the certificate's own key cannot perform</description></item>
+    /// <item><description>a subjectAltName dNSName outside the preferred name syntax (section 4.2.1.6), where a whole left-most * label is allowed</description></item>
+    /// <item><description>a dNSName name constraint with a leading period (section 4.2.1.10), which then matches proper subdomains only</description></item>
+    /// </list></remarks>
     AllowProfileViolations = NativeConstants.X509PathAllowProfileViolations,
     /// <summary>Ignore the validity period of an anchor certificate. A retired root then
     /// stays trusted until its record is removed.</summary>
