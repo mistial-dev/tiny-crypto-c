@@ -1067,11 +1067,12 @@ def baseline_requirements():
                      for value in values))
 
     def make(subject, private, issuer, issuer_key, serial, extensions, *, subject_name=None,
-             start=START, end=END, version=3, digest="sha256"):
+             issuer_name=None, unique_ids=(), start=START, end=END, version=3, digest="sha256"):
         fields = [tlv(0xa0, integer(version - 1)), integer(serial),
-                  signature_algorithm(issuer_key, digest), name(issuer.encode()),
+                  signature_algorithm(issuer_key, digest), issuer_name or name(issuer.encode()),
                   seq(utc(start), utc(end)),
-                  name(subject.encode()) if subject_name is None else subject_name, spki(private)]
+                  name(subject.encode()) if subject_name is None else subject_name, spki(private),
+                  *unique_ids]
         if version == 1:
             del fields[0]
         elif extensions:
@@ -1095,7 +1096,8 @@ def baseline_requirements():
 
     def leaf(private=LEAF_KEY, *, issuer_key=CA_KEY, serial=3, extra=(), **replaced):
         fields = {name: replaced.pop(name) for name in tuple(replaced)
-                  if name in ("subject_name", "start", "end", "version", "digest")}
+                  if name in ("subject_name", "issuer_name", "unique_ids", "start", "end", "version",
+                              "digest")}
         parts = {"bc": basic_constraints(False), "ku": key_usage(DIGITAL_SIGNATURE),
                  "aki": authority_key(issuer_key), "eku": eku(server_auth),
                  "policies": policies(reserved), "san": san(dns(host))}
@@ -1215,7 +1217,9 @@ def baseline_requirements():
                       ("a numeric top label", "192.0.2.1"),
                       ("a reserved LDH label", "ab--cd.example.com"),
                       ("a reverse zone name", "1.2.0.192.in-addr.arpa"),
-                      ("an IPv6 reverse zone name", "1.0.ip6.arpa"))
+                      ("an IPv6 reverse zone name", "1.0.ip6.arpa"),
+                      ("the reverse zone itself", "IN-ADDR.arpa"),
+                      ("the IPv6 reverse zone itself", "ip6.arpa"))
     for label, value in accepted_names:
         check(f"dNSName with {label}", "valid", default=None,
               target=leaf(san=san(dns(value)), subject_name=common_names(value)))
@@ -1242,6 +1246,21 @@ def baseline_requirements():
           target=leaf(subject_name=common_names(host, tag=0x16)))
     check("printable common name", "valid",
           target=leaf(subject_name=common_names(host, tag=0x13)), default=None)
+    # Section 7.1.4.2 allows 64 characters.
+    for length, path in ((64, "valid"), (65, "invalid")):
+        value = "a" * (length - len(".b.example.com")) + ".b.example.com"
+        check(f"common name of {length} characters", path, default="valid" if length > 64 else None,
+              target=leaf(san=san(dns(value)), subject_name=common_names(value)))
+    # Section 7.1.4.1: the issuer repeats the issuing CA's subject byte for byte.
+    check("issuer name of another string type",
+          target=leaf(issuer_name=common_names("CA", tag=0x13)))
+    check("CA issuer name of another string type",
+          issuer=intermediate(issuer_name=common_names("Root", tag=0x13)))
+    # Unique identifiers (sections 7.1.2.7 and 7.1.2.10).
+    issuer_id, subject_id = tlv(0x81, b"\x00\xaa"), tlv(0x82, b"\x00\xbb")
+    check("subscriber with an issuerUniqueID", target=leaf(unique_ids=[issuer_id]))
+    check("subscriber with a subjectUniqueID", target=leaf(unique_ids=[subject_id]))
+    check("CA with a subjectUniqueID", issuer=intermediate(unique_ids=[subject_id]))
     addresses = (
         ("IPv4", "192.0.2.1", (192, 0, 2, 1), "valid"),
         ("IPv4 with a leading zero", "192.0.2.01", (192, 0, 2, 1), "invalid"),
@@ -1254,6 +1273,8 @@ def baseline_requirements():
          (0x20, 1, 0x0d, 0xb8, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1), "valid"),
         ("IPv6 ending in zeros", "2001:db8::", (0x20, 1, 0x0d, 0xb8, *[0] * 12), "valid"),
         ("IPv4-mapped IPv6", "::ffff:192.0.2.1", (*[0] * 10, 0xff, 0xff, 192, 0, 2, 1), "valid"),
+        ("IPv4-mapped IPv6 in hexadecimal", "::ffff:c000:201",
+         (*[0] * 10, 0xff, 0xff, 192, 0, 2, 1), "valid"),
     )
     for label, text, octets, path in addresses:
         check(f"{label} common name", path, default=None if path == "valid" else "valid",
