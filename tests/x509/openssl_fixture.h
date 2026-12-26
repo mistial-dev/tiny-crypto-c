@@ -10,21 +10,43 @@
 #include <openssl/conf.h>
 #include <openssl/err.h>
 
+/* OpenSSL 4.1 deprecates ASN1_STRING_set and ASN1_STRING_length, and OpenSSL 3
+ * lacks their replacements. These two helpers cover both. */
+static inline void set_ia5_string(ASN1_IA5STRING* string, const char* text)
+{
+#if OPENSSL_VERSION_PREREQ(4, 1)
+  munit_assert_int(ASN1_STRING_set1_string(string, text), ==, 1);
+#else
+  munit_assert_int(ASN1_STRING_set(string, text, (int)strlen(text)), ==, 1);
+#endif
+}
+
+static inline size_t asn1_string_length(const ASN1_STRING* string)
+{
+#if OPENSSL_VERSION_PREREQ(4, 1)
+  return ASN1_STRING_get_length(string);
+#else
+  return (size_t)ASN1_STRING_length(string);
+#endif
+}
+
 static inline X509* make_certificate(EVP_PKEY* key, const char* common_name, const X509* issuer)
 {
   X509* cert = X509_new();
-  X509_NAME* name;
+  X509_NAME* name = X509_NAME_new();
   munit_assert_not_null(cert);
+  munit_assert_not_null(name);
   munit_assert_int(X509_set_version(cert, 2), ==, 1);
   munit_assert_int(ASN1_INTEGER_set(X509_get_serialNumber(cert), 1), ==, 1);
   munit_assert_int(ASN1_TIME_set_string_X509(X509_getm_notBefore(cert), "20240101000000Z"), ==, 1);
   munit_assert_int(ASN1_TIME_set_string_X509(X509_getm_notAfter(cert), "20280101000000Z"), ==, 1);
-  name = X509_get_subject_name(cert);
   munit_assert_int(X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC,
                                               (const unsigned char*)common_name, -1, -1, 0),
                    ==, 1);
+  munit_assert_int(X509_set_subject_name(cert, name), ==, 1);
   munit_assert_int(X509_set_issuer_name(cert, issuer ? X509_get_subject_name(issuer) : name), ==,
                    1);
+  X509_NAME_free(name);
   munit_assert_int(X509_set_pubkey(cert, key), ==, 1);
   return cert;
 }
@@ -121,7 +143,7 @@ static inline void add_card_identifiers(X509* card, TC_bytes fascn, const char* 
     ASN1_IA5STRING* uri = ASN1_IA5STRING_new();
     munit_assert_not_null(uuid_name);
     munit_assert_not_null(uri);
-    munit_assert_int(ASN1_STRING_set(uri, uuid_urn, (int)strlen(uuid_urn)), ==, 1);
+    set_ia5_string(uri, uuid_urn);
     GENERAL_NAME_set0_value(uuid_name, GEN_URI, uri);
     munit_assert_int(sk_GENERAL_NAME_push(names, uuid_name), >, 0);
   }

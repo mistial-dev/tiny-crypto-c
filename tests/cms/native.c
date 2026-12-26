@@ -947,8 +947,7 @@ static void credential_public_workflow(const credential_issuers* issuers,
   munit_assert_not_null(piv_auth_names);
   munit_assert_not_null(cardholder_name);
   munit_assert_not_null(cardholder_uri);
-  munit_assert_int(ASN1_STRING_set(cardholder_uri, cardholder_uuid, (int)strlen(cardholder_uuid)),
-                   ==, 1);
+  set_ia5_string(cardholder_uri, cardholder_uuid);
   GENERAL_NAME_set0_value(cardholder_name, GEN_URI, cardholder_uri);
   munit_assert_int(sk_GENERAL_NAME_push(piv_auth_names, cardholder_name), >, 0);
   munit_assert_int(X509_add1_ext_i2d(piv_auth_certificate, NID_subject_alt_name, piv_auth_names, 0,

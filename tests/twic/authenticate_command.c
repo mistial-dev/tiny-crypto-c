@@ -845,7 +845,7 @@ static MunitResult command_workflow(const MunitParameter params[], void* context
       munit_assert_not_null(dns);
       const char* text =
           scenario == ROOT_NAME_ALLOWED ? "card.allowed.invalid" : "card.blocked.invalid";
-      munit_assert_int(ASN1_STRING_set(dns, text, (int)strlen(text)), ==, 1);
+      set_ia5_string(dns, text);
       GENERAL_NAME_set0_value(name, GEN_DNS, dns);
       munit_assert_int(sk_GENERAL_NAME_push(names, name), >, 0);
       munit_assert_int(X509_add1_ext_i2d(leaf, NID_subject_alt_name, names, 0, X509V3_ADD_REPLACE),
