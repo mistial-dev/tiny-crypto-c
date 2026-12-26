@@ -27,7 +27,9 @@ typedef enum {
 } TC_validation_profile;
 
 /** Element counts, except signature_bytes. Adjust these to the held trust set
- * and expected credentials. Exhausted capacities return a limit result. */
+ * and expected credentials. Exhausted capacities return a limit result.
+ * signature_bytes holds a signature whose BER encoding is constructed, so it
+ * needs the largest modulus length, 1024 for RSA-8192. */
 typedef struct {
   size_t frames, oids, name_scalars, name_attributes;
   size_t policy_nodes, policy_edges, policy_expected, policy_mappings, policies;
