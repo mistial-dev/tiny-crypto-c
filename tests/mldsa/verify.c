@@ -64,6 +64,10 @@ static void check_contract(tc_test_signature_record* r)
   static uint8_t long_context[TC_MLDSA_MAX_CONTEXT_BYTES + 1];
   const unsigned set = record_set(r);
   const uint32_t units = tc_mldsa_verify_work(set);
+  /* 32 units for each of the k * (l + 1) products (FIPS 204 section 4, Table 1).
+   * test_doc_sync.py holds the documented signature_work minimums to these. */
+  const uint32_t expected_units = set == 44 ? 640 : set == 65 ? 1152 : 2048;
+  munit_assert_uint32(units, ==, expected_units);
   const TC_bytes key = {r->key, r->key_length}, message = {r->message, r->message_length};
   const TC_bytes context = {r->context, r->context_length};
   const TC_bytes signature = {r->signature, r->signature_length};

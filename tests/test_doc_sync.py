@@ -466,6 +466,16 @@ class DocumentationTests(unittest.TestCase):
             for guide in re.findall(r"docs/[\w.-]+\.md", text):
                 self.assertTrue((ROOT / guide).exists(), header.name + " names missing " + guide)
 
+    def test_documented_mldsa_work(self):
+        """The documented signature_work minimums match tc_mldsa_verify_work."""
+        asserted = re.search(r"expected_units = set == 44 \? (\d+) : set == 65 \? (\d+) : (\d+);",
+                             (ROOT / "tests/mldsa/verify.c").read_text())
+        self.assertIsNotNone(asserted)
+        minimums = "%s, %s and %s" % asserted.groups()
+        for name in ("src/tiny_crypto/x509_crypto.h", "docs/x509-crypto.md"):
+            text = " ".join((ROOT / name).read_text().replace("\n *", "\n").split())
+            self.assertIn("at least " + minimums, text, name)
+
     def test_configuration_lists_every_option(self):
         rows = configuration_option_rows()
         for name, values in sorted(profile_options().items()):

@@ -103,7 +103,7 @@ RFC 9881 gives certificates, CRLs and OCSP responses their rules: the AlgorithmI
 parameters are absent, the context string is empty, and the public key and signature have the FIPS
 204 lengths (public keys of 1312, 1952 and 2592 bytes, signatures of 2420, 3309 and 4627). A
 `keyUsage` extension needs a signature bit and no encipherment or agreement bit (section 5). Each
-attempt reserves `signature_work`, which must be at least 640, 960 and 2048 for the three sets. A
+attempt reserves `signature_work`, which must be at least 640, 1152 and 2048 for the three sets. A
 NULL scratch is a provider error. A disabled set is `UNSUPPORTED`.
 
 ML-DSA signs the message, so `provider.verify` serves it and `verify_digest` returns `UNSUPPORTED`.
