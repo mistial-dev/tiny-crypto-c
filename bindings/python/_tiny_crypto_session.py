@@ -138,7 +138,8 @@ class _Trust(ffi.Structure):
         (name, ffi.c_uint32) for name in
         ("key_usage", "year", "month", "day", "hour", "minute", "second", "revocation", "compatibility",
          "path_flags")
-    ] + [("max_depth", ffi.c_size_t), ("has_max_depth", ffi.c_uint32)]
+    ] + [("max_depth", ffi.c_size_t), ("has_max_depth", ffi.c_uint32),
+         ("initial_policies", ffi.POINTER(_Span)), ("initial_policy_count", ffi.c_size_t)]
 
 
 class _CardCertificateRequest(ffi.Structure):

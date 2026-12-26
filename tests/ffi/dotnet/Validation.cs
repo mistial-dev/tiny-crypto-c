@@ -17,6 +17,40 @@ internal static unsafe partial class Program
         catch (ValidationException error) when (status is null || error.Status == status) { }
     }
 
+    // A CIV signer under another issuer's policy needs that policy in the trust. The default
+    // initial policy set is id-civContentSigning (RFC 5280 section 6.1.1 (c)).
+    private static void CheckCivInitialPolicies()
+    {
+        byte[] Read(string name) =>
+            File.ReadAllBytes(Path.Combine(ValidationVectors, "cms", "credential", name));
+        byte[] root = Read("civ-root.der"), signer = Read("civ-signer.der"),
+            other = Read("civ-other-signer.der");
+        byte[] civ = Convert.FromHexString("2b0601040181bb5301010204"), mine = [0x2a, 3, 4],
+            unrelated = [0x2a, 3, 5], anyPolicy = [0x55, 0x1d, 0x20, 0];
+        var at = new DateTimeOffset(2027, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+        ValidationTrust Trust(params byte[][] policies) => new([root])
+        {
+            InitialPolicies = policies.Select(policy => (ReadOnlyMemory<byte>)policy).ToArray()
+        };
+        void Check(byte[] certificate, params byte[][] policies) =>
+            Validation.ValidateContentSigner(certificate, Trust(policies), at, CardProfile.Civ,
+                revocation: RevocationPolicy.WhenAvailable);
+
+        Check(signer);
+        RequireRejected(() => Check(other), Invalid);
+        Check(other, mine);
+        Check(other, anyPolicy);
+        Check(signer, mine, civ);
+        Check(other, Enumerable.Repeat(mine, 128).ToArray());
+        RequireRejected(() => Check(other, unrelated), Invalid);
+        RequireRejected(() => Check(signer, mine), Invalid);
+        RequireArgumentError(() => Trust(Enumerable.Repeat(mine, 129).ToArray()));
+        RequireArgumentError(() => Check(other, Array.Empty<byte>()));
+        RequireArgumentError(() => Check(other, [0x2a, 0x81]));
+        RequireArgumentError(() => Validation.CheckPathRevocation([other], 0, Trust(mine), at));
+    }
+
     private static void CheckValidation(bool full, bool card)
     {
         RequireArgumentError(() => new ValidationTrust([]));
@@ -36,6 +70,7 @@ internal static unsafe partial class Program
             Require(bad.Revoked && bad.CertificateIndex == 1 && bad.Match?.RevokedAt.Year == 2010,
                 "Expected PKITS leaf revocation.");
             CheckNoRevocationAvailable();
+            CheckCivInitialPolicies();
         }
         CheckTrustStore(full || card, trust, good, at);
         if (card)

@@ -3341,6 +3341,61 @@ fn check_validation(mode: &str) {
 
     check_nexgen_validation(&base, true);
     check_cms_signer_rules(&base);
+    check_civ_initial_policies(&base);
+}
+
+/// A CIV signer under another issuer's policy needs that policy in the trust.
+/// The default initial policy set is id-civContentSigning (RFC 5280 section
+/// 6.1.1 (c)).
+fn check_civ_initial_policies(base: &std::path::Path) {
+    use validation::{CardProfile, Revocation, RevocationOptions, Trust, UtcTime};
+    let read = |name: &str| std::fs::read(base.join("cms/credential").join(name)).unwrap();
+    let root = read("civ-root.der");
+    let signer = read("civ-signer.der");
+    let other = read("civ-other-signer.der");
+    let civ: &[u8] = &[0x2b, 6, 1, 4, 1, 0x81, 0xbb, 0x53, 1, 1, 2, 4];
+    let mine: &[u8] = &[0x2a, 3, 4];
+    let unrelated: &[u8] = &[0x2a, 3, 5];
+    let any_policy: &[u8] = &[0x55, 0x1d, 0x20, 0];
+    let roots: &[&[u8]] = &[&root];
+    let at = UtcTime {
+        year: 2027,
+        month: 1,
+        day: 1,
+        hour: 0,
+        minute: 0,
+        second: 0,
+    };
+    let check = |certificate: &[u8], policies: &[&[u8]]| {
+        let mut trust = Trust::new(roots, at);
+        trust.revocation = Revocation::WhenAvailable;
+        trust.initial_policies = policies;
+        trust
+            .validate_content_signer(certificate, CardProfile::Civ)
+            .map(|_| ())
+    };
+    let invalid = Err(parse::Error(TC_FFI_INVALID));
+    let argument = Err(parse::Error(TC_FFI_ARGUMENT));
+    assert_eq!(check(&signer, &[]), Ok(()));
+    assert_eq!(check(&other, &[]), invalid);
+    assert_eq!(check(&other, &[mine]), Ok(()));
+    assert_eq!(check(&other, &[any_policy]), Ok(()));
+    assert_eq!(check(&signer, &[mine, civ]), Ok(()));
+    assert_eq!(check(&other, &[mine; 128]), Ok(()));
+    assert_eq!(check(&other, &[unrelated]), invalid);
+    assert_eq!(check(&signer, &[mine]), invalid);
+    assert_eq!(check(&other, &[mine; 129]), Err(parse::Error(TC_FFI_LIMIT)));
+    assert_eq!(check(&other, &[&[]]), argument);
+    assert_eq!(check(&other, &[&[0x2a, 0x81]]), argument);
+    let mut trust = Trust::new(roots, at);
+    let policies: &[&[u8]] = &[mine];
+    trust.initial_policies = policies;
+    assert_eq!(
+        trust
+            .check_path_revocation(&[&other], 0, &RevocationOptions::default())
+            .map(|_| ()),
+        argument
+    );
 }
 
 /// Signer rules replayed from tests/vectors/cms/signer.

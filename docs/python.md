@@ -95,6 +95,21 @@ attribute OIDs separately with `revocation` and `attribute_oids`.
 `None` sets no limit and `0` requires the anchor to issue the target. See
 [x509-path.md](x509-path.md).
 
+## Initial policies
+
+`Trust.initial_policies` is the initial policy set of the target path (RFC 5280 section 6.1.1 (c)),
+as DER OID contents. The default empty set accepts any policy, except that CIV content signers need
+CertiPath `id-civContentSigning`. For another CIV issuer, name its content-signing policy.
+Here 1.2.3.4 stands for that OID:
+
+```python
+from dataclasses import replace
+
+trust = replace(trust, initial_policies=(bytes.fromhex("2a0304"),))
+```
+
+See [the host interface](ffi.md) for the limits and the operations that reject a set.
+
 ## Certificate path exceptions
 
 The default checks apply unless you name an exception. `PathExceptions` flags go in

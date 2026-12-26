@@ -67,6 +67,11 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 
 ### Added
 
+- `TC_FFI_trust` carries the initial policy set of the target path, exposed as
+  `Trust.initial_policies` in Python, `ValidationTrust.InitialPolicies` in .NET and
+  `Trust::initial_policies` in Rust FFI. Host callers can now validate CIV cards of an issuer other
+  than CertiPath. RFC 5280 section 6.1.1 (c).
+  ([#99](https://github.com/mistial-dev/tiny-crypto-c/issues/99))
 - The imported BoringSSL corpus now covers its name constraint and name matching tests, and the
   OpenSSL corpus checks hostname and IP address constraints on their own. Both add OCSP responses,
   and OpenSSL adds CMS signed attribute failures.

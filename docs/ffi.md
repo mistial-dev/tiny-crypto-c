@@ -1579,6 +1579,19 @@ A certificate with noRevAvail (RFC 9608) passes the default with
 `revocation_checked` 0. `TC_FFI_REVOCATION_REQUIRED_FOR_ALL` requires evidence
 for it too.
 
+`TC_FFI_trust.initial_policies` is the initial policy set of the target path, the
+user-initial-policy-set of RFC 5280 section 6.1.1 (c). Each entry holds DER OID contents without
+tag and length, up to `TC_FFI_VALIDATION_MAX_PARTS` entries. A zero count selects the default,
+which is anyPolicy except for CIV content signers. They and their paths need CertiPath
+`id-civContentSigning` (1.3.6.1.4.1.24019.1.1.2.4), so name another CIV issuer's content-signing
+policies here, or anyPolicy to accept every signer policy. PIV and PIV-I signers are rejected
+under a set without a content-signing policy of their profile. A set restricts a plain
+certificate, CMS or card certificate path only when that path requires an explicit policy (RFC
+5280 section 6.1.5). CRL signer paths keep anyPolicy. Path build and check take their initial
+policies as arguments. They, OCSP verification and path revocation return `TC_FFI_ARGUMENT` for a
+set in the trust. A trust store ignores it. Python and .NET expose `Trust.initial_policies` and
+`ValidationTrust.InitialPolicies`, and Rust FFI exposes `Trust::initial_policies`.
+
 For `TC_FFI_cms_validate`, specify the expected content type OID value, signer
 index and optional required signer certificate. Use an empty signer for
 discovery. Attached content takes zero detached parts. For detached content

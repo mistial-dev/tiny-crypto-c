@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Generate tests/vectors/cms/credential, a CHUID that names the wrong signing certificate.
+"""Generate tests/vectors/cms/credential, the credential signer rule cases.
+
+The first case is a CHUID that names the wrong signing certificate. The others are
+a root and two CIV content signers, one under CertiPath id-civContentSigning and
+one under another issuer's policy, signed with the synthetic NEXGEN issuer and
+signer keys.
 
 The CHUID and content signing key are the synthetic NEXGEN ones in
 tests/vectors/twic/synthetic/nexgen. The signer gains a signingCertificateV2
@@ -9,9 +14,11 @@ attribute holding the hash of the card authentication certificate, and the
 signature is redone. RSA PKCS #1 v1.5 is deterministic, so a rerun writes
 identical bytes. Requires cryptography.
 """
+import datetime
 import hashlib
 from pathlib import Path
 
+from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 
@@ -21,6 +28,10 @@ ROOT = Path(__file__).resolve().parents[1]
 INPUT = ROOT / "tests/vectors/twic/synthetic/nexgen"
 OUTPUT = ROOT / "tests/vectors/cms/credential"
 NAME = "other-certificate-chuid.bin"
+# id-PIV-content-signing (FIPS 201-3 section 4.2.2).
+CONTENT_SIGNING = "2.16.840.1.101.3.6.7"
+# CertiPath id-civContentSigning, and a policy no profile defines.
+CIV_SIGNERS = {"civ-signer.der": "1.3.6.1.4.1.24019.1.1.2.4", "civ-other-signer.der": "1.2.3.4"}
 
 
 def members(data):
@@ -51,8 +62,51 @@ def with_attribute(signature, attribute, key):
     return tlv(0x30, encode(content_info))
 
 
+def private_key(name):
+    return serialization.load_pem_private_key((INPUT / "keys" / name).read_bytes(), None)
+
+
+def usage(**bits):
+    """A KeyUsage extension with only the named bits set."""
+    names = ("digital_signature", "content_commitment", "key_encipherment", "data_encipherment",
+             "key_agreement", "key_cert_sign", "crl_sign", "encipher_only", "decipher_only")
+    return x509.KeyUsage(**{item: bits.get(item, False) for item in names})
+
+
+def common_name(value):
+    return x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, value)])
+
+
+def civ_certificates():
+    """The CIV root and signers as DER, by file name. Serial numbers and dates are fixed."""
+    root_key, signer_key = private_key("issuer.pem"), private_key("signer.pem")
+    root_name = common_name("Synthetic CIV Root")
+
+    def builder(subject, key, serial):
+        return (x509.CertificateBuilder().subject_name(subject).issuer_name(root_name)
+                .public_key(key.public_key()).serial_number(serial)
+                .not_valid_before(datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc))
+                .not_valid_after(datetime.datetime(2036, 1, 1, tzinfo=datetime.timezone.utc))
+                .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), False))
+
+    certificates = {"civ-root.der": builder(root_name, root_key, 1)
+                    .add_extension(x509.BasicConstraints(True, None), True)
+                    .add_extension(usage(key_cert_sign=True, crl_sign=True), True)}
+    for serial, (name, policy) in enumerate(CIV_SIGNERS.items(), 2):
+        certificates[name] = (
+            builder(common_name("Synthetic CIV Content Signer"), signer_key, serial)
+            .add_extension(usage(digital_signature=True), True)
+            .add_extension(x509.ExtendedKeyUsage([x509.ObjectIdentifier(CONTENT_SIGNING)]), True)
+            .add_extension(x509.CertificatePolicies(
+                [x509.PolicyInformation(x509.ObjectIdentifier(policy), None)]), False)
+            .add_extension(
+                x509.AuthorityKeyIdentifier.from_issuer_public_key(root_key.public_key()), False))
+    return {name: item.sign(root_key, hashes.SHA256()).public_bytes(serialization.Encoding.DER)
+            for name, item in certificates.items()}
+
+
 def chuid():
-    key = serialization.load_pem_private_key((INPUT / "keys/signer.pem").read_bytes(), None)
+    key = private_key("signer.pem")
     other = (INPUT / "card.der").read_bytes()
     # RFC 5035 section 3: SigningCertificateV2 with one SHA-256 ESSCertIDv2.
     identifier = seq(tlv(4, hashlib.sha256(other).digest()))
@@ -65,6 +119,8 @@ def chuid():
 
 if __name__ == "__main__":
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    value = chuid()
-    (OUTPUT / NAME).write_bytes(value)
-    (OUTPUT / "SHA256SUMS").write_text(f"{hashlib.sha256(value).hexdigest()}  {NAME}\n")
+    values = {NAME: chuid(), **civ_certificates()}
+    for name, value in values.items():
+        (OUTPUT / name).write_bytes(value)
+    (OUTPUT / "SHA256SUMS").write_text("".join(
+        f"{hashlib.sha256(value).hexdigest()}  {name}\n" for name, value in sorted(values.items())))

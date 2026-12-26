@@ -201,7 +201,10 @@ argument.
 `TC_CIV_CARD` validation with an empty `initial_policies` accepted any content signer policy. The
 signer and its path must now carry CertiPath `id-civContentSigning` (1.3.6.1.4.1.24019.1.1.2.4). For
 cards from another CIV issuer, pass that issuer's content-signing policies in `initial_policies`.
-Pass `anyPolicy` to accept any signer policy, as before.
+Pass `anyPolicy` to accept any signer policy, as before. The set is `initial_policies` of the
+certificate policy in C, C++ and safe Rust, `Trust.initial_policies` in Python,
+`ValidationTrust.InitialPolicies` in .NET, `Trust::initial_policies` in Rust FFI and
+`TC_FFI_trust.initial_policies` in the host ABI.
 
 ## Unusable CRLs in scope
 
@@ -217,8 +220,9 @@ Remove the CRL from the index to get the earlier result.
 `bytes`, and the size is unchanged. The search owns every field of that frame, so callers only
 allocate it. Recompile code that uses either type.
 
-In the host interface, `TC_FFI_trust` gained `path_flags`, `max_depth` and `has_max_depth` at the
-end. Zero them for the default checks and no depth limit.
+In the host interface, `TC_FFI_trust` gained `path_flags`, `max_depth`, `has_max_depth`,
+`initial_policies` and `initial_policy_count` at the end. Zero them for the default checks, no depth
+limit and the default initial policy set.
 
 ## Certificates without revocation information
 

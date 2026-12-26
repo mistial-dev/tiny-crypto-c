@@ -4,6 +4,7 @@
 #include <tiny_crypto/config.h>
 #include <tiny_crypto/validation.h>
 #include "test_util.h"
+#include "../credential/validation_fixture.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -193,8 +194,127 @@ TC_TEST(boundaries)
   return MUNIT_OK;
 #endif
 }
-static MunitTest tests[] = {{"/boundaries", boundaries, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                            {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
+#if TC_X509_NATIVE_SELECTED(MESSAGE) && TC_ENABLE_CREDENTIAL
+#define CIV_VECTORS TC_VECTOR_DIR "/cms/credential/"
+
+/* The CIV signer vectors of tools/generate_credential_signer_vectors.py and one
+ * validation workspace. */
+typedef struct {
+  uint8_t root_bytes[FIXTURE_FILE_BYTES], signer_bytes[FIXTURE_FILE_BYTES],
+      other_bytes[FIXTURE_FILE_BYTES];
+  TC_FFI_bytes root, signer, other;
+  TC_FFI_workspace workspace;
+  TC_FFI_trust trust;
+  TC_FFI_validation_report report;
+} civ_fixture;
+
+static TC_FFI_bytes civ_read(const char* path, uint8_t bytes[FIXTURE_FILE_BYTES])
+{
+  const TC_bytes read = fixture_read(path, bytes);
+  return (TC_FFI_bytes){read.data, read.length};
+}
+
+static void civ_open(civ_fixture* civ)
+{
+  civ->root = civ_read(CIV_VECTORS "civ-root.der", civ->root_bytes);
+  civ->signer = civ_read(CIV_VECTORS "civ-signer.der", civ->signer_bytes);
+  civ->other = civ_read(CIV_VECTORS "civ-other-signer.der", civ->other_bytes);
+  civ->workspace.capacity = TC_FFI_validation_size();
+  civ->workspace.data = malloc(civ->workspace.capacity);
+  munit_assert_not_null(civ->workspace.data);
+  civ->trust = (TC_FFI_trust){.anchors = &civ->root,
+                              .anchor_count = 1,
+                              .year = 2027,
+                              .month = 1,
+                              .day = 1,
+                              .revocation = TC_FFI_REVOCATION_WHEN_AVAILABLE};
+}
+
+static int32_t civ_validate(civ_fixture* civ, TC_FFI_bytes signer)
+{
+  return TC_FFI_piv_content_signer_validate(signer, TC_FFI_CARD_CIV, &civ->trust, FIXTURE_WORK,
+                                            &civ->workspace, &civ->report);
+}
+
+/* The initial policy set is the user-initial-policy-set of RFC 5280 section
+ * 6.1.1 (c). An empty one selects id-civContentSigning for a CIV signer. */
+TC_TEST(civ_initial_policies)
+{
+  static civ_fixture civ;
+  civ_open(&civ);
+  /* id-civContentSigning, 1.2.3.4, 1.2.3.5 and anyPolicy. */
+  static const uint8_t civ_oid[] = {0x2b, 6, 1, 4, 1, 0x81, 0xbb, 0x53, 1, 1, 2, 4};
+  static const uint8_t other_oid[] = {0x2a, 3, 4}, unrelated_oid[] = {0x2a, 3, 5};
+  static const uint8_t any_oid[] = {0x55, 0x1d, 0x20, 0};
+  TC_FFI_bytes policies[TC_FFI_VALIDATION_MAX_PARTS + 1];
+  for (size_t i = 0; i < sizeof policies / sizeof *policies; ++i)
+    policies[i] = (TC_FFI_bytes){other_oid, sizeof other_oid};
+
+  munit_assert_int(civ_validate(&civ, civ.signer), ==, TC_FFI_OK);
+  munit_assert_int(civ_validate(&civ, civ.other), ==, TC_FFI_INVALID);
+  civ.trust.initial_policies = policies;
+  civ.trust.initial_policy_count = 1;
+  munit_assert_int(civ_validate(&civ, civ.other), ==, TC_FFI_OK);
+  munit_assert_int(civ_validate(&civ, civ.signer), ==, TC_FFI_INVALID);
+  policies[0] = (TC_FFI_bytes){any_oid, sizeof any_oid};
+  munit_assert_int(civ_validate(&civ, civ.other), ==, TC_FFI_OK);
+  policies[0] = (TC_FFI_bytes){unrelated_oid, sizeof unrelated_oid};
+  munit_assert_int(civ_validate(&civ, civ.other), ==, TC_FFI_INVALID);
+  policies[1] = (TC_FFI_bytes){civ_oid, sizeof civ_oid};
+  civ.trust.initial_policy_count = 2;
+  munit_assert_int(civ_validate(&civ, civ.signer), ==, TC_FFI_OK);
+  civ.trust.initial_policy_count = TC_FFI_VALIDATION_MAX_PARTS;
+  munit_assert_int(civ_validate(&civ, civ.other), ==, TC_FFI_OK);
+
+  /* Rejected arguments leave the report unchanged. */
+  memset(&civ.report, 0xa5, sizeof civ.report);
+  civ.trust.initial_policy_count = TC_FFI_VALIDATION_MAX_PARTS + 1;
+  munit_assert_int(civ_validate(&civ, civ.other), ==, TC_FFI_LIMIT);
+  civ.trust.initial_policy_count = 1;
+  static const uint8_t unfinished[] = {0x2a, 0x81};
+  policies[0] = (TC_FFI_bytes){unfinished, sizeof unfinished};
+  munit_assert_int(civ_validate(&civ, civ.other), ==, TC_FFI_ARGUMENT);
+  policies[0] = (TC_FFI_bytes){other_oid, 0};
+  munit_assert_int(civ_validate(&civ, civ.other), ==, TC_FFI_ARGUMENT);
+  policies[0] = (TC_FFI_bytes){civ.workspace.data, 1};
+  munit_assert_int(civ_validate(&civ, civ.other), ==, TC_FFI_ARGUMENT);
+  civ.trust.initial_policies = civ.workspace.data;
+  munit_assert_int(civ_validate(&civ, civ.other), ==, TC_FFI_ARGUMENT);
+  civ.trust.initial_policies = NULL;
+  munit_assert_int(civ_validate(&civ, civ.other), ==, TC_FFI_ARGUMENT);
+  munit_assert_true(tc_test_all_value(&civ.report, sizeof civ.report, 0xa5));
+
+  /* Operations without a use for the field. Path checks take their initial
+   * policies as arguments. */
+  policies[0] = (TC_FFI_bytes){other_oid, sizeof other_oid};
+  civ.trust.initial_policies = policies;
+  civ.trust.revocation = TC_FFI_REVOCATION_REQUIRED;
+  size_t row[30];
+  TC_FFI_bytes responder;
+  munit_assert_int(TC_FFI_x509_path_check_revocation(&civ.other, 1, 0, &civ.trust, NULL, 0, 0, 0, 0,
+                                                     0, 0, FIXTURE_WORK, &civ.workspace, row, 30),
+                   ==, TC_FFI_ARGUMENT);
+  civ.trust.revocation = 0;
+  const TC_FFI_limits limits = {4096, 4096, 512, 16};
+  munit_assert_int(TC_FFI_x509_path_check(&civ.workspace, 0, civ.other, &civ.trust,
+                                          (TC_FFI_bytes){0}, NULL, 0, 0, 0, limits, FIXTURE_WORK,
+                                          row, 30, NULL, 0),
+                   ==, TC_FFI_ARGUMENT);
+  munit_assert_int(TC_FFI_x509_ocsp_response_verify(&civ.workspace, civ.other, civ.other,
+                                                    &civ.trust, (TC_FFI_bytes){0}, 1, 0, 0, 1, 1,
+                                                    limits, FIXTURE_WORK, row, 30, &responder),
+                   ==, TC_FFI_ARGUMENT);
+  free(civ.workspace.data);
+  return MUNIT_OK;
+}
+#endif
+
+static MunitTest tests[] = {
+    {"/boundaries", boundaries, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#if TC_X509_NATIVE_SELECTED(MESSAGE) && TC_ENABLE_CREDENTIAL
+    {"/civ_initial_policies", civ_initial_policies, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+#endif
+    {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
 static const MunitSuite suite = {"/ffi/validation", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
 int main(int argc, char** argv)
 {

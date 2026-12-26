@@ -3773,6 +3773,52 @@ def check_no_rev_avail(crypto):
         target, trust, at, revocation=Revocation.REQUIRED_FOR_ALL))
 
 
+def check_civ_initial_policies(crypto):
+    """A CIV signer under another issuer's policy needs that policy in the trust.
+
+    RFC 5280 section 6.1.1 (c). The default set is id-civContentSigning."""
+    from dataclasses import replace
+    from datetime import datetime, timezone
+    from tiny_crypto import CardProfile, Revocation, Status, Trust, ValidationError
+
+    directory = CLIENTS.parent / "vectors/cms/credential"
+    root, signer, other = ((directory / name).read_bytes() for name in
+                           ("civ-root.der", "civ-signer.der", "civ-other-signer.der"))
+    at = datetime(2027, 1, 1, tzinfo=timezone.utc)
+    civ, mine, unrelated, any_policy = map(bytes.fromhex, (
+        "2b0601040181bb5301010204", "2a0304", "2a0305", "551d2000"))
+    trust = Trust([root])
+
+    def check(certificate, *policies):
+        return crypto.validate_piv_content_signer(
+            certificate, replace(trust, initial_policies=policies), at, profile=CardProfile.CIV,
+            revocation=Revocation.WHEN_AVAILABLE)
+
+    def rejected(certificate, *policies):
+        try:
+            check(certificate, *policies)
+        except ValidationError as error:
+            expect("CIV signer policy status", error.status, Status.INVALID)
+        else:
+            raise AssertionError("a signer outside the initial policy set was accepted")
+
+    check(signer)
+    rejected(other)
+    check(other, mine)
+    check(other, any_policy)
+    check(signer, mine, civ)
+    check(other, *[mine] * 128)
+    rejected(other, unrelated)
+    rejected(signer, mine)
+    expect("initial policy snapshot", replace(trust, initial_policies=[mine]).initial_policies, (mine,))
+    rejects(OverflowError, replace, trust, initial_policies=[mine] * 129)
+    rejects(TypeError, replace, trust, initial_policies=[bytearray(mine)])
+    for malformed in (b"", bytes.fromhex("2a81")):
+        rejects(ValueError, check, other, malformed)
+    rejects(ValueError, crypto.check_path_revocation, [other], 0,
+            replace(trust, initial_policies=[mine]), at)
+
+
 def check_validation(crypto, full):
     from datetime import datetime, timezone
     from tiny_crypto import CardProfile, CardKey, Revocation, Trust, ValidationError
@@ -3806,6 +3852,8 @@ def check_validation(crypto, full):
         rejects(ValueError, crypto.validate_card_certificate, good, trust, at,
                 profile=CardProfile.PIV, key_reference=CardKey.CARD_AUTHENTICATION, compatibility=invalid)
     rejects(ValueError, crypto.validate_cms, good, b"*", trust, at, compatibility=Compat(16))
+    if full:
+        check_civ_initial_policies(crypto)
     if not full:
         rejects(NotImplementedError, crypto.validate_cms, good, b"*", trust, at)
         rejects(NotImplementedError, verify, good, trust, at)

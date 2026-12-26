@@ -74,7 +74,8 @@ internal static unsafe partial class NativeAbi
             nameof(NativeTrust.KeyUsage), nameof(NativeTrust.Year), nameof(NativeTrust.Month),
             nameof(NativeTrust.Day), nameof(NativeTrust.Hour), nameof(NativeTrust.Minute),
             nameof(NativeTrust.Second), nameof(NativeTrust.Revocation), nameof(NativeTrust.Compatibility),
-            nameof(NativeTrust.PathFlags), nameof(NativeTrust.MaxDepth), nameof(NativeTrust.HasMaxDepth)) &&
+            nameof(NativeTrust.PathFlags), nameof(NativeTrust.MaxDepth), nameof(NativeTrust.HasMaxDepth),
+            nameof(NativeTrust.InitialPolicies), nameof(NativeTrust.InitialPolicyCount)) &&
         CheckLayout<NativeValidationReport>(15, nameof(NativeValidationReport.AnchorIndex),
             nameof(NativeValidationReport.Remaining), nameof(NativeValidationReport.RevocationChecked)) &&
         CheckLayout<CardCertificateRequest>(16, nameof(CardCertificateRequest.CardGuid),

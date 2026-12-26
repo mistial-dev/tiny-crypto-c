@@ -140,6 +140,8 @@ FIELD_DOCS = {
     "path_flags": "Certificate check exceptions as TC_X509_PATH_EXCEPTIONS bits, with zero selecting strict checks.",
     "max_depth": "Largest count of intermediates below the anchor, read when has_max_depth is 1.",
     "has_max_depth": "1 applies max_depth to the target path, 0 leaves depth unlimited.",
+    "initial_policies": "Initial policy OID contents for the target path, read for initial_policy_count entries.",
+    "initial_policy_count": "Number of initial policies. Zero selects the default set.",
     "signing_certificate": "Signing-certificate rule, with zero comparing the attribute.",
     "signer_certificate": "DER certificate holding the verification key, or empty.",
     "signer_key_usage": "Signer keyUsage rule, with zero requiring a signing usage.",

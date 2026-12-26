@@ -938,6 +938,19 @@ enum {
  * target. A deeper path is invalid. CRL signer paths are unlimited. With
  * has_max_depth 0 max_depth is ignored. Other values return TC_FFI_ARGUMENT, as
  * does a depth in an operation that builds no target path (OCSP verification).
+ * initial_policies is the user-initial-policy-set for the target path (RFC 5280
+ * section 6.1.1 (c)): DER OBJECT IDENTIFIER contents without tag and length,
+ * borrowed through the call. A zero count selects the default, which is
+ * anyPolicy except for CIV content signers: they and their paths need CertiPath
+ * id-civContentSigning, so name another CIV issuer's content-signing policies
+ * here. anyPolicy (2.5.29.32.0) accepts every signer policy. PIV and PIV-I
+ * signers return TC_FFI_INVALID for a set without a content-signing policy of
+ * their profile. CRL signer paths keep anyPolicy. More than
+ * TC_FFI_VALIDATION_MAX_PARTS entries return TC_FFI_LIMIT. An empty or
+ * malformed OID returns TC_FFI_ARGUMENT, as does a set in an operation that
+ * builds no target path (OCSP verification, path revocation) or takes its own
+ * initial policies (path build and check). A trust store keeps records only and
+ * ignores the set.
  * See docs/ffi.md for path and parsing bounds. */
 typedef struct {
   const TC_FFI_bytes* anchors;
@@ -951,6 +964,8 @@ typedef struct {
   uint32_t path_flags;
   size_t max_depth;
   uint32_t has_max_depth;
+  const TC_FFI_bytes* initial_policies;
+  size_t initial_policy_count;
 } TC_FFI_trust;
 
 /** A store owns a bounded copy of the DER in each slot. Size includes metadata

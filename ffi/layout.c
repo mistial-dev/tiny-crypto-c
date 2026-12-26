@@ -71,7 +71,8 @@ uint32_t TC_FFI_CALL TC_FFI_layout_matches(uint32_t record, size_t size, size_t 
                  FIELD(candidate_count), FIELD(crls), FIELD(crl_count), FIELD(purpose),
                  FIELD(key_usage), FIELD(year), FIELD(month), FIELD(day), FIELD(hour),
                  FIELD(minute), FIELD(second), FIELD(revocation), FIELD(compatibility),
-                 FIELD(path_flags), FIELD(max_depth), FIELD(has_max_depth))
+                 FIELD(path_flags), FIELD(max_depth), FIELD(has_max_depth), FIELD(initial_policies),
+                 FIELD(initial_policy_count))
   case TC_FFI_LAYOUT_VALIDATION_REPORT:
     CHECK_LAYOUT(TC_FFI_validation_report, FIELD(anchor_index), FIELD(remaining),
                  FIELD(revocation_checked))
