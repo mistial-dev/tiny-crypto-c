@@ -43,7 +43,8 @@ CORTEX = {"harness": "start.S", "entry": "reset"}
 # RP2350 Arm flags follow the Pico SDK Cortex-M33 toolchain file as recorded in
 # tools/benchmark_report.py, the STM32WB55 flags are those of
 # tests/flipper/check_sources.py, and the Hazard3 -march is the Pico SDK's
-# RP2350 choice for compilers without the Zc* extensions.
+# RP2350 choice for compilers without the Zc* extensions. QEMU's rv32 CPU
+# leaves Zbkb off unless asked.
 TARGETS = {
     "rp2350-arm": CORTEX | {
         "label": "RP2350, Cortex-M33", "compiler": "cc",
@@ -66,7 +67,7 @@ TARGETS = {
                   "-mstrict-align"],
         "harness": "rv32.S", "entry": "_start",
         "origins": {"FLASH_ORIGIN": 0x80000000, "RAM_ORIGIN": 0x80100000},
-        "qemu": ["qemu-system-riscv32", "-M", "virt", "-cpu", "rv32", "-m", "32M",
+        "qemu": ["qemu-system-riscv32", "-M", "virt", "-cpu", "rv32,zbkb=true", "-m", "32M",
                  "-bios", "none", "-serial", "stdio"],
     },
 }
