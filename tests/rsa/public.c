@@ -123,6 +123,55 @@ TC_TEST(unsupported_sizes)
   return MUNIT_OK;
 }
 
+/* RFC 8017 section 3.1 allows any modulus length. A modulus that fills an
+ * enabled byte width with its top bit clear, such as RSA-2047, is well formed
+ * and unimplemented. A leading zero byte is a malformed magnitude. */
+TC_TEST(partial_top_byte)
+{
+  static uint8_t modulus[384], data[384], out[384];
+  static TC_RSA_word scratch[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
+  TC_RSA_word cache_words[384 / sizeof(TC_RSA_word)];
+  const uint8_t exponent[] = {1, 0, 1};
+  const uint8_t digest[32] = {0};
+  static const struct {
+    size_t length;
+    uint8_t first, last;
+    TC_RSA_result expected;
+  } cases[] = {{256, 0x7f, 0xff, TC_RSA_UNSUPPORTED},
+               {384, 0x3f, 0xff, TC_RSA_UNSUPPORTED},
+               {384, 0x01, 0xff, TC_RSA_UNSUPPORTED},
+               {256, 0x00, 0xff, TC_RSA_INVALID},
+               {256, 0x7f, 0xfe, TC_RSA_INVALID}};
+  const TC_RSA_workspace workspace = {scratch, sizeof scratch / sizeof *scratch};
+  const TC_RSA_workspace cache = {cache_words, sizeof cache_words / sizeof *cache_words};
+  const TC_RSA_v15_options v15 = {TC_HASH_SHA256};
+  const TC_RSA_pss_options pss = {TC_HASH_SHA256, TC_HASH_SHA256, 32};
+  const TC_bytes hashed = {digest, sizeof digest};
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+    const size_t length = cases[i].length;
+    memset(modulus, 0xff, sizeof modulus);
+    modulus[0] = cases[i].first;
+    modulus[length - 1] = cases[i].last;
+    const TC_RSA_public_key key = {{modulus, length}, {exponent, sizeof exponent}};
+    const TC_bytes signature = {data, length};
+    TC_RSA_prepared_public_key prepared = {0};
+    TC_work_budget work = {100000};
+    munit_assert_int(TC_RSA_verify_v15_digest(&key, &v15, hashed, signature, &workspace, &work), ==,
+                     cases[i].expected);
+    munit_assert_int(TC_RSA_verify_pss_digest(&key, &pss, hashed, signature, &workspace, &work), ==,
+                     cases[i].expected);
+    munit_assert_int(
+        TC_RSA_raw_public(&key, signature, (TC_buffer){out, sizeof out}, &workspace, &work), ==,
+        cases[i].expected);
+    munit_assert_int(TC_RSA_prepare_public_key(&prepared, &key, &cache, &workspace, &work), ==,
+                     cases[i].expected);
+    munit_assert_uint32(work.remaining, ==, 100000);
+    munit_assert_uint32(TC_RSA_public_work(&key), ==, 0);
+    munit_assert_uint32(TC_RSA_verify_v15_work(&key, &v15), ==, 0);
+  }
+  return MUNIT_OK;
+}
+
 TC_TEST(ranges)
 {
   enum { WORDS = 9 * 1024 / TC_RSA_WORD_BITS + 2 };
@@ -197,6 +246,7 @@ TC_TEST(workspace_sizes)
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
+      {"/partial-top-byte", partial_top_byte, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/arguments", arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/ranges", ranges, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/unsupported-sizes", unsupported_sizes, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

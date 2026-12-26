@@ -51,7 +51,8 @@ typedef uint32_t TC_RSA_word;
  *   TC_RSA_LIMIT        a caller output buffer shorter than required, then
  *                       too little workspace, RNG attempts or work.
  *   TC_RSA_UNSUPPORTED  a modulus size, hash or option the build does not
- *                       implement.
+ *                       implement, including a modulus length in bits that
+ *                       is no multiple of 8.
  *
  * The arithmetic finds a representative at or above the modulus and returns
  * TC_RSA_INVALID after the limit checks pass. Output buffers larger than
@@ -197,8 +198,10 @@ typedef enum {
 /* Shared conventions for the functions below. modulus_bytes is k, the key's
  * modulus length. Keys use unsigned, minimal big-endian magnitudes without a
  * DER sign octet. A modulus other than 1024, 2048, 3072 or 4096 bits returns
- * UNSUPPORTED. An even modulus, a modulus without its top bit, or an
- * exponent that is even, below 3 or at least the modulus returns INVALID.
+ * UNSUPPORTED, including one whose length in bytes is enabled with the top bit
+ * clear, such as a 2047-bit modulus. An even modulus, a modulus with a leading
+ * zero byte, or an exponent that is even, below 3 or at least the modulus
+ * returns INVALID.
  * Workspaces are aligned TC_RSA_word arrays sized with TC_RSA_workspace_words
  * or the *_WORKSPACE_WORDS macros, exclusive to one call and disjoint from
  * every input, output and metadata object. Used scratch is wiped before

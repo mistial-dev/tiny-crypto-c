@@ -46,9 +46,16 @@ EXPLICIT_DEFAULT = (
 EMPTY_SUBTREES = (
     "The anchor has an empty excludedSubtrees list (RFC 5280 section 4.2.1.10).")
 KEY_ALGORITHM = (
-    "The subject key algorithm is id-ea-rsa (2.5.8.1.1), while rsaEncryption identifies RSA keys (RFC 3279 section 2.3.1).")
+    "The anchor has a non-critical basicConstraints and no keyUsage (RFC 5280 sections 4.2.1.9 "
+    "and 4.2.1.3). With the profile exception the result is unsupported, because its key is identified as id-ea-rsa "
+    "(2.5.8.1.1) and rsaEncryption identifies RSA keys (RFC 3279 section 2.3.1).")
+UNKNOWN_KEY_ALGORITHM = (
+    "The signer key is identified as 1.2.3.4, an algorithm the library does not implement, so the "
+    "signature cannot be judged (RFC 5280 section 4.1.2.7 refers key identifiers to RFC 3279, "
+    "RFC 4055 and RFC 4491).")
 ODD_MODULUS = (
-    "The signing keys have 2047-bit moduli. RSA keys need the top bit of a supported byte width (src/rsa_internal.h, RFC 8017 section 3.1 allows other sizes).")
+    "The signing keys have 2047-bit moduli, below the 2048-bit minimum of the default strength "
+    "rule (SP 800-131A Rev. 2 Table 2). With the weak key exception the result is unsupported.")
 
 # Fail closed.
 CRITICAL_EXTENSION = (
@@ -165,6 +172,8 @@ DEVIATIONS = {
         ("invalid", YEAR_ZERO),
     "boringssl/chain/intermediate-eku-mlsclientauth/mlsclientauth":
         ("invalid", YEAR_ZERO),
+    "boringssl/chain/intermediate-invalid-spki/main":
+        ("unsupported", UNKNOWN_KEY_ALGORITHM),
     "boringssl/chain/intermediate-unknown-critical-extension/main":
         ("unsupported", CRITICAL_EXTENSION),
     "boringssl/chain/issuer-and-subject-not-byte-for-byte-equal/anchor":

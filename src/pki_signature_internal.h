@@ -40,12 +40,18 @@ static inline TC_TLV_result tc_pki_pss_resolve(TC_bytes encoded, TC_signature_al
   return tc_pki_pss_resolve_profile(encoded, TC_TLV_DER, NULL, NULL, out);
 }
 
-/* Parameters and key type come from a successfully parsed key. */
+/* Parameters and key type come from a successfully parsed key. A key whose
+ * algorithm identifier this library does not implement, such as id-ea-rsa
+ * (2.5.8.1.1), is UNSUPPORTED: RFC 3279 section 2.3.1 assigns rsaEncryption
+ * to RSA keys, and the library cannot tell what another identifier permits. A
+ * recognized key of the wrong family is INVALID. */
 static inline TC_TLV_result tc_pki_signature_usage_check(const TC_signature_algorithm* signature,
                                                          TC_key_type type, TC_bytes parameters)
 {
   if (!signature)
     return TC_TLV_ARGUMENT;
+  if (type == TC_KEY_UNKNOWN)
+    return TC_TLV_UNSUPPORTED;
   switch (signature->scheme) {
   case TC_SIGNATURE_ECDSA:
     return type == TC_KEY_EC ? TC_TLV_OK : TC_TLV_INVALID;

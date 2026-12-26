@@ -51,6 +51,11 @@ returns `TC_RSA_UNSUPPORTED`, the size and work helpers return zero for it, and
 `TC_RSA_modulus_supported(bits)` reports it. `TC_RSA_MAX_MODULUS_BYTES`, the largest enabled
 modulus in bytes, sizes one modulus-length value, such as a signature or encoded message.
 
+A modulus length in bits must be a multiple of 8. [RFC 8017 section 3.1](https://www.rfc-editor.org/rfc/rfc8017#section-3.1)
+allows any length, so a well-formed key whose top byte is partly used, such as RSA-2047 or
+RSA-3070, returns `TC_RSA_UNSUPPORTED`. A leading zero byte, an even modulus or a bad exponent
+returns `TC_RSA_INVALID`.
+
 Pass key components as unsigned big-endian magnitudes without ASN.1 sign padding. Signatures,
 ciphertexts and raw inputs have the modulus length `L`, and digests the selected hash's length.
 `TC_DER_rsa_public` in `<tiny_crypto/der.h>` reads a PKCS #1 `RSAPublicKey` into borrowed

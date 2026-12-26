@@ -236,3 +236,18 @@ or beside CRL distribution points, freshestCRL or an OCSP address.
 `TC_X509_extension_summary` gained `critical_distribution_points`
 ([#125](https://github.com/mistial-dev/tiny-crypto-c/issues/125)). Rust struct literals need the new
 field. Zero keeps the earlier behavior.
+
+## RSA keys the build cannot verify with
+
+These results changed from `INVALID` to `UNSUPPORTED`
+([#110](https://github.com/mistial-dev/tiny-crypto-c/issues/110)):
+
+- An RSA modulus whose first byte has its top bit clear, such as RSA-2047 or RSA-3070, in every RSA
+  operation that takes a key (RFC 8017 section 3.1 allows the length). Safe Rust's
+  `PublicKey::from_components` returns `Error::Unsupported` for it. A leading zero byte stays
+  `INVALID`.
+- A signature checked with a key whose algorithm identifier the library does not implement, such as
+  id-ea-rsa (2.5.8.1.1) in place of rsaEncryption (RFC 3279 section 2.3.1).
+
+Code that treated only `INVALID` as a rejection must reject `UNSUPPORTED` too. Neither result is a
+success. A key below 2048 bits stays `INVALID` under the default strength rule.

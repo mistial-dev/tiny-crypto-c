@@ -62,7 +62,8 @@ LIMBO_FAILURE_STATUS = {
     "rfc9881::ml-dsa-44-key-encipherment": ("unsupported", UNSUPPORTED_ML_DSA),
     "webpki::forbidden-dsa-root": ("unsupported", "DSA signatures are unsupported."),
     "webpki::forbidden-rsa-not-divisible-by-8-in-root":
-        ("unsupported", "RSA signature verification requires a whole-byte modulus."),
+        ("unsupported", "The modulus length in bits is no multiple of 8, which the library cannot "
+                        "verify (RFC 8017 section 3.1 allows the length)."),
 }
 
 # Reader flags for cases whose certificates break a profile rule that the case
