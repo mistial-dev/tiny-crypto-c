@@ -50,7 +50,10 @@ ExampleOcspStatus example_ocsp_check(const ExampleOcspCheck* check, ExampleX509W
   case TC_TLV_OK:
     if (result->responder_certificate.data && !result->responder_nocheck)
       return EXAMPLE_OCSP_CHECK_RESPONDER;
-    return result->status == TC_X509_REVOCATION_REVOKED ? EXAMPLE_OCSP_REVOKED : EXAMPLE_OCSP_GOOD;
+    if (result->status == TC_X509_REVOCATION_GOOD)
+      return EXAMPLE_OCSP_GOOD;
+    return result->status == TC_X509_REVOCATION_REVOKED ? EXAMPLE_OCSP_REVOKED
+                                                        : EXAMPLE_OCSP_UNKNOWN;
   case TC_TLV_UNSUPPORTED:
     return EXAMPLE_OCSP_NO_DECISION;
   case TC_TLV_INVALID:

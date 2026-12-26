@@ -75,6 +75,8 @@ pub enum Error {
     Revoked,
     /// Required trust or revocation evidence is unavailable.
     Unavailable,
+    /// An authenticated OCSP responder does not know the certificate.
+    RevocationUnknown,
     /// The native implementation reported an unexpected failure.
     NativeFailure,
     /// The input ended inside an encoded object.
@@ -92,6 +94,7 @@ impl core::fmt::Display for Error {
             Self::Unsupported => "operation or parameter is unsupported",
             Self::Revoked => "certificate revoked",
             Self::Unavailable => "required evidence unavailable",
+            Self::RevocationUnknown => "certificate unknown to the OCSP responder",
             Self::NativeFailure => "native operation failed",
             Self::Truncated => "input ends inside an object",
         })
@@ -405,6 +408,7 @@ fn status(result: tiny_crypto_c_sys::TC_status) -> Result<(), Error> {
         tiny_crypto_c_sys::TC_result_TC_RESULT_IO => Err(Error::Io),
         tiny_crypto_c_sys::TC_result_TC_RESULT_REVOKED => Err(Error::Revoked),
         tiny_crypto_c_sys::TC_result_TC_RESULT_UNAVAILABLE => Err(Error::Unavailable),
+        tiny_crypto_c_sys::TC_result_TC_RESULT_REVOCATION_UNKNOWN => Err(Error::RevocationUnknown),
         _ => Err(Error::NativeFailure),
     }
 }

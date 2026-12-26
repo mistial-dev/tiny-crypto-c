@@ -168,18 +168,21 @@ pub fn check(base: &std::path::Path, mode: &str) {
             max_certificates: 0,
             candidates: &[],
             nonce: &[],
+            nonce_mode: super::host::x509_path::OcspNonceMode::Required,
             skew_seconds: 0,
             max_age_seconds: 0,
             exceptions: PathExceptions::NONE,
         };
-        for (file, revoked) in [
-            ("card-ocsp-good.der", false),
-            ("card-ocsp-revoked.der", true),
+        use super::host::x509_path::OcspStatus;
+        for (file, status) in [
+            ("card-ocsp-good.der", OcspStatus::Good),
+            ("card-ocsp-revoked.der", OcspStatus::Revoked),
         ] {
+            let revoked = status == OcspStatus::Revoked;
             let result = job
                 .verify_ocsp(&read(file), &card, &issuer, &settings)
                 .unwrap();
-            assert_eq!(result.revoked, revoked);
+            assert_eq!(result.status, status);
             assert_eq!(result.revoked_at.is_some(), revoked);
             assert!(result.responder.is_none());
         }

@@ -21,12 +21,15 @@ extern "C" {
  * evidence covers the certificate. NOT_AVAILABLE means that a certificate
  * with noRevAvail was accepted without a check: its issuer publishes no
  * revocation information for it (RFC 9608 section 4). It differs from GOOD,
- * which rests on evidence. */
+ * which rests on evidence. UNKNOWN is an authenticated OCSP answer that the
+ * responder does not know the certificate (RFC 6960 section 2.2), with no CRL
+ * evidence to decide it. It is never GOOD. */
 typedef enum {
   TC_X509_REVOCATION_UNDETERMINED,
   TC_X509_REVOCATION_GOOD,
   TC_X509_REVOCATION_REVOKED,
-  TC_X509_REVOCATION_NOT_AVAILABLE
+  TC_X509_REVOCATION_NOT_AVAILABLE,
+  TC_X509_REVOCATION_UNKNOWN
 } TC_X509_revocation_status;
 
 /** Freshness rule shared by CRLs and OCSP responses. at must pass

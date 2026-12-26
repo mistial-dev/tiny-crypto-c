@@ -117,7 +117,9 @@ typedef enum {
   TC_PIV_REASON_NOT_REQUESTED,
   TC_PIV_REASON_LIMIT,
   TC_PIV_REASON_CARD_STATUS,
-  TC_PIV_REASON_OVERSIZED
+  TC_PIV_REASON_OVERSIZED,
+  /* The OCSP responder answered "unknown" (RFC 6960 section 2.2). */
+  TC_PIV_REASON_REVOCATION_UNKNOWN
 } TC_PIV_check_reason;
 
 /** One report entry.

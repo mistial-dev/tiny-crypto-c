@@ -519,6 +519,10 @@ impl<'input, 'storage> HeldPath<'input, 'storage> {
             })
         })?;
         match report.status {
+            // An error of its own, so no decision can be read as acceptance.
+            sys::TC_X509_revocation_status_TC_X509_REVOCATION_UNKNOWN => {
+                Err(Error::RevocationUnknown)
+            }
             sys::TC_X509_revocation_status_TC_X509_REVOCATION_GOOD => {
                 Ok(CoverageDecision::Resolved(Decision::Good))
             }

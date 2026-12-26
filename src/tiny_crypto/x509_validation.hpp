@@ -535,7 +535,9 @@ typedef ::TC_X509_revocation_workspace revocation_workspace;
 typedef ::TC_X509_revocation_report revocation_report;
 
 /** Supply the validated chain outside search scratch. On TC_OK inspect
- * out.status for GOOD or REVOKED before relying on the result. A listing in the
+ * out.status before relying on the result and accept only GOOD, or
+ * NOT_AVAILABLE for a certificate noRevAvail exempted. REVOKED and UNKNOWN
+ * reject. A listing in the
  * newest CRL of any key that shares the issuer name, in any applicable scope,
  * gives REVOKED. TC_X509_path_check_revocation documents the full contract. */
 TC_CPP_NODISCARD inline result check_revocation(const bytes* chain, size_t count,
@@ -602,7 +604,9 @@ TC_CPP_NODISCARD inline result read_ocsp_response(bytes encoded, const limits& b
 #if TC_X509_NEEDS_OCSP_VERIFY
 typedef ::TC_X509_ocsp_verify_request ocsp_verify_request;
 typedef ::TC_X509_ocsp_report ocsp_report;
-/** Inspect status and delegated responder obligations on success. */
+/** Inspect status and delegated responder obligations on success. status is GOOD,
+ * REVOKED or UNKNOWN, and only GOOD accepts. request.nonce_mode selects whether
+ * a response without the expected nonce is rejected. */
 TC_CPP_NODISCARD inline result verify_ocsp_response(const ocsp_verify_request& request,
                                                     const path_workspace& scratch, size_t& work,
                                                     ocsp_report& out) noexcept

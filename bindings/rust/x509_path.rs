@@ -270,6 +270,29 @@ impl Workspace {
     }
 }
 
+/// Certificate status an authenticated responder asserted.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OcspStatus {
+    /// The responder asserts good status.
+    Good,
+    /// The responder reports the certificate revoked.
+    Revoked,
+    /// The responder does not know the certificate (RFC 6960 section 2.2).
+    Unknown,
+}
+
+/// How a response without the expected nonce is treated.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum OcspNonceMode {
+    /// An expected nonce must be echoed by the response.
+    #[default]
+    Required,
+    /// Accept a missing nonce and reject a wrong one (RFC 9919 section 5). An
+    /// older response without a nonce can be replayed until the time checks
+    /// reject it.
+    Optional,
+}
+
 /// Bound responder search and freshness for one OCSP response.
 pub struct OcspPolicy<'a> {
     /// Time at which to evaluate the supplied evidence.
@@ -284,6 +307,8 @@ pub struct OcspPolicy<'a> {
     pub candidates: &'a [&'a [u8]],
     /// Nonce carried in this exchange.
     pub nonce: &'a [u8],
+    /// Treatment of a response without the nonce. Applies when nonce is not empty.
+    pub nonce_mode: OcspNonceMode,
     /// Clock difference allowed by the time checks, in seconds.
     pub skew_seconds: u32,
     /// Maximum accepted age of revocation evidence, in seconds.
@@ -292,12 +317,13 @@ pub struct OcspPolicy<'a> {
     pub exceptions: PathExceptions,
 }
 
-/// Authenticated certificate status. A delegated responder without nocheck
-/// needs a separate revocation check before relying on a good result.
+/// Authenticated certificate status. Accept a certificate only for
+/// [OcspStatus::Good]. A delegated responder without nocheck needs a separate
+/// revocation check before relying on it.
 #[derive(Debug)]
 pub struct VerifiedOcsp {
-    /// Whether the verified response marks the certificate revoked.
-    pub revoked: bool,
+    /// Status the responder asserts.
+    pub status: OcspStatus,
     /// Time the responder signed the OCSP response.
     pub produced_at: UtcTime,
     /// Time for which the issuer asserted this status.
@@ -391,6 +417,10 @@ impl Workspace {
                     span(certificate),
                     trust,
                     span(policy.nonce),
+                    match policy.nonce_mode {
+                        OcspNonceMode::Required => ffi::constants::X509_OCSP_NONCE_REQUIRED,
+                        OcspNonceMode::Optional => ffi::constants::X509_OCSP_NONCE_OPTIONAL,
+                    } as u32,
                     policy.skew_seconds,
                     policy.max_age_seconds,
                     policy.max_responses,
@@ -403,11 +433,13 @@ impl Workspace {
                 )
             })
         })?;
-        let revoked = match narrow::<i32>(row[0])? {
-            ffi::constants::X509_REVOCATION_GOOD => false,
-            ffi::constants::X509_REVOCATION_REVOKED => true,
+        let status = match narrow::<i32>(row[0])? {
+            ffi::constants::X509_REVOCATION_GOOD => OcspStatus::Good,
+            ffi::constants::X509_REVOCATION_REVOKED => OcspStatus::Revoked,
+            ffi::constants::X509_REVOCATION_UNKNOWN => OcspStatus::Unknown,
             _ => return Err(BAD_LAYOUT),
         };
+        let revoked = status == OcspStatus::Revoked;
         let responder = if delegate.length == 0 {
             None
         } else {
@@ -418,7 +450,7 @@ impl Workspace {
             Some(unsafe { std::slice::from_raw_parts(delegate.data, delegate.length) }.to_vec())
         };
         Ok(VerifiedOcsp {
-            revoked,
+            status,
             produced_at: UtcTime::from_fields(&row[1..7])?,
             this_update: UtcTime::from_fields(&row[7..13])?,
             next_update: flag(row[25])?

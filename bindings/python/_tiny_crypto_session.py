@@ -55,6 +55,8 @@ class Status(IntEnum):
     CHECKSUM_MISMATCH = 19
     SINK_ERROR = 20
     SOURCE_ERROR = 21
+    REVOCATION_UNKNOWN = 22
+    """An authenticated OCSP responder does not know the certificate."""
 
 
 def _unsigned(value, maximum):

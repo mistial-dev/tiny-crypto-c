@@ -185,6 +185,8 @@ class Native:
     """The input failed validation under the selected rules."""
     CREDENTIAL_LIMIT = -2
     """A resource limit was reached. Check capacities and the remaining work budget."""
+    CREDENTIAL_REVOCATION_UNKNOWN = 14
+    """An authenticated OCSP responder does not know the certificate."""
     CREDENTIAL_REVOKED = 8
     """Revocation evidence identifies the certificate as revoked."""
     CREDENTIAL_UNAVAILABLE = 9
@@ -767,6 +769,8 @@ class Native:
     """The object exceeded available inventory storage."""
     PIV_REASON_RESTRICTED = 3
     """The link lacked the access or secure messaging state required by the check."""
+    PIV_REASON_REVOCATION_UNKNOWN = 12
+    """The OCSP responder does not know the certificate."""
     PIV_REASON_UNSUPPORTED = 6
     """This build cannot check the algorithm, format or object."""
     PIV_REFERENCE_GLOBAL = 0
@@ -871,6 +875,8 @@ class Native:
     """The operation completed successfully."""
     RESULT_REFUSED = 6
     """Local policy or link state prevented the request."""
+    RESULT_REVOCATION_UNKNOWN = 14
+    """An authenticated OCSP responder does not know the certificate."""
     RESULT_REVOKED = 8
     """Revocation evidence identifies the certificate as revoked."""
     RESULT_SINK_ERROR = 12
@@ -1221,6 +1227,10 @@ class Native:
     """The OCSP responder reported an internal error."""
     X509_OCSP_MALFORMED_REQUEST = 1
     """The OCSP responder rejected a malformed request."""
+    X509_OCSP_NONCE_OPTIONAL = 1
+    """A response without a nonce is accepted and a wrong one is rejected."""
+    X509_OCSP_NONCE_REQUIRED = 0
+    """An expected nonce must be echoed by the response."""
     X509_OCSP_SIG_REQUIRED = 5
     """The OCSP responder requires a signed request."""
     X509_OCSP_SUCCESSFUL = 0
@@ -1281,6 +1291,8 @@ class Native:
     """Checked evidence identifies the certificate as revoked."""
     X509_REVOCATION_UNDETERMINED = 0
     """Available evidence cannot establish revocation status."""
+    X509_REVOCATION_UNKNOWN = 4
+    """An authenticated OCSP responder does not know the certificate. It is never good."""
     X509_SIGNATURE_ERROR = -6
     """The operation failed. Check the function's input and state requirements."""
     X509_SIGNATURE_INVALID = -1
@@ -1746,6 +1758,8 @@ class Host:
     """Require current revocation evidence for each path member. Missing evidence returns UNAVAILABLE."""
     REVOCATION_REQUIRED_FOR_ALL = 2
     """Require evidence for every member, including one with noRevAvail."""
+    REVOCATION_UNKNOWN = 22
+    """An authenticated OCSP responder does not know the certificate."""
     REVOCATION_WHEN_AVAILABLE = 1
     """Check available evidence and inspect revocation_checked for gaps before accepting a path."""
     REVOKED = 16

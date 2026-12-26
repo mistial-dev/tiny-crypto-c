@@ -361,9 +361,9 @@ int32_t TC_FFI_CALL TC_FFI_x509_ocsp_request_encode(const TC_FFI_workspace* job,
 
 int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
     const TC_FFI_workspace* job, TC_FFI_bytes response, TC_FFI_bytes certificate,
-    const TC_FFI_trust* issuer, TC_FFI_bytes nonce, uint32_t skew, uint32_t max_age,
-    size_t max_responses, size_t max_certificates, TC_FFI_limits limits, size_t work, size_t* row,
-    size_t capacity, TC_FFI_bytes* responder)
+    const TC_FFI_trust* issuer, TC_FFI_bytes nonce, uint32_t nonce_mode, uint32_t skew,
+    uint32_t max_age, size_t max_responses, size_t max_certificates, TC_FFI_limits limits,
+    size_t work, size_t* row, size_t capacity, TC_FFI_bytes* responder)
 {
 #if HOST_OCSP_VERIFIER
   if (!ffi_workspace_valid(job, TC_FFI_x509_path_workspace_alignment()) || !issuer ||
@@ -372,6 +372,8 @@ int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
       capacity > SIZE_MAX / sizeof *row ||
       !ffi_time_fits(issuer->year, issuer->month, issuer->day, issuer->hour, issuer->minute,
                      issuer->second))
+    return TC_FFI_ARGUMENT;
+  if (nonce_mode != TC_X509_OCSP_NONCE_REQUIRED && nonce_mode != TC_X509_OCSP_NONCE_OPTIONAL)
     return TC_FFI_ARGUMENT;
   if (capacity < 30 || issuer->candidate_count > TC_FFI_VALIDATION_MAX_CANDIDATES)
     return TC_FFI_LIMIT;
@@ -404,9 +406,18 @@ int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
   const TC_X509_signature_provider provider = signature_provider(&scratch);
   const TC_X509_time at = {issuer->year,          (uint8_t)issuer->month,  (uint8_t)issuer->day,
                            (uint8_t)issuer->hour, (uint8_t)issuer->minute, (uint8_t)issuer->second};
-  const TC_X509_ocsp_verify_request request = {
-      reads[2],      reads[3],         reads[4], &anchor,   &source,           {at, skew, max_age},
-      max_responses, max_certificates, &bounds,  &provider, issuer->path_flags};
+  const TC_X509_ocsp_verify_request request = {reads[2],
+                                               reads[3],
+                                               reads[4],
+                                               &anchor,
+                                               &source,
+                                               {at, skew, max_age},
+                                               max_responses,
+                                               max_certificates,
+                                               &bounds,
+                                               &provider,
+                                               issuer->path_flags,
+                                               (TC_X509_ocsp_nonce_mode)nonce_mode};
   TC_X509_ocsp_report report = {0};
   result = TC_X509_ocsp_response_verify(&request, &state->validation, &work, &report);
   if (result != TC_RESULT_OK)
@@ -430,6 +441,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
   (void)certificate;
   (void)issuer;
   (void)nonce;
+  (void)nonce_mode;
   (void)skew;
   (void)max_age;
   (void)max_responses;

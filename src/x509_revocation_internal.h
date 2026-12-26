@@ -240,7 +240,7 @@ typedef struct {
 /* Node status of a certificate that no indexed CRL covers. It is stable for
  * the operation, since the index and the evaluation time are fixed. The
  * value extends TC_X509_revocation_status inside the resolver only. */
-enum { TC_X509_CRL_NODE_UNCOVERED = TC_X509_REVOCATION_NOT_AVAILABLE + 1 };
+enum { TC_X509_CRL_NODE_UNCOVERED = TC_X509_REVOCATION_UNKNOWN + 1 };
 
 typedef struct {
   const tc_x509_crl_operation_source* candidates;
@@ -343,7 +343,8 @@ TC_TLV_result tc_x509_crl_resolve_dependencies(TC_bytes target,
                                                TC_X509_crl_evidence* out);
 
 /* index is the member's position in the chain. OK with exempt set marks a
- * member that noRevAvail exempts, without evidence. exempt starts at zero. */
+ * member that noRevAvail exempts, without evidence. exempt starts at zero.
+ * REVOCATION_UNKNOWN marks a member that only an OCSP "unknown" answers. */
 typedef TC_TLV_result (*tc_x509_crl_certificate_resolve)(void* context, size_t index,
                                                          TC_bytes certificate,
                                                          TC_X509_crl_evidence* evidence,

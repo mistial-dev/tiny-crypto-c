@@ -1210,6 +1210,9 @@ static TC_result resolve_chain(validation_state* state, const TC_FFI_bytes* chai
       TC_X509_path_check_revocation(storage->held_path, count, &options, &scratch, work, &report);
   if (result != TC_RESULT_OK)
     return result;
+  /* An "unknown" answer is a status of its own, never a report row. */
+  if (report.status == TC_X509_REVOCATION_UNKNOWN)
+    return TC_RESULT_REVOCATION_UNKNOWN;
   if (report.status != TC_X509_REVOCATION_GOOD && report.status != TC_X509_REVOCATION_REVOKED &&
       report.status != TC_X509_REVOCATION_NOT_AVAILABLE)
     return TC_RESULT_UNSUPPORTED;

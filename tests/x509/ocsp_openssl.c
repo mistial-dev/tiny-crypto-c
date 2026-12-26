@@ -443,10 +443,11 @@ TC_TEST(ca_signed)
   /* removeFromCRL belongs to delta CRLs only (RFC 5280 5.3.1). */
   spec.reason = OCSP_REVOKED_STATUS_REMOVEFROMCRL;
   munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_INVALID);
-  /* An authenticated unknown status gives no decision. */
+  /* An authenticated unknown status is its own outcome (RFC 6960 2.2). */
   spec.status = V_OCSP_CERTSTATUS_UNKNOWN;
   spec.reason = OCSP_REVOKED_STATUS_NOSTATUS;
-  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_UNSUPPORTED);
+  munit_assert_int(verify(&spec, NULL, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_UNKNOWN);
 
   /* Without nextUpdate the response needs a max_age_seconds bound. */
   spec = response_by(pki.ca, pki.ca_key);
@@ -886,6 +887,12 @@ TC_TEST(nonce)
     changed[lengths[i] - 1] ^= 1;
     request.expected_nonce = (TC_bytes){changed, lengths[i]};
     munit_assert_int(verify_with(&request, &result), ==, TC_TLV_INVALID);
+    /* The optional mode tolerates a missing nonce and still rejects a wrong
+     * one. */
+    request.nonce_mode = TC_X509_OCSP_NONCE_OPTIONAL;
+    munit_assert_int(verify_with(&request, &result), ==, TC_TLV_INVALID);
+    request.expected_nonce = sent;
+    munit_assert_int(verify_with(&request, &result), ==, TC_TLV_OK);
     OCSP_REQUEST_free(parsed);
   }
 
@@ -895,6 +902,17 @@ TC_TEST(nonce)
   TC_X509_ocsp_verify_request request = target_request(build_response(&spec, response_bytes));
   request.expected_nonce = (TC_bytes){nonce_bytes, 32};
   munit_assert_int(verify_with(&request, &result), ==, TC_TLV_INVALID);
+  /* RFC 9919 section 5: a responder without nonce support sends none. */
+  request.nonce_mode = TC_X509_OCSP_NONCE_OPTIONAL;
+  munit_assert_int(verify_with(&request, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
+  request.nonce_mode = (TC_X509_ocsp_nonce_mode)2;
+  {
+    size_t work = 20000000;
+    munit_assert_int(TC_X509_ocsp_response_verify(&request, &fixture.workspace, &work, &result), ==,
+                     TC_TLV_ARGUMENT);
+  }
+  request.nonce_mode = TC_X509_OCSP_NONCE_REQUIRED;
   spec.nonce = nonce_bytes;
   spec.nonce_length = 16;
   request = target_request(build_response(&spec, response_bytes));
@@ -1220,8 +1238,8 @@ TC_TEST(path_fallback)
 }
 
 /* noRevAvail excuses missing evidence (RFC 9608 section 4). An authenticated
- * REVOKED answer still decides, a critical extension is invalid (section 2),
- * and a member that cannot be read is a failure. */
+ * REVOKED answer still decides, "unknown" leaves the member exempt, a critical
+ * extension is invalid (section 2), and a member that cannot be read is a failure. */
 TC_TEST(path_no_rev_avail)
 {
   TC_X509_revocation_report result, saved;
@@ -1239,7 +1257,8 @@ TC_TEST(path_no_rev_avail)
                                      .no_rev_avail_critical = critical};
     X509* target = issue(&fields);
     const TC_bytes chain = certificate_der(target, der);
-    static const int statuses[] = {V_OCSP_CERTSTATUS_GOOD, V_OCSP_CERTSTATUS_REVOKED};
+    static const int statuses[] = {V_OCSP_CERTSTATUS_GOOD, V_OCSP_CERTSTATUS_REVOKED,
+                                   V_OCSP_CERTSTATUS_UNKNOWN};
     for (size_t i = 0; i <= sizeof statuses / sizeof *statuses; ++i) {
       TC_bytes response = {NULL, 0};
       if (i < sizeof statuses / sizeof *statuses) {
@@ -1297,6 +1316,45 @@ static TC_X509_revocation_status target_coverage(const TC_X509_revocation_option
                                                     &revocation.workspace, &work, &result),
                    ==, TC_TLV_OK);
   return result.status;
+}
+
+/* "unknown" leaves the CRL to decide. Without CRL evidence the path reports it,
+ * also from a delegate whose own status is unestablished. */
+TC_TEST(path_unknown)
+{
+  TC_X509_revocation_report result;
+  hierarchy_init();
+  response_spec spec = response_by(pki.ca, pki.ca_key);
+  spec.flags = OCSP_NOCERTS;
+  spec.status = V_OCSP_CERTSTATUS_UNKNOWN;
+  const TC_bytes unknown = build_response(&spec, response_bytes);
+  munit_assert_int(check_path(unknown, NO_CRL, NULL, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_UNKNOWN);
+  munit_assert_size(result.certificate_index, ==, 0);
+  munit_assert_int(result.evidence.revocation.found, ==, 0);
+  munit_assert_int(check_path(unknown, EMPTY_CRL, NULL, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_GOOD);
+  munit_assert_int(check_path(unknown, CRL_REVOKES_TARGET, NULL, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_REVOKED);
+  {
+    const TC_bytes candidates[] = {pki.ca_bytes};
+    const TC_X509_revocation_options options =
+        revocation_inputs(pki.ca_bytes, candidates, 1, NO_CRL, &unknown, 1);
+    munit_assert_int(target_coverage(&options), ==, TC_X509_REVOCATION_UNKNOWN);
+  }
+
+  const certificate_spec authorized = delegate_spec();
+  X509* delegate = issue(&authorized);
+  const TC_bytes delegate_der = certificate_der(delegate, delegate_bytes);
+  spec = response_by(delegate, pki.responder_key);
+  spec.flags = OCSP_NOCERTS;
+  spec.status = V_OCSP_CERTSTATUS_UNKNOWN;
+  const TC_bytes delegated = build_response(&spec, response_bytes);
+  munit_assert_int(check_path(delegated, NO_CRL, &delegate_der, &result), ==, TC_TLV_OK);
+  munit_assert_int(result.status, ==, TC_X509_REVOCATION_UNKNOWN);
+  X509_free(delegate);
+  hierarchy_free();
+  return MUNIT_OK;
 }
 
 /* A scoped CRL's signer can lack its own revocation evidence. Issuer-signed
@@ -1599,6 +1657,7 @@ int main(int argc, char** argv)
       {"/delegate-unsupported", delegate_unsupported, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/matching-entries", matching_entries, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/extensions", extensions, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/path_unknown", path_unknown, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/nonce", nonce, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/work-limits", work_limits, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/unsuccessful", unsuccessful, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

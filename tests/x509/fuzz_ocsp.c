@@ -89,7 +89,8 @@ static void check_verify(TC_bytes response, TC_bytes certificate, size_t budget)
       abort();
     return;
   }
-  if (result.status != TC_X509_REVOCATION_GOOD && result.status != TC_X509_REVOCATION_REVOKED)
+  if (result.status != TC_X509_REVOCATION_GOOD && result.status != TC_X509_REVOCATION_REVOKED &&
+      result.status != TC_X509_REVOCATION_UNKNOWN)
     abort();
   if (result.has_reason && (result.status != TC_X509_REVOCATION_REVOKED || result.reason > 10 ||
                             result.reason == 7 || result.reason == 8))

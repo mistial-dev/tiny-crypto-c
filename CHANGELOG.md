@@ -83,6 +83,11 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
 - `TC_X509_PATH_BASELINE_REQUIREMENTS` adds the CA/Browser Forum TLS Baseline Requirements 2.3.2 to
   path validation. It is off by default. See [TLS server profile](docs/x509-path.md#tls-server-profile).
   ([#111](https://github.com/mistial-dev/tiny-crypto-c/issues/111))
+- An authenticated OCSP "unknown" answer is reported as its own outcome by OCSP verification, path
+  revocation and credential validation, and is never good. An optional nonce mode accepts a response
+  without a nonce and rejects a wrong one (RFC 9919 section 5). See
+  [Migrating to 4.0](docs/migration-4.0.md#ocsp-unknown-status-and-nonces).
+  ([#124](https://github.com/mistial-dev/tiny-crypto-c/issues/124))
 - noRevAvail (RFC 9608). A certificate with it skips the revocation step and is reported
   `TC_X509_REVOCATION_NOT_AVAILABLE`, or unchecked in credential results.
   `TC_VALIDATION_REVOCATION_REQUIRED_FOR_ALL` and `require_no_rev_avail_evidence` require evidence

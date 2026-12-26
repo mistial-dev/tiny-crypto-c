@@ -53,7 +53,9 @@ enum {
   TC_FFI_STALE = 18,
   TC_FFI_CHECKSUM_MISMATCH = 19,
   TC_FFI_SINK_ERROR = 20,
-  TC_FFI_SOURCE_ERROR = 21
+  TC_FFI_SOURCE_ERROR = 21,
+  /* An authenticated OCSP responder does not know the certificate. */
+  TC_FFI_REVOCATION_UNKNOWN = 22
 };
 
 enum {
@@ -1074,16 +1076,17 @@ TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_ocsp_request_encode(
     size_t* length);
 /** Supply one validated issuer certificate in anchors, optional responders
  * in candidates and evaluation time in UTC. Other trust fields must be zero.
- * A successful call reports authenticated GOOD or REVOKED. Check the
+ * A successful call reports authenticated GOOD, REVOKED or UNKNOWN. Only GOOD
+ * accepts the certificate. nonce_mode takes TC_X509_ocsp_nonce_mode. Check the
  * responder certificate for revocation when present and nocheck is clear.
  * It borrows response or candidate bytes. Row has 30 entries: status,
  * producedAt, thisUpdate, nextUpdate and revocationTime (six UTC fields
  * each), has_next_update, reason, has_reason, responder_nocheck, work left. */
 TC_FFI_API int32_t TC_FFI_CALL TC_FFI_x509_ocsp_response_verify(
     const TC_FFI_workspace* job, TC_FFI_bytes response, TC_FFI_bytes certificate,
-    const TC_FFI_trust* issuer, TC_FFI_bytes nonce, uint32_t skew, uint32_t max_age,
-    size_t max_responses, size_t max_certificates, TC_FFI_limits limits, size_t work, size_t* row,
-    size_t capacity, TC_FFI_bytes* responder);
+    const TC_FFI_trust* issuer, TC_FFI_bytes nonce, uint32_t nonce_mode, uint32_t skew,
+    uint32_t max_age, size_t max_responses, size_t max_certificates, TC_FFI_limits limits,
+    size_t work, size_t* row, size_t capacity, TC_FFI_bytes* responder);
 
 /** Resolve revocation for a previously validated path, anchor-issued first
  * and target last. Supply the selected anchor index and a stable trust

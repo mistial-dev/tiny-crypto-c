@@ -922,10 +922,17 @@ it and pass that same nonce to the verification call.
 Use `verify_ocsp` or .NET `VerifyOcsp` to verify the response. Provide a
 trusted evaluation time, a positive response count limit and an explicit
 delegate count limit if the issuer uses a delegated responder.
-`TC_FFI_x509_ocsp_response_verify` authenticates both good and revoked
-responses. Inspect the revocation flag before proceeding. If the result
-contains a delegate certificate without the OCSP nocheck extension, check
-that certificate's revocation status before relying on a good response.
+`TC_FFI_x509_ocsp_response_verify` authenticates good, revoked and unknown
+answers. Inspect the status (`OcspStatus` in Python, .NET and Rust) and accept
+only good. If the result contains a delegate certificate without the OCSP
+nocheck extension, check that certificate's revocation status before relying
+on a good response.
+
+The nonce mode (`TC_X509_OCSP_NONCE_REQUIRED` or
+`TC_X509_OCSP_NONCE_OPTIONAL`, `OcspNonceMode` in the bindings) selects what
+happens to a response without the expected nonce.
+[Nonces and replay](x509-ocsp.md#nonces-and-replay) gives the exposure of the
+optional mode.
 
 ### Read a certificate revocation list
 
@@ -1554,7 +1561,9 @@ Trust decisions retain their native validation status.
   pass the encoded bytes to `validate_certificate` or `validate_cms`.
 
 The default requires complete revocation evidence. Missing coverage returns
-`TC_FFI_UNAVAILABLE`. A revoked certificate returns `TC_FFI_REVOKED`.
+`TC_FFI_UNAVAILABLE`. A revoked certificate returns `TC_FFI_REVOKED`, and one
+an OCSP responder does not know, with no covering CRL, returns
+`TC_FFI_REVOCATION_UNKNOWN`.
 Selecting `TC_FFI_REVOCATION_WHEN_AVAILABLE` still checks available CRLs.
 Inspect `revocation_checked` on success before accepting incomplete coverage.
 A certificate with noRevAvail (RFC 9608) passes the default with

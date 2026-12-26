@@ -76,6 +76,8 @@ public enum PivCheckReason : ushort
     CardStatus = NativeConstants.PivReasonCardStatus,
     /// <summary>The object exceeded the remaining inventory pool capacity.</summary>
     Oversized = NativeConstants.PivReasonOversized,
+    /// <summary>The OCSP responder does not know the certificate.</summary>
+    RevocationUnknown = NativeConstants.PivReasonRevocationUnknown,
 }
 
 /// <summary>One captured GET DATA result. Data excludes the status word.</summary>

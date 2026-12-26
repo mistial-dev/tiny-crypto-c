@@ -23,11 +23,14 @@ typedef enum {
   EXAMPLE_OCSP_GOOD,
   /* Authenticated and fresh. result holds revocation_time and the reason. */
   EXAMPLE_OCSP_REVOKED,
-  /* GOOD or REVOKED from a delegate without id-pkix-ocsp-nocheck. Check
+  /* Authenticated "unknown": the responder does not know the certificate
+   * (RFC 6960 section 2.2). Do not accept it on this answer. */
+  EXAMPLE_OCSP_UNKNOWN,
+  /* GOOD, REVOKED or UNKNOWN from a delegate without id-pkix-ocsp-nocheck. Check
    * result->responder_certificate against a CRL before relying on the
    * status (RFC 6960 4.2.2.2.1). */
   EXAMPLE_OCSP_CHECK_RESPONDER,
-  /* No decision: an unknown status, a responder error such as tryLater, or
+  /* No decision: a responder error such as tryLater, or
    * an unsupported algorithm or critical extension. Try another source. */
   EXAMPLE_OCSP_NO_DECISION,
   /* Malformed, stale, unauthorized, a nonce mismatch or no entry for the

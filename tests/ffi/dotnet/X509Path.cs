@@ -38,13 +38,31 @@ internal static unsafe partial class Program
             var at = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
             Require(job.OcspRequest(card, issuer, limits).Length == 96, "Unexpected OCSP request.");
             var good = job.VerifyOcsp(Read("card-ocsp-good.der"), card, issuer, at, limits, 1);
-            Require(!good.Revoked && good.ProducedAt == at && good.Responder.Length == 0,
+            Require(good.Status == OcspStatus.Good && good.ProducedAt == at && good.Responder.Length == 0,
                 "Unexpected issuer-signed response.");
+            // The optional mode tolerates the missing nonce of a pre-produced response.
+            var tolerated = job.VerifyOcsp(Read("card-ocsp-good.der"), card, issuer, at, limits, 1,
+                nonce: new byte[32], nonceMode: OcspNonceMode.Optional);
+            Require(tolerated.Status == OcspStatus.Good, "Optional nonce mode rejected the response.");
             var revoked = job.VerifyOcsp(Read("card-ocsp-revoked.der"), card, issuer, at, limits, 1);
-            Require(revoked.Revoked && revoked.RevokedAt?.Year == 2025, "Unexpected revocation time.");
+            Require(revoked.Status == OcspStatus.Revoked && revoked.RevokedAt?.Year == 2025,
+                "Unexpected revocation time.");
+            CheckUnknownOcsp(job, limits);
         }
         else RequireUnsupported(() => job.OcspRequest(card, issuer, limits));
         RequireOverflow(() => job.Validate(card, root, [issuer], policy with { Limits = limits with { Work = 0 } }));
+    }
+
+    /// <summary>An authenticated "unknown" is its own status, never good.</summary>
+    private static void CheckUnknownOcsp(PathWorkspace job, ParseLimits limits)
+    {
+        byte[] Icam(string name) =>
+            File.ReadAllBytes(Path.Combine(ValidationVectors, "x509", "ocsp", "icam", name));
+        var at = new DateTimeOffset(2026, 9, 28, 9, 0, 0, TimeSpan.Zero);
+        var result = job.VerifyOcsp(Icam("content_signer_unknown.der"), Icam("target.der"),
+            Icam("issuer.der"), at, limits, 1, 4, skewSeconds: 300, maxAgeSeconds: 172800);
+        Require(result.Status == OcspStatus.Unknown && result.RevokedAt is null,
+            "Unexpected status for an unknown certificate.");
     }
 
     /// <summary>Replay the exception and depth cases of issues 99 to 101, 103, 111 and 118
