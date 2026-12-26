@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: Mistial Dev
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# The native provider on its own, for running a signature test with one algorithm
+# feature. See docs/rust-testing.md.
+schema = 1
+select = ["x509-signature-native-message", "x509-signature-message"]
