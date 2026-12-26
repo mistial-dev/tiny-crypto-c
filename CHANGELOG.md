@@ -155,7 +155,8 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   skipped when another entry matches. RFC 9919 section 3.2.1.
   ([#122](https://github.com/mistial-dev/tiny-crypto-c/issues/122))
 - A certificate with a critical `cRLDistributionPoints` passes validation that checks its
-  revocation. Path validation alone accepts it with the new `revocation_follows` option. RFC 5280
+  revocation. Path validation alone accepts it with the new `revocation_follows` option. A delegated
+  OCSP responder may carry one too, since its own revocation is checked next. RFC 5280
   section 4.2.1.13. ([#125](https://github.com/mistial-dev/tiny-crypto-c/issues/125))
 - Path building finds the path in any candidate order when other certificates share the issuer's
   name. It tries shorter paths first, verifies each signature before following a candidate and never

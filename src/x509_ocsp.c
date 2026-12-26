@@ -932,6 +932,11 @@ static TC_TLV_result delegate_path(TC_bytes encoded, const TC_X509_ocsp_verify_r
   options.purpose = (TC_bytes){ocsp_signing_oid, sizeof ocsp_signing_oid};
   options.flags = TC_X509_PATH_REQUIRE_EXTENDED_KEY_USAGE | TC_X509_PATH_INHIBIT_ANY_PURPOSE |
                   TC_X509_PATH_PURPOSE_TARGET_ONLY | request->path_flags;
+  /* RFC 5280 section 4.2.1.13 allows a critical cRLDistributionPoints. The
+   * report names the delegate, and its revocation check follows in
+   * TC_X509_path_check_revocation or in the caller (issue #125). The
+   * certificates above the delegate are members of the checked path. */
+  options.revocation_follows = 1;
   TC_X509_path_status status = tc_x509_path_validate_anchor(chain, count, above->anchor, &options,
                                                             workspace, 0, work, &validated);
   if (status == TC_X509_PATH_VALID)
