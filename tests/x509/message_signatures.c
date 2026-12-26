@@ -187,6 +187,110 @@ TC_TEST(rfc9881_examples)
   return MUNIT_OK;
 }
 
+/* der with removed bytes at offset at replaced by count bytes of inserted, and the
+ * length of every TLV around them adjusted. One-byte tags. A grown or shrunk
+ * length keeps its form. The result stays in copy. */
+static TC_bytes der_splice(TC_bytes der, size_t at, size_t removed, const uint8_t* inserted,
+                           size_t count)
+{
+  const size_t length = der.length - removed + count;
+  size_t start = 0;
+  munit_assert_size(length, <=, sizeof copy);
+  memcpy(copy, der.data, at);
+  if (count)
+    memcpy(copy + at, inserted, count);
+  memcpy(copy + at + count, der.data + at + removed, der.length - at - removed);
+  for (;;) {
+    const size_t form = copy[start + 1] & 0x80 ? copy[start + 1] & 0x7f : 0;
+    const size_t body = start + 2 + form;
+    size_t value = form ? 0 : copy[start + 1];
+    for (size_t i = 0; i < form; ++i)
+      value = value << 8 | copy[start + 2 + i];
+    const int constructed = (copy[start] & 0x20) != 0;
+    if (at < body || at > body + value || (!constructed && at == body + value)) {
+      start = body + value;
+      if (start >= at)
+        break;
+      continue;
+    }
+    value = value + count - removed;
+    if (!form)
+      copy[start + 1] = (uint8_t)value;
+    for (size_t i = 0; i < form; ++i)
+      copy[start + 2 + i] = (uint8_t)(value >> (8 * (form - 1 - i)));
+    if (!constructed || at == body + value - count + removed)
+      break;
+    start = body;
+  }
+  return (TC_bytes){copy, length};
+}
+
+static TC_TLV_result read_result(TC_bytes encoded)
+{
+  TC_X509_certificate certificate;
+  return TC_X509_read(encoded, &fixture.limits, &fixture.parser, &certificate);
+}
+
+/* RFC 9881 sections 2 and 4 and FIPS 204 section 4, Table 2: absent parameters and
+ * exact lengths, for each parameter set. */
+TC_TEST(mldsa_encodings)
+{
+  const TC_bytes examples[] = {{rfc9881_mldsa44, sizeof rfc9881_mldsa44},
+                               {rfc9881_mldsa65, sizeof rfc9881_mldsa65},
+                               {rfc9881_mldsa87, sizeof rfc9881_mldsa87}};
+  static const uint8_t der_null[] = {0x05, 0x00};
+  for (size_t i = 0; i < sizeof examples / sizeof *examples; ++i) {
+    setup();
+    const TC_bytes der = examples[i];
+    const TC_X509_certificate certificate = read_certificate(der);
+    /* The OID names the TBS signature, the subject key and the outer signature,
+     * in that order. */
+    const TC_bytes oid = certificate.signature_algorithm.oid;
+    size_t inner = 0, outer = 0;
+    for (size_t at = 0; at + oid.length <= der.length; ++at)
+      if (!memcmp(der.data + at, oid.data, oid.length)) {
+        if (!inner)
+          inner = at + oid.length;
+        outer = at + oid.length;
+      }
+    munit_assert_size(outer, >, inner);
+    /* Both signature AlgorithmIdentifiers carry NULL, so they still agree. */
+    static uint8_t first[COPY_CAPACITY];
+    const TC_bytes once = der_splice(der, outer, 0, der_null, sizeof der_null);
+    memcpy(first, once.data, once.length);
+    munit_assert_int(read_result(der_splice((TC_bytes){first, once.length}, inner, 0, der_null,
+                                            sizeof der_null)),
+                     ==, TC_TLV_INVALID);
+    /* NULL in the subject key's AlgorithmIdentifier. */
+    const TC_bytes key_oid = certificate.public_key.algorithm.oid;
+    munit_assert_int(read_result(der_splice(der, (size_t)(key_oid.data - der.data) + key_oid.length,
+                                            0, der_null, sizeof der_null)),
+                     ==, TC_TLV_INVALID);
+    /* The key and the signature one byte short and one byte long. */
+    const TC_bytes fields[] = {certificate.public_key.key, certificate.signature};
+    for (size_t field = 0; field < 2; ++field) {
+      const size_t last = (size_t)(fields[field].data - der.data) + fields[field].length - 1;
+      const uint8_t longer[] = {der.data[last], 0};
+      munit_assert_int(read_result(der_splice(der, last, 1, NULL, 0)), ==, TC_TLV_INVALID);
+      munit_assert_int(read_result(der_splice(der, last, 1, longer, sizeof longer)), ==,
+                       TC_TLV_INVALID);
+    }
+    /* Unchanged bytes through the same edit still read. */
+    const uint8_t same[] = {der.data[outer - 1]};
+    munit_assert_int(read_result(der_splice(der, outer - 1, 1, same, 1)), ==, TC_TLV_OK);
+    /* A signature OID takes a key of its own parameter set. */
+    if (!TC_ENABLE_ML_DSA)
+      continue;
+    TC_X509_public_key key = certificate.public_key;
+    const TC_key_type others[] = {TC_KEY_RSA, TC_KEY_EC, i ? TC_KEY_ML_DSA_44 : TC_KEY_ML_DSA_65};
+    for (size_t j = 0; j < sizeof others / sizeof *others; ++j) {
+      key.type = others[j];
+      munit_assert_int(certificate_verify(&certificate, &key, WORK), ==, TC_X509_SIGNATURE_INVALID);
+    }
+  }
+  return MUNIT_OK;
+}
+
 TC_TEST(certificates)
 {
   for (size_t i = 0; i < CASE_COUNT; ++i) {
@@ -459,6 +563,43 @@ static TC_X509_path_status cms_path_status(const algorithm_case* item, TC_bytes 
                                        &report);
 }
 
+static TC_X509_signature_result accept_message(void* context, const TC_bytes* message, size_t parts,
+                                               const TC_DER_algorithm* algorithm,
+                                               TC_bytes signature, const TC_X509_public_key* key,
+                                               size_t* work)
+{
+  (void)context, (void)message, (void)parts, (void)signature, (void)algorithm, (void)key,
+      (void)work;
+  return TC_X509_SIGNATURE_VALID;
+}
+
+/* The SignerInfo checks come before the provider: one that accepts everything
+ * still sees no signer with parameters or a key of another type. */
+TC_TEST(cms_signer_checks)
+{
+  const algorithm_case* item = &cases[2];
+  if (!item->enabled)
+    return MUNIT_SKIP;
+  setup();
+  fixture.signatures.verify = accept_message;
+  const TC_bytes raw = {content, sizeof content};
+  message_view view = read_message(item, item->attributes);
+  TC_X509_public_key key = view.certificate.public_key;
+  munit_assert_int(verify_signer(&view, &key, raw, 0, TC_CMS_CONTENT_RAW, WORK), ==,
+                   TC_X509_SIGNATURE_VALID);
+  const TC_key_type others[] = {TC_KEY_RSA, TC_KEY_EC, TC_KEY_ML_DSA_65};
+  for (size_t j = 0; j < sizeof others / sizeof *others; ++j) {
+    key.type = others[j];
+    munit_assert_int(verify_signer(&view, &key, raw, 0, TC_CMS_CONTENT_RAW, WORK), ==,
+                     TC_X509_SIGNATURE_INVALID);
+  }
+  view = read_message(item, item->parameters);
+  munit_assert_int(
+      verify_signer(&view, &view.certificate.public_key, raw, 0, TC_CMS_CONTENT_RAW, WORK), ==,
+      TC_X509_SIGNATURE_INVALID);
+  return MUNIT_OK;
+}
+
 /* RFC 9882 section 3.3 for ML-DSA and RFC 8419 section 3.2 for EdDSA. */
 TC_TEST(cms_digests)
 {
@@ -489,6 +630,19 @@ TC_TEST(cms_digests)
     const TC_X509_path_status disabled = i ? TC_X509_PATH_UNSUPPORTED : TC_X509_PATH_INVALID;
     munit_assert_int(cms_path_status(&item, runs[i].encoded, NULL, 0), ==,
                      item.enabled ? runs[i].path : disabled);
+  }
+  /* The identifier itself rejects id-shake256 with parameters (RFC 8702). */
+  if (item.enabled) {
+    setup();
+    const message_view view =
+        read_message(&item, (TC_bytes){mldsa44_digest_cms_shake_parameters,
+                                       sizeof mldsa44_digest_cms_shake_parameters});
+    TC_hash_algorithm listed;
+    size_t work = WORK;
+    munit_assert_int(TC_CMS_digest_algorithms_check(&view.data, &view.signer.digest_algorithm,
+                                                    &fixture.limits, fixture.parser.frames, &work,
+                                                    &listed),
+                     ==, TC_TLV_INVALID);
   }
   /* RFC 8419 keeps the digestAlgorithm of an EdDSA signer without signed
    * attributes. The signature covers the content alone, so only the two
@@ -543,15 +697,18 @@ TC_TEST(cms_paths)
 
 int main(int argc, char** argv)
 {
-  MunitTest tests[] = {{"/certificates", certificates, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {"/rfc8410", rfc_example, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {"/rfc9881", rfc9881_examples, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {"/crl", crl, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {"/ocsp", ocsp, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {"/cms-signers", cms_signers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {"/cms-paths", cms_paths, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {"/cms-digests", cms_digests, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
-                       {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
+  MunitTest tests[] = {
+      {"/certificates", certificates, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/rfc8410", rfc_example, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/rfc9881", rfc9881_examples, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/crl", crl, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/ocsp", ocsp, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/cms-signers", cms_signers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/mldsa-encodings", mldsa_encodings, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/cms-signer-checks", cms_signer_checks, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/cms-paths", cms_paths, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/cms-digests", cms_digests, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {NULL, NULL, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL}};
   MunitSuite suite = {"/x509/message-signatures", tests, NULL, 1, MUNIT_SUITE_OPTION_NONE};
   return munit_suite_main(&suite, NULL, argc, argv);
 }

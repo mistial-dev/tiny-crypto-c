@@ -148,6 +148,53 @@ static void check_contract(tc_test_signature_record* r)
     munit_assert_int(verify_split(r, splits[i]), ==, TC_RESULT_OK);
 }
 
+#if TC_ENABLE_ML_DSA && TC_MLDSA_ENABLE_44
+/* HintBitUnpack (FIPS 204 Algorithm 21 step 9) rejects a position listed twice.
+ * With t1 = 0 and z = 0 the recomputed w' is zero, so one hint at position 5
+ * makes w1[0][5] = 43 and every other coefficient 0. The same list with the
+ * position repeated names the same hint set, so only that check rejects it. */
+static void check_repeated_hint(void)
+{
+  static const uint8_t message_byte = 'm';
+  static uint8_t key[TC_MLDSA44_PUBLIC_KEY_BYTES], signature[TC_MLDSA44_SIGNATURE_BYTES];
+  static uint8_t w1[4 * 192];
+  uint8_t tr[64], mu[64];
+  TC_Keccak_state hash;
+  const uint8_t empty_context[2] = {0, 0};
+  tc_keccak_init(&hash, TC_KECCAK_SHAKE256_RATE);
+  tc_keccak_absorb(&hash, key, sizeof key);
+  tc_keccak_finish(&hash, TC_KECCAK_DOMAIN_SHAKE);
+  tc_keccak_squeeze(&hash, tr, sizeof tr);
+  tc_keccak_init(&hash, TC_KECCAK_SHAKE256_RATE);
+  tc_keccak_absorb(&hash, tr, sizeof tr);
+  tc_keccak_absorb(&hash, empty_context, sizeof empty_context);
+  tc_keccak_absorb(&hash, &message_byte, 1);
+  tc_keccak_finish(&hash, TC_KECCAK_DOMAIN_SHAKE);
+  tc_keccak_squeeze(&hash, mu, sizeof mu);
+  /* w1Encode packs 6 bits a coefficient: 43 at coefficient 5 starts at bit 30. */
+  for (unsigned bit = 0; bit < 6; ++bit)
+    w1[(30 + bit) / 8] |= (uint8_t)(((43u >> bit) & 1u) << ((30 + bit) % 8));
+  tc_keccak_init(&hash, TC_KECCAK_SHAKE256_RATE);
+  tc_keccak_absorb(&hash, mu, sizeof mu);
+  tc_keccak_absorb(&hash, w1, sizeof w1);
+  tc_keccak_finish(&hash, TC_KECCAK_DOMAIN_SHAKE);
+  tc_keccak_squeeze(&hash, signature, 32);
+  /* z = 0 is BitPack of gamma1 = 2^17 in 18 bits, for 4 * 256 coefficients. */
+  for (size_t i = 0; i < 4 * 256; ++i)
+    signature[32 + (18 * i + 17) / 8] |= (uint8_t)(1u << ((18 * i + 17) % 8));
+  uint8_t* hint = signature + sizeof signature - 84;
+  const TC_bytes message = {&message_byte, 1}, context = {NULL, 0};
+  for (unsigned repeated = 0; repeated < 2; ++repeated) {
+    hint[0] = 5;
+    hint[1] = repeated ? 5 : 0;
+    memset(hint + 80, repeated ? 2 : 1, 4);
+    munit_assert_int(verify_with(44, (TC_bytes){key, sizeof key}, message, context,
+                                 (TC_bytes){signature, sizeof signature}, 640),
+                     ==, repeated ? TC_RESULT_INVALID : TC_RESULT_OK);
+  }
+}
+#endif
+
 /* Records of disabled sets are checked for UNSUPPORTED and left out of the
  * reported count. */
 TC_TEST(vectors)
@@ -158,6 +205,9 @@ TC_TEST(vectors)
   FILE* file;
   if (!path)
     return MUNIT_SKIP;
+#if TC_ENABLE_ML_DSA && TC_MLDSA_ENABLE_44
+  check_repeated_hint();
+#endif
   file = fopen(path, "r");
   munit_assert_not_null(file);
   while (tc_test_signature_read(file, &r)) {
