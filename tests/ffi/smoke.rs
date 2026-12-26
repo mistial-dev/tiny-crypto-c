@@ -3396,6 +3396,16 @@ fn check_civ_initial_policies(base: &std::path::Path) {
             .map(|_| ()),
         argument
     );
+    // Only plain certificate validation applies the TLS server profile.
+    let mut server = Trust::new(roots, at);
+    server.revocation = Revocation::WhenAvailable;
+    server.baseline_requirements = true;
+    assert_eq!(
+        server
+            .validate_content_signer(&signer, CardProfile::Civ)
+            .map(|_| ()),
+        argument
+    );
     // Path revocation takes a validated path, so a depth limit has no use.
     let mut bounded = Trust::new(roots, at);
     bounded.max_depth = Some(0);

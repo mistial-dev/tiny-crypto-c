@@ -413,6 +413,12 @@ pub struct Trust<'a> {
     /// anchor issued the target (RFC 5280 section 6.1.4(l)). CRL signer paths
     /// are unlimited.
     pub max_depth: Option<usize>,
+    /// Require a TLS server path that follows the CA/Browser Forum TLS Baseline
+    /// Requirements 2.3.2 in [Trust::validate_certificate], with the target as
+    /// the server certificate. CRL signer paths stay outside the profile. Every
+    /// other operation returns `TC_FFI_ARGUMENT` for it, and a build without
+    /// the profile returns `TC_FFI_UNSUPPORTED`.
+    pub baseline_requirements: bool,
     /// Initial policy set of the target path (RFC 5280 section 6.1.1 (c)): DER
     /// OID contents without tag and length. Empty selects the default, which is
     /// anyPolicy except for CIV content signers: they and their paths need
@@ -582,6 +588,7 @@ impl<'a> Trust<'a> {
             compatibility: ValidationCompatibility::STRICT,
             exceptions: PathExceptions::NONE,
             max_depth: None,
+            baseline_requirements: false,
             initial_policies: &[],
             purpose: &[],
             key_usage: 0,
@@ -762,7 +769,9 @@ impl<'a> Trust<'a> {
             trust.second = self.at.second.into();
             trust.revocation = self.revocation as u32;
             trust.compatibility = self.compatibility.0;
-            trust.path_flags = self.exceptions.bits();
+            trust.path_flags = self.exceptions.bits()
+                | (u32::from(self.baseline_requirements)
+                    * ffi::constants::X509_PATH_BASELINE_REQUIREMENTS as u32);
             set_max_depth(trust, self.max_depth);
             trust.initial_policies = policies.as_ptr();
             trust.initial_policy_count = policies.len();

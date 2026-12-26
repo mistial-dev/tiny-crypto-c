@@ -130,6 +130,14 @@ public sealed class ValidationTrust
     /// <exception cref="ArgumentOutOfRangeException">Thrown by validation for a negative value.</exception>
     public int? MaxDepth { get; init; }
 
+    /// <summary>Require a TLS server path that follows the CA/Browser Forum TLS Baseline
+    /// Requirements 2.3.2 in <see cref="Validation.ValidateCertificate"/>, with the target as the
+    /// server certificate. CRL signer paths stay outside the profile. A build without the profile
+    /// reports it as unsupported. A trust store keeps records only, so set this like
+    /// <see cref="Exceptions"/>.</summary>
+    /// <exception cref="ArgumentException">Thrown by every other validation operation.</exception>
+    public bool BaselineRequirements { get; init; }
+
     /// <summary>Initial policy set of the target path (RFC 5280 section 6.1.1 (c)): DER OID
     /// contents without tag and length. The list is copied. Keep the underlying bytes unchanged.
     /// Empty selects the default, which is anyPolicy except for CIV content signers: they and their
@@ -750,7 +758,9 @@ public static unsafe partial class Validation
                 Purpose = new(oid, purpose.Length), KeyUsage = (uint)keyUsage,
                 Year = (uint)utc.Year, Month = (uint)utc.Month, Day = (uint)utc.Day,
                 Hour = (uint)utc.Hour, Minute = (uint)utc.Minute, Second = (uint)utc.Second,
-                Revocation = revocation, Compatibility = compatibility, PathFlags = (uint)trust.Exceptions,
+                Revocation = revocation, Compatibility = compatibility, PathFlags = (uint)trust.Exceptions
+                    | (trust.BaselineRequirements
+                        ? (uint)NativeConstants.X509PathBaselineRequirements : 0),
                 InitialPolicies = initial, InitialPolicyCount = (nuint)trust.InitialPolicies.Length
             };
             sources.SetMaxDepth(trust.MaxDepth);

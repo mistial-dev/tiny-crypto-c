@@ -932,7 +932,10 @@ enum {
  * purpose is an optional EKU OID value. key_usage selects X.509 usage bits.
  * path_flags takes TC_X509_PATH_EXCEPTIONS bits for every path in the call,
  * including CRL signers and OCSP responders. Zero applies the default checks,
- * and other bits return TC_FFI_ARGUMENT.
+ * and other bits return TC_FFI_ARGUMENT. TC_FFI_x509_validate also takes
+ * TC_X509_PATH_BASELINE_REQUIREMENTS, which applies the TLS server profile of
+ * x509_path.h to the target path. CRL signer paths stay outside it. A build
+ * without the profile returns TC_FFI_UNSUPPORTED for it.
  * With has_max_depth 1, the target and card certificate paths hold at most
  * max_depth intermediates, counted as in RFC 5280 section 6.1.4(l): the target
  * and self-issued intermediates are left out, so 0 means the anchor issued the

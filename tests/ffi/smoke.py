@@ -3223,9 +3223,9 @@ def check_x509_anchor_exceptions(crypto, enabled):
                 rejects(ValidationError, *build)
         if not case["validate"]:
             continue
-        # Credential validation reads the exceptions and depth from its trust inputs.
+        # Credential validation reads these path settings from its trust inputs.
         trust = Trust(anchors, case["candidates"], case["crls"], exceptions=exceptions,
-                      max_depth=depth)
+                      max_depth=depth, baseline_requirements=bool(baseline))
         revocation = Revocation.REQUIRED if case["crls"] else Revocation.WHEN_AVAILABLE
         check = lambda: crypto.validate_certificate(target, trust, at, revocation=revocation)
         if case["validate"] == "valid":
@@ -3238,6 +3238,7 @@ def check_x509_anchor_exceptions(crypto, enabled):
         rejects((TypeError, ValueError, OverflowError), PathPolicy, case["at"], limits,
                 max_depth=bad)
         rejects((TypeError, ValueError, OverflowError), Trust, anchor, candidate, max_depth=bad)
+    rejects(TypeError, Trust, anchor, candidate, baseline_requirements=1)
 
 
 def check_path_workspace(crypto, enabled, full):
@@ -3817,6 +3818,11 @@ def check_civ_initial_policies(crypto):
         rejects(ValueError, check, other, malformed)
     rejects(ValueError, crypto.check_path_revocation, [other], 0,
             replace(trust, initial_policies=[mine]), at)
+    # Only plain certificate validation applies the TLS server profile.
+    bounded = replace(trust, baseline_requirements=True)
+    rejects(ValueError, crypto.validate_piv_content_signer, signer, bounded, at,
+            profile=CardProfile.CIV, revocation=Revocation.WHEN_AVAILABLE)
+    rejects(ValueError, crypto.check_path_revocation, [other], 0, bounded, at)
     # Path revocation takes a validated path, so a depth limit has no use.
     rejects(ValueError, crypto.check_path_revocation, [other], 0,
             replace(trust, max_depth=0), at)

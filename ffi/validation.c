@@ -480,7 +480,7 @@ static TC_result validate_card(const TC_PIV_card_certificate_request* request,
 /* The workspace is the first writable span. Check it and both caller
  * outputs before populating any scratch or charging the caller's budget. */
 static int32_t validation_inputs(TC_FFI_bytes encoded, const TC_FFI_trust* trust, int allow_cms,
-                                 const TC_FFI_workspace* workspace,
+                                 uint32_t path_flags, const TC_FFI_workspace* workspace,
                                  TC_bytes writes[VALIDATION_WRITES], size_t* required)
 {
   if (!trust || !trust->anchor_count || !writes[1].data || !encoded.length ||
@@ -490,7 +490,7 @@ static int32_t validation_inputs(TC_FFI_bytes encoded, const TC_FFI_trust* trust
                      trust->second) ||
       trust->revocation > TC_FFI_REVOCATION_REQUIRED_FOR_ALL ||
       !tc_validation_compatibility_valid(trust->compatibility) ||
-      (trust->path_flags & ~(uint32_t)TC_X509_PATH_EXCEPTIONS) || trust->has_max_depth > 1 ||
+      (trust->path_flags & ~path_flags) || trust->has_max_depth > 1 ||
       (!allow_cms && (trust->compatibility & ~(uint32_t)TC_FFI_COMPAT_CRL_THIS_UPDATE)))
     return TC_FFI_ARGUMENT;
   const size_t size = TC_FFI_validation_size();
@@ -594,7 +594,12 @@ static int32_t validate(TC_FFI_bytes encoded, const TC_FFI_cms_request* cms,
                        {(const uint8_t*)identifiers, card ? 8 * sizeof *identifiers : 0}};
   if (path)
     writes[2] = (TC_bytes){(const uint8_t*)path->members, path->capacity * sizeof *path->members};
-  int32_t checked = validation_inputs(encoded, trust, cms != NULL, workspace, writes, &size);
+  /* Only a plain certificate validation has a TLS server target. The library
+   * drops the profile for CRL signers (x509_path.h). */
+  const uint32_t path_flags =
+      TC_X509_PATH_EXCEPTIONS | (cms || card ? 0u : TC_X509_PATH_BASELINE_REQUIREMENTS);
+  int32_t checked =
+      validation_inputs(encoded, trust, cms != NULL, path_flags, workspace, writes, &size);
   if (checked != TC_FFI_OK)
     return checked;
 #if TC_PIV_NEEDS_CARD_CERTIFICATE_VALIDATION
@@ -747,14 +752,16 @@ int32_t ffi_piv_report_context(TC_FFI_bytes input, const TC_FFI_trust* trust,
 {
 #if HOST_VALIDATION && TC_X509_NATIVE_SELECTED(DIGEST)
   size_t size;
-  const int32_t status = validation_inputs(input, trust, 1, validation, writes, &size);
+  const int32_t status =
+      validation_inputs(input, trust, 1, TC_X509_PATH_EXCEPTIONS, validation, writes, &size);
   if (status != TC_FFI_OK)
     return status;
   if (trust->purpose.length || trust->key_usage)
     return TC_FFI_ARGUMENT;
   if (job) {
     TC_bytes link_writes[3] = {{0}, {job->data, job->capacity}, {0}};
-    const int32_t separate = validation_inputs(input, trust, 1, validation, link_writes, &size);
+    const int32_t separate =
+        validation_inputs(input, trust, 1, TC_X509_PATH_EXCEPTIONS, validation, link_writes, &size);
     if (separate != TC_FFI_OK)
       return separate;
   }
@@ -893,7 +900,8 @@ int32_t TC_FFI_CALL TC_FFI_piv_credential_validate(
     return TC_FFI_UNSUPPORTED;
   TC_bytes writes[] = {{0}, {(const uint8_t*)report, sizeof *report}, {0}};
   size_t size;
-  const int32_t validity = validation_inputs(card, trust, 1, workspace, writes, &size);
+  const int32_t validity =
+      validation_inputs(card, trust, 1, TC_X509_PATH_EXCEPTIONS, workspace, writes, &size);
   if (validity != TC_FFI_OK)
     return validity;
   const TC_bytes inputs[] = {ffi_bytes(chuid),
@@ -991,7 +999,7 @@ static int32_t signer_inputs(TC_FFI_bytes signer, uint32_t profile, const TC_FFI
   if (!TC_PIV_HAS_TWIC_SIGNER_OIDS &&
       (profile == TC_FFI_CARD_TWIC_LEGACY || profile == TC_FFI_CARD_TWIC_NEXGEN))
     return TC_FFI_UNSUPPORTED;
-  return validation_inputs(signer, trust, 0, workspace, writes, size);
+  return validation_inputs(signer, trust, 0, TC_X509_PATH_EXCEPTIONS, workspace, writes, size);
 }
 #endif
 
@@ -1269,7 +1277,8 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check_revocation(
   const TC_FFI_bytes input = {(const uint8_t*)chain, count * sizeof *chain};
   TC_bytes writes[] = {{0}, {(const uint8_t*)row, capacity * sizeof *row}, {0}};
   size_t size;
-  int32_t status = validation_inputs(input, trust, 0, workspace, writes, &size);
+  int32_t status =
+      validation_inputs(input, trust, 0, TC_X509_PATH_EXCEPTIONS, workspace, writes, &size);
   if (status != TC_FFI_OK)
     return status;
   if (!inputs_valid(writes, chain, count, 0) || !inputs_valid(writes, responses, response_count, 1))

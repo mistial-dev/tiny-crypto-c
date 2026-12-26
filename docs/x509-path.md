@@ -248,11 +248,13 @@ options.flags |= TC_X509_PATH_BASELINE_REQUIREMENTS;
 ```
 
 C and C++ set the flag bit. Safe Rust, Rust FFI and Python set `baseline_requirements`, and .NET
-sets `PathPolicy.BaselineRequirements`. The anchor must be built from the root certificate, so an
+sets `BaselineRequirements`. In the host clients it is a setting of the path policy, and of the
+trust for plain certificate validation. The anchor must be built from the root certificate, so an
 anchor given as a name and key returns `TC_X509_PATH_UNSUPPORTED`. So does a build without
 `TC_ENABLE_X509_BASELINE_REQUIREMENTS` (Cargo feature `x509-baseline-requirements`). That switch is
-on in the desktop profile and the `full` target. Certificate and card validation, CRL signer paths
-and OCSP responder paths are not TLS server paths and stay outside the profile.
+on in the desktop profile and the `full` target. CRL signer paths and OCSP responder paths are not
+TLS server paths and stay outside the profile. CMS, card and credential validation in the host ABI
+reject the flag.
 
 | Certificates   | Rules checked                                                                                                                                                               | Sections              |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
