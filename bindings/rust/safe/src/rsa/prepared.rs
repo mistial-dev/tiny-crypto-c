@@ -35,6 +35,11 @@ impl<'a, const N: usize> PreparedPublicKey<'a, N> {
                 sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_4096_WORKSPACE_WORDS as usize,
                 sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_4096_WORK as u32,
             ),
+            1024 => (
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_8192_CACHE_WORDS as usize,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_8192_WORKSPACE_WORDS as usize,
+                sys::tc_rust_rsa_prepare_values_TC_RSA_PREPARE_8192_WORK as u32,
+            ),
             _ => panic!("unsupported RSA modulus size"),
         }
     }

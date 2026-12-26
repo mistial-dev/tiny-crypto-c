@@ -7,9 +7,14 @@ use tiny_crypto_rust::{rsa::WorkBudget, Error};
 fn modulus_width_is_measured_in_bits() {
     use tiny_crypto_rust::rsa::modulus_supported;
 
-    for bits in [0, 256, 2047, 2049, 8192, usize::MAX] {
+    for bits in [0, 256, 2047, 2049, usize::MAX] {
         assert!(!modulus_supported(bits));
     }
+    // 8192 bits is a verification-only width that a feature selects.
+    assert_eq!(
+        modulus_supported(8192),
+        cfg!(tc_capability = "rsa8192-pkcs1v15-verify-sha256")
+    );
 }
 
 macro_rules! raw_public {

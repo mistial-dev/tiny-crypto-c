@@ -209,6 +209,7 @@ struct Capability {
 struct RsaPadding {
     oaep_excluded: Vec<[u16; 2]>,
     widths: Vec<u16>,
+    verify_only_widths: Vec<u16>,
     hashes: Vec<u16>,
     operations: Vec<RsaPaddingOperation>,
 }
@@ -230,7 +231,12 @@ impl RsaPadding {
     fn insert_selectors(&self, capabilities: &mut BTreeMap<String, Capability>) {
         for operation in &self.operations {
             let mut exposed = operation.cargo.clone();
-            for width in &self.widths {
+            let verify_only: &[u16] = if operation.selector.starts_with("pss-verify") {
+                &self.verify_only_widths
+            } else {
+                &[]
+            };
+            for width in self.widths.iter().chain(verify_only) {
                 for hash in &self.hashes {
                     if operation.selector.starts_with("oaep-")
                         && self.oaep_excluded.contains(&[*width, *hash])
@@ -242,12 +248,21 @@ impl RsaPadding {
                         let selector = format!("rsa{width}-{}-{pair}", operation.selector);
                         let capability = Capability {
                             cargo: Some(exposed.remove(&selector)),
-                            switches: vec![
-                                "TC_ENABLE_RSA".to_owned(),
-                                format!("TC_RSA_ENABLE_{width}"),
-                                format!("TC_ENABLE_SHA{hash}"),
-                                format!("TC_ENABLE_SHA{mgf}"),
-                            ],
+                            switches: {
+                                let mut switches = vec![
+                                    "TC_ENABLE_RSA".to_owned(),
+                                    format!("TC_ENABLE_SHA{hash}"),
+                                    format!("TC_ENABLE_SHA{mgf}"),
+                                ];
+                                if verify_only.contains(width) {
+                                    // It needs an ordinary width beside it.
+                                    switches.push(format!("TC_RSA_ENABLE_VERIFY_{width}"));
+                                    switches.push("TC_RSA_ENABLE_2048".to_owned());
+                                } else {
+                                    switches.push(format!("TC_RSA_ENABLE_{width}"));
+                                }
+                                switches
+                            },
                             rsa_padding: Some(RsaPaddingPair {
                                 option: format!("{}_{width}_PAIRS", operation.native),
                                 pair,
@@ -592,7 +607,9 @@ fn main() {
         rsa_padding,
     } = toml::from_str(include_str!("capabilities.toml")).expect("invalid capability registry");
     // The registry drives both the native workspace constants and safe cfg values.
-    let rsa_widths = &rsa_padding.widths;
+    let verify_only_widths = rsa_padding.verify_only_widths.clone();
+    // Every width gets the native sizing constants and safe cfg values.
+    let rsa_widths = &[&rsa_padding.widths[..], &verify_only_widths[..]].concat();
     assert!(!rsa_widths.is_empty() && rsa_widths.iter().all(|width| *width > 0 && width % 8 == 0));
     rsa_padding.insert_selectors(&mut capabilities);
     let registry: Registry = serde_json::from_str(include_str!("../../../cmake/features.json"))
@@ -1171,7 +1188,9 @@ fn main() {
     for id in &selected {
         if let Some(selection) = &capabilities[id].rsa_use {
             assert!(
-                rsa_widths.contains(&selection.width),
+                rsa_widths.contains(&selection.width)
+                    && (!verify_only_widths.contains(&selection.width)
+                        || selection.operation.starts_with("VERIFY_")),
                 "invalid RSA width in {id}"
             );
             rsa_use
@@ -1609,7 +1628,8 @@ enum tc_rust_piv_vci_sizes { TC_RUST_PIV_VCI_DISCOVERY_RESPONSE = TC_PIV_DISCOVE
 #endif
 #if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
 enum tc_rust_x509_sizes {
-    TC_RUST_X509_RSA_WORKSPACE_WORDS = (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 8) ? TC_RSA_VERIFY_WORKSPACE_WORDS(4096)
+    TC_RUST_X509_RSA_WORKSPACE_WORDS = (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 32) ? TC_RSA_VERIFY_WORKSPACE_WORDS(8192)
+        : (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 8) ? TC_RSA_VERIFY_WORKSPACE_WORDS(4096)
         : (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 4) ? TC_RSA_VERIFY_WORKSPACE_WORDS(3072)
         : (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 2) ? TC_RSA_VERIFY_WORKSPACE_WORDS(2048)
         : (TC_X509_NATIVE_RSA_VERIFY_WIDTHS & 1) ? TC_RSA_VERIFY_WORKSPACE_WORDS(1024) : 0,

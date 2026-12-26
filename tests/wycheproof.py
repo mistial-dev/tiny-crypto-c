@@ -273,7 +273,7 @@ ECDSA_EXCLUSIONS = {
 }
 
 
-def rsa_signature_records(document, exclusions=None):
+def rsa_signature_records(document, exclusions=None, widths=(1024, 2048, 3072, 4096)):
     schemes = {"RSASSA-PSS": ("pss", "RsassaPssVerify"),
                "RSASSA-PKCS1-v1_5": ("v15", "RsassaPkcs1Verify")}
     if document["algorithm"] not in schemes:
@@ -289,7 +289,7 @@ def rsa_signature_records(document, exclusions=None):
         for case in group["tests"]:
             if case["result"] not in ("valid", "invalid", "acceptable"):
                 raise AssertionError("Unexpected RSA signature verdict")
-        if bits not in (1024, 2048, 3072, 4096) or sha not in hashes or mgf != "MGF1" or mgf_sha not in hashes:
+        if bits not in widths or sha not in hashes or mgf != "MGF1" or mgf_sha not in hashes:
             if exclusions is None:
                 raise AssertionError("Unsupported RSA signature parameters")
             amount = len(group["tests"])
@@ -507,12 +507,13 @@ def main():
                         help="AES-KW/KWP reader for one KEK size (one each for 128, 192, 256)")
     parser.add_argument("--keywrap-dynamic-reader", type=Path, action="append", default=[],
                         help="AES-KW/KWP reader that receives every KEK size")
+    parser.add_argument("--rsa-signature-8192-reader", type=Path)
     args = parser.parse_args()
     if args.shard and not (args.rsa_oaep_reader or args.primality_reader):
         parser.error("--shard requires an OAEP or primality reader")
     if not any((args.ec_reader, args.ec_extended_reader, args.ecdsa_reader, args.ecdsa_extended_reader,
                 args.rsa_signature_reader,
-                args.rsa_pss_spki_reader, args.rsa_generation_reader, args.primality_reader,
+                args.rsa_signature_8192_reader, args.rsa_pss_spki_reader, args.rsa_generation_reader, args.primality_reader,
                 args.rsa_oaep_reader, args.kmac_reader, args.cmac_reader, args.hmac_reader,
                 args.aead_reader, args.keywrap_reader, args.keywrap_dynamic_reader,
                 args.ed25519_reader, args.ed448_reader)):
@@ -601,6 +602,23 @@ def main():
             if totals != {"valid": 1809, "invalid": 3271, "acceptable": 10}:
                 raise AssertionError(f"RSA signature verdicts changed: {totals}")
             print(f"RSA signatures tested: {dict(totals)}; out-of-scope parameters: {dict(exclusions)}", flush=True)
+        if args.rsa_signature_8192_reader:
+            # A reader built with TC_RSA_ENABLE_VERIFY_8192. The default readers
+            # count these groups among RSA_SIGNATURE_EXCLUSIONS.
+            totals = Counter()
+            for name in names_all:
+                if not name.startswith("rsa_signature_8192_") or not name.endswith("_test.json"):
+                    continue
+                records, counts = rsa_signature_records(json.loads(read(name)), widths=(8192,))
+                fixture = Path(temporary) / "rsa-signatures-8192.txt"
+                fixture.write_text(records)
+                run_reader([args.rsa_signature_8192_reader, "--signature-vectors", fixture],
+                           expected_records=sum(counts.values()))
+                totals.update(counts)
+                print(f"{name}: {dict(counts)}", flush=True)
+            if sum(totals.values()) != 776:
+                raise AssertionError(f"RSA-8192 signature verdicts changed: {totals}")
+            print(f"RSA-8192 signatures tested: {dict(totals)}", flush=True)
         if args.rsa_oaep_reader:
             totals, exclusions = Counter(), Counter()
             documents = {n: json.loads(read(n)) for n in names_all if n.startswith("rsa_oaep_")}

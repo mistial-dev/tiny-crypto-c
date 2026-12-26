@@ -172,6 +172,55 @@ TC_TEST(partial_top_byte)
   return MUNIT_OK;
 }
 
+/* TC_RSA_ENABLE_VERIFY_8192 adds 8192-bit moduli to signature verification.
+ * Every other operation keeps the ordinary widths, with or without it. */
+TC_TEST(verification_only_width)
+{
+  static uint8_t modulus[1024], data[1024], out[1024];
+  static TC_RSA_word scratch[TC_RSA_VERIFY_WORKSPACE_WORDS(8192)];
+  const uint8_t exponent[] = {1, 0, 1};
+  const uint8_t digest[32] = {0};
+  const TC_RSA_public_key key = {{modulus, sizeof modulus}, {exponent, sizeof exponent}};
+  const TC_RSA_workspace workspace = {scratch, sizeof scratch / sizeof *scratch};
+  const TC_RSA_v15_options v15 = {TC_HASH_SHA256};
+  const TC_RSA_pss_options pss = {TC_HASH_SHA256, TC_HASH_SHA256, 32};
+  const TC_bytes hashed = {digest, sizeof digest}, signature = {data, sizeof data};
+  const int enabled = TC_RSA_ENABLE_VERIFY_8192;
+  memset(modulus, 0xff, sizeof modulus);
+  munit_assert_int(TC_RSA_modulus_supported(8192), ==, enabled);
+  munit_assert_uint(TC_RSA_MAX_MODULUS_BITS, ==, enabled ? 8192u : 4096u);
+  for (unsigned op = TC_RSA_OPERATION_VERIFY; op <= TC_RSA_OPERATION_KEYGEN; ++op)
+    munit_assert_size(TC_RSA_workspace_words((TC_RSA_operation)op, 8192), ==,
+                      enabled && op == TC_RSA_OPERATION_VERIFY ? TC_RSA_VERIFY_WORKSPACE_WORDS(8192)
+                                                               : 0);
+  /* A zero signature representative is below n and matches no encoding. */
+  const TC_RSA_result verified = enabled ? TC_RSA_INVALID : TC_RSA_UNSUPPORTED;
+  TC_work_budget work = {100000};
+  munit_assert_int(TC_RSA_verify_v15_digest(&key, &v15, hashed, signature, &workspace, &work), ==,
+                   verified);
+  /* PSS also needs its hash in the build. */
+  munit_assert_int(TC_RSA_verify_pss_digest(&key, &pss, hashed, signature, &workspace, &work), ==,
+                   TC_ENABLE_SHA256 ? verified : TC_RSA_UNSUPPORTED);
+  static TC_RSA_word cache_words[1024 / sizeof(TC_RSA_word)];
+  const TC_RSA_workspace cache = {cache_words, sizeof cache_words / sizeof *cache_words};
+  TC_RSA_prepared_public_key prepared = {0};
+  work.remaining = 100000;
+  munit_assert_int(TC_RSA_prepare_public_key(&prepared, &key, &cache, &workspace, &work), ==,
+                   enabled ? TC_RSA_OK : TC_RSA_UNSUPPORTED);
+  if (enabled) {
+    munit_assert_int(
+        TC_RSA_verify_v15_prepared(&prepared, &v15, hashed, signature, &workspace, &work), ==,
+        TC_RSA_INVALID);
+    TC_RSA_prepared_public_key_clear(&prepared);
+  }
+  work.remaining = 100000;
+  munit_assert_int(
+      TC_RSA_raw_public(&key, signature, (TC_buffer){out, sizeof out}, &workspace, &work), ==,
+      TC_RSA_UNSUPPORTED);
+  munit_assert_uint32(work.remaining, ==, 100000);
+  return MUNIT_OK;
+}
+
 TC_TEST(ranges)
 {
   enum { WORDS = 9 * 1024 / TC_RSA_WORD_BITS + 2 };
@@ -246,6 +295,8 @@ TC_TEST(workspace_sizes)
 int main(int argc, char** argv)
 {
   MunitTest tests[] = {
+      {"/verification-only-width", verification_only_width, NULL, NULL, MUNIT_TEST_OPTION_NONE,
+       NULL},
       {"/partial-top-byte", partial_top_byte, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/arguments", arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/ranges", ranges, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

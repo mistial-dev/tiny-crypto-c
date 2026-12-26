@@ -392,7 +392,7 @@ TC_TEST(corpus_case)
   TC_X509_crl_record crl_records[MAX_CRLS];
   TC_X509_crl_index crl_index;
   TC_ECDSA_workspace ec;
-  TC_RSA_word rsa_words[TC_RSA_VERIFY_WORKSPACE_WORDS(4096)];
+  TC_RSA_word rsa_words[TC_RSA_VERIFY_WORKSPACE_WORDS(TC_RSA_MAX_MODULUS_BITS)];
   TC_RSA_workspace rsa = {rsa_words, sizeof rsa_words / sizeof *rsa_words};
   TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
   TC_X509_signature_provider signatures = TC_X509_native_provider(&native);

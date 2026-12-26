@@ -131,7 +131,11 @@ impl Key {
                 with_hash!(algorithm, verify_hash)
             }};
         }
-        with_width!(self.modulus.len(), verify_width)
+        // Only verification has the 8192-bit width.
+        match self.modulus.len() {
+            1024 => verify_width!(rsa8192, 1024),
+            length => with_width!(length, verify_width),
+        }
     }
 
     fn sign_v15(
@@ -222,7 +226,10 @@ fn verification_parameters(group: &Value, pss: bool, file: &str) -> Option<(usiz
         },
         "{file}: {kind}"
     );
-    let width = width(group)?;
+    let width = match group["keySize"].as_u64() {
+        Some(8192) => 1024,
+        _ => width(group)?,
+    };
     let hash = Hash::from_vector(&group["sha"])?;
     let padding = if pss {
         if group["mgf"] != "MGF1" {
@@ -291,7 +298,7 @@ fn wycheproof_rsa_signature_verification() {
         }
     }
     // Native scope: valid, invalid, deliberate MissingNull rejections, and excluded groups.
-    assert_eq!(counts, [1_809, 3_271, 10, 4_609]);
+    assert_eq!(counts, [1_830, 4_023, 13, 3_833]);
 }
 
 #[test]

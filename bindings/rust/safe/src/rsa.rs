@@ -848,3 +848,73 @@ modulus!(
         64
     )
 );
+
+// Verification only (TC_RSA_ENABLE_VERIFY_8192). The registry has no key
+// generation, private-key, raw or encoding selector at this width.
+modulus!(
+    "rsa8192-keygen",
+    "rsa8192-raw-public",
+    "rsa8192-raw-private",
+    "rsa8192-validate-key",
+    "rsa8192-validate-crt",
+    "rsa8192-derive-crt",
+    rsa8192,
+    8192,
+    "8192",
+    1024,
+    512,
+    tc_rust_rsa_raw_public_words_TC_RSA_RAW_PUBLIC_8192_WORDS,
+    tc_rust_rsa_raw_private_words_TC_RSA_RAW_PRIVATE_8192_WORDS,
+    tc_rust_rsa_verify_words_TC_RSA_VERIFY_8192_WORDS,
+    tc_rust_rsa_sign_words_TC_RSA_SIGN_8192_WORDS,
+    (
+        "rsa8192-pkcs1v15-encode-sha1",
+        "rsa8192-pkcs1v15-verify-sha1",
+        "rsa8192-pkcs1v15-verify-prepared-sha1",
+        "rsa8192-pkcs1v15-sign-sha1",
+        "rsa8192-pkcs1v15-sign-crt-sha1",
+        Sha1,
+        TC_hash_algorithm_TC_HASH_SHA1,
+        20
+    ),
+    (
+        "rsa8192-pkcs1v15-encode-sha224",
+        "rsa8192-pkcs1v15-verify-sha224",
+        "rsa8192-pkcs1v15-verify-prepared-sha224",
+        "rsa8192-pkcs1v15-sign-sha224",
+        "rsa8192-pkcs1v15-sign-crt-sha224",
+        Sha224,
+        TC_hash_algorithm_TC_HASH_SHA224,
+        28
+    ),
+    (
+        "rsa8192-pkcs1v15-encode-sha256",
+        "rsa8192-pkcs1v15-verify-sha256",
+        "rsa8192-pkcs1v15-verify-prepared-sha256",
+        "rsa8192-pkcs1v15-sign-sha256",
+        "rsa8192-pkcs1v15-sign-crt-sha256",
+        Sha256,
+        TC_hash_algorithm_TC_HASH_SHA256,
+        32
+    ),
+    (
+        "rsa8192-pkcs1v15-encode-sha384",
+        "rsa8192-pkcs1v15-verify-sha384",
+        "rsa8192-pkcs1v15-verify-prepared-sha384",
+        "rsa8192-pkcs1v15-sign-sha384",
+        "rsa8192-pkcs1v15-sign-crt-sha384",
+        Sha384,
+        TC_hash_algorithm_TC_HASH_SHA384,
+        48
+    ),
+    (
+        "rsa8192-pkcs1v15-encode-sha512",
+        "rsa8192-pkcs1v15-verify-sha512",
+        "rsa8192-pkcs1v15-verify-prepared-sha512",
+        "rsa8192-pkcs1v15-sign-sha512",
+        "rsa8192-pkcs1v15-sign-crt-sha512",
+        Sha512,
+        TC_hash_algorithm_TC_HASH_SHA512,
+        64
+    )
+);
