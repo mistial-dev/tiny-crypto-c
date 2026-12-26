@@ -1049,7 +1049,12 @@ static MunitResult fips_criteria(const MunitParameter params[], void* user)
   munit_assert_int(BN_set_word(e, 65537), ==, 1);
   BIGNUM* small = BN_new();
   munit_assert_not_null(small);
-  fips_prime(small, k, 1, context);
+  /* Keep both products at full width. A shorter modulus is UNSUPPORTED before
+   * the factors are examined. */
+  do {
+    fips_prime(small, k, 1, context);
+    munit_assert_int(BN_mul(phi, small, BN_ucmp(p, q) < 0 ? p : q, context), ==, 1);
+  } while (BN_num_bits(phi) != 2 * k);
   build_key(&built, small, q, e, 0, width, context);
   munit_assert_int(validate_policy(&built.key, TC_RSA_EXPONENT_FIPS), ==, TC_RSA_INVALID);
   build_key(&built, p, small, e, 0, width, context);
