@@ -22,7 +22,7 @@ import pathlib
 import subprocess
 import tempfile
 
-from pki_fixtures import integer, oid, seq, tlv
+from pki_fixtures import elements, integer, oid, seq, tlv
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 FAMILIES = {"eddsa": ("Ed25519", "Ed448"), "mldsa": ("ML-DSA-44", "ML-DSA-65", "ML-DSA-87")}
@@ -53,19 +53,6 @@ SHORT_ALGORITHMS = ("ML-DSA-65", "ML-DSA-87")
 
 def run(openssl, *arguments):
     return subprocess.run([openssl, *arguments], check=True, capture_output=True).stdout
-
-
-def elements(data):
-    """Split DER contents into (tag, encoded, value) triples. One-byte tags."""
-    result = []
-    while data:
-        tag, length, header = data[0], data[1], 2
-        if length & 0x80:
-            header += length & 0x7f
-            length = int.from_bytes(data[2:header], "big")
-        result.append((tag, data[:header + length], data[header:header + length]))
-        data = data[header + length:]
-    return result
 
 
 def inside(encoded):

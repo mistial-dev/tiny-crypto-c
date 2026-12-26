@@ -32,6 +32,19 @@ def oid(dotted):
     return tlv(6, bytes(contents))
 
 
+def elements(data):
+    """Split DER contents into (tag, encoded, value) triples. One-byte tags."""
+    result = []
+    while data:
+        tag, length, header = data[0], data[1], 2
+        if length & 0x80:
+            header += length & 0x7f
+            length = int.from_bytes(data[2:header], "big")
+        result.append((tag, data[:header + length], data[header:header + length]))
+        data = data[header + length:]
+    return result
+
+
 def name(value=b"Example", tag=0x0c):
     return seq(tlv(0x31, seq(tlv(6, bytes.fromhex("550403")), tlv(tag, value))))
 
