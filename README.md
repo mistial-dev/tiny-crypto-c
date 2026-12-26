@@ -22,8 +22,8 @@ These are linked programs for a Raspberry Pi Pico 2 (RP2350), startup code inclu
 | AES-128-GCM                                           |   3.2 KiB |
 | Verify an ECDSA P-256 signature                       |   4.2 KiB |
 | Verify an RSA-2048 signature                          |   5.5 KiB |
-| Validate an X.509 chain with P-256 keys, ASCII names  |  44.8 KiB |
-| Read a PIV card, validate it and check for revocation | 186.4 KiB |
+| Validate an X.509 chain with P-256 keys, ASCII names  |  49.2 KiB |
+| Read a PIV card, validate it and check for revocation | 192.1 KiB |
 
 The PIV program is linked with a placeholder card reader and trust store to measure its size. The
 others also run and check their results in an emulator.
