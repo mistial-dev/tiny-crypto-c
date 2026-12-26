@@ -90,6 +90,10 @@ Rust, select the `ed25519` or `ed448` feature.
 select parameter sets and all three follow the first switch. The `full` target turns ML-DSA on. It
 is off elsewhere. CNSA 2.0 approves only ML-DSA-87.
 
+Without it, the readers treat ML-DSA keys and signature algorithms as unknown: the key type is
+`TC_KEY_UNKNOWN`, no ML-DSA encoding or `keyUsage` rule applies, and the native provider returns
+`UNSUPPORTED`.
+
 ```sh
 cmake -S . -B build -DTINY_CRYPTO_ENABLE_ML_DSA=ON -DTINY_CRYPTO_MLDSA_ENABLE_44=OFF -DTINY_CRYPTO_MLDSA_ENABLE_65=OFF
 ```

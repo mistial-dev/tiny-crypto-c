@@ -1874,6 +1874,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/regression.py
       --reader $<TARGET_FILE:test_x509_path_corpus_reader>
       --cases ${TINY_CRYPTO_TEST_TLV_CORPUS}/x509/regression/cases.json)
+    add_test(NAME test_x509_regression_ml_dsa COMMAND ${Python3_EXECUTABLE}
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/regression.py --ml-dsa
+      --reader $<TARGET_FILE:test_x509_path_corpus_reader_ml_dsa>
+      --cases ${TINY_CRYPTO_TEST_TLV_CORPUS}/x509/regression/cases.json)
     add_test(NAME test_x509_rsa_8192 COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/x509/rsa8192.py
       --reader $<TARGET_FILE:test_x509_path_corpus_reader>
