@@ -134,6 +134,9 @@ set no depth limit. Rebuild callers that allocate these structures. If you used 
 as a policy on depth, set `max_depth` instead: it leaves out the target and self-issued
 certificates, and a deeper path returns `INVALID` in place of `LIMIT`.
 
+Safe Rust `PathOptions` and Rust FFI `Policy` and `Trust` gained `max_depth`. Struct literals set it
+to `None` for no limit.
+
 ## CRLs from several keys
 
 Each CRL signing key that shares an issuer name is its own series. A revocation in any key's newest
@@ -214,6 +217,17 @@ Earlier versions returned good in that case. RFC 5280 section 5.2 forbids using 
 its revocations are unknown ([#121](https://github.com/mistial-dev/tiny-crypto-c/issues/121)).
 Remove the CRL from the index to get the earlier result.
 
+## TLS Baseline Requirements
+
+Safe Rust `PathOptions` and Rust FFI `Policy` and `Trust` gained `baseline_requirements`. Struct
+literals set it to `false`, which keeps the
+[TLS server profile](x509-path.md#tls-server-profile) off.
+
+## ML-DSA trust anchor keys
+
+Rust FFI `PublicKeyKind` gained `MlDsa44`, `MlDsa65` and `MlDsa87`. An exhaustive `match` needs arms
+for them or a wildcard arm.
+
 ## Other layout changes
 
 `TC_X509_ocsp_verify_request` gained `path_flags`. In `TC_X509_search_frame`, `verified` replaces
@@ -237,6 +251,8 @@ or beside CRL distribution points, freshestCRL or an OCSP address.
   `TC_CMS_revocation_policy` to do the same there. Positional initializers gain one field.
 - Rust: `Decision` and `Evidence` gain `NotAvailable`, `EvidencePolicy` gains `RequiredForAll` and
   revocation `Options` gains `require_no_rev_avail_evidence`.
+- Rust FFI: `Revocation` gains `RequiredForAll` and `RevocationReport` gains `not_available`. Add
+  the arm to an exhaustive `match` and the field to a full destructuring pattern.
 
 ## Path options for revocation
 
