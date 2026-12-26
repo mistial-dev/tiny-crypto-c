@@ -501,7 +501,8 @@ TC_TEST(dsa_signature)
   uint8_t message[] = {'a', 'b', 'c'}, spki[1200], signature[80];
   unsigned char* cursor = spki;
   size_t signature_length = sizeof signature;
-  TC_X509_native_workspace scratch = {NULL, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  TC_X509_native_workspace scratch = {NULL, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                      NULL};
   TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
   TC_X509_public_key key;
   size_t work = 100000;
