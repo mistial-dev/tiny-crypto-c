@@ -183,8 +183,9 @@ def revoked_entry(serial, reason=None, date=UPDATE, extra=()):
 
 def crl(issuer, issuer_key, number, revoked=(), extra=(), update=UPDATE, digest="sha256",
         critical_number=False):
-    extensions = [authority_key(issuer_key),
-                  constraint(20, integer(number), critical_number), *extra]
+    """number None omits cRLNumber."""
+    numbered = [] if number is None else [constraint(20, integer(number), critical_number)]
+    extensions = [authority_key(issuer_key), *numbered, *extra]
     fields = [integer(1), signature_algorithm(issuer_key, digest), name(issuer.encode()),
               utc(update), utc(END)]
     if revoked:
@@ -512,6 +513,38 @@ def several_keys():
              "5,260301", scoped)
         both(f"equal dates report the lower reason code{scope}", (4, early), (1, early),
              "1,260301", scoped)
+
+
+def unusable_listings():
+    """A CRL that lists the certificate and cannot be ranked or used is not lost behind a clean
+    CRL of another key or scope (issue #113, RFC 5280 section 5.2)."""
+    second_key = key("ca second")
+    second = certificate("CA", second_key, "Root", ROOT_KEY, serial=101, ca=True)
+    users = constraint(28, seq(tlv(0x81, b"\xff")), True)
+    critical = extension("2a0304", tlv(5, b""), 255)
+    scoped = crl("CA", CA_KEY, 9, extra=[users])
+    full = crl("CA", CA_KEY, 5)
+    for kind, unusable in (
+            ("numberless CRL", lambda signer: crl("CA", signer, None, [200])),
+            ("CRL with an unknown critical extension",
+             lambda signer: crl("CA", signer, 6, [200], extra=[critical]))):
+        for label, lists in (
+                ("alone", [unusable(CA_KEY)]),
+                ("beside a clean scoped CRL", [unusable(CA_KEY), scoped]),
+                ("from a second key beside a clean CRL", [unusable(second_key), full]),
+                ("from a second key beside a clean scoped CRL", [unusable(second_key), scoped])):
+            for order, crls in (("", lists), (", reversed", lists[::-1])):
+                for variant, settings in (("", None),
+                                          (" prepared", {"TC_X509_CRL_PREPARED": "1"})):
+                    case(113, f"listing in a {kind} {label}{order}{variant}", LEAF,
+                         anchors=[ANCHOR], candidates=[CA, second], crls=[ROOT_CRL, *crls],
+                         revocation="unsupported", settings=settings)
+    # With several unusable scopes, UNSUPPORTED outranks INVALID in either order.
+    conflict = [crl("CA", CA_KEY, 5, [200]), full]
+    unprocessed = crl("CA", CA_KEY, 6, [200], extra=[users, critical])
+    for order, crls in (("first", [unprocessed, *conflict]), ("last", [*conflict, unprocessed])):
+        case(113, f"conflicting CRLs and an unprocessed scope listed {order}", LEAF,
+             anchors=[ANCHOR], candidates=[CA], crls=[ROOT_CRL, *crls], revocation="unsupported")
 
 
 def flags(value):
@@ -1469,7 +1502,7 @@ def main():
                   dns_leading_period, dns_wildcards, mailbox_constraints, other_name_constraints,
                   dns_name_syntax, unusable_crls, critical_distribution_points,
                   baseline_requirements, empty_constraints, no_revocation_available,
-                  rsa_modulus_widths):
+                  rsa_modulus_widths, unusable_listings):
         build()
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps({"cases": CASES}, indent=1) + "\n")

@@ -1319,6 +1319,32 @@ TC_TEST(evidence_equality)
   return MUNIT_OK;
 }
 
+/* Of two matches alike in date and reason, the one with an invalidity date is reported, and of two
+ * invalidity dates the earlier one. */
+TC_TEST(match_preference)
+{
+  TC_X509_crl_match plain = {0};
+  plain.found = 1;
+  plain.reason = 1;
+  plain.revoked_at = (TC_X509_time){2026, 1, 1, 0, 0, 0};
+  TC_X509_crl_match early = plain, late;
+  early.has_invalidity_date = 1;
+  early.invalidity_date = (TC_X509_time){2025, 1, 1, 0, 0, 0};
+  late = early;
+  ++late.invalidity_date.day;
+  const TC_X509_crl_match* ranked[] = {&early, &late, &plain};
+  for (size_t better = 0; better < 3; ++better)
+    for (size_t worse = better + 1; worse < 3; ++worse) {
+      TC_X509_crl_match best = *ranked[worse];
+      munit_assert_int(tc_x509_crl_match_prefer(ranked[better], &best), ==, TC_TLV_OK);
+      munit_assert_memory_equal(sizeof best, &best, ranked[better]);
+      best = *ranked[better];
+      munit_assert_int(tc_x509_crl_match_prefer(ranked[worse], &best), ==, TC_TLV_OK);
+      munit_assert_memory_equal(sizeof best, &best, ranked[better]);
+    }
+  return MUNIT_OK;
+}
+
 TC_TEST(combine_status)
 {
   TC_X509_crl_match base = {0}, delta = {0}, combined, saved;
@@ -3510,6 +3536,7 @@ int main(int argc, char** argv)
       {"/combine-status", combine_status, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/evidence-status", evidence_status, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/evidence-equality", evidence_equality, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/match-preference", match_preference, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/signer-usage", signer_usage, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/candidate-arguments", candidate_arguments, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/certificate-fields", certificate_fields, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

@@ -141,6 +141,15 @@ using such a CRL to determine status, and it may hold a revocation the other CRL
 CRLs from a source you expect to be well formed, because anyone who can add a CRL under the issuer
 name can withhold a good result.
 
+Such a CRL is never read for entries, so a certificate it lists is not reported revoked. The result
+is `TC_TLV_UNSUPPORTED` or `TC_TLV_INVALID` whether or not it lists the certificate, unless another
+CRL revokes.
+
+Under `TC_X509_CRL_ORDER_NUMBER` an authenticated CRL without cRLNumber cannot be ranked against the
+other CRLs of its key and scope. A revocation listed only there is not reported either. It blocks a
+good result with `TC_TLV_UNSUPPORTED`, whether or not it lists the certificate and even when another
+key or scope covers every reason. A revocation from a rankable CRL stands.
+
 For each target, the resolver reuses scope groups across distribution point scans. It keeps the
 last validated signer path and its per-CRL signature results for repeat checks against that signer.
 Path members share verified dependencies within the call. Each call starts with an empty trust
