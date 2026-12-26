@@ -67,9 +67,9 @@ typedef struct {
 
 static const algorithm_case cases[] = {ALGORITHM(ed25519, "Ed25519", TC_ENABLE_ED25519, 1),
                                        ALGORITHM(ed448, "Ed448", TC_ENABLE_ED448, 0),
-                                       ALGORITHM(mldsa44, "ML-DSA-44", TC_ENABLE_ML_DSA, 1),
-                                       SHORT_ALGORITHM(mldsa65, "ML-DSA-65", TC_ENABLE_ML_DSA),
-                                       SHORT_ALGORITHM(mldsa87, "ML-DSA-87", TC_ENABLE_ML_DSA)};
+                                       ALGORITHM(mldsa44, "ML-DSA-44", TC_MLDSA_ENABLE_44, 1),
+                                       SHORT_ALGORITHM(mldsa65, "ML-DSA-65", TC_MLDSA_ENABLE_65),
+                                       SHORT_ALGORITHM(mldsa87, "ML-DSA-87", TC_MLDSA_ENABLE_87)};
 /* COPY_CAPACITY holds the largest certificate, response or signature. */
 enum { CASE_COUNT = sizeof cases / sizeof *cases, COPY_CAPACITY = 16384, WORK = 20000000 };
 
@@ -182,7 +182,8 @@ TC_TEST(rfc9881_examples)
     setup();
     const TC_X509_certificate certificate = read_certificate(examples[i]);
     munit_assert_int(certificate_verify(&certificate, &certificate.public_key, WORK), ==,
-                     TC_ENABLE_ML_DSA ? TC_X509_SIGNATURE_VALID : TC_X509_SIGNATURE_UNSUPPORTED);
+                     cases[2 + i].enabled ? TC_X509_SIGNATURE_VALID
+                                          : TC_X509_SIGNATURE_UNSUPPORTED);
   }
   return MUNIT_OK;
 }
@@ -290,6 +291,27 @@ TC_TEST(mldsa_encodings)
       key.type = others[j];
       munit_assert_int(certificate_verify(&certificate, &key, WORK), ==, TC_X509_SIGNATURE_INVALID);
     }
+  }
+  return MUNIT_OK;
+}
+
+/* A parameter set the build leaves out is unsupported, whatever scratch the
+ * caller supplies. */
+TC_TEST(mldsa_disabled_sets)
+{
+  const TC_bytes examples[] = {{rfc9881_mldsa44, sizeof rfc9881_mldsa44},
+                               {rfc9881_mldsa65, sizeof rfc9881_mldsa65},
+                               {rfc9881_mldsa87, sizeof rfc9881_mldsa87}};
+  for (size_t i = 0; i < sizeof examples / sizeof *examples; ++i) {
+    if (!TC_ENABLE_ML_DSA || cases[2 + i].enabled)
+      continue;
+    setup();
+    const TC_X509_certificate certificate = read_certificate(examples[i]);
+#if TC_ENABLE_ML_DSA
+    fixture.native.mldsa = NULL;
+#endif
+    munit_assert_int(certificate_verify(&certificate, &certificate.public_key, WORK), ==,
+                     TC_X509_SIGNATURE_UNSUPPORTED);
   }
   return MUNIT_OK;
 }
@@ -707,6 +729,7 @@ int main(int argc, char** argv)
       {"/crl", crl, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/ocsp", ocsp, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/cms-signers", cms_signers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+      {"/mldsa-disabled-sets", mldsa_disabled_sets, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/mldsa-encodings", mldsa_encodings, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/cms-signer-checks", cms_signer_checks, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
       {"/cms-paths", cms_paths, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
