@@ -829,6 +829,12 @@ fn main() {
                     | "piv-object-discovery-pin-reference"
                     | "piv-object-cbeff-format"
                     | "piv-cms-twic-oids"
+                    // These act only through the X.509 provider, a feature of its own.
+                    | "ed25519"
+                    | "ed448"
+                    | "ml-dsa-44"
+                    | "ml-dsa-65"
+                    | "ml-dsa-87"
             )
         });
         if operations.any(|name| name != "osdp-sc" && !is_catalog(name)) {
