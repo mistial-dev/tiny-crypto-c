@@ -11,8 +11,8 @@ Source: [C2SP/wycheproof](https://github.com/C2SP/wycheproof) at commit
 commit, whose SHA-256 was
 `5dc00fae83575135c3147bfd4a04ee8889b1f0482ac6ca21aa486a8abccf2260`.
 
-The retained subset has 181 vector documents used by the test adapters and the
-18 JSON schemas they reference. It also keeps the upstream `LICENSE` and README
+The retained subset has 184 vector documents used by the test adapters and the
+19 JSON schemas they reference. It also keeps the upstream `LICENSE` and README
 as `UPSTREAM_README.md`. Unsupported algorithm documents, upstream tools,
 generators and CI files are omitted. Every retained upstream file is unmodified,
 and `SHA256SUMS` lists its digest.
@@ -20,7 +20,7 @@ and `SHA256SUMS` lists its digest.
 `tests/wycheproof.py` selects the documents for the enabled algorithms and
 feeds them to the C readers. It covers ECDH, ECDSA, RSA PKCS #1 v1.5 and PSS
 signatures, RSA signature generation, OAEP, primality, AES-GCM/CCM/GMAC/EAX
-and SIV, AES-CMAC, AES-KW/KWP, HMAC, KMAC256, Ed25519 and Ed448
+and SIV, AES-CMAC, AES-KW/KWP, HMAC, KMAC256, Ed25519, Ed448 and ML-DSA
 verification. The runner reports per-document verdict
 counts and the out-of-scope parameters it skips.
 

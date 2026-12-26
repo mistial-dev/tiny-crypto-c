@@ -12,6 +12,7 @@
 #include <tiny_crypto/x509.h>
 #include <tiny_crypto/ec.h>
 #include <tiny_crypto/eddsa.h>
+#include <tiny_crypto/mldsa.h>
 #include <tiny_crypto/rsa.h>
 #ifdef __cplusplus
 extern "C" {
@@ -24,19 +25,21 @@ extern "C" {
 #define TC_X509_NATIVE_RSA_VERIFY_WIDTHS                                                           \
   (TC_RSA_VERIFY_V15_MASK | TC_RSA_PSS_VERIFY_MASK | (TC_RSA_ENABLE_USE ? TC_RSA_VERIFY_WIDTHS : 0))
 
-/** Scratch and work reservation for the native provider. ec, rsa and eddsa are
- * caller-owned. Each may be NULL when its algorithm is unused. eddsa serves
- * Ed25519 and Ed448 keys. Size rsa
+/** Scratch and work reservation for the native provider. ec, rsa, eddsa and mldsa
+ * are caller-owned. Each may be NULL when its algorithm is unused. eddsa serves
+ * Ed25519 and Ed448 keys and mldsa the ML-DSA keys. Size rsa
  * with TC_RSA_VERIFY_WORKSPACE_WORDS for the largest accepted modulus.
  * signature_work is charged from the shared size_t budget for each crypto
  * attempt and bounds the EC or RSA operation's own work units. ECDSA needs
  * at least 64 units per curve bit, Ed25519 at least 1276 and Ed448 at least
- * 2241. */
+ * 2241, and ML-DSA-44, -65 and -87 at
+ * least 640, 960 and 2048. */
 typedef struct {
   TC_ECDSA_workspace* ec;
   const TC_RSA_workspace* rsa;
   size_t signature_work;
   TC_EdDSA_workspace* eddsa;
+  TC_MLDSA_workspace* mldsa;
 } TC_X509_native_workspace;
 
 #if TC_ENABLE_X509_NATIVE_PROVIDER && TC_X509_NATIVE_OPERATIONS
@@ -44,8 +47,8 @@ typedef struct {
  * verifiers and path validation. It verifies ECDSA with DER ECDSA-Sig-Value
  * signatures (RFC 5758 section 3.2, FIPS 186-5 section 6.4.2) and RSA PKCS #1
  * v1.5 and PSS (RFC 8017 sections 8.2.2 and 8.1.2, RFC 4055 section 3), and
- * in builds that enable them Ed25519 and Ed448 (RFC 8032, RFC 8410). EdDSA
- * signs the message, so it is served by verify alone: verify_digest returns
+ * in builds that enable them Ed25519 and Ed448 (RFC 8032, RFC 8410) and ML-DSA
+ * (FIPS 204, RFC 9881). EdDSA and ML-DSA sign the message, so it is served by verify alone: verify_digest returns
  * UNSUPPORTED for it. The
  * returned provider borrows workspace, so keep the descriptor and its scratch
  * alive while the provider is used. Building the provider charges no work.

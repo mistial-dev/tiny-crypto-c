@@ -69,7 +69,9 @@ For Ed25519 and Ed448 keys, build with `TC_ENABLE_ED25519` or
 `TC_ENABLE_ED448` and set the `eddsa` member of `native_workspace` to a
 `TC_EdDSA_workspace`. `verify_signature`, `verify_message`, path validation and
 the CMS wrappers then accept them. See [EdDSA](x509-crypto.md#ed25519-and-ed448).
-[The C++ test](../tests/cpp/eddsa_validation.cpp) shows the setup.
+[The C++ test](../tests/cpp/message_signatures.cpp) shows the setup. ML-DSA
+works the same way with `TC_ENABLE_ML_DSA`, a `TC_MLDSA_workspace` and the
+`mldsa` member.
 
 ## Stores and discovery
 

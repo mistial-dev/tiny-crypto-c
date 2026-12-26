@@ -387,6 +387,12 @@ public static class NativeConstants
     public const int KeyEd25519 = 5;
     /// <summary>Identify a public key of type Ed448. See <c>TC_KEY_ED448</c>.</summary>
     public const int KeyEd448 = 6;
+    /// <summary>Identify a public key of type ML-DSA-44. See <c>TC_KEY_ML_DSA_44</c>.</summary>
+    public const int KeyMlDsa44 = 9;
+    /// <summary>Identify a public key of type ML-DSA-65. See <c>TC_KEY_ML_DSA_65</c>.</summary>
+    public const int KeyMlDsa65 = 10;
+    /// <summary>Identify a public key of type ML-DSA-87. See <c>TC_KEY_ML_DSA_87</c>.</summary>
+    public const int KeyMlDsa87 = 11;
     /// <summary>Identify a public key of type RSA. See <c>TC_KEY_RSA</c>.</summary>
     public const int KeyRsa = 1;
     /// <summary>Identify a public key of type RSA PSS. See <c>TC_KEY_RSA_PSS</c>.</summary>
@@ -425,6 +431,22 @@ public static class NativeConstants
     public const int Md5Digestlen = 16;
     /// <summary>The computed value differs from the expected value. See <c>TC_MISMATCH</c>.</summary>
     public const int Mismatch = -1;
+    /// <summary>Bytes in an ML-DSA-44 public key. See <c>TC_MLDSA44_PUBLIC_KEY_BYTES</c>.</summary>
+    public const int Mldsa44PublicKeyBytes = 1312;
+    /// <summary>Bytes in an ML-DSA-44 signature. See <c>TC_MLDSA44_SIGNATURE_BYTES</c>.</summary>
+    public const int Mldsa44SignatureBytes = 2420;
+    /// <summary>Bytes in an ML-DSA-65 public key. See <c>TC_MLDSA65_PUBLIC_KEY_BYTES</c>.</summary>
+    public const int Mldsa65PublicKeyBytes = 1952;
+    /// <summary>Bytes in an ML-DSA-65 signature. See <c>TC_MLDSA65_SIGNATURE_BYTES</c>.</summary>
+    public const int Mldsa65SignatureBytes = 3309;
+    /// <summary>Bytes in an ML-DSA-87 public key. See <c>TC_MLDSA87_PUBLIC_KEY_BYTES</c>.</summary>
+    public const int Mldsa87PublicKeyBytes = 2592;
+    /// <summary>Bytes in an ML-DSA-87 signature. See <c>TC_MLDSA87_SIGNATURE_BYTES</c>.</summary>
+    public const int Mldsa87SignatureBytes = 4627;
+    /// <summary>Longest ML-DSA context string in bytes. See <c>TC_MLDSA_MAX_CONTEXT_BYTES</c>.</summary>
+    public const int MldsaMaxContextBytes = 255;
+    /// <summary>Coefficients in an ML-DSA polynomial. See <c>TC_MLDSA_N</c>.</summary>
+    public const int MldsaN = 256;
     /// <summary>The operation completed successfully. See <c>TC_OK</c>.</summary>
     public const int Ok = 0;
     /// <summary>An argument violates the operation's input contract. See <c>TC_OSDP_SC_ARGUMENT</c>.</summary>

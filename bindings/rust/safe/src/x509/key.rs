@@ -44,6 +44,12 @@ pub enum PublicKeyKind<'a> {
     Ed25519,
     /// EdDSA key on Ed448.
     Ed448,
+    /// ML-DSA-44 key (FIPS 204).
+    MlDsa44,
+    /// ML-DSA-65 key (FIPS 204).
+    MlDsa65,
+    /// ML-DSA-87 key (FIPS 204).
+    MlDsa87,
     /// X25519 key agreement key.
     X25519,
     /// X448 key agreement key.
@@ -183,6 +189,9 @@ impl<'a> PublicKey<'a> {
             sys::TC_key_type_TC_KEY_DSA => PublicKeyKind::Dsa,
             sys::TC_key_type_TC_KEY_ED25519 => PublicKeyKind::Ed25519,
             sys::TC_key_type_TC_KEY_ED448 => PublicKeyKind::Ed448,
+            sys::TC_key_type_TC_KEY_ML_DSA_44 => PublicKeyKind::MlDsa44,
+            sys::TC_key_type_TC_KEY_ML_DSA_65 => PublicKeyKind::MlDsa65,
+            sys::TC_key_type_TC_KEY_ML_DSA_87 => PublicKeyKind::MlDsa87,
             sys::TC_key_type_TC_KEY_X25519 => PublicKeyKind::X25519,
             sys::TC_key_type_TC_KEY_X448 => PublicKeyKind::X448,
             sys::TC_key_type_TC_KEY_UNKNOWN => PublicKeyKind::Unknown,
@@ -243,6 +252,9 @@ impl<'a> PublicKey<'a> {
             PublicKeyKind::Dsa => sys::TC_key_type_TC_KEY_DSA,
             PublicKeyKind::Ed25519 => sys::TC_key_type_TC_KEY_ED25519,
             PublicKeyKind::Ed448 => sys::TC_key_type_TC_KEY_ED448,
+            PublicKeyKind::MlDsa44 => sys::TC_key_type_TC_KEY_ML_DSA_44,
+            PublicKeyKind::MlDsa65 => sys::TC_key_type_TC_KEY_ML_DSA_65,
+            PublicKeyKind::MlDsa87 => sys::TC_key_type_TC_KEY_ML_DSA_87,
             PublicKeyKind::X25519 => sys::TC_key_type_TC_KEY_X25519,
             PublicKeyKind::X448 => sys::TC_key_type_TC_KEY_X448,
             PublicKeyKind::Unknown => sys::TC_key_type_TC_KEY_UNKNOWN,

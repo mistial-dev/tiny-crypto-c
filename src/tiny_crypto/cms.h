@@ -426,8 +426,8 @@ typedef struct {
  * limits, frames, work or signature capacity. INVALID for malformed fields,
  * a content type or digest mismatch, or a failed signature.
  *
- * Ed25519 and Ed448 sign the message (RFC 8419). A signer with signed
- * attributes verifies from the digest through provider->verify over the
+ * Ed25519, Ed448 (RFC 8419) and ML-DSA (RFC 9882) sign the message. A signer
+ * with signed attributes verifies from the digest through provider->verify over the
  * attributes. Without signed attributes the message is the content, so the
  * result is UNSUPPORTED.
  *
@@ -455,7 +455,7 @@ typedef enum { TC_CMS_CONTENT_RAW, TC_CMS_CONTENT_BER_OCTETS } TC_CMS_content_en
  * Storage, workspace, provider, trust and unsigned-attribute rules and
  * statuses match TC_CMS_signer_verify_digest. An unknown encoding returns
  * ERROR before any work. A disabled content hash returns UNSUPPORTED. An
- * EdDSA signer without signed attributes signs the content, which then passes
+ * EdDSA or ML-DSA signer without signed attributes signs the content, which then passes
  * to provider->verify. Constructed content is UNSUPPORTED for it. Work
  * also covers the hashed content bytes. For cached or external digests, use
  * TC_CMS_signer_verify_digest. */

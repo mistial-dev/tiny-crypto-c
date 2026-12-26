@@ -1429,6 +1429,15 @@ call. `TC_FFI_x509_verify_digest` returns `TC_FFI_UNSUPPORTED` for these keys,
 because EdDSA signs the message. [EdDSA](x509-crypto.md#ed25519-and-ed448)
 lists the work units and the CMS rules.
 
+### ML-DSA
+
+Configure the shared library with `TINY_CRYPTO_ENABLE_ML_DSA=ON`, or use the
+`full` target, which selects it. The same message, certificate, path,
+credential and CMS calls then accept ML-DSA keys and signatures from C, Python,
+.NET and the Rust host module. The library owns the scratch for each call.
+`TC_FFI_x509_verify_digest` returns `TC_FFI_UNSUPPORTED` for these keys.
+CNSA 2.0 approves only ML-DSA-87. See [ML-DSA](x509-crypto.md#ml-dsa).
+
 ### Verify a message with a public key
 
 Use `TC_FFI_x509_subject_public_key` to inspect a DER SubjectPublicKeyInfo

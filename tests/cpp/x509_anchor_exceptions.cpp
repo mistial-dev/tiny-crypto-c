@@ -79,7 +79,7 @@ TEST_CASE("Certificate check exceptions and path depth from C++")
   static TC_RSA_workspace rsa;
   static TC_RSA_word words[4096];
   rsa = {words, sizeof words / sizeof *words};
-  x509::native_workspace native{&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, nullptr};
+  x509::native_workspace native{&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, nullptr, nullptr};
 
   std::ifstream input(TC_X509_ANCHOR_CASES);
   REQUIRE(input.is_open());

@@ -292,7 +292,7 @@ static MunitResult native_signature(const MunitParameter params[], void* context
   memcpy(signature + component_bytes + 6, signature + 4, component_bytes);
   const TC_signature_algorithm algorithm = {TC_SIGNATURE_ECDSA, hash, hash, 0};
   const TC_X509_native_workspace workspace = {&verification, NULL,
-                                              TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+                                              TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&workspace);
   for (unsigned variant = 0; variant < 3; ++variant) {
     size_t work = variant == 2 ? 0 : WORK_LIMIT;
@@ -316,7 +316,7 @@ static MunitResult rsa_signature(const MunitParameter params[], void* context)
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(MAX_BITS)];
   const TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
   const TC_X509_native_workspace workspace = {NULL, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK,
-                                              NULL};
+                                              NULL, NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&workspace);
   const int pss = !strcmp(munit_parameters_get(params, "scheme"), "pss");
   const TC_signature_algorithm algorithm = {pss ? TC_SIGNATURE_RSA_PSS : TC_SIGNATURE_RSA_V15,

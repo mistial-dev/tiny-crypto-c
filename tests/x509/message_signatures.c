@@ -2,13 +2,15 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * Certificate, CRL, OCSP and CMS signatures of the algorithms that sign the
- * message: Ed25519 and Ed448 (RFC 8410, RFC 8419). The same source is built
+ * message: Ed25519 and Ed448 (RFC 8410, RFC 8419) and ML-DSA (RFC 9881,
+ * RFC 9882). The same source is built
  * with the algorithms enabled and disabled. Fixtures come from
  * tools/generate_signature_x509_fixtures.py and use the evaluation time
  * 2026-06-15T12:00:00Z. */
 #include "ocsp_fixture.h"
 #include "test_util.h"
 #include "../support/eddsa_x509_fixtures.h"
+#include "../support/mldsa_x509_fixtures.h"
 #include <tiny_crypto/cms.h>
 #include <tiny_crypto/hash.h>
 #include <tiny_crypto/cms_validation.h>
@@ -21,10 +23,12 @@ typedef struct {
   TC_bytes ca, leaf, other_key, crl, ocsp;
   TC_bytes attributes, protected_attributes, protected_other, direct, detached, constructed,
       parameters, wrong_digest;
+  /* 1 when the signer digests with SHA-512, which the external digest entry takes. */
+  int sha512_digest;
 } algorithm_case;
 
 #define SPAN(array) {array, sizeof array}
-#define ALGORITHM(prefix, name, enabled)                                                           \
+#define ALGORITHM(prefix, name, enabled, sha512_digest)                                            \
   {name,                                                                                           \
    enabled,                                                                                        \
    SPAN(prefix##_ca),                                                                              \
@@ -39,11 +43,34 @@ typedef struct {
    SPAN(prefix##_cms_detached),                                                                    \
    SPAN(prefix##_cms_constructed),                                                                 \
    SPAN(prefix##_cms_parameters),                                                                  \
-   SPAN(prefix##_cms_wrong_digest)}
+   SPAN(prefix##_cms_wrong_digest),                                                                \
+   sha512_digest}
+/* The longer ML-DSA signatures carry one of each structure. */
+#define SHORT_ALGORITHM(prefix, name, enabled)                                                     \
+  {name,                                                                                           \
+   enabled,                                                                                        \
+   SPAN(prefix##_ca),                                                                              \
+   SPAN(prefix##_leaf),                                                                            \
+   SPAN(prefix##_other_key),                                                                       \
+   SPAN(prefix##_crl),                                                                             \
+   SPAN(prefix##_ocsp),                                                                            \
+   SPAN(prefix##_cms_attributes),                                                                  \
+   {NULL, 0},                                                                                      \
+   {NULL, 0},                                                                                      \
+   {NULL, 0},                                                                                      \
+   {NULL, 0},                                                                                      \
+   {NULL, 0},                                                                                      \
+   {NULL, 0},                                                                                      \
+   SPAN(prefix##_cms_wrong_digest),                                                                \
+   1}
 
-static const algorithm_case cases[] = {ALGORITHM(ed25519, "Ed25519", TC_ENABLE_ED25519),
-                                       ALGORITHM(ed448, "Ed448", TC_ENABLE_ED448)};
-enum { CASE_COUNT = sizeof cases / sizeof *cases, COPY_CAPACITY = 2048, WORK = 20000000 };
+static const algorithm_case cases[] = {ALGORITHM(ed25519, "Ed25519", TC_ENABLE_ED25519, 1),
+                                       ALGORITHM(ed448, "Ed448", TC_ENABLE_ED448, 0),
+                                       ALGORITHM(mldsa44, "ML-DSA-44", TC_ENABLE_ML_DSA, 1),
+                                       SHORT_ALGORITHM(mldsa65, "ML-DSA-65", TC_ENABLE_ML_DSA),
+                                       SHORT_ALGORITHM(mldsa87, "ML-DSA-87", TC_ENABLE_ML_DSA)};
+/* COPY_CAPACITY holds the largest certificate, response or signature. */
+enum { CASE_COUNT = sizeof cases / sizeof *cases, COPY_CAPACITY = 16384, WORK = 20000000 };
 
 static const uint8_t content[] = {'a', 'b', 'c', '\n'};
 
@@ -51,13 +78,22 @@ static ocsp_fixture fixture;
 #if TC_ENABLE_ED25519 || TC_ENABLE_ED448
 static TC_EdDSA_workspace eddsa;
 #endif
+#if TC_ENABLE_ML_DSA
+static TC_MLDSA_workspace mldsa;
+#endif
 static uint8_t copy[COPY_CAPACITY];
 
 static void setup(void)
 {
   ocsp_fixture_init(&fixture);
+  /* ML-DSA structures are longer than the OCSP fixture's default input limit. */
+  fixture.limits.max_input = COPY_CAPACITY;
+  fixture.limits.max_value = COPY_CAPACITY;
 #if TC_ENABLE_ED25519 || TC_ENABLE_ED448
   fixture.native.eddsa = &eddsa;
+#endif
+#if TC_ENABLE_ML_DSA
+  fixture.native.mldsa = &mldsa;
 #endif
 }
 
@@ -135,6 +171,21 @@ TC_TEST(rfc_example)
   return MUNIT_OK;
 }
 
+/* RFC 9881 appendix C.3: each certificate is signed with its own key. */
+TC_TEST(rfc9881_examples)
+{
+  const TC_bytes examples[] = {{rfc9881_mldsa44, sizeof rfc9881_mldsa44},
+                               {rfc9881_mldsa65, sizeof rfc9881_mldsa65},
+                               {rfc9881_mldsa87, sizeof rfc9881_mldsa87}};
+  for (size_t i = 0; i < sizeof examples / sizeof *examples; ++i) {
+    setup();
+    const TC_X509_certificate certificate = read_certificate(examples[i]);
+    munit_assert_int(certificate_verify(&certificate, &certificate.public_key, WORK), ==,
+                     TC_ENABLE_ML_DSA ? TC_X509_SIGNATURE_VALID : TC_X509_SIGNATURE_UNSUPPORTED);
+  }
+  return MUNIT_OK;
+}
+
 TC_TEST(certificates)
 {
   for (size_t i = 0; i < CASE_COUNT; ++i) {
@@ -169,12 +220,15 @@ TC_TEST(certificates)
     munit_assert_int(certificate_verify(&changed, &ca.public_key, WORK), ==,
                      TC_X509_SIGNATURE_INVALID);
 
-    munit_assert_int(certificate_verify(&leaf, &ca.public_key, 1000), ==, TC_X509_SIGNATURE_LIMIT);
-    fixture.native.signature_work = 1000;
+    munit_assert_int(certificate_verify(&leaf, &ca.public_key, 500), ==, TC_X509_SIGNATURE_LIMIT);
+    fixture.native.signature_work = 500;
     munit_assert_int(certificate_verify(&leaf, &ca.public_key, WORK), ==, TC_X509_SIGNATURE_LIMIT);
     fixture.native.signature_work = TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK;
 #if TC_ENABLE_ED25519 || TC_ENABLE_ED448
     fixture.native.eddsa = NULL;
+#endif
+#if TC_ENABLE_ML_DSA
+    fixture.native.mldsa = NULL;
 #endif
     munit_assert_int(certificate_verify(&leaf, &ca.public_key, WORK), ==, TC_X509_SIGNATURE_ERROR);
   }
@@ -302,7 +356,8 @@ TC_TEST(cms_signers)
       continue;
     }
     const TC_X509_public_key wrong = other_key(item);
-    for (unsigned attributes = 0; attributes < 2; ++attributes) {
+    /* attributes selects a SignerInfo with signed attributes or without. */
+    for (unsigned attributes = item->direct.length ? 0 : 1; attributes < 2; ++attributes) {
       view = read_message(item, attributes ? item->attributes : item->direct);
       key = &view.certificate.public_key;
       munit_assert_int(verify_signer(&view, key, raw, 0, TC_CMS_CONTENT_RAW, WORK), ==,
@@ -314,11 +369,10 @@ TC_TEST(cms_signers)
                        TC_X509_SIGNATURE_INVALID);
       munit_assert_int(verify_signer(&view, &wrong, raw, 0, TC_CMS_CONTENT_RAW, WORK), ==,
                        TC_X509_SIGNATURE_INVALID);
-      munit_assert_int(verify_signer(&view, key, raw, 0, TC_CMS_CONTENT_RAW, 1000), ==,
+      munit_assert_int(verify_signer(&view, key, raw, 0, TC_CMS_CONTENT_RAW, 500), ==,
                        TC_X509_SIGNATURE_LIMIT);
       message_view damaged = view;
-      uint8_t signature[114];
-      munit_assert_size(view.signer.signature.length, <=, sizeof signature + 2);
+      munit_assert_size(view.signer.signature.length, <=, sizeof copy);
       memcpy(copy, view.signer.signature.data, view.signer.signature.length);
       copy[view.signer.signature.length - 1] ^= 1;
       damaged.signer.signature.data = copy;
@@ -326,14 +380,16 @@ TC_TEST(cms_signers)
                        TC_X509_SIGNATURE_INVALID);
     }
     /* RFC 6211 section 3: the protected digestAlgorithm is the SignerInfo one. */
-    view = read_message(item, item->protected_attributes);
-    munit_assert_int(
-        verify_signer(&view, &view.certificate.public_key, raw, 0, TC_CMS_CONTENT_RAW, WORK), ==,
-        TC_X509_SIGNATURE_VALID);
-    view = read_message(item, item->protected_other);
-    munit_assert_int(
-        verify_signer(&view, &view.certificate.public_key, raw, 0, TC_CMS_CONTENT_RAW, WORK), ==,
-        TC_X509_SIGNATURE_INVALID);
+    if (item->protected_attributes.length) {
+      view = read_message(item, item->protected_attributes);
+      munit_assert_int(
+          verify_signer(&view, &view.certificate.public_key, raw, 0, TC_CMS_CONTENT_RAW, WORK), ==,
+          TC_X509_SIGNATURE_VALID);
+      view = read_message(item, item->protected_other);
+      munit_assert_int(
+          verify_signer(&view, &view.certificate.public_key, raw, 0, TC_CMS_CONTENT_RAW, WORK), ==,
+          TC_X509_SIGNATURE_INVALID);
+    }
     /* A digest carries the message only through signed attributes. */
     TC_hash_algorithm listed;
     uint8_t digest[64];
@@ -343,25 +399,29 @@ TC_TEST(cms_signers)
     munit_assert_int(TC_CMS_digest_algorithms_check(&view.data, &view.signer.digest_algorithm,
                                                     &fixture.limits, fixture.parser.frames, &work,
                                                     &listed),
-                     ==, i ? TC_TLV_UNSUPPORTED : TC_TLV_OK);
-    if (!i) {
+                     ==, item->sha512_digest ? TC_TLV_OK : TC_TLV_UNSUPPORTED);
+    if (item->sha512_digest) {
       munit_assert_int(TC_SHA512_digest((TC_bytes){content, sizeof content}, digest), ==, TC_OK);
       munit_assert_int(
           verify_signer(&view, key, (TC_bytes){digest, 64}, 1, TC_CMS_CONTENT_RAW, WORK), ==,
           TC_X509_SIGNATURE_VALID);
     }
-    view = read_message(item, item->direct);
-    memset(digest, 0, sizeof digest);
-    munit_assert_int(verify_signer(&view, &view.certificate.public_key, (TC_bytes){digest, 64}, 1,
-                                   TC_CMS_CONTENT_RAW, WORK),
-                     ==, TC_X509_SIGNATURE_UNSUPPORTED);
-    /* Constructed content has no single span for the message. */
-    view = read_message(item, item->constructed);
-    munit_assert_int(verify_signer(&view, &view.certificate.public_key, view.data.content, 0,
-                                   TC_CMS_CONTENT_BER_OCTETS, WORK),
-                     ==, TC_X509_SIGNATURE_UNSUPPORTED);
+    if (item->direct.length) {
+      view = read_message(item, item->direct);
+      memset(digest, 0, sizeof digest);
+      munit_assert_int(verify_signer(&view, &view.certificate.public_key, (TC_bytes){digest, 64}, 1,
+                                     TC_CMS_CONTENT_RAW, WORK),
+                       ==, TC_X509_SIGNATURE_UNSUPPORTED);
+      /* Constructed content has no single span for the message. */
+      view = read_message(item, item->constructed);
+      munit_assert_int(verify_signer(&view, &view.certificate.public_key, view.data.content, 0,
+                                     TC_CMS_CONTENT_BER_OCTETS, WORK),
+                       ==, TC_X509_SIGNATURE_UNSUPPORTED);
+    }
     const TC_bytes rejected[] = {item->parameters, item->wrong_digest};
     for (size_t j = 0; j < 2; ++j) {
+      if (!rejected[j].length)
+        continue;
       view = read_message(item, rejected[j]);
       munit_assert_int(
           verify_signer(&view, &view.certificate.public_key, raw, 0, TC_CMS_CONTENT_RAW, WORK), ==,
@@ -402,6 +462,8 @@ TC_TEST(cms_paths)
                 {item->detached, short_content, 1, TC_X509_PATH_INVALID},
                 {item->constructed, NULL, 0, TC_X509_PATH_UNSUPPORTED}};
     for (size_t j = 0; j < sizeof runs / sizeof *runs; ++j) {
+      if (!runs[j].encoded.length)
+        continue;
       const TC_CMS_validation_request request = {
           runs[j].encoded, 0, {data_oid, sizeof data_oid}, runs[j].parts, runs[j].count, {NULL, 0}};
       TC_X509_search_report report;
@@ -418,6 +480,7 @@ int main(int argc, char** argv)
 {
   MunitTest tests[] = {{"/certificates", certificates, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                        {"/rfc8410", rfc_example, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
+                       {"/rfc9881", rfc9881_examples, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                        {"/crl", crl, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                        {"/ocsp", ocsp, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},
                        {"/cms-signers", cms_signers, NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL},

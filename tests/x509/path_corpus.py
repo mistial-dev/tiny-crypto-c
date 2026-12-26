@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from munit_runner import run_reader
 
 from path_corpus_review import (LIMBO_BASELINE, LIMBO_DEVIATIONS, LIMBO_FAILURE_STATUS, LIMBO_FLAGS,
+                                UNSUPPORTED_ML_DSA,
                                 LIMBO_REVOCATION_CASES,
                                 LIMBO_PATH_ONLY, PKITS_CASES, SYNTHETIC_CASES)
 
@@ -285,8 +286,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reader", type=Path, required=True)
     parser.add_argument("--corpus", type=Path, required=True)
+    parser.add_argument("--ml-dsa", action="store_true", help="the reader verifies ML-DSA")
     args = parser.parse_args()
     failures = []
+    expected_outcomes = {"valid": 230, "invalid": 165, "unsupported": 19, "limit": 7}
+    if args.ml_dsa:
+        # These cases take their upstream verdict once the signatures verify.
+        for table in (LIMBO_DEVIATIONS, LIMBO_FAILURE_STATUS):
+            verified = [case_id for case_id, (_, reason) in table.items()
+                        if reason == UNSUPPORTED_ML_DSA]
+            for case_id in verified:
+                del table[case_id]
+        expected_outcomes.update(valid=233, invalid=168, unsupported=13)
 
     manifest = load_limbo(args.corpus)
     check_limbo_tables(manifest)
@@ -331,7 +342,7 @@ def main():
     checked = sum(counts.values())
     if checked != len(manifest):
         failures.append(f"Only {checked} of {len(manifest)} paths verified")
-    if outcomes != {"valid": 230, "invalid": 165, "unsupported": 19, "limit": 7}:
+    if outcomes != expected_outcomes:
         failures.append(f"Changed x509-limbo path outcomes: {outcomes}")
     if pool_sizes != {0: 129, 1: 68, 2: 215, 3: 4, 9: 1, 100: 4}:
         failures.append(f"Changed x509-limbo candidate counts: {pool_sizes}")

@@ -394,7 +394,11 @@ TC_TEST(corpus_case)
   TC_ECDSA_workspace ec;
   TC_RSA_word rsa_words[TC_RSA_VERIFY_WORKSPACE_WORDS(TC_RSA_MAX_MODULUS_BITS)];
   TC_RSA_workspace rsa = {rsa_words, sizeof rsa_words / sizeof *rsa_words};
-  TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
+#if TC_ENABLE_ML_DSA
+  static TC_MLDSA_workspace mldsa;
+  native.mldsa = &mldsa;
+#endif
   TC_X509_signature_provider signatures = TC_X509_native_provider(&native);
   uint8_t purpose[OID_CAPACITY], policy[MAX_INITIAL_POLICIES][OID_CAPACITY];
   TC_bytes initial_policies[MAX_INITIAL_POLICIES];

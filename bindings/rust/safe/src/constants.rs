@@ -384,6 +384,12 @@ pub const KEY_EC: i32 = 3;
 pub const KEY_ED25519: i32 = 5;
 /// Identify a public key of type Ed448.
 pub const KEY_ED448: i32 = 6;
+/// Identify a public key of type ML-DSA-44.
+pub const KEY_ML_DSA_44: i32 = 9;
+/// Identify a public key of type ML-DSA-65.
+pub const KEY_ML_DSA_65: i32 = 10;
+/// Identify a public key of type ML-DSA-87.
+pub const KEY_ML_DSA_87: i32 = 11;
 /// Identify a public key of type RSA.
 pub const KEY_RSA: i32 = 1;
 /// Identify a public key of type RSA PSS.
@@ -422,6 +428,22 @@ pub const MD5_BLOCKLEN: usize = 64;
 pub const MD5_DIGESTLEN: usize = 16;
 /// The computed value differs from the expected value.
 pub const MISMATCH: i32 = -1;
+/// Bytes in an ML-DSA-44 public key.
+pub const MLDSA44_PUBLIC_KEY_BYTES: usize = 1312;
+/// Bytes in an ML-DSA-44 signature.
+pub const MLDSA44_SIGNATURE_BYTES: usize = 2420;
+/// Bytes in an ML-DSA-65 public key.
+pub const MLDSA65_PUBLIC_KEY_BYTES: usize = 1952;
+/// Bytes in an ML-DSA-65 signature.
+pub const MLDSA65_SIGNATURE_BYTES: usize = 3309;
+/// Bytes in an ML-DSA-87 public key.
+pub const MLDSA87_PUBLIC_KEY_BYTES: usize = 2592;
+/// Bytes in an ML-DSA-87 signature.
+pub const MLDSA87_SIGNATURE_BYTES: usize = 4627;
+/// Longest ML-DSA context string in bytes.
+pub const MLDSA_MAX_CONTEXT_BYTES: usize = 255;
+/// Coefficients in an ML-DSA polynomial.
+pub const MLDSA_N: i32 = 256;
 /// The operation completed successfully.
 pub const OK: i32 = 0;
 /// An argument violates the operation's input contract.

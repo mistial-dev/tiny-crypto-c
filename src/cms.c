@@ -176,7 +176,7 @@ TC_TLV_result tc_cms_digest_algorithms_profile(TC_bytes encoded, TC_TLV_profile 
       continue;
     if (tc_pki_work_charge(tree->work, algorithm.parameters.length) != TC_TLV_OK)
       return TC_TLV_LIMIT;
-#if TC_ENABLE_ED448
+#if TC_HAS_SHAKE256_DIGEST
     TC_hash_algorithm entry;
     result = tc_cms_hash_algorithm_profile(&algorithm, profile, &entry);
     /* An identifier this build does not name keeps its parameter check. */

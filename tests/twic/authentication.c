@@ -397,7 +397,8 @@ static MunitResult possession(const MunitParameter params[], void* context)
   TC_ECDSA_workspace ec;
   TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
   const TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  const TC_X509_native_workspace native = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                           NULL};
   const TC_X509_signature_provider provider = TC_X509_native_provider(&native);
   uint8_t certificate_bytes[BUFFER_CAPACITY];
   TC_X509_public_key key;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Mistial Dev
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Convert pinned NIST ACVP SHA-3 and SHAKE files to records.
+"""Convert pinned NIST ACVP SHA-3, SHAKE and ML-DSA sigVer files to records.
 
 The input directory holds <algorithm>-prompt.json and
 <algorithm>-expectedResults.json for every algorithm named in SOURCES, taken
@@ -35,6 +35,10 @@ SOURCES = {
         "b9d6e0e74cbfe485e7f3c0ccec98d21f3e68216678b1486d0ac49e821310d662",
     "SHAKE-256-FIPS202-expectedResults.json":
         "7a346ad391c2e945d099eb8ad8fbb3d9d7f9526a3a2d094927c0055df8c0e068",
+    "acvp-prompt.json":
+        "c079f98addbde09bb8a577fa37683fa592a32e82ea116f1de21c91eda8c8c9bb",
+    "acvp-expectedResults.json":
+        "09404115e6ae01df4d7da39d26923f5e7d0f4f4aa8337968e06151ec322e4013",
 }
 
 
@@ -76,12 +80,23 @@ def write(path, rows):
     path.write_text("".join(" ".join(row) + "\n" for row in rows), encoding="ascii")
 
 
+def mldsa_rows(directory):
+    """External pure groups in the format of tests/support/signature_vectors.h."""
+    for group, case, result in joined(directory, "acvp"):
+        if group.get("signatureInterface") != "external" or group.get("preHash") != "pure":
+            continue
+        yield (group["parameterSet"].lower(), field(case["pk"]), field(case["message"]),
+               field(case["signature"]), field(case["context"]),
+               "valid" if result["testPassed"] else "invalid", str(case["tcId"]))
+
+
 def main():
     """Convert the files in the directory named on the command line."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="directory holding the downloaded files")
     args = parser.parse_args()
     write(ROOT / "tests/vectors/keccak/fips202.vectors", keccak_rows(args.directory))
+    write(ROOT / "tests/vectors/ml_dsa/sigver.vectors", mldsa_rows(args.directory))
 
 
 if __name__ == "__main__":

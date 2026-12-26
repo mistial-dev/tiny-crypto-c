@@ -17,7 +17,7 @@ certificates use.
 TC_ECDSA_workspace ec;
 TC_RSA_word words[TC_RSA_VERIFY_WORKSPACE_WORDS(3072)];
 const TC_RSA_workspace rsa = {words, sizeof words / sizeof *words};
-const TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+const TC_X509_native_workspace scratch = {&ec, &rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, NULL};
 TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
 ```
 
@@ -55,7 +55,7 @@ Point the provider at a scratch for the keys it will see:
 
 ```c
 static TC_EdDSA_workspace eddsa;
-TC_X509_native_workspace scratch = {NULL, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, &eddsa};
+TC_X509_native_workspace scratch = {NULL, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, &eddsa, NULL};
 ```
 
 Certificates, CRLs, OCSP responses and CMS signers then verify through the same calls as the other
@@ -83,6 +83,42 @@ and parsing limits.
 
 The host FFI, Python and .NET libraries verify these signatures when built with the options. In
 Rust, select the `ed25519` or `ed448` feature.
+
+## ML-DSA
+
+`TC_ENABLE_ML_DSA` adds ML-DSA verification (FIPS 204). `TC_MLDSA_ENABLE_44`, `_65` and `_87`
+select parameter sets and all three follow the first switch. The `full` target turns ML-DSA on. It
+is off elsewhere. CNSA 2.0 approves only ML-DSA-87.
+
+```sh
+cmake -S . -B build -DTINY_CRYPTO_ENABLE_ML_DSA=ON -DTINY_CRYPTO_MLDSA_ENABLE_44=OFF -DTINY_CRYPTO_MLDSA_ENABLE_65=OFF
+```
+
+```c
+static TC_MLDSA_workspace mldsa; /* about 3.5 KB */
+TC_X509_native_workspace scratch = {NULL, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL, &mldsa};
+```
+
+RFC 9881 gives certificates, CRLs and OCSP responses their rules: the AlgorithmIdentifier
+parameters are absent, the context string is empty, and the public key and signature have the FIPS
+204 lengths (public keys of 1312, 1952 and 2592 bytes, signatures of 2420, 3309 and 4627). A
+`keyUsage` extension needs a signature bit and no encipherment or agreement bit (section 5). Each
+attempt reserves `signature_work`, which must be at least 640, 960 and 2048 for the three sets. A
+NULL scratch is a provider error. A disabled set is `UNSUPPORTED`.
+
+ML-DSA signs the message, so `provider.verify` serves it and `verify_digest` returns `UNSUPPORTED`.
+Prepared CRLs keep a digest alone, so their ML-DSA signatures are `UNSUPPORTED`.
+
+CMS follows RFC 9882. The signature algorithm parameters are absent. With signed attributes the
+signature covers their DER encoding, and the digest must be one that table 1 allows for the set:
+SHA-256 or longer for ML-DSA-44, SHA-384 or longer for ML-DSA-65 and SHA-512 or SHAKE256 for
+ML-DSA-87, among the digests the build enables. Without signed attributes the signature covers the
+content, and `digestAlgorithm` is ignored (section 3.3). Content rules match EdDSA: constructed BER
+content is `UNSUPPORTED`. A signature split across BER chunks needs a workspace signature buffer
+of its full length.
+
+The host FFI, Python and .NET libraries verify these signatures when built with the option. In
+Rust, select `ml-dsa` or one of `ml-dsa-44`, `ml-dsa-65` and `ml-dsa-87`.
 
 ## Custom providers
 

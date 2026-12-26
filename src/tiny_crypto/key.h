@@ -23,7 +23,10 @@ typedef enum {
   TC_KEY_ED25519,
   TC_KEY_ED448,
   TC_KEY_X25519,
-  TC_KEY_X448
+  TC_KEY_X448,
+  TC_KEY_ML_DSA_44,
+  TC_KEY_ML_DSA_65,
+  TC_KEY_ML_DSA_87
 } TC_key_type;
 
 /** Selects the signature encoding and verification operation. */

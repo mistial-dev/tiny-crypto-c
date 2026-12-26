@@ -387,6 +387,12 @@ class Native:
     """Identify a public key of type Ed25519."""
     KEY_ED448 = 6
     """Identify a public key of type Ed448."""
+    KEY_ML_DSA_44 = 9
+    """Identify a public key of type ML-DSA-44."""
+    KEY_ML_DSA_65 = 10
+    """Identify a public key of type ML-DSA-65."""
+    KEY_ML_DSA_87 = 11
+    """Identify a public key of type ML-DSA-87."""
     KEY_RSA = 1
     """Identify a public key of type RSA."""
     KEY_RSA_PSS = 2
@@ -425,6 +431,22 @@ class Native:
     """Digest length in bytes for MD5."""
     MISMATCH = -1
     """The computed value differs from the expected value."""
+    MLDSA44_PUBLIC_KEY_BYTES = 1312
+    """Bytes in an ML-DSA-44 public key."""
+    MLDSA44_SIGNATURE_BYTES = 2420
+    """Bytes in an ML-DSA-44 signature."""
+    MLDSA65_PUBLIC_KEY_BYTES = 1952
+    """Bytes in an ML-DSA-65 public key."""
+    MLDSA65_SIGNATURE_BYTES = 3309
+    """Bytes in an ML-DSA-65 signature."""
+    MLDSA87_PUBLIC_KEY_BYTES = 2592
+    """Bytes in an ML-DSA-87 public key."""
+    MLDSA87_SIGNATURE_BYTES = 4627
+    """Bytes in an ML-DSA-87 signature."""
+    MLDSA_MAX_CONTEXT_BYTES = 255
+    """Longest ML-DSA context string in bytes."""
+    MLDSA_N = 256
+    """Coefficients in an ML-DSA polynomial."""
     OK = 0
     """The operation completed successfully."""
     OSDP_SC_ARGUMENT = -4

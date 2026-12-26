@@ -107,7 +107,7 @@ TC_TLV_result tc_cms_hash_octets(TC_bytes encoded, TC_TLV_profile profile,
                                  TC_hash_algorithm algorithm, TC_hash_context* workspace,
                                  uint8_t* digest);
 /* 1 when the build verifies a scheme that signs the message itself. */
-#define TC_CMS_HAS_MESSAGE_SIGNATURES (TC_ENABLE_ED25519 || TC_ENABLE_ED448)
+#define TC_CMS_HAS_MESSAGE_SIGNATURES TC_HAS_MESSAGE_SIGNATURES
 
 /* Signed content held as borrowed parts, for signatures over the message
  * (RFC 8419 section 3.2). */

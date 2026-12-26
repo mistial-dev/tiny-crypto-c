@@ -65,6 +65,20 @@ switches = ["TC_ENABLE_ED25519", "TC_ENABLE_SHA512"]
 [capabilities.ed448]
 switches = ["TC_ENABLE_ED448"]
 
+# ML-DSA verification through the native X.509 provider. Off unless selected.
+# `ml-dsa` selects all three parameter sets. CNSA 2.0 approves only ML-DSA-87.
+[capabilities.ml-dsa]
+includes = ["ml-dsa-44", "ml-dsa-65", "ml-dsa-87"]
+
+[capabilities.ml-dsa-44]
+switches = ["TC_ENABLE_ML_DSA", "TC_MLDSA_ENABLE_44"]
+
+[capabilities.ml-dsa-65]
+switches = ["TC_ENABLE_ML_DSA", "TC_MLDSA_ENABLE_65"]
+
+[capabilities.ml-dsa-87]
+switches = ["TC_ENABLE_ML_DSA", "TC_MLDSA_ENABLE_87"]
+
 [capabilities.sha512-oneshot]
 cargo = false
 switches = ["TC_ENABLE_SHA512", "TC_SHA512_PUBLIC", "TC_SHA512_PUBLIC_ONESHOT"]
@@ -1433,6 +1447,10 @@ cargo = false
 switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 
 [capabilities.x509-public-key-ed448]
+cargo = false
+switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
+
+[capabilities.x509-public-key-ml-dsa]
 cargo = false
 switches = ["TC_ENABLE_X509_PUBLIC_KEY", "TC_ENABLE_DER", "TC_ENABLE_TLV"]
 

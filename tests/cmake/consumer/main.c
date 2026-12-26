@@ -46,7 +46,8 @@ int main(void)
     }
   }
   {
-    TC_X509_native_workspace scratch = {NULL, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+    TC_X509_native_workspace scratch = {NULL, NULL, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL,
+                                        NULL};
     TC_X509_signature_provider provider = TC_X509_native_provider(&scratch);
     if (!provider.verify || !provider.verify_digest || provider.context != &scratch)
       return 1;

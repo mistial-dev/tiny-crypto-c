@@ -144,8 +144,8 @@ static void* path_setup(const MunitParameter params[], void* user)
   f->parser = (TC_X509_workspace){{f->frames, FRAME_CAPACITY}, f->oids, POLICY_CAPACITY};
   f->limits = (TC_TLV_limits){CMS_CAPACITY, CMS_CAPACITY, 256, FRAME_CAPACITY};
   f->rsa = (TC_RSA_workspace){f->rsa_words, sizeof f->rsa_words / sizeof *f->rsa_words};
-  f->native =
-      (TC_X509_native_workspace){&f->ec, &f->rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK, NULL};
+  f->native = (TC_X509_native_workspace){&f->ec, &f->rsa, TC_X509_NATIVE_DEFAULT_SIGNATURE_WORK,
+                                         NULL, NULL};
   f->root_key = EVP_EC_gen("prime256v1");
   f->intermediate_key = EVP_EC_gen("prime256v1");
   f->rsa_signer = !strcmp(munit_parameters_get(params, "key"), "rsa");

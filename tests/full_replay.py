@@ -28,6 +28,7 @@ REPLAYS = {
     "kdf": "kdf kdf_192 kdf_256 hkdf_acvp pbkdf2_acvp",
     "keccak": "keccak_acvp keccak_acvp_table",
     "kmac": "kmac_acvp kmac_acvp_table",
+    "ml_dsa": "mldsa_acvp",
     "nist_dss": ("nist_dss_ec_0 nist_dss_ec_1 nist_dss_ecdsa_signatures_0 "
                  "nist_dss_ecdsa_signatures_1 nist_dss_rsa_generation nist_dss_rsa_signatures "
                  "nist_dss_rsa_candidates"),
@@ -41,7 +42,7 @@ REPLAYS = {
                    "wycheproof_ecdsa_extended wycheproof_rsa_signatures wycheproof_rsa_generation "
                    "wycheproof_rsa_pss_spki wycheproof_primality wycheproof_aead "
                    "wycheproof_keywrap wycheproof_hmac wycheproof_dynamic_cmac wycheproof_kmac "
-                   "wycheproof_eddsa "
+                   "wycheproof_eddsa wycheproof_mldsa "
                    "hkdf_wycheproof wycheproof_rsa_oaep_0_1024_2048 wycheproof_rsa_oaep_0_3072 "
                    "wycheproof_rsa_oaep_0_4096"),
     "x509": "x509_corpus x509_crl_corpus x509_path_corpus x509_pkits_corpus "

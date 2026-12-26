@@ -108,6 +108,11 @@ The next release is 4.0.0. See [Migrating to 4.0](docs/migration-4.0.md).
   native X.509 provider (RFC 8032, RFC 8410, RFC 8419). Build with `TC_ENABLE_ED25519` or
   `TC_ENABLE_ED448`, both off by default.
   ([#126](https://github.com/mistial-dev/tiny-crypto-c/issues/126))
+- ML-DSA-44, ML-DSA-65 and ML-DSA-87 verification for certificates, CRLs, OCSP responses and CMS
+  signers through the native X.509 provider (FIPS 204, RFC 9881, RFC 9882), with C++, host FFI,
+  Python, .NET and Rust support. Build with `TC_ENABLE_ML_DSA`, which the `full` target sets.
+  CNSA 2.0 approves only ML-DSA-87.
+  ([#107](https://github.com/mistial-dev/tiny-crypto-c/issues/107))
 - `TC_X509_PATH_ALLOW_*` flags name each exception to the default certificate checks. The path, CMS,
   CRL signer, OCSP and host FFI interfaces carry them.
 - C++, safe Rust, Rust FFI, Python and .NET expose the path exceptions as typed flags.
