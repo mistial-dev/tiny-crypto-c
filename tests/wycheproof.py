@@ -286,7 +286,14 @@ ECDSA_EXCLUSIONS = {
 }
 
 
-def rsa_signature_records(document, exclusions=None, widths=(1024, 2048, 3072, 4096)):
+# The default readers replay RSA_SIGNATURE_WIDTHS. A reader built with
+# TC_RSA_ENABLE_VERIFY_8192 replays the verification-only widths. Published
+# totals come from both lists.
+RSA_SIGNATURE_WIDTHS = (1024, 2048, 3072, 4096)
+RSA_VERIFY_ONLY_WIDTHS = (8192,)
+
+
+def rsa_signature_records(document, exclusions=None, widths=RSA_SIGNATURE_WIDTHS):
     schemes = {"RSASSA-PSS": ("pss", "RsassaPssVerify"),
                "RSASSA-PKCS1-v1_5": ("v15", "RsassaPkcs1Verify")}
     if document["algorithm"] not in schemes:
@@ -626,7 +633,7 @@ def main():
             for name in names_all:
                 if not name.startswith("rsa_signature_8192_") or not name.endswith("_test.json"):
                     continue
-                records, counts = rsa_signature_records(json.loads(read(name)), widths=(8192,))
+                records, counts = rsa_signature_records(json.loads(read(name)), widths=RSA_VERIFY_ONLY_WIDTHS)
                 fixture = Path(temporary) / "rsa-signatures-8192.txt"
                 fixture.write_text(records)
                 run_reader([args.rsa_signature_8192_reader, "--signature-vectors", fixture],

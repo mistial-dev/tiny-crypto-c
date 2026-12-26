@@ -115,19 +115,20 @@ and [examples](docs/examples.md). For a card reader,
 
 ## Test coverage
 
-The full native suite checks **116,707 NIST vector cases** and **34,326 Wycheproof cases**.
-For example, AES-GCM tests cover 23,625 encryption records and 23,625 decryption
-records from NIST. The credential tests include 421 certificate path cases from
-Limbo and BetterTLS, 55 ICAM card inventories and 32 recorded TWIC test cards.
+The full native suite checks more than **116,000 NIST vector cases** and more than
+**34,000 Wycheproof cases**. For example, AES-GCM tests cover 23,625 encryption
+records and 23,625 decryption records from NIST. The credential tests include 421
+certificate path cases from Limbo and BetterTLS, 55 ICAM card inventories and
+32 recorded TWIC test cards.
 
-In version 4.0.0 the full build selects **2,855 C cases** across build configurations.
-The C++ suite runs **250 test cases**. Rust runs **1,727 tests** with all features
-and extended tests enabled. The installed Python client replays **10,133** of
-the Wycheproof cases. Python, .NET and Rust also test the native library under
-four build profiles each.
+The full build selects more than **2,800 C cases** across build configurations.
+The C++ suite adds about 250 test cases. Rust runs more than **1,700 tests** with all
+features and extended tests enabled. The installed Python client replays more than
+**10,000** of the Wycheproof cases. Python, .NET and Rust also test the native
+library under four build profiles each.
 
 Run `make test` for quick feedback or `make test-full` for the full native suite
-with OpenSSL comparisons. See [test counts by suite and algorithm](docs/verification.md#test-counts),
+with OpenSSL comparisons. See [exact test counts by suite and algorithm](docs/verification.md#test-counts),
 [host and hardware tests](docs/testing.md) and [Rust tests](docs/rust-testing.md).
 
 ## Versioning
