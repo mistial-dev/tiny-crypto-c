@@ -33,7 +33,7 @@ extern "C" {
  * attempt and bounds the EC or RSA operation's own work units. ECDSA needs
  * at least 64 units per curve bit, Ed25519 at least 1276 and Ed448 at least
  * 2241, and ML-DSA-44, -65 and -87 at
- * least 640, 960 and 2048. */
+ * least 640, 1152 and 2048. */
 typedef struct {
   TC_ECDSA_workspace* ec;
   const TC_RSA_workspace* rsa;
