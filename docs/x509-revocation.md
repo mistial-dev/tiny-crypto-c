@@ -148,9 +148,11 @@ CRL revokes.
 Under `TC_X509_CRL_ORDER_NUMBER` an authenticated CRL without cRLNumber cannot be ranked against the
 other CRLs of its key and scope. A revocation listed only there is not reported either. It blocks a
 good result with `TC_TLV_UNSUPPORTED`, whether or not it lists the certificate and even when another
-key or scope covers every reason. A revocation from a rankable CRL stands. When `delta_policy`
+key or scope covers every reason. A revocation from another key or scope stands. When `delta_policy`
 allows deltas, a current delta CRL without cRLNumber blocks in the same way under either order
-policy. A CRL whose signer is revoked has no effect.
+policy when a base of its key and scope is present. That key and scope then give no verdict, so a
+revocation in the base or in a numbered delta is not reported either. A CRL whose signer is revoked
+has no effect.
 
 For each target, the resolver reuses scope groups across distribution point scans. It keeps the
 last validated signer path and its per-CRL signature results for repeat checks against that signer.
