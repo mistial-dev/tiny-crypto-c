@@ -119,6 +119,27 @@ public sealed class ValidationTrust
     /// <exception cref="ArgumentOutOfRangeException">Thrown by validation for a negative value.</exception>
     public int? MaxDepth { get; init; }
 
+    /// <summary>Initial policy set of the target path (RFC 5280 section 6.1.1 (c)): DER OID
+    /// contents without tag and length. The list is copied. Keep the underlying bytes unchanged.
+    /// Empty selects the default, which is anyPolicy except for CIV content signers: they and their
+    /// paths need CertiPath id-civContentSigning, so name another CIV issuer's content-signing
+    /// policies here. anyPolicy (55 1D 20 00) accepts every signer policy. PIV and PIV-I signers
+    /// are rejected under a set without a content-signing policy of their profile. CRL signer paths
+    /// keep anyPolicy. A trust store keeps records only, so set this like
+    /// <see cref="Exceptions"/>.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The set holds more than 128 entries.</exception>
+    /// <exception cref="ArgumentException">Thrown by validation for an empty or malformed OID, and
+    /// by path revocation for any set.</exception>
+    public ReadOnlyMemory<ReadOnlyMemory<byte>> InitialPolicies
+    {
+        get => initialPolicies;
+        init => initialPolicies = value.Length <= MaxParts
+            ? value.ToArray()
+            : throw new ArgumentOutOfRangeException(nameof(InitialPolicies));
+    }
+
+    private readonly ReadOnlyMemory<byte>[] initialPolicies = [];
+
     /// <summary>Supply 1–32 anchors, up to 128 candidates and up to 128 CRLs.</summary>
     /// <param name="anchors">One to 32 explicitly trusted certificates.</param>
     /// <param name="candidates">Up to 128 untrusted certificates for path building.</param>
@@ -709,6 +730,8 @@ public static unsafe partial class Validation
         using var storage = new NativeWorkspaceStorage(size, alignment);
         var workspace = storage.View();
         var utc = at.UtcDateTime;
+        using var policies = new PinnedParts(trust.InitialPolicies.Span);
+        fixed (NativeBytes* initial = policies.Descriptors)
         fixed (byte* input = encoded, oid = purpose)
         {
             var sources = new NativeTrust
@@ -716,7 +739,8 @@ public static unsafe partial class Validation
                 Purpose = new(oid, purpose.Length), KeyUsage = (uint)keyUsage,
                 Year = (uint)utc.Year, Month = (uint)utc.Month, Day = (uint)utc.Day,
                 Hour = (uint)utc.Hour, Minute = (uint)utc.Minute, Second = (uint)utc.Second,
-                Revocation = revocation, Compatibility = compatibility, PathFlags = (uint)trust.Exceptions
+                Revocation = revocation, Compatibility = compatibility, PathFlags = (uint)trust.Exceptions,
+                InitialPolicies = initial, InitialPolicyCount = (nuint)trust.InitialPolicies.Length
             };
             sources.SetMaxDepth(trust.MaxDepth);
             return NativeTrust.WithRecords(trust.Anchors, trust.Candidates, trust.Crls, sources,
@@ -743,6 +767,9 @@ internal unsafe struct NativeTrust
     internal uint PathFlags;
     internal nuint MaxDepth;
     internal uint HasMaxDepth;
+    // Initial policy set of the target path. A zero count selects the default.
+    internal NativeBytes* InitialPolicies;
+    internal nuint InitialPolicyCount;
 
     // Zero is a depth limit, so presence has its own field.
     internal void SetMaxDepth(int? maxDepth)

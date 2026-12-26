@@ -213,7 +213,7 @@ class Manifests(unittest.TestCase):
         total = sum(path.stat().st_size for path in covered)
         folders = {path.relative_to(VECTORS).parts[0] for path in covered}
         self.assertEqual(folders, set(full_replay.REPLAYS))
-        self.assertEqual((len(covered), total), (6195, 205514981))
+        self.assertEqual((len(covered), total), (6198, 205517417))
 
     def test_manifest_directories_have_readmes(self):
         missing = [str(manifest.parent.relative_to(VECTORS))

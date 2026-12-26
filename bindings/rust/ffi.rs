@@ -1792,6 +1792,10 @@ pub struct TC_FFI_trust {
     pub max_depth: usize,
     /// 1 applies max_depth to the target path, 0 leaves depth unlimited.
     pub has_max_depth: u32,
+    /// Initial policy OID contents for the target path, read for initial_policy_count entries.
+    pub initial_policies: *const TC_FFI_bytes,
+    /// Number of initial policies. Zero selects the default set.
+    pub initial_policy_count: usize,
 }
 
 /// Selected anchor and revocation outcome after successful validation.
@@ -7309,6 +7313,8 @@ pub fn layouts_match() -> bool {
                 offset_of!(TC_FFI_trust, path_flags),
                 offset_of!(TC_FFI_trust, max_depth),
                 offset_of!(TC_FFI_trust, has_max_depth),
+                offset_of!(TC_FFI_trust, initial_policies),
+                offset_of!(TC_FFI_trust, initial_policy_count),
             ],
         )
         && matches::<TC_FFI_validation_report>(

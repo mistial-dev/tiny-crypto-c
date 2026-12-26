@@ -1515,9 +1515,10 @@ if(TINY_CRYPTO_BUILD_TESTS)
   foreach(provider MESSAGE DIGEST ALL)
     string(TOLOWER "test_ffi_validation_${provider}" check)
     tc_add_c_test(${check} tiny-crypto-c-test-pki-native tests/ffi/validation.c
-      ffi/validation.c ffi/x509_trust_anchor.c)
+      ffi/validation.c ffi/x509_path.c ffi/x509_trust_anchor.c)
     target_compile_definitions(${check} PRIVATE TC_FFI_BUILD
-      TC_X509_NATIVE_OPERATIONS=TC_X509_NATIVE_OP_${provider})
+      TC_X509_NATIVE_OPERATIONS=TC_X509_NATIVE_OP_${provider}
+      TC_VECTOR_DIR="${PROJECT_SOURCE_DIR}/tests/vectors")
     target_include_directories(${check} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/ffi)
   endforeach()
   tc_add_c_test(test_credential_revocation_policy tiny-crypto-c-test-pki-native

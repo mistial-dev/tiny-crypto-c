@@ -340,14 +340,17 @@ impl PathExceptions {
     /// Accept certificates that break the RFC 5280 section 4 profile, such as an
     /// intermediate or anchor without a critical basicConstraints extension.
     /// Signatures, validity, names, policies and cA are still checked.
-    pub const ALLOW_PROFILE_VIOLATIONS: Self = Self(ffi::constants::X509_PATH_ALLOW_PROFILE_VIOLATIONS as u32);
+    pub const ALLOW_PROFILE_VIOLATIONS: Self =
+        Self(ffi::constants::X509_PATH_ALLOW_PROFILE_VIOLATIONS as u32);
     /// Ignore the validity period of an anchor certificate. A retired root then
     /// stays trusted until its record is removed.
-    pub const ALLOW_EXPIRED_ANCHOR: Self = Self(ffi::constants::X509_PATH_ALLOW_EXPIRED_ANCHOR as u32);
+    pub const ALLOW_EXPIRED_ANCHOR: Self =
+        Self(ffi::constants::X509_PATH_ALLOW_EXPIRED_ANCHOR as u32);
     /// Accept an anchor certificate whose basicConstraints says cA FALSE. Its key
     /// was issued for another purpose, and whoever holds it can issue certificates
     /// this path accepts.
-    pub const ALLOW_NON_CA_ANCHOR: Self = Self(ffi::constants::X509_PATH_ALLOW_NON_CA_ANCHOR as u32);
+    pub const ALLOW_NON_CA_ANCHOR: Self =
+        Self(ffi::constants::X509_PATH_ALLOW_NON_CA_ANCHOR as u32);
     /// Accept signatures over SHA-1. Chosen-prefix collisions let an attacker
     /// prepare two certificates that share one signature.
     pub const ALLOW_SHA1: Self = Self(ffi::constants::X509_PATH_ALLOW_SHA1 as u32);
@@ -397,6 +400,17 @@ pub struct Trust<'a> {
     /// anchor issued the target (RFC 5280 section 6.1.4(l)). CRL signer paths
     /// are unlimited.
     pub max_depth: Option<usize>,
+    /// Initial policy set of the target path (RFC 5280 section 6.1.1 (c)): DER
+    /// OID contents without tag and length. Empty selects the default, which is
+    /// anyPolicy except for CIV content signers: they and their paths need
+    /// CertiPath id-civContentSigning, so name another CIV issuer's
+    /// content-signing policies here. anyPolicy (`55 1d 20 00`) accepts every
+    /// signer policy. PIV and PIV-I signers are rejected under a set without a
+    /// content-signing policy of their profile. CRL signer paths keep anyPolicy.
+    /// More than 128 entries give `TC_FFI_LIMIT`. An empty or malformed OID
+    /// gives `TC_FFI_ARGUMENT`, as does a set passed to
+    /// [Trust::check_path_revocation].
+    pub initial_policies: &'a [&'a [u8]],
     /// Optional extended key usage OID value.
     pub purpose: &'a [u8],
     /// Key usage required of the target certificate.
@@ -522,6 +536,8 @@ impl Records<'_> {
             path_flags: 0,
             max_depth: 0,
             has_max_depth: 0,
+            initial_policies: core::ptr::null(),
+            initial_policy_count: 0,
         })
     }
 }
@@ -553,6 +569,7 @@ impl<'a> Trust<'a> {
             compatibility: ValidationCompatibility::STRICT,
             exceptions: PathExceptions::NONE,
             max_depth: None,
+            initial_policies: &[],
             purpose: &[],
             key_usage: 0,
             work: 200_000_000,
@@ -708,6 +725,10 @@ impl<'a> Trust<'a> {
         if self.anchors.is_empty() {
             return Err(Error(ffi::TC_FFI_ARGUMENT));
         }
+        if self.initial_policies.len() > ffi::TC_FFI_VALIDATION_MAX_PARTS as usize {
+            return Err(Error(ffi::TC_FFI_LIMIT));
+        }
+        let policies = spans(self.initial_policies);
         self.records().with_native(|trust| {
             // SAFETY: constant queries with no pointer arguments.
             let (size, alignment) = unsafe {
@@ -730,6 +751,8 @@ impl<'a> Trust<'a> {
             trust.compatibility = self.compatibility.0;
             trust.path_flags = self.exceptions.bits();
             set_max_depth(trust, self.max_depth);
+            trust.initial_policies = policies.as_ptr();
+            trust.initial_policy_count = policies.len();
             check(invoke(trust, &scratch))
         })
     }

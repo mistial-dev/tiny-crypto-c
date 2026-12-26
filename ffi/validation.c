@@ -296,7 +296,7 @@ enum {
 typedef struct {
   TC_X509_store_anchor anchors[TC_FFI_VALIDATION_MAX_ANCHORS];
   TC_bytes candidates[TC_FFI_VALIDATION_MAX_CANDIDATES], crls[TC_FFI_VALIDATION_MAX_CRLS],
-      parts[TC_FFI_VALIDATION_MAX_PARTS];
+      parts[TC_FFI_VALIDATION_MAX_PARTS], policies[TC_FFI_VALIDATION_MAX_PARTS];
   TC_X509_crl_record records[TC_FFI_VALIDATION_MAX_CRLS];
   TC_X509_store_array array;
   TC_X509_store_source source;
@@ -378,6 +378,9 @@ static TC_result prepare(validation_state* state, size_t capacity, const TC_FFI_
   options->certificate.flags |= trust->path_flags;
   options->certificate.max_depth = trust->max_depth;
   options->certificate.has_max_depth = (uint8_t)trust->has_max_depth;
+  ffi_bytes_list(trust->initial_policies, trust->initial_policy_count, state->policies);
+  options->certificate.initial_policies = state->policies;
+  options->certificate.initial_policy_count = trust->initial_policy_count;
   options->crl_signer.flags |= trust->path_flags;
   options->revocation = trust->revocation == TC_FFI_REVOCATION_REQUIRED
                             ? TC_VALIDATION_REVOCATION_REQUIRED
@@ -493,7 +496,8 @@ static int32_t validation_inputs(TC_FFI_bytes encoded, const TC_FFI_trust* trust
   const size_t size = TC_FFI_validation_size();
   if (!size || workspace->capacity < size || trust->anchor_count > TC_FFI_VALIDATION_MAX_ANCHORS ||
       trust->candidate_count > TC_FFI_VALIDATION_MAX_CANDIDATES ||
-      trust->crl_count > TC_FFI_VALIDATION_MAX_CRLS)
+      trust->crl_count > TC_FFI_VALIDATION_MAX_CRLS ||
+      trust->initial_policy_count > TC_FFI_VALIDATION_MAX_PARTS)
     return TC_FFI_LIMIT;
   writes[0] = (TC_bytes){workspace->data, workspace->capacity};
   const TC_bytes inputs[] = {{(const uint8_t*)workspace, sizeof *workspace},
@@ -503,8 +507,14 @@ static int32_t validation_inputs(TC_FFI_bytes encoded, const TC_FFI_trust* trust
   if (!tc_internal_writes_disjoint(writes, VALIDATION_WRITES, inputs, 4) ||
       !inputs_valid(writes, trust->anchors, trust->anchor_count, 0) ||
       !inputs_valid(writes, trust->candidates, trust->candidate_count, 0) ||
-      !inputs_valid(writes, trust->crls, trust->crl_count, 0))
+      !inputs_valid(writes, trust->crls, trust->crl_count, 0) ||
+      !inputs_valid(writes, trust->initial_policies, trust->initial_policy_count, 0))
     return TC_FFI_ARGUMENT;
+  /* Every operation reports a malformed initial policy as an argument error
+   * (X.690 section 8.19). The native credential checks report it as ERROR. */
+  for (size_t i = 0; i < trust->initial_policy_count; ++i)
+    if (tc_der_oid_contents(ffi_bytes(trust->initial_policies[i])) != TC_TLV_OK)
+      return TC_FFI_ARGUMENT;
   *required = size;
   return TC_FFI_OK;
 }
@@ -1248,6 +1258,7 @@ int32_t TC_FFI_CALL TC_FFI_x509_path_check_revocation(
   if (!count || !trust || anchor >= trust->anchor_count ||
       (trust->revocation != TC_FFI_REVOCATION_REQUIRED &&
        trust->revocation != TC_FFI_REVOCATION_REQUIRED_FOR_ALL) ||
+      trust->initial_policy_count ||
       (response_count && (response_count != count || !max_responses)) ||
       delta > TC_X509_CRL_DELTA_REQUIRED || capacity > SIZE_MAX / sizeof *row)
     return TC_FFI_ARGUMENT;

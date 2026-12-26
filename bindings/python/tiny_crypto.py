@@ -2602,9 +2602,25 @@ class Trust(TrustRecords):
     target and self-issued intermediates are left out, so 0 means the anchor
     issued the target (RFC 5280 section 6.1.4(l)). CRL signer paths are
     unlimited. A trust store keeps records only, so set this like exceptions."""
+    initial_policies: Sequence[bytes] = ()
+    """Initial policy set of the target path (RFC 5280 section 6.1.1 (c)): DER OID
+    contents without tag and length, copied into a tuple. Empty selects the
+    default, which is anyPolicy except for CIV content signers: they and their
+    paths need CertiPath id-civContentSigning, so name another CIV issuer's
+    content-signing policies here. anyPolicy (55 1d 20 00) accepts every signer
+    policy. PIV and PIV-I signers are rejected under a set without a
+    content-signing policy of their profile. CRL signer paths keep anyPolicy.
+    More than 128 entries raise OverflowError when the Trust is built. An empty
+    or malformed OID raises ValueError on validation, as does a set passed to
+    check_path_revocation. A trust store keeps records only, so set this like
+    exceptions."""
 
     def __post_init__(self):
         super().__post_init__()
+        policies = _validation_inputs(self.initial_policies, VALIDATION_MAX_PARTS)
+        for policy in policies:
+            _bytes(policy)
+        object.__setattr__(self, "initial_policies", policies)
         if not self.anchors:
             raise ValueError("at least one trust anchor is required")
         _path_exceptions(self.exceptions)
@@ -2624,6 +2640,8 @@ class Trust(TrustRecords):
         records.path_flags = _path_exceptions(self.exceptions)
         if self.max_depth is not None:
             records.max_depth, records.has_max_depth = _max_depth(self.max_depth), 1
+        policies = _validation_spans(self.initial_policies)
+        records.initial_policies, records.initial_policy_count = policies, len(policies)
         return records
 
 
