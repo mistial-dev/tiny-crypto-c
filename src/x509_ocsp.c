@@ -696,7 +696,8 @@ static TC_TLV_result keep_entry(const TC_X509_ocsp_verify_request* request,
   } else if (parsed->matched) {
     const int current = time_check(request, &entry) == TC_TLV_OK;
     const int held_current = time_check(request, &parsed->result) == TC_TLV_OK;
-    int64_t revoked, held_revoked, updated, held_updated;
+    /* The revocation times stay zero, and unread, for other statuses. */
+    int64_t revoked = 0, held_revoked = 0, updated, held_updated;
     if (tc_x509_time_to_unix(&entry.this_update, &updated) != TC_TLV_OK ||
         tc_x509_time_to_unix(&parsed->result.this_update, &held_updated) != TC_TLV_OK ||
         (status == OCSP_REVOKED &&
